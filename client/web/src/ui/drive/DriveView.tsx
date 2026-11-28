@@ -1,51 +1,19 @@
 import type { DriveNode, DriveStats } from "@hx-aioa/protocol";
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "@hx/ui/ui/breadcrumb";
 import { Button } from "@hx/ui/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@hx/ui/ui/dropdown-menu";
-import { Input } from "@hx/ui/ui/input";
 import { Progress } from "@hx/ui/ui/progress";
+import { Skeleton } from "@hx/ui/ui/skeleton";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@hx/ui/ui/table";
-import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
-import {
-  Download,
-  Ellipsis,
-  Eye,
-  FolderPlus,
-  LayoutGrid,
-  Link2,
-  List,
-  RefreshCw,
-  Search,
-  Send,
-  Share2,
-  Trash2,
+  ArrowLeft,
+  ChevronRight,
+  FileText,
+  Folder,
+  FolderOpen,
+  Home,
   Upload,
   X,
 } from "lucide-react";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useState, type DragEvent } from "react";
 import { toast } from "sonner";
-import { LOCALE, TXT_LOADING } from "../../core/constants";
-import { cached, saveAs } from "../../core/blobcache";
 import * as drive from "../../core/drive";
 import { sizeText } from "../MessageParts";
 import {
@@ -58,10 +26,12 @@ import {
   SharesDialog,
   TrashDialog,
 } from "./DriveDialogs";
-import { DriveGrid, TypeIcon } from "./DriveGrid";
+import { DriveGrid } from "./DriveGrid";
+import { DriveTable, type Sort } from "./DriveTable";
+import { download, NodeMenu, type Dialog } from "./DriveMenu";
+import { Toolbar, type Cat, type View } from "./DriveToolbar";
 import { Preview } from "./Preview";
 
-type Sort = "name" | "size" | "time";
 // 搜索结果多带一个网盘内路径
 type Row = DriveNode & { path?: string };
 type Up = {
@@ -72,11 +42,16 @@ type Up = {
   ctl: AbortController;
   error?: string;
 };
-type Dialog =
-  | { kind: "trash" | "shares" | "mkdir" }
-  | { kind: "share" | "move" | "send" | "rename"; node: DriveNode }
-  | null;
 
+const VIEW_KEY = "aioa.drive.view";
+const catOf = (n: DriveNode): Cat => {
+  const m = n.mime ?? "";
+  if (m.startsWith("image/")) return "image";
+  if (m.startsWith("video/")) return "video";
+  if (m.startsWith("audio/")) return "audio";
+  if (/zip|tar|gzip|7z|rar|compressed/.test(m)) return "archive";
+  return "doc";
+};
 const byName = (a: DriveNode, b: DriveNode) =>
   a.name.localeCompare(b.name, "zh");
 const SORTS: Record<Sort, (a: DriveNode, b: DriveNode) => number> = {
@@ -85,15 +60,8 @@ const SORTS: Record<Sort, (a: DriveNode, b: DriveNode) => number> = {
   time: (a, b) => b.updatedAt - a.updatedAt,
 };
 
-type View = "list" | "grid";
-const VIEW_KEY = "aioa.drive.view";
-const download = (n: DriveNode) =>
-  void saveAs(n).then(
-    (w) => w === "cache" && toast.success("已从本机缓存保存, 没走网络"),
-    err,
-  );
-
-// 网盘 (对照安卓 ui/drive, #154 #158 #155): 面包屑, 排序, 搜索, 列表 / 网格, 上传; 点文件在弹窗里预览 (HX-CF-Drive 的预览与本机缓存), 预览过的下载不走网络; 改名, 移动, 删除, 分享, 发到群, 回收站
+// 网盘 (#154 #158 #155 #167, 版式对照 HX-CF-Drive 前端): 路径条, 标题与计数, 工具栏 (类型, 筛选, 搜索, 视图, 新建, 上传),
+// 列表或网格, 勾选后批量下载 / 移动 / 删除; 可拖入或粘贴上传; 点文件弹窗预览 (预览过的下载走本机缓存)
 export default function DriveView({
   path,
   onPath,
@@ -107,22 +75,17 @@ export default function DriveView({
   const [stats, setStats] = useState<DriveStats | undefined>();
   const [sort, setSort] = useState<Sort>("name");
   const [q, setQ] = useState("");
+  const [cat, setCat] = useState<Cat>("");
   const [found, setFound] = useState<Row[] | null>(null);
   const [ups, setUps] = useState<Up[]>([]);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [preview, setPreview] = useState<DriveNode | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [drag, setDrag] = useState(false);
   const [view, setView] = useState<View>(() =>
     localStorage.getItem(VIEW_KEY) === "grid" ? "grid" : "list",
   );
-  const pickView = (v: string) => {
-    if (!v) return;
-    setView(v as View);
-    localStorage.setItem(VIEW_KEY, v);
-  };
-  const open = (n: Row) =>
-    n.kind === "dir" ? onPath(n.path ?? joinPath(path, n.name)) : setPreview(n);
-  const [error, setError] = useState<string | null>(null);
-  const file = useRef<HTMLInputElement>(null);
 
   const load = (fresh = false) =>
     void drive.list(path, fresh).then(
@@ -136,12 +99,13 @@ export default function DriveView({
   useEffect(() => {
     setItems(drive.cachedList(path)?.items ?? null);
     setFound(null);
+    setSel(new Set());
     load();
     return drive.driveChanged.on(() => load());
   }, [path]);
 
-  const upload = (files: FileList | null) => {
-    for (const f of Array.from(files ?? [])) {
+  const upload = (files: File[]) => {
+    for (const f of files) {
       const key = `${Date.now()}-${f.name}`;
       const ctl = new AbortController();
       setUps((u) => [...u, { key, name: f.name, sent: 0, total: f.size, ctl }]);
@@ -152,253 +116,237 @@ export default function DriveView({
         .then(() => setUps((u) => u.filter((x) => x.key !== key)))
         .catch((e: Error) => set({ error: e.message }));
     }
-    if (file.current) file.current.value = "";
+  };
+  // 粘贴文件直接上传
+  useEffect(() => {
+    const on = (e: ClipboardEvent) => {
+      const fs = Array.from(e.clipboardData?.files ?? []);
+      if (fs.length) upload(fs);
+    };
+    window.addEventListener("paste", on);
+    return () => window.removeEventListener("paste", on);
+  }, [path]);
+  const onDrop = (e: DragEvent) => {
+    e.preventDefault();
+    setDrag(false);
+    upload(Array.from(e.dataTransfer.files));
   };
 
+  const pickView = (v: View) => {
+    setView(v);
+    localStorage.setItem(VIEW_KEY, v);
+  };
   const doSearch = () =>
     q.trim() ? void drive.search(q.trim()).then(setFound, err) : setFound(null);
+  const open = (n: Row) =>
+    n.kind === "dir" ? onPath(n.path ?? joinPath(path, n.name)) : setPreview(n);
+  const toggle = (n: DriveNode) =>
+    setSel((s) =>
+      s.has(n.id)
+        ? new Set([...s].filter((x) => x !== n.id))
+        : new Set([...s, n.id]),
+    );
   const segs = path.split("/").filter(Boolean);
-  const rows: Row[] =
+  const base: Row[] =
     found ??
     [...(items ?? [])].sort(
       (a, b) =>
         Number(b.kind === "dir") - Number(a.kind === "dir") ||
         SORTS[sort](a, b),
     );
+  const needle = found ? "" : q.trim().toLowerCase();
+  const rows = base.filter(
+    (n) =>
+      (!cat || (n.kind === "file" && catOf(n) === cat)) &&
+      (!needle || n.name.toLowerCase().includes(needle)),
+  );
+  const dirs = rows.filter((r) => r.kind === "dir").length;
+  const picked = rows.filter((r) => sel.has(r.id));
+  const clear = () => setSel(new Set());
+  const removeMany = async () => {
+    for (const n of picked) await drive.remove(n.id).catch(err);
+    toast.success(`已把 ${picked.length} 项移到回收站`);
+    clear();
+  };
+  const menu = (n: DriveNode) => (
+    <NodeMenu n={n} setDialog={setDialog} onPreview={setPreview} />
+  );
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
-        <Breadcrumb className="min-w-0 flex-1">
-          <BreadcrumbList>
-            <BreadcrumbItem>
-              {segs.length ? (
-                <BreadcrumbLink onClick={() => onPath("/")}>
-                  网盘
-                </BreadcrumbLink>
-              ) : (
-                <BreadcrumbPage>网盘</BreadcrumbPage>
-              )}
-            </BreadcrumbItem>
-            {segs.map((s, i) => (
-              <Fragment key={i}>
-                <BreadcrumbSeparator />
-                <BreadcrumbItem>
-                  {i === segs.length - 1 ? (
-                    <BreadcrumbPage>{s}</BreadcrumbPage>
-                  ) : (
-                    <BreadcrumbLink
-                      onClick={() =>
-                        onPath(`/${segs.slice(0, i + 1).join("/")}`)
-                      }
-                    >
-                      {s}
-                    </BreadcrumbLink>
-                  )}
-                </BreadcrumbItem>
-              </Fragment>
-            ))}
-          </BreadcrumbList>
-        </Breadcrumb>
-        <ToggleGroup
-          type="single"
-          size="sm"
-          variant="outline"
-          value={view}
-          onValueChange={pickView}
+      <nav
+        aria-label="路径"
+        className="flex min-w-0 items-center gap-0.5 border-b border-border px-4 py-2 text-sm text-muted-foreground"
+      >
+        <button
+          type="button"
+          aria-label="全部文件"
+          onClick={() => onPath("/")}
+          className={`rounded-md p-1 hover:bg-muted ${segs.length ? "" : "text-brand"}`}
         >
-          <ToggleGroupItem value="list" aria-label="列表">
-            <List />
-          </ToggleGroupItem>
-          <ToggleGroupItem value="grid" aria-label="网格">
-            <LayoutGrid />
-          </ToggleGroupItem>
-        </ToggleGroup>
-        <Input
-          size="sm"
-          className="w-48"
-          leading={<Search />}
-          placeholder="搜网盘 (回车)"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && doSearch()}
-        />
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => setDialog({ kind: "mkdir" })}
-        >
-          <FolderPlus />
-          新建文件夹
-        </Button>
-        <Button size="sm" onClick={() => file.current?.click()}>
-          <Upload />
-          上传
-        </Button>
-        <input
-          ref={file}
-          type="file"
-          multiple
-          hidden
-          onChange={(e) => upload(e.target.files)}
-        />
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button size="icon-sm" variant="ghost" aria-label="更多">
-              <Ellipsis />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onSelect={() => load(true)}>
-              <RefreshCw />
-              刷新
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setDialog({ kind: "shares" })}>
-              <Link2 />
-              我的分享
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setDialog({ kind: "trash" })}>
-              <Trash2 />
-              回收站
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-      {ups.length > 0 && (
-        <div className="flex flex-col gap-1 border-b border-border px-3 py-2">
-          {ups.map((u) => (
-            <div key={u.key} className="flex items-center gap-2 text-xs">
-              <span className="w-48 truncate text-foreground">{u.name}</span>
-              {u.error ? (
-                <span className="flex-1 text-destructive">{u.error}</span>
-              ) : (
-                <Progress
-                  className="flex-1"
-                  value={(u.sent / Math.max(1, u.total)) * 100}
-                />
-              )}
-              <span className="w-28 text-right text-muted-foreground">
-                {sizeText(u.sent)} / {sizeText(u.total)}
-              </span>
-              <Button
-                size="icon-xs"
-                variant="ghost"
-                aria-label="取消"
-                onClick={() => (
-                  u.ctl.abort(),
-                  setUps((x) => x.filter((y) => y.key !== u.key))
-                )}
-              >
-                <X />
-              </Button>
-            </div>
-          ))}
-        </div>
-      )}
-      <div className="min-h-0 flex-1 overflow-y-auto px-3">
-        {error && <p className="p-3 text-sm text-destructive">{error}</p>}
-        {!items && !error && (
-          <p className="p-3 text-sm text-muted-foreground">{TXT_LOADING}</p>
-        )}
-        {found && (
-          <p className="flex items-center gap-2 pt-2 text-xs text-muted-foreground">
-            搜到 {found.length} 项
-            <Button
-              size="xs"
-              variant="ghost"
-              onClick={() => (setFound(null), setQ(""))}
+          <Home className="size-4" />
+        </button>
+        {segs.map((s, i) => (
+          <span key={i} className="flex min-w-0 items-center gap-0.5">
+            <ChevronRight className="size-3.5 opacity-50" />
+            <button
+              type="button"
+              onClick={() => onPath(`/${segs.slice(0, i + 1).join("/")}`)}
+              className={`min-w-0 truncate rounded-md px-1.5 py-0.5 hover:bg-muted ${i === segs.length - 1 ? "text-foreground" : ""}`}
             >
-              清除搜索
-            </Button>
-          </p>
-        )}
-        {view === "grid" ? (
-          <DriveGrid
-            rows={rows}
-            onOpen={open}
-            menu={(n) => (
-              <NodeMenu n={n} setDialog={setDialog} onPreview={setPreview} />
+              {s}
+            </button>
+          </span>
+        ))}
+      </nav>
+      <div
+        className="min-h-0 flex-1 overflow-y-auto"
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDrag(true);
+        }}
+        onDragLeave={() => setDrag(false)}
+        onDrop={onDrop}
+      >
+        <div
+          className={`mx-auto flex w-full max-w-7xl flex-col gap-4 p-4 md:p-6 ${drag ? "rounded-xl ring-2 ring-brand ring-offset-4 ring-offset-background" : ""}`}
+        >
+          <header className="flex flex-wrap items-center gap-3">
+            {segs.length > 0 && (
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label="上一级"
+                onClick={() => onPath(`/${segs.slice(0, -1).join("/")}`)}
+              >
+                <ArrowLeft />
+              </Button>
             )}
-          />
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead
-                  className="cursor-pointer"
-                  onClick={() => setSort("name")}
-                >
-                  名字{sort === "name" ? " ↓" : ""}
-                </TableHead>
-                <TableHead
-                  className="w-28 cursor-pointer text-right"
-                  onClick={() => setSort("size")}
-                >
-                  大小{sort === "size" ? " ↓" : ""}
-                </TableHead>
-                <TableHead
-                  className="hidden w-44 cursor-pointer sm:table-cell"
-                  onClick={() => setSort("time")}
-                >
-                  修改时间{sort === "time" ? " ↓" : ""}
-                </TableHead>
-                <TableHead className="w-10" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((n) => (
-                <TableRow
-                  key={n.id}
-                  className="group cursor-pointer"
-                  onClick={() => open(n)}
-                >
-                  <TableCell className="max-w-0">
-                    <span className="flex items-center gap-2.5">
-                      <TypeIcon n={n} />
-                      <span className="truncate">{n.name}</span>
-                      {n.kind === "file" && cached(n) && (
-                        <span
-                          className="size-1.5 shrink-0 rounded-full bg-success"
-                          title="已缓存到本机, 下载不走网络"
-                        />
-                      )}
+            <span className="grid size-10 place-items-center rounded-xl border border-border bg-card">
+              <FolderOpen className="size-5 text-muted-foreground" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <h2 className="truncate text-xl font-semibold">
+                {found ? "搜索结果" : (segs.at(-1) ?? "全部文件")}
+              </h2>
+              <span className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                {found ? (
+                  <button
+                    type="button"
+                    className="text-brand hover:underline"
+                    onClick={() => (setFound(null), setQ(""))}
+                  >
+                    {found.length} 条结果, 返回目录
+                  </button>
+                ) : (
+                  <>
+                    <span className="flex items-center gap-1">
+                      <Folder className="size-3.5" />
+                      {dirs}
                     </span>
-                    {n.path && (
-                      <span className="block truncate text-xs text-muted-foreground">
-                        {n.path}
-                      </span>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-right text-muted-foreground">
-                    {n.kind === "dir" ? "" : sizeText(n.size)}
-                  </TableCell>
-                  <TableCell className="hidden text-muted-foreground sm:table-cell">
-                    {new Date(n.updatedAt).toLocaleString(LOCALE)}
-                  </TableCell>
-                  <TableCell onClick={(e) => e.stopPropagation()}>
-                    <NodeMenu
-                      n={n}
-                      setDialog={setDialog}
-                      onPreview={setPreview}
+                    <span className="flex items-center gap-1">
+                      <FileText className="size-3.5" />
+                      {rows.length - dirs}
+                    </span>
+                    <span className="hidden items-center gap-1 sm:flex">
+                      <Upload className="size-3.5" />
+                      可拖入文件或粘贴上传
+                    </span>
+                  </>
+                )}
+              </span>
+            </span>
+          </header>
+          <Toolbar
+            picked={picked}
+            cat={cat}
+            setCat={setCat}
+            q={q}
+            setQ={setQ}
+            onSearch={doSearch}
+            view={view}
+            pickView={pickView}
+            setDialog={setDialog}
+            onUpload={upload}
+            onRefresh={() => load(true)}
+            onRemove={() => void removeMany()}
+            onClear={clear}
+          />
+          {ups.length > 0 && (
+            <div className="flex flex-col gap-1.5 rounded-xl border border-border bg-card p-3">
+              {ups.map((u) => (
+                <div key={u.key} className="flex items-center gap-2 text-xs">
+                  <span className="w-48 truncate">{u.name}</span>
+                  {u.error ? (
+                    <span className="flex-1 text-destructive">{u.error}</span>
+                  ) : (
+                    <Progress
+                      className="flex-1"
+                      value={(u.sent / Math.max(1, u.total)) * 100}
                     />
-                  </TableCell>
-                </TableRow>
+                  )}
+                  <span className="w-28 text-right text-muted-foreground tabular-nums">
+                    {sizeText(u.sent)} / {sizeText(u.total)}
+                  </span>
+                  <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label="取消"
+                    onClick={() => (
+                      u.ctl.abort(),
+                      setUps((x) => x.filter((y) => y.key !== u.key))
+                    )}
+                  >
+                    <X />
+                  </Button>
+                </div>
               ))}
-            </TableBody>
-          </Table>
-        )}
-        {items?.length === 0 && !found && (
-          <p className="p-10 text-center text-sm text-muted-foreground">
-            空文件夹, 点上传或新建文件夹
-          </p>
-        )}
+            </div>
+          )}
+          {error && <p className="text-sm text-destructive">{error}</p>}
+          {!items && !error && <Skeleton className="h-64 w-full rounded-xl" />}
+          {items && !rows.length && (
+            <div className="grid h-40 place-items-center rounded-xl border border-dashed border-border text-sm text-muted-foreground">
+              {needle || cat ? "没有匹配的文件" : "空目录, 拖文件进来或点上传"}
+            </div>
+          )}
+          {rows.length > 0 &&
+            (view === "grid" ? (
+              <DriveGrid
+                rows={rows}
+                selected={sel}
+                onToggle={toggle}
+                onOpen={open}
+                menu={menu}
+              />
+            ) : (
+              <DriveTable
+                rows={rows}
+                sort={sort}
+                onSort={setSort}
+                selected={sel}
+                onToggle={toggle}
+                onToggleAll={() =>
+                  setSel(
+                    rows.every((r) => sel.has(r.id))
+                      ? new Set()
+                      : new Set(rows.map((r) => r.id)),
+                  )
+                }
+                onOpen={open}
+                onDownload={download}
+                onShare={(n) => setDialog({ kind: "share", node: n })}
+                menu={menu}
+              />
+            ))}
+          {stats && (
+            <p className="text-xs text-muted-foreground">
+              已用 {sizeText(stats.bytes)}, {stats.files} 个文件, {stats.dirs}{" "}
+              个文件夹
+            </p>
+          )}
+        </div>
       </div>
-      {stats && (
-        <p className="border-t border-border px-3 py-1.5 text-xs text-muted-foreground">
-          已用 {sizeText(stats.bytes)}, {stats.files} 个文件, {stats.dirs}{" "}
-          个文件夹
-        </p>
-      )}
       <Preview node={preview} onClose={() => setPreview(null)} />
       {dialog?.kind === "trash" && (
         <TrashDialog onClose={() => setDialog(null)} />
@@ -414,7 +362,7 @@ export default function DriveView({
       )}
       {dialog?.kind === "mkdir" && (
         <NameDialog
-          title="新建文件夹"
+          title="新建目录"
           initial=""
           onSubmit={(name) => void drive.mkdir(joinPath(path, name)).catch(err)}
           onClose={() => setDialog(null)}
@@ -437,80 +385,18 @@ export default function DriveView({
           onClose={() => setDialog(null)}
         />
       )}
-    </div>
-  );
-}
-
-function NodeMenu({
-  n,
-  setDialog,
-  onPreview,
-}: {
-  n: DriveNode;
-  setDialog: (d: Dialog) => void;
-  onPreview: (n: DriveNode) => void;
-}) {
-  const file = n.kind === "file";
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          size="icon-xs"
-          variant="ghost"
-          aria-label="操作"
-          className="opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100"
-        >
-          <Ellipsis />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        {file && (
-          <DropdownMenuItem onSelect={() => onPreview(n)}>
-            <Eye />
-            预览
-          </DropdownMenuItem>
-        )}
-        {file && (
-          <DropdownMenuItem onSelect={() => download(n)}>
-            <Download />
-            下载
-          </DropdownMenuItem>
-        )}
-        {file && (
-          <DropdownMenuItem
-            onSelect={() => setDialog({ kind: "send", node: n })}
-          >
-            <Send />
-            发到群
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuItem
-          onSelect={() => setDialog({ kind: "share", node: n })}
-        >
-          <Share2 />
-          分享
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          onSelect={() => setDialog({ kind: "rename", node: n })}
-        >
-          改名
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => setDialog({ kind: "move", node: n })}>
-          移动到
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          variant="destructive"
-          onSelect={() =>
-            void drive
-              .remove(n.id)
-              .then(() => toast.success("已移到回收站"), err)
+      {dialog?.kind === "moveMany" && (
+        <PickDir
+          title={`移动 ${dialog.ids.length} 项`}
+          onPick={(to) =>
+            void Promise.all(dialog.ids.map((id) => drive.move(id, to))).then(
+              clear,
+              err,
+            )
           }
-        >
-          <Trash2 />
-          删除
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+          onClose={() => setDialog(null)}
+        />
+      )}
+    </div>
   );
 }

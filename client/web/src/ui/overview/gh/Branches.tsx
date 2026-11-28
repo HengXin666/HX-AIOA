@@ -11,7 +11,6 @@ import { DAY_MS, nameOf } from "./parts";
 const FRESH = 3;
 const MID = 14;
 const PER_REPO = 3;
-const MAX_REPOS = 6;
 const freshOf = (at: number, now: number) =>
   (now - at) / DAY_MS <= FRESH
     ? TONE.success
@@ -85,8 +84,8 @@ export function Branches({
               </span>
             ))}
           </div>
-          <div className="flex flex-col gap-3">
-            {withAny.slice(0, MAX_REPOS).map((r) => (
+          <div className="-mr-2 flex max-h-[340px] flex-col gap-3 overflow-y-auto overscroll-contain pr-2">
+            {withAny.map((r) => (
               <div key={r.repo} className="flex flex-col">
                 <a
                   href={href({ name: "res", tab: "gh", id: r.repo })}
@@ -150,11 +149,6 @@ export function Branches({
               </div>
             ))}
           </div>
-          {withAny.length > MAX_REPOS && (
-            <p className="text-xs text-muted-foreground">
-              还有 {withAny.length - MAX_REPOS} 个仓库, 在仓库列表里看
-            </p>
-          )}
         </>
       )}
     </Panel>

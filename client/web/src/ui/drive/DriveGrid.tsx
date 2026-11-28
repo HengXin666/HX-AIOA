@@ -1,6 +1,6 @@
 import type { DriveNode } from "@hx-aioa/protocol";
-import { Card } from "@hx/ui/ui/card";
 import {
+  Check,
   FileArchive,
   FileAudio,
   FileCode,
@@ -14,15 +14,15 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cached, isImage, load, peek, THUMB_MAX } from "../../core/blobcache";
 import { sizeText } from "../MessageParts";
-import { TONE, tint } from "../overview/parts";
+import { TONE } from "../overview/parts";
 
-// 文件类型 -> 图标与颜色 (同总览配色): 文件夹蓝, 图片青, 视频品红, 音频琥珀, 文档绿, 压缩包灰
+// 文件类型 -> 图标与颜色 (对照 HX-CF-Drive icons.fileIcon): 文件夹琥珀, 图片青, 视频品红, 音频蓝, 文档绿, 代码绿, 压缩包灰
 export function typeOf(n: DriveNode): { icon: LucideIcon; color: string } {
-  if (n.kind === "dir") return { icon: Folder, color: TONE.primary };
+  if (n.kind === "dir") return { icon: Folder, color: TONE.amber };
   const m = n.mime ?? "";
   if (m.startsWith("image/")) return { icon: FileImage, color: TONE.teal };
   if (m.startsWith("video/")) return { icon: FileVideo, color: TONE.accent };
-  if (m.startsWith("audio/")) return { icon: FileAudio, color: TONE.amber };
+  if (m.startsWith("audio/")) return { icon: FileAudio, color: TONE.primary };
   if (m === "application/pdf" || m.startsWith("text/"))
     return { icon: FileText, color: TONE.green };
   if (/json|xml|javascript|typescript|yaml/.test(m))
@@ -34,23 +34,14 @@ export function typeOf(n: DriveNode): { icon: LucideIcon; color: string } {
 
 export function TypeIcon({
   n,
-  size = "sm",
+  className = "size-4",
 }: {
   n: DriveNode;
-  size?: "sm" | "lg";
+  className?: string;
 }) {
   const t = typeOf(n);
-  const box =
-    size === "lg"
-      ? "size-14 rounded-xl [&>svg]:size-7"
-      : "size-7 rounded-md [&>svg]:size-4";
   return (
-    <span
-      className={`grid shrink-0 place-items-center ${box}`}
-      style={{ color: t.color, background: tint(t.color) }}
-    >
-      <t.icon />
-    </span>
+    <t.icon className={`shrink-0 ${className}`} style={{ color: t.color }} />
   );
 }
 
@@ -67,7 +58,7 @@ function Thumb({ n }: { n: DriveNode }) {
       io.disconnect();
       load(n).then(
         (u) => live && setSrc(u),
-        () => {},
+        () => undefined,
       );
     });
     io.observe(ref.current);
@@ -79,7 +70,7 @@ function Thumb({ n }: { n: DriveNode }) {
   return (
     <div
       ref={ref}
-      className="grid aspect-[4/3] place-items-center overflow-hidden rounded-lg bg-muted/40"
+      className="grid aspect-square place-items-center overflow-hidden bg-muted/30"
     >
       {src ? (
         <img
@@ -90,39 +81,52 @@ function Thumb({ n }: { n: DriveNode }) {
           className="size-full object-cover"
         />
       ) : (
-        <TypeIcon n={n} size="lg" />
+        <TypeIcon n={n} className="size-10 stroke-[1.5]" />
       )}
     </div>
   );
 }
 
+// 网格 / 画廊 (对照 HX-CF-Drive components/Grid.tsx): 方形缩略区 + 名字与大小; 悬停出勾选框, 已选描边
 export function DriveGrid({
   rows,
+  selected,
+  onToggle,
   onOpen,
   menu,
 }: {
   rows: DriveNode[];
+  selected: Set<string>;
+  onToggle: (n: DriveNode) => void;
   onOpen: (n: DriveNode) => void;
   menu: (n: DriveNode) => ReactNode;
 }) {
   return (
-    <ul className="grid gap-3 py-3 [grid-template-columns:repeat(auto-fill,minmax(168px,1fr))]">
-      {rows.map((n) => (
-        <li key={n.id} className="group">
-          <Card
-            className="cursor-pointer gap-2 p-2 transition-colors hover:bg-muted/40"
-            onClick={() => onOpen(n)}
+    <ul
+      className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))]"
+      aria-label="文件网格"
+    >
+      {rows.map((n) => {
+        const on = selected.has(n.id);
+        return (
+          <li
+            key={n.id}
+            className={`group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border bg-card transition-colors hover:border-ring/60 hover:bg-accent/40 ${on ? "border-brand ring-1 ring-brand" : "border-border"}`}
+            onClick={(e) =>
+              e.ctrlKey || e.metaKey || selected.size ? onToggle(n) : onOpen(n)
+            }
           >
             <Thumb n={n} />
-            <div className="flex items-center gap-1 px-1">
-              <span className="min-w-0 flex-1 leading-tight">
-                <span className="block truncate text-sm">{n.name}</span>
-                <span className="flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
-                  {n.kind === "dir" ? "文件夹" : sizeText(n.size)}
+            <div className="flex items-center gap-1 px-2.5 py-2">
+              <span className="grid min-w-0 flex-1 gap-0.5">
+                <span className="truncate text-sm" title={n.name}>
+                  {n.name}
+                </span>
+                <span className="flex items-center gap-1.5 truncate text-xs text-muted-foreground tabular-nums">
+                  {n.kind === "dir" ? "目录" : sizeText(n.size)}
                   {n.kind === "file" && cached(n) && (
                     <span
-                      className="size-1.5 rounded-full"
-                      style={{ background: TONE.success }}
+                      className="size-1.5 rounded-full bg-success"
                       title="已缓存到本机"
                     />
                   )}
@@ -130,9 +134,21 @@ export function DriveGrid({
               </span>
               <span onClick={(e) => e.stopPropagation()}>{menu(n)}</span>
             </div>
-          </Card>
-        </li>
-      ))}
+            <button
+              type="button"
+              aria-label={on ? `取消选择 ${n.name}` : `选择 ${n.name}`}
+              aria-pressed={on}
+              className={`absolute top-2 left-2 grid size-6 place-items-center rounded-md border backdrop-blur transition-opacity ${on ? "border-brand bg-brand text-brand-foreground opacity-100" : "bg-background/80 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggle(n);
+              }}
+            >
+              {on && <Check className="size-4" />}
+            </button>
+          </li>
+        );
+      })}
     </ul>
   );
 }
