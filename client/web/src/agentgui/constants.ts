@@ -88,3 +88,5 @@ export const OPT_REJECT_ONCE = "reject_once";
 export const CAT_MODEL = "model";
 export const CAT_MODE = "mode";
 export const CAT_THOUGHT = "thought_level";
+// 窗口宽于这个值右栏才并排停靠 (外壳侧栏 + 会话列表 + 右栏之后对话区还要留够宽), 窄一些时盖在对话上
+export const BP_RIGHT_DOCK = 1600;

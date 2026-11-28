@@ -1,7 +1,7 @@
 import { Button } from "@hx/ui/ui/button";
 import { Input } from "@hx/ui/ui/input";
 import { ComposerSelect, PromptInput } from "@hx/ui/agent";
-import { Bot, Folder, Monitor } from "lucide-react";
+import { Bot, Cpu, Folder, FolderGit2, Monitor, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { CREATE_SLOW_MS, CREATE_TIMEOUT_MS, TXT_CREATE_SLOW, TXT_NO_ROUTE, TXT_UNPAIRED } from "../../../agentgui/constants";
@@ -85,21 +85,18 @@ export function NewSession({ host, onHost }: { host: string; onHost: (h: string)
   const pending = hub.cards.filter((x) => x.host === host).length;
 
   const project = cwd.trim() ? basename(cwd.trim()) : "";
-  const chip = "h-7 rounded-full border-0 bg-transparent px-2 text-xs text-muted-foreground shadow-none hover:bg-accent hover:text-foreground focus-visible:bg-accent";
+  const here = cwd.trim();
+  const recent = [...(here && !dirs.includes(here) ? [here] : []), ...dirs.slice(0, RECENT_DIRS)].map((d) => ({ value: d, label: basename(d), description: d, icon: <FolderGit2 /> }));
+  const chip = "h-7 rounded-full border-0 bg-transparent px-2 text-[13px] text-muted-foreground shadow-none hover:bg-accent hover:text-foreground focus-visible:bg-accent dark:bg-transparent dark:hover:bg-accent";
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="mx-auto flex w-full max-w-[768px] flex-1 flex-col justify-center gap-6 px-4 pb-[12vh]">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-6 px-3 pb-[12vh] sm:px-4">
         <div className="flex flex-col items-center gap-2 text-center">
-          <h2 className="text-balance text-3xl font-semibold tracking-tight text-foreground">
-            {project ? (
-              <>
-                要在 <span className="text-brand">{project}</span> 里做点什么?
-              </>
-            ) : (
-              "今天让 Agent 做点什么?"
-            )}
-          </h2>
+          <span className="mb-1 grid size-10 place-items-center rounded-xl border bg-card text-muted-foreground shadow-xs">
+            <Bot className="size-5" />
+          </span>
+          <h2 className="text-balance text-2xl font-semibold tracking-tight text-foreground">{project ? `要在 ${project} 里做点什么?` : "今天让 Agent 做点什么?"}</h2>
           {g.step && g.step !== "route" && g.step !== "login" ? (
             <GuideCard g={g} />
           ) : approveOnly ? (
@@ -118,10 +115,10 @@ export function NewSession({ host, onHost }: { host: string; onHost: (h: string)
             </a>
           )}
         </div>
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col">
           {login && <LoginCard conn={c.c} login={login} instance={inst} onDone={() => void start()} />}
           {busy && slow && (
-            <p role="status" className="text-center text-xs text-muted-foreground">
+            <p role="status" className="mb-1 text-center text-xs text-muted-foreground">
               {TXT_CREATE_SLOW}
             </p>
           )}
@@ -141,29 +138,25 @@ export function NewSession({ host, onHost }: { host: string; onHost: (h: string)
               )
             }
           />
-          <div className="flex flex-wrap items-center gap-1 px-1">
-            {hosts.length > 0 && <ComposerSelect label="主机" options={hosts.map((h) => ({ value: h.value, label: h.name, icon: <Monitor /> }))} value={host} onValueChange={onHost} />}
-            <span className="flex items-center text-muted-foreground">
-              <Folder className="size-3.5" />
-              <Input size="sm" list="ag-dirs" value={cwd} onChange={(e) => setCwd(e.target.value)} placeholder="项目目录" className={`w-56 font-mono ${chip}`} aria-label="项目目录" />
+          <div data-slot="composer-footer" className="flex min-w-0 flex-wrap items-center gap-1 px-1 pt-1">
+            {hosts.length > 0 && <ComposerSelect label="主机" options={hosts.map((h) => ({ value: h.value, label: h.name, icon: <Monitor /> }))} value={host} onValueChange={onHost} side="top" />}
+            {recent.length > 0 && <ComposerSelect label="项目" options={recent} value={here || (recent[0]?.value ?? "")} onValueChange={setCwd} side="top" />}
+            <span className="flex min-w-0 items-center text-muted-foreground [&_svg]:size-3.5">
+              <Folder />
+              <Input size="sm" list="ag-dirs" value={cwd} onChange={(e) => setCwd(e.target.value)} placeholder="项目目录" className={`w-48 font-mono ${chip}`} aria-label="项目目录" />
+            </span>
+            <span className="ml-auto flex items-center text-muted-foreground [&_svg]:size-3.5">
+              <Cpu className="ml-1" />
+              <Input size="sm" value={model} onChange={(e) => setModel(e.target.value)} placeholder="模型 (默认)" className={`w-28 ${chip}`} aria-label="模型" />
+              <ShieldCheck className="ml-1" />
+              <Input size="sm" value={mode} onChange={(e) => setMode(e.target.value)} placeholder="权限模式 (默认)" className={`w-32 ${chip}`} aria-label="权限模式" />
             </span>
             <datalist id="ag-dirs">
               {dirs.map((d) => (
                 <option key={d} value={d} />
               ))}
             </datalist>
-            <Input size="sm" value={model} onChange={(e) => setModel(e.target.value)} placeholder="模型 (默认)" className={`w-32 ${chip}`} aria-label="模型" />
-            <Input size="sm" value={mode} onChange={(e) => setMode(e.target.value)} placeholder="权限模式 (默认)" className={`w-32 ${chip}`} aria-label="权限模式" />
           </div>
-          {dirs.length > 0 && !cwd.trim() && (
-            <div className="flex flex-wrap gap-1.5 px-1">
-              {dirs.slice(0, RECENT_DIRS).map((d) => (
-                <Button key={d} size="xs" variant="outline" className="rounded-full font-mono" onClick={() => setCwd(d)} title={d}>
-                  {basename(d)}
-                </Button>
-              ))}
-            </div>
-          )}
         </div>
       </div>
     </div>

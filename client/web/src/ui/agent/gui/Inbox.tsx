@@ -59,8 +59,8 @@ export function Inbox() {
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
-      <header className="flex h-[52px] shrink-0 items-center gap-2 border-b border-border px-4">
-        <h2 className="flex-1 text-base font-semibold text-foreground">审批{list.length ? ` (${hub.cards.length})` : ""}</h2>
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
+        <h2 className="flex-1 truncate text-sm font-medium text-foreground">审批{list.length ? ` (${hub.cards.length})` : ""}</h2>
         <ModeToggle mode="approve" />
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">

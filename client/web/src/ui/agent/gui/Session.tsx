@@ -1,33 +1,66 @@
+import { AgentContextView, AgentProvider, AgentTrajectory, IconButton, PlanPanel, SessionMeter, planOf, type AgentActions, type ToolCallData } from "@hx/ui/agent";
+import { LiveDot } from "@hx/ui/effects/live-dot";
 import { Button } from "@hx/ui/ui/button";
-import { ChevronRight, Folder, GitBranch, PanelRight } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Tabs, TabsList, TabsTrigger } from "@hx/ui/ui/tabs";
+import { ChevronRight, Folder, Gauge, MessagesSquare, PanelRight, Rows3 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { TXT_AUTH_FAIL, TXT_NO_ROUTE, TXT_SEND_FAIL, TXT_UNPAIRED } from "../../../agentgui/constants";
+import { PAGE_TURNS, TXT_AUTH_FAIL, TXT_NO_ROUTE, TXT_SEND_FAIL, TXT_UNPAIRED } from "../../../agentgui/constants";
 import { useAgHub, useAttach, useConn, useSession } from "../../../agentgui/hooks";
 import { agHub } from "../../../agentgui/hub";
-import { modelPicker, nameOf } from "../../../agentgui/options";
 import { agPrefs, key } from "../../../agentgui/prefs";
+import type { Item, Tool } from "../../../agentgui/reduce";
+import { toMessages, withLive } from "../../../agentgui/toAgent";
 import type { Card, ContentBlock } from "../../../agentgui/types";
+import { BP_MID } from "../../../core/constants";
 import { WorkPermCard } from "./Approve";
 import { Composer } from "./Composer";
 import { useGui } from "./ctx";
+import { SidebarButton, useWide } from "./layout";
 import { LoginCard } from "./Login";
-import { AddDel } from "./Diff";
-import { AgentGlyph, ApproveOnly, basename, guiLink, INBOX, ModeToggle, ReconnectBar, RouteBadge } from "./parts";
-import { StatsBar } from "./StatsBar";
-import { SidebarButton } from "./layout";
-import { Timeline } from "./Timeline";
+import { ApproveOnly, basename, guiLink, INBOX, ReconnectBar } from "./parts";
+import { Timeline, VIEWS } from "./Timeline";
 
-// 会话页 (工作模式): 顶栏, 时间线, 贴在输入框上方的审批卡, 输入框, 统计条
-export function SessionView({ right, toggleRight, draft }: { right: boolean; toggleRight: () => void; draft: React.MutableRefObject<((t: string) => void) | null> }) {
-  const { host, sid, cmd, openRight } = useGui();
+type Tab = "chat" | "trajectory" | "context";
+const TABS: { value: Tab; label: string; icon: ReactNode }[] = [
+  { value: "chat", label: "对话", icon: <MessagesSquare className="size-3.5" /> },
+  { value: "trajectory", label: "轨迹", icon: <Rows3 className="size-3.5" /> },
+  { value: "context", label: "上下文", icon: <Gauge className="size-3.5" /> },
+];
+
+// 生成中输入框上方那一条说 "在做什么"
+function doing(it: Item | undefined): string | undefined {
+  if (!it) return undefined;
+  if (it.t === "tool") return it.tool.title;
+  if (it.t === "thought") return "思考";
+  if (it.t === "msg") return "回答";
+  return undefined;
+}
+
+type Props = { right: boolean; toggleRight: () => void; draft: React.MutableRefObject<((t: string) => void) | null> };
+
+// 会话页照 HX-UI conversation 示例: 顶栏 (位置 · 对话 / 轨迹 / 上下文), 会话, Codex 式输入区; 审批卡与登录卡贴在输入框上方
+export function SessionView({ right, toggleRight, draft }: Props) {
+  const { host, sid, cmd, openRight, conn } = useGui();
   const c = useConn(host);
   const s = useSession(host, sid);
   const hub = useAgHub();
   useAttach(host, sid);
+  const narrow = !useWide(BP_MID);
   const info = c.sessions.find((x) => x.id === sid);
-  const [modelOpen, setModelOpen] = useState(false);
+  const [tab, setTab] = useState<Tab>("chat");
+  const [shown, setShown] = useState(PAGE_TURNS);
   const queue = useRef<ContentBlock[][]>([]);
+
+  const turns = s.view.turns;
+  const start = Math.max(0, turns.length - shown);
+  const visible = useMemo(() => turns.slice(start), [turns, start]);
+  const base = useMemo(() => toMessages(visible, info?.cwd), [visible, info?.cwd]);
+  const ctx = s.stats?.ctx ?? (s.view.usage?.size ? ([s.view.usage.used, s.view.usage.size] as const) : null);
+  const cost = s.stats?.cost ?? s.view.usage?.cost?.amount;
+  const tps = s.stats?.tps;
+  const messages = useMemo(() => withLive(base, { ctx, cost, tps }), [base, ctx?.[0], ctx?.[1], cost, tps]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hasPlan = useMemo(() => planOf(messages).items.length > 0, [messages]);
 
   const perms = useMemo(() => {
     const seen = new Set(s.perms.map((p) => p.rid));
@@ -35,7 +68,7 @@ export function SessionView({ right, toggleRight, draft }: { right: boolean; tog
     return [...s.perms, ...viaHub].sort((a, b) => a.at - b.at);
   }, [s.perms, hub.cards, host, sid]);
   const perm = perms[0];
-  const last = s.view.turns[s.view.turns.length - 1];
+  const last = turns[turns.length - 1];
   // 有轮次时以 ACP 的轮为准, 会话状态只在还没回放时兜底
   const running = last ? last.running : info?.state === "running" || info?.state === "starting";
   const ready = c.state === "ready";
@@ -49,11 +82,11 @@ export function SessionView({ right, toggleRight, draft }: { right: boolean; tog
     c.c.acpRequest(sid, "session/prompt", { prompt }).catch((e: Error) => toast.error(e.message));
   };
 
-  // 打开着就算看过; mod+shift+m 开模型面板
+  // 打开着就算看过
   useEffect(() => {
     if (info?.updated) agPrefs.markSeen(key(host, sid), info.updated);
   }, [host, sid, info?.updated]);
-  useEffect(() => cmd.on((k) => k === "modelPicker.toggle" && setModelOpen((v) => !v)), [cmd]);
+  useEffect(() => cmd.on((k) => k === "modelPicker.toggle" && setTab("chat")), [cmd]);
 
   // 排队的话在这一轮结束后逐条发
   useEffect(() => {
@@ -66,101 +99,126 @@ export function SessionView({ right, toggleRight, draft }: { right: boolean; tog
     const ok = ready && s.perms.some((p) => p.rid === card.rid) ? c.c.perm(sid, card.rid, option, text) : agHub.answer(card, option, text);
     if (!ok) toast.error(TXT_SEND_FAIL);
   };
-
   const retry = () => {
-    const prev = [...s.view.turns].reverse().find((t) => t.user);
+    const prev = [...turns].reverse().find((t) => t.user);
     if (prev?.user?.length) send(prev.user);
   };
+  const older = () => {
+    if (start === 0 && !s.loadingOlder) conn.older(sid).catch((e: Error) => toast.error(e.message));
+    setShown((n) => n + PAGE_TURNS);
+  };
+  const actions = useMemo<AgentActions>(
+    () => ({
+      onOpenFile: (path: string) => openRight("files", path),
+      onOpenUrl: (url: string) => void window.open(url, "_blank", "noopener"),
+      onInspect: (call: ToolCallData) => {
+        const t = call.meta?.acp as Tool | undefined;
+        if (t?.locations[0]) openRight("changes", t.locations[0].path);
+      },
+    }),
+    [openRight],
+  );
 
-  const model = nameOf(modelPicker(s.view, info));
   const title = s.view.title || info?.title || "会话";
   const approveOnly = c.state === "noroute" || c.state === "unreachable";
   const blocked = c.state === "unpaired" ? TXT_UNPAIRED : approveOnly ? c.err || TXT_NO_ROUTE : c.state === "auth" || c.state === "changed" ? c.err || TXT_AUTH_FAIL : "";
   const login = c.login && (c.login.sid === sid || (!c.login.sid && (!c.login.instance || c.login.instance === info?.instance))) ? c.login : null;
   const inst = c.instances.find((i) => i.id === (login?.instance || info?.instance));
+  const toContext = () => setTab("context");
 
   const footer = (
-    <div className={`mx-auto flex w-full max-w-[768px] flex-col gap-2 px-4 pb-2 ${c.stale ? "opacity-80" : ""}`}>
-      {login && <LoginCard conn={c.c} login={login} instance={inst} onDone={retry} />}
-      {perm && <WorkPermCard card={perm} more={perms.length - 1} busy={Boolean(s.answering[perm.rid] || hub.answering[`${host}/${perm.rid}`])} onAnswer={(o) => answer(perm, o)} />}
+    <div className={c.stale ? "opacity-80" : undefined}>
       <Composer
         view={s.view}
         info={info}
-        stats={s.stats}
+        messages={messages}
         running={running}
+        startedAt={running ? last?.start : undefined}
+        activity={running ? doing(last?.items[last.items.length - 1]) : undefined}
         rejecting={Boolean(perm)}
         disabled={ready ? undefined : blocked || "未连上主机, 连上后可以继续"}
-        modelOpen={modelOpen}
-        setModelOpen={setModelOpen}
+        narrow={narrow}
         onSend={send}
         onStop={() => c.c.acpNotify(sid, "session/cancel", {}) || toast.error(TXT_SEND_FAIL)}
         onRejectSay={(t) => perm && answer(perm, null, t)}
+        onOpenContext={toContext}
+        onOpenTrajectory={() => setTab("trajectory")}
         draftRef={draft}
+        top={
+          <>
+            {hasPlan && <PlanPanel placement="dock" defaultCollapsed live={running} className="mb-1.5" />}
+            {login && <LoginCard conn={c.c} login={login} instance={inst} onDone={retry} />}
+            {perm && <WorkPermCard card={perm} more={perms.length - 1} busy={Boolean(s.answering[perm.rid] || hub.answering[`${host}/${perm.rid}`])} onAnswer={(o) => answer(perm, o)} />}
+          </>
+        }
       />
-      <StatsBar stats={s.stats} usage={s.view.usage} last={[...s.view.turns].reverse().find((t) => !t.running)} />
+    </div>
+  );
+  const meter = (
+    <div className="border-t px-4 py-2">
+      <SessionMeter messages={messages} contextWindow={ctx?.[1]} compact={narrow} />
     </div>
   );
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border/60 px-3">
-        <SidebarButton />
-        <nav aria-label="位置" className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
-          {info?.cwd && (
-            <>
-              <span className="flex min-w-0 shrink items-center gap-1.5 text-muted-foreground" title={info.cwd}>
-                <Folder className="size-3.5 shrink-0" />
-                <span className="truncate">{basename(info.cwd)}</span>
-              </span>
-              <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/60" />
-            </>
-          )}
-          <h2 className="min-w-0 truncate font-medium text-foreground">{title}</h2>
-          {running && <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-info" aria-label="运行中" />}
-        </nav>
-        <div className="hidden min-w-0 items-center gap-1 text-xs text-muted-foreground lg:flex">
-          {info?.agent && (
-            <span className="flex items-center gap-1 rounded-full px-2 py-1">
-              <AgentGlyph name={info.agent} />
-              {[info.agent, model].filter(Boolean).join(" · ")}
-            </span>
-          )}
-          {info?.branch && (
-            <span className="flex items-center gap-1 rounded-full px-2 py-1">
-              <GitBranch className="size-3.5" />
-              {info.branch}
-            </span>
-          )}
-        </div>
-        {(info?.adds || info?.dels) ? (
-          <Button size="sm" variant="ghost" className="hidden font-mono text-xs sm:inline-flex" onClick={() => openRight("changes")} title="打开改动 (mod+d)">
-            <AddDel add={info.adds ?? 0} del={info.dels ?? 0} />
-          </Button>
-        ) : null}
-        <span className="hidden sm:contents">
-          <RouteBadge route={c.route} state={c.state} />
-          <ModeToggle mode="work" />
-        </span>
-        <Button size="icon-sm" variant={right ? "secondary" : "ghost"} aria-label="右栏" aria-pressed={right} onClick={toggleRight}>
-          <PanelRight />
-        </Button>
-      </header>
-      <ReconnectBar state={c.state} />
-      {blocked && s.view.turns.length === 0 ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-sm text-muted-foreground">
-          {approveOnly ? <ApproveOnly text={blocked} n={perms.length} onRetry={c.state === "unreachable" ? () => c.c.kick() : undefined} /> : <p>{blocked}</p>}
-          {!approveOnly && perms.length > 0 && (
-            <Button asChild>
-              <a href={guiLink(INBOX)}>去审批模式处理 {perms.length} 个请求</a>
-            </Button>
-          )}
-        </div>
-      ) : null}
-      {blocked && s.view.turns.length === 0 ? (
-        <div className="shrink-0 px-4">{footer}</div>
-      ) : (
-        <Timeline snap={s} info={info} onRetry={retry} footer={footer} />
-      )}
-    </div>
+    <AgentProvider toolViews={VIEWS} actions={actions} cwd={info?.cwd} messages={messages}>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
+          <SidebarButton />
+          <nav aria-label="位置" className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
+            {info?.cwd && (
+              <>
+                <span className="hidden min-w-0 shrink items-center gap-1.5 text-muted-foreground sm:flex" title={info.cwd}>
+                  <Folder className="size-4 shrink-0" />
+                  <span className="truncate">{basename(info.cwd)}</span>
+                </span>
+                <ChevronRight className="hidden size-3.5 shrink-0 text-muted-foreground/60 sm:block" />
+              </>
+            )}
+            <h2 className="min-w-0 truncate font-medium text-foreground">{title}</h2>
+            {running && <LiveDot tone="info" live className="ml-1" />}
+          </nav>
+          <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="shrink-0">
+            <TabsList aria-label="视图" className="h-8">
+              {TABS.map((t) => (
+                <TabsTrigger key={t.value} value={t.value} className="px-2.5 text-[13px]" aria-label={t.label}>
+                  {t.icon}
+                  <span className={narrow ? "sr-only" : undefined}>{t.label}</span>
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+          <IconButton label="右栏: 改动 · 文件 · 计划" active={right} aria-pressed={right} onClick={toggleRight} className="size-8 text-muted-foreground [&_svg]:size-4">
+            <PanelRight />
+          </IconButton>
+        </header>
+        <ReconnectBar state={c.state} />
+        {blocked && turns.length === 0 ? (
+          <>
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-sm text-muted-foreground">
+              {approveOnly ? <ApproveOnly text={blocked} n={perms.length} onRetry={c.state === "unreachable" ? () => c.c.kick() : undefined} /> : <p>{blocked}</p>}
+              {!approveOnly && perms.length > 0 && (
+                <Button asChild>
+                  <a href={guiLink(INBOX)}>去审批模式处理 {perms.length} 个请求</a>
+                </Button>
+              )}
+            </div>
+            <div className="shrink-0">{footer}</div>
+          </>
+        ) : tab === "trajectory" ? (
+          <div className="flex min-h-0 flex-1 flex-col">
+            <AgentTrajectory messages={messages} layout={narrow ? "list" : "auto"} className="min-h-0 flex-1" />
+            {meter}
+          </div>
+        ) : tab === "context" ? (
+          <div className="flex min-h-0 flex-1 flex-col">
+            <AgentContextView contextWindow={ctx?.[1]} className="min-h-0 flex-1" />
+            {meter}
+          </div>
+        ) : (
+          <Timeline messages={messages} loaded={s.loaded} canOlder={start > 0 || s.more} loadingOlder={s.loadingOlder} onOlder={older} onRetry={retry} footer={footer} />
+        )}
+      </div>
+    </AgentProvider>
   );
 }
