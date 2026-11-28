@@ -75,11 +75,15 @@ export type ChatAgent = {
   plan?: AgentPlanState;
   // 已在群里提醒过的大版本缺失, 形如 "hengxin666.todo@2:new" 或 ":remind"
   warned?: string[];
+  // 接法 (#168): 不写为完整接入; push 为仅推送 (宿主不允许被外部系统驱动时, 用它自己的定时跑任务, 只往群里推结果)
+  mode?: AgentMode;
 };
+export type AgentMode = "full" | "push";
+export const AGENT_MODES: readonly AgentMode[] = ["full", "push"];
 // 接入时可选带上定时与任务, 只写进这次的接入语, 不存
 export type AgentJob = { interval?: number; task?: string };
 export type ChatPatch = Partial<Pick<ChatMeta, "title" | "avatar" | "pinned" | "muted" | "read" | "digest" | "hideListening" | "hideTyping" | "view" | "feedTags" | "notice">>;
-export type AgentRequest = { name: string; reads?: string[] } & AgentJob;
+export type AgentRequest = { name: string; reads?: string[]; mode?: AgentMode } & AgentJob;
 export const AGENT_ACTIVE_STEP_MS = 120_000;
 export const MAX_AGENT_TASK = 2000;
 export type AgentAck = { version: string };

@@ -5,10 +5,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,9 +46,28 @@ private val TIPS = listOf(
     "没事时怎么办: 写上 \"没有就不出声\", 最省额度也最不打扰。",
 )
 
-/** 第二步的说明区: 定时不用选的说明, 加一段可展开的 "任务怎么写"。 */
+// 接法 (#168), 与 Web onboard-text.ts 的 MODE_CHOICES / TXT_MODE_HINT 一致
+const val MODE_FULL = "full"
+const val MODE_PUSH = "push"
+private val MODE_CHOICES = listOf(MODE_FULL to "完整接入 (推荐)", MODE_PUSH to "仅推送")
+private const val MODE_HINT = "宿主不允许被外部系统驱动 (每轮与更新由本 App 驱动) 时选仅推送: 它用自己的定时跑任务, 只往群里推结果; 不回群消息, 不自动更新。"
+
+/** 第二步的接法选择: 完整接入 (推荐) 或仅推送, 下面一行说明什么时候选仅推送。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun TaskGuide() {
+fun ModePicker(mode: String, setMode: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("接法", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            MODE_CHOICES.forEach { (m, label) -> FilterChip(mode == m, { setMode(m) }, { Text(label) }) }
+        }
+        Text(MODE_HINT, fontSize = 12.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.outline)
+    }
+}
+
+/** 第二步的说明区: 一段可展开的 "任务怎么写", 完整接入时再加定时不用选的说明。 */
+@Composable
+fun TaskGuide(schedule: Boolean = true) {
     val c = MaterialTheme.colorScheme
     var open by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().background(c.surfaceVariant.copy(alpha = 0.6f), BOX), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -61,7 +83,7 @@ fun TaskGuide() {
             }
         }
     }
-    Text("多久跑一次不用选: 它按事件集中的时段自动安排 (群里有人说话的时间, 或任务要盯的来源发新内容的时间), 闲时少跑, 没事时几乎不花额度。想要固定时刻 (如每天 9 点), 写进任务或之后在群里跟它说, 它照做并替你权衡。", fontSize = 12.sp, lineHeight = 18.sp, color = c.outline)
+    if (schedule) Text("多久跑一次不用选: 它按事件集中的时段自动安排 (群里有人说话的时间, 或任务要盯的来源发新内容的时间), 闲时少跑, 没事时几乎不花额度。想要固定时刻 (如每天 9 点), 写进任务或之后在群里跟它说, 它照做并替你权衡。", fontSize = 12.sp, lineHeight = 18.sp, color = c.outline)
 }
 
 private fun nextSteps(name: String) = listOf(
@@ -70,13 +92,20 @@ private fun nextSteps(name: String) = listOf(
     "想改定时或任务, 也在群里说; 换一个 Agent 就在 Agent 设置里重新接入。",
 )
 
+// 仅推送 (#168): 不读不回群消息, 改任务改它那边的定时任务
+private fun pushNextSteps(name: String) = listOf(
+    "$name 只往群里推结果, 不读也不回群消息, 在群里跟它说话没有用。",
+    "想改任务或定时, 直接改它那边的定时任务。",
+    "群的展示方式改了, 在 Agent 设置里复制新的接入语重发。",
+)
+
 /** 接上之后: 怎么继续给它布置任务。 */
 @Composable
-fun NextSteps(name: String) {
+fun NextSteps(name: String, push: Boolean = false) {
     val c = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().background(c.surfaceVariant.copy(alpha = 0.6f), BOX).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("接下来", fontSize = 14.sp, fontWeight = FontWeight.Medium)
-        nextSteps(name).forEach { Text("· $it", fontSize = 13.sp, lineHeight = 19.sp) }
+        (if (push) pushNextSteps(name) else nextSteps(name)).forEach { Text("· $it", fontSize = 13.sp, lineHeight = 19.sp) }
     }
 }
 

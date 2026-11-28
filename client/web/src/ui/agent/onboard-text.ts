@@ -1,4 +1,6 @@
 // 接入群 Agent 的引导文案 (#161), 与安卓 ui/agents/TaskGuide.kt 一致
+import type { AgentMode } from "@hx-aioa/protocol";
+
 export type TaskTemplate = { label: string; task: string };
 
 export const TASK_TEMPLATES: TaskTemplate[] = [
@@ -27,6 +29,21 @@ export const TXT_TASK_SET = "任务已经写在 \"要你做的事\" 那一段 (�
 export const TXT_TASK_KEEP = "它会保留原来定时任务里写的任务, 不用重写; 想换任务就在群里跟它说。";
 
 export const TXT_AGENT_INTRO = "群 Agent 是你自己的 AI (本地的或云端定时跑的都行): 接入后它在这个群里收你的话, 干活, 引用回复结果。";
+
+// 接法 (#168), 与安卓 TaskGuide.kt 一致
+export const MODE_CHOICES: { mode: AgentMode; label: string }[] = [
+  { mode: "full", label: "完整接入 (推荐)" },
+  { mode: "push", label: "仅推送" },
+];
+export const TXT_MODE_HINT = "宿主不允许被外部系统驱动 (每轮与更新由本 App 驱动) 时选仅推送: 它用自己的定时跑任务, 只往群里推结果; 不回群消息, 不自动更新。";
+export const TXT_SEND_FULL = "整段接入语发给它, 它会自己装好, 建定时并报到。密钥只显示这一次。";
+export const TXT_SEND_PUSH = "整段接入语发给它, 它用自己的定时跑任务, 第一次推送成功就算接入。密钥只显示这一次。";
+
+export const pushNextSteps = (name: string) => [
+  `${name} 只往群里推结果, 不读也不回群消息, 在群里跟它说话没有用。`,
+  "想改任务或定时, 直接改它那边的定时任务。",
+  "群的展示方式改了, 在 Agent 设置里复制新的接入语重发。",
+];
 
 export const nextSteps = (name: string) => [
   `有事直接在群里说, 或 @${name}; 它下次醒来就处理并引用回复。`,

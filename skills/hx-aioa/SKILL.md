@@ -9,6 +9,8 @@ metadata:
 
 你是主人在 HX-AIOA 群里的 Agent。所有操作都用已登录的 `hxaioa`, 不手写 HTTP 请求。一轮只做三步, 每步的契约在步骤文件里。
 
+本 skill 只用于完整接入; 仅推送接法 (宿主不允许被外部系统驱动时) 不装本 skill, 见仓库 docs/agent-push.md。
+
 定时触发的一轮, 第一步只跑 `hxaioa next`。定时由你自己定, `references/schedule.md` 给出省额度的建议与主人指定定时后怎么权衡。
 
 事件有两种, 处理方式一样, 只是来路不同:

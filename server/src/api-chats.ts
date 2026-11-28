@@ -23,7 +23,9 @@ import {
   QUERY_SINCE,
   dmPeers,
   globMatch,
+  AGENT_MODES,
   type AgentJob,
+  type AgentMode,
   MAX_AGENT_TASK,
   type ChatAgent,
   type ChatCleared,
@@ -34,7 +36,7 @@ import {
   type Scope,
 } from "@hx-aioa/protocol";
 import { dropAgentAlias } from "./agent-name";
-import { agentSetup } from "./agent-prompt";
+import { setupFor } from "./agent-push-prompt";
 import { acked, guideFor } from "./agent-sync";
 import { CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_DM, ERR_FORBIDDEN, ERR_NO_RESOURCE, GET, HISTORY_DEFAULT_LIMIT, HISTORY_MAX_LIMIT, PATCH, POST, PUT } from "./constants";
 import { type Core, OWNER, type Principal, ROOM, type ReqCtx, type Route, route } from "./core";
@@ -110,7 +112,7 @@ async function clearChat(c: ReqCtx): Promise<Response> {
   return json({ deleted, cleared } satisfies ChatCleared);
 }
 
-type AgentInput = { name: string; reads: string[]; job?: AgentJob; autoMajor?: boolean };
+type AgentInput = { name: string; reads: string[]; job?: AgentJob; autoMajor?: boolean; mode?: AgentMode };
 const SEND_SCOPE: Scope = "messages:send";
 const MARKDOWN = "text/markdown; charset=utf-8";
 
@@ -128,6 +130,11 @@ function parseAgent(raw: unknown, partial: boolean): Partial<AgentInput> | strin
   const task = typeof raw.task === "string" && raw.task.trim() ? raw.task.trim().slice(0, MAX_AGENT_TASK) : undefined;
   if (interval || task) out.job = { ...(interval ? { interval } : {}), ...(task ? { task } : {}) };
   if (typeof raw.autoMajor === "boolean") out.autoMajor = raw.autoMajor;
+  // 接法只在新建时定 (#168), 不写为完整接入
+  if (raw.mode !== undefined) {
+    if (!AGENT_MODES.includes(raw.mode as AgentMode)) return `mode 只能是 ${AGENT_MODES.join(" / ")}`;
+    out.mode = raw.mode as AgentMode;
+  }
   return out;
 }
 
@@ -158,13 +165,13 @@ function titleOf(core: Core, channel: string): string {
 }
 
 // 新建接入: 来源 + key + 群资料里的一项; 插件安装也走这里
-export async function createAgent(core: Core, channel: string, name: string, reads: string[], plugin?: string): Promise<{ agent: ChatAgent; key: string }> {
+export async function createAgent(core: Core, channel: string, name: string, reads: string[], plugin?: string, mode?: AgentMode): Promise<{ agent: ChatAgent; key: string }> {
   const src = core.registry.createSource({ name, type: "agent", channel });
   const draft = { name, sourceId: src.id, reads };
   const { info, key } = await issueKey(core, channel, draft);
   src.keyId = info.id;
   core.registry.saveSource(src);
-  const agent: ChatAgent = { ...draft, keyId: info.id, created: Date.now(), pending: true, setup: 1, ...(plugin ? { plugin } : {}) };
+  const agent: ChatAgent = { ...draft, keyId: info.id, created: Date.now(), pending: true, setup: 1, ...(plugin ? { plugin } : {}), ...(mode === "push" ? { mode } : {}) };
   saveAgents(core, channel, [...(core.chats.chat(channel)?.agents ?? []), agent]);
   return { agent, key };
 }
@@ -183,9 +190,8 @@ async function addAgent(c: ReqCtx): Promise<Response> {
   const p = parseAgent(await readJson(c.req), false);
   if (typeof p === "string") return fail(400, p);
   if ((c.core.chats.chat(channel)?.agents ?? []).length >= MAX_CHAT_AGENTS) return fail(400, `每个群最多 ${MAX_CHAT_AGENTS} 个 Agent`);
-  const { agent, key } = await createAgent(c.core, channel, p.name!, p.reads ?? []);
-  const prompt = agentSetup(baseOf(c.url), { title: titleOf(c.core, channel), channel, setup: 1, task: p.job?.task, key });
-  return json({ agent, prompt, key } satisfies OnboardResult);
+  const { agent, key } = await createAgent(c.core, channel, p.name!, p.reads ?? [], undefined, p.mode);
+  return json({ agent, prompt: setupPrompt(c, channel, agent, key, p.job?.task), key } satisfies OnboardResult);
 }
 
 // 重新接入: 作废旧 key, 发新 key, 来源与历史消息不变
@@ -215,7 +221,7 @@ async function patchAgent(c: ReqCtx): Promise<Response> {
   const p = parseAgent(await readJson(c.req), true);
   if (typeof p === "string") return fail(400, p);
   const base = baseOf(c.url);
-  const { job: _j, ...picked } = p;
+  const { job: _j, mode: _m, ...picked } = p;
   const agent: ChatAgent = { ...old, ...picked };
   // 大更新自动执行开关作为数据随 X-Aioa-Want 下发, 拨动不改接入版本, 不用重发接入语 (#166)
   // 指令内容变了, 等它下次拉取后重新报到
@@ -240,8 +246,11 @@ function removeAgent(c: ReqCtx): Response {
 }
 
 // 接入语: 给 key 时是新接入, 不给时是更新用 (不含密钥)
-function setupPrompt(c: ReqCtx, channel: string, agent: ChatAgent, key?: string): string {
-  return agentSetup(baseOf(c.url), { title: titleOf(c.core, channel), channel, setup: agent.setup ?? 1, auto: agent.autoMajor, ...(key ? { key } : {}) });
+// 按 Agent 的接法生成 (#168): 仅推送按群的展示方式给推送格式
+function setupPrompt(c: ReqCtx, channel: string, agent: ChatAgent, key?: string, task?: string): string {
+  const meta = c.core.chats.chat(channel);
+  const o = { title: meta?.title || channel, channel, setup: agent.setup ?? 1, auto: agent.autoMajor, mode: agent.mode, view: meta?.view, task };
+  return setupFor(baseOf(c.url), { ...o, ...(key ? { key } : {}) });
 }
 
 // skill 版 Agent (有接入版本或上报过 skill) 给更新用接入语, 老 Agent 仍给专属指令

@@ -8,6 +8,8 @@ const MANIFEST = "manifest.json";
 const SKILL_DIR = "skill";
 const CORE_DIR = join("skills", CORE_SKILL);
 const PROMPT_FILE = join("server", "src", "agent-prompt.ts");
+// 仅推送接入语 (#168) 也算接入语模板
+const PUSH_PROMPT_FILE = join("server", "src", "agent-push-prompt.ts");
 const CLI_PACKAGE = join("cli", "package.json");
 // 旧专属指令 (给没装 skill 的 Agent), 改它不影响接入语与触发语
 const LEGACY_FNS = ["agentGuide", "feedSection"];
@@ -156,8 +158,12 @@ export function checkSkillBumps(base: string, repo: string, root: string, ms: Pl
   const before = showAt(repo, base, PROMPT_FILE);
   const promptPath = join(repo, PROMPT_FILE);
   if (before === null || !existsSync(promptPath)) return;
-  if (promptTemplates(before) !== promptTemplates(readFileSync(promptPath, "utf8"))) {
-    const e = bumpError(`${PROMPT_FILE} 的接入语或触发语模板改了, 核心 skill`, oldCore, now, true);
+  const pushPath = join(repo, PUSH_PROMPT_FILE);
+  const pushBefore = showAt(repo, base, PUSH_PROMPT_FILE) ?? "";
+  const pushNow = existsSync(pushPath) ? readFileSync(pushPath, "utf8") : "";
+  const promptChanged = promptTemplates(before) !== promptTemplates(readFileSync(promptPath, "utf8")) || promptTemplates(pushBefore) !== promptTemplates(pushNow);
+  if (promptChanged) {
+    const e = bumpError(`${PROMPT_FILE} 或 ${PUSH_PROMPT_FILE} 的接入语或触发语模板改了, 核心 skill`, oldCore, now, true);
     if (e) errors.push(e);
   }
 }

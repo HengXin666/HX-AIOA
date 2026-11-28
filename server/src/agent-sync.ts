@@ -56,7 +56,8 @@ async function markStale(core: Core, meta: ChatMeta, agent: ChatAgent, version: 
   await notice(core, meta.channel, `${agent.name} 的专属指令已更新到 ${version}: 下次干活前先运行 hxaioa guide --ack (直接调接口的: GET ${PATH_AGENT_GUIDE} 再 POST ${PATH_AGENT_GUIDE_ACK}), 用新全文替换旧指令和自己存的模板。`);
 }
 
-const isStale = (agent: ChatAgent, version: string) => !!agent.joined && agent.version !== version && agent.notified !== version;
+// 仅推送的 Agent (#168) 不读专属指令, 不发 "指令已更新"
+const isStale = (agent: ChatAgent, version: string) => agent.mode !== "push" && !!agent.joined && agent.version !== version && agent.notified !== version;
 
 /** 主人改完设置后马上查一遍所有已报到的 Agent, 不等它下次来请求。 */
 export async function refreshGuides(core: Core, base: string): Promise<void> {
@@ -91,6 +92,13 @@ export async function stampGuide(core: Core, req: Request, url: URL, who: Princi
   out.headers.set(HEADER_GUIDE_VERSION, g.version);
   if (isStale(agent, g.version) && !QUIET_PATHS.includes(url.pathname)) await markStale(core, meta, agent, g.version);
   return out;
+}
+
+/** 仅推送的 Agent (#168) 不报到: 第一次推送成功 (轮换密钥或改设置后的第一次也算) 就记为已接入。 */
+export function notePushed(core: Core, req: Request, keyId: string): void {
+  const hit = agentOfKey(core, keyId);
+  if (!hit || hit.agent.mode !== "push" || (hit.agent.joined && !hit.agent.pending)) return;
+  replace(core, hit.meta, { ...hit.agent, joined: Date.now(), pending: false, client: clientOf(req) });
 }
 
 /** 报到成功: 记下版本与客户端; 版本有变时由服务端在群里记一笔, 不用 Agent 自己发。 */
