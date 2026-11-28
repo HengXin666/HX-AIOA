@@ -3,7 +3,7 @@ import { Skeleton } from "@hx/ui/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
 import { LineChart } from "lucide-react";
 import { useState } from "react";
-import { MixChart, type MixSeries } from "../../charts/MixChart";
+import { MixChart, type MixSeries } from "@hx/ui/data";
 import { Feat, Panel, TONE } from "./parts";
 
 type Span = "days" | "weeks";

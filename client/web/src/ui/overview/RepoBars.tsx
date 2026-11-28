@@ -16,7 +16,7 @@ const Bar3D = lazy(() =>
   import("@hx/ui/data/3d").then((m) => ({ default: m.Bar3D })),
 );
 const REPOS_MAX = 8;
-const H = 340;
+const H = 300;
 type Span = "days" | "weeks";
 const short = (label: string) => label.slice(5).replace("-", "/");
 // Bar3D 的 colorMode="row" 按 --chart-1..5 轮换, 图例跟它一致
@@ -89,7 +89,7 @@ export function RepoBars({
     >
       <div
         ref={ref}
-        className="grid gap-4 xl:grid-cols-[1fr_220px]"
+        className="flex flex-col gap-3"
         style={{ minHeight: H }}
       >
         {reason ? (
@@ -117,7 +117,7 @@ export function RepoBars({
           </Suspense>
         )}
         {data && rows.length > 0 && (
-          <ul className="flex flex-col gap-2 self-center">
+          <ul className="grid grid-cols-2 gap-x-6 gap-y-2 3xl:grid-cols-4">
             {rows.map((r, i) => (
               <li key={r.repo} className="flex flex-col gap-1">
                 <span className="flex items-center gap-2 text-xs">
