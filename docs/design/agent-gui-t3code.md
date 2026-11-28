@@ -35,7 +35,7 @@
 - 与外壳对齐: 会话列表宽 `w-64` 与外壳侧栏同宽, 用同一套 `SidebarMenu*` / `SidebarGroup*` / `SidebarInput` (行高, 字号, 选中底色与外壳侧栏一致), 底色与对话区同为 `bg-background`, 只用默认 `border` 分隔; 外壳内容区 (`SidebarInset`) 用 `SHELL_INSET` 把 `background` 令牌改指 `sidebar`, 所以侧栏, 内容区, Agent 各栏是同一底色 (ink 暗色下不再出现纯黑 #000 贴着 #0d0d0d 灰框), 只有卡片, 输入框, 用户气泡用 `card` / `muted` 浮起, 与 t3code "画布与侧栏同色, 浮层抬起" 的做法一致; 会话列表顶行, 会话顶栏, 右栏顶栏都是 `h-12 border-b`, 横线连成一条, 与外壳顶栏同高同字号。亮 / 暗与 ink 皮肤都只走令牌, 跟外壳一起切。
 - 右栏: 窗口 ≥ 1600 时并排停靠, 更窄时盖在对话上 (`BP_RIGHT_DOCK`); 计划页用 HX-UI `PlanCard`。
 - dev `?agmock` 套上与线上相同的外壳 (侧栏 + 顶栏), 截图能看到页面在外壳里的样子。
-- HX-UI 缺口: `COMPOSER_CHIP` 未导出, 缺文本型输入栏小控件, 已提 HengXin666/HX-UI#69; 新会话页的目录 / 模型 / 权限模式输入暂用去边框的 `Input`。
+- HX-UI 缺口: `COMPOSER_CHIP` 未导出, 缺文本型输入栏小控件, 已提 HengXin666/HX-UI#69; 新会话页的目录 / 模型 / 权限模式在 R6 换成 `ComposerModelMenu` / `ComposerSelect` / 目录对话框 (`Dialog` + `Command`), 不再用输入框。
 
 ## 1.2 左栏文件夹树 (R5)
 
@@ -58,7 +58,7 @@ t3code Web 端有三条上报: `observability/clientTracing.ts` (OTLP 链路追�
 
 ## 3. 对等矩阵 (t3code `apps/web/src`, 2026-11-29 a2332bc1)
 
-状态: 已做 = 行为对齐; 禁用 = 界面已在, 写明缺的接口, 不假装能用; 未做 = 本端还没有。探针 hx 方法: `git/status` (带 upstream / 领先 / 落后), `git/diff`, `git/branches`, `git/checkout`, `git/commit`, `git/push`, `git/pull`, `git/pr`, `editor/open`, `term/open|write|resize|close`, `fs/tree`, `fs/read`, `tool/output`, `dirs/recent` 与会话 / 实例 / 设置管理 (`protocol/src/v1/agent-gui.ts`)。探针在 ready 帧里带 `caps` ({git, term}), 旧探针不带, 网页按钮禁用并提示重装探针。
+状态: 已做 = 行为对齐; 禁用 = 界面已在, 写明缺的接口, 不假装能用; 未做 = 本端还没有。探针 hx 方法: `agent/options`, `dirs/list` (R6), `git/status` (带 upstream / 领先 / 落后), `git/diff`, `git/branches`, `git/checkout`, `git/commit`, `git/push`, `git/pull`, `git/pr`, `editor/open`, `term/open|write|resize|close`, `fs/tree`, `fs/read`, `tool/output`, `dirs/recent` 与会话 / 实例 / 设置管理 (`protocol/src/v1/agent-gui.ts`)。探针在 ready 帧里带 `caps` ({git, term}), 旧探针不带, 网页按钮禁用并提示重装探针。
 
 **R5 起的 git 与终端要重装探针**: 已装主机跑 `curl -fsSL -A hx-aioa-agent/1 https://aioa.woa.qzz.io/install.sh | sh -s -- --agent` (root 装的换 `sudo sh`), 会下载新增的 `probe-agent-git.mjs`, `probe-agent-term.mjs`。终端还要主机开 `AIOA_SHELL=1` (装时加 `--shell`, 或已装 env 里设好)。
 
@@ -69,7 +69,9 @@ t3code Web 端有三条上报: `observability/clientTracing.ts` (OTLP 链路追�
 | 左栏拖放排序 / 移动 | `Sidebar.tsx` (@dnd-kit), `Sidebar.drag.browser.test.tsx` | `SessionTree.tsx` | 已做 (会话与文件夹都能拖, 文件夹能进文件夹; 手机用 "移动到") |
 | 右键菜单: 会话 / 项目 | `threadActionMenu.logic.ts`, `contextMenuFallback.ts` | `SidebarTree.tsx`, `TreeMenu.tsx` | 已做: 新会话 (同分支), 置顶, 归档, 重命名 (就地), 标为未读 / 已读, 复制 (路径, 分支, 链接, ID), 删除 (确认); 项目: 新会话, 复制路径, 置顶。t3code 的 snooze, 重新生成标题, 分享给访客, 转成项目, 自动归档设置, 按项目筛选, 项目设置本端没有对应能力, 不放 |
 | 左栏会话的分支 / worktree 徽标 | `ProjectEnvironmentBadge.tsx`, `ThreadStatusIndicators.tsx` | 会话行 +/- 改动 | 部分: 只有改动数; worktree 需探针给 `worktree` 字段 |
-| 会话顶栏 | `chat/ChatHeader.tsx`, `WorkspaceBreadcrumb.tsx` | `Session.tsx` 顶栏 | 已做 (项目 › 标题, 视图切换, 右栏) |
+| 会话顶栏 | `chat/ChatHeader.tsx`, `WorkspaceBreadcrumb.tsx` | `Session.tsx` 顶栏, `TopSlot.tsx` | 已做 (R6: 整页只有一条 48px 顶栏, Agent 栏内容 portal 进外壳 `TopBar` 槽 `core/topbar.ts`; 主机选择器带直连状态, 外壳的 Hub 状态在线时不再重复) |
+| 新会话: Agent 实例 / 模型 / 推理强度 / 权限模式 / 项目目录 | `chat/ProviderModelPicker.tsx`, `ChatComposer.tsx` (按 provider 缓存模型), `AddProjectDialog` | `NewSession.tsx`, `ModelPanel.tsx`, `DirPicker.tsx`, `agentgui/opts.ts` | 已做 (R6): 选项来自 Agent 公布的 ACP configOptions / modes; 探针 `agent/options` 按实例缓存最近一次 session/new 的配置, 没有就起一次轻量探测 (initialize + session/new 即结束); 目录用 `dirs/recent` + `dirs/list` 逐层浏览 + 手输路径; 选的强度经 `session/create` 的 `config` 应用。旧探针 (没有 `agent/options`) 隐藏选择器并提示重装 |
+| 额度 / 计划用量 | `usage/` (provider 速率限制) | 无 | 隐藏: Codex 与 Claude Code 的 ACP 适配器 (codex-acp 2.12.1, claude-agent-acp 0.113.0) 都不在 ACP 上报计划额度 / 速率限制, 只有单会话 `usage_update` 与轮次 token, 已在 `ComposerMeters` / `ContextLeft` / 上下文视图显示 |
 | 顶栏分支与 git 操作 | `BranchToolbar*.tsx`, `chat/OpenInPicker.tsx`, `pullRequest/` | `GitActions.tsx` | 已做 (R5): 分支 + 领先 / 落后, 改动, 查看改动, 提交 (全部改动, 写说明), 推送 (无上游时 `-u`), 拉取 (`--ff-only`), 建 PR (`gh pr create`, 已有则打开), 在编辑器打开, 终端; 需新探针 (`caps.git`), 旧探针按钮禁用并提示重装 |
 | 分支选择 / 新建 worktree | `BranchPicker.tsx`, `WorktreeBaseBranchPicker.tsx` | `GitActions.tsx` 分支子菜单 | 部分 (R5): 切换本地 / 远端分支与从当前 HEAD 新建分支已做 (`git/branches`, `git/checkout`, 用 `git switch`, 冲突的改动由 git 拒绝并把原因回给界面); 新建 worktree 未做, 需 `worktree/create` |
 | 时间线 (活动分组, 思考, 工具) | `chat/MessagesTimeline.tsx`, `TimelineWorkGroupRows.tsx` | HX-UI `MessageList` | 已做 |
@@ -83,6 +85,6 @@ t3code Web 端有三条上报: `observability/clientTracing.ts` (OTLP 链路追�
 | 预览面板 | `preview/` | 无 | 未做: 需端口发现与转发 |
 | 用量 | `usage/`, `chat/ThreadDetailsUsage.tsx` | 上下文视图, `ComposerMeters`, `SessionMeter` | 部分: 单会话已做; 跨会话用量页需探针汇总 `usage/summary` |
 | 设置 / 键位 | `settings/`, `keybindings.ts` | `Settings.tsx`, `Keys.tsx` | 部分: 键位一览已做, 自定义键位文件未做 |
-| 命令面板 | `CommandPalette*.tsx` | `Palette.tsx` | 已做 |
+| 命令面板 | `CommandPalette*.tsx` | `Palette.tsx` | 已做 (R6: 外壳顶栏的搜索在 Agent 栏打开同一个面板, 左栏搜索框去掉, `mod+f` 也开面板, 面板带跳页面; 一个入口) |
 
 后端要补的接口按优先级 (R5 已补 `term/*`, `git/commit|push|pull|pr|branches|checkout`, `editor/open`): 1 `checkpoint/*` 与 `scripts/list|run` (下一项) 2 `worktree/create` 3 `usage/summary`。

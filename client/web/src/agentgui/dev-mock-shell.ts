@@ -7,6 +7,16 @@ const BRANCHES = [
   { name: "main", current: false, remote: false, upstream: "origin/main", at: 0 },
   { name: "origin/main", current: false, remote: true, at: 0 },
 ];
+const opt = (id: string, category: string, currentValue: string, values: [string, string][]) => ({ id, name: id, category, type: "select", currentValue, options: values.map(([value, name]) => ({ value, name })) });
+// 与真 Agent session/new 回包同形 (configOptions: 模型, 推理强度, 权限模式)
+const MOCK_OPTS = {
+  configOptions: [
+    opt("model", "model", "gpt-5.5", [["gpt-5.5", "GPT-5.5"], ["gpt-5.5-mini", "GPT-5.5 mini"], ["o5", "o5"]]),
+    opt("reasoning_effort", "thought_level", "high", [["low", "Low"], ["medium", "Medium"], ["high", "High"], ["xhigh", "Xhigh"]]),
+    opt("mode", "mode", "workspace-write", [["read-only", "只读"], ["workspace-write", "工作区可写"], ["agent-full-access", "完全访问"]]),
+  ],
+  at: 0,
+};
 const lines = new Map<string, string>();
 let n = 0;
 
@@ -21,6 +31,12 @@ function reply(cmd: string): string {
 export function mockShell(m: string, p: Record<string, unknown>, emit: (f: unknown) => void): unknown {
   const term = (tid: string, s: string) => emit({ t: "term", tid, d: b64(s) });
   switch (m) {
+    case "agent/options":
+      return MOCK_OPTS;
+    case "dirs/list": {
+      const path = String(p.path ?? "~").replace(/^~/, "/home/hx") || "/home/hx";
+      return { path, home: "/home/hx", parent: path === "/" ? undefined : path.replace(/\/[^/]+$/, "") || "/", dirs: ["code", "docs", "notes", ".config"], git: path.endsWith("HX-AIOA") };
+    }
     case "git/branches":
       return { current: "oa_3", branches: BRANCHES };
     case "git/checkout":

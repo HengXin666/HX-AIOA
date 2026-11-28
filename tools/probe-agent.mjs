@@ -10,6 +10,7 @@ import { Session, AuthRequired } from "./probe-agent-session.mjs";
 import { AcpProc } from "./probe-agent-acp.mjs";
 import { handleHx } from "./probe-agent-api.mjs";
 import { createAgentTerms } from "./probe-agent-term.mjs";
+import { createOpts } from "./probe-agent-opts.mjs";
 import {
   AGENT_V, AGENT_NAME, DEFAULT_LISTEN, BATCH_MS, STATS_MS, INDEX_MERGE_MS, INDEX_MAX_WAIT_MS, CTX_BANDS, SAVE_MS, HELLO_TIMEOUT_MS, INDEX_MAX, ST,
   BY_HUB, BY_DESKTOP, BY_AGENT, PUSH_NONE, PUSH_NORMAL, AUTH_REQUIRED, AUTH_WAIT_MS, AUTH_TIMEOUT_MS, INIT_TIMEOUT_MS, M, CLIENT_INFO,
@@ -46,6 +47,7 @@ function lanIp() {
 export async function createAgent({ send, subject, listen = process.env.AIOA_AGENT_LISTEN || DEFAULT_LISTEN, home, deflate = process.env.AIOA_AGENT_DEFLATE !== "0", indexMergeMs = INDEX_MERGE_MS, shell = process.env.AIOA_SHELL === "1" }) {
   const store = openStore(home);
   const terms = createAgentTerms({ enabled: shell });
+  const opts = createOpts(store.home);
   const sessions = new Map();
   const conns = new Set();
   const timers = { index: null, save: null, calib: null };
@@ -183,6 +185,7 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
       },
       stats: statsSoon,
       calib: () => saveSoon(CALIB),
+      opts,
     };
   }
 
@@ -204,7 +207,7 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
     const sess = new Session(core(), info, store.log(id));
     sessions.set(id, sess);
     try {
-      await sess.start(inst, { mode: p.mode, model: p.model });
+      await sess.start(inst, { mode: p.mode, model: p.model, config: p.config });
     } catch (e) {
       sessions.delete(id);
       toAll({ t: "session", info: { ...publicInfo(info), state: ST.closed, deleted: true } });
@@ -291,6 +294,7 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
     sessions,
     conns,
     terms,
+    opts,
     sess,
     instance,
     createSession,

@@ -1,6 +1,7 @@
 // 直连的 hx 方法: 会话, 回放翻页, 实例, 设置, 设备, git (读写), 文件, 终端
 import { gitStatus, gitDiff, fsTree, fsRead } from "./probe-agent-hx.mjs";
 import { editorOpen, gitBranches, gitCheckout, gitCommit, gitPr, gitPull, gitPush } from "./probe-agent-git.mjs";
+import { listDirs } from "./probe-agent-opts.mjs";
 import { INSTANCE_KINDS, WATCH_PUSH, RECENT_DIRS, PRESETS, ST, AUTH_REQUIRED } from "./probe-agent-const.mjs";
 
 const ID_RE = /^[\w.-]{1,40}$/;
@@ -136,6 +137,10 @@ async function run(ctx, conn, m, p) {
       return { content: ctx.sess(p.sid).toolOutput(p.toolCallId) };
     case "agent/authenticate":
       return ctx.authenticate(p);
+    case "agent/options":
+      return ctx.opts.get(ctx.instance(p.instance), p.refresh === true);
+    case "dirs/list":
+      return listDirs(p.path);
     case "dirs/recent": {
       const dirs = [];
       for (const s of [...sessions.values()].sort((a, b) => b.info.updated - a.info.updated)) {

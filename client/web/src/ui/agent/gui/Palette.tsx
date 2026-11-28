@@ -1,5 +1,6 @@
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@hx/ui/ui/command";
-import { Activity, Archive, BookOpen, Copy, FileDiff, FolderTree, Inbox, Keyboard, PanelLeft, PanelRight, Pin, Plus, Server, Settings } from "lucide-react";
+import { Activity, Archive, BookOpen, Copy, FileDiff, FolderTree, Inbox, Keyboard, LayoutDashboard, MessageSquare, PanelLeft, PanelRight, Pin, Plus, Server, Settings } from "lucide-react";
+import { go, type Route } from "../../../app/router";
 import type { ReactNode } from "react";
 import { useAgHub, useConnsVersion, usePairs } from "../../../agentgui/hooks";
 import { knownConn } from "../../../agentgui/conns";
@@ -9,6 +10,13 @@ import { agPrefs, key, useAgPrefs } from "../../../agentgui/prefs";
 import { ago, AgentGlyph, basename, DIAG, GUIDE, guiLink, INBOX, SETTINGS, sessionLink, StateDot } from "./parts";
 
 type Action = { cmd?: Command; label: string; icon: ReactNode; run: () => void; session?: boolean };
+// 外壳顶栏的搜索在 Agent 栏也打开这个面板 (只有一个入口), 所以带上跳页面
+const PAGES: { label: string; route: Route; icon: ReactNode }[] = [
+  { label: "消息", route: { name: "chats" }, icon: <MessageSquare /> },
+  { label: "总览", route: { name: "overview" }, icon: <LayoutDashboard /> },
+  { label: "资源 · 主机", route: { name: "res", tab: "hosts" }, icon: <Server /> },
+  { label: "设置", route: { name: "settings" }, icon: <Settings /> },
+];
 type Row = { host: string; id: string; title: string; agent: string; state: string; updated: number; cwd?: string };
 
 // 工作台命令面板 (mod+k): 跨主机搜会话, 跑命令; 与 t3code 一样会话优先, 置顶在前, 归档在后
@@ -47,7 +55,7 @@ export function Palette({ open, onOpenChange, inSession, run, onHost }: { open: 
   ];
 
   return (
-    <CommandDialog open={open} onOpenChange={onOpenChange} title="命令面板" description="搜会话, 跑命令" className="sm:max-w-xl">
+    <CommandDialog open={open} onOpenChange={onOpenChange} title="命令面板" description="搜会话, 跑命令, 跳页面" className="sm:max-w-xl">
       <CommandInput placeholder="搜会话或命令" />
       <CommandList className="max-h-[60vh]">
         <CommandEmpty>没有匹配的结果</CommandEmpty>
@@ -82,6 +90,14 @@ export function Palette({ open, onOpenChange, inSession, run, onHost }: { open: 
                 {a.cmd && keyFor(a.cmd) && <CommandShortcut>{formatKey(keyFor(a.cmd) as string).join(" ")}</CommandShortcut>}
               </CommandItem>
             ))}
+        </CommandGroup>
+        <CommandGroup heading="页面">
+          {PAGES.map((p) => (
+            <CommandItem key={p.label} value={`p ${p.label}`} onSelect={close(() => go(p.route))}>
+              {p.icon}
+              {p.label}
+            </CommandItem>
+          ))}
         </CommandGroup>
         {hosts.length > 1 && (
           <CommandGroup heading="切换主机">

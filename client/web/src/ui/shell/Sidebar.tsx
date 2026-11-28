@@ -27,8 +27,9 @@ import {
   CollapsibleTrigger,
 } from "@hx/ui/ui/collapsible";
 import { ChevronRight, Moon, Search, Sun } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { useChats, useLinkState, useMyFace, useUser } from "../../app/hooks";
+import { topBar, useTopBar } from "../../core/topbar";
 import { href, link, useLoc, type AreaId } from "../../app/router";
 import { chats, titleOf } from "../../core/chats";
 import { UserAvatar } from "../UserAvatar";
@@ -285,6 +286,9 @@ export function TopBar({
   const state = useLinkState();
   const online = state === "online";
   const label = NAV.find((n) => n.area === area)?.label;
+  // 栏可接管: 内容 portal 进槽, 搜索换成栏自己的面板, 自带连接状态时不再重复显示 Hub 状态
+  const own = useTopBar();
+  const slot = useCallback((el: HTMLDivElement | null) => topBar.set({ node: el }), []);
   return (
     <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
       <SidebarTrigger className="-ml-1" />
@@ -293,18 +297,22 @@ export function TopBar({
         className="mr-1 data-[orientation=vertical]:h-4"
       />
       <h1 className="text-sm font-medium">{label}</h1>
-      <span
-        className={`ml-2 flex items-center gap-1.5 text-xs ${online ? "text-muted-foreground" : "text-destructive"}`}
-      >
-        <LiveDot tone={online ? "success" : "destructive"} live={online} />
-        {LINK_TEXT[state] ?? state}
-      </span>
-      <div className="flex-1">{extra}</div>
+      {!(own.ownStatus && online) && (
+        <span
+          className={`ml-2 flex items-center gap-1.5 text-xs ${online ? "text-muted-foreground" : "text-destructive"}`}
+        >
+          <LiveDot tone={online ? "success" : "destructive"} live={online} />
+          {LINK_TEXT[state] ?? state}
+        </span>
+      )}
+      <div ref={slot} className="flex min-w-0 flex-1 items-center gap-2">
+        {extra}
+      </div>
       <Button
         variant="outline"
         size="sm"
-        className="w-56 justify-start text-muted-foreground"
-        onClick={onSearch}
+        className="w-56 shrink-0 justify-start text-muted-foreground"
+        onClick={own.search ?? onSearch}
       >
         <Search />
         <span className="flex-1 text-left">搜索会话与页面</span>

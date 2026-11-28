@@ -3,41 +3,56 @@ import { Bot } from "lucide-react";
 import { useMemo } from "react";
 import { toast } from "sonner";
 import { useConn } from "../../../agentgui/hooks";
-import { modelPicker, nameOf, pick, thoughtPicker } from "../../../agentgui/options";
-import type { View } from "../../../agentgui/reduce";
-import type { SessionInfo } from "../../../agentgui/types";
+import { cachedOpts } from "../../../agentgui/opts";
+import { modelPicker, nameOf, pick, thoughtPicker, type Picker } from "../../../agentgui/options";
+import { EMPTY_VIEW, type View } from "../../../agentgui/reduce";
+import type { Instance, SessionInfo } from "../../../agentgui/types";
 import { useGui } from "./ctx";
 import { guiLink } from "./parts";
 
 export const STORAGE_NEW_INSTANCE = "aioa.ag.newInstance";
-const DEFAULT_MODEL = "default";
+export const DEFAULT_MODEL = "default";
 const DEFAULT_NAME = "默认模型";
 const KNOWN = new Set<string>(EFFORT_ORDER);
-const isEffort = (v: string | undefined): v is ReasoningEffort => v !== undefined && KNOWN.has(v);
+export const isEffort = (v: string | undefined): v is ReasoningEffort => v !== undefined && KNOWN.has(v);
 
-// 模型 · 推理强度: HX-UI 的 ComposerModelMenu (Codex 式). 客户端 = Agent 实例 (换实例 = 开新会话), 模型与强度都来自 Agent 公布的配置
+export type ModelOpts = { model: Picker | null; thought: Picker | null; models: AgentModelOption[] };
+
+// Agent 公布的模型与推理强度 (ACP 配置选项, 没有再退到 models); 没公布时只有一项 "默认模型"
+export function modelOpts(view: View, info?: SessionInfo): ModelOpts {
+  const model = modelPicker(view, info);
+  const thought = thoughtPicker(view, info);
+  const efforts = thought?.choices.map((c) => c.value).filter(isEffort) ?? [];
+  const models = model?.choices.length ? model.choices.map((c) => ({ id: c.value, name: c.name, description: c.description, efforts })) : [{ id: DEFAULT_MODEL, name: nameOf(model) || DEFAULT_NAME, efforts }];
+  return { model, thought, models };
+}
+
+// 客户端 = Agent 实例: 当前实例用 own, 其余用探针缓存过的选项 (没有就 "默认模型")
+export function clientsOf(host: string, instances: Instance[], cur: string, own: AgentModelOption[], note: (i: Instance) => string): AgentClientOption[] {
+  return instances.map((i) => ({
+    id: i.id,
+    name: i.name,
+    icon: <Bot />,
+    description: note(i),
+    models: i.id === cur ? own : (() => {
+      const o = cachedOpts(host, i.id);
+      return o ? modelOpts(EMPTY_VIEW, o).models : [{ id: i.model || DEFAULT_MODEL, name: i.model || DEFAULT_NAME }];
+    })(),
+  }));
+}
+
+// 会话里的模型 · 推理强度: HX-UI 的 ComposerModelMenu (Codex 式). 换实例 = 开新会话
 export function ModelMenu({ view, info, sheet }: { view: View; info?: SessionInfo; sheet?: boolean }) {
   const { conn, sid, host } = useGui();
   const { instances } = useConn(host);
-  const model = modelPicker(view, info);
-  const thought = thoughtPicker(view, info);
-  const efforts = useMemo(() => thought?.choices.map((c) => c.value).filter(isEffort) ?? [], [thought]);
+  const { model, thought, models } = useMemo(() => modelOpts(view, info), [view, info]);
   const cur = info?.instance || instances[0]?.id || info?.agent || "agent";
 
   const clients = useMemo<AgentClientOption[]>(() => {
-    const own: AgentModelOption[] = model?.choices.length
-      ? model.choices.map((c) => ({ id: c.value, name: c.name, description: c.description, efforts }))
-      : [{ id: DEFAULT_MODEL, name: nameOf(model) || DEFAULT_NAME, efforts }];
-    const list: AgentClientOption[] = instances.map((i) => ({
-      id: i.id,
-      name: i.name,
-      icon: <Bot />,
-      description: i.id === cur ? i.cmd : `${i.cmd} · 选它会开新会话`,
-      models: i.id === cur ? own : [{ id: i.model || DEFAULT_MODEL, name: i.model || DEFAULT_NAME }],
-    }));
-    if (!list.some((c) => c.id === cur)) list.unshift({ id: cur, name: info?.agent || "Agent", icon: <Bot />, models: own });
+    const list = clientsOf(host, instances, cur, models, (i) => (i.id === cur ? i.cmd : `${i.cmd} · 选它会开新会话`));
+    if (!list.some((c) => c.id === cur)) list.unshift({ id: cur, name: info?.agent || "Agent", icon: <Bot />, models });
     return list;
-  }, [instances, model, efforts, cur, info?.agent]);
+  }, [host, instances, models, cur, info?.agent]);
 
   const te = thought?.current;
   const value: AgentModelSelection = { client: cur, model: model?.choices.length ? model.current : DEFAULT_MODEL, effort: isEffort(te) ? te : undefined };
