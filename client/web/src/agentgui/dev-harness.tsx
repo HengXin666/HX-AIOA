@@ -1,6 +1,7 @@
 import { SidebarInset, SidebarProvider } from "@hx/ui/ui/sidebar";
 import { Toaster } from "@hx/ui/ui/sonner";
 import { useLayout } from "../app/hooks";
+import { SHELL_INSET } from "../core/constants";
 import { useLoc } from "../app/router";
 import { useEffect, useState } from "react";
 import AgentGui from "../ui/agent/gui";
@@ -38,7 +39,7 @@ export default function DevHarness() {
     <SidebarProvider defaultOpen={layout === "wide"} className="h-full min-h-0">
       <Toaster />
       <AppSidebar area="agent" />
-      <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
+      <SidebarInset className={`min-h-0 min-w-0 overflow-hidden ${SHELL_INSET}`}>
         <TopBar area="agent" onSearch={() => undefined} />
         <div className="flex min-h-0 flex-1">{page}</div>
       </SidebarInset>

@@ -31,7 +31,7 @@
 - 输入区 (示例的 MainChat 底部原样): `PlanPanel` (dock, 默认收起) → 登录卡 / 审批卡 → 生成中的 `ComposerActivity` → `PromptInput` (toolbar: 权限 `ComposerSelect`; status: `ComposerModelMenu`) → 框下一行 分支 · 改动 …… `ComposerMeters` | `ContextLeft`。手机宽度用示例的 sheet / iconOnly / collapsible 写法。
 - 模型: `ComposerModelMenu` 的客户端 = Agent 实例 (换实例 = 开新会话), 模型与推理强度来自 ACP 配置 (强度只认 HX-UI 的档名); `mod+shift+m` 打开它。
 - 用量: 探针的上下文 / tok/s 与 ACP 的累计费用由 `agentgui/toAgent.ts` 的 `withLive` 并进最后一条助手消息, 已结束的轮按起止时间给均速; 原来手写的统计条删掉了。
-- 与外壳对齐: 会话列表宽 `w-64` 与外壳侧栏同宽, 用同一套 `SidebarMenu*` / `SidebarGroup*` / `SidebarInput` (行高, 字号, 选中底色与外壳侧栏一致), 底色与对话区同为 `bg-background`, 只用默认 `border` 分隔; 会话列表顶行, 会话顶栏, 右栏顶栏都是 `h-12 border-b`, 横线连成一条, 与外壳顶栏同高同字号。亮 / 暗与 ink 皮肤都只走令牌, 跟外壳一起切。
+- 与外壳对齐: 会话列表宽 `w-64` 与外壳侧栏同宽, 用同一套 `SidebarMenu*` / `SidebarGroup*` / `SidebarInput` (行高, 字号, 选中底色与外壳侧栏一致), 底色与对话区同为 `bg-background`, 只用默认 `border` 分隔; 外壳内容区 (`SidebarInset`) 用 `SHELL_INSET` 把 `background` 令牌改指 `sidebar`, 所以侧栏, 内容区, Agent 各栏是同一底色 (ink 暗色下不再出现纯黑 #000 贴着 #0d0d0d 灰框), 只有卡片, 输入框, 用户气泡用 `card` / `muted` 浮起, 与 t3code "画布与侧栏同色, 浮层抬起" 的做法一致; 会话列表顶行, 会话顶栏, 右栏顶栏都是 `h-12 border-b`, 横线连成一条, 与外壳顶栏同高同字号。亮 / 暗与 ink 皮肤都只走令牌, 跟外壳一起切。
 - 右栏: 窗口 ≥ 1600 时并排停靠, 更窄时盖在对话上 (`BP_RIGHT_DOCK`); 计划页用 HX-UI `PlanCard`。
 - dev `?agmock` 套上与线上相同的外壳 (侧栏 + 顶栏), 截图能看到页面在外壳里的样子。
 - HX-UI 缺口: `COMPOSER_CHIP` 未导出, 缺文本型输入栏小控件, 已提 HengXin666/HX-UI#69; 新会话页的目录 / 模型 / 权限模式输入暂用去边框的 `Input`。

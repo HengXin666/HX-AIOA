@@ -3,6 +3,7 @@ import { Spin } from "@hx/ui/ui/spin";
 import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { useLayout, type Layout } from "../app/hooks";
 import { useLoc, type AreaId, type Loc } from "../app/router";
+import { SHELL_INSET } from "../core/constants";
 import { newVersion, reloadFresh } from "../core/version";
 import { SidebarInset, SidebarProvider } from "@hx/ui/ui/sidebar";
 import { AppSidebar, TopBar } from "./shell/Sidebar";
@@ -29,7 +30,7 @@ export function Shell() {
   return (
     <SidebarProvider defaultOpen={layout === "wide"} className="h-full min-h-0">
       <AppSidebar area={loc.area} />
-      <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
+      <SidebarInset className={`min-h-0 min-w-0 overflow-hidden ${SHELL_INSET}`}>
         <UpdateBar />
         <TopBar area={loc.area} onSearch={() => setPalette(true)} />
         <div className="flex min-h-0 flex-1">
