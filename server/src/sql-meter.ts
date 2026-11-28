@@ -1,8 +1,8 @@
 // SQL 计量 (#169): 按 "入口 + 语句" 累计 DO SQLite 的行读写, 对上 CF 账单的 rowsRead / rowsWritten。
-// 只在内存累加, 每 FLUSH_MS 最多落库一次 (一行写入), 每天 (UTC) 换一份; 前一天留一份。
+// 每个入口跑完累计进当天那份并写边缘缓存 (DO 休眠回收后接着记, 不占写入额度); cron 每 30 分钟落一次库。
+// 每天 (UTC) 换一份, 前一天留一份。
 const KEY_DAY = "sql_meter";
 const KEY_PREV = "sql_meter_prev";
-const FLUSH_MS = 10 * 60_000;
 const DAY_MS = 86_400_000;
 const MAX_ROWS = 400;
 const STMT_MAX = 160;
@@ -54,9 +54,9 @@ export class SqlMeter {
   private readonly hits = new Map<string, number>();
   private readonly seen = new WeakMap<object, { r: number; w: number; key: string }>();
   private wakes = 1;
-  private lastFlush = Date.now();
   private eventRead = 0;
   private storage: DurableObjectStorage | null = null;
+  private day: Saved | null = null;
   // 包过的存储, wrap 之后可用
   store!: DurableObjectStorage;
 
@@ -168,10 +168,11 @@ export class SqlMeter {
     return this.store;
   }
 
-  /** 一个入口跑完: 读得太多打日志; 距上次落库够久就落一次。 */
+  /** 一个入口跑完: 读得太多打日志; 累计并进当天那份, 写边缘缓存 (不占 DO 写入额度)。 */
   async leave(now = Date.now()): Promise<void> {
     if (this.eventRead >= LOUD_READ) console.log("SQL 计量: 单次读行偏多", this.entry, this.eventRead);
-    if (now - this.lastFlush >= FLUSH_MS) await this.flush(now);
+    if (!this.acc.size && !this.hits.size) return;
+    await this.save(await this.merged(now));
   }
 
   private snapshot(): SqlMeterRow[] {
@@ -181,21 +182,22 @@ export class SqlMeter {
     });
   }
 
-  private async load(now: number): Promise<Saved> {
+  // 当天那份: 内存 > 边缘缓存 (DO 被回收后接着记) > 库里 (cron 每 30 分钟落的); 换天时旧的留作前一天
+  private async state(now: number): Promise<Saved> {
     const day = dayOf(now);
-    const st = this.storage!;
-    const cur = await st.get<Saved>(KEY_DAY);
-    if (cur && cur.day === day) return cur;
-    if (cur) await st.put(KEY_PREV, cur);
-    return { day, since: now, wakes: 0, entries: {}, rows: [] };
+    if (this.day?.day === day) return this.day;
+    const fresh: Saved = { day, since: now, wakes: 0, entries: {}, rows: [] };
+    const cached = this.day ?? (await edgeGet()) ?? (await this.storage?.get<Saved>(KEY_DAY)) ?? null;
+    if (cached && cached.day !== day) await this.storage?.put(KEY_PREV, cached);
+    this.day = cached?.day === day ? cached : fresh;
+    return this.day;
   }
 
-  /** 内存里的累计并进当天那份, 清空内存。 */
-  async flush(now = Date.now()): Promise<Saved | null> {
-    if (!this.storage) return null;
+  private async merged(now: number): Promise<Saved> {
     const prev = this.entry;
     this.entry = ENTRY_METER;
-    const saved = await this.load(now);
+    const saved = await this.state(now);
+    this.entry = prev;
     const map = new Map(saved.rows.map((r) => [`${r.entry}\u0001${r.stmt}`, r]));
     for (const r of this.snapshot()) {
       const k = `${r.entry}\u0001${r.stmt}`;
@@ -212,16 +214,32 @@ export class SqlMeter {
     this.acc.clear();
     this.hits.clear();
     this.wakes = 0;
-    this.lastFlush = now;
-    await this.storage.put(KEY_DAY, saved);
-    this.entry = prev;
     return saved;
   }
 
-  /** 报表: 落库的加内存里还没落的, 按读行数从大到小。 */
+  private async save(saved: Saved): Promise<void> {
+    await edgePut(saved).catch(() => undefined);
+  }
+
+  /** cron 每 30 分钟落一次库 (一行写入), 边缘缓存被清掉时还能接上。 */
+  async persist(now = Date.now()): Promise<void> {
+    const saved = await this.merged(now);
+    await this.save(saved);
+    const prev = this.entry;
+    this.entry = ENTRY_METER;
+    await this.storage?.put(KEY_DAY, saved);
+    this.entry = prev;
+  }
+
+  /** 报表: 当天累计, 按读行数从大到小; prev 取前一天。 */
   async report(now = Date.now(), prev = false): Promise<SqlMeterReport> {
-    const saved = prev ? ((await this.storage?.get<Saved>(KEY_PREV)) ?? null) : await this.flush(now);
-    const rows = (saved?.rows ?? []).sort((a, b) => b.r - a.r || b.w - a.w);
+    let saved: Saved | null;
+    if (prev) saved = (await this.storage?.get<Saved>(KEY_PREV)) ?? null;
+    else {
+      saved = await this.merged(now);
+      await this.save(saved);
+    }
+    const rows = [...(saved?.rows ?? [])].sort((a, b) => b.r - a.r || b.w - a.w);
     const sum = (k: "r" | "w") => rows.reduce((n, r) => n + r[k], 0);
     return {
       day: saved?.day ?? dayOf(now),
@@ -234,6 +252,23 @@ export class SqlMeter {
       rows,
     };
   }
+}
+
+const EDGE_URL = "https://sql-meter.aioa.internal/day";
+
+function edge(): Cache | null {
+  // 单元测试 (node) 里没有 caches
+  return typeof caches === "undefined" ? null : (caches as unknown as { default: Cache }).default;
+}
+
+async function edgeGet(): Promise<Saved | null> {
+  const res = await edge()?.match(EDGE_URL).catch(() => undefined);
+  return res ? ((await res.json()) as Saved) : null;
+}
+
+async function edgePut(saved: Saved): Promise<void> {
+  const res = new Response(JSON.stringify(saved), { headers: { "content-type": "application/json", "cache-control": `max-age=${DAY_MS / 1000}` } });
+  await edge()?.put(EDGE_URL, res);
 }
 
 /** 长连接帧的入口名: 取帧里的 t, 不整帧解析。 */
@@ -266,7 +301,9 @@ export function meterHub(cls: { prototype: object }): void {
     proto[name] = async function (this: Hosted, ...args: never[]) {
       this.meter.enter(entry(args));
       try {
-        return await (orig as (...a: unknown[]) => unknown).apply(this, args);
+        const out = await (orig as (...a: unknown[]) => unknown).apply(this, args);
+        if (name === "halfHourly") await this.meter.persist().catch((e: unknown) => console.error("SQL 计量落库失败:", e));
+        return out;
       } finally {
         await this.meter.leave().catch((e: unknown) => console.error("SQL 计量落库失败:", e));
       }
