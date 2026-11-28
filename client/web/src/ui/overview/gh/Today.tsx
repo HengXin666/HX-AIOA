@@ -74,7 +74,14 @@ export function Today({
           style={{ background: ci ? CI_COLOR[ci.status] : TONE.muted }}
         />
         {ci
-          ? [`最新 CI ${CI_TEXT[ci.status]}`, ci.workflow, nameOf(latest!.repo), ci.at ? shortTime(ci.at) : ""].filter(Boolean).join(", ")
+          ? [
+              `最新 CI ${CI_TEXT[ci.status]}`,
+              ci.workflow,
+              nameOf(latest!.repo),
+              ci.at ? shortTime(ci.at) : "",
+            ]
+              .filter(Boolean)
+              .join(", ")
           : "最新 CI 未知"}
       </div>
       {s && (

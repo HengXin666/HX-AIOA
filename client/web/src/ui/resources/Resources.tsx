@@ -16,7 +16,7 @@ export default function Resources({ route, layout }: { route: Extract<Route, { n
   const owner = user?.role === "owner";
   const tab = route.tab === "cf" && !owner ? "hosts" : route.tab;
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
       <header className="flex items-center gap-1 border-b border-border px-3 py-2">
         <h2 className="mr-3 text-base font-semibold text-foreground">资源</h2>
         <nav className="flex gap-1" aria-label="资源分栏">

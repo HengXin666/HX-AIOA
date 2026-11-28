@@ -108,7 +108,8 @@ export function Heat({
             weeks={Math.ceil(days.length / WEEK)}
             unit="次提交"
             color={TONE.green}
-            className="w-full min-w-[560px]"
+            fit
+            className="w-full"
           />
         </div>
       )}

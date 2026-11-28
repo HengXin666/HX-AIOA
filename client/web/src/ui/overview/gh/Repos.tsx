@@ -12,7 +12,9 @@ import {
   GitPullRequest,
   Star,
 } from "lucide-react";
+import { useState } from "react";
 import { href } from "../../../app/router";
+import { Picker } from "./Picker";
 import { shortTime } from "../../ChatList";
 import { Panel, TONE, seriesOf, tint } from "../parts";
 import { CI_COLOR, CI_TEXT, Cell, nameOf } from "./parts";
@@ -21,12 +23,15 @@ import { CI_COLOR, CI_TEXT, Cell, nameOf } from "./parts";
 export function Repos({
   data,
   branches,
+  onChanged,
   className,
 }: {
   data: GithubReposResult | null;
   branches: GithubBranchesResult | null;
+  onChanged?: () => void;
   className?: string;
 }) {
+  const [pick, setPick] = useState(false);
   const rs = [...(data?.repos ?? [])].sort(
     (a, b) => (b.lastPush?.at ?? 0) - (a.lastPush?.at ?? 0),
   );
@@ -42,11 +47,16 @@ export function Repos({
       hint="按最近推送排序"
       className={className}
       action={
-        <Button asChild size="xs" variant="ghost">
-          <a href={href({ name: "res", tab: "gh" })}>选择仓库</a>
+        <Button size="xs" variant="ghost" onClick={() => setPick(true)}>
+          选择仓库
         </Button>
       }
     >
+      <Picker
+        open={pick}
+        onClose={() => setPick(false)}
+        onSaved={() => onChanged?.()}
+      />
       <div className="grid grid-cols-4 gap-3 px-1">
         <Cell value={rs.length} label="仓库" />
         <Cell

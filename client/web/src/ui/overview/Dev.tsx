@@ -14,6 +14,7 @@ import {
   type GithubTrendResult,
 } from "@hx-aioa/protocol";
 import { FolderGit2 } from "lucide-react";
+import { useState } from "react";
 import { api } from "../../core/auth";
 import { useOnce } from "../resources/useOnce";
 import { Trend } from "./DevTrend";
@@ -32,18 +33,20 @@ const startOfToday = () => new Date(new Date().setHours(0, 0, 0, 0)).getTime();
 
 // "开发" 看板 (#155 #167): 功能对齐安卓 DevBoard + GitHub 页 (今天, 提交热力, 走势, 足迹, 未合入分支, 仓库, agent harness 任务),
 // 布局按电脑宽度排: 两两并排, 3D 全景与走势同一行
-export function DevBoard() {
+export function DevBoard({ tasks = true }: { tasks?: boolean } = {}) {
+  // 选了仓库后整体重取
+  const [rev, setRev] = useState(0);
   const tz = encodeURIComponent(localTimeZone());
-  const repos = useOnce("gh-repos", () =>
+  const repos = useOnce(`gh-repos-${rev}`, () =>
     api<GithubReposResult>(PATH_GITHUB_REPOS),
   );
-  const daily = useOnce("gh-daily", () =>
+  const daily = useOnce(`gh-daily-${rev}`, () =>
     api<GithubDailyResult>(`${PATH_GITHUB_DAILY}?days=14&tz=${tzMin()}`),
   );
-  const heat = useOnce("gh-heat", () =>
+  const heat = useOnce(`gh-heat-${rev}`, () =>
     api<GithubHeatmap>(`${PATH_GITHUB_HEATMAP}?tz=${tz}`),
   );
-  const trend = useOnce("gh-trend", () =>
+  const trend = useOnce(`gh-trend-${rev}`, () =>
     api<GithubTrendResult>(`${PATH_GITHUB_TREND}?tz=${tz}`),
   );
   const act = useOnce("gh-act", () =>
@@ -51,7 +54,7 @@ export function DevBoard() {
       `${PATH_GITHUB_ACTIVITY}?since=${startOfToday()}`,
     ),
   );
-  const branches = useOnce("gh-branches", () =>
+  const branches = useOnce(`gh-branches-${rev}`, () =>
     api<GithubBranchesResult>(PATH_GITHUB_BRANCHES),
   );
   const off = NOT_ENABLED.includes(repos.status);
@@ -82,12 +85,13 @@ export function DevBoard() {
           <Repos
             data={repos.data}
             branches={branches.data}
+            onChanged={() => setRev((n) => n + 1)}
             className="lg:col-span-6"
           />
           <Footprint data={trend.data} className="lg:col-span-6" />
         </>
       )}
-      <Tasks className={off ? "lg:col-span-12" : "lg:col-span-6"} />
+      {tasks && <Tasks className={off ? "lg:col-span-12" : "lg:col-span-6"} />}
     </div>
   );
 }
