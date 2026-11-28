@@ -5,6 +5,9 @@ import { fireAt } from "./todo-plan";
 
 export const TIMER_TODO = "todo_remind";
 const KEY_LAST = "todo_remind_last";
+// 排程规则的版本: 规则 (fireAt 等) 改了就加一, 部署后第一次唤醒重排一次; 平时唤醒不再扫待办 (#169)
+const KEY_PLANNED = "todo_remind_planned";
+const PLAN_VERSION = 1;
 // 停机或休眠太久错过的提醒: 超过 6 小时就不补发了, 免得一次冒出一堆过时的
 const STALE_MS = 6 * 3_600_000;
 // 写入时提醒时刻已经过去的不发 (留一分钟给 "马上到点" 的); 发送失败 5 分钟后重试
@@ -29,6 +32,13 @@ export class TodoRemind {
     private readonly post: RemindPost,
     private readonly enabled: (acct: string) => boolean,
   ) {}
+
+  /** 唤醒时调用: 待办变动时已经排过, 只在排程规则换了版本后补排一次。 */
+  async wake(): Promise<void> {
+    if ((await this.storage.get<number>(KEY_PLANNED)) === PLAN_VERSION) return;
+    await this.plan();
+    await this.storage.put(KEY_PLANNED, PLAN_VERSION);
+  }
 
   /** 待办有变动时调用: 同一轮里多次变动只排一次。 */
   kick(): void {

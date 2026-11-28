@@ -34,12 +34,17 @@ class ActivityStore {
       if (this.loading) return;
       this.loading = true;
       void recentEvents(head)
-        .then((evs) => this.set(evs), () => this.set([]))
+        .then(
+          (evs) => this.set(evs),
+          () => this.set([]),
+        )
         .finally(() => (this.loading = false));
       return;
     }
     // 各群最新一条: 新到的补进来, 已有的按 seq 去重
-    const fresh = Object.values(chats.snapshot().last).filter((m) => m && !this.seqs.has(m.seq)) as Envelope[];
+    const fresh = Object.values(chats.snapshot().last).filter(
+      (m) => m && !this.seqs.has(m.seq),
+    ) as Envelope[];
     if (fresh.length) this.set([...this.events, ...fresh]);
   }
 
@@ -54,7 +59,10 @@ export const activity = new ActivityStore();
 
 export function useActivity(): Envelope[] | null {
   useEffect(() => activity.use(), []);
-  return useSyncExternalStore((fn) => activity.changed.on(fn), activity.snapshot);
+  return useSyncExternalStore(
+    (fn) => activity.changed.on(fn),
+    activity.snapshot,
+  );
 }
 
 const HOUR_MS = 3_600_000;

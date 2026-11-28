@@ -25,7 +25,7 @@ export class SenderStore {
       first INTEGER NOT NULL, last INTEGER NOT NULL, updated INTEGER NOT NULL
     )`);
     sql.exec("CREATE TABLE IF NOT EXISTS sender_flag (k TEXT PRIMARY KEY)");
-    if (sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sender_meta'").toArray().length) {
+    if (sql.exec("SELECT 1 FROM pragma_table_info('sender_meta') LIMIT 1").toArray().length) {
       sql.exec("INSERT OR IGNORE INTO sender (sid, name, avatar, first, last, updated) SELECT sid, sid, avatar, updated, updated, updated FROM sender_meta");
       sql.exec("DROP TABLE sender_meta");
     }

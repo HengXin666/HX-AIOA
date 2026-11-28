@@ -110,6 +110,7 @@ export async function handleHttp(core: Core, req: Request, pre?: Principal): Pro
       if (r.method !== req.method) continue;
       const m = r.re.exec(url.pathname);
       if (!m) continue;
+      core.meter?.relabel(`${r.method} ${r.path}`);
       if (!allowed(who, r.need)) return await early(req, fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN));
       return await stampGuide(core, req, url, who, await r.handler({ req, url, params: m.slice(1), who, core }));
     }

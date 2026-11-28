@@ -30,7 +30,8 @@ export class EventStore {
     sql.exec("CREATE TABLE IF NOT EXISTS ev_meta (k TEXT PRIMARY KEY, v INTEGER NOT NULL)");
     sql.exec("CREATE INDEX IF NOT EXISTS ev_dedupe ON ev (dedupe) WHERE dedupe IS NOT NULL");
     tx(() => this.addColumns());
-    if (sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'msg'").toArray().length) {
+    // 查 sqlite_master 每次唤醒都要扫全部表与索引 (#169), 表是否存在改用 pragma_table_info (不存在时 0 行)
+    if (sql.exec("SELECT 1 FROM pragma_table_info('msg') LIMIT 1").toArray().length) {
       tx(() => this.migrateLegacy());
     }
   }

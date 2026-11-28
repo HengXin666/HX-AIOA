@@ -1,116 +1,122 @@
-import { Card } from "@hx/ui/ui/card";
 import type { HostCard } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { ArrowLeft, Plus } from "lucide-react";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@hx/ui/ui/sheet";
+import { Plus, Server } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { useResources, useUser, useVisible, type Layout } from "../../app/hooks";
-import { go, href } from "../../app/router";
+import {
+  useResources,
+  useUser,
+  useVisible,
+  type Layout,
+} from "../../app/hooks";
+import { go } from "../../app/router";
 import { LIVE_WINDOW_MS, LOCALE } from "../../core/constants";
 import { nameOf, resources, unitOf } from "../../core/resources";
-import { Ring } from "../../charts/svg";
 import { TimeSeries } from "../../charts/TimeSeries";
 import type { SeriesDef } from "../../charts/timechart";
-import { shortTime } from "../ChatList";
-import { sizeText } from "../MessageParts";
+import { Quiet } from "../overview/parts";
 import { AddHostDialog, agentDenied, ScopeFix } from "./ProbeDialogs";
+import { gb, ProbeCard } from "./ProbeCard";
 
-type Row = { subject: string; online: boolean; card?: HostCard };
 const PERCENT = "%";
+const card = (subject: string): HostCard => ({
+  subject,
+  online: true,
+  seen: Date.now(),
+  info: {},
+});
 
-function rows(probes: string[], hosts: HostCard[]): Row[] {
-  const on = new Set(probes);
-  const map = new Map<string, Row>(hosts.map((h) => [h.subject, { subject: h.subject, online: on.has(h.subject) || h.online, card: h }]));
-  for (const s of probes) if (!map.has(s)) map.set(s, { subject: s, online: true });
-  return [...map.values()].sort((a, b) => Number(b.online) - Number(a.online) || a.subject.localeCompare(b.subject));
-}
-
-export function HostsPage({ subject, layout }: { subject?: string; layout: Layout }) {
+// 主机 (#167, 探针墙): 每台主机一张探针卡, 网格铺满; 看得见时全部 watch; 点卡片在右侧抽屉看完整时间序列, 不再左列表右详情
+export function HostsPage({ subject }: { subject?: string; layout: Layout }) {
   const { probes, hosts } = useResources();
-  const list = useMemo(() => rows(probes, hosts), [probes, hosts]);
-  const row = subject ? list.find((r) => r.subject === subject) : undefined;
-  if (layout === "narrow") return subject ? <Detail subject={subject} row={row} back /> : <HostList rows={list} active={undefined} />;
+  const visible = useVisible();
+  const owner = useUser()?.role === "owner";
+  const [add, setAdd] = useState(false);
+  const on = new Set(probes);
+  const list = useMemo(() => {
+    const map = new Map(hosts.map((h) => [h.subject, h]));
+    for (const s of probes) if (!map.has(s)) map.set(s, card(s));
+    return [...map.values()].sort(
+      (a, b) =>
+        Number(on.has(b.subject) || b.online) -
+          Number(on.has(a.subject) || a.online) ||
+        a.subject.localeCompare(b.subject),
+    );
+  }, [probes, hosts]);
+  const key = list.map((h) => h.subject).join("\n");
+  useEffect(() => {
+    resources.watch(visible ? list.map((h) => h.subject) : []);
+    return () => resources.watch([]);
+  }, [key, visible]);
+  const online = list.filter((h) => on.has(h.subject) || h.online).length;
+  const open = subject ? list.find((h) => h.subject === subject) : undefined;
   return (
-    <div className="flex h-full min-h-0">
-      <div className="w-[300px] shrink-0 border-r border-border">
-        <HostList rows={list} active={subject} />
+    <div className="h-full w-full overflow-y-auto">
+      <div className="flex w-full flex-col gap-4 p-4 md:p-6 3xl:px-8">
+        <div className="flex items-center gap-3">
+          <span className="text-sm text-muted-foreground">
+            {online} / {list.length} 台在线
+          </span>
+          {owner && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="ml-auto"
+              onClick={() => setAdd(true)}
+            >
+              <Plus />
+              添加主机
+            </Button>
+          )}
+        </div>
+        {!list.length && (
+          <Quiet icon={<Server />}>还没有探针, 点添加主机</Quiet>
+        )}
+        <div className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(340px,1fr))]">
+          {list.map((h) => (
+            <ProbeCard
+              key={h.subject}
+              h={h}
+              online={on.has(h.subject) || h.online}
+              onOpen={() => go({ name: "res", tab: "hosts", id: h.subject })}
+              extra={
+                agentDenied(h) ? (
+                  <Badge variant="outline" dot="warning" className="self-start">
+                    Agent 缺权限, 点开看怎么修
+                  </Badge>
+                ) : undefined
+              }
+            />
+          ))}
+        </div>
       </div>
-      <div className="min-w-0 flex-1">{subject ? <Detail key={subject} subject={subject} row={row} /> : <Pick />}</div>
+      <AddHostDialog open={add} onOpenChange={setAdd} />
+      <Sheet
+        open={Boolean(subject)}
+        onOpenChange={(o) => !o && go({ name: "res", tab: "hosts" })}
+      >
+        <SheetContent
+          side="right"
+          className="w-[640px] overflow-y-auto sm:max-w-[640px]"
+        >
+          {subject && (
+            <Detail
+              subject={subject}
+              h={open}
+              online={Boolean(open && (on.has(open.subject) || open.online))}
+            />
+          )}
+        </SheetContent>
+      </Sheet>
     </div>
   );
-}
-
-function Pick() {
-  return <div className="flex h-full items-center justify-center text-sm text-muted-foreground">选一台主机看实时指标</div>;
-}
-
-// 添加主机只给主账号 (服务端 OWNER 路由)
-function AddHost() {
-  const owner = useUser()?.role === "owner";
-  const [open, setOpen] = useState(false);
-  if (!owner) return null;
-  return (
-    <>
-      <Button size="sm" variant="outline" className="w-full" onClick={() => setOpen(true)}>
-        <Plus />
-        添加主机
-      </Button>
-      <AddHostDialog open={open} onOpenChange={setOpen} />
-    </>
-  );
-}
-
-function HostList({ rows, active }: { rows: Row[]; active?: string }) {
-  if (!rows.length)
-    return (
-      <div className="flex flex-col gap-3 p-4">
-        <p className="text-center text-sm text-muted-foreground">还没有探针。</p>
-        <AddHost />
-      </div>
-    );
-  return (
-    <ul className="flex h-full flex-col gap-1 overflow-y-auto p-2">
-      <li className="mb-1">
-        <AddHost />
-      </li>
-      {rows.map((r) => {
-        const v = r.card?.last?.values ?? {};
-        return (
-          <li key={r.subject}>
-            <a href={href({ name: "res", tab: "hosts", id: r.subject })} className={`flex items-center gap-3 rounded-lg p-2 ${r.subject === active ? "bg-accent" : "hover:bg-muted"}`}>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <span className="truncate text-sm font-medium text-foreground">{r.subject}</span>
-                  <Badge variant="outline" dot={r.online ? "success" : "muted"}>
-                    {r.online ? "在线" : "离线"}
-                  </Badge>
-                  {agentDenied(r.card) && (
-                    <Badge variant="outline" dot="warning">
-                      Agent 缺权限
-                    </Badge>
-                  )}
-                </div>
-                <p className="truncate text-xs text-muted-foreground">
-                  {[r.card?.info.hostname, r.card?.info.os].filter(Boolean).join(" · ") || (r.card && !r.online ? `${shortTime(r.card.seen)} 最后在线` : " ")}
-                </p>
-              </div>
-              {v.cpu !== undefined && <Ring value={v.cpu} label={`CPU ${v.cpu}%`} size={36} />}
-              {v.mem !== undefined && <Ring value={v.mem} color={1} label={`内存 ${v.mem}%`} size={36} />}
-            </a>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-// 看得见才 watch: 离开, 切走标签, 最小化都立即退订, 探针随之停推
-function useWatch(subject: string): void {
-  const visible = useVisible();
-  useEffect(() => {
-    resources.watch(visible ? [subject] : []);
-  }, [subject, visible]);
-  useEffect(() => () => resources.watch([]), []);
 }
 
 // 字段集合只在出现新字段时变, 不随每个点重渲染
@@ -119,13 +125,24 @@ function useFields(subject: string): string[] {
   const [fields, setFields] = useState(() => buf.fields());
   useEffect(() => {
     setFields(buf.fields());
-    return buf.changed.on(() => setFields((old) => (old.length === buf.fields().length ? old : buf.fields())));
+    return buf.changed.on(() =>
+      setFields((old) =>
+        old.length === buf.fields().length ? old : buf.fields(),
+      ),
+    );
   }, [buf]);
   return fields;
 }
 
-function Detail({ subject, row, back }: { subject: string; row?: Row; back?: boolean }) {
-  useWatch(subject);
+function Detail({
+  subject,
+  h,
+  online,
+}: {
+  subject: string;
+  h?: HostCard;
+  online: boolean;
+}) {
   const fields = useFields(subject);
   const groups = useMemo(() => {
     const by = new Map<string, SeriesDef[]>();
@@ -133,57 +150,63 @@ function Detail({ subject, row, back }: { subject: string; row?: Row; back?: boo
       const u = unitOf(f);
       by.set(u, [...(by.get(u) ?? []), { key: f, label: nameOf(f), color: i }]);
     });
-    return [...by.entries()].sort(([a], [b]) => Number(b === PERCENT) - Number(a === PERCENT));
+    return [...by.entries()].sort(
+      ([a], [b]) => Number(b === PERCENT) - Number(a === PERCENT),
+    );
   }, [fields]);
-  const info = row?.card?.info;
+  const info = h?.info;
   const buf = resources.buffer(subject);
   return (
-    <div className="flex h-full flex-col overflow-y-auto">
-      <div className="flex flex-col gap-4 p-4">
-        <header className="flex items-center gap-2">
-          {back && (
-            <Button size="icon-sm" variant="ghost" aria-label="返回" onClick={() => go({ name: "res", tab: "hosts" })}>
-              <ArrowLeft />
-            </Button>
-          )}
-          <h3 className="text-base font-semibold text-foreground">{subject}</h3>
-          <Badge variant="outline" dot={row?.online ? "success" : "muted"} live={row?.online}>
-            {row?.online ? "实时" : "离线"}
-          </Badge>
-        </header>
-        {agentDenied(row?.card) && <ScopeFix subject={subject} shell={info?.shell === true} />}
-        {info && (
-          <dl className="grid gap-x-4 gap-y-1 text-sm [grid-template-columns:repeat(auto-fill,minmax(180px,1fr))]">
-            {info.hostname && <Info k="主机名" v={info.hostname} />}
-            {info.os && <Info k="系统" v={`${info.os}${info.arch ? ` (${info.arch})` : ""}`} />}
-            {!!info.cores && <Info k="核数" v={String(info.cores)} />}
-            {!!info.memTotal && <Info k="内存" v={sizeText(info.memTotal)} />}
-            {!!info.diskTotal && <Info k="磁盘" v={sizeText(info.diskTotal)} />}
-            {info.ip && <Info k="IP" v={info.ip} />}
-            {!!info.bootAt && <Info k="开机" v={new Date(info.bootAt).toLocaleString(LOCALE)} />}
-            {row?.card?.avail !== undefined && <Info k="可用率" v={`${row.card.avail.toFixed(2)}%`} />}
-          </dl>
+    <div className="flex flex-col gap-4">
+      <SheetHeader>
+        <SheetTitle>{info?.hostname ?? subject}</SheetTitle>
+        <SheetDescription>
+          {[
+            info?.os && `${info.os}${info.arch ? ` ${info.arch}` : ""}`,
+            info?.cores && `${info.cores} 核`,
+            info?.memTotal && `内存 ${gb(info.memTotal)}`,
+            info?.diskTotal && `磁盘 ${gb(info.diskTotal)}`,
+            info?.ip,
+            info?.bootAt &&
+              `开机 ${new Date(info.bootAt).toLocaleString(LOCALE)}`,
+          ]
+            .filter(Boolean)
+            .join(", ")}
+        </SheetDescription>
+      </SheetHeader>
+      <div className="flex flex-col gap-4 px-4 pb-6">
+        {agentDenied(h) && (
+          <ScopeFix subject={subject} shell={info?.shell === true} />
         )}
-        {!groups.length && <p className="text-sm text-muted-foreground">{row?.online ? "等探针推送指标" : "探针离线, 没有实时数据"}</p>}
+        {h && <ProbeCard h={h} online={online} compact />}
+        {!groups.length && (
+          <p className="text-sm text-muted-foreground">
+            {online ? "等探针推送指标" : "探针离线, 没有实时数据"}
+          </p>
+        )}
         {groups.map(([unit, defs]) => (
-          <Card key={unit || "-"} className="p-3 gap-0">
-            <h4 className="mb-1 text-sm font-medium text-foreground">
+          <div
+            key={unit || "-"}
+            className="rounded-xl border border-border bg-card p-3"
+          >
+            <h4 className="mb-1 text-sm font-medium">
               {defs.map((d) => d.label).join(" / ")}
-              {unit && <span className="ml-1 text-xs text-muted-foreground">({unit})</span>}
+              {unit && (
+                <span className="ml-1 text-xs text-muted-foreground">
+                  ({unit})
+                </span>
+              )}
             </h4>
-            <TimeSeries source={buf} series={defs} unit={unit} windowMs={LIVE_WINDOW_MS} yMax={unit === PERCENT ? 100 : undefined} />
-          </Card>
+            <TimeSeries
+              source={buf}
+              series={defs}
+              unit={unit}
+              windowMs={LIVE_WINDOW_MS}
+              yMax={unit === PERCENT ? 100 : undefined}
+            />
+          </div>
         ))}
       </div>
-    </div>
-  );
-}
-
-function Info({ k, v }: { k: string; v: string }) {
-  return (
-    <div className="flex gap-2">
-      <dt className="shrink-0 text-muted-foreground">{k}</dt>
-      <dd className="truncate text-foreground">{v}</dd>
     </div>
   );
 }

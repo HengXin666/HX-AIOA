@@ -1,4 +1,4 @@
-import { PATH_CF_USAGE } from "@hx-aioa/protocol";
+import { PATH_CF_SQL, PATH_CF_USAGE } from "@hx-aioa/protocol";
 import { GET, WORKER_DAY_LIMIT } from "./constants";
 import { cfCached } from "./cf-cache";
 import { rest } from "./api-cf-storage";
@@ -150,6 +150,11 @@ async function loadUsage(env: Env, now: number): Promise<CfUsage> {
 }
 
 export const CF_ROUTES: Route[] = [
+  route(GET, PATH_CF_SQL, OWNER, async (c) => {
+    const m = c.core.meter;
+    if (!m) return fail(503, "没有 SQL 计量");
+    return json(await m.report(Date.now(), c.url.searchParams.get("prev") === "1"));
+  }),
   route(GET, PATH_CF_USAGE, OWNER, async (c) => {
     try {
       return json(await cfUsage(c.core.env, Date.now(), c.core.dbSize()));
