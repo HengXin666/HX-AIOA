@@ -1,4 +1,4 @@
-import { MAX_AGENT_TASK, PATH_CHAT_AGENTS, type OnboardResult } from "@hx-aioa/protocol";
+import { MAX_AGENT_TASK, PATH_CHAT_AGENTS, type AgentMode, type OnboardResult } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
@@ -10,7 +10,7 @@ import { useChats } from "../../app/hooks";
 import { api, fill } from "../../core/auth";
 import { chats } from "../../core/chats";
 import { TaskHint } from "./TaskHint";
-import { TASK_EXAMPLE, TASK_TEMPLATES, TASK_TIPS, TXT_AGENT_INTRO, TXT_SCHEDULE, nextSteps } from "./onboard-text";
+import { MODE_CHOICES, TASK_EXAMPLE, TASK_TEMPLATES, TASK_TIPS, TXT_AGENT_INTRO, TXT_MODE_HINT, TXT_SCHEDULE, TXT_SEND_FULL, TXT_SEND_PUSH, nextSteps, pushNextSteps } from "./onboard-text";
 
 // 接入群 Agent (#161): 1 名字与任务 (附写法引导, 定时不用选), 2 复制接入语并等它报到
 const NAME_MAX = 40;
@@ -21,19 +21,21 @@ const masked = (text: string, key: string) => (key ? text.replaceAll(key, `${key
 export function AgentOnboard({ channel, open, onClose }: { channel: string; open: boolean; onClose: () => void }) {
   const [name, setName] = useState("");
   const [task, setTask] = useState("");
+  const [mode, setMode] = useState<AgentMode>("full");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<OnboardResult | null>(null);
   const close = () => {
     if (busy) return;
     setName("");
     setTask("");
+    setMode("full");
     setDone(null);
     onClose();
   };
   const create = async () => {
     setBusy(true);
     try {
-      const body = { name: name.trim(), reads: [channel], ...(task.trim() ? { task: task.trim() } : {}) };
+      const body = { name: name.trim(), reads: [channel], mode, ...(task.trim() ? { task: task.trim() } : {}) };
       setDone(await api<OnboardResult>(fill(PATH_CHAT_AGENTS, channel), { method: "POST", body: JSON.stringify(body) }));
     } catch (e) {
       toast.error(e instanceof Error ? e.message : String(e));
@@ -46,9 +48,9 @@ export function AgentOnboard({ channel, open, onClose }: { channel: string; open
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{done ? `发给 ${done.agent.name}` : "接入群 Agent"}</DialogTitle>
-          <DialogDescription>{done ? "整段接入语发给它, 它会自己装好, 建定时并报到。密钥只显示这一次。" : TXT_AGENT_INTRO}</DialogDescription>
+          <DialogDescription>{done ? (done.agent.mode === "push" ? TXT_SEND_PUSH : TXT_SEND_FULL) : TXT_AGENT_INTRO}</DialogDescription>
         </DialogHeader>
-        {done ? <SendStep channel={channel} ob={done} /> : <FormStep name={name} setName={setName} task={task} setTask={setTask} />}
+        {done ? <SendStep channel={channel} ob={done} /> : <FormStep name={name} setName={setName} task={task} setTask={setTask} mode={mode} setMode={setMode} />}
         <DialogFooter>
           {done ? (
             <Button onClick={close}>完成</Button>
@@ -63,9 +65,9 @@ export function AgentOnboard({ channel, open, onClose }: { channel: string; open
   );
 }
 
-type FormProps = { name: string; setName: (v: string) => void; task: string; setTask: (v: string) => void };
+type FormProps = { name: string; setName: (v: string) => void; task: string; setTask: (v: string) => void; mode: AgentMode; setMode: (v: AgentMode) => void };
 
-function FormStep({ name, setName, task, setTask }: FormProps) {
+function FormStep({ name, setName, task, setTask, mode, setMode }: FormProps) {
   return (
     <div className="flex flex-col gap-3">
       <label className="flex flex-col gap-1 text-sm font-medium">
@@ -93,7 +95,18 @@ function FormStep({ name, setName, task, setTask }: FormProps) {
         </ol>
         <p className="mt-2 text-xs text-muted-foreground">{TASK_EXAMPLE}</p>
       </details>
-      <p className="text-xs text-muted-foreground">{TXT_SCHEDULE}</p>
+      <div className="flex flex-col gap-1">
+        <span className="text-sm font-medium">接法</span>
+        <div className="flex flex-wrap gap-1.5">
+          {MODE_CHOICES.map((m) => (
+            <Button key={m.mode} size="sm" variant={mode === m.mode ? "default" : "outline"} onClick={() => setMode(m.mode)}>
+              {m.label}
+            </Button>
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground">{TXT_MODE_HINT}</p>
+      </div>
+      {mode === "full" && <p className="text-xs text-muted-foreground">{TXT_SCHEDULE}</p>}
     </div>
   );
 }
@@ -123,12 +136,12 @@ function SendStep({ channel, ob }: { channel: string; ob: OnboardResult }) {
         <Badge variant="outline" dot={joined ? "success" : "warning"}>
           {joined ? "已接入" : "等待报到"}
         </Badge>
-        <span>{joined ? `${ob.agent.name} 已接入, 可以关掉了` : `等 ${ob.agent.name} 照接入语做完`}</span>
+        <span>{joined ? `${ob.agent.name} 已接入, 可以关掉了` : ob.agent.mode === "push" ? `等 ${ob.agent.name} 第一次推送` : `等 ${ob.agent.name} 照接入语做完`}</span>
       </div>
       <div className={SOFT_BOX}>
         <p className="font-medium">接下来</p>
         <ul className="mt-1 list-disc space-y-1 pl-5">
-          {nextSteps(ob.agent.name).map((t) => (
+          {(ob.agent.mode === "push" ? pushNextSteps : nextSteps)(ob.agent.name).map((t) => (
             <li key={t}>{t}</li>
           ))}
         </ul>

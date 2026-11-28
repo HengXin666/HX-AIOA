@@ -68,6 +68,7 @@ fun AgentWizard(model: ChatModel, group: String, close: () -> Unit) {
     var reads by remember { mutableStateOf(setOf(group)) }
     var template by remember { mutableStateOf<TaskTemplate?>(null) }
     var task by remember { mutableStateOf("") }
+    var mode by remember { mutableStateOf(MODE_FULL) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var done by remember { mutableStateOf<Onboard?>(null) }
@@ -90,7 +91,8 @@ fun AgentWizard(model: ChatModel, group: String, close: () -> Unit) {
                         }
                     }
                     OutlinedTextField(task, { task = it }, Modifier.fillMaxWidth(), label = { Text("任务 (可以留空, 之后在群里跟它说)") }, minLines = 3)
-                    TaskGuide()
+                    TaskGuide(mode == MODE_FULL)
+                    ModePicker(mode) { mode = it }
                 }
                 else -> done?.let { SendPane(model, group, name, it) }
             }
@@ -104,7 +106,7 @@ fun AgentWizard(model: ChatModel, group: String, close: () -> Unit) {
                         busy = true
                         error = null
                         scope.launch {
-                            dir.addAgent(group, name.trim(), reads.toList(), task = task.takeIf { it.isNotBlank() })
+                            dir.addAgent(group, name.trim(), reads.toList(), task = task.takeIf { it.isNotBlank() }, mode = mode)
                                 .onSuccess { done = it; step = 3 }
                                 .onFailure { error = it.message }
                             busy = false

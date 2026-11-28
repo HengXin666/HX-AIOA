@@ -50,6 +50,7 @@ import { ApiFail, badJson, clampInt, fail, json, readJson } from "./http";
 import { textToEventData } from "./legacy";
 import { canRead } from "./api-chats";
 import { touchAgent } from "./api-presence";
+import { notePushed } from "./agent-sync";
 import { coversOf, markDone } from "./api-agent-next";
 import { feedGuard } from "./feed-guard";
 import { refOf } from "./chat";
@@ -183,7 +184,10 @@ async function postMessage(c: ReqCtx): Promise<Response> {
   if (covers) markDone(c.core, covers.channel, covers.keyId, sent ? [...covers.seqs, sent] : covers.seqs);
   // Agent 发出回复就不再显示 "正在输入"
   if (!c.who.owner && out.channel) c.core.presence.sent(out.channel, c.who.key.id);
-  if (!c.who.owner) touchAgent(c.core, c.who.key.id);
+  if (!c.who.owner) {
+    touchAgent(c.core, c.who.key.id);
+    notePushed(c.core, c.req, c.who.key.id);
+  }
   return json(out);
 }
 

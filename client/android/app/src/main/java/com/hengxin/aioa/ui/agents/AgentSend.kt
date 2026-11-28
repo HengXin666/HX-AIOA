@@ -62,16 +62,18 @@ fun SendPane(model: ChatModel, group: String, name: String, ob: Onboard) {
     var showAll by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf<String?>(null) }
     val commands = commandsOf(ob.prompt)
+    // 仅推送的接入语 (#168) 没有终端命令: 不显示命令区与 "只复制命令"
+    val push = ob.agent.mode == MODE_PUSH || commands.isEmpty()
     val live = model.groups.directory.metas[group]?.agents?.firstOrNull { it.keyId == ob.agent.keyId }
     val joined = live?.joined != null && live.pending != true
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("发给 $name", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-        Text("把整段接入语发给它最省事; 你自己在电脑上跑也行, 就复制下面三行命令。密钥只显示这一次。", fontSize = 12.sp, color = c.outline)
+        Text(if (push) "整段接入语发给它, 它用自己的定时跑任务, 第一次推送成功就算接入。密钥只显示这一次。" else "把整段接入语发给它最省事; 你自己在电脑上跑也行, 就复制下面三行命令。密钥只显示这一次。", fontSize = 12.sp, color = c.outline)
         TaskHint(ob.prompt)
-        Code(if (showKey) commands else masked(commands, ob.key))
+        if (commands.isNotEmpty()) Code(if (showKey) commands else masked(commands, ob.key))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button({ clipboard.setText(AnnotatedString(ob.prompt)); copied = "已复制接入语" }) { Text("复制接入语") }
-            OutlinedButton({ clipboard.setText(AnnotatedString(commands)); copied = "已复制命令" }) { Text("只复制命令") }
+            if (commands.isNotEmpty()) OutlinedButton({ clipboard.setText(AnnotatedString(commands)); copied = "已复制命令" }) { Text("只复制命令") }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton({ showKey = !showKey }) { Text(if (showKey) "隐藏密钥" else "显示密钥") }
@@ -83,9 +85,9 @@ fun SendPane(model: ChatModel, group: String, name: String, ob: Onboard) {
         Row(Modifier.fillMaxWidth().background(c.surfaceVariant.copy(alpha = 0.6f), BOX).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             StatusDot(if (joined) AgentState.LISTENING else AgentState.WAITING)
             Spacer(Modifier.width(10.dp))
-            Text(if (joined) "✓ $name 已接入, 可以关掉了" else "等待 $name 报到…", fontSize = 14.sp, fontWeight = if (joined) FontWeight.Medium else FontWeight.Normal)
+            Text(if (joined) "✓ $name 已接入, 可以关掉了" else if (push) "等 $name 第一次推送…" else "等待 $name 报到…", fontSize = 14.sp, fontWeight = if (joined) FontWeight.Medium else FontWeight.Normal)
         }
-        NextSteps(name)
+        NextSteps(name, push)
     }
 }
 

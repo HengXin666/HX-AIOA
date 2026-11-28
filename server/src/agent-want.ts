@@ -36,8 +36,8 @@ const END_OF_DAY = "T23:59:59+08:00";
 const WARN_NEW = ":new";
 const WARN_REMIND = ":remind";
 const CORE_CHANGE = {
-  changes: "核心 skill 大版本更新: 更新改成显式运行 hxaioa update, 只装 GitHub 官方 release 并校验 sha256, 不再在命令结束时静默重装; 定时与 plan 改为建议 (#166)",
-  missing: "旧版会在命令结束时静默重装 skill 与命令行, 谨慎的宿主可能因此拒绝执行; 兼容期过后本群停止处理",
+  changes: "核心 skill 大版本更新: 接入语新增仅推送接法与宿主兼容兜底 (宿主不允许被外部系统驱动时改用自己的定时只推结果), 本接法的用法不变 (#168)",
+  missing: "旧版说明里没有宿主兼容的兜底, 遇到不允许被外部系统驱动的宿主会整段拒绝; 兼容期过后本群停止处理",
 };
 // 第三方源的 raw 地址: 提醒里写明来源仓库与分支 (提交由命令行更新时解析)
 const RAW_REPO = /^https:\/\/raw\.githubusercontent\.com\/([\w.-]+\/[\w.-]+)\/([\w.-]+)/;
