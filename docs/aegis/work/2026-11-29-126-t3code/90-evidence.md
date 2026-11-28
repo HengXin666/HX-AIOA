@@ -44,3 +44,23 @@
 - 审批卡 (`WorkPermCard`) 与登录卡仍是本项目自己的卡片, 没换成 HX-UI 工具调用里的 `ApprovalBar` (那个绑在单个工具调用上, 我们的审批来自 ACP `session/request_permission` 与 Hub 收件箱)。
 - 运行中的实时 tok/s 只在探针发 `stats.tps` 时有; 模拟主机不发, 截图里是 0。
 - 新会话页的目录 / 模型 / 权限模式输入是去边框的 `Input`, 等 HX-UI#69。
+
+## 第四轮 (2026-11-29): 底色与外壳统一, t3code 对等第一批
+
+### 底色
+- 原因: 外壳用 HX-UI `Sidebar variant="inset"`, 外框是 `--sidebar` (ink 暗色 #0d0d0d), 内容区卡片是 `--background` (ink 暗色 #000), Agent 页整块落在纯黑卡片里, 贴着灰框。
+- 做法: `core/constants.ts` 新增 `SHELL_INSET` = `[--background:var(--sidebar)] md:peer-data-[variant=inset]:border`, 加在 `Shell.tsx` 与 dev 外壳的 `SidebarInset` 上。HX-UI 主题是 `@theme inline`, `bg-background` 直接读 `var(--background)`, 所以内容区里所有用 background 的地方 (Agent 会话列表, 对话区, 右栏, 顶栏, HX-UI 会话组件的渐隐) 都变成与侧栏同一底色; 卡片 / 输入框 / 用户气泡仍用 `card` / `muted` 浮起; 内容区保留圆角加默认边框。总览, 消息等页同样受益。已告知 oa_1 (外壳认领人)。
+- 截图: [会话 1440 暗](shots/r4-sess-1440d.png), [新会话 1440 暗](shots/r4-new-1440d.png), [会话 1440 亮](shots/r4-sess-1440l.png), [git 菜单](shots/r4-git-1440d.png), [终端抽屉](shots/r4-term-1440d.png), [HX-UI 示例全屏](shots/r4-hxui-full-1440d.png)。
+
+### t3code 对等第一批
+- 会话顶栏 `GitActions`: 分支 + 改动, 查看改动, 终端; 提交 / 推送 / 建 PR / 在编辑器打开禁用并写明缺的探针接口。
+- `mod+j` 终端抽屉 `Terminal.tsx`: 探针无 PTY, 用 HX-UI `Empty` 写明要补的 `term/*`。
+- 对等矩阵见 `docs/design/agent-gui-t3code.md` 第 3 节。
+
+### 验证
+- npm run typecheck 通过; server 测试 pass 333 fail 0; cli 测试 pass 23 fail 0; check:plugins 通过; npm run build -w client/web 通过。
+- 部署: Phase A run 46180785829 success, version.json {"web":143,"sha":"3fddbef"}。
+
+### 还没做到的
+- 审批卡仍是自己的 `WorkPermCard`: HX-UI `ApprovalBar` 绑在单个工具调用 (`ToolViewProps`) 上, 要把 ACP `session/request_permission` 映射成工具调用的审批态才能换, 下一轮做。
+- 外壳顶栏与 Agent 会话顶栏是两条 48px, t3code 只有一条; 外壳 `TopBar` 有 `extra` 槽但 `Shell.tsx` 未开放给栏, 需与 oa_1 商量。

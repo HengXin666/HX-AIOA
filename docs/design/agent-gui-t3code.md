@@ -45,6 +45,29 @@ t3code Web 端有三条上报: `observability/clientTracing.ts` (OTLP 链路追�
 - 后台活动租约在本端由已有机制覆盖: 前后台走直连帧 `fg` (决定审批是否静默), 不需要另报。
 - 端到端加密: 现在没有任何上报, 所以不需要。以后若要把诊断交给主机或经 Hub 收集, 规则是: 只发给探针走直连 (本来就是设备签名认证的私有链路); 经 Hub 时必须先用配对时记下的主机公钥 (ECDH P-256 + AES-GCM) 加密, Hub 只见密文, 且只发汇总不发明细。
 
-## 3. 还没搬 (需要探针配合, 不在本期)
+## 3. 对等矩阵 (t3code `apps/web/src`, 2026-11-29 a2332bc1)
 
-终端抽屉 `mod+j` (探针 PTY), checkpoint 回退 / `mod+z` 撤销一轮, worktree 与分支选择, 提交 / 推送 / PR, 项目脚本, 预览面板, 用量页 `mod+u`, 主题编辑器, 键位自定义文件。
+状态: 已做 = 行为对齐; 禁用 = 界面已在, 写明缺的接口, 不假装能用; 未做 = 本端还没有。探针现有 hx 方法只有 `git/status`, `git/diff`, `fs/tree`, `fs/read`, `tool/output`, `dirs/recent` 与会话 / 实例 / 设置管理 (`protocol/src/v1/agent-gui.ts`)。
+
+| 功能 | t3code 文件 | 本端 | 状态 / 缺什么 |
+| --- | --- | --- | --- |
+| 外壳与侧栏同底色, 浮层抬起 | `index.css` (dark: canvas 与 sidebar 同色) | `core/constants.ts` `SHELL_INSET` | 已做 |
+| 左栏: 项目分组, 会话, 置顶, 归档, 未读 | `components/Sidebar.tsx`, `sidebar/` | `Sidebar.tsx` | 已做 |
+| 左栏会话的分支 / worktree 徽标 | `ProjectEnvironmentBadge.tsx`, `ThreadStatusIndicators.tsx` | 会话行 +/- 改动 | 部分: 只有改动数; worktree 需探针给 `worktree` 字段 |
+| 会话顶栏 | `chat/ChatHeader.tsx`, `WorkspaceBreadcrumb.tsx` | `Session.tsx` 顶栏 | 已做 (项目 › 标题, 视图切换, 右栏) |
+| 顶栏分支与 git 操作 | `BranchToolbar*.tsx`, `chat/OpenInPicker.tsx`, `pullRequest/` | `GitActions.tsx` | 分支, 改动, 查看改动, 终端已做; 提交 / 推送 / 建 PR / 在编辑器打开禁用, 需 `git/commit`, `git/push`, `git/pr`, `editor/open` |
+| 分支选择 / 新建 worktree | `BranchPicker.tsx`, `WorktreeBaseBranchPicker.tsx` | 无 | 未做: 需 `git/branches`, `git/checkout`, `worktree/create` |
+| 时间线 (活动分组, 思考, 工具) | `chat/MessagesTimeline.tsx`, `TimelineWorkGroupRows.tsx` | HX-UI `MessageList` | 已做 |
+| 输入框 (命令, @ 文件, 图片, 暂存, 草稿) | `chat/ChatComposer.tsx`, `ComposerCommandMenu.tsx` | `Composer.tsx` | 已做 |
+| 审批 | `chat/ComposerPendingApprovalActions.tsx` | `Approve.tsx` | 已做 |
+| 改动面板 | `DiffPanel*`, `chat/ChatRightPanel.tsx` | `RightPane.tsx` 改动页 | 已做 (git/status + git/diff) |
+| 文件 / 计划 右栏 | `RightPanelTabs.tsx` | `RightPane.tsx` | 已做 |
+| 终端抽屉 `mod+j` | `ThreadTerminalDrawer.tsx`, `terminal/` | `Terminal.tsx` | 禁用: 需 `term/open`, `term/write`, `term/resize` 与下行 `term` 帧 |
+| checkpoint 回退 / 撤销一轮 | `chat/useTimelineRewind.ts` | 无 | 未做: 需探针在每轮前打快照与 `checkpoint/list`, `checkpoint/restore` |
+| 项目脚本 | `ProjectScriptsControl.tsx`, `projectScripts.ts` | 无 | 未做: 需 `scripts/list`, `scripts/run` (依赖终端) |
+| 预览面板 | `preview/` | 无 | 未做: 需端口发现与转发 |
+| 用量 | `usage/`, `chat/ThreadDetailsUsage.tsx` | 上下文视图, `ComposerMeters`, `SessionMeter` | 部分: 单会话已做; 跨会话用量页需探针汇总 `usage/summary` |
+| 设置 / 键位 | `settings/`, `keybindings.ts` | `Settings.tsx`, `Keys.tsx` | 部分: 键位一览已做, 自定义键位文件未做 |
+| 命令面板 | `CommandPalette*.tsx` | `Palette.tsx` | 已做 |
+
+后端要补的接口按优先级: 1 `term/*` (终端, 也是项目脚本的前提) 2 `git/commit`, `git/push` 3 `checkpoint/*` 4 `git/branches`, `git/checkout`, `worktree/create` 5 `git/pr`, `editor/open`, `usage/summary`。

@@ -15,6 +15,8 @@ import type { Card, ContentBlock } from "../../../agentgui/types";
 import { BP_MID } from "../../../core/constants";
 import { WorkPermCard } from "./Approve";
 import { Composer } from "./Composer";
+import { GitActions } from "./GitActions";
+import { TerminalDrawer } from "./Terminal";
 import { useGui } from "./ctx";
 import { SidebarButton, useWide } from "./layout";
 import { LoginCard } from "./Login";
@@ -49,6 +51,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
   const narrow = !useWide(BP_MID);
   const info = c.sessions.find((x) => x.id === sid);
   const [tab, setTab] = useState<Tab>("chat");
+  const [term, setTerm] = useState(false);
   const [shown, setShown] = useState(PAGE_TURNS);
   const queue = useRef<ContentBlock[][]>([]);
 
@@ -86,7 +89,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
   useEffect(() => {
     if (info?.updated) agPrefs.markSeen(key(host, sid), info.updated);
   }, [host, sid, info?.updated]);
-  useEffect(() => cmd.on((k) => k === "modelPicker.toggle" && setTab("chat")), [cmd]);
+  useEffect(() => cmd.on((k) => (k === "modelPicker.toggle" ? setTab("chat") : k === "terminal.toggle" && setTerm((v) => !v))), [cmd]);
 
   // 排队的话在这一轮结束后逐条发
   useEffect(() => {
@@ -178,6 +181,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
             <h2 className="min-w-0 truncate font-medium text-foreground">{title}</h2>
             {running && <LiveDot tone="info" live className="ml-1" />}
           </nav>
+          <GitActions branch={info?.branch} adds={info?.adds} dels={info?.dels} narrow={narrow} terminal={term} onTerminal={() => setTerm((v) => !v)} />
           <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="shrink-0">
             <TabsList aria-label="视图" className="h-8">
               {TABS.map((t) => (
@@ -218,6 +222,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
         ) : (
           <Timeline messages={messages} loaded={s.loaded} canOlder={start > 0 || s.more} loadingOlder={s.loadingOlder} onOlder={older} onRetry={retry} footer={footer} />
         )}
+        {term && <TerminalDrawer onClose={() => setTerm(false)} />}
       </div>
     </AgentProvider>
   );

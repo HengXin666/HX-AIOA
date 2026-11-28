@@ -90,3 +90,6 @@ export const CAT_MODE = "mode";
 export const CAT_THOUGHT = "thought_level";
 // 窗口宽于这个值右栏才并排停靠 (外壳侧栏 + 会话列表 + 右栏之后对话区还要留够宽), 窄一些时盖在对话上
 export const BP_RIGHT_DOCK = 1600;
+// t3code 有而探针还没有的能力: 界面先禁用, 写明要补的接口
+export const TXT_NEED_GIT_WRITE = "提交, 推送, 建 PR, 在编辑器打开需要探针新增 git/commit, git/push, git/pr, editor/open, 接上前不可用。";
+export const TXT_NEED_PTY = "探针还没有终端 (PTY) 接口, 需要新增 term/open, term/write, term/resize 与下行 term 帧, 接上后这里是可交互的终端。";

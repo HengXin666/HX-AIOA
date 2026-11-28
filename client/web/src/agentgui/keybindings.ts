@@ -17,6 +17,7 @@ export type Command =
   | "composer.stash"
   | "turn.stop"
   | "shortcuts.open"
+  | "terminal.toggle"
   | `thread.jump.${number}`;
 
 export type When = "composerFocus" | "turnRunning" | "inSession" | "editableFocus";
@@ -43,6 +44,7 @@ export const DEFAULT_KEYBINDINGS: Rule[] = [
   { key: "mod+s", command: "composer.stash", when: "inSession" },
   { key: "mod+.", command: "turn.stop", when: "inSession" },
   { key: "mod+/", command: "shortcuts.open" },
+  { key: "mod+j", command: "terminal.toggle", when: "inSession" },
   ...JUMP,
 ];
 
@@ -64,6 +66,7 @@ export const COMMAND_LABEL: Record<string, string> = {
   "composer.stash": "暂存 / 取回草稿",
   "turn.stop": "停止这一轮",
   "shortcuts.open": "快捷键一览",
+  "terminal.toggle": "终端",
   "thread.jump": "跳到第 n 个会话",
 };
 
