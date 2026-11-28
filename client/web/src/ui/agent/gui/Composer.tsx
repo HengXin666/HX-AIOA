@@ -1,173 +1,170 @@
-import { Button } from "@hx/ui/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
-import { Textarea } from "@hx/ui/ui/textarea";
-import { ArrowUp, ShieldCheck, Square } from "lucide-react";
+import type { AgFsEntry } from "@hx-aioa/protocol";
+import { ComposerSelect, ContextMeter, PromptInput, type PromptSuggestion } from "@hx/ui/agent";
+import { File, Folder, ShieldCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { modePicker, nameOf, pick } from "../../../agentgui/options";
+import { IMAGE_MAX_BYTES, MENTION_MAX } from "../../../agentgui/constants";
+import { modePicker, pick } from "../../../agentgui/options";
+import { agDrafts, agPrefs, key } from "../../../agentgui/prefs";
 import type { View } from "../../../agentgui/reduce";
-import type { SessionInfo, SlashCommand } from "../../../agentgui/types";
+import type { ContentBlock, SessionInfo, Stats } from "../../../agentgui/types";
 import { useGui } from "./ctx";
+import { toLinks } from "./Mentions";
 import { ModelPanel } from "./ModelPanel";
 
 type Props = {
   view: View;
   info?: SessionInfo;
+  stats: Stats | null;
   running: boolean;
   rejecting: boolean;
   disabled?: string;
   modelOpen: boolean;
   setModelOpen: (v: boolean) => void;
-  onSend: (text: string) => void;
+  onSend: (blocks: ContentBlock[]) => void;
   onStop: () => void;
   onRejectSay: (text: string) => void;
   draftRef?: React.MutableRefObject<((t: string) => void) | null>;
 };
 
-// 输入框: 权限模式常驻, 模型面板, / 斜杠命令 (来自 available_commands_update), 运行中变停止
-export function Composer({ view, info, running, rejecting, disabled, modelOpen, setModelOpen, onSend, onStop, onRejectSay, draftRef }: Props) {
-  const { conn, sid } = useGui();
-  const [text, setText] = useState("");
-  const [sel, setSel] = useState(0);
-  const ta = useRef<HTMLTextAreaElement>(null);
+const caps = (info?: SessionInfo) => ((info?.caps as { agent?: { promptCapabilities?: { image?: boolean } } } | undefined)?.agent?.promptCapabilities ?? {}) as { image?: boolean };
+
+function imageBlock(f: File): Promise<ContentBlock> {
+  return new Promise((ok, bad) => {
+    if (f.size > IMAGE_MAX_BYTES) return bad(new Error(`${f.name} 超过 ${IMAGE_MAX_BYTES >> 20} MB`));
+    const r = new FileReader();
+    r.onload = () => {
+      const url = String(r.result);
+      ok({ type: "image", mimeType: f.type, data: url.slice(url.indexOf(",") + 1), name: f.name || "图片" });
+    };
+    r.onerror = () => bad(new Error("读不出这张图"));
+    r.readAsDataURL(f);
+  });
+}
+
+// 输入框: HX-UI PromptInput (/ 命令, @ 文件, 附件, 运行中变停止); 草稿按会话自动保存, mod+s 暂存, 权限模式与模型在左下
+export function Composer({ view, info, stats, running, rejecting, disabled, modelOpen, setModelOpen, onSend, onStop, onRejectSay, draftRef }: Props) {
+  const { conn, sid, host, cmd } = useGui();
+  const k = key(host, sid);
+  const [text, setText] = useState(() => agDrafts.get(k));
+  const box = useRef<HTMLDivElement>(null);
   const mode = modePicker(view, info);
-  const slash = /^\/\S*$/.test(text) ? view.commands.filter((c) => c.name.startsWith(text.slice(1))) : [];
+  const canImg = Boolean(caps(info).image);
+  const focus = () => requestAnimationFrame(() => box.current?.querySelector("textarea")?.focus());
+
+  const edit = (v: string) => {
+    setText(v);
+    agDrafts.set(k, v);
+  };
 
   useEffect(() => {
     if (!draftRef) return;
     draftRef.current = (t) => {
-      setText((v) => (v ? `${v} ${t}` : t));
-      ta.current?.focus();
+      setText((v) => {
+        const n = v ? `${v} ${t}` : t;
+        agDrafts.set(k, n);
+        return n;
+      });
+      focus();
     };
     return () => {
       draftRef.current = null;
     };
-  }, [draftRef]);
+  }, [draftRef, k]);
 
   const setMode = (v: string) => mode && void pick(conn, sid, mode, v).catch((e: Error) => toast.error(e.message));
 
-  // Ctrl+. 停止; Ctrl+Shift+A 轮换权限模式
-  useEffect(() => {
-    const on = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === "." && running) {
-        e.preventDefault();
-        onStop();
-      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "a" && mode && mode.choices.length > 1) {
-        e.preventDefault();
-        const i = mode.choices.findIndex((c) => c.value === mode.current);
-        setMode((mode.choices[(i + 1) % mode.choices.length] as { value: string }).value);
-      }
-    };
-    window.addEventListener("keydown", on);
-    return () => window.removeEventListener("keydown", on);
-  });
+  // 快捷键发来的命令: 停止, 轮换权限模式, 暂存 / 取回 (t3code 的 composer.stash)
+  useEffect(
+    () =>
+      cmd.on((c) => {
+        if (c === "turn.stop" && running) onStop();
+        else if (c === "composer.mode" && mode && mode.choices.length > 1) {
+          const i = mode.choices.findIndex((x) => x.value === mode.current);
+          setMode((mode.choices[(i + 1) % mode.choices.length] as { value: string }).value);
+        } else if (c === "composer.stash") {
+          if (text.trim()) {
+            agPrefs.push(k, text);
+            edit("");
+            toast.success("已暂存, 再按一次取回");
+          } else {
+            const v = agPrefs.pop(k);
+            if (v === undefined) toast.info("没有暂存的草稿");
+            else edit(v);
+          }
+          focus();
+        }
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [cmd, running, mode, text, k],
+  );
 
-  const submit = () => {
-    const t = text.trim();
-    if (!t || disabled) return;
-    if (rejecting) onRejectSay(t);
-    else onSend(t);
-    setText("");
+  // @ 文件: 一层一层走探针的 fs/tree, 只在会话工作目录内
+  const mentions = async (q: string): Promise<PromptSuggestion[]> => {
+    const cut = q.lastIndexOf("/");
+    const dir = cut < 0 ? "" : q.slice(0, cut);
+    const name = (cut < 0 ? q : q.slice(cut + 1)).toLowerCase();
+    const r = await conn.hx<{ entries: AgFsEntry[] }>("fs/tree", { sid, path: dir || undefined }).catch(() => ({ entries: [] as AgFsEntry[] }));
+    return r.entries
+      .filter((e) => !name || e.name.toLowerCase().includes(name))
+      .sort((a, b) => Number(b.name.toLowerCase().startsWith(name)) - Number(a.name.toLowerCase().startsWith(name)) || Number(b.dir) - Number(a.dir))
+      .slice(0, MENTION_MAX)
+      .map((e) => {
+        const path = dir ? `${dir}/${e.name}` : e.name;
+        return { value: e.dir ? `${path}/` : path, label: e.dir ? `${e.name}/` : e.name, description: dir || undefined, icon: e.dir ? <Folder /> : <File /> };
+      });
   };
 
-  const fill = (c: SlashCommand) => {
-    setText(`/${c.name} `);
-    ta.current?.focus();
-  };
-
-  const onKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.nativeEvent.isComposing) return;
-    if (slash.length) {
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-        e.preventDefault();
-        setSel((s) => (s + (e.key === "ArrowDown" ? 1 : slash.length - 1)) % slash.length);
-        return;
-      }
-      if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) {
-        e.preventDefault();
-        return fill(slash[Math.min(sel, slash.length - 1)] as SlashCommand);
-      }
+  const submit = (raw: string, files: File[]) => {
+    const t = raw.trim();
+    if (disabled) return;
+    if (rejecting) {
+      if (t) onRejectSay(t);
+      edit("");
+      return;
     }
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      submit();
-    }
+    const imgs = files.filter((f) => f.type.startsWith("image/"));
+    if (!t && imgs.length === 0) return;
+    void Promise.all(imgs.map(imageBlock))
+      .then((blocks) => {
+        onSend([...(t ? [{ type: "text", text: t } as ContentBlock] : []), ...blocks, ...toLinks(t, info?.cwd)]);
+        edit("");
+      })
+      .catch((e: Error) => toast.error(e.message));
   };
+
+  const ctx = stats?.ctx;
+  const stashed = agPrefs.stash(k).length;
 
   return (
-    <div className="relative mx-auto w-full max-w-[768px]">
-      {slash.length > 0 && (
-        <ul role="listbox" aria-label="斜杠命令" className="absolute bottom-full left-0 z-10 mb-1 max-h-64 w-full overflow-auto rounded-xl border border-border bg-popover p-1 shadow-md">
-          {slash.map((c, i) => (
-            <li key={c.name} role="option" aria-selected={i === sel}>
-              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => fill(c)} className={`flex w-full items-baseline gap-2 rounded-md px-2 py-1.5 text-left text-sm ${i === sel ? "bg-accent" : "hover:bg-muted"}`}>
-                <span className="font-mono text-foreground">/{c.name}</span>
-                <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{c.description}</span>
-                {c.input?.hint && <span className="text-xs text-muted-foreground">{c.input.hint}</span>}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className={`rounded-2xl border bg-card p-2 shadow-sm ${rejecting ? "border-warning" : "border-border"}`}>
-        <Textarea
-          ref={ta}
-          value={text}
-          onChange={(e) => {
-            setText(e.target.value);
-            setSel(0);
-          }}
-          onKeyDown={onKey}
-          rows={2}
-          disabled={Boolean(disabled)}
-          placeholder={disabled ?? (rejecting ? "说明为什么不行, 回车 = 拒绝并把这句话带给 Agent" : running ? "运行中, 回车会排在这一轮之后" : "说点什么, / 看命令")}
-          className="max-h-60 min-h-12 resize-none border-0 bg-transparent shadow-none focus-visible:ring-0"
-          aria-label="消息"
-        />
-        <div className="flex items-center gap-1 pt-1">
-          {mode && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button size="sm" variant="ghost" title="权限模式 (Ctrl+Shift+A)">
-                  <ShieldCheck />
-                  {nameOf(mode)}
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start">
-                <DropdownMenuLabel>{mode.name}</DropdownMenuLabel>
-                <DropdownMenuRadioGroup value={mode.current} onValueChange={setMode}>
-                  {mode.choices.map((c) => (
-                    <DropdownMenuRadioItem key={c.value} value={c.value}>
-                      <span className="flex flex-col">
-                        {c.name}
-                        {c.description && <span className="text-xs text-muted-foreground">{c.description}</span>}
-                      </span>
-                    </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-          <ModelPanel view={view} info={info} open={modelOpen} setOpen={setModelOpen} />
-          {view.commands.length > 0 && (
-            <Button size="sm" variant="ghost" onClick={() => (setText("/"), ta.current?.focus())}>
-              / 命令
-            </Button>
-          )}
-          <span className="flex-1" />
-          {running && (
-            <Button size="sm" variant="outline" onClick={onStop} title="停止 (Ctrl+.)">
-              <Square />
-              停止
-            </Button>
-          )}
-          {(!running || text.trim()) && (
-            <Button size="icon-sm" onClick={submit} disabled={!text.trim() || Boolean(disabled)} aria-label={rejecting ? "拒绝并说明" : "发送"}>
-              <ArrowUp />
-            </Button>
-          )}
-        </div>
-      </div>
+    <div ref={box} className="mx-auto w-full max-w-[768px]">
+      <PromptInput
+        value={text}
+        onValueChange={edit}
+        onSubmit={submit}
+        busy={running && !text.trim()}
+        onStop={onStop}
+        disabled={Boolean(disabled)}
+        attachments={canImg}
+        accept="image/*"
+        commands={view.commands.map((c) => ({ value: `/${c.name}`, label: `/${c.name}`, description: c.description }))}
+        mentions={mentions}
+        placeholder={disabled ?? (rejecting ? "说明为什么不行, 回车 = 拒绝并把这句话带给 Agent" : running ? "运行中, 回车会排在这一轮之后" : "说点什么, / 看命令, @ 引用文件")}
+        busyPlaceholder="运行中, 回车会排在这一轮之后"
+        className={rejecting ? "ring-1 ring-warning" : undefined}
+        toolbar={
+          <>
+            {mode && <ComposerSelect label={mode.name || "权限模式"} options={mode.choices.map((c) => ({ value: c.value, label: c.name, description: c.description, icon: <ShieldCheck /> }))} value={mode.current} onValueChange={setMode} />}
+            <ModelPanel view={view} info={info} open={modelOpen} setOpen={setModelOpen} />
+          </>
+        }
+        status={
+          <>
+            {stashed > 0 && <span className="text-xs text-muted-foreground" title="mod+s 取回">暂存 {stashed}</span>}
+            {ctx && ctx[1] > 0 && <ContextMeter used={ctx[0]} max={ctx[1]} />}
+          </>
+        }
+      />
     </div>
   );
 }
