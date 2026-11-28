@@ -1,17 +1,20 @@
-// 命令行自更新: 下载 Releases 上的单文件 hxaioa.mjs, 写到同目录临时文件再原子替换自身
+// 命令行换版本: 只装 GitHub release cli-v<版本> 里的 hxaioa.mjs, 按同一 release 的 SHA256SUMS 校验后原子替换自身 (#166)
+// 版本由已装的核心 skill 钉死 (manifest.json 的 cli), 不追滚动的最新版
 import { chmodSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
-import { VERSION, fetchText } from "./http.mjs";
+import { ApiError, VERSION } from "./http.mjs";
+import { CLI_FILE, cliReleaseTag } from "./proto.mjs";
+import { fetchVerified } from "./release.mjs";
 
-export const CLI_URL = "https://github.com/HengXin666/HX-AIOA/releases/download/cli/hxaioa.mjs";
 const SOURCE_ENTRY = "main.mjs";
 const VERSION_RE = /\bVERSION = "(\d+)\.(\d+)\.(\d+)"/;
 
-const parse = (v) => (/^(\d+)\.(\d+)\.(\d+)$/.exec(v) ?? []).slice(1).map(Number);
-// 0.x 把 x 当大号
-const majorOf = ([a, b]) => (a === 0 ? `0.${b}` : `${a}`);
-const newer = (a, b) => {
-  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i];
+const parse = (v) => (/^(\d+)\.(\d+)\.(\d+)$/.exec(v ?? "") ?? []).slice(1).map(Number);
+export const newer = (a, b) => {
+  const x = parse(a);
+  const y = parse(b);
+  if (x.length !== 3 || y.length !== 3) return false;
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i];
   return false;
 };
 
@@ -27,25 +30,23 @@ export function selfPath() {
 }
 
 /**
- * 有更新的版本就替换 target; sameMajor 时只接受同大版本内的。
- * 返回新版本号, 没换返回空串; 下载或校验失败抛错, 原文件不动。
+ * 把 target 换成 version 版 (只升不降)。返回换上的版本, 没换返回空串; 下载或校验失败抛错, 原文件不动。
  */
-export async function selfUpdate(target = selfPath(), { sameMajor = true, current = VERSION } = {}) {
-  if (!target) return "";
-  const text = await fetchText(process.env.HXAIOA_CLI_URL || CLI_URL);
-  const m = VERSION_RE.exec(text);
-  if (!m) throw new Error("下载到的不是 hxaioa 单文件");
-  const got = m.slice(1).map(Number);
-  const cur = parse(current);
-  if (!newer(got, cur) || (sameMajor && majorOf(got) !== majorOf(cur))) return "";
+export async function selfInstall(version, target = selfPath(), { current = VERSION } = {}) {
+  if (!target || !newer(version, current)) return "";
+  const tag = cliReleaseTag(version);
+  const { buf } = await fetchVerified(tag, CLI_FILE);
+  const m = VERSION_RE.exec(buf.toString("utf8"));
+  if (!m || m.slice(1).join(".") !== version) throw new ApiError(0, `${tag} 的 ${CLI_FILE} 版本不是 ${version}, 没有安装`);
+  const mode = statSync(target).mode & 0o777;
   const tmp = `${target}.tmp-${process.pid}`;
   try {
-    writeFileSync(tmp, text, { mode: statSync(target).mode & 0o777 });
-    chmodSync(tmp, statSync(target).mode & 0o777);
+    writeFileSync(tmp, buf, { mode });
+    chmodSync(tmp, mode);
     renameSync(tmp, target);
   } catch (e) {
     rmSync(tmp, { force: true });
     throw e;
   }
-  return got.join(".");
+  return version;
 }

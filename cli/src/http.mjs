@@ -1,7 +1,7 @@
 // HTTP: 统一带密钥与 UA (默认 UA 会被防火墙拦), 429 / 5xx 指数退避
 import { HEADER_SKILL, HEADER_SKILL_WANT, formatSkillHeader } from "./proto.mjs";
 
-export const VERSION = "0.5.0";
+export const VERSION = "0.6.0";
 // 本命令行按哪个协议大版本写的; 握手时带上, 服务端据此给出兼容档位
 export const PROTOCOL = 2;
 export const USER_AGENT = `hx-aioa-agent/1 hxaioa-cli/${VERSION}`;
@@ -81,18 +81,20 @@ export async function call(cfg, method, path, body, { raw = false } = {}) {
   }
 }
 
-/** 拉 Git raw 或 Releases 上的文件: 不带密钥, 失败重试一次。 */
-export async function fetchText(url) {
+/** 拉 GitHub 上的文件 (raw, Releases, 接口): 不带密钥, 失败重试一次; 返回原始字节。 */
+export async function fetchBytes(url, extra = {}) {
   for (let i = 0; ; i++) {
     try {
-      const res = await fetch(url, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(RAW_TIMEOUT_MS) });
+      const res = await fetch(url, { headers: { "User-Agent": USER_AGENT, ...extra }, signal: AbortSignal.timeout(RAW_TIMEOUT_MS) });
       if (!res.ok) throw new Error(`${res.status} ${url}`);
-      return await res.text();
+      return Buffer.from(await res.arrayBuffer());
     } catch (e) {
       if (i >= 1) throw new ApiError(0, `下载失败: ${e.message}`);
       await sleep(BASE_DELAY_MS);
     }
   }
 }
+
+export const fetchText = async (url, extra) => (await fetchBytes(url, extra)).toString("utf8");
 
 export const enc = encodeURIComponent;

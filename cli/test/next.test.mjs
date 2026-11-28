@@ -109,18 +109,18 @@ test("next --wait: 长连等到人发的消息就重新取待处理, 退出 0; �
   }
 });
 
-test("next: 过了大版本兼容期 (409) 最后一行让停下告诉主人", async () => {
+test("next: 过了大版本兼容期 (409) 最后一行指向 hxaioa update (#166)", async () => {
   const srv = await fakeServer(() => ({ status: 409, json: { error: "旧版 skill 已过兼容期", code: "skill_major_expired" } }));
   try {
     const r = await run(home(CFG), srv.base, ["next"]);
     assert.equal(r.code, 1);
-    assert.match(lastLine(r.stdout), /^下一步: .*告诉主人/);
+    assert.match(lastLine(r.stdout), /^下一步: .*hxaioa update --check/);
   } finally {
     await srv.close();
   }
 });
 
-test("next: 空闲且服务端要求重算定时退出 11; plan 把额度交给服务端并打印 cron", async () => {
+test("next: 空闲且服务端建议重算定时退出 11; plan 把额度交给服务端并打印 cron", async () => {
   const result = { mode: "fitted", budget: "quota", cost: 0.5, runsPerDay: 7, perHour: [0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 1, ...new Array(13).fill(0)], cron: ["0,10,20,30,40,50 9 * * *", "0 10 * * *"], single: "0,30 9,10 * * *", peakHour: 9, peakIntervalMin: 10, daysUntilReset: 10, events: 40, days: 14, tz: "Asia/Shanghai" };
   const srv = await fakeServer(({ path }) => {
     if (path === "/api/v1/chat-agent/next") return { json: { pending: [], head: 100, cursor: 90, briefVersion: "b1", brief: BRIEF, replan: true } };
@@ -130,7 +130,7 @@ test("next: 空闲且服务端要求重算定时退出 11; plan 把额度交给�
   try {
     const a = await run(dir, srv.base, ["next"]);
     assert.equal(a.code, 11, a.stdout + a.stderr);
-    assert.match(lastLine(a.stdout), /schedule\.md/);
+    assert.match(lastLine(a.stdout), /建议[\s\S]*宿主允许你改自己的定时[\s\S]*schedule\.md/);
     const bad = await run(dir, srv.base, ["plan", "--pool-used", "60"]);
     assert.equal(bad.code, 1);
     const b = await run(dir, srv.base, ["plan", "--pool-used", "60", "--pool-reset", "2026-12-08T00:00:00+08:00", "--daily-used", "10"]);
@@ -138,7 +138,8 @@ test("next: 空闲且服务端要求重算定时退出 11; plan 把额度交给�
     assert.deepEqual(srv.reqs.find((q) => q.path === "/api/v1/chat-agent/plan").body, { poolUsed: 60, dailyUsed: 10, poolReset: "2026-12-08T00:00:00+08:00" });
     assert.match(b.stdout, /每天 7 次, 高峰 9 点每 10 分钟一次/);
     assert.match(b.stdout, /  0,10,20,30,40,50 9 \* \* \*/);
-    assert.match(lastLine(b.stdout), /hxaioa me --trigger/);
+    assert.match(b.stdout, /== 定时建议/);
+    assert.match(lastLine(b.stdout), /这是建议[\s\S]*可选运行 hxaioa me --trigger/);
   } finally {
     await srv.close();
   }

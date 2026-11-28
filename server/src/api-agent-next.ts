@@ -25,7 +25,7 @@ import { agentOfKey } from "./agent-sync";
 import { briefOf, expiredOf, putAgent } from "./agent-want";
 import { agentByKey } from "./api-chats";
 import { notePoll, touchAgent } from "./api-presence";
-import { CODE_SKILL_EXPIRED, FLAG_ON, GET, POST, QUERY_BRIEF, QUERY_MEMORY, QUERY_START } from "./constants";
+import { CODE_SKILL_EXPIRED, FLAG_ON, GET, POST, QUERY_BRIEF, QUERY_MEMORY, QUERY_START, QUERY_UPDATE } from "./constants";
 import { type Core, type Principal, type ReqCtx, type Route, route } from "./core";
 import { fail, json, readJson } from "./http";
 import { plan } from "./api-agent-plan";
@@ -47,9 +47,11 @@ async function next(c: ReqCtx): Promise<Response> {
   const now = Date.now();
   const have = parseSkillHeader(c.req.headers.get(HEADER_SKILL)) ?? agent.skills;
   const dead = expiredOf(c.core, agent, have, now);
-  if (dead) return fail(409, `${dead.version} 大版本的兼容期已在 ${dead.until} 结束: 不要自己安装, 在群里告诉主人重新接入`, CODE_SKILL_EXPIRED);
-  notePoll(c.core, c.who, channel);
   const q = c.url.searchParams;
+  // hxaioa update 过期后也要拿到简报才能自己更新, 但不给待处理消息 (#166)
+  const updating = q.get(QUERY_UPDATE) === FLAG_ON;
+  if (dead && !updating) return fail(409, `${dead.version} 大版本的兼容期已在 ${dead.until} 结束, 本群暂停处理: 运行 hxaioa update 更新后继续`, CODE_SKILL_EXPIRED);
+  notePoll(c.core, c.who, channel);
   const cur = cursorOf(c.core, channel, agent);
   const start = q.get(QUERY_START) === FLAG_ON;
   // 游标第一次初始化, 本轮开始时间与重算后的触发次数合成一次写
@@ -63,7 +65,7 @@ async function next(c: ReqCtx): Promise<Response> {
   const fresh = meta?.agents?.find((a) => a.keyId === agent.keyId) ?? agent;
   const brief = meta ? briefOf(c.core, meta, fresh, have, now) : null;
   const body: AgentNext = {
-    pending: pendingOf(c.core, channel, cur).map((ev) => (mentions(ev, agent.keyId) ? { ...ev, mentioned: true as const } : ev)),
+    pending: dead ? [] : pendingOf(c.core, channel, cur).map((ev) => (mentions(ev, agent.keyId) ? { ...ev, mentioned: true as const } : ev)),
     head: c.core.store.head(),
     cursor: cur.handled,
     briefVersion: brief?.version ?? "",

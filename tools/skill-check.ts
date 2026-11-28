@@ -2,16 +2,17 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { CORE_SKILL, CORE_SKILL_VERSION, parseSkillVer, type PluginManifest } from "@hx-aioa/protocol";
+import { CLI_VERSION, CORE_SKILL, CORE_SKILL_VERSION, parseSkillVer, type PluginManifest } from "@hx-aioa/protocol";
 
 const MANIFEST = "manifest.json";
 const SKILL_DIR = "skill";
 const CORE_DIR = join("skills", CORE_SKILL);
 const PROMPT_FILE = join("server", "src", "agent-prompt.ts");
+const CLI_PACKAGE = join("cli", "package.json");
 // 旧专属指令 (给没装 skill 的 Agent), 改它不影响接入语与触发语
 const LEGACY_FNS = ["agentGuide", "feedSection"];
 
-type SkillManifest = { name?: unknown; version?: unknown; files?: unknown };
+type SkillManifest = { name?: unknown; version?: unknown; cli?: unknown; files?: unknown };
 
 function listFiles(dir: string): string[] {
   const out: string[] = [];
@@ -48,12 +49,29 @@ function checkSkillDir(dir: string, name: string, version: string, label: string
   for (const f of actual) if (!listed.has(f)) errors.push(`${label}: 目录里多了 ${f}, 没有列进 ${MANIFEST}`);
 }
 
+/** 核心 skill 钉死的命令行版本 (manifest 的 cli) = CLI_VERSION = cli/package.json, 接入语与 hxaioa update 装的是同一个 (#166)。 */
+function checkCliPin(repo: string, core: string, errors: string[]): void {
+  let m: SkillManifest;
+  try {
+    m = JSON.parse(readFileSync(join(core, MANIFEST), "utf8")) as SkillManifest;
+  } catch {
+    return;
+  }
+  if (m.cli !== CLI_VERSION) errors.push(`${CORE_DIR}/${MANIFEST} 的 cli ${String(m.cli)} 与协议 CLI_VERSION ${CLI_VERSION} 不一致`);
+  const pkg = join(repo, CLI_PACKAGE);
+  if (!existsSync(pkg)) return;
+  const v = (JSON.parse(readFileSync(pkg, "utf8")) as { version?: unknown }).version;
+  if (v !== CLI_VERSION) errors.push(`${CLI_PACKAGE} 的 version ${String(v)} 与协议 CLI_VERSION ${CLI_VERSION} 不一致`);
+}
+
 /** 静态检查: 核心 skill 版本 = CORE_SKILL_VERSION; 有 agent.skill 的插件必须带同版本的 skill 目录。 */
 export function checkSkills(repo: string, root: string, ms: PluginManifest[], errors: string[]): void {
   // 市场目录可以是别的仓库 (索引仓库的 CI), 那里没有核心 skill
   const core = join(repo, CORE_DIR);
-  if (existsSync(core)) checkSkillDir(core, CORE_SKILL, CORE_SKILL_VERSION, CORE_DIR, errors);
-  else if (existsSync(join(repo, PROMPT_FILE))) errors.push(`缺少核心 skill 目录 ${CORE_DIR}`);
+  if (existsSync(core)) {
+    checkSkillDir(core, CORE_SKILL, CORE_SKILL_VERSION, CORE_DIR, errors);
+    checkCliPin(repo, core, errors);
+  } else if (existsSync(join(repo, PROMPT_FILE))) errors.push(`缺少核心 skill 目录 ${CORE_DIR}`);
   for (const m of ms) {
     const dir = join(root, m.id, SKILL_DIR);
     const ver = m.agent?.skill;

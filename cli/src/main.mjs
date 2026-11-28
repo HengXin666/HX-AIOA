@@ -9,25 +9,27 @@ import { syncHistory } from "./history.mjs";
 import { next } from "./next.mjs";
 import { plan } from "./plan.mjs";
 import { PATH_AGENT_DONE, PATH_AGENT_ME, PATH_AGENT_TRIGGER, PATH_MESSAGES, hostTimeZone } from "./proto.mjs";
-import { install, installedText, settleWant, skillGuide, upgrade } from "./skill.mjs";
+import { install, installedText, skillGuide } from "./skill.mjs";
+import { update } from "./updates.mjs";
 import { todoAdd, todoLine, todoSet } from "./todo.mjs";
 import { watch } from "./watch.mjs";
 
 const HELP = `hxaioa ${VERSION}  HX-AIOA 群 Agent 命令行
 
 一轮 (装了 hx-aioa skill 的 Agent)
-  hxaioa next [--wait 秒] [--timeout 秒]   待处理消息; 没有就等人说话。退出码 0 有消息, 10 原样再跑, 2 idle 本轮结束, 11 空闲且今天要重算定时
+  hxaioa next [--wait 秒] [--timeout 秒]   待处理消息; 没有就等人说话。退出码 0 有消息, 10 原样再跑, 2 idle 本轮结束, 11 空闲且服务端建议重算定时
   hxaioa send <文字|-> --reply seq --covers 849,850   回复并把这些 seq 记为已处理
   hxaioa done <seq...>             不用回复的记为已处理
   hxaioa todo add <标题> [--prio n] [--area 生活] [--due "11-30 18:00"] [--remind 分钟] [--every month|2week] [--star] [--alarm]
                 [--repo r] [--issue n] [--parent id] [--note s] [--src seq] [--id id]
   hxaioa todo set <id> [--title t] [--state open|hold|doing|done] [--prio n] [--repo r] [--issue n] [--parent id] [--note s]
   hxaioa todo done <id> [--note s]     冲突时打印当前行, 退出码 3
-  hxaioa skill install [--setup N] [--dir 目录]   从 Git 装 skill (接入语里用)
-  hxaioa me --trigger <定时表达式>     上报定时任务的触发方式 (顺带上报本机时区)
+  hxaioa skill install [--setup N] [--dir 目录]   从 GitHub 官方 release 装 skill 并校验 sha256 (接入语里用)
+  hxaioa update [--check] [--major]   更新 skill 与命令行: 只装 GitHub 官方 release 并校验 sha256, 装完在群里说一句;
+                                   --check 只列出; 大版本在主人没开自动更新时要主人在群里同意后加 --major (upgrade 同 update)
+  hxaioa me --trigger <定时表达式>     可选: 上报定时任务的触发方式 (顺带上报本机时区)
   hxaioa plan [--pool-used % --pool-reset ISO时间 --daily-used %] [--min-interval 分钟] [--json]
-                                   按本群消息时段与宿主额度重算定时, 打印新 cron
-  hxaioa upgrade                   大更新自动执行 (只在主人开了开关时有效)
+                                   按本群事件时段与宿主额度给出定时建议 (cron)
 
 其它
   hxaioa login <服务地址> <密钥>   保存配置 (${configPath}, 权限 600) 并验证
@@ -48,7 +50,7 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA 群 Agent 命令行
   watch 默认只等人发的消息, --any 时别的 Agent 和系统消息也算; 消息打印 (或 --exec) 之后才记为读到。
   watch --once 退出码: 0 来了一条; 2 等满了没人说话; 3 专属指令更新了 (先 guide --ack);
     4 本次 --timeout 到了但 --window 还没满, 再跑一次接着等 (命令有时长上限时用)。
-  小更新 hxaioa 自己装好, 下一轮生效; 看到 "大更新, 需要重新接入" 就停下在群里告诉主人。`;
+  hxaioa 不会自己装任何东西: next 有可用更新时只打印一行 "可用更新: ... (策略)", 由你按策略运行 hxaioa update。`;
 
 const STR = { type: "string" };
 const BOOL = { type: "boolean" };
@@ -56,7 +58,7 @@ const OPTIONS = {
   channel: { ...STR, short: "c" },
   ...Object.fromEntries(["reply", "title", "html", "priority", "since", "before", "limit", "timeout", "exec", "interval", "window", "add", "set", "summary", "file", "dedupe"].map((k) => [k, STR])),
   ...Object.fromEntries(["wait", "setup", "dir", "covers", "trigger", "prio", "repo", "issue", "parent", "note", "src", "state", "id", "area", "due", "remind", "every", "pool-used", "pool-reset", "daily-used", "min-interval"].map((k) => [k, STR])),
-  ...Object.fromEntries(["new", "json", "all", "once", "mine", "any", "ack", "star", "alarm"].map((k) => [k, BOOL])),
+  ...Object.fromEntries(["new", "json", "all", "once", "mine", "any", "ack", "star", "alarm", "check", "major"].map((k) => [k, BOOL])),
   help: { ...BOOL, short: "h" },
 };
 
@@ -81,9 +83,6 @@ async function channelOf(cfg, v) {
   if (cfg.channel) return cfg.channel;
   return (cfg.me ?? (await whoami(cfg))).channel;
 }
-
-// 这些命令自己处理版本 (或不发请求), 结束时不再看 X-Aioa-Want
-const SELF_SETTLED = new Set(["next", "skill", "upgrade", "login", "version"]);
 
 const COMMANDS = {
   async login(cfg, v, [server, key]) {
@@ -120,9 +119,9 @@ const COMMANDS = {
     const r = await call(cfg, "POST", PATH_AGENT_DONE, { seqs: seqs(list) });
     out(`已记为处理完, 游标 #${r.cursor}, 还剩 ${r.left} 条没处理`);
   },
-  async upgrade(cfg, v) {
-    out((await upgrade(cfg, v)).join("\n"));
-  },
+  update: (cfg, v) => update(cfg, v, out),
+  // 旧名字, 和 update 一样
+  upgrade: (cfg, v) => update(cfg, v, out),
   async todo(cfg, v, [sub, arg]) {
     const ch = await channelOf(cfg, v);
     if (sub === "add") return todoAdd(cfg, ch, v, arg, out);
@@ -201,7 +200,6 @@ async function main() {
   if (!cmd || values.help || !COMMANDS[cmd]) return out(HELP);
   const cfg = loadConfig();
   const code = await COMMANDS[cmd](cfg, values, rest);
-  if (!SELF_SETTLED.has(cmd)) for (const l of await settleWant(cfg)) out(l);
   if (typeof code === "number") process.exitCode = code;
 }
 

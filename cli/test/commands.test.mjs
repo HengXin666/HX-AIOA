@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -119,25 +120,49 @@ test("命令行常量与协议真源一致", () => {
   for (const s of ['"X-Aioa-Skill"', '"X-Aioa-Want"', '"hx-aioa"', '"https://raw.githubusercontent.com"', "chat-agent/next", "chat-agent/done", "chat-agent/trigger"]) assert.ok(ts.includes(s), s);
 });
 
-test("自更新: 同大版本内的新版原子替换, 跨大版本不换", async () => {
-  const { selfUpdate } = await import("../src/update.mjs");
-  let body = 'var VERSION = "0.4.2";\n';
-  const srv = await fakeServer(() => ({ text: body }));
-  process.env.HXAIOA_CLI_URL = `${srv.base}/hxaioa.mjs`;
+test("命令行换版本: 只装 cli-v<版本> 且 sha256 与版本都对得上, 只升不降 (#166)", async () => {
+  const { selfInstall } = await import("../src/update.mjs");
+  const body = 'var VERSION = "0.7.0";\n';
+  const files = {
+    "/HengXin666/HX-AIOA/releases/download/cli-v0.7.0/hxaioa.mjs": body,
+    "/HengXin666/HX-AIOA/releases/download/cli-v0.7.0/SHA256SUMS": `${createHash("sha256").update(body).digest("hex")}  hxaioa.mjs\n`,
+    "/HengXin666/HX-AIOA/releases/download/cli-v0.8.0/hxaioa.mjs": 'var VERSION = "0.8.0";\n',
+    "/HengXin666/HX-AIOA/releases/download/cli-v0.8.0/SHA256SUMS": `${"0".repeat(64)}  hxaioa.mjs\n`,
+  };
+  const srv = await fakeServer(({ path }) => (path in files ? { text: files[path] } : undefined));
+  process.env.HXAIOA_GITHUB_BASE = srv.base;
   const file = join(mkdtempSync(join(tmpdir(), "self-")), "hxaioa");
-  writeFileSync(file, 'var VERSION = "0.4.0";\n', { mode: 0o755 });
+  writeFileSync(file, 'var VERSION = "0.6.0";\n', { mode: 0o755 });
   try {
-    assert.equal(await selfUpdate(file, { current: "0.4.0" }), "0.4.2");
+    assert.equal(await selfInstall("0.6.0", file, { current: "0.6.0" }), "");
+    assert.equal(await selfInstall("0.5.0", file, { current: "0.6.0" }), "", "不降级");
+    await assert.rejects(selfInstall("0.8.0", file, { current: "0.6.0" }), /sha256 对不上/);
+    assert.match(readFileSync(file, "utf8"), /0\.6\.0/);
+    assert.equal(await selfInstall("0.7.0", file, { current: "0.6.0" }), "0.7.0");
     assert.equal(readFileSync(file, "utf8"), body);
     assert.equal(statSync(file).mode & 0o777, 0o755);
-    body = 'var VERSION = "0.5.0";\n';
-    assert.equal(await selfUpdate(file, { current: "0.4.2" }), "");
-    assert.equal(await selfUpdate(file, { current: "0.4.2", sameMajor: false }), "0.5.0");
-    body = "<html>not found</html>";
-    await assert.rejects(selfUpdate(file, { current: "0.5.0" }));
-    assert.match(readFileSync(file, "utf8"), /0\.5\.0/);
   } finally {
-    delete process.env.HXAIOA_CLI_URL;
+    delete process.env.HXAIOA_GITHUB_BASE;
     await srv.close();
   }
+});
+
+test("命令行版本与协议 CLI_VERSION, 核心 skill 的 cli 一致", async () => {
+  const { VERSION } = await import("../src/http.mjs");
+  const { CLI_VERSION } = await import("../src/proto.mjs");
+  const ts = readFileSync(fileURLToPath(new URL("../../protocol/src/v1/agent-skill.ts", import.meta.url)), "utf8");
+  const manifest = JSON.parse(readFileSync(fileURLToPath(new URL("../../skills/hx-aioa/manifest.json", import.meta.url)), "utf8"));
+  assert.equal(VERSION, CLI_VERSION);
+  assert.ok(ts.includes(`CLI_VERSION = "${VERSION}"`));
+  assert.equal(manifest.cli, VERSION);
+});
+
+test("SHA256SUMS 解析与 skill 包检查", async () => {
+  const { checkBundle, githubSource, parseSums } = await import("../src/release.mjs");
+  const h = "ab".repeat(32);
+  assert.deepEqual([...parseSums(`${h}  a.json\n${h} *b.mjs\nbad line\n`)], [["a.json", h], ["b.mjs", h]]);
+  assert.throws(() => checkBundle({ name: "x", version: "1.0", files: { "a/../b": "" } }, "x", "1.0", "t"), /不安全/);
+  assert.throws(() => checkBundle({ name: "y", version: "1.0", files: { a: "" } }, "x", "1.0", "t"), /内容不对/);
+  assert.deepEqual(githubSource("https://raw.githubusercontent.com/o/r/main/p/skill/"), { repo: "o/r", ref: "main", dir: "p/skill" });
+  assert.equal(githubSource("https://example.com/x"), null);
 });

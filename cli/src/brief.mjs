@@ -1,19 +1,21 @@
 // 简报: GET next 按本地版本只在变化时拿全文, 缓存在 ~/.hxaioa/brief.json; 打印成给模型读的纯文本
 import { loadBrief, saveBrief } from "./config.mjs";
 import { call } from "./http.mjs";
-import { PATH_AGENT_NEXT } from "./proto.mjs";
+import { PATH_AGENT_NEXT, QUERY_UPDATE } from "./proto.mjs";
 
 /**
- * start: 本轮第一次 (带 start=1&memory=1); force: 不报本地版本, 一定拿全文 (skill install 用)。
+ * start: 本轮第一次 (带 start=1&memory=1); force: 不报本地版本, 一定拿全文 (skill install 用);
+ * update: hxaioa update 用, 大版本过了兼容期也给简报。
  * 返回服务端的 AgentNext, 另加 current: 当前简报 (新拿的或与版本一致的缓存, 都没有为 null)。
  */
-export async function getNext(cfg, { start = false, force = false } = {}) {
+export async function getNext(cfg, { start = false, force = false, update = false } = {}) {
   const cached = loadBrief();
   const q = new URLSearchParams({ brief: force ? "" : (cached.version ?? "") });
   if (start) {
     q.set("start", "1");
     q.set("memory", "1");
   }
+  if (update) q.set(QUERY_UPDATE, "1");
   const r = await call(cfg, "GET", `${PATH_AGENT_NEXT}?${q}`);
   if (r.brief) saveBrief(r.brief);
   const current = r.brief ?? (cached.version && cached.version === r.briefVersion ? cached : null);

@@ -257,7 +257,7 @@ class ChatDirectory(private val context: Context, private val scope: CoroutineSc
         refreshChats()
     }
 
-    /** 大更新自动执行开关; 服务端会把接入版本加 1, 之后要把新接入语发给 Agent 一次。 */
+    /** 大更新自动执行开关: 作为数据随 X-Aioa-Want 下发给 Agent, 不改接入版本, 不用重发接入语 (#166)。 */
     suspend fun setAutoMajor(channel: String, keyId: String, on: Boolean): String? = withContext(Dispatchers.IO) {
         Api.call(context, PATCH, listOf(CHATS, channel, AGENTS, keyId), JSONObject().put("autoMajor", on)).error
     }.also { refreshChats() }

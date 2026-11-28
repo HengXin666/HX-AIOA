@@ -1,4 +1,4 @@
-// plan: 重算定时 (#161)。把宿主额度交给服务端, 服务端按本群消息时段算出新 cron; 打印给模型读的结果与下一步
+// plan: 定时建议 (#161, #166)。把宿主额度交给服务端, 服务端按本群事件时段算出建议的 cron; 采不采用由 Agent 按宿主能力定
 import { ApiError, call } from "./http.mjs";
 import { PATH_AGENT_PLAN } from "./proto.mjs";
 
@@ -22,7 +22,7 @@ export function planText(r) {
   const budget = r.budget === "quota" ? `单次约 ${r.cost}% 额度, 距额度重置 ${r.daysUntilReset} 天` : "没给额度, 保持现有每天次数, 只按时段重新分配";
   const mode = r.mode === "fitted" ? `按近 ${r.days} 天 ${r.events} 条消息的时段分配` : `历史不够 (${r.days} 天 ${r.events} 条), 先均匀分布`;
   return [
-    `== 新定时 (时区 ${r.tz})`,
+    `== 定时建议 (时区 ${r.tz})`,
     `每天 ${r.runsPerDay} 次, ${peak}; ${budget}; ${mode}`,
     "cron (每行一个定时, 宿主支持多条时全用):",
     ...r.cron.map((c) => `  ${c}`),
@@ -34,5 +34,5 @@ export function planText(r) {
 export async function plan(cfg, v, out) {
   const r = await call(cfg, "POST", PATH_AGENT_PLAN, bodyOf(v));
   if (v.json) return out(r);
-  out([...planText(r), `下一步: 把本任务的定时改成上面的 cron (时区 ${r.tz}), 运行 hxaioa me --trigger "<改后的表达式>", 和原来的不一样时再用 hxaioa send 一句话告诉主人: 每天次数, 高峰间隔, 单次成本; 一样就什么都不发`].join("\n"));
+  out([...planText(r), `下一步: 这是建议。宿主允许你改自己的定时, 且和现在的不一样时, 改成上面的 cron (时区 ${r.tz}), 可选运行 hxaioa me --trigger "<改后的表达式>" 上报, 再用 hxaioa send 一句话告诉主人: 每天次数, 高峰间隔, 单次成本; 改不了或一样就保持原样, 什么都不发`].join("\n"));
 }

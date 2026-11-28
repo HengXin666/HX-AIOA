@@ -35,9 +35,14 @@ const TZ_MS = 8 * 3600_000;
 const END_OF_DAY = "T23:59:59+08:00";
 const WARN_NEW = ":new";
 const WARN_REMIND = ":remind";
-const CORE_CHANGE = { changes: "核心 skill 大版本更新: 定时任务带上每轮任务, 主动去看来源的任务按原帖时间动态定时 (#165); 定时按事件时段与额度自适应 (#161)", missing: "主动去看来源的任务在群里没人说话时不会执行, 定时也不按来源的时段调整; 兼容期过后本群停止处理" };
+const CORE_CHANGE = {
+  changes: "核心 skill 大版本更新: 更新改成显式运行 hxaioa update, 只装 GitHub 官方 release 并校验 sha256, 不再在命令结束时静默重装; 定时与 plan 改为建议 (#166)",
+  missing: "旧版会在命令结束时静默重装 skill 与命令行, 谨慎的宿主可能因此拒绝执行; 兼容期过后本群停止处理",
+};
+// 第三方源的 raw 地址: 提醒里写明来源仓库与分支 (提交由命令行更新时解析)
+const RAW_REPO = /^https:\/\/raw\.githubusercontent\.com\/([\w.-]+\/[\w.-]+)\/([\w.-]+)/;
 
-export type Missing = MajorChange & { key: string; until: string };
+export type Missing = MajorChange & { key: string; until: string; source?: string };
 type PluginSkill = { id: string; version: string; url: string; changes: MajorChange[] };
 
 /** 第三方源的插件从该源目录拉, 官方与内置插件从仓库拉。 */
@@ -63,6 +68,13 @@ export function wantOf(core: Core, agent: ChatAgent): SkillReport {
   return { setup: agent.setup ?? 1, skills: { [CORE_SKILL]: CORE_SKILL_VERSION, ...(p ? { [p.id]: p.version } : {}) }, ...(agent.autoMajor ? { auto: true } : {}) };
 }
 
+/** 第三方插件 skill 的来源 "owner/repo (分支 ref)"; 官方仓库的不写。 */
+export function sourceOf(url: string | undefined): string | undefined {
+  const m = RAW_REPO.exec(url ?? "");
+  if (!m || m[1] === SKILL_REPO) return undefined;
+  return `${m[1]} (分支 ${m[2]})`;
+}
+
 const dayOf = (ms: number) => new Date(ms + TZ_MS).toISOString().slice(0, 10);
 const endOf = (day: string) => Date.parse(`${day}${END_OF_DAY}`);
 export const daysLeft = (m: Missing, now: number) => Math.ceil((endOf(m.until) - now) / DAY_MS);
@@ -78,7 +90,8 @@ export function missingOf(core: Core, agent: ChatAgent, have: SkillReport | null
     const ch = list.find((c) => parseSkillVer(c.version)?.major === want.major);
     const key = `${id}@${want.major}`;
     const until = ch?.until ?? dayOf(core.plugins.majorSince(key, now) + MAJOR_COMPAT_DAYS * DAY_MS);
-    out.push({ key, version: v, changes: ch?.changes ?? CORE_CHANGE.changes, missing: ch?.missing ?? CORE_CHANGE.missing, until });
+    const source = id === CORE_SKILL ? undefined : sourceOf(pluginSkill(core, id)?.url);
+    out.push({ key, version: v, changes: ch?.changes ?? CORE_CHANGE.changes, missing: ch?.missing ?? CORE_CHANGE.missing, until, ...(source ? { source } : {}) });
   }
   return out;
 }
@@ -102,7 +115,7 @@ export function briefOf(core: Core, meta: ChatMeta, agent: ChatAgent, have: Skil
     ...(rec ? { plugin: { id: rec.id, version: rec.version } } : {}),
     skills,
     want: wantOf(core, agent),
-    missing: missingOf(core, agent, have, now).map(({ key: _k, ...m }) => m),
+    missing: missingOf(core, agent, have, now).map(({ key: _k, source: _s, ...m }) => m),
     ...(agent.trigger ? { trigger: agent.trigger } : {}),
   };
   return { version: fnv(JSON.stringify(body)), ...body };
@@ -118,9 +131,13 @@ export function putAgent(core: Core, channel: string, keyId: string, fn: (a: Cha
   return next;
 }
 
-function warnText(name: string, m: Missing, left?: number): string {
-  const head = left === undefined ? `${name} 需要重新接入: 缺 ${m.version} 大版本` : `${name} 还缺 ${m.version} 大版本, 兼容期只剩 ${left} 天`;
-  return `${head}。改了什么: ${m.changes}; 不升级会少: ${m.missing}; 旧版兼容到 ${m.until}。在 App 的 Agent 卡片里复制新接入语发给它。`;
+// 大版本的群提醒: 开关开着时只说明它会自己更新; 关着时请主人在群里回 "同意更新", 不用回 App (#166)
+function warnText(name: string, m: Missing, auto: boolean, left?: number): string {
+  const head = left === undefined ? `${name} 有 ${m.version} 大版本可更新${m.source ? ` (来自 ${m.source})` : ""}` : `${name} 还没更新到 ${m.version} 大版本, 兼容期只剩 ${left} 天`;
+  const how = auto
+    ? `已开大更新自动执行, ${name} 下一轮会自己运行 hxaioa update`
+    : `同意就在群里回 "同意更新", ${name} 下一轮运行 hxaioa update --major; 也可以在 App 里打开大更新自动执行`;
+  return `${head}。改了什么: ${m.changes}; 不更新会少: ${m.missing}; 旧版兼容到 ${m.until}。${how} (只装 GitHub 官方 release 并校验 sha256)。`;
 }
 
 /**
@@ -137,7 +154,7 @@ export async function noteSkill(core: Core, req: Request, meta: ChatMeta, agent:
   if (changed || fresh.length) {
     putAgent(core, meta.channel, agent.keyId, (a) => ({ ...a, skills: have, ...(fresh.length ? { warned: [...(a.warned ?? []), ...fresh.map((m) => m.key + WARN_NEW)] } : {}) }));
   }
-  for (const m of fresh) await notice(core, meta.channel, warnText(agent.name, m));
+  for (const m of fresh) await notice(core, meta.channel, warnText(agent.name, m, !!agent.autoMajor));
   return formatSkillHeader(want);
 }
 
@@ -153,14 +170,14 @@ export async function majorRemind(core: Core, now = Date.now()): Promise<number>
       });
       if (!due.length) continue;
       putAgent(core, meta.channel, agent.keyId, (a) => ({ ...a, warned: [...(a.warned ?? []), ...due.map((m) => m.key + WARN_REMIND)] }));
-      for (const m of due) await notice(core, meta.channel, warnText(agent.name, m, daysLeft(m, now)));
+      for (const m of due) await notice(core, meta.channel, warnText(agent.name, m, !!agent.autoMajor, daysLeft(m, now)));
       sent += due.length;
     }
   }
   return sent;
 }
 
-/** 插件更新安装时 skill 大号变了: 用这个插件的 Agent 接入版本加 1, 主人要重发接入语。 */
+/** 插件更新安装时 skill 大号变了: 用这个插件的 Agent 接入版本加 1; Agent 下次 hxaioa update 时一并记上, 不用重发接入语。 */
 export function bumpSetup(core: Core, plugin: string, before?: string, after?: string): void {
   const a = parseSkillVer(before);
   const b = parseSkillVer(after);
