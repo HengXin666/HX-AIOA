@@ -2,18 +2,21 @@ import { Badge } from "@hx/ui/ui/badge";
 import { Card } from "@hx/ui/ui/card";
 import { Skeleton } from "@hx/ui/ui/skeleton";
 import { Switch } from "@hx/ui/ui/switch";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Globe } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import * as plugins from "../../core/plugins";
 import type { PluginItem } from "../../core/plugins";
 import { Detail } from "./plugins/Detail";
+import { Sources } from "./plugins/Sources";
+import { Button } from "@hx/ui/ui/button";
 import { FitBadge, PluginIcon, stateOf } from "./plugins/parts";
 import { errText, Group } from "./parts";
 
 // 插件 (#167, 对照安卓 settings/PluginsPage): 市场列表按 开发中 / 已安装 / 官方 / 第三方 分组, 点开进详情
 export default function Plugins() {
   const [open, setOpen] = useState<string | null>(null);
+  const [sources, setSources] = useState(false);
   const [market, setMarket] = useState<Awaited<
     ReturnType<typeof plugins.list>
   > | null>(null);
@@ -34,6 +37,7 @@ export default function Plugins() {
       (e) => setError(errText(e)),
     );
   }, [rev]);
+  if (sources) return <Sources onBack={() => (setSources(false), bump())} />;
   if (open)
     return <Detail id={open} onBack={() => setOpen(null)} onChanged={bump} />;
 
@@ -75,6 +79,23 @@ export default function Plugins() {
           onOpen={setOpen}
         />
       ))}
+      {market?.admin && (
+        <Group title="市场源">
+          <p className="text-xs text-muted-foreground">
+            加别的 GitHub 仓库作为市场。第三方插件同样要逐个放行,
+            不能用官方命名空间, 不能带服务端代码。
+          </p>
+          <Button
+            size="sm"
+            variant="outline"
+            className="self-start"
+            onClick={() => setSources(true)}
+          >
+            <Globe />
+            管理市场源
+          </Button>
+        </Group>
+      )}
       {dev !== null && (
         <Group title="开发模式">
           <label className="flex items-center justify-between gap-3 text-sm">
