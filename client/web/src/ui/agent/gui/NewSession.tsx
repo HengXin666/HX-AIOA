@@ -1,15 +1,17 @@
 import { Button } from "@hx/ui/ui/button";
-import { Input } from "@hx/ui/ui/input";
-import { ComposerSelect, PromptInput } from "@hx/ui/agent";
-import { Bot, Cpu, Folder, FolderGit2, Monitor, ShieldCheck } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ComposerModelMenu, ComposerSelect, PromptInput, type AgentModelSelection } from "@hx/ui/agent";
+import { Bot, FolderGit2, FolderOpen, RefreshCw, ShieldCheck } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { CREATE_SLOW_MS, CREATE_TIMEOUT_MS, TXT_CREATE_SLOW, TXT_NO_ROUTE, TXT_UNPAIRED } from "../../../agentgui/constants";
 import { useAgHub, useConn } from "../../../agentgui/hooks";
-import { allPairs } from "../../../agentgui/pairs";
+import { modePicker } from "../../../agentgui/options";
+import { useAgentOpts } from "../../../agentgui/opts";
+import { EMPTY_VIEW } from "../../../agentgui/reduce";
 import { placeNewSession } from "../../../agentgui/tree";
 import type { SessionInfo } from "../../../agentgui/types";
-import { STORAGE_NEW_INSTANCE } from "./ModelPanel";
+import { DirPicker } from "./DirPicker";
+import { clientsOf, DEFAULT_MODEL, isEffort, modelOpts, STORAGE_NEW_INSTANCE } from "./ModelPanel";
 import { GuideCard, useGuide } from "./Guide";
 import { LoginCard } from "./Login";
 import { ApproveOnly, basename, GUIDE, guiLink, SETTINGS, sessionLink } from "./parts";
@@ -17,14 +19,18 @@ import { ApproveOnly, basename, GUIDE, guiLink, SETTINGS, sessionLink } from "./
 export const STORAGE_NEW_CWD = "aioa.ag.newCwd";
 const TITLE_MAX = 40;
 const RECENT_DIRS = 6;
+const BROWSE = "\u0000browse";
+const OLD_PROBE_RE = /未知方法/;
 
-// 新会话页: 居中欢迎 + 吸底输入框, 上方选择条; 第一条消息发出即建会话
-export function NewSession({ host, onHost }: { host: string; onHost: (h: string) => void }) {
+// 新会话页: 居中欢迎 + 吸底输入框; 框里 模型 · 强度 (按实例分组) 与权限模式, 框下项目目录 (主机在顶栏). 选项都来自 Agent 公布的配置
+export function NewSession({ host }: { host: string }) {
   const c = useConn(host);
   const [cwd, setCwd] = useState(() => localStorage.getItem(STORAGE_NEW_CWD) ?? "");
   const [dirs, setDirs] = useState<string[]>([]);
+  const [browse, setBrowse] = useState(false);
   const [instance, setInstance] = useState(() => localStorage.getItem(STORAGE_NEW_INSTANCE) ?? "");
   const [model, setModel] = useState("");
+  const [effort, setEffort] = useState("");
   const [mode, setMode] = useState("");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -33,6 +39,9 @@ export function NewSession({ host, onHost }: { host: string; onHost: (h: string)
   const g = useGuide(host);
   const ready = c.state === "ready";
   const inst = c.instances.find((i) => i.id === instance) ?? c.instances[0];
+  const opts = useAgentOpts(c.c, host, inst?.id, ready);
+  const mo = useMemo(() => modelOpts(EMPTY_VIEW, opts.info), [opts.info]);
+  const mp = useMemo(() => modePicker(EMPTY_VIEW, opts.info), [opts.info]);
 
   useEffect(() => {
     localStorage.removeItem(STORAGE_NEW_CWD);
@@ -51,8 +60,12 @@ export function NewSession({ host, onHost }: { host: string; onHost: (h: string)
   useEffect(() => {
     setModel(inst?.model ?? "");
     setMode(inst?.mode ?? "");
+    setEffort("");
   }, [inst?.id, inst?.model, inst?.mode]);
 
+  const curModel = model || mo.model?.current || DEFAULT_MODEL;
+  const curEffort = effort || mo.thought?.current || "";
+  const curMode = mode || mp?.current || "";
   const start = async () => {
     const t = text.trim();
     if (!t || !inst || !cwd.trim() || busy) return;
@@ -62,9 +75,10 @@ export function NewSession({ host, onHost }: { host: string; onHost: (h: string)
     // 第一次用某个 Agent 时 npx 要下载适配器, 可能几分钟
     const slowTimer = setTimeout(() => setSlow(true), CREATE_SLOW_MS);
     try {
-      const p: Record<string, string> = { instance: inst.id, cwd: cwd.trim(), title: t.split("\n")[0]!.slice(0, TITLE_MAX) };
-      if (model.trim()) p.model = model.trim();
-      if (mode.trim()) p.mode = mode.trim();
+      const p: Record<string, unknown> = { instance: inst.id, cwd: cwd.trim(), title: t.split("\n")[0]!.slice(0, TITLE_MAX) };
+      if (model && model !== DEFAULT_MODEL) p.model = model;
+      if (mode) p.mode = mode;
+      if (effort && mo.thought) p.config = { [mo.thought.id]: effort };
       const info = await c.c.hx<SessionInfo>("session/create", p, CREATE_TIMEOUT_MS);
       c.c.putSession(info);
       placeNewSession(host, info.id);
@@ -80,16 +94,52 @@ export function NewSession({ host, onHost }: { host: string; onHost: (h: string)
     }
   };
 
-  const hosts = allPairs().map((p) => ({ value: p.host, name: p.host }));
   const approveOnly = c.state === "noroute" || c.state === "unreachable";
   const blocked = !host ? "先在设置里配对一台主机" : c.state === "unpaired" ? TXT_UNPAIRED : approveOnly ? c.err || TXT_NO_ROUTE : !ready ? c.err || "正在连接主机" : "";
   const login = c.login && (!c.login.instance || c.login.instance === inst?.id) && !c.login.sid ? c.login : null;
   const pending = hub.cards.filter((x) => x.host === host).length;
 
-  const project = cwd.trim() ? basename(cwd.trim()) : "";
   const here = cwd.trim();
+  const project = here ? basename(here) : "";
   const recent = [...(here && !dirs.includes(here) ? [here] : []), ...dirs.slice(0, RECENT_DIRS)].map((d) => ({ value: d, label: basename(d), description: d, icon: <FolderGit2 /> }));
-  const chip = "h-7 rounded-full border-0 bg-transparent px-2 text-[13px] text-muted-foreground shadow-none hover:bg-accent hover:text-foreground focus-visible:bg-accent dark:bg-transparent dark:hover:bg-accent";
+  const dirOptions = [...recent, { value: BROWSE, label: "浏览其他目录…", description: "逐层选, 或直接输入路径", icon: <FolderOpen /> }];
+  const clients = clientsOf(host, c.instances, inst?.id ?? "", mo.models, (i) => i.cmd);
+  const selection: AgentModelSelection = { client: inst?.id ?? "", model: curModel, effort: isEffort(curEffort) ? curEffort : undefined };
+  const pickModel = (v: AgentModelSelection) => {
+    if (v.client !== inst?.id) {
+      setInstance(v.client);
+      setModel(v.model === DEFAULT_MODEL ? "" : v.model);
+      return;
+    }
+    if (v.model !== curModel) setModel(v.model);
+    if (v.effort && v.effort !== curEffort) setEffort(v.effort);
+  };
+  const oldProbe = OLD_PROBE_RE.test(opts.err);
+
+  const modeSelect = mp && mp.choices.length > 0 && <ComposerSelect label={mp.name || "权限模式"} options={mp.choices.map((x) => ({ value: x.value, label: x.name, description: x.description, icon: <ShieldCheck /> }))} value={curMode} onValueChange={setMode} />;
+  const modelMenu =
+    c.instances.length > 0 &&
+    (opts.loading && !opts.info ? (
+      <Button size="xs" variant="ghost" disabled className="text-muted-foreground">
+        读取 Agent 的模型
+      </Button>
+    ) : (
+      <ComposerModelMenu clients={clients} value={selection} onValueChange={pickModel} />
+    ));
+  const optsNote = oldProbe ? (
+    <span className="px-1.5 text-xs text-muted-foreground" title={opts.err}>
+      探针版本旧, 重装后可选模型与权限
+    </span>
+  ) : opts.err ? (
+    <Button size="xs" variant="ghost" className="text-muted-foreground" title={opts.err} onClick={opts.refresh}>
+      <RefreshCw />
+      读不到模型, 重试
+    </Button>
+  ) : opts.info ? (
+    <Button size="icon-xs" variant="ghost" className="text-muted-foreground" title="重新读取 Agent 的模型与权限" aria-label="重新读取 Agent 的模型与权限" disabled={opts.loading} onClick={opts.refresh}>
+      <RefreshCw className={opts.loading ? "animate-spin" : undefined} />
+    </Button>
+  ) : null;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
@@ -132,35 +182,25 @@ export function NewSession({ host, onHost }: { host: string; onHost: (h: string)
             disabled={!ready}
             attachments={false}
             autoFocus
-            placeholder={ready ? "描述要做的事, 回车开始" : blocked || "正在连接主机"}
+            placeholder={ready ? (here ? "描述要做的事, 回车开始" : "先在下面选项目目录") : blocked || "正在连接主机"}
             busyPlaceholder="正在启动 Agent"
-            toolbar={
-              c.instances.length > 0 && (
-                <ComposerSelect label="Agent 实例" options={c.instances.map((i) => ({ value: i.id, label: i.name, description: i.cmd, icon: <Bot /> }))} value={inst?.id ?? ""} onValueChange={setInstance} />
-              )
-            }
+            toolbar={modeSelect}
+            status={modelMenu}
           />
           <div data-slot="composer-footer" className="flex min-w-0 flex-wrap items-center gap-1 px-1 pt-1">
-            {hosts.length > 0 && <ComposerSelect label="主机" options={hosts.map((h) => ({ value: h.value, label: h.name, icon: <Monitor /> }))} value={host} onValueChange={onHost} side="top" />}
-            {recent.length > 0 && <ComposerSelect label="项目" options={recent} value={here || (recent[0]?.value ?? "")} onValueChange={setCwd} side="top" />}
-            <span className="flex min-w-0 items-center text-muted-foreground [&_svg]:size-3.5">
-              <Folder />
-              <Input size="sm" list="ag-dirs" value={cwd} onChange={(e) => setCwd(e.target.value)} placeholder="项目目录" className={`w-48 font-mono ${chip}`} aria-label="项目目录" />
-            </span>
-            <span className="ml-auto flex items-center text-muted-foreground [&_svg]:size-3.5">
-              <Cpu className="ml-1" />
-              <Input size="sm" value={model} onChange={(e) => setModel(e.target.value)} placeholder="模型 (默认)" className={`w-28 ${chip}`} aria-label="模型" />
-              <ShieldCheck className="ml-1" />
-              <Input size="sm" value={mode} onChange={(e) => setMode(e.target.value)} placeholder="权限模式 (默认)" className={`w-32 ${chip}`} aria-label="权限模式" />
-            </span>
-            <datalist id="ag-dirs">
-              {dirs.map((d) => (
-                <option key={d} value={d} />
-              ))}
-            </datalist>
+            {recent.length > 0 ? (
+              <ComposerSelect label="项目目录" options={dirOptions} value={here} onValueChange={(v) => (v === BROWSE ? setBrowse(true) : setCwd(v))} side="top" disabled={!ready} />
+            ) : (
+              <Button size="xs" variant="ghost" className="text-muted-foreground" disabled={!ready} onClick={() => setBrowse(true)}>
+                <FolderOpen />
+                选项目目录
+              </Button>
+            )}
+            <span className="ml-auto flex items-center">{optsNote}</span>
           </div>
         </div>
       </div>
+      {ready && <DirPicker conn={c.c} open={browse} onOpenChange={setBrowse} start={here} onPick={setCwd} />}
     </div>
   );
 }

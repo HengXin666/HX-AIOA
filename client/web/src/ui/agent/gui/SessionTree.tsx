@@ -186,6 +186,7 @@ export function SessionTree({ className = "", label, roots, expanded, onExpanded
     >
       <Tree<GuiNode>
         aria-label={label}
+        empty={<></>}
         nodes={nodes}
         expanded={expanded}
         onExpandedChange={(_, c) => onExpanded(c.id, c.expanded)}

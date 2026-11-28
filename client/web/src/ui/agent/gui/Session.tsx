@@ -18,7 +18,8 @@ import { Composer } from "./Composer";
 import { GitActions } from "./GitActions";
 import { TerminalDrawer } from "./Terminal";
 import { useGui } from "./ctx";
-import { SidebarButton, useWide } from "./layout";
+import { useWide } from "./layout";
+import { TopSlot } from "./TopSlot";
 import { LoginCard } from "./Login";
 import { ApproveOnly, basename, guiLink, INBOX, ReconnectBar } from "./parts";
 import { Timeline, VIEWS } from "./Timeline";
@@ -166,8 +167,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
   return (
     <AgentProvider toolViews={VIEWS} actions={actions} cwd={info?.cwd} messages={messages}>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
-          <SidebarButton />
+        <TopSlot>
           <nav aria-label="位置" className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
             {info?.cwd && (
               <>
@@ -195,7 +195,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
           <IconButton label="右栏: 改动 · 文件 · 计划" active={right} aria-pressed={right} onClick={toggleRight} className="size-8 text-muted-foreground [&_svg]:size-4">
             <PanelRight />
           </IconButton>
-        </header>
+        </TopSlot>
         <ReconnectBar state={c.state} />
         {blocked && turns.length === 0 ? (
           <>

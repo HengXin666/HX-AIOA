@@ -113,3 +113,37 @@
 - `node tools/e2e-agent-gui-git.mjs`: 20 项通过, 0 项失败 (真实 git 仓库: 状态 / 领先落后, 分支切换, 提交, 推送到本地裸仓库, 拉取, 终端开 / 写 / 改尺寸 / 关, 断开即关)。
 - `BASE=origin/main npm run check:plugins`: 退出码 0。
 - `npm run build -w client/web`: 通过, gui 包 388.4 KB (gzip 127.5 KB, 多出的是 xterm.js); 600 KB 主包警告是原有的。
+
+## 第六轮 (2026-11-29): 真机选择器, 搜索与状态去重, 控件审计
+
+### 用户反馈 (线上 loli + Codex 新会话页)
+1. 外壳顶栏 "搜索会话与页面 Ctrl K" 与左栏 "搜索会话 Ctrl F" 两个搜索。
+2. 外壳顶栏 "Agent ● 已连接" 与左栏 "loli ● 本机" 两个状态, 外加两条 48px 顶栏叠着。
+3. 新会话页 模型 / 权限模式 / 项目目录 / 额度 在真主机上选不了。
+
+### 选择器选不了的根因
+- 网页: 新会话页的 "模型 (默认)" "权限模式 (默认)" "项目目录" 是去了边框的文本输入框, 不是下拉; Agent 只在 `session/new` 之后公布模型与权限 (ACP configOptions / modes), 建会话前网页手里没有任何选项。
+- 主机: loli 上 `npx @agentclientprotocol/codex-acp` 的缓存不完整 (`@openai/codex-linux-x64` 的 vendor 为空, 下载被打断), Codex 适配器一启动就退出: `Missing optional dependency @openai/codex-linux-x64`。所以 Codex 在这台主机上连会话都建不起来。已把坏缓存挪到 `~/.npm/_npx/<hash>.broken-oa3`, npx 重新下载后 Codex `initialize` + `session/new` 正常 (11.7 s); 探针遇到这条错误改成说清楚怎么修。
+- 真机探测 (initialize 前没有模型; session/new 后): Codex 回 `configOptions` = model (14 项), reasoning_effort (thought_level: low / high / max), mode (read-only / workspace-write / agent / agent-full-access), collaboration_mode; Claude Code 回 model (19 项), effort (thought_level: default..max), ultracode, mode (default / acceptEdits / plan / auto / bypassPermissions)。两者都不在 ACP 上报计划额度或速率限制。
+
+### 做了什么
+- 探针 `tools/probe-agent-opts.mjs` (已进 install.sh 清单): `agent/options { instance, refresh? }` 按实例缓存最近一次 session/new 的 configOptions / modes / models (存 `instance-opts.json`), 没有缓存就起一次轻量探测 (initialize + session/new 后结束进程, 同实例并发只探一次); `dirs/list { path }` 列一层子目录。`session/create` 新增 `config: { configId: value }` (只认 Agent 公布过的选项), 用来带推理强度。协议 `AgAgentOptions`, `AgDirList`。
+- 新会话页: 框里左边权限模式 `ComposerSelect`, 右边 `ComposerModelMenu` (客户端 = Agent 实例, 模型 + 推理强度档位条), 框下项目目录 `ComposerSelect` (最近目录 + "浏览其他目录…") 与目录对话框 `DirPicker` (逐层进入, 上一级, 主目录, 筛选, 手输路径回车); 右下角重新读取。旧探针没有 `agent/options` 时隐藏选择器, 写明 "探针版本旧, 重装后可选模型与权限"。原来的 Agent 实例下拉与模型菜单里的客户端重复, 去掉; 框下的主机下拉与顶栏主机选择器重复, 去掉。
+- 一条顶栏: `core/topbar.ts` + 外壳 `TopBar` 槽 (与 oa_1 确认过), Agent 栏的 侧栏开关 · 主机选择器 · 页面标题 / 会话顶栏 (项目 › 标题, git, 视图, 右栏) 都 portal 进外壳顶栏; 左栏顶上那行与主区顶栏删掉。
+- 一个状态: 主机选择器 = 直连状态 (路由徽标点色 + 文字, 悬停说原因); 外壳的 Hub 状态在 Agent 栏只在不在线时显示。
+- 一个搜索: 外壳顶栏的搜索按钮在 Agent 栏打开工作台命令面板 (会话 + 命令 + 页面), `mod+k` / `mod+f` 同一个面板, 左栏搜索框删掉。
+
+### 审计 (新会话, 会话, 左栏, 右栏, git 菜单, 终端, 设置)
+- 修了: 新会话 模型 / 权限 / 目录 是输入框 (死控件); Agent 实例下拉与模型菜单客户端重复; 新会话框下主机下拉与顶栏重复; 左栏搜索与 Ctrl K 重复; 外壳搜索按钮与 Agent `mod+k` 打开的是两个不同面板; 两条 48px 顶栏; Hub 状态与主机状态重复; 左栏空状态两句 ("暂无内容" + 提示) 只留提示。
+- 隐藏: 额度 / 计划用量 (ACP 适配器不报); 单会话 token / 上下文 / 速率已在输入框下方与上下文视图。
+- 还剩: 会话里的模型菜单换实例会跳到新会话页但不带上选的模型; git 菜单与终端仍要求重装探针 (线上 loli 装的探针缺 git / term / opts 模块); 设置页只过了一遍可见按钮, 没发现死控件; checkpoint, 项目脚本, worktree 仍未做。
+
+### 真机联调 (tools/dev-agent-real.mjs: 本机起一个连真 Agent 的探针, 数据放临时目录, 不动正在跑的探针; web dev `?agmock&agpair=http://127.0.0.1:7852`)
+- 主机 loli, 实例沿用本机 instances.json (Claude Code, Codex, DSH)。Claude Code 选项自动读出 (Auto / Opus (1M context) / 19 个模型 / 强度); 模型菜单里点 Codex 组 -> 读 Codex 选项 -> 触发器变 "DeepSeek V4.1 Flash · woa 高"; 选 "hark · hark反代", 权限选 Read-only, 目录对话框输入 /tmp/oa3/proj 前往 -> 用这个目录, 发消息: 会话建在 Codex 上, 输入框显示 Read-only · hark · hark反代 · 高 (选择都生效), 页面无报错。
+- 截图: [顶栏去重后](shots/r6-header.png), [模型菜单 (Codex, 真机)](shots/r6-model-open.png), [模型菜单 (Claude Code, 真机)](shots/r6-model-claude.png), [权限模式 (Codex, 真机)](shots/r6-perm-open.png), [目录选择](shots/r6-dir-open.png), [选好后](shots/r6-ready.png), [真机会话](shots/r6-session.png)。dev 没有 Hub, 所以顶栏 Hub 状态是 "准备连接"; 线上在线时不显示。
+
+### 验证
+- `npm run typecheck`: 退出码 0; `(cd server && npm test)`: tests 342, pass 342, fail 0; `(cd cli && npm test)`: tests 23, pass 23, fail 0; `node tools/e2e-agent-gui.mjs`: 79 项通过, 0 项失败; `node tools/e2e-agent-gui-git.mjs`: 20 项通过, 0 项失败, 退出码 0; `BASE=origin/main npm run check:plugins`: 退出码 0; `npm run build -w client/web`: 通过。
+
+### 用户要做的
+- 重装探针才有新会话的模型 / 权限选择 (`agent/options`, `dirs/list`) 以及 R5 的 git 与终端: `curl -fsSL -A hx-aioa-agent/1 https://aioa.woa.qzz.io/install.sh | sh -s -- --agent --shell`。

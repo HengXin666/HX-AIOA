@@ -175,7 +175,9 @@ export const AG_HX_METHODS = [
   "fs/read",
   "tool/output",
   "dirs/recent",
+  "dirs/list",
   "agent/authenticate",
+  "agent/options",
 ] as const;
 export type AgHxMethod = (typeof AG_HX_METHODS)[number];
 export type AgGitFile = { path: string; x: string; y: string; add: number; del: number };
@@ -187,6 +189,10 @@ export type AgGitCommitResult = { sha: string; subject: string };
 export type AgGitPushResult = { branch: string; upstream: string; log: string };
 export type AgGitPrResult = { url: string; existing: boolean };
 export type AgFsEntry = { name: string; dir: boolean; size: number };
+// hx dirs/list { path? (绝对路径或 ~, 默认 ~) }: 一层子目录, 新会话选项目用
+export type AgDirList = { path: string; home: string; parent?: string; dirs: string[]; git: boolean };
+// hx agent/options { instance, refresh? }: 实例最近一次 session/new 公布的配置 (没记过就探一次), 字段与 ACP 回包同名
+export type AgAgentOptions = { configOptions?: unknown[]; modes?: unknown; models?: unknown; at?: number };
 // hx agent/authenticate: 在等登录的那个 Agent 进程上调 ACP authenticate, 成功后重试原来的 session/new (或恢复)
 export type AgAuthenticateParams = { instance: string; methodId: string };
 // 有等登录的会话: 返回重试后的 SessionInfo; 没有: 起临时进程登录后退出, 返回 { authenticated: true } (客户端再 session/create)

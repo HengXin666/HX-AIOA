@@ -12,7 +12,9 @@ const TITLE_MAX = 60;
 const PROTOCOL_VERSION = 1;
 const CLIENT_CAPS = { fs: { readTextFile: true, writeTextFile: true }, terminal: true };
 
-const errText = (e) => (USAGE_LIMIT_RE.test(e?.message ?? "") ? `${USAGE_LIMIT}: ${e.message}` : e?.message ?? String(e));
+const NPX_BROKEN_RE = /Missing optional dependency @openai\/codex/;
+const TXT_NPX_BROKEN = "Codex 适配器的 npx 缓存不完整 (上次下载被打断): 删掉 ~/.npm/_npx 下含 @openai/codex 的目录后重试, 或在实例环境变量里设 CODEX_PATH 指向本机 codex";
+const errText = (e) => (USAGE_LIMIT_RE.test(e?.message ?? "") ? `${USAGE_LIMIT}: ${e.message}` : NPX_BROKEN_RE.test(e?.message ?? "") ? TXT_NPX_BROKEN : e?.message ?? String(e));
 const isAuthErr = (e) => e?.code === ACP_AUTH_CODE || AUTH_RE.test(e?.message ?? "");
 
 // session/new (或恢复) 时 Agent 要求先登录: methods 是 initialize 回的 authMethods 原样; 进程留着等 agent/authenticate
@@ -66,7 +68,7 @@ export class Session {
     this.core.info(this);
   }
 
-  async start(inst, { resume = false, mode, model } = {}) {
+  async start(inst, { resume = false, mode, model, config } = {}) {
     this.authWait = null;
     this.set({ state: ST.starting, err: undefined });
     this.side = new ClientSide(this.info.cwd);
@@ -80,11 +82,11 @@ export class Session {
     } catch (e) {
       throw this.fail(proc, e);
     }
-    return this.open(inst, { resume, mode, model });
+    return this.open(inst, { resume, mode, model, config });
   }
 
   // initialize 之后: 新建 / 恢复 ACP 会话; 要求登录时抛 AuthRequired 并留着进程
-  async open(inst, { resume = false, mode, model } = {}) {
+  async open(inst, { resume = false, mode, model, config } = {}) {
     const proc = this.proc;
     const init = this.init ?? {};
     try {
@@ -106,13 +108,14 @@ export class Session {
       this.info.caps = cap;
       if (res?.modes) this.info.modes = res.modes;
       if (res?.models) this.info.models = res.models;
-      await this.applyDefaults(mode ?? inst.mode, model ?? inst.model);
+      if (!resume) this.core.opts?.remember(inst.id, res);
+      await this.applyDefaults(mode ?? inst.mode, model ?? inst.model, config);
       this.set({ state: ST.idle });
       return this.info;
     } catch (e) {
       const methods = Array.isArray(init.authMethods) ? init.authMethods : [];
       if (methods.length && isAuthErr(e) && proc && !proc.exited) {
-        this.authWait = { inst, opts: { resume, mode, model } };
+        this.authWait = { inst, opts: { resume, mode, model, config } };
         const msg = e?.message || "Agent 需要先登录";
         this.set({ state: ST.error, err: `${AUTH_REQUIRED}: ${msg}` });
         throw new AuthRequired(msg, methods);
@@ -145,8 +148,9 @@ export class Session {
     return this.open(w.inst, w.opts);
   }
 
-  async applyDefaults(mode, model) {
+  async applyDefaults(mode, model, config) {
     const sid = this.info.acpSid;
+    await this.applyConfig(config);
     if (mode && this.info.modes?.availableModes?.some((m) => m.id === mode) && this.info.modes.currentModeId !== mode) {
       await this.proc.request(M.setMode, { sessionId: sid, modeId: mode }).then(() => (this.info.modes.currentModeId = mode)).catch(() => {});
     }
@@ -158,6 +162,16 @@ export class Session {
       if (r?.configOptions) this.info.caps.configOptions = r.configOptions;
     } else if (this.info.models) {
       await this.proc.request(M.setModel, { sessionId: sid, modelId: model }).catch(() => {});
+    }
+  }
+
+  // 新会话页选的其余配置 (推理强度等): { configId: value }, 只认 Agent 公布过的选项
+  async applyConfig(config) {
+    if (!config || typeof config !== "object") return;
+    for (const [configId, value] of Object.entries(config)) {
+      if (typeof value !== "string" || !this.info.caps?.configOptions?.some((o) => o.id === configId && o.currentValue !== value)) continue;
+      const r = await this.proc.request(M.setConfig, { sessionId: this.info.acpSid, configId, value }).catch(() => null);
+      if (r?.configOptions) this.info.caps.configOptions = r.configOptions;
     }
   }
 

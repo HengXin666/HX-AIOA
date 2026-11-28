@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { matchCommand, type Command } from "../../../agentgui/keybindings";
 import { useTurnNotify } from "../../../agentgui/notify";
@@ -21,7 +21,8 @@ import { GUIDE, guiLink, guiMode, INBOX, SETTINGS, sessionLink } from "./parts";
 import { RightPane } from "./RightPane";
 import { SessionView } from "./Session";
 import { SettingsPage } from "./Settings";
-import { SEARCH_ID, Sidebar } from "./Sidebar";
+import { Sidebar } from "./Sidebar";
+import { HostPicker, TopSlot, useOwnTopBar } from "./TopSlot";
 import { useSession } from "../../../agentgui/hooks";
 
 let booted: Promise<void> | null = null;
@@ -108,6 +109,8 @@ function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "
   const draft = useRef<((t: string) => void) | null>(null);
   const c = useConn(host);
   const showRight = page === "session" && (wide ? rightOn : rightForced);
+  const openPalette = useCallback(() => setPalette(true), []);
+  useOwnTopBar(openPalette);
 
   const onHost = (h: string) => {
     localStorage.setItem(STORAGE_AG_HOST, h);
@@ -158,9 +161,7 @@ function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "
       case "chat.new":
         return void (location.hash = guiLink());
       case "chat.find":
-        if (narrow) setSheet(true);
-        else if (prefs.sidebarOff) agPrefs.toggleSidebar();
-        return void requestAnimationFrame(() => document.getElementById(SEARCH_ID)?.focus());
+        return setPalette(true);
       case "rightPanel.toggle":
         return toggleRight();
       case "diff.toggle":
@@ -192,23 +193,30 @@ function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "
             <>
               <button type="button" aria-label="收起左栏" className="absolute inset-0 z-30 bg-black/40" onClick={() => setSheet(false)} />
               <div className="absolute inset-y-0 left-0 z-40 shadow-float">
-                <Sidebar host={host} sid={sid} onHost={onHost} />
+                <Sidebar host={host} sid={sid} />
               </div>
             </>
           )
         ) : (
-          !prefs.sidebarOff && <Sidebar host={host} sid={sid} onHost={onHost} />
+          !prefs.sidebarOff && <Sidebar host={host} sid={sid} />
         )}
         <main className="flex min-w-0 flex-1 flex-col">
           {page === "session" && sid ? (
-            <SessionView key={`${host}/${sid}`} right={showRight} toggleRight={toggleRight} draft={draft} />
+            <>
+              <TopSlot>
+                <SidebarButton />
+                <HostPicker host={host} onHost={onHost} />
+              </TopSlot>
+              <SessionView key={`${host}/${sid}`} right={showRight} toggleRight={toggleRight} draft={draft} />
+            </>
           ) : (
             <>
-              <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
+              <TopSlot>
                 <SidebarButton />
-                <h2 className="flex-1 truncate text-sm font-medium text-foreground">{page === "settings" ? "设置" : page === "guide" ? "使用指引" : "新会话"}</h2>
-              </header>
-              {page === "settings" ? <SettingsPage host={host} focus={sub} /> : page === "guide" ? <GuidePage host={host} /> : <NewSession host={host} onHost={onHost} />}
+                <HostPicker host={host} onHost={onHost} />
+                <h2 className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{page === "settings" ? "设置" : page === "guide" ? "使用指引" : "新会话"}</h2>
+              </TopSlot>
+              {page === "settings" ? <SettingsPage host={host} focus={sub} /> : page === "guide" ? <GuidePage host={host} /> : <NewSession host={host} />}
             </>
           )}
         </main>
