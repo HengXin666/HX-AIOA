@@ -34,7 +34,8 @@ import java.util.Locale
 private val CLOCK = SimpleDateFormat("MM-dd HH:mm", Locale.CHINA)
 private const val RECENT = 5
 private const val NOT_YET = "还没有"
-private const val RELINK = "需重新接入"
+// 大版本: 开关开着时 Agent 自己 hxaioa update, 关着时等主人在群里回 "同意更新" (#166)
+private const val RELINK = "大版本待更新"
 
 private fun clock(ts: Long?, now: Long): String = ts?.let { "${CLOCK.format(Date(it))} (${ago(it, now)})" } ?: NOT_YET
 
@@ -100,7 +101,7 @@ fun AgentVersionSection(group: String, a: ChatAgent, now: Long, setAuto: (Boolea
                 have == null -> "未装 · 应有 $w"
                 have == w -> "$have · 已是最新"
                 miss != null -> "$have · 应有 $w" + (miss.deadline?.let { " · 兼容到 ${dateText(it)}" } ?: "")
-                else -> "$have · 应有 $w (小更新, 下一轮自动装)"
+                else -> "$have · 应有 $w (小更新, Agent 下一轮运行 hxaioa update)"
             }
             val m = miss?.takeIf { it.changes.isNotEmpty() }
             HomeRow(id, sub, divider = !first, end = { SoftTag(gap, if (miss != null) c.danger else if (have == w) c.success else pal.chart2) }, extra = if (m == null) null else {
@@ -118,7 +119,7 @@ fun AgentVersionSection(group: String, a: ChatAgent, now: Long, setAuto: (Boolea
             first = false
         }
         HomeRow("命令行", (a.client ?: a.skills?.client) ?: "还没上报", divider = !first)
-        GiToggle("大更新自动执行", a.autoMajor, true, "开启后要重发一次接入语才生效") { setAuto(it) }
+        GiToggle("大更新自动执行", a.autoMajor, true, if (a.autoMajor) "大版本也由 Agent 自己更新, 不用重发接入语" else "关着时大版本等你在群里回 \"同意更新\"") { setAuto(it) }
     }
 }
 

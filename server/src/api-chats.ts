@@ -217,8 +217,7 @@ async function patchAgent(c: ReqCtx): Promise<Response> {
   const base = baseOf(c.url);
   const { job: _j, ...picked } = p;
   const agent: ChatAgent = { ...old, ...picked };
-  // 大更新自动执行的授权写在接入语里, 拨动开关就要重发接入语
-  if (p.autoMajor !== undefined && p.autoMajor !== !!old.autoMajor) agent.setup = (old.setup ?? 1) + 1;
+  // 大更新自动执行开关作为数据随 X-Aioa-Want 下发, 拨动不改接入版本, 不用重发接入语 (#166)
   // 指令内容变了, 等它下次拉取后重新报到
   if (guideFor(c.core, base, channel, agent).version !== guideFor(c.core, base, channel, old).version) agent.pending = true;
   // 读权限变了就改 key 的白名单与 scope, key 本身不变

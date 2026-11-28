@@ -70,5 +70,5 @@ export const CLIENT_CAPS: Record<ClientKind, ClientCaps> = {
     native: { "hengxin666.github": 121 },
   },
   // Web (React 版, W1): 目前只有聊天, 工作台, 扩展点, 主题都没接; 接上后在这里登记, ui.webview 在 Web 上是沙箱 iframe
-  web: { known: 105, items: {}, points: {}, perms: {}, native: {} },
+  web: { known: 136, items: {}, points: {}, perms: {}, native: {} },
 };

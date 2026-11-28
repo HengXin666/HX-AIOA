@@ -1,12 +1,16 @@
 name: CLI 发版
 
-# Agent 用的命令行 (cli/): 打成单文件 hxaioa.mjs, 发到 Releases
-# 固定地址 releases/download/cli/hxaioa.mjs 总是最新版, 另留 cli-v<版本> 一份
+# Agent 用的命令行 (cli/) 与 skill (#166): 都发到 Releases, 每个 release 带 SHA256SUMS
+# 命令行: cli-v<版本> 发一次不再改 (接入语与 hxaioa update 钉死用它); 滚动的 cli 留给旧安装
+# skill: 核心 skill 与官方插件 skill 各发 skill-<id>-v<版本>, 一个 <id>.skill.json 包, 同样发一次不再改
 on:
   push:
     branches: [main]
     paths:
       - "cli/**"
+      - "skills/**"
+      - "plugins/*/skill/**"
+      - "tools/skill-bundle.mjs"
       - ".github/workflows/cli.yml"
   workflow_dispatch:
 
@@ -38,6 +42,7 @@ jobs:
         run: |
           npx esbuild cli/src/main.mjs --bundle --platform=node --format=esm --target=node22 --outfile=out/hxaioa.mjs
           node out/hxaioa.mjs version
+          (cd out && sha256sum hxaioa.mjs > SHA256SUMS && cat SHA256SUMS)
           echo "VERSION=$(node -p "require('./cli/package.json').version")" >> "$GITHUB_ENV"
 
       - name: 发布
@@ -47,7 +52,20 @@ jobs:
           NOTES="HX-AIOA 群 Agent 命令行 $VERSION。用法见 docs/client/cli.md, 需要 Node 22+。"
           # 版本号没变时只更新滚动版
           if ! gh release view "cli-v$VERSION" >/dev/null 2>&1; then
-            gh release create "cli-v$VERSION" out/hxaioa.mjs --target "${{ github.sha }}" --title "CLI $VERSION" --notes "$NOTES" --latest=false
+            gh release create "cli-v$VERSION" out/hxaioa.mjs out/SHA256SUMS --target "${{ github.sha }}" --title "CLI $VERSION" --notes "$NOTES 校验: sha256sum -c SHA256SUMS" --latest=false
           fi
           gh release delete cli --yes --cleanup-tag >/dev/null 2>&1 || true
-          gh release create cli out/hxaioa.mjs --target "${{ github.sha }}" --title "CLI (最新)" --notes "$NOTES" --latest=false
+          gh release create cli out/hxaioa.mjs out/SHA256SUMS --target "${{ github.sha }}" --title "CLI (最新)" --notes "$NOTES 新安装请用钉死版本的 cli-v<版本>。" --latest=false
+
+      - name: 发布 skill
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node tools/skill-bundle.mjs out/skills
+          for d in out/skills/*/; do
+            TAG=$(basename "$d")
+            # 同一版本只发一次: 内容改了必须升版本 (check:plugins 校验)
+            if ! gh release view "$TAG" >/dev/null 2>&1; then
+              gh release create "$TAG" "$d"* --target "${{ github.sha }}" --title "$TAG" --notes "HX-AIOA skill 包, hxaioa 下载后按 SHA256SUMS 校验再安装。" --latest=false
+            fi
+          done

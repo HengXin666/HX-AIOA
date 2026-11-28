@@ -126,5 +126,7 @@ export const CODE_SKILL_EXPIRED = "skill_major_expired";
 export const QUERY_BRIEF = "brief";
 export const QUERY_START = "start";
 export const QUERY_MEMORY = "memory";
+// GET next?update=1: hxaioa update 用, 大版本过了兼容期也给简报 (#166)
+export const QUERY_UPDATE = "update";
 export const FLAG_ON = "1";
 export const DAY_MS = 86_400_000;

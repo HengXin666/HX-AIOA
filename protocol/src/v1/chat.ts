@@ -66,7 +66,7 @@ export type ChatAgent = {
   handledSet?: number[];
   // 最近上报的已装版本 (X-Aioa-Skill), 只在变化时写
   skills?: SkillReport;
-  // 服务端要求的接入版本: 开关大更新自动执行或出现必须重新接入的改动时加 1
+  // 接入版本: 插件 skill 升大号时加 1, Agent 下次 hxaioa update 时一并记上; 拨大更新自动执行开关不再改它 (#166)
   setup?: number;
   autoMajor?: boolean;
   trigger?: AgentTrigger;

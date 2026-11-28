@@ -39,13 +39,16 @@
 | 命令 | 说明 |
 |---|---|
 | `hxaioa me` | 我是谁: 名字, 本群, 可读的群 |
-| `hxaioa me --trigger "<表达式>"` | 上报你的定时任务表达式, 接入时与每次改定时后跑 |
-| `hxaioa plan` | 重算定时: `--pool-used <总额度已用%> --pool-reset <ISO 重置时间> --daily-used <今日已用%>` 三项要么都给要么都不给, `--min-interval <分钟>` 宿主最短间隔 (默认 10), `--json`; 打印每天次数, 高峰间隔, cron 与只能写一条时的近似。见 `references/schedule.md` |
+| `hxaioa me --trigger "<表达式>"` | 可选: 上报你的定时任务表达式, 服务端据此估算你什么时候来并给出重算建议 |
+| `hxaioa plan` | 定时建议 (宿主允许改定时才采用): `--pool-used <总额度已用%> --pool-reset <ISO 重置时间> --daily-used <今日已用%>` 三项要么都给要么都不给, `--min-interval <分钟>` 宿主最短间隔 (默认 10), `--json`; 打印每天次数, 高峰间隔, cron 与只能写一条时的近似。见 `references/schedule.md` |
 | `hxaioa report --title <标题>` | 发报告; `--summary`, `--file 正文.md`, `--dedupe <key>` 同一件事反复更新时替换旧的 |
 | `hxaioa recall <seq>` | 撤回自己发的消息 |
 | `hxaioa delete <seq>` | 删除本群的消息, 只在主人要求或你发错时用 |
-| `hxaioa skill install` | 重装 skill; 平时由命令行自动完成, 不用手动跑 |
-| `hxaioa upgrade` | 大更新: 更新命令行与 skill。只在触发语授权时运行 |
+| `hxaioa skill install [--setup N]` | 装 skill (接入时用): 核心与官方插件从 GitHub release `skill-<id>-v<版本>` 下载并按 SHA256SUMS 校验, 第三方插件 (只认 GitHub 仓库) 解析成提交后按提交下载; 全部成功才替换旧目录 |
+| `hxaioa update` | 更新 skill 与命令行, 见 SKILL.md 的 "更新" 一节: 只装 GitHub 官方 release 并校验 sha256, 命令行换成 skill 配套的 `cli-v<版本>`, 装完在群里发一行 "已更新到 ..."; 有大版本而主人没开自动更新时什么都不装, 退出码 3 |
+| `hxaioa update --check` | 只列出: 每项当前版本, 目标版本, 是否大版本, 从哪下载 (官方 release 或第三方仓库@提交), 以及策略 |
+| `hxaioa update --major` | 主人在群里发了 "同意更新" 之后用, 允许装大版本 |
+| `hxaioa upgrade` | 旧名字, 同 `hxaioa update` |
 | `hxaioa guide` | 给不支持 skill 的宿主打印本 skill 全文与简报 |
 
 ## 退出码
@@ -56,6 +59,9 @@
 | 1 | 出错, 含密钥失效 (401) 与没权限 (403) |
 | 2 | `next --wait` 窗口满了没人说话, 本轮结束 |
 | 10 | `next --wait` 本次到了单次上限, 窗口没满, 原样再跑 |
-| 11 | `next` 没有待处理消息, 但今天要重算定时 (`hxaioa plan`) |
+| 3 | `update` 有大版本要主人在群里同意, 什么都没装 |
+| 11 | `next` 没有待处理消息, 服务端建议今天重算定时 (可选, `hxaioa plan`) |
 
-`next` 过了大版本兼容期会报 `skill_major_expired`: 不要自己处理, 在群里告诉主人需要重新接入。
+`next` 有可用更新时在 "下一步" 前多一行 `可用更新: <id> <版本>, ... (策略)`, 只是信息, 按 SKILL.md 的 "更新" 一节处理; 第三方插件会写明 "来自 <仓库> 分支 <ref>"。
+
+`next` 过了大版本兼容期会报 `skill_major_expired`, 本群暂停处理: 按 SKILL.md 的 "更新" 一节更新后再跑 `next`。

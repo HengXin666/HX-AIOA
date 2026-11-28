@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CORE_SKILL_VERSION, HANDLED_SET_MAX, HEADER_SKILL, PATH_CHAT_AGENT, type ChatAgent, type Envelope } from "@hx-aioa/protocol";
 import { advance, initialHandled, parseEvery, pendingOf } from "../src/agent-cursor";
-import { bumpSetup, majorRemind, noteSkill } from "../src/agent-want";
+import { bumpSetup, majorRemind, noteSkill, sourceOf } from "../src/agent-want";
 import { AGENT_NEXT_ROUTES, coversOf, markDone } from "../src/api-agent-next";
 import { CHAT_ROUTES } from "../src/api-chats";
 import { ChatStore } from "../src/chat-store";
@@ -125,6 +125,8 @@ test("want 头与 skill 上报: 只在变化时写; 插件大号缺失提醒一�
   assert.equal(a.me().skills?.skills[PLUGIN], "1.3");
   assert.equal(a.notices.length, 1);
   assert.match(a.notices[0]!, /2\.0.*2026-12-31/);
+  assert.match(a.notices[0]!, /同意更新/, "开关关着: 请主人在群里同意, 不再让主人回 App");
+  assert.doesNotMatch(a.notices[0]!, /复制新接入语/);
   const updated = meta().updated;
   await noteSkill(a.core, req(`setup=1,hx-aioa@${CORE_SKILL_VERSION},${PLUGIN}@1.3`), meta(), a.me(), Date.UTC(2026, 11, 1));
   assert.equal(a.notices.length, 1);
@@ -138,20 +140,36 @@ test("want 头与 skill 上报: 只在变化时写; 插件大号缺失提醒一�
   const late = await call(a.core, a.who, "GET", "/api/v1/chat-agent/next");
   assert.equal(late.status, 409);
   assert.equal(late.body.code, "skill_major_expired");
+  // hxaioa update 带 update=1: 过期也给简报, 但不给待处理消息, 好让 Agent 自己更新 (#166)
+  a.say();
+  const upd = await call(a.core, a.who, "GET", "/api/v1/chat-agent/next?update=1&brief=");
+  assert.equal(upd.status, 200);
+  assert.deepEqual(upd.body.pending, []);
+  assert.equal((upd.body.brief as { want: { skills: Record<string, string> } }).want.skills[PLUGIN], "2.0");
 });
 
-test("PATCH agent: autoMajor 变化时 setup + 1, 没变不加", async () => {
+test("大版本提醒: 开了自动执行只说明它会自己更新; 第三方插件写明来源仓库 (#166)", async () => {
+  const a = setup({ plugin: PLUGIN, setup: 1, autoMajor: true });
+  a.plugins.save({ id: PLUGIN, version: "2.2.0", name: "点子待办", channel: CH, keyId: KEY, installed: 1 }, "点子待办", "p", { skill: "2.0", changes: [] });
+  const req = new Request(BASE, { headers: { [HEADER_SKILL]: `setup=1,hx-aioa@${CORE_SKILL_VERSION},${PLUGIN}@1.3` } });
+  await noteSkill(a.core, req, a.core.chats.chat(CH)!, a.me(), Date.UTC(2026, 11, 1));
+  assert.match(a.notices[0]!, /下一轮会自己运行 hxaioa update/);
+  assert.equal(sourceOf("https://raw.githubusercontent.com/acme/skills/main/acme.x/skill/"), "acme/skills (分支 main)");
+  assert.equal(sourceOf("https://raw.githubusercontent.com/HengXin666/HX-AIOA/main/plugins/x/skill/"), undefined);
+});
+
+test("PATCH agent: 拨 autoMajor 只改数据, 不改接入版本, 不用重发接入语 (#166)", async () => {
   const a = setup({ setup: 1 });
   const owner = { owner: true } as Principal;
   const path = PATH_CHAT_AGENT.replace("{channel}", CH).replace("{keyId}", KEY);
   await call(a.core, owner, "PATCH", path, { autoMajor: true });
-  assert.equal(a.me().setup, 2);
+  assert.equal(a.me().setup, 1);
   assert.equal(a.me().autoMajor, true);
-  await call(a.core, owner, "PATCH", path, { autoMajor: true });
-  assert.equal(a.me().setup, 2);
+  const want = await noteSkill(a.core, new Request(BASE), a.core.chats.chat(CH)!, a.me());
+  assert.match(want, /,auto$/, "策略随 X-Aioa-Want 下发");
   const prompt = await call(a.core, owner, "GET", `${path}/prompt`);
-  assert.match(prompt.body.prompt as string, /有大更新[\s\S]*--setup 2[\s\S]*hxaioa upgrade/);
-  assert.doesNotMatch(prompt.body.prompt as string, /hxaioa login/);
+  assert.match(prompt.body.prompt as string, /重新设置[\s\S]*--setup 1[\s\S]*hxaioa update[\s\S]*大版本也一样/);
+  assert.doesNotMatch(prompt.body.prompt as string, /hxaioa login|hxaioa upgrade/);
 });
 
 test("trigger: 解析 every, 同一表达式不重写", async () => {

@@ -14,6 +14,18 @@ export const PATH_AGENT_PLAN = `${API}/chat-agent/plan`;
 export const TRIGGER_TZ_MAX = 64;
 export const PATH_MESSAGES = `${API}/messages`;
 export const SKILL_GIT_BASE = "https://raw.githubusercontent.com";
+// 官方 release (#166): 只从 GitHub 下载, 校验和也只从 GitHub 拿
+export const CLI_VERSION = "0.6.0";
+export const SKILL_REPO = "HengXin666/HX-AIOA";
+export const GITHUB_BASE = "https://github.com";
+export const GITHUB_API = "https://api.github.com";
+export const CLI_FILE = "hxaioa.mjs";
+export const SUMS_FILE = "SHA256SUMS";
+export const cliReleaseTag = (version) => `cli-v${version}`;
+export const skillReleaseTag = (id, version) => `skill-${id}-v${version}`;
+export const skillBundleName = (id) => `${id}.skill.json`;
+// 来源 server/src/constants.ts: next?update=1, 过了兼容期也给简报
+export const QUERY_UPDATE = "update";
 export const TODO_PLUGIN = "hengxin666.todo";
 export const TODO_COLL = "items";
 export const PATH_TODO_ITEMS = `${API}/pdata/${TODO_PLUGIN}/${TODO_COLL}`;

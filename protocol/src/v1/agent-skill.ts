@@ -4,11 +4,21 @@ import type { FeedTag } from "./feed-tags";
 import type { ChatView } from "./mail";
 
 // 云 Agent 的 skill 与版本 (docs/design/agent-skill.md): 知识在 Git 里装一次, 机制在命令行, 服务端只管数据
-// 版本号 "大.小": 小号变只换 skill 文本, 命令行自己从 Git 重装; 大号变 (或接入版本变) 要主人重发接入语
+// 版本号 "大.小": 更新一律由 Agent 显式运行 hxaioa update, 只装 GitHub 官方 release 并校验 sha256 (#166);
+// 大小号只决定要不要先问主人: 开关 autoMajor 作为数据随 X-Aioa-Want 下发, 关着时大版本要主人在群里同意
 
 export const CORE_SKILL = "hx-aioa";
 // 必须和 skills/hx-aioa/manifest.json 的 version 一致 (check:plugins 校验)
-export const CORE_SKILL_VERSION = "4.0";
+export const CORE_SKILL_VERSION = "5.0";
+// 接入语钉死的命令行版本: 必须与 cli/package.json, 核心 skill manifest.json 的 cli 一致 (check:plugins 校验)
+export const CLI_VERSION = "0.6.0";
+// 官方 release (#166): 命令行 cli-v<版本>/hxaioa.mjs, skill skill-<id>-v<版本>/<id>.skill.json, 各带一份 SHA256SUMS
+export const GITHUB_BASE = "https://github.com";
+export const CLI_FILE = "hxaioa.mjs";
+export const SUMS_FILE = "SHA256SUMS";
+export const cliReleaseTag = (version: string): string => `cli-v${version}`;
+export const skillReleaseTag = (id: string, version: string): string => `skill-${id}-v${version}`;
+export const skillBundleName = (id: string): string => `${id}.skill.json`;
 // 接入语里主人填任务的那一段的标题; 各端的接入提示按它指路 (#165)
 export const SETUP_TASK_MARK = "要你做的事";
 // 没写任务时那一段的占位开头, 与更新用接入语里 "保留原来任务" 的占位
@@ -21,7 +31,7 @@ export const HEADER_SKILL_WANT = "X-Aioa-Want";
 export const PATH_AGENT_NEXT = `${API_V1}/chat-agent/next`;
 export const PATH_AGENT_DONE = `${API_V1}/chat-agent/done`;
 export const PATH_AGENT_TRIGGER = `${API_V1}/chat-agent/trigger`;
-// 默认从这里拉 skill; 命令行用 HXAIOA_GIT_BASE 换掉前缀 (镜像)
+// 简报里 skill 来源的 raw 地址: 0.5 及以前的命令行从这里拉; 新命令行对官方仓库改走 release, 第三方按提交拉
 export const SKILL_GIT_BASE = "https://raw.githubusercontent.com";
 export const SKILL_REPO = "HengXin666/HX-AIOA";
 export const SKILL_REF = "main";
@@ -57,7 +67,8 @@ export type AgentBrief = {
 // GET next?brief=<本地简报版本>&start=1&memory=1: 游标之后没处理的人发消息, 简报只在版本不同时带全文
 // mentioned: 这条消息 @ 了本 Agent 或全体 (#131)
 export type AgentPending = Envelope & { mentioned?: true };
-// replan: 今天该重算定时了 (agent-plan.ts), 空闲时命令行以退出码 11 交给 Agent
+// replan: 建议今天重算定时 (agent-plan.ts), 空闲时命令行以退出码 11 交给 Agent, 宿主允许改定时才采用
+// GET next?update=1: hxaioa update 用, 大版本过了兼容期也给简报 (不给待处理消息), 好让 Agent 自己更新
 export type AgentNext = { pending: AgentPending[]; head: number; cursor: number; briefVersion: string; brief?: AgentBrief; memory?: string; replan?: true };
 // POST done 与 POST /messages 的 covers: 把这些 seq 记为已处理
 export type AgentDoneInput = { seqs: number[] };

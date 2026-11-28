@@ -132,7 +132,7 @@
       "id": "hengxin666.gh",
       "name": "GitHub 授权",
       "summary": "授权一次 GitHub, 令牌只存在服务端; 别的插件和你允许的 Agent 通过服务端操作 issue。",
-      "version": "2.1.0",
+      "version": "2.2.0",
       "icon": "github",
       "tags": [
         "GitHub",
@@ -144,7 +144,7 @@
         "id": "hengxin666.gh",
         "name": "GitHub 授权",
         "summary": "授权一次 GitHub, 令牌只存在服务端; 别的插件和你允许的 Agent 通过服务端操作 issue。",
-        "version": "2.1.0",
+        "version": "2.2.0",
         "icon": "github",
         "tags": [
           "GitHub",
@@ -161,13 +161,16 @@
         "server": true,
         "engines": {
           "aioa": "^2",
-          "android": ">=110"
+          "android": ">=110",
+          "web": ">=136"
         },
         "clients": [
-          "android"
+          "android",
+          "web"
         ],
         "builtWith": {
-          "android": 154
+          "android": 154,
+          "web": 136
         },
         "provides": {
           "service:gh.issues": "1.0.0"
@@ -180,18 +183,20 @@
         }
       },
       "clients": [
-        "android"
+        "android",
+        "web"
       ],
       "engines": {
         "aioa": "^2",
-        "android": ">=110"
+        "android": ">=110",
+        "web": ">=136"
       }
     },
     {
       "id": "hengxin666.github",
       "name": "GitHub 接入",
       "summary": "关注仓库的 PR, Issue, CI 与本人动态: webhook 实时入库, 有 GITHUB_TOKEN 时每 30 分钟回填; 云 Agent 也能用 events:read 的 key 读。",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "icon": "github",
       "tags": [
         "GitHub",
@@ -202,7 +207,7 @@
         "id": "hengxin666.github",
         "name": "GitHub 接入",
         "summary": "关注仓库的 PR, Issue, CI 与本人动态: webhook 实时入库, 有 GITHUB_TOKEN 时每 30 分钟回填; 云 Agent 也能用 events:read 的 key 读。",
-        "version": "1.1.0",
+        "version": "1.2.0",
         "icon": "github",
         "tags": [
           "GitHub",
@@ -218,13 +223,16 @@
         "server": true,
         "engines": {
           "aioa": "^2",
-          "android": ">=121"
+          "android": ">=121",
+          "web": ">=136"
         },
         "clients": [
-          "android"
+          "android",
+          "web"
         ],
         "builtWith": {
-          "android": 154
+          "android": 154,
+          "web": 136
         },
         "permissions": [
           "net:api.github.com"
@@ -233,21 +241,33 @@
           "widgets": [
             {
               "id": "hengxin666.github.card",
-              "title": "GitHub 卡"
+              "title": "GitHub 卡",
+              "clients": [
+                "android"
+              ]
             },
             {
               "id": "hengxin666.github.daily",
-              "title": "每日柱状图"
+              "title": "每日柱状图",
+              "clients": [
+                "android"
+              ]
             },
             {
               "id": "hengxin666.github.branches",
-              "title": "未合入分支"
+              "title": "未合入分支",
+              "clients": [
+                "android"
+              ]
             }
           ],
           "commands": [
             {
               "id": "hengxin666.github.sync",
-              "title": "立即同步"
+              "title": "立即同步",
+              "clients": [
+                "android"
+              ]
             }
           ]
         },
@@ -257,11 +277,13 @@
         }
       },
       "clients": [
-        "android"
+        "android",
+        "web"
       ],
       "engines": {
         "aioa": "^2",
-        "android": ">=121"
+        "android": ">=121",
+        "web": ">=136"
       }
     }
   ]

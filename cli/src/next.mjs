@@ -1,17 +1,18 @@
 // next: 一轮的入口。打印简报 (变了才有全文), 记忆 (本轮第一次), 待处理消息; 没有就用长连等人发的消息
-// 退出码: 0 有消息, 10 本次到点但窗口没满 (原样再跑), 2 idle 本轮结束, 11 idle 且今天要重算定时, 1 出错; 最后一行总是 "下一步: ..."
+// 退出码: 0 有消息, 10 本次到点但窗口没满 (原样再跑), 2 idle 本轮结束, 11 idle 且服务端建议今天重算定时, 1 出错; 最后一行总是 "下一步: ..."
+// 有可用更新时在 "下一步" 之前多一行信息 (不安装, 见 updates.mjs)
 import { formatBrief, getNext } from "./brief.mjs";
 import { loadConfig, loadState, saveRound } from "./config.mjs";
 import { block } from "./format.mjs";
 import { ApiError } from "./http.mjs";
-import { settleWant } from "./skill.mjs";
+import { updateNotice } from "./updates.mjs";
 import { watch } from "./watch.mjs";
 
 export const EXIT_GOT = 0;
 export const EXIT_AGAIN = 10;
 export const EXIT_IDLE = 2;
 export const EXIT_REPLAN = 11;
-const REPLAN_STEP = "没有待处理的消息, 但今天要重算定时: 按 skill 的 references/schedule.md 做完就结束本轮";
+const REPLAN_STEP = "没有待处理的消息, 本轮结束; 服务端建议今天重算定时 (可选: 宿主允许你改自己的定时才按 skill 的 references/schedule.md 做, 不允许就跳过)";
 const EXIT_ERROR = 1;
 const DEFAULT_TIMEOUT_S = 100;
 const SLACK_MS = 1000;
@@ -52,7 +53,7 @@ export async function next(cfg, v) {
   const cap = (num(v.timeout) ?? DEFAULT_TIMEOUT_S) * 1000;
   const out = [];
   const emit = async (code, step) => {
-    out.push(...(await settleWant(loadConfig())), `下一步: ${step}`);
+    out.push(...updateNotice(loadConfig()), `下一步: ${step}`);
     process.stdout.write(`${out.join("\n")}\n`);
     return code;
   };
@@ -102,7 +103,7 @@ export async function next(cfg, v) {
   } catch (e) {
     if (!(e instanceof ApiError)) throw e;
     out.push(`出错: ${e.message}`);
-    if (e.status === 409 && e.data?.code === EXPIRED) return emit(EXIT_ERROR, "旧版 skill 已过兼容期, 停下, 在群里告诉主人需要重新接入");
+    if (e.status === 409 && e.data?.code === EXPIRED) return emit(EXIT_ERROR, "skill 过了大版本兼容期, 本群暂停处理: 运行 hxaioa update --check 看策略, 按 skill 的 \"更新\" 一节更新后再跑 hxaioa next");
     return emit(EXIT_ERROR, `稍后原样再跑 ${nextCmd(wait)}; 一直出错就结束本轮`);
   }
 }
