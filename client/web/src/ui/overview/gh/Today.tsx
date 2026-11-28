@@ -3,9 +3,17 @@ import type {
   GithubDailyResult,
   GithubReposResult,
 } from "@hx-aioa/protocol";
+import { StatTile } from "@hx/ui/data";
 import { Button } from "@hx/ui/ui/button";
 import { Skeleton } from "@hx/ui/ui/skeleton";
-import { ChevronRight, FolderGit2 } from "lucide-react";
+import {
+  ChevronRight,
+  FolderGit2,
+  CircleX,
+  Flame,
+  GitCommitHorizontal,
+  GitPullRequest,
+} from "lucide-react";
 import { useState } from "react";
 import { href } from "../../../app/router";
 import { EXTERNAL } from "../../../core/constants";
@@ -33,6 +41,7 @@ export function Today({
   const ci = latest?.ci;
   const ciFail = rs.filter((r) => r.ci?.status === "failure").length;
   const items = act?.items ?? [];
+  const day = daily?.days ?? [];
   const s = act?.stats;
   return (
     <Panel
@@ -50,22 +59,35 @@ export function Today({
         </Button>
       }
     >
-      <div className="grid grid-cols-4 gap-3 px-1">
-        <Cell value={rs.length} label="个仓库" />
-        <Cell
-          value={daily?.openPrs ?? rs.reduce((n, r) => n + r.openPrs, 0)}
+      <div className="grid grid-cols-2 gap-3 2xl:grid-cols-4">
+        <StatTile
+          label="今天提交"
+          value={day.at(-1)?.commits ?? 0}
+          icon={<GitCommitHorizontal />}
+          color={TONE.primary}
+          values={day.map((d) => d.commits)}
+          extra="近 14 天"
+        />
+        <StatTile
           label="开放 PR"
+          value={daily?.openPrs ?? rs.reduce((n, r) => n + r.openPrs, 0)}
+          icon={<GitPullRequest />}
           color={TONE.accent}
+          values={day.map((d) => d.prOpened)}
         />
-        <Cell
-          value={daily?.streak ?? "-"}
+        <StatTile
           label="天连续提交"
+          value={daily?.streak ?? "-"}
+          icon={<Flame />}
           color={TONE.amber}
+          values={day.map((d) => (d.commits ? 1 : 0))}
         />
-        <Cell
-          value={ciFail}
+        <StatTile
           label="CI 失败"
-          color={ciFail ? TONE.danger : undefined}
+          value={ciFail}
+          icon={<CircleX />}
+          color={ciFail ? TONE.danger : TONE.muted}
+          extra={`${rs.length} 个仓库`}
         />
       </div>
       <div className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
