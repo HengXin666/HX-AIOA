@@ -1,6 +1,7 @@
 import type { Sock } from "./conn";
 import { STORAGE_AG_MOCK } from "./constants";
 import { setFactory } from "./conns";
+import { mockShell } from "./dev-mock-shell";
 import { agHub } from "./hub";
 import { putPair } from "./pairs";
 import type { Card, Instance, JsonRpc, LogItem, SessionInfo, Settings } from "./types";
@@ -111,7 +112,7 @@ class MockProbe implements Sock {
     const sid = String(f.sid ?? "");
     switch (f.t) {
       case "hello":
-        return this.emit({ t: "ready", device: f.device, host: MOCK_HOST, sessions: this.sessions, instances: this.instances, settings: this.settings });
+        return this.emit({ t: "ready", device: f.device, host: MOCK_HOST, sessions: this.sessions, instances: this.instances, settings: this.settings, caps: { git: true, term: true } });
       case "attach": {
         const all = this.logs[sid] ?? [];
         const since = typeof f.since === "number" ? f.since : 0;
@@ -231,7 +232,7 @@ class MockProbe implements Sock {
         this.emit({ t: "window", sid: p.sid, from: 1, to: 1, more: false, items: [] });
         return ok({});
       case "git/status":
-        return ok({ branch: "oa_3", files: [{ path: "client/android/Net.kt", x: " ", y: "M", add: 18, del: 2 }, { path: "client/android/TransferService.kt", x: " ", y: "M", add: 41, del: 5 }, { path: "client/android/CountingBody.kt", x: "?", y: "?", add: 64, del: 0 }] });
+        return ok({ branch: "oa_3", upstream: "origin/oa_3", ahead: 1, behind: 0, files: [{ path: "client/android/Net.kt", x: " ", y: "M", add: 18, del: 2 }, { path: "client/android/TransferService.kt", x: " ", y: "M", add: 41, del: 5 }, { path: "client/android/CountingBody.kt", x: "?", y: "?", add: 64, del: 0 }] });
       case "git/diff":
         return ok({ diff: `diff --git a/${String(p.path ?? "client/android/Net.kt")} b/${String(p.path ?? "client/android/Net.kt")}\n--- a\n+++ b\n@@ -10,3 +10,4 @@\n val body = file.asRequestBody(type)\n-client.newCall(req).execute()\n+val counted = CountingBody(body) { onProgress(it) }\n+client.newCall(req.withBody(counted)).execute()\n return ok\n` });
       case "fs/tree":
@@ -259,8 +260,15 @@ class MockProbe implements Sock {
         return ok([{ id: "0123456789abcdef", name: "Chrome · Linux (Web)", pub: {}, added: T0, last: Date.now() }]);
       case "devices/remove":
         return ok([]);
-      default:
+      default: {
+        try {
+          const r = mockShell(m, p, (f) => this.emit(f));
+          if (r !== undefined) return ok(r);
+        } catch (e) {
+          return this.emit({ t: "hx_res", id, ok: false, err: (e as Error).message });
+        }
         this.emit({ t: "hx_res", id, ok: false, err: `模拟探针不支持 ${m}` });
+      }
     }
   }
 }

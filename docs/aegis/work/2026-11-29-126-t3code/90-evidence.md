@@ -88,3 +88,28 @@
 
 ### 验证
 - `npm run typecheck` 通过; server 测试 pass 342 fail 0 (新增 `server/test/agent-tree.test.ts` 3 项); cli 测试 pass 23 fail 0; `BASE=origin/main npm run check:plugins` 通过; `npm run build -w client/web` 通过; `node --import tsx client/web/src/agentgui/tree.check.ts` 15 项通过。
+
+## 第五轮第 2 项 (2026-11-29): 探针 git 与终端, 顶栏 git 菜单与终端抽屉接通
+
+### 做了什么
+- 探针: `tools/probe-agent-git.mjs` (`git/branches`, `git/checkout`, `git/commit`, `git/push`, `git/pull`, `git/pr` 走 gh, `editor/open`), `tools/probe-agent-term.mjs` (工作台终端复用 `probe-term.mjs` PTY, 开在会话 cwd, 只回给开它的直连, 断开即关, 主机 `AIOA_SHELL=1` 才开); `git/status` 加 upstream / ahead / behind; ready 帧带 `caps` ({git, term})。
+- 协议: `protocol/src/v1/agent-gui.ts` 加 `AgCaps`, `AgTermFrame`, `AgTermExit`, git 结果类型与新 hx 方法。
+- 安装: `server/public/install.sh` 的 Agent 文件清单补上 `probe-agent-git.mjs`, `probe-agent-term.mjs` (不补的话重装后的探针 import 失败)。
+- 网页: 顶栏 Git 菜单 (提交 / 推送 / 拉取 / 建 PR / 切分支 / 在编辑器打开) 接通; Ctrl+J 终端抽屉换成 xterm.js (多标签, 拖动改高, 随主题换色, 尺寸跟随); 旧探针 (没有 caps) 显示 "重装探针" 提示; dev 模拟主机 `dev-mock-shell.ts` 模拟 git 与终端。
+- HX-UI 缺终端组件: https://github.com/HengXin666/HX-UI/issues/73 (代码注释 `Terminal.tsx` 已指向 #73)。
+
+### 用户要做的
+- 已装主机重装探针: `curl -fsSL -A hx-aioa-agent/1 https://aioa.woa.qzz.io/install.sh | sh -s -- --agent` (root 装的用 `sudo sh`)。
+- 终端还要 `AIOA_SHELL=1` (装时加 `--shell`)。
+
+### 截图 (dev `?agmock`, 页面无报错)
+- [Git 菜单 1440 暗](shots/r5-git-dark-1440.png), [Git 菜单 1440 亮](shots/r5-git-light-1440.png), [终端抽屉 1440 暗](shots/r5-term-dark-1440.png), [终端抽屉 手机 390 暗](shots/r5-term-dark-390.png)
+
+### 验证 (合入 origin/main 前)
+- `npm run typecheck`: 退出码 0 (protocol, server, web)。
+- `(cd server && npm test)`: tests 342, pass 342, fail 0。
+- `(cd cli && npm test)`: tests 23, pass 23, fail 0。
+- `node tools/e2e-agent-gui.mjs`: 79 项通过, 0 项失败。
+- `node tools/e2e-agent-gui-git.mjs`: 20 项通过, 0 项失败 (真实 git 仓库: 状态 / 领先落后, 分支切换, 提交, 推送到本地裸仓库, 拉取, 终端开 / 写 / 改尺寸 / 关, 断开即关)。
+- `BASE=origin/main npm run check:plugins`: 退出码 0。
+- `npm run build -w client/web`: 通过, gui 包 388.4 KB (gzip 127.5 KB, 多出的是 xterm.js); 600 KB 主包警告是原有的。

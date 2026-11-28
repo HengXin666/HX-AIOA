@@ -58,7 +58,9 @@ t3code Web 端有三条上报: `observability/clientTracing.ts` (OTLP 链路追�
 
 ## 3. 对等矩阵 (t3code `apps/web/src`, 2026-11-29 a2332bc1)
 
-状态: 已做 = 行为对齐; 禁用 = 界面已在, 写明缺的接口, 不假装能用; 未做 = 本端还没有。探针现有 hx 方法只有 `git/status`, `git/diff`, `fs/tree`, `fs/read`, `tool/output`, `dirs/recent` 与会话 / 实例 / 设置管理 (`protocol/src/v1/agent-gui.ts`)。
+状态: 已做 = 行为对齐; 禁用 = 界面已在, 写明缺的接口, 不假装能用; 未做 = 本端还没有。探针 hx 方法: `git/status` (带 upstream / 领先 / 落后), `git/diff`, `git/branches`, `git/checkout`, `git/commit`, `git/push`, `git/pull`, `git/pr`, `editor/open`, `term/open|write|resize|close`, `fs/tree`, `fs/read`, `tool/output`, `dirs/recent` 与会话 / 实例 / 设置管理 (`protocol/src/v1/agent-gui.ts`)。探针在 ready 帧里带 `caps` ({git, term}), 旧探针不带, 网页按钮禁用并提示重装探针。
+
+**R5 起的 git 与终端要重装探针**: 已装主机跑 `curl -fsSL -A hx-aioa-agent/1 https://aioa.woa.qzz.io/install.sh | sh -s -- --agent` (root 装的换 `sudo sh`), 会下载新增的 `probe-agent-git.mjs`, `probe-agent-term.mjs`。终端还要主机开 `AIOA_SHELL=1` (装时加 `--shell`, 或已装 env 里设好)。
 
 | 功能 | t3code 文件 | 本端 | 状态 / 缺什么 |
 | --- | --- | --- | --- |
@@ -68,14 +70,14 @@ t3code Web 端有三条上报: `observability/clientTracing.ts` (OTLP 链路追�
 | 右键菜单: 会话 / 项目 | `threadActionMenu.logic.ts`, `contextMenuFallback.ts` | `SidebarTree.tsx`, `TreeMenu.tsx` | 已做: 新会话 (同分支), 置顶, 归档, 重命名 (就地), 标为未读 / 已读, 复制 (路径, 分支, 链接, ID), 删除 (确认); 项目: 新会话, 复制路径, 置顶。t3code 的 snooze, 重新生成标题, 分享给访客, 转成项目, 自动归档设置, 按项目筛选, 项目设置本端没有对应能力, 不放 |
 | 左栏会话的分支 / worktree 徽标 | `ProjectEnvironmentBadge.tsx`, `ThreadStatusIndicators.tsx` | 会话行 +/- 改动 | 部分: 只有改动数; worktree 需探针给 `worktree` 字段 |
 | 会话顶栏 | `chat/ChatHeader.tsx`, `WorkspaceBreadcrumb.tsx` | `Session.tsx` 顶栏 | 已做 (项目 › 标题, 视图切换, 右栏) |
-| 顶栏分支与 git 操作 | `BranchToolbar*.tsx`, `chat/OpenInPicker.tsx`, `pullRequest/` | `GitActions.tsx` | 分支, 改动, 查看改动, 终端已做; 提交 / 推送 / 建 PR / 在编辑器打开禁用, 需 `git/commit`, `git/push`, `git/pr`, `editor/open` |
-| 分支选择 / 新建 worktree | `BranchPicker.tsx`, `WorktreeBaseBranchPicker.tsx` | 无 | 未做: 需 `git/branches`, `git/checkout`, `worktree/create` |
+| 顶栏分支与 git 操作 | `BranchToolbar*.tsx`, `chat/OpenInPicker.tsx`, `pullRequest/` | `GitActions.tsx` | 已做 (R5): 分支 + 领先 / 落后, 改动, 查看改动, 提交 (全部改动, 写说明), 推送 (无上游时 `-u`), 拉取 (`--ff-only`), 建 PR (`gh pr create`, 已有则打开), 在编辑器打开, 终端; 需新探针 (`caps.git`), 旧探针按钮禁用并提示重装 |
+| 分支选择 / 新建 worktree | `BranchPicker.tsx`, `WorktreeBaseBranchPicker.tsx` | `GitActions.tsx` 分支子菜单 | 部分 (R5): 切换本地 / 远端分支与从当前 HEAD 新建分支已做 (`git/branches`, `git/checkout`, 用 `git switch`, 冲突的改动由 git 拒绝并把原因回给界面); 新建 worktree 未做, 需 `worktree/create` |
 | 时间线 (活动分组, 思考, 工具) | `chat/MessagesTimeline.tsx`, `TimelineWorkGroupRows.tsx` | HX-UI `MessageList` | 已做 |
 | 输入框 (命令, @ 文件, 图片, 暂存, 草稿) | `chat/ChatComposer.tsx`, `ComposerCommandMenu.tsx` | `Composer.tsx` | 已做 |
 | 审批 | `chat/ComposerPendingApprovalActions.tsx` | `Approve.tsx` | 已做 |
 | 改动面板 | `DiffPanel*`, `chat/ChatRightPanel.tsx` | `RightPane.tsx` 改动页 | 已做 (git/status + git/diff) |
 | 文件 / 计划 右栏 | `RightPanelTabs.tsx` | `RightPane.tsx` | 已做 |
-| 终端抽屉 `mod+j` | `ThreadTerminalDrawer.tsx`, `terminal/` | `Terminal.tsx` | 禁用: 需 `term/open`, `term/write`, `term/resize` 与下行 `term` 帧 |
+| 终端抽屉 `mod+j` | `ThreadTerminalDrawer.tsx`, `terminal/` | `Terminal.tsx` | 已做 (R5): xterm.js, 多标签, 拖上沿改高 (存本机), 随主题换色, 开在会话 cwd, 尺寸跟随; 探针 `term/*` + 下行 `term` / `term_exit` 帧, 复用 `probe-term.mjs` PTY; 需新探针且主机 `AIOA_SHELL=1` (`caps.term`), 否则抽屉写明原因。HX-UI 终端组件待 HengXin666/HX-UI#73 |
 | checkpoint 回退 / 撤销一轮 | `chat/useTimelineRewind.ts` | 无 | 未做: 需探针在每轮前打快照与 `checkpoint/list`, `checkpoint/restore` |
 | 项目脚本 | `ProjectScriptsControl.tsx`, `projectScripts.ts` | 无 | 未做: 需 `scripts/list`, `scripts/run` (依赖终端) |
 | 预览面板 | `preview/` | 无 | 未做: 需端口发现与转发 |
@@ -83,4 +85,4 @@ t3code Web 端有三条上报: `observability/clientTracing.ts` (OTLP 链路追�
 | 设置 / 键位 | `settings/`, `keybindings.ts` | `Settings.tsx`, `Keys.tsx` | 部分: 键位一览已做, 自定义键位文件未做 |
 | 命令面板 | `CommandPalette*.tsx` | `Palette.tsx` | 已做 |
 
-后端要补的接口按优先级: 1 `term/*` (终端, 也是项目脚本的前提) 2 `git/commit`, `git/push` 3 `checkpoint/*` 4 `git/branches`, `git/checkout`, `worktree/create` 5 `git/pr`, `editor/open`, `usage/summary`。
+后端要补的接口按优先级 (R5 已补 `term/*`, `git/commit|push|pull|pr|branches|checkout`, `editor/open`): 1 `checkpoint/*` 与 `scripts/list|run` (下一项) 2 `worktree/create` 3 `usage/summary`。

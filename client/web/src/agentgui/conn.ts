@@ -5,6 +5,7 @@ import { agHub } from "./hub";
 import { deviceKey, sameKey, signNonce } from "./keys";
 import { getPair, rememberRoute, routeBlock, routeOrder, type Pair } from "./pairs";
 import { SessionStore } from "./session";
+import type { AgCaps } from "@hx-aioa/protocol";
 import type { AuthMethod, AuthNeed, Hello, Instance, JsonRpc, ProbeFrame, Route, SessionInfo, Settings } from "./types";
 
 // noroute: 没有路线或全被过滤; unreachable: 可试的路线连续几轮都不通 (只能审批, 慢速重试)
@@ -22,8 +23,12 @@ export type ConnSnap = {
   skipped: RouteNote[];
   // Agent 未登录 (探针报 auth_required)
   login: AuthNeed | null;
+  // 探针能力 (旧探针没有: null)
+  caps: AgCaps | null;
   version: number;
 };
+// 终端输出 (d 是 base64) 或结束 (exit 是原因)
+export type TermEvent = { tid: string; d?: string; exit?: string };
 
 // 与 WebSocket 同形的最小接口, dev 下的模拟探针也实现它
 export type Sock = { send(s: string): void; close(): void; onopen: (() => void) | null; onmessage: ((e: { data: unknown }) => void) | null; onclose: (() => void) | null; readyState: number };
@@ -37,7 +42,8 @@ const wsUrl = (http: string) => http.replace(/^http/, "ws").replace(/\/$/, "") +
 /** 一台主机唯一的连接主人: 唯一的重试者, 路线按序试, 先验主机公钥再签挑战, 断线按 seq 补帧。 */
 export class HostConn {
   readonly changed = new Emitter<void>();
-  private snap: ConnSnap = { state: "idle", route: null, sessions: [], instances: [], settings: null, err: "", stale: false, skipped: [], login: null, version: 0 };
+  private snap: ConnSnap = { state: "idle", route: null, sessions: [], instances: [], settings: null, err: "", stale: false, skipped: [], login: null, caps: null, version: 0 };
+  readonly term = new Emitter<TermEvent>();
   private fails = 0;
   private sock: Sock | null = null;
   private retry = RETRY_MIN_MS;
@@ -230,7 +236,7 @@ export class HostConn {
       diag.log({ host: this.host, kind: "drop", name: r.kind, ok: false });
       this.schedule("retry");
     };
-    this.set({ state: "ready", route: r, sessions: f.sessions ?? [], instances: f.instances ?? [], settings: f.settings ?? null, err: "", stale: false });
+    this.set({ state: "ready", route: r, sessions: f.sessions ?? [], instances: f.instances ?? [], settings: f.settings ?? null, caps: f.caps ?? null, err: "", stale: false });
     for (const sid of this.attached.keys()) this.sendAttach(sid);
   }
 
@@ -252,6 +258,10 @@ export class HostConn {
         return;
       case "stats":
         return this.session(f.sid).stats(f);
+      case "term":
+        return this.term.emit({ tid: f.tid, d: f.d });
+      case "term_exit":
+        return this.term.emit({ tid: f.tid, exit: f.reason });
       case "hx_res": {
         const w = this.hxWait.get(f.id);
         if (!w) return;

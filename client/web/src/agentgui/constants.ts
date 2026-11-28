@@ -100,5 +100,10 @@ export const CAT_THOUGHT = "thought_level";
 // 窗口宽于这个值右栏才并排停靠 (外壳侧栏 + 会话列表 + 右栏之后对话区还要留够宽), 窄一些时盖在对话上
 export const BP_RIGHT_DOCK = 1600;
 // t3code 有而探针还没有的能力: 界面先禁用, 写明要补的接口
-export const TXT_NEED_GIT_WRITE = "提交, 推送, 建 PR, 在编辑器打开需要探针新增 git/commit, git/push, git/pr, editor/open, 接上前不可用。";
-export const TXT_NEED_PTY = "探针还没有终端 (PTY) 接口, 需要新增 term/open, term/write, term/resize 与下行 term 帧, 接上后这里是可交互的终端。";
+export const TXT_NEED_GIT_WRITE = "这台主机的探针版本旧, 没有提交 / 推送 / 建 PR; 在主机上重新运行安装命令更新探针后可用。";
+export const TXT_NEED_PTY = "这台主机的探针版本旧, 没有终端; 在主机上重新运行安装命令更新探针后可用。";
+export const TXT_TERM_OFF = "主机没开终端: 在主机上用 AIOA_SHELL=1 启动探针 (与资源页终端同一个开关)。";
+// push / pull / 建 PR 要联网, 比普通 hx 请求等得久
+export const GIT_NET_TIMEOUT_MS = 130_000;
+export const STORAGE_AG_TERM_H = "aioa.ag.termH";
+export const TERM_H = { base: 260, min: 140, max: 720 };

@@ -32,7 +32,9 @@ export type JsonRpc = {
 export type LogItem = { seq: number; m: JsonRpc; at?: number };
 export type ProbeFrame =
   | { t: "challenge"; nonce: string; host: string; pub: JsonWebKey }
-  | { t: "ready"; device: string; host: string; sessions: SessionInfo[]; instances: Instance[]; settings: Settings }
+  | { t: "ready"; device: string; host: string; sessions: SessionInfo[]; instances: Instance[]; settings: Settings; caps?: { git?: boolean; term?: boolean } }
+  | { t: "term"; tid: string; d: string }
+  | { t: "term_exit"; tid: string; reason: string }
   | { t: "error"; code: string; msg: string; methods?: unknown[]; instance?: string; sid?: string }
   | { t: "acp"; sid: string; seq: number; m: JsonRpc; at?: number }
   | { t: "window"; sid: string; from: number; to: number; more: boolean; items: LogItem[] }

@@ -181,7 +181,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
             <h2 className="min-w-0 truncate font-medium text-foreground">{title}</h2>
             {running && <LiveDot tone="info" live className="ml-1" />}
           </nav>
-          <GitActions branch={info?.branch} adds={info?.adds} dels={info?.dels} narrow={narrow} terminal={term} onTerminal={() => setTerm((v) => !v)} />
+          <GitActions host={host} sid={sid} branch={info?.branch} adds={info?.adds} dels={info?.dels} narrow={narrow} terminal={term} onTerminal={() => setTerm((v) => !v)} />
           <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="shrink-0">
             <TabsList aria-label="视图" className="h-8">
               {TABS.map((t) => (
@@ -222,7 +222,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
         ) : (
           <Timeline messages={messages} loaded={s.loaded} canOlder={start > 0 || s.more} loadingOlder={s.loadingOlder} onOlder={older} onRetry={retry} footer={footer} />
         )}
-        {term && <TerminalDrawer onClose={() => setTerm(false)} />}
+        <TerminalDrawer key={`${host}/${sid}`} host={host} sid={sid} open={term} onClose={() => setTerm(false)} />
       </div>
     </AgentProvider>
   );
