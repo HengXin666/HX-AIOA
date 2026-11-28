@@ -8,6 +8,15 @@ export const STORAGE_AG_MOCK = "aioa.ag.mock";
 export const STORAGE_AG_PREFS = "aioa.ag.prefs";
 export const STORAGE_AG_DRAFTS = "aioa.ag.drafts";
 export const STORAGE_AG_NOTIFY = "aioa.ag.notify";
+export const STORAGE_AG_TREE = "aioa.ag.tree";
+// 在某个文件夹里新建会话: 建好后放进去 ([主机, 文件夹])
+export const STORAGE_AG_NEW_FOLDER = "aioa.ag.newFolder";
+// 左栏文件夹树: 连续改动合并后再存服务端; 手机长按出菜单; 拖到收起的文件夹上停一会儿自动展开
+export const TREE_SAVE_MS = 400;
+export const LONG_PRESS_MS = 500;
+export const DRAG_EXPAND_MS = 600;
+export const TXT_NO_TITLE = "未命名";
+export const TXT_NEW_FOLDER = "新文件夹";
 // 每个会话最多暂存几条草稿; 本地诊断环形缓冲条数
 export const DRAFT_MAX = 20;
 export const DIAG_MAX = 500;

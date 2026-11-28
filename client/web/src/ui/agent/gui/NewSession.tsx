@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { CREATE_SLOW_MS, CREATE_TIMEOUT_MS, TXT_CREATE_SLOW, TXT_NO_ROUTE, TXT_UNPAIRED } from "../../../agentgui/constants";
 import { useAgHub, useConn } from "../../../agentgui/hooks";
 import { allPairs } from "../../../agentgui/pairs";
+import { placeNewSession } from "../../../agentgui/tree";
 import type { SessionInfo } from "../../../agentgui/types";
 import { STORAGE_NEW_INSTANCE } from "./ModelPanel";
 import { GuideCard, useGuide } from "./Guide";
@@ -66,6 +67,7 @@ export function NewSession({ host, onHost }: { host: string; onHost: (h: string)
       if (mode.trim()) p.mode = mode.trim();
       const info = await c.c.hx<SessionInfo>("session/create", p, CREATE_TIMEOUT_MS);
       c.c.putSession(info);
+      placeNewSession(host, info.id);
       void c.c.acpRequest(info.id, "session/prompt", { prompt: [{ type: "text", text: t }] }).catch((e: Error) => toast.error(e.message));
       location.hash = sessionLink(host, info.id);
     } catch (e) {

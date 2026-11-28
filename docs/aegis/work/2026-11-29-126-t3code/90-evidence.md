@@ -64,3 +64,27 @@
 ### 还没做到的
 - 审批卡仍是自己的 `WorkPermCard`: HX-UI `ApprovalBar` 绑在单个工具调用 (`ToolViewProps`) 上, 要把 ACP `session/request_permission` 映射成工具调用的审批态才能换, 下一轮做。
 - 外壳顶栏与 Agent 会话顶栏是两条 48px, t3code 只有一条; 外壳 `TopBar` 有 `extra` 槽但 `Shell.tsx` 未开放给栏, 需与 oa_1 商量。
+
+## 第五轮 (2026-11-29): 左栏文件夹树 (一项做满)
+
+### 做了什么
+- 左栏会话区换成文件夹树 (`SidebarTree.tsx` + `SessionTree.tsx` + `TreeMenu.tsx`, 逻辑 `agentgui/tree-model.ts`, 存储 `agentgui/tree.ts`): 项目按 cwd 自动成组, 自建文件夹多级嵌套, 会话与文件夹都能拖放移动 / 排序, 文件夹能拖进文件夹; 右键 / 手机长按 / ContextMenu 键 / Shift+F10 / 行尾 ··· 同一个菜单; F2 就地改名, Del 删除 (先确认), Alt+上下 同级挪动, "移动到" 子菜单。
+- 结构存账号设置 `agTree:<主机>`: protocol `agent-tree.ts` 校验, 服务端 `config.ts` 只存规整后的值, 别的设备经 `settings` 帧同步。
+- 新会话从文件夹里开: 建好后自动挂进那个文件夹。
+- HX-UI 缺 ContextMenu 与 Tree 拖放 / 行级钩子 / 就地改名: HengXin666/HX-UI#72。
+
+### 截图 (dev `?agmock`, 页面无报错)
+- [文件夹树 1440 暗](shots/r5-tree-dark.png), [会话右键菜单 1440 暗](shots/r5-menu-dark.png), [键盘 Shift+F10 菜单](shots/r5-kbdmenu-dark.png)
+- [拖动中 (放进 "本周") 1440 暗](shots/r5-drag-dark.png), [拖动中 1440 亮](shots/r5-drag-light.png), [文件夹右键菜单 1440 亮](shots/r5-foldermenu-light.png), [删除文件夹确认](shots/r5-confirm-dark.png)
+- [手机 390 暗 左栏](shots/r5-mobile-tree.png), [手机长按菜单](shots/r5-mobile-menu.png)
+
+### 交互自测 (playwright, 真实鼠标 / 键盘 / 触摸)
+- 右键会话: 菜单 10 项 (新会话 / 置顶 / 归档 / 重命名 / 标为已读 / 移动到 / 复制 / 恢复 / 结束 / 删除)。
+- 空白处右键 -> 新建文件夹 -> 就地输入 "常用" Enter: 出现在顶层第一位。
+- 鼠标拖 "整理周报" 进 "常用", 拖项目 "HX-UI" 进 "常用": 层级 1/2/3 正确, 空项目 "notes" 隐藏。
+- Alt+下 下移一格, F2 改名后焦点回到该行, Shift+F10 打开菜单。
+- 刷新后结构不变 (本地缓存; 线上走账号设置)。
+- 触屏长按 500 ms 打开同一菜单。
+
+### 验证
+- `npm run typecheck` 通过; server 测试 pass 342 fail 0 (新增 `server/test/agent-tree.test.ts` 3 项); cli 测试 pass 23 fail 0; `BASE=origin/main npm run check:plugins` 通过; `npm run build -w client/web` 通过; `node --import tsx client/web/src/agentgui/tree.check.ts` 15 项通过。

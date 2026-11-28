@@ -69,6 +69,10 @@ class MockProbe implements Sock {
   constructor() {
     this.addSession("s1", "修头像上传进度", "idle", history("s1"));
     this.addSession("s2", "Agent GUI 原型", "idle", [{ jsonrpc: "2.0", id: 1, method: "session/prompt", params: { sessionId: "s2", prompt: [text("画一张桌面原型")] } }, upd("s2", { sessionUpdate: "agent_message_chunk", content: text("原型已放在 docs/design/agent-gui/3-desktop.svg。") }), { jsonrpc: "2.0", id: 1, result: { stopReason: "end_turn" } }]);
+    // 左栏文件夹树要看多个项目
+    this.addSession("s3", "树组件加拖放", "idle", [], "~/code/HX-UI");
+    this.addSession("s4", "探针终端 PTY", "running", []);
+    this.addSession("s5", "整理周报", "idle", [], "~/notes");
     setTimeout(() => {
       this.readyState = 1;
       this.onopen?.();
@@ -76,8 +80,8 @@ class MockProbe implements Sock {
     }, 30);
   }
 
-  private addSession(id: string, title: string, state: SessionInfo["state"], log: JsonRpc[]): void {
-    this.sessions.push({ id, instance: "claude", agent: "Claude Code", title, cwd: CWD, state, created: T0, updated: Date.now(), pending: 0, adds: 59, dels: 7, branch: "oa_3", modes: MODES, configOptions: CONFIG, ctx: 0.26 });
+  private addSession(id: string, title: string, state: SessionInfo["state"], log: JsonRpc[], cwd = CWD): void {
+    this.sessions.push({ id, instance: "claude", agent: "Claude Code", title, cwd, state, created: T0, updated: Date.now(), pending: 0, adds: 59, dels: 7, branch: "oa_3", modes: MODES, configOptions: CONFIG, ctx: 0.26 });
     this.logs[id] = [];
     this.seq[id] = 0;
     for (const m of log) this.log(id, m, T0 + this.seq[id]! * 4000);

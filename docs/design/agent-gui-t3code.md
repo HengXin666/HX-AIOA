@@ -9,9 +9,10 @@
 | 按键 -> 命令 + when 条件 (`packages/shared/src/keybindings.ts`) | 同一模型与默认键位, 只取本端有的命令 | `client/web/src/agentgui/keybindings.ts` |
 | 命令面板 `mod+k`: 会话优先, 置顶在前, 命令带快捷键 | 跨主机搜会话, 命令, 切主机; 工作台内盖过全局面板 | `ui/agent/gui/Palette.tsx` |
 | 左栏 `mod+b` 收起, 窄屏抽屉 | 收起记在本机; 窄屏 (< 720) 改抽屉, 切会话自动收 | `ui/agent/gui/index.tsx`, `layout.tsx` |
-| 会话置顶 `mod+shift+p`, 归档 (settle) `mod+shift+s`, 复制引用 `mod+shift+c` | 右键菜单与快捷键; 归档默认收起, 搜索时也搜 | `ui/agent/gui/Sidebar.tsx`, `agentgui/prefs.ts` |
+| 会话置顶 `mod+shift+p`, 归档 (settle) `mod+shift+s`, 复制引用 `mod+shift+c` | 右键菜单与快捷键; 归档默认收起, 搜索时也搜 | `ui/agent/gui/SidebarTree.tsx`, `agentgui/prefs.ts` |
 | 未读: 完成后没看过的会话加粗 + 蓝点 | 以打开会话时的 `updated` 为已读线 | 同上 |
-| 项目分组可折叠 | 按 cwd 分组, 折叠记在本机 | 同上 |
+| 项目文件夹可折叠 (`SidebarProjectFolderHeader.tsx`) | 文件夹树: 项目 (按 cwd 自动成组) + 自建文件夹多级嵌套, 折叠记在本机, 结构存账号设置多端同步, 见 1.2 | `ui/agent/gui/SidebarTree.tsx`, `SessionTree.tsx`, `agentgui/tree*.ts` |
+| 会话右键菜单 (`threadActionMenu.logic.ts`), 项目右键菜单 (`Sidebar.tsx` handleProjectFolderContextMenu) | 同样的项与顺序 (本端没有的能力不放), 外加 移动到 / 新建子文件夹 / 删除文件夹; 右键, 手机长按, ContextMenu 键 / Shift+F10, 行尾 ··· 同一个菜单 | `ui/agent/gui/SidebarTree.tsx`, `TreeMenu.tsx` |
 | 上下一个会话 `mod+shift+[` `]`, `mod+1..9` 跳第 n 个 | 按左栏顺序 (置顶在前, 跳过归档) | `ui/agent/gui/index.tsx` |
 | 草稿按会话自动保存 (composerDraftStore) | 300 ms 合并落盘, 左栏标 "草稿" | `agentgui/prefs.ts`, `Composer.tsx` |
 | 暂存 `mod+s` (promptStashStore) | 有字 = 存入, 空 = 取回最近一条, 每会话 20 条 | 同上 |
@@ -36,6 +37,16 @@
 - dev `?agmock` 套上与线上相同的外壳 (侧栏 + 顶栏), 截图能看到页面在外壳里的样子。
 - HX-UI 缺口: `COMPOSER_CHIP` 未导出, 缺文本型输入栏小控件, 已提 HengXin666/HX-UI#69; 新会话页的目录 / 模型 / 权限模式输入暂用去边框的 `Input`。
 
+## 1.2 左栏文件夹树 (R5)
+
+对照 t3code `Sidebar.tsx`, `sidebar/SidebarProjectFolderHeader.tsx`, `threadActionMenu.logic.ts`, `contextMenuFallback.ts`; t3code 只有一层项目文件夹, 主人要多级, 所以项目之外加了自建文件夹, 文件夹也能放进文件夹或项目里。
+
+- 节点: 会话 `s:<sid>`, 项目 `p:<cwd>` (有会话就自动出现, 空了不显示), 自建文件夹 `f:<随机>` (空的也显示)。同级里文件夹在会话前, 置顶的在最前, 没排过的 (新来的) 按最近活动在前, 拖过的按存下的顺序。
+- 存储: 账号设置 `agTree:<主机>` (`protocol/src/v1/agent-tree.ts` 的 `parseAgTree` 校验, 服务端 `config.ts` 只存规整后的值), 别的设备改了经 `settings` 帧推过来, 本机缓存 `aioa.ag.tree` 离线可看; 连续改动合并 400 ms 再存。指向已删文件夹或成环的挂回顶层; 拿到完整会话列表时清掉已删会话的位置。会话置顶 / 归档 / 已读与折叠仍记在本机 (同 t3code 本地 UI 状态)。
+- 拖放: 整行可拖 (HTML5 拖放, 手机不开), 会话行上半 / 下半 = 插到前 / 后, 文件夹行上 30% / 下 30% = 前 / 后, 中间 = 放进去, 停在收起的文件夹上 600 ms 自动展开; 不能拖进自己或后代。键盘: Alt+上下 在同级挪一格, 菜单 "移动到" 能挪到任意文件夹 (手机也用它)。
+- 键盘: 方向键 / Home / End / 打字跳转来自 HX-UI `Tree`; F2 就地改名 (Enter / 失焦保存, Esc 取消), Del 删除 (会话与文件夹都先确认; 删文件夹只把里面的东西挪到上一层), ContextMenu 键 / Shift+F10 打开菜单, 关菜单后焦点回到该行。
+- HX-UI 缺口: 没有 ContextMenu, Tree 没有拖放 / 行级钩子 / 就地改名, 已提 HengXin666/HX-UI#72; 先在 `SessionTree.tsx` 外面包一层补, 组件库补齐后换回。
+
 ## 2. 遥测与上报: 全部去掉, 换成本地诊断
 
 t3code Web 端有三条上报: `observability/clientTracing.ts` (OTLP 链路追踪, 每秒导出到服务端), `lib/backgroundActivityReporter.ts` (每 25 秒上报客户端活动租约), `lib/resourceTelemetryState.ts` 与设置里的遥测导出。本端一条都不搬:
@@ -52,7 +63,9 @@ t3code Web 端有三条上报: `observability/clientTracing.ts` (OTLP 链路追�
 | 功能 | t3code 文件 | 本端 | 状态 / 缺什么 |
 | --- | --- | --- | --- |
 | 外壳与侧栏同底色, 浮层抬起 | `index.css` (dark: canvas 与 sidebar 同色) | `core/constants.ts` `SHELL_INSET` | 已做 |
-| 左栏: 项目分组, 会话, 置顶, 归档, 未读 | `components/Sidebar.tsx`, `sidebar/` | `Sidebar.tsx` | 已做 |
+| 左栏: 项目分组, 会话, 置顶, 归档, 未读 | `components/Sidebar.tsx`, `sidebar/` | `Sidebar.tsx`, `SidebarTree.tsx` | 已做 (R5 改成文件夹树, 多级嵌套, 多端同步) |
+| 左栏拖放排序 / 移动 | `Sidebar.tsx` (@dnd-kit), `Sidebar.drag.browser.test.tsx` | `SessionTree.tsx` | 已做 (会话与文件夹都能拖, 文件夹能进文件夹; 手机用 "移动到") |
+| 右键菜单: 会话 / 项目 | `threadActionMenu.logic.ts`, `contextMenuFallback.ts` | `SidebarTree.tsx`, `TreeMenu.tsx` | 已做: 新会话 (同分支), 置顶, 归档, 重命名 (就地), 标为未读 / 已读, 复制 (路径, 分支, 链接, ID), 删除 (确认); 项目: 新会话, 复制路径, 置顶。t3code 的 snooze, 重新生成标题, 分享给访客, 转成项目, 自动归档设置, 按项目筛选, 项目设置本端没有对应能力, 不放 |
 | 左栏会话的分支 / worktree 徽标 | `ProjectEnvironmentBadge.tsx`, `ThreadStatusIndicators.tsx` | 会话行 +/- 改动 | 部分: 只有改动数; worktree 需探针给 `worktree` 字段 |
 | 会话顶栏 | `chat/ChatHeader.tsx`, `WorkspaceBreadcrumb.tsx` | `Session.tsx` 顶栏 | 已做 (项目 › 标题, 视图切换, 右栏) |
 | 顶栏分支与 git 操作 | `BranchToolbar*.tsx`, `chat/OpenInPicker.tsx`, `pullRequest/` | `GitActions.tsx` | 分支, 改动, 查看改动, 终端已做; 提交 / 推送 / 建 PR / 在编辑器打开禁用, 需 `git/commit`, `git/push`, `git/pr`, `editor/open` |

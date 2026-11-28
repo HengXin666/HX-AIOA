@@ -73,6 +73,9 @@ export const agPrefs = {
   markSeen: (k: string, at: number) => (prefs.seen[k] ?? 0) < at && save({ seen: { ...prefs.seen, [k]: at } }),
   unread: (k: string, updated: number) => updated > (prefs.seen[k] ?? prefs.since),
   toggleFold: (g: string) => save({ folded: toggle(prefs.folded, g) }),
+  setFold: (g: string, folded: boolean) => prefs.folded.includes(g) !== folded && save({ folded: toggle(prefs.folded, g) }),
+  // 标为未读: 看过的时间清零, 之后按 updated 算就是未读
+  markUnread: (k: string) => save({ seen: { ...prefs.seen, [k]: 0 } }),
   toggleSidebar: () => save({ sidebarOff: !prefs.sidebarOff }),
   toggleShowSettled: () => save({ showSettled: !prefs.showSettled }),
   stash: (k: string): string[] => prefs.stash[k] ?? [],

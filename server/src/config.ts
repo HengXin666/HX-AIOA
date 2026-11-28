@@ -1,4 +1,4 @@
-import { SETTING_HOME_TABS, parseHomeTabs, parseRule, parseWindow, type Rule, type Settings } from "@hx-aioa/protocol";
+import { SETTING_AG_TREE_PREFIX, SETTING_HOME_TABS, parseAgTree, parseHomeTabs, parseRule, parseWindow, type Rule, type Settings } from "@hx-aioa/protocol";
 import { randomId } from "./auth";
 import { DEFAULT_TZ, KV_RULES, KV_SETTINGS, MAX_SETTING_BYTES, MAX_SETTING_KEYS, MAX_USER_RULES } from "./constants";
 import { isValidTz } from "./rules/window";
@@ -88,6 +88,13 @@ export class Config {
         const h = parseHomeTabs(v);
         if (typeof h === "string") return `homeTabs: ${h}`;
         next[k] = h;
+        continue;
+      }
+      // Agent GUI 左栏文件夹树 (#126): 每台主机一个键, 只存规整后的值
+      if (k.startsWith(SETTING_AG_TREE_PREFIX)) {
+        const t = k.length > SETTING_AG_TREE_PREFIX.length ? parseAgTree(v) : "缺主机名";
+        if (typeof t === "string") return `${k}: ${t}`;
+        next[k] = t;
         continue;
       }
       next[k] = v;
