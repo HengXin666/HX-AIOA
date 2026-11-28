@@ -3,14 +3,13 @@ import {
   localTimeZone,
   type GithubHeatmap,
 } from "@hx-aioa/protocol";
-import { HeatCalendar } from "@hx/ui/data";
+import { HeatCalendar, StatTile } from "@hx/ui/data";
 import { Skeleton } from "@hx/ui/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
-import { Flame } from "lucide-react";
+import { Flame, CalendarDays, GitCommitHorizontal, Trophy } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../../../core/auth";
 import { Panel, TONE } from "../parts";
-import { Cell } from "./parts";
 
 const RECENT = "recent";
 const WEEK = 7;
@@ -55,6 +54,9 @@ export function Heat({
     else if (!(i === upto.length - 1 && upto[i]!.date === today)) break;
   }
   const bf = h?.backfill;
+  const weeks = Array.from({ length: Math.ceil(days.length / WEEK) }, (_, i) =>
+    days.slice(i * WEEK, (i + 1) * WEEK).reduce((n, d) => n + d.commits, 0),
+  );
   const years = first?.years ?? [];
   return (
     <Panel
@@ -82,22 +84,40 @@ export function Heat({
         )
       }
     >
-      <div className="grid grid-cols-4 gap-3 px-1">
-        <Cell value={streak} label="天连续提交" color={TONE.amber} />
-        <Cell
-          value={best ? best.commits : 0}
+      <div className="grid grid-cols-2 gap-3 2xl:grid-cols-4">
+        <StatTile
+          label="天连续提交"
+          value={streak}
+          icon={<Flame />}
+          color={TONE.amber}
+          values={days.slice(-30).map((d) => (d.commits ? 1 : 0))}
+        />
+        <StatTile
           label={
             best
               ? `最高一天 ${Number(best.date.slice(5, 7))}月${Number(best.date.slice(8))}日`
               : "最高一天"
           }
+          value={best ? best.commits : 0}
+          icon={<Trophy />}
           color={TONE.green}
+          values={days.slice(-30).map((d) => d.commits)}
         />
-        <Cell
-          value={active}
+        <StatTile
           label={year === RECENT ? "近 140 天亮了几天" : "这一年亮了几天"}
+          value={active}
+          icon={<CalendarDays />}
+          color={TONE.teal}
+          extra={`/ ${days.length}`}
         />
-        <Cell value={total} label="次提交" color={TONE.primary} />
+        <StatTile
+          label="次提交"
+          value={total}
+          icon={<GitCommitHorizontal />}
+          color={TONE.primary}
+          values={weeks}
+          extra="按周"
+        />
       </div>
       {!h ? (
         <Skeleton className="h-36 w-full" />

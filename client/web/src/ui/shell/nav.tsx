@@ -1,8 +1,13 @@
 import {
-  Bot,
+  Activity,
+  Cloud,
+  FolderGit2,
+  HardDrive,
   LayoutDashboard,
   MessageSquare,
+  Monitor,
   Server,
+  Sun,
   UserRound,
   type LucideIcon,
 } from "lucide-react";
@@ -12,8 +17,16 @@ import { nav, type AreaId } from "../../app/router";
 import { chats } from "../../core/chats";
 
 /** 子页: path 是区域下的路径段 (空数组为区域首页); owner 只给主人看 */
-export type NavSub = { label: string; path: string[]; owner?: boolean };
+/** id: 账号设置 homeTabs 里的页面 id, 与安卓一致 (#daily, CHAT, AGENT, RESOURCES, ME, #servers, #drive); 安卓没有的子页用 #hosts / #cf / #github */
+export type NavSub = {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+  path: string[];
+  owner?: boolean;
+};
 export type NavItem = {
+  id: string;
   area: AreaId;
   label: string;
   icon: LucideIcon;
@@ -24,30 +37,44 @@ export type NavItem = {
 // 主导航; 图标一律单色, 颜色只留给状态 (需要我的红点)
 export const NAV: NavItem[] = [
   {
+    id: "#daily",
     area: "overview",
     label: "总览",
     icon: LayoutDashboard,
     key: "1",
     subs: [
-      { label: "日常", path: [] },
-      { label: "服务器", path: ["server"], owner: true },
-      { label: "网盘", path: ["drive"], owner: true },
+      { id: "#daily", label: "日常", icon: Sun, path: [] },
+      {
+        id: "#servers",
+        label: "服务器",
+        icon: Server,
+        path: ["server"],
+        owner: true,
+      },
+      {
+        id: "#drive",
+        label: "网盘",
+        icon: HardDrive,
+        path: ["drive"],
+        owner: true,
+      },
     ],
   },
-  { area: "chat", label: "消息", icon: MessageSquare, key: "2" },
-  { area: "agent", label: "Agent", icon: Bot, key: "3" },
+  { id: "CHAT", area: "chat", label: "消息", icon: MessageSquare, key: "2" },
+  { id: "AGENT", area: "agent", label: "Agent", icon: Activity, key: "3" },
   {
+    id: "RESOURCES",
     area: "res",
     label: "资源",
     icon: Server,
     key: "4",
     subs: [
-      { label: "主机", path: ["hosts"] },
-      { label: "CF 额度", path: ["cf"], owner: true },
-      { label: "GitHub", path: ["gh"] },
+      { id: "#hosts", label: "主机", icon: Monitor, path: ["hosts"] },
+      { id: "#cf", label: "CF 额度", icon: Cloud, path: ["cf"], owner: true },
+      { id: "#github", label: "GitHub", icon: FolderGit2, path: ["gh"] },
     ],
   },
-  { area: "me", label: "我的", icon: UserRound, key: "5" },
+  { id: "ME", area: "me", label: "我的", icon: UserRound, key: "5" },
 ];
 
 // -1 表示有新内容但数不出条数, 只画圆点

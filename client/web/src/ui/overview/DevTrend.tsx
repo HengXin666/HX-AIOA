@@ -1,10 +1,17 @@
 import type { GithubTrendPoint, GithubTrendResult } from "@hx-aioa/protocol";
 import { Skeleton } from "@hx/ui/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
-import { LineChart } from "lucide-react";
 import { useState } from "react";
-import { MixChart, type MixSeries } from "@hx/ui/data";
-import { Feat, Panel, TONE } from "./parts";
+import { MixChart, StatTile, type MixSeries } from "@hx/ui/data";
+import {
+  CircleCheck,
+  GitCommitHorizontal,
+  GitMerge,
+  LineChart,
+  MessageSquare,
+  type LucideIcon,
+} from "lucide-react";
+import { Panel, TONE } from "./parts";
 
 type Span = "days" | "weeks";
 type Mode = "one" | "split";
@@ -83,6 +90,13 @@ const SERIES: (MixSeries & {
     of: (p) => p.prComments + p.issueComments + p.reviews,
   },
 ];
+// 走势上方的四个统计块: 合计 + 每格迷你柱
+const TILES: [string, string, string, LucideIcon][] = [
+  ["commits", "提交", TONE.primary, GitCommitHorizontal],
+  ["prMerged", "PR 合入", TONE.success, GitMerge],
+  ["issueClosed", "Issue 关闭", TONE.teal, CircleCheck],
+  ["comments", "评论", TONE.green, MessageSquare],
+];
 const GROUPS = ["提交", "PR", "Issue", "评论"];
 
 // GitHub 走势 (对照安卓 TrendCard + TrendPanel, #142 #145): 14 天 / 12 周, 合一 (双轴) / 拆分 (每类一张小图), 图例点选显隐带合计
@@ -102,7 +116,12 @@ export function Trend({
     ...Object.fromEntries(SERIES.map((s) => [s.key, s.of(p)])),
   }));
   const sum = (k: string) =>
-    rows.reduce((n, r) => n + ((r as unknown as Record<string, number>)[k] ?? 0), 0);
+    rows.reduce(
+      (n, r) => n + ((r as unknown as Record<string, number>)[k] ?? 0),
+      0,
+    );
+  const col = (k: string) =>
+    rows.map((r) => (r as unknown as Record<string, number>)[k] ?? 0);
   const notes = [
     data && data[span].received > 0
       ? `这段时间新开的 Issue / PR 共收到 ${data[span].received} 条评论`
@@ -146,19 +165,17 @@ export function Trend({
         <Skeleton className="w-full" style={{ height: H_ONE }} />
       ) : (
         <>
-          <div className="grid grid-cols-4 gap-3 px-1">
-            <Feat value={sum("commits")} label="提交" color={TONE.primary} />
-            <Feat
-              value={sum("prMerged")}
-              label="PR 合入"
-              color={TONE.success}
-            />
-            <Feat
-              value={sum("issueClosed")}
-              label="Issue 关闭"
-              color={TONE.teal}
-            />
-            <Feat value={sum("comments")} label="评论" color={TONE.green} />
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            {TILES.map(([k, label, color, Icon]) => (
+              <StatTile
+                key={k}
+                label={label}
+                value={sum(k)}
+                icon={<Icon />}
+                color={color}
+                values={col(k)}
+              />
+            ))}
           </div>
           {mode === "one" ? (
             <>
@@ -169,6 +186,8 @@ export function Trend({
                 hidden={hidden}
                 onHiddenChange={setHidden}
                 height={H_ONE}
+                highlightLast={span === "days" ? "今天" : "本周"}
+                strip="commits"
               />
               <p className="text-xs text-muted-foreground">
                 左轴 PR / Issue / 评论, 右轴提交 (刻度同色)。点图例显隐。
