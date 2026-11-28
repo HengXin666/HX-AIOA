@@ -1,5 +1,14 @@
 package com.hengxin.aioa.kit
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -40,6 +49,8 @@ data class HomeSpace(
     val pinned: Boolean = true,
     /** 插件空间对顶部标签的提示 (primary / auto / none), 内置页面为空。 */
     val tab: String? = null,
+    /** 侧栏树形 (#167): 子页, 点名字进本页, 点右边箭头展开; 顶部标签不显示子页 */
+    val children: List<HomeSpace> = emptyList(),
 )
 
 /** 侧栏里的固定入口 (消息, Agent, 资源...) 或底部工具钮。 */
@@ -98,7 +109,7 @@ fun HomeSidebar(
             links.forEach { SideRow(it.icon, it.title, it.badge, it.key == selected) { onSelect(it.key) } }
             SectionHead("空间", "编辑", onEditSpaces)
             val pinned = spaces.filter { it.pinned }
-            pinned.forEach { s -> SpaceRow(s, s.id == selected) { onSelect(s.id) } }
+            pinned.forEach { s -> SpaceTree(s, selected, onSelect) }
             val rest = spaces.size - pinned.size
             if (rest > 0) SideRow("layers", "更多空间", rest, false, muted = true) { onSelect(MORE_KEY) }
             if (recents.isNotEmpty()) {
@@ -158,23 +169,47 @@ private fun SectionHead(title: String, action: String, onAction: (() -> Unit)?) 
 }
 
 @Composable
-private fun SideRow(icon: String, title: String, badge: Int, on: Boolean, muted: Boolean = false, onClick: () -> Unit) {
+private fun SideRow(icon: String, title: String, badge: Int, on: Boolean, muted: Boolean = false, small: Boolean = false, onClick: () -> Unit) {
     val c = Aioa.colors
     val tint = if (muted) c.textSecondary else c.text
     Row(
         Modifier.fillMaxWidth().clip(ROW_SHAPE).background(if (on) c.surface else c.sidebar).pointerTap(onClick)
-            .padding(horizontal = 10.dp, vertical = 10.dp),
+            .padding(horizontal = 10.dp, vertical = if (small) 8.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(icon, tint, 19.dp)
-        Text(title, tint, 15, Modifier.weight(1f))
+        Icon(icon, tint, if (small) 16.dp else 19.dp)
+        Text(title, tint, if (small) 14 else 15, Modifier.weight(1f))
         if (badge > 0) CountChip(badge)
     }
 }
 
+// 有子页的空间: 展开状态按 id 记住; 当前选中的是它或它的子页时默认展开
 @Composable
-private fun SpaceRow(s: HomeSpace, on: Boolean, onClick: () -> Unit) {
+private fun SpaceTree(s: HomeSpace, selected: String, onSelect: (String) -> Unit) {
+    val c = Aioa.colors
+    if (s.children.isEmpty()) return SpaceRow(s, s.id == selected, { onSelect(s.id) })
+    var open by rememberSaveable(s.id) { mutableStateOf(s.id == selected || s.children.any { it.id == selected }) }
+    val turn by animateFloatAsState(if (open) 90f else 0f, tween(TREE_TURN_MS))
+    SpaceRow(s, s.id == selected, { onSelect(s.id) }) {
+        Box(Modifier.size(30.dp).clip(ROW_SHAPE).pointerTap { open = !open }, contentAlignment = Alignment.Center) {
+            Icon("chevron-right", c.textSecondary, 16.dp, Modifier.graphicsLayer { rotationZ = turn })
+        }
+    }
+    AnimatedVisibility(open) {
+        Column(Modifier.padding(start = 22.dp).drawBehind {
+            // 树的竖线
+            drawRect(c.border.copy(alpha = 0.7f), topLeft = androidx.compose.ui.geometry.Offset(0f, 4f), size = androidx.compose.ui.geometry.Size(1.dp.toPx(), size.height - 8f))
+        }.padding(start = 8.dp)) {
+            s.children.forEach { k -> SideRow(k.icon, k.title, k.badge, k.id == selected, small = true) { onSelect(k.id) } }
+        }
+    }
+}
+
+private const val TREE_TURN_MS = 180
+
+@Composable
+private fun SpaceRow(s: HomeSpace, on: Boolean, onClick: () -> Unit, trailing: (@Composable () -> Unit)? = null) {
     val c = Aioa.colors
     Row(
         Modifier.fillMaxWidth().clip(ROW_SHAPE).background(if (on) c.surface else c.sidebar).pointerTap(onClick)
@@ -192,6 +227,7 @@ private fun SpaceRow(s: HomeSpace, on: Boolean, onClick: () -> Unit) {
         }
         if (s.plugin != null) Text("插件", c.textSecondary, 11, Modifier.clip(RoundedCornerShape(5.dp)).background(c.surfaceAlt).padding(horizontal = 5.dp, vertical = 1.dp))
         if (s.badge > 0) CountChip(s.badge)
+        trailing?.invoke()
     }
 }
 

@@ -82,6 +82,24 @@ class HomeShellTest {
         }
         onRoot().captureRoboImage("build/outputs/roborazzi/todo_line.png")
     }
+
+    // #167: 侧栏收起时, 点内容里的空白 (顶栏空白处) 不能落到下面侧栏的账号头上 (以前会直接跳进 "我的")
+    @Test
+    fun 侧栏收起时_点内容空白不落到侧栏() {
+        var hit = 0
+        runDesktopComposeUiTest(400, 800) {
+            setContent {
+                AioaTheme(Appearance(dark = false)) {
+                    HomeShell(HomeShellState(), sidebar = { Box(Modifier.fillMaxSize().pointerTap { hit++ }) }) {
+                        Box(Modifier.fillMaxSize().testTag(TAG))
+                    }
+                }
+            }
+            onNodeWithTag(TAG).performTouchInput { down(Offset(120f, 30f)); up() }
+            waitForIdle()
+        }
+        assertEquals(0, hit)
+    }
 }
 
 @androidx.compose.runtime.Composable
@@ -89,4 +107,5 @@ private fun Tree(n: TodoTree, lasts: TreePath) {
     val fold = if (n.kids.isNotEmpty()) TodoFold(n.done, n.total, false) {} else null
     TodoLine(n.row, NOW, {}, {}, lasts = lasts, fold = fold, showRepo = true)
     n.kids.forEachIndexed { i, k -> Tree(k, lasts + (i == n.kids.lastIndex)) }
+
 }

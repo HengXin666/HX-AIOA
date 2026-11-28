@@ -26,12 +26,15 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@hx/ui/ui/collapsible";
-import { ChevronRight, Moon, Search, Sun } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { ChevronRight, Moon, Search, Sun, type LucideIcon } from "lucide-react";
+import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { useChats, useLinkState, useMyFace, useUser } from "../../app/hooks";
 import { href, link, useLoc, type AreaId } from "../../app/router";
 import { chats, titleOf } from "../../core/chats";
 import { UserAvatar } from "../UserAvatar";
+import { useNavIcons } from "../../core/home-tabs";
+import { IconPicker } from "./IconPicker";
+import { NavIcon } from "./NavIcon";
 import { CountBadge, NAV, useNavCounts, useNavKeys, type NavItem } from "./nav";
 
 const RECENT = 6;
@@ -43,8 +46,22 @@ const LINK_TEXT: Record<string, string> = {
 };
 
 // 电脑侧栏: HX-UI Sidebar (inset, 可收成图标栏, Ctrl+B 切换); 宽度与收起状态由组件记住
+type Edit = { id: string; title: string; fallback: LucideIcon };
+type OnEdit = (
+  id: string,
+  title: string,
+  fallback: LucideIcon,
+) => (e: MouseEvent) => void;
+
 export function AppSidebar({ area }: { area: AreaId }) {
   const counts = useNavCounts();
+  const icons = useNavIcons();
+  const [edit, setEdit] = useState<Edit | null>(null);
+  // 右键任一项换图标 (#167): 与手机共用账号设置 homeTabs.icons
+  const editOf: OnEdit = (id, title, fallback) => (e) => {
+    e.preventDefault();
+    setEdit({ id, title, fallback });
+  };
   useNavKeys();
   return (
     <Sidebar collapsible="icon" variant="inset">
@@ -62,6 +79,8 @@ export function AppSidebar({ area }: { area: AreaId }) {
                     key={n.area}
                     n={n}
                     active={n.area === area}
+                    icons={icons}
+                    onEdit={editOf}
                     badge={counts[n.area] && <CountBadge c={counts[n.area]} />}
                   />
                 ) : (
@@ -74,8 +93,9 @@ export function AppSidebar({ area }: { area: AreaId }) {
                       <a
                         href={link(n.area)}
                         aria-current={n.area === area ? "page" : undefined}
+                        onContextMenu={editOf(n.id, n.label, n.icon)}
                       >
-                        <n.icon />
+                        <NavIcon icon={icons[n.id]} fallback={n.icon} />
                         <span>{n.label}</span>
                       </a>
                     </SidebarMenuButton>
@@ -92,6 +112,15 @@ export function AppSidebar({ area }: { area: AreaId }) {
         </SidebarGroup>
         <Recent />
       </SidebarContent>
+      {edit && (
+        <IconPicker
+          id={edit.id}
+          title={edit.title}
+          current={icons[edit.id]}
+          fallback={edit.fallback}
+          onClose={() => setEdit(null)}
+        />
+      )}
       <SidebarFooter>
         <Me />
       </SidebarFooter>
@@ -106,10 +135,14 @@ function Tree({
   n,
   active,
   badge,
+  icons,
+  onEdit,
 }: {
   n: NavItem;
   active: boolean;
   badge?: ReactNode;
+  icons: Record<string, string>;
+  onEdit: OnEdit;
 }) {
   const loc = useLoc();
   const owner = useUser()?.role === "owner";
@@ -129,8 +162,12 @@ function Tree({
           isActive={active}
           tooltip={`${n.label}  Alt+${n.key}`}
         >
-          <a href={link(n.area)} aria-current={active ? "page" : undefined}>
-            <n.icon />
+          <a
+            href={link(n.area)}
+            aria-current={active ? "page" : undefined}
+            onContextMenu={onEdit(n.id, n.label, n.icon)}
+          >
+            <NavIcon icon={icons[n.id]} fallback={n.icon} />
             <span>{n.label}</span>
           </a>
         </SidebarMenuButton>
@@ -155,7 +192,13 @@ function Tree({
               return (
                 <SidebarMenuSubItem key={s.label}>
                   <SidebarMenuSubButton asChild isActive={on}>
-                    <a href={link(n.area, ...s.path)}>{s.label}</a>
+                    <a
+                      href={link(n.area, ...s.path)}
+                      onContextMenu={onEdit(s.id, s.label, s.icon)}
+                    >
+                      <NavIcon icon={icons[s.id]} fallback={s.icon} />
+                      <span>{s.label}</span>
+                    </a>
                   </SidebarMenuSubButton>
                 </SidebarMenuSubItem>
               );

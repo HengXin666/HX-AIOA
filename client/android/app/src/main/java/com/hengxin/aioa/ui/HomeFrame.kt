@@ -25,6 +25,7 @@ import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.DropMenu
 import com.hengxin.aioa.kit.HomeShell
 import com.hengxin.aioa.kit.HomeSidebar
+import com.hengxin.aioa.kit.HomeSpace
 import com.hengxin.aioa.kit.HomeTopBar
 import com.hengxin.aioa.kit.MenuEntry
 import com.hengxin.aioa.kit.SideAccount
@@ -40,6 +41,8 @@ import kotlinx.coroutines.launch
 private const val RECENTS = 5
 private const val KEY_FAV = "#fav"
 private const val KEY_GITHUB = "#github"
+// 侧栏树里 服务器 → 主机 (#167), 与 Web 的页面 id 一致
+private const val KEY_HOSTS = "#hosts"
 private const val KEY_HXOA = "#hxoa"
 private const val KEY_THEME = "#theme"
 private const val KEY_JOIN = "#join"
@@ -100,7 +103,15 @@ fun HomeFrame(
             com.hengxin.aioa.ui.drive.DriveGate.maybeProbe(context.applicationContext)
         }
     }
-    val spaces = homeTabs(chat.spaces.spaces, unread, chat.spaces.tabOrder, pins = chat.spaces.pins(), icons = chat.spaces.tabs.icons, drive = drive)
+    val icons = chat.spaces.tabs.icons
+    // 侧栏树形 (#167, 与 Web 一致): 服务器下挂 主机 / GitHub / 网盘, 子页图标同样读账号设置 homeTabs.icons
+    val resKids = listOfNotNull(
+        HomeSpace(KEY_HOSTS, "主机", icons[KEY_HOSTS] ?: "monitor"),
+        HomeSpace(KEY_GITHUB, "GitHub", icons[KEY_GITHUB] ?: "github").takeIf { chat.github.enabled },
+        HomeSpace(BOARD_DRIVE, "网盘", icons[BOARD_DRIVE] ?: "hard-drive").takeIf { drive },
+    )
+    val spaces = homeTabs(chat.spaces.spaces, unread, chat.spaces.tabOrder, pins = chat.spaces.pins(), icons = icons, drive = drive)
+        .map { if (it.id == Tab.RESOURCES.name) it.copy(children = resKids) else it }
     val selected = homeSelected(tab, chat.spaces.board, chat.spaces.spaces, drive)
     val board: (String) -> Unit = { key ->
         chat.spaces.board = key
@@ -141,6 +152,7 @@ fun HomeFrame(
             key.startsWith(RECENT_PREFIX) -> onOpenGroup(key.removePrefix(RECENT_PREFIX))
             key == KEY_FAV -> onFavorites()
             key == KEY_GITHUB -> onGithub()
+            key == KEY_HOSTS -> onTab(Tab.RESOURCES)
             // hxoa 属于 agent harness (#144): 全屏页挂在工作区页的 hxoa 分组上
             key == KEY_HXOA -> { onTab(Tab.AGENT); com.hengxin.aioa.ui.hxoa.HxoaNav.openList() }
             key == KEY_THEME -> setMode(nextMode)
@@ -177,9 +189,9 @@ fun HomeFrame(
         HomeSidebar(
             SideAccount(com.hengxin.aioa.data.Me.label, server, chat.online, avatar = myAvatar?.let { id -> { com.hengxin.aioa.ui.chat.ChatAvatar(com.hengxin.aioa.data.Me.label, id, 40.dp) } }),
             // GitHub 入口跟着 GitHub 插件 (hengxin666.github) 是否启用 (#139), 停用了不再点进空页
-            listOfNotNull(SideLink(KEY_FAV, "收藏", "star"), SideLink(KEY_GITHUB, "GitHub", "github").takeIf { chat.github.enabled },
+            // GitHub 与网盘挪进 "服务器" 的子页 (#167 树形), 这里只留收藏与 hxoa
+            listOfNotNull(SideLink(KEY_FAV, "收藏", "star"),
                 SideLink(KEY_HXOA, "hxoa", com.hengxin.aioa.ui.hxoa.HXOA_ICON).takeIf { com.hengxin.aioa.ui.hxoa.HxoaGate.on == true },
-                SideLink(BOARD_DRIVE, "网盘", "hard-drive").takeIf { drive },
             ),
             spaces,
             recents,

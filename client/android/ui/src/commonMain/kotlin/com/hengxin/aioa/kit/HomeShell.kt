@@ -1,5 +1,6 @@
 package com.hengxin.aioa.kit
 
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -151,10 +152,13 @@ fun HomeShell(
                     .offset { IntOffset(((p - 1f) * widthPx * 0.3f).roundToInt(), 0) }
                     .graphicsLayer { alpha = 0.4f + 0.6f * p },
             ) { sidebar() }
+            // 内容层挡住下面的侧栏 (#167): 内容里没有点击处理的空白 (如顶栏空白) 不登记命中, 点击会落到下面的侧栏账号头, 直接跳进我的。
+            // 挂一个只听不消费的 pointerInput, 让整块内容都算命中, 子控件的点击照常
             Box(
                 Modifier.fillMaxSize()
                     .offset { IntOffset((p * widthPx).roundToInt(), 0) }
-                    .background(c.background),
+                    .background(c.background)
+                    .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
             ) {
                 content()
                 if (p > 0f) {
