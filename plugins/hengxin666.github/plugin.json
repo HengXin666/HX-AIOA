@@ -2,27 +2,68 @@
   "id": "hengxin666.github",
   "name": "GitHub 接入",
   "summary": "关注仓库的 PR, Issue, CI 与本人动态: webhook 实时入库, 有 GITHUB_TOKEN 时每 30 分钟回填; 云 Agent 也能用 events:read 的 key 读。",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "icon": "github",
-  "tags": ["GitHub", "开发"],
+  "tags": [
+    "GitHub",
+    "开发"
+  ],
   "author": "HengXin666",
   "readme": "README.md",
   "prompt": "prompt.md",
-  "group": { "title": "GitHub" },
+  "group": {
+    "title": "GitHub"
+  },
   "api": "2",
   "server": true,
-  "engines": { "aioa": "^2", "android": ">=121" },
-  "clients": ["android"],
-  "builtWith": { "android": 154 },
-  "permissions": ["net:api.github.com"],
+  "engines": {
+    "aioa": "^2",
+    "android": ">=121",
+    "web": ">=136"
+  },
+  "clients": [
+    "android",
+    "web"
+  ],
+  "builtWith": {
+    "android": 154,
+    "web": 136
+  },
+  "permissions": [
+    "net:api.github.com"
+  ],
   "contributes": {
     "widgets": [
-      { "id": "hengxin666.github.card", "title": "GitHub 卡" },
-      { "id": "hengxin666.github.daily", "title": "每日柱状图" },
-      { "id": "hengxin666.github.branches", "title": "未合入分支" }
+      {
+        "id": "hengxin666.github.card",
+        "title": "GitHub 卡",
+        "clients": [
+          "android"
+        ]
+      },
+      {
+        "id": "hengxin666.github.daily",
+        "title": "每日柱状图",
+        "clients": [
+          "android"
+        ]
+      },
+      {
+        "id": "hengxin666.github.branches",
+        "title": "未合入分支",
+        "clients": [
+          "android"
+        ]
+      }
     ],
     "commands": [
-      { "id": "hengxin666.github.sync", "title": "立即同步" }
+      {
+        "id": "hengxin666.github.sync",
+        "title": "立即同步",
+        "clients": [
+          "android"
+        ]
+      }
     ]
   },
   "budget": {

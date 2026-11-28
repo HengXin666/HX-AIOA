@@ -2,7 +2,7 @@
   "id": "hengxin666.gh",
   "name": "GitHub 授权",
   "summary": "授权一次 GitHub, 令牌只存在服务端; 别的插件和你允许的 Agent 通过服务端操作 issue。",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "icon": "github",
   "tags": [
     "GitHub",
@@ -19,13 +19,16 @@
   "server": true,
   "engines": {
     "aioa": "^2",
-    "android": ">=110"
+    "android": ">=110",
+    "web": ">=136"
   },
   "clients": [
-    "android"
+    "android",
+    "web"
   ],
   "builtWith": {
-    "android": 154
+    "android": 154,
+    "web": 136
   },
   "provides": {
     "service:gh.issues": "1.0.0"

@@ -88,11 +88,13 @@ test("checkManifest: 严格模式要 clients 与 engines.<端>, * 不能有界�
 });
 
 test("存量官方插件都写了端声明且通过能力表", async () => {
-  for (const id of ["hengxin666.todo", "hengxin666.github", "hengxin666.gh"]) {
+  // GitHub 两个插件从 Web 136 起有管理页与看板 (#167), 卡片与命令仍只在安卓
+  const want: Record<string, string[]> = { "hengxin666.todo": ["android"], "hengxin666.github": ["android", "web"], "hengxin666.gh": ["android", "web"] };
+  for (const [id, clients] of Object.entries(want)) {
     const raw = (await import(`../../plugins/${id}/plugin.json`, { with: { type: "json" } })).default;
     const r = checkManifest(raw, { strict: true, released: () => true });
     assert.deepEqual(r.errors, [], id);
-    assert.deepEqual(r.manifest?.clients, ["android"], id);
+    assert.deepEqual(r.manifest?.clients, clients, id);
   }
 });
 
