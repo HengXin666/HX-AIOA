@@ -13,7 +13,7 @@ const TodoBoard = lazy(() =>
 export default function OverviewArea({ loc }: AreaProps) {
   if (loc.path[0] === "todo") {
     return (
-      <div className="flex h-full min-h-0 flex-col">
+      <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
         <PageHeader title="待办" back={() => nav("overview")} />
         <Suspense fallback={null}>
           <TodoBoard />
@@ -25,7 +25,7 @@ export default function OverviewArea({ loc }: AreaProps) {
     // #/overview/drive/<目录...>: 目录逐级成段, 刷新与收藏地址都能回到同一目录
     const path = `/${loc.path.slice(1).join("/")}`;
     return (
-      <div className="flex h-full min-h-0 flex-col">
+      <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
         <PageHeader title="网盘" back={() => nav("overview")} />
         <Suspense fallback={null}>
           <DriveView
