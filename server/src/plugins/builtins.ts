@@ -19,11 +19,12 @@ export function builtinRow(raw: unknown, now: number): AllowRow {
 }
 
 // 每个内置插件只迁移一次; 之后管理员撤销或主人停用都不会被改回来
-function once(store: AllowStore, id: string, want: boolean, raw: unknown, uid: string, now: number): boolean {
+// want 迁移时才算: 判断要扫库 (如有没有待办), 已迁移过就不该每次唤醒都扫 (#169)
+function once(store: AllowStore, id: string, want: () => boolean, raw: unknown, uid: string, now: number): boolean {
   const flag = FLAG_PREFIX + id;
   if (store.flag(flag)) return false;
   store.setFlag(flag);
-  if (!want || store.allows().some((r) => r.meta.id === id)) return false;
+  if (!want() || store.allows().some((r) => r.meta.id === id)) return false;
   store.putAllow(builtinRow(raw, now));
   store.setEnabled(uid, id, true, now);
   return true;
@@ -36,10 +37,10 @@ function once(store: AllowStore, id: string, want: boolean, raw: unknown, uid: s
  * - 待办 (hengxin666.todo): 没装过插件但用过待办接口 (库里有待办) 的, 放行并为主人启用, 免得升级后待办接口 404。
  */
 export function seedBuiltins(store: AllowStore, uid: string, now = Date.now(), old?: LegacyInstalls): boolean {
-  const github = once(store, GITHUB_PLUGIN, true, githubManifest, uid, now);
+  const github = once(store, GITHUB_PLUGIN, () => true, githubManifest, uid, now);
   const hadGh = !!old?.has(GH_LEGACY_ID);
-  const gh = once(store, GH_PLUGIN_ID, hadGh, ghManifest, uid, now);
+  const gh = once(store, GH_PLUGIN_ID, () => hadGh, ghManifest, uid, now);
   if (hadGh) old?.remove(GH_LEGACY_ID);
-  const todo = once(store, TODO_PLUGIN, !!old?.hasTodos?.(), todoManifest, uid, now);
+  const todo = once(store, TODO_PLUGIN, () => !!old?.hasTodos?.(), todoManifest, uid, now);
   return github || gh || todo;
 }
