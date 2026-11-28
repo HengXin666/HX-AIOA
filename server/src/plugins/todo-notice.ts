@@ -59,9 +59,9 @@ export async function postReminder(core: Core, d: Due, now = Date.now()): Promis
   await core.pipeline.fromInput(input, { source: remindSource(core, d), sourceInfo: null });
 }
 
-/** 建提醒服务并补排一次 (部署或休眠醒来后; 值没变不写库); core 在微任务里才取, 构造时还没建好。 */
+/** 建提醒服务; 唤醒时只在排程规则换版本后补排 (#169), core 在微任务里才取, 构造时还没建好。 */
 export function newRemind(core: () => Core, pdata: PDataStore, timers: Timers, storage: DurableObjectStorage): TodoRemind {
   const r = new TodoRemind(pdata, timers, storage, (d) => postReminder(core(), d), (acct) => core().kernel.isEnabled(acct, TODO_PLUGIN));
-  r.kick();
+  queueMicrotask(() => void r.wake().catch((e) => console.error("待办提醒排程失败:", e)));
   return r;
 }

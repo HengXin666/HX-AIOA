@@ -14,6 +14,7 @@ const likeOf = (q: string) => `%${q.toLowerCase().replace(/[\\%_]/g, (c) => LIKE
 
 // 只有消息还在 (没被删 / 清空) 的信才算数; ev.id 唯一索引, 联表很便宜
 const ALIVE = "JOIN ev e ON e.id = m.ev AND e.gone IS NULL";
+const KEY_RELAY_FIXED = "relay_fixed";
 
 /** 邮件索引: 一封信一行, 厂商 / 账号 / 时间都有索引, 筛选不扫 JSON。 */
 export class MailStore {
@@ -34,12 +35,16 @@ export class MailStore {
       sql.exec("ALTER TABLE mail ADD COLUMN cat TEXT");
       for (const r of sql.exec<{ ev: string; frm: string }>("SELECT ev, frm FROM mail").toArray()) sql.exec("UPDATE mail SET cat = ? WHERE ev = ?", categoryOf(r.frm), r.ev);
     }
-    // 旧版把信头 To 的中转地址 (repo@noreply.github.com) 当账号, 真实地址已无从还原, 归为未知
-    for (const r of sql.exec<{ account: string }>("SELECT DISTINCT account FROM mail").toArray()) {
-      if (isRelayAddress(r.account)) sql.exec("UPDATE mail SET account = ? WHERE account = ?", MAIL_ACCOUNT_UNKNOWN, r.account);
-    }
     // 显示偏好与转发规则: 键值 JSON, 读多写少, 内存缓存
     sql.exec("CREATE TABLE IF NOT EXISTS mail_conf (k TEXT PRIMARY KEY, v TEXT NOT NULL)");
+    // 旧版把信头 To 的中转地址 (repo@noreply.github.com) 当账号, 真实地址已无从还原, 归为未知;
+    // 新信入库前已过滤中转地址, 只需修一次, 记个标记, 不再每次唤醒扫全表 (#169)
+    if (!sql.exec("SELECT 1 FROM mail_conf WHERE k = ?", KEY_RELAY_FIXED).toArray().length) {
+      for (const r of sql.exec<{ account: string }>("SELECT DISTINCT account FROM mail").toArray()) {
+        if (isRelayAddress(r.account)) sql.exec("UPDATE mail SET account = ? WHERE account = ?", MAIL_ACCOUNT_UNKNOWN, r.account);
+      }
+      sql.exec("INSERT OR REPLACE INTO mail_conf (k, v) VALUES (?, ?)", KEY_RELAY_FIXED, "true");
+    }
     // 规则转发过的信 (按去重键): 重投时不再转, 转完删掉的也不会复活; 保留 30 天
     sql.exec("CREATE TABLE IF NOT EXISTS mail_fwd (dedupe TEXT PRIMARY KEY, ts INTEGER NOT NULL)");
     sql.exec("CREATE INDEX IF NOT EXISTS mail_ts ON mail (ts)");
