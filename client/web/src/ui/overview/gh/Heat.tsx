@@ -11,6 +11,8 @@ import { useEffect, useState } from "react";
 import { api } from "../../../core/auth";
 import { Panel, TONE } from "../parts";
 
+const CELL_MAX = 22;
+const LABEL_W = 24;
 const RECENT = "recent";
 const WEEK = 7;
 const ymd = (d: Date) =>
@@ -122,7 +124,13 @@ export function Heat({
       {!h ? (
         <Skeleton className="h-36 w-full" />
       ) : (
-        <div className="overflow-x-auto">
+        // 格子随宽度放大, 但最大 CELL_MAX px 一格 (含间距), 宽屏不会大成方砖; 居中放
+        <div
+          className="mx-auto w-full overflow-x-auto"
+          style={{
+            maxWidth: Math.ceil(days.length / WEEK) * CELL_MAX + LABEL_W,
+          }}
+        >
           <HeatCalendar
             values={Object.fromEntries(days.map((d) => [d.date, d.commits]))}
             weeks={Math.ceil(days.length / WEEK)}
