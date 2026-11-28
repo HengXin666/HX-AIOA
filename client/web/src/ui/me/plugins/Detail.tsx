@@ -17,7 +17,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { nav } from "../../../app/router";
 import * as plugins from "../../../core/plugins";
-import { Md } from "../../agent/gui/Md";
+import { Markdown } from "@hx/ui/agent";
 import { errText, Group } from "../parts";
 import { GhAuth } from "./GhAuth";
 import { FitBadge, PluginIcon } from "./parts";
@@ -307,7 +307,7 @@ export function Detail({
             className="h-[60vh] w-full rounded-md bg-white"
           />
         ) : (
-          <Md text={d.readme} />
+          <Markdown>{d.readme}</Markdown>
         )}
       </Card>
       {risky && (
