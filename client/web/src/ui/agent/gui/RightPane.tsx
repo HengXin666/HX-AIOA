@@ -1,8 +1,8 @@
 import { Button } from "@hx/ui/ui/button";
 import { Spin } from "@hx/ui/ui/spin";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@hx/ui/ui/tabs";
-import { DiffView as HxDiff, parseUnifiedDiff } from "@hx/ui/agent";
-import { ArrowLeft, ChevronRight, File, Folder, RefreshCw, X } from "lucide-react";
+import { DiffView as HxDiff, IconButton, PlanCard, parseUnifiedDiff } from "@hx/ui/agent";
+import { ArrowLeft, ChevronRight, File, Folder, FolderTree, GitCompare, ListTodo, RefreshCw, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useConn } from "../../../agentgui/hooks";
 import type { View } from "../../../agentgui/reduce";
@@ -11,7 +11,7 @@ import type { RightTab } from "./ctx";
 import { useGui } from "./ctx";
 import { AddDel } from "./Diff";
 import { basename } from "./parts";
-import { PlanList } from "./Timeline";
+import { planItems } from "../../../agentgui/toAgent";
 
 type Load<T> = { data?: T; err?: string; loading: boolean };
 
@@ -43,6 +43,8 @@ function State({ s }: { s: Load<unknown> }) {
 }
 
 const DIFF_FOLD = 400;
+// 与会话顶栏的视图切换同样子
+const TAB = "px-2.5 text-[13px]";
 // git 状态字母上色: 新增绿, 删除红, 其余黄
 function statusTone(x: string, y: string): string {
   const v = `${x}${y}`;
@@ -55,16 +57,24 @@ function statusTone(x: string, y: string): string {
 export function RightPane({ tab, setTab, path, view, onClose }: { tab: RightTab; setTab: (t: RightTab) => void; path?: string; view: View; onClose: () => void }) {
   return (
     <Tabs value={tab} onValueChange={(v) => setTab(v as RightTab)} className="flex h-full min-h-0 flex-col gap-0">
-      <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border/60 px-2">
-        <TabsList variant="line">
-          <TabsTrigger value="changes">改动</TabsTrigger>
-          <TabsTrigger value="files">文件</TabsTrigger>
-          <TabsTrigger value="plan">计划</TabsTrigger>
+      <div className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
+        <TabsList aria-label="右栏" className="h-8">
+          <TabsTrigger value="changes" className={TAB}>
+            <GitCompare className="size-3.5" />
+            改动
+          </TabsTrigger>
+          <TabsTrigger value="files" className={TAB}>
+            <FolderTree className="size-3.5" />
+            文件
+          </TabsTrigger>
+          <TabsTrigger value="plan" className={TAB}>
+            <ListTodo className="size-3.5" />
+            计划
+          </TabsTrigger>
         </TabsList>
-        <span className="flex-1" />
-        <Button size="icon-sm" variant="ghost" aria-label="收起右栏" onClick={onClose}>
+        <IconButton label="收起右栏" onClick={onClose} className="ml-auto size-8 text-muted-foreground [&_svg]:size-4">
           <X />
-        </Button>
+        </IconButton>
       </div>
       <TabsContent value="changes" className="min-h-0 flex-1 overflow-auto">
         <Changes focus={path} view={view} />
@@ -238,10 +248,10 @@ function Plans({ view }: { view: View }) {
   if (!view.plan && history.length === 0) return <p className="text-sm text-muted-foreground">这个会话还没有计划</p>;
   return (
     <div className="flex flex-col gap-3">
-      {view.plan && <PlanList entries={view.plan} />}
+      {view.plan && <PlanCard items={planItems(view.plan)} />}
       {history.length > 1 && <p className="text-xs font-medium text-muted-foreground">历史计划</p>}
       {history.slice(1).map((p) => (
-        <PlanList key={p.key} entries={p.entries} />
+        <PlanCard key={p.key} items={planItems(p.entries)} defaultCollapsed />
       ))}
     </div>
   );

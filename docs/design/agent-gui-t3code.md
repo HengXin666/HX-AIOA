@@ -22,9 +22,19 @@
 | 快捷键一览 | `mod+/` | `Keys.tsx` |
 | 会话结束的桌面通知 | 页面不在前台时: 跑完 / 等你 / 出错, 默认关, 设置里开 | `agentgui/notify.ts` |
 
-## 1.1 界面: 换成 HX-UI 的 Agent 拓展包
+## 1.1 界面: 照 HX-UI conversation 示例组合, 与外壳对齐
 
-时间线, 输入框, 工具视图, diff 都不再手写, 改用 `@hx/ui/agent` (样式在 `index.css` 引 `@hx/ui/agent.css`): `Conversation` 贴底跟随与 "回到最新", `MessageList` 的用户气泡, 活动分组 ("已处理 12 秒 · 读了 2 个文件"), 思考, 内置工具视图 (终端, 读, 编辑 diff, 搜索, 计划卡), `PromptInput` (/ 命令, @ 文件, 附件, 停止), `ComposerSelect` 权限模式, `ContextMeter`, 右栏 `DiffView`; 左栏用 `Item` / `ItemGroup` 滑动高亮。ACP 时间线到 HX-UI 消息模型的映射在 `agentgui/toAgent.ts` (按轮缓存, 没变的消息引用不变); 命令的完整输出仍是展开才向探针要 `tool/output`。
+会话页直接照文档站 `#/ui/conversation` 整页示例 (HX-UI `site/src/docs/entries/agent/conversation-page.tsx`) 的组合, 不再自己拼零件:
+
+- 顶栏 `h-12 border-b`: 项目 › 标题 (运行中带 `LiveDot`), 右边 `Tabs` 切 对话 / 轨迹 (`AgentTrajectory`) / 上下文 (`AgentContextView`), 再右是右栏开关 (`IconButton`)。
+- 会话: `AgentProvider` (带全部消息, 计划与上下文都从这里取) + `Conversation` + `MessageList` (活动分组, 思考, 内置工具视图; 终端输出展开才向探针要 `tool/output`)。
+- 输入区 (示例的 MainChat 底部原样): `PlanPanel` (dock, 默认收起) → 登录卡 / 审批卡 → 生成中的 `ComposerActivity` → `PromptInput` (toolbar: 权限 `ComposerSelect`; status: `ComposerModelMenu`) → 框下一行 分支 · 改动 …… `ComposerMeters` | `ContextLeft`。手机宽度用示例的 sheet / iconOnly / collapsible 写法。
+- 模型: `ComposerModelMenu` 的客户端 = Agent 实例 (换实例 = 开新会话), 模型与推理强度来自 ACP 配置 (强度只认 HX-UI 的档名); `mod+shift+m` 打开它。
+- 用量: 探针的上下文 / tok/s 与 ACP 的累计费用由 `agentgui/toAgent.ts` 的 `withLive` 并进最后一条助手消息, 已结束的轮按起止时间给均速; 原来手写的统计条删掉了。
+- 与外壳对齐: 会话列表宽 `w-64` 与外壳侧栏同宽, 用同一套 `SidebarMenu*` / `SidebarGroup*` / `SidebarInput` (行高, 字号, 选中底色与外壳侧栏一致), 底色与对话区同为 `bg-background`, 只用默认 `border` 分隔; 会话列表顶行, 会话顶栏, 右栏顶栏都是 `h-12 border-b`, 横线连成一条, 与外壳顶栏同高同字号。亮 / 暗与 ink 皮肤都只走令牌, 跟外壳一起切。
+- 右栏: 窗口 ≥ 1600 时并排停靠, 更窄时盖在对话上 (`BP_RIGHT_DOCK`); 计划页用 HX-UI `PlanCard`。
+- dev `?agmock` 套上与线上相同的外壳 (侧栏 + 顶栏), 截图能看到页面在外壳里的样子。
+- HX-UI 缺口: `COMPOSER_CHIP` 未导出, 缺文本型输入栏小控件, 已提 HengXin666/HX-UI#69; 新会话页的目录 / 模型 / 权限模式输入暂用去边框的 `Input`。
 
 ## 2. 遥测与上报: 全部去掉, 换成本地诊断
 

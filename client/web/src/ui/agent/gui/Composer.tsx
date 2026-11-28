@@ -1,32 +1,39 @@
 import type { AgFsEntry } from "@hx-aioa/protocol";
-import { ComposerSelect, ContextMeter, PromptInput, type PromptSuggestion } from "@hx/ui/agent";
-import { File, Folder, ShieldCheck } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ComposerActivity, ComposerMeters, ComposerSelect, ContextLeft, PromptInput, type AgentMessage, type PromptSuggestion } from "@hx/ui/agent";
+import { Button } from "@hx/ui/ui/button";
+import { File, Folder, GitBranch, ShieldCheck } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { IMAGE_MAX_BYTES, MENTION_MAX } from "../../../agentgui/constants";
 import { modePicker, pick } from "../../../agentgui/options";
 import { agDrafts, agPrefs, key } from "../../../agentgui/prefs";
 import type { View } from "../../../agentgui/reduce";
-import type { ContentBlock, SessionInfo, Stats } from "../../../agentgui/types";
+import type { ContentBlock, SessionInfo } from "../../../agentgui/types";
 import { useGui } from "./ctx";
+import { AddDel } from "./Diff";
 import { toLinks } from "./Mentions";
-import { ModelPanel } from "./ModelPanel";
+import { ModelMenu } from "./ModelPanel";
 
 type Props = {
   view: View;
   info?: SessionInfo;
-  stats: Stats | null;
+  messages: AgentMessage[];
   running: boolean;
+  startedAt?: number;
+  activity?: string;
   rejecting: boolean;
   disabled?: string;
-  modelOpen: boolean;
-  setModelOpen: (v: boolean) => void;
+  narrow: boolean;
+  top?: ReactNode;
   onSend: (blocks: ContentBlock[]) => void;
   onStop: () => void;
   onRejectSay: (text: string) => void;
+  onOpenContext: () => void;
+  onOpenTrajectory: () => void;
   draftRef?: React.MutableRefObject<((t: string) => void) | null>;
 };
 
+const MODEL_TRIGGER = '[data-slot="composer-model"]';
 const caps = (info?: SessionInfo) => ((info?.caps as { agent?: { promptCapabilities?: { image?: boolean } } } | undefined)?.agent?.promptCapabilities ?? {}) as { image?: boolean };
 
 function imageBlock(f: File): Promise<ContentBlock> {
@@ -42,9 +49,10 @@ function imageBlock(f: File): Promise<ContentBlock> {
   });
 }
 
-// 输入框: HX-UI PromptInput (/ 命令, @ 文件, 附件, 运行中变停止); 草稿按会话自动保存, mod+s 暂存, 权限模式与模型在左下
-export function Composer({ view, info, stats, running, rejecting, disabled, modelOpen, setModelOpen, onSend, onStop, onRejectSay, draftRef }: Props) {
-  const { conn, sid, host, cmd } = useGui();
+// 输入区照 HX-UI 会话示例: 生成中的活动条, PromptInput (框里: 权限 …… 模型 强度 · 发送), 框下一行 (分支 · 改动 …… 指标 | 上下文)
+export function Composer(p: Props) {
+  const { view, info, messages, running, rejecting, disabled, narrow, onSend, onStop, onRejectSay, draftRef } = p;
+  const { conn, sid, host, cmd, openRight } = useGui();
   const k = key(host, sid);
   const [text, setText] = useState(() => agDrafts.get(k));
   const box = useRef<HTMLDivElement>(null);
@@ -74,11 +82,12 @@ export function Composer({ view, info, stats, running, rejecting, disabled, mode
 
   const setMode = (v: string) => mode && void pick(conn, sid, mode, v).catch((e: Error) => toast.error(e.message));
 
-  // 快捷键发来的命令: 停止, 轮换权限模式, 暂存 / 取回 (t3code 的 composer.stash)
+  // 快捷键发来的命令: 停止, 轮换权限模式, 打开模型菜单, 暂存 / 取回 (t3code 的 composer.stash)
   useEffect(
     () =>
       cmd.on((c) => {
         if (c === "turn.stop" && running) onStop();
+        else if (c === "modelPicker.toggle") box.current?.querySelector<HTMLElement>(MODEL_TRIGGER)?.click();
         else if (c === "composer.mode" && mode && mode.choices.length > 1) {
           const i = mode.choices.findIndex((x) => x.value === mode.current);
           setMode((mode.choices[(i + 1) % mode.choices.length] as { value: string }).value);
@@ -133,11 +142,14 @@ export function Composer({ view, info, stats, running, rejecting, disabled, mode
       .catch((e: Error) => toast.error(e.message));
   };
 
-  const ctx = stats?.ctx;
+  const modes = mode?.choices.map((c) => ({ value: c.value, label: c.name, description: c.description, icon: <ShieldCheck /> })) ?? [];
+  const modeSelect = mode && <ComposerSelect label={mode.name || "权限模式"} options={modes} value={mode.current} onValueChange={setMode} sheet={narrow} iconOnly={narrow} />;
   const stashed = agPrefs.stash(k).length;
 
   return (
-    <div ref={box} className="mx-auto w-full max-w-[768px]">
+    <div ref={box} className={`mx-auto w-full max-w-3xl px-3 sm:px-4 ${narrow ? "pb-[max(0.5rem,env(safe-area-inset-bottom))]" : "pb-3"}`}>
+      {p.top}
+      {running && <ComposerActivity startedAt={p.startedAt} activity={p.activity} escHint={!narrow} onOpen={p.onOpenTrajectory} className="mb-1" />}
       <PromptInput
         value={text}
         onValueChange={edit}
@@ -147,24 +159,45 @@ export function Composer({ view, info, stats, running, rejecting, disabled, mode
         disabled={Boolean(disabled)}
         attachments={canImg}
         accept="image/*"
+        collapsible={narrow}
         commands={view.commands.map((c) => ({ value: `/${c.name}`, label: `/${c.name}`, description: c.description }))}
         mentions={mentions}
-        placeholder={disabled ?? (rejecting ? "说明为什么不行, 回车 = 拒绝并把这句话带给 Agent" : running ? "运行中, 回车会排在这一轮之后" : "说点什么, / 看命令, @ 引用文件")}
+        placeholder={disabled ?? (rejecting ? "说明为什么不行, 回车 = 拒绝并把这句话带给 Agent" : "说点什么, / 看命令, @ 引用文件")}
         busyPlaceholder="运行中, 回车会排在这一轮之后"
         className={rejecting ? "ring-1 ring-warning" : undefined}
         toolbar={
-          <>
-            {mode && <ComposerSelect label={mode.name || "权限模式"} options={mode.choices.map((c) => ({ value: c.value, label: c.name, description: c.description, icon: <ShieldCheck /> }))} value={mode.current} onValueChange={setMode} />}
-            <ModelPanel view={view} info={info} open={modelOpen} setOpen={setModelOpen} />
-          </>
+          narrow ? (
+            <>
+              <ModelMenu view={view} info={info} sheet />
+              {modeSelect}
+            </>
+          ) : (
+            modeSelect
+          )
         }
-        status={
-          <>
-            {stashed > 0 && <span className="text-xs text-muted-foreground" title="mod+s 取回">暂存 {stashed}</span>}
-            {ctx && ctx[1] > 0 && <ContextMeter used={ctx[0]} max={ctx[1]} />}
-          </>
-        }
+        status={narrow ? undefined : <ModelMenu view={view} info={info} />}
       />
+      <div data-slot="composer-footer" className="flex min-w-0 items-center gap-1 px-1 pt-1">
+        {!narrow && info?.branch && (
+          <span className="inline-flex h-7 max-w-40 min-w-0 shrink-0 items-center gap-1 px-1.5 text-[13px] text-muted-foreground [&_svg]:size-3.5" title={info.branch}>
+            <GitBranch className="shrink-0" />
+            <span className="truncate">{info.branch}</span>
+          </span>
+        )}
+        {!narrow && (info?.adds || info?.dels) ? (
+          <Button size="xs" variant="ghost" className="h-7 rounded-full px-2" onClick={() => openRight("changes")} title="打开改动 (mod+d)">
+            <AddDel add={info.adds ?? 0} del={info.dels ?? 0} />
+          </Button>
+        ) : null}
+        {stashed > 0 && (
+          <span className="shrink-0 px-1.5 text-xs text-muted-foreground" title="mod+s 取回">
+            暂存 {stashed}
+          </span>
+        )}
+        <ComposerMeters messages={messages} onOpenContext={p.onOpenContext} turnTime={!running} compact={narrow} sheet={narrow} className="ml-auto" />
+        <span aria-hidden className="h-3.5 w-px shrink-0 bg-border" />
+        <ContextLeft messages={messages} onOpenContext={p.onOpenContext} compact={narrow} sheet={narrow} />
+      </div>
     </div>
   );
 }

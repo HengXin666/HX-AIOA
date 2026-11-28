@@ -1,8 +1,10 @@
+import { SidebarInset, SidebarProvider } from "@hx/ui/ui/sidebar";
 import { Toaster } from "@hx/ui/ui/sonner";
 import { useLayout } from "../app/hooks";
 import { useLoc } from "../app/router";
 import { useEffect, useState } from "react";
 import AgentGui from "../ui/agent/gui";
+import { AppSidebar, TopBar } from "../ui/shell/Sidebar";
 import { deviceKey } from "./keys";
 import { putPair } from "./pairs";
 
@@ -14,7 +16,7 @@ async function devPair(url: string): Promise<void> {
   putPair({ host: p.host, pub: p.pub, routes: p.routes, at: Date.now() });
 }
 
-// 只在 vite dev 且地址带 ?agmock 时由 main.tsx 加载: 不登录, 直接用内存模拟主机看工作台
+// 只在 vite dev 且地址带 ?agmock 时由 main.tsx 加载: 不登录, 套上与线上相同的外壳 (侧栏 + 顶栏), 用内存模拟主机看工作台
 export default function DevHarness() {
   const loc = useLoc();
   const layout = useLayout();
@@ -24,10 +26,22 @@ export default function DevHarness() {
     if (pairUrl) void devPair(pairUrl).finally(() => setReady(true));
   }, [pairUrl]);
   if (!ready) return null;
+  const page = <AgentGui loc={loc.area === "agent" ? loc : { area: "agent", path: ["gui"] }} layout={layout} />;
+  if (layout === "narrow")
+    return (
+      <SidebarProvider className="h-full min-h-0 bg-background">
+        <Toaster />
+        {page}
+      </SidebarProvider>
+    );
   return (
-    <div className="flex h-full bg-background">
+    <SidebarProvider defaultOpen={layout === "wide"} className="h-full min-h-0">
       <Toaster />
-      <AgentGui loc={loc.area === "agent" ? loc : { area: "agent", path: ["gui"] }} layout={layout} />
-    </div>
+      <AppSidebar area="agent" />
+      <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
+        <TopBar area="agent" onSearch={() => undefined} />
+        <div className="flex min-h-0 flex-1">{page}</div>
+      </SidebarInset>
+    </SidebarProvider>
   );
 }

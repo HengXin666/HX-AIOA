@@ -6,7 +6,7 @@ import { agPrefs, key as prefKey, useAgPrefs } from "../../../agentgui/prefs";
 import { Emitter } from "../../../core/emitter";
 import { ShortcutsDialog } from "./Keys";
 import { Palette } from "./Palette";
-import { STORAGE_AG_HOST, STORAGE_AG_RIGHT } from "../../../agentgui/constants";
+import { BP_RIGHT_DOCK, STORAGE_AG_HOST, STORAGE_AG_RIGHT } from "../../../agentgui/constants";
 import { conn, knownConn, startConns } from "../../../agentgui/conns";
 import { useAgHub, useConn, useConnsVersion, useInbox, usePairs } from "../../../agentgui/hooks";
 import { allPairs } from "../../../agentgui/pairs";
@@ -17,7 +17,7 @@ import { SidebarButton, useWide } from "./layout";
 import { Inbox } from "./Inbox";
 import { NewSession } from "./NewSession";
 import { GuidePage } from "./Guide";
-import { GUIDE, guiLink, guiMode, INBOX, ModeToggle, SETTINGS, sessionLink } from "./parts";
+import { GUIDE, guiLink, guiMode, INBOX, SETTINGS, sessionLink } from "./parts";
 import { RightPane } from "./RightPane";
 import { SessionView } from "./Session";
 import { SettingsPage } from "./Settings";
@@ -96,7 +96,7 @@ function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "
   const [picked, setPicked] = useState(() => localStorage.getItem(STORAGE_AG_HOST) ?? "");
   const fallback = allPairs()[0]?.host ?? hub.hosts[0]?.subject ?? "";
   const host = routeHost ?? (picked || fallback);
-  const wide = useWide();
+  const wide = useWide(BP_RIGHT_DOCK);
   // 窄屏: 左栏改成盖在上面的抽屉, 切会话后自动收起
   const narrow = !useWide(BP_MID);
   const [sheet, setSheet] = useState(false);
@@ -191,7 +191,7 @@ function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "
           sheet && (
             <>
               <button type="button" aria-label="收起左栏" className="absolute inset-0 z-30 bg-black/40" onClick={() => setSheet(false)} />
-              <div className="absolute inset-y-0 left-0 z-40 shadow-lg">
+              <div className="absolute inset-y-0 left-0 z-40 shadow-float">
                 <Sidebar host={host} sid={sid} onHost={onHost} />
               </div>
             </>
@@ -204,17 +204,16 @@ function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "
             <SessionView key={`${host}/${sid}`} right={showRight} toggleRight={toggleRight} draft={draft} />
           ) : (
             <>
-              <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border/60 px-3">
+              <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
                 <SidebarButton />
-                <h2 className="flex-1 text-sm font-semibold text-foreground">{page === "settings" ? "设置" : page === "guide" ? "使用指引" : "新会话"}</h2>
-                <ModeToggle mode="work" />
+                <h2 className="flex-1 truncate text-sm font-medium text-foreground">{page === "settings" ? "设置" : page === "guide" ? "使用指引" : "新会话"}</h2>
               </header>
               {page === "settings" ? <SettingsPage host={host} focus={sub} /> : page === "guide" ? <GuidePage host={host} /> : <NewSession host={host} onHost={onHost} />}
             </>
           )}
         </main>
         {showRight && sid && (
-          <aside className={`flex h-full w-[400px] shrink-0 flex-col border-l border-border bg-background ${wide ? "" : "absolute inset-y-0 right-0 z-20 shadow-lg"}`}>
+          <aside className={`flex h-full w-96 max-w-full shrink-0 flex-col border-l bg-background ${wide ? "" : "absolute inset-y-0 right-0 z-20 shadow-float"}`}>
             <RightBody host={host} sid={sid} tab={rightTab} setTab={setRightTab} path={rightPath} onClose={toggleRight} />
           </aside>
         )}

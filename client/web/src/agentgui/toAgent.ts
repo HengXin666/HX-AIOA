@@ -1,6 +1,6 @@
-import type { AgentMessage, AgentPart, MessageStatus, ToolCallData, ToolStatus } from "@hx/ui/agent";
+import { planSnapshotOf, RATE_WINDOW_MS, type AgentMessage, type AgentPart, type MessageStatus, type PlanItem, type ToolCallData, type ToolStatus } from "@hx/ui/agent";
 import type { Item, Tool, Turn } from "./reduce";
-import type { ContentBlock } from "./types";
+import type { ContentBlock, PlanEntry } from "./types";
 
 // ACP 时间线 (reduce.ts 的轮与项) -> HX-UI Agent 界面的消息模型; 工具按 ACP ToolKind 映射到 HX-UI 内置视图的名字与参数
 const KIND_NAME: Record<string, string> = { read: "read", edit: "edit", delete: "delete", move: "move", search: "grep", execute: "bash", fetch: "web_fetch", think: "think" };
@@ -116,7 +116,28 @@ function turnMessages(t: Turn, cwd?: string): AgentMessage[] {
     status: statusOf(t),
     startedAt: t.start,
     endedAt: t.end,
+    // 没有逐 token 的流, 已结束的轮按整轮起止算均速
+    meter: t.end && t.start ? { firstTokenAt: t.start, lastTokenAt: t.end, samples: [], streamedTokens: 0, exact: true } : undefined,
     usage: u ? { inputTokens: (u.input ?? 0) + (u.cacheRead ?? 0) + (u.cacheWrite ?? 0), outputTokens: u.output, cachedInputTokens: u.cacheRead, cacheWriteTokens: u.cacheWrite } : undefined,
   });
   return out;
+}
+
+// ACP 计划条目 -> HX-UI 计划树 (右栏计划页用)
+export const planItems = (entries: PlanEntry[]): PlanItem[] => planSnapshotOf({ args: { todos: entries.map((e) => ({ content: e.content, status: e.status })) } }) ?? [];
+
+// 探针的实时上下文与 ACP 的累计费用并进最后一条助手消息, HX-UI 的用量条与上下文环从消息里读
+export type Live = { ctx?: readonly [number, number] | null; cost?: number; tps?: number };
+
+export function withLive(msgs: AgentMessage[], live: Live): AgentMessage[] {
+  if (!live.ctx && live.cost === undefined && !live.tps) return msgs;
+  let i = msgs.length - 1;
+  while (i >= 0 && msgs[i]?.role !== "assistant") i--;
+  const m = msgs[i];
+  if (!m) return msgs;
+  const usage = { ...m.usage, ...(live.ctx ? { contextTokens: live.ctx[0], contextWindow: live.ctx[1] } : {}), ...(live.cost !== undefined ? { cost: live.cost } : {}) };
+  // 生成中的实时速率取探针的 stats.tps, 折成滑动窗口里的一个采样
+  const now = Date.now();
+  const meter = live.tps && m.status === "streaming" ? { firstTokenAt: m.startedAt, lastTokenAt: now, samples: [{ at: now, tokens: Math.round((live.tps * RATE_WINDOW_MS) / 1000) }], streamedTokens: 0, exact: false } : m.meter;
+  return [...msgs.slice(0, i), { ...m, usage, meter }, ...msgs.slice(i + 1)];
 }
