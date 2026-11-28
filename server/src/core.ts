@@ -1,3 +1,4 @@
+import type { SqlMeter } from "./sql-meter";
 import type { Migrator } from "./files/migrate";
 import type { TranslateStore } from "./translate/store";
 import type { FileStore } from "./files/store";
@@ -75,6 +76,8 @@ export type Core = {
   checkPassword: (userId: string, password: string) => Promise<boolean>;
   // 本 DO 数据库当前大小 (字节)
   dbSize: () => number;
+  // SQL 计量 (#169), 单元测试里的假 Core 可以不给
+  meter?: SqlMeter;
 };
 
 // seen: 账号设备会话最近的活动时间 (#130), 没有账号目录时不给
@@ -84,14 +87,14 @@ export type ReqCtx = { req: Request; url: URL; params: string[]; who: Principal;
 // ROOM: 主人, 子号, key 都放行, 由处理函数按群身份再判
 export type Need = "owner" | "room" | Scope;
 export type Handler = (c: ReqCtx) => Promise<Response> | Response;
-export type Route = { method: string; re: RegExp; need: Need; handler: Handler };
+export type Route = { method: string; path: string; re: RegExp; need: Need; handler: Handler };
 export const OWNER: Need = "owner";
 export const ROOM: Need = "room";
 
 // 路径常量里的 {x} 段变成捕获组
 export function route(method: string, path: string, need: Need, handler: Handler): Route {
   const re = new RegExp(`^${path.replace(/\{[^}]+\}/g, "([^/]+)")}$`);
-  return { method, re, need, handler };
+  return { method, path, re, need, handler };
 }
 
 export function allowed(who: Principal, need: Need): boolean {

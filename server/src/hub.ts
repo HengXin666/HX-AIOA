@@ -94,21 +94,24 @@ import { agentGuiOf, isAgFrame } from "./agent-gui";
 import { Timers } from "./timers";
 import { WebPush } from "./webpush/service";
 import { WebPushStore } from "./webpush/store";
+import { SqlMeter } from "./sql-meter";
 
 // 单实例消息中枢 (多账号落地后即每用户一个), 只用休眠 API, 空闲时不计运行时长
 export class Hub extends DurableObject<Env> {
   private readonly core: Core;
   private readonly timers: Timers;
   private accounts?: Accounts;
+  readonly meter = new SqlMeter(); // #169: 读写都走计量过的存储 (meter.store), 入口由 index.ts 的 meterHub 标记
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    const sql = ctx.storage.sql;
+    const storage = this.meter.wrap(ctx.storage);
+    const sql = storage.sql;
     const every = () => this.ctx.getWebSockets();
     // 子号的连接只收群消息, 探针, 指标, 终端都看不到
     const all = () => every().filter((ws) => !attOf(ws).member);
-    const store = new EventStore(sql, (fn) => ctx.storage.transactionSync(fn));
-    const config = new Config(ctx.storage);
+    const store = new EventStore(sql, (fn) => storage.transactionSync(fn));
+    const config = new Config(storage);
     const metrics = new MetricRouter(all, sql);
     const rooms = new RoomStore(sql);
     const sockets = new Sockets(
@@ -119,13 +122,13 @@ export class Hub extends DurableObject<Env> {
       },
       (grp) => !ownerSees(this.core, grp),
     );
-    this.timers = new Timers(ctx.storage);
+    this.timers = new Timers(storage);
     const files = new FileStore(sql, env.FILES, Drive.from(env));
-    const pipeline = new Pipeline(env, ctx.storage, store, config, metrics, sockets, this.timers, files, new SenderStore(sql));
-    const spaces = new Spaces(ctx.storage);
+    const pipeline = new Pipeline(env, storage, store, config, metrics, sockets, this.timers, files, new SenderStore(sql));
+    const spaces = new Spaces(storage);
     const agents = new AgentService(new TaskStore(sql), sockets, pipeline, this.timers, spaces);
     const registry = new Registry(sql);
-    const github = new GithubService(env, sql, ctx.storage, registry);
+    const github = new GithubService(env, sql, storage, registry);
     const terms = new Terminals(all, () => env.TOKEN_SECRET || env.AUTH_TOKEN, (text, loud) => termAudit(this.core, text, loud));
     const checkPassword = async (id: string, pw: string) => verifyPassword(pw, this.acct().dir.passOf(id) ?? "");
     const users = {
@@ -141,7 +144,7 @@ export class Hub extends DurableObject<Env> {
     const webpush = new WebPush(env, new WebPushStore(sql), (d) => foregroundOn(every(), d), () => users.ownerId());
     pipeline.webpush = webpush;
     const agentGui = agentGuiOf(sql, all, (f) => sockets.toV1Clients(f), webpush, metrics);
-    this.core = { env, store, presence, registry, config, pipeline, agents, metrics, sockets, spaces, github, chats, rooms, webpush, files, migrator: new Migrator(ctx.storage, files, this.timers), ...parts, mail: new MailStore(sql), todos: new TodoStore(sql, parts.pdata, () => users.ownerId(), (fn) => ctx.storage.transactionSync(fn)), remind: newRemind(() => this.core, parts.pdata, this.timers, ctx.storage), tr: new TranslateStore(sql), gh: new GhService(env, sql), hxoa: new HxoaService(env, sql), market: new Market(env.PLUGIN_MARKET, sql, () => this.core.gh.token()), users, terms, agentGui, checkPassword, dbSize: () => sql.databaseSize };
+    this.core = { env, store, presence, registry, config, pipeline, agents, metrics, sockets, spaces, github, chats, rooms, webpush, files, migrator: new Migrator(storage, files, this.timers), ...parts, mail: new MailStore(sql), todos: new TodoStore(sql, parts.pdata, () => users.ownerId(), (fn) => storage.transactionSync(fn)), remind: newRemind(() => this.core, parts.pdata, this.timers, storage), tr: new TranslateStore(sql), gh: new GhService(env, sql), hxoa: new HxoaService(env, sql), market: new Market(env.PLUGIN_MARKET, sql, () => this.core.gh.token()), users, terms, agentGui, checkPassword, dbSize: () => sql.databaseSize, meter: this.meter };
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING_TEXT, PONG_TEXT));
   }
 
@@ -183,7 +186,7 @@ export class Hub extends DurableObject<Env> {
   // 主 Hub 才有账号目录; 子号 DO 只收主 Hub 转发来的请求
   private acct(): Accounts {
     if (!this.accounts) {
-      this.accounts = new Accounts(this.ctx.storage.sql, this.env, (u, ids) => this.kickUser(u, ids));
+      this.accounts = new Accounts(this.meter.store.sql, this.env, (u, ids) => this.kickUser(u, ids));
       this.accounts.joinRoom = (uid, code) => joinRoom(this.core, uid, code);
       this.accounts.onDelete = (uid) => {
         this.core.rooms.forget(uid);
@@ -226,8 +229,8 @@ export class Hub extends DurableObject<Env> {
         // 已关闭
       }
     }
-    await this.ctx.storage.deleteAlarm();
-    await this.ctx.storage.deleteAll();
+    await this.meter.store.deleteAlarm();
+    await this.meter.store.deleteAll();
   }
 
   private async preAuth(req: Request, url: URL): Promise<Response | Principal | undefined> {
@@ -333,7 +336,7 @@ export class Hub extends DurableObject<Env> {
 
   // RPC (cron 每 30 分钟): GitHub 回填, 待办 issue 同步, CF 额度检查合成一次 DO 请求
   async halfHourly(): Promise<GithubSyncResult | null> {
-    return halfHourly(this.core, this.ctx.storage);
+    return halfHourly(this.core, this.meter.store);
   }
 
   private mayConnect(who: Principal, role: StreamRole, device: string): boolean {
@@ -446,7 +449,7 @@ export class Hub extends DurableObject<Env> {
         if (att.device.startsWith(ANDROID_DEVICE_PREFIX)) await this.core.pipeline.onAck(frame.seq);
         return;
       case "reg":
-        if (att.role === "client") await this.ctx.storage.put(KEY_PUSH_TOKEN, frame.pushToken);
+        if (att.role === "client") await this.meter.store.put(KEY_PUSH_TOKEN, frame.pushToken);
         return;
     }
   }
@@ -482,6 +485,7 @@ export class Hub extends DurableObject<Env> {
 
   override async alarm(): Promise<void> {
     for (const name of await this.timers.takeDue(Date.now())) {
+      this.meter.relabel(`alarm ${name.split(":")[0]}`);
       try {
         await runTimer(this.core, name);
       } catch (e) {

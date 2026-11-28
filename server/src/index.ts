@@ -7,8 +7,12 @@ import { fileData } from "./files/data";
 import { driveWorker } from "./drive/worker";
 import { cleanupTempMail, MAIL_CLEANUP_CRON } from "./mail-cleanup";
 import { handleEmail } from "./mail/email";
+import { Hub } from "./hub";
+import { meterHub } from "./sql-meter";
 
-export { Hub } from "./hub";
+// #169: Hub 的每个入口都按 "入口 + 语句" 记 SQLite 行读写
+meterHub(Hub);
+export { Hub };
 
 // Worker 只做 CORS 预检与健康检查, 鉴权与路由都在 Hub 内, 便于多账号时按用户分派
 export default {
