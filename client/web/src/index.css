@@ -34,6 +34,22 @@ body {
 [data-theme="ink"] {
   --chart-1: var(--info);
 }
+/* 墨皮肤的暗色: HX-UI 原样是纯黑底 (#000), 与侧栏, 卡片断层; 改用 HX-UI 默认暗色那套带一点冷调的深灰阶 (#155),
+   主色仍是黑白, 只换中性色 */
+.dark[data-theme="ink"],
+.dark [data-theme="ink"] {
+  --background: oklch(15.5% 0.005 270);
+  --sidebar: oklch(17.5% 0.006 270);
+  --card: oklch(20% 0.006 270);
+  --popover: oklch(22% 0.007 270);
+  --muted: oklch(24% 0.007 270);
+  --secondary: oklch(26% 0.008 270);
+  --accent: oklch(27% 0.008 270);
+  --muted-foreground: oklch(72% 0.012 270);
+  --border: oklch(100% 0 0 / 0.08);
+  --input: oklch(100% 0 0 / 0.12);
+  --ring: oklch(55% 0.02 270);
+}
 .safe-bottom {
   padding-bottom: env(safe-area-inset-bottom);
 }
