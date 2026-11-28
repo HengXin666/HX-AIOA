@@ -118,7 +118,9 @@ export function agCtxBand(ctx: number | undefined): number | undefined {
 export type AgHello = { v: number; host: string; pub: JsonWebKey; nonce: string; agent: "hx-aioa-agent" };
 export type AgDirectChallenge = { t: "challenge"; nonce: string; host: string; pub: JsonWebKey };
 export type AgDirectHello = { t: "hello"; device: string; sig: string; fg?: boolean };
-export type AgDirectReady = { t: "ready"; device: string; host: string; sessions: AgSessionInfo[]; instances: AgInstance[]; settings: AgSettings };
+// caps: 探针能做什么 (旧探针不带, 客户端当作都没有): git 写操作, 终端 (主机 AIOA_SHELL=1 才有)
+export type AgCaps = { git?: boolean; term?: boolean };
+export type AgDirectReady = { t: "ready"; device: string; host: string; sessions: AgSessionInfo[]; instances: AgInstance[]; settings: AgSettings; caps?: AgCaps };
 // code=auth_required: session/create 或 session/resume 时 Agent 要求先登录; methods 是 initialize 回的 authMethods 原样,
 // instance 是要登录的实例, id 是触发它的 hx 请求 id; 选一个 methodId 调 hx agent/authenticate
 export type AgAuthMethod = { id: string; name: string; description?: string | null; [k: string]: unknown };
@@ -138,7 +140,10 @@ export type AgPermDone = { t: "perm_done"; sid: string; rid: string; by: "deskto
 export type AgSessionFrame = { t: "session"; info: AgSessionInfo };
 export type AgStats = { t: "stats"; sid: string; ctx?: [number, number]; tps?: number; est?: boolean; hit?: number; cost?: number; in?: number; out?: number; cr?: number; cw?: number; ms?: number };
 export type AgHxRes = { t: "hx_res"; id: number; ok: true; r: unknown } | { t: "hx_res"; id: number; ok: false; err: string };
-export type AgDirectServerFrame = AgDirectChallenge | AgDirectReady | AgDirectError | AgAcp | AgWindow | AgPermReq | AgPermDone | AgSessionFrame | AgStats | AgHxRes;
+// 工作台终端: term/open 拿 tid, 输出经下行 term 帧 (base64), 结束发 term_exit
+export type AgTermFrame = { t: "term"; tid: string; d: string };
+export type AgTermExit = { t: "term_exit"; tid: string; reason: string };
+export type AgDirectServerFrame = AgDirectChallenge | AgDirectReady | AgDirectError | AgAcp | AgWindow | AgPermReq | AgPermDone | AgSessionFrame | AgStats | AgHxRes | AgTermFrame | AgTermExit;
 export const AG_HX_METHODS = [
   "session/create",
   "session/close",
@@ -155,6 +160,17 @@ export const AG_HX_METHODS = [
   "devices/remove",
   "git/status",
   "git/diff",
+  "git/branches",
+  "git/checkout",
+  "git/commit",
+  "git/push",
+  "git/pull",
+  "git/pr",
+  "editor/open",
+  "term/open",
+  "term/write",
+  "term/resize",
+  "term/close",
   "fs/tree",
   "fs/read",
   "tool/output",
@@ -163,6 +179,13 @@ export const AG_HX_METHODS = [
 ] as const;
 export type AgHxMethod = (typeof AG_HX_METHODS)[number];
 export type AgGitFile = { path: string; x: string; y: string; add: number; del: number };
+// git/status: upstream 与领先 / 落后数 (新探针才带)
+export type AgGitStatus = { branch?: string; upstream?: string; ahead?: number; behind?: number; files: AgGitFile[] };
+export type AgGitBranch = { name: string; current: boolean; remote: boolean; upstream?: string; at: number };
+export type AgGitBranches = { current?: string; branches: AgGitBranch[] };
+export type AgGitCommitResult = { sha: string; subject: string };
+export type AgGitPushResult = { branch: string; upstream: string; log: string };
+export type AgGitPrResult = { url: string; existing: boolean };
 export type AgFsEntry = { name: string; dir: boolean; size: number };
 // hx agent/authenticate: 在等登录的那个 Agent 进程上调 ACP authenticate, 成功后重试原来的 session/new (或恢复)
 export type AgAuthenticateParams = { instance: string; methodId: string };

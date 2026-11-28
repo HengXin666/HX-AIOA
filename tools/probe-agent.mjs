@@ -9,6 +9,7 @@ import { startServer } from "./probe-agent-ws.mjs";
 import { Session, AuthRequired } from "./probe-agent-session.mjs";
 import { AcpProc } from "./probe-agent-acp.mjs";
 import { handleHx } from "./probe-agent-api.mjs";
+import { createAgentTerms } from "./probe-agent-term.mjs";
 import {
   AGENT_V, AGENT_NAME, DEFAULT_LISTEN, BATCH_MS, STATS_MS, INDEX_MERGE_MS, INDEX_MAX_WAIT_MS, CTX_BANDS, SAVE_MS, HELLO_TIMEOUT_MS, INDEX_MAX, ST,
   BY_HUB, BY_DESKTOP, BY_AGENT, PUSH_NONE, PUSH_NORMAL, AUTH_REQUIRED, AUTH_WAIT_MS, AUTH_TIMEOUT_MS, INIT_TIMEOUT_MS, M, CLIENT_INFO,
@@ -42,8 +43,9 @@ function lanIp() {
   return Object.values(os.networkInterfaces()).flat().find((i) => i && !i.internal && i.family === "IPv4")?.address;
 }
 
-export async function createAgent({ send, subject, listen = process.env.AIOA_AGENT_LISTEN || DEFAULT_LISTEN, home, deflate = process.env.AIOA_AGENT_DEFLATE !== "0", indexMergeMs = INDEX_MERGE_MS }) {
+export async function createAgent({ send, subject, listen = process.env.AIOA_AGENT_LISTEN || DEFAULT_LISTEN, home, deflate = process.env.AIOA_AGENT_DEFLATE !== "0", indexMergeMs = INDEX_MERGE_MS, shell = process.env.AIOA_SHELL === "1" }) {
   const store = openStore(home);
+  const terms = createAgentTerms({ enabled: shell });
   const sessions = new Map();
   const conns = new Set();
   const timers = { index: null, save: null, calib: null };
@@ -288,6 +290,7 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
     store,
     sessions,
     conns,
+    terms,
     sess,
     instance,
     createSession,
@@ -364,6 +367,7 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
       clearTimeout(kill);
       clearTimeout(conn.timer);
       conns.delete(conn);
+      terms.drop(conn);
     });
     ws.on("message", (text) => {
       let frames;
@@ -402,7 +406,7 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
     dev.last = Date.now();
     store.save("devices");
     const list = [...sessions.values()].map((s) => publicInfo(s.info)).sort((a, b) => b.updated - a.updated);
-    conn.push({ t: "ready", device: dev.id, host: subject, sessions: list, instances: store.instances, settings: store.settings });
+    conn.push({ t: "ready", device: dev.id, host: subject, sessions: list, instances: store.instances, settings: store.settings, caps: { git: true, term: terms.enabled } });
     return true;
   }
 

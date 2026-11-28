@@ -52,12 +52,14 @@ export async function gitStatus(cwd) {
   const out = await git(cwd, ["status", "--porcelain=v1", "-b", Z]);
   const parts = out.split(NUL);
   let branch;
+  let track = {};
   const files = [];
   for (let i = 0; i < parts.length; i++) {
     const p = parts[i];
     if (!p) continue;
     if (p.startsWith("## ")) {
       branch = p.slice(3).split("...")[0];
+      track = tracking(p);
       continue;
     }
     const f = { path: p.slice(3), x: p[0], y: p[1], add: 0, del: 0 };
@@ -68,7 +70,15 @@ export async function gitStatus(cwd) {
   numstat(await git(cwd, [DIFF, "--numstat", Z]).catch(() => ""), stat);
   numstat(await git(cwd, [DIFF, CACHED, "--numstat", Z]).catch(() => ""), stat);
   for (const f of files) Object.assign(f, stat.get(f.path) ?? {});
-  return { branch, files };
+  return { branch, ...track, files };
+}
+
+// "## main...origin/main [ahead 1, behind 2]": 上游与领先 / 落后的提交数 (t3code 用它决定推送 / 拉取能不能点)
+function tracking(head) {
+  const m = /^## (\S+?)(?:\.\.\.(\S+))?(?: \[(.*)\])?$/.exec(head);
+  const ahead = Number(/ahead (\d+)/.exec(m?.[3] ?? "")?.[1] ?? 0);
+  const behind = Number(/behind (\d+)/.exec(m?.[3] ?? "")?.[1] ?? 0);
+  return { ...(m?.[2] ? { upstream: m[2] } : {}), ahead, behind };
 }
 
 export async function gitDiff(cwd, p = {}) {

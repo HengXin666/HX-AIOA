@@ -1,5 +1,6 @@
-// 直连的 hx 方法: 会话, 回放翻页, 实例, 设置, 设备, git, 文件
+// 直连的 hx 方法: 会话, 回放翻页, 实例, 设置, 设备, git (读写), 文件, 终端
 import { gitStatus, gitDiff, fsTree, fsRead } from "./probe-agent-hx.mjs";
+import { editorOpen, gitBranches, gitCheckout, gitCommit, gitPr, gitPull, gitPush } from "./probe-agent-git.mjs";
 import { INSTANCE_KINDS, WATCH_PUSH, RECENT_DIRS, PRESETS, ST, AUTH_REQUIRED } from "./probe-agent-const.mjs";
 
 const ID_RE = /^[\w.-]{1,40}$/;
@@ -105,6 +106,28 @@ async function run(ctx, conn, m, p) {
     }
     case "git/diff":
       return gitDiff(ctx.sess(p.sid).info.cwd, p);
+    case "git/branches":
+      return gitBranches(ctx.sess(p.sid).info.cwd);
+    case "git/checkout":
+      return gitCheckout(ctx.sess(p.sid).info.cwd, p);
+    case "git/commit":
+      return gitCommit(ctx.sess(p.sid).info.cwd, p);
+    case "git/push":
+      return gitPush(ctx.sess(p.sid).info.cwd);
+    case "git/pull":
+      return gitPull(ctx.sess(p.sid).info.cwd);
+    case "git/pr":
+      return gitPr(ctx.sess(p.sid).info.cwd, p);
+    case "editor/open":
+      return editorOpen(ctx.sess(p.sid).info.cwd);
+    case "term/open":
+      return ctx.terms.open(conn, ctx.sess(p.sid).info.cwd, p);
+    case "term/write":
+      return ctx.terms.write(conn, p);
+    case "term/resize":
+      return ctx.terms.resize(conn, p);
+    case "term/close":
+      return ctx.terms.close(conn, p);
     case "fs/tree":
       return fsTree(ctx.sess(p.sid).info.cwd, p.path);
     case "fs/read":

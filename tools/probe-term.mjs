@@ -72,7 +72,7 @@ export function createTerminals(send) {
   function open(f) {
     if (sessions.size >= MAX_SESSIONS) return send({ t: "term_close", sid: f.sid, reason: "会话已满" });
     const child = spawn("python3", ["-c", PTY_PY, String(f.cols), String(f.rows)], {
-      cwd: os.homedir(),
+      cwd: f.cwd ?? os.homedir(),
       env: { ...process.env, TERM: TERM_NAME, AIOA_TOKEN: "" },
       stdio: ["pipe", "pipe", "ignore", "pipe"],
     });
