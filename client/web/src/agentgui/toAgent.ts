@@ -38,12 +38,16 @@ function argsOf(t: Tool, cwd?: string): Record<string, unknown> {
   }
 }
 
+// Claude Code 派子智能体的工具 (Agent / Task) 用 HX-UI 的子智能体视图, 子工具嵌进它的 children
+const SUBAGENT_TOOLS = new Set(["Agent", "Task"]);
+const HANDBACK = "SubagentHandback";
+
 export function toolCall(t: Tool, cwd?: string): ToolCallData {
   const out = textsOf(t);
   const status = STATUS[t.status] ?? "running";
   return {
     id: t.id,
-    name: KIND_NAME[t.kind] ?? (t.title || "tool"),
+    name: t.name && SUBAGENT_TOOLS.has(t.name) ? "agent" : (KIND_NAME[t.kind] ?? (t.title || "tool")),
     status,
     args: argsOf(t, cwd),
     output: t.kind === "execute" ? out || undefined : undefined,
@@ -108,10 +112,18 @@ function turnMessages(t: Turn, cwd?: string): AgentMessage[] {
   const last = t.items.length - 1;
   // upTo[i] = 前 i 项折成了几个部件, 采样按它切出 "这次请求时" 的构成
   const upTo: number[] = [0];
-  const parts = t.items.flatMap((it, i) => {
-    const p = itemPart(it, cwd, t.running && i === last) ?? [];
-    upTo.push((upTo[i] ?? 0) + (Array.isArray(p) ? p.length : 1));
-    return p;
+  const parts: AgentPart[] = [];
+  const calls = new Map<string, ToolCallData>();
+  t.items.forEach((it, i) => {
+    const p = itemPart(it, cwd, t.running && i === last);
+    const parent = it.t === "tool" && it.tool.parent ? calls.get(it.tool.parent) : undefined;
+    if (p?.type === "tool") calls.set(p.call.id, p.call);
+    // 子智能体交回的结果显示成一段文字: 父调用在这一轮就进它的时间线, 后台子智能体在后面的轮交回时单独一段
+    const msg = it.t === "tool" && it.tool.name === HANDBACK ? str(obj(it.tool.rawInput).message) : undefined;
+    const q: AgentPart | null = msg && p ? { type: "text", id: p.id, text: parent ? msg : `子 Agent 交回:\n\n${msg}` } : p;
+    if (q && parent) parent.children = [...(parent.children ?? []), q];
+    else if (q) parts.push(q);
+    upTo.push(parts.length);
   });
   const contextSamples = t.ctx?.map((s) => ({ at: s.at, tokens: s.tokens, parts: upTo[s.items] ?? parts.length }));
   if (parts.length === 0 && !t.running) return out;
