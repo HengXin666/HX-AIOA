@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   MessageSquare,
   Monitor,
+  Puzzle,
   Server,
   Sun,
   UserRound,
@@ -74,7 +75,16 @@ export const NAV: NavItem[] = [
       { id: "#github", label: "GitHub", icon: FolderGit2, path: ["gh"] },
     ],
   },
-  { id: "ME", area: "me", label: "我的", icon: UserRound, key: "5" },
+  // 插件 (#167): 子项是插件空间, 运行时由侧栏填入 (与安卓 "空间" 一级页对齐)
+  {
+    id: "#plugins",
+    area: "plugins",
+    label: "插件",
+    icon: Puzzle,
+    key: "5",
+    subs: [],
+  },
+  { id: "ME", area: "me", label: "我的", icon: UserRound, key: "6" },
 ];
 
 // -1 表示有新内容但数不出条数, 只画圆点
@@ -102,7 +112,7 @@ export function useNavCounts(): Counts {
   return counts;
 }
 
-// Alt+1..5 切栏
+// Alt+1..6 切栏
 export function useNavKeys(): void {
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
