@@ -6,14 +6,14 @@
 
 | 扩展点 | 基数 | run (谁执行) | 必填 | 各端支持 (能力表) |
 |---|---|---|---|---|
-| `commands` | multiple | client | `title`; `run` 可选 (不写是客户端手写命令) | 安卓 166, Web 183; 另有安卓手写页 `native` (GitHub 接入 121) |
+| `commands` | multiple | client | `title`; `run` 可选 (不写是客户端手写命令) | 安卓 167, Web 185; 另有安卓手写页 `native` (GitHub 接入 121) |
 | `widgets` | multiple | client | 带 `panel` 时 panel 要过工作台校验 | 带 panel: 按工作台与组件类型算; 不带 panel: 按扩展点算, 现在只有 `native` |
-| `settings` | layered | data | `title`; `type` 缺省 string | 安卓 166, Web 183 |
+| `settings` | layered | data | `title`; `type` 缺省 string | 安卓 167, Web 185 |
 | `collections` | multiple (插件内唯一) | data | 短名 id | 服务端执行, 与端无关 |
 | `push.route` | pipeline | server | `writes` | 与端无关 |
 | `message.beforeSend` | pipeline | server | `writes` | 与端无关 |
-| `core.theme.base` | single | client | `core.replace` | 安卓 125, Web 183 |
-| `core.chat.renderer` | single | client | `core.replace` | 安卓 166, Web 183 |
+| `core.theme.base` | single | client | `core.replace` | 安卓 125, Web 185 |
+| `core.chat.renderer` | single | client | `core.replace` | 安卓 167, Web 185 |
 | `core.push.transport` | single | server | `core.replace`, `"server": true` | 与端无关 |
 
 能力表随客户端发布变化, 以 `protocol/src/v1/client-caps.ts` 为准; 维护规则见 `references/clients.md`。

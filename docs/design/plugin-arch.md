@@ -77,7 +77,7 @@
 | 服务表与依赖 | 账号层面检查 `requires`: 启用缺提供者, 停用断依赖都返回 409 `plugin_needs_deps`, 不连带开关; `core.l2a.service` / `grants` 按账号选提供者 | `sdk/host.ts` (`unmet` / `dependents`), `api-allow.ts` |
 | 事件总线 | 服务端插件经清单 `listens` 接收, 分发按当前白名单快照判 (换版本去掉声明即收不到); 内核事件 `core.message`, `core.plugin.enabled`, `core.plugin.disabled` | `kernel.ts`, `sdk/host.ts` |
 | pipeline 与推送通道 | `message.beforeSend`, `push.route`, `core.push.transport` 接进消息流水线; 只收清单 `writes` 声明的字段, 按主人的启用与改选执行 | `sdk/pipeline-ext.ts`, `server/src/pipeline.ts` |
-| 客户端扩展点 | `settings`: 账号覆盖清单默认值, `/api/v1/plugin-settings/{id}`, 服务端插件经 `ctx.settings` 读; `commands` 必须写 `run` (api / open / send); 带 `panel` 的 `widgets` 在主人启用后落成插件空间 `widgets:<id>`, 只进插件空间不进总览; `core.chat.renderer` 字段枚举; Web 自 web-183 接上命令, 设置, 主题, 聊天呈现, 安卓自 android-166 接上命令, 设置, 聊天呈现 (主题自 android-125) | `settings.ts`, `api-settings.ts`, `widgets.ts`, `client/web/src/core/plugin-ext.ts` |
+| 客户端扩展点 | `settings`: 账号覆盖清单默认值, `/api/v1/plugin-settings/{id}`, 服务端插件经 `ctx.settings` 读; `commands` 的 `run` (api 经服务端代理只落在插件自己的接口, open, send; 不写是客户端手写命令); 带 `panel` 的 `widgets` 在主人启用后落成插件空间 `widgets:<id>`, 只进插件空间不进总览; `core.chat.renderer` 字段枚举; Web 自 web-185 接上命令, 设置, 主题, 聊天呈现, 安卓自 android-167 接上命令, 设置, 聊天呈现 (主题自 android-125) | `settings.ts`, `api-settings.ts`, `widgets.ts`, `client/web/src/core/plugin-ext.ts` |
 | 性能 | 白名单冲突检查结果缓存到白名单变化; 60 个插件同时注册时门控, pipeline, 事件分发 0 次查库并有单次开销上限 | `kernel.ts` (`check`), `server/test/plugin-sdk-scale.test.ts` |
 
 仍未做 (不在 #176): 通用安装锁与安装事务, 插件自定义扩展点, `optional` 的条件激活, 事件 schema 版本, 每插件熔断与 CPU 计量, pdata 每日写入配额, 客户端加载插件代码与 `ui.webview` 插槽, `push:send` 的执行点, 对提供者跑的一致性测试 (现有契约测试测的是内核)。
