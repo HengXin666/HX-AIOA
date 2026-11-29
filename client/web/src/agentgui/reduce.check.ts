@@ -83,4 +83,9 @@ const lastTurn = st.snapshot().view.turns[1]!;
 ok(lastTurn.items[0]?.t === "msg" && lastTurn.items[0].text === "AB", "乱序重算");
 ok(st.since() === 5 && st.snapshot().more, "补帧起点与更多");
 
+// usage_update 记成这一轮的上下文采样, 上下文检视器 "每次请求的构成" 按它出柱 (#181)
+const us = new Reducer(log([{ jsonrpc: "2.0", id: 9, method: "session/prompt", params: { sessionId: "s", prompt: [text("问")] } }, upd({ sessionUpdate: "agent_message_chunk", content: text("答") }), upd({ sessionUpdate: "usage_update", used: 1200, size: 200000 }), upd({ sessionUpdate: "agent_message_chunk", content: text("再答") }), upd({ sessionUpdate: "usage_update", used: 1500, size: 200000 })]));
+const ctx = us.view.turns[0]?.ctx ?? [];
+ok(ctx.length === 2 && ctx[0]?.tokens === 1200 && ctx[1]?.tokens === 1500 && ctx[0]?.at === 3000, "usage_update 记采样");
+
 console.log(`归约自测通过 ${n} 项`);

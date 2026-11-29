@@ -6,7 +6,16 @@
 // 终端: AIOA_SHELL=1 才开启 (还要 key 带 probe:shell 权限, App 端每次输入密码), 需要 python3
 // Agent GUI: AIOA_AGENT=1 才加载 probe-agent.mjs (还要 key 带 probe:agent), 直连监听 AIOA_AGENT_LISTEN
 import os from "node:os";
-import { readFileSync, statfsSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { openSync, readdirSync, readFileSync, renameSync, statfsSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// 与 protocol 的 PROBE_VERSION 同步; 改了探针行为就加一
+const PROBE_VERSION = 2;
+const HERE = dirname(fileURLToPath(import.meta.url));
+// 远程更新时重新下载本目录里已有的探针文件 (install.sh 按需装的那几个)
+const PROBE_FILE = /^probe(-[a-z-]+)?\.mjs$/;
 
 const IDLE_SAMPLE_MS = 60_000;
 const HISTORY_POINTS = 1440;
@@ -15,7 +24,12 @@ const RETRY_MIN_MS = 1_000;
 const RETRY_MAX_MS = 60_000;
 const DEVICE_PREFIX = "probe";
 const MEMINFO = "/proc/meminfo";
-const THERMAL = "/sys/class/thermal/thermal_zone0/temp";
+const THERMAL_DIR = "/sys/class/thermal";
+const HWMON_DIR = "/sys/class/hwmon";
+// CPU 温度来源, 按优先级: hwmon 驱动名 (Intel coretemp / AMD k10temp, zenpower / 树莓派等 cpu_thermal), 再按 thermal zone 类型; zone0 常是主板 ACPI (二十几度), 只作最后兜底
+const CPU_HWMON = ["coretemp", "k10temp", "zenpower", "cpu_thermal", "cpu-thermal", "soc_thermal"];
+const CPU_ZONES = ["x86_pkg_temp", "TCPU", "cpu-thermal", "cpu_thermal", "soc-thermal", "soc_thermal", "CPU-therm"];
+const CPU_LABEL = /^(Package id|Tctl|Tdie)/;
 const NET_DEV = "/proc/net/dev";
 const OS_RELEASE = "/etc/os-release";
 const ROOT = "/";
@@ -82,12 +96,55 @@ function memPercent() {
   return round((1 - os.freemem() / os.totalmem()) * 100);
 }
 
-function temperature() {
+const readNum = (f) => {
   try {
-    return round(Number(readFileSync(THERMAL, "utf8")) / 1000);
+    const v = Number(readFileSync(f, "utf8"));
+    return Number.isFinite(v) && v > 0 ? v / 1000 : undefined;
   } catch {
     return undefined;
   }
+};
+const readText = (f) => {
+  try {
+    return readFileSync(f, "utf8").trim();
+  } catch {
+    return "";
+  }
+};
+const listDir = (d) => {
+  try {
+    return readdirSync(d);
+  } catch {
+    return [];
+  }
+};
+
+// 找一次 CPU 温度文件, 之后每次采样直接读
+let tempFile;
+function cpuTempFile() {
+  for (const want of CPU_HWMON) {
+    for (const h of listDir(HWMON_DIR)) {
+      const dir = `${HWMON_DIR}/${h}`;
+      if (readText(`${dir}/name`) !== want) continue;
+      const inputs = listDir(dir).filter((f) => /^temp\d+_input$/.test(f)).sort();
+      const pkg = inputs.find((f) => CPU_LABEL.test(readText(`${dir}/${f.replace("_input", "_label")}`)));
+      const f = pkg ?? inputs[0];
+      if (f && readNum(`${dir}/${f}`) !== undefined) return `${dir}/${f}`;
+    }
+  }
+  const zones = listDir(THERMAL_DIR).filter((z) => z.startsWith("thermal_zone"));
+  for (const want of CPU_ZONES) {
+    const z = zones.find((x) => readText(`${THERMAL_DIR}/${x}/type`) === want);
+    if (z && readNum(`${THERMAL_DIR}/${z}/temp`) !== undefined) return `${THERMAL_DIR}/${z}/temp`;
+  }
+  const z0 = `${THERMAL_DIR}/thermal_zone0/temp`;
+  return readNum(z0) !== undefined ? z0 : null;
+}
+
+function temperature() {
+  if (tempFile === undefined) tempFile = cpuTempFile();
+  const v = tempFile ? readNum(tempFile) : undefined;
+  return v === undefined ? undefined : round(v);
 }
 
 const round = (v) => Math.round(v * 10) / 10;
@@ -151,7 +208,7 @@ function osName() {
 
 function hostInfo() {
   const lan = Object.values(os.networkInterfaces()).flat().find((i) => i && !i.internal && i.family === "IPv4");
-  const info = { hostname: os.hostname(), os: osName(), arch: os.arch(), cores: os.cpus().length, memTotal: os.totalmem(), bootAt: Date.now() - os.uptime() * 1000 };
+  const info = { pv: PROBE_VERSION, hostname: os.hostname(), os: osName(), arch: os.arch(), cores: os.cpus().length, memTotal: os.totalmem(), bootAt: Date.now() - os.uptime() * 1000 };
   if (SHELL_ON) info.shell = true;
   if (agent) info.agent = agent.info();
   const ip = process.env.AIOA_IP || lan?.address;
@@ -283,6 +340,7 @@ function connect() {
     }
     const frame = JSON.parse(e.data);
     if (frame.t === "demand") onDemand(frame);
+    else if (frame.t === "probe_update") void selfUpdate();
     else if (frame.t?.startsWith("term")) term?.handle(frame);
     else if (frame.t?.startsWith("ag_")) agent?.handle(frame);
   };
@@ -297,6 +355,34 @@ function connect() {
     retry = Math.min(retry * 2, RETRY_MAX_MS);
   };
   ws.onerror = () => {};
+}
+
+// 远程更新 (#184): 先把文件都下载成 .new, 全部成功才替换, 然后退出; systemd (Restart=always) 会拉起新版本,
+// 没有 systemd (install.sh 用 nohup 起的) 就自己再起一个同样参数的进程
+let updating = false;
+async function selfUpdate() {
+  if (updating) return;
+  updating = true;
+  try {
+    const files = readdirSync(HERE).filter((f) => PROBE_FILE.test(f));
+    for (const f of files) {
+      const res = await fetch(new URL(`/${f}`, server), { headers: { "User-Agent": AGENT_UA } });
+      if (!res.ok) throw new Error(`${f}: HTTP ${res.status}`);
+      writeFileSync(join(HERE, `${f}.new`), Buffer.from(await res.arrayBuffer()));
+    }
+    for (const f of files) renameSync(join(HERE, `${f}.new`), join(HERE, f));
+    console.log(`已更新 ${files.length} 个文件, 重启`);
+  } catch (e) {
+    console.error(`更新失败: ${e.message}`);
+    updating = false;
+    return;
+  }
+  agent?.close();
+  if (!process.env.INVOCATION_ID) {
+    const log = openSync(join(HERE, "probe.log"), "a");
+    spawn(process.execPath, process.argv.slice(1), { detached: true, stdio: ["ignore", log, log], env: process.env }).unref();
+  }
+  process.exit(0);
 }
 
 function tick() {

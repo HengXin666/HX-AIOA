@@ -153,3 +153,41 @@ fun ShellPasswordDialog(subject: String, onClose: () -> Unit, onTicket: (String)
 private fun Hint(text: String) {
     Text(text, Modifier.padding(top = 4.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.outline)
 }
+
+private const val DELETE = "DELETE"
+
+/** 让在线探针自更新 (#184), 回一句给 Toast 的话。 */
+suspend fun updateHost(context: Context, subject: String): String {
+    val r = withContext(Dispatchers.IO) { Api.call(context, POST, listOf(PATH_PROBES, subject, "update")) }
+    return r.error ?: "已让探针更新, 几秒后重连"
+}
+
+/** 删除主机 (#184): 吊销 key, 断开探针, 清掉卡片。 */
+@Composable
+fun DeleteHostDialog(subject: String, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onClose() },
+        title = { Text("删除主机 $subject?") },
+        text = {
+            Column {
+                Text("会吊销这台主机的 key, 探针立刻断开且再也连不上, 卡片和历史状态一并清掉。")
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy, onClick = {
+                busy = true
+                scope.launch {
+                    val r = withContext(Dispatchers.IO) { Api.call(context, DELETE, listOf(PATH_PROBES, subject)) }
+                    busy = false
+                    if (r.error == null) onClose() else error = r.error
+                }
+            }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = onClose) { Text(CANCEL) } },
+    )
+}

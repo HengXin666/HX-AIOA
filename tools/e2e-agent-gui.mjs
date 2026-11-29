@@ -154,7 +154,7 @@ async function main() {
 
   const A = new Client(wsUrl, devA, true);
   const ready = await A.wait((f) => f.t === READY);
-  check("握手 ready", ready.device === devA.id && ready.host === "pc" && Array.isArray(ready.sessions) && ready.instances.length === 3 && ready.settings.watchPush === "quiet");
+  check("握手 ready", ready.device === devA.id && ready.host === "pc" && Array.isArray(ready.sessions) && ready.instances.length >= 3 && ready.instances.every((i) => !("needs" in i)) && ready.settings.watchPush === "quiet");
   const insts = await A.hx("instances/save", { id: "mock", name: "假 Agent", kind: "custom", cmd: process.execPath, args: [MOCK], env: { MOCK_ACP_TERMINAL: "1" } });
   check("instances/save", insts.some((i) => i.id === "mock"));
 

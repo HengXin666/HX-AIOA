@@ -1,20 +1,19 @@
 import { Label } from "@hx/ui/ui/label";
-import { PATH_CHAT_AGENT, PATH_CHAT_AGENT_PROMPT, PATH_CHAT_AGENT_ROTATE, PATH_CHAT_AGENTS, type AgentRequest, type ChatAgent, type ChatMeta, type OnboardResult } from "@hx-aioa/protocol";
+import { PATH_CHAT_AGENTS, type AgentRequest, type ChatAgent, type ChatMeta, type OnboardResult } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
 import { Switch } from "@hx/ui/ui/switch";
 import { Textarea } from "@hx/ui/ui/textarea";
-import { Copy, Ellipsis, Plus } from "lucide-react";
+import { ChevronRight, Copy, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { api, fill } from "../../core/auth";
 import { chats, titleOf } from "../../core/chats";
 import { TaskHint } from "../agent/TaskHint";
 import { AgentRow } from "./AgentRow";
+import { agentBus } from "../../core/agent-bus";
 
 const err = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 const copy = (t: string, ok: string) => void navigator.clipboard.writeText(t).then(() => toast.success(ok));
@@ -23,16 +22,10 @@ const MINUTE = 60;
 // 群 Agent 设置 (对照安卓 ch-agentset / ag-edit / ag-guide / ag-wizard, 主人可见): 接入, 复制接入语, 改名与可读的群, 重新接入, 移出
 export function AgentSettings({ meta, listening }: { meta: ChatMeta; listening: Set<string> }) {
   const [wizard, setWizard] = useState(false);
-  const [edit, setEdit] = useState<ChatAgent | null>(null);
   const [result, setResult] = useState<{ title: string; prompt: string; key?: string } | null>(null);
   const ch = meta.channel;
   const list = meta.agents ?? [];
 
-  const prompt = (a: ChatAgent) =>
-    void api<{ prompt: string }>(fill(PATH_CHAT_AGENT_PROMPT, ch, a.keyId)).then((r) => setResult({ title: `${a.name} 的接入语`, prompt: r.prompt }), err);
-  const rotate = (a: ChatAgent) =>
-    api<OnboardResult>(fill(PATH_CHAT_AGENT_ROTATE, ch, a.keyId), { method: "POST" }).then((r) => setResult({ title: `重新接入 ${a.name}`, prompt: r.prompt, key: r.key }));
-  const patch = (a: ChatAgent, p: Partial<AgentRequest & { autoMajor: boolean }>) => void api(fill(PATH_CHAT_AGENT, ch, a.keyId), { method: "PATCH", body: JSON.stringify(p) }).catch(err);
 
   return (
     <section className="flex flex-col gap-2">
@@ -44,29 +37,17 @@ export function AgentSettings({ meta, listening }: { meta: ChatMeta; listening: 
         </Button>
       </h3>
       {list.map((a, i) => (
-        <div key={a.keyId} className="flex items-center gap-1">
+        // 点一行进统一的 Agent 设置页 (#185): 接入语, 重新接入, 改名, 可读群, 更新开关, 数据都在那里
+        <button
+          key={a.keyId}
+          type="button"
+          onClick={() => agentBus.emit({ channel: ch, keyId: a.keyId })}
+          className="group flex items-center gap-1 rounded-lg text-left transition-colors hover:bg-muted/60"
+          title="Agent 设置"
+        >
           <AgentRow a={a} index={i} listening={listening.has(a.keyId)} />
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button size="icon-xs" variant="ghost" aria-label="Agent 操作">
-                <Ellipsis />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => prompt(a)}>
-                <Copy />
-                接入语
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setEdit(a)}>编辑</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => patch(a, { autoMajor: !a.autoMajor })}>{a.autoMajor ? "关闭" : "开启"}大更新自动执行</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => void rotate(a).catch(err)}>重新接入 (换 key)</DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onSelect={() => void api(fill(PATH_CHAT_AGENT, ch, a.keyId), { method: "DELETE" }).then(() => toast.success(`已移出 ${a.name}`), err)}>
-                移出
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+        </button>
       ))}
       {!list.length && <p className="text-xs text-muted-foreground">还没有 Agent。接入后它能读这个群并回复, 接入语原样发给它即可。</p>}
       {wizard && (
@@ -80,23 +61,12 @@ export function AgentSettings({ meta, listening }: { meta: ChatMeta; listening: 
           }}
         />
       )}
-      {edit && (
-        <AgentForm
-          channel={ch}
-          agent={edit}
-          onClose={() => setEdit(null)}
-          onSubmit={async (p) => {
-            await api(fill(PATH_CHAT_AGENT, ch, edit.keyId), { method: "PATCH", body: JSON.stringify({ name: p.name, reads: p.reads }) });
-            setEdit(null);
-          }}
-        />
-      )}
       {result && <PromptDialog {...result} onClose={() => setResult(null)} />}
     </section>
   );
 }
 
-function AgentForm({ channel, agent, onClose, onSubmit }: { channel: string; agent?: ChatAgent; onClose: () => void; onSubmit: (p: AgentRequest) => Promise<void> }) {
+export function AgentForm({ channel, agent, onClose, onSubmit }: { channel: string; agent?: ChatAgent; onClose: () => void; onSubmit: (p: AgentRequest) => Promise<void> }) {
   const [name, setName] = useState(agent?.name ?? "");
   const [reads, setReads] = useState<string[]>(agent?.reads ?? []);
   const [every, setEvery] = useState("");
@@ -158,7 +128,7 @@ function AgentForm({ channel, agent, onClose, onSubmit }: { channel: string; age
   );
 }
 
-function PromptDialog({ title, prompt, key, onClose }: { title: string; prompt: string; key?: string; onClose: () => void }) {
+export function PromptDialog({ title, prompt, key, onClose }: { title: string; prompt: string; key?: string; onClose: () => void }) {
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-xl">

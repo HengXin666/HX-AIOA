@@ -11,6 +11,7 @@ function loginHint(inst?: Instance): string {
   if (inst?.kind === "claude") return "claude 后输入 /login";
   if (inst?.kind === "codex") return "codex login";
   if (inst?.kind === "dsh") return "dsh (登录或配好 key)";
+  if (inst?.kind === "omp") return "omp 后输入 /login (或在 ~/.omp 配好 key)";
   return `${inst?.cmd || inst?.name || "<agent>"} login`;
 }
 

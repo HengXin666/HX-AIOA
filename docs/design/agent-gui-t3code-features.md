@@ -5,8 +5,8 @@
 ## 汇总
 
 - 总行数: **345**
-- 状态: 已做 **139** · 部分 **62** · 未做 **126** · 不适用 **18**
-- 实测 (只算已做 + 部分 共 201 行): 通过 **147** · 失败 **2** · 未测 **52**
+- 状态: 已做 **140** · 部分 **61** · 未做 **126** · 不适用 **18**
+- 实测 (只算已做 + 部分 共 201 行): 通过 **149** · 失败 **0** · 未测 **52**
 - 分类行数: 路由与页面 15, 外壳与布局 18, 左栏 (会话与项目) 28, 右键菜单 17, 命令面板 12, 快捷键 36, 输入框 32, 模型 / Agent / 模式 21, 时间线 31, 审批与权限 9, 改动面板 12, 文件与预览 11, Git / 分支 / PR 21, 终端 11, 设置 42, 通知 4, 空 / 加载 / 错误状态 7, 移动端 / 响应式 3, 桌面 / 云 (不适用) 8, 遥测 / 上报 7
 
 状态含义: 已做 = 行为与 t3code 对齐且实测通过或可信; 部分 = 有对应能力但缺一块, 或实测失败 (备注写 "实测失败, 降为部分"); 未做 = 本端没有; 不适用 = Electron 桌面专属, t3 自家云 / 营销, 或遥测上报 (按要求不搬), 备注写原因。"实测步骤" 是给人照着点的步骤; "oa_3 实测" 写 通过 / 失败 / 未测 + 日期 + 简短说明, 未做 / 不适用 写 `-`。文件前缀已展开: t3code 路径相对 t3code 仓库根, 本端路径相对 HX-AIOA 仓库根。
@@ -27,7 +27,7 @@
 | 10 | 路由与页面 | 配对 / 连接页 (/pair, /connect) | apps/web/src/routes/pair.tsx, apps/web/src/routes/connect.tsx | client/web/src/ui/agent/gui/Settings.tsx 配对区, client/web/src/agentgui/pairs.ts, client/web/src/agentgui/conn.ts | 已做 | 1. 设置 -> 配对这台主机 2. 选主机, 输入主账号密码 3. 显示 已配对 | 通过 2026-11-29 (配对 / 实例 (Claude Code, Codex, DSH) / 设备 / 推送) | dev 下用 ?agpair= 自动配对 |
 | 11 | 路由与页面 | 访客分享页 (/guest) | apps/web/src/routes/guest.tsx, apps/web/src/components/guest/GuestPage.tsx | 无 | 未做 | 1. 本端无访客只读分享 | - | 需 Hub 侧只读链接与加密 |
 | 12 | 路由与页面 | 项目页 (/projects/$projectKey) | apps/web/src/routes/projects.$projectKey.tsx | client/web/src/ui/agent/gui/SidebarTree.tsx 项目文件夹 | 部分 | 1. 打开 http://127.0.0.1:5183/?agmock#/agent/gui (线上: Agent 栏) 2. 左栏项目文件夹可折叠, 右键 在 proj 新建会话 | 通过 2026-11-29 (会话菜单 11 项, 项目菜单 6 项) | 无单独项目页 |
-| 13 | 路由与页面 | Agent 授权页 (/approve-agent, /connect-agent) | apps/web/src/routes/approve-agent.tsx, apps/web/src/routes/connect-agent.tsx | client/web/src/ui/agent/gui/Inbox.tsx (审批模式) | 部分 | 1. 打开 http://127.0.0.1:5183/?agmock#/agent/gui (线上: Agent 栏) 2. 左栏点 审批 3. 有待审批时一屏一张卡 | 失败 2026-11-29: dev 环境 (?agmock, 无 Hub 登录) 下审批页 15 秒仍 加载中; 直连会话里的审批卡正常 (见审批行); 线上有 Hub 时未测 | t3code 是外部 Agent 接入授权, 本端对应审批收件箱 |
+| 13 | 路由与页面 | Agent 授权页 (/approve-agent, /connect-agent) | apps/web/src/routes/approve-agent.tsx, apps/web/src/routes/connect-agent.tsx | client/web/src/ui/agent/gui/Inbox.tsx (审批模式) | 部分 | 1. 打开 http://127.0.0.1:5183/?agmock#/agent/gui (线上: Agent 栏) 2. 左栏点 审批 3. 有待审批时一屏一张卡 | 通过 2026-11-29 R8 (dev 无 Hub 登录下 1 秒内显示 没有等你决定的事 + 直连的进行中会话; 直连会话有待审批而 Hub 没卡片时列在 等你 里, 点进会话处理); 线上有 Hub 时未重测 | t3code 是外部 Agent 接入授权, 本端对应审批收件箱 |
 | 14 | 路由与页面 | 关联会话页 (/linked/...) | apps/web/src/routes/_chat.linked.$viaEnvironmentId.$linkedEnvironmentId.$linkedThreadId.tsx | 无 | 未做 | 1. 本端无跨主机关联会话 | - |  |
 | 15 | 路由与页面 | 路由弹窗 (AppRouteModal) | apps/web/src/components/AppRouteModal.tsx | 无 | 未做 | 1. 本端设置等为整页 | - |  |
 | 16 | 外壳与布局 | 左栏收起 / 展开 (mod+b) | packages/shared/src/keybindings.ts sidebar.toggle, apps/web/src/components/AppSidebarLayout.tsx | client/web/src/ui/agent/gui/index.tsx, client/web/src/ui/agent/gui/layout.tsx | 已做 | 1. 打开 http://127.0.0.1:5183/?agmock#/agent/gui (线上: Agent 栏) 2. 按 Ctrl+B 3. 左栏收起, 再按展开; 刷新后保持 | 通过 2026-11-29 (收起 / 展开) |  |
@@ -229,7 +229,7 @@
 | 212 | 审批与权限 | 审批: 拒绝并说明 | apps/web/src/components/chat/ApprovalText.tsx | client/web/src/ui/agent/gui/Composer.tsx rejecting (输入框打字回车) | 已做 | 1. 出审批卡时直接打字回车 2. 拒绝并把理由带给 Agent | 未测 2026-11-29 (无头浏览器 / 测试环境无法稳定触发) |  |
 | 213 | 审批与权限 | 审批快捷键 (Enter / Shift+Enter / Esc) | apps/web/src/components/chat/ComposerPendingApprovalActions.tsx | client/web/src/ui/agent/gui/Approve.tsx | 已做 | 1. 审批卡出现时按 Enter = 允许一次 | 未测 2026-11-29 (无头浏览器 / 测试环境无法稳定触发) |  |
 | 214 | 审批与权限 | 高风险长按 1 秒 (本端) | 无 | client/web/src/ui/agent/gui/Approve.tsx | 已做 | 1. 高风险请求时按钮需长按 | 未测 2026-11-29 (无头浏览器 / 测试环境无法稳定触发) |  |
-| 215 | 审批与权限 | 审批收件箱 / 审批模式 (本端) | 无 (t3 有子线程审批 ChildThreadApprovals) | client/web/src/ui/agent/gui/Inbox.tsx | 部分 | 1. 打开 http://127.0.0.1:5183/?agmock#/agent/gui (线上: Agent 栏) 2. 左栏点 审批 3. 一屏一张卡或 没有等你决定的事 | 失败 2026-11-29: dev 环境 (?agmock, 无 Hub 登录) 下审批页 15 秒仍 加载中; 直连会话里的审批卡正常 (见审批行); 线上有 Hub 时未测 | 实测失败, 降为部分。 |
+| 215 | 审批与权限 | 审批收件箱 / 审批模式 (本端) | 无 (t3 有子线程审批 ChildThreadApprovals) | client/web/src/ui/agent/gui/Inbox.tsx | 已做 | 1. 打开 http://127.0.0.1:5183/?agmock#/agent/gui (线上: Agent 栏) 2. 左栏点 审批 3. 一屏一张卡或 没有等你决定的事 | 通过 2026-11-29 R8 (dev 无 Hub 登录下 1 秒内显示 没有等你决定的事 + 直连的进行中会话; 直连会话有待审批而 Hub 没卡片时列在 等你 里, 点进会话处理); 线上有 Hub 时未重测 | R8 修复: Hub 不可用时不等它, 并补上直连会话的待审批 |
 | 216 | 审批与权限 | 手机推送审批 (本端) | 无 | client/web/src/ui/agent/gui/Settings.tsx 电脑前看着时手机, Hub 推送 | 已做 | 1. 设置 -> 电脑前看着时手机 选 静默推送 | 通过 2026-11-29 (配对 / 实例 (Claude Code, Codex, DSH) / 设备 / 推送) |  |
 | 217 | 审批与权限 | 子线程审批汇总 | apps/web/src/components/chat/ChildThreadApprovals.tsx | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 218 | 审批与权限 | push hooks 审批详情 | apps/web/src/components/chat/PushHooksApprovalDetails.tsx | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
@@ -361,7 +361,7 @@
 | 344 | 遥测 / 上报 | 本地诊断替代 (本端) | 无 | client/web/src/agentgui/diag.ts, client/web/src/ui/agent/gui/Diagnostics.tsx | 已做 | 1. 设置 -> 本地诊断 2. 只显示本机内存统计, 导出 JSON 落本地 | 通过 2026-11-29 (连上次数, p50 / p95, 导出 JSON) |  |
 | 345 | 遥测 / 上报 | 遥测审计: 本端源码 + 构建产物无第三方上报 | 见第 3 节 | client/web/src, server, tools, cli, client/web/dist | 已做 | 按第 3 节命令重跑 grep | 通过 2026-11-29 (grep 源码 + 临时构建产物, 无第三方上报 (见第 3 节)) |  |
 
-## 2. 实测发现的问题 (2026-11-29, 1-5 已在 R8 修复并复测, 6 待做)
+## 2. 实测发现的问题 (2026-11-29, 1-6 已在 R8 修复并复测)
 
 | # | 问题 | 复现 | 要改哪里 |
 | --- | --- | --- | --- |

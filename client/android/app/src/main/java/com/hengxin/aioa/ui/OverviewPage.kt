@@ -168,7 +168,7 @@ internal fun ResourceTiles(chat: ChatModel, open: (Tab) -> Unit) {
         Card(onClick = { open(Tab.RESOURCES) }) {
             val online = metrics.hosts.count { it.online } + legacy.size
             CardHeader("server", "设备", "$online/${metrics.hosts.size + legacy.size} 在线")
-            metrics.hosts.forEach { h -> DeviceRow(metrics, h) }
+            DeviceGrid(metrics, metrics.hosts)
             legacy.forEach { s -> LegacyRow(metrics, s) }
         }
     }

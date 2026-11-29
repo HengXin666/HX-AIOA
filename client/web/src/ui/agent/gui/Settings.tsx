@@ -5,6 +5,7 @@ import { Input } from "@hx/ui/ui/input";
 import { RadioGroup, RadioGroupCard } from "@hx/ui/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
 import { Textarea } from "@hx/ui/ui/textarea";
+import { AG_INSTANCE_KINDS } from "@hx-aioa/protocol";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { useResources } from "../../../app/hooks";
@@ -22,6 +23,7 @@ const PRESETS: Omit<Instance, "id">[] = [
   { name: "Claude Code", kind: "claude", cmd: "npx", args: ["-y", "@agentclientprotocol/claude-agent-acp"] },
   { name: "Codex", kind: "codex", cmd: "npx", args: ["-y", "@agentclientprotocol/codex-acp"] },
   { name: "DSH", kind: "dsh", cmd: "npx", args: ["-y", "@openma/deepseek-harness-acp"] },
+  { name: "OMP", kind: "omp", cmd: "omp", args: ["acp"] },
 ];
 const WATCH: { value: WatchPush; title: string; desc: string }[] = [
   { value: "quiet", title: "静默推送", desc: "手机只进收件箱, 无声无震动; 60 秒没人答再正常推一次" },
@@ -221,7 +223,7 @@ function InstanceForm({ init, onSave, onCancel }: { init: Instance; onSave: (i: 
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {["claude", "codex", "dsh", "custom"].map((k) => (
+            {AG_INSTANCE_KINDS.map((k) => (
               <SelectItem key={k} value={k}>
                 {k}
               </SelectItem>

@@ -60,6 +60,20 @@ export class MetricRouter {
     this.sql.exec("INSERT OR REPLACE INTO probe_host (subject, body) VALUES (?, ?)", card.subject, JSON.stringify(body));
   }
 
+  // 连着的、提供这个主体的探针 (#184)
+  probesFor(subject: string): WebSocket[] {
+    return this.sockets().filter((ws) => isProbe(attOf(ws)) && (attOf(ws).offer ?? []).includes(subject));
+  }
+
+  // 删除主机 (#184): 离线卡片与最新指标一并清掉
+  forget(subject: string): void {
+    this.sql.exec("DELETE FROM probe_host WHERE subject = ?", subject);
+    this.sql.exec("DELETE FROM metric_latest WHERE subject = ?", subject);
+    this.latest.delete(subject);
+    this.units.delete(subject);
+    this.persisted.delete(subject);
+  }
+
   hostsFrame(): HostsFrame {
     const online = this.sockets().map((ws) => attOf(ws)).filter((a) => isProbe(a) && a.host).map((a) => a.host!);
     const live = new Set(online.map((h) => h.subject));

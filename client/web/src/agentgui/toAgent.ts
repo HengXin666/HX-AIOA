@@ -106,7 +106,14 @@ function turnMessages(t: Turn, cwd?: string): AgentMessage[] {
   const out: AgentMessage[] = [];
   if (t.user) out.push({ id: `${t.key}-u`, role: "user", parts: userParts(t.user, t.key), createdAt: t.start, status: "done" });
   const last = t.items.length - 1;
-  const parts = t.items.flatMap((it, i) => itemPart(it, cwd, t.running && i === last) ?? []);
+  // upTo[i] = 前 i 项折成了几个部件, 采样按它切出 "这次请求时" 的构成
+  const upTo: number[] = [0];
+  const parts = t.items.flatMap((it, i) => {
+    const p = itemPart(it, cwd, t.running && i === last) ?? [];
+    upTo.push((upTo[i] ?? 0) + (Array.isArray(p) ? p.length : 1));
+    return p;
+  });
+  const contextSamples = t.ctx?.map((s) => ({ at: s.at, tokens: s.tokens, parts: upTo[s.items] ?? parts.length }));
   if (parts.length === 0 && !t.running) return out;
   const u = t.usage;
   out.push({
@@ -118,7 +125,8 @@ function turnMessages(t: Turn, cwd?: string): AgentMessage[] {
     endedAt: t.end,
     // 没有逐 token 的流, 已结束的轮按整轮起止算均速
     meter: t.end && t.start ? { firstTokenAt: t.start, lastTokenAt: t.end, samples: [], streamedTokens: 0, exact: true } : undefined,
-    usage: u ? { inputTokens: (u.input ?? 0) + (u.cacheRead ?? 0) + (u.cacheWrite ?? 0), outputTokens: u.output, cachedInputTokens: u.cacheRead, cacheWriteTokens: u.cacheWrite } : undefined,
+    usage: u || contextSamples?.length ? { ...(u ? { inputTokens: (u.input ?? 0) + (u.cacheRead ?? 0) + (u.cacheWrite ?? 0), outputTokens: u.output, cachedInputTokens: u.cacheRead, cacheWriteTokens: u.cacheWrite } : {}), ...(contextSamples?.length ? { contextTokens: contextSamples[contextSamples.length - 1]?.tokens } : {}) } : undefined,
+    contextSamples,
   });
   return out;
 }

@@ -1,3 +1,4 @@
+import { GInbox } from "./glyphs";
 import type { Envelope } from "@hx-aioa/protocol";
 import { Skeleton } from "@hx/ui/ui/skeleton";
 import { m } from "motion/react";
@@ -35,7 +36,7 @@ export function Sources({ className }: { className?: string }) {
   const total = events?.length ?? 0;
   const max = rows[0]?.value ?? 1;
   return (
-    <Section title="消息来源" icon={<Inbox />} tone="teal" className={className} hint={total ? `最近 ${total} 条, 按群统计` : "按群统计"}>
+    <Section title="消息来源" icon={<GInbox />} tone="teal" className={className} hint={total ? `最近 ${total} 条, 按群统计` : "按群统计"}>
       {!events ? (
         <Skeleton className="h-[220px] w-full rounded-lg" />
       ) : !rows.length ? (

@@ -1,3 +1,4 @@
+import { GRhythm } from "./glyphs";
 import { Skeleton } from "@hx/ui/ui/skeleton";
 import { Box } from "lucide-react";
 import { useMemo } from "react";
@@ -23,7 +24,7 @@ export function Rhythm({ className }: { className?: string }) {
     return v;
   }, [events]);
   return (
-    <Section title="一周节奏" icon={<Box />} tone="accent" className={className} hint="星期 × 钟点的消息数, 拖动旋转, 滚轮缩放">
+    <Section title="一周节奏" icon={<GRhythm />} tone="accent" className={className} hint="星期 × 钟点的消息数, 拖动旋转, 滚轮缩放">
       {!events ? (
         <Skeleton className="w-full rounded-lg" style={{ height: H }} />
       ) : !events.length ? (

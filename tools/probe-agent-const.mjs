@@ -96,8 +96,10 @@ export const PRESETS = [
   { id: "claude", name: "Claude Code", kind: "claude", cmd: NPX, args: [YES, "@agentclientprotocol/claude-agent-acp"] },
   { id: "codex", name: "Codex", kind: "codex", cmd: NPX, args: [YES, "@agentclientprotocol/codex-acp"] },
   { id: "dsh", name: "DSH", kind: "dsh", cmd: NPX, args: [YES, "@openma/deepseek-harness-acp"] },
+  // oh-my-pi 自带 ACP 服务端, 不用适配器; 只在本机装了 omp 时写入
+  { id: "omp", name: "OMP", kind: "omp", cmd: "omp", args: ["acp"], needs: "omp" },
 ];
-export const INSTANCE_KINDS = ["claude", "codex", "dsh", "custom"];
+export const INSTANCE_KINDS = ["claude", "codex", "dsh", "omp", "custom"];
 
 export const DEFAULT_SETTINGS = { watchPush: PUSH_QUIET, quietRepushSec: 60 };
 

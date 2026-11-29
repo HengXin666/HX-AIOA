@@ -38,6 +38,7 @@ export * from "./v1/mail";
 export * from "./v1/mail-rules";
 export * from "./v1/mail-clean";
 export * from "./v1/mail-extract";
+export * from "./v1/mail-otp";
 export * from "./v1/translate";
 export * from "./v1/term";
 export * from "./v1/presence";
@@ -93,7 +94,11 @@ export type OfferFrame = { t: "offer"; subjects: string[] };
 export type MetricPoint = { ts: number; values: Record<string, number> };
 export type MetricFrame = { t: "metric"; subject: string; points: MetricPoint[]; history?: boolean };
 // 主机卡片: 服务端只放在探针那条连接的 attachment 里 (休眠也在), 不落库; 断开时记一行离线快照
-export type HostInfo = { hostname?: string; ip?: string; os?: string; arch?: string; cores?: number; memTotal?: number; diskTotal?: number; bootAt?: number; shell?: boolean; agent?: AgHostInfo };
+export type HostInfo = { hostname?: string; ip?: string; os?: string; arch?: string; cores?: number; memTotal?: number; diskTotal?: number; bootAt?: number; shell?: boolean; agent?: AgHostInfo; pv?: number };
+// 探针版本 (#184): tools/probe.mjs 的 PROBE_VERSION 要与它同步; 卡片上 pv 小于它就提示可更新, 没有 pv 是更早的探针 (不认远程更新, 要重装一次)
+export const PROBE_VERSION = 2;
+// 服务端让探针自更新: 探针重新下载自己的文件后退出, 由 systemd 拉起 (没有 systemd 时自己再起一个)
+export type ProbeUpdateFrame = { t: "probe_update" };
 // beats: 心跳条, 从旧到新每格一个字符 (g 正常, y 延迟大, r 失联, n 无数据), 最后一格截至 beatsAt
 export type HostFrame = { t: "host"; subject: string; info: HostInfo; last?: MetricPoint; avail?: number; beats?: string; beatsAt?: number };
 export type HostCard = { subject: string; online: boolean; seen: number; info: HostInfo; last?: MetricPoint; avail?: number; beats?: string; beatsAt?: number };
@@ -116,7 +121,7 @@ export type ErrFrame = { t: "err"; code: string; text: string; aid?: string };
 export type ProbesFrame = { t: "probes"; subjects: string[] };
 export type DemandFrame = { t: "demand"; subjects: string[]; intervalMs: number };
 export type HostsFrame = { t: "hosts"; hosts: HostCard[] };
-export type ServerFrame = WelcomeFrame | MsgFrame | SentFrame | ErrFrame | DemandFrame | MetricFrame | ProbesFrame | HostsFrame | AgOutFrame;
+export type ServerFrame = WelcomeFrame | MsgFrame | SentFrame | ErrFrame | DemandFrame | MetricFrame | ProbesFrame | HostsFrame | AgOutFrame | ProbeUpdateFrame;
 
 export type SendRequest = { src?: string; body: Body };
 export type SendResult = { seq: number; ts: number };
@@ -174,7 +179,7 @@ export function parseClientFrame(raw: string): ClientFrame | null {
 }
 
 const HOST_TEXT_KEYS = ["hostname", "ip", "os", "arch"] as const;
-const HOST_NUM_KEYS = ["cores", "memTotal", "diskTotal", "bootAt"] as const;
+const HOST_NUM_KEYS = ["cores", "memTotal", "diskTotal", "bootAt", "pv"] as const;
 
 // 只收认识的字段, 文本截断, 保证 attachment 不超限
 function parseHost(f: Record<string, unknown>): HostFrame | null {

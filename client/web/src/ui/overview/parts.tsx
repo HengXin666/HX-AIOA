@@ -26,7 +26,7 @@ export const seriesOf = (i: number): string => SERIES[i % SERIES.length]!;
 // 颜色的淡底: 图标方块, 指标块, 选中行都用它
 export const tint = (color: string, pct = 14) => `color-mix(in oklab, ${color} ${pct}%, transparent)`;
 
-/** 一块区域: 标题行 (单色图标 + 标题 + 计数) + 一行说明, 右上角动作; tone 只留给需要表态的计数。 */
+/** 一块区域: 标题行 (自绘线条图标见 glyphs.tsx, 跟随文字灰, 不垫底; 标题 + 计数) + 一行说明, 右上角动作; tone 只留给需要表态的计数。 */
 export function Section({
   title,
   icon,
@@ -50,7 +50,7 @@ export function Section({
     <Card className={`h-full min-w-0 gap-4 py-5 ${className ?? ""}`}>
       <CardHeader className="px-5">
         <CardTitle className="flex items-center gap-2 text-sm">
-          <span className="grid size-6 place-items-center rounded-md [&>svg]:size-3.5" style={{ color: TONE[tone], background: tint(TONE[tone]) }}>
+          <span aria-hidden className="grid size-4 place-items-center text-muted-foreground [&>svg]:size-4">
             {icon}
           </span>
           {title}
