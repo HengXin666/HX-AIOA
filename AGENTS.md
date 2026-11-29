@@ -17,7 +17,7 @@ HX-AIOA (All In One App) 是一个个人用的随处可用对话入口: 把各�
 | --- | --- | --- |
 | `protocol/` | 客户端与服务端共用的消息协议, 唯一真源 | TypeScript |
 | `server/` | 部署在 Cloudflare 的服务端 | Workers + Durable Objects (SQLite, 休眠 WebSocket) |
-| `client/web/` | Web 端 (电脑优先, 随 Worker 静态资源部署), 架构见 `docs/design/web-arch.md` | React 19 + HX-UI 2 + Vite (#155) |
+| `client/web/` | Web 端 (只做电脑宽度, 随 Worker 静态资源部署), 架构见 `docs/design/web-arch.md`, 规范见 `client/web/AGENTS.md` | React 19 + HX-UI 2 + Vite (#155) |
 | `client/android/` | 原生安卓端 | Kotlin + Jetpack Compose + OkHttp |
 | `tools/` | 延迟压测等辅助脚本 | Node.js |
 | `docs/aegis/` | Aegis 工作区记录 (计划, 证据, ADR) | Markdown |
@@ -67,3 +67,11 @@ npm run build -w client/web
 - 免费额度瓶颈是 SQLite 每天 10 万行写入: 只持久化真正的消息, 在线状态与输入中等瞬时状态不落库。
 - 安卓长连接运行在独立的 `:link` 进程, 该进程不得加载任何 UI 或 Compose 类。
 - 消息带递增序号 `seq`, 断线重连按序号补拉; 推送只负责唤醒, 消息以服务端为准。
+
+## 7. 端的范围与规范文件维护 (硬性)
+
+- Web 端只做电脑宽度: 手机宽度访问由 `client/web/src/ui/AppGate.tsx` 直接给安卓下载页, 所以不写手机 / 窄屏布局 (底部弹层, `narrow` 分支), 也不为它截图验收。手机上的需求只在原生安卓 (`client/android/`) 做; 任务没点名安卓就不动安卓。
+- Agent GUI (`client/web/src/agentgui`, `client/web/src/ui/agent/gui`) 目前只有 Web 端。
+- 本文件和子目录的 `AGENTS.md` 是活文档: 改动了目录归属, 端的范围, 验证命令, 协作流程或某个目录的约定, 同一个提交更新根 `AGENTS.md` 和受影响目录的 `AGENTS.md`。发现文件里的说法和代码对不上, 以代码为准当场改掉。每个 issue 收尾前过一遍相关的 `AGENTS.md` 是否仍然准确。
+- 子目录规范 (新建时在这里登记一行):
+  - `client/web/AGENTS.md`: Web 端 (含 Agent GUI)。
