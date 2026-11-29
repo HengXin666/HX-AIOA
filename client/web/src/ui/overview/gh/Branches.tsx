@@ -85,7 +85,9 @@ export function Branches({
               </span>
             ))}
           </div>
-          <div className="-mr-2 flex max-h-[340px] flex-col gap-3 overflow-y-auto overscroll-contain pr-2">
+          {/* 列表不撑高卡片 (#186): 高度跟同一行的卡片走, 多出来的在卡片里滚动 */}
+          <div className="relative min-h-[240px] flex-1">
+          <div className="absolute inset-0 -mr-2 flex flex-col gap-3 overflow-y-auto overscroll-contain pr-2">
             {withAny.map((r) => (
               <div key={r.repo} className="flex flex-col">
                 <a
@@ -149,6 +151,7 @@ export function Branches({
                 )}
               </div>
             ))}
+          </div>
           </div>
         </>
       )}

@@ -5,8 +5,11 @@ import { useHostActions } from "../resources/hostActions";
 import {
   FIELD_CPU,
   FIELD_DISK,
+  FIELD_LOAD,
   FIELD_MEM,
+  FIELD_RX,
   FIELD_TEMP,
+  FIELD_TX,
   PATH_CF_USAGE,
   type HostCard,
 } from "@hx-aioa/protocol";
@@ -68,7 +71,7 @@ function Devices() {
     >
       {!hosts.length && <Quiet icon={<HeartPulse />}>还没有探针</Quiet>}
       <div className="@container">
-        <div className="grid grid-cols-1 gap-3 @sm:grid-cols-2 @3xl:grid-cols-3">
+        <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(250px,1fr))]">
           {hosts.map((h) => (
             <Device
               key={h.subject}
@@ -85,6 +88,41 @@ function Devices() {
   );
 }
 
+const KB = 1024;
+const GB = KB ** 3;
+const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
+// 网速: KB/s 进 MB/s
+const rate = (kb?: number) => (kb === undefined ? "-" : kb >= KB ? `${(kb / KB).toFixed(1)}M` : `${Math.round(kb)}K`);
+const size = (bytes?: number) => (bytes ? `${Math.round(bytes / GB)}G` : "");
+function uptime(bootAt: number | undefined, now: number): string {
+  if (!bootAt) return "";
+  const d = now - bootAt;
+  return d >= DAY_MS ? `${Math.floor(d / DAY_MS)} 天` : `${Math.max(1, Math.floor(d / HOUR_MS))} 小时`;
+}
+
+/** 一条指标: 名字, 细进度条 (按负载变色), 数值; 像探针面板那样一行一项。 */
+function Meter({ label, value, sub }: { label: string; value?: number; sub?: string }) {
+  const color = value === undefined ? undefined : (heat(value, LOAD_WARN, LOAD_HOT) ?? TONE.success);
+  return (
+    <div className="grid grid-cols-[2.6rem_1fr_2.8rem] items-center gap-2 text-[11px]">
+      <span className="truncate text-muted-foreground" title={sub ? `${label} · ${sub}` : label}>
+        {label}
+      </span>
+      <span className="h-1.5 overflow-hidden rounded-full bg-muted">
+        <span className="block h-full rounded-full transition-[width] duration-700" style={{ width: `${Math.min(PCT, value ?? 0)}%`, background: color }} />
+      </span>
+      <span className="text-right font-mono tabular-nums" style={{ color: color === TONE.success ? undefined : color }}>
+        {value === undefined ? "-" : `${Math.round(value)}%`}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * 一台设备 (仿哪吒 / Komari 探针卡, #186): 头部在线点 (在线时呼吸), 主机名, 系统 · 架构 · 核数, CPU 温度;
+ * 中间 CPU / 内存 / 磁盘 三条细进度条; 底部 上下行网速, 负载, 运行时长; 最下一条最近心跳与可用率。离线整张变灰。
+ */
 function Device({
   h,
   online,
@@ -97,77 +135,51 @@ function Device({
   const v = h.last?.values ?? {};
   const temp = v[FIELD_TEMP];
   const beats = [...(h.beats ?? "")].slice(-BEATS_SHOWN);
-  const stats = [
-    { label: "CPU", value: v[FIELD_CPU] },
-    { label: "内存", value: v[FIELD_MEM] },
-    { label: "磁盘", value: v[FIELD_DISK] },
-  ];
+  const now = Date.now();
+  const sys = [h.info.os, h.info.arch, h.info.cores ? `${h.info.cores} 核` : ""].filter(Boolean).join(" · ");
   return (
     <a
       href={href({ name: "res", tab: "hosts", id: h.subject })}
       onContextMenu={onContextMenu}
-      className="flex flex-col gap-2.5 rounded-xl border border-border p-3 transition-colors hover:bg-muted/50"
+      className={`aioa-rise group flex flex-col gap-2.5 rounded-xl border border-border bg-card/40 p-3 transition-all hover:-translate-y-px hover:border-foreground/15 hover:shadow-sm ${online ? "" : "opacity-60"}`}
     >
       <div className="flex items-center gap-2">
-        <span
-          className="size-2 shrink-0 rounded-full"
-          style={{ background: online ? TONE.success : TONE.muted }}
-        />
-        <span className="min-w-0 flex-1 truncate text-sm font-medium">
-          {h.info.hostname ?? h.subject}
+        <span className="relative flex size-2 shrink-0">
+          {online && <span className="absolute inline-flex size-full animate-ping rounded-full opacity-60" style={{ background: TONE.success }} />}
+          <span className="relative inline-flex size-2 rounded-full" style={{ background: online ? TONE.success : TONE.muted }} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium leading-tight">{h.info.hostname ?? h.subject}</span>
+          {sys && <span className="block truncate text-[11px] leading-tight text-muted-foreground">{sys}</span>}
         </span>
         {online && temp !== undefined ? (
-          <span
-            className="font-mono text-sm tabular-nums"
-            style={{ color: heat(temp, TEMP_WARN, TEMP_HOT) }}
-          >
+          <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs tabular-nums" style={{ color: heat(temp, TEMP_WARN, TEMP_HOT) }}>
             {Math.round(temp)}°C
           </span>
         ) : (
-          !online && (
-            <span className="text-xs text-muted-foreground">
-              离线 · {shortTime(h.seen)}
-            </span>
-          )
+          !online && <span className="text-[11px] text-muted-foreground">离线 · {shortTime(h.seen)}</span>
         )}
       </div>
+      <div className="flex flex-col gap-1.5">
+        <Meter label="CPU" value={online ? v[FIELD_CPU] : undefined} />
+        <Meter label="内存" value={online ? v[FIELD_MEM] : undefined} sub={size(h.info.memTotal)} />
+        <Meter label="磁盘" value={online ? v[FIELD_DISK] : undefined} sub={size(h.info.diskTotal)} />
+      </div>
       {online && (
-        <div className="grid grid-cols-3 gap-2">
-          {stats.map((s) => (
-            <span key={s.label} className="flex flex-col">
-              <span
-                className="font-mono text-[13px] tabular-nums"
-                style={{
-                  color:
-                    s.value === undefined
-                      ? undefined
-                      : heat(s.value, LOAD_WARN, LOAD_HOT),
-                }}
-              >
-                {s.value === undefined ? "-" : `${Math.round(s.value)}%`}
-              </span>
-              <span className="text-[11px] text-muted-foreground">
-                {s.label}
-              </span>
-            </span>
-          ))}
+        <div className="flex items-center gap-3 font-mono text-[11px] tabular-nums text-muted-foreground">
+          <span title="上行">↑ {rate(v[FIELD_TX])}</span>
+          <span title="下行">↓ {rate(v[FIELD_RX])}</span>
+          {v[FIELD_LOAD] !== undefined && <span title="负载">L {v[FIELD_LOAD]!.toFixed(2)}</span>}
+          {h.info.bootAt && <span className="ml-auto font-sans">运行 {uptime(h.info.bootAt, now)}</span>}
         </div>
       )}
       <div className="flex items-center gap-2">
-        <div className="flex h-1.5 flex-1 gap-px">
+        <div className="flex h-1 flex-1 gap-px">
           {beats.map((c, i) => (
-            <span
-              key={i}
-              className="flex-1 rounded-[1px]"
-              style={{ background: BEAT[c] ?? BEAT.n }}
-            />
+            <span key={i} className="flex-1 rounded-[1px]" style={{ background: BEAT[c] ?? BEAT.n }} />
           ))}
         </div>
-        {h.avail !== undefined && (
-          <span className="text-[11px] text-muted-foreground tabular-nums">
-            {h.avail.toFixed(1)}%
-          </span>
-        )}
+        {h.avail !== undefined && <span className="text-[10px] text-muted-foreground tabular-nums">{h.avail.toFixed(1)}%</span>}
       </div>
     </a>
   );

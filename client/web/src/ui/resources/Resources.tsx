@@ -6,16 +6,33 @@ import { NavIcon } from "../shell/NavIcon";
 import { CfUsagePage } from "./CfUsage";
 import { GithubPage } from "./Github";
 import { HostsPage } from "./Hosts";
+import { lazy, Suspense } from "react";
+import { nav, useLoc } from "../../app/router";
+
+const DriveView = lazy(() => import("../drive/DriveView"));
+
+// #/res/drive/<目录...>: 目录逐级成段, 刷新与收藏地址都能回到同一目录 (#186, 原在 #/overview/drive)
+function DriveTab() {
+  const loc = useLoc();
+  const path = `/${loc.path.slice(1).join("/")}`;
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <Suspense fallback={null}>
+        <DriveView path={path} onPath={(p) => nav("res", "drive", ...p.split("/").filter(Boolean))} />
+      </Suspense>
+    </div>
+  );
+}
 
 // 分栏与侧栏 "资源" 的子项同一份 (图标, 名字, 只给主人), 自选图标也跟着侧栏走 (#167)
 const TABS = (NAV.find((n) => n.area === "res")?.subs ?? []).map((s) => ({ ...s, tab: s.path[0] as ResTab }));
 
-// 资源页: 主机 / CF 额度 (只主人) / GitHub 三个分栏, 各自懒加载在这一个包里 (图表层只在这里用)
+// 资源页: 主机 / CF 额度 (只主人) / GitHub / 网盘 (只主人) 四个分栏, 各自懒加载在这一个包里 (图表层只在这里用)
 export default function Resources({ route, layout }: { route: Extract<Route, { name: "res" }>; layout: Layout }) {
   const user = useUser();
   const icons = useNavIcons();
   const owner = user?.role === "owner";
-  const tab = route.tab === "cf" && !owner ? "hosts" : route.tab;
+  const tab = (route.tab === "cf" || route.tab === "drive") && !owner ? "hosts" : route.tab;
   return (
     <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
       <header className="flex items-center gap-1 border-b border-border px-3 py-2">
@@ -38,6 +55,7 @@ export default function Resources({ route, layout }: { route: Extract<Route, { n
         {tab === "hosts" && <HostsPage subject={route.id} layout={layout} />}
         {tab === "cf" && <CfUsagePage />}
         {tab === "gh" && <GithubPage repo={route.id} />}
+        {tab === "drive" && <DriveTab />}
       </div>
     </div>
   );

@@ -40,7 +40,7 @@ export function useLoc(): Loc {
 }
 
 // 下面是旧接口, 已有页面还在用; 新代码用 link / nav / useLoc
-export type ResTab = "hosts" | "cf" | "gh";
+export type ResTab = "hosts" | "cf" | "gh" | "drive";
 export type Route =
   | { name: "chats" }
   | { name: "chat"; channel: string }
@@ -72,7 +72,7 @@ export function useRoute(): Route {
   if (loc.area === "chat") return loc.path[0] ? { name: "chat", channel: loc.path[0] } : { name: "chats" };
   if (loc.area === "me") return { name: "settings" };
   if (loc.area === "res") {
-    const tab = (["hosts", "cf", "gh"] as const).find((t) => t === loc.path[0]) ?? "hosts";
+    const tab = (["hosts", "cf", "gh", "drive"] as const).find((t) => t === loc.path[0]) ?? "hosts";
     return { name: "res", tab, id: loc.path[1] };
   }
   return { name: "overview" };

@@ -52,13 +52,6 @@ export const NAV: NavItem[] = [
         path: ["server"],
         owner: true,
       },
-      {
-        id: "#drive",
-        label: "网盘",
-        icon: HardDrive,
-        path: ["drive"],
-        owner: true,
-      },
     ],
   },
   { id: "CHAT", area: "chat", label: "消息", icon: MessageSquare, key: "2" },
@@ -73,6 +66,8 @@ export const NAV: NavItem[] = [
       { id: "#hosts", label: "主机", icon: Monitor, path: ["hosts"] },
       { id: "#cf", label: "CF 额度", icon: Cloud, path: ["cf"], owner: true },
       { id: "#github", label: "GitHub", icon: FolderGit2, path: ["gh"] },
+      // 网盘从总览挪到资源 (#186); id 仍是 #drive, 与安卓的 homeTabs 对得上
+      { id: "#drive", label: "网盘", icon: HardDrive, path: ["drive"], owner: true },
     ],
   },
   // 插件 (#167): 子项是插件空间, 运行时由侧栏填入 (与安卓 "空间" 一级页对齐)
