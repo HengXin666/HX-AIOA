@@ -70,7 +70,9 @@ export async function gitStatus(cwd) {
   numstat(await git(cwd, [DIFF, "--numstat", Z]).catch(() => ""), stat);
   numstat(await git(cwd, [DIFF, CACHED, "--numstat", Z]).catch(() => ""), stat);
   for (const f of files) Object.assign(f, stat.get(f.path) ?? {});
-  return { branch, ...track, files };
+  // 远端个数: 0 时网页禁用推送 / 建 PR 并写明 "没有远端"
+  const remotes = (await git(cwd, ["remote"]).catch(() => "")).split("\n").filter(Boolean).length;
+  return { branch, ...track, remotes, files };
 }
 
 // "## main...origin/main [ahead 1, behind 2]": 上游与领先 / 落后的提交数 (t3code 用它决定推送 / 拉取能不能点)

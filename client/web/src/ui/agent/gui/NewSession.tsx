@@ -1,19 +1,22 @@
 import { Button } from "@hx/ui/ui/button";
-import { ComposerModelMenu, ComposerSelect, PromptInput, type AgentModelSelection } from "@hx/ui/agent";
+import { ComposerSelect, PromptInput, type AgentModelSelection } from "@hx/ui/agent";
 import { FolderGit2, FolderOpen, RefreshCw, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { BP_MID } from "../../../core/constants";
 import { CREATE_SLOW_MS, CREATE_TIMEOUT_MS, TXT_CREATE_SLOW, TXT_NO_ROUTE, TXT_UNPAIRED } from "../../../agentgui/constants";
 import { useAgHub, useConn } from "../../../agentgui/hooks";
 import { modePicker } from "../../../agentgui/options";
-import { useAgentOpts } from "../../../agentgui/opts";
+import { prefetchOpts, useAgentOpts, useOptsVersion } from "../../../agentgui/opts";
 import { EMPTY_VIEW } from "../../../agentgui/reduce";
 import { placeNewSession } from "../../../agentgui/tree";
 import { ClientIcon } from "./ClientIcon";
 import type { SessionInfo } from "../../../agentgui/types";
 import { DirPicker } from "./DirPicker";
+import { ModelPicker } from "./ModelPicker";
 import { clientsOf, DEFAULT_MODEL, isEffort, modelOpts, STORAGE_NEW_INSTANCE } from "./ModelPanel";
 import { GuideCard, useGuide } from "./Guide";
+import { useWide } from "./layout";
 import { LoginCard } from "./Login";
 import { ApproveOnly, basename, GUIDE, guiLink, SETTINGS, sessionLink } from "./parts";
 
@@ -37,6 +40,9 @@ export function NewSession({ host }: { host: string }) {
   const [busy, setBusy] = useState(false);
   const [slow, setSlow] = useState(false);
   const hub = useAgHub();
+  const narrow = !useWide(BP_MID);
+  // 别的实例的模型读到后重算 clients
+  useOptsVersion();
   const g = useGuide(host);
   const ready = c.state === "ready";
   const inst = c.instances.find((i) => i.id === instance) ?? c.instances[0];
@@ -125,7 +131,7 @@ export function NewSession({ host }: { host: string }) {
         读取 Agent 的模型
       </Button>
     ) : (
-      <ComposerModelMenu clients={clients} value={selection} onValueChange={pickModel} />
+      <ModelPicker host={host} clients={clients} value={selection} onValueChange={pickModel} sheet={narrow} onOpen={() => prefetchOpts(c.c, host, c.instances.map((i) => i.id))} />
     ));
   const optsNote = oldProbe ? (
     <span className="px-1.5 text-xs text-muted-foreground" title={opts.err}>

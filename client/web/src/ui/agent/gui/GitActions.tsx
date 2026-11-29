@@ -8,7 +8,7 @@ import { Textarea } from "@hx/ui/ui/textarea";
 import { Check, ChevronDown, Code2, Download, GitBranch, GitBranchPlus, GitCommitHorizontal, GitCompare, GitPullRequest, SquareTerminal, Upload } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { GIT_NET_TIMEOUT_MS, TXT_NEED_GIT_WRITE } from "../../../agentgui/constants";
+import { GIT_NET_TIMEOUT_MS, TXT_NEED_GIT_WRITE, TXT_NO_REMOTE } from "../../../agentgui/constants";
 import { useConn } from "../../../agentgui/hooks";
 import { useGui } from "./ctx";
 
@@ -60,11 +60,13 @@ export function GitActions({ host, sid, branch, adds = 0, dels = 0, narrow, term
   const ahead = st?.ahead ?? 0;
   const behind = st?.behind ?? 0;
   const noUpstream = Boolean(st && !st.upstream);
+  // 旧探针不带 remotes (undefined), 照旧可点
+  const noRemote = st?.remotes === 0;
   const why = {
     commit: !files ? "没有改动" : "",
-    push: behind > 0 ? "落后上游, 先拉取" : !ahead && !noUpstream ? "没有要推送的提交" : "",
-    pull: !st?.upstream ? "没有上游分支" : !behind ? "已是最新" : "",
-    pr: behind > 0 ? "落后上游, 先拉取" : "",
+    push: noRemote ? TXT_NO_REMOTE : behind > 0 ? "落后上游, 先拉取" : !ahead && !noUpstream ? "没有要推送的提交" : "",
+    pull: noRemote ? TXT_NO_REMOTE : !st?.upstream ? "没有上游分支" : !behind ? "已是最新" : "",
+    pr: noRemote ? TXT_NO_REMOTE : behind > 0 ? "落后上游, 先拉取" : "",
   };
   const cur = st?.branch ?? branch;
   const item = (label: string, icon: ReactNode, reason: string, onSelect: () => void) => (

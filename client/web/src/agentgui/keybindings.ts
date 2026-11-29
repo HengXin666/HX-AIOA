@@ -20,30 +20,31 @@ export type Command =
   | "terminal.toggle"
   | `thread.jump.${number}`;
 
-export type When = "composerFocus" | "turnRunning" | "inSession" | "editableFocus";
+export type When = "composerFocus" | "turnRunning" | "inSession" | "editableFocus" | "terminalFocus";
 export type Rule = { key: string; command: Command; when?: string };
 
-const JUMP = Array.from({ length: 9 }, (_, i): Rule => ({ key: `mod+${i + 1}`, command: `thread.jump.${i + 1}` }));
+// 焦点在终端里时只放行 左栏 / 右栏 / 终端 的开关, 其余 (mod+k 等) 交给终端 (同 t3code 的 !terminalFocus)
+const JUMP = Array.from({ length: 9 }, (_, i): Rule => ({ key: `mod+${i + 1}`, command: `thread.jump.${i + 1}`, when: "!terminalFocus" }));
 
 export const DEFAULT_KEYBINDINGS: Rule[] = [
-  { key: "mod+k", command: "commandPalette.toggle" },
+  { key: "mod+k", command: "commandPalette.toggle", when: "!terminalFocus" },
   { key: "mod+b", command: "sidebar.toggle" },
   { key: "mod+alt+b", command: "rightPanel.toggle", when: "inSession" },
-  { key: "mod+d", command: "diff.toggle", when: "inSession" },
-  { key: "mod+n", command: "chat.new" },
-  { key: "mod+shift+o", command: "chat.new" },
-  { key: "mod+f", command: "chat.find" },
-  { key: "mod+p", command: "filePicker.toggle", when: "inSession" },
-  { key: "mod+shift+[", command: "thread.previous" },
-  { key: "mod+shift+]", command: "thread.next" },
-  { key: "mod+shift+p", command: "thread.pin", when: "inSession" },
-  { key: "mod+shift+s", command: "thread.settle", when: "inSession" },
-  { key: "mod+shift+c", command: "thread.copyReference", when: "inSession" },
-  { key: "mod+shift+m", command: "modelPicker.toggle", when: "inSession" },
-  { key: "mod+shift+a", command: "composer.mode", when: "inSession" },
-  { key: "mod+s", command: "composer.stash", when: "inSession" },
-  { key: "mod+.", command: "turn.stop", when: "inSession" },
-  { key: "mod+/", command: "shortcuts.open" },
+  { key: "mod+d", command: "diff.toggle", when: "!terminalFocus && inSession" },
+  { key: "mod+n", command: "chat.new", when: "!terminalFocus" },
+  { key: "mod+shift+o", command: "chat.new", when: "!terminalFocus" },
+  { key: "mod+f", command: "chat.find", when: "!terminalFocus" },
+  { key: "mod+p", command: "filePicker.toggle", when: "!terminalFocus && inSession" },
+  { key: "mod+shift+[", command: "thread.previous", when: "!terminalFocus" },
+  { key: "mod+shift+]", command: "thread.next", when: "!terminalFocus" },
+  { key: "mod+shift+p", command: "thread.pin", when: "!terminalFocus && inSession" },
+  { key: "mod+shift+s", command: "thread.settle", when: "!terminalFocus && inSession" },
+  { key: "mod+shift+c", command: "thread.copyReference", when: "!terminalFocus && inSession" },
+  { key: "mod+shift+m", command: "modelPicker.toggle", when: "!terminalFocus && inSession" },
+  { key: "mod+shift+a", command: "composer.mode", when: "!terminalFocus && inSession" },
+  { key: "mod+s", command: "composer.stash", when: "!terminalFocus && inSession" },
+  { key: "mod+.", command: "turn.stop", when: "!terminalFocus && inSession" },
+  { key: "mod+/", command: "shortcuts.open", when: "!terminalFocus" },
   { key: "mod+j", command: "terminal.toggle", when: "inSession" },
   ...JUMP,
 ];

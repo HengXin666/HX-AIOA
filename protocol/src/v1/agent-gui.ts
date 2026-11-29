@@ -181,8 +181,8 @@ export const AG_HX_METHODS = [
 ] as const;
 export type AgHxMethod = (typeof AG_HX_METHODS)[number];
 export type AgGitFile = { path: string; x: string; y: string; add: number; del: number };
-// git/status: upstream 与领先 / 落后数 (新探针才带)
-export type AgGitStatus = { branch?: string; upstream?: string; ahead?: number; behind?: number; files: AgGitFile[] };
+// git/status: upstream 与领先 / 落后数, remotes 远端个数 (新探针才带; 0 时推送 / 建 PR 不能点)
+export type AgGitStatus = { branch?: string; upstream?: string; ahead?: number; behind?: number; remotes?: number; files: AgGitFile[] };
 export type AgGitBranch = { name: string; current: boolean; remote: boolean; upstream?: string; at: number };
 export type AgGitBranches = { current?: string; branches: AgGitBranch[] };
 export type AgGitCommitResult = { sha: string; subject: string };

@@ -5,8 +5,8 @@
 ## 汇总
 
 - 总行数: **345**
-- 状态: 已做 **135** · 部分 **65** · 未做 **127** · 不适用 **18**
-- 实测 (只算已做 + 部分 共 200 行): 通过 **138** · 失败 **10** · 未测 **52**
+- 状态: 已做 **139** · 部分 **62** · 未做 **126** · 不适用 **18**
+- 实测 (只算已做 + 部分 共 201 行): 通过 **147** · 失败 **2** · 未测 **52**
 - 分类行数: 路由与页面 15, 外壳与布局 18, 左栏 (会话与项目) 28, 右键菜单 17, 命令面板 12, 快捷键 36, 输入框 32, 模型 / Agent / 模式 21, 时间线 31, 审批与权限 9, 改动面板 12, 文件与预览 11, Git / 分支 / PR 21, 终端 11, 设置 42, 通知 4, 空 / 加载 / 错误状态 7, 移动端 / 响应式 3, 桌面 / 云 (不适用) 8, 遥测 / 上报 7
 
 状态含义: 已做 = 行为与 t3code 对齐且实测通过或可信; 部分 = 有对应能力但缺一块, 或实测失败 (备注写 "实测失败, 降为部分"); 未做 = 本端没有; 不适用 = Electron 桌面专属, t3 自家云 / 营销, 或遥测上报 (按要求不搬), 备注写原因。"实测步骤" 是给人照着点的步骤; "oa_3 实测" 写 通过 / 失败 / 未测 + 日期 + 简短说明, 未做 / 不适用 写 `-`。文件前缀已展开: t3code 路径相对 t3code 仓库根, 本端路径相对 HX-AIOA 仓库根。
@@ -111,7 +111,7 @@
 | 94 | 快捷键 | mod+shift+[ / ] 上 / 下一个会话 | packages/shared/src/keybindings.ts thread.previous/next | client/web/src/agentgui/keybindings.ts, client/web/src/ui/agent/gui/index.tsx | 已做 | 1. 打开左栏任一会话 2. 按 Ctrl+Shift+] 3. 跳到左栏下一个会话 | 通过 2026-11-29 (下一个 / 上一个) |  |
 | 95 | 快捷键 | mod+1..9 跳第 n 个会话 | packages/shared/src/keybindings.ts thread.jump.N | client/web/src/agentgui/keybindings.ts, client/web/src/ui/agent/gui/index.tsx | 已做 | 1. 打开 http://127.0.0.1:5183/?agmock#/agent/gui (线上: Agent 栏) 2. 按 Ctrl+1 3. 打开左栏第 1 个会话 | 通过 2026-11-29 (Ctrl+1 打开第 1 个会话) |  |
 | 96 | 快捷键 | mod+shift+c 复制会话引用 | packages/shared/src/keybindings.ts thread.copyReference | client/web/src/agentgui/keybindings.ts, client/web/src/ui/agent/gui/index.tsx | 已做 | 1. 打开左栏任一会话 2. 按 Ctrl+Shift+C 3. 提示 已复制会话链接 | 通过 2026-11-29 (剪贴板得到 #/agent/gui/loli/<id> 链接) |  |
-| 97 | 快捷键 | mod+shift+m 模型面板 | packages/shared/src/keybindings.ts modelPicker.toggle | client/web/src/agentgui/keybindings.ts, client/web/src/ui/agent/gui/index.tsx | 部分 | 1. 打开左栏任一会话 2. 按 Ctrl+Shift+M 3. 模型菜单展开 | 失败 2026-11-29: Ctrl+Shift+M 后模型菜单仍关着: Composer 用 element.click() 触发 Radix DropdownMenu, Radix 只认 pointerdown / 键盘, click() 打不开 (真点击能开) | 实测失败, 降为部分。 |
+| 97 | 快捷键 | mod+shift+m 模型面板 | packages/shared/src/keybindings.ts modelPicker.toggle | client/web/src/agentgui/keybindings.ts, client/web/src/ui/agent/gui/index.tsx | 已做 | 1. 打开左栏任一会话 2. 按 Ctrl+Shift+M 3. 模型菜单展开 | 通过 2026-11-29 R8 (Ctrl+Shift+M 打开模型选择器, 焦点在搜索框; 选择器 open 改受控) | R8 修复 |
 | 98 | 快捷键 | mod+shift+a 轮换权限模式 | packages/shared/src/keybindings.ts composer.mode | client/web/src/agentgui/keybindings.ts, client/web/src/ui/agent/gui/index.tsx | 已做 | 1. 打开左栏任一会话 2. 按 Ctrl+Shift+A 3. 输入框左下权限模式变化 | 通过 2026-11-29 (Auto -> Bypass permissions, 轮换回原值) |  |
 | 99 | 快捷键 | mod+shift+e 推理强度 | packages/shared/src/keybindings.ts composer.effort | 有对应功能, 无此快捷键 | 部分 | 1. 本端在模型菜单里选强度, 无单独快捷键 | 未测 2026-11-29 (无头浏览器 / 测试环境无法稳定触发) |  |
 | 100 | 快捷键 | mod+shift+h 选主机 | packages/shared/src/keybindings.ts composer.host | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
@@ -134,10 +134,10 @@
 | 117 | 快捷键 | mod+shift+j / mod+r / mod+l / 缩放 预览快捷键 | packages/shared/src/keybindings.ts preview.* | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 118 | 快捷键 | 终端: mod+d 分屏 / mod+n 新建 / mod+w 关闭 / 切换 | packages/shared/src/keybindings.ts terminal.split/new/close/next | 有对应功能, 无此快捷键 | 部分 | 1. 本端终端抽屉有 新终端 按钮与标签关闭, 无终端内快捷键 | 未测 2026-11-29 (无头浏览器 / 测试环境无法稳定触发) |  |
 | 119 | 快捷键 | 用量页: c / t / l / mod+shift+1..4 | packages/shared/src/keybindings.ts usage.cost/tokens/limits/period | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
-| 120 | 快捷键 | model picker: mod+shift+上下 换 provider, mod+1..9 | packages/shared/src/keybindings.ts modelPicker.previousProvider/jump | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
+| 120 | 快捷键 | model picker: mod+shift+上下 换 provider, mod+1..9 | packages/shared/src/keybindings.ts modelPicker.previousProvider/jump | client/web/src/ui/agent/gui/ModelPicker.tsx | 部分 | 1. 会话里按 Ctrl+Shift+M 2. 按 → 或 Ctrl+Shift+↓ 切到下一个 Agent 3. 输入模型名跨 Agent 搜索 | 通过 2026-11-29 R8 (选择器左栏各 Agent, ←/→ 或 mod+shift+↑↓ 轮换, 搜索跨全部 Agent) | client/web/src/ui/agent/gui/ModelPicker.tsx; 无 mod+1..9 直跳 |
 | 121 | 快捷键 | mod+. 停止这一轮 (本端) / Esc | 无 (t3 用 Esc / 停止按钮) | client/web/src/agentgui/keybindings.ts, client/web/src/ui/agent/gui/index.tsx | 已做 | 1. 发消息后按 Ctrl+. 2. 这一轮停止 | 通过 2026-11-29 (Ctrl+. 后 2 秒停下) |  |
 | 122 | 快捷键 | mod+/ 快捷键一览 (本端) | 无 (t3 在设置/键位) | client/web/src/agentgui/keybindings.ts, client/web/src/ui/agent/gui/index.tsx | 已做 | 1. 打开 http://127.0.0.1:5183/?agmock#/agent/gui (线上: Agent 栏) 2. 按 Ctrl+/ 3. 弹出快捷键表 | 通过 2026-11-29 (快捷键表 70 行) |  |
-| 123 | 快捷键 | when 条件 (terminalFocus / composerFocus / ...) | packages/shared/src/keybindingMatching.ts | client/web/src/agentgui/keybindings.ts | 部分 | 1. 焦点在终端里按 Ctrl+K 2. 不打开工作台面板 (交给终端) | 失败 2026-11-29: 焦点在终端里按 Ctrl+K 仍打开工作台面板; t3code 的 commandPalette.toggle 带 when !terminalFocus, A:keybindings.ts 没带 | 实测失败, 降为部分。 |
+| 123 | 快捷键 | when 条件 (terminalFocus / composerFocus / ...) | packages/shared/src/keybindingMatching.ts | client/web/src/agentgui/keybindings.ts | 已做 | 1. 焦点在终端里按 Ctrl+K 2. 不打开工作台面板 (交给终端) | 通过 2026-11-29 R8 (终端焦点下 Ctrl+K 交给终端, 不开工作台面板) | R8 修复: 除左栏 / 右栏 / 终端开关外的键都带 !terminalFocus |
 | 124 | 快捷键 | 输入法组字时不触发 | apps/web/src/keyboardLayout.ts | client/web/src/agentgui/keybindings.ts (isComposing) | 已做 | 1. 中文输入法组字中按快捷键 2. 不触发 | 未测 2026-11-29 (无头浏览器无法模拟输入法) | 无头浏览器无法模拟输入法 |
 | 125 | 快捷键 | 自定义键位文件 (keybindings.json) 与冲突警告 | apps/server/src/keybindings.ts, apps/web/src/components/KeybindingsConfigWarning.tsx, apps/web/src/routes/_chat.settings.keybindings.tsx | 无 (只有一览) | 未做 | 1. 本端不能改键 | - | 需存账号设置 agKeys |
 | 126 | 快捷键 | 键位设置页 / 捕获按键 | apps/web/src/components/settings/CaptureShortcutConfig.tsx | client/web/src/ui/agent/gui/Keys.tsx (只读一览) | 部分 | 1. Ctrl+/ 打开一览, 不能编辑 | 通过 2026-11-29 (快捷键表 70 行) |  |
@@ -145,12 +145,12 @@
 | 128 | 输入框 | 发送键设置 (enter / mod+enter) | packages/contracts/src/settings.ts sendShortcut | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 129 | 输入框 | 草稿按会话自动保存 | apps/web/src/composerDraftStore.ts | client/web/src/agentgui/prefs.ts agDrafts, client/web/src/ui/agent/gui/Composer.tsx | 已做 | 1. 打开左栏任一会话 2. 打字不发, 切到别的会话再回来 3. 文字还在 | 通过 2026-11-29 (切走再回来草稿还在, 左栏行有 有草稿 图标) |  |
 | 130 | 输入框 | 暂存栈 (promptStashStore) 与暂存菜单 | apps/web/src/promptStashStore.ts, apps/web/src/components/chat/ComposerStashMenu.tsx | client/web/src/agentgui/prefs.ts (每会话 20 条), client/web/src/ui/agent/gui/Composer.tsx 暂存 n | 部分 | 1. 打字 Ctrl+S 2. 框下显示 暂存 1 | 通过 2026-11-29 (存入清空, 框下 暂存 1, 再按取回) | 无暂存列表菜单, 只取最近一条 |
-| 131 | 输入框 | / 斜杠命令菜单 (Agent 公布的命令) | apps/web/src/components/chat/ComposerCommandMenu.tsx, useComposerMenuItems.ts | client/web/src/ui/agent/gui/Composer.tsx commands (ACP available_commands) | 部分 | 1. 打开左栏任一会话 2. 输入 / 3. 弹出 Agent 公布的命令列表 | 失败 2026-11-29: 菜单能弹出 (Claude Code 8 条), 但选中后插入 '//design ' (HX-UI 已自带 / 前缀, Composer.tsx 的 value/label 又加了 /), 菜单开着按 Enter 直接把 '//' 当消息发给了 Agent | 实测失败, 降为部分。 |
+| 131 | 输入框 | / 斜杠命令菜单 (Agent 公布的命令) | apps/web/src/components/chat/ComposerCommandMenu.tsx, useComposerMenuItems.ts | client/web/src/ui/agent/gui/Composer.tsx commands (ACP available_commands) | 已做 | 1. 打开左栏任一会话 2. 输入 / 3. 弹出 Agent 公布的命令列表 | 通过 2026-11-29 R8 (Claude Code 8 条, 回车插入 "/deep-research " 不发送) | R8 修复 |
 | 132 | 输入框 | 内置 /model 命令 | useComposerMenuItems.ts slash:model | 无 (用模型菜单) | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 133 | 输入框 | 内置 /side /btw 旁支对话 | useComposerMenuItems.ts slash:side, apps/web/src/components/chat/SideThreadPane.tsx | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
-| 134 | 输入框 | 内置 /clear 新开上下文 | useComposerMenuItems.ts slash:clear, apps/web/src/components/chat/ComposerFreshSession.tsx | Agent 自带 /clear 透传 (如有) | 部分 | 1. 输入 / 看是否有 clear (取决于 Agent) | 失败 2026-11-29: 菜单能弹出 (Claude Code 8 条), 但选中后插入 '//design ' (HX-UI 已自带 / 前缀, Composer.tsx 的 value/label 又加了 /), 菜单开着按 Enter 直接把 '//' 当消息发给了 Agent | 无 t3 式 '保留历史显示的新上下文' |
-| 135 | 输入框 | /compact 压缩上下文 | apps/web/src/components/chat/compaction.logic.ts, ChatView.tsx /compact | Claude Code 公布的 /compact 透传 | 部分 | 1. Claude Code 会话输入 /compact | 失败 2026-11-29: 菜单能弹出 (Claude Code 8 条), 但选中后插入 '//design ' (HX-UI 已自带 / 前缀, Composer.tsx 的 value/label 又加了 /), 菜单开着按 Enter 直接把 '//' 当消息发给了 Agent | 无压缩分隔线与自动压缩 |
-| 136 | 输入框 | /skill: 技能列表 | apps/web/src/providerSkillSearch.ts, settings showSkillsInSlashMenu | ACP 命令透传 (Claude Code 把技能作为命令公布) | 部分 | 1. 输入 / 看技能命令 | 失败 2026-11-29: 菜单能弹出 (Claude Code 8 条), 但选中后插入 '//design ' (HX-UI 已自带 / 前缀, Composer.tsx 的 value/label 又加了 /), 菜单开着按 Enter 直接把 '//' 当消息发给了 Agent |  |
+| 134 | 输入框 | 内置 /clear 新开上下文 | useComposerMenuItems.ts slash:clear, apps/web/src/components/chat/ComposerFreshSession.tsx | Agent 自带 /clear 透传 (如有) | 部分 | 1. 输入 / 看是否有 clear (取决于 Agent) | 通过 2026-11-29 R8 (斜杠菜单插入单个 /, 回车只选中) | 无 t3 式 '保留历史显示的新上下文' |
+| 135 | 输入框 | /compact 压缩上下文 | apps/web/src/components/chat/compaction.logic.ts, ChatView.tsx /compact | Claude Code 公布的 /compact 透传 | 部分 | 1. Claude Code 会话输入 /compact | 通过 2026-11-29 R8 (斜杠菜单插入单个 /, 回车只选中) | 无压缩分隔线与自动压缩 |
+| 136 | 输入框 | /skill: 技能列表 | apps/web/src/providerSkillSearch.ts, settings showSkillsInSlashMenu | ACP 命令透传 (Claude Code 把技能作为命令公布) | 部分 | 1. 输入 / 看技能命令 | 通过 2026-11-29 R8 (斜杠菜单插入单个 /, 回车只选中) |  |
 | 137 | 输入框 | @ 文件 / 目录提及 | apps/web/src/composer-editor-mentions.ts, apps/web/src/components/chat/FileSearchResults.tsx | client/web/src/ui/agent/gui/Composer.tsx mentions, client/web/src/ui/agent/gui/Mentions.tsx (resource_link) | 已做 | 1. 在有文件的会话里输入 @ 2. 弹出目录项, 选中插入 | 通过 2026-11-29 (@ 列出 src/ README.md) |  |
 | 138 | 输入框 | @ 模型提及 (按条换模型) | apps/web/src/components/chat/composerModelMentions.ts, ModelMentionChip.tsx | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 139 | 输入框 | @ 会话 / PR 提及 | packages/shared/src/composerPullRequestMatches.ts, apps/web/src/components/ThreadContextChip.tsx | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
@@ -260,7 +260,7 @@
 | 243 | Git / 分支 / PR | 分支显示 + 领先 / 落后 | apps/web/src/components/BranchToolbar.tsx, GitActionsControl.tsx | client/web/src/ui/agent/gui/GitActions.tsx (git/status) | 已做 | 1. 在 git 仓库开会话 2. 顶栏显示分支与 ↑n ↓m | 通过 2026-11-29 (当前分支 main · 无上游 / 查看改动 (1) / 提交… / 推送 / 拉取 (没有上游分支) / 创建 PR… / 切换分支 / 在编辑器打开) |  |
 | 244 | Git / 分支 / PR | 提交 (写说明) | apps/web/src/components/GitActionsControl.tsx, GitActionsControl.logic.ts | client/web/src/ui/agent/gui/GitActions.tsx 提交… (git/commit) | 已做 | 1. git 菜单 -> 提交… 2. 写说明 3. 提示 已提交 | 通过 2026-11-29 (已提交 1d7dd8d) |  |
 | 245 | Git / 分支 / PR | 提交后推送 / 推送并建 PR | apps/web/src/components/GitActionsControl.logic.ts | client/web/src/ui/agent/gui/GitActions.tsx 提交并推送 / 提交, 推送并建 PR | 已做 | 1. 提交框选 提交后推送 | 未测 2026-11-29 (需远端) | 需远端 |
-| 246 | Git / 分支 / PR | 推送 (无上游 -u) | apps/web/src/components/GitActionsControl.tsx | client/web/src/ui/agent/gui/GitActions.tsx 推送 (git/push) | 部分 | 1. 在没有远端的仓库打开 git 菜单 2. 推送 应禁用并写 没有远端; 有远端且领先时点推送 | 失败 2026-11-29: 仓库没有任何远端时 推送 仍可点, 点后报 'origin' does not appear to be a git repository; 应禁用并写 没有远端 | 实测失败, 降为部分。有远端的推送 R5 已测 |
+| 246 | Git / 分支 / PR | 推送 (无上游 -u) | apps/web/src/components/GitActionsControl.tsx | client/web/src/ui/agent/gui/GitActions.tsx 推送 (git/push) | 已做 | 1. 在没有远端的仓库打开 git 菜单 2. 推送 应禁用并写 没有远端; 有远端且领先时点推送 | 通过 2026-11-29 R8 (tools/e2e-agent-gui-git.mjs: 无远端时 git/status remotes 0, 推送报 没有远端; 网页据此禁用推送 / 拉取 / 建 PR) | R8 修复。有远端的推送 R5 已测 |
 | 247 | Git / 分支 / PR | 拉取 (只快进) | apps/web/src/components/GitActionsControl.tsx | client/web/src/ui/agent/gui/GitActions.tsx 拉取 (git/pull --ff-only) | 已做 | 1. 落后时 git 菜单 -> 拉取 | 未测 2026-11-29 (需远端) | 需远端 |
 | 248 | Git / 分支 / PR | 创建 PR (gh) | apps/web/src/components/PullRequestThreadDialog.tsx, apps/web/src/components/pullRequest/PullRequestComposer.tsx | client/web/src/ui/agent/gui/GitActions.tsx 创建 PR… (gh pr create) | 已做 | 1. git 菜单 -> 创建 PR… 2. 填标题 | 未测 2026-11-29 (需 gh 与远端) | 需 gh 与远端 |
 | 249 | Git / 分支 / PR | 切换分支 (本地 / 远端) | apps/web/src/components/BranchPicker.tsx, BranchToolbarBranchSelector.tsx | client/web/src/ui/agent/gui/GitActions.tsx 切换分支 (git/branches, git/checkout) | 已做 | 1. git 菜单 -> 切换分支 -> 选一个 | 通过 2026-11-29 (列出 feat-x / main / oa3-test, 切回 main) |  |
@@ -282,7 +282,7 @@
 | 265 | 终端 | 多终端标签 | apps/web/src/components/ThreadTerminalDrawer.tsx, apps/web/src/lib/cycleThreadTerminal.ts | client/web/src/ui/agent/gui/Terminal.tsx 新终端 | 已做 | 1. 终端抽屉点 新终端 2. 多一个标签 | 通过 2026-11-29 (echo 得 oa3_42, cwd=gitproj; 新终端 1->2 个标签) |  |
 | 266 | 终端 | 终端分屏 (横 / 竖) | packages/shared/src/keybindings.ts terminal.split/splitVertical | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 267 | 终端 | 拖动改高度 (记本机) | apps/web/src/terminalUiStateStore.ts | client/web/src/ui/agent/gui/Terminal.tsx | 已做 | 1. 拖终端上沿 2. 高度变化, 刷新保持 | 未测 2026-11-29 (R5 已测) | R5 已测 |
-| 268 | 终端 | 终端随主题换色 / 字体大小 | packages/contracts/src/settings.ts fontSizeTerminal, fontFamilyTerminal | client/web/src/ui/agent/gui/Terminal.tsx 随主题令牌 | 部分 | 1. 打开终端 2. 外壳顶栏点 切换明暗 3. 终端底色应跟着变 | 失败 2026-11-29: 打开终端后切明暗, 终端底色仍是 9,10,12 (亮色下新开才是 253,253,253) | 打开时按主题取色 (亮色下新开为 253,253,253); 打开后切明暗不跟随; 无字体设置 |
+| 268 | 终端 | 终端随主题换色 / 字体大小 | packages/contracts/src/settings.ts fontSizeTerminal, fontFamilyTerminal | client/web/src/ui/agent/gui/Terminal.tsx 随主题令牌 | 部分 | 1. 打开终端 2. 外壳顶栏点 切换明暗 3. 终端底色应跟着变 | 通过 2026-11-29 R8 (打开终端后切明暗, 底色 9,10,12 -> 253,253,253) | 终端随主题换色; 无字体设置 |
 | 269 | 终端 | 终端链接识别 / 在预览打开 | apps/web/src/terminal-links.ts, apps/web/src/components/preview/openTerminalLinkInPreview.ts | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 270 | 终端 | 关闭终端确认 | packages/contracts/src/settings.ts confirmTerminalClose, apps/web/src/lib/terminalCloseConfirm.ts | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 271 | 终端 | 持久终端 (离开会话保留) | apps/web/src/components/PersistentThreadTerminals.tsx | 收起只隐藏, 离开会话关掉 | 部分 | 1. 见备注 | 未测 2026-11-29 (无头浏览器 / 测试环境无法稳定触发) |  |
@@ -361,7 +361,7 @@
 | 344 | 遥测 / 上报 | 本地诊断替代 (本端) | 无 | client/web/src/agentgui/diag.ts, client/web/src/ui/agent/gui/Diagnostics.tsx | 已做 | 1. 设置 -> 本地诊断 2. 只显示本机内存统计, 导出 JSON 落本地 | 通过 2026-11-29 (连上次数, p50 / p95, 导出 JSON) |  |
 | 345 | 遥测 / 上报 | 遥测审计: 本端源码 + 构建产物无第三方上报 | 见第 3 节 | client/web/src, server, tools, cli, client/web/dist | 已做 | 按第 3 节命令重跑 grep | 通过 2026-11-29 (grep 源码 + 临时构建产物, 无第三方上报 (见第 3 节)) |  |
 
-## 2. 实测发现的问题 (2026-11-29)
+## 2. 实测发现的问题 (2026-11-29, 1-5 已在 R8 修复并复测, 6 待做)
 
 | # | 问题 | 复现 | 要改哪里 |
 | --- | --- | --- | --- |
@@ -424,7 +424,7 @@ grep -rnE "fetch\(|new WebSocket\(|new EventSource\(|sendBeacon" client/web/src
 
 | 序 | 项 | 当前 | 后端 (探针 / Hub) | 前端 |
 | --- | --- | --- | --- | --- |
-| 1 | 斜杠命令插入 `//` 与 Enter 误发 | 部分 (实测失败) | 无 | `Composer.tsx` 去掉重复 `/`; HX-UI `PromptInput` 菜单开着 Enter 只选中 |
+| 1 | 斜杠命令插入 `//` 与 Enter 误发 | 已做 (R8) | 无 | `Composer.tsx` 去掉重复 `/`; HX-UI `PromptInput` 菜单开着 Enter 只选中 |
 | 2 | checkpoint: 撤销一轮 / 回退到某轮 (`mod+z`, `useTimelineRewind`) | 未做 | 每轮开始前对 cwd 打快照 (影子 git 仓库或 `git stash create`), `checkpoint/list`, `checkpoint/diff`, `checkpoint/restore` | 时间线每轮 "回退到这里", 确认框, `mod+z`; 右栏 "本轮改动" 改用快照 diff |
 | 3 | worktree 模式 (local / worktree, 基分支, 清理) | 未做 | `worktree/create` (基分支, 是否从 origin), `worktree/list`, `worktree/remove`; 会话 cwd 指向 worktree; `session/create` 带 envMode | 新会话页 local / worktree 选择 (`mod+shift+x`), 基分支选择, 左栏 worktree 徽标, 清理设置 |
 | 4 | 排队消息可见 / 可编辑 / 可取消, 插话 steer | 部分 | 排队放探针 (刷新不丢); steer 对 Claude Code 可走 cancel + 合并重发 | 输入框上方排队列表, `alt+up` 编辑, `mod+shift+enter` 立即插入, 设置 queue / steer |
@@ -437,7 +437,7 @@ grep -rnE "fetch\(|new WebSocket\(|new EventSource\(|sendBeacon" client/web/src
 | 11 | 项目内容搜索 (`mod+shift+f`) | 未做 | `fs/grep` (rg, 限 cwd, 结果上限) | 搜索对话框, 点结果打开文件页定位行 |
 | 12 | PR 列表 / 详情 / 检查 / 评审 / 合并 | 未做 (只有建 PR) | `gh pr list/view/checks/merge/review` 包成 `pr/*` | `/pull-requests` 页, 会话顶栏 PR 状态, 合并方式设置 |
 | 13 | 设置: 外观 (字号 / 宽度 / 字体), 对话 (发送键, 工具显示密度), 差异, 自定义键位 | 部分 | 无 (存账号设置, 键位 `agKeys` 多端同步) | 设置子页, 键位捕获与冲突提示, 设置搜索 |
-| 14 | 键盘与终端小毛病: `mod+shift+m`, 终端焦点 `when`, 终端主题跟随, 无远端时推送禁用 | 部分 (实测失败) | `git/status` 带远端数 | `Composer.tsx`, `keybindings.ts`, `Terminal.tsx`, `GitActions.tsx` |
+| 14 | 键盘与终端小毛病: `mod+shift+m`, 终端焦点 `when`, 终端主题跟随, 无远端时推送禁用 | 已做 (R8) | `git/status` 带远端数 | `Composer.tsx`, `keybindings.ts`, `Terminal.tsx`, `GitActions.tsx` |
 | 15 | 会话标题自动生成 / 重新生成, 提示词历史 (上箭头) | 未做 | `session/title` (用当前 Agent 或便宜模型总结首轮) | 菜单 "重新生成标题"; 输入框空时上箭头取回本会话历史 |
 
 其后: 子代理 / 旁支对话 (`/side`), 提问面板, 富文本输入, 语音, i18n, 自动归档 / snooze, MCP / 技能开关, 访客分享。

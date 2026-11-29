@@ -113,6 +113,10 @@ function tokenRgb(name: string): string {
   return `rgb(${r}, ${g}, ${b})`;
 }
 
+// 终端配色跟主题令牌走; 换主题 (html / body 的 class, style, data-theme 变化) 时重新取
+const termTheme = () => ({ background: tokenRgb("--background"), foreground: tokenRgb("--foreground"), cursor: tokenRgb("--foreground"), selectionBackground: tokenRgb("--accent") });
+const THEME_ATTRS = ["class", "style", "data-theme"];
+
 function XTerm({ conn, sid, active, onExit }: { conn: HostConn; sid: string; active: boolean; onExit: (why: string) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const api = useRef<{ focus: () => void; fit: () => void } | null>(null);
@@ -124,13 +128,19 @@ function XTerm({ conn, sid, active, onExit }: { conn: HostConn; sid: string; act
     void (async () => {
       const [{ Terminal }, { FitAddon }] = await Promise.all([import("@xterm/xterm"), import("@xterm/addon-fit"), import("@xterm/xterm/css/xterm.css")]);
       if (dead || !box.current) return;
-      const bg = tokenRgb("--background");
-      const term = new Terminal({ fontFamily: getComputedStyle(document.body).getPropertyValue("--font-mono") || "monospace", fontSize: 13, cursorBlink: true, scrollback: 5000, theme: { background: bg, foreground: tokenRgb("--foreground"), cursor: tokenRgb("--foreground"), selectionBackground: tokenRgb("--accent") } });
+      const term = new Terminal({ fontFamily: getComputedStyle(document.body).getPropertyValue("--font-mono") || "monospace", fontSize: 13, cursorBlink: true, scrollback: 5000, theme: termTheme() });
       const fit = new FitAddon();
       term.loadAddon(fit);
       term.open(box.current);
       fit.fit();
       cleanup.push(() => term.dispose());
+      let raf = 0;
+      const mo = new MutationObserver(() => {
+        cancelAnimationFrame(raf);
+        raf = requestAnimationFrame(() => (term.options.theme = termTheme()));
+      });
+      for (const el of [document.documentElement, document.body]) mo.observe(el, { attributes: true, attributeFilter: THEME_ATTRS });
+      cleanup.push(() => (mo.disconnect(), cancelAnimationFrame(raf)));
       api.current = { focus: () => term.focus(), fit: () => fit.fit() };
       const off = conn.term.on((e) => {
         if (e.tid !== tid) return;

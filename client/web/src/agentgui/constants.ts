@@ -106,4 +106,8 @@ export const TXT_TERM_OFF = "主机没开终端: 在主机上用 AIOA_SHELL=1 �
 // push / pull / 建 PR 要联网, 比普通 hx 请求等得久
 export const GIT_NET_TIMEOUT_MS = 130_000;
 export const STORAGE_AG_TERM_H = "aioa.ag.termH";
+// 仓库没有任何远端时推送 / 拉取 / 建 PR 的原因
+export const TXT_NO_REMOTE = "没有远端";
+// 模型选择器的收藏与最近使用 (按主机分)
+export const STORAGE_AG_MODEL_PICKS = "aioa.ag.modelPicks";
 export const TERM_H = { base: 260, min: 140, max: 720 };
