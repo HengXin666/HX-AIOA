@@ -67,8 +67,8 @@ export function ModelMenu({ view, info, sheet, open, onOpenChange }: { view: Vie
       location.hash = guiLink();
       return;
     }
-    if (model && v.model !== value.model) void pick(conn, sid, model, v.model).catch(fail);
-    if (thought && v.effort && v.effort !== value.effort) void pick(conn, sid, thought, v.effort).catch(fail);
+    if (model && v.model !== value.model) void pick(conn, sid, model, v.model, info?.state).catch(fail);
+    if (thought && v.effort && v.effort !== value.effort) void pick(conn, sid, thought, v.effort, info?.state).catch(fail);
   };
   return <ModelPicker host={host} clients={clients} value={value} onValueChange={change} sheet={sheet} docked open={open} onOpenChange={onOpenChange} onOpen={() => prefetchOpts(conn, host, instances.map((i) => i.id))} />;
 }
