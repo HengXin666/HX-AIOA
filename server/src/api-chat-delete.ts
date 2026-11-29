@@ -16,7 +16,8 @@ export async function deleteGroup(core: Core, channel: string, now = Date.now())
     if (p.space && (await core.spaces.remove(p.space))) core.sockets.toV1Clients({ t: "space_update", id: p.space, deleted: true });
     core.plugins.remove(p.id);
   }
-  for (const t of core.todos.list(channel)) core.todos.remove(channel, t.id);
+  // 插件的群内数据 (如待办) 由插件订阅 core.chat.deleted 自己清
+  core.l2a.publish(core.users.ownerId(), "core.chat.deleted", { channel });
   const members = core.rooms.members(channel).map((m) => m.member);
   core.rooms.dropRoom(channel);
   core.chats.reads.dropChannel(channel);

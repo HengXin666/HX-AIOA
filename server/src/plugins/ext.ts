@@ -19,6 +19,7 @@ import { type Handler, OWNER, type Principal, type ReqCtx, ROOM, type Route, rou
 import { fail, json, readJson, pathParam } from "../http";
 import { mcp } from "./mcp";
 import { todosMarkdown } from "./todo-md";
+import { todoSvc } from "./todo-svc";
 
 const HOUR = 3_600_000;
 const EXT_RATE = 60;
@@ -70,7 +71,7 @@ function md(c: ReqCtx): Response {
   const channel = extChannel(c);
   if (!channel) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
   const all = c.url.searchParams.get("all") === "1";
-  const text = todosMarkdown(c.core.chats.chat(channel)?.title || channel, c.core.todos.list(channel), { all });
+  const text = todosMarkdown(c.core.chats.chat(channel)?.title || channel, todoSvc(c.core).todos.list(channel), { all });
   return new Response(text, { headers: { "Content-Type": "text/markdown; charset=utf-8", "Cache-Control": "no-store" } });
 }
 

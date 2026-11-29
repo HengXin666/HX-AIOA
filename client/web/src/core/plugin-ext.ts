@@ -12,7 +12,7 @@ import {
   type PluginContribView,
   type PluginSettingsView,
 } from "@hx-aioa/protocol";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { api, fill } from "./auth";
 import { chats } from "./chats";
 import { usePluginRev } from "./plugins";
@@ -77,8 +77,14 @@ export const THEME_VARS: Record<string, string[]> = {
   danger: ["--destructive"],
 };
 
-// core.chat.renderer: 时间显示方式由消息行读 (消息行是 memo 的, 下次渲染生效)
+// core.chat.renderer 的时间显示方式: 小型订阅源, 消息行 (memo 组件) 订阅它, 切换后已显示的消息也立刻刷新
 let absoluteTime = false;
-export const setAbsoluteTime = (v: boolean) => void (absoluteTime = v);
-export const chatTimeAbsolute = () => absoluteTime;
+const timeSubs = new Set<() => void>();
+export function setAbsoluteTime(v: boolean): void {
+  if (absoluteTime === v) return;
+  absoluteTime = v;
+  timeSubs.forEach((fn) => fn());
+}
+const subscribeTime = (fn: () => void) => (timeSubs.add(fn), () => void timeSubs.delete(fn));
+export const useChatTimeAbsolute = () => useSyncExternalStore(subscribeTime, () => absoluteTime);
 export const fullTime = (ts: number) => new Date(ts).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });

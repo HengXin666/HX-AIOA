@@ -33,7 +33,7 @@ export class PluginKernel {
   private readonly choice = new Map<string, Map<string, string>>();
   private readonly points = new Map<ExtPoint, Entry[]>();
   private readonly services = new Map<string, { plugin: string; version: string }[]>();
-  private readonly listeners = new Map<string, { plugin: string; fn: Listener }[]>();
+  private readonly listeners = new Map<string, { plugin: string; fn: Listener; shipped: boolean }[]>();
   private readonly undo = new Map<string, Undo[]>();
   // 当前白名单的冲突与预算 (#176): 列表接口每次都要, 白名单变了才重算
   private checked: CheckResult | null = null;
@@ -216,6 +216,12 @@ export class PluginKernel {
     return this.allow.has(id) && (this.enabled.get(uid)?.has(id) ?? false);
   }
 
+  /** 启用过插件的全部账号。 */
+  accounts(): string[] {
+    this.load();
+    return [...this.enabled.keys()];
+  }
+
   enabledOf(uid: string): string[] {
     this.load();
     return [...(this.enabled.get(uid) ?? [])].filter((id) => this.allow.has(id));
@@ -298,8 +304,9 @@ export class PluginKernel {
    * 进程内插件 (L2a) 订阅事件, 代码随部署常驻, 返回撤销函数。
    * 是否送达在分发时按当前白名单快照的 listens 判, 换版本去掉声明或撤销放行后自然收不到。
    */
-  on(plugin: string, event: string, fn: Listener): Undo {
-    const entry = { plugin, fn };
+  on(plugin: string, event: string, fn: Listener, shipped = false): Undo {
+    // shipped: 服务端插件随部署打包的清单声明了它, 不等管理员把白名单快照换到新版本也算声明过
+    const entry = { plugin, fn, shipped };
     this.listeners.set(event, [...(this.listeners.get(event) ?? []), entry]);
     return () => this.listeners.set(event, (this.listeners.get(event) ?? []).filter((l) => l !== entry));
   }
@@ -320,7 +327,7 @@ export class PluginKernel {
   private dispatch(uid: string, from: string, event: string, payload: unknown): number {
     let n = 0;
     for (const l of this.listeners.get(event) ?? []) {
-      if (!this.isEnabled(uid, l.plugin) || !this.allow.get(l.plugin)?.manifest.listens?.includes(event)) continue;
+      if (!this.isEnabled(uid, l.plugin) || !(l.shipped || this.allow.get(l.plugin)?.manifest.listens?.includes(event))) continue;
       try {
         l.fn(uid, payload, from);
         n += 1;

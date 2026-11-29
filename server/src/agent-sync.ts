@@ -1,5 +1,4 @@
-import { API_V1, feedTagsOf, HEADER_GUIDE_VERSION, HEADER_SKILL, HEADER_SKILL_WANT, PATH_AGENT_GUIDE, PATH_AGENT_GUIDE_ACK, PATH_AGENT_FEED_TAGS, type ChatAgent, type ChatMeta, type GuideFrame, type RouteInfo } from "@hx-aioa/protocol";
-import { usesGh } from "./gh/gate";
+import { API_V1, GH_SERVICE, feedTagsOf, HEADER_GUIDE_VERSION, HEADER_SKILL, HEADER_SKILL_WANT, PATH_AGENT_GUIDE, PATH_AGENT_GUIDE_ACK, PATH_AGENT_FEED_TAGS, type ChatAgent, type ChatMeta, type GuideFrame, type RouteInfo } from "@hx-aioa/protocol";
 import { agentGuide } from "./agent-prompt";
 import { noteSkill } from "./agent-want";
 import { baseOf, saveAgents } from "./api-chats";
@@ -23,7 +22,7 @@ const GUIDE_INPUTS = [`${API_V1}/chats/`, `${API_V1}/plugins`, `${API_V1}/plugin
 export function guideFor(core: Core, base: string, channel: string, agent: ChatAgent) {
   const meta = core.chats.chat(channel);
   const title = meta?.title || channel;
-  const plugin = agent.plugin ? core.plugins.promptFor(agent.plugin, base, channel, title, usesGh(core, agent.plugin)) : undefined;
+  const plugin = agent.plugin ? core.plugins.promptFor(agent.plugin, base, channel, title, core.l2a.grants(core.users.ownerId(), agent.plugin, GH_SERVICE)) : undefined;
   return agentGuide(base, channel, title, agent, plugin, meta?.view, feedTagsOf(meta).tags);
 }
 
