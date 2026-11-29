@@ -31,6 +31,8 @@ export type Turn = {
   start?: number;
   end?: number;
   usage?: TurnUsage;
+  // 每次 usage_update 一份: 上下文检视器 "演变" 按它出柱 (items = 当时这一轮已有几项)
+  ctx?: { at: number; tokens: number; items: number }[];
   local?: boolean;
 };
 export type View = {
@@ -207,8 +209,12 @@ export class Reducer {
       case "config_options_update":
         if (Array.isArray(u.configOptions)) this.set({ config: u.configOptions as ConfigOption[] });
         return;
-      case "usage_update":
-        return this.set({ usage: { used: Number(u.used) || 0, size: Number(u.size) || 0, cost: (u.cost as Usage["cost"]) ?? null } });
+      case "usage_update": {
+        const used = Number(u.used) || 0;
+        this.set({ usage: { used, size: Number(u.size) || 0, cost: (u.cost as Usage["cost"]) ?? null } });
+        if (used > 0 && at !== undefined && this.view.turns.length) this.patchTurn(this.view.turns.length - 1, (t) => ({ ...t, ctx: [...(t.ctx ?? []), { at, tokens: used, items: t.items.length }] }));
+        return;
+      }
       case "session_info_update":
         if (typeof u.title === "string") this.set({ title: u.title });
         return;
