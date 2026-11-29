@@ -12,7 +12,7 @@
   "dependencies": {
     "@fontsource-variable/noto-sans-sc": "^5.3.1",
     "@hx-aioa/protocol": "0.1.0",
-    "@hx/ui": "https://github.com/HengXin666/HX-UI/releases/download/v2.12.0/hx-ui-2.12.0.tgz",
+    "@hx/ui": "https://github.com/HengXin666/HX-UI/releases/download/v2.12.1/hx-ui-2.12.1.tgz",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "@xterm/addon-fit": "^0.11.0",
