@@ -11,6 +11,7 @@ import { mailBody, mailForward } from "../../../core/mail";
 import { translateHtml, trLangOf } from "../../../core/mail-translate";
 import { PageHeader } from "../../kit/Panes";
 import { UserAvatar } from "../../UserAvatar";
+import { MailAvatar } from "./MailAvatar";
 
 const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
 const copy = (text: string, ok: string) => void navigator.clipboard.writeText(text).then(() => toast.success(ok));
@@ -53,7 +54,7 @@ export function MailDetail({ m, back }: { m: Message; back?: () => void }) {
       <PageHeader title={d.title || "(无主题)"} sub={mail.vendor} back={back} actions={<Button size="icon-sm" variant="ghost" aria-label="转进群" title="转进群" onClick={() => setFwd(true)}><Send /></Button>} />
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
         <div className="flex items-center gap-3">
-          <UserAvatar name={mail.name || mail.vendor || mail.from} />
+          <MailAvatar addr={mail.from} label={mail.name || mail.vendor || mail.from} />
           <div className="min-w-0 flex-1 text-sm">
             <p className="truncate text-foreground">{mail.name ? `${mail.name} <${mail.from}>` : mail.from}</p>
             <p className="truncate text-xs text-muted-foreground">
