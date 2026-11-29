@@ -11,6 +11,7 @@ import {
 import type { Registry } from "../registry";
 import { type ForkInfo, type Obj, forkOf, issueOf, num, obj, prOf, repoOfSubject, runOf } from "./map";
 import { type GithubStore, type RepoMeta, emptyMeta, repoKey } from "./store";
+import { githubNet } from "./net";
 
 // 仓库来源 = 所有 type=github 数据源的 subject + 收到过 webhook 的仓库, 按小写去重
 export type Picks = { picks: string[]; hidden: string[] };
@@ -30,7 +31,7 @@ export function trackedRepos(store: GithubStore, registry: Registry, choice: Pic
 }
 
 async function get(token: string, path: string): Promise<unknown> {
-  const res = await fetch(GITHUB_API + path, {
+  const res = await githubNet.fetch(GITHUB_API + path, {
     headers: {
       Authorization: `Bearer ${token}`,
       Accept: "application/vnd.github+json",

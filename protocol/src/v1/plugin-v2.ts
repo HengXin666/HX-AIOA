@@ -1,5 +1,6 @@
 import type { ClientDecl, ClientKind } from "./client-caps";
 import { isRange } from "./semver";
+import { validateSpace, type Panel } from "./space";
 
 // 清单 v2 (定稿见 docs/design/plugin-arch.md): 只在 v1 字段上加, 不写 api 的旧清单按 "1" 理解
 export const PLUGIN_API_LEGACY = "1";
@@ -25,20 +26,31 @@ export const pluginNamespace = (id: string): string | null => (id.includes(".") 
 
 export type Cardinality = "single" | "multiple" | "layered" | "pipeline";
 // 宿主扩展点目录: 基数决定冲突规则; scoped 表示 id 只在插件内唯一 (如数据集合)
+// run: 谁执行 (client 由各端渲染, server 由服务端插件代码执行, data 是数据声明); fields: pipeline 能写的字段
 export const EXT_POINTS = {
-  commands: { card: "multiple" },
-  widgets: { card: "multiple" },
-  settings: { card: "layered" },
-  collections: { card: "multiple", scoped: true },
-  "push.route": { card: "pipeline" },
-  "message.beforeSend": { card: "pipeline" },
-  "core.theme.base": { card: "single" },
-  "core.chat.renderer": { card: "single" },
-  "core.push.transport": { card: "single" },
-} as const satisfies Record<string, { card: Cardinality; scoped?: boolean }>;
+  commands: { card: "multiple", run: "client" },
+  widgets: { card: "multiple", run: "client" },
+  settings: { card: "layered", run: "data" },
+  collections: { card: "multiple", run: "data", scoped: true },
+  "push.route": { card: "pipeline", run: "server", fields: ["action", "channels", "reason"] },
+  "message.beforeSend": { card: "pipeline", run: "server", fields: ["data", "priority", "subject", "groupKey", "dedupeKey", "actions", "ttl"] },
+  "core.theme.base": { card: "single", run: "client" },
+  "core.chat.renderer": { card: "single", run: "client" },
+  "core.push.transport": { card: "single", run: "server" },
+} as const satisfies Record<string, { card: Cardinality; run: "client" | "server" | "data"; scoped?: boolean; fields?: readonly string[] }>;
 export type ExtPoint = keyof typeof EXT_POINTS;
 export const isExtPoint = (v: string): v is ExtPoint => Object.hasOwn(EXT_POINTS, v);
 export const cardOf = (p: ExtPoint): Cardinality => EXT_POINTS[p].card;
+/** 由服务端插件代码执行的扩展点: 只有 "server": true 的插件能贡献。 */
+export const isServerPoint = (p: ExtPoint): boolean => EXT_POINTS[p].run === "server";
+/** pipeline 扩展点允许写的字段; 运行时只收这些字段里清单 writes 声明了的改动。 */
+export const pipeFields = (p: ExtPoint): readonly string[] => (EXT_POINTS[p] as { fields?: readonly string[] }).fields ?? [];
+
+// 内核发的事件: 插件在 listens 里声明即可收到, 不能自己 emit (emits 必须以插件 id 开头)
+export const CORE_FROM = "core";
+export const CORE_EVENTS = ["core.message", "core.plugin.enabled", "core.plugin.disabled"] as const;
+export type CoreEvent = (typeof CORE_EVENTS)[number];
+export const isCoreEvent = (v: string): v is CoreEvent => (CORE_EVENTS as readonly string[]).includes(v);
 
 export const FIELD_TYPES = ["string", "number", "boolean", "object", "array"] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
@@ -66,7 +78,40 @@ export type Contribution = {
   dark?: Record<string, string>;
   // 只在这些端渲染 (#156), 不写跟插件的 clients
   clients?: ClientKind[];
+  // commands: 图标 (lucide 名) 与点了做什么 (三选一; 不写 run 的是客户端手写的命令, 通用入口不列)
+  // widgets: 一块工作台面板, 主人启用后服务端落成插件自己的空间 widgets:<插件 id> (插件界面只进插件空间, 不进总览)
+  icon?: string;
+  run?: CommandRun;
+  panel?: Panel;
+  // core.chat.renderer: 消息列表的呈现方式, 没写的沿用默认
+  density?: ChatDensity;
+  bubble?: ChatBubble;
+  avatar?: boolean;
+  time?: ChatTime;
 };
+
+// api: 经服务端代理 POST /plugin-command/{插件}/{命令} 执行, 只能落在这个插件自己的接口上 (服务端插件的路由, 或它自己的 pdata);
+// open: 打开 https 链接; send: 往插件群发一句话 (交给插件 Agent)
+export type CommandRun = { api: string } | { open: string } | { send: string };
+export const CHAT_DENSITY = ["compact", "cozy"] as const;
+export const CHAT_BUBBLE = ["flat", "filled"] as const;
+export const CHAT_TIME = ["relative", "absolute"] as const;
+export type ChatDensity = (typeof CHAT_DENSITY)[number];
+export type ChatBubble = (typeof CHAT_BUBBLE)[number];
+export type ChatTime = (typeof CHAT_TIME)[number];
+const API_PATH_RE = /^\/api\/v1\/[\w./:-]{1,200}$/;
+const MAX_SEND = 500;
+
+function commandRun(v: unknown): string | null {
+  if (!isObj(v)) return "run 要写成 {api} / {open} / {send} 之一";
+  if (Object.keys(v).length !== 1) return "run 只能写 api, open, send 其中一个";
+  if (typeof v.api === "string") return API_PATH_RE.test(v.api) && !v.api.includes("..") ? null : "run.api 只能是本服务端 /api/v1/ 下的路径";
+  if (typeof v.open === "string") return /^https:\/\/[^\s]{1,500}$/.test(v.open) ? null : "run.open 只能是 https 链接";
+  if (typeof v.send === "string") return v.send.trim() && v.send.length <= MAX_SEND ? null : `run.send 是 1 到 ${MAX_SEND} 字的一句话`;
+  return "run 只能写 api, open, send 其中一个";
+}
+
+const oneOf = (v: unknown, list: readonly string[]) => v === undefined || list.includes(v as string);
 
 // 主题插件能覆盖的颜色令牌, 与安卓 kit/Tokens.kt 的 AioaColors 字段一致
 export const THEME_TOKENS = ["background", "surface", "surfaceAlt", "border", "text", "textSecondary", "accent", "onAccent", "success", "warning", "danger"] as const;
@@ -157,8 +202,24 @@ function contribution(id: string, point: ExtPoint, c: unknown): string | null {
   }
   if (!c.id.startsWith(`${id}.`) || c.id.length > 96) return `${where}: id 必须以插件 id "${id}." 开头`;
   for (const k of ["before", "after", "reads", "writes"] as const) if (c[k] !== undefined && !strList(c[k], /^[\w.:-]{1,96}$/)) return `${where}: ${k} 必须是字符串数组`;
+  const allowed = pipeFields(point);
+  if (cardOf(point) === "pipeline" && !(c.writes as string[] | undefined)?.length) return `${where}: pipeline 贡献要写 writes (可写: ${allowed.join(", ")})`;
+  if (c.writes !== undefined && !(c.writes as string[]).every((f) => allowed.includes(f))) return `${where}: writes 只能是 ${allowed.join(", ") || "(此扩展点不可写)"}`;
   if (point === THEME_POINT && !(palette(c.light) && palette(c.dark))) return `${where}: light / dark 只能写 ${THEME_TOKENS.join(", ")}, 值是 #RRGGBB 或 #RRGGBBAA`;
   if (cardOf(point) === "layered" && c.type !== undefined && !(FIELD_TYPES as readonly unknown[]).includes(c.type)) return `${where}: type 不合法`;
+  if (point === "settings" && (typeof c.title !== "string" || !c.title.trim())) return `${where}: 设置项要写 title`;
+  if (point === "commands") {
+    if (typeof c.title !== "string" || !c.title.trim()) return `${where}: 命令要写 title`;
+    const e = c.run === undefined ? null : commandRun(c.run);
+    if (e) return `${where}: ${e}`;
+  }
+  if (point === "widgets" && c.panel !== undefined) {
+    const errs = validateSpace({ id: "w", title: "w", panels: [c.panel] });
+    if (errs.length) return `${where}: panel 不合法: ${errs[0]}`;
+  }
+  if (point === "core.chat.renderer" && !(oneOf(c.density, CHAT_DENSITY) && oneOf(c.bubble, CHAT_BUBBLE) && oneOf(c.time, CHAT_TIME) && (c.avatar === undefined || typeof c.avatar === "boolean"))) {
+    return `${where}: density 只能是 ${CHAT_DENSITY.join("/")}, bubble 只能是 ${CHAT_BUBBLE.join("/")}, time 只能是 ${CHAT_TIME.join("/")}, avatar 是布尔`;
+  }
   return null;
 }
 
@@ -203,10 +264,13 @@ export function checkExtras(raw: Record<string, unknown>): string | null {
         seen.add(cid);
       }
       if (cardOf(p) === "single" && !((raw.permissions as unknown[] | undefined) ?? []).includes(PERM_REPLACE)) return `替换核心扩展点 ${p} 需要权限 ${PERM_REPLACE}`;
+      if (isServerPoint(p) && list.length && raw.server !== true) return `${p} 由服务端插件代码执行, 只有 "server": true 的插件能贡献`;
     }
   }
   if (raw.emits !== undefined && !(strList(raw.emits, EVENT_RE) && (raw.emits as string[]).every((ev) => ev.startsWith(`${id}.`)))) return `emits 的事件名必须以 "${id}." 开头`;
   if (raw.listens !== undefined && !strList(raw.listens, EVENT_RE)) return "listens 必须是事件名数组";
+  const badCore = ((raw.listens as string[] | undefined) ?? []).find((ev) => ev.startsWith(`${CORE_FROM}.`) && !isCoreEvent(ev));
+  if (badCore) return `内核没有事件 ${badCore}, 可用: ${CORE_EVENTS.join(", ")}`;
   if (raw.permissions !== undefined && !(Array.isArray(raw.permissions) && raw.permissions.every(isPermission))) return "permissions 里有不认识的权限";
   if (raw.server !== undefined && typeof raw.server !== "boolean") return "server 只能是 true / false";
   const net = ((raw.permissions as string[] | undefined) ?? []).find(isServerPerm);

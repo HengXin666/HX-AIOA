@@ -91,17 +91,17 @@ test("冲突: single 需要默认, 撞名, pipeline 成环与无序同写", () =
   const svc = (id: string) => P(id, { provides: { "service:cal": "1.0.0" } });
   assert.deepEqual(kinds(checkPlugins([svc("a.x"), svc("b.y")], { engine: "2.0.0" })), ["single"]);
   const loop = checkPlugins(
-    [P("a.x", { contributes: { "push.route": [{ id: "a.x.r", before: ["b.y.r"] }] } }), P("b.y", { contributes: { "push.route": [{ id: "b.y.r", before: ["a.x.r"] }] } })],
+    [P("a.x", { server: true, contributes: { "push.route": [{ id: "a.x.r", before: ["b.y.r"], writes: ["reason"] }] } }), P("b.y", { server: true, contributes: { "push.route": [{ id: "b.y.r", before: ["a.x.r"], writes: ["reason"] }] } })],
     { engine: "2.0.0" },
   );
   assert.ok(kinds(loop).includes("order"));
   const write = checkPlugins(
-    [P("a.x", { contributes: { "push.route": [{ id: "a.x.r", writes: ["level"] }] } }), P("b.y", { contributes: { "push.route": [{ id: "b.y.r", writes: ["level"] }] } })],
+    [P("a.x", { server: true, contributes: { "push.route": [{ id: "a.x.r", writes: ["action"] }] } }), P("b.y", { server: true, contributes: { "push.route": [{ id: "b.y.r", writes: ["action"] }] } })],
     { engine: "2.0.0" },
   );
   assert.deepEqual(kinds(write), ["order"]);
   const fixed = checkPlugins(
-    [P("a.x", { contributes: { "push.route": [{ id: "a.x.r", writes: ["level"] }] } }), P("b.y", { contributes: { "push.route": [{ id: "b.y.r", writes: ["level"], after: ["a.x.r"] }] } })],
+    [P("a.x", { server: true, contributes: { "push.route": [{ id: "a.x.r", writes: ["action"] }] } }), P("b.y", { server: true, contributes: { "push.route": [{ id: "b.y.r", writes: ["action"], after: ["a.x.r"] }] } })],
     { engine: "2.0.0" },
   );
   assert.deepEqual(fixed.conflicts, []);

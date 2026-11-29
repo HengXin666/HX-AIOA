@@ -34,7 +34,7 @@ test("放行与账号启用: 没放行不能开, 启用只影响本账号, 唤�
 
 test("撤销放行: 所有账号的启用, 注册, 订阅一起撤掉", () => {
   const { sql, k } = fresh();
-  k.put(row("a.x", { contributes: { commands: [{ id: "a.x.c" }] }, listens: ["b.y.ev"] }));
+  k.put(row("a.x", { contributes: { commands: [{ id: "a.x.c", title: "c", run: { send: "x" } }] }, listens: ["b.y.ev"] }));
   k.put(row("b.y", { emits: ["b.y.ev"] }));
   for (const u of [OWNER, BOB]) {
     k.setEnabled(u, "a.x", true);
@@ -59,10 +59,12 @@ test("事件总线: 只发给该账号启用了的监听者, 没声明 emits / l
   k.setEnabled(BOB, "b.y", true);
   const seen: string[] = [];
   k.on("a.x", "b.y.ev", (uid) => seen.push(uid));
-  assert.equal(k.on("b.y", "b.y.ev", () => undefined), null);
+  let undeclared = 0;
+  k.on("b.y", "b.y.ev", () => (undeclared += 1));
   k.emit(OWNER, "b.y", "b.y.ev", 1);
   k.emit(BOB, "b.y", "b.y.ev", 1);
   assert.deepEqual(seen, [OWNER]);
+  assert.equal(undeclared, 0, "清单没声明 listens 的收不到");
   assert.equal(k.emit(OWNER, "a.x", "b.y.ev", 1), -1);
 });
 
@@ -94,8 +96,8 @@ test("把默认给了新插件, 旧插件的默认自动去掉", () => {
 
 test("pipeline 按 before / after 排序, 服务按账号裁决", () => {
   const { k } = fresh();
-  k.put(row("a.x", { contributes: { "push.route": [{ id: "a.x.r", after: ["b.y.r"] }] }, provides: { "service:cal": "1.0.0" } }));
-  k.put(row("b.y", { contributes: { "push.route": [{ id: "b.y.r" }] } }));
+  k.put(row("a.x", { server: true, contributes: { "push.route": [{ id: "a.x.r", after: ["b.y.r"], writes: ["reason"] }] }, provides: { "service:cal": "1.0.0" } }));
+  k.put(row("b.y", { server: true, contributes: { "push.route": [{ id: "b.y.r", writes: ["reason"] }] } }));
   k.setEnabled(OWNER, "a.x", true);
   k.setEnabled(OWNER, "b.y", true);
   assert.deepEqual(k.contributions(OWNER, "push.route").map((e) => e.c.id), ["b.y.r", "a.x.r"]);
@@ -132,6 +134,34 @@ test("换版本不丢进程内监听, 撤销才清", () => {
   assert.equal(k.emit(OWNER, "b.y", "b.y.ev", 1), 0);
 });
 
+test("换版本去掉 listens 声明后立刻收不到 (清单在运行时强制, #176)", () => {
+  const { k } = fresh();
+  k.put(row("a.x", { listens: ["b.y.ev"] }));
+  k.put(row("b.y", { emits: ["b.y.ev"] }));
+  k.setEnabled(OWNER, "a.x", true);
+  k.setEnabled(OWNER, "b.y", true);
+  let got = 0;
+  k.on("a.x", "b.y.ev", () => (got += 1));
+  assert.equal(k.emit(OWNER, "b.y", "b.y.ev", 1), 1);
+  k.put(row("a.x", { version: "1.0.1" }));
+  assert.equal(k.emit(OWNER, "b.y", "b.y.ev", 1), 0);
+  assert.equal(got, 1);
+});
+
+test("内核事件 core.*: 不经 emits, 只发给声明了 listens 且启用了的插件", () => {
+  const { k } = fresh();
+  k.put(row("a.x", { listens: ["core.message"] }));
+  k.put(row("b.y", {}));
+  k.setEnabled(OWNER, "a.x", true);
+  k.setEnabled(OWNER, "b.y", true);
+  const got: string[] = [];
+  k.on("a.x", "core.message", (_u, _p, from) => got.push(from));
+  k.on("b.y", "core.message", () => got.push("b"));
+  assert.equal(k.publish(OWNER, "core.message", {}), 1);
+  assert.equal(k.publish(BOB, "core.message", {}), 0);
+  assert.deepEqual(got, ["core"]);
+});
+
 test("撤销前检查: 去掉默认提供者或被依赖的服务会冲突", () => {
   const { k } = fresh();
   const th = (id: string, d?: string[]) => row(id, { permissions: ["core.replace"], contributes: { "core.theme.base": [{ id: `${id}.t` }] } }, d);
@@ -146,9 +176,9 @@ test("撤销前检查: 去掉默认提供者或被依赖的服务会冲突", () 
 
 test("pipeline 在全集上排序: 中间的没启用也保住先后", () => {
   const { k } = fresh();
-  k.put(row("a.x", { contributes: { "push.route": [{ id: "a.x.r", before: ["b.y.r"] }] } }));
-  k.put(row("b.y", { contributes: { "push.route": [{ id: "b.y.r", before: ["c.z.r"] }] } }));
-  k.put(row("c.z", { contributes: { "push.route": [{ id: "c.z.r" }] } }));
+  k.put(row("a.x", { server: true, contributes: { "push.route": [{ id: "a.x.r", before: ["b.y.r"], writes: ["reason"] }] } }));
+  k.put(row("b.y", { server: true, contributes: { "push.route": [{ id: "b.y.r", before: ["c.z.r"], writes: ["reason"] }] } }));
+  k.put(row("c.z", { server: true, contributes: { "push.route": [{ id: "c.z.r", writes: ["reason"] }] } }));
   k.setEnabled(OWNER, "c.z", true);
   k.setEnabled(OWNER, "a.x", true);
   assert.deepEqual(k.contributions(OWNER, "push.route").map((e) => e.c.id), ["a.x.r", "c.z.r"]);

@@ -20,6 +20,7 @@ import * as plugins from "../../../core/plugins";
 import { Markdown } from "@hx/ui/agent";
 import { errText, Group } from "../parts";
 import { GhAuth } from "./GhAuth";
+import { PluginSettings } from "./Settings";
 import { FitBadge, PluginIcon } from "./parts";
 
 const GH_ID = "hengxin666.gh";
@@ -297,6 +298,7 @@ export function Detail({
         </Group>
       )}
       {id === GH_ID && d.enabled && <GhAuth />}
+      {(installed || allowed) && !d.foreign && <PluginSettings id={id} />}
       {d.task && <Task task={d.task} installed={Boolean(installed)} />}
       <Card className="p-4">
         {d.readmeType === "html" ? (

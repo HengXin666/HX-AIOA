@@ -19,6 +19,7 @@ import {
   KEY_PENDING_SEQ,
   KEY_PUSH_TOKEN,
   KV_AGG_PREFIX,
+  PUSH_TITLE,
   RECENT_SCAN,
   SRC_SYSTEM,
   TIMER_AGG_PREFIX,
@@ -36,10 +37,20 @@ import { EventStore } from "./store";
 import type { Timers } from "./timers";
 import type { WebPush } from "./webpush/service";
 
+/** 服务端插件的扩展点 (#176): 改写消息, 改路由, 入库通知, 替换推送通道; 不设时就是原来的流程。 */
+export type PipelineExt = {
+  before(ev: Envelope): Envelope | null;
+  route(ev: Envelope): RouteInfo | undefined;
+  saved(ev: Envelope): void;
+  transport(job: { title: string; body: string; count: number; urgent: boolean; seq: number }): Promise<boolean | null>;
+  hasTransport(): boolean;
+};
+
 type Bucket = { count: number; title: string; rule?: string; subject?: string; channels: DeliveryChannel[] };
 type Origin = { source: SourceRef; sourceInfo?: SourceInfo | null; cid?: string; by?: string };
 
 const FALLBACK: DeliveryChannel[] = ["mipush", "wxpusher", "webpush"];
+const VENDOR: DeliveryChannel[] = ["mipush", "wxpusher"];
 const ringing = (r: RouteInfo | undefined) => r !== undefined && (r.action === "alert" || r.action === "push");
 
 // 事件处理层: 补全信封 -> 去重覆盖 -> 根因与同类 -> 规则 -> 入库 -> 分发
@@ -58,9 +69,10 @@ export class Pipeline {
 
   // Hub 建好后挂上; 测试里不挂就没有 Web Push
   webpush?: WebPush;
+  ext?: PipelineExt;
 
   private fallbackOn(): boolean {
-    return hasFallback(this.env) || Boolean(this.webpush?.ready());
+    return hasFallback(this.env) || Boolean(this.webpush?.ready()) || Boolean(this.ext?.hasTransport());
   }
 
   // 外部写入: EventInput + 来源 -> 信封
@@ -96,7 +108,10 @@ export class Pipeline {
     const previous = draft.id ? this.store.get(draft.id) : dk ? this.store.byDedupe(dk) : null;
     // 系统发送者与 Agent 来源自动登记, 主人改过名的按别名发 (#128 #121)
     const named: Envelope = { ...draft, id: draft.id || previous?.id || randomId("e_") };
-    const ev: Envelope = this.senders?.see(named, now, sourceInfo?.type === "agent") ?? named;
+    const seen: Envelope = this.senders?.see(named, now, sourceInfo?.type === "agent") ?? named;
+    // message.beforeSend: 插件可改写清单声明的字段, 返回 null 表示丢弃 (不入库, 不推送)
+    const ev = this.ext ? this.ext.before(seen) : seen;
+    if (!ev) return { ...seen, route: { action: "drop", channels: [], reason: "插件丢弃" } };
     if (ev.kind === "event" && ev.data.status === "resolved") ev.resolved = true;
     if (ev.ttl) ev.expires = ev.ts + ev.ttl * 1000;
     const gc = groupContext(ev, this.store.recent(RECENT_SCAN), now);
@@ -108,8 +123,10 @@ export class Pipeline {
       const settings = await this.config.settings();
       const ctx = { now, tz: await this.config.tz(), ...gc, ...(previous ? { previous } : {}), ...(settings.quiet ? { quiet: settings.quiet } : {}) };
       ev.route = decide(ev, sets, ctx);
+      ev.route = this.ext?.route(ev) ?? ev.route;
     }
     const saved = this.store.put(ev);
+    this.ext?.saved(saved);
     await this.files?.track(previous, saved);
     await this.deliver(saved, sets);
     return saved;
@@ -159,6 +176,10 @@ export class Pipeline {
     const last = missed[missed.length - 1];
     if (!last) return;
     const channels = new Set(missed.flatMap((e) => e.route?.channels ?? []));
+    const urgent = missed.some((e) => e.route?.action === "alert");
+    // core.push.transport: 选了插件通道且送达, 就不再走厂商推送 (浏览器的 Web Push 照发)
+    const viaPlugin = await this.ext?.transport({ title: PUSH_TITLE, body: titleOf(last), count: missed.length, urgent, seq: last.seq });
+    if (viaPlugin) for (const c of VENDOR) channels.delete(c);
     await sendFallback(this.env, {
       preview: titleOf(last),
       count: missed.length,
@@ -166,7 +187,7 @@ export class Pipeline {
       channels,
       wxUid: (await this.config.settings()).wxpusherUid,
       last,
-      urgent: missed.some((e) => e.route?.action === "alert"),
+      urgent,
       web: this.webpush,
     });
   }

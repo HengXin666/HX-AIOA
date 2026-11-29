@@ -91,3 +91,16 @@ body {
     animation: none;
   }
 }
+/* 聊天呈现插件 (core.chat.renderer, #176): 由 PluginExtHost 在 <html> 上设属性, 没装插件时不生效 */
+[data-chat-density="compact"] .aioa-msg.mt-2 {
+  margin-top: 0.25rem;
+}
+[data-chat-density="compact"] .aioa-msg-bubble {
+  padding-block: 0.25rem;
+}
+[data-chat-avatar="off"] .aioa-msg-av {
+  display: none;
+}
+[data-chat-bubble="flat"] .aioa-msg-bubble {
+  border-radius: 0.375rem;
+}

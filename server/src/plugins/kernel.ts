@@ -6,7 +6,9 @@ import {
   checkPlugins,
   isExtPoint,
   isRisky,
+  CORE_FROM,
   type CheckResult,
+  type CoreEvent,
   type Contribution,
   type ExtPoint,
   type PluginAllow,
@@ -33,6 +35,8 @@ export class PluginKernel {
   private readonly services = new Map<string, { plugin: string; version: string }[]>();
   private readonly listeners = new Map<string, { plugin: string; fn: Listener }[]>();
   private readonly undo = new Map<string, Undo[]>();
+  // 当前白名单的冲突与预算 (#176): 列表接口每次都要, 白名单变了才重算
+  private checked: CheckResult | null = null;
 
   // seed: 白名单还是空的时候, 把升级前已安装的插件放进白名单并为主人启用 (只跑一次)
   // builtins: 内置 (L2a) 插件各自的一次性迁移, 返回是否写了白名单
@@ -81,6 +85,7 @@ export class PluginKernel {
 
   private register(row: AllowRow): void {
     const id = row.meta.id;
+    this.checked = null;
     this.allow.set(id, row);
     for (const [p, list] of Object.entries(row.manifest.contributes ?? {})) {
       if (!isExtPoint(p)) continue;
@@ -95,6 +100,7 @@ export class PluginKernel {
   }
 
   private unregister(id: string): void {
+    this.checked = null;
     for (const fn of this.undo.get(id) ?? []) fn();
     this.undo.delete(id);
     this.allow.delete(id);
@@ -138,9 +144,10 @@ export class PluginKernel {
     else this.store.clearFlag(DEV_FLAG + uid);
   }
 
-  /** 把 next 换进白名单 (或去掉 drop) 后整体能否共存 (不写入)。 */
+  /** 把 next 换进白名单 (或去掉 drop) 后整体能否共存 (不写入); 不带参数时结果缓存到白名单下次变化。 */
   check(next?: AllowRow, drop?: string): CheckResult {
     this.load();
+    if (!next && !drop && this.checked) return this.checked;
     // 开发插件只影响开发者自己, 不参与别人的冲突与预算; 检查开发插件时带上同一开发者的其它开发插件
     const dev = next?.meta.dev ? next.meta.by : null;
     const rows = new Map([...this.allow].filter(([, r]) => !r.meta.dev || r.meta.by === dev));
@@ -148,10 +155,12 @@ export class PluginKernel {
     if (drop) rows.delete(drop);
     const defaults: Record<string, string> = {};
     for (const r of rows.values()) for (const d of r.meta.defaults ?? []) defaults[d] = r.meta.id;
-    return checkPlugins(
+    const res = checkPlugins(
       [...rows.values()].map((r) => r.manifest),
       { engine: HOST_ENGINE, defaults, budget: PLUGIN_DAILY_BUDGET },
     );
+    if (!next && !drop) this.checked = res;
+    return res;
   }
 
   /** 放行或换版本: 先撤销旧注册再按新清单注册, 账号启用状态保留。 */
@@ -199,7 +208,6 @@ export class PluginKernel {
     this.unregister(id);
     for (const uid of had) this.enabled.get(uid)?.delete(id);
     for (const m of this.choice.values()) for (const [p, v] of m) if (v === id) m.delete(p);
-    for (const [ev, list] of this.listeners) this.listeners.set(ev, list.filter((l) => l.plugin !== id));
     return had;
   }
 
@@ -274,19 +282,25 @@ export class PluginKernel {
     return (card === "pipeline" ? ordered(seen) : seen).filter((e) => this.isEnabled(uid, e.plugin));
   }
 
+  /** 白名单里某服务的全部提供者与版本。 */
+  providers(name: string): { plugin: string; version: string }[] {
+    this.load();
+    return [...(this.services.get(name) ?? [])];
+  }
+
   /** 这个账号上某服务由哪个插件提供。 */
   service(uid: string, name: string): string | undefined {
     this.load();
     return this.pick(uid, name);
   }
 
-  /** 进程内插件 (L2a) 订阅事件; 必须在清单 listens 里声明。返回撤销函数。 */
-  on(plugin: string, event: string, fn: Listener): Undo | null {
-    this.load();
-    if (!this.allow.get(plugin)?.manifest.listens?.includes(event)) return null;
+  /**
+   * 进程内插件 (L2a) 订阅事件, 代码随部署常驻, 返回撤销函数。
+   * 是否送达在分发时按当前白名单快照的 listens 判, 换版本去掉声明或撤销放行后自然收不到。
+   */
+  on(plugin: string, event: string, fn: Listener): Undo {
     const entry = { plugin, fn };
     this.listeners.set(event, [...(this.listeners.get(event) ?? []), entry]);
-    // 不挂进 undo: 换版本时监听保留, 只在撤销放行时清掉
     return () => this.listeners.set(event, (this.listeners.get(event) ?? []).filter((l) => l !== entry));
   }
 
@@ -294,9 +308,19 @@ export class PluginKernel {
   emit(uid: string, from: string, event: string, payload: unknown): number {
     this.load();
     if (!this.isEnabled(uid, from) || !this.allow.get(from)?.manifest.emits?.includes(event)) return -1;
+    return this.dispatch(uid, from, event, payload);
+  }
+
+  /** 内核自己的事件 (core.*, 见 CORE_EVENTS): 不经插件 emits, 其余规则相同。 */
+  publish(uid: string, event: CoreEvent, payload: unknown): number {
+    this.load();
+    return this.dispatch(uid, CORE_FROM, event, payload);
+  }
+
+  private dispatch(uid: string, from: string, event: string, payload: unknown): number {
     let n = 0;
     for (const l of this.listeners.get(event) ?? []) {
-      if (!this.isEnabled(uid, l.plugin)) continue;
+      if (!this.isEnabled(uid, l.plugin) || !this.allow.get(l.plugin)?.manifest.listens?.includes(event)) continue;
       try {
         l.fn(uid, payload, from);
         n += 1;

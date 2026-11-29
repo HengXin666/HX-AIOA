@@ -3,6 +3,7 @@ import { AllowStore, type AllowRow } from "./allow-store";
 import { SEED_BY, seedBuiltins } from "./builtins";
 import { PluginKernel } from "./kernel";
 import { PDataStore } from "./pdata";
+import { PluginSettings } from "./settings";
 import { PluginStore } from "./store";
 import { OLD_TABLE, asTodoV2 } from "./todo-migrate";
 
@@ -36,11 +37,11 @@ function hasTodos(sql: SqlStorage): boolean {
 }
 
 /** Hub 装配插件相关的三件: 安装记录, 内核 (带升级迁移种子), 插件数据。 */
-export function pluginParts(sql: SqlStorage, ownerId: () => string): { plugins: PluginStore; kernel: PluginKernel; pdata: PDataStore } {
+export function pluginParts(sql: SqlStorage, ownerId: () => string): { plugins: PluginStore; kernel: PluginKernel; pdata: PDataStore; psettings: PluginSettings } {
   const plugins = new PluginStore(sql);
   const allow = new AllowStore(sql);
   const kernel = new PluginKernel(allow, () => legacySeed(plugins, ownerId()), () => seedBuiltins(allow, ownerId(), Date.now(), { has: (id) => !!plugins.get(id), remove: (id) => plugins.remove(id), hasTodos: () => hasTodos(sql) }));
-  return { plugins, kernel, pdata: new PDataStore(sql) };
+  return { plugins, kernel, pdata: new PDataStore(sql), psettings: new PluginSettings(sql) };
 }
 
 // Hub 建待办到点提醒用 (#105)

@@ -1,0 +1,85 @@
+# 扩展点契约
+
+真源: `EXT_POINTS` 在 `protocol/src/v1/plugin-v2.ts`, 内核裁决在 `server/src/plugins/kernel.ts` (`contributions`), 服务端执行在 `server/src/plugins/sdk/host.ts`。宿主只认这九个点, 插件不能自定义扩展点。
+
+## 总表
+
+| 扩展点 | 基数 | run (谁执行) | 必填 | 各端支持 (能力表) |
+|---|---|---|---|---|
+| `commands` | multiple | client | `title`; `run` 可选 (不写是客户端手写命令) | 安卓 167, Web 185; 另有安卓手写页 `native` (GitHub 接入 121) |
+| `widgets` | multiple | client | 带 `panel` 时 panel 要过工作台校验 | 带 panel: 按工作台与组件类型算; 不带 panel: 按扩展点算, 现在只有 `native` |
+| `settings` | layered | data | `title`; `type` 缺省 string | 安卓 167, Web 185 |
+| `collections` | multiple (插件内唯一) | data | 短名 id | 服务端执行, 与端无关 |
+| `push.route` | pipeline | server | `writes` | 与端无关 |
+| `message.beforeSend` | pipeline | server | `writes` | 与端无关 |
+| `core.theme.base` | single | client | `core.replace` | 安卓 125, Web 185 |
+| `core.chat.renderer` | single | client | `core.replace` | 安卓 167, Web 185 |
+| `core.push.transport` | single | server | `core.replace`, `"server": true` | 与端无关 |
+
+能力表随客户端发布变化, 以 `protocol/src/v1/client-caps.ts` 为准; 维护规则见 `references/clients.md`。
+
+## 基数规则
+
+- multiple: 都生效; 贡献 id 跨插件撞名是 `duplicate` 冲突。
+- layered: 设置项, 清单给默认值, 账号写的值覆盖。
+- pipeline: 按 `before` / `after` 拓扑排序后依次执行; 成环, 或两个贡献写同一字段却没声明先后, 都是 `order` 冲突, 放行时拒绝。`reads` 只校验格式, 运行时不用。
+- single: 同时只有一个生效, 按 "账号改选 (`PUT /api/v1/plugin-choice/{point}`) > 管理员默认 (`defaults`) > 唯一启用者" 裁决; 白名单里多个提供者又没指定默认是 `single` 冲突 (市场 CI 只提示, 放行时要指定 `defaults`)。
+
+客户端读本账号生效的贡献: `GET /api/v1/plugin-contrib/{point}?client=android|web&cb=<构建号>`, 返回 `{ point, card, items: [{ plugin, id, ..., client }] }`。客户端渲染的扩展点只给该端能渲染的项, 服务端执行的不过滤。收到 `plugin_update` 重拉。
+
+## commands
+
+- `run` 三选一, 只能写一个键; 不写 `run` 的是客户端手写的命令 (如 GitHub 同步), 通用入口不列。
+  - `{ "api": "/api/v1/..." }`: 客户端不直接调, 而是 `POST /api/v1/plugin-command/{插件}/{命令}` 请服务端代理; 服务端只放行这个插件自己的接口 (服务端插件 `routes` 里的 POST 路由, 或 `/api/v1/pdata/<插件>/` 下), 其它一律 403。路径正则 `^/api/v1/[\w./:-]{1,200}$`, 不能含 `..`。
+  - `{ "open": "https://..." }`: 打开 https 链接。
+  - `{ "send": "一句话" }`: 往插件群 `plugin-<id>` 发 1 到 500 字, 交给插件 Agent; 插件得装了群才有意义。
+- `icon` 是 lucide 名。Web 在命令面板列出命令, 安卓在插件详情与搜索里列出, 执行后给一句结果。
+
+## widgets
+
+- 带 `panel` (一块工作台面板, 格式见 `docs/api/spaces.md`): 主人启用后服务端把它落成插件自己的空间, id `widgets:<插件 id>`, 标题取 `group.title` 或插件名, `tab: "none"`; 面板 id 改成贡献 id, 组件 id 加前缀 `w<序号>.`; 停用或撤销时拆掉 (`server/src/plugins/widgets.ts`)。
+- 只跟主人的启用走: 子号启用不落空间。空间只进插件空间, 不进总览。
+- `widgets:` 前缀是保留的: 不占用户 12 个工作台的名额, 主人与 Agent 都不能经 `POST /spaces` 写这个前缀。
+- 不带 `panel` 的是客户端手写卡片, 只有在能力表 `native` 里登记了该插件的端才算支持。
+
+## settings
+
+- 接口 `GET` / `PUT /api/v1/plugin-settings/{id}`, 体 `{ "values": { "<设置 id>": 值 } }`, 值为 `null` 回到默认; 返回 `{ plugin, items: [{ id, title, type, default?, value }] }`。
+- 只收声明过的键, 类型要对, 单值 JSON 不超过 4000 字。插件已放行且本账号能用就能改, 不要求已启用。
+- 每个值一行存在 `plugin_setting` 表 (第一次用到才建); 停用带 `?purge=1` 时一起清。
+- 服务端插件用 `ctx.settings(uid)` 读合并后的值, 每次调用查一次库, 不要放进热路径。
+
+## collections
+
+- id 是短名 `^[a-z][a-z0-9_-]{0,31}$`, 只在插件内唯一。`fields` 的类型只能是 string / number / boolean / object / array; `index` 最多 4 个字段, 只校验格式, 不建索引。
+- 要权限 `data:own`。数据经 `/api/v1/pdata/{plugin}/{coll}` 读写: 乐观锁 `ver`, 墓碑, 按 `rev` 增量, 批量一次最多 50 行, 每行 16000 字以内, 每个 (账号, 插件) 最多 2000 行。接口细节见 `docs/api/plugins.md` 的 pdata 一节。
+
+## push.route
+
+- 可写字段 `action` `channels` `reason`。处理函数收到 `{ ...route, event }`, `event` 是整条消息, 只读。
+- 返回 `null` 丢弃推送 (`action: "drop"`, `reason: "插件丢弃"`); 返回 `undefined` 不改; 抛错跳过这一段。
+- 按主人的启用与改选执行 (消息归主人)。
+
+## message.beforeSend
+
+- 可写字段 `data` `priority` `subject` `groupKey` `dedupeKey` `actions` `ttl`; 不能改 `channel` (会绕过 key 的频道白名单)。处理函数拿到的是深拷贝, 只有返回值里 `writes` 声明过且类型不变的字段才生效 (原来没有的字段可以补, 但不能补成 null)。
+- 在消息补全与发送者登记之后, 入库之前执行; 返回 `null` 丢弃整条消息 (不入库, 不推送)。
+- 每条消息都要过, 处理函数必须是纯内存计算。
+
+## core.theme.base
+
+- `light` / `dark` 是颜色令牌到 `#RRGGBB` 或 `#RRGGBBAA` 的映射, 令牌只能是 `THEME_TOKENS` (background, surface, surfaceAlt, border, text, textSecondary, accent, onAccent, success, warning, danger), 没写的沿用默认主题。
+- 默认主题内置在客户端, 不是插件。用户自己选的强调色仍然优先。
+
+## core.chat.renderer
+
+- `density`: compact / cozy; `bubble`: flat / filled; `time`: relative / absolute; `avatar`: 布尔。没写的沿用默认。
+
+## core.push.transport
+
+- 代码里 `transports[<贡献 id>]` 实现 `(svc, job) => Promise<boolean>`, `job` 是 `{ title, body, count, urgent, seq }`。
+- 被裁决为提供者时接管推送; 抛错或没实现时退回内置通道。有提供者时流水线认为有兜底通道可用。
+
+## 新增扩展点
+
+协议里加点必须同步: `EXT_POINTS` (基数, run, fields), 客户端渲染的点进 `CLIENT_POINTS`, `server/test/plugin-ext-contract.test.ts` 的 `POINTS` 表 (漏了这条测试失败), 服务端执行的点在 `PluginHost` 接执行, 再按 `entries/maintain.md` 改本 skill。

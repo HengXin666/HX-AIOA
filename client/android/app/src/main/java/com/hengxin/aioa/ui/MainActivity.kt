@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import com.hengxin.aioa.ui.settings.PluginEvents
+import com.hengxin.aioa.ui.settings.PluginContrib
 import com.hengxin.aioa.ui.settings.PluginTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,11 +67,11 @@ class MainActivity : ComponentActivity() {
         val uriHandler = BrowserUriHandler(this)
         setContent {
             var prefs by remember { mutableStateOf(AppearanceStore.load(this)) }
-            // 主题插件: 本地缓存先用, 连上或插件变化时重拉
-            PluginTheme.load(this)
+            // 插件扩展点 (主题, 命令, 消息渲染): 本地缓存先用, 连上或插件变化时重拉
+            PluginContrib.load(this)
             val theme by PluginTheme.flow.collectAsState()
             val pluginRev by PluginEvents.rev.collectAsState()
-            LaunchedEffect(pluginRev, chat.online) { if (chat.configured && chat.online) PluginTheme.refresh(this@MainActivity) }
+            LaunchedEffect(pluginRev, chat.online) { if (chat.configured && chat.online) PluginContrib.refresh(this@MainActivity) }
             val appearance = prefs.resolve(isSystemInDarkTheme()).copy(theme = theme)
             AioaTheme(appearance) {
                 MaterialTheme(colorScheme = materialScheme(Aioa.colors, appearance.dark)) {

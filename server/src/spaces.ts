@@ -2,6 +2,8 @@ import { BUTTON_TASK_PREFIX, parseSpaceState, validateSpace, type ButtonAction, 
 import { KV_SPACES } from "./constants";
 
 const MAX_SPACES = 12;
+// 服务端替插件落成的空间 (#176), 只能由服务端写, 不占用户的名额
+export const RESERVED_SPACE_PREFIX = "widgets:";
 type Stored = Record<string, SpaceWithState>;
 
 // 全部工作台存一个 KV 键: 布局很少变, 改一次只写一行
@@ -24,13 +26,14 @@ export class Spaces {
     return Object.values(await this.all());
   }
 
-  // 同 id 覆盖布局, 保留用户自己的显示状态
+  // 同 id 覆盖布局, 保留用户自己的显示状态; reserved 前缀的空间 (插件组件 widgets:) 不占名额
   async put(raw: unknown, origin: string): Promise<{ space: SpaceWithState } | { errors: string[] }> {
     const errs = validateSpace(raw);
     if (errs.length) return { errors: errs };
     const all = await this.all();
     const s = raw as Space;
-    if (!all[s.id] && Object.keys(all).length >= MAX_SPACES) return { errors: [`工作台最多 ${MAX_SPACES} 个`] };
+    const counted = Object.keys(all).filter((id) => !id.startsWith(RESERVED_SPACE_PREFIX)).length;
+    if (!all[s.id] && !s.id.startsWith(RESERVED_SPACE_PREFIX) && counted >= MAX_SPACES) return { errors: [`工作台最多 ${MAX_SPACES} 个`] };
     const space: SpaceWithState = { ...s, origin: s.origin ?? origin, updated: Date.now(), state: all[s.id]?.state ?? {} };
     await this.save({ ...all, [s.id]: space });
     return { space };

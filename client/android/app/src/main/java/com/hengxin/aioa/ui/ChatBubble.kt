@@ -51,10 +51,16 @@ import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CheckBox
 import com.hengxin.aioa.kit.SoftTag
 import com.hengxin.aioa.kit.hxPalette
+import com.hengxin.aioa.ui.settings.PluginChatStyle
+import com.hengxin.aioa.ui.settings.absoluteTime
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.border
 
 private val BUBBLE_R = 16.dp
 private val BUBBLE_TAIL = 4.dp
+// 消息渲染插件 (core.chat.renderer, #176): flat 用小圆角, compact 收紧间距与内边距
+private val BUBBLE_R_FLAT = 6.dp
+private val BUBBLE_TAIL_FLAT = 2.dp
 private val SENDER_AVATAR = com.hengxin.aioa.ui.chat.MESSAGE_AVATAR
 private val PICK_W = 36.dp
 private const val AGENT_BORDER = 0.35f
@@ -101,9 +107,12 @@ fun MessageBubble(msg: ServerFrame.Msg, mine: Boolean, spot: BubbleSpot, actions
     val clipboard = LocalClipboardManager.current
     val look = actions?.look?.invoke(msg) ?: SenderLook()
     val tone = colorOf(msg.sid ?: msg.src)
+    val style by PluginChatStyle.flow.collectAsState()
+    val r = if (style.flat) BUBBLE_R_FLAT else BUBBLE_R
+    val tail = if (style.flat) BUBBLE_TAIL_FLAT else BUBBLE_TAIL
     val shape = when {
-        mine -> RoundedCornerShape(BUBBLE_R, if (spot.head) BUBBLE_TAIL else BUBBLE_R, BUBBLE_R, BUBBLE_R)
-        else -> RoundedCornerShape(if (spot.head) BUBBLE_TAIL else BUBBLE_R, BUBBLE_R, BUBBLE_R, BUBBLE_R)
+        mine -> RoundedCornerShape(r, if (spot.head) tail else r, r, r)
+        else -> RoundedCornerShape(if (spot.head) tail else r, r, r, r)
     }
     val card = msg.bundle != null
     val bg = if (mine && !card) c.primary else c.surfaceVariant
@@ -113,12 +122,12 @@ fun MessageBubble(msg: ServerFrame.Msg, mine: Boolean, spot: BubbleSpot, actions
     val rowBg by animateColorAsState(if (spot.highlight || spot.picked) c.primary.copy(alpha = HIGHLIGHT_ALPHA) else Color.Transparent, label = "hl")
     val pick = actions?.onSelect.takeIf { spot.picking }
     Row(
-        modifier.fillMaxWidth().background(rowBg).then(if (pick != null) Modifier.clickable { pick(msg) } else Modifier).padding(top = if (spot.head) 6.dp else 2.dp),
+        modifier.fillMaxWidth().background(rowBg).then(if (pick != null) Modifier.clickable { pick(msg) } else Modifier).padding(top = if (style.compact) (if (spot.head) 3.dp else 1.dp) else if (spot.head) 6.dp else 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (spot.picking) Box(Modifier.width(PICK_W)) { CheckBox(spot.picked) }
         Row(Modifier.weight(1f), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start, verticalAlignment = Alignment.Top) {
-            if (!mine && spot.showSender) {
+            if (!mine && spot.showSender && style.avatar) {
                 if (spot.head) {
                     val face = Modifier.tapHold({ actions?.onAvatar?.invoke(msg) }, actions?.onAvatarLong?.let { l -> { l(msg) } })
                     // 名字与头像按主人设的为准, 没设头像时群 Agent 用圆角方块机器人 (#128 #136)
@@ -138,12 +147,12 @@ fun MessageBubble(msg: ServerFrame.Msg, mine: Boolean, spot: BubbleSpot, actions
                                 onClick = { if (pick != null) pick(msg) else if (card) actions?.onBundle?.invoke(msg) else onStatus?.invoke() },
                                 onLongClick = { if (actions != null && pick == null) menu = true },
                             )
-                            .padding(start = 11.dp, end = 11.dp, top = 7.dp, bottom = 5.dp),
+                            .then(if (style.compact) Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 3.dp) else Modifier.padding(start = 11.dp, end = 11.dp, top = 7.dp, bottom = 5.dp)),
                     ) {
                         msg.fwd?.let { Text("转发自 ${it.src}", fontSize = 12.sp, color = muted, modifier = Modifier.padding(bottom = 2.dp)) }
                         msg.reply?.let { QuoteBlock(it, fg, if (mine) fg else c.primary) { actions?.onJump?.invoke(it.seq) } }
                         val time: @Composable () -> Unit = {
-                            Text(status ?: timeOf(msg.ts), fontSize = 10.sp, color = if (status != null && onStatus != null) c.error else muted)
+                            Text(status ?: if (style.absolute) absoluteTime(msg.ts) else timeOf(msg.ts), fontSize = 10.sp, color = if (status != null && onStatus != null) c.error else muted)
                         }
                         val html = msg.html
                         val bundle = msg.bundle
