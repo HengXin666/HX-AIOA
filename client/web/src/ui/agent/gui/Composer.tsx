@@ -2,10 +2,10 @@ import type { AgFsEntry } from "@hx-aioa/protocol";
 import { ComposerActivity, ComposerMeters, ComposerSelect, ContextLeft, PromptInput, type AgentMessage, type PromptSuggestion } from "@hx/ui/agent";
 import { Button } from "@hx/ui/ui/button";
 import { File, Folder, GitBranch, ShieldCheck } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { IMAGE_MAX_BYTES, MENTION_MAX } from "../../../agentgui/constants";
-import { modePicker, pick } from "../../../agentgui/options";
+import { modePicker, pick, slashItems } from "../../../agentgui/options";
 import { agDrafts, agPrefs, key } from "../../../agentgui/prefs";
 import type { View } from "../../../agentgui/reduce";
 import type { ContentBlock, SessionInfo } from "../../../agentgui/types";
@@ -33,7 +33,6 @@ type Props = {
   draftRef?: React.MutableRefObject<((t: string) => void) | null>;
 };
 
-const MODEL_TRIGGER = '[data-slot="composer-model"]';
 const caps = (info?: SessionInfo) => ((info?.caps as { agent?: { promptCapabilities?: { image?: boolean } } } | undefined)?.agent?.promptCapabilities ?? {}) as { image?: boolean };
 
 function imageBlock(f: File): Promise<ContentBlock> {
@@ -55,6 +54,7 @@ export function Composer(p: Props) {
   const { conn, sid, host, cmd, openRight } = useGui();
   const k = key(host, sid);
   const [text, setText] = useState(() => agDrafts.get(k));
+  const [modelOpen, setModelOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const mode = modePicker(view, info);
   const canImg = Boolean(caps(info).image);
@@ -87,7 +87,7 @@ export function Composer(p: Props) {
     () =>
       cmd.on((c) => {
         if (c === "turn.stop" && running) onStop();
-        else if (c === "modelPicker.toggle") box.current?.querySelector<HTMLElement>(MODEL_TRIGGER)?.click();
+        else if (c === "modelPicker.toggle") setModelOpen((v) => !v);
         else if (c === "composer.mode" && mode && mode.choices.length > 1) {
           const i = mode.choices.findIndex((x) => x.value === mode.current);
           setMode((mode.choices[(i + 1) % mode.choices.length] as { value: string }).value);
@@ -145,6 +145,8 @@ export function Composer(p: Props) {
   const modes = mode?.choices.map((c) => ({ value: c.value, label: c.name, description: c.description, icon: <ShieldCheck /> })) ?? [];
   const modeSelect = mode && <ComposerSelect label={mode.name || "权限模式"} options={modes} value={mode.current} onValueChange={setMode} sheet={narrow} iconOnly={narrow} />;
   const stashed = agPrefs.stash(k).length;
+  const commands = useMemo(() => slashItems(view.commands), [view.commands]);
+  const modelMenu = <ModelMenu view={view} info={info} sheet={narrow} open={modelOpen} onOpenChange={setModelOpen} />;
 
   return (
     <div ref={box} className={`mx-auto w-full max-w-3xl px-3 sm:px-4 ${narrow ? "pb-[max(0.5rem,env(safe-area-inset-bottom))]" : "pb-3"}`}>
@@ -160,7 +162,7 @@ export function Composer(p: Props) {
         attachments={canImg}
         accept="image/*"
         collapsible={narrow}
-        commands={view.commands.map((c) => ({ value: `/${c.name}`, label: `/${c.name}`, description: c.description }))}
+        commands={commands}
         mentions={mentions}
         placeholder={disabled ?? (rejecting ? "说明为什么不行, 回车 = 拒绝并把这句话带给 Agent" : "说点什么, / 看命令, @ 引用文件")}
         busyPlaceholder="运行中, 回车会排在这一轮之后"
@@ -168,14 +170,14 @@ export function Composer(p: Props) {
         toolbar={
           narrow ? (
             <>
-              <ModelMenu view={view} info={info} sheet />
+              {modelMenu}
               {modeSelect}
             </>
           ) : (
             modeSelect
           )
         }
-        status={narrow ? undefined : <ModelMenu view={view} info={info} />}
+        status={narrow ? undefined : modelMenu}
       />
       <div data-slot="composer-footer" className="flex min-w-0 items-center gap-1 px-1 pt-1">
         {!narrow && info?.branch && (

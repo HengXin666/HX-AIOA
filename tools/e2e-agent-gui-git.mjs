@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { handleHx } from "./probe-agent-api.mjs";
-import { editorOpen, gitBranches, gitCheckout, gitCommit, gitPr, gitPull, gitPush } from "./probe-agent-git.mjs";
+import { editorOpen, gitBranches, gitCheckout, gitCommit, gitPr, gitPull, gitPush, TXT_NO_REMOTE } from "./probe-agent-git.mjs";
 import { gitStatus } from "./probe-agent-hx.mjs";
 import { createAgentTerms, TXT_SHELL_OFF } from "./probe-agent-term.mjs";
 
@@ -55,6 +55,13 @@ async function git() {
   check("没有改动时报错", (await rejects(gitCommit(cwd, { message: "x" }))).includes("没有要提交"));
   const st = await gitStatus(cwd);
   check("git/status 带上游与领先数", st.upstream === "origin/main" && st.ahead === 1 && st.behind === 0, JSON.stringify(st));
+  check("git/status 带远端个数", st.remotes === 1, JSON.stringify(st));
+  // 没有任何远端的仓库: remotes 0, 推送报 "没有远端" (网页据此禁用推送 / 建 PR)
+  const lone = tmp("agui-lone-");
+  execFileSync("git", ["init", "-q", "-b", MAIN], { cwd: lone, stdio: "ignore" });
+  check("git/status 无远端时 remotes 0", (await gitStatus(lone)).remotes === 0);
+  execFileSync("git", ["-c", "user.email=e@x", "-c", "user.name=e", "commit", "-q", "--allow-empty", "-m", "i"], { cwd: lone, stdio: "ignore" });
+  check("无远端时推送报没有远端", (await rejects(gitPush(lone))) === TXT_NO_REMOTE);
   const pu = await gitPush(cwd);
   check("git/push", pu.branch === MAIN && (await gitStatus(cwd)).ahead === 0, JSON.stringify(pu));
   check("git/pull (只快进)", typeof (await gitPull(cwd)).log === "string");

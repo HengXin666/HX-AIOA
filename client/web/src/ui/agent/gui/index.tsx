@@ -243,7 +243,9 @@ function useCommandKeys(inSession: boolean, run: React.MutableRefObject<(c: Comm
     const on = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       const editable = Boolean(t && (t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA"));
-      const c = matchCommand(e, { inSession, editableFocus: editable, composerFocus: t?.getAttribute("aria-label") === "消息" });
+      // 焦点在终端 (xterm) 里: 带 !terminalFocus 的键不认领, 留给终端 (xterm 处理后自己拦下, 外壳的 Ctrl+K 也收不到)
+      const terminalFocus = Boolean(t?.closest?.(".xterm"));
+      const c = matchCommand(e, { inSession, terminalFocus, editableFocus: editable && !terminalFocus, composerFocus: t?.getAttribute("aria-label") === "消息" });
       if (!c) return;
       e.preventDefault();
       e.stopPropagation();

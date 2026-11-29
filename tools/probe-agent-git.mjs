@@ -10,6 +10,7 @@ const OUT_MAX = 4 * 1024 * 1024;
 const MSG_MAX = 10_000;
 const TAB = "\t";
 const ORIGIN = "origin";
+export const TXT_NO_REMOTE = "没有远端, 先 git remote add 一个";
 
 function run(cmd, args, cwd, timeout = LOCAL_MS) {
   return new Promise((resolve, reject) => {
@@ -80,6 +81,7 @@ export async function gitPush(cwd) {
   const branch = (await git(cwd, ["rev-parse", "--abbrev-ref", "HEAD"])).out;
   if (!branch || branch === "HEAD") throw new Error("不在任何分支上 (detached HEAD), 先切到分支");
   const upstream = await git(cwd, ["rev-parse", "--abbrev-ref", "@{u}"]).then((r) => r.out, () => "");
+  if (!upstream && !(await git(cwd, ["remote"])).out) throw new Error(TXT_NO_REMOTE);
   const r = upstream ? await git(cwd, ["push"], NET_MS) : await git(cwd, ["push", "-u", ORIGIN, branch], NET_MS);
   return { branch, upstream: upstream || `${ORIGIN}/${branch}`, log: r.err.slice(-2000) };
 }

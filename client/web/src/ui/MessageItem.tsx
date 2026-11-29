@@ -12,7 +12,7 @@ import { favorite } from "../core/msg-actions";
 import { EXTERNAL } from "../core/constants";
 import type { Pending } from "../core/outbox";
 import { shortTime } from "./ChatList";
-import { UserAvatar } from "./UserAvatar";
+import { SenderAvatar } from "./chat/SenderCard";
 import { BundleCard, FileView, HtmlCard, richText } from "./MessageParts";
 
 export type MessageActions = {
@@ -47,7 +47,8 @@ function jump(seq: number): void {
 }
 
 export const MessageItem = memo(function MessageItem({ m, mine, owner, act, selecting, selected, head, face, name }: Props) {
-  const [menu, setMenu] = useState(false);
+  // 菜单从 ⋯ 打开时贴着按钮, 右键打开时出在鼠标处 (仿 QQ)
+  const [menu, setMenu] = useState<"btn" | { x: number; y: number } | null>(null);
   if (m.deleted) {
     return <p className="text-center text-xs text-muted-foreground">{m.deleted.mode === "recall" ? `${mine ? "你" : m.source.name}撤回了一条消息` : "消息已删除"}</p>;
   }
@@ -60,12 +61,64 @@ export const MessageItem = memo(function MessageItem({ m, mine, owner, act, sele
   const onContext = (e: MouseEvent) => {
     if ((e.target as HTMLElement).closest("a")) return;
     e.preventDefault();
-    if (selecting) act.onSelect(m);
-    else setMenu(true);
+    if (selecting) return act.onSelect(m);
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    setMenu({ x: e.clientX - box.left, y: e.clientY - box.top });
   };
+  const items = (
+    <DropdownMenuContent align={mine ? "end" : "start"}>
+      <DropdownMenuItem onSelect={copy}>
+        <Copy />
+        复制
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => act.onForward(m)}>
+        <Forward />
+        转发
+      </DropdownMenuItem>
+      {owner && d?.file && (
+        <DropdownMenuItem onSelect={() => void saveFile(d.file!).then((dir) => toast.success(`已存到网盘 ${dir}`), (e: Error) => toast.error(e.message))}>
+          <HardDrive />
+          存到网盘
+        </DropdownMenuItem>
+      )}
+      {owner && (
+        <DropdownMenuItem onSelect={() => star(m)}>
+          <Star />
+          收藏
+        </DropdownMenuItem>
+      )}
+      <DropdownMenuItem onSelect={() => act.onReply(m)}>
+        <CornerUpLeft />
+        回复
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => act.onSelect(m)}>
+        <CheckSquare />
+        多选
+      </DropdownMenuItem>
+      {mine && (
+        <DropdownMenuItem onSelect={() => void remove(m, "recall")}>
+          <Undo2 />
+          撤回
+        </DropdownMenuItem>
+      )}
+      {owner && (
+        <DropdownMenuItem variant="destructive" onSelect={() => void remove(m, "delete")}>
+          <Trash2 />
+          删除
+        </DropdownMenuItem>
+      )}
+    </DropdownMenuContent>
+  );
+  const at = menu && menu !== "btn" ? menu : null;
   const body = (
-    <div id={`m-${m.seq}`} onContextMenu={onContext} className={`group flex min-w-0 flex-1 gap-2 ${mine ? "flex-row-reverse" : ""} ${head ? "mt-2" : ""}`}>
-      <div className="w-8 shrink-0">{head && <UserAvatar id={face} name={name} size="sm" />}</div>
+    <div id={`m-${m.seq}`} onContextMenu={onContext} className={`aioa-rise group relative flex min-w-0 flex-1 gap-2 ${mine ? "flex-row-reverse" : ""} ${head ? "mt-2" : ""}`}>
+      <DropdownMenu open={at !== null} onOpenChange={(o) => !o && setMenu(null)}>
+        <DropdownMenuTrigger asChild>
+          <span aria-hidden className="pointer-events-none absolute size-px" style={{ left: at?.x ?? 0, top: at?.y ?? 0 }} />
+        </DropdownMenuTrigger>
+        {at && items}
+      </DropdownMenu>
+      <div className="w-8 shrink-0">{head && <SenderAvatar m={m} mine={mine} face={face} name={name} />}</div>
       <div className={`flex min-w-0 flex-1 flex-col gap-1 ${mine ? "items-end" : "items-start"}`}>
       {head && (
         <span className="text-xs text-muted-foreground">
@@ -95,55 +148,33 @@ export const MessageItem = memo(function MessageItem({ m, mine, owner, act, sele
             </a>
           )}
         </div>
-        <DropdownMenu open={menu} onOpenChange={setMenu}>
-          <DropdownMenuTrigger asChild>
-            <Button size="icon-xs" variant="ghost" aria-label="更多操作" className={selecting ? "invisible" : HOVER_REVEAL}>
-              <Ellipsis />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align={mine ? "end" : "start"}>
-            <DropdownMenuItem onSelect={copy}>
-              <Copy />
-              复制
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => act.onForward(m)}>
-              <Forward />
-              转发
-            </DropdownMenuItem>
-            {owner && d?.file && (
-              <DropdownMenuItem onSelect={() => void saveFile(d.file!).then((dir) => toast.success(`已存到网盘 ${dir}`), (e: Error) => toast.error(e.message))}>
-                <HardDrive />
-                存到网盘
-              </DropdownMenuItem>
-            )}
-            {owner && (
-              <DropdownMenuItem onSelect={() => star(m)}>
-                <Star />
-                收藏
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuItem onSelect={() => act.onReply(m)}>
-              <CornerUpLeft />
-              回复
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => act.onSelect(m)}>
-              <CheckSquare />
-              多选
-            </DropdownMenuItem>
-            {mine && (
-              <DropdownMenuItem onSelect={() => void remove(m, "recall")}>
-                <Undo2 />
-                撤回
-              </DropdownMenuItem>
-            )}
-            {owner && (
-              <DropdownMenuItem variant="destructive" onSelect={() => void remove(m, "delete")}>
-                <Trash2 />
-                删除
-              </DropdownMenuItem>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        {/* 悬停快捷条 (仿 QQ 电脑版): 回复, 复制, 转发, 收藏, 更多 */}
+        <div
+          className={`flex shrink-0 items-center gap-0.5 rounded-lg border border-border/60 bg-popover/90 p-0.5 shadow-xs backdrop-blur transition-opacity ${mine ? "flex-row-reverse" : ""} ${selecting ? "invisible" : menu === "btn" ? "opacity-100" : HOVER_REVEAL}`}
+        >
+          <Quick label="回复" onClick={() => act.onReply(m)}>
+            <CornerUpLeft />
+          </Quick>
+          <Quick label="复制" onClick={copy}>
+            <Copy />
+          </Quick>
+          <Quick label="转发" onClick={() => act.onForward(m)}>
+            <Forward />
+          </Quick>
+          {owner && (
+            <Quick label="收藏" onClick={() => star(m)}>
+              <Star />
+            </Quick>
+          )}
+          <DropdownMenu open={menu === "btn"} onOpenChange={(o) => setMenu(o ? "btn" : null)}>
+            <DropdownMenuTrigger asChild>
+              <Button size="icon-xs" variant="ghost" aria-label="更多操作" title="更多">
+                <Ellipsis />
+              </Button>
+            </DropdownMenuTrigger>
+            {menu === "btn" && items}
+          </DropdownMenu>
+        </div>
       </div>
       {d?.file && <FileView file={d.file} />}
       {d?.bundle && <BundleCard b={d.bundle} via={[m.seq]} />}
@@ -181,5 +212,13 @@ export function PendingItem({ p, onRetry, onDiscard }: { p: Pending; onRetry: ()
         <span className="text-xs text-muted-foreground">发送中</span>
       )}
     </div>
+  );
+}
+
+function Quick({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <Button size="icon-xs" variant="ghost" aria-label={label} title={label} onClick={onClick} className="transition-transform active:scale-90">
+      {children}
+    </Button>
   );
 }

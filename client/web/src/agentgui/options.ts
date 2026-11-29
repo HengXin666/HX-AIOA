@@ -49,3 +49,10 @@ export function pick(conn: HostConn, sid: string, p: Picker, value: string): Pro
   if (p.id === "mode") return conn.acpRequest(sid, "session/set_mode", { modeId: value });
   return conn.acpRequest(sid, "session/set_model", { modelId: value });
 }
+
+// "/" 命令候选: PromptInput 插入时自己补 "/", value 只放命令名 (Agent 公布的名字偶尔已带 "/", 去掉), 标签带 / 显示
+export const slashItems = (cmds: readonly { name: string; description?: string }[]): { value: string; label: string; description?: string }[] =>
+  cmds.map((c) => {
+    const name = c.name.replace(/^\/+/, "");
+    return { value: name, label: `/${name}`, description: c.description };
+  });

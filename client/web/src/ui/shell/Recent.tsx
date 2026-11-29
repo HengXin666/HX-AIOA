@@ -12,28 +12,13 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@hx/ui/ui/collapsible";
-import type { ChatMeta, ChatPatch } from "@hx-aioa/protocol";
-import {
-  Bell,
-  BellOff,
-  CheckCheck,
-  ChevronDown,
-  ChevronRight,
-  Copy,
-  ExternalLink,
-  Link2,
-  Pin,
-  PinOff,
-} from "lucide-react";
+import type { ChatMeta } from "@hx-aioa/protocol";
+import { BellOff, ChevronDown, ChevronRight, Pin } from "lucide-react";
+import { DropdownMenu, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { useMemo, useState, type MouseEvent } from "react";
-import { toast } from "sonner";
-import {
-  copyText,
-  fullLink,
-  usePointMenu,
-  type MenuItem,
-} from "../kit/PointMenu";
-import { useChats } from "../../app/hooks";
+import { ListDialogs, type ListDialog } from "../chat-list/dialogs";
+import { RowMenu } from "../chat-list/rows";
+import { useChats, useUser } from "../../app/hooks";
 import { href, useLoc } from "../../app/router";
 import { chats, textOf, titleOf, type Message } from "../../core/chats";
 import { shortTime } from "../ChatList";
@@ -55,8 +40,8 @@ export function Recent() {
   const loc = useLoc();
   const [open, setOpen] = useState(() => flag(KEY_OPEN, true));
   const [more, setMore] = useState(() => flag(KEY_MORE, false));
+  const [dialog, setDialog] = useState<ListDialog | null>(null);
   const all = useMemo(() => chats.ordered(), [version]);
-  const menu = usePointMenu();
   const list = all.slice(0, more ? MANY : FEW);
   if (!list.length) return null;
   const active = loc.area === "chat" ? loc.path[0] : undefined;
@@ -86,7 +71,7 @@ export function Recent() {
                   c={c}
                   last={last[c.channel]}
                   active={c.channel === active}
-                  onContextMenu={menu.open(() => chatMenu(c))}
+                  onDialog={setDialog}
                 />
               ))}
             </SidebarMenu>
@@ -106,7 +91,6 @@ export function Recent() {
             )}
           </SidebarGroupContent>
         </CollapsibleContent>
-        {menu.node}
         <SidebarGroupAction
           asChild
           title="全部会话"
@@ -120,64 +104,31 @@ export function Recent() {
             全部
           </a>
         </SidebarGroupAction>
+        <ListDialogs d={dialog} close={() => setDialog(null)} />
       </SidebarGroup>
     </Collapsible>
   );
 }
 
-// 会话右键 (#167): 与消息列表的 "..." 菜单同一套操作
-function chatMenu(c: ChatMeta): MenuItem[] {
-  const to = href({ name: "chat", channel: c.channel });
-  const patch = (p: ChatPatch) =>
-    void chats.patch(c.channel, p).catch((e: Error) => toast.error(e.message));
-  return [
-    { title: titleOf(c) },
-    {
-      label: "在新标签页打开",
-      icon: ExternalLink,
-      onSelect: () => window.open(fullLink(to), "_blank"),
-    },
-    {
-      label: c.pinned ? "取消置顶" : "置顶",
-      icon: c.pinned ? PinOff : Pin,
-      onSelect: () => patch({ pinned: !c.pinned }),
-    },
-    {
-      label: c.muted ? "取消免打扰" : "免打扰",
-      icon: c.muted ? Bell : BellOff,
-      onSelect: () => patch({ muted: !c.muted }),
-    },
-    {
-      label: "标为已读",
-      icon: CheckCheck,
-      hidden: chats.unread(c) === 0,
-      onSelect: () => chats.markRead(c.channel),
-    },
-    "sep",
-    {
-      label: "复制群名",
-      icon: Copy,
-      onSelect: () => copyText(titleOf(c), "群名"),
-    },
-    {
-      label: "复制链接",
-      icon: Link2,
-      onSelect: () => copyText(fullLink(to), "链接"),
-    },
-  ];
-}
-
+// 右键出和消息列表同一份会话菜单 (#175): 置顶, 免打扰, 标签, 移到域, 重命名, 删除
 function Row({
   c,
   last,
   active,
-  onContextMenu,
+  onDialog,
 }: {
   c: ChatMeta;
   last?: Message;
   active: boolean;
-  onContextMenu: (e: MouseEvent) => void;
+  onDialog: (d: ListDialog) => void;
 }) {
+  const owner = useUser()?.role === "owner";
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const onContext = (e: MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    const box = e.currentTarget.getBoundingClientRect();
+    setMenu({ x: e.clientX - box.left, y: e.clientY - box.top });
+  };
   const title = titleOf(c);
   const unread = c.muted ? 0 : chats.unread(c);
   const preview = last ? textOf(last).split("\n")[0] : "";
@@ -189,10 +140,7 @@ function Row({
         tooltip={title}
         className="h-auto py-1.5 group-data-[collapsible=icon]:p-0!"
       >
-        <a
-          href={href({ name: "chat", channel: c.channel })}
-          onContextMenu={onContextMenu}
-        >
+        <a href={href({ name: "chat", channel: c.channel })} onContextMenu={onContext}>
           <span className="relative shrink-0">
             <UserAvatar id={c.avatar} name={title} size="sm" />
             {unread !== 0 && (
@@ -230,6 +178,12 @@ function Row({
           </span>
         </a>
       </SidebarMenuButton>
+      <DropdownMenu open={menu !== null} onOpenChange={(o) => !o && setMenu(null)}>
+        <DropdownMenuTrigger asChild>
+          <span aria-hidden className="pointer-events-none absolute size-px" style={{ left: menu?.x ?? 0, top: menu?.y ?? 0 }} />
+        </DropdownMenuTrigger>
+        {menu && <RowMenu c={c} unread={chats.unread(c)} owner={owner} onDialog={onDialog} />}
+      </DropdownMenu>
     </SidebarMenuItem>
   );
 }

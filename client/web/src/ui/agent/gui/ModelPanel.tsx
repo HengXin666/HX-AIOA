@@ -1,13 +1,14 @@
-import { ComposerModelMenu, EFFORT_ORDER, type AgentClientOption, type AgentModelOption, type AgentModelSelection, type ReasoningEffort } from "@hx/ui/agent";
+import { EFFORT_ORDER, type AgentClientOption, type AgentModelOption, type AgentModelSelection, type ReasoningEffort } from "@hx/ui/agent";
 import { useMemo } from "react";
 import { toast } from "sonner";
 import { useConn } from "../../../agentgui/hooks";
-import { cachedOpts } from "../../../agentgui/opts";
+import { cachedOpts, prefetchOpts, useOptsVersion } from "../../../agentgui/opts";
 import { modelPicker, nameOf, pick, thoughtPicker, type Picker } from "../../../agentgui/options";
 import { EMPTY_VIEW, type View } from "../../../agentgui/reduce";
 import type { Instance, SessionInfo } from "../../../agentgui/types";
 import { ClientIcon } from "./ClientIcon";
 import { useGui } from "./ctx";
+import { ModelPicker } from "./ModelPicker";
 import { guiLink } from "./parts";
 
 export const STORAGE_NEW_INSTANCE = "aioa.ag.newInstance";
@@ -41,18 +42,21 @@ export function clientsOf(host: string, instances: Instance[], cur: string, own:
   }));
 }
 
-// 会话里的模型 · 推理强度: HX-UI 的 ComposerModelMenu (Codex 式). 换实例 = 开新会话
-export function ModelMenu({ view, info, sheet }: { view: View; info?: SessionInfo; sheet?: boolean }) {
+// 会话里的模型 · 推理强度: ModelPicker (t3code 式, 左 Agent 右模型, 跨 Agent 搜索). 换实例 = 开新会话
+// open 受控: mod+shift+m 直接改状态打开 (Radix 不认 element.click())
+export function ModelMenu({ view, info, sheet, open, onOpenChange }: { view: View; info?: SessionInfo; sheet?: boolean; open?: boolean; onOpenChange?: (v: boolean) => void }) {
   const { conn, sid, host } = useGui();
   const { instances } = useConn(host);
   const { model, thought, models } = useMemo(() => modelOpts(view, info), [view, info]);
   const cur = info?.instance || instances[0]?.id || info?.agent || "agent";
+  const ver = useOptsVersion();
 
   const clients = useMemo<AgentClientOption[]>(() => {
     const list = clientsOf(host, instances, cur, models, (i) => (i.id === cur ? i.cmd : `${i.cmd} · 选它会开新会话`));
     if (!list.some((c) => c.id === cur)) list.unshift({ id: cur, name: info?.agent || "Agent", icon: <ClientIcon of={info?.agent} />, models });
     return list;
-  }, [host, instances, models, cur, info?.agent]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [host, instances, models, cur, info?.agent, ver]);
 
   const te = thought?.current;
   const value: AgentModelSelection = { client: cur, model: model?.choices.length ? model.current : DEFAULT_MODEL, effort: isEffort(te) ? te : undefined };
@@ -66,5 +70,5 @@ export function ModelMenu({ view, info, sheet }: { view: View; info?: SessionInf
     if (model && v.model !== value.model) void pick(conn, sid, model, v.model).catch(fail);
     if (thought && v.effort && v.effort !== value.effort) void pick(conn, sid, thought, v.effort).catch(fail);
   };
-  return <ComposerModelMenu clients={clients} value={value} onValueChange={change} sheet={sheet} />;
+  return <ModelPicker host={host} clients={clients} value={value} onValueChange={change} sheet={sheet} open={open} onOpenChange={onOpenChange} onOpen={() => prefetchOpts(conn, host, instances.map((i) => i.id))} />;
 }
