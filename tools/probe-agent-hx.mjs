@@ -166,6 +166,15 @@ export async function usageSummary(p = {}) {
     agents: top(d.agents, (r) => ({ id: String(r.id ?? "") })),
     models: top(d.models, (r) => ({ id: String(r.id ?? ""), provider: r.provider, model: r.model })),
     sessions: num(d.sessionCount),
+    retried: num(d.retried),
+    canceled: num(d.canceled),
+    // 生成速度: magpie 记下的解码 token / 解码毫秒
+    decodeTps: num(d.decode_ms) ? (num(d.decode_out) / num(d.decode_ms)) * 1000 : undefined,
+    // 上行字节: 总数与其中 system prompt, 工具定义, 图片各占多少
+    upload: { total: num(d.up_bytes), system: num(d.up_system), tools: num(d.up_tools), images: num(d.up_images), down: num(d.down_bytes) },
+    accounts: top(d.accounts, (r) => ({ id: String(r.id ?? ""), provider: r.provider })),
+    providerKeys: top(d.providerKeys, (r) => ({ id: String(r.id ?? ""), provider: r.provider })),
+    recent: (Array.isArray(d.sessions) ? d.sessions : []).slice(0, USAGE_TOP).map((r) => ({ id: String(r.id ?? ""), agent: typeof r.agent === "string" ? r.agent : undefined, last: typeof r.last === "string" ? r.last : typeof r.time === "string" ? r.time : undefined, ...tok(r) })),
     // 各订阅 / key 的余量 (magpie /v1/magpie/quotas), 页面顶上一排卡片
     quotas: (Array.isArray(q?.data) ? q.data : []).map((a) => ({
       provider: String(a.provider ?? ""),

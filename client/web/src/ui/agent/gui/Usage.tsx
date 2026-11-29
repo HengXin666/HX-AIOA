@@ -1,6 +1,6 @@
 import type { AgUsageSummary, AgUsageTokens } from "@hx-aioa/protocol";
 import { formatTokens } from "@hx/ui/agent";
-import { MixChart } from "@hx/ui/data";
+import { Donut, MixChart } from "@hx/ui/data";
 import { Button } from "@hx/ui/ui/button";
 import { Progress } from "@hx/ui/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@hx/ui/ui/table";
@@ -19,6 +19,21 @@ const PERIODS = [
   { v: "all", label: "全部" },
 ] as const;
 const usd = (n: number) => `$${n.toFixed(2)}`;
+// 走势图可切的指标 (照 magpie Usage 页的切换)
+const METRICS = [
+  { v: "tokens", label: "Tokens", get: (t: AgUsageTokens) => t.input + t.output, fmt: formatTokens },
+  { v: "output", label: "输出", get: (t: AgUsageTokens) => t.output, fmt: formatTokens },
+  { v: "cache", label: "缓存读取", get: (t: AgUsageTokens) => t.cacheRead, fmt: formatTokens },
+  { v: "cost", label: "标价", get: (t: AgUsageTokens) => t.cost, fmt: (n: number) => usd(n) },
+  { v: "calls", label: "调用", get: (t: AgUsageTokens) => t.calls, fmt: (n: number) => String(Math.round(n)) },
+  { v: "errors", label: "失败", get: (t: AgUsageTokens) => t.errors, fmt: (n: number) => String(Math.round(n)) },
+] as const;
+const bytes = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} KB`);
+const share = (rows: (AgUsageTokens & { id: string })[]) => {
+  const top = rows.slice(0, 6).map((r, i) => ({ key: `k${i}`, label: r.id, value: r.input + r.output, color: `var(--chart-${(i % 5) + 1})` }));
+  const rest = rows.slice(6).reduce((n, r) => n + r.input + r.output, 0);
+  return rest > 0 ? [...top, { key: "rest", label: "其他", value: rest, color: "var(--muted-foreground)" }] : top;
+};
 const hitRate = (t: AgUsageTokens) => (t.input + t.cacheRead > 0 ? `${Math.round((t.cacheRead / (t.input + t.cacheRead)) * 100)}%` : "-");
 
 function Cell({ value, label, sub }: { value: string; label: string; sub?: string }) {
@@ -102,6 +117,7 @@ export function UsagePage({ host }: { host: string }) {
   const [data, setData] = useState<AgUsageSummary | null>(null);
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(false);
+  const [metric, setMetric] = useState<string>("tokens");
   const ready = c.state === "ready";
   const load = useCallback(() => {
     if (!ready) return;
@@ -114,7 +130,8 @@ export function UsagePage({ host }: { host: string }) {
   }, [c.c, ready, period]);
   useEffect(load, [load]);
   const s = data?.source ? data : null;
-  const chart = s?.series.map((r) => ({ t: r.label, tokens: r.input + r.output, output: r.output, calls: r.calls })) ?? [];
+  const m = METRICS.find((x) => x.v === metric) ?? METRICS[0];
+  const chart = s?.series.map((r) => ({ t: r.label, v: m.get(r), calls: r.calls })) ?? [];
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 px-4 py-5">
@@ -146,24 +163,54 @@ export function UsagePage({ host }: { host: string }) {
               <Cell value={formatTokens(s.reasoning)} label="思考" sub="含在输出里" />
               <Cell value={s.calls.toLocaleString("zh-CN")} label="调用" sub={s.errors ? `失败 ${s.errors}` : `${s.sessions} 个会话`} />
             </div>
+            <div className="grid grid-cols-2 divide-x divide-y rounded-xl border bg-card md:grid-cols-4 md:divide-y-0">
+              <Cell value={s.decodeTps ? `${Math.round(s.decodeTps)} tok/s` : "-"} label="生成速度" sub="解码阶段平均" />
+              <Cell value={s.ttftMs ? `${(s.ttftMs / 1000).toFixed(1)} 秒` : "-"} label="首 token" sub="平均等待" />
+              <Cell value={String((s.retried ?? 0) + (s.canceled ?? 0))} label="重试 / 取消" sub={`重试 ${s.retried ?? 0} · 取消 ${s.canceled ?? 0}`} />
+              <Cell value={s.upload ? bytes(s.upload.total) : "-"} label="上行流量" sub={s.upload ? `图片 ${bytes(s.upload.images)} · 系统提示 ${bytes(s.upload.system)}` : undefined} />
+            </div>
             {chart.length > 1 && (
               <div className="rounded-xl border bg-card p-4">
+                <ToggleGroup type="single" variant="outline" size="sm" className="mb-3" value={metric} onValueChange={(v) => v && setMetric(v)}>
+                  {METRICS.map((x) => (
+                    <ToggleGroupItem key={x.v} value={x.v}>
+                      {x.label}
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
                 <MixChart
                   data={chart}
                   x="t"
-                  height={200}
+                  height={220}
                   highlightLast
-                  totalFormatter={formatTokens}
-                  leftFormatter={formatTokens}
+                  totalFormatter={m.fmt}
+                  leftFormatter={m.fmt}
                   series={[
-                    { key: "tokens", label: "Tokens", style: "bar" },
+                    { key: "v", label: m.label, style: "bar" },
                     { key: "calls", label: "调用", style: "line", axis: "right" },
                   ]}
                 />
               </div>
             )}
+            <div className="grid gap-3 md:grid-cols-3">
+              {[
+                { title: "按客户端", rows: s.agents },
+                { title: "按模型", rows: s.models },
+                { title: "按账号", rows: s.accounts ?? [] },
+              ].map((g) =>
+                g.rows.length ? (
+                  <div key={g.title} className="rounded-xl border bg-card p-4">
+                    <div className="mb-2 text-sm font-medium">{g.title} · Tokens 占比</div>
+                    <Donut data={share(g.rows)} center={formatTokens(g.rows.reduce((n, r) => n + r.input + r.output, 0))} centerLabel="Tokens" size={180} />
+                  </div>
+                ) : null,
+              )}
+            </div>
             <Rows title="按客户端" rows={s.agents} icon />
             <Rows title="按模型" rows={s.models} />
+            <Rows title="按账号" rows={s.accounts ?? []} />
+            <Rows title="按 Provider Key" rows={s.providerKeys ?? []} />
+            <Rows title="最近会话" rows={(s.recent ?? []).map((r) => ({ ...r, id: `${r.agent ?? "?"} · ${r.id.slice(0, 8)}` }))} icon />
           </>
         )}
       </div>

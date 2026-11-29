@@ -205,6 +205,13 @@ export type AgUsageSummary = AgUsageTokens & {
   agents: (AgUsageTokens & { id: string })[];
   models: (AgUsageTokens & { id: string; provider?: string; model?: string })[];
   sessions: number;
+  retried?: number;
+  canceled?: number;
+  decodeTps?: number;
+  upload?: { total: number; system: number; tools: number; images: number; down: number };
+  accounts?: (AgUsageTokens & { id: string; provider?: string })[];
+  providerKeys?: (AgUsageTokens & { id: string; provider?: string })[];
+  recent?: (AgUsageTokens & { id: string; agent?: string; last?: string })[];
   quotas?: { provider: string; name: string; plan?: string; user?: string; windows: { name: string; display?: string; used: number; resetsAt?: string }[] }[];
 };
 // hx agent/subthread { sid, callId }: Claude Code 子智能体自己的记录 (派它的调用 id 对应), parts 与 HX-UI AgentPart 同形; 没找到时 found: false
