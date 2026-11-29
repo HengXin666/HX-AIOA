@@ -1,15 +1,11 @@
 import { GITHUB_PLUGIN } from "@hx-aioa/protocol";
-import { CODE_NOT_FOUND, ERR_NOT_FOUND } from "../constants";
-import type { Core, Handler } from "../core";
-import { fail } from "../http";
+import type { Core } from "../core";
+import type { GithubService } from "./service";
 
 /** GitHub 数据属于整个部署 (一个 GITHUB_TOKEN), 跟主人的启用状态走; 只查内核内存, 不查库。 */
-export const githubOn = (core: Core): boolean => core.kernel.isEnabled(core.users.ownerId(), GITHUB_PLUGIN);
+export const githubOn = (core: Core): boolean => core.l2a.on(GITHUB_PLUGIN);
 
-/** 主人没启用时当接口不存在; 先读掉请求体, 免得 workerd 报请求流未读完。 */
-export async function githubOff(req: Request): Promise<Response> {
-  if (req.body && !req.bodyUsed) await req.arrayBuffer().catch(() => undefined);
-  return fail(404, ERR_NOT_FOUND, CODE_NOT_FOUND);
-}
+export const githubOf = (core: Core): GithubService => core.l2a.get(GITHUB_PLUGIN);
 
-export const gated = (h: Handler): Handler => (c) => (githubOn(c.core) ? h(c) : githubOff(c.req));
+/** 旧名: 插件没启用时的 404, 现在是插件宿主的通用实现。 */
+export { pluginOff as githubOff } from "../plugins/sdk/gate";

@@ -1,6 +1,7 @@
 import { s } from "../adapters/types";
 import { GITHUB_USER_AGENT } from "../constants";
 import { type Obj, forkOf, num, obj } from "./map";
+import { githubNet } from "./net";
 
 // 走势 (#142): 一次 GraphQL 拿全 提交 (按仓库按天), 评审, 新建仓库, star, 我的评论, 我开的 Issue / PR。
 // 不用搜索 (#145): 服务端的 fine-grained 令牌搜不到我开的 Issue / PR, 改用 viewer 自己的列表与贡献集合。
@@ -163,7 +164,7 @@ export function parseTrend(data: Obj, full: boolean): TrendPage {
 export type TrendFetcher = (token: string, vars: TrendVars) => Promise<Obj>;
 
 export const fetchTrend: TrendFetcher = async (token, vars) => {
-  const res = await fetch(GRAPHQL, {
+  const res = await githubNet.fetch(GRAPHQL, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "content-type": "application/json", "User-Agent": GITHUB_USER_AGENT },
     body: JSON.stringify({ query: TREND_QUERY, variables: vars }),

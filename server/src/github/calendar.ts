@@ -1,5 +1,6 @@
 import { GITHUB_USER_AGENT } from "../constants";
 import { type HeatState, type HeatYears, noteDate } from "./backfill";
+import { githubNet } from "./net";
 
 // 贡献日历回填 (#140): 用 GraphQL contributionsCollection 一年一请求, 从注册那年拉到今年,
 // 覆盖账号下所有仓库 (含私有, 看 token 权限) 的每日贡献数; 比逐仓库翻提交快得多, 一次同步就能铺满全部历史
@@ -17,7 +18,7 @@ type CalDay = { date: string; contributionCount: number };
 type CalRes = { data?: { viewer?: { createdAt?: string; contributionsCollection?: { contributionCalendar?: { weeks?: { contributionDays?: CalDay[] }[] } } } }; errors?: { message?: string }[] };
 
 async function fetchYear(token: string, year: number): Promise<{ created?: string; days: CalDay[] }> {
-  const res = await fetch(GRAPHQL, {
+  const res = await githubNet.fetch(GRAPHQL, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "content-type": "application/json", "User-Agent": GITHUB_USER_AGENT },
     body: JSON.stringify({ query: QUERY, variables: { from: `${year}-01-01T00:00:00Z`, to: `${year}-12-31T23:59:59Z` } }),

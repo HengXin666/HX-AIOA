@@ -12,7 +12,7 @@ export function pushPlugin(core: Core, id: string, change: PluginChange, opts: {
   const frame: PluginUpdateFrame = { t: "plugin_update", id, change, ...(opts.version ? { version: opts.version } : {}) };
   // 私有插件的白名单变化只推给主人
   toAccount(core, opts.uid ?? (privatePlugin(core, id) ? core.users.ownerId() : undefined), frame);
-  if (id === TODO_PLUGIN) core.remind?.kick();
+  core.l2a.changed(id, opts.uid ?? core.users.ownerId(), change);
   if (!opts.keyId) return;
   const guide: PluginUpdateFrame = { ...frame, guide: opts.version ?? change };
   for (const ws of core.sockets.chatSockets(opts.keyId)) sendFrame(ws, guide);

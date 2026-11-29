@@ -137,7 +137,7 @@
       "id": "hengxin666.gh",
       "name": "GitHub 授权",
       "summary": "授权一次 GitHub, 令牌只存在服务端; 别的插件和你允许的 Agent 通过服务端操作 issue。",
-      "version": "2.2.0",
+      "version": "2.3.0",
       "icon": "github",
       "tags": [
         "GitHub",
@@ -149,7 +149,7 @@
         "id": "hengxin666.gh",
         "name": "GitHub 授权",
         "summary": "授权一次 GitHub, 令牌只存在服务端; 别的插件和你允许的 Agent 通过服务端操作 issue。",
-        "version": "2.2.0",
+        "version": "2.3.0",
         "icon": "github",
         "tags": [
           "GitHub",
@@ -181,7 +181,8 @@
           "service:gh.issues": "1.0.0"
         },
         "permissions": [
-          "net:api.github.com"
+          "net:api.github.com",
+          "net:github.com"
         ],
         "budget": {
           "requestsPerDay": 100

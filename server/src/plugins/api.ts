@@ -6,6 +6,7 @@ import {
   PATH_PLUGIN_INSTALL,
   PATH_PLUGIN_UPDATE,
   PATH_PLUGINS,
+  CODE_NEEDS_DEPS,
   isL2a,
   isPluginId,
   pluginChannel,
@@ -23,12 +24,11 @@ import { baseOf, createAgent, dropAgent } from "../api-chats";
 import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, ERR_NO_RESOURCE, GET, PATCH, POST } from "../constants";
 import { type Core, OWNER, ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, fail, json, readJson, pathParam } from "../http";
-import { TODO_ROUTES } from "./api-todos";
 import { usesGh } from "../gh/gate";
 import { privatePlugin } from "./private";
 import { relocateMoved, relocateOfficial } from "./relocate";
 import { acctOf, isAdmin } from "./who";
-import { L2A } from "./l2a";
+import { ownedByDeploy } from "./l2a";
 import { renderTask } from "./store";
 import { pushPlugin } from "./notify";
 import { clientOfUrl, fitOf } from "./client";
@@ -152,7 +152,7 @@ async function detail(c: ReqCtx): Promise<Response> {
     ...(src && !src.official ? { source: src.name } : {}),
     ...(digest ? { digest } : {}),
     ...(gone ? { gone: true } : {}),
-    ...(isL2a(id) && L2A[id].owner ? { deploy: true } : {}),
+    ...(ownedByDeploy(id) ? { deploy: true } : {}),
   };
   return json(body);
 }
@@ -165,6 +165,8 @@ async function install(c: ReqCtx): Promise<Response> {
   const { manifest: m, prompt } = allowed(c.core, id);
   if (!c.core.kernel.usable(c.core.users.ownerId(), id)) return notFound();
   if (!m.agent) return fail(400, `插件 ${id} 没有 Agent, 不用安装, 启用即可`);
+  const unmet = c.core.l2a.unmet(c.core.users.ownerId(), id);
+  if (unmet.length) return fail(409, `${id} 依赖的服务还没有启用的提供者: ${unmet.join(", ")}`, CODE_NEEDS_DEPS);
   const channel = pluginChannel(id);
   const meta = c.core.chats.chat(channel);
   if ((meta?.agents ?? []).length >= MAX_CHAT_AGENTS) return fail(400, `群 ${channel} 的 Agent 已满`);
@@ -228,5 +230,4 @@ export const PLUGIN_ROUTES: Route[] = [
   route(POST, PATH_PLUGIN_INSTALL, OWNER, install),
   route(POST, PATH_PLUGIN_UPDATE, OWNER, update),
   route(PATCH, PATH_PLUGIN, OWNER, settings),
-  ...TODO_ROUTES,
 ];

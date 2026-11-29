@@ -3,6 +3,7 @@ import { s } from "../adapters/types";
 import { GITHUB_API, GITHUB_USER_AGENT } from "../constants";
 import { activityOf } from "./activity";
 import { obj } from "./map";
+import { githubNet } from "./net";
 
 const PER_PAGE = 100;
 const MAX_REPO_PAGES = 3;
@@ -10,7 +11,7 @@ const MAX_REPO_PAGES = 3;
 type GhRes = { status: number; etag: string | null; body: unknown };
 
 async function gh(token: string, path: string, etag?: string): Promise<GhRes> {
-  const res = await fetch(GITHUB_API + path, {
+  const res = await githubNet.fetch(GITHUB_API + path, {
     headers: {
       Authorization: `Bearer ${token}`,
       Accept: "application/vnd.github+json",

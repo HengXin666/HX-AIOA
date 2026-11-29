@@ -2,6 +2,7 @@ import {
   MAX_INDEX_TEXT,
   MAX_PLUGIN_TEXT,
   MAX_SOURCES,
+  GH_SERVICE,
   OFFICIAL_SOURCE,
   PLUGIN_INDEX_FILE,
   PLUGIN_MANIFEST_FILE,
@@ -18,6 +19,7 @@ import {
   type PluginManifest,
 } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_NOT_FOUND } from "../constants";
+import type { Core } from "../core";
 import { ApiFail } from "../http";
 import { IDX, MarketStore } from "./market-store";
 
@@ -365,4 +367,10 @@ export class Market {
     const m = await this.manifest(id);
     return sha256(JSON.stringify(m) + "\n" + (m.prompt ? await this.file(id, m.prompt) : ""));
   }
+}
+
+/** 私有源用主人的 GitHub 授权读; 经服务表找 service:gh.issues 的提供者, 内核不点名具体插件。 */
+export function marketToken(core: Core): Promise<string> {
+  const gh = core.l2a.service<{ token(): Promise<string> }>(core.users.ownerId(), GH_SERVICE);
+  return gh ? gh.token() : Promise.reject(new ApiFail(409, CODE_BAD_REQUEST, "私有源要用 GitHub 授权读取, 请先启用 GitHub 授权插件"));
 }

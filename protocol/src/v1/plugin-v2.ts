@@ -25,20 +25,31 @@ export const pluginNamespace = (id: string): string | null => (id.includes(".") 
 
 export type Cardinality = "single" | "multiple" | "layered" | "pipeline";
 // 宿主扩展点目录: 基数决定冲突规则; scoped 表示 id 只在插件内唯一 (如数据集合)
+// run: 谁执行 (client 由各端渲染, server 由服务端插件代码执行, data 是数据声明); fields: pipeline 能写的字段
 export const EXT_POINTS = {
-  commands: { card: "multiple" },
-  widgets: { card: "multiple" },
-  settings: { card: "layered" },
-  collections: { card: "multiple", scoped: true },
-  "push.route": { card: "pipeline" },
-  "message.beforeSend": { card: "pipeline" },
-  "core.theme.base": { card: "single" },
-  "core.chat.renderer": { card: "single" },
-  "core.push.transport": { card: "single" },
-} as const satisfies Record<string, { card: Cardinality; scoped?: boolean }>;
+  commands: { card: "multiple", run: "client" },
+  widgets: { card: "multiple", run: "client" },
+  settings: { card: "layered", run: "data" },
+  collections: { card: "multiple", run: "data", scoped: true },
+  "push.route": { card: "pipeline", run: "server", fields: ["action", "channels", "reason"] },
+  "message.beforeSend": { card: "pipeline", run: "server", fields: ["data", "priority", "subject", "channel", "groupKey", "dedupeKey", "actions", "ttl"] },
+  "core.theme.base": { card: "single", run: "client" },
+  "core.chat.renderer": { card: "single", run: "client" },
+  "core.push.transport": { card: "single", run: "server" },
+} as const satisfies Record<string, { card: Cardinality; run: "client" | "server" | "data"; scoped?: boolean; fields?: readonly string[] }>;
 export type ExtPoint = keyof typeof EXT_POINTS;
 export const isExtPoint = (v: string): v is ExtPoint => Object.hasOwn(EXT_POINTS, v);
 export const cardOf = (p: ExtPoint): Cardinality => EXT_POINTS[p].card;
+/** 由服务端插件代码执行的扩展点: 只有 "server": true 的插件能贡献。 */
+export const isServerPoint = (p: ExtPoint): boolean => EXT_POINTS[p].run === "server";
+/** pipeline 扩展点允许写的字段; 运行时只收这些字段里清单 writes 声明了的改动。 */
+export const pipeFields = (p: ExtPoint): readonly string[] => (EXT_POINTS[p] as { fields?: readonly string[] }).fields ?? [];
+
+// 内核发的事件: 插件在 listens 里声明即可收到, 不能自己 emit (emits 必须以插件 id 开头)
+export const CORE_FROM = "core";
+export const CORE_EVENTS = ["core.message", "core.plugin.enabled", "core.plugin.disabled"] as const;
+export type CoreEvent = (typeof CORE_EVENTS)[number];
+export const isCoreEvent = (v: string): v is CoreEvent => (CORE_EVENTS as readonly string[]).includes(v);
 
 export const FIELD_TYPES = ["string", "number", "boolean", "object", "array"] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
@@ -157,6 +168,9 @@ function contribution(id: string, point: ExtPoint, c: unknown): string | null {
   }
   if (!c.id.startsWith(`${id}.`) || c.id.length > 96) return `${where}: id 必须以插件 id "${id}." 开头`;
   for (const k of ["before", "after", "reads", "writes"] as const) if (c[k] !== undefined && !strList(c[k], /^[\w.:-]{1,96}$/)) return `${where}: ${k} 必须是字符串数组`;
+  const allowed = pipeFields(point);
+  if (cardOf(point) === "pipeline" && !(c.writes as string[] | undefined)?.length) return `${where}: pipeline 贡献要写 writes (可写: ${allowed.join(", ")})`;
+  if (c.writes !== undefined && !(c.writes as string[]).every((f) => allowed.includes(f))) return `${where}: writes 只能是 ${allowed.join(", ") || "(此扩展点不可写)"}`;
   if (point === THEME_POINT && !(palette(c.light) && palette(c.dark))) return `${where}: light / dark 只能写 ${THEME_TOKENS.join(", ")}, 值是 #RRGGBB 或 #RRGGBBAA`;
   if (cardOf(point) === "layered" && c.type !== undefined && !(FIELD_TYPES as readonly unknown[]).includes(c.type)) return `${where}: type 不合法`;
   return null;
@@ -203,10 +217,13 @@ export function checkExtras(raw: Record<string, unknown>): string | null {
         seen.add(cid);
       }
       if (cardOf(p) === "single" && !((raw.permissions as unknown[] | undefined) ?? []).includes(PERM_REPLACE)) return `替换核心扩展点 ${p} 需要权限 ${PERM_REPLACE}`;
+      if (isServerPoint(p) && list.length && raw.server !== true) return `${p} 由服务端插件代码执行, 只有 "server": true 的插件能贡献`;
     }
   }
   if (raw.emits !== undefined && !(strList(raw.emits, EVENT_RE) && (raw.emits as string[]).every((ev) => ev.startsWith(`${id}.`)))) return `emits 的事件名必须以 "${id}." 开头`;
   if (raw.listens !== undefined && !strList(raw.listens, EVENT_RE)) return "listens 必须是事件名数组";
+  const badCore = ((raw.listens as string[] | undefined) ?? []).find((ev) => ev.startsWith(`${CORE_FROM}.`) && !isCoreEvent(ev));
+  if (badCore) return `内核没有事件 ${badCore}, 可用: ${CORE_EVENTS.join(", ")}`;
   if (raw.permissions !== undefined && !(Array.isArray(raw.permissions) && raw.permissions.every(isPermission))) return "permissions 里有不认识的权限";
   if (raw.server !== undefined && typeof raw.server !== "boolean") return "server 只能是 true / false";
   const net = ((raw.permissions as string[] | undefined) ?? []).find(isServerPerm);

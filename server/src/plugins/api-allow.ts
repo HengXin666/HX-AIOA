@@ -5,6 +5,7 @@ import {
   PATH_PLUGIN_CONTRIB,
   PATH_PLUGIN_ENABLED,
   CODE_NEEDS_DEPLOY,
+  CODE_NEEDS_DEPS,
   L2A_PLUGINS,
   OFFICIAL_SOURCE,
   PLUGIN_DAILY_BUDGET,
@@ -24,7 +25,7 @@ import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_PLUGIN_CONFLICT, CODE_FORBIDDEN, 
 import { ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, fail, json, readJson, pathParam } from "../http";
 import type { AllowRow } from "./allow-store";
-import { L2A, purgeL2a } from "./l2a";
+import { ownedByDeploy, purgeL2a } from "./l2a";
 import { dropDev } from "./api-dev";
 import { teardown } from "./api";
 import { pushPlugin } from "./notify";
@@ -35,6 +36,7 @@ import { relocateMoved } from "./relocate";
 import { clientOfUrl, fitOf } from "./client";
 
 const QUERY_PURGE = "purge";
+const QUERY_FORCE = "force";
 
 const param = (c: ReqCtx, i: number) => pathParam(c.params, i);
 
@@ -138,8 +140,10 @@ async function enable(c: ReqCtx): Promise<Response> {
   const id = pluginParam(c);
   if (!c.core.kernel.usable(uid, id)) return fail(403, `插件 ${id} 还没被管理员放行`, CODE_NOT_ALLOWED);
   // 数据属于整个部署的服务端插件只看主人的启用, 子号开了也没用, 直接说清楚
-  if (isL2a(id) && L2A[id].owner && uid !== c.core.users.ownerId()) return fail(400, `${id} 归整个部署, 只有主人启用才生效`);
+  if (ownedByDeploy(id) && uid !== c.core.users.ownerId()) return fail(400, `${id} 归整个部署, 只有主人启用才生效`);
   if (privatePlugin(c.core, id) && uid !== c.core.users.ownerId()) return fail(403, `${id} 来自主人的私有源, 只供主人使用`, CODE_FORBIDDEN);
+  const unmet = c.core.l2a.unmet(uid, id);
+  if (unmet.length) return fail(409, `${id} 依赖的服务还没有启用的提供者: ${unmet.join(", ")}, 请先启用提供它们的插件`, CODE_NEEDS_DEPS);
   if (c.core.kernel.setEnabled(uid, id, true)) pushPlugin(c.core, id, "enabled", { uid, version: c.core.kernel.get(id)!.meta.version });
   return json(view(c, uid));
 }
@@ -148,6 +152,8 @@ async function enable(c: ReqCtx): Promise<Response> {
 async function disable(c: ReqCtx): Promise<Response> {
   const uid = acct(c);
   const id = pluginParam(c);
+  const deps = c.url.searchParams.get(QUERY_FORCE) === "1" ? [] : c.core.l2a.dependents(uid, id);
+  if (deps.length) return fail(409, `${deps.join(", ")} 依赖 ${id} 提供的服务, 请先停用它们 (或带 ?force=1 强制停用)`, CODE_NEEDS_DEPS);
   const changed = c.core.kernel.setEnabled(uid, id, false);
   if (uid === c.core.users.ownerId()) await teardown(c.core, id);
   const purged = c.url.searchParams.get(QUERY_PURGE) === "1" ? c.core.pdata.purge(uid, id) + (await purgeL2a(c.core, uid, id)) : 0;

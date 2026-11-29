@@ -1,0 +1,145 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { BOB, OWNER, hub, row } from "./sdk-fixture";
+
+// 服务端插件宿主 (#176) 的运行时契约: 门控, 懒创建, 定时, webhook, 服务, 事件, pipeline, 推送通道, 出网
+const { OWNER: NEED_OWNER, ROOM, route } = await import("../src/core");
+const { defineServerPlugin } = await import("../src/plugins/sdk/types");
+const { guardedFetch, hostMatcher } = await import("../src/plugins/sdk/net");
+
+const req = (core: unknown, who: unknown = { owner: true }) => ({ core, who, req: new Request("http://x/", { method: "POST", body: "{}" }), url: new URL("http://x/"), params: [] }) as never;
+const ok = () => new Response("ok");
+
+test("易用性: 一个完整的服务端插件只要一个 defineServerPlugin, 内核其它文件不用改", async () => {
+  let made = 0;
+  const notes = defineServerPlugin({
+    id: "demo.notes",
+    scope: "owner",
+    create: (ctx) => ((made += 1), { table: ctx.table("items"), count: () => 3 }),
+    routes: () => [route("POST", "/api/v1/notes", NEED_OWNER, (c) => Response.json({ n: c.core.l2a.get("demo.notes" as never).count() }))],
+    provides: { "service:notes": (svc) => svc },
+  });
+  const { core, host } = hub({ "demo.notes": notes }, [row("demo.notes", { provides: { "service:notes": "1.0.0" } })], { [OWNER]: ["demo.notes"] });
+  assert.equal(made, 0, "没用到就不建");
+  const res = await host.routes()[0]!.handler(req(core));
+  assert.deepEqual(await res.json(), { n: 3 });
+  assert.equal(made, 1);
+  assert.equal(host.get("demo.notes" as never), host.get("demo.notes" as never), "同一个 Hub 里只建一次");
+  assert.equal((host.get("demo.notes" as never) as { table: string }).table, "p_demo_notes_items", "表名带插件前缀");
+  assert.equal(host.service<{ count(): number }>(OWNER, "service:notes")?.count(), 3);
+});
+
+test("门控: owner 看主人, account 看调用者, none 交给插件; 停用即 404 且不进处理函数", async () => {
+  let hit = 0;
+  const h = () => ((hit += 1), ok());
+  const defs = {
+    "a.own": { id: "a.own", scope: "owner", create: () => null, routes: () => [route("POST", "/o", NEED_OWNER, h)] },
+    "a.acc": { id: "a.acc", scope: "account", create: () => null, routes: () => [route("POST", "/a", ROOM, h), { ...route("POST", "/n", ROOM, h), gate: "none" }] },
+  };
+  const { core, host, kernel } = hub(defs, [row("a.own"), row("a.acc")], { [OWNER]: ["a.own"], [BOB]: ["a.acc"] });
+  const [own, acc, none] = host.routes();
+  const bob = { owner: false, key: { scopes: [] }, member: { user: { id: BOB, role: "member" }, session: "" } };
+  assert.equal((await own!.handler(req(core, bob))).status, 200, "部署级插件子号也能用, 看主人的启用");
+  assert.equal((await acc!.handler(req(core))).status, 404, "主人自己没启用个人插件");
+  assert.equal((await acc!.handler(req(core, bob))).status, 200);
+  kernel.setEnabled(OWNER, "a.own", false);
+  assert.equal((await own!.handler(req(core))).status, 404);
+  assert.equal((await none!.handler(req(core))).status, 200, "gate none 不拦");
+  assert.equal(hit, 3);
+});
+
+test("定时与 webhook: 只跑启用的, 一个插件出错不影响别的; 独占 adapter 的插件停用时整个 adapter 关闭", async () => {
+  const seen: string[] = [];
+  const defs = {
+    "a.ok": { id: "a.ok", scope: "owner", create: () => null, cron: { halfHourly: () => "done" }, hooks: { github: { owns: true, on: () => seen.push("a.ok") } } },
+    "b.bad": { id: "b.bad", scope: "owner", create: () => null, cron: { halfHourly: () => Promise.reject(new Error("boom")) }, hooks: { github: { on: () => seen.push("b.bad") } } },
+    "c.off": { id: "c.off", scope: "owner", create: () => null, cron: { halfHourly: () => seen.push("c.off") } },
+  };
+  const { host, kernel } = hub(defs, [row("a.ok"), row("b.bad"), row("c.off")], { [OWNER]: ["a.ok", "b.bad"] });
+  assert.deepEqual(await host.halfHourly(), { "a.ok": "done" });
+  assert.ok(host.hookOpen("github"));
+  host.hook("github", {}, new Headers());
+  assert.deepEqual(seen, ["a.ok", "b.bad"]);
+  kernel.setEnabled(OWNER, "a.ok", false);
+  assert.ok(!host.hookOpen("github"), "独占的插件停用, webhook 不收");
+});
+
+test("服务与依赖: requires 没有提供者时报出来, 不连带启用; 停用被依赖的提供者先报依赖方", () => {
+  const defs = { "p.gh": { id: "p.gh", scope: "owner", create: () => ({ token: () => "t" }), provides: { "service:gh.x": (s: unknown) => s } } };
+  const rows = [row("p.gh", { provides: { "service:gh.x": "1.2.0" } }), row("q.use", { server: false, requires: { "service:gh.x": "^1" } }), row("q.old", { server: false, requires: { "service:gh.x": "^2" } })];
+  const { host, kernel } = hub(defs, rows);
+  assert.deepEqual(host.unmet(OWNER, "q.use"), ["service:gh.x@^1"]);
+  kernel.setEnabled(OWNER, "p.gh", true);
+  assert.deepEqual(host.unmet(OWNER, "q.use"), []);
+  assert.deepEqual(host.unmet(BOB, "q.use"), [], "部署级提供者对子号也算");
+  assert.deepEqual(host.unmet(OWNER, "q.old"), ["service:gh.x@^2"], "版本不满足");
+  kernel.setEnabled(OWNER, "q.use", true);
+  assert.deepEqual(host.dependents(OWNER, "p.gh"), ["q.use"]);
+  assert.ok(host.grants(OWNER, "q.use", "service:gh.x"));
+  assert.ok(!host.grants(OWNER, "p.gh", "service:gh.x"), "没声明 requires / optional 不给");
+});
+
+test("事件: 内核事件与插件事件都按清单强制; 生命周期钩子在停用时也会调用", () => {
+  const got: string[] = [];
+  const defs = {
+    "a.l": { id: "a.l", scope: "owner", create: () => null, listens: { "core.plugin.enabled": (_s: unknown, _u: string, p: { plugin: string }) => got.push(`on:${p.plugin}`), "b.e.ping": () => got.push("ping") } },
+    "b.e": { id: "b.e", scope: "owner", create: () => null, changed: (_s: unknown, _u: string, c: string) => got.push(`changed:${c}`) },
+  };
+  const { host, kernel } = hub(defs, [row("a.l", { listens: ["core.plugin.enabled", "b.e.ping"] }), row("b.e", { emits: ["b.e.ping"] })], { [OWNER]: ["a.l"] });
+  kernel.setEnabled(OWNER, "b.e", true);
+  host.changed("b.e", OWNER, "enabled");
+  assert.equal(host.emit("b.e", OWNER, "b.e.ping", 1), 1);
+  assert.equal(host.emit("b.e", OWNER, "b.e.nope", 1), -1, "没声明 emits");
+  kernel.setEnabled(OWNER, "b.e", false);
+  host.changed("b.e", OWNER, "disabled");
+  assert.deepEqual(got, ["changed:enabled", "on:b.e", "ping", "changed:disabled"]);
+});
+
+test("pipeline: 按先后跑, 只收清单 writes 里的字段, 返回 null 丢弃, 抛错跳过", () => {
+  const defs = {
+    "a.p": { id: "a.p", scope: "owner", create: () => null, pipes: { "a.p.r": (_s: unknown, v: Record<string, unknown>) => ({ ...v, reason: `${v.reason}+a`, seq: 999 }) } },
+    "b.p": { id: "b.p", scope: "owner", create: () => null, pipes: { "b.p.r": (_s: unknown, v: Record<string, unknown>) => (v.action === "silent" ? null : { ...v, reason: `${v.reason}+b` }) } },
+    "c.p": { id: "c.p", scope: "owner", create: () => null, pipes: { "c.p.r": () => { throw new Error("boom"); } } },
+  };
+  const pr = (id: string, over: Record<string, unknown>) => row(id, { contributes: { "push.route": [{ id: `${id}.r`, writes: ["reason"], ...over }] } });
+  const { host } = hub(defs, [pr("a.p", { after: ["b.p.r"] }), pr("b.p", {}), pr("c.p", { after: ["a.p.r"] })], { [OWNER]: ["a.p", "b.p", "c.p"] });
+  assert.deepEqual(host.pipe("push.route", OWNER, { action: "push", reason: "r", seq: 1 }), { action: "push", reason: "r+b+a", seq: 1 }, "seq 没声明, 改动被丢弃");
+  assert.equal(host.pipe("push.route", OWNER, { action: "silent", reason: "r" }), null);
+  assert.deepEqual(host.pipe("push.route", BOB, { action: "push", reason: "r" }), { action: "push", reason: "r" }, "别的账号没启用");
+});
+
+test("推送通道: 选中的插件接管, 抛错退回内置通道", async () => {
+  let fail = false;
+  const defs = { "t.x": { id: "t.x", scope: "owner", create: () => null, transports: { "t.x.push": async () => (fail ? Promise.reject(new Error("down")) : true) } } };
+  const { host } = hub(defs, [row("t.x", { permissions: ["core.replace"], contributes: { "core.push.transport": [{ id: "t.x.push" }] } })], { [OWNER]: ["t.x"] });
+  const job = { title: "t", body: "b", count: 1, urgent: false, seq: 1 };
+  assert.ok(host.hasTransport(OWNER));
+  assert.equal(await host.transport(OWNER, job), true);
+  fail = true;
+  assert.equal(await host.transport(OWNER, job), null);
+  assert.equal(await host.transport(BOB, job), null, "没启用就是内置通道");
+});
+
+test("出网: 只放行清单 net: 声明的主机, 通配子域, net:* 全放; 本机地址留给调试", async () => {
+  const m = hostMatcher(["net:api.github.com", "net:*.example.com", "data:own"]);
+  assert.ok(m("api.github.com") && m("a.example.com") && !m("example.com") && !m("github.com"));
+  assert.ok(hostMatcher(["net:*"])("anything.io"));
+  const f = guardedFetch("p.x", () => ["net:api.github.com"], async () => new Response("ok"));
+  assert.equal((await f("https://api.github.com/user")).status, 200);
+  assert.equal((await f("http://localhost:8080/x")).status, 200);
+  await assert.rejects(f("https://evil.example/steal"), /没有声明 net:evil.example/);
+});
+
+test("登记表: 每个服务端插件代码里实现的服务, 事件, pipeline, 通道都在它随部署的清单里声明了", async () => {
+  const { SERVER_PLUGINS } = await import("../src/plugins/registry");
+  const { L2A_PLUGINS } = await import("@hx-aioa/protocol");
+  assert.deepEqual(Object.keys(SERVER_PLUGINS).sort(), [...L2A_PLUGINS].sort());
+  for (const [id, d] of Object.entries(SERVER_PLUGINS) as [string, Record<string, any>][]) {
+    assert.equal(d.id, id);
+    const m = d.manifest ?? {};
+    for (const s of Object.keys(d.provides ?? {})) assert.ok(Object.hasOwn(m.provides ?? {}, s), `${id} 实现了 ${s} 但清单没 provides`);
+    for (const ev of Object.keys(d.listens ?? {})) assert.ok((m.listens ?? []).includes(ev), `${id} 监听 ${ev} 但清单没 listens`);
+    const declared = Object.values(m.contributes ?? {}).flat().map((c: any) => c.id);
+    for (const c of [...Object.keys(d.pipes ?? {}), ...Object.keys(d.transports ?? {})]) assert.ok(declared.includes(c), `${id} 实现了 ${c} 但清单没 contributes`);
+  }
+});

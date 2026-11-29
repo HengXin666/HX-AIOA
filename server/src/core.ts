@@ -2,14 +2,14 @@ import type { SqlMeter } from "./sql-meter";
 import type { Migrator } from "./files/migrate";
 import type { TranslateStore } from "./translate/store";
 import type { FileStore } from "./files/store";
-import type { GhService } from "./gh/service";
-import type { HxoaService } from "./hxoa/service";
 import type { MailStore } from "./mail/store";
 import type { Market } from "./plugins/market";
 import type { PluginStore } from "./plugins/store";
 import type { TodoStore } from "./plugins/todos";
 import type { TodoRemind } from "./plugins/todo-remind";
 import type { PluginKernel } from "./plugins/kernel";
+import type { ServerPlugins } from "./plugins/registry";
+import type { PluginHost } from "./plugins/sdk/host";
 import type { PDataStore } from "./plugins/pdata";
 import type { KeyInfo, Scope, UserPublic } from "@hx-aioa/protocol";
 import type { AgentService } from "./agents";
@@ -17,7 +17,6 @@ import type { AgentGui } from "./agent-gui";
 import type { ChatStore } from "./chat-store";
 import type { Config } from "./config";
 import type { Env } from "./env";
-import type { GithubService } from "./github/service";
 import type { MetricRouter } from "./metrics";
 import type { Pipeline } from "./pipeline";
 import type { Presence } from "./presence";
@@ -45,7 +44,6 @@ export type Core = {
   metrics: MetricRouter;
   sockets: Sockets;
   spaces: Spaces;
-  github: GithubService;
   chats: ChatStore;
   // 谁在监听 / 输入, 只在内存
   presence: Presence;
@@ -64,9 +62,8 @@ export type Core = {
   todos: TodoStore;
   // 待办到点提醒 (#105), 待办一变就重排
   remind: TodoRemind;
-  gh: GhService;
-  // hxoa 接入 (#97): 远程工作区的令牌与转发
-  hxoa: HxoaService;
+  // 服务端插件 (L2a) 宿主 (#176): 路由, 定时, webhook, 服务, 事件都经它装配, 内核不点名具体插件
+  l2a: PluginHost<ServerPlugins>;
   market: Market;
   users: Users;
   terms: Terminals;

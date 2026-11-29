@@ -1,0 +1,239 @@
+import { SERVICE_PREFIX, satisfies, type CoreEvent, type ExtPoint, type HookAdapter, type PluginChange } from "@hx-aioa/protocol";
+import type { Core, ReqCtx, Route } from "../../core";
+import type { Env } from "../../env";
+import { acctOf } from "../who";
+import { gateWith } from "./gate";
+import { guardedFetch } from "./net";
+import type { PluginContext, PluginRoute, PushJob, ServerPluginDef, ServiceOf } from "./types";
+
+type Defs = Record<string, ServerPluginDef<any>>;
+type Pipe = "push.route" | "message.beforeSend";
+const TABLE_RE = /[^a-z0-9_]/g;
+
+/**
+ * 服务端插件宿主: 按登记表装配路由, 定时, webhook, 服务, 事件, pipeline 与推送通道。
+ * 内核其它地方只认这一层, 不点名任何具体插件。
+ */
+export class PluginHost<D extends Defs> {
+  private readonly svc = new Map<string, unknown>();
+  private readonly ctxs = new Map<string, PluginContext>();
+  private bound = false;
+
+  constructor(
+    readonly defs: D,
+    private readonly env: Env,
+    private readonly sql: SqlStorage,
+    private readonly storage: DurableObjectStorage,
+    private readonly core: () => Core,
+  ) {}
+
+  ids(): string[] {
+    return Object.keys(this.defs);
+  }
+
+  has(id: string): boolean {
+    return Object.hasOwn(this.defs, id);
+  }
+
+  private ctx(id: string): PluginContext {
+    let c = this.ctxs.get(id);
+    if (c) return c;
+    const shipped = this.defs[id]?.manifest?.permissions ?? [];
+    const perms = () => [...shipped, ...(this.core().kernel.get(id)?.manifest.permissions ?? [])];
+    const prefix = `p_${id.replace(TABLE_RE, "_")}_`;
+    c = { id, env: this.env, sql: this.sql, storage: this.storage, core: this.core, fetch: guardedFetch(id, perms), table: (n) => prefix + n };
+    this.ctxs.set(id, c);
+    return c;
+  }
+
+  /** 插件的服务实例, 第一次用到才建。 */
+  get<K extends keyof D & string>(id: K): ServiceOf<D[K]> {
+    if (!this.svc.has(id)) this.svc.set(id, this.defs[id]!.create(this.ctx(id)));
+    return this.svc.get(id) as ServiceOf<D[K]>;
+  }
+
+  /** 部署级插件看主人, 个人插件看 uid (不给 uid 也看主人)。 */
+  on(id: string, uid?: string): boolean {
+    const core = this.core();
+    const def = this.defs[id];
+    if (!def) return false;
+    return core.kernel.isEnabled(def.scope === "owner" || !uid ? core.users.ownerId() : uid, id);
+  }
+
+  private reqOn(id: string, gate: PluginRoute["gate"], c: ReqCtx): boolean {
+    if (gate === "none") return true;
+    const core = c.core;
+    const uid = gate === "owner" ? core.users.ownerId() : (acctOf(core, c.who) ?? core.users.ownerId());
+    return core.kernel.isEnabled(uid, id);
+  }
+
+  /** 全部插件的路由, 门控已包好。 */
+  routes(): Route[] {
+    const out: Route[] = [];
+    for (const [id, def] of Object.entries(this.defs)) {
+      for (const r of def.routes?.(this.ctx(id)) ?? []) {
+        const gate = r.gate ?? def.scope;
+        out.push({ ...r, handler: gateWith((c) => this.reqOn(id, gate, c), r.handler) });
+      }
+    }
+    return out;
+  }
+
+  private async each(pick: (d: ServerPluginDef<any>) => ((svc: any, ctx: PluginContext) => unknown) | undefined): Promise<Record<string, unknown>> {
+    const jobs = Object.entries(this.defs)
+      .filter(([id, d]) => pick(d) && this.on(id))
+      .map(async ([id, d]) => {
+        try {
+          return [id, await pick(d)!(this.get(id), this.ctx(id))] as const;
+        } catch (e) {
+          console.error(`插件 ${id} 定时任务失败:`, e);
+          return [id, null] as const;
+        }
+      });
+    return Object.fromEntries((await Promise.all(jobs)).filter(([, v]) => v !== undefined && v !== null));
+  }
+
+  halfHourly(): Promise<Record<string, unknown>> {
+    return this.each((d) => d.cron?.halfHourly);
+  }
+
+  daily(): Promise<Record<string, unknown>> {
+    return this.each((d) => d.cron?.daily);
+  }
+
+  /** webhook 要不要收: 有插件声明独占这个 adapter 而它没启用时不收。 */
+  hookOpen(adapter: HookAdapter): boolean {
+    return Object.entries(this.defs).every(([id, d]) => !d.hooks?.[adapter]?.owns || this.on(id));
+  }
+
+  hook(adapter: HookAdapter, body: unknown, headers: Headers): void {
+    for (const [id, d] of Object.entries(this.defs)) {
+      const h = d.hooks?.[adapter];
+      if (!h || !this.on(id)) continue;
+      try {
+        h.on(this.get(id), body, headers, this.ctx(id));
+      } catch (e) {
+        console.error(`插件 ${id} 处理 webhook 失败:`, e);
+      }
+    }
+  }
+
+  /** 插件变了: 先调它自己的生命周期钩子, 启用 / 停用再发内核事件给其它插件。 */
+  changed(id: string, uid: string, change: PluginChange): void {
+    const fn = this.defs[id]?.changed;
+    if (fn) {
+      try {
+        fn(this.get(id), uid, change, this.ctx(id));
+      } catch (e) {
+        console.error(`插件 ${id} 处理变化失败:`, e);
+      }
+    }
+    if (change === "enabled" || change === "disabled") this.publish(uid, `core.plugin.${change}`, { plugin: id });
+  }
+
+  async purge(uid: string, id: string): Promise<number> {
+    const def = this.defs[id];
+    if (!def?.purge || uid !== this.core().users.ownerId()) return 0;
+    return def.purge(this.get(id), this.ctx(id));
+  }
+
+  /** 这个账号上某服务的实现 (内核按启用与改选裁决提供者)。 */
+  service<T>(uid: string, name: string): T | undefined {
+    if (!name.startsWith(SERVICE_PREFIX)) return undefined;
+    const id = this.core().kernel.service(uid, name);
+    const make = id ? this.defs[id]?.provides?.[name] : undefined;
+    return make ? (make(this.get(id!)) as T) : undefined;
+  }
+
+  /** 插件清单声明了要这个服务 (requires 或 optional), 且这个账号上有提供者。 */
+  grants(uid: string, plugin: string, name: string): boolean {
+    const m = this.core().kernel.get(plugin)?.manifest;
+    const wants = !!m && (Object.hasOwn(m.requires ?? {}, name) || Object.hasOwn(m.optional ?? {}, name));
+    return wants && !!this.core().kernel.service(uid, name);
+  }
+
+  // 部署级插件的服务看主人的启用, 其余看这个账号
+  private live(uid: string, plugin: string): boolean {
+    const k = this.core().kernel;
+    return this.defs[plugin]?.scope === "owner" ? k.isEnabled(this.core().users.ownerId(), plugin) : k.isEnabled(uid, plugin);
+  }
+
+  private provided(uid: string, name: string, range: string, skip: string): boolean {
+    return this.core().kernel.providers(name).some((p) => p.plugin !== skip && satisfies(p.version, range) && this.live(uid, p.plugin));
+  }
+
+  /** 这个账号启用 id 时, requires 里还没人提供的服务; 不连带启用, 由调用方报给用户。 */
+  unmet(uid: string, id: string): string[] {
+    const req = this.core().kernel.get(id)?.manifest.requires ?? {};
+    return Object.entries(req).filter(([s, range]) => !this.provided(uid, s, range, id)).map(([s, range]) => `${s}@${range}`);
+  }
+
+  /** 这个账号停用 id 后, requires 会断的已启用插件; 不连带停用。 */
+  dependents(uid: string, id: string): string[] {
+    const k = this.core().kernel;
+    const mine = Object.keys(k.get(id)?.manifest.provides ?? {});
+    if (!mine.length) return [];
+    return k.enabledOf(uid).filter((q) => q !== id && Object.entries(k.get(q)?.manifest.requires ?? {}).some(([s, range]) => mine.includes(s) && !this.provided(uid, s, range, id)));
+  }
+
+  /** 把各插件的事件处理函数挂进内核总线; 只挂清单 listens 里声明了的 (内核会拒绝其余)。 */
+  bind(): void {
+    if (this.bound) return;
+    this.bound = true;
+    const k = this.core().kernel;
+    for (const [id, d] of Object.entries(this.defs)) {
+      for (const [ev, fn] of Object.entries(d.listens ?? {})) k.on(id, ev, (uid, payload, from) => fn(this.get(id), uid, payload, from));
+    }
+  }
+
+  /** 内核事件 (core.*) 发给声明了 listens 的插件。 */
+  publish(uid: string, event: CoreEvent, payload: unknown): number {
+    this.bind();
+    return this.core().kernel.publish(uid, event, payload);
+  }
+
+  /** 插件自己的事件 (清单 emits 里的), 由插件代码经 ctx.core().l2a.emit 发。 */
+  emit(from: string, uid: string, event: string, payload: unknown): number {
+    this.bind();
+    return this.core().kernel.emit(uid, from, event, payload);
+  }
+
+  /** pipeline 扩展点: 按内核排好的顺序跑, 只保留清单 writes 里的字段改动; 返回 null 表示丢弃。 */
+  pipe<T extends Record<string, unknown>>(point: Pipe, uid: string, value: T): T | null {
+    let cur: T = value;
+    for (const e of this.core().kernel.contributions(uid, point as ExtPoint)) {
+      const fn = this.defs[e.plugin]?.pipes?.[e.c.id];
+      if (!fn) continue;
+      let out: Record<string, unknown> | null | undefined;
+      try {
+        out = fn(this.get(e.plugin), { ...cur }, uid);
+      } catch (err) {
+        console.error(`插件 ${e.plugin} 的 ${point} 处理失败, 跳过:`, err);
+        continue;
+      }
+      if (out === null) return null;
+      if (!out) continue;
+      const next: Record<string, unknown> = { ...cur };
+      for (const f of e.c.writes ?? []) if (Object.hasOwn(out, f)) next[f] = out[f];
+      cur = next as T;
+    }
+    return cur;
+  }
+
+  hasTransport(uid: string): boolean {
+    return this.core().kernel.contributions(uid, "core.push.transport").some((e) => !!this.defs[e.plugin]?.transports?.[e.c.id]);
+  }
+
+  /** core.push.transport: 有插件被选为提供者就交给它, 返回 null 表示用内置通道。 */
+  async transport(uid: string, job: PushJob): Promise<boolean | null> {
+    const [e] = this.core().kernel.contributions(uid, "core.push.transport");
+    const fn = e ? this.defs[e.plugin]?.transports?.[e.c.id] : undefined;
+    if (!e || !fn) return null;
+    try {
+      return await fn(this.get(e.plugin), job);
+    } catch (err) {
+      console.error(`插件 ${e.plugin} 推送失败, 改用内置通道:`, err);
+      return null;
+    }
+  }
+}
