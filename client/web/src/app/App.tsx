@@ -15,6 +15,7 @@ import { AppGate } from "../ui/AppGate";
 import { Login } from "../ui/Login";
 import { Shell } from "../ui/Shell";
 import { useLayout, useUser } from "./hooks";
+import { PluginExtHost } from "../ui/PluginExtHost";
 
 const SKIN = "ink";
 
@@ -57,6 +58,7 @@ export function App() {
   return (
     <>
       {user ? <Shell /> : <Login />}
+      {user && <PluginExtHost />}
       <Toaster />
     </>
   );

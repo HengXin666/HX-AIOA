@@ -1,0 +1,66 @@
+import type { HookAdapter, PluginChange } from "@hx-aioa/protocol";
+import type { Core, Route } from "../../core";
+import type { Env } from "../../env";
+
+/** owner: 数据属于整个部署, 跟主人的启用走; account: 按调用者自己的账号启用。 */
+export type PluginScope = "owner" | "account";
+/** 路由门控: 默认跟插件 scope; none 表示插件自己判 (比如兼容旧接口时)。 */
+export type RouteGate = PluginScope | "none";
+export type PluginRoute = Route & { gate?: RouteGate };
+
+/** 插件拿到的运行环境: 出网只能走 fetch (按清单 net: 放行), 表名用 table() 加前缀。 */
+export type PluginContext = {
+  readonly id: string;
+  readonly env: Env;
+  readonly sql: SqlStorage;
+  readonly storage: DurableObjectStorage;
+  readonly core: () => Core;
+  readonly fetch: typeof fetch;
+  readonly table: (name: string) => string;
+  /** 这个账号在本插件 settings 扩展点上的取值 (已合并清单默认值)。 */
+  readonly settings: (uid: string) => Record<string, unknown>;
+  /** 用别的插件提供的服务: 只能拿到自己清单 requires / optional 里声明过的; 不要绕过它去 core().l2a.get 别的插件。 */
+  readonly service: <T>(uid: string, name: string) => T | undefined;
+};
+
+export type Job<S> = (svc: S, ctx: PluginContext) => Promise<unknown> | unknown;
+// 可以是 async: 宿主统一接住同步异常与异步拒绝
+export type HookHandler<S> = (svc: S, body: unknown, headers: Headers, ctx: PluginContext) => void | Promise<void>;
+export type Listener<S> = (svc: S, uid: string, payload: unknown, from: string) => void | Promise<void>;
+/** pipeline 扩展点的处理函数: 只能改清单 writes 里声明的字段, 其余改动会被丢弃。 */
+export type PipeFn<S> = (svc: S, value: Record<string, unknown>, uid: string) => Record<string, unknown> | null | undefined;
+/** core.push.transport 的实现: 返回是否送达。 */
+export type TransportFn<S> = (svc: S, job: PushJob) => Promise<boolean>;
+export type PushJob = { title: string; body: string; count: number; urgent: boolean; seq: number };
+
+export type ServerPluginDef<S = unknown> = {
+  id: string;
+  scope: PluginScope;
+  /** 随部署打包的清单 (plugin.json): 出网权限取它与白名单快照的并集, 单测用它核对声明。 */
+  manifest?: { permissions?: string[]; provides?: Record<string, string>; listens?: string[]; contributes?: Record<string, { id: string }[]> };
+  /** 第一次用到才建 (建表, 读配置); 没启用的插件唤醒时零开销。 */
+  create: (ctx: PluginContext) => S;
+  routes?: (ctx: PluginContext) => PluginRoute[];
+  cron?: { halfHourly?: Job<S>; daily?: Job<S> };
+  /** webhook: owns 为真时, 插件没启用就整个 adapter 404 (不入库)。 */
+  hooks?: Partial<Record<HookAdapter, { owns?: boolean; on: HookHandler<S> }>>;
+  /** 清单 provides 里每个服务的实现; 内核按账号选出提供者后调用。 */
+  provides?: Record<string, (svc: S) => unknown>;
+  /** 清单 listens 里每个事件的处理函数。 */
+  listens?: Record<string, Listener<S>>;
+  /** 清单 contributes 里 pipeline 贡献 id -> 处理函数。 */
+  pipes?: Record<string, PipeFn<S>>;
+  /** 清单 contributes["core.push.transport"] 贡献 id -> 实现。 */
+  transports?: Record<string, TransportFn<S>>;
+  /** 自己的白名单或启用状态变了 (放行, 换版本, 撤销, 启用, 停用) 后调用; 生命周期钩子, 不经事件总线。 */
+  changed?: (svc: S, uid: string, change: PluginChange, ctx: PluginContext) => void | Promise<void>;
+  /** 主人停用且带 ?purge=1 时清掉部署级数据, 返回删掉的行数。 */
+  purge?: (svc: S, ctx: PluginContext) => number | Promise<number>;
+};
+
+/** 写服务端插件只用这一个入口; 只做类型收窄, 运行时原样返回。 */
+export function defineServerPlugin<S>(def: ServerPluginDef<S>): ServerPluginDef<S> {
+  return def;
+}
+
+export type ServiceOf<D> = D extends ServerPluginDef<infer S> ? S : never;

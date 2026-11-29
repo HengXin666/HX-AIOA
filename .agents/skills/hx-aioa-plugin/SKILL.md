@@ -1,0 +1,101 @@
+---
+name: hx-aioa-plugin
+description: "HX-AIOA 插件开发的接口总览与流程: 选层 (L0 声明, L1 客户端渲染的扩展点, L2a 服务端代码 defineServerPlugin, L3 群 Agent 加 pdata), 清单 plugin.json 字段与校验, 九个扩展点的契约, 服务端插件 SDK (路由门控, cron, webhook, 服务, 事件, pipeline, 推送通道, 出网权限), 依赖与事件总线, 权限, 免费额度与性能约束, 按端兼容能力表, 本地验证, 市场 CI, 版本与 index.json, 官方源与私有源上架, 部署顺序, 审查清单。用于为 HX-AIOA 写新插件或改插件, 给插件加扩展点贡献 (命令, 组件, 设置, 集合, 主题, 聊天呈现, 推送路由, 消息改写, 推送通道), 写或迁移服务端插件, 把插件上架到官方源或私有源, 审查插件 PR, 有人问某个功能该做成内置还是插件, 该用哪一层, 或插件架构链路 (protocol 的清单与扩展点, server/src/plugins/sdk) 改了要同步本 skill 时。"
+metadata:
+  author: HengXin666
+  version: "1.0"
+---
+
+# hx-aioa-plugin
+
+HX-AIOA 插件的对外接口总览。写, 改, 审插件都从这里进。一切以仓库当前代码为准: 类型真源是 `protocol/src/v1/` (`plugin-v2.ts` `plugin-api.ts` `plugin-l2a.ts` `client-caps.ts` `plugin-clients.ts` `plugin-check.ts`), 服务端运行时在 `server/src/plugins/` (内核 `kernel.ts`, 宿主 `sdk/`)。本 skill 与代码不一致时信代码, 并按 `entries/maintain.md` 改本 skill。
+
+## 先选层
+
+能用低层就不用高层。层越高越要信任, 部署越重。
+
+| 层 | 是什么 | 谁执行 | 信任与发布 |
+|---|---|---|---|
+| L0 声明 | 清单, 提示词模板 `prompt.md`, 工作台 `space`, `settings`, `collections`, 主题令牌 | 宿主解释 | 任何源; 管理员放行即生效, 不部署 |
+| L1 客户端扩展点 | `commands` `widgets` `core.theme.base` `core.chat.renderer` 的声明 | 各端按 `/api/v1/plugin-contrib/{point}` 渲染, 不加载插件代码 | 同 L0, 但要客户端能力表支持该端 |
+| L2a 服务端代码 | `defineServerPlugin`: 路由, 定时, webhook, 服务, 事件, pipeline, 推送通道 | Hub DO 内, 编进部署 | 只有合进主仓的受信代码; 清单 `"server": true` |
+| L3 外部 Agent | 群 + 接入的 Agent + 插件数据 pdata | 用户自己的 Agent | 任何源; 第三方要跑逻辑只能走这层 |
+
+客户端不执行插件代码 (没有动态加载 JS), `ui.webview` 插槽两端都没做。第三方源不能声明 `"server": true`, 开发模式也不能装带服务端代码的插件。
+
+| 我要做 | 用什么 | 层 |
+|---|---|---|
+| 一套群玩法: 群 + Agent + 工作台 | 清单 `agent` + `prompt.md` + `space` | L0 + L3 |
+| 命令面板里加一条命令 | `contributes.commands`, `run` 写 api / open / send 之一 | L1 |
+| 插件自己的空间里放一块面板 | `contributes.widgets` 带 `panel`, 落成空间 `widgets:<插件 id>` | L1 |
+| 让用户调插件选项 | `contributes.settings`; 服务端插件用 `ctx.settings(uid)` 读 | L0 |
+| 存插件数据 | `contributes.collections` + 权限 `data:own`, pdata 接口 | L0 |
+| 换颜色 / 改消息列表样式 | `core.theme.base` / `core.chat.renderer` + `core.replace` | L1 single |
+| 消息入库前改写或丢弃 | `message.beforeSend` + `pipes` | L2a pipeline |
+| 改推送路由 (静音, 换渠道) | `push.route` + `pipes` | L2a pipeline |
+| 换掉内置推送通道 | `core.push.transport` + `core.replace` + `transports` | L2a single |
+| 新接口, 定时, webhook, 出网, 用密钥 | `defineServerPlugin` 的 `routes` `cron` `hooks` `ctx.fetch` | L2a |
+| 给别的插件提供能力 | 清单 `provides` + 代码 `provides` | L2a |
+| 新消息到来或别的插件启停时做事 | 清单 `listens` (`core.message` 等) + 代码 `listens` | L2a |
+| 读别的插件的数据 | 权限 `data:read:<插件>.<集合>` (高危) | L0 / L3 |
+| 第三方作者要跑自己的逻辑 | 群 Agent + pdata | L3 |
+
+分不清功能该做成内置还是插件时, 不要自己定, 在 issue 里问主人。插件的数据与界面只进插件空间和它声明的贡献点, 不进总览, 底栏, 侧栏。
+
+## 流程
+
+一次插件开发按下面五步走, 每步的契约在它的 `index.md`。
+
+| 步骤 | 只做什么 | 契约 |
+|---|---|---|
+| 1 选层 | 定层, 扩展点, 是否带服务端代码 | `steps/1-choose/index.md` |
+| 2 清单 | 写 `plugins/<id>/plugin.json` 并过校验 | `steps/2-manifest/index.md` |
+| 3 实现 | 按层实现, 每层一份做法 | `steps/3-implement/index.md` |
+| 4 验证 | 单测, 类型检查, 市场 CI | `steps/4-verify/index.md` |
+| 5 上架 | 升版本, 索引, 合并, 部署, 放行 | `steps/5-publish/index.md` |
+
+第 3 步的做法按层分文件。
+
+- `steps/3-implement/impl/declare.md`: L0, 只写声明 (提示词, 工作台, 设置, 集合, 主题) 时读。
+- `steps/3-implement/impl/client.md`: L1, 加命令, 组件, 聊天呈现, 或要让某个端支持新能力时读。
+- `steps/3-implement/impl/server.md`: L2a, 新增或改服务端插件代码时读。
+- `steps/3-implement/impl/agent.md`: L3, 插件带群 Agent, 提示词或插件 skill 时读。
+
+## 硬规则
+
+- 服务端插件只经 `defineServerPlugin` 接入, 内核文件不点名具体插件; 新增一个只动自己的目录, `L2A_PLUGINS` 与 `server/src/plugins/registry.ts` 各一行。
+- 清单在运行时强制: 代码里实现的服务, 事件, pipeline, 通道都必须在清单声明, 出网只放行 `net:` 声明的主机。
+- 启用缺依赖, 停用断依赖都返回 409 `plugin_needs_deps`, 不连带开关。
+- 热路径 (门控, pipeline, 事件分发) 不查库, 不新增 DO 跳转, 不在 Hub DO 上挂长连接; 细节见 `references/budget.md`。
+- 插件目录有任何改动就升 `version`, 与 `index.json` 一起改并跑 `npm run build:index`。
+- 改界面相关能力要两端对齐, 能力表只登记已发布的构建号。
+
+## 参考
+
+- `references/manifest.md`: 写或审 `plugin.json` 时读, 含全部字段, 校验规则, 权限与高危确认。
+- `references/ext-points.md`: 要给某个扩展点贡献时读, 含九个扩展点的基数, 谁执行, 必填字段, 各端支持。
+- `references/server-sdk.md`: 写服务端插件时读, 含 `defineServerPlugin` 每个字段, `PluginContext`, 完整示例与新增步骤。
+- `references/runtime.md`: 涉及服务依赖, 事件总线, 门控与启停生命周期时读。
+- `references/budget.md`: 估请求, 写库, CPU 开销, 或填 `budget` 字段时读。
+- `references/clients.md`: 写 `clients` / `engines.<端>`, 或客户端接上新能力要改能力表时读。
+
+## 独立入口
+
+- `entries/review.md`: 审查插件 PR 时按它逐项过。
+- `entries/maintain.md`: 插件架构链路 (清单字段, 扩展点, SDK, 接口) 改了, 要同步本 skill 时读。
+
+## 产物规范
+
+本 skill 自身与它产出的文本 (插件的 README, prompt.md, 文档, 本目录的文件) 受两组门禁约束, 规则正文在 hx-make-skill 里, 不在这里复制。
+
+- 文本门禁 (硬约定三): 用英文半角标点, 中文句号 `。` 例外; 标点后接内容补一个空格; 正文行末只允许 `?` 或 `。`; 不把一句话折成两行。判据见 hx-make-skill 的 `references/prose-rules.md`。
+- 代码质量 (硬约定四): 一个目录不超过 6 个文件, 单文件不超过 300 行, 源码只用 `.ts`, 一段注释不超过 10 行且只说做什么。判据见 hx-make-skill 的 `references/code-quality.md`。仓库代码另守 `AGENTS.md` 第 4 节 (文件不超过 500 行, 同一字面量 3 次以上提常量, 不写绝对路径)。
+
+改完本 skill 跑三道门禁, 全部退出码 0 才算过。
+
+```bash
+cd <hx-make-skill 目录>
+uv run scripts/validate_skill.py <仓库>/.agents/skills/hx-aioa-plugin --strict
+uv run scripts/prose_rules.py --check <仓库>/.agents/skills/hx-aioa-plugin
+uv run scripts/check_layout.py <仓库>/.agents/skills/hx-aioa-plugin
+```

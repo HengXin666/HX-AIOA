@@ -16,7 +16,6 @@ import {
 import { baseOf } from "../api-chats";
 import { CODE_FORBIDDEN, DELETE, ERR_FORBIDDEN, GET, POST } from "../constants";
 import { type Handler, OWNER, type Principal, type ReqCtx, ROOM, type Route, route } from "../core";
-import { githubOff } from "../github/gate";
 import { fail, json, readJson, pathParam } from "../http";
 import { mcp } from "./mcp";
 import { todosMarkdown } from "./todo-md";
@@ -75,13 +74,11 @@ function md(c: ReqCtx): Response {
   return new Response(text, { headers: { "Content-Type": "text/markdown; charset=utf-8", "Cache-Control": "no-store" } });
 }
 
-// 外部接入只碰待办: 主人停用了待办插件就当接口不存在
-const todoOn = (h: Handler): Handler => (c) => (c.core.kernel.isEnabled(c.core.users.ownerId(), TODO_PLUGIN) ? h(c) : githubOff(c.req));
-
+// 外部接入只碰待办: 主人停用了待办插件就当接口不存在 (插件宿主按主人门控)
 export const EXT_ROUTES: Route[] = [
-  route(GET, PATH_TODO_EXT, OWNER, todoOn(list)),
-  route(POST, PATH_TODO_EXT, OWNER, todoOn(create)),
-  route(DELETE, PATH_TODO_EXT_ONE, OWNER, todoOn(remove)),
-  route(GET, PATH_EXT_MD, ROOM, todoOn(md)),
-  route(POST, PATH_EXT_MCP, ROOM, todoOn(mcp)),
+  route(GET, PATH_TODO_EXT, OWNER, list),
+  route(POST, PATH_TODO_EXT, OWNER, create),
+  route(DELETE, PATH_TODO_EXT_ONE, OWNER, remove),
+  route(GET, PATH_EXT_MD, ROOM, md),
+  route(POST, PATH_EXT_MCP, ROOM, mcp),
 ];

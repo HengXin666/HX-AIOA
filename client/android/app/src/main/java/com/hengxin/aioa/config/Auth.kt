@@ -93,8 +93,8 @@ object Auth {
         val s = load(context) ?: return
         runCatching { call(context, config.server, Constants.AUTH_LOGOUT_PATH, JSONObject(), "Bearer ${bearer(context, config)}") }
         if (load(context)?.session == s.session) clear(context)
-        // 主题插件的缓存跟账号走
-        com.hengxin.aioa.ui.settings.PluginTheme.clear(context)
+        // 插件扩展点 (主题, 命令, 消息渲染) 的缓存跟账号走
+        com.hengxin.aioa.ui.settings.PluginContrib.clear(context)
     }
 
     private const val UNAUTHORIZED = "unauthorized"

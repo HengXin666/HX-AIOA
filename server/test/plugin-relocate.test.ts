@@ -46,7 +46,7 @@ function setup(official: unknown[] | null) {
   kernel.put({ meta: { id: ID, version: "1.0.0", name: m.name, by: OWNER, at: 1 }, manifest: m, prompt: "" });
   kernel.setEnabled(OWNER, ID, true);
   kernel.setEnabled(BOB, ID, true);
-  const core = { kernel, market, users: { ownerId: () => OWNER }, sockets: { clients: () => [], chatSockets: () => [] } };
+  const core = { kernel, market, users: { ownerId: () => OWNER }, sockets: { clients: () => [], chatSockets: () => [] }, l2a: { changed: () => undefined } };
   return { sql, market, kernel, core: core as never };
 }
 

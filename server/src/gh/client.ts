@@ -1,5 +1,6 @@
 import { GITHUB_API, GITHUB_USER_AGENT } from "../constants";
 import { ApiFail } from "../http";
+import { ghNet } from "./net";
 
 const GH_WEB = "https://github.com";
 const JSON_TYPE = "application/json";
@@ -9,7 +10,7 @@ export type GhRes = { status: number; body: unknown };
 
 /** 调 GitHub REST; 非 2xx 抛 ApiFail, 状态码透传 (401 说明授权失效)。 */
 export async function gh(token: string, path: string, init: { method?: string; body?: unknown } = {}): Promise<GhRes> {
-  const res = await fetch(GITHUB_API + path, {
+  const res = await ghNet.fetch(GITHUB_API + path, {
     method: init.method ?? "GET",
     headers: {
       Authorization: `Bearer ${token}`,
@@ -37,7 +38,7 @@ export async function graphql(token: string, query: string): Promise<Record<stri
 }
 
 async function form(path: string, params: Record<string, string>): Promise<Record<string, unknown>> {
-  const res = await fetch(GH_WEB + path, {
+  const res = await ghNet.fetch(GH_WEB + path, {
     method: "POST",
     headers: { Accept: JSON_TYPE, "Content-Type": JSON_TYPE, "User-Agent": GITHUB_USER_AGENT },
     body: JSON.stringify(params),

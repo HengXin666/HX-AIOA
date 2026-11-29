@@ -4,7 +4,7 @@ import type { Attachment } from "../sockets";
 
 // 按端兼容 (#156): 请求或连接是哪个端, 插件在这个端上的级别, 工作台按端裁剪; 不支持的端不给界面, 数据照常
 const ANDROID: ClientRef = { kind: "android" };
-const PLUGIN_ORIGIN = "plugin:";
+export const PLUGIN_ORIGIN = "plugin:";
 
 /** 请求地址上带的端与构建号; 没带 (老客户端都是安卓) 当安卓, 构建号未知。 */
 export const clientOfUrl = (url: URL): ClientRef => parseClient(url.searchParams.get(QUERY_CLIENT), url.searchParams.get(QUERY_CLIENT_BUILD)) ?? ANDROID;
