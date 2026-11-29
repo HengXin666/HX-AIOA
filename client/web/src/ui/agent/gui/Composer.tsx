@@ -4,7 +4,7 @@ import { Button } from "@hx/ui/ui/button";
 import { File, Folder, GitBranch, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { IMAGE_MAX_BYTES, MENTION_MAX } from "../../../agentgui/constants";
+import { IMAGE_MAX_BYTES, MENTION_MAX, MODE_ZH, TXT_MODE } from "../../../agentgui/constants";
 import { modePicker, pick, slashItems } from "../../../agentgui/options";
 import { agDrafts, agPrefs, key } from "../../../agentgui/prefs";
 import type { View } from "../../../agentgui/reduce";
@@ -142,8 +142,8 @@ export function Composer(p: Props) {
       .catch((e: Error) => toast.error(e.message));
   };
 
-  const modes = mode?.choices.map((c) => ({ value: c.value, label: c.name, description: c.description, icon: <ShieldCheck /> })) ?? [];
-  const modeSelect = mode && <ComposerSelect label={mode.name || "权限模式"} options={modes} value={mode.current} onValueChange={setMode} sheet={narrow} iconOnly={narrow} />;
+  const modes = mode?.choices.map((c) => ({ value: c.value, label: MODE_ZH[c.value]?.name ?? c.name, description: MODE_ZH[c.value]?.description ?? c.description, icon: <ShieldCheck /> })) ?? [];
+  const modeSelect = mode && <ComposerSelect label={!mode.name || /^mode$/i.test(mode.name) ? TXT_MODE : mode.name} options={modes} value={mode.current} onValueChange={setMode} sheet={narrow} iconOnly={narrow} />;
   const stashed = agPrefs.stash(k).length;
   const commands = useMemo(() => slashItems(view.commands), [view.commands]);
   const modelMenu = <ModelMenu view={view} info={info} sheet={narrow} open={modelOpen} onOpenChange={setModelOpen} />;

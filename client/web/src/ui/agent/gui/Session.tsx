@@ -1,4 +1,4 @@
-import { AgentContextView, AgentProvider, AgentTrajectory, IconButton, PlanPanel, SessionMeter, planOf, type AgentActions, type ToolCallData } from "@hx/ui/agent";
+import { AgentContextView, AgentProvider, AgentThread, AgentTrajectory, IconButton, PlanPanel, SessionMeter, planOf, type AgentActions, type ToolCallData } from "@hx/ui/agent";
 import { LiveDot } from "@hx/ui/effects/live-dot";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@hx/ui/ui/alert";
 import { Button } from "@hx/ui/ui/button";
@@ -12,6 +12,7 @@ import { agHub } from "../../../agentgui/hub";
 import { agPrefs, key } from "../../../agentgui/prefs";
 import type { Item, Tool } from "../../../agentgui/reduce";
 import { sendPrompt, TXT_RESUMING } from "../../../agentgui/resume";
+import { useSubThread, withSubParts } from "../../../agentgui/subthread";
 import { agentTreeOf, toMessages, withLive } from "../../../agentgui/toAgent";
 import { settle, turnError, turnRunning } from "../../../agentgui/turn";
 import type { Card, ContentBlock } from "../../../agentgui/types";
@@ -56,6 +57,8 @@ export function SessionView({ right, toggleRight, draft }: Props) {
   const narrow = !useWide(BP_MID);
   const [tab, setTab] = useState<Tab>("chat");
   const [term, setTerm] = useState(false);
+  // 编排块里点开的子智能体 (id 即派它的调用 id): 右侧开它的实时过程
+  const [openAgent, setOpenAgent] = useState<string | null>(null);
   const [shown, setShown] = useState(PAGE_TURNS);
   const queue = useRef<ContentBlock[][]>([]);
 
@@ -69,7 +72,10 @@ export function SessionView({ right, toggleRight, draft }: Props) {
   const ctx = s.stats?.ctx ?? (s.view.usage?.size ? ([s.view.usage.used, s.view.usage.size] as const) : null);
   const cost = s.stats?.cost ?? s.view.usage?.cost?.amount;
   const tps = s.stats?.tps;
-  const messages = useMemo(() => withLive(base, { ctx, cost, tps }), [base, ctx?.[0], ctx?.[1], cost, tps]); // eslint-disable-line react-hooks/exhaustive-deps
+  const subRunning = !!openAgent && agents.nodes[openAgent]?.status !== "done" && agents.nodes[openAgent]?.status !== "error";
+  const subParts = useSubThread(c.c, sid, openAgent, subRunning);
+  const live = useMemo(() => withLive(base, { ctx, cost, tps }), [base, ctx?.[0], ctx?.[1], cost, tps]); // eslint-disable-line react-hooks/exhaustive-deps
+  const messages = useMemo(() => withSubParts(live, openAgent, subParts), [live, openAgent, subParts]);
   const hasPlan = useMemo(() => planOf(messages).items.length > 0, [messages]);
 
   const perms = useMemo(() => {
@@ -189,7 +195,8 @@ export function SessionView({ right, toggleRight, draft }: Props) {
   );
 
   return (
-    <AgentProvider toolViews={VIEWS} actions={actions} cwd={info?.cwd} messages={messages} agents={agents.order.length ? agents : undefined}>
+    <AgentProvider toolViews={VIEWS} actions={actions} cwd={info?.cwd} messages={messages} agents={agents.order.length ? agents : undefined} openAgentId={openAgent} onOpenAgent={setOpenAgent}>
+      <div className="flex min-h-0 min-w-0 flex-1">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <TopSlot>
           <nav aria-label="位置" className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
@@ -248,6 +255,10 @@ export function SessionView({ right, toggleRight, draft }: Props) {
           <Timeline messages={messages} loaded={s.loaded} canOlder={start > 0 || s.more} loadingOlder={s.loadingOlder} onOlder={older} onRetry={retry} footer={footer} />
         )}
         <TerminalDrawer key={`${host}/${sid}`} host={host} sid={sid} open={term} onClose={() => setTerm(false)} />
+      </div>
+      {openAgent && agents.nodes[openAgent] && (
+        <AgentThread agentId={openAgent} onClose={() => setOpenAgent(null)} variant={narrow ? "drawer" : "panel"} className={narrow ? undefined : "w-[min(440px,45%)] shrink-0 border-l"} />
+      )}
       </div>
     </AgentProvider>
   );

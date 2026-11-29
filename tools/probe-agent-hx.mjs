@@ -164,3 +164,63 @@ export async function usageSummary(p = {}) {
     sessions: num(d.sessionCount),
   };
 }
+
+// hx agent/subthread { sid, callId }: Claude Code 子智能体内部做了什么 (#179). ACP 适配器只转交回结果, 不转子智能体的步骤;
+// Claude Code 自己把子智能体记在 ~/.claude/projects/<cwd 转写>/<会话 id>/subagents/agent-*.jsonl, .meta.json 的 toolUseId 就是派它的调用。只读
+const SUB_TEXT_MAX = 20000;
+const clip = (s) => (typeof s === "string" && s.length > SUB_TEXT_MAX ? `${s.slice(0, SUB_TEXT_MAX)}\n…` : s);
+const textOf = (c) => (typeof c === "string" ? c : Array.isArray(c) ? c.map((b) => (b?.type === "text" ? b.text : "")).join("\n") : "");
+
+export function subThread(info, callId) {
+  const proj = path.join(os.homedir(), ".claude", "projects", String(info.cwd ?? "").replace(/[^a-zA-Z0-9]/g, "-"), String(info.acpSid ?? ""), "subagents");
+  let files = [];
+  try {
+    files = fs.readdirSync(proj).filter((f) => f.endsWith(".meta.json"));
+  } catch {
+    return { found: false };
+  }
+  for (const f of files) {
+    let meta;
+    try {
+      meta = JSON.parse(fs.readFileSync(path.join(proj, f), "utf8"));
+    } catch {
+      continue;
+    }
+    if (meta.toolUseId !== callId) continue;
+    const parts = [];
+    const tools = new Map();
+    let task;
+    const lines = fs.readFileSync(path.join(proj, f.replace(/\.meta\.json$/, ".jsonl")), "utf8").split("\n");
+    for (const line of lines) {
+      let e;
+      try {
+        e = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      const at = Date.parse(e.timestamp ?? "") || undefined;
+      const c = e.message?.content;
+      if (e.type === "user" && typeof c === "string") {
+        if (!task && !c.startsWith("<")) task = c;
+        continue;
+      }
+      if (!Array.isArray(c)) continue;
+      for (const b of c) {
+        if (e.type === "assistant" && b.type === "text" && b.text?.trim()) parts.push({ type: "text", id: `${e.uuid}:t${parts.length}`, text: clip(b.text) });
+        else if (e.type === "assistant" && b.type === "thinking" && b.thinking?.trim()) parts.push({ type: "reasoning", id: `${e.uuid}:r${parts.length}`, text: clip(b.thinking), startedAt: at });
+        else if (e.type === "assistant" && b.type === "tool_use") {
+          const call = { id: b.id, name: b.name, args: b.input ?? {}, status: "running", startedAt: at };
+          tools.set(b.id, call);
+          parts.push({ type: "tool", id: `sub:${b.id}`, call });
+        } else if (e.type === "user" && b.type === "tool_result" && tools.has(b.tool_use_id)) {
+          const call = tools.get(b.tool_use_id);
+          call.status = b.is_error ? "error" : "success";
+          call.output = clip(textOf(b.content));
+          call.endedAt = at;
+        }
+      }
+    }
+    return { found: true, agentType: meta.agentType, description: meta.description, model: meta.model, finished: meta.finished === true, task: clip(task), parts };
+  }
+  return { found: false };
+}

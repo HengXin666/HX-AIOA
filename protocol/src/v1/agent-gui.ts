@@ -179,6 +179,7 @@ export const AG_HX_METHODS = [
   "agent/authenticate",
   "agent/options",
   "usage/summary",
+  "agent/subthread",
 ] as const;
 export type AgHxMethod = (typeof AG_HX_METHODS)[number];
 export type AgGitFile = { path: string; x: string; y: string; add: number; del: number };
@@ -205,6 +206,8 @@ export type AgUsageSummary = AgUsageTokens & {
   models: (AgUsageTokens & { id: string; provider?: string; model?: string })[];
   sessions: number;
 };
+// hx agent/subthread { sid, callId }: Claude Code 子智能体自己的记录 (派它的调用 id 对应), parts 与 HX-UI AgentPart 同形; 没找到时 found: false
+export type AgSubThread = { found: boolean; agentType?: string; description?: string; model?: string; finished?: boolean; task?: string; parts?: unknown[] };
 export type AgDirList = { path: string; home: string; parent?: string; dirs: string[]; git: boolean };
 // hx agent/options { instance, refresh? }: 实例最近一次 session/new 公布的配置 (没记过就探一次), 字段与 ACP 回包同名
 export type AgAgentOptions = { configOptions?: unknown[]; modes?: unknown; models?: unknown; at?: number };

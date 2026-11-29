@@ -111,3 +111,13 @@ export const TXT_NO_REMOTE = "没有远端";
 // 模型选择器的收藏与最近使用 (按主机分)
 export const STORAGE_AG_MODEL_PICKS = "aioa.ag.modelPicks";
 export const TERM_H = { base: 260, min: 140, max: 720 };
+// 权限模式的中文名与说明 (按 ACP mode id; Claude Code, Codex 等适配器给的是英文), 认不出的照原样显示
+export const MODE_ZH: Record<string, { name: string; description: string }> = {
+  default: { name: "手动", description: "改动前都先问我" },
+  acceptEdits: { name: "自动接受改动", description: "文件改动直接通过, 其余照常询问" },
+  plan: { name: "计划", description: "先出计划, 确认后再动手" },
+  auto: { name: "自动", description: "由 Agent 判断哪些操作需要我批准" },
+  bypassPermissions: { name: "跳过权限", description: "所有操作直接放行, 不再询问" },
+  dontAsk: { name: "不询问", description: "没有预先允许的操作直接拒绝" },
+};
+export const TXT_MODE = "模式";
