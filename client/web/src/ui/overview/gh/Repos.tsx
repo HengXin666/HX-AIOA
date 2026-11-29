@@ -8,7 +8,6 @@ import { Skeleton } from "@hx/ui/ui/skeleton";
 import {
   CircleDot,
   GitBranch,
-  GitFork,
   GitPullRequest,
   Star,
 } from "lucide-react";
@@ -18,6 +17,7 @@ import { Picker } from "./Picker";
 import { usePointMenu } from "../../kit/PointMenu";
 import { repoMenu } from "../../kit/linkMenu";
 import { shortTime } from "../../ChatList";
+import { RepoIcon, selfOwner } from "./RepoIcon";
 import { Panel, TONE, seriesOf, tint } from "../parts";
 import { CI_COLOR, CI_TEXT, Cell, nameOf } from "./parts";
 
@@ -85,7 +85,8 @@ export function Repos({
         </p>
       )}
       <div className="-mx-2 flex flex-col">
-        {rs.map((r, i) => {
+        {rs.map((r, i, all) => {
+          const self = selfOwner(all.map((x) => x.repo));
           const tone = seriesOf(i);
           const n = unmerged(r.repo);
           return (
@@ -95,16 +96,7 @@ export function Repos({
               onContextMenu={menu.open(() => repoMenu(r.repo))}
               className="flex items-center gap-3 rounded-md px-2 py-2 hover:bg-muted/60"
             >
-              <span
-                className="grid size-8 shrink-0 place-items-center rounded-lg text-xs font-semibold uppercase"
-                style={{ color: tone, background: tint(tone) }}
-              >
-                {r.fork ? (
-                  <GitFork className="size-4" />
-                ) : (
-                  nameOf(r.repo).slice(0, 1)
-                )}
-              </span>
+              <RepoIcon repo={r.repo} fork={r.fork} mine={r.repo.split("/")[0] === self} tone={tone} tint={tint(tone)} />
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-2">
                   <span className="truncate text-sm font-medium">
