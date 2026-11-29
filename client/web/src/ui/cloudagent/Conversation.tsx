@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_POLL_MS, CLOUD_AGENT_WATCH_MAX_MS, type CloudAgent, type CloudAgentProject, type CloudAgentStreamEvent, type CloudMessage } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_POLL_MS, CLOUD_AGENT_WATCH_MAX_MS, type CloudAgent, type CloudAgentGateway, type CloudAgentProject, type CloudAgentStreamEvent, type CloudMessage } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Label } from "@hx/ui/ui/label";
 import { Switch } from "@hx/ui/ui/switch";
@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { useVisible } from "../../app/hooks";
 import * as ca from "../../core/cloud-agent";
 import { EmptyState, PageHeader } from "../kit/Panes";
-import { CA_CURRENT, CA_HISTORY, STORAGE_CA_WATCH, TXT_CA_TIMEOUT, TXT_CA_WAITING, TXT_CA_WATCHED } from "./constants";
+import { CA_CURRENT, CA_HISTORY, TXT_CA_TIMEOUT, TXT_CA_WAITING } from "./constants";
 import { HxoaLink } from "./HxoaLink";
 import { Messages } from "./Messages";
 import type { StreamState } from "./stream";
@@ -19,8 +19,8 @@ type Waiting = { messageId: string; target: ca.CloudTarget; since: number };
 type Streaming = { messageId: string; text: string };
 
 // 一个 Agent 的对话: 当前会话或账号下的项目会话。页面开着时用直连远端事件流 (逐字显示, 落定后重取);
-// 直连不可用才按 3 秒经插件取 reply。离开页面的提醒是开关: 开了服务端才盯回复, 回完推到插件群
-export function Conversation({ gateway, agent, back, stream, evt }: { gateway: string; agent: CloudAgent; back?: () => void; stream: StreamState; evt: CloudAgentStreamEvent | null }) {
+// 直连不可用才按 3 秒经插件取 reply。离开页面的提醒是接入级开关: 开了服务端才把回复推到插件群
+export function Conversation({ gateway, agent, back, stream, evt, onNotify }: { gateway: CloudAgentGateway; agent: CloudAgent; back?: () => void; stream: StreamState; evt: CloudAgentStreamEvent | null; onNotify?: (enabled: boolean) => void }) {
   const visible = useVisible();
   const [projects, setProjects] = useState<CloudAgentProject[]>([]);
   const [session, setSession] = useState(CA_CURRENT);
@@ -28,14 +28,29 @@ export function Conversation({ gateway, agent, back, stream, evt }: { gateway: s
   const [draft, setDraft] = useState("");
   const [wait, setWait] = useState<Waiting | null>(null);
   const [live, setLive] = useState<Streaming | null>(null);
-  const [bg, setBg] = useState(() => localStorage.getItem(STORAGE_CA_WATCH) === "1");
-  const toggleBg = (v: boolean) => {
+  const [bg, setBg] = useState(Boolean(gateway.notify?.enabled));
+  const [bgBusy, setBgBusy] = useState(false);
+  useEffect(() => setBg(Boolean(gateway.notify?.enabled)), [gateway.id, gateway.notify?.enabled]);
+  const toggleBg = async (v: boolean) => {
+    if (bgBusy) return;
+    const prev = bg;
     setBg(v);
-    localStorage.setItem(STORAGE_CA_WATCH, v ? "1" : "0");
+    setBgBusy(true);
+    try {
+      const g = await ca.caNotify(gateway.id, v);
+      const on = Boolean(g.enabled ?? v);
+      setBg(on);
+      onNotify?.(on);
+    } catch (e) {
+      setBg(prev);
+      err(e);
+    } finally {
+      setBgBusy(false);
+    }
   };
   const target: ca.CloudTarget =
-    session === CA_CURRENT ? { gateway, agentId: agent.id } : { gateway, agentId: agent.id, accountId: agent.accountId, projectId: session };
-  const key = `${gateway}|${agent.id}|${session}`;
+    session === CA_CURRENT ? { gateway: gateway.id, agentId: agent.id } : { gateway: gateway.id, agentId: agent.id, accountId: agent.accountId, projectId: session };
+  const key = `${gateway.id}|${agent.id}|${session}`;
   const load = () => ca.caMessages(target, CA_HISTORY).then(setList, (e) => (setList([]), err(e)));
 
   useEffect(() => {
@@ -43,8 +58,8 @@ export function Conversation({ gateway, agent, back, stream, evt }: { gateway: s
     setProjects([]);
     setWait(null);
     setLive(null);
-    void ca.caProjects(gateway, agent.accountId).then(setProjects, () => setProjects([]));
-  }, [gateway, agent.id, agent.accountId]);
+    void ca.caProjects(gateway.id, agent.accountId).then(setProjects, () => setProjects([]));
+  }, [gateway.id, agent.id, agent.accountId]);
   useEffect(() => {
     setList(null);
     void load();
@@ -96,8 +111,7 @@ export function Conversation({ gateway, agent, back, stream, evt }: { gateway: s
     const local: CloudMessage = { id: `local-${Date.now()}`, role: "user", text: body, blocks: [], createdAt: Date.now() };
     setList((l) => [...(l ?? []), local]);
     try {
-      const r = await ca.caSend(target, body, bg);
-      if (r.watch) toast.success(TXT_CA_WATCHED);
+      const r = await ca.caSend(target, body);
       if (r.messageId) {
         const t: ca.CloudTarget = { ...target, ...(r.accountId && r.projectId ? { accountId: r.accountId, projectId: r.projectId } : {}) };
         setWait({ messageId: r.messageId, target: t, since: Date.now() });
@@ -157,7 +171,7 @@ export function Conversation({ gateway, agent, back, stream, evt }: { gateway: s
             <>
               <HxoaLink agent={agent.name} onPrompt={(p) => setDraft((d) => (d ? `${d}\n\n${p}` : p))} />
               <Label className="flex items-center gap-1.5 px-1 text-xs text-muted-foreground" title="离开页面后回复好了推到插件群">
-                <Switch size="sm" checked={bg} onCheckedChange={toggleBg} />
+                <Switch size="sm" checked={bg} disabled={bgBusy} onCheckedChange={(v) => void toggleBg(v)} />
                 后台提醒
               </Label>
             </>

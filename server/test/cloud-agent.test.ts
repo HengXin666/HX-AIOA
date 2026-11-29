@@ -3,9 +3,15 @@ import { test } from "node:test";
 import { hub, OWNER, row } from "./sdk-fixture";
 import { memSql } from "./sql";
 
-const { CLOUD_AGENT_PLUGIN, parseCloudAgentAgentPatch, parseCloudAgentGateway, parseCloudAgentText, parseCloudAgentWorkspacePatch, parseManifest, isRisky } = await import("@hx-aioa/protocol");
+// Workers 才有 timingSafeEqual, 测试里补一个
+const subtle = crypto.subtle as SubtleCrypto & { timingSafeEqual?: (a: ArrayBufferView, b: ArrayBufferView) => boolean };
+subtle.timingSafeEqual ??= (a, b) => Buffer.compare(Buffer.from(a.buffer, a.byteOffset, a.byteLength), Buffer.from(b.buffer, b.byteOffset, b.byteLength)) === 0;
+
+const { CLOUD_AGENT_PLUGIN, parseCloudAgentAgentPatch, parseCloudAgentGateway, parseCloudAgentNotify, parseCloudAgentText, parseCloudAgentWorkspacePatch, parseManifest, isRisky } = await import("@hx-aioa/protocol");
 const { CloudAgentService, matchReply } = await import("../src/cloud-agent/service");
 const { cloudAgentPlugin } = await import("../src/cloud-agent/plugin");
+const { handleCloudAgentHook } = await import("../src/cloud-agent/webhook");
+const { hmac } = await import("../src/auth");
 const { normalizeQuotaReport } = await import("../src/cloud-agent/quota");
 const { normalizeMessage } = await import("../src/cloud-agent/render");
 const { ApiFail } = await import("../src/http");
@@ -13,7 +19,10 @@ const { ApiFail } = await import("../src/http");
 const env = { TOKEN_SECRET: "s3cret" } as never;
 const TOKEN = "cloud_token_123";
 const BASE = "https://cloud.example.com";
+const AIOA = "https://aioa.example.com";
 const TABLE = "p_hengxin666_cloud_agent_gateway";
+const SENT = "p_hengxin666_cloud_agent_sent";
+const DELIVERY = "p_hengxin666_cloud_agent_delivery";
 type Call = { method: string; path: string; auth: string | null; body?: any };
 type Msg = { id: string; role: string; text: string; createdAt: number; jobStatus?: string };
 
@@ -33,6 +42,8 @@ function fakeCloud() {
     { id: "m1", role: "user", text: "上一个问题", createdAt: 1 },
     { id: "m2", role: "assistant", text: "上一个回答", createdAt: 2 },
   ];
+  const hooks: { id: string; url: string; events: string[]; secret: string; createdAt?: number }[] = [];
+  let hookSeq = 0;
   const fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const u = new URL(String(input));
     const auth = new Headers(init?.headers).get("Authorization");
@@ -43,6 +54,27 @@ function fakeCloud() {
     if (path === "/health") return Response.json({ ok: true, version: "1.0.0" });
     if (auth !== `Bearer ${TOKEN}`) return Response.json({ ok: false, error: { message: "令牌无效" } }, { status: 401 });
     const k = `${method} ${path}`;
+    if (k === "GET /webhooks") return Response.json({ ok: true, webhooks: hooks.map(({ secret: _secret, ...h }) => h) });
+    if (k === "POST /webhooks") {
+      hookSeq += 1;
+      const hook = { id: `wh_${hookSeq}`, url: String(body?.url ?? ""), events: Array.isArray(body?.events) ? body.events : [], secret: `hook_secret_${hookSeq}`, createdAt: 1 };
+      hooks.push(hook);
+      return Response.json({ ok: true, ...hook });
+    }
+    if (method === "PATCH" && path.startsWith("/webhooks/")) {
+      const hook = hooks.find((h) => h.id === path.slice("/webhooks/".length));
+      if (!hook) return Response.json({ ok: false, error: { message: "没有" } }, { status: 404 });
+      if (body?.rotateSecret === true) {
+        hookSeq += 1;
+        hook.secret = `hook_secret_${hookSeq}`;
+      }
+      return Response.json({ ok: true, id: hook.id, url: hook.url, events: hook.events, secret: hook.secret });
+    }
+    if (method === "DELETE" && path.startsWith("/webhooks/")) {
+      const at = hooks.findIndex((h) => h.id === path.slice("/webhooks/".length));
+      if (at >= 0) hooks.splice(at, 1);
+      return Response.json({ ok: true });
+    }
     if (k === "GET /workspace") return Response.json({ ok: true, workspace: ws });
     if (k === "POST /workspace/metadata") {
       ws.groups = body.groups;
@@ -58,15 +90,19 @@ function fakeCloud() {
       messages.push({ id: "m3", role: "user", text: body.text, createdAt: 3 });
       return Response.json({ ok: true, accepted: true, accountId: "a1", projectId: "p1", messageId: "m3" });
     }
+    if (k === "POST /accounts/a1/projects/p1/messages") {
+      messages.push({ id: "m9", role: "user", text: body.text, createdAt: 9 });
+      return Response.json({ ok: true, accepted: true, messageId: "m9" });
+    }
     return Response.json({ ok: false, error: { message: "没有" } }, { status: 404 });
   };
-  return { calls, ws, messages, fetch: fetch as typeof globalThis.fetch };
+  return { calls, ws, messages, hooks, fetch: fetch as typeof globalThis.fetch };
 }
 
 async function setup() {
   const cloud = fakeCloud();
   const sql = memSql();
-  const s = new CloudAgentService(env, sql, TABLE, cloud.fetch);
+  const s = new CloudAgentService(env, sql, TABLE, cloud.fetch, SENT, DELIVERY);
   const g = await s.add({ name: "VPS", base: BASE, token: TOKEN }, 1);
   cloud.calls.length = 0;
   return { cloud, sql, s, id: g.id };
@@ -96,6 +132,8 @@ test("参数: https 与路径前缀, pinned 必须布尔, projectId 校验, 批�
   assert.equal(typeof parseCloudAgentWorkspacePatch({ groups: [] }), "string");
   assert.deepEqual(parseCloudAgentText({ text: "hi", projectId: "p1" }), { text: "hi", projectId: "p1" });
   assert.equal(typeof parseCloudAgentText({ text: "hi", projectId: "../x" }), "string");
+  assert.deepEqual(parseCloudAgentNotify({ enabled: true }), { enabled: true });
+  assert.equal(typeof parseCloudAgentNotify({ enabled: "yes" }), "string");
 });
 
 test("接入: 验证令牌, 加密落进 ctx.table 的表; 列表默认不打远端, ?health 才探测", async () => {
@@ -230,23 +268,132 @@ test("宿主: 启用后路由参数全部校验, 不合法 400 且不打远端; 
     assert.equal(((await agent.json()) as { name: string }).name, "助理");
     const sent = (await (await on.call("POST", `/api/v1/cloud-agent/gateways/${id}/agents/bot1/messages?watch=1`, { text: "在吗" })).json()) as { messageId: string; watch?: string };
     assert.equal(sent.messageId, "m3");
-    assert.ok(sent.watch, "?watch=1 登记盯回复");
-    const quiet = (await (await on.call("POST", `/api/v1/cloud-agent/gateways/${id}/agents/bot1/messages`, { text: "不用盯" })).json()) as { watch?: string };
-    assert.equal(quiet.watch, undefined, "默认不盯 (后台提醒是开关)");
+    assert.equal(sent.watch, undefined, "不再登记本机盯回复");
+    const gateways = (await (await on.call("GET", "/api/v1/cloud-agent/gateways")).json()) as { gateways: { notify?: { enabled: boolean; id?: string } }[] };
+    assert.equal(gateways.gateways[0]?.notify?.enabled, true, "?watch=1 自动打开后台提醒");
+    assert.ok(gateways.gateways[0]?.notify?.id);
+    assert.ok(!JSON.stringify(gateways).includes("hook_secret"));
+    const quiet = (await (await on.call("POST", `/api/v1/cloud-agent/gateways/${id}/agents/bot1/messages`, { text: "不用盯" })).json()) as { messageId?: string };
+    assert.equal(quiet.messageId, "m3");
     const direct = (await (await on.call("GET", `/api/v1/cloud-agent/gateways/${id}/direct`)).json()) as { events: string; token: string };
     assert.equal(direct.token, TOKEN, "主人拿到令牌直连事件流");
     assert.equal(direct.events, `${BASE}/api/v1/events`);
-    const ws = (await (await on.call("GET", "/api/v1/cloud-agent/watches")).json()) as { watches: { id: string; agentName?: string }[] };
-    assert.deepEqual(ws.watches.map((w) => w.id), [sent.watch]);
-    assert.equal(ws.watches[0]!.agentName, "助理");
+    const ws = (await (await on.call("GET", "/api/v1/cloud-agent/watches")).json()) as { watches: unknown[] };
+    assert.deepEqual(ws.watches, [], "旧盯回复接口返回空");
     const reply = await on.call("GET", `/api/v1/cloud-agent/gateways/${id}/agents/bot1/reply?messageId=m3&accountId=a1&projectId=p1`);
     assert.equal(((await reply.json()) as { pending: boolean }).pending, true);
     assert.equal((on.host as any).ctx(CLOUD_AGENT_PLUGIN).table("gateway"), TABLE);
-    // 一条接入 + 一条在盯的消息
+    // 一条接入 + 一条发送记录 (两次假发送返回同一个 messageId, 按主键合成一条)
     assert.equal(await cloudAgentPlugin.purge!(on.host.get(CLOUD_AGENT_PLUGIN), {} as never), 2);
   } finally {
     globalThis.fetch = real;
   }
+});
+
+test("发送登记: notify 开启时 Agent 与项目消息都记进 sent", async () => {
+  const { s, id } = await setup();
+  await s.setNotify(id, true, AIOA, 1000);
+  const one = await s.send(id, "bot1", "在吗");
+  assert.equal(s.sentOf(id, one.messageId!)?.text, "在吗");
+  const two = await s.sendToProject(id, "a1", "p1", "项目里");
+  assert.equal(s.sentOf(id, two.messageId!)?.account_id, "a1");
+  assert.equal(s.sentOf(id, two.messageId!)?.project_id, "p1");
+  assert.equal(s.sentOf(id, two.messageId!)?.text, "项目里");
+});
+
+test("后台提醒: 开启时注册 webhook 并加密保存 secret, 同 url 没 secret 时轮换复用, 关闭时注销", async () => {
+  const { cloud, sql, s, id } = await setup();
+  const target = `${AIOA}/api/v1/cloud-agent/hook/${id}`;
+  const on = await s.setNotify(id, true, AIOA, 1000);
+  assert.deepEqual(on, { enabled: true, id: "wh_1" });
+  const created = cloud.calls.find((c) => c.method === "POST" && c.path === "/webhooks");
+  assert.deepEqual(created?.body, { url: target, events: ["message.completed"] });
+  const stored = sql.exec<{ hook_secret: string; hook_id: string; notify: number }>(`SELECT hook_secret, hook_id, notify FROM ${TABLE} WHERE id = ?`, id).one();
+  assert.equal(stored.hook_id, "wh_1");
+  assert.equal(stored.notify, 1);
+  assert.ok(stored.hook_secret && !stored.hook_secret.includes("hook_secret_1"), "secret 加密落库");
+  const list = await s.list();
+  assert.equal(list[0]?.notify?.enabled, true);
+  assert.equal(list[0]?.notify?.id, "wh_1");
+  assert.ok(!JSON.stringify(list).includes("hook_secret"));
+  // 本地没有 secret 时, 同 url 的回调复用并让云端轮换
+  sql.exec(`UPDATE ${TABLE} SET notify = 0, hook_id = NULL, hook_secret = NULL, hook_url = NULL WHERE id = ?`, id);
+  cloud.calls.length = 0;
+  const again = await s.setNotify(id, true, AIOA, 2000);
+  assert.equal(again.id, "wh_1");
+  assert.deepEqual(cloud.calls.find((c) => c.method === "PATCH" && c.path === "/webhooks/wh_1")?.body, { rotateSecret: true });
+  assert.equal(cloud.hooks.length, 1, "复用同 url, 不新建");
+  // 关闭: 先注销再清本地
+  cloud.calls.length = 0;
+  const off = await s.setNotify(id, false, undefined, 3000);
+  assert.equal(off.enabled, false);
+  assert.equal(cloud.calls.find((c) => c.method === "DELETE")?.path, "/webhooks/wh_1");
+  const cleared = sql.exec<{ hook_id: string | null; notify: number }>(`SELECT hook_id, notify FROM ${TABLE} WHERE id = ?`, id).one();
+  assert.equal(cleared.hook_id, null);
+  assert.equal(cleared.notify, 0);
+  assert.deepEqual(cloud.hooks, []);
+});
+
+test("回调: 验签与时间戳, 按 delivery 去重, 取回复并推送, error 文案, 未知 replyTo 忽略", async () => {
+  const { cloud, s, id } = await setup();
+  await s.setNotify(id, true, AIOA, 1000);
+  const hook = cloud.hooks[0]!;
+  const sent = await s.send(id, "bot1", "在吗");
+  assert.equal(s.sentOf(id, sent.messageId!)?.text, "在吗");
+  cloud.messages.push({ id: "m4", role: "assistant", text: "收到了", createdAt: 4 });
+  const posted: { text: string; channel?: string; action: string }[] = [];
+  const core = {
+    chats: { chat: () => null, patchChat: () => undefined },
+    pipeline: { fromInput: async (input: any, _o: unknown, route: any) => void posted.push({ text: JSON.stringify(input.data), channel: input.channel, action: route.action }) },
+    l2a: { on: () => true, get: () => s },
+  };
+  const make = async (body: unknown, delivery: string, opts: { ts?: number; secret?: string; hookId?: string; sig?: string } = {}) => {
+    const raw = JSON.stringify(body);
+    const ts = opts.ts ?? Math.floor(Date.now() / 1000);
+    const sig = opts.sig ?? "sha256=" + (await hmac(opts.secret ?? hook.secret, `${ts}.${raw}`));
+    return new Request(`${AIOA}/api/v1/cloud-agent/hook/${id}`, {
+      method: "POST",
+      headers: { "X-Webhook-Id": opts.hookId ?? hook.id, "X-Webhook-Timestamp": String(ts), "X-Webhook-Signature": sig, "X-Webhook-Delivery": delivery },
+      body: raw,
+    });
+  };
+  const body = { id: "evt_1", type: "message.completed", createdAt: 1, botId: "bot1", accountId: "a1", projectId: "p1", messageId: "m4", replyTo: "m3", status: "done", error: null, preview: "预览", toolCalls: 0 };
+  await assert.rejects(handleCloudAgentHook(core as never, await make(body, "d1", { sig: "sha256=deadbeef" }), id), status(401));
+  await assert.rejects(handleCloudAgentHook(core as never, await make(body, "d1", { ts: Math.floor(Date.now() / 1000) - 301 }), id), status(401));
+  await assert.rejects(handleCloudAgentHook(core as never, await make(body, "d1", { hookId: "wh_x" }), id), status(401));
+  assert.equal((await handleCloudAgentHook(core as never, await make(body, "d1"), id)).status, 200);
+  assert.equal(posted.length, 1);
+  assert.match(posted[0]!.text, /收到了/);
+  assert.equal(posted[0]!.channel, "plugin-hengxin666.cloud-agent");
+  assert.equal(posted[0]!.action, "push");
+  // 同一 delivery 重投不重复推送
+  assert.equal((await handleCloudAgentHook(core as never, await make(body, "d1"), id)).status, 200);
+  assert.equal(posted.length, 1);
+  // 未知 replyTo 忽略, 不推送
+  assert.equal((await handleCloudAgentHook(core as never, await make({ ...body, id: "evt_2", replyTo: "m-none" }, "d2"), id)).status, 200);
+  assert.equal(posted.length, 1);
+  // 失败也要推送, 文案带错误
+  await handleCloudAgentHook(core as never, await make({ ...body, id: "evt_3", status: "error", error: "模型超时" }, "d3"), id);
+  assert.equal(posted.length, 2);
+  assert.match(posted[1]!.text, /模型超时/);
+  const state = s.notifyState(id);
+  assert.equal(state.lastStatus, "error");
+  assert.ok(state.lastDeliveryAt);
+  // 轮换期: 逗号分隔的多个签名任意一个对就能过
+  const raw4 = JSON.stringify(body);
+  const ts4 = Math.floor(Date.now() / 1000);
+  const sig4 = "sha256=" + (await hmac(hook.secret, `${ts4}.${raw4}`));
+  const req4 = new Request(`${AIOA}/api/v1/cloud-agent/hook/${id}`, {
+    method: "POST",
+    headers: { "X-Webhook-Id": hook.id, "X-Webhook-Timestamp": String(ts4), "X-Webhook-Signature": `${sig4},sha256=deadbeef`, "X-Webhook-Delivery": "d4" },
+    body: raw4,
+  });
+  assert.equal((await handleCloudAgentHook(core as never, req4, id)).status, 200);
+  assert.equal(posted.length, 3);
+  // 公开路由不经过 bearer: 直接走 handleHttp 也能进来
+  const { handleHttp } = await import("../src/api");
+  assert.equal((await handleHttp(core as never, await make(body, "d5"))).status, 200);
+  assert.equal(posted.length, 4);
 });
 
 test("实时提醒: 发出去的消息由闹钟按退避盯着, 回完往插件群推一条, 超时与连续出错提醒后放弃", async () => {

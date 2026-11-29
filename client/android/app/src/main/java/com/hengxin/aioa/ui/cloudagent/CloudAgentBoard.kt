@@ -113,9 +113,18 @@ fun CloudAgentBoard(modifier: Modifier = Modifier) {
     }
 
     val c = Aioa.colors
+    val current = gws?.firstOrNull { it.id == gw }
     val agent = ws?.agents?.firstOrNull { it.id == agentId }
     BackHandler(enabled = agent != null) { agentId = null }
-    if (agent != null) return CloudAgentChat(api, gw, agent, stream, evt, modifier) { agentId = null }
+    if (agent != null) {
+        return CloudAgentChat(
+            api, gw, agent, stream, evt,
+            notify = current?.notify,
+            onNotify = { v -> gws = gws?.map { if (it.id == gw) it.copy(notify = v) else it } },
+            modifier = modifier,
+            onBack = { agentId = null },
+        )
+    }
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when {

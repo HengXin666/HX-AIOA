@@ -74,6 +74,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
     return () => (clearInterval(a), clearInterval(b));
   }, [visible, gw]);
 
+  const current = gws?.find((g) => g.id === gw);
   const title = (
     <span className="flex items-center gap-2">
       <NavIcon icon={spaceIcon(space)} fallback={Bot} />
@@ -138,13 +139,26 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
         layout={layout}
         showDetail={Boolean(agent)}
         list={side}
-        detail={agent ? <Conversation gateway={gw} agent={agent} stream={stream} evt={evt} back={layout === "narrow" ? () => setAgent(null) : undefined} /> : <EmptyState>{TXT_CA_PICK}</EmptyState>}
+        detail={
+          agent && current ? (
+            <Conversation
+              gateway={current}
+              agent={agent}
+              stream={stream}
+              evt={evt}
+              back={layout === "narrow" ? () => setAgent(null) : undefined}
+              onNotify={(enabled) => setGws((l) => l?.map((g) => (g.id === current.id ? { ...g, notify: { ...g.notify, enabled } } : g)) ?? l)}
+            />
+          ) : (
+            <EmptyState>{TXT_CA_PICK}</EmptyState>
+          )
+        }
       />
     );
 
   return (
     <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
-      {!(layout === "narrow" && agent) && <PageHeader back={back} title={title} sub={gws?.find((g) => g.id === gw)?.base} actions={actions} />}
+      {!(layout === "narrow" && agent) && <PageHeader back={back} title={title} sub={current?.base} actions={actions} />}
       <div className="flex min-h-0 flex-1">{body}</div>
       {manage && <Gateways adding={manage === "add"} onClose={() => setManage("")} onChanged={loadGws} />}
     </div>

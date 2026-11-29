@@ -78,3 +78,11 @@ AIOA 客户端会直接连这个 SSE。为了浏览器能连, 也为了断线不
 
 - 接收地址: `POST https://<AIOA 服务地址>/api/v1/cloud-agent/hook/{接入 id}`, 插件 `hengxin666.cloud-agent` 的 "后台提醒" 开关打开时由 AIOA 自动注册与注销。
 - 收到 `message.completed` 后往插件群发一条带推送的消息 (App 关着也能收到), 不再由服务端闹钟轮询。
+
+## 7. AIOA 实现说明 (服务端)
+
+- 代码: 开关与注册在 `server/src/cloud-agent/service.ts`, 回调在 `server/src/cloud-agent/webhook.ts`, 群推送在 `server/src/cloud-agent/notify.ts`; 公开路径由 `server/src/api.ts` 转发, 协议常量与类型在 `protocol/src/v1/plugin-cloud-agent.ts`。
+- 开关: `POST /api/v1/cloud-agent/gateways/{id}/notify` 带 `{enabled: boolean}`。打开时先 `GET /api/v1/webhooks` 找同 url 的回调, 有就复用 (本地没有 secret 时 `PATCH {rotateSecret: true}`), 没有就 `POST` 注册; secret 用 `seal/unseal` 加密进 `cloud_agent_gateway` 的 `hook_secret` / `hook_secret_prev`, 轮换前的旧 secret 保留 24 小时。关闭时 `DELETE /api/v1/webhooks/{id}` 并清空本地回调字段。
+- 回调: `POST /api/v1/cloud-agent/hook/{id}` 不要求 bearer。按 `X-Webhook-Id` 对保存的 webhook id, `X-Webhook-Timestamp` 与当前时间差不超过 300 秒, `X-Webhook-Signature` 按 `sha256=<hex>` 校验 `HMAC-SHA256(secret, timestamp + "." + 原始请求体)`, 支持逗号分隔的多个值。`X-Webhook-Delivery` 写 `cloud_agent_delivery` 去重, 处理成功标 `done`, 失败删除记录等云端重试。
+- 推送: 发送接口在 notify 打开时把 `messageId` 写 `cloud_agent_sent`; 回调按 `replyTo` 找到这条, 用 `messages(id, botId, {accountId, projectId})` 取归一化消息, 取不到用 `preview`。`done` / `error` / `interrupted` 都往 `plugin-hengxin666.cloud-agent` 发一条带推送的消息, 群不存在时 `patchChat` 建群。
+- 兼容: `?watch=1` 只作为旧客户端兼容, 未开提醒时先自动打开并登记, 不再排 `ctx.timers`; 旧 watcher 路由返回空数组。`CloudAgentGateway.notify` 返回 `{enabled, id?, lastDeliveryAt?, lastStatus?}`, 不返回 secret。

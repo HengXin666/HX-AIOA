@@ -26,7 +26,7 @@ private const val K_ACCOUNT = "accountId"
 private const val K_PROJECT = "projectId"
 private const val K_MESSAGE = "messageId"
 
-data class CaGateway(val id: String, val name: String, val base: String, val version: String?, val error: String?, val probed: Boolean) {
+data class CaGateway(val id: String, val name: String, val base: String, val version: String?, val error: String?, val probed: Boolean, val notify: Boolean = false) {
     val ok get() = error == null
 }
 data class CaGroup(val id: String, val name: String, val collapsed: Boolean)
@@ -56,9 +56,14 @@ data class CaDirect(val events: String, val token: String)
 private fun JSONObject.s(k: String) = optString(k).ifEmpty { null }
 private fun <T> JSONArray?.map(f: (JSONObject) -> T): List<T> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it)?.let(f) }
 
-internal fun parseGateways(b: JSONObject): List<CaGateway> = b.optJSONArray("gateways").map { o ->
+internal fun parseGateways(b: JSONObject): List<CaGateway> = b.optJSONArray("gateways").map(::parseGateway)
+
+private fun parseGateway(o: JSONObject): CaGateway {
     val h = o.optJSONObject("health")
-    CaGateway(o.optString(K_ID), o.optString(K_NAME), o.optString("base"), h?.s("version"), o.s("error"), h != null || o.has("error"))
+    return CaGateway(
+        o.optString(K_ID), o.optString(K_NAME), o.optString("base"), h?.s("version"), o.s("error"), h != null || o.has("error"),
+        o.optJSONObject("notify")?.optBoolean("enabled") == true,
+    )
 }
 
 internal fun parseWorkspace(b: JSONObject): CaWorkspace = CaWorkspace(
@@ -112,6 +117,10 @@ internal class CloudAgentApi(private val context: Context) {
     suspend fun remove(id: String) {
         call(DELETE, listOf(CA_GATEWAYS, id))
     }
+    /** 后台提醒开关: 打开或关闭这条接入的云端 webhook。 */
+    suspend fun setNotify(id: String, enabled: Boolean) {
+        call(POST, listOf(CA_GATEWAYS, id, "notify"), JSONObject().put("enabled", enabled))
+    }
     suspend fun health(id: String): String? = call(GET, listOf(CA_GATEWAYS, id, "health")).let { if (it.optBoolean("ok")) it.optString("version").ifEmpty { "在线" } else null }
     /** 直连远端事件流用的地址与令牌 (#187), 只放内存。 */
     suspend fun direct(id: String): CaDirect = call(GET, listOf(CA_GATEWAYS, id, "direct")).let { CaDirect(it.optString("events"), it.optString("token")) }
@@ -126,10 +135,10 @@ internal class CloudAgentApi(private val context: Context) {
     suspend fun messages(t: CaTarget): List<CaMessage> =
         call(GET, segsOf(t, "messages"), query = mapOf("limit" to CA_HISTORY.toString())).optJSONArray("messages").map(::parseMessage)
 
-    /** 发送; watch 为 true (后台提醒开着) 时服务端盯回复, 回完推到插件群。 */
-    suspend fun send(t: CaTarget, text: String, watch: Boolean = false): CaSent {
-        val b = call(POST, segsOf(t, "messages"), JSONObject().put(K_TEXT, text), if (watch) mapOf("watch" to "1") else emptyMap())
-        return CaSent(b.s(K_MESSAGE), b.s(K_ACCOUNT), b.s(K_PROJECT), b.s("watch") != null)
+    /** 发送; 回复由调用方拿 messageId 轮询 reply 接口。 */
+    suspend fun send(t: CaTarget, text: String): CaSent {
+        val b = call(POST, segsOf(t, "messages"), JSONObject().put(K_TEXT, text))
+        return CaSent(b.s(K_MESSAGE), b.s(K_ACCOUNT), b.s(K_PROJECT), false)
     }
 
     suspend fun reply(t: CaTarget, messageId: String): CaReply {

@@ -11,6 +11,7 @@ import {
   PATH_CLOUD_AGENT_GROUPS,
   PATH_CLOUD_AGENT_HEALTH,
   PATH_CLOUD_AGENT_MESSAGES,
+  PATH_CLOUD_AGENT_NOTIFY,
   PATH_CLOUD_AGENT_PROJECTS,
   PATH_CLOUD_AGENT_PROJECT_MESSAGES,
   PATH_CLOUD_AGENT_QUOTA,
@@ -24,16 +25,17 @@ import {
   parseCloudAgentAgentPatch,
   parseCloudAgentGateway,
   parseCloudAgentGroup,
+  parseCloudAgentNotify,
   parseCloudAgentRename,
   parseCloudAgentText,
   parseCloudAgentWorkspacePatch,
 } from "@hx-aioa/protocol";
+import { baseOf } from "../api-chats";
 import { CODE_BAD_REQUEST, DELETE, GET, PATCH, POST } from "../constants";
 import { type Core, type Handler, OWNER, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, clampInt, json, pathParam, readJson } from "../http";
 import type { PluginContext } from "../plugins/sdk/types";
 import type { CloudAgentService, MessageScope } from "./service";
-import { publicWatch, watch } from "./watch";
 
 /** 插件服务实例; 启用门控由宿主统一做 (scope owner, 只看主人的启用)。 */
 const svcOf = (core: Core): CloudAgentService => core.l2a.get(CLOUD_AGENT_PLUGIN);
@@ -73,21 +75,22 @@ async function body<T>(c: ReqCtx, parse: (raw: unknown) => T | string): Promise<
 }
 const limitOf = (c: ReqCtx) => clampInt(c.url.searchParams.get("limit"), CLOUD_AGENT_MESSAGE_LIMIT, CLOUD_AGENT_MAX_MESSAGE_LIMIT) || CLOUD_AGENT_MESSAGE_LIMIT;
 
-// 后台提醒是主人的开关 (#187): 只有 ?watch=1 才登记盯回复; 页面开着时客户端直连远端事件流, 不靠 Hub
-async function watched<T extends { messageId?: string; accountId?: string; projectId?: string }>(c: ReqCtx, ctx: PluginContext, sent: T, w: { gateway: string; agentId: string; text: string }): Promise<T & { watch?: string }> {
+// 后台提醒是主人的开关 (#187): ?watch=1 兼容旧客户端, 没开提醒时先开并登记这条发送; 不再排闹钟
+async function reminded<T extends { messageId?: string; accountId?: string; projectId?: string }>(c: ReqCtx, sent: T, w: { gateway: string; agentId?: string; text: string }): Promise<T> {
+  if (c.url.searchParams.get(QUERY_CLOUD_AGENT_WATCH) !== "1" || !sent.messageId) return sent;
   const svc = svcOf(c.core);
-  if (c.url.searchParams.get(QUERY_CLOUD_AGENT_WATCH) !== "1" || !sent.messageId || !svc.watches) return sent;
-  const agentName = await svc.agent(w.gateway, w.agentId).then((a) => a.name).catch(() => undefined);
-  const id = await watch(svc.watches, ctx, { ...w, messageId: sent.messageId, ...(sent.accountId && sent.projectId ? { accountId: sent.accountId, projectId: sent.projectId } : {}), ...(agentName ? { agentName } : {}) });
-  return id ? { ...sent, watch: id } : sent;
+  if (!svc.notifyState(w.gateway).enabled) await svc.setNotify(w.gateway, true, baseOf(c.url));
+  svc.recordSent(w.gateway, { messageId: sent.messageId, agentId: w.agentId, accountId: sent.accountId, projectId: sent.projectId, text: w.text });
+  return sent;
 }
 
-export const cloudAgentRoutes = (ctx: PluginContext): Route[] => [
-  r(GET, PATH_CLOUD_AGENT_WATCHES, (c) => json({ watches: (svcOf(c.core).watches?.list() ?? []).map(publicWatch) })),
+export const cloudAgentRoutes = (_ctx: PluginContext): Route[] => [
+  // 旧盯回复接口: 保留形状, 新版本由云端回调推送, 不再有在盯的条目
+  r(GET, PATH_CLOUD_AGENT_WATCHES, () => json({ watches: [] })),
   r(DELETE, PATH_CLOUD_AGENT_WATCH, (c) => {
     const id = pathParam(c.params, 0);
     if (!isCloudAgentRef(id)) throw bad("watchId 不合法");
-    return json({ ok: svcOf(c.core).watches?.remove(id) ?? false });
+    return json({ ok: true });
   }),
   r(GET, PATH_CLOUD_AGENT_GATEWAYS, async (c) => json({ gateways: await svcOf(c.core).list(c.url.searchParams.get("health") === "1") })),
   r(POST, PATH_CLOUD_AGENT_GATEWAYS, async (c) => json(await svcOf(c.core).add(await body(c, parseCloudAgentGateway)))),
@@ -95,6 +98,11 @@ export const cloudAgentRoutes = (ctx: PluginContext): Route[] => [
     const id = gw(c);
     svcOf(c.core).rename(id, (await body(c, parseCloudAgentRename)).name);
     return json(OK);
+  }),
+  r(POST, PATH_CLOUD_AGENT_NOTIFY, async (c) => {
+    const id = gw(c);
+    const input = await body(c, parseCloudAgentNotify);
+    return json(await svcOf(c.core).setNotify(id, input.enabled, baseOf(c.url)));
   }),
   r(DELETE, PATH_CLOUD_AGENT_GATEWAY, (c) => json({ ok: svcOf(c.core).remove(gw(c)) })),
   r(GET, PATH_CLOUD_AGENT_HEALTH, async (c) => json(await svcOf(c.core).health(gw(c)))),
@@ -123,7 +131,7 @@ export const cloudAgentRoutes = (ctx: PluginContext): Route[] => [
     const id = gw(c);
     const agentId = ref(c, 1, "agentId");
     const input = await body(c, parseCloudAgentText);
-    return json(await watched(c, ctx, await svcOf(c.core).send(id, agentId, input.text, input.projectId), { gateway: id, agentId, text: input.text }));
+    return json(await reminded(c, await svcOf(c.core).send(id, agentId, input.text, input.projectId), { gateway: id, agentId, text: input.text }));
   }),
   r(GET, PATH_CLOUD_AGENT_REPLY, async (c) => {
     const id = gw(c);
@@ -162,6 +170,6 @@ export const cloudAgentRoutes = (ctx: PluginContext): Route[] => [
     const input = await body(c, parseCloudAgentText);
     // 按会话发: 盯回复时用 accountId / projectId 取那个会话, agentId 不参与匹配
     const sent = { ...(await svcOf(c.core).sendToProject(id, accountId, projectId, input.text)), accountId };
-    return json(await watched(c, ctx, sent, { gateway: id, agentId: accountId, text: input.text }));
+    return json(await reminded(c, sent, { gateway: id, text: input.text }));
   }),
 ];
