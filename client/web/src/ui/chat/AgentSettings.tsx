@@ -9,12 +9,13 @@ import { Input } from "@hx/ui/ui/input";
 import { Switch } from "@hx/ui/ui/switch";
 import { Textarea } from "@hx/ui/ui/textarea";
 import { Copy, Ellipsis, Plus } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { api, fill } from "../../core/auth";
 import { chats, titleOf } from "../../core/chats";
 import { TaskHint } from "../agent/TaskHint";
 import { AgentRow } from "./AgentRow";
+import { agentBus, takeAgentRequest } from "../../core/agent-bus";
 
 const err = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 const copy = (t: string, ok: string) => void navigator.clipboard.writeText(t).then(() => toast.success(ok));
@@ -24,6 +25,23 @@ const MINUTE = 60;
 export function AgentSettings({ meta, listening }: { meta: ChatMeta; listening: Set<string> }) {
   const [wizard, setWizard] = useState(false);
   const [edit, setEdit] = useState<ChatAgent | null>(null);
+  const [hit, setHit] = useState<string | null>(null);
+  // 头像菜单 "Agent 设置": 群资料刚打开时可能还没挂上, 先看有没有等着的请求
+  useEffect(() => {
+    const open = (keyId?: string) => {
+      const a = keyId ? meta.agents?.find((x) => x.keyId === keyId) : undefined;
+      if (!a) return;
+      setHit(a.keyId);
+      setEdit(a);
+    };
+    const waiting = takeAgentRequest(meta.channel);
+    if (waiting) open(waiting);
+    return agentBus.on((x) => {
+      if (x.channel !== meta.channel) return;
+      takeAgentRequest(x.channel);
+      open(x.keyId);
+    });
+  }, [meta.channel, meta.agents]);
   const [result, setResult] = useState<{ title: string; prompt: string; key?: string } | null>(null);
   const ch = meta.channel;
   const list = meta.agents ?? [];
@@ -45,7 +63,9 @@ export function AgentSettings({ meta, listening }: { meta: ChatMeta; listening: 
       </h3>
       {list.map((a, i) => (
         <div key={a.keyId} className="flex items-center gap-1">
-          <AgentRow a={a} index={i} listening={listening.has(a.keyId)} />
+          <div className={`min-w-0 flex-1 rounded-lg transition-colors ${hit === a.keyId ? "bg-primary/10 ring-1 ring-primary/30" : ""}`}>
+            <AgentRow a={a} index={i} listening={listening.has(a.keyId)} />
+          </div>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button size="icon-xs" variant="ghost" aria-label="Agent 操作">
