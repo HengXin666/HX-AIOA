@@ -1,4 +1,5 @@
 import { EFFORT_LABEL } from "@hx/ui/agent";
+import { CKPT_NOTE, noteText } from "./ckpt";
 import { CAT_MODE, CAT_MODEL, CAT_THOUGHT, HANDOFF, isHandoffBlock, modeZh, STEER_METHOD } from "./constants";
 import type { ConfigOption, ConfigValue, ContentBlock, JsonRpc, LogItem, ModeState, ModelState, PlanEntry, SlashCommand, ToolContent, ToolLocation, Usage } from "./types";
 
@@ -97,6 +98,8 @@ export class Reducer {
       if (t && this.view.turns.length) this.addItem({ t: "note", key: `s${it.seq}`, text: `插话: ${t}` }, it.seq, at);
       return;
     }
+    // 回到某一轮之前 (每轮快照): 留一行
+    if (m.method === CKPT_NOTE) return this.view.turns.length ? this.addItem({ t: "note", key: `k${it.seq}`, text: noteText(obj(m.params)) }, it.seq, at) : undefined;
     if (m.method === HANDOFF.start) {
       this.before = { modes: this.view.modes, models: this.view.models, config: this.view.config };
       this.swapPending = true;

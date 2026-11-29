@@ -262,3 +262,9 @@
 - 排队存探针 (#193 重开; t3code queued_turn): 探针 `queue/*` 与 `queue` 帧, 每会话 `<sid>.queue.json`, 多设备一致; 这一轮正常结束由探针发队首 (没开网页也发), 网页只在探针不发 (会话已关 / 旧探针) 时自己发。截图 `shots/r10-queue-probe-1600d.png`, `shots/r10-queue-dispatch-1600d.png`。
 - 验证: typecheck 0; check 全过 (find 17, queue 8, reduce 36, search 15 ...); `npm test` 0; check:plugins 0; e2e-agent-gui 82, e2e-agent-queue 22, e2e-agent-search 26, e2e-agent-gui-git 23 全过; build 0。
 - 新探针文件 probe-agent-queue.mjs, probe-agent-search.mjs 已进 install.sh FILES (自测通过)。生效需部署后重装探针。
+
+## R10 第二批 (2026-11-29 23:44 起)
+- 每轮快照与 "回到这一轮之前" (t3code captureCheckpoint / restoreCheckpoint): 探针 `tools/probe-agent-ckpt.mjs`, 每轮开始前把工作区 (含未跟踪, 不动暂存区) 存成 `refs/hx-aioa/ckpt/<sid>/<seq>`; `ckpt/list`, `ckpt/revert` (运行中拒绝, 回退前存 undo); 用户消息悬停按钮, 确认框列出文件。只还原文件, 不回滚对话。截图 `shots/r10-ckpt*-1600d.png`。
+- 改动面板 (t3code DiffPanel): 分支改动 / 未提交 / 最新一轮 / 某一轮; 目录文件树; 忽略空白; PR 预填标题与提交列表, 顶栏显示 PR 号与状态。探针 `git/changes`, `git/prinfo`, `git/pr` 加 base / draft。截图 `shots/r10-diff-*`, `shots/r10-pr-*`。
+- 设置子页 (t3code settings): 常规 / 外观 / 对话 / 键位 / Agent 实例 / 设备与配对 / 诊断; 字号, 正文宽度, 发送键三档, 工具调用显示四档, 改键带冲突提示 (只存本机); 用量页补重置时间, 按类型环图, 按时间明细。截图 `shots/r10-settings-*`, `shots/r10-usage*`。
+- 验证: typecheck 0; check 全过 (changes 21, ckpt 12, settings 32 ...); `npm test` 0; check:plugins 0; e2e gui 82, queue 22, search 26, git 32, ckpt 25 全过; build 0。

@@ -6,6 +6,8 @@ import { mockFiles, mockRead, mockSearch } from "./dev-mock-search";
 import { agHub } from "./hub";
 import { putPair } from "./pairs";
 import type { Card, Instance, JsonRpc, LogItem, QueueItem, SessionInfo, Settings } from "./types";
+import { mockChanges, mockPrInfo, mockPrMade } from "./dev-mock-diff";
+import { mockUsage } from "./dev-mock-usage";
 
 // 只在 dev 下用: 内存里的模拟探针, 走与真实直连相同的帧, 用来看归约与渲染
 export const MOCK_HOST = "mock-pc";
@@ -260,6 +262,16 @@ class MockProbe implements Sock {
     return { items: this.queues[sid] };
   }
 
+  // 每轮快照: 每条用户消息都有; 回退会改的文件是固定的三项, 回退后记一行 (同探针)
+  private ckpt(m: string, sid: string, seq?: number): unknown {
+    const items = (this.logs[sid] ?? []).filter((x) => x.m.method === "session/prompt").map((x) => ({ seq: x.seq, sha: `c${x.seq}`, at: x.at, goal: "" }));
+    const files = [{ path: "client/android/Net.kt", status: "M", add: 2, del: 18 }, { path: "client/android/CountingBody.kt", status: "D", add: 0, del: 64 }, { path: "client/android/old.png", status: "A", add: 0, del: 0, bin: true }];
+    if (m === "ckpt/list") return { git: true, items, ...(seq === undefined ? {} : { files }) };
+    if (this.sessions.find((x) => x.id === sid)?.state === "running") throw new Error("这一轮还在进行, 先停下再回退");
+    this.out(sid, { jsonrpc: "2.0", method: "_hx/ckpt_revert", params: { seq, goal: "安卓头像上传加实时进度, 切后台也继续传", files: files.length } });
+    return { seq, files };
+  }
+
   private hx(id: number, m: string, p: Record<string, unknown>): void {
     const ok = (r: unknown) => this.emit({ t: "hx_res", id, ok: true, r });
     switch (m) {
@@ -286,10 +298,18 @@ class MockProbe implements Sock {
         return ok({ branch: "oa_3", upstream: "origin/oa_3", ahead: 1, behind: 0, files: [{ path: "client/android/Net.kt", x: " ", y: "M", add: 18, del: 2 }, { path: "client/android/TransferService.kt", x: " ", y: "M", add: 41, del: 5 }, { path: "client/android/CountingBody.kt", x: "?", y: "?", add: 64, del: 0 }] });
       case "git/diff":
         return ok({ diff: `diff --git a/${String(p.path ?? "client/android/Net.kt")} b/${String(p.path ?? "client/android/Net.kt")}\n--- a\n+++ b\n@@ -10,3 +10,4 @@\n val body = file.asRequestBody(type)\n-client.newCall(req).execute()\n+val counted = CountingBody(body) { onProgress(it) }\n+client.newCall(req.withBody(counted)).execute()\n return ok\n` });
+      case "git/changes":
+        return ok(mockChanges(p));
+      case "git/prinfo":
+        return ok(mockPrInfo());
+      case "git/pr":
+        return ok(mockPrMade());
       case "fs/tree":
         return ok({ entries: p.path ? [{ name: "Net.kt", dir: false, size: 2048 }, { name: "TransferService.kt", dir: false, size: 4096 }] : [{ name: "client", dir: true, size: 0 }, { name: "docs", dir: true, size: 0 }, { name: "README.md", dir: false, size: 2300 }] });
       case "fs/files":
         return ok(mockFiles());
+      case "usage/summary":
+        return ok(mockUsage(p));
       case "fs/search":
         try {
           return ok(mockSearch(p));
@@ -325,6 +345,13 @@ class MockProbe implements Sock {
         return ok([{ id: "0123456789abcdef", name: "Chrome · Linux (Web)", pub: {}, added: T0, last: Date.now() }]);
       case "devices/remove":
         return ok([]);
+      case "ckpt/list":
+      case "ckpt/revert":
+        try {
+          return ok(this.ckpt(m, String(p.sid), p.seq === undefined ? undefined : Number(p.seq)));
+        } catch (e) {
+          return this.emit({ t: "hx_res", id, ok: false, err: (e as Error).message });
+        }
       default: {
         if (m.startsWith("queue/")) return ok(this.queue(m, p));
         try {

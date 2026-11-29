@@ -21,10 +21,12 @@ export type Command =
   | "queue.edit"
   | "shortcuts.open"
   | "terminal.toggle"
+  | "usage.open"
   | `thread.jump.${number}`;
 
 export type When = "composerFocus" | "turnRunning" | "inSession" | "editableFocus" | "terminalFocus";
-export type Rule = { key: string; command: Command; when?: string };
+// id: 改过键的行带着默认行的 id, 判冲突时认得出是自己
+export type Rule = { key: string; command: Command; when?: string; id?: string };
 
 // 焦点在终端里时只放行 左栏 / 右栏 / 终端 的开关, 其余 (mod+k 等) 交给终端 (同 t3code 的 !terminalFocus)
 const JUMP = Array.from({ length: 9 }, (_, i): Rule => ({ key: `mod+${i + 1}`, command: `thread.jump.${i + 1}`, when: "!terminalFocus" }));
@@ -52,6 +54,7 @@ export const DEFAULT_KEYBINDINGS: Rule[] = [
   { key: "alt+arrowup", command: "queue.edit", when: "composerFocus" },
   { key: "mod+/", command: "shortcuts.open", when: "!terminalFocus" },
   { key: "mod+j", command: "terminal.toggle", when: "inSession" },
+  { key: "mod+u", command: "usage.open", when: "!terminalFocus" },
   ...JUMP,
 ];
 
@@ -77,8 +80,29 @@ export const COMMAND_LABEL: Record<string, string> = {
   "queue.edit": "编辑最后一条排队消息",
   "shortcuts.open": "快捷键一览",
   "terminal.toggle": "终端",
+  "usage.open": "用量页",
   "thread.jump": "跳到第 n 个会话",
 };
+
+// 生效中的键位 = 默认键位叠上用户改过的 (prefs.ts 读到改键后调 setActiveRules)
+let active: Rule[] = DEFAULT_KEYBINDINGS;
+export const activeRules = (): Rule[] => active;
+export function setActiveRules(r: Rule[]): void {
+  active = r;
+}
+
+// 一条默认键位的稳定 id: 命令 + 默认按键 (同一命令可有多个键)
+export const ruleId = (r: Rule): string => r.id ?? `${r.command}|${r.key}`;
+
+// 改键表 { 行 id: 新按键 }, 空串表示取消这个键; 只认默认表里有的行
+export function applyOverrides(over: Record<string, string> | undefined, base: Rule[] = DEFAULT_KEYBINDINGS): Rule[] {
+  if (!over || !Object.keys(over).length) return base;
+  return base.flatMap((r) => {
+    const k = over[ruleId(r)];
+    if (k === undefined) return [r];
+    return k ? [{ ...r, key: k, id: ruleId(r) }] : [];
+  });
+}
 
 export const isMac = (): boolean => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
@@ -112,7 +136,7 @@ function whenOk(expr: string | undefined, ctx: Partial<Record<When, boolean>>): 
   });
 }
 
-export function matchCommand(e: KeyboardEvent, ctx: Partial<Record<When, boolean>>, rules: Rule[] = DEFAULT_KEYBINDINGS): Command | null {
+export function matchCommand(e: KeyboardEvent, ctx: Partial<Record<When, boolean>>, rules: Rule[] = active): Command | null {
   if (e.isComposing) return null;
   const k = keyOf(e);
   for (const r of rules) {
@@ -136,6 +160,39 @@ export function formatKey(key: string): string[] {
   });
 }
 
-export function keyFor(command: Command, rules: Rule[] = DEFAULT_KEYBINDINGS): string | undefined {
+export function keyFor(command: Command, rules: Rule[] = active): string | undefined {
   return rules.find((r) => r.command === command)?.key;
+}
+
+// 规范化后的按键, 用来判冲突: mod+k 与 ctrl+k 在非 mac 上相同
+export function chordOf(key: string): string {
+  const p = parse(key);
+  return `${p.ctrl ? "c" : ""}${p.meta ? "m" : ""}${p.alt ? "a" : ""}${p.shift ? "s" : ""}:${p.key}`;
+}
+
+// 同 t3code conflictsWithWhen: 有一边无条件, 或条件相同, 就算会同时生效
+const overlaps = (a?: string, b?: string): boolean => !a || !b || a.replace(/\s+/g, "") === b.replace(/\s+/g, "");
+
+// 把 key 用在 id 这一行 (条件 when) 时, 会和哪些命令撞
+export function conflictsFor(rules: Rule[], id: string, key: string, when?: string): Command[] {
+  if (!key) return [];
+  const c = chordOf(key);
+  const hit = rules.filter((r) => ruleId(r) !== id && chordOf(r.key) === c && overlaps(r.when, when)).map((r) => r.command);
+  return [...new Set(hit)];
+}
+
+const MODIFIER_KEYS = new Set(["control", "meta", "alt", "shift", "os", "altgraph"]);
+const BARE_OK = /^(f\d{1,2}|escape)$/;
+
+// 录键: 按下的组合 -> "mod+shift+k"; 只按修饰键返回 null; 没有 ctrl / cmd / alt 的普通键不收 (会吃掉打字)
+export function keyFromEvent(e: Pick<KeyboardEvent, "key" | "code" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">, mac = isMac()): string | null {
+  const raw = e.key.toLowerCase();
+  if (MODIFIER_KEYS.has(raw)) return null;
+  const k = keyOf(e as KeyboardEvent);
+  const mod = mac ? e.metaKey : e.ctrlKey;
+  const ctrl = mac && e.ctrlKey;
+  const meta = !mac && e.metaKey;
+  if (!mod && !ctrl && !meta && !e.altKey && !BARE_OK.test(k)) return null;
+  const parts = [mod && "mod", ctrl && "ctrl", meta && "meta", e.altKey && "alt", e.shiftKey && "shift"].filter(Boolean) as string[];
+  return [...parts, k].join("+");
 }

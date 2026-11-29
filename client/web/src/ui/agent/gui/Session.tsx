@@ -254,7 +254,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
   );
 
   return (
-    <AgentProvider toolViews={VIEWS} actions={actions} cwd={info?.cwd} messages={messages} agents={agents.order.length ? agents : undefined} openAgentId={openAgent} onOpenAgent={setOpenAgent} display={prefs.display}>
+    <AgentProvider toolViews={VIEWS} actions={actions} cwd={info?.cwd} messages={messages} agents={agents.order.length ? agents : undefined} openAgentId={openAgent} onOpenAgent={setOpenAgent} display={prefs.display} mode={prefs.toolMode}>
       <div className="flex min-h-0 min-w-0 flex-1">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <TopSlot>
@@ -312,7 +312,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
           </div>
         ) : (
           <div ref={findRoot} className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-            <Timeline messages={messages} loaded={s.loaded} canOlder={start > 0 || s.more} loadingOlder={s.loadingOlder} onOlder={older} onRetry={retry} footer={footer} />
+            <Timeline messages={messages} running={running} loaded={s.loaded} canOlder={start > 0 || s.more} loadingOlder={s.loadingOlder} onOlder={older} onRetry={retry} footer={footer} />
             <FindBar root={findRoot} open={find > 0} focusId={find} partial={start > 0 || s.more} onClose={closeFind} />
           </div>
         )}

@@ -21,6 +21,9 @@
 - 会话中途换 Agent 不开新会话 (对齐 t3code 的 provider 交接): 网页调 hx `session/switch`, 探针 (`tools/probe-agent-handoff.mjs`) 在同一会话、同一日志里起新 Agent, 先记 `_hx/handoff_start`, 成功记 `_hx/handoff`, 失败整套退回并记 `_hx/handoff_failed` (网页据此换回旧选项); 下一条消息前加一块 `_meta.hxHandoff` 的对话记录, 那条消息成功回包后才清。权限模式按同 id 或同中文名带过去。标记名常量在 `agentgui/constants.ts` 的 `HANDOFF` 与 `tools/probe-agent-const.mjs`, 两边同值。这块不显示, 不算用户原话 (去重, 标题都跳过它)。旧探针没有这个方法时才退回开新会话。
 - 会话内查找 (`ui/agent/gui/Find.tsx`, 会话页 `mod+f`) 只读 DOM: 在 `data-slot` 为 user-message / assistant-message 的块里找, 用 CSS Custom Highlight 标出, 不改消息 DOM; 不该被搜到的界面文字加 `data-find-ignore`。纯逻辑 (计数, 提示词历史, 标题) 在 `agentgui/find.ts`, 自测 `find.check.ts`。
 - 文件模糊搜索 (`FileFinder.tsx`, `mod+p`) 由探针 hx `fs/files` 给全部文件 (尊重 .gitignore), 排序在网页端 (`agentgui/search.ts`, 移植 t3code searchRanking); 全文搜索走 hx `fs/search` (rg, 没有退回 git grep, 有上限与超时), 结果在右栏 "搜索" 页, 点行在文件页定位 (`tools/probe-agent-search.mjs`, 自测 `tools/e2e-agent-search.mjs`)。
+- 每轮快照 (对齐 t3code checkpoint): 探针在 `beginTurn` 同步拍快照 (`tools/probe-agent-ckpt.mjs`, 只在 git 仓库; 临时 index 复制真 index 后 `add -A`, 不动用户暂存区), 引用 `refs/hx-aioa/ckpt/<sid>/<seq>`, seq 是这一轮用户消息的日志序号 (= 时间线用户消息 id `t<seq>-u`)。回退走 hx `ckpt/revert`, 运行中拒绝, 成功后日志记 `_hx/ckpt_revert` (时间线一行, 常量在 `agentgui/ckpt.ts`)。用户消息列表在 `Timeline.tsx` 自己按 HX-UI MessageList 的逻辑渲染, 以便给用户消息加操作。
+- 改动页 (`ChangesPane.tsx`, 数据 `agentgui/changes.ts`, 自测 `changes.check.ts`) 照 t3code DiffPanel 分范围: 分支改动 / 未提交走 hx `git/changes` (整份补丁, 网页端切文件建树), 最新一轮 / 某一轮只用时间线里工具调用带的 diff, 不调 git。建 PR 的预填与已有 PR 状态走 hx `git/prinfo`; 旧探针没有这两个方法时报错不崩, 建 PR 照旧可用。
+- 设置分子页 (`ui/agent/gui/Settings.tsx` 导航, 各页在 `ui/agent/gui/settings/`, 路由 `#/agent/gui/settings/<子页>`)。只存本机的偏好进 `agentgui/prefs.ts` (发送键, 工具显示, 字号, 改键 `keys`); 快捷键一律经 `keybindings.ts` 的生效表 (`activeRules` / `keyFor` / `matchCommand` 默认参数), 不直接读 `DEFAULT_KEYBINDINGS`, 否则改键不生效。
 - 真机联调用 `tools/dev-agent-real.mjs` (数据放临时目录, 不动正在跑的探针) 加 web dev `?agmock&agpair=<配对地址>`。测试只用主人指定的免费模型, 工作目录用 `/tmp` 下的一次性仓库, 不碰有用的工作区。
 
 ## 提交

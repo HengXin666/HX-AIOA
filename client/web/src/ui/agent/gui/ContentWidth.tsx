@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 
 // 正文宽度 (照 DSH dsh-client-ui-conversation): 默认 min(列宽 64%, 920) 且不小于 680; 拖两侧手柄对称改宽, 最小 640, 最大 列宽 - 176; 存本机, 双击恢复默认
+// 设置 -> 外观 还可选 宽 (至多 1200) / 铺满 (列宽 - 176)
 const WIDTH_KEY = "aioa.ag.contentWidth";
 const CONTENT_MIN = 640;
 const EDGE_BUDGET = 176;
@@ -8,12 +9,34 @@ const DEFAULT_MIN = 680;
 const DEFAULT_MAX = 920;
 const DEFAULT_RATIO = 0.64;
 
-const readPref = (): number | null => {
-  const v = Number(localStorage.getItem(WIDTH_KEY));
-  return Number.isFinite(v) && v > 0 ? v : null;
+const WIDE_MAX = 1200;
+const WIDTH_EVENT = "aioa:ag-content-width";
+
+// 设置 -> 外观 的正文宽度档 (同 t3code chatWidth: comfortable / wide / full), 拖过手柄就是 custom
+export type WidthPref = number | "wide" | "full" | null;
+export type WidthMode = "comfortable" | "wide" | "full" | "custom";
+export const WIDTH_MODES: { value: Exclude<WidthMode, "custom">; label: string }[] = [
+  { value: "comfortable", label: "舒适 (默认)" },
+  { value: "wide", label: "宽" },
+  { value: "full", label: "铺满" },
+];
+export const readWidthPref = (): WidthPref => {
+  const raw = localStorage.getItem(WIDTH_KEY);
+  if (raw === "wide" || raw === "full") return raw;
+  const v = Number(raw);
+  return raw && Number.isFinite(v) && v > 0 ? v : null;
 };
-export function resolveWidth(col: number, pref: number | null): number {
+export const widthModeOf = (p: WidthPref): WidthMode => (p === null ? "comfortable" : typeof p === "number" ? "custom" : p);
+export function writeWidthPref(p: WidthPref): void {
+  if (p === null) localStorage.removeItem(WIDTH_KEY);
+  else localStorage.setItem(WIDTH_KEY, String(p));
+  window.dispatchEvent(new Event(WIDTH_EVENT));
+}
+const readPref = readWidthPref;
+export function resolveWidth(col: number, pref: WidthPref): number {
   const max = Math.max(CONTENT_MIN, col - EDGE_BUDGET);
+  if (pref === "full") return max;
+  if (pref === "wide") return Math.min(max, Math.max(WIDE_MAX, DEFAULT_MAX));
   if (pref !== null) return Math.min(Math.max(pref, CONTENT_MIN), max);
   return Math.max(DEFAULT_MIN, Math.min(col * DEFAULT_RATIO, DEFAULT_MAX));
 }
@@ -53,7 +76,18 @@ function Handle({ side, width, onWidth, onReset }: { side: "left" | "right"; wid
 export function ContentWidth({ children, className }: { children: ReactNode; className?: string }) {
   const box = useRef<HTMLDivElement>(null);
   const [col, setCol] = useState(0);
-  const [pref, setPref] = useState<number | null>(readPref);
+  const [pref, setPref] = useState<WidthPref>(readPref);
+  // 设置页改了档位, 或别的标签页拖过, 都跟上
+  useEffect(() => {
+    const sync = () => setPref(readPref());
+    const onStorage = (e: StorageEvent) => e.key === WIDTH_KEY && sync();
+    window.addEventListener(WIDTH_EVENT, sync);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(WIDTH_EVENT, sync);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
   useEffect(() => {
     const el = box.current;
     if (!el) return;

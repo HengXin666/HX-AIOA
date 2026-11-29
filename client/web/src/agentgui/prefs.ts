@@ -1,6 +1,12 @@
 import { useSyncExternalStore } from "react";
 import { Emitter } from "../core/emitter";
 import { STORAGE_AG_PREFS, STORAGE_AG_DRAFTS, DRAFT_MAX } from "./constants";
+import { applyOverrides, setActiveRules } from "./keybindings";
+
+// 发送键 (同 t3code sendShortcut): enter 回车发送; mod-enter 一律 Ctrl/⌘+回车; mod-enter-multiline 有多行时才要 Ctrl/⌘+回车
+export type SendKey = "enter" | "mod-enter" | "mod-enter-multiline";
+// 工具调用怎么显示 (同 t3code toolCallVisibility, 取值即 HX-UI AgentProvider 的 mode)
+export type ToolMode = "grouped" | "flat" | "hide-success" | "zen";
 
 // 只存在这台设备上的工作台偏好 (同 t3code 的本地 UI 状态): 置顶, 归档, 已读, 折叠的项目, 左栏开关, 草稿与暂存
 type Prefs = {
@@ -17,6 +23,12 @@ type Prefs = {
   sort?: "recent" | "stable";
   // 过程展开策略 (照 DSH): 生成中展开, 完成后收起, 思考链常开; 传给 HX-UI AgentProvider 的 display
   display?: { openWhileStreaming?: boolean; collapseWhenDone?: boolean; keepReasoningOpen?: boolean };
+  // 改过的快捷键 { 行 id (命令|默认键): 新按键, 空串 = 取消 } (同 t3code keybindings.json, 先存本机)
+  keys?: Record<string, string>;
+  sendKey?: SendKey;
+  toolMode?: ToolMode;
+  // 界面字号 px (同 t3code fontSizeInterface), 不设用浏览器默认
+  fontSize?: number;
 };
 const EMPTY: Prefs = { pinned: [], settled: [], seen: {}, folded: [], sidebarOff: false, showSettled: false, stash: {}, since: 0 };
 
@@ -38,12 +50,14 @@ if (!prefs.since) {
     // 存不下就每次打开重算
   }
 }
+setActiveRules(applyOverrides(prefs.keys));
 let drafts: Record<string, string> = load<Record<string, string>>(STORAGE_AG_DRAFTS, {});
 const changed = new Emitter<void>();
 let version = 0;
 
 function save(next: Partial<Prefs>): void {
   prefs = { ...prefs, ...next };
+  if ("keys" in next) setActiveRules(applyOverrides(prefs.keys));
   version++;
   try {
     localStorage.setItem(STORAGE_AG_PREFS, JSON.stringify(prefs));
@@ -57,6 +71,7 @@ function save(next: Partial<Prefs>): void {
 window.addEventListener("storage", (e) => {
   if (e.key === STORAGE_AG_PREFS) {
     prefs = load(STORAGE_AG_PREFS, EMPTY);
+    setActiveRules(applyOverrides(prefs.keys));
     version++;
     changed.emit();
   }
@@ -84,6 +99,17 @@ export const agPrefs = {
   toggleShowSettled: () => save({ showSettled: !prefs.showSettled }),
   setSort: (sort: "recent" | "stable") => save({ sort }),
   setDisplay: (d: NonNullable<Prefs["display"]>) => save({ display: { ...prefs.display, ...d } }),
+  setSendKey: (sendKey: SendKey) => save({ sendKey }),
+  setToolMode: (toolMode: ToolMode) => save({ toolMode }),
+  setFontSize: (fontSize: number | undefined) => save({ fontSize }),
+  // 改一个键: key 为 undefined 恢复默认, "" 取消
+  setKey: (id: string, key: string | undefined) => {
+    const keys = { ...prefs.keys };
+    if (key === undefined) delete keys[id];
+    else keys[id] = key;
+    save({ keys });
+  },
+  resetKeys: () => save({ keys: {} }),
   stash: (k: string): string[] => prefs.stash[k] ?? [],
   push: (k: string, text: string) => save({ stash: { ...prefs.stash, [k]: [text, ...(prefs.stash[k] ?? [])].slice(0, DRAFT_MAX) } }),
   pop: (k: string): string | undefined => {

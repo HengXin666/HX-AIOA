@@ -4,6 +4,7 @@ import { buildCard, promptText, Stats } from "./probe-agent-card.mjs";
 import { gitBranch } from "./probe-agent-hx.mjs";
 import { handoffDone, withHandoff } from "./probe-agent-handoff.mjs";
 import { queueNext } from "./probe-agent-queue.mjs";
+import { ckptTurn } from "./probe-agent-ckpt.mjs";
 import {
   M, U, ST, JSONRPC, DIR_IN, DIR_OUT, CLIENT_INFO, INIT_TIMEOUT_MS, NEW_TIMEOUT_MS, EDIT_KINDS, OUTCOME_SELECTED,
   OUTCOME_CANCELLED, KIND_REJECT_ONCE, BY_AGENT, BY_DESKTOP, USAGE_LIMIT, USAGE_LIMIT_RE, AUTH_REQUIRED, ACP_AUTH_CODE, AUTH_RE,
@@ -236,6 +237,8 @@ export class Session {
   }
 
   beginTurn(goal) {
+    // 每轮开始前给 cwd 拍快照, 供 "回到这一轮之前"
+    ckptTurn(this, goal);
     this.log.markTurn();
     this.turn = { goal, last: "", lastTool: false, changed: new Set(), cancelling: false };
     this.stats.resetTurn();

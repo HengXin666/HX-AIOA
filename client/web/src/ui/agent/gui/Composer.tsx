@@ -14,6 +14,7 @@ import { useGui } from "./ctx";
 import { AddDel } from "./Diff";
 import { toLinks } from "./Mentions";
 import { ModelMenu } from "./ModelPanel";
+import { useSendKeyCapture } from "./settings/hooks";
 
 type Props = {
   view: View;
@@ -57,6 +58,8 @@ export function Composer(p: Props) {
   const [text, setText] = useState(() => agDrafts.get(k));
   const [modelOpen, setModelOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  // 设置里的发送键 (回车 / 多行时 Ctrl+回车 / 总是 Ctrl+回车): 该换行时拦下回车
+  const sendKeyCapture = useSendKeyCapture();
   const mode = modePicker(view, info);
   const canImg = Boolean(caps(info).image);
   const focus = () => requestAnimationFrame(() => box.current?.querySelector("textarea")?.focus());
@@ -178,7 +181,7 @@ export function Composer(p: Props) {
   const modelMenu = <ModelMenu view={view} info={info} sheet={narrow} open={modelOpen} onOpenChange={setModelOpen} />;
 
   return (
-    <div ref={box} className={`mx-auto w-full max-w-[var(--ag-content-w,48rem)] px-3 sm:px-4 ${narrow ? "pb-[max(0.5rem,env(safe-area-inset-bottom))]" : "pb-3"}`}>
+    <div ref={box} onKeyDownCapture={sendKeyCapture} className={`mx-auto w-full max-w-[var(--ag-content-w,48rem)] px-3 sm:px-4 ${narrow ? "pb-[max(0.5rem,env(safe-area-inset-bottom))]" : "pb-3"}`}>
       {p.top}
       {running && <ComposerActivity startedAt={p.startedAt} activity={p.activity} escHint={!narrow} onOpen={p.onOpenTrajectory} className="mb-1" />}
       <PromptInput

@@ -1,5 +1,6 @@
 // hx 方法里的 git 写操作与编辑器 (照 t3code GitActionsControl): 分支, 切换, 提交, 推送, 拉取, 建 PR; 都限定在会话 cwd, 从不 --force
 import { execFile, spawn } from "node:child_process";
+import { DIFF_MAX } from "./probe-agent-const.mjs";
 
 const UTF8 = "utf8";
 const GIT = "git";
@@ -99,7 +100,9 @@ export async function gitPr(cwd, p) {
   await gitPush(cwd);
   const title = String(p.title ?? "").trim();
   const args = ["pr", "create", ...(title ? ["--title", title, "--body", String(p.body ?? "")] : ["--fill"])];
-  if (p.base) args.push("--base", await branchName(cwd, p.base));
+  // 基分支可能写成 origin/main, gh 只要分支名
+  if (p.base) args.push("--base", await branchName(cwd, String(p.base).replace(/^origin\//, "")));
+  if (p.draft) args.push("--draft");
   const { out } = await run(GH, args, cwd, NET_MS);
   const url = out.split("\n").find((l) => /^https?:\/\//.test(l)) ?? out;
   return { url, existing: false };
@@ -116,4 +119,72 @@ export function editorOpen(cwd) {
       resolve({ editor: cmd });
     });
   });
+}
+
+// 改动面板的范围 (照 t3code DiffPanel): unstaged 未提交 (含未跟踪), branch 本分支相对基分支的全部改动 (含未提交); 路径相对会话目录
+const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+const UNTRACKED_MAX = 200;
+const LOG_MAX = 50;
+const BASE_GUESS = ["origin/main", "origin/master", "main", "master"];
+
+const ok = (cwd, args) => git(cwd, args).then((r) => r.out, () => "");
+
+/** 基分支: 给了就用, 否则 origin/HEAD, 再按常见名猜; 当前分支自己不算 */
+async function baseRef(cwd, want) {
+  if (want) return branchName(cwd, want);
+  const cur = await ok(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]);
+  const head = await ok(cwd, ["rev-parse", "--abbrev-ref", `${ORIGIN}/HEAD`]);
+  for (const b of [head, ...BASE_GUESS]) {
+    if (!b || b === cur || b === `${ORIGIN}/${cur}`) continue;
+    if (await ok(cwd, ["rev-parse", "--verify", "-q", `${b}^{commit}`])) return b;
+  }
+  return "";
+}
+
+function diffNew(cwd, file) {
+  return new Promise((resolve) => {
+    execFile(GIT, ["diff", "--no-color", "--no-index", "--", "/dev/null", file], { cwd, timeout: LOCAL_MS, maxBuffer: OUT_MAX, encoding: UTF8 }, (err, out) => resolve(err && err.code !== 1 ? "" : out.trimEnd()));
+  });
+}
+
+/** 改动范围的完整补丁; ignoreWhitespace 对应 git diff -w */
+export async function gitChanges(cwd, p = {}) {
+  const ws = p.ignoreWhitespace ? ["-w"] : [];
+  const head = await ok(cwd, ["rev-parse", "--verify", "-q", "HEAD"]);
+  let from = head || EMPTY_TREE;
+  let base = "";
+  if (p.scope === "branch") {
+    base = await baseRef(cwd, p.base);
+    const mb = base && head ? await ok(cwd, ["merge-base", "HEAD", base]) : "";
+    if (mb) from = mb;
+  }
+  const parts = [(await git(cwd, ["diff", "--no-color", "-M", "--relative", ...ws, from])).out];
+  // 未跟踪的文件当新增: 逐个跟 /dev/null 比 (退出码 1 是 "有差异")
+  const untracked = (await ok(cwd, ["ls-files", "--others", "--exclude-standard", "-z"])).split("\0").filter(Boolean);
+  for (const f of untracked.slice(0, UNTRACKED_MAX)) {
+    parts.push(await diffNew(cwd, f));
+  }
+  const diff = parts.filter(Boolean).join("\n");
+  const truncated = Buffer.byteLength(diff) > DIFF_MAX;
+  return { diff: truncated ? Buffer.from(diff).subarray(0, DIFF_MAX).toString(UTF8) : diff, scope: p.scope === "branch" ? "branch" : "unstaged", ...(base ? { base } : {}), ...(truncated ? { truncated } : {}) };
+}
+
+/** 建 PR 要的: 当前分支, 基分支, 基分支以来的提交 (预填说明), 已有的 PR (gh pr view) */
+export async function gitPrInfo(cwd) {
+  const branch = await ok(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]);
+  const base = await baseRef(cwd);
+  const log = base ? await ok(cwd, ["log", `--max-count=${LOG_MAX}`, "--format=%h%x09%s", `${base}..HEAD`]) : "";
+  const commits = log.split("\n").filter(Boolean).map((l) => {
+    const [sha, subject] = l.split(TAB);
+    return { sha, subject };
+  });
+  let gh = true;
+  const pr = await run(GH, ["pr", "view", "--json", "number,url,state,title,isDraft,baseRefName"], cwd, NET_MS).then(
+    (r) => JSON.parse(r.out),
+    (e) => {
+      if (e.message.startsWith("主机上没有")) gh = false;
+      return null;
+    },
+  );
+  return { branch, base, commits, gh, pr: pr?.url ? { number: pr.number, url: pr.url, state: pr.state, title: pr.title, draft: Boolean(pr.isDraft), base: pr.baseRefName } : null };
 }

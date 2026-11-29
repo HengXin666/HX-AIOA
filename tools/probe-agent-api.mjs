@@ -1,10 +1,11 @@
 // 直连的 hx 方法: 会话, 回放翻页, 实例, 设置, 设备, git (读写), 文件, 终端
 import { gitStatus, gitDiff, fsTree, fsRead, subThread, usageSummary } from "./probe-agent-hx.mjs";
-import { editorOpen, gitBranches, gitCheckout, gitCommit, gitPr, gitPull, gitPush } from "./probe-agent-git.mjs";
+import { editorOpen, gitBranches, gitChanges, gitCheckout, gitCommit, gitPr, gitPrInfo, gitPull, gitPush } from "./probe-agent-git.mjs";
 import { listDirs } from "./probe-agent-opts.mjs";
 import { switchSession } from "./probe-agent-handoff.mjs";
 import { fsFiles, fsSearch } from "./probe-agent-search.mjs";
 import { queueDrop, queueHx } from "./probe-agent-queue.mjs";
+import { ckptDrop, ckptHx } from "./probe-agent-ckpt.mjs";
 export { queueAttach } from "./probe-agent-queue.mjs";
 import { INSTANCE_KINDS, WATCH_PUSH, RECENT_DIRS, PRESETS, ST, AUTH_REQUIRED } from "./probe-agent-const.mjs";
 
@@ -43,6 +44,8 @@ async function run(ctx, conn, m, p) {
   const { store, sessions } = ctx;
   // 排队消息 (#193): queue/list, add, update, remove, move
   if (m.startsWith("queue/")) return queueHx(ctx, m, p);
+  // 每轮快照: ckpt/list, ckpt/revert
+  if (m.startsWith("ckpt/")) return ckptHx(ctx, m, p);
   switch (m) {
     case "session/create":
       return ctx.createSession(p);
@@ -55,6 +58,7 @@ async function run(ctx, conn, m, p) {
       const s = ctx.sess(p.sid);
       s.remove();
       queueDrop(s);
+      ckptDrop(s).catch(() => {});
       sessions.delete(s.id);
       ctx.persistIndex();
       ctx.indexSoon();
@@ -128,6 +132,10 @@ async function run(ctx, conn, m, p) {
       return gitPull(ctx.sess(p.sid).info.cwd);
     case "git/pr":
       return gitPr(ctx.sess(p.sid).info.cwd, p);
+    case "git/changes":
+      return gitChanges(ctx.sess(p.sid).info.cwd, p);
+    case "git/prinfo":
+      return gitPrInfo(ctx.sess(p.sid).info.cwd);
     case "editor/open":
       return editorOpen(ctx.sess(p.sid).info.cwd);
     case "term/open":

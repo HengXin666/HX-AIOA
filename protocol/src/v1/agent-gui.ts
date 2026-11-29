@@ -173,6 +173,9 @@ export const AG_HX_METHODS = [
   "git/push",
   "git/pull",
   "git/pr",
+  // 改动面板范围补丁 (未提交 / 本分支), 建 PR 预填与已有 PR 状态
+  "git/changes",
+  "git/prinfo",
   "editor/open",
   "term/open",
   "term/write",
@@ -196,6 +199,9 @@ export const AG_HX_METHODS = [
   "queue/update",
   "queue/remove",
   "queue/move",
+  // 每轮快照: list {sid, seq?} (带 seq 附回退会改的文件), revert {sid, seq} 把工作区还原到那一轮开始前
+  "ckpt/list",
+  "ckpt/revert",
 ] as const;
 export type AgHxMethod = (typeof AG_HX_METHODS)[number];
 export type AgGitFile = { path: string; x: string; y: string; add: number; del: number };
@@ -206,6 +212,14 @@ export type AgGitBranches = { current?: string; branches: AgGitBranch[] };
 export type AgGitCommitResult = { sha: string; subject: string };
 export type AgGitPushResult = { branch: string; upstream: string; log: string };
 export type AgGitPrResult = { url: string; existing: boolean };
+export type AgGitChanges = { diff: string; scope: "unstaged" | "branch"; base?: string; truncated?: boolean };
+export type AgGitPr = { number: number; url: string; state: string; title: string; draft: boolean; base?: string };
+export type AgGitPrInfo = { branch: string; base: string; commits: { sha: string; subject: string }[]; gh: boolean; pr: AgGitPr | null };
+// ckpt/list: 每轮快照 (seq 为那一轮用户消息的日志序号); files 是回退会做的改动: A 恢复, D 删除, M 改回
+export type AgCkpt = { seq: number; sha: string; at: number; goal: string };
+export type AgCkptFile = { path: string; status: string; add: number; del: number; bin?: boolean };
+export type AgCkptList = { git: boolean; items: AgCkpt[]; files?: AgCkptFile[] };
+export type AgCkptRevert = { seq: number; files: AgCkptFile[] };
 export type AgFsEntry = { name: string; dir: boolean; size: number };
 // hx dirs/list { path? (绝对路径或 ~, 默认 ~) }: 一层子目录, 新会话选项目用
 // hx usage/summary { period: today | week | month | all }: 本机 magpie 网关的用量汇总 (#183); source 为 null 时 err 写原因
