@@ -20,6 +20,13 @@ internal object PreviewCache {
 
     private fun root(context: Context) = File(context.cacheDir, DIR)
 
+    /** 预览时已经整份下到缓存的文件 (大小对得上才算); 保存到下载目录时直接用它, 不再走网络 (#188)。 */
+    fun cached(context: Context, n: DriveNode): File? {
+        val name = n.name.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "file" }
+        val done = File(File(root(context.applicationContext), n.id), name)
+        return done.takeIf { it.isFile && it.length() == n.size }
+    }
+
     /** 预览要整份文件 (图片, PDF, 用其他应用打开) 时下到缓存; 有了直接用。可续传, onBytes 为累计字节。 */
     suspend fun file(context: Context, n: DriveNode, onBytes: (Long) -> Unit = {}): File = withContext(Dispatchers.IO) {
         val app = context.applicationContext

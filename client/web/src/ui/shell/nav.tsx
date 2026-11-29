@@ -67,7 +67,8 @@ export const NAV: NavItem[] = [
       { id: "#cf", label: "CF 额度", icon: Cloud, path: ["cf"], owner: true },
       { id: "#github", label: "GitHub", icon: FolderGit2, path: ["gh"] },
       // 网盘从总览挪到资源 (#186); id 仍是 #drive, 与安卓的 homeTabs 对得上
-      { id: "#drive", label: "网盘", icon: HardDrive, path: ["drive"], owner: true },
+      // 成员也显示 (#188): 主人授权了文件夹才看得到内容
+      { id: "#drive", label: "网盘", icon: HardDrive, path: ["drive"] },
     ],
   },
   // 插件 (#167): 子项是插件空间, 运行时由侧栏填入 (与安卓 "空间" 一级页对齐)

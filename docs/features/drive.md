@@ -117,3 +117,7 @@ fake-ip (TUN 或 DNS 劫持) 模式下, 域名先解析成 `198.18.x.x` 的假�
 - 把 AIOA 的域名与 Drive 的域名 (`server/wrangler.toml` 里 `CFD_ORIGIN` 的主机, 下载直链与直传都走它) 设为 `DIRECT`, 例如 mihomo 规则 `DOMAIN-SUFFIX,<aioa 域名>,DIRECT` 与 `DOMAIN,<CFD_ORIGIN 主机>,DIRECT`。
 - 优选 IP 写在 Clash 的 `hosts` 里 (或这两个域名加进 `fake-ip-filter`, 让系统 DNS / hosts 给真实 IP), 否则 DIRECT 仍按代理内核自己解析的地址连。
 - App 内置代理 (订阅) 开着时, 网盘请求同样经本机 SOCKS, 规则一样适用。
+
+## 成员授权 (#188)
+
+主人可以把网盘里的一个文件夹授权给成员 (只读 / 可写), 见 [multi-user.md](multi-user.md)。

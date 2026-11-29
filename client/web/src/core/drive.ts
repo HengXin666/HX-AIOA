@@ -5,8 +5,11 @@ import {
   HEADER_DRIVE_PASS,
   PATH_DRIVE,
   PATH_DRIVE_ATTACH,
+  PATH_DRIVE_GRANTS,
   PATH_DRIVE_PASS,
   PATH_DRIVE_SAVE,
+  type DriveGrant,
+  type DriveMode,
   type DriveAttachResult,
   type DriveList,
   type DriveNode,
@@ -34,6 +37,18 @@ async function passOf(): Promise<string> {
   pass = await passing;
   return pass.pass;
 }
+
+/** 自己在网盘里的范围 (#188): 主人为 null (整个网盘); 成员为主人授权的文件夹与读写。没授权时抛 403。 */
+export async function driveScope(): Promise<DrivePass["scope"] | null> {
+  await passOf();
+  return pass?.scope ?? null;
+}
+
+// 授权管理 (只主人): 每个成员一条, 路径是网盘里的文件夹
+export type GrantRow = DriveGrant & { name?: string };
+export const listGrants = async (): Promise<GrantRow[]> => (await api<{ grants: GrantRow[] }>(PATH_DRIVE_GRANTS)).grants ?? [];
+export const putGrant = (user: string, path: string, mode: DriveMode) => api(PATH_DRIVE_GRANTS, { method: "PUT", body: JSON.stringify({ user, path, mode }) });
+export const dropGrant = (user: string) => api(`${PATH_DRIVE_GRANTS}?user=${encodeURIComponent(user)}`, { method: "DELETE" });
 
 async function call(method: string, sub: string, opts: { query?: Record<string, string>; body?: unknown; raw?: BodyInit; headers?: Record<string, string> } = {}): Promise<Response> {
   const q = opts.query ? `?${new URLSearchParams(opts.query)}` : "";

@@ -6,6 +6,7 @@ import { NavIcon } from "../shell/NavIcon";
 import { CfUsagePage } from "./CfUsage";
 import { GithubPage } from "./Github";
 import { HostsPage } from "./Hosts";
+import { GithubViewersButton } from "./GithubViewers";
 import { lazy, Suspense } from "react";
 import { nav, useLoc } from "../../app/router";
 
@@ -32,13 +33,14 @@ export default function Resources({ route, layout }: { route: Extract<Route, { n
   const user = useUser();
   const icons = useNavIcons();
   const owner = user?.role === "owner";
-  const tab = (route.tab === "cf" || route.tab === "drive") && !owner ? "hosts" : route.tab;
+  const tab = route.tab === "cf" && !owner ? "hosts" : route.tab;
+  // 网盘成员也能进 (#188): 主人授权了才看得到文件夹, 没授权时页面里说明
   return (
     <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
       <header className="flex items-center gap-1 border-b border-border px-3 py-2">
         <h2 className="mr-3 text-base font-semibold text-foreground">资源</h2>
         <nav className="flex gap-1" aria-label="资源分栏">
-          {TABS.filter((t) => !t.owner || owner).map((t) => (
+          {TABS.filter((t) => !t.owner || owner || t.tab === "drive").map((t) => (
             <a
               key={t.tab}
               href={href({ name: "res", tab: t.tab })}
@@ -50,6 +52,7 @@ export default function Resources({ route, layout }: { route: Extract<Route, { n
             </a>
           ))}
         </nav>
+        {tab === "gh" && owner && <GithubViewersButton />}
       </header>
       <div className="min-h-0 flex-1">
         {tab === "hosts" && <HostsPage subject={route.id} layout={layout} />}
