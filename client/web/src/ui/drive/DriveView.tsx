@@ -28,6 +28,7 @@ import {
 } from "./DriveDialogs";
 import { DriveGrid } from "./DriveGrid";
 import { DriveTable, type Sort } from "./DriveTable";
+import { contextOf, DriveContext, type Ctx } from "./DriveContext";
 import { download, NodeMenu, type Dialog } from "./DriveMenu";
 import { Toolbar, type Cat, type View } from "./DriveToolbar";
 import { Preview } from "./Preview";
@@ -79,6 +80,7 @@ export default function DriveView({
   const [found, setFound] = useState<Row[] | null>(null);
   const [ups, setUps] = useState<Up[]>([]);
   const [dialog, setDialog] = useState<Dialog>(null);
+  const [ctx, setCtx] = useState<Ctx>(null);
   const [preview, setPreview] = useState<DriveNode | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sel, setSel] = useState<Set<string>>(new Set());
@@ -174,6 +176,20 @@ export default function DriveView({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
+      <DriveContext
+        ctx={ctx}
+        onClose={() => setCtx(null)}
+        picked={picked}
+        path={path}
+        setDialog={setDialog}
+        onOpen={open}
+        onPreview={setPreview}
+        onUpload={upload}
+        onRefresh={() => load(true)}
+        onSelectAll={() => setSel(new Set(rows.map((r) => r.id)))}
+        onClear={clear}
+        onRemoveMany={() => void removeMany()}
+      />
       <nav
         aria-label="路径"
         className="flex min-w-0 items-center gap-0.5 border-b border-border px-4 py-2 text-sm text-muted-foreground"
@@ -207,6 +223,10 @@ export default function DriveView({
         }}
         onDragLeave={() => setDrag(false)}
         onDrop={onDrop}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          setCtx(contextOf(e, rows));
+        }}
       >
         <div
           className={`mx-auto flex w-full max-w-7xl flex-col gap-4 p-4 md:p-6 ${drag ? "rounded-xl ring-2 ring-brand ring-offset-4 ring-offset-background" : ""}`}
