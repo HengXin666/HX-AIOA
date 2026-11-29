@@ -1,5 +1,6 @@
 import type { GithubSyncResult } from "@hx-aioa/protocol";
 import { cfUsage } from "./api-cf";
+import { budgetCheck, recordDay } from "./cf-budget";
 import { flushActive } from "./api-presence";
 import { messageInput } from "./api-events";
 import type { Core } from "./core";
@@ -19,6 +20,7 @@ const PCT = 100;
 /** 任一 CF 额度用到 80% 时提醒一次, 每天最多一条。 */
 async function cfCheck(core: Core, storage: DurableObjectStorage): Promise<void> {
   const u = await cfUsage(core.env);
+  if (u.day) await budgetCheck(core, storage, Object.fromEntries((u.items ?? []).map((i) => [i.key, i.used])), u.day);
   const hot = (u.items ?? []).filter((i) => i.used >= i.limit * CF_ALERT_RATIO);
   if (!hot.length || !u.day || (await storage.get<string>(KEY_CF_ALERT)) === u.day) return;
   await storage.put(KEY_CF_ALERT, u.day);
@@ -27,8 +29,9 @@ async function cfCheck(core: Core, storage: DurableObjectStorage): Promise<void>
   if (typeof input !== "string") await systemNotice(core, input, { id: "system:cf", name: CF_SOURCE, icon: "cloud" });
 }
 
-/** 每天的 cron: 启用了 GitHub 插件时把动态累计进提交热力图 (#134), 一行一次写。 */
-export async function heatmapDaily(core: Core): Promise<void> {
+/** 每天的 cron: 启用了 GitHub 插件时把动态累计进提交热力图 (#134), 一行一次写; 记下前一天的 CF 用量 (#169)。 */
+export async function heatmapDaily(core: Core, storage?: DurableObjectStorage): Promise<void> {
+  if (storage) await recordDay(core, storage).catch((e) => console.error("CF 用量记录失败:", e));
   if (githubOn(core)) await core.github.refreshHeatmap(await core.config.tz());
 }
 

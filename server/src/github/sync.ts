@@ -51,6 +51,8 @@ export function setFork(meta: RepoMeta, f: ForkInfo): void {
   Object.assign(meta, f);
 }
 
+const META_TOUCH_MS = 6 * 3_600_000;
+
 async function syncRepo(store: GithubStore, token: string, repo: string, now: number): Promise<void> {
   const base = `/repos/${repo}`;
   const [info, pulls, issues, runs] = await Promise.all([
@@ -61,7 +63,8 @@ async function syncRepo(store: GithubStore, token: string, repo: string, now: nu
   ]);
   const r = obj(info);
   const full = s(r.full_name) || repo;
-  const meta = store.meta(full) ?? emptyMeta(full, now);
+  const old = store.meta(full);
+  const meta = old ? { ...old } : emptyMeta(full, now);
   meta.repo = full;
   meta.url = s(r.html_url) || meta.url;
   meta.stars = num(r.stargazers_count) ?? meta.stars;
@@ -80,6 +83,9 @@ async function syncRepo(store: GithubStore, token: string, repo: string, now: nu
     if (rid) store.putRun(full, rid, runOf(run, now));
   }
   meta.openIssues = realIssues.length;
+  // 只有同步时间变了就不写 (#169): 每 30 分钟每个仓库省一行; 同步时间最多晚 META_TOUCH_MS 才更新, 轮转顺序照样对
+  const same = old && JSON.stringify({ ...meta, updatedAt: 0 }) === JSON.stringify({ ...old, updatedAt: 0 });
+  if (same && now - old.updatedAt < META_TOUCH_MS) return;
   meta.updatedAt = now;
   store.saveMeta(meta);
 }

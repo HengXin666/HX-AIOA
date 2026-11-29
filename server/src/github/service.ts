@@ -309,7 +309,7 @@ export class GithubService {
       const r = await fetchActivity(token, login, etag);
       if (r) {
         this.activityStore.add(r.items);
-        if (r.etag) await this.storage.put(KV_GITHUB_ACTIVITY_ETAG, r.etag);
+        if (r.etag && r.etag !== etag) await this.storage.put(KV_GITHUB_ACTIVITY_ETAG, r.etag);
       }
       await this.storage.put(KV_GITHUB_ACTIVITY_SYNCED, Date.now());
       return null;
@@ -333,7 +333,8 @@ export class GithubService {
     const room = SUBREQUESTS - SYNC_CALLS_PER_REPO * Math.min((await this.tracked()).length, GITHUB_SYNC_MAX_REPOS) - SUBREQ_RESERVED;
     const pages = Math.max(1, Math.min(TREND_PAGES, room + 1));
     const [r, actErr, trendErr] = await Promise.all([syncGithub(this.store, this.registry, token, await this.choice()), this.syncActivity(token), this.syncTrend(token, pages)]);
-    if (r.repos > 0) await this.storage.put(KV_GITHUB_SYNCED, Date.now());
+    // 只用来判断 "同步过没有", 写一次就够 (#169)
+    if (r.repos > 0 && !(await this.storage.get<number>(KV_GITHUB_SYNCED))) await this.storage.put(KV_GITHUB_SYNCED, Date.now());
     await this.heatSync(Math.max(0, Math.min(HEAT_SYNC_PAGES, room - pages + 1))).catch((e) => console.error("热力图回填失败:", e));
     for (const err of [actErr, trendErr]) {
       if (!err) continue;
