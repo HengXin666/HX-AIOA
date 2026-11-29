@@ -16,6 +16,8 @@ void push["./core/push.ts"]?.().then(async (m) => {
 });
 // dev 下 ?agmock: 不登录直接看 Agent GUI 工作台 (内存模拟主机), 生产包里这段被剔除
 const DevHarness = import.meta.env.DEV && location.search.includes("agmock") ? lazy(() => import("./agentgui/dev-harness")) : null;
+// dev 下 ?camock: 不登录看云 Agent 整页 (假数据, 截图自检), 生产包里同样剔除
+const CaHarness = import.meta.env.DEV && location.search.includes("camock") ? lazy(() => import("./ui/cloudagent/dev-harness")) : null;
 const root = document.getElementById("root");
 if (root) {
   createRoot(root).render(
@@ -23,7 +25,11 @@ if (root) {
       <ThemeProvider defaultMode="system">
         {/* HX-UI 的动效组件 (图表, 骨架, 弹层) 一律用 m.*, 要根部的 MotionProvider 加载特性, 否则停在初始态 */}
         <MotionProvider>
-          {DevHarness ? (
+          {CaHarness ? (
+            <Suspense fallback={null}>
+              <CaHarness />
+            </Suspense>
+          ) : DevHarness ? (
             <Suspense fallback={null}>
               <DevHarness />
             </Suspense>

@@ -1,6 +1,8 @@
-import type { CloudAgent, CloudAgentGateway, CloudAgentStreamEvent, CloudAgentWatch, CloudAgentWorkspace, CloudQuotaReport, SpaceWithState } from "@hx-aioa/protocol";
+import type { CloudAccount, CloudAccountList, CloudAccountQuota, CloudAgentGateway, CloudAgentGroup, CloudAgentStreamEvent, CloudRun, SpaceWithState } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
+import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@hx/ui/ui/sheet";
 import { Bot, Plus, RefreshCw, Settings2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLayout, useVisible } from "../../app/hooks";
@@ -9,83 +11,115 @@ import * as ca from "../../core/cloud-agent";
 import { spaceIcon } from "../../core/spaces";
 import { EmptyState, PageHeader, TwoPane } from "../kit/Panes";
 import { NavIcon } from "../shell/NavIcon";
-import { AgentList, Watches } from "./AgentList";
-import { CA_HIDDEN_STATUS, CA_QUOTA_POLL_MS, CA_WATCH_POLL_MS, STORAGE_CA_GATEWAY, TXT_CA_ADD, TXT_CA_EMPTY, TXT_CA_MANAGE, TXT_CA_PICK } from "./constants";
+import { AccountInfo } from "./AccountInfo";
+import { type AccountActions, AccountList, RunList } from "./AccountList";
+import { CA_HIDDEN_STATUS, CA_QUOTA_POLL_MS, CA_RUNS_POLL_MS, STORAGE_CA_ACCOUNT, STORAGE_CA_GATEWAY, TXT_CA_ADD, TXT_CA_EMPTY, TXT_CA_MANAGE, TXT_CA_PICK } from "./constants";
 import { Conversation } from "./Conversation";
 import { Gateways } from "./Gateways";
-import { Quota } from "./Quota";
 import { useCloudStream } from "./stream";
+import { TextDialog } from "./TextDialog";
 import { err } from "./util";
 
-// 云 Agent 网关插件空间整页 (#187, 组件类型 cloud_agent): 左栏接入, 额度, 在盯的回复, 分组与 Agent; 右栏对话。对照安卓 ui/cloudagent
+type Ask = { kind: "rename"; account: CloudAccount } | { kind: "group"; group?: CloudAgentGroup } | { kind: "drop"; group: CloudAgentGroup };
+const ASIDE_WIDTH = 300;
+
+// 云 Agent 插件空间整页 (#187, 组件类型 cloud_agent), 对齐云端的三栏: 左栏账号 (分组, 邮箱, 剩余额度, 进行中),
+// 中间是账号的聊天 / 项目对话, 右栏是这个账号的额度与出口 IP。名称与分组写回云端, 本地不存
 export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?: () => void }) {
   const layout = useLayout();
   const visible = useVisible();
   const [gws, setGws] = useState<CloudAgentGateway[] | null>(null);
   const [off, setOff] = useState(false);
   const [gw, setGw] = useState(() => localStorage.getItem(STORAGE_CA_GATEWAY) ?? "");
-  const [ws, setWs] = useState<CloudAgentWorkspace | null>(null);
-  const [quota, setQuota] = useState<CloudQuotaReport | null | undefined>(undefined);
-  const [watches, setWatches] = useState<CloudAgentWatch[]>([]);
-  const [agent, setAgent] = useState<CloudAgent | null>(null);
-  const [manage, setManage] = useState<"" | "list" | "add">("");
+  const [list, setList] = useState<CloudAccountList | null>(null);
+  const [quotas, setQuotas] = useState<Record<string, CloudAccountQuota | null>>({});
+  const [runs, setRuns] = useState<CloudRun[]>([]);
+  const [picked, setPicked] = useState(() => localStorage.getItem(STORAGE_CA_ACCOUNT) ?? "");
+  const [session, setSession] = useState("");
   const [evt, setEvt] = useState<CloudAgentStreamEvent | null>(null);
+  const [manage, setManage] = useState<"" | "list" | "add">("");
+  const [info, setInfo] = useState(false);
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const account = list?.accounts.find((a) => a.id === picked) ?? null;
 
+  const pickGw = (id: string) => {
+    setGw(id);
+    localStorage.setItem(STORAGE_CA_GATEWAY, id);
+  };
+  const pick = (id: string, projectId = "") => {
+    setPicked(id);
+    setSession(projectId);
+    localStorage.setItem(STORAGE_CA_ACCOUNT, id);
+  };
   const loadGws = () =>
     void ca.caGateways().then(
       (l) => {
         setGws(l);
-        if (!l.some((g) => g.id === gw)) pick(l[0]?.id ?? "");
+        if (!l.some((g) => g.id === gw)) pickGw(l[0]?.id ?? "");
       },
       (e) => (e instanceof ApiError && CA_HIDDEN_STATUS.includes(e.status) ? setOff(true) : (setGws([]), err(e))),
     );
-  const pick = (id: string) => {
-    setGw(id);
-    setAgent(null);
-    localStorage.setItem(STORAGE_CA_GATEWAY, id);
-  };
-  const loadWs = () => {
-    if (!gw) return;
-    void ca.caWorkspace(gw).then((w) => {
-      setWs(w);
-      setAgent((a) => (a ? (w.agents.find((x) => x.id === a.id) ?? null) : a));
-    }, (e) => (setWs({ groups: [], agents: [], accounts: [] }), err(e)));
-  };
-  const loadQuota = () => void (gw ? ca.caQuota(gw).then(setQuota, () => setQuota(null)) : setQuota(undefined));
-  const loadWatches = () => void ca.caWatches().then(setWatches, () => setWatches([]));
+  const loadList = () => void (gw && ca.caAccounts(gw).then(setList, (e) => (setList({ groups: [], accounts: [] }), err(e))));
+  const loadRuns = () => void (gw && ca.caRuns(gw).then(setRuns, () => undefined));
+  // 侧栏徽标: 进页面取一次全部账号的额度; 之后只刷新选中的账号
+  const loadAllQuota = () =>
+    void (gw && ca.caQuota(gw).then((r) => setQuotas(Object.fromEntries(r.accounts.filter((a) => a.accountId).map((a) => [a.accountId, a]))), () => undefined));
+  const loadQuota = (id = picked) => void (gw && id && ca.caAccountQuota(gw, id).then((q) => setQuotas((m) => ({ ...m, [id]: q })), () => setQuotas((m) => ({ ...m, [id]: null }))));
 
   const stream = useCloudStream(gw, (e) => {
     setEvt(e);
-    if (e.type === "message") loadWs();
+    if (e.type === "message") loadRuns();
   });
 
   useEffect(loadGws, []);
   useEffect(() => {
-    setWs(null);
-    setQuota(undefined);
-    loadWs();
-    loadQuota();
+    setList(null);
+    setQuotas({});
+    setRuns([]);
+    loadList();
+    loadAllQuota();
+    loadRuns();
   }, [gw]);
   useEffect(() => {
+    if (picked) loadQuota(picked);
+  }, [gw, picked]);
+  useEffect(() => {
     if (!visible || !gw) return;
-    loadWatches();
-    const a = setInterval(loadQuota, CA_QUOTA_POLL_MS);
-    const b = setInterval(() => (loadWatches(), loadWs()), CA_WATCH_POLL_MS);
+    const a = setInterval(loadRuns, CA_RUNS_POLL_MS);
+    const b = setInterval(() => loadQuota(), CA_QUOTA_POLL_MS);
     return () => (clearInterval(a), clearInterval(b));
-  }, [visible, gw]);
+  }, [visible, gw, picked]);
+
+  const write = async (p: Promise<unknown>) => {
+    try {
+      await p;
+      loadList();
+    } catch (e) {
+      err(e);
+      throw e;
+    }
+  };
+  const act: AccountActions = {
+    rename: (a) => setAsk({ kind: "rename", account: a }),
+    move: (a, groupId) => void write(ca.caPatchAccount(gw, a.id, { groupId })).catch(() => undefined),
+    pin: (a, pinned) => void write(ca.caPatchAccount(gw, a.id, { pinned })).catch(() => undefined),
+    addGroup: () => setAsk({ kind: "group" }),
+    renameGroup: (g) => setAsk({ kind: "group", group: g }),
+    dropGroup: (g) => setAsk({ kind: "drop", group: g }),
+  };
+  const openRun = (r: CloudRun) => r.accountId && pick(r.accountId, r.projectId ?? "");
 
   const current = gws?.find((g) => g.id === gw);
+  if (off) return <EmptyState>云 Agent 网关插件还没启用, 在 "我的 · 插件" 里启用后再来。</EmptyState>;
   const title = (
     <span className="flex items-center gap-2">
       <NavIcon icon={spaceIcon(space)} fallback={Bot} />
       {space.title}
     </span>
   );
-  if (off) return <EmptyState>云 Agent 网关插件还没启用, 在 "我的 · 插件" 里启用后再来。</EmptyState>;
-
   const actions = (
     <>
-      <Button size="icon-sm" variant="ghost" aria-label="刷新" onClick={() => (loadGws(), loadWs(), loadQuota(), loadWatches())}>
+      <Button size="icon-sm" variant="ghost" aria-label="刷新" onClick={() => (loadGws(), loadList(), loadAllQuota(), loadRuns())}>
         <RefreshCw />
       </Button>
       <Button size="sm" variant="ghost" onClick={() => setManage("list")}>
@@ -94,11 +128,10 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
       </Button>
     </>
   );
-
   const side = (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3">
       {gws && gws.length > 1 && (
-        <Select value={gw} onValueChange={pick}>
+        <Select value={gw} onValueChange={pickGw}>
           <SelectTrigger size="sm">
             <SelectValue />
           </SelectTrigger>
@@ -111,18 +144,12 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
           </SelectContent>
         </Select>
       )}
-      <section className="flex flex-col gap-2">
-        <h3 className="text-xs font-medium text-muted-foreground">额度</h3>
-        <Quota report={quota} />
-      </section>
-      <Watches list={watches} onDrop={(id) => void ca.caDropWatch(id).then(loadWatches, err)} />
-      <section className="flex flex-col gap-2">
-        <h3 className="text-xs font-medium text-muted-foreground">Agent</h3>
-        {ws ? <AgentList ws={ws} picked={agent?.id} onPick={setAgent} /> : <p className="text-xs text-muted-foreground">加载中</p>}
-      </section>
+      {list && <RunList runs={runs} list={list} onOpen={openRun} />}
+      {list ? <AccountList list={list} quotas={quotas} runs={runs} picked={picked} onPick={(a) => pick(a.id)} act={act} /> : <p className="text-xs text-muted-foreground">加载中</p>}
     </div>
   );
-
+  const infoPane = account && <AccountInfo gateway={gw} account={account} quota={quotas[account.id]} onRefreshQuota={() => loadQuota(account.id)} runs={runs} onOpenRun={openRun} />;
+  const wide = layout === "wide";
   const body =
     gws === null ? (
       <EmptyState>加载中</EmptyState>
@@ -137,17 +164,24 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
     ) : (
       <TwoPane
         layout={layout}
-        showDetail={Boolean(agent)}
+        showDetail={Boolean(account)}
         list={side}
+        aside={wide && infoPane ? <aside style={{ width: ASIDE_WIDTH }} className="flex shrink-0 flex-col border-l border-border">{infoPane}</aside> : undefined}
         detail={
-          agent && current ? (
+          account ? (
             <Conversation
-              gateway={current}
-              agent={agent}
-              stream={stream}
+              gateway={gw}
+              account={account}
+              quota={quotas[account.id]}
+              runs={runs}
               evt={evt}
-              back={layout === "narrow" ? () => setAgent(null) : undefined}
-              onNotify={(enabled) => setGws((l) => l?.map((g) => (g.id === current.id ? { ...g, notify: { ...g.notify, enabled } } : g)) ?? l)}
+              stream={stream}
+              session={session}
+              onSession={setSession}
+              back={layout === "narrow" ? () => pick("") : undefined}
+              onInfo={wide ? undefined : () => setInfo(true)}
+              onSent={loadRuns}
+              onSettled={() => (loadRuns(), loadQuota(account.id))}
             />
           ) : (
             <EmptyState>{TXT_CA_PICK}</EmptyState>
@@ -158,9 +192,39 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
 
   return (
     <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
-      {!(layout === "narrow" && agent) && <PageHeader back={back} title={title} sub={current?.base} actions={actions} />}
+      {!(layout === "narrow" && account) && <PageHeader back={back} title={title} sub={current?.base} actions={actions} />}
       <div className="flex min-h-0 flex-1">{body}</div>
       {manage && <Gateways adding={manage === "add"} onClose={() => setManage("")} onChanged={loadGws} />}
+      {!wide && (
+        <Sheet open={info && Boolean(account)} onOpenChange={setInfo}>
+          <SheetContent side="right" className="w-[min(22rem,90vw)] p-0">
+            <SheetHeader className="px-4 pt-4">
+              <SheetTitle>账号信息</SheetTitle>
+            </SheetHeader>
+            {infoPane}
+          </SheetContent>
+        </Sheet>
+      )}
+      {ask?.kind === "rename" && <TextDialog title="账号改名" initial={ask.account.name} onSubmit={(v) => write(ca.caPatchAccount(gw, ask.account.id, { name: v }))} onClose={() => setAsk(null)} />}
+      {ask?.kind === "group" && (
+        <TextDialog
+          title={ask.group ? "分组改名" : "新建分组"}
+          initial={ask.group?.name}
+          onSubmit={(v) => write(ask.group ? ca.caRenameGroup(gw, ask.group.id, v) : ca.caAddGroup(gw, v))}
+          onClose={() => setAsk(null)}
+        />
+      )}
+      {ask?.kind === "drop" && (
+        <ConfirmDialog
+          open
+          onOpenChange={(o) => !o && setAsk(null)}
+          title={`删除分组 ${ask.group.name}?`}
+          description="只删空分组, 云端同步生效。"
+          confirmLabel="删除"
+          tone="destructive"
+          onConfirm={() => write(ca.caDropGroup(gw, ask.group.id)).then(() => setAsk(null))}
+        />
+      )}
     </div>
   );
 }

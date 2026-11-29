@@ -87,6 +87,8 @@ async function deliver(svc: CloudAgentService, core: Core, gateway: string, body
   const replyTo = str(body.replyTo);
   const sent = replyTo ? svc.sentOf(gateway, replyTo) : undefined;
   if (sent) {
+    const runStatus = status === "error" || status === "interrupted" ? status : "done";
+    svc.finishRun(gateway, sent.message_id, runStatus, str(body.error) || undefined, str(body.messageId) || undefined, now);
     await pushResult(svc, core, gateway, body, {
       messageId: sent.message_id,
       agentId: sent.agent_id,

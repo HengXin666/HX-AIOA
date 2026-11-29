@@ -21,6 +21,11 @@ import {
   type CloudAgentWorkspace,
   type CloudMessage,
   type CloudQuotaReport,
+  type CloudRun,
+  type CloudRunStatus,
+  CLOUD_AGENT_RUN_LIMIT,
+  CLOUD_AGENT_RUN_TIMEOUT_MS,
+  CLOUD_AGENT_RUN_WINDOW_MS,
 } from "@hx-aioa/protocol";
 import type { Env } from "../env";
 import { seal, unseal } from "../gh/crypto";
@@ -45,7 +50,7 @@ type Row = {
   hook_last_at: number | null;
   hook_last_status: string | null;
 };
-type SentRow = { gateway: string; message_id: string; agent_id: string; agent_name: string | null; account_id: string | null; project_id: string | null; text: string; at: number };
+type SentRow = { gateway: string; message_id: string; agent_id: string; agent_name: string | null; account_id: string | null; project_id: string | null; text: string; at: number; status: string; done_at: number | null; error: string | null; reply_id: string | null };
 /** 发送时登记的一条: 回调按 messageId 对上它, 再把回复推到插件群。 */
 export type SentInput = { messageId: string; agentId?: string; agentName?: string; accountId?: string; projectId?: string; text: string };
 type Obj = Record<string, unknown>;
@@ -73,6 +78,16 @@ const HOOK_COLUMNS: Array<[string, string]> = [
   ["hook_last_at", "INTEGER"],
   ["hook_last_status", "TEXT"],
 ];
+// 发送登记表后加的列: 回调把完成情况写回来, 页面据此显示进行中
+const SENT_COLUMNS: Array<[string, string]> = [
+  ["status", "TEXT NOT NULL DEFAULT 'running'"],
+  ["done_at", "INTEGER"],
+  ["error", "TEXT"],
+  ["reply_id", "TEXT"],
+];
+// 回调注册失败后隔这么久再试, 免得每次列表都打云端
+const HOOK_RETRY_MS = 10 * 60_000;
+const SENT_COLS = "gateway, message_id, agent_id, agent_name, account_id, project_id, text, at, status, done_at, error, reply_id";
 const hex = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const obj = (v: unknown): Obj => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Obj) : {});
@@ -113,6 +128,8 @@ export class CloudAgentService {
     const cols = new Set(sql.exec<{ name: string }>(`SELECT name FROM pragma_table_info('${table}')`).toArray().map((c) => c.name));
     for (const [name, type] of HOOK_COLUMNS) if (!cols.has(name)) sql.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
     sql.exec(`CREATE TABLE IF NOT EXISTS ${this.sentTable} (gateway TEXT NOT NULL, message_id TEXT NOT NULL, agent_id TEXT NOT NULL DEFAULT '', agent_name TEXT, account_id TEXT, project_id TEXT, text TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (gateway, message_id))`);
+    const sentCols = new Set(sql.exec<{ name: string }>(`SELECT name FROM pragma_table_info('${this.sentTable}')`).toArray().map((c) => c.name));
+    for (const [name, type] of SENT_COLUMNS) if (!sentCols.has(name)) sql.exec(`ALTER TABLE ${this.sentTable} ADD COLUMN ${name} ${type}`);
     sql.exec(`CREATE TABLE IF NOT EXISTS ${this.deliveryTable} (gateway TEXT NOT NULL, delivery TEXT NOT NULL, status TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (gateway, delivery))`);
   }
 
@@ -158,7 +175,8 @@ export class CloudAgentService {
     return parsed;
   }
 
-  private async call(id: string, method: string, path: string, body?: unknown, ms?: number): Promise<Obj> {
+  /** 按接入调云端 (账号相关的转发在 account-ops.ts 里用它)。 */
+  async call(id: string, method: string, path: string, body?: unknown, ms?: number): Promise<Obj> {
     const row = this.row(id);
     return this.callWith(row.base, await unseal(this.secret, row.token), method, path, body, ms);
   }
@@ -294,7 +312,7 @@ export class CloudAgentService {
   recordSent(gateway: string, sent: SentInput, now = Date.now()): void {
     this.sql.exec(`DELETE FROM ${this.sentTable} WHERE at < ?`, now - KEEP_MS);
     this.sql.exec(
-      `INSERT INTO ${this.sentTable} (gateway, message_id, agent_id, agent_name, account_id, project_id, text, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (gateway, message_id) DO UPDATE SET agent_id = excluded.agent_id, agent_name = excluded.agent_name, account_id = excluded.account_id, project_id = excluded.project_id, text = excluded.text, at = excluded.at`,
+      `INSERT INTO ${this.sentTable} (gateway, message_id, agent_id, agent_name, account_id, project_id, text, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (gateway, message_id) DO UPDATE SET agent_id = excluded.agent_id, agent_name = excluded.agent_name, account_id = excluded.account_id, project_id = excluded.project_id, text = excluded.text, at = excluded.at, status = 'running', done_at = NULL, error = NULL, reply_id = NULL`,
       gateway,
       sent.messageId,
       sent.agentId ?? "",
@@ -307,12 +325,50 @@ export class CloudAgentService {
   }
 
   sentOf(gateway: string, messageId: string): SentRow | undefined {
-    return this.sql.exec<SentRow>(`SELECT gateway, message_id, agent_id, agent_name, account_id, project_id, text, at FROM ${this.sentTable} WHERE gateway = ? AND message_id = ?`, gateway, messageId).toArray()[0];
+    return this.sql.exec<SentRow>(`SELECT ${SENT_COLS} FROM ${this.sentTable} WHERE gateway = ? AND message_id = ?`, gateway, messageId).toArray()[0];
+  }
+
+  /** 回调到了: 把那条发送标成完成 / 出错 / 中断。 */
+  finishRun(gateway: string, messageId: string, status: CloudRunStatus, error?: string, replyId?: string, now = Date.now()): void {
+    this.sql.exec(`UPDATE ${this.sentTable} SET status = ?, done_at = ?, error = ?, reply_id = ? WHERE gateway = ? AND message_id = ?`, status, now, error ?? null, replyId ?? null, gateway, messageId);
+  }
+
+  /** 最近 24 小时发出的消息与完成情况, 新的在前; 等太久没回调的显示为超时。 */
+  runs(gateway: string, now = Date.now()): CloudRun[] {
+    this.row(gateway);
+    const list = this.sql.exec<SentRow>(`SELECT ${SENT_COLS} FROM ${this.sentTable} WHERE gateway = ? AND at >= ? ORDER BY at DESC LIMIT ?`, gateway, now - CLOUD_AGENT_RUN_WINDOW_MS, CLOUD_AGENT_RUN_LIMIT).toArray();
+    return list.map((r) => {
+      const status = (r.status === "running" && now - r.at > CLOUD_AGENT_RUN_TIMEOUT_MS ? "timeout" : r.status) as CloudRunStatus;
+      return {
+        messageId: r.message_id,
+        ...(r.account_id ? { accountId: r.account_id } : {}),
+        ...(r.project_id ? { projectId: r.project_id } : {}),
+        ...(r.agent_id ? { agentId: r.agent_id } : {}),
+        text: r.text,
+        at: r.at,
+        status,
+        ...(r.done_at ? { doneAt: r.done_at } : {}),
+        ...(r.error ? { error: r.error } : {}),
+        ...(r.reply_id ? { replyId: r.reply_id } : {}),
+      };
+    });
+  }
+
+  /** 后台提醒常开: 还没注册回调的接入注册一次; 失败记下原因, 10 分钟内不再重试。 */
+  async ensureNotify(base: string, now = Date.now()): Promise<void> {
+    for (const row of this.rows()) {
+      if (row.notify === 1 && row.hook_id) continue;
+      if (row.hook_at && now - row.hook_at < HOOK_RETRY_MS) continue;
+      try {
+        await this.setNotify(row.id, true, base, now);
+      } catch (e) {
+        this.sql.exec(`UPDATE ${this.table} SET hook_at = ?, hook_last_status = ? WHERE id = ?`, now, `注册失败: ${(e instanceof Error ? e.message : String(e)).slice(0, ERR_MAX)}`, row.id);
+      }
+    }
   }
 
   private recordIfNotify(id: string, sent: SentInput, now = Date.now()): void {
-    const row = this.row(id);
-    if (row.notify !== 1 || !row.hook_id) return;
+    // 发出的每条都登记: 页面靠它显示进行中, 回调靠它对回原话
     this.recordSent(id, sent, now);
   }
 

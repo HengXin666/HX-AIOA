@@ -84,6 +84,11 @@ function fakeCloud() {
       }
       return Response.json({ ok: true });
     }
+    if (k === "GET /accounts") return Response.json({ ok: true, accounts: [{ id: "a1", handle: "me@example.com", displayName: "主账号", status: "online", botId: "bot1" }, { id: "a3", handle: "new@example.com", status: "offline" }] });
+    if (k === "GET /accounts/a1/quota") return Response.json({ ok: true, accountId: "a1", quota: { dailyUsed: 30, dailyLimit: 100 } });
+    if (k === "GET /accounts/a1/proxy") return Response.json({ ok: true, proxy: { mode: "socks5", host: "10.0.0.1", port: 1080 } });
+    if (k === "POST /accounts/a1/proxy/rotate") return Response.json({ ok: true, proxy: { mode: "http", host: "10.0.0.2", port: 8080 }, probed: 4, removed: 1 });
+    if (k === "POST /accounts/a1/projects") return Response.json({ ok: true, project: { id: "p7", title: body?.title ?? null, kind: "project" } });
     if (k === "GET /quota") return Response.json({ ok: true, quotas: [{ accountId: "a1", quota: { dailyUsed: 10, dailyLimit: 100 } }, { error: { message: "暂无额度" } }] });
     if (k === "GET /accounts/a1/projects/p1/messages" || k === "GET /bots/bot1/messages") return Response.json({ ok: true, messages });
     if (k === "POST /bots/bot1/messages") {
@@ -433,4 +438,37 @@ test("实时提醒: 发出去的消息由闹钟按退避盯着, 回完往插件�
   for (let i = 1; i <= 5; i++) await fire(s, store, ctx, i * 120_000);
   assert.match(posted.at(-1)!.text, /连续 5 次/);
   assert.equal(store.list().length, 0);
+});
+
+test("账号: 邮箱区分, 名称分组取云端, 缺的归未分组; 改名分组写回云端; 单账号额度, 换 IP 不带凭据", async () => {
+  const { cloud, s, id } = await setup();
+  const { listAccounts, patchAccount, accountQuota, accountProxy, rotateProxy, createProject } = await import("../src/cloud-agent/account-ops");
+  const list = await listAccounts(s, id);
+  assert.deepEqual(list.accounts.map((a) => [a.id, a.email, a.name, a.groupId]), [
+    ["a1", "me@example.com", "助理", "g1"],
+    ["a3", "new@example.com", "new@example.com", "ungrouped"],
+    ["a2", "two@example.com", "写手", "g2"],
+  ]);
+  assert.ok(list.groups.some((g) => g.id === "ungrouped" && g.name === "未分组"));
+  const moved = await patchAccount(s, id, "a3", { name: "新号", groupId: "g2" });
+  assert.equal(moved.name, "新号");
+  const meta = cloud.calls.find((c) => c.path === "/workspace/metadata")!.body;
+  assert.ok(meta.groups.some((g: any) => g.id === "ungrouped"), "未分组随提交在云端建上");
+  assert.deepEqual(meta.bots.find((b: any) => b.matchHandle === "new@example.com"), { matchHandle: "new@example.com", name: "新号", groupId: "g2" });
+  await assert.rejects(patchAccount(s, id, "a1", { groupId: "nope" }), status(409));
+  assert.equal((await accountQuota(s, id, "a1")).meters[0]?.percent, 30);
+  assert.deepEqual(await accountProxy(s, id, "a1"), { mode: "socks5", host: "10.0.0.1", port: 1080 });
+  assert.deepEqual(await rotateProxy(s, id, "a1"), { proxy: { mode: "http", host: "10.0.0.2", port: 8080 }, probed: 4, removed: 1 });
+  assert.equal((await createProject(s, id, "a1", "新项目")).id, "p7");
+});
+
+test("进行中: 每条发送都登记, 回调落定后标完成, 太久没回调显示超时", async () => {
+  const { s, id } = await setup();
+  const sent = await s.sendToProject(id, "a1", "p1", "跑个任务");
+  const now = Date.now();
+  assert.equal(s.runs(id, now)[0]?.status, "running");
+  s.finishRun(id, sent.messageId!, "error", "额度用完", "m10", now);
+  assert.deepEqual([s.runs(id, now)[0]?.status, s.runs(id, now)[0]?.error], ["error", "额度用完"]);
+  await s.sendToProject(id, "a1", "p1", "再来");
+  assert.equal(s.runs(id, Date.now() + 31 * 60_000)[0]?.status, "timeout");
 });
