@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -42,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Icon
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val PREFETCH = 8
@@ -63,6 +65,7 @@ fun MailList(s: MailState, refresh: () -> Unit, loadMore: () -> Unit) {
             return@PullToRefreshBox
         }
         LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(bottom = 24.dp)) {
+            item(key = "otp") { LatestOtp(s) }
             sections.forEach { (label, threads) ->
                 stickyHeader(key = "h:$label") {
                     Text(label, Modifier.fillMaxWidth().background(c.background).padding(horizontal = MAIL_PAD.dp, vertical = 6.dp), color = c.textSecondary, fontSize = 12.sp)
@@ -142,9 +145,10 @@ fun MailTags(m: MailItem) {
     val c = Aioa.colors
     val context = LocalContext.current
     val repo = m.list?.substringBefore('@')?.takeIf { m.vendor == GITHUB }
-    if (m.code == null && !m.spoof && repo == null) return
+    val otp = otpOf(m)
+    if (otp == null && !m.spoof && repo == null) return
     Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        m.code?.let { code ->
+        otp?.let { code ->
             Row(Modifier.clip(RoundedCornerShape(6.dp)).background(c.accent.copy(alpha = TAG_ALPHA)).clickable { copyCode(context, code) }.padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(code, color = c.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                 Spacer(Modifier.width(4.dp))
@@ -161,5 +165,51 @@ fun Tag(text: String, color: Color) {
     Text(text, Modifier.clip(RoundedCornerShape(4.dp)).background(color.copy(alpha = TAG_ALPHA)).padding(horizontal = 6.dp, vertical = 1.dp), color = color, fontSize = 11.sp)
 }
 
+/** 一封信的验证码: HX-Email 推来时带的, 否则收信时提取的 (#146, #177)。 */
+fun otpOf(m: MailItem): String? = m.code ?: m.digest.otp?.code
+
+/**
+ * 最新验证码 (#177, 参考 HX-Email 总览的最新邮件): 有效期内 (没写有效期就 15 分钟内) 最新的一封验证码信,
+ * 大字显示, 点一下复制, 每秒刷新还剩多久。
+ */
+@Composable
+private fun LatestOtp(s: MailState) {
+    val context = LocalContext.current
+    val c = Aioa.colors
+    val now by produceState(System.currentTimeMillis()) {
+        while (true) {
+            delay(OTP_TICK_MS)
+            value = System.currentTimeMillis()
+        }
+    }
+    val m = s.items.filter { otpOf(it) != null }.maxByOrNull { it.ts } ?: return
+    val code = otpOf(m) ?: return
+    val until = m.digest.otp?.expiresAt
+    if (if (until != null) until <= now else now - m.ts >= OTP_FRESH_MS) return
+    Row(
+        Modifier.padding(horizontal = MAIL_PAD.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
+            .background(c.accent.copy(alpha = TAG_ALPHA)).clickable { copyCode(context, code); s.seen.set(listOf(m), true) }.padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MailAvatar(m.from, m.name ?: m.vendor, OTP_AVATAR.dp)
+        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+            Text("${m.name ?: m.vendor} 的验证码", color = c.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(code, color = c.accent, fontSize = 26.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, letterSpacing = 4.sp)
+            Text(otpLeft(m.ts, until, now), color = c.textSecondary, fontSize = 12.sp)
+        }
+        Icon("copy", c.accent, 20.dp)
+    }
+}
+
+private fun otpLeft(ts: Long, until: Long?, now: Long): String {
+    val ago = ((now - ts) / MINUTE_MS).coerceAtLeast(0)
+    val got = if (ago < 1) "刚刚收到" else "$ago 分钟前收到"
+    return if (until == null) "$got · 点一下复制" else "$got · ${(until - now + MINUTE_MS - 1) / MINUTE_MS} 分钟内有效"
+}
+
+private const val OTP_FRESH_MS = 15 * 60_000L
+private const val OTP_TICK_MS = 1_000L
+private const val OTP_AVATAR = 36
+private const val MINUTE_MS = 60_000L
 private const val TAG_ALPHA = 0.12f
 private const val GITHUB = "GitHub"

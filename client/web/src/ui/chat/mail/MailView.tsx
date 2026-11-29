@@ -16,6 +16,7 @@ import { shortTime } from "../../ChatList";
 import { EmptyState, PageHeader } from "../../kit/Panes";
 import { MailAvatar } from "./MailAvatar";
 import { MailDetail, PickChat } from "./MailDetail";
+import { LatestOtp, otpOf } from "./LatestOtp";
 import { ALL_ICON, categoryIcon, dayLabel, KIND_MARK, VENDORS_ICON } from "./mail-ui";
 
 const SEARCH_DELAY_MS = 300;
@@ -36,6 +37,8 @@ export default function MailView({ channel, layout }: { channel: string; layout:
   const [error, setError] = useState<string | null>(null);
   const [, setTick] = useState(0);
   const [fwd, setFwd] = useState<Message | null>(null);
+  // 最近一封验证码信: 第一页里最新的, 之后来的新信覆盖
+  const [otp, setOtp] = useState<Message | null>(null);
   const [del, setDel] = useState<Message | null>(null);
   const gen = useRef(0);
 
@@ -51,6 +54,8 @@ export default function MailView({ channel, layout }: { channel: string; layout:
       if (g !== gen.current) return;
       const got = r.messages.filter((m): m is Message => m.kind !== "metric");
       setItems((old) => (before ? [...(old ?? []), ...got] : got));
+      const top = got.find((m) => otpOf(m));
+      if (top) setOtp((old) => (!old || top.ts > old.ts ? top : old));
       setMore(r.more);
       setError(null);
     } catch (e) {
@@ -72,7 +77,14 @@ export default function MailView({ channel, layout }: { channel: string; layout:
       .catch(() => undefined);
     return link.frames.on((fr) => {
       const ev = fr.t === "ev" ? (fr.ev as Message) : null;
-      if (!ev || ev.channel !== channel || ev.kind !== "event" || !ev.data.mail || !plain) return;
+      if (!ev || ev.channel !== channel || ev.kind !== "event" || !ev.data.mail) return;
+      // 验证码信不管在不在筛选里都更新顶部卡片, 并提示一下 (#177)
+      const code = otpOf(ev);
+      if (code) {
+        setOtp((old) => (!old || ev.ts >= old.ts ? ev : old));
+        toast(`新验证码 ${code}`, { action: { label: "复制", onClick: () => void navigator.clipboard.writeText(code) } });
+      }
+      if (!plain) return;
       setItems((old) => (old ? [ev, ...old.filter((m) => m.id !== ev.id)] : old));
     });
   }, [channel, plain]);
@@ -137,6 +149,8 @@ export default function MailView({ channel, layout }: { channel: string; layout:
       {f.vendors && !f.vendor ? (
         <VendorList vendors={facets.vendors} onPick={(v) => setF({ vendors: true, vendor: v })} />
       ) : (
+        <>
+        <LatestOtp latest={otp} />
         <ul className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
           {error && <li className="p-3 text-sm text-destructive">{error}</li>}
           {!items && !error && <li className="p-6 text-center text-sm text-muted-foreground">{TXT_LOADING}</li>}
@@ -170,6 +184,7 @@ export default function MailView({ channel, layout }: { channel: string; layout:
             </li>
           )}
         </ul>
+        </>
       )}
     </div>
   );
