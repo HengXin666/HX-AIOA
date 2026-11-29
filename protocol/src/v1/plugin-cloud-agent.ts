@@ -27,6 +27,10 @@ export const PATH_CLOUD_AGENT_AGENTS = `${PATH_CLOUD_AGENT_GATEWAY}/agents`;
 export const PATH_CLOUD_AGENT_AGENT = `${PATH_CLOUD_AGENT_AGENTS}/{agentId}`;
 export const PATH_CLOUD_AGENT_MESSAGES = `${PATH_CLOUD_AGENT_AGENT}/messages`;
 export const PATH_CLOUD_AGENT_REPLY = `${PATH_CLOUD_AGENT_AGENT}/reply`;
+// 盯回复 (实时提醒): 发送时默认登记, 服务端用插件闹钟按退避轮询, 回完往插件群发一条 (走现有推送); ?watch=0 不盯
+export const PATH_CLOUD_AGENT_WATCHES = `${API_V1}/cloud-agent/watches`;
+export const PATH_CLOUD_AGENT_WATCH = `${PATH_CLOUD_AGENT_WATCHES}/{watchId}`;
+export const QUERY_CLOUD_AGENT_WATCH = "watch";
 export const PATH_CLOUD_AGENT_GROUPS = `${PATH_CLOUD_AGENT_GATEWAY}/groups`;
 export const PATH_CLOUD_AGENT_GROUP = `${PATH_CLOUD_AGENT_GROUPS}/{groupId}`;
 export const PATH_CLOUD_AGENT_PROJECTS = `${PATH_CLOUD_AGENT_GATEWAY}/accounts/{accountId}/projects`;
@@ -96,6 +100,24 @@ export type CloudQuotaReport = { accounts: CloudQuotaAccount[]; totals: CloudQuo
 export type CloudAgentSent = { accepted: true; agentId: string; messageId?: string; accountId?: string; projectId?: string };
 // pending: 还没找到这条消息对应的回复, 或回复还在生成 (有进行中的工具 / 状态块)
 export type CloudAgentReply = { messageId: string; pending: boolean; reply?: CloudMessage };
+// 退避间隔 (秒) 与最长盯多久; 同时最多盯几条
+export const CLOUD_AGENT_WATCH_STEPS_S = [10, 20, 30, 60] as const;
+export const CLOUD_AGENT_WATCH_MAX_MS = 30 * 60_000;
+export const CLOUD_AGENT_MAX_WATCHES = 20;
+export type CloudAgentWatch = {
+  id: string;
+  gateway: string;
+  agentId: string;
+  agentName?: string;
+  messageId: string;
+  accountId?: string;
+  projectId?: string;
+  // 发出的话的前 80 字, 提醒里用
+  text: string;
+  at: number;
+  next: number;
+};
+export type CloudAgentSentWatched = CloudAgentSent & { watch?: string };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");

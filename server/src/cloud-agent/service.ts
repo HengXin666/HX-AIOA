@@ -23,6 +23,7 @@ import { ApiFail } from "../http";
 import { normalizeQuotaReport } from "./quota";
 import { normalizeMessage, stillRunning } from "./render";
 import { addGroupPatch, applyPatch, findAgent, metaBody, normalizeWorkspace, removeGroupPatch, renameGroupPatch } from "./workspace";
+import type { WatchStore } from "./watch";
 
 type Row = { id: string; name: string; base: string; token: string; at: number };
 type Obj = Record<string, unknown>;
@@ -58,6 +59,9 @@ export function matchReply(list: CloudMessage[], messageId: string): CloudMessag
  * 出网只走宿主给的受约束 fetch; 每个接口最多打一到两次远端, 不在 Hub 里长等或挂流。
  */
 export class CloudAgentService {
+  // 实时提醒: 正在盯的消息 (插件 create 时挂上)
+  watches?: WatchStore;
+
   constructor(
     private readonly env: Env,
     private readonly sql: SqlStorage,

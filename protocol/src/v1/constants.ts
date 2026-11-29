@@ -55,6 +55,8 @@ export const ITEM_TYPES = [
   "chat",
   "approval",
   "todo",
+  // 云 Agent 网关的整页界面 (#176 后续): 客户端手写, 额度, 分组, Agent, 会话, 发消息
+  "cloud_agent",
 ] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
 
