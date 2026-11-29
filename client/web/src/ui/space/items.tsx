@@ -123,6 +123,8 @@ function Body({
       return <TaskItems item={item} waitingOnly />;
     case "chat":
       return <ChatItem item={item} />;
+    case "cloud_agent":
+      return <Goto to={link("plugins", space.id)} label="打开云 Agent" />;
     default:
       return <Goto to={link("agent")} label="在 Agent 页处理" />;
   }

@@ -14,6 +14,7 @@ import { Panel, Quiet } from "../overview/parts";
 import { NavIcon } from "../shell/NavIcon";
 import { ItemView, seriesKey, type Source } from "./items";
 import { TodoSpace, wholeTodo } from "./TodoSpace";
+import { CloudAgentSpace, wholeCloudAgent } from "../cloudagent/CloudAgentSpace";
 
 const MIN_POLL_SEC = 60;
 const MS = 1000;
@@ -30,6 +31,8 @@ const SPAN_CLASS: Record<number, string> = {
 export function SpaceBoard({ space }: { space: SpaceWithState }) {
   // 整个空间只有一个待办组件 (点子待办插件, #170): 直接整页看板, 不套面板网格
   if (wholeTodo(space)) return <TodoSpace space={space} />;
+  // 云 Agent 网关插件 (#187): 手写整页, 不套面板网格
+  if (wholeCloudAgent(space)) return <CloudAgentSpace space={space} />;
   return <Grid space={space} />;
 }
 

@@ -61,6 +61,8 @@ export type CloudAgent = {
   lastActivityAt?: number;
 };
 
+export type CloudAgentProject = { id: string; kind: string; title: string; favorite?: boolean; activityAt?: number };
+
 export type CloudAgentWorkspace = {
   groups: CloudAgentGroup[];
   agents: CloudAgent[];
