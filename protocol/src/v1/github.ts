@@ -144,3 +144,22 @@ export type GithubTrendResult = {
 };
 export const GITHUB_TREND_DAYS = 14;
 export const GITHUB_TREND_WEEKS = 12;
+
+// #189: 我的 GitHub 绑定状态; show 为是否在个人信息页展示
+export type GithubBinding = { set: boolean; login?: string; scopes?: string[]; at?: number; show: boolean };
+// PUT /me/github: 带 token 就绑定 (先校验), 只带 show 就改展示开关
+export type GithubBindInput = { token?: string; show?: boolean };
+export type GithubProfileRepo = { repo: string; url: string; description?: string; stars: number; language?: string; pushed: number };
+export type GithubProfile = {
+  login: string;
+  url: string;
+  avatar?: string;
+  name?: string;
+  bio?: string;
+  publicRepos: number;
+  followers: number;
+  following: number;
+  repos: GithubProfileRepo[];
+};
+// 个人信息页: github 为 null 表示没绑定, 对方关了展示, 或插件没启用
+export type UserProfile = { user: { id: string; name: string; display: string; role: string; created: number; avatar?: string }; github: GithubProfile | null; self: boolean };

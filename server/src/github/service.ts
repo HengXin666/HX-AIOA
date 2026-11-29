@@ -1,4 +1,6 @@
 import type {
+  GithubProfile,
+  GithubBinding,
   GithubActivityResult,
   GithubBranchesResult,
   GithubAvailableResult,
@@ -27,6 +29,8 @@ import { HistoryFail, fetchHistory, historyTtl } from "./history";
 import { calendarStep } from "./calendar";
 import { type TrendState, TrendStore, emptyTrend, footprintOf, seriesOf, trendDone, trendOf, trendSince, trendStep } from "./trend";
 import { GithubStore, emptyMeta, repoKey } from "./store";
+import { UserSecrets } from "./secrets";
+import { fetchProfile } from "./profile-fetch";
 import { type Picks, syncGithub, trackedRepos } from "./sync";
 
 const NO_PICKS: Picks = { picks: [], hidden: [] };
@@ -46,10 +50,14 @@ const SUBREQ_RESERVED = 12;
 const KV_TREND = "githubTrend";
 const TREND_PAGES = 4;
 const MIN_MS = 60_000;
+// 个人信息页的 GitHub 摘要内存缓存 10 分钟, 每次 2 个 GitHub 调用
+const PROFILE_TTL_MS = 10 * MIN_MS;
 
-// GitHub 页面状态: webhook 增量更新, 有 GITHUB_TOKEN 时可回填, 并拉取本人的动态
+// GitHub 页面状态: webhook 增量更新, 有令牌 (主人自己绑定的, 否则 GITHUB_TOKEN 兜底) 时可回填, 并拉取本人的动态
 export class GithubService {
   readonly store: GithubStore;
+  readonly secrets: UserSecrets;
+  private readonly profiles = new Map<string, { at: number; p: GithubProfile | null }>();
   private readonly activityStore: ActivityStore;
   private readonly trendStore: TrendStore;
   private heatLock: Promise<unknown> = Promise.resolve();
@@ -59,10 +67,61 @@ export class GithubService {
     sql: SqlStorage,
     private readonly storage: DurableObjectStorage,
     private readonly registry: Registry,
+    private readonly ownerId: () => string = () => "",
   ) {
     this.store = new GithubStore(sql);
+    this.secrets = new UserSecrets(sql, () => env.TOKEN_SECRET || env.AUTH_TOKEN);
     this.activityStore = new ActivityStore(sql);
     this.trendStore = new TrendStore(sql);
+  }
+
+  /** 账号自己的令牌; 主人没绑定时用部署的 GITHUB_TOKEN 兜底。 */
+  async tokenOf(user: string): Promise<string | undefined> {
+    const t = await this.secrets.token(user);
+    if (t) return t;
+    return user === this.ownerId() ? this.env.GITHUB_TOKEN || undefined : undefined;
+  }
+
+  private ownerToken(): Promise<string | undefined> {
+    return this.tokenOf(this.ownerId());
+  }
+
+  // 主人换了令牌可能换了 GitHub 账号, 清掉按 login 缓存的东西
+  private async changed(user: string): Promise<void> {
+    this.profiles.delete(user);
+    if (user === this.ownerId()) await this.storage.delete([KV_GITHUB_LOGIN, KV_GITHUB_ACTIVITY_ETAG]);
+  }
+
+  async bindToken(user: string, token: string, login: string, scopes: string[]): Promise<GithubBinding> {
+    const b = await this.secrets.put(user, token, login, scopes);
+    await this.changed(user);
+    return b;
+  }
+
+  setShow(user: string, show: boolean): GithubBinding {
+    this.profiles.delete(user);
+    return this.secrets.setShow(user, show);
+  }
+
+  async unbind(user: string): Promise<void> {
+    this.secrets.drop(user);
+    await this.changed(user);
+  }
+
+  /** 个人信息页的 GitHub 摘要: 绑定了且没关展示; 主人没绑定时用兜底令牌。拉取失败返回 null。 */
+  async profile(user: string, now = Date.now()): Promise<GithubProfile | null> {
+    const b = this.secrets.binding(user);
+    if (b.set ? !b.show : user !== this.ownerId()) return null;
+    const hit = this.profiles.get(user);
+    if (hit && now - hit.at < PROFILE_TTL_MS) return hit.p;
+    const token = await this.tokenOf(user);
+    if (!token) return null;
+    const p = await fetchProfile(token).catch((e) => {
+      console.error("个人信息页拉取 GitHub 失败:", user, e);
+      return null;
+    });
+    this.profiles.set(user, { at: now, p });
+    return p;
   }
 
   apply(kind: string, body: unknown): void {
@@ -85,7 +144,7 @@ export class GithubService {
     const now = Date.now();
     const repos = (await this.tracked()).map((r) => this.store.summary(this.store.meta(r) ?? emptyMeta(r, now)));
     repos.sort((a, b) => b.updatedAt - a.updatedAt);
-    const synced = Boolean(this.env.GITHUB_TOKEN) && Boolean(await this.storage.get<number>(KV_GITHUB_SYNCED));
+    const synced = Boolean(await this.ownerToken()) && Boolean(await this.storage.get<number>(KV_GITHUB_SYNCED));
     return { repos, synced };
   }
 
@@ -105,7 +164,7 @@ export class GithubService {
   }
 
   async available(): Promise<GithubAvailableResult | null> {
-    const token = this.env.GITHUB_TOKEN;
+    const token = await this.ownerToken();
     if (!token) return null;
     const [login, list, tracked] = await Promise.all([this.login(token), fetchAvailable(token), this.tracked()]);
     const keys = new Set(tracked.map(repoKey));
@@ -226,7 +285,7 @@ export class GithubService {
   }
 
   private async backfill(state: HeatState, years: HeatYears, budget: number, now: number): Promise<void> {
-    const token = this.env.GITHUB_TOKEN;
+    const token = await this.ownerToken();
     if (!token) return;
     // 先用贡献日历一次铺满全部历史 (#140), 再按仓库慢慢补提交
     await calendarStep(token, state, years, now).catch((e) => console.error("贡献日历回填失败:", e));
@@ -274,7 +333,7 @@ export class GithubService {
 
   /** 仓库全部历史的一页 (#134): 只给关注的仓库, 按 (仓库, 类别, 游标) 放 Cache API, 不落库。 */
   async history(repo: string, kind: GithubHistoryKind, before: string, now = Date.now()): Promise<GithubHistoryResult | null> {
-    const token = this.env.GITHUB_TOKEN;
+    const token = await this.ownerToken();
     if (!token) return null;
     const known = (await this.tracked()).find((r) => repoKey(r) === repoKey(repo));
     if (!known) throw new HistoryFail(404, "没有关注这个仓库");
@@ -283,7 +342,7 @@ export class GithubService {
 
   /** 关注仓库里最近 days 天活跃, 还没合入默认分支的分支。fresh 跳过缓存。 */
   async branches(days: number, fresh: boolean, now = Date.now()): Promise<GithubBranchesResult | null> {
-    const token = this.env.GITHUB_TOKEN;
+    const token = await this.ownerToken();
     if (!token) return null;
     return cfCached(`gh-branches:${days}`, fresh ? 0 : BRANCH_CACHE_MS, now, () => this.loadBranches(token, days, now));
   }
@@ -328,7 +387,7 @@ export class GithubService {
   }
 
   async sync(): Promise<GithubSyncResult | null> {
-    const token = this.env.GITHUB_TOKEN;
+    const token = await this.ownerToken();
     if (!token) return null;
     const room = SUBREQUESTS - SYNC_CALLS_PER_REPO * Math.min((await this.tracked()).length, GITHUB_SYNC_MAX_REPOS) - SUBREQ_RESERVED;
     const pages = Math.max(1, Math.min(TREND_PAGES, room + 1));

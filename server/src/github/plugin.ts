@@ -3,6 +3,7 @@ import manifest from "../../../plugins/hengxin666.github/plugin.json";
 import { GITHUB_EVENT_HEADER } from "../adapters/github";
 import { defineServerPlugin } from "../plugins/sdk/types";
 import { GITHUB_ROUTES } from "./api";
+import { ME_GITHUB_ROUTES } from "./me-api";
 import { githubNet } from "./net";
 import { GithubService } from "./service";
 
@@ -13,11 +14,12 @@ export const githubPlugin = defineServerPlugin({
   manifest,
   create: (ctx) => {
     githubNet.use(ctx.fetch);
-    return new GithubService(ctx.env, ctx.sql, ctx.storage, ctx.core().registry);
+    return new GithubService(ctx.env, ctx.sql, ctx.storage, ctx.core().registry, () => ctx.core().users.ownerId());
   },
-  routes: () => GITHUB_ROUTES,
+  routes: () => [...GITHUB_ROUTES, ...ME_GITHUB_ROUTES],
   cron: {
-    halfHourly: (svc, ctx) => (ctx.env.GITHUB_TOKEN ? svc.sync() : null),
+    // 没有令牌时 sync 自己返回 null
+    halfHourly: (svc) => svc.sync(),
     daily: async (svc, ctx) => svc.refreshHeatmap(await ctx.core().config.tz()),
   },
   hooks: { github: { owns: true, on: (svc, body, headers) => svc.apply(headers.get(GITHUB_EVENT_HEADER) ?? "", body) } },
