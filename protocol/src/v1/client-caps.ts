@@ -51,7 +51,7 @@ export const CLIENT_CAPS: Record<ClientKind, ClientCaps> = {
   // 安卓: 工作台全部组件 android-17 (#16), todo 组件 android-85, 主题插件 android-125 (令牌与 kit/Tokens.kt 的 AioaColors 同名);
   // GitHub 接入的卡片与同步命令是手写页面, 跟插件启用走从 android-121 起; ui.webview 插槽还没做
   android: {
-    known: 171,
+    known: 172,
     space: SPACE_SINCE,
     items: {
       value: SPACE_SINCE,
@@ -78,5 +78,5 @@ export const CLIENT_CAPS: Record<ClientKind, ClientCaps> = {
   // 其余组件接上后在这里登记, ui.webview 在 Web 上是沙箱 iframe
   // #176: 命令 (命令面板), 设置 (插件详情), 主题, 聊天呈现自 web-185 起; 带 panel 的 widgets 落成插件空间, 按工作台与组件类型算
   // 云 Agent 网关整页 (cloud_agent) 自 web-198 起 (#187)
-  web: { known: 198, space: 163, items: { todo: 164, cloud_agent: 198 }, points: { commands: WEB_EXT_SINCE, settings: WEB_EXT_SINCE, "core.theme.base": WEB_EXT_SINCE, "core.chat.renderer": WEB_EXT_SINCE }, perms: {}, native: {} },
+  web: { known: 204, space: 163, items: { todo: 164, cloud_agent: 198 }, points: { commands: WEB_EXT_SINCE, settings: WEB_EXT_SINCE, "core.theme.base": WEB_EXT_SINCE, "core.chat.renderer": WEB_EXT_SINCE }, perms: {}, native: {} },
 };
