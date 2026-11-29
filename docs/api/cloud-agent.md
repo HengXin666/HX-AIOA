@@ -91,6 +91,23 @@ Agent 是 `{id, name, groupId, accountId, sessionId?, sessionTitle?, status?, pi
 
 额度不依赖固定平台字段: 服务端递归扫描远端返回里的几组固定字段对 (`dailyUsed / dailyLimit`, `poolUsed / poolLimit`, `usedTokens / limitTokens`, `used / limit`, `used / total`, `spent / budget`) 与 `*Percent` / `*Ratio` 数值 (0 到 1 的 ratio 换成百分比), 归一出 `{id, label, used, limit, unit, percent, resetAt?}`。单个账号失败只影响该账号的 `error`, 失败行即使没有 `accountId` 也保留。`totals` 按 id 相加, 百分比不相加而取最高的一个。
 
+## 界面 (#187)
+
+两端都是手写整页, 组件类型 `cloud_agent` (`protocol` 的 `ITEM_TYPES`), 不走通用渲染: 空间里有这个组件就整页显示, 按组件类型认, 不认插件 id。
+
+- 入口: 私有源清单用 `contributes.widgets` 声明一个带 `panel` 的组件, 主人启用后服务端落成插件空间 `widgets:hengxin666.cloud-agent` (`tab: "none"`), 只进插件空间不进总览:
+
+```json
+{ "contributes": { "widgets": [{ "id": "main", "title": "云 Agent", "panel": { "id": "main", "title": "云 Agent", "icon": "bot", "size": "full", "refresh": { "mode": "push" }, "items": [{ "id": "ca", "type": "cloud_agent" }] } }] } }
+```
+
+  清单的 `engines` 与 `builtWith` 按能力表 `client-caps.ts` 里 `cloud_agent` 登记的构建号写。
+- 页面: 接入切换, 额度条 (每个账号, used / limit / percent 与重置时间), 在盯的回复 (可取消), 分组 -> Agent (状态, 当前会话, 置顶); 点 Agent 进对话: 当前会话或账号下的项目会话, 消息按块渲染 (markdown, 工具卡, 状态, 错误), 发消息。
+- 实时: 不挂长连接。发送默认登记盯回复, 页面开着按 3 秒轮询 `reply` 直接显示, 离开页面由服务端闹钟盯着, 回完推到插件群; 远端没有可转发的推送接口, 而 Hub 里挂 WebSocket / SSE 会让 DO 常驻计费, 所以不做。
+- 接入管理: 新增 (先验证), 改名, 删除, 健康检查; 令牌只提交不回显。
+- 与 hxoa 联动: hxoa 插件启用且有在线的接入时, 输入框旁有 "本机工作区", 选工作区后在 hxoa 新建连接令牌, 连接提示放进输入框, 主人看过再发给 Agent。
+- 代码: Web `client/web/src/ui/cloudagent/` 与 `client/web/src/core/cloud-agent.ts`, 安卓 `client/android/app/src/main/java/com/hengxin/aioa/ui/cloudagent/`。
+
 ## 错误
 
 参数错误 (接入 id, 路径里的远端 id, 查询参数, 编码不合法, 请求体) 一律 400, 不打远端。远端 400 / 401 / 403 / 404 / 409 / 429 原样透传, 错误带 `cloud_agent` code; 其余为 502。停用时带 `?purge=1` 清空全部接入。

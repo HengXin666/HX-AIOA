@@ -71,6 +71,7 @@ fun SpaceItemView(space: Space, panel: SpacePanel, item: SpaceItem, source: Spac
             ItemType.REPORT -> ReportItem(item, source)
             ItemType.BUTTON -> ButtonItem(space, item, handler)
             ItemType.TODO -> TodoView(item, source, handler)
+            ItemType.CLOUD_AGENT -> Text("在云 Agent 空间里打开", c.textSecondary, 12)
             else -> Text("未知组件 ${item.type}", c.danger, 12)
         }
     }

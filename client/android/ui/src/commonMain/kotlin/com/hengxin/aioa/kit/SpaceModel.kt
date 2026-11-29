@@ -16,6 +16,8 @@ object ItemType {
     const val BUTTON = "button"
     const val REPORT = "report"
     const val TODO = "todo"
+    // 云 Agent 网关整页 (#187): 客户端手写, 空间里有它就整页显示 (app 的 ui/cloudagent)
+    const val CLOUD_AGENT = "cloud_agent"
 }
 
 /** 标准指标字段的默认单位, 与协议 METRIC_FIELDS 一致; 采集器换了也不用改组件。 */
@@ -40,6 +42,7 @@ val CATEGORY_OF: Map<String, ItemCategory> = mapOf(
     ItemType.BUTTON to ItemCategory.Action,
     ItemType.REPORT to ItemCategory.Reading,
     ItemType.TODO to ItemCategory.List,
+    ItemType.CLOUD_AGENT to ItemCategory.Interaction,
 )
 
 /** 面板宽度: 按 4 列网格占的列数, 窄屏时由网格收拢。 */
