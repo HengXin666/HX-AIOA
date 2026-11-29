@@ -5,6 +5,7 @@ import { Empty, EmptyDescription, EmptyMedia, EmptyTitle } from "@hx/ui/ui/empty
 import { Spin } from "@hx/ui/ui/spin";
 import { MessageSquareDashed } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
+import { toast } from "sonner";
 import { useGui } from "./ctx";
 
 // 命令的完整输出只在展开时向探针要 (tool/output), 流里的片段先顶着
@@ -42,6 +43,9 @@ type Props = {
 export function Timeline({ messages, loaded, canOlder, loadingOlder, onOlder, onRetry, footer }: Props) {
   const { insert } = useGui();
   const edit = (m: AgentMessage) => insert(m.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n"));
+  // 重试只重发最后一轮; 更早的回答也有按钮 (组件统一给), 点了提示, 不误发最新一轮
+  const last = [...messages].reverse().find((m) => m.role === "assistant")?.id;
+  const retry = (m: AgentMessage) => (m.id === last ? onRetry() : toast.info("只能重试最后一轮。要重发更早的问题, 点那条消息的编辑放回输入框再发"));
   return (
     <ContentWidth className="flex min-h-0 min-w-0 flex-1 flex-col">
     <Conversation className="min-h-0 min-w-0 flex-1" contentClassName="max-w-[var(--ag-content-w)]" footer={footer}>
@@ -56,7 +60,7 @@ export function Timeline({ messages, loaded, canOlder, loadingOlder, onOlder, on
         <MessageList
           messages={messages}
           onEdit={edit}
-          onRetry={onRetry}
+          onRetry={retry}
           empty={
             <Empty size="compact" animate="rise" className="mt-24">
               <EmptyMedia variant="icon">
