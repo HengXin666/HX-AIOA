@@ -2,7 +2,7 @@
 import { AcpProc, ClientSide, RpcError, RPC_ERR } from "./probe-agent-acp.mjs";
 import { buildCard, promptText, Stats } from "./probe-agent-card.mjs";
 import { gitBranch } from "./probe-agent-hx.mjs";
-import { withHandoff } from "./probe-agent-handoff.mjs";
+import { handoffDone, withHandoff } from "./probe-agent-handoff.mjs";
 import {
   M, U, ST, JSONRPC, DIR_IN, DIR_OUT, CLIENT_INFO, INIT_TIMEOUT_MS, NEW_TIMEOUT_MS, EDIT_KINDS, OUTCOME_SELECTED,
   OUTCOME_CANCELLED, KIND_REJECT_ONCE, BY_AGENT, BY_DESKTOP, USAGE_LIMIT, USAGE_LIMIT_RE, AUTH_REQUIRED, ACP_AUTH_CODE, AUTH_RE,
@@ -225,7 +225,10 @@ export class Session {
     this.fromClients.set(pid, { ...own, method: m.method, params });
     if (m.method === M.prompt) this.beginTurn(promptText(params.prompt));
     // 刚换过 Agent: 这条消息前带上之前的对话 (标题仍按用户原话)
-    if (m.method === M.prompt && this.info.handoff) params.prompt = withHandoff(this, params.prompt);
+    if (m.method === M.prompt && this.info.handoff) {
+      params.prompt = withHandoff(this, params.prompt);
+      this.handoffPid = pid;
+    }
     const out = { jsonrpc: JSONRPC, id: pid, method: m.method, params };
     this.proc.write(out, false);
     this.record(DIR_OUT, out, own);
@@ -272,6 +275,7 @@ export class Session {
       this.fromClients.delete(m.id);
       this.record(DIR_IN, m, c);
       if (c.method === M.prompt) this.endTurn(m.result, m.error ? new RpcError(m.error.code, m.error.message) : null);
+      if (m.id === this.handoffPid) handoffDone(this, m);
       if (c.method === M.setMode && !m.error && this.info.modes) this.info.modes.currentModeId = c.params.modeId;
       if (m.result?.configOptions && this.info.caps) this.info.caps.configOptions = m.result.configOptions;
       const modelOpt = this.info.caps?.configOptions?.find((o) => o.category === "model");

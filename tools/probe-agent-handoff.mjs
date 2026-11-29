@@ -1,9 +1,6 @@
 // 会话中途换 Agent (对齐 t3code 的 ProviderSwitch + ContextHandoff): 同一个会话、同一份日志,
 // 关掉旧 Agent 进程, 在同一目录起新 Agent; 下一条消息前面带上之前的对话记录, 让新 Agent 接着做
-import { M, U, DIR_IN, DIR_OUT, JSONRPC } from "./probe-agent-const.mjs";
-
-// 日志里的交接标记: 时间线据此显示 "已从 A 换到 B"
-export const HANDOFF = "_hx/handoff";
+import { M, U, ST, DIR_IN, DIR_OUT, JSONRPC, AUTH_REQUIRED, HANDOFF } from "./probe-agent-const.mjs";
 // 带给新 Agent 的记录上限 (字符): 超出时丢最早的
 const BUDGET = 40_000;
 const ONE_MAX = 4_000;
@@ -12,7 +9,7 @@ const CUT = "…";
 const clip = (s, n) => (s.length > n ? s.slice(0, n) + CUT : s);
 const textOf = (blocks) =>
   (Array.isArray(blocks) ? blocks : [])
-    .filter((b) => b?.type === "text" && !b._meta?.hxHandoff)
+    .filter((b) => b?.type === "text" && !b._meta?.[HANDOFF.meta])
     .map((b) => b.text)
     .join("\n")
     .trim();
@@ -35,7 +32,7 @@ export function history(entries, untilSeq) {
     } else if (e.dir === DIR_OUT && m.method === "_session/steering") {
       const t = textOf(m.params?.prompt);
       if (t) out.push(`[用户插话]\n${clip(t, ONE_MAX)}`);
-    } else if (e.dir === DIR_OUT && m.method === HANDOFF) {
+    } else if (e.dir === DIR_OUT && m.method === HANDOFF.done) {
       flush();
       out.push(`[切换] 从 ${m.params?.from ?? "?"} 换到 ${m.params?.to ?? "?"}`);
     } else if (e.dir === DIR_IN && m.method === M.update) {
@@ -55,11 +52,9 @@ export function history(entries, untilSeq) {
   return { text: kept.join("\n\n"), omitted: out.length - kept.length, total: out.length };
 }
 
-// 下一条消息前加一块交接上下文 (_meta.hxHandoff, 时间线不显示它)
+// 下一条消息前加一块交接上下文 (_meta.hxHandoff, 时间线不显示它); 这条消息成功送到 (handoffDone) 才清掉交接标记, 失败了下一条再带
 export function withHandoff(s, blocks) {
   const h = s.info.handoff;
-  delete s.info.handoff;
-  s.set({});
   const { text, omitted, total } = history(s.log.read(0, s.log.size), h.seq);
   if (!total) return blocks;
   const head = [
@@ -68,7 +63,14 @@ export function withHandoff(s, blocks) {
     omitted ? `(较早的 ${omitted} 条记录已省略)` : "",
     "记录结束后才是用户这次的新消息。",
   ].filter(Boolean);
-  return [{ type: "text", text: `${head.join("\n")}\n\n${text}\n\n[记录结束]`, _meta: { hxHandoff: true } }, ...blocks];
+  return [{ type: "text", text: `${head.join("\n")}\n\n${text}\n\n[记录结束]`, _meta: { [HANDOFF.meta]: true } }, ...blocks];
+}
+
+// 带交接记录的那条 prompt 回包了 (没报错): 交接完成
+export function handoffDone(s, m) {
+  if (m.error) return;
+  delete s.info.handoff;
+  s.set({});
 }
 
 // hx session/switch: { sid, instance, model?, mode?, config? }
@@ -76,22 +78,36 @@ export async function switchSession(ctx, s, p) {
   const inst = ctx.instance(p.instance);
   if (inst.id === s.info.instance) throw new Error("已经是这个 Agent");
   if (s.turn) throw new Error("这一轮还在进行, 等它结束或先打断再换 Agent");
-  const old = { instance: s.info.instance, agent: s.info.agent, acpSid: s.info.acpSid, model: s.info.model, modes: s.info.modes };
+  const keep = ["instance", "agent", "acpSid", "model", "modes", "models", "caps"];
+  const old = Object.fromEntries(keep.map((k) => [k, s.info[k]]));
   const from = old.agent || old.instance;
   if (s.live()) s.close();
-  Object.assign(s.info, { instance: inst.id, agent: inst.name, acpSid: undefined, model: undefined, modes: undefined });
+  // 先记开始标记: 网页据此把下一份会话回包当新 Agent 的整套选项
+  s.record(DIR_OUT, { jsonrpc: JSONRPC, method: HANDOFF.start, params: { from, to: inst.name } });
+  Object.assign(s.info, { instance: inst.id, agent: inst.name, acpSid: undefined, model: undefined, modes: undefined, models: undefined, caps: undefined });
   try {
     await s.start(inst, { model: typeof p.model === "string" && p.model ? p.model : undefined, mode: p.mode, config: p.config });
   } catch (e) {
-    // 新 Agent 起不来: 退回原来的 Agent (下次发消息照常恢复)
+    if (e.code === AUTH_REQUIRED) {
+      // 新 Agent 要登录: 留着进程等登录卡 (登录后接着建会话), 交接照样挂上
+      await ctx.resume(s).catch(() => {});
+      markDone(ctx, s, from, inst.name);
+      throw e;
+    }
+    // 新 Agent 起不来: 整套退回原来的 Agent (下次发消息照常恢复), 网页按 failed 标记换回旧选项
     if (s.live()) s.close();
     Object.assign(s.info, old);
-    s.set({ err: undefined });
+    s.record(DIR_OUT, { jsonrpc: JSONRPC, method: HANDOFF.failed, params: { from, to: inst.name, err: e.message } });
+    s.set({ state: ST.closed, err: undefined });
     ctx.persistIndex();
     throw e;
   }
-  const e = s.record(DIR_OUT, { jsonrpc: JSONRPC, method: HANDOFF, params: { from, to: inst.name } });
+  markDone(ctx, s, from, inst.name);
+  return ctx.publicInfo(s.info);
+}
+
+function markDone(ctx, s, from, to) {
+  const e = s.record(DIR_OUT, { jsonrpc: JSONRPC, method: HANDOFF.done, params: { from, to } });
   s.set({ handoff: { from, seq: e.seq } });
   ctx.persistIndex();
-  return ctx.publicInfo(s.info);
 }

@@ -123,3 +123,5 @@ export const DEFAULT_RULES = {
   ],
 };
 export const RISK_ORDER = ["low", MID, HIGH];
+// 会话中途换 Agent 记进日志的标记 (网页按它显示切换行, 起新 Agent 前先换选项, 失败时换回)
+export const HANDOFF = { start: "_hx/handoff_start", done: "_hx/handoff", failed: "_hx/handoff_failed", meta: "hxHandoff" };

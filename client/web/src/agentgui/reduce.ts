@@ -1,5 +1,5 @@
 import { EFFORT_LABEL } from "@hx/ui/agent";
-import { CAT_MODE, CAT_MODEL, CAT_THOUGHT, modeZh } from "./constants";
+import { CAT_MODE, CAT_MODEL, CAT_THOUGHT, HANDOFF, isHandoffBlock, modeZh, STEER_METHOD } from "./constants";
 import type { ConfigOption, ConfigValue, ContentBlock, JsonRpc, LogItem, ModeState, ModelState, PlanEntry, SlashCommand, ToolContent, ToolLocation, Usage } from "./types";
 
 // 原始 ACP 消息 -> 时间线模型。纯函数式数据, 每次 push 只替换改到的轮与项, React 按引用比较
@@ -56,10 +56,8 @@ const PROMPT = "session/prompt";
 const UPDATE = "session/update";
 const PERMISSION = "session/request_permission";
 // 会话中途换模型 / 强度 / 权限模式: 在时间线留一条记录 (t3code 同样把模型切换记进会话)
-const STEER = "_session/steering";
-// 会话中途换 Agent (探针 session/switch 记进日志的标记): 时间线显示从哪个换到哪个
-const HANDOFF = "_hx/handoff";
-const INIT = "initialize";
+// 交接后新 Agent 按带交接记录的消息起的标题里会有这个
+const HANDOFF_TITLE_RE = /HX-AIOA/;
 const SWITCHES = new Set(["session/set_config_option", "session/set_mode", "session/set_model"]);
 const SWITCH_WHAT: Record<string, string> = { [CAT_MODEL]: "模型", [CAT_THOUGHT]: "推理强度", [CAT_MODE]: "权限模式" };
 
@@ -75,10 +73,14 @@ export class Reducer {
   view: View = EMPTY_VIEW;
   private where = new Map<string, [number, number]>();
   private prompts = new Set<string>();
-  private fresh = false;
+  // 换 Agent 开始时记下旧选项: 下一份会话回包整套换成新 Agent 的, 换失败再换回
+  private before: Pick<View, "modes" | "models" | "config"> | null = null;
+  private swapPending = false;
   // 最近一次 session/prompt 开的轮: 有的 Agent (如 Codex) 会把收到的消息再以 user_message_chunk 回显, 这一轮不再追加
   private promptTurn = "";
-  private handedOff = false;
+  private promptSent = "";
+  // 交接后忽略新 Agent 起的第一个标题 (它按带交接记录的消息起名)
+  private skipTitle = false;
 
   constructor(items: LogItem[] = []) {
     for (const it of items) this.push(it);
@@ -90,20 +92,29 @@ export class Reducer {
     if (m.method === PROMPT) return this.prompt(it);
     // 探针自己发的 (id 以 h 开头: 新建 / 恢复 / 换 Agent 时按所选模型做的初始设置) 不算 "中途切换"
     if (m.method && SWITCHES.has(m.method)) return isProbeReq(m) ? undefined : this.switched(m.method, obj(m.params), it.seq, at);
-    if (m.method === STEER) {
+    if (m.method === STEER_METHOD) {
       const t = (Array.isArray(m.params?.prompt) ? (m.params.prompt as ContentBlock[]) : []).map((b) => (b.type === "text" ? b.text : "")).join(" ").trim();
       if (t && this.view.turns.length) this.addItem({ t: "note", key: `s${it.seq}`, text: `插话: ${t}` }, it.seq, at);
       return;
     }
-    if (m.method === HANDOFF) {
-      this.handedOff = true;
-      const p = obj(m.params);
-      if (this.view.turns.length) this.addItem({ t: "note", key: `h${it.seq}`, text: `已从 ${str(p.from)} 换到 ${str(p.to)}, 下一条消息会带上前面的对话` }, it.seq, at);
+    if (m.method === HANDOFF.start) {
+      this.before = { modes: this.view.modes, models: this.view.models, config: this.view.config };
+      this.swapPending = true;
       return;
     }
-    // 起了新的 Agent 进程: 下一份会话回包里的模式 / 模型 / 配置整套替换 (换 Agent 后不留旧 Agent 的选项)
-    if (m.method === INIT) {
-      this.fresh = true;
+    if (m.method === HANDOFF.failed) {
+      const p = obj(m.params);
+      if (this.before) this.set(this.before);
+      this.before = null;
+      this.swapPending = false;
+      if (this.view.turns.length) this.addItem({ t: "note", key: `h${it.seq}`, text: `换到 ${str(p.to)} 没成功, 仍是 ${str(p.from)}: ${str(p.err)}` }, it.seq, at);
+      return;
+    }
+    if (m.method === HANDOFF.done) {
+      this.before = null;
+      this.skipTitle = true;
+      const p = obj(m.params);
+      if (this.view.turns.length) this.addItem({ t: "note", key: `h${it.seq}`, text: `已从 ${str(p.from)} 换到 ${str(p.to)}, 下一条消息会带上前面的对话` }, it.seq, at);
       return;
     }
     if (m.method === UPDATE) return this.update(obj(m.params?.update), at, it.seq);
@@ -144,9 +155,11 @@ export class Reducer {
   private prompt(it: LogItem): void {
     const p = it.m.params ?? {};
     if (it.m.id !== undefined) this.prompts.add(String(it.m.id));
+    const all = Array.isArray(p.prompt) ? (p.prompt as ContentBlock[]) : [];
     // 换 Agent 时探针加在前面的交接记录 (_meta.hxHandoff) 不显示
-    const blocks = (Array.isArray(p.prompt) ? (p.prompt as ContentBlock[]) : []).filter((b) => !obj(obj(b)._meta).hxHandoff);
+    const blocks = all.filter((b) => !isHandoffBlock(b));
     this.promptTurn = `t${it.seq}`;
+    this.promptSent = all.map((b) => (b.type === "text" ? (b.text ?? "") : "")).join("\n");
     const turn: Turn = { key: `t${it.seq}`, seq: it.seq, user: blocks, items: [], running: true, start: it.at, local: it.seq % 1 !== 0 };
     const turns = this.view.turns.map((t) => (t.running ? { ...t, running: false } : t));
     this.set({ turns: [...turns, turn] });
@@ -189,7 +202,8 @@ export class Reducer {
     const block = obj(content) as ContentBlock;
     const n = this.view.turns.length;
     const last = this.view.turns[n - 1];
-    if (last && last.key === this.promptTurn && last.items.length === 0) return;
+    // 有的 Agent (如 Codex) 把收到的消息再以 user_message_chunk 回显: 是刚发出的原话就不再追加
+    if (last && last.key === this.promptTurn && last.items.length === 0 && block.type === "text" && block.text && this.promptSent.includes(block.text)) return;
     if (last && last.user && last.items.length === 0) {
       const blocks = last.user.slice();
       const tail = blocks[blocks.length - 1];
@@ -280,7 +294,9 @@ export class Reducer {
       }
       case "session_info_update":
         // 换过 Agent 后, 新 Agent 按带了交接记录的消息起的标题不用, 留原来的
-        if (typeof u.title === "string" && !this.handedOff) this.set({ title: u.title });
+        if (typeof u.title !== "string") return;
+        if (this.skipTitle || HANDOFF_TITLE_RE.test(u.title)) this.skipTitle = false;
+        else this.set({ title: u.title });
         return;
     }
   }
@@ -288,8 +304,8 @@ export class Reducer {
   // session/new, session/load 的回包带 modes / models / configOptions; prompt 回包结束一轮
   private response(m: JsonRpc, at: number | undefined, seq: number): void {
     const r = obj(m.result);
-    if (this.fresh && (r.modes || r.models || Array.isArray(r.configOptions))) {
-      this.fresh = false;
+    if (this.swapPending && (r.modes || r.models || Array.isArray(r.configOptions))) {
+      this.swapPending = false;
       this.set({ modes: null, models: null, config: [] });
     }
     if (r.modes) this.set({ modes: r.modes as ModeState });

@@ -239,3 +239,16 @@
   - OMP 用这个免费模型回 `400 numes.ai: max_tokens is outside the allowed range`: OMP 请求带 `max_completion_tokens: 384000`, 来自本机 OMP 的 models.yml, 与网页无关 (主人 22:01 的 OMP 会话也是这个错)。
 - 新会话页 "发送后不跳转" 在 dev 真探针上复现不了 (两种 Agent 都 2 秒内跳进去), 推断主人看到的 "回到首页" 是换 Agent 时旧逻辑跳的新会话页。
 - 验证: typecheck 0; `npm test` 0; reduce.check 33 项通过; `node tools/e2e-agent-gui.mjs` 80 项通过; `BASE=origin/main npm run check:plugins` 0; `npm run build -w client/web` 0。
+
+### R9.1 盲审修正 (2026-11-29 22:45 起)
+独立盲审 (只读) 找出 4 个 P0 与若干 P1, 本轮修了:
+- 换 Agent 失败: 先记 `_hx/handoff_start`, 起不来时整套退回 (instance / acpSid / model / modes / models / caps), 状态回 closed, 记 `_hx/handoff_failed`; 网页按它把选项换回旧 Agent 的, 时间线写 "换到 X 没成功, 仍是 Y: 原因"。
+- 交接记录在带它的那条 prompt 成功回包后才清 (`handoffDone`), 发送失败下一条会再带。
+- 新 Agent 要登录: 不退回, 留进程等登录卡, 交接照样挂上。
+- 换 Agent 带上当前权限模式 (同 id 或同中文名), 新 Agent 没有同样的模式时提示 "已用它的默认模式"。
+- 普通恢复会话不再清配置 (只在 `_hx/handoff_start` 之后的第一份回包整套替换); 交接后只忽略新 Agent 起的第一个标题或含交接标记的标题; user_message_chunk 只在是刚发出的原话时跳过。
+- 常量: `STEER_METHOD`, `HANDOFF` 提到 `agentgui/constants.ts` 与 `tools/probe-agent-const.mjs`。
+- 本机 OMP: 喜鹊网关上这个免费模型的输出上限实测 131072 能过, 163840 以上 400; 把 `~/.omp/agent/models.yml` 里它的 maxTokens 从 384000 改成 131072 (备份 models.yml.bak-oa3)。改后 OMP 能正常回答。
+- 真机复测 (dev 真探针, 免费模型, /tmp 一次性仓库): Claude Code -> OMP 与 Claude Code -> Codex 各一次, 地址不变, 出交接行, 新 Agent 答出暗号 "橙子", 交接记录没漏到界面。
+- 未修 (记入 #126 清单): 排队跨设备 (#193 原要求), 编辑排队丢附件, 换回旧 Agent 不复用它的原生会话, 交接记录不剔除取消 / 出错的轮次, `loginShellPath` 同步执行, 手机分支残留与原生 button。
+- 上一提交 e31105a 标题 85 字超过 commit-lint 的 72 字上限 (推送后报告, 无法改写), 之后的标题控制在 72 字内。

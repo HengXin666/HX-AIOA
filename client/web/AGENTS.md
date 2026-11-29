@@ -18,8 +18,12 @@
 - 探针转发客户端消息时, `session/` 与 `_session/` 开头的方法都把 sessionId 换成真实的 ACP 会话。
 - Agent 没发 ACP `plan` 更新、只用待办类工具 (`rawInput.todos` / `rawInput.plan` 数组) 时, `toAgent.ts` 把它渲染成计划卡; 计划模式提交的方案 (`rawInput.plan` 是 markdown) 当正文显示。
 - 会话中途换模型 / 强度 / 权限模式要在时间线留一行 (`reduce.ts` 的 note); 轮结束后才记的这类行单独成一条系统消息, 不折进 "思考过程"。探针自己发的初始设置 (请求 id 以 `h` 开头) 不算切换。
-- 会话中途换 Agent 不开新会话 (对齐 t3code 的 provider 交接): 网页调 hx `session/switch`, 探针 (`tools/probe-agent-handoff.mjs`) 在同一会话、同一日志里起新 Agent, 记一条 `_hx/handoff`, 下一条消息前加一块 `_meta.hxHandoff` 的对话记录。这块不显示, 不算用户原话 (去重, 标题都跳过它)。旧探针没有这个方法时才退回开新会话。
+- 会话中途换 Agent 不开新会话 (对齐 t3code 的 provider 交接): 网页调 hx `session/switch`, 探针 (`tools/probe-agent-handoff.mjs`) 在同一会话、同一日志里起新 Agent, 先记 `_hx/handoff_start`, 成功记 `_hx/handoff`, 失败整套退回并记 `_hx/handoff_failed` (网页据此换回旧选项); 下一条消息前加一块 `_meta.hxHandoff` 的对话记录, 那条消息成功回包后才清。权限模式按同 id 或同中文名带过去。标记名常量在 `agentgui/constants.ts` 的 `HANDOFF` 与 `tools/probe-agent-const.mjs`, 两边同值。这块不显示, 不算用户原话 (去重, 标题都跳过它)。旧探针没有这个方法时才退回开新会话。
 - 真机联调用 `tools/dev-agent-real.mjs` (数据放临时目录, 不动正在跑的探针) 加 web dev `?agmock&agpair=<配对地址>`。测试只用主人指定的免费模型, 工作目录用 `/tmp` 下的一次性仓库, 不碰有用的工作区。
+
+## 提交
+
+- 提交标题不超过 72 个字符 (commit-lint 检查, 推送后才报)。
 
 ## 验证
 

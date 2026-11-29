@@ -144,3 +144,8 @@ export const MODE_ZH: Record<string, { name: string; description: string }> = {
 };
 export const modeZh = (value: string, name?: string) => MODE_ZH[`${value}:${name ?? ""}`] ?? MODE_ZH[value];
 export const TXT_MODE = "模式";
+// ACP 扩展: 运行中不打断地插话
+export const STEER_METHOD = "_session/steering";
+// 会话中途换 Agent: 探针记进日志的标记 (与 tools/probe-agent-const.mjs 的 HANDOFF 同值), 交接块的 _meta 键
+export const HANDOFF = { start: "_hx/handoff_start", done: "_hx/handoff", failed: "_hx/handoff_failed", meta: "hxHandoff" } as const;
+export const isHandoffBlock = (b: unknown): boolean => Boolean((b as { _meta?: Record<string, unknown> } | null)?._meta?.[HANDOFF.meta]);

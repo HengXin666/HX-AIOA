@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { STORAGE_AG_QUEUE, STEER_TIMEOUT_MS } from "./constants";
+import { STEER_METHOD, STORAGE_AG_QUEUE, STEER_TIMEOUT_MS } from "./constants";
 import type { HostConn } from "./conn";
 import type { ContentBlock, SessionInfo } from "./types";
 
@@ -7,7 +7,7 @@ import type { ContentBlock, SessionInfo } from "./types";
 // - 按 主机/会话 存在本机, 切会话或刷新不丢
 // - "插话": Agent 在 initialize 里声明 _meta.steering.supported 时走 ACP 扩展 _session/steering, 不打断这一轮直接注入;
 //   不支持时退回 "打断这一轮, 它排第一个先发"
-export const STEER_METHOD = "_session/steering";
+export { STEER_METHOD };
 type Store = Record<string, ContentBlock[][]>;
 
 function load(): Store {
