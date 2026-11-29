@@ -90,6 +90,24 @@ class TodoStore {
     return this.save({ ...this.draftOf(t), state }, false);
   }
 
+  /** 按群与 id 取最新的一份 (同步回来后用)。 */
+  find(channel: string, id: string): Todo | undefined {
+    return this.list.find((x) => x.channel === channel && x.id === id);
+  }
+
+  /** 周期待办撤销上次完成: due 退回 prevDue, runs 减一, 去掉 prevDue 与 lastDone (服务端不会再推期)。 */
+  async undoRoll(t: Todo): Promise<void> {
+    const rowId = `${t.channel}:${t.id}`;
+    const cur = this.rows.get(rowId);
+    const old = cur?.body as TodoBody | undefined;
+    if (!cur || !old?.prevDue) return;
+    const { prevDue, lastDone: _l, doneAt: _d, ...rest } = old;
+    const body: TodoBody = { ...rest, due: prevDue, state: "open", runs: Math.max(0, (old.runs ?? 1) - 1) };
+    this.rows.set(rowId, { ...cur, updated: Date.now(), body });
+    this.rebuild();
+    await this.write(() => api(itemPath(rowId), { method: "PUT", body: JSON.stringify({ ver: cur.ver, body }) }));
+  }
+
   async remove(t: Todo): Promise<void> {
     const rowId = `${t.channel}:${t.id}`;
     const cur = this.rows.get(rowId);

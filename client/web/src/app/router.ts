@@ -2,7 +2,8 @@ import { useSyncExternalStore } from "react";
 
 // hash 路由: 每次导航都是 "/" 这一个静态文件, 不进 Worker。格式 #/<栏>/<段>/<段>, 段做 URI 编码
 // 栏与安卓底栏一致; 各栏自己解析后面的段 (子页), 页面 id 对照 docs/design/ui-spec/pages.json
-export const AREAS = ["overview", "chat", "agent", "res", "me"] as const;
+// space: 插件工作台 (#170), #/space/<id>
+export const AREAS = ["overview", "chat", "agent", "res", "me", "space"] as const;
 export type AreaId = (typeof AREAS)[number];
 export type Loc = { area: AreaId; path: string[] };
 

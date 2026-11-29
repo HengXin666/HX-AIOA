@@ -17,6 +17,7 @@ const PAGES: Record<AreaId, ComponentType<AreaProps>> = {
   agent: lazy(() => import("./agent")),
   res: lazy(() => import("./res")),
   me: lazy(() => import("./me")),
+  space: lazy(() => import("./space")),
 };
 const CommandPalette = lazy(() => import("./CommandPalette"));
 

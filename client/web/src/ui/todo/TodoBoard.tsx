@@ -1,37 +1,50 @@
-import { Card } from "@hx/ui/ui/card";
-import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Checkbox } from "@hx/ui/ui/checkbox";
-import { CalendarClock, Eye, EyeOff, GitBranch, Plus, RefreshCw, Star } from "lucide-react";
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { chats, titleOf } from "../../core/chats";
+import { Label } from "@hx/ui/ui/label";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@hx/ui/ui/popover";
+import { ListFilter, Plus, RefreshCw } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { TXT_LOADING } from "../../core/constants";
-import { newTodoId, todos, type Todo, type TodoDraft } from "../../core/todos";
-import { areaOf, areasOf, AXES, dueText, finished, homeGroup, PRIO_LABEL, progressOf, sections, type Axis } from "./model";
-import { TodoEdit } from "./TodoEdit";
+import { todos, type Todo } from "../../core/todos";
+import { useTodoDetail, useTodos } from "./actions";
+import { areaOf, areasOf, AXES, filtered, homeGroup, keep, NO_FILTER, NO_REPO, PRIO_LABEL, PRIOS, repoName, sections, type Axis, type Section, type TodoFilter } from "./model";
+import { TodoTreeRows, useNow } from "./TodoLine";
+import { uid } from "./tree";
+
+export { useTodos } from "./actions";
 
 const PREFS = "aioa.todo.board";
-type Prefs = { axis: Axis; star: boolean; done: boolean };
-const loadPrefs = (): Prefs => ({ axis: "state", star: false, done: false, ...(JSON.parse(localStorage.getItem(PREFS) ?? "{}") as Partial<Prefs>) });
-const PRIO_DOT = { 1: "destructive", 2: "info", 3: "muted" } as const;
+type Prefs = { axis: Axis; f: TodoFilter; all?: boolean };
+const prefsKey = (channel?: string) => `${PREFS}.${channel ?? "*"}`;
+function loadPrefs(channel?: string): Prefs {
+  try {
+    const p = JSON.parse(localStorage.getItem(prefsKey(channel)) ?? "{}") as Partial<Prefs>;
+    return { axis: p.axis ?? "state", f: { ...NO_FILTER, ...p.f }, all: p.all };
+  } catch {
+    return { axis: "state", f: NO_FILTER };
+  }
+}
+const toggleIn = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
-export const useTodos = () => {
-  useSyncExternalStore((fn) => todos.changed.on(fn), () => todos.version);
-  return todos.all();
-};
-
-// 待办看板 (对照安卓 todo/TodoBoard.kt, #152): 看板 / 分区 / 截止 / 仓库, 只看重点, 默认藏已完成; channel 不传时看全部群
-export function TodoBoard({ channel }: { channel?: string }) {
+/**
+ * 待办看板 (对照安卓 todo/TodoBoard.kt, #152): 看板 (按状态分列) 与 分区 / 截止 / 日期 / 仓库 四种列表, 父子树可折叠,
+ * 父项显示全部子孙进度, 默认藏已完成; channel 不传时看全部群, 群里可在 本群 / 全部 间切换。筛选按群记住。
+ */
+export function TodoBoard({ channel, onJump }: { channel?: string; onJump?: (channel: string, seq: number) => void }) {
   const all = useTodos();
-  const [p, setP] = useState(loadPrefs);
-  const [edit, setEdit] = useState<{ d: TodoDraft; fresh: boolean } | null>(null);
-  useEffect(() => localStorage.setItem(PREFS, JSON.stringify(p)), [p]);
-  const rows = all.filter((t) => (!channel || t.channel === channel) && (p.done || !finished(t)) && (!p.star || t.star));
-  const secs = sections(rows, p.axis);
+  const now = useNow();
+  const [p, setP] = useState(() => loadPrefs(channel));
+  const [closed, setClosed] = useState<Set<string>>(new Set());
+  const [open, add, detail] = useTodoDetail(onJump);
+  useEffect(() => localStorage.setItem(prefsKey(channel), JSON.stringify(p)), [p, channel]);
+  const scope = channel && !p.all ? channel : undefined;
+  const mine = useMemo(() => all.filter((t) => !scope || t.channel === scope), [all, scope]);
+  const rows = mine.filter(keep(p.f));
+  const secs = sections(rows, p.axis, all, now);
   const kanban = p.axis === "state";
-  const areas = areasOf(all);
-  const add = () =>
-    setEdit({ fresh: true, d: { id: newTodoId(), channel: channel ?? homeGroup(all), title: "", state: "open", prio: 2 } });
+  const toggle = (k: string) => setClosed((s) => (s.has(k) ? new Set([...s].filter((x) => x !== k)) : new Set([...s, k])));
+  const opts = { showGroup: !scope, showRepo: p.axis !== "repo", showArea: p.axis !== "area" && p.axis !== "due" };
+  const setF = (f: Partial<TodoFilter>) => setP({ ...p, f: { ...p.f, ...f } });
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -42,19 +55,23 @@ export function TodoBoard({ channel }: { channel?: string }) {
           </Button>
         ))}
         <span className="mx-1 h-4 w-px bg-border" />
-        <Button size="xs" variant={p.star ? "secondary" : "ghost"} onClick={() => setP({ ...p, star: !p.star })}>
-          <Star />
-          重点
-        </Button>
-        <Button size="xs" variant="ghost" onClick={() => setP({ ...p, done: !p.done })}>
-          {p.done ? <EyeOff /> : <Eye />}
-          {p.done ? "藏已完成" : "看已完成"}
-        </Button>
+        {channel && (
+          <>
+            <Button size="xs" variant={p.all ? "ghost" : "secondary"} onClick={() => setP({ ...p, all: false })}>
+              本群
+            </Button>
+            <Button size="xs" variant={p.all ? "secondary" : "ghost"} onClick={() => setP({ ...p, all: true })}>
+              全部
+            </Button>
+            <span className="mx-1 h-4 w-px bg-border" />
+          </>
+        )}
+        <Filters f={p.f} rows={mine} set={setF} />
         <span className="ml-auto flex gap-1">
           <Button size="icon-xs" variant="ghost" aria-label="刷新" onClick={() => void todos.pull()}>
             <RefreshCw />
           </Button>
-          <Button size="xs" onClick={add}>
+          <Button size="xs" onClick={() => add(scope ?? channel ?? homeGroup(all))}>
             <Plus />
             新建
           </Button>
@@ -62,72 +79,108 @@ export function TodoBoard({ channel }: { channel?: string }) {
       </div>
       {todos.error && <p className="px-3 text-sm text-destructive">{todos.error}</p>}
       {!todos.loaded && <p className="px-3 text-sm text-muted-foreground">{TXT_LOADING}</p>}
-      {todos.loaded && !secs.length && <p className="p-10 text-center text-sm text-muted-foreground">{all.length ? "筛选后没有待办" : "还没有待办, 点新建, 或在群里丢个想法"}</p>}
-      <div className={`min-h-0 flex-1 overflow-auto px-3 pb-6 ${kanban ? "flex gap-3" : "flex flex-col gap-3"}`}>
-        {secs.map((s) => (
-          <section key={s.key} className={`flex flex-col gap-2 rounded-xl bg-muted/40 p-2 ${kanban ? "w-72 shrink-0 self-start" : ""}`}>
-            <h3 className="flex items-center gap-2 px-1 text-sm font-semibold text-foreground">
-              {s.title}
-              <span className="text-xs font-normal text-muted-foreground">{s.items.length}</span>
-            </h3>
-            <div className={kanban ? "flex flex-col gap-2" : "grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(280px,1fr))]"}>
-              {s.items.map((t) => (
-                <TodoCard key={`${t.channel}:${t.id}`} t={t} all={all} showGroup={!channel} onOpen={() => setEdit({ fresh: false, d: todos.draftOf(t) })} />
-              ))}
-            </div>
-          </section>
-        ))}
-      </div>
-      {edit && <TodoEdit draft={edit.d} fresh={edit.fresh} areas={areas} onClose={() => setEdit(null)} />}
+      {todos.loaded && !rows.length && <p className="p-10 text-center text-sm text-muted-foreground">{mine.length ? "筛选后没有待办" : "还没有待办, 点新建, 或在群里丢个想法"}</p>}
+      {rows.length > 0 && (
+        <div className={`min-h-0 flex-1 overflow-auto px-3 pb-6 ${kanban ? "flex items-start gap-3" : "flex flex-col gap-3"}`}>
+          {secs.map((s) => (
+            <SectionView key={s.key} s={s} kanban={kanban} closed={closed} toggle={toggle} open={open} opts={opts} now={now} />
+          ))}
+        </div>
+      )}
+      {detail}
     </div>
   );
 }
 
-export function TodoCard({ t, all, showGroup, onOpen }: { t: Todo; all: Todo[]; showGroup: boolean; onOpen: () => void }) {
-  const done = finished(t);
-  const prog = progressOf(t, all);
-  const parent = t.parent ? all.find((x) => x.channel === t.channel && x.id === t.parent) : undefined;
-  const overdue = !done && t.due !== undefined && t.due < Date.now();
-  const group = chats.meta(t.channel);
+const COLUMN_TINT: Record<string, string> = { open: "bg-muted/40", doing: "bg-info/10", hold: "bg-warning/10", done: "bg-success/10" };
+
+function SectionView({ s, kanban, closed, toggle, open, opts, now }: { s: Section; kanban: boolean; closed: Set<string>; toggle: (k: string) => void; open: (t: Todo) => void; opts: Parameters<typeof TodoTreeRows>[0]["opts"]; now: number }) {
   return (
-    <Card className="group flex-row items-start gap-2 rounded-lg p-2.5 shadow-xs transition-colors hover:border-ring/50">
-      <Checkbox className="mt-0.5" checked={done} aria-label={done ? "标为未完成" : "完成"} onCheckedChange={(v) => void todos.setState(t, v ? "done" : "open")} />
-      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 flex-col gap-1 text-left">
-        {parent && <span className="truncate text-xs text-muted-foreground">↳ {parent.title}</span>}
-        <span className={`text-sm break-words ${done ? "text-muted-foreground line-through" : "text-foreground"}`}>
-          {t.star && <Star className="mr-1 inline size-3.5 fill-current text-warning" />}
-          {t.title}
-        </span>
-        {t.note && <span className="line-clamp-2 text-xs text-muted-foreground">{t.note}</span>}
-        <span className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground [&_svg]:size-3">
-          {t.prio !== 2 && (
-            <Badge variant="outline" dot={PRIO_DOT[t.prio]}>
-              {PRIO_LABEL[t.prio]}
-            </Badge>
-          )}
-          {t.due !== undefined && (
-            <span className={`flex items-center gap-0.5 ${overdue ? "text-destructive" : ""}`}>
-              <CalendarClock />
-              {dueText(t.due)}
-            </span>
-          )}
-          {t.repo && (
-            <span className="flex items-center gap-0.5">
-              <GitBranch />
-              {t.repo.split("/")[1]}
-              {t.issue ? `#${t.issue}` : ""}
-              {t.gh?.state === "closed" ? " 已关" : ""}
-            </span>
-          )}
-          {prog && (
-            <span>
-              {prog[0]}/{prog[1]}
-            </span>
-          )}
-          <span>{areaOf(t)}</span>
-          {showGroup && group && <span className="truncate">· {titleOf(group)}</span>}
-        </span>
-      </button>
-    </Card>
+    <section className={`flex flex-col gap-1 rounded-xl p-2 ${kanban ? `w-80 shrink-0 ${COLUMN_TINT[s.state ?? "open"]}` : "bg-muted/40"}`}>
+      <h3 className="flex items-baseline gap-2 px-1 pb-1 text-sm font-semibold text-foreground">
+        {s.title}
+        <span className="text-xs font-normal text-muted-foreground">{s.sub}</span>
+      </h3>
+      {s.groups.map((g) => (
+        <div key={g.key} className="flex flex-col">
+          {g.title && <h4 className="px-1.5 pt-1 text-xs font-medium text-muted-foreground">{g.title}</h4>}
+          {g.nodes.map((n) => (
+            <TodoTreeRows key={uid(n.t)} n={n} closed={closed} toggle={toggle} open={open} opts={opts} now={now} />
+          ))}
+        </div>
+      ))}
+      {kanban && !s.groups.some((g) => g.nodes.length) && <p className="px-1.5 py-3 text-xs text-muted-foreground">没有</p>}
+    </section>
+  );
+}
+
+/** 筛选: 仓库多选, 分区多选, 优先级, 只看重点, 只看有 issue, 显示已完成。改了立即生效并记住。 */
+function Filters({ f, rows, set }: { f: TodoFilter; rows: Todo[]; set: (f: Partial<TodoFilter>) => void }) {
+  const repos = [...new Set(rows.map((t) => t.repo ?? NO_REPO))].sort();
+  const areas = [...new Set([...areasOf(rows), ...rows.map(areaOf)])];
+  const on = filtered(f);
+  const Check = ({ checked, onChange, children }: { checked: boolean; onChange: () => void; children: React.ReactNode }) => (
+    <Label className="flex items-center gap-2 text-sm font-normal text-foreground">
+      <Checkbox checked={checked} onCheckedChange={onChange} />
+      {children}
+    </Label>
+  );
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button size="xs" variant={on ? "secondary" : "ghost"}>
+          <ListFilter />
+          筛选{on ? " ·" : ""}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="flex w-72 flex-col gap-3">
+        <PopoverTitle>筛选</PopoverTitle>
+        <div className="flex flex-col gap-1.5">
+          <Check checked={f.done} onChange={() => set({ done: !f.done })}>
+            显示已完成
+          </Check>
+          <Check checked={f.star} onChange={() => set({ star: !f.star })}>
+            只看重点
+          </Check>
+          <Check checked={f.issue} onChange={() => set({ issue: !f.issue })}>
+            只看关联了 issue 的
+          </Check>
+        </div>
+        <div className="flex flex-wrap gap-1">
+          {PRIOS.map((x) => (
+            <Button key={x} size="xs" variant={f.prios.includes(x) ? "secondary" : "ghost"} onClick={() => set({ prios: toggleIn(f.prios, x) })}>
+              {PRIO_LABEL[x]}
+            </Button>
+          ))}
+        </div>
+        <div className="flex flex-col gap-1">
+          <span className="text-xs text-muted-foreground">分区 (不选为全部)</span>
+          <div className="flex flex-wrap gap-1">
+            {areas.map((a) => (
+              <Button key={a} size="xs" variant={f.areas.includes(a) ? "secondary" : "ghost"} onClick={() => set({ areas: toggleIn(f.areas, a) })}>
+                {a}
+              </Button>
+            ))}
+          </div>
+        </div>
+        {repos.length > 1 && (
+          <div className="flex flex-col gap-1">
+            <span className="text-xs text-muted-foreground">仓库 (不选为全部)</span>
+            <div className="flex max-h-40 flex-col gap-1.5 overflow-y-auto">
+              {repos.map((r) => (
+                <Check key={r} checked={f.repos.includes(r)} onChange={() => set({ repos: toggleIn(f.repos, r) })}>
+                  {r === NO_REPO ? r : repoName(r)}
+                </Check>
+              ))}
+            </div>
+          </div>
+        )}
+        {on && (
+          <Button size="xs" variant="ghost" className="self-start" onClick={() => set({ ...NO_FILTER, done: f.done })}>
+            清除筛选
+          </Button>
+        )}
+      </PopoverContent>
+    </Popover>
   );
 }

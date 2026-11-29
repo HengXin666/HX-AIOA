@@ -36,6 +36,7 @@ import { UserAvatar } from "../UserAvatar";
 import { useNavIcons } from "../../core/home-tabs";
 import { IconPicker } from "./IconPicker";
 import { NavIcon } from "./NavIcon";
+import { SpacesNav } from "./SpacesNav";
 import { CountBadge, NAV, useNavCounts, useNavKeys, type NavItem } from "./nav";
 
 const RECENT = 6;
@@ -111,6 +112,7 @@ export function AppSidebar({ area }: { area: AreaId }) {
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
+        <SpacesNav />
         <Recent />
       </SidebarContent>
       {edit && (
@@ -328,7 +330,7 @@ export function TopBar({
 }) {
   const state = useLinkState();
   const online = state === "online";
-  const label = NAV.find((n) => n.area === area)?.label;
+  const label = NAV.find((n) => n.area === area)?.label ?? (area === "space" ? "插件" : undefined);
   // 栏可接管: 内容 portal 进槽, 搜索换成栏自己的面板, 自带连接状态时不再重复显示 Hub 状态
   const own = useTopBar();
   const slot = useCallback((el: HTMLDivElement | null) => topBar.set({ node: el }), []);
