@@ -50,8 +50,7 @@ import kotlinx.coroutines.launch
 
 // 一个 Agent 的对话 (对照 Web ui/cloudagent/Conversation.tsx): 当前会话或账号下的项目会话;
 // 页面开着用直连远端事件流 (逐字显示, 落定后重取), 直连不可用才按 3 秒经插件取 reply;
-// 离开页面的提醒是开关: 开了服务端才盯回复, 回完推到插件群 (App 关着也能收到)。
-private const val TXT_WATCHED = "已登记盯回复, 回完会推到插件群"
+// 离开页面的提醒是接入级开关: 开了服务端才把回复推到插件群 (App 关着也能收到)。
 private const val TXT_TIMEOUT = "等了太久, 回复好了会推到插件群"
 private const val BUBBLE_MAX = 560
 private const val TOOL_SUMMARY_LINES = 4
@@ -62,7 +61,10 @@ private const val PREFS = "cloud-agent"
 private const val KEY_WATCH = "watch"
 
 @Composable
-internal fun CloudAgentChat(api: CloudAgentApi, gateway: String, agent: CaAgent, stream: StreamState, evt: CaEvent?, modifier: Modifier = Modifier, onBack: () -> Unit) {
+internal fun CloudAgentChat(
+    api: CloudAgentApi, gateway: String, agent: CaAgent, stream: StreamState, evt: CaEvent?,
+    notify: Boolean?, onNotify: (Boolean) -> Unit, modifier: Modifier = Modifier, onBack: () -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var projects by remember(agent.id) { mutableStateOf<List<CaProject>>(emptyList()) }
@@ -72,9 +74,27 @@ internal fun CloudAgentChat(api: CloudAgentApi, gateway: String, agent: CaAgent,
     var wait by remember(agent.id) { mutableStateOf<Waiting?>(null) }
     var live by remember(agent.id) { mutableStateOf<Streaming?>(null) }
     val prefs = remember { context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE) }
-    var bg by remember { mutableStateOf(prefs.getBoolean(KEY_WATCH, false)) }
+    var bg by remember(agent.id) { mutableStateOf(notify ?: prefs.getBoolean(KEY_WATCH, false)) }
+    var bgBusy by remember(agent.id) { mutableStateOf(false) }
+    LaunchedEffect(notify) { notify?.let { bg = it } }
     val target = if (session == null) CaTarget(gateway, agent.id) else CaTarget(gateway, agent.id, agent.accountId, session)
     val toast = { t: String -> Toast.makeText(context, t, Toast.LENGTH_SHORT).show() }
+    fun toggleBg(v: Boolean) {
+        if (bgBusy || v == bg) return
+        val prev = bg
+        bg = v
+        bgBusy = true
+        scope.launch {
+            runCatching { api.setNotify(gateway, v) }.onSuccess {
+                prefs.edit().putBoolean(KEY_WATCH, v).apply()
+                onNotify(v)
+            }.onFailure { e ->
+                bg = prev
+                toast(e.message ?: "切换失败")
+            }
+            bgBusy = false
+        }
+    }
     suspend fun load() {
         runCatching { api.messages(target) }.onSuccess { list = it }.onFailure { list = list ?: emptyList(); toast(it.message ?: "加载失败") }
     }
@@ -109,8 +129,7 @@ internal fun CloudAgentChat(api: CloudAgentApi, gateway: String, agent: CaAgent,
         val local = CaMessage("local-${System.currentTimeMillis()}", true, body, emptyList(), System.currentTimeMillis())
         list = (list ?: emptyList()) + local
         scope.launch {
-            runCatching { api.send(target, body, bg) }.onSuccess { r ->
-                if (r.watched) toast(TXT_WATCHED)
+            runCatching { api.send(target, body) }.onSuccess { r ->
                 val t = if (r.accountId != null && r.projectId != null) target.copy(accountId = r.accountId, projectId = r.projectId) else target
                 if (r.messageId != null) wait = Waiting(r.messageId, t, System.currentTimeMillis()) else load()
             }.onFailure { e ->
@@ -154,7 +173,7 @@ internal fun CloudAgentChat(api: CloudAgentApi, gateway: String, agent: CaAgent,
                 HxoaLinkButton(agent.name) { p -> draft = if (draft.isBlank()) p else "$draft\n\n$p" }
                 Box(Modifier.weight(1f))
                 Text("后台提醒", c.textSecondary, 12)
-                FlatSwitch(bg) { v -> bg = v; prefs.edit().putBoolean(KEY_WATCH, v).apply() }
+                FlatSwitch(bg, enabled = !bgBusy) { v -> toggleBg(v) }
                 if (wait != null) HxButton("不等了", { wait = null }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm)
                 HxButton("发送", ::send, size = HxButtonSize.Sm, icon = "send", enabled = draft.isNotBlank() && wait == null)
             }

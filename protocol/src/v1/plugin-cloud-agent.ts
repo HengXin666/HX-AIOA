@@ -27,7 +27,11 @@ export const PATH_CLOUD_AGENT_AGENTS = `${PATH_CLOUD_AGENT_GATEWAY}/agents`;
 export const PATH_CLOUD_AGENT_AGENT = `${PATH_CLOUD_AGENT_AGENTS}/{agentId}`;
 export const PATH_CLOUD_AGENT_MESSAGES = `${PATH_CLOUD_AGENT_AGENT}/messages`;
 export const PATH_CLOUD_AGENT_REPLY = `${PATH_CLOUD_AGENT_AGENT}/reply`;
-// 盯回复 (实时提醒): 发送时默认登记, 服务端用插件闹钟按退避轮询, 回完往插件群发一条 (走现有推送); ?watch=0 不盯
+// 后台提醒 (Webhook): 开关与公开回调地址; 回调只收这一种事件
+export const PATH_CLOUD_AGENT_NOTIFY = `${PATH_CLOUD_AGENT_GATEWAY}/notify`;
+export const PATH_CLOUD_AGENT_HOOK = `${PATH_CLOUD_AGENT}/hook/{id}`;
+export const CLOUD_AGENT_HOOK_EVENT = "message.completed";
+// 盯回复 (旧接口): ?watch=1 只保留兼容, 服务端不再排插件闹钟; 新流程由云端的 Webhook 回调驱动
 export const PATH_CLOUD_AGENT_WATCHES = `${API_V1}/cloud-agent/watches`;
 export const PATH_CLOUD_AGENT_WATCH = `${PATH_CLOUD_AGENT_WATCHES}/{watchId}`;
 export const QUERY_CLOUD_AGENT_WATCH = "watch";
@@ -48,8 +52,17 @@ export type CloudAgentGateway = {
   at: number;
   health?: { version?: string };
   error?: string;
+  notify?: CloudAgentNotify;
 };
 export type CloudAgentGatewayInput = { name: string; base: string; token: string };
+
+// 后台提醒的开关状态: id 是云端 webhook 的 id, lastStatus 是最近一次事件的 status
+export type CloudAgentNotify = {
+  enabled: boolean;
+  id?: string;
+  lastDeliveryAt?: number;
+  lastStatus?: string;
+};
 
 export type CloudAgentAccount = { id: string; name: string; handle: string; status: string };
 export type CloudAgentGroup = { id: string; name: string; collapsed?: boolean };
@@ -179,6 +192,12 @@ export function parseCloudAgentGateway(raw: unknown): CloudAgentGatewayInput | s
   if (url.protocol !== "https:" && !(local && url.protocol === "http:")) return "base 必须是 https (本机调试可用 http://localhost 或 http://127.0.0.1)";
   if (url.username || url.password || url.search || url.hash) return "base 不能带账号, 参数或锚点";
   return { name, base: url.origin + url.pathname.replace(/\/+$/, ""), token };
+}
+
+export function parseCloudAgentNotify(raw: unknown): { enabled: boolean } | string {
+  if (!isObj(raw)) return NEED_OBJ;
+  if (typeof raw.enabled !== "boolean") return "enabled 必须是布尔值";
+  return { enabled: raw.enabled };
 }
 
 export function parseCloudAgentRename(raw: unknown): { name: string } | string {

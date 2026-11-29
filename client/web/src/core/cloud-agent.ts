@@ -5,6 +5,7 @@ import {
   PATH_CLOUD_AGENT_GATEWAYS,
   PATH_CLOUD_AGENT_HEALTH,
   PATH_CLOUD_AGENT_MESSAGES,
+  PATH_CLOUD_AGENT_NOTIFY,
   PATH_CLOUD_AGENT_PROJECT_MESSAGES,
   PATH_CLOUD_AGENT_PROJECTS,
   PATH_CLOUD_AGENT_QUOTA,
@@ -12,15 +13,15 @@ import {
   PATH_CLOUD_AGENT_WATCH,
   PATH_CLOUD_AGENT_WATCHES,
   PATH_CLOUD_AGENT_WORKSPACE,
-  QUERY_CLOUD_AGENT_WATCH,
   type CloudAgent,
   type CloudAgentAgentPatch,
   type CloudAgentDirect,
   type CloudAgentGateway,
   type CloudAgentGatewayInput,
+  type CloudAgentNotify,
   type CloudAgentProject,
   type CloudAgentReply,
-  type CloudAgentSentWatched,
+  type CloudAgentSent,
   type CloudAgentWatch,
   type CloudAgentWorkspace,
   type CloudMessage,
@@ -44,6 +45,8 @@ export const caGateways = async (health = false): Promise<CloudAgentGateway[]> =
 export const caAddGateway = (g: CloudAgentGatewayInput) => api<CloudAgentGateway>(PATH_CLOUD_AGENT_GATEWAYS, json("POST", g));
 export const caRenameGateway = (id: string, name: string) => api(fill(PATH_CLOUD_AGENT_GATEWAY, id), json("PATCH", { name }));
 export const caDropGateway = (id: string) => api(fill(PATH_CLOUD_AGENT_GATEWAY, id), json("DELETE"));
+// 后台提醒 (Webhook): 打开或关闭这条接入的云端回调
+export const caNotify = (id: string, enabled: boolean): Promise<CloudAgentNotify> => api<CloudAgentNotify>(fill(PATH_CLOUD_AGENT_NOTIFY, id), json("POST", { enabled }));
 // 直连远端事件流用的地址与令牌 (#187), 只放内存
 export const caDirect = (id: string) => api<CloudAgentDirect>(fill(PATH_CLOUD_AGENT_DIRECT, id));
 export const caHealth = (id: string) => api<{ ok: boolean; version?: string }>(fill(PATH_CLOUD_AGENT_HEALTH, id));
@@ -62,13 +65,12 @@ export async function caMessages(t: CloudTarget, limit?: number): Promise<CloudM
   return (await api<{ messages: CloudMessage[] }>(path)).messages ?? [];
 }
 
-/** 发消息; watch 为 true (后台提醒开着) 时服务端盯回复, 回完推到插件群。 */
-export function caSend(t: CloudTarget, text: string, watch = false): Promise<CloudAgentSentWatched> {
-  const q = watch ? `?${QUERY_CLOUD_AGENT_WATCH}=1` : "";
+/** 发消息; 回复由调用方拿 messageId 轮询 reply 接口。 */
+export function caSend(t: CloudTarget, text: string): Promise<CloudAgentSent> {
   if (t.accountId && t.projectId) {
-    return api<CloudAgentSentWatched>(fill(PATH_CLOUD_AGENT_PROJECT_MESSAGES, t.gateway, t.accountId, t.projectId) + q, json("POST", { text }));
+    return api<CloudAgentSent>(fill(PATH_CLOUD_AGENT_PROJECT_MESSAGES, t.gateway, t.accountId, t.projectId), json("POST", { text }));
   }
-  return api<CloudAgentSentWatched>(fill(PATH_CLOUD_AGENT_MESSAGES, t.gateway, t.agentId) + q, json("POST", { text }));
+  return api<CloudAgentSent>(fill(PATH_CLOUD_AGENT_MESSAGES, t.gateway, t.agentId), json("POST", { text }));
 }
 
 export const caReply = (t: CloudTarget, messageId: string) =>
