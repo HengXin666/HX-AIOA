@@ -34,7 +34,7 @@ test("放行与账号启用: 没放行不能开, 启用只影响本账号, 唤�
 
 test("撤销放行: 所有账号的启用, 注册, 订阅一起撤掉", () => {
   const { sql, k } = fresh();
-  k.put(row("a.x", { contributes: { commands: [{ id: "a.x.c" }] }, listens: ["b.y.ev"] }));
+  k.put(row("a.x", { contributes: { commands: [{ id: "a.x.c", title: "c", run: { send: "x" } }] }, listens: ["b.y.ev"] }));
   k.put(row("b.y", { emits: ["b.y.ev"] }));
   for (const u of [OWNER, BOB]) {
     k.setEnabled(u, "a.x", true);

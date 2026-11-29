@@ -17,6 +17,8 @@ export type PluginContext = {
   readonly core: () => Core;
   readonly fetch: typeof fetch;
   readonly table: (name: string) => string;
+  /** 这个账号在本插件 settings 扩展点上的取值 (已合并清单默认值)。 */
+  readonly settings: (uid: string) => Record<string, unknown>;
 };
 
 export type Job<S> = (svc: S, ctx: PluginContext) => Promise<unknown> | unknown;

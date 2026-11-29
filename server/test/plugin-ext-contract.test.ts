@@ -13,14 +13,20 @@ const B = "u-b";
 
 // pipeline 贡献默认写该扩展点允许的最后一个字段, 测试里按下标挑别的字段; 服务端执行的扩展点只有 server 插件能贡献
 const field = (point: string, i = -1) => pipeFields(point as Point).at(i)!;
+// 各扩展点必填的字段: pipeline 写一个字段, 命令要标题和 run, 设置要标题
+function defaults(point: string): Record<string, unknown> {
+  if (cardOf(point as Point) === "pipeline") return { writes: [field(point)] };
+  if (point === "commands") return { title: "t", run: { send: "x" } };
+  if (point === "settings") return { title: "t" };
+  return {};
+}
 function manifest(id: string, point: string, items: Record<string, unknown>[], server = isServerPoint(point as Point)) {
   const single = cardOf(point as Point) === "single";
-  const pipe = cardOf(point as Point) === "pipeline";
   return parseManifest({
     id, name: id, summary: "s", version: "1.0.0", readme: "README.md", prompt: "prompt.md", group: { title: id }, api: "2", engines: { aioa: "^2" },
     ...(single ? { permissions: [PERM_REPLACE] } : {}),
     ...(server ? { server: true } : {}),
-    contributes: { [point]: pipe ? items.map((c) => ({ writes: [field(point)], ...c })) : items },
+    contributes: { [point]: items.map((c) => ({ ...defaults(point), ...c })) },
   });
 }
 

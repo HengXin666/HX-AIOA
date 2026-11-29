@@ -4,6 +4,7 @@ import { OWNER, type ReqCtx, type Route, keyIdOf, route } from "./core";
 import { fail, json, readJson } from "./http";
 import { resolveSpaceData } from "./space-data";
 import { clientOfUrl, pushSpace, spaceFor } from "./plugins/client";
+import { warmWidgets } from "./plugins/widgets";
 
 const notFound = () => fail(404, ERR_NO_RESOURCE, CODE_NOT_FOUND);
 const idParam = (c: ReqCtx) => decodeURIComponent(c.params[0] ?? "");
@@ -21,7 +22,7 @@ async function putSpace(c: ReqCtx): Promise<Response> {
 }
 
 export const SPACE_ROUTES: Route[] = [
-  route(GET, PATH_SPACES, OWNER, async (c) => json({ spaces: (await c.core.spaces.list()).map((s) => spaceFor(c.core, s, clientOfUrl(c.url))).filter((s) => s !== null) })),
+  route(GET, PATH_SPACES, OWNER, async (c) => (await warmWidgets(c.core), json({ spaces: (await c.core.spaces.list()).map((s) => spaceFor(c.core, s, clientOfUrl(c.url))).filter((s) => s !== null) }))),
   route(POST, PATH_SPACES, "spaces:write", putSpace),
   route(DELETE, PATH_SPACE, OWNER, async (c) => {
     const id = idParam(c);

@@ -41,7 +41,12 @@ export class PluginHost<D extends Defs> {
     const shipped = this.defs[id]?.manifest?.permissions ?? [];
     const perms = () => [...shipped, ...(this.core().kernel.get(id)?.manifest.permissions ?? [])];
     const prefix = `p_${id.replace(TABLE_RE, "_")}_`;
-    c = { id, env: this.env, sql: this.sql, storage: this.storage, core: this.core, fetch: guardedFetch(id, perms), table: (n) => prefix + n };
+    const settings = (uid: string) => {
+      const core = this.core();
+      const decl = core.kernel.get(id)?.manifest.contributes?.settings ?? [];
+      return Object.fromEntries(core.psettings.items(uid, id, decl).map((i) => [i.id, i.value]));
+    };
+    c = { id, env: this.env, sql: this.sql, storage: this.storage, core: this.core, fetch: guardedFetch(id, perms), table: (n) => prefix + n, settings };
     this.ctxs.set(id, c);
     return c;
   }

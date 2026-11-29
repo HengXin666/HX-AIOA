@@ -16,6 +16,7 @@ import {
   isL2a,
   isPluginId,
   resolvePluginId,
+  type ExtPoint,
   type PluginAllowInput,
   type PluginAllowView,
   type PluginContribView,
@@ -25,6 +26,7 @@ import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_PLUGIN_CONFLICT, CODE_FORBIDDEN, 
 import { ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, fail, json, readJson, pathParam } from "../http";
 import type { AllowRow } from "./allow-store";
+import { SETTINGS_ROUTES } from "./api-settings";
 import { ownedByDeploy, purgeL2a } from "./l2a";
 import { dropDev } from "./api-dev";
 import { teardown } from "./api";
@@ -40,13 +42,13 @@ const QUERY_FORCE = "force";
 
 const param = (c: ReqCtx, i: number) => pathParam(c.params, i);
 
-function pluginParam(c: ReqCtx): string {
+export function pluginParam(c: ReqCtx): string {
   const id = resolvePluginId(param(c, 0));
   if (!isPluginId(id)) throw new ApiFail(400, CODE_BAD_REQUEST, "插件 id 不合法");
   return id;
 }
 
-function acct(c: ReqCtx): string {
+export function acct(c: ReqCtx): string {
   const uid = acctOf(c.core, c.who);
   if (!uid || !(c.who.owner || c.who.member)) throw new ApiFail(403, CODE_FORBIDDEN, ERR_FORBIDDEN);
   return uid;
@@ -156,7 +158,7 @@ async function disable(c: ReqCtx): Promise<Response> {
   if (deps.length) return fail(409, `${deps.join(", ")} 依赖 ${id} 提供的服务, 请先停用它们 (或带 ?force=1 强制停用)`, CODE_NEEDS_DEPS);
   const changed = c.core.kernel.setEnabled(uid, id, false);
   if (uid === c.core.users.ownerId()) await teardown(c.core, id);
-  const purged = c.url.searchParams.get(QUERY_PURGE) === "1" ? c.core.pdata.purge(uid, id) + (await purgeL2a(c.core, uid, id)) : 0;
+  const purged = c.url.searchParams.get(QUERY_PURGE) === "1" ? c.core.pdata.purge(uid, id) + c.core.psettings.purge(uid, id) + (await purgeL2a(c.core, uid, id)) : 0;
   if (changed) pushPlugin(c.core, id, "disabled", { uid });
   return json({ ...view(c, uid), purged });
 }
@@ -171,18 +173,21 @@ async function choose(c: ReqCtx): Promise<Response> {
   return json(view(c, uid));
 }
 
+/** 这个账号在某扩展点上生效, 且请求方这个端能渲染的贡献 (#156): 插件不支持这个端, 或单项写了 clients 且不含这个端的不给; 服务端执行的扩展点照常。 */
+export function effective(c: ReqCtx, uid: string, point: ExtPoint) {
+  const ref = clientOfUrl(c.url);
+  const byClient = CLIENT_POINTS.includes(point);
+  return c.core.kernel
+    .contributions(uid, point)
+    .map((e) => ({ ...e.c, plugin: e.plugin, client: fitOf(c.core.kernel.get(e.plugin)?.manifest ?? {}, ref) }))
+    .filter((e) => !byClient || (e.client.level !== "unsupported" && (!e.clients || e.clients.includes(ref.kind))));
+}
+
 function contrib(c: ReqCtx): Response {
   const uid = acct(c);
   const point = param(c, 0);
   if (!isExtPoint(point)) return fail(404, ERR_NO_RESOURCE, CODE_NOT_FOUND);
-  // 客户端渲染的扩展点按端过滤 (#156): 插件不支持这个端, 或单项写了 clients 且不含这个端的不给; 服务端执行的扩展点照常
-  const ref = clientOfUrl(c.url);
-  const byClient = CLIENT_POINTS.includes(point);
-  const items = c.core.kernel
-    .contributions(uid, point)
-    .map((e) => ({ ...e.c, plugin: e.plugin, client: fitOf(c.core.kernel.get(e.plugin)?.manifest ?? {}, ref) }))
-    .filter((e) => !byClient || (e.client.level !== "unsupported" && (!e.clients || e.clients.includes(ref.kind))));
-  return json({ point, card: cardOf(point), items } satisfies PluginContribView);
+  return json({ point, card: cardOf(point), items: effective(c, uid, point) } satisfies PluginContribView);
 }
 
 export const ALLOW_ROUTES: Route[] = [
@@ -193,5 +198,6 @@ export const ALLOW_ROUTES: Route[] = [
   route(PUT, PATH_PLUGIN_ENABLED, ROOM, enable),
   route(DELETE, PATH_PLUGIN_ENABLED, ROOM, disable),
   route(PUT, PATH_PLUGIN_CHOICE, ROOM, choose),
+  ...SETTINGS_ROUTES,
 ];
 

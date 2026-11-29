@@ -143,6 +143,12 @@ object Constants {
     const val CLOUD_AGENT = "群 Agent"
     const val HARNESS = "agent harness"
     const val TODO_COLL = "items"
+    // 插件扩展点 (#176): 生效贡献与插件设置; 与 protocol plugin.ts / plugin-todo.ts 一致
+    const val PLUGIN_CONTRIB_PATH = "api/v1/plugin-contrib"
+    const val PLUGIN_SETTINGS_PATH = "api/v1/plugin-settings"
+    // 插件群 = 前缀 + 槽位 (改过 id 的插件沿用旧 id 的群, 见 protocol pluginChannel)
+    const val PLUGIN_CHANNEL_PREFIX = "plugin-"
+    val PLUGIN_SLOTS = mapOf(TODO_PLUGIN to "todo")
     // 群邀请链接: hxaioa://join?server=..&code=.., 与服务端 APP_SCHEME 一致
     const val APP_SCHEME = "hxaioa"
     const val JOIN_HOST = "join"

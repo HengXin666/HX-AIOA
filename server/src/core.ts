@@ -11,6 +11,7 @@ import type { PluginKernel } from "./plugins/kernel";
 import type { ServerPlugins } from "./plugins/registry";
 import type { PluginHost } from "./plugins/sdk/host";
 import type { PDataStore } from "./plugins/pdata";
+import type { PluginSettings } from "./plugins/settings";
 import type { KeyInfo, Scope, UserPublic } from "@hx-aioa/protocol";
 import type { AgentService } from "./agents";
 import type { AgentGui } from "./agent-gui";
@@ -56,6 +57,8 @@ export type Core = {
   // 插件内核 (白名单, 账号启用, 扩展点, 事件) 与插件通用数据
   kernel: PluginKernel;
   pdata: PDataStore;
+  // 插件设置 (settings 扩展点): 账号覆盖清单默认值
+  psettings: PluginSettings;
   mail: MailStore;
   // 译文缓存与每月计费字符
   tr: TranslateStore;

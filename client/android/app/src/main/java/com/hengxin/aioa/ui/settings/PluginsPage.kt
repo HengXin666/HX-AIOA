@@ -39,7 +39,7 @@ private val TILE = RoundedCornerShape(12.dp)
 
 /** 插件市场: 列表页; 点开一项进详情, 返回键回到列表。openGroup 用来安装后直接进群。 */
 @Composable
-fun PluginsPage(onBack: (() -> Unit)?, openGroup: (String) -> Unit) {
+fun PluginsPage(onBack: (() -> Unit)?, send: PluginSend = { _, _ -> false }, openGroup: (String) -> Unit) {
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     var sources by rememberSaveable { mutableStateOf(false) }
     // 安装 / 卸载后列表要重拉
@@ -47,7 +47,7 @@ fun PluginsPage(onBack: (() -> Unit)?, openGroup: (String) -> Unit) {
     val id = openId
     if (id != null) {
         BackHandler { openId = null }
-        PluginDetailPage(id, { openId = null }, { version++ }, openGroup)
+        PluginDetailPage(id, { openId = null }, { version++ }, openGroup, send)
         return
     }
     if (sources) {

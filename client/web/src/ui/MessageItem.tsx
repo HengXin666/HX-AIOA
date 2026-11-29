@@ -9,6 +9,7 @@ import { api, fill } from "../core/auth";
 import { mentionsMe, textOf, type Message } from "../core/chats";
 import { saveFile } from "../core/drive";
 import { favorite } from "../core/msg-actions";
+import { chatTimeAbsolute, fullTime } from "../core/plugin-ext";
 import { EXTERNAL } from "../core/constants";
 import type { Pending } from "../core/outbox";
 import { shortTime } from "./ChatList";
@@ -111,19 +112,19 @@ export const MessageItem = memo(function MessageItem({ m, mine, owner, act, sele
   );
   const at = menu && menu !== "btn" ? menu : null;
   const body = (
-    <div id={`m-${m.seq}`} onContextMenu={onContext} className={`aioa-rise group relative flex min-w-0 flex-1 gap-2 ${mine ? "flex-row-reverse" : ""} ${head ? "mt-2" : ""}`}>
+    <div id={`m-${m.seq}`} onContextMenu={onContext} className={`aioa-rise aioa-msg group relative flex min-w-0 flex-1 gap-2 ${mine ? "flex-row-reverse" : ""} ${head ? "mt-2" : ""}`}>
       <DropdownMenu open={at !== null} onOpenChange={(o) => !o && setMenu(null)}>
         <DropdownMenuTrigger asChild>
           <span aria-hidden className="pointer-events-none absolute size-px" style={{ left: at?.x ?? 0, top: at?.y ?? 0 }} />
         </DropdownMenuTrigger>
         {at && items}
       </DropdownMenu>
-      <div className="w-8 shrink-0">{head && <SenderAvatar m={m} mine={mine} face={face} name={name} />}</div>
+      <div className="aioa-msg-av w-8 shrink-0">{head && <SenderAvatar m={m} mine={mine} face={face} name={name} />}</div>
       <div className={`flex min-w-0 flex-1 flex-col gap-1 ${mine ? "items-end" : "items-start"}`}>
       {head && (
         <span className="text-xs text-muted-foreground">
           {mine ? "" : `${name} · `}
-          {shortTime(m.ts)}
+          {chatTimeAbsolute() ? fullTime(m.ts) : shortTime(m.ts)}
         </span>
       )}
       {m.reply && (
@@ -133,7 +134,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, owner, act, sele
       )}
       <div className={`flex max-w-[85%] items-end gap-1 ${mine ? "flex-row-reverse" : ""}`}>
         <div
-          className={`min-w-0 whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-sm ${mine ? "bg-primary text-primary-foreground" : "bg-muted text-foreground"} ${hit ? "ring-2 ring-brand" : ""}`}
+          className={`aioa-msg-bubble min-w-0 whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-sm ${mine ? "bg-primary text-primary-foreground" : "bg-muted text-foreground"} ${hit ? "ring-2 ring-brand" : ""}`}
         >
           {m.fwd && (
             <span className="mb-1 flex items-center gap-1 text-xs opacity-70">

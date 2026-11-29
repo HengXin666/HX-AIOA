@@ -45,6 +45,7 @@ export type ClientCaps = {
 };
 
 const SPACE_SINCE = 17;
+const WEB_EXT_SINCE = 183;
 export const CLIENT_CAPS: Record<ClientKind, ClientCaps> = {
   // 安卓: 工作台全部组件 android-17 (#16), todo 组件 android-85, 主题插件 android-125 (令牌与 kit/Tokens.kt 的 AioaColors 同名);
   // GitHub 接入的卡片与同步命令是手写页面, 跟插件启用走从 android-121 起; ui.webview 插槽还没做
@@ -71,5 +72,6 @@ export const CLIENT_CAPS: Record<ClientKind, ClientCaps> = {
   },
   // Web (React 版): 插件工作台页 web-163 (#167), todo 组件 (整页看板 / 精简列表) web-164 (#170, 截图见 docs/aegis/work/2026-11-29-170);
   // 其余组件接上后在这里登记, ui.webview 在 Web 上是沙箱 iframe
-  web: { known: 164, space: 163, items: { todo: 164 }, points: {}, perms: {}, native: {} },
+  // #176: 命令 (命令面板), 设置 (插件详情), 主题, 聊天呈现自 web-183 起; 带 panel 的 widgets 落成插件空间, 按工作台与组件类型算
+  web: { known: 182, space: 163, items: { todo: 164 }, points: { commands: WEB_EXT_SINCE, settings: WEB_EXT_SINCE, "core.theme.base": WEB_EXT_SINCE, "core.chat.renderer": WEB_EXT_SINCE }, perms: {}, native: {} },
 };

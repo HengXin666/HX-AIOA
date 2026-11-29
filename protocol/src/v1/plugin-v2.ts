@@ -1,5 +1,6 @@
 import type { ClientDecl, ClientKind } from "./client-caps";
 import { isRange } from "./semver";
+import { validateSpace, type Panel } from "./space";
 
 // 清单 v2 (定稿见 docs/design/plugin-arch.md): 只在 v1 字段上加, 不写 api 的旧清单按 "1" 理解
 export const PLUGIN_API_LEGACY = "1";
@@ -77,7 +78,38 @@ export type Contribution = {
   dark?: Record<string, string>;
   // 只在这些端渲染 (#156), 不写跟插件的 clients
   clients?: ClientKind[];
+  // commands: 图标 (lucide 名) 与点了做什么, 三选一; widgets: 一块工作台面板, 各端在总览的插件组件区渲染
+  icon?: string;
+  run?: CommandRun;
+  panel?: Panel;
+  // core.chat.renderer: 消息列表的呈现方式, 没写的沿用默认
+  density?: ChatDensity;
+  bubble?: ChatBubble;
+  avatar?: boolean;
+  time?: ChatTime;
 };
+
+// api: 用当前用户的凭证 POST 本服务端 /api/v1/ 下的接口; open: 打开 https 链接; send: 往插件群发一句话 (交给插件 Agent)
+export type CommandRun = { api: string } | { open: string } | { send: string };
+export const CHAT_DENSITY = ["compact", "cozy"] as const;
+export const CHAT_BUBBLE = ["flat", "filled"] as const;
+export const CHAT_TIME = ["relative", "absolute"] as const;
+export type ChatDensity = (typeof CHAT_DENSITY)[number];
+export type ChatBubble = (typeof CHAT_BUBBLE)[number];
+export type ChatTime = (typeof CHAT_TIME)[number];
+const API_PATH_RE = /^\/api\/v1\/[\w./{}:-]{1,200}$/;
+const MAX_SEND = 500;
+
+function commandRun(v: unknown): string | null {
+  if (!isObj(v)) return "commands 每项要写 run: {api} / {open} / {send} 之一";
+  if (Object.keys(v).length !== 1) return "run 只能写 api, open, send 其中一个";
+  if (typeof v.api === "string") return API_PATH_RE.test(v.api) && !v.api.includes("..") ? null : "run.api 只能是本服务端 /api/v1/ 下的路径";
+  if (typeof v.open === "string") return /^https:\/\/[^\s]{1,500}$/.test(v.open) ? null : "run.open 只能是 https 链接";
+  if (typeof v.send === "string") return v.send.trim() && v.send.length <= MAX_SEND ? null : `run.send 是 1 到 ${MAX_SEND} 字的一句话`;
+  return "run 只能写 api, open, send 其中一个";
+}
+
+const oneOf = (v: unknown, list: readonly string[]) => v === undefined || list.includes(v as string);
 
 // 主题插件能覆盖的颜色令牌, 与安卓 kit/Tokens.kt 的 AioaColors 字段一致
 export const THEME_TOKENS = ["background", "surface", "surfaceAlt", "border", "text", "textSecondary", "accent", "onAccent", "success", "warning", "danger"] as const;
@@ -173,6 +205,19 @@ function contribution(id: string, point: ExtPoint, c: unknown): string | null {
   if (c.writes !== undefined && !(c.writes as string[]).every((f) => allowed.includes(f))) return `${where}: writes 只能是 ${allowed.join(", ") || "(此扩展点不可写)"}`;
   if (point === THEME_POINT && !(palette(c.light) && palette(c.dark))) return `${where}: light / dark 只能写 ${THEME_TOKENS.join(", ")}, 值是 #RRGGBB 或 #RRGGBBAA`;
   if (cardOf(point) === "layered" && c.type !== undefined && !(FIELD_TYPES as readonly unknown[]).includes(c.type)) return `${where}: type 不合法`;
+  if (point === "settings" && (typeof c.title !== "string" || !c.title.trim())) return `${where}: 设置项要写 title`;
+  if (point === "commands") {
+    if (typeof c.title !== "string" || !c.title.trim()) return `${where}: 命令要写 title`;
+    const e = commandRun(c.run);
+    if (e) return `${where}: ${e}`;
+  }
+  if (point === "widgets" && c.panel !== undefined) {
+    const errs = validateSpace({ id: "w", title: "w", panels: [c.panel] });
+    if (errs.length) return `${where}: panel 不合法: ${errs[0]}`;
+  }
+  if (point === "core.chat.renderer" && !(oneOf(c.density, CHAT_DENSITY) && oneOf(c.bubble, CHAT_BUBBLE) && oneOf(c.time, CHAT_TIME) && (c.avatar === undefined || typeof c.avatar === "boolean"))) {
+    return `${where}: density 只能是 ${CHAT_DENSITY.join("/")}, bubble 只能是 ${CHAT_BUBBLE.join("/")}, time 只能是 ${CHAT_TIME.join("/")}, avatar 是布尔`;
+  }
   return null;
 }
 
