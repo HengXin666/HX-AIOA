@@ -1,0 +1,209 @@
+import { API_V1, MAX_ID_LENGTH } from "./constants";
+
+// 云 Agent 网关 (服务端插件): 把多台云 Agent 服务的开放接口收敛成一套通用协议。
+// 一台网关 = 名字 + 服务地址 + 访问令牌 (只存服务端); 上层不感知具体厂商与平台。
+export const CLOUD_AGENT_PLUGIN = "hengxin666.cloud-agent";
+export const CLOUD_AGENT_CODE = "cloud_agent";
+export const CLOUD_AGENT_MAX_GATEWAYS = 20;
+export const CLOUD_AGENT_TIMEOUT_MS = 20_000;
+export const CLOUD_AGENT_HEALTH_MS = 5_000;
+export const CLOUD_AGENT_MESSAGE_LIMIT = 50;
+export const CLOUD_AGENT_MAX_MESSAGE_LIMIT = 200;
+export const CLOUD_AGENT_MAX_TEXT = 32_000;
+// 调用方轮询回复的建议间隔: 回复不在 Hub 里等, 由调用方按 messageId 来取
+export const CLOUD_AGENT_POLL_MS = 3_000;
+const NAME_MAX = 40;
+const LABEL_MAX = 80;
+const LIST_MAX = 256;
+const TOKEN_MAX = 2048;
+
+export const PATH_CLOUD_AGENT = `${API_V1}/cloud-agent`;
+export const PATH_CLOUD_AGENT_GATEWAYS = `${PATH_CLOUD_AGENT}/gateways`;
+export const PATH_CLOUD_AGENT_GATEWAY = `${PATH_CLOUD_AGENT_GATEWAYS}/{id}`;
+export const PATH_CLOUD_AGENT_HEALTH = `${PATH_CLOUD_AGENT_GATEWAY}/health`;
+export const PATH_CLOUD_AGENT_WORKSPACE = `${PATH_CLOUD_AGENT_GATEWAY}/workspace`;
+export const PATH_CLOUD_AGENT_QUOTA = `${PATH_CLOUD_AGENT_GATEWAY}/quota`;
+export const PATH_CLOUD_AGENT_AGENTS = `${PATH_CLOUD_AGENT_GATEWAY}/agents`;
+export const PATH_CLOUD_AGENT_AGENT = `${PATH_CLOUD_AGENT_AGENTS}/{agentId}`;
+export const PATH_CLOUD_AGENT_MESSAGES = `${PATH_CLOUD_AGENT_AGENT}/messages`;
+export const PATH_CLOUD_AGENT_REPLY = `${PATH_CLOUD_AGENT_AGENT}/reply`;
+export const PATH_CLOUD_AGENT_GROUPS = `${PATH_CLOUD_AGENT_GATEWAY}/groups`;
+export const PATH_CLOUD_AGENT_GROUP = `${PATH_CLOUD_AGENT_GROUPS}/{groupId}`;
+export const PATH_CLOUD_AGENT_PROJECTS = `${PATH_CLOUD_AGENT_GATEWAY}/accounts/{accountId}/projects`;
+export const PATH_CLOUD_AGENT_PROJECT_MESSAGES = `${PATH_CLOUD_AGENT_PROJECTS}/{projectId}/messages`;
+
+// 一条接入; health 只在探测过 (?health=1 或 /health) 时出现, error 是没连上的原因
+export type CloudAgentGateway = {
+  id: string;
+  name: string;
+  base: string;
+  at: number;
+  health?: { version?: string };
+  error?: string;
+};
+export type CloudAgentGatewayInput = { name: string; base: string; token: string };
+
+export type CloudAgentAccount = { id: string; name: string; handle: string; status: string };
+export type CloudAgentGroup = { id: string; name: string; collapsed?: boolean };
+export type CloudAgent = {
+  id: string;
+  name: string;
+  groupId: string;
+  accountId: string;
+  sessionId?: string;
+  sessionTitle?: string;
+  status?: string;
+  pinned?: boolean;
+  lastActivityAt?: number;
+};
+
+export type CloudAgentWorkspace = {
+  groups: CloudAgentGroup[];
+  agents: CloudAgent[];
+  accounts: CloudAgentAccount[];
+  updatedAt?: number;
+};
+
+// 消息先归一成块, 客户端按块渲染; html 只在有工具调用 / 状态 / 错误时提供
+export type CloudMessageBlock =
+  | { type: "markdown"; text: string }
+  | { type: "tool"; name: string; status: "running" | "done" | "error"; summary?: string }
+  | { type: "status"; state: string; text?: string }
+  | { type: "error"; text: string };
+
+export type CloudMessage = {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  blocks: CloudMessageBlock[];
+  createdAt: number;
+  html?: string;
+};
+
+export type CloudQuotaMeter = {
+  id: string;
+  label: string;
+  used: number;
+  limit: number;
+  unit: "token" | "count" | "percent";
+  percent?: number;
+  resetAt?: number;
+};
+export type CloudQuotaAccount = { accountId: string; name?: string; meters: CloudQuotaMeter[]; error?: string };
+export type CloudQuotaReport = { accounts: CloudQuotaAccount[]; totals: CloudQuotaMeter[] };
+
+// 发送只等远端受理; 回复由调用方拿 messageId (与 accountId / projectId) 轮询 reply 接口
+export type CloudAgentSent = { accepted: true; agentId: string; messageId?: string; accountId?: string; projectId?: string };
+// pending: 还没找到这条消息对应的回复, 或回复还在生成 (有进行中的工具 / 状态块)
+export type CloudAgentReply = { messageId: string; pending: boolean; reply?: CloudMessage };
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
+const NEED_OBJ = "需要 JSON 对象";
+const BAD_NAME = `name 为 1 到 ${NAME_MAX} 字`;
+const BAD_LABEL = `name 为 1 到 ${LABEL_MAX} 字`;
+
+export const isCloudAgentId = (v: unknown): v is string => typeof v === "string" && /^[a-z0-9]{8,32}$/.test(v);
+// 远端的 Agent / 分组 / 账号 / 项目 / 消息 id 要拼进路径或查询, 只收这些字符
+export const CLOUD_AGENT_REF = /^[A-Za-z0-9._:-]{1,128}$/;
+export const isCloudAgentRef = (v: unknown): v is string => typeof v === "string" && CLOUD_AGENT_REF.test(v);
+
+/** 网关地址只收 https, 本机调试允许 http://localhost 与 http://127.0.0.1; 不带账号 / 参数 / 锚点, 保留路径前缀。 */
+export function parseCloudAgentGateway(raw: unknown): CloudAgentGatewayInput | string {
+  if (!isObj(raw)) return NEED_OBJ;
+  const name = text(raw.name);
+  const base = text(raw.base);
+  const token = text(raw.token);
+  if (!name || name.length > NAME_MAX) return BAD_NAME;
+  if (!token || token.length > TOKEN_MAX) return `token 不能为空且不超过 ${TOKEN_MAX} 字`;
+  let url: URL;
+  try {
+    url = new URL(base);
+  } catch {
+    return "base 不是合法地址";
+  }
+  const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
+  if (url.protocol !== "https:" && !(local && url.protocol === "http:")) return "base 必须是 https (本机调试可用 http://localhost 或 http://127.0.0.1)";
+  if (url.username || url.password || url.search || url.hash) return "base 不能带账号, 参数或锚点";
+  return { name, base: url.origin + url.pathname.replace(/\/+$/, ""), token };
+}
+
+export function parseCloudAgentRename(raw: unknown): { name: string } | string {
+  if (!isObj(raw)) return NEED_OBJ;
+  const name = text(raw.name);
+  if (!name || name.length > NAME_MAX) return BAD_NAME;
+  return { name };
+}
+
+/** 发消息: text 必填; projectId 可选, 指定发到哪个会话。 */
+export function parseCloudAgentText(raw: unknown): { text: string; projectId?: string } | string {
+  if (!isObj(raw)) return NEED_OBJ;
+  const value = typeof raw.text === "string" ? raw.text : "";
+  if (!value.trim()) return "text 不能为空";
+  if (value.length > CLOUD_AGENT_MAX_TEXT) return `text 不能超过 ${CLOUD_AGENT_MAX_TEXT} 字`;
+  if (raw.projectId === undefined) return { text: value };
+  if (!isCloudAgentRef(raw.projectId)) return "projectId 不合法";
+  return { text: value, projectId: raw.projectId };
+}
+
+export type CloudAgentAgentPatch = { name?: string; groupId?: string; pinned?: boolean };
+export type CloudAgentGroupPatch = { groups?: CloudAgentGroup[]; agents?: Array<{ id: string } & CloudAgentAgentPatch> };
+
+/** 单个 Agent 的改动; 批量与单个共用同一套上限。 */
+function agentPatch(raw: Record<string, unknown>): CloudAgentAgentPatch | string {
+  const out: CloudAgentAgentPatch = {};
+  if (raw.name !== undefined) {
+    const name = text(raw.name);
+    if (!name || name.length > LABEL_MAX) return BAD_LABEL;
+    out.name = name;
+  }
+  if (raw.groupId !== undefined) {
+    if (!isCloudAgentRef(text(raw.groupId))) return "groupId 不合法";
+    out.groupId = text(raw.groupId);
+  }
+  if (raw.pinned !== undefined) {
+    if (typeof raw.pinned !== "boolean") return "pinned 必须是布尔值";
+    out.pinned = raw.pinned;
+  }
+  return out;
+}
+
+export function parseCloudAgentWorkspacePatch(raw: unknown): CloudAgentGroupPatch | string {
+  if (!isObj(raw)) return NEED_OBJ;
+  const { groups, agents } = raw;
+  if (groups !== undefined && (!Array.isArray(groups) || groups.length > LIST_MAX)) return `groups 是数组且最多 ${LIST_MAX} 项`;
+  if (agents !== undefined && (!Array.isArray(agents) || agents.length > LIST_MAX)) return `agents 是数组且最多 ${LIST_MAX} 项`;
+  const out: CloudAgentGroupPatch = {};
+  if (Array.isArray(groups)) {
+    out.groups = groups.map((g) => (isObj(g) ? { id: text(g.id), name: text(g.name), ...(typeof g.collapsed === "boolean" ? { collapsed: g.collapsed } : {}) } : { id: "", name: "" }));
+    if (!out.groups.length) return "至少保留一个分组";
+    if (out.groups.some((g) => !g.id || g.id.length > MAX_ID_LENGTH || !g.name || g.name.length > LABEL_MAX)) return "groups 里的 id / name 不合法";
+  }
+  if (Array.isArray(agents)) {
+    const list: NonNullable<CloudAgentGroupPatch["agents"]> = [];
+    for (const a of agents) {
+      if (!isObj(a) || !isCloudAgentRef(text(a.id))) return "agents 里的 id 不合法";
+      const p = agentPatch(a);
+      if (typeof p === "string") return `agents: ${p}`;
+      list.push({ id: text(a.id), ...p });
+    }
+    out.agents = list;
+  }
+  if (!out.groups && !out.agents) return "groups 与 agents 至少要有一项";
+  return out;
+}
+
+export function parseCloudAgentGroup(raw: unknown): { name: string } | string {
+  if (!isObj(raw)) return NEED_OBJ;
+  const name = text(raw.name);
+  if (!name || name.length > LABEL_MAX) return BAD_LABEL;
+  return { name };
+}
+
+export function parseCloudAgentAgentPatch(raw: unknown): CloudAgentAgentPatch | string {
+  if (!isObj(raw)) return NEED_OBJ;
+  const out = agentPatch(raw);
+  if (typeof out === "string") return out;
+  if (Object.keys(out).length === 0) return "没有要改的字段";
+  return out;
+}

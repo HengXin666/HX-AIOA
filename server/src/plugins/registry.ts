@@ -1,4 +1,5 @@
-import { GH_PLUGIN_ID, GITHUB_PLUGIN, HXOA_PLUGIN, TODO_PLUGIN, type L2aPlugin } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_PLUGIN, GH_PLUGIN_ID, GITHUB_PLUGIN, HXOA_PLUGIN, TODO_PLUGIN, type L2aPlugin } from "@hx-aioa/protocol";
+import { cloudAgentPlugin } from "../cloud-agent/plugin";
 import { ghPlugin } from "../gh/plugin";
 import { githubPlugin } from "../github/plugin";
 import { hxoaPlugin } from "../hxoa/plugin";
@@ -14,6 +15,7 @@ export const SERVER_PLUGINS = {
   [GITHUB_PLUGIN]: githubPlugin,
   [GH_PLUGIN_ID]: ghPlugin,
   [HXOA_PLUGIN]: hxoaPlugin,
+  [CLOUD_AGENT_PLUGIN]: cloudAgentPlugin,
 } satisfies Record<L2aPlugin, ServerPluginDef<any>>;
 
 export type ServerPlugins = typeof SERVER_PLUGINS;
