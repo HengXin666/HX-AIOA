@@ -10,7 +10,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** 命令怎么执行 (三选一): 调本服务端接口, 外部浏览器打开, 往插件群发一句话。 */
+/** 命令怎么执行 (三选一): 经服务端代理调插件自己的接口, 外部浏览器打开, 往插件群发一句话。 */
 sealed interface CommandRun {
     data class Call(val path: String) : CommandRun
     data class Open(val url: String) : CommandRun
@@ -22,29 +22,15 @@ data class PluginCommand(val plugin: String, val id: String, val title: String, 
 
 private const val API_PREFIX = "api/"
 private const val KEY_RUN = "run"
-private const val HTTP = "http://"
 private const val HTTPS = "https://"
 
-/** run 的三种写法挑一种; 不认识或不安全的 (接口不在 api/ 下, 链接不是 http(s)) 返回 null。纯函数, 便于单测。 */
+/** run 的三种写法挑一种; 不认识或不安全的 (接口不在 api/ 下, 链接不是 https, 与服务端校验一致) 返回 null。纯函数, 便于单测。 */
 internal fun commandRun(api: String?, open: String?, send: String?): CommandRun? = when {
     api != null -> api.trim().trimStart('/').takeIf { it.startsWith(API_PREFIX) && ".." !in it }?.let { CommandRun.Call(it) }
-    open != null -> open.trim().takeIf { it.startsWith(HTTPS) || it.startsWith(HTTP) }?.let { CommandRun.Open(it) }
+    open != null -> open.trim().takeIf { it.startsWith(HTTPS) }?.let { CommandRun.Open(it) }
     send != null -> send.trim().ifEmpty { null }?.let { CommandRun.Send(it) }
     else -> null
 }
-
-/** "api/v1/x?a=1&b=2" -> 路径 "api/v1/x" 与查询参数。纯函数, 便于单测。 */
-internal fun splitApi(path: String): Pair<String, Map<String, String>> {
-    val i = path.indexOf('?')
-    if (i < 0) return path.trimEnd('/') to emptyMap()
-    val query = path.substring(i + 1).split('&').filter { it.isNotEmpty() }.associate { kv ->
-        val j = kv.indexOf('=')
-        if (j < 0) dec(kv) to "" else dec(kv.substring(0, j)) to dec(kv.substring(j + 1))
-    }
-    return path.substring(0, i).trimEnd('/') to query
-}
-
-private fun dec(s: String): String = runCatching { java.net.URLDecoder.decode(s, "UTF-8") }.getOrDefault(s)
 
 /** 插件的群: 装过就用安装记录里的, 否则按协议的规则算 (plugin- + 槽位)。 */
 fun pluginChannel(id: String): String = Constants.PLUGIN_CHANNEL_PREFIX + (Constants.PLUGIN_SLOTS[id] ?: id)
@@ -72,9 +58,9 @@ object PluginCommands {
             "已在浏览器打开"
         }
         is CommandRun.Send -> if (send(channel, r.text)) "已发到插件群: ${r.text}" else "没连上服务端, 没发出去"
+        // 不直接带凭证调 run.api: 请服务端代理, 它只放行这个插件自己的接口 (#176)
         is CommandRun.Call -> withContext(Dispatchers.IO) {
-            val (path, query) = splitApi(r.path)
-            val reply = Api.call(context, "POST", listOf(path), JSONObject(), query)
+            val reply = Api.call(context, "POST", listOf(Constants.PLUGIN_COMMAND_PATH, cmd.plugin, cmd.id), JSONObject())
             val body = reply.body
             if (body == null) "${cmd.title} 失败: ${reply.error}"
             else body.optText("message") ?: body.optText("msg") ?: "${cmd.title} 已完成"

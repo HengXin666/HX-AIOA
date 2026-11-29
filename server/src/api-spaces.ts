@@ -5,6 +5,7 @@ import { fail, json, readJson } from "./http";
 import { resolveSpaceData } from "./space-data";
 import { clientOfUrl, pushSpace, spaceFor } from "./plugins/client";
 import { warmWidgets } from "./plugins/widgets";
+import { RESERVED_SPACE_PREFIX } from "./spaces";
 
 const notFound = () => fail(404, ERR_NO_RESOURCE, CODE_NOT_FOUND);
 const idParam = (c: ReqCtx) => decodeURIComponent(c.params[0] ?? "");
@@ -13,6 +14,8 @@ const idParam = (c: ReqCtx) => decodeURIComponent(c.params[0] ?? "");
 async function putSpace(c: ReqCtx): Promise<Response> {
   const body = (await readJson(c.req)) as Record<string, unknown> | undefined;
   const raw = body && typeof body === "object" && "space" in body ? body.space : body;
+  // 插件组件空间 (widgets:) 只由服务端按插件启用状态落成, 主人与 Agent 都不能写
+  if (raw && typeof raw === "object" && String((raw as { id?: unknown }).id ?? "").startsWith(RESERVED_SPACE_PREFIX)) return fail(400, `${RESERVED_SPACE_PREFIX} 开头的工作台由插件组件生成, 不能手动写`);
   const origin = c.who.owner ? "manual" : `key:${keyIdOf(c.who)}`;
   // Agent 下发的空间不能抢顶部标签 (tab: "primary" 降为 auto, #139); 主人手动的照收
   const r = await c.core.spaces.put(c.who.owner ? raw : demoteTab(raw), origin);

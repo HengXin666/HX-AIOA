@@ -33,7 +33,7 @@ export const EXT_POINTS = {
   settings: { card: "layered", run: "data" },
   collections: { card: "multiple", run: "data", scoped: true },
   "push.route": { card: "pipeline", run: "server", fields: ["action", "channels", "reason"] },
-  "message.beforeSend": { card: "pipeline", run: "server", fields: ["data", "priority", "subject", "channel", "groupKey", "dedupeKey", "actions", "ttl"] },
+  "message.beforeSend": { card: "pipeline", run: "server", fields: ["data", "priority", "subject", "groupKey", "dedupeKey", "actions", "ttl"] },
   "core.theme.base": { card: "single", run: "client" },
   "core.chat.renderer": { card: "single", run: "client" },
   "core.push.transport": { card: "single", run: "server" },
@@ -78,7 +78,8 @@ export type Contribution = {
   dark?: Record<string, string>;
   // 只在这些端渲染 (#156), 不写跟插件的 clients
   clients?: ClientKind[];
-  // commands: 图标 (lucide 名) 与点了做什么, 三选一; widgets: 一块工作台面板, 各端在总览的插件组件区渲染
+  // commands: 图标 (lucide 名) 与点了做什么 (三选一; 不写 run 的是客户端手写的命令, 通用入口不列)
+  // widgets: 一块工作台面板, 主人启用后服务端落成插件自己的空间 widgets:<插件 id> (插件界面只进插件空间, 不进总览)
   icon?: string;
   run?: CommandRun;
   panel?: Panel;
@@ -89,7 +90,8 @@ export type Contribution = {
   time?: ChatTime;
 };
 
-// api: 用当前用户的凭证 POST 本服务端 /api/v1/ 下的接口; open: 打开 https 链接; send: 往插件群发一句话 (交给插件 Agent)
+// api: 经服务端代理 POST /plugin-command/{插件}/{命令} 执行, 只能落在这个插件自己的接口上 (服务端插件的路由, 或它自己的 pdata);
+// open: 打开 https 链接; send: 往插件群发一句话 (交给插件 Agent)
 export type CommandRun = { api: string } | { open: string } | { send: string };
 export const CHAT_DENSITY = ["compact", "cozy"] as const;
 export const CHAT_BUBBLE = ["flat", "filled"] as const;
@@ -97,11 +99,11 @@ export const CHAT_TIME = ["relative", "absolute"] as const;
 export type ChatDensity = (typeof CHAT_DENSITY)[number];
 export type ChatBubble = (typeof CHAT_BUBBLE)[number];
 export type ChatTime = (typeof CHAT_TIME)[number];
-const API_PATH_RE = /^\/api\/v1\/[\w./{}:-]{1,200}$/;
+const API_PATH_RE = /^\/api\/v1\/[\w./:-]{1,200}$/;
 const MAX_SEND = 500;
 
 function commandRun(v: unknown): string | null {
-  if (!isObj(v)) return "commands 每项要写 run: {api} / {open} / {send} 之一";
+  if (!isObj(v)) return "run 要写成 {api} / {open} / {send} 之一";
   if (Object.keys(v).length !== 1) return "run 只能写 api, open, send 其中一个";
   if (typeof v.api === "string") return API_PATH_RE.test(v.api) && !v.api.includes("..") ? null : "run.api 只能是本服务端 /api/v1/ 下的路径";
   if (typeof v.open === "string") return /^https:\/\/[^\s]{1,500}$/.test(v.open) ? null : "run.open 只能是 https 链接";
@@ -208,7 +210,7 @@ function contribution(id: string, point: ExtPoint, c: unknown): string | null {
   if (point === "settings" && (typeof c.title !== "string" || !c.title.trim())) return `${where}: 设置项要写 title`;
   if (point === "commands") {
     if (typeof c.title !== "string" || !c.title.trim()) return `${where}: 命令要写 title`;
-    const e = commandRun(c.run);
+    const e = c.run === undefined ? null : commandRun(c.run);
     if (e) return `${where}: ${e}`;
   }
   if (point === "widgets" && c.panel !== undefined) {

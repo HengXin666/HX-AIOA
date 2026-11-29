@@ -372,5 +372,5 @@ export class Market {
 /** 私有源用主人的 GitHub 授权读; 经服务表找 service:gh.issues 的提供者, 内核不点名具体插件。 */
 export function marketToken(core: Core): Promise<string> {
   const gh = core.l2a.service<{ token(): Promise<string> }>(core.users.ownerId(), GH_SERVICE);
-  return gh ? gh.token() : Promise.reject(new ApiFail(409, CODE_BAD_REQUEST, "私有源要用 GitHub 授权读取, 请先启用 GitHub 授权插件"));
+  return gh ? gh.token() : Promise.reject(new ApiFail(409, CODE_CONFLICT, "私有源要用 GitHub 授权读取, 请先启用 GitHub 授权插件"));
 }

@@ -31,11 +31,12 @@ const m = (point: string, c: Record<string, unknown>) =>
 const bad = (point: string, c: Record<string, unknown>, re: RegExp) => assert.match(String(m(point, c)), re);
 const good = (point: string, c: Record<string, unknown>) => assert.equal(typeof m(point, c), "object", String(m(point, c)));
 
-test("命令: run 三选一; api 只能是本服务端 /api/v1/ 下, open 只能是 https", () => {
+test("命令: run 三选一 (不写是客户端手写命令); api 只能是本服务端 /api/v1/ 下, open 只能是 https", () => {
   good("commands", { run: { api: "/api/v1/github/sync" } });
   good("commands", { run: { open: "https://example.com/x" } });
   good("commands", { run: { send: "整理一下" } });
-  bad("commands", {}, /run/);
+  good("commands", {});
+  bad("commands", { run: "x" }, /run 要写成/);
   bad("commands", { run: { api: "https://evil.com/x" } }, /api\/v1/);
   bad("commands", { run: { api: "/api/v1/../admin" } }, /api\/v1/);
   bad("commands", { run: { open: "javascript:alert(1)" } }, /https/);

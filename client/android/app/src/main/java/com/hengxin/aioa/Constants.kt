@@ -146,6 +146,7 @@ object Constants {
     // 插件扩展点 (#176): 生效贡献与插件设置; 与 protocol plugin.ts / plugin-todo.ts 一致
     const val PLUGIN_CONTRIB_PATH = "api/v1/plugin-contrib"
     const val PLUGIN_SETTINGS_PATH = "api/v1/plugin-settings"
+    const val PLUGIN_COMMAND_PATH = "api/v1/plugin-command"
     // 插件群 = 前缀 + 槽位 (改过 id 的插件沿用旧 id 的群, 见 protocol pluginChannel)
     const val PLUGIN_CHANNEL_PREFIX = "plugin-"
     val PLUGIN_SLOTS = mapOf(TODO_PLUGIN to "todo")

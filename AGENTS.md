@@ -24,6 +24,8 @@ HX-AIOA (All In One App) 是一个个人用的随处可用对话入口: 把各�
 
 issue 按端打标签: `安卓` (`client/android`), `Web` (`client/web`), `后端` (`server` `protocol`), 另有 `插件` `Agent`; 跨端的同时打多个。某一端专属的文档放 `docs/client/<端>/` 与 `docs/deploy/<端>/`, 与代码目录对应。
 
+写, 改, 审插件 (清单, 扩展点, 服务端插件 SDK, 上架) 先读 skill `.agents/skills/hx-aioa-plugin/SKILL.md`; 插件链路有变化时同一个 PR 更新它。
+
 协议改动必须先改 `protocol/`, 再同步 `server/`, `client/web/`, `client/android/` 中的对应实现 (安卓端在 `proto/Frames.kt`)。
 
 ## 3. 工作流程

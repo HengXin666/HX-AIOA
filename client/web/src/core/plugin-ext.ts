@@ -1,6 +1,7 @@
 // 插件扩展点在 Web 的宿主 (#176): 命令, 组件, 设置, 主题, 聊天呈现; 都按 /plugin-contrib 给本账号生效的贡献渲染,
 // 收到 plugin_update 重拉。与安卓 settings/PluginTheme.kt 等同一套接口。
 import {
+  PATH_PLUGIN_COMMAND,
   PATH_PLUGIN_CONTRIB,
   PATH_PLUGIN_SETTINGS,
   pluginChannel,
@@ -52,7 +53,8 @@ export async function runCommand(c: ContribItem): Promise<string> {
     chats.outbox.send(pluginChannel(c.plugin), run.send, {});
     return "已发给插件";
   }
-  await api<unknown>(run.api, { method: "POST", body: "{}", headers: JSON_HEADERS });
+  // 服务端代理执行, 只放行插件自己的接口 (#176)
+  await api<unknown>(fill(PATH_PLUGIN_COMMAND, c.plugin, c.id), { method: "POST", body: "{}", headers: JSON_HEADERS });
   return "已完成";
 }
 

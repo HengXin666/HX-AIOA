@@ -2,7 +2,7 @@ import { PATH_PLUGIN_SETTINGS, type PluginSettingsInput, type PluginSettingsView
 import { GET, PUT } from "../constants";
 import { type ReqCtx, ROOM, type Route, route } from "../core";
 import { fail, json, readJson } from "../http";
-import { acct, pluginParam } from "./api-allow";
+import { acct, pluginParam } from "./allow-common";
 
 // 这个账号能看到的设置项: 插件已放行且本账号能用 (启用与否都能改, 启用后立刻生效)
 const declOf = (c: ReqCtx, uid: string, id: string) => (c.core.kernel.usable(uid, id) ? (c.core.kernel.get(id)?.manifest.contributes?.settings ?? []) : null);

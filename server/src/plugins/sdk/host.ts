@@ -7,16 +7,29 @@ import { guardedFetch } from "./net";
 import type { PluginContext, PluginRoute, PushJob, ServerPluginDef, ServiceOf } from "./types";
 
 type Defs = Record<string, ServerPluginDef<any>>;
+const kind = (v: unknown) => (v === null ? "null" : Array.isArray(v) ? "array" : typeof v);
+// pipeline 改写只能保持原类型; 原来没有的字段 (可选字段) 可以补上, 但不能补成 null
+const sameShape = (a: unknown, b: unknown) => (a === undefined ? b !== null : kind(a) === kind(b));
+/** 插件处理函数可能是 async: 同步异常与异步拒绝都只记日志, 不影响别的插件与内核。 */
+function guard(label: string, fn: () => unknown): void {
+  try {
+    const r = fn();
+    if (r instanceof Promise) r.catch((e: unknown) => console.error(label, e));
+  } catch (e) {
+    console.error(label, e);
+  }
+}
 type Pipe = "push.route" | "message.beforeSend";
 const TABLE_RE = /[^a-z0-9_]/g;
 
 /**
  * 服务端插件宿主: 按登记表装配路由, 定时, webhook, 服务, 事件, pipeline 与推送通道。
- * 内核其它地方只认这一层, 不点名任何具体插件。
+ * 路由表, 定时, webhook, Hub 装配只认这一层, 不点名具体插件; 待办的存储与提醒 (core.todos / remind) 等存量引用见 #176 的不做清单。
  */
 export class PluginHost<D extends Defs> {
   private readonly svc = new Map<string, unknown>();
   private readonly ctxs = new Map<string, PluginContext>();
+  private readonly routed = new Map<string, Route[]>();
   private bound = false;
 
   constructor(
@@ -46,7 +59,9 @@ export class PluginHost<D extends Defs> {
       const decl = core.kernel.get(id)?.manifest.contributes?.settings ?? [];
       return Object.fromEntries(core.psettings.items(uid, id, decl).map((i) => [i.id, i.value]));
     };
-    c = { id, env: this.env, sql: this.sql, storage: this.storage, core: this.core, fetch: guardedFetch(id, perms), table: (n) => prefix + n, settings };
+    // 只能拿到自己清单 requires / optional 里声明过的服务
+    const service = <T>(uid: string, name: string) => (this.grants(uid, id, name) ? this.service<T>(uid, name) : undefined);
+    c = { id, env: this.env, sql: this.sql, storage: this.storage, core: this.core, fetch: guardedFetch(id, perms), table: (n) => prefix + n, settings, service };
     this.ctxs.set(id, c);
     return c;
   }
@@ -72,16 +87,24 @@ export class PluginHost<D extends Defs> {
     return core.kernel.isEnabled(uid, id);
   }
 
-  /** 全部插件的路由, 门控已包好。 */
-  routes(): Route[] {
-    const out: Route[] = [];
-    for (const [id, def] of Object.entries(this.defs)) {
-      for (const r of def.routes?.(this.ctx(id)) ?? []) {
+  /** 某个插件的路由, 门控已包好 (每个 Hub 算一次)。 */
+  routesOf(id: string): Route[] {
+    const def = this.defs[id];
+    if (!def) return [];
+    let out = this.routed.get(id);
+    if (!out) {
+      out = (def.routes?.(this.ctx(id)) ?? []).map((r) => {
         const gate = r.gate ?? def.scope;
-        out.push({ ...r, handler: gateWith((c) => this.reqOn(id, gate, c), r.handler) });
-      }
+        return { ...r, handler: gateWith((c) => this.reqOn(id, gate, c), r.handler) };
+      });
+      this.routed.set(id, out);
     }
     return out;
+  }
+
+  /** 全部插件的路由。 */
+  routes(): Route[] {
+    return this.ids().flatMap((id) => this.routesOf(id));
   }
 
   private async each(pick: (d: ServerPluginDef<any>) => ((svc: any, ctx: PluginContext) => unknown) | undefined): Promise<Record<string, unknown>> {
@@ -115,25 +138,17 @@ export class PluginHost<D extends Defs> {
     for (const [id, d] of Object.entries(this.defs)) {
       const h = d.hooks?.[adapter];
       if (!h || !this.on(id)) continue;
-      try {
-        h.on(this.get(id), body, headers, this.ctx(id));
-      } catch (e) {
-        console.error(`插件 ${id} 处理 webhook 失败:`, e);
-      }
+      guard(`插件 ${id} 处理 webhook 失败:`, () => h.on(this.get(id), body, headers, this.ctx(id)));
     }
   }
 
   /** 插件变了: 先调它自己的生命周期钩子, 启用 / 停用再发内核事件给其它插件。 */
   changed(id: string, uid: string, change: PluginChange): void {
     const fn = this.defs[id]?.changed;
-    if (fn) {
-      try {
-        fn(this.get(id), uid, change, this.ctx(id));
-      } catch (e) {
-        console.error(`插件 ${id} 处理变化失败:`, e);
-      }
-    }
-    if (change === "enabled" || change === "disabled") this.publish(uid, `core.plugin.${change}`, { plugin: id });
+    if (fn) guard(`插件 ${id} 处理变化失败:`, () => fn(this.get(id), uid, change, this.ctx(id)));
+    // 撤销放行对其它插件来说等于停用
+    if (change === "enabled") this.publish(uid, "core.plugin.enabled", { plugin: id });
+    else if (change === "disabled" || change === "revoked") this.publish(uid, "core.plugin.disabled", { plugin: id });
   }
 
   async purge(uid: string, id: string): Promise<number> {
@@ -145,16 +160,28 @@ export class PluginHost<D extends Defs> {
   /** 这个账号上某服务的实现 (内核按启用与改选裁决提供者)。 */
   service<T>(uid: string, name: string): T | undefined {
     if (!name.startsWith(SERVICE_PREFIX)) return undefined;
-    const id = this.core().kernel.service(uid, name);
+    const id = this.provider(uid, name);
     const make = id ? this.defs[id]?.provides?.[name] : undefined;
     return make ? (make(this.get(id!)) as T) : undefined;
   }
 
-  /** 插件清单声明了要这个服务 (requires 或 optional), 且这个账号上有提供者。 */
+  /**
+   * 这个账号上某服务的提供者, 与 unmet 同一套判断: 部署级提供者看主人的启用;
+   * 多个时按 账号改选 > 管理员默认 > 唯一一个; range 给了就只认版本满足的。
+   */
+  provider(uid: string, name: string, range?: string): string | undefined {
+    const k = this.core().kernel;
+    const cands = k.providers(name).filter((p) => this.live(uid, p.plugin) && (!range || satisfies(p.version, range))).map((p) => p.plugin);
+    const mine = k.choicesFor(uid)[name];
+    if (mine && cands.includes(mine)) return mine;
+    return cands.find((p) => k.get(p)?.meta.defaults?.includes(name)) ?? (cands.length === 1 ? cands[0] : undefined);
+  }
+
+  /** 插件清单声明了要这个服务 (requires 或 optional, 版本满足), 且这个账号上有提供者。 */
   grants(uid: string, plugin: string, name: string): boolean {
     const m = this.core().kernel.get(plugin)?.manifest;
-    const wants = !!m && (Object.hasOwn(m.requires ?? {}, name) || Object.hasOwn(m.optional ?? {}, name));
-    return wants && !!this.core().kernel.service(uid, name);
+    const range = m?.requires?.[name] ?? m?.optional?.[name];
+    return range !== undefined && !!this.provider(uid, name, range);
   }
 
   // 部署级插件的服务看主人的启用, 其余看这个账号
@@ -187,7 +214,7 @@ export class PluginHost<D extends Defs> {
     this.bound = true;
     const k = this.core().kernel;
     for (const [id, d] of Object.entries(this.defs)) {
-      for (const [ev, fn] of Object.entries(d.listens ?? {})) k.on(id, ev, (uid, payload, from) => fn(this.get(id), uid, payload, from));
+      for (const [ev, fn] of Object.entries(d.listens ?? {})) k.on(id, ev, (uid, payload, from) => guard(`插件 ${id} 处理 ${ev} 失败:`, () => fn(this.get(id), uid, payload, from)));
     }
   }
 
@@ -211,15 +238,23 @@ export class PluginHost<D extends Defs> {
       if (!fn) continue;
       let out: Record<string, unknown> | null | undefined;
       try {
-        out = fn(this.get(e.plugin), { ...cur }, uid);
+        // 深拷贝: 插件原地改嵌套对象也影响不到原值, 只有返回值里声明过的字段才算数
+        out = fn(this.get(e.plugin), structuredClone(cur), uid);
       } catch (err) {
         console.error(`插件 ${e.plugin} 的 ${point} 处理失败, 跳过:`, err);
         continue;
       }
       if (out === null) return null;
-      if (!out) continue;
+      if (!out || typeof out !== "object") continue;
       const next: Record<string, unknown> = { ...cur };
-      for (const f of e.c.writes ?? []) if (Object.hasOwn(out, f)) next[f] = out[f];
+      for (const f of e.c.writes ?? []) {
+        if (!Object.hasOwn(out, f)) continue;
+        if (!sameShape(cur[f], out[f])) {
+          console.error(`插件 ${e.plugin} 的 ${point} 把 ${f} 改成了不同的类型, 丢弃这处改动`);
+          continue;
+        }
+        next[f] = out[f];
+      }
       cur = next as T;
     }
     return cur;

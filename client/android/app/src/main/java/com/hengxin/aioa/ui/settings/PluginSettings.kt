@@ -45,8 +45,9 @@ internal fun parseNumber(text: String): Number? {
     return t.toLongOrNull() ?: t.toDoubleOrNull()?.takeIf { it.isFinite() }
 }
 
-/** 输入框文字 -> 要保存的值; 格式不对返回失败, 带上给人看的原因。 */
-internal fun settingValue(type: SettingType, text: String): Result<Any> = runCatching {
+/** 输入框文字 -> 要保存的值; 清空 = 回到默认 (null, 与 Web 一致); 格式不对返回失败, 带上给人看的原因。 */
+internal fun settingValue(type: SettingType, text: String): Result<Any?> = runCatching {
+    if (type != SettingType.BOOLEAN && text.isBlank()) return@runCatching null
     when (type) {
         SettingType.STRING -> text
         SettingType.BOOLEAN -> text.toBooleanStrict()

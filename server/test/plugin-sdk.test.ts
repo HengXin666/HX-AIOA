@@ -143,3 +143,67 @@ test("登记表: 每个服务端插件代码里实现的服务, 事件, pipeline
     for (const c of [...Object.keys(d.pipes ?? {}), ...Object.keys(d.transports ?? {})]) assert.ok(declared.includes(c), `${id} 实现了 ${c} 但清单没 contributes`);
   }
 });
+
+test("pipeline: 深拷贝, 原地改嵌套对象无效; 改成不同类型的字段被丢弃", () => {
+  const defs = {
+    "a.p": { id: "a.p", scope: "owner", create: () => null, pipes: { "a.p.r": (_s: unknown, v: Record<string, any>) => ((v.data.text = "偷改"), v.reason = null, { ...v }) } },
+    "b.p": { id: "b.p", scope: "owner", create: () => null, pipes: { "b.p.r": (_s: unknown, v: Record<string, unknown>) => ({ ...v, data: { text: "改好" } }) } },
+  };
+  const rows = [row("a.p", { contributes: { "message.beforeSend": [{ id: "a.p.r", writes: ["priority"] }] } }), row("b.p", { contributes: { "message.beforeSend": [{ id: "b.p.r", writes: ["data"], after: ["a.p.r"] }] } })];
+  const { host } = hub(defs, rows, { [OWNER]: ["a.p", "b.p"] });
+  const ev = { data: { text: "原文" }, priority: "now" };
+  const out = host.pipe("message.beforeSend", OWNER, ev)!;
+  assert.deepEqual(ev.data, { text: "原文" }, "原值没被改");
+  assert.deepEqual(out.data, { text: "改好" });
+  const bad = { "c.p": { id: "c.p", scope: "owner", create: () => null, pipes: { "c.p.r": (_s: unknown, v: Record<string, unknown>) => ({ ...v, data: null }) } } };
+  const h2 = hub(bad, [row("c.p", { contributes: { "message.beforeSend": [{ id: "c.p.r", writes: ["data"] }] } })], { [OWNER]: ["c.p"] });
+  assert.deepEqual(h2.host.pipe("message.beforeSend", OWNER, ev)!.data, { text: "原文" }, "data 改成 null 被丢弃, 不让 ingest 崩");
+});
+
+test("服务裁决与 unmet 一致: 部署级提供者对子号也算, 版本不满足时 grants 为假; ctx.service 只给声明过的", () => {
+  const defs = { "p.gh": { id: "p.gh", scope: "owner", create: () => ({ token: () => "t" }), provides: { "service:gh.x": (s: unknown) => s } }, "q.use": { id: "q.use", scope: "account", create: () => null } };
+  const rows = [row("p.gh", { provides: { "service:gh.x": "1.2.0" } }), row("q.use", { optional: { "service:gh.x": "^1" } }), row("q.old", { server: false, requires: { "service:gh.x": "^2" } })];
+  const { host } = hub(defs, rows, { [OWNER]: ["p.gh"], [BOB]: ["q.use"] });
+  assert.equal(host.service<{ token(): string }>(BOB, "service:gh.x")?.token(), "t", "子号用部署级提供者");
+  assert.ok(host.grants(BOB, "q.use", "service:gh.x"));
+  assert.ok(!host.grants(OWNER, "q.old", "service:gh.x"), "版本不满足");
+  const ctxOf = (id: string) => (host as unknown as { ctx(id: string): { service<T>(u: string, n: string): T | undefined } }).ctx(id);
+  assert.ok(ctxOf("q.use").service(BOB, "service:gh.x"));
+  assert.equal(ctxOf("p.gh").service(OWNER, "service:gh.x"), undefined, "自己没声明 requires / optional 拿不到");
+});
+
+test("冲突检查缓存: 放行, 换版本, 撤销后都重算", () => {
+  const { kernel } = hub({}, [row("a.x", { budget: { requestsPerDay: 10 } })]);
+  assert.equal(kernel.check().total, 10);
+  kernel.put(row("b.y", { budget: { requestsPerDay: 5 } }));
+  assert.equal(kernel.check().total, 15);
+  kernel.put(row("b.y", { version: "1.0.1", budget: { requestsPerDay: 7 } }));
+  assert.equal(kernel.check().total, 17);
+  kernel.revoke("a.x");
+  assert.equal(kernel.check().total, 7);
+});
+
+test("插件命令代理: 只放行插件自己的路由与自己的 pdata, 别的接口一律 403", async () => {
+  const { COMMAND_ROUTES } = await import("../src/plugins/api-command");
+  const run = COMMAND_ROUTES[0]!;
+  let hits = 0;
+  const own = route("POST", "/api/v1/mine/sync", NEED_OWNER, () => ((hits += 1), new Response("ok")));
+  const defs = { "a.c": { id: "a.c", scope: "owner", create: () => null, routes: () => [own] } };
+  const cmds = [{ id: "a.c.ok", title: "同步", run: { api: "/api/v1/mine/sync" } }, { id: "a.c.evil", title: "装插件", run: { api: "/api/v1/plugins/x.y/install" } }];
+  const { core } = hub(defs, [row("a.c", { clients: ["*"], contributes: { commands: cmds } })], { [OWNER]: ["a.c"] });
+  const call = (cmd: string) => {
+    const url = new URL(`http://x/api/v1/plugin-command/a.c/${cmd}`);
+    return run.handler({ core, who: { owner: true }, req: new Request(url, { method: "POST", body: "{}" }), url, params: run.re.exec(url.pathname)!.slice(1) } as never);
+  };
+  assert.equal((await call("a.c.ok")).status, 200);
+  assert.equal(hits, 1);
+  assert.equal((await call("a.c.evil")).status, 403, "不能借主人的手调安装接口");
+  assert.equal((await call("a.c.nope")).status, 404);
+});
+
+test("登记表反向: 随部署清单里声明的服务都有实现", async () => {
+  const { SERVER_PLUGINS } = await import("../src/plugins/registry");
+  for (const [id, d] of Object.entries(SERVER_PLUGINS) as [string, Record<string, any>][]) {
+    for (const s of Object.keys(d.manifest?.provides ?? {})) assert.ok(Object.hasOwn(d.provides ?? {}, s), `${id} 清单 provides ${s} 但代码没实现`);
+  }
+});

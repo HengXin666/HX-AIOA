@@ -10,6 +10,8 @@ export const PATH_PLUGIN_CONTRIB = `${API_V1}/plugin-contrib/{point}`;
 // 开发模式: 管理员在自己账号上装本地插件, 只允许 L0 / L1 / L3 (不带服务端代码)
 export const PATH_PLUGIN_DEV_MODE = `${API_V1}/plugin-dev`;
 export const PATH_PLUGIN_DEV = `${API_V1}/plugin-dev/{id}`;
+// 插件命令 (commands 扩展点) 的 run.api 由服务端代理执行, 只能落在该插件自己的接口上 (#176)
+export const PATH_PLUGIN_COMMAND = `${API_V1}/plugin-command/{id}/{command}`;
 // 插件设置 (settings 扩展点, layered): 清单给默认值, 账号自己的值覆盖; 服务端插件经 ctx.settings(uid) 读
 export const PATH_PLUGIN_SETTINGS = `${API_V1}/plugin-settings/{id}`;
 export const PATH_PDATA_COLL = `${API_V1}/pdata/{plugin}/{coll}`;

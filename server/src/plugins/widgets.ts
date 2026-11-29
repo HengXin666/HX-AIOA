@@ -1,9 +1,9 @@
 import type { Panel, Space } from "@hx-aioa/protocol";
 import type { Core } from "../core";
+import { RESERVED_SPACE_PREFIX } from "../spaces";
 import { PLUGIN_ORIGIN, pushSpace } from "./client";
 
-const PREFIX = "widgets:";
-export const widgetSpaceId = (id: string) => `${PREFIX}${id}`;
+export const widgetSpaceId = (id: string) => `${RESERVED_SPACE_PREFIX}${id}`;
 // 每个 Hub 实例补一次存量 (升级前已启用的插件), 之后只在插件变化时同步
 const warmed = new WeakSet<Core>();
 

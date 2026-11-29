@@ -21,15 +21,10 @@ class PluginContribTest {
         assertNull(commandRun("/api/../admin", null, null))
         assertEquals(CommandRun.Open("https://example.com"), commandRun(null, "https://example.com", null))
         assertNull(commandRun(null, "javascript:alert(1)", null))
+        assertNull(commandRun(null, "http://example.com", null), "与服务端一致只认 https")
         assertEquals(CommandRun.Send("同步一下"), commandRun(null, null, " 同步一下 "))
         assertNull(commandRun(null, null, "  "))
         assertNull(commandRun(null, null, null))
-    }
-
-    @Test
-    fun splitApiQuery() {
-        assertEquals("api/v1/x" to emptyMap(), splitApi("api/v1/x/"))
-        assertEquals("api/v1/x" to mapOf("a" to "1", "b" to "中 文"), splitApi("api/v1/x?a=1&b=%E4%B8%AD%20%E6%96%87"))
     }
 
     @Test

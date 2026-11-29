@@ -46,11 +46,12 @@ export type ClientCaps = {
 
 const SPACE_SINCE = 17;
 const WEB_EXT_SINCE = 183;
+const ANDROID_EXT_SINCE = 166;
 export const CLIENT_CAPS: Record<ClientKind, ClientCaps> = {
   // 安卓: 工作台全部组件 android-17 (#16), todo 组件 android-85, 主题插件 android-125 (令牌与 kit/Tokens.kt 的 AioaColors 同名);
   // GitHub 接入的卡片与同步命令是手写页面, 跟插件启用走从 android-121 起; ui.webview 插槽还没做
   android: {
-    known: 154,
+    known: 165,
     space: SPACE_SINCE,
     items: {
       value: SPACE_SINCE,
@@ -66,7 +67,8 @@ export const CLIENT_CAPS: Record<ClientKind, ClientCaps> = {
       approval: SPACE_SINCE,
       todo: 85,
     },
-    points: { "core.theme.base": 125 },
+    // #176: 命令 (插件详情与搜索), 设置 (插件详情), 聊天呈现自 android-166 起
+    points: { "core.theme.base": 125, commands: ANDROID_EXT_SINCE, settings: ANDROID_EXT_SINCE, "core.chat.renderer": ANDROID_EXT_SINCE },
     perms: {},
     native: { "hengxin666.github": 121 },
   },

@@ -19,11 +19,14 @@ export type PluginContext = {
   readonly table: (name: string) => string;
   /** 这个账号在本插件 settings 扩展点上的取值 (已合并清单默认值)。 */
   readonly settings: (uid: string) => Record<string, unknown>;
+  /** 用别的插件提供的服务: 只能拿到自己清单 requires / optional 里声明过的; 不要绕过它去 core().l2a.get 别的插件。 */
+  readonly service: <T>(uid: string, name: string) => T | undefined;
 };
 
 export type Job<S> = (svc: S, ctx: PluginContext) => Promise<unknown> | unknown;
-export type HookHandler<S> = (svc: S, body: unknown, headers: Headers, ctx: PluginContext) => void;
-export type Listener<S> = (svc: S, uid: string, payload: unknown, from: string) => void;
+// 可以是 async: 宿主统一接住同步异常与异步拒绝
+export type HookHandler<S> = (svc: S, body: unknown, headers: Headers, ctx: PluginContext) => void | Promise<void>;
+export type Listener<S> = (svc: S, uid: string, payload: unknown, from: string) => void | Promise<void>;
 /** pipeline 扩展点的处理函数: 只能改清单 writes 里声明的字段, 其余改动会被丢弃。 */
 export type PipeFn<S> = (svc: S, value: Record<string, unknown>, uid: string) => Record<string, unknown> | null | undefined;
 /** core.push.transport 的实现: 返回是否送达。 */
@@ -50,7 +53,7 @@ export type ServerPluginDef<S = unknown> = {
   /** 清单 contributes["core.push.transport"] 贡献 id -> 实现。 */
   transports?: Record<string, TransportFn<S>>;
   /** 自己的白名单或启用状态变了 (放行, 换版本, 撤销, 启用, 停用) 后调用; 生命周期钩子, 不经事件总线。 */
-  changed?: (svc: S, uid: string, change: PluginChange, ctx: PluginContext) => void;
+  changed?: (svc: S, uid: string, change: PluginChange, ctx: PluginContext) => void | Promise<void>;
   /** 主人停用且带 ?purge=1 时清掉部署级数据, 返回删掉的行数。 */
   purge?: (svc: S, ctx: PluginContext) => number | Promise<number>;
 };

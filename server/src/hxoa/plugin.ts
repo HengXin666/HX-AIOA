@@ -7,6 +7,8 @@ import { HxoaService } from "./service";
 export const hxoaPlugin = defineServerPlugin({
   id: HXOA_PLUGIN,
   scope: "owner",
+  // 清单在私有源, 不随部署打包; 代码要连主人配置的任意 hxoa 地址, 随代码一起声明出网权限
+  manifest: { permissions: ["net:*"] },
   create: (ctx) => new HxoaService(ctx.env, ctx.sql, ctx.fetch),
   routes: () => HXOA_ROUTES,
   purge: (svc) => svc.purge(),
