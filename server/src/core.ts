@@ -5,8 +5,6 @@ import type { FileStore } from "./files/store";
 import type { MailStore } from "./mail/store";
 import type { Market } from "./plugins/market";
 import type { PluginStore } from "./plugins/store";
-import type { TodoStore } from "./plugins/todos";
-import type { TodoRemind } from "./plugins/todo-remind";
 import type { PluginKernel } from "./plugins/kernel";
 import type { ServerPlugins } from "./plugins/registry";
 import type { PluginHost } from "./plugins/sdk/host";
@@ -62,9 +60,6 @@ export type Core = {
   mail: MailStore;
   // 译文缓存与每月计费字符
   tr: TranslateStore;
-  todos: TodoStore;
-  // 待办到点提醒 (#105), 待办一变就重排
-  remind: TodoRemind;
   // 服务端插件 (L2a) 宿主 (#176): 路由, 定时, webhook, 服务, 事件都经它装配, 内核不点名具体插件
   l2a: PluginHost<ServerPlugins>;
   market: Market;

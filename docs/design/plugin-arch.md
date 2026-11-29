@@ -80,6 +80,8 @@
 | 客户端扩展点 | `settings`: 账号覆盖清单默认值, `/api/v1/plugin-settings/{id}`, 服务端插件经 `ctx.settings` 读; `commands` 的 `run` (api 经服务端代理只落在插件自己的接口, open, send; 不写是客户端手写命令); 带 `panel` 的 `widgets` 在主人启用后落成插件空间 `widgets:<id>`, 只进插件空间不进总览; `core.chat.renderer` 字段枚举; Web 自 web-185 接上命令, 设置, 主题, 聊天呈现, 安卓自 android-167 接上命令, 设置, 聊天呈现 (主题自 android-125) | `settings.ts`, `api-settings.ts`, `widgets.ts`, `client/web/src/core/plugin-ext.ts` |
 | 性能 | 白名单冲突检查结果缓存到白名单变化; 60 个插件同时注册时门控, pipeline, 事件分发 0 次查库并有单次开销上限 | `kernel.ts` (`check`), `server/test/plugin-sdk-scale.test.ts` |
 
+#176 收尾又补上: 待办的存储与提醒搬进待办插件自己的服务 (内核 Core 不再有 todos / remind), 群删除与 pdata 写入走内核事件 (`core.chat.deleted`, `core.pdata.changed`) 由插件订阅, 通用 pdata 接口的待办特例改成插件声明的 `PDataHooks`, 闹钟与启动钩子 (`timer`, `boot`), 出网逐跳检查重定向且本机地址也要声明, 主人停用部署级提供者时检查所有账号的依赖方, 设置有缓存且改了会推送。
+
 仍未做 (不在 #176): 通用安装锁与安装事务, 插件自定义扩展点, `optional` 的条件激活, 事件 schema 版本, 每插件熔断与 CPU 计量, pdata 每日写入配额, 客户端加载插件代码与 `ui.webview` 插槽, `push:send` 的执行点, 对提供者跑的一致性测试 (现有契约测试测的是内核)。
 
 ## 3. 运行时 (主 Hub 内)

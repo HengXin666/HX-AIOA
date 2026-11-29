@@ -67,7 +67,7 @@ export class PluginStore {
   }
 
   /** 专属指令里的 "插件任务" 一节: 模板替换占位符, 再附上待办接口。 */
-  // gh: 清单声明了 GitHub issue 服务且主人启用了 GitHub 授权 (usesGh), 指令里多一节 issue 接口
+  // gh: 清单声明了 GitHub issue 服务且主人这里有提供者 (core.l2a.grants), 指令里多一节 issue 接口
   promptFor(id: string, base: string, channel: string, title: string, gh = false): string | undefined {
     const s = this.all().get(id);
     return s ? renderTask(s.name, s.prompt, base, channel, title, gh) : undefined;

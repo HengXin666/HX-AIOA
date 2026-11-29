@@ -22,6 +22,7 @@ import { ApiFail, fail, json, readJson } from "../http";
 import { canWriteTodos, syncTodos } from "../plugins/api-todos";
 import { ghOf } from "./gate";
 import { syncTodoIssues } from "./todo-sync";
+import { todoSvc } from "../plugins/todo-svc";
 
 const p = (c: ReqCtx, i: number) => decodeURIComponent(c.params[i] ?? "");
 const repoOf = (c: ReqCtx) => `${p(c, 0)}/${p(c, 1)}`;
@@ -121,7 +122,7 @@ async function getIssue(c: ReqCtx): Promise<Response> {
 
 async function linkTodo(core: Core, c: ReqCtx, todo: { channel: string; id: string }, repo: string, n: number): Promise<void> {
   if (!canWriteTodos(core, c.who, todo.channel)) return;
-  const out = core.todos.upsert(todo.channel, [{ id: todo.id, repo, issue: n }]);
+  const out = todoSvc(core).todos.upsert(todo.channel, [{ id: todo.id, repo, issue: n }]);
   if (typeof out !== "string" && out.rev) syncTodos(core, todo.channel, out.rev);
 }
 

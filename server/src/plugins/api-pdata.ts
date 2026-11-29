@@ -5,27 +5,24 @@ import {
   PDATA_ID_RE,
   PERM_DATA_OWN,
   PERM_READ_PREFIX,
-  TODO_PLUGIN,
-  checkTodoBody,
   globMatch,
   type Contribution,
   type PDataBatch,
   type PDataBatchResult,
   type PDataPut,
-  type TodoBody,
 } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, GET, POST, PUT } from "../constants";
 import { ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, fail, json, readJson, pathParam } from "../http";
 import { canRead } from "../api-chats";
-import { legacyTodoSync } from "./api-todos";
 import { pushPData } from "./notify";
 import { checkBody } from "./pdata";
-import { normTodo } from "./todos";
+import type { PDataHooks } from "./sdk/types";
 import { acctOf, pluginOfKey } from "./who";
 
-// scope: 插件 Agent 的 key 只能碰自己白名单里的群的待办 (主人账号下各群共用一个集合); null 表示不限
-type Target = { acct: string; plugin: string; coll: Contribution; scope: string[] | null };
+// scope: 按群限制的集合 (插件给了 channelOf), key 只能碰自己白名单里的群 (主人账号下各群共用一个集合); null 表示不限
+// hooks: 集合所属服务端插件声明的附加规则 (校验, 规范化, 改后通知), 见 sdk/types.ts 的 PDataHooks
+type Target = { acct: string; plugin: string; coll: Contribution; scope: string[] | null; hooks?: PDataHooks };
 
 const param = (c: ReqCtx, i: number) => pathParam(c.params, i);
 const deny = (text = ERR_FORBIDDEN) => new ApiFail(403, CODE_FORBIDDEN, text);
@@ -53,7 +50,8 @@ function target(c: ReqCtx, write: boolean): Target {
     if (write || !perms.includes(`${PERM_READ_PREFIX}${plugin}.${name}`)) throw deny(`插件 ${caller} 不能${write ? "写" : "读"} ${plugin}.${name}`);
   }
   const keyed = !(c.who.owner || c.who.member);
-  return { acct, plugin, coll, scope: keyed && plugin === TODO_PLUGIN && !c.who.owner ? c.who.key.channels : null };
+  const hooks = c.core.l2a.pdataHooks(plugin);
+  return { acct, plugin, coll, scope: keyed && hooks?.channelOf && !c.who.owner ? c.who.key.channels : null, ...(hooks ? { hooks } : {}) };
 }
 
 function itemId(c: ReqCtx): string {
@@ -62,41 +60,37 @@ function itemId(c: ReqCtx): string {
   return id;
 }
 
-// 集合声明之外, 待办插件再校验取值, 旧接口读出来的才是合法的 TodoItem
+// 集合声明之外, 插件自己的取值校验 (如待办: 旧接口读出来的才是合法的 TodoItem)
 function bodyError(t: Target, id: string, body: unknown): string | null {
-  return checkBody(t.coll, body) ?? (t.plugin === TODO_PLUGIN ? checkTodoBody(id, body) : null);
+  return checkBody(t.coll, body) ?? t.hooks?.check?.(id, body) ?? null;
 }
 
-// 主人账号的待办经 pdata 改了, 旧客户端也要刷新; channels 是改动涉及的群
+// 改了就推 pdata_sync; 主人账号的数据再交给插件 (如待办通知旧客户端); channels 是改动涉及的群
 function touched(c: ReqCtx, t: Target, rev: number, channels: (string | undefined)[]): void {
   if (!rev) return;
   pushPData(c.core, t.acct, t.plugin, t.coll.id, rev);
-  if (t.plugin !== TODO_PLUGIN || t.acct !== c.core.users.ownerId()) return;
-  for (const ch of new Set(channels)) if (ch) legacyTodoSync(c.core, ch);
+  if (t.hooks?.touched && t.acct === c.core.users.ownerId()) t.hooks.touched(c.core, [...new Set(channels)].filter((x): x is string => !!x));
 }
 // 写之前: 新内容 (有的话) 与库里现有的行都要在范围内, 免得把别的群的待办改到本群或反过来
 function scoped(c: ReqCtx, t: Target, id: string, next?: unknown): boolean {
-  // 子号的待办要在自己看得到的群里: 到点提醒会以系统身份发进这个群
-  if (next !== undefined && t.plugin === TODO_PLUGIN && !c.who.owner && c.who.member && !canRead(c.core, c.who, channelOf(next) ?? "")) return false;
+  // 按群限制的集合, 子号只能写进自己看得到的群 (如待办: 到点提醒会以系统身份发进这个群)
+  if (next !== undefined && t.hooks?.channelOf && !c.who.owner && c.who.member && !canRead(c.core, c.who, channelOf(t, next) ?? "")) return false;
   if (!t.scope) return true;
   if (next !== undefined && !inScope(t, next)) return false;
   const prev = c.core.pdata.get(t.acct, t.plugin, t.coll.id, id);
   return !prev || !!prev.deleted || inScope(t, prev.body);
 }
 
-// 待办的 doneAt, gh, 周期推期由服务端维护 (见 normTodo), 改完再校验一次; 其他插件原样写
+// 服务端维护的字段由插件规范化 (如待办的 doneAt, gh, 周期推期); 没有规则的原样写
 function fixBody(c: ReqCtx, t: Target, id: string, body: unknown): unknown {
-  if (t.plugin !== TODO_PLUGIN) return body;
+  if (!t.hooks?.fix) return body;
   const prev = c.core.pdata.get(t.acct, t.plugin, t.coll.id, id);
-  const out = normTodo(prev && !prev.deleted ? (prev.body as TodoBody) : null, body as TodoBody);
-  const err = checkTodoBody(id, out);
-  if (err) throw new ApiFail(400, CODE_BAD_REQUEST, err);
-  return out;
+  return t.hooks.fix(prev && !prev.deleted ? prev.body : null, body, id);
 }
-// 行所在的群是否在 key 的白名单里; 不是待办或不限范围时恒为真
-const inScope = (t: Target, body: unknown): boolean => !t.scope || (t.scope as string[]).some((p) => globMatch(p, channelOf(body) ?? ""));
-const outOfScope = () => new ApiFail(403, CODE_FORBIDDEN, "只能读写本群的待办");
-const channelOf = (body: unknown) => (body as Partial<TodoBody> | null | undefined)?.channel;
+// 行所在的群是否在 key 的白名单里; 不按群限制或不限范围时恒为真
+const inScope = (t: Target, body: unknown): boolean => !t.scope || (t.scope as string[]).some((p) => globMatch(p, channelOf(t, body) ?? ""));
+const outOfScope = () => new ApiFail(403, CODE_FORBIDDEN, "只能读写本群的数据");
+const channelOf = (t: Target, body: unknown) => t.hooks?.channelOf?.(body);
 
 function list(c: ReqCtx): Response {
   const t = target(c, false);
@@ -125,7 +119,7 @@ async function put(c: ReqCtx): Promise<Response> {
   if ("error" in r) return fail(400, r.error);
   if ("conflict" in r) return fail(409, "版本不对, 先重新读再改", CODE_CONFLICT, { current: r.conflict });
   // 内容没变时 ver 不动, 不推送
-  if (r.ok.ver === (body.ver as number) + 1) touched(c, t, r.ok.rev, [channelOf(body.body)]);
+  if (r.ok.ver === (body.ver as number) + 1) touched(c, t, r.ok.rev, [channelOf(t, body.body)]);
   return json({ item: r.ok });
 }
 
@@ -135,7 +129,7 @@ function remove(c: ReqCtx): Response {
   if (!Number.isInteger(ver) || ver < 1) return fail(400, "删除需要 ?ver=读到的版本");
   const id = itemId(c);
   if (!scoped(c, t, id)) throw outOfScope();
-  const was = channelOf(c.core.pdata.get(t.acct, t.plugin, t.coll.id, id)?.body);
+  const was = channelOf(t, c.core.pdata.get(t.acct, t.plugin, t.coll.id, id)?.body);
   const r = c.core.pdata.remove(t.acct, t.plugin, t.coll.id, id, ver);
   if ("conflict" in r) return fail(409, "版本不对, 先重新读再删", CODE_CONFLICT, { current: r.conflict });
   if ("ok" in r && r.ok.ver === ver + 1) touched(c, t, r.ok.rev, [was]);
@@ -153,12 +147,12 @@ async function batch(c: ReqCtx): Promise<Response> {
   for (const row of rows) {
     const id = typeof row?.id === "string" ? row.id : "";
     const ver = row?.ver as number;
-    const err = !PDATA_ID_RE.test(id) ? ID_ERR : !Number.isInteger(ver) || ver < 0 ? "ver 必须是读到的版本 (新建为 0)" : (row.deleted === true ? null : bodyError(t, id, row.body)) ?? (scoped(c, t, id, row.deleted === true ? undefined : row.body) ? null : "只能读写本群的待办");
+    const err = !PDATA_ID_RE.test(id) ? ID_ERR : !Number.isInteger(ver) || ver < 0 ? "ver 必须是读到的版本 (新建为 0)" : (row.deleted === true ? null : bodyError(t, id, row.body)) ?? (scoped(c, t, id, row.deleted === true ? undefined : row.body) ? null : "只能读写本群的数据");
     if (err) {
       out.items.push({ id, error: err });
       continue;
     }
-    const was = row.deleted === true ? channelOf(c.core.pdata.get(t.acct, t.plugin, t.coll.id, id)?.body) : undefined;
+    const was = row.deleted === true ? channelOf(t, c.core.pdata.get(t.acct, t.plugin, t.coll.id, id)?.body) : undefined;
     let r;
     // 某一行抛错也只记在这一行, 前面写成的照常推送
     try {
@@ -175,7 +169,7 @@ async function batch(c: ReqCtx): Promise<Response> {
       out.items.push({ id, item: r.ok });
       if (r.ok.ver !== ver + 1) continue;
       out.rev = Math.max(out.rev, r.ok.rev);
-      channels.push(row.deleted === true ? was : channelOf(row.body));
+      channels.push(row.deleted === true ? was : channelOf(t, row.body));
     }
   }
   touched(c, t, out.rev, channels);

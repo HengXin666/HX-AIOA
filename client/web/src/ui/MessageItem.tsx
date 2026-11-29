@@ -9,7 +9,7 @@ import { api, fill } from "../core/auth";
 import { mentionsMe, textOf, type Message } from "../core/chats";
 import { saveFile } from "../core/drive";
 import { favorite } from "../core/msg-actions";
-import { chatTimeAbsolute, fullTime } from "../core/plugin-ext";
+import { fullTime, useChatTimeAbsolute } from "../core/plugin-ext";
 import { EXTERNAL } from "../core/constants";
 import type { Pending } from "../core/outbox";
 import { shortTime } from "./ChatList";
@@ -50,6 +50,8 @@ function jump(seq: number): void {
 export const MessageItem = memo(function MessageItem({ m, mine, owner, act, selecting, selected, head, face, name }: Props) {
   // 菜单从 ⋯ 打开时贴着按钮, 右键打开时出在鼠标处 (仿 QQ)
   const [menu, setMenu] = useState<"btn" | { x: number; y: number } | null>(null);
+  // 聊天呈现插件 (core.chat.renderer) 的绝对时间开关
+  const absolute = useChatTimeAbsolute();
   if (m.deleted) {
     return <p className="text-center text-xs text-muted-foreground">{m.deleted.mode === "recall" ? `${mine ? "你" : m.source.name}撤回了一条消息` : "消息已删除"}</p>;
   }
@@ -112,7 +114,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, owner, act, sele
   );
   const at = menu && menu !== "btn" ? menu : null;
   const body = (
-    <div id={`m-${m.seq}`} onContextMenu={onContext} className={`aioa-rise aioa-msg group relative flex min-w-0 flex-1 gap-2 ${mine ? "flex-row-reverse" : ""} ${head ? "mt-2" : ""}`}>
+    <div id={`m-${m.seq}`} onContextMenu={onContext} className={`aioa-rise aioa-msg group relative flex min-w-0 flex-1 gap-2 ${mine ? "flex-row-reverse" : ""} ${head ? "aioa-msg-head mt-2" : ""}`}>
       <DropdownMenu open={at !== null} onOpenChange={(o) => !o && setMenu(null)}>
         <DropdownMenuTrigger asChild>
           <span aria-hidden className="pointer-events-none absolute size-px" style={{ left: at?.x ?? 0, top: at?.y ?? 0 }} />
@@ -124,7 +126,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, owner, act, sele
       {head && (
         <span className="text-xs text-muted-foreground">
           {mine ? "" : `${name} · `}
-          {chatTimeAbsolute() ? fullTime(m.ts) : shortTime(m.ts)}
+          {absolute ? fullTime(m.ts) : shortTime(m.ts)}
         </span>
       )}
       {m.reply && (

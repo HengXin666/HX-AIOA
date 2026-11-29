@@ -4,6 +4,7 @@ import type { Core } from "../core";
 import { syncTodos } from "../plugins/api-todos";
 import { graphql } from "./client";
 import { ghOf as ghSvc, ghOn } from "./gate";
+import { todoSvc } from "../plugins/todo-svc";
 
 // GitHub issue -> 待办状态: 关闭 = 已完成; 有评论 = 进行中; 重新打开 = 回到待进行。挂起由人定, 同步不动它
 const CHUNK = 40;
@@ -78,7 +79,7 @@ async function notice(core: Core, channel: string, text: string): Promise<void> 
 /** 同步关联的 issue; only 给定时只同步这些 (repo#number, 小写)。返回有变化的条目数。 */
 export async function syncTodoIssues(core: Core, only?: Set<string>): Promise<number> {
   if (!ghOn(core) || !ghSvc(core).auth()) return 0;
-  const hits = core.todos.linked().filter((h) => !only || only.has(`${h.item.repo!.toLowerCase()}#${h.item.issue}`));
+  const hits = todoSvc(core).todos.linked().filter((h) => !only || only.has(`${h.item.repo!.toLowerCase()}#${h.item.issue}`));
   if (!hits.length) return 0;
   const now = Date.now();
   const touched = new Map<string, number>();
@@ -93,7 +94,7 @@ export async function syncTodoIssues(core: Core, only?: Set<string>): Promise<nu
       const state = nextState(h.item.state, h.item.gh, gh);
       const same = h.item.gh && JSON.stringify({ ...h.item.gh, synced: 0 }) === JSON.stringify({ ...gh, synced: 0 });
       if (same && !state) continue;
-      const r = core.todos.setGh(h.grp, h.item.id, gh, state, now);
+      const r = todoSvc(core).todos.setGh(h.grp, h.item.id, gh, state, now);
       if (!r?.rev) continue;
       touched.set(h.grp, Math.max(touched.get(h.grp) ?? 0, r.rev));
       changed += 1;

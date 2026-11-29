@@ -1,6 +1,6 @@
 import { Button } from "@hx/ui/ui/button";
 import { Spin } from "@hx/ui/ui/spin";
-import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { useLayout, type Layout } from "../app/hooks";
 import { useLoc, type AreaId, type Loc } from "../app/router";
 import { SHELL_INSET } from "../core/constants";
@@ -28,8 +28,16 @@ export function Shell() {
   const [palette, setPalette] = useState(false);
   usePaletteKey(() => setPalette(true));
   const Page = PAGES[loc.area];
+  // Agent 工作台自带会话栏 (同 t3code 只有一列侧栏): 进 Agent 栏时外壳侧栏收成图标条, 离开时恢复用户在别处的开关
+  const [open, setOpen] = useState(layout === "wide");
+  const keep = useRef(open);
+  useEffect(() => setOpen(loc.area === "agent" ? false : keep.current), [loc.area]);
+  const onOpen = (v: boolean) => {
+    setOpen(v);
+    if (loc.area !== "agent") keep.current = v;
+  };
   return (
-    <SidebarProvider defaultOpen={layout === "wide"} className="h-full min-h-0">
+    <SidebarProvider open={open} onOpenChange={onOpen} className="h-full min-h-0">
       <AppSidebar area={loc.area} />
       <SidebarInset className={`min-h-0 min-w-0 overflow-hidden ${SHELL_INSET}`}>
         <UpdateBar />

@@ -87,7 +87,7 @@
 
 依赖检查 (#176): 不连带开关, 缺依赖或断依赖都报给用户自己处理。部署级 (`owner`) 提供者看主人的启用, 所以对子号也算。白名单层面的 `requires` 检查仍在放行时做 (`checkPlugins`)。
 
-每次启用, 停用, 放行, 换版本, 撤销: 推 `plugin_update`, 调服务端插件的 `changed`; 启用与停用再发内核事件 `core.plugin.enabled` / `core.plugin.disabled`; 主人的变化同步 `widgets` 落成的插件空间 (见下文扩展点一节)。
+每次启用, 停用, 放行, 换版本, 撤销, 改设置: 推 `plugin_update` (改设置推 `updated`), 调服务端插件的 `changed`; 启用与停用 (含撤销) 再发内核事件 `core.plugin.enabled` / `core.plugin.disabled`; 部署级插件的设置只有一份, 记在主人名下, 只有主人能改; 主人的变化同步 `widgets` 落成的插件空间 (见下文扩展点一节)。
 
 ## 插件设置 (settings 扩展点)
 
@@ -297,7 +297,9 @@
 | 事件 | 何时 | payload |
 | --- | --- | --- |
 | `core.message` | 消息入库后 (发给主人账号) | `{ id, seq, kind, source, channel?, subject? }` |
-| `core.plugin.enabled` / `core.plugin.disabled` | 某插件在某账号启用 / 停用 | `{ plugin }` |
+| `core.plugin.enabled` / `core.plugin.disabled` | 某插件在某账号启用 / 停用 (撤销放行也算停用) | `{ plugin }` |
+| `core.pdata.changed` | 某插件的 pdata 写入后 (发给数据所属账号) | `{ plugin, coll, rev }` |
+| `core.chat.deleted` | 主人删群后 | `{ channel }`, 插件清自己在这个群的数据 (如待办) |
 
 ## 验证
 

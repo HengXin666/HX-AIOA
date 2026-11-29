@@ -12,6 +12,9 @@ export type Tool = {
   rawOutput?: unknown;
   start?: number;
   end?: number;
+  // Claude Code 适配器的 _meta.claudeCode: 原工具名 (Agent / SubagentHandback ...) 与派它的父调用 (子智能体里的工具)
+  name?: string;
+  parent?: string;
 };
 export type Item =
   | { t: "msg"; key: string; text: string }
@@ -154,6 +157,9 @@ export class Reducer {
     if (Array.isArray(u.locations)) next.locations = u.locations as ToolLocation[];
     if ("rawInput" in u) next.rawInput = u.rawInput;
     if ("rawOutput" in u) next.rawOutput = u.rawOutput;
+    const cc = obj(obj(u._meta).claudeCode);
+    if (typeof cc.toolName === "string") next.name = cc.toolName;
+    if (typeof cc.parentToolUseId === "string") next.parent = cc.parentToolUseId;
     if ((next.status === "completed" || next.status === "failed") && next.end === undefined) next.end = at;
     if (pos && prev) {
       const [ti, ii] = pos;
