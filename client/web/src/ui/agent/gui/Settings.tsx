@@ -6,6 +6,7 @@ import { RadioGroup, RadioGroupCard } from "@hx/ui/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
 import { Textarea } from "@hx/ui/ui/textarea";
 import { AG_INSTANCE_KINDS } from "@hx-aioa/protocol";
+import { Switch } from "@hx/ui/ui/switch";
 import { agPrefs, useAgPrefs } from "../../../agentgui/prefs";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -283,6 +284,12 @@ const SORTS = [
   { value: "recent", title: "最新的在前", desc: "有新动静的会话排到最上面 (拖过的按拖的顺序)" },
   { value: "stable", title: "稳定排序", desc: "按创建时间排, 不因为有新消息跳动; 拖过的按拖的顺序" },
 ] as const;
+const DISPLAY = [
+  { key: "openWhileStreaming", title: "生成中展开过程", desc: "工具调用与思考在跑的时候自动展开, 看得到每一步", def: true },
+  { key: "collapseWhenDone", title: "完成后自动收起", desc: "一段过程结束后收成一行 \"已处理 N 秒\"; 关掉则保持展开", def: true },
+  { key: "keepReasoningOpen", title: "思考链一直展开", desc: "思考过程不折叠, 生成中和完成后都直接显示全文", def: false },
+] as const;
+
 function Display() {
   const p = useAgPrefs();
   return (
@@ -292,6 +299,17 @@ function Display() {
           <RadioGroupCard key={w.value} value={w.value} title={w.title} description={w.desc} />
         ))}
       </RadioGroup>
+      <div className="mt-3 divide-y rounded-lg border">
+        {DISPLAY.map((d) => (
+          <label key={d.key} className="flex cursor-pointer items-center gap-3 px-3 py-2.5">
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm">{d.title}</span>
+              <span className="block text-xs text-muted-foreground">{d.desc}</span>
+            </span>
+            <Switch checked={p.display?.[d.key] ?? d.def} onCheckedChange={(v) => agPrefs.setDisplay({ [d.key]: v })} />
+          </label>
+        ))}
+      </div>
     </Section>
   );
 }

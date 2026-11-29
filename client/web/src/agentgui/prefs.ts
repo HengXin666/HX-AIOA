@@ -15,6 +15,8 @@ type Prefs = {
   since: number;
   // 左栏同级会话排序 (照 DSH): recent 最近活动在前, stable 按创建时间不跳
   sort?: "recent" | "stable";
+  // 过程展开策略 (照 DSH): 生成中展开, 完成后收起, 思考链常开; 传给 HX-UI AgentProvider 的 display
+  display?: { openWhileStreaming?: boolean; collapseWhenDone?: boolean; keepReasoningOpen?: boolean };
 };
 const EMPTY: Prefs = { pinned: [], settled: [], seen: {}, folded: [], sidebarOff: false, showSettled: false, stash: {}, since: 0 };
 
@@ -81,6 +83,7 @@ export const agPrefs = {
   toggleSidebar: () => save({ sidebarOff: !prefs.sidebarOff }),
   toggleShowSettled: () => save({ showSettled: !prefs.showSettled }),
   setSort: (sort: "recent" | "stable") => save({ sort }),
+  setDisplay: (d: NonNullable<Prefs["display"]>) => save({ display: { ...prefs.display, ...d } }),
   stash: (k: string): string[] => prefs.stash[k] ?? [],
   push: (k: string, text: string) => save({ stash: { ...prefs.stash, [k]: [text, ...(prefs.stash[k] ?? [])].slice(0, DRAFT_MAX) } }),
   pop: (k: string): string | undefined => {

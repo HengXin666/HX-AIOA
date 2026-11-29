@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { PAGE_TURNS, TXT_AUTH_FAIL, TXT_NO_ROUTE, TXT_SEND_FAIL, TXT_UNPAIRED } from "../../../agentgui/constants";
 import { useAgHub, useAttach, useConn, useSession } from "../../../agentgui/hooks";
 import { agHub } from "../../../agentgui/hub";
-import { agPrefs, key } from "../../../agentgui/prefs";
+import { agPrefs, key, useAgPrefs } from "../../../agentgui/prefs";
 import type { Item, Tool } from "../../../agentgui/reduce";
 import { sendPrompt, TXT_RESUMING } from "../../../agentgui/resume";
 import { useSubThread, withSubParts } from "../../../agentgui/subthread";
@@ -60,6 +60,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
   const [term, setTerm] = useState(false);
   // 编排块里点开的子智能体 (id 即派它的调用 id): 右侧开它的实时过程
   const [openAgent, setOpenAgent] = useState<string | null>(null);
+  const prefs = useAgPrefs();
   const [shown, setShown] = useState(PAGE_TURNS);
   // 运行中发的消息排在这里, 输入框上方可见, 可删, 可立即发送
   const [queue, setQueue] = useState<ContentBlock[][]>([]);
@@ -204,7 +205,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
   );
 
   return (
-    <AgentProvider toolViews={VIEWS} actions={actions} cwd={info?.cwd} messages={messages} agents={agents.order.length ? agents : undefined} openAgentId={openAgent} onOpenAgent={setOpenAgent}>
+    <AgentProvider toolViews={VIEWS} actions={actions} cwd={info?.cwd} messages={messages} agents={agents.order.length ? agents : undefined} openAgentId={openAgent} onOpenAgent={setOpenAgent} display={prefs.display}>
       <div className="flex min-h-0 min-w-0 flex-1">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <TopSlot>
