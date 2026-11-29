@@ -1,0 +1,89 @@
+# 云 Agent 网关接口
+
+内置插件 `hengxin666.cloud-agent` (L2a, 按 #176 的 `defineServerPlugin` 接入): 代码在本仓库 `server/src/cloud-agent/` (入口 `plugin.ts`), 协议在 `protocol/src/v1/plugin-cloud-agent.ts`, 清单在主人的私有源。`scope` 是 `owner`: 主人启用后才有, 否则整组 404 (宿主门控); 只有主人能调 (Agent 的 key 返回 403)。
+
+每条接入存远端云 Agent 服务的访问令牌, 在服务端用 `TOKEN_SECRET` (没有时用 `AUTH_TOKEN`) 派生的密钥 AES-GCM 加密落库 (表 `p_hengxin666_cloud_agent_gateway`, 由 `ctx.table("gateway")` 命名), 任何接口都不返回它。服务端带它转发到远端的 `<base>/api/v1/*`, 出网只走宿主给的 `ctx.fetch`; 网关地址由主人配置, 所以代码随部署声明 `net:*`。地址必须是 https, 本机调试可用 `http://localhost` / `http://127.0.0.1`; 可以带路径前缀, 不能带账号, 参数或锚点。
+
+插件不在 Hub 里挂长连接, 也不长等: 每个接口最多打一到两次远端 (单次 20 秒超时, 探测 5 秒), 发送只等远端受理, 回复由调用方轮询。
+
+## 接入
+
+| 方法 路径 | 说明 |
+| --- | --- |
+| `GET /api/v1/cloud-agent/gateways` | `{gateways: Gateway[]}`; 默认只读本地, 不打远端; `?health=1` 时每条并行探一次 `/health`, 连上的带 `health`, 连不上的带 `error` |
+| `POST /api/v1/cloud-agent/gateways` | `{name, base, token}` 新接入; 先验证 `/health` 与 `/workspace` (令牌有效); 最多 20 条 |
+| `PATCH /api/v1/cloud-agent/gateways/{id}` | `{name}` 改名 |
+| `DELETE /api/v1/cloud-agent/gateways/{id}` | 删接入 |
+| `GET /api/v1/cloud-agent/gateways/{id}/health` | `{ok, version?}` |
+
+## 工作区与分组
+
+| 方法 路径 | 说明 |
+| --- | --- |
+| `GET /api/v1/cloud-agent/gateways/{id}/workspace` | `{groups, agents, accounts, updatedAt?}`; 已去掉远端的平台字段 |
+| `PATCH /api/v1/cloud-agent/gateways/{id}/workspace` | `{groups?, agents?}` 一次替换分组 / 改 Agent, 返回改后的工作区 |
+| `GET /api/v1/cloud-agent/gateways/{id}/groups` | `{groups}` |
+| `POST /api/v1/cloud-agent/gateways/{id}/groups` | `{name}` 新建分组 → `{id, name}`; 重名 409 |
+| `PATCH /api/v1/cloud-agent/gateways/{id}/groups/{groupId}` | `{name}` 改名; 与别的分组重名 409 |
+| `DELETE /api/v1/cloud-agent/gateways/{id}/groups/{groupId}` | 删除空分组; 有 Agent 或只剩一个分组时 409 |
+| `GET /api/v1/cloud-agent/gateways/{id}/agents` | `{agents}` |
+| `GET /api/v1/cloud-agent/gateways/{id}/agents/{agentId}` | 单个 Agent, 不存在 404 |
+| `PATCH /api/v1/cloud-agent/gateways/{id}/agents/{agentId}` | `{name?, groupId?, pinned?}` 改名 / 移动分组 / 置顶, 返回改后的 Agent |
+
+Agent 是 `{id, name, groupId, accountId, sessionId?, sessionTitle?, status?, pinned?, lastActivityAt?}`。改动先取一次工作区快照, 在本地叠上改动并校验 (分组存在, 不新造成空引用, 被改的 Agent 有可匹配的账号, 否则 404 / 409), 再整份提交给远端的 metadata 接口一次; 原有的 `collapsed` 与 `pinned` 原样带上, 不回读。`pinned` 必须是布尔值, 批量与单个改动用同一套长度上限。
+
+## 对话
+
+| 方法 路径 | 说明 |
+| --- | --- |
+| `GET /api/v1/cloud-agent/gateways/{id}/agents/{agentId}/messages?limit=&accountId=&projectId=` | `{messages: CloudMessage[]}`; 默认 50, 最大 200 |
+| `POST /api/v1/cloud-agent/gateways/{id}/agents/{agentId}/messages` | `{text, projectId?}` 发送, 远端受理即返回 `{accepted: true, agentId, messageId?, accountId?, projectId?}` |
+| `GET /api/v1/cloud-agent/gateways/{id}/agents/{agentId}/reply?messageId=&accountId=&projectId=` | `{messageId, pending, reply?}` 取这条消息的回复 |
+| `GET /api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/projects` | `{projects}` |
+| `GET /api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/projects/{projectId}/messages?limit=` | `{messages}` |
+| `POST /api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/projects/{projectId}/messages` | `{text}` 发送到指定会话 → `{accepted: true, projectId, messageId?}` |
+
+`accountId` 与 `projectId` 要么一起给 (直接取那个会话), 要么都不给 (取 Agent 当前的消息); 两种都只打一次远端, 不会先拉整个工作区。
+
+一问一答按下面两步走。
+
+1. `POST .../messages` 发送, 记下返回的 `messageId`, `accountId`, `projectId`。
+2. 每隔约 3 秒 (`CLOUD_AGENT_POLL_MS`) 调一次 `GET .../reply?messageId=...&accountId=...&projectId=...`, 直到 `pending` 为 `false`, 调用方自己定总超时。
+
+回复按 `messageId` 精确匹配: 这个 id 本身是 Agent 的回复就用它; 是发出的消息就取按时间紧跟其后的那条 Agent 消息, 中间隔着别的用户消息就不算。所以同一个 Agent 上一条还没回完的回复不会被当成这次的结果。找不到, 或回复里还有进行中的工具调用 / 状态块时 `pending` 为 `true` (后一种会带上目前的 `reply`)。
+
+`CloudMessage` 的样子如下。
+
+```json
+{
+  "id": "m1",
+  "role": "assistant",
+  "text": "已完成",
+  "blocks": [
+    { "type": "markdown", "text": "已完成" },
+    { "type": "tool", "name": "search", "status": "done", "summary": "..." },
+    { "type": "status", "state": "working" },
+    { "type": "error", "text": "..." }
+  ],
+  "createdAt": 1764000000000,
+  "html": "<div ...>...</div>"
+}
+```
+
+`html` 只在有工具调用, 状态或错误时出现, 是已经转义的内联样式卡片; 只有文本时客户端按 markdown 渲染 `text`。工具摘要只留前 200 字。
+
+## 额度
+
+| 方法 路径 | 说明 |
+| --- | --- |
+| `GET /api/v1/cloud-agent/gateways/{id}/quota` | `{accounts: QuotaAccount[], totals: QuotaMeter[]}` |
+
+额度不依赖固定平台字段: 服务端递归扫描远端返回里的几组固定字段对 (`dailyUsed / dailyLimit`, `poolUsed / poolLimit`, `usedTokens / limitTokens`, `used / limit`, `used / total`, `spent / budget`) 与 `*Percent` / `*Ratio` 数值 (0 到 1 的 ratio 换成百分比), 归一出 `{id, label, used, limit, unit, percent, resetAt?}`。单个账号失败只影响该账号的 `error`, 失败行即使没有 `accountId` 也保留。`totals` 按 id 相加, 百分比不相加而取最高的一个。
+
+## 错误
+
+参数错误 (接入 id, 路径里的远端 id, 查询参数, 编码不合法, 请求体) 一律 400, 不打远端。远端 400 / 401 / 403 / 404 / 409 / 429 原样透传, 错误带 `cloud_agent` code; 其余为 502。停用时带 `?purge=1` 清空全部接入。
+
+## 用量
+
+没有定时任务, 不加常驻; 每次调用对应一次 Worker / DO 请求与一到两次出网。轮询回复每 3 秒一次, 一轮对话约 10 到 20 次请求, 由调用方控制总量。写库只在增删改接入时发生。
