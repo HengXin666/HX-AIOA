@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_MAIN_KIND, CLOUD_AGENT_POLL_MS, type CloudAccount, type CloudAccountQuota, type CloudAgentProject, type CloudAgentStreamEvent, type CloudMessage, type CloudRun } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_MAIN_KIND, CLOUD_AGENT_POLL_MS, type CloudAccount, type CloudAccountQuota, type CloudAgentProject, type CloudAgentStreamEvent, type CloudLiveTool, type CloudMessage, type CloudMessageBlock, type CloudRun } from "@hx-aioa/protocol";
 import { PromptInput } from "@hx/ui/agent";
 import { Alert, AlertDescription } from "@hx/ui/ui/alert";
 import { Badge } from "@hx/ui/ui/badge";
@@ -12,16 +12,19 @@ import { EmptyState, PageHeader } from "../kit/Panes";
 import { CA_HISTORY, CA_NO_AGENT, TXT_CA_MAIN, TXT_CA_NO_MSG, TXT_CA_PROJECTS, TXT_CA_WAITING } from "./constants";
 import { HxoaLink } from "./HxoaLink";
 import { Messages } from "./Messages";
+import { AccountAvatar } from "./Avatar";
 import { QuotaBadge } from "./Quota";
+import type { Live } from "./AccountList";
 import { RUN_TEXT } from "./runs";
 import type { StreamState } from "./stream";
 import { TextDialog } from "./TextDialog";
 import { err } from "./util";
 
 type Waiting = { messageId: string; since: number };
-type Streaming = { messageId: string; text: string };
+type Streaming = { messageId: string; text: string; tools?: CloudLiveTool[] };
 type Failed = { text: string };
 const LOCAL = "local-";
+const WORKING_ID = "working";
 const RUNNING = /^(running|pending|active|started|working|queued)$/i;
 
 /** 服务端列表 + 还没被服务端确认的本地消息 (自己刚发的), 按时间排。 */
@@ -40,11 +43,12 @@ function settled(list: CloudMessage[], messageId: string): boolean {
 
 // 一个账号的对话: 聊天对话 (kind main) 与项目对话, 全部读云端实时会话。
 // 页面开着时直连事件流逐字显示; 完成情况以云端回调写回的 runs 为准, 直连不可用才按 3 秒取一次回复
-export function Conversation({ gateway, account, quota, runs, evt, stream, session, onSession, back, onInfo, onSent, onSettled }: {
+export function Conversation({ gateway, account, quota, runs, live: activity, evt, stream, session, onSession, back, onInfo, onSent, onSettled }: {
   gateway: string;
   account: CloudAccount;
   quota?: CloudAccountQuota | null;
   runs: CloudRun[];
+  live?: Live;
   evt: CloudAgentStreamEvent | null;
   stream: StreamState;
   session: string;
@@ -135,10 +139,15 @@ export function Conversation({ gateway, account, quota, runs, evt, stream, sessi
   // 直连事件流: 本账号的逐字拼进临时气泡, 一条落定就重取
   useEffect(() => {
     if (!evt) return;
-    const acc = evt.type === "typing" ? undefined : evt.accountId;
-    const mine = acc ? acc === account.id : evt.agentId === account.botId;
+    if (evt.type === "typing" || evt.type === "activity") return;
+    const mine = evt.accountId ? evt.accountId === account.id : evt.agentId === account.botId;
     if (!mine) return;
-    if (evt.type === "delta" && wait) setLive((s) => (s?.messageId === evt.messageId ? { messageId: s.messageId, text: evt.text.startsWith(s.text) ? evt.text : s.text + evt.text } : { messageId: evt.messageId, text: evt.text }));
+    if (evt.type === "delta" && wait)
+      setLive((s) =>
+        s?.messageId === evt.messageId
+          ? { messageId: s.messageId, text: evt.text.startsWith(s.text) ? evt.text : s.text + evt.text, tools: evt.tools ?? s.tools }
+          : { messageId: evt.messageId, text: evt.text, tools: evt.tools },
+      );
     if (evt.type === "message") {
       void load().then((l) => {
         if (wait && l && settled(l, wait.messageId)) void finish();
@@ -197,7 +206,16 @@ export function Conversation({ gateway, account, quota, runs, evt, stream, sessi
   const mains = (projects ?? []).filter((p) => p.kind === CLOUD_AGENT_MAIN_KIND);
   const others = (projects ?? []).filter((p) => p.kind !== CLOUD_AGENT_MAIN_KIND);
   const shown = mergeLocal(list ?? [], local);
-  const view = live ? [...shown.filter((m) => m.id !== live.messageId), { id: live.messageId, role: "assistant" as const, text: live.text, blocks: [], createdAt: Date.now() }] : shown;
+  // 正在工作中: 把实时动态 (思考 / 搜索等), 逐字的正文与工具过程拼成一个临时气泡
+  const working: CloudMessage | null = wait
+    ? (() => {
+        const blocks: CloudMessageBlock[] = [{ type: "status", state: "working", text: activity?.text || account.activity || "正在工作中…" }];
+        for (const t of live?.tools ?? []) blocks.push({ type: "tool", name: t.name, status: t.status, ...(t.summary ? { summary: t.summary } : {}) });
+        if (live?.text) blocks.push({ type: "markdown", text: live.text });
+        return { id: live?.messageId ?? WORKING_ID, role: "assistant", text: live?.text ?? "", blocks, createdAt: Date.now() };
+      })()
+    : null;
+  const view = working ? [...shown.filter((m) => m.id !== working.id), working] : shown;
   const body =
     !session ? (
       <EmptyState>{projects === null ? "加载会话中" : "这个账号还没有会话, 新建一个项目对话开始"}</EmptyState>
@@ -213,14 +231,19 @@ export function Conversation({ gateway, account, quota, runs, evt, stream, sessi
     ) : !view.length && !wait ? (
       <EmptyState>{TXT_CA_NO_MSG}</EmptyState>
     ) : (
-      <Messages list={view} waiting={Boolean(wait) && !live} streaming={live?.messageId} />
+      <Messages list={view} waiting={false} streaming={working?.id} />
     );
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader
         back={back}
-        title={account.email || account.name}
+        title={
+          <span className="flex min-w-0 items-center gap-2">
+            <AccountAvatar accountId={account.id} cloudColor={account.avatarColor} mood={wait ? "working" : "idle"} size={28} />
+            <span className="truncate">{account.email || account.name}</span>
+          </span>
+        }
         sub={
           <span className="flex items-center gap-2">
             <Badge variant="outline" dot={stream === "live" ? "success" : "muted"} live={stream === "live"}>

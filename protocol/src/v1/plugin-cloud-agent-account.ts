@@ -35,6 +35,13 @@ export type CloudAccount = {
   lastActivityAt?: number;
   // 云端侧栏里对应的那一项, 直连事件流按它对回账号
   botId?: string;
+  // 当前会话与实时动态 (正在工作中), 来自云端快照
+  sessionId?: string;
+  sessionTitle?: string;
+  busy?: boolean;
+  activity?: string;
+  avatarShape?: string;
+  avatarColor?: string;
 };
 export type CloudAccountList = { groups: CloudAgentGroup[]; accounts: CloudAccount[] };
 
