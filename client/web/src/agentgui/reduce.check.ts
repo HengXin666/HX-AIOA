@@ -119,6 +119,7 @@ ok(tpParts.some((p) => p.type === "text" && p.text.includes("2. 再改")), "计�
 const ho = new Reducer(log([
   cfgNew,
   { jsonrpc: "2.0", id: 2, method: "session/prompt", params: { sessionId: "s", prompt: [text("第一问")] } },
+  { jsonrpc: "2.0", method: "_hx/handoff_start", params: { from: "Claude Code", to: "OMP" } },
   { jsonrpc: "2.0", id: "h1", method: "initialize", params: {} },
   { jsonrpc: "2.0", id: "h3", method: "session/set_config_option", params: { sessionId: "n", configId: "thinking", value: "low" } },
   { jsonrpc: "2.0", id: "h2", result: { sessionId: "n", configOptions: [{ id: "thinking", name: "Thinking", category: "thought_level", type: "select", currentValue: "low", options: [{ value: "low", name: "low" }, { value: "high", name: "high" }] }] } },
@@ -130,6 +131,20 @@ const ho = new Reducer(log([
   upd({ sessionUpdate: "session_info_update", title: "[HX-AIOA 交接] 这段对话..." }),
 ]));
 ok(ho.view.title === undefined, "换 Agent 后不用新 Agent 起的标题");
+
+// 换 Agent 失败: 选项换回旧 Agent 的, 留一行说明
+const hf = new Reducer(log([
+  cfgNew,
+  { jsonrpc: "2.0", id: 2, method: "session/prompt", params: { sessionId: "s", prompt: [text("问")] } },
+  { jsonrpc: "2.0", method: "_hx/handoff_start", params: { from: "Claude Code", to: "OMP" } },
+  { jsonrpc: "2.0", id: "h2", result: { sessionId: "n", configOptions: [] } },
+  { jsonrpc: "2.0", method: "_hx/handoff_failed", params: { from: "Claude Code", to: "OMP", err: "起不来" } },
+]));
+ok(hf.view.config.length === 1 && hf.view.config[0]?.id === "model" && hf.view.modes?.currentModeId === "default", "换失败后选项换回旧 Agent");
+ok(hf.view.turns.flatMap((t) => t.items).some((x) => x.t === "note" && x.text.startsWith("换到 OMP 没成功")), "换失败留说明");
+// 恢复会话 (没有换 Agent 标记) 的回包只带 modes 时不清掉配置
+const rs = new Reducer(log([cfgNew, { jsonrpc: "2.0", id: "h1", method: "initialize", params: {} }, { jsonrpc: "2.0", id: "h2", result: { sessionId: "s", modes: { currentModeId: "plan", availableModes: [] } } }]));
+ok(rs.view.config.length === 1, "恢复会话不清配置");
 const hoNotes = ho.view.turns.flatMap((t) => t.items).filter((x) => x.t === "note").map((x) => (x.t === "note" ? x.text : ""));
 ok(hoNotes[0]?.startsWith("已从 Claude Code 换到 OMP"), "换 Agent 留交接记录");
 ok(hoNotes.length === 2, "新 Agent 启动时的初始设置不记成切换");

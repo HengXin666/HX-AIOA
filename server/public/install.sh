@@ -76,7 +76,7 @@ fi
 mkdir -p "$DIR" "$UNIT_DIR"
 FILES="probe.mjs probe-term.mjs"
 # Agent GUI (#126): 直连代理拆成几个模块, 只在 --agent 时下载
-[ "$AGENT_ON" = 1 ] && FILES="$FILES probe-agent.mjs probe-agent-acp.mjs probe-agent-api.mjs probe-agent-card.mjs probe-agent-const.mjs probe-agent-git.mjs probe-agent-hx.mjs probe-agent-opts.mjs probe-agent-session.mjs probe-agent-store.mjs probe-agent-term.mjs probe-agent-ws.mjs"
+[ "$AGENT_ON" = 1 ] && FILES="$FILES probe-agent.mjs probe-agent-acp.mjs probe-agent-api.mjs probe-agent-card.mjs probe-agent-const.mjs probe-agent-git.mjs probe-agent-handoff.mjs probe-agent-hx.mjs probe-agent-opts.mjs probe-agent-session.mjs probe-agent-store.mjs probe-agent-term.mjs probe-agent-ws.mjs"
 for f in $FILES; do
   curl -fsSL -A "$UA" "$SERVER/$f" -o "$DIR/$f.new"
   mv "$DIR/$f.new" "$DIR/$f"
