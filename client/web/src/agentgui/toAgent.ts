@@ -39,6 +39,17 @@ function argsOf(t: Tool, cwd?: string): Record<string, unknown> {
 }
 
 // Claude Code 派子智能体的工具 (Agent / Task) 用 HX-UI 的子智能体视图, 子工具嵌进它的 children
+const TXT_PROPOSED_PLAN = "计划";
+const TODO_STATUS = new Set(["pending", "in_progress", "completed"]);
+// rawInput.todos [{content, status}] (TodoWrite 一类) 或 rawInput.plan [{step, status}] (update_plan 一类) -> 统一的待办
+function todosOf(raw: unknown): { content: string; status: string }[] | null {
+  const r = obj(raw);
+  const list = Array.isArray(r.todos) ? r.todos : Array.isArray(r.plan) ? r.plan : null;
+  if (!list?.length) return null;
+  const out = list.map((x) => obj(x)).map((x) => ({ content: str(x.content) ?? str(x.step) ?? str(x.title) ?? "", status: str(x.status) ?? "pending" }));
+  return out.every((x) => x.content && TODO_STATUS.has(x.status)) ? out : null;
+}
+
 const SUBAGENT_TOOLS = new Set(["Agent", "Task"]);
 const HANDBACK = "SubagentHandback";
 const SUBAGENT_NAME = "子 Agent";
@@ -66,8 +77,15 @@ function itemPart(it: Item, cwd?: string, live = false): AgentPart | null {
       return { type: "text", id: it.key, text: it.text, streaming: live };
     case "thought":
       return { type: "reasoning", id: it.key, text: it.text, startedAt: it.start, endedAt: it.end, streaming: live && !it.end };
-    case "tool":
+    case "tool": {
+      // 待办 / 计划类工具 (没发 ACP plan 更新的 Agent): 渲染成计划卡, 输入框上方的计划条也认它
+      const todos = todosOf(it.tool.rawInput);
+      if (todos) return { type: "tool", id: it.key, call: { id: it.key, name: "todo_write", status: STATUS[it.tool.status] ?? "running", args: { todos } } };
+      // 计划模式提交的方案 (rawInput.plan 是 markdown): 直接当正文显示
+      const plan = str(obj(it.tool.rawInput).plan);
+      if (plan) return { type: "text", id: it.key, text: `**${TXT_PROPOSED_PLAN}**\n\n${plan}`, streaming: false };
       return { type: "tool", id: it.key, call: toolCall(it.tool, cwd) };
+    }
     case "plan":
       return { type: "tool", id: it.key, call: { id: it.key, name: "todo_write", status: "success", args: { todos: it.entries.map((e) => ({ content: e.content, status: e.status })) } } };
     case "error":

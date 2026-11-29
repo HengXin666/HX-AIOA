@@ -1,6 +1,7 @@
 // 归约自测: node --import tsx client/web/src/agentgui/reduce.check.ts (不进应用包)
 import { lineDiff, mergeTools, parseUnified, Reducer, segments, type Item } from "./reduce";
 import { SessionStore } from "./session";
+import { toMessages } from "./toAgent";
 import type { JsonRpc, LogItem } from "./types";
 
 let n = 0;
@@ -103,5 +104,15 @@ const notes = sw.view.turns.flatMap((t) => t.items).filter((x) => x.t === "note"
 ok(notes.length === 2, "切换记录条数");
 ok(notes[0]?.t === "note" && notes[0].text === "已切换模型: 乙模型", "切换模型记录");
 ok(notes[1]?.t === "note" && notes[1].text === "已切换权限模式: 计划", "切换权限模式记录用中文名");
+
+// 没发 plan 更新的 Agent: 待办类工具 (todos / plan 数组) 渲染成计划卡, 计划模式的方案当正文 (#195)
+const tp = new Reducer(log([
+  { jsonrpc: "2.0", id: 1, method: "session/prompt", params: { sessionId: "s", prompt: [text("做")] } },
+  upd({ sessionUpdate: "tool_call", toolCallId: "t1", title: "update_plan", kind: "other", status: "completed", rawInput: { plan: [{ step: "读代码", status: "completed" }, { step: "改", status: "in_progress" }] } }),
+  upd({ sessionUpdate: "tool_call", toolCallId: "t2", title: "ExitPlanMode", kind: "switch_mode", status: "pending", rawInput: { plan: "1. 先读\n2. 再改" } }),
+]));
+const tpParts = toMessages(tp.view.turns).flatMap((m) => m.parts);
+ok(tpParts.some((p) => p.type === "tool" && p.call.name === "todo_write" && (p.call.args as { todos: unknown[] }).todos.length === 2), "待办工具变计划卡");
+ok(tpParts.some((p) => p.type === "text" && p.text.includes("2. 再改")), "计划模式方案当正文");
 
 console.log(`归约自测通过 ${n} 项`);

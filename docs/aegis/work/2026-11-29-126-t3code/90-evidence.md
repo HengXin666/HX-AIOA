@@ -217,3 +217,10 @@
 - `npm run typecheck` 0; `npm test` 通过; `BASE=origin/main npm run check:plugins` 0; `npm run build -w client/web` 通过; `agentgui/*.check.ts` 6 个全过 (reduce 新增 3 项切换记录)。
 - 截图 (1600x1000 暗色, `?agmock`, 模拟探针新增 `agent/options`, 自建 ACP 模拟 bun 缺失): `shots/r8-picker-1600d.png` (强度轨道), `r8-picker2-1600d.png` (选 Codex 模型后再开停在 Codex, 权限显示 "只读"), `r8-broken-1600d.png` (读不到模型的原因与重试), `r8-conn-1600d.png` (连接面板)。
 - 未在真机复测 OMP: 需要重装探针。
+
+## 第八轮补 (R8.1): 排队与插话 (#193), 计划显示 (#195)
+
+- 排队: `agentgui/queue.ts` 按 主机/会话 存本机, 刷新或切会话不丢; 每条可 "插话", 可编辑 (放回输入框), 可移出; 快捷键 Ctrl+Shift+Enter (第一条插话), Alt+↑ (编辑最后一条)。
+- 插话: Agent 在 initialize 里声明 `_meta.steering.supported` 时, 探针记成 `caps.steering`, 网页调 ACP 扩展 `_session/steering` 不打断地注入 (真机 OMP 19.0.1 实测返回 `{"outcome":"injected"}`); 回 `promptRequired` 就按普通消息发; 不支持或失败时退回打断重发。插话会在时间线留 "插话: ..."。探针把 `_session/` 开头的方法也换成真实 sessionId。
+- 计划: 本机已有会话日志里没有任何 ACP `plan` 更新 (只有工具调用), 所以 "看不到 To Do" 主要是 Agent 用待办工具但没发 plan。现在 rawInput 带 `todos` 或 `plan` 数组的工具渲染成计划卡 (输入框上方计划条也认), 计划模式提交的方案 (rawInput.plan 为 markdown) 当正文显示; 计划条运行中自动展开。
+- 验证: typecheck 0; reduce.check 26 项通过; 截图 `shots/r8-queue-1600d.png`, `shots/r8-steer-1600d.png`; 刷新后排队仍在 (脚本输出 `after reload queued: 1`)。

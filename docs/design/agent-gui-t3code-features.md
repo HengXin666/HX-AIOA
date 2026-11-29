@@ -122,8 +122,8 @@
 | 105 | 快捷键 | mod+s 暂存 / 取回草稿 | packages/shared/src/keybindings.ts composer.stash | client/web/src/agentgui/keybindings.ts, client/web/src/ui/agent/gui/index.tsx | 已做 | 1. 打开左栏任一会话 2. 输入框打字后按 Ctrl+S 3. 提示 已暂存, 框清空; 再按取回 | 通过 2026-11-29 (存入清空, 框下 暂存 1, 再按取回) |  |
 | 106 | 快捷键 | mod+enter 发送替代 (运行中插话) | packages/shared/src/keybindings.ts composer.sendAlternate | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 107 | 快捷键 | mod+alt+enter 发送并开新会话 / 后台发送 | packages/shared/src/keybindings.ts composer.sendAndNewThread/sendBackground | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
-| 108 | 快捷键 | mod+shift+enter 立即插入排队消息 (steer) | packages/shared/src/keybindings.ts thread.steerQueuedMessage | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
-| 109 | 快捷键 | alt+arrowup 编辑排队消息 | packages/shared/src/keybindings.ts thread.editQueuedMessage | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
+| 108 | 快捷键 | mod+shift+enter 立即插入排队消息 (steer) | packages/shared/src/keybindings.ts thread.steerQueuedMessage | client/web/src/agentgui/queue.ts, client/web/src/ui/agent/gui/Queued.tsx, Session.tsx (Ctrl+Shift+Enter 排队第一条插话) | 已做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | 通过 2026-11-29 (模拟探针截图 r8-queue / r8-steer, 刷新后排队仍在) | Agent 声明 _meta.steering 时走 _session/steering 不打断, 否则打断后先发 |
+| 109 | 快捷键 | alt+arrowup 编辑排队消息 | packages/shared/src/keybindings.ts thread.editQueuedMessage | client/web/src/agentgui/queue.ts, client/web/src/ui/agent/gui/Queued.tsx, Session.tsx (Alt+↑ 编辑最后一条, 放回输入框) | 已做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | 通过 2026-11-29 (模拟探针截图 r8-queue / r8-steer, 刷新后排队仍在) |  |
 | 110 | 快捷键 | mod+z 撤销上一轮 | packages/shared/src/keybindings.ts thread.undo | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 111 | 快捷键 | mod+u 用量页 | packages/shared/src/keybindings.ts usage.open | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 112 | 快捷键 | mod+alt+a 选主题 / mod+alt+shift+a 轮换明暗 | packages/shared/src/keybindings.ts theme.select / appearance.cycle | 无 | 未做 | 1. 外壳顶栏有 切换明暗 按钮, 无快捷键 | - |  |
@@ -160,8 +160,8 @@
 | 143 | 输入框 | 图片放大预览 / 标注 | apps/web/src/components/chat/ExpandedImageDialog.tsx, ImageAnnotationOverlay.tsx | HX-UI 消息图片 | 部分 | 1. 发带图消息 2. 时间线显示图片 | 未测 2026-11-29 (无标注) | 无标注 |
 | 144 | 输入框 | 富文本输入 (tiptap) / 代码块 / 列表续行 | apps/web/src/components/ComposerPromptEditorTiptap.tsx, apps/web/src/composer-code-block.ts, apps/web/src/composer-list-continuation.ts | 纯文本 textarea | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 145 | 输入框 | 提示词历史 (上箭头取回) | apps/web/src/components/chat/composerPromptHistory.ts | 无 | 未做 | 1. 空输入框按上箭头 2. 本端不取回 | - |  |
-| 146 | 输入框 | 排队: 运行中发送 = 排在本轮后 | packages/contracts/src/settings.ts followUpBehavior queue, apps/web/src/components/chat/QueuedRunsControl.tsx | client/web/src/ui/agent/gui/Session.tsx queue | 部分 | 1. 运行中再发一条 2. 提示 已排队, 本轮结束后发出 | 通过 2026-11-29 (提示 已排队, 本轮后自动发出并回答) | 排队消息不可见 / 不可编辑 / 不可取消 |
-| 147 | 输入框 | 插话 steer (运行中直接插入) | packages/contracts/src/settings.ts followUpBehavior steer | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
+| 146 | 输入框 | 排队: 运行中发送 = 排在本轮后 | packages/contracts/src/settings.ts followUpBehavior queue, apps/web/src/components/chat/QueuedRunsControl.tsx | client/web/src/agentgui/queue.ts, client/web/src/ui/agent/gui/Queued.tsx, Session.tsx (按 主机/会话 存本机, 刷新不丢) | 已做 | 1. 运行中再发一条 2. 提示 已排队, 本轮结束后发出 | 通过 2026-11-29 (模拟探针截图 r8-queue / r8-steer, 刷新后排队仍在) | 排队存本机, 未跨设备 |
+| 147 | 输入框 | 插话 steer (运行中直接插入) | packages/contracts/src/settings.ts followUpBehavior steer | client/web/src/agentgui/queue.ts, client/web/src/ui/agent/gui/Queued.tsx, Session.tsx 插话按钮, 探针 caps.steering | 已做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | 通过 2026-11-29 (模拟探针截图 r8-queue / r8-steer, 刷新后排队仍在) | 不支持 steering 的 Agent 退回打断重发 |
 | 148 | 输入框 | 停止按钮 / Esc 停止 | apps/web/src/components/chat/ComposerPrimaryActions.tsx | client/web/src/ui/agent/gui/Composer.tsx onStop (session/cancel) | 已做 | 1. 发消息后点停止按钮 2. 这一轮结束 | 通过 2026-11-29 (Ctrl+. 后 2 秒停下) |  |
 | 149 | 输入框 | 提示词长度校验 | apps/web/src/components/chat/ComposerPromptLengthValidation.tsx | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 150 | 输入框 | 语音输入 / 听写 | apps/web/src/speech/*, apps/web/src/components/chat/ComposerSpeechButton.tsx | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
@@ -202,7 +202,7 @@
 | 185 | 时间线 | 工具活动分组 (work group) | apps/web/src/components/chat/TimelineWorkGroupRows.tsx | HX-UI 活动分组 (已处理 n 秒) | 已做 | 1. 打开左栏任一会话 2. 看到 已处理 n 秒 分组 | 通过 2026-11-29 (思考, 活动分组, 每轮用量) |  |
 | 186 | 时间线 | 命令块 / 输出面板 | apps/web/src/components/chat/ShellCommandBlock.tsx, CommandOutputPanel.tsx | HX-UI 终端工具视图 + 探针 tool/output | 已做 | 1. 让 Agent 跑一条命令 2. 展开看完整输出 | 未测 2026-11-29 (无头浏览器 / 测试环境无法稳定触发) |  |
 | 187 | 时间线 | 文件改动工具卡 (diff) | apps/web/src/components/chat/TimelineWorkEntryRow.tsx, apps/web/src/lib/toolCallDiff.ts | HX-UI 工具视图, client/web/src/agentgui/toAgent.ts | 已做 | 1. 让 Agent 改文件 2. 工具卡显示 diff, 点开到右栏改动 | 未测 2026-11-29 (无头浏览器 / 测试环境无法稳定触发) |  |
-| 188 | 时间线 | 计划卡 (ProposedPlanCard) | apps/web/src/components/chat/ProposedPlanCard.tsx, apps/web/src/proposedPlan.ts | HX-UI PlanPanel (dock) + 右栏计划页 PlanCard | 已做 | 1. 让 Agent 出计划 (TodoWrite) 2. 输入框上方出计划条, 右栏计划页可看 | 通过 2026-11-29 (改动 / 文件 / 计划 可切) |  |
+| 188 | 时间线 | 计划卡 (ProposedPlanCard) | apps/web/src/components/chat/ProposedPlanCard.tsx, apps/web/src/proposedPlan.ts | HX-UI PlanPanel (dock, 运行中自动展开) + 右栏计划页; client/web/src/agentgui/toAgent.ts 把 todos / plan 数组的工具与计划模式方案也渲染出来 | 已做 | 1. 让 Agent 出计划 (TodoWrite) 2. 输入框上方出计划条, 右栏计划页可看 | 通过 2026-11-29 (reduce.check 新增 2 项) | R8.1: 兼容没发 ACP plan 的 Agent |
 | 189 | 时间线 | Agent 提问 / 等用户输入面板 | apps/web/src/components/chat/ComposerPendingUserInputPanel.tsx, apps/web/src/pendingUserInput.ts | 审批卡承载 ACP 权限请求 | 部分 | 1. Agent 提问时出卡片 | 未测 2026-11-29 (ACP 无通用提问, 只有权限请求) | ACP 无通用提问, 只有权限请求 |
 | 190 | 时间线 | 待审批行 (时间线内) | apps/web/src/components/chat/TimelinePendingApprovalRow.tsx | client/web/src/ui/agent/gui/Approve.tsx (贴输入框上方) | 已做 | 1. 默认模式让 Agent 写文件 2. 输入框上方出 等你批准 卡 | 通过 2026-11-29 (Manual 模式写文件出审批卡, 允许一次后 3 秒完成) |  |
 | 191 | 时间线 | 系统分隔线 (压缩, 恢复) | apps/web/src/components/chat/TimelineSystemDivider.tsx | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
@@ -300,7 +300,7 @@
 | 283 | 设置 | 时间格式 timestampFormat | packages/contracts/src/settings.ts timestampFormat | 相对时间固定 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 284 | 设置 | 确认: 归档 / 删除 / 取消置顶 / 关终端 / 退出 | packages/contracts/src/settings.ts confirmThreadArchive, confirmThreadDelete, confirmThreadUnpin, confirmTerminalClose, confirmQuit | 删除固定确认 | 部分 | 1. 删除会话弹确认 | 通过 2026-11-29 (会话菜单 11 项, 项目菜单 6 项) |  |
 | 285 | 设置 | 富文本开关 / 发送键 / 斜杠菜单显示技能 | packages/contracts/src/settings.ts composerRichTextEnabled, sendShortcut, showSkillsInSlashMenu | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
-| 286 | 设置 | 跟进行为 queue / steer | packages/contracts/src/settings.ts followUpBehavior | 固定 queue | 部分 | 1. 见备注 | 通过 2026-11-29 (提示 已排队, 本轮后自动发出并回答) |  |
+| 286 | 设置 | 跟进行为 queue / steer | packages/contracts/src/settings.ts followUpBehavior | 固定 queue, 每条可插话 | 部分 | 1. 见备注 | 通过 2026-11-29 (模拟探针截图 r8-queue / r8-steer, 刷新后排队仍在) | 没有全局切换 queue / steer 的设置 |
 | 287 | 设置 | 子代理 / 旁支打开位置 | packages/contracts/src/settings.ts sideThreadOpenTarget | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 288 | 设置 | 工具调用可见度 | packages/contracts/src/settings.ts toolCallVisibility | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 289 | 设置 | 会话详情 / 用量开关 | packages/contracts/src/settings.ts threadDetailsUsageEnabled, threadDetailsItems | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |

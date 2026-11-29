@@ -119,6 +119,9 @@ export const STORAGE_AG_TERM_H = "aioa.ag.termH";
 export const TXT_NO_REMOTE = "没有远端";
 // 模型选择器的收藏与最近使用 (按主机分)
 export const STORAGE_AG_MODEL_PICKS = "aioa.ag.modelPicks";
+// 运行中排队的消息 (按 主机/会话) 与插话请求的超时
+export const STORAGE_AG_QUEUE = "aioa.ag.queue";
+export const STEER_TIMEOUT_MS = 15_000;
 export const TERM_H = { base: 260, min: 140, max: 720 };
 // 权限模式的中文名与说明: 先按 "id:英文名" 找 (同一个 id 在不同 Agent 意思不同, 如 default 在 Claude Code 是 Manual, 在 OMP 是 Default), 再按 id; 认不出的照原样
 export const MODE_ZH: Record<string, { name: string; description: string }> = {

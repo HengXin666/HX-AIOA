@@ -90,7 +90,7 @@ class MockProbe implements Sock {
   }
 
   private addSession(id: string, title: string, state: SessionInfo["state"], log: JsonRpc[], cwd = CWD): void {
-    this.sessions.push({ id, instance: "claude", agent: "Claude Code", title, cwd, state, created: T0, updated: Date.now(), pending: 0, adds: 59, dels: 7, branch: "oa_3", modes: MODES, configOptions: CONFIG, ctx: 0.26 });
+    this.sessions.push({ id, instance: "claude", agent: "Claude Code", title, cwd, state, created: T0, updated: Date.now(), pending: 0, adds: 59, dels: 7, branch: "oa_3", modes: MODES, configOptions: CONFIG, ctx: 0.26, caps: { steering: true } });
     this.logs[id] = [];
     this.seq[id] = 0;
     for (const m of log) this.log(id, m, T0 + this.seq[id]! * 4000);
@@ -155,6 +155,11 @@ class MockProbe implements Sock {
     if (m.method === "session/cancel") {
       this.wait = null;
       return this.finish(sid, "cancelled");
+    }
+    // 插话 (ACP 扩展): 记进日志并回 injected, 时间线出 "插话: ..."
+    if (m.method === "_session/steering") {
+      this.out(sid, m);
+      return this.emit({ t: "acp", sid, seq: this.seq[sid], m: { jsonrpc: "2.0", id: m.id, result: { outcome: "injected" } } });
     }
     if (m.method !== "session/prompt") return this.emit({ t: "acp", sid, seq: this.seq[sid], m: { jsonrpc: "2.0", id: m.id, result: {} } });
     this.pid = m.id;

@@ -55,6 +55,7 @@ const PROMPT = "session/prompt";
 const UPDATE = "session/update";
 const PERMISSION = "session/request_permission";
 // 会话中途换模型 / 强度 / 权限模式: 在时间线留一条记录 (t3code 同样把模型切换记进会话)
+const STEER = "_session/steering";
 const SWITCHES = new Set(["session/set_config_option", "session/set_mode", "session/set_model"]);
 const SWITCH_WHAT: Record<string, string> = { [CAT_MODEL]: "模型", [CAT_THOUGHT]: "推理强度", [CAT_MODE]: "权限模式" };
 
@@ -79,6 +80,11 @@ export class Reducer {
     const at = it.at;
     if (m.method === PROMPT) return this.prompt(it);
     if (m.method && SWITCHES.has(m.method)) return this.switched(m.method, obj(m.params), it.seq, at);
+    if (m.method === STEER) {
+      const t = (Array.isArray(m.params?.prompt) ? (m.params.prompt as ContentBlock[]) : []).map((b) => (b.type === "text" ? b.text : "")).join(" ").trim();
+      if (t && this.view.turns.length) this.addItem({ t: "note", key: `s${it.seq}`, text: `插话: ${t}` }, it.seq, at);
+      return;
+    }
     if (m.method === UPDATE) return this.update(obj(m.params?.update), at, it.seq);
     if (m.method === PERMISSION) {
       const tc = obj(m.params?.toolCall);

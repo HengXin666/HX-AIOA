@@ -14,6 +14,7 @@ import type { Item, Tool } from "../../../agentgui/reduce";
 import { sendPrompt, TXT_RESUMING } from "../../../agentgui/resume";
 import { useSubThread, withSubParts } from "../../../agentgui/subthread";
 import { QueuedList } from "./Queued";
+import { canSteer, steerInto, textOf, useQueue } from "../../../agentgui/queue";
 import { agentTreeOf, toMessages, withLive } from "../../../agentgui/toAgent";
 import { settle, turnError, turnRunning } from "../../../agentgui/turn";
 import type { Card, ContentBlock } from "../../../agentgui/types";
@@ -62,8 +63,8 @@ export function SessionView({ right, toggleRight, draft }: Props) {
   const [openAgent, setOpenAgent] = useState<string | null>(null);
   const prefs = useAgPrefs();
   const [shown, setShown] = useState(PAGE_TURNS);
-  // 运行中发的消息排在这里, 输入框上方可见, 可删, 可立即发送
-  const [queue, setQueue] = useState<ContentBlock[][]>([]);
+  // 运行中发的消息排在这里 (按会话存本机, 刷新不丢), 输入框上方可见, 可删, 可编辑, 可插话
+  const [queue, setQueue] = useQueue(host, sid);
 
   const info = c.sessions.find((x) => x.id === sid);
   // 会话已报错 / 结束而这一轮的回包没到时, 按会话状态结束这一轮 (不再一直工作中)
@@ -107,7 +108,16 @@ export function SessionView({ right, toggleRight, draft }: Props) {
   useEffect(() => {
     if (info?.updated) agPrefs.markSeen(key(host, sid), info.updated);
   }, [host, sid, info?.updated]);
-  useEffect(() => cmd.on((k) => (k === "modelPicker.toggle" ? setTab("chat") : k === "terminal.toggle" && setTerm((v) => !v))), [cmd]);
+  useEffect(
+    () =>
+      cmd.on((k) => {
+        if (k === "modelPicker.toggle") setTab("chat");
+        else if (k === "terminal.toggle") setTerm((v) => !v);
+        else if (k === "queue.steer" && queueRef.current.length) steerRef.current(0);
+        else if (k === "queue.edit" && queueRef.current.length) editRef.current(queueRef.current.length - 1);
+      }),
+    [cmd],
+  );
 
   // 排队的话在这一轮结束后逐条发
   useEffect(() => {
@@ -116,11 +126,38 @@ export function SessionView({ right, toggleRight, draft }: Props) {
     setQueue((q) => q.slice(1));
   }, [running, ready, c.c, sid, queue.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const stop = () => c.c.acpNotify(sid, "session/cancel", {}) || toast.error(TXT_SEND_FAIL);
-  // 立即发送 = 插到第一个 + 打断这一轮; 这一轮停下后上面的 effect 先发它
+  // 插话: Agent 支持就不打断直接注入; 这一轮刚好结束就按普通消息发; 否则插到第一个 + 打断, 停下后上面的 effect 先发它
   const steer = (i: number) => {
-    setQueue((q) => [q[i] as ContentBlock[], ...q.filter((_, j) => j !== i)]);
-    stop();
+    const item = queue[i];
+    if (!item) return;
+    if (!running) {
+      setQueue((q) => q.filter((_, j) => j !== i));
+      push(item);
+      return;
+    }
+    void steerInto(c.c, sid, info, item).then((r) => {
+      if (r === "fallback") {
+        setQueue((q) => [item, ...q.filter((x) => x !== item)]);
+        stop();
+        return;
+      }
+      setQueue((q) => q.filter((x) => x !== item));
+      if (r === "prompt") push(item);
+    });
   };
+  // 编辑: 放回输入框 (输入框里原有的草稿会被替换, 先暂存的话用 Ctrl+S)
+  const edit = (i: number) => {
+    const item = queue[i];
+    if (!item) return;
+    setQueue((q) => q.filter((_, j) => j !== i));
+    draft.current?.(textOf(item));
+  };
+  const queueRef = useRef(queue);
+  const steerRef = useRef(steer);
+  const editRef = useRef(edit);
+  queueRef.current = queue;
+  steerRef.current = steer;
+  editRef.current = edit;
 
   const answer = (card: Card, option: string | null, text = "") => {
     const ok = ready && s.perms.some((p) => p.rid === card.rid) ? c.c.perm(sid, card.rid, option, text) : agHub.answer(card, option, text);
@@ -173,7 +210,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
         draftRef={draft}
         top={
           <>
-            <QueuedList items={queue} onRemove={(i) => setQueue((q) => q.filter((_, j) => j !== i))} onSteer={steer} />
+            <QueuedList items={queue} steer={canSteer(info)} onRemove={(i) => setQueue((q) => q.filter((_, j) => j !== i))} onSteer={steer} onEdit={edit} />
             {failed && !login && (
               <Alert variant="destructive" className="mb-1.5" role="alert" data-testid="turn-error">
                 <CircleAlert />
@@ -190,7 +227,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
                 </AlertAction>
               </Alert>
             )}
-            {hasPlan && <PlanPanel placement="dock" defaultCollapsed live={running} className="mb-1.5" />}
+            {hasPlan && <PlanPanel key={running ? "live" : "done"} placement="dock" defaultCollapsed={!running} live={running} className="mb-1.5" />}
             {login && <LoginCard conn={c.c} login={login} instance={inst} onDone={retry} />}
             {perm && <WorkPermCard card={perm} more={perms.length - 1} busy={Boolean(s.answering[perm.rid] || hub.answering[`${host}/${perm.rid}`])} onAnswer={(o) => answer(perm, o)} />}
           </>

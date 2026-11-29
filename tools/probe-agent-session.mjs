@@ -99,7 +99,8 @@ export class Session {
       } else {
         res = await this.reopen(proc, caps, base);
       }
-      const cap = { agent: caps, agentInfo: init?.agentInfo, authMethods: init?.authMethods, protocolVersion: init?.protocolVersion, configOptions: res?.configOptions };
+      // steering: Agent 支持 ACP 扩展 _session/steering (运行中不打断地插话)
+      const cap = { agent: caps, agentInfo: init?.agentInfo, authMethods: init?.authMethods, protocolVersion: init?.protocolVersion, configOptions: res?.configOptions, steering: init?._meta?.steering?.supported === true };
       this.info.caps = cap;
       if (res?.modes) this.info.modes = res.modes;
       if (res?.models) this.info.models = res.models;
@@ -215,7 +216,7 @@ export class Session {
       return;
     }
     const params = m.params && typeof m.params === "object" ? { ...m.params } : {};
-    if (m.method.startsWith("session/")) params.sessionId = this.info.acpSid;
+    if (m.method.startsWith("session/") || m.method.startsWith("_session/")) params.sessionId = this.info.acpSid;
     if (m.method === M.cancel) this.cancelPerms();
     if (m.id === undefined) return this.proc.write({ jsonrpc: JSONRPC, method: m.method, params });
     const pid = `p${++this.pn}`;
