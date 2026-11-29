@@ -1,5 +1,5 @@
 import { SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem } from "@hx/ui/ui/sidebar";
-import { Archive, BookOpen, Inbox, Settings, SquarePen } from "lucide-react";
+import { Archive, BookOpen, ChartColumn, Inbox, Settings, SquarePen } from "lucide-react";
 import { STORAGE_AG_MODE, TXT_NEW_SESSION } from "../../../agentgui/constants";
 import { useAgHub, useConn, usePairs } from "../../../agentgui/hooks";
 import { agPrefs, key, useAgPrefs } from "../../../agentgui/prefs";
@@ -7,7 +7,7 @@ import { newSessionIn } from "../../../agentgui/tree";
 import { ScopeFix, useAgentDenied } from "../../resources/ProbeDialogs";
 import { KeyOf } from "./Keys";
 import { STORAGE_NEW_CWD } from "./NewSession";
-import { GUIDE, guiLink, INBOX, SETTINGS } from "./parts";
+import { GUIDE, guiLink, INBOX, SETTINGS, USAGE } from "./parts";
 import { SidebarTree, type Row } from "./SidebarTree";
 
 // 左栏与外壳侧栏同一套 HX-UI Sidebar 菜单件; 主机选择器与搜索都在外壳顶栏 (一条顶栏, 一个 Ctrl+K 面板, 同 t3code)
@@ -72,6 +72,14 @@ export function Sidebar({ host, sid }: { host: string; sid?: string }) {
         {host && rows.length === 0 && <p className="px-4 py-6 text-center text-xs text-muted-foreground">{c.state === "ready" ? "还没有会话, 右键这里可新建文件夹" : "连上主机后显示会话"}</p>}
       </div>
       <SidebarMenu className="shrink-0 p-2">
+        <SidebarMenuItem>
+          <SidebarMenuButton asChild>
+            <a href={guiLink(USAGE)} title="各客户端与模型的 token 和费用 (来自本机 magpie)">
+              <ChartColumn />
+              <span>用量</span>
+            </a>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
         <SidebarMenuItem>
           <SidebarMenuButton asChild>
             <a href={guiLink(GUIDE)}>

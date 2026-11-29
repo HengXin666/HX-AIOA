@@ -178,6 +178,7 @@ export const AG_HX_METHODS = [
   "dirs/list",
   "agent/authenticate",
   "agent/options",
+  "usage/summary",
 ] as const;
 export type AgHxMethod = (typeof AG_HX_METHODS)[number];
 export type AgGitFile = { path: string; x: string; y: string; add: number; del: number };
@@ -190,6 +191,20 @@ export type AgGitPushResult = { branch: string; upstream: string; log: string };
 export type AgGitPrResult = { url: string; existing: boolean };
 export type AgFsEntry = { name: string; dir: boolean; size: number };
 // hx dirs/list { path? (绝对路径或 ~, 默认 ~) }: 一层子目录, 新会话选项目用
+// hx usage/summary { period: today | week | month | all }: 本机 magpie 网关的用量汇总 (#183); source 为 null 时 err 写原因
+export type AgUsageTokens = { calls: number; errors: number; input: number; output: number; cacheRead: number; cacheWrite: number; reasoning: number; cost: number };
+export type AgUsageSummary = AgUsageTokens & {
+  source: "magpie" | null;
+  period: string;
+  err?: string;
+  since?: string;
+  ttftMs?: number;
+  bucket?: string;
+  series: (AgUsageTokens & { label: string })[];
+  agents: (AgUsageTokens & { id: string })[];
+  models: (AgUsageTokens & { id: string; provider?: string; model?: string })[];
+  sessions: number;
+};
 export type AgDirList = { path: string; home: string; parent?: string; dirs: string[]; git: boolean };
 // hx agent/options { instance, refresh? }: 实例最近一次 session/new 公布的配置 (没记过就探一次), 字段与 ACP 回包同名
 export type AgAgentOptions = { configOptions?: unknown[]; modes?: unknown; models?: unknown; at?: number };
