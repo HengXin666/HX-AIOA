@@ -45,7 +45,22 @@ function onPath(name, real) {
 
 function presets() {
   const local = { codex: ["CODEX_PATH", onPath("codex")], dsh: ["DSH_PATH", onPath("dsh", true)] };
-  return PRESETS.map((p) => (local[p.id]?.[1] ? { ...p, env: { [local[p.id][0]]: local[p.id][1] } } : { ...p }));
+  return PRESETS.filter((p) => !p.needs || onPath(p.needs)).map(({ needs: _n, ...p }) => (local[p.id]?.[1] ? { ...p, env: { [local[p.id][0]]: local[p.id][1] } } : p));
+}
+
+// 后来新增的预设 (如 omp): 已有 instances.json 的主机补一次, 记在 seeded 里, 用户删了不再加回
+function seedNew(store) {
+  const seeded = new Set(store.settings.seeded ?? PRESETS.filter((p) => !p.needs).map((p) => p.id));
+  const add = presets().filter((p) => !seeded.has(p.id) && !store.instances.some((i) => i.id === p.id));
+  for (const p of presets()) seeded.add(p.id);
+  if (add.length) {
+    store.instances.push(...add);
+    store.save("instances");
+  }
+  if (store.settings.seeded?.length !== seeded.size) {
+    store.settings = { ...store.settings, seeded: [...seeded] };
+    store.save("settings");
+  }
 }
 
 const pubOnly = (jwk) => ({ kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y });
@@ -84,6 +99,7 @@ export function openStore(home = agentHome()) {
       return new SessionLog(path.join(home, SESSIONS_DIR), sid);
     },
   };
+  seedNew(store);
   return store;
 }
 

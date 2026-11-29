@@ -82,7 +82,7 @@ async function run(ctx, conn, m, p) {
       store.save("instances");
       return store.instances;
     case "instances/presets":
-      return PRESETS;
+      return PRESETS.map(({ needs: _n, ...p }) => p);
     case "settings/get":
       return store.settings;
     case "settings/set":

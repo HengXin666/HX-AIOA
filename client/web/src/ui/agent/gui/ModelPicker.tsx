@@ -1,4 +1,4 @@
-import { ComposerSheet, EffortBadge, EffortTrack, effortsOf, findModel, modelName, resolveModelSelection, type AgentClientOption, type AgentModelSelection, type ReasoningEffort } from "@hx/ui/agent";
+import { ComposerSheet, EffortBadge, EffortTrack, EFFORT_LABEL, effortsOf, findModel, modelName, resolveModelSelection, type AgentClientOption, type AgentModelSelection, type ReasoningEffort } from "@hx/ui/agent";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@hx/ui/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@hx/ui/ui/tooltip";
@@ -10,7 +10,7 @@ import { FAV_TAB, modelPicks, pickerSections, pickerTabs, pickKey, stepTab, useM
 // 待 HengXin666/HX-UI#78 并入 AgentModelPicker 后删掉本文件
 // 模型选择器 (照 t3code ProviderModelPicker + ModelPickerContent, 用 HX-UI 的 Popover / Command / ComposerSheet / EffortTrack 拼):
 //   触发器: [Agent 品牌图标] 模型名 [强度柱] ⌄  —— 一眼看出用的是哪个 Agent CLI
-//   宽屏弹层: 左边一列 (收藏与最近, 各 Agent 图标), 右边搜索 + 分组模型 (组头吸顶, 长名截断 + 悬停看全名, 星标收藏), 底部推理强度
+//   宽屏弹层 (尺寸同 t3code: 列表宽 360, 高最多 346, 输入框在页面中间时向下开, 贴底时向上开): 左边一列 Agent, 中间搜索 + 分组模型, 当前模型能调强度时右边一列强度
 //   手机: 底部弹层, 单列逐级进入 (Agent 列表 -> 它的模型), 搜索跨全部 Agent
 //   键盘: 打开即聚焦搜索, 打字过滤, ↑↓ 选, Enter 确认, ←/→ (搜索框为空时) 或 mod+shift+↑↓ 换 Agent
 type Props = {
@@ -23,6 +23,8 @@ type Props = {
   onOpenChange?: (open: boolean) => void;
   /** 每次打开时 (预读其余 Agent 的模型) */
   onOpen?: () => void;
+  /** 输入框贴在底部 (会话页): 向上开; 否则 (新会话页输入框在中间) 按空间自动, 默认向下 */
+  docked?: boolean;
   disabled?: boolean;
   className?: string;
 };
@@ -59,7 +61,7 @@ export function ModelPicker(p: Props) {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-      <PopoverContent align="end" side="top" sideOffset={6} className="w-[min(36rem,calc(100vw-1.5rem))] overflow-hidden rounded-xl p-0" onOpenAutoFocus={(e) => e.preventDefault()}>
+      <PopoverContent align="end" side={p.docked ? "top" : "bottom"} sideOffset={6} className="w-auto max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-xl p-0" onOpenAutoFocus={(e) => e.preventDefault()}>
         {body}
       </PopoverContent>
     </Popover>
@@ -186,7 +188,7 @@ function PickerBody({ host, clients, value, onValueChange, sheet, onDone }: Prop
 
   return (
     <TooltipProvider delayDuration={400}>
-      <div ref={root} onKeyDown={typeAnywhere} className="flex h-[min(30rem,calc(var(--radix-popover-content-available-height,70dvh)-0.5rem))] min-h-0" data-slot="model-picker">
+      <div ref={root} onKeyDown={typeAnywhere} className="flex h-[min(21.625rem,calc(var(--radix-popover-content-available-height,70dvh)-0.5rem))] min-h-0" data-slot="model-picker">
         <nav aria-label="Agent" className="flex w-12 shrink-0 flex-col items-center gap-1 overflow-y-auto border-r bg-muted/30 py-1.5">
           {tabs.map((t) => {
             const c = clients.find((x) => x.id === t);
@@ -212,16 +214,25 @@ function PickerBody({ host, clients, value, onValueChange, sheet, onDone }: Prop
             );
           })}
         </nav>
-        <div className="flex min-w-0 flex-1 flex-col">
-          {cmd(<CommandList className="max-h-none min-h-0 flex-1">{rows}</CommandList>)}
-          {effort}
-          <p className="flex gap-3 border-t px-3 py-1 text-[11px] text-muted-foreground">
-            <span>↑↓ 选择</span>
-            <span>Enter 确认</span>
-            <span>← → 换 Agent</span>
-            <span className="ml-auto">☆ 收藏</span>
-          </p>
-        </div>
+        <div className="flex w-[min(22.5rem,calc(100vw-4.5rem))] min-w-0 flex-col">{cmd(<CommandList className="max-h-none min-h-0 flex-1">{rows}</CommandList>)}</div>
+        {levels.length > 0 && (
+          <div role="radiogroup" aria-label="推理强度" className="flex w-32 shrink-0 flex-col gap-0.5 overflow-y-auto border-l bg-muted/30 p-1.5" data-slot="model-effort">
+            <span className="px-2 py-1 text-xs text-muted-foreground">推理强度</span>
+            {[...levels].reverse().map((l) => (
+              <button
+                key={l}
+                type="button"
+                role="radio"
+                aria-checked={l === value.effort}
+                onClick={() => onValueChange({ ...value, effort: l })}
+                className={`flex h-8 items-center gap-2 rounded-md px-2 text-left text-[13px] hover:bg-foreground/10 ${l === value.effort ? "bg-foreground/10" : ""}`}
+              >
+                <EffortBadge effort={l} className="min-w-0 flex-1" aria-label={EFFORT_LABEL[l]} />
+                {l === value.effort && <Check className="size-3.5 text-brand" />}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </TooltipProvider>
   );
@@ -239,7 +250,6 @@ function SectionHead({ icon, title }: { icon?: ReactNode; title: string }) {
 function ModelRow({ r, value, current, showClient, host, sheet, onPick }: { r: PickRow; value: string; current: boolean; showClient: boolean; host: string; sheet: boolean; onPick: () => void }) {
   const name = modelName(r.model);
   const full = name === r.model.id ? name : `${name} (${r.model.id})`;
-  const levels = effortsOf(r.model).length;
   return (
     <CommandItem value={value} disabled={r.model.disabled || Boolean(r.client.unavailable)} onSelect={onPick} data-current={current || undefined} className={`group/row gap-2 ${sheet ? "min-h-11 px-3 text-[15px]" : "min-h-9 px-2.5"}`}>
       {showClient && <span className="grid size-4 shrink-0 place-items-center [&_svg]:size-3.5">{r.client.icon}</span>}
@@ -255,7 +265,6 @@ function ModelRow({ r, value, current, showClient, host, sheet, onPick }: { r: P
         </TooltipContent>
       </Tooltip>
       {r.model.badge && <span className="shrink-0 rounded bg-accent px-1 text-[10px] text-muted-foreground">{r.model.badge}</span>}
-      {levels > 1 && <span className="shrink-0 text-[11px] text-muted-foreground">{levels} 档</span>}
       {current && <Check className="size-4 text-brand" />}
       <button
         type="button"
