@@ -1,3 +1,4 @@
+import { EFFORT_LABEL } from "@hx/ui/agent";
 import { CAT_MODE, CAT_MODEL, CAT_THOUGHT, modeZh } from "./constants";
 import type { ConfigOption, ConfigValue, ContentBlock, JsonRpc, LogItem, ModeState, ModelState, PlanEntry, SlashCommand, ToolContent, ToolLocation, Usage } from "./types";
 
@@ -56,9 +57,13 @@ const UPDATE = "session/update";
 const PERMISSION = "session/request_permission";
 // 会话中途换模型 / 强度 / 权限模式: 在时间线留一条记录 (t3code 同样把模型切换记进会话)
 const STEER = "_session/steering";
+// 会话中途换 Agent (探针 session/switch 记进日志的标记): 时间线显示从哪个换到哪个
+const HANDOFF = "_hx/handoff";
+const INIT = "initialize";
 const SWITCHES = new Set(["session/set_config_option", "session/set_mode", "session/set_model"]);
 const SWITCH_WHAT: Record<string, string> = { [CAT_MODEL]: "模型", [CAT_THOUGHT]: "推理强度", [CAT_MODE]: "权限模式" };
 
+const isProbeReq = (m: JsonRpc): boolean => typeof m.id === "string" && m.id.startsWith("h");
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const textOf = (c: unknown): string => {
@@ -70,6 +75,10 @@ export class Reducer {
   view: View = EMPTY_VIEW;
   private where = new Map<string, [number, number]>();
   private prompts = new Set<string>();
+  private fresh = false;
+  // 最近一次 session/prompt 开的轮: 有的 Agent (如 Codex) 会把收到的消息再以 user_message_chunk 回显, 这一轮不再追加
+  private promptTurn = "";
+  private handedOff = false;
 
   constructor(items: LogItem[] = []) {
     for (const it of items) this.push(it);
@@ -79,10 +88,22 @@ export class Reducer {
     const m = it.m;
     const at = it.at;
     if (m.method === PROMPT) return this.prompt(it);
-    if (m.method && SWITCHES.has(m.method)) return this.switched(m.method, obj(m.params), it.seq, at);
+    // 探针自己发的 (id 以 h 开头: 新建 / 恢复 / 换 Agent 时按所选模型做的初始设置) 不算 "中途切换"
+    if (m.method && SWITCHES.has(m.method)) return isProbeReq(m) ? undefined : this.switched(m.method, obj(m.params), it.seq, at);
     if (m.method === STEER) {
       const t = (Array.isArray(m.params?.prompt) ? (m.params.prompt as ContentBlock[]) : []).map((b) => (b.type === "text" ? b.text : "")).join(" ").trim();
       if (t && this.view.turns.length) this.addItem({ t: "note", key: `s${it.seq}`, text: `插话: ${t}` }, it.seq, at);
+      return;
+    }
+    if (m.method === HANDOFF) {
+      this.handedOff = true;
+      const p = obj(m.params);
+      if (this.view.turns.length) this.addItem({ t: "note", key: `h${it.seq}`, text: `已从 ${str(p.from)} 换到 ${str(p.to)}, 下一条消息会带上前面的对话` }, it.seq, at);
+      return;
+    }
+    // 起了新的 Agent 进程: 下一份会话回包里的模式 / 模型 / 配置整套替换 (换 Agent 后不留旧 Agent 的选项)
+    if (m.method === INIT) {
+      this.fresh = true;
       return;
     }
     if (m.method === UPDATE) return this.update(obj(m.params?.update), at, it.seq);
@@ -109,7 +130,8 @@ export class Reducer {
       const o = this.view.config.find((c) => c.id === str(p.configId));
       what = SWITCH_WHAT[o?.category ?? ""] ?? o?.name ?? str(p.configId);
       const v = o?.options.flatMap((x) => ("options" in x ? (x.options as ConfigValue[]) : [x as ConfigValue])).find((x) => x.value === value);
-      name = o?.category === CAT_MODE ? (modeZh(value, v?.name)?.name ?? v?.name ?? value) : (v?.name ?? value);
+      const effort = o?.category === CAT_THOUGHT ? (EFFORT_LABEL as Record<string, string>)[value.toLowerCase()] : undefined;
+      name = o?.category === CAT_MODE ? (modeZh(value, v?.name)?.name ?? v?.name ?? value) : (effort ?? v?.name ?? value);
     }
     if (!value) return;
     this.addItem({ t: "note", key: `s${seq}`, text: `已切换${what}: ${name}` }, seq, at);
@@ -122,7 +144,9 @@ export class Reducer {
   private prompt(it: LogItem): void {
     const p = it.m.params ?? {};
     if (it.m.id !== undefined) this.prompts.add(String(it.m.id));
-    const blocks = Array.isArray(p.prompt) ? (p.prompt as ContentBlock[]) : [];
+    // 换 Agent 时探针加在前面的交接记录 (_meta.hxHandoff) 不显示
+    const blocks = (Array.isArray(p.prompt) ? (p.prompt as ContentBlock[]) : []).filter((b) => !obj(obj(b)._meta).hxHandoff);
+    this.promptTurn = `t${it.seq}`;
     const turn: Turn = { key: `t${it.seq}`, seq: it.seq, user: blocks, items: [], running: true, start: it.at, local: it.seq % 1 !== 0 };
     const turns = this.view.turns.map((t) => (t.running ? { ...t, running: false } : t));
     this.set({ turns: [...turns, turn] });
@@ -165,6 +189,7 @@ export class Reducer {
     const block = obj(content) as ContentBlock;
     const n = this.view.turns.length;
     const last = this.view.turns[n - 1];
+    if (last && last.key === this.promptTurn && last.items.length === 0) return;
     if (last && last.user && last.items.length === 0) {
       const blocks = last.user.slice();
       const tail = blocks[blocks.length - 1];
@@ -254,7 +279,8 @@ export class Reducer {
         return;
       }
       case "session_info_update":
-        if (typeof u.title === "string") this.set({ title: u.title });
+        // 换过 Agent 后, 新 Agent 按带了交接记录的消息起的标题不用, 留原来的
+        if (typeof u.title === "string" && !this.handedOff) this.set({ title: u.title });
         return;
     }
   }
@@ -262,6 +288,10 @@ export class Reducer {
   // session/new, session/load 的回包带 modes / models / configOptions; prompt 回包结束一轮
   private response(m: JsonRpc, at: number | undefined, seq: number): void {
     const r = obj(m.result);
+    if (this.fresh && (r.modes || r.models || Array.isArray(r.configOptions))) {
+      this.fresh = false;
+      this.set({ modes: null, models: null, config: [] });
+    }
     if (r.modes) this.set({ modes: r.modes as ModeState });
     if (r.models) this.set({ models: r.models as ModelState });
     if (Array.isArray(r.configOptions)) this.set({ config: r.configOptions as ConfigOption[] });

@@ -224,3 +224,18 @@
 - 插话: Agent 在 initialize 里声明 `_meta.steering.supported` 时, 探针记成 `caps.steering`, 网页调 ACP 扩展 `_session/steering` 不打断地注入 (真机 OMP 19.0.1 实测返回 `{"outcome":"injected"}`); 回 `promptRequired` 就按普通消息发; 不支持或失败时退回打断重发。插话会在时间线留 "插话: ..."。探针把 `_session/` 开头的方法也换成真实 sessionId。
 - 计划: 本机已有会话日志里没有任何 ACP `plan` 更新 (只有工具调用), 所以 "看不到 To Do" 主要是 Agent 用待办工具但没发 plan。现在 rawInput 带 `todos` 或 `plan` 数组的工具渲染成计划卡 (输入框上方计划条也认), 计划模式提交的方案 (rawInput.plan 为 markdown) 当正文显示; 计划条运行中自动展开。
 - 验证: typecheck 0; reduce.check 26 项通过; 截图 `shots/r8-queue-1600d.png`, `shots/r8-steer-1600d.png`; 刷新后排队仍在 (脚本输出 `after reload queued: 1`)。
+
+## R9 会话中途换 Agent 不再开新会话 (2026-11-29 22:00 主人反馈)
+
+主人反馈: 发出消息后换模型, 页面回到首页, 时间线没有切换记录, 后面的消息又开了个新会话。根因: 会话里的模型菜单选了别的 Agent 的模型时, 旧逻辑是跳到新会话页 (`STORAGE_NEW_INSTANCE`), 所以 "回到首页" 和 "新开对话" 是同一件事; 切换记录也没有, 因为根本没在原会话里换。
+
+- 对标 t3code 的 provider 交接 (`ProviderSwitchService` + `ContextHandoffService`): 新增 hx `session/switch` (`tools/probe-agent-handoff.mjs`)。同一会话, 同一日志; 关旧 Agent, 在同一目录起新 Agent, 按所选模型做初始设置; 日志记 `_hx/handoff`; 下一条消息前加一块 `_meta.hxHandoff` 的之前对话记录 (上限 4 万字, 超出丢最早的), 新 Agent 接着做。起不来时退回原 Agent。
+- 网页: `ModelPanel.tsx` 换 Agent 调 `session/switch`, 留在原会话; 运行中不让换 (先等或打断); 旧探针 (未知方法) 才退回开新会话。
+- 时间线: `已从 A 换到 B, 下一条消息会带上前面的对话`; 轮结束后才记的切换行单独成一条系统消息 (以前折进 "思考过程" 看不见); 探针自己发的初始设置 (id 以 h 开头) 不记; 强度用中文档名 (低 / 高); 交接块不显示、不算用户原话 (本地占位去重与标题都跳过它); Codex 等回显 user_message_chunk 的 Agent 不再重复显示用户消息。
+- 真机联调 (`tools/dev-agent-real.mjs` + `?agmock&agpair`, 免费模型, 一次性目录 /tmp/oa3-agtest):
+  - 新会话发送 1.5 到 2 秒后跳进会话 (Claude Code 与 OMP 各一次), 追问留在同一会话。
+  - 会话里换强度: 时间线出 "已切换推理强度: 低"。
+  - Claude Code 说 "记住暗号: 橙子" -> 换到 Codex: 地址不变, 出交接行 -> 问暗号, Codex 答 "橙子"; 交接记录没漏到界面与标题。截图 `shots/r9-switch-1600d.png`, `shots/r9-handoff-1600d.png`。
+  - OMP 用这个免费模型回 `400 numes.ai: max_tokens is outside the allowed range`: OMP 请求带 `max_completion_tokens: 384000`, 来自本机 OMP 的 models.yml, 与网页无关 (主人 22:01 的 OMP 会话也是这个错)。
+- 新会话页 "发送后不跳转" 在 dev 真探针上复现不了 (两种 Agent 都 2 秒内跳进去), 推断主人看到的 "回到首页" 是换 Agent 时旧逻辑跳的新会话页。
+- 验证: typecheck 0; `npm test` 0; reduce.check 33 项通过; `node tools/e2e-agent-gui.mjs` 80 项通过; `BASE=origin/main npm run check:plugins` 0; `npm run build -w client/web` 0。
