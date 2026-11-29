@@ -24,3 +24,20 @@ export function installCommand(name: string, key: string, opts: { shell?: boolea
   const flags = [`--server ${origin}`, `--key ${key}`, `--name ${name}`, ...(opts.shell ? ["--shell"] : []), ...(opts.agent ? ["--agent"] : [])].join(" ");
   return `curl -fsSL -A ${AGENT_UA} ${origin}${INSTALL_PATH} | sh -s -- ${flags}`;
 }
+
+const probePath = (subject: string) => `${PATH_PROBES}/${encodeURIComponent(subject)}`;
+
+// 删除主机 (#184): 吊销 key, 断开探针, 清掉卡片
+export function deleteProbe(subject: string): Promise<unknown> {
+  return api(probePath(subject), { method: "DELETE" });
+}
+
+// 让在线探针重新下载自己并重启
+export function updateProbe(subject: string): Promise<unknown> {
+  return api(`${probePath(subject)}/update`, { method: "POST" });
+}
+
+// 已装主机原地更新: 不带参数时 install.sh 沿用已装配置, 只重新下载探针文件
+export function reinstallCommand(): string {
+  return `curl -fsSL -A ${AGENT_UA} ${location.origin}${INSTALL_PATH} | sh`;
+}

@@ -99,3 +99,4 @@ Entries are workspace records, not authoritative runtime decisions.
 | 2026-11-29 | work | docs/aegis/work/2026-11-29-174/90-evidence.md | Web 消息列表对齐手机 evidence |
 | 2026-11-29 | work | docs/aegis/work/2026-11-29-175/90-evidence.md | Web 消息体验对齐 QQ evidence |
 | 2026-11-29 | work | docs/aegis/work/2026-11-29-177/90-evidence.md | 邮件验证码参考 HX-Email evidence |
+| 2026-11-29 | work | docs/aegis/work/2026-11-29-185/90-evidence.md | 群 Agent 设置统一 evidence |

@@ -82,6 +82,10 @@ export const PATH_AUDIT = `${API_V1}/audit`;
 export const PATH_PROBES = `${API_V1}/probes`;
 // Agent GUI (#126): 给已装主机的 key 补 scope (目前只认 probe:agent), {id} = 主机 subject 或 key id
 export const PATH_PROBE_SCOPE = `${API_V1}/probes/{id}/scope`;
+// #184: DELETE 删除主机 (吊销这台主机的 key, 断开探针, 清掉离线卡片); {id} = 主机 subject
+export const PATH_PROBE = `${API_V1}/probes/{id}`;
+// #184: POST 让在线探针自更新 (重新下载探针文件并重启)
+export const PATH_PROBE_UPDATE = `${API_V1}/probes/{id}/update`;
 export const PATH_SHELL_TICKET = `${API_V1}/shell/ticket`;
 export const PATH_CF_USAGE = `${API_V1}/cf/usage`;
 export const PATH_CF_ZONES = `${API_V1}/cf/zones`;

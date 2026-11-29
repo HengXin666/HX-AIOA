@@ -2,6 +2,7 @@ import type { GithubCiStatus, GithubOpenBranch, GithubRepoBranches } from "@hx-a
 import { GITHUB_USER_AGENT, GITHUB_WEB } from "../constants";
 import { s } from "../adapters/types";
 import { type Obj, obj } from "./map";
+import { githubNet } from "./net";
 
 const GRAPHQL = "https://api.github.com/graphql";
 // 每次 GraphQL 查几个仓库, 每个仓库看多少个分支; 免费计划子请求有限, 所以分批合并
@@ -27,7 +28,7 @@ function part(i: number, repo: string, base: string): string {
 }
 
 async function gql(token: string, query: string): Promise<{ data?: Record<string, unknown>; errors?: { message: string; path?: string[] }[] }> {
-  const res = await fetch(GRAPHQL, {
+  const res = await githubNet.fetch(GRAPHQL, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "content-type": "application/json", "User-Agent": GITHUB_USER_AGENT },
     body: JSON.stringify({ query }),

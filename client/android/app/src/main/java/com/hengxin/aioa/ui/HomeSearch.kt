@@ -42,6 +42,12 @@ import com.hengxin.aioa.ui.chat.SenderAvatar
 import com.hengxin.aioa.ui.chat.plainPreview
 import com.hengxin.aioa.ui.groupinfo.SearchBox
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import com.hengxin.aioa.ui.settings.PluginCommands
+import com.hengxin.aioa.ui.settings.pluginChannel
+import com.hengxin.aioa.ui.settings.pluginToast
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -74,18 +80,30 @@ fun HomeSearchPage(chat: ChatModel, onOpenGroup: (String) -> Unit, onOpenAt: (St
     val dir = chat.groups.directory
     val groups = chat.groups.rows().map { it.key to (it.meta?.title?.takeIf { t -> t.isNotBlank() } ?: it.key) }
     val (gHits, mHits) = remember(q, all, groups) { searchHome(q, groups, all.orEmpty()) }
+    // 插件命令 (commands 扩展点, #176): 按标题搜, 点一下执行并 toast 结果
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val commands by PluginCommands.cache.flow.collectAsState()
+    val cHits = remember(q, commands) { q.trim().let { k -> if (k.isEmpty()) emptyList() else commands.filter { it.title.contains(k, ignoreCase = true) }.take(GROUPS_SHOWN) } }
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Column(Modifier.fillMaxSize().background(c.background).safeDrawingPadding().padding(horizontal = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.padding(top = 14.dp).size(40.dp).clip(RoundedCornerShape(10.dp)).pointerTap(onClose), contentAlignment = Alignment.Center) {
                     Icon("chevron-left", c.text, 22.dp)
                 }
-                Box(Modifier.weight(1f)) { SearchBox(q, "搜索群, 会话与消息") { q = it } }
+                Box(Modifier.weight(1f)) { SearchBox(q, "搜索群, 会话, 消息与插件命令") { q = it } }
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
                 if (q.isBlank()) {
                     Text("输入关键字, 在本机已有的群与消息里查找", c.textSecondary, 13, Modifier.padding(top = 18.dp, start = 4.dp), maxLines = 2)
                     return@Column
+                }
+                if (cHits.isNotEmpty()) HomeSection("插件命令", cHits.size) {
+                    cHits.forEachIndexed { i, cmd ->
+                        HomeRow(cmd.title, cmd.plugin, divider = i > 0, lead = { Glyph(cmd.icon ?: "play", c.textSecondary) }, onClick = {
+                            scope.launch { pluginToast(context, PluginCommands.run(context, cmd, pluginChannel(cmd.plugin), chat::sendTo)) }
+                        })
+                    }
                 }
                 if (gHits.isNotEmpty()) HomeSection("群与会话", gHits.size) {
                     gHits.forEachIndexed { i, (key, title) ->

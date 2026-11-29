@@ -5,7 +5,7 @@ import { memSql } from "./sql";
 const { L2A_PLUGINS, PERM_REPLACE, isRisky, parseManifest } = await import("@hx-aioa/protocol");
 const { AllowStore } = await import("../src/plugins/allow-store");
 const { PluginKernel } = await import("../src/plugins/kernel");
-const { L2A } = await import("../src/plugins/l2a");
+const { SERVER_PLUGINS } = await import("../src/plugins/registry");
 
 const ADMIN = "u-admin";
 const BOB = "u-bob";
@@ -27,7 +27,8 @@ test("清单: net 只给带服务端代码的插件, 读别人数据算高危", 
 });
 
 test("L2a 登记表与协议里的 L2A_PLUGINS 一致", () => {
-  assert.deepEqual(Object.keys(L2A).sort(), [...L2A_PLUGINS].sort());
+  assert.deepEqual(Object.keys(SERVER_PLUGINS).sort(), [...L2A_PLUGINS].sort());
+  for (const [id, d] of Object.entries(SERVER_PLUGINS)) assert.equal(d.id, id, "登记的键与插件自己的 id 一致");
 });
 
 test("开发插件: 只有开发者看得到, 用得了; 不参与别人的冲突检测", () => {
@@ -60,7 +61,7 @@ test("开发模式开关存库, 重启后还在", () => {
 
 test("开发插件的 pipeline 先后不影响别人", () => {
   const k = new PluginKernel(new AllowStore(memSql()));
-  const pipe = (id: string, c: Record<string, unknown>) => row(id, { contributes: { "push.route": [{ id: `${id}.r`, ...c }] } });
+  const pipe = (id: string, c: Record<string, unknown>) => row(id, { server: true, contributes: { "push.route": [{ id: `${id}.r`, writes: ["reason"], ...c }] } });
   k.put(pipe("m.a", {}));
   k.put(pipe("m.b", {}));
   k.put({ ...pipe("d.x", { after: ["m.b.r"], before: ["m.a.r"] }), meta: { ...pipe("d.x", {}).meta, dev: true } });

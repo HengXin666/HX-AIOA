@@ -1,6 +1,6 @@
 # 插件接口: 白名单, 账号启用, 插件数据
 
-设计与取舍见 `docs/design/plugin-arch.md`, 清单格式见 `plugins/README.md`。类型真源: `protocol/src/v1/plugin-api.ts`, `plugin-v2.ts`, `plugin-check.ts`, 按端兼容见 `client-caps.ts`, `plugin-clients.ts`, `manifest-check.ts`。
+设计与取舍见 `docs/design/plugin-arch.md`, 清单格式见 `plugins/README.md`。类型真源: `protocol/src/v1/plugin-api.ts`, `plugin-v2.ts`, `plugin-check.ts`, 按端兼容见 `client-caps.ts`, `plugin-clients.ts`, `manifest-check.ts`; 服务端插件 SDK 在 `server/src/plugins/sdk/`。写, 改, 审插件的流程与选层见 skill `.agents/skills/hx-aioa-plugin/`。
 
 ## 三层
 
@@ -75,8 +75,8 @@
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| PUT | `/api/v1/plugins/{id}/enabled` | 本账号启用 (必须已放行; 别人的开发插件当没放行)。数据属于整个部署的服务端插件 (GitHub 接入, GitHub 授权, hxoa 接入) 只看主人的启用, 子号启用返回 400 |
-| DELETE | `/api/v1/plugins/{id}/enabled` | 本账号停用; `?purge=1` 同时清掉本账号在该插件下的全部数据, 返回 `purged` 行数。主人停用时一并拆掉 Agent 与工作台 |
+| PUT | `/api/v1/plugins/{id}/enabled` | 本账号启用 (必须已放行; 别人的开发插件当没放行)。数据属于整个部署的服务端插件 (GitHub 接入, GitHub 授权, hxoa 接入) 只看主人的启用, 子号启用返回 400; 清单 `requires` 里有服务在本账号上没有已启用且版本满足的提供者时返回 409 `plugin_needs_deps` (消息列出 `service:x@范围`) |
+| DELETE | `/api/v1/plugins/{id}/enabled` | 本账号停用; 本账号有已启用的插件依赖它提供的服务时返回 409 `plugin_needs_deps` 并列出依赖方, 带 `?force=1` 强制停用; `?purge=1` 同时清掉本账号在该插件下的全部数据 (pdata, 设置, 主人停用时还有部署级数据), 返回 `purged` 行数。主人停用时一并拆掉 Agent 与工作台 |
 | PUT | `/api/v1/plugin-choice/{point}` | 本账号在单选扩展点或服务 (`service:x`) 上改选 `{ "plugin": "a.b" }`, `null` 回到管理员默认 |
 
 主人的 `POST /api/v1/plugins/{id}/install` 等于 "启用 + 建群 + 发 Agent 密钥 + 下发工作台", 卸载等于反过来; 都只用白名单快照。子号只启用 (用扩展点与自己的数据), 群和 Agent 仍归主人。
@@ -85,9 +85,46 @@
 
 没有 Agent 的插件 (api 2 的清单可以不写 `agent`) 不能安装 (`install` 返回 400), 只启用。
 
+依赖检查 (#176): 不连带开关, 缺依赖或断依赖都报给用户自己处理。部署级 (`owner`) 提供者看主人的启用, 所以对子号也算。白名单层面的 `requires` 检查仍在放行时做 (`checkPlugins`)。
+
+每次启用, 停用, 放行, 换版本, 撤销: 推 `plugin_update`, 调服务端插件的 `changed`; 启用与停用再发内核事件 `core.plugin.enabled` / `core.plugin.disabled`; 主人的变化同步 `widgets` 落成的插件空间 (见下文扩展点一节)。
+
+## 插件设置 (settings 扩展点)
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/v1/plugin-settings/{id}` | 本账号的设置项 `{ plugin, items: [{ id, title, type, default?, value }] }`, `value` 已合并清单默认值 |
+| PUT | `/api/v1/plugin-settings/{id}` | `{ "values": { "<设置 id>": 值 } }`, 值为 `null` 回到默认; 返回同 GET |
+| POST | `/api/v1/plugin-command/{id}/{command}` | 执行命令的 `run.api`: 服务端代理, 只放行该插件自己的 POST 接口 (服务端插件的路由或它自己的 pdata), 其它 403; 没有这条命令或插件没启用 404 |
+
+- 插件已放行且本账号能用 (别人的开发插件不算) 就能看能改, 不要求已启用; 没放行 404。
+- 只收清单 `contributes.settings` 声明过的键, 类型要对 (`type` 缺省 `string`), 单值 JSON 不超过 4000 字, 否则 400。
+- 存储: `plugin_setting` 表, 每个值一行, 第一次用到才建, 只在改设置时写; 停用带 `?purge=1` 时一起清。
+- 服务端插件用 `ctx.settings(uid)` 读; L3 Agent 调本接口读。改设置不推 `plugin_update`, 读的一方按需重拉。
+
 ## 服务端插件 (L2a)
 
-代码随部署发布: 清单写 `"server": true`, id 登记在 `protocol/src/v1/plugin-l2a.ts` 的 `L2A_PLUGINS`, 服务端在 `server/src/plugins/l2a.ts` 登记归属 (`owner`: 数据属于整个部署, 只看主人的启用) 与停用清除。市场 CI 校验两边一致。白名单只能放行这次部署里有的; 新的服务端插件走 "PR 合进仓库 → 部署 → 管理员放行", 白名单变化本身不触发部署, 账号开关也不部署。`net:*` 权限只给服务端插件。门控只查内核内存。
+代码随部署发布: 清单写 `"server": true`, id 登记在 `protocol/src/v1/plugin-l2a.ts` 的 `L2A_PLUGINS`, 市场 CI 校验两边一致。白名单只能放行这次部署里有的; 新的服务端插件走 "PR 合进仓库 → 部署 → 管理员放行", 白名单变化本身不触发部署, 账号开关也不部署。`net:*` 权限只给服务端插件。
+
+### 写法: `defineServerPlugin` (#176)
+
+每个服务端插件在自己的目录写一个 `plugin.ts`, 用 `defineServerPlugin` (`server/src/plugins/sdk/types.ts`) 声明, 再在 `server/src/plugins/registry.ts` 的 `SERVER_PLUGINS` 加一行; 宿主 `PluginHost` (`server/src/plugins/sdk/host.ts`) 统一装配路由, 定时, webhook, 服务, 事件, pipeline 与推送通道。`api.ts`, `cron.ts`, `hooks.ts`, `hub.ts`, `pipeline.ts`, `core.ts` 不点名任何具体插件, 新增插件不用改它们; 登记表 `satisfies Record<L2aPlugin, ...>`, 与 `L2A_PLUGINS` 漏一处 tsc 就报错。完整写法与审查清单见 `.agents/skills/hx-aioa-plugin/`。
+
+| 字段 | 说明 |
+| --- | --- |
+| `id`, `scope` | `owner`: 数据属于整个部署, 只看主人的启用, 子号启用返回 400; `account`: 按调用者自己的账号 |
+| `manifest` | 随部署打包的清单; 出网权限取它与白名单快照的并集 |
+| `create(ctx)` | 服务实例, 第一次用到才建 (没启用的插件唤醒时零开销) |
+| `routes(ctx)` | 路由, 每条可写 `gate`: 不写跟 `scope`, `owner` / `account` / `none` (插件自己判, 只用于兼容旧接口); 没启用时宿主直接 404, 不进处理函数 |
+| `cron.halfHourly` / `cron.daily` | 挂在每 30 分钟与每天一次的 RPC 上, 只跑启用了的; 一个插件出错不影响别的 |
+| `hooks[adapter]` | webhook 入库前调用; `owns: true` 时插件没启用整个 adapter 404 且不入库 |
+| `provides` / `listens` / `pipes` / `transports` | 清单 `provides` 的服务实现, `listens` 的事件处理, pipeline 贡献的处理函数, `core.push.transport` 的实现; 只有清单声明了的才生效 |
+| `changed` | 自己的白名单或启用变化后调用 (生命周期钩子, 不经事件总线) |
+| `purge` | 主人停用带 `?purge=1` 时清部署级数据 |
+
+`PluginContext`: `id`, `env`, `sql`, `storage`, `core()`, `fetch` (按清单 `net:` 约束出网, 没声明的主机拒绝), `table(name)` (表名加前缀 `p_<id>_`), `settings(uid)` (本账号的设置, 已合并默认值, 每次查一次库)。门控只查内核内存, 主人 id 已缓存, 0 次查库。
+
+### 现有服务端插件
 
 | 插件 | 门控 | 数据 |
 | --- | --- | --- |
@@ -97,8 +134,8 @@
 | `hengxin666.gh` (GitHub 授权, 旧 id `gh`) | 主人没启用时: `/api/v1/gh/*` 404, 待办 issue 同步不跑, 专属指令不带 issue 一节; 提供 `service:gh.issues`, 声明了它的插件 (待办) 的 Agent 默认可用 | `gh` 表 (加密令牌, 规则, Agent 开关, 操作记录); 主人停用带 `?purge=1` 时清空 |
 
 - 内置插件清单补 `"server": true` 后各升了一个补丁版本 (待办 2.1.1, GitHub 接入 1.0.1, GitHub 授权 2.0.1, hxoa 接入 1.0.1); 已迁移的部署快照还是旧版本, 管理员会看到 "可更新", 重新放行即可, 不放行也照常工作。
-- 升级迁移: 每个内置插件第一次唤醒时若不在白名单, 用打包的清单放进白名单并为主人启用 (`by: "升级迁移"`), 只做一次, 之后撤销或停用都不会被改回。GitHub 授权只在升级前装过旧 base 插件 `gh` 时迁移, 并删掉旧安装记录。
-- cron 每 30 分钟一次 RPC (`Hub.halfHourly`, `server/src/cron.ts`) 做完 CF 额度检查, 待办 issue 同步, GitHub 回填, 各项按配置与启用状态跳过。
+- 升级迁移 (`server/src/plugins/builtins.ts`, 只针对插件化之前就有的待办, GitHub 接入, GitHub 授权; 新的服务端插件部署后要管理员放行): 第一次唤醒时若不在白名单, 用打包的清单放进白名单并为主人启用 (`by: "升级迁移"`), 只做一次, 之后撤销或停用都不会被改回。GitHub 授权只在升级前装过旧 base 插件 `gh` 时迁移, 并删掉旧安装记录。
+- cron 每 30 分钟一次 RPC (`Hub.halfHourly`, `server/src/cron.ts`) 做完 CF 额度检查, 再由宿主跑各启用插件的 `cron.halfHourly` (待办 issue 同步与 GitHub 授权到期检查归 `hengxin666.gh`, 回填归 `hengxin666.github`); 每天一次的跑 `cron.daily` (GitHub 热力图)。
 - GitHub 数据属于整个部署 (一个 `GITHUB_TOKEN`), 所以只看主人的启用状态; 子号启用它没有作用。
 
 ## 开发模式
@@ -122,7 +159,7 @@
 
 本地上传: `AIOA_SERVER=... AIOA_TOKEN=<管理员 access token> node tools/plugin-dev.mjs <插件目录>` (加 `--off` 撤掉)。
 
-客户端渲染用 `GET /api/v1/plugin-contrib/{point}`: 本账号在该扩展点上实际生效的贡献 `{ point, card, items: [{ plugin, id, ... }] }`, single 已裁决, pipeline 已排序。
+客户端渲染用 `GET /api/v1/plugin-contrib/{point}`: 本账号在该扩展点上实际生效的贡献 `{ point, card, items: [{ plugin, id, ... }] }`, single 已裁决, pipeline 已排序。各扩展点的契约见下文 "事件与扩展点"。
 
 ## 握手三档与支持窗口
 
@@ -162,7 +199,7 @@
 
 ### 能力表 `protocol/src/v1/client-caps.ts`
 
-每个端从哪个构建号起支持: 插件工作台, 每种组件类型, 客户端渲染的扩展点 (`commands`, `widgets`, `settings`, `core.theme.base`, `core.chat.renderer`), 客户端权限 (`ui.webview`; Web 上是沙箱 iframe), 以及客户端手写了界面的插件 (`native`, 如安卓的 GitHub 接入页)。`collections`, `push.route`, `message.beforeSend`, `core.push.transport` 与其它权限在服务端执行, 与端无关。现状: 安卓工作台全部组件自 17 起, `todo` 自 85, 主题插件自 125, GitHub 接入手写页自 121, `ui.webview` 插槽未做; Web (React 版) 只有聊天, 能力表为空。客户端新增或接上一种能力时同一 PR 改能力表 (安卓附画廊截图, Web 附截图测试), `known` 跟着最新发布的构建号。
+每个端从哪个构建号起支持: 插件工作台, 每种组件类型, 客户端渲染的扩展点 (`commands`, `widgets`, `settings`, `core.theme.base`, `core.chat.renderer`), 客户端权限 (`ui.webview`; Web 上是沙箱 iframe), 以及客户端手写了界面的插件 (`native`, 如安卓的 GitHub 接入页)。`collections`, `push.route`, `message.beforeSend`, `core.push.transport` 与其它权限在服务端执行, 与端无关。现状: 安卓工作台全部组件自 17 起, `todo` 自 85, 主题插件自 125, GitHub 接入手写页自 121, `ui.webview` 插槽未做; Web (React 版) 插件工作台自 163, `todo` 自 164, `commands` `settings` `core.theme.base` `core.chat.renderer` 自 185 (#176), 安卓的 `commands` `settings` `core.chat.renderer` 自 167 (#176); 带 `panel` 的 `widgets` 落成插件空间, 按工作台与组件类型算, 不带 panel 的手写卡片按扩展点算。以 `client-caps.ts` 为准。客户端新增或接上一种能力时同一 PR 改能力表 (安卓附画廊截图, Web 附截图测试), `known` 跟着最新发布的构建号。
 
 ### 握手与接口
 
@@ -230,16 +267,40 @@
 
 - 令牌名见 `THEME_TOKENS` (background, surface, surfaceAlt, border, text, textSecondary, accent, onAccent, success, warning, danger), 值是 `#RRGGBB` 或 `#RRGGBBAA`; 没写的沿用默认。
 - 多个主题插件时按 "账号选择 > 管理员默认 > 唯一启用者" 裁决; 用户在设置里选的强调色仍然优先。
-- 安卓启动时先用本地缓存的主题, 连上服务端与收到 `plugin_update` 时按 `/plugin-contrib/core.theme.base` 重拉; 停用后回到默认主题。
+- 安卓启动时先用本地缓存的主题, 连上服务端与收到 `plugin_update` 时按 `/plugin-contrib/core.theme.base` 重拉; 停用后回到默认主题。Web (自 web-185) 把令牌映射到 HX-UI 的 CSS 变量 (`client/web/src/core/plugin-ext.ts` 的 `THEME_VARS`), 同样收到 `plugin_update` 重拉。
 
 ## 事件与扩展点
 
 扩展点目录与基数在 `EXT_POINTS` (commands, widgets, settings, collections, push.route, message.beforeSend, core.theme.base, core.chat.renderer, core.push.transport)。内核 `PluginKernel` 按账号给出生效的贡献: single 按 "账号选择 > 管理员默认 > 唯一启用者" 裁决, pipeline 按 before / after 拓扑排序。
 
-事件总线只在 Hub 内存分发, 至多一次, 不落库; 发送方必须在 `emits` 声明, 接收方必须在 `listens` 声明, 只送给该账号启用了的插件。要可靠就写 pdata。
+各扩展点的契约 (#176):
+
+| 扩展点 | 基数 | 谁执行 | 要点 |
+| --- | --- | --- | --- |
+| `commands` | multiple | 客户端 | 要 `title`; `run` 可选 (不写是客户端手写命令, 通用入口不列), 三选一: `{ "api": "/api/v1/..." }` 经 `/plugin-command` 由服务端代理, 只能落在插件自己的接口上 (不能含 `..`), `{ "open": "https://..." }` 打开链接, `{ "send": "..." }` 往插件群发 1 到 500 字交给插件 Agent; 可选 `icon` (lucide)。Web 在命令面板列出 |
+| `widgets` | multiple | 客户端 | 带 `panel` (按工作台规则校验) 的: 主人启用后服务端落成插件自己的空间 `widgets:<插件 id>` (`tab: "none"`, 面板 id 为贡献 id, 组件 id 加前缀 `w<序号>.`), 停用或撤销时拆掉; 只跟主人的启用走, 只进插件空间不进总览。不带 `panel` 的是客户端手写卡片 |
+| `settings` | layered | 数据 | 要 `title`; 接口见上文 "插件设置" |
+| `collections` | multiple (插件内唯一) | 数据 | 见下文 pdata |
+| `push.route` | pipeline | 服务端插件 | 只能写 `action` `channels` `reason`; 处理函数收到 `{ ...route, event }` (`event` 只读), 返回 `null` 丢弃推送 |
+| `message.beforeSend` | pipeline | 服务端插件 | 只能写 `data` `priority` `subject` `groupKey` `dedupeKey` `actions` `ttl` (不能改 `channel`); 入库前执行, 拿到的是深拷贝, 改成不同类型的字段被丢弃, 返回 `null` 丢弃整条消息 |
+| `core.theme.base` | single | 客户端 | 见上文主题插件 |
+| `core.chat.renderer` | single | 客户端 | `density` (compact / cozy), `bubble` (flat / filled), `time` (relative / absolute), `avatar` (布尔), 其它值校验不过 |
+| `core.push.transport` | single | 服务端插件 | 被选为提供者时接管推送, 抛错或没实现退回内置通道 |
+
+- 服务端执行的扩展点只有 `"server": true` 的插件能贡献; single 点要 `core.replace`; pipeline 贡献必须写 `writes`, 运行时只收 `writes` 里声明的字段改动, 其余丢弃; 一段抛错就跳过它。
+- 消息流水线 (两个 pipeline, 推送通道, `core.message`) 按主人的启用与改选执行, 因为消息归主人。
+
+事件总线只在 Hub 内存分发, 至多一次, 不落库; 发送方必须在 `emits` 声明 (事件名以插件 id 开头), 接收方必须在 `listens` 声明, 只送给该账号启用了的插件; 分发时按当前白名单快照判, 换版本去掉声明后就收不到。要可靠就写 pdata。只有服务端插件的代码能监听。
+
+内核事件 (`CORE_EVENTS`, 插件只能 listens, 不能 emit):
+
+| 事件 | 何时 | payload |
+| --- | --- | --- |
+| `core.message` | 消息入库后 (发给主人账号) | `{ id, seq, kind, source, channel?, subject? }` |
+| `core.plugin.enabled` / `core.plugin.disabled` | 某插件在某账号启用 / 停用 | `{ plugin }` |
 
 ## 验证
 
-- 单元: `npm test` (清单, 按端兼容 `plugin-clients.test.ts`, 冲突检测, 内核, pdata, 逐扩展点契约 `plugin-ext-contract.test.ts`, 开发插件, 握手档位)。
+- 单元: `npm test` (清单, 按端兼容 `plugin-clients.test.ts`, 冲突检测, 内核, pdata, 逐扩展点契约 `plugin-ext-contract.test.ts`, 开发插件, 握手档位; #176 起还有服务端插件宿主的运行时契约 `plugin-sdk.test.ts`, 60 个插件的规模与热路径 0 次查库 `plugin-sdk-scale.test.ts`, 设置与组件空间 `plugin-settings.test.ts`)。
 - 端到端: 本机 `wrangler dev --var PLUGIN_MARKET:http://127.0.0.1:8797` 后跑 `tools/e2e-plugins.mjs` (官方市场的待办插件) 与 `tools/e2e-plugin-kernel.mjs` (`tools/fixtures/plugin-market` 里的测试插件)。待办迁移: 同一个 `--persist-to` 目录先用旧版服务端跑 `AIOA_PHASE=seed tools/e2e-todo-migrate.mjs` (`AIOA_MARKET_ROOT` 指旧版的 `plugins/`), 再换新版跑 `AIOA_PHASE=check` (重启后再跑一次验证幂等)。 GitHub 插件: `tools/e2e-github-plugin.mjs` (放行, 启用, 停用 404, 再启用数据还在, purge)。GitHub 授权与待办关联: `tools/e2e-gh-todo.mjs`。开发模式与握手: `tools/e2e-plugin-dev.mjs`。hxoa 管理 (打真实 hxoa 2.4.1+, 需 `HXOA_BASE` / `HXOA_ADMIN` / `HXOA_DIR`, `AIOA_MARKET_ROOT` 指私有插件仓库的本地克隆): `tools/e2e-hxoa-plugin.mjs`。线上版 (插件体系之前) 升级: 同一个 `--persist-to` 目录先用旧版跑 `AIOA_PHASE=seed tools/e2e-upgrade-main.mjs` (`AIOA_MARKET_ROOT` 指旧版的 `plugins/`), 再换新版跑 `AIOA_PHASE=check` (重启后再跑一次)。
-- 市场 CI: `npm run check:plugins` (`.github/workflows/plugins.yml`), 运行摘要里有 "插件 × 端" 矩阵。
+- 市场 CI: `BASE=origin/main npm run check:plugins` (`.github/workflows/plugins.yml`), 运行摘要里有 "插件 × 端" 矩阵。

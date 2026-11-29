@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { memSql } from "./sql";
 
 // 逐扩展点的契约测试 (#99 P5 完成标准): 每个扩展点按基数验证 "校验, 冲突, 生效, 停用, 撤销"
-const { EXT_POINTS, PERM_REPLACE, cardOf, parseManifest } = await import("@hx-aioa/protocol");
+const { EXT_POINTS, PERM_REPLACE, cardOf, isServerPoint, parseManifest, pipeFields } = await import("@hx-aioa/protocol");
 const { AllowStore } = await import("../src/plugins/allow-store");
 const { PluginKernel } = await import("../src/plugins/kernel");
 type Point = keyof typeof EXT_POINTS;
@@ -11,12 +11,22 @@ type Point = keyof typeof EXT_POINTS;
 const A = "u-a";
 const B = "u-b";
 
-function manifest(id: string, point: string, items: Record<string, unknown>[]) {
+// pipeline 贡献默认写该扩展点允许的最后一个字段, 测试里按下标挑别的字段; 服务端执行的扩展点只有 server 插件能贡献
+const field = (point: string, i = -1) => pipeFields(point as Point).at(i)!;
+// 各扩展点必填的字段: pipeline 写一个字段, 命令要标题和 run, 设置要标题
+function defaults(point: string): Record<string, unknown> {
+  if (cardOf(point as Point) === "pipeline") return { writes: [field(point)] };
+  if (point === "commands") return { title: "t", run: { send: "x" } };
+  if (point === "settings") return { title: "t" };
+  return {};
+}
+function manifest(id: string, point: string, items: Record<string, unknown>[], server = isServerPoint(point as Point)) {
   const single = cardOf(point as Point) === "single";
   return parseManifest({
     id, name: id, summary: "s", version: "1.0.0", readme: "README.md", prompt: "prompt.md", group: { title: id }, api: "2", engines: { aioa: "^2" },
     ...(single ? { permissions: [PERM_REPLACE] } : {}),
-    contributes: { [point]: items },
+    ...(server ? { server: true } : {}),
+    contributes: { [point]: items.map((c) => ({ ...defaults(point), ...c })) },
   });
 }
 
@@ -32,7 +42,7 @@ const cid = (point: Point, plugin: string, n = "x") => ("scoped" in EXT_POINTS[p
 function setup(point: Point, defaults?: string[]) {
   const k = new PluginKernel(new AllowStore(memSql()));
   k.put(row("p.one", point, [{ id: cid(point, "p.one") }], defaults));
-  k.put(row("p.two", point, [{ id: cid(point, "p.two") }]));
+  k.put(row("p.two", point, [{ id: cid(point, "p.two"), ...(cardOf(point) === "pipeline" ? { writes: [field(point, 0)] } : {}) }]));
   for (const u of [A, B]) for (const p of ["p.one", "p.two"]) k.setEnabled(u, p, true);
   return k;
 }
@@ -53,8 +63,13 @@ for (const point of POINTS) {
     if ("scoped" in EXT_POINTS[point]) assert.match(String(manifest("p.one", point, [{ id: "Bad Name" }])), /集合名/);
     else assert.match(String(manifest("p.one", point, [{ id: "other.x" }])), /必须以插件 id/);
     assert.match(String(manifest("p.one", point, [{ id: cid(point, "p.one") }, { id: cid(point, "p.one") }])), /重复/);
+    if (isServerPoint(point)) assert.match(String(manifest("p.one", point, [{ id: cid(point, "p.one") }], false)), /server/, "服务端执行的扩展点只有 server 插件能贡献");
+    if (card === "pipeline") {
+      assert.match(String(manifest("p.one", point, [{ id: "p.one.x", writes: [] }])), /要写 writes/);
+      assert.match(String(manifest("p.one", point, [{ id: "p.one.x", writes: ["seq"] }])), /writes 只能是/, "不许写清单外的字段");
+    }
     if (card === "single") {
-      const m = parseManifest({ id: "p.one", name: "n", summary: "s", version: "1.0.0", readme: "README.md", prompt: "prompt.md", group: { title: "t" }, api: "2", engines: { aioa: "^2" }, contributes: { [point]: [{ id: "p.one.x" }] } });
+      const m = parseManifest({ id: "p.one", name: "n", summary: "s", version: "1.0.0", readme: "README.md", prompt: "prompt.md", group: { title: "t" }, api: "2", engines: { aioa: "^2" }, ...(isServerPoint(point) ? { server: true } : {}), contributes: { [point]: [{ id: "p.one.x" }] } });
       assert.match(String(m), /core\.replace/);
     }
   });
@@ -98,11 +113,11 @@ for (const point of POINTS) {
       assert.deepEqual(k.contributions(A, point).map((e) => e.c.id), ["p.two.x", "p.one.x"]);
       const cyc = k.check(row("p.two", point, [{ id: "p.two.x", after: ["p.one.x"] }]));
       assert.ok(cyc.conflicts.some((c) => c.kind === "order"), "成环要报");
-      const race = k.check(row("p.three", point, [{ id: "p.three.x", writes: ["route"] }]));
+      const race = k.check(row("p.three", point, [{ id: "p.three.x", writes: [field(point, 1)] }]));
       assert.deepEqual(race.conflicts, []);
-      k.put(row("p.three", point, [{ id: "p.three.x", writes: ["route"] }]));
-      const both = k.check(row("p.four", point, [{ id: "p.four.x", writes: ["route"] }]));
-      assert.ok(both.conflicts.some((c) => c.kind === "order"), "两个都写 route 却没先后要报");
+      k.put(row("p.three", point, [{ id: "p.three.x", writes: [field(point, 1)] }]));
+      const both = k.check(row("p.four", point, [{ id: "p.four.x", writes: [field(point, 1)] }]));
+      assert.ok(both.conflicts.some((c) => c.kind === "order"), "两个都写同一字段却没先后要报");
     });
   }
 }

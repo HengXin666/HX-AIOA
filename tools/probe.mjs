@@ -6,7 +6,16 @@
 // 终端: AIOA_SHELL=1 才开启 (还要 key 带 probe:shell 权限, App 端每次输入密码), 需要 python3
 // Agent GUI: AIOA_AGENT=1 才加载 probe-agent.mjs (还要 key 带 probe:agent), 直连监听 AIOA_AGENT_LISTEN
 import os from "node:os";
-import { readdirSync, readFileSync, statfsSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { openSync, readdirSync, readFileSync, renameSync, statfsSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// 与 protocol 的 PROBE_VERSION 同步; 改了探针行为就加一
+const PROBE_VERSION = 2;
+const HERE = dirname(fileURLToPath(import.meta.url));
+// 远程更新时重新下载本目录里已有的探针文件 (install.sh 按需装的那几个)
+const PROBE_FILE = /^probe(-[a-z-]+)?\.mjs$/;
 
 const IDLE_SAMPLE_MS = 60_000;
 const HISTORY_POINTS = 1440;
@@ -199,7 +208,7 @@ function osName() {
 
 function hostInfo() {
   const lan = Object.values(os.networkInterfaces()).flat().find((i) => i && !i.internal && i.family === "IPv4");
-  const info = { hostname: os.hostname(), os: osName(), arch: os.arch(), cores: os.cpus().length, memTotal: os.totalmem(), bootAt: Date.now() - os.uptime() * 1000 };
+  const info = { pv: PROBE_VERSION, hostname: os.hostname(), os: osName(), arch: os.arch(), cores: os.cpus().length, memTotal: os.totalmem(), bootAt: Date.now() - os.uptime() * 1000 };
   if (SHELL_ON) info.shell = true;
   if (agent) info.agent = agent.info();
   const ip = process.env.AIOA_IP || lan?.address;
@@ -331,6 +340,7 @@ function connect() {
     }
     const frame = JSON.parse(e.data);
     if (frame.t === "demand") onDemand(frame);
+    else if (frame.t === "probe_update") void selfUpdate();
     else if (frame.t?.startsWith("term")) term?.handle(frame);
     else if (frame.t?.startsWith("ag_")) agent?.handle(frame);
   };
@@ -345,6 +355,34 @@ function connect() {
     retry = Math.min(retry * 2, RETRY_MAX_MS);
   };
   ws.onerror = () => {};
+}
+
+// 远程更新 (#184): 先把文件都下载成 .new, 全部成功才替换, 然后退出; systemd (Restart=always) 会拉起新版本,
+// 没有 systemd (install.sh 用 nohup 起的) 就自己再起一个同样参数的进程
+let updating = false;
+async function selfUpdate() {
+  if (updating) return;
+  updating = true;
+  try {
+    const files = readdirSync(HERE).filter((f) => PROBE_FILE.test(f));
+    for (const f of files) {
+      const res = await fetch(new URL(`/${f}`, server), { headers: { "User-Agent": AGENT_UA } });
+      if (!res.ok) throw new Error(`${f}: HTTP ${res.status}`);
+      writeFileSync(join(HERE, `${f}.new`), Buffer.from(await res.arrayBuffer()));
+    }
+    for (const f of files) renameSync(join(HERE, `${f}.new`), join(HERE, f));
+    console.log(`已更新 ${files.length} 个文件, 重启`);
+  } catch (e) {
+    console.error(`更新失败: ${e.message}`);
+    updating = false;
+    return;
+  }
+  agent?.close();
+  if (!process.env.INVOCATION_ID) {
+    const log = openSync(join(HERE, "probe.log"), "a");
+    spawn(process.execPath, process.argv.slice(1), { detached: true, stdio: ["ignore", log, log], env: process.env }).unref();
+  }
+  process.exit(0);
 }
 
 function tick() {

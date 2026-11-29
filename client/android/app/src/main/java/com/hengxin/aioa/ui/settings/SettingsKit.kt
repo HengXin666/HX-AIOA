@@ -195,9 +195,9 @@ fun NoteRow(text: String, color: Color? = null, mono: Boolean = false) {
     }
 }
 
-/** 输入行: 上方小标签, 下方单行输入; secret 时默认遮住, 右侧可切换显示。 */
+/** 输入行: 上方小标签, 下方单行输入; secret 时默认遮住, 右侧可切换显示; lines > 1 为多行等宽输入 (如 JSON)。 */
 @Composable
-fun InputRow(label: String, value: String, placeholder: String = "", secret: Boolean = false, onChange: (String) -> Unit) {
+fun InputRow(label: String, value: String, placeholder: String = "", secret: Boolean = false, lines: Int = 1, onChange: (String) -> Unit) {
     val c = Aioa.colors
     var reveal by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -209,13 +209,16 @@ fun InputRow(label: String, value: String, placeholder: String = "", secret: Boo
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().height(28.dp), contentAlignment = Alignment.CenterStart) {
+        val multi = lines > 1
+        val box = if (multi) Modifier.fillMaxWidth().heightIn(min = 28.dp) else Modifier.fillMaxWidth().height(28.dp)
+        Box(box, contentAlignment = if (multi) Alignment.TopStart else Alignment.CenterStart) {
             if (value.isEmpty()) Text(placeholder, c.textSecondary.copy(alpha = 0.6f), ROW_SP)
             BasicTextField(
                 value = value,
                 onValueChange = onChange,
-                singleLine = true,
-                textStyle = TextStyle(color = c.text, fontSize = ROW_SP.sp),
+                singleLine = !multi,
+                minLines = lines,
+                textStyle = if (multi) TextStyle(color = c.text, fontSize = HINT_SP.sp, fontFamily = FontFamily.Monospace, lineHeight = 17.sp) else TextStyle(color = c.text, fontSize = ROW_SP.sp),
                 cursorBrush = SolidColor(c.text),
                 visualTransformation = if (secret && !reveal) PasswordVisualTransformation() else VisualTransformation.None,
                 modifier = Modifier.fillMaxWidth(),

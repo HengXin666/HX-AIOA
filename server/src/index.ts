@@ -43,6 +43,6 @@ export default {
     }
     const hub = env.HUB.get(env.HUB.idFromName(HUB_NAME));
     // GitHub 回填, 待办 issue 同步, CF 额度检查合成一次 RPC, 每天省 96 次 DO 请求; 各项在 Hub 里按配置与启用状态跳过
-    ctx.waitUntil(hub.halfHourly().then((r) => r && console.log("GitHub 定时同步:", JSON.stringify(r))).catch((e) => console.error("定时任务失败:", e)));
+    ctx.waitUntil(hub.halfHourly().then((r) => r && console.log("插件定时任务:", r)).catch((e) => console.error("定时任务失败:", e)));
   },
 } satisfies ExportedHandler<Env>;

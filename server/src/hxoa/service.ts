@@ -81,6 +81,7 @@ export class HxoaService {
   constructor(
     private readonly env: Env,
     private readonly sql: SqlStorage,
+    private readonly net: typeof fetch = (i, n) => fetch(i, n),
   ) {
     sql.exec("CREATE TABLE IF NOT EXISTS hxoa_conn (id TEXT PRIMARY KEY, name TEXT NOT NULL, base TEXT NOT NULL, token TEXT NOT NULL, at INTEGER NOT NULL)");
     // #104: 旧行是工作区令牌 (agent), 新行是管理令牌 (admin)
@@ -107,7 +108,7 @@ export class HxoaService {
   private async call(base: string, token: string, method: string, path: string, init: { body?: unknown; ms?: number } = {}): Promise<Obj> {
     let res: Response;
     try {
-      res = await fetch(base + ADMIN + path, {
+      res = await this.net(base + ADMIN + path, {
         method,
         headers: { Authorization: `Bearer ${token}`, ...(init.body === undefined ? {} : { "Content-Type": "application/json" }) },
         ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),

@@ -83,7 +83,14 @@ export function uiNeeds(m: Pick<PluginManifest, "space" | "contributes" | "permi
     for (const t of new Set(panels.flatMap((p) => p.items.map((it) => it.type)))) out.push({ kind: "item", name: t });
   }
   for (const [p, list] of Object.entries(m.contributes ?? {})) {
-    if (isExtPoint(p) && CLIENT_POINTS.includes(p) && (list ?? []).some((c) => shownOn(kind, c.clients))) out.push({ kind: "point", name: p });
+    const shown = (list ?? []).filter((c) => shownOn(kind, c.clients));
+    // 带 panel 的 widgets 由服务端落成插件空间 (#176), 要的是工作台与那几种组件; 没有 panel 的是客户端手写卡片, 按扩展点算
+    const panels = p === "widgets" ? shown.flatMap((c) => (c.panel ? [c.panel] : [])) : [];
+    if (panels.length) {
+      if (!out.some((n) => n.kind === "space")) out.push({ kind: "space", name: "space" });
+      for (const t of new Set(panels.flatMap((x) => x.items.map((it) => it.type)))) if (!out.some((n) => n.kind === "item" && n.name === t)) out.push({ kind: "item", name: t });
+    }
+    if (isExtPoint(p) && CLIENT_POINTS.includes(p) && shown.some((c) => !(p === "widgets" && c.panel))) out.push({ kind: "point", name: p });
   }
   for (const p of m.permissions ?? []) if (CLIENT_PERMS.includes(p)) out.push({ kind: "perm", name: p });
   return out;

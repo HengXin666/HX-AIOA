@@ -8,6 +8,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.hengxin.aioa.ui.settings.CfUsageCard
 import com.hengxin.aioa.ui.term.AddHostDialog
+import com.hengxin.aioa.ui.term.DeleteHostDialog
+import com.hengxin.aioa.ui.term.updateHost
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import android.widget.Toast
+import kotlinx.coroutines.launch
 import com.hengxin.aioa.ui.term.ShellPasswordDialog
 import com.hengxin.aioa.ui.term.TerminalDialog
 import com.hengxin.aioa.Constants
@@ -44,6 +50,10 @@ fun MetricsPage(chat: ChatModel) {
     var adding by remember { mutableStateOf(false) }
     var askFor by remember { mutableStateOf<String?>(null) }
     var session by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var dropping by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    dropping?.let { s -> DeleteHostDialog(s) { dropping = null } }
     if (adding) AddHostDialog { adding = false }
     askFor?.let { s ->
         ShellPasswordDialog(s, { askFor = null }) { ticket ->
@@ -58,8 +68,25 @@ fun MetricsPage(chat: ChatModel) {
         Card { SettingRow("server", "添加主机", "一行命令安装探针", { adding = true }) }
         // 主机一行一台, 点开才显示详细面板 (#138)
         var openHost by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
-        HostLines(state, openHost) { s -> openHost = if (openHost == s) null else s }
-        state.hosts.firstOrNull { it.subject == openHost }?.let { h -> HostPanel(state, h) { askFor = h.subject } }
+        val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+        HostLines(state, openHost, menu = { h ->
+            listOfNotNull(
+                LongItem(if (openHost == h.subject) "收起详情" else "查看详情") { openHost = if (openHost == h.subject) null else h.subject },
+                LongItem("复制主机名") { copyTo(context, clip, h.hostname ?: h.subject, "主机名") },
+                h.ip?.let { ip -> LongItem("复制 IP") { copyTo(context, clip, ip, " IP") } },
+                if (h.online && h.pv != null) LongItem("更新探针") { scope.launch { Toast.makeText(context, updateHost(context, h.subject), Toast.LENGTH_SHORT).show() } } else null,
+                LongItem("删除主机", danger = true) { dropping = h.subject },
+            )
+        }) { s -> openHost = if (openHost == s) null else s }
+        state.hosts.firstOrNull { it.subject == openHost }?.let { h ->
+            HostPanel(
+                state,
+                h,
+                onTerminal = { askFor = h.subject },
+                onUpdate = { scope.launch { Toast.makeText(context, updateHost(context, h.subject), Toast.LENGTH_SHORT).show() } },
+                onDelete = { dropping = h.subject },
+            )
+        }
         // 旧版探针不发主机卡片, 仍用原来的指标格子
         state.probes.filter { it !in carded }.forEach { Probe(state, it) }
         // 只放服务器资源 (#144): hxoa 工作区 / worker 属于 agent harness, 在工作区页

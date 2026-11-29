@@ -59,17 +59,34 @@
 | P2 白名单, 账号启用 (内存 Set), 单选改选, `plugin_update` 推送 | 已实现; 安装期间被撤销会回滚, 未做通用安装锁 |
 | P3 pdata (乐观锁, 墓碑, 增量, 配额, 批量写) | 已实现; rev 由最大 rev 推出, 只在清除时记下限, 每次写入不多写计数行 |
 | P4 Agent 长连收到更新秒级醒来 | 已实现 (`hxaioa watch --once`) |
-| P5 扩展点注册表, 服务, 事件总线, 可撤销注册 | 已实现; 每个扩展点有契约测试 (`server/test/plugin-ext-contract.test.ts`, 新加扩展点不补测试会失败); 客户端读生效贡献走 `GET /plugin-contrib/{point}`。主题: 默认主题内置, 主题插件 (`core.theme.base` 的 light / dark 颜色令牌) 可整套覆盖, 安卓已接; `push.route` / `message.beforeSend` 暂无使用方, 去留见单独的 issue |
+| P5 扩展点注册表, 服务, 事件总线, 可撤销注册 | 已实现; 每个扩展点有契约测试 (`server/test/plugin-ext-contract.test.ts`, 新加扩展点不补测试会失败, 测的是内核的校验与裁决); 客户端读生效贡献走 `GET /plugin-contrib/{point}`。主题: 默认主题内置, 主题插件 (`core.theme.base` 的 light / dark 颜色令牌) 可整套覆盖, 安卓与 Web 已接; `push.route` / `message.beforeSend` / `core.push.transport` 自 #176 接进消息流水线, 由服务端插件执行, 见下文 "实现状态 (#176)" |
 | 现有两个插件迁移 | 待办 #101 已实现: `todo` → `hengxin666.todo` (api 2, 数据在 pdata 的 `items`), 旧 id 作别名, 群与工作台沿用 `plugin-todo`; 一次性迁移在 Hub 唤醒时一个事务里做完, 旧待办接口转发到 pdata 保留一个大版本; 旧接口按调用者账号判断启用。GitHub 接入 #102 已实现: 内置插件 `hengxin666.github`, 清单 `agent` 可选, 主人启用状态门控接口 / webhook / cron (内存判断), 停用 `purge` 清 `gh_*` 表, 升级迁移为主人启用; 安卓按启用状态显示入口, 收 `plugin_update` 刷新。合并主线后第三个: GitHub 授权 (旧 base 插件 `gh`, 主线 #98) 迁为无 Agent 内置插件 `hengxin666.gh`, 提供 `service:gh.issues`, 待办清单 `optional` 声明它; 待办 pdata 行补上主线的 repo / issue / parent / gh / doneAt 与 hold 状态 |
-| 客户端处理 `plugin_update` / `pdata_sync` 自动刷新 | 安卓: 待办组件按 `pdata_sync` 增量刷新, 停用或撤销待办清空本地副本; 插件市场与详情收到 `plugin_update` 重拉; GitHub 入口按启用显示。Web 端未做 (Web 客户端未开始) |
+| 客户端处理 `plugin_update` / `pdata_sync` 自动刷新 | 安卓: 待办组件按 `pdata_sync` 增量刷新, 停用或撤销待办清空本地副本; 插件市场与详情收到 `plugin_update` 重拉; GitHub 入口按启用显示。Web: 市场页按 `plugin_update` 重拉, 待办按 `pdata_sync` 增量; #176 起命令, 设置, 主题, 聊天呈现也按 `plugin_update` 重拉 `/plugin-contrib` |
 | 管理员 (admin 子号) 的市场列表与安装, 账号启用界面 | 安卓已做: 主人与子号都能看市场; 管理员放行 / 撤销 (高危权限单独确认); 每个账号自己启用 (高危权限单独确认), 单选改选; 安装 Agent 只有主人 (群与 Agent 归主人) |
-| L2a 服务端插件代码, 握手三档, 支持窗口, 开发模式 | 已实现: 清单 `server: true` + `L2A_PLUGINS` 登记, 放行没部署的返回 `plugin_needs_deploy` (白名单变化不自动触发部署, 新代码走 PR + 部署); 握手 `pv` 与 `welcome.compat` 四档, 窗口 2 个大版本; 开发模式 `/plugin-dev` (只 L0 / L1 / L3, 只开发者自己可见)。详见 `docs/api/plugins.md` |
+| L2a 服务端插件代码, 握手三档, 支持窗口, 开发模式 | 已实现: 清单 `server: true` + `L2A_PLUGINS` 登记, 代码经 `defineServerPlugin` 写在插件自己的目录并在 `server/src/plugins/registry.ts` 登记一行 (#176), 放行没部署的返回 `plugin_needs_deploy` (白名单变化不触发部署, 新代码走 PR + 部署, 与第 4 节一致); 握手 `pv` 与 `welcome.compat` 四档, 窗口 2 个大版本; 开发模式 `/plugin-dev` (只 L0 / L1 / L3, 只开发者自己可见)。详见 `docs/api/plugins.md` |
+
+### 实现状态 (#176)
+
+#176 把 P5 与 L2a 里 "只有类型" 的部分接上了运行时。写插件的流程, 选层与审查清单见 skill `.agents/skills/hx-aioa-plugin/`, 接口见 `docs/api/plugins.md`。
+
+| 项 | 补齐了什么 | 代码 |
+| --- | --- | --- |
+| 服务端插件 SDK | `defineServerPlugin` + `PluginHost`: 宿主统一装配路由, 定时, webhook, 服务, 事件, pipeline 与推送通道; 内核其它文件不点名具体插件, 新插件只加自己的目录, `L2A_PLUGINS` 与登记表各一行; 待办, GitHub 接入, GitHub 授权, hxoa 接入迁到 SDK, 接口与行为不变 | `server/src/plugins/sdk/`, `server/src/plugins/registry.ts` |
+| 门控 | 统一在路由层, `owner` / `account` / `none` 三种, 没启用 404 且不进处理函数; 插件没启用时不建服务 (懒创建); 主人 id 缓存, 门控 0 次查库 | `sdk/host.ts`, `sdk/gate.ts` |
+| `net:` 权限 | 运行时约束出网: 插件只经 `ctx.fetch` (或在 `create` 里换上的模块级出网口) 出网, 没声明的主机拒绝; GitHub 授权补声明 `net:github.com` (2.3.0) | `sdk/net.ts`, `sdk/fetcher.ts` |
+| 服务表与依赖 | 账号层面检查 `requires`: 启用缺提供者, 停用断依赖都返回 409 `plugin_needs_deps`, 不连带开关; `core.l2a.service` / `grants` 按账号选提供者 | `sdk/host.ts` (`unmet` / `dependents`), `api-allow.ts` |
+| 事件总线 | 服务端插件经清单 `listens` 接收, 分发按当前白名单快照判 (换版本去掉声明即收不到); 内核事件 `core.message`, `core.plugin.enabled`, `core.plugin.disabled` | `kernel.ts`, `sdk/host.ts` |
+| pipeline 与推送通道 | `message.beforeSend`, `push.route`, `core.push.transport` 接进消息流水线; 只收清单 `writes` 声明的字段, 按主人的启用与改选执行 | `sdk/pipeline-ext.ts`, `server/src/pipeline.ts` |
+| 客户端扩展点 | `settings`: 账号覆盖清单默认值, `/api/v1/plugin-settings/{id}`, 服务端插件经 `ctx.settings` 读; `commands` 的 `run` (api 经服务端代理只落在插件自己的接口, open, send; 不写是客户端手写命令); 带 `panel` 的 `widgets` 在主人启用后落成插件空间 `widgets:<id>`, 只进插件空间不进总览; `core.chat.renderer` 字段枚举; Web 自 web-185 接上命令, 设置, 主题, 聊天呈现, 安卓自 android-167 接上命令, 设置, 聊天呈现 (主题自 android-125) | `settings.ts`, `api-settings.ts`, `widgets.ts`, `client/web/src/core/plugin-ext.ts` |
+| 性能 | 白名单冲突检查结果缓存到白名单变化; 60 个插件同时注册时门控, pipeline, 事件分发 0 次查库并有单次开销上限 | `kernel.ts` (`check`), `server/test/plugin-sdk-scale.test.ts` |
+
+仍未做 (不在 #176): 通用安装锁与安装事务, 插件自定义扩展点, `optional` 的条件激活, 事件 schema 版本, 每插件熔断与 CPU 计量, pdata 每日写入配额, 客户端加载插件代码与 `ui.webview` 插槽, `push:send` 的执行点, 对提供者跑的一致性测试 (现有契约测试测的是内核)。
 
 ## 3. 运行时 (主 Hub 内)
 
 - 内核三件事: 服务表 (`provides` / `requires`), 事件总线 (`emits` / `listens`), 可撤销注册 (每次注册返回一个撤销句柄, 卸载 = 按插件撤销全部)。
 - 请求进 Hub 后: 解析出账号 → 查内存 Set → 未启用直接 404 (界面不展示), 启用则交给插件。
-- 安装 / 卸载 / 升级: 每账号一把锁, 一次 `transactionSync` 写完 (启用记录, 设置默认值, 集合迁移), 失败整体回滚; 修掉现在的重复安装和卸载复活。
+- 安装 / 卸载 / 升级: 目标是每账号一把锁, 一次 `transactionSync` 写完 (启用记录, 设置默认值, 集合迁移), 失败整体回滚。v1 现状 (与上表 P2 一致): 没有通用安装锁也没有包成一个事务; 安装与升级在等待 (拉市场, 下发工作台) 之后复查插件是否被撤销或换了版本, 是就撤掉已写的部分并返回 409 (`server/src/plugins/update.ts`); 设置默认值不落库, 读时由清单合并。
 - 变化推送: Hub 改完内存后经 WebSocket 推 `plugin_update` (只推给该账号的界面连接与 Agent 长连, 不推安卓后台连接)。
 
 ## 4. 热加载
@@ -77,8 +94,8 @@
 | 层 | 内容 | 生效方式 |
 | --- | --- | --- |
 | L0 声明 | 提示词, 布局, 主题 token, 文案, 集合 schema | 宿主解释, 收到 `plugin_update` 即生效 |
-| L1 客户端 | Web 动态 `import()`; 安卓服务端驱动 UI | 同上, 失败回退到上一版 |
-| L2a 服务端 | 白名单代码编进部署 | 白名单变化触发 CI 重新部署; 账号开关不部署 |
+| L1 客户端 | 设计: Web 动态 `import()`; 安卓服务端驱动 UI。v1 现状: 两端都不加载插件代码, 只按 `/plugin-contrib` 渲染声明 (命令, 设置, 主题, 聊天呈现), 带 `panel` 的组件落成插件空间走工作台渲染 | 同上, 拉取失败当没有贡献 |
+| L2a 服务端 | 白名单代码编进部署 | 代码变化走 PR 合进主仓再部署; 白名单变化不触发部署, 只能放行这次部署里有的 (否则 `plugin_needs_deploy`); 账号开关不部署 |
 | L3 Agent | 插件逻辑跑在用户的 Agent 上 | Agent 长连收到带 `guide` 的 `plugin_update`, `hxaioa watch` 立即提示重拉 (`--once` 时立即醒来), 不再等每天一次 |
 
 ## 5. 数据 `pdata`

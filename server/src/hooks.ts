@@ -1,7 +1,6 @@
 import { isHookAdapter, type HookAdapter, type IngestResult, type KeyInfo, type SourceRef } from "@hx-aioa/protocol";
-import { onGithubHook } from "./gh/todo-sync";
 import { parseHookBody, runAdapter, typeInfo } from "./adapters";
-import { GITHUB_EVENT_HEADER, GITHUB_SIGNATURE_HEADER } from "./adapters/github";
+import { GITHUB_SIGNATURE_HEADER } from "./adapters/github";
 import { writeEvent } from "./api-events";
 import { credentialOf, hmac, safeEqual } from "./auth";
 import {
@@ -14,11 +13,10 @@ import {
   ERR_NOT_FOUND,
   ERR_RATE,
   ERR_UNAUTHORIZED,
-  GITHUB_ADAPTER,
   HEADER_CONTENT_TYPE,
 } from "./constants";
 import type { Core, Principal } from "./core";
-import { githubOff, githubOn } from "./github/gate";
+import { pluginOff } from "./plugins/sdk/gate";
 import { fail, json } from "./http";
 import { Registry } from "./registry";
 
@@ -39,8 +37,8 @@ async function authenticate(core: Core, req: Request, url: URL, key: KeyInfo, ra
 // POST /api/v1/hooks/{adapter}/{keyId}: 外部系统原样推送, 适配器转成统一事件
 export async function handleHook(core: Core, req: Request, url: URL, adapter: string, keyId: string): Promise<Response> {
   if (!isHookAdapter(adapter)) return fail(404, ERR_NOT_FOUND, CODE_NOT_FOUND);
-  // GitHub 插件没启用: 不入库, 404 让 GitHub 那边显示投递失败
-  if (adapter === GITHUB_ADAPTER && !githubOn(core)) return githubOff(req);
+  // 独占这个 adapter 的插件 (如 GitHub 接入) 没启用: 不入库, 404 让对方显示投递失败
+  if (!core.l2a.hookOpen(adapter)) return pluginOff(req);
   const key = core.registry.key(keyId);
   if (!key) return fail(401, ERR_UNAUTHORIZED, CODE_UNAUTHORIZED);
   const raw = await req.text();
@@ -57,11 +55,7 @@ export async function handleHook(core: Core, req: Request, url: URL, adapter: st
   const input = { body, headers: req.headers, source: { name: source.name, ...(info?.subject ? { subject: info.subject } : {}), ...(info?.mapping ? { mapping: info.mapping } : {}) } };
   const events = runAdapter(adapter as HookAdapter, input);
   if (typeof events === "string") return fail(400, events);
-  if (adapter === GITHUB_ADAPTER) {
-    const kind = req.headers.get(GITHUB_EVENT_HEADER) ?? "";
-    core.github.apply(kind, body);
-    onGithubHook(core, kind, body);
-  }
+  core.l2a.hook(adapter as HookAdapter, body, req.headers);
   const who: Principal = { owner: false, key };
   const results: IngestResult[] = [];
   for (const ev of events) results.push(await writeEvent(core, who, ev, { source, sourceInfo: info }));

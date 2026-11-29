@@ -3,7 +3,7 @@ import { messageInput } from "../api-events";
 import type { Core } from "../core";
 import { syncTodos } from "../plugins/api-todos";
 import { graphql } from "./client";
-import { ghOn } from "./gate";
+import { ghOf as ghSvc, ghOn } from "./gate";
 
 // GitHub issue -> 待办状态: 关闭 = 已完成; 有评论 = 进行中; 重新打开 = 回到待进行。挂起由人定, 同步不动它
 const CHUNK = 40;
@@ -77,7 +77,7 @@ async function notice(core: Core, channel: string, text: string): Promise<void> 
 
 /** 同步关联的 issue; only 给定时只同步这些 (repo#number, 小写)。返回有变化的条目数。 */
 export async function syncTodoIssues(core: Core, only?: Set<string>): Promise<number> {
-  if (!ghOn(core) || !core.gh.auth()) return 0;
+  if (!ghOn(core) || !ghSvc(core).auth()) return 0;
   const hits = core.todos.linked().filter((h) => !only || only.has(`${h.item.repo!.toLowerCase()}#${h.item.issue}`));
   if (!hits.length) return 0;
   const now = Date.now();
@@ -85,7 +85,7 @@ export async function syncTodoIssues(core: Core, only?: Set<string>): Promise<nu
   let changed = 0;
   for (let i = 0; i < hits.length; i += CHUNK) {
     const chunk = hits.slice(i, i + CHUNK);
-    const got = await core.gh.withToken((t) => fetchChunk(t, chunk));
+    const got = await ghSvc(core).withToken((t) => fetchChunk(t, chunk));
     for (const h of chunk) {
       const d = got.get(`${h.item.repo!.toLowerCase()}#${h.item.issue}`);
       if (!d) continue;
@@ -106,7 +106,7 @@ export async function syncTodoIssues(core: Core, only?: Set<string>): Promise<nu
 
 /** 打开待办时顺手同步, 最多 5 分钟一次, 不挡请求。 */
 export function maybeSync(core: Core): void {
-  if (!ghOn(core) || !core.gh.auth() || Date.now() - last < SYNC_GAP) return;
+  if (!ghOn(core) || !ghSvc(core).auth() || Date.now() - last < SYNC_GAP) return;
   last = Date.now();
   syncTodoIssues(core).catch((e) => console.error(SYNC_FAIL, e));
 }

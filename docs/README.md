@@ -12,7 +12,7 @@
 | [connectors.md](api/connectors.md) | 各来源适配器的字段映射, 去重与分组 |
 | [spaces.md](api/spaces.md) | 工作台布局与组件 |
 | [github.md](api/github.md) | GitHub 页面接口 |
-| [plugins.md](api/plugins.md) | 插件市场与安装, 白名单, 账号启用, 单选改选, 开发模式, 服务端插件 (L2a), 握手三档, 插件数据 pdata, 待办插件 |
+| [plugins.md](api/plugins.md) | 插件市场与安装, 白名单, 账号启用与依赖检查, 单选改选, 插件设置, 开发模式, 服务端插件 (L2a, `defineServerPlugin`), 扩展点契约与事件, 握手三档, 插件数据 pdata, 待办插件 |
 | [rules.md](api/rules.md) | 规则引擎: 匹配顺序, 动作, 降噪 |
 
 ## 功能 `features/`
@@ -37,6 +37,7 @@
 |---|---|
 | [agent-guide.md](agent-guide.md) | Agent 接入说明。地址已写进各 Agent 的长期指令, 不要移动或改名 |
 | [client/cli.md](client/cli.md) | `hxaioa` 命令行: 配置一次就能收发消息, 长连监听 |
+| [../.agents/skills/hx-aioa-plugin/SKILL.md](../.agents/skills/hx-aioa-plugin/SKILL.md) | 插件开发 skill: 选层 (L0 / L1 / L2a / L3), 清单与扩展点契约, 服务端插件 SDK, 依赖与事件, 额度约束, 按端兼容, 验证与上架, 审查清单; 插件链路改了要同步它 (#176) |
 
 ## 部署与运维 `deploy/`
 

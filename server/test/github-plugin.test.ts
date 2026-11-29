@@ -7,7 +7,9 @@ const { GITHUB_PLUGIN, dailyRequests, parseManifest } = await import("@hx-aioa/p
 const { AllowStore } = await import("../src/plugins/allow-store");
 const { PluginKernel } = await import("../src/plugins/kernel");
 const { seedBuiltins, builtinRow } = await import("../src/plugins/builtins");
-const { gated, githubOn } = await import("../src/github/gate");
+const { githubOn } = await import("../src/github/gate");
+const { PluginHost } = await import("../src/plugins/sdk/host");
+const { OWNER: NEED_OWNER, route } = await import("../src/core");
 const { GithubStore } = await import("../src/github/store");
 const { ActivityStore } = await import("../src/github/activity");
 
@@ -59,9 +61,12 @@ test("升级迁移: 旧插件种子照常跑, 已放行的不被覆盖", () => {
 
 test("门控: 主人停用后接口 404, 启用后照常", async () => {
   const { k } = kernel();
-  const core = { kernel: k, users: { ownerId: () => OWNER } } as never;
-  const h = gated(() => new Response("ok"));
-  const call = () => h({ core, req: new Request("http://x/", { method: "PUT", body: "{}" }) } as never);
+  // 门控由插件宿主统一包: 用一个只有一条路由的假插件代替真实的 GitHub 服务
+  const defs = { [GITHUB_PLUGIN]: { id: GITHUB_PLUGIN, scope: "owner" as const, create: () => null, routes: () => [route("PUT", "/x", NEED_OWNER, () => new Response("ok"))] } };
+  const core: Record<string, unknown> = { kernel: k, users: { ownerId: () => OWNER } };
+  core.l2a = new PluginHost(defs, {} as never, memSql() as never, {} as never, () => core as never);
+  const h = (core.l2a as InstanceType<typeof PluginHost>).routes()[0]!.handler;
+  const call = () => h({ core, who: { owner: true }, req: new Request("http://x/", { method: "PUT", body: "{}" }) } as never);
   assert.ok(githubOn(core));
   assert.equal((await call()).status, 200);
   k.setEnabled(OWNER, GITHUB_PLUGIN, false);

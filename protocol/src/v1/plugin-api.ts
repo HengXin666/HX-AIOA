@@ -10,6 +10,10 @@ export const PATH_PLUGIN_CONTRIB = `${API_V1}/plugin-contrib/{point}`;
 // 开发模式: 管理员在自己账号上装本地插件, 只允许 L0 / L1 / L3 (不带服务端代码)
 export const PATH_PLUGIN_DEV_MODE = `${API_V1}/plugin-dev`;
 export const PATH_PLUGIN_DEV = `${API_V1}/plugin-dev/{id}`;
+// 插件命令 (commands 扩展点) 的 run.api 由服务端代理执行, 只能落在该插件自己的接口上 (#176)
+export const PATH_PLUGIN_COMMAND = `${API_V1}/plugin-command/{id}/{command}`;
+// 插件设置 (settings 扩展点, layered): 清单给默认值, 账号自己的值覆盖; 服务端插件经 ctx.settings(uid) 读
+export const PATH_PLUGIN_SETTINGS = `${API_V1}/plugin-settings/{id}`;
 export const PATH_PDATA_COLL = `${API_V1}/pdata/{plugin}/{coll}`;
 export const PATH_PDATA_ITEM = `${API_V1}/pdata/{plugin}/{coll}/{id}`;
 
@@ -40,6 +44,10 @@ export type PluginAllowView = {
   dev: boolean;
 };
 // items 每项带 client: { level, need? } (#156); 客户端渲染的扩展点不给请求方端不支持的贡献
+export type PluginSettingItem = { id: string; title: string; type: "string" | "number" | "boolean" | "object" | "array"; default?: unknown; value: unknown };
+// GET 返回全部设置项 (已合并默认值); PUT { values: { 设置 id: 值 } }, 值为 null 回到默认
+export type PluginSettingsView = { plugin: string; items: PluginSettingItem[] };
+export type PluginSettingsInput = { values: Record<string, unknown> };
 export type PluginContribView = { point: string; card: string; items: ({ plugin: string } & Record<string, unknown>)[] };
 // PUT /plugin-dev 开关开发模式; 关掉时本账号的开发插件全部撤掉
 export type PluginDevMode = { on: boolean };

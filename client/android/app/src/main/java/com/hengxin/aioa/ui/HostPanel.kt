@@ -46,7 +46,7 @@ private const val DASH = "-"
 
 /** 主机卡片: 名称, IP, 系统, CPU / 内存 / 磁盘 用量, 网速, 负载, 在线率。有人在看时用实时点, 否则用 10 分钟快照。 */
 @Composable
-fun HostPanel(state: MetricsState, host: HostCard, onTerminal: (() -> Unit)? = null) {
+fun HostPanel(state: MetricsState, host: HostCard, onTerminal: (() -> Unit)? = null, onUpdate: (() -> Unit)? = null, onDelete: (() -> Unit)? = null) {
     val c = Aioa.colors
     val live = if (host.online) state.samples[host.subject]?.lastOrNull() else null
     val v = host.last?.values.orEmpty() + live?.values.orEmpty()
@@ -73,6 +73,13 @@ fun HostPanel(state: MetricsState, host: HostCard, onTerminal: (() -> Unit)? = n
         beatsNow(host)?.let { HeartbeatBar(it) }
         if (onTerminal != null && host.online && host.shell) {
             Text("打开终端 ›", c.accent, 13, Modifier.clickable(onClick = onTerminal).padding(top = 4.dp), FontWeight.Medium)
+        }
+        // 管理 (#184): 在线且探针认远程更新才给更新; 删除随时可用
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+            if (onUpdate != null && host.online && host.pv != null) {
+                Text("更新探针", c.accent, 13, Modifier.clickable(onClick = onUpdate).padding(end = 16.dp), FontWeight.Medium)
+            }
+            if (onDelete != null) Text("删除主机", c.danger, 13, Modifier.clickable(onClick = onDelete), FontWeight.Medium)
         }
     }
     val cpu = state.series(host.subject, FIELD_CPU)

@@ -1,5 +1,6 @@
-import { AG_SCOPE, PATH_PROBE_SCOPE, PATH_PROBES, PATH_SHELL_TICKET, type KeyRequest, type ProbeScopeResponse, type Scope } from "@hx-aioa/protocol";
-import { CODE_FORBIDDEN, POST } from "./constants";
+import { AG_SCOPE, PATH_PROBE, PATH_PROBE_SCOPE, PATH_PROBE_UPDATE, PATH_PROBES, PATH_SHELL_TICKET, type KeyRequest, type ProbeScopeResponse, type ProbeUpdateFrame, type Scope } from "@hx-aioa/protocol";
+import { CODE_FORBIDDEN, DELETE, POST } from "./constants";
+import { type Attachment, attOf, sendFrame } from "./sockets";
 import { OWNER, type ReqCtx, type Route, route } from "./core";
 import { fail, json, readJson } from "./http";
 
@@ -15,6 +16,11 @@ const ERR_LOCKED = "密码错误次数过多, 5 分钟后再试";
 const ERR_SCOPE_OWNER = "只有主账号能修改主机权限";
 const ERR_SCOPE_ADD = `add 只能是 ["${AG_SCOPE}"]`;
 const ERR_NO_PROBE = "没有这台主机的 key";
+const ERR_HOST_OWNER = "只有主账号能管理主机";
+const ERR_NO_HOST = "没有这台主机";
+const ERR_OFFLINE = "主机不在线, 上线后再更新";
+const CLOSE_REMOVED = 4011;
+const REMOVED_REASON = "host removed";
 const PROBE_SCOPE: Scope = "probe";
 // 目前只允许事后补开 Agent GUI; 终端 (probe:shell) 仍需重新添加主机
 const ADDABLE: readonly Scope[] = [AG_SCOPE];
@@ -96,4 +102,41 @@ async function probeScope(c: ReqCtx): Promise<Response> {
   return json(out);
 }
 
-export const PROBE_ROUTES: Route[] = [route(POST, PATH_PROBES, OWNER, createProbe), route(POST, PATH_SHELL_TICKET, OWNER, shellTicket), route(POST, PATH_PROBE_SCOPE, OWNER, probeScope)];
+const isOwner = (c: ReqCtx) => c.who.owner && c.who.user?.role === "owner";
+const subjectOf = (c: ReqCtx) => decodeURIComponent(c.params[0] ?? "");
+// 连着的、提供这个主体的探针
+const probesOf = (c: ReqCtx, subject: string) => c.core.metrics.probesFor(subject);
+
+// 删除主机 (#184): 吊销绑定这个主体的探针 key (它就再也连不上), 断开在线的探针, 清掉离线卡片与最新指标
+async function deleteProbe(c: ReqCtx): Promise<Response> {
+  if (!isOwner(c)) return fail(403, ERR_HOST_OWNER, CODE_FORBIDDEN);
+  const subject = subjectOf(c);
+  const keys = c.core.registry.keys().filter((k) => k.scopes.includes(PROBE_SCOPE) && k.subject === subject);
+  const sockets = probesOf(c, subject);
+  const known = c.core.metrics.hostsFrame().hosts.some((h) => h.subject === subject);
+  if (!keys.length && !sockets.length && !known) return fail(404, ERR_NO_HOST);
+  for (const k of keys) c.core.registry.deleteKey(k.id);
+  for (const ws of sockets) {
+    // 先摘掉 host, 断开时就不会再写一行离线卡片
+    ws.serializeAttachment({ ...attOf(ws), host: undefined, offer: [] } satisfies Attachment);
+    try {
+      ws.close(CLOSE_REMOVED, REMOVED_REASON);
+    } catch {}
+  }
+  c.core.metrics.forget(subject);
+  c.core.metrics.rebalance();
+  c.core.metrics.broadcastHosts();
+  return json({ ok: true, keys: keys.length });
+}
+
+// 远程更新 (#184): 给在线探针发 probe_update; 旧探针不认这条, Web 端对没有 pv 的主机给重装命令
+async function updateProbe(c: ReqCtx): Promise<Response> {
+  if (!isOwner(c)) return fail(403, ERR_HOST_OWNER, CODE_FORBIDDEN);
+  const sockets = probesOf(c, subjectOf(c));
+  if (!sockets.length) return fail(409, ERR_OFFLINE);
+  const frame: ProbeUpdateFrame = { t: "probe_update" };
+  for (const ws of sockets) sendFrame(ws, frame);
+  return json({ ok: true });
+}
+
+export const PROBE_ROUTES: Route[] = [route(DELETE, PATH_PROBE, OWNER, deleteProbe), route(POST, PATH_PROBE_UPDATE, OWNER, updateProbe), route(POST, PATH_PROBES, OWNER, createProbe), route(POST, PATH_SHELL_TICKET, OWNER, shellTicket), route(POST, PATH_PROBE_SCOPE, OWNER, probeScope)];

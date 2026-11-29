@@ -134,6 +134,12 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
     fun sendFileRef(channel: String?, text: String, fileId: String): Boolean =
         socket.send(Frames.send(UUID.randomUUID().toString(), text, channel, file = fileId))
 
+    /** 往指定的群发一句话 (插件命令 send, #176), 和聊天同一个通道。 */
+    fun sendTo(channel: String, text: String): Boolean {
+        val body = text.trim()
+        return body.isNotEmpty() && socket.send(Frames.send(UUID.randomUUID().toString(), body, channel))
+    }
+
     fun send(text: String): Boolean {
         val body = text.trim()
         if (body.isEmpty()) return false

@@ -1,6 +1,7 @@
 import type { MouseEvent } from "react";
 import { usePointMenu } from "../kit/PointMenu";
 import { hostMenu } from "../resources/hostMenu";
+import { useHostActions } from "../resources/hostActions";
 import {
   FIELD_CPU,
   FIELD_DISK,
@@ -55,6 +56,7 @@ function Devices() {
   const { probes, hosts } = useResources();
   const on = new Set(probes);
   const menu = usePointMenu();
+  const actions = useHostActions();
   return (
     <Panel
       title="设备"
@@ -72,12 +74,13 @@ function Devices() {
               key={h.subject}
               h={h}
               online={on.has(h.subject) || h.online}
-              onContextMenu={menu.open(() => hostMenu(h))}
+              onContextMenu={menu.open(() => [...hostMenu(h), ...actions.items(h, on.has(h.subject) || h.online)])}
             />
           ))}
         </div>
       </div>
       {menu.node}
+      {actions.node}
     </Panel>
   );
 }

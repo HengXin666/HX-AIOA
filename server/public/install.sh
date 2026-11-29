@@ -43,7 +43,7 @@ if [ "$UNINSTALL" = 1 ]; then
   $SC disable --now "$UNIT" 2>/dev/null || true
   rm -f "$UNIT_DIR/$UNIT.service"
   rm -rf "$DIR"
-  echo "已卸载。记得在 App 里删掉这台主机的 key。"
+  echo "已卸载。记得在 App 里删掉这台主机 (主机卡片右键, 或详情里的删除主机)。"
   exit 0
 fi
 

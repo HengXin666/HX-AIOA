@@ -4,12 +4,11 @@ import { storageOf } from "./files/storage";
 import { FileStore } from "./files/store";
 import { mailIn } from "./mail/ingest";
 import { MailStore } from "./mail/store";
-import { Market } from "./plugins/market";
+import { Market, marketToken } from "./plugins/market";
+import { attachPlugins } from "./plugins/sdk/attach";
 import { attClient, clientOfAtt, spaceFor } from "./plugins/client";
 import { TodoStore } from "./plugins/todos";
 import { TranslateStore } from "./translate/store";
-import { GhService } from "./gh/service";
-import { HxoaService } from "./hxoa/service";
 import { newRemind, pluginParts, retireDev } from "./plugins/seed";
 import { runTimer } from "./timer-jobs";
 import { DurableObject } from "cloudflare:workers";
@@ -28,7 +27,6 @@ import {
   parseClientFrame,
   parseStreamFrame,
   type ClientFrame,
-  type GithubSyncResult,
   type MailInput,
   type StreamClientFrame,
   type StreamRole,
@@ -68,7 +66,6 @@ import { joinPage } from "./join-page";
 import { authorOf, ownerSees } from "./room-access";
 import { chatSend } from "./chat-send";
 import type { Env } from "./env";
-import { GithubService } from "./github/service";
 import { halfHourly, heatmapDaily, majorRemind } from "./cron";
 import { onlineChanged, onlineSnapshot } from "./online";
 import { buildOverview } from "./group";
@@ -101,6 +98,7 @@ export class Hub extends DurableObject<Env> {
   private readonly core: Core;
   private readonly timers: Timers;
   private accounts?: Accounts;
+  private owner?: string | undefined;
   readonly meter = new SqlMeter(); // #169: 读写都走计量过的存储 (meter.store), 入口由 index.ts 的 meterHub 标记
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -128,13 +126,13 @@ export class Hub extends DurableObject<Env> {
     const spaces = new Spaces(storage);
     const agents = new AgentService(new TaskStore(sql), sockets, pipeline, this.timers, spaces);
     const registry = new Registry(sql);
-    const github = new GithubService(env, sql, storage, registry);
     const terms = new Terminals(all, () => env.TOKEN_SECRET || env.AUTH_TOKEN, (text, loud) => termAudit(this.core, text, loud));
     const checkPassword = async (id: string, pw: string) => verifyPassword(pw, this.acct().dir.passOf(id) ?? "");
     const users = {
       get: (id: string) => this.acct().dir.user(id),
       find: (ref: string) => this.acct().dir.find(ref),
-      ownerId: () => this.acct().dir.owner()?.id ?? OWNER_ID,
+      // 主人建好后不会变 (改不了角色), 记住它; 门控每次都要, 不能每次扫账号表 (#176)
+      ownerId: () => (this.owner ??= this.acct().dir.owner()?.id) ?? OWNER_ID,
       seen: (id: string) => this.acct().dir.lastSeen(id),
     };
     const chats = new ChatStore(sql);
@@ -144,7 +142,7 @@ export class Hub extends DurableObject<Env> {
     const webpush = new WebPush(env, new WebPushStore(sql), (d) => foregroundOn(every(), d), () => users.ownerId());
     pipeline.webpush = webpush;
     const agentGui = agentGuiOf(sql, all, (f) => sockets.toV1Clients(f), webpush, metrics);
-    this.core = { env, store, presence, registry, config, pipeline, agents, metrics, sockets, spaces, github, chats, rooms, webpush, files, migrator: new Migrator(storage, files, this.timers), ...parts, mail: new MailStore(sql), todos: new TodoStore(sql, parts.pdata, () => users.ownerId(), (fn) => storage.transactionSync(fn)), remind: newRemind(() => this.core, parts.pdata, this.timers, storage), tr: new TranslateStore(sql), gh: new GhService(env, sql), hxoa: new HxoaService(env, sql), market: new Market(env.PLUGIN_MARKET, sql, () => this.core.gh.token()), users, terms, agentGui, checkPassword, dbSize: () => sql.databaseSize, meter: this.meter };
+    this.core = { env, store, presence, registry, config, pipeline, agents, metrics, sockets, spaces, chats, rooms, webpush, files, migrator: new Migrator(storage, files, this.timers), ...parts, mail: new MailStore(sql), todos: new TodoStore(sql, parts.pdata, () => users.ownerId(), (fn) => storage.transactionSync(fn)), remind: newRemind(() => this.core, parts.pdata, this.timers, storage), tr: new TranslateStore(sql), l2a: attachPlugins(pipeline, env, sql, storage, () => this.core), market: new Market(env.PLUGIN_MARKET, sql, () => marketToken(this.core)), users, terms, agentGui, checkPassword, dbSize: () => sql.databaseSize, meter: this.meter };
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING_TEXT, PONG_TEXT));
   }
 
@@ -334,9 +332,10 @@ export class Hub extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  // RPC (cron 每 30 分钟): GitHub 回填, 待办 issue 同步, CF 额度检查合成一次 DO 请求
-  async halfHourly(): Promise<GithubSyncResult | null> {
-    return halfHourly(this.core, this.meter.store);
+  // RPC (cron 每 30 分钟): CF 额度检查与各服务端插件的定时任务合成一次 DO 请求
+  async halfHourly(): Promise<string> {
+    const r = await halfHourly(this.core, this.meter.store);
+    return Object.keys(r).length ? JSON.stringify(r) : "";
   }
 
   private mayConnect(who: Principal, role: StreamRole, device: string): boolean {

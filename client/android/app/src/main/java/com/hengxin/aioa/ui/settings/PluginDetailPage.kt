@@ -45,9 +45,10 @@ private const val TODO_ID = "hengxin666.todo"
 
 /** 插件详情: 介绍 (Markdown 或沙箱 HTML), 安装 / 卸载; 刚装完显示接入语供复制。 */
 @Composable
-fun PluginDetailPage(id: String, onBack: () -> Unit, onChanged: () -> Unit, openGroup: (String) -> Unit) {
+fun PluginDetailPage(id: String, onBack: () -> Unit, onChanged: () -> Unit, openGroup: (String) -> Unit, send: PluginSend = { _, _ -> false }) {
     val c = Aioa.colors
-    val api = PluginApi(LocalContext.current)
+    val context = LocalContext.current
+    val api = PluginApi(context)
     val scope = rememberCoroutineScope()
     var detail by remember(id) { mutableStateOf<PluginDetail?>(null) }
     var error by remember(id) { mutableStateOf<String?>(null) }
@@ -66,7 +67,11 @@ fun PluginDetailPage(id: String, onBack: () -> Unit, onChanged: () -> Unit, open
     val compat by PluginEvents.compat.collectAsState()
     // 低于支持窗口时新功能灰掉: 只能看, 不能放行 / 启用 / 安装
     val limited = compat?.limited == true
-    LaunchedEffect(id, pushed) { reload() }
+    LaunchedEffect(id, pushed) {
+        reload()
+        // 命令区读全局缓存: 进详情时顺手刷新一次 (启用后立刻能看到它的命令)
+        PluginCommands.cache.refresh(context)
+    }
     val perform = { block: suspend () -> Result<Unit> ->
         busy = true
         scope.launch {
@@ -159,6 +164,11 @@ fun PluginDetailPage(id: String, onBack: () -> Unit, onChanged: () -> Unit, open
             }
         }
         ChoiceGroup(d, !busy && !limited) { point, plugin -> perform { api.choose(point, plugin) }; Unit }
+        // 扩展点 (#176): 命令与设置, 插件没声明或接口没有时整个区不显示
+        if (!e.foreign) {
+            PluginCommandsGroup(id, installed?.channel?.ifEmpty { null } ?: pluginChannel(id), send)
+            PluginSettingsGroup(id, pushed)
+        }
         // GitHub 授权没有 Agent: 启用后在这里授权
         if (id == GH_ID && d.enabled) GhSection()
         if (installed != null && id == TODO_ID && installed.channel.isNotEmpty()) TodoExtSection(installed.channel)
