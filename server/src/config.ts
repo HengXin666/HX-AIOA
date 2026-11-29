@@ -1,5 +1,8 @@
-import { SETTING_AG_TREE_PREFIX, SETTING_HOME_TABS, parseAgTree, parseHomeTabs, parseRule, parseWindow, type Rule, type Settings } from "@hx-aioa/protocol";
+import { type DriveGrant, SETTING_AG_TREE_PREFIX, SETTING_HOME_TABS, parseAgTree, parseHomeTabs, parseRule, parseWindow, type Rule, type Settings } from "@hx-aioa/protocol";
 import { randomId } from "./auth";
+
+const KV_DRIVE_GRANTS = "drive_grants";
+const KV_GITHUB_VIEWERS = "github_viewers";
 import { DEFAULT_TZ, KV_RULES, KV_SETTINGS, MAX_SETTING_BYTES, MAX_SETTING_KEYS, MAX_USER_RULES } from "./constants";
 import { isValidTz } from "./rules/window";
 
@@ -9,6 +12,32 @@ export class Config {
   private settingsCache: Settings | null = null;
 
   constructor(private readonly storage: DurableObjectStorage) {}
+
+  // 网盘授权 (#188): 一个 KV 键, 人数少, 整张表一起读写
+  private grantsCache: DriveGrant[] | null = null;
+
+  async driveGrants(): Promise<DriveGrant[]> {
+    this.grantsCache ??= (await this.storage.get<DriveGrant[]>(KV_DRIVE_GRANTS)) ?? [];
+    return this.grantsCache;
+  }
+
+  async saveDriveGrants(list: DriveGrant[]): Promise<void> {
+    this.grantsCache = list;
+    await this.storage.put(KV_DRIVE_GRANTS, list);
+  }
+
+  // 能看 GitHub 页的成员 id (#188)
+  private viewersCache: string[] | null = null;
+
+  async githubViewers(): Promise<string[]> {
+    this.viewersCache ??= (await this.storage.get<string[]>(KV_GITHUB_VIEWERS)) ?? [];
+    return this.viewersCache;
+  }
+
+  async saveGithubViewers(list: string[]): Promise<void> {
+    this.viewersCache = list;
+    await this.storage.put(KV_GITHUB_VIEWERS, list);
+  }
 
   async rules(): Promise<Rule[]> {
     this.rulesCache ??= (await this.storage.get<Rule[]>(KV_RULES)) ?? [];

@@ -11,6 +11,7 @@ import {
   Home,
   Upload,
   X,
+  ShieldCheck,
 } from "lucide-react";
 import { useEffect, useState, type DragEvent } from "react";
 import { toast } from "sonner";
@@ -32,6 +33,8 @@ import { contextOf, DriveContext, type Ctx } from "./DriveContext";
 import { download, NodeMenu, type Dialog } from "./DriveMenu";
 import { Toolbar, type Cat, type View } from "./DriveToolbar";
 import { Preview } from "./Preview";
+import { DriveGrants } from "./DriveGrants";
+import { useUser } from "../../app/hooks";
 
 // 搜索结果多带一个网盘内路径
 type Row = DriveNode & { path?: string };
@@ -85,6 +88,14 @@ export default function DriveView({
   const [error, setError] = useState<string | null>(null);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [drag, setDrag] = useState(false);
+  // 自己的范围 (#188): 主人 null; 成员是主人授权的文件夹, 只读时不给上传改动
+  const [scope, setScope] = useState<Awaited<ReturnType<typeof drive.driveScope>> | undefined>(undefined);
+  const [grantsOpen, setGrantsOpen] = useState(false);
+  const owner = useUser()?.role === "owner";
+  const readOnly = scope?.mode === "read";
+  useEffect(() => {
+    drive.driveScope().then(setScope, () => setScope(undefined));
+  }, []);
   const [view, setView] = useState<View>(() =>
     localStorage.getItem(VIEW_KEY) === "grid" ? "grid" : "list",
   );
@@ -268,15 +279,29 @@ export default function DriveView({
                       <FileText className="size-3.5" />
                       {rows.length - dirs}
                     </span>
-                    <span className="hidden items-center gap-1 sm:flex">
-                      <Upload className="size-3.5" />
-                      可拖入文件或粘贴上传
-                    </span>
+                    {scope ? (
+                      <span className="flex items-center gap-1 text-brand">
+                        <ShieldCheck className="size-3.5" />
+                        主人授权的 {scope.path} · {scope.mode === "write" ? "可写" : "只读"}
+                      </span>
+                    ) : (
+                      <span className="hidden items-center gap-1 sm:flex">
+                        <Upload className="size-3.5" />
+                        可拖入文件或粘贴上传
+                      </span>
+                    )}
                   </>
                 )}
               </span>
             </span>
+            {owner && (
+              <Button size="sm" variant="outline" onClick={() => setGrantsOpen(true)} title="把网盘里的文件夹授权给成员">
+                <ShieldCheck />
+                授权
+              </Button>
+            )}
           </header>
+          {grantsOpen && <DriveGrants here={path} onClose={() => setGrantsOpen(false)} />}
           <Toolbar
             picked={picked}
             cat={cat}
@@ -287,7 +312,8 @@ export default function DriveView({
             view={view}
             pickView={pickView}
             setDialog={setDialog}
-            onUpload={upload}
+            onUpload={readOnly ? () => toast.error("只读授权, 不能上传") : upload}
+            readOnly={readOnly}
             onRefresh={() => load(true)}
             onRemove={() => void removeMany()}
             onClear={clear}

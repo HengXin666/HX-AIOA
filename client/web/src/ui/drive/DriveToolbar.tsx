@@ -50,6 +50,8 @@ export function Toolbar(p: {
   pickView: (v: View) => void;
   setDialog: (d: Dialog) => void;
   onUpload: (files: File[]) => void;
+  // 只读授权 (#188): 不给新建与上传
+  readOnly?: boolean;
   onRefresh: () => void;
   onRemove: () => void;
   onClear: () => void;
@@ -137,18 +139,22 @@ export function Toolbar(p: {
           >
             {view === "list" ? <LayoutGrid /> : <List />}
           </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setDialog({ kind: "mkdir" })}
-          >
-            <FolderPlus />
-            新建目录
-          </Button>
-          <Button size="sm" onClick={() => file.current?.click()}>
-            <Upload />
-            上传
-          </Button>
+          {!p.readOnly && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setDialog({ kind: "mkdir" })}
+            >
+              <FolderPlus />
+              新建目录
+            </Button>
+          )}
+          {!p.readOnly && (
+            <Button size="sm" onClick={() => file.current?.click()}>
+              <Upload />
+              上传
+            </Button>
+          )}
           <input
             ref={file}
             type="file"

@@ -27,6 +27,8 @@ export class DriveFs {
     private readonly token: string,
     dedicated: boolean,
     readonly scoped = true,
+    // 再往下收窄到网盘里的哪个文件夹 (#188 成员授权), "/" 为整个网盘
+    readonly sub = "/",
   ) {
     // 问到之前按令牌种类猜: 专用令牌按整盘, 附件令牌按 /aioa
     this.tokenAbs = dedicated ? "/" : DRIVE_AIOA_DIR;
@@ -42,7 +44,7 @@ export class DriveFs {
   async ready(now = Date.now()): Promise<this> {
     this.tokenAbs = (await tokenRoot(this.fetcher, this.origin, this.token, now)) ?? this.tokenAbs;
     if (!this.scoped) return this;
-    const key = `${this.origin} ${this.token} ${this.tokenAbs}`;
+    const key = `${this.origin} ${this.token} ${this.rootAbs}`;
     const at = scopes.get(key);
     if (at !== undefined && now - at < SCOPE_TTL_MS) return this;
     const res = await this.fetch("GET", "/fs/stat?path=%2F");
@@ -51,6 +53,13 @@ export class DriveFs {
     if (path !== this.rootAbs) throw new DriveFail(503, "HX-CF-Drive 版本过旧, 不支持网盘独立根目录 (X-Drive-Scope), 请先升级 Drive", "drive_outdated");
     scopes.set(key, now);
     return this;
+  }
+
+  /** 收窄到网盘里的 path 文件夹 (成员授权): 它看到的 "/" 就是那个文件夹, 够不着外面。 */
+  within(path: string): DriveFs {
+    const fs = new DriveFs(this.fetcher, this.origin, this.token, false, true, path);
+    fs.tokenAbs = this.tokenAbs;
+    return fs;
   }
 
   /** 令牌根视角的同一个客户端 (不带 X-Drive-Scope), 路径相对令牌根。 */
@@ -72,7 +81,11 @@ export class DriveFs {
 
   /** 本客户端看到的 "/" 在 Drive 里的绝对路径: 收窄时是网盘根。 */
   get rootAbs(): string {
-    return this.scoped ? driveRootOf(this.tokenAbs) : this.tokenAbs;
+    return this.scoped ? `${driveRootOf(this.tokenAbs)}${this.subDir}` : this.tokenAbs;
+  }
+
+  private get subDir(): string {
+    return this.sub === "/" ? "" : this.sub;
   }
 
   /** 网盘根 (Drive 里的绝对路径)。 */
@@ -86,7 +99,7 @@ export class DriveFs {
   }
 
   fetch(method: string, path: string, body?: BodyInit | null, headers: Record<string, string> = {}): Promise<Response> {
-    const scope: Record<string, string> = this.scoped ? { [SCOPE_HEADER]: DRIVE_ROOT_DIR } : {};
+    const scope: Record<string, string> = this.scoped ? { [SCOPE_HEADER]: `${DRIVE_ROOT_DIR}${this.subDir}` } : {};
     return this.fetcher.fetch(new Request(`${this.origin}${API}${path}`, { method, body, headers: { authorization: `Bearer ${this.token}`, ...scope, ...headers } }));
   }
 

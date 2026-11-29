@@ -176,7 +176,9 @@ fun DrivePage(chat: ChatModel, modifier: Modifier = Modifier) {
         Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             err?.let { e -> ErrorNote(e.message ?: "出错了", Modifier.fillMaxWidth().padding(top = 6.dp), e.kind, onRetry = { refresh(fresh = true) }) { err = null } }
             TransferSummary { sub = Sub.TRANSFERS }
-            if (query == null) Row(Modifier.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // 成员 (#188): 只看得到主人授权的文件夹, 只读时不给上传与新建 (服务端也会拒绝)
+            DriveGate.scope?.let { s -> Note("hard-drive", "主人授权的 $s · ${if (DriveGate.readOnly) "只读" else "可写"}") }
+            if (query == null && !DriveGate.readOnly) Row(Modifier.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HxButton("上传", { pick.launch(arrayOf("*/*")) }, icon = "arrow-up", size = HxButtonSize.Sm)
                 HxButton("新建文件夹", { dialog = DriveDialog.Mkdir }, icon = "plus", size = HxButtonSize.Sm, variant = HxButtonVariant.Outline)
             }
