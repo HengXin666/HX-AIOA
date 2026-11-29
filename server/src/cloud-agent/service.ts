@@ -59,6 +59,8 @@ const PASS = [400, 401, 403, 404, 409, 429];
 const ERR_MAX = 200;
 const NO_GATEWAY = "没有这条云 Agent 接入";
 const HOOK_ROTATE_MS = 24 * 60 * 60_000;
+// 发送登记与回调去重只留 7 天 (云端重试最多 24 小时), 写入时顺手清掉更早的
+const KEEP_MS = 7 * 24 * 60 * 60_000;
 // 旧表要补的列: 新装由 CREATE TABLE 一次建好, 升级时逐列 ALTER
 const HOOK_COLUMNS: Array<[string, string]> = [
   ["hook_id", "TEXT"],
@@ -272,6 +274,7 @@ export class CloudAgentService {
   }
 
   claimDelivery(gateway: string, delivery: string, now = Date.now()): boolean {
+    this.sql.exec(`DELETE FROM ${this.deliveryTable} WHERE at < ?`, now - KEEP_MS);
     return this.sql.exec(`INSERT OR IGNORE INTO ${this.deliveryTable} (gateway, delivery, status, at) VALUES (?, ?, 'pending', ?)`, gateway, delivery, now).rowsWritten > 0;
   }
 
@@ -289,6 +292,7 @@ export class CloudAgentService {
 
   /** 发送成功且 notify 开着时登记, 回调靠它把 replyTo 对回发出的那条。 */
   recordSent(gateway: string, sent: SentInput, now = Date.now()): void {
+    this.sql.exec(`DELETE FROM ${this.sentTable} WHERE at < ?`, now - KEEP_MS);
     this.sql.exec(
       `INSERT INTO ${this.sentTable} (gateway, message_id, agent_id, agent_name, account_id, project_id, text, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (gateway, message_id) DO UPDATE SET agent_id = excluded.agent_id, agent_name = excluded.agent_name, account_id = excluded.account_id, project_id = excluded.project_id, text = excluded.text, at = excluded.at`,
       gateway,
