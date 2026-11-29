@@ -111,6 +111,7 @@ export function DriveGrid({
         return (
           <li
             key={n.id}
+            data-node-id={n.id}
             className={`group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border bg-card transition-colors hover:border-ring/60 hover:bg-accent/40 ${on ? "border-brand ring-1 ring-brand" : "border-border"}`}
             onClick={(e) =>
               e.ctrlKey || e.metaKey || selected.size ? onToggle(n) : onOpen(n)
