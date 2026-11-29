@@ -69,6 +69,7 @@ export const CLIENT_CAPS: Record<ClientKind, ClientCaps> = {
     perms: {},
     native: { "hengxin666.github": 121 },
   },
-  // Web (React 版, W1): 目前只有聊天, 工作台, 扩展点, 主题都没接; 接上后在这里登记, ui.webview 在 Web 上是沙箱 iframe
-  web: { known: 136, items: {}, points: {}, perms: {}, native: {} },
+  // Web (React 版): 插件工作台页 web-163 (#167), todo 组件 (整页看板 / 精简列表) web-164 (#170, 截图见 docs/aegis/work/2026-11-29-170);
+  // 其余组件接上后在这里登记, ui.webview 在 Web 上是沙箱 iframe
+  web: { known: 164, space: 163, items: { todo: 164 }, points: {}, perms: {}, native: {} },
 };

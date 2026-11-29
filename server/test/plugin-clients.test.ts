@@ -59,7 +59,9 @@ test("clientLevel: 没写 clients 按安卓, 低于下界要更新, 超出上界
 test("能力表: 缺的组件, 扩展点, 权限逐项列出; 手写界面的插件算支持; 组件级 clients 收窄后不再要求", () => {
   const m = ok(base({ space: todoSpace([{ id: "t", type: "todo" }]), contributes: { widgets: [{ id: "alice.notes.w" }] }, permissions: ["ui.webview"] }));
   assert.deepEqual(missingCaps(m, "android", 84).map((n) => n.name).sort(), ["todo", "ui.webview", "widgets"]);
-  assert.deepEqual(missingCaps(m, "web", CLIENT_CAPS.web.known).map((n) => n.kind).sort(), ["item", "perm", "point", "space"]);
+  // Web 已能画工作台与 todo (#170), 只差扩展点与权限; 更早的构建号四样都缺
+  assert.deepEqual(missingCaps(m, "web", CLIENT_CAPS.web.known).map((n) => n.kind).sort(), ["perm", "point"]);
+  assert.deepEqual(missingCaps(m, "web", 136).map((n) => n.kind).sort(), ["item", "perm", "point", "space"]);
   const gh = ok(base({ id: "hengxin666.github", contributes: { widgets: [{ id: "hengxin666.github.card" }] } }));
   assert.equal(missingCaps(gh, "android", 121).length, 0);
   assert.equal(missingCaps(gh, "android", 120).length, 1);
@@ -89,7 +91,8 @@ test("checkManifest: 严格模式要 clients 与 engines.<端>, * 不能有界�
 
 test("存量官方插件都写了端声明且通过能力表", async () => {
   // GitHub 两个插件从 Web 136 起有管理页与看板 (#167), 卡片与命令仍只在安卓
-  const want: Record<string, string[]> = { "hengxin666.todo": ["android"], "hengxin666.github": ["android", "web"], "hengxin666.gh": ["android", "web"] };
+  // 点子待办从 Web 164 起有看板 (#170)
+  const want: Record<string, string[]> = { "hengxin666.todo": ["android", "web"], "hengxin666.github": ["android", "web"], "hengxin666.gh": ["android", "web"] };
   for (const [id, clients] of Object.entries(want)) {
     const raw = (await import(`../../plugins/${id}/plugin.json`, { with: { type: "json" } })).default;
     const r = checkManifest(raw, { strict: true, released: () => true });
