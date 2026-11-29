@@ -1,7 +1,8 @@
+import { GFootprint } from "../glyphs";
 import type { GithubTrendResult } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
-import { Footprints, FolderGit2, GitFork, Star } from "lucide-react";
+import { FolderGit2, GitFork, Star } from "lucide-react";
 import { useState } from "react";
 import { EXTERNAL, LOCALE } from "../../../core/constants";
 import { Panel, TONE } from "../parts";
@@ -24,7 +25,7 @@ export function Footprint({
   return (
     <Panel
       title="足迹"
-      icon={<Footprints />}
+      icon={<GFootprint />}
       tone="amber"
       className={className}
       action={

@@ -1,3 +1,4 @@
+import { GRepo } from "../glyphs";
 import type {
   GithubActivityResult,
   GithubDailyResult,
@@ -8,7 +9,6 @@ import { Button } from "@hx/ui/ui/button";
 import { Skeleton } from "@hx/ui/ui/skeleton";
 import {
   ChevronRight,
-  FolderGit2,
   CircleX,
   Flame,
   GitCommitHorizontal,
@@ -46,7 +46,7 @@ export function Today({
   return (
     <Panel
       title={daily?.login ? `今天, @${daily.login}` : "今天"}
-      icon={<FolderGit2 />}
+      icon={<GRepo />}
       tone="primary"
       hint={s ? `${s.pushes} 次推送, ${s.commits} 个提交` : undefined}
       className={className}

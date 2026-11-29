@@ -1,3 +1,5 @@
+import { usePointMenu } from "../kit/PointMenu";
+import { hostMenu } from "./hostMenu";
 import type { HostCard } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
@@ -39,6 +41,7 @@ export function HostsPage({ subject }: { subject?: string; layout: Layout }) {
   const visible = useVisible();
   const owner = useUser()?.role === "owner";
   const [add, setAdd] = useState(false);
+  const menu = usePointMenu();
   const on = new Set(probes);
   const list = useMemo(() => {
     const map = new Map(hosts.map((h) => [h.subject, h]));
@@ -81,23 +84,36 @@ export function HostsPage({ subject }: { subject?: string; layout: Layout }) {
         )}
         <div className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(340px,1fr))]">
           {list.map((h) => (
-            <ProbeCard
+            <div
               key={h.subject}
-              h={h}
-              online={on.has(h.subject) || h.online}
-              onOpen={() => go({ name: "res", tab: "hosts", id: h.subject })}
-              extra={
-                agentDenied(h) ? (
-                  <Badge variant="outline" dot="warning" className="self-start">
-                    Agent 缺权限, 点开看怎么修
-                  </Badge>
-                ) : undefined
-              }
-            />
+              className="contents"
+              onContextMenu={menu.open(() =>
+                hostMenu(h, owner ? () => setAdd(true) : undefined),
+              )}
+            >
+              <ProbeCard
+                key={h.subject}
+                h={h}
+                online={on.has(h.subject) || h.online}
+                onOpen={() => go({ name: "res", tab: "hosts", id: h.subject })}
+                extra={
+                  agentDenied(h) ? (
+                    <Badge
+                      variant="outline"
+                      dot="warning"
+                      className="self-start"
+                    >
+                      Agent 缺权限, 点开看怎么修
+                    </Badge>
+                  ) : undefined
+                }
+              />
+            </div>
           ))}
         </div>
       </div>
       <AddHostDialog open={add} onOpenChange={setAdd} />
+      {menu.node}
       <Sheet
         open={Boolean(subject)}
         onOpenChange={(o) => !o && go({ name: "res", tab: "hosts" })}

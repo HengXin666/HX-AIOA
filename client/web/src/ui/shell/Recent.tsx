@@ -12,9 +12,27 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@hx/ui/ui/collapsible";
-import type { ChatMeta } from "@hx-aioa/protocol";
-import { BellOff, ChevronDown, ChevronRight, Pin } from "lucide-react";
-import { useMemo, useState } from "react";
+import type { ChatMeta, ChatPatch } from "@hx-aioa/protocol";
+import {
+  Bell,
+  BellOff,
+  CheckCheck,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  ExternalLink,
+  Link2,
+  Pin,
+  PinOff,
+} from "lucide-react";
+import { useMemo, useState, type MouseEvent } from "react";
+import { toast } from "sonner";
+import {
+  copyText,
+  fullLink,
+  usePointMenu,
+  type MenuItem,
+} from "../kit/PointMenu";
 import { useChats } from "../../app/hooks";
 import { href, useLoc } from "../../app/router";
 import { chats, textOf, titleOf, type Message } from "../../core/chats";
@@ -38,6 +56,7 @@ export function Recent() {
   const [open, setOpen] = useState(() => flag(KEY_OPEN, true));
   const [more, setMore] = useState(() => flag(KEY_MORE, false));
   const all = useMemo(() => chats.ordered(), [version]);
+  const menu = usePointMenu();
   const list = all.slice(0, more ? MANY : FEW);
   if (!list.length) return null;
   const active = loc.area === "chat" ? loc.path[0] : undefined;
@@ -67,6 +86,7 @@ export function Recent() {
                   c={c}
                   last={last[c.channel]}
                   active={c.channel === active}
+                  onContextMenu={menu.open(() => chatMenu(c))}
                 />
               ))}
             </SidebarMenu>
@@ -86,6 +106,7 @@ export function Recent() {
             )}
           </SidebarGroupContent>
         </CollapsibleContent>
+        {menu.node}
         <SidebarGroupAction
           asChild
           title="全部会话"
@@ -104,14 +125,58 @@ export function Recent() {
   );
 }
 
+// 会话右键 (#167): 与消息列表的 "..." 菜单同一套操作
+function chatMenu(c: ChatMeta): MenuItem[] {
+  const to = href({ name: "chat", channel: c.channel });
+  const patch = (p: ChatPatch) =>
+    void chats.patch(c.channel, p).catch((e: Error) => toast.error(e.message));
+  return [
+    { title: titleOf(c) },
+    {
+      label: "在新标签页打开",
+      icon: ExternalLink,
+      onSelect: () => window.open(fullLink(to), "_blank"),
+    },
+    {
+      label: c.pinned ? "取消置顶" : "置顶",
+      icon: c.pinned ? PinOff : Pin,
+      onSelect: () => patch({ pinned: !c.pinned }),
+    },
+    {
+      label: c.muted ? "取消免打扰" : "免打扰",
+      icon: c.muted ? Bell : BellOff,
+      onSelect: () => patch({ muted: !c.muted }),
+    },
+    {
+      label: "标为已读",
+      icon: CheckCheck,
+      hidden: chats.unread(c) === 0,
+      onSelect: () => chats.markRead(c.channel),
+    },
+    "sep",
+    {
+      label: "复制群名",
+      icon: Copy,
+      onSelect: () => copyText(titleOf(c), "群名"),
+    },
+    {
+      label: "复制链接",
+      icon: Link2,
+      onSelect: () => copyText(fullLink(to), "链接"),
+    },
+  ];
+}
+
 function Row({
   c,
   last,
   active,
+  onContextMenu,
 }: {
   c: ChatMeta;
   last?: Message;
   active: boolean;
+  onContextMenu: (e: MouseEvent) => void;
 }) {
   const title = titleOf(c);
   const unread = c.muted ? 0 : chats.unread(c);
@@ -124,7 +189,10 @@ function Row({
         tooltip={title}
         className="h-auto py-1.5 group-data-[collapsible=icon]:p-0!"
       >
-        <a href={href({ name: "chat", channel: c.channel })}>
+        <a
+          href={href({ name: "chat", channel: c.channel })}
+          onContextMenu={onContextMenu}
+        >
           <span className="relative shrink-0">
             <UserAvatar id={c.avatar} name={title} size="sm" />
             {unread !== 0 && (

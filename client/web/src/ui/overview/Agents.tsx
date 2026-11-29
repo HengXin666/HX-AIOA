@@ -1,20 +1,24 @@
+import { GAgents } from "./glyphs";
 import { triggerView, type ChatAgent, type ChatMeta } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { Bot, ChevronRight } from "lucide-react";
-import { useChats } from "../../app/hooks";
+import { ChevronRight } from "lucide-react";
+import { useChats, useFaces } from "../../app/hooks";
 import { link, nav } from "../../app/router";
 import { chats, titleOf } from "../../core/chats";
 import { CLOUD_AGENT_LABEL } from "../../core/constants";
 import { shortTime } from "../ChatList";
-import { Panel, TONE, seriesOf, tint } from "./parts";
+import { Panel, TONE } from "./parts";
+import { faces } from "../../core/faces";
+import { UserAvatar } from "../UserAvatar";
 
 const SHOWN = 8;
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
-// 群 Agent: 一行一个, 只写能核对的事实 (状态, 下次运行, 上次运行), 不画进度环
+// 群 Agent: 一行一个, 头像用主人给发送者设的图 (与消息里一致), 只写能核对的事实 (状态, 下次运行, 上次运行), 不画进度环
 export function Agents() {
   useChats();
+  useFaces();
   const list = chats.ordered().flatMap((m) => (m.agents ?? []).map((a) => [m, a] as const));
   if (!list.length) return null;
   const now = Date.now();
@@ -23,7 +27,7 @@ export function Agents() {
   return (
     <Panel
       title={CLOUD_AGENT_LABEL}
-      icon={<Bot />}
+      icon={<GAgents />}
       tone="accent"
       count={list.length}
       hint={late ? `${late} 个超时未运行` : undefined}
@@ -37,8 +41,8 @@ export function Agents() {
       }
     >
       <div className="@container grid grid-cols-1 gap-x-4 @lg:grid-cols-2">
-        {rows.slice(0, SHOWN).map(({ m, a, s }, i) => (
-          <Row key={a.keyId} meta={m} a={a} s={s} tone={seriesOf(i)} />
+        {rows.slice(0, SHOWN).map(({ m, a, s }) => (
+          <Row key={a.keyId} meta={m} a={a} s={s} />
         ))}
       </div>
       {list.length > SHOWN && <p className="px-2 pt-1 text-xs text-muted-foreground">另有 {list.length - SHOWN} 个, 在各自的群里</p>}
@@ -61,12 +65,12 @@ function until(ms: number): string {
   return `${Math.round(ms / HOUR)} 小时`;
 }
 
-function Row({ meta, a, s, tone }: { meta: ChatMeta; a: ChatAgent; s: Status; tone: string }) {
+function Row({ meta, a, s }: { meta: ChatMeta; a: ChatAgent; s: Status }) {
   return (
     <button type="button" onClick={() => nav("chat", meta.channel)} className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-muted/70">
-      <span aria-hidden className="relative grid size-8 shrink-0 place-items-center rounded-lg [&>svg]:size-4" style={{ color: tone, background: tint(tone) }}>
-        <Bot />
-        <span className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-card" style={{ background: s.color }} />
+      <span className="relative shrink-0">
+        <UserAvatar id={faces.sender(a.sourceId)?.avatar} name={faces.sender(a.sourceId)?.alias ?? a.name} />
+        <span aria-hidden className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-card" style={{ background: s.color }} />
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-2">

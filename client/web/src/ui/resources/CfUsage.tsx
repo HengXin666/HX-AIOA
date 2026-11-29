@@ -8,6 +8,7 @@ import { LOCALE } from "../../core/constants";
 import { shortTime } from "../ChatList";
 import { sizeText } from "../MessageParts";
 import { Quiet, Section, TONE, tint } from "../overview/parts";
+import { CfStores, CfZonesPanel } from "./CfMore";
 import { useOnce } from "./useOnce";
 
 // 与 server/src/api-cf.ts 的 CfUsage 同形 (协议包里没有, 这里只读)
@@ -164,6 +165,10 @@ export function CfUsagePage() {
                 按 worker 拆分失败: {u.split}
               </p>
             )}
+            <div className="grid gap-4 xl:grid-cols-[2fr_3fr]">
+              <CfStores />
+              <CfZonesPanel />
+            </div>
           </>
         )}
       </div>
