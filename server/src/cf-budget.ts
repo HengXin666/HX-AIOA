@@ -1,6 +1,6 @@
 import { PATH_CF_HISTORY } from "@hx-aioa/protocol";
 import { CF_LIMITS, cfUsageBetween } from "./api-cf";
-import { GET } from "./constants";
+import { GET, POST } from "./constants";
 import { type Core, OWNER, type Route, route } from "./core";
 import { messageInput } from "./api-events";
 import { clampInt, fail, json } from "./http";
@@ -20,6 +20,7 @@ const KEY_PREFIX = "cfday:";
 const KEY_ALERT = "cf_budget_alert_day";
 const KEEP_DAYS = 400;
 const TOP = 8;
+const BACKFILL_DAYS = 7;
 const PCT = 100;
 const DEFAULT_DAYS = 30;
 const SOURCE = { id: "system:cf", name: "CF 额度", icon: "cloud" };
@@ -68,12 +69,18 @@ async function topEntries(core: Core, now: number): Promise<CfDay["top"]> {
   return [...m].map(([entry, v]) => ({ entry, ...v })).sort((a, b) => b.r + b.w * PCT - (a.r + a.w * PCT)).slice(0, TOP);
 }
 
-/** 每天的 cron: 记下前一天 (UTC) 的用量与预算对照 (一行写入), 超红线时在系统通知群提醒。 */
+/** 每天的 cron: 记下前一天 (UTC) 的用量与预算对照 (一行写入), 超红线时在系统通知群提醒; 第一次跑时补前 BACKFILL_DAYS 天。 */
 export async function recordDay(core: Core, storage: DurableObjectStorage, now = Date.now()): Promise<CfDay | null> {
   const env = core.env;
   if (!env.CF_API_TOKEN || !env.CF_ACCOUNT_ID) return null;
   const end = Math.floor(now / DAY_MS) * DAY_MS;
   const day = dayOf(end - DAY_MS);
+  if (!(await history(storage, 1)).length) {
+    for (let i = BACKFILL_DAYS; i >= 2; i--) {
+      const e = end - (i - 1) * DAY_MS;
+      await storage.put(KEY_PREFIX + dayOf(e - DAY_MS), { day: dayOf(e - DAY_MS), at: now, ...judge(await cfUsageBetween(env, e - DAY_MS, e)) } satisfies CfDay);
+    }
+  }
   const used = await cfUsageBetween(env, end - DAY_MS, end);
   const rec: CfDay = { day, at: now, ...judge(used), top: await topEntries(core, now) };
   await storage.put(KEY_PREFIX + day, rec);
@@ -104,5 +111,11 @@ export const CF_BUDGET_ROUTES: Route[] = [
     if (!st) return fail(503, "没有 CF 用量记录");
     const days = clampInt(c.url.searchParams.get("days"), DEFAULT_DAYS, KEEP_DAYS);
     return json({ budget: CF_BUDGET, days: await history(st, days) });
+  }),
+  // 立即记一次前一天 (平时由每天的 cron 记), 第一次会补前几天
+  route(POST, PATH_CF_HISTORY, OWNER, async (c) => {
+    const st = c.core.meter?.store;
+    if (!st) return fail(503, "没有 CF 用量记录");
+    return json({ day: await recordDay(c.core, st) });
   }),
 ];
