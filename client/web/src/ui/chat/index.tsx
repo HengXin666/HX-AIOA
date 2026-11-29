@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { setPane, useChats, usePane } from "../../app/hooks";
 import { nav } from "../../app/router";
 import { chats } from "../../core/chats";
+import { agentBus } from "../../core/agent-bus";
 import { TXT_PICK_CHAT } from "../../core/constants";
 import { ChatList } from "../ChatList";
 import { Conversation } from "../Conversation";
@@ -22,6 +23,16 @@ export default function ChatArea({ loc, layout }: AreaProps) {
   const paneOpen = layout === "wide" ? pane : drawer;
   const togglePane = () => (layout === "wide" ? setPane(!pane) : setDrawer(!drawer));
   useEffect(() => setDrawer(false), [channel, layout]);
+  // 头像菜单 "Agent 设置" / 资料卡 "群资料": 打开群资料 (宽屏右栏, 中屏抽屉)
+  useEffect(
+    () =>
+      agentBus.on((x) => {
+        if (x.channel !== channel) return;
+        if (layout === "wide") setPane(true);
+        else setDrawer(true);
+      }),
+    [channel, layout],
+  );
   useChatKeys(channel, () => (layout === "wide" ? setPane(false) : setDrawer(false)));
 
   useChats();

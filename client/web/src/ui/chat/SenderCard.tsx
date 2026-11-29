@@ -8,10 +8,10 @@ import { api } from "../../core/auth";
 import { nav } from "../../app/router";
 import { useState, type MouseEvent } from "react";
 import { toast } from "sonner";
-import { setPane } from "../../app/hooks";
 import { groupOf, type Message } from "../../core/chats";
 import { chats } from "../../core/chats";
 import { composeBus } from "../../core/compose-bus";
+import { agentBus } from "../../core/agent-bus";
 import { shortTime } from "../ChatList";
 import { UserAvatar } from "../UserAvatar";
 import { AgentFace } from "./AgentFace";
@@ -30,7 +30,7 @@ export async function openDm(peer: string): Promise<void> {
   }
 }
 
-type Who = { kind: "me" | "user" | "agent" | "source"; mention?: string; sub: string; agentIndex?: number };
+type Who = { kind: "me" | "user" | "agent" | "source"; mention?: string; sub: string; agentIndex?: number; agentKey?: string };
 
 function whoOf(m: Message, mine: boolean): Who {
   const ch = groupOf(m) ?? "";
@@ -38,7 +38,7 @@ function whoOf(m: Message, mine: boolean): Who {
   const i = agents.findIndex((a) => a.sourceId === m.source.id);
   if (i >= 0) {
     const a = agents[i]!;
-    return { kind: "agent", mention: MENTION_AGENT_PREFIX + a.keyId, sub: `Agent · ${agentStatus(a, false).line}`, agentIndex: i };
+    return { kind: "agent", mention: MENTION_AGENT_PREFIX + a.keyId, sub: `Agent · ${agentStatus(a, false).line}`, agentIndex: i, agentKey: a.keyId };
   }
   if (mine) return { kind: "me", sub: "我" };
   const uid = m.by ?? (m.source.id.startsWith(USER_PREFIX) ? m.source.id.slice(USER_PREFIX.length) : undefined);
@@ -90,7 +90,7 @@ export function SenderAvatar({ m, mine, face, name }: { m: Message; mine: boolea
             复制名字
           </DropdownMenuItem>
           {who.kind === "agent" && (
-            <DropdownMenuItem onSelect={() => setPane(true)}>
+            <DropdownMenuItem onSelect={() => agentBus.emit({ channel: ch, keyId: who.agentKey })}>
               <Settings2 />
               Agent 设置
             </DropdownMenuItem>
@@ -125,7 +125,7 @@ export function SenderAvatar({ m, mine, face, name }: { m: Message; mine: boolea
             </Button>
           )}
           {who.kind === "agent" && (
-            <Button size="sm" variant="outline" className="flex-1" onClick={() => setPane(true)}>
+            <Button size="sm" variant="outline" className="flex-1" onClick={() => agentBus.emit({ channel: ch })}>
               <IdCard />
               群资料
             </Button>
