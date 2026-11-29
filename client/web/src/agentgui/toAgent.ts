@@ -1,4 +1,4 @@
-import { planSnapshotOf, RATE_WINDOW_MS, type AgentMessage, type AgentPart, type MessageStatus, type PlanItem, type ToolCallData, type ToolStatus } from "@hx/ui/agent";
+import { emptyAgentTree, planSnapshotOf, RATE_WINDOW_MS, reduceAgentTree, type AgentTree, type AgentMessage, type AgentPart, type MessageStatus, type PlanItem, type ToolCallData, type ToolStatus } from "@hx/ui/agent";
 import type { Item, Tool, Turn } from "./reduce";
 import type { ContentBlock, PlanEntry } from "./types";
 
@@ -41,6 +41,7 @@ function argsOf(t: Tool, cwd?: string): Record<string, unknown> {
 // Claude Code 派子智能体的工具 (Agent / Task) 用 HX-UI 的子智能体视图, 子工具嵌进它的 children
 const SUBAGENT_TOOLS = new Set(["Agent", "Task"]);
 const HANDBACK = "SubagentHandback";
+const SUBAGENT_NAME = "子 Agent";
 
 export function toolCall(t: Tool, cwd?: string): ToolCallData {
   const out = textsOf(t);
@@ -160,4 +161,34 @@ export function withLive(msgs: AgentMessage[], live: Live): AgentMessage[] {
   const now = Date.now();
   const meter = live.tps && m.status === "streaming" ? { firstTokenAt: m.startedAt, lastTokenAt: now, samples: [{ at: now, tokens: Math.round((live.tps * RATE_WINDOW_MS) / 1000) }], streamedTokens: 0, exact: false } : m.meter;
   return [...msgs.slice(0, i), { ...m, usage, meter }, ...msgs.slice(i + 1)];
+}
+
+// Claude Code 的子智能体 (Agent / Task 调用) -> HX-UI 的 Agent 树: 会话里渲染编排块 (派生树 / 泳道 / 卡片墙), 点开看子 Agent 自己的轨迹
+// 后台子智能体 (run_in_background) 的调用立刻返回, 真正结束看后面的 SubagentHandback
+export function agentTreeOf(turns: readonly Turn[]): AgentTree {
+  const tools = turns.flatMap((t) => t.items.flatMap((it) => (it.t === "tool" ? [{ t, it, tool: it.tool }] : [])));
+  // 交回结果的时刻才是子智能体真正结束的时刻 (后台的调用本身早就返回了)
+  const back = new Map(tools.filter((x) => x.tool.name === HANDBACK && x.tool.parent).map((x) => [x.tool.parent as string, x.tool.start]));
+  let tree = emptyAgentTree();
+  for (const { t, it, tool } of tools) {
+    if (!tool.name || !SUBAGENT_TOOLS.has(tool.name) || tool.parent) continue;
+    const raw = obj(tool.rawInput);
+    tree = reduceAgentTree(tree, {
+      type: "agent-spawn",
+      agentId: tool.id,
+      name: str(raw.subagent_type) ?? str(raw.description) ?? SUBAGENT_NAME,
+      role: str(raw.description),
+      kind: "subagent",
+      task: str(raw.prompt) ?? str(raw.description),
+      status: "running",
+      at: tool.start,
+      messageId: `${t.key}-a`,
+      callId: it.key,
+    });
+    const bg = raw.run_in_background === true;
+    const done = back.has(tool.id) ? back.get(tool.id) : tool.status === "completed" && !bg ? tool.end : undefined;
+    if (tool.status === "failed") tree = reduceAgentTree(tree, { type: "agent-status", agentId: tool.id, status: "error", at: tool.end });
+    else if (done !== undefined || back.has(tool.id)) tree = reduceAgentTree(tree, { type: "agent-status", agentId: tool.id, status: "done", at: done });
+  }
+  return tree;
 }
