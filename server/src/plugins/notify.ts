@@ -1,4 +1,4 @@
-import { TODO_PLUGIN, type PDataSyncFrame, type PluginChange, type PluginUpdateFrame } from "@hx-aioa/protocol";
+import { type PDataSyncFrame, type PluginChange, type PluginUpdateFrame } from "@hx-aioa/protocol";
 import { PROTO_V1 } from "../constants";
 import type { Core } from "../core";
 import { attOf, sendFrame } from "../sockets";
@@ -34,6 +34,6 @@ export function toAccount(core: Core, uid: string | undefined, frame: unknown): 
 
 export function pushPData(core: Core, uid: string, plugin: string, coll: string, rev: number): void {
   toAccount(core, uid, { t: "pdata_sync", plugin, coll, rev } satisfies PDataSyncFrame);
-  // 待办的截止或提醒可能变了: 重排到点提醒
-  if (plugin === TODO_PLUGIN) core.remind?.kick();
+  // 插件数据变了: 发内核事件, 关心的插件 (如待办重排到点提醒) 自己订阅
+  core.l2a.publish(uid, "core.pdata.changed", { plugin, coll, rev });
 }

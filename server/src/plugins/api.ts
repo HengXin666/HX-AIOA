@@ -7,6 +7,7 @@ import {
   PATH_PLUGIN_UPDATE,
   PATH_PLUGINS,
   CODE_NEEDS_DEPS,
+  GH_SERVICE,
   isL2a,
   isPluginId,
   pluginChannel,
@@ -24,7 +25,6 @@ import { baseOf, createAgent, dropAgent } from "../api-chats";
 import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, ERR_NO_RESOURCE, GET, PATCH, POST } from "../constants";
 import { type Core, OWNER, ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, fail, json, readJson, pathParam } from "../http";
-import { usesGh } from "../gh/gate";
 import { privatePlugin } from "./private";
 import { relocateMoved, relocateOfficial } from "./relocate";
 import { acctOf, isAdmin } from "./who";
@@ -137,7 +137,7 @@ async function detail(c: ReqCtx): Promise<Response> {
   const task = !manifest.agent
     ? undefined
     : installed
-    ? c.core.plugins.promptFor(id, base, channel, title, usesGh(c.core, id))
+    ? c.core.plugins.promptFor(id, base, channel, title, c.core.l2a.grants(c.core.users.ownerId(), id, GH_SERVICE))
     : renderTask(manifest.name, snap ? snap.prompt : await c.core.market.file(id, manifest.prompt), base, channel, title);
   const body: PluginDetail = {
     manifest,
@@ -217,8 +217,10 @@ export async function teardown(core: Core, id: string): Promise<boolean> {
 
 async function uninstall(c: ReqCtx): Promise<Response> {
   const id = pluginId(c);
-  if (!(await teardown(c.core, id))) return notFound();
   const uid = c.core.users.ownerId();
+  const deps = c.core.l2a.dependents(uid, id);
+  if (deps.length) return fail(409, `${deps.join(", ")} 依赖 ${id} 提供的服务, 请先停用它们`, CODE_NEEDS_DEPS);
+  if (!(await teardown(c.core, id))) return notFound();
   if (c.core.kernel.setEnabled(uid, id, false)) pushPlugin(c.core, id, "disabled", { uid });
   return json({ ok: true });
 }

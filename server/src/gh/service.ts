@@ -1,11 +1,10 @@
-import { type GhAgent, type GhAuth, type GhAuthKind, type GhDevice, type GhDevicePoll, type GhOp, type GhRepo, type GhRules } from "@hx-aioa/protocol";
+import { GH_SERVICE, type GhAgent, type GhAuth, type GhAuthKind, type GhDevice, type GhDevicePoll, type GhOp, type GhRepo, type GhRules } from "@hx-aioa/protocol";
 import { randomId } from "../auth";
 import type { Core, Principal } from "../core";
 import type { Env } from "../env";
 import { ApiFail } from "../http";
 import { GH_CODE, deviceStart, devicePoll, gh, refreshGrant, type TokenGrant } from "./client";
 import { seal, unseal } from "./crypto";
-import { usesGh } from "./gate";
 import { GhStore, type GhSecret } from "./store";
 
 // 定时任务入口: 同步待办关联的 issue (webhook 漏掉的兜底)
@@ -212,7 +211,7 @@ export class GhService {
 
   // 插件清单 (白名单快照) 声明了 service:gh.issues 的, 它的 Agent 默认可用
   private depDefault(core: Core, keyId: string): boolean {
-    return core.plugins.list().some((p) => p.keyId === keyId && usesGh(core, p.id));
+    return core.plugins.list().some((p) => p.keyId === keyId && core.l2a.grants(core.users.ownerId(), p.id, GH_SERVICE));
   }
 
   agents(core: Core): GhAgent[] {

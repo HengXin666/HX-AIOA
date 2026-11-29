@@ -7,6 +7,7 @@ import { rank, roleIn } from "../room-access";
 import { maybeSync, syncTodoIssues } from "../gh/todo-sync";
 import { pushPData } from "./notify";
 import { acctOf } from "./who";
+import { todoSvc } from "./todo-svc";
 
 const ADMIN_RANK = rank("admin");
 
@@ -44,7 +45,7 @@ function getTodos(c: ReqCtx): Response {
   const channel = param(c, 0);
   if (!canRead(c.core, c.who, channel) && !homeAgent(c.who, channel) && !extKey(c.who, channel)) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
   maybeSync(c.core);
-  return json({ todos: c.core.todos.list(channel, todoAcct(c)) });
+  return json({ todos: todoSvc(c.core).todos.list(channel, todoAcct(c)) });
 }
 
 // 立即同步关联的 issue (下拉刷新用)
@@ -53,7 +54,7 @@ async function syncNow(c: ReqCtx): Promise<Response> {
   const channel = param(c, 0);
   if (!canWriteTodos(c.core, c.who, channel)) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
   const changed = await syncTodoIssues(c.core);
-  return json({ changed, todos: c.core.todos.list(channel, todoAcct(c)) });
+  return json({ changed, todos: todoSvc(c.core).todos.list(channel, todoAcct(c)) });
 }
 
 async function postTodos(c: ReqCtx): Promise<Response> {
@@ -71,7 +72,7 @@ async function postTodos(c: ReqCtx): Promise<Response> {
     inputs.push(p);
   }
   const acct = todoAcct(c);
-  const out = c.core.todos.upsert(channel, inputs, Date.now(), acct);
+  const out = todoSvc(c.core).todos.upsert(channel, inputs, Date.now(), acct);
   if (typeof out === "string") return fail(400, out);
   if (out.rev) syncTodos(c.core, channel, out.rev, acct);
   return json({ todos: out.todos });
@@ -82,7 +83,7 @@ function deleteTodo(c: ReqCtx): Response {
   const channel = param(c, 0);
   if (!canWriteTodos(c.core, c.who, channel)) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
   const acct = todoAcct(c);
-  const rev = c.core.todos.remove(channel, param(c, 1), acct);
+  const rev = todoSvc(c.core).todos.remove(channel, param(c, 1), acct);
   if (!rev) return fail(404, ERR_NO_RESOURCE, CODE_NOT_FOUND);
   syncTodos(c.core, channel, rev, acct);
   return json({ ok: true });

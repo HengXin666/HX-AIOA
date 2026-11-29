@@ -19,7 +19,10 @@
 | `listens[event]` | 否 | `(svc, uid, payload, from) => void`; 清单 `listens` 里声明的才会收到 |
 | `pipes[贡献 id]` | 否 | `(svc, value, uid) => 新值 / null / undefined`; 对应清单 `push.route` / `message.beforeSend` 的贡献 |
 | `transports[贡献 id]` | 否 | `(svc, job) => Promise<boolean>`; 对应清单 `core.push.transport` 的贡献 |
-| `changed(svc, uid, change, ctx)` | 否 | 自己的白名单或启用变了 (allowed / updated / revoked / enabled / disabled) 后调用; 生命周期钩子, 不经事件总线 |
+| `changed(svc, uid, change, ctx)` | 否 | 自己的白名单, 启用或设置变了 (allowed / updated / revoked / enabled / disabled; 改设置也发 updated) 后调用; 生命周期钩子, 不经事件总线, 可以借它失效缓存 |
+| `boot(svc, ctx)` | 否 | Hub 每次唤醒后跑一次 (会建服务), 只给启动时要排程的插件 (如待办重排到点提醒) |
+| `timer` | 否 | `{ names, fire(svc, 名字, ctx) }`; 用 `ctx.timers` 排的 Hub 闹钟, 名字在 `names` 里或以 `名字:` 开头的到点交给它 |
+| `pdata` | 否 | 自己 pdata 集合在通用 `/pdata` 接口上的附加规则: `channelOf` (按群限制: 群 Agent 的 key 只碰白名单里的群, 子号只碰看得到的群), `check` (取值校验), `fix` (写入前规范化服务端维护的字段), `touched` (主人的数据改了之后, 如通知旧客户端); 见 `server/src/plugins/todo-plugin.ts` |
 | `purge(svc, ctx)` | 否 | 主人停用带 `?purge=1` 时清部署级数据, 返回删掉的行数; 子号停用不调用 |
 
 ## 路由门控 gate
@@ -40,9 +43,10 @@
 | `id` | 插件 id |
 | `env` `sql` `storage` | Worker 环境变量, Hub 的 SQLite 与存储 |
 | `core()` | 内核对象 (`kernel`, `users`, `pdata`, `spaces`, `l2a` 等); 发自己的事件用 `ctx.core().l2a.emit(ctx.id, uid, 事件, 数据)`; 处理函数 (hooks, listens, changed) 可以是 async, 宿主统一接住异常 |
-| `fetch` | 按清单 `net:` 约束的 fetch, 没声明的主机直接拒绝 (`NetDenied`); `localhost` 与 `127.0.0.1` 只留给调试 |
+| `fetch` | 按清单 `net:` 约束的 fetch, 没声明的主机直接拒绝 (`NetDenied`); 重定向由它逐跳跟 (最多 5 跳), 每跳都查主机; 本机地址也要声明 (`net:localhost`) |
+| `timers` | Hub 共用闹钟 (`set(名字, 时刻)`, `clear(名字)`), 名字要登记在 `timer.names` |
 | `table(name)` | 表名加前缀 `p_<id 里非字母数字换成 _>_<name>`, 自己的表一律用它命名 |
-| `settings(uid)` | 这个账号在本插件 `settings` 上的取值 (已合并默认值), 每次查一次库 |
+| `settings(uid)` | 这个账号在本插件 `settings` 上的取值 (已合并默认值, 有缓存, 改了自动失效); `owner` 插件只有一份 (主人的), 忽略 uid, 也只有主人能改 |
 | `service(uid, 名)` | 用别的插件提供的服务, 只能拿到自己清单 `requires` / `optional` 里声明过且版本满足的; 不要绕过它去 `core().l2a.get` 别的插件。提供方用 `provides` 只交出接口需要的几样 (如 gh 的 `GhIssues`), 不交整个服务实例 |
 
 插件的底层模块 (不经 `ctx` 的函数) 要出网时, 用 `sdk/fetcher.ts` 的 `fetcher()` 建一个模块级出网口, 在 `create` 里 `use(ctx.fetch)` 换成受约束的 fetch, 见 `server/src/gh/net.ts` 与 `server/src/gh/plugin.ts`。不要在插件代码里直接调全局 `fetch`。

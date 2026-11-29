@@ -7,9 +7,8 @@ import { MailStore } from "./mail/store";
 import { Market, marketToken } from "./plugins/market";
 import { attachPlugins } from "./plugins/sdk/attach";
 import { attClient, clientOfAtt, spaceFor } from "./plugins/client";
-import { TodoStore } from "./plugins/todos";
 import { TranslateStore } from "./translate/store";
-import { newRemind, pluginParts, retireDev } from "./plugins/seed";
+import { pluginParts, retireDev } from "./plugins/seed";
 import { runTimer } from "./timer-jobs";
 import { DurableObject } from "cloudflare:workers";
 import {
@@ -142,7 +141,7 @@ export class Hub extends DurableObject<Env> {
     const webpush = new WebPush(env, new WebPushStore(sql), (d) => foregroundOn(every(), d), () => users.ownerId());
     pipeline.webpush = webpush;
     const agentGui = agentGuiOf(sql, all, (f) => sockets.toV1Clients(f), webpush, metrics);
-    this.core = { env, store, presence, registry, config, pipeline, agents, metrics, sockets, spaces, chats, rooms, webpush, files, migrator: new Migrator(storage, files, this.timers), ...parts, mail: new MailStore(sql), todos: new TodoStore(sql, parts.pdata, () => users.ownerId(), (fn) => storage.transactionSync(fn)), remind: newRemind(() => this.core, parts.pdata, this.timers, storage), tr: new TranslateStore(sql), l2a: attachPlugins(pipeline, env, sql, storage, () => this.core), market: new Market(env.PLUGIN_MARKET, sql, () => marketToken(this.core)), users, terms, agentGui, checkPassword, dbSize: () => sql.databaseSize, meter: this.meter };
+    this.core = { env, store, presence, registry, config, pipeline, agents, metrics, sockets, spaces, chats, rooms, webpush, files, migrator: new Migrator(storage, files, this.timers), ...parts, mail: new MailStore(sql), tr: new TranslateStore(sql), l2a: attachPlugins(pipeline, env, sql, storage, this.timers, () => this.core), market: new Market(env.PLUGIN_MARKET, sql, () => marketToken(this.core)), users, terms, agentGui, checkPassword, dbSize: () => sql.databaseSize, meter: this.meter };
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING_TEXT, PONG_TEXT));
   }
 

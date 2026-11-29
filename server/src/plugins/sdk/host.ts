@@ -1,10 +1,11 @@
 import { SERVICE_PREFIX, satisfies, type CoreEvent, type ExtPoint, type HookAdapter, type PluginChange } from "@hx-aioa/protocol";
 import type { Core, ReqCtx, Route } from "../../core";
 import type { Env } from "../../env";
+import type { Timers } from "../../timers";
 import { acctOf } from "../who";
 import { gateWith } from "./gate";
 import { guardedFetch } from "./net";
-import type { PluginContext, PluginRoute, PushJob, ServerPluginDef, ServiceOf } from "./types";
+import type { PDataHooks, PluginContext, PluginRoute, PushJob, ServerPluginDef, ServiceOf } from "./types";
 
 type Defs = Record<string, ServerPluginDef<any>>;
 const kind = (v: unknown) => (v === null ? "null" : Array.isArray(v) ? "array" : typeof v);
@@ -38,6 +39,7 @@ export class PluginHost<D extends Defs> {
     private readonly sql: SqlStorage,
     private readonly storage: DurableObjectStorage,
     private readonly core: () => Core,
+    private readonly timers: Timers,
   ) {}
 
   ids(): string[] {
@@ -54,14 +56,16 @@ export class PluginHost<D extends Defs> {
     const shipped = this.defs[id]?.manifest?.permissions ?? [];
     const perms = () => [...shipped, ...(this.core().kernel.get(id)?.manifest.permissions ?? [])];
     const prefix = `p_${id.replace(TABLE_RE, "_")}_`;
+    // 部署级插件只有一份设置 (主人的)
     const settings = (uid: string) => {
       const core = this.core();
+      if (this.defs[id]?.scope === "owner") uid = core.users.ownerId();
       const decl = core.kernel.get(id)?.manifest.contributes?.settings ?? [];
       return Object.fromEntries(core.psettings.items(uid, id, decl).map((i) => [i.id, i.value]));
     };
     // 只能拿到自己清单 requires / optional 里声明过的服务
     const service = <T>(uid: string, name: string) => (this.grants(uid, id, name) ? this.service<T>(uid, name) : undefined);
-    c = { id, env: this.env, sql: this.sql, storage: this.storage, core: this.core, fetch: guardedFetch(id, perms), table: (n) => prefix + n, settings, service };
+    c = { id, env: this.env, sql: this.sql, storage: this.storage, core: this.core, fetch: guardedFetch(id, perms), table: (n) => prefix + n, settings, service, timers: this.timers };
     this.ctxs.set(id, c);
     return c;
   }
@@ -129,6 +133,26 @@ export class PluginHost<D extends Defs> {
     return this.each((d) => d.cron?.daily);
   }
 
+  /** 插件自己 pdata 集合的附加规则 (没有就是 undefined)。 */
+  pdataHooks(plugin: string): PDataHooks | undefined {
+    return this.defs[plugin]?.pdata;
+  }
+
+  /** Hub 唤醒后调一次: 有 boot 的插件建服务并跑它。 */
+  boot(): void {
+    for (const [id, d] of Object.entries(this.defs)) if (d.boot) guard(`插件 ${id} 启动失败:`, () => d.boot!(this.get(id), this.ctx(id)));
+  }
+
+  /** 闹钟到点: 归哪个插件就交给它, 返回是否认领。 */
+  async timer(name: string): Promise<boolean> {
+    for (const [id, d] of Object.entries(this.defs)) {
+      if (!d.timer?.names.some((n) => name === n || name.startsWith(`${n}:`))) continue;
+      await d.timer.fire(this.get(id), name, this.ctx(id));
+      return true;
+    }
+    return false;
+  }
+
   /** webhook 要不要收: 有插件声明独占这个 adapter 而它没启用时不收。 */
   hookOpen(adapter: HookAdapter): boolean {
     return Object.entries(this.defs).every(([id, d]) => !d.hooks?.[adapter]?.owns || this.on(id));
@@ -181,7 +205,10 @@ export class PluginHost<D extends Defs> {
   grants(uid: string, plugin: string, name: string): boolean {
     const m = this.core().kernel.get(plugin)?.manifest;
     const range = m?.requires?.[name] ?? m?.optional?.[name];
-    return range !== undefined && !!this.provider(uid, name, range);
+    if (range !== undefined) return !!this.provider(uid, name, range);
+    // 旧清单用 deps 写插件依赖: 依赖了这个服务的某个提供者也算
+    const p = this.provider(uid, name);
+    return !!p && !!m?.deps?.some((d) => d.id === p);
   }
 
   // 部署级插件的服务看主人的启用, 其余看这个账号
@@ -200,12 +227,24 @@ export class PluginHost<D extends Defs> {
     return Object.entries(req).filter(([s, range]) => !this.provided(uid, s, range, id)).map(([s, range]) => `${s}@${range}`);
   }
 
-  /** 这个账号停用 id 后, requires 会断的已启用插件; 不连带停用。 */
+  /**
+   * 这个账号停用 id 后, requires 会断的已启用插件; 不连带停用。
+   * 部署级提供者由主人停用时, 所有账号都靠它, 一并检查 (结果带上账号)。
+   */
   dependents(uid: string, id: string): string[] {
     const k = this.core().kernel;
     const mine = Object.keys(k.get(id)?.manifest.provides ?? {});
     if (!mine.length) return [];
-    return k.enabledOf(uid).filter((q) => q !== id && Object.entries(k.get(q)?.manifest.requires ?? {}).some(([s, range]) => mine.includes(s) && !this.provided(uid, s, range, id)));
+    const owner = this.core().users.ownerId();
+    // 部署级插件只看主人的启用, 子号开关它不影响任何人
+    if (this.defs[id]?.scope === "owner" && uid !== owner) return [];
+    const whose = this.defs[id]?.scope === "owner" && uid === owner ? k.accounts() : [uid];
+    return whose.flatMap((u) =>
+      k
+        .enabledOf(u)
+        .filter((q) => q !== id && Object.entries(k.get(q)?.manifest.requires ?? {}).some(([s, range]) => mine.includes(s) && !this.provided(u, s, range, id)))
+        .map((q) => (u === uid ? q : `${q} (账号 ${u})`)),
+    );
   }
 
   /** 把各插件的事件处理函数挂进内核总线; 只挂清单 listens 里声明了的 (内核会拒绝其余)。 */
@@ -214,7 +253,7 @@ export class PluginHost<D extends Defs> {
     this.bound = true;
     const k = this.core().kernel;
     for (const [id, d] of Object.entries(this.defs)) {
-      for (const [ev, fn] of Object.entries(d.listens ?? {})) k.on(id, ev, (uid, payload, from) => guard(`插件 ${id} 处理 ${ev} 失败:`, () => fn(this.get(id), uid, payload, from)));
+      for (const [ev, fn] of Object.entries(d.listens ?? {})) k.on(id, ev, (uid, payload, from) => guard(`插件 ${id} 处理 ${ev} 失败:`, () => fn(this.get(id), uid, payload, from)), !!d.manifest?.listens?.includes(ev));
     }
   }
 

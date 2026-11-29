@@ -9,6 +9,8 @@ const typeOf = (v: unknown): FieldType => (Array.isArray(v) ? "array" : (typeof 
  */
 export class PluginSettings {
   private ready = false;
+  // 读多写少 (服务端插件每次处理都可能读): 按 账号|插件 缓存, 写和清除时失效
+  private readonly cache = new Map<string, Map<string, unknown>>();
   constructor(private readonly sql: SqlStorage) {}
 
   private init(): void {
@@ -18,9 +20,14 @@ export class PluginSettings {
   }
 
   private raw(acct: string, plugin: string): Map<string, unknown> {
+    const key = `${acct}|${plugin}`;
+    const hit = this.cache.get(key);
+    if (hit) return hit;
     this.init();
     const rows = this.sql.exec<{ k: string; v: string }>("SELECT k, v FROM plugin_setting WHERE acct = ? AND plugin = ?", acct, plugin).toArray();
-    return new Map(rows.map((r) => [r.k, JSON.parse(r.v) as unknown]));
+    const m = new Map(rows.map((r) => [r.k, JSON.parse(r.v) as unknown]));
+    this.cache.set(key, m);
+    return m;
   }
 
   /** 合并后的设置项; decl 是这个插件在 settings 扩展点上的贡献。 */
@@ -40,6 +47,7 @@ export class PluginSettings {
       if (JSON.stringify(v).length > MAX_VALUE) return `${k} 太长`;
     }
     this.init();
+    this.cache.delete(`${acct}|${plugin}`);
     for (const [k, v] of Object.entries(values)) {
       if (v === null) this.sql.exec("DELETE FROM plugin_setting WHERE acct = ? AND plugin = ? AND k = ?", acct, plugin, k);
       else this.sql.exec("INSERT INTO plugin_setting (acct, plugin, k, v) VALUES (?, ?, ?, ?) ON CONFLICT (acct, plugin, k) DO UPDATE SET v = excluded.v", acct, plugin, k, JSON.stringify(v));
@@ -50,6 +58,7 @@ export class PluginSettings {
   /** 停用带 ?purge=1 时一起清。 */
   purge(acct: string, plugin: string): number {
     this.init();
+    this.cache.delete(`${acct}|${plugin}`);
     return this.sql.exec("DELETE FROM plugin_setting WHERE acct = ? AND plugin = ?", acct, plugin).rowsWritten;
   }
 }

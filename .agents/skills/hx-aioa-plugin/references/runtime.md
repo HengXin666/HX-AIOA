@@ -20,7 +20,8 @@
 - 清单 `provides` 登记服务提供者与版本; `requires` 是必需, `optional` 是可选。
 - 放行时 (白名单层面): `requires` 必须有满足范围的提供者, 一个服务多个提供者要管理员指定默认; 市场 CI 还查 `requires` 不成环。
 - 启用时 (账号层面): `unmet(uid, id)` 算 `requires` 里还没有已启用且版本满足的提供者的服务。提供者是 `owner` 插件时看主人的启用, 所以部署级提供者对子号也算。
-- 停用时: `dependents(uid, id)` 算本账号已启用, 且 `requires` 会因此断掉的插件。
+- 停用时: `dependents(uid, id)` 算本账号已启用, 且 `requires` 会因此断掉的插件; 主人停用部署级提供者时所有账号一起算 (结果带上账号), 子号开关部署级插件不影响任何人, 返回空。卸载 Agent 插件 (`DELETE /plugins/{id}`) 也走这条检查。
+- 服务端插件随部署打包的清单 (`def.manifest`) 里声明的 `listens` 立即生效, 不用等管理员把白名单快照换到新版本; 出网权限同理取二者并集。
 - 用服务: 代码里 `core.l2a.service<T>(uid, "service:x")` 拿实现 (按 "账号改选 > 管理员默认 > 唯一启用者" 选提供者); 要判断某插件能不能用某服务, 用 `core.l2a.grants(uid, plugin, "service:x")` (该插件清单 `requires` 或 `optional` 声明了它, 且账号上有提供者)。
 
 ## 事件总线
@@ -33,7 +34,9 @@
 |---|---|---|---|
 | `core.message` | 消息入库后 | 主人 | `{ id, seq, kind, source, channel?, subject? }` |
 | `core.plugin.enabled` | 某插件在该账号启用 | 启用者 | `{ plugin }` |
-| `core.plugin.disabled` | 某插件在该账号停用 | 停用者 | `{ plugin }` |
+| `core.plugin.disabled` | 某插件在该账号停用, 或被撤销放行 | 停用者 | `{ plugin }` |
+| `core.pdata.changed` | 某插件的 pdata 写入后 | 数据所属账号 | `{ plugin, coll, rev }` |
+| `core.chat.deleted` | 主人删群后 | 主人 | `{ channel }`; 插件清自己在这个群的数据 |
 
 - 接收: 清单 `listens` 声明加代码 `listens` 实现。分发时按当前白名单快照的 `listens` 判, 换版本去掉声明或撤销放行后自然收不到; 只送给该账号启用了的监听插件。处理函数抛错只记日志。
 - 处理函数跑在请求路径上, 必须快; 一个慢监听会拖慢所有账号。

@@ -1,6 +1,7 @@
 import type { HookAdapter, PluginChange } from "@hx-aioa/protocol";
 import type { Core, Route } from "../../core";
 import type { Env } from "../../env";
+import type { Timers } from "../../timers";
 
 /** owner: 数据属于整个部署, 跟主人的启用走; account: 按调用者自己的账号启用。 */
 export type PluginScope = "owner" | "account";
@@ -17,6 +18,8 @@ export type PluginContext = {
   readonly core: () => Core;
   readonly fetch: typeof fetch;
   readonly table: (name: string) => string;
+  /** Hub 共用闹钟: 名字要写进 def.timer.names (或以 "名字:" 开头), 到点由宿主分派回 timer.fire。 */
+  readonly timers: Timers;
   /** 这个账号在本插件 settings 扩展点上的取值 (已合并清单默认值)。 */
   readonly settings: (uid: string) => Record<string, unknown>;
   /** 用别的插件提供的服务: 只能拿到自己清单 requires / optional 里声明过的; 不要绕过它去 core().l2a.get 别的插件。 */
@@ -32,6 +35,18 @@ export type PipeFn<S> = (svc: S, value: Record<string, unknown>, uid: string) =>
 /** core.push.transport 的实现: 返回是否送达。 */
 export type TransportFn<S> = (svc: S, job: PushJob) => Promise<boolean>;
 export type PushJob = { title: string; body: string; count: number; urgent: boolean; seq: number };
+
+/** 插件自己的 pdata 集合在通用接口 (/pdata) 上的附加规则; 不给就是只按集合声明校验。 */
+export type PDataHooks = {
+  /** 行所在的群: 给了就按群限制 (群 Agent 的 key 只碰白名单里的群, 子号只碰自己看得到的群)。 */
+  channelOf?: (body: unknown) => string | undefined;
+  /** 集合声明之外的取值校验。 */
+  check?: (id: string, body: unknown) => string | null;
+  /** 写入前规范化 (服务端维护的字段), 返回最终写入的内容; 不合法就抛 ApiFail。 */
+  fix?: (prev: unknown, body: unknown, id: string) => unknown;
+  /** 主人账号的数据改了 (channels 为涉及的群), 例如通知旧客户端。 */
+  touched?: (core: Core, channels: string[]) => void;
+};
 
 export type ServerPluginDef<S = unknown> = {
   id: string;
@@ -52,6 +67,12 @@ export type ServerPluginDef<S = unknown> = {
   pipes?: Record<string, PipeFn<S>>;
   /** 清单 contributes["core.push.transport"] 贡献 id -> 实现。 */
   transports?: Record<string, TransportFn<S>>;
+  /** Hub 每次唤醒后跑一次 (会创建服务): 只给要在启动时排程的插件用, 比如重排到点提醒。 */
+  boot?: (svc: S, ctx: PluginContext) => void;
+  /** 自己的 pdata 集合在通用接口上的附加规则。 */
+  pdata?: PDataHooks;
+  /** 自己排的闹钟到点: names 里的名字或 "名字:" 开头的都归它。 */
+  timer?: { names: string[]; fire: (svc: S, name: string, ctx: PluginContext) => Promise<void> | void };
   /** 自己的白名单或启用状态变了 (放行, 换版本, 撤销, 启用, 停用) 后调用; 生命周期钩子, 不经事件总线。 */
   changed?: (svc: S, uid: string, change: PluginChange, ctx: PluginContext) => void | Promise<void>;
   /** 主人停用且带 ?purge=1 时清掉部署级数据, 返回删掉的行数。 */

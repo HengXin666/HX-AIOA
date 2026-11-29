@@ -4,6 +4,10 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { dirname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
+
+// 放行的是市场 (仓库 plugins/) 当前版本, 跟着清单走, 不写死
+const MARKET_VERSION = JSON.parse(readFileSync(new URL("../plugins/hengxin666.github/plugin.json", import.meta.url), "utf8")).version;
 // GitHub 插件 (hengxin666.github) 端到端: 放行 -> 启用 -> webhook 入库 -> 读接口 -> events:read 的 key 读 -> 停用后全部 404 -> 再启用数据还在 -> purge 清空
 // 本机起静态服务充当市场 (仓库 plugins/ 目录), 服务端用 --var PLUGIN_MARKET 指过来
 // 环境变量: AIOA_SERVER, AIOA_TOKEN, AIOA_MARKET_PORT (默认 8797)
@@ -74,7 +78,7 @@ check("升级迁移: 已在白名单", seeded.status === 200 && seeded.data.allo
 await api("DELETE", ALLOW);
 check("撤销后接口 404", (await api("GET", REPOS)).status === NOT_FOUND);
 const allowed = await api("PUT", ALLOW, {});
-check("从市场放行", allowed.status === 200 && allowed.data.allow.version === "1.0.1" && allowed.data.allow.risky?.includes("net:api.github.com"), allowed.data);
+check("从市场放行", allowed.status === 200 && allowed.data.allow.version === MARKET_VERSION && allowed.data.allow.risky?.includes("net:api.github.com"), allowed.data);
 check("放行但没启用时接口 404", (await api("GET", REPOS)).status === NOT_FOUND);
 const install = await api("POST", `${V1}/plugins/${ID}/install`);
 check("没有 Agent 的插件不能安装", install.status === 400, install.data);

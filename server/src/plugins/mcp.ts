@@ -5,6 +5,7 @@ import { fail, json, readJson } from "../http";
 import { syncTodos } from "./api-todos";
 import { extChannel, extWritable } from "./ext";
 import { dayOf, todosMarkdown } from "./todo-md";
+import { todoSvc } from "./todo-svc";
 
 // 最小的 MCP (Streamable HTTP, 只用 JSON 响应): initialize, tools/list, tools/call, ping
 const PROTOCOL = "2025-06-18";
@@ -60,7 +61,7 @@ function listTodos(c: ReqCtx, channel: string, a: Record<string, unknown>) {
   const state = typeof a.state === "string" ? a.state : ACTIVE;
   const days = typeof a.days === "number" && a.days > 0 ? a.days : 0;
   const since = days ? dayOf(Date.now() - days * 86_400_000) : "";
-  let todos: TodoItem[] = c.core.todos.list(channel);
+  let todos: TodoItem[] = todoSvc(c.core).todos.list(channel);
   if (typeof a.repo === "string" && a.repo) todos = todos.filter((t) => t.repo?.toLowerCase() === (a.repo as string).toLowerCase());
   if (since) todos = todos.filter((t) => dayOf(t.created) >= since);
   if (state !== ACTIVE && state !== "all") todos = todos.filter((t) => t.state === (state as TodoState));
@@ -71,9 +72,9 @@ function write(c: ReqCtx, channel: string, a: Record<string, unknown>, fresh: bo
   const id = fresh ? `x-${Date.now().toString(36)}` : a.id;
   const input = parseTodoInput({ ...a, id });
   if (typeof input === "string") return text(input, true);
-  if (fresh && c.core.todos.list(channel).length >= MAX_TODOS) return text(`最多 ${MAX_TODOS} 条待办`, true);
-  if (!fresh && !c.core.todos.get(channel, input.id)) return text(`没有待办 ${input.id}`, true);
-  const out = c.core.todos.upsert(channel, [input]);
+  if (fresh && todoSvc(c.core).todos.list(channel).length >= MAX_TODOS) return text(`最多 ${MAX_TODOS} 条待办`, true);
+  if (!fresh && !todoSvc(c.core).todos.get(channel, input.id)) return text(`没有待办 ${input.id}`, true);
+  const out = todoSvc(c.core).todos.upsert(channel, [input]);
   if (typeof out === "string") return text(out, true);
   if (out.rev) syncTodos(c.core, channel, out.rev);
   return text(fresh ? `已新增 ${input.id}` : out.rev ? `已更新 ${input.id}` : "没有变化");

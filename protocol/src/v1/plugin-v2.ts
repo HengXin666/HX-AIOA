@@ -48,7 +48,7 @@ export const pipeFields = (p: ExtPoint): readonly string[] => (EXT_POINTS[p] as 
 
 // 内核发的事件: 插件在 listens 里声明即可收到, 不能自己 emit (emits 必须以插件 id 开头)
 export const CORE_FROM = "core";
-export const CORE_EVENTS = ["core.message", "core.plugin.enabled", "core.plugin.disabled"] as const;
+export const CORE_EVENTS = ["core.message", "core.plugin.enabled", "core.plugin.disabled", "core.pdata.changed", "core.chat.deleted"] as const;
 export type CoreEvent = (typeof CORE_EVENTS)[number];
 export const isCoreEvent = (v: string): v is CoreEvent => (CORE_EVENTS as readonly string[]).includes(v);
 

@@ -120,14 +120,20 @@ test("推送通道: 选中的插件接管, 抛错退回内置通道", async () =
   assert.equal(await host.transport(BOB, job), null, "没启用就是内置通道");
 });
 
-test("出网: 只放行清单 net: 声明的主机, 通配子域, net:* 全放; 本机地址留给调试", async () => {
+test("出网: 只放行清单 net: 声明的主机, 通配子域, net:* 全放; 本机也要声明; 重定向逐跳检查", async () => {
   const m = hostMatcher(["net:api.github.com", "net:*.example.com", "data:own"]);
   assert.ok(m("api.github.com") && m("a.example.com") && !m("example.com") && !m("github.com"));
   assert.ok(hostMatcher(["net:*"])("anything.io"));
   const f = guardedFetch("p.x", () => ["net:api.github.com"], async () => new Response("ok"));
   assert.equal((await f("https://api.github.com/user")).status, 200);
-  assert.equal((await f("http://localhost:8080/x")).status, 200);
+  await assert.rejects(f("http://localhost:8080/x"), /net:localhost/, "本机地址也要声明");
   await assert.rejects(f("https://evil.example/steal"), /没有声明 net:evil.example/);
+  await assert.rejects(f("/relative"), /Invalid URL|URL/, "相对地址是 rejected promise, 不同步抛");
+  // 重定向逐跳检查: 允许的主机跳到没声明的主机要拒绝, 跳回允许的主机照常
+  const hops: Record<string, Response> = { "https://api.github.com/a": new Response(null, { status: 302, headers: { location: "https://evil.example/x" } }), "https://api.github.com/b": new Response(null, { status: 301, headers: { location: "/c" } }), "https://api.github.com/c": new Response("c") };
+  const g = guardedFetch("p.x", () => ["net:api.github.com"], async (u) => hops[String(u)] ?? new Response("?", { status: 404 }));
+  await assert.rejects(g("https://api.github.com/a"), /net:evil.example/);
+  assert.equal(await (await g("https://api.github.com/b")).text(), "c");
 });
 
 test("登记表: 每个服务端插件代码里实现的服务, 事件, pipeline, 通道都在它随部署的清单里声明了", async () => {
@@ -205,5 +211,29 @@ test("登记表反向: 随部署清单里声明的服务都有实现", async () 
   const { SERVER_PLUGINS } = await import("../src/plugins/registry");
   for (const [id, d] of Object.entries(SERVER_PLUGINS) as [string, Record<string, any>][]) {
     for (const s of Object.keys(d.manifest?.provides ?? {})) assert.ok(Object.hasOwn(d.provides ?? {}, s), `${id} 清单 provides ${s} 但代码没实现`);
+  }
+});
+
+test("依赖方: 主人停用部署级提供者时, 子号依赖它的插件也报出来", () => {
+  const defs = { "p.gh": { id: "p.gh", scope: "owner", create: () => null, provides: { "service:gh.x": (s: unknown) => s } } };
+  const rows = [row("p.gh", { provides: { "service:gh.x": "1.0.0" } }), row("q.use", { server: false, requires: { "service:gh.x": "^1" } })];
+  const { host } = hub(defs, rows, { [OWNER]: ["p.gh"], [BOB]: ["q.use"] });
+  assert.deepEqual(host.dependents(OWNER, "p.gh"), [`q.use (账号 ${BOB})`]);
+  assert.deepEqual(host.dependents(BOB, "p.gh"), [], "子号自己停用部署级插件不影响别人");
+});
+
+test("出网口: 插件目录里不直接调全局 fetch, 一律经 ctx.fetch 或 fetcher()", async () => {
+  const { readdirSync, readFileSync, statSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { SERVER_PLUGINS } = await import("../src/plugins/registry");
+  const root = new URL("../src/", import.meta.url).pathname;
+  // 有自己目录的服务端插件 (todo 的代码在 plugins/ 里, 不出网)
+  const dirs = ["gh", "github", "hxoa"].filter((d) => statSync(join(root, d), { throwIfNoEntry: false })?.isDirectory());
+  assert.ok(Object.keys(SERVER_PLUGINS).length >= dirs.length);
+  for (const d of dirs) {
+    for (const f of readdirSync(join(root, d)).filter((x) => x.endsWith(".ts"))) {
+      const code = readFileSync(join(root, d, f), "utf8").replace(/\/\/.*$/gm, "");
+      assert.ok(!/(?<![\w.])fetch\(/.test(code), `${d}/${f} 直接调了全局 fetch`);
+    }
   }
 });

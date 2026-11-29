@@ -17,6 +17,7 @@ import {
 import type { Env } from "../env";
 import { seal, unseal } from "../gh/crypto";
 import { ApiFail } from "../http";
+import { hxoaNet } from "./net";
 
 export const HXOA_CODE = "hxoa";
 // 连不上的 hxoa 不拖慢列表
@@ -81,7 +82,7 @@ export class HxoaService {
   constructor(
     private readonly env: Env,
     private readonly sql: SqlStorage,
-    private readonly net: typeof fetch = (i, n) => fetch(i, n),
+    private readonly net: typeof fetch = hxoaNet.fetch,
   ) {
     sql.exec("CREATE TABLE IF NOT EXISTS hxoa_conn (id TEXT PRIMARY KEY, name TEXT NOT NULL, base TEXT NOT NULL, token TEXT NOT NULL, at INTEGER NOT NULL)");
     // #104: 旧行是工作区令牌 (agent), 新行是管理令牌 (admin)
