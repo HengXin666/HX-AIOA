@@ -78,6 +78,11 @@ fun OverviewPage(chat: ChatModel, openGithub: () -> Unit, open: (Tab) -> Unit) {
         if (!LocalShellBar.current) BoardChips(chat, spaces, board, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         com.hengxin.aioa.ui.todo.TodoBoard(chat.spaces, null, { ch, seq -> chat.groups.openAt(ch, seq) }, Modifier.weight(1f))
     }
+    // 云 Agent 网关空间整页 (#187): 列表与对话自己管滚动和返回
+    if (picked != null && com.hengxin.aioa.ui.cloudagent.isCloudAgentSpace(picked)) return Column(Modifier.fillMaxSize()) {
+        if (!LocalShellBar.current) BoardChips(chat, spaces, board, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        com.hengxin.aioa.ui.cloudagent.CloudAgentBoard(Modifier.weight(1f))
+    }
     PageColumn("总览") {
         if (!feed.v1) Status(chat.online, chat.metrics.probes.size, feed.v1)
         // 新外壳里看板在顶栏标题的空间切换里选 (#138), 这排 Chip 只留给旧外壳与平板

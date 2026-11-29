@@ -1,0 +1,71 @@
+import {
+  PATH_CLOUD_AGENT_AGENT,
+  PATH_CLOUD_AGENT_GATEWAY,
+  PATH_CLOUD_AGENT_GATEWAYS,
+  PATH_CLOUD_AGENT_HEALTH,
+  PATH_CLOUD_AGENT_MESSAGES,
+  PATH_CLOUD_AGENT_PROJECT_MESSAGES,
+  PATH_CLOUD_AGENT_PROJECTS,
+  PATH_CLOUD_AGENT_QUOTA,
+  PATH_CLOUD_AGENT_REPLY,
+  PATH_CLOUD_AGENT_WATCH,
+  PATH_CLOUD_AGENT_WATCHES,
+  PATH_CLOUD_AGENT_WORKSPACE,
+  type CloudAgent,
+  type CloudAgentAgentPatch,
+  type CloudAgentGateway,
+  type CloudAgentGatewayInput,
+  type CloudAgentProject,
+  type CloudAgentReply,
+  type CloudAgentSentWatched,
+  type CloudAgentWatch,
+  type CloudAgentWorkspace,
+  type CloudMessage,
+  type CloudQuotaReport,
+} from "@hx-aioa/protocol";
+import { api, fill } from "./auth";
+
+// 云 Agent 网关 (插件 hengxin666.cloud-agent, #187, 对照安卓 ui/cloudagent): 访问令牌只在服务端, 这里只拿名字, 地址与转发结果
+export type CloudTarget = { gateway: string; agentId: string; accountId?: string; projectId?: string };
+
+const json = (method: string, body?: unknown): RequestInit => ({ method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+const query = (q: Record<string, string | number | undefined>) => {
+  const s = new URLSearchParams();
+  for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== "") s.set(k, String(v));
+  const out = s.toString();
+  return out ? `?${out}` : "";
+};
+
+export const caGateways = async (health = false): Promise<CloudAgentGateway[]> =>
+  (await api<{ gateways: CloudAgentGateway[] }>(`${PATH_CLOUD_AGENT_GATEWAYS}${health ? "?health=1" : ""}`)).gateways ?? [];
+export const caAddGateway = (g: CloudAgentGatewayInput) => api<CloudAgentGateway>(PATH_CLOUD_AGENT_GATEWAYS, json("POST", g));
+export const caRenameGateway = (id: string, name: string) => api(fill(PATH_CLOUD_AGENT_GATEWAY, id), json("PATCH", { name }));
+export const caDropGateway = (id: string) => api(fill(PATH_CLOUD_AGENT_GATEWAY, id), json("DELETE"));
+export const caHealth = (id: string) => api<{ ok: boolean; version?: string }>(fill(PATH_CLOUD_AGENT_HEALTH, id));
+export const caWorkspace = (id: string) => api<CloudAgentWorkspace>(fill(PATH_CLOUD_AGENT_WORKSPACE, id));
+export const caQuota = (id: string) => api<CloudQuotaReport>(fill(PATH_CLOUD_AGENT_QUOTA, id));
+export const caPatchAgent = (id: string, agentId: string, p: CloudAgentAgentPatch) => api<CloudAgent>(fill(PATH_CLOUD_AGENT_AGENT, id, agentId), json("PATCH", p));
+export const caProjects = async (id: string, accountId: string): Promise<CloudAgentProject[]> =>
+  (await api<{ projects: CloudAgentProject[] }>(fill(PATH_CLOUD_AGENT_PROJECTS, id, accountId))).projects ?? [];
+
+/** 取一个会话的消息: 给了 projectId 就取那个会话, 否则取 Agent 当前的。 */
+export async function caMessages(t: CloudTarget, limit?: number): Promise<CloudMessage[]> {
+  const path =
+    t.accountId && t.projectId
+      ? fill(PATH_CLOUD_AGENT_PROJECT_MESSAGES, t.gateway, t.accountId, t.projectId) + query({ limit })
+      : fill(PATH_CLOUD_AGENT_MESSAGES, t.gateway, t.agentId) + query({ limit });
+  return (await api<{ messages: CloudMessage[] }>(path)).messages ?? [];
+}
+
+/** 发消息; 服务端默认登记盯回复 (回完推到插件群), 返回 messageId 供页面开着时轮询。 */
+export function caSend(t: CloudTarget, text: string): Promise<CloudAgentSentWatched> {
+  if (t.accountId && t.projectId) {
+    return api<CloudAgentSentWatched>(fill(PATH_CLOUD_AGENT_PROJECT_MESSAGES, t.gateway, t.accountId, t.projectId), json("POST", { text }));
+  }
+  return api<CloudAgentSentWatched>(fill(PATH_CLOUD_AGENT_MESSAGES, t.gateway, t.agentId), json("POST", { text }));
+}
+
+export const caReply = (t: CloudTarget, messageId: string) =>
+  api<CloudAgentReply>(fill(PATH_CLOUD_AGENT_REPLY, t.gateway, t.agentId) + query({ messageId, accountId: t.accountId, projectId: t.projectId }));
+export const caWatches = async (): Promise<CloudAgentWatch[]> => (await api<{ watches: CloudAgentWatch[] }>(PATH_CLOUD_AGENT_WATCHES)).watches ?? [];
+export const caDropWatch = (watchId: string) => api(fill(PATH_CLOUD_AGENT_WATCH, watchId), json("DELETE"));

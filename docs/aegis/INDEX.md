@@ -101,3 +101,4 @@ Entries are workspace records, not authoritative runtime decisions.
 | 2026-11-29 | work | docs/aegis/work/2026-11-29-177/90-evidence.md | 邮件验证码参考 HX-Email evidence |
 | 2026-11-29 | work | docs/aegis/work/2026-11-29-185/90-evidence.md | 群 Agent 设置统一 evidence |
 | 2026-11-29 | work | docs/aegis/work/2026-11-29-186/90-evidence.md | 资源与服务器卡片 evidence |
+| 2026-11-29 | work | docs/aegis/work/2026-11-29-189/10-intent.md | 每账号 GitHub 与个人信息页 intent |
