@@ -145,7 +145,10 @@ export type AgHxRes = { t: "hx_res"; id: number; ok: true; r: unknown } | { t: "
 // 工作台终端: term/open 拿 tid, 输出经下行 term 帧 (base64), 结束发 term_exit
 export type AgTermFrame = { t: "term"; tid: string; d: string };
 export type AgTermExit = { t: "term_exit"; tid: string; reason: string };
-export type AgDirectServerFrame = AgDirectChallenge | AgDirectReady | AgDirectError | AgAcp | AgWindow | AgPermReq | AgPermDone | AgSessionFrame | AgStats | AgHxRes | AgTermFrame | AgTermExit;
+// 排队消息 (#193): 存在探针, 附着时和每次改动都下发整个队列; blocks 是 ACP ContentBlock 原样 (含图片 / 资源)
+export type AgQueueItem = { id: string; blocks: unknown[]; at: number };
+export type AgQueueFrame = { t: "queue"; sid: string; items: AgQueueItem[] };
+export type AgDirectServerFrame = AgDirectChallenge | AgDirectReady | AgDirectError | AgAcp | AgWindow | AgPermReq | AgPermDone | AgSessionFrame | AgStats | AgHxRes | AgTermFrame | AgTermExit | AgQueueFrame;
 export const AG_HX_METHODS = [
   "session/create",
   // 会话中途换 Agent: 同一会话起新 Agent, 下一条消息带上之前的对话 (交接)
@@ -170,6 +173,9 @@ export const AG_HX_METHODS = [
   "git/push",
   "git/pull",
   "git/pr",
+  // 改动面板范围补丁 (未提交 / 本分支), 建 PR 预填与已有 PR 状态
+  "git/changes",
+  "git/prinfo",
   "editor/open",
   "term/open",
   "term/write",
@@ -177,6 +183,9 @@ export const AG_HX_METHODS = [
   "term/close",
   "fs/tree",
   "fs/read",
+  // 文件模糊搜索的候选列表 (尊重 .gitignore), 工作区全文搜索 (rg, 退回 git grep)
+  "fs/files",
+  "fs/search",
   "tool/output",
   "dirs/recent",
   "dirs/list",
@@ -184,6 +193,15 @@ export const AG_HX_METHODS = [
   "agent/options",
   "usage/summary",
   "agent/subthread",
+  // 排队消息: 这一轮结束由探针依次发出; add 时会话已空闲则直接发 (回 sent: true)
+  "queue/list",
+  "queue/add",
+  "queue/update",
+  "queue/remove",
+  "queue/move",
+  // 每轮快照: list {sid, seq?} (带 seq 附回退会改的文件), revert {sid, seq} 把工作区还原到那一轮开始前
+  "ckpt/list",
+  "ckpt/revert",
 ] as const;
 export type AgHxMethod = (typeof AG_HX_METHODS)[number];
 export type AgGitFile = { path: string; x: string; y: string; add: number; del: number };
@@ -194,6 +212,14 @@ export type AgGitBranches = { current?: string; branches: AgGitBranch[] };
 export type AgGitCommitResult = { sha: string; subject: string };
 export type AgGitPushResult = { branch: string; upstream: string; log: string };
 export type AgGitPrResult = { url: string; existing: boolean };
+export type AgGitChanges = { diff: string; scope: "unstaged" | "branch"; base?: string; truncated?: boolean };
+export type AgGitPr = { number: number; url: string; state: string; title: string; draft: boolean; base?: string };
+export type AgGitPrInfo = { branch: string; base: string; commits: { sha: string; subject: string }[]; gh: boolean; pr: AgGitPr | null };
+// ckpt/list: 每轮快照 (seq 为那一轮用户消息的日志序号); files 是回退会做的改动: A 恢复, D 删除, M 改回
+export type AgCkpt = { seq: number; sha: string; at: number; goal: string };
+export type AgCkptFile = { path: string; status: string; add: number; del: number; bin?: boolean };
+export type AgCkptList = { git: boolean; items: AgCkpt[]; files?: AgCkptFile[] };
+export type AgCkptRevert = { seq: number; files: AgCkptFile[] };
 export type AgFsEntry = { name: string; dir: boolean; size: number };
 // hx dirs/list { path? (绝对路径或 ~, 默认 ~) }: 一层子目录, 新会话选项目用
 // hx usage/summary { period: today | week | month | all }: 本机 magpie 网关的用量汇总 (#183); source 为 null 时 err 写原因

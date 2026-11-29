@@ -1,4 +1,4 @@
-import type { AgGitBranches, AgGitCommitResult, AgGitPrResult, AgGitPushResult, AgGitStatus } from "@hx-aioa/protocol";
+import type { AgGitBranches, AgGitCommitResult, AgGitPr, AgGitPrInfo, AgGitPrResult, AgGitPushResult, AgGitStatus } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Checkbox } from "@hx/ui/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
@@ -6,14 +6,22 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Input } from "@hx/ui/ui/input";
 import { Textarea } from "@hx/ui/ui/textarea";
 import { Check, ChevronDown, Code2, Download, GitBranch, GitBranchPlus, GitCommitHorizontal, GitCompare, GitPullRequest, SquareTerminal, Upload } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { GIT_NET_TIMEOUT_MS, TXT_NEED_GIT_WRITE, TXT_NO_REMOTE } from "../../../agentgui/constants";
+import { prDraft } from "../../../agentgui/changes";
 import { useConn } from "../../../agentgui/hooks";
 import { useGui } from "./ctx";
 
 type Props = { host: string; sid: string; branch?: string; adds?: number; dels?: number; narrow: boolean; terminal: boolean; onTerminal: () => void };
 type Dlg = null | "commit" | "pr" | "branch";
+type PrReq = { title: string; body: string; base: string; draft: boolean };
+
+// gh 的 PR 状态 (照 t3code pullRequestPresentation): 中文名与颜色
+const PR_STATE: Record<string, [string, string]> = { OPEN: ["已打开", "text-success"], MERGED: ["已合并", "text-info"], CLOSED: ["已关闭", "text-destructive"] };
+const prLabel = (pr: AgGitPr) => (pr.draft && pr.state === "OPEN" ? "草稿" : (PR_STATE[pr.state]?.[0] ?? pr.state));
+const prTone = (pr: AgGitPr) => (pr.draft && pr.state === "OPEN" ? "text-muted-foreground" : (PR_STATE[pr.state]?.[1] ?? "text-muted-foreground"));
+const openUrl = (url: string) => void window.open(url, "_blank", "noopener");
 
 // 照 t3code GitActionsControl: 分支 + 改动; 提交 (可连推送 / 建 PR), 推送, 拉取 (只快进), 建 PR, 切换 / 新建分支, 在编辑器打开
 // 能不能点按 git/status 算 (有改动才能提交, 领先才能推, 落后才能拉), 点不了的写明原因
@@ -24,20 +32,32 @@ export function GitActions({ host, sid, branch, adds = 0, dels = 0, narrow, term
   const [brs, setBrs] = useState<AgGitBranches | null>(null);
   const [busy, setBusy] = useState("");
   const [dlg, setDlg] = useState<Dlg>(null);
+  // 建 PR 预填与已有 PR (旧探针没有 git/prinfo: 留 null, 照旧可建)
+  const [info, setInfo] = useState<AgGitPrInfo | null>(null);
   const can = c.state === "ready" && Boolean(c.caps?.git);
   const hx = <T,>(m: string, p: object = {}, t?: number) => c.c.hx<T>(m, { sid, ...p }, t);
+  const loadPr = () => void hx<AgGitPrInfo>("git/prinfo", {}, GIT_NET_TIMEOUT_MS).then(setInfo, () => setInfo(null));
   const refresh = () => {
     if (!can) return;
     void hx<AgGitStatus>("git/status").then(setSt, () => setSt(null));
     void hx<AgGitBranches>("git/branches").then(setBrs, () => setBrs(null));
+    loadPr();
   };
+  // 进会话就取一次 PR 状态, 顶栏按钮上显示
+  useEffect(() => {
+    setInfo(null);
+    if (can) loadPr();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [can, sid, branch]);
+  const title = c.sessions.find((x) => x.id === sid)?.title;
+  const pr = info?.pr ?? null;
   // 跑一个 git 动作: 期间整组禁用, 结果用 toast 报, 之后刷新状态
   const run = async <T,>(label: string, fn: () => Promise<T>, done: (r: T) => string, link?: (r: T) => string | undefined) => {
     setBusy(label);
     try {
       const r = await fn();
       const url = link?.(r);
-      toast.success(done(r), url ? { action: { label: "打开", onClick: () => window.open(url, "_blank", "noopener") } } : undefined);
+      toast.success(done(r), url ? { action: { label: "打开", onClick: () => openUrl(url) } } : undefined);
       return r;
     } catch (e) {
       toast.error(`${label}失败: ${(e as Error).message}`);
@@ -48,11 +68,11 @@ export function GitActions({ host, sid, branch, adds = 0, dels = 0, narrow, term
     }
   };
   const push = () => run("推送", () => hx<AgGitPushResult>("git/push", {}, GIT_NET_TIMEOUT_MS), (r) => `已推送到 ${r.upstream}`);
-  const pr = (title = "", body = "") => run("创建 PR", () => hx<AgGitPrResult>("git/pr", { title, body }, GIT_NET_TIMEOUT_MS), (r) => (r.existing ? "这个分支已有 PR" : "已创建 PR"), (r) => r.url);
+  const createPr = (q: Partial<PrReq> = {}) => run("创建 PR", () => hx<AgGitPrResult>("git/pr", q, GIT_NET_TIMEOUT_MS), (r) => (r.existing ? "这个分支已有 PR" : "已创建 PR"), (r) => r.url);
   const commit = async (message: string, then: "" | "push" | "pr") => {
     await run("提交", () => hx<AgGitCommitResult>("git/commit", { message, all: true }), (r) => `已提交 ${r.sha.slice(0, 7)} ${r.subject}`);
     if (then === "push") await push();
-    if (then === "pr") await pr();
+    if (then === "pr") await createPr(prDraft(info?.commits ?? [], title));
   };
   const checkout = (name: string, create = false, remote = false) => run("切换分支", () => hx<AgGitBranches>("git/checkout", { branch: name, create, remote }), (r) => `已切到 ${r.current ?? name}`);
 
@@ -66,7 +86,7 @@ export function GitActions({ host, sid, branch, adds = 0, dels = 0, narrow, term
     commit: !files ? "没有改动" : "",
     push: noRemote ? TXT_NO_REMOTE : behind > 0 ? "落后上游, 先拉取" : !ahead && !noUpstream ? "没有要推送的提交" : "",
     pull: noRemote ? TXT_NO_REMOTE : !st?.upstream ? "没有上游分支" : !behind ? "已是最新" : "",
-    pr: noRemote ? TXT_NO_REMOTE : behind > 0 ? "落后上游, 先拉取" : "",
+    pr: noRemote ? TXT_NO_REMOTE : info && !info.gh ? "主机上没有 gh" : behind > 0 ? "落后上游, 先拉取" : "",
   };
   const cur = st?.branch ?? branch;
   const item = (label: string, icon: ReactNode, reason: string, onSelect: () => void) => (
@@ -86,6 +106,11 @@ export function GitActions({ host, sid, branch, adds = 0, dels = 0, narrow, term
           <Button variant="outline" size="sm" className="h-8 min-w-0 max-w-48 gap-1.5 px-2.5 text-[13px]" aria-label="git 操作">
             <GitBranch />
             {!narrow && <span className="truncate">{cur || "分支"}</span>}
+            {pr && (
+              <span className={`flex shrink-0 items-center gap-0.5 text-xs ${prTone(pr)}`} title={`PR #${pr.number} ${prLabel(pr)}`}>
+                <GitPullRequest className="size-3.5" />#{pr.number}
+              </span>
+            )}
             {(adds > 0 || dels > 0) && !narrow && (
               <span className="num shrink-0 text-xs">
                 <span className="text-success">+{adds}</span> <span className="text-destructive">-{dels}</span>
@@ -116,7 +141,14 @@ export function GitActions({ host, sid, branch, adds = 0, dels = 0, narrow, term
           {item("提交…", <GitCommitHorizontal />, why.commit, () => setDlg("commit"))}
           {item("推送", <Upload />, why.push, () => void push().catch(() => undefined))}
           {item("拉取", <Download />, why.pull, () => void run("拉取", () => hx<{ log: string }>("git/pull", {}, GIT_NET_TIMEOUT_MS), () => "已拉取").catch(() => undefined))}
-          {item("创建 PR…", <GitPullRequest />, why.pr, () => setDlg("pr"))}
+          {pr && (
+            <DropdownMenuItem onSelect={() => openUrl(pr.url)} title={pr.title}>
+              <GitPullRequest className={prTone(pr)} />
+              <span className="truncate">PR #{pr.number} {pr.title}</span>
+              <span className={`ml-auto shrink-0 whitespace-nowrap pl-3 text-xs ${prTone(pr)}`}>{prLabel(pr)}</span>
+            </DropdownMenuItem>
+          )}
+          {pr?.state !== "OPEN" && item("创建 PR…", <GitPullRequest />, why.pr, () => setDlg("pr"))}
           <DropdownMenuSub>
             <DropdownMenuSubTrigger disabled={!can || Boolean(busy)}>
               <GitBranch />
@@ -149,7 +181,7 @@ export function GitActions({ host, sid, branch, adds = 0, dels = 0, narrow, term
         </DropdownMenuContent>
       </DropdownMenu>
       {dlg === "commit" && <CommitDialog files={files} canPush={!why.pr} onClose={() => setDlg(null)} onCommit={commit} />}
-      {dlg === "pr" && <PrDialog onClose={() => setDlg(null)} onCreate={(t, b) => pr(t, b)} />}
+      {dlg === "pr" && <PrDialog info={info} title={title} onClose={() => setDlg(null)} onCreate={createPr} />}
       {dlg === "branch" && <BranchDialog onClose={() => setDlg(null)} onCreate={(n) => checkout(n, true)} />}
     </>
   );
@@ -200,25 +232,39 @@ function CommitDialog({ files, canPush, onClose, onCommit }: { files: number; ca
   );
 }
 
-function PrDialog({ onClose, onCreate }: { onClose: () => void; onCreate: (title: string, body: string) => Promise<unknown> }) {
-  const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
-  const s = useSubmit(() => onCreate(title.trim(), body), onClose);
+// 照 t3code PullRequestComposer: 标题 / 说明按会话与提交预填, 可改基分支, 可建草稿
+function PrDialog({ info, title: sessionTitle, onClose, onCreate }: { info: AgGitPrInfo | null; title?: string; onClose: () => void; onCreate: (q: PrReq) => Promise<unknown> }) {
+  const draft0 = prDraft(info?.commits ?? [], sessionTitle);
+  const [title, setTitle] = useState(draft0.title);
+  const [body, setBody] = useState(draft0.body);
+  const [base, setBase] = useState(info?.base ?? "");
+  const [draft, setDraft] = useState(false);
+  const s = useSubmit(() => onCreate({ title: title.trim(), body, base: base.trim(), draft }), onClose);
+  const n = info?.commits.length ?? 0;
   return (
     <Dialog open onOpenChange={(o) => !o && !s.busy && onClose()}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>创建 PR</DialogTitle>
-          <DialogDescription>用主机上的 gh 创建; 标题留空就按提交自动填。没推送的会先推送。</DialogDescription>
+          <DialogDescription>
+            {info ? `从 ${info.branch} 合到 ${base || "默认分支"}, ${n ? `共 ${n} 个提交` : "还没有新提交"}。` : ""}用主机上的 gh 创建; 标题留空就按提交自动填, 没推送的会先推送。
+          </DialogDescription>
         </DialogHeader>
         <Input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="标题 (可留空)" aria-label="PR 标题" />
-        <Textarea value={body} onChange={(e) => setBody(e.target.value)} placeholder="说明 (可留空)" aria-label="PR 说明" rows={5} disabled={!title.trim()} />
+        <Textarea value={body} onChange={(e) => setBody(e.target.value)} placeholder="说明 (可留空)" aria-label="PR 说明" rows={6} disabled={!title.trim()} />
+        <div className="flex items-center gap-3 text-sm">
+          <Input value={base} onChange={(e) => setBase(e.target.value)} placeholder="基分支 (留空用仓库默认)" aria-label="基分支" className="h-8 flex-1" />
+          <label className="flex shrink-0 items-center gap-2">
+            <Checkbox checked={draft} onCheckedChange={(v) => setDraft(Boolean(v))} />
+            草稿
+          </label>
+        </div>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose} disabled={s.busy}>
             取消
           </Button>
           <Button onClick={s.go} disabled={s.busy}>
-            {s.busy ? "创建中" : "创建 PR"}
+            {s.busy ? "创建中" : draft ? "创建草稿 PR" : "创建 PR"}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -8,7 +8,7 @@ import { openStore, devicePublicKey } from "./probe-agent-store.mjs";
 import { startServer } from "./probe-agent-ws.mjs";
 import { Session, AuthRequired } from "./probe-agent-session.mjs";
 import { AcpProc } from "./probe-agent-acp.mjs";
-import { handleHx } from "./probe-agent-api.mjs";
+import { handleHx, queueAttach } from "./probe-agent-api.mjs";
 import { createAgentTerms } from "./probe-agent-term.mjs";
 import { createOpts } from "./probe-agent-opts.mjs";
 import {
@@ -330,6 +330,7 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
     conn.push({ t: "window", sid: s.id, ...w });
     for (const perm of s.perms.values()) conn.push({ t: "perm_req", sid: s.id, rid: perm.rid, card: perm.card });
     conn.push(s.stats.frame(s.id));
+    queueAttach(ctx, conn, s);
     // 有人在前台看着了, 已推出去的请求不必重推; 只在新请求时按 quiet 处理
   }
 

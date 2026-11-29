@@ -3,6 +3,8 @@ import { AcpProc, ClientSide, RpcError, RPC_ERR } from "./probe-agent-acp.mjs";
 import { buildCard, promptText, Stats } from "./probe-agent-card.mjs";
 import { gitBranch } from "./probe-agent-hx.mjs";
 import { handoffDone, withHandoff } from "./probe-agent-handoff.mjs";
+import { queueNext } from "./probe-agent-queue.mjs";
+import { ckptTurn } from "./probe-agent-ckpt.mjs";
 import {
   M, U, ST, JSONRPC, DIR_IN, DIR_OUT, CLIENT_INFO, INIT_TIMEOUT_MS, NEW_TIMEOUT_MS, EDIT_KINDS, OUTCOME_SELECTED,
   OUTCOME_CANCELLED, KIND_REJECT_ONCE, BY_AGENT, BY_DESKTOP, USAGE_LIMIT, USAGE_LIMIT_RE, AUTH_REQUIRED, ACP_AUTH_CODE, AUTH_RE,
@@ -235,6 +237,8 @@ export class Session {
   }
 
   beginTurn(goal) {
+    // 每轮开始前给 cwd 拍快照, 供 "回到这一轮之前"
+    ckptTurn(this, goal);
     this.log.markTurn();
     this.turn = { goal, last: "", lastTool: false, changed: new Set(), cancelling: false };
     this.stats.resetTurn();
@@ -248,9 +252,15 @@ export class Session {
 
   // 探针自己发的 prompt (拒绝并说明)
   prompt(text) {
-    const params = { sessionId: this.info.acpSid, prompt: [{ type: "text", text }] };
-    this.beginTurn(text);
-    this.proc.request(M.prompt, params).then((r) => this.endTurn(r), (e) => this.endTurn(null, e));
+    this.send([{ type: "text", text }]);
+  }
+
+  // 探针自己发一条消息 (原样内容块, 排队的下一条也走这里); 刚换过 Agent 时同样带交接上下文
+  send(blocks) {
+    const ho = !!this.info.handoff;
+    const params = { sessionId: this.info.acpSid, prompt: ho ? withHandoff(this, blocks) : blocks };
+    this.beginTurn(promptText(blocks));
+    this.proc.request(M.prompt, params).then((r) => (ho && handoffDone(this, {}), this.endTurn(r)), (e) => this.endTurn(null, e));
   }
 
   endTurn(result, error) {
@@ -265,7 +275,7 @@ export class Session {
       const text = this.queued;
       this.queued = null;
       this.prompt(text);
-    }
+    } else if (!error) queueNext(this);
   }
 
   onAgent(m) {

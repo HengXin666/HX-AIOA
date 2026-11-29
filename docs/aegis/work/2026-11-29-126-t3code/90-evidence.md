@@ -252,3 +252,19 @@
 - 真机复测 (dev 真探针, 免费模型, /tmp 一次性仓库): Claude Code -> OMP 与 Claude Code -> Codex 各一次, 地址不变, 出交接行, 新 Agent 答出暗号 "橙子", 交接记录没漏到界面。
 - 未修 (记入 #126 清单): 排队跨设备 (#193 原要求), 编辑排队丢附件, 换回旧 Agent 不复用它的原生会话, 交接记录不剔除取消 / 出错的轮次, `loginShellPath` 同步执行, 手机分支残留与原生 button。
 - 上一提交 e31105a 标题 85 字超过 commit-lint 的 72 字上限 (推送后报告, 无法改写), 之后的标题控制在 72 字内。
+
+## R10 并行补齐 t3code (2026-11-29 23:21 起, 三个并行工作线, oa_3 整合)
+- 会话内查找 (t3code ThreadFindBar): Ctrl/Cmd+F 查找条, 第 n / 共 m 处, Enter / Shift+Enter, Esc; CSS Highlight 不改 DOM。只搜已加载、已展开的内容。截图 `shots/r10-find-1600d.png`。
+- 提示词历史 (composerPromptHistory): 空输入框 ↑ / ↓ 翻本会话发过的话。
+- 重新生成标题: 左栏右键, 取第一条用户消息第一行 (≤40 字), 不调模型 (对等表记部分)。截图 `shots/r10-retitle-1600d.png`。
+- 文件模糊搜索 (ProjectFilePicker + searchRanking): Ctrl+P, 探针 `fs/files` (git ls-files, 尊重 .gitignore), Ctrl+回车插入 @路径。截图 `shots/r10-filefinder-1600d.png`。
+- 全文搜索 (ProjectContentSearch, git grep / rg): 探针 `fs/search` (rg 优先, 退回 git grep, 200 处 / 2 秒上限), 右栏 "搜索" 页, 点行跳到文件对应行; Ctrl+Shift+F 打开。截图 `shots/r10-search-1600d.png`, `shots/r10-search-jump-1600d.png`。
+- 排队存探针 (#193 重开; t3code queued_turn): 探针 `queue/*` 与 `queue` 帧, 每会话 `<sid>.queue.json`, 多设备一致; 这一轮正常结束由探针发队首 (没开网页也发), 网页只在探针不发 (会话已关 / 旧探针) 时自己发。截图 `shots/r10-queue-probe-1600d.png`, `shots/r10-queue-dispatch-1600d.png`。
+- 验证: typecheck 0; check 全过 (find 17, queue 8, reduce 36, search 15 ...); `npm test` 0; check:plugins 0; e2e-agent-gui 82, e2e-agent-queue 22, e2e-agent-search 26, e2e-agent-gui-git 23 全过; build 0。
+- 新探针文件 probe-agent-queue.mjs, probe-agent-search.mjs 已进 install.sh FILES (自测通过)。生效需部署后重装探针。
+
+## R10 第二批 (2026-11-29 23:44 起)
+- 每轮快照与 "回到这一轮之前" (t3code captureCheckpoint / restoreCheckpoint): 探针 `tools/probe-agent-ckpt.mjs`, 每轮开始前把工作区 (含未跟踪, 不动暂存区) 存成 `refs/hx-aioa/ckpt/<sid>/<seq>`; `ckpt/list`, `ckpt/revert` (运行中拒绝, 回退前存 undo); 用户消息悬停按钮, 确认框列出文件。只还原文件, 不回滚对话。截图 `shots/r10-ckpt*-1600d.png`。
+- 改动面板 (t3code DiffPanel): 分支改动 / 未提交 / 最新一轮 / 某一轮; 目录文件树; 忽略空白; PR 预填标题与提交列表, 顶栏显示 PR 号与状态。探针 `git/changes`, `git/prinfo`, `git/pr` 加 base / draft。截图 `shots/r10-diff-*`, `shots/r10-pr-*`。
+- 设置子页 (t3code settings): 常规 / 外观 / 对话 / 键位 / Agent 实例 / 设备与配对 / 诊断; 字号, 正文宽度, 发送键三档, 工具调用显示四档, 改键带冲突提示 (只存本机); 用量页补重置时间, 按类型环图, 按时间明细。截图 `shots/r10-settings-*`, `shots/r10-usage*`。
+- 验证: typecheck 0; check 全过 (changes 21, ckpt 12, settings 32 ...); `npm test` 0; check:plugins 0; e2e gui 82, queue 22, search 26, git 32, ckpt 25 全过; build 0。

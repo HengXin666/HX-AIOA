@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { handleHx } from "./probe-agent-api.mjs";
-import { editorOpen, gitBranches, gitCheckout, gitCommit, gitPr, gitPull, gitPush, TXT_NO_REMOTE } from "./probe-agent-git.mjs";
+import { editorOpen, gitBranches, gitChanges, gitCheckout, gitCommit, gitPr, gitPrInfo, gitPull, gitPush, TXT_NO_REMOTE } from "./probe-agent-git.mjs";
 import { gitStatus } from "./probe-agent-hx.mjs";
 import { createAgentTerms, TXT_SHELL_OFF } from "./probe-agent-term.mjs";
 
@@ -39,11 +39,14 @@ function repo() {
   return dir;
 }
 
-// 假 gh: pr view 说没有, pr create 打印地址
+// 假 gh: create 前 pr view 说没有, create 打印地址并记下参数, 之后 view 返回这个 PR
+let ghArgs = "";
 function fakeGh() {
   const bin = tmp("agui-bin-");
-  fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\nif [ "$2" = "view" ]; then echo "no pull requests found" >&2; exit 1; fi\necho "${PR_URL}"\n`, { mode: 0o755 });
+  const made = path.join(bin, "made");
+  fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\nif [ "$2" = "view" ]; then [ -f ${made} ] && { echo '{"number":7,"url":"${PR_URL}","state":"OPEN","title":"t","isDraft":true,"baseRefName":"main"}'; exit 0; }; echo "no pull requests found" >&2; exit 1; fi\necho "$@" > ${made}\necho "${PR_URL}"\n`, { mode: 0o755 });
   process.env.PATH = `${bin}${path.delimiter}${process.env.PATH}`;
+  return () => (fs.existsSync(made) ? fs.readFileSync(made, "utf8") : "");
 }
 
 async function git() {
@@ -71,11 +74,17 @@ async function git() {
   check("git/checkout 新建", co.current === FEAT, JSON.stringify(co));
   const br = await gitBranches(cwd);
   check("git/branches 含本地与远端", br.branches.some((b) => b.name === MAIN && !b.remote && b.upstream === "origin/main") && br.branches.some((b) => b.name === "origin/main" && b.remote), JSON.stringify(br));
-  fakeGh();
+  const made = fakeGh();
   fs.writeFileSync(path.join(cwd, "b.txt"), "b\n");
   await gitCommit(cwd, { message: "加 b" });
-  const pr = await gitPr(cwd, { title: "加 b", body: "说明" });
+  await changes(cwd);
+  const info = await gitPrInfo(cwd);
+  check("git/prinfo: 基分支与提交, 还没有 PR", info.branch === FEAT && info.base === "origin/main" && info.commits.length === 1 && info.commits[0].subject === "加 b" && info.gh && info.pr === null, JSON.stringify(info));
+  const pr = await gitPr(cwd, { title: "加 b", body: "说明", base: "origin/main", draft: true });
   check("git/pr: 没上游先推再建", pr.url === PR_URL && !pr.existing && (await gitStatus(cwd)).upstream === `origin/${FEAT}`, JSON.stringify(pr));
+  check("git/pr: 基分支去掉 origin/, 草稿", made().includes("--base main") && made().includes("--draft"), made());
+  const after = await gitPrInfo(cwd);
+  check("git/prinfo: 建好后带 PR 状态", after.pr?.number === 7 && after.pr.state === "OPEN" && after.pr.draft === true && after.pr.url === PR_URL, JSON.stringify(after.pr));
   await gitCheckout(cwd, { branch: MAIN });
   check("git/checkout 切回", (await gitBranches(cwd)).current === MAIN);
   process.env.AIOA_EDITOR = "true";
@@ -85,6 +94,29 @@ async function git() {
   await handleHx({ sess: () => ({ info: { cwd } }) }, { push: (f) => out.push(f) }, { id: 3, m: "git/branches", p: { sid: "s" } });
   check("hx git/branches", out[0]?.t === "hx_res" && out[0].ok && out[0].r.current === MAIN, JSON.stringify(out[0]));
   return cwd;
+}
+
+// 改动面板范围: 未提交 (含未跟踪, 可忽略空白), 本分支相对基分支 (含未提交)
+async function changes(cwd) {
+  fs.writeFileSync(path.join(cwd, "a.txt"), "one\n  two\n");
+  fs.writeFileSync(path.join(cwd, "new.txt"), "n\n");
+  const un = await gitChanges(cwd, { scope: "unstaged" });
+  check("git/changes 未提交: 改动加未跟踪", un.scope === "unstaged" && un.diff.includes("diff --git a/a.txt") && un.diff.includes("new file mode") && un.diff.includes("+n") && !un.diff.includes("b.txt"), un.diff);
+  const ws = await gitChanges(cwd, { scope: "unstaged", ignoreWhitespace: true });
+  check("git/changes 忽略空白", !ws.diff.includes("a.txt") && ws.diff.includes("new.txt"), ws.diff);
+  const br = await gitChanges(cwd, { scope: "branch" });
+  check("git/changes 本分支: 含已提交的 b 与未提交的", br.base === "origin/main" && br.diff.includes("b/b.txt") && br.diff.includes("b/a.txt") && br.diff.includes("new.txt"), JSON.stringify(br).slice(0, 400));
+  check("git/changes 非法基分支拒绝", (await rejects(gitChanges(cwd, { scope: "branch", base: "-x" }))).includes("分支名不对"));
+  const out = [];
+  await handleHx({ sess: () => ({ info: { cwd } }) }, { push: (f) => out.push(f) }, { id: 4, m: "git/changes", p: { sid: "s", scope: "unstaged" } });
+  check("hx git/changes", out[0]?.ok && out[0].r.diff.includes("new.txt"), JSON.stringify(out[0]).slice(0, 200));
+  fs.writeFileSync(path.join(cwd, "a.txt"), "one\ntwo\n");
+  fs.rmSync(path.join(cwd, "new.txt"));
+  // 还没有提交的新仓库也能看未提交
+  const fresh = tmp("agui-fresh-");
+  execFileSync("git", ["init", "-q", "-b", MAIN], { cwd: fresh, stdio: "ignore" });
+  fs.writeFileSync(path.join(fresh, "x.txt"), "x\n");
+  check("git/changes 无提交的仓库", (await gitChanges(fresh, { scope: "branch" })).diff.includes("+x"));
 }
 
 async function term(cwd) {

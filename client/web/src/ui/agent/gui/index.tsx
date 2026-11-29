@@ -6,6 +6,7 @@ import { agPrefs, key as prefKey, useAgPrefs } from "../../../agentgui/prefs";
 import { Emitter } from "../../../core/emitter";
 import { ShortcutsDialog } from "./Keys";
 import { Palette } from "./Palette";
+import { FileFinder } from "./FileFinder";
 import { BP_RIGHT_DOCK, STORAGE_AG_HOST, STORAGE_AG_RIGHT } from "../../../agentgui/constants";
 import { conn, knownConn, startConns } from "../../../agentgui/conns";
 import { useAgHub, useConn, useConnsVersion, useInbox, usePairs } from "../../../agentgui/hooks";
@@ -21,6 +22,7 @@ import { GUIDE, guiLink, guiMode, INBOX, SETTINGS, sessionLink, USAGE } from "./
 import { RightPane } from "./RightPane";
 import { SessionView } from "./Session";
 import { SettingsPage } from "./Settings";
+import { useAppearance } from "./settings/hooks";
 import { UsagePage } from "./Usage";
 import { Sidebar } from "./Sidebar";
 import { HostPicker, TopSlot, useOwnTopBar } from "./TopSlot";
@@ -92,8 +94,10 @@ function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "
   const prefs = useAgPrefs();
   const [palette, setPalette] = useState(false);
   const [keys, setKeys] = useState(false);
+  const [finder, setFinder] = useState(false);
   const [cmd] = useState(() => new Emitter<Command>());
   useTurnNotify(sessionLink);
+  useAppearance();
   const hub = useAgHub();
   const [picked, setPicked] = useState(() => localStorage.getItem(STORAGE_AG_HOST) ?? "");
   const fallback = allPairs()[0]?.host ?? hub.hosts[0]?.subject ?? "";
@@ -161,14 +165,20 @@ function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "
         return ctx.toggleSidebar();
       case "chat.new":
         return void (location.hash = guiLink());
+      case "usage.open":
+        return void (location.hash = guiLink(USAGE));
+      // 会话里是会话内查找 (Session 收), 别处仍开命令面板搜会话
       case "chat.find":
-        return setPalette(true);
+        return page === "session" && sid ? cmd.emit(k) : setPalette(true);
       case "rightPanel.toggle":
         return toggleRight();
       case "diff.toggle":
         return showRight && rightTab === "changes" ? toggleRight() : ctx.openRight("changes");
+      // 文件模糊搜索 (对齐 t3code 的 mod+p 文件选择器), 回车仍在右栏文件页打开
+      case "projectSearch.toggle":
+        return ctx.openRight("search");
       case "filePicker.toggle":
-        return ctx.openRight("files");
+        return sid && setFinder((v) => !v);
       case "thread.previous":
       case "thread.next":
         return order.length > 0 && go(order[(at + (k === "thread.next" ? 1 : order.length - 1) + order.length) % order.length]);
@@ -229,6 +239,7 @@ function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "
       </div>
       {palette && <Palette open={palette} onOpenChange={setPalette} inSession={page === "session"} run={run} onHost={onHost} />}
       <ShortcutsDialog open={keys} onOpenChange={setKeys} />
+      {finder && sid && <FileFinder open={finder} onOpenChange={setFinder} />}
     </Ctx.Provider>
   );
 }
@@ -246,6 +257,8 @@ function useCommandKeys(inSession: boolean, run: React.MutableRefObject<(c: Comm
       const editable = Boolean(t && (t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA"));
       // 焦点在终端 (xterm) 里: 带 !terminalFocus 的键不认领, 留给终端 (xterm 处理后自己拦下, 外壳的 Ctrl+K 也收不到)
       const terminalFocus = Boolean(t?.closest?.(".xterm"));
+      // 设置 -> 键位 正在录新组合, 不认领
+      if (t?.closest?.("[data-key-capture]")) return;
       const c = matchCommand(e, { inSession, terminalFocus, editableFocus: editable && !terminalFocus, composerFocus: t?.getAttribute("aria-label") === "消息" });
       if (!c) return;
       e.preventDefault();

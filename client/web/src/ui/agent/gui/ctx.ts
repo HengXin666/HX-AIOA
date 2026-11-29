@@ -3,7 +3,7 @@ import type { HostConn } from "../../../agentgui/conn";
 import type { Emitter } from "../../../core/emitter";
 import type { Command } from "../../../agentgui/keybindings";
 
-export type RightTab = "changes" | "files" | "plan";
+export type RightTab = "changes" | "files" | "search" | "plan";
 // 工作台里各块共用: 当前主机与会话, 在右栏打开某个文件, 往输入框插字
 export type GuiCtx = {
   host: string;

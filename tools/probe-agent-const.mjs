@@ -36,6 +36,10 @@ export const STDERR_TAIL = 4096;
 export const TERM_OUTPUT_MAX = 1024 * 1024;
 export const TERM_KEEP = 50;
 export const WS_MAX_MSG = 8 * 1024 * 1024;
+// 排队消息 (#193): 条数, 单条与整个队列的 JSON 大小上限 (队列整个随 queue 帧下发)
+export const QUEUE_MAX = 50;
+export const QUEUE_BYTES_MAX = 2 * 1024 * 1024;
+export const QUEUE_TOTAL_MAX = 6 * 1024 * 1024;
 export const WS_PING_MS = 30_000;
 export const WS_DEAD_MS = 75_000;
 export const DEFLATE_MIN = 512;

@@ -29,6 +29,7 @@ import { useWide } from "./layout";
 import { TopSlot } from "./TopSlot";
 import { LoginCard } from "./Login";
 import { ApproveOnly, basename, guiLink, INBOX, ReconnectBar } from "./parts";
+import { FindBar } from "./Find";
 import { Timeline, VIEWS } from "./Timeline";
 
 type Tab = "chat" | "trajectory" | "context";
@@ -64,7 +65,10 @@ export function SessionView({ right, toggleRight, draft }: Props) {
   const prefs = useAgPrefs();
   const [shown, setShown] = useState(PAGE_TURNS);
   // 运行中发的消息排在这里 (按会话存本机, 刷新不丢), 输入框上方可见, 可删, 可编辑, 可插话
-  const [queue, setQueue] = useQueue(host, sid);
+  const [queue, setQueue, probeSends] = useQueue(host, sid);
+  // 会话内查找 (mod+f): focusId 每按一次加一, 已打开时重新聚焦并全选
+  const [find, setFind] = useState(0);
+  const findRoot = useRef<HTMLDivElement>(null);
 
   const info = c.sessions.find((x) => x.id === sid);
   // 会话已报错 / 结束而这一轮的回包没到时, 按会话状态结束这一轮 (不再一直工作中)
@@ -112,6 +116,10 @@ export function SessionView({ right, toggleRight, draft }: Props) {
     () =>
       cmd.on((k) => {
         if (k === "modelPicker.toggle") setTab("chat");
+        else if (k === "chat.find") {
+          setTab("chat");
+          setFind((n) => n + 1);
+        }
         else if (k === "terminal.toggle") setTerm((v) => !v);
         else if (k === "queue.steer" && queueRef.current.length) steerRef.current(0);
         else if (k === "queue.edit" && queueRef.current.length) editRef.current(queueRef.current.length - 1);
@@ -121,7 +129,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
 
   // 排队的话在这一轮结束后逐条发
   useEffect(() => {
-    if (running || queue.length === 0 || !ready) return;
+    if (running || queue.length === 0 || !ready || probeSends) return;
     push(queue[0] as ContentBlock[]);
     setQueue((q) => q.slice(1));
   }, [running, ready, c.c, sid, queue.length]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -189,6 +197,10 @@ export function SessionView({ right, toggleRight, draft }: Props) {
   const login = c.login && (c.login.sid === sid || (!c.login.sid && (!c.login.instance || c.login.instance === info?.instance))) ? c.login : null;
   const inst = c.instances.find((i) => i.id === (login?.instance || info?.instance));
   const toContext = () => setTab("context");
+  const closeFind = () => {
+    setFind(0);
+    findRoot.current?.querySelector<HTMLTextAreaElement>('textarea[aria-label]')?.focus();
+  };
 
   const footer = (
     <div className={c.stale ? "opacity-80" : undefined}>
@@ -242,7 +254,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
   );
 
   return (
-    <AgentProvider toolViews={VIEWS} actions={actions} cwd={info?.cwd} messages={messages} agents={agents.order.length ? agents : undefined} openAgentId={openAgent} onOpenAgent={setOpenAgent} display={prefs.display}>
+    <AgentProvider toolViews={VIEWS} actions={actions} cwd={info?.cwd} messages={messages} agents={agents.order.length ? agents : undefined} openAgentId={openAgent} onOpenAgent={setOpenAgent} display={prefs.display} mode={prefs.toolMode}>
       <div className="flex min-h-0 min-w-0 flex-1">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <TopSlot>
@@ -299,7 +311,10 @@ export function SessionView({ right, toggleRight, draft }: Props) {
             {meter}
           </div>
         ) : (
-          <Timeline messages={messages} loaded={s.loaded} canOlder={start > 0 || s.more} loadingOlder={s.loadingOlder} onOlder={older} onRetry={retry} footer={footer} />
+          <div ref={findRoot} className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+            <Timeline messages={messages} running={running} loaded={s.loaded} canOlder={start > 0 || s.more} loadingOlder={s.loadingOlder} onOlder={older} onRetry={retry} footer={footer} />
+            <FindBar root={findRoot} open={find > 0} focusId={find} partial={start > 0 || s.more} onClose={closeFind} />
+          </div>
         )}
         <TerminalDrawer key={`${host}/${sid}`} host={host} sid={sid} open={term} onClose={() => setTerm(false)} />
       </div>
