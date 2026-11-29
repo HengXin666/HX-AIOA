@@ -173,3 +173,24 @@
 ### 用户要做的
 - 网页部署后在会话里直接发就会自动恢复, 不用做什么。想让恢复保留会话选过的模型, 并去掉 Codex 恢复时的警告串行, 重装探针: `curl -fsSL -A hx-aioa-agent/1 https://aioa.woa.qzz.io/install.sh | sh -s -- --agent --shell`。
 - 主机上 Codex 的缺省模型 (woa) 依赖 127.0.0.1:15721 的代理, 重启后没起来; 起代理或在模型菜单里换一个可用模型。
+
+## 第七轮 C (2026-11-29): Agent 客户端品牌图标, 回合失败后不再一直 "工作中"
+
+### 品牌图标 (455d959)
+- `client/web/src/agentgui/brands.ts`: Simple Icons 16.39 (CC0-1.0; GitHub Copilot 标注 MIT) 的 Claude Code, Codex, Gemini CLI, GitHub Copilot, Qwen Code, DeepSeek, Mistral Vibe; 按实例 id / 种类 / 名字 / 命令 / 参数认品牌 (DSH = DeepSeek), 认不出返回 null。
+- `client/web/src/ui/agent/gui/ClientIcon.tsx`: 认得出用品牌标志 (有品牌色用品牌色, 黑白标志用 currentColor), 认不出用 lucide `Bot`。用在模型菜单分组头, 左栏会话行, 会话顶栏, 新会话, 设置实例, 命令面板, 审批; 删掉 `AgentGlyph`。dev 模拟探针加了一个 "自建 ACP" 实例看兜底。
+- HX-UI 没有品牌图标集, 已开 issue (见下)。自测 `brands.check.ts` 9 项。
+- 截图: [模型菜单 + 左栏 1440 亮 (真机)](shots/r7-icons-menu-1440l.png), [1440 暗 (真机)](shots/r7-icons-menu-1440d.png), [手机左栏 390 暗 (真机)](shots/r7-icons-sidebar-390d.png), [通用兜底 (模拟探针 "自建 ACP")](shots/r7-icons-generic-1440d.png)。
+
+### 回合失败 (90b1fe9)
+- 现象: 回合失败 (DSH 余额不足 `Internal error: turn failed: Insufficient Balance`, 会话 state `error`) 后会话页还显示 "工作中"。
+- 查证: 真机 DSH 的日志里 prompt 的 JSON-RPC 错误回包是有的, 归约器按回包能结束这一轮; 但只要这一轮的回包没到 (探针重启 / 进程被杀时 onExit 没跑, 断线丢帧, 历史窗口里只有 prompt), 轮就一直 `running`, 而会话页的 "工作中" 只看轮, 不看探针已经报的会话状态, 错误也只在时间线里一条红字, 没有重试入口。
+- 修复 `client/web/src/agentgui/turn.ts`: `turnRunning` 在会话被探针记为 `error` / `closed` 且晚于这一轮开始时判这一轮结束; `settle` 给时间线补上结束与会话的 err (不重复已有错误项); `turnError` 给出失败原因 (额度类单独标题 "额度不足, 这一轮没有完成", 去掉 `usage_limit:` 前缀; 未登录交给登录卡)。会话页输入框上方用 HX-UI `Alert` (destructive) + `AlertAction` 的 "重试", 重试走恢复后发送 (`resume.ts`)。
+- 自测 `client/web/src/agentgui/turn.check.ts` 19 项 (含真实余额不足日志回放, 回包丢失 + 会话 error / closed, 旧 error 不结束新一轮, 未登录不报)。
+- 真机 (vite dev + `tools/dev-agent-real.mjs`, playwright): 新建 DSH 会话发 "用一句话回答: 1+1=?", 0.5 秒失败, 输入框上方出现 "额度不足, 这一轮没有完成" + 原文 + (-32603) + 重试, 没有 "工作中", 页面无报错。截图: [失败状态 1440 暗](shots/r7-error-1440d.png)。
+
+### 验证
+- `npm run typecheck` 0; `(cd server && npm test)` tests 344 pass 344 fail 0; `(cd cli && npm test)` tests 23 pass 23 fail 0; `node tools/e2e-agent-gui.mjs` 80 通过 0 失败; `node tools/e2e-agent-gui-git.mjs` 20 通过 0 失败; `BASE=origin/main npm run check:plugins` 0; `npm run build -w client/web` 通过; turn.check 19, brands.check 9, reduce.check 20, resume.check 5, tree.check 15 全过。
+
+### 用户要做的
+- 图标与失败状态是网页改动, 部署后生效。恢复沿用模型等探针侧改动要重装探针: `curl -fsSL -A hx-aioa-agent/1 https://aioa.woa.qzz.io/install.sh | sh -s -- --agent --shell`。
