@@ -45,11 +45,20 @@ export const CREATE_SLOW_MS = 5_000;
 export const CREATE_TIMEOUT_MS = 5 * 60_000;
 export const ID_HEX = 16;
 
-export const ROUTE_LABEL: Record<string, string> = { local: "本机", lan: "局域网", tunnel: "隧道", relay: "中继" };
+export const ROUTE_LABEL: Record<string, string> = { local: "本机", lan: "局域网", tunnel: "内网穿透", relay: "中继" };
+// 连接状态面板: 四种连法的全名与一句说明 (三条直连按 ROUTE_ORDER 试, 都不通时经 Hub 中继)
+export const ROUTE_KIND_NAME: Record<string, string> = { local: "本机直连 (localhost)", lan: "局域网直连", tunnel: "内网穿透直连" };
+export const ROUTE_KIND_HINT: Record<string, string> = {
+  local: "在跑探针的那台电脑上打开本页时用",
+  lan: "同一局域网的设备, https 页面要配 https 地址",
+  tunnel: "在探针设置里填隧道地址后, 任何网络都能直连",
+};
+export const TXT_RELAY_NAME = "经 Hub 中继";
+export const TXT_RELAY_HINT = "直连都不通时走 Hub: 只能看会话列表和审批, 不能发消息";
 export const ROUTE_ORDER = ["local", "lan", "tunnel"] as const;
 
-export const TXT_NO_ROUTE = "需要在这台主机上或同一局域网打开, 隧道下一期";
-export const TXT_APPROVE_ONLY = "此设备只能用审批模式 (局域网直连需隧道或 https, 本期未做)";
+export const TXT_NO_ROUTE = "这台设备没有能用的直连: 在主机本机或同一局域网打开, 或给探针配内网穿透地址";
+export const TXT_APPROVE_ONLY = "直连不通, 现在经 Hub 中继, 只能审批; 点顶栏的连接状态看原因";
 export const TXT_ROUTE_LOCAL_OFF = "不是这台主机本机, 本机地址用不了";
 export const TXT_ROUTE_MIXED = "https 页面不能连 ws:// 局域网地址";
 export const TXT_CREATE_SLOW = "首次启动正在下载适配器, 最长可能几分钟";

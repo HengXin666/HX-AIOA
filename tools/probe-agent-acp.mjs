@@ -1,7 +1,8 @@
 // ACP 客户端的进程层: stdio 上的 JSON-RPC (每行一条), 以及 Agent 发来的 fs/* 与 terminal/* 请求
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { JSONRPC, STDERR_TAIL, KILL_GRACE_MS, TERM_OUTPUT_MAX, TERM_KEEP, DIR_IN, DIR_OUT } from "./probe-agent-const.mjs";
 
@@ -11,10 +12,35 @@ const SIGKILL = "SIGKILL";
 
 export const RPC_ERR = { notFound: -32601, invalid: -32602, internal: -32603 };
 
-// 子进程环境: 去掉探针自己的凭据
-export function childEnv(extra) {
+// 探针跑在 systemd / launchd 下时 PATH 很短, "#!/usr/bin/env bun" 这类 CLI (OMP) 会起不来: 补上登录 shell 的 PATH 与常见用户目录 (t3code 同样同步 shell 环境)
+const USER_BINS = [".local/bin", ".bun/bin", ".cargo/bin", ".npm-global/bin", ".deno/bin", ".volta/bin", "go/bin"];
+const SHELL_PATH_TIMEOUT_MS = 5000;
+let shellPath;
+function loginShellPath() {
+  if (shellPath !== undefined) return shellPath;
+  shellPath = "";
+  if (process.platform === "win32") return shellPath;
+  try {
+    const sh = os.userInfo().shell || "/bin/sh";
+    const out = execFileSync(sh, ["-ilc", 'printf "\\n%s" "$PATH"'], { encoding: "utf8", timeout: SHELL_PATH_TIMEOUT_MS, stdio: ["ignore", "pipe", "ignore"] });
+    shellPath = out.split("\n").pop()?.trim() ?? "";
+  } catch {
+    shellPath = "";
+  }
+  return shellPath;
+}
+
+export function fullPath(cur, cmd) {
+  const home = os.homedir();
+  const parts = [...(cmd && path.isAbsolute(cmd) ? [path.dirname(cmd)] : []), ...String(cur ?? "").split(path.delimiter), ...loginShellPath().split(path.delimiter), ...USER_BINS.map((d) => path.join(home, d))];
+  return [...new Set(parts.filter(Boolean))].join(path.delimiter);
+}
+
+// 子进程环境: 去掉探针自己的凭据, PATH 补全
+export function childEnv(extra, cmd) {
   const env = { ...process.env, ...(extra ?? {}) };
   delete env.AIOA_TOKEN;
+  env.PATH = fullPath(env.PATH, cmd);
   return env;
 }
 
@@ -35,7 +61,7 @@ export class AcpProc extends EventEmitter {
     this.n = 0;
     this.stderr = "";
     this.exited = false;
-    this.child = spawn(cmd, args ?? [], { cwd, env: childEnv(env), stdio: [PIPE, PIPE, PIPE], detached: true });
+    this.child = spawn(cmd, args ?? [], { cwd, env: childEnv(env, cmd), stdio: [PIPE, PIPE, PIPE], detached: true });
     let line = "";
     this.child.stdout.setEncoding(UTF8);
     this.child.stdout.on("data", (d) => {

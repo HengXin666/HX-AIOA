@@ -4,17 +4,17 @@ import { FolderGit2, FolderOpen, RefreshCw, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { BP_MID } from "../../../core/constants";
-import { CREATE_SLOW_MS, CREATE_TIMEOUT_MS, TXT_CREATE_SLOW, TXT_NO_ROUTE, TXT_UNPAIRED } from "../../../agentgui/constants";
+import { CREATE_SLOW_MS, CREATE_TIMEOUT_MS, modeZh, TXT_CREATE_SLOW, TXT_MODE, TXT_NO_ROUTE, TXT_UNPAIRED } from "../../../agentgui/constants";
 import { useAgHub, useConn } from "../../../agentgui/hooks";
 import { modePicker } from "../../../agentgui/options";
-import { prefetchOpts, useAgentOpts, useOptsVersion } from "../../../agentgui/opts";
+import { prefetchOpts, reloadOpts, useAgentOpts, useOptsVersion } from "../../../agentgui/opts";
 import { EMPTY_VIEW } from "../../../agentgui/reduce";
 import { placeNewSession } from "../../../agentgui/tree";
 import { ClientIcon } from "./ClientIcon";
 import type { SessionInfo } from "../../../agentgui/types";
 import { DirPicker } from "./DirPicker";
 import { ModelPicker } from "./ModelPicker";
-import { clientsOf, DEFAULT_MODEL, isEffort, modelOpts, STORAGE_NEW_INSTANCE } from "./ModelPanel";
+import { clientsOf, DEFAULT_MODEL, isEffort, modelOpts, STORAGE_NEW_INSTANCE, STORAGE_NEW_PICK } from "./ModelPanel";
 import { GuideCard, useGuide } from "./Guide";
 import { useWide } from "./layout";
 import { LoginCard } from "./Login";
@@ -25,6 +25,16 @@ const TITLE_MAX = 40;
 const RECENT_DIRS = 6;
 const BROWSE = "\u0000browse";
 const OLD_PROBE_RE = /未知方法/;
+type Pick = { model?: string; effort?: string; mode?: string };
+// 从会话里的模型选择器跳过来时带着的选择
+function initialPicks(): Record<string, Pick> {
+  try {
+    const v = JSON.parse(localStorage.getItem(STORAGE_NEW_PICK) ?? "null") as AgentModelSelection | null;
+    return v?.client ? { [v.client]: { model: v.model === DEFAULT_MODEL ? "" : v.model, ...(v.effort ? { effort: v.effort } : {}) } } : {};
+  } catch {
+    return {};
+  }
+}
 
 // 新会话页: 居中欢迎 + 吸底输入框; 框里 模型 · 强度 (按实例分组) 与权限模式, 框下项目目录 (主机在顶栏). 选项都来自 Agent 公布的配置
 export function NewSession({ host }: { host: string }) {
@@ -33,9 +43,8 @@ export function NewSession({ host }: { host: string }) {
   const [dirs, setDirs] = useState<string[]>([]);
   const [browse, setBrowse] = useState(false);
   const [instance, setInstance] = useState(() => localStorage.getItem(STORAGE_NEW_INSTANCE) ?? "");
-  const [model, setModel] = useState("");
-  const [effort, setEffort] = useState("");
-  const [mode, setMode] = useState("");
+  // 每个 Agent 各记一份选择: 换到别的 Agent 再换回来不丢, 选了别的 Agent 的模型也不会被它的默认值冲掉
+  const [picks, setPicks] = useState<Record<string, Pick>>(initialPicks);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [slow, setSlow] = useState(false);
@@ -53,6 +62,7 @@ export function NewSession({ host }: { host: string }) {
   useEffect(() => {
     localStorage.removeItem(STORAGE_NEW_CWD);
     localStorage.removeItem(STORAGE_NEW_INSTANCE);
+    localStorage.removeItem(STORAGE_NEW_PICK);
   }, []);
   useEffect(() => {
     if (!ready) return;
@@ -64,12 +74,16 @@ export function NewSession({ host }: { host: string }) {
       })
       .catch(() => undefined);
   }, [ready, c.c]);
+  // 进页面就把各 Agent 的模型都读来, 打开选择器时已经齐了; 读不到的原因挂在对应 Agent 上
   useEffect(() => {
-    setModel(inst?.model ?? "");
-    setMode(inst?.mode ?? "");
-    setEffort("");
-  }, [inst?.id, inst?.model, inst?.mode]);
+    if (ready) prefetchOpts(c.c, host, c.instances.map((i) => i.id));
+  }, [ready, c.c, host, c.instances]);
 
+  const mine = (inst && picks[inst.id]) || {};
+  const model = mine.model ?? (inst?.model || "");
+  const effort = mine.effort ?? "";
+  const mode = mine.mode ?? (inst?.mode || "");
+  const setPick = (id: string, p: Pick) => setPicks((all) => ({ ...all, [id]: { ...all[id], ...p } }));
   const curModel = model || mo.model?.current || DEFAULT_MODEL;
   const curEffort = effort || mo.thought?.current || "";
   const curMode = mode || mp?.current || "";
@@ -110,20 +124,31 @@ export function NewSession({ host }: { host: string }) {
   const project = here ? basename(here) : "";
   const recent = [...(here && !dirs.includes(here) ? [here] : []), ...dirs.slice(0, RECENT_DIRS)].map((d) => ({ value: d, label: basename(d), description: d, icon: <FolderGit2 /> }));
   const dirOptions = [...recent, { value: BROWSE, label: "浏览其他目录…", description: "逐层选, 或直接输入路径", icon: <FolderOpen /> }];
-  const clients = clientsOf(host, c.instances, inst?.id ?? "", mo.models, (i) => i.cmd);
+  const clients = clientsOf(host, c.instances, inst?.id ?? "", opts.info ? mo.models : null, (i) => i.cmd);
   const selection: AgentModelSelection = { client: inst?.id ?? "", model: curModel, effort: isEffort(curEffort) ? curEffort : undefined };
   const pickModel = (v: AgentModelSelection) => {
-    if (v.client !== inst?.id) {
-      setInstance(v.client);
-      setModel(v.model === DEFAULT_MODEL ? "" : v.model);
-      return;
-    }
-    if (v.model !== curModel) setModel(v.model);
-    if (v.effort && v.effort !== curEffort) setEffort(v.effort);
+    setPick(v.client, { model: v.model === DEFAULT_MODEL ? "" : v.model, ...(v.effort ? { effort: v.effort } : {}) });
+    if (v.client !== inst?.id) setInstance(v.client);
   };
   const oldProbe = OLD_PROBE_RE.test(opts.err);
 
-  const modeSelect = mp && mp.choices.length > 0 && <ComposerSelect label={mp.name || "权限模式"} options={mp.choices.map((x) => ({ value: x.value, label: x.name, description: x.description, icon: <ShieldCheck /> }))} value={curMode} onValueChange={setMode} />;
+  // 权限模式与会话页同一套中文名; 还在读时也占着位置 (不让输入框的工具条跳动), 读不到时说原因
+  const modeSelect =
+    mp && mp.choices.length > 0 ? (
+      <ComposerSelect
+        label={!mp.name || /^mode$/i.test(mp.name) ? TXT_MODE : mp.name}
+        options={mp.choices.map((x) => ({ value: x.value, label: modeZh(x.value, x.name)?.name ?? x.name, description: modeZh(x.value, x.name)?.description ?? x.description, icon: <ShieldCheck /> }))}
+        value={curMode}
+        onValueChange={(v) => inst && setPick(inst.id, { mode: v })}
+      />
+    ) : (
+      c.instances.length > 0 && (
+        <Button size="xs" variant="ghost" disabled className="text-muted-foreground" title={opts.err || undefined}>
+          <ShieldCheck />
+          {opts.loading || !opts.err ? "读取权限模式…" : "读不到权限模式"}
+        </Button>
+      )
+    );
   const modelMenu =
     c.instances.length > 0 &&
     (opts.loading && !opts.info ? (
@@ -131,7 +156,7 @@ export function NewSession({ host }: { host: string }) {
         读取 Agent 的模型
       </Button>
     ) : (
-      <ModelPicker host={host} clients={clients} value={selection} onValueChange={pickModel} sheet={narrow} onOpen={() => prefetchOpts(c.c, host, c.instances.map((i) => i.id))} />
+      <ModelPicker host={host} clients={clients} value={selection} onValueChange={pickModel} sheet={narrow} onOpen={() => prefetchOpts(c.c, host, c.instances.map((i) => i.id))} onRetry={(i) => void reloadOpts(c.c, host, i)} />
     ));
   const optsNote = oldProbe ? (
     <span className="px-1.5 text-xs text-muted-foreground" title={opts.err}>

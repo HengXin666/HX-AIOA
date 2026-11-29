@@ -194,3 +194,26 @@
 
 ### 用户要做的
 - 图标与失败状态是网页改动, 部署后生效。恢复沿用模型等探针侧改动要重装探针: `curl -fsSL -A hx-aioa-agent/1 https://aioa.woa.qzz.io/install.sh | sh -s -- --agent --shell`。
+
+## 第八轮 (R8): 模型读全, 切换不回默认, 强度拖动轨道, 权限模式中文, 全局连接状态
+
+主人真机反馈 (2026-11-29 21:25): OMP 模型一个都读不出; 选了 Agent 再点模型跳回默认推荐; 没输入时选不了权限模式且是英文; 状态不同步, 看不出走的哪种连接; 强度拖动丢了, 变成 "WiFi 信号柱"。
+
+### 根因
+- OMP: `~/.local/bin/omp` 是 `#!/usr/bin/env bun` 脚本, 探针以 systemd 服务运行时 PATH 不含 `~/.local/bin`, 子进程报 `env: 'bun': No such file or directory`; 网页预读失败又被静默吞掉, 只剩一个假的 "默认模型"。在 `env -i PATH=/usr/bin:/bin` 下复现, 修后 `omp --version` 正常。
+- 跳回默认: 新会话页换 Agent 时先 `setInstance` 再 `setModel`, 随后 "实例变了就重置为实例默认模型" 的 effect 把刚选的模型冲掉; 会话里选别的 Agent 的模型去新会话页时选择没带过去。选择器打开时又优先停在 "收藏与最近"。
+- 权限模式: 新会话页没用会话页的 `MODE_ZH` 中文表; Agent 选项没读到时整个控件不出现。
+- 强度: 电脑端右侧一列是 EffortBadge 单选 (信号柱), HX-UI 的 EffortTrack 拖动轨道只在手机弹层里用。
+
+### 改动
+- 探针 `tools/probe-agent-acp.mjs`: 子进程 PATH 补登录 shell 的 PATH、命令所在目录与常见用户 bin 目录 (重装探针生效)。
+- `agentgui/opts.ts`: 每个实例记读取状态与失败原因, 进新会话页预读全部实例, `reloadOpts` 重试。
+- `ModelPicker.tsx`: 打开停在当前 Agent; 读不到模型的 Agent 不再禁用, 点进去显示原因和重试; 底部换成 EffortTrack 拖动轨道 (档位越高越亮, 流光越快), 触发器只留档名色彩不画柱。
+- `NewSession.tsx`: 每个 Agent 各记一份 模型 / 强度 / 权限 选择; 会话里跨 Agent 选模型带到新会话页; 权限模式中文, 读取中占位。
+- `reduce.ts`: 会话中途换模型 / 强度 / 权限模式, 时间线记一条 "已切换模型: X" (回放也有)。
+- `ConnStatus.tsx`: 顶栏连接徽标可点开: 本机 / 局域网 / 内网穿透 / Hub 中继四种连法逐条状态与原因, Hub 是否在线, 各 Agent 模型数与读取失败原因, 重连。外壳顶栏不再另画一份 Hub 状态。
+
+### 验证
+- `npm run typecheck` 0; `npm test` 通过; `BASE=origin/main npm run check:plugins` 0; `npm run build -w client/web` 通过; `agentgui/*.check.ts` 6 个全过 (reduce 新增 3 项切换记录)。
+- 截图 (1600x1000 暗色, `?agmock`, 模拟探针新增 `agent/options`, 自建 ACP 模拟 bun 缺失): `shots/r8-picker-1600d.png` (强度轨道), `r8-picker2-1600d.png` (选 Codex 模型后再开停在 Codex, 权限显示 "只读"), `r8-broken-1600d.png` (读不到模型的原因与重试), `r8-conn-1600d.png` (连接面板)。
+- 未在真机复测 OMP: 需要重装探针。

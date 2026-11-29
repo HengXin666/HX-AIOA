@@ -353,7 +353,7 @@ export function TopBar({
   const state = useLinkState();
   const online = state === "online";
   const label = NAV.find((n) => n.area === area)?.label;
-  // 栏可接管: 内容 portal 进槽, 搜索换成栏自己的面板, 自带连接状态时不再重复显示 Hub 状态
+  // 栏可接管: 内容 portal 进槽, 搜索换成栏自己的面板; 自带连接状态 (Agent 栏的连接面板含 Hub 一行) 时这里不再显示 Hub 状态
   const own = useTopBar();
   const slot = useCallback(
     (el: HTMLDivElement | null) => topBar.set({ node: el }),
@@ -367,7 +367,7 @@ export function TopBar({
         className="mr-1 data-[orientation=vertical]:h-4"
       />
       <h1 className="text-sm font-medium">{label}</h1>
-      {!(own.ownStatus && online) && (
+      {!own.ownStatus && (
         <span
           className={`ml-2 flex items-center gap-1.5 text-xs ${online ? "text-muted-foreground" : "text-destructive"}`}
         >

@@ -2,7 +2,7 @@ import { EFFORT_ORDER, type AgentClientOption, type AgentModelOption, type Agent
 import { useMemo } from "react";
 import { toast } from "sonner";
 import { useConn } from "../../../agentgui/hooks";
-import { cachedOpts, prefetchOpts, useOptsVersion } from "../../../agentgui/opts";
+import { cachedOpts, optsState, prefetchOpts, reloadOpts, useOptsVersion } from "../../../agentgui/opts";
 import { modelPicker, nameOf, pick, thoughtPicker, type Picker } from "../../../agentgui/options";
 import { EMPTY_VIEW, type View } from "../../../agentgui/reduce";
 import type { Instance, SessionInfo } from "../../../agentgui/types";
@@ -12,6 +12,8 @@ import { ModelPicker } from "./ModelPicker";
 import { guiLink } from "./parts";
 
 export const STORAGE_NEW_INSTANCE = "aioa.ag.newInstance";
+// 会话里选了别的 Agent 的模型: 带着这个选择去新会话页, 不让它回到那个 Agent 的默认模型
+export const STORAGE_NEW_PICK = "aioa.ag.newPick";
 export const DEFAULT_MODEL = "default";
 const DEFAULT_NAME = "默认模型";
 const KNOWN = new Set<string>(EFFORT_ORDER);
@@ -28,18 +30,19 @@ export function modelOpts(view: View, info?: SessionInfo): ModelOpts {
   return { model, thought, models };
 }
 
-// 客户端 = Agent 实例: 当前实例用 own, 其余用探针缓存过的选项 (没有就 "默认模型")
-export function clientsOf(host: string, instances: Instance[], cur: string, own: AgentModelOption[], note: (i: Instance) => string): AgentClientOption[] {
-  return instances.map((i) => ({
-    id: i.id,
-    name: i.name,
-    icon: <ClientIcon of={i} />,
-    description: note(i),
-    models: i.id === cur ? own : (() => {
-      const o = cachedOpts(host, i.id);
-      return o ? modelOpts(EMPTY_VIEW, o).models : [{ id: i.model || DEFAULT_MODEL, name: i.model || DEFAULT_NAME }];
-    })(),
-  }));
+// 客户端 = Agent 实例: 有 own (会话里 Agent 刚公布的) 用 own, 否则用探针缓存过的选项;
+// 还在读就显示 "正在读取", 读不到就把原因挂在这个 Agent 上 (不再假装只有一个 "默认模型")
+const TXT_LOADING_MODELS = "正在读取模型…";
+export function clientsOf(host: string, instances: Instance[], cur: string, own: AgentModelOption[] | null, note: (i: Instance) => string): AgentClientOption[] {
+  return instances.map((i) => {
+    const base = { id: i.id, name: i.name, icon: <ClientIcon of={i} />, description: note(i) };
+    if (i.id === cur && own) return { ...base, models: own };
+    const o = cachedOpts(host, i.id);
+    if (o) return { ...base, models: modelOpts(EMPTY_VIEW, o).models };
+    const st = optsState(host, i.id);
+    if (st.err) return { ...base, unavailable: `读不到模型: ${st.err}`, models: [] };
+    return { ...base, models: [{ id: i.model || DEFAULT_MODEL, name: st.loading ? TXT_LOADING_MODELS : i.model || DEFAULT_NAME }] };
+  });
 }
 
 // 会话里的模型 · 推理强度: ModelPicker (t3code 式, 左 Agent 右模型, 跨 Agent 搜索). 换实例 = 开新会话
@@ -64,11 +67,12 @@ export function ModelMenu({ view, info, sheet, open, onOpenChange }: { view: Vie
   const change = (v: AgentModelSelection) => {
     if (v.client !== value.client) {
       localStorage.setItem(STORAGE_NEW_INSTANCE, v.client);
+      localStorage.setItem(STORAGE_NEW_PICK, JSON.stringify(v));
       location.hash = guiLink();
       return;
     }
     if (model && v.model !== value.model) void pick(conn, sid, model, v.model, info?.state).catch(fail);
     if (thought && v.effort && v.effort !== value.effort) void pick(conn, sid, thought, v.effort, info?.state).catch(fail);
   };
-  return <ModelPicker host={host} clients={clients} value={value} onValueChange={change} sheet={sheet} docked open={open} onOpenChange={onOpenChange} onOpen={() => prefetchOpts(conn, host, instances.map((i) => i.id))} />;
+  return <ModelPicker host={host} clients={clients} value={value} onValueChange={change} sheet={sheet} docked open={open} onOpenChange={onOpenChange} onOpen={() => prefetchOpts(conn, host, instances.map((i) => i.id))} onRetry={(i) => void reloadOpts(conn, host, i)} />;
 }

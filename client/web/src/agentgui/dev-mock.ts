@@ -52,6 +52,12 @@ const CONFIG = [
   { id: "effort", name: "思考深度", category: "thought_level", type: "select", currentValue: "medium", options: [{ value: "low", name: "低" }, { value: "medium", name: "中" }, { value: "high", name: "高" }] },
 ];
 
+const CODEX_MODES = { currentModeId: "read-only", availableModes: [{ id: "read-only", name: "Read-only" }, { id: "workspace-write", name: "Workspace access" }, { id: "agent-full-access", name: "Full access" }] };
+const CODEX_CONFIG = [
+  { id: "model", name: "Model", category: "model", type: "select", currentValue: "gpt-5.5", options: [{ value: "gpt-5.5", name: "GPT-5.5" }, { value: "gpt-5.5-codex", name: "GPT-5.5 Codex" }, { value: "o5-mini", name: "o5 mini" }] },
+  { id: "reasoning_effort", name: "Reasoning", category: "thought_level", type: "select", currentValue: "high", options: [{ value: "low", name: "Low" }, { value: "medium", name: "Medium" }, { value: "high", name: "High" }, { value: "xhigh", name: "Xhigh" }] },
+];
+
 class MockProbe implements Sock {
   readyState = 0;
   onopen: (() => void) | null = null;
@@ -243,6 +249,12 @@ class MockProbe implements Sock {
         return ok({ text: "# HX-AIOA\n\n个人用的随处可用对话入口。\n", truncated: false });
       case "tool/output":
         return ok({ content: "> Task :app:compileDebugKotlin\n> Task :app:testDebugUnitTest\nAvatarUploadsTest > progress PASSED\nCountingBodyTest > counts PASSED\nBUILD SUCCESSFUL in 41s" });
+      case "agent/options": {
+        // 模型与权限选项: Codex 公布英文权限名 (界面要译成中文); 自建 ACP 模拟 "起不来" (如服务环境 PATH 缺 bun)
+        if (p.instance === "my-acp") return this.emit({ t: "hx_res", id, ok: false, err: "启动失败: env: 'bun': No such file or directory" });
+        if (p.instance === "codex") return ok({ configOptions: CODEX_CONFIG, modes: CODEX_MODES });
+        return ok({ configOptions: CONFIG, modes: MODES });
+      }
       case "dirs/recent":
         return ok({ dirs: [CWD, "~/code/hxoa"] });
       case "instances/list":

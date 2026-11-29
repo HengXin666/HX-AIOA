@@ -88,4 +88,20 @@ const us = new Reducer(log([{ jsonrpc: "2.0", id: 9, method: "session/prompt", p
 const ctx = us.view.turns[0]?.ctx ?? [];
 ok(ctx.length === 2 && ctx[0]?.tokens === 1200 && ctx[1]?.tokens === 1500 && ctx[0]?.at === 3000, "usage_update 记采样");
 
+// 会话中途换模型 / 权限模式: 时间线留一条中文记录; 还没有轮次时 (新建会话带的配置) 不记 (#126)
+const cfgNew: JsonRpc = { jsonrpc: "2.0", id: 1, result: { sessionId: "s", configOptions: [{ id: "model", name: "Model", category: "model", type: "select", currentValue: "a", options: [{ value: "a", name: "甲" }, { value: "b", name: "乙模型" }] }], modes: { currentModeId: "default", availableModes: [{ id: "default", name: "Default" }, { id: "plan", name: "Plan" }] } } };
+const sw = new Reducer(
+  log([
+    cfgNew,
+    { jsonrpc: "2.0", id: 2, method: "session/set_config_option", params: { sessionId: "s", configId: "model", value: "a" } },
+    { jsonrpc: "2.0", id: 3, method: "session/prompt", params: { sessionId: "s", prompt: [text("问")] } },
+    { jsonrpc: "2.0", id: 4, method: "session/set_config_option", params: { sessionId: "s", configId: "model", value: "b" } },
+    { jsonrpc: "2.0", id: 5, method: "session/set_mode", params: { sessionId: "s", modeId: "plan" } },
+  ]),
+);
+const notes = sw.view.turns.flatMap((t) => t.items).filter((x) => x.t === "note");
+ok(notes.length === 2, "切换记录条数");
+ok(notes[0]?.t === "note" && notes[0].text === "已切换模型: 乙模型", "切换模型记录");
+ok(notes[1]?.t === "note" && notes[1].text === "已切换权限模式: 计划", "切换权限模式记录用中文名");
+
 console.log(`归约自测通过 ${n} 项`);

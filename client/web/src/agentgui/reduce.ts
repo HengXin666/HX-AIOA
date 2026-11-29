@@ -1,4 +1,5 @@
-import type { ConfigOption, ContentBlock, JsonRpc, LogItem, ModeState, ModelState, PlanEntry, SlashCommand, ToolContent, ToolLocation, Usage } from "./types";
+import { CAT_MODE, CAT_MODEL, CAT_THOUGHT, modeZh } from "./constants";
+import type { ConfigOption, ConfigValue, ContentBlock, JsonRpc, LogItem, ModeState, ModelState, PlanEntry, SlashCommand, ToolContent, ToolLocation, Usage } from "./types";
 
 // 原始 ACP 消息 -> 时间线模型。纯函数式数据, 每次 push 只替换改到的轮与项, React 按引用比较
 export type Tool = {
@@ -53,6 +54,9 @@ export const EMPTY_VIEW: View = { turns: [], plan: null, commands: [], modes: nu
 const PROMPT = "session/prompt";
 const UPDATE = "session/update";
 const PERMISSION = "session/request_permission";
+// 会话中途换模型 / 强度 / 权限模式: 在时间线留一条记录 (t3code 同样把模型切换记进会话)
+const SWITCHES = new Set(["session/set_config_option", "session/set_mode", "session/set_model"]);
+const SWITCH_WHAT: Record<string, string> = { [CAT_MODEL]: "模型", [CAT_THOUGHT]: "推理强度", [CAT_MODE]: "权限模式" };
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -74,6 +78,7 @@ export class Reducer {
     const m = it.m;
     const at = it.at;
     if (m.method === PROMPT) return this.prompt(it);
+    if (m.method && SWITCHES.has(m.method)) return this.switched(m.method, obj(m.params), it.seq, at);
     if (m.method === UPDATE) return this.update(obj(m.params?.update), at, it.seq);
     if (m.method === PERMISSION) {
       const tc = obj(m.params?.toolCall);
@@ -81,6 +86,27 @@ export class Reducer {
       return;
     }
     if (m.method === undefined && m.id !== undefined) this.response(m, at, it.seq);
+  }
+
+  private switched(method: string, p: Record<string, unknown>, seq: number, at?: number): void {
+    if (!this.view.turns.length) return;
+    let what = "模型";
+    let value = str(p.modelId);
+    let name = value;
+    if (method === "session/set_mode") {
+      what = SWITCH_WHAT[CAT_MODE] as string;
+      value = str(p.modeId);
+      const m = this.view.modes?.availableModes.find((x) => x.id === value);
+      name = modeZh(value, m?.name)?.name ?? m?.name ?? value;
+    } else if (method === "session/set_config_option") {
+      value = str(p.configId) && typeof p.value === "string" ? p.value : "";
+      const o = this.view.config.find((c) => c.id === str(p.configId));
+      what = SWITCH_WHAT[o?.category ?? ""] ?? o?.name ?? str(p.configId);
+      const v = o?.options.flatMap((x) => ("options" in x ? (x.options as ConfigValue[]) : [x as ConfigValue])).find((x) => x.value === value);
+      name = o?.category === CAT_MODE ? (modeZh(value, v?.name)?.name ?? v?.name ?? value) : (v?.name ?? value);
+    }
+    if (!value) return;
+    this.addItem({ t: "note", key: `s${seq}`, text: `已切换${what}: ${name}` }, seq, at);
   }
 
   private set(p: Partial<View>): void {

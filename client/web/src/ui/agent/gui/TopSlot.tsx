@@ -9,7 +9,8 @@ import { allPairs } from "../../../agentgui/pairs";
 import { topBar, useTopBar } from "../../../core/topbar";
 import { useResources } from "../../../app/hooks";
 import { agentDenied } from "../../resources/ProbeDialogs";
-import { guiLink, RouteBadge, SETTINGS } from "./parts";
+import { ConnStatus } from "./ConnStatus";
+import { guiLink, SETTINGS } from "./parts";
 
 const STATE_TIP: Record<string, string> = { connecting: "正在直连主机", retry: "直连断了, 正在重试", unpaired: "这台浏览器还没和主机配对", noroute: "主机没有可用的直连地址", unreachable: "直连不上, 只能经 Hub 审批" };
 
@@ -53,7 +54,6 @@ export function HostPicker({ host, onHost }: { host: string; onHost: (h: string)
           <Button variant="ghost" size="sm" className="min-w-0 max-w-64 gap-1.5 px-2 font-medium" title={tip} aria-label={`主机 ${host || "未选"}: ${tip}`}>
             <Monitor className="text-muted-foreground" />
             <span className="truncate">{host || "选主机"}</span>
-            {host && <RouteBadge route={c.route} state={c.state} />}
             <ChevronDown className="text-muted-foreground" />
           </Button>
         </DropdownMenuTrigger>
@@ -75,6 +75,7 @@ export function HostPicker({ host, onHost }: { host: string; onHost: (h: string)
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      <ConnStatus host={host} />
       <Separator orientation="vertical" className="data-[orientation=vertical]:h-4" />
     </>
   );
