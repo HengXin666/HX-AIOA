@@ -228,13 +228,59 @@ test("宿主: 启用后路由参数全部校验, 不合法 400 且不打远端; 
     assert.equal(cloud.calls.length, n);
     const agent = await on.call("GET", `/api/v1/cloud-agent/gateways/${id}/agents/bot1`);
     assert.equal(((await agent.json()) as { name: string }).name, "助理");
-    const sent = (await (await on.call("POST", `/api/v1/cloud-agent/gateways/${id}/agents/bot1/messages`, { text: "在吗" })).json()) as { messageId: string };
+    const sent = (await (await on.call("POST", `/api/v1/cloud-agent/gateways/${id}/agents/bot1/messages`, { text: "在吗" })).json()) as { messageId: string; watch?: string };
     assert.equal(sent.messageId, "m3");
+    assert.ok(sent.watch, "发送默认登记盯回复");
+    const quiet = (await (await on.call("POST", `/api/v1/cloud-agent/gateways/${id}/agents/bot1/messages?watch=0`, { text: "不用盯" })).json()) as { watch?: string };
+    assert.equal(quiet.watch, undefined, "?watch=0 不盯");
+    const ws = (await (await on.call("GET", "/api/v1/cloud-agent/watches")).json()) as { watches: { id: string; agentName?: string }[] };
+    assert.deepEqual(ws.watches.map((w) => w.id), [sent.watch]);
+    assert.equal(ws.watches[0]!.agentName, "助理");
     const reply = await on.call("GET", `/api/v1/cloud-agent/gateways/${id}/agents/bot1/reply?messageId=m3&accountId=a1&projectId=p1`);
     assert.equal(((await reply.json()) as { pending: boolean }).pending, true);
     assert.equal((on.host as any).ctx(CLOUD_AGENT_PLUGIN).table("gateway"), TABLE);
-    assert.equal(await cloudAgentPlugin.purge!(on.host.get(CLOUD_AGENT_PLUGIN), {} as never), 1);
+    // 一条接入 + 一条在盯的消息
+    assert.equal(await cloudAgentPlugin.purge!(on.host.get(CLOUD_AGENT_PLUGIN), {} as never), 2);
   } finally {
     globalThis.fetch = real;
   }
+});
+
+test("实时提醒: 发出去的消息由闹钟按退避盯着, 回完往插件群推一条, 超时与连续出错提醒后放弃", async () => {
+  const { WatchStore, watch, fire, TIMER_WATCH } = await import("../src/cloud-agent/watch");
+  const { CLOUD_AGENT_WATCH_MAX_MS } = await import("@hx-aioa/protocol");
+  const { cloud, sql, s, id } = await setup();
+  const store = new WatchStore(sql, "p_w");
+  const alarms: Record<string, number | undefined> = {};
+  const posted: { text: string; channel?: string; action: string }[] = [];
+  const core = {
+    chats: { chat: () => null, patchChat: () => undefined },
+    pipeline: { fromInput: async (input: any, _o: unknown, route: any) => void posted.push({ text: JSON.stringify(input.data), channel: input.channel, action: route.action }) },
+  };
+  const ctx = { core: () => core, timers: { set: async (n: string, at: number) => void (alarms[n] = at), clear: async (n: string) => void delete alarms[n] } } as never;
+  const sent = await s.send(id, "bot1", "这次的问题");
+  const wid = await watch(store, ctx, { gateway: id, agentId: "bot1", agentName: "助理", messageId: sent.messageId!, accountId: "a1", projectId: "p1", text: "这次的问题" }, 1000);
+  assert.ok(wid);
+  assert.equal(alarms[TIMER_WATCH], 1000 + 10_000, "第一次 10 秒后查");
+  await fire(s, store, ctx, 11_000);
+  assert.equal(posted.length, 0, "还没回: 不提醒");
+  assert.equal(alarms[TIMER_WATCH], 11_000 + 20_000, "退避到 20 秒");
+  cloud.messages.push({ id: "m4", role: "assistant", text: "这次的回答", createdAt: 4 });
+  await fire(s, store, ctx, 31_000);
+  assert.equal(posted.length, 1);
+  assert.equal(posted[0]!.action, "push", "回完要响");
+  assert.match(posted[0]!.text, /助理.*这次的回答/s);
+  assert.equal(posted[0]!.channel, "plugin-hengxin666.cloud-agent");
+  assert.equal(store.list().length, 0);
+  assert.equal(alarms[TIMER_WATCH], undefined, "没有在盯的就清掉闹钟");
+  // 超时
+  await watch(store, ctx, { gateway: id, agentId: "bot1", messageId: "m-none", text: "等不到" }, 0);
+  await fire(s, store, ctx, CLOUD_AGENT_WATCH_MAX_MS + 1);
+  assert.match(posted.at(-1)!.text, /超过 30 分钟/);
+  assert.equal(posted.at(-1)!.action, "silent");
+  // 连续出错
+  await watch(store, ctx, { gateway: "nope00000000", agentId: "bot1", messageId: "m3", text: "坏接入" }, 0);
+  for (let i = 1; i <= 5; i++) await fire(s, store, ctx, i * 120_000);
+  assert.match(posted.at(-1)!.text, /连续 5 次/);
+  assert.equal(store.list().length, 0);
 });

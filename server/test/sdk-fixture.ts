@@ -24,7 +24,10 @@ export function hub(defs: Record<string, any>, rows: ReturnType<typeof row>[], e
   for (const r of rows) kernel.put(r);
   for (const [uid, ids] of Object.entries(enable)) for (const id of ids) kernel.setEnabled(uid, id, true);
   const core: Record<string, unknown> = { kernel, users: { ownerId: () => OWNER } };
-  const host = new PluginHost(defs, {} as never, counted, {} as never, () => core as never);
+  // 假闹钟: 只记下最近一次排程
+  const alarms = new Map<string, number>();
+  const timers = { set: async (n: string, at: number) => void alarms.set(n, at), clear: async (n: string) => void alarms.delete(n) } as never;
+  const host = new PluginHost(defs, {} as never, counted, {} as never, () => core as never, timers);
   core.l2a = host;
   return { core, kernel, host, queries: () => queries };
 }

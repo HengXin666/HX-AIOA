@@ -186,8 +186,6 @@ export function SessionTree({ className = "", label, roots, expanded, onExpanded
     >
       <Tree<GuiNode>
         aria-label={label}
-        // HX-UI Tree 的收起动画在频繁重渲染下会卡住离开的行 (子项不消失且 inert 点不动), 见 HX-UI#80; 先关动画
-        animation="none"
         empty={<></>}
         nodes={nodes}
         expanded={expanded}
