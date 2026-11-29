@@ -256,6 +256,16 @@ test("宿主: 没启用整组 404 且不建服务; 只给主人; 没有事件流
   assert.ok(off.routes.every((r) => !/\/(events|chat)$/.test(r.path)));
 });
 
+test("宿主: 子号 (不是主人) 即使带全部权限也进不了任何云 Agent 接口", async () => {
+  const { allowed } = await import("../src/core");
+  const { SCOPES } = await import("@hx-aioa/protocol");
+  const on = hosted(true);
+  const member = { owner: false, key: { id: "k-member", scopes: [...SCOPES], channels: [] }, member: { user: { id: "u2", role: "member" } } } as never;
+  assert.ok(on.routes.length > 0);
+  for (const r of on.routes) assert.equal(allowed(member, r.need), false, `${r.method} ${r.path} 不应放行子号`);
+  for (const r of on.routes) assert.equal(allowed({ owner: true } as never, r.need), true);
+});
+
 test("宿主: 启用后路由参数全部校验, 不合法 400 且不打远端; 出网经 ctx.fetch, 表名加前缀", async () => {
   const cloud = fakeCloud();
   const real = globalThis.fetch;
