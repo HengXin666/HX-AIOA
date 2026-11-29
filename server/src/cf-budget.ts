@@ -21,6 +21,8 @@ const KEY_ALERT = "cf_budget_alert_day";
 const KEEP_DAYS = 400;
 const TOP = 8;
 const BACKFILL_DAYS = 7;
+const WEEK_DAYS = 7;
+const SUNDAY = 0;
 const PCT = 100;
 const DEFAULT_DAYS = 30;
 const SOURCE = { id: "system:cf", name: "CF 额度", icon: "cloud" };
@@ -87,7 +89,31 @@ export async function recordDay(core: Core, storage: DurableObjectStorage, now =
   const old = await storage.list({ prefix: KEY_PREFIX, end: KEY_PREFIX + dayOf(end - KEEP_DAYS * DAY_MS) });
   if (old.size) await storage.delete([...old.keys()]);
   if (rec.over.length) await notify(core, noticeText(`${day} (UTC) CF 额度超过预算红线:`, rec));
+  // 每周回看 (#169): 记完周日那天 (UTC, 即周一早上的 cron) 发一份最近 7 天的周报
+  if (new Date(end - DAY_MS).getUTCDay() === SUNDAY) await notify(core, weekly(await history(storage, WEEK_DAYS)));
   return rec;
+}
+
+/** 最近几天的周报: 每项的平均与最高 (占免费额度), 超线的天, 一周里最费的入口。 */
+export function weekly(days: CfDay[]): string {
+  if (!days.length) return "CF 额度周报: 还没有记录";
+  const range = `${days[days.length - 1]!.day} 到 ${days[0]!.day}`;
+  const lines = (days[0]?.items ?? []).map((it) => {
+    const rs = days.map((d) => d.items.find((x) => x.key === it.key)?.ratio ?? 0);
+    const avg = rs.reduce((a, b) => a + b, 0) / rs.length;
+    const over = days.filter((d) => d.over.includes(it.key)).map((d) => d.day.slice(5));
+    return `${it.label}: 平均 ${pct(avg)}, 最高 ${pct(Math.max(...rs))}${over.length ? `, 超线 ${over.join(" ")}` : ""}`;
+  });
+  const top = new Map<string, { r: number; w: number }>();
+  for (const d of days) for (const t of d.top ?? []) {
+    const e = top.get(t.entry) ?? { r: 0, w: 0 };
+    e.r += t.r;
+    e.w += t.w;
+    top.set(t.entry, e);
+  }
+  const hot = [...top].sort((a, b) => b[1].r + b[1].w * PCT - (a[1].r + a[1].w * PCT)).slice(0, 3).map(([k, v]) => `${k} 读 ${v.r} 写 ${v.w}`);
+  const bad = days.some((d) => d.over.length);
+  return [`CF 额度周报 (${range}, UTC), 目标 5% 红线 10%: ${bad ? "有超线, 见下" : "都在红线内"}`, ...lines, ...(hot.length ? ["最费的入口:", ...hot] : [])].join("\n");
 }
 
 /** 当天用量过红线时提醒一次 (cron 每 30 分钟查), 不用等到第二天回看。 */
