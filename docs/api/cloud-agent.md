@@ -4,7 +4,7 @@
 
 每条接入存远端云 Agent 服务的访问令牌, 在服务端用 `TOKEN_SECRET` (没有时用 `AUTH_TOKEN`) 派生的密钥 AES-GCM 加密落库 (表 `p_hengxin666_cloud_agent_gateway`, 由 `ctx.table("gateway")` 命名), 任何接口都不返回它。服务端带它转发到远端的 `<base>/api/v1/*`, 出网只走宿主给的 `ctx.fetch`; 网关地址由主人配置, 所以代码随部署声明 `net:*`。地址必须是 https, 本机调试可用 `http://localhost` / `http://127.0.0.1`; 可以带路径前缀, 不能带账号, 参数或锚点。
 
-插件不在 Hub 里挂长连接, 也不长等: 每个接口最多打一到两次远端 (单次 20 秒超时, 探测 5 秒), 发送只等远端受理, 回复由调用方轮询。
+插件不在 Hub 里挂长连接, 也不长等: 每个接口最多打一到两次远端 (单次 20 秒超时, 探测 5 秒), 发送只等远端受理, 回复由调用方轮询, 或交给服务端的实时提醒 (见下)。
 
 ## 接入
 
@@ -72,6 +72,17 @@ Agent 是 `{id, name, groupId, accountId, sessionId?, sessionTitle?, status?, pi
 
 `html` 只在有工具调用, 状态或错误时出现, 是已经转义的内联样式卡片; 只有文本时客户端按 markdown 渲染 `text`。工具摘要只留前 200 字。
 
+## 实时提醒
+
+发送 (`POST .../messages`, 两种发法都算) 拿到 `messageId` 时默认登记 "盯回复", 返回里带 `watch` (登记 id); 加 `?watch=0` 不盯。服务端用插件闹钟 (`ctx.timers`, 名字 `cloud-agent:watch`) 按 10 / 20 / 30 / 60 秒退避调一次 `reply`, 不挂长连接; 回完往插件群 `plugin-hengxin666.cloud-agent` 发一条带推送的消息 (App 关着也能收到), 超过 30 分钟或连续出错 5 次发一条静默提醒后放弃。同时最多盯 20 条, 满了就不登记 (调用方自己轮询)。
+
+| 方法 路径 | 说明 |
+| --- | --- |
+| `GET /api/v1/cloud-agent/watches` | `{watches: CloudAgentWatch[]}`, 按下次检查时间排序 |
+| `DELETE /api/v1/cloud-agent/watches/{watchId}` | 取消盯这条 |
+
+每次检查是一次 DO 闹钟唤醒加一次出网; 一条回复通常 3 到 6 次检查。写库只在登记, 退避, 结束时各一行。
+
 ## 额度
 
 | 方法 路径 | 说明 |
@@ -86,4 +97,4 @@ Agent 是 `{id, name, groupId, accountId, sessionId?, sessionTitle?, status?, pi
 
 ## 用量
 
-没有定时任务, 不加常驻; 每次调用对应一次 Worker / DO 请求与一到两次出网。轮询回复每 3 秒一次, 一轮对话约 10 到 20 次请求, 由调用方控制总量。写库只在增删改接入时发生。
+没有定时任务, 不加常驻; 实时提醒只在有在盯的消息时排闹钟。每次调用对应一次 Worker / DO 请求与一到两次出网。轮询回复每 3 秒一次, 一轮对话约 10 到 20 次请求, 由调用方控制总量。写库只在增删改接入时发生。
