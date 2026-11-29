@@ -12,6 +12,7 @@ ok(brandOf({ kind: "custom", name: "Gemini", cmd: "gemini", args: ["--experiment
 ok(brandOf({ id: "dsh", kind: "dsh", name: "DSH", args: ["@openma/deepseek-harness-acp"] }) === "deepseek", "DSH = DeepSeek");
 ok(brandOf({ kind: "custom", name: "Qwen", cmd: "qwen", args: ["--acp"] }) === "qwen", "Qwen Code");
 ok(brandOf({ kind: "custom", name: "Copilot", cmd: "copilot", args: ["--acp"] }) === "copilot", "GitHub Copilot");
+ok(brandOf({ id: "omp", kind: "omp", name: "OMP", cmd: "omp", args: ["acp"] }) === "omp" && brandOf("omp") === "omp", "OMP 实例与会话里的 Agent 名");
 ok(brandOf("Claude Code") === "claude" && brandOf("Codex") === "codex", "只给会话里的 Agent 名也认得");
 ok(brandOf({ kind: "custom", name: "我的脚本", cmd: "./agent.sh" }) === null && brandOf(undefined) === null, "认不出 -> 通用图标");
 ok(Object.values(BRANDS).every((b) => /^[Mm]/.test(b.d) && b.d.length > 50), "路径都在");

@@ -26,6 +26,7 @@ const LOGINS: { name: string; cmd: string; note: string }[] = [
   { name: "Claude Code", cmd: "claude", note: "进去后输入 /login" },
   { name: "Codex", cmd: "codex login", note: "" },
   { name: "DSH", cmd: "dsh", note: "先在终端里能正常对话 (登录或配好 key)" },
+  { name: "OMP", cmd: "omp", note: "进去后输入 /login, 或在 ~/.omp 配好 key; 自带 ACP, 不用下载适配器" },
 ];
 
 const agentOn = (h: HostCard): boolean => Boolean(h.info.agent) && (h.info.agent as AgentDenied).denied !== "scope";
@@ -64,7 +65,7 @@ function Prereq() {
       <li>
         那台电脑装好 Node.js 22+ (<Cmd>node -v</Cmd>)
       </li>
-      <li>至少一个能在终端里正常用的 Agent: Claude Code, Codex 或 DSH (已登录)</li>
+      <li>至少一个能在终端里正常用的 Agent: Claude Code, Codex, DSH 或 OMP (已登录)</li>
       <li>适配器不用装, 第一次开会话时 npx 自动下载</li>
     </ul>
   );

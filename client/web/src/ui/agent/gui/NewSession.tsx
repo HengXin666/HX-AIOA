@@ -150,7 +150,7 @@ export function NewSession({ host }: { host: string }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-6 px-3 pb-[12vh] sm:px-4">
+      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-6 px-3 sm:px-4">
         <div className="flex flex-col items-center gap-2 text-center">
           <span className="mb-1 grid size-10 place-items-center rounded-xl border bg-card text-muted-foreground shadow-xs">
             <ClientIcon of={inst} className="size-5" />
