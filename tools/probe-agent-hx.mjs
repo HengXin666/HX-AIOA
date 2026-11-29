@@ -143,11 +143,15 @@ const top = (list, pick) => (Array.isArray(list) ? list : []).map((r) => ({ ...p
 
 export async function usageSummary(p = {}) {
   const period = USAGE_PERIODS.has(p.period) ? p.period : "today";
-  let d;
-  try {
-    const res = await fetch(`${MAGPIE_URL}/v1/magpie/usage?period=${period}`, { signal: AbortSignal.timeout(USAGE_TIMEOUT_MS) });
+  const get = async (p) => {
+    const res = await fetch(`${MAGPIE_URL}${p}`, { signal: AbortSignal.timeout(USAGE_TIMEOUT_MS) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    d = await res.json();
+    return res.json();
+  };
+  let d;
+  let q;
+  try {
+    [d, q] = await Promise.all([get(`/v1/magpie/usage?period=${period}`), get("/v1/magpie/quotas").catch(() => null)]);
   } catch (e) {
     return { source: null, period, err: `连不上 magpie (${MAGPIE_URL}): ${e.message}` };
   }
@@ -162,6 +166,14 @@ export async function usageSummary(p = {}) {
     agents: top(d.agents, (r) => ({ id: String(r.id ?? "") })),
     models: top(d.models, (r) => ({ id: String(r.id ?? ""), provider: r.provider, model: r.model })),
     sessions: num(d.sessionCount),
+    // 各订阅 / key 的余量 (magpie /v1/magpie/quotas), 页面顶上一排卡片
+    quotas: (Array.isArray(q?.data) ? q.data : []).map((a) => ({
+      provider: String(a.provider ?? ""),
+      name: String(a.name ?? a.provider ?? ""),
+      plan: typeof a.plan === "string" ? a.plan : undefined,
+      user: typeof a.user === "string" ? a.user : undefined,
+      windows: (Array.isArray(a.windows) ? a.windows : []).map((w) => ({ name: String(w.name ?? ""), display: typeof w.display === "string" ? w.display : undefined, used: num(w.used), resetsAt: typeof w.resetsAt === "string" ? w.resetsAt : undefined })),
+    })),
   };
 }
 
