@@ -148,14 +148,33 @@ export const MessageItem = memo(function MessageItem({ m, mine, owner, act, sele
             </a>
           )}
         </div>
-        <DropdownMenu open={menu === "btn"} onOpenChange={(o) => setMenu(o ? "btn" : null)}>
-          <DropdownMenuTrigger asChild>
-            <Button size="icon-xs" variant="ghost" aria-label="更多操作" className={selecting ? "invisible" : HOVER_REVEAL}>
-              <Ellipsis />
-            </Button>
-          </DropdownMenuTrigger>
-          {menu === "btn" && items}
-        </DropdownMenu>
+        {/* 悬停快捷条 (仿 QQ 电脑版): 回复, 复制, 转发, 收藏, 更多 */}
+        <div
+          className={`flex shrink-0 items-center gap-0.5 rounded-lg border border-border/60 bg-popover/90 p-0.5 shadow-xs backdrop-blur transition-opacity ${mine ? "flex-row-reverse" : ""} ${selecting ? "invisible" : menu === "btn" ? "opacity-100" : HOVER_REVEAL}`}
+        >
+          <Quick label="回复" onClick={() => act.onReply(m)}>
+            <CornerUpLeft />
+          </Quick>
+          <Quick label="复制" onClick={copy}>
+            <Copy />
+          </Quick>
+          <Quick label="转发" onClick={() => act.onForward(m)}>
+            <Forward />
+          </Quick>
+          {owner && (
+            <Quick label="收藏" onClick={() => star(m)}>
+              <Star />
+            </Quick>
+          )}
+          <DropdownMenu open={menu === "btn"} onOpenChange={(o) => setMenu(o ? "btn" : null)}>
+            <DropdownMenuTrigger asChild>
+              <Button size="icon-xs" variant="ghost" aria-label="更多操作" title="更多">
+                <Ellipsis />
+              </Button>
+            </DropdownMenuTrigger>
+            {menu === "btn" && items}
+          </DropdownMenu>
+        </div>
       </div>
       {d?.file && <FileView file={d.file} />}
       {d?.bundle && <BundleCard b={d.bundle} via={[m.seq]} />}
@@ -193,5 +212,13 @@ export function PendingItem({ p, onRetry, onDiscard }: { p: Pending; onRetry: ()
         <span className="text-xs text-muted-foreground">发送中</span>
       )}
     </div>
+  );
+}
+
+function Quick({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <Button size="icon-xs" variant="ghost" aria-label={label} title={label} onClick={onClick} className="transition-transform active:scale-90">
+      {children}
+    </Button>
   );
 }

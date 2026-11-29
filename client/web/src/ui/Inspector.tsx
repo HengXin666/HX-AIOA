@@ -12,7 +12,7 @@ import {
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@hx/ui/ui/sheet";
-import { Bot, X } from "lucide-react";
+import { Bot, MessageCircle, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useChats, usePresence, useUser } from "../app/hooks";
 import { api, fill } from "../core/auth";
@@ -20,6 +20,7 @@ import { chats, titleOf } from "../core/chats";
 import { TXT_LOAD_MORE, TXT_LOADING } from "../core/constants";
 import { AgentSettings } from "./chat/AgentSettings";
 import { AgentRow } from "./chat/AgentRow";
+import { openDm } from "./chat/SenderCard";
 import { GroupActions } from "./chat/GroupActions";
 import { shortTime } from "./ChatList";
 import { UserAvatar } from "./UserAvatar";
@@ -174,6 +175,7 @@ function Members({ channel }: { channel: string }) {
   const [online, setOnline] = useState<ChatPresence | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [all, setAll] = useState(false);
+  const myId = useUser()?.id;
 
   const load = async (cursor?: string) => {
     setBusy(true);
@@ -219,7 +221,7 @@ function Members({ channel }: { channel: string }) {
       )}
       {all && <ul className="flex flex-col gap-1">
         {items.map((m) => (
-          <li key={m.id} className="flex items-center gap-2 rounded-md px-1 py-1">
+          <li key={m.id} className="group flex items-center gap-2 rounded-md px-1 py-1 hover:bg-muted/60">
             <UserAvatar id={m.avatar} name={m.display || m.name} size="sm" online={online ? on.has(m.id) : undefined} />
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm text-foreground">{m.display || m.name}</p>
@@ -228,6 +230,11 @@ function Members({ channel }: { channel: string }) {
               </p>
             </div>
             {ROLE_TEXT[m.role] && <Badge variant="secondary">{ROLE_TEXT[m.role]}</Badge>}
+            {m.id !== myId && (
+              <Button size="icon-xs" variant="ghost" aria-label={`和 ${m.display || m.name} 私聊`} title="私聊" className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100" onClick={() => void openDm(m.id)}>
+                <MessageCircle />
+              </Button>
+            )}
           </li>
         ))}
       </ul>}
