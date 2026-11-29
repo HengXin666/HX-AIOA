@@ -96,15 +96,8 @@ export class Session {
       if (!resume) {
         res = await proc.request(M.newSession, base, NEW_TIMEOUT_MS);
         this.info.acpSid = res.sessionId;
-      } else if (caps.sessionCapabilities?.resume) {
-        // 恢复时适配器会吐几句提示 (配置警告, 模型不同), 不记进上一轮的回答里
-        this.loading = true;
-        res = await proc.request(M.resume, { ...base, sessionId: this.info.acpSid }, NEW_TIMEOUT_MS).finally(() => (this.loading = false));
-      } else if (caps.loadSession) {
-        this.loading = true;
-        res = await proc.request(M.load, { ...base, sessionId: this.info.acpSid }, NEW_TIMEOUT_MS).finally(() => (this.loading = false));
       } else {
-        throw new Error("这个 Agent 不支持恢复会话 (loadSession)");
+        res = await this.reopen(proc, caps, base);
       }
       const cap = { agent: caps, agentInfo: init?.agentInfo, authMethods: init?.authMethods, protocolVersion: init?.protocolVersion, configOptions: res?.configOptions };
       this.info.caps = cap;
@@ -124,6 +117,26 @@ export class Session {
       }
       throw this.fail(proc, e);
     }
+  }
+
+  // 很久没聊再发消息: 依次试 resume, load; 都不行 (会话被 Agent 清掉, 不支持恢复) 就在同一目录开新会话静默接着聊, 只有要登录时才报错
+  async reopen(proc, caps, base) {
+    const tries = [caps.sessionCapabilities?.resume && M.resume, caps.loadSession && M.load].filter(Boolean);
+    for (const m of tries) {
+      // 恢复时适配器会吐几句提示 (配置警告, 模型不同), 不记进上一轮的回答里
+      this.loading = true;
+      try {
+        return await proc.request(m, { ...base, sessionId: this.info.acpSid }, NEW_TIMEOUT_MS);
+      } catch (e) {
+        if (isAuthErr(e) || proc.exited) throw e;
+        console.error(`会话 ${this.id} ${m} 失败, 换下一种: ${errText(e)}`);
+      } finally {
+        this.loading = false;
+      }
+    }
+    const res = await proc.request(M.newSession, base, NEW_TIMEOUT_MS);
+    this.info.acpSid = res.sessionId;
+    return res;
   }
 
   fail(proc, e) {
