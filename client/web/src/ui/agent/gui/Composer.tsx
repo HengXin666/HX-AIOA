@@ -4,7 +4,7 @@ import { Button } from "@hx/ui/ui/button";
 import { File, Folder, GitBranch, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { IMAGE_MAX_BYTES, MENTION_MAX, MODE_ZH, TXT_MODE } from "../../../agentgui/constants";
+import { IMAGE_MAX_BYTES, MENTION_MAX, modeZh, TXT_MODE } from "../../../agentgui/constants";
 import { modePicker, pick, slashItems } from "../../../agentgui/options";
 import { agDrafts, agPrefs, key } from "../../../agentgui/prefs";
 import type { View } from "../../../agentgui/reduce";
@@ -80,7 +80,7 @@ export function Composer(p: Props) {
     };
   }, [draftRef, k]);
 
-  const setMode = (v: string) => mode && void pick(conn, sid, mode, v).catch((e: Error) => toast.error(e.message));
+  const setMode = (v: string) => mode && void pick(conn, sid, mode, v, info?.state).catch((e: Error) => toast.error(e.message));
 
   // 快捷键发来的命令: 停止, 轮换权限模式, 打开模型菜单, 暂存 / 取回 (t3code 的 composer.stash)
   useEffect(
@@ -142,7 +142,7 @@ export function Composer(p: Props) {
       .catch((e: Error) => toast.error(e.message));
   };
 
-  const modes = mode?.choices.map((c) => ({ value: c.value, label: MODE_ZH[c.value]?.name ?? c.name, description: MODE_ZH[c.value]?.description ?? c.description, icon: <ShieldCheck /> })) ?? [];
+  const modes = mode?.choices.map((c) => ({ value: c.value, label: modeZh(c.value, c.name)?.name ?? c.name, description: modeZh(c.value, c.name)?.description ?? c.description, icon: <ShieldCheck /> })) ?? [];
   const modeSelect = mode && <ComposerSelect label={!mode.name || /^mode$/i.test(mode.name) ? TXT_MODE : mode.name} options={modes} value={mode.current} onValueChange={setMode} sheet={narrow} iconOnly={narrow} />;
   const stashed = agPrefs.stash(k).length;
   const commands = useMemo(() => slashItems(view.commands), [view.commands]);

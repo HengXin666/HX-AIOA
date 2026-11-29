@@ -13,6 +13,7 @@ import { agPrefs, key } from "../../../agentgui/prefs";
 import type { Item, Tool } from "../../../agentgui/reduce";
 import { sendPrompt, TXT_RESUMING } from "../../../agentgui/resume";
 import { useSubThread, withSubParts } from "../../../agentgui/subthread";
+import { QueuedList } from "./Queued";
 import { agentTreeOf, toMessages, withLive } from "../../../agentgui/toAgent";
 import { settle, turnError, turnRunning } from "../../../agentgui/turn";
 import type { Card, ContentBlock } from "../../../agentgui/types";
@@ -60,7 +61,8 @@ export function SessionView({ right, toggleRight, draft }: Props) {
   // 编排块里点开的子智能体 (id 即派它的调用 id): 右侧开它的实时过程
   const [openAgent, setOpenAgent] = useState<string | null>(null);
   const [shown, setShown] = useState(PAGE_TURNS);
-  const queue = useRef<ContentBlock[][]>([]);
+  // 运行中发的消息排在这里, 输入框上方可见, 可删, 可立即发送
+  const [queue, setQueue] = useState<ContentBlock[][]>([]);
 
   const info = c.sessions.find((x) => x.id === sid);
   // 会话已报错 / 结束而这一轮的回包没到时, 按会话状态结束这一轮 (不再一直工作中)
@@ -94,8 +96,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
   const push = (prompt: ContentBlock[]) => void sendPrompt(c.c, sid, info?.state, prompt, () => toast.info(TXT_RESUMING)).catch((e: Error) => toast.error(e.message));
   const send = (prompt: ContentBlock[]) => {
     if (running) {
-      queue.current.push(prompt);
-      toast.info("已排队, 这一轮结束后发出");
+      setQueue((q) => [...q, prompt]);
       return;
     }
     push(prompt);
@@ -109,9 +110,16 @@ export function SessionView({ right, toggleRight, draft }: Props) {
 
   // 排队的话在这一轮结束后逐条发
   useEffect(() => {
-    if (running || queue.current.length === 0 || !ready) return;
-    push(queue.current.shift() as ContentBlock[]);
-  }, [running, ready, c.c, sid]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (running || queue.length === 0 || !ready) return;
+    push(queue[0] as ContentBlock[]);
+    setQueue((q) => q.slice(1));
+  }, [running, ready, c.c, sid, queue.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const stop = () => c.c.acpNotify(sid, "session/cancel", {}) || toast.error(TXT_SEND_FAIL);
+  // 立即发送 = 插到第一个 + 打断这一轮; 这一轮停下后上面的 effect 先发它
+  const steer = (i: number) => {
+    setQueue((q) => [q[i] as ContentBlock[], ...q.filter((_, j) => j !== i)]);
+    stop();
+  };
 
   const answer = (card: Card, option: string | null, text = "") => {
     const ok = ready && s.perms.some((p) => p.rid === card.rid) ? c.c.perm(sid, card.rid, option, text) : agHub.answer(card, option, text);
@@ -157,13 +165,14 @@ export function SessionView({ right, toggleRight, draft }: Props) {
         disabled={ready ? undefined : blocked || "未连上主机, 连上后可以继续"}
         narrow={narrow}
         onSend={send}
-        onStop={() => c.c.acpNotify(sid, "session/cancel", {}) || toast.error(TXT_SEND_FAIL)}
+        onStop={stop}
         onRejectSay={(t) => perm && answer(perm, null, t)}
         onOpenContext={toContext}
         onOpenTrajectory={() => setTab("trajectory")}
         draftRef={draft}
         top={
           <>
+            <QueuedList items={queue} onRemove={(i) => setQueue((q) => q.filter((_, j) => j !== i))} onSteer={steer} />
             {failed && !login && (
               <Alert variant="destructive" className="mb-1.5" role="alert" data-testid="turn-error">
                 <CircleAlert />
