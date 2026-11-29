@@ -51,6 +51,7 @@ data class CaTarget(val gateway: String, val agentId: String, val accountId: Str
 }
 data class CaSent(val messageId: String?, val accountId: String?, val projectId: String?, val watched: Boolean)
 data class CaReply(val pending: Boolean, val reply: CaMessage?)
+data class CaDirect(val events: String, val token: String)
 
 private fun JSONObject.s(k: String) = optString(k).ifEmpty { null }
 private fun <T> JSONArray?.map(f: (JSONObject) -> T): List<T> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it)?.let(f) }
@@ -112,6 +113,8 @@ internal class CloudAgentApi(private val context: Context) {
         call(DELETE, listOf(CA_GATEWAYS, id))
     }
     suspend fun health(id: String): String? = call(GET, listOf(CA_GATEWAYS, id, "health")).let { if (it.optBoolean("ok")) it.optString("version").ifEmpty { "在线" } else null }
+    /** 直连远端事件流用的地址与令牌 (#187), 只放内存。 */
+    suspend fun direct(id: String): CaDirect = call(GET, listOf(CA_GATEWAYS, id, "direct")).let { CaDirect(it.optString("events"), it.optString("token")) }
     suspend fun workspace(id: String) = parseWorkspace(call(GET, listOf(CA_GATEWAYS, id, "workspace")))
     suspend fun quota(id: String) = parseQuota(call(GET, listOf(CA_GATEWAYS, id, "quota")))
     suspend fun projects(id: String, accountId: String): List<CaProject> =
@@ -123,9 +126,9 @@ internal class CloudAgentApi(private val context: Context) {
     suspend fun messages(t: CaTarget): List<CaMessage> =
         call(GET, segsOf(t, "messages"), query = mapOf("limit" to CA_HISTORY.toString())).optJSONArray("messages").map(::parseMessage)
 
-    /** 发送; 服务端默认登记盯回复 (回完推到插件群), 返回的 messageId 供页面开着时轮询。 */
-    suspend fun send(t: CaTarget, text: String): CaSent {
-        val b = call(POST, segsOf(t, "messages"), JSONObject().put(K_TEXT, text))
+    /** 发送; watch 为 true (后台提醒开着) 时服务端盯回复, 回完推到插件群。 */
+    suspend fun send(t: CaTarget, text: String, watch: Boolean = false): CaSent {
+        val b = call(POST, segsOf(t, "messages"), JSONObject().put(K_TEXT, text), if (watch) mapOf("watch" to "1") else emptyMap())
         return CaSent(b.s(K_MESSAGE), b.s(K_ACCOUNT), b.s(K_PROJECT), b.s("watch") != null)
     }
 

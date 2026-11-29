@@ -1,4 +1,4 @@
-import type { CloudAgent, CloudAgentGateway, CloudAgentWatch, CloudAgentWorkspace, CloudQuotaReport, SpaceWithState } from "@hx-aioa/protocol";
+import type { CloudAgent, CloudAgentGateway, CloudAgentStreamEvent, CloudAgentWatch, CloudAgentWorkspace, CloudQuotaReport, SpaceWithState } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
 import { Bot, Plus, RefreshCw, Settings2 } from "lucide-react";
@@ -14,6 +14,7 @@ import { CA_HIDDEN_STATUS, CA_QUOTA_POLL_MS, CA_WATCH_POLL_MS, STORAGE_CA_GATEWA
 import { Conversation } from "./Conversation";
 import { Gateways } from "./Gateways";
 import { Quota } from "./Quota";
+import { useCloudStream } from "./stream";
 import { err } from "./util";
 
 // 云 Agent 网关插件空间整页 (#187, 组件类型 cloud_agent): 左栏接入, 额度, 在盯的回复, 分组与 Agent; 右栏对话。对照安卓 ui/cloudagent
@@ -28,6 +29,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
   const [watches, setWatches] = useState<CloudAgentWatch[]>([]);
   const [agent, setAgent] = useState<CloudAgent | null>(null);
   const [manage, setManage] = useState<"" | "list" | "add">("");
+  const [evt, setEvt] = useState<CloudAgentStreamEvent | null>(null);
 
   const loadGws = () =>
     void ca.caGateways().then(
@@ -51,6 +53,11 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
   };
   const loadQuota = () => void (gw ? ca.caQuota(gw).then(setQuota, () => setQuota(null)) : setQuota(undefined));
   const loadWatches = () => void ca.caWatches().then(setWatches, () => setWatches([]));
+
+  const stream = useCloudStream(gw, (e) => {
+    setEvt(e);
+    if (e.type === "message") loadWs();
+  });
 
   useEffect(loadGws, []);
   useEffect(() => {
@@ -131,7 +138,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
         layout={layout}
         showDetail={Boolean(agent)}
         list={side}
-        detail={agent ? <Conversation gateway={gw} agent={agent} back={layout === "narrow" ? () => setAgent(null) : undefined} /> : <EmptyState>{TXT_CA_PICK}</EmptyState>}
+        detail={agent ? <Conversation gateway={gw} agent={agent} stream={stream} evt={evt} back={layout === "narrow" ? () => setAgent(null) : undefined} /> : <EmptyState>{TXT_CA_PICK}</EmptyState>}
       />
     );
 

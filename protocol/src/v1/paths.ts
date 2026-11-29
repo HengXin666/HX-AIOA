@@ -40,6 +40,10 @@ export const PATH_GITHUB_HEATMAP = `${API_V1}/github/heatmap`;
 export const PATH_GITHUB_TREND = `${API_V1}/github/trend`;
 export const PATH_GITHUB_BRANCHES = `${API_V1}/github/branches`;
 export const PATH_GITHUB_HISTORY = `${API_V1}/github/repos/{owner}/{name}/history`;
+// #189: 每个账号自己的 GitHub 令牌 (GET 状态 / PUT 绑定或改展示开关 / DELETE 解绑), 永不回显明文
+export const PATH_ME_GITHUB = `${API_V1}/me/github`;
+// #189: 个人信息页, 主人和成员都能看任一账号
+export const PATH_USER_PROFILE = `${API_V1}/users/{id}/profile`;
 export const PATH_FILES = `${API_V1}/files`;
 // 迁移任务 (主人): GET 状态, POST { to } 开始, DELETE 停止
 export const PATH_FILES_MIGRATE = `${API_V1}/files/migrate`;

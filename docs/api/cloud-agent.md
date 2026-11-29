@@ -72,9 +72,19 @@ Agent 是 `{id, name, groupId, accountId, sessionId?, sessionTitle?, status?, pi
 
 `html` 只在有工具调用, 状态或错误时出现, 是已经转义的内联样式卡片; 只有文本时客户端按 markdown 渲染 `text`。工具摘要只留前 200 字。
 
-## 实时提醒
+## 直连事件流 (页面开着)
 
-发送 (`POST .../messages`, 两种发法都算) 拿到 `messageId` 时默认登记 "盯回复", 返回里带 `watch` (登记 id); 加 `?watch=0` 不盯。服务端用插件闹钟 (`ctx.timers`, 名字 `cloud-agent:watch`) 按 10 / 20 / 30 / 60 秒退避调一次 `reply`, 不挂长连接; 回完往插件群 `plugin-hengxin666.cloud-agent` 发一条带推送的消息 (App 关着也能收到), 超过 30 分钟或连续出错 5 次发一条静默提醒后放弃。同时最多盯 20 条, 满了就不登记 (调用方自己轮询)。
+实时不经 Hub: 客户端页面开着时直接连远端 VPS 的事件流 `<base>/api/v1/events` (SSE, `Authorization: Bearer <令牌>`), 只把逐字 (`message_delta`) 与落定 (`message`) 当信号: 逐字拼进临时气泡, 落定后经插件接口重取 (归一过的) 消息。连续失败 3 次 (远端没开跨域, 令牌失效, 网络) 才退回按 3 秒经插件取 `reply`。离开页面即断开, 后台不挂连接。
+
+| 方法 路径 | 说明 |
+| --- | --- |
+| `GET /api/v1/cloud-agent/gateways/{id}/direct` | `{base, events, token}`; 只给主人, 客户端只放内存 |
+
+Web 直连要远端对 AIOA 的域名放行跨域 (`Access-Control-Allow-Origin` 与 `Authorization` 头); 没放行时 Web 退回轮询, 安卓不受影响。
+
+## 后台提醒 (开关)
+
+离开页面后的提醒是主人的开关 (两端输入框旁 "后台提醒", 存本机), 默认关。开着时发送带 `?watch=1`, 拿到 `messageId` 就登记 "盯回复", 返回里带 `watch` (登记 id); 不带不盯。远端提供完成回调 (Webhook, 需求见 `docs/features/cloud-agent-webhook.md`) 后改为远端回调通知, 不再由服务端闹钟去问。服务端用插件闹钟 (`ctx.timers`, 名字 `cloud-agent:watch`) 按 10 / 20 / 30 / 60 秒退避调一次 `reply`, 不挂长连接; 回完往插件群 `plugin-hengxin666.cloud-agent` 发一条带推送的消息 (App 关着也能收到), 超过 30 分钟或连续出错 5 次发一条静默提醒后放弃。同时最多盯 20 条, 满了就不登记 (调用方自己轮询)。
 
 | 方法 路径 | 说明 |
 | --- | --- |
@@ -103,7 +113,7 @@ Agent 是 `{id, name, groupId, accountId, sessionId?, sessionTitle?, status?, pi
 
   清单的 `engines` 与 `builtWith` 按能力表 `client-caps.ts` 里 `cloud_agent` 登记的构建号写。
 - 页面: 接入切换, 额度条 (每个账号, used / limit / percent 与重置时间), 在盯的回复 (可取消), 分组 -> Agent (状态, 当前会话, 置顶); 点 Agent 进对话: 当前会话或账号下的项目会话, 消息按块渲染 (markdown, 工具卡, 状态, 错误), 发消息。
-- 实时: 不挂长连接。发送默认登记盯回复, 页面开着按 3 秒轮询 `reply` 直接显示, 离开页面由服务端闹钟盯着, 回完推到插件群; 远端没有可转发的推送接口, 而 Hub 里挂 WebSocket / SSE 会让 DO 常驻计费, 所以不做。
+- 实时: 页面开着时客户端直连远端事件流 (见上), 顶栏显示 "实时 / 连接中 / 轮询"; "后台提醒" 开关决定离开页面后要不要推到插件群。
 - 接入管理: 新增 (先验证), 改名, 删除, 健康检查; 令牌只提交不回显。
 - 与 hxoa 联动: hxoa 插件启用且有在线的接入时, 输入框旁有 "本机工作区", 选工作区后在 hxoa 新建连接令牌, 连接提示放进输入框, 主人看过再发给 Agent。
 - 代码: Web `client/web/src/ui/cloudagent/` 与 `client/web/src/core/cloud-agent.ts`, 安卓 `client/android/app/src/main/java/com/hengxin/aioa/ui/cloudagent/`。
@@ -114,4 +124,4 @@ Agent 是 `{id, name, groupId, accountId, sessionId?, sessionTitle?, status?, pi
 
 ## 用量
 
-没有定时任务, 不加常驻; 实时提醒只在有在盯的消息时排闹钟。每次调用对应一次 Worker / DO 请求与一到两次出网。轮询回复每 3 秒一次, 一轮对话约 10 到 20 次请求, 由调用方控制总量。写库只在增删改接入时发生。
+没有定时任务, 不加常驻; 实时走客户端直连, 不占 Hub。后台提醒只在主人开了开关且有在盯的消息时排闹钟。每次调用对应一次 Worker / DO 请求与一到两次出网。退回轮询时每 3 秒一次, 一轮对话约 10 到 20 次请求。写库只在增删改接入时发生。

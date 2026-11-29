@@ -31,6 +31,10 @@ export const PATH_CLOUD_AGENT_REPLY = `${PATH_CLOUD_AGENT_AGENT}/reply`;
 export const PATH_CLOUD_AGENT_WATCHES = `${API_V1}/cloud-agent/watches`;
 export const PATH_CLOUD_AGENT_WATCH = `${PATH_CLOUD_AGENT_WATCHES}/{watchId}`;
 export const QUERY_CLOUD_AGENT_WATCH = "watch";
+// 客户端直连 (#187): 只给主人远端地址与访问令牌, 页面开着时客户端自己连远端事件流, 不经 Hub
+export const PATH_CLOUD_AGENT_DIRECT = `${PATH_CLOUD_AGENT_GATEWAY}/direct`;
+// 远端事件流 (SSE, Bearer 令牌), 相对 <base>
+export const CLOUD_AGENT_EVENTS = "/api/v1/events";
 export const PATH_CLOUD_AGENT_GROUPS = `${PATH_CLOUD_AGENT_GATEWAY}/groups`;
 export const PATH_CLOUD_AGENT_GROUP = `${PATH_CLOUD_AGENT_GROUPS}/{groupId}`;
 export const PATH_CLOUD_AGENT_PROJECTS = `${PATH_CLOUD_AGENT_GATEWAY}/accounts/{accountId}/projects`;
@@ -120,6 +124,31 @@ export type CloudAgentWatch = {
   next: number;
 };
 export type CloudAgentSentWatched = CloudAgentSent & { watch?: string };
+export type CloudAgentDirect = { base: string; events: string; token: string };
+
+// 远端事件流里客户端用到的几种: 逐字 (delta), 一条消息落定 (message), 输入中 (typing); 其余忽略。只当信号, 数据仍经插件接口取 (归一过的)
+export type CloudAgentStreamEvent =
+  | { type: "delta"; agentId: string; messageId: string; text: string }
+  | { type: "message"; agentId: string; messageId: string }
+  | { type: "typing"; agentId: string; active: boolean };
+
+/** 解析远端 SSE 的一条 data; 不认识的返回 null。 */
+export function parseCloudAgentStreamEvent(data: string): CloudAgentStreamEvent | null {
+  let e: unknown;
+  try {
+    e = JSON.parse(data);
+  } catch {
+    return null;
+  }
+  if (!isObj(e)) return null;
+  const msg = isObj(e.message) ? e.message : {};
+  const agentId = text(e.botId) || text(msg.botId);
+  if (!agentId) return null;
+  if (e.type === "message_delta") return text(e.messageId) ? { type: "delta", agentId, messageId: text(e.messageId), text: typeof e.text === "string" ? e.text : "" } : null;
+  if (e.type === "message") return { type: "message", agentId, messageId: text(msg.id) };
+  if (e.type === "typing") return { type: "typing", agentId, active: e.isTyping === true };
+  return null;
+}
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");

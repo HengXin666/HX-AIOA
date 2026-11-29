@@ -1,5 +1,7 @@
 // 云 Agent 网关整页 (#187) 的常量; 接口与轮询间隔以 protocol/src/v1/plugin-cloud-agent.ts 为准
 export const STORAGE_CA_GATEWAY = "aioa.cloudAgent.gateway";
+// 后台提醒开关 (开了发送时让服务端盯回复, 回完推到插件群)
+export const STORAGE_CA_WATCH = "aioa.cloudAgent.watch";
 // 页面开着时额度与在盯列表的刷新间隔
 export const CA_QUOTA_POLL_MS = 60_000;
 export const CA_WATCH_POLL_MS = 10_000;

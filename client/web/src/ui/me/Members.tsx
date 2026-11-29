@@ -9,6 +9,7 @@ import { Copy, Ellipsis, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useUser } from "../../app/hooks";
+import { link } from "../../app/router";
 import { approveUser, createInvite, deleteUser, dropInvite, listInvites, listUsers, patchUser } from "../../core/account";
 import { LOCALE, TXT_LOADING } from "../../core/constants";
 import { UserAvatar } from "../UserAvatar";
@@ -48,10 +49,10 @@ export default function Members() {
         {users?.map((u) => (
           <div key={u.id} className="flex items-center gap-2">
             <UserAvatar id={u.avatar} name={u.display} size="sm" />
-            <div className="min-w-0 flex-1">
+            <a href={link("me", "profile", u.id)} className="min-w-0 flex-1 hover:opacity-80" title="查看资料">
               <p className="truncate text-sm text-foreground">{u.display}</p>
               <p className="truncate text-xs text-muted-foreground">@{u.name}</p>
-            </div>
+            </a>
             {STATUS[u.status] && <Badge variant="outline">{STATUS[u.status]}</Badge>}
             <Badge variant="secondary">{ROLE[u.role]}</Badge>
             {u.status === "pending" && (

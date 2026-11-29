@@ -70,6 +70,8 @@ export class Directory {
   deleteUser(id: string): void {
     this.sql.exec("DELETE FROM acct_user WHERE id = ?", id);
     this.sql.exec("DELETE FROM acct_session WHERE user = ?", id);
+    // #189: 账号删了, 它存的第三方令牌一起删 (表由 GitHub 插件建, 没建过就跳过)
+    if (this.sql.exec("SELECT name FROM sqlite_master WHERE type = ? AND name = ?", "table", "user_secret").toArray().length) this.sql.exec("DELETE FROM user_secret WHERE user = ?", id);
     for (const g of this.groups()) if (g.members.includes(id)) this.saveGroup({ ...g, members: g.members.filter((m) => m !== id) });
   }
 
