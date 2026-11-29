@@ -1,8 +1,9 @@
 import type { MailFacet, MailFacets, MailInfo } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
+import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Input } from "@hx/ui/ui/input";
-import { CheckCheck, ChevronDown, Copy, Search, X, type LucideIcon } from "lucide-react";
+import { CheckCheck, ChevronDown, Copy, Filter, KeyRound, Mail as MailIcon, MailCheck, MailOpen, Search, Send, Trash2, X, type LucideIcon } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { Layout } from "../../../app/hooks";
@@ -10,11 +11,11 @@ import { nav } from "../../../app/router";
 import { chats, type Message } from "../../../core/chats";
 import { TXT_LOAD_MORE, TXT_LOADING } from "../../../core/constants";
 import { link } from "../../../core/link";
-import { mailFacets, mailList, mailUnread, markAllMailSeen, markMailSeen } from "../../../core/mail";
+import { mailFacets, mailForward, mailList, mailRemove, mailUnread, markAllMailSeen, markMailSeen, markMailUnseen } from "../../../core/mail";
 import { shortTime } from "../../ChatList";
 import { EmptyState, PageHeader } from "../../kit/Panes";
 import { MailAvatar } from "./MailAvatar";
-import { MailDetail } from "./MailDetail";
+import { MailDetail, PickChat } from "./MailDetail";
 import { ALL_ICON, categoryIcon, dayLabel, KIND_MARK, VENDORS_ICON } from "./mail-ui";
 
 const SEARCH_DELAY_MS = 300;
@@ -34,6 +35,8 @@ export default function MailView({ channel, layout }: { channel: string; layout:
   const [open, setOpen] = useState<Message | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [, setTick] = useState(0);
+  const [fwd, setFwd] = useState<Message | null>(null);
+  const [del, setDel] = useState<Message | null>(null);
   const gen = useRef(0);
 
   useEffect(() => {
@@ -144,7 +147,18 @@ export default function MailView({ channel, layout }: { channel: string; layout:
             return (
               <Fragment key={m.id}>
                 {head && <li className="sticky top-0 z-10 bg-background/95 px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground backdrop-blur">{day}</li>}
-                <Row m={m} active={open?.id === m.id} onOpen={() => pick(m)} />
+                <Row
+                  m={m}
+                  active={open?.id === m.id}
+                  onOpen={() => pick(m)}
+                  act={{
+                    vendor: (v) => setF({ vendors: true, vendor: v }),
+                    search: (s) => setQ(s),
+                    forward: (x) => setFwd(x),
+                    remove: (x) => setDel(x),
+                    changed: () => setTick((n) => n + 1),
+                  }}
+                />
               </Fragment>
             );
           })}
@@ -159,11 +173,46 @@ export default function MailView({ channel, layout }: { channel: string; layout:
       )}
     </div>
   );
-  if (narrow) return list;
+  const dialogs = (
+    <>
+      {fwd && <PickChat onPick={(c) => void mailForward(fwd.id, c).then(() => toast.success("已转进群")).catch((e: Error) => toast.error(e.message))} onClose={() => setFwd(null)} />}
+      {del && (
+        <ConfirmDialog
+          open
+          onOpenChange={(o) => !o && setDel(null)}
+          title="删除这封邮件?"
+          description="所有设备同步删除, 不能恢复。"
+          confirmLabel="删除"
+          tone="destructive"
+          onConfirm={async () => {
+            const m = del;
+            await mailRemove(m.seq);
+            setItems((old) => old?.filter((x) => x.id !== m.id) ?? old);
+            if (open?.id === m.id) setOpen(null);
+            setDel(null);
+          }}
+        />
+      )}
+    </>
+  );
+  if (narrow)
+    return (
+      <>
+        {list}
+        {dialogs}
+      </>
+    );
   return (
     <div className="flex h-full min-h-0 w-full">
       <section className="flex w-[400px] shrink-0 flex-col border-r border-border">{list}</section>
-      <div className="flex min-w-0 flex-1 flex-col">{open ? <MailDetail key={open.id} m={open} /> : <EmptyState>选一封邮件</EmptyState>}</div>
+      <div className="flex min-w-0 flex-1 flex-col">{open ? (
+          <div key={open.id} className="aioa-fade flex min-h-0 flex-1 flex-col">
+            <MailDetail m={open} />
+          </div>
+        ) : (
+          <EmptyState>选一封邮件</EmptyState>
+        )}</div>
+      {dialogs}
     </div>
   );
 }
@@ -231,16 +280,84 @@ function VendorList({ vendors, onPick }: { vendors: MailFacet[]; onPick: (v: str
   );
 }
 
-function Row({ m, active, onOpen }: { m: Message; active: boolean; onOpen: () => void }) {
+type RowAct = { vendor: (v: string) => void; search: (q: string) => void; forward: (m: Message) => void; remove: (m: Message) => void; changed: () => void };
+
+function Row({ m, active, onOpen, act }: { m: Message; active: boolean; onOpen: () => void; act: RowAct }) {
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const d = m.kind === "event" ? m.data : null;
   const mail = d?.mail as MailInfo | undefined;
   const code = mail?.otp?.code ?? mail?.code;
   const unread = mailUnread(m.id, m.ts) && !active;
   const mark = mail?.kind ? KIND_MARK[mail.kind] : undefined;
   const who = mail?.name || mail?.vendor || mail?.from || "?";
+  const copy = (t: string, ok: string) => void navigator.clipboard.writeText(t).then(() => toast.success(ok));
   return (
-    <li>
-      <button type="button" onClick={onOpen} className={`group flex w-full items-start gap-3 rounded-lg px-2 py-2.5 text-left transition-colors ${active ? "bg-accent" : "hover:bg-muted/70"}`}>
+    <li className="aioa-rise relative">
+      <DropdownMenu open={menu !== null} onOpenChange={(o) => !o && setMenu(null)}>
+        <DropdownMenuTrigger asChild>
+          <span aria-hidden className="pointer-events-none absolute size-px" style={{ left: menu?.x ?? 0, top: menu?.y ?? 0 }} />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-52">
+          <DropdownMenuItem onSelect={onOpen}>
+            <MailOpen />
+            打开
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={() => {
+              if (unread) markMailSeen(m.id);
+              else markMailUnseen(m.id);
+              act.changed();
+            }}
+          >
+            {unread ? <MailCheck /> : <MailIcon />}
+            {unread ? "标为已读" : "标为未读"}
+          </DropdownMenuItem>
+          {code && (
+            <DropdownMenuItem onSelect={() => copy(code, "验证码已复制")}>
+              <KeyRound />
+              复制验证码 {code}
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => act.forward(m)}>
+            <Send />
+            转进群
+          </DropdownMenuItem>
+          {mail?.vendor && (
+            <DropdownMenuItem onSelect={() => act.vendor(mail.vendor)}>
+              <Filter />
+              只看 {mail.vendor}
+            </DropdownMenuItem>
+          )}
+          {mail?.from && (
+            <DropdownMenuItem onSelect={() => act.search(mail.from)}>
+              <Search />
+              搜这个发件人
+            </DropdownMenuItem>
+          )}
+          {mail?.from && (
+            <DropdownMenuItem onSelect={() => copy(mail.from, "已复制发件地址")}>
+              <Copy />
+              复制发件地址
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive" onSelect={() => act.remove(m)}>
+            <Trash2 />
+            删除
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <button
+        type="button"
+        onClick={onOpen}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          const box = e.currentTarget.getBoundingClientRect();
+          setMenu({ x: e.clientX - box.left, y: e.clientY - box.top });
+        }}
+        className={`group flex w-full items-start gap-3 rounded-lg px-2 py-2.5 text-left transition-colors ${active ? "bg-accent" : menu ? "bg-muted" : "hover:bg-muted/70"}`}
+      >
         <span className="relative">
           <MailAvatar addr={mail?.from ?? ""} label={who} />
           {unread && <span className="absolute -top-0.5 -left-0.5 size-2.5 rounded-full border-2 border-background bg-primary" aria-label="未读" />}

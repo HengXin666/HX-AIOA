@@ -2,11 +2,12 @@ import { TYPING_THROTTLE_MS, type ChatMeta } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Textarea } from "@hx/ui/ui/textarea";
 import { SendHorizontal, X } from "lucide-react";
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { filterCandidates, MentionList, queryAt, useCandidates, type Candidate } from "./chat/Mentions";
 import { chats, textOf, type Message } from "../core/chats";
 import { MEMO_GROUP } from "../core/constants";
 import { link } from "../core/link";
+import { composeBus } from "../core/compose-bus";
 
 const DRAFT = "aioa.draft.";
 
@@ -43,6 +44,28 @@ export function Composer({ channel, meta, reply, onClearReply }: Props) {
     setAt(null);
     requestAnimationFrame(() => el.setSelectionRange(start + tag.length, start + tag.length));
   };
+
+  // 点头像 "@TA": 插到光标处, 记下要 @ 的 id
+  useEffect(
+    () =>
+      composeBus.on((x) => {
+        if (x.channel !== channel) return;
+        const el = box.current;
+        const cur = el?.value ?? "";
+        const pos = el?.selectionStart ?? cur.length;
+        const tag = `@${x.name} `;
+        const pre = cur.slice(0, pos);
+        const next = pre + (pre && !/\s$/.test(pre) ? " " : "") + tag + cur.slice(pos);
+        picked.current.set(`@${x.name}`, x.id);
+        change(next);
+        requestAnimationFrame(() => {
+          el?.focus();
+          const at = next.length - cur.slice(pos).length;
+          el?.setSelectionRange(at, at);
+        });
+      }),
+    [channel],
+  );
 
   const change = (v: string) => {
     setText(v);

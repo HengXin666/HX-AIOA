@@ -219,7 +219,7 @@ function EntryView({
         </div>
       </div>
       {expanded && (
-        <ul className="ml-4 border-l border-border pl-1">
+        <ul className="aioa-drop ml-4 border-l border-border pl-1">
           {inside.map((c) => (
             <ConvRow key={c.channel} c={c} last={last[c.channel]} active={c.channel === active} pinned={Boolean(c.pinned)} {...row} />
           ))}

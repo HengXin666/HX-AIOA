@@ -40,7 +40,7 @@ export function ConvRow({ c, last, active, pinned, owner, onDialog, onDrag }: { 
     setMenu(fromButton ? { x: r.left - box.left, y: r.bottom - box.top } : { x: e.clientX - box.left, y: e.clientY - box.top });
   };
   return (
-    <li className="group relative">
+    <li className="aioa-rise group relative">
       <a
         href={href({ name: "chat", channel: c.channel })}
         draggable
@@ -89,7 +89,7 @@ export function ConvRow({ c, last, active, pinned, owner, onDialog, onDrag }: { 
 }
 
 /** 右键菜单 (对照安卓长按群): 置顶, 免打扰, 标为已读, 标签, 移到域, 重命名, 删除群 / 退出。 */
-function RowMenu({ c, unread, owner, onDialog }: { c: ChatMeta; unread: number; owner: boolean; onDialog: (d: ListDialog) => void }) {
+export function RowMenu({ c, unread, owner, onDialog }: { c: ChatMeta; unread: number; owner: boolean; onDialog: (d: ListDialog) => void }) {
   const org = useChatOrg();
   const mine = tagsOf(c.channel);
   const folder = folderOf(c.channel);

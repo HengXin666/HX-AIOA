@@ -57,3 +57,37 @@ body {
 .num {
   font-variant-numeric: tabular-nums;
 }
+/* 进场动画 (#175, 对齐安卓的列表 enter 与消息上屏): 列表行, 新消息, 面板切换; 减少动态时不动 */
+@keyframes aioa-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes aioa-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes aioa-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.aioa-rise {
+  animation: aioa-rise 200ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.aioa-fade {
+  animation: aioa-fade 160ms ease-out both;
+}
+.aioa-drop {
+  animation: aioa-drop 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .aioa-rise,
+  .aioa-fade,
+  .aioa-drop {
+    animation: none;
+  }
+}

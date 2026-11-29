@@ -126,7 +126,7 @@ export function MailDetail({ m, back }: { m: Message; back?: () => void }) {
   );
 }
 
-function PickChat({ onPick, onClose }: { onPick: (channel: string) => void; onClose: () => void }) {
+export function PickChat({ onPick, onClose }: { onPick: (channel: string) => void; onClose: () => void }) {
   return (
     <CommandDialog open onOpenChange={(o) => !o && onClose()} title="转进群" description="选择会话">
       <CommandInput placeholder="转进群..." />

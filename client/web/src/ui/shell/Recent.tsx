@@ -14,8 +14,11 @@ import {
 } from "@hx/ui/ui/collapsible";
 import type { ChatMeta } from "@hx-aioa/protocol";
 import { BellOff, ChevronDown, ChevronRight, Pin } from "lucide-react";
-import { useMemo, useState } from "react";
-import { useChats } from "../../app/hooks";
+import { DropdownMenu, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
+import { useMemo, useState, type MouseEvent } from "react";
+import { ListDialogs, type ListDialog } from "../chat-list/dialogs";
+import { RowMenu } from "../chat-list/rows";
+import { useChats, useUser } from "../../app/hooks";
 import { href, useLoc } from "../../app/router";
 import { chats, textOf, titleOf, type Message } from "../../core/chats";
 import { shortTime } from "../ChatList";
@@ -37,6 +40,7 @@ export function Recent() {
   const loc = useLoc();
   const [open, setOpen] = useState(() => flag(KEY_OPEN, true));
   const [more, setMore] = useState(() => flag(KEY_MORE, false));
+  const [dialog, setDialog] = useState<ListDialog | null>(null);
   const all = useMemo(() => chats.ordered(), [version]);
   const list = all.slice(0, more ? MANY : FEW);
   if (!list.length) return null;
@@ -67,6 +71,7 @@ export function Recent() {
                   c={c}
                   last={last[c.channel]}
                   active={c.channel === active}
+                  onDialog={setDialog}
                 />
               ))}
             </SidebarMenu>
@@ -99,20 +104,31 @@ export function Recent() {
             全部
           </a>
         </SidebarGroupAction>
+        <ListDialogs d={dialog} close={() => setDialog(null)} />
       </SidebarGroup>
     </Collapsible>
   );
 }
 
+// 右键出和消息列表同一份会话菜单 (#175): 置顶, 免打扰, 标签, 移到域, 重命名, 删除
 function Row({
   c,
   last,
   active,
+  onDialog,
 }: {
   c: ChatMeta;
   last?: Message;
   active: boolean;
+  onDialog: (d: ListDialog) => void;
 }) {
+  const owner = useUser()?.role === "owner";
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const onContext = (e: MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    const box = e.currentTarget.getBoundingClientRect();
+    setMenu({ x: e.clientX - box.left, y: e.clientY - box.top });
+  };
   const title = titleOf(c);
   const unread = c.muted ? 0 : chats.unread(c);
   const preview = last ? textOf(last).split("\n")[0] : "";
@@ -124,7 +140,7 @@ function Row({
         tooltip={title}
         className="h-auto py-1.5 group-data-[collapsible=icon]:p-0!"
       >
-        <a href={href({ name: "chat", channel: c.channel })}>
+        <a href={href({ name: "chat", channel: c.channel })} onContextMenu={onContext}>
           <span className="relative shrink-0">
             <UserAvatar id={c.avatar} name={title} size="sm" />
             {unread !== 0 && (
@@ -162,6 +178,12 @@ function Row({
           </span>
         </a>
       </SidebarMenuButton>
+      <DropdownMenu open={menu !== null} onOpenChange={(o) => !o && setMenu(null)}>
+        <DropdownMenuTrigger asChild>
+          <span aria-hidden className="pointer-events-none absolute size-px" style={{ left: menu?.x ?? 0, top: menu?.y ?? 0 }} />
+        </DropdownMenuTrigger>
+        {menu && <RowMenu c={c} unread={chats.unread(c)} owner={owner} onDialog={onDialog} />}
+      </DropdownMenu>
     </SidebarMenuItem>
   );
 }
