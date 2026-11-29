@@ -1,0 +1,66 @@
+import { useState, useSyncExternalStore } from "react";
+import { toast } from "sonner";
+import { newTodoId, todos, type Todo, type TodoDraft } from "../../core/todos";
+import { areasOf, dueText } from "./model";
+import { TodoEdit } from "./TodoEdit";
+import { TodoSheet } from "./TodoSheet";
+import { finished } from "./tree";
+
+// 撤销条停留多久
+const UNDO_MS = 6000;
+
+export const useTodos = () => {
+  useSyncExternalStore((fn) => todos.changed.on(fn), () => todos.version);
+  return todos.all();
+};
+
+/** 只有 on 时才拉待办 (子号没有待办接口), 否则给空表。 */
+export function useTodosIf(on: boolean) {
+  useSyncExternalStore((fn) => todos.changed.on(fn), () => todos.version);
+  return on ? todos.all() : [];
+}
+
+/**
+ * 勾选完成 / 取消 (对照安卓 TodoUndo): 完成后出撤销条; 周期待办由服务端排到下一期, 提示新的截止, 撤销时退回上一期。
+ */
+export async function tick(t: Todo, done: boolean): Promise<void> {
+  const prev = t.state;
+  await todos.setState(t, done ? "done" : prev === "done" || prev === "dropped" ? "open" : prev);
+  if (!done) return;
+  const now = todos.find(t.channel, t.id);
+  const rolled = Boolean(now && now.prevDue !== undefined && (now.runs ?? 0) > (t.runs ?? 0) && !finished(now));
+  toast(rolled && now?.due ? `已排到下一期 ${dueText(now.due)}` : `已完成: ${t.title}`, {
+    duration: UNDO_MS,
+    action: { label: "撤销", onClick: () => void (rolled && now ? todos.undoRoll(now) : todos.setState(now ?? t, prev)) },
+  });
+}
+
+type Detail = { kind: "sheet"; channel: string; id: string } | { kind: "edit"; d: TodoDraft; fresh: boolean } | null;
+
+/** 待办详情与编辑的弹层: 返回 [打开详情, 新建, 要渲染的元素]; 详情里的数据跟着同步刷新。 */
+export function useTodoDetail(onJump?: (channel: string, seq: number) => void): [(t: Todo) => void, (channel: string, parent?: string) => void, React.ReactNode] {
+  const all = useTodos();
+  const [st, setSt] = useState<Detail>(null);
+  const close = () => setSt(null);
+  const open = (t: Todo) => setSt({ kind: "sheet", channel: t.channel, id: t.id });
+  const add = (channel: string, parent?: string) => setSt({ kind: "edit", fresh: true, d: { id: newTodoId(), channel, title: "", state: "open", prio: 2, ...(parent ? { parent } : {}) } });
+  let node: React.ReactNode = null;
+  if (st?.kind === "sheet") {
+    const t = all.find((x) => x.channel === st.channel && x.id === st.id);
+    if (t)
+      node = (
+        <TodoSheet
+          t={t}
+          all={all}
+          onClose={close}
+          onEdit={() => setSt({ kind: "edit", fresh: false, d: todos.draftOf(t) })}
+          onAddSub={() => add(t.channel, t.id)}
+          onOpen={open}
+          onJump={onJump}
+        />
+      );
+  } else if (st?.kind === "edit") {
+    node = <TodoEdit draft={st.d} fresh={st.fresh} areas={areasOf(all)} onClose={close} />;
+  }
+  return [open, add, node];
+}

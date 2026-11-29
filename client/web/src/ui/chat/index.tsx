@@ -9,11 +9,12 @@ import { EmptyState, TwoPane } from "../kit/Panes";
 import type { AreaProps } from "../Shell";
 
 const FeedView = lazy(() => import("./feed/FeedView"));
+const GroupTodo = lazy(() => import("../todo/GroupTodo"));
 const MailView = lazy(() => import("./mail/MailView"));
 const InspectorPane = lazy(() => import("../Inspector").then((m) => ({ default: m.InspectorPane })));
 const InspectorSheet = lazy(() => import("../Inspector").then((m) => ({ default: m.InspectorSheet })));
 
-// 消息栏: #/chat (列表) · #/chat/<群> (会话)
+// 消息栏: #/chat (列表) · #/chat/<群> (会话) · #/chat/<群>/todo (本群待办看板)
 export default function ChatArea({ loc, layout }: AreaProps) {
   const channel = loc.path[0] ?? null;
   const pane = usePane();
@@ -39,7 +40,12 @@ export default function ChatArea({ loc, layout }: AreaProps) {
       <FeedView key={channel} channel={channel} narrow={layout === "narrow"} onPane={togglePane} />
     </Suspense>
   );
-  const detail = feedView ? feedView : channel ? <Conversation key={channel} channel={channel} focus={Number(loc.path[1]) || undefined} narrow={layout === "narrow"} pane={paneOpen} onPane={togglePane} /> : <EmptyState>{TXT_PICK_CHAT}</EmptyState>;
+  const todoView = channel && loc.path[1] === "todo" && (
+    <Suspense fallback={null}>
+      <GroupTodo key={channel} channel={channel} />
+    </Suspense>
+  );
+  const detail = todoView ? todoView : feedView ? feedView : channel ? <Conversation key={channel} channel={channel} focus={Number(loc.path[1]) || undefined} narrow={layout === "narrow"} pane={paneOpen} onPane={togglePane} /> : <EmptyState>{TXT_PICK_CHAT}</EmptyState>;
   const aside =
     channel && layout === "wide" && pane ? (
       <Suspense fallback={null}>

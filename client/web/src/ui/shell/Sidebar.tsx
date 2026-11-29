@@ -18,6 +18,7 @@ import {
   SidebarMenuSub,
   SidebarMenuSubButton,
   SidebarMenuSubItem,
+  SidebarRail,
   SidebarTrigger,
 } from "@hx/ui/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@hx/ui/ui/tooltip";
@@ -26,19 +27,32 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@hx/ui/ui/collapsible";
-import { ChevronRight, Moon, Search, Sun, type LucideIcon } from "lucide-react";
-import { useCallback, useMemo, useState, type MouseEvent, type ReactNode } from "react";
-import { useChats, useLinkState, useMyFace, useUser } from "../../app/hooks";
+import {
+  ChevronRight,
+  LayoutGrid,
+  Moon,
+  Search,
+  Sun,
+  type LucideIcon,
+} from "lucide-react";
+import {
+  useCallback,
+  useMemo,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
+import { useLinkState, useMyFace, useUser } from "../../app/hooks";
 import { topBar, useTopBar } from "../../core/topbar";
-import { href, link, useLoc, type AreaId } from "../../app/router";
-import { chats, titleOf } from "../../core/chats";
+import { link, useLoc, type AreaId } from "../../app/router";
+import { setSpaceState, spaceIcon, useSpaces } from "../../core/spaces";
 import { UserAvatar } from "../UserAvatar";
 import { useNavIcons } from "../../core/home-tabs";
 import { IconPicker } from "./IconPicker";
 import { NavIcon } from "./NavIcon";
+import { Recent } from "./Recent";
 import { CountBadge, NAV, useNavCounts, useNavKeys, type NavItem } from "./nav";
 
-const RECENT = 6;
 const LINK_TEXT: Record<string, string> = {
   idle: "准备连接",
   online: "已连接",
@@ -47,21 +61,54 @@ const LINK_TEXT: Record<string, string> = {
 };
 
 // 电脑侧栏: HX-UI Sidebar (inset, 可收成图标栏, Ctrl+B 切换); 宽度与收起状态由组件记住
-type Edit = { id: string; title: string; fallback: LucideIcon };
+type Save = (icon: string | null) => Promise<void>;
+type Edit = { id: string; title: string; fallback: LucideIcon; save?: Save };
 type OnEdit = (
   id: string,
   title: string,
   fallback: LucideIcon,
 ) => (e: MouseEvent) => void;
+const SPACE_PREFIX = "space:";
 
 export function AppSidebar({ area }: { area: AreaId }) {
   const counts = useNavCounts();
-  const icons = useNavIcons();
+  const base = useNavIcons();
+  const { list: spaces } = useSpaces();
+  const shown = spaces.filter((s) => !s.state?.hidden);
+  // 插件空间的图标存在空间自己的 state.icon, 合进同一张表给 NavIcon 用
+  const icons = useMemo(
+    () => ({
+      ...base,
+      ...Object.fromEntries(
+        shown.flatMap((s) => {
+          const i = spaceIcon(s);
+          return i ? [[SPACE_PREFIX + s.id, i]] : [];
+        }),
+      ),
+    }),
+    [base, shown],
+  );
+  const nav = NAV.map((n) =>
+    n.area === "plugins"
+      ? {
+          ...n,
+          subs: shown.map((s) => ({
+            id: SPACE_PREFIX + s.id,
+            label: s.title,
+            icon: LayoutGrid,
+            path: [s.id],
+          })),
+        }
+      : n,
+  );
   const [edit, setEdit] = useState<Edit | null>(null);
   // 右键任一项换图标 (#167): 与手机共用账号设置 homeTabs.icons
   const editOf: OnEdit = (id, title, fallback) => (e) => {
     e.preventDefault();
-    setEdit({ id, title, fallback });
+    const save: Save | undefined = id.startsWith(SPACE_PREFIX)
+      ? (icon) => setSpaceState(id.slice(SPACE_PREFIX.length), { icon })
+      : undefined;
+    setEdit({ id, title, fallback, save });
   };
   useNavKeys();
   return (
@@ -74,8 +121,8 @@ export function AppSidebar({ area }: { area: AreaId }) {
           <SidebarGroupLabel>工作台</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {NAV.map((n) =>
-                n.subs ? (
+              {nav.map((n) =>
+                n.subs?.length ? (
                   <Tree
                     key={n.area}
                     n={n}
@@ -119,12 +166,14 @@ export function AppSidebar({ area }: { area: AreaId }) {
           title={edit.title}
           current={icons[edit.id]}
           fallback={edit.fallback}
+          save={edit.save}
           onClose={() => setEdit(null)}
         />
       )}
       <SidebarFooter>
         <Me />
       </SidebarFooter>
+      <SidebarRail />
     </Sidebar>
   );
 }
@@ -189,7 +238,8 @@ function Tree({
             {subs.map((s) => {
               const on =
                 cur !== null &&
-                ((s.path[0] ?? "") === cur || (cur === "" && s === subs[0]));
+                ((s.path[0] ?? "") === cur ||
+                  (cur === "" && s === subs[0] && n.area !== "plugins"));
               return (
                 <SidebarMenuSubItem key={s.label}>
                   <SidebarMenuSubButton asChild isActive={on}>
@@ -225,47 +275,6 @@ function Brand() {
         </span>
       </span>
     </a>
-  );
-}
-
-// 最近会话: 收起成图标栏时整组隐藏
-function Recent() {
-  const { version } = useChats();
-  const list = useMemo(() => chats.ordered().slice(0, RECENT), [version]);
-  if (!list.length) return null;
-  return (
-    <SidebarGroup className="group-data-[collapsible=icon]:hidden">
-      <SidebarGroupLabel>最近会话</SidebarGroupLabel>
-      <SidebarGroupContent>
-        <SidebarMenu>
-          {list.map((c) => {
-            const unread = c.muted ? 0 : chats.unread(c);
-            return (
-              <SidebarMenuItem key={c.channel}>
-                <SidebarMenuButton asChild size="sm">
-                  <a href={href({ name: "chat", channel: c.channel })}>
-                    <span
-                      className={`truncate ${unread ? "font-medium text-foreground" : "text-muted-foreground"}`}
-                    >
-                      {titleOf(c)}
-                    </span>
-                  </a>
-                </SidebarMenuButton>
-                {unread !== 0 && (
-                  <SidebarMenuBadge>
-                    {unread > 0 ? (
-                      <span className="tabular-nums">{unread}</span>
-                    ) : (
-                      <span className="size-1.5 rounded-full bg-foreground/70" />
-                    )}
-                  </SidebarMenuBadge>
-                )}
-              </SidebarMenuItem>
-            );
-          })}
-        </SidebarMenu>
-      </SidebarGroupContent>
-    </SidebarGroup>
   );
 }
 
@@ -331,7 +340,10 @@ export function TopBar({
   const label = NAV.find((n) => n.area === area)?.label;
   // 栏可接管: 内容 portal 进槽, 搜索换成栏自己的面板, 自带连接状态时不再重复显示 Hub 状态
   const own = useTopBar();
-  const slot = useCallback((el: HTMLDivElement | null) => topBar.set({ node: el }), []);
+  const slot = useCallback(
+    (el: HTMLDivElement | null) => topBar.set({ node: el }),
+    [],
+  );
   return (
     <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
       <SidebarTrigger className="-ml-1" />

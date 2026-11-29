@@ -48,12 +48,15 @@ export function IconPicker({
   current,
   fallback,
   onClose,
+  save,
 }: {
   id: string;
   title: string;
   current?: string;
   fallback: LucideIcon;
   onClose: () => void;
+  /** 存到哪里: 缺省存账号设置 homeTabs.icons; 插件空间存它自己的 state.icon */
+  save?: (icon: string | null) => Promise<void>;
 }) {
   const [q, setQ] = useState("");
   const [mono, setMono] = useState(true);
@@ -68,7 +71,10 @@ export function IconPicker({
         : COMMON,
     [q],
   );
-  const pick = (icon: string | null) => void setNavIcon(id, icon).then(onClose);
+  const pick = (icon: string | null) =>
+    void (save ?? ((v: string | null) => setNavIcon(id, v)))(icon).then(
+      onClose,
+    );
   const upload = async (f?: File) => {
     if (!f) return;
     setBusy(true);

@@ -92,3 +92,5 @@ Entries are workspace records, not authoritative runtime decisions.
 | 2026-11-22 | artifact | docs/aegis/work/2026-11-22-android-github/drift-check-draft.json | 安卓 GitHub 页面 drift check draft |
 | 2026-11-29 | work | docs/aegis/work/2026-11-29-126-t3code/10-intent.md | Agent GUI 对齐 t3code intent |
 | 2026-11-29 | work | docs/aegis/work/2026-11-29-126-t3code/90-evidence.md | Agent GUI 对齐 t3code evidence |
+| 2026-11-29 | work | docs/aegis/work/2026-11-29-170/10-intent.md | 点子待办 Web 端适配 intent |
+| 2026-11-29 | work | docs/aegis/work/2026-11-29-170/90-evidence.md | 点子待办 Web 端适配 evidence |

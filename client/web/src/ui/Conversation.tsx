@@ -1,9 +1,9 @@
 import { Button } from "@hx/ui/ui/button";
-import { ArrowLeft, PanelRight } from "lucide-react";
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, ListChecks, PanelRight } from "lucide-react";
+import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useChats, useFaces, usePresence, useUser, useVisible } from "../app/hooks";
-import { go } from "../app/router";
+import { go, nav } from "../app/router";
 import { chats, titleOf, type Message } from "../core/chats";
 import { TXT_LOADING } from "../core/constants";
 import { faces } from "../core/faces";
@@ -11,6 +11,9 @@ import { Composer } from "./Composer";
 import type { ForwardMode } from "./chat/ForwardDialog";
 import { SelectBar } from "./chat/SelectBar";
 import { MessageItem, PendingItem, type MessageActions } from "./MessageItem";
+import { DEFAULT_TODO_GROUP } from "../core/todos";
+import { useTodoDetail, useTodosIf } from "./todo/actions";
+import { TodoChips, todosBySrc } from "./todo/TodoChips";
 
 const ForwardDialog = lazy(() => import("./chat/ForwardDialog"));
 type Fwd = { items: Message[]; mode: ForwardMode };
@@ -91,6 +94,11 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   const myId = me ? `user:${me.id}` : "";
   const typing = pres.typing.filter((t) => t.id !== myId);
   const owner = me?.role === "owner";
+  // 待办 (点子待办插件): 消息下挂它生出来的待办, 顶栏进本群看板; 只有主人有
+  const allTodos = useTodosIf(owner);
+  const bySrc = useMemo(() => todosBySrc(allTodos, channel), [allTodos, channel]);
+  const hasTodo = owner && (channel === DEFAULT_TODO_GROUP || allTodos.some((t) => t.channel === channel));
+  const [openTodo, , todoDetail] = useTodoDetail((ch, seq) => nav("chat", ch, String(seq)));
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -108,6 +116,12 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
             {pres.listening.length ? `${pres.listening.map((l) => l.name).join(", ")} 在听` : ""}
           </p>
         </div>
+        {hasTodo && (
+          <Button size="sm" variant="ghost" onClick={() => nav("chat", channel, "todo")}>
+            <ListChecks />
+            待办
+          </Button>
+        )}
         <Button size="icon-sm" variant={pane ? "secondary" : "ghost"} aria-label="群资料" aria-pressed={pane} onClick={onPane}>
           <PanelRight />
         </Button>
@@ -119,19 +133,23 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
             const prev = thread.items[i - 1];
             // 同一发送者 5 分钟内连发只在第一条画头像与名字
             const head = !prev || prev.deleted !== undefined || prev.source.id !== m.source.id || m.ts - prev.ts > GROUP_GAP_MS;
+            const made = bySrc.get(m.seq);
+            const mine = Boolean(me && m.by === me.id);
             return (
-              <MessageItem
-                key={m.id}
-                m={m}
-                mine={Boolean(me && m.by === me.id)}
-                owner={owner}
-                act={act}
-                selecting={selected !== null}
-                selected={Boolean(selected?.has(m.seq))}
-                head={head}
-                face={faces.of(m)}
-                name={faces.name(m)}
-              />
+              <Fragment key={m.id}>
+                <MessageItem
+                  m={m}
+                  mine={mine}
+                  owner={owner}
+                  act={act}
+                  selecting={selected !== null}
+                  selected={Boolean(selected?.has(m.seq))}
+                  head={head}
+                  face={faces.of(m)}
+                  name={faces.name(m)}
+                />
+                {made && !m.deleted && <TodoChips rows={made} all={allTodos} mine={mine} open={openTodo} />}
+              </Fragment>
             );
           })}
           {pending.map((p) => (
@@ -147,6 +165,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
       ) : (
         <Composer key={channel} channel={channel} meta={meta} reply={reply} onClearReply={() => setReply(null)} />
       )}
+      {todoDetail}
       {fwd && (
         <Suspense fallback={null}>
           <ForwardDialog
