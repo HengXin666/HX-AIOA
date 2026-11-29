@@ -34,9 +34,12 @@ export function writeJson(file, value) {
   fs.renameSync(tmp, file);
 }
 
+// 用户级安装目录: systemd 用户服务的 PATH 不含它们, 装在这里的 Agent (如 omp) 也要找得到
+const userBins = () => [".local/bin", ".bun/bin", ".npm-global/bin"].map((d) => path.join(os.homedir(), d));
+
 // 预设首次写入时, 本机装了 codex / dsh 就让适配器用本机的 (免去下载私有运行时)
 function onPath(name, real) {
-  for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
+  for (const dir of [...(process.env.PATH ?? "").split(path.delimiter), ...userBins()]) {
     const f = dir && path.join(dir, name);
     if (f && fs.existsSync(f)) return real ? fs.realpathSync(f) : f;
   }
@@ -45,7 +48,11 @@ function onPath(name, real) {
 
 function presets() {
   const local = { codex: ["CODEX_PATH", onPath("codex")], dsh: ["DSH_PATH", onPath("dsh", true)] };
-  return PRESETS.filter((p) => !p.needs || onPath(p.needs)).map(({ needs: _n, ...p }) => (local[p.id]?.[1] ? { ...p, env: { [local[p.id][0]]: local[p.id][1] } } : p));
+  return PRESETS.filter((p) => !p.needs || onPath(p.needs)).map(({ needs, ...p }) => {
+    // 自带 ACP 的命令写绝对路径, 探针服务的 PATH 里没有它也能拉起
+    const q = needs ? { ...p, cmd: onPath(needs) ?? p.cmd } : p;
+    return local[q.id]?.[1] ? { ...q, env: { [local[q.id][0]]: local[q.id][1] } } : q;
+  });
 }
 
 // 后来新增的预设 (如 omp): 已有 instances.json 的主机补一次, 记在 seeded 里, 用户删了不再加回
