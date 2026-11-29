@@ -1,3 +1,4 @@
+import { GTasks } from "../glyphs";
 import { Activity, CircleCheck, CircleX, Loader } from "lucide-react";
 import { useFeed } from "../../../app/hooks";
 import { link } from "../../../app/router";
@@ -28,7 +29,7 @@ export function Tasks({ className }: { className?: string }) {
   return (
     <Panel
       title={`${HARNESS} 任务`}
-      icon={<Activity />}
+      icon={<GTasks />}
       tone="teal"
       count={tasks.length}
       hint="进行中与最近结束"

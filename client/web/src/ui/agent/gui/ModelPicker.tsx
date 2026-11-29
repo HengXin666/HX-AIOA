@@ -7,6 +7,7 @@ import { forwardRef, useEffect, useMemo, useRef, useState, type KeyboardEvent, t
 import { formatKey, keyFor } from "../../../agentgui/keybindings";
 import { FAV_TAB, modelPicks, pickerSections, pickerTabs, pickKey, stepTab, useModelPicks, type PickRow } from "../../../agentgui/model-picks";
 
+// 待 HengXin666/HX-UI#78 并入 AgentModelPicker 后删掉本文件
 // 模型选择器 (照 t3code ProviderModelPicker + ModelPickerContent, 用 HX-UI 的 Popover / Command / ComposerSheet / EffortTrack 拼):
 //   触发器: [Agent 品牌图标] 模型名 [强度柱] ⌄  —— 一眼看出用的是哪个 Agent CLI
 //   宽屏弹层: 左边一列 (收藏与最近, 各 Agent 图标), 右边搜索 + 分组模型 (组头吸顶, 长名截断 + 悬停看全名, 星标收藏), 底部推理强度

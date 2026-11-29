@@ -5,7 +5,10 @@ import { ChevronLeft, ChevronRight, Inbox as InboxIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { OPT_ALLOW_ALWAYS, OPT_ALLOW_ONCE, STATE_LABEL, STORAGE_AG_MODE, TXT_ALLOW_ALWAYS, TXT_ALLOW_ONCE, TXT_REJECT_SAY, TXT_SEE_ALL, TXT_SEND_FAIL } from "../../../agentgui/constants";
-import { useAgHub } from "../../../agentgui/hooks";
+import { useUser } from "../../../app/hooks";
+import { knownConn } from "../../../agentgui/conns";
+import { useAgHub, useConnsVersion, usePairs } from "../../../agentgui/hooks";
+import { allPairs } from "../../../agentgui/pairs";
 import { agHub, cardKey } from "../../../agentgui/hub";
 import type { Card } from "../../../agentgui/types";
 import { CardQuestions, HoldButton, optionOf } from "./Approve";
@@ -14,6 +17,19 @@ import { ago, basename, ModeToggle, pct, sessionLink, StateDot, useNow } from ".
 
 const ACTIVE = new Set(["starting", "running", "waiting"]);
 const toWork = () => localStorage.setItem(STORAGE_AG_MODE, "work");
+
+type LiveRow = { host: string; id: string; title?: string; state: string; ctx?: number; pending?: number };
+
+// 每台主机: 直连上了用直连的会话表, 否则用 Hub 索引 (同左栏)
+function liveRows(hubHosts: { subject: string; sessions: Omit<LiveRow, "host">[] }[]): LiveRow[] {
+  const hosts = new Set([...allPairs().map((p) => p.host), ...hubHosts.map((h) => h.subject)]);
+  return [...hosts].flatMap((host) => {
+    const c = knownConn(host)?.snapshot();
+    const direct = c && (c.state === "ready" || c.sessions.length > 0);
+    const list = direct ? c.sessions : (hubHosts.find((h) => h.subject === host)?.sessions ?? []);
+    return list.map((s) => ({ ...s, host }));
+  });
+}
 
 // 同会话的挤在一起只露最前一张; 整体按 "Agent 因此停了多久" 排
 function order(cards: Card[]): { card: Card; same: number }[] {
@@ -28,6 +44,10 @@ function order(cards: Card[]): { card: Card; same: number }[] {
 // 审批模式: 一屏一张卡, 10 秒内做对一个决定
 export function Inbox() {
   const hub = useAgHub();
+  usePairs();
+  useConnsVersion();
+  // 只有主账号连 Hub 收件箱; 其余情况 (dev 无登录, 子号) 不等它
+  const hubOn = useUser()?.role === "owner";
   const now = useNow();
   const list = order(hub.cards);
   const [i, setI] = useState(0);
@@ -56,7 +76,12 @@ export function Inbox() {
     return () => window.removeEventListener("keydown", on);
   });
 
-  const active = hub.hosts.flatMap((h) => h.sessions.filter((s) => ACTIVE.has(s.state)).map((s) => ({ ...s, host: h.subject })));
+  const rows = liveRows(hub.hosts);
+  // 直连会话里等审批, 但 Hub 没给卡片 (Hub 不可达或没登录): 列出来点进会话处理
+  const carded = new Set(hub.cards.map((c) => `${c.host}/${c.sid}`));
+  const directWait = rows.filter((s) => (s.pending ?? 0) > 0 && !carded.has(`${s.host}/${s.id}`));
+  const active = rows.filter((s) => ACTIVE.has(s.state) && !directWait.includes(s));
+  const loading = hubOn && !hub.loaded && !rows.length;
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
@@ -69,7 +94,7 @@ export function Inbox() {
           {!cur ? (
             <div className="flex flex-col items-center gap-2 py-16 text-center text-muted-foreground [&_svg]:size-10">
               <InboxIcon />
-              <p className="text-sm">{hub.loaded ? "没有等你决定的事" : "加载中"}</p>
+              <p className="text-sm">{loading ? "加载中" : directWait.length ? `${directWait.length} 个会话在等你, 点进去处理` : "没有等你决定的事"}</p>
               {hub.err && <p className="text-xs text-destructive">{hub.err}</p>}
             </div>
           ) : (
@@ -96,26 +121,31 @@ export function Inbox() {
               <Answer card={cur.card} busy={busy} say={say} setSay={setSay} onAnswer={answer} />
             </Panel>
           )}
-          {active.length > 0 && (
-            <section aria-label="进行中">
-              <h3 className="mb-1 text-xs font-medium text-muted-foreground">进行中</h3>
-              <ul className="flex flex-col">
-                {active.map((s) => (
-                  <li key={`${s.host}/${s.id}`}>
-                    <a href={sessionLink(s.host, s.id)} onClick={toWork} className="flex items-center gap-2 rounded-lg px-2 py-2 text-sm hover:bg-muted">
-                      <StateDot state={s.state} />
-                      <span className="min-w-0 flex-1 truncate text-foreground">{s.title || s.id}</span>
-                      <span className="text-xs text-muted-foreground">{STATE_LABEL[s.state]}</span>
-                      {s.ctx !== undefined && <span className="w-10 text-right text-xs text-muted-foreground tabular-nums">{pct(s.ctx)}</span>}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
+          {directWait.length > 0 && <SessionList label="等你" rows={directWait} />}
+          {active.length > 0 && <SessionList label="进行中" rows={active} />}
         </div>
       </div>
     </div>
+  );
+}
+
+function SessionList({ label, rows }: { label: string; rows: LiveRow[] }) {
+  return (
+    <section aria-label={label}>
+      <h3 className="mb-1 text-xs font-medium text-muted-foreground">{label}</h3>
+      <ul className="flex flex-col">
+        {rows.map((s) => (
+          <li key={`${s.host}/${s.id}`}>
+            <a href={sessionLink(s.host, s.id)} onClick={toWork} className="flex items-center gap-2 rounded-lg px-2 py-2 text-sm hover:bg-muted">
+              <StateDot state={s.state} />
+              <span className="min-w-0 flex-1 truncate text-foreground">{s.title || s.id}</span>
+              <span className="text-xs text-muted-foreground">{s.pending ? `${s.pending} 个请求` : STATE_LABEL[s.state]}</span>
+              {s.ctx !== undefined && <span className="w-10 text-right text-xs text-muted-foreground tabular-nums">{pct(s.ctx)}</span>}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
