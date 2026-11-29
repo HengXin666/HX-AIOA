@@ -82,13 +82,3 @@ export function spanText(ms: number): string {
   if (s < 86400) return `${(s / 3600).toFixed(1)} 小时`;
   return `${Math.round(s / 86400)} 天`;
 }
-
-/** 间隔触发的接下来几次: 从上次运行 (没有就从现在) 起每隔 every 秒。cron 写法不在 Web 推算, 只原样显示。 */
-export function nextRuns(a: ChatAgent, now = Date.now(), count = 3): number[] {
-  const every = a.trigger?.every;
-  if (!every) return [];
-  const step = every * 1000;
-  let t = a.lastRun ?? now;
-  while (t <= now) t += step;
-  return Array.from({ length: count }, (_, i) => t + i * step);
-}

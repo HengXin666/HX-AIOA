@@ -1,4 +1,4 @@
-import { PATH_CHAT_AGENT, PATH_CHAT_AGENT_PROMPT, PATH_CHAT_AGENT_ROTATE, PATH_CHAT_MESSAGES, QUERY_BEFORE, QUERY_LIMIT, type ChatMessages, type OnboardResult } from "@hx-aioa/protocol";
+import { triggerView, PATH_CHAT_AGENT, PATH_CHAT_AGENT_PROMPT, PATH_CHAT_AGENT_ROTATE, PATH_CHAT_MESSAGES, QUERY_BEFORE, QUERY_LIMIT, type ChatMessages, type OnboardResult } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
@@ -14,9 +14,21 @@ import { chats, textOf, titleOf, type Message } from "../../core/chats";
 import { shortTime } from "../ChatList";
 import { AgentFace } from "./AgentFace";
 import { AgentForm, PromptDialog } from "./AgentSettings";
-import { agentStats, nextRuns, spanText, STAT_DAYS } from "./agent-stats";
+import { agentStats, spanText, STAT_DAYS } from "./agent-stats";
 import { ago, agentStatus } from "./agent-status";
 
+const clock = (t: number) => new Date(t).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
+const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
+// 今天 18:33 / 明天 09:00 / 12-02 09:00
+const dayClock = (t: number, now: number) => (sameDay(t, now) ? `今天 ${clock(t)}` : sameDay(t, now + 86_400_000) ? `明天 ${clock(t)}` : `${new Date(t).getMonth() + 1}-${new Date(t).getDate()} ${clock(t)}`);
+const leftToday = (ts: number[], now: number) => ts.filter((t) => sameDay(t, now)).length;
+function until(t: number, now: number): string {
+  const m = Math.max(0, Math.round((t - now) / 60_000));
+  if (m < 1) return "1 分钟内";
+  if (m < 60) return `${m} 分钟后`;
+  if (m < 1440) return `${Math.floor(m / 60)} 小时后`;
+  return `${Math.floor(m / 1440)} 天后`;
+}
 const err = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 // 拉多少条最近消息来算数据 (服务端单页上限 500)
 const STATS_LIMIT = 500;
@@ -120,7 +132,7 @@ export function AgentPage({ channel, keyId, onClose }: { channel: string; keyId:
 
   const st = agentStatus(a, pres.listening.some((l) => l.id === a.keyId), now);
   const s = items ? agentStats(a, items, now) : null;
-  const runs = nextRuns(a, now);
+  const run = a.trigger ? triggerView(a.trigger, a.lastRun, now) : null;
   const prompt = () => void api<{ prompt: string }>(fill(PATH_CHAT_AGENT_PROMPT, channel, a.keyId)).then((r) => setResult({ title: `${a.name} 的接入语`, prompt: r.prompt }), err);
   const copyPrompt = () =>
     void api<{ prompt: string }>(fill(PATH_CHAT_AGENT_PROMPT, channel, a.keyId))
@@ -158,10 +170,34 @@ export function AgentPage({ channel, keyId, onClose }: { channel: string; keyId:
             <Row k="接法" v={a.mode === "push" ? "仅推送 (用它自己的定时跑, 只往群里推结果)" : "完整接入"} />
           </Section>
 
-          <Section title="运行">
-            <Row k="触发方式" v={a.trigger ? `${a.trigger.expr}${a.trigger.tz ? ` (${a.trigger.tz})` : ""}` : "还没上报"} />
-            <Row k="上次运行" v={a.lastRun ? `${ago(a.lastRun, now)} · ${shortTime(a.lastRun)}` : "还没有"} />
-            {runs.length > 0 && <Row k="接下来" v={runs.map((t) => new Date(t).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })).join(", ")} />}
+          <Section title="运行 (Agent 上报)">
+            <Row
+              k="触发方式"
+              v={
+                <span className="flex flex-wrap items-center gap-2">
+                  {a.trigger ? `${a.trigger.expr}${a.trigger.tz ? ` · ${a.trigger.tz}` : ""}` : a.skills ? "还没上报" : "还没装 skill, 仍用旧的专属指令; 重新接入后改用 skill"}
+                  {run?.parsed &&
+                    (run.late ? (
+                      <Badge variant="outline" dot="destructive">
+                        未按时运行
+                      </Badge>
+                    ) : (
+                      <Badge variant="outline" dot="success">
+                        正常
+                      </Badge>
+                    ))}
+                </span>
+              }
+            />
+            {a.trigger && (
+              <Row
+                k="下次触发"
+                v={run?.parsed && run.next ? `${clock(run.next)} (${until(run.next, now)}) · 今天还有 ${leftToday(run.upcoming, now)} 次` : `无法推算 (${a.trigger.expr})`}
+              />
+            )}
+            {run?.parsed && run.upcoming.length > 1 && <Row k="接下来" v={run.upcoming.slice(1).map((t) => dayClock(t, now)).join(" · ")} />}
+            {run?.late && run.expected && <Row k="应在" v={`${dayClock(run.expected, now)} 触发, 还没运行`} />}
+            <Row k="上次运行" v={a.lastRun ? `${ago(a.lastRun, now)} · ${shortTime(a.lastRun)}${s && a.handled !== undefined ? ` · 待处理 ${s.backlog}` : ""}` : "还没有"} />
             <Row k="最近活跃" v={a.active ? ago(a.active, now) : "还没有"} />
             <Row k="最近报到" v={a.joined ? `${ago(a.joined, now)}${a.client ? ` · ${a.client}` : ""}` : "还没报到"} />
           </Section>
