@@ -1,0 +1,78 @@
+import type { CloudMessage, CloudMessageBlock } from "@hx-aioa/protocol";
+
+type Obj = Record<string, unknown>;
+
+const obj = (v: unknown): Obj => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Obj) : {});
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+// 工具摘要可能是整段输出, 只留开头, 免得每次取消息都搬大段文本
+const SUMMARY_MAX = 200;
+const RUNNING = /^(running|pending|active|started|working|queued|waiting_for_input|awaiting_input)$/i;
+
+function escapeHtml(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+function toolStatus(value: string): "running" | "done" | "error" {
+  if (RUNNING.test(value)) return "running";
+  if (/^(failed|errored|error)$/i.test(value)) return "error";
+  return "done";
+}
+
+function toolBlock(raw: unknown): CloudMessageBlock | null {
+  const t = obj(raw);
+  const name = str(t.name) || str(t.title) || "tool";
+  const status = toolStatus(str(t.status));
+  const summary = (str(t.summary) || str(t.url) || str(t.command) || str(t.result)).slice(0, SUMMARY_MAX);
+  return { type: "tool", name, status, ...(summary ? { summary } : {}) };
+}
+
+/** 一条远端消息 -> 通用块; 文本保持 markdown, 工具调用 / 状态 / 错误各成一块。 */
+export function normalizeMessage(raw: unknown): CloudMessage {
+  const m = obj(raw);
+  const text = str(m.text) || str(m.content);
+  const blocks: CloudMessageBlock[] = [];
+  if (text) blocks.push({ type: "markdown", text });
+  if (Array.isArray(m.toolCalls)) {
+    for (const item of m.toolCalls) {
+      const block = toolBlock(item);
+      if (block) blocks.push(block);
+    }
+  }
+  const jobStatus = str(m.jobStatus);
+  if (jobStatus) blocks.push({ type: "status", state: jobStatus });
+  const error = str(m.error);
+  if (error) blocks.push({ type: "error", text: error });
+  if (!blocks.length) blocks.push({ type: "markdown", text: "" });
+  const html = renderHtml(blocks);
+  return {
+    id: str(m.id),
+    role: str(m.role).toLowerCase() === "user" ? "user" : "assistant",
+    text: text || blocks.filter((b) => b.type === "error").map((b) => (b as { text: string }).text).join("\n"),
+    blocks,
+    createdAt: num(m.createdAt),
+    ...(html ? { html } : {}),
+  };
+}
+
+/** 把非文本块拼成一张沙箱可渲染的卡片; 只有文本时返回空, 由客户端按 markdown 渲染。 */
+export function renderHtml(blocks: CloudMessageBlock[]): string {
+  const extra = blocks.filter((b) => b.type !== "markdown") as Exclude<CloudMessageBlock, { type: "markdown" }>[];
+  if (!extra.length) return "";
+  const rows = extra.map((b) => {
+    if (b.type === "tool") {
+      const color = b.status === "error" ? "#b42318" : b.status === "running" ? "#b54708" : "#067647";
+      return `<div style="display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-top:1px solid #e5e7eb"><code style="color:${color};font-size:12px">${escapeHtml(b.name)}</code><span style="color:#374151;font-size:12px">${escapeHtml(b.summary ?? "")}</span></div>`;
+    }
+    if (b.type === "status") {
+      return `<div style="padding:6px 0;color:#6b7280;font-size:12px">${escapeHtml(b.text ?? b.state)}</div>`;
+    }
+    return `<div style="padding:6px 0;color:#b42318;font-size:12px">${escapeHtml(b.text)}</div>`;
+  }).join("");
+  return `<div style="font-family:system-ui,sans-serif;padding:10px 12px;border-radius:10px;background:#f9fafb">${rows}</div>`;
+}
+
+/** 回复是否还在生成: 有进行中的工具, 或状态块是进行中的状态。 */
+export function stillRunning(m: CloudMessage): boolean {
+  return m.blocks.some((b) => (b.type === "tool" && b.status === "running") || (b.type === "status" && RUNNING.test(b.state)));
+}

@@ -130,6 +130,7 @@
 | --- | --- | --- |
 | `hengxin666.github` (GitHub 接入) | 主人没启用时: `/api/v1/github/*` 404 (云 Agent 的 key 也是), `POST /api/v1/hooks/github/...` 404 不入库, cron 不回填 | 现有 `gh_*` 表, 不进 pdata; 主人停用带 `?purge=1` 时清空 |
 | `hengxin666.hxoa` (hxoa 接入, 清单在主人私有源, #124) | 主人没启用时: `/api/v1/hxoa/*` 404 | `hxoa` 表 (接入与令牌); 主人停用带 `?purge=1` 时清空 |
+| `hengxin666.cloud-agent` (云 Agent 网关, 清单在主人私有源) | 主人没启用时: `/api/v1/cloud-agent/*` 404; 不挂长连接, 回复由调用方轮询, 见 `docs/api/cloud-agent.md` | `p_hengxin666_cloud_agent_gateway` 表 (接入与加密令牌); 主人停用带 `?purge=1` 时清空 |
 | `hengxin666.todo` (待办) | 按调用者自己的账号 (个人归属), 见下文 | pdata |
 | `hengxin666.gh` (GitHub 授权, 旧 id `gh`) | 主人没启用时: `/api/v1/gh/*` 404, 待办 issue 同步不跑, 专属指令不带 issue 一节; 提供 `service:gh.issues`, 声明了它的插件 (待办) 的 Agent 默认可用 | `gh` 表 (加密令牌, 规则, Agent 开关, 操作记录); 主人停用带 `?purge=1` 时清空 |
 

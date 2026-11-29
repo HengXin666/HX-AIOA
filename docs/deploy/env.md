@@ -61,4 +61,4 @@
 | `GH_CLIENT_ID` | `AIOA_GH_CLIENT_ID` (variable) | `hengxin666.gh` GitHub 授权 | 插件, 和下一项一起配 | OAuth App 的 Client ID (开 Device Flow), 设备码授权要用。缺了只能粘贴令牌 |
 | `GH_CLIENT_SECRET` | `AIOA_GH_CLIENT_SECRET` (secret) | `hengxin666.gh` GitHub 授权 | 插件, 和上一项一起配 | OAuth App 的 Client secret, 令牌 8 小时到期后自动续期要它。GitHub 2026-08 起新建 OAuth App 默认令牌 8 小时过期, 设置页显示没开也照样过期; 实测不带 secret 续不出能用的令牌。只配 ID 不配它, 部署检查报错, 设备码入口也不开 |
 
-`hengxin666.todo` (点子待办) 和 `hengxin666.hxoa` (hxoa 管理) 不需要服务端变量; hxoa 的管理令牌在插件里配置, 加密存服务端。
+`hengxin666.todo` (点子待办), `hengxin666.hxoa` (hxoa 管理) 和 `hengxin666.cloud-agent` (云 Agent 网关) 不需要服务端变量; hxoa 的管理令牌与云 Agent 网关的访问令牌都在插件里配置, 用 `TOKEN_SECRET` 派生的密钥加密存服务端。
