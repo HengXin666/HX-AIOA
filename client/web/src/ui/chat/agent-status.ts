@@ -1,0 +1,32 @@
+import type { ChatAgent } from "@hx-aioa/protocol";
+import { shortTime } from "../ChatList";
+
+// 群 Agent 的状态 (对照安卓 agents/AgentStatus.kt): 以它实际在不在干活为准。
+// joined 是最近一次报到, active 是最近一次用 key 拉消息 / 发消息 (#129); pending 只说明专属指令变了、它还没重新报到,
+// 云 Agent 下次拉指令时会自己换上, 所以只作附注, 不再盖过 "活跃" 显示成 "待报到"。
+export type AgentStatus = { key: "listening" | "active" | "idle" | "new"; label: string; dot: "success" | "info" | "muted" | "warning"; line: string; note?: string };
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+// 一天内动过算活跃: 云 Agent 多是定时跑, 间隔从几分钟到几小时
+const ACTIVE_MS = DAY;
+
+export function ago(ts: number, now = Date.now()): string {
+  const d = Math.max(0, now - ts);
+  if (d < MINUTE) return "刚刚";
+  if (d < HOUR) return `${Math.floor(d / MINUTE)} 分钟前`;
+  if (d < DAY) return `${Math.floor(d / HOUR)} 小时前`;
+  if (d < 7 * DAY) return `${Math.floor(d / DAY)} 天前`;
+  return shortTime(ts);
+}
+
+export function agentStatus(a: ChatAgent, listening: boolean, now = Date.now()): AgentStatus {
+  const seen = Math.max(a.active ?? 0, a.joined ?? 0);
+  const note = a.pending && seen ? "指令有更新, 它下次拉取时自动换上" : undefined;
+  const where = a.client ? ` · ${a.client}` : "";
+  if (listening) return { key: "listening", label: "在听", dot: "success", line: `正在监听${where}`, ...(note ? { note } : {}) };
+  if (!seen) return { key: "new", label: "未报到", dot: "warning", line: "还没报到, 把接入语发给它" };
+  if (now - seen < ACTIVE_MS) return { key: "active", label: "活跃", dot: "info", line: `${ago(seen, now)}活跃${where}`, ...(note ? { note } : {}) };
+  return { key: "idle", label: "空闲", dot: "muted", line: `${ago(seen, now)}活跃${where}`, ...(note ? { note } : {}) };
+}

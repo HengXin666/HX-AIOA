@@ -19,12 +19,14 @@ import { api, fill } from "../core/auth";
 import { chats, titleOf } from "../core/chats";
 import { TXT_LOAD_MORE, TXT_LOADING } from "../core/constants";
 import { AgentSettings } from "./chat/AgentSettings";
+import { AgentRow } from "./chat/AgentRow";
 import { GroupActions } from "./chat/GroupActions";
 import { shortTime } from "./ChatList";
 import { UserAvatar } from "./UserAvatar";
 import { AgentOnboard } from "./agent/AgentOnboard";
 import { TXT_AGENT_INTRO } from "./agent/onboard-text";
 
+const STRIP = 10;
 const ROLE_TEXT = { owner: "群主", admin: "管理员", member: "" } as const;
 
 // 宽屏右侧一栏
@@ -67,30 +69,54 @@ function Inspector({ channel }: { channel: string }) {
   if (!meta) return <p className="p-4 text-sm text-muted-foreground">{TXT_LOADING}</p>;
   const room = meta.members !== undefined || meta.kind === "dm";
   const listening = new Set(pres.listening.map((l) => l.id));
+  const agents = meta.agents?.length ?? pres.listening.length;
+  const today = todayCount(channel);
   return (
-    <div className="flex flex-col gap-4 p-4">
-      <div className="flex items-center gap-3">
+    <div className="flex flex-col gap-5 p-4">
+      <div className="flex flex-col items-center gap-2 pt-2 text-center">
         <UserAvatar id={meta.avatar} name={titleOf(meta)} size="lg" />
-        <div className="min-w-0">
-          <p className="truncate font-medium text-foreground">{titleOf(meta)}</p>
+        <div className="min-w-0 max-w-full">
+          <p className="truncate text-base font-semibold text-foreground">{titleOf(meta)}</p>
           <p className="truncate text-xs text-muted-foreground">
-            {meta.kind === "dm" ? "单聊" : meta.members ? `${meta.members} 人` : "只有自己"}
+            {meta.kind === "dm" ? "单聊" : channel}
             {meta.muted ? " · 免打扰" : ""}
           </p>
         </div>
+        {meta.kind !== "dm" && (
+          <div className="grid w-full grid-cols-3 divide-x divide-border rounded-xl bg-muted/50 py-2">
+            <Count n={meta.members ?? 1} label="成员" />
+            <Count n={agents} label="Agent" />
+            <Count n={today} label="今日消息" />
+          </div>
+        )}
       </div>
       {!(me?.role === "owner" || meta.role === "owner" || meta.role === "admin") && <Section title="群公告">
         <p className="whitespace-pre-wrap break-words text-sm text-foreground">{meta.notice || <span className="text-muted-foreground">暂无公告</span>}</p>
       </Section>}
+      {room && <Members key={channel} channel={channel} />}
       {me?.role === "owner" && meta.kind !== "dm" && meta.view !== "mail" ? (
         <AgentSettings meta={meta} listening={listening} />
       ) : (
         <Agents meta={meta} listening={listening} names={pres.listening.map((l) => l.name)} canAdd={false} />
       )}
-      {room && <Members key={channel} channel={channel} />}
       <GroupActions meta={meta} />
     </div>
   );
+}
+
+function Count({ n, label }: { n: number; label: string }) {
+  return (
+    <div className="flex flex-col items-center gap-0.5">
+      <span className="text-base font-semibold tabular-nums text-foreground">{n}</span>
+      <span className="text-xs text-muted-foreground">{label}</span>
+    </div>
+  );
+}
+
+// 今日消息: 本地已加载的会话里数今天的 (打开不请求)
+function todayCount(channel: string): number {
+  const start = new Date().setHours(0, 0, 0, 0);
+  return (chats.thread(channel)?.items ?? []).filter((m) => !m.deleted && m.ts >= start).length;
 }
 
 function Section({ title, children, extra }: { title: string; children: ReactNode; extra?: ReactNode }) {
@@ -119,22 +145,10 @@ function Agents({ meta, listening, names, canAdd }: { meta: ChatMeta; listening:
     <Section title={`群 Agent (${list.length || names.length})`} extra={add}>
       {canAdd && <AgentOnboard channel={meta.channel} open={adding} onClose={() => setAdding(false)} />}
       {!list.length && !names.length && <p className="text-sm text-muted-foreground">{TXT_AGENT_INTRO}</p>}
-      <ul className="flex flex-col gap-1">
-        {list.map((a) => (
-          <li key={a.keyId} className="flex items-center gap-2 text-sm">
-            <Bot className="size-4 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1 truncate text-foreground">{a.name}</span>
-            {listening.has(a.keyId) ? (
-              <Badge variant="outline" dot="success">
-                在听
-              </Badge>
-            ) : a.pending ? (
-              <Badge variant="outline" dot="warning">
-                待报到
-              </Badge>
-            ) : (
-              <span className="text-xs text-muted-foreground">{a.active ? shortTime(a.active) : ""}</span>
-            )}
+      <ul className="flex flex-col">
+        {list.map((a, i) => (
+          <li key={a.keyId}>
+            <AgentRow a={a} index={i} listening={listening.has(a.keyId)} />
           </li>
         ))}
         {!list.length &&
@@ -159,6 +173,7 @@ function Members({ channel }: { channel: string }) {
   const [busy, setBusy] = useState(true);
   const [online, setOnline] = useState<ChatPresence | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
 
   const load = async (cursor?: string) => {
     setBusy(true);
@@ -183,10 +198,26 @@ function Members({ channel }: { channel: string }) {
   }, [channel]);
 
   const on = new Set(online?.online ?? []);
+  const toggle = (
+    <Button size="xs" variant="ghost" onClick={() => setAll(!all)}>
+      {all ? "收起" : "全部"}
+    </Button>
+  );
   return (
-    <Section title={`成员${online ? ` · ${on.size} 在线` : ""}`}>
+    <Section title={`成员${online ? ` · ${on.size} 在线` : ""}`} extra={items.length > 1 || next ? toggle : undefined}>
       {error && <p className="text-sm text-destructive">{error}</p>}
-      <ul className="flex flex-col gap-1">
+      {!all && (
+        // 横排头像 (对照安卓 MemberStrip / QQ 群资料): 前 10 个, 名字在下
+        <div className="grid grid-cols-5 gap-y-2">
+          {items.slice(0, STRIP).map((m) => (
+            <button key={m.id} type="button" onClick={() => setAll(true)} className="flex min-w-0 flex-col items-center gap-1" title={m.display || m.name}>
+              <UserAvatar id={m.avatar} name={m.display || m.name} online={online ? on.has(m.id) : undefined} />
+              <span className="w-full truncate text-center text-[11px] text-muted-foreground">{m.display || m.name}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {all && <ul className="flex flex-col gap-1">
         {items.map((m) => (
           <li key={m.id} className="flex items-center gap-2 rounded-md px-1 py-1">
             <UserAvatar id={m.avatar} name={m.display || m.name} size="sm" online={online ? on.has(m.id) : undefined} />
@@ -199,9 +230,9 @@ function Members({ channel }: { channel: string }) {
             {ROLE_TEXT[m.role] && <Badge variant="secondary">{ROLE_TEXT[m.role]}</Badge>}
           </li>
         ))}
-      </ul>
+      </ul>}
       {busy && <p className="text-xs text-muted-foreground">{TXT_LOADING}</p>}
-      {next && !busy && (
+      {all && next && !busy && (
         <Button size="sm" variant="ghost" onClick={() => void load(next)}>
           {TXT_LOAD_MORE}
         </Button>

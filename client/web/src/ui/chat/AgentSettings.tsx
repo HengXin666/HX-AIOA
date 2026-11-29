@@ -1,6 +1,5 @@
 import { Label } from "@hx/ui/ui/label";
 import { PATH_CHAT_AGENT, PATH_CHAT_AGENT_PROMPT, PATH_CHAT_AGENT_ROTATE, PATH_CHAT_AGENTS, type AgentRequest, type ChatAgent, type ChatMeta, type OnboardResult } from "@hx-aioa/protocol";
-import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
@@ -9,13 +8,13 @@ import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
 import { Switch } from "@hx/ui/ui/switch";
 import { Textarea } from "@hx/ui/ui/textarea";
-import { Bot, Copy, Ellipsis, Plus } from "lucide-react";
+import { Copy, Ellipsis, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { api, fill } from "../../core/auth";
 import { chats, titleOf } from "../../core/chats";
 import { TaskHint } from "../agent/TaskHint";
-import { shortTime } from "../ChatList";
+import { AgentRow } from "./AgentRow";
 
 const err = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 const copy = (t: string, ok: string) => void navigator.clipboard.writeText(t).then(() => toast.success(ok));
@@ -38,31 +37,15 @@ export function AgentSettings({ meta, listening }: { meta: ChatMeta; listening: 
   return (
     <section className="flex flex-col gap-2">
       <h3 className="flex items-center justify-between text-xs font-medium text-muted-foreground">
-        Agent ({list.length})
+        群 Agent ({list.length})
         <Button size="xs" variant="ghost" onClick={() => setWizard(true)}>
           <Plus />
           接入
         </Button>
       </h3>
-      {list.map((a) => (
-        <div key={a.keyId} className="flex items-center gap-2 text-sm">
-          <Bot className="size-4 shrink-0 text-muted-foreground" />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-foreground">{a.name}</p>
-            <p className="truncate text-xs text-muted-foreground">
-              {a.client ?? "还没报到"}
-              {a.active ? ` · ${shortTime(a.active)} 活跃` : ""}
-            </p>
-          </div>
-          {listening.has(a.keyId) ? (
-            <Badge variant="outline" dot="success">
-              在听
-            </Badge>
-          ) : a.pending ? (
-            <Badge variant="outline" dot="warning">
-              待报到
-            </Badge>
-          ) : null}
+      {list.map((a, i) => (
+        <div key={a.keyId} className="flex items-center gap-1">
+          <AgentRow a={a} index={i} listening={listening.has(a.keyId)} />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button size="icon-xs" variant="ghost" aria-label="Agent 操作">
