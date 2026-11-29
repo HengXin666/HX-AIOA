@@ -15,6 +15,8 @@ import {
 import { useState } from "react";
 import { href } from "../../../app/router";
 import { Picker } from "./Picker";
+import { usePointMenu } from "../../kit/PointMenu";
+import { repoMenu } from "../../kit/linkMenu";
 import { shortTime } from "../../ChatList";
 import { Panel, TONE, seriesOf, tint } from "../parts";
 import { CI_COLOR, CI_TEXT, Cell, nameOf } from "./parts";
@@ -32,6 +34,7 @@ export function Repos({
   className?: string;
 }) {
   const [pick, setPick] = useState(false);
+  const menu = usePointMenu();
   const rs = [...(data?.repos ?? [])].sort(
     (a, b) => (b.lastPush?.at ?? 0) - (a.lastPush?.at ?? 0),
   );
@@ -89,6 +92,7 @@ export function Repos({
             <a
               key={r.repo}
               href={href({ name: "res", tab: "gh", id: r.repo })}
+              onContextMenu={menu.open(() => repoMenu(r.repo))}
               className="flex items-center gap-3 rounded-md px-2 py-2 hover:bg-muted/60"
             >
               <span
@@ -161,6 +165,7 @@ export function Repos({
           );
         })}
       </div>
+      {menu.node}
     </Panel>
   );
 }

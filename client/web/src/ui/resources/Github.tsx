@@ -26,6 +26,8 @@ import {
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { go, href } from "../../app/router";
+import { usePointMenu } from "../kit/PointMenu";
+import { linkMenu } from "../kit/linkMenu";
 import { api, fill } from "../../core/auth";
 import { EXTERNAL, TXT_LOAD_MORE, TXT_LOADING } from "../../core/constants";
 import { shortTime } from "../ChatList";
@@ -247,6 +249,7 @@ function Links({
   tone: Tone;
   items: LinkRow[];
 }) {
+  const menu = usePointMenu();
   return (
     <Section title={title} icon={icon} tone={tone} count={items.length}>
       {!items.length && <p className="text-xs text-muted-foreground">暂无</p>}
@@ -256,6 +259,7 @@ function Links({
             key={x.key}
             href={x.url}
             {...EXTERNAL}
+            onContextMenu={menu.open(() => linkMenu(x.title, x.url))}
             className="rounded-md px-2 py-1.5 hover:bg-muted/60"
           >
             <span className="block truncate text-sm">{x.title}</span>
@@ -265,6 +269,7 @@ function Links({
           </a>
         ))}
       </div>
+      {menu.node}
     </Section>
   );
 }
@@ -272,6 +277,7 @@ function Links({
 // 仓库历史: 进页取第一页, "更早的" 由用户点了再翻
 function History({ owner, name }: { owner: string; name: string }) {
   const [kind, setKind] = useState<GithubHistoryKind>("commit");
+  const menu = usePointMenu();
   const [items, setItems] = useState<GithubHistoryItem[]>([]);
   const [next, setNext] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
@@ -330,6 +336,7 @@ function History({ owner, name }: { owner: string; name: string }) {
             <a
               href={x.url}
               {...EXTERNAL}
+              onContextMenu={menu.open(() => linkMenu(`${x.number ? `#${x.number} ` : ""}${x.title}`, x.url))}
               className="flex items-center gap-2 rounded-md px-1 py-1 hover:bg-muted"
             >
               <span className="min-w-0 flex-1 truncate text-sm text-foreground">
@@ -345,6 +352,7 @@ function History({ owner, name }: { owner: string; name: string }) {
           </li>
         ))}
       </ul>
+      {menu.node}
       {busy && <p className="text-xs text-muted-foreground">{TXT_LOADING}</p>}
       {!busy && next && (
         <Button size="sm" variant="ghost" onClick={() => void load(kind, next)}>

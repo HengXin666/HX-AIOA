@@ -96,6 +96,8 @@ private fun EmptyRepos(synced: Boolean, onPick: () -> Unit, onAddSource: () -> U
  * 一个仓库 (#138 #139): 标题行是仓库名, 星数 / PR / Issue / 未合入压到右边, 最右 CI 状态点;
  * 次行补回 "一行化" 丢的信息: CI 失败详情 (标红), 最近推送, 描述。
  */
+private const val GITHUB_WEB = "https://github.com"
+
 @Composable
 private fun RepoCard(repo: GhRepo, unmerged: Int, open: () -> Unit) {
     val meta = metaOf(
@@ -111,5 +113,19 @@ private fun RepoCard(repo: GhRepo, unmerged: Int, open: () -> Unit) {
     val push = repo.lastPush?.let { p -> metaOf("${p.by.ifEmpty { "有人" }} 推送 ${p.commits} 个提交到 ${p.branch}", ago(p.at)) }.orEmpty()
     val up = if (repo.fork) repoOrigin(true, repo.parent) else ""
     val sub = listOf(up, push, repo.description.orEmpty()).filter { it.isNotBlank() }.joinToString("\n")
-    OneRow(if (repo.fork) ICON_FORK else ICON_GITHUB, repo.repo, meta, onClick = open, sub = sub, alert = alert) { Dot(ciColor(ci?.status)) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+    val url = "$GITHUB_WEB/${repo.repo}"
+    // 长按 (#167): 与 Web 仓库右键一致
+    LongMenuBox({
+        listOf(
+            LongItem("查看仓库", onClick = open),
+            LongItem("在 GitHub 打开") { openUrl(context, url) },
+            LongItem("复制仓库名") { copyTo(context, clip, repo.repo, "仓库名") },
+            LongItem("复制 GitHub 链接") { copyTo(context, clip, url, "链接") },
+            LongItem("复制 clone 命令") { copyTo(context, clip, "git clone $url.git", " clone 命令") },
+        )
+    }) { long ->
+        OneRow(if (repo.fork) ICON_FORK else ICON_GITHUB, repo.repo, meta, onLongClick = long, onClick = open, sub = sub, alert = alert) { Dot(ciColor(ci?.status)) }
+    }
 }

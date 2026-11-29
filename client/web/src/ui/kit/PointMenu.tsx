@@ -1,17 +1,25 @@
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@hx/ui/ui/dropdown-menu";
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuLabel,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "@hx/ui/ui/context-menu";
 import type { LucideIcon } from "lucide-react";
-import { useCallback, useState, type MouseEvent, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { toast } from "sonner";
 
 // 通用右键菜单 (#167): 任何列表项都能挂, onContextMenu={menu.open(items)} 一行接上。
-// HX-UI ContextMenu 在 PR #77 (issue #76), 合并发版前用受控 DropdownMenu 在指针处打开; 合并后换成 @hx/ui/ui/context-menu
+// 用 HX-UI ContextMenu (2.12.0, #76): 一页只挂一个菜单, 被点的元素把指针位置交给它,
+// 由隐藏的触发点在同一位置补发一次 contextmenu, 位置, 键盘, 关闭都走 ContextMenu 自己的逻辑
 export type MenuItem =
   | {
       label: string;
@@ -22,13 +30,92 @@ export type MenuItem =
     }
   | "sep"
   | { title: string };
-type State = { x: number; y: number; items: MenuItem[] } | null;
+export type Point = { x: number; y: number };
+
+/** 受控在指针处打开的 ContextMenu: at 变成一个点就在那里打开, 关上时回调 onClose */
+export function PointContext({
+  at,
+  onClose,
+  className = "min-w-44",
+  children,
+}: {
+  at: Point | null;
+  onClose: () => void;
+  className?: string;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!at) return;
+    ref.current?.dispatchEvent(
+      new window.MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX: at.x,
+        clientY: at.y,
+      }),
+    );
+  }, [at]);
+  return (
+    <ContextMenu modal={false} onOpenChange={(o) => !o && onClose()}>
+      <ContextMenuTrigger asChild>
+        {/* 只拦住冒泡, 别让外层的 onContextMenu 再接一次 */}
+        <span
+          ref={ref}
+          aria-hidden
+          className="pointer-events-none fixed top-0 left-0 size-0"
+          onContextMenu={(e) => e.stopPropagation()}
+        />
+      </ContextMenuTrigger>
+      <ContextMenuContent
+        className={className}
+        onCloseAutoFocus={(e) => e.preventDefault()}
+      >
+        {children}
+      </ContextMenuContent>
+    </ContextMenu>
+  );
+}
+
+/** 把菜单项渲染成 ContextMenu 的条目 */
+export function MenuItems({ items }: { items: MenuItem[] }) {
+  const shown = items.filter(
+    (i) => typeof i === "string" || !("label" in i) || !i.hidden,
+  );
+  return (
+    <>
+      {shown.map((it, i) => {
+        if (it === "sep") return <ContextMenuSeparator key={i} />;
+        if ("title" in it)
+          return (
+            <ContextMenuLabel
+              key={i}
+              className="max-w-56 truncate text-xs text-muted-foreground"
+            >
+              {it.title}
+            </ContextMenuLabel>
+          );
+        const Icon = it.icon;
+        return (
+          <ContextMenuItem
+            key={i}
+            variant={it.danger ? "destructive" : "default"}
+            onSelect={it.onSelect}
+          >
+            {Icon && <Icon />}
+            {it.label}
+          </ContextMenuItem>
+        );
+      })}
+    </>
+  );
+}
 
 export function usePointMenu(): {
   open: (items: MenuItem[] | (() => MenuItem[])) => (e: MouseEvent) => void;
   node: ReactNode;
 } {
-  const [st, setSt] = useState<State>(null);
+  const [st, setSt] = useState<(Point & { items: MenuItem[] }) | null>(null);
   const open = useCallback(
     (items: MenuItem[] | (() => MenuItem[])) => (e: MouseEvent) => {
       e.preventDefault();
@@ -41,55 +128,10 @@ export function usePointMenu(): {
     },
     [],
   );
-  const shown = (st?.items ?? []).filter(
-    (i) => typeof i === "string" || !("label" in i) || !i.hidden,
-  );
   const node = (
-    <DropdownMenu
-      key={st ? `${st.x},${st.y}` : "closed"}
-      open={st !== null}
-      onOpenChange={(o) => !o && setSt(null)}
-      modal={false}
-    >
-      <DropdownMenuTrigger asChild>
-        <span
-          aria-hidden
-          className="pointer-events-none fixed size-0"
-          style={{ left: st?.x ?? 0, top: st?.y ?? 0 }}
-        />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="start"
-        side="bottom"
-        sideOffset={2}
-        className="min-w-44"
-        onCloseAutoFocus={(e) => e.preventDefault()}
-      >
-        {shown.map((it, i) => {
-          if (it === "sep") return <DropdownMenuSeparator key={i} />;
-          if ("title" in it)
-            return (
-              <DropdownMenuLabel
-                key={i}
-                className="max-w-56 truncate text-xs text-muted-foreground"
-              >
-                {it.title}
-              </DropdownMenuLabel>
-            );
-          const Icon = it.icon;
-          return (
-            <DropdownMenuItem
-              key={i}
-              variant={it.danger ? "destructive" : "default"}
-              onSelect={it.onSelect}
-            >
-              {Icon && <Icon />}
-              {it.label}
-            </DropdownMenuItem>
-          );
-        })}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <PointContext at={st} onClose={() => setSt(null)}>
+      <MenuItems items={st?.items ?? []} />
+    </PointContext>
   );
   return { open, node };
 }
