@@ -1,54 +1,62 @@
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@hx/ui/ui/command";
-import { Activity, Cloud, GitBranch, LayoutDashboard, MessageSquare, Settings, Server } from "lucide-react";
-import type { ReactNode } from "react";
+import { LayoutGrid } from "lucide-react";
 import { useChats, useUser } from "../app/hooks";
-import { go, type Route } from "../app/router";
+import { href, link } from "../app/router";
 import { chats, titleOf } from "../core/chats";
+import { useNavIcons } from "../core/home-tabs";
+import { spaceIcon, useSpaces } from "../core/spaces";
+import { NAV } from "./shell/nav";
+import { NavIcon } from "./shell/NavIcon";
 import { UserAvatar } from "./UserAvatar";
 
-type Page = { label: string; route: Route; icon: ReactNode; owner?: boolean };
-const PAGES: Page[] = [
-  { label: "消息", route: { name: "chats" }, icon: <MessageSquare /> },
-  { label: "总览", route: { name: "overview" }, icon: <LayoutDashboard /> },
-  { label: "资源 · 主机", route: { name: "res", tab: "hosts" }, icon: <Server /> },
-  { label: "资源 · CF 额度", route: { name: "res", tab: "cf" }, icon: <Cloud />, owner: true },
-  { label: "资源 · GitHub", route: { name: "res", tab: "gh" }, icon: <GitBranch /> },
-  { label: "设置", route: { name: "settings" }, icon: <Settings /> },
-];
-
-// Ctrl+K: 搜会话, 跳页面; 懒加载, 首屏不带 cmdk
+// Ctrl+K: 搜会话, 跳页面与插件空间; 页面表与侧栏同一份 (NAV), 懒加载, 首屏不带 cmdk
 export default function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   useChats();
-  const user = useUser();
-  const pick = (r: Route) => {
+  const owner = useUser()?.role === "owner";
+  const icons = useNavIcons();
+  const { list: spaces } = useSpaces();
+  const go = (to: string) => {
     onOpenChange(false);
-    go(r);
+    location.hash = to;
   };
+  const pages = NAV.flatMap((n) => [
+    { key: n.area, label: n.label, to: link(n.area), id: n.id, icon: n.icon },
+    ...(n.subs ?? [])
+      .filter((s) => !s.owner || owner)
+      .filter((s) => s.path.length > 0)
+      .map((s) => ({ key: `${n.area}/${s.path.join("/")}`, label: `${n.label} · ${s.label}`, to: link(n.area, ...s.path), id: s.id, icon: s.icon })),
+  ]);
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange} title="命令面板" description="搜会话, 跳页面">
-      <CommandInput placeholder="搜会话或页面" />
+      <CommandInput placeholder="搜会话, 页面或插件空间" />
       <CommandList>
         <CommandEmpty>没有匹配的结果</CommandEmpty>
         <CommandGroup heading="会话">
           {chats.ordered().map((c) => (
-            <CommandItem key={c.channel} value={`chat ${titleOf(c)} ${c.channel}`} onSelect={() => pick({ name: "chat", channel: c.channel })}>
+            <CommandItem key={c.channel} value={`chat ${titleOf(c)} ${c.channel}`} onSelect={() => go(href({ name: "chat", channel: c.channel }))}>
               <UserAvatar id={c.avatar} name={titleOf(c)} size="sm" />
               {titleOf(c)}
             </CommandItem>
           ))}
         </CommandGroup>
         <CommandGroup heading="页面">
-          {PAGES.filter((p) => !p.owner || user?.role === "owner").map((p) => (
-            <CommandItem key={p.label} value={`page ${p.label}`} onSelect={() => pick(p.route)}>
-              {p.icon}
+          {pages.map((p) => (
+            <CommandItem key={p.key} value={`page ${p.label}`} onSelect={() => go(p.to)}>
+              <NavIcon icon={icons[p.id]} fallback={p.icon} />
               {p.label}
             </CommandItem>
           ))}
-          <CommandItem value="page 连接状态" onSelect={() => pick({ name: "settings" })}>
-            <Activity />
-            连接状态
-          </CommandItem>
         </CommandGroup>
+        {owner && spaces.length > 0 && (
+          <CommandGroup heading="插件空间">
+            {spaces.map((s) => (
+              <CommandItem key={s.id} value={`space ${s.title} ${s.id}`} onSelect={() => go(link("plugins", s.id))}>
+                <NavIcon icon={spaceIcon(s)} fallback={LayoutGrid} />
+                {s.title}
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        )}
       </CommandList>
     </CommandDialog>
   );

@@ -1,56 +1,94 @@
-import { Empty, EmptyDescription, EmptyTitle } from "@hx/ui/ui/empty";
-import type { Item } from "@hx-aioa/protocol";
+import type { SpaceWithState } from "@hx-aioa/protocol";
+import { Card } from "@hx/ui/ui/card";
+import { Switch } from "@hx/ui/ui/switch";
+import { LayoutGrid, Puzzle } from "lucide-react";
 import { lazy, Suspense } from "react";
-import { nav } from "../../app/router";
-import { useSpace } from "../../core/spaces";
-import { PageHeader } from "../kit/Panes";
+import { useUser } from "../../app/hooks";
+import { link, nav } from "../../app/router";
+import { setSpaceState, spaceIcon, useSpaces } from "../../core/spaces";
+import { EmptyState, PageHeader } from "../kit/Panes";
 import type { AreaProps } from "../Shell";
+import { NavIcon } from "../shell/NavIcon";
+import { SpaceBoard } from "./SpaceBoard";
+import { TODO_BOARD, TodoSpace } from "./TodoSpace";
 
-const TodoBoard = lazy(() => import("../todo/TodoBoard").then((m) => ({ default: m.TodoBoard })));
+const Market = lazy(() => import("../me/Plugins"));
 
-// 工作台栏 #/space/<id> (#170): 插件声明的空间在 Web 上的页面; 按组件类型画, Web 还不会画的组件给提示, 不硬凑
-export default function SpaceArea({ loc }: AreaProps) {
-  const id = loc.path[0] ?? "";
-  const space = useSpace(id);
-  if (!space) {
+// 插件栏 (#167): #/plugins 是插件首页 (空间列表 + 插件市场), #/plugins/<空间 id> 是一个插件空间; 与安卓 "空间" 一级页对齐
+export default function PluginsArea({ loc }: AreaProps) {
+  const owner = useUser()?.role === "owner";
+  const { list, ready } = useSpaces();
+  const id = loc.path[0];
+  if (id) {
+    const space = list.find((s) => s.id === id);
+    // #/plugins/<空间>/board: 空间里待办组件的整页看板 (#170)
+    if (space && loc.path[1] === TODO_BOARD) return <TodoSpace space={space} back={() => nav("plugins", space.id)} />;
+    if (space) return <SpaceBoard space={space} />;
     return (
-      <Empty size="page">
-        <EmptyTitle>这个工作台不在了</EmptyTitle>
-        <EmptyDescription>插件可能停用了, 或者它还不支持 Web 端。</EmptyDescription>
-      </Empty>
+      <EmptyState>{ready ? "这个空间不存在或已被移除" : "加载中"}</EmptyState>
     );
   }
-  const items = space.panels.flatMap((p) => p.items);
-  // 只有一个整页组件 (如待办看板) 时直接占满, 不再套面板
-  const whole = items.length === 1 && items[0]!.type === "todo";
   return (
-    <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
-      <PageHeader title={space.title} />
-      <Suspense fallback={null}>
-        {whole ? (
-          <ItemView item={items[0]!} />
-        ) : (
-          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-4">
-            {space.panels.map((p) => (
-              <section key={p.id} className="flex min-h-80 flex-col rounded-xl border border-border">
-                <h3 className="border-b border-border px-3 py-2 text-sm font-semibold text-foreground">{p.title}</h3>
-                {p.items.map((it) => (
-                  <ItemView key={it.id} item={it} />
-                ))}
-              </section>
-            ))}
-          </div>
-        )}
-      </Suspense>
+    <div className="flex h-full min-h-0 w-full flex-col">
+      <PageHeader title="插件" sub="插件空间与插件市场" />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4">
+          {owner && (
+            <section className="flex flex-col gap-2">
+              <h3 className="text-sm font-medium">空间</h3>
+              {list.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  {ready
+                    ? "还没有插件空间。装了带空间的插件, 或由 Agent 下发后会出现在这里和侧栏。"
+                    : "加载中"}
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+                  {list.map((s) => (
+                    <SpaceCard key={s.id} s={s} />
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+          <section className="flex flex-col gap-2">
+            <h3 className="flex items-center gap-2 text-sm font-medium">
+              <Puzzle className="size-4" />
+              插件市场
+            </h3>
+            <Suspense fallback={null}>
+              <Market />
+            </Suspense>
+          </section>
+        </div>
+      </div>
     </div>
   );
 }
 
-function ItemView({ item }: { item: Item }) {
-  if (item.type === "todo") return <TodoBoard onJump={(ch, seq) => nav("chat", ch, String(seq))} />;
+function SpaceCard({ s }: { s: SpaceWithState }) {
+  const shown = !s.state?.hidden;
   return (
-    <Empty size="compact">
-      <EmptyDescription>"{item.title ?? item.type}" 组件 Web 端还不支持, 请在安卓上看。</EmptyDescription>
-    </Empty>
+    <Card className="flex-row items-center gap-3 px-4 py-3">
+      <a
+        href={link("plugins", s.id)}
+        className="flex min-w-0 flex-1 items-center gap-3"
+      >
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-muted">
+          <NavIcon icon={spaceIcon(s)} fallback={LayoutGrid} />
+        </span>
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-medium">{s.title}</span>
+          <span className="block truncate text-xs text-muted-foreground">
+            {s.panels.length} 个面板{s.origin ? ` · ${s.origin}` : ""}
+          </span>
+        </span>
+      </a>
+      <Switch
+        checked={shown}
+        aria-label="在侧栏显示"
+        onCheckedChange={(on) => void setSpaceState(s.id, { hidden: !on })}
+      />
+    </Card>
   );
 }

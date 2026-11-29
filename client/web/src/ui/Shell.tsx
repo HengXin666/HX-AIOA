@@ -16,8 +16,8 @@ const PAGES: Record<AreaId, ComponentType<AreaProps>> = {
   chat: lazy(() => import("./chat")),
   agent: lazy(() => import("./agent")),
   res: lazy(() => import("./res")),
+  plugins: lazy(() => import("./space")),
   me: lazy(() => import("./me")),
-  space: lazy(() => import("./space")),
 };
 const CommandPalette = lazy(() => import("./CommandPalette"));
 

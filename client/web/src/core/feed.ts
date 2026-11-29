@@ -56,10 +56,11 @@ class FeedStore {
   }
 
   // 回答等待确认的任务; 返回 false 表示没发出去
-  act(taskId: string, kind: UserActionKind, option: string | undefined, confirm: boolean): boolean {
+  act(taskId: string, kind: UserActionKind, option: string | undefined, confirm: boolean, text?: string): boolean {
     const aid = `a_${crypto.randomUUID().replace(/-/g, "").slice(0, AID_LENGTH)}`;
     const frame: Record<string, unknown> = { t: "act", aid, taskId, kind };
     if (option) frame.option = option;
+    if (text) frame.text = text;
     if (confirm) frame.confirm = true;
     if (!link.write(frame)) {
       this.set({ notice: TXT_ACT_OFFLINE });
