@@ -1,7 +1,8 @@
+import { GBranch } from "../glyphs";
 import type { GithubBranchesResult } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Skeleton } from "@hx/ui/ui/skeleton";
-import { GitBranch, GitPullRequest } from "lucide-react";
+import { GitPullRequest } from "lucide-react";
 import { href } from "../../../app/router";
 import { EXTERNAL } from "../../../core/constants";
 import { shortTime } from "../../ChatList";
@@ -45,7 +46,7 @@ export function Branches({
   return (
     <Panel
       title="未合入分支"
-      icon={<GitBranch />}
+      icon={<GBranch />}
       tone="teal"
       count={all.length}
       hint={

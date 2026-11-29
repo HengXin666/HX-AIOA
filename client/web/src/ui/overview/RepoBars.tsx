@@ -1,3 +1,4 @@
+import { GPanorama } from "./glyphs";
 import {
   PATH_GITHUB_TREND,
   localTimeZone,
@@ -70,7 +71,7 @@ export function RepoBars({
   return (
     <Panel
       title="仓库提交全景"
-      icon={<Box />}
+      icon={<GPanorama />}
       tone="accent"
       hint={`最近有推送的 ${top.length} 个仓库, 每排一个仓库; 拖动旋转, 滚轮缩放`}
       className={className}

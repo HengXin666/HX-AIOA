@@ -1,3 +1,4 @@
+import { GTrend } from "./glyphs";
 import type { GithubTrendPoint, GithubTrendResult } from "@hx-aioa/protocol";
 import { Skeleton } from "@hx/ui/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
@@ -7,7 +8,6 @@ import {
   CircleCheck,
   GitCommitHorizontal,
   GitMerge,
-  LineChart,
   MessageSquare,
   type LucideIcon,
 } from "lucide-react";
@@ -133,7 +133,7 @@ export function Trend({
   return (
     <Panel
       title="走势"
-      icon={<LineChart />}
+      icon={<GTrend />}
       hint={data ? `提交 ${sum("commits")}` : undefined}
       className={className}
       action={

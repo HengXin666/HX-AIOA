@@ -1,3 +1,4 @@
+import { GResources } from "./glyphs";
 import { Button } from "@hx/ui/ui/button";
 import { ChevronRight, Server } from "lucide-react";
 import { useEffect } from "react";
@@ -30,7 +31,7 @@ export function Hosts({ className }: { className?: string }) {
   return (
     <Section
       title="资源"
-      icon={<Server />}
+      icon={<GResources />}
       tone="success"
       count={online}
       hint={hosts.length ? `${online} / ${hosts.length} 台在线` : "在线主机"}

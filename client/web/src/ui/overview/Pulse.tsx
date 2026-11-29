@@ -1,3 +1,4 @@
+import { GPulse } from "./glyphs";
 import { AreaTrend, HeatCalendar } from "@hx/ui/data";
 import { Chip, ChipGroup } from "@hx/ui/ui/chip-group";
 import { Skeleton } from "@hx/ui/ui/skeleton";
@@ -50,7 +51,7 @@ export function Pulse({ className }: { className?: string }) {
   return (
     <Section
       title="活跃"
-      icon={<Activity />}
+      icon={<GPulse />}
       tone="primary"
       className={className}
       hint={`我和${CLOUD_AGENT_LABEL}发出的消息${data?.peak ? `, 峰值 ${data.peak.label} 有 ${data.peak.count} 条` : ""}`}

@@ -1,3 +1,5 @@
+import { ArrowRight, ExternalLink, EyeOff, Link2, Palette } from "lucide-react";
+import { copyText, fullLink, usePointMenu } from "../kit/PointMenu";
 import { LiveDot } from "@hx/ui/effects/live-dot";
 import { useTheme } from "@hx/ui/theme";
 import { Button } from "@hx/ui/ui/button";
@@ -67,6 +69,7 @@ type OnEdit = (
   id: string,
   title: string,
   fallback: LucideIcon,
+  to: string,
 ) => (e: MouseEvent) => void;
 const SPACE_PREFIX = "space:";
 
@@ -102,14 +105,25 @@ export function AppSidebar({ area }: { area: AreaId }) {
       : n,
   );
   const [edit, setEdit] = useState<Edit | null>(null);
-  // 右键任一项换图标 (#167): 与手机共用账号设置 homeTabs.icons
-  const editOf: OnEdit = (id, title, fallback) => (e) => {
-    e.preventDefault();
-    const save: Save | undefined = id.startsWith(SPACE_PREFIX)
-      ? (icon) => setSpaceState(id.slice(SPACE_PREFIX.length), { icon })
-      : undefined;
-    setEdit({ id, title, fallback, save });
-  };
+  // 右键任一项 (#167): 打开, 新标签页打开, 复制链接, 换图标 (与手机共用账号设置 homeTabs.icons)
+  const menu = usePointMenu();
+  const editOf: OnEdit = (id, title, fallback, to) =>
+    menu.open(() => {
+      const save: Save | undefined = id.startsWith(SPACE_PREFIX)
+        ? (icon) => setSpaceState(id.slice(SPACE_PREFIX.length), { icon })
+        : undefined;
+      return [
+        { title },
+        { label: "打开", icon: ArrowRight, onSelect: () => (location.hash = to) },
+        { label: "在新标签页打开", icon: ExternalLink, onSelect: () => window.open(fullLink(to), "_blank") },
+        { label: "复制链接", icon: Link2, onSelect: () => copyText(fullLink(to), "链接") },
+        "sep",
+        { label: "换图标", icon: Palette, onSelect: () => setEdit({ id, title, fallback, save }) },
+        ...(id.startsWith(SPACE_PREFIX)
+          ? [{ label: "在侧栏隐藏", icon: EyeOff, onSelect: () => void setSpaceState(id.slice(SPACE_PREFIX.length), { hidden: true }) }]
+          : []),
+      ];
+    });
   useNavKeys();
   return (
     <Sidebar collapsible="icon" variant="inset">
@@ -141,7 +155,7 @@ export function AppSidebar({ area }: { area: AreaId }) {
                       <a
                         href={link(n.area)}
                         aria-current={n.area === area ? "page" : undefined}
-                        onContextMenu={editOf(n.id, n.label, n.icon)}
+                        onContextMenu={editOf(n.id, n.label, n.icon, link(n.area))}
                       >
                         <NavIcon icon={icons[n.id]} fallback={n.icon} />
                         <span>{n.label}</span>
@@ -170,6 +184,7 @@ export function AppSidebar({ area }: { area: AreaId }) {
           onClose={() => setEdit(null)}
         />
       )}
+      {menu.node}
       <SidebarFooter>
         <Me />
       </SidebarFooter>
@@ -215,7 +230,7 @@ function Tree({
           <a
             href={link(n.area)}
             aria-current={active ? "page" : undefined}
-            onContextMenu={onEdit(n.id, n.label, n.icon)}
+            onContextMenu={onEdit(n.id, n.label, n.icon, link(n.area))}
           >
             <NavIcon icon={icons[n.id]} fallback={n.icon} />
             <span>{n.label}</span>
@@ -245,7 +260,7 @@ function Tree({
                   <SidebarMenuSubButton asChild isActive={on}>
                     <a
                       href={link(n.area, ...s.path)}
-                      onContextMenu={onEdit(s.id, s.label, s.icon)}
+                      onContextMenu={onEdit(s.id, s.label, s.icon, link(n.area, ...s.path))}
                     >
                       <NavIcon icon={icons[s.id]} fallback={s.icon} />
                       <span>{s.label}</span>

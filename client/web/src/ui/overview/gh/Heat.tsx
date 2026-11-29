@@ -1,3 +1,4 @@
+import { GHeat } from "../glyphs";
 import {
   PATH_GITHUB_HEATMAP,
   localTimeZone,
@@ -63,7 +64,7 @@ export function Heat({
   return (
     <Panel
       title="提交热力"
-      icon={<Flame />}
+      icon={<GHeat />}
       tone="green"
       hint={year === RECENT ? `本周 ${week} 次` : `${year} 年 ${total} 次`}
       className={className}

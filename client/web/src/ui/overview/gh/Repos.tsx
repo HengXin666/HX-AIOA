@@ -1,3 +1,4 @@
+import { GRepo } from "../glyphs";
 import type {
   GithubBranchesResult,
   GithubReposResult,
@@ -6,7 +7,6 @@ import { Button } from "@hx/ui/ui/button";
 import { Skeleton } from "@hx/ui/ui/skeleton";
 import {
   CircleDot,
-  FolderGit2,
   GitBranch,
   GitFork,
   GitPullRequest,
@@ -41,7 +41,7 @@ export function Repos({
   return (
     <Panel
       title="仓库"
-      icon={<FolderGit2 />}
+      icon={<GRepo />}
       tone="accent"
       count={rs.length}
       hint="按最近推送排序"
