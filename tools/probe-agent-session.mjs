@@ -97,7 +97,9 @@ export class Session {
         res = await proc.request(M.newSession, base, NEW_TIMEOUT_MS);
         this.info.acpSid = res.sessionId;
       } else if (caps.sessionCapabilities?.resume) {
-        res = await proc.request(M.resume, { ...base, sessionId: this.info.acpSid }, NEW_TIMEOUT_MS);
+        // 恢复时适配器会吐几句提示 (配置警告, 模型不同), 不记进上一轮的回答里
+        this.loading = true;
+        res = await proc.request(M.resume, { ...base, sessionId: this.info.acpSid }, NEW_TIMEOUT_MS).finally(() => (this.loading = false));
       } else if (caps.loadSession) {
         this.loading = true;
         res = await proc.request(M.load, { ...base, sessionId: this.info.acpSid }, NEW_TIMEOUT_MS).finally(() => (this.loading = false));

@@ -123,10 +123,3 @@ export function useNow(ms = 1000): number {
 export const pct = (v: number): string => `${Math.round(v * 100)}%`;
 export const kTok = (n: number): string => (n >= 1000 ? `${(n / 1000).toFixed(n >= 100_000 ? 0 : 1)}k` : String(n));
 
-export function AgentGlyph({ name }: { name: string }) {
-  return (
-    <span aria-hidden className="inline-flex size-4 shrink-0 items-center justify-center rounded bg-muted text-[10px] font-semibold text-muted-foreground uppercase">
-      {name.slice(0, 1)}
-    </span>
-  );
-}

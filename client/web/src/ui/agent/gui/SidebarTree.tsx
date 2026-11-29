@@ -11,6 +11,7 @@ import { addFolder, buildTree, dropTarget, indexNodes, moveNode, nudge, pruneSes
 import type { SessionInfo } from "../../../agentgui/types";
 import { AddDel } from "./Diff";
 import { STORAGE_NEW_CWD } from "./NewSession";
+import { ClientIcon } from "./ClientIcon";
 import { ago, guiLink, sessionLink, StateDot } from "./parts";
 import { SessionTree } from "./SessionTree";
 import { TreeMenu, type MenuAt, type MenuItem } from "./TreeMenu";
@@ -258,6 +259,7 @@ export function SidebarTree({ host, sid, rows, direct, q, waiting }: { host: str
       label: (
         <>
           <StateDot state={r.state} className="mx-0.5" />
+          <ClientIcon of={r} className="size-3.5 opacity-70" />
           <span className={`min-w-0 truncate ${unread ? "font-semibold text-foreground" : settled ? "text-muted-foreground" : ""}`} title={`${n.name} · ${r.agent}${r.cwd ? ` · ${r.cwd}` : ""}`}>
             {n.name}
           </span>

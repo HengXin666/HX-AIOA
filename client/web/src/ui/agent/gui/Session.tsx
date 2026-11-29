@@ -1,8 +1,9 @@
 import { AgentContextView, AgentProvider, AgentTrajectory, IconButton, PlanPanel, SessionMeter, planOf, type AgentActions, type ToolCallData } from "@hx/ui/agent";
 import { LiveDot } from "@hx/ui/effects/live-dot";
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@hx/ui/ui/alert";
 import { Button } from "@hx/ui/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@hx/ui/ui/tabs";
-import { ChevronRight, Folder, Gauge, MessagesSquare, PanelRight, Rows3 } from "lucide-react";
+import { ChevronRight, CircleAlert, Folder, Gauge, MessagesSquare, PanelRight, RotateCcw, Rows3 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { PAGE_TURNS, TXT_AUTH_FAIL, TXT_NO_ROUTE, TXT_SEND_FAIL, TXT_UNPAIRED } from "../../../agentgui/constants";
@@ -10,13 +11,16 @@ import { useAgHub, useAttach, useConn, useSession } from "../../../agentgui/hook
 import { agHub } from "../../../agentgui/hub";
 import { agPrefs, key } from "../../../agentgui/prefs";
 import type { Item, Tool } from "../../../agentgui/reduce";
+import { sendPrompt, TXT_RESUMING } from "../../../agentgui/resume";
 import { toMessages, withLive } from "../../../agentgui/toAgent";
+import { settle, turnError, turnRunning } from "../../../agentgui/turn";
 import type { Card, ContentBlock } from "../../../agentgui/types";
 import { BP_MID } from "../../../core/constants";
 import { WorkPermCard } from "./Approve";
 import { Composer } from "./Composer";
 import { GitActions } from "./GitActions";
 import { TerminalDrawer } from "./Terminal";
+import { ClientIcon } from "./ClientIcon";
 import { useGui } from "./ctx";
 import { useWide } from "./layout";
 import { TopSlot } from "./TopSlot";
@@ -50,13 +54,14 @@ export function SessionView({ right, toggleRight, draft }: Props) {
   const hub = useAgHub();
   useAttach(host, sid);
   const narrow = !useWide(BP_MID);
-  const info = c.sessions.find((x) => x.id === sid);
   const [tab, setTab] = useState<Tab>("chat");
   const [term, setTerm] = useState(false);
   const [shown, setShown] = useState(PAGE_TURNS);
   const queue = useRef<ContentBlock[][]>([]);
 
-  const turns = s.view.turns;
+  const info = c.sessions.find((x) => x.id === sid);
+  // 会话已报错 / 结束而这一轮的回包没到时, 按会话状态结束这一轮 (不再一直工作中)
+  const turns = useMemo(() => settle(s.view.turns, info), [s.view.turns, info?.state, info?.updated, info?.err]); // eslint-disable-line react-hooks/exhaustive-deps
   const start = Math.max(0, turns.length - shown);
   const visible = useMemo(() => turns.slice(start), [turns, start]);
   const base = useMemo(() => toMessages(visible, info?.cwd), [visible, info?.cwd]);
@@ -73,17 +78,20 @@ export function SessionView({ right, toggleRight, draft }: Props) {
   }, [s.perms, hub.cards, host, sid]);
   const perm = perms[0];
   const last = turns[turns.length - 1];
-  // 有轮次时以 ACP 的轮为准, 会话状态只在还没回放时兜底
-  const running = last ? last.running : info?.state === "running" || info?.state === "starting";
+  // 有轮次时以 ACP 的轮为准, 会话状态只在还没回放时, 或会话已报错 / 结束时兜底
+  const running = turnRunning(last, info);
+  const failed = running ? null : turnError(last, info);
   const ready = c.state === "ready";
 
+  // 会话已结束 (探针重启, 进程退出) 时先恢复再发, 不再让探针拒绝
+  const push = (prompt: ContentBlock[]) => void sendPrompt(c.c, sid, info?.state, prompt, () => toast.info(TXT_RESUMING)).catch((e: Error) => toast.error(e.message));
   const send = (prompt: ContentBlock[]) => {
     if (running) {
       queue.current.push(prompt);
       toast.info("已排队, 这一轮结束后发出");
       return;
     }
-    c.c.acpRequest(sid, "session/prompt", { prompt }).catch((e: Error) => toast.error(e.message));
+    push(prompt);
   };
 
   // 打开着就算看过
@@ -95,9 +103,8 @@ export function SessionView({ right, toggleRight, draft }: Props) {
   // 排队的话在这一轮结束后逐条发
   useEffect(() => {
     if (running || queue.current.length === 0 || !ready) return;
-    const next = queue.current.shift() as ContentBlock[];
-    c.c.acpRequest(sid, "session/prompt", { prompt: next }).catch((e: Error) => toast.error(e.message));
-  }, [running, ready, c.c, sid]);
+    push(queue.current.shift() as ContentBlock[]);
+  }, [running, ready, c.c, sid]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const answer = (card: Card, option: string | null, text = "") => {
     const ok = ready && s.perms.some((p) => p.rid === card.rid) ? c.c.perm(sid, card.rid, option, text) : agHub.answer(card, option, text);
@@ -150,6 +157,22 @@ export function SessionView({ right, toggleRight, draft }: Props) {
         draftRef={draft}
         top={
           <>
+            {failed && !login && (
+              <Alert variant="destructive" className="mb-1.5" role="alert" data-testid="turn-error">
+                <CircleAlert />
+                <AlertTitle>{failed.title}</AlertTitle>
+                <AlertDescription className="break-words">
+                  {failed.msg}
+                  {failed.code && <span className="ml-1 font-mono text-xs opacity-70">({failed.code})</span>}
+                </AlertDescription>
+                <AlertAction>
+                  <Button size="sm" variant="outline" onClick={retry} disabled={!ready || !turns.some((t) => t.user?.length)}>
+                    <RotateCcw />
+                    重试
+                  </Button>
+                </AlertAction>
+              </Alert>
+            )}
             {hasPlan && <PlanPanel placement="dock" defaultCollapsed live={running} className="mb-1.5" />}
             {login && <LoginCard conn={c.c} login={login} instance={inst} onDone={retry} />}
             {perm && <WorkPermCard card={perm} more={perms.length - 1} busy={Boolean(s.answering[perm.rid] || hub.answering[`${host}/${perm.rid}`])} onAnswer={(o) => answer(perm, o)} />}
@@ -178,6 +201,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
                 <ChevronRight className="hidden size-3.5 shrink-0 text-muted-foreground/60 sm:block" />
               </>
             )}
+            <ClientIcon of={info} className="size-4" />
             <h2 className="min-w-0 truncate font-medium text-foreground">{title}</h2>
             {running && <LiveDot tone="info" live className="ml-1" />}
           </nav>

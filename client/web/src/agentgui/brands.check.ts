@@ -1,0 +1,18 @@
+// 客户端品牌识别自测: node --import tsx client/web/src/agentgui/brands.check.ts (不进应用包)
+import { BRANDS, brandOf } from "./brands";
+
+let n = 0;
+function ok(cond: unknown, what: string): void {
+  n++;
+  if (!cond) throw new Error(`失败: ${what}`);
+}
+ok(brandOf({ id: "claude", kind: "claude", name: "Claude Code", cmd: "npx", args: ["-y", "@agentclientprotocol/claude-agent-acp"] }) === "claude", "Claude Code 实例");
+ok(brandOf({ id: "codex", kind: "codex", name: "Codex", cmd: "npx", args: ["-y", "@agentclientprotocol/codex-acp"] }) === "codex", "Codex 实例");
+ok(brandOf({ kind: "custom", name: "Gemini", cmd: "gemini", args: ["--experimental-acp"] }) === "gemini", "Gemini CLI 自定义命令");
+ok(brandOf({ id: "dsh", kind: "dsh", name: "DSH", args: ["@openma/deepseek-harness-acp"] }) === "deepseek", "DSH = DeepSeek");
+ok(brandOf({ kind: "custom", name: "Qwen", cmd: "qwen", args: ["--acp"] }) === "qwen", "Qwen Code");
+ok(brandOf({ kind: "custom", name: "Copilot", cmd: "copilot", args: ["--acp"] }) === "copilot", "GitHub Copilot");
+ok(brandOf("Claude Code") === "claude" && brandOf("Codex") === "codex", "只给会话里的 Agent 名也认得");
+ok(brandOf({ kind: "custom", name: "我的脚本", cmd: "./agent.sh" }) === null && brandOf(undefined) === null, "认不出 -> 通用图标");
+ok(Object.values(BRANDS).every((b) => /^[Mm]/.test(b.d) && b.d.length > 50), "路径都在");
+console.log(`客户端品牌自测通过 ${n} 项`);

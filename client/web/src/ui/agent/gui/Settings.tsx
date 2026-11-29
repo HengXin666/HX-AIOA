@@ -13,6 +13,7 @@ import { useAgHub, useConn, usePairs } from "../../../agentgui/hooks";
 import { allPairs, pairHost, removePair, routeBlock } from "../../../agentgui/pairs";
 import type { Device, Instance, Settings, WatchPush } from "../../../agentgui/types";
 import { conn } from "../../../agentgui/conns";
+import { ClientIcon } from "./ClientIcon";
 import { Diagnostics, NotifySection } from "./Diagnostics";
 import { ago, DIAG, GUIDE, guiLink } from "./parts";
 
@@ -164,6 +165,7 @@ function Instances({ host, list }: { host: string; list: Instance[] }) {
     <Section title="Agent 实例" sub="ACP 启动命令 + 参数 + 环境变量; 同一种 Agent 可建多个实例">
       {list.map((it) => (
         <div key={it.id} className="flex items-center gap-2 text-sm">
+          <ClientIcon of={it} className="size-5" />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-foreground">{it.name}</span>
             <span className="block truncate font-mono text-xs text-muted-foreground">{[it.cmd, ...it.args].join(" ")}</span>

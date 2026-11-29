@@ -63,6 +63,8 @@ class MockProbe implements Sock {
   private instances: Instance[] = [
     { id: "claude", name: "Claude Code (订阅)", kind: "claude", cmd: "npx", args: ["-y", "@agentclientprotocol/claude-agent-acp"], model: "sonnet" },
     { id: "codex", name: "Codex", kind: "codex", cmd: "npx", args: ["-y", "@agentclientprotocol/codex-acp"] },
+    // 认不出品牌的自定义 ACP 命令: 用通用图标
+    { id: "my-acp", name: "自建 ACP", kind: "custom", cmd: "my-acp-agent", args: ["--stdio"] },
   ];
   private settings: Settings = { watchPush: "quiet", quietRepushSec: 60 };
   private wait: (() => void) | null = null;

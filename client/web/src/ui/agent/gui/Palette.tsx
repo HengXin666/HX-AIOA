@@ -7,7 +7,8 @@ import { knownConn } from "../../../agentgui/conns";
 import { formatKey, keyFor, type Command } from "../../../agentgui/keybindings";
 import { allPairs } from "../../../agentgui/pairs";
 import { agPrefs, key, useAgPrefs } from "../../../agentgui/prefs";
-import { ago, AgentGlyph, basename, DIAG, GUIDE, guiLink, INBOX, SETTINGS, sessionLink, StateDot } from "./parts";
+import { ClientIcon } from "./ClientIcon";
+import { ago, basename, DIAG, GUIDE, guiLink, INBOX, SETTINGS, sessionLink, StateDot } from "./parts";
 
 type Action = { cmd?: Command; label: string; icon: ReactNode; run: () => void; session?: boolean };
 // 外壳顶栏的搜索在 Agent 栏也打开这个面板 (只有一个入口), 所以带上跳页面
@@ -70,7 +71,7 @@ export function Palette({ open, onOpenChange, inSession, run, onHost }: { open: 
                   {agPrefs.pinned(k) && <Pin className="text-muted-foreground" />}
                   {agPrefs.settled(k) && <Archive className="text-muted-foreground" />}
                   <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-                    <AgentGlyph name={r.agent} />
+                    <ClientIcon of={r.agent} className="size-3.5" />
                     {hosts.length > 1 ? `${r.host} · ` : ""}
                     {r.cwd ? `${basename(r.cwd)} · ` : ""}
                     {ago(r.updated)}前

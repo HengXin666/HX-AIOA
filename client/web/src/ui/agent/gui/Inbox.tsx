@@ -9,6 +9,7 @@ import { useAgHub } from "../../../agentgui/hooks";
 import { agHub, cardKey } from "../../../agentgui/hub";
 import type { Card } from "../../../agentgui/types";
 import { CardQuestions, HoldButton, optionOf } from "./Approve";
+import { ClientIcon } from "./ClientIcon";
 import { ago, basename, ModeToggle, pct, sessionLink, StateDot, useNow } from "./parts";
 
 const ACTIVE = new Set(["starting", "running", "waiting"]);
@@ -74,6 +75,7 @@ export function Inbox() {
           ) : (
             <Panel className={`flex flex-col gap-4 p-5 ${cur.card.risk === "high" ? "border-destructive" : ""}`}>
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <ClientIcon of={cur.card.agent} className="size-4" />
                 <span className="truncate font-medium text-foreground">{cur.card.agent}</span>
                 <span>· {basename(cur.card.cwd)}</span>
                 <span>· 等了 {ago(cur.card.at, now)}</span>
