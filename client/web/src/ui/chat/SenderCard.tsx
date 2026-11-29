@@ -2,7 +2,7 @@ import { MENTION_AGENT_PREFIX } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
-import { AtSign, Copy, IdCard, MessageCircle, Settings2 } from "lucide-react";
+import { AtSign, Copy, MessageCircle, Settings2 } from "lucide-react";
 import { PATH_DMS, type DmCreated } from "@hx-aioa/protocol";
 import { api } from "../../core/auth";
 import { nav } from "../../app/router";
@@ -90,7 +90,7 @@ export function SenderAvatar({ m, mine, face, name }: { m: Message; mine: boolea
             复制名字
           </DropdownMenuItem>
           {who.kind === "agent" && (
-            <DropdownMenuItem onSelect={() => agentBus.emit({ channel: ch, keyId: who.agentKey })}>
+            <DropdownMenuItem onSelect={() => who.agentKey && agentBus.emit({ channel: ch, keyId: who.agentKey })}>
               <Settings2 />
               Agent 设置
             </DropdownMenuItem>
@@ -125,9 +125,9 @@ export function SenderAvatar({ m, mine, face, name }: { m: Message; mine: boolea
             </Button>
           )}
           {who.kind === "agent" && (
-            <Button size="sm" variant="outline" className="flex-1" onClick={() => agentBus.emit({ channel: ch })}>
-              <IdCard />
-              群资料
+            <Button size="sm" variant="outline" className="flex-1" onClick={() => who.agentKey && agentBus.emit({ channel: ch, keyId: who.agentKey })}>
+              <Settings2 />
+              Agent 设置
             </Button>
           )}
           <Button size="sm" variant="outline" className="flex-1" onClick={copy}>

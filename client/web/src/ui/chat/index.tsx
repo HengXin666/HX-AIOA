@@ -11,6 +11,7 @@ import type { AreaProps } from "../Shell";
 
 const FeedView = lazy(() => import("./feed/FeedView"));
 const GroupTodo = lazy(() => import("../todo/GroupTodo"));
+const AgentPage = lazy(() => import("./AgentPage").then((m) => ({ default: m.AgentPage })));
 const MailView = lazy(() => import("./mail/MailView"));
 const InspectorPane = lazy(() => import("../Inspector").then((m) => ({ default: m.InspectorPane })));
 const InspectorSheet = lazy(() => import("../Inspector").then((m) => ({ default: m.InspectorSheet })));
@@ -23,16 +24,9 @@ export default function ChatArea({ loc, layout }: AreaProps) {
   const paneOpen = layout === "wide" ? pane : drawer;
   const togglePane = () => (layout === "wide" ? setPane(!pane) : setDrawer(!drawer));
   useEffect(() => setDrawer(false), [channel, layout]);
-  // 头像菜单 "Agent 设置" / 资料卡 "群资料": 打开群资料 (宽屏右栏, 中屏抽屉)
-  useEffect(
-    () =>
-      agentBus.on((x) => {
-        if (x.channel !== channel) return;
-        if (layout === "wide") setPane(true);
-        else setDrawer(true);
-      }),
-    [channel, layout],
-  );
+  // Agent 设置页 (#185): 头像菜单, 资料卡, 群资料里的 Agent 都打开这一页
+  const [agent, setAgent] = useState<{ channel: string; keyId: string } | null>(null);
+  useEffect(() => agentBus.on(setAgent), []);
   useChatKeys(channel, () => (layout === "wide" ? setPane(false) : setDrawer(false)));
 
   useChats();
@@ -67,6 +61,7 @@ export default function ChatArea({ loc, layout }: AreaProps) {
     <>
       <TwoPane layout={layout} showDetail={Boolean(channel)} list={<ChatList active={channel} />} detail={detail} aside={aside} />
       <Suspense fallback={null}>
+        {agent && <AgentPage key={agent.keyId} channel={agent.channel} keyId={agent.keyId} onClose={() => setAgent(null)} />}
         {channel && layout !== "wide" && drawer && <InspectorSheet channel={channel} open={drawer} side={layout === "mid" ? "right" : "bottom"} onClose={() => setDrawer(false)} />}
       </Suspense>
     </>
