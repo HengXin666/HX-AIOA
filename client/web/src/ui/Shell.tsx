@@ -36,7 +36,10 @@ export function Shell() {
         <TopBar area={loc.area} onSearch={() => setPalette(true)} />
         <div className="flex min-h-0 flex-1">
           <Lazy>
-            <Page loc={loc} layout={layout} />
+            {/* 切栏淡入 (#175) */}
+            <div key={loc.area} className="aioa-fade flex min-h-0 min-w-0 flex-1">
+              <Page loc={loc} layout={layout} />
+            </div>
           </Lazy>
         </div>
       </SidebarInset>
