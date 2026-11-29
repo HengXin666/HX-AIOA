@@ -22,7 +22,7 @@ const ROOT_LABEL = "顶层";
 const HOVER_BTN = "hidden size-5 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground group-hover/tree-item:grid group-focus-within/tree-item:grid pointer-coarse:grid";
 const HOVER_HIDE = "group-hover/tree-item:hidden group-focus-within/tree-item:hidden";
 const title = (r: Row): string => r.title || TXT_NO_TITLE;
-const flat = (list: Row[]): GuiNode[] => list.map((r) => ({ id: sessionNode(r.id), kind: "session", name: title(r), row: r, cwd: r.cwd, parent: null, pinned: false, children: [], count: 1, latest: r.updated }));
+const flat = (list: Row[]): GuiNode[] => list.map((r) => ({ id: sessionNode(r.id), kind: "session", name: title(r), row: r, cwd: r.cwd, parent: null, pinned: false, children: [], count: 1, latest: r.updated, created: r.created ?? r.updated }));
 const copy = (text: string, what: string) => void navigator.clipboard.writeText(text).then(() => toast.success(`已复制${what}`));
 const isUnread = (host: string, r: Row, active: boolean) => !active && agPrefs.unread(key(host, r.id), r.updated) && (r.state === "idle" || r.state === "error");
 
@@ -47,7 +47,7 @@ export function SidebarTree({ host, sid, rows, direct, q, waiting }: { host: str
   const visible = rows.filter((r) => (q ? `${r.title} ${r.agent} ${r.cwd ?? ""}`.toLowerCase().includes(ql) : prefs.showSettled || !prefs.settled.includes(k(r))));
   const need = q ? [] : visible.filter((r) => r.state === "waiting" || r.pending > 0 || waiting.has(r.id));
   const pinned = q ? [] : visible.filter(pinnedRow);
-  const roots = q ? [] : buildTree(visible.filter((r) => !pinnedRow(r)), tree, title);
+  const roots = q ? [] : buildTree(visible.filter((r) => !pinnedRow(r)), tree, title, prefs.sort);
   const idx = indexNodes(roots);
   const fold = (id: string) => `${host}|${id}`;
   const expanded = [...idx.values()].filter((n) => n.kind !== "session" && !prefs.folded.includes(fold(n.id))).map((n) => n.id);

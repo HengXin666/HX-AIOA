@@ -13,6 +13,8 @@ type Prefs = {
   stash: Record<string, string[]>;
   // 第一次用工作台的时间: 之前就完成的会话不算未读
   since: number;
+  // 左栏同级会话排序 (照 DSH): recent 最近活动在前, stable 按创建时间不跳
+  sort?: "recent" | "stable";
 };
 const EMPTY: Prefs = { pinned: [], settled: [], seen: {}, folded: [], sidebarOff: false, showSettled: false, stash: {}, since: 0 };
 
@@ -78,6 +80,7 @@ export const agPrefs = {
   markUnread: (k: string) => save({ seen: { ...prefs.seen, [k]: 0 } }),
   toggleSidebar: () => save({ sidebarOff: !prefs.sidebarOff }),
   toggleShowSettled: () => save({ showSettled: !prefs.showSettled }),
+  setSort: (sort: "recent" | "stable") => save({ sort }),
   stash: (k: string): string[] => prefs.stash[k] ?? [],
   push: (k: string, text: string) => save({ stash: { ...prefs.stash, [k]: [text, ...(prefs.stash[k] ?? [])].slice(0, DRAFT_MAX) } }),
   pop: (k: string): string | undefined => {

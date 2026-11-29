@@ -1,3 +1,4 @@
+import { ContentWidth } from "./ContentWidth";
 import { Conversation, MessageList, TerminalOutput, terminalView, type AgentMessage, type ToolViewProps, type ToolViews } from "@hx/ui/agent";
 import { Button } from "@hx/ui/ui/button";
 import { Empty, EmptyDescription, EmptyMedia, EmptyTitle } from "@hx/ui/ui/empty";
@@ -42,7 +43,8 @@ export function Timeline({ messages, loaded, canOlder, loadingOlder, onOlder, on
   const { insert } = useGui();
   const edit = (m: AgentMessage) => insert(m.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n"));
   return (
-    <Conversation className="min-h-0 min-w-0 flex-1" footer={footer}>
+    <ContentWidth className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <Conversation className="min-h-0 min-w-0 flex-1" contentClassName="max-w-[var(--ag-content-w)]" footer={footer}>
       {canOlder && (
         <Button variant="ghost" size="sm" className="mx-auto flex" onClick={onOlder} disabled={loadingOlder}>
           {loadingOlder ? "加载中" : "加载更早的对话"}
@@ -67,5 +69,6 @@ export function Timeline({ messages, loaded, canOlder, loadingOlder, onOlder, on
         />
       )}
     </Conversation>
+    </ContentWidth>
   );
 }

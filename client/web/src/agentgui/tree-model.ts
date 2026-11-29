@@ -2,7 +2,9 @@ import { AG_NODE_FOLDER, AG_NODE_PROJECT, AG_NODE_SESSION, cyclic, isAgBranch, t
 
 // 左栏文件夹树的纯逻辑 (#126): 会话 + 存下来的结构 -> 嵌套节点; 移动, 改名, 删文件夹都返回新的 AgTree
 export type NodeKind = "session" | "project" | "folder";
-export type RowLike = { id: string; cwd?: string; updated: number };
+export type RowLike = { id: string; cwd?: string; updated: number; created?: number };
+/** 同级没拖过的怎么排 (照 DSH): recent 最近活动在前 (有新动静会跳), stable 按创建时间不跳; 拖过的始终按拖的顺序 */
+export type TreeSort = "recent" | "stable";
 export type GuiNode<R extends RowLike = RowLike> = {
   id: string;
   kind: NodeKind;
@@ -15,6 +17,7 @@ export type GuiNode<R extends RowLike = RowLike> = {
   // 子树里的会话数与最近活动时间
   count: number;
   latest: number;
+  created: number;
 };
 export type DropPos = "before" | "after" | "inside";
 
@@ -25,31 +28,31 @@ export const newFolderId = (): string => AG_NODE_FOLDER + Math.random().toString
 const base = (p: string): string => p.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || p;
 
 // 同级排序: 文件夹在会话前; 置顶最先; 没排过的 (新来的) 按最近活动在前, 排过的按存下的顺序
-function sortKids<R extends RowLike>(list: GuiNode<R>[], at: Record<string, AgTreePlace>): GuiNode<R>[] {
+function sortKids<R extends RowLike>(list: GuiNode<R>[], at: Record<string, AgTreePlace>, sort: TreeSort): GuiNode<R>[] {
   const rank = (n: GuiNode<R>) => (n.kind === "session" ? 1 : 0);
   return list.sort((a, b) => {
     if (rank(a) !== rank(b)) return rank(a) - rank(b);
     if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
     const oa = at[a.id]?.[1];
     const ob = at[b.id]?.[1];
-    if (oa === undefined && ob === undefined) return b.latest - a.latest || a.name.localeCompare(b.name);
+    if (oa === undefined && ob === undefined) return (sort === "recent" ? b.latest - a.latest : b.created - a.created) || a.name.localeCompare(b.name);
     if (oa === undefined || ob === undefined) return oa === undefined ? -1 : 1;
     return oa - ob;
   });
 }
 
 /** rows 里的会话按 tree 挂好; 没挂过的会话进它工作目录的项目, 空项目不显示, 自建文件夹空着也显示 */
-export function buildTree<R extends RowLike>(rows: readonly R[], tree: AgTree, title: (r: R) => string): GuiNode<R>[] {
+export function buildTree<R extends RowLike>(rows: readonly R[], tree: AgTree, title: (r: R) => string, sort: TreeSort = "recent"): GuiNode<R>[] {
   const nodes = new Map<string, GuiNode<R>>();
   const make = (id: string, kind: NodeKind, name: string, extra: Partial<GuiNode<R>> = {}) =>
-    nodes.set(id, { id, kind, name, parent: null, pinned: tree.pins.includes(id), children: [], count: 0, latest: 0, ...extra });
+    nodes.set(id, { id, kind, name, parent: null, pinned: tree.pins.includes(id), children: [], count: 0, latest: 0, created: 0, ...extra });
   for (const [id, name] of Object.entries(tree.names)) if (id.startsWith(AG_NODE_FOLDER)) make(id, "folder", name);
   const project = (id: string) => {
     if (!nodes.has(id)) make(id, "project", tree.names[id] ?? base(id.slice(AG_NODE_PROJECT.length)), { cwd: id.slice(AG_NODE_PROJECT.length) });
   };
   for (const r of rows) if (r.cwd) project(projectNode(r.cwd));
   for (const [, [p]] of Object.entries(tree.at)) if (p?.startsWith(AG_NODE_PROJECT)) project(p);
-  for (const r of rows) make(sessionNode(r.id), "session", title(r), { row: r, cwd: r.cwd, count: 1, latest: r.updated });
+  for (const r of rows) make(sessionNode(r.id), "session", title(r), { row: r, cwd: r.cwd, count: 1, latest: r.updated, created: r.created ?? r.updated });
   const fallback = (n: GuiNode<R>) => (n.kind === "session" && n.cwd ? projectNode(n.cwd) : null);
   for (const n of nodes.values()) {
     const saved = tree.at[n.id]?.[0];
@@ -68,9 +71,10 @@ export function buildTree<R extends RowLike>(rows: readonly R[], tree: AgTree, t
       n.children = finish(n.children);
       n.count = n.children.reduce((s, c) => s + c.count, 0);
       n.latest = n.children.reduce((s, c) => Math.max(s, c.latest), 0);
+      n.created = n.children.reduce((s, c) => Math.max(s, c.created), 0);
     }
     const kept = list.filter((n) => n.kind !== "project" || n.children.length > 0);
-    return sortKids(kept, tree.at);
+    return sortKids(kept, tree.at, sort);
   };
   return finish(roots);
 }

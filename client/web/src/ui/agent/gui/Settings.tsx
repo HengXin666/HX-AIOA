@@ -6,6 +6,7 @@ import { RadioGroup, RadioGroupCard } from "@hx/ui/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
 import { Textarea } from "@hx/ui/ui/textarea";
 import { AG_INSTANCE_KINDS } from "@hx-aioa/protocol";
+import { agPrefs, useAgPrefs } from "../../../agentgui/prefs";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { useResources } from "../../../app/hooks";
@@ -66,6 +67,7 @@ export function SettingsPage({ host, focus }: { host: string; focus?: string }) 
         ) : (
           <>
             <Instances host={host} list={c.instances} />
+            <Display />
             <Watch host={host} settings={c.settings} />
             <Devices host={host} />
           </>
@@ -269,6 +271,24 @@ function Watch({ host, settings }: { host: string; settings: Settings | null }) 
     <Section title="电脑前看着时手机" sub="有页面在前台看着这个会话时, 审批请求怎么推到手机">
       <RadioGroup value={settings?.watchPush ?? "quiet"} onValueChange={set}>
         {WATCH.map((w) => (
+          <RadioGroupCard key={w.value} value={w.value} title={w.title} description={w.desc} />
+        ))}
+      </RadioGroup>
+    </Section>
+  );
+}
+
+// 显示 (存本机, 照 DSH 的显示设置; 正文宽度在会话页两侧拖, 双击恢复)
+const SORTS = [
+  { value: "recent", title: "最新的在前", desc: "有新动静的会话排到最上面 (拖过的按拖的顺序)" },
+  { value: "stable", title: "稳定排序", desc: "按创建时间排, 不因为有新消息跳动; 拖过的按拖的顺序" },
+] as const;
+function Display() {
+  const p = useAgPrefs();
+  return (
+    <Section title="显示" sub="左栏会话怎么排; 正文宽度在会话页两侧的手柄上拖, 双击恢复默认">
+      <RadioGroup value={p.sort ?? "recent"} onValueChange={(v) => agPrefs.setSort(v as "recent" | "stable")}>
+        {SORTS.map((w) => (
           <RadioGroupCard key={w.value} value={w.value} title={w.title} description={w.desc} />
         ))}
       </RadioGroup>

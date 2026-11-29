@@ -149,7 +149,7 @@ export function Composer(p: Props) {
   const modelMenu = <ModelMenu view={view} info={info} sheet={narrow} open={modelOpen} onOpenChange={setModelOpen} />;
 
   return (
-    <div ref={box} className={`mx-auto w-full max-w-3xl px-3 sm:px-4 ${narrow ? "pb-[max(0.5rem,env(safe-area-inset-bottom))]" : "pb-3"}`}>
+    <div ref={box} className={`mx-auto w-full max-w-[var(--ag-content-w,48rem)] px-3 sm:px-4 ${narrow ? "pb-[max(0.5rem,env(safe-area-inset-bottom))]" : "pb-3"}`}>
       {p.top}
       {running && <ComposerActivity startedAt={p.startedAt} activity={p.activity} escHint={!narrow} onOpen={p.onOpenTrajectory} className="mb-1" />}
       <PromptInput
