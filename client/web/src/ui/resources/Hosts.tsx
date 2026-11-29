@@ -1,5 +1,6 @@
 import { usePointMenu } from "../kit/PointMenu";
 import { hostMenu } from "./hostMenu";
+import { HostButtons, useHostActions } from "./hostActions";
 import type { HostCard } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
@@ -42,6 +43,7 @@ export function HostsPage({ subject }: { subject?: string; layout: Layout }) {
   const owner = useUser()?.role === "owner";
   const [add, setAdd] = useState(false);
   const menu = usePointMenu();
+  const actions = useHostActions(() => go({ name: "res", tab: "hosts" }));
   const on = new Set(probes);
   const list = useMemo(() => {
     const map = new Map(hosts.map((h) => [h.subject, h]));
@@ -87,9 +89,10 @@ export function HostsPage({ subject }: { subject?: string; layout: Layout }) {
             <div
               key={h.subject}
               className="contents"
-              onContextMenu={menu.open(() =>
-                hostMenu(h, owner ? () => setAdd(true) : undefined),
-              )}
+              onContextMenu={menu.open(() => [
+                ...hostMenu(h, owner ? () => setAdd(true) : undefined),
+                ...actions.items(h, on.has(h.subject) || h.online),
+              ])}
             >
               <ProbeCard
                 key={h.subject}
@@ -114,6 +117,7 @@ export function HostsPage({ subject }: { subject?: string; layout: Layout }) {
       </div>
       <AddHostDialog open={add} onOpenChange={setAdd} />
       {menu.node}
+      {actions.node}
       <Sheet
         open={Boolean(subject)}
         onOpenChange={(o) => !o && go({ name: "res", tab: "hosts" })}
@@ -128,6 +132,11 @@ export function HostsPage({ subject }: { subject?: string; layout: Layout }) {
               h={open}
               online={Boolean(open && (on.has(open.subject) || open.online))}
             />
+          )}
+          {open && (
+            <div className="px-4 pb-6">
+              <HostButtons items={actions.items(open, on.has(open.subject) || open.online)} />
+            </div>
           )}
         </SheetContent>
       </Sheet>
