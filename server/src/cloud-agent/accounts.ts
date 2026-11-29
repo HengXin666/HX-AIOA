@@ -42,6 +42,12 @@ export function normalizeAccounts(rawAccounts: unknown, ws: CloudAgentWorkspace)
       ...(agent?.pinned !== undefined ? { pinned: agent.pinned } : {}),
       ...(agent?.lastActivityAt !== undefined ? { lastActivityAt: agent.lastActivityAt } : {}),
       ...(agent?.id || botId ? { botId: agent?.id || botId } : {}),
+      ...(agent?.sessionId ? { sessionId: agent.sessionId } : {}),
+      ...(agent?.sessionTitle ? { sessionTitle: agent.sessionTitle } : {}),
+      ...(agent?.status === "busy" ? { busy: true } : {}),
+      ...(agent?.activity ? { activity: agent.activity } : {}),
+      ...(agent?.avatarShape ? { avatarShape: agent.avatarShape } : {}),
+      ...(agent?.avatarColor ? { avatarColor: agent.avatarColor } : {}),
     });
   };
   for (const raw of rows(obj(rawAccounts).accounts)) {

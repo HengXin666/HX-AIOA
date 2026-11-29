@@ -76,6 +76,11 @@ export type CloudAgent = {
   status?: string;
   pinned?: boolean;
   lastActivityAt?: number;
+  // 云端侧栏的实时动态 (如 "正在搜索"), 空闲时没有
+  activity?: string;
+  // 云端给这一项选的头像形状与颜色 (原样引用, 客户端认不出就按 id 生成)
+  avatarShape?: string;
+  avatarColor?: string;
 };
 
 export type CloudAgentProject = { id: string; kind: string; title: string; favorite?: boolean; activityAt?: number };
@@ -141,9 +146,31 @@ export type CloudAgentDirect = { base: string; events: string; token: string };
 
 // 远端事件流里客户端用到的几种: 逐字 (delta), 一条消息落定 (message), 输入中 (typing); 其余忽略。只当信号, 数据仍经插件接口取 (归一过的)
 export type CloudAgentStreamEvent =
-  | { type: "delta"; agentId: string; messageId: string; text: string; accountId?: string }
+  | { type: "delta"; agentId: string; messageId: string; text: string; accountId?: string; tools?: CloudLiveTool[] }
   | { type: "message"; agentId: string; messageId: string; accountId?: string; role?: "user" | "assistant" }
-  | { type: "typing"; agentId: string; active: boolean };
+  | { type: "typing"; agentId: string; active: boolean }
+  // 云端快照里每一项的实时动态: 正在工作, 动态文字, 当前会话 (侧栏 "正在工作中" 用)
+  | { type: "activity"; agentId: string; items: CloudLiveActivity[] };
+// 逐字时附带的工具过程 (正在跑 / 完成 / 出错)
+export type CloudLiveTool = { id: string; name: string; status: "running" | "done" | "error"; summary?: string };
+export type CloudLiveActivity = { agentId: string; accountId?: string; busy: boolean; text?: string; sessionId?: string; sessionTitle?: string };
+const TOOL_STATE: Record<string, CloudLiveTool["status"]> = { running: "running", completed: "done", errored: "error" };
+function liveTools(v: unknown): CloudLiveTool[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out = v.filter(isObj).map((t) => ({ id: text(t.id), name: text(t.name) || "tool", status: TOOL_STATE[text(t.status)] ?? "running", ...(text(t.summary) ? { summary: text(t.summary).slice(0, LABEL_MAX * 3) } : {}) }));
+  return out.length ? out : undefined;
+}
+function liveActivity(snapshot: unknown): CloudLiveActivity[] {
+  if (!isObj(snapshot) || !Array.isArray(snapshot.bots)) return [];
+  return snapshot.bots.filter(isObj).map((b) => ({
+    agentId: text(b.id),
+    ...(text(b.activeAccountId) ? { accountId: text(b.activeAccountId) } : {}),
+    busy: b.activityBusy === true,
+    ...(text(b.activityText) ? { text: text(b.activityText) } : {}),
+    ...(text(b.activeSessionId) ? { sessionId: text(b.activeSessionId) } : {}),
+    ...(text(b.activeSessionTitle) ? { sessionTitle: text(b.activeSessionTitle) } : {}),
+  })).filter((a) => a.agentId);
+}
 
 /** 解析远端 SSE 的一条 data; 不认识的返回 null。 */
 export function parseCloudAgentStreamEvent(data: string): CloudAgentStreamEvent | null {
@@ -154,12 +181,14 @@ export function parseCloudAgentStreamEvent(data: string): CloudAgentStreamEvent 
     return null;
   }
   if (!isObj(e)) return null;
+  if (e.type === "snapshot") return { type: "activity", agentId: "", items: liveActivity(e.snapshot) };
   const msg = isObj(e.message) ? e.message : {};
   const agentId = text(e.botId) || text(msg.botId);
   if (!agentId) return null;
   const accountId = text(e.accountId) || text(msg.accountId);
   const acc = accountId ? { accountId } : {};
-  if (e.type === "message_delta") return text(e.messageId) ? { type: "delta", agentId, messageId: text(e.messageId), text: typeof e.text === "string" ? e.text : "", ...acc } : null;
+  const tools = liveTools(e.tools);
+  if (e.type === "message_delta") return text(e.messageId) ? { type: "delta", agentId, messageId: text(e.messageId), text: typeof e.text === "string" ? e.text : "", ...acc, ...(tools ? { tools } : {}) } : null;
   if (e.type === "message") return { type: "message", agentId, messageId: text(msg.id), ...acc, ...(msg.role === "user" || msg.role === "assistant" ? { role: msg.role } : {}) };
   if (e.type === "typing") return { type: "typing", agentId, active: e.isTyping === true };
   return null;

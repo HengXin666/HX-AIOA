@@ -2,10 +2,11 @@ import type { CloudAccount, CloudAccountQuota, CloudProxy, CloudRun } from "@hx-
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { CopyField } from "@hx/ui/ui/copy-field";
-import { RefreshCw, Shuffle } from "lucide-react";
+import { Dices, RefreshCw, Shuffle } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 import * as ca from "../../core/cloud-agent";
+import { AVATAR_CHOICES, AccountAvatar, AvatarFace, lookOf, setAvatarSeed, useAvatarSeed } from "./Avatar";
 import { AccountQuota } from "./Quota";
 import { RUN_TEXT, RUN_TONE } from "./runs";
 import { err, statusTone, when } from "./util";
@@ -44,10 +45,32 @@ export function AccountInfo({ gateway, account, quota, onRefreshQuota, runs, onO
       setRotating(false);
     }
   };
+  const seed = useAvatarSeed(account.id);
+  const [batch, setBatch] = useState(0);
+  const [picking, setPicking] = useState(false);
+  const choices = Array.from({ length: AVATAR_CHOICES }, (_, i) => (batch === 0 && i === 0 ? account.id : `${account.id}#${batch * AVATAR_CHOICES + i}`));
   const mine = runs.filter((r) => r.accountId === account.id).slice(0, 5);
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4">
       <Section title="账号">
+        <button type="button" title="换头像" onClick={() => setPicking((v) => !v)} className="self-start rounded-2xl bg-muted/60 p-2 hover:bg-muted">
+          <AccountAvatar accountId={account.id} cloudColor={account.avatarColor} size={56} />
+        </button>
+        {picking && (
+          <div className="flex flex-col gap-2 rounded-lg border border-border p-2">
+            <div className="grid grid-cols-6 gap-1">
+              {choices.map((c) => (
+                <button key={c} type="button" aria-label="选这个头像" onClick={() => setAvatarSeed(account.id, c)} className={`rounded-lg p-0.5 hover:bg-muted ${c === seed ? "bg-muted ring-1 ring-primary" : ""}`}>
+                  <AvatarFace look={lookOf(c)} size={32} />
+                </button>
+              ))}
+            </div>
+            <Button size="sm" variant="ghost" onClick={() => setBatch((b) => b + 1)}>
+              <Dices />
+              换一批
+            </Button>
+          </div>
+        )}
         <div className="flex flex-col gap-1">
           <span className="flex items-center gap-2 text-sm font-medium text-foreground">
             <span className="min-w-0 truncate">{account.name}</span>
@@ -57,6 +80,7 @@ export function AccountInfo({ gateway, account, quota, onRefreshQuota, runs, onO
           </span>
           {account.email && <CopyField value={account.email} size="sm" />}
           <span className="truncate text-[11px] text-muted-foreground">ID {account.id}</span>
+          {account.sessionTitle && <span className="truncate text-[11px] text-muted-foreground">当前会话 {account.sessionTitle}</span>}
         </div>
       </Section>
       <Section

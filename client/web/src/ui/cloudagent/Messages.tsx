@@ -14,6 +14,9 @@ function Block({ b, id, streaming }: { b: CloudMessageBlock; id: string; streami
     case "tool":
       return <ToolCall call={{ id, name: b.name, status: TOOL_STATUS[b.status], ...(b.summary ? { output: b.summary } : {}) }} />;
     case "status":
+      // 正在工作中的实时动态 (思考 / 搜索 / 写作), 跟着云端变
+      if (b.state === "working")
+        return <WorkingIndicator label={b.text} />;
       return <StatusPill tone="muted">{b.text ? `${b.state} · ${b.text}` : b.state}</StatusPill>;
     case "error":
       return (

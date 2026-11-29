@@ -9,8 +9,8 @@ const NOW = Date.now();
 const MIN = 60_000;
 const GW = "abcd1234";
 const ACCOUNTS = [
-  { id: "acc_1", email: "hengxin@example.com", name: "主力号", status: "online", groupId: "g1", pinned: true, lastActivityAt: NOW - 2 * MIN, botId: "bot1" },
-  { id: "acc_2", email: "writer@example.com", name: "写作", status: "online", groupId: "g1", lastActivityAt: NOW - 50 * MIN, botId: "bot2" },
+  { id: "acc_1", email: "hengxin@example.com", name: "主力号", status: "online", groupId: "g1", pinned: true, lastActivityAt: NOW - 2 * MIN, botId: "bot1", sessionTitle: "插件重构", busy: true, activity: "正在思考: 拆分侧栏组件" },
+  { id: "acc_2", email: "writer@example.com", name: "写作", status: "online", groupId: "g1", lastActivityAt: NOW - 50 * MIN, botId: "bot2", sessionTitle: "周报", avatarColor: "violet" },
   { id: "acc_3", email: "lab@example.com", name: "lab@example.com", status: "offline", groupId: "ungrouped" },
 ];
 const QUOTA: Record<string, unknown> = {
@@ -30,7 +30,7 @@ const MESSAGES = [
   { id: "m4", role: "assistant", text: "", blocks: [{ type: "error", text: "上游超时, 已重试 3 次" }], createdAt: NOW - 2 * MIN },
 ];
 const RUNS = [
-  { messageId: "m9", accountId: "acc_1", projectId: "p_1", text: "继续把安卓端也改了", at: NOW - MIN, status: "running" },
+  { messageId: "m9", accountId: "acc_1", projectId: "c_main", text: "继续把安卓端也改了", at: NOW - MIN, status: "running" },
   { messageId: "m3", accountId: "acc_1", projectId: "c_main", text: "额度够不够跑完?", at: NOW - 3 * MIN, status: "error", error: "上游超时", doneAt: NOW - 2 * MIN },
   { messageId: "m7", accountId: "acc_2", projectId: "p_2", text: "写本周周报", at: NOW - 40 * MIN, status: "done", doneAt: NOW - 38 * MIN },
 ];

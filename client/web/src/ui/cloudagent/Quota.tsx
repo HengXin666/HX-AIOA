@@ -19,6 +19,31 @@ export function resetOf(q?: CloudAccountQuota | null): number | undefined {
   return list.length ? Math.min(...list) : undefined;
 }
 
+export type QuotaBand = "healthy" | "watch" | "low" | "critical" | "unavailable";
+// 与云端侧栏同一套分档: 剩余 80 / 60 / 20 / 5
+const BANDS: Array<[number, QuotaBand]> = [[80, "healthy"], [60, "watch"], [20, "low"], [5, "critical"]];
+export const BAND_BAR: Record<QuotaBand, string> = { healthy: "bg-emerald-500", watch: "bg-amber-400/70", low: "bg-amber-500", critical: "bg-red-500", unavailable: "bg-muted-foreground/40" };
+const HOUR = 3_600_000;
+const LONG_PERIOD_H = 48;
+export type QuotaState = { remaining: number; used: number; band: QuotaBand; hint: string; lines: string[] };
+
+/** 侧栏要的: 最紧那项的剩余与分档, 多久后刷新 (短), 悬停时每项的用量与重置时间 */
+export function quotaState(q?: CloudAccountQuota | null, now = Date.now()): QuotaState | null {
+  if (!q || q.error || !q.meters.length) return null;
+  const left = (m: CloudQuotaMeter) => (m.resetAt && m.resetAt <= now ? PERCENT_MAX : PERCENT_MAX - usedOf(m));
+  const binding = q.meters.reduce((a, b) => (left(b) < left(a) ? b : a));
+  const remaining = Math.round(left(binding));
+  const band = BANDS.find(([min]) => remaining >= min)?.[1] ?? "unavailable";
+  let hint = "";
+  if (binding.resetAt) {
+    const h = (binding.resetAt - now) / HOUR;
+    const d = new Date(binding.resetAt);
+    hint = h <= 0 ? "即将刷新" : h < 1 ? `${Math.max(1, Math.round(h * 60))}m` : h < LONG_PERIOD_H ? `${Math.round(h * 10) / 10}h` : `${d.getMonth() + 1}-${d.getDate()}`;
+  }
+  const lines = q.meters.map((m) => `${m.label} ${m.unit === "percent" ? `已用 ${Math.round(usedOf(m))}%` : `${short(m.used)} / ${short(m.limit)}`}${m.resetAt ? `, ${when(m.resetAt)} 重置` : ""}`);
+  return { remaining, used: PERCENT_MAX - remaining, band, hint, lines };
+}
+
 // 侧栏与对话头上的小徽标: 剩余百分比, 低了变色
 export function QuotaBadge({ q }: { q?: CloudAccountQuota | null }) {
   const left = remainingOf(q);

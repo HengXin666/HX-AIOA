@@ -4,7 +4,7 @@ import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@hx/ui/ui/sheet";
 import { Bot, Plus, RefreshCw, Settings2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLayout, useVisible } from "../../app/hooks";
 import { ApiError } from "../../core/auth";
 import * as ca from "../../core/cloud-agent";
@@ -12,8 +12,8 @@ import { spaceIcon } from "../../core/spaces";
 import { EmptyState, PageHeader, TwoPane } from "../kit/Panes";
 import { NavIcon } from "../shell/NavIcon";
 import { AccountInfo } from "./AccountInfo";
-import { type AccountActions, AccountList, RunList } from "./AccountList";
-import { CA_HIDDEN_STATUS, CA_QUOTA_POLL_MS, CA_RUNS_POLL_MS, STORAGE_CA_ACCOUNT, STORAGE_CA_GATEWAY, TXT_CA_ADD, TXT_CA_EMPTY, TXT_CA_MANAGE, TXT_CA_PICK } from "./constants";
+import { type AccountActions, AccountList, type Live, RunList } from "./AccountList";
+import { CA_HIDDEN_STATUS, CA_QUOTA_ALL_MS, CA_QUOTA_POLL_MS, CA_RUNS_POLL_MS, STORAGE_CA_ACCOUNT, STORAGE_CA_GATEWAY, TXT_CA_ADD, TXT_CA_EMPTY, TXT_CA_MANAGE, TXT_CA_PICK } from "./constants";
 import { Conversation } from "./Conversation";
 import { Gateways } from "./Gateways";
 import { useCloudStream } from "./stream";
@@ -40,6 +40,8 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
   const [manage, setManage] = useState<"" | "list" | "add">("");
   const [info, setInfo] = useState(false);
   const [ask, setAsk] = useState<Ask | null>(null);
+  const [live, setLive] = useState<Record<string, Live>>({});
+  const prevRuns = useRef<CloudRun[]>([]);
   const account = list?.accounts.find((a) => a.id === picked) ?? null;
 
   const pickGw = (id: string) => {
@@ -66,16 +68,32 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
     void (gw && ca.caQuota(gw).then((r) => setQuotas(Object.fromEntries(r.accounts.filter((a) => a.accountId).map((a) => [a.accountId, a]))), () => undefined));
   const loadQuota = (id = picked) => void (gw && id && ca.caAccountQuota(gw, id).then((q) => setQuotas((m) => ({ ...m, [id]: q })), () => setQuotas((m) => ({ ...m, [id]: null }))));
 
+  // 直连事件流: 快照里每个账号的 "正在工作中" 与当前会话实时更新侧栏; 一条消息落定就重取进行中
   const stream = useCloudStream(gw, (e) => {
+    if (e.type === "activity") {
+      const byBot = new Map((list?.accounts ?? []).filter((a) => a.botId).map((a) => [a.botId!, a.id]));
+      setLive(Object.fromEntries(e.items.map((it) => [it.accountId || byBot.get(it.agentId) || it.agentId, { busy: it.busy, text: it.text, sessionTitle: it.sessionTitle, sessionId: it.sessionId }])));
+      return;
+    }
     setEvt(e);
     if (e.type === "message") loadRuns();
   });
+
+  // 某个账号的回复落定 (回调写回) 就刷新它的额度, 侧栏里的剩余跟着变
+  useEffect(() => {
+    const before = new Map(prevRuns.current.map((r) => [r.messageId, r.status]));
+    prevRuns.current = runs;
+    const done = new Set(runs.filter((r) => r.accountId && before.get(r.messageId) === "running" && r.status !== "running").map((r) => r.accountId!));
+    for (const id of done) loadQuota(id);
+  }, [runs]);
 
   useEffect(loadGws, []);
   useEffect(() => {
     setList(null);
     setQuotas({});
     setRuns([]);
+    setLive({});
+    prevRuns.current = [];
     loadList();
     loadAllQuota();
     loadRuns();
@@ -87,7 +105,9 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
     if (!visible || !gw) return;
     const a = setInterval(loadRuns, CA_RUNS_POLL_MS);
     const b = setInterval(() => loadQuota(), CA_QUOTA_POLL_MS);
-    return () => (clearInterval(a), clearInterval(b));
+    // 全部账号的额度与云端一样每 5 分钟取一次 (一次请求)
+    const c = setInterval(loadAllQuota, CA_QUOTA_ALL_MS);
+    return () => (clearInterval(a), clearInterval(b), clearInterval(c));
   }, [visible, gw, picked]);
 
   const write = async (p: Promise<unknown>) => {
@@ -145,7 +165,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
         </Select>
       )}
       {list && <RunList runs={runs} list={list} onOpen={openRun} />}
-      {list ? <AccountList list={list} quotas={quotas} runs={runs} picked={picked} onPick={(a) => pick(a.id)} act={act} /> : <p className="text-xs text-muted-foreground">加载中</p>}
+      {list ? <AccountList list={list} quotas={quotas} runs={runs} live={live} picked={picked} onPick={(a) => pick(a.id)} act={act} /> : <p className="text-xs text-muted-foreground">加载中</p>}
     </div>
   );
   const infoPane = account && <AccountInfo gateway={gw} account={account} quota={quotas[account.id]} onRefreshQuota={() => loadQuota(account.id)} runs={runs} onOpenRun={openRun} />;
@@ -174,6 +194,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
               account={account}
               quota={quotas[account.id]}
               runs={runs}
+              live={live[account.id]}
               evt={evt}
               stream={stream}
               session={session}
