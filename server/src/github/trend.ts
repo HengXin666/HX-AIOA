@@ -18,42 +18,68 @@ export const emptyTrend = (): TrendState => ({ cmtDone: false });
 
 type Row = { k: string; kind: TrendKind; ts: number; body: string };
 
+type Mem = { kind: TrendKind; ts: number; body: string };
+
 export class TrendStore {
+  // 整表的内存副本 (#169): 唤醒后第一次用时读一次 (约千行), 之后同步只写变化的行, 读走势不再扫库
+  private mem: Map<string, Mem> | null = null;
+
   constructor(private readonly sql: SqlStorage) {
     sql.exec("CREATE TABLE IF NOT EXISTS gh_trend (k TEXT PRIMARY KEY, kind TEXT NOT NULL, ts INTEGER NOT NULL, body TEXT NOT NULL)");
     sql.exec("CREATE INDEX IF NOT EXISTS gh_trend_ts ON gh_trend (ts)");
   }
 
+  private all(): Map<string, Mem> {
+    this.mem ??= new Map(this.sql.exec<Row>("SELECT k, kind, ts, body FROM gh_trend").toArray().map((r) => [r.k, { kind: r.kind, ts: r.ts, body: r.body }]));
+    return this.mem;
+  }
+
+  private drop(k: string): number {
+    this.all().delete(k);
+    return this.sql.exec("DELETE FROM gh_trend WHERE k = ?", k).rowsWritten;
+  }
+
   /**
    * 按 k 去重, 内容没变不写; full 时删掉这次没出现的新建仓库 / star; 返回写入行数。
    * 超出保留期的行 (新建仓库 / star 除外) 不写: 写了也会被同一次清理删掉, 每次同步白白一插一删 (#145)。
+   * 比对在内存里做, 不再逐行查库 (#169)。
    */
   put(rows: TrendRow[], full: boolean, now: number): number {
     let n = 0;
     const cut = now - KEEP_MS;
+    const mem = this.all();
     for (const r of rows) {
       if (r.ts < cut && !KEPT.includes(r.kind)) continue;
-      n += this.sql.exec("INSERT INTO gh_trend (k, kind, ts, body) VALUES (?, ?, ?, ?) ON CONFLICT(k) DO UPDATE SET ts = excluded.ts, body = excluded.body WHERE body != excluded.body OR ts != excluded.ts", r.k, r.kind, r.ts, JSON.stringify(r.body)).rowsWritten;
+      const body = JSON.stringify(r.body);
+      const old = mem.get(r.k);
+      if (old && old.body === body && old.ts === r.ts) continue;
+      n += this.sql.exec("INSERT INTO gh_trend (k, kind, ts, body) VALUES (?, ?, ?, ?) ON CONFLICT(k) DO UPDATE SET ts = excluded.ts, body = excluded.body", r.k, r.kind, r.ts, body).rowsWritten;
+      mem.set(r.k, { kind: old?.kind ?? r.kind, ts: r.ts, body });
     }
     if (full) {
       for (const kind of KEPT) {
         const keep = new Set(rows.filter((r) => r.kind === kind).map((r) => r.k));
-        for (const o of this.sql.exec<{ k: string }>("SELECT k FROM gh_trend WHERE kind = ?", kind).toArray()) if (!keep.has(o.k)) n += this.sql.exec("DELETE FROM gh_trend WHERE k = ?", o.k).rowsWritten;
+        for (const [k, m] of [...mem]) if (m.kind === kind && !keep.has(k)) n += this.drop(k);
       }
     }
-    n += this.sql.exec(`DELETE FROM gh_trend WHERE ts < ? AND kind NOT IN (${KEPT.map(() => "?").join(", ")})`, now - KEEP_MS, ...KEPT).rowsWritten;
+    for (const [k, m] of [...mem]) if (m.ts < cut && !KEPT.includes(m.kind)) n += this.drop(k);
     return n;
   }
 
+  private rows(pick: (m: Mem) => boolean): TrendRow[] {
+    return [...this.all()].filter(([, m]) => pick(m)).map(([k, m]) => ({ k, kind: m.kind, ts: m.ts, body: JSON.parse(m.body) }));
+  }
+
   since(ts: number): TrendRow[] {
-    return this.sql.exec<Row>("SELECT k, kind, ts, body FROM gh_trend WHERE ts >= ?", ts).toArray().map((r) => ({ k: r.k, kind: r.kind, ts: r.ts, body: JSON.parse(r.body) }));
+    return this.rows((m) => m.ts >= ts);
   }
 
   footprints(kind: "repo" | "star"): TrendRow[] {
-    return this.sql.exec<Row>("SELECT k, kind, ts, body FROM gh_trend WHERE kind = ? ORDER BY ts DESC LIMIT ?", kind, FOOTPRINT_LIMIT).toArray().map((r) => ({ k: r.k, kind: r.kind, ts: r.ts, body: JSON.parse(r.body) }));
+    return this.rows((m) => m.kind === kind).sort((a, b) => b.ts - a.ts).slice(0, FOOTPRINT_LIMIT);
   }
 
   clear(): number {
+    this.mem = new Map();
     return this.sql.exec("DELETE FROM gh_trend").rowsWritten;
   }
 }

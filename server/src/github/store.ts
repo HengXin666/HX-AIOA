@@ -65,8 +65,9 @@ export class GithubStore {
     return this.sql.exec<BodyRow>("SELECT body FROM gh_repo ORDER BY k").toArray().map((r) => JSON.parse(r.body) as RepoMeta);
   }
 
+  // 原地更新只算一行写入 (INSERT OR REPLACE 是先删后插, 算两行)
   saveMeta(meta: RepoMeta): void {
-    this.sql.exec("INSERT OR REPLACE INTO gh_repo (k, body) VALUES (?, ?)", repoKey(meta.repo), JSON.stringify(meta));
+    this.sql.exec("INSERT INTO gh_repo (k, body) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET body = excluded.body", repoKey(meta.repo), JSON.stringify(meta));
   }
 
   private items<T>(table: string, repo: string): T[] {

@@ -122,6 +122,23 @@ export async function cfUsage(env: Env, now = Date.now(), hubBytes?: number): Pr
   return live(await cfCached(CACHE_KEY, CACHE_MS, now, () => loadUsage(env, now)));
 }
 
+function usedOf(acc: Record<string, Groups>): Record<string, number> {
+  return {
+    workerRequests: total(acc.workersInvocationsAdaptive, "requests"),
+    doRequests: total(acc.durableObjectsInvocationsAdaptiveGroups, "requests"),
+    doDuration: Math.round(total(acc.durableObjectsPeriodicGroups, "duration")),
+    rowsWritten: total(acc.durableObjectsPeriodicGroups, "rowsWritten"),
+    rowsRead: total(acc.durableObjectsPeriodicGroups, "rowsRead"),
+  };
+}
+
+/** [start, end) 之间的各项用量 (整个账号), 每日记录用; 不走缓存。 */
+export async function cfUsageBetween(env: Env, start: number, end: number): Promise<Record<string, number>> {
+  const vars = { a: env.CF_ACCOUNT_ID!, s: new Date(start).toISOString(), e: new Date(end - 1).toISOString() };
+  const data = await gql<{ viewer?: { accounts?: Record<string, Groups>[] } }>(env, QUERY, vars);
+  return usedOf(data.viewer?.accounts?.[0] ?? {});
+}
+
 async function loadUsage(env: Env, now: number): Promise<CfUsage> {
   const start = new Date(Math.floor(now / DAY_MS) * DAY_MS);
   const vars = { a: env.CF_ACCOUNT_ID!, s: start.toISOString(), e: new Date(now).toISOString() };
@@ -132,14 +149,7 @@ async function loadUsage(env: Env, now: number): Promise<CfUsage> {
     // 拆分失败不影响总量
     splitUsage(env, vars).catch((e) => ((split = e instanceof Error ? e.message : String(e)), undefined)),
   ]);
-  const acc = data.viewer?.accounts?.[0] ?? {};
-  const used: Record<string, number> = {
-    workerRequests: total(acc.workersInvocationsAdaptive, "requests"),
-    doRequests: total(acc.durableObjectsInvocationsAdaptiveGroups, "requests"),
-    doDuration: Math.round(total(acc.durableObjectsPeriodicGroups, "duration")),
-    rowsWritten: total(acc.durableObjectsPeriodicGroups, "rowsWritten"),
-    rowsRead: total(acc.durableObjectsPeriodicGroups, "rowsRead"),
-  };
+  const used = usedOf(data.viewer?.accounts?.[0] ?? {});
   const items = CF_LIMITS.map((l) => {
     const by = parts?.[l.key];
     return { ...l, used: used[l.key] ?? 0, ...(by?.length ? { by } : {}) };

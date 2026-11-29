@@ -179,7 +179,7 @@ export class Hub extends DurableObject<Env> {
 
   // RPC (每天的清理 cron): 提交热力图累计, 大更新提醒, 删掉消息已不在的邮件索引
   async mailPrune(): Promise<number> {
-    await heatmapDaily(this.core).catch((e) => console.error("提交热力图累计失败:", e));
+    await heatmapDaily(this.core, this.meter.store).catch((e) => console.error("提交热力图累计失败:", e));
     return majorRemind(this.core).catch((e) => console.error("大更新提醒失败:", e)).then(() => this.core.mail.prune());
   }
 
