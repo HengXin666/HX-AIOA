@@ -7,6 +7,7 @@ export type Command =
   | "chat.new"
   | "chat.find"
   | "filePicker.toggle"
+  | "projectSearch.toggle"
   | "thread.previous"
   | "thread.next"
   | "thread.pin"
@@ -37,6 +38,7 @@ export const DEFAULT_KEYBINDINGS: Rule[] = [
   { key: "mod+shift+o", command: "chat.new", when: "!terminalFocus" },
   { key: "mod+f", command: "chat.find", when: "!terminalFocus" },
   { key: "mod+p", command: "filePicker.toggle", when: "!terminalFocus && inSession" },
+  { key: "mod+shift+f", command: "projectSearch.toggle", when: "!terminalFocus && inSession" },
   { key: "mod+shift+[", command: "thread.previous", when: "!terminalFocus" },
   { key: "mod+shift+]", command: "thread.next", when: "!terminalFocus" },
   { key: "mod+shift+p", command: "thread.pin", when: "!terminalFocus && inSession" },
@@ -59,8 +61,9 @@ export const COMMAND_LABEL: Record<string, string> = {
   "rightPanel.toggle": "收起 / 展开右栏",
   "diff.toggle": "打开改动",
   "chat.new": "新会话",
-  "chat.find": "搜索会话",
+  "chat.find": "在会话里查找 (会话外: 搜索会话)",
   "filePicker.toggle": "打开文件",
+  "projectSearch.toggle": "在项目里搜索",
   "thread.previous": "上一个会话",
   "thread.next": "下一个会话",
   "thread.pin": "置顶 / 取消置顶",

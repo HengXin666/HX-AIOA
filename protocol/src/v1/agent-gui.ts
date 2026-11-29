@@ -145,7 +145,10 @@ export type AgHxRes = { t: "hx_res"; id: number; ok: true; r: unknown } | { t: "
 // 工作台终端: term/open 拿 tid, 输出经下行 term 帧 (base64), 结束发 term_exit
 export type AgTermFrame = { t: "term"; tid: string; d: string };
 export type AgTermExit = { t: "term_exit"; tid: string; reason: string };
-export type AgDirectServerFrame = AgDirectChallenge | AgDirectReady | AgDirectError | AgAcp | AgWindow | AgPermReq | AgPermDone | AgSessionFrame | AgStats | AgHxRes | AgTermFrame | AgTermExit;
+// 排队消息 (#193): 存在探针, 附着时和每次改动都下发整个队列; blocks 是 ACP ContentBlock 原样 (含图片 / 资源)
+export type AgQueueItem = { id: string; blocks: unknown[]; at: number };
+export type AgQueueFrame = { t: "queue"; sid: string; items: AgQueueItem[] };
+export type AgDirectServerFrame = AgDirectChallenge | AgDirectReady | AgDirectError | AgAcp | AgWindow | AgPermReq | AgPermDone | AgSessionFrame | AgStats | AgHxRes | AgTermFrame | AgTermExit | AgQueueFrame;
 export const AG_HX_METHODS = [
   "session/create",
   // 会话中途换 Agent: 同一会话起新 Agent, 下一条消息带上之前的对话 (交接)
@@ -177,6 +180,9 @@ export const AG_HX_METHODS = [
   "term/close",
   "fs/tree",
   "fs/read",
+  // 文件模糊搜索的候选列表 (尊重 .gitignore), 工作区全文搜索 (rg, 退回 git grep)
+  "fs/files",
+  "fs/search",
   "tool/output",
   "dirs/recent",
   "dirs/list",
@@ -184,6 +190,12 @@ export const AG_HX_METHODS = [
   "agent/options",
   "usage/summary",
   "agent/subthread",
+  // 排队消息: 这一轮结束由探针依次发出; add 时会话已空闲则直接发 (回 sent: true)
+  "queue/list",
+  "queue/add",
+  "queue/update",
+  "queue/remove",
+  "queue/move",
 ] as const;
 export type AgHxMethod = (typeof AG_HX_METHODS)[number];
 export type AgGitFile = { path: string; x: string; y: string; add: number; del: number };

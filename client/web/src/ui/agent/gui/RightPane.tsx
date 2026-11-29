@@ -2,8 +2,8 @@ import { Button } from "@hx/ui/ui/button";
 import { Spin } from "@hx/ui/ui/spin";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@hx/ui/ui/tabs";
 import { DiffView as HxDiff, IconButton, PlanCard, parseUnifiedDiff } from "@hx/ui/agent";
-import { ArrowLeft, ChevronRight, File, Folder, FolderTree, GitCompare, ListTodo, RefreshCw, X } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { ArrowLeft, ChevronRight, File, Folder, FolderTree, GitCompare, ListTodo, RefreshCw, TextSearch, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useConn } from "../../../agentgui/hooks";
 import type { View } from "../../../agentgui/reduce";
 import type { AgFsEntry, AgGitFile } from "@hx-aioa/protocol";
@@ -12,6 +12,10 @@ import { useGui } from "./ctx";
 import { AddDel } from "./Diff";
 import { basename } from "./parts";
 import { planItems } from "../../../agentgui/toAgent";
+import { SearchPane } from "./SearchPane";
+
+// 文件页要打开的文件与行; n 让同一个文件再点一次也会重新打开
+type Target = { path: string; line?: number; n: number };
 
 type Load<T> = { data?: T; err?: string; loading: boolean };
 
@@ -53,8 +57,18 @@ function statusTone(x: string, y: string): string {
   return "text-warning";
 }
 
-// 右栏: 改动 (git status / diff) | 文件 (树 + 预览) | 计划
+// 右栏: 改动 (git status / diff) | 文件 (树 + 预览) | 搜索 (全文) | 计划
 export function RightPane({ tab, setTab, path, view, onClose }: { tab: RightTab; setTab: (t: RightTab) => void; path?: string; view: View; onClose: () => void }) {
+  const [target, setTarget] = useState<Target | undefined>();
+  // openRight("files", 路径): 文件页直接打开这个文件 (文件搜索回车)
+  useEffect(() => {
+    if (path && tab === "files") setTarget((t) => ({ path, n: (t?.n ?? 0) + 1 }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path]);
+  const openAt = (p: string, line: number) => {
+    setTarget((t) => ({ path: p, line, n: (t?.n ?? 0) + 1 }));
+    setTab("files");
+  };
   return (
     <Tabs value={tab} onValueChange={(v) => setTab(v as RightTab)} className="flex h-full min-h-0 flex-col gap-0">
       <div className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
@@ -66,6 +80,10 @@ export function RightPane({ tab, setTab, path, view, onClose }: { tab: RightTab;
           <TabsTrigger value="files" className={TAB}>
             <FolderTree className="size-3.5" />
             文件
+          </TabsTrigger>
+          <TabsTrigger value="search" className={TAB}>
+            <TextSearch className="size-3.5" />
+            搜索
           </TabsTrigger>
           <TabsTrigger value="plan" className={TAB}>
             <ListTodo className="size-3.5" />
@@ -80,7 +98,10 @@ export function RightPane({ tab, setTab, path, view, onClose }: { tab: RightTab;
         <Changes focus={path} view={view} />
       </TabsContent>
       <TabsContent value="files" className="min-h-0 flex-1 overflow-auto">
-        <Files />
+        <Files target={target} />
+      </TabsContent>
+      <TabsContent value="search" className="min-h-0 flex-1 overflow-auto">
+        <SearchPane onOpen={openAt} />
       </TabsContent>
       <TabsContent value="plan" className="min-h-0 flex-1 overflow-auto p-3">
         <Plans view={view} />
@@ -182,12 +203,17 @@ function FileDiff({ path }: { path: string }) {
   );
 }
 
-function Files() {
+function Files({ target }: { target?: Target }) {
   const { sid, insert } = useGui();
-  const [dir, setDir] = useState("");
-  const [file, setFile] = useState<string | null>(null);
+  const [dir, setDir] = useState(() => (target ? target.path.split("/").slice(0, -1).join("/") : ""));
+  const [file, setFile] = useState<string | null>(target?.path ?? null);
+  useEffect(() => {
+    if (!target) return;
+    setFile(target.path);
+    setDir(target.path.split("/").slice(0, -1).join("/"));
+  }, [target]);
   const tree = useHx<{ entries: AgFsEntry[] }>("fs/tree", dir ? { sid, path: dir } : { sid }, [sid, dir]);
-  if (file) return <Preview path={file} onBack={() => setFile(null)} onLine={(n) => insert(`@${file}:${n}`)} />;
+  if (file) return <Preview key={`${file}#${target?.path === file ? target.n : 0}`} path={file} line={target?.path === file ? target.line : undefined} onBack={() => setFile(null)} onLine={(n) => insert(`@${file}:${n}`)} />;
   const join = (name: string) => (dir ? `${dir}/${name}` : name);
   const entries = (tree.data?.entries ?? []).slice().sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name));
   return (
@@ -215,13 +241,16 @@ function Files() {
   );
 }
 
-function Preview({ path, onBack, onLine }: { path: string; onBack: () => void; onLine: (n: number) => void }) {
+function Preview({ path, line, onBack, onLine }: { path: string; line?: number; onBack: () => void; onLine: (n: number) => void }) {
   const { sid } = useGui();
   const r = useHx<{ text: string; truncated: boolean }>("fs/read", { sid, path }, [sid, path]);
   const lines = r.data?.text.split("\n") ?? [];
+  const at = useRef<HTMLDivElement>(null);
+  // 从搜索结果进来: 滚到那一行并标出来
+  useEffect(() => at.current?.scrollIntoView({ block: "center" }), [r.data, line]);
   return (
     <div className="flex flex-col">
-      <div className="flex items-center gap-1 px-2 py-1.5">
+      <div className="sticky top-0 z-10 flex items-center gap-1 border-b bg-background px-2 py-1.5">
         <Button size="icon-xs" variant="ghost" aria-label="返回文件树" onClick={onBack}>
           <ArrowLeft />
         </Button>
@@ -230,7 +259,7 @@ function Preview({ path, onBack, onLine }: { path: string; onBack: () => void; o
       <State s={r} />
       <pre className="overflow-auto font-mono text-xs leading-5">
         {lines.map((l, i) => (
-          <div key={i} className="flex">
+          <div key={i} ref={i + 1 === line ? at : undefined} className={`flex ${i + 1 === line ? "bg-warning/15" : ""}`}>
             <button type="button" title="插入 @文件:行 到输入框" onClick={() => onLine(i + 1)} className="w-10 shrink-0 pr-2 text-right text-muted-foreground select-none hover:text-foreground">
               {i + 1}
             </button>

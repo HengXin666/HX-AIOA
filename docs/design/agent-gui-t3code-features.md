@@ -5,8 +5,8 @@
 ## 汇总
 
 - 总行数: **345**
-- 状态: 已做 **140** · 部分 **61** · 未做 **126** · 不适用 **18**
-- 实测 (只算已做 + 部分 共 201 行): 通过 **149** · 失败 **0** · 未测 **52**
+- 状态: 已做 **141** · 部分 **61** · 未做 **125** · 不适用 **18**
+- 实测 (只算已做 + 部分 共 202 行): 通过 **150** · 失败 **0** · 未测 **52**
 - 分类行数: 路由与页面 15, 外壳与布局 18, 左栏 (会话与项目) 28, 右键菜单 17, 命令面板 12, 快捷键 36, 输入框 32, 模型 / Agent / 模式 21, 时间线 31, 审批与权限 9, 改动面板 12, 文件与预览 11, Git / 分支 / PR 21, 终端 11, 设置 42, 通知 4, 空 / 加载 / 错误状态 7, 移动端 / 响应式 3, 桌面 / 云 (不适用) 8, 遥测 / 上报 7
 
 状态含义: 已做 = 行为与 t3code 对齐且实测通过或可信; 部分 = 有对应能力但缺一块, 或实测失败 (备注写 "实测失败, 降为部分"); 未做 = 本端没有; 不适用 = Electron 桌面专属, t3 自家云 / 营销, 或遥测上报 (按要求不搬), 备注写原因。"实测步骤" 是给人照着点的步骤; "oa_3 实测" 写 通过 / 失败 / 未测 + 日期 + 简短说明, 未做 / 不适用 写 `-`。文件前缀已展开: t3code 路径相对 t3code 仓库根, 本端路径相对 HX-AIOA 仓库根。
@@ -80,7 +80,7 @@
 | 63 | 右键菜单 | 会话菜单: 置顶 / 取消置顶 | threadActionMenu.logic.ts pin/unpin | client/web/src/ui/agent/gui/SidebarTree.tsx | 已做 | 1. 右键会话 -> 置顶会话 | 通过 2026-11-29 (会话菜单 11 项, 项目菜单 6 项) |  |
 | 64 | 右键菜单 | 会话菜单: 归档 / 取消归档 | threadActionMenu.logic.ts settle | client/web/src/ui/agent/gui/SidebarTree.tsx | 已做 | 1. 右键会话 -> 归档会话 | 通过 2026-11-29 (会话菜单 11 项, 项目菜单 6 项) |  |
 | 65 | 右键菜单 | 会话菜单: 重命名 | threadActionMenu.logic.ts rename | client/web/src/ui/agent/gui/SidebarTree.tsx | 已做 | 1. 右键会话 -> 重命名 | 通过 2026-11-29 (会话菜单 11 项, 项目菜单 6 项) |  |
-| 66 | 右键菜单 | 会话菜单: 重新生成标题 | threadActionMenu.logic.ts regenerate-title, apps/web/src/components/threadTitleRegenerationToast.ts | 无 | 未做 | 1. 右键菜单无此项 | - | 需文本生成模型 |
+| 66 | 右键菜单 | 会话菜单: 重新生成标题 | threadActionMenu.logic.ts regenerate-title, apps/web/src/components/threadTitleRegenerationToast.ts | client/web/src/ui/agent/gui/SidebarTree.tsx (菜单项), client/web/src/agentgui/find.ts (loadFirstPrompt, titleFromPrompt) | 部分 | 1. 右键左栏会话 2. 点 "重新生成标题" 3. 标题改成第一条用户消息的第一行 (最多 40 字), 提示 "标题改为 ..." | 通过 2026-11-29 R10 (?agmock 改为 "安卓头像上传加实时进度, 切后台也继续传") | 就地取首条消息, 不调文本生成模型 (t3 用模型总结) |
 | 67 | 右键菜单 | 会话菜单: 标为未读 | threadActionMenu.logic.ts mark-unread | client/web/src/ui/agent/gui/SidebarTree.tsx | 已做 | 1. 右键会话 -> 标为未读 | 通过 2026-11-29 (会话菜单 11 项, 项目菜单 6 项) |  |
 | 68 | 右键菜单 | 会话菜单: 复制 (路径 / 分支 / 会话 / ID) | threadActionMenu.logic.ts copy submenu | client/web/src/ui/agent/gui/SidebarTree.tsx (路径, 分支, 会话链接, 会话 ID) | 部分 | 1. 右键会话 -> 复制 -> 会话 ID 2. 提示 已复制 | 通过 2026-11-29 (剪贴板得到会话 ID) | 没有 '复制整段会话内容' |
 | 69 | 右键菜单 | 会话菜单: 分享给访客 | threadActionMenu.logic.ts share-guest | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
@@ -102,9 +102,9 @@
 | 85 | 命令面板 | 面板: 端口转发条目 | apps/web/src/components/CommandPalettePortForwardItems.tsx | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 86 | 命令面板 | 面板: 当前会话动作 | apps/web/src/components/CommandPaletteThreadActions.tsx | client/web/src/ui/agent/gui/Palette.tsx (置顶, 归档, 复制链接) | 已做 | 1. 在会话里 Ctrl+K 2. 看到 置顶 / 归档 当前会话 | 通过 2026-11-29 (会话 / 命令 / 页面 / 切换主机) |  |
 | 87 | 命令面板 | 面板: 切换主机 (本端) | 无 | client/web/src/ui/agent/gui/Palette.tsx | 已做 | 1. Ctrl+K 2. 看到 切换主机 | 通过 2026-11-29 (会话 / 命令 / 页面 / 切换主机) |  |
-| 88 | 命令面板 | 文件选择器 (mod+p) | apps/web/src/components/files/ProjectFilePicker.tsx | client/web/src/ui/agent/gui/index.tsx -> RightPane 文件页 | 部分 | 1. 打开左栏任一会话 2. 按 Ctrl+P 3. 右栏文件页打开 | 通过 2026-11-29 (文件页打开) | 打开文件树, 不是模糊搜文件 |
-| 89 | 命令面板 | 项目内容搜索 (mod+shift+f) | apps/web/src/components/search/ProjectContentSearchDialog.tsx | 无 | 未做 | 1. 按 Ctrl+Shift+F 2. 本端无 | - | 需探针 grep 接口 |
-| 90 | 命令面板 | 会话内查找 (mod+f, ThreadFindBar) | apps/web/src/components/chat/ThreadFindBar.tsx, threadFind*.ts | mod+f 打开命令面板搜会话 | 部分 | 1. 打开左栏任一会话 2. 按 Ctrl+F 3. 打开面板 (跨会话搜标题), 不是会话内查找 | 通过 2026-11-29 (Ctrl+F 搜到 银杏73) | 缺会话内文字查找与高亮 |
+| 88 | 命令面板 | 文件选择器 (mod+p) | apps/web/src/components/files/ProjectFilePicker.tsx, packages/shared/src/searchRanking.ts | client/web/src/ui/agent/gui/FileFinder.tsx, client/web/src/agentgui/search.ts (排序移植 searchRanking), tools/probe-agent-search.mjs (hx `fs/files`: git ls-files -co --exclude-standard, 非仓库逐层遍历跳过 SKIP_DIRS, 上限 2 万), index.tsx | 已做 | 1. 打开左栏任一会话 2. 按 Ctrl+P 3. 输入 rp, 第一条是 RightPane.tsx, 命中字母加粗 4. Ctrl+回车 把 @路径 插进输入框 5. 再 Ctrl+P 输入 netkt 回车, 右栏文件页打开 Net.kt | 通过 2026-11-29 R10 (?agmock 走完 3-5; 截图 shots/r10-filefinder-1600d.png; `node --import tsx client/web/src/agentgui/search.check.ts` 15 项, `node tools/e2e-agent-search.mjs` 26 项) | 分档同 t3code (完全 / 开头 / 词边界 / 包含 / 子序列), 文件名不中再按整条路径低一档; 列表在网页端排, 不建索引 |
+| 89 | 命令面板 | 项目内容搜索 (mod+shift+f) | apps/web/src/components/search/ProjectContentSearchDialog.tsx, apps/server/src/workspace/WorkspaceSearchIndex.ts | client/web/src/ui/agent/gui/SearchPane.tsx (右栏 "搜索" 页), RightPane.tsx, tools/probe-agent-search.mjs (hx `fs/search`: rg --json, 没有 rg 退回 git grep, 非仓库 --no-index; 共 200 处, 单文件 100 处, 2 秒超时) | 部分 | 1. 打开左栏任一会话, 右栏点 "搜索" 2. 输入 asRequestBody, 显示 "2 处结果, 分布在 2 个文件", 按文件分组, 命中高亮 3. 右侧三个开关: 区分大小写 / 全词 / 正则 4. 点 AvatarUploads.kt 的 120 行, 切到文件页并滚到第 120 行标黄 5. 行尾 @ 按钮插入 @文件:行 | 通过 2026-11-29 R10 (?agmock 走完 2, 4; 截图 shots/r10-search-1600d.png, shots/r10-search-jump-1600d.png; e2e-agent-gui.mjs 加 fs/files, fs/search 两项, 82 项全过) | 没接 mod+shift+f 快捷键 (要改 keybindings.ts); 放在右栏而不是对话框; 没有 t3code 的分页续搜 |
+| 90 | 命令面板 | 会话内查找 (mod+f, ThreadFindBar) | apps/web/src/components/chat/ThreadFindBar.tsx, threadFind*.ts | client/web/src/ui/agent/gui/Find.tsx, client/web/src/agentgui/find.ts, Session.tsx, index.tsx (会话页 mod+f 开查找条, 别处仍开面板) | 部分 | 1. 打开左栏任一会话 2. 按 Ctrl+F 3. 输入 进度 4. 右上显示 "第 1 / 共 2 处", 命中高亮 5. Enter / Shift+Enter 上下跳, Esc 关闭回到输入框 | 通过 2026-11-29 R10 (?agmock: 2 处, Enter 到 第 2 / 共 2 处, 高亮 1+1, Esc 关闭) | 只搜已加载的轮次和展开着的内容 (收起的工具组不在 DOM 里); t3 走服务端全文搜索 |
 | 91 | 快捷键 | mod+n / mod+shift+o 新会话 | packages/shared/src/keybindings.ts chat.new | client/web/src/agentgui/keybindings.ts, client/web/src/ui/agent/gui/index.tsx | 已做 | 1. 在会话页按 Ctrl+N 2. 跳到新会话页 | 通过 2026-11-29 (回到新会话页) |  |
 | 92 | 快捷键 | mod+shift+n 本地新会话 | packages/shared/src/keybindings.ts chat.newLocal | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 93 | 快捷键 | mod+alt+n 无项目新会话 | packages/shared/src/keybindings.ts chat.newWithoutProject | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
@@ -159,8 +159,8 @@
 | 142 | 输入框 | 非图片附件 (文件) | apps/web/src/components/files/AttachmentFilePreview.tsx, apps/web/src/lib/attachmentUploadQueue.ts | 无 (accept=image/*) | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 143 | 输入框 | 图片放大预览 / 标注 | apps/web/src/components/chat/ExpandedImageDialog.tsx, ImageAnnotationOverlay.tsx | HX-UI 消息图片 | 部分 | 1. 发带图消息 2. 时间线显示图片 | 未测 2026-11-29 (无标注) | 无标注 |
 | 144 | 输入框 | 富文本输入 (tiptap) / 代码块 / 列表续行 | apps/web/src/components/ComposerPromptEditorTiptap.tsx, apps/web/src/composer-code-block.ts, apps/web/src/composer-list-continuation.ts | 纯文本 textarea | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
-| 145 | 输入框 | 提示词历史 (上箭头取回) | apps/web/src/components/chat/composerPromptHistory.ts | 无 | 未做 | 1. 空输入框按上箭头 2. 本端不取回 | - |  |
-| 146 | 输入框 | 排队: 运行中发送 = 排在本轮后 | packages/contracts/src/settings.ts followUpBehavior queue, apps/web/src/components/chat/QueuedRunsControl.tsx | client/web/src/agentgui/queue.ts, client/web/src/ui/agent/gui/Queued.tsx, Session.tsx (按 主机/会话 存本机, 刷新不丢) | 已做 | 1. 运行中再发一条 2. 提示 已排队, 本轮结束后发出 | 通过 2026-11-29 (模拟探针截图 r8-queue / r8-steer, 刷新后排队仍在) | 排队存本机, 未跨设备 |
+| 145 | 输入框 | 提示词历史 (上箭头取回) | apps/web/src/components/chat/composerPromptHistory.ts | client/web/src/ui/agent/gui/Composer.tsx, client/web/src/agentgui/find.ts (promptHistory, stepHistory) | 已做 | 1. 打开有消息的会话 2. 空输入框按 上 取回上一条, 再按往前 3. 按 下 往后, 翻过最新一条回到空 4. 改过取回的内容后方向键照常移动光标; alt+上 仍是编辑排队消息 | 通过 2026-11-29 R10 (?agmock: 上 取回首句, 下 回到空) |  |
+| 146 | 输入框 | 排队: 运行中发送 = 排在本轮后 | packages/contracts/src/settings.ts followUpBehavior queue, apps/web/src/components/chat/QueuedRunsControl.tsx, apps/server/src/orchestration-v2/Orchestrator.ts (queued_turn, nextQueuedRun) | tools/probe-agent-queue.mjs (存 <sid>.queue.json, hx queue/*, queue 帧, 轮结束探针发下一条), probe-agent-session.mjs endTurn, client/web/src/agentgui/queue.ts, queue-diff.ts, conn.ts, Queued.tsx, Session.tsx | 已做 | 1. 运行中再发两条 2. 另一台设备打开同一会话, 看到同样两条 3. 关掉所有网页, 这一轮结束后探针自己发第一条 | 通过 2026-11-29 (#193: e2e-agent-queue 22 项, 两端同一队列, 无网页时轮结束自动发, 只发一次; 模拟探针截图 r10-queue-probe / r10-queue-dispatch, 本机旧排队自动迁到探针) | 排队存探针, 多设备一致; 旧探针退回存本机; 出错的轮不接着发 |
 | 147 | 输入框 | 插话 steer (运行中直接插入) | packages/contracts/src/settings.ts followUpBehavior steer | client/web/src/agentgui/queue.ts, client/web/src/ui/agent/gui/Queued.tsx, Session.tsx 插话按钮, 探针 caps.steering | 已做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | 通过 2026-11-29 (模拟探针截图 r8-queue / r8-steer, 刷新后排队仍在) | 不支持 steering 的 Agent 退回打断重发 |
 | 148 | 输入框 | 停止按钮 / Esc 停止 | apps/web/src/components/chat/ComposerPrimaryActions.tsx | client/web/src/ui/agent/gui/Composer.tsx onStop (session/cancel) | 已做 | 1. 发消息后点停止按钮 2. 这一轮结束 | 通过 2026-11-29 (Ctrl+. 后 2 秒停下) |  |
 | 149 | 输入框 | 提示词长度校验 | apps/web/src/components/chat/ComposerPromptLengthValidation.tsx | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
@@ -429,16 +429,16 @@ grep -rnE "fetch\(|new WebSocket\(|new EventSource\(|sendBeacon" client/web/src
 | 2 | checkpoint: 撤销一轮 / 回退到某轮 (`mod+z`, `useTimelineRewind`) | 未做 | 每轮开始前对 cwd 打快照 (影子 git 仓库或 `git stash create`), `checkpoint/list`, `checkpoint/diff`, `checkpoint/restore` | 时间线每轮 "回退到这里", 确认框, `mod+z`; 右栏 "本轮改动" 改用快照 diff |
 | 3 | worktree 模式 (local / worktree, 基分支, 清理) | 未做 | `worktree/create` (基分支, 是否从 origin), `worktree/list`, `worktree/remove`; 会话 cwd 指向 worktree; `session/create` 带 envMode | 新会话页 local / worktree 选择 (`mod+shift+x`), 基分支选择, 左栏 worktree 徽标, 清理设置 |
 | 4 | 排队消息可见 / 可编辑 / 可取消, 插话 steer | 部分 | 排队放探针 (刷新不丢); steer 对 Claude Code 可走 cancel + 合并重发 | 输入框上方排队列表, `alt+up` 编辑, `mod+shift+enter` 立即插入, 设置 queue / steer |
-| 5 | 会话内查找 (`mod+f` ThreadFindBar) | 部分 | 早于已加载轮次的内容: `session/search` (探针 grep 会话日志) | 查找条, 高亮, 上下一个; `mod+f` 在会话页改开查找条, 面板留给 `mod+k` |
+| 5 | 会话内查找 (`mod+f` ThreadFindBar) | 部分 (R10 前端已做) | 早于已加载轮次的内容: `session/search` (探针 grep 会话日志), 未做 | 已做: `Find.tsx` 查找条, CSS Highlight 高亮, 第 n / 共 m 处, Enter / Shift+Enter, Esc; `mod+f` 在会话页开查找条, 面板留给 `mod+k` |
 | 6 | 用量页 + 额度 (`/usage`, `mod+u`) | 未做 | `usage/summary`: 按天 / 周 / 月汇总各会话 token 与费用 (探针已有每轮 usage); 额度要等 ACP 适配器上报 | 用量页 (HX-UI charts), 按 Agent / 模型 / 项目分组 |
 | 7 | 项目脚本 (运行按钮, 编辑, 快捷键) | 未做 | `scripts/list` (package.json scripts, 项目配置文件), `scripts/run` (在 `term/*` 里起) | 顶栏运行按钮与下拉, 脚本编辑对话框 |
 | 8 | 预览面板 (本地端口发现 / 浏览器) | 未做 | 会话进程树端口发现 (`ss -ltnp`), 经直连转发 HTTP (探针反代) | 右栏预览页 iframe, 地址栏, 刷新 / 缩放 (`mod+shift+j`) |
 | 9 | 改动面板增强: 并排 / 忽略空白 / 语法高亮 / 行评论带入输入框 | 部分 | `git/diff` 加 `ignoreWhitespace`, 返回结构化 hunk | 并排视图, 高亮, 行评论 -> 输入框上下文 |
-| 10 | 文件: 模糊选择 (`mod+p`) + 富预览 (md / 图片 / PDF) | 部分 | `fs/find` (rg --files, 按名打分), `fs/read` 二进制 base64 | 模糊搜索对话框, Markdown 渲染, 图片 / PDF 预览 |
-| 11 | 项目内容搜索 (`mod+shift+f`) | 未做 | `fs/grep` (rg, 限 cwd, 结果上限) | 搜索对话框, 点结果打开文件页定位行 |
+| 10 | 文件: 模糊选择 (`mod+p`) + 富预览 (md / 图片 / PDF) | 部分 (模糊选择 R10 已做) | `fs/read` 二进制 base64 | Markdown 渲染, 图片 / PDF 预览 |
+| 11 | 项目内容搜索 (`mod+shift+f`) | 部分 (R10: 探针 `fs/search` + 右栏搜索页) | - | mod+shift+f 快捷键 |
 | 12 | PR 列表 / 详情 / 检查 / 评审 / 合并 | 未做 (只有建 PR) | `gh pr list/view/checks/merge/review` 包成 `pr/*` | `/pull-requests` 页, 会话顶栏 PR 状态, 合并方式设置 |
 | 13 | 设置: 外观 (字号 / 宽度 / 字体), 对话 (发送键, 工具显示密度), 差异, 自定义键位 | 部分 | 无 (存账号设置, 键位 `agKeys` 多端同步) | 设置子页, 键位捕获与冲突提示, 设置搜索 |
 | 14 | 键盘与终端小毛病: `mod+shift+m`, 终端焦点 `when`, 终端主题跟随, 无远端时推送禁用 | 已做 (R8) | `git/status` 带远端数 | `Composer.tsx`, `keybindings.ts`, `Terminal.tsx`, `GitActions.tsx` |
-| 15 | 会话标题自动生成 / 重新生成, 提示词历史 (上箭头) | 未做 | `session/title` (用当前 Agent 或便宜模型总结首轮) | 菜单 "重新生成标题"; 输入框空时上箭头取回本会话历史 |
+| 15 | 会话标题自动生成 / 重新生成, 提示词历史 (上箭头) | 部分 (R10) | `session/title` (用当前 Agent 或便宜模型总结首轮), 未做; 现用已有 `session/rename` | 已做: 菜单 "重新生成标题" (首条用户消息第一行, ≤40 字); 输入框空时上箭头取回本会话历史 |
 
 其后: 子代理 / 旁支对话 (`/side`), 提问面板, 富文本输入, 语音, i18n, 自动归档 / snooze, MCP / 技能开关, 访客分享。

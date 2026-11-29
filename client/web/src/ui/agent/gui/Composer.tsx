@@ -4,6 +4,7 @@ import { Button } from "@hx/ui/ui/button";
 import { File, Folder, GitBranch, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { promptHistory, stepHistory, type HistoryPos } from "../../../agentgui/find";
 import { IMAGE_MAX_BYTES, MENTION_MAX, modeZh, TXT_MODE } from "../../../agentgui/constants";
 import { modePicker, pick, slashItems } from "../../../agentgui/options";
 import { agDrafts, agPrefs, key } from "../../../agentgui/prefs";
@@ -64,6 +65,34 @@ export function Composer(p: Props) {
     setText(v);
     agDrafts.set(k, v);
   };
+
+  // 提示词历史 (t3code composerPromptHistory): 输入框空着按 上 取回这个会话发过的话, 再按往前, 下 往后
+  const history = useMemo(() => promptHistory(view.turns), [view.turns]);
+  const recall = useRef<HistoryPos>(null);
+  const histRef = useRef({ history, text });
+  histRef.current = { history, text };
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const on = (e: KeyboardEvent) => {
+      const ta = e.target as HTMLTextAreaElement;
+      if (ta.tagName !== "TEXTAREA" || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+      // 带修饰键的留给快捷键 (alt+上 是编辑排队消息), @ / 命令候选打开时留给候选
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing || ta.getAttribute("aria-expanded") === "true") return;
+      const { history: h, text: cur } = histRef.current;
+      const back = e.key === "ArrowUp";
+      // 多行时光标不在第一 / 最后一行, 方向键照常移动光标
+      if (back ? cur.slice(0, ta.selectionStart).includes("\n") : cur.slice(ta.selectionEnd).includes("\n")) return;
+      const step = stepHistory(back ? "back" : "forward", h, recall.current, cur);
+      if (!step) return;
+      e.preventDefault();
+      recall.current = step.pos;
+      edit(step.text);
+      requestAnimationFrame(() => ta.setSelectionRange(step.text.length, step.text.length));
+    };
+    el.addEventListener("keydown", on);
+    return () => el.removeEventListener("keydown", on);
+  }, [k]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!draftRef) return;

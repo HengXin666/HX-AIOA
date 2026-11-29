@@ -6,6 +6,7 @@ import { agPrefs, key as prefKey, useAgPrefs } from "../../../agentgui/prefs";
 import { Emitter } from "../../../core/emitter";
 import { ShortcutsDialog } from "./Keys";
 import { Palette } from "./Palette";
+import { FileFinder } from "./FileFinder";
 import { BP_RIGHT_DOCK, STORAGE_AG_HOST, STORAGE_AG_RIGHT } from "../../../agentgui/constants";
 import { conn, knownConn, startConns } from "../../../agentgui/conns";
 import { useAgHub, useConn, useConnsVersion, useInbox, usePairs } from "../../../agentgui/hooks";
@@ -92,6 +93,7 @@ function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "
   const prefs = useAgPrefs();
   const [palette, setPalette] = useState(false);
   const [keys, setKeys] = useState(false);
+  const [finder, setFinder] = useState(false);
   const [cmd] = useState(() => new Emitter<Command>());
   useTurnNotify(sessionLink);
   const hub = useAgHub();
@@ -161,14 +163,18 @@ function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "
         return ctx.toggleSidebar();
       case "chat.new":
         return void (location.hash = guiLink());
+      // 会话里是会话内查找 (Session 收), 别处仍开命令面板搜会话
       case "chat.find":
-        return setPalette(true);
+        return page === "session" && sid ? cmd.emit(k) : setPalette(true);
       case "rightPanel.toggle":
         return toggleRight();
       case "diff.toggle":
         return showRight && rightTab === "changes" ? toggleRight() : ctx.openRight("changes");
+      // 文件模糊搜索 (对齐 t3code 的 mod+p 文件选择器), 回车仍在右栏文件页打开
+      case "projectSearch.toggle":
+        return ctx.openRight("search");
       case "filePicker.toggle":
-        return ctx.openRight("files");
+        return sid && setFinder((v) => !v);
       case "thread.previous":
       case "thread.next":
         return order.length > 0 && go(order[(at + (k === "thread.next" ? 1 : order.length - 1) + order.length) % order.length]);
@@ -229,6 +235,7 @@ function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "
       </div>
       {palette && <Palette open={palette} onOpenChange={setPalette} inSession={page === "session"} run={run} onHost={onHost} />}
       <ShortcutsDialog open={keys} onOpenChange={setKeys} />
+      {finder && sid && <FileFinder open={finder} onOpenChange={setFinder} />}
     </Ctx.Provider>
   );
 }

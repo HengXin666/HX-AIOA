@@ -1,5 +1,5 @@
 // Agent GUI 类型: 契约部分来自 protocol (agent-gui.ts), 这里只补直连帧的本地形状与渲染用的 ACP 子集
-import type { AgCard, AgDevice, AgHello, AgHost, AgIndexItem, AgInboxResponse, AgInstance, AgPairResponse, AgPermOption, AgRisk, AgRoute, AgRouteKind, AgSessionInfo, AgSessionState, AgSettings, AgStats, AgWatchPush } from "@hx-aioa/protocol";
+import type { AgCard, AgDevice, AgHello, AgHost, AgIndexItem, AgInboxResponse, AgInstance, AgPairResponse, AgPermOption, AgQueueItem, AgRisk, AgRoute, AgRouteKind, AgSessionInfo, AgSessionState, AgSettings, AgStats, AgWatchPush } from "@hx-aioa/protocol";
 
 export type RouteKind = AgRouteKind;
 export type Route = AgRoute;
@@ -42,6 +42,7 @@ export type ProbeFrame =
   | { t: "perm_done"; sid: string; rid: string; by: string; option?: string }
   | { t: "session"; info: SessionInfo }
   | ({ t: "stats"; sid: string } & Stats)
+  | { t: "queue"; sid: string; items: QueueItem[] }
   | { t: "hx_res"; id: number; ok: boolean; r?: unknown; err?: string };
 
 
@@ -53,6 +54,8 @@ export type AgentDenied = { denied?: "scope" | string };
 
 // ACP 子集: 只声明渲染用到的字段, 其余原样保留
 export type ContentBlock = { type: string; text?: string; uri?: string; name?: string; mimeType?: string; data?: string; resource?: { uri?: string; text?: string } };
+// 排队消息 (存在探针): 内容块原样
+export type QueueItem = Omit<AgQueueItem, "blocks"> & { blocks: ContentBlock[] };
 export type ToolContent =
   | { type: "content"; content: ContentBlock }
   | { type: "diff"; path: string; oldText?: string | null; newText: string }

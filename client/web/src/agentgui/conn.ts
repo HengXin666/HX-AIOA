@@ -6,7 +6,7 @@ import { deviceKey, sameKey, signNonce } from "./keys";
 import { getPair, rememberRoute, routeBlock, routeOrder, type Pair } from "./pairs";
 import { SessionStore } from "./session";
 import type { AgCaps } from "@hx-aioa/protocol";
-import type { AuthMethod, AuthNeed, Hello, Instance, JsonRpc, ProbeFrame, Route, SessionInfo, Settings } from "./types";
+import type { AuthMethod, AuthNeed, Hello, Instance, JsonRpc, ProbeFrame, QueueItem, Route, SessionInfo, Settings } from "./types";
 
 // noroute: 没有路线或全被过滤; unreachable: 可试的路线连续几轮都不通 (只能审批, 慢速重试)
 export type ConnState = "idle" | "connecting" | "ready" | "retry" | "unpaired" | "noroute" | "unreachable" | "auth" | "changed";
@@ -44,6 +44,9 @@ export class HostConn {
   readonly changed = new Emitter<void>();
   private snap: ConnSnap = { state: "idle", route: null, sessions: [], instances: [], settings: null, err: "", stale: false, skipped: [], login: null, caps: null, version: 0 };
   readonly term = new Emitter<TermEvent>();
+  // 排队消息 (#193): 探针下发的整个队列, 按会话缓存; 发的是会话 id
+  readonly queue = new Emitter<string>();
+  private queues = new Map<string, QueueItem[]>();
   private fails = 0;
   private sock: Sock | null = null;
   private retry = RETRY_MIN_MS;
@@ -258,6 +261,8 @@ export class HostConn {
         return;
       case "stats":
         return this.session(f.sid).stats(f);
+      case "queue":
+        return this.putQueue(f.sid, f.items ?? []);
       case "term":
         return this.term.emit({ tid: f.tid, d: f.d });
       case "term_exit":
@@ -286,6 +291,23 @@ export class HostConn {
   putSession(info: SessionInfo): void {
     const rest = this.snap.sessions.filter((s) => s.id !== info.id);
     this.set({ sessions: [info, ...rest].sort((a, b) => b.updated - a.updated) });
+  }
+
+  queueOf(sid: string): QueueItem[] | undefined {
+    return this.queues.get(sid);
+  }
+
+  // 同 id 同内容的条目沿用旧对象, 界面可按对象身份认条目
+  putQueue(sid: string, items: QueueItem[]): void {
+    const old = new Map((this.queues.get(sid) ?? []).map((x) => [x.id, x]));
+    const next = items.map((x) => {
+      const o = old.get(x.id);
+      return o && JSON.stringify(o.blocks) === JSON.stringify(x.blocks) ? o : x;
+    });
+    const cur = this.queues.get(sid);
+    if (cur && cur.length === next.length && cur.every((x, i) => x === next[i])) return;
+    this.queues.set(sid, next);
+    this.queue.emit(sid);
   }
 
   dropSession(sid: string): void {
