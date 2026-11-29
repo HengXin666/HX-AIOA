@@ -10,6 +10,7 @@ import { useAgHub, useAttach, useConn, useSession } from "../../../agentgui/hook
 import { agHub } from "../../../agentgui/hub";
 import { agPrefs, key } from "../../../agentgui/prefs";
 import type { Item, Tool } from "../../../agentgui/reduce";
+import { sendPrompt, TXT_RESUMING } from "../../../agentgui/resume";
 import { toMessages, withLive } from "../../../agentgui/toAgent";
 import type { Card, ContentBlock } from "../../../agentgui/types";
 import { BP_MID } from "../../../core/constants";
@@ -77,13 +78,15 @@ export function SessionView({ right, toggleRight, draft }: Props) {
   const running = last ? last.running : info?.state === "running" || info?.state === "starting";
   const ready = c.state === "ready";
 
+  // 会话已结束 (探针重启, 进程退出) 时先恢复再发, 不再让探针拒绝
+  const push = (prompt: ContentBlock[]) => void sendPrompt(c.c, sid, info?.state, prompt, () => toast.info(TXT_RESUMING)).catch((e: Error) => toast.error(e.message));
   const send = (prompt: ContentBlock[]) => {
     if (running) {
       queue.current.push(prompt);
       toast.info("已排队, 这一轮结束后发出");
       return;
     }
-    c.c.acpRequest(sid, "session/prompt", { prompt }).catch((e: Error) => toast.error(e.message));
+    push(prompt);
   };
 
   // 打开着就算看过
@@ -95,9 +98,8 @@ export function SessionView({ right, toggleRight, draft }: Props) {
   // 排队的话在这一轮结束后逐条发
   useEffect(() => {
     if (running || queue.current.length === 0 || !ready) return;
-    const next = queue.current.shift() as ContentBlock[];
-    c.c.acpRequest(sid, "session/prompt", { prompt: next }).catch((e: Error) => toast.error(e.message));
-  }, [running, ready, c.c, sid]);
+    push(queue.current.shift() as ContentBlock[]);
+  }, [running, ready, c.c, sid]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const answer = (card: Card, option: string | null, text = "") => {
     const ok = ready && s.perms.some((p) => p.rid === card.rid) ? c.c.perm(sid, card.rid, option, text) : agHub.answer(card, option, text);

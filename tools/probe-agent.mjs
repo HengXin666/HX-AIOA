@@ -312,7 +312,8 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
       }
       if (s.live()) return publicInfo(s.info);
       try {
-        await s.start(inst, { resume: true });
+        // 恢复沿用会话自己选过的模型与模式, 不退回实例缺省
+        await s.start(inst, { resume: true, model: s.info.model, mode: s.info.modes?.currentModeId });
       } catch (e) {
         if (e.code === AUTH_REQUIRED) waitAuth(inst.id, s, e);
         throw e;

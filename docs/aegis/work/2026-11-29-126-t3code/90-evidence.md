@@ -147,3 +147,29 @@
 
 ### 用户要做的
 - 重装探针才有新会话的模型 / 权限选择 (`agent/options`, `dirs/list`) 以及 R5 的 git 与终端: `curl -fsSL -A hx-aioa-agent/1 https://aioa.woa.qzz.io/install.sh | sh -s -- --agent --shell`。
+
+## 第七轮 B (2026-11-29): 继续已有会话被拒
+
+### 根因 (真机 loli 查证)
+- 主机 14:26 重启过, 探针 (`~/.local/share/hx-aioa-probe`, 与仓库 tools 逐文件一致, 不是旧版) 启动时把所有会话记为 `closed` (`probe-agent.mjs` 载入索引那段)。唯一的会话 `s42202798c3` (Claude Code, acpSid d4c7fc3b…, cwd ~/Loli/code/HXLoLis) 就是 closed。
+- 网页会话页 `send()` 直接发 `session/prompt`, 探针在 `fromClient` 里见进程没跑就回 `Agent 未运行, 先恢复会话`; 恢复只藏在左栏右键 "恢复 (重新载入)" 里, 所以在会话里接着打字 = 被拒并报错。
+- 探针本身的恢复没问题: 真机直接用 `Session` 恢复该会话并追问, Claude Code 走 `session/resume` 1.4 s 恢复, 回答正常; Codex 同样声明 `sessionCapabilities.resume` 与 `loadSession`。
+- 顺带两个恢复问题: 恢复时用实例缺省模型而不是会话选过的模型 (Codex 提示 "This session was recorded with model workbuddy/… but is resuming with woa/…"); Codex 恢复时把配置警告当 `agent_message_chunk` 吐出, 拼在上一轮回答后面。
+- Codex 缺省模型 `woa/deepseek-v4.1-flash` 走本机 magpie (127.0.0.1:3425) 再转 127.0.0.1:15721, 重启后 15721 没起, 所以缺省模型会一直 "Reconnecting… n/5"; 这是主机代理问题, 测试用 `workbuddy/deepseek-v4.1-flash`。
+
+### 修复
+- 网页 `agentgui/resume.ts`: 会话 `closed` / `error` 时先 `session/resume` (同一会话并发只恢复一次, 提示 "会话已结束, 正在恢复后发送") 再发 prompt; 会话页发送与排队都走它。不用重装探针, 部署网页即生效。
+- 探针: 恢复沿用会话自己的模型与权限模式 (`probe-agent.mjs`); `session/resume` 期间适配器的通知不记进日志 (`probe-agent-session.mjs`)。这两项要重装探针。
+- 回归: `client/web/src/agentgui/resume.check.ts` (5 项, 含 "不恢复直接发会被拒"); `tools/e2e-agent-gui.mjs` 新增 "恢复沿用会话的模型与模式" (80 项通过); 真机 `tools/e2e-agent-resume-real.mjs` (新建 -> 结束进程 -> 恢复 -> 追问, 回答要带上一轮口令)。
+
+### 真机结果
+- `AIOA_E2E_MODEL=workbuddy/deepseek-v4.1-flash node tools/e2e-agent-resume-real.mjs claude codex`: Claude Code 通过 (追问回 "蓝鲸342"), Codex 通过 (追问回 "蓝鲸468")。
+- 浏览器 (vite dev + `tools/dev-agent-real.mjs`, playwright): 建 Claude Code 会话 "记住口令: 银杏73" 与 Codex 会话 "记住口令: 松鼠58", 杀掉探针重启 (会话全变 closed), 刷新, 在会话里直接追问: 出 "会话已结束, 正在恢复后发送", Claude Code 回 "银杏73", Codex 回 "松鼠58", 页面无报错。
+- 截图: [Claude Code 恢复后追问 1440 暗](shots/r7-resume-claude-1440d.png), [Codex 恢复后追问 1440 暗](shots/r7-resume-codex-1440d.png), [Codex 1440 亮](shots/r7-resume-codex-1440l.png), [Claude Code 390 暗](shots/r7-resume-claude-390d.png)。Codex 那张里上一轮回答后的两段 Warning 是修复前探针 (旧进程) 记下的。
+
+### 验证
+- `npm run typecheck` 0; server tests 342 pass 342 fail 0; cli tests 23 pass 23 fail 0; `node tools/e2e-agent-gui.mjs` 80 通过 0 失败; `node tools/e2e-agent-gui-git.mjs` 20 通过 0 失败; `BASE=origin/main npm run check:plugins` 0; `npm run build -w client/web` 通过; resume.check 5 项通过。
+
+### 用户要做的
+- 网页部署后在会话里直接发就会自动恢复, 不用做什么。想让恢复保留会话选过的模型, 并去掉 Codex 恢复时的警告串行, 重装探针: `curl -fsSL -A hx-aioa-agent/1 https://aioa.woa.qzz.io/install.sh | sh -s -- --agent --shell`。
+- 主机上 Codex 的缺省模型 (woa) 依赖 127.0.0.1:15721 的代理, 重启后没起来; 起代理或在模型菜单里换一个可用模型。

@@ -292,6 +292,7 @@ async function main() {
   const before = fs.readFileSync(path.join(home, "sessions", `${sid}.jsonl`), "utf8");
   const rs = await A2.hx("session/resume", { sid });
   check("session/resume (loadSession)", rs.state === "idle");
+  check("恢复沿用会话的模型与模式 (不退回缺省)", rs.caps?.configOptions?.[0]?.currentValue === "mock-2" && rs.modes?.currentModeId === "default", JSON.stringify([rs.caps?.configOptions?.[0]?.currentValue, rs.modes?.currentModeId]));
   const after = fs.readFileSync(path.join(home, "sessions", `${sid}.jsonl`), "utf8");
   check("load 回放的通知不重复记", !after.slice(before.length).includes("回放的旧消息"));
   const turns = JSON.parse(fs.readFileSync(path.join(home, "sessions", `${sid}.turns.json`), "utf8"));
