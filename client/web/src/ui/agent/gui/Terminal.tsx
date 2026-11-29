@@ -4,6 +4,7 @@ import { Plus, SquareTerminal, X } from "lucide-react";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { STORAGE_AG_TERM_H, TERM_H, TXT_NEED_PTY, TXT_TERM_OFF } from "../../../agentgui/constants";
 import { useConn } from "../../../agentgui/hooks";
+import nfSymbols from "../../../assets/fonts/nf-symbols.woff2?url";
 import type { HostConn } from "../../../agentgui/conn";
 
 // 照 t3code ThreadTerminalDrawer: 会话底部的终端抽屉 (mod+j), 可开多个标签, 拖上沿改高度 (记在本机)
@@ -18,6 +19,22 @@ const b64 = (s: string) => {
 };
 const unb64 = (s: string) => Uint8Array.from(atob(s), (ch) => ch.charCodeAt(0));
 const clampH = (h: number) => Math.min(TERM_H.max, Math.max(TERM_H.min, Math.round(h)));
+
+// zsh 主题 (powerlevel10k 等) 的图标在私用区, 用内置的 Nerd Font 符号子集 (只覆盖这些码位); 正文仍用 Geist Mono
+// 不能带 Noto Sans SC 这类比例字体, 否则 xterm 量出的格宽不对, 字母之间被拉开
+const NF = "NF Symbols";
+const TERM_FONT = `"${NF}", "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace`;
+const TERM_FONT_SIZE = 13;
+let fontsReady: Promise<unknown> | null = null;
+// 字体没载完就建终端, 格宽按回退字体量, 之后显示错位 (之前一次能显示一次不能的原因之一)
+function loadTermFonts(): Promise<unknown> {
+  if (!fontsReady) {
+    const face = new FontFace(NF, `url(${nfSymbols}) format("woff2")`, { unicodeRange: "U+2500-259F, U+E000-F8FF" });
+    document.fonts.add(face);
+    fontsReady = Promise.all([face.load(), document.fonts.load(`${TERM_FONT_SIZE}px "Geist Mono Variable"`)]).catch(() => undefined);
+  }
+  return fontsReady;
+}
 
 export function TerminalDrawer({ host, sid, open, onClose }: { host: string; sid: string; open: boolean; onClose: () => void }) {
   const c = useConn(host);
@@ -126,11 +143,14 @@ function XTerm({ conn, sid, active, onExit }: { conn: HostConn; sid: string; act
     let tid = "";
     const cleanup: (() => void)[] = [];
     void (async () => {
-      const [{ Terminal }, { FitAddon }] = await Promise.all([import("@xterm/xterm"), import("@xterm/addon-fit"), import("@xterm/xterm/css/xterm.css")]);
+      const [{ Terminal }, { FitAddon }, { Unicode11Addon }] = await Promise.all([import("@xterm/xterm"), import("@xterm/addon-fit"), import("@xterm/addon-unicode11"), import("@xterm/xterm/css/xterm.css"), loadTermFonts()]);
       if (dead || !box.current) return;
-      const term = new Terminal({ fontFamily: getComputedStyle(document.body).getPropertyValue("--font-mono") || "monospace", fontSize: 13, cursorBlink: true, scrollback: 5000, theme: termTheme() });
+      const term = new Terminal({ fontFamily: TERM_FONT, fontSize: TERM_FONT_SIZE, cursorBlink: true, scrollback: 5000, allowProposedApi: true, theme: termTheme() });
       const fit = new FitAddon();
       term.loadAddon(fit);
+      // 宽字符 (中文, emoji, 部分图标) 按 Unicode 11 算两格, 与 zsh 的计算一致, 光标才不会错位
+      term.loadAddon(new Unicode11Addon());
+      term.unicode.activeVersion = "11";
       term.open(box.current);
       fit.fit();
       cleanup.push(() => term.dispose());
