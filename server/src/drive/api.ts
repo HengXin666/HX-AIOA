@@ -1,7 +1,7 @@
-import { DRIVE_NEED_UPLOAD, DRIVE_ROOT_DIR, DRIVE_SAVE_DIR, type DriveNode, PATH_DRIVE_ATTACH, PATH_DRIVE_PASS, PATH_DRIVE_SAVE, isDriveId, normalizeDrivePath } from "@hx-aioa/protocol";
+import { DRIVE_MODES, DRIVE_NEED_UPLOAD, DRIVE_ROOT_DIR, DRIVE_SAVE_DIR, type DriveGrant, type DriveMode, type DriveNode, type DrivePass, PATH_DRIVE_ATTACH, PATH_DRIVE_GRANTS, PATH_DRIVE_PASS, PATH_DRIVE_SAVE, isDriveId, normalizeDrivePath } from "@hx-aioa/protocol";
 import { HEADER_INTERNAL_USER } from "../accounts/constants";
-import { CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_FORBIDDEN, MEMO_GROUP, POST } from "../constants";
-import { OWNER, type ReqCtx, type Route, route } from "../core";
+import { CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, GET, MEMO_GROUP, POST, PUT } from "../constants";
+import { OWNER, ROOM, type ReqCtx, type Route, route } from "../core";
 import { type FileRow, type FileStore, driveName } from "../files/store";
 import { fail, json, readJson } from "../http";
 import { authorOf } from "../room-access";
@@ -13,6 +13,7 @@ import { DriveFail, failOf, relayError } from "./relay";
 
 const CODE_UNAVAILABLE = "drive_unavailable";
 const FALLBACK_MIME = "application/octet-stream";
+const ASCII_PATH = /^[\x20-\x7e]+$/;
 const needUpload = (why: string) => fail(409, why, DRIVE_NEED_UPLOAD);
 
 /** 真主人: 主 Hub 上的母号或 AUTH_TOKEN; 转发到子号 DO 的请求 (带内部头) 在那里也算 owner, 要排除。 */
@@ -34,9 +35,22 @@ async function guarded(c: ReqCtx, run: (fs: DriveFs, b: Record<string, unknown>)
   }
 }
 
-/** 换网盘通行证 (1 小时), 之后的网盘请求由 Worker 验它, 不再进 DO; 顺带把旧位置的东西迁进网盘根 (#158)。 */
+/** 成员换通行证 (#188): 主人授权过的才给, 通行证只看得到授权的文件夹。 */
+async function memberPass(c: ReqCtx): Promise<Response> {
+  const uid = !c.who.owner ? c.who.member?.user?.id : undefined;
+  if (!uid) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
+  const g = ((await c.core.config?.driveGrants()) ?? []).find((x) => x.user === uid);
+  if (!g) return fail(403, "主人还没把网盘授权给你", CODE_FORBIDDEN);
+  const fs = DriveFs.from(c.core.env);
+  if (!fs) return fail(503, "服务端还没接入 HX-CF-Drive", CODE_UNAVAILABLE);
+  await fs.ready();
+  const scope = { path: g.path, mode: g.mode };
+  return json({ ...(await signPass(c.core.env, uid, Date.now(), scope)), root: `${fs.root}${g.path === "/" ? "" : g.path}`, whole: false, scope } satisfies DrivePass);
+}
+
+/** 换网盘通行证 (1 小时), 之后的网盘请求由 Worker 验它, 不再进 DO; 顺带把旧位置的东西迁进网盘根 (#158)。成员走 memberPass。 */
 const pass = (c: ReqCtx) =>
-  guarded(c, async (fs) => {
+  !realOwner(c) && !c.who.owner ? memberPass(c) : guarded(c, async (fs) => {
     const migrated = await migrateOld(fs.unscoped()).catch((e: unknown) => (console.error("网盘迁移失败:", e), 0));
     if (migrated > 0) await DriveCache.bumpFor(fs);
     return json({ ...(await signPass(c.core.env, (c.who.owner && c.who.user?.id) || "owner")), root: fs.root, whole: fs.whole, migrated });
@@ -114,4 +128,44 @@ const attach = (c: ReqCtx) =>
     return json({ file: ref });
   });
 
-export const DRIVE_ROUTES: Route[] = [route(POST, PATH_DRIVE_PASS, OWNER, pass), route(POST, PATH_DRIVE_SAVE, OWNER, save), route(POST, PATH_DRIVE_ATTACH, OWNER, attach)];
+/** 授权列表 (只主人): 每个成员最多一条, 带名字给界面显示。 */
+async function grants(c: ReqCtx): Promise<Response> {
+  if (!realOwner(c)) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
+  const list = await c.core.config.driveGrants();
+  return json({ grants: list.map((g) => ({ ...g, name: c.core.users.get(g.user)?.name })) });
+}
+
+/** 设置授权 {user, path, mode}: 同一个成员再设就覆盖。 */
+async function setGrant(c: ReqCtx): Promise<Response> {
+  if (!realOwner(c)) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
+  const b = ((await readJson(c.req)) ?? {}) as Partial<DriveGrant>;
+  const user = typeof b.user === "string" ? c.core.users.get(b.user) : null;
+  if (!user || user.role === "owner") return fail(400, "成员不存在");
+  const path = normalizeDrivePath(b.path ?? "/");
+  if (!path) return fail(400, "路径不合法");
+  // Drive 的 X-Drive-Scope 请求头只能放 ASCII, 现版本也不解码 %xx; 中文文件夹要等 Drive 支持
+  if (!ASCII_PATH.test(path)) return fail(400, "授权的文件夹路径暂时只能用英文, 数字和符号 (Drive 的收窄请求头不支持中文)");
+  const mode = DRIVE_MODES.includes(b.mode as DriveMode) ? (b.mode as DriveMode) : "read";
+  const list = (await c.core.config.driveGrants()).filter((g) => g.user !== user.id);
+  const g: DriveGrant = { user: user.id, path, mode, at: Date.now() };
+  await c.core.config.saveDriveGrants([...list, g]);
+  return json({ grant: g });
+}
+
+/** 收回授权 ?user=; 已签出去的通行证最多 1 小时后失效。 */
+async function dropGrant(c: ReqCtx): Promise<Response> {
+  if (!realOwner(c)) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
+  const user = c.url.searchParams.get("user") ?? "";
+  const list = await c.core.config.driveGrants();
+  await c.core.config.saveDriveGrants(list.filter((g) => g.user !== user));
+  return json({ ok: true });
+}
+
+export const DRIVE_ROUTES: Route[] = [
+  route(POST, PATH_DRIVE_PASS, ROOM, pass),
+  route(POST, PATH_DRIVE_SAVE, OWNER, save),
+  route(POST, PATH_DRIVE_ATTACH, OWNER, attach),
+  route(GET, PATH_DRIVE_GRANTS, OWNER, grants),
+  route(PUT, PATH_DRIVE_GRANTS, OWNER, setGrant),
+  route(DELETE, PATH_DRIVE_GRANTS, OWNER, dropGrant),
+];

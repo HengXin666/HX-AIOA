@@ -119,7 +119,10 @@ object DriveDownloads {
                 .putString(n.id, JSONObject().put("name", n.name).put("size", n.size).put("mime", n.mime).put("key", sink.key).toString()).apply()
             val meter = SpeedMeter()
             var shown = 0L
-            fetchTo(app, n, sink) { done ->
+            // 预览过的文件已经整份在缓存里: 直接从本地拷, 不再下载 (#188)
+            val local = PreviewCache.cached(app, n)
+            if (local != null) copyLocal(local, sink) { done -> update(n.id) { it.copy(done = done) } }
+            else fetchTo(app, n, sink) { done ->
                 val now = System.currentTimeMillis()
                 meter.add(now, done)
                 if (now - shown < UI_GAP_MS && done < n.size) return@fetchTo
@@ -170,6 +173,24 @@ object DriveDownloads {
 
 private const val BUF = 64 * 1024
 private const val HTTP_OK = 200
+
+/** 本地文件整份写进 sink (从头写), onBytes 收到累计字节。 */
+internal suspend fun copyLocal(src: java.io.File, sink: PartSink, onBytes: (Long) -> Unit) = withContext(Dispatchers.IO) {
+    var total = 0L
+    src.inputStream().use { input ->
+        sink.open(0).use { out ->
+            val buf = ByteArray(BUF)
+            while (true) {
+                coroutineContext.ensureActive()
+                val k = input.read(buf)
+                if (k < 0) break
+                out.write(buf, 0, k)
+                total += k
+            }
+        }
+    }
+    onBytes(total)
+}
 
 /** Content-Range: bytes 100-199/1000 的起点; 没有或看不懂为 -1。 */
 internal fun rangeStart(header: String?): Long = header?.substringAfter("bytes ", "")?.substringBefore('-')?.trim()?.toLongOrNull() ?: -1

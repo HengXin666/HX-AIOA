@@ -68,6 +68,11 @@ object DriveGate {
         private set
     var whole by mutableStateOf(true)
         private set
+    // 成员的授权范围 (#188): 主人为 null; 成员为主人授权的文件夹, readOnly 为只读
+    var scope by mutableStateOf<String?>(null)
+        private set
+    var readOnly by mutableStateOf(false)
+        private set
     private var pass: String? = null
     private var expires = 0L
     private var loaded = false
@@ -108,6 +113,9 @@ object DriveGate {
         expires = b.optLong("expires")
         root = b.optString("root", "/")
         whole = b.optBoolean("whole", true)
+        val sc = b.optJSONObject("scope")
+        scope = sc?.optString("path")?.takeIf { it.isNotEmpty() }
+        readOnly = sc?.optString("mode") == "read"
         save(context, true)
         pass!!
     }

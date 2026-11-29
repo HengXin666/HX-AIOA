@@ -240,3 +240,40 @@ test("存到网盘: 附件在 Drive 上时用令牌根视角复制到 /drive/聊
   const copy = calls.find((x) => x.path.startsWith("/api/v1/fs/copy"));
   assert.deepEqual([(copy?.body as { toPath: string }).toPath, copy?.scope], ["/drive/聊天文件", null]);
 });
+
+test("网盘授权 (#188): 成员拿到收窄的通行证, 只读时改动与分享都 403, 可写时能建文件夹", async () => {
+  const calls: Call[] = [];
+  const env = envOf(calls);
+  const grants = [{ user: "u_m", path: "/share", mode: "read", at: 1 }];
+  const member = { owner: false, key: { id: "k", scopes: [] }, member: { user: { id: "u_m", role: "member" } } };
+  const url = new URL("/api/v1/drive/pass", BASE);
+  const c = { req: new Request(url, { method: "POST", body: "{}" }), url, params: [], who: member, core: { env, files: {}, config: { driveGrants: async () => grants } } } as never;
+  const r = await passRoute.handler(c);
+  const b = await r.json<{ pass: string; root: string; whole: boolean; scope: { path: string; mode: string } }>();
+  assert.deepEqual([r.status, b.root, b.whole, b.scope], [200, "/drive/share", false, { path: "/share", mode: "read" }]);
+  calls.length = 0;
+  assert.equal((await call(env, "GET", "/api/v1/drive/list?path=/", { pass: b.pass }))?.status, 200);
+  assert.ok(calls.some((x) => x.scope === "/drive/share"), "请求带收窄后的 X-Drive-Scope");
+  assert.equal((await call(env, "POST", "/api/v1/drive/mkdir", { pass: b.pass, body: { path: "/新" } }))?.status, 403);
+  assert.equal((await call(env, "GET", "/api/v1/drive/shares", { pass: b.pass }))?.status, 403);
+  const w = await signPass(env, "u_m", Date.now(), { path: "/share", mode: "write" });
+  assert.equal((await call(env, "POST", "/api/v1/drive/shares", { pass: w.pass, body: { id: "n1" } }))?.status, 403);
+  assert.notEqual((await call(env, "POST", "/api/v1/drive/mkdir", { pass: w.pass, body: { path: "/新" } }))?.status, 403);
+});
+
+test("网盘授权: 没授权的成员 403; 篡改范围的通行证无效; 中文路径暂不支持", async () => {
+  const env = envOf([]);
+  const member = { owner: false, key: { id: "k", scopes: [] }, member: { user: { id: "u_x", role: "member" } } };
+  const url = new URL("/api/v1/drive/pass", BASE);
+  const c = { req: new Request(url, { method: "POST", body: "{}" }), url, params: [], who: member, core: { env, files: {}, config: { driveGrants: async () => [] } } } as never;
+  assert.equal((await passRoute.handler(c)).status, 403);
+  const p = await signPass(env, "u_m", Date.now(), { path: "/share", mode: "read" });
+  const forged = p.pass.replace(".read.", ".write.");
+  assert.equal((await call(env, "GET", "/api/v1/drive/list?path=/", { pass: forged }))?.status, 401);
+  const put = DRIVE_ROUTES.find((r) => r.method === "PUT" && r.re.test("/api/v1/drive/grants"))!;
+  const owner = { owner: true, user: { id: "u_owner", role: "owner" } };
+  const req = new Request(new URL("/api/v1/drive/grants", BASE), { method: "PUT", body: JSON.stringify({ user: "u_m", path: "/共享", mode: "read" }) });
+  const users = { get: (id: string) => (id === "u_m" ? { id, role: "member", name: "m" } : null) };
+  const res = await put.handler({ req, url: new URL(req.url), params: [], who: owner, core: { env, users, config: { driveGrants: async () => [], saveDriveGrants: async () => undefined } } } as never);
+  assert.equal(res.status, 400);
+});

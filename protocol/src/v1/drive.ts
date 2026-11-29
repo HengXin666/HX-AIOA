@@ -8,6 +8,8 @@ export const PATH_DRIVE = `${API_V1}/drive`;
 export const PATH_DRIVE_PASS = `${PATH_DRIVE}/pass`;
 export const PATH_DRIVE_SAVE = `${PATH_DRIVE}/save`;
 export const PATH_DRIVE_ATTACH = `${PATH_DRIVE}/attach`;
+// 网盘授权 (#188): 主人把网盘里的一个文件夹授权给某个成员, 只读或可写; GET 列表, PUT 设置, DELETE ?user= 收回
+export const PATH_DRIVE_GRANTS = `${PATH_DRIVE}/grants`;
 // 通行证放这个请求头; 也接受 Authorization: Bearer <AUTH_TOKEN>
 export const HEADER_DRIVE_PASS = "X-Aioa-Drive";
 export const DRIVE_PASS_PREFIX = "dp1.";
@@ -40,7 +42,11 @@ export type DriveList = { path: string; items: DriveNode[] };
 export type DriveSearchItem = DriveNode & { path: string };
 export type DriveTrashItem = DriveNode & { deletedAt: number };
 // root: 网盘根在 Drive 里的绝对路径; migrated: 这次从旧位置迁进网盘根的条目数 (#158)
-export type DrivePass = { pass: string; expires: number; root: string; whole: boolean; migrated?: number };
+export const DRIVE_MODES = ["read", "write"] as const;
+export type DriveMode = (typeof DRIVE_MODES)[number];
+export type DriveGrant = { user: string; path: string; mode: DriveMode; at: number };
+// scope: 成员的通行证只看得到授权的文件夹 (它就是成员眼里的 "/"), read 时不能改动; 主人没有 scope
+export type DrivePass = { pass: string; expires: number; root: string; whole: boolean; migrated?: number; scope?: { path: string; mode: DriveMode } };
 export type DriveShare = { id: string; nodeId: string; name: string; url: string; expiresAt: number | null; createdAt: number; hasPassword: boolean };
 export type DriveUploadInit =
   | { done: true; node: DriveNode }

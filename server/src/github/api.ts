@@ -1,6 +1,6 @@
-import { GITHUB_BRANCH_DEFAULT_DAYS, GITHUB_BRANCH_MAX_DAYS, PATH_GITHUB_BRANCHES, GITHUB_DAILY_DEFAULT_DAYS, GITHUB_DAILY_MAX_DAYS, PATH_GITHUB_ACTIVITY, PATH_GITHUB_AVAILABLE, PATH_GITHUB_DAILY, GITHUB_HISTORY_KINDS, type GithubHistoryKind, PATH_GITHUB_HEATMAP, PATH_GITHUB_HISTORY, PATH_GITHUB_TREND, PATH_GITHUB_REPO, PATH_GITHUB_REPOS, PATH_GITHUB_SYNC, PATH_GITHUB_TRACKED } from "@hx-aioa/protocol";
-import { CODE_NOT_CONFIGURED, CODE_NOT_FOUND, ERR_NO_GITHUB_TOKEN, ERR_NO_RESOURCE, GET, POST, PUT } from "../constants";
-import { type Handler, type Need, OWNER, type Route, route } from "../core";
+import { GITHUB_BRANCH_DEFAULT_DAYS, GITHUB_BRANCH_MAX_DAYS, PATH_GITHUB_BRANCHES, GITHUB_DAILY_DEFAULT_DAYS, GITHUB_DAILY_MAX_DAYS, PATH_GITHUB_ACTIVITY, PATH_GITHUB_AVAILABLE, PATH_GITHUB_DAILY, GITHUB_HISTORY_KINDS, type GithubHistoryKind, PATH_GITHUB_HEATMAP, PATH_GITHUB_HISTORY, PATH_GITHUB_TREND, PATH_GITHUB_REPO, PATH_GITHUB_REPOS, PATH_GITHUB_SYNC, PATH_GITHUB_TRACKED, PATH_GITHUB_VIEWERS } from "@hx-aioa/protocol";
+import { CODE_FORBIDDEN, CODE_NOT_CONFIGURED, CODE_NOT_FOUND, ERR_NO_GITHUB_TOKEN, ERR_NO_RESOURCE, GET, POST, PUT } from "../constants";
+import { type Handler, type Need, OWNER, ROOM, type Route, route } from "../core";
 import { githubOf } from "./gate";
 import { HistoryFail } from "./history";
 import { etagged, fail, json, readJson } from "../http";
@@ -17,11 +17,29 @@ const MAX_YEAR = 9999;
 const CURSOR_RE = /^\d+$/;
 const noToken = () => fail(400, ERR_NO_GITHUB_TOKEN, CODE_NOT_CONFIGURED);
 // 主人没启用 hengxin666.github 插件时整组接口 404 (插件宿主门控), 云 Agent 的 key 也一样
-const gh = (method: string, path: string, need: Need, h: Handler) => route(method, path, need, h);
+// 读接口 (#188): 主人, 带 events:read 的 key, 以及主人授权看 GitHub 页的成员; 写接口只主人
+const gh = (method: string, path: string, need: Need, h: Handler) =>
+  need === READ
+    ? route(method, path, ROOM, async (c) => {
+        if (c.who.owner || c.who.key.scopes.includes(READ)) return h(c);
+        const uid = c.who.member?.user?.id;
+        const ok = uid ? ((await c.core.config?.githubViewers()) ?? []).includes(uid) : false;
+        return ok ? h(c) : fail(403, "主人还没让你看 GitHub", CODE_FORBIDDEN);
+      })
+    : route(method, path, need, h);
 
 const repoOf = (p: string[]) => `${decodeURIComponent(p[0] ?? "")}/${decodeURIComponent(p[1] ?? "")}`;
 
 export const GITHUB_ROUTES: Route[] = [
+  // 能看 GitHub 页的成员 (#188): GitHub 用的是主人的令牌与数据, 成员只读; 只主人能改
+  gh(GET, PATH_GITHUB_VIEWERS, OWNER, async (c) => json({ users: await c.core.config.githubViewers() })),
+  gh(PUT, PATH_GITHUB_VIEWERS, OWNER, async (c) => {
+    const body = (await readJson(c.req)) as { users?: unknown } | undefined;
+    const users = Array.isArray(body?.users) ? body.users.filter((u): u is string => typeof u === "string" && Boolean(c.core.users.get(u))) : null;
+    if (!users) return fail(400, "users 需为成员 id 数组");
+    await c.core.config.saveGithubViewers([...new Set(users)]);
+    return json({ users: await c.core.config.githubViewers() });
+  }),
   gh(GET, PATH_GITHUB_REPOS, READ, async (c) => json(await githubOf(c.core).repos())),
   gh(GET, PATH_GITHUB_REPO, READ, async (c) => {
     const d = await githubOf(c.core).detail(repoOf(c.params));
