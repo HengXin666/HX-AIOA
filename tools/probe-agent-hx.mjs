@@ -130,3 +130,37 @@ export function fsRead(cwd, p) {
   if (buf.includes(0)) return { text: "", truncated: false, binary: true, size };
   return { text: buf.toString(UTF8), truncated: size > FS_READ_MAX, size };
 }
+
+// hx usage/summary { period }: 本机 magpie 网关 (https://github.com/yetone/magpie) 的用量汇总, 只读 GET, 不碰它的配置 (#183)
+// 地址默认 127.0.0.1:3425, 可用 AIOA_MAGPIE_URL 改; 连不上返回 { source: null, err }, 页面据此提示
+const MAGPIE_URL = process.env.AIOA_MAGPIE_URL || "http://127.0.0.1:3425";
+const USAGE_PERIODS = new Set(["today", "week", "month", "all"]);
+const USAGE_TIMEOUT_MS = 8000;
+const USAGE_TOP = 20;
+const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+const tok = (r) => ({ calls: num(r.calls), errors: num(r.errors), input: num(r.input), output: num(r.output), cacheRead: num(r.cache_read), cacheWrite: num(r.cache_write), reasoning: num(r.reasoning), cost: num(r.cost) });
+const top = (list, pick) => (Array.isArray(list) ? list : []).map((r) => ({ ...pick(r), ...tok(r) })).sort((a, b) => b.input + b.output - (a.input + a.output)).slice(0, USAGE_TOP);
+
+export async function usageSummary(p = {}) {
+  const period = USAGE_PERIODS.has(p.period) ? p.period : "today";
+  let d;
+  try {
+    const res = await fetch(`${MAGPIE_URL}/v1/magpie/usage?period=${period}`, { signal: AbortSignal.timeout(USAGE_TIMEOUT_MS) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    d = await res.json();
+  } catch (e) {
+    return { source: null, period, err: `连不上 magpie (${MAGPIE_URL}): ${e.message}` };
+  }
+  return {
+    source: "magpie",
+    period,
+    since: typeof d.since === "string" ? d.since : undefined,
+    ...tok(d),
+    ttftMs: num(d.timed) ? num(d.ttft_ms) / num(d.timed) : undefined,
+    bucket: d.bucket,
+    series: (Array.isArray(d.series) ? d.series : []).map((r) => ({ label: String(r.label ?? ""), ...tok(r) })),
+    agents: top(d.agents, (r) => ({ id: String(r.id ?? "") })),
+    models: top(d.models, (r) => ({ id: String(r.id ?? ""), provider: r.provider, model: r.model })),
+    sessions: num(d.sessionCount),
+  };
+}
