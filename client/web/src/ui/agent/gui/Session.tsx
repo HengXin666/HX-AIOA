@@ -12,7 +12,7 @@ import { agHub } from "../../../agentgui/hub";
 import { agPrefs, key } from "../../../agentgui/prefs";
 import type { Item, Tool } from "../../../agentgui/reduce";
 import { sendPrompt, TXT_RESUMING } from "../../../agentgui/resume";
-import { toMessages, withLive } from "../../../agentgui/toAgent";
+import { agentTreeOf, toMessages, withLive } from "../../../agentgui/toAgent";
 import { settle, turnError, turnRunning } from "../../../agentgui/turn";
 import type { Card, ContentBlock } from "../../../agentgui/types";
 import { BP_MID } from "../../../core/constants";
@@ -65,6 +65,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
   const start = Math.max(0, turns.length - shown);
   const visible = useMemo(() => turns.slice(start), [turns, start]);
   const base = useMemo(() => toMessages(visible, info?.cwd), [visible, info?.cwd]);
+  const agents = useMemo(() => agentTreeOf(visible), [visible]);
   const ctx = s.stats?.ctx ?? (s.view.usage?.size ? ([s.view.usage.used, s.view.usage.size] as const) : null);
   const cost = s.stats?.cost ?? s.view.usage?.cost?.amount;
   const tps = s.stats?.tps;
@@ -188,7 +189,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
   );
 
   return (
-    <AgentProvider toolViews={VIEWS} actions={actions} cwd={info?.cwd} messages={messages}>
+    <AgentProvider toolViews={VIEWS} actions={actions} cwd={info?.cwd} messages={messages} agents={agents.order.length ? agents : undefined}>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <TopSlot>
           <nav aria-label="位置" className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
@@ -235,7 +236,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
           </>
         ) : tab === "trajectory" ? (
           <div className="flex min-h-0 flex-1 flex-col">
-            <AgentTrajectory messages={messages} layout={narrow ? "list" : "auto"} className="min-h-0 flex-1" />
+            <AgentTrajectory messages={messages} agents={agents.order.length ? agents : undefined} layout={narrow ? "list" : "auto"} className="min-h-0 flex-1" />
             {meter}
           </div>
         ) : tab === "context" ? (
