@@ -2,7 +2,10 @@ import { MENTION_AGENT_PREFIX } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
-import { AtSign, Copy, IdCard, Settings2 } from "lucide-react";
+import { AtSign, Copy, IdCard, MessageCircle, Settings2 } from "lucide-react";
+import { PATH_DMS, type DmCreated } from "@hx-aioa/protocol";
+import { api } from "../../core/auth";
+import { nav } from "../../app/router";
 import { useState, type MouseEvent } from "react";
 import { toast } from "sonner";
 import { setPane } from "../../app/hooks";
@@ -15,6 +18,17 @@ import { AgentFace } from "./AgentFace";
 import { agentStatus } from "./agent-status";
 
 const USER_PREFIX = "user:";
+
+/** 和这个人单聊 (#133, 与安卓同一个接口): 没有就建, 建好打开。 */
+export async function openDm(peer: string): Promise<void> {
+  try {
+    const r = await api<DmCreated>(PATH_DMS, { method: "POST", body: JSON.stringify({ peer }) });
+    await chats.loadChats().catch(() => undefined);
+    nav("chat", r.chat.channel);
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : String(e));
+  }
+}
 
 type Who = { kind: "me" | "user" | "agent" | "source"; mention?: string; sub: string; agentIndex?: number };
 
@@ -42,6 +56,7 @@ export function SenderAvatar({ m, mine, face, name }: { m: Message; mine: boolea
   const ch = groupOf(m) ?? "";
   const at = () => who.mention && composeBus.emit({ channel: ch, name, id: who.mention });
   const copy = () => void navigator.clipboard.writeText(name).then(() => toast.success("已复制名字"));
+  const dm = who.kind === "user" && who.mention ? () => void openDm(who.mention!) : undefined;
   const face0 = who.kind === "agent" ? <AgentFace sourceId={m.source.id} index={who.agentIndex ?? 0} size="sm" /> : <UserAvatar id={face} name={name} size="sm" />;
   const onContext = (e: MouseEvent) => {
     e.preventDefault();
@@ -62,6 +77,12 @@ export function SenderAvatar({ m, mine, face, name }: { m: Message; mine: boolea
           {who.mention && !mine && (
             <DropdownMenuItem onSelect={at}>
               <AtSign />@{name}
+            </DropdownMenuItem>
+          )}
+          {dm && (
+            <DropdownMenuItem onSelect={dm}>
+              <MessageCircle />
+              私聊
             </DropdownMenuItem>
           )}
           <DropdownMenuItem onSelect={copy}>
@@ -95,6 +116,12 @@ export function SenderAvatar({ m, mine, face, name }: { m: Message; mine: boolea
             <Button size="sm" className="flex-1" onClick={at}>
               <AtSign />
               @TA
+            </Button>
+          )}
+          {dm && (
+            <Button size="sm" variant="outline" className="flex-1" onClick={dm}>
+              <MessageCircle />
+              私聊
             </Button>
           )}
           {who.kind === "agent" && (
