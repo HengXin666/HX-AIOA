@@ -94,3 +94,4 @@ Entries are workspace records, not authoritative runtime decisions.
 | 2026-11-29 | work | docs/aegis/work/2026-11-29-126-t3code/90-evidence.md | Agent GUI 对齐 t3code evidence |
 | 2026-11-29 | work | docs/aegis/work/2026-11-29-170/10-intent.md | 点子待办 Web 端适配 intent |
 | 2026-11-29 | work | docs/aegis/work/2026-11-29-170/90-evidence.md | 点子待办 Web 端适配 evidence |
+| 2026-11-29 | work | docs/aegis/work/2026-11-29-171/90-evidence.md | 群资料布局与 Agent 状态 evidence |

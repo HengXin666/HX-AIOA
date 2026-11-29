@@ -68,6 +68,7 @@ export function DriveTable({
       {rows.map((n) => (
         <div
           key={n.id}
+          data-node-id={n.id}
           className={`group grid cursor-pointer grid-cols-[2.5rem_1fr_6rem_11rem_6.5rem] items-center border-b border-border px-1 py-2.5 text-sm transition-colors last:border-b-0 hover:bg-muted/40 max-md:grid-cols-[2.5rem_1fr_5rem_6.5rem] ${selected.has(n.id) ? "bg-brand-soft" : ""}`}
           onClick={(e) =>
             e.ctrlKey || e.metaKey || selected.size ? onToggle(n) : onOpen(n)

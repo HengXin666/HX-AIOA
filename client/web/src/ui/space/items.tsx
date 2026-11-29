@@ -14,9 +14,10 @@ import { link } from "../../app/router";
 import { pressButton } from "../../core/spaces";
 import { TodoCompact } from "../todo/TodoCompact";
 import { TODO_BOARD } from "./TodoSpace";
+import { ChatItem, TaskItems } from "./tasks";
 import { TONE } from "../overview/parts";
 
-// 工作台组件 (#167): 与安卓 SpaceItems.kt 同一张表; 交互类 (任务卡, 确认, 对话) 在 Agent 页处理, 这里给入口
+// 工作台组件 (#167): 与安卓 SpaceItems.kt 同一张表; 交互类 (任务卡, 确认, 对话) 见 tasks.tsx, 直接在空间里操作
 export const ANY = "*";
 const LIST_LIMIT = 6;
 const PERCENT_MAX = 100;
@@ -110,7 +111,18 @@ function Body({
     case "button":
       return <Press space={space} item={item} />;
     case "todo":
-      return <TodoCompact limit={Number(item.props?.limit) || undefined} board={link("plugins", space.id, TODO_BOARD)} />;
+      return (
+        <TodoCompact
+          limit={Number(item.props?.limit) || undefined}
+          board={link("plugins", space.id, TODO_BOARD)}
+        />
+      );
+    case "task_card":
+      return <TaskItems item={item} waitingOnly={false} />;
+    case "approval":
+      return <TaskItems item={item} waitingOnly />;
+    case "chat":
+      return <ChatItem item={item} />;
     default:
       return <Goto to={link("agent")} label="在 Agent 页处理" />;
   }
