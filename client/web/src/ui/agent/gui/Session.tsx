@@ -18,6 +18,7 @@ import { WorkPermCard } from "./Approve";
 import { Composer } from "./Composer";
 import { GitActions } from "./GitActions";
 import { TerminalDrawer } from "./Terminal";
+import { ClientIcon } from "./ClientIcon";
 import { useGui } from "./ctx";
 import { useWide } from "./layout";
 import { TopSlot } from "./TopSlot";
@@ -180,6 +181,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
                 <ChevronRight className="hidden size-3.5 shrink-0 text-muted-foreground/60 sm:block" />
               </>
             )}
+            <ClientIcon of={info} className="size-4" />
             <h2 className="min-w-0 truncate font-medium text-foreground">{title}</h2>
             {running && <LiveDot tone="info" live className="ml-1" />}
           </nav>

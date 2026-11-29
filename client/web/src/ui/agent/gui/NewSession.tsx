@@ -1,6 +1,6 @@
 import { Button } from "@hx/ui/ui/button";
 import { ComposerModelMenu, ComposerSelect, PromptInput, type AgentModelSelection } from "@hx/ui/agent";
-import { Bot, FolderGit2, FolderOpen, RefreshCw, ShieldCheck } from "lucide-react";
+import { FolderGit2, FolderOpen, RefreshCw, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { CREATE_SLOW_MS, CREATE_TIMEOUT_MS, TXT_CREATE_SLOW, TXT_NO_ROUTE, TXT_UNPAIRED } from "../../../agentgui/constants";
@@ -9,6 +9,7 @@ import { modePicker } from "../../../agentgui/options";
 import { useAgentOpts } from "../../../agentgui/opts";
 import { EMPTY_VIEW } from "../../../agentgui/reduce";
 import { placeNewSession } from "../../../agentgui/tree";
+import { ClientIcon } from "./ClientIcon";
 import type { SessionInfo } from "../../../agentgui/types";
 import { DirPicker } from "./DirPicker";
 import { clientsOf, DEFAULT_MODEL, isEffort, modelOpts, STORAGE_NEW_INSTANCE } from "./ModelPanel";
@@ -146,7 +147,7 @@ export function NewSession({ host }: { host: string }) {
       <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-6 px-3 pb-[12vh] sm:px-4">
         <div className="flex flex-col items-center gap-2 text-center">
           <span className="mb-1 grid size-10 place-items-center rounded-xl border bg-card text-muted-foreground shadow-xs">
-            <Bot className="size-5" />
+            <ClientIcon of={inst} className="size-5" />
           </span>
           <h2 className="text-balance text-2xl font-semibold tracking-tight text-foreground">{project ? `要在 ${project} 里做点什么?` : "今天让 Agent 做点什么?"}</h2>
           {g.step && g.step !== "route" && g.step !== "login" ? (

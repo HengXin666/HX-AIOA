@@ -1,5 +1,4 @@
 import { ComposerModelMenu, EFFORT_ORDER, type AgentClientOption, type AgentModelOption, type AgentModelSelection, type ReasoningEffort } from "@hx/ui/agent";
-import { Bot } from "lucide-react";
 import { useMemo } from "react";
 import { toast } from "sonner";
 import { useConn } from "../../../agentgui/hooks";
@@ -7,6 +6,7 @@ import { cachedOpts } from "../../../agentgui/opts";
 import { modelPicker, nameOf, pick, thoughtPicker, type Picker } from "../../../agentgui/options";
 import { EMPTY_VIEW, type View } from "../../../agentgui/reduce";
 import type { Instance, SessionInfo } from "../../../agentgui/types";
+import { ClientIcon } from "./ClientIcon";
 import { useGui } from "./ctx";
 import { guiLink } from "./parts";
 
@@ -32,7 +32,7 @@ export function clientsOf(host: string, instances: Instance[], cur: string, own:
   return instances.map((i) => ({
     id: i.id,
     name: i.name,
-    icon: <Bot />,
+    icon: <ClientIcon of={i} />,
     description: note(i),
     models: i.id === cur ? own : (() => {
       const o = cachedOpts(host, i.id);
@@ -50,7 +50,7 @@ export function ModelMenu({ view, info, sheet }: { view: View; info?: SessionInf
 
   const clients = useMemo<AgentClientOption[]>(() => {
     const list = clientsOf(host, instances, cur, models, (i) => (i.id === cur ? i.cmd : `${i.cmd} · 选它会开新会话`));
-    if (!list.some((c) => c.id === cur)) list.unshift({ id: cur, name: info?.agent || "Agent", icon: <Bot />, models });
+    if (!list.some((c) => c.id === cur)) list.unshift({ id: cur, name: info?.agent || "Agent", icon: <ClientIcon of={info?.agent} />, models });
     return list;
   }, [host, instances, models, cur, info?.agent]);
 
