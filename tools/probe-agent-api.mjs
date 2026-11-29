@@ -2,6 +2,7 @@
 import { gitStatus, gitDiff, fsTree, fsRead, subThread, usageSummary } from "./probe-agent-hx.mjs";
 import { editorOpen, gitBranches, gitCheckout, gitCommit, gitPr, gitPull, gitPush } from "./probe-agent-git.mjs";
 import { listDirs } from "./probe-agent-opts.mjs";
+import { switchSession } from "./probe-agent-handoff.mjs";
 import { INSTANCE_KINDS, WATCH_PUSH, RECENT_DIRS, PRESETS, ST, AUTH_REQUIRED } from "./probe-agent-const.mjs";
 
 const ID_RE = /^[\w.-]{1,40}$/;
@@ -40,6 +41,8 @@ async function run(ctx, conn, m, p) {
   switch (m) {
     case "session/create":
       return ctx.createSession(p);
+    case "session/switch":
+      return switchSession(ctx, ctx.sess(p.sid), p);
     case "session/close":
       ctx.sess(p.sid).close();
       return {};

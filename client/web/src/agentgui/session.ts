@@ -20,7 +20,8 @@ const LOCAL_STEP = 0.5;
 
 const promptText = (m: JsonRpc): string => {
   const blocks = (m.params?.prompt as ContentBlock[] | undefined) ?? [];
-  return blocks.map((b) => b.text ?? "").join("\n");
+  // 换 Agent 时探针加在前面的交接块 (_meta.hxHandoff) 不算用户原话
+  return blocks.filter((b) => !(b as { _meta?: { hxHandoff?: boolean } })._meta?.hxHandoff).map((b) => b.text ?? "").join("\n");
 };
 
 // 一个会话的原始日志 (按 seq) 与归约后的时间线; 往前翻页或乱序到达时整体重算

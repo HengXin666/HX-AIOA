@@ -128,12 +128,17 @@ export function toMessages(turns: Turn[], cwd?: string): AgentMessage[] {
 function turnMessages(t: Turn, cwd?: string): AgentMessage[] {
   const out: AgentMessage[] = [];
   if (t.user) out.push({ id: `${t.key}-u`, role: "user", parts: userParts(t.user, t.key), createdAt: t.start, status: "done" });
-  const last = t.items.length - 1;
+  // 这一轮结束后才记的切换 (换模型 / 强度 / Agent): 单独一行挂在这一轮后面, 不折进 "思考过程"
+  let end = t.items.length;
+  while (!t.running && end > 0 && t.items[end - 1]?.t === "note") end--;
+  const after: AgentMessage[] = t.items.slice(end).map((it) => ({ id: `${t.key}-${it.key}`, role: "system", parts: [{ type: "text", id: it.key, text: it.t === "note" ? it.text : "" }], status: "done" }));
+  const items = t.items.slice(0, end);
+  const last = items.length - 1;
   // upTo[i] = 前 i 项折成了几个部件, 采样按它切出 "这次请求时" 的构成
   const upTo: number[] = [0];
   const parts: AgentPart[] = [];
   const calls = new Map<string, ToolCallData>();
-  t.items.forEach((it, i) => {
+  items.forEach((it, i) => {
     const p = itemPart(it, cwd, t.running && i === last);
     const parent = it.t === "tool" && it.tool.parent ? calls.get(it.tool.parent) : undefined;
     if (p?.type === "tool") calls.set(p.call.id, p.call);
@@ -145,7 +150,7 @@ function turnMessages(t: Turn, cwd?: string): AgentMessage[] {
     upTo.push(parts.length);
   });
   const contextSamples = t.ctx?.map((s) => ({ at: s.at, tokens: s.tokens, parts: upTo[s.items] ?? parts.length }));
-  if (parts.length === 0 && !t.running) return out;
+  if (parts.length === 0 && !t.running) return [...out, ...after];
   const u = t.usage;
   out.push({
     id: `${t.key}-a`,
@@ -159,7 +164,7 @@ function turnMessages(t: Turn, cwd?: string): AgentMessage[] {
     usage: u || contextSamples?.length ? { ...(u ? { inputTokens: (u.input ?? 0) + (u.cacheRead ?? 0) + (u.cacheWrite ?? 0), outputTokens: u.output, cachedInputTokens: u.cacheRead, cacheWriteTokens: u.cacheWrite } : {}), ...(contextSamples?.length ? { contextTokens: contextSamples[contextSamples.length - 1]?.tokens } : {}) } : undefined,
     contextSamples,
   });
-  return out;
+  return [...out, ...after];
 }
 
 // ACP 计划条目 -> HX-UI 计划树 (右栏计划页用)

@@ -1,6 +1,8 @@
 import { EFFORT_ORDER, type AgentClientOption, type AgentModelOption, type AgentModelSelection, type ReasoningEffort } from "@hx/ui/agent";
 import { useMemo } from "react";
 import { toast } from "sonner";
+import { CREATE_TIMEOUT_MS } from "../../../agentgui/constants";
+import type { HostConn } from "../../../agentgui/conn";
 import { useConn } from "../../../agentgui/hooks";
 import { cachedOpts, optsState, prefetchOpts, reloadOpts, useOptsVersion } from "../../../agentgui/opts";
 import { modelPicker, nameOf, pick, thoughtPicker, type Picker } from "../../../agentgui/options";
@@ -45,7 +47,19 @@ export function clientsOf(host: string, instances: Instance[], cur: string, own:
   });
 }
 
-// 会话里的模型 · 推理强度: ModelPicker (t3code 式, 左 Agent 右模型, 跨 Agent 搜索). 换实例 = 开新会话
+const OLD_PROBE_RE = /未知方法/;
+const BUSY_STATES = new Set(["running", "waiting"]);
+// 会话中途换 Agent (t3code 的 provider 交接): 探针在同一会话里起新 Agent, 下一条消息带上前面的对话
+async function switchAgent(conn: HostConn, host: string, sid: string, v: AgentModelSelection): Promise<void> {
+  const o = cachedOpts(host, v.client);
+  const thought = o ? modelOpts(EMPTY_VIEW, o).thought : null;
+  const p: Record<string, unknown> = { sid, instance: v.client };
+  if (v.model && v.model !== DEFAULT_MODEL) p.model = v.model;
+  if (v.effort && thought) p.config = { [thought.id]: v.effort };
+  await conn.hx("session/switch", p, CREATE_TIMEOUT_MS);
+}
+
+// 会话里的模型 · 推理强度: ModelPicker (t3code 式, 左 Agent 右模型, 跨 Agent 搜索). 换 Agent 留在这个会话里, 带上前面的对话
 // open 受控: mod+shift+m 直接改状态打开 (Radix 不认 element.click())
 export function ModelMenu({ view, info, sheet, open, onOpenChange }: { view: View; info?: SessionInfo; sheet?: boolean; open?: boolean; onOpenChange?: (v: boolean) => void }) {
   const { conn, sid, host } = useGui();
@@ -55,7 +69,7 @@ export function ModelMenu({ view, info, sheet, open, onOpenChange }: { view: Vie
   const ver = useOptsVersion();
 
   const clients = useMemo<AgentClientOption[]>(() => {
-    const list = clientsOf(host, instances, cur, models, (i) => (i.id === cur ? i.cmd : `${i.cmd} · 选它会开新会话`));
+    const list = clientsOf(host, instances, cur, models, (i) => (i.id === cur ? i.cmd : `${i.cmd} · 换过去会带上前面的对话`));
     if (!list.some((c) => c.id === cur)) list.unshift({ id: cur, name: info?.agent || "Agent", icon: <ClientIcon of={info?.agent} />, models });
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -66,9 +80,20 @@ export function ModelMenu({ view, info, sheet, open, onOpenChange }: { view: Vie
   const fail = (e: Error) => toast.error(e.message);
   const change = (v: AgentModelSelection) => {
     if (v.client !== value.client) {
-      localStorage.setItem(STORAGE_NEW_INSTANCE, v.client);
-      localStorage.setItem(STORAGE_NEW_PICK, JSON.stringify(v));
-      location.hash = guiLink();
+      if (info && BUSY_STATES.has(info.state)) return void toast.error("这一轮还在进行, 等它结束或先打断再换 Agent");
+      const name = instances.find((i) => i.id === v.client)?.name ?? v.client;
+      const id = toast.loading(`正在换到 ${name}…`);
+      void switchAgent(conn, host, sid, v).then(
+        () => toast.success(`已换到 ${name}, 下一条消息会带上前面的对话`, { id }),
+        (e: Error) => {
+          if (!OLD_PROBE_RE.test(e.message)) return void toast.error(e.message, { id });
+          // 旧探针没有 session/switch: 退回开新会话
+          toast.info("探针版本旧, 不能在会话里换 Agent, 改为开新会话", { id });
+          localStorage.setItem(STORAGE_NEW_INSTANCE, v.client);
+          localStorage.setItem(STORAGE_NEW_PICK, JSON.stringify(v));
+          location.hash = guiLink();
+        },
+      );
       return;
     }
     if (model && v.model !== value.model) void pick(conn, sid, model, v.model, info?.state).catch(fail);

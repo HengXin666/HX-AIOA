@@ -73,6 +73,8 @@ export type AgSessionInfo = {
   pending: number;
   adds?: number;
   dels?: number;
+  // 刚换过 Agent、还没发下一条消息时: 从哪个 Agent 换过来, 交接标记在日志里的 seq
+  handoff?: { from: string; seq: number };
   err?: string;
   modes?: unknown;
   models?: unknown;
@@ -146,6 +148,8 @@ export type AgTermExit = { t: "term_exit"; tid: string; reason: string };
 export type AgDirectServerFrame = AgDirectChallenge | AgDirectReady | AgDirectError | AgAcp | AgWindow | AgPermReq | AgPermDone | AgSessionFrame | AgStats | AgHxRes | AgTermFrame | AgTermExit;
 export const AG_HX_METHODS = [
   "session/create",
+  // 会话中途换 Agent: 同一会话起新 Agent, 下一条消息带上之前的对话 (交接)
+  "session/switch",
   "session/close",
   "session/delete",
   "session/rename",

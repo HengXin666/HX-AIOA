@@ -115,4 +115,28 @@ const tpParts = toMessages(tp.view.turns).flatMap((m) => m.parts);
 ok(tpParts.some((p) => p.type === "tool" && p.call.name === "todo_write" && (p.call.args as { todos: unknown[] }).todos.length === 2), "待办工具变计划卡");
 ok(tpParts.some((p) => p.type === "text" && p.text.includes("2. 再改")), "计划模式方案当正文");
 
+// 会话中途换 Agent: 时间线留交接记录, 交接块不显示, 新 Agent 的选项整套替换 (#126)
+const ho = new Reducer(log([
+  cfgNew,
+  { jsonrpc: "2.0", id: 2, method: "session/prompt", params: { sessionId: "s", prompt: [text("第一问")] } },
+  { jsonrpc: "2.0", id: "h1", method: "initialize", params: {} },
+  { jsonrpc: "2.0", id: "h3", method: "session/set_config_option", params: { sessionId: "n", configId: "thinking", value: "low" } },
+  { jsonrpc: "2.0", id: "h2", result: { sessionId: "n", configOptions: [{ id: "thinking", name: "Thinking", category: "thought_level", type: "select", currentValue: "low", options: [{ value: "low", name: "low" }, { value: "high", name: "high" }] }] } },
+  { jsonrpc: "2.0", method: "_hx/handoff", params: { from: "Claude Code", to: "OMP" } },
+  { jsonrpc: "2.0", id: 3, method: "session/set_config_option", params: { sessionId: "s", configId: "thinking", value: "high" } },
+  { jsonrpc: "2.0", id: 4, method: "session/prompt", params: { sessionId: "s", prompt: [{ type: "text", text: "之前的记录", _meta: { hxHandoff: true } }, text("接着做")] } },
+  upd({ sessionUpdate: "user_message_chunk", content: text("之前的记录") }),
+  upd({ sessionUpdate: "user_message_chunk", content: text("接着做") }),
+  upd({ sessionUpdate: "session_info_update", title: "[HX-AIOA 交接] 这段对话..." }),
+]));
+ok(ho.view.title === undefined, "换 Agent 后不用新 Agent 起的标题");
+const hoNotes = ho.view.turns.flatMap((t) => t.items).filter((x) => x.t === "note").map((x) => (x.t === "note" ? x.text : ""));
+ok(hoNotes[0]?.startsWith("已从 Claude Code 换到 OMP"), "换 Agent 留交接记录");
+ok(hoNotes.length === 2, "新 Agent 启动时的初始设置不记成切换");
+ok(hoNotes[1] === "已切换推理强度: 高", "强度记录用中文档名");
+ok(ho.view.turns.length === 2 && JSON.stringify(ho.view.turns[1]?.user) === JSON.stringify([text("接着做")]), "交接块不显示在用户消息里");
+ok(ho.view.modes === null && ho.view.config.length === 1 && ho.view.config[0]?.id === "thinking", "换 Agent 后选项整套换成新 Agent 的");
+const hoMsgs = toMessages(ho.view.turns);
+ok(hoMsgs.some((m) => m.role === "system" && m.parts.some((x) => x.type === "text" && x.text.startsWith("已从 Claude Code"))), "轮结束后的切换记录单独一行显示");
+
 console.log(`归约自测通过 ${n} 项`);

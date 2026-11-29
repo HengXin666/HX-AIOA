@@ -14,6 +14,12 @@
 - 连接分四种, 状态都要让用户一眼看到 (顶栏 `ConnStatus`): 本机直连 (local), 局域网直连 (lan), 内网穿透直连 (tunnel), 都不通时经 Hub 中继 (只能审批)。
 - 模型与权限选项来自 Agent 公布的配置 (`agentgui/opts.ts` 按实例缓存与读取状态)。读取中或读不到时如实显示原因, 不拿 "默认模型" 冒充。
 - 探针脚本在 `tools/probe-agent*.mjs`, 改了要提醒用户重装探针 (`install.sh --agent`) 才生效。
+- 运行中再发的消息进排队 (`agentgui/queue.ts`, 按 主机/会话 存本机)。插话: Agent 在 `initialize` 的 `_meta.steering.supported` 声明支持 (探针记为 `caps.steering`) 时走 ACP 扩展 `_session/steering`, 不打断这一轮; 不支持才 "打断后先发"。
+- 探针转发客户端消息时, `session/` 与 `_session/` 开头的方法都把 sessionId 换成真实的 ACP 会话。
+- Agent 没发 ACP `plan` 更新、只用待办类工具 (`rawInput.todos` / `rawInput.plan` 数组) 时, `toAgent.ts` 把它渲染成计划卡; 计划模式提交的方案 (`rawInput.plan` 是 markdown) 当正文显示。
+- 会话中途换模型 / 强度 / 权限模式要在时间线留一行 (`reduce.ts` 的 note); 轮结束后才记的这类行单独成一条系统消息, 不折进 "思考过程"。探针自己发的初始设置 (请求 id 以 `h` 开头) 不算切换。
+- 会话中途换 Agent 不开新会话 (对齐 t3code 的 provider 交接): 网页调 hx `session/switch`, 探针 (`tools/probe-agent-handoff.mjs`) 在同一会话、同一日志里起新 Agent, 记一条 `_hx/handoff`, 下一条消息前加一块 `_meta.hxHandoff` 的对话记录。这块不显示, 不算用户原话 (去重, 标题都跳过它)。旧探针没有这个方法时才退回开新会话。
+- 真机联调用 `tools/dev-agent-real.mjs` (数据放临时目录, 不动正在跑的探针) 加 web dev `?agmock&agpair=<配对地址>`。测试只用主人指定的免费模型, 工作目录用 `/tmp` 下的一次性仓库, 不碰有用的工作区。
 
 ## 验证
 
