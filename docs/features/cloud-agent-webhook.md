@@ -1,0 +1,80 @@
+# 云 Agent 服务接口需求: 回复完成回调 (Webhook) 与直连事件流
+
+提给云 Agent 服务的需求 (#187)。AIOA 的客户端在页面开着时直接连服务的事件流, 页面关着 (手机锁屏, App 被杀) 时希望由服务在 Agent 回复完成后主动回调 AIOA 服务端, 再由 AIOA 推送到手机。AIOA 不再定时去问 "回完没有"。
+
+## 1. 回调的注册与管理
+
+鉴权与现有接口相同: `Authorization: Bearer <访问令牌>`, 回调只属于这个令牌。
+
+| 方法 路径 | 请求 | 返回 |
+| --- | --- | --- |
+| `POST /api/v1/webhooks` | `{url, events: ["message.completed"], secret?}` | `{id, url, events, secret, createdAt}`; 没给 `secret` 时由服务生成, 只在创建时返回一次 |
+| `GET /api/v1/webhooks` | - | `{webhooks: [{id, url, events, createdAt, lastDeliveryAt?, lastStatus?}]}` (不含 secret) |
+| `PATCH /api/v1/webhooks/{id}` | `{url?, events?, rotateSecret?: true}` | 同创建; 轮换时返回新 secret |
+| `DELETE /api/v1/webhooks/{id}` | - | `{ok: true}` |
+| `POST /api/v1/webhooks/{id}/ping` | - | 立刻投递一条 `webhook.ping`, 返回这次投递的状态码与耗时 |
+
+- `url` 只收 https。每个令牌最多 10 条。
+- 可选: 发消息时按条决定要不要回调: `POST /api/v1/bots/{botId}/messages` 与按会话发送的接口都接受 `notify: false`, 默认 true (令牌下有回调时)。
+
+## 2. 投递
+
+`POST <url>`, 请求头:
+
+| 头 | 说明 |
+| --- | --- |
+| `Content-Type` | `application/json` |
+| `X-Webhook-Id` | 回调 id |
+| `X-Webhook-Event` | 事件名, 如 `message.completed` |
+| `X-Webhook-Delivery` | 本次事件 id (重试时不变, 接收方按它去重) |
+| `X-Webhook-Timestamp` | 秒级 Unix 时间 |
+| `X-Webhook-Signature` | `sha256=<hex>`, 即 `HMAC-SHA256(secret, timestamp + "." + 原始请求体)` |
+
+`message.completed` 的请求体:
+
+```json
+{
+  "id": "evt_01H...",
+  "type": "message.completed",
+  "createdAt": 1764000000000,
+  "botId": "bot1",
+  "accountId": "a1",
+  "projectId": "p1",
+  "messageId": "m-reply",
+  "replyTo": "m-sent",
+  "status": "done",
+  "error": null,
+  "preview": "回复正文前 200 字",
+  "toolCalls": 3
+}
+```
+
+- 触发时机: Agent 的这条回复已经落定 (没有进行中的工具调用或状态块), 每条回复只触发一次; 失败或被中断也触发, `status` 为 `error` / `interrupted` 并带 `error`。
+- `replyTo` 是触发这次回复的用户消息 id, 即发送接口返回的 `messageId`, AIOA 用它对上自己发出的那条。
+- 不要带完整消息与工具输出, AIOA 收到后会用现有的消息接口取。
+
+## 3. 可靠性
+
+- 接收方 10 秒内回 2xx 算成功; 其余 (含超时) 按 1 分钟, 5 分钟, 30 分钟, 2 小时, 6 小时退避重试, 24 小时后放弃。
+- 至少一次投递, 同一事件的 `X-Webhook-Delivery` 不变; 不要求顺序。
+- 连续失败 3 天的回调自动停用, `GET /api/v1/webhooks` 里能看到 `lastStatus`。
+
+## 4. 安全
+
+- 只投递到 https; 不跟随重定向。
+- 接收方校验签名, 并拒绝与当前时间相差超过 5 分钟的 `X-Webhook-Timestamp` (防重放)。
+- secret 可轮换: 轮换后 24 小时内新旧两个都签 (`X-Webhook-Signature` 带两个值, 逗号分隔)。
+
+## 5. 直连事件流 (现有 `GET /api/v1/events`) 的补充
+
+AIOA 客户端会直接连这个 SSE。为了浏览器能连, 也为了断线不丢:
+
+- 跨域: 允许配置放行的来源 (至少放行 AIOA 的域名), 预检返回 `Access-Control-Allow-Origin`, `Access-Control-Allow-Headers: Authorization, Last-Event-ID`; 浏览器的 `EventSource` 不能带请求头, 所以也请支持 `?access_token=` 或一次性的短期票据 (`POST /api/v1/events/ticket` 返回 60 秒内有效的 `ticket`, 连接用 `?ticket=`)。
+- 每条事件带 `id:`, 支持 `Last-Event-ID` 续传最近 5 分钟的事件。
+- 每 20 秒发一行注释 (`: ping`) 心跳, 防止中间代理断开。
+- `message_delta` 写明 `text` 是增量还是到目前为止的全文 (建议增量, 并带 `seq`)。
+
+## 6. AIOA 这边
+
+- 接收地址: `POST https://<AIOA 服务地址>/api/v1/cloud-agent/hook/{接入 id}`, 插件 `hengxin666.cloud-agent` 的 "后台提醒" 开关打开时由 AIOA 自动注册与注销。
+- 收到 `message.completed` 后往插件群发一条带推送的消息 (App 关着也能收到), 不再由服务端闹钟轮询。

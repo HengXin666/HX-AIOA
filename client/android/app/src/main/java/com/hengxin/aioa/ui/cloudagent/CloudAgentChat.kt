@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Chip
+import com.hengxin.aioa.kit.FlatSwitch
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
@@ -48,16 +49,20 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 // 一个 Agent 的对话 (对照 Web ui/cloudagent/Conversation.tsx): 当前会话或账号下的项目会话;
-// 发送后页面开着按 3 秒轮询 reply, 离开页面由服务端盯回复, 回完推到插件群 (App 关着也能收到)。
+// 页面开着用直连远端事件流 (逐字显示, 落定后重取), 直连不可用才按 3 秒经插件取 reply;
+// 离开页面的提醒是开关: 开了服务端才盯回复, 回完推到插件群 (App 关着也能收到)。
 private const val TXT_WATCHED = "已登记盯回复, 回完会推到插件群"
 private const val TXT_TIMEOUT = "等了太久, 回复好了会推到插件群"
 private const val BUBBLE_MAX = 560
 private const val TOOL_SUMMARY_LINES = 4
 
 private data class Waiting(val messageId: String, val target: CaTarget, val since: Long)
+private data class Streaming(val messageId: String, val text: String)
+private const val PREFS = "cloud-agent"
+private const val KEY_WATCH = "watch"
 
 @Composable
-internal fun CloudAgentChat(api: CloudAgentApi, gateway: String, agent: CaAgent, modifier: Modifier = Modifier, onBack: () -> Unit) {
+internal fun CloudAgentChat(api: CloudAgentApi, gateway: String, agent: CaAgent, stream: StreamState, evt: CaEvent?, modifier: Modifier = Modifier, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var projects by remember(agent.id) { mutableStateOf<List<CaProject>>(emptyList()) }
@@ -65,6 +70,9 @@ internal fun CloudAgentChat(api: CloudAgentApi, gateway: String, agent: CaAgent,
     var list by remember(agent.id) { mutableStateOf<List<CaMessage>?>(null) }
     var draft by remember(agent.id) { mutableStateOf("") }
     var wait by remember(agent.id) { mutableStateOf<Waiting?>(null) }
+    var live by remember(agent.id) { mutableStateOf<Streaming?>(null) }
+    val prefs = remember { context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE) }
+    var bg by remember { mutableStateOf(prefs.getBoolean(KEY_WATCH, false)) }
     val target = if (session == null) CaTarget(gateway, agent.id) else CaTarget(gateway, agent.id, agent.accountId, session)
     val toast = { t: String -> Toast.makeText(context, t, Toast.LENGTH_SHORT).show() }
     suspend fun load() {
@@ -73,8 +81,17 @@ internal fun CloudAgentChat(api: CloudAgentApi, gateway: String, agent: CaAgent,
 
     LaunchedEffect(agent.id) { projects = runCatching { api.projects(gateway, agent.accountId) }.getOrDefault(emptyList()) }
     LaunchedEffect(agent.id, session) { list = null; load() }
-    LaunchedEffect(wait) {
+    // 直连事件流: 本 Agent 的逐字拼进临时气泡 (远端给的可能是增量也可能是全文), 一条落定就重取, 以插件归一过的为准
+    LaunchedEffect(evt) {
+        val e = evt?.takeIf { it.agentId == agent.id } ?: return@LaunchedEffect
+        when (e) {
+            is CaEvent.Delta -> live = live?.takeIf { it.messageId == e.messageId }?.let { s -> s.copy(text = if (e.text.startsWith(s.text)) e.text else s.text + e.text) } ?: Streaming(e.messageId, e.text)
+            is CaEvent.Done -> { live = null; wait = null; load() }
+        }
+    }
+    LaunchedEffect(wait, stream) {
         val w = wait ?: return@LaunchedEffect
+        if (stream == StreamState.Live) return@LaunchedEffect
         while (wait == w) {
             delay(CA_POLL_MS)
             if (System.currentTimeMillis() - w.since > CA_WAIT_MAX_MS) { wait = null; toast(TXT_TIMEOUT); break }
@@ -92,7 +109,7 @@ internal fun CloudAgentChat(api: CloudAgentApi, gateway: String, agent: CaAgent,
         val local = CaMessage("local-${System.currentTimeMillis()}", true, body, emptyList(), System.currentTimeMillis())
         list = (list ?: emptyList()) + local
         scope.launch {
-            runCatching { api.send(target, body) }.onSuccess { r ->
+            runCatching { api.send(target, body, bg) }.onSuccess { r ->
                 if (r.watched) toast(TXT_WATCHED)
                 val t = if (r.accountId != null && r.projectId != null) target.copy(accountId = r.accountId, projectId = r.projectId) else target
                 if (r.messageId != null) wait = Waiting(r.messageId, t, System.currentTimeMillis()) else load()
@@ -110,7 +127,8 @@ internal fun CloudAgentChat(api: CloudAgentApi, gateway: String, agent: CaAgent,
             Box(Modifier.size(44.dp).clip(CircleShape).pressable(onBack), contentAlignment = Alignment.Center) { Icon("chevron-left", c.text, 24.dp) }
             Column(Modifier.weight(1f)) {
                 Text(agent.name, c.text, 16, weight = FontWeight.SemiBold)
-                Text(agent.sessionTitle?.let { "当前会话: $it" } ?: agent.status.orEmpty(), c.textSecondary, 12)
+                val tag = when (stream) { StreamState.Live -> "实时"; StreamState.Connecting -> "连接中"; StreamState.Off -> "轮询" }
+                Text(tag + " · " + (agent.sessionTitle?.let { "当前会话: $it" } ?: agent.status.orEmpty()), c.textSecondary, 12)
             }
         }
         if (projects.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -118,15 +136,15 @@ internal fun CloudAgentChat(api: CloudAgentApi, gateway: String, agent: CaAgent,
             projects.forEach { p -> Chip(p.title, session == p.id) { session = p.id; wait = null } }
         }
         val state = rememberLazyListState()
-        val rows = list
-        LaunchedEffect(rows?.size, wait) { if (!rows.isNullOrEmpty()) state.animateScrollToItem(rows.size - 1 + if (wait != null) 1 else 0) }
+        val rows = list?.let { l -> live?.let { s -> l.filter { it.id != s.messageId } + CaMessage(s.messageId, false, s.text, emptyList(), System.currentTimeMillis()) } ?: l }
+        LaunchedEffect(rows?.size, wait, live?.text?.length) { if (!rows.isNullOrEmpty()) state.scrollToItem(rows.size - 1 + if (wait != null && live == null) 1 else 0) }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 rows == null -> Text("加载中", c.textSecondary, 13, Modifier.align(Alignment.Center))
                 rows.isEmpty() && wait == null -> Text("这个会话还没有消息", c.textSecondary, 13, Modifier.align(Alignment.Center))
                 else -> LazyColumn(Modifier.fillMaxSize(), state, contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(rows, key = { it.id }) { Bubble(it) }
-                    if (wait != null) item { Text("等回复中", c.textSecondary, 12) }
+                    if (wait != null && live == null) item { Text("等回复中", c.textSecondary, 12) }
                 }
             }
         }
@@ -135,6 +153,8 @@ internal fun CloudAgentChat(api: CloudAgentApi, gateway: String, agent: CaAgent,
             Row(verticalAlignment = Alignment.CenterVertically) {
                 HxoaLinkButton(agent.name) { p -> draft = if (draft.isBlank()) p else "$draft\n\n$p" }
                 Box(Modifier.weight(1f))
+                Text("后台提醒", c.textSecondary, 12)
+                FlatSwitch(bg) { v -> bg = v; prefs.edit().putBoolean(KEY_WATCH, v).apply() }
                 if (wait != null) HxButton("不等了", { wait = null }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm)
                 HxButton("发送", ::send, size = HxButtonSize.Sm, icon = "send", enabled = draft.isNotBlank() && wait == null)
             }

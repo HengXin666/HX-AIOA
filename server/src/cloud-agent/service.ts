@@ -1,5 +1,6 @@
 import {
   CLOUD_AGENT_CODE,
+  CLOUD_AGENT_EVENTS,
   CLOUD_AGENT_HEALTH_MS,
   CLOUD_AGENT_MAX_GATEWAYS,
   CLOUD_AGENT_MAX_MESSAGE_LIMIT,
@@ -7,6 +8,7 @@ import {
   CLOUD_AGENT_TIMEOUT_MS,
   type CloudAgent,
   type CloudAgentAgentPatch,
+  type CloudAgentDirect,
   type CloudAgentGateway,
   type CloudAgentGatewayInput,
   type CloudAgentGroup,
@@ -116,6 +118,12 @@ export class CloudAgentService {
   private async call(id: string, method: string, path: string, body?: unknown, ms?: number): Promise<Obj> {
     const row = this.row(id);
     return this.callWith(row.base, await unseal(this.secret, row.token), method, path, body, ms);
+  }
+
+  /** 客户端直连远端事件流用 (#187): 只给主人, 客户端只放内存不落盘。 */
+  async direct(id: string): Promise<CloudAgentDirect> {
+    const row = this.row(id);
+    return { base: row.base, events: row.base + CLOUD_AGENT_EVENTS, token: await unseal(this.secret, row.token) };
   }
 
   async health(id: string): Promise<{ ok: true; version?: string }> {

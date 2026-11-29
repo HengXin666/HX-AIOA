@@ -7,10 +7,10 @@ import { when } from "./util";
 
 const TOOL_STATUS: Record<"running" | "done" | "error", ToolStatus> = { running: "running", done: "success", error: "error" };
 
-function Block({ b, id }: { b: CloudMessageBlock; id: string }) {
+function Block({ b, id, streaming }: { b: CloudMessageBlock; id: string; streaming?: boolean }) {
   switch (b.type) {
     case "markdown":
-      return <Markdown>{b.text}</Markdown>;
+      return <Markdown streaming={streaming}>{b.text}</Markdown>;
     case "tool":
       return <ToolCall call={{ id, name: b.name, status: TOOL_STATUS[b.status], ...(b.summary ? { output: b.summary } : {}) }} />;
     case "status":
@@ -24,7 +24,7 @@ function Block({ b, id }: { b: CloudMessageBlock; id: string }) {
   }
 }
 
-function Bubble({ m }: { m: CloudMessage }) {
+function Bubble({ m, streaming }: { m: CloudMessage; streaming?: boolean }) {
   const mine = m.role === "user";
   const blocks: CloudMessageBlock[] = m.blocks.length ? m.blocks : [{ type: "markdown", text: m.text }];
   return (
@@ -34,21 +34,22 @@ function Bubble({ m }: { m: CloudMessage }) {
           mine ? "bg-primary text-primary-foreground" : "bg-card text-card-foreground"
         }`}
       >
-        {mine ? <span className="whitespace-pre-wrap break-words">{m.text}</span> : blocks.map((b, i) => <Block key={i} b={b} id={`${m.id}.${i}`} />)}
+        {mine ? <span className="whitespace-pre-wrap break-words">{m.text}</span> : blocks.map((b, i) => <Block key={i} b={b} id={`${m.id}.${i}`} streaming={streaming} />)}
       </div>
       <span className="px-1 text-[11px] text-muted-foreground">{when(m.createdAt)}</span>
     </div>
   );
 }
 
-// 消息列表: 用户气泡只显示原文, Agent 按块渲染 (markdown, 工具卡, 状态, 错误); 新消息到了滚到底
-export function Messages({ list, waiting }: { list: CloudMessage[]; waiting: boolean }) {
+// 消息列表: 用户气泡只显示原文, Agent 按块渲染 (markdown, 工具卡, 状态, 错误); streaming 是直连事件流正在逐字的那条; 新消息到了滚到底
+export function Messages({ list, waiting, streaming }: { list: CloudMessage[]; waiting: boolean; streaming?: string }) {
   const end = useRef<HTMLDivElement>(null);
-  useEffect(() => end.current?.scrollIntoView({ block: "end" }), [list.length, waiting]);
+  const tail = list[list.length - 1]?.text.length ?? 0;
+  useEffect(() => end.current?.scrollIntoView({ block: "end" }), [list.length, waiting, tail]);
   return (
     <div className="flex flex-col gap-3 p-4">
       {list.map((m) => (
-        <Bubble key={m.id} m={m} />
+        <Bubble key={m.id} m={m} streaming={m.id === streaming} />
       ))}
       {waiting && <WorkingIndicator />}
       <div ref={end} />

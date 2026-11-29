@@ -20,6 +20,7 @@
 
 | 文档 | 内容 |
 |---|---|
+| [cloud-agent-webhook.md](features/cloud-agent-webhook.md) | 提给云 Agent 服务的接口需求: 回复完成回调 (Webhook), 直连事件流的跨域, 续传与心跳 |
 | [mail.md](features/mail.md) | 邮件聚合: CF 邮件路由 / HX-Email / 通用推送, 分类, 搜索, 正文存储 |
 | [translate.md](features/translate.md) | 翻译: 微软 F0, 分段, 缓存, 每月自动停止 |
 | [gh.md](features/gh.md) | GitHub 授权插件: 服务端保管令牌, 仓库范围, Agent 代办 issue, 待办与 issue 同步, 外部接入 (MCP) |

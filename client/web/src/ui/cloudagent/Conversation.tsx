@@ -1,4 +1,7 @@
-import { CLOUD_AGENT_POLL_MS, CLOUD_AGENT_WATCH_MAX_MS, type CloudAgent, type CloudAgentProject, type CloudMessage } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_POLL_MS, CLOUD_AGENT_WATCH_MAX_MS, type CloudAgent, type CloudAgentProject, type CloudAgentStreamEvent, type CloudMessage } from "@hx-aioa/protocol";
+import { Badge } from "@hx/ui/ui/badge";
+import { Label } from "@hx/ui/ui/label";
+import { Switch } from "@hx/ui/ui/switch";
 import { PromptInput } from "@hx/ui/agent";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
 import { useEffect, useState } from "react";
@@ -6,21 +9,30 @@ import { toast } from "sonner";
 import { useVisible } from "../../app/hooks";
 import * as ca from "../../core/cloud-agent";
 import { EmptyState, PageHeader } from "../kit/Panes";
-import { CA_CURRENT, CA_HISTORY, TXT_CA_TIMEOUT, TXT_CA_WAITING, TXT_CA_WATCHED } from "./constants";
+import { CA_CURRENT, CA_HISTORY, STORAGE_CA_WATCH, TXT_CA_TIMEOUT, TXT_CA_WAITING, TXT_CA_WATCHED } from "./constants";
 import { HxoaLink } from "./HxoaLink";
 import { Messages } from "./Messages";
+import type { StreamState } from "./stream";
 import { err } from "./util";
 
 type Waiting = { messageId: string; target: ca.CloudTarget; since: number };
+type Streaming = { messageId: string; text: string };
 
-// 一个 Agent 的对话: 当前会话或账号下的项目会话; 发送后页面开着就按 3 秒轮询 reply, 关了由服务端盯回复推到插件群
-export function Conversation({ gateway, agent, back }: { gateway: string; agent: CloudAgent; back?: () => void }) {
+// 一个 Agent 的对话: 当前会话或账号下的项目会话。页面开着时用直连远端事件流 (逐字显示, 落定后重取);
+// 直连不可用才按 3 秒经插件取 reply。离开页面的提醒是开关: 开了服务端才盯回复, 回完推到插件群
+export function Conversation({ gateway, agent, back, stream, evt }: { gateway: string; agent: CloudAgent; back?: () => void; stream: StreamState; evt: CloudAgentStreamEvent | null }) {
   const visible = useVisible();
   const [projects, setProjects] = useState<CloudAgentProject[]>([]);
   const [session, setSession] = useState(CA_CURRENT);
   const [list, setList] = useState<CloudMessage[] | null>(null);
   const [draft, setDraft] = useState("");
   const [wait, setWait] = useState<Waiting | null>(null);
+  const [live, setLive] = useState<Streaming | null>(null);
+  const [bg, setBg] = useState(() => localStorage.getItem(STORAGE_CA_WATCH) === "1");
+  const toggleBg = (v: boolean) => {
+    setBg(v);
+    localStorage.setItem(STORAGE_CA_WATCH, v ? "1" : "0");
+  };
   const target: ca.CloudTarget =
     session === CA_CURRENT ? { gateway, agentId: agent.id } : { gateway, agentId: agent.id, accountId: agent.accountId, projectId: session };
   const key = `${gateway}|${agent.id}|${session}`;
@@ -30,6 +42,7 @@ export function Conversation({ gateway, agent, back }: { gateway: string; agent:
     setSession(CA_CURRENT);
     setProjects([]);
     setWait(null);
+    setLive(null);
     void ca.caProjects(gateway, agent.accountId).then(setProjects, () => setProjects([]));
   }, [gateway, agent.id, agent.accountId]);
   useEffect(() => {
@@ -37,8 +50,19 @@ export function Conversation({ gateway, agent, back }: { gateway: string; agent:
     void load();
   }, [key]);
 
+  // 直连事件流: 本 Agent 的逐字拼进临时气泡 (远端给的可能是增量也可能是全文), 一条落定就重取, 以插件归一过的为准
   useEffect(() => {
-    if (!wait || !visible) return;
+    if (!evt || evt.agentId !== agent.id) return;
+    if (evt.type === "delta") setLive((s) => (s?.messageId === evt.messageId ? { messageId: s.messageId, text: evt.text.startsWith(s.text) ? evt.text : s.text + evt.text } : { messageId: evt.messageId, text: evt.text }));
+    if (evt.type === "message") {
+      setLive(null);
+      setWait(null);
+      void load();
+    }
+  }, [evt]);
+
+  useEffect(() => {
+    if (!wait || !visible || stream === "live") return;
     let alive = true;
     const tick = async () => {
       if (Date.now() - wait.since > CLOUD_AGENT_WATCH_MAX_MS) {
@@ -63,7 +87,7 @@ export function Conversation({ gateway, agent, back }: { gateway: string; agent:
       alive = false;
       clearInterval(t);
     };
-  }, [wait, visible]);
+  }, [wait, visible, stream]);
 
   const send = async (text: string) => {
     const body = text.trim();
@@ -72,7 +96,7 @@ export function Conversation({ gateway, agent, back }: { gateway: string; agent:
     const local: CloudMessage = { id: `local-${Date.now()}`, role: "user", text: body, blocks: [], createdAt: Date.now() };
     setList((l) => [...(l ?? []), local]);
     try {
-      const r = await ca.caSend(target, body);
+      const r = await ca.caSend(target, body, bg);
       if (r.watch) toast.success(TXT_CA_WATCHED);
       if (r.messageId) {
         const t: ca.CloudTarget = { ...target, ...(r.accountId && r.projectId ? { accountId: r.accountId, projectId: r.projectId } : {}) };
@@ -90,7 +114,14 @@ export function Conversation({ gateway, agent, back }: { gateway: string; agent:
       <PageHeader
         back={back}
         title={agent.name}
-        sub={agent.sessionTitle ? `当前会话: ${agent.sessionTitle}` : agent.status}
+        sub={
+          <span className="flex items-center gap-2">
+            <Badge variant="outline" dot={stream === "live" ? "success" : "muted"} live={stream === "live"}>
+              {stream === "live" ? "实时" : stream === "connecting" ? "连接中" : "轮询"}
+            </Badge>
+            {agent.sessionTitle ? `当前会话: ${agent.sessionTitle}` : agent.status}
+          </span>
+        }
         actions={
           projects.length > 0 && (
             <Select value={session} onValueChange={setSession}>
@@ -110,7 +141,7 @@ export function Conversation({ gateway, agent, back }: { gateway: string; agent:
         }
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {list === null ? <EmptyState>加载中</EmptyState> : list.length === 0 && !wait ? <EmptyState>这个会话还没有消息</EmptyState> : <Messages list={list} waiting={Boolean(wait)} />}
+        {list === null ? <EmptyState>加载中</EmptyState> : list.length === 0 && !wait ? <EmptyState>这个会话还没有消息</EmptyState> : <Messages list={live ? [...list.filter((m) => m.id !== live.messageId), { id: live.messageId, role: "assistant", text: live.text, blocks: [], createdAt: Date.now() }] : list} waiting={Boolean(wait) && !live} streaming={live?.messageId} />}
       </div>
       <div className="border-t border-border p-3">
         <PromptInput
@@ -122,7 +153,15 @@ export function Conversation({ gateway, agent, back }: { gateway: string; agent:
           busyPlaceholder={TXT_CA_WAITING}
           attachments={false}
           placeholder={`发给 ${agent.name}`}
-          toolbar={<HxoaLink agent={agent.name} onPrompt={(p) => setDraft((d) => (d ? `${d}\n\n${p}` : p))} />}
+          toolbar={
+            <>
+              <HxoaLink agent={agent.name} onPrompt={(p) => setDraft((d) => (d ? `${d}\n\n${p}` : p))} />
+              <Label className="flex items-center gap-1.5 px-1 text-xs text-muted-foreground" title="离开页面后回复好了推到插件群">
+                <Switch size="sm" checked={bg} onCheckedChange={toggleBg} />
+                后台提醒
+              </Label>
+            </>
+          }
         />
       </div>
     </div>

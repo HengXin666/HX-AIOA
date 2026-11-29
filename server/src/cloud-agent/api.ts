@@ -4,6 +4,7 @@ import {
   CLOUD_AGENT_PLUGIN,
   PATH_CLOUD_AGENT_AGENT,
   PATH_CLOUD_AGENT_AGENTS,
+  PATH_CLOUD_AGENT_DIRECT,
   PATH_CLOUD_AGENT_GATEWAY,
   PATH_CLOUD_AGENT_GATEWAYS,
   PATH_CLOUD_AGENT_GROUP,
@@ -72,10 +73,10 @@ async function body<T>(c: ReqCtx, parse: (raw: unknown) => T | string): Promise<
 }
 const limitOf = (c: ReqCtx) => clampInt(c.url.searchParams.get("limit"), CLOUD_AGENT_MESSAGE_LIMIT, CLOUD_AGENT_MAX_MESSAGE_LIMIT) || CLOUD_AGENT_MESSAGE_LIMIT;
 
-// 发送后登记盯回复 (默认登记, ?watch=0 不盯; 远端没给 messageId 就没法盯)
+// 后台提醒是主人的开关 (#187): 只有 ?watch=1 才登记盯回复; 页面开着时客户端直连远端事件流, 不靠 Hub
 async function watched<T extends { messageId?: string; accountId?: string; projectId?: string }>(c: ReqCtx, ctx: PluginContext, sent: T, w: { gateway: string; agentId: string; text: string }): Promise<T & { watch?: string }> {
   const svc = svcOf(c.core);
-  if (c.url.searchParams.get(QUERY_CLOUD_AGENT_WATCH) === "0" || !sent.messageId || !svc.watches) return sent;
+  if (c.url.searchParams.get(QUERY_CLOUD_AGENT_WATCH) !== "1" || !sent.messageId || !svc.watches) return sent;
   const agentName = await svc.agent(w.gateway, w.agentId).then((a) => a.name).catch(() => undefined);
   const id = await watch(svc.watches, ctx, { ...w, messageId: sent.messageId, ...(sent.accountId && sent.projectId ? { accountId: sent.accountId, projectId: sent.projectId } : {}), ...(agentName ? { agentName } : {}) });
   return id ? { ...sent, watch: id } : sent;
@@ -97,6 +98,7 @@ export const cloudAgentRoutes = (ctx: PluginContext): Route[] => [
   }),
   r(DELETE, PATH_CLOUD_AGENT_GATEWAY, (c) => json({ ok: svcOf(c.core).remove(gw(c)) })),
   r(GET, PATH_CLOUD_AGENT_HEALTH, async (c) => json(await svcOf(c.core).health(gw(c)))),
+  r(GET, PATH_CLOUD_AGENT_DIRECT, async (c) => json(await svcOf(c.core).direct(gw(c)))),
   r(GET, PATH_CLOUD_AGENT_WORKSPACE, async (c) => json(await svcOf(c.core).workspace(gw(c)))),
   r(PATCH, PATH_CLOUD_AGENT_WORKSPACE, async (c) => {
     const id = gw(c);

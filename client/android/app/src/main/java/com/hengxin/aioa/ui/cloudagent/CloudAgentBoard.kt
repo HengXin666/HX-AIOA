@@ -75,6 +75,7 @@ fun CloudAgentBoard(modifier: Modifier = Modifier) {
     var manage by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var tick by remember { mutableStateOf(0) }
+    var evt by remember { mutableStateOf<CaEvent?>(null) }
 
     suspend fun loadGws() {
         runCatching { api.gateways() }.onSuccess { l ->
@@ -89,6 +90,11 @@ fun CloudAgentBoard(modifier: Modifier = Modifier) {
     }
     suspend fun loadQuota() {
         if (gw.isNotEmpty()) quota = runCatching { api.quota(gw) }.getOrNull() ?: emptyList()
+    }
+
+    val stream = rememberCloudStream(api, gw) { e ->
+        evt = e
+        if (e is CaEvent.Done) scope.launch { loadWs() }
     }
 
     LaunchedEffect(Unit) { loadGws() }
@@ -109,7 +115,7 @@ fun CloudAgentBoard(modifier: Modifier = Modifier) {
     val c = Aioa.colors
     val agent = ws?.agents?.firstOrNull { it.id == agentId }
     BackHandler(enabled = agent != null) { agentId = null }
-    if (agent != null) return CloudAgentChat(api, gw, agent, modifier) { agentId = null }
+    if (agent != null) return CloudAgentChat(api, gw, agent, stream, evt, modifier) { agentId = null }
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when {
