@@ -1,4 +1,11 @@
 import {
+  PATH_CLOUD_AGENT_ACCOUNT,
+  PATH_CLOUD_AGENT_ACCOUNT_PROJECTS,
+  PATH_CLOUD_AGENT_ACCOUNT_PROXY,
+  PATH_CLOUD_AGENT_ACCOUNT_PROXY_ROTATE,
+  PATH_CLOUD_AGENT_ACCOUNT_QUOTA,
+  PATH_CLOUD_AGENT_ACCOUNTS,
+  PATH_CLOUD_AGENT_RUNS,
   CLOUD_AGENT_MESSAGE_LIMIT,
   CLOUD_AGENT_MAX_MESSAGE_LIMIT,
   CLOUD_AGENT_PLUGIN,
@@ -35,6 +42,7 @@ import { CODE_BAD_REQUEST, DELETE, GET, PATCH, POST } from "../constants";
 import { type Core, type Handler, OWNER, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, clampInt, json, pathParam, readJson } from "../http";
 import type { PluginContext } from "../plugins/sdk/types";
+import { accountProxy, accountQuota, createProject, listAccounts, patchAccount, rotateProxy } from "./account-ops";
 import type { CloudAgentService, MessageScope } from "./service";
 
 /** 插件服务实例; 启用门控由宿主统一做 (scope owner, 只看主人的启用)。 */
@@ -43,6 +51,7 @@ const svcOf = (core: Core): CloudAgentService => core.l2a.get(CLOUD_AGENT_PLUGIN
 const r = (method: string, path: string, h: Handler) => route(method, path, OWNER, h);
 const bad = (text: string) => new ApiFail(400, CODE_BAD_REQUEST, text);
 const OK = { ok: true };
+const TITLE_MAX = 80;
 
 /** 路径里的接入 id 与远端 id 都先校验 (编码与字符集), 不合法 400, 不打远端。 */
 function gw(c: ReqCtx): string {
@@ -92,8 +101,44 @@ export const cloudAgentRoutes = (_ctx: PluginContext): Route[] => [
     if (!isCloudAgentRef(id)) throw bad("watchId 不合法");
     return json({ ok: true });
   }),
-  r(GET, PATH_CLOUD_AGENT_GATEWAYS, async (c) => json({ gateways: await svcOf(c.core).list(c.url.searchParams.get("health") === "1") })),
-  r(POST, PATH_CLOUD_AGENT_GATEWAYS, async (c) => json(await svcOf(c.core).add(await body(c, parseCloudAgentGateway)))),
+  // 后台提醒常开 (#187): 列表时把还没注册回调的接入补注册一次
+  r(GET, PATH_CLOUD_AGENT_GATEWAYS, async (c) => {
+    const svc = svcOf(c.core);
+    await svc.ensureNotify(baseOf(c.url));
+    return json({ gateways: await svc.list(c.url.searchParams.get("health") === "1") });
+  }),
+  r(POST, PATH_CLOUD_AGENT_GATEWAYS, async (c) => {
+    const svc = svcOf(c.core);
+    const added = await svc.add(await body(c, parseCloudAgentGateway));
+    await svc.ensureNotify(baseOf(c.url));
+    return json({ ...added, notify: svc.notifyState(added.id) });
+  }),
+  r(GET, PATH_CLOUD_AGENT_RUNS, (c) => json({ runs: svcOf(c.core).runs(gw(c)) })),
+  r(GET, PATH_CLOUD_AGENT_ACCOUNTS, async (c) => json(await listAccounts(svcOf(c.core), gw(c)))),
+  r(PATCH, PATH_CLOUD_AGENT_ACCOUNT, async (c) => {
+    const id = gw(c);
+    const accountId = ref(c, 1, "accountId");
+    return json(await patchAccount(svcOf(c.core), id, accountId, await body(c, parseCloudAgentAgentPatch)));
+  }),
+  r(GET, PATH_CLOUD_AGENT_ACCOUNT_QUOTA, async (c) => {
+    const id = gw(c);
+    return json(await accountQuota(svcOf(c.core), id, ref(c, 1, "accountId")));
+  }),
+  r(GET, PATH_CLOUD_AGENT_ACCOUNT_PROXY, async (c) => {
+    const id = gw(c);
+    return json({ proxy: await accountProxy(svcOf(c.core), id, ref(c, 1, "accountId")) });
+  }),
+  r(POST, PATH_CLOUD_AGENT_ACCOUNT_PROXY_ROTATE, async (c) => {
+    const id = gw(c);
+    return json(await rotateProxy(svcOf(c.core), id, ref(c, 1, "accountId")));
+  }),
+  r(POST, PATH_CLOUD_AGENT_ACCOUNT_PROJECTS, async (c) => {
+    const id = gw(c);
+    const accountId = ref(c, 1, "accountId");
+    const raw = ((await readJson(c.req)) ?? {}) as { title?: unknown };
+    const title = typeof raw.title === "string" ? raw.title.trim().slice(0, TITLE_MAX) : "";
+    return json(await createProject(svcOf(c.core), id, accountId, title || undefined));
+  }),
   r(PATCH, PATH_CLOUD_AGENT_GATEWAY, async (c) => {
     const id = gw(c);
     svcOf(c.core).rename(id, (await body(c, parseCloudAgentRename)).name);

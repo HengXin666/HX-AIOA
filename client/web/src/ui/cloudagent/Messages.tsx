@@ -45,7 +45,10 @@ function Bubble({ m, streaming }: { m: CloudMessage; streaming?: boolean }) {
 export function Messages({ list, waiting, streaming }: { list: CloudMessage[]; waiting: boolean; streaming?: string }) {
   const end = useRef<HTMLDivElement>(null);
   const tail = list[list.length - 1]?.text.length ?? 0;
-  useEffect(() => end.current?.scrollIntoView({ block: "end" }), [list.length, waiting, tail]);
+  // 新版 Chromium 的 scrollIntoView 会返回 Promise, 不能当 effect 的返回值 (React 会把它当清理函数调用)
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: "end" });
+  }, [list.length, waiting, tail]);
   return (
     <div className="flex flex-col gap-3 p-4">
       {list.map((m) => (

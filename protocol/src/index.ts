@@ -32,6 +32,7 @@ export * from "./v1/plugin-api";
 export * from "./v1/plugin-todo";
 export * from "./v1/plugin-hxoa";
 export * from "./v1/plugin-cloud-agent";
+export * from "./v1/plugin-cloud-agent-account";
 export * from "./v1/plugin-l2a";
 export * from "./v1/plugin-market";
 export * from "./v1/semver";

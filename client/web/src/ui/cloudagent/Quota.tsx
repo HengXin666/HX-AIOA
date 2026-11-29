@@ -1,42 +1,63 @@
-import type { CloudQuotaMeter, CloudQuotaReport } from "@hx-aioa/protocol";
+import type { CloudAccountQuota, CloudQuotaMeter } from "@hx-aioa/protocol";
+import { Badge } from "@hx/ui/ui/badge";
 import { Progress } from "@hx/ui/ui/progress";
+import { CA_QUOTA_CRIT, CA_QUOTA_WARN, PERCENT_MAX } from "./constants";
 import { short, when } from "./util";
 
-const WARN = 70;
-const CRIT = 90;
-const PERCENT_MAX = 100;
+const usedOf = (m: CloudQuotaMeter) => Math.min(PERCENT_MAX, Math.max(0, m.percent ?? (m.limit > 0 ? (m.used / m.limit) * PERCENT_MAX : 0)));
+const toneOf = (left: number) => (left <= CA_QUOTA_CRIT ? "destructive" : left <= CA_QUOTA_WARN ? "warning" : "default");
 
-const percentOf = (m: CloudQuotaMeter) => m.percent ?? (m.limit > 0 ? (m.used / m.limit) * PERCENT_MAX : 0);
-const toneOf = (p: number) => (p >= CRIT ? "destructive" : p >= WARN ? "warning" : "default");
+/** 一个账号最紧的那项还剩多少 (%); 没有额度数据时 undefined。 */
+export function remainingOf(q?: CloudAccountQuota | null): number | undefined {
+  if (!q || q.error || !q.meters.length) return undefined;
+  return Math.round(Math.min(...q.meters.map((m) => PERCENT_MAX - usedOf(m))));
+}
+
+/** 最近的重置时间 */
+export function resetOf(q?: CloudAccountQuota | null): number | undefined {
+  const list = (q?.meters ?? []).map((m) => m.resetAt).filter((t): t is number => Boolean(t));
+  return list.length ? Math.min(...list) : undefined;
+}
+
+// 侧栏与对话头上的小徽标: 剩余百分比, 低了变色
+export function QuotaBadge({ q }: { q?: CloudAccountQuota | null }) {
+  const left = remainingOf(q);
+  if (q?.error) return <Badge variant="outline" dot="destructive">额度出错</Badge>;
+  if (left === undefined) return null;
+  const tone = left <= CA_QUOTA_CRIT ? "destructive" : left <= CA_QUOTA_WARN ? "warning" : "success";
+  return (
+    <Badge variant="outline" dot={tone} title={resetOf(q) ? `${when(resetOf(q))} 重置` : undefined}>
+      剩 {left}%
+    </Badge>
+  );
+}
 
 function Meter({ m }: { m: CloudQuotaMeter }) {
-  const p = Math.min(PERCENT_MAX, Math.max(0, percentOf(m)));
+  const used = usedOf(m);
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-baseline gap-2 text-xs">
         <span className="min-w-0 flex-1 truncate text-foreground">{m.label}</span>
         <span className="shrink-0 tabular-nums text-muted-foreground">
-          {m.unit === "percent" ? `${Math.round(p)}%` : `${short(m.used)} / ${short(m.limit)} · ${Math.round(p)}%`}
+          {m.unit === "percent" ? `已用 ${Math.round(used)}%` : `${short(m.used)} / ${short(m.limit)} · 已用 ${Math.round(used)}%`}
         </span>
       </div>
-      <Progress value={p} size="sm" tone={toneOf(p)} aria-label={m.label} />
+      <Progress value={used} size="sm" tone={toneOf(PERCENT_MAX - used)} aria-label={m.label} />
       {m.resetAt ? <span className="text-[11px] text-muted-foreground">{when(m.resetAt)} 重置</span> : null}
     </div>
   );
 }
 
-// 额度总览: 每个账号一组额度条; 单个账号失败只显示它的原因
-export function Quota({ report }: { report: CloudQuotaReport | null | undefined }) {
-  if (report === undefined) return <p className="text-xs text-muted-foreground">加载中</p>;
-  if (report === null) return <p className="text-xs text-muted-foreground">额度暂时取不到</p>;
-  if (!report.accounts.length) return <p className="text-xs text-muted-foreground">远端没有给出额度</p>;
+// 单个账号的套餐与额度; undefined 加载中, null 取不到
+export function AccountQuota({ q }: { q: CloudAccountQuota | null | undefined }) {
+  if (q === undefined) return <p className="text-xs text-muted-foreground">加载中</p>;
+  if (q === null) return <p className="text-xs text-muted-foreground">额度暂时取不到</p>;
+  if (q.error) return <p className="text-xs text-destructive">{q.error}</p>;
+  if (!q.meters.length) return <p className="text-xs text-muted-foreground">云端没有给出额度</p>;
   return (
     <div className="flex flex-col gap-3">
-      {report.accounts.map((a, i) => (
-        <div key={a.accountId || i} className="flex flex-col gap-2">
-          <span className="truncate text-xs font-medium text-muted-foreground">{a.name || a.accountId || "账号"}</span>
-          {a.error ? <span className="text-xs text-destructive">{a.error}</span> : a.meters.map((m) => <Meter key={m.id} m={m} />)}
-        </div>
+      {q.meters.map((m) => (
+        <Meter key={`${m.id}.${m.label}`} m={m} />
       ))}
     </div>
   );

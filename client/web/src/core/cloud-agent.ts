@@ -1,4 +1,20 @@
 import {
+  PATH_CLOUD_AGENT_ACCOUNT,
+  PATH_CLOUD_AGENT_ACCOUNT_PROJECTS,
+  PATH_CLOUD_AGENT_ACCOUNT_PROXY,
+  PATH_CLOUD_AGENT_ACCOUNT_PROXY_ROTATE,
+  PATH_CLOUD_AGENT_ACCOUNT_QUOTA,
+  PATH_CLOUD_AGENT_ACCOUNTS,
+  PATH_CLOUD_AGENT_GROUP,
+  PATH_CLOUD_AGENT_GROUPS,
+  PATH_CLOUD_AGENT_RUNS,
+  type CloudAccount,
+  type CloudAccountList,
+  type CloudAccountQuota,
+  type CloudAgentGroup,
+  type CloudProxy,
+  type CloudProxyRotated,
+  type CloudRun,
   PATH_CLOUD_AGENT_AGENT,
   PATH_CLOUD_AGENT_DIRECT,
   PATH_CLOUD_AGENT_GATEWAY,
@@ -77,3 +93,18 @@ export const caReply = (t: CloudTarget, messageId: string) =>
   api<CloudAgentReply>(fill(PATH_CLOUD_AGENT_REPLY, t.gateway, t.agentId) + query({ messageId, accountId: t.accountId, projectId: t.projectId }));
 export const caWatches = async (): Promise<CloudAgentWatch[]> => (await api<{ watches: CloudAgentWatch[] }>(PATH_CLOUD_AGENT_WATCHES)).watches ?? [];
 export const caDropWatch = (watchId: string) => api(fill(PATH_CLOUD_AGENT_WATCH, watchId), json("DELETE"));
+
+// 按账号 (#187): 名称与分组写回云端; 账号只有查额度与换 IP 两种操作
+export type ChatTarget = { gateway: string; accountId: string; projectId: string };
+export const caAccounts = (id: string) => api<CloudAccountList>(fill(PATH_CLOUD_AGENT_ACCOUNTS, id));
+export const caPatchAccount = (id: string, accountId: string, p: CloudAgentAgentPatch) => api<CloudAccount>(fill(PATH_CLOUD_AGENT_ACCOUNT, id, accountId), json("PATCH", p));
+export const caAccountQuota = (id: string, accountId: string) => api<CloudAccountQuota>(fill(PATH_CLOUD_AGENT_ACCOUNT_QUOTA, id, accountId));
+export const caProxy = async (id: string, accountId: string): Promise<CloudProxy> => (await api<{ proxy: CloudProxy }>(fill(PATH_CLOUD_AGENT_ACCOUNT_PROXY, id, accountId))).proxy;
+export const caRotateProxy = (id: string, accountId: string) => api<CloudProxyRotated>(fill(PATH_CLOUD_AGENT_ACCOUNT_PROXY_ROTATE, id, accountId), json("POST", {}));
+export const caNewProject = (id: string, accountId: string, title?: string) => api<CloudAgentProject>(fill(PATH_CLOUD_AGENT_ACCOUNT_PROJECTS, id, accountId), json("POST", title ? { title } : {}));
+export const caRuns = async (id: string): Promise<CloudRun[]> => (await api<{ runs: CloudRun[] }>(fill(PATH_CLOUD_AGENT_RUNS, id))).runs ?? [];
+export const caAddGroup = (id: string, name: string) => api<CloudAgentGroup>(fill(PATH_CLOUD_AGENT_GROUPS, id), json("POST", { name }));
+export const caRenameGroup = (id: string, groupId: string, name: string) => api(fill(PATH_CLOUD_AGENT_GROUP, id, groupId), json("PATCH", { name }));
+export const caDropGroup = (id: string, groupId: string) => api(fill(PATH_CLOUD_AGENT_GROUP, id, groupId), json("DELETE"));
+export const caChatMessages = (t: ChatTarget, limit?: number) => caMessages({ gateway: t.gateway, agentId: "", accountId: t.accountId, projectId: t.projectId }, limit);
+export const caChatSend = (t: ChatTarget, text: string) => caSend({ gateway: t.gateway, agentId: "", accountId: t.accountId, projectId: t.projectId }, text);

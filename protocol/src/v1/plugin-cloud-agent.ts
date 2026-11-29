@@ -141,8 +141,8 @@ export type CloudAgentDirect = { base: string; events: string; token: string };
 
 // 远端事件流里客户端用到的几种: 逐字 (delta), 一条消息落定 (message), 输入中 (typing); 其余忽略。只当信号, 数据仍经插件接口取 (归一过的)
 export type CloudAgentStreamEvent =
-  | { type: "delta"; agentId: string; messageId: string; text: string }
-  | { type: "message"; agentId: string; messageId: string }
+  | { type: "delta"; agentId: string; messageId: string; text: string; accountId?: string }
+  | { type: "message"; agentId: string; messageId: string; accountId?: string; role?: "user" | "assistant" }
   | { type: "typing"; agentId: string; active: boolean };
 
 /** 解析远端 SSE 的一条 data; 不认识的返回 null。 */
@@ -157,8 +157,10 @@ export function parseCloudAgentStreamEvent(data: string): CloudAgentStreamEvent 
   const msg = isObj(e.message) ? e.message : {};
   const agentId = text(e.botId) || text(msg.botId);
   if (!agentId) return null;
-  if (e.type === "message_delta") return text(e.messageId) ? { type: "delta", agentId, messageId: text(e.messageId), text: typeof e.text === "string" ? e.text : "" } : null;
-  if (e.type === "message") return { type: "message", agentId, messageId: text(msg.id) };
+  const accountId = text(e.accountId) || text(msg.accountId);
+  const acc = accountId ? { accountId } : {};
+  if (e.type === "message_delta") return text(e.messageId) ? { type: "delta", agentId, messageId: text(e.messageId), text: typeof e.text === "string" ? e.text : "", ...acc } : null;
+  if (e.type === "message") return { type: "message", agentId, messageId: text(msg.id), ...acc, ...(msg.role === "user" || msg.role === "assistant" ? { role: msg.role } : {}) };
   if (e.type === "typing") return { type: "typing", agentId, active: e.isTyping === true };
   return null;
 }
