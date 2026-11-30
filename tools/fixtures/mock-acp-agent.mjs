@@ -1,6 +1,12 @@
 // 假的 ACP Agent (stdio JSON-RPC), 给 tools/e2e-agent-gui.mjs 用
 // prompt 时依次发: 思考, 消息, 计划, tool_call(execute) + request_permission, tool_call_update, usage_update, 最后回 stopReason + usage
 // 环境变量 MOCK_ACP_TERMINAL=1 时额外通过 terminal/create 跑一次命令; prompt 文本含 "写文件" 时调用 fs/write_text_file
+// 运行时 e2e (tools/e2e-agent-runtime.mjs) 用的 prompt 文本标记:
+//   "不理停止": 审批答完后再也不回 prompt (模拟不响应 session/cancel 的 Agent)
+//   "延迟回包": 最后的 prompt 回包晚 DELAY_MS 才发
+//   "迟到回包": 正常回包后 LATE_MS 再发一次同 id 的回包 (模拟迟到的旧回包)
+//   "额度用完": 直接回错误, 文本带恢复时间 (LIMIT_MSG)
+// 环境变量 MOCK_ACP_INIT_DELAY_MS: initialize 晚这么久才回 (模拟起得慢的 Agent); 没 initialize 或不带 sessionId 的 prompt 照真 Agent 回错
 import readline from "node:readline";
 
 const SID = "mock-session-1";
@@ -15,7 +21,14 @@ const call = (method, params) =>
     out({ id, method, params });
   });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const DELAY_MS = 300;
+const LATE_MS = 400;
+const HANG = "不理停止";
+const LIMIT_MSG = "You've hit your usage limit. Try again in 2h 30m.";
 let cancelled = false;
+const INIT_DELAY_MS = Number(process.env.MOCK_ACP_INIT_DELAY_MS) || 0;
+let inited = false;
+const later = (f) => setTimeout(() => ((inited = true), f()), INIT_DELAY_MS);
 // MOCK_ACP_AUTH=1: session/new 先报需要登录 (-32000), authenticate {methodId:"mock-login"} 之后才放行
 const AUTH = process.env.MOCK_ACP_AUTH === "1";
 let authed = !AUTH;
@@ -27,6 +40,7 @@ const configOptions = [{ id: "model", name: "模型", category: "model", type: "
 async function prompt(id, p) {
   cancelled = false;
   const text = p.prompt?.map((b) => b.text ?? "").join("") ?? "";
+  if (text.includes("额度用完")) return out({ id, error: { code: -32603, message: LIMIT_MSG } });
   update({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "先想一想要做什么。" } });
   for (const w of ["好的, ", "我来跑一下 ", "测试。"]) {
     await sleep(30);
@@ -49,6 +63,7 @@ async function prompt(id, p) {
       { optionId: "reject", name: "拒绝", kind: "reject_once" },
     ],
   });
+  if (text.includes(HANG)) return;
   const ok = res?.outcome?.outcome === "selected" && res.outcome.optionId !== "reject";
   let output = ok ? "测试通过 ".repeat(400) : "已拒绝";
   if (ok && process.env.MOCK_ACP_TERMINAL === "1") {
@@ -64,7 +79,10 @@ async function prompt(id, p) {
     await sleep(20);
     update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "继续输出一些文字用来估算速度。" } });
   }
-  out({ id, result: { stopReason: cancelled || !ok ? (cancelled ? "cancelled" : "end_turn") : "end_turn", usage: { totalTokens: 1500, inputTokens: 200, outputTokens: 120, cachedReadTokens: 1000, cachedWriteTokens: 180 } } });
+  if (text.includes("延迟回包")) await sleep(DELAY_MS);
+  const reply = { id, result: { stopReason: cancelled ? "cancelled" : "end_turn", usage: { totalTokens: 1500, inputTokens: 200, outputTokens: 120, cachedReadTokens: 1000, cachedWriteTokens: 180 } } };
+  out(reply);
+  if (text.includes("迟到回包")) setTimeout(() => out(reply), LATE_MS);
 }
 
 readline.createInterface({ input: process.stdin }).on("line", (line) => {
@@ -76,7 +94,7 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
   }
   switch (m.method) {
     case "initialize":
-      return out({ id: m.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true, promptCapabilities: { image: false } }, agentInfo: { name: "mock", version: "1", _meta: { token: process.env.AIOA_TOKEN ?? null } }, authMethods } });
+      return void later(() => out({ id: m.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true, promptCapabilities: { image: false } }, agentInfo: { name: "mock", version: "1", _meta: { token: process.env.AIOA_TOKEN ?? null, clientCapabilities: m.params?.clientCapabilities ?? null } }, authMethods } }));
     case "authenticate":
       if (m.params?.methodId !== "mock-login") return out({ id: m.id, error: { code: -32602, message: "未知登录方式" } });
       authed = true;
@@ -95,6 +113,8 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
       configOptions[0].currentValue = m.params.value;
       return out({ id: m.id, result: { configOptions } });
     case "session/prompt":
+      if (!inited) return out({ id: m.id, error: { code: -32600, message: "Invalid request: ACP connection must be initialized before 'session/prompt'" } });
+      if (!m.params?.sessionId) return out({ id: m.id, error: { code: -32602, message: "session/prompt 缺 sessionId" } });
       return prompt(m.id, m.params);
     case "session/cancel":
       cancelled = true;

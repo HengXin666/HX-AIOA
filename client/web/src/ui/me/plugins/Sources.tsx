@@ -48,8 +48,8 @@ export function Sources({ onBack }: { onBack: () => void }) {
       </Button>
       <p className="px-1 text-sm text-muted-foreground">
         填 GitHub 仓库首页或目录链接 (仓库根目录或 plugins/ 下有
-        index.json)。私有仓库由主人添加, 用 GitHub 授权读取,
-        里面的插件只给主人。索引每 30 分钟最多拉一次。第三方插件同样要逐个放行,
+        index.json)。私有仓库由主人添加, 用主人的 GitHub 授权读取;
+        里面的插件主人放行后, 每个账号自己启用, 自己配置, 数据归自己。索引每 30 分钟最多拉一次。第三方插件同样要逐个放行,
         不能用官方命名空间, 不能带服务端代码。
       </p>
       <Group title="添加">

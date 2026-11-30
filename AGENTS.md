@@ -54,6 +54,7 @@ issue 按端打标签: `安卓` (`client/android`), `Web` (`client/web`), `后�
 npm install
 npm run typecheck          # protocol + server + web
 npm run build -w client/web
+npm run e2e:agent          # Agent GUI 探针 e2e (假 ACP Agent, 不需要服务端): 主流程, 排队, 运行时语义 (串行, 停止超时, 重启补中断)
 ```
 
 安卓端: 用 Android Studio 打开 `client/android/` 构建; CI 见 `.github/workflows/android.yml`, `docs/deploy/android/signing.md`, 更新与代理见 `docs/deploy/android/update-proxy.md`。加页面或页面间跳转时按 `docs/client/android/navigation.md` 处理返回键, 并更新其中的入口清单与 `TabNavTest`; 界面只用组件库 (`client/android/ui`) 的容器与组件, 遵循 `docs/design/ui-spec/README.md`, 页面关系改 `docs/design/ui-spec/pages.json` 后运行同目录 `gen.py`。

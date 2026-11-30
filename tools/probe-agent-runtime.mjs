@@ -4,6 +4,7 @@ import { queuePush } from "./probe-agent-queue.mjs";
 import { AcpProc, RPC_ERR } from "./probe-agent-acp.mjs";
 import {
   M, DIR_IN, DIR_OUT, JSONRPC, CLIENT_INFO, INIT_TIMEOUT_MS, AUTH_TIMEOUT_MS, CANCEL_TIMEOUT_MS, STOP_CANCELLED, QUEUED_KEY, TXT_CANCEL_KILLED, INTERRUPTED, REASON_PROBE_RESTART,
+  USAGE_LIMIT, USAGE_LIMIT_RE,
 } from "./probe-agent-const.mjs";
 
 // 网页自己会答的 Agent -> 客户端请求 (现在没有): 其余探针直接回 -32601, 免得 Agent 一直等
@@ -55,18 +56,6 @@ function cancelTimedOut(s, turn) {
   s.proc?.kill();
 }
 
-// "拒绝并说明" 的说明还没发出去进程就没了: 放进探针队列, 不丢
-export function saveQueued(s) {
-  const text = s.queued;
-  s.queued = null;
-  if (!text) return;
-  try {
-    queuePush(s, [{ type: "text", text }]);
-  } catch (e) {
-    console.error(`会话 ${s.id} 说明排队失败: ${e.message}`);
-  }
-}
-
 // 这一轮还在跑时客户端又发 session/prompt: 进探针队列, 回包 result.hxQueued = 排队 id (不记日志, 不结束任何一轮)
 export function queueBusy(s, conn, cid, blocks) {
   const reply = (x) => conn.push({ t: "acp", sid: s.id, m: { jsonrpc: JSONRPC, id: cid, ...x } });
@@ -75,6 +64,17 @@ export function queueBusy(s, conn, cid, blocks) {
   } catch (e) {
     reply({ error: { code: RPC_ERR.invalid, message: e.message } });
   }
+}
+
+const TXT_NOT_READY = "Agent 还在启动或正在换 Agent, 等它就绪再试";
+// 会话没就绪 (notReady) 时客户端发来的消息: prompt 进探针队列 (回 hxQueued), 就绪后 readyDrain 按顺序发出; 其余请求回错, 通知丢掉
+export function holdUntilReady(s, conn, m) {
+  if (m.id === undefined) return;
+  if (m.method === M.prompt) {
+    s.startQ = true;
+    return queueBusy(s, conn, m.id, m.params?.prompt);
+  }
+  conn.push({ t: "acp", sid: s.id, m: { jsonrpc: JSONRPC, id: m.id, error: { code: RPC_ERR.invalid, message: TXT_NOT_READY } } });
 }
 
 // 探针启动时: 最后一轮的 session/prompt 没有回包 (探针被杀或重启), 补 _hx/interrupted 与合成的 cancelled 回包, 网页显示为已中断
@@ -88,9 +88,57 @@ export function recoverInterrupted(s) {
     if (e.dir === DIR_OUT && m.method === M.prompt && m.id !== undefined) open.add(m.id);
     else if (e.dir === DIR_IN && m.method === undefined && m.id !== undefined) open.delete(m.id);
   }
+  // 探针启动时还没有客户端, 也还没建好广播: 只写日志 (经 s.record 会在初始化前调到广播而抛错, 只补半截)
   for (const id of open) {
-    s.record(DIR_OUT, { jsonrpc: JSONRPC, method: INTERRUPTED, params: { reason: REASON_PROBE_RESTART } });
-    s.record(DIR_IN, { jsonrpc: JSONRPC, id, result: { stopReason: STOP_CANCELLED } });
+    log.append(DIR_OUT, { jsonrpc: JSONRPC, method: INTERRUPTED, params: { reason: REASON_PROBE_RESTART } });
+    log.append(DIR_IN, { jsonrpc: JSONRPC, id, result: { stopReason: STOP_CANCELLED } });
   }
   return open.size;
+}
+
+// 额度用完的恢复时间 (对齐 t3code 的 rate limit 提示): 各家错误文本不同, 认得出的几种
+//   "...|1733068800" (Claude Code, 秒级时间戳); "resets at 2026-12-01T10:00:00Z" / "reset at ..." (ISO);
+//   "try again in 4 days 2 hours" / "try again in 1h 30m" / "retry after 20s" (相对); "resets 3pm" / "try again at 15:45" (本机时区的下一个这个钟点)
+const SEC = 1000;
+const UNIT_MS = { d: 86400 * SEC, h: 3600 * SEC, m: 60 * SEC, s: SEC };
+const EPOCH_RE = /\|(\d{10})(?:\D|$)/;
+const ISO_RE = /(?:reset|again|until|after)\D{0,12}?(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)/i;
+const REL_RE = /(?:try again|retry|resets?|available again|wait)\s+(?:in|after)\s+((?:\d+(?:\.\d+)?\s*[a-z]+[\s,]*(?:and\s+)?)+)/i;
+const PART_RE = /(\d+(?:\.\d+)?)\s*(d|day|h|hr|hour|m|min|minute|s|sec|second)s?\b/gi;
+const CLOCK_RE = /(?:resets?|try again)\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?![\d:-])/i;
+const HALF_DAY = 12;
+
+export function usageReset(text, now = Date.now()) {
+  const t = String(text ?? "");
+  const ep = EPOCH_RE.exec(t);
+  if (ep) return Number(ep[1]) * SEC;
+  const iso = ISO_RE.exec(t);
+  if (iso) {
+    const v = Date.parse(iso[1].replace(" ", "T"));
+    if (Number.isFinite(v)) return v;
+  }
+  const rel = REL_RE.exec(t);
+  if (rel) {
+    let ms = 0;
+    for (const [, n, u] of rel[1].matchAll(PART_RE)) ms += Number(n) * UNIT_MS[u[0].toLowerCase()];
+    if (ms > 0) return now + Math.round(ms);
+  }
+  const ck = CLOCK_RE.exec(t);
+  if (ck && (ck[2] !== undefined || ck[3])) {
+    let h = Number(ck[1]) % HALF_DAY;
+    if (!ck[3]) h = Number(ck[1]);
+    else if (ck[3].toLowerCase() === "pm") h += HALF_DAY;
+    const d = new Date(now);
+    d.setHours(h, Number(ck[2] ?? 0), 0, 0);
+    if (d.getTime() <= now) d.setDate(d.getDate() + 1);
+    return d.getTime();
+  }
+  return undefined;
+}
+
+// info.err 的结构化部分: 额度用完时带恢复时间; 其余错误没有
+export function errInfo(err) {
+  if (typeof err !== "string" || !err || !(err.startsWith(USAGE_LIMIT) || USAGE_LIMIT_RE.test(err))) return undefined;
+  const resetAt = usageReset(err);
+  return resetAt ? { kind: USAGE_LIMIT, resetAt } : { kind: USAGE_LIMIT };
 }

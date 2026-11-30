@@ -1,6 +1,7 @@
 // 会话中途换 Agent (对齐 t3code 的 ProviderSwitch + ContextHandoff): 同一个会话、同一份日志,
 // 关掉旧 Agent 进程, 在同一目录起新 Agent; 下一条消息前面带上之前的对话记录, 让新 Agent 接着做
 import { M, U, ST, DIR_IN, DIR_OUT, JSONRPC, AUTH_REQUIRED, HANDOFF, REASON_RESUME_FAILED } from "./probe-agent-const.mjs";
+import { readyDrain } from "./probe-agent-queue.mjs";
 // 带给新 Agent 的记录上限 (字符): 超出时丢最早的
 const BUDGET = 40_000;
 const ONE_MAX = 4_000;
@@ -75,14 +76,21 @@ export function handoffDone(s, m) {
   s.set({});
 }
 
-// hx session/switch: { sid, instance, model?, mode?, config? }
+// 网页显示用的目标权限模式 (modeShow: { id, name }), 只认字符串
+const showMode = (v) => (v && typeof v.id === "string" ? { mode: v.id, ...(typeof v.name === "string" ? { modeName: v.name } : {}) } : {});
+
+// hx session/switch: { sid, instance, model?, mode?, config?, modeShow? }
+// 换的过程 (起新 Agent 约十几到几十秒) 里 info.switching 置位: 这期间发来的消息进探针队列, 换完记下交接标记后再按顺序发出
 export async function switchSession(ctx, s, p) {
   const inst = ctx.instance(p.instance);
   if (inst.id === s.info.instance) throw new Error("已经是这个 Agent");
   if (s.turn) throw new Error("这一轮还在进行, 等它结束或先打断再换 Agent");
+  if (s.info.switching) throw new Error(`正在换到 ${s.info.switching.to}, 等它换完`);
   const keep = ["instance", "agent", "acpSid", "model", "modes", "models", "caps", "config"];
   const old = Object.fromEntries(keep.map((k) => [k, s.info[k]]));
   const from = old.agent || old.instance;
+  // 先置位再关旧进程: 关闭广播的 closed 也带着 switching, 网页不会当成会话结束去恢复
+  s.info.switching = { to: inst.name, ...showMode(p.modeShow) };
   if (s.live()) s.close();
   // 先记开始标记: 网页据此把下一份会话回包当新 Agent 的整套选项
   s.record(DIR_OUT, { jsonrpc: JSONRPC, method: HANDOFF.start, params: { from, to: inst.name } });
@@ -90,6 +98,7 @@ export async function switchSession(ctx, s, p) {
   try {
     await s.start(inst, { model: typeof p.model === "string" && p.model ? p.model : undefined, mode: p.mode, config: p.config });
   } catch (e) {
+    delete s.info.switching;
     if (e.code === AUTH_REQUIRED) {
       // 新 Agent 要登录: 留着进程等登录卡 (登录后接着建会话), 交接照样挂上
       await ctx.resume(s).catch(() => {});
@@ -104,7 +113,10 @@ export async function switchSession(ctx, s, p) {
     ctx.persistIndex();
     throw e;
   }
+  delete s.info.switching;
   markDone(ctx, s, from, inst.name);
+  // 交接标记已记下: 换的过程中排进来的消息现在按顺序发 (第一条带上交接记录)
+  readyDrain(s);
   return ctx.publicInfo(s.info);
 }
 

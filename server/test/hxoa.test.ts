@@ -3,7 +3,9 @@ import { test } from "node:test";
 import { memSql } from "./sql";
 
 const { HXOA_PLUGIN, HXOA_KIND_AGENT, isRisky, isHxoaId, parseHxoaConn, parseHxoaLabel, parseHxoaMkdir, parseHxoaWs, parseHxoaWsPatch, parseManifest } = await import("@hx-aioa/protocol");
-const { HxoaService } = await import("../src/hxoa/service");
+const { HxoaHub } = await import("../src/hxoa/plugin");
+const OWNER = "u-owner";
+const hxoa = (sql: SqlStorage, uid = OWNER) => new HxoaHub(env, sql, OWNER).of(uid);
 const { ApiFail } = await import("../src/http");
 
 const env = { TOKEN_SECRET: "s3cret" } as never;
@@ -99,7 +101,7 @@ test("服务: 接入先验证, 管理令牌加密落库; 状态去掉连接令�
   const calls: Call[] = [];
   await withFetch(calls, async () => {
     const sql = memSql();
-    const s = new HxoaService(env, sql);
+    const s = hxoa(sql);
     await assert.rejects(s.add({ name: "坏", base: "https://h.example", token: "hxadm_wrong" }), (e: unknown) => e instanceof ApiFail && e.status === 401);
     const c = await s.add({ name: "VPS", base: "https://h.example", token: TOKEN }, 1);
     assert.equal(c.hello?.admin, "aioa");
@@ -140,7 +142,7 @@ test("服务: #97 旧版工作区令牌行升级后标 agent, 列表提示重接
     const sql = memSql();
     sql.exec("CREATE TABLE hxoa_conn (id TEXT PRIMARY KEY, name TEXT NOT NULL, base TEXT NOT NULL, token TEXT NOT NULL, at INTEGER NOT NULL)");
     sql.exec("INSERT INTO hxoa_conn (id, name, base, token, at) VALUES ('old', 'VPS', 'https://h.example', 'x', 1)");
-    const s = new HxoaService(env, sql);
+    const s = hxoa(sql);
     const list = await s.list();
     assert.equal(list[0]?.kind, HXOA_KIND_AGENT);
     assert.match(list[0]?.error ?? "", /管理令牌/);
@@ -153,14 +155,36 @@ test("服务: #97 旧版工作区令牌行升级后标 agent, 列表提示重接
 test("服务: 连不上的接入在列表里带 error, 不影响别的", async () => {
   await withFetch([], async () => {
     const sql = memSql();
-    const s = new HxoaService(env, sql);
+    const s = hxoa(sql);
     await s.add({ name: "ok", base: "https://h.example", token: TOKEN }, 1);
     const ok = globalThis.fetch;
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => (String(input).startsWith("https://down.example") ? Promise.reject(new Error("boom")) : ok(input, init))) as typeof fetch;
-    sql.exec("INSERT INTO hxoa_conn (id, name, base, token, at, kind) SELECT 'd', 'down', 'https://down.example', token, 2, kind FROM hxoa_conn");
+    sql.exec("INSERT INTO hxoa_conn (id, name, base, token, at, kind, u) SELECT 'd', 'down', 'https://down.example', token, 2, kind, u FROM hxoa_conn");
     const list = await s.list();
     assert.equal(list.length, 2);
     assert.ok(list[0]?.hello);
     assert.match(list[1]?.error ?? "", /连不上 hxoa/);
+  });
+});
+
+test("按账号独享 (#200): 旧接入归主人; 子号各配各的, 看不到也改不了别人的", async () => {
+  await withFetch([], async () => {
+    const sql = memSql();
+    sql.exec("CREATE TABLE hxoa_conn (id TEXT PRIMARY KEY, name TEXT NOT NULL, base TEXT NOT NULL, token TEXT NOT NULL, at INTEGER NOT NULL)");
+    sql.exec("INSERT INTO hxoa_conn (id, name, base, token, at) VALUES ('old', 'VPS', 'https://h.example', 'x', 1)");
+    assert.deepEqual((await hxoa(sql).list()).map((c) => c.id), ["old"], "旧接入归主人");
+    const a = hxoa(sql, "u-a");
+    const b = hxoa(sql, "u-b");
+    assert.deepEqual(await a.list(), []);
+    const c = await a.add({ name: "A 的机器", base: "https://h.example", token: TOKEN }, 2);
+    assert.deepEqual((await a.list()).map((x) => x.id), [c.id]);
+    assert.deepEqual(await b.list(), [], "B 看不到 A 的");
+    assert.deepEqual((await hxoa(sql).list()).map((x) => x.id), ["old"], "主人也看不到 A 的");
+    await assert.rejects(b.state(c.id), (e: unknown) => e instanceof ApiFail && e.status === 404);
+    assert.throws(() => b.rename(c.id, "x"), (e: unknown) => e instanceof ApiFail && e.status === 404);
+    assert.equal(b.remove(c.id), false);
+    assert.equal(b.purge(), 0);
+    assert.equal(a.purge(), 1, "清除只清自己的");
+    assert.equal((await hxoa(sql).list()).length, 1);
   });
 });

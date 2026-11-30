@@ -1,10 +1,10 @@
 # 云 Agent 网关接口
 
-内置插件 `hengxin666.cloud-agent` (L2a, 按 #176 的 `defineServerPlugin` 接入): 代码在本仓库 `server/src/cloud-agent/` (入口 `plugin.ts`), 协议在 `protocol/src/v1/plugin-cloud-agent.ts`, 清单在主人的私有源。`scope` 是 `owner`: 主人启用后才有, 否则整组 404 (宿主门控); 只有主人能调 (Agent 的 key 返回 403)。
+内置插件 `hengxin666.cloud-agent` (L2a, 按 #176 的 `defineServerPlugin` 接入): 代码在本仓库 `server/src/cloud-agent/` (入口 `plugin.ts`), 协议在 `protocol/src/v1/plugin-cloud-agent.ts`, 清单在主人的私有源。#200 起按账号独享: 每个账号 (主人与子号) 自己启用, 自己的接入只有自己看得到, 调用者账号没启用时整组 404 (宿主门控); 只有账号本人能调 (Agent 的 key 返回 403)。接入表带账号列 `u` (#200 前的接入归主人); 回调按接入 id 找到所属账号, 那个账号没启用时 404。
 
 每条接入存远端云 Agent 服务的访问令牌, 在服务端用 `TOKEN_SECRET` (没有时用 `AUTH_TOKEN`) 派生的密钥 AES-GCM 加密落库 (表 `p_hengxin666_cloud_agent_gateway`, 由 `ctx.table("gateway")` 命名), 任何接口都不返回它。服务端带它转发到远端的 `<base>/api/v1/*`, 出网只走宿主给的 `ctx.fetch`; 网关地址由主人配置, 所以代码随部署声明 `net:*`。地址必须是 https, 本机调试可用 `http://localhost` / `http://127.0.0.1`; 可以带路径前缀, 不能带账号, 参数或锚点。后台提醒另有 `cloud_agent_sent` 与 `cloud_agent_delivery` 两张表 (同样由 `ctx.table` 命名)。
 
-插件不在 Hub 里挂长连接, 也不长等: 每个接口最多打一到两次远端 (单次 20 秒超时, 探测 5 秒), 发送只等远端受理, 回复由调用方轮询; 主人打开后台提醒后由远端在回复落定时回调, 服务端推一条到插件群, 不再定时去问。
+插件不在 Hub 里挂长连接, 也不长等: 每个接口最多打一到两次远端 (单次 20 秒超时, 探测 5 秒), 发送只等远端受理, 回复由调用方轮询; 打开后台提醒后由远端在回复落定时回调, 服务端推一条到接入所属账号的通知群 (主人是插件群, 子号是只有它自己在的 "云 Agent" 群), 不再定时去问。
 
 ## 接入
 
@@ -78,13 +78,13 @@ Agent 是 `{id, name, groupId, accountId, sessionId?, sessionTitle?, status?, pi
 
 | 方法 路径 | 说明 |
 | --- | --- |
-| `GET /api/v1/cloud-agent/gateways/{id}/direct` | `{base, events, token}`; 只给主人, 客户端只放内存 |
+| `GET /api/v1/cloud-agent/gateways/{id}/direct` | `{base, events, token}`; 只给接入所属账号本人, 客户端只放内存 |
 
 Web 直连要远端对 AIOA 的域名放行跨域 (`Access-Control-Allow-Origin` 与 `Authorization` 头); 没放行时 Web 退回轮询, 安卓不受影响。
 
 ## 后台提醒 (Webhook)
 
-离开页面后的提醒是主人的开关 (两端输入框旁 "后台提醒", 状态存服务端), 默认关。打开时服务端向远端 `POST <base>/api/v1/webhooks` 注册 `{url: "https://<AIOA 服务地址>/api/v1/cloud-agent/hook/{接入 id}", events: ["message.completed"]}`, 保存返回的 webhook id 与 secret (secret 用 `TOKEN_SECRET` / `AUTH_TOKEN` 派生的密钥 AES-GCM 加密落库); 关闭时 `DELETE <base>/api/v1/webhooks/{id}`。远端已有的同 url 回调优先复用, 本地没有 secret 时用 `PATCH rotateSecret: true` 取新的。
+离开页面后的提醒是每条接入的开关 (两端输入框旁 "后台提醒", 状态存服务端), 默认关。打开时服务端向远端 `POST <base>/api/v1/webhooks` 注册 `{url: "https://<AIOA 服务地址>/api/v1/cloud-agent/hook/{接入 id}", events: ["message.completed"]}`, 保存返回的 webhook id 与 secret (secret 用 `TOKEN_SECRET` / `AUTH_TOKEN` 派生的密钥 AES-GCM 加密落库); 关闭时 `DELETE <base>/api/v1/webhooks/{id}`。远端已有的同 url 回调优先复用, 本地没有 secret 时用 `PATCH rotateSecret: true` 取新的。
 
 | 方法 路径 | 说明 |
 | --- | --- |

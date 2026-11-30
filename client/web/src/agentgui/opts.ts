@@ -37,18 +37,33 @@ export function optsState(host: string, inst: string): OptsState {
   return { ...s, models: n };
 }
 
+// 正在读的实例: 同一实例同时只读一次, 后来的调用等同一个结果
+const inflight = new Map<string, Promise<void>>();
 function load(conn: HostConn, host: string, inst: string, refresh: boolean): Promise<void> {
   const k = keyOf(host, inst);
-  if (status.get(k)?.loading) return Promise.resolve();
+  const cur = inflight.get(k);
+  if (cur) return cur;
   status.set(k, { loading: true, err: "" });
   bumpAll();
-  return conn
+  const p = conn
     .hx<AgAgentOptions>("agent/options", { instance: inst, refresh }, OPTS_TIMEOUT_MS)
     .then((r) => put(k, r))
     .catch((e: Error) => {
       status.set(k, { loading: false, err: e.message || "读取失败" });
       bumpAll();
-    });
+    })
+    .finally(() => inflight.delete(k));
+  inflight.set(k, p);
+  return p;
+}
+
+/** 换 Agent 前用: 有缓存直接给, 没有就去读 (正在读就等它); 读不到抛错, 调用方不能当作 "没有权限模式" */
+export async function ensureOpts(conn: HostConn, host: string, inst: string): Promise<SessionInfo> {
+  const k = keyOf(host, inst);
+  if (!cache.has(k)) await load(conn, host, inst, false);
+  const o = asInfo(cache.get(k));
+  if (!o) throw new Error(status.get(k)?.err || "读取失败");
+  return o;
 }
 
 /** 把各实例的模型都读来 (探针有缓存就直接回; 同一实例同时只读一次); 失败原因记在 optsState 里 */

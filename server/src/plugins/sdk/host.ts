@@ -1,9 +1,9 @@
-import { L2A_TENANCY, SERVICE_PREFIX, isL2a, satisfies, type CoreEvent, type ExtPoint, type HookAdapter, type PluginChange } from "@hx-aioa/protocol";
+import { SERVICE_PREFIX, satisfies, type CoreEvent, type ExtPoint, type HookAdapter, type PluginChange } from "@hx-aioa/protocol";
 import type { Core, ReqCtx, Route } from "../../core";
 import type { Env } from "../../env";
 import type { Timers } from "../../timers";
-import { acctOf } from "../who";
-import { gateWith, tenancyWith } from "./gate";
+import { dataAcctOf } from "../who";
+import { gateWith } from "./gate";
 import { guardedFetch } from "./net";
 import type { PDataHooks, PluginContext, PluginRoute, PushJob, ServerPluginDef, ServiceOf } from "./types";
 
@@ -56,10 +56,9 @@ export class PluginHost<D extends Defs> {
     const shipped = this.defs[id]?.manifest?.permissions ?? [];
     const perms = () => [...shipped, ...(this.core().kernel.get(id)?.manifest.permissions ?? [])];
     const prefix = `p_${id.replace(TABLE_RE, "_")}_`;
-    // 部署级插件只有一份设置 (主人的)
+    // 每个账号自己的设置 (#200)
     const settings = (uid: string) => {
       const core = this.core();
-      if (this.defs[id]?.scope === "owner") uid = core.users.ownerId();
       const decl = core.kernel.get(id)?.manifest.contributes?.settings ?? [];
       return Object.fromEntries(core.psettings.items(uid, id, decl).map((i) => [i.id, i.value]));
     };
@@ -76,19 +75,21 @@ export class PluginHost<D extends Defs> {
     return this.svc.get(id) as ServiceOf<D[K]>;
   }
 
-  /** 部署级插件看主人, 个人插件看 uid (不给 uid 也看主人)。 */
+  /** 给了 uid 看这个账号有没有启用; 不给看有没有任何账号启用 (定时任务, webhook 要不要跑)。只查内核内存。 */
   on(id: string, uid?: string): boolean {
-    const core = this.core();
-    const def = this.defs[id];
-    if (!def) return false;
-    return core.kernel.isEnabled(def.scope === "owner" || !uid ? core.users.ownerId() : uid, id);
+    if (!this.has(id)) return false;
+    return uid ? this.core().kernel.isEnabled(uid, id) : this.users(id).length > 0;
+  }
+
+  /** 启用了这个插件的账号; 插件的定时任务与 webhook 只处理这些账号。 */
+  users(id: string): string[] {
+    const k = this.core().kernel;
+    return k.accounts().filter((u) => k.isEnabled(u, id));
   }
 
   private reqOn(id: string, gate: PluginRoute["gate"], c: ReqCtx): boolean {
     if (gate === "none") return true;
-    const core = c.core;
-    const uid = gate === "owner" ? core.users.ownerId() : (acctOf(core, c.who) ?? core.users.ownerId());
-    return core.kernel.isEnabled(uid, id);
+    return c.core.kernel.isEnabled(dataAcctOf(c.core, c.who), id);
   }
 
   /** 某个插件的路由, 门控已包好 (每个 Hub 算一次)。 */
@@ -97,12 +98,8 @@ export class PluginHost<D extends Defs> {
     if (!def) return [];
     let out = this.routed.get(id);
     if (!out) {
-      // 清单 tenancy 以部署代码登记的为准 (L2A_TENANCY, 放行时已核对清单与它一致)
-      const tenancy = isL2a(id) ? L2A_TENANCY[id] : undefined;
-      out = (def.routes?.(this.ctx(id)) ?? []).map((r) => {
-        const gate = r.gate ?? def.scope;
-        return { ...r, handler: tenancyWith(tenancy, r.own === true, gateWith((c) => this.reqOn(id, gate, c), r.handler)) };
-      });
+      // 按账号独享 (#200): 只看调用者所属账号的启用, 没有主人专属或子号只读
+      out = (def.routes?.(this.ctx(id)) ?? []).map((r) => ({ ...r, handler: gateWith((c) => this.reqOn(id, r.gate ?? "account", c), r.handler) }));
       this.routed.set(id, out);
     }
     return out;
@@ -177,10 +174,11 @@ export class PluginHost<D extends Defs> {
     else if (change === "disabled" || change === "revoked") this.publish(uid, "core.plugin.disabled", { plugin: id });
   }
 
+  /** 清掉这个账号在插件里的数据 (停用并清除)。 */
   async purge(uid: string, id: string): Promise<number> {
     const def = this.defs[id];
-    if (!def?.purge || uid !== this.core().users.ownerId()) return 0;
-    return def.purge(this.get(id), this.ctx(id));
+    if (!def?.purge) return 0;
+    return def.purge(this.get(id), uid, this.ctx(id));
   }
 
   /** 这个账号上某服务的实现 (内核按启用与改选裁决提供者)。 */
@@ -188,11 +186,11 @@ export class PluginHost<D extends Defs> {
     if (!name.startsWith(SERVICE_PREFIX)) return undefined;
     const id = this.provider(uid, name);
     const make = id ? this.defs[id]?.provides?.[name] : undefined;
-    return make ? (make(this.get(id!)) as T) : undefined;
+    return make ? (make(this.get(id!), uid) as T) : undefined;
   }
 
   /**
-   * 这个账号上某服务的提供者, 与 unmet 同一套判断: 部署级提供者看主人的启用;
+   * 这个账号上某服务的提供者, 与 unmet 同一套判断: 只认这个账号启用了的提供者;
    * 多个时按 账号改选 > 管理员默认 > 唯一一个; range 给了就只认版本满足的。
    */
   provider(uid: string, name: string, range?: string): string | undefined {
@@ -213,10 +211,8 @@ export class PluginHost<D extends Defs> {
     return !!p && !!m?.deps?.some((d) => d.id === p);
   }
 
-  // 部署级插件的服务看主人的启用, 其余看这个账号
   private live(uid: string, plugin: string): boolean {
-    const k = this.core().kernel;
-    return this.defs[plugin]?.scope === "owner" ? k.isEnabled(this.core().users.ownerId(), plugin) : k.isEnabled(uid, plugin);
+    return this.core().kernel.isEnabled(uid, plugin);
   }
 
   private provided(uid: string, name: string, range: string, skip: string): boolean {
@@ -229,24 +225,12 @@ export class PluginHost<D extends Defs> {
     return Object.entries(req).filter(([s, range]) => !this.provided(uid, s, range, id)).map(([s, range]) => `${s}@${range}`);
   }
 
-  /**
-   * 这个账号停用 id 后, requires 会断的已启用插件; 不连带停用。
-   * 部署级提供者由主人停用时, 所有账号都靠它, 一并检查 (结果带上账号)。
-   */
+  /** 这个账号停用 id 后, requires 会断的这个账号已启用的插件; 不连带停用。 */
   dependents(uid: string, id: string): string[] {
     const k = this.core().kernel;
     const mine = Object.keys(k.get(id)?.manifest.provides ?? {});
     if (!mine.length) return [];
-    const owner = this.core().users.ownerId();
-    // 部署级插件只看主人的启用, 子号开关它不影响任何人
-    if (this.defs[id]?.scope === "owner" && uid !== owner) return [];
-    const whose = this.defs[id]?.scope === "owner" && uid === owner ? k.accounts() : [uid];
-    return whose.flatMap((u) =>
-      k
-        .enabledOf(u)
-        .filter((q) => q !== id && Object.entries(k.get(q)?.manifest.requires ?? {}).some(([s, range]) => mine.includes(s) && !this.provided(u, s, range, id)))
-        .map((q) => (u === uid ? q : `${q} (账号 ${u})`)),
-    );
+    return k.enabledOf(uid).filter((q) => q !== id && Object.entries(k.get(q)?.manifest.requires ?? {}).some(([s, range]) => mine.includes(s) && !this.provided(uid, s, range, id)));
   }
 
   /** 把各插件的事件处理函数挂进内核总线; 只挂清单 listens 里声明了的 (内核会拒绝其余)。 */

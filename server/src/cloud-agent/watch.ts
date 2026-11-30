@@ -81,12 +81,12 @@ export async function fire(svc: CloudAgentService, store: WatchStore, ctx: Plugi
       const r = await svc.reply(w.gateway, w.agentId, w.messageId, w.accountId && w.projectId ? { accountId: w.accountId, projectId: w.projectId } : {});
       if (!r.pending) {
         store.remove(w.id);
-        await notifyPluginGroup(core, `云 Agent ${who(w)} 回复了 "${w.text}":\n${(r.reply?.text ?? "").slice(0, REPLY_PREVIEW)}`, CLOUD_AGENT_ROUTE);
+        await notifyPluginGroup(core, svc.uid, `云 Agent ${who(w)} 回复了 "${w.text}":\n${(r.reply?.text ?? "").slice(0, REPLY_PREVIEW)}`, CLOUD_AGENT_ROUTE);
         continue;
       }
       if (now - w.at >= CLOUD_AGENT_WATCH_MAX_MS) {
         store.remove(w.id);
-        await notifyPluginGroup(core, `云 Agent ${who(w)} 超过 30 分钟还没回完 "${w.text}", 不再盯了`, CLOUD_AGENT_QUIET_ROUTE);
+        await notifyPluginGroup(core, svc.uid, `云 Agent ${who(w)} 超过 30 分钟还没回完 "${w.text}", 不再盯了`, CLOUD_AGENT_QUIET_ROUTE);
         continue;
       }
       store.put({ ...w, tries: w.tries + 1, next: now + stepOf(w.tries + 1), errors: 0 });
@@ -94,7 +94,7 @@ export async function fire(svc: CloudAgentService, store: WatchStore, ctx: Plugi
       const errors = w.errors + 1;
       if (errors >= MAX_ERRORS) {
         store.remove(w.id);
-        await notifyPluginGroup(core, `云 Agent ${who(w)} 连续 ${MAX_ERRORS} 次取不到回复 (${e instanceof Error ? e.message : String(e)}), 不再盯了`, CLOUD_AGENT_QUIET_ROUTE);
+        await notifyPluginGroup(core, svc.uid, `云 Agent ${who(w)} 连续 ${MAX_ERRORS} 次取不到回复 (${e instanceof Error ? e.message : String(e)}), 不再盯了`, CLOUD_AGENT_QUIET_ROUTE);
       } else store.put({ ...w, errors, tries: w.tries + 1, next: now + stepOf(w.tries + 1) });
     }
   }

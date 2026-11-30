@@ -9,6 +9,14 @@ export const REASON_PROBE_RESTART = "probe_restart";
 export const TXT_PROBE_RESTART = "探针重启, 这一轮被中断";
 export const TXT_TURN_INTERRUPTED = "这一轮被中断";
 export const TXT_AGENT_EXITED = "Agent 进程已退出, 下次发消息会自动重启";
+// 发了停止还在等 Agent 收尾 (探针 info.stopping)
+export const TXT_STOPPING = "正在停止";
+// 断线超过 CONN_LOST_MS (conn.lost): 这一轮的状态已不可信, 停掉 "工作中" 计时, 连回后按真实状态恢复
+export const STOP_LOST = "lost";
+export const TXT_CONN_LOST = "与主机的连接断开了, 这一轮的进度暂时看不到, 连回后自动更新";
+// 原会话恢复不了, 探针开了新会话并交接 (_hx/handoff 的 params.reason, 同 tools/probe-agent-const.mjs)
+export const REASON_RESUME_FAILED = "resume_failed";
+export const TXT_RESUME_FAILED = "原会话没能恢复, 已开新会话并带上之前的对话";
 
 // Agent 自己没做完就结束 (t3code acpUnfinishedStopMessage): 显示原因, 不算成功
 export const UNFINISHED_STOP: Record<string, string> = {

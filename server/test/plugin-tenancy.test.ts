@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { BOB, OWNER, hub, row } from "./sdk-fixture";
 
 const P = await import("@hx-aioa/protocol");
-const { parseManifest, checkManifest, L2A_PLUGINS, L2A_TENANCY, scopeOfTenancy, tenancyLabel, sameTenancy } = P;
+const { parseManifest, checkManifest, L2A_PLUGINS, L2A_TENANCY, PATH_PLUGIN_ENABLED, TENANCY_PER_ACCOUNT, tenancyLabel, sameTenancy, HXOA_PLUGIN, CLOUD_AGENT_PLUGIN, GITHUB_PLUGIN } = P;
 const { SERVER_PLUGINS } = await import("../src/plugins/registry");
-const { tenancyDenied, ERR_OWNER_ONLY, ERR_MEMBERS_READ } = await import("../src/plugins/sdk/gate");
+const { ALLOW_ROUTES } = await import("../src/plugins/api-allow");
 
-// 清单 tenancy (#198): 谁能用, 数据归谁; 格式, 必填, 与服务端代码一致, 运行时拦子号
+// 清单 tenancy (#198, #200): 所有插件一律按账号独享, 只能写 {"audience": "all", "data": "own"}
 const base = (over: Record<string, unknown> = {}) => ({
   id: "alice.notes",
   name: "笔记",
@@ -21,17 +22,27 @@ const base = (over: Record<string, unknown> = {}) => ({
   clients: ["*"],
   ...over,
 });
-const parsed = (over: Record<string, unknown>) => typeof parseManifest(base(over));
+const parsed = (over: Record<string, unknown>) => parseManifest(base(over));
 
-test("tenancy: 格式与组合", () => {
-  assert.equal(parsed({ tenancy: { audience: "all", data: "own" } }), "object");
-  assert.equal(parsed({ tenancy: { audience: "owner", data: "own" } }), "object");
-  assert.equal(parsed({ server: false, tenancy: { audience: "all", data: "shared", members: "read" } }), "string", "shared 只给服务端插件");
-  for (const bad of ["owner", { audience: "x", data: "own" }, { audience: "all", data: "mine" }, { audience: "all", data: "own", members: "read" }, { audience: "all", data: "own", extra: 1 }]) {
-    assert.equal(parsed({ tenancy: bad }), "string", JSON.stringify(bad));
+test("tenancy: 只能写按账号独享, 其余写法报错并说明", () => {
+  assert.equal(typeof parsed({ tenancy: { audience: "all", data: "own" } }), "object");
+  const old = [
+    { audience: "owner", data: "own" },
+    { audience: "owner", data: "shared" },
+    { audience: "all", data: "shared", members: "read" },
+    { audience: "all", data: "own", members: "read" },
+    { audience: "all", data: "own", extra: 1 },
+    "owner",
+  ];
+  for (const bad of old) {
+    const r = parsed({ server: true, tenancy: bad });
+    assert.equal(typeof r, "string", JSON.stringify(bad));
+    assert.match(String(r), /按账号独享/, "报错说清楚只能怎么写");
   }
   // api 1 的旧清单不能写
   assert.equal(typeof parseManifest({ ...base({ tenancy: { audience: "all", data: "own" } }), api: undefined, engines: undefined, clients: undefined }), "string");
+  assert.equal(tenancyLabel(TENANCY_PER_ACCOUNT), "每个账号独享 · 自己启用, 自己配置, 数据归自己");
+  assert.equal(tenancyLabel(undefined), "未声明");
 });
 
 test("tenancy: 严格或 --all 时必填, 否则只提示", () => {
@@ -43,16 +54,10 @@ test("tenancy: 严格或 --all 时必填, 否则只提示", () => {
   assert.deepEqual(checkManifest(base({ tenancy: { audience: "all", data: "own" } }), { all: true }).errors, []);
 });
 
-test("tenancy: 服务端插件的声明必须与 L2A_TENANCY 一致", () => {
-  const todo = base({ id: "hengxin666.todo", server: true, tenancy: { audience: "owner", data: "own" } });
-  assert.ok(checkManifest(todo).errors.some((e) => e.includes("服务端代码")));
-  assert.deepEqual(checkManifest({ ...todo, tenancy: { audience: "all", data: "own" } }).errors, []);
-});
-
-test("tenancy: 宿主 scope 由 L2A_TENANCY 推出, 仓库里的清单与它一致", () => {
+test("tenancy: 服务端代码全部按账号独享, 仓库里的清单与它一致, 宿主没有部署级 scope", () => {
   for (const id of L2A_PLUGINS) {
-    const t = L2A_TENANCY[id];
-    assert.equal(SERVER_PLUGINS[id].scope, scopeOfTenancy(t), `${id}: scope 与 ${tenancyLabel(t)} 不一致`);
+    assert.ok(sameTenancy(L2A_TENANCY[id], TENANCY_PER_ACCOUNT), `${id} 必须按账号独享`);
+    assert.equal((SERVER_PLUGINS[id] as { scope?: unknown }).scope, undefined, `${id} 不再声明 scope`);
   }
   for (const dir of ["hengxin666.todo", "hengxin666.github", "hengxin666.gh"] as const) {
     const m = JSON.parse(readFileSync(new URL(`../../plugins/${dir}/plugin.json`, import.meta.url), "utf8"));
@@ -60,17 +65,22 @@ test("tenancy: 宿主 scope 由 L2A_TENANCY 推出, 仓库里的清单与它一�
   }
 });
 
-test("tenancy: 运行时拦子号", () => {
-  const ctx = (who: Record<string, unknown>, method = "GET") => ({ who, req: new Request("http://x/", { method }) }) as never;
-  const member = { owner: false, member: { user: { id: "u2" } } };
-  const owner = { owner: true };
-  const ownerOnlyT = { audience: "owner", data: "shared" } as const;
-  const readT = { audience: "all", data: "shared", members: "read" } as const;
-  assert.equal(tenancyDenied(ownerOnlyT, false, ctx(member)), ERR_OWNER_ONLY);
-  assert.equal(tenancyDenied(ownerOnlyT, false, ctx(owner, "POST")), null);
-  assert.equal(tenancyDenied(readT, false, ctx(member)), null);
-  assert.equal(tenancyDenied(readT, false, ctx(member, "PUT")), ERR_MEMBERS_READ);
-  assert.equal(tenancyDenied(readT, true, ctx(member, "PUT")), null, "own 路由不受只读限制");
-  assert.equal(tenancyDenied({ audience: "all", data: "own" }, false, ctx(member, "POST")), null);
-  assert.equal(tenancyDenied(undefined, false, ctx(member, "POST")), null);
+test("启用: 子号能自己启用每个服务端插件 (含私有源放行的), 开关只影响自己", async () => {
+  const defs = Object.fromEntries(L2A_PLUGINS.map((id) => [id, { id, create: () => null }]));
+  const rows = L2A_PLUGINS.map((id) => {
+    const r = row(id, { tenancy: { audience: "all", data: "own" }, clients: ["*"] });
+    return id === HXOA_PLUGIN || id === CLOUD_AGENT_PLUGIN ? { ...r, meta: { ...r.meta, private: true as const } } : r;
+  });
+  const { core, kernel } = hub(defs, rows, { [OWNER]: [...L2A_PLUGINS] });
+  Object.assign(core, { sockets: { clients: () => [], chatSockets: () => [] }, market: { isPrivate: () => false } });
+  const enable = ALLOW_ROUTES.find((r) => r.method === "PUT" && r.path === PATH_PLUGIN_ENABLED)!;
+  const bob = { owner: false, key: { id: "m", userId: BOB, scopes: [] }, member: { user: { id: BOB, role: "member" } } };
+  for (const id of L2A_PLUGINS) {
+    const url = new URL(`http://x/api/v1/plugins/${id}/enabled`);
+    const r = await enable.handler({ core, who: bob, url, params: enable.re.exec(url.pathname)!.slice(1), req: new Request(url, { method: "PUT" }) } as never);
+    assert.equal(r.status, 200, `${id}: ${await r.clone().text()}`);
+    assert.ok(kernel.isEnabled(BOB, id));
+  }
+  kernel.setEnabled(OWNER, GITHUB_PLUGIN, false);
+  assert.ok(kernel.isEnabled(BOB, GITHUB_PLUGIN), "主人停用不影响子号");
 });

@@ -7,25 +7,43 @@ const K_AUTH = "auth";
 const K_RULES = "rules";
 const K_GRANTS = "grants";
 const K_OPS = "ops";
+// #200 前只有主人一份的旧表, 第一次用到时整表归到主人名下后删掉
+const LEGACY = "gh";
+const TABLE = "gh_u";
 
-/** GitHub 授权的全部状态, 存在一张小 kv 表里。 */
+/** 建表, 并把旧的单份数据 (只有主人在用) 一次性搬到主人名下; 只在插件服务第一次建时跑一次。 */
+export function setupGhStore(sql: SqlStorage, owner: string): void {
+  sql.exec(`CREATE TABLE IF NOT EXISTS ${TABLE} (u TEXT NOT NULL, k TEXT NOT NULL, v TEXT NOT NULL, PRIMARY KEY (u, k)) WITHOUT ROWID`);
+  // pragma_table_info 查表在不在只读几行, 不扫 sqlite_master (#169)
+  if (!sql.exec(`SELECT 1 FROM pragma_table_info('${LEGACY}') LIMIT 1`).toArray().length) return;
+  sql.exec(`INSERT OR IGNORE INTO ${TABLE} (u, k, v) SELECT ?, k, v FROM ${LEGACY}`, owner);
+  sql.exec(`DROP TABLE ${LEGACY}`);
+}
+
+/** 授权了 GitHub 的账号 (定时同步与到期检查只看这些)。 */
+export function ghAccounts(sql: SqlStorage): string[] {
+  return sql.exec<{ u: string }>(`SELECT u FROM ${TABLE} WHERE k = ?`, K_AUTH).toArray().map((r) => r.u);
+}
+
+/** 一个账号的 GitHub 授权状态 (#200 起按账号独享): 令牌, 仓库规则, Agent 开关, 操作记录。 */
 export class GhStore {
-  constructor(private readonly sql: SqlStorage) {
-    sql.exec("CREATE TABLE IF NOT EXISTS gh (k TEXT PRIMARY KEY, v TEXT NOT NULL)");
-  }
+  constructor(
+    private readonly sql: SqlStorage,
+    readonly uid: string,
+  ) {}
 
   private get<T>(k: string): T | null {
-    const r = this.sql.exec<Row>("SELECT v FROM gh WHERE k = ?", k).toArray()[0];
+    const r = this.sql.exec<Row>(`SELECT v FROM ${TABLE} WHERE u = ? AND k = ?`, this.uid, k).toArray()[0];
     return r ? (JSON.parse(r.v) as T) : null;
   }
 
   private put(k: string, v: unknown): void {
-    this.sql.exec("INSERT OR REPLACE INTO gh (k, v) VALUES (?, ?)", k, JSON.stringify(v));
+    this.sql.exec(`INSERT INTO ${TABLE} (u, k, v) VALUES (?, ?, ?) ON CONFLICT(u, k) DO UPDATE SET v = excluded.v`, this.uid, k, JSON.stringify(v));
   }
 
-  /** 停用并清除: 令牌, 规则, Agent 开关, 操作记录全删; 返回删掉的行数。 */
+  /** 停用并清除: 这个账号的令牌, 规则, Agent 开关, 操作记录全删; 返回删掉的行数。 */
   clear(): number {
-    return this.sql.exec("DELETE FROM gh").rowsWritten;
+    return this.sql.exec(`DELETE FROM ${TABLE} WHERE u = ?`, this.uid).rowsWritten;
   }
 
   secret(): GhSecret | null {
@@ -34,7 +52,7 @@ export class GhStore {
 
   setSecret(s: GhSecret | null): void {
     if (s) this.put(K_AUTH, s);
-    else this.sql.exec("DELETE FROM gh WHERE k = ?", K_AUTH);
+    else this.sql.exec(`DELETE FROM ${TABLE} WHERE u = ? AND k = ?`, this.uid, K_AUTH);
   }
 
   rules(): GhRules {
@@ -45,7 +63,7 @@ export class GhStore {
     this.put(K_RULES, r);
   }
 
-  // 主人对每把 key 的明确开关; 没设过的按 "插件声明了依赖就默认开"
+  // 账号对自己每把 key 的明确开关; 没设过的按 "插件声明了依赖就默认开"
   grants(): Record<string, boolean> {
     return this.get<Record<string, boolean>>(K_GRANTS) ?? {};
   }

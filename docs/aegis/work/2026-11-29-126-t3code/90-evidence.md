@@ -268,3 +268,16 @@
 - 改动面板 (t3code DiffPanel): 分支改动 / 未提交 / 最新一轮 / 某一轮; 目录文件树; 忽略空白; PR 预填标题与提交列表, 顶栏显示 PR 号与状态。探针 `git/changes`, `git/prinfo`, `git/pr` 加 base / draft。截图 `shots/r10-diff-*`, `shots/r10-pr-*`。
 - 设置子页 (t3code settings): 常规 / 外观 / 对话 / 键位 / Agent 实例 / 设备与配对 / 诊断; 字号, 正文宽度, 发送键三档, 工具调用显示四档, 改键带冲突提示 (只存本机); 用量页补重置时间, 按类型环图, 按时间明细。截图 `shots/r10-settings-*`, `shots/r10-usage*`。
 - 验证: typecheck 0; check 全过 (changes 21, ckpt 12, settings 32 ...); `npm test` 0; check:plugins 0; e2e gui 82, queue 22, search 26, git 32, ckpt 25 全过; build 0。
+
+## R12 界面收尾 (2026-11-30 20:03 起, oa_3)
+- 每轮一处标题: 结束的轮只在轮次头 (HX-UI TurnHeader) 显示 "已处理 n 秒 · n 次调用" 或 "已停止"; 活动分组标题里重复的 "已处理 n 秒", 轮次头下面重复的 "已停止", 以及正文已有错误原文时底部那条不带原因的 "这一轮出错了" 都藏掉 (`Timeline.tsx` `ONE_TURN_TITLE`; HX-UI 加开关后改属性)。轮与轮之间 gap-6 改 gap-3。
+- 累计费用: `Session.tsx` `useMaxCost` 按 主机/会话 取看到过的最大值, 只增不减 (探针 stats 与 ACP usage_update 交替到达时不再忽大忽小)。
+- 时间线状态 (`agentgui/turn.ts` `settle`, 常量 `timeline-const.ts`): `info.stopping` 时最后一轮出 "正在停止", 输入框上方的活动也写 "正在停止"; `conn.lost` 时停掉 "工作中" 计时, 留一行 "与主机的连接断开了, 这一轮的进度暂时看不到, 连回后自动更新", 连回后按真实状态恢复; `_hx/handoff` 带 `reason: "resume_failed"` 时一行 "原会话没能恢复, 已开新会话并带上之前的对话" (不再说成换 Agent)。
+- dev 场景 (`agentgui/dev-mock-timeline.ts`, `dev-mock.ts` 只加 import 与一行调用): `t-int` 停止 + 探针重启中断 + 恢复失败, `t-deny` 审批被拒, `t-400` 模型商 HTTP 400 正文, `t-refuse` refusal。
+- 浏览器回归 (vite dev `127.0.0.1:5191/?agmock`, playwright + `/usr/sbin/chromium`, 1440x900 暗色, 22 项全过, 页面无报错):
+  - 发消息后自动回到底部 (gap 0); 审批卡与计划条出现时仍贴底 (gap 0); 允许后跑完这一轮仍贴底; 在底部时 "回到最新" 隐藏 (opacity 0, tabIndex -1); 展开内容超过一屏后翻到顶 "回到最新" 浮出, 再发消息回到底部并隐藏, 第二张审批卡仍贴底。
+  - 四个场景: 结束的轮分组标题不再显示用时; `t-int` 每轮 "已停止" 各一处, 有探针重启与恢复失败两行; `t-deny` 展开后有 "已拒绝 · rm -rf dist .cache"; `t-400` 400 原文显示成错误, 时间线不再重复 "这一轮出错了" (输入框上方错误卡保留); `t-refuse` 只一处 "已停止" + 拒绝原因。
+  - 截图: `shots/r12-follow-approve-1440d.png` (审批卡出现时贴底), `shots/r12-follow-approve2-1440d.png` (翻到顶后再发, 第二张审批卡), `shots/r12-turns-1440d.png` (每轮一处标题, 紧凑轮距), `shots/r12-interrupt-1440d.png`, `shots/r12-deny-1440d.png`, `shots/r12-http400-1440d.png`, `shots/r12-refusal-1440d.png`。
+- 自测: `npm run typecheck` 0; `turn.check` 25 项 (新增断线 / 正在停止 / 恢复失败 7 项), `reduce.check` 36 项, `timeline.check` 23 项通过。
+- 没在浏览器里测的: 断线与 "正在停止" (模拟探针不发 stopping, 也不好模拟断线超时), 只由 `turn.check` 覆盖。断线时还开着的工具行仍显示进行中 (只停了 "工作中" 计时), 连回后按真实状态更新。
+- 仍待 HX-UI PR: Conversation 自带 followEnd (删 `follow.ts`); MessageList 支持用户消息操作位 (删 `Timeline.tsx` 里自己渲染的 MessageRows); AssistantMessage / ActivityGroup 的标题去重开关 (删 `ONE_TURN_TITLE`)。

@@ -8,12 +8,15 @@ import { putPair } from "./pairs";
 import type { Card, Instance, JsonRpc, LogItem, QueueItem, SessionInfo, Settings } from "./types";
 import { mockChanges, mockPrInfo, mockPrMade } from "./dev-mock-diff";
 import { mockUsage } from "./dev-mock-usage";
-import { planCard, planTool, wantsPlan } from "./dev-mock-approve";
+import { mockSeen, mockSwitch, planCard, planTool, wantsPlan } from "./dev-mock-approve";
+import { timelineScenes } from "./dev-mock-timeline";
 
 // 只在 dev 下用: 内存里的模拟探针, 走与真实直连相同的帧, 用来看归约与渲染
 export const MOCK_HOST = "mock-pc";
 const CWD = "~/code/HX-AIOA";
 const T0 = Date.now() - 600_000;
+// 停止后模拟 Agent 收尾的时长: 这段时间 info.stopping = true (界面显示 "正在停止")
+const STOP_MS = 1200;
 
 const upd = (sid: string, update: Record<string, unknown>): JsonRpc => ({ jsonrpc: "2.0", method: "session/update", params: { sessionId: sid, update } });
 const text = (t: string) => ({ type: "text", text: t });
@@ -81,6 +84,9 @@ class MockProbe implements Sock {
   // 排队消息 (#193): 和真探针一样存在 "探针" 这边, 这一轮结束发下一条
   private queues: Record<string, QueueItem[]> = {};
   private qn = 0;
+  // 未决审批 (附着时整份下发 perms 帧, 同真探针); 每会话一轮的代号, 停止后旧脚本不再出帧
+  private cards: Record<string, Card[]> = {};
+  private gen: Record<string, number> = {};
 
   constructor() {
     this.addSession("s1", "修头像上传进度", "idle", history("s1"));
@@ -89,6 +95,7 @@ class MockProbe implements Sock {
     this.addSession("s3", "树组件加拖放", "idle", [], "~/code/HX-UI");
     this.addSession("s4", "探针终端 PTY", "running", []);
     this.addSession("s5", "整理周报", "idle", [], "~/notes");
+    for (const t of timelineScenes()) this.addSession(t.id, t.title, "idle", t.log);
     setTimeout(() => {
       this.readyState = 1;
       this.onopen?.();
@@ -141,12 +148,19 @@ class MockProbe implements Sock {
         const since = typeof f.since === "number" ? f.since : 0;
         const items = all.filter((x) => x.seq > since);
         this.emit({ t: "window", sid, from: items[0]?.seq ?? since, to: this.seq[sid] ?? 0, more: false, items });
+        this.emit({ t: "perms", sid, cards: this.cards[sid] ?? [] });
         return this.emit({ t: "queue", sid, items: this.queues[sid] ?? [] });
       }
       case "acp_out":
         return this.acp(sid, f.m as JsonRpc);
       case "perm":
+        this.cards[sid] = (this.cards[sid] ?? []).filter((c) => c.rid !== f.rid);
         this.emit({ t: "perm_done", sid, rid: f.rid, by: "desktop", option: f.option });
+        // 拒绝并说明: 同真探针, 不打断这一轮, 说明排到队首
+        if (typeof f.text === "string" && f.text) {
+          this.queues[sid] = [{ id: `q${++this.qn}`, blocks: [text(f.text)], at: Date.now() }, ...(this.queues[sid] ?? [])];
+          this.emit({ t: "queue", sid, items: this.queues[sid] });
+        }
         this.setState(sid, "running", 0);
         this.wait?.();
         this.wait = null;
@@ -156,10 +170,10 @@ class MockProbe implements Sock {
     }
   }
 
-  private setState(sid: string, state: SessionInfo["state"], pending: number): void {
+  private setState(sid: string, state: SessionInfo["state"], pending: number, stopping?: boolean): void {
     const s = this.sessions.find((x) => x.id === sid);
     if (!s) return;
-    Object.assign(s, { state, pending, updated: Date.now() });
+    Object.assign(s, { state, pending, stopping, updated: Date.now() });
     this.emit({ t: "session", info: { ...s } });
   }
 
@@ -168,9 +182,18 @@ class MockProbe implements Sock {
       this.out(sid, upd(sid, { sessionUpdate: "current_mode_update", currentModeId: m.params?.modeId }));
       return this.emit({ t: "acp", sid, seq: this.seq[sid], m: { jsonrpc: "2.0", id: m.id, result: {} } });
     }
+    // 停止: 未决审批答 cancelled, stopping 一会儿再回 cancelled (同真探针等 Agent 收尾)
     if (m.method === "session/cancel") {
       this.wait = null;
-      return this.finish(sid, "cancelled");
+      this.gen[sid] = (this.gen[sid] ?? 0) + 1;
+      for (const c of this.cards[sid] ?? []) {
+        this.emit({ t: "perm_done", sid, rid: c.rid, by: "desktop", option: null });
+        agHub.dropCard(MOCK_HOST, sid, c.rid);
+      }
+      this.cards[sid] = [];
+      this.setState(sid, "running", 0, true);
+      setTimeout(() => this.finish(sid, "cancelled"), STOP_MS);
+      return;
     }
     // 插话 (ACP 扩展): 记进日志并回 injected, 时间线出 "插话: ..."
     if (m.method === "_session/steering") {
@@ -188,11 +211,15 @@ class MockProbe implements Sock {
 
   private async script(sid: string, plan = false): Promise<void> {
     const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    // 停止之后旧脚本不再出帧 (这一轮已按 cancelled 结束)
+    const g = this.gen[sid] ?? 0;
+    const live = () => (this.gen[sid] ?? 0) === g;
+    const say = (m: JsonRpc) => live() && this.out(sid, m);
     for (const w of ["想一下要跑哪些", "测试, 先只跑单测。"]) {
-      this.out(sid, upd(sid, { sessionUpdate: "agent_thought_chunk", content: text(w) }));
+      say(upd(sid, { sessionUpdate: "agent_thought_chunk", content: text(w) }));
       await sleep(300);
     }
-    this.out(sid, upd(sid, plan ? planTool(`x${this.seq[sid]}`) : { sessionUpdate: "tool_call", toolCallId: `x${this.seq[sid]}`, title: "./gradlew :app:testDebugUnitTest", kind: "execute", status: "pending", rawInput: { command: "./gradlew :app:testDebugUnitTest", cwd: "client/android" } }));
+    say(upd(sid, plan ? planTool(`x${this.seq[sid]}`) : { sessionUpdate: "tool_call", toolCallId: `x${this.seq[sid]}`, title: "./gradlew :app:testDebugUnitTest", kind: "execute", status: "pending", rawInput: { command: "./gradlew :app:testDebugUnitTest", cwd: "client/android" } }));
     const tcid = `x${this.seq[sid]! - 1}`;
     const cmd: Card = {
       rid: `r${this.seq[sid]}`,
@@ -216,26 +243,29 @@ class MockProbe implements Sock {
       ],
     };
     const card = plan ? planCard(cmd) : cmd;
+    if (!live()) return;
     this.setState(sid, "waiting", 1);
+    this.cards[sid] = [...(this.cards[sid] ?? []), card];
     this.emit({ t: "perm_req", sid, rid: card.rid, card });
     agHub.mockCard(card);
     await new Promise<void>((r) => (this.wait = r));
     agHub.dropCard(MOCK_HOST, sid, card.rid);
-    this.out(sid, upd(sid, { sessionUpdate: "tool_call_update", toolCallId: tcid, status: "in_progress" }));
+    say(upd(sid, { sessionUpdate: "tool_call_update", toolCallId: tcid, status: "in_progress" }));
     for (let i = 0; i < 6; i++) {
       this.emit({ t: "stats", sid, ctx: [54000 + i * 300, 200000], tps: 55 + i, est: true, hit: 0.82, cost: 0.045 });
       await sleep(250);
     }
-    this.out(sid, upd(sid, { sessionUpdate: "tool_call_update", toolCallId: tcid, status: "completed", content: [{ type: "content", content: text("BUILD SUCCESSFUL in 41s") }] }));
+    say(upd(sid, { sessionUpdate: "tool_call_update", toolCallId: tcid, status: "completed", content: [{ type: "content", content: text("BUILD SUCCESSFUL in 41s") }] }));
     for (const w of ["单测全部通过 (", "AvatarUploadsTest, CountingBodyTest)。", "\n\n要我继续做前台服务吗?"]) {
-      this.out(sid, upd(sid, { sessionUpdate: "agent_message_chunk", content: text(w) }));
+      say(upd(sid, { sessionUpdate: "agent_message_chunk", content: text(w) }));
       await sleep(200);
     }
-    this.finish(sid, "end_turn");
+    if (live()) this.finish(sid, "end_turn");
   }
 
   private finish(sid: string, stop: string): void {
     this.out(sid, { jsonrpc: "2.0", id: this.pid, result: { stopReason: stop } });
+    this.cards[sid] = [];
     this.setState(sid, "idle", 0);
     const next = this.queues[sid]?.shift();
     if (!next) return;
@@ -276,7 +306,15 @@ class MockProbe implements Sock {
 
   private hx(id: number, m: string, p: Record<string, unknown>): void {
     const ok = (r: unknown) => this.emit({ t: "hx_res", id, ok: true, r });
+    mockSeen(m, p);
     switch (m) {
+      // 会话中途换 Agent: 换成目标 Agent 的模式与配置, 带上请求里的模型 / 模式 / 配置
+      case "session/switch": {
+        const s = this.sessions.find((x) => x.id === p.sid);
+        if (s) mockSwitch(s, p, p.instance === "codex" ? { agent: "Codex", modes: CODEX_MODES, config: CODEX_CONFIG } : { agent: "Claude Code", modes: MODES, config: CONFIG });
+        if (s) this.emit({ t: "session", info: { ...s } });
+        return ok(s ?? {});
+      }
       case "session/create": {
         const sid = `s${this.sessions.length + 1}`;
         this.addSession(sid, String(p.title ?? "新会话"), "idle", []);

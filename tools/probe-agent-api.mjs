@@ -21,6 +21,8 @@ function checkInstance(p) {
   const inst = { id: p.id, name: String(p.name || p.id).slice(0, 60), kind: p.kind, cmd: p.cmd.trim(), args };
   if (p.env && typeof p.env === "object") inst.env = Object.fromEntries(Object.entries(p.env).map(([k, v]) => [k, String(v)]));
   for (const k of ["model", "mode"]) if (typeof p[k] === "string" && p[k]) inst[k] = p[k];
+  // 能力开关: 只存关掉的 (没写 = 开)
+  for (const k of ["fs", "terminal"]) if (p[k] === false) inst[k] = false;
   return inst;
 }
 

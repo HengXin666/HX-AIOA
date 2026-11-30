@@ -4,6 +4,7 @@ import type { Core } from "../core";
 import { ApiFail, json } from "../http";
 import { pluginOff } from "../plugins/sdk/gate";
 import { CLOUD_AGENT_ROUTE, notifyPluginGroup } from "./notify";
+import type { CloudAgentHub } from "./plugin";
 import type { CloudAgentService, SentInput } from "./service";
 
 const ID_HEADER = "X-Webhook-Id";
@@ -76,10 +77,10 @@ async function pushResult(svc: CloudAgentService, core: Core, gateway: string, b
   if (status === "error" || status === "interrupted") {
     const reason = str(body.error) || (status === "interrupted" ? "回复被中断" : "未知错误");
     const head = status === "interrupted" ? "回复被中断" : "回复出错";
-    await notifyPluginGroup(core, `云 Agent 「${who}」${head} "${quote}":\n${reason}`, CLOUD_AGENT_ROUTE);
+    await notifyPluginGroup(core, svc.uid, `云 Agent 「${who}」${head} "${quote}":\n${reason}`, CLOUD_AGENT_ROUTE);
     return;
   }
-  await notifyPluginGroup(core, `云 Agent 「${who}」回复了 "${quote}":\n${detail}`, CLOUD_AGENT_ROUTE);
+  await notifyPluginGroup(core, svc.uid, `云 Agent 「${who}」回复了 "${quote}":\n${detail}`, CLOUD_AGENT_ROUTE);
 }
 
 async function deliver(svc: CloudAgentService, core: Core, gateway: string, body: HookBody, now: number): Promise<void> {
@@ -108,7 +109,11 @@ async function deliver(svc: CloudAgentService, core: Core, gateway: string, body
  */
 export async function handleCloudAgentHook(core: Core, req: Request, gateway: string): Promise<Response> {
   if (!core.l2a.on(CLOUD_AGENT_PLUGIN)) return pluginOff(req);
-  const svc = core.l2a.get(CLOUD_AGENT_PLUGIN) as CloudAgentService;
+  // 回调按接入 id 找到所属账号 (#200), 那个账号没启用就当不存在
+  const hub = core.l2a.get(CLOUD_AGENT_PLUGIN) as CloudAgentHub;
+  const uid = hub.ownerOf(gateway);
+  if (!uid || !core.l2a.on(CLOUD_AGENT_PLUGIN, uid)) return pluginOff(req);
+  const svc = hub.of(uid);
   const raw = await req.text();
   const now = Date.now();
   const target = await svc.hookSecrets(gateway, now);

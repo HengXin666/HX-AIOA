@@ -1,6 +1,7 @@
 import { GH_SERVICE, type GhAgent, type GhAuth, type GhAuthKind, type GhDevice, type GhDevicePoll, type GhOp, type GhRepo, type GhRules } from "@hx-aioa/protocol";
 import { randomId } from "../auth";
 import type { Core, Principal } from "../core";
+import { dataAcctOf } from "../plugins/who";
 import type { Env } from "../env";
 import { ApiFail } from "../http";
 import { GH_CODE, deviceStart, devicePoll, gh, refreshGrant, type TokenGrant } from "./client";
@@ -30,7 +31,10 @@ export function repoAllowed(r: Raw, rules: GhRules, now = Date.now()): boolean {
 
 const denied = (text: string) => new ApiFail(403, "forbidden", text);
 
-/** GitHub 授权: 令牌加密存库, 只在服务端用; 仓库范围和 Agent 权限都在这里判。 */
+/**
+ * 一个账号的 GitHub 授权 (#200 起按账号独享): 令牌加密存库, 只在服务端用; 仓库范围和 Agent 权限都在这里判。
+ * 仓库列表缓存, 设备码登录, 续期锁都是这个账号自己的。
+ */
 export class GhService {
   readonly store: GhStore;
   private repoCache: { at: number; list: Raw[] } | null = null;
@@ -39,8 +43,9 @@ export class GhService {
   constructor(
     private readonly env: Env,
     sql: SqlStorage,
+    readonly uid: string,
   ) {
-    this.store = new GhStore(sql);
+    this.store = new GhStore(sql, uid);
   }
 
   private get secret(): string {
@@ -66,14 +71,14 @@ export class GhService {
 
   async token(): Promise<string> {
     const s = this.store.secret();
-    if (!s) throw new ApiFail(409, "gh_unauthorized", "还没授权 GitHub, 请主人在 App 的 GitHub 授权插件里授权");
+    if (!s) throw new ApiFail(409, "gh_unauthorized", "还没授权 GitHub, 请在 App 的 GitHub 授权插件里授权");
     // 能续才按本地到期时间提前续; 不能续就照用, 以 GitHub 真的回 401 为准 (有的令牌带 expires_in 却不按时失效)
     if (s.expires && s.expires - Date.now() < REFRESH_AHEAD && this.renewable(s)) return this.refresh(s);
     return unseal(this.secret, s.token);
   }
 
   /**
-   * 用令牌调 GitHub; 401 时: 库里已换了新令牌就直接重试, 能续期就续一次再试, 否则报 gh_expired 让主人重新授权。
+   * 用令牌调 GitHub; 401 时: 库里已换了新令牌就直接重试, 能续期就续一次再试, 否则报 gh_expired 让账号自己重新授权。
    */
   async withToken<T>(fn: (token: string) => Promise<T>): Promise<T> {
     const t = await this.token();
@@ -85,7 +90,7 @@ export class GhService {
       if (!s) throw e;
       const cur = await unseal(this.secret, s.token);
       if (cur !== t) return fn(cur);
-      if (!this.renewable(s)) throw new ApiFail(401, "gh_expired", "GitHub 拒绝了授权令牌 (过期或被撤销), 请主人在 GitHub 授权插件里重新授权");
+      if (!this.renewable(s)) throw new ApiFail(401, "gh_expired", "GitHub 拒绝了授权令牌 (过期或被撤销), 请在 GitHub 授权插件里重新授权");
       return fn(await this.refresh(s));
     }
   }
@@ -106,9 +111,9 @@ export class GhService {
 
   private async doRefresh(s: GhSecret): Promise<string> {
     const id = this.env.GH_CLIENT_ID;
-    if (!id || !this.renewable(s) || !s.refresh) throw new ApiFail(401, "gh_expired", "GitHub 授权已过期且无法续期, 请主人在 GitHub 授权插件里重新授权");
+    if (!id || !this.renewable(s) || !s.refresh) throw new ApiFail(401, "gh_expired", "GitHub 授权已过期且无法续期, 请在 GitHub 授权插件里重新授权");
     const g = await refreshGrant(id, this.env.GH_CLIENT_SECRET, await unseal(this.secret, s.refresh));
-    if (!g.access_token) throw new ApiFail(401, "gh_expired", `GitHub 续期失败: ${g.error ?? "未知"}, 请主人重新授权`);
+    if (!g.access_token) throw new ApiFail(401, "gh_expired", `GitHub 续期失败: ${g.error ?? "未知"}, 请在 GitHub 授权插件里重新授权`);
     await this.save(s.kind, g, s.login);
     return g.access_token;
   }
@@ -197,24 +202,27 @@ export class GhService {
   /** 操作前检查: 仓库在授权范围内, 否则 403 并说明怎么放行。 */
   async ensureRepo(repo: string): Promise<void> {
     const r = (await this.raw()).find((x) => x.repo.toLowerCase() === repo.toLowerCase());
-    if (!r) throw denied(`令牌看不到 ${repo}, 请主人在 GitHub 上给它授权`);
-    if (!repoAllowed(r, this.store.rules())) throw denied(`${repo} 不在允许的仓库里, 请主人在 GitHub 授权插件里放行`);
+    if (!r) throw denied(`令牌看不到 ${repo}, 请先在 GitHub 上给令牌授权这个仓库`);
+    if (!repoAllowed(r, this.store.rules())) throw denied(`${repo} 不在允许的仓库里, 请在 GitHub 授权插件里放行`);
   }
 
-  /** 主人随时可用; Agent 看开关, 没设过时插件声明了 GitHub issue 服务就默认开。 */
+  /** 账号本人 (主人或子号) 随时可用; 它的 Agent 看开关, 没设过时插件声明了 GitHub issue 服务就默认开; 外部接入 key 不行。 */
   canUse(core: Core, who: Principal): boolean {
-    if (who.owner) return true;
-    if (who.member || who.key.ext) return false;
+    if (dataAcctOf(core, who) !== this.uid) return false;
+    if (who.owner || who.member) return true;
+    if (who.key.ext) return false;
     const set = this.store.grants()[who.key.id];
     return set ?? this.depDefault(core, who.key.id);
   }
 
-  // 插件清单 (白名单快照) 声明了 service:gh.issues 的, 它的 Agent 默认可用
+  // 插件清单 (白名单快照) 声明了 service:gh.issues 且这个账号有提供者的, 它的 Agent 默认可用
   private depDefault(core: Core, keyId: string): boolean {
-    return core.plugins.list().some((p) => p.keyId === keyId && core.l2a.grants(core.users.ownerId(), p.id, GH_SERVICE));
+    return core.plugins.list().some((p) => p.keyId === keyId && core.l2a.grants(this.uid, p.id, GH_SERVICE));
   }
 
+  /** 这个账号的群 Agent (群 Agent 目前都由主人建, 子号没有)。 */
   agents(core: Core): GhAgent[] {
+    if (this.uid !== core.users.ownerId()) return [];
     const grants = this.store.grants();
     return core.chats.chats().flatMap((m) =>
       (m.agents ?? []).map((a) => {
@@ -225,7 +233,7 @@ export class GhService {
   }
 
   log(core: Core, who: Principal, op: Omit<GhOp, "ts" | "by">): void {
-    const by = who.owner ? "主人" : (core.chats.chats().flatMap((m) => m.agents ?? []).find((a) => a.keyId === who.key.id)?.name ?? who.key.name);
+    const by = who.owner ? "主人" : who.member ? who.member.user.display || who.member.user.name : (core.chats.chats().flatMap((m) => m.agents ?? []).find((a) => a.keyId === who.key.id)?.name ?? who.key.name);
     this.store.log({ ts: Date.now(), by, ...op });
   }
 }

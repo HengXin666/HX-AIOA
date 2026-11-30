@@ -59,7 +59,8 @@ export const AG_SCOPE = "probe:agent";
 
 export type AgRoute = { kind: AgRouteKind; url: string };
 export type AgPublicJwk = { kty: "EC"; crv: "P-256"; x: string; y: string };
-export type AgInstance = { id: string; name: string; kind: AgInstanceKind; cmd: string; args: string[]; env?: Record<string, string>; model?: string; mode?: string };
+// fs / terminal: 是否把读写文件, 跑终端命令的能力声明给 Agent (ACP clientCapabilities), 没写 = 开; 关掉的探针不声明, 也拒绝对应请求
+export type AgInstance = { id: string; name: string; kind: AgInstanceKind; cmd: string; args: string[]; env?: Record<string, string>; model?: string; mode?: string; fs?: boolean; terminal?: boolean };
 export type AgSessionInfo = {
   id: string;
   instance: string;
@@ -77,11 +78,19 @@ export type AgSessionInfo = {
   handoff?: { from: string; seq: number; reason?: string };
   // 发了停止 (session/cancel) 还在等 Agent 收尾: state 仍是 running; 超过 AG_CANCEL_TIMEOUT_MS 探针结束进程
   stopping?: boolean;
+  // 正在换 Agent (hx session/switch, 新 Agent 还没就绪): 期间发的消息进探针队列, 换完按顺序发出; 网页据此显示 "正在换 Agent" 与目标的权限模式
+  switching?: AgSwitching;
   err?: string;
+  // err 的结构化部分: 额度用完 (AG_ERR_USAGE_LIMIT) 时探针从错误文本解析出的恢复时间 (毫秒时间戳, 解析不出没有)
+  errInfo?: AgErrInfo;
   modes?: unknown;
   models?: unknown;
   caps?: unknown;
 };
+// to: 目标 Agent 名; mode / modeName: 带过去的权限模式 (id 与显示名, 网页换 Agent 时传 modeShow)
+export type AgSwitching = { to: string; mode?: string; modeName?: string };
+export const AG_ERR_USAGE_LIMIT = "usage_limit";
+export type AgErrInfo = { kind: typeof AG_ERR_USAGE_LIMIT; resetAt?: number };
 export type AgSettings = { watchPush: AgWatchPush; quietRepushSec: number };
 export type AgDevice = { id: string; name: string; pub: JsonWebKey; added: number; last?: number };
 export type AgPermOption = { optionId: string; kind: string; name: string };

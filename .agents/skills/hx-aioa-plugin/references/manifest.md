@@ -43,7 +43,7 @@ api 1 清单写了下面任一字段都报 `用 X 需要 "api": "2"`。
 | `permissions` | 见下 |
 | `budget` | `{ cron?, agentPoll?, requestsPerDay? }`, 见 `references/budget.md` |
 | `server` | `true` 表示带服务端代码 (L2a), 必须与 `L2A_PLUGINS` 一致 |
-| `tenancy` | 谁能用, 数据归谁 (#198): `audience` 写 `owner` (仅主人) 或 `all`; `data` 写 `own` (按账号隔离) 或 `shared` (共用主人的一份, 只给 `"server": true`); `all` 加 `shared` 时必写 `members` (`read` / `write`); 服务端插件必须与 `L2A_TENANCY` 一致, 详见 `docs/api/plugins.md` |
+| `tenancy` | 谁能用, 数据归谁 (#198, #200): 所有插件 (官方与私有) 一律按账号独享, 只能写 `{"audience": "all", "data": "own"}`: 每个账号 (主人与每个子号) 自己启用, 自己配置, 数据归自己; 写别的取值解析清单就报错; 服务端插件还要与 `L2A_TENANCY` 一致, 详见 `docs/api/plugins.md` |
 
 ## 贡献项通用校验
 

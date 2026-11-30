@@ -4,7 +4,7 @@ import { GhService } from "../src/gh/service";
 
 // 只测 auth() 的 renewable 判断, 存储用内存假实现
 function svc(env: Record<string, string | undefined>, secret: Record<string, unknown> | null) {
-  const s = new GhService(env as never, { exec: () => ({ toArray: () => [], one: () => null }) } as never);
+  const s = new GhService(env as never, { exec: () => ({ toArray: () => [], one: () => null }) } as never, "u-owner");
   (s as unknown as { store: { secret: () => unknown } }).store = { secret: () => secret };
   return s;
 }

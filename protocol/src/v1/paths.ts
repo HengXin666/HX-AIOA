@@ -32,8 +32,6 @@ export const PATH_GITHUB_REPO = `${API_V1}/github/repos/{owner}/{name}`;
 export const PATH_GITHUB_SYNC = `${API_V1}/github/sync`;
 export const PATH_GITHUB_AVAILABLE = `${API_V1}/github/available`;
 export const PATH_GITHUB_TRACKED = `${API_V1}/github/tracked`;
-// 能看 GitHub 页的成员 (#188): GET 列表, PUT { users: [id] }, 只主人
-export const PATH_GITHUB_VIEWERS = `${API_V1}/github/viewers`;
 export const PATH_GITHUB_ACTIVITY = `${API_V1}/github/activity`;
 export const PATH_GITHUB_DAILY = `${API_V1}/github/daily`;
 export const PATH_GITHUB_HEATMAP = `${API_V1}/github/heatmap`;

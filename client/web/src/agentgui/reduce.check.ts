@@ -104,6 +104,10 @@ const notes = sw.view.turns.flatMap((t) => t.items).filter((x) => x.t === "note"
 ok(notes.length === 2, "切换记录条数");
 ok(notes[0]?.t === "note" && notes[0].text === "已切换模型: 乙模型", "切换模型记录");
 ok(notes[1]?.t === "note" && notes[1].text === "已切换权限模式: 计划", "切换权限模式记录用中文名");
+// 窗口没带到当时的选项 (换过 Agent 后重连): 按 configId 猜类别, 仍是中文 "推理强度: 高", 不是 "effort: high"
+const guess = new Reducer(log([{ jsonrpc: "2.0", id: 3, method: "session/prompt", params: { sessionId: "s", prompt: [text("问")] } }, { jsonrpc: "2.0", id: 4, method: "session/set_config_option", params: { sessionId: "s", configId: "effort", value: "high" } }]));
+const gNote = guess.view.turns.flatMap((t) => t.items).find((x) => x.t === "note");
+ok(gNote?.t === "note" && gNote.text === "已切换推理强度: 高", "找不到选项时强度记录仍用中文");
 
 // 没发 plan 更新的 Agent: 待办类工具 (todos / plan 数组) 渲染成计划卡, 计划模式的方案当正文 (#195)
 const tp = new Reducer(log([

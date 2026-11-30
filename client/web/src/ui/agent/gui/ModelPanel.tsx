@@ -1,10 +1,12 @@
+import { Badge } from "@hx/ui/ui/badge";
 import { EFFORT_ORDER, type AgentClientOption, type AgentModelOption, type AgentModelSelection, type ReasoningEffort } from "@hx/ui/agent";
+import { Loader2 } from "lucide-react";
 import { useMemo } from "react";
 import { toast } from "sonner";
 import { CREATE_TIMEOUT_MS, modeZh } from "../../../agentgui/constants";
 import type { HostConn } from "../../../agentgui/conn";
 import { useConn } from "../../../agentgui/hooks";
-import { cachedOpts, optsState, prefetchOpts, reloadOpts, useOptsVersion } from "../../../agentgui/opts";
+import { cachedOpts, ensureOpts, optsState, prefetchOpts, reloadOpts, useOptsVersion } from "../../../agentgui/opts";
 import { modelPicker, modePicker, nameOf, pick, thoughtPicker, type Picker } from "../../../agentgui/options";
 import { EMPTY_VIEW, type View } from "../../../agentgui/reduce";
 import { effortLevel, effortValue, safeMode } from "../../../agentgui/switch-mode";
@@ -49,6 +51,7 @@ export function clientsOf(host: string, instances: Instance[], cur: string, own:
 }
 
 const OLD_PROBE_RE = /未知方法/;
+const TXT_SWITCHING = (to: string) => `正在换到 ${to}, 换完再改; 现在发的消息会排到换完之后`;
 const BUSY_STATES = new Set(["running", "waiting"]);
 // 会话中途换 Agent (t3code 的 provider 交接): 探针在同一会话里起新 Agent, 下一条消息带上前面的对话
 // 权限模式带过去: 同 id 或同一个中文名的模式; 都没有时取不放宽的一档 (见 switch-mode), 绝不落到新 Agent 的宽松默认
@@ -65,8 +68,11 @@ function carryMode(cur: ModeRef | null, o: SessionInfo | undefined): { id: strin
 }
 
 /** 换过去后的权限模式 (中文名) 与是否照搬; null = 新 Agent 没有权限模式 */
+// 先拿到目标 Agent 的选项 (没缓存就等它读完): 读不到就不换, 免得不带模式落到它的宽松默认
 async function switchAgent(conn: HostConn, host: string, sid: string, v: AgentModelSelection, curMode: ModeRef | null, curEffort: ReasoningEffort | undefined): Promise<{ name: string; same: boolean } | null> {
-  const o = cachedOpts(host, v.client);
+  const o = await ensureOpts(conn, host, v.client).catch((e: Error) => {
+    throw new Error(`读不到目标 Agent 的权限模式, 没有换: ${e.message}`);
+  });
   const thought = o ? modelOpts(EMPTY_VIEW, o).thought : null;
   const p: Record<string, unknown> = { sid, instance: v.client };
   const config: Record<string, string> = {};
@@ -78,6 +84,8 @@ async function switchAgent(conn: HostConn, host: string, sid: string, v: AgentMo
   if (mode?.config) config[mode.config] = mode.id;
   else if (mode) p.mode = mode.id;
   if (Object.keys(config).length) p.config = config;
+  // 换的过程里模式标签立刻显示目标模式 (探针放进 info.switching 广播给所有设备)
+  if (mode) p.modeShow = { id: mode.id, name: mode.name };
   await conn.hx("session/switch", p, CREATE_TIMEOUT_MS);
   return mode && { name: mode.name, same: mode.same };
 }
@@ -102,7 +110,9 @@ export function ModelMenu({ view, info, sheet, open, onOpenChange }: { view: Vie
   const level = te ? effortLevel(te) : undefined;
   const value: AgentModelSelection = { client: cur, model: model?.choices.length ? model.current : DEFAULT_MODEL, effort: level };
   const fail = (e: Error) => toast.error(e.message);
+  const switching = info?.switching;
   const change = (v: AgentModelSelection) => {
+    if (switching) return void toast.info(TXT_SWITCHING(switching.to));
     if (v.client !== value.client) {
       if (info && BUSY_STATES.has(info.state)) return void toast.error("这一轮还在进行, 等它结束或先打断再换 Agent");
       const name = instances.find((i) => i.id === v.client)?.name ?? v.client;
@@ -125,8 +135,16 @@ export function ModelMenu({ view, info, sheet, open, onOpenChange }: { view: Vie
     if (model && v.model !== value.model) void pick(conn, sid, model, v.model, info?.state).catch(fail);
     if (thought && v.effort && v.effort !== value.effort) {
       const ev = effortValue(thought, v.effort);
-      if (ev) void pick(conn, sid, thought, ev, info?.state).catch(fail);
+      if (ev && ev !== thought.current) void pick(conn, sid, thought, ev, info?.state).catch(fail);
     }
   };
+  // 换 Agent 要十几到几十秒: 这期间显示 "正在换 Agent" (消息照常发, 探针排到换完之后)
+  if (switching)
+    return (
+      <Badge variant="outline" data-agent-switching="" title={TXT_SWITCHING(switching.to)}>
+        <Loader2 className="animate-spin" />
+        正在换 Agent
+      </Badge>
+    );
   return <ModelPicker host={host} clients={clients} value={value} onValueChange={change} sheet={sheet} docked open={open} onOpenChange={onOpenChange} onOpen={() => prefetchOpts(conn, host, instances.map((i) => i.id))} onRetry={(i) => void reloadOpts(conn, host, i)} />;
 }

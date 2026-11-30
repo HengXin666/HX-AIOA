@@ -24,6 +24,9 @@ function fromConfig(view: View, info: SessionInfo | undefined, cat: string): Pic
 }
 
 export function modePicker(view: View, info?: SessionInfo): Picker | null {
+  // 正在换 Agent: 模式标签立刻显示带过去的目标模式 (只有这一项, 换完再按新 Agent 公布的)
+  const sw = info?.switching;
+  if (sw?.mode) return { source: "legacy", id: "mode", name: "权限模式", current: sw.mode, choices: [{ value: sw.mode, name: sw.modeName ?? sw.mode }] };
   const c = fromConfig(view, info, CAT_MODE);
   if (c) return c;
   const m = (view.modes?.availableModes.length ? view.modes : (info?.modes as ModeState | undefined)) ?? null;

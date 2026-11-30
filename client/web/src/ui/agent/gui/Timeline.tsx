@@ -35,8 +35,14 @@ export const VIEWS: ToolViews = { bash: { ...terminalView, Body: LazyTerminal } 
 
 type ListProps = { messages: AgentMessage[]; running: boolean; onRetry: (m: AgentMessage) => void; onEdit: (m: AgentMessage) => void; empty: ReactNode };
 const FAR = 6;
+// 每轮只留一处 "已处理 / 已停止": 以轮次头 (HX-UI TurnHeader: 用时 · 调用数, 点了折起) 为准,
+// 结束后活动分组标题里的 "已处理 N 秒" 和轮次头下面再出的 "已停止" 提示藏掉 (没有轮次头时提示照常显示);
+// 正文里已有错误原文时, 底部那条不带原因的 "这一轮出错了" 也藏掉 (输入框上方另有带重试的错误卡)
+// HX-UI 的 AssistantMessage / ActivityGroup 加上对应开关后改成属性 (待提 HX-UI PR)
+const ONE_TURN_TITLE =
+  "[&_[data-slot=assistant-message]:not([data-status=streaming])_[data-slot=activity]>button>span:nth-child(2)]:hidden [&_[data-slot=assistant-message]:has(>[data-slot=turn-header])>[data-slot=notice]:not([data-kind=error])]:hidden [&_[data-slot=assistant-message]:has(>[data-slot=agent-parts]_[data-slot=notice][data-kind=error])>[data-slot=notice][data-kind=error]]:hidden";
 
-// 同 HX-UI MessageList (只渲染主线程, 老消息 content-visibility, 更早的轮折起), 用户消息多一个 "回到这一轮之前" (有快照的轮)
+// 同 HX-UI MessageList (只渲染主线程, 老消息 content-visibility, 更早的轮折起; 轮间距比它的 gap-6 紧), 用户消息多一个 "回到这一轮之前" (有快照的轮)
 function MessageRows({ messages: all, running, onRetry, onEdit, empty }: ListProps) {
   const { conn, sid } = useGui();
   const { agents } = useAgentSession();
@@ -48,7 +54,7 @@ function MessageRows({ messages: all, running, onRetry, onEdit, empty }: ListPro
   let lastUser = -1;
   messages.forEach((m, i) => m.role === "user" && (lastUser = i));
   return (
-    <div data-slot="message-list" className="group/list flex flex-col gap-6">
+    <div data-slot="message-list" className={`group/list flex flex-col gap-3 ${ONE_TURN_TITLE}`}>
       {messages.map((m, i) => {
         const style = i < messages.length - FAR ? { contentVisibility: "auto" as const, containIntrinsicSize: "auto 240px" } : undefined;
         const seq = m.role === "user" ? seqOfMessage(m.id) : null;

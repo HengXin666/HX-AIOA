@@ -13,7 +13,7 @@ export const PROFILE_ROUTES: Route[] = [
     const ref = decodeURIComponent(c.params[0] ?? "");
     const u = c.core.users.get(ref) ?? c.core.users.find(ref);
     if (!u) return fail(404, ERR_NO_RESOURCE, CODE_NOT_FOUND);
-    const github = githubOn(c.core) ? await githubOf(c.core).profile(u.id) : null;
+    const github = githubOn(c.core, u.id) ? await githubOf(c.core).profile(u.id) : null;
     const body: UserProfile = {
       user: { id: u.id, name: u.name, display: u.display, role: u.role, created: u.created, ...(u.avatar ? { avatar: u.avatar } : {}) },
       github,

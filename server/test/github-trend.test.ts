@@ -144,7 +144,7 @@ test("单仓库走势: repo 只算这个仓库的行, 不带足迹, ETag 分开 
   store.put(parseTrend(FULL, true).rows, true, NOW);
   store.put([{ k: "c:o/x:2026-11-27", kind: "commit", ts: NOW, body: { repo: "o/x", day: "2026-11-27", n: 9 } }], false, NOW);
   await kv.storage.put("githubTrend", { ...emptyTrend(), at: NOW });
-  const svc = new GithubService({} as never, sql, kv.storage, { sources: () => [] } as never);
+  const svc = new GithubService({} as never, sql, kv.storage, { sources: () => [] } as never).of("");
   const all = await svc.trend(TZ, NOW);
   const one = await svc.trend(TZ, NOW, "A/B");
   const sum = (t: typeof all) => t.body.days.points.reduce((n, p) => n + p.commits, 0);

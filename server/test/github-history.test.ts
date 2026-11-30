@@ -57,7 +57,7 @@ test("历史页: 满一页才给 next, 提交游标取最后一条的提交者�
 });
 
 function svcWith(kv: ReturnType<typeof memKv>, sql = memSql()) {
-  return new GithubService({ GITHUB_TOKEN: "t" } as never, sql, kv.storage, { sources: () => [] } as never);
+  return new GithubService({ GITHUB_TOKEN: "t" } as never, sql, kv.storage, { sources: () => [] } as never).of("");
 }
 
 async function tracked(kv: ReturnType<typeof memKv>, repos: string[]) {
