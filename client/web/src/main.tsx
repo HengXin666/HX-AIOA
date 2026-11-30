@@ -18,6 +18,8 @@ void push["./core/push.ts"]?.().then(async (m) => {
 const DevHarness = import.meta.env.DEV && location.search.includes("agmock") ? lazy(() => import("./agentgui/dev-harness")) : null;
 // dev 下 ?camock: 不登录看云 Agent 整页 (假数据, 截图自检), 生产包里同样剔除
 const CaHarness = import.meta.env.DEV && location.search.includes("camock") ? lazy(() => import("./ui/cloudagent/dev-harness")) : null;
+// dev 下 ?pvmock: 不登录看插件界面 (慢慢买形状的假数据), 截图自检, 生产包里同样剔除
+const PvHarness = import.meta.env.DEV && location.search.includes("pvmock") ? lazy(() => import("./ui/pview/dev-harness")) : null;
 const root = document.getElementById("root");
 if (root) {
   createRoot(root).render(
@@ -25,7 +27,11 @@ if (root) {
       <ThemeProvider defaultMode="system">
         {/* HX-UI 的动效组件 (图表, 骨架, 弹层) 一律用 m.*, 要根部的 MotionProvider 加载特性, 否则停在初始态 */}
         <MotionProvider>
-          {CaHarness ? (
+          {PvHarness ? (
+            <Suspense fallback={null}>
+              <PvHarness />
+            </Suspense>
+          ) : CaHarness ? (
             <Suspense fallback={null}>
               <CaHarness />
             </Suspense>

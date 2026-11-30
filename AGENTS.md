@@ -80,5 +80,5 @@ node tools/e2e-agent-xplat.mjs  # 跨平台 Agent e2e: 回放录制的真 Agent 
 - Agent GUI (`client/web/src/agentgui`, `client/web/src/ui/agent/gui`) 目前只有 Web 端。
 - 本文件和子目录的 `AGENTS.md` 是活文档: 改动了目录归属, 端的范围, 验证命令, 协作流程或某个目录的约定, 同一个提交更新根 `AGENTS.md` 和受影响目录的 `AGENTS.md`。发现文件里的说法和代码对不上, 以代码为准当场改掉。每个 issue 收尾前过一遍相关的 `AGENTS.md` 是否仍然准确。
 - 子目录规范 (新建时在这里登记一行):
-  - `client/web/AGENTS.md`: Web 端 (含 Agent GUI)。
+  - `client/web/AGENTS.md`: Web 端 (含 Agent GUI; 组件库白名单与禁用写法, 缺组件怎么加, 插件界面排法, 验证命令)。
   - `client/android/AGENTS.md`: 安卓端 (组件库白名单与禁用写法, 缺组件怎么加, 插件界面排法, 验证命令)。

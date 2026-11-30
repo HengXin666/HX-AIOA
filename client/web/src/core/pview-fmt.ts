@@ -1,4 +1,4 @@
-import type { ViewField, ViewScalar, ViewTime, ViewTone, ViewTreeNode } from "@hx-aioa/protocol";
+import type { ViewField, ViewRow, ViewScalar, ViewTime, ViewTone, ViewTreeNode } from "@hx-aioa/protocol";
 
 // 插件界面 (#209) 的纯逻辑: 时刻怎么显示, 语义色映射, 表单初值与提交值; 与安卓 kit/PluginViewFmt.kt 同一套规则
 export const SECOND = 1000;
@@ -72,4 +72,21 @@ export function treeOpen(nodes: ViewTreeNode[], level = 1, out = new Set<string>
     if (g.children) treeOpen(g.children, level + 1, out);
   }
   return out;
+}
+
+/** 行能不能点开: 收起只给名称, 次行与当前值, 其余 (走势, 变化, 时刻, 来源, 详情, 链接, 开关, 操作) 都在点开后。 */
+export function rowOpenable(r: ViewRow): boolean {
+  return !!(r.detail?.length || r.links?.length || (r.spark?.length ?? 0) > 1 || r.toggle || r.actions?.length || r.time || r.delta || (r.note && r.subtitle));
+}
+
+// 走势图从 0 画起时几百元的波动在两万元上看不出, 减去低于最小值一截的底再画
+const SPARK_PAD = 0.25;
+
+/** 走势的形状: 只保留起伏 (值减去 最小值 - 振幅 × SPARK_PAD), 全平时原样。 */
+export function sparkShape(v: number[]): number[] {
+  const lo = Math.min(...v);
+  const amp = Math.max(...v) - lo;
+  if (!amp) return v;
+  const base = lo - amp * SPARK_PAD;
+  return v.map((x) => x - base);
 }

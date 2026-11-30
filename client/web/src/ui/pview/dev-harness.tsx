@@ -1,0 +1,154 @@
+import type { PluginView as View, ViewRow } from "@hx-aioa/protocol";
+import { Badge } from "@hx/ui/ui/badge";
+import { Item, ItemContent, ItemDescription, ItemGroup, ItemMeta, ItemTitle, ItemTrigger } from "@hx/ui/ui/item";
+import { Toaster } from "@hx/ui/ui/sonner";
+import { Bot, LayoutGrid } from "lucide-react";
+import { STORAGE_REFRESH } from "../../core/constants";
+import { Panel } from "../overview/parts";
+import { PluginView } from "./PluginView";
+
+// 只在 vite dev 且地址带 ?pvmock 时由 main.tsx 加载: 不登录, 假数据看插件界面 (形状同慢慢买看板) 与总览分组列表并排, 截图自检用
+const NOW = Date.now();
+const MIN = 60_000;
+const SEP = " · ";
+const JD = "京东";
+const GPU = "七彩虹 RTX 5090 D";
+const HIST = [21999, 21499, 21299, 20999, 20999, 20599, 20899, 19999];
+
+function row(id: string, title: string, price: string, low: string, target: string | null, delta: ViewRow["delta"], hit: boolean, on = true): ViewRow {
+  return {
+    id,
+    title,
+    subtitle: [JD, "自营", title].join(SEP),
+    value: price,
+    ...(hit ? { tone: "success" as const } : {}),
+    ...(delta ? { delta } : {}),
+    note: [`历史最低 ${low} (11-3)`, target ? `目标 ${target}` : ""].filter(Boolean).join(SEP),
+    dim: !on,
+    badges: [...(hit ? [{ text: "到价", tone: "success" as const }] : []), ...(!on ? [{ text: "已停用", tone: "muted" as const }] : [])],
+    time: { at: NOW - 3 * MIN, fmt: "ago", label: "更新于 " },
+    spark: HIST,
+    links: [
+      { label: `${price} ${JD}${SEP}自营 ${title}`, url: "https://item.jd.com/1.html" },
+      { label: `¥20,199 天猫${SEP}旗舰店 ${title}`, url: "https://detail.tmall.com/1.html" },
+    ],
+    toggle: { on, action: { call: "on", label: on ? "停用" : "启用" } },
+    actions: [
+      { call: "edit", label: "编辑" },
+      { call: "del", label: "删除", tone: "danger", confirm: `删除 ${title}?` },
+    ],
+    detail: [{ t: "text", text: `搜索词 ${title}, 规则 显卡, 分组 显卡 / RTX 50`, tone: "muted", size: "s" }],
+  };
+}
+
+function acct(id: string, title: string, phone: string, state: string, tone: ViewRow["tone"], cur: boolean): ViewRow {
+  return {
+    id,
+    title,
+    subtitle: phone,
+    value: state,
+    tone,
+    badges: cur ? [{ text: "当前使用", tone: "primary" }] : [],
+    note: ["今日 6 次", "本小时 1 次", "参与 3 轮"].join(SEP),
+    time: { at: NOW - 5 * MIN, fmt: "ago", label: "上次查询 " },
+    actions: [{ call: "login", label: "重新登录" }, { call: "del", label: "删除", tone: "danger", confirm: "删除这个账号?" }],
+  };
+}
+
+const VIEW: View = {
+  v: 1,
+  nodes: [
+    { t: "banner", tone: "warning", title: "限流暂停", text: "a2 被慢慢买限流, 自动暂停到 08:00, 已切换到 a1。" },
+    { t: "section", title: "慢慢买账号", summary: "a1 在用 · 今日 12 / 100", fold: true, nodes: [
+        { t: "kv", items: [{ label: "当前使用", value: "a1", tone: "success" }, { label: "今日查询 (合计)", value: "12 / 100 次" }] },
+        { t: "text", text: "多个账号只用来故障切换: 同一时刻只用一个, 被限流就暂停它并换下一个。", tone: "muted", size: "s" },
+        { t: "list", rows: [acct("a1", "#1 a1", "133***4653", "已登录", "success", true), acct("a2", "#2 a2", "138***0021", "限流暂停", "warning", false)] },
+        { t: "form", id: "every", auto: true, fields: [{ name: "every", label: "每项多久查一次", type: "select", value: "3", options: [{ value: "3", label: "3 小时" }, { value: "6", label: "6 小时" }] }], actions: [{ call: "every", label: "保存间隔" }] },
+        { t: "actions", items: [{ call: "acctAdd", label: "添加账号" }] },
+      ] },
+    {
+      t: "section",
+      title: "本轮采集",
+      nodes: [
+        { t: "progress", i: 2, n: 5, label: `正在查 ${GPU}`, tone: "primary", live: true },
+        { t: "kv", items: [{ label: "最后更新", time: { at: NOW - MIN, fmt: "ago" } }, { label: "下一项", time: { at: NOW + 90_000, fmt: "in" } }] },
+      ],
+    },
+    { t: "stats", items: [{ label: "监控", value: "5 项" }, { label: "降价", value: "2 项", tone: "success" }, { label: "到价", value: "1 项", tone: "primary" }] },
+    { t: "actions", items: [{ call: "add", label: "添加监控项", tone: "primary" }] },
+    {
+      t: "tree",
+      nodes: [
+        {
+          id: "gpu",
+          title: "显卡",
+          summary: [{ label: "组内最低", value: "¥4,299" }, { label: "共", value: "3 项" }],
+          children: [
+            {
+              id: "rtx50",
+              title: "RTX 50",
+              summary: [{ label: "降价", value: "1 项", tone: "success" }],
+              open: true,
+              rows: [row("a", GPU, "¥19,999", "¥19,899", "¥20,000", { text: "↓ ¥1,000 (4.8%)", tone: "success" }, true), row("b", "华硕 RTX 5070 Ti", "¥6,499", "¥6,299", "¥5,999", { text: "持平", tone: "muted" }, false)],
+            },
+          ],
+        },
+        { id: "ssd", title: "固态", summary: [{ label: "组内最低", value: "¥899" }], rows: [row("c", "三星 990 Pro 2TB", "¥1,099", "¥899", null, { text: "↑ ¥50 (4.8%)", tone: "danger" }, false, false)] },
+      ],
+    },
+  ],
+} as View;
+
+const real = window.fetch.bind(window);
+window.fetch = async (input, init) => {
+  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  if (!url.includes("/api/")) return real(input, init);
+  if (url.includes("/auth/refresh")) return Response.json({ access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user: { id: "u1", name: "hx", display: "HX" } });
+  if (url.includes("/plugin-view/")) return Response.json(init?.method === "POST" ? {} : VIEW);
+  return new Response("", { status: 503 });
+};
+localStorage.setItem(STORAGE_REFRESH, "mock");
+
+/** 对照: 总览 "需要我" 同款分组列表 (Panel + ItemGroup + Item)。 */
+function Reference() {
+  const rows = [
+    { t: "DSH 请求部署到生产", d: "镜像已推送, 健康检查通过", m: "1 分钟前" },
+    { t: "GitHub: 有新的登录", d: "Linux · Chrome, 不是你就去改密码", m: "8 分钟前" },
+    { t: "邮件", d: "5 封未读", m: "已启用" },
+  ];
+  return (
+    <Panel title="需要我" icon={<Bot />} count={rows.length}>
+      <ItemGroup size="default" className="-mx-2">
+        {rows.map((r) => (
+          <Item key={r.t}>
+            <ItemContent>
+              <ItemTitle>
+                <ItemTrigger>{r.t}</ItemTrigger>
+              </ItemTitle>
+              <ItemDescription>{r.d}</ItemDescription>
+            </ItemContent>
+            <ItemMeta>
+              <Badge variant="secondary">{r.m}</Badge>
+            </ItemMeta>
+          </Item>
+        ))}
+      </ItemGroup>
+    </Panel>
+  );
+}
+
+export default function PluginViewHarness() {
+  return (
+    <div className="grid min-h-dvh grid-cols-1 content-start gap-4 bg-background p-4 md:grid-cols-2">
+      <div className="min-w-0">
+        <Panel title="慢慢买" icon={<LayoutGrid />}>
+          <PluginView plugin="hengxin666.mmb" view="board" />
+        </Panel>
+      </div>
+      <div className="min-w-0 md:order-first">
+        <Reference />
+      </div>
+      <Toaster />
+    </div>
+  );
+}

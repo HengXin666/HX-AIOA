@@ -14,6 +14,7 @@ const view: PluginView = {
   v: 1,
   nodes: [
     { t: "banner", tone: "warning", title: "被限流", text: "暂停到 08:00", action: { call: "retry", label: "重试" } },
+    { t: "section", title: "隐藏账号", summary: "a1 在用", fold: true, nodes: [{ t: "text", text: "收起的说明" }] },
     { t: "section", title: "账号", nodes: [{ t: "kv", items: [{ label: "今日", value: "3 / 100" }, { label: "恢复", time: { at: NOW + 90_000, fmt: "in" } }] }] },
     { t: "progress", i: 2, n: 5, label: "正在查 甲", live: true },
     { t: "stats", items: [{ label: "监控", value: "5 项" }] },
@@ -30,8 +31,10 @@ const html = renderToStaticMarkup(
     <Nodes nodes={view.nodes} />
   </NowCtx.Provider>,
 );
-for (const s of ["被限流", "暂停到 08:00", "重试", "账号", "3 / 100", "1 分 30 秒后", "第 2 / 5 项", "正在查 甲", "5 项", "手机号", "发验证码", "显卡 5090", "¥19,999", "↓ ¥100", "到价", "更新于", "1 分 1 秒前", "删除", "京东", "打开", "还没有监控项", "显卡", "组内最低", "¥2,999", "RTX 50", "降价"]) ok(html.includes(s), `渲染出 ${s}`);
+for (const s of ["被限流", "暂停到 08:00", "重试", "账号", "3 / 100", "1 分 30 秒后", "第 2 / 5 项", "正在查 甲", "5 项", "手机号", "发验证码", "显卡 5090", "¥19,999", "到价", "京东", "打开", "还没有监控项", "显卡", "组内最低", "¥2,999", "RTX 50", "降价"]) ok(html.includes(s), `渲染出 ${s}`);
 ok(!html.includes("隐藏的 5090"), "第二层默认收起, 组内的行点开才渲染");
 ok(!html.includes("京东 · 自营"), "链接在收起的详情里, 点开前不渲染");
+for (const s of ["↓ ¥100", "更新于", "删除"]) ok(!html.includes(s), `次要信息 ${s} 收在行详情里`);
+ok(html.includes("隐藏账号") && html.includes("a1 在用") && !html.includes("收起的说明"), "fold 的分区只露标题与 summary");
 ok(html.includes('href="https://example.com"') && html.includes('rel="noopener noreferrer"'), "外链新标签打开");
 console.log(`render.check: ${n} 项通过`);

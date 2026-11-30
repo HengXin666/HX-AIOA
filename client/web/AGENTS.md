@@ -36,9 +36,31 @@
 - `?agmock` 的时间线场景 (中断与恢复失败, 审批被拒, HTTP 400, refusal) 在 `agentgui/dev-mock-timeline.ts`, 每个场景一个会话 (`t-int` / `t-deny` / `t-400` / `t-refuse`)。
 - 真机联调用 `tools/dev-agent-real.mjs` (数据放临时目录, 不动正在跑的探针) 加 web dev `?agmock&agpair=<配对地址>`。测试只用主人指定的免费模型, 工作目录用 `/tmp` 下的一次性仓库, 不碰有用的工作区。
 
+## 界面只用这些组件 (硬性)
+
+| 用途 | 组件 | 引入 |
+| --- | --- | --- |
+| 主题与令牌 | `ThemeProvider` / `useTheme`; 颜色只用令牌类 (`text-muted-foreground` `bg-card` `border-border` `text-success` `text-warning` `text-destructive` `text-info`), 图表配色用 `TONE` / `SERIES` / `tint` | `@hx/ui/theme`, `src/ui/overview/parts.tsx` |
+| 卡片与区块 | `Card` + `CardHeader` / `CardTitle` / `CardDescription` / `CardAction` / `CardContent`; 页面区块 `Section` / `Panel` (标题 + 图标 + 计数 + 右上动作) | `@hx/ui/ui/card`, `src/ui/overview/parts.tsx` |
+| 列表行 (页面与插件列表的默认写法) | `ItemGroup` + `Item` / `ItemTrigger` / `ItemMedia` / `ItemContent` / `ItemTitle` / `ItemDescription` / `ItemMeta` / `ItemActions` / `ItemSeparator` | `@hx/ui/ui/item` |
+| 折叠 | `Collapsible` / `CollapsibleTrigger` / `CollapsibleContent`; 多段同级折叠用 `Accordion` | `@hx/ui/ui/collapsible`, `@hx/ui/ui/accordion` |
+| 按钮 | `Button` (variant / size 按 HX-UI), 危险操作配 `ConfirmDialog` | `@hx/ui/ui/button`, `@hx/ui/ui/confirm-dialog` |
+| 表单 | `Field` 包控件; `Input` `Textarea` `Select*` `Switch` `Checkbox` `RadioGroup` `Slider` `DatePicker` | `@hx/ui/ui/<名字>` |
+| 标签与状态 | `Badge` (dot / live), `Kbd`, `Tooltip` | `@hx/ui/ui/badge` 等 |
+| 数字与指标 | `Feat` (数字在上说明在下), `Fact` (横排), `Ring`, `Meter`; 走势 `Sparkline` 及 `@hx/ui/data` 图表 | `src/ui/overview/parts.tsx`, `@hx/ui/data` |
+| 提示与空态 | `Alert` (variant), `Quiet` (卡片内空态) 或 `Empty`, 加载 `Skeleton` / `Spin`, 进度 `Progress`, 消息 `toast` (sonner) | `@hx/ui/ui/<名字>`, `src/ui/overview/parts.tsx` |
+| 弹层 | `Dialog` `Sheet` `Popover` `DropdownMenu` `ContextMenu` `HoverCard` `Command` | `@hx/ui/ui/<名字>` |
+| 表格 / 树 / 长列表 | `Table`, `DataTable` (`@hx/ui/data`), `Tree`, `VirtualList`, `ScrollArea` | `@hx/ui/ui/<名字>` |
+| 应用自己的件 | 分栏 `Panes`, 右键菜单 `PointMenu` | `src/ui/kit/` |
+
+- 禁止: 有上面组件时手写 `<button>` `<input>` `<select>` 或用 div 拼卡片 / 列表行 / 标签; 写死颜色 (`#xxx`, `rgb()`, `bg-black`, `text-white`, tailwind 调色板如 `bg-zinc-900`); 为某个插件或页面写死字号行高 (用组件自带的 size, 正文 `text-sm`, 次要 `text-xs`)。
+- 缺组件: 先看 HX-UI (`node_modules/@hx/ui/llms.txt`) 有没有; 只在本应用复用的小件 (两处以上) 放 `src/ui/kit/` 或对应区块的 `parts.tsx`, 内部也只拼上面的组件; 通用的去 HX-UI 提 PR, 升版本后再用, 同一个提交更新本表。
+
 ## 插件界面 (#209)
 
 - 插件专属界面不写在这里: 插件用服务端 `views` 给组件树, `src/ui/pview` 通用渲染 (`plugin_view` 组件); 缺组件就在协议 `plugin-view.ts` 加通用组件, 两端一起加。
+- 排法与安卓一致, 只给关键信息: 列表行是 `Item` (名称, 次行 = `note`, 没有 note 才 `subtitle`, 右侧当前值与标签), 走势, 变化, 时刻, 来源, 详情, 报价链接, 开关与操作都在点开后 (`rowOpenable`); 树的组头也是一行 `Item` (汇总在次行); `section` 是小标题 + 内容, `fold: true` 时默认收起只露标题与 `summary`; 数字格用 `Feat`。
+- 截图自检: `npm run dev -w client/web -- --port 5741` 后打开 `/?pvmock` (`src/ui/pview/dev-harness.tsx`, 慢慢买形状的假数据, 左边是总览同款列表对照)。
 
 ## 提交
 
