@@ -11,7 +11,7 @@ import { ActCtx, ActionButton, TimeText } from "./ctx";
 import { Nodes } from "./nodes";
 
 const MUTED = "text-xs text-muted-foreground";
-const SPARK_H = 28;
+const SPARK_OPEN_H = 64;
 const stop = (e: React.SyntheticEvent) => e.stopPropagation();
 // 窄 (卡片): 名称 + 操作 / 值 + 走势 / 其余; 宽 (表格行): 一行排开
 const GRID =
@@ -31,8 +31,9 @@ function Toggle({ r }: { r: ViewRow }) {
 function Row({ r }: { r: ViewRow }) {
   const [open, setOpen] = useState(false);
   const toggle = () => setOpen((o) => !o);
-  const canOpen = !!(r.detail?.length || r.links?.length);
   const spark = r.spark ?? [];
+  // 能点开的行走势只在点开后画大图, 收起时只看名称, 价格与对比 (与安卓一致)
+  const canOpen = !!(r.detail?.length || r.links?.length || spark.length > 1);
   const color = spark.length > 1 && spark.at(-1)! < spark[0]! ? TONE.success : TONE.primary;
   return (
     <div className={`min-w-0 rounded-lg border border-border bg-card @3xl:rounded-none @3xl:border-0 @3xl:bg-transparent ${r.dim ? "opacity-60" : ""}`}>
@@ -62,13 +63,7 @@ function Row({ r }: { r: ViewRow }) {
             </span>
           )}
         </div>
-        <div className="flex items-center self-center [grid-area:spark]">
-          {spark.length > 1 && (
-            <div className="w-24 @3xl:w-full">
-              <Sparkline values={spark} color={color} height={SPARK_H} animate={false} />
-            </div>
-          )}
-        </div>
+        <div className="[grid-area:spark]" />
         <div className="flex flex-col [grid-area:value]">
           <span className={`font-mono text-xl font-semibold tabular-nums ${r.value ? TONE_TEXT[r.tone ?? "default"] : "text-muted-foreground"}`}>{r.value ?? "-"}</span>
           {r.delta && <span className={`text-xs tabular-nums ${TONE_TEXT[r.delta.tone ?? "muted"]}`}>{r.delta.text}</span>}
@@ -91,6 +86,7 @@ function Row({ r }: { r: ViewRow }) {
       </div>
       {open && (
         <div className="flex flex-col gap-1.5 border-t border-border px-3 py-2 @3xl:pl-8">
+          {spark.length > 1 && <Sparkline values={spark} color={color} height={SPARK_OPEN_H} animate={false} />}
           {r.detail && <Nodes nodes={r.detail} />}
           {r.links?.map((l, i) => (
             <a key={`${l.url}-${i}`} href={l.url} {...EXTERNAL} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted/60" title={l.label}>

@@ -33,7 +33,7 @@ private class FakeHost : PvHost {
 }
 
 private val ROW = PvRow(
-    "a", "显卡 5090", subtitle = "京东 · 自营", value = "¥19,999", delta = PvBadge("↓ ¥100", "success"),
+    "a", "显卡 5090", subtitle = "京东 · 自营", value = "¥19,999", delta = PvBadge("史低 ¥19,899, 高 ¥100", "muted"), note = "目标 ¥20,000 已到 · 比上次 ↓¥1,000 (4.8%)",
     badges = listOf(PvBadge("到价", "success")), time = PvTime(NOW - MIN_MS - 1000, PV_AGO, "更新于 "),
     spark = listOf(3f, 2f, 1f), links = listOf(PvLink("京东 ¥19,999", "https://item.jd.com/1.html")),
     toggle = PvToggle(true, PvAction("on", "启用")), actions = listOf(PvAction("del", "删除", confirm = "确定删除?", tone = "danger")),
@@ -49,6 +49,8 @@ private val VIEW = PluginView(
         PvNode.Empty("还没有监控项"),
     ),
 )
+
+private val OPEN = VIEW.copy(nodes = VIEW.nodes.map { if (it is PvNode.Tree) it.copy(nodes = it.nodes.map { g -> g.copy(children = g.children.map { ch -> ch.copy(open = true) }) }) else it })
 
 @OptIn(ExperimentalTestApi::class)
 class PluginViewTest {
@@ -88,8 +90,22 @@ class PluginViewTest {
         for ((name, w) in listOf("pluginview-phone" to 400, "pluginview-wide" to 1100)) shot(name, w)
     }
 
+    /** 深色手机宽度, 点开一行: 行不再填纯黑底, 走势只在点开后画。 */
+    @Test
+    fun phoneDarkOpen() = runDesktopComposeUiTest(400, 1600) {
+        setContent {
+            AioaTheme(Appearance(dark = true)) {
+                Box(Modifier.fillMaxSize().background(Aioa.colors.surface).verticalScroll(rememberScrollState()).padding(16.dp)) { PluginViewBody(OPEN, FakeHost()) }
+            }
+        }
+        onNodeWithText("京东 ¥19,999").assertDoesNotExist()
+        onNodeWithText("显卡 5090").performClick()
+        onNodeWithText("京东 ¥19,999").assertExists()
+        onRoot().captureRoboImage("build/outputs/roborazzi/pluginview-phone-dark-open.png")
+    }
+
     private fun shot(name: String, width: Int) = runDesktopComposeUiTest(width, 2000) {
-        val open = VIEW.copy(nodes = VIEW.nodes.map { if (it is PvNode.Tree) it.copy(nodes = it.nodes.map { g -> g.copy(children = g.children.map { ch -> ch.copy(open = true) }) }) else it })
+        val open = OPEN
         setContent {
             AioaTheme(Appearance(dark = false)) {
                 Box(Modifier.fillMaxSize().background(Aioa.colors.surface).verticalScroll(rememberScrollState()).padding(16.dp)) { PluginViewBody(open, FakeHost()) }
