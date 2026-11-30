@@ -1,0 +1,65 @@
+name: Agent 跨平台
+
+# 探针 Agent 功能在 Linux / Windows / macOS 上的端到端: 回放录制的 ACP 流量 (不连模型), 再模拟安装
+# 只有 Agent 相关的改动才跑; 也可以手动: gh workflow run agent-xplat.yml --ref <分支>
+# 录制, 回放, 手动触发的说明见 docs/features/agent-gui.md "跨平台 CI"
+on:
+  push:
+    paths:
+      - "tools/probe*"
+      - "tools/e2e-agent-*"
+      - "tools/fixtures/**"
+      - "server/public/install.*"
+      - "client/web/src/agentgui/**"
+      - "protocol/src/v1/agent-gui.ts"
+      - ".github/workflows/agent-xplat.yml"
+  pull_request:
+    paths:
+      - "tools/probe*"
+      - "tools/e2e-agent-*"
+      - "tools/fixtures/**"
+      - "server/public/install.*"
+      - "client/web/src/agentgui/**"
+      - "protocol/src/v1/agent-gui.ts"
+      - ".github/workflows/agent-xplat.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-xplat-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: 平台层单测
+        run: node tools/e2e-agent-platform.mjs
+
+      # 回放 Agent 经 npm bin 包装启动 (Windows 是 .cmd), 跑录制的会话 + 越界 / 终端 / 杀进程树
+      - name: 回放 Agent 端到端
+        run: node tools/e2e-agent-xplat.mjs
+
+      # 装到临时目录, 系统服务 (launchd / 计划任务) 只模拟不注册
+      - name: install.sh 模拟安装
+        if: runner.os == 'macOS'
+        run: sh tools/e2e-agent-install.sh
+
+      - name: install.ps1 模拟安装 (Windows PowerShell 5.1)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools/e2e-agent-install.ps1

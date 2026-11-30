@@ -1,0 +1,8 @@
+{
+  "name": "hx-aioa-replay-acp-agent",
+  "version": "1.0.0",
+  "private": true,
+  "description": "按录制回放 ACP 流量的假 Agent, 只给 tools/e2e-agent-xplat.mjs 用 (npm 装出 .cmd / shell 包装, 测探针的平台层)",
+  "type": "module",
+  "bin": { "replay-acp-agent": "replay-acp-agent.mjs" }
+}
