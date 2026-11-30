@@ -1,0 +1,130 @@
+package com.hengxin.aioa.ui.cloudagent
+
+import java.util.Calendar
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+// 按账号组织的纯逻辑 (#187), 与 Web ui/cloudagent 的 AccountList.tsx, Quota.tsx, Avatar.tsx, Conversation.tsx 同一套规则, 单测覆盖
+
+// 账号头像张数 (res/drawable-nodpi/ca_avatar_01..12), 与 Web avatars/01..12.webp 一一对应
+internal const val AVATAR_COUNT = 12
+private const val FNV_OFFSET = 0x811C9DC5.toInt()
+private const val FNV_PRIME = 16777619
+private const val U32 = 0xFFFFFFFFL
+
+/** 账号默认头像序号: FNV-1a (按 UTF-16 码元) 取模, 与 Web hash(accountId) % 12 一致, 两端同一个账号同一张。 */
+internal fun avatarIndex(accountId: String, count: Int = AVATAR_COUNT): Int {
+    var h = FNV_OFFSET
+    for (ch in accountId) h = (h xor ch.code) * FNV_PRIME
+    return ((h.toLong() and U32) % count).toInt()
+}
+
+/** 置顶在前, 再按最近活动倒序。 */
+internal val byPin: Comparator<CaAccount> = compareByDescending<CaAccount> { it.pinned }.thenByDescending { it.lastActivityAt }
+
+internal fun rowsOf(list: CaAccountList, groupId: String) = list.accounts.filter { it.groupId == groupId }.sortedWith(byPin)
+
+/** 列表从上到下的账号顺序 (额度按这个顺序逐个取)。 */
+internal fun sidebarOrder(list: CaAccountList): List<String> = list.groups.flatMap { g -> rowsOf(list, g.id).map { it.id } }
+
+internal fun matches(a: CaAccount, q: String): Boolean {
+    val k = q.trim().lowercase()
+    return k.isEmpty() || listOfNotNull(a.email, a.name, a.id, a.sessionTitle).any { it.lowercase().contains(k) }
+}
+
+internal fun runningOf(runs: List<CaRun>, accountId: String) = runs.count { it.accountId == accountId && it.status == RUN_RUNNING }
+
+internal fun isWorking(a: CaAccount, live: CaLive?, runs: List<CaRun>) = live?.busy == true || a.busy || runningOf(runs, a.id) > 0
+
+/** 快照里的实时动态按账号归位: 有 accountId 用它, 否则按 botId 找回账号, 都找不到就用 agentId。 */
+internal fun liveMap(items: List<CaActivity>, accounts: List<CaAccount>): Map<String, CaLive> {
+    val byBot = accounts.filter { !it.botId.isNullOrEmpty() }.associate { it.botId!! to it.id }
+    return items.associate { (it.accountId ?: byBot[it.agentId] ?: it.agentId) to CaLive(it.busy, it.text, it.sessionTitle, it.sessionId) }
+}
+
+enum class QuotaBand { Healthy, Watch, Low, Critical, Unavailable }
+data class QuotaState(val remaining: Int, val used: Int, val band: QuotaBand, val hint: String)
+
+// 与云端侧栏同一套分档: 剩余 80 / 60 / 20 / 5
+private val BANDS = listOf(80 to QuotaBand.Healthy, 60 to QuotaBand.Watch, 20 to QuotaBand.Low, 5 to QuotaBand.Critical)
+private const val HOUR_MS = 3_600_000.0
+private const val LONG_PERIOD_H = 48
+private const val MINUTES = 60
+private const val TENTHS = 10.0
+
+internal fun usedOf(m: CaMeter): Double = m.percent.coerceIn(0.0, PERCENT)
+
+/** 一个账号最紧的那项还剩多少 (%); 没有额度数据时 null。 */
+internal fun remainingOf(q: CaQuotaAccount?): Int? {
+    if (q == null || q.error != null || q.meters.isEmpty()) return null
+    return q.meters.minOf { PERCENT - usedOf(it) }.roundToInt()
+}
+
+/** 列表要的: 最紧那项的剩余与分档, 多久后刷新 (短写); 已过重置时间的当作满额。 */
+internal fun quotaState(q: CaQuotaAccount?, now: Long = System.currentTimeMillis()): QuotaState? {
+    if (q == null || q.error != null || q.meters.isEmpty()) return null
+    fun left(m: CaMeter) = if (m.resetAt in 1..now) PERCENT else PERCENT - usedOf(m)
+    val binding = q.meters.reduce { a, b -> if (left(b) < left(a)) b else a }
+    val remaining = left(binding).roundToInt()
+    val band = BANDS.firstOrNull { remaining >= it.first }?.second ?: QuotaBand.Unavailable
+    var hint = ""
+    if (binding.resetAt > 0) {
+        val h = (binding.resetAt - now) / HOUR_MS
+        hint = when {
+            h <= 0 -> "即将刷新"
+            h < 1 -> "${max(1, (h * MINUTES).roundToInt())}m"
+            h < LONG_PERIOD_H -> "${fmtTenth((h * TENTHS).roundToInt() / TENTHS)}h"
+            else -> Calendar.getInstance().apply { timeInMillis = binding.resetAt }.let { "${it.get(Calendar.MONTH) + 1}-${it.get(Calendar.DAY_OF_MONTH)}" }
+        }
+    }
+    return QuotaState(remaining, PERCENT.toInt() - remaining, band, hint)
+}
+
+private fun fmtTenth(v: Double) = if (v == v.toLong().toDouble()) v.toLong().toString() else v.toString()
+
+/** 最近的重置时间, 0 为没有。 */
+internal fun resetOf(q: CaQuotaAccount?): Long = q?.meters?.map { it.resetAt }?.filter { it > 0 }?.minOrNull() ?: 0
+
+/** 过期 (或从没取过) 的账号, 保持列表顺序。 */
+internal fun staleIds(order: List<String>, fetchedAt: Map<String, Long>, now: Long, ttl: Long): List<String> =
+    order.filter { now - (fetchedAt[it] ?: 0L) > ttl }
+
+/**
+ * 换账号时旧账号的项目列表可能晚到 (会拿 A 的会话 id 去取 B 的消息, 上游回 403): 只认当前账号的。
+ * 返回要切到的会话; 列表不是当前账号的, 或当前会话仍有效时返回 null (不动)。
+ */
+internal fun sessionFor(loadedFor: String, currentKey: String, projects: List<CaProject>, current: String?): String? {
+    if (loadedFor != currentKey) return null
+    if (current != null && projects.any { it.id == current }) return null
+    return (projects.firstOrNull { it.kind == MAIN_KIND } ?: projects.firstOrNull())?.id
+}
+
+/** 服务端列表 + 还没被服务端确认的本地消息 (自己刚发的), 按时间排。 */
+internal fun mergeLocal(server: List<CaMessage>, local: List<CaMessage>): List<CaMessage> {
+    val texts = server.filter { it.mine }.map { it.text.trim() }.toSet()
+    return (server + local.filter { it.text.trim() !in texts }).sortedBy { it.at }
+}
+
+private val RUNNING = Regex("^(running|pending|active|started|working|queued)$", RegexOption.IGNORE_CASE)
+
+/** 发出的那条之后有没有已经落定的回复。 */
+internal fun settled(list: List<CaMessage>, messageId: String): Boolean {
+    val at = list.indexOfFirst { it.id == messageId }
+    val next = if (at >= 0) list.getOrNull(at + 1) else null
+    return next != null && !next.mine && next.blocks.none { (it is CaBlock.Tool && it.status == "running") || (it is CaBlock.Status && RUNNING.matches(it.state)) }
+}
+
+/** 逐字: 远端给的可能是全文也可能是增量。 */
+internal fun appendDelta(prev: String, next: String) = if (next.startsWith(prev)) next else prev + next
+
+/** 最近的回复: 进行中的全列, 再补落定的到总共 [n] 条。 */
+internal fun recentRuns(runs: List<CaRun>, n: Int): List<CaRun> {
+    val live = runs.filter { it.status == RUN_RUNNING }
+    return live + runs.filter { it.status != RUN_RUNNING }.take(max(0, n - live.size))
+}
+
+internal fun proxyText(p: CaProxy): String =
+    if (p.mode == "direct") "直连 (没有绑定代理)" else "${p.mode} ${p.host.orEmpty()}${p.port?.let { ":$it" }.orEmpty()}".trim()
+
+internal fun clampPct(v: Double) = min(PERCENT, max(0.0, v))
