@@ -20,3 +20,31 @@ export function termMeta(prev: TermMeta | undefined, meta: unknown): TermMeta | 
   const sig = exit?.signal;
   return { out, exit: exit ? { exitCode: typeof code === "number" ? code : null, signal: typeof sig === "string" ? sig : null } : prev?.exit };
 }
+
+// ACP v2: Agent 自己的终端事件 (session/update 的 terminal_output_chunk / terminal_update, data 是 base64 字节), 对齐 t3code applyAcpAgentTerminalUpdate
+export const TERM_CHUNK = "terminal_output_chunk";
+export const TERM_UPDATE = "terminal_update";
+const utf8 = new TextDecoder();
+const b64 = (v: unknown): string => {
+  if (typeof v !== "string" || !v) return "";
+  try {
+    return utf8.decode(Uint8Array.from(atob(v), (c) => c.charCodeAt(0)));
+  } catch {
+    return "";
+  }
+};
+
+/** 一条 v2 终端事件并进已有输出: chunk 追加, update 的 output 整份替换 (null 清空), exitStatus 带退出码 */
+export function termV2(prev: TermMeta | undefined, u: Record<string, unknown>): TermMeta {
+  let out = prev?.out ?? "";
+  let exit = prev?.exit;
+  if (u.sessionUpdate === TERM_CHUNK) out += b64(u.data);
+  else {
+    if (u.output === null) out = "";
+    else if (u.output !== undefined) out = b64(rec(u.output)?.data);
+    const st = rec(u.exitStatus);
+    if (st) exit = { exitCode: typeof st.exitCode === "number" ? st.exitCode : null, signal: typeof st.signal === "string" ? st.signal : null };
+    else if (u.exitStatus === null) exit = undefined;
+  }
+  return { out: out.slice(-TERM_OUT_MAX), exit };
+}

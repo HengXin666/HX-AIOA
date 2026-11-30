@@ -2,8 +2,10 @@ import { EFFORT_LABEL } from "@hx/ui/agent";
 import { CKPT_NOTE, noteText } from "./ckpt";
 import { CAT_MODE, CAT_MODEL, CAT_THOUGHT, HANDOFF, isHandoffBlock, modeZh, STEER_METHOD } from "./constants";
 import { HX_INTERRUPTED, isProviderError, isReject, PERM_VERDICT, REASON_PROBE_RESTART, REASON_RESUME_FAILED, STOP_CANCELLED, STOP_ERROR, STOP_INTERRUPTED, TOOL_DONE, TOOL_FAILED, TOOL_INTERRUPTED, TOOL_OPEN, TXT_PERM_CANCELLED, TXT_PROBE_RESTART, TXT_RESUME_FAILED, TXT_TURN_INTERRUPTED, UNFINISHED_STOP } from "./timeline-const";
+import { claudeRateLimit, mergeWin, type LimitWin } from "./limits";
 import { orchBody, orchMetaOf } from "./orch";
-import { termMeta, type TermMeta } from "./term-meta";
+import { termMeta, termV2, TERM_CHUNK, TERM_UPDATE, type TermMeta } from "./term-meta";
+import { answerText, elicitOf, type Elicit } from "./elicit";
 import type { ConfigOption, ConfigValue, ContentBlock, JsonRpc, LogItem, ModeState, ModelState, PlanEntry, SlashCommand, ToolContent, ToolLocation, Usage } from "./types";
 
 export { diffStat, lineDiff, mergeTools, parseUnified, segments, type DiffLine, type DiffStat, type FileDiff, type Segment, type ToolRow } from "./reduce-diff";
@@ -67,6 +69,10 @@ export type View = {
   config: ConfigOption[];
   usage: Usage | null;
   title?: string;
+  // Agent 报的额度窗口 (Claude Code usage_update._meta, limits.ts), 输入框旁显示
+  limits?: LimitWin[];
+  // Agent 的提问表单 (ACP elicitation) 还没回答的, 输入框上方显示 (elicit.ts, Elicit.tsx)
+  elicits?: Elicit[];
 };
 
 export const EMPTY_VIEW: View = { turns: [], plan: null, commands: [], modes: null, models: null, config: [], usage: null };
@@ -107,6 +113,9 @@ export class Reducer {
   private promptSent = "";
   // 交接后不再用 Agent 起的标题 (它按带交接记录的消息起名, 可能分几次发)
   private skipTitle = false;
+  // Agent 自己的终端 id -> 工具调用 id (ACP v2 终端事件按它并进工具行); 提问请求 id -> 问题
+  private terms = new Map<string, string>();
+  private elicitMsg = new Map<string, string>();
 
   constructor(items: LogItem[] = []) {
     for (const it of items) this.push(it);
@@ -148,6 +157,11 @@ export class Reducer {
       return;
     }
     if (m.method === UPDATE) return this.update(obj(m.params?.update), at, it.seq);
+    const ask = elicitOf(m, it.seq);
+    if (ask) {
+      this.elicitMsg.set(String(ask.id), ask.message);
+      return this.set({ elicits: [...(this.view.elicits ?? []), ask] });
+    }
     if (m.method === PERMISSION) {
       const tc = obj(m.params?.toolCall);
       if (tc.toolCallId) this.tool(tc, at, it.seq);
@@ -184,6 +198,8 @@ export class Reducer {
           });
       return { ...t, ...extra, items, running: false, stop, end: t.end ?? at };
     });
+    // 一轮结束后 Agent 不会再等这一轮的提问
+    if (this.view.elicits?.length) this.set({ elicits: [] });
   }
 
   private turnIndex(key: string): number {
@@ -305,6 +321,7 @@ export class Reducer {
     if (typeof u.status === "string" && !(this.dead.has(id) && u.status !== TOOL_DONE)) next.status = u.status;
     if (u.status === TOOL_DONE) this.dead.delete(id);
     if (Array.isArray(u.content)) next.content = u.content as ToolContent[];
+    for (const c of next.content) if (obj(c).type === "terminal" && str(obj(c).terminalId)) this.terms.set(str(obj(c).terminalId), id);
     if (Array.isArray(u.locations)) next.locations = u.locations as ToolLocation[];
     if ("rawInput" in u) next.rawInput = u.rawInput;
     if ("rawOutput" in u) next.rawOutput = u.rawOutput;
@@ -374,9 +391,14 @@ export class Reducer {
         const live = this.view.turns[this.view.turns.length - 1]?.running;
         // claude-acp 每次开始思考发一次 used:0: 运行中不当真; 窗口大小与费用缺省时保留上一份
         if (!(used === 0 && live && prev)) this.set({ usage: { used, size: Number(u.size) || prev?.size || 0, cost: (u.cost as Usage["cost"]) ?? prev?.cost ?? null } });
+        const win = claudeRateLimit(u._meta);
+        if (win) this.set({ limits: mergeWin(this.view.limits, win) });
         if (used > 0 && at !== undefined && this.view.turns.length) this.patchTurn(this.view.turns.length - 1, (t) => ({ ...t, ctx: [...(t.ctx ?? []), { at, tokens: used, items: t.items.length }] }));
         return;
       }
+      case TERM_CHUNK:
+      case TERM_UPDATE:
+        return this.termEvent(u);
       case "session_info_update":
         // 换过 Agent (或重开了会话) 后, 新 Agent 按带了交接记录的消息起的标题 ("… 会话交接") 都不用, 留原来的 (探针同样定住 info.title)
         if (typeof u.title !== "string" || this.skipTitle || HANDOFF_TITLE_RE.test(u.title)) return;
@@ -396,6 +418,7 @@ export class Reducer {
     if (r.models) this.set({ models: r.models as ModelState });
     if (Array.isArray(r.configOptions)) this.set({ config: r.configOptions as ConfigOption[] });
     const id = m.id === undefined ? "" : String(m.id);
+    if (this.elicitMsg.has(id)) return this.elicitDone(id, m.result, Boolean(m.error), seq, at);
     if (this.asks.has(id) && !this.prompts.has(id)) return this.answered(id, r, seq, at);
     const key = this.prompts.get(id);
     const isPrompt = key !== undefined || typeof r.stopReason === "string";
@@ -425,6 +448,26 @@ export class Reducer {
     if (warn) items.push({ t: "warn", key: `w${seq}`, text: warn });
     this.patchTurn(i, (t) => ({ ...t, items }));
     this.endTurn(i, stop, at, usage ? { usage } : {});
+  }
+
+  // ACP v2 终端事件: 按 terminalId 找到展示它的工具行, 并进输出与退出码
+  private termEvent(u: Record<string, unknown>): void {
+    const pos = this.where.get(this.terms.get(str(u.terminalId)) ?? "");
+    const tool = pos && this.itemAt(pos);
+    if (!pos || !tool) return;
+    this.patchTurn(pos[0], (t) => {
+      const items = t.items.slice();
+      items[pos[1]] = { t: "tool", key: (items[pos[1]] as Item).key, tool: { ...tool, term: termV2(tool.term, u) } };
+      return { ...t, items };
+    });
+  }
+
+  // 网页 (或探针取消时) 对提问的回包: 收起表单, 时间线记一行
+  private elicitDone(id: string, r: unknown, error: boolean, seq: number, at?: number): void {
+    const msg = this.elicitMsg.get(id) ?? "";
+    this.elicitMsg.delete(id);
+    this.set({ elicits: (this.view.elicits ?? []).filter((e) => String(e.id) !== id) });
+    if (this.view.turns.length) this.addItem({ t: "note", key: `q${seq}`, text: answerText(msg, r, error) }, seq, at);
   }
 
   // 客户端对审批的回包: 记一行 (选了什么, 什么时候); 拒绝的调用记 denied; 允许的调用从这时开始计时 (不算等审批的时间)

@@ -7,7 +7,7 @@ import { agHub } from "./hub";
 import { putPair } from "./pairs";
 import type { Card, Instance, JsonRpc, LogItem, QueueItem, SessionInfo, Settings } from "./types";
 import { mockChanges, mockPrInfo, mockPrMade } from "./dev-mock-diff";
-import { mockUsage } from "./dev-mock-usage";
+import { claudeLimitMeta, elicitScene, mockQuotas, mockUsage, quotaScene } from "./dev-mock-usage";
 import { mockSeen, mockSwitch, planCard, planTool, wantsPlan } from "./dev-mock-approve";
 import { timelineScenes } from "./dev-mock-timeline";
 import { mockOrchList, orchScenes } from "./dev-mock-orch";
@@ -50,7 +50,8 @@ function history(sid: string): JsonRpc[] {
     upd(sid, { sessionUpdate: "agent_message_chunk", content: text("和文件传输一致。现在跑单测确认没有回归。") }),
     { jsonrpc: "2.0", id: 1, result: { stopReason: "end_turn", usage: { inputTokens: 41200, outputTokens: 3100, cachedReadTokens: 33800, cachedWriteTokens: 2000 } } },
     upd(sid, { sessionUpdate: "available_commands_update", availableCommands: [{ name: "compact", description: "压缩上下文" }, { name: "review", description: "审查当前改动" }, { name: "init", description: "生成 AGENTS.md" }] }),
-    upd(sid, { sessionUpdate: "usage_update", used: 53120, size: 200000, cost: { amount: 0.04, currency: "USD" } }),
+    upd(sid, { sessionUpdate: "usage_update", used: 53120, size: 200000, cost: { amount: 0.04, currency: "USD" }, _meta: claudeLimitMeta("seven_day", 0.27, "allowed", 90) }),
+    upd(sid, { sessionUpdate: "usage_update", used: 53120, size: 200000, cost: { amount: 0.04, currency: "USD" }, _meta: claudeLimitMeta("five_hour", 0.86, "allowed_warning") }),
   ];
 }
 
@@ -97,6 +98,11 @@ class MockProbe implements Sock {
     this.addSession("s4", "探针终端 PTY", "running", []);
     this.addSession("s5", "整理周报", "idle", [], "~/notes");
     for (const t of timelineScenes()) this.addSession(t.id, t.title, "idle", t.log);
+    const q = quotaScene();
+    this.addSession(q.id, q.title, q.state, q.log);
+    Object.assign(this.sessions[this.sessions.length - 1]!, q.extra);
+    const e = elicitScene();
+    this.addSession(e.id, e.title, e.state, e.log);
     // 跨 CLI 编排 (#192): Codex 主会话 + 三个子会话, 其中一个等审批
     for (const o of orchScenes()) {
       this.addSession(o.id, o.title, o.state, o.log);
@@ -186,6 +192,13 @@ class MockProbe implements Sock {
   }
 
   private acp(sid: string, m: JsonRpc): void {
+    // 对 Agent 请求的回包 (提问表单): 同真探针记进日志, 演示里 Agent 收到后结束这一轮
+    if (m.method === undefined && m.id !== undefined) {
+      this.out(sid, m);
+      this.out(sid, upd(sid, { sessionUpdate: "agent_message_chunk", content: text("收到, 按你的选择发。") }));
+      this.out(sid, { jsonrpc: "2.0", id: 1, result: { stopReason: "end_turn" } });
+      return this.setState(sid, "idle", 0);
+    }
     if (m.method === "session/set_mode") {
       this.out(sid, upd(sid, { sessionUpdate: "current_mode_update", currentModeId: m.params?.modeId }));
       return this.emit({ t: "acp", sid, seq: this.seq[sid], m: { jsonrpc: "2.0", id: m.id, result: {} } });
@@ -358,6 +371,8 @@ class MockProbe implements Sock {
         return ok(mockFiles());
       case "usage/summary":
         return ok(mockUsage(p));
+      case "usage/quotas":
+        return ok({ source: "magpie", quotas: mockQuotas() });
       case "fs/search":
         try {
           return ok(mockSearch(p));

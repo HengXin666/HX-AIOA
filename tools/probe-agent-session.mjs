@@ -4,7 +4,7 @@ import { buildCard, promptText, Stats } from "./probe-agent-card.mjs";
 import { gitBranch } from "./probe-agent-hx.mjs";
 import { handoffDone, keepTitle, withHandoff } from "./probe-agent-handoff.mjs";
 import { notReady, queueNext, queuePush, readyDrain } from "./probe-agent-queue.mjs";
-import { headlessAuthErr, startCancel, queueBusy, holdUntilReady, webAnswers, errInfo, seedUsage, usageNewProc, trackUsage, addTurnUsage, sameAsCurrent, replyCurrent } from "./probe-agent-runtime.mjs";
+import { headlessAuthErr, startCancel, queueBusy, holdUntilReady, webAnswers, errInfo, seedUsage, usageNewProc, trackUsage, addTurnUsage, sameAsCurrent, replyCurrent, webAsk, webReply, agentTermV2, ACP2_CAPS } from "./probe-agent-runtime.mjs";
 import { adaptPrompt, agentTermUpdate, agentTermOutput, agentTermFromLog, dropAttachments } from "./probe-agent-media.mjs";
 import { ckptTurn } from "./probe-agent-ckpt.mjs";
 import {
@@ -16,7 +16,7 @@ import {
 const TITLE_MAX = 60;
 const PROTOCOL_VERSION = 1;
 // 按实例开关如实声明: 关掉的能力不声明, ClientSide 也不接对应请求 (回 "客户端不支持")
-const clientCaps = (inst) => ({ fs: { readTextFile: inst?.fs !== false, writeTextFile: inst?.fs !== false }, terminal: inst?.terminal !== false });
+const clientCaps = (inst) => ({ fs: { readTextFile: inst?.fs !== false, writeTextFile: inst?.fs !== false }, terminal: inst?.terminal !== false, ...ACP2_CAPS });
 
 const NPX_BROKEN_RE = /Missing optional dependency @openai\/codex/;
 const TXT_NPX_BROKEN = "Codex 适配器的 npx 缓存不完整 (上次下载被打断): 删掉 ~/.npm/_npx 下含 @openai/codex 的目录后重试, 或在实例环境变量里设 CODEX_PATH 指向本机 codex";
@@ -234,6 +234,7 @@ export class Session {
     this.fromClients.clear();
     this.turn = null;
     if (this.info.state !== ST.closed) this.set({ state: ST.error, err, pending: 0, stopping: undefined });
+    this.core.orch?.()?.exited?.(this, err);
   }
 
 
@@ -241,9 +242,7 @@ export class Session {
   fromClient(conn, m) {
     if (!m || typeof m !== "object") throw new Error("acp_out 需要 m");
     if (m.method === undefined && m.id !== undefined) {
-      if (!this.agentReqs.has(m.id) || !this.live()) return;
-      this.agentReqs.delete(m.id);
-      return this.proc?.write({ jsonrpc: JSONRPC, id: m.id, ...(m.error ? { error: m.error } : { result: m.result ?? null }) });
+      return webReply(this, m);
     }
     // 还在启动 / 换 Agent: Agent 没 initialize, 不能直接转 (prompt 进探针队列, 就绪后按顺序发)
     if (notReady(this)) return holdUntilReady(this, conn, m);
@@ -360,7 +359,7 @@ export class Session {
       return;
     }
     // 网页实现了的才转给客户端回答; 其余 (扩展方法等) 直接回 "方法不存在"
-    if (webAnswers(m.method)) return this.agentReqs.add(m.id);
+    if (webAnswers(m.method)) return webAsk(this, m);
     this.proc?.respondError(m.id, RPC_ERR.notFound, `客户端不支持: ${m.method}`);
   }
 
@@ -406,6 +405,7 @@ export class Session {
         if (typeof u.title === "string" && u.title.trim() && this.info.titleAuto) this.set({ title: u.title.slice(0, TITLE_MAX), titleAuto: "agent" });
         return;
       default:
+        agentTermV2(this, u);
     }
   }
 

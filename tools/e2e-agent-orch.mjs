@@ -1,5 +1,6 @@
 // 跨 CLI 编排 (#192): 主会话经探针挂的 MCP 工具派另一个实例当子 Agent, 子会话可见 (parent), 结果回流给父会话
 // 用法: node tools/e2e-agent-orch.mjs   (不需要服务端; 本文件带 --mock 参数时自己就是假 ACP Agent, 会去连探针挂的 MCP)
+// R14: 接管子会话 (只读条的接管模式), 探针重启后父子关系 / 状态 / 结果保留, 子进程崩溃记出错并唤醒父会话
 import { spawn } from "node:child_process";
 import { createHash, webcrypto } from "node:crypto";
 import fs from "node:fs";
@@ -17,6 +18,10 @@ const AGENT_B = "mockb";
 const ACP = "acp";
 const PROMPT = "session/prompt";
 const WAIT_MS = 15_000;
+const SLOW_MS = 800;
+const VERY_SLOW_MS = 4000;
+const CRASH = "崩溃退出";
+const ERR_TAG = "[error]";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- 假 ACP Agent ----------
@@ -62,9 +67,11 @@ function mockAgent() {
   };
 
   async function prompt(id, p) {
-    const text = (p.prompt ?? []).map((b) => b.text ?? "").join("\n");
+    // 只看最后一块 (前面可能是开场说明 / 交接记录)
+    const text = (p.prompt ?? []).at(-1)?.text ?? "";
     try {
-      if (text.includes(WAKE)) say(`收到子结果: ${text.slice(text.indexOf("已写入"), text.indexOf("已写入") + 20)}`);
+      if (text.includes(WAKE) && text.includes(ERR_TAG)) say(`收到子错误: ${text.match(/错误: ([^\n]*)/)?.[1] ?? ""}`);
+      else if (text.includes(WAKE)) say(`收到子结果: ${text.slice(text.indexOf("已写入"), text.indexOf("已写入") + 20)}`);
       else if (text.includes("派子")) {
         const init = await mcp.req("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "mock" } });
         const tools = (await mcp.req("tools/list", {})).result.tools;
@@ -75,12 +82,23 @@ function mockAgent() {
       } else if (text.includes("派后不等")) {
         const spawned = await tool("spawn_agent", { agent: AGENT_B, task: "慢写 slow.txt" });
         say(`已派出 ${spawned.id} ${spawned.status}`);
+      } else if (text.includes("派很慢的")) {
+        const spawned = await tool("spawn_agent", { agent: AGENT_B, task: "很慢写 veryslow.txt" });
+        say(`已派出 ${spawned.id} ${spawned.status}`);
+      } else if (text.includes("派会崩的")) {
+        const spawned = await tool("spawn_agent", { agent: AGENT_B, task: CRASH });
+        say(`已派出 ${spawned.id} ${spawned.status}`);
+      } else if (text.startsWith("等子 ")) {
+        const w = await tool("wait_agent", { ids: text.split(" ").slice(1), timeoutSec: 5 });
+        say(`等到=${w.children.map((c) => `${c.id}:${c.status}:${c.result || c.err || ""}`).join("|")}`);
+      } else if (text === CRASH) {
+        process.exit(3);
       } else if (text.includes("派不存在")) {
         await tool("spawn_agent", { agent: "nope", task: "x" }).catch((e) => say(`报错: ${e.message}`));
       } else {
-        const m = text.match(/(写文件|慢写) (\S+)/);
+        const m = text.match(/(写文件|很慢写|慢写) (\S+)/);
         if (m) {
-          if (m[1] === "慢写") await sleep(800);
+          if (m[1] !== "写文件") await sleep(m[1] === "慢写" ? SLOW_MS : VERY_SLOW_MS);
           await call("fs/write_text_file", { sessionId: SID, path: path.join(cwd, m[2]), content: CHILD_TEXT });
           say(`已写入 ${m[2]} mcp=${mcpCount}`);
         } else say("好");
@@ -227,7 +245,55 @@ async function main() {
   await A.ask(pid, "派不存在的");
   check("派不存在的实例报错", A.said(pid).includes("报错: 出错: 没有这个 Agent 实例: nope"), A.said(pid).slice(-120));
 
+  // 4. 只读条: 子会话的 orch/list 带父会话与自己的状态; 接管后用户直接在子会话发消息, 结果照样交回父会话
+  const self = await A.hx("orch/list", { sid: kidId });
+  check("子会话 orch/list 带 self (状态与结果)", self.parent?.sid === pid && self.self?.id === kidId && self.self.status === "done" && self.self.result?.includes("已写入"), JSON.stringify(self));
+  A.send({ t: "attach", sid: kidId });
+  const rt = await A.ask(kidId, "写文件 take.txt");
+  check("接管: 用户在子会话发的消息照常执行", rt.m.result?.stopReason === "end_turn" && fs.existsSync(path.join(cwd, "take.txt")));
+  await sleep(500);
+  // 用户自己接管说的话不唤醒父会话 (结果已交回过), 最新结果在 orch/list / wait_agent 里
+  check("接管后不打扰父会话", !A.said(pid).includes("take.txt"), A.said(pid).slice(-160));
+  check("接管后 orch/list 的结果是最新一轮", (await A.hx("orch/list", { sid: pid })).children.find((k) => k.id === kidId)?.result?.includes("已写入 take.txt"));
+
+  // 5. 探针重启: 一个子 Agent 已完成, 一个正在跑 (重启时被中断)
+  await A.ask(pid, "派很慢的");
+  const slowId = A.said(pid).match(/已派出 (s\w+) running/g)?.at(-1)?.split(" ")[1];
+  check("派出了一个慢的子 Agent", !!slowId, A.said(pid).slice(-120));
+  await sleep(300);
   agent.close();
+  A.ws.close();
+  const agent2 = await createAgent({ send: () => {}, subject: "pc", listen: "127.0.0.1:0", home, indexMergeMs: 100 });
+  const B = new Client(`ws://127.0.0.1:${agent2.port}/ws`, dev);
+  await B.wait((f) => f.t === "ready");
+  const ready = B.frames.find((f) => f.t === "ready");
+  const kid2 = ready.sessions.find((x) => x.id === kidId);
+  check("重启后子会话仍挂在父会话下 (info.parent)", kid2?.parent?.sid === pid && !("orchKid" in kid2), JSON.stringify(kid2));
+  const ls2 = await B.hx("orch/list", { sid: pid });
+  const done2 = ls2.children.find((k) => k.id === kidId);
+  const slow2 = ls2.children.find((k) => k.id === slowId);
+  check("重启后 orch/list 保留完成的子 Agent 与结果", done2?.status === "done" && done2.result?.includes("已写入 take.txt"), JSON.stringify(done2));
+  check("重启时在跑的子 Agent 记为出错 (探针重启)", slow2?.status === "error" && slow2.err?.includes("探针重启"), JSON.stringify(slow2));
+  check("重启后子会话 orch/list 仍有 parent 与 self", (await B.hx("orch/list", { sid: kidId })).self?.status === "done");
+  await B.hx("session/resume", { sid: pid });
+  B.send({ t: "attach", sid: pid });
+  await B.ask(pid, `等子 ${kidId} ${slowId}`);
+  const w2 = B.said(pid);
+  check("重启后 wait_agent 照常取回结果", w2.includes(`${kidId}:done:已写入 take.txt`) && w2.includes(`${slowId}:error:探针重启`), w2.slice(-240));
+
+  // 6. 子进程崩溃: 子 Agent 记出错, 父会话被唤醒并收到错误
+  await B.ask(pid, "派会崩的");
+  const crashId = B.said(pid).match(/已派出 (s\w+) running/)?.[1];
+  await B.wait((f) => f.t === ACP && f.sid === pid && f.m?.params?.update?.content?.text?.startsWith("收到子错误")).catch(() => null);
+  const s6 = B.said(pid);
+  check("子进程崩溃后父会话被唤醒并收到错误", s6.includes("收到子错误: 子 Agent 进程意外退出"), s6.slice(-200));
+  const ls6 = await B.hx("orch/list", { sid: pid });
+  const crash = ls6.children.find((k) => k.id === crashId);
+  check("崩溃的子 Agent 标成出错", crash?.status === "error" && crash.err?.includes("意外退出"), JSON.stringify(crash));
+  const crashInfo = B.frames.filter((f) => f.t === "session" && f.info.id === crashId).at(-1)?.info;
+  check("崩溃的子会话状态为出错", crashInfo?.state === "error", JSON.stringify(crashInfo));
+
+  agent2.close();
   fs.rmSync(home, { recursive: true, force: true });
   fs.rmSync(cwd, { recursive: true, force: true });
   console.log(`\n${passed} 通过, ${failures.length} 失败${failures.length ? `: ${failures.join(", ")}` : ""}`);

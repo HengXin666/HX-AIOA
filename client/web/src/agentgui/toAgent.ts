@@ -177,8 +177,8 @@ function turnMessages(t: Turn, cwd?: string): AgentMessage[] {
   const last = items.length - 1;
   // upTo[i] = 前 i 项折成了几个部件, 采样按它切出 "这次请求时" 的构成
   const parts: AgentPart[] = [];
-  // 子 Agent 交回的结果 (#192): 不是用户消息, 作为这一轮开头的 "子 Agent 结果" 卡
-  if (t.orch) parts.push({ type: "tool", id: `${t.key}-o`, call: { id: `${t.key}-o`, name: ORCH_RESULT, status: "success", args: { children: t.orch.children, text: t.orch.text }, startedAt: t.start, endedAt: t.start } });
+  // 子 Agent 交回的结果 (#192): 不是用户消息, 单独一条 "子 Agent 结果" 卡放在这一轮回答前面, 不算进这一轮的 "n 次调用"
+  if (t.orch) out.push({ id: `${t.key}-o`, role: "assistant", parts: [{ type: "tool", id: `${t.key}-o`, call: { id: `${t.key}-o`, name: ORCH_RESULT, status: "success", args: { children: t.orch.children, text: t.orch.text } } }], status: "done" });
   const upTo: number[] = [parts.length];
   const calls = new Map<string, ToolCallData>();
   items.forEach((it, i) => {

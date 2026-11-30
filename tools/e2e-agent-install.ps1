@@ -83,6 +83,10 @@ Check "no real scheduled task registered" ($null -eq (Get-ScheduledTask -TaskNam
 & node --check (Join-Path $Dir "probe.mjs")
 Check "probe.mjs syntax" ($LASTEXITCODE -eq 0)
 
+# 真机拉起: 用装好的文件与 env 真起一次探针 (服务端不可达, Agent 数据放临时目录), 直连端口能连上, 几秒内不退出
+& node (Join-Path $Root "tools\e2e-agent-launch.mjs") $Dir
+Check "probe launches from install dir" ($LASTEXITCODE -eq 0)
+
 # 已装主机补开 Agent: 不带 -Key, 沿用 env, 自定义变量保留
 Add-Content -Path $envFile -Value "AIOA_CUSTOM=1"
 Install -Agent

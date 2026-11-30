@@ -69,7 +69,8 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
   }
 
   const publicInfo = (info) => {
-    const { acpSid, titleAuto, model, config, usage, ...rest } = info;
+    // orchKid: 子任务状态与结果 (编排), 网页走 orch/list 取
+    const { acpSid, titleAuto, model, config, usage, orchKid, ...rest } = info;
     return rest;
   };
 

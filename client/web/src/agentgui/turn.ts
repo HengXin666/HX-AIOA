@@ -1,5 +1,6 @@
 // 一轮是否还在跑, 以及失败时给用户看的错误。ACP 的轮 (reduce.ts) 是主来源, 会话状态兜底:
 // 探针已把会话记为 error / closed (回合报错, 进程退出, 探针重启) 而这一轮的回包丢了时, 不能一直显示 "工作中"
+import { errorResetAt } from "./limits";
 import type { Item, Turn } from "./reduce";
 import { STOP_LOST, STOPPED_REASONS, TOOL_INTERRUPTED, TOOL_OPEN, TXT_AGENT_EXITED, TXT_CONN_LOST, TXT_STOPPING } from "./timeline-const";
 import type { SessionInfo } from "./types";
@@ -20,7 +21,7 @@ export function turnRunning(last: Turn | undefined, info: Info): boolean {
 }
 
 // resetAt: 额度用完时探针从错误文本解析出的恢复时间 (info.errInfo.resetAt, 毫秒)
-export type TurnError = { title: string; msg: string; code?: string; resetAt?: number };
+export type TurnError = { title: string; msg: string; code?: string; resetAt?: number; usage?: boolean };
 
 // 最后一轮失败的原因: 时间线里的 ACP 错误优先, 否则用会话的 err; 未登录交给登录卡, 不在这里报
 export function turnError(last: Turn | undefined, info: Info): TurnError | null {
@@ -33,10 +34,11 @@ export function turnError(last: Turn | undefined, info: Info): TurnError | null 
   if (!fromItem && info?.state !== "error") return null;
   // 会话的错误只算给当时还在跑的一轮: 已结束的轮之后进程退出 (空闲超时等) 不报 "这一轮出错了"
   if (!fromItem && last && !last.running) return null;
-  const usage = raw.startsWith(USAGE_PREFIX) || /insufficient.?(balance|credit)|usage.?limit|quota|\b429\b|额度|限额/i.test(raw);
+  const usage = raw.startsWith(USAGE_PREFIX) || errorResetAt(fromItem?.data) !== undefined || /insufficient.?(balance|credit)|usage.?limit|quota|\b429\b|额度|限额/i.test(raw);
   const msg = raw.startsWith(USAGE_PREFIX) ? raw.slice(USAGE_PREFIX.length) : raw;
-  const resetAt = usage ? info?.errInfo?.resetAt : undefined;
-  return { title: usage ? "额度不足, 这一轮没有完成" : "这一轮出错了", msg, code: fromItem?.code !== undefined ? String(fromItem.code) : undefined, ...(resetAt ? { resetAt } : {}) };
+  // 恢复时间: 探针从错误文本解析的优先, 其次 Claude Code 错误 data 里的 rateLimit.resetsAt
+  const resetAt = usage ? info?.errInfo?.resetAt ?? errorResetAt(fromItem?.data) : undefined;
+  return { title: usage ? "额度不足, 这一轮没有完成" : "这一轮出错了", msg, code: fromItem?.code !== undefined ? String(fromItem.code) : undefined, ...(resetAt ? { resetAt } : {}), ...(usage ? { usage } : {}) };
 }
 
 const MIN = 60_000;

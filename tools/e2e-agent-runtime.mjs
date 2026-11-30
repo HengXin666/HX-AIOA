@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createAgent } from "./probe-agent.mjs";
-import { usageReset } from "./probe-agent-runtime.mjs";
+import { usageReset, ACP2_CAPS } from "./probe-agent-runtime.mjs";
 import { SessionLog } from "./probe-agent-store.mjs";
 import { ClientSide } from "./probe-agent-acp.mjs";
 
@@ -292,8 +292,9 @@ function replay() {
 // fs / terminal 能力按实例开关如实声明给 Agent, 关掉的请求不接
 async function caps(A, cwd) {
   const on = await A.hx(CREATE, { instance: INST, cwd });
-  const want = JSON.stringify({ fs: { readTextFile: true, writeTextFile: true }, terminal: true });
-  check("默认: 声明 fs 与 terminal", JSON.stringify(on.caps?.agentInfo?._meta?.clientCapabilities) === want && JSON.stringify(on.caps?.client) === want);
+  // ACP v2 的提问表单与 Agent 终端事件 (probe-agent-acp2.mjs) 一并声明
+  const want = JSON.stringify({ fs: { readTextFile: true, writeTextFile: true }, terminal: true, ...ACP2_CAPS });
+  check("默认: 声明 fs 与 terminal (加 ACP v2 能力)", JSON.stringify(on.caps?.agentInfo?._meta?.clientCapabilities) === want && JSON.stringify(on.caps?.client) === want);
   await A.hx("instances/save", { id: INST_RO, name: "只读假 Agent", kind: "custom", cmd: process.execPath, args: [MOCK], fs: false, terminal: false });
   const inst = (await A.hx("instances/list", {})).find((i) => i.id === INST_RO);
   check("实例存下关掉的开关", inst?.fs === false && inst?.terminal === false);

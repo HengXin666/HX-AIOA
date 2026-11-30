@@ -72,9 +72,11 @@ const t2 = view.turns[1]!;
 ok(t2.user === null && t2.orch?.children.join() === "k1" && t2.orch.text === "改好了", "回流轮: 没有用户消息, 带子会话与正文");
 const msgs = toMessages(view.turns);
 ok(msgs.filter((m) => m.role === "user").length === 1, "只有第一轮是用户消息");
+// 回流的结果单独一条 (不算进这一轮的 n 次调用), 后面一条是 Agent 的回答
 const last = msgs[msgs.length - 1]!;
-const p0 = last.parts[0];
-ok(p0?.type === "tool" && p0.call.name === ORCH_RESULT && last.parts[1]?.type === "text", "回流轮开头是 子 Agent 结果, 后面是回答");
+const orchMsg = msgs[msgs.length - 2]!;
+const p0 = orchMsg.parts[0];
+ok(orchMsg.parts.length === 1 && p0?.type === "tool" && p0.call.name === ORCH_RESULT && last.parts[0]?.type === "text" && !last.parts.some((p) => p.type === "tool"), "回流轮: 子 Agent 结果单独一条, 回答里不算调用");
 const p1 = msgs[1]?.parts[0];
 ok(p1?.type === "tool" && p1.call.name === ORCH_SPAWN, "第一轮的 spawn_agent 是子 Agent 卡片");
 

@@ -6,9 +6,11 @@ import {
   M, DIR_IN, DIR_OUT, JSONRPC, CLIENT_INFO, INIT_TIMEOUT_MS, AUTH_TIMEOUT_MS, CANCEL_TIMEOUT_MS, STOP_CANCELLED, QUEUED_KEY, TXT_CANCEL_KILLED, INTERRUPTED, REASON_PROBE_RESTART,
   USAGE_LIMIT, USAGE_LIMIT_RE,
 } from "./probe-agent-const.mjs";
+import { ELICIT_METHODS, cancelElicits } from "./probe-agent-acp2.mjs";
+export { webAsk, webReply, agentTermV2, ACP2_CAPS } from "./probe-agent-acp2.mjs";
 
-// 网页自己会答的 Agent -> 客户端请求 (现在没有): 其余探针直接回 -32601, 免得 Agent 一直等
-const WEB_AGENT_METHODS = new Set();
+// 网页自己会答的 Agent -> 客户端请求 (提问表单): 其余探针直接回 -32601, 免得 Agent 一直等
+const WEB_AGENT_METHODS = new Set(ELICIT_METHODS);
 export const webAnswers = (method) => WEB_AGENT_METHODS.has(method);
 
 // 登录方式要在终端里跑命令或设环境变量的, 不能无界面调 authenticate
@@ -39,6 +41,7 @@ export async function authOnce(inst, methodId) {
 
 // 停止: 等 prompt 回包最多 CANCEL_TIMEOUT_MS, 期间 info.stopping=true; 超时合成 cancelled 回包并结束进程
 export function startCancel(s) {
+  cancelElicits(s);
   const turn = s.turn;
   if (!turn || turn.cancelling) return;
   turn.cancelling = true;

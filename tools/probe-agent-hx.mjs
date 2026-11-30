@@ -141,19 +141,40 @@ const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const tok = (r) => ({ calls: num(r.calls), errors: num(r.errors), input: num(r.input), output: num(r.output), cacheRead: num(r.cache_read), cacheWrite: num(r.cache_write), reasoning: num(r.reasoning), cost: num(r.cost) });
 const top = (list, pick) => (Array.isArray(list) ? list : []).map((r) => ({ ...pick(r), ...tok(r) })).sort((a, b) => b.input + b.output - (a.input + a.output)).slice(0, USAGE_TOP);
 
+const magpieGet = async (p) => {
+  const res = await fetch(`${MAGPIE_URL}${p}`, { signal: AbortSignal.timeout(USAGE_TIMEOUT_MS) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+};
+const magpieErr = (e) => `连不上 magpie (${MAGPIE_URL}): ${e.message}`;
+// magpie /v1/magpie/quotas 的 data: 各订阅 / key 的余量, used 为已用百分比
+const quotasOf = (q) =>
+  (Array.isArray(q?.data) ? q.data : []).map((a) => ({
+    provider: String(a.provider ?? ""),
+    name: String(a.name ?? a.provider ?? ""),
+    plan: typeof a.plan === "string" ? a.plan : undefined,
+    user: typeof a.user === "string" ? a.user : undefined,
+    windows: (Array.isArray(a.windows) ? a.windows : []).map((w) => ({ name: String(w.name ?? ""), display: typeof w.display === "string" ? w.display : undefined, used: num(w.used), resetsAt: typeof w.resetsAt === "string" ? w.resetsAt : undefined })),
+  }));
+
+// hx usage/quotas: 输入框旁的额度标签只要余量, 不拉整段用量 (t3code ComposerUsageLimits)
+export async function usageQuotas() {
+  try {
+    return { source: "magpie", quotas: quotasOf(await magpieGet("/v1/magpie/quotas")) };
+  } catch (e) {
+    return { source: null, quotas: [], err: magpieErr(e) };
+  }
+}
+
 export async function usageSummary(p = {}) {
   const period = USAGE_PERIODS.has(p.period) ? p.period : "today";
-  const get = async (p) => {
-    const res = await fetch(`${MAGPIE_URL}${p}`, { signal: AbortSignal.timeout(USAGE_TIMEOUT_MS) });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return res.json();
-  };
+  const get = magpieGet;
   let d;
   let q;
   try {
     [d, q] = await Promise.all([get(`/v1/magpie/usage?period=${period}`), get("/v1/magpie/quotas").catch(() => null)]);
   } catch (e) {
-    return { source: null, period, err: `连不上 magpie (${MAGPIE_URL}): ${e.message}` };
+    return { source: null, period, err: magpieErr(e) };
   }
   return {
     source: "magpie",
@@ -176,13 +197,7 @@ export async function usageSummary(p = {}) {
     providerKeys: top(d.providerKeys, (r) => ({ id: String(r.id ?? ""), provider: r.provider })),
     recent: (Array.isArray(d.sessions) ? d.sessions : []).slice(0, USAGE_TOP).map((r) => ({ id: String(r.id ?? ""), agent: typeof r.agent === "string" ? r.agent : undefined, last: typeof r.last === "string" ? r.last : typeof r.time === "string" ? r.time : undefined, ...tok(r) })),
     // 各订阅 / key 的余量 (magpie /v1/magpie/quotas), 页面顶上一排卡片
-    quotas: (Array.isArray(q?.data) ? q.data : []).map((a) => ({
-      provider: String(a.provider ?? ""),
-      name: String(a.name ?? a.provider ?? ""),
-      plan: typeof a.plan === "string" ? a.plan : undefined,
-      user: typeof a.user === "string" ? a.user : undefined,
-      windows: (Array.isArray(a.windows) ? a.windows : []).map((w) => ({ name: String(w.name ?? ""), display: typeof w.display === "string" ? w.display : undefined, used: num(w.used), resetsAt: typeof w.resetsAt === "string" ? w.resetsAt : undefined })),
-    })),
+    quotas: quotasOf(q),
   };
 }
 

@@ -16,6 +16,7 @@ import { AddDel } from "./Diff";
 import { toLinks } from "./Mentions";
 import { ModelMenu } from "./ModelPanel";
 import { useSendKeyCapture } from "./settings/hooks";
+import { LimitsChip, useLimits } from "./Limits";
 
 type Props = {
   view: View;
@@ -29,6 +30,8 @@ type Props = {
   disabled?: string;
   narrow: boolean;
   top?: ReactNode;
+  /** 有值时输入框换成它 (子会话的只读条, 编排 #192) */
+  readOnly?: ReactNode;
   onSend: (blocks: ContentBlock[]) => void;
   onStop: () => void;
   /** 已不用: 审批只从卡片按钮回答 (t3code 同); 留着兼容 Session 传参 */
@@ -61,6 +64,8 @@ export function Composer(p: Props) {
   const box = useRef<HTMLDivElement>(null);
   // 设置里的发送键 (回车 / 多行时 Ctrl+回车 / 总是 Ctrl+回车): 该换行时拦下回车
   const sendKeyCapture = useSendKeyCapture();
+  // 额度 / 速率限制: Agent 报的或本机 magpie 的, 都没有不显示
+  const limits = useLimits(view, info, !disabled);
   const mode = modePicker(view, info);
   const focus = () => requestAnimationFrame(() => box.current?.querySelector("textarea")?.focus());
 
@@ -179,6 +184,7 @@ export function Composer(p: Props) {
     <div ref={box} onKeyDownCapture={sendKeyCapture} className={`mx-auto w-full max-w-[var(--ag-content-w,48rem)] px-3 sm:px-4 ${narrow ? "pb-[max(0.5rem,env(safe-area-inset-bottom))]" : "pb-3"}`}>
       {p.top}
       {running && <ComposerActivity startedAt={p.startedAt} activity={p.activity} escHint={!narrow} onOpen={p.onOpenTrajectory} className="mb-1" />}
+      {p.readOnly ?? (
       <PromptInput
         value={text}
         onValueChange={edit}
@@ -206,6 +212,7 @@ export function Composer(p: Props) {
         }
         status={narrow ? undefined : modelMenu}
       />
+      )}
       <div data-slot="composer-footer" className="flex min-w-0 items-center gap-1 px-1 pt-1">
         {!narrow && info?.branch && (
           <span className="inline-flex h-7 max-w-40 min-w-0 shrink-0 items-center gap-1 px-1.5 text-[13px] text-muted-foreground [&_svg]:size-3.5" title={info.branch}>
@@ -226,6 +233,12 @@ export function Composer(p: Props) {
         <ComposerMeters messages={messages} onOpenContext={p.onOpenContext} turnTime={!running} compact={narrow} sheet={narrow} className="ml-auto" />
         <span aria-hidden className="h-3.5 w-px shrink-0 bg-border" />
         <ContextLeft messages={messages} onOpenContext={p.onOpenContext} compact={narrow} sheet={narrow} />
+        {!narrow && limits && (
+          <>
+            <span aria-hidden className="h-3.5 w-px shrink-0 bg-border" />
+            <LimitsChip limits={limits} />
+          </>
+        )}
       </div>
     </div>
   );

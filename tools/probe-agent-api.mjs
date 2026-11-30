@@ -1,5 +1,5 @@
 // 直连的 hx 方法: 会话, 回放翻页, 实例, 设置, 设备, git (读写), 文件, 终端
-import { gitStatus, gitDiff, fsTree, fsRead, subThread, usageSummary } from "./probe-agent-hx.mjs";
+import { gitStatus, gitDiff, fsTree, fsRead, subThread, usageSummary, usageQuotas } from "./probe-agent-hx.mjs";
 import { editorOpen, gitBranches, gitChanges, gitCheckout, gitCommit, gitPr, gitPrInfo, gitPull, gitPush } from "./probe-agent-git.mjs";
 import { listDirs } from "./probe-agent-opts.mjs";
 import { switchSession } from "./probe-agent-handoff.mjs";
@@ -168,6 +168,8 @@ async function run(ctx, conn, m, p) {
       return listDirs(p.path);
     case "usage/summary":
       return usageSummary(p);
+    case "usage/quotas":
+      return usageQuotas();
     case "agent/subthread":
       return subThread(ctx.sess(p.sid).info, p.callId);
     case "dirs/recent": {

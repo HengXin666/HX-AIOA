@@ -19,7 +19,7 @@ import { canSteer, steerInto, textOf, useQueue } from "../../../agentgui/queue";
 import { agentTreeOf, toMessages, withLive } from "../../../agentgui/toAgent";
 import { withTotals } from "../../../agentgui/usage-total";
 import { TXT_STOPPING } from "../../../agentgui/timeline-const";
-import { resetText, settle, turnError, turnRunning } from "../../../agentgui/turn";
+import { settle, turnError, turnRunning } from "../../../agentgui/turn";
 import { remarkSoftBreaks } from "../../../agentgui/softbreaks";
 import type { Card, ContentBlock } from "../../../agentgui/types";
 import { BP_MID } from "../../../core/constants";
@@ -32,9 +32,11 @@ import { useGui } from "./ctx";
 import { useWide } from "./layout";
 import { TopSlot } from "./TopSlot";
 import { LoginCard } from "./Login";
+import { LimitBanner } from "./Limits";
+import { ElicitCard } from "./Elicit";
 import { ApproveOnly, basename, guiLink, INBOX, ReconnectBar } from "./parts";
 import { FindBar } from "./Find";
-import { OrchBar } from "./Orch";
+import { ChildReadOnly, OrchBar, useChildLock } from "./Orch";
 import { ChildApprovals } from "./OrchApprove";
 import { Timeline, VIEWS } from "./Timeline";
 
@@ -216,6 +218,10 @@ export function SessionView({ right, toggleRight, draft }: Props) {
 
   // 标题以探针的 info.title 为准 (与左栏一致; 用户改过的名字, 换 Agent 交接都不被 Agent 起的标题盖掉)
   const title = info?.title || s.view.title || "会话";
+  // Agent 的提问表单 (ACP elicitation): 一次答一个
+  const ask = s.view.elicits?.[0];
+  // 编排的子会话: 输入框换成只读条, 接管后才可发
+  const [childLocked, takeOver] = useChildLock(sid, Boolean(orch.parent));
   const approveOnly = c.state === "noroute" || c.state === "unreachable";
   const blocked = c.state === "unpaired" ? TXT_UNPAIRED : approveOnly ? c.err || TXT_NO_ROUTE : c.state === "auth" || c.state === "changed" ? c.err || TXT_AUTH_FAIL : "";
   const login = c.login && (c.login.sid === sid || (!c.login.sid && (!c.login.instance || c.login.instance === info?.instance))) ? c.login : null;
@@ -243,17 +249,18 @@ export function SessionView({ right, toggleRight, draft }: Props) {
         onOpenContext={toContext}
         onOpenTrajectory={() => setTab("trajectory")}
         draftRef={draft}
+        readOnly={childLocked ? <ChildReadOnly onTakeOver={takeOver} /> : undefined}
         top={
           <>
             <QueuedList items={queue} steer={canSteer(info)} onRemove={(i) => setQueue((q) => q.filter((_, j) => j !== i))} onSteer={steer} onEdit={edit} />
-            {failed && !login && (
+            {failed?.usage && !login && <LimitBanner sid={sid} failed={failed} canRetry={ready && turns.some((t) => Boolean(t.user?.length))} onRetry={retry} />}
+            {failed && !failed.usage && !login && (
               <Alert variant="destructive" className="mb-1.5" role="alert" data-testid="turn-error">
                 <CircleAlert />
                 <AlertTitle>{failed.title}</AlertTitle>
                 <AlertDescription className="break-words">
                   {failed.msg}
                   {failed.code && <span className="ml-1 font-mono text-xs opacity-70">({failed.code})</span>}
-                  {failed.resetAt && <span className="mt-1 block text-xs font-medium" data-testid="usage-reset">{resetText(failed.resetAt)}</span>}
                 </AlertDescription>
                 <AlertAction>
                   <Button size="sm" variant="outline" onClick={retry} disabled={!ready || !turns.some((t) => t.user?.length)}>
@@ -266,6 +273,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
             {hasPlan && <PlanPanel key={running ? "live" : "done"} placement="dock" defaultCollapsed={!running} live={running} className="mb-1.5" />}
             {login && <LoginCard conn={c.c} login={login} instance={inst} onDone={retry} />}
             <ChildApprovals />
+            {ask && <ElicitCard key={`${sid}:${ask.id}`} ask={ask} more={(s.view.elicits?.length ?? 1) - 1} onAnswer={(r) => c.c.acpReply(sid, ask.id, r)} />}
             {perm && <WorkPermCard card={perm} more={perms.length - 1} busy={Boolean(s.answering[perm.rid] || hub.answering[`${host}/${perm.rid}`])} onAnswer={(o) => answer(perm, o)} />}
           </>
         }

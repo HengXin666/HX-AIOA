@@ -71,6 +71,9 @@ else
   check "systemctl --user enable --now (模拟)" 'grep -q "^systemctl --user enable --now hx-aioa-probe" "$LOG"'
 fi
 
+# 真机拉起: 用装好的文件与 env 真起一次探针 (服务端不可达, Agent 数据放临时目录), 直连端口能连上, 几秒内不退出
+check "真机拉起探针" "node \"$ROOT/tools/e2e-agent-launch.mjs\" \"$DIR\""
+
 # 已装主机补开 Agent: 不带 --key, 沿用已装配置, 自定义变量保留
 echo "AIOA_CUSTOM=1" >> "$DIR/env"
 run --agent

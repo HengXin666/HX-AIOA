@@ -2,7 +2,8 @@ import type { AgOrchStatus } from "@hx-aioa/protocol";
 import { Markdown, type ToolView, type ToolViewProps, type ToolViews } from "@hx/ui/agent";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { ArrowUpLeft, Bot, ChevronRight, CornerDownLeft, CornerDownRight, Network } from "lucide-react";
+import { ArrowUpLeft, Bot, ChevronRight, CornerDownLeft, CornerDownRight, Lock, Network } from "lucide-react";
+import { useState } from "react";
 import { agentName, ORCH_ACTIVE, ORCH_DOT, ORCH_LABEL, ORCH_RESULT, ORCH_SPAWN, spawnChild, spawnInfo, TXT_ORCH_RESULT, TXT_SPAWNING, TXT_SUBAGENT, type OrchChild } from "../../../agentgui/orch";
 import { useOrch } from "../../../agentgui/orch-hooks";
 import type { Tool } from "../../../agentgui/reduce";
@@ -183,3 +184,41 @@ const resultView: ToolView = {
 };
 
 export const ORCH_VIEWS: ToolViews = { [ORCH_SPAWN]: spawnView, [ORCH_RESULT]: resultView };
+
+// 父会话时间线: 回流的 "子 Agent 结果" 单独一条, 不要轮次头 ("已处理 · 1 次调用") 和底部操作条 (重试 / 用时)
+// 类名要原样写全 (Tailwind 按源码字面量生成)
+export const ORCH_LIST_CLASS =
+  "[&_[data-slot=assistant-message]:has([data-testid=orch-result])>[data-slot=turn-header]]:hidden [&_[data-slot=assistant-message]:has([data-testid=orch-result])>div:last-child]:hidden";
+
+// 子会话默认只读 (t3code 子线程的输入框换成只读条): 由父会话的 Agent 指挥; 点 "接管" 后本次打开期间可直接发消息 (结果照样能被父会话取回)
+const taken = new Set<string>();
+// child: 这个会话是被派出的子会话 (调用处在 OrchCtx 外, 由它传进来)
+export function useChildLock(sid: string, child: boolean): [boolean, () => void] {
+  const [, bump] = useState(0);
+  const locked = child && !taken.has(sid);
+  return [locked, () => (taken.add(sid), bump((n) => n + 1))];
+}
+
+export function ChildReadOnly({ onTakeOver }: { onTakeOver: () => void }) {
+  const { host } = useGui();
+  const o = useOrch();
+  const self = o.list?.self;
+  const p = o.parent;
+  if (!p) return null;
+  return (
+    <div role="region" aria-label="子会话只读" data-testid="orch-readonly" className="flex min-h-12 w-full flex-wrap items-center gap-2 rounded-xl border bg-muted/40 px-3 py-2 text-sm">
+      <Lock className="size-4 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 flex-1 text-muted-foreground">
+        由 <span className="font-medium text-foreground">{p.agent || TXT_SUBAGENT}</span> 指挥的子会话, 做完结果自动交回父会话
+      </span>
+      {self && <OrchBadge status={self.status} />}
+      <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => openSession(host, p.sid)}>
+        <ArrowUpLeft />
+        回到父会话
+      </Button>
+      <Button size="sm" variant="outline" className="h-7 text-xs" onClick={onTakeOver} data-testid="orch-takeover">
+        接管
+      </Button>
+    </div>
+  );
+}

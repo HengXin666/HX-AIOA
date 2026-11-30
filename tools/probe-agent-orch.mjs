@@ -2,6 +2,7 @@
 // 探针给每个主会话挂一个 stdio MCP 服务 (probe-agent-orch-mcp.mjs), 主 Agent 自己决定派谁: 在同一目录用另一个已配置的实例开子会话。
 // 子会话是普通会话 (info.parent 指向父会话, 网页照常能看能审批), 它不再挂编排工具 (子 Agent 自己干活, 不再往下派)。
 // 结果回流: wait_agent 等到了直接作为工具结果返回; 没人等的, 在父会话空闲时发一条 "子 Agent 完成" 消息唤醒它 (t3code: completion wakes the parent)
+// 子任务状态与结果存在子会话 info.orchKid (随会话索引落盘), 探针重启后照样能 orch/list, wait_agent; 子进程中途退出记为出错并唤醒父会话
 import http from "node:http";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
@@ -28,6 +29,10 @@ const MODELS_MAX = 12;
 const RUNNING_MAX = 6;
 const STR = { type: "string" };
 const CUT = "…";
+// 子会话 info 里存子任务状态的键 (网页不下发, 见 publicInfo)
+export const ORCH_KID_KEY = "orchKid";
+const TXT_RESTARTED = "探针重启, 子 Agent 这一轮被中断";
+const TXT_EXITED = "子 Agent 进程意外退出";
 
 const clip = (s, n) => (typeof s === "string" && s.length > n ? s.slice(0, n) + CUT : s);
 const str = (v) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
@@ -49,11 +54,27 @@ export async function createOrch(ctx, { enabled = process.env.AIOA_AGENT_ORCH !=
   const bySid = new Map();
   const waiters = new Set();
 
-  // 探针重启: 从持久化的 info.parent 认回子会话 (结果只在内存里, 重启后留空)
-  for (const s of ctx.sessions.values()) if (s.info.parent?.sid) kids.set(s.id, kid(s.id, s.info.parent.sid, K.done, true));
+  // 探针重启: 从 info.parent 与 info.orchKid 认回子会话; 当时还在跑的那一轮已随探针中断, 记为出错, 等父会话取
+  for (const s of ctx.sessions.values()) {
+    if (!s.info.parent?.sid) continue;
+    const saved = s.info[ORCH_KID_KEY];
+    const k = saved ? { ...kid(s.id, s.info.parent.sid), ...saved } : kid(s.id, s.info.parent.sid, K.done, true);
+    if (k.status === K.running || k.status === K.waiting) Object.assign(k, { status: K.error, err: TXT_RESTARTED, delivered: false });
+    kids.set(s.id, k);
+    save(k, false);
+  }
+  if (kids.size) ctx.persistIndex?.();
 
   function kid(id, parent, status = K.running, delivered = false) {
     return { id, parent, status, result: undefined, err: undefined, delivered, turns: 0, cancelled: false };
+  }
+
+  // 子任务状态写回子会话 info (cancelled 只在一轮内有意义, 不存); now = 立刻落盘
+  function save(k, now = true) {
+    const s = ctx.sessions.get(k.id);
+    if (!s) return;
+    s.info[ORCH_KID_KEY] = { status: k.status, ...(k.result ? { result: k.result } : {}), ...(k.err ? { err: k.err } : {}), delivered: k.delivered, turns: k.turns };
+    if (now) ctx.persistIndex?.();
   }
 
   const server = http.createServer((req, res) => {
@@ -174,7 +195,10 @@ export async function createOrch(ctx, { enabled = process.env.AIOA_AGENT_ORCH !=
   // 子 Agent 进程中途退出 (没有回包结束这一轮): 记为出错
   function settle(k) {
     const s = ctx.sessions.get(k.id);
-    if (k.status === K.running && !s?.live() && !s?.turn) Object.assign(k, { status: K.error, err: s?.info.err ?? "子会话已关闭" });
+    if (k.status === K.running && !s?.live() && !s?.turn) {
+      Object.assign(k, { status: K.error, err: s?.info.err ?? "子会话已关闭" });
+      save(k);
+    }
     return k.status === K.running;
   }
 
@@ -201,6 +225,7 @@ export async function createOrch(ctx, { enabled = process.env.AIOA_AGENT_ORCH !=
     const info = await ctx.createSession({ instance: inst.id, cwd: parent.info.cwd, title, model: str(a.model), mode: str(a.mode), parent: { sid, agent: parent.info.agent } });
     const k = kid(info.id, sid);
     kids.set(k.id, k);
+    save(k);
     const s = ctx.sess(info.id);
     // 开场说明对时间线隐藏 (同交接记录的 _meta), 用户看到的是 task 原文
     const head = `[HX-AIOA 子任务] 你是 ${parent.info.agent} 派出的子 Agent, 和它在同一个项目目录里。只做下面这件事, 自己完成, 不要再派别的 Agent; 做完用最后一条消息写清结果 (改了哪些文件, 结论), 它会原样交回给 ${parent.info.agent}。`;
@@ -218,6 +243,7 @@ export async function createOrch(ctx, { enabled = process.env.AIOA_AGENT_ORCH !=
     k.status = K.running;
     k.delivered = false;
     k.cancelled = false;
+    save(k);
     if (s.turn || notReady(s)) {
       s.startQ = s.startQ || notReady(s);
       queuePush(s, blocks);
@@ -229,7 +255,7 @@ export async function createOrch(ctx, { enabled = process.env.AIOA_AGENT_ORCH !=
     const list = (ids ?? [...kids.values()].filter((k) => k.parent === sid && !k.delivered).map((k) => k.id)).map((id) => own(sid, id).k);
     const ms = Math.min(Math.max(Number(sec) || WAIT_DEFAULT_SEC, 1), WAIT_MAX_SEC) * 1000;
     const finish = (timedOut) => {
-      for (const k of list) if (k.status !== K.running) k.delivered = true;
+      for (const k of list) if (k.status !== K.running && !k.delivered) (k.delivered = true), save(k);
       return { children: list.map(view), timedOut };
     };
     if (!list.some(settle)) return Promise.resolve(finish(false));
@@ -257,10 +283,23 @@ export async function createOrch(ctx, { enabled = process.env.AIOA_AGENT_ORCH !=
       k.result = clip(turn?.last?.trim() || k.result || "", RESULT_MAX);
       k.err = err ? (err.message ?? String(err)) : undefined;
       k.cancelled = false;
+      save(k);
       for (const w of [...waiters]) w.check();
       wake(k.parent);
     }
     wake(s.id);
+  }
+
+  // 子 Agent 进程中途退出 (崩溃, 被杀; 不是关闭会话): 这一轮记为出错, 带上原因唤醒父会话
+  function exited(s, err) {
+    const k = kids.get(s.id);
+    if (!k || k.status !== K.running) return;
+    const why = typeof err === "string" ? err : err?.message;
+    Object.assign(k, { status: K.error, err: why ? `${TXT_EXITED}: ${why}` : TXT_EXITED, delivered: false, cancelled: false });
+    k.turns += 1;
+    save(k);
+    for (const w of [...waiters]) w.check();
+    wake(k.parent);
   }
 
   // 父会话空闲时把没人取的结果作为一条消息交回 (正在跑 / 排队 / 等审批时等它这一轮结束再交)
@@ -269,7 +308,8 @@ export async function createOrch(ctx, { enabled = process.env.AIOA_AGENT_ORCH !=
     if (!p || !p.live() || p.turn || p.perms.size || notReady(p)) return;
     const done = [...kids.values()].filter((k) => k.parent === sid && !settle(k) && !k.delivered);
     if (!done.length) return;
-    for (const k of done) k.delivered = true;
+    for (const k of done) (k.delivered = true), save(k, false);
+    ctx.persistIndex?.();
     const body = done.map((k) => {
       const v = view(k);
       return `- ${v.agent ?? "?"} 子会话 ${v.id} (${v.title ?? ""}) [${v.status}]${v.err ? ` 错误: ${v.err}` : ""}\n${v.result || "(没有文字结果)"}`;
@@ -294,17 +334,19 @@ export async function createOrch(ctx, { enabled = process.env.AIOA_AGENT_ORCH !=
     return [{ name: ORCH_SERVER, command: process.execPath, args: [MCP_FILE], env }];
   }
 
-  // hx orch/list { sid }: 网页看这个会话的父会话和派出的子会话
+  // hx orch/list { sid }: 网页看这个会话的父会话, 它自己作为子 Agent 的状态 (self), 派出的子会话
   function hx(m, p) {
     if (m !== "orch/list") throw new Error(`未知方法: ${m}`);
     const s = ctx.sess(String(p?.sid ?? ""));
-    return { ...(s.info.parent ? { parent: s.info.parent } : {}), children: children(s.id), agents: agents(s.id) };
+    const me = kids.get(s.id);
+    return { ...(s.info.parent ? { parent: s.info.parent } : {}), ...(me ? { self: view(me) } : {}), children: children(s.id), agents: agents(s.id) };
   }
 
   return {
     enabled,
     servers,
     turnEnd,
+    exited,
     hx,
     close() {
       for (const w of waiters) clearTimeout(w.timer);

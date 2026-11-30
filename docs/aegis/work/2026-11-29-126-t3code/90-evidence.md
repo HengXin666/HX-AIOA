@@ -295,3 +295,14 @@
 - 浏览器 (vite `127.0.0.1:5191/?agmock`, playwright + `/usr/sbin/chromium`, 1440x900 暗色, 页面无报错): 模拟场景 "上传模块收尾 (编排)" (Codex 派出三个子 Agent: 完成 / 等审批 / 出错, 一条回流): 状态条 "1 等待审批 · 1 出错 · 1 完成", 3 张子 Agent 卡片, 1 张子 Agent 结果卡, 1 张子会话审批卡; 卡片 "打开子会话" 跳到 o3, 顶部 "由 Codex 派出"; "回到父会话" 跳回; 在父会话点 "允许一次" 后状态条变 "1 运行中", 审批卡消失; 左栏方向键左收起父会话 (三层子会话 3 -> 0), 方向键右再展开。
 - 截图: `shots/r13-orch-parent.png` (状态条, 子 Agent 结果, 父会话里的子会话审批), `shots/r13-orch-spawn.png` (子 Agent 卡片), `shots/r13-orch-child.png` (子会话 由 X 派出), `shots/r13-orch-approved.png` (父会话里批准后), `shots/r13-orch-folded.png` (左栏收起子会话)。
 - 没做 / 限制: 回流那一轮的轮次头把 "子 Agent 结果" 记成 1 次调用; 子会话不能在左栏拖到别处 (始终挂在父会话下); 没用真 Agent 跑 (只模拟探针 + 单测), 真机按 `tools/e2e-agent-orch.mjs` 的格式对过; 子会话被人在父会话外删掉后, 卡片只剩 orch/list 给的状态。
+
+## R14 收尾: 额度横幅, ACP v2 网页侧, 子会话只读, CI 终端与真机拉起 (#126 #192 #183 #190, 2026-12-01 00:00 起, oa_3)
+
+- 接上一轮没存全的改动: `Timeline.tsx` 引用的 `ORCH_LIST_CLASS` 在 `Orch.tsx` 里缺失 (typecheck 报错), `orch.check` 仍按 "结果卡在回答同一条" 断言 (toAgent 已改成单独一条), `e2e-agent-runtime` 的能力断言没算上 ACP v2 能力 (66/67)。三处都已补齐。
+- 额度 (#183 #190): `Limits.tsx` 输入框下方额度标签 + 用完时的恢复横幅 (倒计时, 到点 + 5 秒自动重试上一条, 可取消 / 恢复, 现在重试); 新增 `limits.check.ts` 15 项。Claude Code 报 `_claude/rateLimit`, Codex 不报, 只能靠 magpie。
+- ACP v2 网页侧: `reduce.ts` 按 terminalId 把 `terminal_output_chunk` / `terminal_update` 并进工具行 (`term-meta.ts` termV2, base64 按 UTF-8 解); 提问表单 `elicit.ts` (schema 转字段: 文字, 数字, 整数, 单选, 多选, 开关; 必填与范围校验) + `Elicit.tsx` (输入框上方卡片, 提交 / 不回答 / 取消), 回包 `conn.acpReply` 原样带 Agent 的请求 id。探针 `probe-agent-acp2.mjs` 的回包 (含停止时的 cancel) 现在记进日志, 各端据此收起卡片并记一行 "已回答 · 问题"。
+- 编排 (#192): 子会话输入框换成只读条 (`ChildReadOnly`: 由谁指挥, 状态, 回到父会话, 接管), 接管后本页内可直接发; 回流结果单独一条, 轮次头与操作条由 `ORCH_LIST_CLASS` 藏掉, 不再算 "1 次调用"。
+- CI (`agent-xplat.yml`): Windows 装 node-pty (装在 tools/node_modules, 同 install.ps1 -Shell), 三平台跑 `tools/e2e-agent-term.mjs` (真起 PTY, 在 shell 里算 `$((6*7))`, bash / PowerShell 通用); 安装模拟后跑 `tools/e2e-agent-launch.mjs` 用装好的文件与 env 真起探针 (服务端不可达, Agent 数据放临时目录): 直连端口能连上, 3 秒不退出, 停止后整组退出。Linux 也跑 install.sh 模拟。
+- 验证 (本机 Linux): `npm run typecheck` 0; `npm run build -w client/web` 0; agentgui 全部 check 通过 (acp 32, orch 32, limits 15, reduce 37, timeline 30, turn 25 等); `npm run e2e:agent` 全过 (runtime 67/67); `e2e-agent-orch` 28/28; `e2e-agent-platform` 51; `e2e-agent-xplat` 38; `e2e-agent-term` 3; `sh tools/e2e-agent-install.sh` (含真机拉起 5 项) 全过; server `npm test` 421/421; `check:plugins` 0。
+- 浏览器 (vite 5191 `?agmock`, playwright + `/usr/sbin/chromium`, 1440 暗色, 无页面报错): 提问表单 (空提交提示 必填, 选 预发 提交后卡片收起, 时间线 "已回答 · 这次发到哪个环境?"); 额度横幅 (倒计时, 取消自动重试后文字变化, 标签 "5 小时 已用完"); 子会话只读条, 点接管后出现输入框; 父会话回流结果没有轮次头与操作条。截图 `shots/r14-elicit.png`, `r14-elicit-answered.png`, `r14-limit-banner.png`, `r14-orch-readonly.png`, `r14-orch-result.png`。
+- 没做 / 限制: Windows / macOS 的 node-pty 与真机拉起只在 CI 跑, 本机没有; ACP v2 两种终端事件与提问表单目前用的适配器都不发, 只有单测与模拟; 接管状态只存本页内存。探针脚本有改动, 主机要重装探针 (`install.sh --agent`) 才生效。

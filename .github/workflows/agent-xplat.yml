@@ -1,6 +1,6 @@
 name: Agent 跨平台
 
-# 探针 Agent 功能在 Linux / Windows / macOS 上的端到端: 回放录制的 ACP 流量 (不连模型), 再模拟安装
+# 探针 Agent 功能在 Linux / Windows / macOS 上的端到端: 回放录制的 ACP 流量 (不连模型), 终端 PTY 真起 (Windows 装 node-pty), 再模拟安装并真起一次探针
 # 只有 Agent 相关的改动才跑; 也可以手动: gh workflow run agent-xplat.yml --ref <分支>
 # 录制, 回放, 手动触发的说明见 docs/features/agent-gui.md "跨平台 CI"
 on:
@@ -55,11 +55,20 @@ jobs:
         run: node tools/e2e-agent-xplat.mjs
 
       # 装到临时目录, 系统服务 (launchd / 计划任务) 只模拟不注册
-      - name: install.sh 模拟安装
-        if: runner.os == 'macOS'
+      # 终端 PTY 真起: Linux / macOS 用 python3; Windows 用 node-pty (ConPTY), 和 install.ps1 -Shell 一样装在探针文件旁边
+      - name: 装 node-pty (Windows)
+        if: runner.os == 'Windows'
+        run: npm install --no-save --no-package-lock --no-audit --no-fund --prefix tools node-pty@1
+
+      - name: 终端 PTY 端到端
+        run: node tools/e2e-agent-term.mjs
+
+      # 装到临时目录后真起一次探针 (e2e-agent-launch.mjs: 直连端口能连上, 不退出)
+      - name: install.sh 模拟安装 + 真机拉起
+        if: runner.os != 'Windows'
         run: sh tools/e2e-agent-install.sh
 
-      - name: install.ps1 模拟安装 (Windows PowerShell 5.1)
+      - name: install.ps1 模拟安装 + 真机拉起 (Windows PowerShell 5.1)
         if: runner.os == 'Windows'
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tools/e2e-agent-install.ps1

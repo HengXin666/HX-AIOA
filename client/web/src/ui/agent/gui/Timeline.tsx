@@ -11,7 +11,7 @@ import { FOLLOW_END_BAND } from "../../../agentgui/timeline-const";
 import { plainOutput } from "../../../agentgui/toAgent";
 import { useGui } from "./ctx";
 import { RewindAction } from "./Rewind";
-import { ORCH_VIEWS } from "./Orch";
+import { ORCH_LIST_CLASS, ORCH_VIEWS } from "./Orch";
 
 // 命令的完整输出只在展开时向探针要 (tool/output), 流里的片段先顶着
 function LazyTerminal({ call }: ToolViewProps) {
@@ -54,7 +54,7 @@ function MessageRows({ messages, running, onRetry, onEdit, empty }: ListProps) {
     },
     [ckpts, running],
   );
-  return <MessageList messages={messages} onRetry={onRetry} onEdit={onEdit} userActions={rewind} singleTitle empty={empty} className="gap-3" />;
+  return <MessageList messages={messages} onRetry={onRetry} onEdit={onEdit} userActions={rewind} singleTitle empty={empty} className={`gap-3 ${ORCH_LIST_CLASS}`} />;
 }
 
 type Props = {

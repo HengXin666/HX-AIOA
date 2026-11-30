@@ -3,7 +3,8 @@
 import { optionZh } from "./perm-text";
 import { Reducer, type Turn } from "./reduce";
 import { remarkSoftBreaks } from "./softbreaks";
-import { termMeta } from "./term-meta";
+import { termMeta, termV2 } from "./term-meta";
+import { accept, answerText, fieldsOf, initial } from "./elicit";
 import { toMessages } from "./toAgent";
 import { resetText, settle, turnError } from "./turn";
 import type { LogItem } from "./types";
@@ -79,5 +80,38 @@ remarkSoftBreaks()(tree);
 const para = tree.children?.[0]?.children ?? [];
 ok(para.map((x) => x.type).join(",") === "text,break,text,break,text", "软换行变 break");
 ok(tree.children?.[1]?.value === "a\nb", "代码块不动");
+
+// ACP v2: Agent 自己的终端事件 (terminal_output_chunk / terminal_update, base64) 按 terminalId 并进工具行
+const enc = (s: string) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+const v2 = new Reducer([
+  prompt(1),
+  up(2, { sessionUpdate: "tool_call", toolCallId: "v2", title: "ls", kind: "execute", status: "in_progress", content: [{ type: "terminal", terminalId: "term-1" }] }),
+  up(3, { sessionUpdate: "terminal_output_chunk", terminalId: "term-1", data: enc("你好\n") }),
+  up(4, { sessionUpdate: "terminal_output_chunk", terminalId: "term-1", data: enc("b\n") }),
+  up(5, { sessionUpdate: "terminal_update", terminalId: "term-1", exitStatus: { exitCode: 2, signal: null } }),
+  up(6, { sessionUpdate: "terminal_output_chunk", terminalId: "nobody", data: enc("x") }),
+]).view;
+const v2t = v2.turns[0]!.items.find((i) => i.t === "tool");
+ok(v2t?.t === "tool" && v2t.tool.term?.out === "你好\nb\n" && v2t.tool.term.exit?.exitCode === 2, "v2 终端输出与退出码进工具行");
+const v2c = toMessages(v2.turns).at(-1)?.parts.find((p) => p.type === "tool");
+ok(v2c?.type === "tool" && v2c.call.output === "你好\nb\n" && v2c.call.exitCode === 2, "工具卡显示 v2 输出");
+ok(termV2({ out: "old" }, { sessionUpdate: "terminal_update", output: { data: enc("new") } }).out === "new" && termV2({ out: "x" }, { sessionUpdate: "terminal_update", output: null }).out === "", "update 整份替换 / 清空");
+
+// 提问表单 (elicitation): 表单字段, 校验, 等回答, 回包后收起并记一行
+const schema = { type: "object", required: ["name", "n"], properties: { name: { type: "string", title: "名字" }, n: { type: "integer", minimum: 1 }, color: { type: "string", enum: ["r", "g"], enumNames: ["红", "绿"] }, ok: { type: "boolean", default: true }, tags: { type: "array", items: { enum: ["a", "b"] } } } };
+const fs0 = fieldsOf(schema);
+ok(fs0.map((f) => f.kind).join() === "text,integer,choice,bool,multi" && fs0[2]?.options?.[0]?.label === "红", "schema 转字段");
+const bad = accept(fs0, { ...initial(fs0), n: "1.5" });
+ok("err" in bad && bad.err.name === "必填" && bad.err.n === "要填整数", "必填与整数校验");
+const good = accept(fs0, { ...initial(fs0), name: " hx ", n: "3", tags: ["b"] });
+ok("result" in good && JSON.stringify(good.result) === JSON.stringify({ action: "accept", content: { name: "hx", n: 3, ok: true, tags: ["b"] } }), "回包形状");
+const ask = (seq: number, id: number, method = "elicitation/create", mode = "form"): LogItem => ({ seq, at: seq * 10, m: { jsonrpc: RPC, id, method, params: { sessionId: "x", mode, message: "选哪个?", requestedSchema: schema } } });
+const er = new Reducer([prompt(1), ask(2, 7), ask(3, 8, "session/elicitation"), ask(4, 9, "elicitation/create", "url")]);
+ok(er.view.elicits?.map((e) => e.id).join() === "7,8", "两个表单提问等回答 (url 模式不算)");
+er.push({ seq: 5, at: 50, m: { jsonrpc: RPC, id: 7, result: { action: "accept", content: { name: "hx" } } } });
+ok(er.view.elicits?.length === 1 && er.view.turns[0]!.items.some((i) => i.t === "note" && i.text === "已回答 · 选哪个?"), "回答后收起, 记一行");
+er.push(done(6, { stopReason: "cancelled" }));
+ok(!er.view.elicits?.length && er.view.turns[0]!.running === false, "一轮结束后不再等提问");
+ok(answerText("q", { action: { action: "decline" } }) === "已拒绝回答 · q", "v1 回包外包一层也认");
 
 console.log(`acp.check: ${n} 项通过`);

@@ -430,6 +430,11 @@ export class HostConn {
     return this.write({ t: "acp_out", sid, m: { jsonrpc: "2.0", method, params: { sessionId: sid, ...params } } });
   }
 
+  // 回 Agent 发来的请求 (提问表单): id 是 Agent 的原 id, 探针转给 Agent 并记日志
+  acpReply(sid: string, id: string | number, result: unknown): boolean {
+    return this.write({ t: "acp_out", sid, m: { jsonrpc: "2.0", id, result } as JsonRpc });
+  }
+
   perm(sid: string, rid: string, option: string | null, text = ""): boolean {
     const ok = this.write({ t: "perm", sid, rid, option, text });
     if (ok) this.session(sid).answering(rid, true);

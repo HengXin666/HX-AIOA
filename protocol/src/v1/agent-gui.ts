@@ -221,6 +221,8 @@ export const AG_HX_METHODS = [
   "agent/authenticate",
   "agent/options",
   "usage/summary",
+  // 输入框旁的额度标签: 只读 magpie /v1/magpie/quotas (没有 magpie 时 source 为 null)
+  "usage/quotas",
   "agent/subthread",
   // 排队消息: 这一轮结束由探针依次发出; add 时会话已空闲则直接发 (回 sent: true)
   "queue/list",
@@ -242,7 +244,8 @@ export type AgOrchParent = { sid: string; agent: string };
 export type AgOrchStatus = "running" | "waiting_approval" | "done" | "error" | "cancelled";
 export type AgOrchChild = { id: string; agent?: string; title?: string; status: AgOrchStatus; result?: string; err?: string };
 export type AgOrchAgent = { id: string; name: string; kind: string; defaultModel?: string; models?: string[]; self?: boolean };
-export type AgOrchList = { parent?: AgOrchParent; children: AgOrchChild[]; agents: AgOrchAgent[] };
+// self: 这个会话本身是子 Agent 时它的状态与结果 (子会话的只读条用)
+export type AgOrchList = { parent?: AgOrchParent; self?: AgOrchChild; children: AgOrchChild[]; agents: AgOrchAgent[] };
 export type AgGitFile = { path: string; x: string; y: string; add: number; del: number };
 // git/status: upstream 与领先 / 落后数, remotes 远端个数 (新探针才带; 0 时推送 / 建 PR 不能点)
 export type AgGitStatus = { branch?: string; upstream?: string; ahead?: number; behind?: number; remotes?: number; files: AgGitFile[] };
@@ -281,8 +284,12 @@ export type AgUsageSummary = AgUsageTokens & {
   accounts?: (AgUsageTokens & { id: string; provider?: string })[];
   providerKeys?: (AgUsageTokens & { id: string; provider?: string })[];
   recent?: (AgUsageTokens & { id: string; agent?: string; last?: string })[];
-  quotas?: { provider: string; name: string; plan?: string; user?: string; windows: { name: string; display?: string; used: number; resetsAt?: string }[] }[];
+  quotas?: AgUsageQuota[];
 };
+// 一个订阅 / key 的额度: windows 各窗口已用百分比 (0-100) 与重置时间 (ISO)
+export type AgUsageQuota = { provider: string; name: string; plan?: string; user?: string; windows: { name: string; display?: string; used: number; resetsAt?: string }[] };
+// hx usage/quotas: source 为 null 时 err 写原因
+export type AgUsageQuotas = { source: "magpie" | null; quotas: AgUsageQuota[]; err?: string };
 // hx agent/subthread { sid, callId }: Claude Code 子智能体自己的记录 (派它的调用 id 对应), parts 与 HX-UI AgentPart 同形; 没找到时 found: false
 export type AgSubThread = { found: boolean; agentType?: string; description?: string; model?: string; finished?: boolean; task?: string; parts?: unknown[] };
 export type AgDirList = { path: string; home: string; parent?: string; dirs: string[]; git: boolean };
