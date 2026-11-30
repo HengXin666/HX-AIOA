@@ -77,29 +77,38 @@ export function toState(v: Obj): HxoaState {
   };
 }
 
-/** hxoa 管理: 每条 = 名字 + 服务地址 + 管理令牌 (密文); 操作都由服务端带令牌转给 hxoa 的 /v1/admin/*。 */
+/**
+ * 建表与迁移, 插件服务第一次建时跑一次: #104 旧行是工作区令牌 (agent), 新行是管理令牌 (admin);
+ * #200 起按账号独享, 加 u 列, 之前的行 (只有主人在用) 归到主人名下。
+ */
+export function setupHxoa(sql: SqlStorage, owner: string): void {
+  sql.exec("CREATE TABLE IF NOT EXISTS hxoa_conn (id TEXT PRIMARY KEY, name TEXT NOT NULL, base TEXT NOT NULL, token TEXT NOT NULL, at INTEGER NOT NULL)");
+  const cols = sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('hxoa_conn')").toArray();
+  if (!cols.some((c) => c.name === "kind")) sql.exec(`ALTER TABLE hxoa_conn ADD COLUMN kind TEXT NOT NULL DEFAULT '${HXOA_KIND_AGENT}'`);
+  if (cols.some((c) => c.name === "u")) return;
+  sql.exec("ALTER TABLE hxoa_conn ADD COLUMN u TEXT NOT NULL DEFAULT ''");
+  sql.exec("UPDATE hxoa_conn SET u = ? WHERE u = ''", owner);
+}
+
+/** 一个账号的 hxoa 管理 (#200 起按账号独享): 每条 = 名字 + 服务地址 + 管理令牌 (密文); 操作都由服务端带令牌转给 hxoa 的 /v1/admin/*。 */
 export class HxoaService {
   constructor(
     private readonly env: Env,
     private readonly sql: SqlStorage,
+    readonly uid: string,
     private readonly net: typeof fetch = hxoaNet.fetch,
-  ) {
-    sql.exec("CREATE TABLE IF NOT EXISTS hxoa_conn (id TEXT PRIMARY KEY, name TEXT NOT NULL, base TEXT NOT NULL, token TEXT NOT NULL, at INTEGER NOT NULL)");
-    // #104: 旧行是工作区令牌 (agent), 新行是管理令牌 (admin)
-    const cols = sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('hxoa_conn')").toArray();
-    if (!cols.some((c) => c.name === "kind")) sql.exec(`ALTER TABLE hxoa_conn ADD COLUMN kind TEXT NOT NULL DEFAULT '${HXOA_KIND_AGENT}'`);
-  }
+  ) {}
 
   private get secret(): string {
     return this.env.TOKEN_SECRET || this.env.AUTH_TOKEN;
   }
 
   private rows(): Row[] {
-    return this.sql.exec<Row>("SELECT id, name, base, token, at, kind FROM hxoa_conn ORDER BY at").toArray();
+    return this.sql.exec<Row>("SELECT id, name, base, token, at, kind FROM hxoa_conn WHERE u = ? ORDER BY at", this.uid).toArray();
   }
 
   private row(id: string): Row {
-    const r = this.sql.exec<Row>("SELECT id, name, base, token, at, kind FROM hxoa_conn WHERE id = ?", id).toArray()[0];
+    const r = this.sql.exec<Row>("SELECT id, name, base, token, at, kind FROM hxoa_conn WHERE id = ? AND u = ?", id, this.uid).toArray()[0];
     if (!r) throw new ApiFail(404, "not_found", "没有这条 hxoa 接入");
     if (r.kind !== HXOA_KIND_ADMIN) throw new ApiFail(409, HXOA_CODE, LEGACY);
     return r;
@@ -163,22 +172,22 @@ export class HxoaService {
     if (this.rows().length >= HXOA_MAX_CONNS) throw new ApiFail(400, "bad_request", `最多 ${HXOA_MAX_CONNS} 条接入`);
     const hello = await this.hello(input.base, input.token);
     const id = hex(ID_BYTES);
-    this.sql.exec("INSERT INTO hxoa_conn (id, name, base, token, at, kind) VALUES (?, ?, ?, ?, ?, ?)", id, input.name, input.base, await seal(this.secret, input.token), now, HXOA_KIND_ADMIN);
+    this.sql.exec("INSERT INTO hxoa_conn (id, name, base, token, at, kind, u) VALUES (?, ?, ?, ?, ?, ?, ?)", id, input.name, input.base, await seal(this.secret, input.token), now, HXOA_KIND_ADMIN, this.uid);
     return { id, name: input.name, base: input.base, at: now, kind: HXOA_KIND_ADMIN, hello };
   }
 
   rename(id: string, name: string): void {
-    if (!this.sql.exec("SELECT id FROM hxoa_conn WHERE id = ?", id).toArray().length) throw new ApiFail(404, "not_found", "没有这条 hxoa 接入");
-    this.sql.exec("UPDATE hxoa_conn SET name = ? WHERE id = ?", name, id);
+    if (!this.sql.exec("SELECT id FROM hxoa_conn WHERE id = ? AND u = ?", id, this.uid).toArray().length) throw new ApiFail(404, "not_found", "没有这条 hxoa 接入");
+    this.sql.exec("UPDATE hxoa_conn SET name = ? WHERE id = ? AND u = ?", name, id, this.uid);
   }
 
   /** 删掉接入 (只删 AIOA 这边的记录; 管理令牌要在 hxoa 面板删)。旧版行也能删。 */
   remove(id: string): boolean {
-    return this.sql.exec("DELETE FROM hxoa_conn WHERE id = ?", id).rowsWritten > 0;
+    return this.sql.exec("DELETE FROM hxoa_conn WHERE id = ? AND u = ?", id, this.uid).rowsWritten > 0;
   }
 
   purge(): number {
-    return this.sql.exec("DELETE FROM hxoa_conn").rowsWritten;
+    return this.sql.exec("DELETE FROM hxoa_conn WHERE u = ?", this.uid).rowsWritten;
   }
 
   async state(id: string): Promise<HxoaState> {

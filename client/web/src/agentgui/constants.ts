@@ -32,6 +32,10 @@ export const HX_TIMEOUT_MS = 15_000;
 export const LIVENESS_TIMEOUT_MS = 3_000;
 export const RETRY_MIN_MS = 1_000;
 export const RETRY_MAX_MS = 30_000;
+// 本机 / 局域网直连且页面在前台: 一直按 1s, 2s, 4s 重试, 最长隔 5 秒, 不降成慢速
+export const DIRECT_RETRY_MAX_MS = 5_000;
+// 断线这么久还没连回: conn.lost = true, 界面别再把会话当在跑 (停掉 "工作中" 计时)
+export const CONN_LOST_MS = 10_000;
 export const PAGE_TURNS = 20;
 export const DIFF_PREVIEW_LINES = 40;
 export const HOLD_MS = 1_000;
@@ -45,11 +49,20 @@ export const CREATE_SLOW_MS = 5_000;
 export const CREATE_TIMEOUT_MS = 5 * 60_000;
 export const ID_HEX = 16;
 
-export const ROUTE_LABEL: Record<string, string> = { local: "本机", lan: "局域网", tunnel: "隧道", relay: "中继" };
+export const ROUTE_LABEL: Record<string, string> = { local: "本机", lan: "局域网", tunnel: "内网穿透", relay: "中继" };
+// 连接状态面板: 四种连法的全名与一句说明 (三条直连按 ROUTE_ORDER 试, 都不通时经 Hub 中继)
+export const ROUTE_KIND_NAME: Record<string, string> = { local: "本机直连 (localhost)", lan: "局域网直连", tunnel: "内网穿透直连" };
+export const ROUTE_KIND_HINT: Record<string, string> = {
+  local: "在跑探针的那台电脑上打开本页时用",
+  lan: "同一局域网的设备, https 页面要配 https 地址",
+  tunnel: "在探针设置里填隧道地址后, 任何网络都能直连",
+};
+export const TXT_RELAY_NAME = "经 Hub 中继";
+export const TXT_RELAY_HINT = "直连都不通时走 Hub: 只能看会话列表和审批, 不能发消息";
 export const ROUTE_ORDER = ["local", "lan", "tunnel"] as const;
 
-export const TXT_NO_ROUTE = "需要在这台主机上或同一局域网打开, 隧道下一期";
-export const TXT_APPROVE_ONLY = "此设备只能用审批模式 (局域网直连需隧道或 https, 本期未做)";
+export const TXT_NO_ROUTE = "这台设备没有能用的直连: 在主机本机或同一局域网打开, 或给探针配内网穿透地址";
+export const TXT_APPROVE_ONLY = "直连不通, 现在经 Hub 中继, 只能审批; 点顶栏的连接状态看原因";
 export const TXT_ROUTE_LOCAL_OFF = "不是这台主机本机, 本机地址用不了";
 export const TXT_ROUTE_MIXED = "https 页面不能连 ws:// 局域网地址";
 export const TXT_CREATE_SLOW = "首次启动正在下载适配器, 最长可能几分钟";
@@ -110,4 +123,33 @@ export const STORAGE_AG_TERM_H = "aioa.ag.termH";
 export const TXT_NO_REMOTE = "没有远端";
 // 模型选择器的收藏与最近使用 (按主机分)
 export const STORAGE_AG_MODEL_PICKS = "aioa.ag.modelPicks";
+// 运行中排队的消息 (按 主机/会话) 与插话请求的超时
+export const STORAGE_AG_QUEUE = "aioa.ag.queue";
+export const STEER_TIMEOUT_MS = 15_000;
 export const TERM_H = { base: 260, min: 140, max: 720 };
+// 权限模式的中文名与说明: 先按 "id:英文名" 找 (同一个 id 在不同 Agent 意思不同, 如 default 在 Claude Code 是 Manual, 在 OMP 是 Default), 再按 id; 认不出的照原样
+export const MODE_ZH: Record<string, { name: string; description: string }> = {
+  // Claude Code
+  "default:Manual": { name: "手动", description: "改动前都先问我" },
+  acceptEdits: { name: "自动接受改动", description: "文件改动直接通过, 其余照常询问" },
+  plan: { name: "计划", description: "先出计划, 确认后再动手改代码" },
+  auto: { name: "自动", description: "由 Agent 判断哪些操作需要我批准" },
+  bypassPermissions: { name: "跳过权限", description: "所有操作直接放行, 不再询问" },
+  dontAsk: { name: "不询问", description: "没有预先允许的操作直接拒绝" },
+  // OMP
+  "default:Default": { name: "默认", description: "标准模式" },
+  // Codex
+  "read-only": { name: "只读", description: "改文件, 跑命令, 联网都要我批准" },
+  "workspace-write": { name: "工作区可写", description: "可改工作区里的文件, 写到外面或联网前询问" },
+  agent: { name: "自动审查", description: "只在发现可能不安全的操作时询问" },
+  "agent-full-access": { name: "完全访问", description: "文件与网络不受限制, 不再询问" },
+  // DSH
+  "danger-full-access": { name: "完全访问", description: "不进沙箱, 不再询问" },
+};
+export const modeZh = (value: string, name?: string) => MODE_ZH[`${value}:${name ?? ""}`] ?? MODE_ZH[value];
+export const TXT_MODE = "模式";
+// ACP 扩展: 运行中不打断地插话
+export const STEER_METHOD = "_session/steering";
+// 会话中途换 Agent: 探针记进日志的标记 (与 tools/probe-agent-const.mjs 的 HANDOFF 同值), 交接块的 _meta 键
+export const HANDOFF = { start: "_hx/handoff_start", done: "_hx/handoff", failed: "_hx/handoff_failed", meta: "hxHandoff" } as const;
+export const isHandoffBlock = (b: unknown): boolean => Boolean((b as { _meta?: Record<string, unknown> } | null)?._meta?.[HANDOFF.meta]);

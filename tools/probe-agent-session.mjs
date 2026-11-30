@@ -2,15 +2,20 @@
 import { AcpProc, ClientSide, RpcError, RPC_ERR } from "./probe-agent-acp.mjs";
 import { buildCard, promptText, Stats } from "./probe-agent-card.mjs";
 import { gitBranch } from "./probe-agent-hx.mjs";
+import { handoffDone, withHandoff } from "./probe-agent-handoff.mjs";
+import { notReady, queueNext, queuePush, readyDrain } from "./probe-agent-queue.mjs";
+import { headlessAuthErr, startCancel, queueBusy, holdUntilReady, webAnswers, errInfo } from "./probe-agent-runtime.mjs";
+import { ckptTurn } from "./probe-agent-ckpt.mjs";
 import {
   M, U, ST, JSONRPC, DIR_IN, DIR_OUT, CLIENT_INFO, INIT_TIMEOUT_MS, NEW_TIMEOUT_MS, EDIT_KINDS, OUTCOME_SELECTED,
   OUTCOME_CANCELLED, KIND_REJECT_ONCE, BY_AGENT, BY_DESKTOP, USAGE_LIMIT, USAGE_LIMIT_RE, AUTH_REQUIRED, ACP_AUTH_CODE, AUTH_RE,
-  AUTH_TIMEOUT_MS,
+  AUTH_TIMEOUT_MS, META_UPDATES, HANDOFF, REASON_RESUME_FAILED,
 } from "./probe-agent-const.mjs";
 
 const TITLE_MAX = 60;
 const PROTOCOL_VERSION = 1;
-const CLIENT_CAPS = { fs: { readTextFile: true, writeTextFile: true }, terminal: true };
+// 按实例开关如实声明: 关掉的能力不声明, ClientSide 也不接对应请求 (回 "客户端不支持")
+const clientCaps = (inst) => ({ fs: { readTextFile: inst?.fs !== false, writeTextFile: inst?.fs !== false }, terminal: inst?.terminal !== false });
 
 const NPX_BROKEN_RE = /Missing optional dependency @openai\/codex/;
 const TXT_NPX_BROKEN = "Codex 适配器的 npx 缓存不完整 (上次下载被打断): 删掉 ~/.npm/_npx 下含 @openai/codex 的目录后重试, 或在实例环境变量里设 CODEX_PATH 指向本机 codex";
@@ -39,9 +44,9 @@ export class Session {
     this.agentReqs = new Set();
     this.tools = new Map();
     this.turn = null;
-    this.queued = null;
     this.loading = false;
-    this.pn = 0;
+    // 客户端请求的探针 id 从日志 seq 往后编, 探针重启后也不会和日志里旧的撞
+    this.pn = log.seq;
     this.rn = 0;
     this.branch = undefined;
     this.init = null;
@@ -64,6 +69,8 @@ export class Session {
   }
 
   set(patch) {
+    // err 变了就重算结构化部分 (额度用完时的恢复时间)
+    if ("err" in patch) patch.errInfo = errInfo(patch.err);
     Object.assign(this.info, patch, { updated: Date.now() });
     this.core.info(this);
   }
@@ -71,14 +78,15 @@ export class Session {
   async start(inst, { resume = false, mode, model, config } = {}) {
     this.authWait = null;
     this.set({ state: ST.starting, err: undefined });
-    this.side = new ClientSide(this.info.cwd);
+    const caps = clientCaps(inst);
+    this.side = new ClientSide(this.info.cwd, { fs: caps.fs.readTextFile, terminal: caps.terminal });
     const proc = new AcpProc({ cmd: inst.cmd, args: inst.args, env: inst.env, cwd: this.info.cwd, onRecord: (d, m) => this.record(d, m) });
     this.proc = proc;
     proc.on("message", (m) => this.onAgent(m));
     proc.on("exit", ({ err }) => this.onExit(proc, err));
     gitBranch(this.info.cwd).then((b) => (this.branch = b));
     try {
-      this.init = await proc.request(M.init, { protocolVersion: PROTOCOL_VERSION, clientCapabilities: CLIENT_CAPS, clientInfo: CLIENT_INFO }, INIT_TIMEOUT_MS);
+      this.init = await proc.request(M.init, { protocolVersion: PROTOCOL_VERSION, clientCapabilities: caps, clientInfo: CLIENT_INFO }, INIT_TIMEOUT_MS);
     } catch (e) {
       throw this.fail(proc, e);
     }
@@ -99,13 +107,15 @@ export class Session {
       } else {
         res = await this.reopen(proc, caps, base);
       }
-      const cap = { agent: caps, agentInfo: init?.agentInfo, authMethods: init?.authMethods, protocolVersion: init?.protocolVersion, configOptions: res?.configOptions };
+      // steering: Agent 支持 ACP 扩展 _session/steering (运行中不打断地插话)
+      const cap = { agent: caps, client: clientCaps(inst), agentInfo: init?.agentInfo, authMethods: init?.authMethods, protocolVersion: init?.protocolVersion, configOptions: res?.configOptions, steering: init?._meta?.steering?.supported === true };
       this.info.caps = cap;
       if (res?.modes) this.info.modes = res.modes;
       if (res?.models) this.info.models = res.models;
       if (!resume) this.core.opts?.remember(inst.id, res);
       await this.applyDefaults(mode ?? inst.mode, model ?? inst.model, config);
       this.set({ state: ST.idle });
+      readyDrain(this);
       return this.info;
     } catch (e) {
       const methods = Array.isArray(init.authMethods) ? init.authMethods : [];
@@ -136,6 +146,12 @@ export class Session {
     }
     const res = await proc.request(M.newSession, base, NEW_TIMEOUT_MS);
     this.info.acpSid = res.sessionId;
+    // 新会话没有上下文: 记交接标记, 下一条消息带上之前的对话 (t3code: fresh session starts from a full summary)
+    if (!this.info.handoff) {
+      const from = this.info.agent || this.info.instance;
+      const e = this.record(DIR_OUT, { jsonrpc: JSONRPC, method: HANDOFF.done, params: { from, to: from, reason: REASON_RESUME_FAILED } });
+      this.info.handoff = { from, seq: e.seq, reason: REASON_RESUME_FAILED };
+    }
     return res;
   }
 
@@ -150,7 +166,10 @@ export class Session {
   async authenticate(methodId) {
     const w = this.authWait;
     if (!w || !this.live()) throw new Error("没有等登录的 Agent 进程, 请重新新建会话");
-    if (!(this.init?.authMethods ?? []).some((m) => m?.id === methodId)) throw new Error(`没有这个登录方式: ${methodId}`);
+    const method = (this.init?.authMethods ?? []).find((m) => m?.id === methodId);
+    if (!method) throw new Error(`没有这个登录方式: ${methodId}`);
+    const bad = headlessAuthErr(method);
+    if (bad) throw bad;
     this.set({ state: ST.starting, err: undefined });
     try {
       await this.proc.request(M.auth, { methodId }, AUTH_TIMEOUT_MS);
@@ -187,11 +206,23 @@ export class Session {
       if (typeof value !== "string" || !this.info.caps?.configOptions?.some((o) => o.id === configId && o.currentValue !== value)) continue;
       const r = await this.proc.request(M.setConfig, { sessionId: this.info.acpSid, configId, value }).catch(() => null);
       if (r?.configOptions) this.info.caps.configOptions = r.configOptions;
+      if (r) this.keepConfig(configId, value);
     }
   }
 
-  onExit(proc, err) {
+  // 记下用户选过的非模型配置 (推理强度等), 恢复时再设一遍
+  keepConfig(configId, value) {
+    const opt = this.info.caps?.configOptions?.find((o) => o.id === configId);
+    if (opt?.category === "model" || typeof value !== "string") return;
+    this.info.config = { ...this.info.config, [configId]: value };
+  }
+
+  onExit(proc, exitErr) {
     if (this.proc !== proc) return;
+    const err = this.killReason ?? exitErr;
+    this.killReason = undefined;
+    clearTimeout(this.turn?.cancelTimer);
+    this.agentReqs.clear();
     this.side?.killAll();
     this.finishPerms();
     for (const [pid, c] of this.fromClients) {
@@ -199,66 +230,96 @@ export class Session {
     }
     this.fromClients.clear();
     this.turn = null;
-    if (this.info.state !== ST.closed) this.set({ state: ST.error, err, pending: 0 });
+    if (this.info.state !== ST.closed) this.set({ state: ST.error, err, pending: 0, stopping: undefined });
   }
+
 
   // 客户端经 acp_out 发来的 ACP 消息: sessionId 换成真实的, id 重映射
   fromClient(conn, m) {
     if (!m || typeof m !== "object") throw new Error("acp_out 需要 m");
     if (m.method === undefined && m.id !== undefined) {
-      if (!this.agentReqs.has(m.id)) return;
+      if (!this.agentReqs.has(m.id) || !this.live()) return;
       this.agentReqs.delete(m.id);
       return this.proc?.write({ jsonrpc: JSONRPC, id: m.id, ...(m.error ? { error: m.error } : { result: m.result ?? null }) });
     }
+    // 还在启动 / 换 Agent: Agent 没 initialize, 不能直接转 (prompt 进探针队列, 就绪后按顺序发)
+    if (notReady(this)) return holdUntilReady(this, conn, m);
     if (!this.live()) {
       if (m.id !== undefined) conn.push({ t: "acp", sid: this.id, m: { jsonrpc: JSONRPC, id: m.id, error: { code: RPC_ERR.internal, message: "Agent 未运行, 先恢复会话" } } });
       return;
     }
     const params = m.params && typeof m.params === "object" ? { ...m.params } : {};
-    if (m.method.startsWith("session/")) params.sessionId = this.info.acpSid;
-    if (m.method === M.cancel) this.cancelPerms();
+    if (m.method.startsWith("session/") || m.method.startsWith("_session/")) params.sessionId = this.info.acpSid;
+    if (m.method === M.cancel) {
+      this.cancelPerms();
+      this.startCancel();
+    }
     if (m.id === undefined) return this.proc.write({ jsonrpc: JSONRPC, method: m.method, params });
+    // 这一轮还在跑 (别的设备, 或探针刚发了队首): 不并发发给 Agent, 进探针队列, 回包带排队 id
+    if (m.method === M.prompt && this.turn) return queueBusy(this, conn, m.id, params.prompt);
     const pid = `p${++this.pn}`;
     const own = { conn, cid: m.id };
     this.fromClients.set(pid, { ...own, method: m.method, params });
-    if (m.method === M.prompt) this.beginTurn(promptText(params.prompt));
+    if (m.method === M.prompt) this.beginTurn(promptText(params.prompt), pid);
+    // 刚换过 Agent: 这条消息前带上之前的对话 (标题仍按用户原话)
+    if (m.method === M.prompt && this.info.handoff) {
+      params.prompt = withHandoff(this, params.prompt);
+      this.handoffPid = pid;
+    }
     const out = { jsonrpc: JSONRPC, id: pid, method: m.method, params };
     this.proc.write(out, false);
     this.record(DIR_OUT, out, own);
   }
 
-  beginTurn(goal) {
+  // 一轮绑定它的 prompt id (pid): 只有这个 id 的回包能结束它
+  beginTurn(goal, pid) {
+    // 每轮开始前给 cwd 拍快照, 供 "回到这一轮之前"
+    ckptTurn(this, goal);
     this.log.markTurn();
-    this.turn = { goal, last: "", lastTool: false, changed: new Set(), cancelling: false };
+    const turn = { pid, goal, last: "", lastTool: false, changed: new Set(), cancelling: false, cancelTimer: null };
+    this.turn = turn;
     this.stats.resetTurn();
-    const patch = { state: ST.running, err: undefined };
-    if (this.info.titleAuto && goal) {
+    const patch = { state: ST.running, err: undefined, stopping: undefined };
+    // titleAuto: true = 还是目录名, "goal" = 取自首条消息, "agent" = Agent 给的; false = 用户改过, 不再自动改
+    if (this.info.titleAuto === true && goal) {
       patch.title = goal.split("\n")[0].slice(0, TITLE_MAX);
-      patch.titleAuto = false;
+      patch.titleAuto = "goal";
     }
     this.set(patch);
+    return turn;
+  }
+
+  startCancel() {
+    startCancel(this);
   }
 
   // 探针自己发的 prompt (拒绝并说明)
   prompt(text) {
-    const params = { sessionId: this.info.acpSid, prompt: [{ type: "text", text }] };
-    this.beginTurn(text);
-    this.proc.request(M.prompt, params).then((r) => this.endTurn(r), (e) => this.endTurn(null, e));
+    this.send([{ type: "text", text }]);
   }
 
-  endTurn(result, error) {
+  // 探针自己发一条消息 (原样内容块, 排队的下一条也走这里); 刚换过 Agent 时同样带交接上下文
+  send(blocks) {
+    const ho = !!this.info.handoff;
+    const params = { sessionId: this.info.acpSid, prompt: ho ? withHandoff(this, blocks) : blocks };
+    const turn = this.beginTurn(promptText(blocks));
+    const p = this.proc.request(M.prompt, params);
+    turn.pid = this.proc.lastId;
+    p.then((r) => (ho && handoffDone(this, {}), this.endTurn(turn, r)), (e) => this.endTurn(turn, null, e));
+  }
+
+  endTurn(turn, result, error) {
+    // 已被停止超时收掉, 或不是这一轮的回包 (晚到的旧回包): 不动当前轮
+    if (!turn || turn !== this.turn) return;
+    clearTimeout(turn.cancelTimer);
     const usage = result?.usage;
     if (this.stats.endTurn(usage)) this.core.calib();
     this.core.stats(this);
     this.turn = null;
-    const patch = { state: this.perms.size ? ST.waiting : ST.idle };
+    const patch = { state: this.perms.size ? ST.waiting : ST.idle, stopping: undefined };
     if (error) Object.assign(patch, { state: ST.error, err: errText(error) });
     this.set(patch);
-    if (this.queued && this.live()) {
-      const text = this.queued;
-      this.queued = null;
-      this.prompt(text);
-    }
+    if (!error) queueNext(this);
   }
 
   onAgent(m) {
@@ -267,16 +328,19 @@ export class Session {
       if (!c) return this.record(DIR_IN, m);
       this.fromClients.delete(m.id);
       this.record(DIR_IN, m, c);
-      if (c.method === M.prompt) this.endTurn(m.result, m.error ? new RpcError(m.error.code, m.error.message) : null);
+      if (c.method === M.prompt) this.endTurn(this.turn?.pid === m.id ? this.turn : null, m.result, m.error ? new RpcError(m.error.code, m.error.message) : null);
+      if (m.id === this.handoffPid) handoffDone(this, m);
       if (c.method === M.setMode && !m.error && this.info.modes) this.info.modes.currentModeId = c.params.modeId;
       if (m.result?.configOptions && this.info.caps) this.info.caps.configOptions = m.result.configOptions;
       const modelOpt = this.info.caps?.configOptions?.find((o) => o.category === "model");
       if (c.method === M.setConfig && !m.error && modelOpt && c.params.configId === modelOpt.id) this.info.model = c.params.value;
+      else if (c.method === M.setConfig && !m.error) this.keepConfig(c.params.configId, c.params.value);
       if (c.method === M.setMode || c.method === M.setConfig) this.set({});
       return;
     }
     if (m.id === undefined) {
-      if (this.loading && m.method === M.update) return;
+      // 恢复时回放的旧内容不再记; 模式, 配置, 命令列表这类元数据照收
+      if (this.loading && m.method === M.update && !META_UPDATES.has(m.params?.update?.sessionUpdate)) return;
       this.record(DIR_IN, m);
       if (m.method === M.update) this.onUpdate(m.params?.update ?? {});
       return;
@@ -290,8 +354,9 @@ export class Session {
       );
       return;
     }
-    // 探针不认识的请求 (扩展方法等) 交给附着的客户端回答
-    this.agentReqs.add(m.id);
+    // 网页实现了的才转给客户端回答; 其余 (扩展方法等) 直接回 "方法不存在"
+    if (webAnswers(m.method)) return this.agentReqs.add(m.id);
+    this.proc?.respondError(m.id, RPC_ERR.notFound, `客户端不支持: ${m.method}`);
   }
 
   onUpdate(u) {
@@ -332,7 +397,7 @@ export class Session {
         if (this.info.caps) this.info.caps.configOptions = u.configOptions;
         return this.set({});
       case U.info:
-        if (typeof u.title === "string" && this.info.titleAuto) this.set({ title: u.title.slice(0, TITLE_MAX) });
+        if (typeof u.title === "string" && u.title.trim() && this.info.titleAuto) this.set({ title: u.title.slice(0, TITLE_MAX), titleAuto: "agent" });
         return;
       default:
     }
@@ -349,7 +414,7 @@ export class Session {
     this.core.permReq(this, perm);
   }
 
-  // 先答先得: 已答过返回 false
+  // 先答先得: 已答过返回 false; 带说明 (text) 而没选项时按拒绝答
   answer(rid, option, text, by) {
     const perm = this.perms.get(rid);
     if (!perm) return false;
@@ -363,12 +428,16 @@ export class Session {
     }
     this.proc?.respond(perm.aid, { outcome });
     this.donePerm(perm, by, outcome.optionId ?? null);
+    // "拒绝并说明": 不打断这一轮 (Agent 收到拒绝会自己收尾), 说明排到探针队首, 这一轮结束后发出; 已经空闲就直接发
     if (text && this.live()) {
-      if (this.turn) {
-        this.queued = text;
-        this.proc.notify(M.cancel, { sessionId: this.info.acpSid });
-        this.cancelPerms();
-      } else this.prompt(text);
+      if (!this.turn) this.prompt(text);
+      else {
+        try {
+          queuePush(this, [{ type: "text", text }], true);
+        } catch (e) {
+          console.error(`会话 ${this.id} 说明排队失败: ${e.message}`);
+        }
+      }
     }
     return true;
   }
@@ -404,8 +473,10 @@ export class Session {
     const p = this.proc;
     this.proc = null;
     p?.kill();
+    clearTimeout(this.turn?.cancelTimer);
     this.turn = null;
-    this.set({ state: ST.closed, pending: 0 });
+    this.agentReqs.clear();
+    this.set({ state: ST.closed, pending: 0, stopping: undefined });
   }
 
   toolOutput(toolCallId) {

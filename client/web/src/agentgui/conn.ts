@@ -1,12 +1,13 @@
 import { Emitter } from "../core/emitter";
-import { HANDSHAKE_TIMEOUT_MS, HELLO_TIMEOUT_MS, HX_TIMEOUT_MS, LIVENESS_TIMEOUT_MS, RETRY_MAX_MS, RETRY_MIN_MS, ROUTE_FAIL_ROUNDS, SLOW_RETRY_MS, TXT_APPROVE_ONLY, TXT_AUTH_FAIL, TXT_HOST_CHANGED, TXT_NOT_READY } from "./constants";
+import { CONN_LOST_MS, DIRECT_RETRY_MAX_MS, HANDSHAKE_TIMEOUT_MS, HELLO_TIMEOUT_MS, HX_TIMEOUT_MS, LIVENESS_TIMEOUT_MS, RETRY_MAX_MS, RETRY_MIN_MS, ROUTE_FAIL_ROUNDS, SLOW_RETRY_MS, TXT_APPROVE_ONLY, TXT_AUTH_FAIL, TXT_HOST_CHANGED } from "./constants";
+import { authMethods, ConnLost, parse } from "./connparse";
 import { diag } from "./diag";
 import { agHub } from "./hub";
 import { deviceKey, sameKey, signNonce } from "./keys";
 import { getPair, rememberRoute, routeBlock, routeOrder, type Pair } from "./pairs";
 import { SessionStore } from "./session";
-import type { AgCaps } from "@hx-aioa/protocol";
-import type { AuthMethod, AuthNeed, Hello, Instance, JsonRpc, ProbeFrame, Route, SessionInfo, Settings } from "./types";
+import { AG_PROMPT_QUEUED, type AgCaps } from "@hx-aioa/protocol";
+import type { AuthNeed, Hello, Instance, JsonRpc, LogItem, ProbeFrame, QueueItem, Route, SessionInfo, Settings } from "./types";
 
 // noroute: 没有路线或全被过滤; unreachable: 可试的路线连续几轮都不通 (只能审批, 慢速重试)
 export type ConnState = "idle" | "connecting" | "ready" | "retry" | "unpaired" | "noroute" | "unreachable" | "auth" | "changed";
@@ -25,6 +26,8 @@ export type ConnSnap = {
   login: AuthNeed | null;
   // 探针能力 (旧探针没有: null)
   caps: AgCaps | null;
+  // 断线超过 CONN_LOST_MS 还没连回: 会话状态已不可信, 界面不要再显示 "工作中" 计时
+  lost: boolean;
   version: number;
 };
 // 终端输出 (d 是 base64) 或结束 (exit 是原因)
@@ -33,22 +36,32 @@ export type TermEvent = { tid: string; d?: string; exit?: string };
 // 与 WebSocket 同形的最小接口, dev 下的模拟探针也实现它
 export type Sock = { send(s: string): void; close(): void; onopen: (() => void) | null; onmessage: ((e: { data: unknown }) => void) | null; onclose: (() => void) | null; readyState: number };
 export type SockFactory = (url: string) => Sock;
-type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> };
+// prompt 的等待带会话与探针 id (pid): 断线时不判失败, 重连后在补帧里按 pid 认回包
+type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout>; sid?: string; prompt?: boolean; pid?: string };
 
 const OPEN = 1;
+const PROMPT = "session/prompt";
+const DIRECT_KINDS = new Set(["local", "lan"]);
+const visible = () => typeof document === "undefined" || document.visibilityState === "visible";
 const jitter = (ms: number) => ms * (0.5 + Math.random());
 const wsUrl = (http: string) => http.replace(/^http/, "ws").replace(/\/$/, "") + "/ws";
 
 /** 一台主机唯一的连接主人: 唯一的重试者, 路线按序试, 先验主机公钥再签挑战, 断线按 seq 补帧。 */
 export class HostConn {
   readonly changed = new Emitter<void>();
-  private snap: ConnSnap = { state: "idle", route: null, sessions: [], instances: [], settings: null, err: "", stale: false, skipped: [], login: null, caps: null, version: 0 };
+  private snap: ConnSnap = { state: "idle", route: null, sessions: [], instances: [], settings: null, err: "", stale: false, skipped: [], login: null, caps: null, lost: false, version: 0 };
   readonly term = new Emitter<TermEvent>();
+  // 排队消息 (#193): 探针下发的整个队列, 按会话缓存; 发的是会话 id
+  readonly queue = new Emitter<string>();
+  private queues = new Map<string, QueueItem[]>();
   private fails = 0;
   private sock: Sock | null = null;
   private retry = RETRY_MIN_MS;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private running = false;
+  // 可用路线里有本机 / 局域网直连: 前台时快速重试不封顶到慢速
+  private direct = false;
+  private lostTimer: ReturnType<typeof setTimeout> | undefined;
   private hxId = 0;
   private acpId = 0;
   private hxWait = new Map<number, Pending>();
@@ -89,9 +102,12 @@ export class HostConn {
   stop(): void {
     this.running = false;
     clearTimeout(this.timer);
+    clearTimeout(this.lostTimer);
     document.removeEventListener("visibilitychange", this.onVisible);
     window.removeEventListener("online", this.onOnline);
     this.drop();
+    for (const w of this.acpWait.values()) w.reject(new ConnLost());
+    this.acpWait.clear();
     this.set({ state: "idle" });
   }
 
@@ -111,22 +127,29 @@ export class HostConn {
       s.onmessage = null;
       s.close();
     }
-    for (const w of [...this.hxWait.values(), ...this.acpWait.values()]) {
+    for (const w of this.hxWait.values()) {
       clearTimeout(w.timer);
-      w.reject(new Error(TXT_NOT_READY));
+      w.reject(new ConnLost());
     }
     this.hxWait.clear();
-    this.acpWait.clear();
+    // 已发出的 prompt 不判失败: Agent 还在跑, 重连补帧里会有它的回包; 其余请求按断线失败
+    for (const [id, w] of this.acpWait) {
+      if (w.prompt && w.pid) continue;
+      clearTimeout(w.timer);
+      w.reject(new ConnLost());
+      this.acpWait.delete(id);
+    }
   }
 
   private schedule(state: ConnState, err = ""): void {
     this.drop();
     const hard = state === "auth" || state === "changed" || state === "unpaired" || state === "unreachable";
     this.set({ state: hard ? state : "retry", err, stale: this.snap.sessions.length > 0 });
+    this.lostSoon();
     if (!this.running) return;
     clearTimeout(this.timer);
     const wait = hard ? SLOW_RETRY_MS : jitter(this.retry);
-    if (!hard) this.retry = Math.min(this.retry * 2, RETRY_MAX_MS);
+    if (!hard) this.retry = Math.min(this.retry * 2, this.direct && visible() ? DIRECT_RETRY_MAX_MS : RETRY_MAX_MS);
     if (state === "changed") return;
     this.timer = setTimeout(() => void this.connect(), wait);
   }
@@ -161,8 +184,20 @@ export class HostConn {
       if (res === "ok") return;
       if (res === "auth" || res === "changed") return this.schedule(res, res === "auth" ? TXT_AUTH_FAIL : TXT_HOST_CHANGED);
     }
+    // 本机 / 局域网直连且页面在前台: 一直快速重试 (探针重启很快回来), 不降成 "只能审批"
+    this.direct = usable.some((r) => DIRECT_KINDS.has(r.kind));
+    if (this.direct && visible()) return this.schedule("retry");
     this.fails++;
     this.schedule(this.fails >= ROUTE_FAIL_ROUNDS ? "unreachable" : "retry", this.fails >= ROUTE_FAIL_ROUNDS ? TXT_APPROVE_ONLY : "");
+  }
+
+  // 断线一段时间还没连回才标 lost, 短暂抖动不打扰界面
+  private lostSoon(): void {
+    if (this.lostTimer || this.snap.lost) return;
+    this.lostTimer = setTimeout(() => {
+      this.lostTimer = undefined;
+      if (this.snap.state !== "ready") this.set({ lost: true });
+    }, CONN_LOST_MS);
   }
 
   // 先确认对端就是配对时那台主机, 再把签名交出去
@@ -225,6 +260,9 @@ export class HostConn {
     this.sock = sock;
     this.retry = RETRY_MIN_MS;
     this.fails = 0;
+    this.direct = DIRECT_KINDS.has(r.kind);
+    clearTimeout(this.lostTimer);
+    this.lostTimer = undefined;
     rememberRoute(this.host, r.url);
     diag.log({ host: this.host, kind: "ready", name: r.kind, ok: true });
     sock.onmessage = (e) => {
@@ -236,16 +274,19 @@ export class HostConn {
       diag.log({ host: this.host, kind: "drop", name: r.kind, ok: false });
       this.schedule("retry");
     };
-    this.set({ state: "ready", route: r, sessions: f.sessions ?? [], instances: f.instances ?? [], settings: f.settings ?? null, caps: f.caps ?? null, err: "", stale: false });
+    this.set({ state: "ready", route: r, sessions: f.sessions ?? [], instances: f.instances ?? [], settings: f.settings ?? null, caps: f.caps ?? null, err: "", stale: false, lost: false });
     for (const sid of this.attached.keys()) this.sendAttach(sid);
   }
 
   private onFrame(f: ProbeFrame): void {
     switch (f.t) {
       case "acp":
-        return this.onAcp(f.sid, f.seq, f.m, f.at);
+        return this.onAcp(f.sid, f.seq, f.m, f.at, f.pid);
       case "window":
-        return this.session(f.sid).window(f.from, f.items ?? [], f.more);
+        this.session(f.sid).window(f.from, f.items ?? [], f.more, f.reset === true);
+        return this.settle(f.items ?? []);
+      case "perms":
+        return this.session(f.sid).setPerms((f.cards ?? []).map((c) => ({ ...c, host: c.host || this.host, sid: f.sid })));
       case "perm_req":
         return this.session(f.sid).permReq({ ...f.card, host: f.card.host || this.host, sid: f.sid, rid: f.rid });
       case "perm_done":
@@ -258,6 +299,8 @@ export class HostConn {
         return;
       case "stats":
         return this.session(f.sid).stats(f);
+      case "queue":
+        return this.putQueue(f.sid, f.items ?? []);
       case "term":
         return this.term.emit({ tid: f.tid, d: f.d });
       case "term_exit":
@@ -272,20 +315,62 @@ export class HostConn {
     }
   }
 
-  private onAcp(sid: string, seq: number, m: JsonRpc, at?: number): void {
-    this.session(sid).acp(seq, m, at);
-    if (m.method !== undefined || typeof m.id !== "number") return;
+  private onAcp(sid: string, seq: number, m: JsonRpc, at?: number, pid?: string): void {
+    // 运行中发的 prompt 被探针改成排队: 去掉本地占位, 不进时间线 (队列帧会带上它)
+    const queued = m.method === undefined && typeof m.id === "number" && m.result && typeof m.result[AG_PROMPT_QUEUED] === "string";
+    if (queued) this.session(sid).dropLocal(m.id as number);
+    else this.session(sid).acp(seq, m, at);
+    if (typeof m.id !== "number") return this.settle([{ m }]);
     const w = this.acpWait.get(m.id);
     if (!w) return;
+    // 自己发的 prompt 的回显: 记下探针 id, 断线后按它认回包
+    if (m.method === PROMPT) {
+      if (pid) w.pid = pid;
+      return;
+    }
+    if (m.method !== undefined) return;
     this.acpWait.delete(m.id);
     clearTimeout(w.timer);
     if (m.error) w.reject(new Error(m.error.message));
     else w.resolve(m.result);
   }
 
+  // 断线重连后: 补帧里探针 id 的回包结算还在等的 prompt
+  private settle(items: Pick<LogItem, "m">[]): void {
+    const open = [...this.acpWait].filter(([, w]) => w.pid);
+    if (!open.length) return;
+    for (const { m } of items) {
+      if (m.method !== undefined || typeof m.id !== "string") continue;
+      const hit = open.find(([, w]) => w.pid === m.id);
+      if (!hit) continue;
+      const [id, w] = hit;
+      this.acpWait.delete(id);
+      clearTimeout(w.timer);
+      if (m.error) w.reject(new Error(m.error.message));
+      else w.resolve(m.result);
+    }
+  }
+
   putSession(info: SessionInfo): void {
     const rest = this.snap.sessions.filter((s) => s.id !== info.id);
     this.set({ sessions: [info, ...rest].sort((a, b) => b.updated - a.updated) });
+  }
+
+  queueOf(sid: string): QueueItem[] | undefined {
+    return this.queues.get(sid);
+  }
+
+  // 同 id 同内容的条目沿用旧对象, 界面可按对象身份认条目
+  putQueue(sid: string, items: QueueItem[]): void {
+    const old = new Map((this.queues.get(sid) ?? []).map((x) => [x.id, x]));
+    const next = items.map((x) => {
+      const o = old.get(x.id);
+      return o && JSON.stringify(o.blocks) === JSON.stringify(x.blocks) ? o : x;
+    });
+    const cur = this.queues.get(sid);
+    if (cur && cur.length === next.length && cur.every((x, i) => x === next[i])) return;
+    this.queues.set(sid, next);
+    this.queue.emit(sid);
   }
 
   dropSession(sid: string): void {
@@ -314,7 +399,7 @@ export class HostConn {
     const id = ++this.hxId;
     const end = diag.span(this.host, "hx", m);
     const p0 = new Promise<T>((resolve, reject) => {
-      if (!this.write({ t: "hx", id, m, p })) return reject(new Error(TXT_NOT_READY));
+      if (!this.write({ t: "hx", id, m, p })) return reject(new ConnLost());
       const timer = setTimeout(() => {
         this.hxWait.delete(id);
         reject(new Error("主机没有回应"));
@@ -333,10 +418,11 @@ export class HostConn {
     const id = ++this.acpId;
     const m: JsonRpc = { jsonrpc: "2.0", id, method, params: { sessionId: sid, ...params } };
     return new Promise<T>((resolve, reject) => {
-      if (!this.write({ t: "acp_out", sid, m })) return reject(new Error(TXT_NOT_READY));
-      if (method === "session/prompt") this.session(sid).localPrompt(m);
+      if (!this.write({ t: "acp_out", sid, m })) return reject(new ConnLost());
+      const prompt = method === PROMPT;
+      if (prompt) this.session(sid).localPrompt(m);
       const timer = timeout > 0 ? setTimeout(() => this.acpWait.delete(id) && reject(new Error("超时")), timeout) : undefined;
-      this.acpWait.set(id, { resolve: resolve as (v: unknown) => void, reject, timer: timer as ReturnType<typeof setTimeout> });
+      this.acpWait.set(id, { resolve: resolve as (v: unknown) => void, reject, timer: timer as ReturnType<typeof setTimeout>, sid, prompt });
     });
   }
 
@@ -393,27 +479,4 @@ export class HostConn {
   private readonly onOnline = (): void => {
     if (this.snap.state === "retry" || this.snap.state === "unreachable") this.kick();
   };
-}
-
-// ACP AuthMethod 原样; 只是字符串时当 id
-function authMethods(v: unknown): AuthMethod[] {
-  if (!Array.isArray(v)) return [];
-  return v.flatMap((m): AuthMethod[] => {
-    if (typeof m === "string") return [{ id: m, name: m }];
-    if (!m || typeof m !== "object") return [];
-    const o = m as Record<string, unknown>;
-    const id = typeof o.id === "string" ? o.id : typeof o.methodId === "string" ? o.methodId : "";
-    if (!id) return [];
-    return [{ id, name: typeof o.name === "string" && o.name ? o.name : id, description: typeof o.description === "string" ? o.description : undefined }];
-  });
-}
-
-function parse(data: unknown): ProbeFrame[] {
-  if (typeof data !== "string") return [];
-  try {
-    const v = JSON.parse(data) as ProbeFrame | ProbeFrame[];
-    return Array.isArray(v) ? v : [v];
-  } catch {
-    return [];
-  }
 }

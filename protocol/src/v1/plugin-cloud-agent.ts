@@ -27,10 +27,18 @@ export const PATH_CLOUD_AGENT_AGENTS = `${PATH_CLOUD_AGENT_GATEWAY}/agents`;
 export const PATH_CLOUD_AGENT_AGENT = `${PATH_CLOUD_AGENT_AGENTS}/{agentId}`;
 export const PATH_CLOUD_AGENT_MESSAGES = `${PATH_CLOUD_AGENT_AGENT}/messages`;
 export const PATH_CLOUD_AGENT_REPLY = `${PATH_CLOUD_AGENT_AGENT}/reply`;
-// 盯回复 (实时提醒): 发送时默认登记, 服务端用插件闹钟按退避轮询, 回完往插件群发一条 (走现有推送); ?watch=0 不盯
+// 后台提醒 (Webhook): 开关与公开回调地址; 回调只收这一种事件
+export const PATH_CLOUD_AGENT_NOTIFY = `${PATH_CLOUD_AGENT_GATEWAY}/notify`;
+export const PATH_CLOUD_AGENT_HOOK = `${PATH_CLOUD_AGENT}/hook/{id}`;
+export const CLOUD_AGENT_HOOK_EVENT = "message.completed";
+// 盯回复 (旧接口): ?watch=1 只保留兼容, 服务端不再排插件闹钟; 新流程由云端的 Webhook 回调驱动
 export const PATH_CLOUD_AGENT_WATCHES = `${API_V1}/cloud-agent/watches`;
 export const PATH_CLOUD_AGENT_WATCH = `${PATH_CLOUD_AGENT_WATCHES}/{watchId}`;
 export const QUERY_CLOUD_AGENT_WATCH = "watch";
+// 客户端直连 (#187): 只给主人远端地址与访问令牌, 页面开着时客户端自己连远端事件流, 不经 Hub
+export const PATH_CLOUD_AGENT_DIRECT = `${PATH_CLOUD_AGENT_GATEWAY}/direct`;
+// 远端事件流 (SSE, Bearer 令牌), 相对 <base>
+export const CLOUD_AGENT_EVENTS = "/api/v1/events";
 export const PATH_CLOUD_AGENT_GROUPS = `${PATH_CLOUD_AGENT_GATEWAY}/groups`;
 export const PATH_CLOUD_AGENT_GROUP = `${PATH_CLOUD_AGENT_GROUPS}/{groupId}`;
 export const PATH_CLOUD_AGENT_PROJECTS = `${PATH_CLOUD_AGENT_GATEWAY}/accounts/{accountId}/projects`;
@@ -44,8 +52,17 @@ export type CloudAgentGateway = {
   at: number;
   health?: { version?: string };
   error?: string;
+  notify?: CloudAgentNotify;
 };
 export type CloudAgentGatewayInput = { name: string; base: string; token: string };
+
+// 后台提醒的开关状态: id 是云端 webhook 的 id, lastStatus 是最近一次事件的 status
+export type CloudAgentNotify = {
+  enabled: boolean;
+  id?: string;
+  lastDeliveryAt?: number;
+  lastStatus?: string;
+};
 
 export type CloudAgentAccount = { id: string; name: string; handle: string; status: string };
 export type CloudAgentGroup = { id: string; name: string; collapsed?: boolean };
@@ -59,9 +76,15 @@ export type CloudAgent = {
   status?: string;
   pinned?: boolean;
   lastActivityAt?: number;
+  // 云端侧栏的实时动态 (如 "正在搜索"), 空闲时没有
+  activity?: string;
+  // 云端给这一项选的头像形状与颜色 (原样引用, 客户端认不出就按 id 生成)
+  avatarShape?: string;
+  avatarColor?: string;
 };
 
-export type CloudAgentProject = { id: string; kind: string; title: string; favorite?: boolean; activityAt?: number };
+// status 是云端给的实时状态 (working 工作中 / unread 有未读 ...), 没有就是空闲
+export type CloudAgentProject = { id: string; kind: string; title: string; favorite?: boolean; activityAt?: number; status?: string };
 
 export type CloudAgentWorkspace = {
   groups: CloudAgentGroup[];
@@ -120,6 +143,57 @@ export type CloudAgentWatch = {
   next: number;
 };
 export type CloudAgentSentWatched = CloudAgentSent & { watch?: string };
+export type CloudAgentDirect = { base: string; events: string; token: string };
+
+// 远端事件流里客户端用到的几种: 逐字 (delta), 一条消息落定 (message), 输入中 (typing); 其余忽略。只当信号, 数据仍经插件接口取 (归一过的)
+export type CloudAgentStreamEvent =
+  | { type: "delta"; agentId: string; messageId: string; text: string; accountId?: string; tools?: CloudLiveTool[] }
+  | { type: "message"; agentId: string; messageId: string; accountId?: string; role?: "user" | "assistant" }
+  | { type: "typing"; agentId: string; active: boolean }
+  // 云端快照里每一项的实时动态: 正在工作, 动态文字, 当前会话 (侧栏 "正在工作中" 用)
+  | { type: "activity"; agentId: string; items: CloudLiveActivity[] };
+// 逐字时附带的工具过程 (正在跑 / 完成 / 出错)
+export type CloudLiveTool = { id: string; name: string; status: "running" | "done" | "error"; summary?: string };
+export type CloudLiveActivity = { agentId: string; accountId?: string; busy: boolean; text?: string; sessionId?: string; sessionTitle?: string };
+const TOOL_STATE: Record<string, CloudLiveTool["status"]> = { running: "running", completed: "done", errored: "error" };
+function liveTools(v: unknown): CloudLiveTool[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out = v.filter(isObj).map((t) => ({ id: text(t.id), name: text(t.name) || "tool", status: TOOL_STATE[text(t.status)] ?? "running", ...(text(t.summary) ? { summary: text(t.summary).slice(0, LABEL_MAX * 3) } : {}) }));
+  return out.length ? out : undefined;
+}
+function liveActivity(snapshot: unknown): CloudLiveActivity[] {
+  if (!isObj(snapshot) || !Array.isArray(snapshot.bots)) return [];
+  return snapshot.bots.filter(isObj).map((b) => ({
+    agentId: text(b.id),
+    ...(text(b.activeAccountId) ? { accountId: text(b.activeAccountId) } : {}),
+    busy: b.activityBusy === true,
+    ...(text(b.activityText) ? { text: text(b.activityText) } : {}),
+    ...(text(b.activeSessionId) ? { sessionId: text(b.activeSessionId) } : {}),
+    ...(text(b.activeSessionTitle) ? { sessionTitle: text(b.activeSessionTitle) } : {}),
+  })).filter((a) => a.agentId);
+}
+
+/** 解析远端 SSE 的一条 data; 不认识的返回 null。 */
+export function parseCloudAgentStreamEvent(data: string): CloudAgentStreamEvent | null {
+  let e: unknown;
+  try {
+    e = JSON.parse(data);
+  } catch {
+    return null;
+  }
+  if (!isObj(e)) return null;
+  if (e.type === "snapshot") return { type: "activity", agentId: "", items: liveActivity(e.snapshot) };
+  const msg = isObj(e.message) ? e.message : {};
+  const agentId = text(e.botId) || text(msg.botId);
+  if (!agentId) return null;
+  const accountId = text(e.accountId) || text(msg.accountId);
+  const acc = accountId ? { accountId } : {};
+  const tools = liveTools(e.tools);
+  if (e.type === "message_delta") return text(e.messageId) ? { type: "delta", agentId, messageId: text(e.messageId), text: typeof e.text === "string" ? e.text : "", ...acc, ...(tools ? { tools } : {}) } : null;
+  if (e.type === "message") return { type: "message", agentId, messageId: text(msg.id), ...acc, ...(msg.role === "user" || msg.role === "assistant" ? { role: msg.role } : {}) };
+  if (e.type === "typing") return { type: "typing", agentId, active: e.isTyping === true };
+  return null;
+}
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
@@ -150,6 +224,12 @@ export function parseCloudAgentGateway(raw: unknown): CloudAgentGatewayInput | s
   if (url.protocol !== "https:" && !(local && url.protocol === "http:")) return "base 必须是 https (本机调试可用 http://localhost 或 http://127.0.0.1)";
   if (url.username || url.password || url.search || url.hash) return "base 不能带账号, 参数或锚点";
   return { name, base: url.origin + url.pathname.replace(/\/+$/, ""), token };
+}
+
+export function parseCloudAgentNotify(raw: unknown): { enabled: boolean } | string {
+  if (!isObj(raw)) return NEED_OBJ;
+  if (typeof raw.enabled !== "boolean") return "enabled 必须是布尔值";
+  return { enabled: raw.enabled };
 }
 
 export function parseCloudAgentRename(raw: unknown): { name: string } | string {

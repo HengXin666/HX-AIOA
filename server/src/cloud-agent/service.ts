@@ -1,31 +1,58 @@
 import {
   CLOUD_AGENT_CODE,
+  CLOUD_AGENT_EVENTS,
   CLOUD_AGENT_HEALTH_MS,
+  CLOUD_AGENT_HOOK_EVENT,
   CLOUD_AGENT_MAX_GATEWAYS,
   CLOUD_AGENT_MAX_MESSAGE_LIMIT,
   CLOUD_AGENT_MESSAGE_LIMIT,
   CLOUD_AGENT_TIMEOUT_MS,
+  PATH_CLOUD_AGENT_HOOK,
   type CloudAgent,
   type CloudAgentAgentPatch,
+  type CloudAgentDirect,
   type CloudAgentGateway,
   type CloudAgentGatewayInput,
   type CloudAgentGroup,
   type CloudAgentGroupPatch,
+  type CloudAgentNotify,
   type CloudAgentReply,
   type CloudAgentSent,
   type CloudAgentWorkspace,
   type CloudMessage,
   type CloudQuotaReport,
+  type CloudRun,
+  type CloudRunStatus,
+  CLOUD_AGENT_RUN_LIMIT,
+  CLOUD_AGENT_RUN_TIMEOUT_MS,
+  CLOUD_AGENT_RUN_WINDOW_MS,
 } from "@hx-aioa/protocol";
 import type { Env } from "../env";
 import { seal, unseal } from "../gh/crypto";
 import { ApiFail } from "../http";
 import { normalizeQuotaReport } from "./quota";
-import { normalizeMessage, stillRunning } from "./render";
+import { matchReply, normalizeMessage, stillRunning } from "./render";
 import { addGroupPatch, applyPatch, findAgent, metaBody, normalizeWorkspace, removeGroupPatch, renameGroupPatch } from "./workspace";
-import type { WatchStore } from "./watch";
 
-type Row = { id: string; name: string; base: string; token: string; at: number };
+type Row = {
+  id: string;
+  name: string;
+  base: string;
+  token: string;
+  at: number;
+  hook_id: string | null;
+  hook_secret: string | null;
+  hook_secret_prev: string | null;
+  hook_prev_until: number | null;
+  hook_url: string | null;
+  notify: number;
+  hook_at: number | null;
+  hook_last_at: number | null;
+  hook_last_status: string | null;
+};
+type SentRow = { gateway: string; message_id: string; agent_id: string; agent_name: string | null; account_id: string | null; project_id: string | null; text: string; at: number; status: string; done_at: number | null; error: string | null; reply_id: string | null };
+/** 发送时登记的一条: 回调按 messageId 对上它, 再把回复推到插件群。 */
+export type SentInput = { messageId: string; agentId?: string; agentName?: string; accountId?: string; projectId?: string; text: string };
 type Obj = Record<string, unknown>;
 /** 消息从哪取: 给了 accountId + projectId 直接取那个会话, 否则取 Agent 当前的消息; 都只打一次远端。 */
 export type MessageScope = { accountId?: string; projectId?: string };
@@ -36,6 +63,31 @@ const PREFIX = "/api/v1";
 const PASS = [400, 401, 403, 404, 409, 429];
 const ERR_MAX = 200;
 const NO_GATEWAY = "没有这条云 Agent 接入";
+const HOOK_ROTATE_MS = 24 * 60 * 60_000;
+// 发送登记与回调去重只留 7 天 (云端重试最多 24 小时), 写入时顺手清掉更早的
+const KEEP_MS = 7 * 24 * 60 * 60_000;
+// 旧表要补的列: 新装由 CREATE TABLE 一次建好, 升级时逐列 ALTER
+const HOOK_COLUMNS: Array<[string, string]> = [
+  ["hook_id", "TEXT"],
+  ["hook_secret", "TEXT"],
+  ["hook_secret_prev", "TEXT"],
+  ["hook_prev_until", "INTEGER"],
+  ["hook_url", "TEXT"],
+  ["notify", "INTEGER NOT NULL DEFAULT 0"],
+  ["hook_at", "INTEGER"],
+  ["hook_last_at", "INTEGER"],
+  ["hook_last_status", "TEXT"],
+];
+// 发送登记表后加的列: 回调把完成情况写回来, 页面据此显示进行中
+const SENT_COLUMNS: Array<[string, string]> = [
+  ["status", "TEXT NOT NULL DEFAULT 'running'"],
+  ["done_at", "INTEGER"],
+  ["error", "TEXT"],
+  ["reply_id", "TEXT"],
+];
+// 回调注册失败后隔这么久再试, 免得每次列表都打云端
+const HOOK_RETRY_MS = 10 * 60_000;
+const SENT_COLS = "gateway, message_id, agent_id, agent_name, account_id, project_id, text, at, status, done_at, error, reply_id";
 const hex = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const obj = (v: unknown): Obj => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Obj) : {});
@@ -44,31 +96,40 @@ const enc = encodeURIComponent;
 const pick = (body: Obj, ...keys: string[]) => Object.fromEntries(keys.filter((k) => str(body[k])).map((k) => [k, str(body[k])]));
 const notFound = (text: string) => new ApiFail(404, "not_found", text);
 
-/** 一条消息的回复: messageId 本身是回复就用它; 是发出的消息就取它之后, 下一条用户消息之前的第一条回复。 */
-export function matchReply(list: CloudMessage[], messageId: string): CloudMessage | undefined {
-  const sorted = [...list].sort((a, b) => a.createdAt - b.createdAt);
-  const at = sorted.findIndex((m) => m.id === messageId);
-  if (at < 0) return undefined;
-  if (sorted[at]!.role === "assistant") return sorted[at];
-  const next = sorted[at + 1];
-  return next?.role === "assistant" ? next : undefined;
-}
+export { matchReply };
 
 /**
  * 云 Agent 网关: 每条接入 = 名字 + 地址 + 访问令牌 (AES-GCM 密文), 服务端带令牌转发到远端 <base>/api/v1/*。
  * 出网只走宿主给的受约束 fetch; 每个接口最多打一到两次远端, 不在 Hub 里长等或挂流。
  */
 export class CloudAgentService {
-  // 实时提醒: 正在盯的消息 (插件 create 时挂上)
-  watches?: WatchStore;
+  private readonly sentTable: string;
+  private readonly deliveryTable: string;
 
   constructor(
     private readonly env: Env,
     private readonly sql: SqlStorage,
     private readonly table: string,
     private readonly fetch: typeof globalThis.fetch,
+    sentTable?: string,
+    deliveryTable?: string,
+    // 按账号独享 (#200): 这个实例只碰 u = uid 的接入; owner 用于把 #200 前的接入归到主人名下
+    readonly uid = "",
+    owner = uid,
   ) {
+    this.sentTable = sentTable ?? table.replace(/_gateway$/, "") + "_sent";
+    this.deliveryTable = deliveryTable ?? table.replace(/_gateway$/, "") + "_delivery";
     sql.exec(`CREATE TABLE IF NOT EXISTS ${table} (id TEXT PRIMARY KEY, name TEXT NOT NULL, base TEXT NOT NULL, token TEXT NOT NULL, at INTEGER NOT NULL)`);
+    const cols = new Set(sql.exec<{ name: string }>(`SELECT name FROM pragma_table_info('${table}')`).toArray().map((c) => c.name));
+    for (const [name, type] of HOOK_COLUMNS) if (!cols.has(name)) sql.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+    if (!cols.has("u")) {
+      sql.exec(`ALTER TABLE ${table} ADD COLUMN u TEXT NOT NULL DEFAULT ''`);
+      sql.exec(`UPDATE ${table} SET u = ? WHERE u = ''`, owner);
+    }
+    sql.exec(`CREATE TABLE IF NOT EXISTS ${this.sentTable} (gateway TEXT NOT NULL, message_id TEXT NOT NULL, agent_id TEXT NOT NULL DEFAULT '', agent_name TEXT, account_id TEXT, project_id TEXT, text TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (gateway, message_id))`);
+    const sentCols = new Set(sql.exec<{ name: string }>(`SELECT name FROM pragma_table_info('${this.sentTable}')`).toArray().map((c) => c.name));
+    for (const [name, type] of SENT_COLUMNS) if (!sentCols.has(name)) sql.exec(`ALTER TABLE ${this.sentTable} ADD COLUMN ${name} ${type}`);
+    sql.exec(`CREATE TABLE IF NOT EXISTS ${this.deliveryTable} (gateway TEXT NOT NULL, delivery TEXT NOT NULL, status TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (gateway, delivery))`);
   }
 
   private get secret(): string {
@@ -76,11 +137,11 @@ export class CloudAgentService {
   }
 
   private rows(): Row[] {
-    return this.sql.exec<Row>(`SELECT id, name, base, token, at FROM ${this.table} ORDER BY at`).toArray();
+    return this.sql.exec<Row>(`SELECT id, name, base, token, at, hook_id, hook_secret, hook_secret_prev, hook_prev_until, hook_url, notify, hook_at, hook_last_at, hook_last_status FROM ${this.table} WHERE u = ? ORDER BY at`, this.uid).toArray();
   }
 
   private row(id: string): Row {
-    const row = this.sql.exec<Row>(`SELECT id, name, base, token, at FROM ${this.table} WHERE id = ?`, id).toArray()[0];
+    const row = this.sql.exec<Row>(`SELECT id, name, base, token, at, hook_id, hook_secret, hook_secret_prev, hook_prev_until, hook_url, notify, hook_at, hook_last_at, hook_last_status FROM ${this.table} WHERE id = ? AND u = ?`, id, this.uid).toArray()[0];
     if (!row) throw notFound(NO_GATEWAY);
     return row;
   }
@@ -113,9 +174,16 @@ export class CloudAgentService {
     return parsed;
   }
 
-  private async call(id: string, method: string, path: string, body?: unknown, ms?: number): Promise<Obj> {
+  /** 按接入调云端 (账号相关的转发在 account-ops.ts 里用它)。 */
+  async call(id: string, method: string, path: string, body?: unknown, ms?: number): Promise<Obj> {
     const row = this.row(id);
     return this.callWith(row.base, await unseal(this.secret, row.token), method, path, body, ms);
+  }
+
+  /** 客户端直连远端事件流用 (#187): 只给主人, 客户端只放内存不落盘。 */
+  async direct(id: string): Promise<CloudAgentDirect> {
+    const row = this.row(id);
+    return { base: row.base, events: row.base + CLOUD_AGENT_EVENTS, token: await unseal(this.secret, row.token) };
   }
 
   async health(id: string): Promise<{ ok: true; version?: string }> {
@@ -127,7 +195,7 @@ export class CloudAgentService {
   async list(probe = false): Promise<CloudAgentGateway[]> {
     return Promise.all(
       this.rows().map(async (row): Promise<CloudAgentGateway> => {
-        const item: CloudAgentGateway = { id: row.id, name: row.name, base: row.base, at: row.at };
+        const item: CloudAgentGateway = { id: row.id, name: row.name, base: row.base, at: row.at, notify: this.toNotify(row) };
         if (!probe) return item;
         try {
           const { ok: _ok, ...health } = await this.health(row.id);
@@ -137,6 +205,170 @@ export class CloudAgentService {
         }
       }),
     );
+  }
+
+  private toNotify(row: Row): CloudAgentNotify {
+    return {
+      enabled: row.notify === 1 && Boolean(row.hook_id),
+      ...(row.hook_id ? { id: row.hook_id } : {}),
+      ...(row.hook_last_at ? { lastDeliveryAt: row.hook_last_at } : {}),
+      ...(row.hook_last_status ? { lastStatus: row.hook_last_status } : {}),
+    };
+  }
+
+  notifyState(id: string): CloudAgentNotify {
+    return this.toNotify(this.row(id));
+  }
+
+  /**
+   * 后台提醒开关: 打开时向云端注册回调并加密保存 id 与 secret; 关闭时注销。
+   * 同 url 的回调优先复用, 本地没有 secret 时让云端轮换一次。
+   */
+  async setNotify(id: string, enabled: boolean, base?: string, now = Date.now()): Promise<CloudAgentNotify> {
+    const row = this.row(id);
+    if (!enabled) {
+      if (row.hook_id) {
+        try {
+          await this.callWith(row.base, await unseal(this.secret, row.token), "DELETE", `/webhooks/${enc(row.hook_id)}`);
+        } catch (e) {
+          if (!(e instanceof ApiFail && e.status === 404)) throw e;
+        }
+      }
+      this.sql.exec(`UPDATE ${this.table} SET notify = 0, hook_id = NULL, hook_secret = NULL, hook_secret_prev = NULL, hook_prev_until = NULL, hook_url = NULL, hook_at = ? WHERE id = ? AND u = ?`, now, id, this.uid);
+      return this.toNotify(this.row(id));
+    }
+    if (row.notify === 1 && row.hook_id && row.hook_secret) return this.toNotify(row);
+    if (!base) throw new ApiFail(400, "bad_request", "缺少 AIOA 服务地址");
+    const token = await unseal(this.secret, row.token);
+    const url = base.replace(/\/+$/, "") + PATH_CLOUD_AGENT_HOOK.replace("{id}", enc(id));
+    const listed = await this.callWith(row.base, token, "GET", "/webhooks");
+    const same = arr(listed.webhooks).filter((w) => str(w.url) === url);
+    // 有多条同 url 时优先本地记住的那条, 避免轮换到别的回调
+    const found = same.find((w) => row.hook_id !== null && str(w.id) === row.hook_id) ?? same[0];
+    let hookId: string;
+    let sealed: string;
+    let prevSealed: string | null = null;
+    let prevUntil: number | null = null;
+    if (found) {
+      hookId = str(found.id);
+      if (!hookId) throw new ApiFail(502, CLOUD_AGENT_CODE, "云端没有返回 webhook id");
+      if (row.hook_id === hookId && row.hook_secret) {
+        sealed = row.hook_secret;
+        if (row.hook_secret_prev && row.hook_prev_until && row.hook_prev_until > now) {
+          prevSealed = row.hook_secret_prev;
+          prevUntil = row.hook_prev_until;
+        }
+      } else {
+        const rotated = await this.callWith(row.base, token, "PATCH", `/webhooks/${enc(hookId)}`, { rotateSecret: true });
+        const secret = str(rotated.secret);
+        if (!secret) throw new ApiFail(502, CLOUD_AGENT_CODE, "云端没有返回 webhook secret");
+        sealed = await seal(this.secret, secret);
+        // 复用别的记录或本地丢了当前 secret 时, 旧值只留着验证 24 小时内的老签名
+        if (row.hook_secret) {
+          prevSealed = row.hook_secret;
+          prevUntil = now + HOOK_ROTATE_MS;
+        }
+      }
+    } else {
+      const created = await this.callWith(row.base, token, "POST", "/webhooks", { url, events: [CLOUD_AGENT_HOOK_EVENT] });
+      hookId = str(created.id);
+      const secret = str(created.secret);
+      if (!hookId || !secret) throw new ApiFail(502, CLOUD_AGENT_CODE, "云端没有返回 webhook id 或 secret");
+      sealed = await seal(this.secret, secret);
+    }
+    this.sql.exec(`UPDATE ${this.table} SET notify = 1, hook_id = ?, hook_secret = ?, hook_secret_prev = ?, hook_prev_until = ?, hook_url = ?, hook_at = ? WHERE id = ? AND u = ?`, hookId, sealed, prevSealed, prevUntil, url, now, id, this.uid);
+    return this.toNotify(this.row(id));
+  }
+
+  /** 回调验签要用的 id 与 secret (轮换期内新旧两把都在); 没开提醒时返回 null。 */
+  async hookSecrets(id: string, now = Date.now()): Promise<{ hookId: string; secrets: string[] } | null> {
+    const row = this.row(id);
+    if (row.notify !== 1 || !row.hook_id) return null;
+    const secrets: string[] = [];
+    if (row.hook_secret) secrets.push(await unseal(this.secret, row.hook_secret));
+    if (row.hook_secret_prev && row.hook_prev_until && row.hook_prev_until > now) secrets.push(await unseal(this.secret, row.hook_secret_prev));
+    return secrets.length ? { hookId: row.hook_id, secrets } : null;
+  }
+
+  claimDelivery(gateway: string, delivery: string, now = Date.now()): boolean {
+    this.sql.exec(`DELETE FROM ${this.deliveryTable} WHERE at < ?`, now - KEEP_MS);
+    return this.sql.exec(`INSERT OR IGNORE INTO ${this.deliveryTable} (gateway, delivery, status, at) VALUES (?, ?, 'pending', ?)`, gateway, delivery, now).rowsWritten > 0;
+  }
+
+  finishDelivery(gateway: string, delivery: string): void {
+    this.sql.exec(`UPDATE ${this.deliveryTable} SET status = 'done' WHERE gateway = ? AND delivery = ?`, gateway, delivery);
+  }
+
+  releaseDelivery(gateway: string, delivery: string): void {
+    this.sql.exec(`DELETE FROM ${this.deliveryTable} WHERE gateway = ? AND delivery = ?`, gateway, delivery);
+  }
+
+  markHook(id: string, status: string, now = Date.now()): void {
+    this.sql.exec(`UPDATE ${this.table} SET hook_last_at = ?, hook_last_status = ? WHERE id = ? AND u = ?`, now, status, id, this.uid);
+  }
+
+  /** 发送成功且 notify 开着时登记, 回调靠它把 replyTo 对回发出的那条。 */
+  recordSent(gateway: string, sent: SentInput, now = Date.now()): void {
+    this.sql.exec(`DELETE FROM ${this.sentTable} WHERE at < ?`, now - KEEP_MS);
+    this.sql.exec(
+      `INSERT INTO ${this.sentTable} (gateway, message_id, agent_id, agent_name, account_id, project_id, text, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (gateway, message_id) DO UPDATE SET agent_id = excluded.agent_id, agent_name = excluded.agent_name, account_id = excluded.account_id, project_id = excluded.project_id, text = excluded.text, at = excluded.at, status = 'running', done_at = NULL, error = NULL, reply_id = NULL`,
+      gateway,
+      sent.messageId,
+      sent.agentId ?? "",
+      sent.agentName ?? null,
+      sent.accountId ?? null,
+      sent.projectId ?? null,
+      sent.text,
+      now,
+    );
+  }
+
+  sentOf(gateway: string, messageId: string): SentRow | undefined {
+    return this.sql.exec<SentRow>(`SELECT ${SENT_COLS} FROM ${this.sentTable} WHERE gateway = ? AND message_id = ?`, gateway, messageId).toArray()[0];
+  }
+
+  /** 回调到了: 把那条发送标成完成 / 出错 / 中断。 */
+  finishRun(gateway: string, messageId: string, status: CloudRunStatus, error?: string, replyId?: string, now = Date.now()): void {
+    this.sql.exec(`UPDATE ${this.sentTable} SET status = ?, done_at = ?, error = ?, reply_id = ? WHERE gateway = ? AND message_id = ?`, status, now, error ?? null, replyId ?? null, gateway, messageId);
+  }
+
+  /** 最近 24 小时发出的消息与完成情况, 新的在前; 等太久没回调的显示为超时。 */
+  runs(gateway: string, now = Date.now()): CloudRun[] {
+    this.row(gateway);
+    const list = this.sql.exec<SentRow>(`SELECT ${SENT_COLS} FROM ${this.sentTable} WHERE gateway = ? AND at >= ? ORDER BY at DESC LIMIT ?`, gateway, now - CLOUD_AGENT_RUN_WINDOW_MS, CLOUD_AGENT_RUN_LIMIT).toArray();
+    return list.map((r) => {
+      const status = (r.status === "running" && now - r.at > CLOUD_AGENT_RUN_TIMEOUT_MS ? "timeout" : r.status) as CloudRunStatus;
+      return {
+        messageId: r.message_id,
+        ...(r.account_id ? { accountId: r.account_id } : {}),
+        ...(r.project_id ? { projectId: r.project_id } : {}),
+        ...(r.agent_id ? { agentId: r.agent_id } : {}),
+        text: r.text,
+        at: r.at,
+        status,
+        ...(r.done_at ? { doneAt: r.done_at } : {}),
+        ...(r.error ? { error: r.error } : {}),
+        ...(r.reply_id ? { replyId: r.reply_id } : {}),
+      };
+    });
+  }
+
+  /** 后台提醒常开: 还没注册回调的接入注册一次; 失败记下原因, 10 分钟内不再重试。 */
+  async ensureNotify(base: string, now = Date.now()): Promise<void> {
+    for (const row of this.rows()) {
+      if (row.notify === 1 && row.hook_id) continue;
+      if (row.hook_at && now - row.hook_at < HOOK_RETRY_MS) continue;
+      try {
+        await this.setNotify(row.id, true, base, now);
+      } catch (e) {
+        this.sql.exec(`UPDATE ${this.table} SET hook_at = ?, hook_last_status = ? WHERE id = ? AND u = ?`, now, `注册失败: ${(e instanceof Error ? e.message : String(e)).slice(0, ERR_MAX)}`, row.id, this.uid);
+      }
+    }
+  }
+
+  private recordIfNotify(id: string, sent: SentInput, now = Date.now()): void {
+    // 发出的每条都登记: 页面靠它显示进行中, 回调靠它对回原话
+    this.recordSent(id, sent, now);
   }
 
   async add(input: CloudAgentGatewayInput, now = Date.now()): Promise<CloudAgentGateway> {
@@ -150,20 +382,26 @@ export class CloudAgentService {
     // 验证期间可能有并发的新增, 写入前再查一次上限
     if (full()) throw limit();
     const id = hex(ID_BYTES);
-    this.sql.exec(`INSERT INTO ${this.table} (id, name, base, token, at) VALUES (?, ?, ?, ?, ?)`, id, input.name, input.base, token, now);
+    this.sql.exec(`INSERT INTO ${this.table} (id, name, base, token, at, u) VALUES (?, ?, ?, ?, ?, ?)`, id, input.name, input.base, token, now, this.uid);
     return { id, name: input.name, base: input.base, at: now, health: pick(health, "version") };
   }
 
   rename(id: string, name: string): void {
-    if (this.sql.exec(`UPDATE ${this.table} SET name = ? WHERE id = ?`, name, id).rowsWritten === 0) throw notFound(NO_GATEWAY);
+    if (this.sql.exec(`UPDATE ${this.table} SET name = ? WHERE id = ? AND u = ?`, name, id, this.uid).rowsWritten === 0) throw notFound(NO_GATEWAY);
   }
 
   remove(id: string): boolean {
-    return this.sql.exec(`DELETE FROM ${this.table} WHERE id = ?`, id).rowsWritten > 0;
+    return this.sql.exec(`DELETE FROM ${this.table} WHERE id = ? AND u = ?`, id, this.uid).rowsWritten > 0;
   }
 
+  /** 停用并清除这个账号的接入与它们的发送, 回调记录。 */
   purge(): number {
-    return this.sql.exec(`DELETE FROM ${this.table}`).rowsWritten;
+    const mine = `SELECT id FROM ${this.table} WHERE u = ?`;
+    return (
+      this.sql.exec(`DELETE FROM ${this.sentTable} WHERE gateway IN (${mine})`, this.uid).rowsWritten +
+      this.sql.exec(`DELETE FROM ${this.deliveryTable} WHERE gateway IN (${mine})`, this.uid).rowsWritten +
+      this.sql.exec(`DELETE FROM ${this.table} WHERE u = ?`, this.uid).rowsWritten
+    );
   }
 
   async workspace(id: string): Promise<CloudAgentWorkspace> {
@@ -218,7 +456,9 @@ export class CloudAgentService {
       kind: str(p.kind) || "project",
       title: str(p.title),
       ...(p.favorite === true ? { favorite: true } : {}),
-      ...pick(p, "activityAt"),
+      // 云端新版给毫秒 activityMs; 旧版只有字符串 activityAt
+      ...(typeof p.activityMs === "number" && p.activityMs > 0 ? { activityAt: p.activityMs } : Number.isFinite(Date.parse(str(p.activityAt))) ? { activityAt: Date.parse(str(p.activityAt)) } : {}),
+      ...(str(p.status) ? { status: str(p.status).toLowerCase() } : {}),
     }));
   }
 
@@ -229,7 +469,9 @@ export class CloudAgentService {
 
   async sendToProject(id: string, accountId: string, projectId: string, text: string): Promise<{ accepted: true; projectId: string; messageId?: string }> {
     const body = await this.call(id, "POST", `/accounts/${enc(accountId)}/projects/${enc(projectId)}/messages`, { text });
-    return { accepted: true, projectId, ...pick(body, "messageId") };
+    const sent: { accepted: true; projectId: string; messageId?: string } = { accepted: true, projectId, ...pick(body, "messageId") };
+    if (sent.messageId) this.recordIfNotify(id, { messageId: sent.messageId, accountId, projectId, text });
+    return sent;
   }
 
   /** Agent 的消息, 只打一次远端; 调用方知道会话 (发送返回的 accountId / projectId) 时直接取那个会话。 */
@@ -243,7 +485,9 @@ export class CloudAgentService {
   /** 只等远端受理就返回; 回复由调用方拿 messageId 轮询 reply。 */
   async send(id: string, agentId: string, text: string, projectId?: string): Promise<CloudAgentSent> {
     const body = await this.call(id, "POST", `/bots/${enc(agentId)}/messages`, { text, ...(projectId ? { projectId } : {}) });
-    return { accepted: true, agentId, ...pick(body, "messageId", "accountId", "projectId") };
+    const sent: CloudAgentSent = { accepted: true, agentId, ...pick(body, "messageId", "accountId", "projectId") };
+    if (sent.messageId) this.recordIfNotify(id, { messageId: sent.messageId, agentId, accountId: sent.accountId, projectId: sent.projectId, text });
+    return sent;
   }
 
   /** 按 messageId 精确找回复; 一次远端请求, 找不到或还在生成就 pending。 */

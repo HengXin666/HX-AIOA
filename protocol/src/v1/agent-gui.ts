@@ -59,7 +59,8 @@ export const AG_SCOPE = "probe:agent";
 
 export type AgRoute = { kind: AgRouteKind; url: string };
 export type AgPublicJwk = { kty: "EC"; crv: "P-256"; x: string; y: string };
-export type AgInstance = { id: string; name: string; kind: AgInstanceKind; cmd: string; args: string[]; env?: Record<string, string>; model?: string; mode?: string };
+// fs / terminal: 是否把读写文件, 跑终端命令的能力声明给 Agent (ACP clientCapabilities), 没写 = 开; 关掉的探针不声明, 也拒绝对应请求
+export type AgInstance = { id: string; name: string; kind: AgInstanceKind; cmd: string; args: string[]; env?: Record<string, string>; model?: string; mode?: string; fs?: boolean; terminal?: boolean };
 export type AgSessionInfo = {
   id: string;
   instance: string;
@@ -73,11 +74,23 @@ export type AgSessionInfo = {
   pending: number;
   adds?: number;
   dels?: number;
+  // 刚换过 Agent (或恢复失败只能开新会话, reason=resume_failed)、还没发下一条消息时: 从哪个 Agent 换过来, 交接标记在日志里的 seq
+  handoff?: { from: string; seq: number; reason?: string };
+  // 发了停止 (session/cancel) 还在等 Agent 收尾: state 仍是 running; 超过 AG_CANCEL_TIMEOUT_MS 探针结束进程
+  stopping?: boolean;
+  // 正在换 Agent (hx session/switch, 新 Agent 还没就绪): 期间发的消息进探针队列, 换完按顺序发出; 网页据此显示 "正在换 Agent" 与目标的权限模式
+  switching?: AgSwitching;
   err?: string;
+  // err 的结构化部分: 额度用完 (AG_ERR_USAGE_LIMIT) 时探针从错误文本解析出的恢复时间 (毫秒时间戳, 解析不出没有)
+  errInfo?: AgErrInfo;
   modes?: unknown;
   models?: unknown;
   caps?: unknown;
 };
+// to: 目标 Agent 名; mode / modeName: 带过去的权限模式 (id 与显示名, 网页换 Agent 时传 modeShow)
+export type AgSwitching = { to: string; mode?: string; modeName?: string };
+export const AG_ERR_USAGE_LIMIT = "usage_limit";
+export type AgErrInfo = { kind: typeof AG_ERR_USAGE_LIMIT; resetAt?: number };
 export type AgSettings = { watchPush: AgWatchPush; quietRepushSec: number };
 export type AgDevice = { id: string; name: string; pub: JsonWebKey; added: number; last?: number };
 export type AgPermOption = { optionId: string; kind: string; name: string };
@@ -133,8 +146,12 @@ export type AgAcpOut = { t: "acp_out"; sid: string; m: unknown };
 export type AgPerm = { t: "perm"; sid: string; rid: string; option: string | null; text?: string };
 export type AgHx = { t: "hx"; id: number; m: AgHxMethod; p: unknown };
 export type AgDirectClientFrame = AgDirectHello | AgAttach | AgDetach | AgFg | AgAcpOut | AgPerm | AgHx;
-export type AgAcp = { t: "acp"; sid: string; seq: number; m: unknown };
-export type AgWindow = { t: "window"; sid: string; from: number; to: number; more: boolean; items: { seq: number; m: unknown }[] };
+// pid: 只发给发起端, 探针给这条请求编的 id (断线重连后补帧里的回包用它, 发起端按它认回自己的请求)
+export type AgAcp = { t: "acp"; sid: string; seq: number; m: unknown; pid?: string };
+// reset: since 补帧太多 (或日志换过), 改发的最近窗口: 客户端清掉本地日志重建
+export type AgWindow = { t: "window"; sid: string; from: number; to: number; more: boolean; reset?: boolean; items: { seq: number; m: unknown }[] };
+// 附着时下发整份未决审批 (客户端整体替换); 之后的增减仍走 perm_req / perm_done
+export type AgPermsFrame = { t: "perms"; sid: string; cards: AgCard[] };
 export type AgPermReq = { t: "perm_req"; sid: string; rid: string; card: AgCard };
 export type AgPermDone = { t: "perm_done"; sid: string; rid: string; by: "desktop" | "hub" | "agent"; option?: string };
 export type AgSessionFrame = { t: "session"; info: AgSessionInfo };
@@ -143,9 +160,24 @@ export type AgHxRes = { t: "hx_res"; id: number; ok: true; r: unknown } | { t: "
 // 工作台终端: term/open 拿 tid, 输出经下行 term 帧 (base64), 结束发 term_exit
 export type AgTermFrame = { t: "term"; tid: string; d: string };
 export type AgTermExit = { t: "term_exit"; tid: string; reason: string };
-export type AgDirectServerFrame = AgDirectChallenge | AgDirectReady | AgDirectError | AgAcp | AgWindow | AgPermReq | AgPermDone | AgSessionFrame | AgStats | AgHxRes | AgTermFrame | AgTermExit;
+// 排队消息 (#193): 存在探针, 附着时和每次改动都下发整个队列; blocks 是 ACP ContentBlock 原样 (含图片 / 资源)
+export type AgQueueItem = { id: string; blocks: unknown[]; at: number };
+export type AgQueueFrame = { t: "queue"; sid: string; items: AgQueueItem[] };
+export type AgDirectServerFrame = AgDirectChallenge | AgDirectReady | AgDirectError | AgAcp | AgWindow | AgPermReq | AgPermDone | AgSessionFrame | AgStats | AgHxRes | AgTermFrame | AgTermExit | AgQueueFrame | AgPermsFrame;
+// 运行时语义 (对齐 t3code AcpSessionRuntime):
+// - 这一轮还在跑时又来 session/prompt: 探针放进排队, 回包 result[AG_PROMPT_QUEUED] = 排队条目 id (不进日志, 不结束任何一轮)
+// - 停止后这么久 Agent 还没回 prompt: 探针在日志里补 {id, result:{stopReason:"cancelled"}} 并结束进程, err 写明原因
+// - 探针重启时上次没回包的那一轮: 日志补 {method: AG_LOG_INTERRUPTED, params:{reason:"probe_restart"}} 与 cancelled 回包
+// - 恢复 (resume / load) 都失败只能开新会话: 日志记 _hx/handoff {from, to, reason:"resume_failed"}, 下一条消息带之前的对话
+export const AG_PROMPT_QUEUED = "hxQueued";
+export const AG_CANCEL_TIMEOUT_MS = 15_000;
+export const AG_LOG_INTERRUPTED = "_hx/interrupted";
+export const AG_REASON_PROBE_RESTART = "probe_restart";
+export const AG_REASON_RESUME_FAILED = "resume_failed";
 export const AG_HX_METHODS = [
   "session/create",
+  // 会话中途换 Agent: 同一会话起新 Agent, 下一条消息带上之前的对话 (交接)
+  "session/switch",
   "session/close",
   "session/delete",
   "session/rename",
@@ -166,6 +198,9 @@ export const AG_HX_METHODS = [
   "git/push",
   "git/pull",
   "git/pr",
+  // 改动面板范围补丁 (未提交 / 本分支), 建 PR 预填与已有 PR 状态
+  "git/changes",
+  "git/prinfo",
   "editor/open",
   "term/open",
   "term/write",
@@ -173,11 +208,25 @@ export const AG_HX_METHODS = [
   "term/close",
   "fs/tree",
   "fs/read",
+  // 文件模糊搜索的候选列表 (尊重 .gitignore), 工作区全文搜索 (rg, 退回 git grep)
+  "fs/files",
+  "fs/search",
   "tool/output",
   "dirs/recent",
   "dirs/list",
   "agent/authenticate",
   "agent/options",
+  "usage/summary",
+  "agent/subthread",
+  // 排队消息: 这一轮结束由探针依次发出; add 时会话已空闲则直接发 (回 sent: true)
+  "queue/list",
+  "queue/add",
+  "queue/update",
+  "queue/remove",
+  "queue/move",
+  // 每轮快照: list {sid, seq?} (带 seq 附回退会改的文件), revert {sid, seq} 把工作区还原到那一轮开始前
+  "ckpt/list",
+  "ckpt/revert",
 ] as const;
 export type AgHxMethod = (typeof AG_HX_METHODS)[number];
 export type AgGitFile = { path: string; x: string; y: string; add: number; del: number };
@@ -188,8 +237,40 @@ export type AgGitBranches = { current?: string; branches: AgGitBranch[] };
 export type AgGitCommitResult = { sha: string; subject: string };
 export type AgGitPushResult = { branch: string; upstream: string; log: string };
 export type AgGitPrResult = { url: string; existing: boolean };
+export type AgGitChanges = { diff: string; scope: "unstaged" | "branch"; base?: string; truncated?: boolean };
+export type AgGitPr = { number: number; url: string; state: string; title: string; draft: boolean; base?: string };
+export type AgGitPrInfo = { branch: string; base: string; commits: { sha: string; subject: string }[]; gh: boolean; pr: AgGitPr | null };
+// ckpt/list: 每轮快照 (seq 为那一轮用户消息的日志序号); files 是回退会做的改动: A 恢复, D 删除, M 改回
+export type AgCkpt = { seq: number; sha: string; at: number; goal: string };
+export type AgCkptFile = { path: string; status: string; add: number; del: number; bin?: boolean };
+export type AgCkptList = { git: boolean; items: AgCkpt[]; files?: AgCkptFile[] };
+export type AgCkptRevert = { seq: number; files: AgCkptFile[] };
 export type AgFsEntry = { name: string; dir: boolean; size: number };
 // hx dirs/list { path? (绝对路径或 ~, 默认 ~) }: 一层子目录, 新会话选项目用
+// hx usage/summary { period: today | week | month | all }: 本机 magpie 网关的用量汇总 (#183); source 为 null 时 err 写原因
+export type AgUsageTokens = { calls: number; errors: number; input: number; output: number; cacheRead: number; cacheWrite: number; reasoning: number; cost: number };
+export type AgUsageSummary = AgUsageTokens & {
+  source: "magpie" | null;
+  period: string;
+  err?: string;
+  since?: string;
+  ttftMs?: number;
+  bucket?: string;
+  series: (AgUsageTokens & { label: string })[];
+  agents: (AgUsageTokens & { id: string })[];
+  models: (AgUsageTokens & { id: string; provider?: string; model?: string })[];
+  sessions: number;
+  retried?: number;
+  canceled?: number;
+  decodeTps?: number;
+  upload?: { total: number; system: number; tools: number; images: number; down: number };
+  accounts?: (AgUsageTokens & { id: string; provider?: string })[];
+  providerKeys?: (AgUsageTokens & { id: string; provider?: string })[];
+  recent?: (AgUsageTokens & { id: string; agent?: string; last?: string })[];
+  quotas?: { provider: string; name: string; plan?: string; user?: string; windows: { name: string; display?: string; used: number; resetsAt?: string }[] }[];
+};
+// hx agent/subthread { sid, callId }: Claude Code 子智能体自己的记录 (派它的调用 id 对应), parts 与 HX-UI AgentPart 同形; 没找到时 found: false
+export type AgSubThread = { found: boolean; agentType?: string; description?: string; model?: string; finished?: boolean; task?: string; parts?: unknown[] };
 export type AgDirList = { path: string; home: string; parent?: string; dirs: string[]; git: boolean };
 // hx agent/options { instance, refresh? }: 实例最近一次 session/new 公布的配置 (没记过就探一次), 字段与 ACP 回包同名
 export type AgAgentOptions = { configOptions?: unknown[]; modes?: unknown; models?: unknown; at?: number };

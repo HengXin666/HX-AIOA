@@ -3,12 +3,23 @@ import { GITHUB_PLUGIN } from "./github";
 import { CLOUD_AGENT_PLUGIN } from "./plugin-cloud-agent";
 import { HXOA_PLUGIN } from "./plugin-hxoa";
 import { MMB_PLUGIN } from "./plugin-mmb";
+import type { PluginTenancy } from "./plugin-tenancy";
 import { TODO_PLUGIN } from "./plugin-todo";
 
 // 这次部署编进去的服务端插件代码 (L2a); 清单写 "server": true 的必须在这里, 反之亦然, 市场 CI 校验
 export const L2A_PLUGINS = [TODO_PLUGIN, GITHUB_PLUGIN, GH_PLUGIN_ID, HXOA_PLUGIN, CLOUD_AGENT_PLUGIN, MMB_PLUGIN] as const;
 export type L2aPlugin = (typeof L2A_PLUGINS)[number];
 export const isL2a = (id: string): id is L2aPlugin => (L2A_PLUGINS as readonly string[]).includes(id);
+// 服务端插件代码实际的使用范围与数据归属 (#198): 清单的 tenancy 必须与这里一致 (市场 CI 与放行都核对)
+// #200 起所有插件按账号独享: 每个账号自己启用, 自己配置, 数据归自己 (宿主按调用者账号门控, 数据按账号分开存)
+export const L2A_TENANCY = {
+  [TODO_PLUGIN]: { audience: "all", data: "own" },
+  [GITHUB_PLUGIN]: { audience: "all", data: "own" },
+  [GH_PLUGIN_ID]: { audience: "all", data: "own" },
+  [HXOA_PLUGIN]: { audience: "all", data: "own" },
+  [CLOUD_AGENT_PLUGIN]: { audience: "all", data: "own" },
+  [MMB_PLUGIN]: { audience: "all", data: "own" },
+} as const satisfies Record<L2aPlugin, PluginTenancy>;
 // 放行带服务端代码但这次部署里没有的插件
 export const CODE_NEEDS_DEPLOY = "plugin_needs_deploy";
 // 启用时 requires 没有提供者, 或停用会让别的插件的 requires 断掉 (#176): 不连带开关, 让用户先处理

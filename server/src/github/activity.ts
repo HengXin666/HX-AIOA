@@ -92,30 +92,38 @@ export function statsOf(items: GithubActivityItem[]): GithubActivityStats {
 
 // 一行一个事件, 按 id 去重, 内容没变的不重写
 export class ActivityStore {
-  constructor(private readonly sql: SqlStorage) {
-    sql.exec("CREATE TABLE IF NOT EXISTS gh_activity (id TEXT PRIMARY KEY, ts INTEGER NOT NULL, body TEXT NOT NULL)");
-    sql.exec("CREATE INDEX IF NOT EXISTS gh_activity_ts ON gh_activity (ts)");
+  // sfx: 账号后缀 (#200, 主人为空)
+  constructor(
+    private readonly sql: SqlStorage,
+    private readonly sfx = "",
+  ) {
+    sql.exec(`CREATE TABLE IF NOT EXISTS ${this.tb("gh_activity")} (id TEXT PRIMARY KEY, ts INTEGER NOT NULL, body TEXT NOT NULL)`);
+    sql.exec(`CREATE INDEX IF NOT EXISTS ${this.tb("gh_activity_ts")} ON ${this.tb("gh_activity")} (ts)`);
   }
 
   add(items: GithubActivityItem[], now = Date.now()): number {
     let n = 0;
-    for (const i of items) n += this.sql.exec("INSERT INTO gh_activity (id, ts, body) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET body = excluded.body WHERE body != excluded.body", i.id, i.ts, JSON.stringify(i)).rowsWritten;
-    this.sql.exec("DELETE FROM gh_activity WHERE ts < ?", now - KEEP_MS);
+    for (const i of items) n += this.sql.exec(`INSERT INTO ${this.tb("gh_activity")} (id, ts, body) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET body = excluded.body WHERE body != excluded.body`, i.id, i.ts, JSON.stringify(i)).rowsWritten;
+    this.sql.exec(`DELETE FROM ${this.tb("gh_activity")} WHERE ts < ?`, now - KEEP_MS);
     return n;
   }
 
+  private tb(name: string): string {
+    return name + this.sfx;
+  }
+
   clear(): number {
-    return this.sql.exec("DELETE FROM gh_activity").rowsWritten;
+    return this.sql.exec(`DELETE FROM ${this.tb("gh_activity")}`).rowsWritten;
   }
 
   /** since 之后的推送 (热力图用), 不截条数。 */
   pushes(since: number): GithubActivityItem[] {
-    return this.sql.exec<Row>("SELECT body FROM gh_activity WHERE ts >= ? AND json_extract(body, '$.kind') = 'push'", since).toArray().map((r) => JSON.parse(r.body) as GithubActivityItem);
+    return this.sql.exec<Row>(`SELECT body FROM ${this.tb("gh_activity")} WHERE ts >= ? AND json_extract(body, '$.kind') = 'push'`, since).toArray().map((r) => JSON.parse(r.body) as GithubActivityItem);
   }
 
   range(since: number, until: number): GithubActivityItem[] {
     return this.sql
-      .exec<Row>("SELECT body FROM gh_activity WHERE ts >= ? AND ts < ? ORDER BY ts DESC LIMIT 500", since, until)
+      .exec<Row>(`SELECT body FROM ${this.tb("gh_activity")} WHERE ts >= ? AND ts < ? ORDER BY ts DESC LIMIT 500`, since, until)
       .toArray()
       .map((r) => JSON.parse(r.body) as GithubActivityItem);
   }

@@ -1,9 +1,10 @@
 import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { SidebarGroup, SidebarGroupContent, SidebarGroupLabel } from "@hx/ui/ui/sidebar";
-import { Archive, ArchiveRestore, Copy, Ellipsis, Folder, FolderGit2, FolderInput, FolderOpen, FolderPlus, GitBranch, Hash, Link2, MailCheck, MailOpen, MessageSquarePlus, PenLine, Pencil, Pin, PinOff, Plus, Power, RotateCw, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, Copy, Ellipsis, Folder, FolderGit2, FolderInput, FolderOpen, FolderPlus, GitBranch, Hash, Link2, MailCheck, MailOpen, MessageSquarePlus, PenLine, Pencil, Pin, PinOff, Plus, Power, RotateCw, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import { TXT_NEW_FOLDER, TXT_NO_TITLE } from "../../../agentgui/constants";
+import { loadFirstPrompt, titleFromPrompt } from "../../../agentgui/find";
 import { useConn } from "../../../agentgui/hooks";
 import { agDrafts, agPrefs, key, useAgPrefs } from "../../../agentgui/prefs";
 import { agTree, newSessionIn, useAgTree } from "../../../agentgui/tree";
@@ -22,12 +23,13 @@ const ROOT_LABEL = "顶层";
 const HOVER_BTN = "hidden size-5 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground group-hover/tree-item:grid group-focus-within/tree-item:grid pointer-coarse:grid";
 const HOVER_HIDE = "group-hover/tree-item:hidden group-focus-within/tree-item:hidden";
 const title = (r: Row): string => r.title || TXT_NO_TITLE;
-const flat = (list: Row[]): GuiNode[] => list.map((r) => ({ id: sessionNode(r.id), kind: "session", name: title(r), row: r, cwd: r.cwd, parent: null, pinned: false, children: [], count: 1, latest: r.updated }));
+const flat = (list: Row[]): GuiNode[] => list.map((r) => ({ id: sessionNode(r.id), kind: "session", name: title(r), row: r, cwd: r.cwd, parent: null, pinned: false, children: [], count: 1, latest: r.updated, created: r.created ?? r.updated }));
 const copy = (text: string, what: string) => void navigator.clipboard.writeText(text).then(() => toast.success(`已复制${what}`));
 const isUnread = (host: string, r: Row, active: boolean) => !active && agPrefs.unread(key(host, r.id), r.updated) && (r.state === "idle" || r.state === "error");
 
 function Meta({ row }: { row: Row }) {
   if (row.state === "waiting" || row.pending > 0) return <span className="text-warning">等你</span>;
+  if (row.switching) return <span className="text-info">正在换 Agent</span>;
   if (row.state === "running" || row.state === "starting") return <span className="text-info">运行中</span>;
   if (row.adds || row.dels) return <AddDel add={row.adds ?? 0} del={row.dels ?? 0} />;
   return <span>{ago(row.updated)}前</span>;
@@ -47,7 +49,7 @@ export function SidebarTree({ host, sid, rows, direct, q, waiting }: { host: str
   const visible = rows.filter((r) => (q ? `${r.title} ${r.agent} ${r.cwd ?? ""}`.toLowerCase().includes(ql) : prefs.showSettled || !prefs.settled.includes(k(r))));
   const need = q ? [] : visible.filter((r) => r.state === "waiting" || r.pending > 0 || waiting.has(r.id));
   const pinned = q ? [] : visible.filter(pinnedRow);
-  const roots = q ? [] : buildTree(visible.filter((r) => !pinnedRow(r)), tree, title);
+  const roots = q ? [] : buildTree(visible.filter((r) => !pinnedRow(r)), tree, title, prefs.sort);
   const idx = indexNodes(roots);
   const fold = (id: string) => `${host}|${id}`;
   const expanded = [...idx.values()].filter((n) => n.kind !== "session" && !prefs.folded.includes(fold(n.id))).map((n) => n.id);
@@ -88,6 +90,21 @@ export function SidebarTree({ host, sid, rows, direct, q, waiting }: { host: str
       .then(() => c.c.putSession({ ...(row as SessionInfo), title: name }))
       .catch((e: Error) => toast.error(`改名失败: ${e.message}`));
   };
+  // 重新生成标题 (t3code 按第一条消息起标题): 就地取第一条用户消息压成标题, 不另调模型
+  const retitle = (n: GuiNode) => {
+    const row = n.row as Row;
+    void loadFirstPrompt(c.c, row.id)
+      .then((p) => {
+        const t = titleFromPrompt(p);
+        if (!t) return void toast.info("这个会话还没有用户消息, 没法生成标题");
+        if (t === row.title) return void toast.info("标题没变");
+        return c.c
+          .hx("session/rename", { sid: row.id, title: t })
+          .then(() => c.c.putSession({ ...(row as SessionInfo), title: t }))
+          .then(() => toast.success(`标题改为 "${t}"`));
+      })
+      .catch((e: Error) => toast.error(`生成标题失败: ${e.message}`));
+  };
   const act = (m: string, p: object) => void c.c.hx(m, p).catch((e: Error) => toast.error(e.message));
   const sessionsIn = (n: GuiNode): Row[] => (n.kind === "session" ? [n.row as Row] : n.children.flatMap(sessionsIn));
   const canRename = (n: GuiNode) => n.kind !== "session" || direct;
@@ -114,6 +131,7 @@ export function SidebarTree({ host, sid, rows, direct, q, waiting }: { host: str
       prefs.pinned.includes(rk) ? { id: "unpin", label: "取消置顶", icon: <PinOff /> } : { id: "pin", label: "置顶会话", icon: <Pin /> },
       prefs.settled.includes(rk) ? { id: "unsettle", label: "取消归档", icon: <ArchiveRestore /> } : { id: "settle", label: "归档会话", icon: <Archive /> },
       { id: "rename", label: "重命名", icon: <Pencil />, shortcut: "F2", disabled: !direct, sep: true },
+      { id: "retitle", label: "重新生成标题", icon: <Sparkles />, disabled: !direct },
       unread ? { id: "mark-read", label: "标为已读", icon: <MailCheck /> } : { id: "mark-unread", label: "标为未读", icon: <MailOpen />, disabled: busy },
       { id: "move", label: "移动到", icon: <FolderInput />, children: moveItems(n) },
       {
@@ -168,6 +186,8 @@ export function SidebarTree({ host, sid, rows, direct, q, waiting }: { host: str
         return newFolder(n.id);
       case "rename":
         return () => setRenaming(n.id);
+      case "retitle":
+        return void retitle(n);
       case "pin":
       case "unpin":
         return void (r ? agPrefs.togglePin(k(r)) : set(togglePinNode(tree, n.id)));

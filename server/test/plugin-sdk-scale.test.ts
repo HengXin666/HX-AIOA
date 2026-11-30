@@ -18,7 +18,6 @@ function many() {
     const id = `p${i}.x`;
     defs[id] = {
       id,
-      scope: "owner",
       create: () => ({ i }),
       routes: () => [route("POST", `/api/v1/p${i}`, NEED_OWNER, () => new Response(String(i)))],
       pipes: { [`${id}.r`]: (_s: unknown, v: Record<string, unknown>) => ({ ...v, reason: `${v.reason}.${i}` }) },

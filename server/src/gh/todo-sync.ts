@@ -3,7 +3,8 @@ import { messageInput } from "../api-events";
 import type { Core } from "../core";
 import { syncTodos } from "../plugins/api-todos";
 import { graphql } from "./client";
-import { ghOf as ghSvc, ghOn } from "./gate";
+import { ghOf as ghHub, ghUsers } from "./gate";
+import { ownerSees } from "../room-access";
 import { todoSvc } from "../plugins/todo-svc";
 
 // GitHub issue -> 待办状态: 关闭 = 已完成; 有评论 = 进行中; 重新打开 = 回到待进行。挂起由人定, 同步不动它
@@ -76,38 +77,69 @@ async function notice(core: Core, channel: string, text: string): Promise<void> 
   await core.pipeline.fromInput(input, { source: NOTICE_SOURCE }, NOTICE_ROUTE);
 }
 
-/** 同步关联的 issue; only 给定时只同步这些 (repo#number, 小写)。返回有变化的条目数。 */
-export async function syncTodoIssues(core: Core, only?: Set<string>): Promise<number> {
-  if (!ghOn(core) || !ghSvc(core).auth()) return 0;
-  const hits = todoSvc(core).todos.linked().filter((h) => !only || only.has(`${h.item.repo!.toLowerCase()}#${h.item.issue}`));
-  if (!hits.length) return 0;
+const keyOf = (h: Hit) => `${h.item.repo!.toLowerCase()}#${h.item.issue}`;
+
+// 账号看得到这个群的待办: 主人看自己看得到的群, 子号看自己在的群
+const sees = (core: Core, uid: string, grp: string) => (uid === core.users.ownerId() ? ownerSees(core, grp) : !!core.rooms.member(grp, uid));
+
+/**
+ * 同步关联的 issue; only 给定时只同步这些 (repo#number, 小写)。返回有变化的条目数。
+ * 令牌按账号 (#200): 依次用授权了且启用了的账号 (first 优先, 否则主人优先) 查它看得到的群里的待办,
+ * 已经查到的不再用下一个账号查, 每条 issue 最多查一次; 没人授权时不调 GitHub。
+ */
+export async function syncTodoIssues(core: Core, only?: Set<string>, first?: string): Promise<number> {
+  const users = ghUsers(core);
+  if (!users.length) return 0;
+  if (first && users.includes(first)) users.sort((a, b) => Number(b === first) - Number(a === first));
+  let left = todoSvc(core).todos.linked().filter((h) => !only || only.has(keyOf(h)));
+  if (!left.length) return 0;
   const now = Date.now();
   const touched = new Map<string, number>();
   let changed = 0;
-  for (let i = 0; i < hits.length; i += CHUNK) {
-    const chunk = hits.slice(i, i + CHUNK);
-    const got = await ghSvc(core).withToken((t) => fetchChunk(t, chunk));
-    for (const h of chunk) {
-      const d = got.get(`${h.item.repo!.toLowerCase()}#${h.item.issue}`);
-      if (!d) continue;
-      const gh = ghOf(d, now);
-      const state = nextState(h.item.state, h.item.gh, gh);
-      const same = h.item.gh && JSON.stringify({ ...h.item.gh, synced: 0 }) === JSON.stringify({ ...gh, synced: 0 });
-      if (same && !state) continue;
-      const r = todoSvc(core).todos.setGh(h.grp, h.item.id, gh, state, now);
-      if (!r?.rev) continue;
-      touched.set(h.grp, Math.max(touched.get(h.grp) ?? 0, r.rev));
-      changed += 1;
-      if (state === "done") await notice(core, h.grp, `${h.item.repo}#${h.item.issue} 已关闭, 待办 "${h.item.title}" 自动完成`);
+  for (const uid of users) {
+    const mine = left.filter((h) => sees(core, uid, h.grp));
+    if (!mine.length) continue;
+    const done = new Set<string>();
+    for (let i = 0; i < mine.length; i += CHUNK) {
+      const chunk = mine.slice(i, i + CHUNK);
+      const got = await ghHub(core)
+        .of(uid)
+        .withToken((t) => fetchChunk(t, chunk))
+        .catch((e: unknown) => {
+          console.error(SYNC_FAIL, uid, e);
+          return new Map<string, IssueData>();
+        });
+      changed += await applyChunk(core, chunk, got, now, touched, done);
     }
+    left = left.filter((h) => !done.has(keyOf(h)));
+    if (!left.length) break;
   }
   for (const [channel, rev] of touched) syncTodos(core, channel, rev);
   return changed;
 }
 
+async function applyChunk(core: Core, chunk: Hit[], got: Map<string, IssueData>, now: number, touched: Map<string, number>, done: Set<string>): Promise<number> {
+  let changed = 0;
+  for (const h of chunk) {
+    const d = got.get(keyOf(h));
+    if (!d) continue;
+    done.add(keyOf(h));
+    const gh = ghOf(d, now);
+    const state = nextState(h.item.state, h.item.gh, gh);
+    const same = h.item.gh && JSON.stringify({ ...h.item.gh, synced: 0 }) === JSON.stringify({ ...gh, synced: 0 });
+    if (same && !state) continue;
+    const r = todoSvc(core).todos.setGh(h.grp, h.item.id, gh, state, now);
+    if (!r?.rev) continue;
+    touched.set(h.grp, Math.max(touched.get(h.grp) ?? 0, r.rev));
+    changed += 1;
+    if (state === "done") await notice(core, h.grp, `${h.item.repo}#${h.item.issue} 已关闭, 待办 "${h.item.title}" 自动完成`);
+  }
+  return changed;
+}
+
 /** 打开待办时顺手同步, 最多 5 分钟一次, 不挡请求。 */
 export function maybeSync(core: Core): void {
-  if (!ghOn(core) || !ghSvc(core).auth() || Date.now() - last < SYNC_GAP) return;
+  if (Date.now() - last < SYNC_GAP || !ghUsers(core).length) return;
   last = Date.now();
   syncTodoIssues(core).catch((e) => console.error(SYNC_FAIL, e));
 }

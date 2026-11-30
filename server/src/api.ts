@@ -1,4 +1,4 @@
-import { API_MESSAGES_PATH, API_SEND_PATH, API_V1, PATH_AGENT_GUI, PATH_HOOKS, QUERY_LIMIT, QUERY_SINCE, isBody, type SendRequest } from "@hx-aioa/protocol";
+import { API_MESSAGES_PATH, API_SEND_PATH, API_V1, PATH_AGENT_GUI, PATH_CLOUD_AGENT_HOOK, PATH_HOOKS, QUERY_LIMIT, QUERY_SINCE, isBody, type SendRequest } from "@hx-aioa/protocol";
 import { AGENT_ROUTES } from "./api-agent";
 import { CF_ROUTES } from "./api-cf";
 import { CF_BUDGET_ROUTES } from "./cf-budget";
@@ -33,6 +33,7 @@ import { AGENT_GUI_ROUTES } from "./api-agent-gui";
 import { RELAY_ROUTES } from "./api-relay";
 import { SPACE_ROUTES } from "./api-spaces";
 import { WEBPUSH_ROUTES } from "./webpush/api";
+import { PROFILE_ROUTES } from "./profile";
 import { EVENT_ROUTES, messageInput, originOf, writeEvent } from "./api-events";
 import { credentialOf, isOwnerToken } from "./auth";
 import {
@@ -54,10 +55,11 @@ import {
 import { type Core, type Principal, type Route, allowed } from "./core";
 import { stampGuide } from "./agent-sync";
 import { handleHook } from "./hooks";
+import { handleCloudAgentHook } from "./cloud-agent/webhook";
 import { ApiFail, clampInt, fail, json, readJson } from "./http";
 import { toMsgFrame } from "./legacy";
 
-const ROUTES: Route[] = [...EVENT_ROUTES, ...CONFIG_ROUTES, ...AGENT_ROUTES, ...SPACE_ROUTES, ...CHAT_ROUTES, ...CHAT_META_ROUTES, ...BUNDLE_ROUTES, ...SENDER_ROUTES, ...FEED_TAG_ROUTES, ...PRESENCE_ROUTES, ...MEMORY_ROUTES, ...AGENT_NEXT_ROUTES, ...CHAT_DELETE_ROUTES, ...ROOM_ROUTES, ...FILE_ROUTES, ...DRIVE_ROUTES, ...PLUGIN_ROUTES, ...ALLOW_ROUTES, ...SOURCE_ROUTES, ...DEV_ROUTES, ...COMPAT_ROUTES, ...PDATA_ROUTES, ...MAIL_RULE_ROUTES, ...MAIL_ROUTES, ...TRANSLATE_ROUTES, ...RECALL_ROUTES, ...INTEGRATION_ROUTES, ...RELAY_ROUTES, ...PROBE_ROUTES, ...CF_ROUTES, ...CF_BUDGET_ROUTES, ...CF_ZONE_ROUTES, ...CF_STORAGE_ROUTES, ...WEBPUSH_ROUTES, ...AGENT_GUI_ROUTES];
+const ROUTES: Route[] = [...EVENT_ROUTES, ...CONFIG_ROUTES, ...AGENT_ROUTES, ...SPACE_ROUTES, ...CHAT_ROUTES, ...CHAT_META_ROUTES, ...BUNDLE_ROUTES, ...SENDER_ROUTES, ...FEED_TAG_ROUTES, ...PRESENCE_ROUTES, ...MEMORY_ROUTES, ...AGENT_NEXT_ROUTES, ...CHAT_DELETE_ROUTES, ...ROOM_ROUTES, ...FILE_ROUTES, ...DRIVE_ROUTES, ...PLUGIN_ROUTES, ...ALLOW_ROUTES, ...SOURCE_ROUTES, ...DEV_ROUTES, ...COMPAT_ROUTES, ...PDATA_ROUTES, ...MAIL_RULE_ROUTES, ...MAIL_ROUTES, ...TRANSLATE_ROUTES, ...RECALL_ROUTES, ...INTEGRATION_ROUTES, ...RELAY_ROUTES, ...PROBE_ROUTES, ...CF_ROUTES, ...CF_BUDGET_ROUTES, ...CF_ZONE_ROUTES, ...CF_STORAGE_ROUTES, ...WEBPUSH_ROUTES, ...AGENT_GUI_ROUTES, ...PROFILE_ROUTES];
 // 内核路由 + 服务端插件的路由 (门控已由插件宿主包好); 每个 Hub 算一次
 const routesOf = new WeakMap<Core, Route[]>();
 function routes(core: Core): Route[] {
@@ -66,6 +68,8 @@ function routes(core: Core): Route[] {
   return r;
 }
 const HOOK_RE = new RegExp(`^${PATH_HOOKS}/([^/]+)/([^/]+)$`);
+// 云 Agent 回调是公开路由: 不认 bearer, 由插件自己验签 (X-Webhook-Signature)
+const CLOUD_AGENT_HOOK_RE = new RegExp(`^${PATH_CLOUD_AGENT_HOOK.replace("{id}", "([^/]+)")}$`);
 
 export async function principalOf(core: Core, req: Request, url: URL): Promise<Principal | null> {
   const cred = credentialOf(req, url);
@@ -106,6 +110,8 @@ export async function handleHttp(core: Core, req: Request, pre?: Principal): Pro
   try {
     const hook = HOOK_RE.exec(url.pathname);
     if (hook && req.method === POST) return await handleHook(core, req, url, hook[1] ?? "", hook[2] ?? "");
+    const cloudHook = CLOUD_AGENT_HOOK_RE.exec(url.pathname);
+    if (cloudHook && req.method === POST) return await handleCloudAgentHook(core, req, cloudHook[1] ?? "");
     const who = pre ?? (await principalOf(core, req, url));
     if (!who) return await early(req, fail(401, ERR_UNAUTHORIZED, CODE_UNAUTHORIZED));
     if (!who.owner && !core.registry.allow(who.key)) return await early(req, fail(429, ERR_RATE, CODE_RATE_LIMITED));

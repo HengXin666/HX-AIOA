@@ -32,14 +32,16 @@ export const PATH_GITHUB_REPO = `${API_V1}/github/repos/{owner}/{name}`;
 export const PATH_GITHUB_SYNC = `${API_V1}/github/sync`;
 export const PATH_GITHUB_AVAILABLE = `${API_V1}/github/available`;
 export const PATH_GITHUB_TRACKED = `${API_V1}/github/tracked`;
-// 能看 GitHub 页的成员 (#188): GET 列表, PUT { users: [id] }, 只主人
-export const PATH_GITHUB_VIEWERS = `${API_V1}/github/viewers`;
 export const PATH_GITHUB_ACTIVITY = `${API_V1}/github/activity`;
 export const PATH_GITHUB_DAILY = `${API_V1}/github/daily`;
 export const PATH_GITHUB_HEATMAP = `${API_V1}/github/heatmap`;
 export const PATH_GITHUB_TREND = `${API_V1}/github/trend`;
 export const PATH_GITHUB_BRANCHES = `${API_V1}/github/branches`;
 export const PATH_GITHUB_HISTORY = `${API_V1}/github/repos/{owner}/{name}/history`;
+// #189: 每个账号自己的 GitHub 令牌 (GET 状态 / PUT 绑定或改展示开关 / DELETE 解绑), 永不回显明文
+export const PATH_ME_GITHUB = `${API_V1}/me/github`;
+// #189: 个人信息页, 主人和成员都能看任一账号
+export const PATH_USER_PROFILE = `${API_V1}/users/{id}/profile`;
 export const PATH_FILES = `${API_V1}/files`;
 // 迁移任务 (主人): GET 状态, POST { to } 开始, DELETE 停止
 export const PATH_FILES_MIGRATE = `${API_V1}/files/migrate`;

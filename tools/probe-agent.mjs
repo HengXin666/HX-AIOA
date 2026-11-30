@@ -7,13 +7,13 @@ import { randomBytes, sign, verify } from "node:crypto";
 import { openStore, devicePublicKey } from "./probe-agent-store.mjs";
 import { startServer } from "./probe-agent-ws.mjs";
 import { Session, AuthRequired } from "./probe-agent-session.mjs";
-import { AcpProc } from "./probe-agent-acp.mjs";
-import { handleHx } from "./probe-agent-api.mjs";
+import { authOnce, recoverInterrupted } from "./probe-agent-runtime.mjs";
+import { handleHx, queueAttach } from "./probe-agent-api.mjs";
 import { createAgentTerms } from "./probe-agent-term.mjs";
 import { createOpts } from "./probe-agent-opts.mjs";
 import {
   AGENT_V, AGENT_NAME, DEFAULT_LISTEN, BATCH_MS, STATS_MS, INDEX_MERGE_MS, INDEX_MAX_WAIT_MS, CTX_BANDS, SAVE_MS, HELLO_TIMEOUT_MS, INDEX_MAX, ST,
-  BY_HUB, BY_DESKTOP, BY_AGENT, PUSH_NONE, PUSH_NORMAL, AUTH_REQUIRED, AUTH_WAIT_MS, AUTH_TIMEOUT_MS, INIT_TIMEOUT_MS, M, CLIENT_INFO,
+  BY_HUB, BY_DESKTOP, BY_AGENT, PUSH_NONE, PUSH_NORMAL, AUTH_REQUIRED, AUTH_WAIT_MS,
 } from "./probe-agent-const.mjs";
 
 const CALIB = "calib";
@@ -44,7 +44,7 @@ function lanIp() {
   return Object.values(os.networkInterfaces()).flat().find((i) => i && !i.internal && i.family === "IPv4")?.address;
 }
 
-export async function createAgent({ send, subject, listen = process.env.AIOA_AGENT_LISTEN || DEFAULT_LISTEN, home, deflate = process.env.AIOA_AGENT_DEFLATE !== "0", indexMergeMs = INDEX_MERGE_MS, shell = process.env.AIOA_SHELL === "1" }) {
+export async function createAgent({ send, subject, listen = process.env.AIOA_AGENT_LISTEN || DEFAULT_LISTEN, home, deflate = process.env.AIOA_AGENT_DEFLATE !== "0", indexMergeMs = INDEX_MERGE_MS, shell = process.env.AIOA_SHELL === "1", cancelMs }) {
   const store = openStore(home);
   const terms = createAgentTerms({ enabled: shell });
   const opts = createOpts(store.home);
@@ -57,8 +57,15 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
   const { host: bindHost, port: wantPort } = parseListen(listen);
 
   for (const info of store.sessions) {
-    if (info.state !== ST.closed) Object.assign(info, { state: ST.closed, pending: 0 });
-    sessions.set(info.id, new Session(core(), info, store.log(info.id)));
+    if (info.state !== ST.closed || info.switching) Object.assign(info, { state: ST.closed, pending: 0, switching: undefined });
+    const s = new Session(core(), info, store.log(info.id));
+    sessions.set(info.id, s);
+    // 上次探针退出时还在跑的那一轮: 记成已中断
+    try {
+      if (recoverInterrupted(s)) console.error(`会话 ${info.id}: 上次没结束的一轮记为中断`);
+    } catch (e) {
+      console.error(`会话 ${info.id} 收尾失败: ${e.message}`);
+    }
   }
 
   function saveSoon(name) {
@@ -72,7 +79,7 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
   }
 
   const publicInfo = (info) => {
-    const { acpSid, titleAuto, model, ...rest } = info;
+    const { acpSid, titleAuto, model, config, ...rest } = info;
     return rest;
   };
 
@@ -161,8 +168,9 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
       host: subject,
       record(sess, entry, own) {
         for (const c of attached(sess.id)) {
-          const m = own && own.conn === c ? { ...entry.m, id: own.cid } : entry.m;
-          c.push({ t: "acp", sid: sess.id, seq: entry.seq, at: entry.at, m });
+          // 发起端: id 还原成它自己的, 另带探针 id (pid), 断线重连后它按 pid 在补帧里认回包
+          if (own && own.conn === c) c.push({ t: "acp", sid: sess.id, seq: entry.seq, at: entry.at, m: { ...entry.m, id: own.cid }, pid: entry.m.id });
+          else c.push({ t: "acp", sid: sess.id, seq: entry.seq, at: entry.at, m: entry.m });
         }
       },
       info(sess) {
@@ -186,6 +194,7 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
       stats: statsSoon,
       calib: () => saveSoon(CALIB),
       opts,
+      cancelMs,
     };
   }
 
@@ -240,19 +249,6 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
     if (sessions.get(w.sess.id) === w.sess) {
       if (w.sess.live()) w.sess.close();
     } else w.sess.remove();
-  }
-
-  // 没有等登录的会话时: 起临时进程 initialize + authenticate 后退出 (凭据由 Agent 自己落盘)
-  async function authOnce(inst, methodId) {
-    const proc = new AcpProc({ cmd: inst.cmd, args: inst.args, env: inst.env, cwd: os.homedir(), onRecord: () => {} });
-    try {
-      const init = await proc.request(M.init, { protocolVersion: 1, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }, clientInfo: CLIENT_INFO }, INIT_TIMEOUT_MS);
-      if (!(init?.authMethods ?? []).some((m) => m?.id === methodId)) throw new Error(`没有这个登录方式: ${methodId}`);
-      await proc.request(M.auth, { methodId }, AUTH_TIMEOUT_MS);
-      return { authenticated: true };
-    } finally {
-      proc.kill();
-    }
   }
 
   async function authenticate(p) {
@@ -312,8 +308,8 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
       }
       if (s.live()) return publicInfo(s.info);
       try {
-        // 恢复沿用会话自己选过的模型与模式, 不退回实例缺省
-        await s.start(inst, { resume: true, model: s.info.model, mode: s.info.modes?.currentModeId });
+        // 恢复沿用会话自己选过的模型, 模式与其余配置 (推理强度等), 不退回实例缺省
+        await s.start(inst, { resume: true, model: s.info.model, mode: s.info.modes?.currentModeId, config: s.info.config });
       } catch (e) {
         if (e.code === AUTH_REQUIRED) waitAuth(inst.id, s, e);
         throw e;
@@ -325,11 +321,14 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
   function attach(conn, f) {
     const s = sess(f.sid);
     conn.subs.add(s.id);
-    let w = typeof f.since === "number" ? s.log.since(f.since) : null;
-    if (!w) w = s.log.window();
-    conn.push({ t: "window", sid: s.id, ...w });
-    for (const perm of s.perms.values()) conn.push({ t: "perm_req", sid: s.id, rid: perm.rid, card: perm.card });
+    // since 补帧太多 (或比日志还新, 日志换过): 改发最近窗口并带 reset, 客户端清空重建
+    const since = typeof f.since === "number" && f.since <= s.log.seq ? s.log.since(f.since) : null;
+    const w = since ?? s.log.window();
+    conn.push({ t: "window", sid: s.id, ...w, ...(typeof f.since === "number" && !since ? { reset: true } : {}) });
+    // 未决审批整份下发, 客户端整体替换 (断线期间答掉的卡片随之消失)
+    conn.push({ t: "perms", sid: s.id, cards: [...s.perms.values()].map((p) => ({ ...p.card, rid: p.rid })) });
     conn.push(s.stats.frame(s.id));
+    queueAttach(ctx, conn, s);
     // 有人在前台看着了, 已推出去的请求不必重推; 只在新请求时按 quiet 处理
   }
 

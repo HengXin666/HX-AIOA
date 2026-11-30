@@ -130,3 +130,118 @@ export function fsRead(cwd, p) {
   if (buf.includes(0)) return { text: "", truncated: false, binary: true, size };
   return { text: buf.toString(UTF8), truncated: size > FS_READ_MAX, size };
 }
+
+// hx usage/summary { period }: 本机 magpie 网关 (https://github.com/yetone/magpie) 的用量汇总, 只读 GET, 不碰它的配置 (#183)
+// 地址默认 127.0.0.1:3425, 可用 AIOA_MAGPIE_URL 改; 连不上返回 { source: null, err }, 页面据此提示
+const MAGPIE_URL = process.env.AIOA_MAGPIE_URL || "http://127.0.0.1:3425";
+const USAGE_PERIODS = new Set(["today", "week", "month", "all"]);
+const USAGE_TIMEOUT_MS = 8000;
+const USAGE_TOP = 20;
+const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+const tok = (r) => ({ calls: num(r.calls), errors: num(r.errors), input: num(r.input), output: num(r.output), cacheRead: num(r.cache_read), cacheWrite: num(r.cache_write), reasoning: num(r.reasoning), cost: num(r.cost) });
+const top = (list, pick) => (Array.isArray(list) ? list : []).map((r) => ({ ...pick(r), ...tok(r) })).sort((a, b) => b.input + b.output - (a.input + a.output)).slice(0, USAGE_TOP);
+
+export async function usageSummary(p = {}) {
+  const period = USAGE_PERIODS.has(p.period) ? p.period : "today";
+  const get = async (p) => {
+    const res = await fetch(`${MAGPIE_URL}${p}`, { signal: AbortSignal.timeout(USAGE_TIMEOUT_MS) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  };
+  let d;
+  let q;
+  try {
+    [d, q] = await Promise.all([get(`/v1/magpie/usage?period=${period}`), get("/v1/magpie/quotas").catch(() => null)]);
+  } catch (e) {
+    return { source: null, period, err: `连不上 magpie (${MAGPIE_URL}): ${e.message}` };
+  }
+  return {
+    source: "magpie",
+    period,
+    since: typeof d.since === "string" ? d.since : undefined,
+    ...tok(d),
+    ttftMs: num(d.timed) ? num(d.ttft_ms) / num(d.timed) : undefined,
+    bucket: d.bucket,
+    series: (Array.isArray(d.series) ? d.series : []).map((r) => ({ label: String(r.label ?? ""), ...tok(r) })),
+    agents: top(d.agents, (r) => ({ id: String(r.id ?? "") })),
+    models: top(d.models, (r) => ({ id: String(r.id ?? ""), provider: r.provider, model: r.model })),
+    sessions: num(d.sessionCount),
+    retried: num(d.retried),
+    canceled: num(d.canceled),
+    // 生成速度: magpie 记下的解码 token / 解码毫秒
+    decodeTps: num(d.decode_ms) ? (num(d.decode_out) / num(d.decode_ms)) * 1000 : undefined,
+    // 上行字节: 总数与其中 system prompt, 工具定义, 图片各占多少
+    upload: { total: num(d.up_bytes), system: num(d.up_system), tools: num(d.up_tools), images: num(d.up_images), down: num(d.down_bytes) },
+    accounts: top(d.accounts, (r) => ({ id: String(r.id ?? ""), provider: r.provider })),
+    providerKeys: top(d.providerKeys, (r) => ({ id: String(r.id ?? ""), provider: r.provider })),
+    recent: (Array.isArray(d.sessions) ? d.sessions : []).slice(0, USAGE_TOP).map((r) => ({ id: String(r.id ?? ""), agent: typeof r.agent === "string" ? r.agent : undefined, last: typeof r.last === "string" ? r.last : typeof r.time === "string" ? r.time : undefined, ...tok(r) })),
+    // 各订阅 / key 的余量 (magpie /v1/magpie/quotas), 页面顶上一排卡片
+    quotas: (Array.isArray(q?.data) ? q.data : []).map((a) => ({
+      provider: String(a.provider ?? ""),
+      name: String(a.name ?? a.provider ?? ""),
+      plan: typeof a.plan === "string" ? a.plan : undefined,
+      user: typeof a.user === "string" ? a.user : undefined,
+      windows: (Array.isArray(a.windows) ? a.windows : []).map((w) => ({ name: String(w.name ?? ""), display: typeof w.display === "string" ? w.display : undefined, used: num(w.used), resetsAt: typeof w.resetsAt === "string" ? w.resetsAt : undefined })),
+    })),
+  };
+}
+
+// hx agent/subthread { sid, callId }: Claude Code 子智能体内部做了什么 (#179). ACP 适配器只转交回结果, 不转子智能体的步骤;
+// Claude Code 自己把子智能体记在 ~/.claude/projects/<cwd 转写>/<会话 id>/subagents/agent-*.jsonl, .meta.json 的 toolUseId 就是派它的调用。只读
+const SUB_TEXT_MAX = 20000;
+const clip = (s) => (typeof s === "string" && s.length > SUB_TEXT_MAX ? `${s.slice(0, SUB_TEXT_MAX)}\n…` : s);
+const textOf = (c) => (typeof c === "string" ? c : Array.isArray(c) ? c.map((b) => (b?.type === "text" ? b.text : "")).join("\n") : "");
+
+export function subThread(info, callId) {
+  const proj = path.join(os.homedir(), ".claude", "projects", String(info.cwd ?? "").replace(/[^a-zA-Z0-9]/g, "-"), String(info.acpSid ?? ""), "subagents");
+  let files = [];
+  try {
+    files = fs.readdirSync(proj).filter((f) => f.endsWith(".meta.json"));
+  } catch {
+    return { found: false };
+  }
+  for (const f of files) {
+    let meta;
+    try {
+      meta = JSON.parse(fs.readFileSync(path.join(proj, f), "utf8"));
+    } catch {
+      continue;
+    }
+    if (meta.toolUseId !== callId) continue;
+    const parts = [];
+    const tools = new Map();
+    let task;
+    const lines = fs.readFileSync(path.join(proj, f.replace(/\.meta\.json$/, ".jsonl")), "utf8").split("\n");
+    for (const line of lines) {
+      let e;
+      try {
+        e = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      const at = Date.parse(e.timestamp ?? "") || undefined;
+      const c = e.message?.content;
+      if (e.type === "user" && typeof c === "string") {
+        if (!task && !c.startsWith("<")) task = c;
+        continue;
+      }
+      if (!Array.isArray(c)) continue;
+      for (const b of c) {
+        if (e.type === "assistant" && b.type === "text" && b.text?.trim()) parts.push({ type: "text", id: `${e.uuid}:t${parts.length}`, text: clip(b.text) });
+        else if (e.type === "assistant" && b.type === "thinking" && b.thinking?.trim()) parts.push({ type: "reasoning", id: `${e.uuid}:r${parts.length}`, text: clip(b.thinking), startedAt: at });
+        else if (e.type === "assistant" && b.type === "tool_use") {
+          const call = { id: b.id, name: b.name, args: b.input ?? {}, status: "running", startedAt: at };
+          tools.set(b.id, call);
+          parts.push({ type: "tool", id: `sub:${b.id}`, call });
+        } else if (e.type === "user" && b.type === "tool_result" && tools.has(b.tool_use_id)) {
+          const call = tools.get(b.tool_use_id);
+          call.status = b.is_error ? "error" : "success";
+          call.output = clip(textOf(b.content));
+          call.endedAt = at;
+        }
+      }
+    }
+    return { found: true, agentType: meta.agentType, description: meta.description, model: meta.model, finished: meta.finished === true, task: clip(task), parts };
+  }
+  return { found: false };
+}

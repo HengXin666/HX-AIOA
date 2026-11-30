@@ -1,10 +1,10 @@
 # 云 Agent 网关接口
 
-内置插件 `hengxin666.cloud-agent` (L2a, 按 #176 的 `defineServerPlugin` 接入): 代码在本仓库 `server/src/cloud-agent/` (入口 `plugin.ts`), 协议在 `protocol/src/v1/plugin-cloud-agent.ts`, 清单在主人的私有源。`scope` 是 `owner`: 主人启用后才有, 否则整组 404 (宿主门控); 只有主人能调 (Agent 的 key 返回 403)。
+内置插件 `hengxin666.cloud-agent` (L2a, 按 #176 的 `defineServerPlugin` 接入): 代码在本仓库 `server/src/cloud-agent/` (入口 `plugin.ts`), 协议在 `protocol/src/v1/plugin-cloud-agent.ts`, 清单在主人的私有源。#200 起按账号独享: 每个账号 (主人与子号) 自己启用, 自己的接入只有自己看得到, 调用者账号没启用时整组 404 (宿主门控); 只有账号本人能调 (Agent 的 key 返回 403)。接入表带账号列 `u` (#200 前的接入归主人); 回调按接入 id 找到所属账号, 那个账号没启用时 404。
 
-每条接入存远端云 Agent 服务的访问令牌, 在服务端用 `TOKEN_SECRET` (没有时用 `AUTH_TOKEN`) 派生的密钥 AES-GCM 加密落库 (表 `p_hengxin666_cloud_agent_gateway`, 由 `ctx.table("gateway")` 命名), 任何接口都不返回它。服务端带它转发到远端的 `<base>/api/v1/*`, 出网只走宿主给的 `ctx.fetch`; 网关地址由主人配置, 所以代码随部署声明 `net:*`。地址必须是 https, 本机调试可用 `http://localhost` / `http://127.0.0.1`; 可以带路径前缀, 不能带账号, 参数或锚点。
+每条接入存远端云 Agent 服务的访问令牌, 在服务端用 `TOKEN_SECRET` (没有时用 `AUTH_TOKEN`) 派生的密钥 AES-GCM 加密落库 (表 `p_hengxin666_cloud_agent_gateway`, 由 `ctx.table("gateway")` 命名), 任何接口都不返回它。服务端带它转发到远端的 `<base>/api/v1/*`, 出网只走宿主给的 `ctx.fetch`; 网关地址由主人配置, 所以代码随部署声明 `net:*`。地址必须是 https, 本机调试可用 `http://localhost` / `http://127.0.0.1`; 可以带路径前缀, 不能带账号, 参数或锚点。后台提醒另有 `cloud_agent_sent` 与 `cloud_agent_delivery` 两张表 (同样由 `ctx.table` 命名)。
 
-插件不在 Hub 里挂长连接, 也不长等: 每个接口最多打一到两次远端 (单次 20 秒超时, 探测 5 秒), 发送只等远端受理, 回复由调用方轮询, 或交给服务端的实时提醒 (见下)。
+插件不在 Hub 里挂长连接, 也不长等: 每个接口最多打一到两次远端 (单次 20 秒超时, 探测 5 秒), 发送只等远端受理, 回复由调用方轮询; 打开后台提醒后由远端在回复落定时回调, 服务端推一条到接入所属账号的通知群 (主人是插件群, 子号是只有它自己在的 "云 Agent" 群), 不再定时去问。
 
 ## 接入
 
@@ -72,16 +72,28 @@ Agent 是 `{id, name, groupId, accountId, sessionId?, sessionTitle?, status?, pi
 
 `html` 只在有工具调用, 状态或错误时出现, 是已经转义的内联样式卡片; 只有文本时客户端按 markdown 渲染 `text`。工具摘要只留前 200 字。
 
-## 实时提醒
+## 直连事件流 (页面开着)
 
-发送 (`POST .../messages`, 两种发法都算) 拿到 `messageId` 时默认登记 "盯回复", 返回里带 `watch` (登记 id); 加 `?watch=0` 不盯。服务端用插件闹钟 (`ctx.timers`, 名字 `cloud-agent:watch`) 按 10 / 20 / 30 / 60 秒退避调一次 `reply`, 不挂长连接; 回完往插件群 `plugin-hengxin666.cloud-agent` 发一条带推送的消息 (App 关着也能收到), 超过 30 分钟或连续出错 5 次发一条静默提醒后放弃。同时最多盯 20 条, 满了就不登记 (调用方自己轮询)。
+实时不经 Hub: 客户端页面开着时直接连远端 VPS 的事件流 `<base>/api/v1/events` (SSE, `Authorization: Bearer <令牌>`), 只把逐字 (`message_delta`) 与落定 (`message`) 当信号: 逐字拼进临时气泡, 落定后经插件接口重取 (归一过的) 消息。连续失败 3 次 (远端没开跨域, 令牌失效, 网络) 才退回按 3 秒经插件取 `reply`。离开页面即断开, 后台不挂连接。
 
 | 方法 路径 | 说明 |
 | --- | --- |
-| `GET /api/v1/cloud-agent/watches` | `{watches: CloudAgentWatch[]}`, 按下次检查时间排序 |
-| `DELETE /api/v1/cloud-agent/watches/{watchId}` | 取消盯这条 |
+| `GET /api/v1/cloud-agent/gateways/{id}/direct` | `{base, events, token}`; 只给接入所属账号本人, 客户端只放内存 |
 
-每次检查是一次 DO 闹钟唤醒加一次出网; 一条回复通常 3 到 6 次检查。写库只在登记, 退避, 结束时各一行。
+Web 直连要远端对 AIOA 的域名放行跨域 (`Access-Control-Allow-Origin` 与 `Authorization` 头); 没放行时 Web 退回轮询, 安卓不受影响。
+
+## 后台提醒 (Webhook)
+
+离开页面后的提醒是每条接入的开关 (两端输入框旁 "后台提醒", 状态存服务端), 默认关。打开时服务端向远端 `POST <base>/api/v1/webhooks` 注册 `{url: "https://<AIOA 服务地址>/api/v1/cloud-agent/hook/{接入 id}", events: ["message.completed"]}`, 保存返回的 webhook id 与 secret (secret 用 `TOKEN_SECRET` / `AUTH_TOKEN` 派生的密钥 AES-GCM 加密落库); 关闭时 `DELETE <base>/api/v1/webhooks/{id}`。远端已有的同 url 回调优先复用, 本地没有 secret 时用 `PATCH rotateSecret: true` 取新的。
+
+| 方法 路径 | 说明 |
+| --- | --- |
+| `POST /api/v1/cloud-agent/gateways/{id}/notify` | `{enabled: boolean}` 开 / 关后台提醒, 返回 `{enabled, id?, lastDeliveryAt?, lastStatus?}` |
+| `POST /api/v1/cloud-agent/hook/{id}` | 公开回调, 不需要 bearer; 校验 `X-Webhook-Id`, `X-Webhook-Timestamp` (与当前时间差不超过 300 秒) 与 `X-Webhook-Signature`, 按 `X-Webhook-Delivery` 去重 |
+
+回调签名是 `HMAC-SHA256(secret, timestamp + "." + 原始请求体)` 的 `sha256=<hex>`, 轮换 24 小时内允许逗号分隔多个值。只处理 `type=message.completed`: 用 `replyTo` 对上发送时登记的 `messageId`, 再用 `messages(id, botId, {accountId, projectId})` 取回复; 取不到退回 `preview`。结果 (包括 `status=error` / `interrupted`) 往插件群 `plugin-hengxin666.cloud-agent` 发一条带推送的消息, 群不存在时自动建。
+
+发送接口在 notify 打开时把 `messageId` 记进 `cloud_agent_sent`; `?watch=1` 是旧客户端的兼容写法, 没开提醒时先自动打开再登记, 不再创建插件闹钟。旧 `GET /api/v1/cloud-agent/watches` 仍保留, 返回空数组; `DELETE .../watches/{watchId}` 也兼容返回。云端回调按 `X-Webhook-Delivery` 落在 `cloud_agent_delivery`, 处理成功后标 `done`, 重复投递直接 200 不重复推送。
 
 ## 额度
 
@@ -102,8 +114,8 @@ Agent 是 `{id, name, groupId, accountId, sessionId?, sessionTitle?, status?, pi
 ```
 
   清单的 `engines` 与 `builtWith` 按能力表 `client-caps.ts` 里 `cloud_agent` 登记的构建号写。
-- 页面: 接入切换, 额度条 (每个账号, used / limit / percent 与重置时间), 在盯的回复 (可取消), 分组 -> Agent (状态, 当前会话, 置顶); 点 Agent 进对话: 当前会话或账号下的项目会话, 消息按块渲染 (markdown, 工具卡, 状态, 错误), 发消息。
-- 实时: 不挂长连接。发送默认登记盯回复, 页面开着按 3 秒轮询 `reply` 直接显示, 离开页面由服务端闹钟盯着, 回完推到插件群; 远端没有可转发的推送接口, 而 Hub 里挂 WebSocket / SSE 会让 DO 常驻计费, 所以不做。
+- 页面: 接入切换, 额度条 (每个账号, used / limit / percent 与重置时间), 后台提醒状态, 分组 -> Agent (状态, 当前会话, 置顶); 点 Agent 进对话: 当前会话或账号下的项目会话, 消息按块渲染 (markdown, 工具卡, 状态, 错误), 发消息。
+- 实时: 页面开着时客户端直连远端事件流 (见上), 顶栏显示 "实时 / 连接中 / 轮询"; "后台提醒" 开关决定离开页面后要不要推到插件群。
 - 接入管理: 新增 (先验证), 改名, 删除, 健康检查; 令牌只提交不回显。
 - 与 hxoa 联动: hxoa 插件启用且有在线的接入时, 输入框旁有 "本机工作区", 选工作区后在 hxoa 新建连接令牌, 连接提示放进输入框, 主人看过再发给 Agent。
 - 代码: Web `client/web/src/ui/cloudagent/` 与 `client/web/src/core/cloud-agent.ts`, 安卓 `client/android/app/src/main/java/com/hengxin/aioa/ui/cloudagent/`。
@@ -114,4 +126,4 @@ Agent 是 `{id, name, groupId, accountId, sessionId?, sessionTitle?, status?, pi
 
 ## 用量
 
-没有定时任务, 不加常驻; 实时提醒只在有在盯的消息时排闹钟。每次调用对应一次 Worker / DO 请求与一到两次出网。轮询回复每 3 秒一次, 一轮对话约 10 到 20 次请求, 由调用方控制总量。写库只在增删改接入时发生。
+没有定时任务, 不加常驻; 实时走客户端直连, 不占 Hub。后台提醒只在开关切换时各打一次云端注册 / 注销, 回复完成由远端回调, 每次回调一次出网取消息与一次群推送。每次调用对应一次 Worker / DO 请求与一到两次出网。退回轮询时每 3 秒一次, 一轮对话约 10 到 20 次请求。写库只在增删改接入, 发送登记与回调去重时发生。

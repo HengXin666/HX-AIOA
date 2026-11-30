@@ -2,7 +2,6 @@ import { type PDataSyncFrame, type PluginChange, type PluginUpdateFrame } from "
 import { PROTO_V1 } from "../constants";
 import type { Core } from "../core";
 import { attOf, sendFrame } from "../sockets";
-import { privatePlugin } from "./private";
 import { syncWidgets } from "./widgets";
 
 /**
@@ -11,8 +10,8 @@ import { syncWidgets } from "./widgets";
  */
 export function pushPlugin(core: Core, id: string, change: PluginChange, opts: { uid?: string; version?: string; keyId?: string } = {}): void {
   const frame: PluginUpdateFrame = { t: "plugin_update", id, change, ...(opts.version ? { version: opts.version } : {}) };
-  // 私有插件的白名单变化只推给主人
-  toAccount(core, opts.uid ?? (privatePlugin(core, id) ? core.users.ownerId() : undefined), frame);
+  // 私有插件放行后也按账号独享 (#200), 白名单变化推给所有人
+  toAccount(core, opts.uid, frame);
   core.l2a.changed(id, opts.uid ?? core.users.ownerId(), change);
   // 组件空间跟主人的启用走; 子号的启用不影响
   if (!opts.uid || opts.uid === core.users.ownerId()) void syncWidgets(core, id).catch((e) => console.error(`插件 ${id} 组件同步失败:`, e));

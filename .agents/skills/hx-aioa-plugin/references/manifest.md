@@ -43,6 +43,7 @@ api 1 清单写了下面任一字段都报 `用 X 需要 "api": "2"`。
 | `permissions` | 见下 |
 | `budget` | `{ cron?, agentPoll?, requestsPerDay? }`, 见 `references/budget.md` |
 | `server` | `true` 表示带服务端代码 (L2a), 必须与 `L2A_PLUGINS` 一致 |
+| `tenancy` | 谁能用, 数据归谁 (#198, #200): 所有插件 (官方与私有) 一律按账号独享, 只能写 `{"audience": "all", "data": "own"}`: 每个账号 (主人与每个子号) 自己启用, 自己配置, 数据归自己; 写别的取值解析清单就报错; 服务端插件还要与 `L2A_TENANCY` 一致, 详见 `docs/api/plugins.md` |
 
 ## 贡献项通用校验
 
@@ -71,5 +72,6 @@ api 1 清单写了下面任一字段都报 `用 X 需要 "api": "2"`。
 - PR 作者不是维护者时, 改动的插件命名空间必须等于 PR 作者登录名。
 - `"server": true` 与 `L2A_PLUGINS` 双向一致。
 - `requires` 不成环; 每个插件只带上依赖的提供者也能单独装上; 全部放进白名单做 `checkPlugins` (冲突与预算)。
-- 设了 `BASE`: 插件目录改了必须升版本且不倒退; 新增或升版本的插件按严格规则查端声明 (必须写 `clients` 与每个端的 `engines.<端>`)。
+- 设了 `BASE`: 插件目录改了必须升版本且不倒退; 新增或升版本的插件按严格规则查端声明 (必须写 `clients` 与每个端的 `engines.<端>`) 与 `tenancy`。
+- 带 `--all` (官方源与主人私有源的 CI) 时每个插件都按严格规则查, 不管升没升版本。
 - 写了 `agent.skill` 的插件必须带 `skill/manifest.json`, 版本一致, `files` 与目录一一对应; skill 改了要升 `agent.skill`。

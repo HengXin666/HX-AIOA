@@ -1,9 +1,29 @@
 import {
+  PATH_CLOUD_AGENT_ACCOUNT,
+  PATH_CLOUD_AGENT_ACCOUNT_PROJECTS,
+  PATH_CLOUD_AGENT_ACCOUNT_PROXY,
+  PATH_CLOUD_AGENT_ACCOUNT_PROXY_ROTATE,
+  PATH_CLOUD_AGENT_ACCOUNT_PROJECT,
+  PATH_CLOUD_AGENT_ACCOUNT_WATCH,
+  PATH_CLOUD_AGENT_ACCOUNT_QUOTA,
+  PATH_CLOUD_AGENT_ACCOUNTS,
+  PATH_CLOUD_AGENT_GROUP,
+  PATH_CLOUD_AGENT_GROUPS,
+  PATH_CLOUD_AGENT_RUNS,
+  type CloudAccount,
+  type CloudAccountList,
+  type CloudAccountQuota,
+  type CloudAgentGroup,
+  type CloudProxy,
+  type CloudProxyRotated,
+  type CloudRun,
   PATH_CLOUD_AGENT_AGENT,
+  PATH_CLOUD_AGENT_DIRECT,
   PATH_CLOUD_AGENT_GATEWAY,
   PATH_CLOUD_AGENT_GATEWAYS,
   PATH_CLOUD_AGENT_HEALTH,
   PATH_CLOUD_AGENT_MESSAGES,
+  PATH_CLOUD_AGENT_NOTIFY,
   PATH_CLOUD_AGENT_PROJECT_MESSAGES,
   PATH_CLOUD_AGENT_PROJECTS,
   PATH_CLOUD_AGENT_QUOTA,
@@ -13,11 +33,13 @@ import {
   PATH_CLOUD_AGENT_WORKSPACE,
   type CloudAgent,
   type CloudAgentAgentPatch,
+  type CloudAgentDirect,
   type CloudAgentGateway,
   type CloudAgentGatewayInput,
+  type CloudAgentNotify,
   type CloudAgentProject,
   type CloudAgentReply,
-  type CloudAgentSentWatched,
+  type CloudAgentSent,
   type CloudAgentWatch,
   type CloudAgentWorkspace,
   type CloudMessage,
@@ -41,6 +63,10 @@ export const caGateways = async (health = false): Promise<CloudAgentGateway[]> =
 export const caAddGateway = (g: CloudAgentGatewayInput) => api<CloudAgentGateway>(PATH_CLOUD_AGENT_GATEWAYS, json("POST", g));
 export const caRenameGateway = (id: string, name: string) => api(fill(PATH_CLOUD_AGENT_GATEWAY, id), json("PATCH", { name }));
 export const caDropGateway = (id: string) => api(fill(PATH_CLOUD_AGENT_GATEWAY, id), json("DELETE"));
+// 后台提醒 (Webhook): 打开或关闭这条接入的云端回调
+export const caNotify = (id: string, enabled: boolean): Promise<CloudAgentNotify> => api<CloudAgentNotify>(fill(PATH_CLOUD_AGENT_NOTIFY, id), json("POST", { enabled }));
+// 直连远端事件流用的地址与令牌 (#187), 只放内存
+export const caDirect = (id: string) => api<CloudAgentDirect>(fill(PATH_CLOUD_AGENT_DIRECT, id));
 export const caHealth = (id: string) => api<{ ok: boolean; version?: string }>(fill(PATH_CLOUD_AGENT_HEALTH, id));
 export const caWorkspace = (id: string) => api<CloudAgentWorkspace>(fill(PATH_CLOUD_AGENT_WORKSPACE, id));
 export const caQuota = (id: string) => api<CloudQuotaReport>(fill(PATH_CLOUD_AGENT_QUOTA, id));
@@ -57,15 +83,33 @@ export async function caMessages(t: CloudTarget, limit?: number): Promise<CloudM
   return (await api<{ messages: CloudMessage[] }>(path)).messages ?? [];
 }
 
-/** 发消息; 服务端默认登记盯回复 (回完推到插件群), 返回 messageId 供页面开着时轮询。 */
-export function caSend(t: CloudTarget, text: string): Promise<CloudAgentSentWatched> {
+/** 发消息; 回复由调用方拿 messageId 轮询 reply 接口。 */
+export function caSend(t: CloudTarget, text: string): Promise<CloudAgentSent> {
   if (t.accountId && t.projectId) {
-    return api<CloudAgentSentWatched>(fill(PATH_CLOUD_AGENT_PROJECT_MESSAGES, t.gateway, t.accountId, t.projectId), json("POST", { text }));
+    return api<CloudAgentSent>(fill(PATH_CLOUD_AGENT_PROJECT_MESSAGES, t.gateway, t.accountId, t.projectId), json("POST", { text }));
   }
-  return api<CloudAgentSentWatched>(fill(PATH_CLOUD_AGENT_MESSAGES, t.gateway, t.agentId), json("POST", { text }));
+  return api<CloudAgentSent>(fill(PATH_CLOUD_AGENT_MESSAGES, t.gateway, t.agentId), json("POST", { text }));
 }
 
 export const caReply = (t: CloudTarget, messageId: string) =>
   api<CloudAgentReply>(fill(PATH_CLOUD_AGENT_REPLY, t.gateway, t.agentId) + query({ messageId, accountId: t.accountId, projectId: t.projectId }));
 export const caWatches = async (): Promise<CloudAgentWatch[]> => (await api<{ watches: CloudAgentWatch[] }>(PATH_CLOUD_AGENT_WATCHES)).watches ?? [];
 export const caDropWatch = (watchId: string) => api(fill(PATH_CLOUD_AGENT_WATCH, watchId), json("DELETE"));
+
+// 按账号 (#187): 名称与分组写回云端; 账号只有查额度与换 IP 两种操作
+export type ChatTarget = { gateway: string; accountId: string; projectId: string };
+export const caAccounts = (id: string) => api<CloudAccountList>(fill(PATH_CLOUD_AGENT_ACCOUNTS, id));
+export const caPatchAccount = (id: string, accountId: string, p: CloudAgentAgentPatch) => api<CloudAccount>(fill(PATH_CLOUD_AGENT_ACCOUNT, id, accountId), json("PATCH", p));
+export const caAccountQuota = (id: string, accountId: string) => api<CloudAccountQuota>(fill(PATH_CLOUD_AGENT_ACCOUNT_QUOTA, id, accountId));
+export const caProxy = async (id: string, accountId: string): Promise<CloudProxy> => (await api<{ proxy: CloudProxy }>(fill(PATH_CLOUD_AGENT_ACCOUNT_PROXY, id, accountId))).proxy;
+export const caRotateProxy = (id: string, accountId: string) => api<CloudProxyRotated>(fill(PATH_CLOUD_AGENT_ACCOUNT_PROXY_ROTATE, id, accountId), json("POST", {}));
+export const caDeleteProject = (id: string, accountId: string, projectId: string) => api<{ deleted: true }>(fill(PATH_CLOUD_AGENT_ACCOUNT_PROJECT, id, accountId, projectId), { method: "DELETE" });
+export const caWatch = (id: string, accountId: string, projectId?: string) =>
+  api<{ watching: boolean; projectId?: string }>(fill(PATH_CLOUD_AGENT_ACCOUNT_WATCH, id, accountId), json("POST", projectId ? { projectId } : {}));
+export const caNewProject = (id: string, accountId: string, title?: string) => api<CloudAgentProject>(fill(PATH_CLOUD_AGENT_ACCOUNT_PROJECTS, id, accountId), json("POST", title ? { title } : {}));
+export const caRuns = async (id: string): Promise<CloudRun[]> => (await api<{ runs: CloudRun[] }>(fill(PATH_CLOUD_AGENT_RUNS, id))).runs ?? [];
+export const caAddGroup = (id: string, name: string) => api<CloudAgentGroup>(fill(PATH_CLOUD_AGENT_GROUPS, id), json("POST", { name }));
+export const caRenameGroup = (id: string, groupId: string, name: string) => api(fill(PATH_CLOUD_AGENT_GROUP, id, groupId), json("PATCH", { name }));
+export const caDropGroup = (id: string, groupId: string) => api(fill(PATH_CLOUD_AGENT_GROUP, id, groupId), json("DELETE"));
+export const caChatMessages = (t: ChatTarget, limit?: number) => caMessages({ gateway: t.gateway, agentId: "", accountId: t.accountId, projectId: t.projectId }, limit);
+export const caChatSend = (t: ChatTarget, text: string) => caSend({ gateway: t.gateway, agentId: "", accountId: t.accountId, projectId: t.projectId }, text);

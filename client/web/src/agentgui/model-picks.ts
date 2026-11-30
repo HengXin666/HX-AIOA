@@ -76,7 +76,8 @@ export function pickerSections(clients: readonly AgentClientOption[], o: { tab: 
   if (!c) return [];
   const mine = (k: string) => parsePickKey(k)?.client === c.id;
   const pinned = live([...o.favs.filter(mine), ...o.recents.filter((k) => mine(k) && !favSet.has(k))]);
-  return [...(pinned.length ? [{ id: `pin:${c.id}`, title: "收藏与最近", client: c, rows: pinned }] : []), { id: `all:${c.id}`, title: `${c.name} · ${c.models.length} 个模型`, client: c, rows: c.models.map((m) => row(c, m)) }];
+  // 没有模型 (读不到) 时不出空分组, 让选择器显示原因
+  return [...(pinned.length ? [{ id: `pin:${c.id}`, title: "收藏与最近", client: c, rows: pinned }] : []), ...(c.models.length ? [{ id: `all:${c.id}`, title: `${c.name} · ${c.models.length} 个模型`, client: c, rows: c.models.map((m) => row(c, m)) }] : [])];
 }
 
 /** 左栏顺序: 收藏与最近 (有才出现), 再按 Agent 原顺序; ←/→ 在其中轮换 */

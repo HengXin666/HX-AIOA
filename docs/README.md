@@ -12,7 +12,7 @@
 | [connectors.md](api/connectors.md) | 各来源适配器的字段映射, 去重与分组 |
 | [spaces.md](api/spaces.md) | 工作台布局与组件 |
 | [github.md](api/github.md) | GitHub 页面接口 |
-| [cloud-agent.md](api/cloud-agent.md) | 云 Agent 网关插件: 接入与令牌加密, 工作区与分组, 发送后按 messageId 轮询回复, 额度归一 |
+| [cloud-agent.md](api/cloud-agent.md) | 云 Agent 网关插件: 接入与令牌加密, 工作区与分组, 后台提醒 Webhook, 额度归一 |
 | [plugins.md](api/plugins.md) | 插件市场与安装, 白名单, 账号启用与依赖检查, 单选改选, 插件设置, 开发模式, 服务端插件 (L2a, `defineServerPlugin`), 扩展点契约与事件, 握手三档, 插件数据 pdata, 待办插件 |
 | [rules.md](api/rules.md) | 规则引擎: 匹配顺序, 动作, 降噪 |
 
@@ -20,6 +20,7 @@
 
 | 文档 | 内容 |
 |---|---|
+| [cloud-agent-webhook.md](features/cloud-agent-webhook.md) | 回复完成回调 (Webhook), 直连事件流的跨域, 续传与心跳; 含 AIOA 侧实现说明 |
 | [mail.md](features/mail.md) | 邮件聚合: CF 邮件路由 / HX-Email / 通用推送, 分类, 搜索, 正文存储 |
 | [translate.md](features/translate.md) | 翻译: 微软 F0, 分段, 缓存, 每月自动停止 |
 | [gh.md](features/gh.md) | GitHub 授权插件: 服务端保管令牌, 仓库范围, Agent 代办 issue, 待办与 issue 同步, 外部接入 (MCP) |

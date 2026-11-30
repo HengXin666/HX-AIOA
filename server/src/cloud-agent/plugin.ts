@@ -1,25 +1,45 @@
 import { CLOUD_AGENT_PLUGIN } from "@hx-aioa/protocol";
+import type { Env } from "../env";
 import { defineServerPlugin } from "../plugins/sdk/types";
 import { cloudAgentRoutes } from "./api";
 import { CloudAgentService } from "./service";
-import { TIMER_WATCH, WatchStore, fire } from "./watch";
+
+type Tables = { gateway: string; sent: string; delivery: string };
+
+/** 每个账号一份 CloudAgentService (#200 起按账号独享), 第一次用到才建; 建第一份时把旧接入归到主人名下。 */
+export class CloudAgentHub {
+  private readonly accts = new Map<string, CloudAgentService>();
+
+  constructor(
+    private readonly env: Env,
+    private readonly sql: SqlStorage,
+    private readonly t: Tables,
+    private readonly net: typeof fetch,
+    private readonly owner: string,
+  ) {}
+
+  of(uid: string): CloudAgentService {
+    let s = this.accts.get(uid);
+    if (!s) this.accts.set(uid, (s = new CloudAgentService(this.env, this.sql, this.t.gateway, this.net, this.t.sent, this.t.delivery, uid, this.owner)));
+    return s;
+  }
+
+  /** 这条接入归哪个账号 (回调不带账号, 按接入 id 找); 没有返回 null。 */
+  ownerOf(gateway: string): string | null {
+    this.of(this.owner);
+    return this.sql.exec<{ u: string }>(`SELECT u FROM ${this.t.gateway} WHERE id = ?`, gateway).toArray()[0]?.u ?? null;
+  }
+}
 
 /**
- * 云 Agent 网关: 访问令牌只存服务端, 主人经这里管理接入, 分组, 对话与额度。
- * 清单在私有源, 不随部署打包; 网关地址由主人配置, 随代码声明 net:* (出网仍只走 ctx.fetch)。
- * 不挂长连接, 不长等: 发送只等受理, 回复由调用方按 messageId 轮询, 或登记给服务端用闹钟盯着 (实时提醒)。
+ * 云 Agent 网关: 访问令牌只存服务端, 每个账号经这里管理自己的接入, 分组, 对话与额度 (#200 起按账号独享)。
+ * 清单在私有源, 不随部署打包; 网关地址由账号自己配置, 随代码声明 net:* (出网仍只走 ctx.fetch)。
+ * 不挂长连接, 不长等: 发送只等受理, 回复由云端在落定后回调, 不再排插件闹钟。
  */
 export const cloudAgentPlugin = defineServerPlugin({
   id: CLOUD_AGENT_PLUGIN,
-  scope: "owner",
   manifest: { permissions: ["net:*"] },
-  create: (ctx) => {
-    const svc = new CloudAgentService(ctx.env, ctx.sql, ctx.table("gateway"), ctx.fetch);
-    svc.watches = new WatchStore(ctx.sql, ctx.table("watch"));
-    return svc;
-  },
+  create: (ctx) => new CloudAgentHub(ctx.env, ctx.sql, { gateway: ctx.table("gateway"), sent: ctx.table("sent"), delivery: ctx.table("delivery") }, ctx.fetch, ctx.core().users.ownerId()),
   routes: (ctx) => cloudAgentRoutes(ctx),
-  // 实时提醒: 发出去的消息由插件闹钟按退避盯着, 回完往插件群发一条 (不挂长连接)
-  timer: { names: [TIMER_WATCH], fire: (svc, _name, ctx) => fire(svc, svc.watches!, ctx) },
-  purge: (svc) => svc.purge() + (svc.watches?.purge() ?? 0),
+  purge: (hub, uid) => hub.of(uid).purge(),
 });

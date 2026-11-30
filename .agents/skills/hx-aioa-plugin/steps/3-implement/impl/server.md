@@ -5,7 +5,7 @@
 ## 顺序
 
 1. 建目录 `server/src/<名字>/`, 写服务类: 表名一律 `ctx.table(...)`, 出网只用 `ctx.fetch` (或经 `fetcher()` 换上的受约束 fetch), 建表放进 `create`。
-2. 写 `plugin.ts`: `defineServerPlugin({ id, scope, manifest, create, routes, cron, hooks, provides, listens, pipes, transports, changed, purge })`, 只填用到的字段。
+2. 写 `plugin.ts`: `defineServerPlugin({ id, manifest, create, routes, cron, hooks, provides, listens, pipes, transports, changed, purge })`, 只填用到的字段。
 3. `protocol/src/v1/`: 定义 id 常量, 加进 `plugin-l2a.ts` 的 `L2A_PLUGINS`; 有新接口路径就在协议里加 `PATH_*` 常量与类型。
 4. `server/src/plugins/registry.ts` 加一行。内核其它文件不改。
 5. 清单 `"server": true`, 声明全部服务, 事件, pipeline / 通道贡献, `net:` 主机; 清单打包进部署 (`manifest` 字段)。
@@ -14,6 +14,6 @@
 
 ## 注意
 
-- `scope: "owner"` 的插件子号启用无效, 数据归部署; 选 `account` 时每个账号各存各的, 表里要带账号列。
+- 所有插件按账号独享 (#200): 每个账号自己启用, 自己配置, 各存各的, 表里要带账号列 (或按账号分表); 清单写 `tenancy: {"audience": "all", "data": "own"}`。做法见 `references/server-sdk.md` 的 "按账号存数据"。
 - 处理函数抛错不会弄崩宿主, 但同步代码里的死循环会卡住整个 Hub; 外部请求要有超时。
 - 门控交给宿主, 不要在 handler 里再包一层启用判断; 兼容旧接口确实要自己判时才用 `gate: "none"`。

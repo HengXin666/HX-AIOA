@@ -1,0 +1,44 @@
+# Web 端 (client/web) Agent 规范
+
+先读根目录 `AGENTS.md`; 本文件只写 Web 端特有的约定, 与代码对不上时以代码为准并当场改本文件。
+
+## 范围
+
+- 只做电脑宽度。手机宽度由 `src/ui/AppGate.tsx` 拦成安卓下载页, 不写手机布局, 不截手机图。
+- 界面只用 HX-UI 2 (`@hx/ui`), 缺组件去 HX-UI 提 PR, 不手写替代品。
+- 所有界面文字是中文。Agent 或第三方原样公布的英文名 (权限模式, 配置项名) 先查常量里的中文表 (如 `src/agentgui/constants.ts` 的 `MODE_ZH`), 查不到才显示原名。
+
+## Agent GUI (`src/agentgui` 数据层, `src/ui/agent/gui` 界面)
+
+- 对标 t3code (`docs/design/agent-gui-t3code*.md`), 逐项对等表在 `docs/design/agent-gui-t3code-features.md`, 改了功能同一个提交更新对应行。
+- 连接分四种, 状态都要让用户一眼看到 (顶栏 `ConnStatus`): 本机直连 (local), 局域网直连 (lan), 内网穿透直连 (tunnel), 都不通时经 Hub 中继 (只能审批)。
+- 模型与权限选项来自 Agent 公布的配置 (`agentgui/opts.ts` 按实例缓存与读取状态)。读取中或读不到时如实显示原因, 不拿 "默认模型" 冒充。
+- 探针脚本在 `tools/probe-agent*.mjs`, 改了要提醒用户重装探针 (`install.sh --agent`) 才生效。新增探针文件必须加进 `server/public/install.sh` 的 FILES (`server/test/install-files.test.ts` 会查)。
+- 运行中再发的消息进排队 (`agentgui/queue.ts`): 存在探针 (hx `queue/*`, 下行 `queue` 帧, #193), 这一轮结束由探针发下一条, 网页只增删改不自己发 (`useQueue` 第三项 probeSends); 旧探针退回按 主机/会话 存本机。插话: Agent 在 `initialize` 的 `_meta.steering.supported` 声明支持 (探针记为 `caps.steering`) 时走 ACP 扩展 `_session/steering`, 不打断这一轮; 不支持才 "打断后先发"。
+- 探针转发客户端消息时, `session/` 与 `_session/` 开头的方法都把 sessionId 换成真实的 ACP 会话。
+- Agent 没发 ACP `plan` 更新、只用待办类工具 (`rawInput.todos` / `rawInput.plan` 数组) 时, `toAgent.ts` 把它渲染成计划卡; 计划模式提交的方案 (`rawInput.plan` 是 markdown) 当正文显示。
+- 会话中途换模型 / 强度 / 权限模式要在时间线留一行 (`reduce.ts` 的 note); 轮结束后才记的这类行单独成一条系统消息, 不折进 "思考过程"。探针自己发的初始设置 (请求 id 以 `h` 开头) 不算切换。
+- 会话中途换 Agent 不开新会话 (对齐 t3code 的 provider 交接): 网页调 hx `session/switch`, 探针 (`tools/probe-agent-handoff.mjs`) 在同一会话、同一日志里起新 Agent, 先记 `_hx/handoff_start`, 成功记 `_hx/handoff`, 失败整套退回并记 `_hx/handoff_failed` (网页据此换回旧选项); 下一条消息前加一块 `_meta.hxHandoff` 的对话记录, 那条消息成功回包后才清。权限模式按同 id 或同中文名带过去。标记名常量在 `agentgui/constants.ts` 的 `HANDOFF` 与 `tools/probe-agent-const.mjs`, 两边同值。这块不显示, 不算用户原话 (去重, 标题都跳过它)。旧探针没有这个方法时才退回开新会话。
+- 会话内查找 (`ui/agent/gui/Find.tsx`, 会话页 `mod+f`) 只读 DOM: 在 `data-slot` 为 user-message / assistant-message 的块里找, 用 CSS Custom Highlight 标出, 不改消息 DOM; 不该被搜到的界面文字加 `data-find-ignore`。纯逻辑 (计数, 提示词历史, 标题) 在 `agentgui/find.ts`, 自测 `find.check.ts`。
+- 文件模糊搜索 (`FileFinder.tsx`, `mod+p`) 由探针 hx `fs/files` 给全部文件 (尊重 .gitignore), 排序在网页端 (`agentgui/search.ts`, 移植 t3code searchRanking); 全文搜索走 hx `fs/search` (rg, 没有退回 git grep, 有上限与超时), 结果在右栏 "搜索" 页, 点行在文件页定位 (`tools/probe-agent-search.mjs`, 自测 `tools/e2e-agent-search.mjs`)。
+- 每轮快照 (对齐 t3code checkpoint): 探针在 `beginTurn` 同步拍快照 (`tools/probe-agent-ckpt.mjs`, 只在 git 仓库; 临时 index 复制真 index 后 `add -A`, 不动用户暂存区), 引用 `refs/hx-aioa/ckpt/<sid>/<seq>`, seq 是这一轮用户消息的日志序号 (= 时间线用户消息 id `t<seq>-u`)。回退走 hx `ckpt/revert`, 运行中拒绝, 成功后日志记 `_hx/ckpt_revert` (时间线一行, 常量在 `agentgui/ckpt.ts`)。用户消息列表在 `Timeline.tsx` 自己按 HX-UI MessageList 的逻辑渲染, 以便给用户消息加操作。
+- 改动页 (`ChangesPane.tsx`, 数据 `agentgui/changes.ts`, 自测 `changes.check.ts`) 照 t3code DiffPanel 分范围: 分支改动 / 未提交走 hx `git/changes` (整份补丁, 网页端切文件建树), 最新一轮 / 某一轮只用时间线里工具调用带的 diff, 不调 git。建 PR 的预填与已有 PR 状态走 hx `git/prinfo`; 旧探针没有这两个方法时报错不崩, 建 PR 照旧可用。
+- 设置分子页 (`ui/agent/gui/Settings.tsx` 导航, 各页在 `ui/agent/gui/settings/`, 路由 `#/agent/gui/settings/<子页>`)。只存本机的偏好进 `agentgui/prefs.ts` (发送键, 工具显示, 字号, 改键 `keys`); 快捷键一律经 `keybindings.ts` 的生效表 (`activeRules` / `keyFor` / `matchCommand` 默认参数), 不直接读 `DEFAULT_KEYBINDINGS`, 否则改键不生效。
+- 时间线每轮只留一处 "已处理 n 秒 · n 次调用" / "已停止": 以 HX-UI 轮次头 (TurnHeader) 为准, 分组标题里重复的用时和轮次头下面重复的提示由 `Timeline.tsx` 的 `ONE_TURN_TITLE` 藏掉 (HX-UI 加开关后改属性)。贴底跟随补在 `ui/agent/gui/follow.ts` (发新消息回到底部, 滚动区变矮也贴底), HX-UI Conversation 自带 followEnd 后删掉。
+- 还在跑的一轮由 `agentgui/turn.ts` 的 `settle` 按连接与会话状态收尾: 断线 (`conn.lost`) 停掉 "工作中" 计时并显示断线说明, 发了停止还没收尾 (`info.stopping`) 显示 "正在停止"; 文案与结束原因常量在 `agentgui/timeline-const.ts`, 自测 `turn.check.ts`。会话累计费用按会话取最大值, 只增不减。
+- `?agmock` 的时间线场景 (中断与恢复失败, 审批被拒, HTTP 400, refusal) 在 `agentgui/dev-mock-timeline.ts`, 每个场景一个会话 (`t-int` / `t-deny` / `t-400` / `t-refuse`)。
+- 真机联调用 `tools/dev-agent-real.mjs` (数据放临时目录, 不动正在跑的探针) 加 web dev `?agmock&agpair=<配对地址>`。测试只用主人指定的免费模型, 工作目录用 `/tmp` 下的一次性仓库, 不碰有用的工作区。
+
+## 提交
+
+- 提交标题不超过 72 个字符 (commit-lint 检查, 推送后才报)。
+
+## 验证
+
+```bash
+npm run typecheck
+cd client/web && for f in src/agentgui/*.check.ts; do node --import tsx "$f"; done
+npm run build -w client/web
+```
+
+界面改动截电脑宽度暗色 (ink) 图自检, 记进本次 Aegis 工作区的 `90-evidence.md`。

@@ -28,7 +28,7 @@
 | DELETE | `/api/v1/plugin-sources/{id}` | 管理员 | 移除源与它的缓存; 已放行的插件不受影响 |
 | POST | `/api/v1/plugin-sources-refresh` | 管理员 | 各源强制重拉索引 (出错的源也立刻重试), 清掉介绍与提示词缓存 |
 
-私有源: GitHub 仓库公开读全是 404 时, 主人添加会再用部署的 GitHub 授权 (GitHub 授权插件里主人的令牌, 带 `Authorization` 读 raw) 试一遍, 读到了记为 `private: true`。只有主人能加 (令牌是主人的); 私有源的插件只出现在主人的列表与详情里, 子号启用返回 403; 白名单记 `private: true`, 源被删也照样只给主人; 私有源和私有插件只有主人能放行, 撤销, 移除; 白名单视图与推送对子号过滤掉私有插件; 带令牌的请求不跟随跳转。授权过期时用旧索引, 新内容拉不到; 已放行的照用快照, 启用与门控不受影响。主人的私有插件仓库: `HengXin666/aioa-private-plugins`。
+私有源: GitHub 仓库公开读全是 404 时, 主人添加会再用部署的 GitHub 授权 (GitHub 授权插件里主人的令牌, 带 `Authorization` 读 raw) 试一遍, 读到了记为 `private: true`。只有主人能加 (令牌是主人的); 私有源里还没放行的插件只出现在主人的列表与详情里; 主人放行后与官方插件一样按账号独享 (#200): 子号在列表里看得到, 详情给放行时存下的快照 (不用主人的令牌去拉), 自己启用, 自己配置, 数据归自己; 白名单记 `private: true`; 私有源和私有插件只有主人能放行, 撤销, 移除; 带令牌的请求不跟随跳转。授权过期时用旧索引, 新内容拉不到; 已放行的照用快照, 启用与门控不受影响。主人的私有插件仓库: `HengXin666/aioa-private-plugins`。
 
 私有源是主人自己的仓库, 可以提供官方命名空间 `hengxin666.*` 与这次部署里已有的服务端插件 (`L2A_PLUGINS`), 用来把官方插件搬成私有 (#124)。换源迁移: 白名单里记的是官方源, 官方索引已经没有 (官方源这次拉取没出错), 主人私有源有同 id 时, 主人打开市场列表, 看详情或放行时就地把白名单的 `source` 改成私有源并标 `private: true`; 快照, 版本, 主人的启用, 安装记录, 插件数据都不动, 不撤销不拆除, 新版本照常看详情后带 `digest` 放行。其他账号的启用随之停用, 数据保留。搬迁顺序: 先部署带这段逻辑的服务端, 再在私有仓库上架, 最后从官方 index 删除; 服务端插件的代码 (路由, 存储) 留在主仓。
 
@@ -75,8 +75,8 @@
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| PUT | `/api/v1/plugins/{id}/enabled` | 本账号启用 (必须已放行; 别人的开发插件当没放行)。数据属于整个部署的服务端插件 (GitHub 接入, GitHub 授权, hxoa 接入) 只看主人的启用, 子号启用返回 400; 清单 `requires` 里有服务在本账号上没有已启用且版本满足的提供者时返回 409 `plugin_needs_deps` (消息列出 `service:x@范围`) |
-| DELETE | `/api/v1/plugins/{id}/enabled` | 本账号停用; 本账号有已启用的插件依赖它提供的服务时返回 409 `plugin_needs_deps` 并列出依赖方, 带 `?force=1` 强制停用; `?purge=1` 同时清掉本账号在该插件下的全部数据 (pdata, 设置, 主人停用时还有部署级数据), 返回 `purged` 行数。主人停用时一并拆掉 Agent 与工作台 |
+| PUT | `/api/v1/plugins/{id}/enabled` | 本账号启用 (必须已放行; 别人的开发插件当没放行)。所有插件 (含服务端插件与私有源插件) 都按账号独享, 子号自己启用; 清单 `requires` 里有服务在本账号上没有已启用且版本满足的提供者时返回 409 `plugin_needs_deps` (消息列出 `service:x@范围`) |
+| DELETE | `/api/v1/plugins/{id}/enabled` | 本账号停用; 本账号有已启用的插件依赖它提供的服务时返回 409 `plugin_needs_deps` 并列出依赖方, 带 `?force=1` 强制停用; `?purge=1` 同时清掉本账号在该插件下的全部数据 (pdata, 设置, 服务端插件里这个账号的数据), 返回 `purged` 行数。主人停用时一并拆掉 Agent 与工作台 |
 | PUT | `/api/v1/plugin-choice/{point}` | 本账号在单选扩展点或服务 (`service:x`) 上改选 `{ "plugin": "a.b" }`, `null` 回到管理员默认 |
 
 主人的 `POST /api/v1/plugins/{id}/install` 等于 "启用 + 建群 + 发 Agent 密钥 + 下发工作台", 卸载等于反过来; 都只用白名单快照。子号只启用 (用扩展点与自己的数据), 群和 Agent 仍归主人。
@@ -85,9 +85,9 @@
 
 没有 Agent 的插件 (api 2 的清单可以不写 `agent`) 不能安装 (`install` 返回 400), 只启用。
 
-依赖检查 (#176): 不连带开关, 缺依赖或断依赖都报给用户自己处理。部署级 (`owner`) 提供者看主人的启用, 所以对子号也算。白名单层面的 `requires` 检查仍在放行时做 (`checkPlugins`)。
+依赖检查 (#176): 不连带开关, 缺依赖或断依赖都报给用户自己处理。都按这个账号自己的启用算 (#200 起没有部署级提供者)。白名单层面的 `requires` 检查仍在放行时做 (`checkPlugins`)。
 
-每次启用, 停用, 放行, 换版本, 撤销, 改设置: 推 `plugin_update` (改设置推 `updated`), 调服务端插件的 `changed`; 启用与停用 (含撤销) 再发内核事件 `core.plugin.enabled` / `core.plugin.disabled`; 部署级插件的设置只有一份, 记在主人名下, 只有主人能改; 主人的变化同步 `widgets` 落成的插件空间 (见下文扩展点一节)。
+每次启用, 停用, 放行, 换版本, 撤销, 改设置: 推 `plugin_update` (改设置推 `updated`), 调服务端插件的 `changed`; 启用与停用 (含撤销) 再发内核事件 `core.plugin.enabled` / `core.plugin.disabled`; 设置按账号独享, 每个账号改自己的; 主人的变化同步 `widgets` 落成的插件空间 (见下文扩展点一节)。
 
 ## 插件设置 (settings 扩展点)
 
@@ -112,15 +112,15 @@
 
 | 字段 | 说明 |
 | --- | --- |
-| `id`, `scope` | `owner`: 数据属于整个部署, 只看主人的启用, 子号启用返回 400; `account`: 按调用者自己的账号 |
+| `id` | 与清单 id 一致; #200 起所有服务端插件都按账号独享, 没有部署级 `scope` |
 | `manifest` | 随部署打包的清单; 出网权限取它与白名单快照的并集 |
 | `create(ctx)` | 服务实例, 第一次用到才建 (没启用的插件唤醒时零开销) |
-| `routes(ctx)` | 路由, 每条可写 `gate`: 不写跟 `scope`, `owner` / `account` / `none` (插件自己判, 只用于兼容旧接口); 没启用时宿主直接 404, 不进处理函数 |
-| `cron.halfHourly` / `cron.daily` | 挂在每 30 分钟与每天一次的 RPC 上, 只跑启用了的; 一个插件出错不影响别的 |
-| `hooks[adapter]` | webhook 入库前调用; `owns: true` 时插件没启用整个 adapter 404 且不入库 |
-| `provides` / `listens` / `pipes` / `transports` | 清单 `provides` 的服务实现, `listens` 的事件处理, pipeline 贡献的处理函数, `core.push.transport` 的实现; 只有清单声明了的才生效 |
+| `routes(ctx)` | 路由, 每条可写 `gate`: 不写 (或 `account`) 看调用者所属账号的启用 (key 归建它的账号), `none` 插件自己判 (只用于兼容旧接口); 没启用时宿主直接 404, 不进处理函数 |
+| `cron.halfHourly` / `cron.daily` | 挂在每 30 分钟与每天一次的 RPC 上, 有账号启用时才跑, 插件自己只处理启用了的账号 (`core.l2a.users(id)`); 一个插件出错不影响别的 |
+| `hooks[adapter]` | webhook 入库前调用; `owns: true` 时没有任何账号启用就整个 adapter 404 且不入库; 插件自己按账号分发 |
+| `provides` / `listens` / `pipes` / `transports` | 清单 `provides` 的服务实现 (`(svc, uid) => 实现`, 只碰用服务的账号的数据), `listens` 的事件处理, pipeline 贡献的处理函数, `core.push.transport` 的实现; 只有清单声明了的才生效 |
 | `changed` | 自己的白名单或启用变化后调用 (生命周期钩子, 不经事件总线) |
-| `purge` | 主人停用带 `?purge=1` 时清部署级数据 |
+| `purge` | 某个账号停用带 `?purge=1` 时清这个账号的数据 (`(svc, uid, ctx)`) |
 
 `PluginContext`: `id`, `env`, `sql`, `storage`, `core()`, `fetch` (按清单 `net:` 约束出网, 没声明的主机拒绝), `table(name)` (表名加前缀 `p_<id>_`), `settings(uid)` (本账号的设置, 已合并默认值, 每次查一次库)。门控只查内核内存, 主人 id 已缓存, 0 次查库。
 
@@ -128,16 +128,16 @@
 
 | 插件 | 门控 | 数据 |
 | --- | --- | --- |
-| `hengxin666.github` (GitHub 接入) | 主人没启用时: `/api/v1/github/*` 404 (云 Agent 的 key 也是), `POST /api/v1/hooks/github/...` 404 不入库, cron 不回填 | 现有 `gh_*` 表, 不进 pdata; 主人停用带 `?purge=1` 时清空 |
-| `hengxin666.hxoa` (hxoa 接入, 清单在主人私有源, #124) | 主人没启用时: `/api/v1/hxoa/*` 404 | `hxoa` 表 (接入与令牌); 主人停用带 `?purge=1` 时清空 |
-| `hengxin666.cloud-agent` (云 Agent 网关, 清单在主人私有源) | 主人没启用时: `/api/v1/cloud-agent/*` 404; 不挂长连接, 回复由调用方轮询, 见 `docs/api/cloud-agent.md` | `p_hengxin666_cloud_agent_gateway` 表 (接入与加密令牌); 主人停用带 `?purge=1` 时清空 |
+| `hengxin666.github` (GitHub 接入) | 调用者账号没启用时: 它的 `/api/v1/github/*` 404 (它建的 key 也是); 没有任何账号启用时 `POST /api/v1/hooks/github/...` 404 不入库; cron 只同步启用了且有令牌的账号 | 每个账号一套 `gh_*` 表与 KV 键 (主人沿用原名, 其余加账号后缀 `_<uid>`), 不进 pdata; 停用带 `?purge=1` 清这个账号的 |
+| `hengxin666.hxoa` (hxoa 接入, 清单在主人私有源, #124) | 调用者账号没启用时: `/api/v1/hxoa/*` 404; 只有账号本人能用, key 不行 | `hxoa_conn` 表按 `u` 列分账号 (#200 前的行归主人); 停用带 `?purge=1` 清这个账号的 |
+| `hengxin666.cloud-agent` (云 Agent 网关, 清单在主人私有源) | 调用者账号没启用时: `/api/v1/cloud-agent/*` 404; 只有账号本人能用; 回调按接入 id 找到所属账号; 不挂长连接, 见 `docs/api/cloud-agent.md` | `p_hengxin666_cloud_agent_gateway` 表按 `u` 列分账号 (#200 前的行归主人), 发送与回调记录跟着接入走; 子号的回复通知发到只有它自己在的 "云 Agent" 群; 停用带 `?purge=1` 清这个账号的 |
 | `hengxin666.todo` (待办) | 按调用者自己的账号 (个人归属), 见下文 | pdata |
-| `hengxin666.gh` (GitHub 授权, 旧 id `gh`) | 主人没启用时: `/api/v1/gh/*` 404, 待办 issue 同步不跑, 专属指令不带 issue 一节; 提供 `service:gh.issues`, 声明了它的插件 (待办) 的 Agent 默认可用 | `gh` 表 (加密令牌, 规则, Agent 开关, 操作记录); 主人停用带 `?purge=1` 时清空 |
+| `hengxin666.gh` (GitHub 授权, 旧 id `gh`) | 调用者账号没启用时: `/api/v1/gh/*` 404; 配置接口只给账号本人; issue 代办给账号本人与它的群 Agent (用这个账号的令牌与 Agent 开关); 提供 `service:gh.issues` (按用服务的账号给它自己的授权); 待办 issue 同步依次用授权了且启用了的账号查它看得到的群 | `gh_u` 表 (`u`, `k`, `v`): 每个账号的加密令牌, 规则, Agent 开关, 操作记录; #200 前的 `gh` 表第一次用到时整表归主人后删掉; 停用带 `?purge=1` 清这个账号的 |
 
 - 内置插件清单补 `"server": true` 后各升了一个补丁版本 (待办 2.1.1, GitHub 接入 1.0.1, GitHub 授权 2.0.1, hxoa 接入 1.0.1); 已迁移的部署快照还是旧版本, 管理员会看到 "可更新", 重新放行即可, 不放行也照常工作。
 - 升级迁移 (`server/src/plugins/builtins.ts`, 只针对插件化之前就有的待办, GitHub 接入, GitHub 授权; 新的服务端插件部署后要管理员放行): 第一次唤醒时若不在白名单, 用打包的清单放进白名单并为主人启用 (`by: "升级迁移"`), 只做一次, 之后撤销或停用都不会被改回。GitHub 授权只在升级前装过旧 base 插件 `gh` 时迁移, 并删掉旧安装记录。
 - cron 每 30 分钟一次 RPC (`Hub.halfHourly`, `server/src/cron.ts`) 做完 CF 额度检查, 再由宿主跑各启用插件的 `cron.halfHourly` (待办 issue 同步与 GitHub 授权到期检查归 `hengxin666.gh`, 回填归 `hengxin666.github`); 每天一次的跑 `cron.daily` (GitHub 热力图)。
-- GitHub 数据属于整个部署 (一个 `GITHUB_TOKEN`), 所以只看主人的启用状态; 子号启用它没有作用。
+- 所有插件按账号独享 (#200): GitHub 数据是每个账号自己的 (自己的令牌, 主人没绑定时用 `GITHUB_TOKEN` 兜底); 每个账号自己启用, 自己配置。
 
 ## 开发模式
 
@@ -210,9 +210,28 @@
 - `plugin-contrib`: 客户端渲染的扩展点只给 `level` 不是 `unsupported` 且单项 `clients` 含这个端的贡献, 每项带 `client`; 服务端执行的扩展点不过滤。
 - 工作台: 插件工作台 (`origin: plugin:<id>`) 在不支持的端上不下发 (`welcome` 后的 `space_update`, 之后的变化推送, `GET /api/v1/spaces`), 写了组件级 `clients` 的面板与组件按端裁掉; 数据 (`pdata`, 事件) 照常。
 
-### 校验入口 `checkManifest(raw, { strict, released })`
+### 校验入口 `checkManifest(raw, { strict, all, released })`
 
-市场 CI 与服务端拉市场源 (官方, 第三方, 主人私有源) 共用。依次: 清单格式 (`parseManifest`), `*` 不能有界面贡献, 每个声明的端在最低构建号上能力表都支持 (否则列出缺项)。`strict` (新增或升版本的插件) 时必须写 `clients` 与每个端的 `engines.<端>`, 否则只警告。`released` 查构建号是否发布过: 市场 CI 安卓用 `git ls-remote --tags origin 'android-*'`, Web 用 `gh run list --workflow deploy.yml --branch main --status success`; 查不到 (离线) 时退回能力表的 `known`: 超过它报错 (不能写未来版本), 否则警告。服务端拉源时不传 `released` (部署的能力表可能比客户端旧), 其余同一套, 不合格的清单 400, 不进市场。
+市场 CI 与服务端拉市场源 (官方, 第三方, 主人私有源) 共用。依次: 清单格式 (`parseManifest`), `*` 不能有界面贡献, 每个声明的端在最低构建号上能力表都支持 (否则列出缺项)。`strict` (新增或升版本的插件) 时必须写 `clients` 与每个端的 `engines.<端>`, 否则只警告。`released` 查构建号是否发布过: 市场 CI 安卓用 `git ls-remote --tags origin 'android-*'`, Web 用 `gh run list --workflow deploy.yml --branch main --status success`; 查不到 (离线) 时退回能力表的 `known`: 超过它报错 (不能写未来版本), 否则警告。服务端拉源时不传 `released` (部署的能力表可能比客户端旧), 其余同一套, 不合格的清单 400, 不进市场。 `all` (官方源与主人私有源的 CI, `npm run check:plugins` 带 `--all`) 时每个插件都按严格规则查, 不管升没升版本。
+
+## 使用范围与数据归属 (#198, #200)
+
+所有插件 (官方与主人私有源) 一律按账号独享: 每个账号 (主人与每个子号) 自己启用, 自己配置, 数据只归自己。没有仅主人可用的插件, 也没有子号只读的共用数据。插件清单 (api 2) 用 `tenancy` 写明这一点, 只能写:
+
+```json
+"tenancy": { "audience": "all", "data": "own" }
+```
+
+类型与校验在 `protocol/src/v1/plugin-tenancy.ts`; 写别的取值 (#198 的 `owner`, `shared`, `members`) 解析清单时就报错。
+
+校验与执行:
+
+- 市场 CI: 新增或升版本的插件必须写, 官方源与主人私有源 (`--all`) 每个插件都必须写。
+- 服务端插件: `protocol` 的 `L2A_TENANCY` 全部是 all / own, 清单必须与它一致 (CI 与放行都核对, 不一致放行返回 409)。
+- 运行时: 宿主按调用者所属账号门控 (主人与子号是自己, key 归建它的账号), 数据按账号分开存; 账号自己的配置接口只给账号本人 (主人或子号), 不给 key。
+- 详情页 (Web, 安卓) 显示 "适用范围: 每个账号独享 · 自己启用, 自己配置, 数据归自己"; `index.json` 条目也带 `tenancy`。
+
+服务端插件怎么按账号存数据: 新表带账号列 (`u`), 查询都带上它; 已有单份数据的插件升级时把旧行归到主人名下 (见上文 "现有服务端插件"); 请求方的账号用 `server/src/plugins/who.ts` 的 `dataAcctOf` (读写数据) 或 `personOf` (只给账号本人的配置接口) 取; 定时任务只处理 `core.l2a.users(id)` 里启用了的账号, 没配置的账号不读不写。
 
 ## 插件数据 pdata
 

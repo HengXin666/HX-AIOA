@@ -13,8 +13,7 @@
     "aioa": "^2"
   },
   "clients": [
-    "android",
-    "web"
+    "*"
   ],
   "icon": "tag",
   "tags": [
@@ -35,28 +34,44 @@
     "collections": [
       {
         "id": "watch",
-        "fields": { "title": "string", "kw": "string", "cat": "string", "min": "number", "max": "number", "must": "array", "not": "array", "target": "number", "on": "boolean", "created": "number" }
+        "fields": {
+          "title": "string",
+          "kw": "string",
+          "cat": "string",
+          "min": "number",
+          "max": "number",
+          "must": "array",
+          "not": "array",
+          "target": "number",
+          "on": "boolean",
+          "created": "number"
+        }
       },
       {
         "id": "snap",
-        "fields": { "state": "string", "at": "number", "best": "object", "offers": "array", "prev": "number", "low": "number", "lowAt": "number", "hist": "array", "err": "string" }
+        "fields": {
+          "state": "string",
+          "at": "number",
+          "best": "object",
+          "offers": "array",
+          "prev": "number",
+          "low": "number",
+          "lowAt": "number",
+          "hist": "array",
+          "err": "string"
+        }
       },
       {
         "id": "run",
-        "fields": { "state": "string", "i": "number", "n": "number", "cur": "string", "started": "number", "at": "number", "next": "number", "err": "string" }
-      }
-    ],
-    "widgets": [
-      {
-        "id": "hengxin666.mmb.board",
-        "title": "慢慢买",
-        "panel": {
-          "id": "board",
-          "title": "价格看板",
-          "icon": "tag",
-          "size": "full",
-          "refresh": { "mode": "push" },
-          "items": [{ "id": "watch", "type": "price_watch", "props": { "limit": 100 } }]
+        "fields": {
+          "state": "string",
+          "i": "number",
+          "n": "number",
+          "cur": "string",
+          "started": "number",
+          "at": "number",
+          "next": "number",
+          "err": "string"
         }
       }
     ]

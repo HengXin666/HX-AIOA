@@ -29,6 +29,9 @@ function agent(raw: Obj): CloudAgent {
     ...(str(raw.activeSessionId) ? { sessionId: str(raw.activeSessionId) } : {}),
     ...(str(raw.activeSessionTitle) ? { sessionTitle: str(raw.activeSessionTitle) } : {}),
     ...(raw.activityBusy === true ? { status: "busy" } : {}),
+    ...(str(raw.activityText) ? { activity: str(raw.activityText) } : {}),
+    ...(str(raw.avatarShape) ? { avatarShape: str(raw.avatarShape) } : {}),
+    ...(str(raw.avatarColor) ? { avatarColor: str(raw.avatarColor) } : {}),
     ...(typeof raw.pinned === "boolean" ? { pinned: raw.pinned } : {}),
     ...(num(raw.lastActivityAt) !== undefined ? { lastActivityAt: num(raw.lastActivityAt) } : {}),
   };

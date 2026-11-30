@@ -1,16 +1,17 @@
-import { ComposerSheet, EffortBadge, EffortTrack, EFFORT_LABEL, effortsOf, findModel, modelName, resolveModelSelection, type AgentClientOption, type AgentModelSelection, type ReasoningEffort } from "@hx/ui/agent";
+import { ComposerSheet, EffortBadge, EffortTrack, effortsOf, findModel, modelName, resolveModelSelection, type AgentClientOption, type AgentModelSelection, type ReasoningEffort } from "@hx/ui/agent";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@hx/ui/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@hx/ui/ui/tooltip";
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Star } from "lucide-react";
 import { forwardRef, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { formatKey, keyFor } from "../../../agentgui/keybindings";
+import { activeOf, currentModelOf } from "../../../agentgui/model-current";
 import { FAV_TAB, modelPicks, pickerSections, pickerTabs, pickKey, stepTab, useModelPicks, type PickRow } from "../../../agentgui/model-picks";
 
 // 待 HengXin666/HX-UI#78 并入 AgentModelPicker 后删掉本文件
 // 模型选择器 (照 t3code ProviderModelPicker + ModelPickerContent, 用 HX-UI 的 Popover / Command / ComposerSheet / EffortTrack 拼):
 //   触发器: [Agent 品牌图标] 模型名 [强度柱] ⌄  —— 一眼看出用的是哪个 Agent CLI
-//   宽屏弹层 (尺寸同 t3code: 列表宽 360, 高最多 346, 输入框在页面中间时向下开, 贴底时向上开): 左边一列 Agent, 中间搜索 + 分组模型, 当前模型能调强度时右边一列强度
+//   宽屏弹层 (尺寸同 t3code: 列表宽 360, 高最多 416 (底部是拖动的强度轨道), 输入框在页面中间时向下开, 贴底时向上开): 左边一列 Agent, 中间搜索 + 分组模型, 当前模型能调强度时底部是 HX-UI 的渐变拖动轨道 (EffortTrack, 档位越高越亮越快)
 //   手机: 底部弹层, 单列逐级进入 (Agent 列表 -> 它的模型), 搜索跨全部 Agent
 //   键盘: 打开即聚焦搜索, 打字过滤, ↑↓ 选, Enter 确认, ←/→ (搜索框为空时) 或 mod+shift+↑↓ 换 Agent
 type Props = {
@@ -23,6 +24,8 @@ type Props = {
   onOpenChange?: (open: boolean) => void;
   /** 每次打开时 (预读其余 Agent 的模型) */
   onOpen?: () => void;
+  /** 某个 Agent 读不到模型时的 "重试" */
+  onRetry?: (client: string) => void;
   /** 输入框贴在底部 (会话页): 向上开; 否则 (新会话页输入框在中间) 按空间自动, 默认向下 */
   docked?: boolean;
   disabled?: boolean;
@@ -46,7 +49,7 @@ export function ModelPicker(p: Props) {
   }, [open]);
   const { client, model } = findModel(p.clients, p.value.client, p.value.model);
   const trigger = (
-    <ModelChip client={client} name={model ? modelName(model) : p.value.model} effort={p.value.effort} disabled={p.disabled} className={p.className} onClick={p.sheet ? () => setOpen(true) : undefined} />
+    <ModelChip client={client} name={model ? modelName(model) : client?.unavailable ? "读不到模型" : p.value.model} effort={p.value.effort} disabled={p.disabled} className={p.className} onClick={p.sheet ? () => setOpen(true) : undefined} />
   );
   const body = <PickerBody {...p} sheet={Boolean(p.sheet)} onDone={() => setOpen(false)} />;
   if (p.sheet)
@@ -78,39 +81,50 @@ const ModelChip = forwardRef<HTMLButtonElement, ChipProps & React.ComponentProps
         {client?.icon}
       </span>
       <span className="min-w-0 max-w-44 truncate text-foreground">{name}</span>
-      {effort && <EffortBadge effort={effort} className="shrink-0" />}
+      {effort && <EffortBadge effort={effort} glyph={false} className="shrink-0" />}
       <ChevronDown className="size-3.5 opacity-70" />
     </button>
   );
 });
 
-function PickerBody({ host, clients, value, onValueChange, sheet, onDone }: Props & { sheet: boolean; onDone: () => void }) {
+function PickerBody({ host, clients, value, onValueChange, sheet, onDone, onRetry }: Props & { sheet: boolean; onDone: () => void }) {
   const picks = useModelPicks(host);
   const hasPinned = picks.favs.length + picks.recents.length > 0;
   const tabs = useMemo(() => pickerTabs(clients, hasPinned), [clients, hasPinned]);
-  const [tab, setTab] = useState<string>(() => (hasPinned ? FAV_TAB : value.client));
+  // 打开时停在当前 Agent (在它里面换模型最常见); 收藏与最近在左栏第一格, 一键可达
+  const [tab, setTab] = useState<string>(() => (clients.some((c) => c.id === value.client) ? value.client : hasPinned ? FAV_TAB : (clients[0]?.id ?? FAV_TAB)));
   // 手机: null = 第一层 (收藏与最近 + Agent 列表)
-  const [drill, setDrill] = useState<string | null>(null);
+  const [drill, setDrill] = useState<string | null>(() => (sheet && clients.some((c) => c.id === value.client) ? value.client : null));
   const [query, setQuery] = useState("");
-  const curKey = pickKey(value.client, value.model);
-  const [active, setActive] = useState("");
+  const root = useRef<HTMLDivElement>(null);
+  // 当前模型打勾: id 对不上时 (如带 [1m] 这类后缀) 按 currentModelOf 宽松匹配
+  const curKey = pickKey(value.client, currentModelOf(clients.find((c) => c.id === value.client)?.models ?? [], value.model));
   const listTab = sheet ? (drill ?? FAV_TAB) : tab;
   const sections = useMemo(() => pickerSections(clients, { tab: listTab, query, favs: picks.favs, recents: picks.recents }), [clients, listTab, query, picks]);
+  // 打开时高亮当前模型 (不是第一项), 并滚到它
+  const [active, setActive] = useState(() => activeOf(sections, curKey));
+  useEffect(() => {
+    const id = requestAnimationFrame(() => root.current?.querySelector("[data-current]")?.scrollIntoView({ block: "center" }));
+    return () => cancelAnimationFrame(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listTab]);
   const { model: curModel } = findModel(clients, value.client, value.model);
+  const tabClient = clients.find((c) => c.id === listTab);
   const levels = effortsOf(curModel);
 
   const choose = (r: PickRow) => {
+    // 点的就是当前模型: 只关菜单, 不发切换 (否则会按解析出的默认强度记一条 "已切换推理强度")
+    if (r.key === curKey) return onDone();
     const next = resolveModelSelection(clients, { client: r.client.id, model: r.model.id, effort: value.effort });
     if (!next) return;
     modelPicks.recent(host, r.key);
     onValueChange(next);
     onDone();
   };
-  const root = useRef<HTMLDivElement>(null);
   const focusSearch = () => root.current?.querySelector<HTMLInputElement>("[cmdk-input]")?.focus();
   const go = (t: string) => {
     setTab(t);
-    setActive("");
+    setActive(activeOf(pickerSections(clients, { tab: t, query: "", favs: picks.favs, recents: picks.recents }), curKey));
     focusSearch();
   };
   const keys = (e: KeyboardEvent) => {
@@ -130,7 +144,24 @@ function PickerBody({ host, clients, value, onValueChange, sheet, onDone }: Prop
 
   const rows = (
     <>
-      <CommandEmpty>{query ? `没有匹配 "${query}" 的模型` : listTab === FAV_TAB ? "还没有收藏或最近用过的模型, 点模型右边的星标收藏" : "这个 Agent 没有公布模型"}</CommandEmpty>
+      <CommandEmpty>
+        {query ? (
+          `没有匹配 "${query}" 的模型`
+        ) : listTab === FAV_TAB ? (
+          "还没有收藏或最近用过的模型, 点模型右边的星标收藏"
+        ) : tabClient?.unavailable ? (
+          <span className="flex flex-col items-center gap-2 px-4">
+            <span className="break-all text-destructive">{tabClient.unavailable}</span>
+            {onRetry && (
+              <button type="button" onClick={() => onRetry(tabClient.id)} className="rounded-md border px-2 py-1 text-xs text-foreground hover:bg-accent">
+                重试
+              </button>
+            )}
+          </span>
+        ) : (
+          "这个 Agent 没有公布模型"
+        )}
+      </CommandEmpty>
       {sections.map((s) => (
         <CommandGroup key={s.id} heading={<SectionHead icon={s.id === "recent" ? <Clock /> : s.id === "fav" ? <Star /> : s.client?.icon} title={s.title} />} className={STICKY}>
           {s.rows.map((r) => (
@@ -141,7 +172,7 @@ function PickerBody({ host, clients, value, onValueChange, sheet, onDone }: Prop
       {sheet && !drill && !query && (
         <CommandGroup heading={<SectionHead title="Agent" />} className={STICKY}>
           {clients.map((c) => (
-            <CommandItem key={c.id} value={`agent|${c.id}`} disabled={Boolean(c.unavailable)} onSelect={() => setDrill(c.id)} className="min-h-11 gap-3 px-3 text-[15px]">
+            <CommandItem key={c.id} value={`agent|${c.id}`} onSelect={() => setDrill(c.id)} className="min-h-11 gap-3 px-3 text-[15px]">
               <span className="grid size-5 place-items-center [&_svg]:size-4">{c.icon}</span>
               <span className="min-w-0 flex-1 truncate">{c.name}</span>
               <span className="text-xs text-muted-foreground">{c.unavailable ?? `${c.models.length} 个模型`}</span>
@@ -156,7 +187,7 @@ function PickerBody({ host, clients, value, onValueChange, sheet, onDone }: Prop
 
   const effort = levels.length > 0 && (
     <div className="border-t px-3 pt-1 pb-2" data-slot="model-effort">
-      <EffortTrack levels={levels} value={value.effort} onValueChange={(effort) => onValueChange({ ...value, effort })} size={sheet ? "lg" : "md"} hint={false} />
+      <EffortTrack levels={levels} value={value.effort} onValueChange={(effort) => onValueChange({ ...value, effort })} size={sheet ? "lg" : "md"} />
     </div>
   );
 
@@ -188,7 +219,7 @@ function PickerBody({ host, clients, value, onValueChange, sheet, onDone }: Prop
 
   return (
     <TooltipProvider delayDuration={400}>
-      <div ref={root} onKeyDown={typeAnywhere} className="flex h-[min(21.625rem,calc(var(--radix-popover-content-available-height,70dvh)-0.5rem))] min-h-0" data-slot="model-picker">
+      <div ref={root} onKeyDown={typeAnywhere} className="flex h-[min(26rem,calc(var(--radix-popover-content-available-height,70dvh)-0.5rem))] min-h-0" data-slot="model-picker">
         <nav aria-label="Agent" className="flex w-12 shrink-0 flex-col items-center gap-1 overflow-y-auto border-r bg-muted/30 py-1.5">
           {tabs.map((t) => {
             const c = clients.find((x) => x.id === t);
@@ -201,9 +232,8 @@ function PickerBody({ host, clients, value, onValueChange, sheet, onDone }: Prop
                     type="button"
                     aria-label={label}
                     aria-pressed={on}
-                    disabled={Boolean(c?.unavailable)}
                     onClick={() => (setQuery(""), go(t))}
-                    className={`relative grid size-9 place-items-center rounded-md transition-colors hover:bg-foreground/10 disabled:opacity-40 [&_svg]:size-4 ${on ? "bg-foreground/10 text-foreground" : "text-muted-foreground"}`}
+                    className={`relative grid size-9 place-items-center rounded-md transition-colors hover:bg-foreground/10 [&_svg]:size-4 ${on ? "bg-foreground/10 text-foreground" : "text-muted-foreground"} ${c?.unavailable ? "opacity-50" : ""}`}
                   >
                     {c ? c.icon : <Star />}
                     {c?.id === value.client && <span aria-hidden className="absolute top-1 right-1 size-1.5 rounded-full bg-brand" />}
@@ -214,25 +244,10 @@ function PickerBody({ host, clients, value, onValueChange, sheet, onDone }: Prop
             );
           })}
         </nav>
-        <div className="flex w-[min(22.5rem,calc(100vw-4.5rem))] min-w-0 flex-col">{cmd(<CommandList className="max-h-none min-h-0 flex-1">{rows}</CommandList>)}</div>
-        {levels.length > 0 && (
-          <div role="radiogroup" aria-label="推理强度" className="flex w-32 shrink-0 flex-col gap-0.5 overflow-y-auto border-l bg-muted/30 p-1.5" data-slot="model-effort">
-            <span className="px-2 py-1 text-xs text-muted-foreground">推理强度</span>
-            {[...levels].reverse().map((l) => (
-              <button
-                key={l}
-                type="button"
-                role="radio"
-                aria-checked={l === value.effort}
-                onClick={() => onValueChange({ ...value, effort: l })}
-                className={`flex h-8 items-center gap-2 rounded-md px-2 text-left text-[13px] hover:bg-foreground/10 ${l === value.effort ? "bg-foreground/10" : ""}`}
-              >
-                <EffortBadge effort={l} className="min-w-0 flex-1" aria-label={EFFORT_LABEL[l]} />
-                {l === value.effort && <Check className="size-3.5 text-brand" />}
-              </button>
-            ))}
-          </div>
-        )}
+        <div className="flex w-[min(22.5rem,calc(100vw-4.5rem))] min-w-0 flex-col">
+          {cmd(<CommandList className="max-h-none min-h-0 flex-1">{rows}</CommandList>)}
+          {effort}
+        </div>
       </div>
     </TooltipProvider>
   );

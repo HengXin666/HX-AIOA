@@ -4,7 +4,12 @@ import {
   PATH_INVITES,
   PATH_ME,
   PATH_ME_DEVICE,
+  PATH_ME_GITHUB,
   PATH_ME_PASSWORD,
+  PATH_USER_PROFILE,
+  type GithubBindInput,
+  type GithubBinding,
+  type UserProfile,
   PATH_USER,
   PATH_USER_APPROVE,
   PATH_USERS,
@@ -62,3 +67,10 @@ export const deleteUser = (id: string) => api(fill(PATH_USER, id), { method: "DE
 export const listInvites = async (): Promise<InviteInfo[]> => (await api<{ invites: InviteInfo[] }>(PATH_INVITES)).invites ?? [];
 export const createInvite = (r: InviteRequest) => api<InviteCreated>(PATH_INVITES, { method: "POST", body: JSON.stringify(r) });
 export const dropInvite = (id: string) => api(`${PATH_INVITES}/${encodeURIComponent(id)}`, { method: "DELETE" });
+
+// #189: 我的 GitHub 令牌 (服务端加密存库, 不回显) 与个人信息页
+export const loadGithubBinding = () => api<GithubBinding>(PATH_ME_GITHUB);
+export const bindGithub = (token: string) => api<GithubBinding>(PATH_ME_GITHUB, { method: "PUT", body: JSON.stringify({ token } satisfies GithubBindInput) });
+export const setGithubShow = (show: boolean) => api<GithubBinding>(PATH_ME_GITHUB, { method: "PUT", body: JSON.stringify({ show } satisfies GithubBindInput) });
+export const unbindGithub = () => api<GithubBinding>(PATH_ME_GITHUB, { method: "DELETE" });
+export const loadProfile = (id: string) => api<UserProfile>(fill(PATH_USER_PROFILE, id));

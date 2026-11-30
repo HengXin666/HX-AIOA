@@ -36,6 +36,8 @@ export type PluginEntry = {
   // 按端兼容 (#156): index.json 带上, 列表不拉清单就能按端判断
   clients?: ClientDecl[];
   engines?: PluginExtras["engines"];
+  // 谁能用, 数据归谁 (#198)
+  tenancy?: PluginExtras["tenancy"];
 };
 export type PluginIndex = { name?: string; plugins: (PluginEntry & { manifest?: unknown })[] };
 

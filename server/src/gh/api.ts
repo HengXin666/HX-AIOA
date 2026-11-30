@@ -17,10 +17,11 @@ import {
   type GhStatus,
 } from "@hx-aioa/protocol";
 import { CODE_FORBIDDEN, DELETE, ERR_FORBIDDEN, GET, PATCH, POST, PUT } from "../constants";
-import { type Core, OWNER, type ReqCtx, ROOM, type Route, route } from "../core";
+import { type Core, type ReqCtx, ROOM, type Route, route } from "../core";
 import { ApiFail, fail, json, readJson } from "../http";
 import { canWriteTodos, syncTodos } from "../plugins/api-todos";
-import { ghOf } from "./gate";
+import { ghFor, ghOf } from "./gate";
+import { personOf } from "../plugins/who";
 import { syncTodoIssues } from "./todo-sync";
 import { todoSvc } from "../plugins/todo-svc";
 
@@ -45,64 +46,64 @@ const issueOf = (repo: string, r: RawIssue): GhIssue => ({
 });
 
 function status(c: ReqCtx): Response {
-  const g = ghOf(c.core);
+  const g = ghFor(c.core, c.who);
   const auth = g.auth();
-  const body: GhStatus = { rules: g.store.rules(), device: g.deviceOk, agents: g.agents(c.core), ops: g.store.ops(), ...(auth ? { auth } : {}) };
+  const body: GhStatus = { rules: g.store.rules(), device: ghOf(c.core).deviceOk, agents: g.agents(c.core), ops: g.store.ops(), ...(auth ? { auth } : {}) };
   return json(body);
 }
 
 async function putToken(c: ReqCtx): Promise<Response> {
   const b = (await readJson(c.req)) as { token?: unknown } | undefined;
   if (typeof b?.token !== "string" || b.token.length < 20) return fail(400, "需要 { \"token\": \"github_pat_...\" }");
-  return json({ auth: await ghOf(c.core).setPat(b.token.trim()) });
+  return json({ auth: await ghFor(c.core, c.who).setPat(b.token.trim()) });
 }
 
 function delToken(c: ReqCtx): Response {
-  ghOf(c.core).revoke();
+  ghFor(c.core, c.who).revoke();
   return json({ ok: true });
 }
 
 async function device(c: ReqCtx): Promise<Response> {
-  return json(await ghOf(c.core).startDevice());
+  return json(await ghFor(c.core, c.who).startDevice());
 }
 
 async function poll(c: ReqCtx): Promise<Response> {
-  return json(await ghOf(c.core).pollDevice(p(c, 0)));
+  return json(await ghFor(c.core, c.who).pollDevice(p(c, 0)));
 }
 
 async function repos(c: ReqCtx): Promise<Response> {
-  return json({ repos: await ghOf(c.core).repos(c.url.searchParams.get("fresh") === "1"), rules: ghOf(c.core).store.rules() });
+  return json({ repos: await ghFor(c.core, c.who).repos(c.url.searchParams.get("fresh") === "1"), rules: ghFor(c.core, c.who).store.rules() });
 }
 
 async function rules(c: ReqCtx): Promise<Response> {
   const r = parseGhRules(await readJson(c.req));
   if (typeof r === "string") return fail(400, r);
-  ghOf(c.core).store.setRules(r);
+  ghFor(c.core, c.who).store.setRules(r);
   return json({ rules: r });
 }
 
 async function grant(c: ReqCtx): Promise<Response> {
   const b = (await readJson(c.req)) as { allowed?: unknown } | undefined;
   if (typeof b?.allowed !== "boolean") return fail(400, "需要 { \"allowed\": true | false }");
-  ghOf(c.core).store.setGrant(p(c, 0), b.allowed);
-  return json({ agents: ghOf(c.core).agents(c.core) });
+  ghFor(c.core, c.who).store.setGrant(p(c, 0), b.allowed);
+  return json({ agents: ghFor(c.core, c.who).agents(c.core) });
 }
 
-// Agent 和主人共用的 issue 代理: 先查权限和仓库范围, 再用服务端令牌调 GitHub, 每次都记一笔
+// 账号本人与它的 Agent 共用的 issue 代理: 先查权限和仓库范围, 再用这个账号的令牌调 GitHub, 每次都记一笔
 async function guard(c: ReqCtx): Promise<{ repo: string }> {
-  if (!ghOf(c.core).canUse(c.core, c.who)) throw new ApiFail(403, CODE_FORBIDDEN, "这个 Agent 没有 GitHub 权限, 请主人在 GitHub 授权插件里打开");
+  if (!ghFor(c.core, c.who).canUse(c.core, c.who)) throw new ApiFail(403, CODE_FORBIDDEN, "这个 Agent 没有 GitHub 权限, 请在 GitHub 授权插件里打开");
   const repo = repoOf(c);
-  await ghOf(c.core).ensureRepo(repo);
+  await ghFor(c.core, c.who).ensureRepo(repo);
   return { repo };
 }
 
 async function run<T>(c: ReqCtx, repo: string, op: string, issue: number | undefined, fn: () => Promise<T>): Promise<T> {
   try {
     const out = await fn();
-    ghOf(c.core).log(c.core, c.who, { op, repo, ok: true, ...(issue ? { issue } : {}) });
+    ghFor(c.core, c.who).log(c.core, c.who, { op, repo, ok: true, ...(issue ? { issue } : {}) });
     return out;
   } catch (e) {
-    ghOf(c.core).log(c.core, c.who, { op, repo, ok: false, note: e instanceof Error ? e.message.slice(0, 120) : String(e), ...(issue ? { issue } : {}) });
+    ghFor(c.core, c.who).log(c.core, c.who, { op, repo, ok: false, note: e instanceof Error ? e.message.slice(0, 120) : String(e), ...(issue ? { issue } : {}) });
     throw e;
   }
 }
@@ -110,13 +111,13 @@ async function run<T>(c: ReqCtx, repo: string, op: string, issue: number | undef
 async function listIssues(c: ReqCtx): Promise<Response> {
   const { repo } = await guard(c);
   const state = c.url.searchParams.get("state") === "closed" ? "closed" : c.url.searchParams.get("state") === "all" ? "all" : "open";
-  const body = (await ghOf(c.core).call(`/repos/${repo}/issues?state=${state}&per_page=${ISSUE_LIMIT}`)).body as RawIssue[];
+  const body = (await ghFor(c.core, c.who).call(`/repos/${repo}/issues?state=${state}&per_page=${ISSUE_LIMIT}`)).body as RawIssue[];
   return json({ issues: body.filter((r) => !r.pull_request).map((r) => issueOf(repo, r)) });
 }
 
 async function getIssue(c: ReqCtx): Promise<Response> {
   const { repo } = await guard(c);
-  const r = (await ghOf(c.core).call(`/repos/${repo}/issues/${numOf(c)}`)).body as RawIssue & { body?: string };
+  const r = (await ghFor(c.core, c.who).call(`/repos/${repo}/issues/${numOf(c)}`)).body as RawIssue & { body?: string };
   return json({ issue: issueOf(repo, r), body: r.body ?? "" });
 }
 
@@ -131,8 +132,8 @@ async function createIssue(c: ReqCtx): Promise<Response> {
   if (typeof input === "string") return fail(400, input);
   const { repo } = await guard(c);
   const r = await run(c, repo, "建 issue", undefined, async () => {
-    const created = (await ghOf(c.core).call(`/repos/${repo}/issues`, { method: POST, body: { title: input.title, body: input.body ?? "", ...(input.labels ? { labels: input.labels } : {}) } })).body as RawIssue;
-    if (input.parent) await ghOf(c.core).call(`/repos/${repo}/issues/${input.parent}/sub_issues`, { method: POST, body: { sub_issue_id: created.id } });
+    const created = (await ghFor(c.core, c.who).call(`/repos/${repo}/issues`, { method: POST, body: { title: input.title, body: input.body ?? "", ...(input.labels ? { labels: input.labels } : {}) } })).body as RawIssue;
+    if (input.parent) await ghFor(c.core, c.who).call(`/repos/${repo}/issues/${input.parent}/sub_issues`, { method: POST, body: { sub_issue_id: created.id } });
     return created;
   });
   if (input.todo) await linkTodo(c.core, c, input.todo, repo, r.number);
@@ -145,8 +146,8 @@ async function patchIssue(c: ReqCtx): Promise<Response> {
   const { repo } = await guard(c);
   const n = numOf(c);
   const op = patch.state === "closed" ? "关 issue" : patch.state === "open" ? "重开 issue" : "改 issue";
-  const r = await run(c, repo, op, n, async () => (await ghOf(c.core).call(`/repos/${repo}/issues/${n}`, { method: PATCH, body: patch })).body as RawIssue);
-  if (patch.state) await syncTodoIssues(c.core, new Set([`${repo.toLowerCase()}#${n}`])).catch(() => 0);
+  const r = await run(c, repo, op, n, async () => (await ghFor(c.core, c.who).call(`/repos/${repo}/issues/${n}`, { method: PATCH, body: patch })).body as RawIssue);
+  if (patch.state) await syncTodoIssues(c.core, new Set([`${repo.toLowerCase()}#${n}`]), ghFor(c.core, c.who).uid).catch(() => 0);
   return json({ issue: issueOf(repo, r) });
 }
 
@@ -155,8 +156,8 @@ async function comment(c: ReqCtx): Promise<Response> {
   if (typeof b?.body !== "string" || !b.body.trim()) return fail(400, "需要 { \"body\": \"评论\" }");
   const { repo } = await guard(c);
   const n = numOf(c);
-  await run(c, repo, "评论 issue", n, () => ghOf(c.core).call(`/repos/${repo}/issues/${n}/comments`, { method: POST, body: { body: b.body } }));
-  await syncTodoIssues(c.core, new Set([`${repo.toLowerCase()}#${n}`])).catch(() => 0);
+  await run(c, repo, "评论 issue", n, () => ghFor(c.core, c.who).call(`/repos/${repo}/issues/${n}/comments`, { method: POST, body: { body: b.body } }));
+  await syncTodoIssues(c.core, new Set([`${repo.toLowerCase()}#${n}`]), ghFor(c.core, c.who).uid).catch(() => 0);
   return json({ ok: true });
 }
 
@@ -166,26 +167,31 @@ async function addSub(c: ReqCtx): Promise<Response> {
   const { repo } = await guard(c);
   const n = numOf(c);
   await run(c, repo, `挂子 issue #${b.issue}`, n, async () => {
-    const child = (await ghOf(c.core).call(`/repos/${repo}/issues/${b.issue}`)).body as RawIssue;
-    return ghOf(c.core).call(`/repos/${repo}/issues/${n}/sub_issues`, { method: POST, body: { sub_issue_id: child.id } });
+    const child = (await ghFor(c.core, c.who).call(`/repos/${repo}/issues/${b.issue}`)).body as RawIssue;
+    return ghFor(c.core, c.who).call(`/repos/${repo}/issues/${n}/sub_issues`, { method: POST, body: { sub_issue_id: child.id } });
   });
   return json({ ok: true });
 }
 
-// 子号不能碰; 其余由 guard 判
+// 外部接入 key 不能碰; 其余 (账号本人, 它的群 Agent) 由 guard 判
 function room(handler: (c: ReqCtx) => Promise<Response>) {
-  return (c: ReqCtx) => (c.who.owner || (!c.who.member && !c.who.key.ext) ? handler(c) : fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN));
+  return (c: ReqCtx) => (c.who.owner || c.who.member || !c.who.key.ext ? handler(c) : fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN));
+}
+
+// 授权配置 (#200): 每个账号 (主人与子号) 配自己的, key 不能配
+function self(handler: (c: ReqCtx) => Promise<Response> | Response) {
+  return (c: ReqCtx) => (personOf(c.core, c.who) ? handler(c) : fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN));
 }
 
 export const GH_ROUTES: Route[] = [
-  route(GET, PATH_GH, OWNER, status),
-  route(PUT, PATH_GH_TOKEN, OWNER, putToken),
-  route(DELETE, PATH_GH_TOKEN, OWNER, delToken),
-  route(POST, PATH_GH_DEVICE, OWNER, device),
-  route(POST, PATH_GH_DEVICE_POLL, OWNER, poll),
-  route(GET, PATH_GH_REPOS, OWNER, repos),
-  route(PUT, PATH_GH_RULES, OWNER, rules),
-  route(PUT, PATH_GH_AGENT, OWNER, grant),
+  route(GET, PATH_GH, ROOM, self(status)),
+  route(PUT, PATH_GH_TOKEN, ROOM, self(putToken)),
+  route(DELETE, PATH_GH_TOKEN, ROOM, self(delToken)),
+  route(POST, PATH_GH_DEVICE, ROOM, self(device)),
+  route(POST, PATH_GH_DEVICE_POLL, ROOM, self(poll)),
+  route(GET, PATH_GH_REPOS, ROOM, self(repos)),
+  route(PUT, PATH_GH_RULES, ROOM, self(rules)),
+  route(PUT, PATH_GH_AGENT, ROOM, self(grant)),
   route(GET, PATH_GH_ISSUES, ROOM, room(listIssues)),
   route(POST, PATH_GH_ISSUES, ROOM, room(createIssue)),
   route(GET, PATH_GH_ISSUE, ROOM, room(getIssue)),

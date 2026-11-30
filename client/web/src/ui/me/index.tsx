@@ -1,4 +1,4 @@
-import { Bell, ChevronRight, Database, HardDrive, Info, Keyboard, Palette, Puzzle, UserRound, Users } from "lucide-react";
+import { Bell, ChevronRight, Database, GitBranch, HardDrive, Info, Keyboard, Palette, Puzzle, UserRound, Users } from "lucide-react";
 import { lazy, Suspense, type ComponentType, type ReactNode } from "react";
 import { useLinkState, useMyFace, useUser } from "../../app/hooks";
 import { link, nav } from "../../app/router";
@@ -6,10 +6,13 @@ import { EmptyState, PageHeader, TwoPane } from "../kit/Panes";
 import type { AreaProps } from "../Shell";
 import { UserAvatar } from "../UserAvatar";
 
-type Page = { id: string; label: string; icon: ReactNode; group: string; admin?: boolean; owner?: boolean; load: ComponentType<{ owner: boolean }> };
+// hidden: 不进列表, 只能从链接进 (个人信息页 #/me/profile/<账号>), arg 为路径第二段
+type Page = { id: string; label: string; icon: ReactNode; group: string; admin?: boolean; owner?: boolean; hidden?: boolean; load: ComponentType<{ owner: boolean; arg?: string }> };
 // 对照安卓 "我的" (docs/client/settings-map.md): 代理, 保活, 系统权限, APK 更新在 Web 端去掉
 const PAGES: Page[] = [
   { id: "account", label: "账号", icon: <UserRound />, group: "账号", load: lazy(() => import("./Account")) },
+  { id: "github", label: "GitHub", icon: <GitBranch />, group: "账号", load: lazy(() => import("./GithubBind")) },
+  { id: "profile", label: "个人信息", icon: <UserRound />, group: "账号", hidden: true, load: lazy(() => import("./Profile")) },
   { id: "notify", label: "通知", icon: <Bell />, group: "常用", load: lazy(() => import("./Notify")) },
   { id: "look", label: "外观", icon: <Palette />, group: "常用", load: lazy(() => import("./Look")) },
   { id: "sources", label: "数据源与接入", icon: <Database />, group: "数据", owner: true, load: lazy(() => import("./Sources")) },
@@ -28,12 +31,13 @@ export default function MeArea({ loc, layout }: AreaProps) {
   const owner = user?.role === "owner";
   const pages = PAGES.filter((p) => (!p.admin || admin) && (!p.owner || owner));
   const current = pages.find((p) => p.id === loc.path[0]) ?? (layout === "narrow" ? null : pages[0]!);
-  const groups = [...new Set(pages.map((p) => p.group))];
+  const listed = pages.filter((p) => !p.hidden);
+  const groups = [...new Set(listed.map((p) => p.group))];
 
   const list = (
     <div className="flex h-full flex-col overflow-y-auto">
       <PageHeader title="我的" />
-      <a href={link("me", "account")} className="mx-3 mt-3 flex items-center gap-3 rounded-xl border border-border bg-card p-3 hover:bg-muted">
+      <a href={link("me", "profile")} className="mx-3 mt-3 flex items-center gap-3 rounded-xl border border-border bg-card p-3 hover:bg-muted">
         <UserAvatar id={face} name={user?.display ?? ""} size="lg" />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium text-foreground">{user?.display}</span>
@@ -47,7 +51,7 @@ export default function MeArea({ loc, layout }: AreaProps) {
         <section key={g} className="px-3 pt-4">
           <h3 className="px-2 pb-1 text-xs font-medium text-muted-foreground">{g}</h3>
           <ul className="flex flex-col">
-            {pages
+            {listed
               .filter((p) => p.group === g)
               .map((p) => (
                 <li key={p.id}>
@@ -71,7 +75,7 @@ export default function MeArea({ loc, layout }: AreaProps) {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 p-3 pb-6">
           <Suspense fallback={null}>
-            <Page owner={owner} />
+            <Page owner={owner} arg={loc.path[1]} />
           </Suspense>
         </div>
       </div>

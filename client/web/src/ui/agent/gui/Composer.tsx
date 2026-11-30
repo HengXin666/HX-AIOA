@@ -4,8 +4,10 @@ import { Button } from "@hx/ui/ui/button";
 import { File, Folder, GitBranch, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { IMAGE_MAX_BYTES, MENTION_MAX } from "../../../agentgui/constants";
+import { promptHistory, stepHistory, type HistoryPos } from "../../../agentgui/find";
+import { IMAGE_MAX_BYTES, MENTION_MAX, modeZh, TXT_MODE } from "../../../agentgui/constants";
 import { modePicker, pick, slashItems } from "../../../agentgui/options";
+import { TXT_WAIT_PLACEHOLDER } from "../../../agentgui/perm-text";
 import { agDrafts, agPrefs, key } from "../../../agentgui/prefs";
 import type { View } from "../../../agentgui/reduce";
 import type { ContentBlock, SessionInfo } from "../../../agentgui/types";
@@ -13,6 +15,7 @@ import { useGui } from "./ctx";
 import { AddDel } from "./Diff";
 import { toLinks } from "./Mentions";
 import { ModelMenu } from "./ModelPanel";
+import { useSendKeyCapture } from "./settings/hooks";
 
 type Props = {
   view: View;
@@ -21,13 +24,15 @@ type Props = {
   running: boolean;
   startedAt?: number;
   activity?: string;
+  /** 有审批卡在等 (原名沿用): 只改提示; 打的字照常排队, 不再 "拒绝并说明" 打断这一轮 */
   rejecting: boolean;
   disabled?: string;
   narrow: boolean;
   top?: ReactNode;
   onSend: (blocks: ContentBlock[]) => void;
   onStop: () => void;
-  onRejectSay: (text: string) => void;
+  /** 已不用: 审批只从卡片按钮回答 (t3code 同); 留着兼容 Session 传参 */
+  onRejectSay?: (text: string) => void;
   onOpenContext: () => void;
   onOpenTrajectory: () => void;
   draftRef?: React.MutableRefObject<((t: string) => void) | null>;
@@ -50,12 +55,14 @@ function imageBlock(f: File): Promise<ContentBlock> {
 
 // 输入区照 HX-UI 会话示例: 生成中的活动条, PromptInput (框里: 权限 …… 模型 强度 · 发送), 框下一行 (分支 · 改动 …… 指标 | 上下文)
 export function Composer(p: Props) {
-  const { view, info, messages, running, rejecting, disabled, narrow, onSend, onStop, onRejectSay, draftRef } = p;
+  const { view, info, messages, running, rejecting, disabled, narrow, onSend, onStop, draftRef } = p;
   const { conn, sid, host, cmd, openRight } = useGui();
   const k = key(host, sid);
   const [text, setText] = useState(() => agDrafts.get(k));
   const [modelOpen, setModelOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  // 设置里的发送键 (回车 / 多行时 Ctrl+回车 / 总是 Ctrl+回车): 该换行时拦下回车
+  const sendKeyCapture = useSendKeyCapture();
   const mode = modePicker(view, info);
   const canImg = Boolean(caps(info).image);
   const focus = () => requestAnimationFrame(() => box.current?.querySelector("textarea")?.focus());
@@ -64,6 +71,34 @@ export function Composer(p: Props) {
     setText(v);
     agDrafts.set(k, v);
   };
+
+  // 提示词历史 (t3code composerPromptHistory): 输入框空着按 上 取回这个会话发过的话, 再按往前, 下 往后
+  const history = useMemo(() => promptHistory(view.turns), [view.turns]);
+  const recall = useRef<HistoryPos>(null);
+  const histRef = useRef({ history, text });
+  histRef.current = { history, text };
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const on = (e: KeyboardEvent) => {
+      const ta = e.target as HTMLTextAreaElement;
+      if (ta.tagName !== "TEXTAREA" || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+      // 带修饰键的留给快捷键 (alt+上 是编辑排队消息), @ / 命令候选打开时留给候选
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing || ta.getAttribute("aria-expanded") === "true") return;
+      const { history: h, text: cur } = histRef.current;
+      const back = e.key === "ArrowUp";
+      // 多行时光标不在第一 / 最后一行, 方向键照常移动光标
+      if (back ? cur.slice(0, ta.selectionStart).includes("\n") : cur.slice(ta.selectionEnd).includes("\n")) return;
+      const step = stepHistory(back ? "back" : "forward", h, recall.current, cur);
+      if (!step) return;
+      e.preventDefault();
+      recall.current = step.pos;
+      edit(step.text);
+      requestAnimationFrame(() => ta.setSelectionRange(step.text.length, step.text.length));
+    };
+    el.addEventListener("keydown", on);
+    return () => el.removeEventListener("keydown", on);
+  }, [k]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!draftRef) return;
@@ -80,7 +115,7 @@ export function Composer(p: Props) {
     };
   }, [draftRef, k]);
 
-  const setMode = (v: string) => mode && void pick(conn, sid, mode, v).catch((e: Error) => toast.error(e.message));
+  const setMode = (v: string) => mode && void pick(conn, sid, mode, v, info?.state).catch((e: Error) => toast.error(e.message));
 
   // 快捷键发来的命令: 停止, 轮换权限模式, 打开模型菜单, 暂存 / 取回 (t3code 的 composer.stash)
   useEffect(
@@ -127,11 +162,6 @@ export function Composer(p: Props) {
   const submit = (raw: string, files: File[]) => {
     const t = raw.trim();
     if (disabled) return;
-    if (rejecting) {
-      if (t) onRejectSay(t);
-      edit("");
-      return;
-    }
     const imgs = files.filter((f) => f.type.startsWith("image/"));
     if (!t && imgs.length === 0) return;
     void Promise.all(imgs.map(imageBlock))
@@ -142,14 +172,14 @@ export function Composer(p: Props) {
       .catch((e: Error) => toast.error(e.message));
   };
 
-  const modes = mode?.choices.map((c) => ({ value: c.value, label: c.name, description: c.description, icon: <ShieldCheck /> })) ?? [];
-  const modeSelect = mode && <ComposerSelect label={mode.name || "权限模式"} options={modes} value={mode.current} onValueChange={setMode} sheet={narrow} iconOnly={narrow} />;
+  const modes = mode?.choices.map((c) => ({ value: c.value, label: modeZh(c.value, c.name)?.name ?? c.name, description: modeZh(c.value, c.name)?.description ?? c.description, icon: <ShieldCheck /> })) ?? [];
+  const modeSelect = mode && <ComposerSelect label={!mode.name || /^mode$/i.test(mode.name) ? TXT_MODE : mode.name} options={modes} value={mode.current} onValueChange={setMode} sheet={narrow} iconOnly={narrow} />;
   const stashed = agPrefs.stash(k).length;
   const commands = useMemo(() => slashItems(view.commands), [view.commands]);
   const modelMenu = <ModelMenu view={view} info={info} sheet={narrow} open={modelOpen} onOpenChange={setModelOpen} />;
 
   return (
-    <div ref={box} className={`mx-auto w-full max-w-3xl px-3 sm:px-4 ${narrow ? "pb-[max(0.5rem,env(safe-area-inset-bottom))]" : "pb-3"}`}>
+    <div ref={box} onKeyDownCapture={sendKeyCapture} className={`mx-auto w-full max-w-[var(--ag-content-w,48rem)] px-3 sm:px-4 ${narrow ? "pb-[max(0.5rem,env(safe-area-inset-bottom))]" : "pb-3"}`}>
       {p.top}
       {running && <ComposerActivity startedAt={p.startedAt} activity={p.activity} escHint={!narrow} onOpen={p.onOpenTrajectory} className="mb-1" />}
       <PromptInput
@@ -164,9 +194,8 @@ export function Composer(p: Props) {
         collapsible={narrow}
         commands={commands}
         mentions={mentions}
-        placeholder={disabled ?? (rejecting ? "说明为什么不行, 回车 = 拒绝并把这句话带给 Agent" : "说点什么, / 看命令, @ 引用文件")}
-        busyPlaceholder="运行中, 回车会排在这一轮之后"
-        className={rejecting ? "ring-1 ring-warning" : undefined}
+        placeholder={disabled ?? (rejecting ? TXT_WAIT_PLACEHOLDER : "说点什么, / 看命令, @ 引用文件")}
+        busyPlaceholder={rejecting ? TXT_WAIT_PLACEHOLDER : "运行中, 回车会排在这一轮之后"}
         toolbar={
           narrow ? (
             <>

@@ -1,16 +1,7 @@
-import {
-  CLOUD_AGENT_MAX_WATCHES,
-  CLOUD_AGENT_PLUGIN,
-  CLOUD_AGENT_WATCH_MAX_MS,
-  CLOUD_AGENT_WATCH_STEPS_S,
-  pluginChannel,
-  type CloudAgentWatch,
-  type RouteInfo,
-} from "@hx-aioa/protocol";
-import { messageInput } from "../api-events";
+import { CLOUD_AGENT_MAX_WATCHES, CLOUD_AGENT_WATCH_MAX_MS, CLOUD_AGENT_WATCH_STEPS_S, type CloudAgentWatch } from "@hx-aioa/protocol";
 import { randomId } from "../auth";
-import type { Core } from "../core";
 import type { PluginContext } from "../plugins/sdk/types";
+import { CLOUD_AGENT_QUIET_ROUTE, CLOUD_AGENT_ROUTE, notifyPluginGroup } from "./notify";
 import type { CloudAgentService } from "./service";
 
 export const TIMER_WATCH = "cloud-agent:watch";
@@ -18,11 +9,6 @@ const SEC = 1000;
 const PREVIEW = 80;
 const REPLY_PREVIEW = 300;
 const MAX_ERRORS = 5;
-const GROUP_TITLE = "云 Agent";
-const SOURCE = { id: "system:cloud-agent", name: GROUP_TITLE, icon: "bot" };
-// 回完了要响一下 (走厂商推送与 Web Push); 超时或出错只静默入群
-const DONE_ROUTE: RouteInfo = { action: "push", channels: ["ws", "mipush", "wxpusher", "webpush"], reason: "云 Agent 回复" };
-const QUIET_ROUTE: RouteInfo = { action: "silent", channels: ["ws"], reason: "云 Agent 提醒" };
 
 // tries: 已查过几次 (决定退避间隔); errors: 连续出错几次
 type Row = CloudAgentWatch & { tries: number; errors: number };
@@ -85,15 +71,6 @@ export async function watch(store: WatchStore, ctx: PluginContext, w: Omit<Cloud
   return row.id;
 }
 
-/** 往插件群发一条提醒 (群第一次用到时建好资料)。 */
-async function notify(core: Core, text: string, route: RouteInfo): Promise<void> {
-  const channel = pluginChannel(CLOUD_AGENT_PLUGIN);
-  if (!core.chats.chat(channel)) core.chats.patchChat(channel, { title: GROUP_TITLE });
-  const input = messageInput({ text });
-  if (typeof input === "string") return;
-  await core.pipeline.fromInput({ ...input, channel }, { source: SOURCE, sourceInfo: null }, route);
-}
-
 const who = (w: CloudAgentWatch) => `「${w.agentName || w.agentId}」`;
 
 /** 闹钟到点: 逐条查到期的; 回完了提醒并结束, 还在生成就退避, 超时或连续出错就提醒后放弃。 */
@@ -104,12 +81,12 @@ export async function fire(svc: CloudAgentService, store: WatchStore, ctx: Plugi
       const r = await svc.reply(w.gateway, w.agentId, w.messageId, w.accountId && w.projectId ? { accountId: w.accountId, projectId: w.projectId } : {});
       if (!r.pending) {
         store.remove(w.id);
-        await notify(core, `云 Agent ${who(w)} 回复了 "${w.text}":\n${(r.reply?.text ?? "").slice(0, REPLY_PREVIEW)}`, DONE_ROUTE);
+        await notifyPluginGroup(core, svc.uid, `云 Agent ${who(w)} 回复了 "${w.text}":\n${(r.reply?.text ?? "").slice(0, REPLY_PREVIEW)}`, CLOUD_AGENT_ROUTE);
         continue;
       }
       if (now - w.at >= CLOUD_AGENT_WATCH_MAX_MS) {
         store.remove(w.id);
-        await notify(core, `云 Agent ${who(w)} 超过 30 分钟还没回完 "${w.text}", 不再盯了`, QUIET_ROUTE);
+        await notifyPluginGroup(core, svc.uid, `云 Agent ${who(w)} 超过 30 分钟还没回完 "${w.text}", 不再盯了`, CLOUD_AGENT_QUIET_ROUTE);
         continue;
       }
       store.put({ ...w, tries: w.tries + 1, next: now + stepOf(w.tries + 1), errors: 0 });
@@ -117,7 +94,7 @@ export async function fire(svc: CloudAgentService, store: WatchStore, ctx: Plugi
       const errors = w.errors + 1;
       if (errors >= MAX_ERRORS) {
         store.remove(w.id);
-        await notify(core, `云 Agent ${who(w)} 连续 ${MAX_ERRORS} 次取不到回复 (${e instanceof Error ? e.message : String(e)}), 不再盯了`, QUIET_ROUTE);
+        await notifyPluginGroup(core, svc.uid, `云 Agent ${who(w)} 连续 ${MAX_ERRORS} 次取不到回复 (${e instanceof Error ? e.message : String(e)}), 不再盯了`, CLOUD_AGENT_QUIET_ROUTE);
       } else store.put({ ...w, errors, tries: w.tries + 1, next: now + stepOf(w.tries + 1) });
     }
   }

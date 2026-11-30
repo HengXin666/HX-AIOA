@@ -28,7 +28,6 @@ import { ApiFail, fail, json, readJson, pathParam } from "../http";
 import { privatePlugin } from "./private";
 import { relocateMoved, relocateOfficial } from "./relocate";
 import { acctOf, isAdmin } from "./who";
-import { ownedByDeploy } from "./l2a";
 import { renderTask } from "./store";
 import { pushPlugin } from "./notify";
 import { clientOfUrl, fitOf } from "./client";
@@ -69,7 +68,7 @@ async function list(c: ReqCtx): Promise<Response> {
   const extra = (id: string) => ({ ...(installed.has(id) ? { installed: installed.get(id)! } : {}), ...(allow.has(id) ? { allowed: allow.get(id)! } : {}), ...(on(id) ? { enabled: true as const } : {}) });
   // 市场里没有 (连不上, 源被移除, 下架) 的放行与已安装插件也要列出来, 照样能看能撤能卸
   const leftover = (have: Set<string>) =>
-    [...new Set([...installed.keys(), ...allow.keys()])].filter((id) => !allow.get(id)?.dev && !have.has(id) && (c.who.owner || !privatePlugin(c.core, id))).map((id) => {
+    [...new Set([...installed.keys(), ...allow.keys()])].filter((id) => !allow.get(id)?.dev && !have.has(id) && (c.who.owner || allow.has(id) || !privatePlugin(c.core, id))).map((id) => {
       const a = allow.get(id);
       const i = installed.get(id);
       const m = c.core.kernel.get(id)?.manifest;
@@ -78,9 +77,9 @@ async function list(c: ReqCtx): Promise<Response> {
   let index: PluginEntry[] = [];
   let error: string | undefined;
   try {
-    // 私有源的插件只给主人看
+    // 私有源的插件: 主人都看得到; 子号只看主人放行了的 (#200 放行后每个账号自己启用)
     const priv = c.core.market.privateSources();
-    index = (await c.core.market.index()).filter((p) => !allow.get(p.id)?.dev && (c.who.owner || !(p.source && priv.has(p.source))));
+    index = (await c.core.market.index()).filter((p) => !allow.get(p.id)?.dev && (c.who.owner || allow.has(p.id) || !(p.source && priv.has(p.source))));
     error = c.core.market.errors().join("; ") || undefined;
   } catch (e) {
     error = e instanceof Error ? e.message : String(e);
@@ -106,9 +105,10 @@ async function detail(c: ReqCtx): Promise<Response> {
   const foreign = !!row?.meta.dev && row.meta.by !== uid && c.who.owner;
   const devRow = row?.meta.dev && own ? row : undefined;
   // 市场里没了 (源被移除或下架) 但还在白名单: 用放行时存下的快照, 免得撤不掉也卸不了
-  // 私有插件先拦再拉, 不让子号或别的管理员的请求用到主人的令牌
-  if (!c.who.owner && !devRow && privatePlugin(c.core, id, (await c.core.market.sourceOf(id).catch(() => undefined))?.id)) throw new ApiFail(404, CODE_NOT_FOUND, `市场里没有 ${id}`);
-  let snap = devRow;
+  // 私有插件先拦再拉, 不让子号或别的管理员的请求用到主人的令牌; 已放行的给他们看放行时存下的快照 (#200)
+  const priv = !c.who.owner && !devRow && privatePlugin(c.core, id, (await c.core.market.sourceOf(id).catch(() => undefined))?.id);
+  if (priv && !row) throw new ApiFail(404, CODE_NOT_FOUND, `市场里没有 ${id}`);
+  let snap = devRow ?? (priv ? row : undefined);
   let fresh: { m: PluginManifest; src: MarketSource } | undefined;
   if (!snap) {
     try {
@@ -122,7 +122,7 @@ async function detail(c: ReqCtx): Promise<Response> {
   if (c.who.owner && row && fresh?.src.private) await relocateMoved(c.core, id);
   // 放行时的源和现在市场里的不是同一个 (换源): 也显示快照, 不把别人的内容挂在 "已放行" 旁边
   if (!snap && row && !row.meta.dev && (row.meta.source ?? OFFICIAL_SOURCE) !== fresh!.src.id) snap = row;
-  const gone = !!snap && !devRow;
+  const gone = !!snap && !devRow && !priv;
   const manifest = snap?.manifest ?? fresh!.m;
   const src = snap ? undefined : fresh!.src;
   const readme = snap ? (gone ? GONE_README : (snap.readme ?? "")) : await c.core.market.file(id, manifest.readme);
@@ -152,7 +152,6 @@ async function detail(c: ReqCtx): Promise<Response> {
     ...(src && !src.official ? { source: src.name } : {}),
     ...(digest ? { digest } : {}),
     ...(gone ? { gone: true } : {}),
-    ...(ownedByDeploy(id) ? { deploy: true } : {}),
   };
   return json(body);
 }

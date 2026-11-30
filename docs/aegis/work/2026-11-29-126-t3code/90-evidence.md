@@ -194,3 +194,90 @@
 
 ### 用户要做的
 - 图标与失败状态是网页改动, 部署后生效。恢复沿用模型等探针侧改动要重装探针: `curl -fsSL -A hx-aioa-agent/1 https://aioa.woa.qzz.io/install.sh | sh -s -- --agent --shell`。
+
+## 第八轮 (R8): 模型读全, 切换不回默认, 强度拖动轨道, 权限模式中文, 全局连接状态
+
+主人真机反馈 (2026-11-29 21:25): OMP 模型一个都读不出; 选了 Agent 再点模型跳回默认推荐; 没输入时选不了权限模式且是英文; 状态不同步, 看不出走的哪种连接; 强度拖动丢了, 变成 "WiFi 信号柱"。
+
+### 根因
+- OMP: `~/.local/bin/omp` 是 `#!/usr/bin/env bun` 脚本, 探针以 systemd 服务运行时 PATH 不含 `~/.local/bin`, 子进程报 `env: 'bun': No such file or directory`; 网页预读失败又被静默吞掉, 只剩一个假的 "默认模型"。在 `env -i PATH=/usr/bin:/bin` 下复现, 修后 `omp --version` 正常。
+- 跳回默认: 新会话页换 Agent 时先 `setInstance` 再 `setModel`, 随后 "实例变了就重置为实例默认模型" 的 effect 把刚选的模型冲掉; 会话里选别的 Agent 的模型去新会话页时选择没带过去。选择器打开时又优先停在 "收藏与最近"。
+- 权限模式: 新会话页没用会话页的 `MODE_ZH` 中文表; Agent 选项没读到时整个控件不出现。
+- 强度: 电脑端右侧一列是 EffortBadge 单选 (信号柱), HX-UI 的 EffortTrack 拖动轨道只在手机弹层里用。
+
+### 改动
+- 探针 `tools/probe-agent-acp.mjs`: 子进程 PATH 补登录 shell 的 PATH、命令所在目录与常见用户 bin 目录 (重装探针生效)。
+- `agentgui/opts.ts`: 每个实例记读取状态与失败原因, 进新会话页预读全部实例, `reloadOpts` 重试。
+- `ModelPicker.tsx`: 打开停在当前 Agent; 读不到模型的 Agent 不再禁用, 点进去显示原因和重试; 底部换成 EffortTrack 拖动轨道 (档位越高越亮, 流光越快), 触发器只留档名色彩不画柱。
+- `NewSession.tsx`: 每个 Agent 各记一份 模型 / 强度 / 权限 选择; 会话里跨 Agent 选模型带到新会话页; 权限模式中文, 读取中占位。
+- `reduce.ts`: 会话中途换模型 / 强度 / 权限模式, 时间线记一条 "已切换模型: X" (回放也有)。
+- `ConnStatus.tsx`: 顶栏连接徽标可点开: 本机 / 局域网 / 内网穿透 / Hub 中继四种连法逐条状态与原因, Hub 是否在线, 各 Agent 模型数与读取失败原因, 重连。外壳顶栏不再另画一份 Hub 状态。
+
+### 验证
+- `npm run typecheck` 0; `npm test` 通过; `BASE=origin/main npm run check:plugins` 0; `npm run build -w client/web` 通过; `agentgui/*.check.ts` 6 个全过 (reduce 新增 3 项切换记录)。
+- 截图 (1600x1000 暗色, `?agmock`, 模拟探针新增 `agent/options`, 自建 ACP 模拟 bun 缺失): `shots/r8-picker-1600d.png` (强度轨道), `r8-picker2-1600d.png` (选 Codex 模型后再开停在 Codex, 权限显示 "只读"), `r8-broken-1600d.png` (读不到模型的原因与重试), `r8-conn-1600d.png` (连接面板)。
+- 未在真机复测 OMP: 需要重装探针。
+
+## 第八轮补 (R8.1): 排队与插话 (#193), 计划显示 (#195)
+
+- 排队: `agentgui/queue.ts` 按 主机/会话 存本机, 刷新或切会话不丢; 每条可 "插话", 可编辑 (放回输入框), 可移出; 快捷键 Ctrl+Shift+Enter (第一条插话), Alt+↑ (编辑最后一条)。
+- 插话: Agent 在 initialize 里声明 `_meta.steering.supported` 时, 探针记成 `caps.steering`, 网页调 ACP 扩展 `_session/steering` 不打断地注入 (真机 OMP 19.0.1 实测返回 `{"outcome":"injected"}`); 回 `promptRequired` 就按普通消息发; 不支持或失败时退回打断重发。插话会在时间线留 "插话: ..."。探针把 `_session/` 开头的方法也换成真实 sessionId。
+- 计划: 本机已有会话日志里没有任何 ACP `plan` 更新 (只有工具调用), 所以 "看不到 To Do" 主要是 Agent 用待办工具但没发 plan。现在 rawInput 带 `todos` 或 `plan` 数组的工具渲染成计划卡 (输入框上方计划条也认), 计划模式提交的方案 (rawInput.plan 为 markdown) 当正文显示; 计划条运行中自动展开。
+- 验证: typecheck 0; reduce.check 26 项通过; 截图 `shots/r8-queue-1600d.png`, `shots/r8-steer-1600d.png`; 刷新后排队仍在 (脚本输出 `after reload queued: 1`)。
+
+## R9 会话中途换 Agent 不再开新会话 (2026-11-29 22:00 主人反馈)
+
+主人反馈: 发出消息后换模型, 页面回到首页, 时间线没有切换记录, 后面的消息又开了个新会话。根因: 会话里的模型菜单选了别的 Agent 的模型时, 旧逻辑是跳到新会话页 (`STORAGE_NEW_INSTANCE`), 所以 "回到首页" 和 "新开对话" 是同一件事; 切换记录也没有, 因为根本没在原会话里换。
+
+- 对标 t3code 的 provider 交接 (`ProviderSwitchService` + `ContextHandoffService`): 新增 hx `session/switch` (`tools/probe-agent-handoff.mjs`)。同一会话, 同一日志; 关旧 Agent, 在同一目录起新 Agent, 按所选模型做初始设置; 日志记 `_hx/handoff`; 下一条消息前加一块 `_meta.hxHandoff` 的之前对话记录 (上限 4 万字, 超出丢最早的), 新 Agent 接着做。起不来时退回原 Agent。
+- 网页: `ModelPanel.tsx` 换 Agent 调 `session/switch`, 留在原会话; 运行中不让换 (先等或打断); 旧探针 (未知方法) 才退回开新会话。
+- 时间线: `已从 A 换到 B, 下一条消息会带上前面的对话`; 轮结束后才记的切换行单独成一条系统消息 (以前折进 "思考过程" 看不见); 探针自己发的初始设置 (id 以 h 开头) 不记; 强度用中文档名 (低 / 高); 交接块不显示、不算用户原话 (本地占位去重与标题都跳过它); Codex 等回显 user_message_chunk 的 Agent 不再重复显示用户消息。
+- 真机联调 (`tools/dev-agent-real.mjs` + `?agmock&agpair`, 免费模型, 一次性目录 /tmp/oa3-agtest):
+  - 新会话发送 1.5 到 2 秒后跳进会话 (Claude Code 与 OMP 各一次), 追问留在同一会话。
+  - 会话里换强度: 时间线出 "已切换推理强度: 低"。
+  - Claude Code 说 "记住暗号: 橙子" -> 换到 Codex: 地址不变, 出交接行 -> 问暗号, Codex 答 "橙子"; 交接记录没漏到界面与标题。截图 `shots/r9-switch-1600d.png`, `shots/r9-handoff-1600d.png`。
+  - OMP 用这个免费模型回 `400 numes.ai: max_tokens is outside the allowed range`: OMP 请求带 `max_completion_tokens: 384000`, 来自本机 OMP 的 models.yml, 与网页无关 (主人 22:01 的 OMP 会话也是这个错)。
+- 新会话页 "发送后不跳转" 在 dev 真探针上复现不了 (两种 Agent 都 2 秒内跳进去), 推断主人看到的 "回到首页" 是换 Agent 时旧逻辑跳的新会话页。
+- 验证: typecheck 0; `npm test` 0; reduce.check 33 项通过; `node tools/e2e-agent-gui.mjs` 80 项通过; `BASE=origin/main npm run check:plugins` 0; `npm run build -w client/web` 0。
+
+### R9.1 盲审修正 (2026-11-29 22:45 起)
+独立盲审 (只读) 找出 4 个 P0 与若干 P1, 本轮修了:
+- 换 Agent 失败: 先记 `_hx/handoff_start`, 起不来时整套退回 (instance / acpSid / model / modes / models / caps), 状态回 closed, 记 `_hx/handoff_failed`; 网页按它把选项换回旧 Agent 的, 时间线写 "换到 X 没成功, 仍是 Y: 原因"。
+- 交接记录在带它的那条 prompt 成功回包后才清 (`handoffDone`), 发送失败下一条会再带。
+- 新 Agent 要登录: 不退回, 留进程等登录卡, 交接照样挂上。
+- 换 Agent 带上当前权限模式 (同 id 或同中文名), 新 Agent 没有同样的模式时提示 "已用它的默认模式"。
+- 普通恢复会话不再清配置 (只在 `_hx/handoff_start` 之后的第一份回包整套替换); 交接后只忽略新 Agent 起的第一个标题或含交接标记的标题; user_message_chunk 只在是刚发出的原话时跳过。
+- 常量: `STEER_METHOD`, `HANDOFF` 提到 `agentgui/constants.ts` 与 `tools/probe-agent-const.mjs`。
+- 本机 OMP: 喜鹊网关上这个免费模型的输出上限实测 131072 能过, 163840 以上 400; 把 `~/.omp/agent/models.yml` 里它的 maxTokens 从 384000 改成 131072 (备份 models.yml.bak-oa3)。改后 OMP 能正常回答。
+- 真机复测 (dev 真探针, 免费模型, /tmp 一次性仓库): Claude Code -> OMP 与 Claude Code -> Codex 各一次, 地址不变, 出交接行, 新 Agent 答出暗号 "橙子", 交接记录没漏到界面。
+- 未修 (记入 #126 清单): 排队跨设备 (#193 原要求), 编辑排队丢附件, 换回旧 Agent 不复用它的原生会话, 交接记录不剔除取消 / 出错的轮次, `loginShellPath` 同步执行, 手机分支残留与原生 button。
+- 上一提交 e31105a 标题 85 字超过 commit-lint 的 72 字上限 (推送后报告, 无法改写), 之后的标题控制在 72 字内。
+
+## R10 并行补齐 t3code (2026-11-29 23:21 起, 三个并行工作线, oa_3 整合)
+- 会话内查找 (t3code ThreadFindBar): Ctrl/Cmd+F 查找条, 第 n / 共 m 处, Enter / Shift+Enter, Esc; CSS Highlight 不改 DOM。只搜已加载、已展开的内容。截图 `shots/r10-find-1600d.png`。
+- 提示词历史 (composerPromptHistory): 空输入框 ↑ / ↓ 翻本会话发过的话。
+- 重新生成标题: 左栏右键, 取第一条用户消息第一行 (≤40 字), 不调模型 (对等表记部分)。截图 `shots/r10-retitle-1600d.png`。
+- 文件模糊搜索 (ProjectFilePicker + searchRanking): Ctrl+P, 探针 `fs/files` (git ls-files, 尊重 .gitignore), Ctrl+回车插入 @路径。截图 `shots/r10-filefinder-1600d.png`。
+- 全文搜索 (ProjectContentSearch, git grep / rg): 探针 `fs/search` (rg 优先, 退回 git grep, 200 处 / 2 秒上限), 右栏 "搜索" 页, 点行跳到文件对应行; Ctrl+Shift+F 打开。截图 `shots/r10-search-1600d.png`, `shots/r10-search-jump-1600d.png`。
+- 排队存探针 (#193 重开; t3code queued_turn): 探针 `queue/*` 与 `queue` 帧, 每会话 `<sid>.queue.json`, 多设备一致; 这一轮正常结束由探针发队首 (没开网页也发), 网页只在探针不发 (会话已关 / 旧探针) 时自己发。截图 `shots/r10-queue-probe-1600d.png`, `shots/r10-queue-dispatch-1600d.png`。
+- 验证: typecheck 0; check 全过 (find 17, queue 8, reduce 36, search 15 ...); `npm test` 0; check:plugins 0; e2e-agent-gui 82, e2e-agent-queue 22, e2e-agent-search 26, e2e-agent-gui-git 23 全过; build 0。
+- 新探针文件 probe-agent-queue.mjs, probe-agent-search.mjs 已进 install.sh FILES (自测通过)。生效需部署后重装探针。
+
+## R10 第二批 (2026-11-29 23:44 起)
+- 每轮快照与 "回到这一轮之前" (t3code captureCheckpoint / restoreCheckpoint): 探针 `tools/probe-agent-ckpt.mjs`, 每轮开始前把工作区 (含未跟踪, 不动暂存区) 存成 `refs/hx-aioa/ckpt/<sid>/<seq>`; `ckpt/list`, `ckpt/revert` (运行中拒绝, 回退前存 undo); 用户消息悬停按钮, 确认框列出文件。只还原文件, 不回滚对话。截图 `shots/r10-ckpt*-1600d.png`。
+- 改动面板 (t3code DiffPanel): 分支改动 / 未提交 / 最新一轮 / 某一轮; 目录文件树; 忽略空白; PR 预填标题与提交列表, 顶栏显示 PR 号与状态。探针 `git/changes`, `git/prinfo`, `git/pr` 加 base / draft。截图 `shots/r10-diff-*`, `shots/r10-pr-*`。
+- 设置子页 (t3code settings): 常规 / 外观 / 对话 / 键位 / Agent 实例 / 设备与配对 / 诊断; 字号, 正文宽度, 发送键三档, 工具调用显示四档, 改键带冲突提示 (只存本机); 用量页补重置时间, 按类型环图, 按时间明细。截图 `shots/r10-settings-*`, `shots/r10-usage*`。
+- 验证: typecheck 0; check 全过 (changes 21, ckpt 12, settings 32 ...); `npm test` 0; check:plugins 0; e2e gui 82, queue 22, search 26, git 32, ckpt 25 全过; build 0。
+
+## R12 界面收尾 (2026-11-30 20:03 起, oa_3)
+- 每轮一处标题: 结束的轮只在轮次头 (HX-UI TurnHeader) 显示 "已处理 n 秒 · n 次调用" 或 "已停止"; 活动分组标题里重复的 "已处理 n 秒", 轮次头下面重复的 "已停止", 以及正文已有错误原文时底部那条不带原因的 "这一轮出错了" 都藏掉 (`Timeline.tsx` `ONE_TURN_TITLE`; HX-UI 加开关后改属性)。轮与轮之间 gap-6 改 gap-3。
+- 累计费用: `Session.tsx` `useMaxCost` 按 主机/会话 取看到过的最大值, 只增不减 (探针 stats 与 ACP usage_update 交替到达时不再忽大忽小)。
+- 时间线状态 (`agentgui/turn.ts` `settle`, 常量 `timeline-const.ts`): `info.stopping` 时最后一轮出 "正在停止", 输入框上方的活动也写 "正在停止"; `conn.lost` 时停掉 "工作中" 计时, 留一行 "与主机的连接断开了, 这一轮的进度暂时看不到, 连回后自动更新", 连回后按真实状态恢复; `_hx/handoff` 带 `reason: "resume_failed"` 时一行 "原会话没能恢复, 已开新会话并带上之前的对话" (不再说成换 Agent)。
+- dev 场景 (`agentgui/dev-mock-timeline.ts`, `dev-mock.ts` 只加 import 与一行调用): `t-int` 停止 + 探针重启中断 + 恢复失败, `t-deny` 审批被拒, `t-400` 模型商 HTTP 400 正文, `t-refuse` refusal。
+- 浏览器回归 (vite dev `127.0.0.1:5191/?agmock`, playwright + `/usr/sbin/chromium`, 1440x900 暗色, 22 项全过, 页面无报错):
+  - 发消息后自动回到底部 (gap 0); 审批卡与计划条出现时仍贴底 (gap 0); 允许后跑完这一轮仍贴底; 在底部时 "回到最新" 隐藏 (opacity 0, tabIndex -1); 展开内容超过一屏后翻到顶 "回到最新" 浮出, 再发消息回到底部并隐藏, 第二张审批卡仍贴底。
+  - 四个场景: 结束的轮分组标题不再显示用时; `t-int` 每轮 "已停止" 各一处, 有探针重启与恢复失败两行; `t-deny` 展开后有 "已拒绝 · rm -rf dist .cache"; `t-400` 400 原文显示成错误, 时间线不再重复 "这一轮出错了" (输入框上方错误卡保留); `t-refuse` 只一处 "已停止" + 拒绝原因。
+  - 截图: `shots/r12-follow-approve-1440d.png` (审批卡出现时贴底), `shots/r12-follow-approve2-1440d.png` (翻到顶后再发, 第二张审批卡), `shots/r12-turns-1440d.png` (每轮一处标题, 紧凑轮距), `shots/r12-interrupt-1440d.png`, `shots/r12-deny-1440d.png`, `shots/r12-http400-1440d.png`, `shots/r12-refusal-1440d.png`。
+- 自测: `npm run typecheck` 0; `turn.check` 25 项 (新增断线 / 正在停止 / 恢复失败 7 项), `reduce.check` 36 项, `timeline.check` 23 项通过。
+- 没在浏览器里测的: 断线与 "正在停止" (模拟探针不发 stopping, 也不好模拟断线超时), 只由 `turn.check` 覆盖。断线时还开着的工具行仍显示进行中 (只停了 "工作中" 计时), 连回后按真实状态更新。
+- 仍待 HX-UI PR: Conversation 自带 followEnd (删 `follow.ts`); MessageList 支持用户消息操作位 (删 `Timeline.tsx` 里自己渲染的 MessageRows); AssistantMessage / ActivityGroup 的标题去重开关 (删 `ONE_TURN_TITLE`)。

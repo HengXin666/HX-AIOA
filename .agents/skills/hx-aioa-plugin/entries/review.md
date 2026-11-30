@@ -20,7 +20,9 @@
 ## 服务端代码 (L2a)
 
 - [ ] 只经 `defineServerPlugin` 接入; 改动只在自己目录, `L2A_PLUGINS`, `registry.ts` 一行, 清单; 没有在 `api.ts` `cron.ts` `hooks.ts` `hub.ts` `pipeline.ts` `core.ts` 里点名插件。
-- [ ] `scope` 选对: 部署级数据用 `owner`, 个人数据用 `account` 且表里带账号列。
+- [ ] 按账号独享 (#200): 表里带账号列或按账号分表, 每个查询都限定账号; 内存缓存, 锁按账号分开; 配置接口只给账号本人 (`personOf`), 数据接口按 `dataAcctOf`; 已有单份数据的升级时一次性归主人。
+- [ ] 清单写了 `tenancy: {"audience": "all", "data": "own"}` (只能这么写); 服务端插件与 `L2A_TENANCY` 一致。
+- [ ] 定时任务只处理启用了且配置好的账号, 空闲账号零读写; 多个账号时子请求额度有分摊。
 - [ ] 门控交给宿主; `gate: "none"` 只用于兼容旧接口并说明了理由。
 - [ ] 出网只经 `ctx.fetch` 或受约束的模块级出网口, 没有直接调全局 `fetch`; 外部请求有超时。
 - [ ] 表名用 `ctx.table`, 建表在 `create` 里且 `IF NOT EXISTS`; 有 `purge` 清自己的表。

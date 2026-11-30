@@ -124,6 +124,25 @@ function trimEntry(e) {
   return { seq: e.seq, at: e.at, dir: e.dir, m: { ...e.m, params: { ...e.m.params, update } }, cut: true };
 }
 
+// 补发 (窗口, 补帧, 翻页) 时: 同一工具的 content / rawOutput 每次更新都是全量 (Codex 的命令输出等), 一批里只留最后一份;
+// 客户端归约时没带这个字段就沿用上一份, 结果不变, 补发体积从 O(n²) 降到 O(n)
+const FULL_KEYS = ["content", "rawOutput"];
+function dropStale(items) {
+  const seen = new Set();
+  for (let i = items.length - 1; i >= 0; i--) {
+    const e = items[i];
+    const up = e.m?.method === M.update ? e.m.params?.update : undefined;
+    if (!up?.toolCallId || (up.sessionUpdate !== U.tool && up.sessionUpdate !== U.toolUpdate)) continue;
+    const stale = FULL_KEYS.filter((k) => k in up && seen.has(`${up.toolCallId}/${k}`));
+    for (const k of FULL_KEYS) if (k in up) seen.add(`${up.toolCallId}/${k}`);
+    if (!stale.length) continue;
+    const update = { ...up };
+    for (const k of stale) delete update[k];
+    items[i] = { ...e, m: { ...e.m, params: { ...e.m.params, update } } };
+  }
+  return items;
+}
+
 export class SessionLog {
   constructor(dir, sid) {
     this.file = path.join(dir, `${sid}.jsonl`);
@@ -221,7 +240,7 @@ export class SessionLog {
     }
     let rows = this.read(start, endOff);
     if (partial && rows.length && rows[0].off === start) rows = rows.slice(1);
-    const items = rows.map((r) => trimEntry(r.e));
+    const items = dropStale(rows.map((r) => trimEntry(r.e)));
     return { from: items[0]?.seq ?? this.seq + 1, to: items.at(-1)?.seq ?? this.seq, more: (rows[0]?.off ?? endOff) > 0, items };
   }
 
@@ -237,7 +256,7 @@ export class SessionLog {
   since(seq) {
     const off = this.offsetOf(seq + 1);
     if (this.size - off > SINCE_MAX_BYTES) return null;
-    const items = this.read(off, this.size).map((r) => trimEntry(r.e));
+    const items = dropStale(this.read(off, this.size).map((r) => trimEntry(r.e)));
     return { from: seq + 1, to: this.seq, more: false, items };
   }
 

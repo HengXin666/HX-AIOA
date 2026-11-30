@@ -4,7 +4,7 @@ import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { CopyField } from "@hx/ui/ui/copy-field";
 import { Skeleton } from "@hx/ui/ui/skeleton";
 import { Switch } from "@hx/ui/ui/switch";
-import type { PluginInstalled } from "@hx-aioa/protocol";
+import { tenancyLabel, type PluginInstalled } from "@hx-aioa/protocol";
 import {
   ArrowLeft,
   MessageCircle,
@@ -115,6 +115,11 @@ export function Detail({
         />
       </div>
       {e.summary && <p className="px-1 text-sm">{e.summary}</p>}
+      {e.tenancy && (
+        <p className="px-1 text-xs text-muted-foreground">
+          适用范围: {tenancyLabel(e.tenancy)}
+        </p>
+      )}
       {d.source && (
         <Note>
           来自第三方市场源 {d.source}, 内容由源的作者维护,

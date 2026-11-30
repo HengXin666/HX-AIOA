@@ -252,6 +252,10 @@ async function main() {
   check("fs/read", rd.text === "one\ntwo\n" && rd.truncated === false);
   const esc = await A2.hx("fs/read", { sid, path: "../../etc/passwd" }).catch((e) => e.message);
   check("fs/read 不许出 cwd", String(esc).includes("不在会话目录内"));
+  const ff = await A2.hx("fs/files", { sid });
+  check("fs/files (git ls-files)", ff.source === "git" && ff.files.includes(FILE_A) && ff.files.includes("mock-out.txt"), JSON.stringify(ff));
+  const fq = await A2.hx("fs/search", { sid, q: "TWO" });
+  check("fs/search", fq.matches.length === 1 && fq.matches[0].path === FILE_A && fq.matches[0].line === 2 && fq.matches[0].text === "two", JSON.stringify(fq));
 
   const a2m = A2.mark();
   const pg = await A2.hx("log/page", { sid, before: lastSeq + 1, limit: 1 });
@@ -269,7 +273,7 @@ async function main() {
   check("set_mode 透传", (await A2.wait((f) => f.t === SESSION && f.info.modes?.currentModeId === "default", m2)).info.id === sid);
 
   check("settings 静默重推间隔", (await A2.hx(SETTINGS_SET, { watchPush: "quiet", quietRepushSec: 5 })).quietRepushSec === 5);
-  // 拒绝并说明: 拒绝后取消当前轮, 再把说明作为下一轮 prompt
+  // 拒绝并说明: 先拒绝, 不打断这一轮, 说明进探针队首, 这一轮结束后作为下一条 prompt 发出
   m2 = A2.mark();
   A2.send({ t: ACP_OUT, sid, m: { jsonrpc: RPC, id: 10, method: PROMPT, params: { prompt: [{ type: "text", text: "第三轮" }] } } });
   const req3 = await A2.wait((f) => f.t === PERM_REQ, m2);

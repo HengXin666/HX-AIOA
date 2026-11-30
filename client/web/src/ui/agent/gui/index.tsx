@@ -6,6 +6,7 @@ import { agPrefs, key as prefKey, useAgPrefs } from "../../../agentgui/prefs";
 import { Emitter } from "../../../core/emitter";
 import { ShortcutsDialog } from "./Keys";
 import { Palette } from "./Palette";
+import { FileFinder } from "./FileFinder";
 import { BP_RIGHT_DOCK, STORAGE_AG_HOST, STORAGE_AG_RIGHT } from "../../../agentgui/constants";
 import { conn, knownConn, startConns } from "../../../agentgui/conns";
 import { useAgHub, useConn, useConnsVersion, useInbox, usePairs } from "../../../agentgui/hooks";
@@ -17,10 +18,12 @@ import { SidebarButton, useWide } from "./layout";
 import { Inbox } from "./Inbox";
 import { NewSession } from "./NewSession";
 import { GuidePage } from "./Guide";
-import { GUIDE, guiLink, guiMode, INBOX, SETTINGS, sessionLink } from "./parts";
+import { GUIDE, guiLink, guiMode, INBOX, SETTINGS, sessionLink, USAGE } from "./parts";
 import { RightPane } from "./RightPane";
 import { SessionView } from "./Session";
 import { SettingsPage } from "./Settings";
+import { useAppearance } from "./settings/hooks";
+import { UsagePage } from "./Usage";
 import { Sidebar } from "./Sidebar";
 import { HostPicker, TopSlot, useOwnTopBar } from "./TopSlot";
 import { useSession } from "../../../agentgui/hooks";
@@ -74,7 +77,7 @@ export default function AgentGui({ loc }: AreaProps) {
   const direct = allPairs().reduce((n, p) => n + (knownConn(p.host)?.snapshot().sessions.reduce((m, s) => m + (s.pending || 0), 0) ?? 0), 0);
   useTitleCount(Math.max(hub.cards.length, direct));
   const path = loc.path.slice(1);
-  const page = path[0] === INBOX ? "inbox" : path[0] === SETTINGS ? "settings" : path[0] === GUIDE ? "guide" : path.length >= 2 ? "session" : "new";
+  const page = path[0] === INBOX ? "inbox" : path[0] === SETTINGS ? "settings" : path[0] === GUIDE ? "guide" : path[0] === USAGE ? "usage" : path.length >= 2 ? "session" : "new";
 
   // 从 Agent 栏首页进来时按上次的模式开
   useEffect(() => {
@@ -86,13 +89,15 @@ export default function AgentGui({ loc }: AreaProps) {
   return <Workbench page={page} sub={path[1]} routeHost={page === "session" ? path[0] : undefined} sid={page === "session" ? path[1] : undefined} />;
 }
 
-function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "guide" | "session"; sub?: string; routeHost?: string; sid?: string }) {
+function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "guide" | "usage" | "session"; sub?: string; routeHost?: string; sid?: string }) {
   usePairs();
   const prefs = useAgPrefs();
   const [palette, setPalette] = useState(false);
   const [keys, setKeys] = useState(false);
+  const [finder, setFinder] = useState(false);
   const [cmd] = useState(() => new Emitter<Command>());
   useTurnNotify(sessionLink);
+  useAppearance();
   const hub = useAgHub();
   const [picked, setPicked] = useState(() => localStorage.getItem(STORAGE_AG_HOST) ?? "");
   const fallback = allPairs()[0]?.host ?? hub.hosts[0]?.subject ?? "";
@@ -160,14 +165,20 @@ function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "
         return ctx.toggleSidebar();
       case "chat.new":
         return void (location.hash = guiLink());
+      case "usage.open":
+        return void (location.hash = guiLink(USAGE));
+      // 会话里是会话内查找 (Session 收), 别处仍开命令面板搜会话
       case "chat.find":
-        return setPalette(true);
+        return page === "session" && sid ? cmd.emit(k) : setPalette(true);
       case "rightPanel.toggle":
         return toggleRight();
       case "diff.toggle":
         return showRight && rightTab === "changes" ? toggleRight() : ctx.openRight("changes");
+      // 文件模糊搜索 (对齐 t3code 的 mod+p 文件选择器), 回车仍在右栏文件页打开
+      case "projectSearch.toggle":
+        return ctx.openRight("search");
       case "filePicker.toggle":
-        return ctx.openRight("files");
+        return sid && setFinder((v) => !v);
       case "thread.previous":
       case "thread.next":
         return order.length > 0 && go(order[(at + (k === "thread.next" ? 1 : order.length - 1) + order.length) % order.length]);
@@ -214,9 +225,9 @@ function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "
               <TopSlot>
                 <SidebarButton />
                 <HostPicker host={host} onHost={onHost} />
-                <h2 className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{page === "settings" ? "设置" : page === "guide" ? "使用指引" : "新会话"}</h2>
+                <h2 className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{page === "settings" ? "设置" : page === "guide" ? "使用指引" : page === "usage" ? "用量" : "新会话"}</h2>
               </TopSlot>
-              {page === "settings" ? <SettingsPage host={host} focus={sub} /> : page === "guide" ? <GuidePage host={host} /> : <NewSession host={host} />}
+              {page === "settings" ? <SettingsPage host={host} focus={sub} /> : page === "guide" ? <GuidePage host={host} /> : page === "usage" ? <UsagePage host={host} /> : <NewSession host={host} />}
             </>
           )}
         </main>
@@ -228,6 +239,7 @@ function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "
       </div>
       {palette && <Palette open={palette} onOpenChange={setPalette} inSession={page === "session"} run={run} onHost={onHost} />}
       <ShortcutsDialog open={keys} onOpenChange={setKeys} />
+      {finder && sid && <FileFinder open={finder} onOpenChange={setFinder} />}
     </Ctx.Provider>
   );
 }
@@ -245,6 +257,8 @@ function useCommandKeys(inSession: boolean, run: React.MutableRefObject<(c: Comm
       const editable = Boolean(t && (t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA"));
       // 焦点在终端 (xterm) 里: 带 !terminalFocus 的键不认领, 留给终端 (xterm 处理后自己拦下, 外壳的 Ctrl+K 也收不到)
       const terminalFocus = Boolean(t?.closest?.(".xterm"));
+      // 设置 -> 键位 正在录新组合, 不认领
+      if (t?.closest?.("[data-key-capture]")) return;
       const c = matchCommand(e, { inSession, terminalFocus, editableFocus: editable && !terminalFocus, composerFocus: t?.getAttribute("aria-label") === "消息" });
       if (!c) return;
       e.preventDefault();

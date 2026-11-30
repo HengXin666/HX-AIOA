@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -17,9 +16,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -30,11 +30,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Chip
-import com.hengxin.aioa.kit.Dot
-import com.hengxin.aioa.kit.HomeRow
-import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
@@ -46,146 +46,179 @@ import com.hengxin.aioa.kit.pressable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-// 云 Agent 网关插件空间整页 (#187, 组件类型 cloud_agent, 对照 Web ui/cloudagent/CloudAgentSpace.tsx):
-// 接入切换, 额度, 在盯的回复, 分组 -> Agent; 点 Agent 用状态切到整页对话 (返回键退回列表), 接入管理是弹窗。
+// 云 Agent 插件空间整页 (#187, 组件类型 cloud_agent, 对照 Web CloudAgentSpace.tsx), 按账号组织:
+// 列表页是账号列表 (分组, 邮箱, 剩余额度, 进行中); 点账号用状态切到整页对话 (返回键退回列表), 账号信息是底部抽屉;
+// 长按账号出菜单 (改名, 移分组, 置顶, 复制邮箱, 刷新额度, 换 IP)。名称与分组写回云端, 本地不存
 private const val PREFS = "cloud-agent"
 private const val KEY_GATEWAY = "gateway"
-private const val REFRESH_MS = 10_000L
-private const val QUOTA_EVERY = 6
+// 进行中列表只读 AIOA 本地, 可以勤一点
+private const val RUNS_POLL_MS = 10_000L
 private val HIDDEN = setOf(403, 404)
 
 /** 整个空间里有 cloud_agent 组件就整页显示, 按组件类型认, 不认插件 id。 */
 fun isCloudAgentSpace(s: Space): Boolean = s.panels.any { p -> p.items.any { it.type == ItemType.CLOUD_AGENT } }
 
-private fun savedGateway(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_GATEWAY, null)
-private fun saveGateway(context: Context, id: String) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_GATEWAY, id).apply()
+private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+/** 页面在前台 (至少 STARTED) 才轮询, 退到后台就停, 不在后台耗电。 */
+@Composable
+private fun rememberVisible(): Boolean {
+    val owner = LocalLifecycleOwner.current
+    var on by remember { mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
+    DisposableEffect(owner) {
+        val obs = LifecycleEventObserver { _, _ -> on = owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+    return on
+}
 
 @Composable
 fun CloudAgentBoard(modifier: Modifier = Modifier) {
     val context = LocalContext.current.applicationContext
     val api = remember { CloudAgentApi(context) }
     val scope = rememberCoroutineScope()
+    val visible = rememberVisible()
     var gws by remember { mutableStateOf<List<CaGateway>?>(null) }
     var off by remember { mutableStateOf(false) }
-    var gw by rememberSaveable { mutableStateOf(savedGateway(context).orEmpty()) }
-    var ws by remember { mutableStateOf<CaWorkspace?>(null) }
-    var quota by remember { mutableStateOf<List<CaQuotaAccount>?>(null) }
-    var watches by remember { mutableStateOf<List<CaWatch>>(emptyList()) }
-    var agentId by rememberSaveable { mutableStateOf<String?>(null) }
+    var gw by rememberSaveable { mutableStateOf(prefs(context).getString(KEY_GATEWAY, null).orEmpty()) }
+    var list by remember { mutableStateOf<CaAccountList?>(null) }
+    var runs by remember { mutableStateOf<List<CaRun>>(emptyList()) }
+    var picked by rememberSaveable { mutableStateOf<String?>(null) }
+    var session by rememberSaveable { mutableStateOf<String?>(null) }
+    var evt by remember { mutableStateOf<CaEvent?>(null) }
+    var live by remember { mutableStateOf<Map<String, CaLive>>(emptyMap()) }
     var manage by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var tick by remember { mutableStateOf(0) }
+    var info by remember { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var sheet by remember { mutableStateOf<BoardSheet?>(null) }
+    val queue = remember(gw) { CaQuotaQueue({ api.quota(gw, it) }, initial = CaQuotaQueue.restore(gw)) }
+    DisposableEffect(queue) { onDispose { CaQuotaQueue.keep(gw, queue) } }
 
+    fun pickGw(id: String) {
+        gw = id
+        prefs(context).edit().putString(KEY_GATEWAY, id).apply()
+    }
+    fun pick(id: String?, projectId: String? = null) {
+        picked = id
+        session = projectId
+    }
     suspend fun loadGws() {
         runCatching { api.gateways() }.onSuccess { l ->
             gws = l
-            if (l.none { it.id == gw }) gw = l.firstOrNull()?.id.orEmpty()
-        }.onFailure { e -> if ((e as? CloudAgentApi.CaError)?.code in HIDDEN) off = true else { gws = gws ?: emptyList(); error = e.message } }
+            if (l.none { it.id == gw }) pickGw(l.firstOrNull()?.id.orEmpty())
+        }.onFailure { e -> if ((e as? CloudAgentApi.CaError)?.code in HIDDEN) off = true else { gws = gws ?: emptyList(); toastOf(context, e.message) } }
     }
-    suspend fun loadWs() {
+    suspend fun loadList() {
         if (gw.isEmpty()) return
-        runCatching { api.workspace(gw) }.onSuccess { ws = it; error = null }.onFailure { error = it.message }
-        runCatching { api.watches() }.onSuccess { watches = it }
+        runCatching { api.accounts(gw) }.onSuccess { list = it }.onFailure { list = list ?: CaAccountList(emptyList(), emptyList()); toastOf(context, it.message) }
     }
-    suspend fun loadQuota() {
-        if (gw.isNotEmpty()) quota = runCatching { api.quota(gw) }.getOrNull() ?: emptyList()
+    suspend fun loadRuns() {
+        if (gw.isEmpty()) return
+        val before = runs.associate { it.messageId to it.status }
+        val next = runCatching { api.runs(gw) }.getOrNull() ?: return
+        runs = next
+        // 某个账号的回复落定 (回调写回) 就刷新它的额度, 列表里的剩余跟着变
+        next.filter { it.accountId != null && before[it.messageId] == RUN_RUNNING && it.status != RUN_RUNNING }.mapNotNull { it.accountId }.toSet()
+            .forEach { id -> scope.launch { queue.fetchOne(id) } }
+    }
+
+    // 直连事件流: 快照里每个账号的 "正在工作中" 与当前会话实时更新列表; 一条消息落定就重取进行中
+    val stream = rememberCloudStream(api, gw) { e ->
+        if (e is CaEvent.Activity) {
+            val next = liveMap(e.items, list?.accounts.orEmpty())
+            if (next != live) live = next
+            return@rememberCloudStream
+        }
+        evt = e
+        if (e is CaEvent.Done) scope.launch { loadRuns() }
     }
 
     LaunchedEffect(Unit) { loadGws() }
     LaunchedEffect(gw) {
-        if (gw.isEmpty()) return@LaunchedEffect
-        saveGateway(context, gw)
-        ws = null
-        quota = null
-        loadQuota()
-        // 页面开着时刷新 Agent 状态与在盯列表, 额度慢一些
+        list = null
+        runs = emptyList()
+        live = emptyMap()
+        loadList()
+    }
+    LaunchedEffect(gw, visible) {
+        if (gw.isEmpty() || !visible) return@LaunchedEffect
         while (true) {
-            loadWs()
-            delay(REFRESH_MS)
-            if (++tick % QUOTA_EVERY == 0) loadQuota()
+            loadRuns()
+            delay(RUNS_POLL_MS)
+        }
+    }
+    // 账号列表先出; 额度按列表顺序逐个补, 5 分钟内不重取
+    val order = list?.let(::sidebarOrder).orEmpty()
+    LaunchedEffect(gw, order.isNotEmpty(), visible) {
+        if (gw.isEmpty() || order.isEmpty() || !visible) return@LaunchedEffect
+        while (true) {
+            queue.sweep(list?.let(::sidebarOrder).orEmpty())
+            delay(CA_QUOTA_TTL_MS)
+        }
+    }
+    // 选中的账号: 马上取一次, 之后每分钟
+    LaunchedEffect(gw, picked, visible) {
+        val id = picked ?: return@LaunchedEffect
+        if (!visible) return@LaunchedEffect
+        while (true) {
+            queue.fetchOne(id)
+            delay(CA_QUOTA_POLL_MS)
         }
     }
 
     val c = Aioa.colors
-    val agent = ws?.agents?.firstOrNull { it.id == agentId }
-    BackHandler(enabled = agent != null) { agentId = null }
-    if (agent != null) return CloudAgentChat(api, gw, agent, modifier) { agentId = null }
+    val current = gws?.firstOrNull { it.id == gw }
+    val account = list?.accounts?.firstOrNull { it.id == picked }
+    val acts = BoardActions(api, gw, scope, context, queue, reload = { scope.launch { loadList() } }) { sheet = it }
+    val openRun = { r: CaRun -> r.accountId?.let { pick(it, r.projectId) }; info = false }
 
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        when {
-            off -> Text("云 Agent 网关插件还没启用, 在 \"我的 · 插件\" 里启用后再来。", c.textSecondary, 13, maxLines = 3)
-            gws == null -> Text("加载中", c.textSecondary, 13)
-            gws!!.isEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("还没有接入, 填服务地址与访问令牌新增一条。", c.textSecondary, 13, maxLines = 3)
-                HxButton("新增接入", { manage = true }, icon = "plus")
-            }
-            else -> {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        gws!!.forEach { g -> Chip(g.name, g.id == gw) { gw = g.id; agentId = null } }
-                    }
-                    HxButton("管理接入", { manage = true }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm, icon = "settings")
-                }
-                error?.let { Text(it, c.danger, 12, maxLines = 3) }
-                QuotaSection(quota)
-                if (watches.isNotEmpty()) WatchSection(watches) { id -> scope.launch { runCatching { api.dropWatch(id) }; watches = watches.filter { it.id != id } } }
-                ws?.let { AgentSection(it) { a -> agentId = a.id } } ?: Text("加载中", c.textSecondary, 13)
-            }
+    BackHandler(enabled = account != null) { pick(null) }
+    if (account != null) {
+        key(gw, account.id) {
+            val host = ChatHost(
+                api, gw, queue.entries[account.id], runs, live[account.id], evt, stream, current?.notify,
+                onNotify = { v -> gws = gws?.map { if (it.id == gw) it.copy(notify = v) else it } },
+                onBack = { pick(null) }, onInfo = { info = true },
+                onSent = { scope.launch { loadRuns() } },
+                onSettled = { scope.launch { loadRuns(); queue.fetchOne(account.id) } },
+            )
+            CloudAgentChat(host, account, session, { session = it }, modifier)
         }
-        Spacer(Modifier.height(24.dp))
-    }
-    if (manage) GatewaysDialog(api, { manage = false }) { scope.launch { loadGws() } }
-}
-
-@Composable
-private fun QuotaSection(list: List<CaQuotaAccount>?) {
-    val c = Aioa.colors
-    HomeSection("额度") {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (info) AccountInfoSheet(api, gw, account, queue.entries[account.id], runs, { scope.launch { queue.fetchOne(account.id) } }, openRun) { info = false }
+    } else {
+        Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when {
-                list == null -> Text("加载中", c.textSecondary, 12)
-                list.isEmpty() -> Text("远端没有给出额度", c.textSecondary, 12)
-                else -> list.forEach { a ->
-                    Text(a.name.ifEmpty { a.id.ifEmpty { "账号" } }, c.textSecondary, 12)
-                    a.error?.let { Text(it, c.danger, 12, maxLines = 2) } ?: a.meters.forEach { QuotaBar(it) }
+                off -> Text("云 Agent 网关插件还没启用, 在 \"我的 · 插件\" 里启用后再来。", c.textSecondary, 13, maxLines = 3)
+                gws == null -> Text("加载中", c.textSecondary, 13)
+                gws!!.isEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("还没有接入, 填服务地址与访问令牌新增一条。", c.textSecondary, 13, maxLines = 3)
+                    HxButton("新增接入", { manage = true }, icon = "plus")
+                }
+                else -> {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (gws!!.size > 1) gws!!.forEach { g -> Chip(g.name, g.id == gw) { pickGw(g.id); pick(null) } }
+                            else Text(current?.name.orEmpty(), c.textSecondary, 13)
+                        }
+                        Box(Modifier.size(36.dp).clip(CircleShape).pressable { scope.launch { loadGws(); loadList(); loadRuns() } }, contentAlignment = Alignment.Center) { Icon("refresh-cw", c.textSecondary, 18.dp) }
+                        HxButton("管理接入", { manage = true }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm, icon = "settings")
+                    }
+                    val l = list
+                    if (l == null) Text("加载中", c.textSecondary, 13)
+                    else {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            SearchBox(query, "搜索 ${l.accounts.size} 个账号", { query = it }, Modifier.weight(1f))
+                            Box(Modifier.size(38.dp).clip(CircleShape).pressable { sheet = BoardSheet.AddGroup }, contentAlignment = Alignment.Center) { Icon("folder", c.textSecondary, 18.dp) }
+                        }
+                        if (query.isEmpty()) RecentRuns(runs, l, openRun)
+                        AccountGroups(CaListState(l, queue.entries, runs, live), query, onPick = { pick(it.id) }, onMenu = { sheet = BoardSheet.Account(it) }, onGroupMenu = { sheet = BoardSheet.Group(it) })
+                    }
                 }
             }
+            Spacer(Modifier.height(24.dp))
         }
     }
-}
-
-@Composable
-private fun WatchSection(list: List<CaWatch>, onDrop: (String) -> Unit) {
-    val c = Aioa.colors
-    HomeSection("在盯的回复", count = list.size) {
-        list.forEachIndexed { i, w ->
-            HomeRow(w.agentName, w.text, divider = i > 0, lead = { Icon("bell", c.textSecondary, 18.dp) }, end = {
-                Box(Modifier.size(36.dp).clip(CircleShape).pressable { onDrop(w.id) }, contentAlignment = Alignment.Center) { Icon("x", c.textSecondary, 16.dp) }
-            })
-        }
-    }
-}
-
-@Composable
-private fun AgentSection(ws: CaWorkspace, onPick: (CaAgent) -> Unit) {
-    val c = Aioa.colors
-    if (ws.agents.isEmpty()) return Text("这条接入下还没有 Agent", c.textSecondary, 13)
-    val shut = remember { mutableStateMapOf<String, Boolean>() }
-    ws.groups.forEach { g ->
-        val list = ws.agents.filter { it.groupId == g.id }.sortedWith(compareByDescending<CaAgent> { it.pinned }.thenByDescending { it.lastActivityAt })
-        if (list.isEmpty()) return@forEach
-        val closed = shut[g.id] ?: g.collapsed
-        HomeSection(g.name, count = list.size, action = if (closed) "展开" else "收起", onAction = { shut[g.id] = !closed }) {
-            if (!closed) list.forEachIndexed { i, a ->
-                HomeRow(
-                    (if (a.pinned) "置顶 · " else "") + a.name,
-                    a.sessionTitle ?: "没有当前会话",
-                    trail = when0(a.lastActivityAt),
-                    divider = i > 0,
-                    lead = { Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) { Dot(statusColor(a.status)) } },
-                    onClick = { onPick(a) },
-                )
-            }
-        }
-    }
+    sheet?.let { s -> BoardSheets(s, list, acts) { sheet = null } }
+    if (manage) GatewaysDialog(api, { manage = false }) { scope.launch { loadGws() } }
 }

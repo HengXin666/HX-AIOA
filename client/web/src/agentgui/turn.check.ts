@@ -1,6 +1,7 @@
 // 回合失败结束自测: node --import tsx client/web/src/agentgui/turn.check.ts (不进应用包)
 import { Reducer, type Turn } from "./reduce";
 import { settle, turnError, turnRunning } from "./turn";
+import { STOP_LOST, TXT_CONN_LOST, TXT_RESUME_FAILED, TXT_STOPPING } from "./timeline-const";
 import type { LogItem } from "./types";
 
 let n = 0;
@@ -53,5 +54,17 @@ const real: LogItem[] = [
 const t4 = new Reducer(real).view.turns.at(-1) as Turn;
 const i4 = { state: "closed" as const, updated: 1795935070000, err: "usage_limit: Internal error: turn failed: Insufficient Balance (request_id: 51ae4574-99b1-4d92-8b80-fdeec5cb3ab3)" };
 ok(!turnRunning(t4, i4) && turnError(t4, i4)?.title.includes("额度不足"), "真实余额不足日志");
+
+// 5. 断线 / 正在停止 / 原会话恢复不了 (#126 R12)
+const t5 = new Reducer([prompt(1, 100)]).view.turns[0] as Turn;
+const lost5 = settle([t5], { state: "running", updated: 101 }, { lost: true })[0] as Turn;
+ok(!lost5.running && lost5.stop === STOP_LOST && lost5.items.some((i) => i.t === "warn" && i.text === TXT_CONN_LOST), "断线: 停掉工作中, 留断线说明");
+ok(!turnRunning(lost5, { state: "running", updated: 101 }) && turnError(lost5, { state: "running", updated: 101 }) === null, "断线不算还在跑, 也不报错");
+ok(settle([t5], { state: "running", updated: 101 }, { lost: false })[0] === t5, "连回后按原样恢复");
+const stop5 = settle([t5], { state: "running", updated: 101, stopping: true })[0] as Turn;
+ok(stop5.running && stop5.items.some((i) => i.t === "warn" && i.text === TXT_STOPPING), "发了停止: 仍在跑, 标正在停止");
+ok(settle([t3], { state: "idle", updated: 111, stopping: true })[0] === t3, "已结束的轮不标正在停止");
+const rf = new Reducer([prompt(1, 100), { seq: 2, at: 110, m: { jsonrpc: "2.0", id: "p1", result: { stopReason: "end_turn" } } }, { seq: 3, at: 120, m: { jsonrpc: "2.0", method: "_hx/handoff", params: { from: "Claude Code", to: "Claude Code", reason: "resume_failed" } } }]);
+ok(rf.view.turns[0]?.items.some((i) => i.t === "note" && i.text === TXT_RESUME_FAILED), "恢复失败开新会话: 一行说明, 不说换 Agent");
 
 console.log(`turn.check: ${n} 项通过`);
