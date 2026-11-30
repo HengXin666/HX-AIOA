@@ -5,6 +5,7 @@
 # 已装主机开启 Agent: 用安装时的同一用户运行 curl -fsSL -A hx-aioa-agent/1 <服务端>/install.sh | sh -s -- --agent (沿用已装配置)
 # 卸载: 同一条命令把参数换成 --uninstall
 # 平台: Linux 用 systemd (没有就 nohup 后台), macOS 用 launchd (普通用户 ~/Library/LaunchAgents, root /Library/LaunchDaemons);
+#   Node: 系统没有 22+ 时自动下载官方 Node 22 到探针目录 (AIOA_NODE_MIRROR 可换镜像), 不动系统的 node
 #   Windows 用 install.ps1 (PowerShell): irm <服务端>/install.ps1 -UserAgent hx-aioa-agent/1 | iex 之前先设 $env:AIOA_ARGS, 见 install.ps1 头注释
 set -eu
 UA="hx-aioa-agent/1"
@@ -91,14 +92,53 @@ if [ -n "$AGENT_LISTEN" ]; then
   case "$AGENT_LISTEN" in *:[0-9]*) ;; *) echo "--agent-listen 需要 地址:端口, 如 0.0.0.0:7841" >&2; exit 1 ;; esac
   case "$AGENT_LISTEN" in *[!0-9A-Za-z.:\[\]-]*) echo "--agent-listen 含非法字符" >&2; exit 1 ;; esac
 fi
-command -v node >/dev/null 2>&1 || { echo "需要 Node.js 22 或更新版本" >&2; exit 1; }
-node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 22 ? 0 : 1)' || { echo "Node 版本太旧, 需要 22+" >&2; exit 1; }
+mkdir -p "$DIR" "$UNIT_DIR"
+# Node 22+: 系统里的够新就用; 没有或太旧就下载官方 Node 22 到探针目录 (只给探针用, 不动系统的 node),
+# 校验 SHASUMS256 后解压。国内可设 AIOA_NODE_MIRROR=https://npmmirror.com/mirrors/node
+node_ok() { [ -x "$1" ] && "$1" -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 22 ? 0 : 1)' 2>/dev/null; }
+sha256_of() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
+fetch_node() {
+  case "$OS" in Linux) nos=linux ;; Darwin) nos=darwin ;; *) echo "不支持自动安装 Node 的系统: $OS, 请自行安装 Node 22+" >&2; return 1 ;; esac
+  [ -f /etc/alpine-release ] && { echo "Alpine (musl) 没有官方 Node 构建, 请用 apk add nodejs 装 22+ 后重试" >&2; return 1; }
+  case "$(uname -m)" in
+    x86_64 | amd64) narch=x64 ;;
+    aarch64 | arm64) narch=arm64 ;;
+    armv7l) narch=armv7l ;;
+    ppc64le) narch=ppc64le ;;
+    s390x) narch=s390x ;;
+    *) echo "不支持自动安装 Node 的架构: $(uname -m), 请自行安装 Node 22+" >&2; return 1 ;;
+  esac
+  base="${AIOA_NODE_MIRROR:-https://nodejs.org/dist}/latest-v22.x"
+  sums=$(curl -fsSL "$base/SHASUMS256.txt") || { echo "取不到 Node 版本列表: $base" >&2; return 1; }
+  line=$(printf '%s\n' "$sums" | grep " node-v22\.[0-9.]*-$nos-$narch\.tar\.gz\$" | head -n 1)
+  [ -n "$line" ] || { echo "没有 $nos-$narch 的 Node 22 构建" >&2; return 1; }
+  want=${line%% *}
+  file=${line##* }
+  echo "系统 Node 不满足 22+, 下载 ${file%.tar.gz} 到 $DIR/node (只给探针用)"
+  # 调用方用 || 接住失败, set -e 在这里不生效, 每步都要自己判
+  curl -fSL --progress-bar "$base/$file" -o "$DIR/node.tgz.new" || { echo "下载 Node 失败" >&2; return 1; }
+  [ "$(sha256_of "$DIR/node.tgz.new")" = "$want" ] || { rm -f "$DIR/node.tgz.new"; echo "Node 安装包校验失败" >&2; return 1; }
+  rm -rf "$DIR/node.new"
+  mkdir -p "$DIR/node.new" && tar -xzf "$DIR/node.tgz.new" -C "$DIR/node.new" --strip-components=1 || { rm -rf "$DIR/node.new" "$DIR/node.tgz.new"; echo "解压 Node 失败 (需要 tar 与 gzip)" >&2; return 1; }
+  rm -f "$DIR/node.tgz.new"
+  rm -rf "$DIR/node"
+  mv "$DIR/node.new" "$DIR/node" || return 1
+}
+NODE=$(command -v node 2>/dev/null || true)
+if ! node_ok "$NODE"; then
+  if node_ok "$DIR/node/bin/node"; then
+    NODE="$DIR/node/bin/node"
+  else
+    fetch_node || exit 1
+    NODE="$DIR/node/bin/node"
+    node_ok "$NODE" || { echo "下载的 Node 跑不起来 (系统 glibc 可能太旧), 请自行安装 Node 22+" >&2; exit 1; }
+  fi
+fi
 if [ "$SHELL_ON" = 1 ]; then
   command -v python3 >/dev/null 2>&1 || { echo "终端需要 python3" >&2; exit 1; }
   [ "$(id -u)" = 0 ] && echo "注意: 以 root 安装, 终端会话也是 root 权限。更安全的做法是用普通用户安装。"
 fi
 
-mkdir -p "$DIR" "$UNIT_DIR"
 FILES="probe.mjs probe-term.mjs"
 # Agent GUI (#126): 直连代理拆成几个模块, 只在 --agent 时下载
 [ "$AGENT_ON" = 1 ] && FILES="$FILES probe-agent.mjs probe-agent-acp.mjs probe-agent-api.mjs probe-agent-card.mjs probe-agent-ckpt.mjs probe-agent-const.mjs probe-agent-git.mjs probe-agent-handoff.mjs probe-agent-hx.mjs probe-agent-media.mjs probe-agent-opts.mjs probe-agent-orch.mjs probe-agent-orch-mcp.mjs probe-agent-platform.mjs probe-agent-queue.mjs probe-agent-runtime.mjs probe-agent-search.mjs probe-agent-session.mjs probe-agent-store.mjs probe-agent-term.mjs probe-agent-ws.mjs"
@@ -121,7 +161,6 @@ CONF
 [ -n "$EXTRA" ] && printf '%s\n' "$EXTRA" >> "$DIR/env"
 chmod 600 "$DIR/env"
 
-NODE=$(command -v node)
 # 从非登录 shell (ssh 命令, 远程执行) 安装时补上用户会话的环境, 否则会误判成没有 systemd
 if [ "$(id -u)" != 0 ] && [ -z "${XDG_RUNTIME_DIR:-}" ] && [ -d "/run/user/$(id -u)" ]; then
   XDG_RUNTIME_DIR="/run/user/$(id -u)"
