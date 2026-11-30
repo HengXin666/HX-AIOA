@@ -27,7 +27,7 @@ curl -fsSL -A hx-aioa-agent/1 https://你的域名/install.sh | sh -s -- --serve
 
 - `--agent`: 下载 `probe-agent*.mjs`, env 里写 `AIOA_AGENT=1`。
 - `--agent-listen <地址:端口>`: 直连监听地址, 默认 `127.0.0.1:7841` (隐含 `--agent`)。
-- 安装位置, systemd 服务与卸载同 [terminal.md](terminal.md)。
+- 安装位置, 服务 (Linux systemd, macOS launchd, Windows 计划任务) 与卸载同 [terminal.md](terminal.md); Windows 用添加主机对话框里的 PowerShell 那一行 (`install.ps1`), 已装主机开启 Agent 时同一行去掉 `-Key -Name` 加 `-Agent`。
 
 ### 已装的主机
 
@@ -61,6 +61,8 @@ curl -fsSL -A hx-aioa-agent/1 https://你的域名/install.sh | sh -s -- --serve
 - 第一次用某个 Agent 会提示 "首次启动正在下载适配器"。
 - Agent 没登录时会出 "还没登录" 卡: Agent 公布了登录方式就直接点; 否则按上面第 1 节在终端里登录后再试。
 - 会话在探针上跑, 关掉网页也继续; 快捷键 Ctrl+N 新会话, Ctrl+[ / Ctrl+] 切换会话。
+- 附图: Agent 不收图片时 (如部分 Codex 版本), 图存在探针目录, 发给 Agent 的是保存路径, 时间线照样显示原图。
+- 设置 → Agent 实例 → 编辑 可关掉 读写文件 / 终端 两项能力 (关掉后 Agent 用自己的工具), 新建或恢复会话时生效。
 
 ## 5. 审批
 

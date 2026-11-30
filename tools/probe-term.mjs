@@ -1,7 +1,13 @@
 // 探针终端: 只有本机 AIOA_SHELL=1 启动时才会被加载。
 // 用 python3 的 pty 开一个登录 shell, 字节经长连接原样中转; 15 分钟无输入自动断开, 最多 3 个会话。
+// 跨平台 (#126): 有平台层时按它选后端, Windows 用 node-pty (ConPTY) + pwsh / powershell / cmd; 老安装没有平台层文件时照旧走 python3
 import { spawn } from "node:child_process";
 import os from "node:os";
+
+const plat = await import("./probe-agent-platform.mjs").catch(() => null);
+const nodePty = plat ? await plat.loadNodePty() : null;
+let backend;
+const pickBackend = () => (backend ??= plat ? plat.ptyBackend({ hasPython: !!plat.findExecutable("python3"), hasNodePty: !!nodePty }) : { kind: "python" });
 
 const IDLE_MS = 15 * 60_000;
 const MAX_SESSIONS = 3;
@@ -64,27 +70,49 @@ export function createTerminals(send) {
     const s = sessions.get(sid);
     if (!s) return;
     sessions.delete(sid);
-    s.child.kill("SIGHUP");
+    s.kill();
     if (notify) send({ t: "term_close", sid, reason });
     console.log(`终端会话结束: ${sid} (${reason})`);
   }
 
-  function open(f) {
-    if (sessions.size >= MAX_SESSIONS) return send({ t: "term_close", sid: f.sid, reason: "会话已满" });
+  // 两种后端统一成 { write, resize, kill }
+  function pythonPty(f, onData, onExit) {
     const child = spawn("python3", ["-c", PTY_PY, String(f.cols), String(f.rows)], {
       cwd: f.cwd ?? os.homedir(),
       env: { ...process.env, TERM: TERM_NAME, AIOA_TOKEN: "" },
       stdio: ["pipe", "pipe", "ignore", "pipe"],
     });
-    const s = { child, last: Date.now() };
-    sessions.set(f.sid, s);
-    child.stdout.on("data", (b) => {
+    child.stdout.on("data", onData);
+    child.on("exit", () => onExit("shell 已退出"));
+    child.on("error", (e) => onExit(`启动失败: ${e.message}`));
+    return { write: (b) => child.stdin.write(b), resize: (c, r) => child.stdio[3].write(`${c} ${r}\n`), kill: () => child.kill("SIGHUP") };
+  }
+
+  function nodePtyTerm(f, onData, onExit) {
+    const sh = plat.pickShell();
+    const p = nodePty.spawn(sh.cmd, sh.args, { name: TERM_NAME, cols: f.cols, rows: f.rows, cwd: f.cwd ?? os.homedir(), env: plat.childEnv({ TERM: TERM_NAME }) });
+    p.onData((d) => onData(Buffer.from(d, "utf8")));
+    p.onExit(() => onExit("shell 已退出"));
+    return { write: (b) => p.write(b.toString("utf8")), resize: (c, r) => p.resize(c, r), kill: () => p.kill() };
+  }
+
+  function open(f) {
+    if (sessions.size >= MAX_SESSIONS) return send({ t: "term_close", sid: f.sid, reason: "会话已满" });
+    const be = pickBackend();
+    if (!be.kind) return send({ t: "term_close", sid: f.sid, reason: be.why });
+    const onData = (b) => {
       for (let i = 0; i < b.length; i += CHUNK) send({ t: "term", sid: f.sid, d: b.subarray(i, i + CHUNK).toString("base64") });
-    });
-    child.on("exit", () => close(f.sid, "shell 已退出"));
-    child.on("error", (e) => close(f.sid, `启动失败: ${e.message}`));
+    };
+    const onExit = (why) => close(f.sid, why);
+    let io;
+    try {
+      io = be.kind === "python" ? pythonPty(f, onData, onExit) : nodePtyTerm(f, onData, onExit);
+    } catch (e) {
+      return send({ t: "term_close", sid: f.sid, reason: `启动失败: ${e.message}` });
+    }
+    sessions.set(f.sid, { ...io, last: Date.now() });
     send({ t: "term_ready", sid: f.sid });
-    console.log(`终端会话开始: ${f.sid}`);
+    console.log(`终端会话开始: ${f.sid} (${be.kind})`);
   }
 
   setInterval(() => {
@@ -99,9 +127,9 @@ export function createTerminals(send) {
       if (!s) return f.t === "term_close" ? undefined : send({ t: "term_close", sid: f.sid, reason: "会话不存在" });
       if (f.t === "term") {
         s.last = Date.now();
-        s.child.stdin.write(Buffer.from(f.d, "base64"));
+        s.write(Buffer.from(f.d, "base64"));
       } else if (f.t === "term_resize") {
-        s.child.stdio[3].write(`${f.cols} ${f.rows}\n`);
+        s.resize(f.cols, f.rows);
       } else if (f.t === "term_close") {
         close(f.sid, f.reason ?? "对端关闭", false);
       }

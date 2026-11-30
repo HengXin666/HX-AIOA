@@ -38,8 +38,6 @@ type Props = {
   draftRef?: React.MutableRefObject<((t: string) => void) | null>;
 };
 
-const caps = (info?: SessionInfo) => ((info?.caps as { agent?: { promptCapabilities?: { image?: boolean } } } | undefined)?.agent?.promptCapabilities ?? {}) as { image?: boolean };
-
 function imageBlock(f: File): Promise<ContentBlock> {
   return new Promise((ok, bad) => {
     if (f.size > IMAGE_MAX_BYTES) return bad(new Error(`${f.name} 超过 ${IMAGE_MAX_BYTES >> 20} MB`));
@@ -64,7 +62,6 @@ export function Composer(p: Props) {
   // 设置里的发送键 (回车 / 多行时 Ctrl+回车 / 总是 Ctrl+回车): 该换行时拦下回车
   const sendKeyCapture = useSendKeyCapture();
   const mode = modePicker(view, info);
-  const canImg = Boolean(caps(info).image);
   const focus = () => requestAnimationFrame(() => box.current?.querySelector("textarea")?.focus());
 
   const edit = (v: string) => {
@@ -189,7 +186,8 @@ export function Composer(p: Props) {
         busy={running && !text.trim()}
         onStop={onStop}
         disabled={Boolean(disabled)}
-        attachments={canImg}
+        // Agent 不收图片 (promptCapabilities.image) 时探针把图存成文件, 换成带路径的一句话 (t3code 同), 所以总能附图
+        attachments
         accept="image/*"
         collapsible={narrow}
         commands={commands}

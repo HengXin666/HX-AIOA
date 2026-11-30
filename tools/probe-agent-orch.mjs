@@ -1,0 +1,315 @@
+// 跨 CLI 编排 (#192, 对齐 t3code 的 orchestrator MCP: orchestrator_capabilities / delegate_task / task_status / task_cancel):
+// 探针给每个主会话挂一个 stdio MCP 服务 (probe-agent-orch-mcp.mjs), 主 Agent 自己决定派谁: 在同一目录用另一个已配置的实例开子会话。
+// 子会话是普通会话 (info.parent 指向父会话, 网页照常能看能审批), 它不再挂编排工具 (子 Agent 自己干活, 不再往下派)。
+// 结果回流: wait_agent 等到了直接作为工具结果返回; 没人等的, 在父会话空闲时发一条 "子 Agent 完成" 消息唤醒它 (t3code: completion wakes the parent)
+import http from "node:http";
+import path from "node:path";
+import { randomBytes } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { notReady, queuePush } from "./probe-agent-queue.mjs";
+import { ST, HANDOFF } from "./probe-agent-const.mjs";
+import { ORCH_ENV_TOKEN, ORCH_ENV_URL, ORCH_OP, ORCH_PATH, ORCH_TOKEN_HEADER } from "./probe-agent-orch-mcp.mjs";
+
+const MCP_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), "probe-agent-orch-mcp.mjs");
+export const ORCH_SERVER = "hx-orch";
+// 唤醒父会话那条消息的 _meta 键: { children: [子会话 id] }, 网页 / 交接记录据此认出它不是用户打的字
+export const ORCH_META = "hxOrch";
+const LOCAL = "127.0.0.1";
+const T = { list: "list_agents", spawn: "spawn_agent", send: "send_agent", wait: "wait_agent", cancel: "cancel_agent" };
+// 子任务状态
+export const K = { running: "running", waiting: "waiting_approval", done: "done", error: "error", cancelled: "cancelled" };
+const WAIT_DEFAULT_SEC = 30;
+// Codex 的 MCP 工具默认 60 秒超时, 留余量
+const WAIT_MAX_SEC = 50;
+const RESULT_MAX = 8_000;
+const TASK_MAX = 60_000;
+const BODY_MAX = 256 * 1024;
+const MODELS_MAX = 12;
+const RUNNING_MAX = 6;
+const STR = { type: "string" };
+const CUT = "…";
+
+const clip = (s, n) => (typeof s === "string" && s.length > n ? s.slice(0, n) + CUT : s);
+const str = (v) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
+
+const INSTRUCTIONS = [
+  `HX-AIOA 编排 (${ORCH_SERVER}): 你可以把一块独立的工作派给另一种 CLI Agent (例如 Codex 派 Claude Code, Claude Code 派 Codex), 它在同一个项目目录里开一个子会话干活, 用户在网页上能看到它。`,
+  `- 先调 ${T.list} 看有哪些 Agent 和模型; 用户点名了哪个 Agent 就用哪个, 没点名时按任务挑, 不确定就用和你不同的另一种 Agent 做交叉检查。`,
+  `- ${T.spawn} 只带 task: 子 Agent 看不到你的对话, 把目标, 相关文件, 约束和完成标准写清楚。不要在 task 里放密钥。`,
+  `- 需要它的结果才能继续时用 ${T.wait} (单次最多 ${WAIT_MAX_SEC} 秒, 没完就再等)。不急就先做别的: 子 Agent 完成时会以一条消息回到你这里。`,
+  `- 追问或补充用 ${T.send}; 不再需要就 ${T.cancel}。状态 ${K.waiting} 表示子 Agent 在等用户审批, 告诉用户去网页上处理。`,
+  `- 多个子 Agent 同时改同一个目录会互相冲突, 让它们改不同的文件。`,
+].join("\n");
+
+export async function createOrch(ctx, { enabled = process.env.AIOA_AGENT_ORCH !== "0" } = {}) {
+  // 子会话 id -> 子任务 { id, parent, status, result, err, delivered, turns, cancelled }
+  const kids = new Map();
+  // 主会话 id <-> MCP 令牌 (探针重启后 Agent 进程也重开, 令牌随之重发)
+  const tokens = new Map();
+  const bySid = new Map();
+  const waiters = new Set();
+
+  // 探针重启: 从持久化的 info.parent 认回子会话 (结果只在内存里, 重启后留空)
+  for (const s of ctx.sessions.values()) if (s.info.parent?.sid) kids.set(s.id, kid(s.id, s.info.parent.sid, K.done, true));
+
+  function kid(id, parent, status = K.running, delivered = false) {
+    return { id, parent, status, result: undefined, err: undefined, delivered, turns: 0, cancelled: false };
+  }
+
+  const server = http.createServer((req, res) => {
+    const reply = (code, body) => res.writeHead(code, { "content-type": "application/json" }).end(JSON.stringify(body));
+    const sid = bySid.get(String(req.headers[ORCH_TOKEN_HEADER] ?? ""));
+    if (req.method !== "POST" || req.url !== ORCH_PATH) return reply(404, { ok: false, err: "不存在" });
+    if (!sid) return reply(403, { ok: false, err: "令牌不对 (会话已关闭?)" });
+    const chunks = [];
+    let size = 0;
+    req.on("data", (c) => {
+      size += c.length;
+      if (size > BODY_MAX) req.destroy();
+      else chunks.push(c);
+    });
+    req.on("end", () => {
+      let body;
+      try {
+        body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      } catch {
+        return reply(400, { ok: false, err: "不是 JSON" });
+      }
+      dispatch(sid, body).then(
+        (r) => reply(200, { ok: true, r }),
+        (e) => reply(200, { ok: false, err: e.message }),
+      );
+    });
+  });
+  if (enabled) await new Promise((resolve) => server.listen(0, LOCAL, resolve));
+  const url = enabled ? `http://${LOCAL}:${server.address().port}${ORCH_PATH}` : "";
+
+  function dispatch(sid, body) {
+    switch (body?.op) {
+      case ORCH_OP.info:
+        return Promise.resolve({ instructions: INSTRUCTIONS });
+      case ORCH_OP.tools:
+        return Promise.resolve(tools(sid));
+      case ORCH_OP.call:
+        return call(sid, String(body.name ?? ""), body.args && typeof body.args === "object" ? body.args : {});
+      default:
+        return Promise.reject(new Error(`未知操作: ${body?.op}`));
+    }
+  }
+
+  // 可派的 Agent: 实例 + 记住的模型 (不为此起探测进程)
+  function agents(sid) {
+    const self = ctx.sessions.get(sid)?.info.instance;
+    return ctx.store.instances.map((i) => {
+      const o = ctx.opts?.cached?.(i.id) ?? {};
+      const opt = o.configOptions?.find((c) => c.category === "model");
+      const models = (opt?.options ?? o.models?.availableModels ?? []).map((m) => m.value ?? m.modelId).filter(Boolean);
+      return { id: i.id, name: i.name, kind: i.kind, ...(i.model ? { defaultModel: i.model } : {}), ...(models.length ? { models: models.slice(0, MODELS_MAX) } : {}), ...(i.id === self ? { self: true } : {}) };
+    });
+  }
+
+  function tools(sid) {
+    const names = agents(sid).map((a) => `${a.id} (${a.name}${a.self ? ", 和你同一种" : ""})`).join(", ") || "无";
+    const ids = { type: "array", items: STR, description: "子会话 id; 不填 = 你派出的所有还没交回结果的" };
+    return [
+      { name: T.list, description: `列出可派的 Agent (id, 名称, 种类, 可选模型) 和你已派出的子 Agent 及状态。`, inputSchema: { type: "object", properties: {} } },
+      {
+        name: T.spawn,
+        description: `在同一个项目目录派一个子 Agent (另一种 CLI 也行) 做一块独立的工作, 立刻返回子会话 id。可选 agent: ${names}。子 Agent 看不到你的对话, task 要写全。`,
+        inputSchema: {
+          type: "object",
+          required: ["agent", "task"],
+          properties: {
+            agent: { ...STR, description: `Agent 实例 id, 见 ${T.list}` },
+            task: { ...STR, description: "交给它的完整任务: 目标, 相关文件, 约束, 完成标准" },
+            title: { ...STR, description: "网页上显示的短标题" },
+            model: { ...STR, description: "模型 id, 不填用该 Agent 的默认" },
+            mode: { ...STR, description: "权限模式 id, 不填用该 Agent 的默认" },
+            wait: { type: "boolean", description: `true = 顺便等它最多 ${WAIT_DEFAULT_SEC} 秒` },
+          },
+        },
+      },
+      { name: T.send, description: "给子 Agent 追加一条消息 (它正忙就排队, 这一轮结束后发)", inputSchema: { type: "object", required: ["id", "message"], properties: { id: STR, message: STR } } },
+      {
+        name: T.wait,
+        description: `等子 Agent 这一轮做完并取回结果 (最多 ${WAIT_MAX_SEC} 秒, 没完返回当前状态, 子 Agent 继续跑)`,
+        inputSchema: { type: "object", properties: { ids, timeoutSec: { type: "number", description: `默认 ${WAIT_DEFAULT_SEC}, 最多 ${WAIT_MAX_SEC}` } } },
+      },
+      { name: T.cancel, description: "停止子 Agent 当前这一轮", inputSchema: { type: "object", required: ["id"], properties: { id: STR } } },
+    ];
+  }
+
+  async function call(sid, name, a) {
+    switch (name) {
+      case T.list:
+        return { self: { sid, agent: ctx.sessions.get(sid)?.info.agent }, agents: agents(sid), children: children(sid) };
+      case T.spawn:
+        return spawn(sid, a);
+      case T.send:
+        return sendTo(sid, a);
+      case T.wait:
+        return wait(sid, Array.isArray(a.ids) ? a.ids.map(String) : null, a.timeoutSec);
+      case T.cancel: {
+        const { k, s } = own(sid, a.id);
+        if (s.turn) {
+          k.cancelled = true;
+          s.cancelPerms();
+          s.startCancel();
+        }
+        return view(k);
+      }
+      default:
+        throw new Error(`没有这个工具: ${name}`);
+    }
+  }
+
+  function own(sid, id) {
+    const k = kids.get(String(id ?? ""));
+    if (!k || k.parent !== sid) throw new Error(`不是你派出的子 Agent: ${id}`);
+    return { k, s: ctx.sess(k.id) };
+  }
+
+  const children = (sid) => [...kids.values()].filter((k) => k.parent === sid).map(view);
+
+  // 子 Agent 进程中途退出 (没有回包结束这一轮): 记为出错
+  function settle(k) {
+    const s = ctx.sessions.get(k.id);
+    if (k.status === K.running && !s?.live() && !s?.turn) Object.assign(k, { status: K.error, err: s?.info.err ?? "子会话已关闭" });
+    return k.status === K.running;
+  }
+
+  function view(k) {
+    const s = ctx.sessions.get(k.id);
+    settle(k);
+    let status = k.status;
+    if (status === K.running && s?.perms.size) status = K.waiting;
+    const r = { id: k.id, agent: s?.info.agent, title: s?.info.title, status };
+    if (k.result !== undefined && status !== K.running) r.result = k.result;
+    if (k.err) r.err = k.err;
+    return r;
+  }
+
+  async function spawn(sid, a) {
+    const parent = ctx.sess(sid);
+    const task = str(a.task);
+    if (!task) throw new Error("需要 task");
+    if (task.length > TASK_MAX) throw new Error(`task 太长 (最多 ${TASK_MAX} 字)`);
+    const inst = ctx.instance(String(a.agent ?? ""));
+    const running = [...kids.values()].filter((k) => k.parent === sid && settle(k)).length;
+    if (running >= RUNNING_MAX) throw new Error(`同时最多 ${RUNNING_MAX} 个子 Agent 在跑, 先等或停掉一些`);
+    const title = clip(str(a.title) ?? task.split("\n")[0], 60);
+    const info = await ctx.createSession({ instance: inst.id, cwd: parent.info.cwd, title, model: str(a.model), mode: str(a.mode), parent: { sid, agent: parent.info.agent } });
+    const k = kid(info.id, sid);
+    kids.set(k.id, k);
+    const s = ctx.sess(info.id);
+    // 开场说明对时间线隐藏 (同交接记录的 _meta), 用户看到的是 task 原文
+    const head = `[HX-AIOA 子任务] 你是 ${parent.info.agent} 派出的子 Agent, 和它在同一个项目目录里。只做下面这件事, 自己完成, 不要再派别的 Agent; 做完用最后一条消息写清结果 (改了哪些文件, 结论), 它会原样交回给 ${parent.info.agent}。`;
+    s.send([{ type: "text", text: head, _meta: { [HANDOFF.meta]: true } }, { type: "text", text: task }]);
+    if (a.wait === true) return (await wait(sid, [k.id], WAIT_DEFAULT_SEC)).children[0];
+    return { ...view(k), next: `完成后会以消息回到你这里; 现在需要结果就调 ${T.wait}` };
+  }
+
+  async function sendTo(sid, a) {
+    const { k, s } = own(sid, a.id);
+    const text = str(a.message);
+    if (!text) throw new Error("需要 message");
+    if (!s.live()) await ctx.resume(s);
+    const blocks = [{ type: "text", text }];
+    k.status = K.running;
+    k.delivered = false;
+    k.cancelled = false;
+    if (s.turn || notReady(s)) {
+      s.startQ = s.startQ || notReady(s);
+      queuePush(s, blocks);
+    } else s.send(blocks);
+    return view(k);
+  }
+
+  function wait(sid, ids, sec) {
+    const list = (ids ?? [...kids.values()].filter((k) => k.parent === sid && !k.delivered).map((k) => k.id)).map((id) => own(sid, id).k);
+    const ms = Math.min(Math.max(Number(sec) || WAIT_DEFAULT_SEC, 1), WAIT_MAX_SEC) * 1000;
+    const finish = (timedOut) => {
+      for (const k of list) if (k.status !== K.running) k.delivered = true;
+      return { children: list.map(view), timedOut };
+    };
+    if (!list.some(settle)) return Promise.resolve(finish(false));
+    return new Promise((resolve) => {
+      const w = {
+        check() {
+          if (list.some(settle)) return false;
+          clearTimeout(w.timer);
+          waiters.delete(w);
+          resolve(finish(false));
+          return true;
+        },
+      };
+      w.timer = setTimeout(() => (waiters.delete(w), resolve(finish(true))), ms);
+      waiters.add(w);
+    });
+  }
+
+  // 每轮结束时由会话调用 (endTurn 之后, 排队的下一条已发出)
+  function turnEnd(s, turn, err) {
+    const k = kids.get(s.id);
+    if (k && !s.turn) {
+      k.turns += 1;
+      k.status = k.cancelled ? K.cancelled : err || s.info.state === ST.error ? K.error : K.done;
+      k.result = clip(turn?.last?.trim() || k.result || "", RESULT_MAX);
+      k.err = err ? (err.message ?? String(err)) : undefined;
+      k.cancelled = false;
+      for (const w of [...waiters]) w.check();
+      wake(k.parent);
+    }
+    wake(s.id);
+  }
+
+  // 父会话空闲时把没人取的结果作为一条消息交回 (正在跑 / 排队 / 等审批时等它这一轮结束再交)
+  function wake(sid) {
+    const p = ctx.sessions.get(sid);
+    if (!p || !p.live() || p.turn || p.perms.size || notReady(p)) return;
+    const done = [...kids.values()].filter((k) => k.parent === sid && !settle(k) && !k.delivered);
+    if (!done.length) return;
+    for (const k of done) k.delivered = true;
+    const body = done.map((k) => {
+      const v = view(k);
+      return `- ${v.agent ?? "?"} 子会话 ${v.id} (${v.title ?? ""}) [${v.status}]${v.err ? ` 错误: ${v.err}` : ""}\n${v.result || "(没有文字结果)"}`;
+    });
+    const text = `[HX-AIOA 子 Agent 完成] 你派出的子 Agent 交回了结果, 据此继续 (需要时用 ${T.send} 追问):\n\n${body.join("\n\n")}`;
+    p.send([{ type: "text", text, _meta: { [ORCH_META]: { children: done.map((k) => k.id) } } }]);
+  }
+
+  // 挂给 ACP session/new 的 mcpServers; 子会话不挂
+  function servers(s) {
+    if (!enabled || s.info.parent) return [];
+    let token = tokens.get(s.id);
+    if (!token) {
+      token = randomBytes(18).toString("base64url");
+      tokens.set(s.id, token);
+      bySid.set(token, s.id);
+    }
+    const env = [
+      { name: ORCH_ENV_URL, value: url },
+      { name: ORCH_ENV_TOKEN, value: token },
+    ];
+    return [{ name: ORCH_SERVER, command: process.execPath, args: [MCP_FILE], env }];
+  }
+
+  // hx orch/list { sid }: 网页看这个会话的父会话和派出的子会话
+  function hx(m, p) {
+    if (m !== "orch/list") throw new Error(`未知方法: ${m}`);
+    const s = ctx.sess(String(p?.sid ?? ""));
+    return { ...(s.info.parent ? { parent: s.info.parent } : {}), children: children(s.id), agents: agents(s.id) };
+  }
+
+  return {
+    enabled,
+    servers,
+    turnEnd,
+    hx,
+    close() {
+      for (const w of waiters) clearTimeout(w.timer);
+      waiters.clear();
+      if (enabled) server.close();
+    },
+  };
+}

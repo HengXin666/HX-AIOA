@@ -109,7 +109,8 @@ async function main() {
   const B = new Client(wsUrl, devB);
   await A.wait((f) => f.t === "ready");
   await B.wait((f) => f.t === "ready");
-  await A.hx("instances/save", { id: "mock", name: "假 Agent", kind: "custom", cmd: process.execPath, args: [MOCK] });
+  // 假 Agent 声明收图片: 排队里的图片块应原样发出 (不收图片时的改写见 e2e-agent-runtime.mjs)
+  await A.hx("instances/save", { id: "mock", name: "假 Agent", kind: "custom", cmd: process.execPath, args: [MOCK], env: { MOCK_ACP_IMAGE: "1" } });
   const sid = (await A.hx("session/create", { instance: "mock", cwd })).id;
   const qfile = path.join(home, "sessions", `${sid}.queue.json`);
   A.send({ t: "attach", sid });

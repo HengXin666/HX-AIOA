@@ -1,9 +1,9 @@
 // ACP 客户端的进程层: stdio 上的 JSON-RPC (每行一条), 以及 Agent 发来的 fs/* 与 terminal/* 请求
-import { execFileSync, spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { childEnv, fullPath, isInside, killTree, killTreeGraceful, spawnProc } from "./probe-agent-platform.mjs";
 import { JSONRPC, STDERR_TAIL, STDERR_DRAIN_MS, KILL_GRACE_MS, TERM_OUTPUT_MAX, TERM_KEEP, DIR_IN, DIR_OUT } from "./probe-agent-const.mjs";
 
 const UTF8 = "utf8";
@@ -12,37 +12,8 @@ const SIGKILL = "SIGKILL";
 
 export const RPC_ERR = { notFound: -32601, invalid: -32602, internal: -32603 };
 
-// 探针跑在 systemd / launchd 下时 PATH 很短, "#!/usr/bin/env bun" 这类 CLI (OMP) 会起不来: 补上登录 shell 的 PATH 与常见用户目录 (t3code 同样同步 shell 环境)
-const USER_BINS = [".local/bin", ".bun/bin", ".cargo/bin", ".npm-global/bin", ".deno/bin", ".volta/bin", "go/bin"];
-const SHELL_PATH_TIMEOUT_MS = 5000;
-let shellPath;
-function loginShellPath() {
-  if (shellPath !== undefined) return shellPath;
-  shellPath = "";
-  if (process.platform === "win32") return shellPath;
-  try {
-    const sh = os.userInfo().shell || "/bin/sh";
-    const out = execFileSync(sh, ["-ilc", 'printf "\\n%s" "$PATH"'], { encoding: "utf8", timeout: SHELL_PATH_TIMEOUT_MS, stdio: ["ignore", "pipe", "ignore"] });
-    shellPath = out.split("\n").pop()?.trim() ?? "";
-  } catch {
-    shellPath = "";
-  }
-  return shellPath;
-}
-
-export function fullPath(cur, cmd) {
-  const home = os.homedir();
-  const parts = [...(cmd && path.isAbsolute(cmd) ? [path.dirname(cmd)] : []), ...String(cur ?? "").split(path.delimiter), ...loginShellPath().split(path.delimiter), ...USER_BINS.map((d) => path.join(home, d))];
-  return [...new Set(parts.filter(Boolean))].join(path.delimiter);
-}
-
-// 子进程环境: 去掉探针自己的凭据, PATH 补全
-export function childEnv(extra, cmd) {
-  const env = { ...process.env, ...(extra ?? {}) };
-  delete env.AIOA_TOKEN;
-  env.PATH = fullPath(env.PATH, cmd);
-  return env;
-}
+// PATH 补全, 子进程环境, 起进程与杀进程树都在平台层 (probe-agent-platform.mjs, 对齐 t3code shell.ts); 这里转出去给老调用方
+export { childEnv, fullPath };
 
 // stderr 片段进 info.err 前: 家目录换成 ~, 遮掉令牌 (t3code sanitizeAcpStderrExcerpt)
 const SECRET_RES = [
@@ -75,7 +46,8 @@ export class AcpProc extends EventEmitter {
     this.n = 0;
     this.stderr = "";
     this.exited = false;
-    this.child = spawn(cmd, args ?? [], { cwd, env: childEnv(env, cmd), stdio: [PIPE, PIPE, PIPE], detached: true });
+    // Windows 上 npx / claude 这类是 .cmd 包装, 由平台层经 cmd.exe 起; POSIX 开独立进程组, 好整组杀
+    this.child = spawnProc(cmd, args ?? [], { cwd, env: childEnv(env, cmd), stdio: [PIPE, PIPE, PIPE], group: true });
     let line = "";
     this.child.stdout.setEncoding(UTF8);
     this.child.stdout.on("data", (d) => {
@@ -144,13 +116,14 @@ export class AcpProc extends EventEmitter {
     this.emit("exit", { code, sig, err });
   }
 
-  write(m, record = true) {
+  // wire: 线上实际发的 params (与记日志的不同时, 例如图片换成了保存路径)
+  write(m, record = true, wire) {
     if (record) this.onRecord(DIR_OUT, m);
-    if (!this.exited) this.child.stdin.write(`${JSON.stringify(m)}\n`);
+    if (!this.exited) this.child.stdin.write(`${JSON.stringify(wire ? { ...m, params: wire } : m)}\n`);
   }
 
   // 探针自己发起的请求, id 用 h 前缀, 与客户端请求 (p 前缀) 不冲突
-  request(method, params, timeoutMs) {
+  request(method, params, timeoutMs, wire) {
     const id = `h${++this.n}`;
     // 调用方 (探针自己发的 prompt) 要知道这次请求的 id
     this.lastId = id;
@@ -161,7 +134,7 @@ export class AcpProc extends EventEmitter {
         reject(new RpcError(RPC_ERR.internal, `${method} 超时`));
       }, timeoutMs) : undefined;
       this.pending.set(id, { resolve, reject, timer });
-      this.write({ jsonrpc: JSONRPC, id, method, params });
+      this.write({ jsonrpc: JSONRPC, id, method, params }, true, wire);
     });
   }
 
@@ -177,20 +150,10 @@ export class AcpProc extends EventEmitter {
     this.write({ jsonrpc: JSONRPC, id, error: { code, message } });
   }
 
+  // POSIX: 整组 SIGTERM, 宽限后 SIGKILL; Windows: taskkill /T /F 整棵树 (t3code terminateWindowsProcessTreeWithTaskkill)
   kill() {
     if (this.exited) return;
-    const pid = this.child.pid;
-    const sig = (s) => {
-      try {
-        process.kill(-pid, s);
-      } catch {
-        try {
-          this.child.kill(s);
-        } catch {}
-      }
-    };
-    sig("SIGTERM");
-    setTimeout(() => !this.exited && sig(SIGKILL), KILL_GRACE_MS).unref();
+    killTreeGraceful(this.child, KILL_GRACE_MS, () => this.exited);
   }
 }
 
@@ -210,7 +173,7 @@ export function insideCwd(cwd, p) {
     }
     real = path.join(fs.realpathSync(dir), ...rest);
   }
-  if (real !== root && !real.startsWith(root + path.sep)) throw new RpcError(RPC_ERR.invalid, `路径不在会话目录内: ${p}`);
+  if (!isInside(root, real)) throw new RpcError(RPC_ERR.invalid, `路径不在会话目录内: ${p}`);
   return real;
 }
 
@@ -255,11 +218,11 @@ export class ClientSide {
         return t.exit ?? (await t.wait);
       }
       case "terminal/kill":
-        this.term(p.terminalId).child.kill("SIGTERM");
+        killTree(this.term(p.terminalId).child);
         return {};
       case "terminal/release": {
         const t = this.term(p.terminalId);
-        if (!t.exit) t.child.kill(SIGKILL);
+        if (!t.exit) killTree(t.child, SIGKILL);
         this.terms.delete(p.terminalId);
         this.done.set(p.terminalId, t);
         if (this.done.size > TERM_KEEP) this.done.delete(this.done.keys().next().value);
@@ -281,7 +244,8 @@ export class ClientSide {
     const env = childEnv(Object.fromEntries((p.env ?? []).map((e) => [e.name, e.value])));
     const cwd = p.cwd || this.cwd;
     const args = p.args ?? [];
-    const child = spawn(p.command, args, { cwd, env, shell: args.length === 0, stdio: ["ignore", PIPE, PIPE] });
+    // 只给一条命令行 (无 args) 时走 shell (POSIX /bin/sh -c, Windows cmd.exe /d /s /c); 有 args 时按平台解析 (.cmd 包装); 独立进程组, kill 带上子孙
+    const child = args.length === 0 ? spawnProc(p.command, [], { cwd, env, shell: true, stdio: ["ignore", PIPE, PIPE], group: true }) : spawnProc(p.command, args, { cwd, env, stdio: ["ignore", PIPE, PIPE], group: true });
     const limit = Math.min(p.outputByteLimit ?? TERM_OUTPUT_MAX, TERM_OUTPUT_MAX);
     const t = { child, out: "", truncated: false, exit: null };
     const add = (d) => {
@@ -318,7 +282,7 @@ export class ClientSide {
   }
 
   killAll() {
-    for (const t of this.terms.values()) if (!t.exit) t.child.kill(SIGKILL);
+    for (const t of this.terms.values()) if (!t.exit) killTree(t.child, SIGKILL);
     this.terms.clear();
   }
 }

@@ -4,7 +4,8 @@ import { buildCard, promptText, Stats } from "./probe-agent-card.mjs";
 import { gitBranch } from "./probe-agent-hx.mjs";
 import { handoffDone, withHandoff } from "./probe-agent-handoff.mjs";
 import { notReady, queueNext, queuePush, readyDrain } from "./probe-agent-queue.mjs";
-import { headlessAuthErr, startCancel, queueBusy, holdUntilReady, webAnswers, errInfo } from "./probe-agent-runtime.mjs";
+import { headlessAuthErr, startCancel, queueBusy, holdUntilReady, webAnswers, errInfo, seedUsage, usageNewProc, trackUsage, sameAsCurrent, replyCurrent } from "./probe-agent-runtime.mjs";
+import { adaptPrompt, agentTermUpdate, agentTermOutput, agentTermFromLog, dropAttachments } from "./probe-agent-media.mjs";
 import { ckptTurn } from "./probe-agent-ckpt.mjs";
 import {
   M, U, ST, JSONRPC, DIR_IN, DIR_OUT, CLIENT_INFO, INIT_TIMEOUT_MS, NEW_TIMEOUT_MS, EDIT_KINDS, OUTCOME_SELECTED,
@@ -52,6 +53,7 @@ export class Session {
     this.init = null;
     this.authWait = null;
     this.stats = new Stats(core.store.calib, () => `${this.info.instance}/${this.info.model ?? ""}`);
+    seedUsage(this);
   }
 
   get id() {
@@ -77,6 +79,7 @@ export class Session {
 
   async start(inst, { resume = false, mode, model, config } = {}) {
     this.authWait = null;
+    usageNewProc(this);
     this.set({ state: ST.starting, err: undefined });
     const caps = clientCaps(inst);
     this.side = new ClientSide(this.info.cwd, { fs: caps.fs.readTextFile, terminal: caps.terminal });
@@ -99,7 +102,7 @@ export class Session {
     const init = this.init ?? {};
     try {
       const caps = init?.agentCapabilities ?? {};
-      const base = { cwd: this.info.cwd, mcpServers: [] };
+      const base = { cwd: this.info.cwd, mcpServers: this.core.orch?.()?.servers(this) ?? [] };
       let res;
       if (!resume) {
         res = await proc.request(M.newSession, base, NEW_TIMEOUT_MS);
@@ -255,6 +258,7 @@ export class Session {
       this.startCancel();
     }
     if (m.id === undefined) return this.proc.write({ jsonrpc: JSONRPC, method: m.method, params });
+    if (sameAsCurrent(this, m.method, params)) return replyCurrent(this, conn, m.id, m.method);
     // 这一轮还在跑 (别的设备, 或探针刚发了队首): 不并发发给 Agent, 进探针队列, 回包带排队 id
     if (m.method === M.prompt && this.turn) return queueBusy(this, conn, m.id, params.prompt);
     const pid = `p${++this.pn}`;
@@ -267,7 +271,8 @@ export class Session {
       this.handoffPid = pid;
     }
     const out = { jsonrpc: JSONRPC, id: pid, method: m.method, params };
-    this.proc.write(out, false);
+    // 发给 Agent 的按它收得了的内容适配 (图片存文件换路径等), 日志记原样 (网页照样显示图片)
+    this.proc.write(m.method === M.prompt ? { ...out, params: { ...params, prompt: adaptPrompt(this, params.prompt) } } : out, false);
     this.record(DIR_OUT, out, own);
   }
 
@@ -303,7 +308,7 @@ export class Session {
     const ho = !!this.info.handoff;
     const params = { sessionId: this.info.acpSid, prompt: ho ? withHandoff(this, blocks) : blocks };
     const turn = this.beginTurn(promptText(blocks));
-    const p = this.proc.request(M.prompt, params);
+    const p = this.proc.request(M.prompt, params, undefined, { ...params, prompt: adaptPrompt(this, params.prompt) });
     turn.pid = this.proc.lastId;
     p.then((r) => (ho && handoffDone(this, {}), this.endTurn(turn, r)), (e) => this.endTurn(turn, null, e));
   }
@@ -320,6 +325,7 @@ export class Session {
     if (error) Object.assign(patch, { state: ST.error, err: errText(error) });
     this.set(patch);
     if (!error) queueNext(this);
+    this.core.orch?.()?.turnEnd(this, turn, error);
   }
 
   onAgent(m) {
@@ -379,6 +385,7 @@ export class Session {
         const prev = this.tools.get(u.toolCallId) ?? {};
         const t = { ...prev, ...u };
         this.tools.set(u.toolCallId, t);
+        agentTermUpdate(this, u);
         if (turn) {
           turn.lastTool = true;
           if (EDIT_KINDS.has(t.kind) && t.status === "completed") for (const l of t.locations ?? []) l?.path && turn.changed.add(l.path);
@@ -386,7 +393,7 @@ export class Session {
         return;
       }
       case U.usage:
-        this.stats.usage(u);
+        trackUsage(this, u);
         this.core.stats(this);
         if (this.stats.ctx?.[1]) this.set({ ctx: Math.round((this.stats.ctx[0] / this.stats.ctx[1]) * 1000) / 1000 });
         return;
@@ -481,11 +488,13 @@ export class Session {
 
   toolOutput(toolCallId) {
     const content = this.tools.get(toolCallId)?.content ?? this.log.toolContent(toolCallId) ?? [];
-    return content.map((c) => (c?.type === "terminal" ? { ...c, ...(this.side?.output(c.terminalId) ?? {}) } : c));
+    // 客户端建的终端取探针自己攒的输出; Agent 自己跑的 (codex-acp) 取 _meta 里流过来的
+    return content.map((c) => (c?.type === "terminal" ? { ...c, ...(this.side?.output(c.terminalId) ?? agentTermOutput(this, c.terminalId) ?? agentTermFromLog(this, toolCallId) ?? {}) } : c));
   }
 
   remove() {
     if (this.live()) this.close();
     this.log.remove();
+    dropAttachments(this);
   }
 }

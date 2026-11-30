@@ -1,6 +1,7 @@
 // hx 方法里的 git 写操作与编辑器 (照 t3code GitActionsControl): 分支, 切换, 提交, 推送, 拉取, 建 PR; 都限定在会话 cwd, 从不 --force
 import { execFile, spawn } from "node:child_process";
 import { DIFF_MAX } from "./probe-agent-const.mjs";
+import { resolveSpawn } from "./probe-agent-platform.mjs";
 
 const UTF8 = "utf8";
 const GIT = "git";
@@ -112,7 +113,9 @@ export async function gitPr(cwd, p) {
 export function editorOpen(cwd) {
   const cmd = process.env.AIOA_EDITOR || "code";
   return new Promise((resolve, reject) => {
-    const child = spawn(cmd, [cwd], { cwd, detached: true, stdio: "ignore", env: { ...process.env, AIOA_TOKEN: "" } });
+    // Windows 上 code 是 code.cmd, 按平台解析; 编辑器要活过探针, 各平台都 detached
+    const r = resolveSpawn(cmd, [cwd]);
+    const child = spawn(r.command, r.args, { cwd, detached: true, shell: r.shell, windowsHide: true, stdio: "ignore", env: { ...process.env, AIOA_TOKEN: "" } });
     child.once("error", (e) => reject(new Error(e.code === "ENOENT" ? `主机上没有 ${cmd} (可设 AIOA_EDITOR)` : e.message)));
     child.once("spawn", () => {
       child.unref();

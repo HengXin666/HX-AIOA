@@ -2,6 +2,7 @@
 // 关掉旧 Agent 进程, 在同一目录起新 Agent; 下一条消息前面带上之前的对话记录, 让新 Agent 接着做
 import { M, U, ST, DIR_IN, DIR_OUT, JSONRPC, AUTH_REQUIRED, HANDOFF, REASON_RESUME_FAILED } from "./probe-agent-const.mjs";
 import { readyDrain } from "./probe-agent-queue.mjs";
+import { ORCH_META } from "./probe-agent-orch.mjs";
 // 带给新 Agent 的记录上限 (字符): 超出时丢最早的
 const BUDGET = 40_000;
 const ONE_MAX = 4_000;
@@ -29,7 +30,9 @@ export function history(entries, untilSeq) {
     if (e.dir === DIR_OUT && m.method === M.prompt) {
       flush();
       const t = textOf(m.params?.prompt);
-      if (t) out.push(`[用户]\n${clip(t, ONE_MAX)}`);
+      // 编排交回的子 Agent 结果不是用户打的字
+      const orch = Array.isArray(m.params?.prompt) && m.params.prompt.some((b) => b?._meta?.[ORCH_META]);
+      if (t) out.push(`${orch ? "[子 Agent 结果]" : "[用户]"}\n${clip(t, ONE_MAX)}`);
     } else if (e.dir === DIR_OUT && m.method === "_session/steering") {
       const t = textOf(m.params?.prompt);
       if (t) out.push(`[用户插话]\n${clip(t, ONE_MAX)}`);

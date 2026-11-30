@@ -76,6 +76,8 @@ export type AgSessionInfo = {
   dels?: number;
   // 刚换过 Agent (或恢复失败只能开新会话, reason=resume_failed)、还没发下一条消息时: 从哪个 Agent 换过来, 交接标记在日志里的 seq
   handoff?: { from: string; seq: number; reason?: string };
+  // 跨 CLI 编排 (#192) 派出的子会话: 父会话 id 与父会话的 Agent 名
+  parent?: AgOrchParent;
   // 发了停止 (session/cancel) 还在等 Agent 收尾: state 仍是 running; 超过 AG_CANCEL_TIMEOUT_MS 探针结束进程
   stopping?: boolean;
   // 正在换 Agent (hx session/switch, 新 Agent 还没就绪): 期间发的消息进探针队列, 换完按顺序发出; 网页据此显示 "正在换 Agent" 与目标的权限模式
@@ -227,8 +229,18 @@ export const AG_HX_METHODS = [
   // 每轮快照: list {sid, seq?} (带 seq 附回退会改的文件), revert {sid, seq} 把工作区还原到那一轮开始前
   "ckpt/list",
   "ckpt/revert",
+  // 跨 CLI 编排 (#192): list {sid} -> AgOrchList (父会话, 派出的子会话与结果, 可派的 Agent)
+  "orch/list",
 ] as const;
 export type AgHxMethod = (typeof AG_HX_METHODS)[number];
+// 跨 CLI 编排 (#192, 对齐 t3code delegate_task): 探针给主会话挂 MCP 工具 list_agents / spawn_agent / send_agent / wait_agent / cancel_agent,
+// 子会话在同一目录用别的实例开, 不再挂编排工具; 没被 wait_agent 取走的结果在父会话空闲时作为一条消息交回 (prompt 块 _meta[AG_ORCH_META] = { children })
+export const AG_ORCH_META = "hxOrch";
+export type AgOrchParent = { sid: string; agent: string };
+export type AgOrchStatus = "running" | "waiting_approval" | "done" | "error" | "cancelled";
+export type AgOrchChild = { id: string; agent?: string; title?: string; status: AgOrchStatus; result?: string; err?: string };
+export type AgOrchAgent = { id: string; name: string; kind: string; defaultModel?: string; models?: string[]; self?: boolean };
+export type AgOrchList = { parent?: AgOrchParent; children: AgOrchChild[]; agents: AgOrchAgent[] };
 export type AgGitFile = { path: string; x: string; y: string; add: number; del: number };
 // git/status: upstream 与领先 / 落后数, remotes 远端个数 (新探针才带; 0 时推送 / 建 PR 不能点)
 export type AgGitStatus = { branch?: string; upstream?: string; ahead?: number; behind?: number; remotes?: number; files: AgGitFile[] };
