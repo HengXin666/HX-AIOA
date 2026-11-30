@@ -1,4 +1,4 @@
-import type { PluginTrust, PluginTrustLog } from "@hx-aioa/protocol";
+import type { PluginTrust, PluginTrustLog, SourceTrust } from "@hx-aioa/protocol";
 
 // 审计只留最近这么多行
 const MAX_LOG = 200;
@@ -10,9 +10,12 @@ type Body = { body: string };
 /** 始终信任 (#202): 每插件一行, 外加审计; 信任表小, 唤醒后第一次用到时整表读进内存。 */
 export class TrustStore {
   private rows: Map<string, TrustRow> | null = null;
+  private srcs: Map<string, SourceTrust> | null = null;
 
   constructor(private readonly sql: SqlStorage) {
     sql.exec("CREATE TABLE IF NOT EXISTS plugin_trust (id TEXT PRIMARY KEY, body TEXT NOT NULL)");
+    // 整源信任 (#203): 每个私有源一行
+    sql.exec("CREATE TABLE IF NOT EXISTS plugin_trust_source (id TEXT PRIMARY KEY, body TEXT NOT NULL)");
     sql.exec("CREATE TABLE IF NOT EXISTS plugin_trust_log (at INTEGER NOT NULL, id TEXT NOT NULL, body TEXT NOT NULL)");
   }
 
@@ -40,6 +43,32 @@ export class TrustStore {
     return true;
   }
 
+  private allSources(): Map<string, SourceTrust> {
+    this.srcs ??= new Map(this.sql.exec<{ id: string; body: string }>("SELECT id, body FROM plugin_trust_source").toArray().map((r) => [r.id, JSON.parse(r.body) as SourceTrust]));
+    return this.srcs;
+  }
+
+  sources(): Map<string, SourceTrust> {
+    return this.allSources();
+  }
+
+  source(id: string): SourceTrust | undefined {
+    return this.allSources().get(id);
+  }
+
+  putSource(id: string, t: SourceTrust): void {
+    this.sql.exec("INSERT OR REPLACE INTO plugin_trust_source (id, body) VALUES (?, ?)", id, JSON.stringify(t));
+    this.allSources().set(id, t);
+  }
+
+  /** 关掉整源信任: 连同由它带上的插件信任一起删 (单独打开过的保留)。 */
+  dropSource(id: string): boolean {
+    const had = this.allSources().delete(id);
+    if (had) this.sql.exec("DELETE FROM plugin_trust_source WHERE id = ?", id);
+    for (const t of this.list()) if (t.via === id) this.drop(t.id);
+    return had;
+  }
+
   log(e: PluginTrustLog): void {
     this.sql.exec("INSERT INTO plugin_trust_log (at, id, body) VALUES (?, ?, ?)", e.at, e.id, JSON.stringify(e));
     this.sql.exec("DELETE FROM plugin_trust_log WHERE rowid IN (SELECT rowid FROM plugin_trust_log ORDER BY at DESC LIMIT -1 OFFSET ?)", MAX_LOG);
@@ -54,5 +83,5 @@ export class TrustStore {
 
 /** 下发给客户端的部分: 内部的 seen / fail 不给。 */
 export function trustView(t: TrustRow): PluginTrust {
-  return { id: t.id, by: t.by, at: t.at, ...(t.major ? { major: true as const } : {}) };
+  return { id: t.id, by: t.by, at: t.at, ...(t.major ? { major: true as const } : {}), ...(t.via ? { via: t.via } : {}) };
 }

@@ -22,6 +22,7 @@ import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_NOT_FOUND } from "../constants";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
 import { IDX, MarketStore } from "./market-store";
+import { showFields } from "./show";
 
 // 官方市场就是仓库里的 plugins/ 目录, 公开只读
 const DEFAULT_MARKET = "https://raw.githubusercontent.com/HengXin666/HX-AIOA/main/plugins";
@@ -34,9 +35,9 @@ const ERROR_TTL = 5 * 60_000;
 const UA = "hx-aioa-server/1";
 const CODE_MARKET = "market_unavailable";
 
-type Entry = PluginEntry & { manifest?: unknown };
 type Loaded = { at: number; entries: Entry[]; error?: string; retry?: number };
-type Located = { src: MarketSource; entry: Entry };
+type Entry = PluginEntry & { manifest?: unknown; assets?: Record<string, string> };
+export type Located = { src: MarketSource; entry: Entry };
 // force 只在内部用: 不复用, 一定重拉
 export type FetchMode = "cache" | "latest" | "fresh" | "force";
 
@@ -60,8 +61,36 @@ async function readCapped(res: Response, max: number, name: string): Promise<str
   return text + dec.decode();
 }
 
+/** 二进制版: 图片 (#203) 走这个, 超过上限就停。 */
+async function readCappedBytes(res: Response, max: number, name: string): Promise<Uint8Array> {
+  const tooBig = () => new ApiFail(502, CODE_MARKET, `${name} 超过 ${max} 字节`);
+  if (Number(res.headers.get("content-length") ?? 0) > max) throw tooBig();
+  const reader = res.body?.getReader();
+  if (!reader) return new Uint8Array();
+  const parts: Uint8Array[] = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    n += value.byteLength;
+    if (n > max) {
+      await reader.cancel().catch(() => undefined);
+      throw tooBig();
+    }
+    parts.push(value);
+  }
+  const out = new Uint8Array(n);
+  let at = 0;
+  for (const p of parts) (out.set(p, at), (at += p.byteLength));
+  return out;
+}
+
 async function fetchText(url: string, max: number, token?: string): Promise<string> {
   const name = url.split("/").slice(-2).join("/");
+  return readCapped(await fetchOk(url, name, token), max, name);
+}
+
+async function fetchOk(url: string, name: string, token?: string): Promise<Response> {
   const headers: Record<string, string> = { "User-Agent": UA, ...(token ? { Authorization: `token ${token}` } : {}) };
   // 带令牌时不跟随跳转, 免得令牌被带到别的主机
   const res = await fetch(url, { headers, redirect: token ? "manual" : "follow" }).catch(() => null);
@@ -71,7 +100,7 @@ async function fetchText(url: string, max: number, token?: string): Promise<stri
   if (res.url && !res.url.startsWith("https://") && new URL(res.url).origin !== new URL(url).origin) throw new ApiFail(502, CODE_MARKET, `${name} 跳转到了非 https 地址`);
   if (res.status === 404) throw new ApiFail(404, CODE_NOT_FOUND, `市场里没有 ${name}`);
   if (!res.ok) throw new ApiFail(502, CODE_MARKET, `插件市场返回 HTTP ${res.status}`);
-  return readCapped(res, max, name);
+  return res;
 }
 
 function parseIndex(text: string): { name?: string; entries: Entry[] } {
@@ -268,8 +297,9 @@ export class Market {
   /** 给客户端的列表: 去掉内嵌清单, 标上来源。 */
   async index(mode: FetchMode = "cache"): Promise<PluginEntry[]> {
     return (await this.merged(mode)).map(({ src, entry }) => {
-      const { manifest: _m, clients, engines, ...e } = entry;
-      return { ...e, ...clientSide(clients, engines), source: src.id, ...(src.official ? {} : { sourceName: src.name }) };
+      const { manifest: _m, assets: _a, clients, engines, tags: _t, category: _c, iconUrl: _i, facets: _f, ...e } = entry;
+      const side = clientSide(clients, engines);
+      return { ...e, ...side, ...showFields({ src, entry: { ...entry, ...side } }), source: src.id, ...(src.official ? {} : { sourceName: src.name }) };
     });
   }
 
@@ -280,6 +310,17 @@ export class Market {
     if (mode !== "cache") hit = find(await this.merged(mode, hit?.src.id));
     if (!hit) throw new ApiFail(404, CODE_NOT_FOUND, `市场里没有 ${id}`);
     return hit;
+  }
+
+  /** 按缓存找条目 (#203 图片代理与详情的展示字段用), 不额外拉。 */
+  async located(id: string): Promise<Located> {
+    return this.locate(id, "cache");
+  }
+
+  /** 插件目录里的一张图: 只读, 不落库 (边缘缓存由调用方做); 私有源带主人令牌。 */
+  async asset(src: MarketSource, id: string, path: string, max: number): Promise<Uint8Array> {
+    const name = `${id}/${path}`;
+    return readCappedBytes(await fetchOk(`${src.url}/${name}`, name, src.private ? await this.ghToken() : undefined), max, name);
   }
 
   async sourceOf(id: string): Promise<MarketSource> {

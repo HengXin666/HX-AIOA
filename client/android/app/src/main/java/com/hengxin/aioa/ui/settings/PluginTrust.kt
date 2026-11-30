@@ -23,10 +23,12 @@ fun TrustGroup(d: PluginDetail, enabled: Boolean, onSet: (Boolean, Boolean) -> U
     if (!d.trustable) return
     val third = if (d.entry.sourceName != null) " 这是第三方源的插件, 信任它等于信任作者以后的改动。" else ""
     SettingsGroup("始终信任", "市场出新版时自动放行。新版要新权限, 新依赖服务, 新监听事件, 新接管扩展点, 或新带服务端代码 / Agent 时不会自动放行, 会发通知等你手动看。$third") {
-        SwitchRow("新版自动放行", d.trust) { on -> if (enabled) onSet(on, d.trustMajor) }
+        // 由私有源整源信任带上的 (#203): 这里关不掉, 要去市场源页关整源
+        val via = d.trustVia != null
+        SwitchRow("新版自动放行", d.trust, if (via) "随私有源整源信任, 要关请到 \"市场源\" 关掉 \"信任此源全部插件\"。" else null) { on -> if (enabled && !via) onSet(on, d.trustMajor) }
         if (d.trust) {
             RowDivider()
-            SwitchRow("含大版本", d.trustMajor, "主版本号变了也自动放行; 关着时大版本要手动放行。") { on -> if (enabled) onSet(true, on) }
+            SwitchRow("含大版本", d.trustMajor, "主版本号变了也自动放行; 关着时大版本要手动放行。") { on -> if (enabled && !via) onSet(true, on) }
         }
         d.trustLog.forEach {
             RowDivider()

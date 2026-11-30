@@ -15,6 +15,12 @@ data class PluginInstall(val channel: String, val space: String?, val version: S
 
 /** 依赖的插件; optional 为真时没装也能用。 */
 
+/** 派生分面 (#203): 服务端从清单推出来; platforms 是端名 ("*" 为全部端, 无界面)。 */
+data class PluginFacets(val platforms: List<String>, val agent: Boolean, val server: Boolean, val external: List<String>)
+
+/** 一张截图: 服务端代理地址 (带版本与 sha256), 说明, 属于哪个端。 */
+data class GalleryShot(val url: String, val caption: String?, val client: String?)
+
 /** 管理员放行的版本; risky 为需要单独确认的高危权限。 */
 data class PluginAllowed(val version: String, val risky: List<String>)
 
@@ -39,6 +45,10 @@ data class PluginEntry(
     val sourceName: String? = null,
     // 清单写了 tenancy (#198); #200 起只能是按账号独享, 详情页显示 "适用范围"
     val tenancy: Boolean = false,
+    // 市场展示 (#203): 图标图片的代理地址 (拉不到用 icon), 受控分类, 分面
+    val iconUrl: String? = null,
+    val category: List<String> = emptyList(),
+    val facets: PluginFacets? = null,
 ) {
     val mine get() = installed != null || enabled
 
@@ -61,6 +71,10 @@ data class PluginDetail(
     val digest: String? = null, val gone: Boolean = false,
     // 始终信任 (#202, 只有主人): trustable 可以开; trust 开着; trustLog 最近的自动放行记录 (已排好的一句话)
     val trustable: Boolean = false, val trust: Boolean = false, val trustMajor: Boolean = false, val trustLog: List<String> = emptyList(),
+    // 由私有源整源信任带上的 (#203, 源 id): 单个关不掉, 要去市场源页关
+    val trustVia: String? = null,
+    // 截图 (#203), 请求方这个端的排前面
+    val gallery: List<GalleryShot> = emptyList(),
 )
 
 /** 市场列表页: 条目 + 我是不是管理员 / 主人 + 拉市场的报错。 */
@@ -88,6 +102,10 @@ class PluginApi(private val context: Context) {
         // 开发插件的标记在白名单项里, 清单本身没有
         m.put(KEY_DEV, b.optJSONObject(KEY_ALLOWED)?.optBoolean(KEY_DEV) == true).put(KEY_FOREIGN, b.optBoolean(KEY_FOREIGN))
         b.optString("source").ifEmpty { null }?.let { m.put(KEY_SOURCE_NAME, it) }
+        // 展示字段在详情外层, 并进清单一起解析
+        b.optString(KEY_ICON_URL).ifEmpty { null }?.let { m.put(KEY_ICON_URL, it) }
+        b.optJSONObject(KEY_FACETS)?.let { m.put(KEY_FACETS, it) }
+        val shots = b.optJSONArray("gallery")
         val agent = m.optJSONObject("agent")
         com.hengxin.aioa.ui.agents.PluginSkills.remember(context, id, agent)
         // 启用状态与单选改选在白名单视图里
@@ -103,6 +121,8 @@ class PluginApi(private val context: Context) {
             digest = b.optString("digest").ifEmpty { null }, gone = b.optBoolean("gone"),
             trustable = b.optBoolean("trustable"), trust = trust != null, trustMajor = trust?.optBoolean("major") == true,
             trustLog = (0 until (logs?.length() ?: 0)).mapNotNull { logs?.optJSONObject(it) }.map(::trustLine),
+            trustVia = trust?.optString("via")?.ifEmpty { null },
+            gallery = (0 until (shots?.length() ?: 0)).mapNotNull { shots?.optJSONObject(it) }.map { GalleryShot(it.optString("url"), it.optString("caption").ifEmpty { null }, it.optString("client").ifEmpty { null }) }.filter { it.url.isNotEmpty() },
         )
     }
 
@@ -156,6 +176,14 @@ class PluginApi(private val context: Context) {
         b.optJSONObject("result")?.let(::trustLine)
     }
 
+    /** 整源信任 (#203, 只有主人, 只给私有源): 打开时服务端立即检查该源的插件, 返回这次自动放行了几个。 */
+    suspend fun setSourceTrust(source: String, on: Boolean, major: Boolean): Result<Int> = io {
+        val r = if (on) Api.call(context, PUT, listOf(PATH_TRUST_SOURCE, source), JSONObject().put("major", major)) else Api.call(context, DELETE, listOf(PATH_TRUST_SOURCE, source))
+        val b = r.body ?: error(r.error ?: FAILED)
+        val results = b.optJSONArray("results")
+        (0 until (results?.length() ?: 0)).count { results?.optJSONObject(it)?.optString("result") == "allowed" }
+    }
+
     suspend fun install(id: String): Result<PluginInstalled> = io {
         val r = Api.call(context, POST, listOf(PATH, id, "install"), JSONObject())
         val b = r.body ?: error(r.error ?: FAILED)
@@ -194,6 +222,11 @@ class PluginApi(private val context: Context) {
             foreign = o.optBoolean(KEY_FOREIGN),
             sourceName = o.optString(KEY_SOURCE_NAME).ifEmpty { null },
             tenancy = o.optJSONObject("tenancy") != null,
+            iconUrl = o.optString(KEY_ICON_URL).ifEmpty { null },
+            category = strings(o.optJSONArray("category")),
+            facets = o.optJSONObject(KEY_FACETS)?.let { f ->
+                PluginFacets(strings(f.optJSONArray("platforms")), f.optBoolean("agent"), f.optBoolean("server"), strings(f.optJSONArray("external")))
+            },
             allowed = o.optJSONObject(KEY_ALLOWED)?.let { a ->
                 val risky = a.optJSONArray("risky")
                 PluginAllowed(a.optString("version"), (0 until (risky?.length() ?: 0)).mapNotNull { risky?.optString(it) })
@@ -227,6 +260,9 @@ class PluginApi(private val context: Context) {
         private const val PATH_CHOICE = "api/v1/plugin-choice"
         private const val PATH_DEV = "api/v1/plugin-dev"
         private const val PATH_TRUST = "api/v1/plugin-trust"
+        private const val PATH_TRUST_SOURCE = "api/v1/plugin-trust-source"
+        private const val KEY_ICON_URL = "iconUrl"
+        private const val KEY_FACETS = "facets"
         private const val KEY_ADMIN = "admin"
         private const val KEY_OWNER = "owner"
         private const val KEY_DEV = "dev"

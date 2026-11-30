@@ -1,10 +1,36 @@
 // 市场索引与依赖的检查, 给 tools/check-plugins.ts 用: 索引整洁, 版本号递增, 依赖闭包能单独装, 依赖不成环
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { checkPlugins, cmpVer, parseVer, satisfies, type PluginManifest } from "@hx-aioa/protocol";
+import { assetError, assetPaths, checkPlugins, cmpVer, parseVer, satisfies, type PluginManifest, type PluginShow } from "@hx-aioa/protocol";
 
-export type IndexEntry = { id: string; version: string; name?: string; summary?: string; icon?: string; author?: string; clients?: unknown; engines?: unknown; manifest?: unknown };
+export type IndexEntry = { id: string; version: string; name?: string; summary?: string; icon?: string; author?: string; clients?: unknown; engines?: unknown; manifest?: unknown; assets?: Record<string, string> };
+
+/** 插件目录里清单用到的图片 -> sha256; 文件不存在的跳过 (由 checkAssets 报错)。 */
+export function assetHashes(dir: string, m: PluginShow): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const p of assetPaths(m)) if (existsSync(join(dir, p))) out[p] = createHash("sha256").update(readFileSync(join(dir, p))).digest("hex");
+  return out;
+}
+
+/** 图标与截图 (#203): 文件在插件目录里, 格式看文件头, 大小与尺寸在上限内, 索引里的 sha256 与文件一致。 */
+export function checkAssets(root: string, m: PluginManifest, entry: IndexEntry | undefined, errors: string[]): void {
+  const dir = join(root, m.id);
+  const want: Record<string, string> = {};
+  for (const p of assetPaths(m)) {
+    const f = join(dir, p);
+    if (!existsSync(f)) {
+      errors.push(`${m.id}: 缺少图片 ${p}`);
+      continue;
+    }
+    const bytes = readFileSync(f);
+    const bad = assetError(p, new Uint8Array(bytes), p === m.iconImage ? "icon" : "shot");
+    if (bad) errors.push(`${m.id}: ${bad}`);
+    want[p] = createHash("sha256").update(bytes).digest("hex");
+  }
+  if (entry && JSON.stringify(entry.assets ?? {}) !== JSON.stringify(want)) errors.push(`index.json: ${m.id} 的 assets (图片 sha256) 与插件目录不一致, 跑 npm run build:index`);
+}
 const INDEX_FIELDS = ["name", "summary", "icon", "author"] as const;
 
 /** index.json 自身: 不重复, 必填字段齐, 每条都有目录, 名字和清单一致。 */

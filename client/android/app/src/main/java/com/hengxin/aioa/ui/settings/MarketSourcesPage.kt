@@ -29,6 +29,9 @@ data class MarketSource(
     val at: Long, val count: Int, val error: String?, val skipped: List<String>,
     // 私有仓库: 用主人的 GitHub 授权读取; 放行后每个账号自己启用 (#200)
     val private: Boolean = false,
+    // 整源信任 (#203, 只下发给主人): 开着, 含大版本
+    val trust: Boolean = false,
+    val trustMajor: Boolean = false,
 )
 
 private fun parse(b: JSONObject?): List<MarketSource> {
@@ -40,6 +43,8 @@ private fun parse(b: JSONObject?): List<MarketSource> {
             o.optLong("at"), o.optInt("count"), o.optString("error").ifEmpty { null },
             (0 until (sk?.length() ?: 0)).mapNotNull { sk?.optString(it) },
             o.optBoolean("private"),
+            o.optJSONObject("trust") != null,
+            o.optJSONObject("trust")?.optBoolean("major") == true,
         )
     }
 }
@@ -91,6 +96,14 @@ fun MarketSourcesPage(onBack: () -> Unit) {
                 NoteRow(s.link, c.textSecondary)
                 RowDivider(false)
                 NoteRow(state, if (s.error != null) c.danger else null)
+                if (s.private) SourceTrustRows(s, !busy) { on, major ->
+                    busy = true
+                    scope.launch {
+                        PluginApi(context).setSourceTrust(s.id, on, major).onFailure { error = it.message }
+                        call(context, "GET", listOf(PATH)).body?.let { list = parse(it) }
+                        busy = false
+                    }
+                }
                 if (!s.official) {
                     RowDivider()
                     ActionRow("移除", "trash-2", danger = true, enabled = !busy) { run { call(context, "DELETE", listOf(PATH, s.id)) } }
@@ -100,5 +113,16 @@ fun MarketSourcesPage(onBack: () -> Unit) {
         SettingsGroup {
             ActionRow("立即刷新全部", "refresh-cw", enabled = !busy) { run { call(context, "POST", listOf(PATH_REFRESH), JSONObject()) } }
         }
+    }
+}
+
+/** 整源信任 (#203, 只有主人, 只给私有源): 该源已放行的插件都按始终信任处理, 护栏与单个插件完全一样。 */
+@Composable
+private fun SourceTrustRows(s: MarketSource, enabled: Boolean, onSet: (Boolean, Boolean) -> Unit) {
+    RowDivider()
+    SwitchRow("信任此源全部插件", s.trust, "这个源里已放行的插件出新版时自动放行。新版要新权限, 新依赖服务, 新监听事件, 新接管扩展点, 或新带服务端代码 / Agent 时照样拦下并通知; 新上架的插件第一次仍要手动放行。") { on -> if (enabled) onSet(on, s.trustMajor) }
+    if (s.trust) {
+        RowDivider()
+        SwitchRow("含大版本", s.trustMajor, "主版本号变了也自动放行。") { on -> if (enabled) onSet(true, on) }
     }
 }

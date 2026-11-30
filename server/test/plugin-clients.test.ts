@@ -76,7 +76,7 @@ test("checkManifest: 严格模式要 clients 与 engines.<端>, * 不能有界�
   assert.match(checkManifest(base({ clients: ["*"], space: todoSpace([{ id: "t", type: "todo" }]) })).errors.join(), /有界面贡献: 工作台, 组件 todo/);
   const todo = base({ clients: ["android", "web"], engines: { aioa: "^2", android: ">=85", web: ">=100" }, space: todoSpace([{ id: "t", type: "todo" }]) });
   assert.match(checkManifest(todo).errors.join(), /web 构建号 100 不支持: 工作台, 组件 todo/);
-  const android = base({ clients: ["android"], engines: { aioa: "^2", android: ">=85" }, builtWith: { android: 154 }, tenancy: { audience: "all", data: "own" }, space: todoSpace([{ id: "t", type: "todo" }]) });
+  const android = base({ clients: ["android"], engines: { aioa: "^2", android: ">=85" }, builtWith: { android: 154 }, tenancy: { audience: "all", data: "own" }, category: ["效率"], space: todoSpace([{ id: "t", type: "todo" }]) });
   assert.deepEqual(checkManifest(android, { strict: true, released: () => true }).errors, []);
   assert.match(checkManifest(android, { released: () => false }).errors.join(), /没有发布过/);
   const offline = checkManifest(android, { released: () => undefined });

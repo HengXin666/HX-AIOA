@@ -30,6 +30,7 @@ export * from "./v1/plugin-clients";
 export * from "./v1/manifest-check";
 export * from "./v1/plugin-api";
 export * from "./v1/plugin-trust";
+export * from "./v1/plugin-show";
 export * from "./v1/plugin-todo";
 export * from "./v1/plugin-hxoa";
 export * from "./v1/plugin-mmb";
