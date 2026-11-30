@@ -32,6 +32,8 @@ import { renderTask } from "./store";
 import { pushPlugin } from "./notify";
 import { clientOfUrl, fitOf } from "./client";
 import { allowed, applySpace, autoUpgrade, upgrade } from "./update";
+import type { AllowRow } from "./allow-store";
+import { trustView } from "./trust-store";
 
 const param = (c: ReqCtx, i: number) => pathParam(c.params, i);
 const notFound = () => fail(404, ERR_NO_RESOURCE, CODE_NOT_FOUND);
@@ -90,6 +92,14 @@ async function list(c: ReqCtx): Promise<Response> {
   const plugins = [...devs, ...index, ...leftover(new Set(index.map((p) => p.id)))].map((p) => ({ ...p, ...extra(p.id), client: fit(p) }));
   return json({ plugins, ...(error ? { error } : {}), admin, owner: c.who.owner } satisfies PluginList);
 }
+
+// 始终信任 (#202) 只给主人看, 只对已放行的非开发插件
+function trustOf(c: ReqCtx, row: AllowRow | undefined): Pick<PluginDetail, "trustable" | "trust" | "trustLog"> {
+  if (!c.who.owner || !row || row.meta.dev) return {};
+  const t = c.core.trust.get(row.meta.id);
+  return { trustable: true, ...(t ? { trust: trustView(t) } : {}), trustLog: c.core.trust.logs(row.meta.id, TRUST_LOG_SHOWN) };
+}
+const TRUST_LOG_SHOWN = 5;
 
 const GONE_README = "市场里已经没有放行时那个源的这个插件 (源被移除, 下架或换了源), 这里显示的是放行时存下的版本。";
 
@@ -152,6 +162,7 @@ async function detail(c: ReqCtx): Promise<Response> {
     ...(src && !src.official ? { source: src.name } : {}),
     ...(digest ? { digest } : {}),
     ...(gone ? { gone: true } : {}),
+    ...trustOf(c, row),
   };
   return json(body);
 }

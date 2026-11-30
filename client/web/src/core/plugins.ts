@@ -9,6 +9,7 @@ import {
   PATH_PLUGIN_DEV,
   PATH_PLUGIN_DEV_MODE,
   PATH_PLUGIN_ENABLED,
+  PATH_PLUGIN_TRUST,
   PATH_PLUGIN_INSTALL,
   PATH_PLUGIN_UPDATE,
   PATH_PLUGINS,
@@ -18,6 +19,7 @@ import {
   type PluginDetail,
   type PluginInstalled,
   type PluginList,
+  type PluginTrustSet,
 } from "@hx-aioa/protocol";
 import { useEffect, useState } from "react";
 import { api, fill } from "./auth";
@@ -117,6 +119,15 @@ export const devMode = () =>
   api<{ on: boolean; plugins?: unknown[] }>(PATH_PLUGIN_DEV_MODE);
 export const setDevMode = (on: boolean) =>
   send(PATH_PLUGIN_DEV_MODE, PUT, { on });
+/** 始终信任 (#202, 只有主人): 打开时服务端立即检查一次, 有结果就带回 */
+export const setTrust = (id: string, on: boolean, major: boolean) =>
+  on
+    ? api<PluginTrustSet>(fill(PATH_PLUGIN_TRUST, id), {
+        method: PUT,
+        body: JSON.stringify({ major }),
+        headers: { "content-type": "application/json" },
+      })
+    : send(fill(PATH_PLUGIN_TRUST, id), DELETE).then(() => null);
 export const devRemove = (id: string) =>
   send(fill(PATH_PLUGIN_DEV, id), DELETE);
 

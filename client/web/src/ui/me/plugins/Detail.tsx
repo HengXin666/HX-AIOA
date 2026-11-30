@@ -21,6 +21,7 @@ import { Markdown } from "@hx/ui/agent";
 import { errText, Group } from "../parts";
 import { GhAuth } from "./GhAuth";
 import { PluginSettings } from "./Settings";
+import { Trust } from "./Trust";
 import { FitBadge, PluginIcon } from "./parts";
 
 const GH_ID = "hengxin666.gh";
@@ -200,6 +201,7 @@ export function Detail({
           </Group>
         )
       )}
+      {d.trustable && <Trust d={d} onChanged={() => (onChanged(), bump())} />}
       {d.foreign ? (
         <Note>这是别人的开发插件, 只能撤掉, 不能启用或安装。</Note>
       ) : !installed && !allowed ? (

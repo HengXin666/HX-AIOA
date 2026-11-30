@@ -6,6 +6,7 @@ import type { MailStore } from "./mail/store";
 import type { Market } from "./plugins/market";
 import type { PluginStore } from "./plugins/store";
 import type { PluginKernel } from "./plugins/kernel";
+import type { TrustStore } from "./plugins/trust-store";
 import type { ServerPlugins } from "./plugins/registry";
 import type { PluginHost } from "./plugins/sdk/host";
 import type { PDataStore } from "./plugins/pdata";
@@ -57,6 +58,8 @@ export type Core = {
   pdata: PDataStore;
   // 插件设置 (settings 扩展点): 账号覆盖清单默认值
   psettings: PluginSettings;
+  // 始终信任 (#202): 新版自动放行的开关与审计
+  trust: TrustStore;
   mail: MailStore;
   // 译文缓存与每月计费字符
   tr: TranslateStore;

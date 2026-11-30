@@ -4,6 +4,7 @@ import { flushActive } from "./api-presence";
 import { messageInput } from "./api-events";
 import type { Core } from "./core";
 import { systemNotice } from "./system-notice";
+import { trustSweep } from "./plugins/trust";
 
 export { majorRemind } from "./agent-want";
 
@@ -31,7 +32,7 @@ export async function heatmapDaily(core: Core, storage?: DurableObjectStorage): 
 }
 
 /**
- * cron 每 30 分钟一次 RPC 做完: Agent 活跃落库, CF 额度检查, 各服务端插件的 halfHourly (按启用跳过)。
+ * cron 每 30 分钟一次 RPC 做完: Agent 活跃落库, CF 额度检查, 始终信任插件的自动放行, 各服务端插件的 halfHourly (按启用跳过)。
  * 不多一次 DO 请求; 返回各插件的结果, 只用于日志。
  */
 export async function halfHourly(core: Core, storage: DurableObjectStorage): Promise<Record<string, unknown>> {
@@ -43,6 +44,8 @@ export async function halfHourly(core: Core, storage: DurableObjectStorage): Pro
     console.error("Agent GUI 审批清理失败:", e);
   }
   const cf = env.CF_API_TOKEN && env.CF_ACCOUNT_ID ? cfCheck(core, storage).catch((e) => console.error("CF 额度检查失败:", e)) : null;
-  const [, r] = await Promise.all([cf, core.l2a.halfHourly()]);
+  // 始终信任的插件有新版就自动放行 (#202); 没有信任项时不拉市场
+  const trust = trustSweep(core).catch((e) => console.error("自动放行失败:", e));
+  const [, r] = await Promise.all([cf, core.l2a.halfHourly(), trust]);
   return r;
 }
