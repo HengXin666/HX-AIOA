@@ -86,6 +86,48 @@
 - 自动放行的白名单项带 `auto: true`。放行, 被拦, 连续 3 次检查失败都记审计 (`log[].result`: allowed / blocked / failed) 并发系统通知, 同一版本只处理一次。
 - 撤销放行时信任一并删掉。插件详情 (`GET /plugins/{id}`) 对主人多给 `trustable`, `trust`, `trustLog` (最近 5 条)。
 
+### 整源信任 (#203)
+
+主人的私有源可以整源信任: 该源里**已放行**的插件都按始终信任处理, 护栏与单个插件完全一样 (同一个 `trustSweep` 与 `applyAllow`); 新上架的插件第一次仍要手动放行。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| PUT | `/api/v1/plugin-trust-source/{源 id}` | 主人, 只给私有源 (否则 409): 体 `{ "major"?: true }`。立即检查该源的插件一次, 返回 `{ trust, results }` |
+| DELETE | `/api/v1/plugin-trust-source/{源 id}` | 主人: 关掉, 由它带上的插件信任一起删, 单独打开过的保留 |
+
+- 存在 `plugin_trust_source` (每源一行)。每次 sweep 先把 "来自该源的已放行插件" 落成带 `via: <源 id>` 的信任项, 之后的审计, 通知, 只处理一次, 连续失败 3 次与单个插件一样。
+- 单独打开过的 (没有 `via`) 不被整源覆盖; 带 `via` 的单个 DELETE 返回 409, 要去市场源页关整源。源被移除或不再是私有源时整源信任失效。
+- `GET /plugin-sources` 对主人给每个源带 `trust: { by, at, major? }`; 插件详情的 `trust` 带 `via`。
+
+## 市场展示 (#203)
+
+设计见 [plugin-market-v2.md](../design/plugin-market-v2.md) 第 2, 3 节。图片只来自插件目录 (仓库 PR, 私有仓库 push), 不做 App 内上传。
+
+### 清单字段 (`protocol/src/v1/plugin-show.ts`)
+
+| 字段 | 规则 |
+|---|---|
+| `icon` | lucide 图标名 (小写字母数字和 -), 图片拉不到时的兜底; 再不行用 `puzzle` |
+| `iconImage` | 插件目录 `assets/` 下的方形 PNG / WebP, ≤64KB, 边长 64 到 1024 (建议 256) |
+| `gallery` | 截图, 最多 6 张: `[{ "src": "assets/x.webp", "caption"?: "≤40 字", "client"?: "android" \| "web" }]`; PNG / WebP / JPEG, 每张 ≤400KB, 宽 ≤1600; 详情页把请求方这个端的排前面 |
+| `category` | 受控分类 1 到 2 个: 效率, 开发, 通知, 资讯, 社交, 媒体, 工具, 外观 (`PLUGIN_CATEGORIES`); 新增或升版本的插件与 `--all` 时必填 |
+| `tags` | 自由标签最多 5 个, 每个 ≤12 字, 不分大小写不能重复; 只用于搜索与展示, 不做筛选项 |
+| `readme` | 就是长介绍 (Markdown 或沙箱 HTML), 不另加字段 |
+
+`check:plugins` 看文件头认格式 (不看后缀), 查大小, 尺寸, 数量; `npm run build:index` 把 `icon`, `tags`, `category` 带进索引条目, 并给每张图算 sha256 写进条目的 `assets` (`{ "assets/icon.png": "<sha256>" }`), CI 检查与目录一致。
+
+### 图片代理
+
+`GET /api/v1/plugin-asset/{id}/{version}/{sha256}/{文件名}` (主人, 子号): 只给索引里登记了的图, 版本与 sha256 都要对上 (否则 404); 拉到后核对 sha256, 不对或认不出是图片回 502 且不缓存。私有源用主人令牌读, 子号只能拿到主人已放行的私有插件的图。命中走边缘缓存 (`caches.default`, 键是内部地址, 鉴权后才查), 不写 DO; 响应 `private, max-age=31536000, immutable`, `nosniff`, `sandbox` CSP。版本 + sha256 决定地址, 新版本自然换图。
+
+### 列表与详情
+
+- `GET /plugins` 每项多带 `category`, `tags` (以清单为准), `iconUrl` (图标的代理地址, 没有就不给), `facets`。列表不带截图。
+- `GET /plugins/{id}` 多带 `iconUrl`, `gallery: [{ url, caption?, client? }]` (只在市场里正好是这个版本时给), `facets`。
+- 分面 `facets` 由服务端从清单推出 (`pluginFacets`): `platforms` (来自 `clients`, 不写按安卓, `*` 显示为全部端), `agent`, `server`, `external` (`net:` 主机与依赖服务的显示名, 如 GitHub)。不按 tenancy 做分面 (只有一个值)。
+- 搜索与筛选在客户端本地做 (`pluginMatches`: 名字, 简介, 标签, 分类, 作者, 每个词都要命中); 筛选: 分类单选, 平台多选 (默认本端, 遍历 `CLIENT_KINDS` 与 `CLIENT_LABELS`), 特性 (需要 Agent, 带服务端, 连接外部服务), 状态 (已启用, 有新版与待放行只给管理员)。
+- 兜底顺序: `iconUrl` 拉不到 → 清单 `icon` (lucide) → `puzzle`。
+
 ## 账号启用
 
 | 方法 | 路径 | 说明 |

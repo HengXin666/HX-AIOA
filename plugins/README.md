@@ -23,7 +23,8 @@ plugins/
 | 字段 | 说明 |
 | --- | --- |
 | `id` | 新插件用 `<GitHub 登录名>.<名字>` (小写, 例 `hengxin666.notes`), 与目录名一致; 市场 CI 要求命名空间等于 PR 作者。待办插件已从旧 id `todo` 迁为 `hengxin666.todo`, 旧 id 只作路径别名 |
-| `name`, `summary`, `version`, `icon`, `tags`, `author` | 市场展示用; `icon` 是 Lucide 图标名 |
+| `name`, `summary`, `version`, `icon`, `tags`, `author` | 市场展示用; `icon` 是 Lucide 图标名 (图片拉不到时的兜底); `tags` 最多 5 个, 每个 ≤12 字 |
+| `iconImage`, `gallery`, `category` | #203: 图标图片 (`assets/` 下方形 PNG/WebP ≤64KB), 截图 (≤6 张, 每张 ≤400KB, 宽 ≤1600), 受控分类 1 到 2 个 (效率, 开发, 通知, 资讯, 社交, 媒体, 工具, 外观); 细则见 `docs/api/plugins.md` "市场展示" |
 | `readme` | 介绍文件名, `.md` 或 `.html` |
 | `prompt` | 提示词模板文件名, `.md` |
 | `group.title` | 安装时建的群的标题, 群 channel 固定为 `plugin-<id>` (改过 id 的插件沿用旧 id, 如待办是 `plugin-todo`) |
@@ -55,7 +56,7 @@ api 2 的 `agent.interval` 也不能小于 60 秒, 更快请用长连 (`hxaioa w
 
 市场 CI 还检查 (`tools/plugin-index.ts`):
 
-- `index.json`: 不重复, 每条都有目录, `name` / `summary` / `icon` / `author` 齐全, 版本与清单一致。
+- `index.json`: 不重复, 每条都有目录, `name` / `summary` / `icon` / `author` 齐全, 版本与清单一致; 图片的 sha256 (`assets`) 与目录一致。
 - 升版本: 插件目录有任何改动就必须升 `version` (与 `index.json` 一起改), 不能倒退; 否则已装的部署收不到更新。
 - 按端兼容 (#156, 能力表 `protocol/src/v1/client-caps.ts`): 新增或升版本的插件必须写 `clients` 与每个端的 `engines.<端>`; 用到的工作台组件类型, 客户端渲染的扩展点 (commands, widgets, settings, core.theme.base, core.chat.renderer) 与 `ui.webview` 必须在每个端的最低构建号上都支持, 否则列出缺项; 最低构建号必须发布过 (安卓查 `android-N` 标签, Web 查 main 上成功的部署运行号), 查不到时按能力表的已知最大构建号检查并警告。报告里有 "插件 × 端" 矩阵。
 - 依赖: `requires` 不能成环; 每个插件只带上它依赖的提供者 (取满足范围的最高版本) 也要能单独装上, 不冲突; `optional` 的提供者版本不满足时提示。报告里列出依赖表。
