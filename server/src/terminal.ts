@@ -1,4 +1,4 @@
-import { FS_CLIENT_ONLY, FS_FRAME_PREFIX, FS_PROBE_ONLY, TERM_MAX_SESSIONS, TERM_TICKET_MS, type FsFrame, type TermAttachFrame, type TermFrame, type TermOpenFrame } from "@hx-aioa/protocol";
+import { DK_CLIENT_ONLY, DK_FRAME_PREFIX, DK_PROBE_ONLY, FS_CLIENT_ONLY, FS_FRAME_PREFIX, FS_PROBE_ONLY, type DkFrame, TERM_MAX_SESSIONS, TERM_TICKET_MS, type FsFrame, type TermAttachFrame, type TermFrame, type TermOpenFrame } from "@hx-aioa/protocol";
 import { hmac, randomId, safeEqual } from "./auth";
 import { isProbe } from "./metrics";
 import { type Attachment, attOf, sendFrame } from "./sockets";
@@ -26,8 +26,10 @@ const isOwnerClient = (att: Attachment) => att.role === "client" && !att.member;
 // 探针只能回 ready / 数据 / 关闭; 客户端只能发数据 / 调大小 / 确认 / 关闭 (open, attach 单独处理)
 const FROM_PROBE = new Set<string>(["term_ready", "term", "term_close"]);
 const FROM_CLIENT = new Set<string>(["term", "term_resize", "term_ack", "term_close"]);
-const FS_CLIENT = new Set<string>(FS_CLIENT_ONLY);
-const FS_PROBE = new Set<string>(FS_PROBE_ONLY);
+// 文件帧与 Docker 帧 (#206) 同一套规则: 挂在已接上的终端会话上, 方向受限
+const FS_CLIENT = new Set<string>([...FS_CLIENT_ONLY, ...DK_CLIENT_ONLY]);
+const FS_PROBE = new Set<string>([...FS_PROBE_ONLY, ...DK_PROBE_ONLY]);
+const resOf = (f: FsFrame | DkFrame) => (f.t.startsWith(DK_FRAME_PREFIX) ? "dk_res" : "fs_res");
 
 // 终端中转: 会话只记在两端连接的 attachment 里 (sid 列表), 字节原样转发, 不写库。
 // 客户端断开只是脱离: 探针那边的 sid 保留 (仍占名额), 由探针按自己的保留时长结束并回 term_close
@@ -65,8 +67,8 @@ export class Terminals {
     return this.all().find((o) => o !== ws && isProbe(attOf(o)) === wantProbe && termsOf(o).includes(sid));
   }
 
-  route(ws: WebSocket, att: Attachment, f: TermFrame | FsFrame): Promise<void> | void {
-    return f.t.startsWith(FS_FRAME_PREFIX) ? this.fs(ws, att, f as FsFrame) : this.handle(ws, att, f as TermFrame);
+  route(ws: WebSocket, att: Attachment, f: TermFrame | FsFrame | DkFrame): Promise<void> | void {
+    return f.t.startsWith(FS_FRAME_PREFIX) || f.t.startsWith(DK_FRAME_PREFIX) ? this.fs(ws, att, f as FsFrame | DkFrame) : this.handle(ws, att, f as TermFrame);
   }
 
   async handle(ws: WebSocket, att: Attachment, f: TermFrame): Promise<void> {
@@ -97,17 +99,18 @@ export class Terminals {
   }
 
   // 文件帧: 必须挂在本连接已接上的终端会话上, 方向受限
-  fs(ws: WebSocket, att: Attachment, f: FsFrame): void {
+  fs(ws: WebSocket, att: Attachment, f: FsFrame | DkFrame): void {
     const probe = isProbe(att);
     if (probe ? FS_CLIENT.has(f.t) : FS_PROBE.has(f.t)) return;
-    if (!probe && !isOwnerClient(att)) return void sendFrame(ws, { t: "fs_res", sid: f.sid, id: f.id, err: ERR_DENIED });
+    const t = resOf(f);
+    if (!probe && !isOwnerClient(att)) return void sendFrame(ws, { t, sid: f.sid, id: f.id, err: ERR_DENIED });
     if (!termsOf(ws).includes(f.sid)) {
-      if (!probe) sendFrame(ws, { t: "fs_res", sid: f.sid, id: f.id, err: ERR_NO_SESSION });
+      if (!probe) sendFrame(ws, { t, sid: f.sid, id: f.id, err: ERR_NO_SESSION });
       return;
     }
     const peer = this.peerOf(ws, f.sid, !probe);
     if (peer) return void sendFrame(peer, f);
-    if (!probe) sendFrame(ws, { t: "fs_res", sid: f.sid, id: f.id, err: DETACH_HOST });
+    if (!probe) sendFrame(ws, { t, sid: f.sid, id: f.id, err: DETACH_HOST });
   }
 
   private async open(ws: WebSocket, att: Attachment, f: TermOpenFrame): Promise<void> {

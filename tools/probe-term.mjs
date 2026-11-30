@@ -11,6 +11,8 @@ import { Ring } from "./probe-term-ring.mjs";
 const plat = await import("./probe-agent-platform.mjs").catch(() => null);
 const nodePty = plat ? await plat.loadNodePty() : null;
 const fsMod = await import("./probe-fs.mjs").catch(() => null);
+// Docker 面板 (#206); 旧版远程更新漏下这个文件时只是没有 Docker 面板
+const dkMod = await import("./probe-docker.mjs").catch(() => null);
 let backend;
 const pickBackend = () => (backend ??= plat ? plat.ptyBackend({ hasPython: !!plat.findExecutable("python3"), hasNodePty: !!nodePty }) : { kind: "python" });
 
@@ -112,6 +114,7 @@ export function createTerminals(send, opts = {}) {
   // 工作台终端 (probe-agent-term) 不回 term_ack, 关掉流控; 普通会话也要等客户端回过一次 term_ack 才开 (旧安卓端不回)
   const flow = opts.flow !== false;
   const fs = fsMod ? fsMod.createFs({ send, cwdOf: (sid) => sessions.get(sid)?.io, live: (sid) => sessions.get(sid)?.attached === true }) : null;
+  const dk = dkMod ? dkMod.createDocker({ send }) : null;
 
   function defaultSpawn(f, onData, onExit) {
     const be = pickBackend();
@@ -124,6 +127,7 @@ export function createTerminals(send, opts = {}) {
     if (!s) return;
     sessions.delete(sid);
     fs?.dropSession(sid);
+    dk?.dropSession(sid);
     s.io.kill();
     if (notify) send({ t: "term_close", sid, reason });
     console.log(`终端会话结束: ${sid} (${reason})`);
@@ -186,6 +190,7 @@ export function createTerminals(send, opts = {}) {
     s.last = now();
     gate(s);
     fs?.dropSession(sid);
+    dk?.dropSession(sid);
   }
 
   // 只有既没有连接也没有输入超过保留时长才结束
@@ -203,6 +208,10 @@ export function createTerminals(send, opts = {}) {
       if (f.t?.startsWith("fs_")) {
         if (!sessions.get(f.sid)?.attached) return send({ t: "fs_res", sid: f.sid, id: f.id, err: "会话不存在" });
         return fs ? fs.handle(f) : send({ t: "fs_res", sid: f.sid, id: f.id, err: "探针缺少文件模块, 请更新探针" });
+      }
+      if (f.t?.startsWith("dk_")) {
+        if (!sessions.get(f.sid)?.attached) return send({ t: "dk_res", sid: f.sid, id: f.id, err: "会话不存在" });
+        return dk ? dk.handle(f) : send({ t: "dk_res", sid: f.sid, id: f.id, err: "探针缺少 Docker 模块, 请在主机页更新探针" });
       }
       const s = sessions.get(f.sid);
       if (!s) return f.t === "term_close" || f.t === "term_detach" ? undefined : send({ t: "term_close", sid: f.sid, reason: "会话不存在" });

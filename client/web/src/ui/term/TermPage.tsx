@@ -15,6 +15,10 @@ import { useFontSize, useTabs, useVisualHeight } from "./hooks";
 import { KeyBar } from "./KeyBar";
 import { TabStrip, type HostOpt } from "./TabStrip";
 import { TermView, type Slot } from "./TermView";
+import { DockerPanel } from "./DockerPanel";
+import { HostStats } from "./HostStats";
+import { SideSwitch, type SidePane } from "./SideSwitch";
+import { resources } from "../../core/resources";
 import { TicketDialog } from "./TicketDialog";
 import { TipButton } from "./TipButton";
 import { TransferPanel } from "./Transfers";
@@ -31,11 +35,18 @@ export default function TermPage({ narrow = false, openSubject }: { narrow?: boo
   const [font, setFont] = useFontSize();
   const [asking, setAsking] = useState<HostOpt | null>(null);
   const [drawer, setDrawer] = useState(false);
+  const [pane, setPane] = useState<SidePane>("files");
   const side = useRef<ResizablePanelHandle>(null);
   const vh = useVisualHeight();
   useEffect(() => termTabs.attach(), []);
   // 进页面就开始下字体 (约 1 MB), 输完密码时多半已经到了
   useEffect(() => void loadTermFonts(), []);
+  // 左下角的 CPU / 内存 / 网络: 让开着标签的主机实时推指标
+  const watchKey = [...new Set(tabs.map((t) => t.subject))].sort().join("\n");
+  useEffect(() => {
+    resources.watch(watchKey ? watchKey.split("\n") : []);
+    return () => resources.watch([]);
+  }, [watchKey]);
 
   const hosts = useMemo<HostOpt[]>(() => res.hosts.filter((h) => h.info.shell && h.online !== false).map((h) => ({ subject: h.subject, name: h.info.hostname ?? h.subject })), [res.hosts]);
   const start = (h: HostOpt) => {
@@ -82,11 +93,18 @@ export default function TermPage({ narrow = false, openSubject }: { narrow?: boo
       {!tabs.length && <Welcome hosts={hosts} onPick={start} />}
     </div>
   );
-  const trees = tabs.map((t) => (
-    <div key={t.id} hidden={t.id !== active} className="flex min-h-0 flex-1 flex-col">
-      <FileTree tab={t} onCd={(dir) => (t.session.input(`cd ${quote(dir)}\r`), setDrawer(false))} />
-    </div>
-  ));
+  // 左栏: 文件 / Docker 两页 (#206); 文件树每个标签各一棵常驻 (保留展开状态), Docker 只给当前标签建
+  const trees = (
+    <>
+      <SideSwitch value={pane} onChange={setPane} />
+      {tabs.map((t) => (
+        <div key={t.id} hidden={t.id !== active || pane !== "files"} className="flex min-h-0 flex-1 flex-col">
+          <FileTree tab={t} onCd={(dir) => (t.session.input(`cd ${quote(dir)}\r`), setDrawer(false))} />
+        </div>
+      ))}
+      {cur && pane === "docker" && <DockerPanel key={cur.id} tab={cur} onExec={() => setDrawer(false)} />}
+    </>
+  );
   const strip = <TabStrip tabs={tabs} active={active} hosts={hosts} onNew={start} trailing={tools} />;
   const dialog = <TicketDialog host={asking} onClose={() => setAsking(null)} onOk={(h) => (termTabs.open(h.subject, h.name), setAsking(null))} />;
 
@@ -101,6 +119,7 @@ export default function TermPage({ narrow = false, openSubject }: { narrow?: boo
             <SheetTitle className="sr-only">文件</SheetTitle>
             {trees}
             <TransferPanel />
+            {cur && <HostStats subject={cur.subject} />}
           </SheetContent>
         </Sheet>
         {dialog}
@@ -110,8 +129,9 @@ export default function TermPage({ narrow = false, openSubject }: { narrow?: boo
   return (
     <ResizablePanelGroup direction="horizontal" autoSaveId="aioa.term.split" className="h-full min-h-0 w-full">
       <ResizablePanel panelRef={side} defaultSize="280px" minSize="200px" maxSize="50%" collapsible collapsedSize={0} className="flex min-h-0 flex-col border-r bg-sidebar/40">
-        {cur ? trees : <p className="p-3 text-xs text-muted-foreground">开一个终端后这里显示那台主机的文件</p>}
+        {cur ? trees : <p className="p-3 text-xs text-muted-foreground">开一个终端后这里显示那台主机的文件与容器</p>}
         <TransferPanel />
+        {cur && <HostStats subject={cur.subject} />}
       </ResizablePanel>
       <ResizableHandle />
       <ResizablePanel className="flex min-h-0 min-w-0 flex-col">

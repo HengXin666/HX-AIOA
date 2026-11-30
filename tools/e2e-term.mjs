@@ -178,6 +178,12 @@ await offDone;
 check("下载内容一致", Buffer.concat(parts.sort((a, b) => a.off - b.off).map((p) => p.b)).equals(body));
 c2.send({ t: "fs_rm", sid: "s3", id: "r1", path: dest });
 check("删除文件", !(await c2.waitFor((f) => f.t === "fs_res" && f.id === "r1"))?.err);
+// Docker 面板 (#206): 挂在同一个会话上; 本机没有 Docker 时回 available=false 和原因, 有就回容器列表
+c2.send({ t: "dk_list", sid: "s3", id: "k1" });
+const dk = await c2.waitFor((f) => f.t === "dk_res" && f.id === "k1");
+check("dk_list 有回包", dk !== null && (dk.available === false ? typeof dk.err === "string" : Array.isArray(dk.containers)), JSON.stringify(dk)?.slice(0, 200));
+c2.send({ t: "dk_list", sid: "nope", id: "k2" });
+check("dk_* 不能挂在别人的会话上", (await c2.waitFor((f) => f.t === "dk_res" && f.id === "k2"))?.err !== undefined);
 c2.send({ t: "term_close", sid: "s3" });
 c2.ws.close();
 

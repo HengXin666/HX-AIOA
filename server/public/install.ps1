@@ -96,7 +96,7 @@ $web.Headers["User-Agent"] = $UA
 $web.Encoding = $Utf8
 # 文件清单以 install.sh 为准 (服务端测试守着它), 这里从它解析, 不另抄一份
 $sh = $web.DownloadString("$Server/install.sh")
-$files = @("probe.mjs", "probe-update.mjs", "probe-term.mjs", "probe-term-ring.mjs", "probe-fs.mjs", "probe-agent-platform.mjs")
+$files = @("probe.mjs", "probe-update.mjs", "probe-term.mjs", "probe-term-ring.mjs", "probe-fs.mjs", "probe-docker.mjs", "probe-agent-platform.mjs")
 if ($AgentOn) {
   $line = ($sh -split "`n" | Where-Object { $_ -match 'AGENT_ON' -and $_ -match 'FILES=' } | Select-Object -First 1)
   if (-not $line) { Fail "从 install.sh 读不到 Agent 文件清单" }

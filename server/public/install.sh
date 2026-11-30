@@ -206,7 +206,7 @@ if [ "$SHELL_ON" = 1 ]; then
   command -v python3 >/dev/null 2>&1 || { echo "终端需要 python3" >&2; exit 1; }
 fi
 
-FILES="probe.mjs probe-update.mjs probe-term.mjs probe-term-ring.mjs probe-fs.mjs"
+FILES="probe.mjs probe-update.mjs probe-term.mjs probe-term-ring.mjs probe-fs.mjs probe-docker.mjs"
 # Agent GUI (#126): 直连代理拆成几个模块, 只在 --agent 时下载
 [ "$AGENT_ON" = 1 ] && FILES="$FILES probe-agent.mjs probe-agent-acp.mjs probe-agent-acp2.mjs probe-agent-api.mjs probe-agent-card.mjs probe-agent-ckpt.mjs probe-agent-const.mjs probe-agent-git.mjs probe-agent-handoff.mjs probe-agent-hx.mjs probe-agent-index.mjs probe-agent-media.mjs probe-agent-opts.mjs probe-agent-orch.mjs probe-agent-orch-mcp.mjs probe-agent-platform.mjs probe-agent-queue.mjs probe-agent-runtime.mjs probe-agent-search.mjs probe-agent-session.mjs probe-agent-store.mjs probe-agent-term.mjs probe-agent-ws.mjs"
 # 平台层 (#126 跨平台): Agent 模块都引用它; 只开终端时 probe-term.mjs 也用它选 PTY 后端

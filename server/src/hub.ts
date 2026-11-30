@@ -16,6 +16,8 @@ import {
   ACCESS_PREFIX,
   ANDROID_DEVICE_PREFIX,
   FS_FRAME_PREFIX,
+  DK_FRAME_PREFIX,
+  type DkFrame,
   TERM_FRAME_PREFIX,
   PING_TEXT,
   PONG_TEXT,
@@ -419,7 +421,7 @@ export class Hub extends DurableObject<Env> {
 
   private async handleLegacy(ws: WebSocket, att: Attachment, frame: ClientFrame): Promise<void> {
     const metrics = this.core.metrics;
-    if (frame.t.startsWith(TERM_FRAME_PREFIX) || frame.t.startsWith(FS_FRAME_PREFIX)) return this.core.terms.route(ws, att, frame as TermFrame | FsFrame);
+    if (frame.t.startsWith(TERM_FRAME_PREFIX) || frame.t.startsWith(FS_FRAME_PREFIX) || frame.t.startsWith(DK_FRAME_PREFIX)) return this.core.terms.route(ws, att, frame as TermFrame | FsFrame | DkFrame);
     if (att.member && frame.t !== "send" && frame.t !== "typing") return;
     if (att.role === "chat" && frame.t !== "typing") return;
     if (isAgFrame(frame)) return this.core.agentGui.handle(ws, att, frame);

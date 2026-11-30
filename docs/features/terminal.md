@@ -77,6 +77,10 @@ App ⇄ Hub ⇄ 探针 原样转发字节 (base64), 探针用 python3 `pty` 开�
 - 分栏 (电脑宽度): 工具栏 "向右分栏" 左右各显示一个标签, 焦点在哪栏, 点标签就换哪栏, 文件树也跟着它; 关掉一边另一边占满。终端内查找 Ctrl+Shift+F。
 - 页面: 文件树懒加载展开, 工具栏有上一级 / home / 定位到 shell 当前目录 / 新建文件夹 / 上传 / 刷新; 右键下载, 新建, 改名, 删除 (确认); 拖文件或文件夹到树的目录行或终端区上传 (终端区传到 shell 当前目录); 传输列表显示百分比与速度, 可取消。
 
+### Docker 面板 (#206)
+
+终端页左栏 "Docker": `dk_*` 帧与 `fs_*` 一样挂在已接上的终端会话上, 鉴权相同 (`protocol/src/v1/term-docker.ts`)。探针 `tools/probe-docker.mjs` 读本机 Docker Engine API (`DOCKER_HOST` 或 `/var/run/docker.sock`, 要求安装探针的用户在 docker 组): 按 compose 项目分组列容器, 状态, 对外端口, 挂载, 命令; 日志最近 500 行后跟随 (非 TTY 去掉多路复用帧头), 用终端引擎显示; 启动 / 停止 / 重启; "进入" 在当前终端跑 `docker exec -it`。左下角显示当前主机 CPU / 内存 / 网络 (页面在看时探针每 2 秒推)。
+
 ### 帧
 
 类型与校验的真源是 `protocol/src/v1/term.ts` 与 `protocol/src/v1/term-fs.ts`。

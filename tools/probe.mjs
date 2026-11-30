@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // 与 protocol 的 PROBE_VERSION 同步; 改了探针行为就加一
-const PROBE_VERSION = 4;
+const PROBE_VERSION = 5;
 const HERE = dirname(fileURLToPath(import.meta.url));
 const UPDATER = "probe-update.mjs";
 // 与 probe-update.mjs 的同名常量一致 (开机保护不能依赖它, 它可能还没下载)
@@ -383,7 +383,7 @@ function connect() {
     const frame = JSON.parse(e.data);
     if (frame.t === "demand") onDemand(frame);
     else if (frame.t === "probe_update") void selfUpdate();
-    else if (frame.t?.startsWith("term") || frame.t?.startsWith("fs_")) term?.handle(frame);
+    else if (frame.t?.startsWith("term") || frame.t?.startsWith("fs_") || frame.t?.startsWith("dk_")) term?.handle(frame);
     else if (frame.t?.startsWith("ag_")) agent?.handle(frame);
   };
   ws.onclose = () => {

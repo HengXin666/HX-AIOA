@@ -1,13 +1,14 @@
-import { PATH_SHELL_TICKET, type FsFrame, type TermFrame } from "@hx-aioa/protocol";
+import { PATH_SHELL_TICKET, type DkFrame, type FsFrame, type TermFrame } from "@hx-aioa/protocol";
 import { api } from "../core/auth";
 import { Emitter } from "../core/emitter";
 import { link } from "../core/link";
 import { STORAGE_TABS } from "./constants";
+import { DkClient } from "./docker";
 import { FsClient } from "./fs";
 import { TermSession } from "./session";
 import { dropTree } from "./tree-state";
 
-export type Tab = { id: string; subject: string; title: string; session: TermSession; fs: FsClient };
+export type Tab = { id: string; subject: string; title: string; session: TermSession; fs: FsClient; dk: DkClient };
 type Saved = { id: string; subject: string; title: string; sid: string; resume: string };
 // 桌面分栏 (#206): split 是右栏的标签 (空表示不分栏), focus 是当前操作的栏 (0 左 1 右); 文件树, 快捷键跟着它
 type Snap = { tabs: Tab[]; active: string; split: string; focus: 0 | 1; v: number };
@@ -53,7 +54,7 @@ class TermTabs {
     const t = this.tickets.get(subject);
     if (!t || !this.hasTicket(subject)) return null;
     const session = new TermSession({ sid: rid("s"), subject, ticket: t.ticket, ...size });
-    const tab = this.add({ id: rid("t"), subject, title, session, fs: new FsClient(session) });
+    const tab = this.add({ id: rid("t"), subject, title, session, fs: new FsClient(session), dk: new DkClient(session) });
     if (link.state === "online") session.start();
     const tabs = [...this.snap.tabs, tab];
     // 分栏且焦点在右栏时, 新标签开在右栏
@@ -125,7 +126,7 @@ class TermTabs {
   private add(tab: Tab): Tab {
     // 恢复凭证变了 (每次接回都换) 或结束了, 都要重存
     tab.session.changed.on(() => {
-      if (tab.session.status !== "live") tab.fs.failAll("终端连接断开");
+      if (tab.session.status !== "live") (tab.fs.failAll("终端连接断开"), tab.dk.failAll("终端连接断开"));
       this.persist();
       this.set({});
     });
@@ -137,6 +138,7 @@ class TermTabs {
     const tab = this.snap.tabs.find((t) => t.session.sid === f.sid);
     if (!tab) return;
     if (f.t.startsWith("fs_")) tab.fs.onFrame(f as FsFrame);
+    else if (f.t.startsWith("dk_")) tab.dk.onFrame(f as unknown as DkFrame);
     else if (f.t.startsWith("term")) tab.session.onFrame(f as TermFrame);
   }
 
@@ -160,7 +162,7 @@ class TermTabs {
       .map((s) => {
         const session = new TermSession({ sid: s.sid, subject: s.subject, resume: s.resume, ...DEFAULT_SIZE });
         session.status = "reconnecting";
-        return this.add({ id: s.id, subject: s.subject, title: s.title, session, fs: new FsClient(session) });
+        return this.add({ id: s.id, subject: s.subject, title: s.title, session, fs: new FsClient(session), dk: new DkClient(session) });
       });
     if (!tabs.length) return;
     this.snap = { ...this.snap, tabs, active: tabs[0]!.id, v: this.snap.v + 1 };
