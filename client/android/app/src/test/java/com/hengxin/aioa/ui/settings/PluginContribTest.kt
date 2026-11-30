@@ -25,6 +25,7 @@ class PluginContribTest {
         assertEquals(CommandRun.Send("同步一下"), commandRun(null, null, " 同步一下 "))
         assertNull(commandRun(null, null, "  "))
         assertNull(commandRun(null, null, null))
+        assertEquals(CommandRun.Share("area"), commandRun(null, null, null, " area "))
     }
 
     @Test

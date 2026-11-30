@@ -23,6 +23,7 @@ enum class SettingsPage(val title: String, val icon: String) {
     SOURCES("数据源", "send"),
     INTEGRATIONS("接入总览", "bot"),
     PLUGINS("插件市场", "puzzle"),
+    SHARES("共享", "users"),
     SERVER("服务端", "server"),
     PROXY("代理", "plug"),
     LINK_LOG("调试模式", "file-text"),

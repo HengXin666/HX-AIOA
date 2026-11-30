@@ -89,6 +89,8 @@ fun TodoBoard(spaces: SpacesState, channel: String?, onJump: (String, Long) -> U
             if (channel != null) ScopeSwitch(everywhere) { everywhere = it }
             AxisSwitch(axis) { axis = it }
             FilterBar(filter, { sheet = true }, { filter = filter.copy(onlyStar = !filter.onlyStar) }) { filter = filter.copy(showDone = !filter.showDone) }
+            // 共享 (#204): 只在整页看板 (全部群) 出现
+            if (channel == null) SharedStrip()
             PullToRefreshBox(refreshing, { refreshing = true; spaces.syncTodos(channel ?: rows?.firstOrNull()?.channel ?: DEFAULT_TODO_GROUP) { refreshing = false } }, Modifier.fillMaxSize()) {
                 if (rows == null) return@PullToRefreshBox Empty("加载中...")
                 val pick = { r: TodoRow -> picked = r.channel to r.id }
