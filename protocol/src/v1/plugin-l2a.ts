@@ -3,13 +3,12 @@ import { GITHUB_PLUGIN } from "./github";
 import { CLOUD_AGENT_PLUGIN } from "./plugin-cloud-agent";
 import { HXOA_PLUGIN } from "./plugin-hxoa";
 import { PRIVATE_L2A, PRIVATE_L2A_TENANCY } from "./plugin-l2a-private";
-import { MMB_PLUGIN } from "./plugin-mmb";
 import type { PluginTenancy } from "./plugin-tenancy";
 import { TODO_PLUGIN } from "./plugin-todo";
 
 // 这次部署编进去的服务端插件代码 (L2a); 清单写 "server": true 的必须在这里, 反之亦然, 市场 CI 校验
 // 私有源的服务端插件 (#207) 构建时挂进来, PRIVATE_L2A 由 tools/private-plugins.ts 生成, 没有私有源时为空
-export const BUILTIN_L2A = [TODO_PLUGIN, GITHUB_PLUGIN, GH_PLUGIN_ID, HXOA_PLUGIN, CLOUD_AGENT_PLUGIN, MMB_PLUGIN] as const;
+export const BUILTIN_L2A = [TODO_PLUGIN, GITHUB_PLUGIN, GH_PLUGIN_ID, HXOA_PLUGIN, CLOUD_AGENT_PLUGIN] as const;
 export const L2A_PLUGINS = [...BUILTIN_L2A, ...PRIVATE_L2A] as const;
 export type L2aPlugin = (typeof L2A_PLUGINS)[number];
 export const isL2a = (id: string): id is L2aPlugin => (L2A_PLUGINS as readonly string[]).includes(id);
@@ -21,7 +20,6 @@ export const L2A_TENANCY = {
   [GH_PLUGIN_ID]: { audience: "all", data: "own" },
   [HXOA_PLUGIN]: { audience: "all", data: "own" },
   [CLOUD_AGENT_PLUGIN]: { audience: "all", data: "own" },
-  [MMB_PLUGIN]: { audience: "all", data: "own" },
   ...PRIVATE_L2A_TENANCY,
 } as const satisfies Record<L2aPlugin, PluginTenancy>;
 // 放行带服务端代码但这次部署里没有的插件

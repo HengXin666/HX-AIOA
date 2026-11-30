@@ -6,8 +6,8 @@ import { mmb, type WatchRow } from "../../core/mmb";
 export const SECOND = 1000;
 export const MINUTE = 60 * SECOND;
 export const HOUR = 60 * MINUTE;
-// 采集器超过这么久没回报, 进度可能已经停了
-export const STALE_MS = 2 * HOUR;
+// 采集中却超过这么久没有进展, 可能被限流或登录失效了
+export const STALE_MS = HOUR;
 export const PERCENT = 100;
 export const CAT_NONE = "none";
 export const MUTED = "text-xs text-muted-foreground";
