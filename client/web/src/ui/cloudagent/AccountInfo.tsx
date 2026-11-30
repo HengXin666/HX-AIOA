@@ -2,20 +2,20 @@ import type { CloudAccount, CloudAccountQuota, CloudProxy, CloudRun } from "@hx-
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { CopyField } from "@hx/ui/ui/copy-field";
-import { Dices, RefreshCw, Shuffle } from "lucide-react";
+import { RefreshCw, Shuffle } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 import * as ca from "../../core/cloud-agent";
-import { AVATAR_CHOICES, AccountAvatar, AvatarFace, lookOf, setAvatarSeed, useAvatarSeed } from "./Avatar";
+import { AVATARS, AvatarImage, setAvatarIndex, useAvatarIndex } from "./Avatar";
 import { AccountQuota } from "./Quota";
 import { RUN_TEXT, RUN_TONE } from "./runs";
 import { err, statusTone, when } from "./util";
 
 function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-2">
+    <section className="flex flex-col gap-2.5 rounded-xl border border-border/70 bg-card/60 p-3">
       <div className="flex items-center justify-between">
-        <h3 className="text-xs font-medium text-muted-foreground">{title}</h3>
+        <h3 className="text-[11px] font-semibold tracking-wide text-muted-foreground">{title}</h3>
         {action}
       </div>
       {children}
@@ -45,44 +45,38 @@ export function AccountInfo({ gateway, account, quota, onRefreshQuota, runs, onO
       setRotating(false);
     }
   };
-  const seed = useAvatarSeed(account.id);
-  const [batch, setBatch] = useState(0);
+  const avatar = useAvatarIndex(account.id);
   const [picking, setPicking] = useState(false);
-  const choices = Array.from({ length: AVATAR_CHOICES }, (_, i) => (batch === 0 && i === 0 ? account.id : `${account.id}#${batch * AVATAR_CHOICES + i}`));
   const mine = runs.filter((r) => r.accountId === account.id).slice(0, 5);
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4">
-      <Section title="账号">
-        <button type="button" title="换头像" onClick={() => setPicking((v) => !v)} className="self-start rounded-2xl bg-muted/60 p-2 hover:bg-muted">
-          <AccountAvatar accountId={account.id} cloudColor={account.avatarColor} size={56} />
-        </button>
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+      <div className="flex flex-col gap-3 rounded-xl border border-border/70 bg-card/60 p-3">
+        <div className="flex items-center gap-3">
+          <button type="button" title="换头像" onClick={() => setPicking((v) => !v)} className="rounded-full transition-transform hover:scale-105">
+            <AvatarImage index={avatar} size={64} />
+          </button>
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="flex items-center gap-2">
+              <span className="min-w-0 truncate text-sm font-semibold text-foreground">{account.name}</span>
+              <Badge variant="outline" dot={statusTone(account.status)}>
+                {account.status}
+              </Badge>
+            </span>
+            {account.sessionTitle && <span className="truncate text-xs text-muted-foreground">当前会话: {account.sessionTitle}</span>}
+            <span className="truncate text-[11px] text-muted-foreground">ID {account.id}</span>
+          </div>
+        </div>
+        {account.email && <CopyField value={account.email} size="sm" />}
         {picking && (
-          <div className="flex flex-col gap-2 rounded-lg border border-border p-2">
-            <div className="grid grid-cols-6 gap-1">
-              {choices.map((c) => (
-                <button key={c} type="button" aria-label="选这个头像" onClick={() => setAvatarSeed(account.id, c)} className={`rounded-lg p-0.5 hover:bg-muted ${c === seed ? "bg-muted ring-1 ring-primary" : ""}`}>
-                  <AvatarFace look={lookOf(c)} size={32} />
-                </button>
-              ))}
-            </div>
-            <Button size="sm" variant="ghost" onClick={() => setBatch((b) => b + 1)}>
-              <Dices />
-              换一批
-            </Button>
+          <div className="grid grid-cols-4 gap-2 rounded-lg bg-muted/50 p-2">
+            {AVATARS.map((_, i) => (
+              <button key={i} type="button" aria-label={`头像 ${i + 1}`} onClick={() => (setAvatarIndex(account.id, i), setPicking(false))} className={`justify-self-center rounded-full p-0.5 transition-transform hover:scale-110 ${i === avatar ? "ring-2 ring-primary" : ""}`}>
+                <AvatarImage index={i} size={48} />
+              </button>
+            ))}
           </div>
         )}
-        <div className="flex flex-col gap-1">
-          <span className="flex items-center gap-2 text-sm font-medium text-foreground">
-            <span className="min-w-0 truncate">{account.name}</span>
-            <Badge variant="outline" dot={statusTone(account.status)}>
-              {account.status}
-            </Badge>
-          </span>
-          {account.email && <CopyField value={account.email} size="sm" />}
-          <span className="truncate text-[11px] text-muted-foreground">ID {account.id}</span>
-          {account.sessionTitle && <span className="truncate text-[11px] text-muted-foreground">当前会话 {account.sessionTitle}</span>}
-        </div>
-      </Section>
+      </div>
       <Section
         title="套餐与额度"
         action={
