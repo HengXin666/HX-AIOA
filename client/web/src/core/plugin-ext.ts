@@ -16,6 +16,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { api, fill } from "./auth";
 import { chats } from "./chats";
 import { usePluginRev } from "./plugins";
+import { shares } from "./shares";
 
 export type ContribItem = Contribution & { plugin: string };
 
@@ -48,6 +49,11 @@ export async function runCommand(c: ContribItem): Promise<string> {
   if ("open" in run) {
     window.open(run.open, "_blank", "noopener,noreferrer");
     return "已打开";
+  }
+  // 共享 (#204): 打开内核共享面板, 不经插件服务端
+  if ("share" in run) {
+    shares.open({ plugin: c.plugin, type: run.share });
+    return "已打开共享面板";
   }
   if ("send" in run) {
     chats.outbox.send(pluginChannel(c.plugin), run.send, {});

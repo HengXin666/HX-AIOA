@@ -7,6 +7,7 @@ import { chats } from "../core/chats";
 import { feed } from "../core/feed";
 import { agHub } from "../agentgui/hub";
 import { todos } from "../core/todos";
+import { shares } from "../core/shares";
 import { faces } from "../core/faces";
 import { link } from "../core/link";
 import { presence } from "../core/presence";
@@ -16,6 +17,7 @@ import { Login } from "../ui/Login";
 import { Shell } from "../ui/Shell";
 import { useLayout, useUser } from "./hooks";
 import { PluginExtHost } from "../ui/PluginExtHost";
+import { ShareSheetHost } from "../ui/share/ShareSheet";
 
 const SKIN = "ink";
 
@@ -36,7 +38,7 @@ export function App() {
 
   useEffect(() => {
     if (!user || narrow) return;
-    const offs = [chats.attach(), presence.attach(), resources.attach(), feed.attach(), faces.attach(), todos.attach(), agHub.attach(user.role === "owner")];
+    const offs = [chats.attach(), presence.attach(), resources.attach(), feed.attach(), faces.attach(), todos.attach(), shares.attach(), agHub.attach(user.role === "owner")];
     // 列表先读本地缓存, 再走 HTTP (带 ETag) 校验, 不等长连接; 连上后 welcome 再校验一次
     void chats.loadChats().catch(() => undefined);
     link.start();
@@ -59,6 +61,7 @@ export function App() {
     <>
       {user ? <Shell /> : <Login />}
       {user && <PluginExtHost />}
+      {user && <ShareSheetHost />}
       <Toaster />
     </>
   );

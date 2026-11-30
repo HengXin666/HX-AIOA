@@ -6,7 +6,7 @@ import type { TodoPriority, TodoState } from "@hx-aioa/protocol";
 import { CornerUpLeft, ExternalLink, MessageSquare, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { chats, titleOf } from "../../core/chats";
-import { todos, type Todo } from "../../core/todos";
+import { storeOf, type Todo } from "../../core/todos";
 import { tick } from "./actions";
 import { areaOf, countdown, dueText, everyText, PRIO_LABEL, PRIOS, remindText, STATE_LABEL, STATES } from "./model";
 import { TodoLine, useNow } from "./TodoLine";
@@ -36,9 +36,9 @@ export function TodoSheet({ t, all, onClose, onEdit, onAddSub, onOpen, onJump }:
   const kids = forest(all.filter((x) => index.parentOf(x) && uid(index.parentOf(x)!) === uid(t)), all, index).map((n) => ({ ...n, above: undefined }));
   const group = chats.meta(t.channel);
   const every = everyText(t.every);
-  const setState = (s: TodoState) => (s === "done" ? void tick(t, true) : void todos.setState(t, s));
-  const setPrio = (p: TodoPriority) => void todos.save({ ...todos.draftOf(t), prio: p }, false);
-  const star = () => void todos.save({ ...todos.draftOf(t), star: t.star ? undefined : true }, false);
+  const setState = (s: TodoState) => (s === "done" ? void tick(t, true) : void storeOf(t).setState(t, s));
+  const setPrio = (p: TodoPriority) => void storeOf(t).save({ ...storeOf(t).draftOf(t), prio: p }, false);
+  const star = () => void storeOf(t).save({ ...storeOf(t).draftOf(t), star: t.star ? undefined : true }, false);
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()}>
       <SheetContent side="right" className="flex w-full flex-col gap-0 sm:max-w-md">
@@ -136,7 +136,7 @@ export function TodoSheet({ t, all, onClose, onEdit, onAddSub, onOpen, onJump }:
         </div>
         <div className="flex flex-wrap items-center gap-2 border-t border-border p-3">
           {t.prevDue !== undefined && (
-            <Button size="sm" variant="ghost" onClick={() => void todos.undoRoll(t)}>
+            <Button size="sm" variant="ghost" onClick={() => void storeOf(t).undoRoll(t)}>
               <CornerUpLeft />
               撤销上次完成, 截止退回 {dueText(t.prevDue, now)}
             </Button>
@@ -154,7 +154,7 @@ export function TodoSheet({ t, all, onClose, onEdit, onAddSub, onOpen, onJump }:
             tone="destructive"
             onConfirm={() => {
               onClose();
-              return todos.remove(t);
+              return storeOf(t).remove(t);
             }}
           />
           <Button size="sm" className="ml-auto" onClick={onEdit}>
