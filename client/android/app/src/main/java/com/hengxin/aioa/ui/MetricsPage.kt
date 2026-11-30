@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import android.widget.Toast
 import kotlinx.coroutines.launch
 import com.hengxin.aioa.ui.term.ShellPasswordDialog
+import com.hengxin.aioa.ui.term.TermTab
 import com.hengxin.aioa.ui.term.TerminalDialog
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.kit.AdaptiveGrid
@@ -37,6 +38,8 @@ private const val KEY_LOAD = "load"
 private const val KEY_TEMP = "temp"
 const val PERCENT = "%"
 private const val CPU_ALERT = 90f
+// 终端票据 60 秒有效, 留余量
+private const val TICKET_REUSE_MS = 50_000L
 
 private enum class MetricTile { CPU, MEM, LOAD, TEMP }
 
@@ -49,7 +52,19 @@ fun MetricsPage(chat: ChatModel) {
     WatchProbes(state, current?.metricSubjects().orEmpty())
     var adding by remember { mutableStateOf(false) }
     var askFor by remember { mutableStateOf<String?>(null) }
-    var session by remember { mutableStateOf<Pair<String, String>?>(null) }
+    // 终端标签 (#206): 同一主机 60 秒内再开不用重输密码
+    var termTabs by remember { mutableStateOf(listOf<TermTab>()) }
+    var termActive by remember { mutableStateOf("") }
+    val tickets = remember { mutableMapOf<String, Pair<String, Long>>() }
+    fun addTab(subject: String, ticket: String) {
+        val tab = TermTab(java.util.UUID.randomUUID().toString(), subject, ticket)
+        termTabs = termTabs + tab
+        termActive = tab.sid
+    }
+    fun openTerm(subject: String) {
+        val t = tickets[subject]?.takeIf { System.currentTimeMillis() - it.second < TICKET_REUSE_MS }
+        if (t != null) addTab(subject, t.first) else askFor = subject
+    }
     var dropping by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -58,10 +73,23 @@ fun MetricsPage(chat: ChatModel) {
     askFor?.let { s ->
         ShellPasswordDialog(s, { askFor = null }) { ticket ->
             askFor = null
-            session = s to ticket
+            tickets[s] = ticket to System.currentTimeMillis()
+            addTab(s, ticket)
         }
     }
-    session?.let { (s, ticket) -> TerminalDialog(chat.terms, s, ticket) { session = null } }
+    if (termTabs.isNotEmpty()) {
+        TerminalDialog(
+            chat.terms, termTabs, termActive,
+            onSelect = { termActive = it },
+            onAdd = ::openTerm,
+            onCloseTab = { sid ->
+                val i = termTabs.indexOfFirst { it.sid == sid }
+                termTabs = termTabs.filter { it.sid != sid }
+                if (termActive == sid) termActive = termTabs.getOrNull(i.coerceAtMost(termTabs.lastIndex))?.sid.orEmpty()
+            },
+            onClose = { termTabs = emptyList() },
+        )
+    }
     PageColumn(Tab.RESOURCES.label) {
         CfUsageCard()
         val carded = state.hosts.map { it.subject }.toSet()
@@ -82,7 +110,7 @@ fun MetricsPage(chat: ChatModel) {
             HostPanel(
                 state,
                 h,
-                onTerminal = { askFor = h.subject },
+                onTerminal = { openTerm(h.subject) },
                 onUpdate = { scope.launch { Toast.makeText(context, updateHost(context, h.subject), Toast.LENGTH_SHORT).show() } },
                 onDelete = { dropping = h.subject },
             )

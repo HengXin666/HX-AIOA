@@ -1,15 +1,34 @@
 // 终端页: xterm.js 负责显示与键盘, 字节经 Bridge (App) 收发, 全部 base64
+// 字体与 Web 端同款 (#206): JetBrainsMono Nerd Font Mono, 中文回退系统等宽 / 黑体; 宽字符按 Unicode 11 算两格
+const FONT = "JetBrainsMono Nerd Font Mono";
+const FAMILY = `'${FONT}', 'Noto Sans Mono CJK SC', 'Source Han Mono SC', 'Droid Sans Mono', monospace`;
+const faces = [
+  new FontFace(FONT, 'url("fonts/JetBrainsMonoNerdFontMono-Regular.woff2") format("woff2")', { weight: "400" }),
+  new FontFace(FONT, 'url("fonts/JetBrainsMonoNerdFontMono-Bold.woff2") format("woff2")', { weight: "700" }),
+];
 const term = new Terminal({
   cursorBlink: true,
   fontSize: 13,
-  fontFamily: "monospace",
+  fontFamily: FAMILY,
   scrollback: 5000,
+  allowProposedApi: true,
   theme: { background: "#0d1117", foreground: "#c9d1d9", cursor: "#58a6ff" },
 });
 const fit = new FitAddon.FitAddon();
 term.loadAddon(fit);
+term.loadAddon(new Unicode11Addon.Unicode11Addon());
+term.unicode.activeVersion = "11";
 term.open(document.getElementById("t"));
 fit.fit();
+// 字体载完后重量格宽重排 (载完前按回退字体排, 会错位)
+for (const f of faces) document.fonts.add(f);
+Promise.all(faces.map((f) => f.load()))
+  .then(() => {
+    term.options.fontFamily = FAMILY;
+    fit.fit();
+    term.refresh(0, term.rows - 1);
+  })
+  .catch(() => {});
 
 const enc = new TextEncoder();
 let ctrl = false;

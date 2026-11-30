@@ -110,16 +110,18 @@ Web 端只做电脑宽度, 终端页是唯一例外 (#206): 手机宽度的 `App
 
 ### 安卓
 
-已做 (#206): `proto/Frames.kt` 认新帧 (`term_ready` 的 `resume` `from` `trunc`, `term` 的 `seq`, `term_detach`, 发 `term_attach` `term_ack`); `ui/term/TermHub.kt` 断线不关窗口, 显示 "重连中", 长连接回来或主机回来后凭证接回 (主机不在时 1 到 15 秒退避, 断开超过 30 分钟放弃), 按 seq 去重, 断线输入排队 (上限 64 KB), 接上回一次 `term_ack` 并每 64 KB 再回; 凭证只在进程内, 不落盘。单测 `TermHubTest`。
+已做 (#206):
+
+- 协议: `proto/Frames.kt` 认新帧 (`term_ready` 的 `resume` `from` `trunc`, `term` 的 `seq`, `term_detach`, `fs_*` 原样交给 `TermFs`), 发 `term_attach` `term_ack`。
+- 断线接回: `ui/term/TermHub.kt` 断线不关窗口, 显示 "重连中", 长连接回来或主机回来后凭证接回 (主机不在时 1 到 15 秒退避, 断开超过 30 分钟放弃), 按 seq 去重, 断线输入排队 (上限 64 KB), 接上回一次 `term_ack` 并每 64 KB 再回; 凭证只在进程内。单测 `TermHubTest`。
+- 多标签: `TerminalDialog` 顶部标签栏 (状态点, 关闭), "+" 再开一个同主机的会话 (票据 50 秒内复用, 过了再输密码); 每个标签一个 WebView (`TermPane`), 都留在组合里, 切换不断会话; 关标签结束那个会话, 关窗口结束全部。
+- 文件侧栏: `TermFs` (与 Web 同一套 `fs_*` 帧, 下载回 ack, 上传 8 块窗口) + `TermFiles` 界面: 默认 shell 当前目录, 点目录进入, 点文件下载 (系统 "另存为"), 长按打包下载 / 在终端 cd / 改名 / 删除, 上传选手机上的文件, 进度可取消。单测 `TermFsTest`。
+- 分端 (按窗口宽度, 对应 WindowSizeClass): 宽度 840dp 起文件栏常驻终端左边, 更窄时盖在终端上; 600dp 起连接状态写在标签栏右边。
+- 字体: `assets/term/` 是 xterm 6 + unicode11, 字体用与 Web 同一份 JetBrainsMono Nerd Font Mono (Regular / Bold, `fonts/OFL.txt`), 中文回退系统字体。
 
 旧版安卓不回 `term_ack`: 探针只在客户端回过一次 ack 后才对该会话做流控, 所以旧版不会因输出多而卡住; 但旧版断线时本地就关了窗口, 探针上的会话要等 30 分钟才回收。
 
-待做:
-
-- 文件侧边栏: 照上面的 `fs_*` 帧与 Web 的 `term/fs.ts` `term/transfers.ts`。
-- 多标签: 现在一个全屏对话框一个会话。
-- 终端控件优先 ConnectBot termlib (Compose + libvterm, Apache-2.0), 不合适退回 xterm 6 WebView; 字体与图标用上面同一份资源 (现在 `assets/term/` 还是旧 xterm 与系统等宽字体)。
-- 按 WindowSizeClass 分端: 平板常驻文件树 + 标签栏 + 实体键盘快捷键 / 鼠标; 手机单栏, 文件树抽屉, 快捷键行, 手势切标签。
+还没做: 换 ConnectBot termlib (现在仍是 xterm 6 WebView); 断线后传输自动续传 (现在失败后手动重来, 上传在主机上留的 .hxpart 会被 Web 端的清理或下次同名上传覆盖); 文件图标 (现在只区分目录与文件)。真机 / 模拟器上没有跑过界面, 只有编译与单测。
 
 ### 测试
 

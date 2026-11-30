@@ -62,6 +62,10 @@ class TermHub(
     }
 
     private val sessions = mutableMapOf<String, Sess>()
+    // 每个会话的文件操作; 帧只在会话接上时发
+    private val files = mutableMapOf<String, TermFs>()
+
+    fun fs(sid: String): TermFs = files.getOrPut(sid) { TermFs { o -> sessions[sid]?.live == true && send(o.put("sid", sid).toString()) } }
     // 周报 (#140): 每个会话的开始时间, 关掉时把时长记进本机计数
     private val started = mutableMapOf<String, Long>()
     private var online = true
@@ -96,7 +100,7 @@ class TermHub(
     /** 长连接断了: 窗口留着显示 "重连中", 会话在探针上保留。 */
     fun onOffline() {
         online = false
-        for (s in sessions.values) lose(s, "连接断开")
+        for ((sid, s) in sessions) lose(sid, s, "连接断开")
     }
 
     /** 长连接回来了: 逐个接回。 */
@@ -109,6 +113,7 @@ class TermHub(
         is ServerFrame.TermReady -> true.also { ready(frame) }
         is ServerFrame.TermData -> true.also { data(frame) }
         is ServerFrame.TermDetach -> true.also { detached(frame.sid, frame.reason) }
+        is ServerFrame.TermFile -> true.also { files[frame.sid]?.onFrame(frame.json) }
         is ServerFrame.TermClose -> true.also { sessions.remove(frame.sid)?.sink?.closed(frame.reason); ended(frame.sid) }
         else -> false
     }
@@ -153,14 +158,15 @@ class TermHub(
 
     private fun detached(sid: String, reason: String?) {
         val s = sessions[sid] ?: return
-        lose(s, reason)
+        lose(sid, s, reason)
         schedule(sid, s)
     }
 
-    private fun lose(s: Sess, reason: String?) {
+    private fun lose(sid: String, s: Sess, reason: String?) {
         if (s.live || s.lostAt == null) s.lostAt = now()
         s.live = false
         s.attaching = false
+        files[sid]?.failAll("终端连接断开")
         s.sink.reconnecting(reason)
     }
 
@@ -194,6 +200,7 @@ class TermHub(
     }
 
     private fun ended(sid: String) {
+        files.remove(sid)?.failAll("终端已关闭")
         started.remove(sid)?.let { tally(Tally.TERM_MS, now() - it) }
     }
 }

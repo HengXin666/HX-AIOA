@@ -85,6 +85,7 @@ sealed interface ServerFrame {
     data class TermData(val sid: String, val d: String, val seq: Long?) : ServerFrame
     /** 另一端断了, 会话还在: 稍后 term_attach 接回。 */
     data class TermDetach(val sid: String, val reason: String?) : ServerFrame
+    data class TermFile(val sid: String, val json: JSONObject) : ServerFrame
     data class TermClose(val sid: String, val reason: String?) : ServerFrame
     /** 插件放行, 启用, 停用, 撤销, 换版本; change 原样交给上层。 */
     data class PluginUpdate(val id: String, val change: String) : ServerFrame
@@ -177,7 +178,8 @@ object Frames {
             "term_detach" -> ServerFrame.TermDetach(o.getString(KEY_SID), o.optString("reason").ifEmpty { null })
             "term_close" -> ServerFrame.TermClose(o.getString(KEY_SID), o.optString("reason").ifEmpty { null })
             "plugin_update" -> ServerFrame.PluginUpdate(o.optString("id"), o.optString("change"))
-            else -> null
+            // 终端文件侧栏 (#206): fs_res / fs_data / fs_ack / fs_done / fs_cancel 原样交给 TermFs
+            else -> if (o.optString(KEY_T).startsWith("fs_") && o.has(KEY_SID)) ServerFrame.TermFile(o.getString(KEY_SID), o) else null
         }
     }
 
