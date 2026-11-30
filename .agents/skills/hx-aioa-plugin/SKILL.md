@@ -1,9 +1,9 @@
 ---
 name: hx-aioa-plugin
-description: "HX-AIOA 插件开发的接口总览与流程: 选层 (L0 声明, L1 客户端渲染的扩展点, L2a 服务端代码 defineServerPlugin, L3 群 Agent 加 pdata), 清单 plugin.json 字段与校验, 九个扩展点的契约, 服务端插件 SDK (路由门控, cron, webhook, 服务, 事件, pipeline, 推送通道, 出网权限), 依赖与事件总线, 权限, 免费额度与性能约束, 按端兼容能力表, 本地验证, 市场 CI, 版本与 index.json, 官方源与私有源上架, 部署顺序, 审查清单。用于为 HX-AIOA 写新插件或改插件, 给插件加扩展点贡献 (命令, 组件, 设置, 集合, 主题, 聊天呈现, 推送路由, 消息改写, 推送通道), 写或迁移服务端插件, 把插件上架到官方源或私有源, 审查插件 PR, 有人问某个功能该做成内置还是插件, 该用哪一层, 或插件架构链路 (protocol 的清单与扩展点, server/src/plugins/sdk) 改了要同步本 skill 时。"
+description: "HX-AIOA 插件开发的接口总览与流程: 选层 (L0 声明, L1 客户端渲染的扩展点, L2a 服务端代码 defineServerPlugin, L3 群 Agent 加 pdata), 清单 plugin.json 字段与校验, 九个扩展点的契约, 服务端插件 SDK (路由门控, cron, webhook, 服务, 事件, pipeline, 推送通道, 出网权限), 依赖与事件总线, 按资源共享 (清单 shares, ctx.access, 内核共享面板), 权限, 免费额度与性能约束, 按端兼容能力表, 本地验证, 市场 CI, 版本与 index.json, 官方源与私有源上架, 部署顺序, 审查清单。用于为 HX-AIOA 写新插件或改插件, 给插件加扩展点贡献 (命令, 组件, 设置, 集合, 主题, 聊天呈现, 推送路由, 消息改写, 推送通道), 写或迁移服务端插件, 把插件上架到官方源或私有源, 审查插件 PR, 有人问某个功能该做成内置还是插件, 该用哪一层, 或插件架构链路 (protocol 的清单与扩展点, server/src/plugins/sdk) 改了要同步本 skill 时。"
 metadata:
   author: HengXin666
-  version: "1.3"
+  version: "1.4"
 ---
 
 # hx-aioa-plugin
@@ -38,6 +38,7 @@ HX-AIOA 插件的对外接口总览。写, 改, 审插件都从这里进。一�
 | 给别的插件提供能力 | 清单 `provides` + 代码 `provides` | L2a |
 | 新消息到来或别的插件启停时做事 | 清单 `listens` (`core.message` 等) + 代码 `listens` | L2a |
 | 读别的插件的数据 | 权限 `data:read:<插件>.<集合>` (高危) | L0 / L3 |
+| 让别的账号一起看或改我的某个资源 (如一个看板, 一个分区) | 清单 `shares` + 代码 `shares` 与 pdata `shareOf`, 读写前 `ctx.access`; 入口是命令 `run: { share }` 打开内核共享面板 | L2a |
 | 第三方作者要跑自己的逻辑 | 群 Agent + pdata | L3 |
 
 分不清功能该做成内置还是插件时, 不要自己定, 在 issue 里问主人。插件的数据与界面只进插件空间和它声明的贡献点, 不进总览, 底栏, 侧栏。
@@ -69,6 +70,7 @@ HX-AIOA 插件的对外接口总览。写, 改, 审插件都从这里进。一�
 - 热路径 (门控, pipeline, 事件分发) 不查库, 不新增 DO 跳转, 不在 Hub DO 上挂长连接; 细节见 `references/budget.md`。
 - 插件目录有任何改动就升 `version`, 与 `index.json` 一起改并跑 `npm run build:index`。
 - 改界面相关能力要两端对齐, 能力表只登记已发布的构建号。
+- 共享只给真正按资源协作的场景 (几个人一起维护同一份清单, 看板, 分区); 个人数据, 设置, 令牌, 整个插件都不共享。插件不发邀请, 不发通知, 不自己授权, 不自建成员表; 内核共享面板是唯一入口, 细节见 `references/runtime.md` 的 "共享" 一节。
 
 ## 参考
 
