@@ -3,12 +3,12 @@ name: hx-aioa-plugin
 description: "HX-AIOA 插件开发的接口总览与流程: 选层 (L0 声明, L1 客户端渲染的扩展点, L2a 服务端代码 defineServerPlugin, L3 群 Agent 加 pdata), 清单 plugin.json 字段与校验, 九个扩展点的契约, 服务端插件 SDK (路由门控, cron, webhook, 服务, 事件, pipeline, 推送通道, 出网权限), 依赖与事件总线, 权限, 免费额度与性能约束, 按端兼容能力表, 本地验证, 市场 CI, 版本与 index.json, 官方源与私有源上架, 部署顺序, 审查清单。用于为 HX-AIOA 写新插件或改插件, 给插件加扩展点贡献 (命令, 组件, 设置, 集合, 主题, 聊天呈现, 推送路由, 消息改写, 推送通道), 写或迁移服务端插件, 把插件上架到官方源或私有源, 审查插件 PR, 有人问某个功能该做成内置还是插件, 该用哪一层, 或插件架构链路 (protocol 的清单与扩展点, server/src/plugins/sdk) 改了要同步本 skill 时。"
 metadata:
   author: HengXin666
-  version: "1.0"
+  version: "1.1"
 ---
 
 # hx-aioa-plugin
 
-HX-AIOA 插件的对外接口总览。写, 改, 审插件都从这里进。一切以仓库当前代码为准: 类型真源是 `protocol/src/v1/` (`plugin-v2.ts` `plugin-api.ts` `plugin-l2a.ts` `client-caps.ts` `plugin-clients.ts` `plugin-check.ts`), 服务端运行时在 `server/src/plugins/` (内核 `kernel.ts`, 宿主 `sdk/`)。本 skill 与代码不一致时信代码, 并按 `entries/maintain.md` 改本 skill。
+HX-AIOA 插件的对外接口总览。写, 改, 审插件都从这里进。一切以仓库当前代码为准: 类型真源是 `protocol/src/v1/` (`plugin-v2.ts` `plugin-api.ts` `plugin-l2a.ts` `plugin-tenancy.ts` `client-caps.ts` `plugin-clients.ts` `plugin-check.ts`), 服务端运行时在 `server/src/plugins/` (内核 `kernel.ts`, 宿主 `sdk/`)。本 skill 与代码不一致时信代码, 并按 `entries/maintain.md` 改本 skill。
 
 ## 先选层
 

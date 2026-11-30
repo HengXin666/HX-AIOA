@@ -10,8 +10,10 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "gen:tokens": "node tools/gen-tokens.mjs",
     "test": "npm run test -w server",
-    "check:plugins": "node --import tsx tools/check-plugins.ts",
-    "build:index": "node --import tsx tools/build-index.ts"
+    "check:plugins": "node --import tsx tools/check-plugins.ts --all",
+    "build:index": "node --import tsx tools/build-index.ts",
+    "e2e:agent": "node tools/e2e-agent-gui.mjs && node tools/e2e-agent-queue.mjs && node tools/e2e-agent-runtime.mjs",
+    "e2e:agent-runtime": "node tools/e2e-agent-runtime.mjs"
   },
   "devDependencies": {
     "typescript": "^5.6.3"

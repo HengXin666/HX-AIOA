@@ -29,7 +29,7 @@ import type { AllowRow } from "./allow-store";
 import { COMMAND_ROUTES } from "./api-command";
 import { acct, effective, pluginParam } from "./allow-common";
 import { SETTINGS_ROUTES } from "./api-settings";
-import { ownedByDeploy, purgeL2a } from "./l2a";
+import { ownedByDeploy, ownerOnly, purgeL2a, tenancyMismatch } from "./l2a";
 import { dropDev } from "./api-dev";
 import { teardown } from "./api";
 import { pushPlugin } from "./notify";
@@ -87,6 +87,10 @@ async function putAllow(c: ReqCtx): Promise<Response> {
   // 换源等于换作者: 必须先撤销旧的再放行, 不能当成 "更新"
   if (c.core.kernel.get(id) && was !== src.id) return fail(409, `${id} 现在来自另一个市场源 (${src.name}), 先撤销旧的再放行`, CODE_CONFLICT);
   if (manifest.server && !isL2a(id)) return fail(409, `${id} 带服务端代码, 要先合进仓库并部署后才能放行`, CODE_NEEDS_DEPLOY);
+  // 清单 tenancy (#198): 只供主人的插件别的管理员不能放行; 服务端插件的声明必须与部署代码一致
+  if (!c.who.owner && manifest.tenancy?.audience === "owner") return fail(403, `${id} 只供主人使用, 只有主人能放行`, CODE_FORBIDDEN);
+  const mismatch = tenancyMismatch(manifest);
+  if (mismatch) return fail(409, mismatch, CODE_CONFLICT);
   if (body.version && body.version !== manifest.version) return fail(409, `市场当前是 ${manifest.version}, 只能放行这个版本`, CODE_CONFLICT);
   const prompt = await c.core.market.file(id, manifest.prompt, src.official);
   if (src.official) {
@@ -133,6 +137,7 @@ async function enable(c: ReqCtx): Promise<Response> {
   const uid = acct(c);
   const id = pluginParam(c);
   if (!c.core.kernel.usable(uid, id)) return fail(403, `插件 ${id} 还没被管理员放行`, CODE_NOT_ALLOWED);
+  if (ownerOnly(c.core, id) && uid !== c.core.users.ownerId()) return fail(403, `${id} 只供主人使用`, CODE_FORBIDDEN);
   // 数据属于整个部署的服务端插件只看主人的启用, 子号开了也没用, 直接说清楚
   if (ownedByDeploy(id) && uid !== c.core.users.ownerId()) return fail(400, `${id} 归整个部署, 只有主人启用才生效`);
   if (privatePlugin(c.core, id) && uid !== c.core.users.ownerId()) return fail(403, `${id} 来自主人的私有源, 只供主人使用`, CODE_FORBIDDEN);
