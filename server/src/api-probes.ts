@@ -7,6 +7,7 @@ import { fail, json, readJson } from "./http";
 const NAME_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
 const AGENT_UA = "hx-aioa-agent/1";
 const INSTALL_PATH = "/install.sh";
+const INSTALL_PS_PATH = "/install.ps1";
 const FAIL_LIMIT = 5;
 const LOCK_MS = 5 * 60_000;
 const ERR_NAME = "名字只能用小写字母, 数字和 -, 最长 32 位";
@@ -44,7 +45,10 @@ async function createProbe(c: ReqCtx): Promise<Response> {
   const origin = c.url.origin;
   const flags = [`--server ${origin}`, `--key ${key}`, `--name ${name}`, ...(shell ? ["--shell"] : []), ...(agent ? ["--agent"] : [])].join(" ");
   const command = `curl -fsSL -A ${AGENT_UA} ${origin}${INSTALL_PATH} | sh -s -- ${flags}`;
-  return json({ id: info.id, subject: name, shell, agent, key, command });
+  // Windows (#126 跨平台): PowerShell 下载 install.ps1 按 UTF-8 解码后带参数运行, 参数与 install.sh 一一对应
+  const psFlags = [`-Server ${origin}`, `-Key ${key}`, `-Name ${name}`, ...(shell ? ["-Shell"] : []), ...(agent ? ["-Agent"] : [])].join(" ");
+  const windows = `$w = New-Object Net.WebClient; $w.Headers['User-Agent'] = '${AGENT_UA}'; $w.Encoding = [Text.Encoding]::UTF8; & ([scriptblock]::Create($w.DownloadString('${origin}${INSTALL_PS_PATH}'))) ${psFlags}`;
+  return json({ id: info.id, subject: name, shell, agent, key, command, windows });
 }
 
 /** 主账号复核密码: 终端票据与 Agent GUI 配对共用一个失败计数 (5 次错锁 5 分钟); 通过返回 null。 */

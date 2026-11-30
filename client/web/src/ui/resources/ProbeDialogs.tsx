@@ -10,10 +10,23 @@ import { toast } from "sonner";
 import { TXT_SCOPE_DENIED } from "../../agentgui/constants";
 import type { AgentDenied } from "../../agentgui/types";
 import { useResources } from "../../app/hooks";
-import { addProbeScope, createProbe, installCommand, SCOPE_AGENT } from "../../core/probes";
+import { addProbeScope, createProbe, installCommand, installCommandWin, SCOPE_AGENT } from "../../core/probes";
 
 const NAME_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
 const copy = (t: string, ok: string) => void navigator.clipboard.writeText(t).then(() => toast.success(ok));
+const NOTE_WIN = "Windows: 在 PowerShell 里运行 (不要管理员), 装成登录时启动的计划任务; 终端需要 node-pty。";
+const NOTE_UNIX = "Linux / macOS: 在终端运行; Linux 装成 systemd 服务, macOS 装成 launchd 登录项 (sudo 时为开机守护)。";
+
+// 两个平台各一行: key 只显示这一次, 一起给出, 用户挑自己那台电脑的
+export function InstallCommands({ unix, windows, note }: { unix: string; windows: string; note?: string }) {
+  return (
+    <div className="flex flex-col gap-4">
+      {note ? <p className="text-xs text-muted-foreground">{note}</p> : null}
+      <CommandBox command={unix} note={NOTE_UNIX} />
+      {windows ? <CommandBox command={windows} note={NOTE_WIN} /> : null}
+    </div>
+  );
+}
 
 // 探针报了 agent.denied === "scope": 本机开了 AIOA_AGENT, 但 key 没有 probe:agent
 export const agentDenied = (card?: HostCard): boolean => (card?.info.agent as AgentDenied | undefined)?.denied === "scope";
@@ -44,12 +57,14 @@ export function AddHostDialog({ open, onOpenChange }: { open: boolean; onOpenCha
   const [agent, setAgent] = useState(true);
   const [busy, setBusy] = useState(false);
   const [command, setCommand] = useState("");
+  const [windows, setWindows] = useState("");
   const valid = NAME_RE.test(name);
   const close = (o: boolean) => {
     onOpenChange(o);
     if (!o) {
       setName("");
       setCommand("");
+      setWindows("");
     }
   };
   const submit = async () => {
@@ -58,6 +73,7 @@ export function AddHostDialog({ open, onOpenChange }: { open: boolean; onOpenCha
     try {
       const r = await createProbe(name, { shell, agent });
       setCommand(r.command || installCommand(r.subject, r.key, { shell: r.shell, agent: r.agent }));
+      setWindows(r.windows || installCommandWin(r.subject, r.key, { shell: r.shell, agent: r.agent }));
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -72,7 +88,7 @@ export function AddHostDialog({ open, onOpenChange }: { open: boolean; onOpenCha
           <DialogDescription>在要接入的电脑上运行生成的命令; key 只显示这一次。</DialogDescription>
         </DialogHeader>
         {command ? (
-          <CommandBox command={command} note={agent ? "已带 --agent: 探针会开启 Agent GUI, 装好后到 Agent > 编程 里配对这台主机。" : "复制到那台电脑的终端运行。"} />
+          <InstallCommands unix={command} windows={windows} note={agent ? "已带 Agent 开关: 探针会开启 Agent GUI, 装好后到 Agent > 编程 里配对这台主机。" : undefined} />
         ) : (
           <div className="flex flex-col gap-3">
             <Field label="名字" description="小写字母, 数字和 -, 最长 32 位">
@@ -106,12 +122,16 @@ export function AddHostDialog({ open, onOpenChange }: { open: boolean; onOpenCha
 export function ScopeFix({ subject, shell, compact }: { subject: string; shell?: boolean; compact?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [command, setCommand] = useState("");
+  const [windows, setWindows] = useState("");
   const fix = async () => {
     setBusy(true);
     try {
       const r = await addProbeScope(subject, [SCOPE_AGENT]);
       if (!r.ok) throw new Error("没有补上");
-      if (r.key) setCommand(r.command || installCommand(subject, r.key, { shell, agent: true }));
+      if (r.key) {
+        setCommand(r.command || installCommand(subject, r.key, { shell, agent: true }));
+        setWindows(installCommandWin(subject, r.key, { shell, agent: true }));
+      }
       else toast.success("已补上 probe:agent, 探针重连后生效");
     } catch (e) {
       toast.error((e as Error).message);
@@ -132,7 +152,7 @@ export function ScopeFix({ subject, shell, compact }: { subject: string; shell?:
             <DialogTitle>用新 key 重装 {subject} 的探针</DialogTitle>
             <DialogDescription>新 key 只显示这一次, 旧 key 已停用。</DialogDescription>
           </DialogHeader>
-          <CommandBox command={command} note="在那台电脑上运行, 会覆盖原来的安装。" />
+          <InstallCommands unix={command} windows={windows} note="在那台电脑上运行, 会覆盖原来的安装。" />
         </DialogContent>
       </Dialog>
     </div>

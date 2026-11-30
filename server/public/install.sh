@@ -4,9 +4,13 @@
 #   --agent-listen: Agent GUI 直连监听地址, 默认 127.0.0.1:7841; 0.0.0.0:7841 开局域网 (隐含 --agent)
 # 已装主机开启 Agent: 用安装时的同一用户运行 curl -fsSL -A hx-aioa-agent/1 <服务端>/install.sh | sh -s -- --agent (沿用已装配置)
 # 卸载: 同一条命令把参数换成 --uninstall
+# 平台: Linux 用 systemd (没有就 nohup 后台), macOS 用 launchd (普通用户 ~/Library/LaunchAgents, root /Library/LaunchDaemons);
+#   Windows 用 install.ps1 (PowerShell): irm <服务端>/install.ps1 -UserAgent hx-aioa-agent/1 | iex 之前先设 $env:AIOA_ARGS, 见 install.ps1 头注释
 set -eu
 UA="hx-aioa-agent/1"
 UNIT="hx-aioa-probe"
+LABEL="com.hx-aioa.probe"
+OS=$(uname -s)
 SERVER=""
 KEY=""
 NAME=""
@@ -27,7 +31,22 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-if [ "$(id -u)" = 0 ]; then
+case "$OS" in
+  MINGW* | MSYS* | CYGWIN*) echo "Windows 请用 PowerShell 安装: App 里 添加主机 选 Windows, 复制 install.ps1 那条命令" >&2; exit 1 ;;
+esac
+if [ "$OS" = Darwin ]; then
+  # launchd: root 装成系统守护 (开机即起), 普通用户装成登录项 (登录后起); plist 只放路径, key 仍在 600 的 env 里
+  if [ "$(id -u)" = 0 ]; then
+    DIR=/opt/$UNIT
+    UNIT_DIR=/Library/LaunchDaemons
+    DOMAIN=system
+  else
+    DIR=${XDG_DATA_HOME:-$HOME/.local/share}/$UNIT
+    UNIT_DIR=$HOME/Library/LaunchAgents
+    DOMAIN=gui/$(id -u)
+  fi
+  PLIST=$UNIT_DIR/$LABEL.plist
+elif [ "$(id -u)" = 0 ]; then
   DIR=/opt/$UNIT
   UNIT_DIR=/etc/systemd/system
   SC="systemctl"
@@ -40,8 +59,14 @@ else
 fi
 
 if [ "$UNINSTALL" = 1 ]; then
-  $SC disable --now "$UNIT" 2>/dev/null || true
-  rm -f "$UNIT_DIR/$UNIT.service"
+  if [ "$OS" = Darwin ]; then
+    launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || launchctl unload "$PLIST" 2>/dev/null || true
+    rm -f "$PLIST"
+  else
+    $SC disable --now "$UNIT" 2>/dev/null || true
+    rm -f "$UNIT_DIR/$UNIT.service"
+  fi
+  command -v pkill >/dev/null 2>&1 && pkill -f "$DIR/probe.mjs" 2>/dev/null || true
   rm -rf "$DIR"
   echo "已卸载。记得在 App 里删掉这台主机 (主机卡片右键, 或详情里的删除主机)。"
   exit 0
@@ -76,7 +101,9 @@ fi
 mkdir -p "$DIR" "$UNIT_DIR"
 FILES="probe.mjs probe-term.mjs"
 # Agent GUI (#126): 直连代理拆成几个模块, 只在 --agent 时下载
-[ "$AGENT_ON" = 1 ] && FILES="$FILES probe-agent.mjs probe-agent-acp.mjs probe-agent-api.mjs probe-agent-card.mjs probe-agent-ckpt.mjs probe-agent-const.mjs probe-agent-git.mjs probe-agent-handoff.mjs probe-agent-hx.mjs probe-agent-opts.mjs probe-agent-queue.mjs probe-agent-runtime.mjs probe-agent-search.mjs probe-agent-session.mjs probe-agent-store.mjs probe-agent-term.mjs probe-agent-ws.mjs"
+[ "$AGENT_ON" = 1 ] && FILES="$FILES probe-agent.mjs probe-agent-acp.mjs probe-agent-api.mjs probe-agent-card.mjs probe-agent-ckpt.mjs probe-agent-const.mjs probe-agent-git.mjs probe-agent-handoff.mjs probe-agent-hx.mjs probe-agent-media.mjs probe-agent-opts.mjs probe-agent-orch.mjs probe-agent-orch-mcp.mjs probe-agent-platform.mjs probe-agent-queue.mjs probe-agent-runtime.mjs probe-agent-search.mjs probe-agent-session.mjs probe-agent-store.mjs probe-agent-term.mjs probe-agent-ws.mjs"
+# 平台层 (#126 跨平台): Agent 模块都引用它; 只开终端时 probe-term.mjs 也用它选 PTY 后端
+[ "$AGENT_ON" != 1 ] && [ "$SHELL_ON" = 1 ] && FILES="$FILES probe-agent-platform.mjs"
 for f in $FILES; do
   curl -fsSL -A "$UA" "$SERVER/$f" -o "$DIR/$f.new"
   mv "$DIR/$f.new" "$DIR/$f"
@@ -97,9 +124,56 @@ chmod 600 "$DIR/env"
 NODE=$(command -v node)
 # 从非登录 shell (ssh 命令, 远程执行) 安装时补上用户会话的环境, 否则会误判成没有 systemd
 if [ "$(id -u)" != 0 ] && [ -z "${XDG_RUNTIME_DIR:-}" ] && [ -d "/run/user/$(id -u)" ]; then
-  export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+  XDG_RUNTIME_DIR="/run/user/$(id -u)"
+  export XDG_RUNTIME_DIR
 fi
-if command -v systemctl >/dev/null 2>&1 && $SC show-environment >/dev/null 2>&1; then
+xml_esc() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
+if [ "$OS" = Darwin ]; then
+  # launchd 不读 env 文件: 用 run.sh 读入再 exec node; AIOA_SUPERVISED=1 让远程更新后交给 KeepAlive 拉起
+  cat > "$DIR/run.sh" <<RUN
+#!/bin/sh
+set -a; . "$DIR/env"; set +a
+export AIOA_SUPERVISED=1
+exec "$NODE" "$DIR/probe.mjs"
+RUN
+  chmod 700 "$DIR/run.sh"
+  # launchd 给的 PATH 只有系统目录: 补上 node 所在目录与 Homebrew, Agent CLI 再由探针按登录 shell 补全
+  LPATH="$(dirname "$NODE"):/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+  umask 022
+  cat > "$PLIST" <<PL
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$LABEL</string>
+  <key>ProgramArguments</key>
+  <array><string>/bin/sh</string><string>$(xml_esc "$DIR/run.sh")</string></array>
+  <key>EnvironmentVariables</key>
+  <dict><key>PATH</key><string>$(xml_esc "$LPATH")</string></dict>
+  <key>WorkingDirectory</key><string>$(xml_esc "$DIR")</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>5</integer>
+  <key>ProcessType</key><string>Interactive</string>
+  <key>StandardOutPath</key><string>$(xml_esc "$DIR/probe.log")</string>
+  <key>StandardErrorPath</key><string>$(xml_esc "$DIR/probe.log")</string>
+</dict>
+</plist>
+PL
+  # 重装: 先卸下旧的 (含 nohup 起的), 再 enable (清掉持久的 disable) 和 bootstrap; ssh 里没有图形会话时退到 user 域, 再退到老的 load -w
+  launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
+  command -v pkill >/dev/null 2>&1 && pkill -f "$DIR/probe.mjs" 2>/dev/null || true
+  launchctl enable "$DOMAIN/$LABEL" 2>/dev/null || true
+  if launchctl bootstrap "$DOMAIN" "$PLIST" 2>/dev/null; then
+    echo "已安装并启动: $LABEL (launchctl print $DOMAIN/$LABEL 查看, 日志 $DIR/probe.log)"
+  elif [ "$DOMAIN" != system ] && launchctl bootstrap "user/$(id -u)" "$PLIST" 2>/dev/null; then
+    echo "已安装并启动 (user 域, 没有图形会话): $LABEL, 日志 $DIR/probe.log"
+  else
+    launchctl load -w "$PLIST"
+    echo "已安装并启动: $LABEL (launchctl load), 日志 $DIR/probe.log"
+  fi
+  [ "$DOMAIN" != system ] && echo "普通用户安装: 登录后自动运行; 要开机即起 (不登录) 请用 sudo 安装。"
+elif command -v systemctl >/dev/null 2>&1 && $SC show-environment >/dev/null 2>&1; then
   cat > "$UNIT_DIR/$UNIT.service" <<SVC
 [Unit]
 Description=HX-AIOA 探针 ($NAME)
@@ -123,7 +197,10 @@ SVC
   [ "$(id -u)" != 0 ] && echo "普通用户安装: 执行 loginctl enable-linger $(id -un) 让探针在退出登录后继续运行。"
 else
   # 没有 systemd: 后台运行, 重启后需要再执行一次
-  set -a; . "$DIR/env"; set +a
+  set -a
+  # shellcheck disable=SC1091
+  . "$DIR/env"
+  set +a
   # 重装 (如补开 Agent) 时先停掉上一次后台跑的探针, 免得两个同时连
   command -v pkill >/dev/null 2>&1 && pkill -f "$DIR/probe.mjs" 2>/dev/null || true
   nohup "$NODE" "$DIR/probe.mjs" >"$DIR/probe.log" 2>&1 &

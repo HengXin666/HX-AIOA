@@ -357,8 +357,8 @@ function connect() {
   ws.onerror = () => {};
 }
 
-// 远程更新 (#184): 先把文件都下载成 .new, 全部成功才替换, 然后退出; systemd (Restart=always) 会拉起新版本,
-// 没有 systemd (install.sh 用 nohup 起的) 就自己再起一个同样参数的进程
+// 远程更新 (#184): 先把文件都下载成 .new, 全部成功才替换, 然后退出; systemd (Restart=always), launchd (KeepAlive),
+// Windows 计划任务里的守护循环 (install.ps1, 带 AIOA_SUPERVISED=1) 会拉起新版本; 都没有 (nohup 起的) 就自己再起一个同样参数的进程
 let updating = false;
 async function selfUpdate() {
   if (updating) return;
@@ -378,7 +378,7 @@ async function selfUpdate() {
     return;
   }
   agent?.close();
-  if (!process.env.INVOCATION_ID) {
+  if (!process.env.INVOCATION_ID && process.env.AIOA_SUPERVISED !== "1") {
     const log = openSync(join(HERE, "probe.log"), "a");
     spawn(process.execPath, process.argv.slice(1), { detached: true, stdio: ["ignore", log, log], env: process.env }).unref();
   }
