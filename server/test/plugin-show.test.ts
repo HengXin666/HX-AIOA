@@ -121,6 +121,7 @@ test("分面从清单推出: 平台, Agent, 服务端, 外部服务; 搜索覆�
   const f = pluginFacets({ clients: ["android", "web"], server: true, permissions: ["data:own", "net:api.github.com", "net:example.com"], optional: { "service:gh.issues": "^1" } });
   assert.deepEqual(f, { platforms: ["android", "web"], agent: false, server: true, external: ["GitHub", "example.com"] });
   assert.deepEqual(pluginFacets({}).platforms, ["android"]);
+  assert.deepEqual(pluginFacets({ server: true, permissions: ["net:*"] }).external, ["任意外部地址"]);
   assert.ok(facetHas(pluginFacets({ clients: ["*"] }), "web"));
   assert.ok(!facetHas(pluginFacets({ clients: ["android"] }), "web"));
   assert.equal(pluginFacets({ agent: { name: "a" } }).agent, true);

@@ -130,7 +130,7 @@ export function assetError(path: string, b: Uint8Array, kind: "icon" | "shot"): 
 }
 
 // 出网主机与依赖服务的显示名; 没登记的主机原样显示
-const HOST_LABELS: Record<string, string> = { "github.com": "GitHub", "api.github.com": "GitHub" };
+const HOST_LABELS: Record<string, string> = { "github.com": "GitHub", "api.github.com": "GitHub", "*": "任意外部地址" };
 const SERVICE_LABELS: Record<string, string> = { [GH_SERVICE]: "GitHub" };
 const NET_PREFIX = "net:";
 
