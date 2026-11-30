@@ -120,6 +120,7 @@ fun PluginDetailPage(id: String, onBack: () -> Unit, onChanged: () -> Unit, open
         } else AllowGroup(d, busy || limited) { act ->
             if (act && d.risky.isNotEmpty()) { risky = ACT_ALLOW } else { perform { if (act) api.allow(id, d.digest) else api.revoke(id) } }
         }
+        TrustGroup(d, !busy && !limited) { on, major -> perform { api.setTrust(id, on, major).map { } }; Unit }
         if (e.foreign) {
             Paragraph("这是别人的开发插件, 只能撤掉, 不能启用或安装。", c.textSecondary, BODY_SP)
         } else if (installed == null && e.allowed == null) {

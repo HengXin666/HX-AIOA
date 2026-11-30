@@ -2,6 +2,7 @@ import type { MajorChange } from "./agent-skill";
 import { API_V1 } from "./constants";
 import { SPACE_TABS, isSpaceTab, type Space } from "./space";
 import type { PluginAllow } from "./plugin-api";
+import type { PluginTrust, PluginTrustLog } from "./plugin-trust";
 import type { ClientDecl } from "./client-caps";
 import { clientFieldsError, type ClientFit } from "./plugin-clients";
 import { PLUGIN_API_LEGACY, checkExtras, isPluginId, type PluginExtras } from "./plugin-v2";
@@ -86,7 +87,8 @@ export type PluginSettings = { auto: boolean };
 // client: 对请求方这个端与构建号的级别 (#156)
 export type PluginList = { plugins: (PluginEntry & { installed?: PluginInstall; allowed?: PluginAllow; enabled?: true; dev?: true; foreign?: true; client?: ClientFit })[]; error?: string; admin?: boolean; owner?: boolean };
 // task: 插件的任务提示词 (已代入群和服务地址, 不含密钥), 可单独复制给任何 Agent; 未安装时按默认群预览
-export type PluginDetail = { manifest: PluginManifest; readme: string; readmeType: "markdown" | "html"; installed?: PluginInstall; allowed?: PluginAllow; task?: string; admin?: boolean; owner?: boolean; deploy?: boolean; foreign?: boolean; source?: string; digest?: string; gone?: boolean };
+export type PluginDetail = { manifest: PluginManifest; readme: string; readmeType: "markdown" | "html"; installed?: PluginInstall; allowed?: PluginAllow; task?: string; admin?: boolean; owner?: boolean; deploy?: boolean; foreign?: boolean; source?: string; digest?: string; gone?: boolean; trustable?: boolean; trust?: PluginTrust; trustLog?: PluginTrustLog[] };
+// trustable: 主人可以对它开始终信任 (已放行, 不是开发插件); trust: 开着时的设置; trustLog: 它最近的自动放行记录 (#202)
 // source: 第三方市场源的名字, 官方源不带; digest: 第三方插件的内容摘要, 放行时原样带回; gone: 市场里已没有, 显示的是放行时的快照
 // deploy: 服务端插件, 数据属于整个部署, 只看主人的启用 (子号不用启用)
 // 安装结果, 只返回这一次: prompt 是一段接入语 (文档链接, 定时任务, 密钥), 整段复制给任何 Agent; key 另给一份方便单独复制

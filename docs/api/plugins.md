@@ -71,6 +71,21 @@
 - 清单写 `"server": true` (带服务端代码) 但这次部署里没有 (不在 `L2A_PLUGINS`) 的, 放行返回 409 `plugin_needs_deploy`: 代码要先走 PR 合进仓库并部署。
 - `GET` 还给出 `server` (这次部署编进去的服务端插件) 与 `dev` (本账号开没开开发模式)。
 
+## 始终信任 (#202)
+
+主人对已放行插件打开后, 市场出新版时服务端自动放行, 不用每次点 "放行新版"。设计见 [plugin-market-v2.md](../design/plugin-market-v2.md) 第 1 节。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/v1/plugin-trust` | 主人: `{ trust: [{ id, by, at, major? }], log: [...] }`, log 是最近的自动放行审计 |
+| PUT | `/api/v1/plugin-trust/{id}` | 主人: 打开或改设置, 体 `{ "major"?: true }` (大版本也自动放行)。立即检查一次, 有结果在 `result` 里 |
+| DELETE | `/api/v1/plugin-trust/{id}` | 主人: 关掉 |
+
+- 触发: cron 每 30 分钟 (走市场索引缓存, 没有信任项时不拉市场) 与打开信任时。
+- 与手动放行同一套检查 (`applyAllow`), 再加护栏: 只升不降; 大版本看 `major`; 不提权 (`trustEscalations`: 新权限, 新依赖服务, 新监听事件, 新接管扩展点, 新带服务端代码或 Agent, tenancy 变化; `clients` / `engines` 变化不算)。
+- 自动放行的白名单项带 `auto: true`。放行, 被拦, 连续 3 次检查失败都记审计 (`log[].result`: allowed / blocked / failed) 并发系统通知, 同一版本只处理一次。
+- 撤销放行时信任一并删掉。插件详情 (`GET /plugins/{id}`) 对主人多给 `trustable`, `trust`, `trustLog` (最近 5 条)。
+
 ## 账号启用
 
 | 方法 | 路径 | 说明 |

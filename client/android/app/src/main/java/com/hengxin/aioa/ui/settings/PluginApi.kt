@@ -59,6 +59,8 @@ data class PluginDetail(
     val singles: List<String> = emptyList(), val choices: Map<String, String> = emptyMap(),
     // 第三方插件的内容摘要; gone: 市场里已没有, 显示的是放行时的快照
     val digest: String? = null, val gone: Boolean = false,
+    // 始终信任 (#202, 只有主人): trustable 可以开; trust 开着; trustLog 最近的自动放行记录 (已排好的一句话)
+    val trustable: Boolean = false, val trust: Boolean = false, val trustMajor: Boolean = false, val trustLog: List<String> = emptyList(),
 )
 
 /** 市场列表页: 条目 + 我是不是管理员 / 主人 + 拉市场的报错。 */
@@ -91,12 +93,16 @@ class PluginApi(private val context: Context) {
         // 启用状态与单选改选在白名单视图里
         val view = Api.call(context, GET, listOf(PATH_ALLOW)).body
         val on = view?.optJSONArray(KEY_ENABLED)?.let { a -> (0 until a.length()).any { a.optString(it) == id } } == true
+        val trust = b.optJSONObject("trust")
+        val logs = b.optJSONArray("trustLog")
         val choices = view?.optJSONObject("choices")?.let { c -> c.keys().asSequence().associateWith { c.optString(it) } }.orEmpty()
         PluginDetail(
             entry(m), b.optString("readme"), b.optString("readmeType") == "html", agent?.optString("schedule")?.ifEmpty { null }, b.optString("task").ifEmpty { null }, b.optBoolean(KEY_ADMIN), agent == null, on,
             owner = b.optBoolean(KEY_OWNER, true), deploy = b.optBoolean("deploy"), risky = strings(m.optJSONArray("permissions")).filter(::isRisky),
             singles = singles(m), choices = choices,
             digest = b.optString("digest").ifEmpty { null }, gone = b.optBoolean("gone"),
+            trustable = b.optBoolean("trustable"), trust = trust != null, trustMajor = trust?.optBoolean("major") == true,
+            trustLog = (0 until (logs?.length() ?: 0)).mapNotNull { logs?.optJSONObject(it) }.map(::trustLine),
         )
     }
 
@@ -141,6 +147,13 @@ class PluginApi(private val context: Context) {
     suspend fun revoke(id: String): Result<Unit> = io {
         val r = Api.call(context, DELETE, listOf(PATH_ALLOW, id))
         if (r.body == null) error(r.error ?: FAILED)
+    }
+
+    /** 始终信任 (#202, 只有主人): 打开时服务端立即检查一次, 返回检查结果的一句话 (没有就 null)。 */
+    suspend fun setTrust(id: String, on: Boolean, major: Boolean): Result<String?> = io {
+        val r = if (on) Api.call(context, PUT, listOf(PATH_TRUST, id), JSONObject().put("major", major)) else Api.call(context, DELETE, listOf(PATH_TRUST, id))
+        val b = r.body ?: error(r.error ?: FAILED)
+        b.optJSONObject("result")?.let(::trustLine)
     }
 
     suspend fun install(id: String): Result<PluginInstalled> = io {
@@ -213,6 +226,7 @@ class PluginApi(private val context: Context) {
         private const val PATH_ALLOW = "api/v1/plugin-allow"
         private const val PATH_CHOICE = "api/v1/plugin-choice"
         private const val PATH_DEV = "api/v1/plugin-dev"
+        private const val PATH_TRUST = "api/v1/plugin-trust"
         private const val KEY_ADMIN = "admin"
         private const val KEY_OWNER = "owner"
         private const val KEY_DEV = "dev"
