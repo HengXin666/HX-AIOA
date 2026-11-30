@@ -6,12 +6,12 @@
 
 1. 白名单 (全局): 管理员放行, 每个插件只有一个版本, 放行时存清单与提示词快照; 放行前把新清单放进当前白名单整体跑 `checkPlugins`, 有冲突 409 `plugin_conflict`。带服务端代码但这次部署里没有的 409 `plugin_needs_deploy`。
 2. 账号启用: 内存 `Map<账号, Set<插件>>`, Hub 唤醒时读一次库; 判断 0 次查库。
-3. 数据: pdata 按 (账号, 插件) 隔离; 部署级 (`scope: "owner"`) 插件的自有表属于整个部署。
+3. 数据: pdata 按 (账号, 插件) 隔离; 服务端插件的自有表也按账号分开 (#200 起所有插件按账号独享, 没有部署级数据)。
 
 ## 启用与停用
 
-- `PUT /api/v1/plugins/{id}/enabled`: 要已放行且本账号能用; `owner` 插件子号启用 400; 私有源插件子号 403; `requires` 里有服务在本账号上没有启用的提供者时 409 `plugin_needs_deps`, 消息里列出 `service:x@范围`。
-- `DELETE /api/v1/plugins/{id}/enabled`: 有别的已启用插件依赖它提供的服务时 409 `plugin_needs_deps` 并列出依赖方, 带 `?force=1` 强制; `?purge=1` 同时清本账号的 pdata, 设置与 (主人时) 部署级数据。主人停用时一并拆掉 Agent 与工作台。
+- `PUT /api/v1/plugins/{id}/enabled`: 要已放行且本账号能用; 所有插件 (含服务端与私有源插件) 每个账号自己启用; `requires` 里有服务在本账号上没有启用的提供者时 409 `plugin_needs_deps`, 消息里列出 `service:x@范围`。
+- `DELETE /api/v1/plugins/{id}/enabled`: 有别的已启用插件依赖它提供的服务时 409 `plugin_needs_deps` 并列出依赖方, 带 `?force=1` 强制; `?purge=1` 同时清本账号的 pdata, 设置与服务端插件里本账号的数据。主人停用时一并拆掉 Agent 与工作台。
 - 不连带开关: 缺依赖或断依赖都报给用户自己处理, 不自动启用或停用别的插件。
 - 每次变化: 推 `plugin_update` 给相关账号的界面连接 (安卓后台连接不推), 调插件的 `changed`, 启用 / 停用再发内核事件, 主人的变化同步 `widgets` 空间。
 
@@ -19,8 +19,8 @@
 
 - 清单 `provides` 登记服务提供者与版本; `requires` 是必需, `optional` 是可选。
 - 放行时 (白名单层面): `requires` 必须有满足范围的提供者, 一个服务多个提供者要管理员指定默认; 市场 CI 还查 `requires` 不成环。
-- 启用时 (账号层面): `unmet(uid, id)` 算 `requires` 里还没有已启用且版本满足的提供者的服务。提供者是 `owner` 插件时看主人的启用, 所以部署级提供者对子号也算。
-- 停用时: `dependents(uid, id)` 算本账号已启用, 且 `requires` 会因此断掉的插件; 主人停用部署级提供者时所有账号一起算 (结果带上账号), 子号开关部署级插件不影响任何人, 返回空。卸载 Agent 插件 (`DELETE /plugins/{id}`) 也走这条检查。
+- 启用时 (账号层面): `unmet(uid, id)` 算 `requires` 里还没有已启用且版本满足的提供者的服务。只看这个账号自己启用的提供者。
+- 停用时: `dependents(uid, id)` 算本账号已启用, 且 `requires` 会因此断掉的插件 (只看本账号)。卸载 Agent 插件 (`DELETE /plugins/{id}`) 也走这条检查。
 - 服务端插件随部署打包的清单 (`def.manifest`) 里声明的 `listens` 立即生效, 不用等管理员把白名单快照换到新版本; 出网权限同理取二者并集。
 - 用服务: 代码里 `core.l2a.service<T>(uid, "service:x")` 拿实现 (按 "账号改选 > 管理员默认 > 唯一启用者" 选提供者); 要判断某插件能不能用某服务, 用 `core.l2a.grants(uid, plugin, "service:x")` (该插件清单 `requires` 或 `optional` 声明了它, 且账号上有提供者)。
 
@@ -44,8 +44,7 @@
 
 ## 门控与归属
 
-- `owner` 插件 (部署级, 如 GitHub 接入, GitHub 授权, hxoa 接入): 一切跟主人的启用走; 停用即接口 404, 定时不跑, 独占的 webhook 不入库。
-- `account` 插件 (个人, 如待办): 谁启用, 效果和数据就归谁; 主人和子号各存各的。
+- 所有插件按账号独享 (#200, 如待办, GitHub 接入, GitHub 授权, hxoa, 云 Agent): 谁启用, 效果, 配置和数据就归谁; 主人和子号各存各的; 账号停用即它的接口 404, 定时不处理它; 没有任何账号启用时独占的 webhook 不入库。
 - 消息流水线 (`push.route`, `message.beforeSend`, `core.push.transport`, `core.message`) 按主人的启用与改选执行, 因为消息归主人。
 - `widgets` 落成的空间只跟主人的启用走。
 

@@ -2,7 +2,7 @@ import { CLIENT_ANY, CLIENT_CAPS, CLIENT_KINDS, type ClientKind } from "./client
 import { parseManifest, type PluginManifest } from "./plugin";
 import { buildFloor, clientsOf, kindsOf, missingCaps, needLabel, uiNeeds } from "./plugin-clients";
 import { L2A_TENANCY, isL2a } from "./plugin-l2a";
-import { TENANCY_FIELD, sameTenancy, tenancyLabel } from "./plugin-tenancy";
+import { ERR_TENANCY, TENANCY_FIELD, sameTenancy, tenancyError, tenancyLabel } from "./plugin-tenancy";
 
 // 一份清单的完整校验 (#156): 市场 CI (tools/check-plugins.ts) 与服务端拉市场源 (官方, 第三方, 私有, #118) 共用这一个入口
 // released: 某端某构建号是否真实发布过; 返回 undefined 表示查不到 (离线), 退回能力表的 known 判断并给警告
@@ -60,11 +60,16 @@ export function checkManifest(raw: unknown, opts: ManifestCheckOptions = {}): Ma
   return { manifest: m, errors, warns };
 }
 
-// tenancy 必填 (严格时) 且与部署里服务端插件代码的实际范围一致 (#198)
+// tenancy 必填 (严格时), 只能是按账号独享 (#200), 且与部署里服务端插件代码的实际范围一致 (#198)
 function tenancyCheck(m: PluginManifest, strict: boolean | undefined, errors: string[], warns: string[]): void {
   const t = m.tenancy;
   if (!t) {
-    (strict ? errors : warns).push(`没写 ${TENANCY_FIELD} (谁能用: audience owner / all; 数据归谁: data own / shared)`);
+    (strict ? errors : warns).push(`没写 ${TENANCY_FIELD}. ${ERR_TENANCY}`);
+    return;
+  }
+  const bad = tenancyError({ [TENANCY_FIELD]: t });
+  if (bad) {
+    errors.push(bad);
     return;
   }
   if (!isL2a(m.id)) return;

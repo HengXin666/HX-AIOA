@@ -23,7 +23,8 @@ export function hub(defs: Record<string, any>, rows: ReturnType<typeof row>[], e
   const kernel = new PluginKernel(new AllowStore(counted));
   for (const r of rows) kernel.put(r);
   for (const [uid, ids] of Object.entries(enable)) for (const id of ids) kernel.setEnabled(uid, id, true);
-  const core: Record<string, unknown> = { kernel, users: { ownerId: () => OWNER } };
+  // chats.byKey: 按 key 找群 Agent (插件 Agent 的 key 归哪个账号), 这里都不是插件 Agent
+  const core: Record<string, unknown> = { kernel, users: { ownerId: () => OWNER }, chats: { byKey: () => null } };
   // 假闹钟: 只记下最近一次排程
   const alarms = new Map<string, number>();
   const timers = { set: async (n: string, at: number) => void alarms.set(n, at), clear: async (n: string) => void alarms.delete(n) } as never;

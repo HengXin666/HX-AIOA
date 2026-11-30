@@ -1,6 +1,6 @@
 # 服务端插件 SDK (L2a)
 
-真源: `server/src/plugins/sdk/types.ts` (`defineServerPlugin`, `ServerPluginDef`, `PluginContext`), `sdk/host.ts` (`PluginHost`, 装配与执行), `sdk/net.ts` (出网约束), `sdk/gate.ts` (停用即 404), `sdk/pipeline-ext.ts` (接进消息流水线), `sdk/attach.ts` (Hub 构造时挂上), 登记表 `server/src/plugins/registry.ts`。现有示例: `server/src/plugins/todo-plugin.ts` (account), `server/src/github/plugin.ts`, `server/src/gh/plugin.ts`, `server/src/hxoa/plugin.ts` (owner)。
+真源: `server/src/plugins/sdk/types.ts` (`defineServerPlugin`, `ServerPluginDef`, `PluginContext`), `sdk/host.ts` (`PluginHost`, 装配与执行), `sdk/net.ts` (出网约束), `sdk/gate.ts` (停用即 404), `sdk/pipeline-ext.ts` (接进消息流水线), `sdk/attach.ts` (Hub 构造时挂上), 登记表 `server/src/plugins/registry.ts`。现有示例: `server/src/plugins/todo-plugin.ts` (pdata), `server/src/gh/plugin.ts` 与 `server/src/hxoa/plugin.ts` (表带账号列, 每个账号一份服务), `server/src/github/plugin.ts` (每个账号一套表与 KV 键)。
 
 代码编进部署, 跑在唯一的 Hub DO 里, 所有账号共享它的 CPU; 一个插件死循环会拖垮所有人。只有合进主仓的受信代码能走这层。
 
@@ -9,13 +9,12 @@
 | 字段 | 必填 | 说明 |
 |---|---|---|
 | `id` | 是 | 与清单 id, `L2A_PLUGINS` 里的常量一致 |
-| `scope` | 是 | `owner`: 数据属于整个部署, 只看主人的启用, 子号启用返回 400; `account`: 按调用者自己的账号启用。必须与 `L2A_TENANCY` 的 `data` 对应 (`shared` 对 `owner`), 单测核对 |
 | `manifest` | 否 | 随部署打包的清单 (`import manifest from "../../../plugins/<id>/plugin.json"`); 出网权限取它与白名单快照的并集, 单测用它核对声明。清单在私有源的插件 (如 hxoa) 不打包 |
 | `create(ctx)` | 是 | 返回服务实例 `S`; 第一次用到才调用 (懒创建), 同一个 Hub 只建一次; 没启用的插件唤醒时零开销。建表放这里 |
 | `routes(ctx)` | 否 | 返回 `PluginRoute[]` (`route(方法, 路径, 权限, handler)` 加可选 `gate`); 宿主统一包门控 |
-| `cron.halfHourly` / `cron.daily` | 否 | `(svc, ctx) => 结果`; 每 30 分钟一次的 RPC 与每天一次里跑, 只跑启用了的插件; 抛错只记日志, 不影响别的插件; 返回非空值会汇总进 RPC 结果 |
-| `hooks[adapter]` | 否 | `{ owns?, on(svc, body, headers, ctx) }`; webhook 入库前调用。`owns: true` 表示独占这个 adapter, 插件没启用时整个 adapter 返回 404 且不入库 |
-| `provides[service]` | 否 | `(svc) => 实现`; 清单 `provides` 里每个服务各一个; 内核按账号选出提供者后调用 |
+| `cron.halfHourly` / `cron.daily` | 否 | `(svc, ctx) => 结果`; 每 30 分钟一次的 RPC 与每天一次里跑, 有账号启用时才调; 函数里只处理 `ctx.core().l2a.users(id)` 里的账号, 没配置的账号直接跳过 (不读不写); 抛错只记日志, 不影响别的插件; 返回非空值会汇总进 RPC 结果 |
+| `hooks[adapter]` | 否 | `{ owns?, on(svc, body, headers, ctx) }`; webhook 入库前调用, 插件自己按账号分发 (只发给启用了且关心这条事件的账号)。`owns: true` 表示独占这个 adapter, 没有任何账号启用时整个 adapter 返回 404 且不入库 |
+| `provides[service]` | 否 | `(svc, uid) => 实现`; 清单 `provides` 里每个服务各一个; 内核按账号选出提供者后调用, 实现只碰 `uid` 这个账号的数据 (如 gh 给的是这个账号自己的令牌) |
 | `listens[event]` | 否 | `(svc, uid, payload, from) => void`; 清单 `listens` 里声明的才会收到 |
 | `pipes[贡献 id]` | 否 | `(svc, value, uid) => 新值 / null / undefined`; 对应清单 `push.route` / `message.beforeSend` 的贡献 |
 | `transports[贡献 id]` | 否 | `(svc, job) => Promise<boolean>`; 对应清单 `core.push.transport` 的贡献 |
@@ -23,18 +22,16 @@
 | `boot(svc, ctx)` | 否 | Hub 每次唤醒后跑一次 (会建服务), 只给启动时要排程的插件 (如待办重排到点提醒) |
 | `timer` | 否 | `{ names, fire(svc, 名字, ctx) }`; 用 `ctx.timers` 排的 Hub 闹钟, 名字在 `names` 里或以 `名字:` 开头的到点交给它 |
 | `pdata` | 否 | 自己 pdata 集合在通用 `/pdata` 接口上的附加规则: `channelOf` (按群限制: 群 Agent 的 key 只碰白名单里的群, 子号只碰看得到的群), `check` (取值校验), `fix` (写入前规范化服务端维护的字段), `touched` (主人的数据改了之后, 如通知旧客户端); 见 `server/src/plugins/todo-plugin.ts` |
-| `purge(svc, ctx)` | 否 | 主人停用带 `?purge=1` 时清部署级数据, 返回删掉的行数; 子号停用不调用 |
+| `purge(svc, uid, ctx)` | 否 | 某个账号停用带 `?purge=1` 时清这个账号的数据, 返回删掉的行数 |
 
 ## 路由门控 gate
 
 | gate | 判谁的启用 |
 |---|---|
-| 不写 | 跟插件 `scope` |
-| `owner` | 主人 |
-| `account` | 调用者自己的账号 (取不到账号时按主人) |
+| 不写 / `account` | 调用者所属账号: 主人与子号是自己, key 归建它的账号 (`server/src/plugins/who.ts` 的 `dataAcctOf`) |
 | `none` | 宿主不拦, 插件自己判 (只用于兼容旧接口) |
 
-门控之前宿主还按 `L2A_TENANCY` 拦子号 (#198): `audience: owner` 的插件子号一律 403; `data: shared` 且 `members: read` 的子号只能 GET。路由写 `own: true` 表示只碰调用者自己账号的数据, 不受只读限制。
+#200 起所有插件按账号独享, 没有部署级 `scope`, 没有主人专属或子号只读。处理函数里取账号: 读写插件数据用 `dataAcctOf(core, who)` (key 用建它的账号的数据); 账号自己的配置接口 (令牌, 地址, 规则) 用 `personOf(core, who)`, 取不到 (是 key) 就 403。
 
 没启用时返回 404 (当接口不存在), 并先读掉请求体; 处理函数不会被调用。门控只查内核内存 (主人 id 已缓存), 0 次查库。
 
@@ -48,17 +45,24 @@
 | `fetch` | 按清单 `net:` 约束的 fetch, 没声明的主机直接拒绝 (`NetDenied`); 重定向由它逐跳跟 (最多 5 跳), 每跳都查主机; 本机地址也要声明 (`net:localhost`) |
 | `timers` | Hub 共用闹钟 (`set(名字, 时刻)`, `clear(名字)`), 名字要登记在 `timer.names` |
 | `table(name)` | 表名加前缀 `p_<id 里非字母数字换成 _>_<name>`, 自己的表一律用它命名 |
-| `settings(uid)` | 这个账号在本插件 `settings` 上的取值 (已合并默认值, 有缓存, 改了自动失效); `owner` 插件只有一份 (主人的), 忽略 uid, 也只有主人能改 |
+| `settings(uid)` | 这个账号在本插件 `settings` 上的取值 (已合并默认值, 有缓存, 改了自动失效); 每个账号各改各的 |
 | `service(uid, 名)` | 用别的插件提供的服务, 只能拿到自己清单 `requires` / `optional` 里声明过且版本满足的; 不要绕过它去 `core().l2a.get` 别的插件。提供方用 `provides` 只交出接口需要的几样 (如 gh 的 `GhIssues`), 不交整个服务实例 |
 
 插件的底层模块 (不经 `ctx` 的函数) 要出网时, 用 `sdk/fetcher.ts` 的 `fetcher()` 建一个模块级出网口, 在 `create` 里 `use(ctx.fetch)` 换成受约束的 fetch, 见 `server/src/gh/net.ts` 与 `server/src/gh/plugin.ts`。不要在插件代码里直接调全局 `fetch`。
 
 ## 宿主还提供 (`core.l2a`)
 
-- `get(id)`: 取服务实例 (懒创建); `on(id, uid?)`: 是否启用 (`owner` 插件看主人)。
+- `get(id)`: 取服务实例 (懒创建); `on(id, uid?)`: 给了 uid 看这个账号, 不给看有没有任何账号启用; `users(id)`: 启用了的账号 (定时任务与 webhook 只处理这些)。
 - `service<T>(uid, "service:x")`: 这个账号上某服务的实现; `grants(uid, plugin, "service:x")`: 该插件清单声明了要它且账号上有提供者。
 - `unmet(uid, id)` / `dependents(uid, id)`: 启用前缺的服务, 停用后会断的插件, 见 `references/runtime.md`。
 - `emit` / `publish`: 插件事件与内核事件。
+
+## 按账号存数据 (#200)
+
+- 新表带账号列 (`u TEXT NOT NULL`, 主键以它开头), 每个查询都带 `u = ?`; 或者像 GitHub 接入那样每个账号一套表名 (`ns.ts` 的账号后缀)。
+- 已有单份数据的插件改成按账号时, 一次性把旧行归到主人名下 (`ALTER TABLE ... ADD COLUMN u` 后 `UPDATE ... SET u = 主人`, 或搬表后删旧表), 用 `pragma_table_info` 判断, 不扫 `sqlite_master` (#169)。
+- 内存缓存 (列表, 锁, 设备码等) 也按账号分开, 常见写法是服务里放一个 `Map<账号, 账号实例>`, 第一次用到才建。
+- 定时任务只处理启用了且配置好的账号 (`core.l2a.users(id)` 再过滤), 没配置的账号零读写; 多个账号共用每次调用的子请求额度时要分摊或轮流。
 
 ## 新增一个服务端插件
 
@@ -74,19 +78,20 @@
 ```ts
 import { NOTES_PLUGIN } from "@hx-aioa/protocol";
 import manifest from "../../../plugins/someone.notes/plugin.json";
-import { OWNER, route } from "../core";
+import { ROOM, route } from "../core";
+import { dataAcctOf } from "../plugins/who";
 import { defineServerPlugin } from "../plugins/sdk/types";
 import { NotesService } from "./service";
 
+// 表带账号列 u, 每个查询都带上它; 定时只处理启用了的账号
 export const notesPlugin = defineServerPlugin({
   id: NOTES_PLUGIN,
-  scope: "owner",
   manifest,
   create: (ctx) => new NotesService(ctx.sql, ctx.table("items"), ctx.fetch),
-  routes: () => [route("POST", "/api/v1/notes", OWNER, (c) => c.core.l2a.get(NOTES_PLUGIN).add(c))],
-  cron: { daily: (svc) => svc.compact() },
+  routes: () => [route("POST", "/api/v1/notes", ROOM, (c) => c.core.l2a.get(NOTES_PLUGIN).add(dataAcctOf(c.core, c.who), c))],
+  cron: { daily: (svc, ctx) => svc.compact(ctx.core().l2a.users(NOTES_PLUGIN)) },
   listens: { "core.message": (svc, uid, payload) => svc.onMessage(uid, payload) },
-  purge: (svc) => svc.purge(),
+  purge: (svc, uid) => svc.purge(uid),
 });
 ```
 

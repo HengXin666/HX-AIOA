@@ -12,11 +12,10 @@ import type { TodoSvc } from "./todo-svc";
 
 /**
  * 点子待办: 数据在 pdata (hengxin666.todo/items), 归个人; 存储与到点提醒都是这个插件的服务。
- * 待办接口按调用者账号自己判 (兼容旧接口的返回), 外部接入 (Markdown, MCP) 跟主人的启用走。
+ * 待办接口按调用者账号自己判 (兼容旧接口的返回), 外部接入 (Markdown, MCP) 跟建接入的账号的启用走。
  */
 export const todoPlugin = defineServerPlugin({
   id: TODO_PLUGIN,
-  scope: "account",
   manifest,
   create: (ctx): TodoSvc => {
     const core = ctx.core;
@@ -48,5 +47,5 @@ export const todoPlugin = defineServerPlugin({
     touched: (core, channels) => channels.forEach((ch) => legacyTodoSync(core, ch)),
   },
   changed: (svc) => svc.remind.kick(),
-  routes: () => [...TODO_ROUTES.map((r) => ({ ...r, gate: "none" as const })), ...EXT_ROUTES.map((r) => ({ ...r, gate: "owner" as const }))],
+  routes: () => [...TODO_ROUTES.map((r) => ({ ...r, gate: "none" as const })), ...EXT_ROUTES],
 });

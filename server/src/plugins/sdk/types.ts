@@ -3,12 +3,12 @@ import type { Core, Route } from "../../core";
 import type { Env } from "../../env";
 import type { Timers } from "../../timers";
 
-/** owner: 数据属于整个部署, 跟主人的启用走; account: 按调用者自己的账号启用。 */
-export type PluginScope = "owner" | "account";
-/** 路由门控: 默认跟插件 scope; none 表示插件自己判 (比如兼容旧接口时)。 */
-export type RouteGate = PluginScope | "none";
-/** own: 只碰调用者自己账号的数据 (如每个账号自己的 GitHub 绑定), 不受清单 tenancy.members 的只读限制 (#198)。 */
-export type PluginRoute = Route & { gate?: RouteGate; own?: boolean };
+/**
+ * 路由门控 (#200 起插件一律按账号独享): 默认看调用者所属账号 (key 归建它的账号) 有没有启用这个插件;
+ * none 表示插件自己判 (比如兼容旧接口时)。
+ */
+export type RouteGate = "account" | "none";
+export type PluginRoute = Route & { gate?: RouteGate };
 
 /** 插件拿到的运行环境: 出网只能走 fetch (按清单 net: 放行), 表名用 table() 加前缀。 */
 export type PluginContext = {
@@ -51,7 +51,6 @@ export type PDataHooks = {
 
 export type ServerPluginDef<S = unknown> = {
   id: string;
-  scope: PluginScope;
   /** 随部署打包的清单 (plugin.json): 出网权限取它与白名单快照的并集, 单测用它核对声明。 */
   manifest?: { permissions?: string[]; provides?: Record<string, string>; listens?: string[]; contributes?: Record<string, { id: string }[]> };
   /** 第一次用到才建 (建表, 读配置); 没启用的插件唤醒时零开销。 */
@@ -60,8 +59,8 @@ export type ServerPluginDef<S = unknown> = {
   cron?: { halfHourly?: Job<S>; daily?: Job<S> };
   /** webhook: owns 为真时, 插件没启用就整个 adapter 404 (不入库)。 */
   hooks?: Partial<Record<HookAdapter, { owns?: boolean; on: HookHandler<S> }>>;
-  /** 清单 provides 里每个服务的实现; 内核按账号选出提供者后调用。 */
-  provides?: Record<string, (svc: S) => unknown>;
+  /** 清单 provides 里每个服务的实现; 内核按账号选出提供者后调用, uid 是用服务的账号 (实现只碰这个账号的数据)。 */
+  provides?: Record<string, (svc: S, uid: string) => unknown>;
   /** 清单 listens 里每个事件的处理函数。 */
   listens?: Record<string, Listener<S>>;
   /** 清单 contributes 里 pipeline 贡献 id -> 处理函数。 */
@@ -76,8 +75,8 @@ export type ServerPluginDef<S = unknown> = {
   timer?: { names: string[]; fire: (svc: S, name: string, ctx: PluginContext) => Promise<void> | void };
   /** 自己的白名单或启用状态变了 (放行, 换版本, 撤销, 启用, 停用) 后调用; 生命周期钩子, 不经事件总线。 */
   changed?: (svc: S, uid: string, change: PluginChange, ctx: PluginContext) => void | Promise<void>;
-  /** 主人停用且带 ?purge=1 时清掉部署级数据, 返回删掉的行数。 */
-  purge?: (svc: S, ctx: PluginContext) => number | Promise<number>;
+  /** 某个账号停用且带 ?purge=1 时清掉这个账号的数据, 返回删掉的行数。 */
+  purge?: (svc: S, uid: string, ctx: PluginContext) => number | Promise<number>;
 };
 
 /** 写服务端插件只用这一个入口; 只做类型收窄, 运行时原样返回。 */
