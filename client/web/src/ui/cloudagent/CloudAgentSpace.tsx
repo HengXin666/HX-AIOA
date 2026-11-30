@@ -1,4 +1,4 @@
-import type { CloudAccount, CloudAccountList, CloudAccountQuota, CloudAgentGateway, CloudAgentGroup, CloudAgentStreamEvent, CloudRun, SpaceWithState } from "@hx-aioa/protocol";
+import type { CloudAccount, CloudAccountList, CloudAgentGateway, CloudAgentGroup, CloudAgentStreamEvent, CloudRun, SpaceWithState } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
@@ -12,10 +12,11 @@ import { spaceIcon } from "../../core/spaces";
 import { EmptyState, PageHeader, TwoPane } from "../kit/Panes";
 import { NavIcon } from "../shell/NavIcon";
 import { AccountInfo } from "./AccountInfo";
-import { type AccountActions, AccountList, type Live, RunList } from "./AccountList";
-import { CA_HIDDEN_STATUS, CA_QUOTA_ALL_MS, CA_QUOTA_POLL_MS, CA_RUNS_POLL_MS, STORAGE_CA_ACCOUNT, STORAGE_CA_GATEWAY, TXT_CA_ADD, TXT_CA_EMPTY, TXT_CA_MANAGE, TXT_CA_PICK } from "./constants";
+import { type AccountActions, AccountList, type Live, RunList, sidebarOrder } from "./AccountList";
+import { CA_HIDDEN_STATUS, CA_RUNS_POLL_MS, STORAGE_CA_ACCOUNT, STORAGE_CA_GATEWAY, TXT_CA_ADD, TXT_CA_EMPTY, TXT_CA_MANAGE, TXT_CA_PICK } from "./constants";
 import { Conversation } from "./Conversation";
 import { Gateways } from "./Gateways";
+import { useQuotaQueue } from "./quotaQueue";
 import { useCloudStream } from "./stream";
 import { TextDialog } from "./TextDialog";
 import { err } from "./util";
@@ -32,7 +33,6 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
   const [off, setOff] = useState(false);
   const [gw, setGw] = useState(() => localStorage.getItem(STORAGE_CA_GATEWAY) ?? "");
   const [list, setList] = useState<CloudAccountList | null>(null);
-  const [quotas, setQuotas] = useState<Record<string, CloudAccountQuota | null>>({});
   const [runs, setRuns] = useState<CloudRun[]>([]);
   const [picked, setPicked] = useState(() => localStorage.getItem(STORAGE_CA_ACCOUNT) ?? "");
   const [session, setSession] = useState("");
@@ -42,7 +42,10 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
   const [ask, setAsk] = useState<Ask | null>(null);
   const [live, setLive] = useState<Record<string, Live>>({});
   const prevRuns = useRef<CloudRun[]>([]);
+  const liveSig = useRef("");
   const account = list?.accounts.find((a) => a.id === picked) ?? null;
+  // 账号列表先出; 额度按侧栏顺序逐个补, 缓存 5 分钟
+  const { quotas, refresh: loadQuota } = useQuotaQueue(gw, list ? sidebarOrder(list) : [], picked, visible);
 
   const pickGw = (id: string) => {
     setGw(id);
@@ -63,16 +66,18 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
     );
   const loadList = () => void (gw && ca.caAccounts(gw).then(setList, (e) => (setList({ groups: [], accounts: [] }), err(e))));
   const loadRuns = () => void (gw && ca.caRuns(gw).then(setRuns, () => undefined));
-  // 侧栏徽标: 进页面取一次全部账号的额度; 之后只刷新选中的账号
-  const loadAllQuota = () =>
-    void (gw && ca.caQuota(gw).then((r) => setQuotas(Object.fromEntries(r.accounts.filter((a) => a.accountId).map((a) => [a.accountId, a]))), () => undefined));
-  const loadQuota = (id = picked) => void (gw && id && ca.caAccountQuota(gw, id).then((q) => setQuotas((m) => ({ ...m, [id]: q })), () => setQuotas((m) => ({ ...m, [id]: null }))));
 
   // 直连事件流: 快照里每个账号的 "正在工作中" 与当前会话实时更新侧栏; 一条消息落定就重取进行中
   const stream = useCloudStream(gw, (e) => {
     if (e.type === "activity") {
       const byBot = new Map((list?.accounts ?? []).filter((a) => a.botId).map((a) => [a.botId!, a.id]));
-      setLive(Object.fromEntries(e.items.map((it) => [it.accountId || byBot.get(it.agentId) || it.agentId, { busy: it.busy, text: it.text, sessionTitle: it.sessionTitle, sessionId: it.sessionId }])));
+      const next = Object.fromEntries(e.items.map((it) => [it.accountId || byBot.get(it.agentId) || it.agentId, { busy: it.busy, text: it.text, sessionTitle: it.sessionTitle, sessionId: it.sessionId }]));
+      // 快照很频繁, 动态没变就不重画侧栏
+      const sig = JSON.stringify(next);
+      if (sig !== liveSig.current) {
+        liveSig.current = sig;
+        setLive(next);
+      }
       return;
     }
     setEvt(e);
@@ -90,25 +95,18 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
   useEffect(loadGws, []);
   useEffect(() => {
     setList(null);
-    setQuotas({});
     setRuns([]);
     setLive({});
+    liveSig.current = "";
     prevRuns.current = [];
     loadList();
-    loadAllQuota();
     loadRuns();
   }, [gw]);
   useEffect(() => {
-    if (picked) loadQuota(picked);
-  }, [gw, picked]);
-  useEffect(() => {
     if (!visible || !gw) return;
     const a = setInterval(loadRuns, CA_RUNS_POLL_MS);
-    const b = setInterval(() => loadQuota(), CA_QUOTA_POLL_MS);
-    // 全部账号的额度与云端一样每 5 分钟取一次 (一次请求)
-    const c = setInterval(loadAllQuota, CA_QUOTA_ALL_MS);
-    return () => (clearInterval(a), clearInterval(b), clearInterval(c));
-  }, [visible, gw, picked]);
+    return () => clearInterval(a);
+  }, [visible, gw]);
 
   const write = async (p: Promise<unknown>) => {
     try {
@@ -139,7 +137,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
   );
   const actions = (
     <>
-      <Button size="icon-sm" variant="ghost" aria-label="刷新" onClick={() => (loadGws(), loadList(), loadAllQuota(), loadRuns())}>
+      <Button size="icon-sm" variant="ghost" aria-label="刷新" onClick={() => (loadGws(), loadList(), loadRuns(), account && loadQuota(account.id))}>
         <RefreshCw />
       </Button>
       <Button size="sm" variant="ghost" onClick={() => setManage("list")}>
@@ -149,7 +147,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
     </>
   );
   const side = (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-muted/20 p-3">
       {gws && gws.length > 1 && (
         <Select value={gw} onValueChange={pickGw}>
           <SelectTrigger size="sm">
@@ -190,6 +188,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
         detail={
           account ? (
             <Conversation
+              key={`${gw}|${account.id}`}
               gateway={gw}
               account={account}
               quota={quotas[account.id]}

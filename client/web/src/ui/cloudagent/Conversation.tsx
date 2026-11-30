@@ -83,13 +83,19 @@ export function Conversation({ gateway, account, quota, runs, live: activity, ev
       },
       (e) => (setProjects([]), err(e), [] as CloudAgentProject[]),
     );
+  // 换账号时旧账号的项目列表可能晚到: 只认当前账号的, 否则会拿 A 的会话 id 去取 B 的消息 (上游回 403)
   useEffect(() => {
+    let alive = true;
     setProjects(null);
     void loadProjects().then((l) => {
+      if (!alive) return;
       if (session && l.some((p) => p.id === session)) return;
       const main = l.find((p) => p.kind === CLOUD_AGENT_MAIN_KIND) ?? l[0];
       if (main) onSession(main.id);
     });
+    return () => {
+      alive = false;
+    };
   }, [gateway, account.id]);
 
   const load = async (): Promise<CloudMessage[] | null> => {
@@ -240,7 +246,7 @@ export function Conversation({ gateway, account, quota, runs, live: activity, ev
         back={back}
         title={
           <span className="flex min-w-0 items-center gap-2">
-            <AccountAvatar accountId={account.id} cloudColor={account.avatarColor} mood={wait ? "working" : "idle"} size={28} />
+            <AccountAvatar accountId={account.id} mood={wait ? "working" : "idle"} size={28} />
             <span className="truncate">{account.email || account.name}</span>
           </span>
         }

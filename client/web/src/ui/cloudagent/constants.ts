@@ -5,6 +5,8 @@ export const STORAGE_CA_ACCOUNT = "aioa.cloudAgent.account";
 export const CA_QUOTA_POLL_MS = 60_000;
 export const CA_RUNS_POLL_MS = 10_000;
 export const CA_QUOTA_ALL_MS = 5 * 60_000;
+// 额度同时最多取几个账号 (每个都要经该账号的代理打上游)
+export const CA_QUOTA_CONCURRENCY = 2;
 // 会话里一次取多少条
 export const CA_HISTORY = 50;
 // 回复轮询不按 Agent 走, 路径里要一个合法占位
