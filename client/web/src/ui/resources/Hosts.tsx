@@ -27,6 +27,8 @@ import type { SeriesDef } from "../../charts/timechart";
 import { Quiet } from "../overview/parts";
 import { AddHostDialog, agentDenied, ScopeFix } from "./ProbeDialogs";
 import { gb, ProbeCard } from "./ProbeCard";
+import { ProbeUpdateBadge, ProbeUpdateBar, useProbeUpdates } from "./ProbeUpdateBar";
+import { updatingNow } from "../../core/probe-updates";
 
 const PERCENT = "%";
 const card = (subject: string): HostCard => ({
@@ -45,22 +47,23 @@ export function HostsPage({ subject }: { subject?: string; layout: Layout }) {
   const menu = usePointMenu();
   const actions = useHostActions(() => go({ name: "res", tab: "hosts" }));
   const on = new Set(probes);
+  const run = useProbeUpdates();
+  const up = (h: HostCard) => on.has(h.subject) || h.online || updatingNow(run, h.subject);
   const list = useMemo(() => {
     const map = new Map(hosts.map((h) => [h.subject, h]));
     for (const s of probes) if (!map.has(s)) map.set(s, card(s));
     return [...map.values()].sort(
       (a, b) =>
-        Number(on.has(b.subject) || b.online) -
-          Number(on.has(a.subject) || a.online) ||
+        Number(up(b)) - Number(up(a)) ||
         a.subject.localeCompare(b.subject),
     );
-  }, [probes, hosts]);
+  }, [probes, hosts, run]);
   const key = list.map((h) => h.subject).join("\n");
   useEffect(() => {
     resources.watch(visible ? list.map((h) => h.subject) : []);
     return () => resources.watch([]);
   }, [key, visible]);
-  const online = list.filter((h) => on.has(h.subject) || h.online).length;
+  const online = list.filter((h) => up(h)).length;
   const open = subject ? list.find((h) => h.subject === subject) : undefined;
   return (
     <div className="h-full w-full overflow-y-auto">
@@ -81,6 +84,7 @@ export function HostsPage({ subject }: { subject?: string; layout: Layout }) {
             </Button>
           )}
         </div>
+        {owner && <ProbeUpdateBar hosts={list} isOnline={(h) => up(h)} />}
         {!list.length && (
           <Quiet icon={<Server />}>还没有探针, 点添加主机</Quiet>
         )}
@@ -91,24 +95,23 @@ export function HostsPage({ subject }: { subject?: string; layout: Layout }) {
               className="contents"
               onContextMenu={menu.open(() => [
                 ...hostMenu(h, owner ? () => setAdd(true) : undefined),
-                ...actions.items(h, on.has(h.subject) || h.online),
+                ...actions.items(h, up(h)),
               ])}
             >
               <ProbeCard
                 key={h.subject}
                 h={h}
-                online={on.has(h.subject) || h.online}
+                online={up(h)}
                 onOpen={() => go({ name: "res", tab: "hosts", id: h.subject })}
                 extra={
-                  agentDenied(h) ? (
-                    <Badge
-                      variant="outline"
-                      dot="warning"
-                      className="self-start"
-                    >
-                      Agent 缺权限, 点开看怎么修
-                    </Badge>
-                  ) : undefined
+                  <>
+                    {owner && <ProbeUpdateBadge h={h} />}
+                    {agentDenied(h) && (
+                      <Badge variant="outline" dot="warning" className="self-start">
+                        Agent 缺权限, 点开看怎么修
+                      </Badge>
+                    )}
+                  </>
                 }
               />
             </div>
@@ -130,12 +133,12 @@ export function HostsPage({ subject }: { subject?: string; layout: Layout }) {
             <Detail
               subject={subject}
               h={open}
-              online={Boolean(open && (on.has(open.subject) || open.online))}
+              online={Boolean(open && up(open))}
             />
           )}
           {open && (
             <div className="px-4 pb-6">
-              <HostButtons items={actions.items(open, on.has(open.subject) || open.online)} />
+              <HostButtons items={actions.items(open, up(open))} />
             </div>
           )}
         </SheetContent>

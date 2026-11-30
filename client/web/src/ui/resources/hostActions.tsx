@@ -6,7 +6,8 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useUser } from "../../app/hooks";
 import { nav } from "../../app/router";
-import { deleteProbe, reinstallCommand, updateProbe } from "../../core/probes";
+import { probeUpdates } from "../../core/probe-updates";
+import { deleteProbe, reinstallCommand } from "../../core/probes";
 import { copyText, type MenuItem } from "../kit/PointMenu";
 
 // 主机的管理项 (#184): 更新探针 / 删除主机, 只给主账号; 主机页与总览设备小卡共用
@@ -26,11 +27,8 @@ export function useHostActions(onDeleted?: () => void) {
         label: stale ? "更新探针 (有新版本)" : "更新探针",
         icon: RefreshCw,
         hidden: legacy || !online,
-        onSelect: () =>
-          updateProbe(h.subject).then(
-            () => toast.success("已让探针更新, 几秒后重连"),
-            (e: Error) => toast.error(e.message),
-          ),
+        // 与 "全部更新" 走同一条路, 主机页顶部显示这一台的进度
+        onSelect: () => probeUpdates.start([h]),
       },
       {
         label: "复制更新命令",

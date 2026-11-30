@@ -19,6 +19,22 @@ curl -fsSL -A hx-aioa-agent/1 https://你的域名/install.sh | sh -s -- --serve
 - 配置文件 `env` 权限 600。卸载: 同一条命令把参数换成 `--uninstall`, 再在 App 里删掉 key。
 - 自定义 UA `hx-aioa-agent/1` 是为了不被 CF 的机器人防护拦下。
 
+### 远程更新 (#184, #206)
+
+主机页有旧版探针 (`pv` 小于 `PROBE_VERSION`) 时顶部整页提示, "全部更新" 对所有在线的旧版主机发 `POST /api/v1/probes/<主体>/update`; 每台卡片上标 "可更新" 或当前阶段, 顶部显示整体进度条与每台状态, 结束后可重试失败的。没有 `pv` 的早期探针不认远程更新, 提示里给复制更新命令。
+
+更新不能影响正在跑的探针 (`tools/probe-update.mjs`):
+
+1. 按 `install.sh` 的清单 (与本机已有文件取并集) 把新版全部下载到 `.update/`, 当前文件不动, 探针照常在线。
+2. 用同一个 node 在 `.update/` 里自检: `AIOA_SELFTEST=1` 启动新版 `probe.mjs`, 只加载开机会加载的模块 (`probe-update.mjs`, 开终端时 `probe-term.mjs`, 开 Agent 时 `probe-agent.mjs`, 连同它们引用的文件) 就退出。不通过就删掉 `.update/`, 报 `error`, 旧版继续跑, 不断线。
+3. 通过才把当前文件备份到 `.prev/`, 换上新版, 写开机标记 `.update-boot.json`, 报 `restart` 后退出, 由 systemd / launchd / 守护循环拉起新版 (这几秒探针离线, 正在打开的终端会断开)。
+4. 开机保护 (在 `probe.mjs` 开头, 不依赖别的文件): 有标记就记一次启动; 新版 90 秒内没连上服务端就退出算一次失败; 连续 3 次失败把 `.prev/` 换回去退出, 拉起的就是旧版。连上并稳定 30 秒删掉标记。
+5. 开机补齐: 启动时按清单补齐缺的模块 (更早的探针远程更新只下载已有文件名, 新版新增的模块会缺); 终端与 Agent 模块加载失败只记日志, 指标与在线不受影响。
+
+进度帧: 探针 → Hub `{t:"probe_update_status", subject, stage, done?, total?, err?}` (stage 为 download / restart / error), Hub 原样转给在看这台主机的客户端 (`server/src/probe-frames.ts`)。主机回到最新 `pv` 才算完成, 两分钟没回来算失败。
+
+测试: `server/test/probe-update.test.ts` (自检失败不动文件, 通过才换上, 开机补齐, 开机保护回退); 端到端 `tools/e2e-probe-update.mjs` (先把 `tools/probe*.mjs` 复制到 `server/public/` 再起 `wrangler dev --local`)。
+
 ## 终端
 
 App ⇄ Hub ⇄ 探针 原样转发字节 (base64), 探针用 python3 `pty` 开登录 shell (Windows 用 node-pty 的 ConPTY 开 pwsh / powershell / cmd, `AIOA_TERM_SHELL` 可指定)。Web 端是 "资源 → 终端" 页 (`client/web/src/term` 数据层, `client/web/src/ui/term` 界面), 安卓端用 xterm.js (打包在 `assets/term/`, 不联网), 现状见下文 "安卓"。

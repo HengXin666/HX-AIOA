@@ -40,6 +40,7 @@ export * from "./v1/plugin-cloud-agent-account";
 export * from "./v1/plugin-l2a";
 export * from "./v1/plugin-tenancy";
 export * from "./v1/plugin-market";
+export * from "./v1/probe-update";
 export * from "./v1/semver";
 export * from "./v1/mail";
 export * from "./v1/mail-rules";
@@ -61,6 +62,7 @@ import { parseTermFrame, type TermFrame } from "./v1/term";
 import { FS_FRAME_PREFIX, parseFsFrame, type FsFrame } from "./v1/term-fs";
 import { parseAgFrame, parseAgHostInfo, type AgHostInfo, type AgInFrame, type AgOutFrame } from "./v1/agent-gui";
 import { parseTyping, type TypingFrame } from "./v1/presence";
+import { parseProbeUpdateStatus, type ProbeUpdateStatusFrame } from "./v1/probe-update";
 import { parseBundle, parseMentions, type BundleRequest } from "./v1/chat-ext";
 
 export const PING_TEXT = "ping";
@@ -106,7 +108,7 @@ export type MetricFrame = { t: "metric"; subject: string; points: MetricPoint[];
 // 主机卡片: 服务端只放在探针那条连接的 attachment 里 (休眠也在), 不落库; 断开时记一行离线快照
 export type HostInfo = { hostname?: string; ip?: string; os?: string; arch?: string; cores?: number; memTotal?: number; diskTotal?: number; bootAt?: number; shell?: boolean; agent?: AgHostInfo; pv?: number };
 // 探针版本 (#184): tools/probe.mjs 的 PROBE_VERSION 要与它同步; 卡片上 pv 小于它就提示可更新, 没有 pv 是更早的探针 (不认远程更新, 要重装一次)
-export const PROBE_VERSION = 3;
+export const PROBE_VERSION = 4;
 // 服务端让探针自更新: 探针重新下载自己的文件后退出, 由 systemd 拉起 (没有 systemd 时自己再起一个)
 export type ProbeUpdateFrame = { t: "probe_update" };
 // beats: 心跳条, 从旧到新每格一个字符 (g 正常, y 延迟大, r 失联, n 无数据), 最后一格截至 beatsAt
@@ -115,7 +117,7 @@ export type HostCard = { subject: string; online: boolean; seen: number; info: H
 export const BEAT_SLOTS = 60;
 export const BEAT_SLOT_MS = 24 * 60_000;
 const BEATS_RE = /^[gyrn]{1,96}$/;
-export type ClientFrame = SendFrame | AckFrame | RegFrame | WatchFrame | OfferFrame | MetricFrame | HostFrame | TermFrame | FsFrame | TypingFrame | AgInFrame;
+export type ClientFrame = SendFrame | AckFrame | RegFrame | WatchFrame | OfferFrame | MetricFrame | HostFrame | TermFrame | FsFrame | TypingFrame | AgInFrame | ProbeUpdateStatusFrame;
 
 export type WelcomeFrame = { t: "welcome"; head: number };
 export type MsgFrame = {
@@ -131,7 +133,7 @@ export type ErrFrame = { t: "err"; code: string; text: string; aid?: string };
 export type ProbesFrame = { t: "probes"; subjects: string[] };
 export type DemandFrame = { t: "demand"; subjects: string[]; intervalMs: number };
 export type HostsFrame = { t: "hosts"; hosts: HostCard[] };
-export type ServerFrame = WelcomeFrame | MsgFrame | SentFrame | ErrFrame | DemandFrame | MetricFrame | ProbesFrame | HostsFrame | AgOutFrame | ProbeUpdateFrame;
+export type ServerFrame = WelcomeFrame | MsgFrame | SentFrame | ErrFrame | DemandFrame | MetricFrame | ProbesFrame | HostsFrame | AgOutFrame | ProbeUpdateFrame | ProbeUpdateStatusFrame;
 
 export type SendRequest = { src?: string; body: Body };
 export type SendResult = { seq: number; ts: number };
@@ -181,6 +183,8 @@ export function parseClientFrame(raw: string): ClientFrame | null {
         : null;
     case "host":
       return parseHost(f);
+    case "probe_update_status":
+      return parseProbeUpdateStatus(f);
     case "typing":
       return parseTyping(f);
     default:

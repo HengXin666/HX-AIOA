@@ -76,7 +76,8 @@ import { buildOverview } from "./group";
 import { ChatStore } from "./chat-store";
 import { ApiFail, fail } from "./http";
 import { toMsgFrame } from "./legacy";
-import { MetricRouter, isProbe } from "./metrics";
+import { MetricRouter } from "./metrics";
+import { probeFrame } from "./probe-frames";
 import { Pipeline } from "./pipeline";
 import { Registry } from "./registry";
 import { SenderStore } from "./senders";
@@ -430,16 +431,10 @@ export class Hub extends DurableObject<Env> {
         metrics.rebalance();
         return;
       case "offer":
-        if (!isProbe(att)) return;
-        ws.serializeAttachment({ ...att, offer: frame.subjects, demand: [] } satisfies Attachment);
-        metrics.rebalance();
-        return;
       case "metric":
-        if (isProbe(att) && (att.offer ?? []).includes(frame.subject)) metrics.relay(frame, false);
-        return;
       case "host":
-        if (isProbe(att) && (att.offer ?? []).includes(frame.subject)) this.core.agentGui.watchHost(ws, () => metrics.host(ws, att, frame));
-        return;
+      case "probe_update_status":
+        return probeFrame(this.core, ws, att, frame);
       case "send":
         if (att.role !== "client") return;
         return chatSend(this.core, ws, att, frame, frame.file ? this.principalOf(att) : null);

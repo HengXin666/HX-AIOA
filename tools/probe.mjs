@@ -7,15 +7,22 @@
 // Agent GUI: AIOA_AGENT=1 才加载 probe-agent.mjs (还要 key 带 probe:agent), 直连监听 AIOA_AGENT_LISTEN
 import os from "node:os";
 import { spawn } from "node:child_process";
-import { existsSync, openSync, readdirSync, readFileSync, renameSync, statfsSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // 与 protocol 的 PROBE_VERSION 同步; 改了探针行为就加一
-const PROBE_VERSION = 3;
+const PROBE_VERSION = 4;
 const HERE = dirname(fileURLToPath(import.meta.url));
-// 远程更新时重新下载本目录里已有的探针文件 (install.sh 按需装的那几个)
-const PROBE_FILE = /^probe(-[a-z-]+)?\.mjs$/;
+const UPDATER = "probe-update.mjs";
+// 与 probe-update.mjs 的同名常量一致 (开机保护不能依赖它, 它可能还没下载)
+const BOOT_MARK = ".update-boot.json";
+const PREV_DIR = ".prev";
+// 新版连续这么多次没撑到连上服务端, 换回 .prev/ 里的旧版
+const BOOT_TRIES = 3;
+// 刚更新的新版: 这么久还没连上就退出 (算一次失败); 连上并稳定这么久才算成功
+const BOOT_CONNECT_MS = 90_000;
+const BOOT_STABLE_MS = 30_000;
 
 const IDLE_SAMPLE_MS = 60_000;
 const HISTORY_POINTS = 1440;
@@ -41,6 +48,37 @@ const SEND_PATH = "/api/send";
 const AGENT_UA = "hx-aioa-agent/1";
 const SHELL_ON = process.env.AIOA_SHELL === "1";
 const AGENT_ON = process.env.AIOA_AGENT === "1";
+
+// 自检 (#206): 更新时新版先在 .update/ 里这样跑一次, 只加载开机会加载的模块就退出, 过了才换上
+if (process.env.AIOA_SELFTEST === "1") {
+  await import(`./${UPDATER}`);
+  if (SHELL_ON) await import("./probe-term.mjs");
+  if (AGENT_ON) await import("./probe-agent.mjs");
+  process.exit(0);
+}
+
+// 开机保护: 刚更新过 (有标记) 就记一次启动; 连续失败超过 BOOT_TRIES 次, 把 .prev/ 换回来退出, 守护进程拉起的就是旧版
+function bootGuard() {
+  const mark = join(HERE, BOOT_MARK);
+  if (!existsSync(mark)) return false;
+  let m = { tries: 0 };
+  try {
+    m = JSON.parse(readFileSync(mark, "utf8"));
+  } catch {}
+  m.tries = (m.tries ?? 0) + 1;
+  const prev = join(HERE, PREV_DIR);
+  if (m.tries <= BOOT_TRIES || !existsSync(prev)) {
+    writeFileSync(mark, JSON.stringify(m));
+    return true;
+  }
+  for (const f of readdirSync(prev)) cpSync(join(prev, f), join(HERE, f));
+  rmSync(mark, { force: true });
+  console.error(`新版连续 ${BOOT_TRIES} 次没能连上服务端, 已换回更新前的版本`);
+  process.exit(1);
+}
+const justUpdated = bootGuard();
+// 新版一直连不上也算失败: 退出让守护进程重试, 次数到了就回退
+const bootWatch = justUpdated ? setTimeout(() => (console.error("新版启动后一直没连上服务端"), process.exit(1)), BOOT_CONNECT_MS) : undefined;
 const ALERTS = [
   { key: "cpu", name: "CPU", unit: "%", limit: envNumber("AIOA_ALERT_CPU", 90) },
   { key: "mem", name: "内存", unit: "%", limit: envNumber("AIOA_ALERT_MEM", 90) },
@@ -326,6 +364,10 @@ function connect() {
   ws.onopen = () => {
     retry = RETRY_MIN_MS;
     console.log(`已连接, 提供主体 ${subject}`);
+    if (justUpdated) {
+      clearTimeout(bootWatch);
+      setTimeout(() => ws?.readyState === WebSocket.OPEN && rmSync(join(HERE, BOOT_MARK), { force: true }), BOOT_STABLE_MS);
+    }
     send({ t: "offer", subjects: [subject] });
     sendHost();
     agent?.onConnect();
@@ -357,26 +399,40 @@ function connect() {
   ws.onerror = () => {};
 }
 
-// 远程更新 (#184): 先把文件都下载成 .new, 全部成功才替换, 然后退出; systemd (Restart=always), launchd (KeepAlive),
-// Windows 计划任务里的守护循环 (install.ps1, 带 AIOA_SUPERVISED=1) 会拉起新版本; 都没有 (nohup 起的) 就自己再起一个同样参数的进程
+// 远程更新 (#184, #206): 下载, 自检, 备份, 替换都在 probe-update.mjs; 任一步失败都不动当前版本, 也不断线。
+// 换好后退出, systemd (Restart=always), launchd (KeepAlive), Windows 守护循环 (AIOA_SUPERVISED=1) 拉起新版; 都没有 (nohup 起的) 就自己再起一个
 let updating = false;
+// 进度报给服务端, 主机页的 "全部更新" 据此画整体进度
+const updateStatus = (stage, extra = {}) => send({ t: "probe_update_status", subject, stage, ...extra });
+const updaterOpts = () => ({ here: HERE, server, ua: AGENT_UA, shell: SHELL_ON, agent: AGENT_ON, version: PROBE_VERSION });
+
+// probe-update.mjs 是后来加的: 没有就先单独下载 (原子替换), 再加载
+async function loadUpdater() {
+  const f = join(HERE, UPDATER);
+  if (!existsSync(f)) {
+    const res = await fetch(new URL(`/${UPDATER}`, server), { headers: { "User-Agent": AGENT_UA } });
+    if (!res.ok) throw new Error(`${UPDATER}: HTTP ${res.status}`);
+    writeFileSync(`${f}.tmp`, Buffer.from(await res.arrayBuffer()));
+    renameSync(`${f}.tmp`, f);
+  }
+  return import(`./${UPDATER}`);
+}
+
 async function selfUpdate() {
   if (updating) return;
   updating = true;
   try {
-    const files = readdirSync(HERE).filter((f) => PROBE_FILE.test(f));
-    for (const f of files) {
-      const res = await fetch(new URL(`/${f}`, server), { headers: { "User-Agent": AGENT_UA } });
-      if (!res.ok) throw new Error(`${f}: HTTP ${res.status}`);
-      writeFileSync(join(HERE, `${f}.new`), Buffer.from(await res.arrayBuffer()));
-    }
-    for (const f of files) renameSync(join(HERE, `${f}.new`), join(HERE, f));
-    console.log(`已更新 ${files.length} 个文件, 重启`);
+    const n = await (await loadUpdater()).stageAndSwap({ ...updaterOpts(), report: updateStatus });
+    console.log(`已更新 ${n} 个文件, 自检通过, 重启`);
+    updateStatus("restart");
   } catch (e) {
-    console.error(`更新失败: ${e.message}`);
+    console.error(`更新失败, 继续用当前版本: ${e.message}`);
+    updateStatus("error", { err: e.message });
     updating = false;
     return;
   }
+  // 让 restart 这一帧先发出去再退出
+  await new Promise((r) => setTimeout(r, 300));
   agent?.close();
   if (!process.env.INVOCATION_ID && process.env.AIOA_SUPERVISED !== "1") {
     const log = openSync(join(HERE, "probe.log"), "a");
@@ -395,25 +451,21 @@ function tick() {
   if (upTicks.length > HISTORY_POINTS) upTicks.shift();
 }
 
-// 新版探针新增的文件: 旧探针远程更新只下载已有的文件名, 缺的在这里补齐, 否则 probe-term.mjs 引用不到 (#126)
-const NEED_FILES = ["probe-term-ring.mjs", "probe-fs.mjs"];
-async function ensureFiles() {
-  for (const f of NEED_FILES) {
-    if (existsSync(join(HERE, f))) continue;
-    try {
-      const res = await fetch(new URL(`/${f}`, server), { headers: { "User-Agent": AGENT_UA } });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      writeFileSync(join(HERE, f), Buffer.from(await res.arrayBuffer()));
-      console.log(`已补齐探针文件 ${f}`);
-    } catch (e) {
-      console.error(`补齐探针文件失败 ${f}: ${e.message}`);
-    }
+// 可选模块 (终端, Agent) 加载失败不能拖垮探针: 指标和在线照常, 只是没有这项功能
+async function optional(name, load) {
+  try {
+    return await load();
+  } catch (e) {
+    console.error(`${name} 加载失败, 探针照常运行: ${e.message}`);
+    return null;
   }
 }
-if (SHELL_ON || AGENT_ON) await ensureFiles();
-const term = SHELL_ON ? (await import("./probe-term.mjs")).createTerminals(send) : null;
-if (SHELL_ON) console.log("终端已开启 (AIOA_SHELL=1)");
-const agent = AGENT_ON ? await (await import("./probe-agent.mjs")).createAgent({ send, subject }) : null;
+
+// 开机补齐缺的模块 (旧版远程更新只下载已有的文件名)
+if (SHELL_ON || AGENT_ON) await optional("补齐探针文件", async () => (await loadUpdater()).heal(updaterOpts()));
+const term = SHELL_ON ? await optional("终端", async () => (await import("./probe-term.mjs")).createTerminals(send)) : null;
+if (term) console.log("终端已开启 (AIOA_SHELL=1)");
+const agent = AGENT_ON ? await optional("Agent GUI", async () => (await import("./probe-agent.mjs")).createAgent({ send, subject })) : null;
 // Agent 子进程是独立进程组, 探针退出时一并结束
 if (agent) for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => (agent.close(), process.exit(0)));
 remember(sample());

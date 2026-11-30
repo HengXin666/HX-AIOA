@@ -34,3 +34,18 @@
 - 390 宽度的截图用的是 DOM 渲染器 (`--disable-webgl`): 无头 Chromium 在手机模拟 (is_mobile + DPR 2) 下 swiftshader 的 WebGL 画布是空的, 同样 DPR 2 的电脑宽度与 DPR 1 的窄屏都正常, 判断是无头软件渲染的问题, 真机需要看一眼。
 - 浏览器 `context.set_offline` 断不掉已有 WebSocket, 所以断线截图改用杀 Hub 进程。
 - 文件夹拖拽上传与 tar.gz 下载只有 e2e 的单文件上传下载覆盖, 页面上的拖拽没有自动化 (Playwright 不能合成带目录的 DataTransfer)。
+
+## 追加: 探针一键更新与更新保护 (2026-12-01)
+
+起因: 主人在主机页点了更新, 开了 Agent 的探针全部起不来。日志: `Cannot find module probe-agent-acp2.mjs imported from probe-agent-runtime.mjs`, systemd 每 5 秒拉起一次又崩 (到 43 次)。旧的远程更新只按本机已有的文件名下载, 新版新增的模块没下, 而且是先换文件再退出, 新版起不来没有回退。本机 loli 已手工补上缺的文件, 恢复在线。
+
+改法见 `docs/features/terminal.md` 的 "远程更新": 下载到 `.update/` → 同一个 node 自检 → 通过才备份到 `.prev/` 再换 → 开机保护连续 3 次起不来换回旧版; 开机按 `install.sh` 清单补齐缺的模块; 终端 / Agent 模块加载失败不拖垮探针。`PROBE_VERSION` 升到 4。
+
+命令 (合入 origin/main 之后):
+
+- `npm run typecheck`, `BASE=origin/main npm run check:plugins`, `npm run build -w client/web`, env 总表: 全过。
+- `npm test -w server`: 491 通过, 0 失败 (新增 `probe-update.test.ts` 4 项: 自检失败不动文件, 通过才换上, 开机补齐, 开机保护回退)。
+- `tools/e2e-probe-update.mjs` (wrangler dev --local + 守护循环跑的旧版探针): 9 项通过 (下载进度, 自检后重启, 新版 pv 回来, 没有报错, 旧版在 .prev, 稳定后清标记)。
+- `tools/e2e-term.mjs`: 29 项通过。
+
+截图 (两台旧版探针 nas-01 / build-02, 1440 暗): [整页提示 + 全部更新](shots/u1-stale-banner-1440d.png), [更新中整体进度与每台阶段](shots/u2-updating-1440d.png), [完成](shots/u3-done-1440d.png)。更新中的主机重启那几秒仍按在线显示, 卡片不跳到离线区。
