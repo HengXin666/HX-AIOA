@@ -4,6 +4,9 @@ import { API_V1 } from "./constants";
 export const PATH_PLUGIN_ALLOW_LIST = `${API_V1}/plugin-allow`;
 export const PATH_PLUGIN_ALLOW = `${API_V1}/plugin-allow/{id}`;
 export const PATH_PLUGIN_ENABLED = `${API_V1}/plugins/{id}/enabled`;
+// 新账号/成员默认启用 (只有主人): PUT 打开并立即给还没表过态的成员启用, DELETE 关掉 (已启用的不动)
+export const PATH_PLUGIN_DEFAULT_ON = `${API_V1}/plugin-allow/{id}/default-on`;
+export type PluginDefaultOnSet = { defaultOn: boolean; applied: number };
 export const PATH_PLUGIN_CHOICE = `${API_V1}/plugin-choice/{point}`;
 // 本账号在某扩展点上实际生效的贡献 (single 已裁决, pipeline 已排序), 客户端按它渲染命令, 组件, 主题
 export const PATH_PLUGIN_CONTRIB = `${API_V1}/plugin-contrib/{point}`;
@@ -27,8 +30,9 @@ export const PDATA_ID_RE = /^[\w.:-]{1,64}$/;
 // 白名单里的一项: 每个插件只放一个版本; defaults 为它被指定为默认提供者的扩展点或服务
 // dev: 开发模式下管理员 by 自己装的本地插件, 只有他看得到, 只能他启用
 // source: 放行时的市场源 id, 没有就是官方源 (旧数据)
-export type PluginAllow = { id: string; version: string; name: string; by: string; at: number; defaults?: string[]; risky?: string[]; dev?: true; source?: string; private?: true; auto?: true };
+export type PluginAllow = { id: string; version: string; name: string; by: string; at: number; defaults?: string[]; risky?: string[]; dev?: true; source?: string; private?: true; auto?: true; defaultOn?: true };
 // auto: 这个版本是始终信任自动放行的 (#202)
+// defaultOn: 主人设了 "新账号/成员默认启用", 从没自己启用或停用过它的成员账号自动启用; 换版本时保留, 撤销放行时清掉
 // private: 来自主人的私有源 (只在这次部署里有, 不公开); 只有主人能放行与撤销, 放行后与官方插件一样每个账号自己启用, 数据归自己 (#200)
 // PUT /plugin-allow/{id} 的请求体: 不写 version 就放行市场当前版本; 第三方插件必须带详情给的 digest
 export type PluginAllowInput = { version?: string; defaults?: string[]; digest?: string };

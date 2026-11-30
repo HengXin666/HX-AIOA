@@ -17,6 +17,8 @@ export class AllowStore {
     sql.exec("CREATE TABLE IF NOT EXISTS plugin_enable (uid TEXT NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (uid, id))");
     sql.exec("CREATE TABLE IF NOT EXISTS plugin_choice (uid TEXT NOT NULL, point TEXT NOT NULL, plugin TEXT NOT NULL, PRIMARY KEY (uid, point))");
     sql.exec(PLUGIN_FLAG_DDL);
+    // 账号自己表过态 (启用或停用) 的插件: 默认启用只给没表过态的账号补上, 不在启动时读
+    sql.exec("CREATE TABLE IF NOT EXISTS plugin_pick (uid TEXT NOT NULL, id TEXT NOT NULL, PRIMARY KEY (uid, id))");
   }
 
   /** 升级迁移是否做过; 白名单后来被清空也不再重做。 */
@@ -62,6 +64,17 @@ export class AllowStore {
     this.sql.exec("DELETE FROM plugin_allow WHERE id = ?", id);
     this.sql.exec("DELETE FROM plugin_enable WHERE id = ?", id);
     this.sql.exec("DELETE FROM plugin_choice WHERE plugin = ?", id);
+    this.sql.exec("DELETE FROM plugin_pick WHERE id = ?", id);
+  }
+
+  /** 账号自己点了启用或停用: 记下表过态, 之后默认启用不再替它开。 */
+  pick(uid: string, id: string): void {
+    this.sql.exec("INSERT OR IGNORE INTO plugin_pick (uid, id) VALUES (?, ?)", uid, id);
+  }
+
+  /** 对这个插件表过态的账号。 */
+  pickedOf(id: string): Set<string> {
+    return new Set(this.sql.exec<{ uid: string }>("SELECT uid FROM plugin_pick WHERE id = ?", id).toArray().map((r) => r.uid));
   }
 
   setEnabled(uid: string, id: string, on: boolean, now = Date.now()): void {
@@ -76,6 +89,7 @@ export class AllowStore {
   dropAccount(uid: string): void {
     this.sql.exec("DELETE FROM plugin_enable WHERE uid = ?", uid);
     this.sql.exec("DELETE FROM plugin_choice WHERE uid = ?", uid);
+    this.sql.exec("DELETE FROM plugin_pick WHERE uid = ?", uid);
   }
 
   setChoice(uid: string, point: string, plugin: string | null): void {

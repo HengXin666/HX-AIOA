@@ -9,7 +9,7 @@ import { attachPlugins } from "./plugins/sdk/attach";
 import { attClient, clientOfAtt } from "./plugins/client";
 import { spacesOf } from "./plugins/widgets";
 import { TranslateStore } from "./translate/store";
-import { forgetAccount, pluginParts, retireDev } from "./plugins/seed";
+import { applyDefaultOn, forgetAccount, pluginParts, retireDev } from "./plugins/seed";
 import { runTimer } from "./timer-jobs";
 import { DurableObject } from "cloudflare:workers";
 import {
@@ -186,14 +186,11 @@ export class Hub extends DurableObject<Env> {
     if (!this.accounts) {
       this.accounts = new Accounts(this.meter.store.sql, this.env, (u, ids) => this.kickUser(u, ids));
       this.accounts.joinRoom = (uid, code) => joinRoom(this.core, uid, code);
-      this.accounts.onDelete = (uid) => {
-        this.core.rooms.forget(uid);
-        this.core.chats.reads.forget(uid);
-        this.core.webpush.store.forget(uid);
-      };
+      this.accounts.onDelete = (uid) => (this.core.rooms.forget(uid), this.core.chats.reads.forget(uid), this.core.webpush.store.forget(uid));
       this.accounts.onProfile = (uid) => profileChanged(this.core, uid);
       this.accounts.onRetire = (uid) => retireDev(this.core, uid);
       this.accounts.onForget = (uid) => forgetAccount(this.core, uid);
+      this.accounts.onCreate = (uid) => applyDefaultOn(this.core, [uid]);
     }
     return this.accounts;
   }

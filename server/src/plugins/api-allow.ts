@@ -23,6 +23,7 @@ import { ApiFail, fail, json, readJson, pathParam } from "../http";
 import { COMMAND_ROUTES } from "./api-command";
 import { AllowFail, applyAllow } from "./allow-apply";
 import { TRUST_ROUTES } from "./api-trust";
+import { DEFAULT_ON_ROUTES } from "./default-on";
 import { acct, effective, pluginParam } from "./allow-common";
 import { SETTINGS_ROUTES } from "./api-settings";
 import { purgeL2a } from "./l2a";
@@ -102,6 +103,7 @@ async function enable(c: ReqCtx): Promise<Response> {
   if (!c.core.kernel.usable(uid, id)) return fail(403, `插件 ${id} 还没被管理员放行`, CODE_NOT_ALLOWED);
   const unmet = c.core.l2a.unmet(uid, id);
   if (unmet.length) return fail(409, `${id} 依赖的服务还没有启用的提供者: ${unmet.join(", ")}, 请先启用提供它们的插件`, CODE_NEEDS_DEPS);
+  c.core.kernel.markPicked(uid, id);
   if (c.core.kernel.setEnabled(uid, id, true)) pushPlugin(c.core, id, "enabled", { uid, version: c.core.kernel.get(id)!.meta.version });
   return json(view(c, uid));
 }
@@ -112,6 +114,7 @@ async function disable(c: ReqCtx): Promise<Response> {
   const id = pluginParam(c);
   const deps = c.url.searchParams.get(QUERY_FORCE) === "1" ? [] : c.core.l2a.dependents(uid, id);
   if (deps.length) return fail(409, `${deps.join(", ")} 依赖 ${id} 提供的服务, 请先停用它们 (或带 ?force=1 强制停用)`, CODE_NEEDS_DEPS);
+  c.core.kernel.markPicked(uid, id);
   const changed = c.core.kernel.setEnabled(uid, id, false);
   if (uid === c.core.users.ownerId()) await teardown(c.core, id);
   const purged = c.url.searchParams.get(QUERY_PURGE) === "1" ? c.core.pdata.purge(uid, id) + c.core.psettings.purge(uid, id) + (await purgeL2a(c.core, uid, id)) : 0;
@@ -148,5 +151,6 @@ export const ALLOW_ROUTES: Route[] = [
   ...SETTINGS_ROUTES,
   ...COMMAND_ROUTES,
   ...TRUST_ROUTES,
+  ...DEFAULT_ON_ROUTES,
 ];
 

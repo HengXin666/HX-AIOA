@@ -168,6 +168,8 @@ export class PluginKernel {
     this.load();
     const risky = (row.manifest.permissions ?? []).filter(isRisky);
     const meta: PluginAllow = { ...row.meta, ...(risky.length ? { risky } : {}) };
+    // 换版本时 "新账号/成员默认启用" 跟着走; 关它只走 setDefaultOn
+    if (this.allow.get(meta.id)?.meta.defaultOn) meta.defaultOn = true;
     const next = { ...row, meta };
     for (const d of meta.defaults ?? []) {
       for (const other of this.allow.values()) {
@@ -248,6 +250,36 @@ export class PluginKernel {
       for (const [p, v] of m) if (v === id) m.delete(p);
     }
     return true;
+  }
+
+  /** 主人开关 "新账号/成员默认启用": 只改白名单里的标记, 注册不动。返回是否有这个插件。 */
+  setDefaultOn(id: string, on: boolean): boolean {
+    this.load();
+    const row = this.allow.get(id);
+    if (!row || row.meta.dev) return false;
+    const { defaultOn: _d, ...rest } = row.meta;
+    const next: AllowRow = { ...row, meta: { ...rest, ...(on ? { defaultOn: true as const } : {}) } };
+    this.store.putAllow(next);
+    this.allow.set(id, next);
+    return true;
+  }
+
+  /** 账号自己点了启用或停用 (表过态)。 */
+  markPicked(uid: string, id: string): void {
+    this.store.pick(uid, id);
+  }
+
+  /** 默认启用要补上的 (账号, 插件): 开着默认启用, 账号能用, 还没启用, 也没表过态; only 给了就只看这一个插件。 */
+  defaultTargets(uids: string[], only?: string): { uid: string; id: string }[] {
+    this.load();
+    const out: { uid: string; id: string }[] = [];
+    for (const row of this.allow.values()) {
+      const id = row.meta.id;
+      if (!row.meta.defaultOn || row.meta.dev || (only && id !== only)) continue;
+      const picked = this.store.pickedOf(id);
+      for (const uid of uids) if (!picked.has(uid) && !this.isEnabled(uid, id) && this.usable(uid, id)) out.push({ uid, id });
+    }
+    return out;
   }
 
   choicesFor(uid: string): Record<string, string> {

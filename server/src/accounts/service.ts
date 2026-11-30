@@ -23,6 +23,8 @@ export class Accounts {
   onRetire?: (uid: string) => Promise<void>;
   // 删号 (#200): 清掉它在每个插件下的数据与它自己的通知群
   onForget?: (uid: string) => Promise<unknown>;
+  // 新账号注册成功: 给它补上主人设了默认启用的插件
+  onCreate?: (uid: string) => unknown;
 
   constructor(
     sql: SqlStorage,

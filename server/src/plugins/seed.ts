@@ -52,3 +52,6 @@ export { newRemind } from "./todo-notice";
 // Hub 账号回调用: 管理员降级, 停用或删号时撤掉他的开发插件
 export { retireDev } from "./api-dev";
 export { forgetAccount } from "./forget";
+
+// Hub 账号回调用: 新账号注册时补上默认启用的插件
+export { applyDefaultOn } from "./default-on";

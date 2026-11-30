@@ -63,6 +63,15 @@ export async function login(a: Accounts, b: Body): Promise<Response> {
   return json(await a.issue(row.user, device(b)));
 }
 
+// 建号后的钩子失败不影响注册
+function created(a: Accounts, uid: string): void {
+  try {
+    a.onCreate?.(uid);
+  } catch (e) {
+    console.error("新账号默认启用插件失败:", e);
+  }
+}
+
 // 群邀请链接: 注册成普通成员并直接进群, 不需要审批; 邀请码先校验, 建号成功后才记一次使用
 async function joinByRoom(a: Accounts, b: Body, code: string): Promise<Response> {
   const { name, password } = checkCredentials(b);
@@ -76,6 +85,7 @@ async function joinByRoom(a: Accounts, b: Body, code: string): Promise<Response>
     throw e;
   }
   a.dir.audit(user.id, "join", user.id, "room");
+  created(a, user.id);
   return json(await a.issue(user, device(b)));
 }
 
@@ -100,6 +110,7 @@ export async function join(a: Accounts, b: Body): Promise<Response> {
     if (g && !g.members.includes(user.id)) a.dir.saveGroup({ ...g, members: [...g.members, user.id] });
   }
   a.dir.audit(user.id, "join", user.id, invite.id);
+  created(a, user.id);
   if (status === "pending") return json({ pending: true, user } satisfies JoinResult);
   return json(await a.issue(user, device(b)));
 }
