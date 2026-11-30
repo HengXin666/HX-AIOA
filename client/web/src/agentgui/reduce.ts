@@ -2,6 +2,7 @@ import { EFFORT_LABEL } from "@hx/ui/agent";
 import { CKPT_NOTE, noteText } from "./ckpt";
 import { CAT_MODE, CAT_MODEL, CAT_THOUGHT, HANDOFF, isHandoffBlock, modeZh, STEER_METHOD } from "./constants";
 import { HX_INTERRUPTED, isProviderError, isReject, PERM_VERDICT, REASON_PROBE_RESTART, REASON_RESUME_FAILED, STOP_CANCELLED, STOP_ERROR, STOP_INTERRUPTED, TOOL_DONE, TOOL_FAILED, TOOL_INTERRUPTED, TOOL_OPEN, TXT_PERM_CANCELLED, TXT_PROBE_RESTART, TXT_RESUME_FAILED, TXT_TURN_INTERRUPTED, UNFINISHED_STOP } from "./timeline-const";
+import { termMeta, type TermMeta } from "./term-meta";
 import type { ConfigOption, ConfigValue, ContentBlock, JsonRpc, LogItem, ModeState, ModelState, PlanEntry, SlashCommand, ToolContent, ToolLocation, Usage } from "./types";
 
 export { diffStat, lineDiff, mergeTools, parseUnified, segments, type DiffLine, type DiffStat, type FileDiff, type Segment, type ToolRow } from "./reduce-diff";
@@ -23,6 +24,8 @@ export type Tool = {
   parent?: string;
   // 用户在审批里拒绝了它 (显示 "已拒绝", 不是失败)
   denied?: boolean;
+  // Agent 自己跑的命令的输出与退出码 (codex-acp 的 _meta.terminal_output_delta / terminal_exit)
+  term?: TermMeta;
 };
 export type Item =
   | { t: "msg"; key: string; text: string; mid?: string }
@@ -300,6 +303,8 @@ export class Reducer {
     if (Array.isArray(u.locations)) next.locations = u.locations as ToolLocation[];
     if ("rawInput" in u) next.rawInput = u.rawInput;
     if ("rawOutput" in u) next.rawOutput = u.rawOutput;
+    const tm = termMeta(next.term, u._meta);
+    if (tm) next.term = tm;
     const cc = obj(obj(u._meta).claudeCode);
     if (typeof cc.toolName === "string") next.name = cc.toolName;
     if (typeof cc.parentToolUseId === "string") next.parent = cc.parentToolUseId;
@@ -403,7 +408,8 @@ export class Reducer {
     // 不带 id 的补包只结束还在跑的一轮
     if (key === undefined && !turn.running && !m.error) return;
     const u = obj(r.usage);
-    const usage: TurnUsage | undefined = r.usage
+    // 停止时有的 Agent 回全 0 的 usage: 当没有, 脚注不写 "0 tokens"
+    const usage: TurnUsage | undefined = hasTokens(u)
       ? { input: num(u.inputTokens), output: num(u.outputTokens), cacheRead: num(u.cachedReadTokens), cacheWrite: num(u.cachedWriteTokens), total: num(u.totalTokens) }
       : undefined;
     const reason = str(r.stopReason);
@@ -442,4 +448,6 @@ export class Reducer {
 }
 
 const num = (v: unknown): number | undefined => (typeof v === "number" ? v : undefined);
+const USAGE_KEYS = ["inputTokens", "outputTokens", "cachedReadTokens", "cachedWriteTokens", "totalTokens"];
+const hasTokens = (u: Record<string, unknown>): boolean => USAGE_KEYS.some((k) => (num(u[k]) ?? 0) > 0);
 

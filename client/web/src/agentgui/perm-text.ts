@@ -7,6 +7,13 @@ export const TXT_PLAN_REFINE = "继续修改";
 
 // 按顺序匹配, 第一条命中的生效; $1 是英文里带的对象 (命令名, 路径, 主机)
 const OPTION_ZH: [RegExp, string][] = [
+  // codex-acp: "Yes, proceed" / "Yes, and don't ask again for commands that start with `touch x`" / "No, and tell Codex what to do differently"
+  [/^yes,? proceed$/i, "允许一次"],
+  [/^yes,? and don't ask again for commands that start with `?(.+?)`?$/i, '允许, 以 "$1" 开头的命令以后不再问'],
+  [/^yes,? and don't ask again for this command$/i, "允许, 这条命令以后不再问"],
+  [/^yes,? and don't ask again(?: for this session)?$/i, "允许, 本会话内不再问"],
+  [/^yes,? for (?:this|the) session$/i, "本会话内总是允许"],
+  [/^no,? and tell .+? what to do differently$/i, "拒绝并说明"],
   [/^yes,? clear context.*?and use auto mode$/i, "清空上下文后实施, 用自动模式"],
   [/^yes,? clear context.*?and bypass permissions$/i, "清空上下文后实施, 跳过权限"],
   [/^yes,? clear context.*?and auto-accept edits$/i, "清空上下文后实施, 自动接受改动"],

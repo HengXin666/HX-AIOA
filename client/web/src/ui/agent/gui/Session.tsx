@@ -17,7 +17,8 @@ import { QueuedList } from "./Queued";
 import { canSteer, steerInto, textOf, useQueue } from "../../../agentgui/queue";
 import { agentTreeOf, toMessages, withLive } from "../../../agentgui/toAgent";
 import { TXT_STOPPING } from "../../../agentgui/timeline-const";
-import { settle, turnError, turnRunning } from "../../../agentgui/turn";
+import { resetText, settle, turnError, turnRunning } from "../../../agentgui/turn";
+import { remarkSoftBreaks } from "../../../agentgui/softbreaks";
 import type { Card, ContentBlock } from "../../../agentgui/types";
 import { BP_MID } from "../../../core/constants";
 import { WorkPermCard } from "./Approve";
@@ -34,6 +35,8 @@ import { FindBar } from "./Find";
 import { Timeline, VIEWS } from "./Timeline";
 
 type Tab = "chat" | "trajectory" | "context";
+// 正文 markdown: 单个换行照写的显示 (t3code 同)
+const MD = { remarkPlugins: [remarkSoftBreaks] };
 const TABS: { value: Tab; label: string; icon: ReactNode }[] = [
   { value: "chat", label: "对话", icon: <MessagesSquare className="size-3.5" /> },
   { value: "trajectory", label: "轨迹", icon: <Rows3 className="size-3.5" /> },
@@ -241,6 +244,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
                 <AlertDescription className="break-words">
                   {failed.msg}
                   {failed.code && <span className="ml-1 font-mono text-xs opacity-70">({failed.code})</span>}
+                  {failed.resetAt && <span className="mt-1 block text-xs font-medium" data-testid="usage-reset">{resetText(failed.resetAt)}</span>}
                 </AlertDescription>
                 <AlertAction>
                   <Button size="sm" variant="outline" onClick={retry} disabled={!ready || !turns.some((t) => t.user?.length)}>
@@ -265,7 +269,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
   );
 
   return (
-    <AgentProvider toolViews={VIEWS} actions={actions} cwd={info?.cwd} messages={messages} agents={agents.order.length ? agents : undefined} openAgentId={openAgent} onOpenAgent={setOpenAgent} display={prefs.display} mode={prefs.toolMode}>
+    <AgentProvider toolViews={VIEWS} actions={actions} cwd={info?.cwd} markdown={MD} messages={messages} agents={agents.order.length ? agents : undefined} openAgentId={openAgent} onOpenAgent={setOpenAgent} display={prefs.display} mode={prefs.toolMode}>
       <div className="flex min-h-0 min-w-0 flex-1">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <TopSlot>

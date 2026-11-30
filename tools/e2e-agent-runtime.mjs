@@ -211,6 +211,37 @@ async function rejectWithText(A, agent, home, sid) {
   check("队列发完", agent._ctx.sessions.get(sid).q.items.length === 0);
 }
 
+// R13: 附件按 promptCapabilities 适配 (t3code: 不收图片的 Agent 给保存路径), codex-acp 式的命令输出, 和当前一样的配置不转给 Agent
+const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex").toString("base64");
+const CODEX_CALL = "call-codex-1";
+const CODEX_OUT = "第一行\n第二行\n";
+const SET_CONFIG = "session/set_config_option";
+async function acp(A, home, sid) {
+  let a0 = A.mark();
+  A.send({ t: ACP_OUT, sid, m: { jsonrpc: RPC, id: 30, method: PROMPT, params: { prompt: [...text("看图"), { type: "image", mimeType: "image/png", data: PNG, name: "截图.png" }] } } });
+  await A.reply(30, a0);
+  const said = logOf(home, sid).filter((e) => e.m.params?.update?.sessionUpdate === "agent_message_chunk").at(-1)?.m.params.update.content.text ?? "";
+  const file = /is saved at: (.+?)\]/.exec(said)?.[1];
+  check("不收图片的 Agent: 图存成文件, 换成带路径的文字", said.startsWith('text:看图|text:[Attached image "截图.png"') && Boolean(file) && fs.readFileSync(file).toString("base64") === PNG, said);
+  check("附件存在探针目录下, 不进会话目录", Boolean(file) && file.startsWith(path.join(home, "attachments", sid)));
+  check("日志里的用户消息仍是图片 (网页照样显示)", logOf(home, sid).some((e) => e.dir === "out" && e.m.method === PROMPT && e.m.params.prompt.some((b) => b.type === "image" && b.data === PNG)));
+
+  a0 = A.mark();
+  A.prompt(sid, 31, "Codex 终端");
+  await A.reply(31, a0);
+  const r = await A.hx("tool/output", { sid, toolCallId: CODEX_CALL });
+  check("codex-acp 自己跑的命令: tool/output 给全量输出与退出码", r.content?.[0]?.output === CODEX_OUT && r.content[0].exitStatus?.exitCode === 0, JSON.stringify(r.content));
+
+  const n0 = logOf(home, sid).length;
+  a0 = A.mark();
+  A.send({ t: ACP_OUT, sid, m: { jsonrpc: RPC, id: 32, method: SET_CONFIG, params: { configId: "model", value: "mock-1" } } });
+  const same = await A.reply(32, a0);
+  check("设成当前值: 直接回当前配置, 不转给 Agent 也不记日志", same.m.result?.configOptions?.[0]?.currentValue === "mock-1" && logOf(home, sid).length === n0, String(logOf(home, sid).length - n0));
+  A.send({ t: ACP_OUT, sid, m: { jsonrpc: RPC, id: 33, method: SET_CONFIG, params: { configId: "model", value: "mock-2" } } });
+  const diff = await A.reply(33, a0);
+  check("设成别的值照常转给 Agent", diff.m.result?.configOptions?.[0]?.currentValue === "mock-2" && logOf(home, sid).some((e) => e.m.method === SET_CONFIG));
+}
+
 // 额度用完: 从错误文本解析恢复时间, 放进 info.errInfo
 async function limit(A, sid) {
   const now = Date.parse("2026-11-30T12:00:00Z");
@@ -350,6 +381,11 @@ async function restart(home, dev, sid) {
   check("重启后补 cancelled 回包, 在中断标记之后", ir > ii && items[ir]?.m.result?.stopReason === STOP_CANCELLED, `${ii} ${ir}`);
   const st = A.frames.find((f) => f.t === "ready").sessions.find((x) => x.id === sid);
   check("重启后会话是关闭状态", st?.state === "closed", st?.state);
+  check("用量只存不广播 (info 里没有 usage)", st && !("usage" in st));
+  const sf = await A.wait((f) => f.t === "stats" && f.sid === sid);
+  check("重启后底栏不清零: 上下文接上, 费用跨进程累计 (两个进程各 0.045)", sf.ctx?.[0] === 53000 && sf.cost >= 0.089, JSON.stringify(sf));
+  const out = await A.hx("tool/output", { sid, toolCallId: CODEX_CALL });
+  check("重启后 codex 命令的全量输出从日志重拼", out.content?.[0]?.output === CODEX_OUT, JSON.stringify(out.content));
   await A.close();
   agent.close();
 
@@ -375,6 +411,7 @@ async function main() {
   await serial(A, agent, home, sid);
   await cancel(A, agent, sid);
   await rejectWithText(A, agent, home, sid);
+  await acp(A, home, sid);
   await limit(A, sid);
   await caps(A, cwd);
   await switchSlow(A, agent, home, cwd);

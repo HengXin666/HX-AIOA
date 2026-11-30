@@ -1,6 +1,7 @@
 import { Button } from "@hx/ui/ui/button";
 import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
+import { Switch } from "@hx/ui/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
 import { Textarea } from "@hx/ui/ui/textarea";
 import { AG_INSTANCE_KINDS } from "@hx-aioa/protocol";
@@ -19,6 +20,11 @@ const PRESETS: Omit<Instance, "id">[] = [
   { name: "OMP", kind: "omp", cmd: "omp", args: ["acp"] },
 ];
 const blank = (): Instance => ({ id: "", name: "", kind: "custom", cmd: "", args: [] });
+// 实例的能力开关 (没写 = 开): 探针按它声明 fs / terminal, 关掉的请求也不接
+const CAPS: { key: "fs" | "terminal"; label: string }[] = [
+  { key: "fs", label: "读写文件 (fs)" },
+  { key: "terminal", label: "终端 (terminal)" },
+];
 
 export function Instances({ host, list }: { host: string; list: Instance[] }) {
   const c = conn(host);
@@ -118,6 +124,19 @@ function InstanceForm({ init, onSave, onCancel }: { init: Instance; onSave: (i: 
       </Field>
       <Field label="环境变量 (每行 KEY=值)" className="col-span-2">
         <Textarea className="font-mono" rows={3} value={env} onChange={(e) => setEnv(e.target.value)} />
+      </Field>
+      <Field label="交给 Agent 的能力 (ACP clientCapabilities)" className="col-span-2">
+        <div className="flex flex-col gap-1.5">
+          <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-foreground">
+            {CAPS.map((c) => (
+              <label key={c.key} className="flex items-center gap-2">
+                <Switch aria-label={c.label} checked={it[c.key] !== false} onCheckedChange={(v) => set({ [c.key]: v ? undefined : false })} />
+                {c.label}
+              </label>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">关掉的不再声明给 Agent, 它改用自己的工具读写文件 / 跑命令; 新建或恢复会话时生效</p>
+        </div>
       </Field>
       <div className="col-span-2 flex justify-end gap-2">
         <Button variant="ghost" onClick={onCancel}>
