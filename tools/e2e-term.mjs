@@ -1,4 +1,5 @@
 // 终端端到端: 添加主机 (带终端) → 探针连上 → 密码换票据 → 开会话执行命令 → 关闭; 再验证没权限的 key 不能开
+// 断线接回 (#126): 客户端断开期间的输出, 新连接凭恢复凭证接回后补发, 不丢不重; fs_* 列目录, 上传, 下载
 // 用法: AIOA_SERVER=http://127.0.0.1:8799 AIOA_SETUP_CODE=<SETUP_CODE> node tools/e2e-term.mjs
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -41,10 +42,10 @@ function probe(subject, key, shell) {
 }
 
 // 一条客户端长连接, 收到的帧排队, waitFor 按条件取
-function client(token) {
+function client(token, device = "e2e-term") {
   const url = new URL("/ws", SERVER.replace(/^http/, "ws"));
   url.searchParams.set("token", token);
-  url.searchParams.set("device", "e2e-term");
+  url.searchParams.set("device", device);
   const ws = new WebSocket(url);
   const frames = [];
   const waiters = [];
@@ -118,10 +119,71 @@ check("退出 shell 后会话关闭", (await c.waitFor((f) => f.t === "term_clos
 c.send({ t: "term", sid: "s2", d: "eA==" });
 check("关闭后不能再写", (await c.waitFor((f) => f.t === "term_close" && f.sid === "s2" && f.reason === "会话不存在")) !== null);
 
+// 断线接回: 第一条连接收到一部分输出后断开, 断开期间 shell 继续输出, 第二条连接凭证接回补发
+r = await call(POST, `${V1}/shell/ticket`, access, { subject: "e2e-shell", password: PASS });
+c.send({ t: "term_open", sid: "s3", subject: "e2e-shell", ticket: r.body.ticket, cols: 80, rows: 24 });
+const ready3 = await c.waitFor((f) => f.t === "term_ready" && f.sid === "s3");
+check("新会话下发恢复凭证", typeof ready3?.resume === "string" && ready3.from === 0);
+const recv = (cl, sid) => cl.frames.filter((f) => f.t === "term" && f.sid === sid);
+c.send({ t: "term", sid: "s3", d: Buffer.from("echo mark-$((7*6))\n").toString("base64") });
+await c.waitFor(() => recv(c, "s3").some((f) => Buffer.from(f.d, "base64").toString().includes("mark-42")));
+const got1 = recv(c, "s3");
+const seq1 = got1.reduce((n, f) => Math.max(n, f.seq + Buffer.from(f.d, "base64").length), 0);
+check("输出帧带连续的 seq", got1.every((f, i) => i === 0 || f.seq === got1[i - 1].seq + Buffer.from(got1[i - 1].d, "base64").length));
+c.send({ t: "term", sid: "s3", d: Buffer.from("sleep 1; for i in 1 2 3; do echo gap-$((i*100)); done\n").toString("base64") });
+await new Promise((res) => setTimeout(res, 200));
+c.ws.close();
+await new Promise((res) => setTimeout(res, 2500));
+const c2 = client(access, "e2e-term-2");
+await c2.open;
+c2.send({ t: "term_attach", sid: "s3", subject: "e2e-shell", resume: "wrong", from: seq1 });
+check("错误凭证不能接回", (await c2.waitFor((f) => f.t === "term_close" && f.sid === "s3")) !== null);
+// 错误凭证只拒这一次, 会话还在: 用对的凭证接回 (Hub 侧已清掉这个连接的登记, 再发一次 attach)
+c2.frames.length = 0;
+c2.send({ t: "term_attach", sid: "s3", subject: "e2e-shell", resume: ready3.resume, from: seq1 });
+const back = await c2.waitFor((f) => f.t === "term_ready" && f.sid === "s3");
+check("凭证接回成功并换新凭证", back !== null && back.from === seq1 && back.resume && back.resume !== ready3.resume, JSON.stringify(back));
+await c2.waitFor(() => recv(c2, "s3").map((f) => Buffer.from(f.d, "base64").toString()).join("").includes("gap-300"));
+const got2 = recv(c2, "s3");
+const all = [...got1, ...got2].map((f) => Buffer.from(f.d, "base64").toString()).join("");
+check("接回补发从断开处开始", got2[0]?.seq === seq1, `${got2[0]?.seq} vs ${seq1}`);
+check("断开期间的输出不丢不重", ["gap-100", "gap-200", "gap-300", "mark-42"].every((m) => all.split(m).length === 2), all.slice(-300));
+c2.send({ t: "term_ack", sid: "s3", seq: seq1 + got2.reduce((n, f) => n + Buffer.from(f.d, "base64").length, 0) });
+
+// 文件: 列 home, 上传两块, 下载回来比对
+c2.send({ t: "fs_list", sid: "s3", id: "l1", path: "~" });
+const list = await c2.waitFor((f) => f.t === "fs_res" && f.id === "l1");
+check("fs_list 列出 home", Array.isArray(list?.entries) && typeof list.path === "string", JSON.stringify(list).slice(0, 200));
+const body = Buffer.from("第一块-".repeat(5000) + "end");
+const dest = `/tmp/hx-e2e-term-${Date.now()}.txt`;
+c2.send({ t: "fs_write", sid: "s3", id: "u1", path: dest, size: body.length, fresh: true });
+check("fs_write 打开", (await c2.waitFor((f) => f.t === "fs_res" && f.id === "u1"))?.off === 0);
+for (let off = 0; off < body.length; off += 32768) c2.send({ t: "fs_data", sid: "s3", id: "u1", off, d: body.subarray(off, off + 32768).toString("base64") });
+await c2.waitFor((f) => f.t === "fs_ack" && f.id === "u1" && f.off === body.length);
+c2.send({ t: "fs_done", sid: "s3", id: "u1" });
+check("上传完成", (await c2.waitFor((f) => f.t === "fs_res" && f.id === "u1" && f.size === body.length)) !== null);
+c2.send({ t: "fs_read", sid: "s3", id: "d1", path: dest });
+await c2.waitFor((f) => f.t === "fs_res" && f.id === "d1");
+const parts = [];
+const offDone = c2.waitFor((f) => f.t === "fs_done" && f.id === "d1");
+for (;;) {
+  const fresh = c2.frames.filter((f) => f.t === "fs_data" && f.id === "d1" && !parts.some((p) => p.off === f.off));
+  for (const f of fresh) parts.push({ off: f.off, b: Buffer.from(f.d, "base64") });
+  const have = parts.reduce((n, p) => n + p.b.length, 0);
+  if (fresh.length) c2.send({ t: "fs_ack", sid: "s3", id: "d1", off: have });
+  if (have >= body.length) break;
+  await new Promise((res) => setTimeout(res, 50));
+}
+await offDone;
+check("下载内容一致", Buffer.concat(parts.sort((a, b) => a.off - b.off).map((p) => p.b)).equals(body));
+c2.send({ t: "fs_rm", sid: "s3", id: "r1", path: dest });
+check("删除文件", !(await c2.waitFor((f) => f.t === "fs_res" && f.id === "r1"))?.err);
+c2.send({ t: "term_close", sid: "s3" });
+c2.ws.close();
+
 r = await call("GET", `${V1}/cf/usage`, access);
 check("CF 额度未配置时返回 configured=false", r.status === 200 && r.body.configured === false, JSON.stringify(r.body));
 
-c.ws.close();
 for (const p of procs) p.kill();
 console.log(`\n${passed} 项通过, ${failures.length} 项失败`);
 for (const f of failures) console.log(`  - ${f}`);

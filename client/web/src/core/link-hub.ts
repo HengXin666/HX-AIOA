@@ -1,5 +1,5 @@
 import { CLOSE_KICKED, CLOSE_REVOKED, PING_TEXT, PONG_TEXT, QUERY_CLIENT, QUERY_CLIENT_BUILD, QUERY_DEVICE, QUERY_SINCE, QUERY_TOKEN, STREAM_PATH } from "@hx-aioa/protocol";
-import { HEARTBEAT_MS, RECONNECT_MAX_MS, RECONNECT_MIN_MS, REFRESH_EARLY_MS, TOKEN_WAIT_MS } from "./constants";
+import { HALF_DEAD_CLOSE, HEARTBEAT_MS, RECONNECT_MAX_MS, RECONNECT_MIN_MS, REFRESH_EARLY_MS, TOKEN_WAIT_MS } from "./constants";
 import type { Frame, FromHub, LinkState, Token, ToHub } from "./link-proto";
 
 type Client = { id: string; post: (m: FromHub) => void; visible: boolean; watch: string[] };
@@ -15,6 +15,7 @@ export class LinkHub {
   private ws: WebSocket | null = null;
   private state: LinkState = "idle";
   private retry = RECONNECT_MIN_MS;
+  private heardAt = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private beat: ReturnType<typeof setInterval> | undefined;
   private since = 0;
@@ -176,9 +177,22 @@ export class LinkHub {
       this.set("online");
       this.syncWatch();
       clearInterval(this.beat);
-      this.beat = setInterval(() => ws.readyState === WebSocket.OPEN && ws.send(PING_TEXT), HEARTBEAT_MS);
+      this.heardAt = Date.now();
+      // 心跳: 两个周期没收到任何东西 (含 pong) 就当半死的连接, 主动关掉走重连 (#126 终端断线)
+      this.beat = setInterval(() => {
+        if (ws.readyState !== WebSocket.OPEN) return;
+        if (Date.now() - this.heardAt > HEARTBEAT_MS * 2) {
+          // 半死的连接 close 可能很久才回 onclose: 先摘掉回调, 立刻按断开处理
+          const onclose = ws.onclose;
+          ws.onclose = null;
+          ws.close();
+          return onclose?.call(ws, new CloseEvent("close", { code: HALF_DEAD_CLOSE }));
+        }
+        ws.send(PING_TEXT);
+      }, HEARTBEAT_MS);
     };
     ws.onmessage = (e) => {
+      this.heardAt = Date.now();
       if (typeof e.data !== "string" || e.data === PONG_TEXT) return;
       let f: Frame;
       try {

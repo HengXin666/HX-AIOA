@@ -1,0 +1,159 @@
+import { Button } from "@hx/ui/ui/button";
+import { Empty, EmptyContent, EmptyDescription, EmptyMedia, EmptyTitle } from "@hx/ui/ui/empty";
+import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup, type ResizablePanelHandle } from "@hx/ui/ui/resizable";
+import { Sheet, SheetContent, SheetTitle } from "@hx/ui/ui/sheet";
+import { FolderTree, Minus, PanelLeft, Plus, SquareTerminal, Type } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useResources } from "../../app/hooks";
+import { nav } from "../../app/router";
+import { TERM_FONT_SIZE, TXT_NO_HOST } from "../../term/constants";
+import { termTabs, type Tab } from "../../term/tabs";
+import { FileTree } from "./FileTree";
+import { useFontSize, useTabs, useVisualHeight } from "./hooks";
+import { KeyBar } from "./KeyBar";
+import { TabStrip, type HostOpt } from "./TabStrip";
+import { TermView } from "./TermView";
+import { TicketDialog } from "./TicketDialog";
+import { TransferPanel } from "./Transfers";
+
+const quote = (p: string) => `'${p.replace(/'/g, `'\\''`)}'`;
+
+// 终端页 (#126): 跨主机多标签; 电脑宽度 = 左侧文件树 + 标签 + 终端 (可拖宽), 窄屏 = 单栏 + 抽屉文件树 + 快捷键行
+export default function TermPage({ narrow = false, openSubject }: { narrow?: boolean; openSubject?: string }) {
+  const { tabs, active } = useTabs();
+  const res = useResources();
+  const [font, setFont] = useFontSize();
+  const [asking, setAsking] = useState<HostOpt | null>(null);
+  const [drawer, setDrawer] = useState(false);
+  const side = useRef<ResizablePanelHandle>(null);
+  const vh = useVisualHeight();
+  useEffect(() => termTabs.attach(), []);
+
+  const hosts = useMemo<HostOpt[]>(() => res.hosts.filter((h) => h.info.shell && h.online !== false).map((h) => ({ subject: h.subject, name: h.info.hostname ?? h.subject })), [res.hosts]);
+  const start = (h: HostOpt) => {
+    if (termTabs.hasTicket(h.subject)) termTabs.open(h.subject, h.name);
+    else setAsking(h);
+  };
+  // 主机卡片的 "打开终端": #/res/term/<主体>, 用一次就去掉
+  useEffect(() => {
+    if (!openSubject) return;
+    const h = hosts.find((x) => x.subject === openSubject) ?? { subject: openSubject, name: openSubject };
+    start(h);
+    nav("res", "term");
+  }, [openSubject]);
+
+  const cur = tabs.find((t) => t.id === active);
+  const reopen = (t: Tab) => {
+    termTabs.close(t.id);
+    start({ subject: t.subject, name: t.title });
+  };
+  const tools = (
+    <>
+      <FontSize size={font} onSize={setFont} />
+      {narrow ? (
+        <Button size="icon-sm" variant="ghost" aria-label="文件" onClick={() => setDrawer(true)} disabled={!cur}>
+          <FolderTree />
+        </Button>
+      ) : (
+        <Button size="icon-sm" variant="ghost" aria-label="显示或隐藏文件树" title="文件树" onClick={() => side.current?.toggle()}>
+          <PanelLeft />
+        </Button>
+      )}
+    </>
+  );
+  const terms = (
+    <div className="relative min-h-0 flex-1 bg-background">
+      {tabs.map((t) => (
+        <TermView key={t.id} tab={t} active={t.id === active} fontSize={font} onClose={() => termTabs.close(t.id)} onReopen={() => reopen(t)} />
+      ))}
+      {!tabs.length && <Welcome hosts={hosts} onPick={start} />}
+    </div>
+  );
+  const trees = tabs.map((t) => (
+    <div key={t.id} hidden={t.id !== active} className="flex min-h-0 flex-1 flex-col">
+      <FileTree tab={t} onCd={(dir) => (t.session.input(`cd ${quote(dir)}\r`), setDrawer(false))} />
+    </div>
+  ));
+  const strip = <TabStrip tabs={tabs} active={active} hosts={hosts} onNew={start} trailing={tools} />;
+  const dialog = <TicketDialog host={asking} onClose={() => setAsking(null)} onOk={(h) => (termTabs.open(h.subject, h.name), setAsking(null))} />;
+
+  if (narrow) {
+    return (
+      <div className="flex w-full flex-col overflow-hidden bg-background" style={{ height: vh ?? "100%" }}>
+        {strip}
+        {terms}
+        {cur && <KeyBar onKey={(seq) => cur.session.input(seq)} />}
+        <Sheet open={drawer} onOpenChange={setDrawer}>
+          <SheetContent side="left" className="flex w-[86vw] max-w-sm flex-col gap-0 p-0">
+            <SheetTitle className="sr-only">文件</SheetTitle>
+            {trees}
+            <TransferPanel />
+          </SheetContent>
+        </Sheet>
+        {dialog}
+      </div>
+    );
+  }
+  return (
+    <ResizablePanelGroup direction="horizontal" autoSaveId="aioa.term.split" className="h-full min-h-0 w-full">
+      <ResizablePanel panelRef={side} defaultSize="280px" minSize="200px" maxSize="50%" collapsible collapsedSize={0} className="flex min-h-0 flex-col border-r bg-sidebar/40">
+        {cur ? trees : <p className="p-3 text-xs text-muted-foreground">开一个终端后这里显示那台主机的文件</p>}
+        <TransferPanel />
+      </ResizablePanel>
+      <ResizableHandle />
+      <ResizablePanel className="flex min-h-0 min-w-0 flex-col">
+        {strip}
+        {terms}
+      </ResizablePanel>
+      {dialog}
+    </ResizablePanelGroup>
+  );
+}
+
+function Welcome({ hosts, onPick }: { hosts: HostOpt[]; onPick: (h: HostOpt) => void }) {
+  return (
+    <Empty className="h-full border-0">
+      <EmptyMedia variant="icon">
+        <SquareTerminal />
+      </EmptyMedia>
+      <EmptyTitle>终端</EmptyTitle>
+      <EmptyDescription>{hosts.length ? "选一台主机开始。断网或刷新页面后会自动接回, 会话在主机上保留 30 分钟。" : TXT_NO_HOST}</EmptyDescription>
+      {hosts.length > 0 && (
+        <EmptyContent className="flex-row flex-wrap justify-center">
+          {hosts.map((h) => (
+            <Button key={h.subject} variant="outline" onClick={() => onPick(h)}>
+              <SquareTerminal />
+              {h.name}
+            </Button>
+          ))}
+        </EmptyContent>
+      )}
+    </Empty>
+  );
+}
+
+function FontSize({ size, onSize }: { size: number; onSize: (n: number) => void }) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button size="icon-sm" variant="ghost" aria-label="字号" title="字号">
+          <Type />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="flex w-auto items-center gap-2 p-2 text-sm">
+        <span className="text-muted-foreground">字号</span>
+        <Button size="icon-sm" variant="outline" aria-label="减小字号" disabled={size <= TERM_FONT_SIZE.min} onClick={() => onSize(size - 1)}>
+          <Minus />
+        </Button>
+        <span className="w-8 text-center tabular-nums">{size}</span>
+        <Button size="icon-sm" variant="outline" aria-label="增大字号" disabled={size >= TERM_FONT_SIZE.max} onClick={() => onSize(size + 1)}>
+          <Plus />
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => onSize(TERM_FONT_SIZE.base)}>
+          默认
+        </Button>
+      </PopoverContent>
+    </Popover>
+  );
+}

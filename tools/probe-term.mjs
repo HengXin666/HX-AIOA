@@ -2,6 +2,7 @@
 // 用 python3 的 pty 开一个登录 shell, 字节经长连接原样中转; 最多 8 个会话。
 // 跨平台 (#126): 有平台层时按它选后端, Windows 用 node-pty (ConPTY) + pwsh / powershell / cmd; 老安装没有平台层文件时照旧走 python3
 // 断线不丢会话 (#126): 客户端或长连接断开只算脱离, 输出进 1MB 环形缓冲; 凭恢复凭证 term_attach 接回并按序号补发; 脱离超过保留时长才结束
+// 凭证每次接回都换新, 只在内存; 同时认上一张, 防接回回包丢失后客户端再也接不回
 import { spawn } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import os from "node:os";
@@ -164,7 +165,9 @@ export function createTerminals(send, opts = {}) {
   // 接回: 凭证对上就换一张新的, 从客户端已收到的序号补发 (超出缓冲就发全部缓冲并标 trunc)
   function attach(f) {
     const s = sessions.get(f.sid);
-    if (!s || !sameToken(f.resume, s.resume)) return send({ t: "term_close", sid: f.sid, reason: "会话已结束或凭证无效" });
+    // 也认上一张: 接回成功的 term_ready 可能在路上丢了, 客户端手里还是旧的; 用当前这张接回后旧的才作废
+    if (!s || !(sameToken(f.resume, s.resume) || sameToken(f.resume, s.prev))) return send({ t: "term_close", sid: f.sid, reason: "会话已结束或凭证无效" });
+    if (sameToken(f.resume, s.resume)) s.prev = s.resume;
     s.resume = newResume();
     s.attached = true;
     s.last = now();

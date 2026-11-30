@@ -65,10 +65,19 @@ test("探针会话: 脱离期间的输出进缓冲, 凭证接回后从序号补�
   assert.notEqual(again.resume, ready.resume);
   assert.equal(sent[0].seq, 6);
   assert.equal(outOf(sent.splice(0)), "world");
-  // 旧凭证用过即作废
+  // 回包丢了: 客户端还拿旧凭证 (上一张) 也能接回; 用当前凭证接回后, 更早的作废
+  terms.handle({ t: "term_detach", sid: "s" });
+  terms.handle({ t: "term_attach", sid: "s", resume: ready.resume, from: 11 });
+  const third = sent.shift()!;
+  assert.equal(third.t, "term_ready");
+  terms.handle({ t: "term_detach", sid: "s" });
+  terms.handle({ t: "term_attach", sid: "s", resume: third.resume, from: 11 });
+  assert.equal(sent.shift()!.t, "term_ready");
   terms.handle({ t: "term_detach", sid: "s" });
   terms.handle({ t: "term_attach", sid: "s", resume: ready.resume, from: 11 });
   assert.equal(sent.shift()!.t, "term_close");
+  terms.handle({ t: "term_attach", sid: "s", resume: third.resume, from: 11 });
+  assert.equal(sent.shift()!.t, "term_ready");
   terms.handle({ t: "term", sid: "s", d: Buffer.from("ls\n").toString("base64") });
   assert.deepEqual(ptys[0].input, ["ls\n"]);
   terms.stop();
