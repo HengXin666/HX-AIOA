@@ -144,14 +144,14 @@ export const cloudAgentRoutes = (_ctx: PluginContext): Route[] => [
   }),
   r(DELETE, PATH_CLOUD_AGENT_ACCOUNT_PROJECT, async (c) => {
     const id = gw(c);
-    return json(await deleteProject(svcOf(c.core), id, ref(c, 1, "accountId"), ref(c, 2, "projectId")));
+    return json(await deleteProject(svcOf(c), id, ref(c, 1, "accountId"), ref(c, 2, "projectId")));
   }),
   r(POST, PATH_CLOUD_AGENT_ACCOUNT_WATCH, async (c) => {
     const id = gw(c);
     const accountId = ref(c, 1, "accountId");
     const raw = ((await readJson(c.req)) ?? {}) as { projectId?: unknown };
     const projectId = typeof raw.projectId === "string" && isCloudAgentRef(raw.projectId) ? raw.projectId : undefined;
-    return json(await watchAccount(svcOf(c.core), id, accountId, projectId));
+    return json(await watchAccount(svcOf(c), id, accountId, projectId));
   }),
   r(PATCH, PATH_CLOUD_AGENT_GATEWAY, async (c) => {
     const id = gw(c);
