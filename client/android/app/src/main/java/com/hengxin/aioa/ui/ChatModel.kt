@@ -157,7 +157,8 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
 
     override fun onStatus(online: Boolean) {
         this.online = online
-        if (online) metrics.onOnline() else terms.onOffline()
+        if (online) metrics.onOnline()
+        if (online) terms.onOnline() else terms.onOffline()
         if (online) github.probeIfOff()
         if (online) mmb.onOnline()
         if (online) views.onOnline()

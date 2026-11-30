@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { M, U } from "./probe-agent-const.mjs";
+import { M, U, SESSIONS_DIR } from "./probe-agent-const.mjs";
 import { Session } from "./probe-agent-session.mjs";
 import { agentHome } from "./probe-agent-store.mjs";
 
@@ -11,12 +11,15 @@ const TURN_MS = 180_000;
 const ids = process.argv.slice(2).length ? process.argv.slice(2) : ["claude", "codex"];
 const insts = JSON.parse(fs.readFileSync(path.join(agentHome(), "instances.json"), "utf8"));
 const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "agui-resume-"));
+// 替身的数据目录: 排队 / 附件按会话存这里, 不碰本机探针的真实数据
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "agui-resume-home-"));
+fs.mkdirSync(path.join(home, SESSIONS_DIR), { recursive: true });
 let fail = 0;
 
 function open(inst, info) {
   const said = [];
   const log = { append: (dir, m) => (m.params?.update?.sessionUpdate === U.message && said.push(m.params.update.content?.text ?? ""), { m }), markTurn() {}, toolContent() {}, remove() {} };
-  const core = { record() {}, info() {}, store: { calib: {}, rules: [] }, host: os.hostname(), opts: null, stats() {}, calib() {}, permReq() {} };
+  const core = { record() {}, info() {}, store: { home, calib: {}, rules: [] }, host: os.hostname(), opts: null, stats() {}, calib() {}, permReq() {}, permDone() {} };
   return { s: new Session(core, info, log), said };
 }
 
@@ -24,7 +27,12 @@ async function ask(s, said, text) {
   said.length = 0;
   const done = new Promise((r) => {
     const end = s.endTurn.bind(s);
-    s.endTurn = (res, err) => (end(res, err), r(err ? `错误: ${err.message}` : said.join("")));
+    // endTurn(turn, result, error): 只认当前这一轮的回包, 晚到的旧回包不算
+    s.endTurn = (turn, res, err) => {
+      const mine = turn && turn === s.turn;
+      end(turn, res, err);
+      if (mine) r(err ? `错误: ${err.message ?? err}` : said.join(""));
+    };
   });
   s.fromClient({ push() {} }, { jsonrpc: "2.0", id: 1, method: M.prompt, params: { prompt: [{ type: "text", text }] } });
   return Promise.race([done, new Promise((r) => setTimeout(() => r("超时"), TURN_MS))]);
@@ -55,5 +63,5 @@ for (const id of ids) {
     console.log(`失败: ${inst.name} ${e.message}`);
   }
 }
-fs.rmSync(cwd, { recursive: true, force: true });
+for (const d of [cwd, home]) fs.rmSync(d, { recursive: true, force: true });
 process.exit(fail ? 1 : 0);

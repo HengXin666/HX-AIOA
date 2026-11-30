@@ -82,6 +82,6 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     // 纯逻辑单测 (导航返回路径等), 跑在 JVM 上: gradle :app:testDebugUnitTest
     testImplementation(kotlin("test-junit"))
-    // 安卓自带的 org.json 在 JVM 单测里是空桩; 插件界面 JSON 解析 (#209) 要真实现
+    // JVM 单测里 android.jar 的 org.json 是空壳, 换真的实现
     testImplementation(libs.org.json)
 }

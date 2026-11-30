@@ -82,5 +82,5 @@ export const CLIENT_CAPS: Record<ClientKind, ClientCaps> = {
   // 其余组件接上后在这里登记, ui.webview 在 Web 上是沙箱 iframe
   // #176: 命令 (命令面板), 设置 (插件详情), 主题, 聊天呈现自 web-185 起; 带 panel 的 widgets 落成插件空间, 按工作台与组件类型算
   // 云 Agent 网关整页 (cloud_agent) 自 web-198 起 (#187); hxoa 管理是 Agent 栏里手写的 hxoa 分组, web-115 起 (#155)
-  web: { known: 204, space: 163, items: { todo: 164, cloud_agent: 198 }, points: { commands: WEB_EXT_SINCE, settings: WEB_EXT_SINCE, "core.theme.base": WEB_EXT_SINCE, "core.chat.renderer": WEB_EXT_SINCE }, perms: {}, native: { "hengxin666.hxoa": 115 } },
+  web: { known: 238, space: 163, items: { todo: 164, cloud_agent: 198 }, points: { commands: WEB_EXT_SINCE, settings: WEB_EXT_SINCE, "core.theme.base": WEB_EXT_SINCE, "core.chat.renderer": WEB_EXT_SINCE }, perms: {}, native: { "hengxin666.hxoa": 115 } },
 };

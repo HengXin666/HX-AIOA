@@ -17,6 +17,7 @@ private const val T_OVERVIEW = "overview"
 private const val T_EV = "ev"
 private const val T_TASK = "task"
 private const val KEY_SID = "sid"
+private const val KEY_FROM = "from"
 private const val KEY_COLS = "cols"
 private const val KEY_ROWS = "rows"
 private const val KEY_CHANNEL = "channel"
@@ -79,9 +80,11 @@ sealed interface ServerFrame {
     /** 真人在线 (#139): full 为连上时的全量; 否则 online 的人上线了, seen 的人下线了 (值为最近在线时间)。 */
     data class Online(val full: Boolean, val online: List<String>, val seen: Map<String, Long>) : ServerFrame
     data class TaskLog(val taskId: String, val role: String, val kind: String, val text: String?, val ts: Long) : ServerFrame
-    // 终端: d 为 base64 字节, 原样交给 xterm
-    data class TermReady(val sid: String) : ServerFrame
-    data class TermData(val sid: String, val d: String) : ServerFrame
+    // 终端: d 为 base64 字节, 原样交给 xterm; 断线接回 (#126) 凭 resume, 输出按字节序号 seq 补发去重
+    data class TermReady(val sid: String, val resume: String?, val from: Long?, val trunc: Boolean) : ServerFrame
+    data class TermData(val sid: String, val d: String, val seq: Long?) : ServerFrame
+    /** 另一端断了, 会话还在: 稍后 term_attach 接回。 */
+    data class TermDetach(val sid: String, val reason: String?) : ServerFrame
     data class TermClose(val sid: String, val reason: String?) : ServerFrame
     /** 插件放行, 启用, 停用, 撤销, 换版本; change 原样交给上层。 */
     data class PluginUpdate(val id: String, val change: String) : ServerFrame
@@ -164,8 +167,14 @@ object Frames {
             "task_log" -> o.getJSONObject("entry").let { e ->
                 ServerFrame.TaskLog(o.getString("taskId"), e.optString("role"), e.optString("kind"), e.optString(KEY_TEXT).ifEmpty { null }, e.optLong(KEY_TS))
             }
-            "term_ready" -> ServerFrame.TermReady(o.getString(KEY_SID))
-            "term" -> ServerFrame.TermData(o.getString(KEY_SID), o.getString("d"))
+            "term_ready" -> ServerFrame.TermReady(
+                o.getString(KEY_SID),
+                o.optString("resume").ifEmpty { null },
+                if (o.has(KEY_FROM)) o.optLong(KEY_FROM) else null,
+                o.optBoolean("trunc"),
+            )
+            "term" -> ServerFrame.TermData(o.getString(KEY_SID), o.getString("d"), if (o.has(KEY_SEQ)) o.optLong(KEY_SEQ) else null)
+            "term_detach" -> ServerFrame.TermDetach(o.getString(KEY_SID), o.optString("reason").ifEmpty { null })
             "term_close" -> ServerFrame.TermClose(o.getString(KEY_SID), o.optString("reason").ifEmpty { null })
             "plugin_update" -> ServerFrame.PluginUpdate(o.optString("id"), o.optString("change"))
             else -> null
@@ -241,6 +250,14 @@ object Frames {
         JSONObject().put(KEY_T, "term_resize").put(KEY_SID, sid).put(KEY_COLS, cols).put(KEY_ROWS, rows).toString()
 
     fun termClose(sid: String): String = JSONObject().put(KEY_T, "term_close").put(KEY_SID, sid).toString()
+
+    /** 免密接回: resume 是上次 term_ready 给的一次性凭证, from 是已收到的输出字节数。 */
+    fun termAttach(sid: String, subject: String, resume: String, from: Long, cols: Int, rows: Int): String =
+        JSONObject().put(KEY_T, "term_attach").put(KEY_SID, sid).put("subject", subject).put("resume", resume).put(KEY_FROM, from)
+            .put(KEY_COLS, cols).put(KEY_ROWS, rows).toString()
+
+    /** 流控: 告诉探针已收到 seq 之前的输出。 */
+    fun termAck(sid: String, seq: Long): String = JSONObject().put(KEY_T, "term_ack").put(KEY_SID, sid).put(KEY_SEQ, seq).toString()
 
     fun typing(channel: String): String = JSONObject().put(KEY_T, "typing").put(KEY_CHANNEL, channel).toString()
 

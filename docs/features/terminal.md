@@ -21,7 +21,7 @@ curl -fsSL -A hx-aioa-agent/1 https://你的域名/install.sh | sh -s -- --serve
 
 ## 终端
 
-App ⇄ Hub ⇄ 探针 原样转发字节 (base64), 探针用 python3 `pty` 开登录 shell (Windows 用 node-pty 的 ConPTY 开 pwsh / powershell / cmd, `AIOA_TERM_SHELL` 可指定)。Web 端是 "资源 → 终端" 页 (`client/web/src/term` 数据层, `client/web/src/ui/term` 界面), 安卓端用 xterm.js (打包在 `assets/term/`, 不联网); 安卓的多标签与断线接回见文末 "安卓要点"。
+App ⇄ Hub ⇄ 探针 原样转发字节 (base64), 探针用 python3 `pty` 开登录 shell (Windows 用 node-pty 的 ConPTY 开 pwsh / powershell / cmd, `AIOA_TERM_SHELL` 可指定)。Web 端是 "资源 → 终端" 页 (`client/web/src/term` 数据层, `client/web/src/ui/term` 界面), 安卓端用 xterm.js (打包在 `assets/term/`, 不联网), 现状见下文 "安卓"。
 
 ### 安全
 
@@ -45,7 +45,7 @@ App ⇄ Hub ⇄ 探针 原样转发字节 (base64), 探针用 python3 `pty` 开�
 
 - 探针给每个会话一个 1 MB 环形缓冲 (`tools/probe-term-ring.mjs`), 输出按字节编号 `seq`。没有客户端连着时会话保留 30 分钟 (`AIOA_TERM_KEEP_MIN` 可改), 超时才关 shell。
 - `term_ready` 下发一次性恢复凭证 `resume`。接回发 `term_attach {sid, resume, from}`, `from` 是客户端已收到的字节数; 探针从 `from` 补发并换一张新凭证 (刚用掉的那张在下一次接回前仍然有效, 防止 ready 在路上丢了)。`from` 已被缓冲覆盖时 `term_ready` 带 `trunc`, 页面提示 "只补回了最近 1 MB"。
-- 流控: 已发未确认的输出超过 512 KB (`TERM_ACK_WINDOW`) 探针暂停读 pty; 客户端每收 64 KB 或每 250 ms 回 `term_ack {seq}`。Agent 工作台里的终端 (`probe-agent-term`) 不回 ack, 关掉流控。
+- 流控: 客户端回过一次 `term_ack` 后, 已发未确认的输出超过 512 KB (`TERM_ACK_WINDOW`) 探针暂停读 pty (从不回 ack 的旧客户端不做流控); 客户端每收 64 KB 或每 250 ms 回 `term_ack {seq}`。Agent 工作台里的终端 (`probe-agent-term`) 不回 ack, 关掉流控。
 - Hub (`server/src/terminal.ts`): 客户端断开给探针发 `term_detach` (不关会话); 探针断开给客户端发 `term_detach`, 客户端稍后重试接回。
 - 客户端 (`client/web/src/term/session.ts`): 链路重连与心跳由 `core/link` 负责; 会话层在链路恢复, `online`, `visibilitychange` 时接回, 主机不在时按 1 到 15 秒退避重试, 断开超过 30 分钟放弃。断线期间的输入排队 (上限 64 KB), 接回后按序发出; 收到的输出按 `seq` 去重, 所以不丢不重。连续 3 次接回都没回 ready 视为不认 `term_attach` 的旧探针, 提示更新探针。
 - 刷新页面: 标签的顺序, 名字, 主体与恢复凭证存在 `sessionStorage` (`aioa.term.tabs`), 刷新后自动接回还活着的会话, 不用再输密码。
@@ -91,11 +91,17 @@ App ⇄ Hub ⇄ 探针 原样转发字节 (base64), 探针用 python3 `pty` 开�
 
 Web 端只做电脑宽度, 终端页是唯一例外 (#206): 手机宽度的 `AppGate` 给一个 "网页终端" 入口, 只渲染终端页 (`App.tsx` 的 `termOnly`)。窄屏是单栏: 标签横滑, 文件树放抽屉, 底部快捷键行 (Esc / Tab / 粘滞 Ctrl Alt / 方向 / `|` `~` `-` `/`), 按 `visualViewport` 高度排版, 软键盘弹出不遮挡。
 
-### 安卓要点 (待做)
+### 安卓
 
-- 协议先改 `client/android` 的 `proto/Frames.kt`: 上表新帧 (`term_attach` `term_detach` `term_ack`, `term` 的 `seq`, `term_ready` 的 `resume` `from` `trunc`) 与 `fs_*`。
-- 会话层照 Web 的 `session.ts`: 记已收字节数, 按 seq 去重, 断线输入排队, 链路恢复后接回; 恢复凭证存进程内, 不落盘。
-- 终端控件优先 ConnectBot termlib (Compose + libvterm, Apache-2.0), 不合适退回 xterm 6 WebView; 字体与图标用上面同一份资源。
+已做 (#206): `proto/Frames.kt` 认新帧 (`term_ready` 的 `resume` `from` `trunc`, `term` 的 `seq`, `term_detach`, 发 `term_attach` `term_ack`); `ui/term/TermHub.kt` 断线不关窗口, 显示 "重连中", 长连接回来或主机回来后凭证接回 (主机不在时 1 到 15 秒退避, 断开超过 30 分钟放弃), 按 seq 去重, 断线输入排队 (上限 64 KB), 接上回一次 `term_ack` 并每 64 KB 再回; 凭证只在进程内, 不落盘。单测 `TermHubTest`。
+
+旧版安卓不回 `term_ack`: 探针只在客户端回过一次 ack 后才对该会话做流控, 所以旧版不会因输出多而卡住; 但旧版断线时本地就关了窗口, 探针上的会话要等 30 分钟才回收。
+
+待做:
+
+- 文件侧边栏: 照上面的 `fs_*` 帧与 Web 的 `term/fs.ts` `term/transfers.ts`。
+- 多标签: 现在一个全屏对话框一个会话。
+- 终端控件优先 ConnectBot termlib (Compose + libvterm, Apache-2.0), 不合适退回 xterm 6 WebView; 字体与图标用上面同一份资源 (现在 `assets/term/` 还是旧 xterm 与系统等宽字体)。
 - 按 WindowSizeClass 分端: 平板常驻文件树 + 标签栏 + 实体键盘快捷键 / 鼠标; 手机单栏, 文件树抽屉, 快捷键行, 手势切标签。
 
 ### 测试
