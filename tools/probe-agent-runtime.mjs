@@ -142,3 +142,38 @@ export function errInfo(err) {
   const resetAt = usageReset(err);
   return resetAt ? { kind: USAGE_LIMIT, resetAt } : { kind: USAGE_LIMIT };
 }
+
+// 用量 (上下文 + 累计费用) 存进 info.usage (只存不广播, 见 publicInfo): 探针重启, 恢复, 换 Agent 都是新进程, 新进程的费用从 0 计,
+// 以进程起来时的累计为底数接着加, 底栏不清零。claude-acp 每次开始思考发一次 used:0, 已有读数时不当真
+const COST_DIGITS = 1e6;
+export function seedUsage(s) {
+  const u = s.info.usage;
+  if (Array.isArray(u?.ctx) && u.ctx.length === 2) s.stats.ctx = u.ctx;
+  if (typeof u?.cost === "number") s.stats.cost = u.cost;
+  usageNewProc(s);
+}
+
+export function usageNewProc(s) {
+  s.costBase = s.stats.cost ?? 0;
+}
+
+export function trackUsage(s, u) {
+  const st = s.stats;
+  const used = Number(u.used);
+  const size = Number(u.size);
+  if (Number.isFinite(used) && size > 0 && !(used === 0 && st.ctx?.[0] > 0)) st.ctx = [used, size];
+  if (typeof u.cost?.amount === "number") st.cost = Math.round(((s.costBase ?? 0) + u.cost.amount) * COST_DIGITS) / COST_DIGITS;
+  s.info.usage = { ...(st.ctx ? { ctx: st.ctx } : {}), ...(st.cost !== undefined ? { cost: st.cost } : {}) };
+}
+
+// 客户端设的配置 / 模式和当前一样: 不转给 Agent, 不记日志 (时间线不出 "已切换"), 直接回当前值 (t3code setConfigOption 同样跳过已是当前值的写)
+export function sameAsCurrent(s, method, p) {
+  if (method === M.setConfig) return s.info.caps?.configOptions?.some((o) => o.id === p.configId && o.currentValue === p.value) === true;
+  if (method === M.setMode) return typeof p.modeId === "string" && s.info.modes?.currentModeId === p.modeId;
+  return false;
+}
+
+export function replyCurrent(s, conn, cid, method) {
+  const result = method === M.setConfig ? { configOptions: s.info.caps?.configOptions ?? [] } : {};
+  conn.push({ t: "acp", sid: s.id, m: { jsonrpc: JSONRPC, id: cid, result } });
+}

@@ -48,6 +48,8 @@ async function run(ctx, conn, m, p) {
   if (m.startsWith("queue/")) return queueHx(ctx, m, p);
   // 每轮快照: ckpt/list, ckpt/revert
   if (m.startsWith("ckpt/")) return ckptHx(ctx, m, p);
+  // 跨 CLI 编排: orch/list
+  if (m.startsWith("orch/")) return ctx.orch.hx(m, p);
   switch (m) {
     case "session/create":
       return ctx.createSession(p);

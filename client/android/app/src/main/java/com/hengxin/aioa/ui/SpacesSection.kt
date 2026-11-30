@@ -66,6 +66,9 @@ private class AppSpaceSource(private val chat: ChatModel) : SpaceSource {
     // 与群里的待办看板同款; 详情里 "去原消息" 进群定位
     // 看本账号全部群的待办 (与看板一致), subject 只用来认出这是待办组件
     override val todoView: @Composable (String, Int) -> Unit = { _, limit -> TodoCompact(chat.spaces, limit) { ch, seq -> chat.groups.openAt(ch, seq) } }
+
+    // 比价看板读本账号的慢慢买插件数据, 写监控项也在这里
+    override val priceWatchView: @Composable (Int) -> Unit = { limit -> com.hengxin.aioa.ui.mmb.MmbBoard(chat.mmb, limit) }
 }
 
 /** 资源页顶部的工作台: 与 Web 渲染同一份 schema; 危险按钮与危险选项先二次确认。 */

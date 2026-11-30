@@ -9,15 +9,18 @@ curl -fsSL -A hx-aioa-agent/1 https://你的域名/install.sh | sh -s -- --serve
 ```
 
 - `install.sh`, `probe.mjs`, `probe-term.mjs` 由 Worker 静态资源提供 (`server/public/`, 部署时从 `tools/` 复制), 不进 Worker, 不计请求额度。
-- 需要 Node 22+; 终端还需要 python3。
+- 需要 Node 22+; 终端在 Linux / macOS 还需要 python3 (没有 python3 但装了 node-pty 时用 node-pty), Windows 需要 node-pty (`install.ps1 -Shell` 会在探针目录 `npm i node-pty`)。
 - `--agent` 开启 Agent GUI, 已装主机只给 `--agent` 重跑即可沿用原配置, 见 [agent-gui.md](agent-gui.md)。
 - root 安装到 `/opt/hx-aioa-probe` + 系统 systemd 服务; 普通用户安装到 `~/.local/share/hx-aioa-probe` + 用户级服务 (退出登录后继续跑需要 `loginctl enable-linger`)。没有 systemd 时后台运行。
+- macOS: 同一条 `install.sh` 命令。普通用户装成 launchd 登录项 (`~/Library/LaunchAgents/com.hx-aioa.probe.plist`, 域 `gui/<uid>`, ssh 里没有图形会话时退到 `user/<uid>`), `sudo` 装成开机守护 (`/Library/LaunchDaemons`, 域 `system`)。plist 只写路径, key 留在 600 的 `env` 里, 由 `run.sh` 读入后 `exec node`; `KeepAlive` 负责崩溃与远程更新后拉起。日志 `<安装目录>/probe.log`。
+- Windows: 添加主机对话框同时给出 PowerShell 那一行 (服务端回包 `windows` 字段), 下载 `install.ps1` 按 UTF-8 解码后带参数运行 (`-Server -Key -Name [-Shell] [-Agent] [-AgentListen]`, 卸载 `-Uninstall`), 不要管理员。装到 `%LOCALAPPDATA%\hx-aioa-probe`, 注册登录时启动的计划任务 "HX-AIOA 探针" (当前用户, 最低权限), 动作是 `run.ps1` 守护循环 (读 env, 设 `AIOA_SUPERVISED=1`, node 退出 5 秒后重起); 计划任务不可用时放进 "启动" 文件夹。`env` 用 icacls 去掉继承只给当前用户。探针文件清单从 `install.sh` 解析, 不另抄。
+- 跨平台的进程启动, PATH 补全, 进程树清理与终端 shell 选择集中在 `tools/probe-agent-platform.mjs`, 与 t3code 的对照见 [../design/probe-cross-platform.md](../design/probe-cross-platform.md)。
 - 配置文件 `env` 权限 600。卸载: 同一条命令把参数换成 `--uninstall`, 再在 App 里删掉 key。
 - 自定义 UA `hx-aioa-agent/1` 是为了不被 CF 的机器人防护拦下。
 
 ## 终端
 
-App ⇄ Hub ⇄ 探针 原样转发字节 (base64), 探针用 python3 `pty` 开登录 shell, App 用 xterm.js (打包在 `assets/term/`, 不联网) 显示。
+App ⇄ Hub ⇄ 探针 原样转发字节 (base64), 探针用 python3 `pty` 开登录 shell (Windows 用 node-pty 的 ConPTY 开 pwsh / powershell / cmd, `AIOA_TERM_SHELL` 可指定), App 用 xterm.js (打包在 `assets/term/`, 不联网) 显示。
 
 ### 安全
 

@@ -6,6 +6,8 @@
 //   "延迟回包": 最后的 prompt 回包晚 DELAY_MS 才发
 //   "迟到回包": 正常回包后 LATE_MS 再发一次同 id 的回包 (模拟迟到的旧回包)
 //   "额度用完": 直接回错误, 文本带恢复时间 (LIMIT_MSG)
+//   "看图": 把收到的内容块原样念回 (类型:文字), 测探针按 promptCapabilities 适配附件
+//   "Codex 终端": 照 codex-acp 跑一条自己的命令, 输出只在 _meta.terminal_output_delta / terminal_exit 里
 // 环境变量 MOCK_ACP_INIT_DELAY_MS: initialize 晚这么久才回 (模拟起得慢的 Agent); 没 initialize 或不带 sessionId 的 prompt 照真 Agent 回错
 import readline from "node:readline";
 
@@ -31,16 +33,31 @@ let inited = false;
 const later = (f) => setTimeout(() => ((inited = true), f()), INIT_DELAY_MS);
 // MOCK_ACP_AUTH=1: session/new 先报需要登录 (-32000), authenticate {methodId:"mock-login"} 之后才放行
 const AUTH = process.env.MOCK_ACP_AUTH === "1";
+// MOCK_ACP_IMAGE=1: initialize 声明收图片 (promptCapabilities.image), 探针应原样发图片块; 默认不收, 探针把图片存成文件换成文字
+const IMAGE = process.env.MOCK_ACP_IMAGE === "1";
 let authed = !AUTH;
 const authMethods = AUTH ? [{ id: "mock-login", name: "假登录", description: "测试用" }] : [];
 
 const modes = { currentModeId: "default", availableModes: [{ id: "default", name: "默认" }, { id: "plan", name: "计划" }] };
 const configOptions = [{ id: "model", name: "模型", category: "model", type: "select", currentValue: "mock-1", options: [{ value: "mock-1", name: "Mock 1" }, { value: "mock-2", name: "Mock 2" }] }];
 
+const CODEX_CALL = "call-codex-1";
+function codexTerm(id) {
+  update({ sessionUpdate: "tool_call", toolCallId: CODEX_CALL, kind: "execute", title: "ls", status: "in_progress", content: [{ type: "terminal", terminalId: CODEX_CALL }], rawInput: { command: "ls" }, _meta: { terminal_info: { terminal_id: CODEX_CALL, cwd: "." } } });
+  update({ sessionUpdate: "tool_call_update", toolCallId: CODEX_CALL, _meta: { terminal_output_delta: { data: "第一行\n" } } });
+  update({ sessionUpdate: "tool_call_update", toolCallId: CODEX_CALL, status: "completed", _meta: { terminal_output_delta: { data: "第二行\n" }, terminal_exit: { exit_code: 0, signal: null, terminal_id: CODEX_CALL } } });
+  out({ id, result: { stopReason: "end_turn" } });
+}
+
 async function prompt(id, p) {
   cancelled = false;
   const text = p.prompt?.map((b) => b.text ?? "").join("") ?? "";
   if (text.includes("额度用完")) return out({ id, error: { code: -32603, message: LIMIT_MSG } });
+  if (text.includes("看图")) {
+    update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: p.prompt.map((b) => `${b.type}:${b.text ?? ""}`).join("|") } });
+    return out({ id, result: { stopReason: "end_turn" } });
+  }
+  if (text.includes("Codex 终端")) return codexTerm(id);
   update({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "先想一想要做什么。" } });
   for (const w of ["好的, ", "我来跑一下 ", "测试。"]) {
     await sleep(30);
@@ -94,7 +111,7 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
   }
   switch (m.method) {
     case "initialize":
-      return void later(() => out({ id: m.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true, promptCapabilities: { image: false } }, agentInfo: { name: "mock", version: "1", _meta: { token: process.env.AIOA_TOKEN ?? null, clientCapabilities: m.params?.clientCapabilities ?? null } }, authMethods } }));
+      return void later(() => out({ id: m.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true, promptCapabilities: { image: IMAGE } }, agentInfo: { name: "mock", version: "1", _meta: { token: process.env.AIOA_TOKEN ?? null, clientCapabilities: m.params?.clientCapabilities ?? null } }, authMethods } }));
     case "authenticate":
       if (m.params?.methodId !== "mock-login") return out({ id: m.id, error: { code: -32602, message: "未知登录方式" } });
       authed = true;

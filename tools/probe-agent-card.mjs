@@ -49,7 +49,7 @@ function contentText(tool) {
   for (const c of tool.content ?? []) {
     if (c?.type === "diff") parts.push(miniDiff(c));
     else if (c?.type === "content" && c.content?.type === "text") parts.push(c.content.text);
-    else if (c?.type === "terminal") parts.push(`[终端 ${c.terminalId}]`);
+    // terminal 块只是占位 (codex-acp 的 terminalId 就是调用 id): 命令已在 rawInput 里, 不再放原始 id
   }
   return clip(parts.join("\n"), CARD_TOOL_MAX);
 }

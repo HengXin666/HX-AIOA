@@ -25,6 +25,7 @@
 | [translate.md](features/translate.md) | 翻译: 微软 F0, 分段, 缓存, 每月自动停止 |
 | [gh.md](features/gh.md) | GitHub 授权插件: 服务端保管令牌, 仓库范围, Agent 代办 issue, 待办与 issue 同步, 外部接入 (MCP) |
 | [feed.md](features/feed.md) | 统一推送卡片: feed 格式, 信息流展示, 用过 / 失效标记 |
+| [mmb.md](features/mmb.md) | 慢慢买比价看板: 按账号的监控清单, 实时采集进度, 降价提醒, 采集器接口 |
 | [files.md](features/files.md) | 文件: R2 存储, 票据, 额度 |
 | [drive.md](features/drive.md) | 网盘: 接入 HX-CF-Drive 浏览, 上传下载, 分享 (#154) |
 | [multi-user.md](features/multi-user.md) | 多用户: 主人与成员各能看什么, 网盘 / GitHub 授权 (#188) |

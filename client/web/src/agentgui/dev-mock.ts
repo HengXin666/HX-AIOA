@@ -385,6 +385,9 @@ class MockProbe implements Sock {
         return ok([{ id: "0123456789abcdef", name: "Chrome · Linux (Web)", pub: {}, added: T0, last: Date.now() }]);
       case "devices/remove":
         return ok([]);
+      // 跨 CLI 编排 (#192): 这个会话派出的子会话
+      case "orch/list":
+        return ok({ children: this.sessions.filter((x) => x.parent?.sid === p.sid).map((x) => ({ id: x.id, agent: x.agent, title: x.title, status: x.state === "running" ? "running" : "done" })), agents: [{ id: "claude", name: "Claude Code", kind: "claude" }, { id: "codex", name: "Codex", kind: "codex" }] });
       case "ckpt/list":
       case "ckpt/revert":
         try {

@@ -7,6 +7,7 @@ import {
   HOME_PARTS, SESSIONS_DIR, PRESETS, DEFAULT_SETTINGS, DEFAULT_RULES, WINDOW_TURNS, WINDOW_BYTES, SINCE_MAX_BYTES,
   CUT_CONTENT_BYTES, M, U,
 } from "./probe-agent-const.mjs";
+import { findExecutable, hostCtx, readPath, userBins } from "./probe-agent-platform.mjs";
 
 const UTF8 = "utf8";
 const JWK = "jwk";
@@ -34,16 +35,13 @@ export function writeJson(file, value) {
   fs.renameSync(tmp, file);
 }
 
-// 用户级安装目录: systemd 用户服务的 PATH 不含它们, 装在这里的 Agent (如 omp) 也要找得到
-const userBins = () => [".local/bin", ".bun/bin", ".npm-global/bin"].map((d) => path.join(os.homedir(), d));
+// 用户级安装目录: systemd / launchd / 计划任务的 PATH 不含它们, 装在这里的 Agent (如 omp) 也要找得到; 目录表与 Windows PATHEXT 由平台层管
 
 // 预设首次写入时, 本机装了 codex / dsh 就让适配器用本机的 (免去下载私有运行时)
 function onPath(name, real) {
-  for (const dir of [...(process.env.PATH ?? "").split(path.delimiter), ...userBins()]) {
-    const f = dir && path.join(dir, name);
-    if (f && fs.existsSync(f)) return real ? fs.realpathSync(f) : f;
-  }
-  return undefined;
+  const ctx = hostCtx();
+  const f = findExecutable(name, ctx, [...readPath(ctx.env).split(path.delimiter), ...userBins(ctx)]);
+  return f && real ? fs.realpathSync(f) : f;
 }
 
 function presets() {
@@ -258,6 +256,16 @@ export class SessionLog {
     if (this.size - off > SINCE_MAX_BYTES) return null;
     const items = dropStale(this.read(off, this.size).map((r) => trimEntry(r.e)));
     return { from: seq + 1, to: this.seq, more: false, items };
+  }
+
+  // 某个调用的全部更新 (Agent 自己跑的命令的输出在 _meta 里分条来, 探针重启后从这里重拼); 只在要全量输出时扫一遍
+  toolUpdates(toolCallId) {
+    const out = [];
+    for (const r of this.read(0, this.size)) {
+      const up = r.e.m?.params?.update;
+      if (up?.toolCallId === toolCallId) out.push(up);
+    }
+    return out;
   }
 
   toolContent(toolCallId) {
