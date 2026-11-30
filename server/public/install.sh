@@ -4,6 +4,8 @@
 #   --agent-listen: Agent GUI 直连监听地址, 默认 127.0.0.1:7841; 0.0.0.0:7841 开局域网 (隐含 --agent)
 # 已装主机开启 Agent: 用安装时的同一用户运行 curl -fsSL -A hx-aioa-agent/1 <服务端>/install.sh | sh -s -- --agent (沿用已装配置)
 # 卸载: 同一条命令把参数换成 --uninstall
+# 交互: 有终端时会问 (root 安装要确认, Node 不够新时选怎么装); --yes 不问, 按默认 (root 照装, Node 只给探针下载)。
+#   没有终端 (如 ssh host '命令') 又不带 --yes 时: root 拒绝安装, Node 按默认处理
 # 平台: Linux 用 systemd (没有就 nohup 后台), macOS 用 launchd (普通用户 ~/Library/LaunchAgents, root /Library/LaunchDaemons);
 #   Node: 系统没有 22+ 时自动下载官方 Node 22 到探针目录 (AIOA_NODE_MIRROR 可换镜像), 不动系统的 node
 #   Windows 用 install.ps1 (PowerShell): irm <服务端>/install.ps1 -UserAgent hx-aioa-agent/1 | iex 之前先设 $env:AIOA_ARGS, 见 install.ps1 头注释
@@ -19,6 +21,7 @@ SHELL_ON=0
 AGENT_ON=0
 AGENT_LISTEN=""
 UNINSTALL=0
+YES=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --server) SERVER=$2; shift 2 ;;
@@ -28,6 +31,7 @@ while [ $# -gt 0 ]; do
     --agent) AGENT_ON=1; shift ;;
     --agent-listen) AGENT_LISTEN=$2; AGENT_ON=1; shift 2 ;;
     --uninstall) UNINSTALL=1; shift ;;
+    --yes | -y) YES=1; shift ;;
     *) echo "未知参数: $1" >&2; exit 1 ;;
   esac
 done
@@ -92,6 +96,25 @@ if [ -n "$AGENT_LISTEN" ]; then
   case "$AGENT_LISTEN" in *:[0-9]*) ;; *) echo "--agent-listen 需要 地址:端口, 如 0.0.0.0:7841" >&2; exit 1 ;; esac
   case "$AGENT_LISTEN" in *[!0-9A-Za-z.:\[\]-]*) echo "--agent-listen 含非法字符" >&2; exit 1 ;; esac
 fi
+# 交互走 /dev/tty: curl | sh 时标准输入是脚本本身, 不能 read
+HAS_TTY=0
+[ "$YES" != 1 ] && (true </dev/tty) 2>/dev/null && HAS_TTY=1
+ask() {
+  printf '%s' "$1" >/dev/tty
+  ans=""
+  read -r ans </dev/tty || ans=""
+}
+if [ "$(id -u)" = 0 ] && [ "$YES" != 1 ]; then
+  if [ "$HAS_TTY" != 1 ]; then
+    echo "正在以 root 安装, 但没有终端可以确认。确定要以 root 安装请加 --yes; 更安全的做法是用普通用户安装。" >&2
+    exit 1
+  fi
+  echo "注意: 正在以 root 身份安装。探针会以 root 运行$([ "$SHELL_ON" = 1 ] && echo ", 打开的终端也是 root 权限")。"
+  echo "更安全的做法: 切到普通用户 (如 su - <用户>) 再执行同一条命令。"
+  ask "确定以 root 安装吗? [y/N] "
+  case "$ans" in y | Y | yes | YES) ;; *) echo "已取消, 什么都没改。"; exit 0 ;; esac
+fi
+
 mkdir -p "$DIR" "$UNIT_DIR"
 # Node 22+: 系统里的够新就用; 没有或太旧就下载官方 Node 22 到探针目录 (只给探针用, 不动系统的 node),
 # 校验 SHASUMS256 后解压。国内可设 AIOA_NODE_MIRROR=https://npmmirror.com/mirrors/node
@@ -124,19 +147,63 @@ fetch_node() {
   rm -rf "$DIR/node"
   mv "$DIR/node.new" "$DIR/node" || return 1
 }
+# 用系统包管理器把系统 Node 升到 22 (要 root): Debian / Ubuntu / RHEL 系走 NodeSource, macOS 走 Homebrew
+sys_pkg() {
+  if [ "$OS" = Darwin ]; then
+    command -v brew >/dev/null 2>&1 && [ "$(id -u)" != 0 ] && echo brew
+  elif [ "$(id -u)" = 0 ]; then
+    if command -v apt-get >/dev/null 2>&1; then echo apt
+    elif command -v dnf >/dev/null 2>&1; then echo dnf
+    elif command -v yum >/dev/null 2>&1; then echo yum
+    fi
+  fi
+}
+upgrade_system_node() {
+  case "$1" in
+    apt) curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && apt-get install -y nodejs ;;
+    dnf | yum) curl -fsSL https://rpm.nodesource.com/setup_22.x | bash - && "$1" install -y nodejs ;;
+    brew) brew install node@22 && brew link --overwrite --force node@22 ;;
+  esac
+}
 NODE=$(command -v node 2>/dev/null || true)
 if ! node_ok "$NODE"; then
   if node_ok "$DIR/node/bin/node"; then
     NODE="$DIR/node/bin/node"
   else
-    fetch_node || exit 1
-    NODE="$DIR/node/bin/node"
-    node_ok "$NODE" || { echo "下载的 Node 跑不起来 (系统 glibc 可能太旧), 请自行安装 Node 22+" >&2; exit 1; }
+    HAVE=$([ -n "$NODE" ] && "$NODE" -v 2>/dev/null || echo "没有")
+    PKG=$(sys_pkg || true)
+    CHOICE=1
+    if [ "$HAS_TTY" = 1 ]; then
+      echo "探针需要 Node.js 22+, 系统里的是: $HAVE"
+      echo "  1) 下载官方 Node 22 到探针目录, 只给探针用, 不动系统 (推荐)"
+      [ -n "$PKG" ] && echo "  2) 把系统 Node 升级到 22 ($PKG, 会影响本机其它用 node 的程序)"
+      echo "  0) 退出, 我自己装"
+      ask "选择 [1]: "
+      CHOICE=${ans:-1}
+    else
+      echo "系统 Node 是 $HAVE, 不满足 22+, 按默认下载官方 Node 22 到探针目录"
+    fi
+    case "$CHOICE" in
+      0) echo "已退出。装好 Node 22+ 后重新执行同一条命令即可。"; exit 0 ;;
+      2)
+        [ -n "$PKG" ] || { echo "没有可用的包管理器 (或不是 root), 请选 1" >&2; exit 1; }
+        upgrade_system_node "$PKG" || { echo "升级系统 Node 失败, 可改选 1 重新执行" >&2; exit 1; }
+        hash -r 2>/dev/null || true
+        NODE=$(command -v node 2>/dev/null || true)
+        node_ok "$NODE" || { echo "升级后系统 Node 仍不满足 22+ ($("$NODE" -v 2>/dev/null)), 可改选 1 重新执行" >&2; exit 1; }
+        echo "系统 Node 已是 $("$NODE" -v)"
+        ;;
+      1)
+        fetch_node || exit 1
+        NODE="$DIR/node/bin/node"
+        node_ok "$NODE" || { echo "下载的 Node 跑不起来 (系统 glibc 可能太旧), 请自行安装 Node 22+" >&2; exit 1; }
+        ;;
+      *) echo "无效的选择: $CHOICE" >&2; exit 1 ;;
+    esac
   fi
 fi
 if [ "$SHELL_ON" = 1 ]; then
   command -v python3 >/dev/null 2>&1 || { echo "终端需要 python3" >&2; exit 1; }
-  [ "$(id -u)" = 0 ] && echo "注意: 以 root 安装, 终端会话也是 root 权限。更安全的做法是用普通用户安装。"
 fi
 
 FILES="probe.mjs probe-term.mjs"

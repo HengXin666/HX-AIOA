@@ -10,6 +10,7 @@ curl -fsSL -A hx-aioa-agent/1 https://你的域名/install.sh | sh -s -- --serve
 
 - `install.sh`, `probe.mjs`, `probe-term.mjs` 由 Worker 静态资源提供 (`server/public/`, 部署时从 `tools/` 复制), 不进 Worker, 不计请求额度。
 - 需要 Node 22+: Linux / macOS 上系统没有或版本太旧时, install.sh 自动下载官方 Node 22 到探针目录 (校验 SHASUMS256, 只给探针用, 不动系统的 node; 国内可在命令前加 `AIOA_NODE_MIRROR=https://npmmirror.com/mirrors/node`; Alpine 需自行 `apk add nodejs`); 终端在 Linux / macOS 还需要 python3 (没有 python3 但装了 node-pty 时用 node-pty), Windows 需要 node-pty (`install.ps1 -Shell` 会在探针目录 `npm i node-pty`)。
+- 交互: 有终端时 (curl | sh 也行, 提问走 `/dev/tty`) 以 root 安装要先确认 (默认否, 给出切普通用户的建议); Node 不满足时让选: 1 下载到探针目录 (默认), 2 用包管理器升级系统 Node (root 下 apt / dnf / yum 走 NodeSource, macOS 普通用户走 Homebrew), 0 退出。`--yes` 不问按默认; 没有终端 (如 `ssh host 命令`) 又没带 `--yes` 时 root 安装直接拒绝。
 - `--agent` 开启 Agent GUI, 已装主机只给 `--agent` 重跑即可沿用原配置, 见 [agent-gui.md](agent-gui.md)。
 - root 安装到 `/opt/hx-aioa-probe` + 系统 systemd 服务; 普通用户安装到 `~/.local/share/hx-aioa-probe` + 用户级服务 (退出登录后继续跑需要 `loginctl enable-linger`)。没有 systemd 时后台运行。
 - macOS: 同一条 `install.sh` 命令。普通用户装成 launchd 登录项 (`~/Library/LaunchAgents/com.hx-aioa.probe.plist`, 域 `gui/<uid>`, ssh 里没有图形会话时退到 `user/<uid>`), `sudo` 装成开机守护 (`/Library/LaunchDaemons`, 域 `system`)。plist 只写路径, key 留在 600 的 `env` 里, 由 `run.sh` 读入后 `exec node`; `KeepAlive` 负责崩溃与远程更新后拉起。日志 `<安装目录>/probe.log`。
