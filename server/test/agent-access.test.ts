@@ -46,8 +46,9 @@ test("其它中间态: 读不到本群, 接入版本落后, 没上报触发方�
   assert.equal(k[0], "setup");
 });
 
-test("仅推送: 第一次推消息就算报到与运行, 不要求触发方式", () => {
-  const a: ChatAgent = { ...base, mode: "push", reads: [], active: T0 + MIN };
+test("仅推送: 第一次推消息就算报到与运行, 不要求触发方式; 读不到本群也要提醒 (要看主人的反馈, #201)", () => {
+  const a: ChatAgent = { ...base, mode: "push", active: T0 + MIN };
   assert.equal(states(a, T0 + 2 * MIN), "done,done,done,done");
   assert.deepEqual(keys(a, T0 + 2 * MIN), []);
+  assert.deepEqual(keys({ ...a, reads: [] }, T0 + 2 * MIN), ["noRead"]);
 });

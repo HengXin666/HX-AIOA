@@ -54,7 +54,7 @@ export function agentAccess(a: ChatAgent, now: number, listening = false, channe
     add({ key: "unused", level: WARN, title: "还没报到", detail: "密钥已生成, 但 Agent 还没用它连过来。把接入语原样发给它, 它照做后这里会自动变绿。", fix: PROMPT });
   if (used && !reported && !push)
     add({ key: "noReport", level: WARN, title: "连上了, 但还没报到", detail: "它用新密钥动过, 却还没拉专属指令报到, 可能还按旧规则干活。让它重新执行接入语里的 hxaioa guide --ack。", fix: PROMPT });
-  if (!push && channel && !a.reads.includes(channel))
+  if (channel && !a.reads.includes(channel))
     add({ key: "noRead", level: WARN, title: "读不到本群", detail: "可读的群里没开本群, 它只能发不能读, 看不到你在群里说的话。在设置里打开本群。", fix: "settings" });
   if (reported && a.skills && a.setup !== undefined && a.skills.setup !== a.setup)
     add({ key: "setup", level: "error", title: "接入版本落后, 需要重发接入语", detail: `它装的是接入版本 ${a.skills.setup}, 当前是 ${a.setup}。大更新要你亲手把新接入语发给它, 否则它会停在旧版本。`, fix: PROMPT });
