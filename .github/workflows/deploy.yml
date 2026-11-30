@@ -19,17 +19,34 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      HAS_PRIVATE: ${{ secrets.PRIVATE_PLUGINS_KEY != '' }}
     steps:
       - uses: actions/checkout@v4
+
+      # 私有插件源 (#207): 配了 PRIVATE_PLUGINS_KEY (私有源仓库的只读 deploy key) 才拉, 其中带服务端代码的插件一起编进部署; 没配照常部署公开部分
+      - name: 拉取私有插件源
+        if: env.HAS_PRIVATE == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.PRIVATE_PLUGINS_REPO || 'HengXin666/aioa-private-plugins' }}
+          ssh-key: ${{ secrets.PRIVATE_PLUGINS_KEY }}
+          path: private/plugins
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
           cache: npm
 
+      # postinstall 会跑 npm run gen:private: 挂载 private/ 下的服务端插件并生成登记表
       - name: 安装依赖
         working-directory: .
         run: npm ci
+
+      - name: 私有插件单测
+        if: env.HAS_PRIVATE == 'true'
+        working-directory: .
+        run: npm run test:private
 
       - name: 类型检查
         working-directory: .

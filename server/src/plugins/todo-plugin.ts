@@ -1,4 +1,4 @@
-import { TODO_PLUGIN, checkTodoBody, type TodoBody } from "@hx-aioa/protocol";
+import { TODO_PLUGIN, TODO_SHARE_AREA, checkTodoBody, todoAreaOf, type TodoBody } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST } from "../constants";
 import { ApiFail } from "../http";
 import manifest from "../../../plugins/hengxin666.todo/plugin.json";
@@ -8,11 +8,13 @@ import { defineServerPlugin } from "./sdk/types";
 import { newRemind } from "./todo-notice";
 import { TIMER_TODO } from "./todo-remind";
 import { TodoStore, normTodo } from "./todos";
+import { todoShareWrite } from "./todo-share";
 import type { TodoSvc } from "./todo-svc";
 
 /**
  * 点子待办: 数据在 pdata (hengxin666.todo/items), 归个人; 存储与到点提醒都是这个插件的服务。
  * 待办接口按调用者账号自己判 (兼容旧接口的返回), 外部接入 (Markdown, MCP) 跟建接入的账号的启用走。
+ * 分区可以共享给别的账号 (#204, 清单 shares), 成员经通用 pdata 接口带 ?owner= 读写所有者那份。
  */
 export const todoPlugin = defineServerPlugin({
   id: TODO_PLUGIN,
@@ -45,6 +47,14 @@ export const todoPlugin = defineServerPlugin({
       return out;
     },
     touched: (core, channels) => channels.forEach((ch) => legacyTodoSync(core, ch)),
+    // 共享 (#204): 按分区共享, 成员读写所有者那份由内核按 ctx.access 判, 只读的写不进
+    shareOf: (body) => ({ type: TODO_SHARE_AREA, rid: todoAreaOf(body as Partial<TodoBody> | null) }),
+    shareWrite: todoShareWrite,
+  },
+  // 可共享的资源是分区: 列出所有者有待办的分区; 分区是自由文字, 标题就是名字 (没有待办也能共享, 先建好再加)
+  shares: {
+    list: (svc, owner) => svc.todos.areas(owner).map((a) => ({ rid: a, title: a })),
+    title: (_svc, _owner, type, rid) => (type === TODO_SHARE_AREA ? rid : null),
   },
   changed: (svc) => svc.remind.kick(),
   routes: () => [...TODO_ROUTES.map((r) => ({ ...r, gate: "none" as const })), ...EXT_ROUTES],

@@ -1,4 +1,5 @@
-import { Bell, ChevronRight, Database, GitBranch, HardDrive, Info, Keyboard, Palette, Puzzle, UserRound, Users } from "lucide-react";
+import { Bell, ChevronRight, Database, GitBranch, HardDrive, Info, Keyboard, Palette, Puzzle, Share2, UserRound, Users } from "lucide-react";
+import { useShares } from "../../core/shares";
 import { lazy, Suspense, type ComponentType, type ReactNode } from "react";
 import { useLinkState, useMyFace, useUser } from "../../app/hooks";
 import { link, nav } from "../../app/router";
@@ -17,6 +18,7 @@ const PAGES: Page[] = [
   { id: "look", label: "外观", icon: <Palette />, group: "常用", load: lazy(() => import("./Look")) },
   { id: "sources", label: "数据源与接入", icon: <Database />, group: "数据", owner: true, load: lazy(() => import("./Sources")) },
   { id: "plugins", label: "插件", icon: <Puzzle />, group: "数据", wide: true, load: lazy(() => import("./Plugins")) },
+  { id: "shares", label: "共享", icon: <Share2 />, group: "数据", load: lazy(() => import("./Shares")) },
   { id: "storage", label: "存储", icon: <HardDrive />, group: "数据", load: lazy(() => import("./Storage")) },
   { id: "members", label: "成员与邀请", icon: <Users />, group: "管理", admin: true, load: lazy(() => import("./Members")) },
   { id: "keys", label: "快捷键", icon: <Keyboard />, group: "系统", load: lazy(() => import("./About").then((m) => ({ default: m.Keys }))) },
@@ -58,6 +60,7 @@ export default function MeArea({ loc, layout }: AreaProps) {
                   <a href={link("me", p.id)} className={`flex items-center gap-3 rounded-lg px-2 py-2 text-sm [&_svg]:size-4 ${current?.id === p.id ? "bg-accent text-foreground" : "text-foreground hover:bg-muted"}`}>
                     {p.icon}
                     <span className="flex-1">{p.label}</span>
+                    {p.id === "shares" && <InboxBadge />}
                     {layout === "narrow" && <ChevronRight className="text-muted-foreground" />}
                   </a>
                 </li>
@@ -84,6 +87,12 @@ export default function MeArea({ loc, layout }: AreaProps) {
     <EmptyState>选一项</EmptyState>
   );
   return <TwoPane layout={layout} showDetail={Boolean(loc.path[0])} list={list} detail={detail} listWidth={300} />;
+}
+
+// 待处理的共享邀请数 (#204)
+function InboxBadge() {
+  const n = useShares().in.filter((s) => s.state === "pending").length;
+  return n ? <span className="rounded-full bg-primary px-1.5 text-xs text-primary-foreground">{n}</span> : null;
 }
 
 const LINK_TEXT = { idle: "未连接", connecting: "连接中", online: "已连接", offline: "重连中" } as const;

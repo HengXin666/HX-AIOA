@@ -10,11 +10,12 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** 命令怎么执行 (三选一): 经服务端代理调插件自己的接口, 外部浏览器打开, 往插件群发一句话。 */
+/** 命令怎么执行 (四选一): 经服务端代理调插件自己的接口, 外部浏览器打开, 往插件群发一句话, 打开内核共享面板 (#204)。 */
 sealed interface CommandRun {
     data class Call(val path: String) : CommandRun
     data class Open(val url: String) : CommandRun
     data class Send(val text: String) : CommandRun
+    data class Share(val type: String) : CommandRun
 }
 
 /** commands 扩展点的一项; 没有 run 的是端上手写页面的命令 (如 GitHub 同步), 不在这里出现。 */
@@ -25,10 +26,11 @@ private const val KEY_RUN = "run"
 private const val HTTPS = "https://"
 
 /** run 的三种写法挑一种; 不认识或不安全的 (接口不在 api/ 下, 链接不是 https, 与服务端校验一致) 返回 null。纯函数, 便于单测。 */
-internal fun commandRun(api: String?, open: String?, send: String?): CommandRun? = when {
+internal fun commandRun(api: String?, open: String?, send: String?, share: String? = null): CommandRun? = when {
     api != null -> api.trim().trimStart('/').takeIf { it.startsWith(API_PREFIX) && ".." !in it }?.let { CommandRun.Call(it) }
     open != null -> open.trim().takeIf { it.startsWith(HTTPS) }?.let { CommandRun.Open(it) }
     send != null -> send.trim().ifEmpty { null }?.let { CommandRun.Send(it) }
+    share != null -> share.trim().ifEmpty { null }?.let { CommandRun.Share(it) }
     else -> null
 }
 
@@ -43,7 +45,7 @@ object PluginCommands {
 
     private fun parse(items: JSONArray): List<PluginCommand> = items.objects().mapNotNull { o ->
         val run = o.optJSONObject(KEY_RUN) ?: return@mapNotNull null
-        val how = commandRun(run.optText("api"), run.optText("open"), run.optText("send")) ?: return@mapNotNull null
+        val how = commandRun(run.optText("api"), run.optText("open"), run.optText("send"), run.optText("share")) ?: return@mapNotNull null
         val id = o.optText("id") ?: return@mapNotNull null
         PluginCommand(o.optString("plugin"), id, o.optText("title") ?: id, o.optText("icon"), how)
     }
@@ -58,6 +60,11 @@ object PluginCommands {
             "已在浏览器打开"
         }
         is CommandRun.Send -> if (send(channel, r.text)) "已发到插件群: ${r.text}" else "没连上服务端, 没发出去"
+        // 打开内核共享面板, 不经插件服务端
+        is CommandRun.Share -> {
+            com.hengxin.aioa.ui.share.ShareState.open(com.hengxin.aioa.ui.share.ShareTarget(cmd.plugin, r.type))
+            "已打开共享面板"
+        }
         // 不直接带凭证调 run.api: 请服务端代理, 它只放行这个插件自己的接口 (#176)
         is CommandRun.Call -> withContext(Dispatchers.IO) {
             val reply = Api.call(context, "POST", listOf(Constants.PLUGIN_COMMAND_PATH, cmd.plugin, cmd.id), JSONObject())

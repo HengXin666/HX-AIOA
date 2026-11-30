@@ -16,6 +16,7 @@ import { PluginKernel } from "../src/plugins/kernel";
 import { PDataStore } from "../src/plugins/pdata";
 import { PluginHost } from "../src/plugins/sdk/host";
 import { PluginSettings } from "../src/plugins/settings";
+import { ShareStore } from "../src/plugins/share-store";
 import { OWNER_UID, call, chatCore, memberWho, ownerWho } from "./chat-core";
 import { memKv } from "./github-kv";
 import { row } from "./sdk-fixture";
@@ -37,6 +38,7 @@ function world() {
     l2a: host,
     pdata: new PDataStore(t.sql),
     psettings: new PluginSettings(t.sql),
+    shares: new ShareStore(t.sql),
     registry: { sources: () => [] },
     plugins: { list: () => [] },
     files: { dropGroup: async () => {} },

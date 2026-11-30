@@ -137,7 +137,7 @@ export class Hub extends DurableObject<Env> {
       find: (ref: string) => this.acct().dir.find(ref),
       // 主人建好后不会变 (改不了角色), 记住它; 门控每次都要, 不能每次扫账号表 (#176)
       ownerId: () => (this.owner ??= this.acct().dir.owner()?.id) ?? OWNER_ID,
-      seen: (id: string) => this.acct().dir.lastSeen(id),
+      seen: (id: string) => this.acct().dir.lastSeen(id), list: () => this.acct().dir.users(),
     };
     const chats = new ChatStore(sql);
     const presence = new Presence(sockets, chats, rooms);

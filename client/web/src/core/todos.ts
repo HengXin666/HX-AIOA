@@ -1,12 +1,12 @@
-import { PATH_PDATA_COLL, PATH_PDATA_ITEM, QUERY_SINCE, TODO_COLL, TODO_PLUGIN, todoOf, type PDataItem, type PDataList, type TodoBody, type TodoItem, type TodoState } from "@hx-aioa/protocol";
+import { PATH_PDATA_COLL, PATH_PDATA_ITEM, QUERY_OWNER, QUERY_SINCE, TODO_COLL, TODO_PLUGIN, todoOf, type PDataItem, type PDataList, type TodoBody, type TodoItem, type TodoState } from "@hx-aioa/protocol";
 import { toast } from "sonner";
 import { api, ApiError, authChanged, fill } from "./auth";
 import { Emitter } from "./emitter";
 import { link } from "./link";
 
-// 一条待办带上它所在的群
-export type Todo = TodoItem & { channel: string };
-export type TodoDraft = Omit<TodoBody, "created"> & { id: string };
+// 一条待办带上它所在的群; owner 是别人共享给我的分区里的待办的所有者 (#204), 自己的没有
+export type Todo = TodoItem & { channel: string; owner?: string };
+export type TodoDraft = Omit<TodoBody, "created"> & { id: string; owner?: string };
 const HTTP_CONFLICT = 409;
 const COLL = fill(PATH_PDATA_COLL, TODO_PLUGIN, TODO_COLL);
 const itemPath = (rowId: string) => fill(PATH_PDATA_ITEM, TODO_PLUGIN, TODO_COLL, rowId);
@@ -16,8 +16,10 @@ export const newTodoId = () => `m-${Date.now().toString(36)}`;
 
 // 待办 (对照安卓 SpacesState 的待办部分): 数据在插件数据 pdata 的一个集合里, 各群共用;
 // 第一次用到时全量拉, 之后收到 pdata_sync 按 rev 增量拉; 写回带行版本, 冲突就重拉
+// owner 给了就是别人共享给我的那份 (#204): 带 ?owner= 读写, 只读时不写
 class TodoStore {
   readonly changed = new Emitter<void>();
+  ro = false;
   version = 0;
   loaded = false;
   error: string | null = null;
@@ -27,11 +29,33 @@ class TodoStore {
   private pulling: Promise<void> | null = null;
   private list: Todo[] = [];
 
+  constructor(readonly owner?: string) {}
+
+  private q(): string {
+    return this.owner ? `&${QUERY_OWNER}=${encodeURIComponent(this.owner)}` : "";
+  }
+
+  private itemUrl(rowId: string, extra = ""): string {
+    const qs = [extra, this.owner ? `${QUERY_OWNER}=${encodeURIComponent(this.owner)}` : ""].filter(Boolean).join("&");
+    return `${itemPath(rowId)}${qs ? `?${qs}` : ""}`;
+  }
+
+  /** 收到 pdata_sync: 自己的那份只认不带 owner 的, 共享的只认它的所有者。 */
+  onSync(rev: number, owner?: string): void {
+    if (owner === this.owner && rev > this.rev && this.asked) void this.pull();
+  }
+
   attach(): () => void {
     const offFrames = link.frames.on((f) => {
-      if (f.t === "pdata_sync" && f.plugin === TODO_PLUGIN && f.coll === TODO_COLL && Number(f.rev) > this.rev && this.asked) void this.pull();
+      if (f.t !== "pdata_sync" || f.plugin !== TODO_PLUGIN || f.coll !== TODO_COLL) return;
+      if (typeof f.owner === "string") sharedTodos(f.owner).onSync(Number(f.rev), f.owner);
+      else this.onSync(Number(f.rev));
     });
-    const offAuth = authChanged.on((u) => !u && this.reset());
+    const offAuth = authChanged.on((u) => {
+      if (u) return;
+      this.reset();
+      shared.clear();
+    });
     return () => {
       offFrames();
       offAuth();
@@ -51,7 +75,7 @@ class TodoStore {
       try {
         let more = true;
         while (more) {
-          const r = await api<PDataList>(`${COLL}?${QUERY_SINCE}=${this.rev}`);
+          const r = await api<PDataList>(`${COLL}?${QUERY_SINCE}=${this.rev}${this.q()}`);
           if (r.reset) this.rows.clear();
           for (const it of r.items) {
             if (it.deleted) this.rows.delete(it.id);
@@ -74,16 +98,18 @@ class TodoStore {
 
   // 新建或整行改: 新建 ver 0, 改时带读到的版本; 先改本地, 失败再重拉
   async save(d: TodoDraft, fresh: boolean): Promise<void> {
+    if (this.ro) return void toast.error(READ_ONLY);
     const rowId = `${d.channel}:${d.id}`;
     const cur = this.rows.get(rowId);
     const old = (cur?.body ?? {}) as Partial<TodoBody>;
     const body: TodoBody = { ...old, ...d, created: old.created ?? Date.now() } as TodoBody;
     delete (body as Partial<TodoDraft>).id;
+    delete (body as Partial<TodoDraft>).owner;
     for (const k of Object.keys(body) as (keyof TodoBody)[]) if (body[k] === undefined || body[k] === null) delete body[k];
     if (d.state === "done" && old.state !== "done") body.doneAt = Date.now();
     this.rows.set(rowId, { id: rowId, ver: cur?.ver ?? 0, rev: cur?.rev ?? 0, updated: Date.now(), body });
     this.rebuild();
-    await this.write(() => api(itemPath(rowId), { method: "PUT", body: JSON.stringify({ ver: fresh ? 0 : (cur?.ver ?? 0), body }) }));
+    await this.write(() => api(this.itemUrl(rowId), { method: "PUT", body: JSON.stringify({ ver: fresh ? 0 : (cur?.ver ?? 0), body }) }));
   }
 
   setState(t: Todo, state: TodoState): Promise<void> {
@@ -100,20 +126,21 @@ class TodoStore {
     const rowId = `${t.channel}:${t.id}`;
     const cur = this.rows.get(rowId);
     const old = cur?.body as TodoBody | undefined;
-    if (!cur || !old?.prevDue) return;
+    if (!cur || !old?.prevDue || this.ro) return;
     const { prevDue, lastDone: _l, doneAt: _d, ...rest } = old;
     const body: TodoBody = { ...rest, due: prevDue, state: "open", runs: Math.max(0, (old.runs ?? 1) - 1) };
     this.rows.set(rowId, { ...cur, updated: Date.now(), body });
     this.rebuild();
-    await this.write(() => api(itemPath(rowId), { method: "PUT", body: JSON.stringify({ ver: cur.ver, body }) }));
+    await this.write(() => api(this.itemUrl(rowId), { method: "PUT", body: JSON.stringify({ ver: cur.ver, body }) }));
   }
 
   async remove(t: Todo): Promise<void> {
+    if (this.ro) return void toast.error(READ_ONLY);
     const rowId = `${t.channel}:${t.id}`;
     const cur = this.rows.get(rowId);
     this.rows.delete(rowId);
     this.rebuild();
-    if (cur) await this.write(() => api(`${itemPath(rowId)}?ver=${cur.ver}`, { method: "DELETE" }));
+    if (cur) await this.write(() => api(this.itemUrl(rowId, `ver=${cur.ver}`), { method: "DELETE" }));
   }
 
   draftOf(t: Todo): TodoDraft {
@@ -135,7 +162,7 @@ class TodoStore {
     this.list = [...this.rows.values()].flatMap((it) => {
       const t = todoOf(it);
       const ch = (it.body as TodoBody | undefined)?.channel;
-      return t && ch ? [{ ...t, channel: ch }] : [];
+      return t && ch ? [{ ...t, channel: ch, ...(this.owner ? { owner: this.owner } : {}) }] : [];
     });
     this.version++;
     this.changed.emit();
@@ -151,3 +178,15 @@ class TodoStore {
 }
 
 export const todos = new TodoStore();
+
+const READ_ONLY = "这是只读共享, 不能改";
+const shared = new Map<string, TodoStore>();
+/** 别人共享给我的分区 (#204): 每个所有者一份, 服务端只给共享了的分区里的待办。 */
+export function sharedTodos(owner: string): TodoStore {
+  let s = shared.get(owner);
+  if (!s) shared.set(owner, (s = new TodoStore(owner)));
+  return s;
+}
+/** 这条待办归哪份: 共享来的按所有者, 其余是自己的。 */
+export const storeOf = (t: { owner?: string }): TodoStore => (t.owner ? sharedTodos(t.owner) : todos);
+export type { TodoStore };

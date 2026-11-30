@@ -22,6 +22,7 @@
 | `boot(svc, ctx)` | 否 | Hub 每次唤醒后跑一次 (会建服务), 只给启动时要排程的插件 (如待办重排到点提醒) |
 | `timer` | 否 | `{ names, fire(svc, 名字, ctx) }`; 用 `ctx.timers` 排的 Hub 闹钟, 名字在 `names` 里或以 `名字:` 开头的到点交给它 |
 | `pdata` | 否 | 自己 pdata 集合在通用 `/pdata` 接口上的附加规则: `channelOf` (按群限制: 群 Agent 的 key 只碰白名单里的群, 子号只碰看得到的群), `check` (取值校验), `fix` (写入前规范化服务端维护的字段), `touched` (主人的数据改了之后, 如通知旧客户端); 见 `server/src/plugins/todo-plugin.ts` |
+| `shares` | 否 | 清单 `shares` 声明的资源的实现 (#204): `list(svc, owner, type)` 列所有者的资源 `[{ rid, title }]`, `title(svc, owner, type, rid)` 取标题, 资源没了返回 `null`; 不写就不能共享。成员经 pdata 读写所有者那份还要在 `pdata` 里给 `shareOf(body)` (行属于哪个资源) 与可选的 `shareWrite` (附加写规则), 见 `server/src/plugins/todo-plugin.ts` |
 | `purge(svc, uid, ctx)` | 否 | 某个账号停用带 `?purge=1` 时清这个账号的数据, 返回删掉的行数 |
 
 ## 路由门控 gate
@@ -46,6 +47,9 @@
 | `timers` | Hub 共用闹钟 (`set(名字, 时刻)`, `clear(名字)`), 名字要登记在 `timer.names` |
 | `table(name)` | 表名加前缀 `p_<id 里非字母数字换成 _>_<name>`, 自己的表一律用它命名 |
 | `settings(uid)` | 这个账号在本插件 `settings` 上的取值 (已合并默认值, 有缓存, 改了自动失效); 每个账号各改各的 |
+| `access(uid, type, rid, owner?)` | 共享 (#204): uid 对所有者那个资源的访问权 `owner` / `write` / `read` / `null`, 只查内存; 自己的路由读写别人的数据前必须先问它 |
+| `shared(uid, type)` / `members(owner, type, rid)` | 共享给 uid 且已接受的资源 `[{ owner, rid, role }]`; 某资源的成员 (含待接受) |
+| `dropResource(owner, type, rid)` | 插件删了资源时调, 内核清掉它的授权; 唯一的写方法, 没有 invite / notify |
 | `service(uid, 名)` | 用别的插件提供的服务, 只能拿到自己清单 `requires` / `optional` 里声明过且版本满足的; 不要绕过它去 `core().l2a.get` 别的插件。提供方用 `provides` 只交出接口需要的几样 (如 gh 的 `GhIssues`), 不交整个服务实例 |
 
 插件的底层模块 (不经 `ctx` 的函数) 要出网时, 用 `sdk/fetcher.ts` 的 `fetcher()` 建一个模块级出网口, 在 `create` 里 `use(ctx.fetch)` 换成受约束的 fetch, 见 `server/src/gh/net.ts` 与 `server/src/gh/plugin.ts`。不要在插件代码里直接调全局 `fetch`。

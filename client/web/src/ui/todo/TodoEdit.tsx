@@ -10,7 +10,7 @@ import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
 import { X } from "lucide-react";
 import { useState } from "react";
 import { chats, titleOf } from "../../core/chats";
-import { todos, type TodoDraft } from "../../core/todos";
+import { storeOf, type TodoDraft } from "../../core/todos";
 import { DEFAULT_REMIND, EVERY_UNITS, localTz, PRIO_LABEL, PRIOS, REMIND_OPTIONS, remindText, STATE_LABEL, STATES } from "./model";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -48,11 +48,11 @@ export function TodoEdit({ draft, fresh, areas, onClose }: { draft: TodoDraft; f
   // 第一次设截止时默认提前 15 分钟提醒; 去掉截止时提醒和周期一起去掉 (服务端要求先有截止)
   const setDue = (due?: number) => setD((x) => (due === undefined ? { ...x, due: undefined, remind: undefined, alarm: undefined, every: undefined } : { ...x, due, remind: x.due === undefined ? (x.remind ?? DEFAULT_REMIND) : x.remind }));
   const save = () => {
-    void todos.save({ ...d, title: d.title.trim(), note: d.note?.trim() || undefined }, fresh);
+    void storeOf(d).save({ ...d, title: d.title.trim(), note: d.note?.trim() || undefined }, fresh);
     onClose();
   };
   const group = chats.meta(d.channel);
-  const parent = d.parent ? todos.find(d.channel, d.parent) : undefined;
+  const parent = d.parent ? storeOf(d).find(d.channel, d.parent) : undefined;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-lg">

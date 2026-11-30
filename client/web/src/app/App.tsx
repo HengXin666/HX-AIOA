@@ -7,6 +7,7 @@ import { chats } from "../core/chats";
 import { feed } from "../core/feed";
 import { agHub } from "../agentgui/hub";
 import { todos } from "../core/todos";
+import { shares } from "../core/shares";
 import { faces } from "../core/faces";
 import { link } from "../core/link";
 import { presence } from "../core/presence";
@@ -17,6 +18,7 @@ import { Shell } from "../ui/Shell";
 import { useLayout, useUser } from "./hooks";
 import { useLoc } from "./router";
 import { PluginExtHost } from "../ui/PluginExtHost";
+import { ShareSheetHost } from "../ui/share/ShareSheet";
 
 // 手机浏览器只开放终端页 (#126): 其余页面仍给 App 下载页
 const TermPage = lazy(() => import("../ui/term/TermPage"));
@@ -52,7 +54,7 @@ export function App() {
 
   useEffect(() => {
     if (!user || narrow) return;
-    const offs = [chats.attach(), presence.attach(), resources.attach(), feed.attach(), faces.attach(), todos.attach(), agHub.attach(user.role === "owner")];
+    const offs = [chats.attach(), presence.attach(), resources.attach(), feed.attach(), faces.attach(), todos.attach(), shares.attach(), agHub.attach(user.role === "owner")];
     // 列表先读本地缓存, 再走 HTTP (带 ETag) 校验, 不等长连接; 连上后 welcome 再校验一次
     void chats.loadChats().catch(() => undefined);
     link.start();
@@ -81,6 +83,7 @@ export function App() {
         <Shell />
       )}
       {user && !termOnly && <PluginExtHost />}
+      {user && !termOnly && <ShareSheetHost />}
       <Toaster />
     </>
   );

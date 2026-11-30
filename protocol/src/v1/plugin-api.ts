@@ -68,5 +68,5 @@ export type PDataPut = { ver: number; body: unknown };
 // 批量写: 每行独立生效, deleted 为 true 时写墓碑; 结果按顺序给出新行, 冲突时的当前行或错误
 export type PDataBatch = { items: { id: string; ver: number; body?: unknown; deleted?: true }[] };
 export type PDataBatchResult = { items: { id: string; item?: PDataItem; conflict?: PDataItem | null; error?: string }[]; rev: number };
-// 插件数据有变: 只推给该账号的界面连接, 客户端按 rev 增量拉
-export type PDataSyncFrame = { t: "pdata_sync"; plugin: string; coll: string; rev: number };
+// 插件数据有变: 只推给该账号的界面连接, 客户端按 rev 增量拉; owner 给了表示是共享给这个账号的所有者那份 (#204), 按 ?owner= 拉
+export type PDataSyncFrame = { t: "pdata_sync"; plugin: string; coll: string; rev: number; owner?: string };

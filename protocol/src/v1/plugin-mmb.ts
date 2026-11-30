@@ -1,15 +1,22 @@
 import type { FieldType } from "./plugin-v2";
 
-// 慢慢买比价监控: 每个账号在自己的插件数据里配监控项, 外部采集器按账号取清单, 每跑完一项回写结果与进度
+// 慢慢买比价看板的协议 (公开的只有看板与登录界面要用的部分): 每个账号在自己的插件数据里配监控项,
+// 服务端插件 (在主人私有源, 构建时编入, #207) 按账号采集, 每跑完一项回写结果与进度
 export const MMB_PLUGIN = "hengxin666.mmb";
 export const MMB_WATCH = "watch";
 export const MMB_SNAP = "snap";
 export const MMB_RUN = "run";
+export const MMB_ACCT = "acct";
+// run 与 acct 都是每账号一行, 用同一个行 id
 export const MMB_RUN_ID = "now";
-export const PATH_MMB_JOBS = "/api/v1/mmb/jobs";
-export const PATH_MMB_REPORT = "/api/v1/mmb/report";
-// 主人一次性导入自己的清单 (已有同 id 的跳过)
-export const PATH_MMB_SEED = "/api/v1/mmb/seed";
+// 本账号的慢慢买登录: 发验证码 { phone }, 用验证码登录 { code }; 设备资料导入 { profile } (只写不读, 加密存服务端)
+export const PATH_MMB_LOGIN_SEND = "/api/v1/mmb/login/send";
+export const PATH_MMB_LOGIN_VERIFY = "/api/v1/mmb/login/verify";
+export const PATH_MMB_PROFILE = "/api/v1/mmb/profile";
+// 设置项 (settings 扩展点): 每项多久查一次 (小时)
+export const MMB_EVERY = `${MMB_PLUGIN}.every`;
+export const MMB_EVERY_HOURS = [3, 4, 5, 6, 12, 24] as const;
+export const MMB_EVERY_DEFAULT = 3;
 export const MAX_MMB_WATCH = 100;
 export const MAX_MMB_OFFERS = 5;
 export const MAX_MMB_HIST = 240;
@@ -20,6 +27,9 @@ export const MMB_RUN_STATES = ["idle", "running", "error"] as const;
 export type MmbRunState = (typeof MMB_RUN_STATES)[number];
 export const MMB_SNAP_STATES = ["ok", "no_match", "error"] as const;
 export type MmbSnapState = (typeof MMB_SNAP_STATES)[number];
+// ok 正常; need_profile 缺设备资料; need_login 要重新登录; code_sent 验证码已发; paused 被限流, until 后自动恢复; budget 今日额度用完
+export const MMB_ACCT_STATES = ["ok", "need_profile", "need_login", "code_sent", "paused", "budget"] as const;
+export type MmbAcctState = (typeof MMB_ACCT_STATES)[number];
 
 /** 一个监控项: 关键词 + 筛选; must / not 是标题里必须有 / 不能有的词, target 到价提醒。 */
 export type MmbWatch = {
@@ -51,13 +61,11 @@ export type MmbSnap = {
   err?: string;
 };
 
-/** 本账号这一轮采集的全局进度: 第 i 项 / 共 n 项, 当前在跑哪一项, 下一轮预计何时开始。 */
-export type MmbRun = { state: MmbRunState; i: number; n: number; cur?: string; started: number; at: number; next?: number; err?: string };
+/** 本账号这一轮采集的全局进度: 第 i 项 / 共 n 项, 当前在跑哪一项, 下一项预计何时查, 每项间隔 every 小时。 */
+export type MmbRun = { state: MmbRunState; i: number; n: number; cur?: string; started: number; at: number; next?: number; every?: number; err?: string };
 
-/** 采集器回写: 某账号的进度, 以及刚跑完的一项 (只带本次报价, 历史由服务端累积)。 */
-export type MmbReport = { uid: string; run?: MmbRun; item?: { id: string; state: MmbSnapState; offers: MmbOffer[]; err?: string } };
-
-export type MmbJob = { uid: string; id: string; watch: MmbWatch };
+/** 本账号的慢慢买登录与额度: phone 是打码后的手机号, until 是暂停到何时, used / cap 是今天已用 / 每天上限的查询次数。 */
+export type MmbAcct = { state: MmbAcctState; at: number; phone?: string; until?: number; err?: string; used: number; cap: number };
 
 const STR: FieldType = "string";
 const NUM: FieldType = "number";
@@ -66,7 +74,8 @@ const OBJ: FieldType = "object";
 const BOOL: FieldType = "boolean";
 export const MMB_WATCH_FIELDS: Record<string, FieldType> = { title: STR, kw: STR, cat: STR, min: NUM, max: NUM, must: ARR, not: ARR, target: NUM, on: BOOL, created: NUM };
 export const MMB_SNAP_FIELDS: Record<string, FieldType> = { state: STR, at: NUM, best: OBJ, offers: ARR, prev: NUM, low: NUM, lowAt: NUM, hist: ARR, err: STR };
-export const MMB_RUN_FIELDS: Record<string, FieldType> = { state: STR, i: NUM, n: NUM, cur: STR, started: NUM, at: NUM, next: NUM, err: STR };
+export const MMB_RUN_FIELDS: Record<string, FieldType> = { state: STR, i: NUM, n: NUM, cur: STR, started: NUM, at: NUM, next: NUM, every: NUM, err: STR };
+export const MMB_ACCT_FIELDS: Record<string, FieldType> = { state: STR, at: NUM, phone: STR, until: NUM, err: STR, used: NUM, cap: NUM };
 
 const text = (v: unknown, max = MAX_MMB_TEXT) => typeof v === "string" && v.trim().length > 0 && v.length <= max;
 const words = (v: unknown) => v === undefined || (Array.isArray(v) && v.length <= 10 && v.every((x) => text(x, 20)));
@@ -83,27 +92,5 @@ export function checkMmbWatch(body: unknown): string | null {
   if (b.min !== undefined && b.max !== undefined && b.min > b.max) return "最低价不能高于最高价";
   if (!words(b.must) || !words(b.not)) return "关键词最多 10 个, 每个最长 20 字";
   if (typeof b.on !== "boolean") return "on 要是布尔";
-  return null;
-}
-
-function checkOffer(o: unknown): boolean {
-  const x = o as Partial<MmbOffer> | null;
-  return !!x && price(x.p) && typeof x.p === "number" && text(x.mall, 40) && text(x.title, 200) && (x.url === undefined || /^https?:\/\//.test(x.url));
-}
-
-/** 采集器回写校验, 返回错误文案或 null。 */
-export function checkMmbReport(body: unknown): string | null {
-  const b = body as Partial<MmbReport> | null;
-  if (!b || typeof b.uid !== "string" || !b.uid) return "缺 uid";
-  if (b.run) {
-    const r = b.run;
-    if (!MMB_RUN_STATES.includes(r.state) || !Number.isInteger(r.i) || !Number.isInteger(r.n) || r.i < 0 || r.n < 0 || r.i > r.n) return "run 不对";
-  }
-  if (b.item) {
-    const it = b.item;
-    if (typeof it.id !== "string" || !it.id || !MMB_SNAP_STATES.includes(it.state)) return "item 不对";
-    if (!Array.isArray(it.offers) || it.offers.length > MAX_MMB_OFFERS || !it.offers.every(checkOffer)) return `offers 最多 ${MAX_MMB_OFFERS} 条且字段要对`;
-  }
-  if (!b.run && !b.item) return "run 与 item 至少一个";
   return null;
 }

@@ -1,4 +1,4 @@
-import type { HookAdapter, PluginChange } from "@hx-aioa/protocol";
+import type { HookAdapter, PluginChange, ShareAccess, ShareResource, ShareRole, ShareState } from "@hx-aioa/protocol";
 import type { Core, Route } from "../../core";
 import type { Env } from "../../env";
 import type { Timers } from "../../timers";
@@ -25,6 +25,23 @@ export type PluginContext = {
   readonly settings: (uid: string) => Record<string, unknown>;
   /** 用别的插件提供的服务: 只能拿到自己清单 requires / optional 里声明过的; 不要绕过它去 core().l2a.get 别的插件。 */
   readonly service: <T>(uid: string, name: string) => T | undefined;
+  /**
+   * 共享 (#204): uid 对所有者 owner (不给就是 uid 自己) 的某个资源的访问权, 只查内存; 插件读写所有者那份数据前必须先问它。
+   * 没有 invite / notify: 邀请只能由用户在内核共享面板里发。
+   */
+  readonly access: (uid: string, type: string, rid: string, owner?: string) => ShareAccess | null;
+  /** 共享给 uid 且已接受的这类资源。 */
+  readonly shared: (uid: string, type: string) => { owner: string; rid: string; role: ShareRole }[];
+  /** 某资源的成员 (含待接受)。 */
+  readonly members: (owner: string, type: string, rid: string) => { uid: string; role: ShareRole; state: ShareState }[];
+  /** 资源被插件删了: 内核清掉它的全部授权 (唯一的写接口, 只能删)。返回删掉的条数。 */
+  readonly dropResource: (owner: string, type: string, rid: string) => number;
+};
+
+/** 声明了清单 shares 的插件给内核共享面板的实现: 列出所有者的资源, 资源标题 (资源没了返回 null, 内核不再列它)。 */
+export type ShareDef<S> = {
+  list: (svc: S, owner: string, type: string) => ShareResource[];
+  title: (svc: S, owner: string, type: string, rid: string) => string | null;
 };
 
 export type Job<S> = (svc: S, ctx: PluginContext) => Promise<unknown> | unknown;
@@ -47,6 +64,13 @@ export type PDataHooks = {
   fix?: (prev: unknown, body: unknown, id: string) => unknown;
   /** 主人账号的数据改了 (channels 为涉及的群), 例如通知旧客户端。 */
   touched?: (core: Core, channels: string[]) => void;
+  /**
+   * 共享 (#204): 行属于哪个可共享资源; 给了才允许成员带 ?owner= 读写所有者那份, 内核按 access 判 (读要 read, 写要 write, 新旧两份都要在共享里)。
+   * 不属于任何资源返回 null (成员碰不到)。
+   */
+  shareOf?: (body: unknown) => { type: string; rid: string } | null;
+  /** 成员写所有者那份时的附加规则 (如待办: 不能改到所有者别的群); 返回错误文字, 没问题返回 null。 */
+  shareWrite?: (core: Core, owner: string, prev: unknown, next: unknown) => string | null;
 };
 
 export type ServerPluginDef<S = unknown> = {
@@ -71,6 +95,8 @@ export type ServerPluginDef<S = unknown> = {
   boot?: (svc: S, ctx: PluginContext) => void;
   /** 自己的 pdata 集合在通用接口上的附加规则。 */
   pdata?: PDataHooks;
+  /** 清单 shares 声明的资源类型的实现 (#204); 没写就不能共享。 */
+  shares?: ShareDef<S>;
   /** 自己排的闹钟到点: names 里的名字或 "名字:" 开头的都归它。 */
   timer?: { names: string[]; fire: (svc: S, name: string, ctx: PluginContext) => Promise<void> | void };
   /** 自己的白名单或启用状态变了 (放行, 换版本, 撤销, 启用, 停用) 后调用; 生命周期钩子, 不经事件总线。 */

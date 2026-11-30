@@ -10,8 +10,8 @@ export type MarketState = keyof typeof STATES;
 export const ADMIN_STATES: readonly MarketState[] = ["update", "pending"];
 
 export type MarketFilter = { q: string; cat: string | null; plats: string[]; feats: Feat[]; state: MarketState | null };
-export const WEB_KIND = "web";
-export const EMPTY_FILTER: MarketFilter = { q: "", cat: null, plats: [WEB_KIND], feats: [], state: null };
+// 平台默认 全部: 默认只看 Web 会藏掉只支持安卓的插件
+export const EMPTY_FILTER: MarketFilter = { q: "", cat: null, plats: [], feats: [], state: null };
 
 /** 分面: 服务端给了就用; 开发插件与旧服务端没给时按条目里的端字段推 */
 export const facetsOf = (p: PluginItem) => p.facets ?? pluginFacets({ clients: p.clients });

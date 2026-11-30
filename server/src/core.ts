@@ -7,6 +7,7 @@ import type { Market } from "./plugins/market";
 import type { PluginStore } from "./plugins/store";
 import type { PluginKernel } from "./plugins/kernel";
 import type { TrustStore } from "./plugins/trust-store";
+import type { ShareStore } from "./plugins/share-store";
 import type { ServerPlugins } from "./plugins/registry";
 import type { PluginHost } from "./plugins/sdk/host";
 import type { PDataStore } from "./plugins/pdata";
@@ -60,6 +61,8 @@ export type Core = {
   psettings: PluginSettings;
   // 始终信任 (#202): 新版自动放行的开关与审计
   trust: TrustStore;
+  // 共享与邀请 (#204): 按资源的授权与审计
+  shares: ShareStore;
   mail: MailStore;
   // 译文缓存与每月计费字符
   tr: TranslateStore;
@@ -79,7 +82,8 @@ export type Core = {
 };
 
 // seen: 账号设备会话最近的活动时间 (#130), 没有账号目录时不给
-export type Users = { get: (id: string) => UserPublic | null; find: (ref: string) => UserPublic | null; ownerId: () => string; seen?: (id: string) => number };
+// list: 本部署全部账号 (共享面板选成员用, #204), 没有账号目录时不给
+export type Users = { get: (id: string) => UserPublic | null; find: (ref: string) => UserPublic | null; ownerId: () => string; seen?: (id: string) => number; list?: () => UserPublic[] };
 
 export type ReqCtx = { req: Request; url: URL; params: string[]; who: Principal; core: Core };
 // ROOM: 主人, 子号, key 都放行, 由处理函数按群身份再判

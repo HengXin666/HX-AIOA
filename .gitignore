@@ -24,3 +24,8 @@ server/public/index.html
 server/public/version.json
 server/public/_headers
 server/public/assets/
+
+# 私有插件源 (#207): 构建时拉到 private/, 挂载与生成物不进仓库 (tools/private-plugins.ts)
+/private/
+server/src/private/
+protocol/src/v1/plugin-l2a-private.ts

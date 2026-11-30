@@ -57,6 +57,7 @@ api 1 清单写了下面任一字段都报 `用 X 需要 "api": "2"`。
 | `permissions` | 见下 |
 | `budget` | `{ cron?, agentPoll?, requestsPerDay? }`, 见 `references/budget.md` |
 | `server` | `true` 表示带服务端代码 (L2a), 必须与 `L2A_PLUGINS` 一致 |
+| `shares` | 可共享的资源类型 (#204): `[{ "type", "label", "roles" }]`, 最多 8 项; `type` 小写字母开头 (≤32), `label` 1 到 12 字的名词, `roles` 是 `read` / `write` 的非空子集; 只给 `"server": true` 且代码实现了 `shares` 的插件; 新类型或多了角色算提权, "始终信任" 不自动放行。何时该用见 `references/runtime.md` |
 | `tenancy` | 谁能用, 数据归谁 (#198, #200): 所有插件 (官方与私有) 一律按账号独享, 只能写 `{"audience": "all", "data": "own"}`: 每个账号 (主人与每个子号) 自己启用, 自己配置, 数据归自己; 写别的取值解析清单就报错; 服务端插件还要与 `L2A_TENANCY` 一致, 详见 `docs/api/plugins.md` |
 
 ## 贡献项通用校验

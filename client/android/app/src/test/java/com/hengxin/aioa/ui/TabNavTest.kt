@@ -80,6 +80,14 @@ class TabNavTest {
         assertEquals(TabNav(Tab.AGENT), n.back())
     }
 
+    // 共享 (#204): 共享面板是弹层不换栏; 邀请横幅进自己的通知群, 返回回原来的栏
+    @Test
+    fun 共享邀请横幅进通知群_返回原栏() {
+        val n = path({ it.select(Tab.RESOURCES) }, { it.go(Tab.CHAT) })
+        assertEquals(TabNav(Tab.RESOURCES), n.back())
+        assertFalse(n.back().back().canBack)
+    }
+
     // 群聊设置的子页 (#137): 成员 → Agent 设置逐级返回, 退到根交给外层 (群会话)
     @Test
     fun 群设置子页_逐级返回到根() {
