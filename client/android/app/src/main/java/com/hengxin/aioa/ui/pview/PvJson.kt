@@ -78,7 +78,7 @@ object PvJson {
     fun nodes(a: JSONArray?): List<PvNode> = a.map(::node)
 
     private fun node(o: JSONObject): PvNode? = when (o.optString("t")) {
-        "section" -> PvNode.Section(o.str(K_TITLE), nodes(o.optJSONArray(K_NODES)))
+        "section" -> PvNode.Section(o.str(K_TITLE), nodes(o.optJSONArray(K_NODES)), o.str("summary"), o.optBoolean("fold"))
         "text" -> PvNode.Text(o.optString(K_TEXT), o.str(K_TONE), o.str("size"))
         "stats" -> PvNode.Stats(o.optJSONArray(K_ITEMS).map(::cell))
         "kv" -> PvNode.Kv(o.optJSONArray(K_ITEMS).map(::cell))

@@ -1,7 +1,6 @@
 package com.hengxin.aioa.kit
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,6 +18,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -31,8 +33,8 @@ import kotlinx.coroutines.delay
 
 private const val TICK_MS = 1000L
 private const val SOFT_ALPHA = 0.12f
-private val SHAPE = RoundedCornerShape(10.dp)
-private val STAT_MIN = 120.dp
+private val SHAPE = RoundedCornerShape(HxUi.Radius.lg)
+private val STAT_MIN = 96.dp
 private val TABLE_CELL = 96.dp
 
 internal val LocalPvHost = staticCompositionLocalOf<PvHost> { error("没有插件界面宿主") }
@@ -88,16 +90,10 @@ internal fun PvNodes(nodes: List<PvNode>) {
 private fun PvNodeView(n: PvNode) {
     val c = Aioa.colors
     when (n) {
-        is PvNode.Section -> Column(Modifier.fillMaxWidth().clip(SHAPE).border(1.dp, c.border, SHAPE).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            n.title?.let { Text(it, c.text, 14, weight = FontWeight.SemiBold) }
-            PvNodes(n.nodes)
-        }
+        is PvNode.Section -> PvSection(n)
         is PvNode.Text -> Paragraph(n.text, toneColor(n.tone), when (n.size) { "s" -> 12; "l" -> 16; else -> 14 })
-        is PvNode.Stats -> AdaptiveGrid(n.items, minCell = STAT_MIN) { cell ->
-            Column(Modifier.fillMaxWidth().clip(SHAPE).border(1.dp, c.border, SHAPE).padding(10.dp)) {
-                Text(cell.label, c.textSecondary, 12)
-                Text(cellText(cell), toneColor(cell.tone), 18, weight = FontWeight.SemiBold)
-            }
+        is PvNode.Stats -> AdaptiveGrid(n.items, minCell = STAT_MIN, maxCols = n.items.size) { cell ->
+            StatTile(null, cellText(cell), cell.label, Modifier.fillMaxWidth(), toneColor(cell.tone))
         }
         is PvNode.Kv -> FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             n.items.forEach { cell ->
@@ -135,7 +131,22 @@ private fun PvNodeView(n: PvNode) {
                 n.action?.let { PvButton(it) }
             }
         }
-        is PvNode.Empty -> Text(n.text, toneColor(n.tone, c.textSecondary), 13, Modifier.padding(vertical = 8.dp), maxLines = 3)
+        is PvNode.Empty -> Paragraph(n.text, toneColor(n.tone, c.textSecondary), 13, modifier = Modifier.padding(vertical = 8.dp))
+    }
+}
+
+/** 分区: 与列表同一种分组卡, 标题是一行 (summary 在次行); fold 的默认收起, 点标题展开。 */
+@Composable
+private fun PvSection(n: PvNode.Section) {
+    var open by rememberSaveable(n.title) { mutableStateOf(!n.fold) }
+    val c = Aioa.colors
+    ListGroup {
+        n.title?.let { t ->
+            HomeRow(t, if (open) "" else n.summary.orEmpty(), onClick = if (n.fold) ({ open = !open }) else null, end = {
+                if (n.fold) Icon(if (open) PV_ICON_OPEN else PV_ICON_CLOSED, c.textSecondary, 14.dp)
+            })
+        }
+        if (open) Column(Modifier.padding(start = 14.dp, end = 14.dp, top = if (n.title == null) 12.dp else 0.dp, bottom = 12.dp)) { PvNodes(n.nodes) }
     }
 }
 

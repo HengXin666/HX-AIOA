@@ -18,7 +18,7 @@ HX-AIOA (All In One App) 是一个个人用的随处可用对话入口: 把各�
 | `protocol/` | 客户端与服务端共用的消息协议, 唯一真源 | TypeScript |
 | `server/` | 部署在 Cloudflare 的服务端 | Workers + Durable Objects (SQLite, 休眠 WebSocket) |
 | `client/web/` | Web 端 (只做电脑宽度, 终端页例外, 随 Worker 静态资源部署), 架构见 `docs/design/web-arch.md`, 规范见 `client/web/AGENTS.md` | React 19 + HX-UI 2 + Vite (#155) |
-| `client/android/` | 原生安卓端 | Kotlin + Jetpack Compose + OkHttp |
+| `client/android/` | 原生安卓端, 规范 (组件白名单, 插件界面排法, 验证) 见 `client/android/AGENTS.md` | Kotlin + Jetpack Compose + OkHttp |
 | `tools/` | 主机探针 (`probe*.mjs`, 装法 `server/public/install.sh` / `install.ps1`), 端到端自测 (`e2e-*.mjs`), 延迟压测等辅助脚本 | Node.js |
 | `docs/aegis/` | Aegis 工作区记录 (计划, 证据, ADR) | Markdown |
 
@@ -62,7 +62,7 @@ npm run e2e:agent          # Agent GUI 探针 e2e (假 ACP Agent, 不需要服�
 node tools/e2e-agent-xplat.mjs  # 跨平台 Agent e2e: 回放录制的真 Agent 流量 (经 npm bin / Windows .cmd 包装起); CI agent-xplat.yml 跑三平台, 只在 Agent 相关改动时触发, 录制 / 回放 / 手动触发见 docs/features/agent-gui.md 第 8 节
 ```
 
-安卓端: 用 Android Studio 打开 `client/android/` 构建; CI 见 `.github/workflows/android.yml`, `docs/deploy/android/signing.md`, 更新与代理见 `docs/deploy/android/update-proxy.md`。加页面或页面间跳转时按 `docs/client/android/navigation.md` 处理返回键, 并更新其中的入口清单与 `TabNavTest`; 界面只用组件库 (`client/android/ui`) 的容器与组件, 遵循 `docs/design/ui-spec/README.md`, 页面关系改 `docs/design/ui-spec/pages.json` 后运行同目录 `gen.py`。
+安卓端: 用 Android Studio 打开 `client/android/` 构建; CI 见 `.github/workflows/android.yml`, `docs/deploy/android/signing.md`, 更新与代理见 `docs/deploy/android/update-proxy.md`。加页面或页面间跳转时按 `docs/client/android/navigation.md` 处理返回键, 并更新其中的入口清单与 `TabNavTest`; 界面只用组件库 (`client/android/ui`) 的容器与组件 (允许的组件清单见 `client/android/AGENTS.md`), 遵循 `docs/design/ui-spec/README.md`, 页面关系改 `docs/design/ui-spec/pages.json` 后运行同目录 `gen.py`。
 
 - 密钥, 令牌, 服务端地址不得写进 APK 或仓库, 仓库是公开的。
 
@@ -81,3 +81,4 @@ node tools/e2e-agent-xplat.mjs  # 跨平台 Agent e2e: 回放录制的真 Agent 
 - 本文件和子目录的 `AGENTS.md` 是活文档: 改动了目录归属, 端的范围, 验证命令, 协作流程或某个目录的约定, 同一个提交更新根 `AGENTS.md` 和受影响目录的 `AGENTS.md`。发现文件里的说法和代码对不上, 以代码为准当场改掉。每个 issue 收尾前过一遍相关的 `AGENTS.md` 是否仍然准确。
 - 子目录规范 (新建时在这里登记一行):
   - `client/web/AGENTS.md`: Web 端 (含 Agent GUI)。
+  - `client/android/AGENTS.md`: 安卓端 (组件库白名单与禁用写法, 缺组件怎么加, 插件界面排法, 验证命令)。

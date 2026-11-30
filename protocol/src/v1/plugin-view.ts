@@ -71,7 +71,8 @@ export type ViewRow = {
 /** 树 (分组聚合): 一组的标题, 汇总格子 (如组内最低价, 项数, 降价数), 子组与组内的行; 展开状态由客户端自己记。 */
 export type ViewTreeNode = { id: string; title: string; summary?: ViewCell[]; badges?: ViewBadge[]; open?: boolean; children?: ViewTreeNode[]; rows?: ViewRow[] };
 export type ViewNode =
-  | { t: "section"; title?: string; nodes: ViewNode[] }
+  // fold: 默认收起, 只露标题与 summary 一行 (次要信息, 如账号详情), 点标题展开; 不认识它的老客户端照常全部展开
+  | { t: "section"; title?: string; summary?: string; fold?: boolean; nodes: ViewNode[] }
   | { t: "text"; text: string; tone?: ViewTone; size?: ViewTextSize }
   | { t: "stats"; items: ViewCell[] }
   | { t: "kv"; items: ViewCell[] }
@@ -172,7 +173,8 @@ function node(c: Ctx, at: string, n: unknown, depth: number): void {
   if (!isObj(n) || !has(VIEW_NODE_TYPES, n.t)) return fail(c, at, `未知节点, 可用: ${VIEW_NODE_TYPES.join(", ")}`);
   switch (n.t) {
     case "section":
-      if (!text(n.title, true)) fail(c, at, "title 太长");
+      if (!text(n.title, true) || !text(n.summary, true) || !(n.fold === undefined || typeof n.fold === "boolean")) fail(c, at, "title / summary 太长, fold 只能是布尔");
+      if (n.fold && !n.title) fail(c, at, "fold 的 section 要有 title (收起时点它展开)");
       return nodes(c, `${at}.nodes`, n.nodes, depth + 1);
     case "text":
       if (!text(n.text) || !tone(n.tone) || !(n.size === undefined || has(VIEW_TEXT_SIZES, n.size))) fail(c, at, "text 要有 text, tone / size 要对");

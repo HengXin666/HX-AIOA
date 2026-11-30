@@ -79,10 +79,24 @@ class PluginViewTest {
         onNodeWithText("显卡 5090").assertDoesNotExist()
         onNodeWithText("RTX 50").performClick()
         onNodeWithText("显卡 5090").assertExists()
+        // 收起的行只有名称, 次行与值; 操作在点开后
+        onNodeWithText("删除").assertDoesNotExist()
+        onNodeWithText("显卡 5090").performClick()
         onNodeWithText("删除").performClick()
         onNodeWithText("确定删除?").assertExists()
         onNodeWithText("发验证码").performClick()
         assertEquals("send", host.acted.single().first)
+    }
+
+    /** fold 的分区默认只露标题与 summary, 点标题才显示内容。 */
+    @Test
+    fun foldSection() = runDesktopComposeUiTest(400, 600) {
+        val v = PluginView(null, listOf(PvNode.Section("慢慢买账号", listOf(PvNode.Kv(listOf(PvCell("今日", "3 / 100")))), "a1 在用", fold = true)))
+        setContent { AioaTheme(Appearance(dark = false)) { PluginViewBody(v, FakeHost()) } }
+        onNodeWithText("a1 在用").assertExists()
+        onNodeWithText("3 / 100").assertDoesNotExist()
+        onNodeWithText("慢慢买账号").performClick()
+        onNodeWithText("3 / 100").assertExists()
     }
 
     @Test

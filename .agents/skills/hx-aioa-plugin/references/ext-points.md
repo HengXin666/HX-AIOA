@@ -88,7 +88,7 @@
 - 清单 `contributes.views: [{ "id": "<插件 id>.board", "title": "...", "legacy"?: "<旧组件类型>" }]`; 代码 `views: { [id]: { render(svc, uid, ctx), act?(svc, uid, call, args, ctx) } }`, 用 SDK 的 `ui` 拼。
 - 放到工作台: `widgets` 面板里放组件 `{ "type": "plugin_view", "props": { "view": "<界面 id>" } }`, 宿主补 `props.plugin`; 校验要求 view 是本插件声明过的。
 - 接口 `GET/POST /api/v1/plugin-view/{插件}/{界面}`: 按账号门控; 动作体 `{ call, args, form }` (args 优先), 回 `{ view?, toast? }`, 不回界面就重画; 下发前过 `checkPluginView`, 插件写错报 500。
-- 组件: section, text, stats, kv, list (行带链接, 开关, 操作, 详情), tree (分组树, 组头汇总, 展开状态在客户端), progress, table, image, link, actions, form, banner, empty; `refresh.data` 让客户端在本插件 pdata 变化后重取。动作回包的界面没写 refresh 时 (如编辑表单) 不被刷新冲掉。
+- 组件: section (`fold: true` 默认收起只露标题与 `summary` 一行, 账号详情这类次要信息用它), text, stats, kv, list (行带链接, 开关, 操作, 详情), tree (分组树, 组头汇总, 展开状态在客户端), progress, table, image, link, actions, form, banner, empty。两端渲染器只给关键信息: 列表行收起时只有标题, 次行 (note, 没有才 subtitle), 值与标签; 走势, 变化, 来源, 链接, 开关与操作都在点开后。`refresh.data` 让客户端在本插件 pdata 变化后重取。动作回包的界面没写 refresh 时 (如编辑表单) 不被刷新冲掉。
 - `legacy`: 取代某个已删掉的旧组件类型, 存量工作台里的旧组件按这个界面显示。
 
 ## 新增扩展点

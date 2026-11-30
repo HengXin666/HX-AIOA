@@ -26,23 +26,24 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val FIELD_SHAPE = RoundedCornerShape(8.dp)
+private val FIELD_SHAPE = RoundedCornerShape(HxUi.Radius.sm)
 private val FIELD_MAX = 260.dp
 private val AREA_MAX = 520.dp
 private const val AREA_LINES = 5
 private val NUMERIC = setOf("number", "phone", "code")
 
-/** 动作按钮: 写了 confirm 先在原地确认一次 (共享组件库里没有对话框); 执行中禁用。 */
+/** 动作按钮 (HxButton): 写了 confirm 先在原地确认一次 (共享组件库里没有对话框); 执行中禁用; 列表行里用小号。 */
 @Composable
-internal fun PvButton(a: PvAction, form: (() -> Map<String, Any>)? = null) {
+internal fun PvButton(a: PvAction, small: Boolean = false, form: (() -> Map<String, Any>)? = null) {
     val host = LocalPvHost.current
     var busy by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf(false) }
-    val style = when (a.tone) {
-        "danger" -> ButtonStyle.Danger
-        "primary" -> ButtonStyle.Primary
-        else -> ButtonStyle.Plain
+    val variant = when (a.tone) {
+        "danger" -> HxButtonVariant.Destructive
+        "primary" -> HxButtonVariant.Default
+        else -> HxButtonVariant.Secondary
     }
+    val size = if (small) HxButtonSize.Sm else HxButtonSize.Default
     val run = {
         busy = true
         asking = false
@@ -52,11 +53,11 @@ internal fun PvButton(a: PvAction, form: (() -> Map<String, Any>)? = null) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(a.confirm, Aioa.colors.text, 13, maxLines = 3)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PillButton("取消", ButtonStyle.Plain) { asking = false }
-                PillButton(a.label, style, enabled = !busy) { run() }
+                HxButton("取消", { asking = false }, variant = HxButtonVariant.Secondary, size = size)
+                HxButton(a.label, { run() }, variant = variant, size = size, enabled = !busy)
             }
         }
-    } else PillButton(a.label, style, enabled = !busy) { if (a.confirm != null) asking = true else run() }
+    } else HxButton(a.label, { if (a.confirm != null) asking = true else run() }, variant = variant, size = size, enabled = !busy)
 }
 
 @Composable

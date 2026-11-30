@@ -20,7 +20,7 @@ type Node<K extends ViewNode["t"]> = Extract<ViewNode, { t: K }>;
 /** 拼插件界面 (#209) 的小工具: 只是少写字段名, 结果就是 protocol 的 PluginView, 宿主下发前会再校验。 */
 export const ui = {
   view: (nodes: ViewNode[], opt: { title?: string; refresh?: ViewRefresh } = {}): PluginView => ({ v: VIEW_VERSION, nodes, ...opt }),
-  section: (title: string | undefined, nodes: ViewNode[]): Node<"section"> => ({ t: "section", ...(title ? { title } : {}), nodes }),
+  section: (title: string | undefined, nodes: ViewNode[], opt: Opt<Pick<Node<"section">, "summary" | "fold">> = {}): Node<"section"> => ({ t: "section", ...(title ? { title } : {}), ...opt, nodes }),
   text: (text: string, opt: Opt<Node<"text">> = {}): Node<"text"> => ({ t: "text", text, ...opt }),
   stats: (items: ViewCell[]): Node<"stats"> => ({ t: "stats", items }),
   kv: (items: ViewCell[]): Node<"kv"> => ({ t: "kv", items }),

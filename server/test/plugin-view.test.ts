@@ -51,6 +51,9 @@ function world(bad = false) {
 test("界面校验: 合法的过, 未知节点, 非 https 图片, 超深嵌套都报出来", () => {
   assert.deepEqual(checkPluginView(ui.view([ui.section("甲", [ui.stats([{ label: "今日", value: "3 / 100" }]), ui.progress(2, 5, { live: true })])])), []);
   assert.match(checkPluginView({ v: 1, nodes: [{ t: "html", html: "<b>" }] }).join(), /未知节点/);
+  assert.deepEqual(checkPluginView(ui.view([ui.section("账号", [ui.kv([{ label: "今日", value: "3 / 100" }])], { summary: "a1 在用", fold: true })])), []);
+  assert.match(checkPluginView({ v: 1, nodes: [{ t: "section", fold: true, nodes: [] }] }).join(), /要有 title/);
+  assert.match(checkPluginView({ v: 1, nodes: [{ t: "section", title: "甲", fold: "yes", nodes: [] }] }).join(), /fold 只能是布尔/);
   assert.match(checkPluginView(ui.view([ui.image("http://x/a.png")])).join(), /https/);
   const deep = ui.view([ui.section("1", [ui.section("2", [ui.section("3", [ui.section("4", [ui.text("x")])])])])]);
   assert.match(checkPluginView(deep).join(), /嵌套/);

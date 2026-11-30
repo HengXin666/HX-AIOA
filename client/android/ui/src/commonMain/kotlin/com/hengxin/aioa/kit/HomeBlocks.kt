@@ -37,17 +37,17 @@ fun SpaceHeader(kicker: String, title: String, sub: String) {
     }
 }
 
-/** 一格数字 (几格并排放在概况下面)。 */
+/** 一格数字 (几格并排放在概况下面); 没有图标时只有数字与说明, valueColor 给语义色 (降价绿, 告警红)。 */
 @Composable
-fun StatTile(icon: String, value: String, label: String, modifier: Modifier = Modifier) {
+fun StatTile(icon: String?, value: String, label: String, modifier: Modifier = Modifier, valueColor: Color = Aioa.colors.text) {
     val c = Aioa.colors
     Column(
         modifier.clip(RoundedCornerShape(14.dp)).background(groupBg()).border(1.dp, c.border.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
             .pointerTap {}.padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(icon, c.textSecondary, 16.dp)
-        Text(value, c.text, 20, weight = FontWeight.SemiBold)
+        icon?.let { Icon(it, c.textSecondary, 16.dp) }
+        Text(value, valueColor, 20, weight = FontWeight.SemiBold)
         Text(label, c.textSecondary, 12)
     }
 }
@@ -86,10 +86,16 @@ fun HomeSection(
     onAction: () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val c = Aioa.colors
     SectionTitle(title, count, strong, action, onAction)
+    ListGroup(content = content)
+}
+
+/** 分组列表的外壳: 描边圆角卡, 里面放 HomeRow (行间细线用 divider); 不要小标题时 (插件界面, 卡片里的列表) 直接用它。 */
+@Composable
+fun ListGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val c = Aioa.colors
     Column(
-        Modifier.fillMaxWidth().clip(GROUP_SHAPE).background(groupBg()).border(1.dp, c.border.copy(alpha = 0.6f), GROUP_SHAPE),
+        modifier.fillMaxWidth().clip(GROUP_SHAPE).background(groupBg()).border(1.dp, c.border.copy(alpha = 0.6f), GROUP_SHAPE),
         content = content,
     )
 }
@@ -104,6 +110,8 @@ fun HomeRow(
     lead: (@Composable () -> Unit)? = null,
     end: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
+    // 次行最多几行: 要拿来比较的一行 (插件列表的史低 / 目标) 不能被省略号吃掉
+    subLines: Int = 1,
     // 放最后, 尾随 lambda 落在这里 (文字下面的按钮, 进度等)
     extra: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
@@ -120,7 +128,7 @@ fun HomeRow(
             lead?.invoke()
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, c.text, 15, weight = FontWeight.Medium)
-                if (sub.isNotEmpty()) Text(sub, c.textSecondary, 13)
+                if (sub.isNotEmpty()) Text(sub, c.textSecondary, 13, maxLines = subLines)
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 if (trail.isNotEmpty()) Text(trail, c.textSecondary, 12)

@@ -45,7 +45,8 @@ data class PvTreeNode(
 )
 
 sealed interface PvNode {
-    data class Section(val title: String?, val nodes: List<PvNode>) : PvNode
+    // fold: 默认收起, 只露标题与 summary, 点标题展开
+    data class Section(val title: String?, val nodes: List<PvNode>, val summary: String? = null, val fold: Boolean = false) : PvNode
     data class Text(val text: String, val tone: String? = null, val size: String? = null) : PvNode
     data class Stats(val items: List<PvCell>) : PvNode
     data class Kv(val items: List<PvCell>) : PvNode
