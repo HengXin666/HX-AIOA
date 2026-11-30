@@ -1,7 +1,8 @@
 import type { CloudAccountQuota, CloudQuotaMeter } from "@hx-aioa/protocol";
-import { Badge } from "@hx/ui/ui/badge";
+import { Gauge } from "lucide-react";
 import { Progress } from "@hx/ui/ui/progress";
 import { CA_QUOTA_CRIT, CA_QUOTA_WARN, PERCENT_MAX } from "./constants";
+import { StatusPill } from "./Status";
 import { short, when } from "./util";
 
 const usedOf = (m: CloudQuotaMeter) => Math.min(PERCENT_MAX, Math.max(0, m.percent ?? (m.limit > 0 ? (m.used / m.limit) * PERCENT_MAX : 0)));
@@ -21,11 +22,28 @@ export function resetOf(q?: CloudAccountQuota | null): number | undefined {
 
 export type QuotaBand = "healthy" | "watch" | "low" | "critical" | "unavailable";
 // 与云端侧栏同一套分档: 剩余 80 / 60 / 20 / 5
-const BANDS: Array<[number, QuotaBand]> = [[80, "healthy"], [60, "watch"], [20, "low"], [5, "critical"]];
-export const BAND_BAR: Record<QuotaBand, string> = { healthy: "bg-emerald-500", watch: "bg-amber-400/70", low: "bg-amber-500", critical: "bg-red-500", unavailable: "bg-muted-foreground/40" };
+const BANDS: Array<[number, QuotaBand]> = [
+  [80, "healthy"],
+  [60, "watch"],
+  [20, "low"],
+  [5, "critical"],
+];
+export const BAND_BAR: Record<QuotaBand, string> = {
+  healthy: "bg-emerald-500",
+  watch: "bg-amber-400/70",
+  low: "bg-amber-500",
+  critical: "bg-red-500",
+  unavailable: "bg-muted-foreground/40",
+};
 const HOUR = 3_600_000;
 const LONG_PERIOD_H = 48;
-export type QuotaState = { remaining: number; used: number; band: QuotaBand; hint: string; lines: string[] };
+export type QuotaState = {
+  remaining: number;
+  used: number;
+  band: QuotaBand;
+  hint: string;
+  lines: string[];
+};
 
 /** 侧栏要的: 最紧那项的剩余与分档, 多久后刷新 (短), 悬停时每项的用量与重置时间 */
 export function quotaState(q?: CloudAccountQuota | null, now = Date.now()): QuotaState | null {
@@ -47,13 +65,18 @@ export function quotaState(q?: CloudAccountQuota | null, now = Date.now()): Quot
 // 侧栏与对话头上的小徽标: 剩余百分比, 低了变色
 export function QuotaBadge({ q }: { q?: CloudAccountQuota | null }) {
   const left = remainingOf(q);
-  if (q?.error) return <Badge variant="outline" dot="destructive">额度出错</Badge>;
+  if (q?.error)
+    return (
+      <StatusPill tone="destructive" icon={Gauge} title={q.error}>
+        额度出错
+      </StatusPill>
+    );
   if (left === undefined) return null;
   const tone = left <= CA_QUOTA_CRIT ? "destructive" : left <= CA_QUOTA_WARN ? "warning" : "success";
   return (
-    <Badge variant="outline" dot={tone} title={resetOf(q) ? `${when(resetOf(q))} 重置` : undefined}>
+    <StatusPill tone={tone} icon={Gauge} title={resetOf(q) ? `${when(resetOf(q))} 重置` : undefined}>
       剩 {left}%
-    </Badge>
+    </StatusPill>
   );
 }
 
@@ -63,9 +86,7 @@ function Meter({ m }: { m: CloudQuotaMeter }) {
     <div className="flex flex-col gap-1">
       <div className="flex items-baseline gap-2 text-xs">
         <span className="min-w-0 flex-1 truncate text-foreground">{m.label}</span>
-        <span className="shrink-0 tabular-nums text-muted-foreground">
-          {m.unit === "percent" ? `已用 ${Math.round(used)}%` : `${short(m.used)} / ${short(m.limit)} · 已用 ${Math.round(used)}%`}
-        </span>
+        <span className="shrink-0 tabular-nums text-muted-foreground">{m.unit === "percent" ? `已用 ${Math.round(used)}%` : `${short(m.used)} / ${short(m.limit)} · 已用 ${Math.round(used)}%`}</span>
       </div>
       <Progress value={used} size="sm" tone={toneOf(PERCENT_MAX - used)} aria-label={m.label} />
       {m.resetAt ? <span className="text-[11px] text-muted-foreground">{when(m.resetAt)} 重置</span> : null}

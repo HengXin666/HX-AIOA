@@ -1,7 +1,17 @@
-import { CLOUD_AGENT_MAIN_KIND, CLOUD_AGENT_POLL_MS, type CloudAccount, type CloudAccountQuota, type CloudAgentProject, type CloudAgentStreamEvent, type CloudLiveTool, type CloudMessage, type CloudMessageBlock, type CloudRun } from "@hx-aioa/protocol";
+import {
+  CLOUD_AGENT_MAIN_KIND,
+  CLOUD_AGENT_POLL_MS,
+  type CloudAccount,
+  type CloudAccountQuota,
+  type CloudAgentProject,
+  type CloudAgentStreamEvent,
+  type CloudLiveTool,
+  type CloudMessage,
+  type CloudMessageBlock,
+  type CloudRun,
+} from "@hx-aioa/protocol";
 import { PromptInput } from "@hx/ui/agent";
 import { Alert, AlertDescription } from "@hx/ui/ui/alert";
-import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
 import { Info, Plus } from "lucide-react";
@@ -13,6 +23,7 @@ import { CA_HISTORY, CA_NO_AGENT, TXT_CA_MAIN, TXT_CA_NO_MSG, TXT_CA_PROJECTS, T
 import { HxoaLink } from "./HxoaLink";
 import { Messages } from "./Messages";
 import { AccountAvatar } from "./Avatar";
+import { StatusDot } from "./Status";
 import { QuotaBadge } from "./Quota";
 import type { Live } from "./AccountList";
 import { RUN_TEXT } from "./runs";
@@ -43,7 +54,21 @@ function settled(list: CloudMessage[], messageId: string): boolean {
 
 // 一个账号的对话: 聊天对话 (kind main) 与项目对话, 全部读云端实时会话。
 // 页面开着时直连事件流逐字显示; 完成情况以云端回调写回的 runs 为准, 直连不可用才按 3 秒取一次回复
-export function Conversation({ gateway, account, quota, runs, live: activity, evt, stream, session, onSession, back, onInfo, onSent, onSettled }: {
+export function Conversation({
+  gateway,
+  account,
+  quota,
+  runs,
+  live: activity,
+  evt,
+  stream,
+  session,
+  onSession,
+  back,
+  onInfo,
+  onSent,
+  onSettled,
+}: {
   gateway: string;
   account: CloudAccount;
   quota?: CloudAccountQuota | null;
@@ -70,7 +95,11 @@ export function Conversation({ gateway, account, quota, runs, live: activity, ev
   const [creating, setCreating] = useState(false);
   const localRef = useRef(local);
   localRef.current = local;
-  const target: ca.ChatTarget = { gateway, accountId: account.id, projectId: session };
+  const target: ca.ChatTarget = {
+    gateway,
+    accountId: account.id,
+    projectId: session,
+  };
   const key = `${gateway}|${account.id}|${session}`;
   const keyRef = useRef(key);
   keyRef.current = key;
@@ -151,7 +180,11 @@ export function Conversation({ gateway, account, quota, runs, live: activity, ev
     if (evt.type === "delta" && wait)
       setLive((s) =>
         s?.messageId === evt.messageId
-          ? { messageId: s.messageId, text: evt.text.startsWith(s.text) ? evt.text : s.text + evt.text, tools: evt.tools ?? s.tools }
+          ? {
+              messageId: s.messageId,
+              text: evt.text.startsWith(s.text) ? evt.text : s.text + evt.text,
+              tools: evt.tools ?? s.tools,
+            }
           : { messageId: evt.messageId, text: evt.text, tools: evt.tools },
       );
     if (evt.type === "message") {
@@ -167,7 +200,15 @@ export function Conversation({ gateway, account, quota, runs, live: activity, ev
     let alive = true;
     const t = setInterval(async () => {
       try {
-        const r = await ca.caReply({ gateway, agentId: CA_NO_AGENT, accountId: account.id, projectId: session }, wait.messageId);
+        const r = await ca.caReply(
+          {
+            gateway,
+            agentId: CA_NO_AGENT,
+            accountId: account.id,
+            projectId: session,
+          },
+          wait.messageId,
+        );
         if (alive && !r.pending) void finish();
       } catch {
         // 单次失败不打断, 回调与下一轮兜底
@@ -184,7 +225,13 @@ export function Conversation({ gateway, account, quota, runs, live: activity, ev
     if (!body || !session) return;
     setDraft("");
     setFailed(null);
-    const mine: CloudMessage = { id: `${LOCAL}${Date.now()}`, role: "user", text: body, blocks: [], createdAt: Date.now() };
+    const mine: CloudMessage = {
+      id: `${LOCAL}${Date.now()}`,
+      role: "user",
+      text: body,
+      blocks: [],
+      createdAt: Date.now(),
+    };
     setLocal((l) => [...l, mine]);
     try {
       const r = await ca.caChatSend(target, body);
@@ -215,30 +262,47 @@ export function Conversation({ gateway, account, quota, runs, live: activity, ev
   // 正在工作中: 把实时动态 (思考 / 搜索等), 逐字的正文与工具过程拼成一个临时气泡
   const working: CloudMessage | null = wait
     ? (() => {
-        const blocks: CloudMessageBlock[] = [{ type: "status", state: "working", text: activity?.text || account.activity || "正在工作中…" }];
-        for (const t of live?.tools ?? []) blocks.push({ type: "tool", name: t.name, status: t.status, ...(t.summary ? { summary: t.summary } : {}) });
+        const blocks: CloudMessageBlock[] = [
+          {
+            type: "status",
+            state: "working",
+            text: activity?.text || account.activity || "正在工作中…",
+          },
+        ];
+        for (const t of live?.tools ?? [])
+          blocks.push({
+            type: "tool",
+            name: t.name,
+            status: t.status,
+            ...(t.summary ? { summary: t.summary } : {}),
+          });
         if (live?.text) blocks.push({ type: "markdown", text: live.text });
-        return { id: live?.messageId ?? WORKING_ID, role: "assistant", text: live?.text ?? "", blocks, createdAt: Date.now() };
+        return {
+          id: live?.messageId ?? WORKING_ID,
+          role: "assistant",
+          text: live?.text ?? "",
+          blocks,
+          createdAt: Date.now(),
+        };
       })()
     : null;
   const view = working ? [...shown.filter((m) => m.id !== working.id), working] : shown;
-  const body =
-    !session ? (
-      <EmptyState>{projects === null ? "加载会话中" : "这个账号还没有会话, 新建一个项目对话开始"}</EmptyState>
-    ) : list === null ? (
-      <EmptyState>加载中</EmptyState>
-    ) : loadErr && !view.length ? (
-      <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-sm">
-        <span className="text-destructive">消息取不到: {loadErr}</span>
-        <Button size="sm" variant="outline" onClick={() => void load()}>
-          重试
-        </Button>
-      </div>
-    ) : !view.length && !wait ? (
-      <EmptyState>{TXT_CA_NO_MSG}</EmptyState>
-    ) : (
-      <Messages list={view} waiting={false} streaming={working?.id} />
-    );
+  const body = !session ? (
+    <EmptyState>{projects === null ? "加载会话中" : "这个账号还没有会话, 新建一个项目对话开始"}</EmptyState>
+  ) : list === null ? (
+    <EmptyState>加载中</EmptyState>
+  ) : loadErr && !view.length ? (
+    <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-sm">
+      <span className="text-destructive">消息取不到: {loadErr}</span>
+      <Button size="sm" variant="outline" onClick={() => void load()}>
+        重试
+      </Button>
+    </div>
+  ) : !view.length && !wait ? (
+    <EmptyState>{TXT_CA_NO_MSG}</EmptyState>
+  ) : (
+    <Messages list={view} waiting={false} streaming={working?.id} />
+  );
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -252,9 +316,9 @@ export function Conversation({ gateway, account, quota, runs, live: activity, ev
         }
         sub={
           <span className="flex items-center gap-2">
-            <Badge variant="outline" dot={stream === "live" ? "success" : "muted"} live={stream === "live"}>
+            <StatusDot tone={stream === "live" ? "success" : "muted"} live={stream === "live"}>
               {stream === "live" ? "实时" : stream === "connecting" ? "连接中" : "回调"}
-            </Badge>
+            </StatusDot>
             <QuotaBadge q={quota} />
             {account.name !== account.email && <span className="truncate">{account.name}</span>}
           </span>
