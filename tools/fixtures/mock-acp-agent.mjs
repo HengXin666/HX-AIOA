@@ -9,6 +9,7 @@
 //   "看图": 把收到的内容块原样念回 (类型:文字), 测探针按 promptCapabilities 适配附件
 //   "Codex 终端": 照 codex-acp 跑一条自己的命令, 输出只在 _meta.terminal_output_delta / terminal_exit 里
 // 环境变量 MOCK_ACP_INIT_DELAY_MS: initialize 晚这么久才回 (模拟起得慢的 Agent); 没 initialize 或不带 sessionId 的 prompt 照真 Agent 回错
+// 环境变量 MOCK_ACP_CTX_SIZE: usage_update 报的上下文窗口 (默认 200000; 模拟 claude-acp 恢复后把 [1m] 窗口报小); 带交接记录的 prompt 照真 Agent 起一个 "… 会话交接" 标题
 import readline from "node:readline";
 
 const SID = "mock-session-1";
@@ -58,6 +59,7 @@ async function prompt(id, p) {
     return out({ id, result: { stopReason: "end_turn" } });
   }
   if (text.includes("Codex 终端")) return codexTerm(id);
+  if (text.includes("[HX-AIOA 交接]")) update({ sessionUpdate: "session_info_update", title: "继续之前的会话交接" });
   update({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "先想一想要做什么。" } });
   for (const w of ["好的, ", "我来跑一下 ", "测试。"]) {
     await sleep(30);
@@ -91,7 +93,7 @@ async function prompt(id, p) {
     update({ sessionUpdate: "tool_call_update", toolCallId: "tc1", content: [{ type: "terminal", terminalId: t.terminalId }] });
   }
   update({ sessionUpdate: "tool_call_update", toolCallId: "tc1", status: ok ? "completed" : "failed", content: [{ type: "content", content: { type: "text", text: output } }] });
-  update({ sessionUpdate: "usage_update", used: 53000, size: 200000, cost: { amount: 0.045, currency: "USD" } });
+  update({ sessionUpdate: "usage_update", used: 53000, size: Number(process.env.MOCK_ACP_CTX_SIZE) || 200000, cost: { amount: 0.045, currency: "USD" } });
   for (let i = 0; i < 5; i++) {
     await sleep(20);
     update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "继续输出一些文字用来估算速度。" } });

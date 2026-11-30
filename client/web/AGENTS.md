@@ -29,6 +29,7 @@
 - 平台层 `tools/probe-agent-platform.mjs` (对齐 t3code shell.ts / windowsSystem.ts): 起进程 (Windows .cmd / .bat / .ps1 包装), 杀进程树 (taskkill /T, POSIX 整组), 补 PATH (登录 shell / Windows 注册表 PATH), 终端 shell 选择, 路径比较; 纯函数收 `ctx` 模拟各平台, 自测 `tools/e2e-agent-platform.mjs`, 对照表 `docs/design/probe-cross-platform.md`。
 - 附件按 Agent 的 `promptCapabilities` 适配 (`tools/probe-agent-media.mjs`): 声明了 image / audio 能力就原样发块, 否则存进探针数据目录 (attachments) 并换成带路径的一句话; 图片块只去掉网页用的 name; Agent 自己跑的命令输出 (`_meta.terminal_output*`) 由网页 `agentgui/term-meta.ts` 并进工具卡。
 - 跨 CLI 编排 (#192): 探针给主会话挂 stdio MCP 服务 `tools/probe-agent-orch-mcp.mjs` (只转发), 逻辑在 `tools/probe-agent-orch.mjs`: 主 Agent 派另一个实例在同一目录开子会话 (`info.parent`), 结果经 wait_agent 或空闲时唤醒父会话回流; 自测 `tools/e2e-agent-orch.mjs`。
+  网页侧: 纯逻辑 `src/agentgui/orch.ts` (认 spawn_agent 与 `_meta.hxOrch` 回流, 子会话状态), 数据 `orch-hooks.ts` (info.parent + hx `orch/list`), 界面 `src/ui/agent/gui/Orch.tsx` (父会话状态条, 子会话 "由 X 派出", 子 Agent 卡片 / 结果卡) 与 `OrchApprove.tsx` (父会话里处理子会话审批); 左栏子会话挂父会话下 (`tree-model.ts` parentOf); 自测 `orch.check.ts`, 模拟场景 `dev-mock-orch.ts`。
 - `?agmock` 的时间线场景 (中断与恢复失败, 审批被拒, HTTP 400, refusal) 在 `agentgui/dev-mock-timeline.ts`, 每个场景一个会话 (`t-int` / `t-deny` / `t-400` / `t-refuse`)。
 - 真机联调用 `tools/dev-agent-real.mjs` (数据放临时目录, 不动正在跑的探针) 加 web dev `?agmock&agpair=<配对地址>`。测试只用主人指定的免费模型, 工作目录用 `/tmp` 下的一次性仓库, 不碰有用的工作区。
 

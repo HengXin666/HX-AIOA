@@ -36,7 +36,18 @@ t3code 是 Effect 写的服务端 + Electron 桌面端, 平台差异集中在 `p
 - 服务端 `POST /api/v1/probes` 回包多一个 `windows` (PowerShell 那一行); 添加主机与补权限对话框两行都给。
 - 单测 `tools/e2e-agent-platform.mjs`: Windows / macOS / Linux 分支模拟 + 本机真起进程树验整组清理。
 
-## 3. 没在真机上验证的
+## 3. 验证覆盖
 
-- Windows: .cmd / .ps1 起进程, taskkill 清树, node-pty 终端, 注册表 PATH 读取, `install.ps1` 全流程 (只做了 PowerShell 7.4 语法解析与 PSScriptAnalyzer)。
-- macOS: launchd 安装 / 卸载 / KeepAlive 拉起, `launchctl getenv PATH` 兜底, Homebrew 目录 (只做了 shellcheck 与 Linux 上的分支单测)。
+CI `.github/workflows/agent-xplat.yml` 在 GitHub 的 ubuntu-latest / windows-latest / macos-latest 三台 runner 上跑 (只在 Agent 相关改动时触发, 也可手动), 录制 / 回放说明见 [../features/agent-gui.md](../features/agent-gui.md) 第 8 节。
+
+CI 已覆盖:
+
+- Windows: 回放 Agent 经 npm bin 包装 (`replay-acp-agent.cmd`) 由平台层按 PATHEXT 找到并经 cmd.exe 起进程, 跑录制的会话 (工具调用 + 审批, 中途停止); 停止 / 关闭时 `taskkill /T /F` 清掉整棵进程树 (`tools/e2e-agent-xplat.mjs`); `install.ps1` 在 Windows PowerShell 5.1 下模拟安装 (按 UTF-8 读脚本带参数运行, 文件齐且整套能 import, env 带 key 且 ACL 不继承, run.ps1 带 BOM 可解析, 计划任务动作是 powershell -File run.ps1, 重装沿用配置, 卸载; `Register-ScheduledTask` 等只记调用不真注册, `tools/e2e-agent-install.ps1`)。
+- macOS: `install.sh` 模拟安装: 文件齐且整套能 import, env 600, launchd plist 合法 (plutil) 且带 KeepAlive 与 run.sh, `launchctl bootstrap gui/<uid>` 的调用, 补开 Agent 沿用配置, 卸载删掉 plist (`launchctl` 换成只记调用的桩, `tools/e2e-agent-install.sh`); 回放 Agent 端到端与进程组清理同 Linux。
+- 三平台: 平台层单测 (`tools/e2e-agent-platform.mjs`), 越界路径 / 大小写路径 / ACP terminal 子进程起停。
+
+仍未覆盖:
+
+- node-pty 终端: Windows 的 ConPTY 终端 (`probe-term.mjs` node-pty 后端) 与 `install.ps1 -Shell` 的 `npm i node-pty` 没有在任何平台跑过。
+- 真机的系统服务拉起: Windows 计划任务真注册后登录时启动, `run.ps1` 守护循环在 node 退出 / 远程更新后重起; macOS launchd 真加载后 RunAtLoad / KeepAlive 拉起, 远程更新后重起 (CI 里这两样只模拟不注册)。
+- 其余: Windows 注册表 PATH 读取 (pwsh / Windows PowerShell) 与 macOS `launchctl getenv PATH` 兜底, Homebrew 目录, 都只有分支单测。

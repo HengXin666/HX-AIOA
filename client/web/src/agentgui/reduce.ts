@@ -2,6 +2,7 @@ import { EFFORT_LABEL } from "@hx/ui/agent";
 import { CKPT_NOTE, noteText } from "./ckpt";
 import { CAT_MODE, CAT_MODEL, CAT_THOUGHT, HANDOFF, isHandoffBlock, modeZh, STEER_METHOD } from "./constants";
 import { HX_INTERRUPTED, isProviderError, isReject, PERM_VERDICT, REASON_PROBE_RESTART, REASON_RESUME_FAILED, STOP_CANCELLED, STOP_ERROR, STOP_INTERRUPTED, TOOL_DONE, TOOL_FAILED, TOOL_INTERRUPTED, TOOL_OPEN, TXT_PERM_CANCELLED, TXT_PROBE_RESTART, TXT_RESUME_FAILED, TXT_TURN_INTERRUPTED, UNFINISHED_STOP } from "./timeline-const";
+import { orchBody, orchMetaOf } from "./orch";
 import { termMeta, type TermMeta } from "./term-meta";
 import type { ConfigOption, ConfigValue, ContentBlock, JsonRpc, LogItem, ModeState, ModelState, PlanEntry, SlashCommand, ToolContent, ToolLocation, Usage } from "./types";
 
@@ -54,6 +55,8 @@ export type Turn = {
   // 每次 usage_update 一份: 上下文检视器 "演变" 按它出柱 (items = 当时这一轮已有几项)
   ctx?: { at: number; tokens: number; items: number }[];
   local?: boolean;
+  // 跨 CLI 编排 (#192): 探针交回子 Agent 结果的那条消息 (_meta.hxOrch), 不算用户原话, 时间线显示成 "子 Agent 结果"
+  orch?: { children: string[]; text: string };
 };
 export type View = {
   turns: Turn[];
@@ -102,7 +105,7 @@ export class Reducer {
   // 最近一次 session/prompt 开的轮: 有的 Agent (如 Codex) 会把收到的消息再以 user_message_chunk 回显, 这一轮不再追加
   private promptTurn = "";
   private promptSent = "";
-  // 交接后忽略新 Agent 起的第一个标题 (它按带交接记录的消息起名)
+  // 交接后不再用 Agent 起的标题 (它按带交接记录的消息起名, 可能分几次发)
   private skipTitle = false;
 
   constructor(items: LogItem[] = []) {
@@ -222,7 +225,9 @@ export class Reducer {
     const blocks = all.filter((b) => !isHandoffBlock(b));
     this.promptTurn = `t${it.seq}`;
     this.promptSent = all.map((b) => (b.type === "text" ? (b.text ?? "") : "")).join("\n");
-    const turn: Turn = { key: `t${it.seq}`, seq: it.seq, user: blocks, items: [], running: true, start: it.at, local: it.seq % 1 !== 0 };
+    const orch = orchMetaOf(all);
+    const turn: Turn = { key: `t${it.seq}`, seq: it.seq, user: orch ? null : blocks, items: [], running: true, start: it.at, local: it.seq % 1 !== 0 };
+    if (orch) turn.orch = { children: orch, text: orchBody(this.promptSent) };
     // 上一轮还在等回包就来了新一轮: 它被打断了 (不是 "已处理"); 回放的历史轮 (没有 prompt) 照旧结束
     const pending = new Set(this.prompts.values());
     this.view.turns.forEach((t, i) => t.running && (pending.has(t.key) ? this.endTurn(i, STOP_INTERRUPTED, it.at) : this.patchTurn(i, (x) => ({ ...x, running: false }))));
@@ -373,10 +378,9 @@ export class Reducer {
         return;
       }
       case "session_info_update":
-        // 换过 Agent 后, 新 Agent 按带了交接记录的消息起的标题不用, 留原来的
-        if (typeof u.title !== "string") return;
-        if (this.skipTitle || HANDOFF_TITLE_RE.test(u.title)) this.skipTitle = false;
-        else this.set({ title: u.title });
+        // 换过 Agent (或重开了会话) 后, 新 Agent 按带了交接记录的消息起的标题 ("… 会话交接") 都不用, 留原来的 (探针同样定住 info.title)
+        if (typeof u.title !== "string" || this.skipTitle || HANDOFF_TITLE_RE.test(u.title)) return;
+        this.set({ title: u.title });
         return;
     }
   }

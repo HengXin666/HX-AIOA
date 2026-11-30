@@ -49,10 +49,10 @@ export function SidebarTree({ host, sid, rows, direct, q, waiting }: { host: str
   const visible = rows.filter((r) => (q ? `${r.title} ${r.agent} ${r.cwd ?? ""}`.toLowerCase().includes(ql) : prefs.showSettled || !prefs.settled.includes(k(r))));
   const need = q ? [] : visible.filter((r) => r.state === "waiting" || r.pending > 0 || waiting.has(r.id));
   const pinned = q ? [] : visible.filter(pinnedRow);
-  const roots = q ? [] : buildTree(visible.filter((r) => !pinnedRow(r)), tree, title, prefs.sort);
+  const roots = q ? [] : buildTree(visible.filter((r) => !pinnedRow(r)), tree, title, prefs.sort, (r) => r.parent?.sid);
   const idx = indexNodes(roots);
   const fold = (id: string) => `${host}|${id}`;
-  const expanded = [...idx.values()].filter((n) => n.kind !== "session" && !prefs.folded.includes(fold(n.id))).map((n) => n.id);
+  const expanded = [...idx.values()].filter((n) => (n.kind !== "session" || n.children.length > 0) && !prefs.folded.includes(fold(n.id))).map((n) => n.id);
   const set = (t: typeof tree) => agTree.set(host, t);
 
   // 拿到完整会话列表时清掉已删会话的位置, 免得设置越存越大
