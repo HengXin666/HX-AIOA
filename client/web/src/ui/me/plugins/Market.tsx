@@ -35,7 +35,7 @@ export function MarketGrid({ items, admin, owner, onOpen }: { items: PluginItem[
         ))}
       </ChipGroup>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <ChipGroup aria-label="平台" type="multiple" size="sm" variant="outline" value={f.plats} onValueChange={(v) => set({ plats: v })}>
+        <ChipGroup aria-label="平台" type="multiple" size="sm" variant="outline" all="全部平台" value={f.plats} onValueChange={(v) => set({ plats: v })}>
           {CLIENT_KINDS.map((k) => (
             <Chip key={k} value={k}>
               {CLIENT_LABELS[k]}
@@ -60,7 +60,7 @@ export function MarketGrid({ items, admin, owner, onOpen }: { items: PluginItem[
       {!shown.length && (
         <Card className="flex flex-col items-center gap-2 p-6 text-sm text-muted-foreground">
           没有符合条件的插件。
-          <Button size="sm" variant="outline" onClick={() => setF({ ...EMPTY_FILTER, plats: [] })}>
+          <Button size="sm" variant="outline" onClick={() => setF(EMPTY_FILTER)}>
             清除筛选
           </Button>
         </Card>
