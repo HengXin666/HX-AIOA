@@ -90,15 +90,41 @@ internal fun resetOf(q: CaQuotaAccount?): Long = q?.meters?.map { it.resetAt }?.
 internal fun staleIds(order: List<String>, fetchedAt: Map<String, Long>, now: Long, ttl: Long): List<String> =
     order.filter { now - (fetchedAt[it] ?: 0L) > ttl }
 
+internal fun CaProject.working() = status == "working"
+internal fun CaProject.titleText() = title.ifEmpty { if (kind == MAIN_KIND) "聊天对话" else "未命名项目" }
+
+/** 会话列表顺序: 聊天对话 (kind main) 在最上, 其余按最近更新倒序。 */
+internal fun sortProjects(l: List<CaProject>): List<CaProject> =
+    l.sortedWith(compareByDescending<CaProject> { it.kind == MAIN_KIND }.thenByDescending { it.activityAt })
+
+/** 最近更新的那个; 一样新 (或都不知道时间) 时聊天对话优先, 再按原顺序。 */
+private fun newest(l: List<CaProject>): CaProject? =
+    l.withIndex().sortedWith(compareByDescending<IndexedValue<CaProject>> { it.value.activityAt }.thenByDescending { it.value.kind == MAIN_KIND }.thenBy { it.index }).firstOrNull()?.value
+
 /**
- * 换账号时旧账号的项目列表可能晚到 (会拿 A 的会话 id 去取 B 的消息, 上游回 403): 只认当前账号的。
- * 返回要切到的会话; 列表不是当前账号的, 或当前会话仍有效时返回 null (不动)。
+ * 打开账号时进哪个会话 (与 Web pickDefault 同一规则): 正在工作且最新的, 其次当前 (上次看的) 仍有效的, 再次最近更新的。
+ * 换账号时旧账号的项目列表可能晚到 (会拿 A 的会话 id 去取 B 的消息, 上游回 403): 列表不是当前账号的返回 null; 与当前相同也返回 null (不动)。
  */
 internal fun sessionFor(loadedFor: String, currentKey: String, projects: List<CaProject>, current: String?): String? {
     if (loadedFor != currentKey) return null
-    if (current != null && projects.any { it.id == current }) return null
-    return (projects.firstOrNull { it.kind == MAIN_KIND } ?: projects.firstOrNull())?.id
+    val pick = newest(projects.filter { it.working() })?.id ?: current?.takeIf { c -> projects.any { it.id == c } } ?: newest(projects)?.id
+    return pick?.takeIf { it != current }
 }
+
+/** 会话筛选: 关键字匹配标题, onlyWorking 只要工作中的。 */
+internal fun filterProjects(l: List<CaProject>, q: String, onlyWorking: Boolean): List<CaProject> {
+    val k = q.trim().lowercase()
+    return sortProjects(l).filter { (!onlyWorking || it.working()) && (k.isEmpty() || it.titleText().lowercase().contains(k)) }
+}
+
+private val FORBIDDEN = Regex("hark_forbidden|Hark API error 403|Hark 拒绝了请求|出口 IP 被拦", RegexOption.IGNORE_CASE)
+internal const val FORBIDDEN_TEXT = "Hark 拒绝了请求 (403), 多半是这个账号的出口 IP 被拦了"
+
+/** Hark 上游的 403: 绝大多数是出口 IP 被拦, 换一个可用 IP 通常就好。 */
+internal fun isForbidden(msg: String?) = msg != null && FORBIDDEN.containsMatchIn(msg)
+
+/** 云端错误换成看得懂的一句。 */
+internal fun friendly(msg: String?): String = if (isForbidden(msg)) "$FORBIDDEN_TEXT, 换一个可用 IP 再试" else msg ?: "请求失败"
 
 /** 服务端列表 + 还没被服务端确认的本地消息 (自己刚发的), 按时间排。 */
 internal fun mergeLocal(server: List<CaMessage>, local: List<CaMessage>): List<CaMessage> {

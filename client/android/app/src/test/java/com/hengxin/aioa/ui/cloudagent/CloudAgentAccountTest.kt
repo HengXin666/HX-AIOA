@@ -106,6 +106,33 @@ class CloudAgentAccountTest {
     }
 
     @Test
+    fun 默认会话_工作中且最新优先_其次上次看的_再次最近更新() {
+        val l = listOf(
+            CaProject("m1", MAIN_KIND, "", 100),
+            CaProject("p1", "project", "旧活", 50, "working"),
+            CaProject("p2", "project", "新活", 300, "working"),
+            CaProject("p3", "project", "最近", 400),
+        )
+        assertEquals("p2", sessionFor("k", "k", l, "m1"))
+        val idle = l.map { it.copy(status = null) }
+        assertNull(sessionFor("k", "k", idle, "p1"))
+        assertEquals("p3", sessionFor("k", "k", idle, null))
+        assertEquals("p3", sessionFor("k", "k", idle, "已删掉的"))
+    }
+
+    @Test
+    fun 会话排序筛选_聊天对话在上_403识别() {
+        val l = listOf(CaProject("p1", "project", "Alpha", 10), CaProject("m1", MAIN_KIND, "", 1), CaProject("p2", "project", "beta", 20, "working"))
+        assertEquals(listOf("m1", "p2", "p1"), sortProjects(l).map { it.id })
+        assertEquals(listOf("p2"), filterProjects(l, "", true).map { it.id })
+        assertEquals(listOf("p1"), filterProjects(l, "alp", false).map { it.id })
+        assertTrue(isForbidden("Hark API error 403"))
+        assertTrue(isForbidden("Hark 拒绝了请求 (403), 多半是这个账号的出口 IP 被拦了"))
+        assertTrue(!isForbidden("云端接口返回 404"))
+        assertTrue(friendly("Hark API error 403").contains("换一个可用 IP"))
+    }
+
+    @Test
     fun 本地消息被服务端确认后去重_回复落定判断() {
         val server = listOf(CaMessage("u1", true, "你好", emptyList(), 1), CaMessage("r1", false, "在", listOf(CaBlock.Md("在")), 2))
         val local = listOf(CaMessage("local-1", true, "你好 ", emptyList(), 3), CaMessage("local-2", true, "再问", emptyList(), 4))

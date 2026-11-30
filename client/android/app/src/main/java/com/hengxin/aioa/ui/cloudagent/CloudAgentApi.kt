@@ -51,7 +51,8 @@ data class CaAccount(
     val label get() = email.ifEmpty { name.ifEmpty { id } }
 }
 data class CaAccountList(val groups: List<CaGroup>, val accounts: List<CaAccount>)
-data class CaProject(val id: String, val kind: String, val title: String)
+// status 是云端给的实时状态 (working 工作中 / unread 有未读), 没有就是空闲; activityAt 毫秒, 0 为不知道
+data class CaProject(val id: String, val kind: String, val title: String, val activityAt: Long = 0, val status: String? = null)
 data class CaRun(val messageId: String, val accountId: String?, val projectId: String?, val text: String, val at: Long, val status: String, val error: String?)
 data class CaProxy(val mode: String, val host: String?, val port: Int?)
 data class CaRotated(val proxy: CaProxy, val removed: Int)
@@ -117,7 +118,7 @@ private fun parseMeter(o: JSONObject): CaMeter {
 internal fun parseQuotaAccount(a: JSONObject) = CaQuotaAccount(a.optString(K_ACCOUNT), a.optString(K_NAME), a.optJSONArray("meters").map(::parseMeter), a.s("error"))
 
 internal fun parseProjects(b: JSONObject): List<CaProject> = b.optJSONArray("projects").map(::parseProject)
-private fun parseProject(o: JSONObject) = CaProject(o.optString(K_ID), o.optString("kind"), o.optString(K_TITLE))
+private fun parseProject(o: JSONObject) = CaProject(o.optString(K_ID), o.optString("kind"), o.optString(K_TITLE), o.optLong("activityAt", 0L), o.s("status")?.lowercase())
 
 internal fun parseRuns(b: JSONObject): List<CaRun> = b.optJSONArray("runs").map {
     CaRun(it.optString(K_MESSAGE), it.s(K_ACCOUNT), it.s(K_PROJECT), it.optString(K_TEXT), it.optLong("at"), it.optString("status"), it.s("error"))
@@ -169,6 +170,14 @@ internal class CloudAgentApi(private val context: Context) {
     suspend fun rotateProxy(id: String, accountId: String) = call(POST, acc(id, accountId, "proxy", "rotate")).let { CaRotated(parseProxy(it.optJSONObject("proxy")), it.optInt("removed")) }
     suspend fun projects(id: String, accountId: String) = parseProjects(call(GET, acc(id, accountId, "projects")))
     suspend fun newProject(id: String, accountId: String, title: String) = parseProject(call(POST, acc(id, accountId, "projects"), JSONObject().put(K_TITLE, title)))
+    /** 删除一个项目对话 (云端不可恢复)。 */
+    suspend fun deleteProject(id: String, accountId: String, projectId: String) {
+        call(DELETE, acc(id, accountId, "projects", projectId))
+    }
+    /** 请云端盯一个会话的实时动态 (思考 / 调用工具), 结果走事件流快照; 不给会话就盯正在工作的那个。 */
+    suspend fun watch(id: String, accountId: String, projectId: String? = null) {
+        call(POST, acc(id, accountId, "watch"), JSONObject().apply { projectId?.let { put(K_PROJECT, it) } })
+    }
     suspend fun runs(id: String) = parseRuns(call(GET, gw(id, "runs")))
     suspend fun addGroup(id: String, name: String) {
         call(POST, gw(id, GROUPS), JSONObject().put(K_NAME, name))

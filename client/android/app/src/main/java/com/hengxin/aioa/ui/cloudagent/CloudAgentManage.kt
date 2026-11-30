@@ -28,7 +28,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.Dot
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
@@ -36,22 +35,10 @@ import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.pressable
-import com.hengxin.aioa.ui.hxoa.HxoaApi
-import com.hengxin.aioa.ui.hxoa.HxoaConn
-import com.hengxin.aioa.ui.hxoa.HxoaWs
-import com.hengxin.aioa.ui.hxoa.HXOA_PATH
-import com.hengxin.aioa.ui.hxoa.parseConns
-import com.hengxin.aioa.ui.hxoa.parseState
-import com.hengxin.aioa.net.Api
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 // 接入管理 (新增先验证健康与令牌, 改名, 删除, 健康检查) 与 hxoa 联动 (生成本机工作区连接提示); 对照 Web Gateways.tsx, HxoaLink.tsx
 private const val NAME_MAX = 40
-private const val LABEL_MAX = 32
-private val LABEL_RE = Regex("^[a-zA-Z0-9][a-zA-Z0-9._-]{0,31}$")
-private const val LABEL_FALLBACK = "cloud-agent"
 private const val LIST_MAX_DP = 360
 
 @Composable
@@ -146,70 +133,4 @@ private fun AddForm(api: CloudAgentApi, onCancel: () -> Unit, onDone: () -> Unit
             }, size = HxButtonSize.Sm, enabled = !busy && name.isNotBlank() && base.length > "https://".length && token.isNotBlank())
         }
     }
-}
-
-private fun labelOf(name: String): String {
-    val s = name.lowercase().replace(Regex("[^a-z0-9._-]+"), "-").trimStart('-', '.', '_').take(LABEL_MAX)
-    return if (LABEL_RE.matches(s)) s else LABEL_FALLBACK
-}
-
-/** 与 hxoa 联动: 在 hxoa 新建连接令牌, 连接提示放进输入框, 主人看过再发; hxoa 插件没启用或没有在线的接入时不显示。 */
-@Composable
-internal fun HxoaLinkButton(agent: String, onPrompt: (String) -> Unit) {
-    val context = LocalContext.current.applicationContext
-    var conns by remember { mutableStateOf<List<HxoaConn>>(emptyList()) }
-    var open by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        val r = withContext(Dispatchers.IO) { Api.call(context, "GET", listOf(HXOA_PATH)) }
-        conns = r.body?.let(::parseConns)?.filter { it.online }.orEmpty()
-    }
-    if (conns.isEmpty()) return
-    HxButton("本机工作区", { open = true }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm, icon = "folder")
-    if (open) HxoaPickDialog(conns, agent, { open = false }) { onPrompt(it); open = false }
-}
-
-@Composable
-private fun HxoaPickDialog(conns: List<HxoaConn>, agent: String, onDismiss: () -> Unit, onPrompt: (String) -> Unit) {
-    val context = LocalContext.current.applicationContext
-    val api = remember { HxoaApi(context) }
-    val scope = rememberCoroutineScope()
-    var conn by remember { mutableStateOf(conns.first().id) }
-    var spaces by remember { mutableStateOf<List<HxoaWs>?>(null) }
-    var ws by remember { mutableStateOf<String?>(null) }
-    var label by remember { mutableStateOf(labelOf(agent)) }
-    var busy by remember { mutableStateOf(false) }
-    LaunchedEffect(conn) {
-        spaces = null
-        val r = withContext(Dispatchers.IO) { Api.call(context, "GET", listOf(HXOA_PATH, conn, "state")) }
-        spaces = r.body?.let(::parseState)?.workspaces.orEmpty()
-        ws = spaces?.firstOrNull()?.id
-    }
-    val c = Aioa.colors
-    AlertDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("连接本机工作区", c.text, 18) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("在 hxoa 新建一个连接令牌, 连接提示放进输入框, 看过再发给 Agent; 不用了在 hxoa 里删掉令牌即可。", c.textSecondary, 12, maxLines = 4)
-                if (conns.size > 1) conns.forEach { h -> Chip(h.name, h.id == conn) { conn = h.id } }
-                when {
-                    spaces == null -> Text("加载中", c.textSecondary, 13)
-                    spaces!!.isEmpty() -> Text("这台 hxoa 还没有工作区", c.textSecondary, 13)
-                    else -> spaces!!.forEach { w -> Chip(w.name, w.id == ws) { ws = w.id } }
-                }
-                OutlinedTextField(label, { if (it.length <= LABEL_MAX) label = it }, Modifier.fillMaxWidth(), label = { Text("身份名", c.textSecondary, 12) }, singleLine = true)
-            }
-        },
-        confirmButton = {
-            TextButton({
-                val w = ws ?: return@TextButton
-                busy = true
-                scope.launch {
-                    runCatching { api.addToken(conn, w, label) }.onSuccess(onPrompt).onFailure { Toast.makeText(context, it.message ?: "生成失败", Toast.LENGTH_SHORT).show() }
-                    busy = false
-                }
-            }, enabled = !busy && ws != null && LABEL_RE.matches(label)) { Text("生成连接提示", c.accent, 14) }
-        },
-        dismissButton = { TextButton(onDismiss) { Text("取消", c.textSecondary, 14) } },
-    )
 }

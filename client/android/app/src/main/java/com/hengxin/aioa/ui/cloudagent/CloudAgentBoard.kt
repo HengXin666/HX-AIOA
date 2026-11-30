@@ -56,6 +56,10 @@ private const val RUNS_POLL_MS = 10_000L
 private val HIDDEN = setOf(403, 404)
 
 /** 整个空间里有 cloud_agent 组件就整页显示, 按组件类型认, 不认插件 id。 */
+// 同一账号多久最多请云端盯一次, 一次最多几个 (与 Web 一致)
+private const val WATCH_EVERY_MS = 120_000L
+private const val WATCH_BATCH = 6
+
 fun isCloudAgentSpace(s: Space): Boolean = s.panels.any { p -> p.items.any { it.type == ItemType.CLOUD_AGENT } }
 
 private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -132,6 +136,17 @@ fun CloudAgentBoard(modifier: Modifier = Modifier) {
         }
         evt = e
         if (e is CaEvent.Done) scope.launch { loadRuns() }
+    }
+
+    // 在忙但没有具体动态的账号: 请云端盯它正在工作的会话, 列表里就能显示 "思考 / 调用工具" 这类实时动态
+    val watched = remember { mutableMapOf<String, Long>() }
+    LaunchedEffect(live, gw, visible) {
+        if (gw.isEmpty() || !visible) return@LaunchedEffect
+        val now = System.currentTimeMillis()
+        live.filter { (id, l) -> l.busy && l.text.isNullOrEmpty() && now - (watched[id] ?: 0L) > WATCH_EVERY_MS }.entries.take(WATCH_BATCH).forEach { (id, l) ->
+            watched[id] = now
+            scope.launch { runCatching { api.watch(gw, id, l.sessionId) } }
+        }
     }
 
     LaunchedEffect(Unit) { loadGws() }

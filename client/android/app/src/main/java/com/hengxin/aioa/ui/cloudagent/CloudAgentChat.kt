@@ -2,7 +2,6 @@ package com.hengxin.aioa.ui.cloudagent
 
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedTextField
@@ -35,7 +33,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.FlatSwitch
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
@@ -55,8 +52,12 @@ private const val LOCAL = "local-"
 private const val WORKING_ID = "working"
 private const val PREFS = "cloud-agent"
 private const val KEY_WATCH = "watch"
+// 会话列表 (含每个会话是否在工作) 页面开着时多久重取一次
+private const val PROJECTS_REFRESH_MS = 20_000L
 
 private data class Waiting(val messageId: String, val since: Long)
+private const val HTTP_NOT_FOUND = 404
+
 private data class Streaming(val messageId: String, val text: String, val tools: List<CaLiveTool>?)
 
 /** 对话页要的外部状态与回调, 由看板传入。 */
@@ -81,6 +82,9 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
     var live by remember { mutableStateOf<Streaming?>(null) }
     var failed by remember { mutableStateOf<String?>(null) }
     var creating by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf(false) }
+    var projErr by remember { mutableStateOf("") }
+    var rotating by remember { mutableStateOf(false) }
     val accountKey = "${h.gateway}|${account.id}"
     val chatKey = "$accountKey|${session.orEmpty()}"
     val curAccount by rememberUpdatedState(accountKey)
@@ -95,11 +99,16 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            toast(e.message ?: "会话列表取不到")
-            emptyList()
+            if (forKey == curAccount) projErr = e.message ?: "会话列表取不到"
+            null
         }
         // 换账号后旧账号的列表晚到就丢掉, 不能拿它的会话 id 去取新账号的消息
         if (forKey != curAccount) return null
+        if (l == null) {
+            if (projects == null) projects = emptyList()
+            return emptyList()
+        }
+        projErr = ""
         projects = l
         return l
     }
@@ -132,7 +141,18 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
     LaunchedEffect(accountKey) {
         projects = null
         val l = loadProjects() ?: return@LaunchedEffect
+        // 正在工作且最新的优先, 其次上次看的, 再次最近更新的
         sessionFor(accountKey, curAccount, l, session)?.let(onSession)
+        // 会话的工作状态会变: 开着时定时重取
+        while (true) {
+            delay(PROJECTS_REFRESH_MS)
+            loadProjects()
+        }
+    }
+    // 请云端盯当前会话的实时动态 (思考 / 调用工具), 动态从事件流快照回来; 旧版云端没有这个接口, 忽略
+    LaunchedEffect(chatKey) {
+        val s = session ?: return@LaunchedEffect
+        runCatching { api.watch(h.gateway, account.id, s) }
     }
     // 换会话: 清掉旧的; 这个会话有还在回复的 (云端回调没到) 就接着等
     LaunchedEffect(chatKey) {
@@ -192,16 +212,43 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
             }.onFailure { e ->
                 local = local.filter { it.id != mine.id }
                 draft = body
-                toast(e.message ?: "发送失败")
+                if (isForbidden(e.message)) loadErr = e.message.orEmpty() else toast(e.message ?: "发送失败")
             }
         }
     }
 
+    fun rotate() {
+        rotating = true
+        scope.launch {
+            toast(rotateIp(api, h.gateway, account.id).second)
+            rotating = false
+            loadErr = ""
+            projErr = ""
+            loadProjects()
+            load()
+        }
+    }
+    suspend fun remove(p: CaProject) {
+        try {
+            api.deleteProject(h.gateway, account.id, p.id)
+        } catch (e: CloudAgentApi.CaError) {
+            throw IllegalStateException(if (e.code == HTTP_NOT_FOUND) "云端还不支持删除, 需要先把云端更新到新版" else friendly(e.message))
+        }
+        val left = projects.orEmpty().filter { it.id != p.id }
+        projects = left
+        if (p.id == session) sessionFor(accountKey, curAccount, left, null)?.let(onSession)
+    }
+
     val c = Aioa.colors
     val shown = mergeLocal(list.orEmpty(), local)
-    val working = wait?.let {
+    val cur = projects?.firstOrNull { it.id == session }
+    // 别处发起的回复也算: 当前会话在工作, 或 (云端没给会话状态时) 账号在忙
+    val busyHere = wait != null || cur?.working() == true || (h.live?.busy == true && projects?.none { it.status != null } != false)
+    val liveText = h.live?.text ?: account.activity
+    val forbidden = isForbidden(loadErr) || isForbidden(projErr)
+    val working = if (!busyHere) null else run {
         val blocks = buildList<CaBlock> {
-            add(CaBlock.Status("working", h.live?.text ?: account.activity ?: "正在工作中…"))
+            add(CaBlock.Status("working", liveText ?: "正在工作中…"))
             live?.tools?.forEach { t -> add(CaBlock.Tool(t.name, t.status, t.summary)) }
             live?.text?.takeIf { s -> s.isNotEmpty() }?.let { s -> add(CaBlock.Md(s)) }
         }
@@ -209,15 +256,17 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
     }
     val view = working?.let { w -> shown.filter { it.id != w.id } + w } ?: shown
     Column(modifier.fillMaxSize().background(c.background).imePadding()) {
-        ChatHeader(h, account, wait != null, onNew = { creating = true })
-        SessionChips(projects, session) { id -> if (id != session) onSession(id) }
+        ChatHeader(h, account, busyHere, onNew = { creating = true })
+        SessionBar(projects, session) { if (projects != null) picking = true }
+        if (forbidden) ForbiddenNotice(rotating, ::rotate, { loadErr = ""; projErr = ""; scope.launch { loadProjects(); load() } }, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val center = Modifier.align(Alignment.Center).padding(24.dp)
             when {
-                session == null -> Text(if (projects == null) "加载会话中" else "这个账号还没有会话, 点右上角 + 新建一个项目对话", c.textSecondary, 13, center, maxLines = 3)
+                forbidden -> Unit
+                session == null -> Text(if (projects == null) "加载会话中" else if (projErr.isNotEmpty()) "会话列表取不到: $projErr" else "这个账号还没有会话, 点右上角 + 新建一个项目对话", c.textSecondary, 13, center, maxLines = 3)
                 list == null -> Text("加载中", c.textSecondary, 13, center)
                 loadErr.isNotEmpty() && view.isEmpty() -> Column(center, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("消息取不到: $loadErr", c.danger, 13, maxLines = 3)
+                    Text("消息取不到: ${friendly(loadErr)}", c.danger, 13, maxLines = 3)
                     HxButton("重试", { scope.launch { load() } }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm)
                 }
                 view.isEmpty() -> Text("这个会话还没有消息", c.textSecondary, 13, center)
@@ -234,6 +283,9 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
                 HxButton("发送", ::send, size = HxButtonSize.Sm, icon = "send", enabled = draft.isNotBlank() && wait == null && session != null)
             }
         }
+    }
+    if (picking) projects?.let { l ->
+        SessionSheet(l, session, liveText, { id -> if (id != session) onSession(id) }, { p -> remove(p) }, { creating = true }) { picking = false }
     }
     if (creating) TextAsk("新建项目对话", placeholder = "项目名称", onSubmit = { title ->
         val p = runCatching { api.newProject(h.gateway, account.id, title) }.onFailure { toast(it.message ?: "新建失败") }.getOrThrow()
@@ -277,20 +329,6 @@ private fun QuotaTag(q: CaQuotaAccount?) {
     if (q?.error != null) return SoftTag("额度出错", c.danger)
     val left = remainingOf(q) ?: return
     SoftTag("剩 $left%", if (left <= 10) c.danger else if (left <= 30) c.warning else c.success)
-}
-
-@Composable
-private fun SessionChips(projects: List<CaProject>?, session: String?, onPick: (String) -> Unit) {
-    val c = Aioa.colors
-    val l = projects ?: return
-    if (l.isEmpty()) return
-    val mains = l.filter { it.kind == MAIN_KIND }
-    val others = l.filter { it.kind != MAIN_KIND }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        mains.forEach { p -> Chip(p.title.ifEmpty { "聊天对话" }, p.id == session) { onPick(p.id) } }
-        if (others.isNotEmpty()) Text("项目对话", c.textSecondary, 11, Modifier.padding(start = 6.dp))
-        others.forEach { p -> Chip(p.title.ifEmpty { p.id }, p.id == session) { onPick(p.id) } }
-    }
 }
 
 @Composable
