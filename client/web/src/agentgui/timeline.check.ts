@@ -1,6 +1,6 @@
 // 时间线中断 / 未完成结束 / 审批 / 输出纯文本自测: node --import tsx client/web/src/agentgui/timeline.check.ts (不进应用包)
 import { Reducer, type Turn } from "./reduce";
-import { plainOutput, toMessages } from "./toAgent";
+import { plainOutput, toMessages, withLive } from "./toAgent";
 import { settle, turnError } from "./turn";
 import type { JsonRpc, LogItem } from "./types";
 
@@ -72,5 +72,14 @@ ok((s7[0] as Turn).items.some((i) => i.t === "note" && i.text.startsWith("Agent 
 ok(plainOutput([{ type: "content", content: text("```console\nok 1\n```") }]) === "ok 1", "去围栏");
 ok(plainOutput([{ type: "terminal", terminalId: "t", output: "hi\n" }]) === "hi\n", "终端取输出");
 ok(plainOutput([], { stdout: "x" }) === "x", "退回 rawOutput");
+
+// 9. 停止的轮 Agent 回 usage:null (Codex): 不带 usage, 实时上下文挂到上一条有 token 数的消息, 脚注不出 "0 tokens"
+const r9 = new Reducer(log([prompt("p1", "一"), upd({ sessionUpdate: "agent_message_chunk", content: text("答") }), { jsonrpc: "2.0", id: "p1", result: { stopReason: "end_turn", usage: { inputTokens: 50, outputTokens: 5 } } }, prompt("p2", "二"), upd({ sessionUpdate: "agent_message_chunk", content: text("数") }), upd({ sessionUpdate: "usage_update", used: 900, size: 1000 }), { jsonrpc: "2.0", id: "p2", result: { stopReason: "cancelled", usage: null } }]));
+const m9 = toMessages(r9.view.turns).filter((m) => m.role === "assistant");
+ok(m9.length === 2 && m9[1]?.status === "stopped" && m9[1].usage === undefined, "停止的轮没有 usage");
+const l9 = withLive(toMessages(r9.view.turns), { ctx: [900, 1000], cost: 0.2 }).filter((m) => m.role === "assistant");
+ok(l9[1]?.usage === undefined && l9[0]?.usage?.contextTokens === 900 && l9[0].usage.cost === 0.2 && l9[0].usage.outputTokens === 5, "实时上下文挂到有 token 数的那条");
+const l9b = withLive(toMessages([r9.view.turns[1] as Turn]), { ctx: [900, 1000] }).filter((m) => m.role === "assistant");
+ok(l9b[0]?.usage?.contextTokens === 900, "都没有 token 数时退回最后一条");
 
 console.log(`timeline.check: ${n} 项通过`);
