@@ -1,14 +1,17 @@
 // 市场 CI: 校验 plugins/ 下每个清单, 按 "全部放进白名单" 做静态冲突检测与每日请求估算, 输出兼容报告
 // 用法: node --import tsx tools/check-plugins.ts [市场目录]; 环境变量 PR_AUTHOR + CHANGED (改动的插件目录, 逗号分隔) 时校验命名空间,
-// BASE (git 引用, 如 origin/main) 时检查改了的插件与 skill 有没有升版本, 新增或升版本的插件按严格规则查端声明 (#156)
+// BASE (git 引用, 如 origin/main) 时检查改了的插件与 skill 有没有升版本, 新增或升版本的插件按严格规则查端声明 (#156);
+// --all: 每个插件都按严格规则查端声明与 tenancy (官方源与主人私有源的 CI, #198)
 import { existsSync, readdirSync, readFileSync, appendFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { bumpedSince, checkBumps, checkClosures, checkCycles, checkIndex, depTable, type IndexEntry } from "./plugin-index";
 import { releasedLookup } from "./client-builds";
 import { checkSkillBumps, checkSkills } from "./skill-check";
-import { CLIENT_KINDS, PLUGIN_DAILY_BUDGET, PROTOCOL_VERSION, checkManifest, checkPlugins, dailyRequests, isL2a, matrixCell, pluginNamespace, type PluginManifest } from "@hx-aioa/protocol";
+import { CLIENT_KINDS, PLUGIN_DAILY_BUDGET, PROTOCOL_VERSION, checkManifest, checkPlugins, dailyRequests, isL2a, matrixCell, pluginNamespace, type PluginManifest, tenancyLabel } from "@hx-aioa/protocol";
 
-const root = process.argv[2] ?? "plugins";
+const args = process.argv.slice(2);
+const all = args.includes("--all");
+const root = args.find((a) => !a.startsWith("--")) ?? "plugins";
 // 维护者可以动任何命名空间 (含旧 id 的插件)
 const MAINTAINERS = (process.env.MAINTAINERS ?? "hengxin666").toLowerCase().split(",");
 const author = (process.env.PR_AUTHOR ?? "").toLowerCase();
@@ -27,7 +30,7 @@ const notes: string[] = [];
 const released = releasedLookup(dirname(resolve(import.meta.dirname)), notes);
 for (const dir of dirs) {
   const json = JSON.parse(readFileSync(join(root, dir.name, "plugin.json"), "utf8")) as unknown;
-  const r = checkManifest(json, { strict: strict.has(dir.name), released });
+  const r = checkManifest(json, { strict: strict.has(dir.name), all, released });
   for (const w of r.warns) warns.push(`${dir.name}: ${w}`);
   for (const e of r.errors) errors.push(`${dir.name}: ${e}`);
   const m = r.manifest;
@@ -63,9 +66,9 @@ for (const c of r.conflicts) {
 const lines = [
   "## 插件兼容报告",
   "",
-  "| 插件 | 版本 | 每天估算请求 |",
-  "| --- | --- | --- |",
-  ...ms.map((m) => `| ${m.id} | ${m.version} | ${dailyRequests(m)} |`),
+  "| 插件 | 版本 | 每天估算请求 | 谁能用 · 数据归谁 |",
+  "| --- | --- | --- | --- |",
+  ...ms.map((m) => `| ${m.id} | ${m.version} | ${dailyRequests(m)} | ${tenancyLabel(m.tenancy)} |`),
   "",
   `合计每天约 ${r.total} 次, 上限 ${PLUGIN_DAILY_BUDGET}。`,
   "",

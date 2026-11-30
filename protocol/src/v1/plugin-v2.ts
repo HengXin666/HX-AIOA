@@ -1,5 +1,6 @@
 import type { ClientDecl, ClientKind } from "./client-caps";
 import { isRange } from "./semver";
+import { TENANCY_FIELD, tenancyError, type PluginTenancy } from "./plugin-tenancy";
 import { validateSpace, type Panel } from "./space";
 
 // 清单 v2 (定稿见 docs/design/plugin-arch.md): 只在 v1 字段上加, 不写 api 的旧清单按 "1" 理解
@@ -156,6 +157,8 @@ export type PluginExtras = {
   budget?: PluginBudget;
   // 带服务端代码 (L2a): 代码随部署发布, 白名单只能放行这次部署里有的
   server?: boolean;
+  // 谁能用, 数据归谁 (#198, 见 plugin-tenancy.ts)
+  tenancy?: PluginTenancy;
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -238,7 +241,7 @@ export function checkExtras(raw: Record<string, unknown>): string | null {
   const api = raw.api ?? PLUGIN_API_LEGACY;
   if (!(PLUGIN_APIS as readonly unknown[]).includes(api)) return `api 只能是 ${PLUGIN_APIS.join(" / ")}`;
   if (api === PLUGIN_API_LEGACY) {
-    for (const k of ["engines", "requires", "optional", "provides", "conflicts", "contributes", "emits", "listens", "permissions", "budget", "server", "clients", "builtWith"]) if (raw[k] !== undefined) return `用 ${k} 需要 "api": "${PLUGIN_API}"`;
+    for (const k of ["engines", "requires", "optional", "provides", "conflicts", "contributes", "emits", "listens", "permissions", "budget", "server", "clients", "builtWith", TENANCY_FIELD]) if (raw[k] !== undefined) return `用 ${k} 需要 "api": "${PLUGIN_API}"`;
     return null;
   }
   if (!isObj(raw.engines) || !isRange(raw.engines.aioa)) return "api 2 需要 engines.aioa 版本范围";
@@ -275,5 +278,5 @@ export function checkExtras(raw: Record<string, unknown>): string | null {
   if (raw.server !== undefined && typeof raw.server !== "boolean") return "server 只能是 true / false";
   const net = ((raw.permissions as string[] | undefined) ?? []).find(isServerPerm);
   if (net && raw.server !== true) return `${net} 只给带服务端代码的插件 ("server": true)`;
-  return budget(raw.budget);
+  return tenancyError(raw) ?? budget(raw.budget);
 }

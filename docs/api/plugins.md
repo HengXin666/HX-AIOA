@@ -210,9 +210,41 @@
 - `plugin-contrib`: 客户端渲染的扩展点只给 `level` 不是 `unsupported` 且单项 `clients` 含这个端的贡献, 每项带 `client`; 服务端执行的扩展点不过滤。
 - 工作台: 插件工作台 (`origin: plugin:<id>`) 在不支持的端上不下发 (`welcome` 后的 `space_update`, 之后的变化推送, `GET /api/v1/spaces`), 写了组件级 `clients` 的面板与组件按端裁掉; 数据 (`pdata`, 事件) 照常。
 
-### 校验入口 `checkManifest(raw, { strict, released })`
+### 校验入口 `checkManifest(raw, { strict, all, released })`
 
-市场 CI 与服务端拉市场源 (官方, 第三方, 主人私有源) 共用。依次: 清单格式 (`parseManifest`), `*` 不能有界面贡献, 每个声明的端在最低构建号上能力表都支持 (否则列出缺项)。`strict` (新增或升版本的插件) 时必须写 `clients` 与每个端的 `engines.<端>`, 否则只警告。`released` 查构建号是否发布过: 市场 CI 安卓用 `git ls-remote --tags origin 'android-*'`, Web 用 `gh run list --workflow deploy.yml --branch main --status success`; 查不到 (离线) 时退回能力表的 `known`: 超过它报错 (不能写未来版本), 否则警告。服务端拉源时不传 `released` (部署的能力表可能比客户端旧), 其余同一套, 不合格的清单 400, 不进市场。
+市场 CI 与服务端拉市场源 (官方, 第三方, 主人私有源) 共用。依次: 清单格式 (`parseManifest`), `*` 不能有界面贡献, 每个声明的端在最低构建号上能力表都支持 (否则列出缺项)。`strict` (新增或升版本的插件) 时必须写 `clients` 与每个端的 `engines.<端>`, 否则只警告。`released` 查构建号是否发布过: 市场 CI 安卓用 `git ls-remote --tags origin 'android-*'`, Web 用 `gh run list --workflow deploy.yml --branch main --status success`; 查不到 (离线) 时退回能力表的 `known`: 超过它报错 (不能写未来版本), 否则警告。服务端拉源时不传 `released` (部署的能力表可能比客户端旧), 其余同一套, 不合格的清单 400, 不进市场。 `all` (官方源与主人私有源的 CI, `npm run check:plugins` 带 `--all`) 时每个插件都按严格规则查, 不管升没升版本。
+
+## 使用范围与数据归属 (#198)
+
+插件清单 (api 2) 用 `tenancy` 声明谁能用, 数据归谁; 类型与校验在 `protocol/src/v1/plugin-tenancy.ts`。
+
+```json
+"tenancy": { "audience": "all", "data": "shared", "members": "read" }
+```
+
+| 字段 | 取值 | 说明 |
+| --- | --- | --- |
+| `audience` | `owner` / `all` | `owner` 仅主人能放行与启用, 子号调它的接口一律 403; `all` 子号也能用 |
+| `data` | `own` / `shared` | `own` 每个账号只碰自己的数据 (服务端插件宿主 scope `account`, pdata 按账号隔离); `shared` 共用主人 (部署) 的一份数据 (scope `owner`, 只看主人的启用), 只给 `"server": true` 的插件 |
+| `members` | `read` / `write` | 只在 `audience: all` 且 `data: shared` 时写, 且必填: 子号对共用数据只读还是可写 |
+
+校验与执行:
+
+- 市场 CI: 新增或升版本的插件必须写, 官方源与主人私有源 (`--all`) 每个插件都必须写; 报告里列出每个插件的 "谁能用 · 数据归谁"。服务端拉第三方源时没写只警告。
+- 服务端插件: 代码实际的范围登记在 `protocol` 的 `L2A_TENANCY`, 清单必须与它一致 (CI 与放行都核对, 不一致放行返回 409); 宿主的 `scope` 由它推出, 单测 `server/test/plugin-tenancy.test.ts` 核对。
+- 放行与启用: `audience: owner` 的插件只有主人能放行, 子号启用 403。
+- 运行时: 服务端插件的路由按 `L2A_TENANCY` 拦子号, `owner` 的一律 403; `shared` 且 `members: read` 的子号只能读 (GET), 只碰调用者自己数据的路由在宿主里标 `own` 不受限 (如每个账号自己的 GitHub 绑定)。主人与 key 照常走各路由自己的权限。
+- 详情页显示一句 "适用范围: 所有账号 · 共用主人的数据 (子号只读)"; `index.json` 条目也带 `tenancy`。
+
+现有插件:
+
+| 插件 | 源 | tenancy |
+| --- | --- | --- |
+| `hengxin666.todo` 点子待办 | 官方 | 所有账号 · 每人自己的数据 |
+| `hengxin666.github` GitHub 接入 | 官方 | 所有账号 · 共用主人的数据 (子号只读) |
+| `hengxin666.gh` GitHub 授权 | 官方 | 仅主人 · 共用主人的数据 |
+| `hengxin666.hxoa` hxoa 管理 | 主人私有源 | 仅主人 · 共用主人的数据 |
+| `hengxin666.cloud-agent` 云 Agent 网关 | 主人私有源 | 仅主人 · 共用主人的数据 |
 
 ## 插件数据 pdata
 

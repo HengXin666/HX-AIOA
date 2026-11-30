@@ -7,7 +7,8 @@ import type { Timers } from "../../timers";
 export type PluginScope = "owner" | "account";
 /** 路由门控: 默认跟插件 scope; none 表示插件自己判 (比如兼容旧接口时)。 */
 export type RouteGate = PluginScope | "none";
-export type PluginRoute = Route & { gate?: RouteGate };
+/** own: 只碰调用者自己账号的数据 (如每个账号自己的 GitHub 绑定), 不受清单 tenancy.members 的只读限制 (#198)。 */
+export type PluginRoute = Route & { gate?: RouteGate; own?: boolean };
 
 /** 插件拿到的运行环境: 出网只能走 fetch (按清单 net: 放行), 表名用 table() 加前缀。 */
 export type PluginContext = {

@@ -16,7 +16,8 @@ export const githubPlugin = defineServerPlugin({
     githubNet.use(ctx.fetch);
     return new GithubService(ctx.env, ctx.sql, ctx.storage, ctx.core().registry, () => ctx.core().users.ownerId());
   },
-  routes: () => [...GITHUB_ROUTES, ...ME_GITHUB_ROUTES],
+  // 每个账号自己的 GitHub 绑定 (#189) 只碰调用者自己的数据, 子号可写 (清单 tenancy 对共用数据是子号只读)
+  routes: () => [...GITHUB_ROUTES, ...ME_GITHUB_ROUTES.map((r) => ({ ...r, own: true }))],
   cron: {
     // 没有令牌时 sync 自己返回 null
     halfHourly: (svc) => svc.sync(),

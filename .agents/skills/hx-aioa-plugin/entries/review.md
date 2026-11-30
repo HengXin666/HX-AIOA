@@ -21,6 +21,7 @@
 
 - [ ] 只经 `defineServerPlugin` 接入; 改动只在自己目录, `L2A_PLUGINS`, `registry.ts` 一行, 清单; 没有在 `api.ts` `cron.ts` `hooks.ts` `hub.ts` `pipeline.ts` `core.ts` 里点名插件。
 - [ ] `scope` 选对: 部署级数据用 `owner`, 个人数据用 `account` 且表里带账号列。
+- [ ] 清单写了 `tenancy` (谁能用, 数据归谁); 服务端插件与 `L2A_TENANCY` 一致, `scope` 与 `data` 对应 (`shared` 对 `owner`, `own` 对 `account`); 子号要写自己数据的路由标了 `own`。
 - [ ] 门控交给宿主; `gate: "none"` 只用于兼容旧接口并说明了理由。
 - [ ] 出网只经 `ctx.fetch` 或受约束的模块级出网口, 没有直接调全局 `fetch`; 外部请求有超时。
 - [ ] 表名用 `ctx.table`, 建表在 `create` 里且 `IF NOT EXISTS`; 有 `purge` 清自己的表。

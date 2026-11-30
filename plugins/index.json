@@ -4,7 +4,7 @@
       "id": "hengxin666.todo",
       "name": "点子待办",
       "summary": "在群里随手丢想法, Agent 整理成待办, 并对值得做的点子写可行性分析; 可关联 GitHub issue, issue 关闭时待办自动完成。",
-      "version": "2.6.0",
+      "version": "2.6.1",
       "icon": "list-checks",
       "tags": [
         "待办",
@@ -16,9 +16,13 @@
         "id": "hengxin666.todo",
         "name": "点子待办",
         "summary": "在群里随手丢想法, Agent 整理成待办, 并对值得做的点子写可行性分析; 可关联 GitHub issue, issue 关闭时待办自动完成。",
-        "version": "2.6.0",
+        "version": "2.6.1",
         "api": "2",
         "server": true,
+        "tenancy": {
+          "audience": "all",
+          "data": "own"
+        },
         "engines": {
           "aioa": "^2",
           "android": ">=121",
@@ -135,13 +139,17 @@
         "aioa": "^2",
         "android": ">=121",
         "web": ">=164"
+      },
+      "tenancy": {
+        "audience": "all",
+        "data": "own"
       }
     },
     {
       "id": "hengxin666.gh",
       "name": "GitHub 授权",
       "summary": "授权一次 GitHub, 令牌只存在服务端; 别的插件和你允许的 Agent 通过服务端操作 issue。",
-      "version": "2.3.0",
+      "version": "2.3.1",
       "icon": "github",
       "tags": [
         "GitHub",
@@ -153,7 +161,7 @@
         "id": "hengxin666.gh",
         "name": "GitHub 授权",
         "summary": "授权一次 GitHub, 令牌只存在服务端; 别的插件和你允许的 Agent 通过服务端操作 issue。",
-        "version": "2.3.0",
+        "version": "2.3.1",
         "icon": "github",
         "tags": [
           "GitHub",
@@ -168,6 +176,10 @@
         },
         "api": "2",
         "server": true,
+        "tenancy": {
+          "audience": "owner",
+          "data": "shared"
+        },
         "engines": {
           "aioa": "^2",
           "android": ">=110",
@@ -200,13 +212,17 @@
         "aioa": "^2",
         "android": ">=110",
         "web": ">=136"
+      },
+      "tenancy": {
+        "audience": "owner",
+        "data": "shared"
       }
     },
     {
       "id": "hengxin666.github",
       "name": "GitHub 接入",
       "summary": "关注仓库的 PR, Issue, CI 与本人动态: webhook 实时入库, 有 GITHUB_TOKEN 时每 30 分钟回填; 云 Agent 也能用 events:read 的 key 读。",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "icon": "github",
       "tags": [
         "GitHub",
@@ -217,7 +233,7 @@
         "id": "hengxin666.github",
         "name": "GitHub 接入",
         "summary": "关注仓库的 PR, Issue, CI 与本人动态: webhook 实时入库, 有 GITHUB_TOKEN 时每 30 分钟回填; 云 Agent 也能用 events:read 的 key 读。",
-        "version": "1.2.0",
+        "version": "1.2.1",
         "icon": "github",
         "tags": [
           "GitHub",
@@ -231,6 +247,11 @@
         },
         "api": "2",
         "server": true,
+        "tenancy": {
+          "audience": "all",
+          "data": "shared",
+          "members": "read"
+        },
         "engines": {
           "aioa": "^2",
           "android": ">=121",
@@ -294,6 +315,11 @@
         "aioa": "^2",
         "android": ">=121",
         "web": ">=136"
+      },
+      "tenancy": {
+        "audience": "all",
+        "data": "shared",
+        "members": "read"
       }
     }
   ]

@@ -1,9 +1,9 @@
-import { SERVICE_PREFIX, satisfies, type CoreEvent, type ExtPoint, type HookAdapter, type PluginChange } from "@hx-aioa/protocol";
+import { L2A_TENANCY, SERVICE_PREFIX, isL2a, satisfies, type CoreEvent, type ExtPoint, type HookAdapter, type PluginChange } from "@hx-aioa/protocol";
 import type { Core, ReqCtx, Route } from "../../core";
 import type { Env } from "../../env";
 import type { Timers } from "../../timers";
 import { acctOf } from "../who";
-import { gateWith } from "./gate";
+import { gateWith, tenancyWith } from "./gate";
 import { guardedFetch } from "./net";
 import type { PDataHooks, PluginContext, PluginRoute, PushJob, ServerPluginDef, ServiceOf } from "./types";
 
@@ -97,9 +97,11 @@ export class PluginHost<D extends Defs> {
     if (!def) return [];
     let out = this.routed.get(id);
     if (!out) {
+      // 清单 tenancy 以部署代码登记的为准 (L2A_TENANCY, 放行时已核对清单与它一致)
+      const tenancy = isL2a(id) ? L2A_TENANCY[id] : undefined;
       out = (def.routes?.(this.ctx(id)) ?? []).map((r) => {
         const gate = r.gate ?? def.scope;
-        return { ...r, handler: gateWith((c) => this.reqOn(id, gate, c), r.handler) };
+        return { ...r, handler: tenancyWith(tenancy, r.own === true, gateWith((c) => this.reqOn(id, gate, c), r.handler)) };
       });
       this.routed.set(id, out);
     }

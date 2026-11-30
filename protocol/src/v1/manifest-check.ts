@@ -1,6 +1,8 @@
 import { CLIENT_ANY, CLIENT_CAPS, CLIENT_KINDS, type ClientKind } from "./client-caps";
 import { parseManifest, type PluginManifest } from "./plugin";
 import { buildFloor, clientsOf, kindsOf, missingCaps, needLabel, uiNeeds } from "./plugin-clients";
+import { L2A_TENANCY, isL2a } from "./plugin-l2a";
+import { TENANCY_FIELD, sameTenancy, tenancyLabel } from "./plugin-tenancy";
 
 // 一份清单的完整校验 (#156): 市场 CI (tools/check-plugins.ts) 与服务端拉市场源 (官方, 第三方, 私有, #118) 共用这一个入口
 // released: 某端某构建号是否真实发布过; 返回 undefined 表示查不到 (离线), 退回能力表的 known 判断并给警告
@@ -8,6 +10,8 @@ export type Released = (kind: ClientKind, build: number) => boolean | undefined;
 export type ManifestCheckOptions = {
   // 新增或升版本的插件: 必须写 clients 与每个端的 engines.<端>
   strict?: boolean;
+  // 不管升没升版本都按严格规则查端声明与 tenancy: 官方源与主人私有源的 CI 用 (#198)
+  all?: boolean;
   // 不给就不查构建号是否发布过 (服务端拉源时不查, 免得部署的能力表比客户端旧时误拒)
   released?: Released;
 };
@@ -19,7 +23,9 @@ export function checkManifest(raw: unknown, opts: ManifestCheckOptions = {}): Ma
   if (typeof m === "string") return { errors: [m], warns: [] };
   const errors: string[] = [];
   const warns: string[] = [];
-  if (opts.strict && m.clients === undefined) errors.push(`新增或升版本的插件必须写 clients (${CLIENT_KINDS.join(" / ")}, 没有界面写 ["${CLIENT_ANY}"])`);
+  const strict = opts.strict || opts.all;
+  tenancyCheck(m, strict, errors, warns);
+  if (strict && m.clients === undefined) errors.push(`新增或升版本的插件必须写 clients (${CLIENT_KINDS.join(" / ")}, 没有界面写 ["${CLIENT_ANY}"])`);
   if (clientsOf(m).includes(CLIENT_ANY)) {
     const ui = new Set(CLIENT_KINDS.flatMap((k) => uiNeeds(m, k).map(needLabel)));
     if (ui.size) errors.push(`clients 写了 "${CLIENT_ANY}" 但有界面贡献: ${[...ui].join(", ")}`);
@@ -32,7 +38,7 @@ export function checkManifest(raw: unknown, opts: ManifestCheckOptions = {}): Ma
   for (const k of kindsOf(m)) {
     const range = m.engines?.[k];
     if (!range) {
-      (opts.strict ? errors : warns).push(`声明了 ${k} 但没写 engines.${k} (最低构建号)`);
+      (strict ? errors : warns).push(`声明了 ${k} 但没写 engines.${k} (最低构建号)`);
       continue;
     }
     const floor = buildFloor(range);
@@ -44,7 +50,7 @@ export function checkManifest(raw: unknown, opts: ManifestCheckOptions = {}): Ma
     if (miss.length) errors.push(`${k} 构建号 ${floor} 不支持: ${miss.map(needLabel).join(", ")}`);
     const built = m.builtWith?.[k];
     if (built !== undefined && built < floor) warns.push(`builtWith.${k} = ${built} 低于最低构建号 ${floor}`);
-    if (built === undefined && opts.strict) warns.push(`建议写 builtWith.${k} (开发验证时用的构建号)`);
+    if (built === undefined && strict) warns.push(`建议写 builtWith.${k} (开发验证时用的构建号)`);
     if (!opts.released) continue;
     const ok = opts.released(k, floor);
     if (ok === false) errors.push(`engines.${k} 的最低构建号 ${floor} 没有发布过`);
@@ -52,6 +58,18 @@ export function checkManifest(raw: unknown, opts: ManifestCheckOptions = {}): Ma
     else if (ok === undefined) warns.push(`查不到 ${k} 的发布记录 (离线), 只按能力表已知最大构建号 ${CLIENT_CAPS[k].known} 检查了 ${floor}`);
   }
   return { manifest: m, errors, warns };
+}
+
+// tenancy 必填 (严格时) 且与部署里服务端插件代码的实际范围一致 (#198)
+function tenancyCheck(m: PluginManifest, strict: boolean | undefined, errors: string[], warns: string[]): void {
+  const t = m.tenancy;
+  if (!t) {
+    (strict ? errors : warns).push(`没写 ${TENANCY_FIELD} (谁能用: audience owner / all; 数据归谁: data own / shared)`);
+    return;
+  }
+  if (!isL2a(m.id)) return;
+  const code = L2A_TENANCY[m.id];
+  if (!sameTenancy(t, code)) errors.push(`${TENANCY_FIELD} 写的是 "${tenancyLabel(t)}", 服务端代码是 "${tenancyLabel(code)}" (见 protocol L2A_TENANCY)`);
 }
 
 const CELL = { ok: "支持", missing: "缺能力", none: "不支持", undeclared: "未写构建号" } as const;
