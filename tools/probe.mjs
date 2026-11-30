@@ -7,12 +7,12 @@
 // Agent GUI: AIOA_AGENT=1 才加载 probe-agent.mjs (还要 key 带 probe:agent), 直连监听 AIOA_AGENT_LISTEN
 import os from "node:os";
 import { spawn } from "node:child_process";
-import { openSync, readdirSync, readFileSync, renameSync, statfsSync, writeFileSync } from "node:fs";
+import { existsSync, openSync, readdirSync, readFileSync, renameSync, statfsSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // 与 protocol 的 PROBE_VERSION 同步; 改了探针行为就加一
-const PROBE_VERSION = 2;
+const PROBE_VERSION = 3;
 const HERE = dirname(fileURLToPath(import.meta.url));
 // 远程更新时重新下载本目录里已有的探针文件 (install.sh 按需装的那几个)
 const PROBE_FILE = /^probe(-[a-z-]+)?\.mjs$/;
@@ -341,11 +341,11 @@ function connect() {
     const frame = JSON.parse(e.data);
     if (frame.t === "demand") onDemand(frame);
     else if (frame.t === "probe_update") void selfUpdate();
-    else if (frame.t?.startsWith("term")) term?.handle(frame);
+    else if (frame.t?.startsWith("term") || frame.t?.startsWith("fs_")) term?.handle(frame);
     else if (frame.t?.startsWith("ag_")) agent?.handle(frame);
   };
   ws.onclose = () => {
-    term?.closeAll();
+    term?.detachAll();
     pingAt = 0;
     clearInterval(ping);
     clearInterval(live);
@@ -395,6 +395,22 @@ function tick() {
   if (upTicks.length > HISTORY_POINTS) upTicks.shift();
 }
 
+// 新版探针新增的文件: 旧探针远程更新只下载已有的文件名, 缺的在这里补齐, 否则 probe-term.mjs 引用不到 (#126)
+const NEED_FILES = ["probe-term-ring.mjs", "probe-fs.mjs"];
+async function ensureFiles() {
+  for (const f of NEED_FILES) {
+    if (existsSync(join(HERE, f))) continue;
+    try {
+      const res = await fetch(new URL(`/${f}`, server), { headers: { "User-Agent": AGENT_UA } });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      writeFileSync(join(HERE, f), Buffer.from(await res.arrayBuffer()));
+      console.log(`已补齐探针文件 ${f}`);
+    } catch (e) {
+      console.error(`补齐探针文件失败 ${f}: ${e.message}`);
+    }
+  }
+}
+if (SHELL_ON || AGENT_ON) await ensureFiles();
 const term = SHELL_ON ? (await import("./probe-term.mjs")).createTerminals(send) : null;
 if (SHELL_ON) console.log("终端已开启 (AIOA_SHELL=1)");
 const agent = AGENT_ON ? await (await import("./probe-agent.mjs")).createAgent({ send, subject }) : null;

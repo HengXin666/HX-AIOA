@@ -24,7 +24,7 @@ export function createAgentTerms({ enabled }) {
           owner.delete(f.sid);
           c.push({ t: "term_exit", tid: f.sid, reason: f.reason });
         }
-      })
+      }, { flow: false })
     : null;
   const mine = (conn, tid) => {
     if (!terms) throw new Error(TXT_SHELL_OFF);

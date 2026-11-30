@@ -1,4 +1,4 @@
-import { TERM_MAX_SESSIONS, TERM_TICKET_MS, type TermFrame, type TermOpenFrame } from "@hx-aioa/protocol";
+import { FS_CLIENT_ONLY, FS_FRAME_PREFIX, FS_PROBE_ONLY, TERM_MAX_SESSIONS, TERM_TICKET_MS, type FsFrame, type TermAttachFrame, type TermFrame, type TermOpenFrame } from "@hx-aioa/protocol";
 import { hmac, randomId, safeEqual } from "./auth";
 import { isProbe } from "./metrics";
 import { type Attachment, attOf, sendFrame } from "./sockets";
@@ -9,7 +9,9 @@ const ERR_TICKET = "票据无效或已过期, 请重新输入密码";
 const ERR_NO_HOST = "主机不在线或没有开启终端";
 const ERR_BUSY = "这台主机的终端会话已满";
 const ERR_NO_SESSION = "会话不存在";
-const CLOSED_PEER = "对端已断开";
+const ERR_DENIED = "只有主账号能用终端";
+const DETACH_HOST = "主机连接断开";
+const TAKEN = "已在其他设备接回";
 
 type Audit = (text: string, loud: boolean) => Promise<void>;
 
@@ -19,7 +21,16 @@ function setTerms(ws: WebSocket, terms: string[]): void {
   ws.serializeAttachment({ ...attOf(ws), terms } satisfies Attachment);
 }
 
-// 终端中转: 会话只记在两端连接的 attachment 里 (sid 列表), 字节原样转发, 不写库
+// 只有主账号的前台连接能开 / 接回 / 操作终端与文件
+const isOwnerClient = (att: Attachment) => att.role === "client" && !att.member;
+// 探针只能回 ready / 数据 / 关闭; 客户端只能发数据 / 调大小 / 确认 / 关闭 (open, attach 单独处理)
+const FROM_PROBE = new Set<string>(["term_ready", "term", "term_close"]);
+const FROM_CLIENT = new Set<string>(["term", "term_resize", "term_ack", "term_close"]);
+const FS_CLIENT = new Set<string>(FS_CLIENT_ONLY);
+const FS_PROBE = new Set<string>(FS_PROBE_ONLY);
+
+// 终端中转: 会话只记在两端连接的 attachment 里 (sid 列表), 字节原样转发, 不写库。
+// 客户端断开只是脱离: 探针那边的 sid 保留 (仍占名额), 由探针按自己的保留时长结束并回 term_close
 export class Terminals {
   constructor(
     private readonly all: () => WebSocket[],
@@ -49,34 +60,59 @@ export class Terminals {
     });
   }
 
-  private peerOf(ws: WebSocket, sid: string): WebSocket | undefined {
-    return this.all().find((o) => o !== ws && termsOf(o).includes(sid));
+  // 会话另一端: 客户端找探针, 探针找客户端
+  private peerOf(ws: WebSocket, sid: string, wantProbe: boolean): WebSocket | undefined {
+    return this.all().find((o) => o !== ws && isProbe(attOf(o)) === wantProbe && termsOf(o).includes(sid));
+  }
+
+  route(ws: WebSocket, att: Attachment, f: TermFrame | FsFrame): Promise<void> | void {
+    return f.t.startsWith(FS_FRAME_PREFIX) ? this.fs(ws, att, f as FsFrame) : this.handle(ws, att, f as TermFrame);
   }
 
   async handle(ws: WebSocket, att: Attachment, f: TermFrame): Promise<void> {
     if (f.t === "term_open") return this.open(ws, att, f);
-    if (!termsOf(ws).includes(f.sid)) return void sendFrame(ws, { t: "term_close", sid: f.sid, reason: ERR_NO_SESSION });
-    const peer = this.peerOf(ws, f.sid);
-    if (!peer) {
-      this.drop(ws, f.sid);
-      if (f.t !== "term_close") sendFrame(ws, { t: "term_close", sid: f.sid, reason: CLOSED_PEER });
+    if (f.t === "term_attach") return this.attach(ws, att, f);
+    const probe = isProbe(att);
+    if (!(probe ? FROM_PROBE : FROM_CLIENT).has(f.t)) return;
+    if (!probe && !isOwnerClient(att)) return void sendFrame(ws, { t: "term_close", sid: f.sid, reason: ERR_DENIED });
+    if (!termsOf(ws).includes(f.sid)) {
+      if (!probe) sendFrame(ws, { t: "term_close", sid: f.sid, reason: ERR_NO_SESSION });
       return;
     }
-    // 探针只能回 ready / 数据 / 关闭; 客户端只能发数据 / 调大小 / 关闭
-    const probe = isProbe(att);
-    if ((f.t === "term_ready" && !probe) || (f.t === "term_resize" && probe)) return;
-    sendFrame(peer, f);
+    const peer = this.peerOf(ws, f.sid, !probe);
     if (f.t === "term_close") {
+      if (peer) sendFrame(peer, f);
       this.drop(ws, f.sid);
-      this.drop(peer, f.sid);
-      const subject = probe ? att.offer?.[0] : attOf(peer).offer?.[0];
+      if (peer) this.drop(peer, f.sid);
+      const subject = probe ? att.offer?.[0] : peer ? attOf(peer).offer?.[0] : undefined;
       await this.audit(`终端已关闭: ${subject ?? "?"}${f.reason ? ` (${f.reason})` : ""}`, false);
+      return;
     }
+    if (peer) return void sendFrame(peer, f);
+    // 客户端那边主机没了: 让它稍后接回; 探针那边客户端没了: 已发过 detach, 丢掉输出 (缓冲在探针)
+    if (!probe) {
+      this.drop(ws, f.sid);
+      sendFrame(ws, { t: "term_detach", sid: f.sid, reason: DETACH_HOST });
+    }
+  }
+
+  // 文件帧: 必须挂在本连接已接上的终端会话上, 方向受限
+  fs(ws: WebSocket, att: Attachment, f: FsFrame): void {
+    const probe = isProbe(att);
+    if (probe ? FS_CLIENT.has(f.t) : FS_PROBE.has(f.t)) return;
+    if (!probe && !isOwnerClient(att)) return void sendFrame(ws, { t: "fs_res", sid: f.sid, id: f.id, err: ERR_DENIED });
+    if (!termsOf(ws).includes(f.sid)) {
+      if (!probe) sendFrame(ws, { t: "fs_res", sid: f.sid, id: f.id, err: ERR_NO_SESSION });
+      return;
+    }
+    const peer = this.peerOf(ws, f.sid, !probe);
+    if (peer) return void sendFrame(peer, f);
+    if (!probe) sendFrame(ws, { t: "fs_res", sid: f.sid, id: f.id, err: DETACH_HOST });
   }
 
   private async open(ws: WebSocket, att: Attachment, f: TermOpenFrame): Promise<void> {
     const fail = (reason: string) => void sendFrame(ws, { t: "term_close", sid: f.sid, reason });
-    if (att.role !== "client" || !f.subject || !f.ticket) return fail(ERR_TICKET);
+    if (!isOwnerClient(att) || !f.subject || !f.ticket) return fail(ERR_TICKET);
     if (!(await this.verify(f.ticket, f.subject))) return fail(ERR_TICKET);
     const probe = this.probeFor(f.subject);
     if (!probe) return fail(ERR_NO_HOST);
@@ -84,8 +120,29 @@ export class Terminals {
     if (this.all().some((o) => termsOf(o).includes(f.sid))) return fail(ERR_BUSY);
     setTerms(ws, [...termsOf(ws), f.sid]);
     setTerms(probe, [...termsOf(probe), f.sid]);
-    sendFrame(probe, { t: "term_open", sid: f.sid, cols: f.cols, rows: f.rows });
+    sendFrame(probe, { t: "term_open", sid: f.sid, cols: f.cols, rows: f.rows, ...(f.cwd ? { cwd: f.cwd } : {}) });
     await this.audit(`终端已打开: ${f.subject} (设备 ${att.device})`, true);
+  }
+
+  // 免密码接回: 凭证只有探针能验 (只在探针内存里), Hub 只认主账号并按主体找到探针; 不记审计, 避免断线重连刷屏
+  private attach(ws: WebSocket, att: Attachment, f: TermAttachFrame): void {
+    if (!isOwnerClient(att)) return void sendFrame(ws, { t: "term_close", sid: f.sid, reason: ERR_DENIED });
+    const probe = f.subject ? this.probeFor(f.subject) : undefined;
+    if (!probe) return void sendFrame(ws, { t: "term_detach", sid: f.sid, reason: ERR_NO_HOST });
+    if (!termsOf(probe).includes(f.sid)) {
+      // 探针重连过: Hub 已忘了这个 sid, 由探针按凭证判断会话是否还在
+      if (termsOf(probe).length >= TERM_MAX_SESSIONS) return void sendFrame(ws, { t: "term_close", sid: f.sid, reason: ERR_BUSY });
+      setTerms(probe, [...termsOf(probe), f.sid]);
+    }
+    // 别的连接还挂着同一会话 (另一台设备): 让它退下, 一个会话同时只接一端
+    for (const o of this.all()) {
+      if (o === ws || o === probe || !termsOf(o).includes(f.sid)) continue;
+      this.drop(o, f.sid);
+      sendFrame(o, { t: "term_close", sid: f.sid, reason: TAKEN });
+    }
+    if (!termsOf(ws).includes(f.sid)) setTerms(ws, [...termsOf(ws), f.sid]);
+    const { subject: _s, ...rest } = f;
+    sendFrame(probe, rest);
   }
 
   private drop(ws: WebSocket, sid: string): void {
@@ -93,13 +150,14 @@ export class Terminals {
     if (left.length !== termsOf(ws).length) setTerms(ws, left);
   }
 
-  // 一端断开: 通知另一端并清掉会话
+  // 一端断开: 客户端走了只告诉探针 "脱离" (会话保留); 探针走了告诉客户端稍后接回
   release(ws: WebSocket, att: Attachment): void {
+    const probe = isProbe(att);
     for (const sid of att.terms ?? []) {
-      const peer = this.peerOf(ws, sid);
+      const peer = this.peerOf(ws, sid, !probe);
       if (!peer) continue;
-      sendFrame(peer, { t: "term_close", sid, reason: CLOSED_PEER });
-      this.drop(peer, sid);
+      sendFrame(peer, { t: "term_detach", sid, ...(probe ? { reason: DETACH_HOST } : {}) });
+      if (probe) this.drop(peer, sid);
     }
   }
 }
