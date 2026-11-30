@@ -113,6 +113,8 @@ function PickerBody({ host, clients, value, onValueChange, sheet, onDone, onRetr
   const levels = effortsOf(curModel);
 
   const choose = (r: PickRow) => {
+    // 点的就是当前模型: 只关菜单, 不发切换 (否则会按解析出的默认强度记一条 "已切换推理强度")
+    if (r.key === curKey) return onDone();
     const next = resolveModelSelection(clients, { client: r.client.id, model: r.model.id, effort: value.effort });
     if (!next) return;
     modelPicks.recent(host, r.key);

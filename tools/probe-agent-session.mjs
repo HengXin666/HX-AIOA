@@ -3,8 +3,8 @@ import { AcpProc, ClientSide, RpcError, RPC_ERR } from "./probe-agent-acp.mjs";
 import { buildCard, promptText, Stats } from "./probe-agent-card.mjs";
 import { gitBranch } from "./probe-agent-hx.mjs";
 import { handoffDone, withHandoff } from "./probe-agent-handoff.mjs";
-import { queueNext } from "./probe-agent-queue.mjs";
-import { headlessAuthErr, startCancel, saveQueued, queueBusy, webAnswers } from "./probe-agent-runtime.mjs";
+import { notReady, queueNext, queuePush, readyDrain } from "./probe-agent-queue.mjs";
+import { headlessAuthErr, startCancel, queueBusy, holdUntilReady, webAnswers, errInfo } from "./probe-agent-runtime.mjs";
 import { ckptTurn } from "./probe-agent-ckpt.mjs";
 import {
   M, U, ST, JSONRPC, DIR_IN, DIR_OUT, CLIENT_INFO, INIT_TIMEOUT_MS, NEW_TIMEOUT_MS, EDIT_KINDS, OUTCOME_SELECTED,
@@ -14,7 +14,8 @@ import {
 
 const TITLE_MAX = 60;
 const PROTOCOL_VERSION = 1;
-const CLIENT_CAPS = { fs: { readTextFile: true, writeTextFile: true }, terminal: true };
+// 按实例开关如实声明: 关掉的能力不声明, ClientSide 也不接对应请求 (回 "客户端不支持")
+const clientCaps = (inst) => ({ fs: { readTextFile: inst?.fs !== false, writeTextFile: inst?.fs !== false }, terminal: inst?.terminal !== false });
 
 const NPX_BROKEN_RE = /Missing optional dependency @openai\/codex/;
 const TXT_NPX_BROKEN = "Codex 适配器的 npx 缓存不完整 (上次下载被打断): 删掉 ~/.npm/_npx 下含 @openai/codex 的目录后重试, 或在实例环境变量里设 CODEX_PATH 指向本机 codex";
@@ -43,7 +44,6 @@ export class Session {
     this.agentReqs = new Set();
     this.tools = new Map();
     this.turn = null;
-    this.queued = null;
     this.loading = false;
     // 客户端请求的探针 id 从日志 seq 往后编, 探针重启后也不会和日志里旧的撞
     this.pn = log.seq;
@@ -69,6 +69,8 @@ export class Session {
   }
 
   set(patch) {
+    // err 变了就重算结构化部分 (额度用完时的恢复时间)
+    if ("err" in patch) patch.errInfo = errInfo(patch.err);
     Object.assign(this.info, patch, { updated: Date.now() });
     this.core.info(this);
   }
@@ -76,14 +78,15 @@ export class Session {
   async start(inst, { resume = false, mode, model, config } = {}) {
     this.authWait = null;
     this.set({ state: ST.starting, err: undefined });
-    this.side = new ClientSide(this.info.cwd);
+    const caps = clientCaps(inst);
+    this.side = new ClientSide(this.info.cwd, { fs: caps.fs.readTextFile, terminal: caps.terminal });
     const proc = new AcpProc({ cmd: inst.cmd, args: inst.args, env: inst.env, cwd: this.info.cwd, onRecord: (d, m) => this.record(d, m) });
     this.proc = proc;
     proc.on("message", (m) => this.onAgent(m));
     proc.on("exit", ({ err }) => this.onExit(proc, err));
     gitBranch(this.info.cwd).then((b) => (this.branch = b));
     try {
-      this.init = await proc.request(M.init, { protocolVersion: PROTOCOL_VERSION, clientCapabilities: CLIENT_CAPS, clientInfo: CLIENT_INFO }, INIT_TIMEOUT_MS);
+      this.init = await proc.request(M.init, { protocolVersion: PROTOCOL_VERSION, clientCapabilities: caps, clientInfo: CLIENT_INFO }, INIT_TIMEOUT_MS);
     } catch (e) {
       throw this.fail(proc, e);
     }
@@ -105,13 +108,14 @@ export class Session {
         res = await this.reopen(proc, caps, base);
       }
       // steering: Agent 支持 ACP 扩展 _session/steering (运行中不打断地插话)
-      const cap = { agent: caps, agentInfo: init?.agentInfo, authMethods: init?.authMethods, protocolVersion: init?.protocolVersion, configOptions: res?.configOptions, steering: init?._meta?.steering?.supported === true };
+      const cap = { agent: caps, client: clientCaps(inst), agentInfo: init?.agentInfo, authMethods: init?.authMethods, protocolVersion: init?.protocolVersion, configOptions: res?.configOptions, steering: init?._meta?.steering?.supported === true };
       this.info.caps = cap;
       if (res?.modes) this.info.modes = res.modes;
       if (res?.models) this.info.models = res.models;
       if (!resume) this.core.opts?.remember(inst.id, res);
       await this.applyDefaults(mode ?? inst.mode, model ?? inst.model, config);
       this.set({ state: ST.idle });
+      readyDrain(this);
       return this.info;
     } catch (e) {
       const methods = Array.isArray(init.authMethods) ? init.authMethods : [];
@@ -226,7 +230,6 @@ export class Session {
     }
     this.fromClients.clear();
     this.turn = null;
-    saveQueued(this);
     if (this.info.state !== ST.closed) this.set({ state: ST.error, err, pending: 0, stopping: undefined });
   }
 
@@ -239,6 +242,8 @@ export class Session {
       this.agentReqs.delete(m.id);
       return this.proc?.write({ jsonrpc: JSONRPC, id: m.id, ...(m.error ? { error: m.error } : { result: m.result ?? null }) });
     }
+    // 还在启动 / 换 Agent: Agent 没 initialize, 不能直接转 (prompt 进探针队列, 就绪后按顺序发)
+    if (notReady(this)) return holdUntilReady(this, conn, m);
     if (!this.live()) {
       if (m.id !== undefined) conn.push({ t: "acp", sid: this.id, m: { jsonrpc: JSONRPC, id: m.id, error: { code: RPC_ERR.internal, message: "Agent 未运行, 先恢复会话" } } });
       return;
@@ -314,11 +319,7 @@ export class Session {
     const patch = { state: this.perms.size ? ST.waiting : ST.idle, stopping: undefined };
     if (error) Object.assign(patch, { state: ST.error, err: errText(error) });
     this.set(patch);
-    if (this.queued && this.live()) {
-      const text = this.queued;
-      this.queued = null;
-      this.prompt(text);
-    } else if (!error) queueNext(this);
+    if (!error) queueNext(this);
   }
 
   onAgent(m) {
@@ -413,7 +414,7 @@ export class Session {
     this.core.permReq(this, perm);
   }
 
-  // 先答先得: 已答过返回 false
+  // 先答先得: 已答过返回 false; 带说明 (text) 而没选项时按拒绝答
   answer(rid, option, text, by) {
     const perm = this.perms.get(rid);
     if (!perm) return false;
@@ -427,13 +428,16 @@ export class Session {
     }
     this.proc?.respond(perm.aid, { outcome });
     this.donePerm(perm, by, outcome.optionId ?? null);
+    // "拒绝并说明": 不打断这一轮 (Agent 收到拒绝会自己收尾), 说明排到探针队首, 这一轮结束后发出; 已经空闲就直接发
     if (text && this.live()) {
-      if (this.turn) {
-        this.queued = text;
-        this.proc.notify(M.cancel, { sessionId: this.info.acpSid });
-        this.cancelPerms();
-        this.startCancel();
-      } else this.prompt(text);
+      if (!this.turn) this.prompt(text);
+      else {
+        try {
+          queuePush(this, [{ type: "text", text }], true);
+        } catch (e) {
+          console.error(`会话 ${this.id} 说明排队失败: ${e.message}`);
+        }
+      }
     }
     return true;
   }

@@ -1,7 +1,7 @@
 import { EFFORT_LABEL } from "@hx/ui/agent";
 import { CKPT_NOTE, noteText } from "./ckpt";
 import { CAT_MODE, CAT_MODEL, CAT_THOUGHT, HANDOFF, isHandoffBlock, modeZh, STEER_METHOD } from "./constants";
-import { HX_INTERRUPTED, isProviderError, isReject, PERM_VERDICT, REASON_PROBE_RESTART, STOP_CANCELLED, STOP_ERROR, STOP_INTERRUPTED, TOOL_DONE, TOOL_FAILED, TOOL_INTERRUPTED, TOOL_OPEN, TXT_PERM_CANCELLED, TXT_PROBE_RESTART, TXT_TURN_INTERRUPTED, UNFINISHED_STOP } from "./timeline-const";
+import { HX_INTERRUPTED, isProviderError, isReject, PERM_VERDICT, REASON_PROBE_RESTART, REASON_RESUME_FAILED, STOP_CANCELLED, STOP_ERROR, STOP_INTERRUPTED, TOOL_DONE, TOOL_FAILED, TOOL_INTERRUPTED, TOOL_OPEN, TXT_PERM_CANCELLED, TXT_PROBE_RESTART, TXT_RESUME_FAILED, TXT_TURN_INTERRUPTED, UNFINISHED_STOP } from "./timeline-const";
 import type { ConfigOption, ConfigValue, ContentBlock, JsonRpc, LogItem, ModeState, ModelState, PlanEntry, SlashCommand, ToolContent, ToolLocation, Usage } from "./types";
 
 export { diffStat, lineDiff, mergeTools, parseUnified, segments, type DiffLine, type DiffStat, type FileDiff, type Segment, type ToolRow } from "./reduce-diff";
@@ -72,6 +72,9 @@ const PERMISSION = "session/request_permission";
 const HANDOFF_TITLE_RE = /HX-AIOA/;
 const SWITCHES = new Set(["session/set_config_option", "session/set_mode", "session/set_model"]);
 const SWITCH_WHAT: Record<string, string> = { [CAT_MODEL]: "模型", [CAT_THOUGHT]: "推理强度", [CAT_MODE]: "权限模式" };
+// 记录里的配置项在当前选项里找不到 (换过 Agent, 或窗口没带到当时的选项): 按 configId 猜类别, 仍显示中文 ("推理强度: 高" 而不是 "effort: high")
+const CAT_GUESS: [RegExp, string][] = [[/effort|reason|thought/i, CAT_THOUGHT], [/mode/i, CAT_MODE], [/model/i, CAT_MODEL]];
+const guessCat = (id: string): string => CAT_GUESS.find(([re]) => re.test(id))?.[1] ?? "";
 
 const isProbeReq = (m: JsonRpc): boolean => typeof m.id === "string" && m.id.startsWith("h");
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
@@ -133,7 +136,9 @@ export class Reducer {
       this.before = null;
       this.skipTitle = true;
       const p = obj(m.params);
-      if (this.view.turns.length) this.addItem({ t: "note", key: `h${it.seq}`, text: `已从 ${str(p.from)} 换到 ${str(p.to)}, 下一条消息会带上前面的对话` }, it.seq, at);
+      // 原会话恢复不了, 探针开了新会话 (from == to): 不是换 Agent
+      const text = str(p.reason) === REASON_RESUME_FAILED ? TXT_RESUME_FAILED : `已从 ${str(p.from)} 换到 ${str(p.to)}, 下一条消息会带上前面的对话`;
+      if (this.view.turns.length) this.addItem({ t: "note", key: `h${it.seq}`, text }, it.seq, at);
       return;
     }
     if (m.method === UPDATE) return this.update(obj(m.params?.update), at, it.seq);
@@ -193,10 +198,11 @@ export class Reducer {
     } else if (method === "session/set_config_option") {
       value = str(p.configId) && typeof p.value === "string" ? p.value : "";
       const o = this.view.config.find((c) => c.id === str(p.configId));
-      what = SWITCH_WHAT[o?.category ?? ""] ?? o?.name ?? str(p.configId);
+      const cat = o?.category ?? guessCat(str(p.configId));
+      what = SWITCH_WHAT[cat] ?? o?.name ?? str(p.configId);
       const v = o?.options.flatMap((x) => ("options" in x ? (x.options as ConfigValue[]) : [x as ConfigValue])).find((x) => x.value === value);
-      const effort = o?.category === CAT_THOUGHT ? (EFFORT_LABEL as Record<string, string>)[value.toLowerCase()] : undefined;
-      name = o?.category === CAT_MODE ? (modeZh(value, v?.name)?.name ?? v?.name ?? value) : (effort ?? v?.name ?? value);
+      const effort = cat === CAT_THOUGHT ? (EFFORT_LABEL as Record<string, string>)[value.toLowerCase()] : undefined;
+      name = cat === CAT_MODE ? (modeZh(value, v?.name)?.name ?? v?.name ?? value) : (effort ?? v?.name ?? value);
     }
     if (!value) return;
     this.addItem({ t: "note", key: `s${seq}`, text: `已切换${what}: ${name}` }, seq, at);

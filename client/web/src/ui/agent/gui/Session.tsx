@@ -16,6 +16,7 @@ import { useSubThread, withSubParts } from "../../../agentgui/subthread";
 import { QueuedList } from "./Queued";
 import { canSteer, steerInto, textOf, useQueue } from "../../../agentgui/queue";
 import { agentTreeOf, toMessages, withLive } from "../../../agentgui/toAgent";
+import { TXT_STOPPING } from "../../../agentgui/timeline-const";
 import { settle, turnError, turnRunning } from "../../../agentgui/turn";
 import type { Card, ContentBlock } from "../../../agentgui/types";
 import { BP_MID } from "../../../core/constants";
@@ -48,6 +49,14 @@ function doing(it: Item | undefined): string | undefined {
   return undefined;
 }
 
+// 累计费用按会话只增不减: 探针 stats 与 ACP usage_update 交替到达, 有的 Agent 偶尔回报较小的值 (或换 Agent 后重新计), 取看到过的最大值
+function useMaxCost(k: string, v: number | undefined): number | undefined {
+  const seen = useRef<{ k: string; v?: number }>({ k });
+  if (seen.current.k !== k) seen.current = { k };
+  if (v !== undefined && Number.isFinite(v) && !(v <= (seen.current.v ?? -1))) seen.current.v = v;
+  return seen.current.v;
+}
+
 type Props = { right: boolean; toggleRight: () => void; draft: React.MutableRefObject<((t: string) => void) | null> };
 
 // 会话页照 HX-UI conversation 示例: 顶栏 (位置 · 对话 / 轨迹 / 上下文), 会话, Codex 式输入区; 审批卡与登录卡贴在输入框上方
@@ -71,14 +80,17 @@ export function SessionView({ right, toggleRight, draft }: Props) {
   const findRoot = useRef<HTMLDivElement>(null);
 
   const info = c.sessions.find((x) => x.id === sid);
+  const ready = c.state === "ready";
   // 会话已报错 / 结束而这一轮的回包没到时, 按会话状态结束这一轮 (不再一直工作中)
-  const turns = useMemo(() => settle(s.view.turns, info), [s.view.turns, info?.state, info?.updated, info?.err]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 断线 (c.lost) 时停掉 "工作中" 计时并说明; 发了停止还在等收尾 (info.stopping) 时标 "正在停止"
+  const lost = c.lost && !ready;
+  const turns = useMemo(() => settle(s.view.turns, info, { lost }), [s.view.turns, info?.state, info?.updated, info?.err, info?.stopping, lost]); // eslint-disable-line react-hooks/exhaustive-deps
   const start = Math.max(0, turns.length - shown);
   const visible = useMemo(() => turns.slice(start), [turns, start]);
   const base = useMemo(() => toMessages(visible, info?.cwd), [visible, info?.cwd]);
   const agents = useMemo(() => agentTreeOf(visible), [visible]);
   const ctx = s.stats?.ctx ?? (s.view.usage?.size ? ([s.view.usage.used, s.view.usage.size] as const) : null);
-  const cost = s.stats?.cost ?? s.view.usage?.cost?.amount;
+  const cost = useMaxCost(`${host}/${sid}`, s.stats?.cost ?? s.view.usage?.cost?.amount);
   const tps = s.stats?.tps;
   const subRunning = !!openAgent && agents.nodes[openAgent]?.status !== "done" && agents.nodes[openAgent]?.status !== "error";
   const subParts = useSubThread(c.c, sid, openAgent, subRunning);
@@ -96,7 +108,6 @@ export function SessionView({ right, toggleRight, draft }: Props) {
   // 有轮次时以 ACP 的轮为准, 会话状态只在还没回放时, 或会话已报错 / 结束时兜底
   const running = turnRunning(last, info);
   const failed = running ? null : turnError(last, info);
-  const ready = c.state === "ready";
 
   // 会话已结束 (探针重启, 进程退出) 时先恢复再发, 不再让探针拒绝
   const push = (prompt: ContentBlock[]) => void sendPrompt(c.c, sid, info?.state, prompt, () => toast.info(TXT_RESUMING)).catch((e: Error) => toast.error(e.message));
@@ -211,7 +222,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
         messages={messages}
         running={running}
         startedAt={running ? last?.start : undefined}
-        activity={running ? doing(last?.items[last.items.length - 1]) : undefined}
+        activity={running ? (info?.stopping ? TXT_STOPPING : doing(last?.items[last.items.length - 1])) : undefined}
         rejecting={Boolean(perm)}
         disabled={ready ? undefined : blocked || "未连上主机, 连上后可以继续"}
         narrow={narrow}

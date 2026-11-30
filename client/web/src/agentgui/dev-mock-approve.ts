@@ -1,4 +1,4 @@
-import type { Card } from "./types";
+import type { Card, SessionInfo } from "./types";
 
 // 模拟探针的计划审批: 消息里带 "计划" 时, 这一轮的审批换成 Claude Code ExitPlanMode 那样的计划卡 (选项名原样英文, 界面负责译)
 const PLAN = `# 头像上传进度: 实施计划
@@ -33,4 +33,25 @@ export function planCard(base: Card): Card {
       { optionId: "plan", kind: "reject_once", name: "No, keep planning" },
     ],
   };
+}
+
+// 自测用: 记下模拟探针收到的 hx 调用次数与最后一次参数 (window.__agmock), playwright 里读
+type Seen = { calls: Record<string, number>; last: Record<string, unknown> };
+export function mockSeen(m: string, p: unknown): void {
+  const w = window as unknown as { __agmock?: Seen };
+  const s = (w.__agmock ??= { calls: {}, last: {} });
+  s.calls[m] = (s.calls[m] ?? 0) + 1;
+  s.last[m] = p;
+}
+
+type Opt = { id: string; category?: string; currentValue: string };
+/** session/switch: 换成目标 Agent 的模式与配置, 带上请求里的模型 / 模式 / 配置 */
+export function mockSwitch(s: SessionInfo, p: Record<string, unknown>, o: { agent: string; modes: { currentModeId: string; availableModes: unknown[] }; config: Opt[] }): void {
+  const config = (p.config ?? {}) as Record<string, string>;
+  const mode = typeof p.mode === "string" ? p.mode : undefined;
+  s.instance = String(p.instance);
+  s.agent = o.agent;
+  s.modes = { ...o.modes, currentModeId: mode ?? o.modes.currentModeId } as SessionInfo["modes"];
+  s.configOptions = o.config.map((c) => ({ ...c, currentValue: config[c.id] ?? (c.category === "model" && typeof p.model === "string" ? p.model : c.currentValue) }));
+  s.updated = Date.now();
 }

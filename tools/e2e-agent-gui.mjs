@@ -273,7 +273,7 @@ async function main() {
   check("set_mode 透传", (await A2.wait((f) => f.t === SESSION && f.info.modes?.currentModeId === "default", m2)).info.id === sid);
 
   check("settings 静默重推间隔", (await A2.hx(SETTINGS_SET, { watchPush: "quiet", quietRepushSec: 5 })).quietRepushSec === 5);
-  // 拒绝并说明: 拒绝后取消当前轮, 再把说明作为下一轮 prompt
+  // 拒绝并说明: 先拒绝, 不打断这一轮, 说明进探针队首, 这一轮结束后作为下一条 prompt 发出
   m2 = A2.mark();
   A2.send({ t: ACP_OUT, sid, m: { jsonrpc: RPC, id: 10, method: PROMPT, params: { prompt: [{ type: "text", text: "第三轮" }] } } });
   const req3 = await A2.wait((f) => f.t === PERM_REQ, m2);

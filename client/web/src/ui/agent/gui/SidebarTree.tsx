@@ -29,6 +29,7 @@ const isUnread = (host: string, r: Row, active: boolean) => !active && agPrefs.u
 
 function Meta({ row }: { row: Row }) {
   if (row.state === "waiting" || row.pending > 0) return <span className="text-warning">等你</span>;
+  if (row.switching) return <span className="text-info">正在换 Agent</span>;
   if (row.state === "running" || row.state === "starting") return <span className="text-info">运行中</span>;
   if (row.adds || row.dels) return <AddDel add={row.adds ?? 0} del={row.dels ?? 0} />;
   return <span>{ago(row.updated)}前</span>;

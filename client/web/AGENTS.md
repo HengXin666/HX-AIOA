@@ -24,6 +24,9 @@
 - 每轮快照 (对齐 t3code checkpoint): 探针在 `beginTurn` 同步拍快照 (`tools/probe-agent-ckpt.mjs`, 只在 git 仓库; 临时 index 复制真 index 后 `add -A`, 不动用户暂存区), 引用 `refs/hx-aioa/ckpt/<sid>/<seq>`, seq 是这一轮用户消息的日志序号 (= 时间线用户消息 id `t<seq>-u`)。回退走 hx `ckpt/revert`, 运行中拒绝, 成功后日志记 `_hx/ckpt_revert` (时间线一行, 常量在 `agentgui/ckpt.ts`)。用户消息列表在 `Timeline.tsx` 自己按 HX-UI MessageList 的逻辑渲染, 以便给用户消息加操作。
 - 改动页 (`ChangesPane.tsx`, 数据 `agentgui/changes.ts`, 自测 `changes.check.ts`) 照 t3code DiffPanel 分范围: 分支改动 / 未提交走 hx `git/changes` (整份补丁, 网页端切文件建树), 最新一轮 / 某一轮只用时间线里工具调用带的 diff, 不调 git。建 PR 的预填与已有 PR 状态走 hx `git/prinfo`; 旧探针没有这两个方法时报错不崩, 建 PR 照旧可用。
 - 设置分子页 (`ui/agent/gui/Settings.tsx` 导航, 各页在 `ui/agent/gui/settings/`, 路由 `#/agent/gui/settings/<子页>`)。只存本机的偏好进 `agentgui/prefs.ts` (发送键, 工具显示, 字号, 改键 `keys`); 快捷键一律经 `keybindings.ts` 的生效表 (`activeRules` / `keyFor` / `matchCommand` 默认参数), 不直接读 `DEFAULT_KEYBINDINGS`, 否则改键不生效。
+- 时间线每轮只留一处 "已处理 n 秒 · n 次调用" / "已停止": 以 HX-UI 轮次头 (TurnHeader) 为准, 分组标题里重复的用时和轮次头下面重复的提示由 `Timeline.tsx` 的 `ONE_TURN_TITLE` 藏掉 (HX-UI 加开关后改属性)。贴底跟随补在 `ui/agent/gui/follow.ts` (发新消息回到底部, 滚动区变矮也贴底), HX-UI Conversation 自带 followEnd 后删掉。
+- 还在跑的一轮由 `agentgui/turn.ts` 的 `settle` 按连接与会话状态收尾: 断线 (`conn.lost`) 停掉 "工作中" 计时并显示断线说明, 发了停止还没收尾 (`info.stopping`) 显示 "正在停止"; 文案与结束原因常量在 `agentgui/timeline-const.ts`, 自测 `turn.check.ts`。会话累计费用按会话取最大值, 只增不减。
+- `?agmock` 的时间线场景 (中断与恢复失败, 审批被拒, HTTP 400, refusal) 在 `agentgui/dev-mock-timeline.ts`, 每个场景一个会话 (`t-int` / `t-deny` / `t-400` / `t-refuse`)。
 - 真机联调用 `tools/dev-agent-real.mjs` (数据放临时目录, 不动正在跑的探针) 加 web dev `?agmock&agpair=<配对地址>`。测试只用主人指定的免费模型, 工作目录用 `/tmp` 下的一次性仓库, 不碰有用的工作区。
 
 ## 提交

@@ -47,7 +47,7 @@ function find(q, id) {
 }
 
 // 空闲且进程活着: 可以直接发
-const idle = (s) => s.live() && !s.turn && !s.queued && s.info.state === ST.idle;
+const idle = (s) => s.live() && !s.turn && s.info.state === ST.idle;
 
 export function queueAttach(ctx, conn, s) {
   bind(ctx);
@@ -69,6 +69,7 @@ export function queueHx(ctx, m, p) {
         return { items: q.items, sent: true };
       }
       queuePush(s, blocks);
+      if (notReady(s)) s.startQ = true;
       return { items: q.items };
     }
     case "queue/update":
@@ -95,14 +96,16 @@ export function queueHx(ctx, m, p) {
 }
 
 // 加到队尾并广播; 运行中又来的 session/prompt 也走这里 (提示词串行, 对齐 t3code promptSerializationSemaphore)
-export function queuePush(s, blocks) {
+// front: 插到队首 ("拒绝并说明" 的说明, 这一轮结束先发它)
+export function queuePush(s, blocks, front = false) {
   const q = state(s);
   checkBlocks(blocks);
   if (q.items.length >= QUEUE_MAX) throw new Error(`排队最多 ${QUEUE_MAX} 条`);
   // 整个队列随帧下发, 总量不超过一帧能带的
   if (JSON.stringify(q.items).length + JSON.stringify(blocks).length > QUEUE_TOTAL_MAX) throw new Error("排队的内容太多 (图片太大), 先发出或删掉几条");
   const it = { id: `q${randomBytes(5).toString("hex")}`, blocks, at: Date.now() };
-  q.items.push(it);
+  if (front) q.items.unshift(it);
+  else q.items.push(it);
   changed(s);
   return it;
 }
@@ -116,6 +119,16 @@ export function queueNext(s) {
   changed(s);
   s.send(it.blocks);
   return true;
+}
+
+// 会话正在启动 / 换 Agent (Agent 还没 initialize, 或还没拿到 ACP 会话 id): 消息不能直接转给它
+export const notReady = (s) => Boolean(s.info.switching) || (s.live() && (s.info.state === ST.starting || !s.info.acpSid));
+
+// 启动 / 换 Agent 期间排进来的消息 (s.startQ): 就绪后从队首按顺序发出; 正常排队的仍等这一轮结束
+export function readyDrain(s) {
+  if (!s.startQ || notReady(s) || s.turn) return false;
+  s.startQ = false;
+  return queueNext(s);
 }
 
 export function queueDrop(s) {

@@ -57,7 +57,7 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
   const { host: bindHost, port: wantPort } = parseListen(listen);
 
   for (const info of store.sessions) {
-    if (info.state !== ST.closed) Object.assign(info, { state: ST.closed, pending: 0 });
+    if (info.state !== ST.closed || info.switching) Object.assign(info, { state: ST.closed, pending: 0, switching: undefined });
     const s = new Session(core(), info, store.log(info.id));
     sessions.set(info.id, s);
     // 上次探针退出时还在跑的那一轮: 记成已中断

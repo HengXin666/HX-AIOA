@@ -216,15 +216,17 @@ export function insideCwd(cwd, p) {
 
 // Agent 发给客户端的 fs/* 与 terminal/* 请求, 由探针直接实现
 export class ClientSide {
-  constructor(cwd) {
+  // on: 实例开着的能力 (没开的不接, 会话层回 "客户端不支持")
+  constructor(cwd, on = { fs: true, terminal: true }) {
     this.cwd = cwd;
+    this.on = on;
     this.terms = new Map();
     this.done = new Map();
     this.n = 0;
   }
 
   handles(method) {
-    return method.startsWith("fs/") || method.startsWith("terminal/");
+    return (this.on.fs && method.startsWith("fs/")) || (this.on.terminal && method.startsWith("terminal/"));
   }
 
   async call(method, p) {
