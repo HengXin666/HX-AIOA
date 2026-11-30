@@ -50,7 +50,7 @@ export type ViewField = {
   max?: number;
   hint?: string;
 };
-/** 列表的一行: 标题, 副标题, 右侧的值与变化, 标签, 时刻, 走势, 链接, 开关, 操作; detail 是点开后的内容。 */
+/** 列表的一行: 标题, 副标题, 右侧的值与变化, 标签, 时刻, 走势, 链接, 开关, 操作; detail 是点开后的内容, 走势 (spark) 也只在点开后画大图。 */
 export type ViewRow = {
   id: string;
   title: string;
