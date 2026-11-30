@@ -5,7 +5,7 @@ import { Card } from "@hx/ui/ui/card";
 import { Chip, ChipGroup } from "@hx/ui/ui/chip-group";
 import { Input } from "@hx/ui/ui/input";
 import { Search } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type MouseEvent } from "react";
 import type { PluginItem } from "../../../core/plugins";
 import { ADMIN_STATES, EMPTY_FILTER, FEATS, STATES, categoryCounts, facetsOf, filterPlugins, type Feat, type MarketFilter, type MarketState } from "./filter";
 import { FitBadge, PluginIcon, facetBits, stateOf } from "./parts";
@@ -13,7 +13,9 @@ import { FitBadge, PluginIcon, facetBits, stateOf } from "./parts";
 const MAX_CARD_TAGS = 3;
 
 // 市场首页 (#203, 对照安卓 PluginsPage): 搜索框 + 分类 chip + 平台 / 特性 / 状态 chip, 下面是卡片网格; 开发中的插件排最前
-export function MarketGrid({ items, admin, owner, onOpen }: { items: PluginItem[]; admin: boolean; owner: boolean; onOpen: (id: string) => void }) {
+type OnMenu = (p: PluginItem) => (e: MouseEvent) => void;
+
+export function MarketGrid({ items, admin, owner, onOpen, onMenu }: { items: PluginItem[]; admin: boolean; owner: boolean; onOpen: (id: string) => void; onMenu?: OnMenu }) {
   const [f, setF] = useState<MarketFilter>(EMPTY_FILTER);
   const set = (patch: Partial<MarketFilter>) => setF((x) => ({ ...x, ...patch }));
   const shown = useMemo(() => filterPlugins(items, f), [items, f]);
@@ -65,31 +67,31 @@ export function MarketGrid({ items, admin, owner, onOpen }: { items: PluginItem[
           </Button>
         </Card>
       )}
-      {devs.length > 0 && <Grid title="开发中" list={devs} onOpen={onOpen} />}
-      {rest.length > 0 && <Grid title={devs.length ? "市场" : undefined} list={rest} onOpen={onOpen} />}
+      {devs.length > 0 && <Grid title="开发中" list={devs} onOpen={onOpen} onMenu={onMenu} />}
+      {rest.length > 0 && <Grid title={devs.length ? "市场" : undefined} list={rest} onOpen={onOpen} onMenu={onMenu} />}
     </section>
   );
 }
 
-function Grid({ title, list, onOpen }: { title?: string; list: PluginItem[]; onOpen: (id: string) => void }) {
+function Grid({ title, list, onOpen, onMenu }: { title?: string; list: PluginItem[]; onOpen: (id: string) => void; onMenu?: OnMenu }) {
   return (
     <div className="flex flex-col gap-2">
       {title && <h3 className="px-1 text-xs font-medium text-muted-foreground">{title}</h3>}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {list.map((p, i) => (
-          <PluginCard key={p.id} p={p} i={i} onOpen={() => onOpen(p.id)} />
+          <PluginCard key={p.id} p={p} i={i} onOpen={() => onOpen(p.id)} onMenu={onMenu?.(p)} />
         ))}
       </div>
     </div>
   );
 }
 
-function PluginCard({ p, i, onOpen }: { p: PluginItem; i: number; onOpen: () => void }) {
+function PluginCard({ p, i, onOpen, onMenu }: { p: PluginItem; i: number; onOpen: () => void; onMenu?: (e: MouseEvent) => void }) {
   const s = stateOf(p);
   const source = p.sourceName ?? p.allowed?.source;
   const tags = [...(p.category ?? []), ...(p.tags ?? []).map((t) => `#${t}`)].slice(0, MAX_CARD_TAGS + (p.category?.length ?? 0));
   return (
-    <button type="button" onClick={onOpen} className="flex h-full flex-col gap-2.5 rounded-xl border border-border bg-card p-3.5 text-left transition-colors hover:border-ring/60 hover:bg-muted/40">
+    <button type="button" onClick={onOpen} onContextMenu={onMenu} className="flex h-full flex-col gap-2.5 rounded-xl border border-border bg-card p-3.5 text-left transition-colors hover:border-ring/60 hover:bg-muted/40">
       <span className="flex items-start gap-3">
         <PluginIcon name={p.icon || "puzzle"} url={p.iconUrl} i={i} size="md" />
         <span className="min-w-0 flex-1">

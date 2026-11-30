@@ -8,6 +8,9 @@ import {
   PATH_PLUGIN_CHOICE,
   PATH_PLUGIN_DEV,
   PATH_PLUGIN_DEV_MODE,
+  PATH_PLUGIN_DEFAULT_ON,
+  PATH_PLUGIN_SOURCES,
+  PATH_PLUGIN_TRUST_LIST,
   PATH_PLUGIN_ENABLED,
   PATH_PLUGIN_TRUST,
   PATH_PLUGIN_TRUST_SOURCE,
@@ -16,11 +19,14 @@ import {
   PATH_PLUGINS,
   QUERY_CLIENT,
   QUERY_CLIENT_BUILD,
+  type MarketSourceList,
   type PluginAllowView,
+  type PluginDefaultOnSet,
   type PluginDetail,
   type PluginInstalled,
   type PluginList,
   type PluginTrustSet,
+  type PluginTrustView,
   type SourceTrustSet,
 } from "@hx-aioa/protocol";
 import { useEffect, useState } from "react";
@@ -104,6 +110,18 @@ export const allow = (id: string, digest?: string) =>
 export const revoke = (id: string) => send(fill(PATH_PLUGIN_ALLOW, id), DELETE);
 export const setEnabled = (id: string, on: boolean) =>
   send(fill(PATH_PLUGIN_ENABLED, id), on ? PUT : DELETE, on ? {} : undefined);
+/** 停用并清掉本账号在这个插件下的全部数据 (?purge=1) */
+export const disablePurge = (id: string) =>
+  send(`${fill(PATH_PLUGIN_ENABLED, id)}?purge=1`, DELETE);
+/** 新账号/成员默认启用 (只有主人): 打开时服务端立即给还没表过态的成员启用 */
+export const setDefaultOn = (id: string, on: boolean) =>
+  api<PluginDefaultOnSet>(fill(PATH_PLUGIN_DEFAULT_ON, id), {
+    method: on ? PUT : DELETE,
+  });
+/** 始终信任列表 (只有主人) */
+export const trustList = () => api<PluginTrustView>(PATH_PLUGIN_TRUST_LIST);
+/** 市场源 (只有管理员) */
+export const sources = () => api<MarketSourceList>(PATH_PLUGIN_SOURCES);
 export const install = (id: string) =>
   api<PluginInstalled>(fill(PATH_PLUGIN_INSTALL, id), {
     method: POST,

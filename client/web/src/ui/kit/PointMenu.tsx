@@ -1,5 +1,6 @@
 import {
   ContextMenu,
+  ContextMenuCheckboxItem,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuLabel,
@@ -27,10 +28,14 @@ export type MenuItem =
       onSelect: () => void;
       danger?: boolean;
       hidden?: boolean;
+      // 给了就画成勾选项, 勾表示开着
+      checked?: boolean;
+      disabled?: boolean;
     }
   | "sep"
   | { title: string };
 export type Point = { x: number; y: number };
+const isSep = (it: MenuItem): it is "sep" => it === "sep";
 
 /** 受控在指针处打开的 ContextMenu: at 变成一个点就在那里打开, 关上时回调 onClose */
 export function PointContext({
@@ -79,13 +84,18 @@ export function PointContext({
 
 /** 把菜单项渲染成 ContextMenu 的条目 */
 export function MenuItems({ items }: { items: MenuItem[] }) {
-  const shown = items.filter(
+  const kept = items.filter(
     (i) => typeof i === "string" || !("label" in i) || !i.hidden,
+  );
+  // 藏掉条目后分隔线可能落在头尾或连着两条, 只留夹在内容中间的
+  const shown = kept.filter(
+    (it, i) =>
+      !isSep(it) || (i > 0 && i < kept.length - 1 && !isSep(kept[i + 1]!)),
   );
   return (
     <>
       {shown.map((it, i) => {
-        if (it === "sep") return <ContextMenuSeparator key={i} />;
+        if (isSep(it)) return <ContextMenuSeparator key={i} />;
         if ("title" in it)
           return (
             <ContextMenuLabel
@@ -96,10 +106,22 @@ export function MenuItems({ items }: { items: MenuItem[] }) {
             </ContextMenuLabel>
           );
         const Icon = it.icon;
+        if (it.checked !== undefined)
+          return (
+            <ContextMenuCheckboxItem
+              key={i}
+              checked={it.checked}
+              disabled={it.disabled}
+              onSelect={it.onSelect}
+            >
+              {it.label}
+            </ContextMenuCheckboxItem>
+          );
         return (
           <ContextMenuItem
             key={i}
             variant={it.danger ? "destructive" : "default"}
+            disabled={it.disabled}
             onSelect={it.onSelect}
           >
             {Icon && <Icon />}

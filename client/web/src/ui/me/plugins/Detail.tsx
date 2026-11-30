@@ -22,6 +22,7 @@ import { errText, Group } from "../parts";
 import { GhAuth } from "./GhAuth";
 import { PluginSettings } from "./Settings";
 import { Trust } from "./Trust";
+import { DefaultOn } from "./DefaultOn";
 import { Act, Note, Task } from "./detail-parts";
 import { Facets, Gallery, ShowHead } from "./Showcase";
 
@@ -192,6 +193,7 @@ export function Detail({
         )
       )}
       {d.trustable && <Trust d={d} onChanged={() => (onChanged(), bump())} />}
+      {d.trustable && <DefaultOn d={d} onChanged={() => (onChanged(), bump())} />}
       {d.foreign ? (
         <Note>这是别人的开发插件, 只能撤掉, 不能启用或安装。</Note>
       ) : !installed && !allowed ? (

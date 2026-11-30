@@ -8,6 +8,7 @@ import * as plugins from "../../core/plugins";
 import { Detail } from "./plugins/Detail";
 import { Sources } from "./plugins/Sources";
 import { MarketGrid } from "./plugins/Market";
+import { usePluginMenu } from "./plugins/PluginMenu";
 import { errText, Group } from "./parts";
 
 // 插件市场 (#167, #203, 对照安卓 settings/PluginsPage): 搜索 + 分类与分面筛选 + 卡片网格, 点开进详情
@@ -32,6 +33,8 @@ export default function Plugins() {
       (e) => setError(errText(e)),
     );
   }, [rev]);
+  // 卡片右键菜单 (放行, 启用, 信任等), 不用进详情页
+  const menu = usePluginMenu({ admin: Boolean(market?.admin), owner: market?.owner === true, onOpen: setOpen, onChanged: bump });
   if (sources) return <Sources onBack={() => (setSources(false), bump())} />;
   if (open) return <Detail id={open} onBack={() => setOpen(null)} onChanged={bump} />;
 
@@ -44,7 +47,8 @@ export default function Plugins() {
       {error && <p className="px-1 text-sm text-destructive">{error}</p>}
       {!market && !error && <Skeleton className="h-40 w-full rounded-xl" />}
       {market && !items.length && !error && <p className="px-1 text-sm text-muted-foreground">市场里还没有插件。</p>}
-      {market && items.length > 0 && <MarketGrid items={items} admin={Boolean(market.admin)} owner={market.owner !== false} onOpen={setOpen} />}
+      {market && items.length > 0 && <MarketGrid items={items} admin={Boolean(market.admin)} owner={market.owner !== false} onOpen={setOpen} onMenu={menu.open} />}
+      {menu.node}
       {market?.admin && (
         <Group title="市场源">
           <p className="text-xs text-muted-foreground">加别的 GitHub 仓库作为市场。第三方插件同样要逐个放行, 不能用官方命名空间, 不能带服务端代码。私有源可以整源信任。</p>
