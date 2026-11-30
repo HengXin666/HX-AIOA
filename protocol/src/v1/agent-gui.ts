@@ -157,7 +157,9 @@ export type AgPermsFrame = { t: "perms"; sid: string; cards: AgCard[] };
 export type AgPermReq = { t: "perm_req"; sid: string; rid: string; card: AgCard };
 export type AgPermDone = { t: "perm_done"; sid: string; rid: string; by: "desktop" | "hub" | "agent"; option?: string };
 export type AgSessionFrame = { t: "session"; info: AgSessionInfo };
-export type AgStats = { t: "stats"; sid: string; ctx?: [number, number]; tps?: number; est?: boolean; hit?: number; cost?: number; in?: number; out?: number; cr?: number; cw?: number; ms?: number };
+// tot: 整段会话的累计 token (探针按每轮回包累加, 换 Agent / 重启后接着加), in 不含缓存读写
+export type AgStats = { t: "stats"; sid: string; ctx?: [number, number]; tps?: number; est?: boolean; hit?: number; cost?: number; in?: number; out?: number; cr?: number; cw?: number; ms?: number; tot?: AgTokenTotals };
+export type AgTokenTotals = { in: number; out: number; cr: number; cw: number };
 export type AgHxRes = { t: "hx_res"; id: number; ok: true; r: unknown } | { t: "hx_res"; id: number; ok: false; err: string };
 // 工作台终端: term/open 拿 tid, 输出经下行 term 帧 (base64), 结束发 term_exit
 export type AgTermFrame = { t: "term"; tid: string; d: string };

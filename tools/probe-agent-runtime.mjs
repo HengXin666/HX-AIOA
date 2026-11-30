@@ -143,14 +143,43 @@ export function errInfo(err) {
   return resetAt ? { kind: USAGE_LIMIT, resetAt } : { kind: USAGE_LIMIT };
 }
 
-// 用量 (上下文 + 累计费用) 存进 info.usage (只存不广播, 见 publicInfo): 探针重启, 恢复, 换 Agent 都是新进程, 新进程的费用从 0 计,
-// 以进程起来时的累计为底数接着加, 底栏不清零。claude-acp 每次开始思考发一次 used:0, 已有读数时不当真
+// 用量存进 info.usage (只存不广播, 见 publicInfo): 上下文 ctx, 累计费用 cost, 累计 token tot { in, out, cr, cw }, 上下文窗口 win [模型, 窗口]。
+// 探针重启, 恢复, 换 Agent 都是新进程, 新进程的费用从 0 计, 以进程起来时的累计为底数接着加, 底栏不清零;
+// token 按每轮回包的 usage 累加 (网页只加载最近几轮, 累计以这里为准)。claude-acp 每次开始思考发一次 used:0, 已有读数时不当真
 const COST_DIGITS = 1e6;
+const TOT_KEYS = { in: "inputTokens", out: "outputTokens", cr: "cachedReadTokens", cw: "cachedWriteTokens" };
+const count = (v) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
 export function seedUsage(s) {
   const u = s.info.usage;
   if (Array.isArray(u?.ctx) && u.ctx.length === 2) s.stats.ctx = u.ctx;
   if (typeof u?.cost === "number") s.stats.cost = u.cost;
+  if (u?.tot && typeof u.tot === "object") s.stats.tot = Object.fromEntries(Object.keys(TOT_KEYS).map((k) => [k, count(u.tot[k])]));
   usageNewProc(s);
+}
+
+function saveUsage(s) {
+  const st = s.stats;
+  const win = s.info.usage?.win;
+  s.info.usage = { ...(st.ctx ? { ctx: st.ctx } : {}), ...(st.cost !== undefined ? { cost: st.cost } : {}), ...(st.tot ? { tot: st.tot } : {}), ...(win ? { win } : {}) };
+}
+
+// 轮末: 这一轮回包带的 token 数加进累计 (停止时 Agent 回 usage:null, 不加); 原样返回 usage
+export function addTurnUsage(s, usage) {
+  if (!usage || typeof usage.outputTokens !== "number") return usage;
+  const t = s.stats.tot ?? { in: 0, out: 0, cr: 0, cw: 0 };
+  for (const [k, f] of Object.entries(TOT_KEYS)) t[k] += count(usage[f]);
+  s.stats.tot = t;
+  saveUsage(s);
+  return usage;
+}
+
+// 上下文窗口跟着持久化: 同一模型下不缩小 (Claude [1m] 会话重启恢复后 claude-acp 回报 140K, 实际仍是 1M); 换了模型 (或换了 Agent) 照新报的
+function windowOf(s, size) {
+  const model = s.info.model ?? "";
+  const win = s.info.usage?.win;
+  const keep = Array.isArray(win) && win[0] === model && win[1] > size ? win[1] : size;
+  s.info.usage = { ...s.info.usage, win: [model, keep] };
+  return keep;
 }
 
 export function usageNewProc(s) {
@@ -161,9 +190,9 @@ export function trackUsage(s, u) {
   const st = s.stats;
   const used = Number(u.used);
   const size = Number(u.size);
-  if (Number.isFinite(used) && size > 0 && !(used === 0 && st.ctx?.[0] > 0)) st.ctx = [used, size];
+  if (Number.isFinite(used) && size > 0 && !(used === 0 && st.ctx?.[0] > 0)) st.ctx = [used, windowOf(s, size)];
   if (typeof u.cost?.amount === "number") st.cost = Math.round(((s.costBase ?? 0) + u.cost.amount) * COST_DIGITS) / COST_DIGITS;
-  s.info.usage = { ...(st.ctx ? { ctx: st.ctx } : {}), ...(st.cost !== undefined ? { cost: st.cost } : {}) };
+  saveUsage(s);
 }
 
 // 客户端设的配置 / 模式和当前一样: 不转给 Agent, 不记日志 (时间线不出 "已切换"), 直接回当前值 (t3code setConfigOption 同样跳过已是当前值的写)

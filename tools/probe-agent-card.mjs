@@ -191,6 +191,8 @@ export class Stats {
     const f = { t: "stats", sid, tps: this.tps, est: this.est };
     if (this.ctx) f.ctx = this.ctx;
     if (this.cost !== undefined) f.cost = this.cost;
+    // 整段会话的累计 token (探针按每轮回包累加, 跨进程持久), 网页底栏 "累计" 以它为准
+    if (this.tot) f.tot = this.tot;
     if (this.last.hit !== undefined) f.hit = this.last.hit;
     for (const k of ["in", "out", "cr", "cw", "ms"]) if (this.last[k] !== undefined) f[k] = this.last[k];
     return f;

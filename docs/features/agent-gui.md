@@ -78,3 +78,21 @@ curl -fsSL -A hx-aioa-agent/1 https://你的域名/install.sh | sh -s -- --serve
 ## 7. 和 t3code 的区别
 
 t3code 要在本机另起一个本地服务 (它的 server), 再用浏览器或桌面端连。这里不用: 探针就是本地后端, 和资源监控, 终端是同一个进程, 同一套安装与 key; Hub 只负责配对与转发审批, 工作模式浏览器直连探针。
+
+## 8. 跨平台 CI (录制回放)
+
+探针的 Agent 功能在 Linux, Windows, macOS 上各跑一遍端到端, 不连模型: `.github/workflows/agent-xplat.yml` (Node 22)。
+
+- 触发: 只有 Agent 相关的改动 (`tools/probe*`, `tools/e2e-agent-*`, `tools/fixtures/**`, `server/public/install.*`, `client/web/src/agentgui/**`, `protocol/src/v1/agent-gui.ts`, 这个 workflow 本身) 的 push / PR 才跑, 其它改动不跑。手动: `gh workflow run agent-xplat.yml --ref <分支>`, 看结果 `gh run list --workflow agent-xplat.yml`, `gh run view <id> --log-failed`。
+- 每个平台跑: `node tools/e2e-agent-platform.mjs` (平台层单测), `node tools/e2e-agent-xplat.mjs` (回放端到端); macOS 再跑 `sh tools/e2e-agent-install.sh`, Windows 再跑 `tools/e2e-agent-install.ps1` (Windows PowerShell 5.1)。安装测试装到临时目录, 文件从仓库拷 (不连服务端), launchd / systemd / 计划任务只用桩记下调用, 不真注册; 检查文件清单整套能 import, env 权限, plist / 计划任务参数, 补开 Agent 沿用配置, 卸载。`e2e-agent-install.sh` 在 Linux 本地也能跑。
+- 回放端到端: 先用 npm 把 `tools/fixtures/replay-acp` 装进临时目录 (Windows 上得到 `replay-acp-agent.cmd`, 和 npx / claude 的包装一样), 实例命令就写 `replay-acp-agent`, 探针按 PATH (+ PATHEXT) 找到它, 经平台层起进程。每份录制跑录制的两轮 (工具调用 + 审批; 长命令中途停止), 核对时间线事件种类, 审批次数, stopReason, 会话状态; 再跑一轮合成检查 (读写会话目录外被拒, Windows 下大写路径仍算目录内, 终端带 args / 整条命令走系统 shell, terminal/kill 连孙进程一起杀); 最后关闭会话, 回放 Agent 和它起的孙进程都要没了 (Windows 是 taskkill /T 连 cmd.exe 包装一起)。只跑一份: `node tools/e2e-agent-xplat.mjs claude`。
+- 录制 (在装了 Claude Code / Codex 的 Linux 上, 只用免费模型):
+
+  ```bash
+  node tools/fixtures/record-acp.mjs run claude --model 'numes-ai/deepseek/deepseek-v4.1-flash:free[1m]' --mode default
+  node tools/fixtures/record-acp.mjs run codex --model numes-ai/deepseek/deepseek-v4.1-flash:free --mode read-only
+  ```
+
+  实例取本机探针 `instances.json` 里同 id 的那个, `tee` 子命令夹在探针和真 Agent 中间逐行记双向 JSON-RPC; 会话目录是 /tmp 下新建的一次性 git 仓库; `--mode` 要选会要求审批的模式, 否则录不到审批。输出 `tools/fixtures/acp-recordings/<id>.jsonl`: 首行 `_meta` (Agent, 模型, 模式, 两轮 prompt), 之后每行 `{d: c2a | a2c, t: 毫秒, m: JSON-RPC 消息}`。已脱敏: 密钥类字段, Bearer / sk- 等令牌, 邮箱遮掉; 会话目录, 仓库目录, 家目录, 主机名, 用户名换成 `{{CWD}}` `{{REPO}}` `{{HOME}}` `{{HOST}}` `{{USER}}`。提交前再人工扫一遍。
+- 回放规则 (`replay-acp/replay-acp-agent.mjs`): Agent 发的消息按顺序发出, 客户端的消息等探针真发来再往下 (请求按方法名对上, 回包 id 换成这次的); Agent 发的请求等探针回包, 回包里的 `*Id` (如 terminalId) 和录制不同时后面照换; 停止 (session/cancel) 等探针真发来才放出 cancelled 回包; `{{CWD}}` 换成这次的会话目录, 路径分隔符按平台换。两条消息之间最多等 `REPLAY_GAP_MS` (缺省 15 毫秒)。
+- Agent 适配器升级后行为变了 (新的更新种类, 审批时机, 参数) 就重录, 别手改录制。没做假网关: ACP 层的回放已经覆盖探针要测的部分 (起进程, 审批, 停止, 杀进程树, 路径), 不需要再假一个模型接口。

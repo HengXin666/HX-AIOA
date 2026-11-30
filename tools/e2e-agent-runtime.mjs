@@ -321,6 +321,8 @@ async function switchSlow(A, agent, home, cwd) {
   A.send({ t: PERM, sid, rid: r0.rid, option: ALLOW });
   await A.reply(20, b0);
   await A.info(sid, (i) => i.state === IDLE, b0);
+  const s0 = await A.wait((f) => f.t === "stats" && f.sid === sid && f.tot?.out > 0, b0);
+  check("累计 token 按轮回包累加 (stats.tot)", s0.tot.out === 120 && s0.tot.in === 200 && s0.tot.cr === 1000 && s0.tot.cw === 180, JSON.stringify(s0.tot));
   const a0 = A.mark();
   const sw = A.hx("session/switch", { sid, instance: INST_SLOW, modeShow: { id: "plan", name: "计划" } });
   const during = await A.info(sid, (i) => Boolean(i.switching), a0);
@@ -352,7 +354,21 @@ async function switchSlow(A, agent, home, cwd) {
   check("第一条带上交接记录", ps[0]?.[0].m.params.prompt.some((b) => b._meta?.hxHandoff) === true);
   check("没有 prompt 报错 (-32600 没 initialize)", !log.some((e) => e.dir === DIR_IN && e.m.error), JSON.stringify(log.find((e) => e.dir === DIR_IN && e.m.error)?.m));
   check("队列发完", agent._ctx.sessions.get(sid).q.items.length === 0);
+  const s2 = await A.wait((f) => f.t === "stats" && f.sid === sid && f.tot?.out === 360, a2).catch(() => null);
+  check("换 Agent 后累计 token 接着加 (3 轮)", s2?.tot.cr === 3000, JSON.stringify(s2?.tot));
+  const ti = agent._ctx.sessions.get(sid).info;
+  check("换 Agent 交接不改标题 (新 Agent 起的 \"… 会话交接\" 不用)", ti.title === "交接前" && log.some((e) => e.m.params?.update?.title === "继续之前的会话交接"), ti.title);
   await A.hx("session/delete", { sid });
+}
+
+// 跑完一轮 (允许审批), 返回这一轮后的上下文 [已用, 窗口]
+async function turnCtx(A, agent, sid, id) {
+  const a = A.mark();
+  A.prompt(sid, id, "看窗口");
+  const r = await A.wait((f) => f.t === PERM_REQ && f.sid === sid, a);
+  A.send({ t: PERM, sid, rid: r.rid, option: ALLOW });
+  await A.reply(id, a);
+  return agent._ctx.sessions.get(sid).stats.ctx;
 }
 
 // P0-4: 探针在一轮中途退出, 重启后日志补 _hx/interrupted 与 cancelled 回包, 只补一次
@@ -362,12 +378,17 @@ async function restart(home, dev, sid) {
   await A.wait((f) => f.t === "window" && f.sid === sid);
   const rs = await A.hx("session/resume", { sid });
   check("恢复后清掉上次的 errInfo", rs.errInfo === undefined && !rs.err, JSON.stringify(rs.errInfo));
+  // 先跑一轮记下当前模型的窗口 (200K); 重启后的 Agent 进程把窗口报小 (模拟 claude-acp 恢复后对 [1m] 报 140K)
+  const win0 = (await turnCtx(A, agent, sid, 30))?.[1];
+  await A.hx("instances/save", { id: INST, name: "假 Agent", kind: "custom", cmd: process.execPath, args: [MOCK], env: { MOCK_ACP_CTX_SIZE: "140000" } });
   const a0 = A.mark();
   A.prompt(sid, 8, "不理停止 重启前");
   await A.wait((f) => f.t === PERM_REQ, a0);
   const pid = (await A.wait((f) => f.t === ACP && f.m.method === PROMPT && f.m.id === 8, a0)).pid;
   await A.close();
+  const timersBefore = agent._index.pending();
   agent.close();
+  check("退出时清掉还没触发的延迟保存 / 索引上报定时器", timersBefore > 0 && agent._index.pending() === 0, `${timersBefore} -> ${agent._index.pending()}`);
   await sleep(200);
 
   ({ agent, url } = await boot(home));
@@ -384,6 +405,21 @@ async function restart(home, dev, sid) {
   check("用量只存不广播 (info 里没有 usage)", st && !("usage" in st));
   const sf = await A.wait((f) => f.t === "stats" && f.sid === sid);
   check("重启后底栏不清零: 上下文接上, 费用跨进程累计 (两个进程各 0.045)", sf.ctx?.[0] === 53000 && sf.cost >= 0.089, JSON.stringify(sf));
+  // 累计 token = 日志里每个 prompt 第一份回包的 usage 之和 (迟到的重复回包, 停止超时后才到的不算)
+  const asked = new Set();
+  let want = 0;
+  for (const { dir, m } of logOf(home, sid)) {
+    if (m.method === PROMPT) asked.add(m.id);
+    else if (dir === DIR_IN && m.method === undefined && asked.delete(m.id)) want += m.result?.usage?.outputTokens ?? 0;
+  }
+  check("重启后累计 token 接上 (跨进程, 等于日志里各轮之和)", want > 0 && sf.tot?.out === want, `${JSON.stringify(sf.tot)} 应为 out=${want}`);
+  check("重启后上下文窗口从持久化恢复 (200K)", win0 === 200000 && sf.ctx?.[1] === win0, JSON.stringify(sf.ctx));
+  await A.hx("session/resume", { sid });
+  check("恢复后 Agent 报 140K, 同一模型下窗口仍是 200K", (await turnCtx(A, agent, sid, 31))?.[1] === 200000);
+  const other = agent._ctx.sessions.get(sid).info.model === "mock-2" ? "mock-1" : "mock-2";
+  A.send({ t: ACP_OUT, sid, m: { jsonrpc: RPC, id: 32, method: SET_CONFIG, params: { configId: "model", value: other } } });
+  await A.reply(32, 0);
+  check("换了模型按新报的窗口 (140K)", (await turnCtx(A, agent, sid, 33))?.[1] === 140000);
   const out = await A.hx("tool/output", { sid, toolCallId: CODEX_CALL });
   check("重启后 codex 命令的全量输出从日志重拼", out.content?.[0]?.output === CODEX_OUT, JSON.stringify(out.content));
   await A.close();

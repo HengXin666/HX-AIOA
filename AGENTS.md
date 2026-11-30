@@ -55,6 +55,7 @@ npm install
 npm run typecheck          # protocol + server + web
 npm run build -w client/web
 npm run e2e:agent          # Agent GUI 探针 e2e (假 ACP Agent, 不需要服务端): 主流程, 排队, 运行时语义 (串行, 停止超时, 重启补中断)
+node tools/e2e-agent-xplat.mjs  # 跨平台 Agent e2e: 回放录制的真 Agent 流量 (经 npm bin / Windows .cmd 包装起); CI agent-xplat.yml 跑三平台, 只在 Agent 相关改动时触发, 录制 / 回放 / 手动触发见 docs/features/agent-gui.md 第 8 节
 ```
 
 安卓端: 用 Android Studio 打开 `client/android/` 构建; CI 见 `.github/workflows/android.yml`, `docs/deploy/android/signing.md`, 更新与代理见 `docs/deploy/android/update-proxy.md`。加页面或页面间跳转时按 `docs/client/android/navigation.md` 处理返回键, 并更新其中的入口清单与 `TabNavTest`; 界面只用组件库 (`client/android/ui`) 的容器与组件, 遵循 `docs/design/ui-spec/README.md`, 页面关系改 `docs/design/ui-spec/pages.json` 后运行同目录 `gen.py`。

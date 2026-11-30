@@ -1,4 +1,5 @@
 import { emptyAgentTree, planSnapshotOf, RATE_WINDOW_MS, reduceAgentTree, type AgentTree, type AgentMessage, type AgentPart, type MessageStatus, type PlanItem, type ToolCallData, type ToolStatus } from "@hx/ui/agent";
+import { isSpawnTool, ORCH_RESULT, ORCH_SPAWN } from "./orch";
 import type { Item, Tool, Turn } from "./reduce";
 import { STOPPED_REASONS } from "./timeline-const";
 import type { ContentBlock, PlanEntry } from "./types";
@@ -83,7 +84,8 @@ export function toolCall(t: Tool, cwd?: string): ToolCallData {
   const status = statusOfTool(t);
   return {
     id: t.id,
-    name: t.name && SUBAGENT_TOOLS.has(t.name) ? "agent" : (KIND_NAME[t.kind] ?? (t.title || "tool")),
+    // 编排的 spawn_agent (#192) 用子 Agent 卡片 (Orch.tsx), 不论 Agent 把工具名写成哪种前缀
+    name: isSpawnTool(t) ? ORCH_SPAWN : t.name && SUBAGENT_TOOLS.has(t.name) ? "agent" : (KIND_NAME[t.kind] ?? (t.title || "tool")),
     status,
     args: argsOf(t, cwd),
     output: t.kind === "execute" ? plainOutput(t.content, t.rawOutput) || t.term?.out || undefined : undefined,
@@ -174,8 +176,10 @@ function turnMessages(t: Turn, cwd?: string): AgentMessage[] {
   const items = t.items.slice(0, end);
   const last = items.length - 1;
   // upTo[i] = 前 i 项折成了几个部件, 采样按它切出 "这次请求时" 的构成
-  const upTo: number[] = [0];
   const parts: AgentPart[] = [];
+  // 子 Agent 交回的结果 (#192): 不是用户消息, 作为这一轮开头的 "子 Agent 结果" 卡
+  if (t.orch) parts.push({ type: "tool", id: `${t.key}-o`, call: { id: `${t.key}-o`, name: ORCH_RESULT, status: "success", args: { children: t.orch.children, text: t.orch.text }, startedAt: t.start, endedAt: t.start } });
+  const upTo: number[] = [parts.length];
   const calls = new Map<string, ToolCallData>();
   items.forEach((it, i) => {
     const p = itemPart(it, cwd, t.running && i === last);
@@ -200,7 +204,8 @@ function turnMessages(t: Turn, cwd?: string): AgentMessage[] {
     endedAt: t.end,
     // 没有逐 token 的流, 已结束的轮按整轮起止算均速
     meter: t.end && t.start ? { firstTokenAt: t.start, lastTokenAt: t.end, samples: [], streamedTokens: 0, exact: true } : undefined,
-    usage: u || contextSamples?.length ? { ...(u ? { inputTokens: (u.input ?? 0) + (u.cacheRead ?? 0) + (u.cacheWrite ?? 0), outputTokens: u.output, cachedInputTokens: u.cacheRead, cacheWriteTokens: u.cacheWrite } : {}), ...(contextSamples?.length ? { contextTokens: contextSamples[contextSamples.length - 1]?.tokens } : {}) } : undefined,
+    // 没有 token 数的轮 (停止时 Agent 回 usage:null) 不带 usage: HX-UI 见 usage 就画用量胶囊, 会写成 "0 tokens"
+    usage: u ? { inputTokens: (u.input ?? 0) + (u.cacheRead ?? 0) + (u.cacheWrite ?? 0), outputTokens: u.output, cachedInputTokens: u.cacheRead, cacheWriteTokens: u.cacheWrite, ...(contextSamples?.length ? { contextTokens: contextSamples[contextSamples.length - 1]?.tokens } : {}) } : undefined,
     contextSamples,
   });
   return [...out, ...after];
@@ -212,10 +217,17 @@ export const planItems = (entries: PlanEntry[]): PlanItem[] => planSnapshotOf({ 
 // 探针的实时上下文与 ACP 的累计费用并进最后一条助手消息, HX-UI 的用量条与上下文环从消息里读
 export type Live = { ctx?: readonly [number, number] | null; cost?: number; tps?: number };
 
+const lastIndex = <T>(xs: readonly T[], f: (x: T) => boolean): number => {
+  for (let i = xs.length - 1; i >= 0; i--) if (f(xs[i] as T)) return i;
+  return -1;
+};
+const liveTarget = (m: AgentMessage): boolean => m.status === "streaming" || (m.usage?.inputTokens ?? 0) + (m.usage?.outputTokens ?? 0) > 0;
+
 export function withLive(msgs: AgentMessage[], live: Live): AgentMessage[] {
   if (!live.ctx && live.cost === undefined && !live.tps) return msgs;
-  let i = msgs.length - 1;
-  while (i >= 0 && msgs[i]?.role !== "assistant") i--;
+  // 挂到最后一条在跑或有 token 数的助手消息上; 停止的轮没有 token 数, 挂上去会多出 "0 tokens" 胶囊。都没有时退回最后一条助手消息
+  let i = lastIndex(msgs, (x) => x.role === "assistant" && liveTarget(x));
+  if (i < 0) i = lastIndex(msgs, (x) => x.role === "assistant");
   const m = msgs[i];
   if (!m) return msgs;
   const usage = { ...m.usage, ...(live.ctx ? { contextTokens: live.ctx[0], contextWindow: live.ctx[1] } : {}), ...(live.cost !== undefined ? { cost: live.cost } : {}) };

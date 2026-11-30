@@ -123,8 +123,15 @@ export async function switchSession(ctx, s, p) {
   return ctx.publicInfo(s.info);
 }
 
+// 交接不改标题: 新 Agent 按带了交接记录的第一条消息起的标题 ("… 会话交接") 不用, 已有的标题 (取自首条消息或 Agent 起的) 定下来;
+// 还是目录名的照旧等第一条真消息
+export function keepTitle(info) {
+  if (info.titleAuto && info.titleAuto !== true) info.titleAuto = false;
+}
+
 function markDone(ctx, s, from, to) {
   const e = s.record(DIR_OUT, { jsonrpc: JSONRPC, method: HANDOFF.done, params: { from, to } });
+  keepTitle(s.info);
   s.set({ handoff: { from, seq: e.seq } });
   ctx.persistIndex();
 }

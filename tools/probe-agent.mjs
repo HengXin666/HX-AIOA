@@ -12,8 +12,9 @@ import { handleHx, queueAttach } from "./probe-agent-api.mjs";
 import { createAgentTerms } from "./probe-agent-term.mjs";
 import { createOpts } from "./probe-agent-opts.mjs";
 import { createOrch } from "./probe-agent-orch.mjs";
+import { createIndex } from "./probe-agent-index.mjs";
 import {
-  AGENT_V, AGENT_NAME, DEFAULT_LISTEN, BATCH_MS, STATS_MS, INDEX_MERGE_MS, INDEX_MAX_WAIT_MS, CTX_BANDS, SAVE_MS, HELLO_TIMEOUT_MS, INDEX_MAX, ST,
+  AGENT_V, AGENT_NAME, DEFAULT_LISTEN, BATCH_MS, STATS_MS, INDEX_MERGE_MS, HELLO_TIMEOUT_MS, ST,
   BY_HUB, BY_DESKTOP, BY_AGENT, PUSH_NONE, PUSH_NORMAL, AUTH_REQUIRED, AUTH_WAIT_MS,
 } from "./probe-agent-const.mjs";
 
@@ -25,16 +26,8 @@ const SIG = { dsaEncoding: "ieee-p1363" };
 const SHA = "sha256";
 const ANSWERED_KEEP = 200;
 
-// 上下文占比 -> 分档下限 (0 / 0.5 / 0.8 / 0.95)
-export function ctxBand(ctx) {
-  if (typeof ctx !== "number" || !Number.isFinite(ctx)) return undefined;
-  let band = 0;
-  for (const b of CTX_BANDS) if (ctx >= b) band = b;
-  return band;
-}
-
-// 索引签名: 不看 updated 与顺序, 只有 状态 / 待批数 / 标题 / 上下文档 / 会话增删 变了才上报
-const indexSig = (items) => JSON.stringify(items.map(({ updated: _u, ...rest }) => rest).sort((a, b) => (a.id < b.id ? -1 : 1)));
+// 索引上报与延迟保存在 probe-agent-index.mjs
+export { ctxBand } from "./probe-agent-index.mjs";
 
 function parseListen(s) {
   const i = s.lastIndexOf(":");
@@ -51,8 +44,6 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
   const opts = createOpts(store.home);
   const sessions = new Map();
   const conns = new Set();
-  const timers = { index: null, save: null, calib: null };
-  const idx = { sig: null, first: 0 };
   // 实例 id -> 等登录的会话 (session/new 或恢复时 Agent 要求先 authenticate)
   const authWait = new Map();
   const { host: bindHost, port: wantPort } = parseListen(listen);
@@ -69,10 +60,8 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
     }
   }
 
-  function saveSoon(name) {
-    clearTimeout(timers[name]);
-    timers[name] = setTimeout(() => (name === "save" ? persistIndex() : store.save(CALIB)), SAVE_MS);
-  }
+  const index = createIndex({ sessions, send, indexMergeMs, save: (name) => (name === "save" ? persistIndex() : store.save(CALIB)) });
+  const { saveSoon, indexSoon, sendIndex } = index;
 
   function persistIndex() {
     store.sessions = [...sessions.values()].map((s) => s.info);
@@ -95,42 +84,6 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
   const attached = (sid) => [...conns].filter((c) => c.subs.has(sid));
   const toAttached = (sid, frame) => attached(sid).forEach((c) => c.push(frame));
   const toAll = (frame) => conns.forEach((c) => c.device && c.push(frame));
-
-  function indexItems() {
-    const list = [...sessions.values()].map((s) => s.info).sort((a, b) => b.updated - a.updated).slice(0, INDEX_MAX);
-    return list.map(({ id, agent, title, state, ctx, pending, updated }) => {
-      const item = { id, agent, title, state, pending, updated };
-      const band = ctxBand(ctx);
-      if (band !== undefined) item.ctx = band;
-      return item;
-    });
-  }
-
-  function sendIndex() {
-    clearTimeout(timers.index);
-    timers.index = null;
-    idx.first = 0;
-    const list = indexItems();
-    idx.sig = indexSig(list);
-    send({ t: "ag_index", sessions: list });
-  }
-
-  // trailing 合并: 每次相关变化把发送推后 INDEX_MERGE_MS, 但离第一次变化最迟 INDEX_MAX_WAIT_MS
-  function indexSoon() {
-    const sig = indexSig(indexItems());
-    if (sig === idx.sig) {
-      // 变了又变回去: 不用发
-      clearTimeout(timers.index);
-      timers.index = null;
-      idx.first = 0;
-      return;
-    }
-    const now = Date.now();
-    if (!idx.first) idx.first = now;
-    clearTimeout(timers.index);
-    timers.index = setTimeout(sendIndex, Math.max(0, Math.min(indexMergeMs, idx.first + INDEX_MAX_WAIT_MS - now)));
-    timers.index.unref?.();
-  }
 
   // quiet: 有前台客户端附着; 按设置决定首推方式, 静默推后 quietRepushSec 秒没人答就正常重推一次
   function hubReq(sess, perm) {
@@ -487,6 +440,9 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
       for (const s of sessions.values()) for (const perm of s.perms.values()) hubReq(s, perm);
     },
     close() {
+      // 还没触发的延迟保存 / 索引上报 / 用量帧: 下面同步落盘, 不让它们在退出后 (数据目录可能已删) 再跑
+      index.close();
+      for (const s of sessions.values()) clearTimeout(s.statsTimer);
       for (const id of [...authWait.keys()]) dropAuth(id);
       ctx.orch.close();
       for (const s of sessions.values()) if (s.live()) s.close();
@@ -496,5 +452,6 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
       server.close();
     },
     _ctx: ctx,
+    _index: index,
   };
 }
