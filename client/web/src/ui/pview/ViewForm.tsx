@@ -3,6 +3,7 @@ import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
 import { Switch } from "@hx/ui/ui/switch";
+import { Textarea } from "@hx/ui/ui/textarea";
 import { useContext, useRef, useState } from "react";
 import { formInit, formOut, type FormValues } from "../../core/pview-fmt";
 import { ActCtx, ActionButton } from "./ctx";
@@ -10,6 +11,7 @@ import { ActCtx, ActionButton } from "./ctx";
 type FormNode = Extract<ViewNode, { t: "form" }>;
 const INPUT_TYPE = { number: "number", phone: "tel", code: "text", text: "text" } as const;
 const NUMERIC = new Set(["number", "phone", "code"]);
+const TEXTAREA_ROWS = 6;
 
 function Input1({ f, v, set }: { f: ViewField; v: ViewScalar; set: (x: ViewScalar) => void }) {
   if (f.type === "switch") return <Switch size="sm" aria-label={f.label} checked={v === true} onCheckedChange={set} />;
@@ -28,6 +30,8 @@ function Input1({ f, v, set }: { f: ViewField; v: ViewScalar; set: (x: ViewScala
         </SelectContent>
       </Select>
     );
+  if (f.type === "textarea")
+    return <Textarea className="w-[32rem] max-w-full font-mono text-xs" rows={TEXTAREA_ROWS} placeholder={f.placeholder} value={String(v)} onChange={(e) => set(e.target.value)} />;
   return (
     <Input
       size="sm"

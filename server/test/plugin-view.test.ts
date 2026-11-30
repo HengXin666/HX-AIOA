@@ -103,3 +103,15 @@ test("存量工作台: 插件界面声明 legacy 后, 旧组件类型按这个�
   const out = spaceFor(w.core as never, space, { kind: "web" })!;
   assert.deepEqual(out.panels[0]!.items[0], { id: "i", type: "plugin_view", props: { limit: 5, plugin: ID, view: VIEW } });
 });
+
+test("存量工作台: 界面已在插件自己的组件空间里时, 旧组件直接拿掉, 拿空的面板与工作台不给", () => {
+  const panel = { id: "w", title: "看板", refresh: { mode: "push" }, items: [{ id: "v", type: "plugin_view", props: { view: VIEW } }] };
+  const both = { contributes: { views: [{ id: VIEW, title: "看板", legacy: "old_board" }], widgets: [{ id: `${ID}.w`, title: "看板", panel }] } };
+  const w = hub({ [ID]: { id: ID, create: () => ({}), views: { [VIEW]: { render: () => ui.view([]), act: () => undefined } } } }, [row(ID, both)], { [OWNER]: [ID] });
+  const p = (id: string, types: string[]) => ({ id, title: id, refresh: { mode: "push" }, items: types.map((t, i) => ({ id: `${id}${i}`, type: t })) });
+  const only = { id: "s", title: "s", panels: [p("a", ["old_board"])] } as unknown as Space;
+  assert.equal(spaceFor(w.core as never, only, { kind: "web" }), null, "整个工作台只有旧看板");
+  const mixed = { id: "s", title: "s", panels: [p("a", ["old_board"]), p("b", ["report", "old_board"]), p("c", [])] } as unknown as Space;
+  const out = spaceFor(w.core as never, mixed, { kind: "web" })!;
+  assert.deepEqual(out.panels.map((x) => [x.id, x.items.map((it) => it.type)]), [["b", ["report"]], ["c", []]]);
+});

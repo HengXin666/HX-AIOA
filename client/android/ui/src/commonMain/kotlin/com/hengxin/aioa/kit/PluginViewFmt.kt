@@ -11,6 +11,7 @@ const val PV_IN = "in"
 const val PV_SWITCH = "switch"
 const val PV_SELECT = "select"
 const val PV_NUMBER = "number"
+const val PV_TEXTAREA = "textarea"
 
 object PvFmt {
     /** 精确到秒的时长: 59 秒, 3 分 5 秒, 2 小时 10 分, 3 天 4 小时。 */

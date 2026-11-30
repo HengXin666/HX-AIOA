@@ -24,16 +24,34 @@ export function spaceFor<T extends Space>(core: Core, space: T, ref: ClientRef):
   const id = space.origin?.startsWith(PLUGIN_ORIGIN) ? space.origin.slice(PLUGIN_ORIGIN.length) : undefined;
   const m = id ? core.kernel.get(id)?.manifest : undefined;
   if (m && fitOf(m, ref).level === "unsupported") return null;
-  return narrowSpace(legacyViews(core, space), ref.kind);
+  const s = legacyViews(core, space);
+  return s ? narrowSpace(s, ref.kind) : null;
 }
 
-/** 存量工作台里已删掉的旧组件类型: 有插件的界面声明 legacy 取代它, 就按那个界面显示 (#209)。 */
-function legacyViews<T extends Space>(core: Core, space: T): T {
-  const map = new Map<string, Item["props"]>();
-  for (const p of core.kernel.list()) for (const v of core.kernel.get(p.id)?.manifest.contributes?.views ?? []) if (v.legacy) map.set(v.legacy, { plugin: p.id, view: v.id });
-  if (!map.size || !space.panels.some((p) => p.items.some((it) => map.has(it.type)))) return space;
-  const swap = (it: Item): Item => (map.has(it.type) ? { ...it, type: ITEM_PLUGIN_VIEW, props: { ...it.props, ...map.get(it.type) } } : it);
-  return { ...space, panels: space.panels.map((p) => ({ ...p, items: p.items.map(swap) })) };
+/** 插件 widgets 面板里已经放了的界面 (这些界面有自己的插件空间)。 */
+const widgetViews = (m: PluginManifest | undefined): Set<string> =>
+  new Set((m?.contributes?.widgets ?? []).flatMap((w) => w.panel?.items ?? []).filter((it) => it.type === ITEM_PLUGIN_VIEW).map((it) => String(it.props?.view)));
+
+/**
+ * 存量工作台里已删掉的旧组件类型: 有插件的界面声明 legacy 取代它, 就按那个界面显示 (#209);
+ * 这个界面已经在插件自己的组件空间里时直接拿掉旧组件, 免得同一块看板出现两次, 拿空了的面板与工作台一起不给。
+ */
+function legacyViews<T extends Space>(core: Core, space: T): T | null {
+  const swapTo = new Map<string, Item["props"]>();
+  const drop = new Set<string>();
+  for (const p of core.kernel.list()) {
+    const m = core.kernel.get(p.id)?.manifest;
+    const shown = widgetViews(m);
+    for (const v of m?.contributes?.views ?? []) if (v.legacy) (shown.has(v.id) ? drop.add(v.legacy) : swapTo.set(v.legacy, { plugin: p.id, view: v.id }));
+  }
+  const hit = (it: Item) => swapTo.has(it.type) || drop.has(it.type);
+  if (!space.panels.some((p) => p.items.some(hit))) return space;
+  const swap = (it: Item): Item => (swapTo.has(it.type) ? { ...it, type: ITEM_PLUGIN_VIEW, props: { ...it.props, ...swapTo.get(it.type) } } : it);
+  const panels = space.panels.flatMap((p) => {
+    const items = p.items.filter((it) => !drop.has(it.type)).map(swap);
+    return items.length || items.length === p.items.length ? [{ ...p, items }] : [];
+  });
+  return panels.length ? { ...space, panels } : null;
 }
 
 /** 推一个工作台的变化给主人的界面连接, 每个端各给各的。 */

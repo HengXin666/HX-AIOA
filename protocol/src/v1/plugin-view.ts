@@ -15,7 +15,8 @@ export type ViewTone = (typeof VIEW_TONES)[number];
 // ago: 多久前, in: 多久后 (两端每秒走), clock: 时:分:秒, date: 月-日, datetime: 月-日 时:分
 export const VIEW_TIME_FMTS = ["ago", "in", "clock", "date", "datetime"] as const;
 export type ViewTimeFmt = (typeof VIEW_TIME_FMTS)[number];
-export const VIEW_FIELD_TYPES = ["text", "number", "select", "switch", "phone", "code"] as const;
+// textarea: 多行文字 (如粘贴一整条抓到的请求); 不认识它的老客户端当单行文字画
+export const VIEW_FIELD_TYPES = ["text", "number", "select", "switch", "phone", "code", "textarea"] as const;
 export type ViewFieldType = (typeof VIEW_FIELD_TYPES)[number];
 export const VIEW_TEXT_SIZES = ["s", "m", "l"] as const;
 export type ViewTextSize = (typeof VIEW_TEXT_SIZES)[number];

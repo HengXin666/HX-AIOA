@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.sp
 
 private val FIELD_SHAPE = RoundedCornerShape(8.dp)
 private val FIELD_MAX = 260.dp
+private val AREA_MAX = 520.dp
+private const val AREA_LINES = 5
 private val NUMERIC = setOf("number", "phone", "code")
 
 /** 动作按钮: 写了 confirm 先在原地确认一次 (共享组件库里没有对话框); 执行中禁用。 */
@@ -68,10 +70,12 @@ private fun PvInput(f: PvField, v: Any, set: (Any) -> Unit) {
         else -> BasicTextField(
             v.toString(),
             { set(it) },
-            Modifier.widthIn(min = 120.dp, max = FIELD_MAX).clip(FIELD_SHAPE).background(c.surfaceAlt).padding(horizontal = 12.dp, vertical = 8.dp),
+            Modifier.widthIn(min = 120.dp, max = if (f.type == PV_TEXTAREA) AREA_MAX else FIELD_MAX).clip(FIELD_SHAPE).background(c.surfaceAlt).padding(horizontal = 12.dp, vertical = 8.dp),
             textStyle = TextStyle(color = c.text, fontSize = 14.sp),
             cursorBrush = SolidColor(c.accent),
-            singleLine = true,
+            singleLine = f.type != PV_TEXTAREA,
+            minLines = if (f.type == PV_TEXTAREA) AREA_LINES else 1,
+            maxLines = if (f.type == PV_TEXTAREA) AREA_LINES * 2 else 1,
             keyboardOptions = KeyboardOptions(keyboardType = if (f.type in NUMERIC) KeyboardType.Number else KeyboardType.Text),
             decorationBox = { inner -> if (v.toString().isEmpty()) Text(f.placeholder ?: f.label, c.textSecondary, 14) else Unit; inner() },
         )

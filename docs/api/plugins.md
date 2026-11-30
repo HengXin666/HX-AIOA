@@ -439,7 +439,7 @@ pdata 接口 (下文) 的读写都可以带 `?owner=<所有者账号 id>`:
 | `core.theme.base` | single | 客户端 | 见上文主题插件 |
 | `core.chat.renderer` | single | 客户端 | `density` (compact / cozy), `bubble` (flat / filled), `time` (relative / absolute), `avatar` (布尔), 其它值校验不过 |
 | `core.push.transport` | single | 服务端插件 | 被选为提供者时接管推送, 抛错或没实现退回内置通道 |
-| `views` | multiple | 服务端插件 | 插件界面入口 (#209), 见上文 `/plugin-view`; 面板组件 `plugin_view` 的 `props.view` 只能指向本插件声明过的界面; `legacy` 声明它取代的旧组件类型 |
+| `views` | multiple | 服务端插件 | 插件界面入口 (#209), 见上文 `/plugin-view`; 面板组件 `plugin_view` 的 `props.view` 只能指向本插件声明过的界面; `legacy` 声明它取代的旧组件类型 (界面已在本插件 `widgets` 面板里时, 旧组件直接拿掉, 不再显示两份); 表单字段类型含多行 `textarea` |
 
 - 服务端执行的扩展点只有 `"server": true` 的插件能贡献; single 点要 `core.replace`; pipeline 贡献必须写 `writes`, 运行时只收 `writes` 里声明的字段改动, 其余丢弃; 一段抛错就跳过它。
 - 消息流水线 (两个 pipeline, 推送通道, `core.message`) 按主人的启用与改选执行, 因为消息归主人。
