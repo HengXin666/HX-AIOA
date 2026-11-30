@@ -33,7 +33,8 @@ export default function PluginsArea({ loc }: AreaProps) {
       <PageHeader title="插件" sub="插件空间与插件市场" />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4">
-          {owner && (
+          {/* 子号也有自己启用的插件的空间 (#200 插件按账号独享) */}
+          {(owner || list.length > 0) && (
             <section className="flex flex-col gap-2">
               <h3 className="text-sm font-medium">空间</h3>
               {list.length === 0 ? (

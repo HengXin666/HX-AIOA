@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useVisible } from "../../app/hooks";
 import * as ca from "../../core/cloud-agent";
 
-// 直连远端事件流 (#187): 页面开着时客户端拿主人的令牌自己连 <base>/api/v1/events, 不经 Hub;
+// 直连远端事件流 (#187): 页面开着时客户端拿这个账号自己接入的令牌连 <base>/api/v1/events, 不经 Hub;
 // 连不上 (远端没开跨域, 令牌失效, 网络) 时 state 为 off, 对话退回按 3 秒取 reply
 export type StreamState = "connecting" | "live" | "off";
 const RETRY_MIN_MS = 2_000;

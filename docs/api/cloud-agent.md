@@ -4,7 +4,7 @@
 
 每条接入存远端云 Agent 服务的访问令牌, 在服务端用 `TOKEN_SECRET` (没有时用 `AUTH_TOKEN`) 派生的密钥 AES-GCM 加密落库 (表 `p_hengxin666_cloud_agent_gateway`, 由 `ctx.table("gateway")` 命名), 任何接口都不返回它。服务端带它转发到远端的 `<base>/api/v1/*`, 出网只走宿主给的 `ctx.fetch`; 网关地址由主人配置, 所以代码随部署声明 `net:*`。地址必须是 https, 本机调试可用 `http://localhost` / `http://127.0.0.1`; 可以带路径前缀, 不能带账号, 参数或锚点。后台提醒另有 `cloud_agent_sent` 与 `cloud_agent_delivery` 两张表 (同样由 `ctx.table` 命名)。
 
-插件不在 Hub 里挂长连接, 也不长等: 每个接口最多打一到两次远端 (单次 20 秒超时, 探测 5 秒), 发送只等远端受理, 回复由调用方轮询; 打开后台提醒后由远端在回复落定时回调, 服务端推一条到接入所属账号的通知群 (主人是插件群, 子号是只有它自己在的 "云 Agent" 群), 不再定时去问。
+插件不在 Hub 里挂长连接, 也不长等: 每个接口最多打一到两次远端 (单次 20 秒超时, 探测 5 秒), 发送只等远端受理, 回复由调用方轮询; 打开后台提醒后由远端在回复落定时回调, 服务端推一条到接入所属账号的通知群 (主人是插件群; 子号是它自己的 "云 Agent" 通知群 `self:<账号>:plugin-hengxin666.cloud-agent`, 只有它是成员, 主人的群列表, 推送与兜底推送里都没有; 子号只走长连提醒, 厂商推送与 Web Push 只到主人的设备), 不再定时去问。
 
 ## 接入
 
@@ -91,7 +91,7 @@ Web 直连要远端对 AIOA 的域名放行跨域 (`Access-Control-Allow-Origin`
 | `POST /api/v1/cloud-agent/gateways/{id}/notify` | `{enabled: boolean}` 开 / 关后台提醒, 返回 `{enabled, id?, lastDeliveryAt?, lastStatus?}` |
 | `POST /api/v1/cloud-agent/hook/{id}` | 公开回调, 不需要 bearer; 校验 `X-Webhook-Id`, `X-Webhook-Timestamp` (与当前时间差不超过 300 秒) 与 `X-Webhook-Signature`, 按 `X-Webhook-Delivery` 去重 |
 
-回调签名是 `HMAC-SHA256(secret, timestamp + "." + 原始请求体)` 的 `sha256=<hex>`, 轮换 24 小时内允许逗号分隔多个值。只处理 `type=message.completed`: 用 `replyTo` 对上发送时登记的 `messageId`, 再用 `messages(id, botId, {accountId, projectId})` 取回复; 取不到退回 `preview`。结果 (包括 `status=error` / `interrupted`) 往插件群 `plugin-hengxin666.cloud-agent` 发一条带推送的消息, 群不存在时自动建。
+回调签名是 `HMAC-SHA256(secret, timestamp + "." + 原始请求体)` 的 `sha256=<hex>`, 轮换 24 小时内允许逗号分隔多个值。只处理 `type=message.completed`: 用 `replyTo` 对上发送时登记的 `messageId`, 再用 `messages(id, botId, {accountId, projectId})` 取回复; 取不到退回 `preview`。结果 (包括 `status=error` / `interrupted`) 往接入所属账号的通知群 (主人是 `plugin-hengxin666.cloud-agent`, 子号见上) 发一条带推送的消息, 群不存在时自动建。
 
 发送接口在 notify 打开时把 `messageId` 记进 `cloud_agent_sent`; `?watch=1` 是旧客户端的兼容写法, 没开提醒时先自动打开再登记, 不再创建插件闹钟。旧 `GET /api/v1/cloud-agent/watches` 仍保留, 返回空数组; `DELETE .../watches/{watchId}` 也兼容返回。云端回调按 `X-Webhook-Delivery` 落在 `cloud_agent_delivery`, 处理成功后标 `done`, 重复投递直接 200 不重复推送。
 
@@ -107,7 +107,7 @@ Web 直连要远端对 AIOA 的域名放行跨域 (`Access-Control-Allow-Origin`
 
 两端都是手写整页, 组件类型 `cloud_agent` (`protocol` 的 `ITEM_TYPES`), 不走通用渲染: 空间里有这个组件就整页显示, 按组件类型认, 不认插件 id。
 
-- 入口: 私有源清单用 `contributes.widgets` 声明一个带 `panel` 的组件, 主人启用后服务端落成插件空间 `widgets:hengxin666.cloud-agent` (`tab: "none"`), 只进插件空间不进总览:
+- 入口: 私有源清单用 `contributes.widgets` 声明一个带 `panel` 的组件, 有账号启用后服务端落成插件空间 `widgets:hengxin666.cloud-agent` (`tab: "none"`), 只列给启用了的账号 (#200, 子号也是), 只进插件空间不进总览:
 
 ```json
 { "contributes": { "widgets": [{ "id": "main", "title": "云 Agent", "panel": { "id": "main", "title": "云 Agent", "icon": "bot", "size": "full", "refresh": { "mode": "push" }, "items": [{ "id": "ca", "type": "cloud_agent" }] } }] } }

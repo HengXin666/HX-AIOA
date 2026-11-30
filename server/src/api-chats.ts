@@ -21,7 +21,6 @@ import {
   QUERY_SLIM,
   QUERY_LIMIT,
   QUERY_SINCE,
-  dmPeers,
   globMatch,
   AGENT_MODES,
   type AgentJob,
@@ -38,9 +37,9 @@ import {
 import { dropAgentAlias } from "./agent-name";
 import { setupFor } from "./agent-push-prompt";
 import { acked, guideFor } from "./agent-sync";
-import { CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_DM, ERR_FORBIDDEN, ERR_NO_RESOURCE, GET, HISTORY_DEFAULT_LIMIT, HISTORY_MAX_LIMIT, PATCH, POST, PUT } from "./constants";
+import { CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, ERR_NO_RESOURCE, GET, HISTORY_DEFAULT_LIMIT, HISTORY_MAX_LIMIT, PATCH, POST, PUT } from "./constants";
 import { type Core, OWNER, type Principal, ROOM, type ReqCtx, type Route, route } from "./core";
-import { roleIn } from "./room-access";
+import { closedRoom, roleIn } from "./room-access";
 import { autoUpgrade } from "./plugins/update";
 import { notePoll, touchAgent } from "./api-presence";
 import { ApiFail, clampInt, etagged, fail, json, readJson } from "./http";
@@ -186,7 +185,8 @@ export function dropAgent(core: Core, channel: string, keyId: string): void {
 
 async function addAgent(c: ReqCtx): Promise<Response> {
   const channel = param(c, 0);
-  if (dmPeers(channel)) return fail(400, `${ERR_DM}接入 Agent`);
+  const closed = closedRoom(channel);
+  if (closed) return fail(400, `${closed}接入 Agent`);
   const p = parseAgent(await readJson(c.req), false);
   if (typeof p === "string") return fail(400, p);
   if ((c.core.chats.chat(channel)?.agents ?? []).length >= MAX_CHAT_AGENTS) return fail(400, `每个群最多 ${MAX_CHAT_AGENTS} 个 Agent`);

@@ -70,7 +70,7 @@ test("私有源能提供这次部署里的服务端插件 (官方命名空间, s
   assert.equal(at.id, src.id);
 });
 
-test("官方源下架, 私有源接手: 白名单换源标私有, 快照与主人启用不动, 子号停用", async () => {
+test("官方源下架, 私有源接手: 白名单换源标私有, 快照与各账号的启用都不动 (#200 私有插件也按账号独享)", async () => {
   const { sql, market, kernel, core } = setup([]);
   await market.addSource(PRIVATE, true);
   assert.deepEqual(await relocateOfficial(core), [ID]);
@@ -79,7 +79,7 @@ test("官方源下架, 私有源接手: 白名单换源标私有, 快照与主�
   assert.equal(meta.source, "hengxin666-aioa-private-plugins");
   assert.equal(meta.version, "1.0.0");
   assert.ok(kernel.isEnabled(OWNER, ID));
-  assert.ok(!kernel.isEnabled(BOB, ID));
+  assert.ok(kernel.isEnabled(BOB, ID), "子号的启用保留");
   // 只做一次: 已经记的是私有源, 再跑不动
   assert.deepEqual(await relocateOfficial(core), []);
   const again = new PluginKernel(new AllowStore(sql));

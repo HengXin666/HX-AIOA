@@ -39,7 +39,7 @@ import com.hengxin.aioa.R
 import com.hengxin.aioa.kit.Aioa
 
 // 账号头像 (#187, 对照 Web Avatar.tsx): 看板娘的 12 张 Q 版头像, 每个账号按 id 固定一张 (与 Web 同一个哈希);
-// 主人在信息页换的只记在本机 (界面偏好)。状态叠在图上: 工作中是动图 (外圈彩色光环转, 人物轻晃, 右上三点跳), 出错红点, 离线变灰
+// 用户在信息页换的只记在本机 (界面偏好)。状态叠在图上: 工作中是动图 (外圈彩色光环转, 人物轻晃, 右上三点跳), 出错红点, 离线变灰
 enum class AvatarMood { Idle, Working, Error, Offline }
 
 private val AVATARS = intArrayOf(

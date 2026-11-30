@@ -72,6 +72,12 @@ export class AllowStore {
     }
   }
 
+  /** 账号删了 (#200): 它的启用与改选全删。 */
+  dropAccount(uid: string): void {
+    this.sql.exec("DELETE FROM plugin_enable WHERE uid = ?", uid);
+    this.sql.exec("DELETE FROM plugin_choice WHERE uid = ?", uid);
+  }
+
   setChoice(uid: string, point: string, plugin: string | null): void {
     if (plugin) this.sql.exec("INSERT OR REPLACE INTO plugin_choice (uid, point, plugin) VALUES (?, ?, ?)", uid, point, plugin);
     else this.sql.exec("DELETE FROM plugin_choice WHERE uid = ? AND point = ?", uid, point);

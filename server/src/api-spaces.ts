@@ -1,14 +1,33 @@
 import { PATH_SPACE, PATH_SPACE_DATA, PATH_SPACE_STATE, PATH_SPACES, demoteTab } from "@hx-aioa/protocol";
-import { CODE_NOT_FOUND, DELETE, ERR_NO_RESOURCE, GET, POST, PUT, RECENT_SCAN } from "./constants";
-import { OWNER, type ReqCtx, type Route, keyIdOf, route } from "./core";
+import { CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, ERR_NO_RESOURCE, GET, POST, PUT, RECENT_SCAN } from "./constants";
+import { OWNER, ROOM, type ReqCtx, type Route, keyIdOf, route } from "./core";
 import { fail, json, readJson } from "./http";
 import { resolveSpaceData } from "./space-data";
-import { clientOfUrl, pushSpace, spaceFor } from "./plugins/client";
-import { warmWidgets } from "./plugins/widgets";
+import { clientOfUrl, pushSpace } from "./plugins/client";
+import { personOf } from "./plugins/who";
+import { seesSpace, spacesOf } from "./plugins/widgets";
 import { RESERVED_SPACE_PREFIX } from "./spaces";
 
 const notFound = () => fail(404, ERR_NO_RESOURCE, CODE_NOT_FOUND);
 const idParam = (c: ReqCtx) => decodeURIComponent(c.params[0] ?? "");
+
+// 主人与子号按账号看 (#200, 见 seesSpace); key 不能读
+async function listSpaces(c: ReqCtx): Promise<Response> {
+  const uid = personOf(c.core, c.who);
+  if (!uid) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
+  return json({ spaces: await spacesOf(c.core, uid, c.who.owner, clientOfUrl(c.url)) });
+}
+
+// 组件空间的面板是清单里的静态声明, 子号读到的数据不含主人的指标与消息
+async function spaceData(c: ReqCtx): Promise<Response> {
+  const uid = personOf(c.core, c.who);
+  const id = idParam(c);
+  if (!uid || !seesSpace(c.core, uid, c.who.owner, id)) return notFound();
+  const space = await c.core.spaces.get(id);
+  if (!space) return notFound();
+  if (!c.who.owner) return json({ id, generatedAt: Date.now(), values: [], events: [] });
+  return json(resolveSpaceData(space, c.core.metrics, c.core.store.recent(RECENT_SCAN)));
+}
 
 // 接受 Space 本体, 或 { space } 包一层 (to 字段待多账号落地)
 async function putSpace(c: ReqCtx): Promise<Response> {
@@ -25,7 +44,7 @@ async function putSpace(c: ReqCtx): Promise<Response> {
 }
 
 export const SPACE_ROUTES: Route[] = [
-  route(GET, PATH_SPACES, OWNER, async (c) => (await warmWidgets(c.core), json({ spaces: (await c.core.spaces.list()).map((s) => spaceFor(c.core, s, clientOfUrl(c.url))).filter((s) => s !== null) }))),
+  route(GET, PATH_SPACES, ROOM, listSpaces),
   route(POST, PATH_SPACES, "spaces:write", putSpace),
   route(DELETE, PATH_SPACE, OWNER, async (c) => {
     const id = idParam(c);
@@ -41,9 +60,5 @@ export const SPACE_ROUTES: Route[] = [
     pushSpace(c.core, r);
     return json({ space: r });
   }),
-  route(GET, PATH_SPACE_DATA, OWNER, async (c) => {
-    const space = await c.core.spaces.get(idParam(c));
-    if (!space) return notFound();
-    return json(resolveSpaceData(space, c.core.metrics, c.core.store.recent(RECENT_SCAN)));
-  }),
+  route(GET, PATH_SPACE_DATA, ROOM, spaceData),
 ];

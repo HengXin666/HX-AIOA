@@ -67,6 +67,8 @@ export const ERR_NO_RESOURCE = "资源不存在";
 export const ERR_BAD_CHANNEL = "群名不合法";
 // 单聊 (#133) 的限制: 后面接 "接入 Agent" / "邀请" / "加人" 等
 export const ERR_DM = "单聊不能";
+// 账号自己的通知群 (#200) 同样不能加人, 邀请, 接入 Agent
+export const ERR_SELF_ROOM = "个人通知群不能";
 export const ERR_BAD_FRAME = "无法解析的帧";
 export const ERR_BAD_BODY = "消息体格式错误";
 export const ERR_BAD_JSON = "请求体必须是 JSON";

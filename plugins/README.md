@@ -81,7 +81,7 @@ Agent 拉取的专属指令 = 通用接入部分 + "插件任务: <name>" 一节
 
 ## 内置插件 (L2a)
 
-`hengxin666.github` (GitHub 接入) 的代码随服务端部署发布 (要用 `GITHUB_TOKEN` 和服务端子请求), 清单也打进部署, 没有 Agent 和群。管理员放行, 主人启用后 GitHub 接口, webhook 入库, 定时回填才生效; 门控与数据见 `docs/api/github.md`。改它的清单要同时改 `index.json` 的版本, 并重新部署服务端。`hengxin666.hxoa` (hxoa 管理, #97, #104) 的代码同样随服务端部署, 管理令牌存服务端, 接口见 `docs/api/hxoa.md`; 它的清单, 介绍与提示词已搬到主人的私有源 `HengXin666/aioa-private-plugins` (#124), 改清单去那边升版本。 `hengxin666.cloud-agent` (云 Agent 网关) 同样代码随服务端部署, 清单在主人私有源, 接口见 `docs/api/cloud-agent.md`。
+`hengxin666.github` (GitHub 接入) 的代码随服务端部署发布 (要用 `GITHUB_TOKEN` 和服务端子请求), 清单也打进部署, 没有 Agent 和群。管理员放行后每个账号自己启用 (#200 起所有插件按账号独享), 启用了的账号才有 GitHub 接口, webhook 入库, 定时回填; 门控与数据见 `docs/api/github.md`。改它的清单要同时改 `index.json` 的版本, 并重新部署服务端。`hengxin666.hxoa` (hxoa 管理, #97, #104) 的代码同样随服务端部署, 管理令牌存服务端, 接口见 `docs/api/hxoa.md`; 它的清单, 介绍与提示词已搬到主人的私有源 `HengXin666/aioa-private-plugins` (#124; 私有是说不公开, 只在这次部署里有, 放行后同样按账号独享), 改清单去那边升版本。 `hengxin666.cloud-agent` (云 Agent 网关) 同样代码随服务端部署, 清单在主人私有源, 接口见 `docs/api/cloud-agent.md`。
 
 ## 新增插件
 

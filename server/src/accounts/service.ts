@@ -21,6 +21,8 @@ export class Accounts {
   onProfile?: (uid: string) => void;
   // 不再是可用的管理员 (降为成员, 停用, 删号): 撤掉他的开发插件
   onRetire?: (uid: string) => Promise<void>;
+  // 删号 (#200): 清掉它在每个插件下的数据与它自己的通知群
+  onForget?: (uid: string) => Promise<unknown>;
 
   constructor(
     sql: SqlStorage,

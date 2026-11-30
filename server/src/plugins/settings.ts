@@ -61,4 +61,11 @@ export class PluginSettings {
     this.cache.delete(`${acct}|${plugin}`);
     return this.sql.exec("DELETE FROM plugin_setting WHERE acct = ? AND plugin = ?", acct, plugin).rowsWritten;
   }
+
+  /** 账号删了 (#200): 它在所有插件下的设置都删。 */
+  dropAccount(acct: string): number {
+    this.init();
+    for (const k of [...this.cache.keys()]) if (k.startsWith(`${acct}|`)) this.cache.delete(k);
+    return this.sql.exec("DELETE FROM plugin_setting WHERE acct = ?", acct).rowsWritten;
+  }
 }

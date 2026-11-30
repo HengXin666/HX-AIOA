@@ -180,7 +180,7 @@ export class CloudAgentService {
     return this.callWith(row.base, await unseal(this.secret, row.token), method, path, body, ms);
   }
 
-  /** 客户端直连远端事件流用 (#187): 只给主人, 客户端只放内存不落盘。 */
+  /** 客户端直连远端事件流用 (#187): 只给接入所属的账号 (#200), 客户端只放内存不落盘。 */
   async direct(id: string): Promise<CloudAgentDirect> {
     const row = this.row(id);
     return { base: row.base, events: row.base + CLOUD_AGENT_EVENTS, token: await unseal(this.secret, row.token) };

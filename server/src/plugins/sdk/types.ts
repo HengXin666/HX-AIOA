@@ -77,6 +77,8 @@ export type ServerPluginDef<S = unknown> = {
   changed?: (svc: S, uid: string, change: PluginChange, ctx: PluginContext) => void | Promise<void>;
   /** 某个账号停用且带 ?purge=1 时清掉这个账号的数据, 返回删掉的行数。 */
   purge?: (svc: S, uid: string, ctx: PluginContext) => number | Promise<number>;
+  /** 账号删了 (#200): 清掉这个账号的全部数据 (连它自己的表); 不写就按 purge 清。 */
+  forget?: (svc: S, uid: string, ctx: PluginContext) => number | Promise<number>;
 };
 
 /** 写服务端插件只用这一个入口; 只做类型收窄, 运行时原样返回。 */

@@ -181,6 +181,13 @@ export class PluginHost<D extends Defs> {
     return def.purge(this.get(id), uid, this.ctx(id));
   }
 
+  /** 账号删了 (#200): 插件有 forget 用 forget (连表删), 没有就按 purge 清。 */
+  async forget(uid: string, id: string): Promise<number> {
+    const def = this.defs[id];
+    const fn = def?.forget ?? def?.purge;
+    return fn ? fn(this.get(id), uid, this.ctx(id)) : 0;
+  }
+
   /** 这个账号上某服务的实现 (内核按启用与改选裁决提供者)。 */
   service<T>(uid: string, name: string): T | undefined {
     if (!name.startsWith(SERVICE_PREFIX)) return undefined;

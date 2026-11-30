@@ -13,16 +13,15 @@ import {
   ROOM_INVITE_MAX_TTL_HOURS,
   ROOM_INVITE_MAX_USES,
   ROOM_INVITE_TTL_HOURS,
-  dmPeers,
   type RoomInviteCreated,
   type RoomJoined,
 } from "@hx-aioa/protocol";
 import { chatPresence, commonRooms, listMembers } from "./api-members";
 import { syncChat } from "./chat-sync";
-import { CODE_CONFLICT, CODE_EXPIRED, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_BAD_CHANNEL, ERR_DM, ERR_FORBIDDEN, GET, PATCH, POST } from "./constants";
+import { CODE_CONFLICT, CODE_EXPIRED, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_BAD_CHANNEL, ERR_FORBIDDEN, GET, PATCH, POST } from "./constants";
 import { type Core, type ReqCtx, ROOM, type Route, route } from "./core";
 import { ApiFail, clampInt, fail, json, readJson } from "./http";
-import { memberView, mustRole, ownerView, rank } from "./room-access";
+import { closedRoom, memberView, mustRole, ownerView, rank } from "./room-access";
 
 const HOUR_MS = 3600_000;
 export const ERR_BAD_ROOM_INVITE = "邀请链接无效";
@@ -45,7 +44,11 @@ export function profileChanged(core: Core, uid: string): void {
   for (const g of grps) core.chats.patchChat(g, {});
 }
 
-const dmDenied = (c: ReqCtx, what: string) => (dmPeers(param(c, 0)) ? fail(400, `${ERR_DM}${what}`) : null);
+// 单聊与账号自己的通知群 (#200) 不能加人, 邀请, 设管理员, 踢人
+const dmDenied = (c: ReqCtx, what: string) => {
+  const no = closedRoom(param(c, 0));
+  return no ? fail(400, `${no}${what}`) : null;
+};
 
 // 直接拉已有账号进群 (群主 / 管理员)
 async function addMember(c: ReqCtx): Promise<Response> {
@@ -83,7 +86,8 @@ function removeMember(c: ReqCtx): Response {
   const grp = param(c, 0);
   const uid = param(c, 1);
   const self = !c.who.owner && c.who.member?.user.id === uid;
-  if (!self && dmPeers(grp)) return fail(400, `${ERR_DM}踢人`);
+  const no = self ? null : closedRoom(grp);
+  if (no) return fail(400, `${no}踢人`);
   if (!self) {
     const mine = mustRole(c.core, c.who, grp, "admin");
     const target = c.core.rooms.member(grp, uid);

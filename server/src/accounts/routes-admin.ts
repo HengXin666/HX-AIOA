@@ -151,6 +151,7 @@ export async function deleteUser(a: Accounts, w: AcctWho, id: string): Promise<R
   a.dir.deleteUser(u.id);
   a.onDelete?.(u.id);
   await a.onRetire?.(u.id)?.catch((e) => console.error("撤开发插件失败:", e));
+  await a.onForget?.(u.id)?.catch((e) => console.error("清插件数据失败:", e));
   await a.userHub(u).wipe();
   a.dir.audit(w.actor, "delete_user", u.id, u.name);
   return json({ ok: true });

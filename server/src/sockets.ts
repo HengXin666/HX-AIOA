@@ -168,6 +168,11 @@ export class Sockets {
     return n;
   }
 
+  /** 主人看不到的群 (别人之间的单聊, 别的账号自己的通知群): 主人的推送与兜底推送都不含它。 */
+  ownerHides(grp: string | null): boolean {
+    return !!grp && this.hidden(grp);
+  }
+
   // 只有 v1 客户端认识的帧 (task, task_log, agents, settings), 只给主人
   toV1Clients(frame: unknown): void {
     const text = JSON.stringify(frame);

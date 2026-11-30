@@ -37,8 +37,8 @@
 
 ## widgets
 
-- 带 `panel` (一块工作台面板, 格式见 `docs/api/spaces.md`): 主人启用后服务端把它落成插件自己的空间, id `widgets:<插件 id>`, 标题取 `group.title` 或插件名, `tab: "none"`; 面板 id 改成贡献 id, 组件 id 加前缀 `w<序号>.`; 停用或撤销时拆掉 (`server/src/plugins/widgets.ts`)。
-- 只跟主人的启用走: 子号启用不落空间。空间只进插件空间, 不进总览。
+- 带 `panel` (一块工作台面板, 格式见 `docs/api/spaces.md`): 有账号启用后服务端把它落成插件自己的空间, id `widgets:<插件 id>`, 标题取 `group.title` 或插件名, `tab: "none"`; 面板 id 改成贡献 id, 组件 id 加前缀 `w<序号>.`; 都停用或撤销时拆掉 (`server/src/plugins/widgets.ts`)。
+- 按账号独享 (#200): 布局是清单里的一份, 只列给启用了的账号 (主人也一样), 子号读不到主人的指标与消息; 空间只进插件空间, 不进总览。
 - `widgets:` 前缀是保留的: 不占用户 12 个工作台的名额, 主人与 Agent 都不能经 `POST /spaces` 写这个前缀。
 - 不带 `panel` 的是客户端手写卡片, 只有在能力表 `native` 里登记了该插件的端才算支持。
 

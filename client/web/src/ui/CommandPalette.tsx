@@ -68,7 +68,7 @@ export default function CommandPalette({ open, onOpenChange }: { open: boolean; 
             ))}
           </CommandGroup>
         )}
-        {owner && spaces.length > 0 && (
+        {spaces.length > 0 && (
           <CommandGroup heading="插件空间">
             {spaces.map((s) => (
               <CommandItem key={s.id} value={`space ${s.title} ${s.id}`} onSelect={() => go(link("plugins", s.id))}>

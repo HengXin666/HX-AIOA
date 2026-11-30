@@ -8,16 +8,16 @@ function fromOfficial(core: Core, id: string): boolean {
   return !!m && !m.dev && (m.source ?? OFFICIAL_SOURCE) === OFFICIAL_SOURCE;
 }
 
-/** 换源迁移: 白名单改记私有源并标私有, 主人以外的账号停用 (数据保留) 并推给他们。 */
+/** 换源迁移: 白名单改记私有源并标私有; 私有插件放行后也按账号独享 (#200), 各账号的启用与数据都不动, 只推一次白名单变化。 */
 export function relocateTo(core: Core, id: string, src: MarketSource): void {
   if (!src.private || !fromOfficial(core, id)) return;
-  for (const uid of core.kernel.relocate(id, src.id, true, core.users.ownerId())) pushPlugin(core, id, "disabled", { uid });
+  if (core.kernel.relocate(id, src.id, true)) pushPlugin(core, id, "updated");
 }
 
 /**
  * 官方源下架, 主人私有源接手同 id 时 (#124): 就地把白名单的源改成私有源。
- * 快照, 版本, 主人的启用, 安装记录, 插件数据都不动, 不撤销不拆除; 新版本照常由主人看详情后放行。
- * 只在主人的请求里做 (只有主人看得到私有源), 按缓存判断, 不多拉。返回迁移了的 id。
+ * 快照, 版本, 各账号的启用, 安装记录, 插件数据都不动, 不撤销不拆除; 新版本照常由主人看详情后放行。
+ * 只在主人的请求里做 (私有源只有主人能加, 用主人的令牌读), 按缓存判断, 不多拉。返回迁移了的 id。
  */
 export async function relocateOfficial(core: Core): Promise<string[]> {
   const ids = core.kernel.list().filter((a) => fromOfficial(core, a.id)).map((a) => a.id);

@@ -298,7 +298,7 @@
 | 扩展点 | 基数 | 谁执行 | 要点 |
 | --- | --- | --- | --- |
 | `commands` | multiple | 客户端 | 要 `title`; `run` 可选 (不写是客户端手写命令, 通用入口不列), 三选一: `{ "api": "/api/v1/..." }` 经 `/plugin-command` 由服务端代理, 只能落在插件自己的接口上 (不能含 `..`), `{ "open": "https://..." }` 打开链接, `{ "send": "..." }` 往插件群发 1 到 500 字交给插件 Agent; 可选 `icon` (lucide)。Web 在命令面板列出 |
-| `widgets` | multiple | 客户端 | 带 `panel` (按工作台规则校验) 的: 主人启用后服务端落成插件自己的空间 `widgets:<插件 id>` (`tab: "none"`, 面板 id 为贡献 id, 组件 id 加前缀 `w<序号>.`), 停用或撤销时拆掉; 只跟主人的启用走, 只进插件空间不进总览。不带 `panel` 的是客户端手写卡片 |
+| `widgets` | multiple | 客户端 | 带 `panel` (按工作台规则校验) 的: 有账号启用后服务端落成插件自己的空间 `widgets:<插件 id>` (`tab: "none"`, 面板 id 为贡献 id, 组件 id 加前缀 `w<序号>.`), 都停用或撤销时拆掉; 按账号独享 (#200): `GET /spaces` 与连上时补发的空间只含这个账号启用了的组件空间 (主人也一样), 子号读 `/spaces/{id}/data` 拿不到主人的指标与消息, 显示状态 (`/state`) 仍是主人的一份, 子号只存在本机; 只进插件空间不进总览。不带 `panel` 的是客户端手写卡片 |
 | `settings` | layered | 数据 | 要 `title`; 接口见上文 "插件设置" |
 | `collections` | multiple (插件内唯一) | 数据 | 见下文 pdata |
 | `push.route` | pipeline | 服务端插件 | 只能写 `action` `channels` `reason`; 处理函数收到 `{ ...route, event }` (`event` 只读), 返回 `null` 丢弃推送 |

@@ -2,7 +2,7 @@ import { API_V1 } from "./constants";
 
 // hxoa 管理 (无 Agent 的内置插件 hengxin666.hxoa, #104): 用 hxoa 的管理令牌 (hxadm_) 远程管理一台或多台 hxoa 服务端,
 // 相当于把 hxoa 面板搬进 App: 工作区增删改, 选目录 / 新建文件夹, 连接令牌, 一键复制连接提示。
-// 管理令牌只存在服务端 (加密), 客户端只拿到名字和地址; 只有主人能用。需要 hxoa 2.4.1+。
+// 管理令牌只存在服务端 (加密), 客户端只拿到名字和地址; 每个账号自己启用, 只看得到和管自己的接入 (#200), Agent 的 key 不能用。需要 hxoa 2.4.1+。
 export const HXOA_PLUGIN = "hengxin666.hxoa";
 export const HXOA_MAX_CONNS = 20;
 export const HXOA_ADMIN_PREFIX = "hxadm_";

@@ -33,7 +33,7 @@ import { PUSH_CHANNELS, aggregateWindowSec, decide, type RuleSets } from "./rule
 import { inWindow } from "./rules/window";
 import type { SenderStore } from "./senders";
 import type { Sockets } from "./sockets";
-import { EventStore } from "./store";
+import { EventStore, groupOf } from "./store";
 import type { Timers } from "./timers";
 import type { WebPush } from "./webpush/service";
 
@@ -144,6 +144,8 @@ export class Pipeline {
     const route = ev.route;
     if (!route || route.action === "drop") return;
     if (route.channels.includes("ws")) this.sockets.deliverEv(ev);
+    // 兜底推送与聚合都发到主人的设备: 主人看不到的群 (#200 账号自己的通知群, 别人之间的单聊) 不走
+    if (this.sockets.ownerHides(groupOf(ev))) return;
     if (ringing(route) && route.channels.some((c) => FALLBACK.includes(c))) await this.armFallback(ev.seq);
     if (route.action === "aggregate") await this.bucket(ev, sets);
   }
@@ -172,7 +174,7 @@ export class Pipeline {
     this.waiting = false;
     await this.storage.delete(KEY_PENDING_SEQ);
     if (pending <= acked) return;
-    const missed = this.store.since(acked, HISTORY_MAX_LIMIT).filter((e) => ringing(e.route));
+    const missed = this.store.since(acked, HISTORY_MAX_LIMIT).filter((e) => ringing(e.route) && !this.sockets.ownerHides(groupOf(e)));
     const last = missed[missed.length - 1];
     if (!last) return;
     const channels = new Set(missed.flatMap((e) => e.route?.channels ?? []));

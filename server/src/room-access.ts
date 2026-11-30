@@ -1,5 +1,5 @@
-import { dmPeers, type ChatAgent, type ChatMeta, type RoomRole } from "@hx-aioa/protocol";
-import { CODE_FORBIDDEN, ERR_FORBIDDEN } from "./constants";
+import { dmPeers, selfOwnerOf, type ChatAgent, type ChatMeta, type RoomRole } from "@hx-aioa/protocol";
+import { CODE_FORBIDDEN, ERR_DM, ERR_FORBIDDEN, ERR_SELF_ROOM } from "./constants";
 import type { Core, Principal } from "./core";
 import { ApiFail } from "./http";
 
@@ -37,10 +37,18 @@ function dmView(core: Core, view: ChatMeta, uid: string): ChatMeta {
   return { ...view, kind: "dm", peer, role: "member", members: 2, ...title, ...avatar };
 }
 
-/** 主人能不能看到这个群: 别人之间的单聊不给主人看。 */
+/** 主人能不能看到这个群: 别人之间的单聊与别的账号自己的通知群 (#200) 不给主人看。 */
 export function ownerSees(core: Core, channel: string): boolean {
   const pair = dmPeers(channel);
-  return !pair || pair.includes(core.users.ownerId());
+  if (pair) return pair.includes(core.users.ownerId());
+  const self = selfOwnerOf(channel);
+  return !self || self === core.users.ownerId();
+}
+
+/** 不能加人, 邀请, 设管理员, 接入 Agent 的群 (单聊, 账号自己的通知群): 返回错误前缀, 其余为 null。 */
+export function closedRoom(channel: string): string | null {
+  if (dmPeers(channel)) return ERR_DM;
+  return selfOwnerOf(channel) ? ERR_SELF_ROOM : null;
 }
 
 const withRead = (view: ChatMeta, read: number): ChatMeta => (read > (view.read ?? 0) ? { ...view, read } : view);

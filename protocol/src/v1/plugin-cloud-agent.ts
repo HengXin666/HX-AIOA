@@ -35,7 +35,7 @@ export const CLOUD_AGENT_HOOK_EVENT = "message.completed";
 export const PATH_CLOUD_AGENT_WATCHES = `${API_V1}/cloud-agent/watches`;
 export const PATH_CLOUD_AGENT_WATCH = `${PATH_CLOUD_AGENT_WATCHES}/{watchId}`;
 export const QUERY_CLOUD_AGENT_WATCH = "watch";
-// 客户端直连 (#187): 只给主人远端地址与访问令牌, 页面开着时客户端自己连远端事件流, 不经 Hub
+// 客户端直连 (#187): 远端地址与访问令牌只给接入所属的账号 (#200), 页面开着时客户端自己连远端事件流, 不经 Hub
 export const PATH_CLOUD_AGENT_DIRECT = `${PATH_CLOUD_AGENT_GATEWAY}/direct`;
 // 远端事件流 (SSE, Bearer 令牌), 相对 <base>
 export const CLOUD_AGENT_EVENTS = "/api/v1/events";

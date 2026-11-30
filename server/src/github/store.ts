@@ -38,7 +38,7 @@ export function emptyMeta(repo: string, now: number): RepoMeta {
   return { repo, url: `${GITHUB_WEB}/${repo}`, stars: 0, openIssues: 0, updatedAt: now };
 }
 
-const GH_TABLES = ["gh_repo", PR, ISSUE, "gh_run", "gh_tl"];
+export const GH_TABLES = ["gh_repo", PR, ISSUE, "gh_run", "gh_tl"];
 
 // 写入少: 仓库按行覆盖, PR / Issue 按 number upsert 且内容不变时不写, runs 与 timeline 各留最近 30 条
 // 表按账号分开 (#200): 主人用原来的表名 (旧数据原地归主人, 不搬), 其余账号的表名带账号后缀 (见 ns.ts)

@@ -20,7 +20,7 @@ export const TXT_CA_MANAGE = "管理接入";
 export const TXT_CA_MAIN = "聊天对话";
 export const TXT_CA_PROJECTS = "项目对话";
 export const TXT_CA_NO_MSG = "这个会话还没有消息";
-// 插件没启用或不是主人时整组接口 403 / 404
+// 这个账号没启用插件时整组接口 404 (key 403); #200 起按账号独享, 子号启用了也能用
 export const CA_HIDDEN_STATUS = [403, 404];
 // 额度剩余低于这些百分比时变色
 export const CA_QUOTA_WARN = 30;
