@@ -5,6 +5,7 @@ import { link } from "../core/link";
 import { STORAGE_TABS } from "./constants";
 import { FsClient } from "./fs";
 import { TermSession } from "./session";
+import { dropTree } from "./tree-state";
 
 export type Tab = { id: string; subject: string; title: string; session: TermSession; fs: FsClient };
 type Saved = { id: string; subject: string; title: string; sid: string; resume: string };
@@ -63,6 +64,7 @@ class TermTabs {
     tab.session.close();
     tab.session.dispose();
     tab.fs.failAll("终端已关闭");
+    dropTree(id);
     const rest = this.snap.tabs.filter((t) => t.id !== id);
     const i = this.snap.tabs.indexOf(tab);
     const active = this.snap.active === id ? (rest[Math.min(i, rest.length - 1)]?.id ?? "") : this.snap.active;

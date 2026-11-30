@@ -1,8 +1,8 @@
-import { FS_CHUNK, FS_WINDOW, type FsFrame } from "@hx-aioa/protocol";
+import { FS_CHUNK, FS_PART_SUFFIX, FS_WINDOW, type FsFrame } from "@hx-aioa/protocol";
 import { Emitter } from "../core/emitter";
 import { b64ToBytes, bytesToB64 } from "./codec";
 import { SPEED_WINDOW_MS } from "./constants";
-import { newId, type FsClient } from "./fs";
+import { baseName, joinPath, newId, parentOf, type FsClient } from "./fs";
 
 export type TransferStatus = "queued" | "running" | "waiting" | "done" | "error";
 export type Transfer = { id: string; kind: "up" | "down"; name: string; path: string; size: number; done: number; status: TransferStatus; speed: number; error?: string };
@@ -118,6 +118,23 @@ class Upload extends Job {
   private first = true;
   constructor(fs: FsClient, private readonly file: Blob, name: string, path: string, onChange: () => void) {
     super(fs, "up", name, path, file.size, onChange);
+  }
+
+  // 失败或取消后不会再续传: 等会话在线时删掉主机上的 .hxpart, 不留残留 (取消时探针已删的话这里只是空跑)
+  override async run(): Promise<void> {
+    await super.run();
+    if (this.t.status === "error") await this.dropPart();
+  }
+
+  private async dropPart(): Promise<void> {
+    const part = joinPath(parentOf(this.t.path), `.${baseName(this.t.path)}${FS_PART_SUFFIX}`);
+    const s = this.fs.session;
+    if (!s.live) {
+      await new Promise<void>((ok) => {
+        const off = s.changed.on(() => (s.live || s.status === "closed") && (off(), ok()));
+      });
+    }
+    if (s.live) await this.fs.rm(part).catch(() => undefined);
   }
 
   protected async attempt(): Promise<boolean> {

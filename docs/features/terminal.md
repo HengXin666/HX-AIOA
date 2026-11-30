@@ -21,7 +21,7 @@ curl -fsSL -A hx-aioa-agent/1 https://你的域名/install.sh | sh -s -- --serve
 
 ## 终端
 
-App ⇄ Hub ⇄ 探针 原样转发字节 (base64), 探针用 python3 `pty` 开登录 shell (Windows 用 node-pty 的 ConPTY 开 pwsh / powershell / cmd, `AIOA_TERM_SHELL` 可指定), App 用 xterm.js (打包在 `assets/term/`, 不联网) 显示。
+App ⇄ Hub ⇄ 探针 原样转发字节 (base64), 探针用 python3 `pty` 开登录 shell (Windows 用 node-pty 的 ConPTY 开 pwsh / powershell / cmd, `AIOA_TERM_SHELL` 可指定)。Web 端是 "资源 → 终端" 页 (`client/web/src/term` 数据层, `client/web/src/ui/term` 界面), 安卓端用 xterm.js (打包在 `assets/term/`, 不联网); 安卓的多标签与断线接回见文末 "安卓要点"。
 
 ### 安全
 
@@ -29,25 +29,76 @@ App ⇄ Hub ⇄ 探针 原样转发字节 (base64), 探针用 python3 `pty` 开�
 
 1. **key 权限**: 探针的 key 必须带 `probe:shell`。没有时服务端去掉卡片上的 `shell`, 也不发票据。
 2. **主机本地开关**: 探针必须以 `AIOA_SHELL=1` 启动 (安装时 `--shell`)。开关在主机上, 服务端或 App 被攻破也打不开没开的主机。
-3. **每次输入密码**: 只有主账号 (role owner) 能用。`POST /api/v1/shell/ticket {subject, password}` 校验密码后发一张 60 秒有效, 绑定主体的 HMAC 票据; 连续 5 次密码错误锁 5 分钟。
+3. **每次打开输入密码**: 只有主账号 (role owner) 能用。`POST /api/v1/shell/ticket {subject, password}` 校验密码后发一张 60 秒有效, 绑定主体的 HMAC 票据; 连续 5 次密码错误锁 5 分钟。接回已开的会话不用票据, 凭的是探针下发的一次性恢复凭证, 且 Hub 同样要求主账号连接。
 
 另外:
 
-- 会话 15 分钟无输入由探针断开; 每台最多 3 个会话; 任一端断线, 另一端立即收到关闭。
+- 每台主机最多 8 个会话 (`TERM_MAX_SESSIONS`)。
 - 每次打开会在 "终端" 群记一条 (按规则提醒), 关闭记一条 (静默)。
-- 按键与输出只转发, 不落库; 会话只记在两端连接的 attachment 里。
+- 按键与输出只转发, 不落库; Hub 只在两端连接的 attachment 里记会话归属。
 - 子进程环境里清掉 `AIOA_TOKEN`, shell 里拿不到探针 key。
 - 终端权限 = 安装探针的用户权限, 建议用普通用户安装。
 
+### 断线不丢会话 (#126)
+
+客户端断开只算 "脱离", shell 继续跑:
+
+- 探针给每个会话一个 1 MB 环形缓冲 (`tools/probe-term-ring.mjs`), 输出按字节编号 `seq`。没有客户端连着时会话保留 30 分钟 (`AIOA_TERM_KEEP_MIN` 可改), 超时才关 shell。
+- `term_ready` 下发一次性恢复凭证 `resume`。接回发 `term_attach {sid, resume, from}`, `from` 是客户端已收到的字节数; 探针从 `from` 补发并换一张新凭证 (刚用掉的那张在下一次接回前仍然有效, 防止 ready 在路上丢了)。`from` 已被缓冲覆盖时 `term_ready` 带 `trunc`, 页面提示 "只补回了最近 1 MB"。
+- 流控: 已发未确认的输出超过 512 KB (`TERM_ACK_WINDOW`) 探针暂停读 pty; 客户端每收 64 KB 或每 250 ms 回 `term_ack {seq}`。Agent 工作台里的终端 (`probe-agent-term`) 不回 ack, 关掉流控。
+- Hub (`server/src/terminal.ts`): 客户端断开给探针发 `term_detach` (不关会话); 探针断开给客户端发 `term_detach`, 客户端稍后重试接回。
+- 客户端 (`client/web/src/term/session.ts`): 链路重连与心跳由 `core/link` 负责; 会话层在链路恢复, `online`, `visibilitychange` 时接回, 主机不在时按 1 到 15 秒退避重试, 断开超过 30 分钟放弃。断线期间的输入排队 (上限 64 KB), 接回后按序发出; 收到的输出按 `seq` 去重, 所以不丢不重。连续 3 次接回都没回 ready 视为不认 `term_attach` 的旧探针, 提示更新探针。
+- 刷新页面: 标签的顺序, 名字, 主体与恢复凭证存在 `sessionStorage` (`aioa.term.tabs`), 刷新后自动接回还活着的会话, 不用再输密码。
+
+### 文件侧边栏与传输
+
+`fs_*` 帧走同一条探针连接, 挂在一个已接上的终端会话 (sid) 上, 鉴权与终端相同 (Hub 只放行主账号, 且该 sid 必须是这个连接开的); 探针以安装用户的权限操作文件 (`tools/probe-fs.mjs`)。
+
+- 路径: 空表示 shell 当前目录 (Linux 读 `/proc/<pid>/cwd`, macOS 用 `lsof`, 取不到退回 home); `~` 开头按 home 展开; 相对路径按 shell 当前目录。单个目录最多列 5000 项。
+- 分块: 每块原始 32 KB (`FS_CHUNK`), 收方每块回 `fs_ack {off}`, 发方未确认不超过 8 块 (`FS_WINDOW`)。
+- 上传: 先写同目录的 `.<名字>.hxpart`, `fs_done` 后改名; 断线后客户端用新 id 发 `fs_write` (不带 `fresh`), 探针回包里的 `off` 是已有 `.hxpart` 的长度, 从那里续传。用户取消的上传删掉 `.hxpart`, 出错中断的留着以便续传。文件夹上传按相对路径逐个文件传, 先建目录。
+- 下载: 文件可带 `off` 续传; 目录用 `tar czf -` 打包成 `.tar.gz` 流 (大小未知, `size: -1`, 不能续传, 断了从头来)。
+- 页面: 文件树懒加载展开, 工具栏有上一级 / home / 定位到 shell 当前目录 / 新建文件夹 / 上传 / 刷新; 右键下载, 新建, 改名, 删除 (确认); 拖文件或文件夹到树的目录行或终端区上传 (终端区传到 shell 当前目录); 传输列表显示百分比与速度, 可取消。
+
 ### 帧
+
+类型与校验的真源是 `protocol/src/v1/term.ts` 与 `protocol/src/v1/term-fs.ts`。
 
 | 方向 | 帧 |
 |---|---|
-| App → Hub | `{t:"term_open", sid, subject, ticket, cols, rows}` |
-| Hub → 探针 | `{t:"term_open", sid, cols, rows}` |
-| 探针 → App | `{t:"term_ready", sid}` |
-| 双向 | `{t:"term", sid, d}` (d 为 base64, 不超过 64 KB) |
+| App → Hub | `{t:"term_open", sid, subject, ticket, cols, rows, cwd?}` |
+| Hub → 探针 | `{t:"term_open", sid, cols, rows, cwd?}` (去掉票据) |
+| 探针 → App | `{t:"term_ready", sid, resume, from, trunc?}` |
+| 探针 → App | `{t:"term", sid, d, seq}` (d 为 base64, 不超过 64 KB, seq 是这一块第一个字节的序号) |
+| App → 探针 | `{t:"term", sid, d}` |
 | App → 探针 | `{t:"term_resize", sid, cols, rows}` |
-| 双向 | `{t:"term_close", sid, reason?}` |
+| App → 探针 | `{t:"term_ack", sid, seq}` |
+| App → Hub → 探针 | `{t:"term_attach", sid, subject, resume, from, cols?, rows?}` (Hub 去掉 subject) |
+| Hub → 一端 | `{t:"term_detach", sid, reason?}` (另一端断了, 会话保留) |
+| 双向 | `{t:"term_close", sid, reason?}` (真正结束) |
+| App → 探针 | `fs_list` `fs_stat` `fs_read {path, off?, tar?}` `fs_write {path, size, fresh?}` `fs_mkdir` `fs_rename {path, to}` `fs_rm`, 都带 `sid, id` |
+| 探针 → App | `{t:"fs_res", sid, id, err?, path?, home?, entries?, more?, stat?, size?, off?, name?}` |
+| 双向 | `fs_data {off, d}` `fs_ack {off}` `fs_done {size?}` `fs_cancel {reason?}` |
 
-端到端测试: `AIOA_SERVER=http://127.0.0.1:8799 AIOA_SETUP_CODE=<SETUP_CODE> node tools/e2e-term.mjs` (配合 `wrangler dev --local`)。
+### 字体与图标
+
+- 字体: JetBrainsMono Nerd Font Mono (Regular / Bold) 转 woff2, 放 `client/web/public/term/fonts/`, 打开终端时才加载, 不进主包; 回退链 `'JetBrains Mono', 'Sarasa Mono SC', 'Noto Sans Mono CJK SC', 'Source Han Mono SC', 'PingFang SC', 'Microsoft YaHei UI', monospace`, 默认 14px (可调 9 到 28), 开 unicode11 宽度。来源 JetBrains Mono (JetBrains) + Nerd Fonts 补丁, 许可 SIL OFL 1.1, 原文随字体放在 `OFL.txt`。
+- 图标: vscode-icons 13.0.0 的图标子集 (约 1068 个 svg) 与映射 `map.json`, 放 `client/web/public/term/icons/`, 懒加载。许可 MIT (vscode-icons team)。
+- 重新生成: `python3 tools/gen_term_assets.py --icons <vscode-icons 扩展目录> --font-dir <放 JetBrainsMonoNerdFontMono-*.ttf 的目录> --ofl <OFL.txt>`。安卓复用同一份资源。
+- 渲染: `@xterm/xterm` 6 + webgl (不可用或上下文丢失时退回 DOM) + fit / unicode11 / web-links / search / clipboard, 封装在 `client/web/src/term/engine.ts`, 以后换 ghostty-web 只动这一个文件。
+
+### 窄屏
+
+Web 端只做电脑宽度, 终端页是唯一例外 (#206): 手机宽度的 `AppGate` 给一个 "网页终端" 入口, 只渲染终端页 (`App.tsx` 的 `termOnly`)。窄屏是单栏: 标签横滑, 文件树放抽屉, 底部快捷键行 (Esc / Tab / 粘滞 Ctrl Alt / 方向 / `|` `~` `-` `/`), 按 `visualViewport` 高度排版, 软键盘弹出不遮挡。
+
+### 安卓要点 (待做)
+
+- 协议先改 `client/android` 的 `proto/Frames.kt`: 上表新帧 (`term_attach` `term_detach` `term_ack`, `term` 的 `seq`, `term_ready` 的 `resume` `from` `trunc`) 与 `fs_*`。
+- 会话层照 Web 的 `session.ts`: 记已收字节数, 按 seq 去重, 断线输入排队, 链路恢复后接回; 恢复凭证存进程内, 不落盘。
+- 终端控件优先 ConnectBot termlib (Compose + libvterm, Apache-2.0), 不合适退回 xterm 6 WebView; 字体与图标用上面同一份资源。
+- 按 WindowSizeClass 分端: 平板常驻文件树 + 标签栏 + 实体键盘快捷键 / 鼠标; 手机单栏, 文件树抽屉, 快捷键行, 手势切标签。
+
+### 测试
+
+- 端到端: `AIOA_SERVER=http://127.0.0.1:8799 AIOA_SETUP_CODE=<SETUP_CODE> node tools/e2e-term.mjs` (配合 `wrangler dev --local`, 本地需同时给 `AUTH_TOKEN` 与 `TOKEN_SECRET`), 29 项, 含断开重连不丢不重与 fs 上传下载比对。
+- 单测: `server/test/terminal-resume.test.ts` (Hub 的 attach / detach / 上限 / fs 鉴权), `server/test/probe-term.test.ts` (环形缓冲, 续传, 流控, fs)。

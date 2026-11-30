@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { baseName, joinPath, parentOf } from "../../term/fs";
 import { iconFor, useIconMap } from "../../term/icons";
 import type { Tab } from "../../term/tabs";
+import { readTree, saveTree } from "../../term/tree-state";
 import { transfers } from "../../term/transfers";
 import { pickedFromDrop, pickedFromInput, topNames, uploadPicked, type Picked } from "../../term/upload";
 import { useSession } from "./hooks";
@@ -64,10 +65,20 @@ export function FileTree({ tab, onCd }: { tab: Tab; onCd: (dir: string) => void 
     [load],
   );
 
-  // 接上后第一次: 打开 shell 当前目录
+  // 接上后第一次: 刷新前看过的目录 (连同展开的子目录), 没有就打开 shell 当前目录
   useEffect(() => {
-    if (s.live && !root) void go();
-  }, [s.live, root, go]);
+    if (!s.live || root) return;
+    const saved = readTree(tab.id);
+    if (!saved) return void go();
+    void go(saved.root).then(async () => {
+      const ok = await Promise.all(saved.expanded.map((p) => load(p).then(() => p, () => null)));
+      setExpanded(ok.filter((p): p is string => p !== null));
+    });
+  }, [s.live, root, go, load, tab.id]);
+
+  useEffect(() => {
+    if (root) saveTree(tab.id, { root, expanded });
+  }, [tab.id, root, expanded]);
 
   const refresh = async () => {
     setBusy(true);
@@ -146,7 +157,7 @@ export function FileTree({ tab, onCd }: { tab: Tab; onCd: (dir: string) => void 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center gap-0.5 px-2 pt-2">
-        <span className="mr-auto text-xs font-medium tracking-wide text-muted-foreground">资源管理器</span>
+        <span className="mr-auto min-w-0 truncate text-xs font-medium tracking-wide whitespace-nowrap text-muted-foreground">资源管理器</span>
         <Button size="icon-sm" variant="ghost" aria-label="上一级" title="上一级" disabled={!root} onClick={() => void go(parentOf(root))}>
           <ArrowUp />
         </Button>

@@ -8,6 +8,7 @@ import { createEngine, type TermEngine } from "../../term/engine";
 import { mods } from "../../term/keys";
 import type { Tab } from "../../term/tabs";
 import { pickedFromDrop, uploadPicked } from "../../term/upload";
+import { FindBar } from "./FindBar";
 import { useSession } from "./hooks";
 
 // 一个标签的终端: 输出按会话推进, 断线时在右上角显示 "重连中" 而不是关闭; 文件拖进来上传到 shell 当前目录
@@ -17,6 +18,7 @@ export function TermView({ tab, active, fontSize, onClose, onReopen }: { tab: Ta
   const s = useSession(tab.session);
   const [drop, setDrop] = useState(false);
   const [err, setErr] = useState("");
+  const [finding, setFinding] = useState(false);
 
   useEffect(() => {
     let dead = false;
@@ -80,11 +82,19 @@ export function TermView({ tab, active, fontSize, onClose, onReopen }: { tab: Ta
       }}
       onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDrop(false)}
       onDrop={(e) => void onDrop(e)}
+      onKeyDownCapture={(e) => {
+        // 在 xterm 拿到按键之前截下查找快捷键, 不发给 shell
+        if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.key.toLowerCase() !== "f") return;
+        e.preventDefault();
+        e.stopPropagation();
+        setFinding(true);
+      }}
     >
       <div ref={box} className="min-h-0 flex-1 px-2 py-1" />
       {err && <p className="absolute inset-x-0 top-0 p-3 text-sm text-destructive">终端加载失败: {err}</p>}
+      {finding && <FindBar engine={eng.current} onClose={() => setFinding(false)} />}
       {s.status === "reconnecting" && (
-        <div role="status" className="absolute top-2 right-3 flex items-center gap-1.5 rounded-full border bg-background/90 px-2.5 py-1 text-xs text-muted-foreground shadow-sm backdrop-blur">
+        <div role="status" className={`absolute ${finding ? "top-12" : "top-2"} right-3 flex items-center gap-1.5 rounded-full border bg-background/90 px-2.5 py-1 text-xs text-muted-foreground shadow-sm backdrop-blur`}>
           <Spin size={12} />
           {TXT_RECONNECTING}
           {s.reason ? ` · ${s.reason}` : ""}
