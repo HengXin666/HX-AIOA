@@ -63,15 +63,39 @@ async function trustOne(core: Core, t: TrustRow, prev: AllowRow, to: string): Pr
 }
 
 /**
+ * 整源信任 (#203): 把 "来自该私有源的已放行插件" 落成带 via 的信任项, 之后与单独打开的一样走同一套护栏。
+ * 单独打开过的 (没有 via) 不动; 源不再是私有源或信任已关的, 由它带上的项删掉; 含大版本跟着源的开关。
+ */
+export function syncSourceTrust(core: Core): void {
+  const srcs = core.trust.sources();
+  for (const [sid, st] of srcs) {
+    if (!core.market.isPrivate(sid)) {
+      core.trust.dropSource(sid);
+      continue;
+    }
+    for (const a of core.kernel.list()) {
+      if (a.dev || a.source !== sid) continue;
+      const t = core.trust.get(a.id);
+      if (t && !t.via) continue;
+      if (t && !!t.major === !!st.major) continue;
+      const { major: _m, ...rest } = t ?? { id: a.id, by: st.by, at: Date.now() };
+      core.trust.put({ ...rest, by: st.by, via: sid, ...(st.major ? { major: true as const } : {}) });
+    }
+  }
+  for (const t of core.trust.list()) if (t.via && (!srcs.has(t.via) || core.kernel.get(t.id)?.meta.source !== t.via)) core.trust.drop(t.id);
+}
+
+/**
  * 扫一遍信任项: 按索引缓存 (30 分钟 TTL) 看市场版本, 比白名单新且这个版本没处理过的才走放行流程。
  * only: 只看这一个插件, 并重拉它所在源的索引 (打开信任时用)。白名单里已经没有的信任项顺手删掉。
  */
-export async function trustSweep(core: Core, only?: string): Promise<PluginTrustLog[]> {
-  const rows = core.trust.list().filter((t) => !only || t.id === only);
+export async function trustSweep(core: Core, only?: string, via?: string): Promise<PluginTrustLog[]> {
+  syncSourceTrust(core);
+  const rows = core.trust.list().filter((t) => (!only || t.id === only) && (!via || t.via === via));
   if (!rows.length) return [];
   let index: PluginEntry[];
   try {
-    index = await core.market.index(only ? "latest" : "cache");
+    index = await core.market.index(only || via ? "latest" : "cache");
   } catch (e) {
     console.error("自动放行: 市场暂时连不上", e);
     return [];

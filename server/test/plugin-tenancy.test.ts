@@ -51,7 +51,7 @@ test("tenancy: 严格或 --all 时必填, 否则只提示", () => {
   assert.equal(checkManifest(raw).errors.length, 0);
   assert.ok(checkManifest(raw, { strict: true }).errors.some((e) => e.includes("tenancy")));
   assert.ok(checkManifest(raw, { all: true }).errors.some((e) => e.includes("tenancy")));
-  assert.deepEqual(checkManifest(base({ tenancy: { audience: "all", data: "own" } }), { all: true }).errors, []);
+  assert.deepEqual(checkManifest(base({ tenancy: { audience: "all", data: "own" }, category: ["工具"] }), { all: true }).errors, []);
 });
 
 test("tenancy: 服务端代码全部按账号独享, 仓库里的清单与它一致, 宿主没有部署级 scope", () => {

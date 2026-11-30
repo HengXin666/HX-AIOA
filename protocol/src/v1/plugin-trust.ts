@@ -8,8 +8,13 @@ import { cmpVer, parseVer } from "./semver";
 export const PATH_PLUGIN_TRUST_LIST = `${API_V1}/plugin-trust`;
 export const PATH_PLUGIN_TRUST = `${API_V1}/plugin-trust/{id}`;
 
-// major: 大版本也自动放行 (默认不)
-export type PluginTrust = { id: string; by: string; at: number; major?: true };
+// major: 大版本也自动放行 (默认不); via: 由整源信任带上的 (源 id), 关掉要去市场源页关整源
+export type PluginTrust = { id: string; by: string; at: number; major?: true; via?: string };
+// 整源信任 (#203, 只给主人的私有源): 该源已放行的插件都按始终信任处理, 护栏与单个插件完全一样
+export const PATH_PLUGIN_TRUST_SOURCE = `${API_V1}/plugin-trust-source/{id}`;
+export type SourceTrust = { by: string; at: number; major?: true };
+// PUT /plugin-trust-source/{id} 的返回: 打开时立即检查该源的插件一次
+export type SourceTrustSet = { trust: SourceTrust; results: PluginTrustLog[] };
 // PUT /plugin-trust/{id} 的请求体; DELETE 关掉
 export type PluginTrustInput = { major?: boolean };
 // allowed: 已自动放行; blocked: 提权或大版本, 要主人手动放行; failed: 检查没过 (连续几次)
