@@ -1,9 +1,9 @@
 ---
 name: hx-aioa-plugin
-description: "HX-AIOA 插件开发的接口总览与流程: 选层 (L0 声明, L1 客户端渲染的扩展点, L2a 服务端代码 defineServerPlugin, L3 群 Agent 加 pdata), 清单 plugin.json 字段与校验, 九个扩展点的契约, 服务端插件 SDK (路由门控, cron, webhook, 服务, 事件, pipeline, 推送通道, 出网权限), 依赖与事件总线, 按资源共享 (清单 shares, ctx.access, 内核共享面板), 权限, 免费额度与性能约束, 按端兼容能力表, 本地验证, 市场 CI, 版本与 index.json, 官方源与私有源上架, 部署顺序, 审查清单。用于为 HX-AIOA 写新插件或改插件, 给插件加扩展点贡献 (命令, 组件, 设置, 集合, 主题, 聊天呈现, 推送路由, 消息改写, 推送通道), 写或迁移服务端插件, 把插件上架到官方源或私有源, 审查插件 PR, 有人问某个功能该做成内置还是插件, 该用哪一层, 或插件架构链路 (protocol 的清单与扩展点, server/src/plugins/sdk) 改了要同步本 skill 时。"
+description: "HX-AIOA 插件开发的接口总览与流程: 选层 (L0 声明, L1 客户端渲染的扩展点, L2a 服务端代码 defineServerPlugin, L3 群 Agent 加 pdata), 清单 plugin.json 字段与校验, 十个扩展点的契约, 服务端插件 SDK (路由门控, cron, webhook, 服务, 事件, pipeline, 推送通道, 出网权限), 依赖与事件总线, 按资源共享 (清单 shares, ctx.access, 内核共享面板), 权限, 免费额度与性能约束, 按端兼容能力表, 本地验证, 市场 CI, 版本与 index.json, 官方源与私有源上架, 部署顺序, 审查清单。用于为 HX-AIOA 写新插件或改插件, 给插件加扩展点贡献 (命令, 组件, 设置, 集合, 主题, 聊天呈现, 推送路由, 消息改写, 推送通道), 写或迁移服务端插件, 把插件上架到官方源或私有源, 审查插件 PR, 有人问某个功能该做成内置还是插件, 该用哪一层, 或插件架构链路 (protocol 的清单与扩展点, server/src/plugins/sdk) 改了要同步本 skill 时。"
 metadata:
   author: HengXin666
-  version: "1.5"
+  version: "1.6"
 ---
 
 # hx-aioa-plugin
@@ -28,6 +28,7 @@ HX-AIOA 插件的对外接口总览。写, 改, 审插件都从这里进。一�
 | 一套群玩法: 群 + Agent + 工作台 | 清单 `agent` + `prompt.md` + `space` | L0 + L3 |
 | 命令面板里加一条命令 | `contributes.commands`, `run` 写 api / open / send 之一 | L1 |
 | 插件自己的空间里放一块面板 | `contributes.widgets` 带 `panel`, 落成空间 `widgets:<插件 id>` | L1 |
+| 插件要自己的整套界面 (看板, 登录, 表单, 分组树) | `contributes.views` + 代码 `views` (服务端拼组件树), 面板里放 `plugin_view`; 不在两端手写插件专属界面 (#209) | L2a |
 | 让用户调插件选项 | `contributes.settings`; 服务端插件用 `ctx.settings(uid)` 读 | L0 |
 | 存插件数据 | `contributes.collections` + 权限 `data:own`, pdata 接口 | L0 |
 | 换颜色 / 改消息列表样式 | `core.theme.base` / `core.chat.renderer` + `core.replace` | L1 single |

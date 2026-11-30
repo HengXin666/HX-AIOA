@@ -69,6 +69,9 @@ private class AppSpaceSource(private val chat: ChatModel) : SpaceSource {
 
     // 比价看板读本账号的慢慢买插件数据, 写监控项也在这里
     override val priceWatchView: @Composable (Int) -> Unit = { limit -> com.hengxin.aioa.ui.mmb.MmbBoard(chat.mmb, limit) }
+
+    // 插件界面 (#209): 插件服务端给的界面, 通用渲染
+    override val pluginView: @Composable (String, String) -> Unit = { plugin, view -> com.hengxin.aioa.ui.pview.PluginViewItem(chat.views, plugin, view) }
 }
 
 /** 资源页顶部的工作台: 与 Web 渲染同一份 schema; 危险按钮与危险选项先二次确认。 */

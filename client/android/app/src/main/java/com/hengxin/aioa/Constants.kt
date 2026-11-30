@@ -138,6 +138,8 @@ object Constants {
     const val CHATS_API = "api/v1/chats"
     // 插件数据 pdata 与待办插件 (#101): 待办存在 hengxin666.todo 的 items 集合, 与 protocol/src/v1/plugin-todo.ts 一致
     const val PDATA_API = "api/v1/pdata"
+    // 插件界面 (#209): GET 取界面, POST { call, args, form } 执行动作
+    const val PLUGIN_VIEW_API = "api/v1/plugin-view"
     // 共享与邀请 (#204); 待办按分区共享
     const val SHARES_PATH = "api/v1/shares"
     const val TODO_SHARE_AREA = "area"

@@ -1,4 +1,4 @@
-import { SERVICE_PREFIX, satisfies, type CoreEvent, type ExtPoint, type HookAdapter, type PluginChange, type ShareResource } from "@hx-aioa/protocol";
+import { SERVICE_PREFIX, satisfies, type CoreEvent, type ExtPoint, type HookAdapter, type PluginChange, type PluginView, type ShareResource, type ViewReply } from "@hx-aioa/protocol";
 import type { Core, ReqCtx, Route } from "../../core";
 import type { Env } from "../../env";
 import type { Timers } from "../../timers";
@@ -6,7 +6,7 @@ import { dataAcctOf } from "../who";
 import { dropShareResource } from "../share-svc";
 import { gateWith } from "./gate";
 import { guardedFetch } from "./net";
-import type { PDataHooks, PluginContext, PluginRoute, PushJob, ServerPluginDef, ServiceOf } from "./types";
+import type { PDataHooks, PluginContext, PluginRoute, PushJob, ServerPluginDef, ServiceOf, ViewArgs } from "./types";
 
 type Defs = Record<string, ServerPluginDef<any>>;
 const kind = (v: unknown) => (v === null ? "null" : Array.isArray(v) ? "array" : typeof v);
@@ -136,6 +136,23 @@ export class PluginHost<D extends Defs> {
 
   daily(): Promise<Record<string, unknown>> {
     return this.each((d) => d.cron?.daily);
+  }
+
+  /** 这次部署的代码实现了这个界面。 */
+  hasView(plugin: string, view: string): boolean {
+    return !!this.defs[plugin]?.views?.[view];
+  }
+
+  /** 画一个界面 (#209); 调用方已判过启用与清单声明。 */
+  async view(plugin: string, view: string, uid: string): Promise<PluginView> {
+    return this.defs[plugin]!.views![view]!.render(this.get(plugin), uid, this.ctx(plugin));
+  }
+
+  /** 界面上的动作: 插件没写 act 或没回新界面, 就重画当前界面。 */
+  async act(plugin: string, view: string, uid: string, call: string, args: ViewArgs): Promise<ViewReply> {
+    const def = this.defs[plugin]!.views![view]!;
+    const r = (await def.act?.(this.get(plugin), uid, call, args, this.ctx(plugin))) ?? {};
+    return r.view ? r : { ...r, view: await this.view(plugin, view, uid) };
   }
 
   /** 插件自己 pdata 集合的附加规则 (没有就是 undefined)。 */

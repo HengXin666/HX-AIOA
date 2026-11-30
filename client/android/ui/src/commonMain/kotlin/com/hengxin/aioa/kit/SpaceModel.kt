@@ -20,6 +20,8 @@ object ItemType {
     const val CLOUD_AGENT = "cloud_agent"
     // 慢慢买比价看板: 客户端手写, 读本账号插件数据 hengxin666.mmb 的 watch / snap / run (App 的 ui/mmb)
     const val PRICE_WATCH = "price_watch"
+    // 插件界面 (#209): props.plugin / props.view 指向插件服务端给的界面, 通用渲染 (kit/PluginView*.kt)
+    const val PLUGIN_VIEW = "plugin_view"
 }
 
 /** 标准指标字段的默认单位, 与协议 METRIC_FIELDS 一致; 采集器换了也不用改组件。 */
@@ -46,6 +48,7 @@ val CATEGORY_OF: Map<String, ItemCategory> = mapOf(
     ItemType.TODO to ItemCategory.List,
     ItemType.CLOUD_AGENT to ItemCategory.Interaction,
     ItemType.PRICE_WATCH to ItemCategory.List,
+    ItemType.PLUGIN_VIEW to ItemCategory.Interaction,
 )
 
 /** 面板宽度: 按 4 列网格占的列数, 窄屏时由网格收拢。 */

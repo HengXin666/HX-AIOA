@@ -19,6 +19,7 @@ import { ChatItem, TaskItems } from "./tasks";
 import { TONE } from "../overview/parts";
 
 const PriceWatch = lazy(() => import("../mmb/PriceWatch").then((m) => ({ default: m.PriceWatch })));
+const PluginView = lazy(() => import("../pview/PluginView").then((m) => ({ default: m.PluginView })));
 
 // 工作台组件 (#167): 与安卓 SpaceItems.kt 同一张表; 交互类 (任务卡, 确认, 对话) 见 tasks.tsx, 直接在空间里操作
 export const ANY = "*";
@@ -130,6 +131,12 @@ function Body({
       return (
         <Suspense fallback={<Hint>{TXT_LOADING}</Hint>}>
           <PriceWatch limit={num(item, "limit")} />
+        </Suspense>
+      );
+    case "plugin_view":
+      return (
+        <Suspense fallback={<Hint>{TXT_LOADING}</Hint>}>
+          <PluginView plugin={str(item, "plugin")} view={str(item, "view")} />
         </Suspense>
       );
     case "cloud_agent":

@@ -8,4 +8,5 @@ export { ApiFail, fail, json, readJson } from "../../http";
 export { pushPData } from "../notify";
 export type { PDataStore } from "../pdata";
 export { dataAcctOf, personOf } from "../who";
-export { defineServerPlugin, type PluginContext, type PluginRoute, type ServerPluginDef } from "./types";
+export { defineServerPlugin, type PluginContext, type PluginRoute, type ServerPluginDef, type ViewArgs, type ViewDef } from "./types";
+export { ui } from "./view";

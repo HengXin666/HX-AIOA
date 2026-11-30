@@ -1,4 +1,4 @@
-import { QUERY_CLIENT, QUERY_CLIENT_BUILD, clientLevel, narrowSpace, parseClient, type ClientFit, type ClientRef, type PluginManifest, type Space } from "@hx-aioa/protocol";
+import { ITEM_PLUGIN_VIEW, QUERY_CLIENT, QUERY_CLIENT_BUILD, clientLevel, narrowSpace, parseClient, type ClientFit, type ClientRef, type Item, type PluginManifest, type Space } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import type { Attachment } from "../sockets";
 
@@ -24,7 +24,16 @@ export function spaceFor<T extends Space>(core: Core, space: T, ref: ClientRef):
   const id = space.origin?.startsWith(PLUGIN_ORIGIN) ? space.origin.slice(PLUGIN_ORIGIN.length) : undefined;
   const m = id ? core.kernel.get(id)?.manifest : undefined;
   if (m && fitOf(m, ref).level === "unsupported") return null;
-  return narrowSpace(space, ref.kind);
+  return narrowSpace(legacyViews(core, space), ref.kind);
+}
+
+/** 存量工作台里已删掉的旧组件类型: 有插件的界面声明 legacy 取代它, 就按那个界面显示 (#209)。 */
+function legacyViews<T extends Space>(core: Core, space: T): T {
+  const map = new Map<string, Item["props"]>();
+  for (const p of core.kernel.list()) for (const v of core.kernel.get(p.id)?.manifest.contributes?.views ?? []) if (v.legacy) map.set(v.legacy, { plugin: p.id, view: v.id });
+  if (!map.size || !space.panels.some((p) => p.items.some((it) => map.has(it.type)))) return space;
+  const swap = (it: Item): Item => (map.has(it.type) ? { ...it, type: ITEM_PLUGIN_VIEW, props: { ...it.props, ...map.get(it.type) } } : it);
+  return { ...space, panels: space.panels.map((p) => ({ ...p, items: p.items.map(swap) })) };
 }
 
 /** 推一个工作台的变化给主人的界面连接, 每个端各给各的。 */

@@ -163,6 +163,8 @@
 | --- | --- | --- |
 | GET | `/api/v1/plugin-settings/{id}` | 本账号的设置项 `{ plugin, items: [{ id, title, type, default?, value }] }`, `value` 已合并清单默认值 |
 | PUT | `/api/v1/plugin-settings/{id}` | `{ "values": { "<设置 id>": 值 } }`, 值为 `null` 回到默认; 返回同 GET |
+| GET | `/api/v1/plugin-view/{id}/{view}` | 插件界面 (#209): 这个账号启用了插件且清单 `views` 声明了这个界面时, 回插件服务端拼的 `PluginView` (`protocol/src/v1/plugin-view.ts`, 下发前校验); 否则 404 |
+| POST | `/api/v1/plugin-view/{id}/{view}` | 界面上的动作: 体 `{ call, args?, form? }` (值只能是字符串, 数字, 布尔; args 覆盖同名 form), 回 `{ view?, toast? }`, 插件没回界面时宿主重画; 插件报错原样返回 |
 | POST | `/api/v1/plugin-command/{id}/{command}` | 执行命令的 `run.api`: 服务端代理, 只放行该插件自己的 POST 接口 (服务端插件的路由或它自己的 pdata), 其它 403; 没有这条命令或插件没启用 404 |
 
 - 插件已放行且本账号能用 (别人的开发插件不算) 就能看能改, 不要求已启用; 没放行 404。
@@ -422,7 +424,7 @@ pdata 接口 (下文) 的读写都可以带 `?owner=<所有者账号 id>`:
 
 ## 事件与扩展点
 
-扩展点目录与基数在 `EXT_POINTS` (commands, widgets, settings, collections, push.route, message.beforeSend, core.theme.base, core.chat.renderer, core.push.transport)。内核 `PluginKernel` 按账号给出生效的贡献: single 按 "账号选择 > 管理员默认 > 唯一启用者" 裁决, pipeline 按 before / after 拓扑排序。
+扩展点目录与基数在 `EXT_POINTS` (commands, widgets, settings, collections, push.route, message.beforeSend, core.theme.base, core.chat.renderer, core.push.transport, views)。内核 `PluginKernel` 按账号给出生效的贡献: single 按 "账号选择 > 管理员默认 > 唯一启用者" 裁决, pipeline 按 before / after 拓扑排序。
 
 各扩展点的契约 (#176):
 
@@ -437,6 +439,7 @@ pdata 接口 (下文) 的读写都可以带 `?owner=<所有者账号 id>`:
 | `core.theme.base` | single | 客户端 | 见上文主题插件 |
 | `core.chat.renderer` | single | 客户端 | `density` (compact / cozy), `bubble` (flat / filled), `time` (relative / absolute), `avatar` (布尔), 其它值校验不过 |
 | `core.push.transport` | single | 服务端插件 | 被选为提供者时接管推送, 抛错或没实现退回内置通道 |
+| `views` | multiple | 服务端插件 | 插件界面入口 (#209), 见上文 `/plugin-view`; 面板组件 `plugin_view` 的 `props.view` 只能指向本插件声明过的界面; `legacy` 声明它取代的旧组件类型 |
 
 - 服务端执行的扩展点只有 `"server": true` 的插件能贡献; single 点要 `core.replace`; pipeline 贡献必须写 `writes`, 运行时只收 `writes` 里声明的字段改动, 其余丢弃; 一段抛错就跳过它。
 - 消息流水线 (两个 pipeline, 推送通道, `core.message`) 按主人的启用与改选执行, 因为消息归主人。

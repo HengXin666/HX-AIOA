@@ -1,0 +1,103 @@
+package com.hengxin.aioa.ui.pview
+
+import com.hengxin.aioa.kit.PluginView
+import com.hengxin.aioa.kit.PvAction
+import com.hengxin.aioa.kit.PvBadge
+import com.hengxin.aioa.kit.PvCell
+import com.hengxin.aioa.kit.PvField
+import com.hengxin.aioa.kit.PvLink
+import com.hengxin.aioa.kit.PvNode
+import com.hengxin.aioa.kit.PvOption
+import com.hengxin.aioa.kit.PvRow
+import com.hengxin.aioa.kit.PvTime
+import com.hengxin.aioa.kit.PvToggle
+import com.hengxin.aioa.kit.PvTreeNode
+import org.json.JSONArray
+import org.json.JSONObject
+
+private const val K_LABEL = "label"
+private const val K_TONE = "tone"
+private const val K_TITLE = "title"
+private const val K_NODES = "nodes"
+private const val K_ITEMS = "items"
+private const val K_ROWS = "rows"
+private const val K_EMPTY = "empty"
+private const val K_TEXT = "text"
+private const val K_VALUE = "value"
+private const val K_URL = "url"
+private const val K_TIME = "time"
+private const val K_BADGES = "badges"
+private const val K_ACTION = "action"
+private const val K_ACTIONS = "actions"
+
+/** 插件界面 JSON (protocol/src/v1/plugin-view.ts) 转成共享组件库的模型; 认不出的节点跳过, 不让整页挂掉。 */
+object PvJson {
+    fun view(o: JSONObject): PluginView {
+        val r = o.optJSONObject("refresh")
+        return PluginView(o.str(K_TITLE), nodes(o.optJSONArray(K_NODES)), r?.optBoolean("data") == true, r?.optInt("everySec")?.takeIf { it > 0 })
+    }
+
+    private fun JSONObject.str(k: String): String? = if (has(k) && !isNull(k)) optString(k) else null
+
+    private fun <T> JSONArray?.map(fn: (JSONObject) -> T?): List<T> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it)?.let(fn) }
+
+    private fun strings(a: JSONArray?): List<String> = if (a == null) emptyList() else (0 until a.length()).map { a.optString(it) }
+
+    private fun scalars(o: JSONObject?): Map<String, Any> = o?.keys()?.asSequence()?.associateWith { o.get(it) } ?: emptyMap()
+
+    private fun time(o: JSONObject?): PvTime? = o?.let { PvTime(it.optLong("at"), it.optString("fmt"), it.str(K_LABEL)) }
+
+    private fun action(o: JSONObject?): PvAction? = o?.let { PvAction(it.optString("call"), it.optString(K_LABEL), scalars(it.optJSONObject("args")), it.str("confirm"), it.str(K_TONE)) }
+
+    private fun badge(o: JSONObject) = PvBadge(o.optString(K_TEXT), o.str(K_TONE))
+
+    private fun cell(o: JSONObject) = PvCell(o.optString(K_LABEL), o.str(K_VALUE), time(o.optJSONObject(K_TIME)), o.str(K_TONE))
+
+    private fun field(o: JSONObject) = PvField(
+        o.optString("name"), o.optString(K_LABEL), o.optString("type"), if (o.has(K_VALUE)) o.get(K_VALUE) else null, o.str("placeholder"),
+        o.optJSONArray("options").map { PvOption(it.optString(K_VALUE), it.optString(K_LABEL)) }, o.str("hint"),
+    )
+
+    private fun row(o: JSONObject): PvRow {
+        val spark = o.optJSONArray("spark")
+        return PvRow(
+            o.optString("id"), o.optString(K_TITLE), o.str("subtitle"), o.str(K_VALUE), o.str(K_TONE), o.optJSONObject("delta")?.let(::badge), o.str("note"),
+            o.optBoolean("dim"), o.optJSONArray(K_BADGES).map(::badge), time(o.optJSONObject(K_TIME)),
+            if (spark == null) emptyList() else (0 until spark.length()).map { spark.optDouble(it).toFloat() },
+            o.optJSONArray("links").map { PvLink(it.optString(K_LABEL), it.optString(K_URL)) },
+            o.optJSONObject("toggle")?.let { t -> action(t.optJSONObject(K_ACTION))?.let { PvToggle(t.optBoolean("on"), it) } },
+            o.optJSONArray(K_ACTIONS).map(::action), nodes(o.optJSONArray("detail")),
+        )
+    }
+
+    private fun tree(o: JSONObject): PvTreeNode = PvTreeNode(
+        o.optString("id"), o.optString(K_TITLE), o.optJSONArray("summary").map(::cell), o.optJSONArray(K_BADGES).map(::badge),
+        if (o.has("open")) o.optBoolean("open") else null, o.optJSONArray("children").map(::tree), o.optJSONArray(K_ROWS).map(::row),
+    )
+
+    fun nodes(a: JSONArray?): List<PvNode> = a.map(::node)
+
+    private fun node(o: JSONObject): PvNode? = when (o.optString("t")) {
+        "section" -> PvNode.Section(o.str(K_TITLE), nodes(o.optJSONArray(K_NODES)))
+        "text" -> PvNode.Text(o.optString(K_TEXT), o.str(K_TONE), o.str("size"))
+        "stats" -> PvNode.Stats(o.optJSONArray(K_ITEMS).map(::cell))
+        "kv" -> PvNode.Kv(o.optJSONArray(K_ITEMS).map(::cell))
+        "list" -> PvNode.Rows(o.optJSONArray(K_ROWS).map(::row), o.str(K_EMPTY))
+        "tree" -> PvNode.Tree(o.optJSONArray(K_NODES).map(::tree), o.str(K_EMPTY))
+        "progress" -> PvNode.Progress(o.optInt("i"), o.optInt("n"), o.str(K_LABEL), o.str(K_TONE), o.optBoolean("live"))
+        "table" -> PvNode.Table(strings(o.optJSONArray("cols")), o.optJSONArray(K_ROWS)?.let { r -> (0 until r.length()).map { strings(r.optJSONArray(it)) } } ?: emptyList())
+        "image" -> PvNode.Image(o.optString(K_URL), o.str("alt"))
+        "link" -> PvNode.Link(o.optString(K_LABEL), o.optString(K_URL))
+        "actions" -> PvNode.Actions(o.optJSONArray(K_ITEMS).map(::action))
+        "form" -> PvNode.Form(o.optString("id"), o.optJSONArray("fields").map(::field), o.optJSONArray(K_ACTIONS).map(::action), o.optBoolean("auto"))
+        "banner" -> PvNode.Banner(o.optString(K_TEXT), o.optString(K_TONE), o.str(K_TITLE), action(o.optJSONObject(K_ACTION)))
+        "empty" -> PvNode.Empty(o.optString(K_TEXT), o.str(K_TONE))
+        else -> null
+    }
+
+    /** 动作请求体: { call, args, form }。 */
+    fun actBody(a: PvAction, form: Map<String, Any>?): JSONObject = JSONObject().put("call", a.call).apply {
+        if (a.args.isNotEmpty()) put("args", JSONObject(a.args))
+        if (!form.isNullOrEmpty()) put("form", JSONObject(form))
+    }
+}

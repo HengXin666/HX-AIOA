@@ -25,6 +25,8 @@
 | `shares` | 否 | 清单 `shares` 声明的资源的实现 (#204): `list(svc, owner, type)` 列所有者的资源 `[{ rid, title }]`, `title(svc, owner, type, rid)` 取标题, 资源没了返回 `null`; 不写就不能共享。成员经 pdata 读写所有者那份还要在 `pdata` 里给 `shareOf(body)` (行属于哪个资源) 与可选的 `shareWrite` (附加写规则), 见 `server/src/plugins/todo-plugin.ts` |
 | `purge(svc, uid, ctx)` | 否 | 某个账号停用带 `?purge=1` 时清这个账号的数据, 返回删掉的行数 |
 
+插件界面 (#209): `views: { [清单 views 的 id]: { render, act } }`, 用 `@hx-aioa/server/sdk` 的 `ui` 拼 `PluginView`; render 只读本账号数据, 不要在里面出网; act 抛 `ApiFail` 给出中文报错, 回 `{ view?, toast? }`。细节见 `ext-points.md` 的 views 一节。
+
 ## 路由门控 gate
 
 | gate | 判谁的启用 |

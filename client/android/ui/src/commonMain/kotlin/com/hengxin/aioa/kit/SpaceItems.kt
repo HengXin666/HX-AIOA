@@ -74,6 +74,12 @@ fun SpaceItemView(space: Space, panel: SpacePanel, item: SpaceItem, source: Spac
             ItemType.TODO -> TodoView(item, source, handler)
             ItemType.CLOUD_AGENT -> Text("在云 Agent 空间里打开", c.textSecondary, 12)
             ItemType.PRICE_WATCH -> source.priceWatchView?.invoke(item.limit(PRICE_LIMIT)) ?: Text("比价看板只在 App 里显示", c.textSecondary, 12)
+            ItemType.PLUGIN_VIEW -> {
+                val plugin = item.str("plugin")
+                val view = item.str("view")
+                if (plugin == null || view == null) Text("这个插件界面缺少 plugin 或 view", c.danger, 12)
+                else source.pluginView?.invoke(plugin, view) ?: Text("插件界面只在 App 里显示", c.textSecondary, 12)
+            }
             else -> Text("未知组件 ${item.type}", c.danger, 12)
         }
     }

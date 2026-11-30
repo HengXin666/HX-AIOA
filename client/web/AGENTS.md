@@ -33,6 +33,10 @@
 - `?agmock` 的时间线场景 (中断与恢复失败, 审批被拒, HTTP 400, refusal) 在 `agentgui/dev-mock-timeline.ts`, 每个场景一个会话 (`t-int` / `t-deny` / `t-400` / `t-refuse`)。
 - 真机联调用 `tools/dev-agent-real.mjs` (数据放临时目录, 不动正在跑的探针) 加 web dev `?agmock&agpair=<配对地址>`。测试只用主人指定的免费模型, 工作目录用 `/tmp` 下的一次性仓库, 不碰有用的工作区。
 
+## 插件界面 (#209)
+
+- 插件专属界面不写在这里: 插件用服务端 `views` 给组件树, `src/ui/pview` 通用渲染 (`plugin_view` 组件); 缺组件就在协议 `plugin-view.ts` 加通用组件, 两端一起加。
+
 ## 提交
 
 - 提交标题不超过 72 个字符 (commit-lint 检查, 推送后才报)。
@@ -42,6 +46,7 @@
 ```bash
 npm run typecheck
 cd client/web && for f in src/agentgui/*.check.ts; do node --import tsx "$f"; done
+cd client/web && node --import tsx src/core/pview.check.ts && node --import tsx src/ui/pview/render.check.tsx  # 插件界面 (#209)
 npm run build -w client/web
 ```
 

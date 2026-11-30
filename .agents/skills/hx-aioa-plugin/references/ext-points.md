@@ -1,6 +1,6 @@
 # 扩展点契约
 
-真源: `EXT_POINTS` 在 `protocol/src/v1/plugin-v2.ts`, 内核裁决在 `server/src/plugins/kernel.ts` (`contributions`), 服务端执行在 `server/src/plugins/sdk/host.ts`。宿主只认这九个点, 插件不能自定义扩展点。
+真源: `EXT_POINTS` 在 `protocol/src/v1/plugin-v2.ts`, 内核裁决在 `server/src/plugins/kernel.ts` (`contributions`), 服务端执行在 `server/src/plugins/sdk/host.ts`。宿主只认这十个点, 插件不能自定义扩展点。
 
 ## 总表
 
@@ -15,6 +15,7 @@
 | `core.theme.base` | single | client | `core.replace` | 安卓 125, Web 185 |
 | `core.chat.renderer` | single | client | `core.replace` | 安卓 167, Web 185 |
 | `core.push.transport` | single | server | `core.replace`, `"server": true` | 与端无关 |
+| `views` | multiple | server | `"server": true`; 代码 `views[<贡献 id>]` | 按组件 `plugin_view` 算 (能力表 `items`) |
 
 能力表随客户端发布变化, 以 `protocol/src/v1/client-caps.ts` 为准; 维护规则见 `references/clients.md`。
 
@@ -80,6 +81,15 @@
 
 - 代码里 `transports[<贡献 id>]` 实现 `(svc, job) => Promise<boolean>`, `job` 是 `{ title, body, count, urgent, seq }`。
 - 被裁决为提供者时接管推送; 抛错或没实现时退回内置通道。有提供者时流水线认为有兜底通道可用。
+
+## views (#209)
+
+- 插件界面入口: 服务端插件代码给出一棵声明式组件树 (`protocol/src/v1/plugin-view.ts`), 两端通用渲染, 客户端不加载插件代码, 公开仓库也不需要插件专属界面。
+- 清单 `contributes.views: [{ "id": "<插件 id>.board", "title": "...", "legacy"?: "<旧组件类型>" }]`; 代码 `views: { [id]: { render(svc, uid, ctx), act?(svc, uid, call, args, ctx) } }`, 用 SDK 的 `ui` 拼。
+- 放到工作台: `widgets` 面板里放组件 `{ "type": "plugin_view", "props": { "view": "<界面 id>" } }`, 宿主补 `props.plugin`; 校验要求 view 是本插件声明过的。
+- 接口 `GET/POST /api/v1/plugin-view/{插件}/{界面}`: 按账号门控; 动作体 `{ call, args, form }` (args 优先), 回 `{ view?, toast? }`, 不回界面就重画; 下发前过 `checkPluginView`, 插件写错报 500。
+- 组件: section, text, stats, kv, list (行带链接, 开关, 操作, 详情), tree (分组树, 组头汇总, 展开状态在客户端), progress, table, image, link, actions, form, banner, empty; `refresh.data` 让客户端在本插件 pdata 变化后重取。动作回包的界面没写 refresh 时 (如编辑表单) 不被刷新冲掉。
+- `legacy`: 取代某个已删掉的旧组件类型, 存量工作台里的旧组件按这个界面显示。
 
 ## 新增扩展点
 

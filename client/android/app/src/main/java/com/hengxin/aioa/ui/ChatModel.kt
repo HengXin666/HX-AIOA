@@ -68,6 +68,7 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
     }
     val spaces = SpacesState(app, viewModelScope, metrics)
     val mmb = com.hengxin.aioa.ui.mmb.MmbState(app, viewModelScope)
+    val views = com.hengxin.aioa.ui.pview.PluginViews(app, viewModelScope)
     val seen = SeenStore(app)
     // 先拉一次来源列表: 聊天里按来源 id 显示最新名字要用
     val sources = SourcesState(app, viewModelScope).also { it.refresh() }
@@ -159,11 +160,13 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
         if (online) metrics.onOnline() else terms.onOffline()
         if (online) github.probeIfOff()
         if (online) mmb.onOnline()
+        if (online) views.onOnline()
         if (online) groups.refreshOpen()
         if (online) CrashLog.take(getApplication())?.let { send(CRASH_TITLE + FENCE + "\n" + it + "\n" + FENCE) }
     }
 
     override fun onFrame(frame: ServerFrame) {
+        views.onFrame(frame)
         if (metrics.onFrame(frame) || spaces.onFrame(frame) || mmb.onFrame(frame) || terms.onFrame(frame)) return
         if (frame is ServerFrame.ChatSync) return groups.directory.onSync(frame.topic, frame.chat)
         if (frame is ServerFrame.ShareSync) return com.hengxin.aioa.ui.share.ShareState.refreshAsync(getApplication())

@@ -1,4 +1,4 @@
-import type { ClientRef, Panel, Space } from "@hx-aioa/protocol";
+import { ITEM_PLUGIN_VIEW, type ClientRef, type Panel, type Space } from "@hx-aioa/protocol";
 import { PROTO_V1 } from "../constants";
 import type { Core } from "../core";
 import { attOf, sendFrame } from "../sockets";
@@ -31,7 +31,8 @@ export async function syncWidgets(core: Core, id: string): Promise<void> {
     ...w.panel!,
     id: w.id,
     title: w.panel!.title || w.title || w.id,
-    items: w.panel!.items.map((it) => ({ ...it, id: `w${i}.${it.id}` })),
+    // plugin_view 只写 view, 是哪个插件由宿主补上 (#209)
+    items: w.panel!.items.map((it) => ({ ...it, id: `w${i}.${it.id}`, ...(it.type === ITEM_PLUGIN_VIEW ? { props: { ...it.props, plugin: id } } : {}) })),
     ...(w.clients ? { clients: w.clients } : {}),
   }));
   const space: Space = { id: sid, title: row.manifest.group?.title ?? row.meta.name, ...(row.manifest.icon ? { icon: row.manifest.icon } : {}), tab: "none", panels };

@@ -3,6 +3,8 @@ import { isRange } from "./semver";
 import { TENANCY_FIELD, tenancyError, type PluginTenancy } from "./plugin-tenancy";
 import { validateSpace, type Panel } from "./space";
 import { SHARES_FIELD, sharesError, type ShareDecl, type ShareRun } from "./plugin-share";
+import { ITEM_TYPES } from "./constants";
+import { ITEM_PLUGIN_VIEW, VIEWS_POINT } from "./plugin-view";
 
 // 清单 v2 (定稿见 docs/design/plugin-arch.md): 只在 v1 字段上加, 不写 api 的旧清单按 "1" 理解
 export const PLUGIN_API_LEGACY = "1";
@@ -39,6 +41,8 @@ export const EXT_POINTS = {
   "core.theme.base": { card: "single", run: "client" },
   "core.chat.renderer": { card: "single", run: "client" },
   "core.push.transport": { card: "single", run: "server" },
+  // 插件界面入口 (#209): 服务端插件代码拼出界面, 两端通用渲染; 工作台组件 plugin_view 指向这里的 id
+  views: { card: "multiple", run: "server" },
 } as const satisfies Record<string, { card: Cardinality; run: "client" | "server" | "data"; scoped?: boolean; fields?: readonly string[] }>;
 export type ExtPoint = keyof typeof EXT_POINTS;
 export const isExtPoint = (v: string): v is ExtPoint => Object.hasOwn(EXT_POINTS, v);
@@ -85,6 +89,8 @@ export type Contribution = {
   icon?: string;
   run?: CommandRun;
   panel?: Panel;
+  // views: 这个界面取代的旧工作台组件类型 (存量空间里的这种组件按它显示)
+  legacy?: string;
   // core.chat.renderer: 消息列表的呈现方式, 没写的沿用默认
   density?: ChatDensity;
   bubble?: ChatBubble;
@@ -225,6 +231,7 @@ function contribution(id: string, point: ExtPoint, c: unknown): string | null {
     const errs = validateSpace({ id: "w", title: "w", panels: [c.panel] });
     if (errs.length) return `${where}: panel 不合法: ${errs[0]}`;
   }
+  if (point === VIEWS_POINT && c.legacy !== undefined && !(typeof c.legacy === "string" && SHORT_RE.test(c.legacy) && !(ITEM_TYPES as readonly string[]).includes(c.legacy))) return `${where}: legacy 是已删掉的旧组件类型名`;
   if (point === "core.chat.renderer" && !(oneOf(c.density, CHAT_DENSITY) && oneOf(c.bubble, CHAT_BUBBLE) && oneOf(c.time, CHAT_TIME) && (c.avatar === undefined || typeof c.avatar === "boolean"))) {
     return `${where}: density 只能是 ${CHAT_DENSITY.join("/")}, bubble 只能是 ${CHAT_BUBBLE.join("/")}, time 只能是 ${CHAT_TIME.join("/")}, avatar 是布尔`;
   }
@@ -283,7 +290,18 @@ export function checkExtras(raw: Record<string, unknown>): string | null {
   if (raw.server !== undefined && typeof raw.server !== "boolean") return "server 只能是 true / false";
   const net = ((raw.permissions as string[] | undefined) ?? []).find(isServerPerm);
   if (net && raw.server !== true) return `${net} 只给带服务端代码的插件 ("server": true)`;
-  return tenancyError(raw) ?? sharesError(raw) ?? shareRunError(raw) ?? budget(raw.budget);
+  return tenancyError(raw) ?? sharesError(raw) ?? shareRunError(raw) ?? viewRefError(raw) ?? budget(raw.budget);
+}
+
+/** 面板里的 plugin_view 组件只能指向本插件 contributes.views 声明过的界面。 */
+function viewRefError(raw: Record<string, unknown>): string | null {
+  const contrib = (raw.contributes ?? {}) as Partial<Record<ExtPoint, Contribution[]>>;
+  const views = new Set((contrib.views ?? []).map((v) => v.id));
+  for (const w of contrib.widgets ?? []) {
+    const bad = (w.panel?.items ?? []).find((it) => it.type === ITEM_PLUGIN_VIEW && !views.has(String(it.props?.view)));
+    if (bad) return `widgets/${w.id}: 组件 ${bad.id} 的 props.view 要写本插件 contributes.views 里的 id`;
+  }
+  return null;
 }
 
 /** 命令的 run.share 必须指向清单 shares 里声明过的 type。 */

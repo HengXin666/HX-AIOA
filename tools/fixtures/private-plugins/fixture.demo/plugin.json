@@ -5,6 +5,19 @@
   "version": "1.0.0",
   "api": "2",
   "server": true,
-  "tenancy": { "audience": "all", "data": "own" },
-  "permissions": ["net:example.com"]
+  "tenancy": {
+    "audience": "all",
+    "data": "own"
+  },
+  "permissions": [
+    "net:example.com"
+  ],
+  "contributes": {
+    "views": [
+      {
+        "id": "fixture.demo.board",
+        "title": "夹具看板"
+      }
+    ]
+  }
 }

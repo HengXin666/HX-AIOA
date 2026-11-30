@@ -1,4 +1,4 @@
-import type { HookAdapter, PluginChange, ShareAccess, ShareResource, ShareRole, ShareState } from "@hx-aioa/protocol";
+import type { HookAdapter, PluginChange, PluginView, ShareAccess, ShareResource, ShareRole, ShareState, ViewReply, ViewScalar } from "@hx-aioa/protocol";
 import type { Core, Route } from "../../core";
 import type { Env } from "../../env";
 import type { Timers } from "../../timers";
@@ -73,6 +73,13 @@ export type PDataHooks = {
   shareWrite?: (core: Core, owner: string, prev: unknown, next: unknown) => string | null;
 };
 
+/** 插件界面 (#209): 渲染与动作都只碰 uid 这个账号自己的数据; act 不回 view 时宿主重取 render。出错抛 ApiFail, 客户端原样提示。 */
+export type ViewArgs = Record<string, ViewScalar>;
+export type ViewDef<S> = {
+  render: (svc: S, uid: string, ctx: PluginContext) => PluginView | Promise<PluginView>;
+  act?: (svc: S, uid: string, call: string, args: ViewArgs, ctx: PluginContext) => ViewReply | void | Promise<ViewReply | void>;
+};
+
 export type ServerPluginDef<S = unknown> = {
   id: string;
   /** 随部署打包的清单 (plugin.json): 出网权限取它与白名单快照的并集, 单测用它核对声明。 */
@@ -97,6 +104,8 @@ export type ServerPluginDef<S = unknown> = {
   pdata?: PDataHooks;
   /** 清单 shares 声明的资源类型的实现 (#204); 没写就不能共享。 */
   shares?: ShareDef<S>;
+  /** 清单 contributes.views 里每个界面的实现 (#209)。 */
+  views?: Record<string, ViewDef<S>>;
   /** 自己排的闹钟到点: names 里的名字或 "名字:" 开头的都归它。 */
   timer?: { names: string[]; fire: (svc: S, name: string, ctx: PluginContext) => Promise<void> | void };
   /** 自己的白名单或启用状态变了 (放行, 换版本, 撤销, 启用, 停用) 后调用; 生命周期钩子, 不经事件总线。 */

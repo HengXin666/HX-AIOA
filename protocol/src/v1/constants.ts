@@ -59,6 +59,8 @@ export const ITEM_TYPES = [
   "cloud_agent",
   // 慢慢买比价看板: 客户端手写, 读本账号插件数据 hengxin666.mmb 的 watch / snap / run
   "price_watch",
+  // 插件界面 (#209): props.view 指向插件 contributes.views 的一项, 界面由插件服务端代码给, 两端通用渲染
+  "plugin_view",
 ] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
 

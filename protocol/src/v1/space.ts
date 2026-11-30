@@ -28,6 +28,7 @@ export const CATEGORY_OF: Record<ItemType, ItemCategory> = {
   todo: "list",
   cloud_agent: "interaction",
   price_watch: "list",
+  plugin_view: "interaction",
 };
 // 这些组件读指标, 必须绑定; 图表还必须写明它回答什么问题
 export const BIND_REQUIRED: readonly ItemType[] = ["value", "sparkline", "line", "ring", "status_grid"];
@@ -116,6 +117,9 @@ function checkItem(it: unknown, at: string, errs: string[]): void {
     errs.push(`${at}: 图表 ${type} 需要 question, 写明它回答什么问题`);
   }
   if (it.props !== undefined && !isObj(it.props)) errs.push(`${at}: props 必须是对象`);
+  if (type === "plugin_view" && !(isObj(it.props) && typeof it.props.view === "string" && it.props.view.length > 0 && optStr(it.props.plugin))) {
+    errs.push(`${at}: plugin_view 需要 props.view (插件 contributes.views 的 id)`);
+  }
   if (type === "button") {
     const a = it.action;
     if (!isObj(a) || typeof a.agent !== "string" || typeof a.command !== "string") {

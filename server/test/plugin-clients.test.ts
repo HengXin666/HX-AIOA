@@ -117,7 +117,7 @@ test("握手参数: client 与 cb 解析, /compat 回带, 连接上记下, 没�
 
 test("工作台按端: 不支持的端不给插件工作台, 组件级 clients 裁剪; 推送按连接的端分别出帧", () => {
   const web = ok(base({ id: "alice.web", clients: ["web"], engines: { aioa: "^2", web: ">=1" } }));
-  const kernel = { get: (id: string) => (id === web.id ? { manifest: web } : undefined) };
+  const kernel = { get: (id: string) => (id === web.id ? { manifest: web } : undefined), list: () => [{ id: web.id }] };
   const sent: Record<string, unknown[]> = { a: [], w: [] };
   const fakeWs = (k: string, a: Record<string, unknown>) => ({ send: (t: string) => sent[k]!.push(JSON.parse(t)), deserializeAttachment: () => ({ proto: "v1", role: "client", device: k, ...a }) });
   const sockets = new Sockets(() => [fakeWs("a", {}), fakeWs("w", { client: "web", cb: 105 })] as never, () => new Set());

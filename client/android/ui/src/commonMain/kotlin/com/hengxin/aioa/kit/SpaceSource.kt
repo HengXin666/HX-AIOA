@@ -31,6 +31,8 @@ interface SpaceSource {
     val todoView: (@Composable (subject: String, limit: Int) -> Unit)? get() = null
     /** 比价看板 (price_watch) 的渲染, 最多几项; 数据与写入都在 App 里, 没给时只显示提示。 */
     val priceWatchView: (@Composable (limit: Int) -> Unit)? get() = null
+    /** 插件界面 (plugin_view) 的渲染: App 取界面, 执行动作, 用 PluginViewBody 画; 没给时只显示提示。 */
+    val pluginView: (@Composable (plugin: String, view: String) -> Unit)? get() = null
 }
 
 /** 组件上的用户操作; 危险按钮的二次确认由实现方负责。 */
