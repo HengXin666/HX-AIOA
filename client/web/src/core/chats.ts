@@ -190,6 +190,14 @@ class ChatStore {
         if (c && Number(f.read) > (c.read ?? 0)) this.upsert({ ...c, read: Number(f.read) }, false);
         return;
       }
+      // Agent 活跃时间 (#129): 只改内存; 漏了它, 重新接入后 Agent 用新密钥发了消息, 界面还停在 "新密钥还没被用过" (#201)
+      case "agent_active": {
+        const c = this.meta(String(f.channel));
+        const at = Number(f.active);
+        if (!c?.agents?.some((a) => a.keyId === f.keyId && at > (a.active ?? 0))) return;
+        this.upsert({ ...c, agents: c.agents.map((a) => (a.keyId === f.keyId ? { ...a, active: at } : a)) }, false);
+        return;
+      }
     }
   }
 

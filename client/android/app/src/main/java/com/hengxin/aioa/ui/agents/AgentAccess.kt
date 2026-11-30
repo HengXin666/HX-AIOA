@@ -43,7 +43,7 @@ fun agentAccess(a: ChatAgent, now: Long, listening: Boolean = false, channel: St
     if (!used && a.rotated != null) out += AccessIssue(ISSUE_REVOKED, AccessLevel.ERROR, "旧密钥已作废, 新密钥还没被用过", "Agent 手里如果还是旧密钥, 每次请求都会被拒绝, 群里收不到它的消息。把新接入语发给它; 新接入语找不到了就再重新接入一次。", p)
     else if (!used) out += AccessIssue("unused", w, "还没报到", "密钥已生成, 但 Agent 还没用它连过来。把接入语原样发给它, 它照做后这里会自动变绿。", p)
     if (used && !reported && !push) out += AccessIssue("noReport", w, "连上了, 但还没报到", "它用新密钥动过, 却还没拉专属指令报到, 可能还按旧规则干活。让它重新执行接入语里的 hxaioa guide --ack。", p)
-    if (!push && channel != null && channel !in a.reads) out += AccessIssue("noRead", w, "读不到本群", "可读的群里没开本群, 它只能发不能读, 看不到你在群里说的话。在设置里打开本群。", AccessFix.SETTINGS)
+    if (channel != null && channel !in a.reads) out += AccessIssue("noRead", w, "读不到本群", "可读的群里没开本群, 它只能发不能读, 看不到你在群里说的话。在设置里打开本群。", AccessFix.SETTINGS)
     val skills = a.skills
     if (reported && skills != null && a.setup != null && skills.setup != a.setup) out += AccessIssue("setup", AccessLevel.ERROR, "接入版本落后, 需要重发接入语", "它装的是接入版本 ${skills.setup}, 当前是 ${a.setup}。大更新要你亲手把新接入语发给它, 否则它会停在旧版本。", p)
     if (reported && skills == null && !push) out += AccessIssue("legacy", AccessLevel.INFO, "还在用旧的专属指令", "它没装 skill, 小更新不会自动生效。重新接入一次就改用 skill。", AccessFix.ROTATE)

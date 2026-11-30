@@ -50,7 +50,7 @@ private val TIPS = listOf(
 const val MODE_FULL = "full"
 const val MODE_PUSH = "push"
 private val MODE_CHOICES = listOf(MODE_FULL to "完整接入 (推荐)", MODE_PUSH to "仅推送")
-private const val MODE_HINT = "宿主不允许被外部系统驱动 (每轮与更新由本 App 驱动) 时选仅推送: 它用自己的定时跑任务, 只往群里推结果; 不回群消息, 不自动更新。"
+private const val MODE_HINT = "仅推送: 装好命令行与 skill 后用它自己的定时跑任务, 有结果推到群里, 不逐条回复; 每轮先看你在群里的回话, 按你的反馈调整推送。"
 
 /** 第二步的接法选择: 完整接入 (推荐) 或仅推送, 下面一行说明什么时候选仅推送。 */
 @OptIn(ExperimentalLayoutApi::class)
@@ -92,9 +92,9 @@ private fun nextSteps(name: String) = listOf(
     "想改定时或任务, 也在群里说; 换一个 Agent 就在 Agent 设置里重新接入。",
 )
 
-// 仅推送 (#168): 不读不回群消息, 改任务改它那边的定时任务
+// 仅推送 (#168 #201): 每轮看主人的回话按反馈调整, 不逐条回复; 改任务改它那边的定时任务
 private fun pushNextSteps(name: String) = listOf(
-    "$name 只往群里推结果, 不读也不回群消息, 在群里跟它说话没有用。",
+    "$name 每轮先看你在群里的回话: 说哪类推得好它就多推, 说不要的就少推。",
     "想改任务或定时, 直接改它那边的定时任务。",
     "群的展示方式改了, 在 Agent 设置里复制新的接入语重发。",
 )

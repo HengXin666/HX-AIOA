@@ -124,7 +124,7 @@ export function AgentBasics({ channel, a, patch }: { channel: string; a: ChatAge
         </div>
       </Line>
       <Line k="接法">
-        <span className="pt-1.5 text-sm text-foreground">{a.mode === "push" ? "仅推送 (用它自己的定时跑, 只往群里推结果)" : "完整接入"}</span>
+        <span className="pt-1.5 text-sm text-foreground">{a.mode === "push" ? "仅推送 (用它自己的定时跑, 按你的回话调整推送)" : "完整接入"}</span>
       </Line>
       {a.plugin && (
         <Line k="插件">

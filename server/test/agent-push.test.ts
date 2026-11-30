@@ -9,51 +9,53 @@ import { ChatStore } from "../src/chat-store";
 import type { Core, Principal } from "../src/core";
 import { memSql } from "./sql";
 
-// 仅推送接法 (#168): 接入语, 完整接入语的兜底, 新建时存接法, 第一次推送算接入
+// 仅推送接法 (#168 #201): 接入语, 完整接入不再有退路, 新建时存接法, 第一次推送算接入
 const BASE = "https://aioa.example.com";
 const CH = "c_demo";
 const DOC = "https://github.com/HengXin666/HX-AIOA/blob/main/docs/agent-push.md";
 const opts = { title: "福利羊毛", channel: CH, setup: 1, key: "k_1", mode: "push" as const };
 
-test("仅推送接入语: 同样的开头与任务段, 不装东西, 有带地址和密钥的 curl 与限制", () => {
+test("仅推送接入语: 同样的开头与任务段, 必须装命令行与 skill, 用 hxaioa 推送, 先看主人的反馈 (#201)", () => {
   const p = agentPush(BASE, { ...opts, task: "整理最新帖子" });
   assert.ok(p.startsWith('帮我接入 HX-AIOA 群 "福利羊毛"。'));
   assert.match(p, /背景: HX-AIOA 是我自己部署的消息聚合 App \(服务地址 https:\/\/aioa\.example\.com, 源码公开在 https:\/\/github\.com\/HengXin666\/HX-AIOA\)/);
-  assert.ok(p.indexOf("背景:") < p.indexOf(SETUP_TASK_MARK) && p.indexOf(SETUP_TASK_MARK) < p.indexOf("curl"));
+  assert.ok(p.indexOf("背景:") < p.indexOf(SETUP_TASK_MARK) && p.indexOf(SETUP_TASK_MARK) < p.indexOf("hxaioa login"));
   assert.match(p, /\n\n整理最新帖子\n\n/);
-  assert.doesNotMatch(p, /hxaioa|skill install|login|Node 22|sha256/, "不装命令行, 不登录, 不装 skill");
-  assert.ok(p.includes(`curl -fsS -X POST ${BASE}/api/v1/messages -H "Authorization: Bearer k_1" -H "Content-Type: application/json"`));
-  assert.match(p, /用你自己的定时任务跑上面 "要你做的事"/);
-  assert.match(p, /\{"text":"内容"\}/);
-  assert.match(p, /没有新结果就不推。记下推过什么/);
-  assert.match(p, /限制: 不读也不回群里的消息, 没有自动更新, 没有动态定时/);
-  assert.match(p, /以后要改任务, 我直接改你那边的定时任务/);
+  assert.match(p, /hxaioa 和 skill 都必须装, 不装就接不上/);
+  assert.match(p, /sha256sum -c SHA256SUMS/);
+  assert.ok(p.includes(`hxaioa login ${BASE} k_1`));
+  assert.match(p, /hxaioa skill install --setup 1/);
+  assert.match(p, /按 hx-aioa skill 的仅推送接法处理群 "福利羊毛" 一轮。每轮任务: 整理最新帖子/);
+  assert.match(p, /先 hxaioa memory 与 hxaioa read --new/);
+  assert.match(p, /hxaioa send "内容"/);
+  assert.match(p, /没有新结果就不推/);
+  assert.match(p, /说不要或不感兴趣的少推或不推/);
+  assert.match(p, /只有 hxaioa 的输出里出现 "可用更新" 时/);
+  assert.doesNotMatch(p, /curl -fsS -X POST|Bearer|不装任何东西|不读也不回/, "不再手写 curl, 密钥不出现在请求里");
   assert.ok(p.includes(DOC));
   assert.doesNotMatch(p, /"feed"/, "聊天群不给 feed 格式");
 });
 
 test("仅推送接入语: 信息流群发 feed, 每条带 at, kind 只用 feed-tags 的 id", () => {
   const p = agentPush(BASE, { ...opts, view: "feed" });
-  assert.match(p, /\{"feed":\{"source":"<来源名>","items":\[\{"id":"<帖子 id>"[^\n]*"at":"/);
-  assert.match(p, /每条都带 at \(原帖发布时间/);
-  assert.ok(p.includes(`curl -fsS ${BASE}/api/v1/chat-agent/feed-tags -H "Authorization: Bearer k_1"`));
+  assert.match(p, /hxaioa api POST \/api\/v1\/messages '\{"feed":\{"source":"<来源名>","items":\[\{"id":"<帖子 id>"[^\n]*"at":"/);
+  assert.match(p, /每条都带 at \(原帖发布时间\)/);
+  assert.ok(p.includes("hxaioa api GET /api/v1/chat-agent/feed-tags"));
   assert.match(p, /拿不准就不写/);
   assert.match(p, /<发出前把这一行换成你的任务/, "没写任务时留占位");
 });
 
-test("仅推送接入语: 重新设置用的不含密钥与任务段, 按 mode 分派", () => {
+test("仅推送接入语: 重新设置用的不含密钥, 登录与任务段, 按 mode 分派", () => {
   const p = setupFor(BASE, { title: "福利羊毛", channel: CH, setup: 1, mode: "push" });
-  assert.match(p, /帮我重新设置 HX-AIOA 群 "福利羊毛" 的仅推送接入 \(密钥不变, 用原来那把\)/);
-  assert.ok(!p.includes(SETUP_TASK_MARK) && !p.includes("k_1"));
-  assert.match(p, /Bearer <原来的密钥>/);
-  assert.match(setupFor(BASE, { ...opts, mode: undefined }), /hxaioa login/);
+  assert.match(p, /帮我重新设置 HX-AIOA 群 "福利羊毛" 的仅推送接入 \(已经登录过, 密钥不变\)/);
+  assert.ok(!p.includes(SETUP_TASK_MARK) && !p.includes("k_1") && !p.includes("hxaioa login"));
+  assert.match(p, /每轮任务: <原来定时任务里写的任务/);
+  assert.match(setupFor(BASE, { ...opts, mode: undefined }), /用 hx-aioa skill 处理群/);
 });
 
-test("完整接入语: 末尾一句兜底, 指向仅推送说明, 不点名宿主", () => {
+test("完整接入语: 不再给改用仅推送的退路 (#201)", () => {
   const fresh = agentSetup(BASE, { title: "福利羊毛", channel: CH, setup: 1, key: "k_1" });
-  const line = `如果你的宿主不允许由外部系统驱动每一轮或更新, 不要整段拒绝: 告诉我一声, 并改用仅推送接法 (见 ${DOC}), 用上面的密钥推送结果。`;
-  assert.ok(fresh.endsWith(line));
-  assert.ok(agentSetup(BASE, { title: "福利羊毛", channel: CH, setup: 2 }).endsWith("用原来的密钥推送结果。"));
+  assert.ok(!fresh.includes(DOC) && !fresh.includes("不要整段拒绝"));
 });
 
 function setup() {
@@ -90,7 +92,7 @@ test("新建: mode 存进群 Agent 资料, 接入语按接法生成; 不写为�
   assert.equal(push.status, 200);
   assert.equal(push.body.agent.mode, "push");
   assert.equal(chats.chat(CH)?.agents?.[0]?.mode, "push");
-  assert.ok(push.body.prompt.includes(`Bearer ${push.body.key}`) && !push.body.prompt.includes("hxaioa"));
+  assert.ok(push.body.prompt.includes(`hxaioa login ${BASE} ${push.body.key}`) && push.body.prompt.includes("仅推送接法处理群"));
   const full = await create(core, { name: "整理员", reads: [CH] });
   assert.equal(full.body.agent.mode, undefined);
   assert.match(full.body.prompt, /hxaioa login/);

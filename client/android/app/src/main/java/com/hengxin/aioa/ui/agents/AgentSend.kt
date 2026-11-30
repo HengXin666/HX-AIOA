@@ -58,8 +58,8 @@ fun SendPane(model: ChatModel, group: String, name: String, ob: Onboard) {
     var showAll by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf<String?>(null) }
     val commands = commandsOf(ob.prompt)
-    // 仅推送的接入语 (#168) 没有终端命令: 不显示命令区与 "只复制命令"
-    val push = ob.agent.mode == MODE_PUSH || commands.isEmpty()
+    // 仅推送 (#168) 也要装命令行与 skill (#201), 命令区照常显示, 只是等的是第一次推送
+    val push = ob.agent.mode == MODE_PUSH
     val live = model.groups.directory.metas[group]?.agents?.firstOrNull { it.keyId == ob.agent.keyId }
     val joined = live?.joined != null && live.pending != true
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -35,12 +35,12 @@ export const MODE_CHOICES: { mode: AgentMode; label: string }[] = [
   { mode: "full", label: "完整接入 (推荐)" },
   { mode: "push", label: "仅推送" },
 ];
-export const TXT_MODE_HINT = "宿主不允许被外部系统驱动 (每轮与更新由本 App 驱动) 时选仅推送: 它用自己的定时跑任务, 只往群里推结果; 不回群消息, 不自动更新。";
+export const TXT_MODE_HINT = "仅推送: 装好命令行与 skill 后用它自己的定时跑任务, 有结果推到群里, 不逐条回复; 每轮先看你在群里的回话, 按你的反馈调整推送。";
 export const TXT_SEND_FULL = "整段接入语发给它, 它会自己装好, 建定时并报到。密钥只显示这一次。";
 export const TXT_SEND_PUSH = "整段接入语发给它, 它用自己的定时跑任务, 第一次推送成功就算接入。密钥只显示这一次。";
 
 export const pushNextSteps = (name: string) => [
-  `${name} 只往群里推结果, 不读也不回群消息, 在群里跟它说话没有用。`,
+  `${name} 每轮先看你在群里的回话: 说哪类推得好它就多推, 说不要的就少推。`,
   "想改任务或定时, 直接改它那边的定时任务。",
   "群的展示方式改了, 在 Agent 设置里复制新的接入语重发。",
 ];
