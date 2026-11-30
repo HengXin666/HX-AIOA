@@ -86,6 +86,11 @@ test("探针会话: 脱离期间的输出进缓冲, 凭证接回后从序号补�
 test("探针会话: 未确认超过窗口暂停读 pty, 确认后恢复; 脱离超过保留时长才结束", () => {
   const { terms, sent, ptys, tick } = fakeTerm();
   terms.handle({ t: "term_open", sid: "s", cols: 80, rows: 24 });
+  // 从没回过 term_ack 的客户端 (旧安卓端) 不做流控, 否则输出多了就卡死
+  terms.handle({ t: "term_open", sid: "old", cols: 80, rows: 24 });
+  ptys[1].onData(Buffer.alloc(600 * 1024, 65));
+  assert.equal(ptys[1].paused, false);
+  terms.handle({ t: "term_ack", sid: "s", seq: 0 });
   sent.length = 0;
   ptys[0].onData(Buffer.alloc(600 * 1024, 65));
   assert.equal(ptys[0].paused, true);

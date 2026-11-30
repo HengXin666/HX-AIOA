@@ -109,7 +109,7 @@ export function createTerminals(send, opts = {}) {
   const spawnPty = opts.spawnPty ?? defaultSpawn;
   const keepMs = opts.keepMs ?? KEEP_MS;
   const now = opts.now ?? Date.now;
-  // 工作台终端 (probe-agent-term) 不回 term_ack, 关掉流控
+  // 工作台终端 (probe-agent-term) 不回 term_ack, 关掉流控; 普通会话也要等客户端回过一次 term_ack 才开 (旧安卓端不回)
   const flow = opts.flow !== false;
   const fs = fsMod ? fsMod.createFs({ send, cwdOf: (sid) => sessions.get(sid)?.io, live: (sid) => sessions.get(sid)?.attached === true }) : null;
 
@@ -136,7 +136,7 @@ export function createTerminals(send, opts = {}) {
   }
 
   function gate(s) {
-    const over = flow && s.attached && s.sent - s.acked > ACK_WINDOW;
+    const over = flow && s.acks && s.attached && s.sent - s.acked > ACK_WINDOW;
     if (over && !s.paused) (s.paused = true), s.io.pause();
     else if (!over && s.paused) (s.paused = false), s.io.resume();
   }
@@ -144,7 +144,7 @@ export function createTerminals(send, opts = {}) {
   function open(f) {
     if (sessions.has(f.sid)) return send({ t: "term_close", sid: f.sid, reason: "会话已存在" });
     if (sessions.size >= MAX_SESSIONS) return send({ t: "term_close", sid: f.sid, reason: "会话已满" });
-    const s = { ring: new Ring(RING_BYTES), resume: newResume(), attached: true, sent: 0, acked: 0, paused: false, last: now(), io: null };
+    const s = { ring: new Ring(RING_BYTES), resume: newResume(), attached: true, sent: 0, acked: 0, paused: false, acks: false, last: now(), io: null };
     const onData = (b) => {
       const from = s.ring.end;
       s.ring.push(b);
@@ -212,6 +212,7 @@ export function createTerminals(send, opts = {}) {
       } else if (f.t === "term_resize") {
         s.io.resize(f.cols, f.rows);
       } else if (f.t === "term_ack") {
+        s.acks = true;
         if (f.seq > s.acked && f.seq <= s.sent) s.acked = f.seq;
         gate(s);
       } else if (f.t === "term_detach") {
