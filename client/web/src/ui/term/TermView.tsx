@@ -6,13 +6,17 @@ import { toast } from "sonner";
 import { TXT_RECONNECTING } from "../../term/constants";
 import { createEngine, type TermEngine } from "../../term/engine";
 import { mods } from "../../term/keys";
-import type { Tab } from "../../term/tabs";
+import { termTabs, type Tab } from "../../term/tabs";
 import { pickedFromDrop, uploadPicked } from "../../term/upload";
 import { FindBar } from "./FindBar";
 import { useSession } from "./hooks";
 
+// 显示在哪: 占满, 分栏左边, 分栏右边, 不显示
+export type Slot = "full" | "left" | "right" | null;
+const SLOT_CLASS = { full: "inset-0", left: "inset-y-0 left-0 right-1/2", right: "inset-y-0 left-1/2 right-0 border-l" } as const;
+
 // 一个标签的终端: 输出按会话推进, 断线时在右上角显示 "重连中" 而不是关闭; 文件拖进来上传到 shell 当前目录
-export function TermView({ tab, active, fontSize, onClose, onReopen }: { tab: Tab; active: boolean; fontSize: number; onClose: () => void; onReopen: () => void }) {
+export function TermView({ tab, slot, active, fontSize, onClose, onReopen }: { tab: Tab; slot: Slot; active: boolean; fontSize: number; onClose: () => void; onReopen: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const eng = useRef<TermEngine | null>(null);
   const s = useSession(tab.session);
@@ -73,8 +77,9 @@ export function TermView({ tab, active, fontSize, onClose, onReopen }: { tab: Ta
 
   return (
     <div
-      hidden={!active}
-      className="absolute inset-0 flex flex-col"
+      hidden={!slot}
+      className={`absolute flex flex-col ${slot ? SLOT_CLASS[slot] : "inset-0"} ${active && (slot === "left" || slot === "right") ? "shadow-[inset_0_2px_0_0_var(--ring)]" : ""}`}
+      onPointerDownCapture={() => termTabs.focusTab(tab.id)}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes("Files") || !s.live) return;
         e.preventDefault();

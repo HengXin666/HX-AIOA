@@ -3,7 +3,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyMedia, EmptyTitle } from "@
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup, type ResizablePanelHandle } from "@hx/ui/ui/resizable";
 import { Sheet, SheetContent, SheetTitle } from "@hx/ui/ui/sheet";
-import { FolderTree, Minus, PanelLeft, Plus, SquareTerminal, Type } from "lucide-react";
+import { Columns2, FolderTree, Minus, PanelLeft, Plus, SquareTerminal, Type } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useResources } from "../../app/hooks";
 import { nav } from "../../app/router";
@@ -13,7 +13,7 @@ import { FileTree } from "./FileTree";
 import { useFontSize, useTabs, useVisualHeight } from "./hooks";
 import { KeyBar } from "./KeyBar";
 import { TabStrip, type HostOpt } from "./TabStrip";
-import { TermView } from "./TermView";
+import { TermView, type Slot } from "./TermView";
 import { TicketDialog } from "./TicketDialog";
 import { TransferPanel } from "./Transfers";
 
@@ -21,7 +21,10 @@ const quote = (p: string) => `'${p.replace(/'/g, `'\\''`)}'`;
 
 // 终端页 (#126): 跨主机多标签; 电脑宽度 = 左侧文件树 + 标签 + 终端 (可拖宽), 窄屏 = 单栏 + 抽屉文件树 + 快捷键行
 export default function TermPage({ narrow = false, openSubject }: { narrow?: boolean; openSubject?: string }) {
-  const { tabs, active } = useTabs();
+  const { tabs, active: left, split, focus } = useTabs();
+  // 分栏时 "当前标签" 是获得焦点那一栏的; 文件树, 快捷键行, 标签高亮都跟它
+  const active = focus === 1 && split ? split : left;
+  const slotOf = (id: string): Slot => (split ? (id === left ? "left" : id === split ? "right" : null) : id === left ? "full" : null);
   const res = useResources();
   const [font, setFont] = useFontSize();
   const [asking, setAsking] = useState<HostOpt | null>(null);
@@ -56,16 +59,21 @@ export default function TermPage({ narrow = false, openSubject }: { narrow?: boo
           <FolderTree />
         </Button>
       ) : (
-        <Button size="icon-sm" variant="ghost" aria-label="显示或隐藏文件树" title="文件树" onClick={() => side.current?.toggle()}>
-          <PanelLeft />
-        </Button>
+        <>
+          <Button size="icon-sm" variant={split ? "secondary" : "ghost"} aria-label={split ? "取消分栏" : "向右分栏"} title={split ? "取消分栏" : "向右分栏 (至少两个标签)"} aria-pressed={!!split} disabled={!split && tabs.length < 2} onClick={() => termTabs.toggleSplit()}>
+            <Columns2 />
+          </Button>
+          <Button size="icon-sm" variant="ghost" aria-label="显示或隐藏文件树" title="文件树" onClick={() => side.current?.toggle()}>
+            <PanelLeft />
+          </Button>
+        </>
       )}
     </>
   );
   const terms = (
     <div className="relative min-h-0 flex-1 bg-background">
       {tabs.map((t) => (
-        <TermView key={t.id} tab={t} active={t.id === active} fontSize={font} onClose={() => termTabs.close(t.id)} onReopen={() => reopen(t)} />
+        <TermView key={t.id} tab={t} slot={narrow ? (t.id === active ? "full" : null) : slotOf(t.id)} active={t.id === active} fontSize={font} onClose={() => termTabs.close(t.id)} onReopen={() => reopen(t)} />
       ))}
       {!tabs.length && <Welcome hosts={hosts} onPick={start} />}
     </div>

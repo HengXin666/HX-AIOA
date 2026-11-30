@@ -9,7 +9,8 @@ import { dropTree } from "./tree-state";
 
 export type Tab = { id: string; subject: string; title: string; session: TermSession; fs: FsClient };
 type Saved = { id: string; subject: string; title: string; sid: string; resume: string };
-type Snap = { tabs: Tab[]; active: string; v: number };
+// 桌面分栏 (#206): split 是右栏的标签 (空表示不分栏), focus 是当前操作的栏 (0 左 1 右); 文件树, 快捷键跟着它
+type Snap = { tabs: Tab[]; active: string; split: string; focus: 0 | 1; v: number };
 const DEFAULT_SIZE = { cols: 80, rows: 24 };
 // 票据 60 秒有效, 留一点余量; 同一主机连开几个标签不必每个都输密码
 const TICKET_MARGIN_MS = 5_000;
@@ -19,7 +20,7 @@ const rid = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toStri
 // 终端标签: 跨主机多个, 顺序 / 名字 / 恢复凭证记在 sessionStorage, 刷新后自动接回还活着的会话
 class TermTabs {
   readonly changed = new Emitter<void>();
-  private snap: Snap = { tabs: [], active: "", v: 0 };
+  private snap: Snap = { tabs: [], active: "", split: "", focus: 0, v: 0 };
   private tickets = new Map<string, { ticket: string; exp: number }>();
   private users = 0;
   private offs: (() => void)[] = [];
@@ -54,7 +55,9 @@ class TermTabs {
     const session = new TermSession({ sid: rid("s"), subject, ticket: t.ticket, ...size });
     const tab = this.add({ id: rid("t"), subject, title, session, fs: new FsClient(session) });
     if (link.state === "online") session.start();
-    this.set({ tabs: [...this.snap.tabs, tab], active: tab.id });
+    const tabs = [...this.snap.tabs, tab];
+    // 分栏且焦点在右栏时, 新标签开在右栏
+    this.set(this.snap.split && this.snap.focus === 1 ? { tabs, split: tab.id } : { tabs, active: tab.id });
     return tab;
   }
 
@@ -67,12 +70,39 @@ class TermTabs {
     dropTree(id);
     const rest = this.snap.tabs.filter((t) => t.id !== id);
     const i = this.snap.tabs.indexOf(tab);
+    const { split } = this.snap;
+    // 关掉分栏里的一边: 另一边占满
+    if (split && (id === split || id === this.snap.active)) return this.set({ tabs: rest, active: id === split ? this.snap.active : split, split: "", focus: 0 });
     const active = this.snap.active === id ? (rest[Math.min(i, rest.length - 1)]?.id ?? "") : this.snap.active;
     this.set({ tabs: rest, active });
   }
 
+  // 当前操作的标签 (分栏时是获得焦点那一栏的)
+  focused(): string {
+    return this.snap.focus === 1 && this.snap.split ? this.snap.split : this.snap.active;
+  }
+
+  // 点标签: 换掉当前焦点那一栏显示的标签; 点的正是另一栏的标签就把焦点移过去
   select(id: string): void {
-    if (this.snap.active !== id) this.set({ active: id });
+    const { active, split, focus } = this.snap;
+    if (split && id === (focus === 1 ? active : split)) return this.set({ focus: focus === 1 ? 0 : 1 });
+    if (split && focus === 1) return void (split !== id && this.set({ split: id }));
+    if (active !== id) this.set({ active: id });
+  }
+
+  // 点进某一栏的终端: 焦点跟过去
+  focusTab(id: string): void {
+    const focus = this.snap.split === id ? 1 : 0;
+    if (this.snap.focus !== focus) this.set({ focus });
+  }
+
+  // 向右分栏: 右边放下一个标签 (至少两个标签); 再点一次取消
+  toggleSplit(): void {
+    if (this.snap.split) return this.set({ split: "", focus: 0 });
+    const others = this.snap.tabs.filter((t) => t.id !== this.snap.active);
+    const i = this.snap.tabs.findIndex((t) => t.id === this.snap.active);
+    const next = this.snap.tabs[i + 1] ?? others[0];
+    if (next) this.set({ split: next.id, focus: 1 });
   }
 
   rename(id: string, title: string): void {
@@ -133,7 +163,7 @@ class TermTabs {
         return this.add({ id: s.id, subject: s.subject, title: s.title, session, fs: new FsClient(session) });
       });
     if (!tabs.length) return;
-    this.snap = { tabs, active: tabs[0]!.id, v: this.snap.v + 1 };
+    this.snap = { ...this.snap, tabs, active: tabs[0]!.id, v: this.snap.v + 1 };
     // 新页面的终端是空的: 从 0 接回, 让探针把缓冲整段补发 (链路还没连上时由 onLink 接回, seq 本来就是 0)
     if (link.state === "online") tabs.forEach((t) => t.session.attach(0));
   }
