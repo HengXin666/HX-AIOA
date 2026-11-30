@@ -1,22 +1,17 @@
 import { CLOUD_AGENT_UNGROUPED, type CloudAccount, type CloudAccountList, type CloudAccountQuota, type CloudAgentGroup, type CloudRun } from "@hx-aioa/protocol";
-import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
-import { ChevronDown, ChevronRight, FolderPlus, MoreHorizontal, Pencil, Pin, PinOff, Search, Trash2 } from "lucide-react";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@hx/ui/ui/context-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "@hx/ui/ui/hover-card";
+import { ChevronDown, ChevronRight, FolderPlus, MoreHorizontal, Pencil, Pin, Search, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { AccountAvatar } from "./Avatar";
 import { BAND_BAR, quotaState } from "./Quota";
-import { RUN_TEXT, RUN_TONE } from "./runs";
+import { type AccountActions, AccountContextItems, AccountDropdownItems, AccountPeek } from "./AccountMenu";
+import { RunStatus } from "./Status";
 import { when } from "./util";
 
-export type AccountActions = {
-  rename: (a: CloudAccount) => void;
-  move: (a: CloudAccount, groupId: string) => void;
-  pin: (a: CloudAccount, pinned: boolean) => void;
-  addGroup: () => void;
-  renameGroup: (g: CloudAgentGroup) => void;
-  dropGroup: (g: CloudAgentGroup) => void;
-};
+export type { AccountActions };
 
 const byPin = (a: CloudAccount, b: CloudAccount) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0);
 // 剩余低于这个才在角上标百分比 (同云端侧栏); 进度条最短也露一点
@@ -24,72 +19,104 @@ const LOW_PCT = 20;
 const MIN_BAR = 1.5;
 const running = (runs: CloudRun[], id: string) => runs.filter((r) => r.accountId === id && r.status === "running").length;
 
-export type Live = { busy: boolean; text?: string; sessionTitle?: string; sessionId?: string };
+export type Live = {
+  busy: boolean;
+  text?: string;
+  sessionTitle?: string;
+  sessionId?: string;
+};
 
-function Row({ a, groups, active, quota, busy, live, act, onPick }: { a: CloudAccount; groups: CloudAgentGroup[]; active: boolean; quota?: CloudAccountQuota | null; busy: number; live?: Live; act: AccountActions; onPick: () => void }) {
+function Row({
+  a,
+  groups,
+  active,
+  quota,
+  busy,
+  live,
+  act,
+}: {
+  a: CloudAccount;
+  groups: CloudAgentGroup[];
+  active: boolean;
+  quota?: CloudAccountQuota | null;
+  busy: number;
+  live?: Live;
+  act: AccountActions;
+}) {
   const q = quotaState(quota);
   const working = Boolean(live?.busy || a.busy || busy > 0);
   const activity = live?.text || a.activity || (working ? "正在工作中…" : "");
   const session = live?.sessionTitle || a.sessionTitle;
   const mood = quota?.error ? "error" : a.status === "offline" ? "offline" : working ? "working" : "idle";
-  const tip = [a.email || a.id, a.name !== a.email ? a.name : "", session ? `会话: ${session}` : "", ...(q?.lines ?? []), quota?.error ? `额度: ${quota.error}` : ""].filter(Boolean).join("\n");
+  const groupName = groups.find((g) => g.id === a.groupId)?.name ?? "";
+  // 悬停详情与菜单不同时出现: 任一菜单打开就收起详情
+  const [peek, setPeek] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const onMenu = (o: boolean) => (setMenu(o), o && setPeek(false));
   return (
-    <div className={`group relative flex items-center rounded-xl transition-colors ${active ? "bg-accent shadow-sm" : "hover:bg-muted/70"}`}>
-      <button type="button" title={tip} onClick={onPick} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2.5 py-2 text-left">
-        <AccountAvatar accountId={a.id} mood={mood} size={40} />
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="flex items-center justify-between gap-2">
-            <span className="flex min-w-0 items-center gap-1 text-[13px] font-medium text-foreground">
-              {a.pinned && <Pin className="size-3 shrink-0 -rotate-45 text-muted-foreground" />}
-              <span className="truncate">{a.email || a.name}</span>
-            </span>
-            <span className="flex shrink-0 items-center gap-1.5 text-[10.5px] tabular-nums text-muted-foreground">
-              {q && q.remaining < LOW_PCT && <span className={`rounded px-1 font-medium ${q.band === "unavailable" ? "bg-muted" : "bg-destructive/10 text-destructive"}`}>{q.band === "unavailable" ? "不可用" : `${q.remaining}%`}</span>}
-              {quota?.error && <span className="rounded bg-destructive/10 px-1 text-destructive">额度出错</span>}
-              {!working && a.lastActivityAt ? <span>{when(a.lastActivityAt)}</span> : null}
-            </span>
-          </span>
-          {working ? (
-            <span className="truncate text-xs font-medium text-sky-600 animate-pulse dark:text-sky-400">{activity}</span>
-          ) : (
-            <span className="truncate text-xs text-muted-foreground">{[session, a.name !== a.email ? a.name : ""].filter(Boolean).join(" · ") || (a.status === "offline" ? "离线" : "空闲")}</span>
-          )}
-          <span className="mt-1 flex items-center gap-2">
-            <span aria-hidden className={`h-1 flex-1 overflow-hidden rounded-full bg-muted ${quota === undefined ? "animate-pulse" : ""}`}>
-              {q && <span className={`block h-full rounded-full transition-[width] duration-500 ${BAND_BAR[q.band]}`} style={{ width: `${Math.max(q.used, MIN_BAR)}%` }} />}
-            </span>
-            {q?.hint && <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">{q.hint}</span>}
-          </span>
-        </span>
-      </button>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button size="icon-xs" variant="ghost" aria-label="账号菜单" className="mr-1 opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100">
-            <MoreHorizontal />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => act.rename(a)}>
-            <Pencil />
-            改名
-          </DropdownMenuItem>
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger>移到分组</DropdownMenuSubTrigger>
-            <DropdownMenuSubContent>
-              {groups.map((g) => (
-                <DropdownMenuItem key={g.id} disabled={g.id === a.groupId} onSelect={() => act.move(a, g.id)}>
-                  {g.name}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-          <DropdownMenuItem onSelect={() => act.pin(a, !a.pinned)}>
-            {a.pinned ? <PinOff /> : <Pin />}
-            {a.pinned ? "取消置顶" : "置顶"}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </div>
+    <ContextMenu onOpenChange={onMenu}>
+      <ContextMenuTrigger asChild>
+        <div className={`group relative flex items-center rounded-xl transition-colors data-[state=open]:bg-muted/70 ${active ? "bg-accent shadow-sm" : "hover:bg-muted/70"}`}>
+          <HoverCard open={peek && !menu} onOpenChange={setPeek} openDelay={450} closeDelay={80}>
+            <HoverCardTrigger asChild>
+              <button
+                type="button"
+                onClick={() => act.open(a)}
+                className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2.5 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <AccountAvatar accountId={a.id} mood={mood} size={40} />
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="flex min-w-0 items-center gap-1 text-[13px] font-medium text-foreground">
+                      {a.pinned && <Pin className="size-3 shrink-0 -rotate-45 text-muted-foreground" />}
+                      <span className="truncate">{a.email || a.name}</span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-1.5 text-[10.5px] tabular-nums text-muted-foreground">
+                      {q && q.remaining < LOW_PCT && (
+                        <span className={`rounded px-1 font-medium ${q.band === "unavailable" ? "bg-muted" : "bg-destructive/10 text-destructive"}`}>
+                          {q.band === "unavailable" ? "不可用" : `${q.remaining}%`}
+                        </span>
+                      )}
+                      {quota?.error && <span className="rounded bg-destructive/10 px-1 text-destructive">额度出错</span>}
+                      {!working && a.lastActivityAt ? <span>{when(a.lastActivityAt)}</span> : null}
+                    </span>
+                  </span>
+                  {working ? (
+                    <span className="truncate text-xs font-medium text-sky-600 animate-pulse dark:text-sky-400">{activity}</span>
+                  ) : (
+                    <span className="truncate text-xs text-muted-foreground">
+                      {[session, a.name !== a.email ? a.name : ""].filter(Boolean).join(" · ") || (a.status === "offline" ? "离线" : "空闲")}
+                    </span>
+                  )}
+                  <span className="mt-1 flex items-center gap-2">
+                    <span aria-hidden className={`h-1 flex-1 overflow-hidden rounded-full bg-muted ${quota === undefined ? "animate-pulse" : ""}`}>
+                      {q && <span className={`block h-full rounded-full transition-[width] duration-500 ${BAND_BAR[q.band]}`} style={{ width: `${Math.max(q.used, MIN_BAR)}%` }} />}
+                    </span>
+                    {q?.hint && <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">{q.hint}</span>}
+                  </span>
+                </span>
+              </button>
+            </HoverCardTrigger>
+            <HoverCardContent side="right" align="start" sideOffset={12} className="w-auto p-3">
+              <AccountPeek a={a} quota={quota} mood={mood} activity={working ? activity : ""} session={session} groupName={groupName} running={busy} />
+            </HoverCardContent>
+          </HoverCard>
+          <DropdownMenu onOpenChange={onMenu}>
+            <DropdownMenuTrigger asChild>
+              <Button size="icon-xs" variant="ghost" aria-label="账号菜单" className="mr-1 opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100">
+                <MoreHorizontal />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <AccountDropdownItems a={a} groups={groups} act={act} />
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </ContextMenuTrigger>
+      <ContextMenuContent className="w-56">
+        <AccountContextItems a={a} groups={groups} act={act} />
+      </ContextMenuContent>
+    </ContextMenu>
   );
 }
 
@@ -99,7 +126,21 @@ export const sidebarOrder = (list: CloudAccountList): string[] => list.groups.fl
 const matches = (a: CloudAccount, q: string) => !q || [a.email, a.name, a.id, a.sessionTitle].some((v) => v?.toLowerCase().includes(q));
 
 // 分组 -> 账号 (邮箱为主, 名称为辅); 分组与名称都存在云端, 这里改了直接写回
-export function AccountList({ list, quotas, runs, live, picked, onPick, act }: { list: CloudAccountList; quotas: Record<string, CloudAccountQuota | null>; runs: CloudRun[]; live: Record<string, Live>; picked?: string; onPick: (a: CloudAccount) => void; act: AccountActions }) {
+export function AccountList({
+  list,
+  quotas,
+  runs,
+  live,
+  picked,
+  act,
+}: {
+  list: CloudAccountList;
+  quotas: Record<string, CloudAccountQuota | null>;
+  runs: CloudRun[];
+  live: Record<string, Live>;
+  picked?: string;
+  act: AccountActions;
+}) {
   const [shut, setShut] = useState<Record<string, boolean>>({});
   const [find, setFind] = useState("");
   const q = find.trim().toLowerCase();
@@ -109,7 +150,12 @@ export function AccountList({ list, quotas, runs, live, picked, onPick, act }: {
       <div className="flex items-center gap-1.5">
         <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg bg-muted/70 px-2.5 text-xs text-muted-foreground focus-within:ring-1 focus-within:ring-ring">
           <Search className="size-3.5 shrink-0" />
-          <input value={find} onChange={(e) => setFind(e.target.value)} placeholder={`搜索 ${list.accounts.length} 个账号`} className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
+          <input
+            value={find}
+            onChange={(e) => setFind(e.target.value)}
+            placeholder={`搜索 ${list.accounts.length} 个账号`}
+            className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
+          />
         </label>
         <Button size="icon-sm" variant="ghost" aria-label="新建分组" title="新建分组" onClick={act.addGroup}>
           <FolderPlus />
@@ -152,7 +198,7 @@ export function AccountList({ list, quotas, runs, live, picked, onPick, act }: {
                 </DropdownMenu>
               )}
             </div>
-            {!closed && rows.map((a) => <Row key={a.id} a={a} groups={list.groups} active={a.id === picked} quota={quotas[a.id]} busy={running(runs, a.id)} live={live[a.id]} act={act} onPick={() => onPick(a)} />)}
+            {!closed && rows.map((a) => <Row key={a.id} a={a} groups={list.groups} active={a.id === picked} quota={quotas[a.id]} busy={running(runs, a.id)} live={live[a.id]} act={act} />)}
             {!closed && !all.length && <p className="px-7 py-1 text-[11px] text-muted-foreground">空分组</p>}
           </div>
         );
@@ -187,9 +233,7 @@ export function RunList({ runs, list, onOpen }: { runs: CloudRun[]; list: CloudA
               <span className="block truncate text-[11px] text-muted-foreground">{who(r)}</span>
               <span className="block truncate text-xs text-foreground">{r.text}</span>
             </span>
-            <Badge variant="outline" dot={RUN_TONE[r.status]} live={r.status === "running"}>
-              {RUN_TEXT[r.status]}
-            </Badge>
+            <RunStatus status={r.status} />
           </button>
         ))}
     </section>

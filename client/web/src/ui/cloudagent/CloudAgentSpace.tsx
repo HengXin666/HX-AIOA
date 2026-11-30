@@ -19,6 +19,7 @@ import { Gateways } from "./Gateways";
 import { useQuotaQueue } from "./quotaQueue";
 import { useCloudStream } from "./stream";
 import { TextDialog } from "./TextDialog";
+import { toast } from "sonner";
 import { err } from "./util";
 
 type Ask = { kind: "rename"; account: CloudAccount } | { kind: "group"; group?: CloudAgentGroup } | { kind: "drop"; group: CloudAgentGroup };
@@ -39,6 +40,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
   const [evt, setEvt] = useState<CloudAgentStreamEvent | null>(null);
   const [manage, setManage] = useState<"" | "list" | "add">("");
   const [info, setInfo] = useState(false);
+  const [proxyRev, setProxyRev] = useState(0);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [live, setLive] = useState<Record<string, Live>>({});
   const prevRuns = useRef<CloudRun[]>([]);
@@ -71,7 +73,17 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
   const stream = useCloudStream(gw, (e) => {
     if (e.type === "activity") {
       const byBot = new Map((list?.accounts ?? []).filter((a) => a.botId).map((a) => [a.botId!, a.id]));
-      const next = Object.fromEntries(e.items.map((it) => [it.accountId || byBot.get(it.agentId) || it.agentId, { busy: it.busy, text: it.text, sessionTitle: it.sessionTitle, sessionId: it.sessionId }]));
+      const next = Object.fromEntries(
+        e.items.map((it) => [
+          it.accountId || byBot.get(it.agentId) || it.agentId,
+          {
+            busy: it.busy,
+            text: it.text,
+            sessionTitle: it.sessionTitle,
+            sessionId: it.sessionId,
+          },
+        ]),
+      );
       // 快照很频繁, 动态没变就不重画侧栏
       const sig = JSON.stringify(next);
       if (sig !== liveSig.current) {
@@ -117,7 +129,20 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
       throw e;
     }
   };
+  const rotateIp = async (a: CloudAccount) => {
+    const t = toast.loading(`${a.email || a.name}: 探测可用节点中`);
+    try {
+      const r = await ca.caRotateProxy(gw, a.id);
+      toast.success(`已换到 ${r.proxy.mode === "direct" ? "直连" : `${r.proxy.host ?? ""}${r.proxy.port ? `:${r.proxy.port}` : ""}`}${r.removed ? `, 清掉 ${r.removed} 个失效节点` : ""}`, { id: t });
+      setProxyRev((n) => n + 1);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : String(e), { id: t });
+    }
+  };
   const act: AccountActions = {
+    open: (a) => pick(a.id),
+    refreshQuota: (a) => (loadQuota(a.id), toast.success(`正在刷新 ${a.email || a.name} 的额度`)),
+    rotateIp: (a) => void rotateIp(a),
     rename: (a) => setAsk({ kind: "rename", account: a }),
     move: (a, groupId) => void write(ca.caPatchAccount(gw, a.id, { groupId })).catch(() => undefined),
     pin: (a, pinned) => void write(ca.caPatchAccount(gw, a.id, { pinned })).catch(() => undefined),
@@ -163,10 +188,21 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
         </Select>
       )}
       {list && <RunList runs={runs} list={list} onOpen={openRun} />}
-      {list ? <AccountList list={list} quotas={quotas} runs={runs} live={live} picked={picked} onPick={(a) => pick(a.id)} act={act} /> : <p className="text-xs text-muted-foreground">加载中</p>}
+      {list ? <AccountList list={list} quotas={quotas} runs={runs} live={live} picked={picked} act={act} /> : <p className="text-xs text-muted-foreground">加载中</p>}
     </div>
   );
-  const infoPane = account && <AccountInfo gateway={gw} account={account} quota={quotas[account.id]} onRefreshQuota={() => loadQuota(account.id)} runs={runs} onOpenRun={openRun} />;
+  const infoPane = account && (
+    <AccountInfo
+      gateway={gw}
+      account={account}
+      quota={quotas[account.id]}
+      onRefreshQuota={() => loadQuota(account.id)}
+      proxyRev={proxyRev}
+      onRotate={() => rotateIp(account)}
+      runs={runs}
+      onOpenRun={openRun}
+    />
+  );
   const wide = layout === "wide";
   const body =
     gws === null ? (
@@ -184,7 +220,13 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
         layout={layout}
         showDetail={Boolean(account)}
         list={side}
-        aside={wide && infoPane ? <aside style={{ width: ASIDE_WIDTH }} className="flex shrink-0 flex-col border-l border-border">{infoPane}</aside> : undefined}
+        aside={
+          wide && infoPane ? (
+            <aside style={{ width: ASIDE_WIDTH }} className="flex shrink-0 flex-col border-l border-border">
+              {infoPane}
+            </aside>
+          ) : undefined
+        }
         detail={
           account ? (
             <Conversation
