@@ -15,7 +15,7 @@ class PluginFilterTest {
 
     private val todo = entry("todo", listOf("android", "web"), agent = true, category = listOf("效率"), tags = listOf("待办"))
     private val gh = entry("gh", listOf("android"), external = listOf("GitHub"), category = listOf("开发"))
-    private val headless = entry("mmb", listOf("*"), category = listOf("工具"))
+    private val headless = entry("price", listOf("*"), category = listOf("工具"))
     private val all = listOf(todo, gh, headless)
 
     @Test
@@ -28,8 +28,8 @@ class PluginFilterTest {
 
     @Test
     fun filtersByCategoryPlatformAndFeature() {
-        assertEquals(listOf("todo", "gh", "mmb"), filterPlugins(all, MarketFilter()).map { it.id })
-        assertEquals(listOf("todo", "mmb"), filterPlugins(all, MarketFilter(plats = setOf("web"))).map { it.id }, "无界面的插件哪个端都算")
+        assertEquals(listOf("todo", "gh", "price"), filterPlugins(all, MarketFilter()).map { it.id })
+        assertEquals(listOf("todo", "price"), filterPlugins(all, MarketFilter(plats = setOf("web"))).map { it.id }, "无界面的插件哪个端都算")
         assertEquals(listOf("gh"), filterPlugins(all, MarketFilter(cat = "开发")).map { it.id })
         assertEquals(listOf("todo"), filterPlugins(all, MarketFilter(feats = setOf("agent"))).map { it.id })
         assertEquals(listOf("gh"), filterPlugins(all, MarketFilter(feats = setOf("external"))).map { it.id })

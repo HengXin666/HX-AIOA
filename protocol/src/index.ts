@@ -34,7 +34,6 @@ export * from "./v1/plugin-show";
 export * from "./v1/plugin-share";
 export * from "./v1/plugin-todo";
 export * from "./v1/plugin-hxoa";
-export * from "./v1/plugin-mmb";
 export * from "./v1/plugin-view";
 export * from "./v1/plugin-cloud-agent";
 export * from "./v1/plugin-cloud-agent-account";

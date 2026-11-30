@@ -27,7 +27,6 @@ export const CATEGORY_OF: Record<ItemType, ItemCategory> = {
   report: "reading",
   todo: "list",
   cloud_agent: "interaction",
-  price_watch: "list",
   plugin_view: "interaction",
 };
 // 这些组件读指标, 必须绑定; 图表还必须写明它回答什么问题

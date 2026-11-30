@@ -29,8 +29,6 @@ interface SpaceSource {
     fun todos(subject: String): List<TodoRow>? = emptyList()
     /** 待办组件的渲染 (群, 最多几条); App 给看板同款 (父子树, 状态, issue), 没给时用 kit 里的简版。 */
     val todoView: (@Composable (subject: String, limit: Int) -> Unit)? get() = null
-    /** 比价看板 (price_watch) 的渲染, 最多几项; 数据与写入都在 App 里, 没给时只显示提示。 */
-    val priceWatchView: (@Composable (limit: Int) -> Unit)? get() = null
     /** 插件界面 (plugin_view) 的渲染: App 取界面, 执行动作, 用 PluginViewBody 画; 没给时只显示提示。 */
     val pluginView: (@Composable (plugin: String, view: String) -> Unit)? get() = null
 }

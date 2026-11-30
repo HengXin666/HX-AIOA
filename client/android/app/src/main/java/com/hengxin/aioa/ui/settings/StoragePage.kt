@@ -159,7 +159,7 @@ private fun RouteGroup(body: JSONObject, save: (JSONObject) -> Unit) {
     val threshold = s.optLong("threshold") / MB
     val mode = modeOf(s.optString("small"), s.optString("large"))
     var custom by remember { mutableStateOf("") }
-    val customMb = custom.toLongOrNull()?.takeIf { it in 1..THRESHOLD_MAX_MB }
+    val customSize = custom.toLongOrNull()?.takeIf { it in 1..THRESHOLD_MAX_MB }
     val modes = buildList {
         if (can(STORE_CFD)) add(MODE_ALL_CFD to "全部走 Drive")
         if (can(STORE_CFD) && can(STORE_R2)) add(MODE_SPLIT to "按大小分")
@@ -178,8 +178,8 @@ private fun RouteGroup(body: JSONObject, save: (JSONObject) -> Unit) {
                 RowDivider(false)
                 InputRow("自定义分界 (MB)", custom, "1 到 $THRESHOLD_MAX_MB 的整数") { v -> custom = v.filter { it.isDigit() }.take(2) }
                 RowDivider(false)
-                ActionRow("保存分界", "check", enabled = customMb != null) {
-                    save(JSONObject().put("threshold", (customMb ?: return@ActionRow) * MB))
+                ActionRow("保存分界", "check", enabled = customSize != null) {
+                    save(JSONObject().put("threshold", (customSize ?: return@ActionRow) * MB))
                     custom = ""
                 }
             }

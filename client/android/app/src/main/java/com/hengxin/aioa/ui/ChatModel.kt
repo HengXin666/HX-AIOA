@@ -67,7 +67,6 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
         viewModelScope.launch(Dispatchers.IO) { runCatching { ApiCache.write(app, CACHE_OVERVIEW, org.json.JSONObject(raw)) } }
     }
     val spaces = SpacesState(app, viewModelScope, metrics)
-    val mmb = com.hengxin.aioa.ui.mmb.MmbState(app, viewModelScope)
     val views = com.hengxin.aioa.ui.pview.PluginViews(app, viewModelScope)
     val seen = SeenStore(app)
     // 先拉一次来源列表: 聊天里按来源 id 显示最新名字要用
@@ -160,7 +159,6 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
         if (online) metrics.onOnline()
         if (online) terms.onOnline() else terms.onOffline()
         if (online) github.probeIfOff()
-        if (online) mmb.onOnline()
         if (online) views.onOnline()
         if (online) groups.refreshOpen()
         if (online) CrashLog.take(getApplication())?.let { send(CRASH_TITLE + FENCE + "\n" + it + "\n" + FENCE) }
@@ -168,7 +166,7 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
 
     override fun onFrame(frame: ServerFrame) {
         views.onFrame(frame)
-        if (metrics.onFrame(frame) || spaces.onFrame(frame) || mmb.onFrame(frame) || terms.onFrame(frame)) return
+        if (metrics.onFrame(frame) || spaces.onFrame(frame) || terms.onFrame(frame)) return
         if (frame is ServerFrame.ChatSync) return groups.directory.onSync(frame.topic, frame.chat)
         if (frame is ServerFrame.ShareSync) return com.hengxin.aioa.ui.share.ShareState.refreshAsync(getApplication())
         if (frame is ServerFrame.ChatRead) return groups.directory.applyRead(frame.channel, frame.read)
@@ -178,7 +176,6 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
         if (frame is ServerFrame.PluginUpdate) {
             PluginEvents.bump()
             spaces.onPlugin(frame.id, frame.change)
-            mmb.onPlugin(frame.id, frame.change)
             return if (frame.id == Constants.GITHUB_PLUGIN) github.onPlugin(frame.change) else Unit
         }
         if (frame is ServerFrame.Welcome) Me.set(getApplication(), frame.uid, frame.name)

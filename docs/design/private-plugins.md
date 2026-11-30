@@ -57,4 +57,4 @@ Web 的 JS 天然公开, 所以私有插件要界面时, 界面只调插件自�
 
 ## 第一个用户
 
-慢慢买 (`hengxin666.mmb`): 采集, 短信登录, 调度与限流都在私有源; 公开仓库只留通用的价格看板 (`price_watch`, pdata 集合 `watch` `snap` `run` `acct`) 与登录, 间隔设置的界面。看板协议在 `protocol/src/v1/plugin-mmb.ts`, 说明见 `docs/features/mmb.md`。
+主人私有源里的比价插件: 采集, 登录, 调度与限流都在私有源, 看板是它自己的 `views`, 公开仓库不含它的任何代码或数据约定。存量工作台里已删掉的旧组件类型 `price_watch` 由它的界面声明 `legacy` 接管, 按插件界面显示。
