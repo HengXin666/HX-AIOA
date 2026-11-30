@@ -24,19 +24,27 @@ export class TrendStore {
   // 整表的内存副本 (#169): 唤醒后第一次用时读一次 (约千行), 之后同步只写变化的行, 读走势不再扫库
   private mem: Map<string, Mem> | null = null;
 
-  constructor(private readonly sql: SqlStorage) {
-    sql.exec("CREATE TABLE IF NOT EXISTS gh_trend (k TEXT PRIMARY KEY, kind TEXT NOT NULL, ts INTEGER NOT NULL, body TEXT NOT NULL)");
-    sql.exec("CREATE INDEX IF NOT EXISTS gh_trend_ts ON gh_trend (ts)");
+  // sfx: 账号后缀 (#200, 主人为空)
+  constructor(
+    private readonly sql: SqlStorage,
+    private readonly sfx = "",
+  ) {
+    sql.exec(`CREATE TABLE IF NOT EXISTS ${this.tb("gh_trend")} (k TEXT PRIMARY KEY, kind TEXT NOT NULL, ts INTEGER NOT NULL, body TEXT NOT NULL)`);
+    sql.exec(`CREATE INDEX IF NOT EXISTS ${this.tb("gh_trend_ts")} ON ${this.tb("gh_trend")} (ts)`);
+  }
+
+  private tb(name: string): string {
+    return name + this.sfx;
   }
 
   private all(): Map<string, Mem> {
-    this.mem ??= new Map(this.sql.exec<Row>("SELECT k, kind, ts, body FROM gh_trend").toArray().map((r) => [r.k, { kind: r.kind, ts: r.ts, body: r.body }]));
+    this.mem ??= new Map(this.sql.exec<Row>(`SELECT k, kind, ts, body FROM ${this.tb("gh_trend")}`).toArray().map((r) => [r.k, { kind: r.kind, ts: r.ts, body: r.body }]));
     return this.mem;
   }
 
   private drop(k: string): number {
     this.all().delete(k);
-    return this.sql.exec("DELETE FROM gh_trend WHERE k = ?", k).rowsWritten;
+    return this.sql.exec(`DELETE FROM ${this.tb("gh_trend")} WHERE k = ?`, k).rowsWritten;
   }
 
   /**
@@ -53,7 +61,7 @@ export class TrendStore {
       const body = JSON.stringify(r.body);
       const old = mem.get(r.k);
       if (old && old.body === body && old.ts === r.ts) continue;
-      n += this.sql.exec("INSERT INTO gh_trend (k, kind, ts, body) VALUES (?, ?, ?, ?) ON CONFLICT(k) DO UPDATE SET ts = excluded.ts, body = excluded.body", r.k, r.kind, r.ts, body).rowsWritten;
+      n += this.sql.exec(`INSERT INTO ${this.tb("gh_trend")} (k, kind, ts, body) VALUES (?, ?, ?, ?) ON CONFLICT(k) DO UPDATE SET ts = excluded.ts, body = excluded.body`, r.k, r.kind, r.ts, body).rowsWritten;
       mem.set(r.k, { kind: old?.kind ?? r.kind, ts: r.ts, body });
     }
     if (full) {
@@ -80,7 +88,7 @@ export class TrendStore {
 
   clear(): number {
     this.mem = new Map();
-    return this.sql.exec("DELETE FROM gh_trend").rowsWritten;
+    return this.sql.exec(`DELETE FROM ${this.tb("gh_trend")}`).rowsWritten;
   }
 }
 

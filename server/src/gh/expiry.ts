@@ -6,8 +6,12 @@ import type { GhService } from "./service";
 
 const KEY_GH_NOTICE = "gh_expiry_notice";
 
-/** GitHub 授权到了本地记的到期时间又不能自动续时, 实际探一次; GitHub 真拒绝了才提醒主人 (每个到期时间一条)。 */
+/**
+ * GitHub 授权到了本地记的到期时间又不能自动续时, 实际探一次; GitHub 真拒绝了才提醒 (每个到期时间一条)。
+ * 系统通知群只有主人看得到, 所以只提醒主人自己的授权; 子号的到期在它自己的 GitHub 授权页上显示 (#200)。
+ */
 export async function ghExpiryCheck(core: Core, gh: GhService, storage: DurableObjectStorage): Promise<void> {
+  if (gh.uid !== core.users.ownerId()) return;
   const a = gh.auth();
   if (!a?.expires || a.renewable || a.expires > Date.now()) return;
   if ((await storage.get<number>(KEY_GH_NOTICE)) === a.expires) return;

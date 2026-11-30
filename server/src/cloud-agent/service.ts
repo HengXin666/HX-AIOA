@@ -31,7 +31,7 @@ import type { Env } from "../env";
 import { seal, unseal } from "../gh/crypto";
 import { ApiFail } from "../http";
 import { normalizeQuotaReport } from "./quota";
-import { normalizeMessage, stillRunning } from "./render";
+import { matchReply, normalizeMessage, stillRunning } from "./render";
 import { addGroupPatch, applyPatch, findAgent, metaBody, normalizeWorkspace, removeGroupPatch, renameGroupPatch } from "./workspace";
 
 type Row = {
@@ -96,15 +96,7 @@ const enc = encodeURIComponent;
 const pick = (body: Obj, ...keys: string[]) => Object.fromEntries(keys.filter((k) => str(body[k])).map((k) => [k, str(body[k])]));
 const notFound = (text: string) => new ApiFail(404, "not_found", text);
 
-/** 一条消息的回复: messageId 本身是回复就用它; 是发出的消息就取它之后, 下一条用户消息之前的第一条回复。 */
-export function matchReply(list: CloudMessage[], messageId: string): CloudMessage | undefined {
-  const sorted = [...list].sort((a, b) => a.createdAt - b.createdAt);
-  const at = sorted.findIndex((m) => m.id === messageId);
-  if (at < 0) return undefined;
-  if (sorted[at]!.role === "assistant") return sorted[at];
-  const next = sorted[at + 1];
-  return next?.role === "assistant" ? next : undefined;
-}
+export { matchReply };
 
 /**
  * 云 Agent 网关: 每条接入 = 名字 + 地址 + 访问令牌 (AES-GCM 密文), 服务端带令牌转发到远端 <base>/api/v1/*。
@@ -121,12 +113,19 @@ export class CloudAgentService {
     private readonly fetch: typeof globalThis.fetch,
     sentTable?: string,
     deliveryTable?: string,
+    // 按账号独享 (#200): 这个实例只碰 u = uid 的接入; owner 用于把 #200 前的接入归到主人名下
+    readonly uid = "",
+    owner = uid,
   ) {
     this.sentTable = sentTable ?? table.replace(/_gateway$/, "") + "_sent";
     this.deliveryTable = deliveryTable ?? table.replace(/_gateway$/, "") + "_delivery";
     sql.exec(`CREATE TABLE IF NOT EXISTS ${table} (id TEXT PRIMARY KEY, name TEXT NOT NULL, base TEXT NOT NULL, token TEXT NOT NULL, at INTEGER NOT NULL)`);
     const cols = new Set(sql.exec<{ name: string }>(`SELECT name FROM pragma_table_info('${table}')`).toArray().map((c) => c.name));
     for (const [name, type] of HOOK_COLUMNS) if (!cols.has(name)) sql.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+    if (!cols.has("u")) {
+      sql.exec(`ALTER TABLE ${table} ADD COLUMN u TEXT NOT NULL DEFAULT ''`);
+      sql.exec(`UPDATE ${table} SET u = ? WHERE u = ''`, owner);
+    }
     sql.exec(`CREATE TABLE IF NOT EXISTS ${this.sentTable} (gateway TEXT NOT NULL, message_id TEXT NOT NULL, agent_id TEXT NOT NULL DEFAULT '', agent_name TEXT, account_id TEXT, project_id TEXT, text TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (gateway, message_id))`);
     const sentCols = new Set(sql.exec<{ name: string }>(`SELECT name FROM pragma_table_info('${this.sentTable}')`).toArray().map((c) => c.name));
     for (const [name, type] of SENT_COLUMNS) if (!sentCols.has(name)) sql.exec(`ALTER TABLE ${this.sentTable} ADD COLUMN ${name} ${type}`);
@@ -138,11 +137,11 @@ export class CloudAgentService {
   }
 
   private rows(): Row[] {
-    return this.sql.exec<Row>(`SELECT id, name, base, token, at, hook_id, hook_secret, hook_secret_prev, hook_prev_until, hook_url, notify, hook_at, hook_last_at, hook_last_status FROM ${this.table} ORDER BY at`).toArray();
+    return this.sql.exec<Row>(`SELECT id, name, base, token, at, hook_id, hook_secret, hook_secret_prev, hook_prev_until, hook_url, notify, hook_at, hook_last_at, hook_last_status FROM ${this.table} WHERE u = ? ORDER BY at`, this.uid).toArray();
   }
 
   private row(id: string): Row {
-    const row = this.sql.exec<Row>(`SELECT id, name, base, token, at, hook_id, hook_secret, hook_secret_prev, hook_prev_until, hook_url, notify, hook_at, hook_last_at, hook_last_status FROM ${this.table} WHERE id = ?`, id).toArray()[0];
+    const row = this.sql.exec<Row>(`SELECT id, name, base, token, at, hook_id, hook_secret, hook_secret_prev, hook_prev_until, hook_url, notify, hook_at, hook_last_at, hook_last_status FROM ${this.table} WHERE id = ? AND u = ?`, id, this.uid).toArray()[0];
     if (!row) throw notFound(NO_GATEWAY);
     return row;
   }
@@ -235,7 +234,7 @@ export class CloudAgentService {
           if (!(e instanceof ApiFail && e.status === 404)) throw e;
         }
       }
-      this.sql.exec(`UPDATE ${this.table} SET notify = 0, hook_id = NULL, hook_secret = NULL, hook_secret_prev = NULL, hook_prev_until = NULL, hook_url = NULL, hook_at = ? WHERE id = ?`, now, id);
+      this.sql.exec(`UPDATE ${this.table} SET notify = 0, hook_id = NULL, hook_secret = NULL, hook_secret_prev = NULL, hook_prev_until = NULL, hook_url = NULL, hook_at = ? WHERE id = ? AND u = ?`, now, id, this.uid);
       return this.toNotify(this.row(id));
     }
     if (row.notify === 1 && row.hook_id && row.hook_secret) return this.toNotify(row);
@@ -277,7 +276,7 @@ export class CloudAgentService {
       if (!hookId || !secret) throw new ApiFail(502, CLOUD_AGENT_CODE, "云端没有返回 webhook id 或 secret");
       sealed = await seal(this.secret, secret);
     }
-    this.sql.exec(`UPDATE ${this.table} SET notify = 1, hook_id = ?, hook_secret = ?, hook_secret_prev = ?, hook_prev_until = ?, hook_url = ?, hook_at = ? WHERE id = ?`, hookId, sealed, prevSealed, prevUntil, url, now, id);
+    this.sql.exec(`UPDATE ${this.table} SET notify = 1, hook_id = ?, hook_secret = ?, hook_secret_prev = ?, hook_prev_until = ?, hook_url = ?, hook_at = ? WHERE id = ? AND u = ?`, hookId, sealed, prevSealed, prevUntil, url, now, id, this.uid);
     return this.toNotify(this.row(id));
   }
 
@@ -305,7 +304,7 @@ export class CloudAgentService {
   }
 
   markHook(id: string, status: string, now = Date.now()): void {
-    this.sql.exec(`UPDATE ${this.table} SET hook_last_at = ?, hook_last_status = ? WHERE id = ?`, now, status, id);
+    this.sql.exec(`UPDATE ${this.table} SET hook_last_at = ?, hook_last_status = ? WHERE id = ? AND u = ?`, now, status, id, this.uid);
   }
 
   /** 发送成功且 notify 开着时登记, 回调靠它把 replyTo 对回发出的那条。 */
@@ -362,7 +361,7 @@ export class CloudAgentService {
       try {
         await this.setNotify(row.id, true, base, now);
       } catch (e) {
-        this.sql.exec(`UPDATE ${this.table} SET hook_at = ?, hook_last_status = ? WHERE id = ?`, now, `注册失败: ${(e instanceof Error ? e.message : String(e)).slice(0, ERR_MAX)}`, row.id);
+        this.sql.exec(`UPDATE ${this.table} SET hook_at = ?, hook_last_status = ? WHERE id = ? AND u = ?`, now, `注册失败: ${(e instanceof Error ? e.message : String(e)).slice(0, ERR_MAX)}`, row.id, this.uid);
       }
     }
   }
@@ -383,23 +382,25 @@ export class CloudAgentService {
     // 验证期间可能有并发的新增, 写入前再查一次上限
     if (full()) throw limit();
     const id = hex(ID_BYTES);
-    this.sql.exec(`INSERT INTO ${this.table} (id, name, base, token, at) VALUES (?, ?, ?, ?, ?)`, id, input.name, input.base, token, now);
+    this.sql.exec(`INSERT INTO ${this.table} (id, name, base, token, at, u) VALUES (?, ?, ?, ?, ?, ?)`, id, input.name, input.base, token, now, this.uid);
     return { id, name: input.name, base: input.base, at: now, health: pick(health, "version") };
   }
 
   rename(id: string, name: string): void {
-    if (this.sql.exec(`UPDATE ${this.table} SET name = ? WHERE id = ?`, name, id).rowsWritten === 0) throw notFound(NO_GATEWAY);
+    if (this.sql.exec(`UPDATE ${this.table} SET name = ? WHERE id = ? AND u = ?`, name, id, this.uid).rowsWritten === 0) throw notFound(NO_GATEWAY);
   }
 
   remove(id: string): boolean {
-    return this.sql.exec(`DELETE FROM ${this.table} WHERE id = ?`, id).rowsWritten > 0;
+    return this.sql.exec(`DELETE FROM ${this.table} WHERE id = ? AND u = ?`, id, this.uid).rowsWritten > 0;
   }
 
+  /** 停用并清除这个账号的接入与它们的发送, 回调记录。 */
   purge(): number {
+    const mine = `SELECT id FROM ${this.table} WHERE u = ?`;
     return (
-      this.sql.exec(`DELETE FROM ${this.table}`).rowsWritten +
-      this.sql.exec(`DELETE FROM ${this.sentTable}`).rowsWritten +
-      this.sql.exec(`DELETE FROM ${this.deliveryTable}`).rowsWritten
+      this.sql.exec(`DELETE FROM ${this.sentTable} WHERE gateway IN (${mine})`, this.uid).rowsWritten +
+      this.sql.exec(`DELETE FROM ${this.deliveryTable} WHERE gateway IN (${mine})`, this.uid).rowsWritten +
+      this.sql.exec(`DELETE FROM ${this.table} WHERE u = ?`, this.uid).rowsWritten
     );
   }
 

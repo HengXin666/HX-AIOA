@@ -38,61 +38,69 @@ export function emptyMeta(repo: string, now: number): RepoMeta {
   return { repo, url: `${GITHUB_WEB}/${repo}`, stars: 0, openIssues: 0, updatedAt: now };
 }
 
-const GH_TABLES = ["gh_repo", "gh_pr", "gh_issue", "gh_run", "gh_tl"];
+const GH_TABLES = ["gh_repo", PR, ISSUE, "gh_run", "gh_tl"];
 
 // 写入少: 仓库按行覆盖, PR / Issue 按 number upsert 且内容不变时不写, runs 与 timeline 各留最近 30 条
+// 表按账号分开 (#200): 主人用原来的表名 (旧数据原地归主人, 不搬), 其余账号的表名带账号后缀 (见 ns.ts)
 export class GithubStore {
-  constructor(private readonly sql: SqlStorage) {
-    sql.exec("CREATE TABLE IF NOT EXISTS gh_repo (k TEXT PRIMARY KEY, body TEXT NOT NULL)");
-    sql.exec("CREATE TABLE IF NOT EXISTS gh_pr (k TEXT NOT NULL, num INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (k, num))");
-    sql.exec("CREATE TABLE IF NOT EXISTS gh_issue (k TEXT NOT NULL, num INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (k, num))");
-    sql.exec("CREATE TABLE IF NOT EXISTS gh_run (k TEXT NOT NULL, rid TEXT NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (k, rid))");
-    sql.exec("CREATE TABLE IF NOT EXISTS gh_tl (id INTEGER PRIMARY KEY AUTOINCREMENT, k TEXT NOT NULL, ts INTEGER NOT NULL, body TEXT NOT NULL)");
-    sql.exec("CREATE INDEX IF NOT EXISTS gh_tl_k ON gh_tl (k, ts)");
+  constructor(
+    private readonly sql: SqlStorage,
+    private readonly sfx = "",
+  ) {
+    sql.exec(`CREATE TABLE IF NOT EXISTS ${this.tb("gh_repo")} (k TEXT PRIMARY KEY, body TEXT NOT NULL)`);
+    sql.exec(`CREATE TABLE IF NOT EXISTS ${this.tb("gh_pr")} (k TEXT NOT NULL, num INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (k, num))`);
+    sql.exec(`CREATE TABLE IF NOT EXISTS ${this.tb("gh_issue")} (k TEXT NOT NULL, num INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (k, num))`);
+    sql.exec(`CREATE TABLE IF NOT EXISTS ${this.tb("gh_run")} (k TEXT NOT NULL, rid TEXT NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (k, rid))`);
+    sql.exec(`CREATE TABLE IF NOT EXISTS ${this.tb("gh_tl")} (id INTEGER PRIMARY KEY AUTOINCREMENT, k TEXT NOT NULL, ts INTEGER NOT NULL, body TEXT NOT NULL)`);
+    sql.exec(`CREATE INDEX IF NOT EXISTS ${this.tb("gh_tl_k")} ON ${this.tb("gh_tl")} (k, ts)`);
   }
 
   /** 停用并清除数据时用: 清空全部 GitHub 表, 返回删掉的行数。 */
   clear(): number {
-    return GH_TABLES.reduce((n, t) => n + this.sql.exec(`DELETE FROM ${t}`).rowsWritten, 0);
+    return GH_TABLES.reduce((n, t) => n + this.sql.exec(`DELETE FROM ${this.tb(t)}`).rowsWritten, 0);
+  }
+
+  private tb(name: string): string {
+    return name + this.sfx;
   }
 
   meta(repo: string): RepoMeta | null {
-    const row = this.sql.exec<BodyRow>("SELECT body FROM gh_repo WHERE k = ?", repoKey(repo)).toArray()[0];
+    const row = this.sql.exec<BodyRow>(`SELECT body FROM ${this.tb("gh_repo")} WHERE k = ?`, repoKey(repo)).toArray()[0];
     return row ? (JSON.parse(row.body) as RepoMeta) : null;
   }
 
   metas(): RepoMeta[] {
-    return this.sql.exec<BodyRow>("SELECT body FROM gh_repo ORDER BY k").toArray().map((r) => JSON.parse(r.body) as RepoMeta);
+    return this.sql.exec<BodyRow>(`SELECT body FROM ${this.tb("gh_repo")} ORDER BY k`).toArray().map((r) => JSON.parse(r.body) as RepoMeta);
   }
 
   // 原地更新只算一行写入 (INSERT OR REPLACE 是先删后插, 算两行)
   saveMeta(meta: RepoMeta): void {
-    this.sql.exec("INSERT INTO gh_repo (k, body) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET body = excluded.body", repoKey(meta.repo), JSON.stringify(meta));
+    this.sql.exec(`INSERT INTO ${this.tb("gh_repo")} (k, body) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET body = excluded.body`, repoKey(meta.repo), JSON.stringify(meta));
   }
 
   private items<T>(table: string, repo: string): T[] {
-    return this.sql.exec<BodyRow>(`SELECT body FROM ${table} WHERE k = ? ORDER BY num DESC`, repoKey(repo)).toArray().map((r) => JSON.parse(r.body) as T);
+    return this.sql.exec<BodyRow>(`SELECT body FROM ${this.tb(table)} WHERE k = ? ORDER BY num DESC`, repoKey(repo)).toArray().map((r) => JSON.parse(r.body) as T);
   }
 
   private has(table: string, repo: string, num: number): boolean {
-    return this.sql.exec(`SELECT 1 FROM ${table} WHERE k = ? AND num = ?`, repoKey(repo), num).toArray().length > 0;
+    return this.sql.exec(`SELECT 1 FROM ${this.tb(table)} WHERE k = ? AND num = ?`, repoKey(repo), num).toArray().length > 0;
   }
 
   private upsert(table: string, repo: string, item: Item): void {
     const body = JSON.stringify(item);
-    const old = this.sql.exec<BodyRow>(`SELECT body FROM ${table} WHERE k = ? AND num = ?`, repoKey(repo), item.number).toArray()[0];
+    const old = this.sql.exec<BodyRow>(`SELECT body FROM ${this.tb(table)} WHERE k = ? AND num = ?`, repoKey(repo), item.number).toArray()[0];
     if (old?.body === body) return;
-    this.sql.exec(`INSERT OR REPLACE INTO ${table} (k, num, body) VALUES (?, ?, ?)`, repoKey(repo), item.number, body);
+    this.sql.exec(`INSERT OR REPLACE INTO ${this.tb(table)} (k, num, body) VALUES (?, ?, ?)`, repoKey(repo), item.number, body);
   }
 
   private remove(table: string, repo: string, num: number): void {
-    this.sql.exec(`DELETE FROM ${table} WHERE k = ? AND num = ?`, repoKey(repo), num);
+    this.sql.exec(`DELETE FROM ${this.tb(table)} WHERE k = ? AND num = ?`, repoKey(repo), num);
   }
 
   // 同步时整体替换: 只写变化的行, 删除已不再开放的
   private replace(table: string, repo: string, items: Item[]): void {
     const keep = new Set(items.map((i) => i.number));
-    const nums = this.sql.exec<{ num: number }>(`SELECT num FROM ${table} WHERE k = ?`, repoKey(repo)).toArray();
+    const nums = this.sql.exec<{ num: number }>(`SELECT num FROM ${this.tb(table)} WHERE k = ?`, repoKey(repo)).toArray();
     for (const r of nums) if (!keep.has(r.num)) this.remove(table, repo, r.num);
     for (const i of items) this.upsert(table, repo, i);
   }
@@ -110,28 +118,28 @@ export class GithubStore {
   replaceIssues = (repo: string, issues: GithubIssue[]) => this.replace(ISSUE, repo, issues);
 
   prCount(repo: string): number {
-    return this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM gh_pr WHERE k = ?", repoKey(repo)).one().n;
+    return this.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM ${this.tb("gh_pr")} WHERE k = ?`, repoKey(repo)).one().n;
   }
 
   putRun(repo: string, rid: string, run: GithubRun): void {
     const body = JSON.stringify(run);
-    const old = this.sql.exec<BodyRow>("SELECT body FROM gh_run WHERE k = ? AND rid = ?", repoKey(repo), rid).toArray()[0];
+    const old = this.sql.exec<BodyRow>(`SELECT body FROM ${this.tb("gh_run")} WHERE k = ? AND rid = ?`, repoKey(repo), rid).toArray()[0];
     if (old?.body === body) return;
-    this.sql.exec("INSERT OR REPLACE INTO gh_run (k, rid, at, body) VALUES (?, ?, ?, ?)", repoKey(repo), rid, run.at, body);
-    this.sql.exec("DELETE FROM gh_run WHERE k = ? AND rid NOT IN (SELECT rid FROM gh_run WHERE k = ? ORDER BY at DESC LIMIT ?)", repoKey(repo), repoKey(repo), GITHUB_KEEP);
+    this.sql.exec(`INSERT OR REPLACE INTO ${this.tb("gh_run")} (k, rid, at, body) VALUES (?, ?, ?, ?)`, repoKey(repo), rid, run.at, body);
+    this.sql.exec(`DELETE FROM ${this.tb("gh_run")} WHERE k = ? AND rid NOT IN (SELECT rid FROM ${this.tb("gh_run")} WHERE k = ? ORDER BY at DESC LIMIT ?)`, repoKey(repo), repoKey(repo), GITHUB_KEEP);
   }
 
   runs(repo: string): GithubRun[] {
-    return this.sql.exec<BodyRow>("SELECT body FROM gh_run WHERE k = ? ORDER BY at DESC LIMIT ?", repoKey(repo), GITHUB_KEEP).toArray().map((r) => JSON.parse(r.body) as GithubRun);
+    return this.sql.exec<BodyRow>(`SELECT body FROM ${this.tb("gh_run")} WHERE k = ? ORDER BY at DESC LIMIT ?`, repoKey(repo), GITHUB_KEEP).toArray().map((r) => JSON.parse(r.body) as GithubRun);
   }
 
   addTimeline(repo: string, item: GithubTimelineItem): void {
-    this.sql.exec("INSERT INTO gh_tl (k, ts, body) VALUES (?, ?, ?)", repoKey(repo), item.ts, JSON.stringify(item));
-    this.sql.exec("DELETE FROM gh_tl WHERE k = ? AND id NOT IN (SELECT id FROM gh_tl WHERE k = ? ORDER BY ts DESC, id DESC LIMIT ?)", repoKey(repo), repoKey(repo), GITHUB_KEEP);
+    this.sql.exec(`INSERT INTO ${this.tb("gh_tl")} (k, ts, body) VALUES (?, ?, ?)`, repoKey(repo), item.ts, JSON.stringify(item));
+    this.sql.exec(`DELETE FROM ${this.tb("gh_tl")} WHERE k = ? AND id NOT IN (SELECT id FROM ${this.tb("gh_tl")} WHERE k = ? ORDER BY ts DESC, id DESC LIMIT ?)`, repoKey(repo), repoKey(repo), GITHUB_KEEP);
   }
 
   timeline(repo: string): GithubTimelineItem[] {
-    return this.sql.exec<BodyRow>("SELECT body FROM gh_tl WHERE k = ? ORDER BY ts DESC, id DESC LIMIT ?", repoKey(repo), GITHUB_KEEP).toArray().map((r) => JSON.parse(r.body) as GithubTimelineItem);
+    return this.sql.exec<BodyRow>(`SELECT body FROM ${this.tb("gh_tl")} WHERE k = ? ORDER BY ts DESC, id DESC LIMIT ?`, repoKey(repo), GITHUB_KEEP).toArray().map((r) => JSON.parse(r.body) as GithubTimelineItem);
   }
 
   summary(meta: RepoMeta): GithubRepoSummary {

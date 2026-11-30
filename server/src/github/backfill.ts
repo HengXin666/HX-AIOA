@@ -3,6 +3,7 @@ import { s } from "../adapters/types";
 import { dateIn } from "./heatmap";
 import { type Obj, obj } from "./map";
 import { type RestRes, isoSec, restGet } from "./rest";
+import type { Kv } from "./ns";
 import { repoKey } from "./store";
 
 // 热力图历史 (#134): 按年一行存每天的提交数, c 为回填的 (各仓库本人提交求和), e 为动态累计的 (同一天取较大值)
@@ -35,7 +36,7 @@ export class HeatYears {
   private readonly rows = new Map<number, HeatYear>();
   private readonly dirty = new Set<number>();
 
-  constructor(private readonly storage: DurableObjectStorage) {}
+  constructor(private readonly storage: Kv) {}
 
   async load(years: Iterable<number>): Promise<void> {
     const want = [...new Set(years)].filter((y) => !this.rows.has(y));

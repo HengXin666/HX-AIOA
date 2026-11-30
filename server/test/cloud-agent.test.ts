@@ -107,7 +107,7 @@ function fakeCloud() {
 async function setup() {
   const cloud = fakeCloud();
   const sql = memSql();
-  const s = new CloudAgentService(env, sql, TABLE, cloud.fetch, SENT, DELIVERY);
+  const s = new CloudAgentService(env, sql, TABLE, cloud.fetch, SENT, DELIVERY, OWNER);
   const g = await s.add({ name: "VPS", base: BASE, token: TOKEN }, 1);
   cloud.calls.length = 0;
   return { cloud, sql, s, id: g.id };
@@ -120,7 +120,7 @@ test("清单要点: 服务端插件, 无 Agent, net:* 高危; 代码随部署声
   assert.equal(m.agent, undefined);
   assert.ok((m.permissions ?? []).some(isRisky));
   assert.deepEqual(cloudAgentPlugin.manifest?.permissions, ["net:*"]);
-  assert.equal(cloudAgentPlugin.scope, "owner");
+  assert.equal((cloudAgentPlugin as { scope?: unknown }).scope, undefined, "#200 起按账号独享, 没有部署级 scope");
 });
 
 test("参数: https 与路径前缀, pinned 必须布尔, projectId 校验, 批量与单个同一套上限", () => {
@@ -231,39 +231,53 @@ test("额度与渲染: 失败账号保留, ratio 换成百分比, 工具摘要�
 });
 
 /** 经宿主装配的路由: 门控, 参数校验, 出网走 ctx.fetch。 */
-function hosted(enabled: boolean) {
-  const h = hub({ [CLOUD_AGENT_PLUGIN]: cloudAgentPlugin }, [row(CLOUD_AGENT_PLUGIN, { permissions: ["net:*"] })], enabled ? { [OWNER]: [CLOUD_AGENT_PLUGIN] } : {});
+function hosted(enabled: boolean, also: string[] = []) {
+  const on = enabled ? { [OWNER]: [CLOUD_AGENT_PLUGIN], ...Object.fromEntries(also.map((u) => [u, [CLOUD_AGENT_PLUGIN]])) } : {};
+  const h = hub({ [CLOUD_AGENT_PLUGIN]: cloudAgentPlugin }, [row(CLOUD_AGENT_PLUGIN, { permissions: ["net:*"] })], on);
   const routes = h.host.routesOf(CLOUD_AGENT_PLUGIN);
-  const call = async (method: string, path: string, body?: unknown) => {
+  const call = async (method: string, path: string, body?: unknown, who: unknown = { owner: true }) => {
     const url = new URL(`https://aioa.test${path}`);
     for (const r of routes) {
       const m = r.method === method ? r.re.exec(url.pathname) : null;
       if (!m) continue;
       const req = new Request(url, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-      return r.handler({ req, url, params: m.slice(1), who: { owner: true } as never, core: h.core as never });
+      return r.handler({ req, url, params: m.slice(1), who: who as never, core: h.core as never });
     }
     throw new Error(`没有路由 ${method} ${path}`);
   };
   return { ...h, routes, call };
 }
 
-test("宿主: 没启用整组 404 且不建服务; 只给主人; 没有事件流与长等的对话接口", async () => {
+test("宿主: 没启用整组 404 且不建服务; 没有事件流与长等的对话接口", async () => {
   const off = hosted(false);
   const res = await off.call("GET", "/api/v1/cloud-agent/gateways");
   assert.equal(res.status, 404);
   assert.equal((off.host as any).svc.size, 0);
-  assert.ok(off.routes.every((r) => r.need === "owner"));
   assert.ok(off.routes.every((r) => !/\/(events|chat)$/.test(r.path)));
 });
 
-test("宿主: 子号 (不是主人) 即使带全部权限也进不了任何云 Agent 接口", async () => {
-  const { allowed } = await import("../src/core");
+test("按账号独享 (#200): 子号自己启用后配自己的接入, 看不到主人的; 没启用的子号 404; key 即使带全部权限也 403", async () => {
   const { SCOPES } = await import("@hx-aioa/protocol");
-  const on = hosted(true);
-  const member = { owner: false, key: { id: "k-member", scopes: [...SCOPES], channels: [] }, member: { user: { id: "u2", role: "member" } } } as never;
-  assert.ok(on.routes.length > 0);
-  for (const r of on.routes) assert.equal(allowed(member, r.need), false, `${r.method} ${r.path} 不应放行子号`);
-  for (const r of on.routes) assert.equal(allowed({ owner: true } as never, r.need), true);
+  const cloud = fakeCloud();
+  const real = globalThis.fetch;
+  globalThis.fetch = cloud.fetch;
+  try {
+    const on = hosted(true, ["u2"]);
+    const member = (id: string) => ({ owner: false, key: { id: `k-${id}`, userId: id, scopes: [...SCOPES], channels: [] }, member: { user: { id, role: "member" } } });
+    const list = async (who: unknown) => ((await (await on.call("GET", "/api/v1/cloud-agent/gateways", undefined, who)).json()) as { gateways: { id: string }[] }).gateways.map((g) => g.id);
+    const mine = (await (await on.call("POST", "/api/v1/cloud-agent/gateways", { name: "主人的", base: BASE, token: TOKEN })).json()) as { id: string };
+    const theirs = (await (await on.call("POST", "/api/v1/cloud-agent/gateways", { name: "u2 的", base: BASE, token: TOKEN }, member("u2"))).json()) as { id: string };
+    assert.deepEqual(await list({ owner: true }), [mine.id]);
+    assert.deepEqual(await list(member("u2")), [theirs.id], "子号只看到自己的");
+    await assert.rejects(on.call("GET", `/api/v1/cloud-agent/gateways/${mine.id}/direct`, undefined, member("u2")), status(404), "拿不到主人接入的令牌");
+    assert.equal((await on.call("GET", "/api/v1/cloud-agent/gateways", undefined, member("u3"))).status, 404, "没启用的子号");
+    const key = { owner: false, key: { id: "k-agent", userId: "owner", scopes: [...SCOPES], channels: [] } };
+    assert.equal((await on.call("GET", "/api/v1/cloud-agent/gateways", undefined, key)).status, 403, "key 不能管接入");
+    assert.equal(await cloudAgentPlugin.purge!(on.host.get(CLOUD_AGENT_PLUGIN), "u2", {} as never), 1, "清除只清自己的");
+    assert.deepEqual(await list({ owner: true }), [mine.id]);
+  } finally {
+    globalThis.fetch = real;
+  }
 });
 
 test("宿主: 启用后路由参数全部校验, 不合法 400 且不打远端; 出网经 ctx.fetch, 表名加前缀", async () => {
@@ -299,7 +313,7 @@ test("宿主: 启用后路由参数全部校验, 不合法 400 且不打远端; 
     assert.equal(((await reply.json()) as { pending: boolean }).pending, true);
     assert.equal((on.host as any).ctx(CLOUD_AGENT_PLUGIN).table("gateway"), TABLE);
     // 一条接入 + 一条发送记录 (两次假发送返回同一个 messageId, 按主键合成一条)
-    assert.equal(await cloudAgentPlugin.purge!(on.host.get(CLOUD_AGENT_PLUGIN), {} as never), 2);
+    assert.equal(await cloudAgentPlugin.purge!(on.host.get(CLOUD_AGENT_PLUGIN), OWNER, {} as never), 2);
   } finally {
     globalThis.fetch = real;
   }
@@ -360,7 +374,8 @@ test("回调: 验签与时间戳, 按 delivery 去重, 取回复并推送, error
   const core = {
     chats: { chat: () => null, patchChat: () => undefined },
     pipeline: { fromInput: async (input: any, _o: unknown, route: any) => void posted.push({ text: JSON.stringify(input.data), channel: input.channel, action: route.action }) },
-    l2a: { on: () => true, get: () => s },
+    users: { ownerId: () => OWNER },
+    l2a: { on: () => true, get: () => ({ ownerOf: () => OWNER, of: () => s }) },
   };
   const make = async (body: unknown, delivery: string, opts: { ts?: number; secret?: string; hookId?: string; sig?: string } = {}) => {
     const raw = JSON.stringify(body);
@@ -419,6 +434,7 @@ test("实时提醒: 发出去的消息由闹钟按退避盯着, 回完往插件�
   const alarms: Record<string, number | undefined> = {};
   const posted: { text: string; channel?: string; action: string }[] = [];
   const core = {
+    users: { ownerId: () => OWNER },
     chats: { chat: () => null, patchChat: () => undefined },
     pipeline: { fromInput: async (input: any, _o: unknown, route: any) => void posted.push({ text: JSON.stringify(input.data), channel: input.channel, action: route.action }) },
   };

@@ -9,7 +9,7 @@ const { PluginKernel } = await import("../src/plugins/kernel");
 const { seedBuiltins, builtinRow } = await import("../src/plugins/builtins");
 const { githubOn } = await import("../src/github/gate");
 const { PluginHost } = await import("../src/plugins/sdk/host");
-const { OWNER: NEED_OWNER, route } = await import("../src/core");
+const { ROOM, route } = await import("../src/core");
 const { GithubStore } = await import("../src/github/store");
 const { ActivityStore } = await import("../src/github/activity");
 
@@ -59,21 +59,25 @@ test("升级迁移: 旧插件种子照常跑, 已放行的不被覆盖", () => {
   assert.ok(!k2.isEnabled(OWNER, GITHUB_PLUGIN));
 });
 
-test("门控: 主人停用后接口 404, 启用后照常", async () => {
+test("门控: 按调用者自己的账号启用 (#200), 子号与主人各开各的", async () => {
   const { k } = kernel();
   // 门控由插件宿主统一包: 用一个只有一条路由的假插件代替真实的 GitHub 服务
-  const defs = { [GITHUB_PLUGIN]: { id: GITHUB_PLUGIN, scope: "owner" as const, create: () => null, routes: () => [route("PUT", "/x", NEED_OWNER, () => new Response("ok"))] } };
+  const defs = { [GITHUB_PLUGIN]: { id: GITHUB_PLUGIN, create: () => null, routes: () => [route("PUT", "/x", ROOM, () => new Response("ok"))] } };
   const core: Record<string, unknown> = { kernel: k, users: { ownerId: () => OWNER } };
   core.l2a = new PluginHost(defs, {} as never, memSql() as never, {} as never, () => core as never);
   const h = (core.l2a as InstanceType<typeof PluginHost>).routes()[0]!.handler;
-  const call = () => h({ core, who: { owner: true }, req: new Request("http://x/", { method: "PUT", body: "{}" }) } as never);
-  assert.ok(githubOn(core));
-  assert.equal((await call()).status, 200);
+  const member = { owner: false, key: { id: "m", userId: "u-other", scopes: [] }, member: { user: { id: "u-other", role: "member" } } };
+  const call = (who: unknown) => h({ core, who, req: new Request("http://x/", { method: "PUT", body: "{}" }) } as never);
+  assert.ok(githubOn(core) && githubOn(core, OWNER));
+  assert.equal((await call({ owner: true })).status, 200);
+  assert.equal((await call(member)).status, 404, "子号自己没启用");
   k.setEnabled(OWNER, GITHUB_PLUGIN, false);
   assert.ok(!githubOn(core));
-  assert.equal((await call()).status, 404);
+  assert.equal((await call({ owner: true })).status, 404);
   k.setEnabled("u-other", GITHUB_PLUGIN, true);
-  assert.ok(!githubOn(core), "只看主人的启用状态");
+  assert.ok(githubOn(core) && githubOn(core, "u-other") && !githubOn(core, OWNER), "有账号启用就算开着, 各账号分开");
+  assert.equal((await call(member)).status, 200);
+  assert.equal((await call({ owner: true })).status, 404);
 });
 
 test("清除数据: 清空全部 GitHub 表", () => {

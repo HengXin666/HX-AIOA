@@ -76,3 +76,13 @@ export function renderHtml(blocks: CloudMessageBlock[]): string {
 export function stillRunning(m: CloudMessage): boolean {
   return m.blocks.some((b) => (b.type === "tool" && b.status === "running") || (b.type === "status" && RUNNING.test(b.state)));
 }
+
+/** 一条消息的回复: messageId 本身是回复就用它; 是发出的消息就取它之后, 下一条用户消息之前的第一条回复。 */
+export function matchReply(list: CloudMessage[], messageId: string): CloudMessage | undefined {
+  const sorted = [...list].sort((a, b) => a.createdAt - b.createdAt);
+  const at = sorted.findIndex((m) => m.id === messageId);
+  if (at < 0) return undefined;
+  if (sorted[at]!.role === "assistant") return sorted[at];
+  const next = sorted[at + 1];
+  return next?.role === "assistant" ? next : undefined;
+}

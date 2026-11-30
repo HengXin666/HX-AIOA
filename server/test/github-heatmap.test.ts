@@ -28,7 +28,7 @@ test("服务: 第一次读当场算, 动态并进年份行; 旧的累计行迁�
   const sql = memSql();
   const kv = memKv();
   await kv.storage.put("githubHeatmap", { days: { "2026-08-01": 7, "2025-12-01": 5 }, updated: 1 });
-  const svc = new GithubService({} as never, sql, kv.storage, { sources: () => [] } as never);
+  const svc = new GithubService({} as never, sql, kv.storage, { sources: () => [] } as never).of("");
   const acts = new ActivityStore(sql);
   acts.add([push(NOW - 3 * DAY, 2), push(NOW - 3 * DAY + 1000, 1)], NOW);
   const a = await svc.heatmap(TZ, NOW);
@@ -56,7 +56,7 @@ test("服务: 第一次读当场算, 动态并进年份行; 旧的累计行迁�
 test("每天 cron 再跑一次: 同一天取较大值, 不重复累加 (#134)", async () => {
   const sql = memSql();
   const kv = memKv();
-  const svc = new GithubService({} as never, sql, kv.storage, { sources: () => [] } as never);
+  const svc = new GithubService({} as never, sql, kv.storage, { sources: () => [] } as never).of("");
   new ActivityStore(sql).add([push(NOW - 5 * DAY, 3)], NOW);
   await svc.refreshHeatmap(TZ, NOW);
   await svc.refreshHeatmap(TZ, NOW + DAY);
