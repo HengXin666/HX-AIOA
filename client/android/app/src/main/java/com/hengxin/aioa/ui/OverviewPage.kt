@@ -89,7 +89,6 @@ fun OverviewPage(chat: ChatModel, openGithub: () -> Unit, open: (Tab) -> Unit) {
         if (!LocalShellBar.current) BoardChips(chat, spaces, board)
         when {
             picked != null -> SpacesSection(chat, picked.id)
-            board == BOARD_DEV -> DevBoard(chat, openGithub, open)
             board == BOARD_SERVERS -> ServerBoard(chat, open)
             feed.v1 -> OverviewV2(chat, state, open, openGithub) { id -> detail = findEvent(feed, id) }
             else -> LegacyLayers(chat, state, open)

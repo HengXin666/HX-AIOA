@@ -10,7 +10,6 @@ import { TXT_LOADING } from "../../core/constants";
 import { feed } from "../../core/feed";
 import { EmptyState, PageHeader } from "../kit/Panes";
 import type { AreaProps } from "../Shell";
-import { HxoaSection } from "./Hxoa";
 import { ACT_APPROVE, ACT_REJECT, TaskCard } from "./TaskCard";
 
 const ACTIVE = new Set(["waiting", "running"]);
@@ -97,8 +96,6 @@ function AgentHome() {
           {ended.map((t) => (
             <TaskCard key={t.id} task={t} />
           ))}
-          {/* hxoa 的工作区与 worker 也算 agent harness, 放在最后 (#144); 插件按账号独享 (#200), 谁启用了谁看自己的接入 */}
-          <HxoaSection />
         </div>
       </div>
       <ConfirmDialog

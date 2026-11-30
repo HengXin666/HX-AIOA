@@ -4,6 +4,7 @@ import { Monitor, Plus, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { termTabs, type Tab } from "../../term/tabs";
 import { useSession } from "./hooks";
+import { TipButton } from "./TipButton";
 
 const MIME = "application/x-hx-term-tab";
 export type HostOpt = { subject: string; name: string };
@@ -28,9 +29,9 @@ export function TabStrip({ tabs, active, hosts, onNew, trailing }: { tabs: Tab[]
       </div>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button type="button" aria-label="新开终端" title="新开终端" className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
-            <Plus className="size-4" />
-          </button>
+          <TipButton tip="新开终端" className="shrink-0 text-muted-foreground">
+            <Plus />
+          </TipButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-52">
           <DropdownMenuLabel>在哪台主机上开</DropdownMenuLabel>

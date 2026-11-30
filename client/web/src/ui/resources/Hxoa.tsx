@@ -19,15 +19,15 @@ const err = (e: unknown) => toast.error(e instanceof Error ? e.message : String(
 const copy = (t: string, ok = "已复制") => void navigator.clipboard.writeText(t).then(() => toast.success(ok));
 const LABEL_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,31}$/;
 
-// hxoa 分组 (对照安卓 ui/hxoa, #144): 工作区, worker, 连接令牌; 插件没启用 (接口 403 / 404) 时整组不显示
-export function HxoaSection() {
+// hxoa 分组 (对照安卓 ui/hxoa, #144; #206 起在资源页): 工作区, worker, 连接令牌; 插件没启用 (接口 403 / 404) 时不显示, 作为整页时给一句说明
+export function HxoaSection({ page = false }: { page?: boolean }) {
   const [conns, setConns] = useState<HxoaConn[] | null>(null);
   const [hidden, setHidden] = useState(false);
   const [adding, setAdding] = useState(false);
   const reload = () =>
     void hx.hxoaConns().then(setConns, (e) => (e instanceof ApiError && (e.status === 403 || e.status === 404) ? setHidden(true) : err(e)));
   useEffect(reload, []);
-  if (hidden) return null;
+  if (hidden) return page ? <p className="text-sm text-muted-foreground">hxoa 插件没有启用。在 "插件" 页启用 hengxin666.hxoa 后, 这里管理本机工作区, worker 与连接令牌。</p> : null;
   return (
     <section className="flex flex-col gap-2">
       <h3 className="flex items-center text-sm font-medium text-muted-foreground">

@@ -45,6 +45,7 @@ function tokenRgb(name: string): string {
 }
 const theme = () => ({ background: tokenRgb("--background"), foreground: tokenRgb("--foreground"), cursor: tokenRgb("--foreground"), selectionBackground: tokenRgb("--accent") });
 const FONT_WAIT_MS = 3000;
+const FONT_PROBE = "monospace";
 
 export async function createEngine(el: HTMLElement, opts: { fontSize: number }): Promise<TermEngine> {
   const [{ Terminal }, { FitAddon }, { Unicode11Addon }, { WebLinksAddon }, { SearchAddon }, { ClipboardAddon }] = await Promise.all([
@@ -85,7 +86,9 @@ export async function createEngine(el: HTMLElement, opts: { fontSize: number }):
     renderer = "dom";
   }
   // 字体晚到 (超时后才载完): 重设字体让 xterm 重新量格宽, 清字形缓存, 再按新格宽排
+  // 只赋同一个值 xterm 不会重新量格宽 (字形用新字体, 格宽还是回退字体的, 字挤在一起, p10k 这类主题一输入就错位): 先换成别的再换回来
   const relayout = () => {
+    term.options.fontFamily = FONT_PROBE;
     term.options.fontFamily = TERM_FONT_FAMILY;
     webgl?.clearTextureAtlas();
     fit.fit();

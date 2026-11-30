@@ -27,10 +27,10 @@ import kotlinx.coroutines.flow.first
 enum class Tab(val label: String, val icon: String) {
     OVERVIEW("总览", "gauge"),
     CHAT("消息", "message-circle"),
-    // 一级栏叫 "工作区" (#139), 任务本身仍叫 agent harness
-    AGENT("工作区", Constants.ICON_ACTIVITY),
-    // 资源页就是服务器页 (#139): 顶部只留一个 "服务器"
-    RESOURCES("服务器", "server"),
+    // 与电脑端左侧栏同名 (#206): Agent 页只放 agent harness 任务, hxoa 挪到资源页
+    AGENT("Agent", Constants.ICON_ACTIVITY),
+    // 资源页: 主机, CF 额度, GitHub, 网盘, hxoa (与电脑端 "资源" 一致)
+    RESOURCES("资源", "server"),
     ME("我的", "user"),
 }
 

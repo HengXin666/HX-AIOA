@@ -55,3 +55,12 @@
 终端页工具栏 "向右分栏" (至少两个标签): 左右各显示一个标签, 点进哪一栏焦点就到哪一栏 (顶边一道高亮), 点标签换的是焦点那一栏, 文件树跟着焦点那一栏; 分栏时新开的标签放进焦点栏; 关掉一边另一边占满; 窄屏不分栏。状态在 `term/tabs.ts` (split, focus)。
 
 截图: [分栏, 两边各自 stty size 按半宽](shots/s1-split-1440d.png), [取消分栏](shots/s2-unsplit-1440d.png)。
+
+## 追加 (2026-12-01): p10k 错位, Agent 终端复用, hxoa 挪到资源, 安卓对齐左栏
+
+- p10k (oh-my-zsh 主题) 一输入就错位: 复现条件是字体在 3 秒超时后才到 (线上 1 MB woff2 常见)。终端先按回退字体量了格宽, 字体到了只把 fontFamily 赋成同一个值, xterm 不重新量, 字形用新字体却塞进旧格宽, 字挤在一起, 主题一重绘就乱。改成先换成别的字体名再换回来逼它重量, 进终端页就预载字体; 安卓 `term.js` 同样修。截图 (字体请求人为延迟 5 秒): [修前](z/slow-before.png), [修后](z/slow-after.png), [p10k 正常输入](z/z2-p10k-typing.png), [执行后](z/z3-p10k-after.png)。
+- Agent GUI 抽屉终端改用 `term/engine.ts`: [截图](shots/a2-agent-gui-shared-engine-1440d.png)。删掉只给它用的 nf-symbols 字体。
+- hxoa 从 Agent 页挪到 "资源 → hxoa": [截图](shots/h1-res-hxoa-1440d.png); 安卓同样挪到资源页, 侧栏 hxoa 跳资源页。
+- 安卓一级栏与电脑端左侧栏一致: 总览 (日常, 服务器), 消息, Agent, 资源; 去掉 "开发" 看板; `pages.json` 与 `navigation.md` 同步并重新生成 sitemap。`PinTabsTest` / `TabNavTest` 跟着改。
+- 终端页图标的悬浮说明改用 HX-UI Tooltip (`ui/term/TipButton.tsx`), 不再用 title。
+- 验证: typecheck, 服务端 491 项, check:plugins, web build, agentgui checks, 安卓 `testDebugUnitTest` 全过, `assembleDebug` 通过。

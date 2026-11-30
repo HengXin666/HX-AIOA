@@ -4,14 +4,13 @@ import com.hengxin.aioa.kit.HomeSpace
 import com.hengxin.aioa.kit.ItemType
 import com.hengxin.aioa.kit.Space
 
-// 总览的看板: 日常 / 开发 / 服务器 / 插件空间 (#138); 新外壳是顶部标签与侧栏 "空间", 旧外壳在总览顶上的小 Chip 里选
+// 总览的看板: 日常 / 服务器 / 插件空间 (#138); "开发" 看板已去掉 (#206), 与电脑端总览一致; 新外壳是顶部标签与侧栏 "空间", 旧外壳在总览顶上的小 Chip 里选
 const val BOARD_DAILY = "#daily"
-const val BOARD_DEV = "#dev"
 const val BOARD_SERVERS = "#servers"
 // 网盘 (#154): 内置空间, 默认不置顶 (不参与自动补空位), 在 "更多空间" 里; 网盘可用时才有
 const val BOARD_DRIVE = "#drive"
 private val DRIVE_SPACE = HomeSpace(BOARD_DRIVE, "网盘", "hard-drive")
-val BOARDS = listOf(BOARD_DAILY to "日常", BOARD_DEV to "开发", BOARD_SERVERS to "服务器")
+val BOARDS = listOf(BOARD_DAILY to "日常", BOARD_SERVERS to "服务器")
 private const val OVERVIEW_TITLE = "总览"
 private const val SPACE_ICON = "layout-dashboard"
 
@@ -28,17 +27,16 @@ private fun pluginTab(s: Space) = HomeSpace(s.id, s.title, s.layout.icon ?: s.ic
 fun isTodoSpace(s: Space): Boolean =
     s.panels.isNotEmpty() && s.panels.all { p -> p.items.isNotEmpty() && p.items.all { it.type == ItemType.TODO } }
 
-/** 标题下的空间切换: 总览 (日常), 开发, 服务器, 网盘 (可用时), 再接插件空间。 */
+/** 标题下的空间切换: 总览 (日常), 服务器, 网盘 (可用时), 再接插件空间。 */
 fun boardSpaces(spaces: List<Space>, drive: Boolean = false): List<HomeSpace> = listOfNotNull(
     HomeSpace(BOARD_DAILY, OVERVIEW_TITLE, "gauge"),
-    HomeSpace(BOARD_DEV, "开发", "code-xml"),
     HomeSpace(BOARD_SERVERS, "服务器", "server"),
     DRIVE_SPACE.takeIf { drive },
 ) + pluginSpaces(spaces)
 
 /**
- * 新外壳的一级页面 (顶部标签与侧栏 "空间" 同一份, #139): 总览, 消息, 工作区, 开发, 服务器, 各插件空间。
- * "服务器" 直接是完整的资源页 (原来的服务器看板与资源页重叠); 看板类的 id 是看板 key, 其余是 [Tab] 名。
+ * 新外壳的一级页面 (顶部标签与侧栏 "空间" 同一份, #139), 与电脑端左侧栏一致 (#206): 总览, 消息, Agent, 资源, 各插件空间。
+ * 看板类的 id 是看板 key, 其余是 [Tab] 名。
  */
 fun homeTabs(
     spaces: List<Space>,
@@ -55,7 +53,7 @@ fun homeTabs(
     val plugins = if (withHidden) spaces.map(::pluginTab) else pluginSpaces(spaces)
     val board = { b: HomeSpace -> icons[b.id]?.let { b.copy(icon = it) } ?: b }
     val all = listOf(board(boards[0]), HomeSpace(Tab.CHAT.name, Tab.CHAT.label, icons[Tab.CHAT.name] ?: Tab.CHAT.icon, badge = unread), tab(Tab.AGENT)) +
-        boards.filter { it.id == BOARD_DEV }.map(board) + tab(Tab.RESOURCES) + boards.filter { it.id == BOARD_DRIVE }.map(board) + plugins
+tab(Tab.RESOURCES) + boards.filter { it.id == BOARD_DRIVE }.map(board) + plugins
     val hidden = spaces.filter { it.layout.hidden }.map { it.id }.toSet()
     return pinTabs(ordered(all, order), pins, hidden, base = all)
 }

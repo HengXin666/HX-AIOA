@@ -31,25 +31,6 @@ import com.hengxin.aioa.ui.settings.CfUsageCard
 
 private const val TASKS_SHOWN = 5
 
-/** "开发" 看板: GitHub 动态, 等我确认的任务, 最近的 agent harness 任务。 */
-@Composable
-fun DevBoard(chat: ChatModel, openGithub: () -> Unit, open: (Tab) -> Unit) {
-    val feed = chat.feed
-    if (chat.github.enabled) GithubOverviewCard(chat.github, openGithub)
-    val waiting = feed.tasks.values.filter { it.state == Constants.TASK_WAITING }.sortedByDescending { it.updated }
-    waiting.forEach { task -> TaskCard(task.toCard(feed.pending[task.id]), onOption = null) { open(Tab.AGENT) } }
-    val recent = feed.tasks.values.filter { it.state != Constants.TASK_WAITING }.sortedByDescending { it.updated }.take(TASKS_SHOWN).map { t ->
-        val tone = when (t.state) {
-            Constants.TASK_FAILED -> Tone.Critical
-            Constants.TASK_DONE -> Tone.Info
-            else -> Tone.Normal
-        }
-        FeedItem(t.id, Constants.ICON_ACTIVITY, t.title, t.step ?: t.summary, t.agent, ago(t.updated), tone)
-    }
-    val state = layerState(chat.online, feed.loaded, feed.updatedAt)
-    LayerSection("${Constants.HARNESS} 任务", "进行中与最近结束", recent, state, "还没有任务") { open(Tab.AGENT) }
-}
-
 /** "服务器" 看板 (#167): 每台设备一张小卡 (CPU 温度, CPU / 内存 / 磁盘, 最近一段心跳) 与 CF 额度摘要; 细节在资源页, 两边不重复。 */
 @Composable
 fun ServerBoard(chat: ChatModel, open: (Tab) -> Unit) {

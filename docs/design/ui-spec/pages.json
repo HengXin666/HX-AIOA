@@ -19,7 +19,7 @@
           {"id": "ov-go-chat", "t": "go", "to": "chat", "label": "消息 · 定位到条", "sub": "返回: 群列表 → 总览"}
         ]}
       ]},
-      {"id": "ov-board", "t": "block", "label": "看板切换", "sub": "新外壳: 顶部标签与侧栏 \"空间\" 直接列 开发 / 服务器 / 各插件空间 (点子待办, HX OA), 点标题也能切 (#121 #138); 只放待办组件的空间整页就是待办看板 (#152); 旧外壳: 小 Chip", "rt": "live"},
+      {"id": "ov-board", "t": "block", "label": "看板切换", "sub": "新外壳: 顶部标签与侧栏 \"空间\" 直接列 服务器 / 各插件空间 (开发看板已去掉, 与电脑端总览一致 #206) (点子待办, HX OA), 点标题也能切 (#121 #138); 只放待办组件的空间整页就是待办看板 (#152); 旧外壳: 小 Chip", "rt": "live"},
       {"id": "ov-todo", "t": "block", "label": "重点待办", "sub": "#120", "rt": "live", "kids": [
         {"id": "ov-todoboard", "t": "sheet", "label": "待办看板", "sub": "看板 (状态列) / 分区 / 截止 / 日期 / 仓库 · 筛选 (#152); 整页看板顶部有共享条 (#204)", "rt": "live", "kids": [
           {"id": "ov-todo-share", "t": "sheet", "label": "共享面板", "sub": "内核面板: 选分区 · 选成员 · 读 / 写 · 有效期 (#204)", "rt": "near"},
@@ -91,7 +91,7 @@
       ]},
       {"id": "ch-banner", "t": "block", "label": "新消息横幅 (全局)", "sub": "任意栏顶部", "rt": "live"}
     ]},
-    {"id": "agent", "label": "agent harness", "icon": "activity", "rt": "live", "kids": [
+    {"id": "agent", "label": "Agent", "icon": "activity", "rt": "live", "kids": [
       {"id": "ag-tasks", "t": "block", "label": "任务", "sub": "进行中 | 已结束", "rt": "live", "kids": [
         {"id": "ag-confirm", "t": "dialog", "label": "确认执行?", "rt": "live"}
       ]},

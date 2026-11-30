@@ -24,6 +24,8 @@ fit.fit();
 for (const f of faces) document.fonts.add(f);
 Promise.all(faces.map((f) => f.load()))
   .then(() => {
+    // 同一个值 xterm 不会重新量格宽, 先换成别的再换回来
+    term.options.fontFamily = "monospace";
     term.options.fontFamily = FAMILY;
     fit.fit();
     term.refresh(0, term.rows - 1);

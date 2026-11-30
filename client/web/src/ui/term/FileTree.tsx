@@ -14,6 +14,7 @@ import { transfers } from "../../term/transfers";
 import { pickedFromDrop, pickedFromInput, topNames, uploadPicked, type Picked } from "../../term/upload";
 import { useSession } from "./hooks";
 import { FileMenu, type FileAction } from "./FileMenu";
+import { TipButton } from "./TipButton";
 
 type Node = { path: string; e: FsEntry };
 const PATH_ATTR = "data-path";
@@ -158,24 +159,24 @@ export function FileTree({ tab, onCd }: { tab: Tab; onCd: (dir: string) => void 
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center gap-0.5 px-2 pt-2">
         <span className="mr-auto min-w-0 truncate text-xs font-medium tracking-wide whitespace-nowrap text-muted-foreground">资源管理器</span>
-        <Button size="icon-sm" variant="ghost" aria-label="上一级" title="上一级" disabled={!root} onClick={() => void go(parentOf(root))}>
+        <TipButton variant="ghost" tip="上一级" disabled={!root} onClick={() => void go(parentOf(root))}>
           <ArrowUp />
-        </Button>
-        <Button size="icon-sm" variant="ghost" aria-label="主目录" title="主目录" disabled={!s.live} onClick={() => void go("~")}>
+        </TipButton>
+        <TipButton variant="ghost" tip="主目录" disabled={!s.live} onClick={() => void go("~")}>
           <House />
-        </Button>
-        <Button size="icon-sm" variant="ghost" aria-label="跳到 shell 当前目录" title="跳到 shell 当前目录" disabled={!s.live} onClick={() => void go()}>
+        </TipButton>
+        <TipButton variant="ghost" tip="跳到 shell 当前目录" disabled={!s.live} onClick={() => void go()}>
           <Crosshair />
-        </Button>
-        <Button size="icon-sm" variant="ghost" aria-label="新建文件夹" title="新建文件夹" disabled={!root} onClick={() => setMenu({ x: -1, y: -1, node: null })}>
+        </TipButton>
+        <TipButton variant="ghost" tip="新建文件夹" disabled={!root} onClick={() => setMenu({ x: -1, y: -1, node: null })}>
           <FolderPlus />
-        </Button>
-        <Button size="icon-sm" variant="ghost" aria-label="上传" title="上传文件 (按住 Shift 选文件夹)" disabled={!root} onClick={(e) => (e.shiftKey ? dirIn : fileIn).current?.click()}>
+        </TipButton>
+        <TipButton variant="ghost" tip="上传文件 (按住 Shift 选文件夹)" disabled={!root} onClick={(e) => (e.shiftKey ? dirIn : fileIn).current?.click()}>
           <Upload />
-        </Button>
-        <Button size="icon-sm" variant="ghost" aria-label="刷新" title="刷新" disabled={!root || busy} onClick={() => void refresh()}>
+        </TipButton>
+        <TipButton variant="ghost" tip="刷新" disabled={!root || busy} onClick={() => void refresh()}>
           <RefreshCw className={busy ? "animate-spin" : ""} />
-        </Button>
+        </TipButton>
       </div>
       <form
         className="px-2 py-1.5"
@@ -184,7 +185,7 @@ export function FileTree({ tab, onCd }: { tab: Tab; onCd: (dir: string) => void 
           if (draft.trim()) void go(draft.trim());
         }}
       >
-        <Input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="跳到路径, 回车" aria-label="路径" className="h-7 font-mono text-xs" title={home ? `主目录 ${home}` : undefined} />
+        <Input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="跳到路径, 回车" aria-label="路径" className="h-7 font-mono text-xs" />
       </form>
       <div
         className={`relative min-h-0 flex-1 overflow-auto px-1 pb-2 ${dropAt === root ? "bg-accent/40 outline-1 -outline-offset-2 outline-ring outline-dashed" : ""}`}

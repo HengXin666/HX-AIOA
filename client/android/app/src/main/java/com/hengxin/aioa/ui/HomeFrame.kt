@@ -90,7 +90,7 @@ fun HomeFrame(
     val g = chat.groups
     val rows by remember { derivedStateOf { g.rows() } }
     val unread by remember { derivedStateOf { rows.sumOf { if (it.muted) 0 else it.unread } } }
-    // 一级页面: 总览, 消息, 工作区 (agent harness), 开发, 服务器, 插件空间; 顶部标签与侧栏 "空间" 列同一份 (#121)
+    // 一级页面与电脑端左侧栏一致 (#206): 总览, 消息, Agent, 资源, 插件空间; 顶部标签与侧栏 "空间" 列同一份 (#121)
     // 置顶最多 5 个 (#139): 标签只放置顶的, 其余在侧栏 "更多空间" 与标题下的切换里
     // 网盘 (#154): 本机没记过 (或不可用已过一天) 时连上问一次通行证, 能换到 (主人且服务端接入了 Drive) 才出现
     val context = LocalContext.current
@@ -122,7 +122,7 @@ fun HomeFrame(
     // 侧栏账号头用账号的头像 (#139 #142): 连上时 welcome 帧带来 user.avatar (成员列表读的同一个), 没有再用旧设置里的;
     // 不再另问 /me (以前只在本机没记过时问, 账号上换了头像这里不跟)
     val myAvatar by com.hengxin.aioa.data.Me.face.collectAsState()
-    // hxoa 插件是否启用 (#142): 本机没记过时连上问一次, 之后由工作区页与 plugin_update 更新
+    // hxoa 插件是否启用 (#142): 本机没记过时连上问一次, 之后由资源页与 plugin_update 更新
     com.hengxin.aioa.ui.hxoa.HxoaGate.load(context)
     androidx.compose.runtime.LaunchedEffect(chat.online) {
         if (chat.online && com.hengxin.aioa.ui.hxoa.HxoaGate.on == null) com.hengxin.aioa.ui.hxoa.HxoaGate.probe(context.applicationContext)
@@ -153,8 +153,8 @@ fun HomeFrame(
             key == KEY_FAV -> onFavorites()
             key == KEY_GITHUB -> onGithub()
             key == KEY_HOSTS -> onTab(Tab.RESOURCES)
-            // hxoa 属于 agent harness (#144): 全屏页挂在工作区页的 hxoa 分组上
-            key == KEY_HXOA -> { onTab(Tab.AGENT); com.hengxin.aioa.ui.hxoa.HxoaNav.openList() }
+            // hxoa 的全屏页挂在资源页的 hxoa 分组上 (#206)
+            key == KEY_HXOA -> { onTab(Tab.RESOURCES); com.hengxin.aioa.ui.hxoa.HxoaNav.openList() }
             key == KEY_THEME -> setMode(nextMode)
             key == KEY_SEARCH -> searching = true
             key == KEY_JOIN -> { g.pendingInvite = ""; onGo(Tab.CHAT) }
@@ -168,7 +168,7 @@ fun HomeFrame(
         }
         close()
     }
-    // 开发 / 服务器 / 插件空间也是一级页面: 返回先回总览, 和别的标签一致
+    // 服务器看板 / 插件空间也是一级页面: 返回先回总览, 和别的标签一致
     BackHandler(enabled = bars && tab == Tab.OVERVIEW && selected != BOARD_DAILY) { chat.spaces.board = BOARD_DAILY }
     // 后登记的先收到返回键: 侧栏开着时先关侧栏
     BackHandler(enabled = shell.isOpen) { close() }
@@ -189,7 +189,7 @@ fun HomeFrame(
         HomeSidebar(
             SideAccount(com.hengxin.aioa.data.Me.label, server, chat.online, avatar = myAvatar?.let { id -> { com.hengxin.aioa.ui.chat.ChatAvatar(com.hengxin.aioa.data.Me.label, id, 40.dp) } }),
             // GitHub 入口跟着 GitHub 插件 (hengxin666.github) 是否启用 (#139), 停用了不再点进空页
-            // GitHub 与网盘挪进 "服务器" 的子页 (#167 树形), 这里只留收藏与 hxoa
+            // GitHub 与网盘挪进 "资源" 的子页 (#167 树形), 这里只留收藏与 hxoa
             listOfNotNull(SideLink(KEY_FAV, "收藏", "star"),
                 SideLink(KEY_HXOA, "hxoa", com.hengxin.aioa.ui.hxoa.HXOA_ICON).takeIf { com.hengxin.aioa.ui.hxoa.HxoaGate.on == true },
             ),

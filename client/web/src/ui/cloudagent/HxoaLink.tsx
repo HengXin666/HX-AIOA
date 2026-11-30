@@ -181,8 +181,8 @@ function Panel({ conns, agent, onPrompt }: { conns: HxoaConn[]; agent: string; o
           </div>
         </div>
       )}
-      <a href={link("agent")} className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground">
-        <ExternalLink className="size-3" />在 Agent 页管理 hxoa 工作区与权限
+      <a href={link("res", "hxoa")} className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground">
+        <ExternalLink className="size-3" />在 资源 → hxoa 管理工作区与权限
       </a>
     </div>
   );

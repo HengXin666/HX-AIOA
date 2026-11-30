@@ -1,5 +1,6 @@
 import {
   Activity,
+  Boxes,
   Cloud,
   FolderGit2,
   HardDrive,
@@ -72,6 +73,8 @@ export const NAV: NavItem[] = [
       { id: "#drive", label: "网盘", icon: HardDrive, path: ["drive"] },
       // 多标签终端 + 文件侧边栏 (#126), 只给主人 (三道门的第三道是主账号密码)
       { id: "#term", label: "终端", icon: SquareTerminal, path: ["term"], owner: true },
+      // hxoa 插件的工作区与 worker (#206 从 Agent 页挪来, 与安卓资源页一致); 插件按账号独享, 没启用时页面里说明
+      { id: "#hxoa", label: "hxoa", icon: Boxes, path: ["hxoa"] },
     ],
   },
   // 插件 (#167): 子项是插件空间, 运行时由侧栏填入 (与安卓 "空间" 一级页对齐)

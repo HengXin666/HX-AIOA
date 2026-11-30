@@ -3,6 +3,7 @@ import { Input } from "@hx/ui/ui/input";
 import { ChevronDown, ChevronUp, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { TermEngine } from "../../term/engine";
+import { TipButton } from "./TipButton";
 
 // 终端内查找: Ctrl+Shift+F 打开, 回车下一个, Shift+回车上一个, Esc 关闭并回到终端
 export function FindBar({ engine, onClose }: { engine: TermEngine | null; onClose: () => void }) {
@@ -37,15 +38,15 @@ export function FindBar({ engine, onClose }: { engine: TermEngine | null; onClos
         className={`h-7 w-48 text-xs ${miss ? "border-destructive" : ""}`}
       />
       {miss && <span className="px-1 text-xs whitespace-nowrap text-muted-foreground">无结果</span>}
-      <Button size="icon-sm" variant="ghost" aria-label="上一个" title="上一个 (Shift+回车)" disabled={!q} onClick={() => find(true)}>
+      <TipButton variant="ghost" tip="上一个 (Shift+回车)" disabled={!q} onClick={() => find(true)}>
         <ChevronUp />
-      </Button>
-      <Button size="icon-sm" variant="ghost" aria-label="下一个" title="下一个 (回车)" disabled={!q} onClick={() => find()}>
+      </TipButton>
+      <TipButton variant="ghost" tip="下一个 (回车)" disabled={!q} onClick={() => find()}>
         <ChevronDown />
-      </Button>
-      <Button size="icon-sm" variant="ghost" aria-label="关闭查找" title="关闭 (Esc)" onClick={close}>
+      </TipButton>
+      <TipButton variant="ghost" tip="关闭 (Esc)" onClick={close}>
         <X />
-      </Button>
+      </TipButton>
     </div>
   );
 }

@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useResources } from "../../app/hooks";
 import { nav } from "../../app/router";
 import { TERM_FONT_SIZE, TXT_NO_HOST } from "../../term/constants";
+import { loadTermFonts } from "../../term/engine";
 import { termTabs, type Tab } from "../../term/tabs";
 import { FileTree } from "./FileTree";
 import { useFontSize, useTabs, useVisualHeight } from "./hooks";
@@ -15,6 +16,7 @@ import { KeyBar } from "./KeyBar";
 import { TabStrip, type HostOpt } from "./TabStrip";
 import { TermView, type Slot } from "./TermView";
 import { TicketDialog } from "./TicketDialog";
+import { TipButton } from "./TipButton";
 import { TransferPanel } from "./Transfers";
 
 const quote = (p: string) => `'${p.replace(/'/g, `'\\''`)}'`;
@@ -32,6 +34,8 @@ export default function TermPage({ narrow = false, openSubject }: { narrow?: boo
   const side = useRef<ResizablePanelHandle>(null);
   const vh = useVisualHeight();
   useEffect(() => termTabs.attach(), []);
+  // 进页面就开始下字体 (约 1 MB), 输完密码时多半已经到了
+  useEffect(() => void loadTermFonts(), []);
 
   const hosts = useMemo<HostOpt[]>(() => res.hosts.filter((h) => h.info.shell && h.online !== false).map((h) => ({ subject: h.subject, name: h.info.hostname ?? h.subject })), [res.hosts]);
   const start = (h: HostOpt) => {
@@ -60,12 +64,12 @@ export default function TermPage({ narrow = false, openSubject }: { narrow?: boo
         </Button>
       ) : (
         <>
-          <Button size="icon-sm" variant={split ? "secondary" : "ghost"} aria-label={split ? "取消分栏" : "向右分栏"} title={split ? "取消分栏" : "向右分栏 (至少两个标签)"} aria-pressed={!!split} disabled={!split && tabs.length < 2} onClick={() => termTabs.toggleSplit()}>
+          <TipButton variant={split ? "secondary" : "ghost"} tip={split ? "取消分栏" : "向右分栏 (至少两个标签)"} aria-pressed={!!split} disabled={!split && tabs.length < 2} onClick={() => termTabs.toggleSplit()}>
             <Columns2 />
-          </Button>
-          <Button size="icon-sm" variant="ghost" aria-label="显示或隐藏文件树" title="文件树" onClick={() => side.current?.toggle()}>
+          </TipButton>
+          <TipButton variant="ghost" tip="文件树" onClick={() => side.current?.toggle()}>
             <PanelLeft />
-          </Button>
+          </TipButton>
         </>
       )}
     </>
@@ -145,9 +149,9 @@ function FontSize({ size, onSize }: { size: number; onSize: (n: number) => void 
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button size="icon-sm" variant="ghost" aria-label="字号" title="字号">
+        <TipButton variant="ghost" tip="字号">
           <Type />
-        </Button>
+        </TipButton>
       </PopoverTrigger>
       <PopoverContent align="end" className="flex w-auto items-center gap-2 p-2 text-sm">
         <span className="text-muted-foreground">字号</span>

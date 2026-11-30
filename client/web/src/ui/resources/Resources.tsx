@@ -6,6 +6,7 @@ import { NavIcon } from "../shell/NavIcon";
 import { CfUsagePage } from "./CfUsage";
 import { GithubPage } from "./Github";
 import { HostsPage } from "./Hosts";
+import { HxoaSection } from "./Hxoa";
 import { lazy, Suspense } from "react";
 import { nav, useLoc } from "../../app/router";
 
@@ -28,7 +29,7 @@ function DriveTab() {
 // 分栏与侧栏 "资源" 的子项同一份 (图标, 名字, 只给主人), 自选图标也跟着侧栏走 (#167)
 const TABS = (NAV.find((n) => n.area === "res")?.subs ?? []).map((s) => ({ ...s, tab: s.path[0] as ResTab }));
 
-// 资源页: 主机 / CF 额度 (只主人) / GitHub / 网盘 (只主人) 四个分栏, 各自懒加载在这一个包里 (图表层只在这里用)
+// 资源页: 主机 / CF 额度 (只主人) / GitHub / 网盘 / 终端 (只主人) / hxoa 分栏, 各自懒加载在这一个包里 (图表层只在这里用)
 export default function Resources({ route, layout }: { route: Extract<Route, { name: "res" }>; layout: Layout }) {
   const user = useUser();
   const icons = useNavIcons();
@@ -58,6 +59,13 @@ export default function Resources({ route, layout }: { route: Extract<Route, { n
         {tab === "cf" && <CfUsagePage />}
         {tab === "gh" && <GithubPage repo={route.id} />}
         {tab === "drive" && <DriveTab />}
+        {tab === "hxoa" && (
+          <div className="h-full overflow-y-auto">
+            <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 p-3 pb-6">
+              <HxoaSection page />
+            </div>
+          </div>
+        )}
         {tab === "term" && (
           <Suspense fallback={null}>
             <TermPage openSubject={route.id} />

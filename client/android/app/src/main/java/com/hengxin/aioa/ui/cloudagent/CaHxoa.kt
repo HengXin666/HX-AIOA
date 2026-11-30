@@ -161,7 +161,7 @@ private fun HxoaSheet(conns: List<HxoaConn>, agent: String, onClose: () -> Unit,
                     HxButton("放进输入框", { onPrompt(prompt) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm)
                 }
             }
-            Text("工作区与权限在 \"Agent\" 页的 hxoa 里管理", c.textSecondary, 11)
+            Text("工作区与权限在 \"资源\" 页的 hxoa 里管理", c.textSecondary, 11)
         }
     }
 }

@@ -11,7 +11,8 @@ class PinTabsTest {
     private val ov = BOARD_DAILY
     private val chat = Tab.CHAT.name
     private val agent = Tab.AGENT.name
-    private val dev = BOARD_DEV
+    // 一个普通的内置页, 只用来占位
+    private val dev = "#builtin"
     private val res = Tab.RESOURCES.name
 
     private fun builtin(id: String) = HomeSpace(id, id, "x")
@@ -31,11 +32,11 @@ class PinTabsTest {
     }
 
     @Test
-    fun 默认_真实空间列表_总览消息点子待办工作区开发() {
+    fun 默认_真实空间列表_与电脑端左栏一致_总览消息Agent资源点子待办() {
         val spaces = listOf(Space("todo", "点子待办", origin = "hengxin666.todo", tab = TAB_PRIMARY), Space("hxoa", "HX OA"))
         val tabs = homeTabs(spaces, 0)
-        assertEquals(listOf(ov, chat, agent, dev, "todo"), tabs.filter { it.pinned }.map { it.id })
-        assertEquals(listOf(res, "hxoa"), tabs.filter { !it.pinned }.map { it.id })
+        assertEquals(listOf(ov, chat, agent, res, "todo"), tabs.filter { it.pinned }.map { it.id })
+        assertEquals(listOf("hxoa"), tabs.filter { !it.pinned }.map { it.id })
     }
 
     @Test
@@ -106,6 +107,6 @@ class PinTabsTest {
     fun 插件空间的置顶来自state_pinned() {
         val spaces = listOf(Space("todo", "点子待办", origin = "hengxin666.todo", tab = TAB_PRIMARY, layout = SpaceLayout(pinned = false)))
         val tabs = homeTabs(spaces, 0, pins = mapOf("todo" to false))
-        assertEquals(listOf(ov, chat, agent, dev, res), tabs.filter { it.pinned }.map { it.id })
+        assertEquals(listOf(ov, chat, agent, res), tabs.filter { it.pinned }.map { it.id })
     }
 }
