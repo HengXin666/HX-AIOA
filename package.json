@@ -12,8 +12,11 @@
     "test": "npm run test -w server",
     "check:plugins": "node --import tsx tools/check-plugins.ts --all",
     "build:index": "node --import tsx tools/build-index.ts",
+    "gen:private": "node --import tsx tools/private-plugins.ts gen",
+    "test:private": "node --import tsx tools/private-plugins.ts test",
     "e2e:agent": "node tools/e2e-agent-gui.mjs && node tools/e2e-agent-queue.mjs && node tools/e2e-agent-runtime.mjs",
-    "e2e:agent-runtime": "node tools/e2e-agent-runtime.mjs"
+    "e2e:agent-runtime": "node tools/e2e-agent-runtime.mjs",
+    "postinstall": "npm run gen:private"
   },
   "devDependencies": {
     "typescript": "^5.6.3"

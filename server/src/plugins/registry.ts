@@ -4,12 +4,14 @@ import { ghPlugin } from "../gh/plugin";
 import { githubPlugin } from "../github/plugin";
 import { hxoaPlugin } from "../hxoa/plugin";
 import { mmbPlugin } from "../mmb/plugin";
+import { PRIVATE_SERVER_PLUGINS } from "../private/registry";
 import type { ServerPluginDef } from "./sdk/types";
 import { todoPlugin } from "./todo-plugin";
 
 /**
  * 这次部署编进去的服务端插件 (L2a)。新插件: 在自己目录写 plugin.ts (defineServerPlugin),
  * 再在 protocol 的 L2A_PLUGINS 与这里各加一行; 漏了任一处 tsc 会报错。内核其它文件不用改。
+ * 私有源的服务端插件 (#207) 不在这里写: 构建时由 tools/private-plugins.ts 挂到 ../private 并生成登记表。
  */
 export const SERVER_PLUGINS = {
   [TODO_PLUGIN]: todoPlugin,
@@ -18,6 +20,7 @@ export const SERVER_PLUGINS = {
   [HXOA_PLUGIN]: hxoaPlugin,
   [CLOUD_AGENT_PLUGIN]: cloudAgentPlugin,
   [MMB_PLUGIN]: mmbPlugin,
+  ...PRIVATE_SERVER_PLUGINS,
 } satisfies Record<L2aPlugin, ServerPluginDef<any>>;
 
 export type ServerPlugins = typeof SERVER_PLUGINS;

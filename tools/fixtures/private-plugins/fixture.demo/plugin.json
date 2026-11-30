@@ -1,0 +1,10 @@
+{
+  "id": "fixture.demo",
+  "name": "私有插件夹具",
+  "summary": "只给 CI 验证私有源服务端插件的挂载链路 (#207), 不上架。",
+  "version": "1.0.0",
+  "api": "2",
+  "server": true,
+  "tenancy": { "audience": "all", "data": "own" },
+  "permissions": ["net:example.com"]
+}
