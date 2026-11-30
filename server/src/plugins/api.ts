@@ -11,6 +11,7 @@ import {
   isL2a,
   isPluginId,
   pluginChannel,
+  pluginFacets,
   resolvePluginId,
   type PluginDetail,
   type PluginEntry,
@@ -34,6 +35,8 @@ import { clientOfUrl, fitOf } from "./client";
 import { allowed, applySpace, autoUpgrade, upgrade } from "./update";
 import type { AllowRow } from "./allow-store";
 import { trustView } from "./trust-store";
+import { ASSET_ROUTES } from "./api-asset";
+import { galleryOf, showFields } from "./show";
 
 const param = (c: ReqCtx, i: number) => pathParam(c.params, i);
 const notFound = () => fail(404, ERR_NO_RESOURCE, CODE_NOT_FOUND);
@@ -63,7 +66,7 @@ async function list(c: ReqCtx): Promise<Response> {
   // 开发插件不在市场里, 单独列出 (只有开发者自己看得到)
   const devs = [...allow.values()].filter((a) => a.dev).map((a) => {
     const m = c.core.kernel.get(a.id)!.manifest;
-    return { id: a.id, name: m.name, summary: m.summary, version: m.version, icon: m.icon, tags: m.tags, author: m.author, dev: true as const, ...(a.by !== uid ? { foreign: true as const } : {}) };
+    return { id: a.id, name: m.name, summary: m.summary, version: m.version, icon: m.icon, tags: m.tags, category: m.category, facets: pluginFacets(m), author: m.author, dev: true as const, ...(a.by !== uid ? { foreign: true as const } : {}) };
   });
   const admin = isAdmin(c.who);
   const on = (id: string) => !!uid && allow.has(id) && c.core.kernel.isEnabled(uid, id);
@@ -74,7 +77,7 @@ async function list(c: ReqCtx): Promise<Response> {
       const a = allow.get(id);
       const i = installed.get(id);
       const m = c.core.kernel.get(id)?.manifest;
-      return { id, name: a?.name ?? i?.name ?? id, summary: m?.summary ?? "", version: a?.version ?? i?.version ?? "", ...(m?.icon ? { icon: m.icon } : {}) };
+      return { id, name: a?.name ?? i?.name ?? id, summary: m?.summary ?? "", version: a?.version ?? i?.version ?? "", ...(m?.icon ? { icon: m.icon } : {}), ...(m ? { tags: m.tags, category: m.category, facets: pluginFacets(m) } : {}) };
     });
   let index: PluginEntry[] = [];
   let error: string | undefined;
@@ -149,8 +152,13 @@ async function detail(c: ReqCtx): Promise<Response> {
     : installed
     ? c.core.plugins.promptFor(id, base, channel, title, c.core.l2a.grants(c.core.users.ownerId(), id, GH_SERVICE))
     : renderTask(manifest.name, snap ? snap.prompt : await c.core.market.file(id, manifest.prompt), base, channel, title);
+  // 展示 (#203): 图片只在市场里正好是这个版本时给 (sha256 登记在索引里); 快照与开发插件用兜底图标
+  const at = devRow ? undefined : await c.core.market.located(id).catch(() => undefined);
+  const shown = at && at.entry.version === manifest.version ? { iconUrl: showFields(at).iconUrl, gallery: galleryOf(at, clientOfUrl(c.url).kind) } : {};
   const body: PluginDetail = {
     manifest,
+    ...shown,
+    facets: pluginFacets(manifest),
     readme,
     readmeType: manifest.readme.endsWith(".html") ? "html" : "markdown",
     ...(installed ? { installed } : {}),
@@ -242,4 +250,5 @@ export const PLUGIN_ROUTES: Route[] = [
   route(POST, PATH_PLUGIN_INSTALL, OWNER, install),
   route(POST, PATH_PLUGIN_UPDATE, OWNER, update),
   route(PATCH, PATH_PLUGIN, OWNER, settings),
+  ...ASSET_ROUTES,
 ];

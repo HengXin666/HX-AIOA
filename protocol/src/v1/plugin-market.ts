@@ -1,4 +1,5 @@
 import { API_V1 } from "./constants";
+import type { SourceTrust } from "./plugin-trust";
 
 // 多个市场源: 官方源固定第一个, 管理员在 App 里加别的 GitHub 仓库 (或任意放着 index.json 的目录)。
 // 省请求: 索引每源 30 分钟拉一次, 落库后休眠重启也不用重拉; 清单可以内嵌在索引里; 介绍与提示词按版本号缓存, 版本不变就不再拉。
@@ -29,6 +30,8 @@ export type MarketSource = {
   error?: string;
   // 被跳过的条目 (撞名, 冒用官方命名空间)
   skipped?: string[];
+  // 整源信任 (#203): 只有私有源能开, 只下发给主人
+  trust?: SourceTrust;
 };
 export type MarketSourceList = { sources: MarketSource[] };
 

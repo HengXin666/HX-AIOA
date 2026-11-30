@@ -12,6 +12,9 @@ export const CLIENT_ANY = "*";
 export type ClientDecl = ClientKind | typeof CLIENT_ANY;
 // 没写 clients 的存量插件都是按安卓做的
 export const DEFAULT_CLIENTS: readonly ClientDecl[] = ["android"];
+// 各端的显示名: 市场的平台分面直接遍历 CLIENT_KINDS, 新端加在这里就多一个筛选项
+export const CLIENT_LABELS: Record<ClientKind, string> = { android: "安卓", web: "Web" };
+export const CLIENT_ANY_LABEL = "全部端 (无界面)";
 export const isClientKind = (v: unknown): v is ClientKind => (CLIENT_KINDS as readonly unknown[]).includes(v);
 
 // 握手: /api/v1/stream, /api/v1/compat, 插件列表与贡献接口上带 client=android|web&cb=<构建号>

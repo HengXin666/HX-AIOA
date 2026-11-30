@@ -4,7 +4,7 @@ import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { CopyField } from "@hx/ui/ui/copy-field";
 import { Skeleton } from "@hx/ui/ui/skeleton";
 import { Switch } from "@hx/ui/ui/switch";
-import { tenancyLabel, type PluginInstalled } from "@hx-aioa/protocol";
+import type { PluginInstalled } from "@hx-aioa/protocol";
 import {
   ArrowLeft,
   MessageCircle,
@@ -13,7 +13,7 @@ import {
   ShieldOff,
   Trash2,
 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { nav } from "../../../app/router";
 import * as plugins from "../../../core/plugins";
@@ -22,10 +22,10 @@ import { errText, Group } from "../parts";
 import { GhAuth } from "./GhAuth";
 import { PluginSettings } from "./Settings";
 import { Trust } from "./Trust";
-import { FitBadge, PluginIcon } from "./parts";
+import { Act, Note, Task } from "./detail-parts";
+import { Facets, Gallery, ShowHead } from "./Showcase";
 
 const GH_ID = "hengxin666.gh";
-const TASK_PREVIEW_LINES = 6;
 
 // 插件详情 (对照安卓 PluginDetailPage): 管理员放行, 启用开关或安装, 安装后的接入语 (只显示一次), 已安装管理, 任务提示词, 介绍
 export function Detail({
@@ -103,24 +103,11 @@ export function Detail({
   return (
     <>
       {head}
-      <div className="flex items-center gap-3 px-1">
-        <PluginIcon name={e.icon || "puzzle"} size="lg" />
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate text-lg font-semibold">{e.name}</h2>
-          <p className="text-xs text-muted-foreground">
-            {[ver, e.author].filter(Boolean).join(", ")}
-          </p>
-        </div>
-        <FitBadge
-          fit={(d as { client?: plugins.PluginItem["client"] }).client}
-        />
-      </div>
-      {e.summary && <p className="px-1 text-sm">{e.summary}</p>}
-      {e.tenancy && (
-        <p className="px-1 text-xs text-muted-foreground">
-          适用范围: {tenancyLabel(e.tenancy)}
-        </p>
-      )}
+      {/* 宽屏两栏: 左边展示与介绍, 右边管理与设置; 窄屏叠起来, 管理在介绍前面 */}
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_1fr] lg:items-start">
+      <div className="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-1">
+      <ShowHead d={d} ver={ver} />
+      <Gallery shots={d.gallery ?? []} />
       {d.source && (
         <Note>
           来自第三方市场源 {d.source}, 内容由源的作者维护,
@@ -136,7 +123,7 @@ export function Detail({
       {handoff && (
         <Group title="接入群 Agent">
           <p className="text-xs text-muted-foreground">
-            整段发给 Claude Code, Codex 等 agent harness 或云 Agent 都行,
+            整段发给你自己机器上的 agent harness 或云 Agent 都行,
             间隔和任务可以先改再发。里面有密钥, 只显示这一次。
           </p>
           <CopyField
@@ -148,6 +135,9 @@ export function Detail({
           <CopyField label="密钥" value={handoff.key} masked maskPeek={4} />
         </Group>
       )}
+      </div>
+      <div className="flex min-w-0 flex-col gap-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+      <Facets d={d} />
       {allowed?.dev && d.admin ? (
         <Group title={d.foreign ? "别人开发中" : "开发中"}>
           <p className="text-xs text-muted-foreground">
@@ -307,7 +297,9 @@ export function Detail({
       {id === GH_ID && d.enabled && <GhAuth />}
       {(installed || allowed) && !d.foreign && <PluginSettings id={id} />}
       {d.task && <Task task={d.task} installed={Boolean(installed)} />}
-      <Card className="p-4">
+      </div>
+      <Card className="min-w-0 p-4 lg:col-start-1 lg:row-start-2">
+        <h3 className="mb-2 text-xs font-medium text-muted-foreground">介绍</h3>
         {d.readmeType === "html" ? (
           <iframe
             title={`${e.name} 介绍`}
@@ -319,6 +311,7 @@ export function Detail({
           <Markdown>{d.readme}</Markdown>
         )}
       </Card>
+      </div>
       {risky && (
         <ConfirmDialog
           open
@@ -340,68 +333,3 @@ export function Detail({
   );
 }
 
-function Note({ children }: { children: ReactNode }) {
-  return (
-    <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-      {children}
-    </p>
-  );
-}
-
-function Act({
-  icon,
-  children,
-  onClick,
-  disabled,
-  danger,
-}: {
-  icon: ReactNode;
-  children: ReactNode;
-  onClick: () => void;
-  disabled?: boolean;
-  danger?: boolean;
-}) {
-  return (
-    <Button
-      size="sm"
-      variant="outline"
-      disabled={disabled}
-      onClick={onClick}
-      className={`self-start ${danger ? "text-destructive" : ""}`}
-    >
-      {icon}
-      {children}
-    </Button>
-  );
-}
-
-// 任务提示词: 插件让 Agent 干什么, 不含密钥, 可以单独复制给任何 Agent
-function Task({ task, installed }: { task: string; installed: boolean }) {
-  const [open, setOpen] = useState(false);
-  const shown = open
-    ? task
-    : `${task.split("\n").slice(0, TASK_PREVIEW_LINES).join("\n")}\n...`;
-  return (
-    <Group title="任务提示词">
-      <p className="text-xs text-muted-foreground">
-        {installed
-          ? "这个插件让 Agent 干的活, 不含密钥。想换一个 Agent, 复制这段即可; 接入本身仍用接入语。"
-          : "装好后 Agent 会照这段干活, 不含密钥。"}
-      </p>
-      <CopyField
-        value={shown}
-        copyValue={task}
-        multiline
-        maxHeight={open ? 420 : 160}
-      />
-      <Button
-        size="xs"
-        variant="ghost"
-        className="self-start"
-        onClick={() => setOpen(!open)}
-      >
-        {open ? "收起" : "展开全文"}
-      </Button>
-    </Group>
-  );
-}

@@ -39,6 +39,7 @@ private const val META_SP = 12
 private const val BODY_SP = 13
 private val README_MAX = 4000.dp
 private val README_SHAPE = RoundedCornerShape(14.dp)
+private val HEAD_ICON = 56.dp
 // 服务端返回新 id (旧 id gh / todo 只作路径别名)
 private const val GH_ID = "hengxin666.gh"
 private const val TODO_ID = "hengxin666.todo"
@@ -88,7 +89,7 @@ fun PluginDetailPage(id: String, onBack: () -> Unit, onChanged: () -> Unit, open
         }
         val e = d.entry
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            PluginIcon(e.icon)
+            PluginIcon(e.icon, e.iconUrl, HEAD_ICON)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(e.name, c.text, TITLE_SP, weight = FontWeight.SemiBold)
                 val ver = when {
@@ -100,7 +101,10 @@ fun PluginDetailPage(id: String, onBack: () -> Unit, onChanged: () -> Unit, open
             }
         }
         if (e.summary.isNotEmpty()) Paragraph(e.summary, c.text, BODY_SP + 1)
-        if (e.tenancy) Paragraph("适用范围: $TENANCY_LABEL", c.textSecondary, META_SP)
+        // 展示 (#203): 分类与标签, 截图, 分面与适用范围
+        ShowTags(e)
+        PluginGallery(d.gallery)
+        FacetsGroup(e)
         e.sourceName?.let { SettingsGroup { NoteRow("来自第三方市场源 $it, 内容由源的作者维护, 放行前看清它要的权限。", c.textSecondary) } }
         if (d.gone) SettingsGroup { NoteRow("市场里已经没有这个插件, 这里是放行时存下的版本, 可以撤销或卸载。", c.textSecondary) }
         val installed = e.installed
@@ -243,7 +247,7 @@ private fun TaskPrompt(task: String, installed: Boolean) {
 /** 刚装完: 一段接入语整段复制给任何 Agent, 里面的间隔和任务可以直接改。只显示这一次。 */
 @Composable
 private fun Handoff(p: PluginInstalled) {
-    SettingsGroup("接入群 Agent", "整段发给 Claude Code, Codex 等 agent harness 或云 Agent 都行, 间隔和任务可以先改再发。里面有密钥, 只显示这一次。") {
+    SettingsGroup("接入群 Agent", "整段发给你自己机器上的 agent harness 或云 Agent 都行, 间隔和任务可以先改再发。里面有密钥, 只显示这一次。") {
         NoteRow(p.prompt, mono = true)
         RowDivider(indent = false)
         CopyRow("复制接入语", p.prompt)

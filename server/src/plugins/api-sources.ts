@@ -9,7 +9,17 @@ async function list(c: ReqCtx): Promise<Response> {
   if (!isAdmin(c.who)) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
   // 走缓存加载一遍, DO 唤醒后也能显示各源状态 (没过期不发请求)
   await c.core.market.index().catch(() => []);
-  return json({ sources: c.core.market.sources() } satisfies MarketSourceList);
+  return json({ sources: withTrust(c) } satisfies MarketSourceList);
+}
+
+// 整源信任 (#203) 只给主人看
+function withTrust(c: ReqCtx) {
+  const list = c.core.market.sources();
+  if (!c.who.owner) return list;
+  return list.map((s) => {
+    const t = c.core.trust.source(s.id);
+    return t ? { ...s, trust: t } : s;
+  });
 }
 
 async function add(c: ReqCtx): Promise<Response> {
@@ -23,6 +33,7 @@ function remove(c: ReqCtx): Response {
   if (!isAdmin(c.who)) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
   const id = pathParam(c.params, 0);
   if (c.core.market.isPrivate(id) && !c.who.owner) return fail(403, "私有源只有主人能移除", CODE_FORBIDDEN);
+  c.core.trust.dropSource(id);
   return c.core.market.removeSource(id) ? json({ ok: true }) : fail(404, ERR_NO_RESOURCE, CODE_NOT_FOUND);
 }
 
@@ -30,7 +41,7 @@ function remove(c: ReqCtx): Response {
 async function refresh(c: ReqCtx): Promise<Response> {
   if (!isAdmin(c.who)) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
   await c.core.market.refresh();
-  return json({ sources: c.core.market.sources() } satisfies MarketSourceList);
+  return json({ sources: withTrust(c) } satisfies MarketSourceList);
 }
 
 export const SOURCE_ROUTES: Route[] = [

@@ -1,4 +1,5 @@
-import { Bell, ChevronRight, Database, GitBranch, HardDrive, Info, Keyboard, Palette, Puzzle, UserRound, Users } from "lucide-react";
+import { Bell, ChevronRight, Database, GitBranch, HardDrive, Info, Keyboard, Palette, Puzzle, Share2, UserRound, Users } from "lucide-react";
+import { useShares } from "../../core/shares";
 import { lazy, Suspense, type ComponentType, type ReactNode } from "react";
 import { useLinkState, useMyFace, useUser } from "../../app/hooks";
 import { link, nav } from "../../app/router";
@@ -6,8 +7,8 @@ import { EmptyState, PageHeader, TwoPane } from "../kit/Panes";
 import type { AreaProps } from "../Shell";
 import { UserAvatar } from "../UserAvatar";
 
-// hidden: 不进列表, 只能从链接进 (个人信息页 #/me/profile/<账号>), arg 为路径第二段
-type Page = { id: string; label: string; icon: ReactNode; group: string; admin?: boolean; owner?: boolean; hidden?: boolean; load: ComponentType<{ owner: boolean; arg?: string }> };
+// hidden: 不进列表, 只能从链接进 (个人信息页 #/me/profile/<账号>), arg 为路径第二段; wide: 内容区放宽 (插件市场的卡片网格)
+type Page = { id: string; label: string; icon: ReactNode; group: string; admin?: boolean; owner?: boolean; hidden?: boolean; wide?: boolean; load: ComponentType<{ owner: boolean; arg?: string }> };
 // 对照安卓 "我的" (docs/client/settings-map.md): 代理, 保活, 系统权限, APK 更新在 Web 端去掉
 const PAGES: Page[] = [
   { id: "account", label: "账号", icon: <UserRound />, group: "账号", load: lazy(() => import("./Account")) },
@@ -16,7 +17,8 @@ const PAGES: Page[] = [
   { id: "notify", label: "通知", icon: <Bell />, group: "常用", load: lazy(() => import("./Notify")) },
   { id: "look", label: "外观", icon: <Palette />, group: "常用", load: lazy(() => import("./Look")) },
   { id: "sources", label: "数据源与接入", icon: <Database />, group: "数据", owner: true, load: lazy(() => import("./Sources")) },
-  { id: "plugins", label: "插件", icon: <Puzzle />, group: "数据", load: lazy(() => import("./Plugins")) },
+  { id: "plugins", label: "插件", icon: <Puzzle />, group: "数据", wide: true, load: lazy(() => import("./Plugins")) },
+  { id: "shares", label: "共享", icon: <Share2 />, group: "数据", load: lazy(() => import("./Shares")) },
   { id: "storage", label: "存储", icon: <HardDrive />, group: "数据", load: lazy(() => import("./Storage")) },
   { id: "members", label: "成员与邀请", icon: <Users />, group: "管理", admin: true, load: lazy(() => import("./Members")) },
   { id: "keys", label: "快捷键", icon: <Keyboard />, group: "系统", load: lazy(() => import("./About").then((m) => ({ default: m.Keys }))) },
@@ -58,6 +60,7 @@ export default function MeArea({ loc, layout }: AreaProps) {
                   <a href={link("me", p.id)} className={`flex items-center gap-3 rounded-lg px-2 py-2 text-sm [&_svg]:size-4 ${current?.id === p.id ? "bg-accent text-foreground" : "text-foreground hover:bg-muted"}`}>
                     {p.icon}
                     <span className="flex-1">{p.label}</span>
+                    {p.id === "shares" && <InboxBadge />}
                     {layout === "narrow" && <ChevronRight className="text-muted-foreground" />}
                   </a>
                 </li>
@@ -73,7 +76,7 @@ export default function MeArea({ loc, layout }: AreaProps) {
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader title={current.label} back={layout === "narrow" ? () => nav("me") : undefined} />
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 p-3 pb-6">
+        <div className={`mx-auto flex w-full flex-col gap-4 p-3 pb-6 ${current.wide ? "max-w-5xl" : "max-w-2xl"}`}>
           <Suspense fallback={null}>
             <Page owner={owner} arg={loc.path[1]} />
           </Suspense>
@@ -84,6 +87,12 @@ export default function MeArea({ loc, layout }: AreaProps) {
     <EmptyState>选一项</EmptyState>
   );
   return <TwoPane layout={layout} showDetail={Boolean(loc.path[0])} list={list} detail={detail} listWidth={300} />;
+}
+
+// 待处理的共享邀请数 (#204)
+function InboxBadge() {
+  const n = useShares().in.filter((s) => s.state === "pending").length;
+  return n ? <span className="rounded-full bg-primary px-1.5 text-xs text-primary-foreground">{n}</span> : null;
 }
 
 const LINK_TEXT = { idle: "未连接", connecting: "连接中", online: "已连接", offline: "重连中" } as const;

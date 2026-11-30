@@ -35,6 +35,9 @@ export function toAccount(core: Core, uid: string | undefined, frame: unknown): 
 
 export function pushPData(core: Core, uid: string, plugin: string, coll: string, rev: number): void {
   toAccount(core, uid, { t: "pdata_sync", plugin, coll, rev } satisfies PDataSyncFrame);
+  // 共享给别人的 (#204): 已接受的成员也收, 带 owner 让他按 ?owner= 拉所有者那份; 测试里的假 Core 可能没有 shares
+  const members = new Set((core.shares?.list() ?? []).filter((s) => s.owner === uid && s.plugin === plugin && s.state === "active").map((s) => s.member));
+  for (const m of members) toAccount(core, m, { t: "pdata_sync", plugin, coll, rev, owner: uid } satisfies PDataSyncFrame);
   // 插件数据变了: 发内核事件, 关心的插件 (如待办重排到点提醒) 自己订阅
   core.l2a.publish(uid, "core.pdata.changed", { plugin, coll, rev });
 }

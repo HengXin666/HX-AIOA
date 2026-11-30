@@ -9,6 +9,7 @@ plugins/<id>/
   plugin.json     清单
   README.md       介绍 (也可以 README.html, 沙箱渲染不执行脚本)
   prompt.md       给 Agent 的提示词模板
+  assets/         可选, 图标与截图 (#203), 只能被 iconImage 与 gallery 引用
   skill/          可选, 插件 skill (写了 agent.skill 才要有)
 ```
 
@@ -18,12 +19,25 @@ plugins/<id>/
 |---|---|
 | `id` | 新插件 `<GitHub 登录名小写>.<名字>`, 正则 `^[a-z0-9][a-z0-9-]{0,38}\.[a-z0-9][a-z0-9-]{0,31}$`, 与目录名一致; 旧 id (`todo` `gh`) 只作路径别名 |
 | `name` `summary` `version` | 清单必填; `version` 是 semver |
-| `icon` `author` `tags` | 展示用; `icon` 是 lucide 名; `index.json` 的条目要求 `name` `summary` `icon` `author` 齐全 |
+| `icon` `author` | 展示用; `icon` 是 lucide 名 (图片拉不到时的兜底); `index.json` 的条目要求 `name` `summary` `icon` `author` 齐全 |
 | `readme` | 插件目录里的 `.md` 或 `.html` |
 | `prompt` | 插件目录里的 `.md`, 占位符 `{{channel}}` `{{title}}` `{{base}}` |
 | `group.title` | 必填 (旧 `base: true` 插件自动补); 安装建的群 channel 固定 `plugin-<id>` |
 | `agent` | api 1 必填; api 2 可省, 省了就是无 Agent 插件, 只启用不安装。`agent.name` 必填, `agent.interval` 不小于 60 秒, `agent.skill` 是 `"大.小"` |
 | `space` | 工作台布局, 格式见 `docs/api/spaces.md`; `space.tab` 只能是 `primary` `auto` `none`, `primary` 只给官方源与主人私有源 |
+
+## 展示字段 (#203, `plugin-show.ts` 的 `showError`)
+
+| 字段 | 规则 |
+|---|---|
+| `icon` | lucide 图标名 (小写字母数字和 -), 图片拉不到时的兜底; 再不行用 `puzzle` |
+| `iconImage` | 插件目录 `assets/` 下的方形 PNG / WebP, ≤64KB, 边长 64 到 1024 (建议 256) |
+| `gallery` | 截图, 最多 6 张: `[{ "src": "assets/x.webp", "caption"?: "≤40 字", "client"?: "android" \| "web" }]`; PNG / WebP / JPEG, 每张 ≤400KB, 宽 ≤1600; 详情页把请求方这个端的排前面 |
+| `category` | 受控分类 1 到 2 个: 效率, 开发, 通知, 资讯, 社交, 媒体, 工具, 外观 (`PLUGIN_CATEGORIES`); 新增或升版本的插件与 `--all` 时必填 |
+| `tags` | 自由标签最多 5 个, 每个 ≤12 字, 不分大小写不能重复; 只用于搜索与展示, 不做筛选项 |
+| `readme` | 就是长介绍 (Markdown 或沙箱 HTML), 不另加字段 |
+
+列表与详情显示的分面 (平台, 需要 Agent, 带服务端, 连接外部服务) 由服务端从 `clients` `agent` `server` `permissions` (`net:`) `requires` / `optional` 推出, 作者不用写。
 
 ## v2 字段 (要写 `"api": "2"`)
 
@@ -43,6 +57,7 @@ api 1 清单写了下面任一字段都报 `用 X 需要 "api": "2"`。
 | `permissions` | 见下 |
 | `budget` | `{ cron?, agentPoll?, requestsPerDay? }`, 见 `references/budget.md` |
 | `server` | `true` 表示带服务端代码 (L2a), 必须与 `L2A_PLUGINS` 一致 |
+| `shares` | 可共享的资源类型 (#204): `[{ "type", "label", "roles" }]`, 最多 8 项; `type` 小写字母开头 (≤32), `label` 1 到 12 字的名词, `roles` 是 `read` / `write` 的非空子集; 只给 `"server": true` 且代码实现了 `shares` 的插件; 新类型或多了角色算提权, "始终信任" 不自动放行。何时该用见 `references/runtime.md` |
 | `tenancy` | 谁能用, 数据归谁 (#198, #200): 所有插件 (官方与私有) 一律按账号独享, 只能写 `{"audience": "all", "data": "own"}`: 每个账号 (主人与每个子号) 自己启用, 自己配置, 数据归自己; 写别的取值解析清单就报错; 服务端插件还要与 `L2A_TENANCY` 一致, 详见 `docs/api/plugins.md` |
 
 ## 贡献项通用校验
@@ -74,4 +89,5 @@ api 1 清单写了下面任一字段都报 `用 X 需要 "api": "2"`。
 - `requires` 不成环; 每个插件只带上依赖的提供者也能单独装上; 全部放进白名单做 `checkPlugins` (冲突与预算)。
 - 设了 `BASE`: 插件目录改了必须升版本且不倒退; 新增或升版本的插件按严格规则查端声明 (必须写 `clients` 与每个端的 `engines.<端>`) 与 `tenancy`。
 - 带 `--all` (官方源与主人私有源的 CI) 时每个插件都按严格规则查, 不管升没升版本。
+- 图片 (#203): `iconImage` 与 `gallery` 的文件存在, 格式看文件头, 大小与尺寸在上限内; 索引条目的 `assets` (sha256) 与目录一致 (跑 `npm run build:index`); 严格时必须写 `category`。
 - 写了 `agent.skill` 的插件必须带 `skill/manifest.json`, 版本一致, `files` 与目录一一对应; skill 改了要升 `agent.skill`。

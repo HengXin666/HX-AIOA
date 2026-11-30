@@ -1,8 +1,9 @@
-import { SERVICE_PREFIX, satisfies, type CoreEvent, type ExtPoint, type HookAdapter, type PluginChange } from "@hx-aioa/protocol";
+import { SERVICE_PREFIX, satisfies, type CoreEvent, type ExtPoint, type HookAdapter, type PluginChange, type ShareResource } from "@hx-aioa/protocol";
 import type { Core, ReqCtx, Route } from "../../core";
 import type { Env } from "../../env";
 import type { Timers } from "../../timers";
 import { dataAcctOf } from "../who";
+import { dropShareResource } from "../share-svc";
 import { gateWith } from "./gate";
 import { guardedFetch } from "./net";
 import type { PDataHooks, PluginContext, PluginRoute, PushJob, ServerPluginDef, ServiceOf } from "./types";
@@ -64,7 +65,12 @@ export class PluginHost<D extends Defs> {
     };
     // 只能拿到自己清单 requires / optional 里声明过的服务
     const service = <T>(uid: string, name: string) => (this.grants(uid, id, name) ? this.service<T>(uid, name) : undefined);
-    c = { id, env: this.env, sql: this.sql, storage: this.storage, core: this.core, fetch: guardedFetch(id, perms), table: (n) => prefix + n, settings, service, timers: this.timers };
+    const shares = () => this.core().shares;
+    const access = (uid: string, type: string, rid: string, owner = uid) => shares().access(id, uid, type, rid, owner);
+    const shared = (uid: string, type: string) => shares().list().filter((s) => s.plugin === id && s.type === type && s.member === uid && s.state === "active").map((s) => ({ owner: s.owner, rid: s.rid, role: s.role }));
+    const members = (owner: string, type: string, rid: string) => shares().list().filter((s) => s.plugin === id && s.owner === owner && s.type === type && s.rid === rid).map((s) => ({ uid: s.member, role: s.role, state: s.state }));
+    const dropResource = (owner: string, type: string, rid: string) => dropShareResource(this.core(), id, owner, type, rid);
+    c = { id, env: this.env, sql: this.sql, storage: this.storage, core: this.core, fetch: guardedFetch(id, perms), table: (n) => prefix + n, settings, service, timers: this.timers, access, shared, members, dropResource };
     this.ctxs.set(id, c);
     return c;
   }
@@ -135,6 +141,41 @@ export class PluginHost<D extends Defs> {
   /** 插件自己 pdata 集合的附加规则 (没有就是 undefined)。 */
   pdataHooks(plugin: string): PDataHooks | undefined {
     return this.defs[plugin]?.pdata;
+  }
+
+  /** 这次部署的代码实现了共享 (def.shares)。 */
+  sharable(plugin: string): boolean {
+    return !!this.defs[plugin]?.shares;
+  }
+
+  /** 共享资源的标题; 插件没实现或资源没了返回 null。 */
+  shareTitle(plugin: string, owner: string, type: string, rid: string): string | null {
+    const def = this.defs[plugin]?.shares;
+    if (!def) return null;
+    try {
+      return def.title(this.get(plugin), owner, type, rid);
+    } catch (e) {
+      console.error(`插件 ${plugin} 共享标题出错:`, e);
+      return null;
+    }
+  }
+
+  /** 所有者这类可共享的资源 (内核共享面板列出来选)。 */
+  shareList(plugin: string, owner: string, type: string): ShareResource[] {
+    const def = this.defs[plugin]?.shares;
+    if (!def) return [];
+    try {
+      return def.list(this.get(plugin), owner, type);
+    } catch (e) {
+      console.error(`插件 ${plugin} 共享资源列表出错:`, e);
+      return [];
+    }
+  }
+
+  /** 只发给一个插件的内核事件 (core.share.changed)。 */
+  publishFor(plugin: string, uid: string, event: CoreEvent, payload: unknown): number {
+    this.bind();
+    return this.core().kernel.publishFor(plugin, uid, event, payload);
   }
 
   /** Hub 唤醒后调一次: 有 boot 的插件建服务并跑它。 */

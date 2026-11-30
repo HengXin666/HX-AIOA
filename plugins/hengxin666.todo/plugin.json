@@ -2,10 +2,23 @@
   "id": "hengxin666.todo",
   "name": "点子待办",
   "summary": "在群里随手丢想法, Agent 整理成待办, 并对值得做的点子写可行性分析; 可关联 GitHub issue, issue 关闭时待办自动完成。",
-  "version": "2.6.2",
+  "version": "2.7.0",
   "api": "2",
   "server": true,
-  "tenancy": { "audience": "all", "data": "own" },
+  "tenancy": {
+    "audience": "all",
+    "data": "own"
+  },
+  "shares": [
+    {
+      "type": "area",
+      "label": "分区",
+      "roles": [
+        "read",
+        "write"
+      ]
+    }
+  ],
   "engines": {
     "aioa": "^2",
     "android": ">=121",
@@ -23,6 +36,10 @@
     "service:gh.issues": "^1"
   },
   "icon": "list-checks",
+  "iconImage": "assets/icon.png",
+  "category": [
+    "效率"
+  ],
   "tags": [
     "待办",
     "点子",

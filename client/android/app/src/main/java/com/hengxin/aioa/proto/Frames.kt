@@ -70,7 +70,10 @@ sealed interface ServerFrame {
     data class ChatRead(val channel: String, val read: Long) : ServerFrame
     data class AgentActive(val channel: String, val keyId: String, val active: Long) : ServerFrame
     /** 插件数据有变: 按 rev 增量拉。 */
-    data class PDataSync(val plugin: String, val coll: String, val rev: Long) : ServerFrame
+    // owner: 共享给我的所有者那份变了 (#204), 按 ?owner= 拉
+    data class PDataSync(val plugin: String, val coll: String, val rev: Long, val owner: String? = null) : ServerFrame
+    /** 共享变了 (收到邀请, 被接受, 被撤销): 重拉共享列表。 */
+    data object ShareSync : ServerFrame
     /** 群里谁在监听 / 输入; until 为 0 表示长连在线, 否则到点自动消失。 */
     data class Presence(val channel: String, val listening: List<PresenceEntry>, val typing: List<PresenceEntry>) : ServerFrame
     /** 真人在线 (#139): full 为连上时的全量; 否则 online 的人上线了, seen 的人下线了 (值为最近在线时间)。 */
@@ -149,7 +152,8 @@ object Frames {
             "chat_sync" -> ServerFrame.ChatSync(o.optString("topic"), o.optString(KEY_CHANNEL).ifEmpty { null }, o.optJSONObject("chat"))
             "chat_read" -> ServerFrame.ChatRead(o.optString(KEY_CHANNEL), o.optLong("read"))
             "agent_active" -> ServerFrame.AgentActive(o.optString(KEY_CHANNEL), o.optString("keyId"), o.optLong("active"))
-            "pdata_sync" -> ServerFrame.PDataSync(o.optString("plugin"), o.optString("coll"), o.optLong("rev"))
+            "pdata_sync" -> ServerFrame.PDataSync(o.optString("plugin"), o.optString("coll"), o.optLong("rev"), o.optString("owner").ifEmpty { null })
+            "share_sync" -> ServerFrame.ShareSync
             "online" -> ServerFrame.Online(
                 o.optBoolean("full"),
                 o.optJSONArray("online")?.let { a -> (0 until a.length()).mapNotNull { a.optString(it).ifEmpty { null } } }.orEmpty(),

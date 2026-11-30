@@ -134,6 +134,8 @@ fun Shell(chat: ChatModel, settings: () -> SettingsModel, actions: SystemActions
                 AppScaffold(NAV, tab.name, { key -> select(Tab.valueOf(key)) }) { page() }
             }
         }
+        // 内核共享面板 (#204): 任何地方请求打开都弹在这里
+        com.hengxin.aioa.ui.share.ShareSheetHost()
         MessageBanner(chat) {
             github = null
             nav = nav.go(Tab.CHAT)

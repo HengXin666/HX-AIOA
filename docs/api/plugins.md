@@ -86,6 +86,48 @@
 - 自动放行的白名单项带 `auto: true`。放行, 被拦, 连续 3 次检查失败都记审计 (`log[].result`: allowed / blocked / failed) 并发系统通知, 同一版本只处理一次。
 - 撤销放行时信任一并删掉。插件详情 (`GET /plugins/{id}`) 对主人多给 `trustable`, `trust`, `trustLog` (最近 5 条)。
 
+### 整源信任 (#203)
+
+主人的私有源可以整源信任: 该源里**已放行**的插件都按始终信任处理, 护栏与单个插件完全一样 (同一个 `trustSweep` 与 `applyAllow`); 新上架的插件第一次仍要手动放行。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| PUT | `/api/v1/plugin-trust-source/{源 id}` | 主人, 只给私有源 (否则 409): 体 `{ "major"?: true }`。立即检查该源的插件一次, 返回 `{ trust, results }` |
+| DELETE | `/api/v1/plugin-trust-source/{源 id}` | 主人: 关掉, 由它带上的插件信任一起删, 单独打开过的保留 |
+
+- 存在 `plugin_trust_source` (每源一行)。每次 sweep 先把 "来自该源的已放行插件" 落成带 `via: <源 id>` 的信任项, 之后的审计, 通知, 只处理一次, 连续失败 3 次与单个插件一样。
+- 单独打开过的 (没有 `via`) 不被整源覆盖; 带 `via` 的单个 DELETE 返回 409, 要去市场源页关整源。源被移除或不再是私有源时整源信任失效。
+- `GET /plugin-sources` 对主人给每个源带 `trust: { by, at, major? }`; 插件详情的 `trust` 带 `via`。
+
+## 市场展示 (#203)
+
+设计见 [plugin-market-v2.md](../design/plugin-market-v2.md) 第 2, 3 节。图片只来自插件目录 (仓库 PR, 私有仓库 push), 不做 App 内上传。
+
+### 清单字段 (`protocol/src/v1/plugin-show.ts`)
+
+| 字段 | 规则 |
+|---|---|
+| `icon` | lucide 图标名 (小写字母数字和 -), 图片拉不到时的兜底; 再不行用 `puzzle` |
+| `iconImage` | 插件目录 `assets/` 下的方形 PNG / WebP, ≤64KB, 边长 64 到 1024 (建议 256) |
+| `gallery` | 截图, 最多 6 张: `[{ "src": "assets/x.webp", "caption"?: "≤40 字", "client"?: "android" \| "web" }]`; PNG / WebP / JPEG, 每张 ≤400KB, 宽 ≤1600; 详情页把请求方这个端的排前面 |
+| `category` | 受控分类 1 到 2 个: 效率, 开发, 通知, 资讯, 社交, 媒体, 工具, 外观 (`PLUGIN_CATEGORIES`); 新增或升版本的插件与 `--all` 时必填 |
+| `tags` | 自由标签最多 5 个, 每个 ≤12 字, 不分大小写不能重复; 只用于搜索与展示, 不做筛选项 |
+| `readme` | 就是长介绍 (Markdown 或沙箱 HTML), 不另加字段 |
+
+`check:plugins` 看文件头认格式 (不看后缀), 查大小, 尺寸, 数量; `npm run build:index` 把 `icon`, `tags`, `category` 带进索引条目, 并给每张图算 sha256 写进条目的 `assets` (`{ "assets/icon.png": "<sha256>" }`), CI 检查与目录一致。
+
+### 图片代理
+
+`GET /api/v1/plugin-asset/{id}/{version}/{sha256}/{文件名}` (主人, 子号): 只给索引里登记了的图, 版本与 sha256 都要对上 (否则 404); 拉到后核对 sha256, 不对或认不出是图片回 502 且不缓存。私有源用主人令牌读, 子号只能拿到主人已放行的私有插件的图。命中走边缘缓存 (`caches.default`, 键是内部地址, 鉴权后才查), 不写 DO; 响应 `private, max-age=31536000, immutable`, `nosniff`, `sandbox` CSP。版本 + sha256 决定地址, 新版本自然换图。
+
+### 列表与详情
+
+- `GET /plugins` 每项多带 `category`, `tags` (以清单为准), `iconUrl` (图标的代理地址, 没有就不给), `facets`。列表不带截图。
+- `GET /plugins/{id}` 多带 `iconUrl`, `gallery: [{ url, caption?, client? }]` (只在市场里正好是这个版本时给), `facets`。
+- 分面 `facets` 由服务端从清单推出 (`pluginFacets`): `platforms` (来自 `clients`, 不写按安卓, `*` 显示为全部端), `agent`, `server`, `external` (`net:` 主机与依赖服务的显示名, 如 GitHub)。不按 tenancy 做分面 (只有一个值)。
+- 搜索与筛选在客户端本地做 (`pluginMatches`: 名字, 简介, 标签, 分类, 作者, 每个词都要命中); 筛选: 分类单选, 平台多选 (默认本端, 遍历 `CLIENT_KINDS` 与 `CLIENT_LABELS`), 特性 (需要 Agent, 带服务端, 连接外部服务), 状态 (已启用, 有新版与待放行只给管理员)。
+- 兜底顺序: `iconUrl` 拉不到 → 清单 `icon` (lucide) → `puzzle`。
+
 ## 账号启用
 
 | 方法 | 路径 | 说明 |
@@ -248,6 +290,69 @@
 
 服务端插件怎么按账号存数据: 新表带账号列 (`u`), 查询都带上它; 已有单份数据的插件升级时把旧行归到主人名下 (见上文 "现有服务端插件"); 请求方的账号用 `server/src/plugins/who.ts` 的 `dataAcctOf` (读写数据) 或 `personOf` (只给账号本人的配置接口) 取; 定时任务只处理 `core.l2a.users(id)` 里启用了的账号, 没配置的账号不读不写。
 
+## 共享 (#204)
+
+数据仍按账号独享, 共享是按资源的显式授权: 所有者在内核共享面板里把自己的一个资源 (如待办的一个分区) 邀请给本部署的另一个账号, 对方接受后才能读或写所有者那份。插件只声明, 查询, 打开面板; 邀请, 通知, 存储, 限流, 审计都归内核。用户侧说明见 [features/sharing.md](../features/sharing.md), 类型与常量在 `protocol/src/v1/plugin-share.ts`。
+
+### 清单 `shares`
+
+```json
+"shares": [{ "type": "area", "label": "分区", "roles": ["read", "write"] }]
+```
+
+- 只给带服务端代码的插件 (`"server": true`), 代码里还要实现 `shares` (见下文 SDK), 否则内核当作不可共享。
+- 最多 8 项; `type` 插件内唯一, 小写字母开头的字母数字 `_` `-` (最长 32); `label` 是 1 到 12 字的名词, 邀请文案与面板都用它; `roles` 是 `read` / `write` 的非空子集, 不重复; 只能写这三个键。
+- 新版相对旧版多了资源类型, 或已有类型多了角色, 算提权 (`shareEscalations`): "始终信任" 不会自动放行它, 要主人手动放行。
+- 改了 `shares` 照常升插件版本。
+
+### 服务端 SDK
+
+`defineServerPlugin` 多两处, `PluginContext` 多四个方法 (`server/src/plugins/sdk/types.ts`):
+
+| 位置 | 字段 | 说明 |
+|---|---|---|
+| 定义 | `shares: { list(svc, owner, type), title(svc, owner, type, rid) }` | 给内核共享面板列出所有者的资源 (`{ rid, title }`), 以及取一个资源的标题; 资源没了 `title` 返回 `null`, 内核不再列它, 邀请也会 404 |
+| 集合 hooks | `shareOf(body)` | 一行属于哪个资源 (`{ type, rid }` 或 `null`); 给了才允许成员带 `?owner=` 经 pdata 接口读写所有者那份 |
+| 集合 hooks | `shareWrite(core, owner, prev, next)` | 成员写所有者那份时的附加规则, 返回错误文字或 `null` |
+| ctx | `access(uid, type, rid, owner?)` | uid 对所有者那个资源的访问权: `"owner"` / `"write"` / `"read"` / `null`, 只查内存; 插件自己的路由读写所有者数据前必须先问它 |
+| ctx | `shared(uid, type)` | 共享给 uid 且已接受的这类资源 `[{ owner, rid, role }]` |
+| ctx | `members(owner, type, rid)` | 某资源的成员 (含待接受) `[{ uid, role, state }]` |
+| ctx | `dropResource(owner, type, rid)` | 资源被插件删了, 内核清掉它的全部授权; 唯一的写方法, 只能删 |
+
+没有 `invite` / `notify`: 插件不能发邀请, 不能替用户授权, 也不能发共享相关的通知。
+
+### 内核事件 `core.share.changed`
+
+插件在清单 `listens` 里声明后收到, 只发给相关插件, 所有者与成员两边各一次; 载荷 `{ plugin, type, rid, owner, member, role }`, `role` 为 `null` 表示授权没了 (撤销, 退出, 资源删除, 删号, 停用清除)。只在访问权真变时发 (接受, 改已接受的角色, 撤销或退出已接受的); 发邀请, 拒绝, 过期只让两边界面重拉列表 (`share_sync` 帧)。
+
+### 读写所有者那份: `?owner=`
+
+pdata 接口 (下文) 的读写都可以带 `?owner=<所有者账号 id>`:
+
+- 只给真人账号 (主人与子号自己), key 和 Agent 不行; 集合的插件没给 `shareOf` 的一律 403 "这份数据没有共享给你"。
+- 读: 只返回调用者有 read 的行; 增量拉取 (`since>0`) 时不在共享里的行给墓碑 (只露 id, 让成员删掉移出共享的那条), 全量时不给。
+- 写 (PUT, DELETE, 批量): 旧行与新内容都要在调用者有 write 的资源里, 只读的返回 403 "只读共享, 不能改", 再过插件的 `shareWrite`。
+- 写进去的是所有者那份, `pdata_sync` 照常推给所有者的连接。
+
+### 命令 `run: { "share": "<type>" }`
+
+`contributes.commands` 的 `run` 多一种: 客户端点了直接打开内核共享面板 (该插件的这个资源类型), 不经插件服务端。`share` 必须是清单 `shares` 里声明过的 type, 解析清单时核对。这是插件触发共享的唯一入口。
+
+### 接口
+
+| 方法 | 路径 | 谁 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/api/v1/shares` | 真人账号 | `{ out, in }`: 我共享出去的 (含待接受) 与共享给我的; 顺手清掉过期邀请 |
+| POST | `/api/v1/shares` | 所有者 | 发邀请 `{ plugin, type, rid, member, role }`; 409 已邀请或已在共享, 429 `share_limited` 超限 |
+| GET | `/api/v1/shares/sheet/{plugin}/{type}` | 真人账号 | 共享面板数据: 我拥有的资源 (最多 200), 每个资源的成员, 可邀请的账号 |
+| POST | `/api/v1/shares/item/{plugin}/{type}/{owner}/{rid}/{member}/accept` | 被邀请人 | 接受; 返回 `{ share, enabled }`, `enabled` 为假时界面提示先启用插件 |
+| POST | `.../decline` | 被邀请人 | 拒绝待接受的邀请 |
+| PATCH | `/api/v1/shares/item/{plugin}/{type}/{owner}/{rid}/{member}` | 所有者 | 改角色 `{ role }` |
+| DELETE | 同上 | 所有者或成员 | 所有者是撤销 (含撤回邀请), 成员是退出 |
+| GET | `/api/v1/shares/log` | 管理员 | 最近 200 条审计 |
+
+限额: 每人每天 20 条邀请, 每个资源 20 个成员 (含待接受), 每人最多 50 条待处理邀请, 被同一人拒绝 2 次后 30 天内不能再邀请, 邀请 7 天过期 (定时任务清理)。邀请通知由内核生成, 进被邀请人自己的通知群 `self:<账号>:share`; 子号只走长连, 厂商推送与 Web Push 只发给主人的设备。
+
 ## 插件数据 pdata
 
 集合必须在清单 `contributes.collections` 里声明, 插件要有 `data:own` 权限。
@@ -260,7 +365,7 @@
 | DELETE | `/api/v1/pdata/{plugin}/{coll}/{id}?ver=3` | 写墓碑 |
 | POST | `/api/v1/pdata/{plugin}/{coll}` | 批量写 `{ "items": [{ "id", "ver", "body" }, { "id", "ver", "deleted": true }] }`, 一次最多 50 行, 每行独立生效; 返回 `{ items: [{ id, item? , conflict?, error? }], rev }`, 只推一次 `pdata_sync`。Agent 一轮整理多条只用一次请求 |
 
-- 谁能用: 主人与子号用自己账号下启用了的插件; 插件 Agent 的密钥落在主人账号, 能读写本插件的集合, 读别的插件要清单里有 `data:read:<插件>.<集合>`, 不能写别人的。待办集合按群限范围: 插件 Agent 只看得到, 写得了密钥白名单里的群的行 (墓碑照给, 只露 id), 越界单行写返回 403, 批量里那一行报错。
+- 谁能用: 主人与子号用自己账号下启用了的插件 (读写别人共享给自己的那份带 `?owner=`, 见上文 "共享"); 插件 Agent 的密钥落在主人账号, 能读写本插件的集合, 读别的插件要清单里有 `data:read:<插件>.<集合>`, 不能写别人的。待办集合按群限范围: 插件 Agent 只看得到, 写得了密钥白名单里的群的行 (墓碑照给, 只露 id), 越界单行写返回 403, 批量里那一行报错。
 - 校验: 声明了 `fields` 的集合只收声明过的字段且类型要对; 每行 16000 字以内; 每个 (账号, 插件) 最多 2000 行, 墓碑也算; 满了先回收最早的墓碑 (记进 `pdata_gc`), 没有墓碑可回收才拒绝。
 - 内容没变不写库也不推送; 新建一行约 3 行写入 (数据行, 主键, rev 索引), 改一行约 2 行, 计入每天 10 万行写入额度。rev 取 (账号, 插件) 当前最大 rev 加 1, 只在清除数据时把下限记进 `pdata_seq`。
 - 写入后推 `pdata_sync` 给该账号的界面连接 (见 `stream.md`)。
@@ -268,7 +373,7 @@
 ## 待办插件 (#101)
 
 - id `hengxin666.todo` (旧 id `todo` 在 `/plugins/{id}`, `/plugins/{id}/enabled`, `/plugin-allow/{id}` 路径里作别名); 群与工作台沿用 `plugin-todo`。
-- 归属: 待办归个人, 谁启用的插件, 效果和数据就归谁 (特化插件除外)。主人和子号各存各的, 互不可见; 想让别人一起看, 把他拉进自己的待办群。
+- 归属: 待办归个人, 谁启用的插件, 效果和数据就归谁 (特化插件除外)。主人和子号各存各的, 互不可见; 想让别人一起看或一起改, 按分区共享 (2.7.0 起, 清单 `shares` 的 `area`, 资源 id 是分区名, 没填分区的归 "开发" 或 "未分区"; 见上文 "共享"), 或把他拉进自己的待办群。
 - 数据: 每个账号下集合 `items`, 一行一条, id = `<群>:<待办 id>`, body `{ channel, title, note?, state, prio, src?, created, repo?, issue?, parent?, gh?, doneAt? }`, 更新时间用行的 `updated`。state 为 open / hold / doing / done (dropped 是旧数据)。除了集合声明的类型, 服务端还校验 state / prio / repo / issue / parent 取值与 id 前缀 (`checkTodoBody`)。`doneAt` (进入 done 的时间) 与 `gh` (GitHub 同步状态) 由服务端维护: 不管经旧接口还是 pdata 写, 都按上一版补齐, 客户端写的不算 (`normTodo`)。
 - 升级: Hub 唤醒时一次性把旧 `todo` 表搬进 pdata, 并把白名单, 启用, 单选, 安装记录, 群里 Agent 的 `plugin` 字段中的 `todo` 改成新 id; 白名单快照补上 v2 数据声明, 版本号不变, 管理员放行 2.0.0 后整份换掉。没装过插件但用过待办接口 (库里有待办) 的部署, 用打包的清单放行并为主人启用, 只做一次; 迁移拼出的清单没有工作台, 手动重新应用时保留原工作台。Agent 密钥照用, 专属指令的待办说明换成 pdata 接口 (版本变化会提示 Agent 重拉)。
 - 旧接口 `/api/v1/chats/{channel}/todos` 转发到 pdata, 保留一个大版本后删除; 启用判断与读写的数据都是调用者自己的账号 (子号要自己启用, 能看这个群就能改自己的待办), Agent 与外部接入的 key 由主人发放, 算主人账号。卸载 (停用) 待办后, 该账号的外部接入与 MCP 一起 404。关联 issue 的同步只跑主人的待办 (GitHub 授权归主人)。写入同时推 `pdata_sync` 与旧客户端认的 `chat_sync` (`topic: todos`); 经 pdata 改主人的待办也会推 `chat_sync`。
@@ -312,7 +417,7 @@
 
 | 扩展点 | 基数 | 谁执行 | 要点 |
 | --- | --- | --- | --- |
-| `commands` | multiple | 客户端 | 要 `title`; `run` 可选 (不写是客户端手写命令, 通用入口不列), 三选一: `{ "api": "/api/v1/..." }` 经 `/plugin-command` 由服务端代理, 只能落在插件自己的接口上 (不能含 `..`), `{ "open": "https://..." }` 打开链接, `{ "send": "..." }` 往插件群发 1 到 500 字交给插件 Agent; 可选 `icon` (lucide)。Web 在命令面板列出 |
+| `commands` | multiple | 客户端 | 要 `title`; `run` 可选 (不写是客户端手写命令, 通用入口不列), 四选一: `{ "api": "/api/v1/..." }` 经 `/plugin-command` 由服务端代理, 只能落在插件自己的接口上 (不能含 `..`), `{ "open": "https://..." }` 打开链接, `{ "send": "..." }` 往插件群发 1 到 500 字交给插件 Agent, `{ "share": "<type>" }` 打开内核共享面板 (#204); 可选 `icon` (lucide)。Web 在命令面板列出 |
 | `widgets` | multiple | 客户端 | 带 `panel` (按工作台规则校验) 的: 有账号启用后服务端落成插件自己的空间 `widgets:<插件 id>` (`tab: "none"`, 面板 id 为贡献 id, 组件 id 加前缀 `w<序号>.`), 都停用或撤销时拆掉; 按账号独享 (#200): `GET /spaces` 与连上时补发的空间只含这个账号启用了的组件空间 (主人也一样), 子号读 `/spaces/{id}/data` 拿不到主人的指标与消息, 显示状态 (`/state`) 仍是主人的一份, 子号只存在本机; 只进插件空间不进总览。不带 `panel` 的是客户端手写卡片 |
 | `settings` | layered | 数据 | 要 `title`; 接口见上文 "插件设置" |
 | `collections` | multiple (插件内唯一) | 数据 | 见下文 pdata |
@@ -335,9 +440,10 @@
 | `core.plugin.enabled` / `core.plugin.disabled` | 某插件在某账号启用 / 停用 (撤销放行也算停用) | `{ plugin }` |
 | `core.pdata.changed` | 某插件的 pdata 写入后 (发给数据所属账号) | `{ plugin, coll, rev }` |
 | `core.chat.deleted` | 主人删群后 | `{ channel }`, 插件清自己在这个群的数据 (如待办) |
+| `core.share.changed` | 共享访问权变了 (只发给该插件, 所有者与成员各一次) | `{ plugin, type, rid, owner, member, role }`, `role` 为 `null` 是授权没了; 见上文 "共享" |
 
 ## 验证
 
-- 单元: `npm test` (清单, 按端兼容 `plugin-clients.test.ts`, 冲突检测, 内核, pdata, 逐扩展点契约 `plugin-ext-contract.test.ts`, 开发插件, 握手档位; #176 起还有服务端插件宿主的运行时契约 `plugin-sdk.test.ts`, 60 个插件的规模与热路径 0 次查库 `plugin-sdk-scale.test.ts`, 设置与组件空间 `plugin-settings.test.ts`)。
+- 单元: `npm test` (清单, 共享 `plugin-share.test.ts`, 按端兼容 `plugin-clients.test.ts`, 冲突检测, 内核, pdata, 逐扩展点契约 `plugin-ext-contract.test.ts`, 开发插件, 握手档位; #176 起还有服务端插件宿主的运行时契约 `plugin-sdk.test.ts`, 60 个插件的规模与热路径 0 次查库 `plugin-sdk-scale.test.ts`, 设置与组件空间 `plugin-settings.test.ts`)。
 - 端到端: 本机 `wrangler dev --var PLUGIN_MARKET:http://127.0.0.1:8797` 后跑 `tools/e2e-plugins.mjs` (官方市场的待办插件) 与 `tools/e2e-plugin-kernel.mjs` (`tools/fixtures/plugin-market` 里的测试插件)。待办迁移: 同一个 `--persist-to` 目录先用旧版服务端跑 `AIOA_PHASE=seed tools/e2e-todo-migrate.mjs` (`AIOA_MARKET_ROOT` 指旧版的 `plugins/`), 再换新版跑 `AIOA_PHASE=check` (重启后再跑一次验证幂等)。 GitHub 插件: `tools/e2e-github-plugin.mjs` (放行, 启用, 停用 404, 再启用数据还在, purge)。GitHub 授权与待办关联: `tools/e2e-gh-todo.mjs`。开发模式与握手: `tools/e2e-plugin-dev.mjs`。hxoa 管理 (打真实 hxoa 2.4.1+, 需 `HXOA_BASE` / `HXOA_ADMIN` / `HXOA_DIR`, `AIOA_MARKET_ROOT` 指私有插件仓库的本地克隆): `tools/e2e-hxoa-plugin.mjs`。线上版 (插件体系之前) 升级: 同一个 `--persist-to` 目录先用旧版跑 `AIOA_PHASE=seed tools/e2e-upgrade-main.mjs` (`AIOA_MARKET_ROOT` 指旧版的 `plugins/`), 再换新版跑 `AIOA_PHASE=check` (重启后再跑一次)。
 - 市场 CI: `BASE=origin/main npm run check:plugins` (`.github/workflows/plugins.yml`), 运行摘要里有 "插件 × 端" 矩阵。

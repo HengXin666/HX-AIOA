@@ -80,3 +80,9 @@ export function checkTodoBody(id: string, raw: unknown): string | null {
   if (b.prevDue != null && planError("due", b.prevDue)) return "prevDue 是毫秒时间戳";
   return null;
 }
+
+// 共享 (#204): 待办按分区共享, 资源 id 就是分区名; 不填分区的按 "开发" (关联了仓库) 或 "未分区" 归
+export const TODO_SHARE_AREA = "area";
+export const TODO_AREA_DEV = "开发";
+export const TODO_AREA_NONE = "未分区";
+export const todoAreaOf = (b: { area?: string; repo?: string } | null | undefined): string => b?.area || (b?.repo ? TODO_AREA_DEV : TODO_AREA_NONE);

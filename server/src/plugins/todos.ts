@@ -1,4 +1,4 @@
-import { MAX_TODOS, PDATA_ID_RE, TODO_PLAN_KEYS, checkTodoBody, TODO_COLL, TODO_PLUGIN, todoOf, todoRowId, type PDataItem, type TodoBody, type TodoGh, type TodoInput, type TodoItem, type TodoState } from "@hx-aioa/protocol";
+import { todoAreaOf, MAX_TODOS, PDATA_ID_RE, TODO_PLAN_KEYS, checkTodoBody, TODO_COLL, TODO_PLUGIN, todoOf, todoRowId, type PDataItem, type TodoBody, type TodoGh, type TodoInput, type TodoItem, type TodoState } from "@hx-aioa/protocol";
 import { PDataStore } from "./pdata";
 import { migrateTodo, type Tx } from "./todo-migrate";
 import { rollTodo } from "./todo-plan";
@@ -84,6 +84,16 @@ export class TodoStore {
       out.rev = r.ok.rev;
     }
     return out;
+  }
+
+  /** 账号用到的分区 (共享面板列出来选), 待办多的在前。 */
+  areas(acct: string): string[] {
+    const n = new Map<string, number>();
+    for (const it of this.rows("", acct)) {
+      const a = todoAreaOf(it.body as TodoBody);
+      n.set(a, (n.get(a) ?? 0) + 1);
+    }
+    return [...n].sort((a, b) => b[1] - a[1]).map(([a]) => a);
   }
 
   /** 关联了 issue 的待办 (主人账号的全部群, GitHub 授权只归主人); 总量有 2000 行的上限, 直接扫。 */

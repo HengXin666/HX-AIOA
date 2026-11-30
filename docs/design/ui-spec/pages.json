@@ -21,7 +21,10 @@
       ]},
       {"id": "ov-board", "t": "block", "label": "看板切换", "sub": "新外壳: 顶部标签与侧栏 \"空间\" 直接列 开发 / 服务器 / 各插件空间 (点子待办, HX OA), 点标题也能切 (#121 #138); 只放待办组件的空间整页就是待办看板 (#152); 旧外壳: 小 Chip", "rt": "live"},
       {"id": "ov-todo", "t": "block", "label": "重点待办", "sub": "#120", "rt": "live", "kids": [
-        {"id": "ov-todoboard", "t": "sheet", "label": "待办看板", "sub": "看板 (状态列) / 分区 / 截止 / 日期 / 仓库 · 筛选 (#152)", "rt": "live"}
+        {"id": "ov-todoboard", "t": "sheet", "label": "待办看板", "sub": "看板 (状态列) / 分区 / 截止 / 日期 / 仓库 · 筛选 (#152); 整页看板顶部有共享条 (#204)", "rt": "live", "kids": [
+          {"id": "ov-todo-share", "t": "sheet", "label": "共享面板", "sub": "内核面板: 选分区 · 选成员 · 读 / 写 · 有效期 (#204)", "rt": "near"},
+          {"id": "ov-todo-shared", "t": "sheet", "label": "共享给我的待办", "sub": "别人的分区, 按角色只读或可改 (#204)", "rt": "near"}
+        ]}
       ]},
       {"id": "ov-drive", "t": "block", "label": "网盘", "sub": "内置空间, 默认不置顶, 在更多空间与侧栏 (#154): 目录 / 搜索 / 上传 / 预览", "rt": "near", "kids": [
         {"id": "ov-drive-act", "t": "sheet", "label": "文件操作", "sub": "预览 · 保存到手机 · 分享 · 发到群 · 改名 · 移动 · 删除", "rt": "static"},
@@ -132,6 +135,9 @@
         {"id": "me-plug", "t": "page", "label": "插件市场", "sub": "已安装 | 官方 | 私有源", "rt": "near", "kids": [
           {"id": "me-plug-detail", "t": "page", "label": "插件详情", "sub": "配置 · 主题 · 事件", "rt": "near"},
           {"id": "me-plug-src", "t": "page", "label": "市场源", "rt": "static"}
+        ]},
+        {"id": "me-shares", "t": "page", "label": "共享", "sub": "收到的邀请 (接受 / 拒绝) · 共享给我的 (退出) · 我共享出去的 (管理 / 撤销) (#204)", "rt": "near", "kids": [
+          {"id": "me-shares-sheet", "t": "sheet", "label": "共享面板", "sub": "管理: 改角色 · 撤销", "rt": "near"}
         ]},
         {"id": "me-go-space", "t": "go", "to": "resources", "label": "工作台与组件", "sub": "返回回我的"},
         {"id": "me-storage", "t": "page", "label": "存储", "sub": "用量 · 路由 · 迁移 · TG 直连 · 缓存", "rt": "near"}

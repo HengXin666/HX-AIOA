@@ -5,6 +5,7 @@ import { messageInput } from "./api-events";
 import type { Core } from "./core";
 import { systemNotice } from "./system-notice";
 import { trustSweep } from "./plugins/trust";
+import { sweepShares } from "./plugins/share-svc";
 
 export { majorRemind } from "./agent-want";
 
@@ -46,6 +47,12 @@ export async function halfHourly(core: Core, storage: DurableObjectStorage): Pro
   const cf = env.CF_API_TOKEN && env.CF_ACCOUNT_ID ? cfCheck(core, storage).catch((e) => console.error("CF 额度检查失败:", e)) : null;
   // 始终信任的插件有新版就自动放行 (#202); 没有信任项时不拉市场
   const trust = trustSweep(core).catch((e) => console.error("自动放行失败:", e));
+  // 过期的共享邀请 (#204); 没用过共享的部署不建表
+  try {
+    sweepShares(core);
+  } catch (e) {
+    console.error("共享邀请过期清理失败:", e);
+  }
   const [, r] = await Promise.all([cf, core.l2a.halfHourly(), trust]);
   return r;
 }

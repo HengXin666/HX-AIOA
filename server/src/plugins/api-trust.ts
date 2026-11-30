@@ -1,7 +1,7 @@
-import { PATH_PLUGIN_TRUST, PATH_PLUGIN_TRUST_LIST, type PluginTrustInput, type PluginTrustSet, type PluginTrustView } from "@hx-aioa/protocol";
+import { PATH_PLUGIN_TRUST, PATH_PLUGIN_TRUST_LIST, PATH_PLUGIN_TRUST_SOURCE, type PluginTrustInput, type PluginTrustSet, type PluginTrustView, type SourceTrustSet } from "@hx-aioa/protocol";
 import { CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, GET, PUT } from "../constants";
 import { ROOM, type ReqCtx, type Route, route } from "../core";
-import { ApiFail, fail, json, readJson } from "../http";
+import { ApiFail, fail, json, pathParam, readJson } from "../http";
 import { acct, pluginParam } from "./allow-common";
 import { trustSweep } from "./trust";
 import { trustView } from "./trust-store";
@@ -35,8 +35,36 @@ async function put(c: ReqCtx): Promise<Response> {
 
 function drop(c: ReqCtx): Response {
   owner(c);
-  c.core.trust.drop(pluginParam(c));
+  const id = pluginParam(c);
+  const via = c.core.trust.get(id)?.via;
+  // 由整源信任带上的: 单独关了下一轮又会被源带回来, 要去市场源页关整源
+  if (via) return fail(409, `${id} 随私有源整源信任, 到市场源页关掉 "信任此源全部插件"`, CODE_CONFLICT);
+  c.core.trust.drop(id);
   return json({ ok: true });
 }
 
-export const TRUST_ROUTES: Route[] = [route(GET, PATH_PLUGIN_TRUST_LIST, ROOM, list), route(PUT, PATH_PLUGIN_TRUST, ROOM, put), route(DELETE, PATH_PLUGIN_TRUST, ROOM, drop)];
+// 整源信任 (#203): 只给主人的私有源; 护栏与单个插件的始终信任完全一样 (同一个 trustSweep)
+async function putSource(c: ReqCtx): Promise<Response> {
+  const body = ((await readJson(c.req)) ?? {}) as PluginTrustInput;
+  const uid = owner(c);
+  const id = pathParam(c.params, 0);
+  if (!c.core.market.isPrivate(id)) return fail(409, "只有私有源能整源信任", CODE_CONFLICT);
+  const t = { by: uid, at: Date.now(), ...(body.major === true ? { major: true as const } : {}) };
+  c.core.trust.putSource(id, t);
+  const results = await trustSweep(c.core, undefined, id);
+  return json({ trust: t, results } satisfies SourceTrustSet);
+}
+
+function dropSource(c: ReqCtx): Response {
+  owner(c);
+  c.core.trust.dropSource(pathParam(c.params, 0));
+  return json({ ok: true });
+}
+
+export const TRUST_ROUTES: Route[] = [
+  route(GET, PATH_PLUGIN_TRUST_LIST, ROOM, list),
+  route(PUT, PATH_PLUGIN_TRUST, ROOM, put),
+  route(DELETE, PATH_PLUGIN_TRUST, ROOM, drop),
+  route(PUT, PATH_PLUGIN_TRUST_SOURCE, ROOM, putSource),
+  route(DELETE, PATH_PLUGIN_TRUST_SOURCE, ROOM, dropSource),
+];

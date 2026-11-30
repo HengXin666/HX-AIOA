@@ -2,48 +2,57 @@ package com.hengxin.aioa.ui.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.SoftTag
 import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.ui.OneRow
+import com.hengxin.aioa.kit.pressable
 import kotlinx.coroutines.launch
 
 private const val BODY_SP = 13
-private val ICON_BOX = 44.dp
-private val TILE = RoundedCornerShape(12.dp)
+private const val COMPAT_OK = "ok"
+private const val MAX_ROW_TAGS = 3
 
-/** 插件市场: 列表页; 点开一项进详情, 返回键回到列表。openGroup 用来安装后直接进群。 */
+/** 插件市场 (#203, 对照 Web Market.tsx): 搜索框 + 分类 chip + 平台 / 特性 / 状态 chip + 列表; 点开一项进详情。openGroup 用来安装后直接进群。 */
 @Composable
 fun PluginsPage(onBack: (() -> Unit)?, send: PluginSend = { _, _ -> false }, openGroup: (String) -> Unit) {
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     var sources by rememberSaveable { mutableStateOf(false) }
     // 安装 / 卸载后列表要重拉
     var version by remember { mutableStateOf(0) }
+    var filter by remember { mutableStateOf(MarketFilter()) }
     val id = openId
     if (id != null) {
         BackHandler { openId = null }
@@ -77,18 +86,16 @@ fun PluginsPage(onBack: (() -> Unit)?, send: PluginSend = { _, _ -> false }, ope
             items == null && error == null -> Paragraph("加载中...", c.textSecondary, BODY_SP)
             items.isNullOrEmpty() -> if (error == null) Paragraph("市场里还没有插件", c.textSecondary, BODY_SP)
             else -> {
-                val devs = items.filter { it.dev }
-                val (mine, rest) = items.filterNot { it.dev }.partition { it.mine }
+                MarketFilters(filter, market?.admin == true) { filter = it }
+                val shown = filterPlugins(items, filter)
+                if (shown.isEmpty()) SettingsGroup { ActionRow("没有符合条件的插件, 清除筛选", "x") { filter = MarketFilter(plats = emptySet()) } }
+                val (devs, rest) = shown.partition { it.dev }
                 if (devs.isNotEmpty()) PluginGroup("开发中", devs) { openId = it }
-                if (mine.isNotEmpty()) PluginGroup(if (market?.owner == true) "已安装" else "已启用", mine) { openId = it }
-                val (official, third) = rest.partition { it.sourceName == null }
-                if (official.isNotEmpty()) PluginGroup("官方市场", official) { openId = it }
-                // 第三方源按源分组, 顺序与市场源页一致
-                third.groupBy { it.sourceName!! }.forEach { (name, list) -> PluginGroup("第三方: $name", list) { openId = it } }
+                if (rest.isNotEmpty()) PluginGroup(if (devs.isEmpty()) null else "市场", rest) { openId = it }
             }
         }
         if (market?.admin == true) {
-            SettingsGroup(footer = "加别的 GitHub 仓库作为市场。第三方插件同样要逐个放行, 不能用官方命名空间, 不能带服务端代码。") {
+            SettingsGroup(footer = "加别的 GitHub 仓库作为市场。第三方插件同样要逐个放行, 不能用官方命名空间, 不能带服务端代码。私有源可以整源信任。") {
                 ActionRow("市场源", "globe") { sources = true }
             }
         }
@@ -102,25 +109,54 @@ fun PluginsPage(onBack: (() -> Unit)?, send: PluginSend = { _, _ -> false }, ope
     }
 }
 
-private const val COMPAT_OK = "ok"
+/** 搜索框 + 三排 chip: 分类 (单选), 平台与特性 (多选), 状态 (单选, 后两个只给管理员)。 */
+@Composable
+private fun MarketFilters(f: MarketFilter, admin: Boolean, set: (MarketFilter) -> Unit) {
+    val c = Aioa.colors
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(12.dp)).background(c.surface).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon("search", c.textSecondary, 17.dp)
+            Box(Modifier.weight(1f)) {
+                if (f.q.isEmpty()) Text("搜索名字, 简介, 标签", c.textSecondary, 14)
+                BasicTextField(f.q, { set(f.copy(q = it)) }, Modifier.fillMaxWidth(), singleLine = true, textStyle = TextStyle(color = c.text, fontSize = 14.sp), cursorBrush = SolidColor(c.accent))
+            }
+            if (f.q.isNotEmpty()) Icon("x", c.textSecondary, 16.dp, Modifier.clip(RoundedCornerShape(6.dp)).pressable { set(f.copy(q = "")) })
+        }
+        ChipLine {
+            Chip("全部分类", f.cat == null) { set(f.copy(cat = null)) }
+            PLUGIN_CATEGORIES.forEach { cat -> Chip(cat, f.cat == cat) { set(f.copy(cat = if (f.cat == cat) null else cat)) } }
+        }
+        ChipLine {
+            CLIENT_LABELS.forEach { (k, label) -> Chip(label, k in f.plats) { set(f.copy(plats = toggle(f.plats, k))) } }
+            PLUGIN_FEATS.forEach { (k, label) -> Chip(label, k in f.feats) { set(f.copy(feats = toggle(f.feats, k))) } }
+        }
+        ChipLine {
+            Chip("全部状态", f.state == null) { set(f.copy(state = null)) }
+            PLUGIN_STATES.filterKeys { admin || it !in ADMIN_STATES }.forEach { (k, label) -> Chip(label, f.state == k) { set(f.copy(state = if (f.state == k) null else k)) } }
+        }
+    }
+}
+
+private fun toggle(s: Set<String>, k: String): Set<String> = if (k in s) s - k else s + k
 
 @Composable
-private fun PluginGroup(title: String, list: List<PluginEntry>, open: (String) -> Unit) {
-    SettingsGroup(title) { list.forEachIndexed { i, p -> if (i > 0) RowDivider(); PluginTile(p) { open(p.id) } } }
+private fun ChipLine(content: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { content() }
 }
 
 @Composable
-fun PluginIcon(name: String) {
-    val c = Aioa.colors
-    Box(Modifier.size(ICON_BOX).clip(TILE).background(c.accent.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-        Icon(name, c.accent, 22.dp)
-    }
+private fun PluginGroup(title: String?, list: List<PluginEntry>, open: (String) -> Unit) {
+    SettingsGroup(title) { list.forEachIndexed { i, p -> if (i > 0) RowDivider(); PluginTile(p) { open(p.id) } } }
 }
 
 @Composable
 private fun PluginTile(p: PluginEntry, onClick: () -> Unit) {
     val c = Aioa.colors
-    // 一行一条 (#138): 图标, 名字, 版本与来源压到右边, 最右状态标签; 次行补回简介与标签 (#139)
+    // 一行一条: 图标, 名字与版本, 简介两行, 分类与标签, 分面摘要; 右边状态标签
     val state: Pair<String, Color>? = when {
         p.foreign -> "别人开发中" to c.textSecondary
         p.dev -> "开发中" to c.accent
@@ -130,7 +166,19 @@ private fun PluginTile(p: PluginEntry, onClick: () -> Unit) {
         p.allowed == null -> "待放行" to c.textSecondary
         else -> null
     }
-    val meta = listOfNotNull("v${p.installed?.version ?: p.version}", p.sourceName).joinToString(" · ")
-    val sub = listOf(p.summary, p.tags.joinToString(" ") { "#$it" }).filter { it.isNotBlank() }.joinToString("\n")
-    OneRow(p.icon, p.name, meta, c.accent, pad = 16, onClick = onClick, sub = sub) { state?.let { (t, tone) -> SoftTag(t, tone) } }
+    val tags = (p.category + p.tags.take(MAX_ROW_TAGS).map { "#$it" }).joinToString("  ")
+    val meta = (facetBits(facetsOf(p)) + listOfNotNull(p.sourceName?.let { "来自 $it" })).joinToString(" · ")
+    Row(Modifier.fillMaxWidth().pressable(onClick).padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        PluginIcon(p.icon, p.iconUrl)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.weight(1f, fill = false)) { Text(p.name, c.text, 15, weight = FontWeight.Medium) }
+                Text("v${p.installed?.version ?: p.version}", c.textSecondary, 12)
+            }
+            if (p.summary.isNotEmpty()) Text(p.summary, c.textSecondary, 13, maxLines = 2)
+            if (tags.isNotEmpty()) Text(tags, c.accent, 12)
+            if (meta.isNotEmpty()) Text(meta, c.textSecondary, 11)
+        }
+        state?.let { (t, tone) -> SoftTag(t, tone) }
+    }
 }

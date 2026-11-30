@@ -4,7 +4,7 @@
       "id": "hengxin666.todo",
       "name": "点子待办",
       "summary": "在群里随手丢想法, Agent 整理成待办, 并对值得做的点子写可行性分析; 可关联 GitHub issue, issue 关闭时待办自动完成。",
-      "version": "2.6.2",
+      "version": "2.7.0",
       "icon": "list-checks",
       "tags": [
         "待办",
@@ -16,13 +16,23 @@
         "id": "hengxin666.todo",
         "name": "点子待办",
         "summary": "在群里随手丢想法, Agent 整理成待办, 并对值得做的点子写可行性分析; 可关联 GitHub issue, issue 关闭时待办自动完成。",
-        "version": "2.6.2",
+        "version": "2.7.0",
         "api": "2",
         "server": true,
         "tenancy": {
           "audience": "all",
           "data": "own"
         },
+        "shares": [
+          {
+            "type": "area",
+            "label": "分区",
+            "roles": [
+              "read",
+              "write"
+            ]
+          }
+        ],
         "engines": {
           "aioa": "^2",
           "android": ">=121",
@@ -40,6 +50,10 @@
           "service:gh.issues": "^1"
         },
         "icon": "list-checks",
+        "iconImage": "assets/icon.png",
+        "category": [
+          "效率"
+        ],
         "tags": [
           "待办",
           "点子",
@@ -143,13 +157,19 @@
       "tenancy": {
         "audience": "all",
         "data": "own"
+      },
+      "category": [
+        "效率"
+      ],
+      "assets": {
+        "assets/icon.png": "ed270cb19dc50ae159b7408d0fb447ab1f6e69c8ec7af65a099e458dedee46ab"
       }
     },
     {
       "id": "hengxin666.gh",
       "name": "GitHub 授权",
       "summary": "授权一次 GitHub, 令牌只存在服务端; 别的插件和你允许的 Agent 通过服务端操作 issue。",
-      "version": "2.4.0",
+      "version": "2.4.1",
       "icon": "github",
       "tags": [
         "GitHub",
@@ -161,8 +181,13 @@
         "id": "hengxin666.gh",
         "name": "GitHub 授权",
         "summary": "授权一次 GitHub, 令牌只存在服务端; 别的插件和你允许的 Agent 通过服务端操作 issue。",
-        "version": "2.4.0",
+        "version": "2.4.1",
         "icon": "github",
+        "iconImage": "assets/icon.png",
+        "category": [
+          "开发",
+          "工具"
+        ],
         "tags": [
           "GitHub",
           "授权",
@@ -216,28 +241,43 @@
       "tenancy": {
         "audience": "all",
         "data": "own"
+      },
+      "category": [
+        "开发",
+        "工具"
+      ],
+      "assets": {
+        "assets/icon.png": "2291d71d4bb7b1e4604bc9b387db85dc0b4c3539a53bb69692ba74d346c74e5b"
       }
     },
     {
       "id": "hengxin666.github",
       "name": "GitHub 接入",
       "summary": "关注仓库的 PR, Issue, CI 与本人动态: webhook 实时入库, 有 GITHUB_TOKEN 时每 30 分钟回填; 云 Agent 也能用 events:read 的 key 读。",
-      "version": "1.3.0",
+      "version": "1.3.1",
       "icon": "github",
       "tags": [
         "GitHub",
-        "开发"
+        "仓库",
+        "趋势",
+        "热力图"
       ],
       "author": "HengXin666",
       "manifest": {
         "id": "hengxin666.github",
         "name": "GitHub 接入",
         "summary": "关注仓库的 PR, Issue, CI 与本人动态: webhook 实时入库, 有 GITHUB_TOKEN 时每 30 分钟回填; 云 Agent 也能用 events:read 的 key 读。",
-        "version": "1.3.0",
+        "version": "1.3.1",
         "icon": "github",
+        "iconImage": "assets/icon.png",
+        "category": [
+          "开发"
+        ],
         "tags": [
           "GitHub",
-          "开发"
+          "仓库",
+          "趋势",
+          "热力图"
         ],
         "author": "HengXin666",
         "readme": "README.md",
@@ -318,6 +358,12 @@
       "tenancy": {
         "audience": "all",
         "data": "own"
+      },
+      "category": [
+        "开发"
+      ],
+      "assets": {
+        "assets/icon.png": "f9d8442ea089a57235305338836d393eefa4fd65a4a36f0662472d89b6b26a88"
       }
     }
   ]

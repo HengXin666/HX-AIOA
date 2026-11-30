@@ -2,6 +2,7 @@ import type { ClientDecl, ClientKind } from "./client-caps";
 import { isRange } from "./semver";
 import { TENANCY_FIELD, tenancyError, type PluginTenancy } from "./plugin-tenancy";
 import { validateSpace, type Panel } from "./space";
+import { SHARES_FIELD, sharesError, type ShareDecl, type ShareRun } from "./plugin-share";
 
 // 清单 v2 (定稿见 docs/design/plugin-arch.md): 只在 v1 字段上加, 不写 api 的旧清单按 "1" 理解
 export const PLUGIN_API_LEGACY = "1";
@@ -49,7 +50,7 @@ export const pipeFields = (p: ExtPoint): readonly string[] => (EXT_POINTS[p] as 
 
 // 内核发的事件: 插件在 listens 里声明即可收到, 不能自己 emit (emits 必须以插件 id 开头)
 export const CORE_FROM = "core";
-export const CORE_EVENTS = ["core.message", "core.plugin.enabled", "core.plugin.disabled", "core.pdata.changed", "core.chat.deleted"] as const;
+export const CORE_EVENTS = ["core.message", "core.plugin.enabled", "core.plugin.disabled", "core.pdata.changed", "core.chat.deleted", "core.share.changed"] as const;
 export type CoreEvent = (typeof CORE_EVENTS)[number];
 export const isCoreEvent = (v: string): v is CoreEvent => (CORE_EVENTS as readonly string[]).includes(v);
 
@@ -92,8 +93,8 @@ export type Contribution = {
 };
 
 // api: 经服务端代理 POST /plugin-command/{插件}/{命令} 执行, 只能落在这个插件自己的接口上 (服务端插件的路由, 或它自己的 pdata);
-// open: 打开 https 链接; send: 往插件群发一句话 (交给插件 Agent)
-export type CommandRun = { api: string } | { open: string } | { send: string };
+// open: 打开 https 链接; send: 往插件群发一句话 (交给插件 Agent); share: 客户端打开内核共享面板 (#204), 值是清单 shares 里的 type
+export type CommandRun = { api: string } | { open: string } | { send: string } | ShareRun;
 export const CHAT_DENSITY = ["compact", "cozy"] as const;
 export const CHAT_BUBBLE = ["flat", "filled"] as const;
 export const CHAT_TIME = ["relative", "absolute"] as const;
@@ -104,13 +105,15 @@ const API_PATH_RE = /^\/api\/v1\/[\w./:-]{1,200}$/;
 const MAX_SEND = 500;
 
 function commandRun(v: unknown): string | null {
-  if (!isObj(v)) return "run 要写成 {api} / {open} / {send} 之一";
-  if (Object.keys(v).length !== 1) return "run 只能写 api, open, send 其中一个";
+  if (!isObj(v)) return "run 要写成 {api} / {open} / {send} / {share} 之一";
+  if (Object.keys(v).length !== 1) return RUN_ONE_OF;
   if (typeof v.api === "string") return API_PATH_RE.test(v.api) && !v.api.includes("..") ? null : "run.api 只能是本服务端 /api/v1/ 下的路径";
   if (typeof v.open === "string") return /^https:\/\/[^\s]{1,500}$/.test(v.open) ? null : "run.open 只能是 https 链接";
   if (typeof v.send === "string") return v.send.trim() && v.send.length <= MAX_SEND ? null : `run.send 是 1 到 ${MAX_SEND} 字的一句话`;
-  return "run 只能写 api, open, send 其中一个";
+  if (typeof v.share === "string") return /^[a-z][a-z0-9_-]{0,31}$/.test(v.share) ? null : "run.share 是清单 shares 里的 type";
+  return RUN_ONE_OF;
 }
+const RUN_ONE_OF = "run 只能写 api, open, send, share 其中一个";
 
 const oneOf = (v: unknown, list: readonly string[]) => v === undefined || list.includes(v as string);
 
@@ -159,6 +162,8 @@ export type PluginExtras = {
   server?: boolean;
   // 谁能用, 数据归谁 (#198, 见 plugin-tenancy.ts)
   tenancy?: PluginTenancy;
+  // 可共享的资源类型 (#204, 见 plugin-share.ts)
+  shares?: ShareDecl[];
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -241,7 +246,7 @@ export function checkExtras(raw: Record<string, unknown>): string | null {
   const api = raw.api ?? PLUGIN_API_LEGACY;
   if (!(PLUGIN_APIS as readonly unknown[]).includes(api)) return `api 只能是 ${PLUGIN_APIS.join(" / ")}`;
   if (api === PLUGIN_API_LEGACY) {
-    for (const k of ["engines", "requires", "optional", "provides", "conflicts", "contributes", "emits", "listens", "permissions", "budget", "server", "clients", "builtWith", TENANCY_FIELD]) if (raw[k] !== undefined) return `用 ${k} 需要 "api": "${PLUGIN_API}"`;
+    for (const k of ["engines", "requires", "optional", "provides", "conflicts", "contributes", "emits", "listens", "permissions", "budget", "server", "clients", "builtWith", TENANCY_FIELD, SHARES_FIELD]) if (raw[k] !== undefined) return `用 ${k} 需要 "api": "${PLUGIN_API}"`;
     return null;
   }
   if (!isObj(raw.engines) || !isRange(raw.engines.aioa)) return "api 2 需要 engines.aioa 版本范围";
@@ -278,5 +283,13 @@ export function checkExtras(raw: Record<string, unknown>): string | null {
   if (raw.server !== undefined && typeof raw.server !== "boolean") return "server 只能是 true / false";
   const net = ((raw.permissions as string[] | undefined) ?? []).find(isServerPerm);
   if (net && raw.server !== true) return `${net} 只给带服务端代码的插件 ("server": true)`;
-  return tenancyError(raw) ?? budget(raw.budget);
+  return tenancyError(raw) ?? sharesError(raw) ?? shareRunError(raw) ?? budget(raw.budget);
+}
+
+/** 命令的 run.share 必须指向清单 shares 里声明过的 type。 */
+function shareRunError(raw: Record<string, unknown>): string | null {
+  const types = ((raw[SHARES_FIELD] as ShareDecl[] | undefined) ?? []).map((s) => s.type);
+  const cmds = ((raw.contributes as Record<string, Contribution[]> | undefined)?.commands ?? []) as Contribution[];
+  const bad = cmds.find((c) => c.run && "share" in c.run && !types.includes(c.run.share));
+  return bad ? `commands/${bad.id}: run.share 要写清单 shares 里的 type` : null;
 }

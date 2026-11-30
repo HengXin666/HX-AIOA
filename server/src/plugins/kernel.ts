@@ -331,10 +331,16 @@ export class PluginKernel {
     return this.dispatch(uid, CORE_FROM, event, payload);
   }
 
-  private dispatch(uid: string, from: string, event: string, payload: unknown): number {
+  /** 只发给一个插件的内核事件 (如 core.share.changed 只关这个插件的资源)。 */
+  publishFor(plugin: string, uid: string, event: CoreEvent, payload: unknown): number {
+    this.load();
+    return this.dispatch(uid, CORE_FROM, event, payload, plugin);
+  }
+
+  private dispatch(uid: string, from: string, event: string, payload: unknown, only?: string): number {
     let n = 0;
     for (const l of this.listeners.get(event) ?? []) {
-      if (!this.isEnabled(uid, l.plugin) || !(l.shipped || this.allow.get(l.plugin)?.manifest.listens?.includes(event))) continue;
+      if ((only && l.plugin !== only) || !this.isEnabled(uid, l.plugin) || !(l.shipped || this.allow.get(l.plugin)?.manifest.listens?.includes(event))) continue;
       try {
         l.fn(uid, payload, from);
         n += 1;

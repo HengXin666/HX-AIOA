@@ -166,6 +166,7 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
     override fun onFrame(frame: ServerFrame) {
         if (metrics.onFrame(frame) || spaces.onFrame(frame) || mmb.onFrame(frame) || terms.onFrame(frame)) return
         if (frame is ServerFrame.ChatSync) return groups.directory.onSync(frame.topic, frame.chat)
+        if (frame is ServerFrame.ShareSync) return com.hengxin.aioa.ui.share.ShareState.refreshAsync(getApplication())
         if (frame is ServerFrame.ChatRead) return groups.directory.applyRead(frame.channel, frame.read)
         if (frame is ServerFrame.AgentActive) return groups.directory.setAgentActive(frame.channel, frame.keyId, frame.active)
         if (frame is ServerFrame.Presence) return groups.presence.apply(frame)
@@ -180,6 +181,8 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
         // 侧栏账号头的头像跟账号走 (#142): welcome 带了账号就以它为准 (没头像即清掉)
         if (frame is ServerFrame.Welcome && frame.hasUser) Me.setAvatar(getApplication(), frame.avatar)
         if (frame is ServerFrame.Welcome) PluginEvents.setCompat(frame.compat)
+        // 共享邀请的角标 (#204): 连上就拉一次, 之后跟 share_sync
+        if (frame is ServerFrame.Welcome) com.hengxin.aioa.ui.share.ShareState.refreshAsync(getApplication())
         if (frame is ServerFrame.Welcome && frame.resync && frame.floor > 0) groups.dropBefore(frame.floor)
         if (frame is ServerFrame.Settings) runCatching { org.json.JSONObject(frame.raw) }.getOrNull()?.let(groups::applySettings)
         if (frame is ServerFrame.Ev) {

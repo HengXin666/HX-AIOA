@@ -6,6 +6,7 @@ import type { PluginTrust, PluginTrustLog } from "./plugin-trust";
 import type { ClientDecl } from "./client-caps";
 import { clientFieldsError, type ClientFit } from "./plugin-clients";
 import { PLUGIN_API_LEGACY, checkExtras, isPluginId, type PluginExtras } from "./plugin-v2";
+import { showError, type GalleryShot, type PluginCategory, type PluginFacets, type PluginShow } from "./plugin-show";
 
 export { isPluginId };
 
@@ -39,8 +40,13 @@ export type PluginEntry = {
   engines?: PluginExtras["engines"];
   // 谁能用, 数据归谁 (#198)
   tenancy?: PluginExtras["tenancy"];
+  // 市场展示 (#203): 受控分类; 图标图片的代理地址 (拉不到用 icon, 再不行用 puzzle); 服务端从清单推出的分面
+  category?: PluginCategory[];
+  iconUrl?: string;
+  facets?: PluginFacets;
 };
-export type PluginIndex = { name?: string; plugins: (PluginEntry & { manifest?: unknown })[] };
+// assets: 建索引时算的 "插件目录内路径 -> sha256", 服务端代理图片时核对
+export type PluginIndex = { name?: string; plugins: (PluginEntry & { manifest?: unknown; assets?: Record<string, string> })[] };
 
 // readme 与 prompt 是插件目录里的相对文件名; readme 可以是 .md 或 .html
 // 依赖: optional 为真时没装也能用, 只是少了相关功能
@@ -55,7 +61,8 @@ export type PluginManifest = PluginEntry & {
   // interval: 建议的定时 (秒); task: 一句话任务, 写进接入语, 详细规则在专属指令里; api 2 可以不要 Agent (只启用, 不安装)
   agent?: PluginAgent;
   space?: Space;
-} & PluginExtras;
+} & PluginExtras &
+  PluginShow;
 
 // skill: 插件 skill 的版本 "大.小", 文件在插件目录 skill/ 下 (见 agent-skill.ts); changes: 每个大版本的说明
 export type PluginAgent = { name: string; schedule?: string; interval?: number; task?: string; skill?: string; changes?: MajorChange[] };
@@ -87,7 +94,8 @@ export type PluginSettings = { auto: boolean };
 // client: 对请求方这个端与构建号的级别 (#156)
 export type PluginList = { plugins: (PluginEntry & { installed?: PluginInstall; allowed?: PluginAllow; enabled?: true; dev?: true; foreign?: true; client?: ClientFit })[]; error?: string; admin?: boolean; owner?: boolean };
 // task: 插件的任务提示词 (已代入群和服务地址, 不含密钥), 可单独复制给任何 Agent; 未安装时按默认群预览
-export type PluginDetail = { manifest: PluginManifest; readme: string; readmeType: "markdown" | "html"; installed?: PluginInstall; allowed?: PluginAllow; task?: string; admin?: boolean; owner?: boolean; deploy?: boolean; foreign?: boolean; source?: string; digest?: string; gone?: boolean; trustable?: boolean; trust?: PluginTrust; trustLog?: PluginTrustLog[] };
+export type PluginDetail = { manifest: PluginManifest; readme: string; readmeType: "markdown" | "html"; installed?: PluginInstall; allowed?: PluginAllow; task?: string; admin?: boolean; owner?: boolean; deploy?: boolean; foreign?: boolean; source?: string; digest?: string; gone?: boolean; trustable?: boolean; trust?: PluginTrust; trustLog?: PluginTrustLog[]; iconUrl?: string; gallery?: GalleryShot[]; facets?: PluginFacets };
+// iconUrl, gallery, facets (#203): 图标与截图的代理地址 (只在市场里有这个版本的图时给), 派生分面
 // trustable: 主人可以对它开始终信任 (已放行, 不是开发插件); trust: 开着时的设置; trustLog: 它最近的自动放行记录 (#202)
 // source: 第三方市场源的名字, 官方源不带; digest: 第三方插件的内容摘要, 放行时原样带回; gone: 市场里已没有, 显示的是放行时的快照
 // deploy: 服务端插件, 数据属于整个部署, 只看主人的启用 (子号不用启用)
@@ -292,7 +300,7 @@ export function parseManifest(raw: unknown): PluginManifest | string {
   }
   if (raw.space !== undefined && !isObj(raw.space)) return "space 必须是工作台布局对象";
   if (isObj(raw.space) && raw.space.tab !== undefined && !isSpaceTab(raw.space.tab)) return `space.tab 只能是 ${SPACE_TABS.join("/")}`;
-  const extra = checkExtras(raw) ?? clientFieldsError(raw);
+  const extra = checkExtras(raw) ?? clientFieldsError(raw) ?? showError(raw);
   if (extra) return extra;
   return raw as unknown as PluginManifest;
 }
