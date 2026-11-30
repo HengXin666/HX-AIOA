@@ -1,15 +1,31 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.ProgressLine
 import com.hengxin.aioa.kit.Text
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -17,14 +33,18 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-// 额度条, 状态颜色, 时间与数值格式; 与 Web ui/cloudagent/util.ts, Quota.tsx 同一套规则
-private const val WARN = 70.0
-private const val CRIT = 90.0
+// 额度条, 状态颜色, 时间与数值格式, 输入弹窗; 与 Web ui/cloudagent/util.ts, Quota.tsx, runs.ts 同一套规则
+// 剩余低于这些百分比时变色 (同 Web CA_QUOTA_WARN / CA_QUOTA_CRIT)
+private const val LEFT_WARN = 30.0
+private const val LEFT_CRIT = 10.0
 private val UNITS = listOf(1e9 to "B", 1e6 to "M", 1e3 to "K")
+private const val NAME_MAX = 80
+// 进度条最短也露一点 (同 Web MIN_BAR)
+private const val MIN_BAR = 0.015f
 
 internal fun short(n: Double): String {
-    for ((v, u) in UNITS) if (abs(n) >= v) return "%.1f".format(n / v).removeSuffix(".0") + u
-    return if (n == n.toLong().toDouble()) n.toLong().toString() else "%.1f".format(n)
+    for ((v, u) in UNITS) if (abs(n) >= v) return "%.1f".format(Locale.US, n / v).removeSuffix(".0") + u
+    return if (n == n.toLong().toDouble()) n.toLong().toString() else "%.1f".format(Locale.US, n)
 }
 
 /** 时间戳 -> "11-29 18:30"; 今天只显示时分; 0 为空。 */
@@ -50,22 +70,94 @@ internal fun statusColor(s: String?): Color {
     }
 }
 
+// 一条发送的完成情况 (云端回调写回) 怎么显示
+internal val RUN_TEXT = mapOf(RUN_RUNNING to "回复中", "done" to "已回复", "error" to "出错", "interrupted" to "被中断", "timeout" to "超时")
+
+@Composable
+internal fun runColor(status: String): Color {
+    val c = Aioa.colors
+    return when (status) {
+        RUN_RUNNING -> c.accent
+        "done" -> c.success
+        "error" -> c.danger
+        else -> c.warning
+    }
+}
+
+@Composable
+internal fun bandColor(b: QuotaBand): Color {
+    val c = Aioa.colors
+    return when (b) {
+        QuotaBand.Healthy -> c.success
+        QuotaBand.Watch, QuotaBand.Low -> c.warning
+        QuotaBand.Critical -> c.danger
+        QuotaBand.Unavailable -> c.textSecondary
+    }
+}
+
+/** 列表行里的细额度条: 按分档上色; 还没取到时是空轨道。 */
+@Composable
+internal fun BandBar(state: QuotaState?, modifier: Modifier = Modifier) {
+    val c = Aioa.colors
+    Box(modifier.height(4.dp).clip(RoundedCornerShape(2.dp)).background(c.surfaceAlt)) {
+        if (state != null) Box(Modifier.fillMaxWidth(maxOf(state.used / PERCENT.toFloat(), MIN_BAR)).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(bandColor(state.band)))
+    }
+}
+
 @Composable
 internal fun QuotaBar(m: CaMeter) {
     val c = Aioa.colors
-    val p = m.percent.coerceIn(0.0, PERCENT)
+    val used = usedOf(m)
+    val left = PERCENT - used
     val tone = when {
-        p >= CRIT -> c.danger
-        p >= WARN -> c.warning
+        left <= LEFT_CRIT -> c.danger
+        left <= LEFT_WARN -> c.warning
         else -> c.textSecondary
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row {
             Text(m.label, c.text, 12, Modifier.weight(1f))
-            val v = if (m.unit == "percent") "${p.roundToInt()}%" else "${short(m.used)} / ${short(m.limit)} · ${p.roundToInt()}%"
+            val v = if (m.unit == "percent") "已用 ${used.roundToInt()}%" else "${short(m.used)} / ${short(m.limit)} · 已用 ${used.roundToInt()}%"
             Text(v, tone, 12)
         }
-        ProgressLine((p / PERCENT).toFloat())
+        ProgressLine((used / PERCENT).toFloat())
         if (m.resetAt > 0) Text("${when0(m.resetAt)} 重置", c.textSecondary, 11)
     }
+}
+
+/** 单个账号的套餐与额度; loaded=false 加载中, q=null 取不到。 */
+@Composable
+internal fun AccountQuota(loaded: Boolean, q: CaQuotaAccount?) {
+    val c = Aioa.colors
+    when {
+        !loaded -> Text("加载中", c.textSecondary, 12)
+        q == null -> Text("额度暂时取不到", c.textSecondary, 12)
+        q.error != null -> Text(q.error, c.danger, 12, maxLines = 3)
+        q.meters.isEmpty() -> Text("云端没有给出额度", c.textSecondary, 12)
+        else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { q.meters.forEach { QuotaBar(it) } }
+    }
+}
+
+/** 一行输入的弹窗 (改名, 新建分组, 新建项目对话); onSubmit 抛错时弹窗不关, 错误由调用方提示。 */
+@Composable
+internal fun TextAsk(title: String, initial: String = "", placeholder: String = "", onSubmit: suspend (String) -> Unit, onClose: () -> Unit) {
+    val c = Aioa.colors
+    val scope = rememberCoroutineScope()
+    var v by remember { mutableStateOf(initial) }
+    var busy by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onClose() },
+        title = { Text(title, c.text, 18) },
+        text = { OutlinedTextField(v, { if (it.length <= NAME_MAX) v = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text(placeholder, c.textSecondary, 14) }) },
+        confirmButton = {
+            TextButton({
+                busy = true
+                scope.launch {
+                    runCatching { onSubmit(v.trim()) }.onSuccess { onClose() }
+                    busy = false
+                }
+            }, enabled = !busy && v.isNotBlank() && v.trim() != initial) { Text("保存", c.accent, 14) }
+        },
+        dismissButton = { TextButton(onClose) { Text("取消", c.textSecondary, 14) } },
+    )
 }
