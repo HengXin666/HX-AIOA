@@ -58,11 +58,11 @@ private val KEYS = listOf(
     "|" to "|", "~" to "~", "/" to "/", "-" to "-", "Home" to "$ESC[H", "End" to "$ESC[F",
 )
 
-private enum class Phase { CONNECTING, READY, CLOSED }
+private enum class Phase { CONNECTING, READY, RECONNECTING, CLOSED }
 
 private fun b64(text: String) = Base64.encodeToString(text.toByteArray(), Base64.NO_WRAP)
 
-/** 全屏终端: xterm.js (本地资源) 跑在 WebView 里, 字节经 App 的长连接转给探针。关掉窗口即结束会话。 */
+/** 全屏终端: xterm.js (本地资源) 跑在 WebView 里, 字节经 App 的长连接转给探针。断线显示重连中并自动接回, 关掉窗口才结束会话。 */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun TerminalDialog(hub: TermHub, subject: String, ticket: String, onClose: () -> Unit) {
@@ -85,10 +85,17 @@ fun TerminalDialog(hub: TermHub, subject: String, ticket: String, onClose: () ->
     fun js(code: String) = web.post { web.evaluateJavascript(code, null) }
     val sink = remember {
         object : TermSink {
-            override fun ready() {
+            override fun ready(trunc: Boolean) {
+                val first = phase == Phase.CONNECTING
                 phase = Phase.READY
                 note = ""
-                js("focusTerm()")
+                if (trunc) js("sys(${JSONObject.quote("[$TXT_TRUNC]")})")
+                if (first) js("focusTerm()")
+            }
+            override fun reconnecting(reason: String?) {
+                if (phase == Phase.CLOSED) return
+                phase = Phase.RECONNECTING
+                note = if (reason.isNullOrEmpty()) TXT_RECONNECTING else "$TXT_RECONNECTING · $reason"
             }
             override fun data(b64: String) {
                 js("w('$b64')")
