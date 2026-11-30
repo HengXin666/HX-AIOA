@@ -6,12 +6,15 @@ import { obj } from "./map";
 import { type Kv, acctSuffix, nsKv } from "./ns";
 import { fetchProfile } from "./profile-fetch";
 import { UserSecrets } from "./secrets";
+import { GH_TABLES } from "./store";
 
 const MIN_MS = 60_000;
 // 个人信息页的 GitHub 摘要内存缓存 10 分钟, 每次 2 个 GitHub 调用
 const PROFILE_TTL_MS = 10 * MIN_MS;
 // 一次 cron 最多同步几个账号 (按最久没同步的先来), 子请求额度按这些账号平分; 其余下一轮再同步
 const MAX_ACCOUNTS_PER_RUN = 3;
+// 账号的全部表 (#200, 子号带账号后缀): 删号时连表一起删
+const ACCT_TABLES = [...GH_TABLES, "gh_activity", "gh_trend"];
 
 /**
  * GitHub 接入 (#189, #200): 每个账号用自己绑定的令牌 (主人没绑定时用部署的 GITHUB_TOKEN 兜底),
@@ -135,8 +138,24 @@ export class GithubService {
     return list.length;
   }
 
+  /** 这个账号建过表没有 (主人总算有); 没建过的停用清除与删号都不碰它, 免得为空账号建表。 */
+  private has(uid: string): boolean {
+    if (uid === this.ownerId() || this.accts.has(uid)) return true;
+    return this.sql.exec("SELECT 1 FROM pragma_table_info(?) LIMIT 1", `gh_repo${acctSuffix(uid, this.ownerId())}`).toArray().length > 0;
+  }
+
   /** 停用插件并清除这个账号的 GitHub 数据 (令牌绑定另由个人设置管, 不在这里删)。 */
   purge(uid: string): Promise<number> {
-    return this.of(uid).purge();
+    return this.has(uid) ? this.of(uid).purge() : Promise.resolve(0);
+  }
+
+  /** 删号 (#200): 清掉这个账号的数据与 KV, 再删掉它带后缀的表; 主人的表不删。 */
+  async forget(uid: string): Promise<number> {
+    if (!this.has(uid)) return 0;
+    const n = await this.of(uid).purge();
+    const sfx = acctSuffix(uid, this.ownerId());
+    if (sfx) for (const t of ACCT_TABLES) this.sql.exec(`DROP TABLE IF EXISTS ${t}${sfx}`);
+    this.accts.delete(uid);
+    return n;
   }
 }

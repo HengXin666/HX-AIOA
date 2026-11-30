@@ -14,7 +14,7 @@ export const useTodos = () => {
   return todos.all();
 };
 
-/** 只有 on 时才拉待办 (子号没有待办接口), 否则给空表。 */
+/** 只有 on 时才拉待办, 否则给空表; 待办按账号独享 (#200), 每个账号拉到的是自己的。 */
 export function useTodosIf(on: boolean) {
   useSyncExternalStore((fn) => todos.changed.on(fn), () => todos.version);
   return on ? todos.all() : [];

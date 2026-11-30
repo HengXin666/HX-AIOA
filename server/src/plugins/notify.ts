@@ -2,7 +2,7 @@ import { type PDataSyncFrame, type PluginChange, type PluginUpdateFrame } from "
 import { PROTO_V1 } from "../constants";
 import type { Core } from "../core";
 import { attOf, sendFrame } from "../sockets";
-import { syncWidgets } from "./widgets";
+import { pushWidgetTo, syncWidgets } from "./widgets";
 
 /**
  * 插件变化推给界面连接: uid 为空发给所有人 (白名单变化), 否则只发给该账号; 安卓后台连接不发。
@@ -13,8 +13,10 @@ export function pushPlugin(core: Core, id: string, change: PluginChange, opts: {
   // 私有插件放行后也按账号独享 (#200), 白名单变化推给所有人
   toAccount(core, opts.uid, frame);
   core.l2a.changed(id, opts.uid ?? core.users.ownerId(), change);
-  // 组件空间跟主人的启用走; 子号的启用不影响
-  if (!opts.uid || opts.uid === core.users.ownerId()) void syncWidgets(core, id).catch((e) => console.error(`插件 ${id} 组件同步失败:`, e));
+  // 组件空间跟所有账号的启用走 (#200): 有账号启用就落成, 都停用了才拆
+  void syncWidgets(core, id)
+    .then(() => (opts.uid ? pushWidgetTo(core, opts.uid, id) : undefined))
+    .catch((e) => console.error(`插件 ${id} 组件同步失败:`, e));
   if (!opts.keyId) return;
   const guide: PluginUpdateFrame = { ...frame, guide: opts.version ?? change };
   for (const ws of core.sockets.chatSockets(opts.keyId)) sendFrame(ws, guide);

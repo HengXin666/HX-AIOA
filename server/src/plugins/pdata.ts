@@ -147,4 +147,12 @@ export class PDataStore {
     this.sql.exec("INSERT OR REPLACE INTO pdata_gc (acct, plugin, rev) VALUES (?, ?, ?)", acct, plugin, top + 1);
     return this.sql.exec("DELETE FROM pdata WHERE acct = ? AND plugin = ?", acct, plugin).rowsWritten;
   }
+
+  /** 账号删了 (#200): 这个账号在所有插件下的数据与计数都删 (不会再有客户端来拉)。 */
+  dropAccount(acct: string): number {
+    const n = this.sql.exec("DELETE FROM pdata WHERE acct = ?", acct).rowsWritten;
+    this.sql.exec("DELETE FROM pdata_seq WHERE acct = ?", acct);
+    this.sql.exec("DELETE FROM pdata_gc WHERE acct = ?", acct);
+    return n;
+  }
 }

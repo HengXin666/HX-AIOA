@@ -1,5 +1,5 @@
 // 插件空间 (#167): 与安卓 SpacesState 同一份接口, GET /spaces 列表, space_update 帧实时更新, PUT /spaces/{id}/state 存显示状态。
-// 只有主人能读 (服务端 OWNER), 成员不请求。
+// 主人读到全部空间; 子号只读到自己启用了的插件的组件空间 (#200 插件按账号独享), 显示状态只存在本机。
 import {
   BUTTON_TASK_PREFIX,
   PATH_SPACE_DATA,
@@ -45,6 +45,8 @@ function upsert(s: SpaceWithState): void {
   set(i < 0 ? [...snap.list, s] : snap.list.map((x, j) => (j === i ? s : x)));
 }
 
+const isOwner = () => currentUser()?.role === "owner";
+
 async function refresh(): Promise<void> {
   try {
     const r = await api<{ spaces: SpaceWithState[] }>(PATH_SPACES);
@@ -56,7 +58,7 @@ async function refresh(): Promise<void> {
 }
 
 function start(): void {
-  if (started || currentUser()?.role !== "owner") return;
+  if (started || !currentUser()) return;
   started = true;
   void refresh();
   link.frames.on((f) => {
@@ -89,6 +91,8 @@ export async function setSpaceState(
   const prev = snap.list.find((x) => x.id === id);
   if (!prev) return;
   upsert({ ...prev, state: { ...prev.state, ...(patch as SpaceState) } });
+  // 显示状态是整个部署一份 (主人的); 子号只改本机
+  if (!isOwner()) return;
   try {
     const r = await api<{ space: SpaceWithState }>(fill(PATH_SPACE_STATE, id), {
       method: PUT,

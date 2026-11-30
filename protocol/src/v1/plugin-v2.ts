@@ -80,7 +80,7 @@ export type Contribution = {
   // 只在这些端渲染 (#156), 不写跟插件的 clients
   clients?: ClientKind[];
   // commands: 图标 (lucide 名) 与点了做什么 (三选一; 不写 run 的是客户端手写的命令, 通用入口不列)
-  // widgets: 一块工作台面板, 主人启用后服务端落成插件自己的空间 widgets:<插件 id> (插件界面只进插件空间, 不进总览)
+  // widgets: 一块工作台面板, 有账号启用后服务端落成插件自己的空间 widgets:<插件 id>, 只列给启用了的账号 (#200; 插件界面只进插件空间, 不进总览)
   icon?: string;
   run?: CommandRun;
   panel?: Panel;

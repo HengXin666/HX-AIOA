@@ -2,7 +2,7 @@ import { MEMBERS_DEFAULT_LIMIT, MEMBERS_MAX_LIMIT, QUERY_CURSOR, QUERY_LIMIT, QU
 import { CODE_FORBIDDEN, ERR_FORBIDDEN } from "./constants";
 import type { Core, ReqCtx } from "./core";
 import { clampInt, etagged, fail, json } from "./http";
-import { mustRole } from "./room-access";
+import { closedRoom, mustRole, ownerSees } from "./room-access";
 import type { Membership } from "./rooms";
 
 type After = { joined: number; member: string };
@@ -22,11 +22,11 @@ const cursorOf = (m: Membership) => `${m.joined}_${m.member}`;
 const hit = (u: UserPublic, q: string) => !q || u.name.toLowerCase().includes(q) || (u.display || "").toLowerCase().includes(q);
 const later = (m: Membership, a: After | null) => !a || m.joined > a.joined || (m.joined === a.joined && m.member > a.member);
 
-/** 一页成员: 群主 (主人) 只在第一页最前面; 单聊里主人不是一方时不列出。q 按用户名与昵称过滤。 */
+/** 一页成员: 群主 (主人) 只在第一页最前面; 单聊里主人不是一方时与别人的通知群里不列出。q 按用户名与昵称过滤。 */
 export function membersPage(core: Core, grp: string, q: string, after: After | null, limit: number): RoomMembers {
   const ownerId = core.users.ownerId();
   const pair = dmPeers(grp);
-  const owner = !after && (!pair || pair.includes(ownerId)) ? core.users.get(ownerId) : null;
+  const owner = !after && ownerSees(core, grp) ? core.users.get(ownerId) : null;
   const out: RoomMember[] = owner && hit(owner, q) ? [brief(owner, pair ? "member" : "owner", 0)] : [];
   const want = Math.max(1, limit - out.length);
   // 不搜索时直接按键翻页; 搜索要看账号名字, 只能整群过一遍 (群一般不大)
@@ -52,12 +52,11 @@ export function membersPage(core: Core, grp: string, q: string, after: After | n
   return { members: out, ...(more && last ? { next: cursorOf(last) } : {}) };
 }
 
-/** 群里的人: 成员, 加上群主 (主人); 单聊里主人不是一方时不算。 */
+/** 群里的人: 成员, 加上群主 (主人); 单聊里主人不是一方时与别人的通知群里不算。 */
 function peopleOf(core: Core, grp: string): string[] {
   const ownerId = core.users.ownerId();
-  const pair = dmPeers(grp);
   const ids = core.rooms.members(grp).map((m) => m.member);
-  return !pair || pair.includes(ownerId) ? [ownerId, ...ids.filter((id) => id !== ownerId)] : ids;
+  return ownerSees(core, grp) ? [ownerId, ...ids.filter((id) => id !== ownerId)] : ids;
 }
 
 /** GET /chats/{c}/presence (#130): 在线的人与最近在线时间, 现算不缓存; 群成员与主人能看。 */
@@ -87,7 +86,7 @@ export function listMembers(c: ReqCtx): Response {
   return etagged(c.req, tag, () => membersPage(c.core, grp, q, after, limit));
 }
 
-const multi = (core: Core, uid: string) => core.rooms.roomsOf(uid).map((m) => m.grp).filter((g) => !dmPeers(g));
+const multi = (core: Core, uid: string) => core.rooms.roomsOf(uid).map((m) => m.grp).filter((g) => !closedRoom(g));
 
 /** GET /users/{id}/rooms (#139): 调用者和 {id} 的共同群 (不含单聊), 资料卡用; 主人在所有群里。现算不缓存。 */
 export function commonRooms(c: ReqCtx): Response {

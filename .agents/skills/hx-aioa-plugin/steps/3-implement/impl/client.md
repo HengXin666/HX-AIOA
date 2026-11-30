@@ -7,7 +7,7 @@
 1. 查 `references/clients.md` 与 `protocol/src/v1/client-caps.ts`: 目标端在目标构建号上支持这个扩展点或组件类型吗? 不支持就收窄 `clients`。
 2. 按 `references/ext-points.md` 写贡献。
    - 命令: `title`, `icon`, `run` 三选一。`run.api` 只能指向这个插件自己的 POST 接口 (服务端插件的路由或它自己的 pdata), 由服务端代理执行, 当前用户还要有该路由的权限。
-   - 组件: 带 `panel` 的面板会在主人启用后落成空间 `widgets:<插件 id>`, 面板内组件类型同样要过能力表。
+   - 组件: 带 `panel` 的面板会在有账号启用后落成空间 `widgets:<插件 id>`, 只列给启用了的账号 (#200), 面板内组件类型同样要过能力表。
    - 聊天呈现: `density` `bubble` `time` `avatar`, 加 `core.replace`。
 3. 本地用开发模式试 (见 `steps/4-verify/index.md`), 两端各看一遍。
 

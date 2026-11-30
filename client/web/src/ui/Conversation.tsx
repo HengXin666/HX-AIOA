@@ -94,10 +94,10 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   const myId = me ? `user:${me.id}` : "";
   const typing = pres.typing.filter((t) => t.id !== myId);
   const owner = me?.role === "owner";
-  // 待办 (点子待办插件): 消息下挂它生出来的待办, 顶栏进本群看板; 只有主人有
-  const allTodos = useTodosIf(owner);
+  // 待办 (点子待办插件): 消息下挂它生出来的待办, 顶栏进本群看板; 按账号独享 (#200), 各看各的, 没启用时接口 404 就是空表
+  const allTodos = useTodosIf(true);
   const bySrc = useMemo(() => todosBySrc(allTodos, channel), [allTodos, channel]);
-  const hasTodo = owner && (channel === DEFAULT_TODO_GROUP || allTodos.some((t) => t.channel === channel));
+  const hasTodo = channel === DEFAULT_TODO_GROUP || allTodos.some((t) => t.channel === channel);
   const [openTodo, , todoDetail] = useTodoDetail((ch, seq) => nav("chat", ch, String(seq)));
 
   return (

@@ -20,7 +20,7 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
 
-// 直连远端事件流 (#187, 对照 Web ui/cloudagent/stream.ts 与协议 parseCloudAgentStreamEvent): 页面开着时拿主人的令牌自己连 <base>/api/v1/events, 不经 Hub;
+// 直连远端事件流 (#187, 对照 Web ui/cloudagent/stream.ts 与协议 parseCloudAgentStreamEvent): 页面开着时拿这个账号自己接入的令牌连 <base>/api/v1/events, 不经 Hub;
 // 快照 -> 每个账号的实时动态, 逐字 -> 临时气泡, 落定 -> 重取。连续失败几次就退回轮询。离开页面 (组合销毁) 即断开, 后台不挂连接
 enum class StreamState { Connecting, Live, Off }
 

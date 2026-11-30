@@ -97,8 +97,8 @@ function AgentHome() {
           {ended.map((t) => (
             <TaskCard key={t.id} task={t} />
           ))}
-          {/* hxoa 的工作区与 worker 也算 agent harness, 放在最后 (#144); 只有主人能管 */}
-          {owner && <HxoaSection />}
+          {/* hxoa 的工作区与 worker 也算 agent harness, 放在最后 (#144); 插件按账号独享 (#200), 谁启用了谁看自己的接入 */}
+          <HxoaSection />
         </div>
       </div>
       <ConfirmDialog

@@ -123,12 +123,11 @@ async function deleteAllow(c: ReqCtx): Promise<Response> {
   // 去掉它之后白名单也要能共存: 比如它是某单选扩展点的默认, 或别的插件依赖它提供的服务
   const after = c.core.kernel.check(undefined, id);
   if (after.conflicts.length) return fail(409, `撤销 ${id} 后白名单会冲突, 先给其它提供者指定默认或撤销依赖它的插件`, CODE_PLUGIN_CONFLICT, { conflicts: after.conflicts });
-  // 私有插件只有主人能撤, 撤掉后的推送也只给主人 (白名单行没了就判断不出来, 先记下)
-  const priv = !!row.meta.private;
-  if (priv && !c.who.owner) return fail(404, ERR_NO_RESOURCE, CODE_NOT_FOUND);
+  // 私有插件只有主人能撤 (私有源是主人的); 放行后各账号都可能启用了 (#200), 撤掉的推送发给所有人
+  if (row.meta.private && !c.who.owner) return fail(404, ERR_NO_RESOURCE, CODE_NOT_FOUND);
   c.core.kernel.revoke(id);
   await teardown(c.core, id);
-  pushPlugin(c.core, id, "revoked", priv ? { uid: c.core.users.ownerId() } : {});
+  pushPlugin(c.core, id, "revoked");
   return json({ ok: true });
 }
 

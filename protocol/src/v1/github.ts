@@ -1,4 +1,4 @@
-// GitHub 接入是 L2a 插件: 代码随部署发布, 主人启用后接口, webhook 入库, 定时回填才生效
+// GitHub 接入是 L2a 插件: 代码随部署发布, 管理员放行后每个账号自己启用 (#200), 启用了的账号才有接口, webhook 入库, 定时回填
 export const GITHUB_PLUGIN = "hengxin666.github";
 
 // GitHub 页面: 仓库摘要与详情, 由 webhook 增量维护, 可用 GITHUB_TOKEN 回填。时间字段都是毫秒时间戳

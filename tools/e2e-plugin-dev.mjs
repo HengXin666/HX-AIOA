@@ -140,7 +140,7 @@ try {
   const shadow = await api("PUT", `${V1}/plugin-allow/${DEV}`, {});
   check("开发中的 id 不能走正式放行", shadow.status === 409, shadow.data);
 
-  // 子号: 看市场, 看不到别人的开发插件, 不能开发; 部署级服务端插件启用被拒
+  // 子号: 看市场, 看不到别人的开发插件, 不能开发; 服务端插件也按账号独享, 子号自己能启用 (#200)
   const M = await member("member");
   check("建子号", !!M);
   if (M) {
@@ -154,7 +154,7 @@ try {
     const mdev = await call(M, "GET", `${V1}/plugin-dev`);
     check("子号不能用开发模式", mdev.status === 403, mdev.data);
     const gh = await call(M, "PUT", `${V1}/plugins/${GITHUB}/enabled`);
-    check("部署级服务端插件子号启用被拒", gh.status === 400, gh.data);
+    check("服务端插件 (GitHub 接入) 子号自己启用 (#200)", gh.status === 200 && gh.data.enabled.includes(GITHUB), gh.data);
     const mn = await call(M, "PUT", `${V1}/plugins/${NOTES}/enabled`);
     check("子号自己启用普通插件", mn.status === 200 && mn.data.enabled.includes(NOTES), mn.data);
   }

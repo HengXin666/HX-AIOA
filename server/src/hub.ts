@@ -6,9 +6,10 @@ import { mailIn } from "./mail/ingest";
 import { MailStore } from "./mail/store";
 import { Market, marketToken } from "./plugins/market";
 import { attachPlugins } from "./plugins/sdk/attach";
-import { attClient, clientOfAtt, spaceFor } from "./plugins/client";
+import { attClient, clientOfAtt } from "./plugins/client";
+import { spacesOf } from "./plugins/widgets";
 import { TranslateStore } from "./translate/store";
-import { pluginParts, retireDev } from "./plugins/seed";
+import { forgetAccount, pluginParts, retireDev } from "./plugins/seed";
 import { runTimer } from "./timer-jobs";
 import { DurableObject } from "cloudflare:workers";
 import {
@@ -192,6 +193,7 @@ export class Hub extends DurableObject<Env> {
       };
       this.accounts.onProfile = (uid) => profileChanged(this.core, uid);
       this.accounts.onRetire = (uid) => retireDev(this.core, uid);
+      this.accounts.onForget = (uid) => forgetAccount(this.core, uid);
     }
     return this.accounts;
   }
@@ -314,6 +316,7 @@ export class Hub extends DurableObject<Env> {
         const evs = resync ? this.core.store.recentIn(grps, HISTORY_MAX_LIMIT) : this.core.store.sinceIn(grps, since, HISTORY_MAX_LIMIT);
         for (const ev of evs) sendFrame(server, { t: "ev", ev });
       }
+      if (v1 && uid) for (const space of await spacesOf(this.core, uid, false, clientOfAtt(att))) sendFrame(server, { t: "space_update", id: space.id, space });
       return new Response(null, { status: 101, webSocket: client });
     }
     sendFrame(server, this.core.metrics.probes());
@@ -321,9 +324,8 @@ export class Hub extends DurableObject<Env> {
     sendFrame(server, this.core.metrics.hostsFrame());
     if (v1) sendFrame(server, { t: "agents", agents: this.core.agents.statuses() });
     if (v1) sendFrame(server, this.core.agentGui.welcomeFrame());
-    // 插件工作台按端给 (#156): 不支持的端不给, 组件级 clients 按端裁剪
-    const spaces = v1 ? (await this.core.spaces.list()).map((sp) => spaceFor(this.core, sp, clientOfAtt(att))) : [];
-    for (const space of spaces) if (space) sendFrame(server, { t: "space_update", id: space.id, space });
+    // 插件工作台按端给 (#156), 组件空间只给启用了的账号 (#200); 子号的在上面
+    if (v1) for (const space of await spacesOf(this.core, uid ?? this.core.users.ownerId(), true, clientOfAtt(att))) sendFrame(server, { t: "space_update", id: space.id, space });
     if (Number.isFinite(since)) {
       const evs = (resync ? this.core.store.recent(HISTORY_MAX_LIMIT) : this.core.store.since(since, HISTORY_MAX_LIMIT)).filter((ev) => ownerSees(this.core, groupOf(ev) ?? ""));
       for (const ev of evs) sendFrame(server, v1 ? { t: "ev", ev } : toMsgFrame(ev));

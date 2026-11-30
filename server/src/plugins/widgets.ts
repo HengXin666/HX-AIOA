@@ -1,20 +1,27 @@
-import type { Panel, Space } from "@hx-aioa/protocol";
+import type { ClientRef, Panel, Space } from "@hx-aioa/protocol";
+import { PROTO_V1 } from "../constants";
 import type { Core } from "../core";
+import { attOf, sendFrame } from "../sockets";
 import { RESERVED_SPACE_PREFIX } from "../spaces";
-import { PLUGIN_ORIGIN, pushSpace } from "./client";
+import { PLUGIN_ORIGIN, clientOfAtt, pushSpace, spaceFor } from "./client";
 
 export const widgetSpaceId = (id: string) => `${RESERVED_SPACE_PREFIX}${id}`;
+/** 组件空间是哪个插件的; 不是组件空间返回 null。 */
+export const widgetPluginOf = (space: string): string | null => (space.startsWith(RESERVED_SPACE_PREFIX) ? space.slice(RESERVED_SPACE_PREFIX.length) : null);
+// 有账号启用着的插件 (#200 起按账号独享: 组件空间只要有一个账号启用就落成, 各账号只看得到自己启用的)
+const enabledByAny = (core: Core): Set<string> => new Set(core.kernel.accounts().flatMap((u) => core.kernel.enabledOf(u)));
 // 每个 Hub 实例补一次存量 (升级前已启用的插件), 之后只在插件变化时同步
 const warmed = new WeakSet<Core>();
 
 /**
- * widgets 扩展点 (#176): 插件静态声明的面板, 主人启用后落成它自己的插件空间 (widgets:<插件 id>),
- * 停用或撤销时拆掉。插件界面只进插件空间, 不进总览; 落成普通空间后两端的工作台渲染, 显示状态, 推送都现成可用。
+ * widgets 扩展点 (#176): 插件静态声明的面板, 有账号启用后落成它自己的插件空间 (widgets:<插件 id>),
+ * 没有账号启用或撤销时拆掉。面板是清单里的静态声明, 各账号共用这一份布局, 但只列给启用了的账号 (#200, 见 api-spaces);
+ * 插件界面只进插件空间, 不进总览; 落成普通空间后两端的工作台渲染, 显示状态, 推送都现成可用。
  */
 export async function syncWidgets(core: Core, id: string): Promise<void> {
   const sid = widgetSpaceId(id);
   const row = core.kernel.get(id);
-  const on = core.kernel.isEnabled(core.users.ownerId(), id);
+  const on = enabledByAny(core).has(id);
   const list = on ? (row?.manifest.contributes?.widgets ?? []).filter((w) => w.panel) : [];
   if (!row || !list.length) {
     if (await core.spaces.remove(sid)) core.sockets.toV1Clients({ t: "space_update", id: sid, deleted: true });
@@ -30,15 +37,41 @@ export async function syncWidgets(core: Core, id: string): Promise<void> {
   const space: Space = { id: sid, title: row.manifest.group?.title ?? row.meta.name, ...(row.manifest.icon ? { icon: row.manifest.icon } : {}), tab: "none", panels };
   const r = await core.spaces.put(space, PLUGIN_ORIGIN + id);
   if ("errors" in r) console.error(`插件 ${id} 的组件落成空间失败:`, r.errors.join("; "));
-  else pushSpace(core, r.space);
+  // 推送只到主人的界面连接: 主人没启用就让它的界面拿掉这个空间 (子号的界面在 plugin_update 后重拉列表)
+  else if (core.kernel.isEnabled(core.users.ownerId(), id)) pushSpace(core, r.space);
+  else core.sockets.toV1Clients({ t: "space_update", id: sid, deleted: true });
 }
 
 /** 列空间前补齐存量: 已启用却还没落成的组件空间 (只跑一次)。 */
 export async function warmWidgets(core: Core): Promise<void> {
   if (warmed.has(core)) return;
   warmed.add(core);
-  const owner = core.users.ownerId();
-  for (const id of core.kernel.enabledOf(owner)) {
+  for (const id of enabledByAny(core)) {
     if (core.kernel.get(id)?.manifest.contributes?.widgets?.some((w) => w.panel) && !(await core.spaces.get(widgetSpaceId(id)))) await syncWidgets(core, id);
+  }
+}
+
+/** 这个账号看不看得到这个空间 (#200): 组件空间只给启用了该插件的账号 (主人也一样); 其余空间 (主人手动或 Agent 下发) 只给主人。 */
+export function seesSpace(core: Core, uid: string, owner: boolean, id: string): boolean {
+  const plugin = widgetPluginOf(id);
+  return plugin ? core.kernel.isEnabled(uid, plugin) : owner;
+}
+
+/** 这个账号看得到的空间, 按端裁剪 (列表接口与连上时补发共用)。 */
+export async function spacesOf(core: Core, uid: string, owner: boolean, ref: ClientRef): Promise<Space[]> {
+  await warmWidgets(core);
+  return (await core.spaces.list()).filter((s) => seesSpace(core, uid, owner, s.id)).map((s) => spaceFor(core, s, ref)).filter((s) => s !== null);
+}
+
+/** 子号启用 / 停用了带组件的插件: 把空间帧推给它自己的界面连接 (主人的连接由 syncWidgets 推)。 */
+export async function pushWidgetTo(core: Core, uid: string, id: string): Promise<void> {
+  if (uid === core.users.ownerId() || !core.kernel.get(id)?.manifest.contributes?.widgets?.some((w) => w.panel)) return;
+  const sid = widgetSpaceId(id);
+  const space = core.kernel.isEnabled(uid, id) ? await core.spaces.get(sid) : null;
+  for (const ws of core.sockets.clients()) {
+    const a = attOf(ws);
+    if (a.proto !== PROTO_V1 || a.bg || !a.member || a.uid !== uid) continue;
+    const s = space ? spaceFor(core, space, clientOfAtt(a)) : null;
+    sendFrame(ws, s ? { t: "space_update", id: sid, space: s } : { t: "space_update", id: sid, deleted: true });
   }
 }

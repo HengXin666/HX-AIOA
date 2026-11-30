@@ -137,7 +137,7 @@ export class Market {
     });
   }
 
-  /** 私有源 (主人的私有仓库) 的插件只给主人看和用。 */
+  /** 私有源 (主人的私有仓库): 没放行的插件只有主人看得到; 放行后每个账号自己启用 (#200)。 */
   isPrivate(sourceId: string | undefined): boolean {
     return !!sourceId && this.privateSources().has(sourceId);
   }

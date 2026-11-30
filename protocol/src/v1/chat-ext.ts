@@ -40,6 +40,18 @@ export function dmPeers(channel: string): [string, string] | null {
   return a && b && !rest.length ? [a, b] : null;
 }
 
+// 账号自己的通知群 (#200, 如子号的云 Agent 群): 只有这个账号是成员; 和别人之间的单聊一样, 不进主人的群列表与推送
+export const SELF_PREFIX = "self:";
+export const selfChannel = (uid: string, name: string): string => `${SELF_PREFIX}${uid}:${name}`;
+
+/** 通知群属于哪个账号; 不是返回 null。 */
+export function selfOwnerOf(channel: string): string | null {
+  if (!channel.startsWith(SELF_PREFIX)) return null;
+  const rest = channel.slice(SELF_PREFIX.length);
+  const i = rest.indexOf(":");
+  return i > 0 && i < rest.length - 1 ? rest.slice(0, i) : null;
+}
+
 const isSeq = (s: unknown): s is number => Number.isSafeInteger(s) && (s as number) > 0;
 
 export function parseMentions(v: unknown): string[] | undefined {

@@ -26,4 +26,5 @@ export const githubPlugin = defineServerPlugin({
   },
   hooks: { github: { owns: true, on: (svc, body, headers, ctx) => svc.apply(headers.get(GITHUB_EVENT_HEADER) ?? "", body, usersOf(ctx)) } },
   purge: (svc, uid) => svc.purge(uid),
+  forget: (svc, uid) => svc.forget(uid),
 });
