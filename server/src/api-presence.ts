@@ -28,7 +28,8 @@ function saveActive(core: Core, keyId: string, at: number): void {
 export function touchAgent(core: Core, keyId: string, now = Date.now()): void {
   const hit = core.chats.byKey(keyId);
   if (!hit) return;
-  const saved = hit.agent.active ?? 0;
+  // 重新接入后旧密钥的活跃时间不算: 新密钥第一次被用要立刻落库, 客户端据此判断 "新密钥已送达" (#201)
+  const saved = (hit.agent.active ?? 0) > (hit.agent.rotated ?? 0) ? hit.agent.active! : 0;
   if (now - Math.max(saved, core.chats.active.get(keyId) ?? 0) < AGENT_ACTIVE_STEP_MS) return;
   core.chats.active.set(keyId, now);
   pushActive(core, hit.meta.channel, keyId, now);

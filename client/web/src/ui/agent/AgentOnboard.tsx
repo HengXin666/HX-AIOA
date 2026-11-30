@@ -1,42 +1,58 @@
-import { MAX_AGENT_TASK, PATH_CHAT_AGENTS, type AgentMode, type OnboardResult } from "@hx-aioa/protocol";
-import { Badge } from "@hx/ui/ui/badge";
+import { ACCESS_STEP_LABELS, MAX_AGENT_TASK, PATH_CHAT_AGENTS, type AccessStep, type AgentMode, type OnboardResult } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { Input } from "@hx/ui/ui/input";
 import { Textarea } from "@hx/ui/ui/textarea";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { useChats } from "../../app/hooks";
+import { agentBus } from "../../core/agent-bus";
 import { api, fill } from "../../core/auth";
-import { chats } from "../../core/chats";
-import { TaskHint } from "./TaskHint";
-import { MODE_CHOICES, TASK_EXAMPLE, TASK_TEMPLATES, TASK_TIPS, TXT_AGENT_INTRO, TXT_MODE_HINT, TXT_SCHEDULE, TXT_SEND_FULL, TXT_SEND_PUSH, nextSteps, pushNextSteps } from "./onboard-text";
+import { oneTime } from "../../core/onboard-cache";
+import { AccessSteps } from "../chat/access/AccessSteps";
+import { MODE_CHOICES, TASK_EXAMPLE, TASK_TEMPLATES, TASK_TIPS, TXT_AGENT_INTRO, TXT_MODE_HINT, TXT_SCHEDULE } from "./onboard-text";
 
-// 接入群 Agent (#161): 1 名字与任务 (附写法引导, 定时不用选), 2 复制接入语并等它报到
+// 接入群 Agent (#161 #201): 居中弹窗, 只能点按钮关; 填的内容随手存进本标签页, 误关再开还在。
+// 生成后 Agent 就存在服务端了, 直接转到它的设置窗口 "接入" 页: 步骤, 接入语, 等它报到都在那里。
 const NAME_MAX = 40;
-const KEY_SHOWN = 8;
 const SOFT_BOX = "rounded-lg bg-muted/60 px-3 py-2 text-sm";
-const masked = (text: string, key: string) => (key ? text.replaceAll(key, `${key.slice(0, KEY_SHOWN)}••••••`) : text);
+const DRAFT = "aioa.onboard.draft.";
+const keep = (e: Event) => e.preventDefault();
+type Draft = { name: string; task: string; mode: AgentMode };
+const EMPTY: Draft = { name: "", task: "", mode: "full" };
+
+function loadDraft(channel: string): Draft {
+  try {
+    return { ...EMPTY, ...(JSON.parse(sessionStorage.getItem(DRAFT + channel) ?? "{}") as Partial<Draft>) };
+  } catch {
+    return EMPTY;
+  }
+}
+
+// 还没生成时的步骤: 第一步正在填
+const PLAN: AccessStep[] = (Object.keys(ACCESS_STEP_LABELS) as AccessStep["key"][]).map((key, i) => ({ key, label: ACCESS_STEP_LABELS[key], state: i ? "todo" : "current", hint: i ? "" : "填好名字就能生成" }));
 
 export function AgentOnboard({ channel, open, onClose }: { channel: string; open: boolean; onClose: () => void }) {
-  const [name, setName] = useState("");
-  const [task, setTask] = useState("");
-  const [mode, setMode] = useState<AgentMode>("full");
+  const [d, setD] = useState<Draft>(() => loadDraft(channel));
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<OnboardResult | null>(null);
-  const close = () => {
-    if (busy) return;
-    setName("");
-    setTask("");
-    setMode("full");
-    setDone(null);
-    onClose();
-  };
+  useEffect(() => {
+    if (open) setD(loadDraft(channel));
+  }, [open, channel]);
+  const set = (p: Partial<Draft>) =>
+    setD((o) => {
+      const next = { ...o, ...p };
+      sessionStorage.setItem(DRAFT + channel, JSON.stringify(next));
+      return next;
+    });
   const create = async () => {
     setBusy(true);
     try {
-      const body = { name: name.trim(), reads: [channel], mode, ...(task.trim() ? { task: task.trim() } : {}) };
-      setDone(await api<OnboardResult>(fill(PATH_CHAT_AGENTS, channel), { method: "POST", body: JSON.stringify(body) }));
+      const body = { name: d.name.trim(), reads: [channel], mode: d.mode, ...(d.task.trim() ? { task: d.task.trim() } : {}) };
+      const r = await api<OnboardResult>(fill(PATH_CHAT_AGENTS, channel), { method: "POST", body: JSON.stringify(body) });
+      oneTime.put(r.agent.sourceId, r);
+      sessionStorage.removeItem(DRAFT + channel);
+      setD(EMPTY);
+      onClose();
+      agentBus.emit({ channel, keyId: r.agent.keyId, sourceId: r.agent.sourceId, tab: "access" });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : String(e));
     } finally {
@@ -44,108 +60,61 @@ export function AgentOnboard({ channel, open, onClose }: { channel: string; open
     }
   };
   return (
-    <Dialog open={open} onOpenChange={(v) => !v && close()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+    <Dialog open={open} onOpenChange={(v) => !v && !busy && onClose()}>
+      <DialogContent onInteractOutside={keep} onPointerDownOutside={keep} onEscapeKeyDown={keep} className="flex max-h-[90dvh] flex-col sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{done ? `发给 ${done.agent.name}` : "接入群 Agent"}</DialogTitle>
-          <DialogDescription>{done ? (done.agent.mode === "push" ? TXT_SEND_PUSH : TXT_SEND_FULL) : TXT_AGENT_INTRO}</DialogDescription>
+          <DialogTitle>接入群 Agent</DialogTitle>
+          <DialogDescription>{TXT_AGENT_INTRO}</DialogDescription>
         </DialogHeader>
-        {done ? <SendStep channel={channel} ob={done} /> : <FormStep name={name} setName={setName} task={task} setTask={setTask} mode={mode} setMode={setMode} />}
+        <AccessSteps steps={PLAN} now={Date.now()} />
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
+          <label className="flex flex-col gap-1 text-sm font-medium">
+            叫什么
+            <Input value={d.name} maxLength={NAME_MAX} placeholder="如 整理员" onChange={(e) => set({ name: e.target.value })} />
+          </label>
+          <div className="flex flex-col gap-1">
+            <span className="text-sm font-medium">让它做什么</span>
+            <div className="flex flex-wrap gap-1.5">
+              {TASK_TEMPLATES.map((t) => (
+                <Button key={t.label} size="sm" variant={d.task === t.task && t.task ? "default" : "outline"} onClick={() => set({ task: t.task })}>
+                  {t.label}
+                </Button>
+              ))}
+            </div>
+            <Textarea value={d.task} maxLength={MAX_AGENT_TASK} rows={3} placeholder="可以留空, 之后在群里跟它说" onChange={(e) => set({ task: e.target.value })} />
+          </div>
+          <details className={SOFT_BOX}>
+            <summary className="cursor-pointer font-medium">任务怎么写</summary>
+            <p className="mt-2">像交代给同事一样, 一两句写清四件事:</p>
+            <ol className="mt-1 list-decimal space-y-1 pl-5">
+              {TASK_TIPS.map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+            </ol>
+            <p className="mt-2 text-xs text-muted-foreground">{TASK_EXAMPLE}</p>
+          </details>
+          <div className="flex flex-col gap-1">
+            <span className="text-sm font-medium">接法</span>
+            <div className="flex flex-wrap gap-1.5">
+              {MODE_CHOICES.map((m) => (
+                <Button key={m.mode} size="sm" variant={d.mode === m.mode ? "default" : "outline"} onClick={() => set({ mode: m.mode })}>
+                  {m.label}
+                </Button>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground">{TXT_MODE_HINT}</p>
+          </div>
+          {d.mode === "full" && <p className="text-xs text-muted-foreground">{TXT_SCHEDULE}</p>}
+        </div>
         <DialogFooter>
-          {done ? (
-            <Button onClick={close}>完成</Button>
-          ) : (
-            <Button disabled={!name.trim() || busy} onClick={() => void create()}>
-              {busy ? "正在生成..." : "生成接入语"}
-            </Button>
-          )}
+          <Button variant="outline" disabled={busy} onClick={onClose}>
+            稍后再说
+          </Button>
+          <Button disabled={!d.name.trim() || busy} onClick={() => void create()}>
+            {busy ? "正在生成..." : "生成密钥与接入语"}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  );
-}
-
-type FormProps = { name: string; setName: (v: string) => void; task: string; setTask: (v: string) => void; mode: AgentMode; setMode: (v: AgentMode) => void };
-
-function FormStep({ name, setName, task, setTask, mode, setMode }: FormProps) {
-  return (
-    <div className="flex flex-col gap-3">
-      <label className="flex flex-col gap-1 text-sm font-medium">
-        叫什么
-        <Input value={name} maxLength={NAME_MAX} placeholder="如 整理员" onChange={(e) => setName(e.target.value)} />
-      </label>
-      <div className="flex flex-col gap-1">
-        <span className="text-sm font-medium">让它做什么</span>
-        <div className="flex flex-wrap gap-1.5">
-          {TASK_TEMPLATES.map((t) => (
-            <Button key={t.label} size="sm" variant={task === t.task && t.task ? "default" : "outline"} onClick={() => setTask(t.task)}>
-              {t.label}
-            </Button>
-          ))}
-        </div>
-        <Textarea value={task} maxLength={MAX_AGENT_TASK} rows={3} placeholder="可以留空, 之后在群里跟它说" onChange={(e) => setTask(e.target.value)} />
-      </div>
-      <details className={SOFT_BOX}>
-        <summary className="cursor-pointer font-medium">任务怎么写</summary>
-        <p className="mt-2">像交代给同事一样, 一两句写清四件事:</p>
-        <ol className="mt-1 list-decimal space-y-1 pl-5">
-          {TASK_TIPS.map((t) => (
-            <li key={t}>{t}</li>
-          ))}
-        </ol>
-        <p className="mt-2 text-xs text-muted-foreground">{TASK_EXAMPLE}</p>
-      </details>
-      <div className="flex flex-col gap-1">
-        <span className="text-sm font-medium">接法</span>
-        <div className="flex flex-wrap gap-1.5">
-          {MODE_CHOICES.map((m) => (
-            <Button key={m.mode} size="sm" variant={mode === m.mode ? "default" : "outline"} onClick={() => setMode(m.mode)}>
-              {m.label}
-            </Button>
-          ))}
-        </div>
-        <p className="text-xs text-muted-foreground">{TXT_MODE_HINT}</p>
-      </div>
-      {mode === "full" && <p className="text-xs text-muted-foreground">{TXT_SCHEDULE}</p>}
-    </div>
-  );
-}
-
-function SendStep({ channel, ob }: { channel: string; ob: OnboardResult }) {
-  useChats();
-  const [show, setShow] = useState(false);
-  const live = chats.meta(channel)?.agents?.find((a) => a.keyId === ob.agent.keyId);
-  const joined = !!live?.joined && !live.pending;
-  const copy = (text: string, what: string) => void navigator.clipboard.writeText(text).then(() => toast.success(`已复制${what}`));
-  return (
-    <div className="flex flex-col gap-3">
-      <TaskHint prompt={ob.prompt} />
-      <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-muted p-3 font-mono text-xs">{show ? ob.prompt : masked(ob.prompt, ob.key)}</pre>
-      <div className="flex flex-wrap gap-2">
-        <Button size="sm" onClick={() => copy(ob.prompt, "接入语")}>
-          复制接入语
-        </Button>
-        <Button size="sm" variant="outline" onClick={() => copy(ob.key, "密钥")}>
-          只复制密钥
-        </Button>
-        <Button size="sm" variant="ghost" onClick={() => setShow(!show)}>
-          {show ? "隐藏密钥" : "显示密钥"}
-        </Button>
-      </div>
-      <div className={`flex items-center gap-2 ${SOFT_BOX}`}>
-        <Badge variant="outline" dot={joined ? "success" : "warning"}>
-          {joined ? "已接入" : "等待报到"}
-        </Badge>
-        <span>{joined ? `${ob.agent.name} 已接入, 可以关掉了` : ob.agent.mode === "push" ? `等 ${ob.agent.name} 第一次推送` : `等 ${ob.agent.name} 照接入语做完`}</span>
-      </div>
-      <div className={SOFT_BOX}>
-        <p className="font-medium">接下来</p>
-        <ul className="mt-1 list-disc space-y-1 pl-5">
-          {(ob.agent.mode === "push" ? pushNextSteps : nextSteps)(ob.agent.name).map((t) => (
-            <li key={t}>{t}</li>
-          ))}
-        </ul>
-      </div>
-    </div>
   );
 }

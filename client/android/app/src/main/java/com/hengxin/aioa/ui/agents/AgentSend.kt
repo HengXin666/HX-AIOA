@@ -8,13 +8,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -100,16 +96,4 @@ private fun Code(text: String) {
         fontSize = 12.sp,
         lineHeight = 17.sp,
     )
-}
-
-/** 重新接入后的发送页 (单独一层, 不走向导)。 */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun SendSheet(model: ChatModel, group: String, name: String, ob: Onboard, close: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = close) {
-        Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState())) {
-            Text("旧密钥已作废。", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
-            SendPane(model, group, name, ob)
-        }
-    }
 }

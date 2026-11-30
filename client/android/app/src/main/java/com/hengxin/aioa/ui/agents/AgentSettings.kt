@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.HomeRow
 import com.hengxin.aioa.kit.HomeSection
@@ -39,9 +40,11 @@ import com.hengxin.aioa.ui.groupinfo.AgentGlyph
 import com.hengxin.aioa.ui.groupinfo.GiDanger
 import com.hengxin.aioa.ui.groupinfo.GiPage
 import com.hengxin.aioa.ui.groupinfo.GiValue
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val CANCEL = "取消"
+private const val NAME_IDLE_MS = 700L
 
 // 当前打开的弹层
 private sealed interface Layer {
@@ -74,8 +77,10 @@ fun readsNames(group: String, reads: List<String>, title: (String) -> String): S
 @Composable
 fun AgentSettingsPage(model: ChatModel, group: String, keyId: String, onBack: () -> Unit) {
     val dir = model.groups.directory
+    // 按来源找 (#201): 重新接入后 keyId 会换, 按 keyId 找会把页面当成 "被移出" 关掉, 连带丢了新接入语
+    val sourceId = remember(keyId) { dir.metas[group]?.agents?.firstOrNull { it.keyId == keyId }?.sourceId }
     val meta = dir.metas[group]
-    val index = meta?.agents?.indexOfFirst { it.keyId == keyId } ?: -1
+    val index = meta?.agents?.indexOfFirst { if (sourceId != null) it.sourceId == sourceId else it.keyId == keyId } ?: -1
     val a = meta?.agents?.getOrNull(index)
     if (a == null) {
         // 被移出或群没了: 退回上一级
@@ -86,10 +91,16 @@ fun AgentSettingsPage(model: ChatModel, group: String, keyId: String, onBack: ()
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
     val now = rememberNow()
-    val state = stateOf(a, a.keyId in model.groups.presence.listening(group, now))
+    val listening = a.keyId in model.groups.presence.listening(group, now)
+    val state = stateOf(a, listening)
+    val access = agentAccess(a, now, listening, group)
+    val fresh = OneTimePrompts.get(a.sourceId, a.keyId)
     var layer by remember { mutableStateOf<Layer?>(null) }
     var copied by remember { mutableStateOf(false) }
     val fail = { e: Throwable -> dir.error = e.message }
+    // 用新密钥报到后, 一次性接入语就没用了
+    LaunchedEffect(fresh, access.steps[2].state) { if (fresh != null && access.steps[2].state == StepState.DONE) OneTimePrompts.drop(a.sourceId) }
+    val copyPrompt = { scope.launch { dir.savedPrompt(group, a.keyId).onSuccess { clipboard.setText(AnnotatedString(it)); copied = true }.onFailure(fail) } }
     // 主人起的显示名 (发送者别名) 优先 (#121)
     val shown = MentionOps.agentName(a)
     GiPage("${Constants.CLOUD_AGENT} 设置", "$shown · ${meta.title ?: group}", onBack) {
@@ -100,12 +111,35 @@ fun AgentSettingsPage(model: ChatModel, group: String, keyId: String, onBack: ()
                     Text(shown, c.text, 20, weight = FontWeight.SemiBold)
                     Text(stateLine(a, state, now) + if (a.pending) " · 指令待更新" else if (a.joined != null) " · 指令已同步" else "", c.textSecondary, 13)
                 }
-                AgentStateTag(a, state)
+                AgentStateTag(a, state, access.worst == AccessLevel.ERROR)
             }
         }
         dir.error?.let { e -> com.hengxin.aioa.ui.ErrorNote(e, Modifier.padding(top = 8.dp), onDismiss = { dir.error = null }) }
+        // 接入 (#201): 步骤, 中间态, 接入语, 重新接入放最上面, 出问题一眼能看到
+        HomeSection("接入") {
+            AccessStepsRow(access.steps, now)
+            access.issues.forEach { i ->
+                val fix = if (i.key == ISSUE_REVOKED && fresh == null) AccessFix.ROTATE else i.fix?.takeIf { it != AccessFix.PROMPT || fresh == null }
+                AccessIssueCard(i, fix) { f ->
+                    when (f) {
+                        AccessFix.PROMPT -> copyPrompt()
+                        AccessFix.ROTATE -> layer = Layer.Rotate
+                        AccessFix.SETTINGS -> layer = Layer.Edit
+                        AccessFix.WAIT -> Unit
+                    }
+                }
+            }
+            if (access.issues.isEmpty()) HomeRow("接入正常", if (listening) "它正在监听本群" else "密钥, 报到与运行都对得上", end = { Icon("circle-check", c.success, 16.dp) })
+            fresh?.let { ob -> HomeRow("新接入语 (含密钥)", "只在本次打开 App 期间保留, 发给它后自动清掉", divider = true, end = { Icon("key-round", c.danger, 16.dp) }, onClick = { layer = Layer.Send(ob) }) }
+            HomeRow(if (copied) "已复制接入语" else "复制接入语 (不含密钥)", "给已经拿着当前密钥的 Agent; 它没有密钥就只能重新接入", divider = true, end = { Icon("copy", c.textSecondary, 16.dp) }, onClick = { copyPrompt() })
+            HomeRow("查看指令", "按段展示当前接入语", divider = true, end = { Icon("file-text", c.textSecondary, 16.dp) }, onClick = {
+                scope.launch { dir.savedPrompt(group, a.keyId).onSuccess { layer = Layer.Guide(it) }.onFailure(fail) }
+            })
+            // 会作废旧密钥, 先确认 (#139)
+            HomeRow("重新接入", a.rotated?.let { "作废旧密钥, 换一份新的接入语 · 上次 ${ago(it, now)}" } ?: "作废旧密钥, 换一份新的接入语", divider = true, end = { Icon("refresh-cw", hxPalette().chart3, 16.dp) }, onClick = { layer = Layer.Rotate })
+        }
         HomeSection("基本") {
-            // 名字只有一处 (#139): 这里改的就是发言时的名字, 头像单独一行
+            // 名字只有一处 (#139): 这里改的就是发言时的名字, 头像单独一行; 改动实时保存 (#201)
             GiValue("名字", shown, false) { layer = Layer.Edit }
             a.sourceId?.let { sid -> GiValue("头像", if (Senders.avatarOf(sid) != null) "已设置" else "默认", true) { layer = Layer.Sender(sid) } }
             GiValue("可读的群", readsNames(group, a.reads, dir::title) + (a.plugin?.let { " · 插件 $it" } ?: ""), true) { layer = Layer.Edit }
@@ -113,19 +147,9 @@ fun AgentSettingsPage(model: ChatModel, group: String, keyId: String, onBack: ()
         AgentRunSection(group, a, now)
         AgentVersionSection(group, a, now) { layer = Layer.Auto(it) }
         AgentRecordSection(model, group, a, now)
-        HomeSection("接入") {
-            HomeRow(if (copied) "已复制接入语" else "复制接入语", "装命令行, 登录, 装 skill, 建定时任务", end = { Icon("copy", c.textSecondary, 16.dp) }, onClick = {
-                scope.launch { dir.savedPrompt(group, a.keyId).onSuccess { clipboard.setText(AnnotatedString(it)); copied = true }.onFailure(fail) }
-            })
-            HomeRow("查看指令", "按段展示当前接入语", divider = true, end = { Icon("file-text", c.textSecondary, 16.dp) }, onClick = {
-                scope.launch { dir.savedPrompt(group, a.keyId).onSuccess { layer = Layer.Guide(it) }.onFailure(fail) }
-            })
-            // 会作废旧密钥, 先确认 (#139)
-            HomeRow("重新接入", "作废旧密钥, 换一份新的接入语", divider = true, end = { Icon("refresh-cw", hxPalette().chart3, 16.dp) }, onClick = { layer = Layer.Rotate })
-        }
         HomeSection("") { GiDanger("移出本群", false) { layer = Layer.Remove } }
     }
-    val rotate: () -> Unit = { scope.launch { dir.rotate(group, a.keyId).onSuccess { layer = Layer.Send(it) }.onFailure(fail) } }
+    val rotate: () -> Unit = { scope.launch { dir.rotate(group, a.keyId).onSuccess { OneTimePrompts.put(it); layer = Layer.Send(it) }.onFailure(fail) } }
     AgentLayers(model, group, a, layer, rotate, { layer = null }) { copied = false }
 }
 
@@ -136,12 +160,12 @@ private fun AgentLayers(model: ChatModel, group: String, a: ChatAgent, layer: La
     val danger = MaterialTheme.colorScheme.error
     when (layer) {
         is Layer.Guide -> GuideSheet(a.name, layer.text, close)
-        is Layer.Send -> SendSheet(model, group, a.name, layer.ob, close)
+        is Layer.Send -> SendDialog(model, group, a.name, layer.ob, close)
         Layer.Edit -> EditDialog(model, group, a, { name, reads -> scope.launch { dir.editAgent(group, a.keyId, name, reads)?.let { dir.error = it } } }, close)
         Layer.Rotate -> AlertDialog(
             onDismissRequest = close,
             title = { androidx.compose.material3.Text("重新接入 ${a.name}?") },
-            text = { androidx.compose.material3.Text("旧密钥立即作废, 要把新的接入语发给 Agent 才能继续工作。") },
+            text = { androidx.compose.material3.Text("旧密钥立即作废, 它在新接入语发过去之前都连不上。新接入语会留在这一页的 \"接入\" 区, 关掉弹窗也能回来复制。") },
             confirmButton = { TextButton({ close(); rotate() }) { androidx.compose.material3.Text("重新接入", color = danger) } },
             dismissButton = { TextButton(close) { androidx.compose.material3.Text(CANCEL) } },
         )
@@ -149,7 +173,7 @@ private fun AgentLayers(model: ChatModel, group: String, a: ChatAgent, layer: La
             onDismissRequest = close,
             title = { androidx.compose.material3.Text("移出 ${a.name}?") },
             text = { androidx.compose.material3.Text("它的密钥会立即作废, 已发的消息保留。") },
-            confirmButton = { TextButton({ scope.launch { dir.removeAgent(group, a.keyId)?.let { dir.error = it } }; close() }) { androidx.compose.material3.Text("移出", color = danger) } },
+            confirmButton = { TextButton({ scope.launch { dir.removeAgent(group, a.keyId)?.let { dir.error = it } ?: OneTimePrompts.drop(a.sourceId) }; close() }) { androidx.compose.material3.Text("移出", color = danger) } },
             dismissButton = { TextButton(close) { androidx.compose.material3.Text(CANCEL) } },
         )
         is Layer.Auto -> AlertDialog(
@@ -168,15 +192,32 @@ private fun AgentLayers(model: ChatModel, group: String, a: ChatAgent, layer: La
     }
 }
 
+/** 名字与可读的群 (#201): 改了就存, 不用点保存; 名字停手 0.7 秒或关掉时存。 */
 @Composable
 private fun EditDialog(model: ChatModel, group: String, agent: ChatAgent, save: (String, List<String>) -> Unit, close: () -> Unit) {
     var name by remember { mutableStateOf(MentionOps.agentName(agent)) }
     var reads by remember { mutableStateOf(agent.reads.toSet()) }
+    var saved by remember { mutableStateOf(name to reads) }
+    val flush = {
+        if (name.isNotBlank() && (name.trim() to reads) != saved) {
+            saved = name.trim() to reads
+            save(name.trim(), reads.toList())
+        }
+    }
+    LaunchedEffect(reads) { flush() }
+    LaunchedEffect(name) {
+        delay(NAME_IDLE_MS)
+        flush()
+    }
     AlertDialog(
-        onDismissRequest = close,
+        onDismissRequest = { flush(); close() },
         title = { androidx.compose.material3.Text("编辑 ${agent.name}") },
-        text = { AgentForm(model, group, name, { name = it }, reads, { reads = it }) },
-        confirmButton = { TextButton({ save(name.trim(), reads.toList()); close() }, enabled = name.isNotBlank()) { androidx.compose.material3.Text("保存") } },
-        dismissButton = { TextButton(close) { androidx.compose.material3.Text(CANCEL) } },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                AgentForm(model, group, name, { name = it }, reads, { reads = it })
+                androidx.compose.material3.Text(if ((name.trim() to reads) == saved) "已自动保存" else "正在保存...", color = MaterialTheme.colorScheme.outline, fontSize = 12.sp)
+            }
+        },
+        confirmButton = { TextButton({ flush(); close() }) { androidx.compose.material3.Text("完成") } },
     )
 }

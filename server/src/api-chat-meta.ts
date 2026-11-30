@@ -8,6 +8,7 @@ import {
   PATH_DMS,
   dmChannel,
   dmPeers,
+  isGroupId,
   parseFeedTags,
   type ChatMeta,
   type ChatPatch,
@@ -15,12 +16,14 @@ import {
 } from "@hx-aioa/protocol";
 import { canRead } from "./api-chats";
 import { pushRead, syncChat, syncSelf } from "./chat-sync";
+import { createGroup } from "./chat-ids";
 import { CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_BAD_CHANNEL, ERR_DM, ERR_FORBIDDEN, GET, PATCH, POST } from "./constants";
 import { type Core, ROOM, type ReqCtx, type Route, route } from "./core";
 import { etagged, fail, json, readJson } from "./http";
 import { memberView, ownerSees, ownerView, roleIn } from "./room-access";
 
 const READ_SCOPE = "events:read";
+const ERR_TITLE_EMPTY = "群名不能为空";
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 // 只影响自己的字段: 子号存在成员表, 主人存在群资料 (子号视图会去掉)
 const PERSONAL = ["pinned", "muted", "digest"];
@@ -128,6 +131,8 @@ async function patchChat(c: ReqCtx): Promise<Response> {
   const uid = uidOf(c);
   if (!role || !uid) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
   const { read, ...rest } = p;
+  // 群 id 是数字 (#201), 去掉群名就只剩一串号码
+  if (rest.title === "" && isGroupId(channel)) return fail(400, ERR_TITLE_EMPTY);
   // 已读单独存, 只推给本人的其它设备 (#129)
   if (read !== undefined && core.chats.reads.mark(uid, channel, read)) pushRead(core, uid, channel, read);
   const dm = dmPeers(channel) !== null;
@@ -140,6 +145,18 @@ async function patchChat(c: ReqCtx): Promise<Response> {
   const meta = core.chats.patchChat(channel, { ...rest, ...rev } as ChatPatch);
   syncChat(core, channel, { ownerOnly: Object.keys(rest).every((k) => PERSONAL.includes(k)) });
   return json({ chat: ownerView(core, meta) });
+}
+
+/** POST /chats (#201): 新建群, 服务端分配数字 id, 群名只是 title; 只有主人能建。 */
+async function createChat(c: ReqCtx): Promise<Response> {
+  if (!c.who.owner) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
+  const body = await readJson(c.req);
+  const title = isObj(body) && typeof body.title === "string" ? body.title.trim() : "";
+  if (!title) return fail(400, ERR_TITLE_EMPTY);
+  if (title.length > MAX_TITLE_LENGTH) return fail(400, "title 过长");
+  const meta = createGroup(c.core.chats, title);
+  syncChat(c.core, meta.channel);
+  return json({ chat: ownerView(c.core, meta) });
 }
 
 /** POST /dms (#133): 和一个已有的真人账号单聊; 已有就直接返回。 */
@@ -165,4 +182,4 @@ async function createDm(c: ReqCtx): Promise<Response> {
   return json({ chat: chat ?? meta } satisfies DmCreated);
 }
 
-export const CHAT_META_ROUTES: Route[] = [route(GET, PATH_CHATS, ROOM, listChats), route(PATCH, PATH_CHAT, ROOM, patchChat), route(POST, PATH_DMS, ROOM, createDm)];
+export const CHAT_META_ROUTES: Route[] = [route(GET, PATH_CHATS, ROOM, listChats), route(POST, PATH_CHATS, ROOM, createChat), route(PATCH, PATH_CHAT, ROOM, patchChat), route(POST, PATH_DMS, ROOM, createDm)];

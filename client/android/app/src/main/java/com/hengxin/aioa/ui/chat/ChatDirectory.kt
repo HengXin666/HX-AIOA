@@ -178,11 +178,20 @@ class ChatDirectory(private val context: Context, private val scope: CoroutineSc
         }
     }
 
-    /** 新建群: 群就是一个名字, 有资料行就会出现在列表里。 */
-    fun createGroup(name: String): Boolean {
+    /** 新建群 (#201): 服务端分配数字群号, 名字只是群名; 与现有群重名或为空返回 false, 建好后 opened(群号)。 */
+    fun createGroup(name: String, opened: (String) -> Unit): Boolean {
         val n = name.trim()
-        if (n.isEmpty() || n.length > MAX_NAME || metas.containsKey(n)) return false
-        patch(n, JSONObject().put("title", n)) { it.copy(title = n) }
+        if (n.isEmpty() || n.length > MAX_NAME || metas.values.any { it.deleted == 0L && it.title == n }) return false
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { Api.call(context, POST, listOf(CHATS), JSONObject().put("title", n)) }
+            val ch = r.body?.optJSONObject("chat")?.optString("channel")?.ifEmpty { null }
+            if (ch == null) {
+                error = "群没有建好: ${r.error}"
+                return@launch
+            }
+            refreshChats().join()
+            opened(ch)
+        }
         return true
     }
 

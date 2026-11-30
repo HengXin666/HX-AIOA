@@ -113,6 +113,13 @@ export class ChatStore {
     this.write(meta);
   }
 
+  /** 删掉整行 (群 id 迁移用, #201); 删群走 replaceChat 写墓碑。 */
+  dropChat(channel: string): void {
+    this.sql.exec("DELETE FROM chat_meta WHERE channel = ?", channel);
+    this.revCache = (this.revCache ?? 0) + 1;
+    this.keys = null;
+  }
+
   /**
    * 收藏按引用: 每次读时按 id 取原消息的当前版本 (更新过的显示新内容, HTML / 附件原样);
    * 原消息被撤回, 删除或清空时 gone=true, 用收藏时留的小摘要兜底。旧数据存的是整条快照, 照样能当兜底。

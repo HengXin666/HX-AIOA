@@ -1,4 +1,4 @@
-import { API_MESSAGES_PATH, API_SEND_PATH, API_V1, PATH_AGENT_GUI, PATH_CLOUD_AGENT_HOOK, PATH_HOOKS, QUERY_LIMIT, QUERY_SINCE, isBody, type SendRequest } from "@hx-aioa/protocol";
+import { API_MESSAGES_PATH, API_SEND_PATH, API_V1, PATH_AGENT_GUI, PATH_CLOUD_AGENT_HOOK, PATH_CHAT, PATH_HOOKS, QUERY_LIMIT, QUERY_SINCE, isBody, type SendRequest } from "@hx-aioa/protocol";
 import { AGENT_ROUTES } from "./api-agent";
 import { CF_ROUTES } from "./api-cf";
 import { CF_BUDGET_ROUTES } from "./cf-budget";
@@ -28,6 +28,7 @@ import { MAIL_ROUTES } from "./mail/api";
 import { MAIL_RULE_ROUTES } from "./mail/rules";
 import { TRANSLATE_ROUTES } from "./translate/api";
 import { CONFIG_ROUTES } from "./api-config";
+import { chatParams } from "./chat-ids";
 import { INTEGRATION_ROUTES } from "./api-integrations";
 import { PROBE_ROUTES } from "./api-probes";
 import { AGENT_GUI_ROUTES } from "./api-agent-gui";
@@ -50,6 +51,7 @@ import {
   GET,
   HISTORY_DEFAULT_LIMIT,
   HISTORY_MAX_LIMIT,
+  PATCH,
   POST,
   SRC_API_DEFAULT,
 } from "./constants";
@@ -123,7 +125,8 @@ export async function handleHttp(core: Core, req: Request, pre?: Principal): Pro
       if (!m) continue;
       core.meter?.relabel(`${r.method} ${r.path}`);
       if (!allowed(who, r.need)) return await early(req, fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN));
-      return await stampGuide(core, req, url, who, await r.handler({ req, url, params: m.slice(1), who, core }));
+      const params = chatParams(core.chats, r.path, m.slice(1), who.owner && r.method === PATCH && r.path === PATH_CHAT);
+      return await stampGuide(core, req, url, who, await r.handler({ req, url, params, who, core }));
     }
     return fail(404, ERR_NOT_FOUND, CODE_NOT_FOUND);
   } catch (e) {

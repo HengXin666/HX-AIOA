@@ -13,13 +13,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,8 +76,13 @@ fun AgentWizard(model: ChatModel, group: String, close: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var done by remember { mutableStateOf<Onboard?>(null) }
-    ModalBottomSheet(onDismissRequest = { if (!busy) close() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // 居中弹窗, 点外面和返回键都不关 (#201): 第三步的密钥只显示这一次, 误触就丢了
+    Dialog(onDismissRequest = {}, properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false, usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier.padding(16.dp).fillMaxWidth().heightIn(max = 680.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface)
+                .verticalScroll(rememberScrollState()).padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Text("接入${Constants.CLOUD_AGENT} · 第 $step / $STEPS 步", fontSize = 13.sp, color = MaterialTheme.colorScheme.outline)
             when (step) {
                 1 -> {
@@ -99,6 +108,7 @@ fun AgentWizard(model: ChatModel, group: String, close: () -> Unit) {
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
             Row(Modifier.fillMaxWidth()) {
                 if (step == 2) TextButton({ step = 1 }) { Text("上一步") }
+                if (step < STEPS) TextButton({ close() }, enabled = !busy) { Text("取消") }
                 Spacer(Modifier.weight(1f))
                 when (step) {
                     1 -> Button({ step = 2 }, enabled = name.isNotBlank()) { Text("下一步") }
@@ -107,7 +117,7 @@ fun AgentWizard(model: ChatModel, group: String, close: () -> Unit) {
                         error = null
                         scope.launch {
                             dir.addAgent(group, name.trim(), reads.toList(), task = task.takeIf { it.isNotBlank() }, mode = mode)
-                                .onSuccess { done = it; step = 3 }
+                                .onSuccess { OneTimePrompts.put(it); done = it; step = 3 }
                                 .onFailure { error = it.message }
                             busy = false
                         }

@@ -70,6 +70,8 @@ export class Pipeline {
   // Hub 建好后挂上; 测试里不挂就没有 Web Push
   webpush?: WebPush;
   ext?: PipelineExt;
+  // 群名与旧 id 换成群 id, 不认得的名字自动建群 (#201); Hub 挂上, 测试里不挂就按原样
+  channelOf?: (name: string) => string;
 
   private fallbackOn(): boolean {
     return hasFallback(this.env) || Boolean(this.webpush?.ready()) || Boolean(this.ext?.hasTransport());
@@ -108,6 +110,9 @@ export class Pipeline {
     const previous = draft.id ? this.store.get(draft.id) : dk ? this.store.byDedupe(dk) : null;
     // 系统发送者与 Agent 来源自动登记, 主人改过名的按别名发 (#128 #121)
     const named: Envelope = { ...draft, id: draft.id || previous?.id || randomId("e_") };
+    const grp = groupOf(named);
+    const to = grp && this.channelOf?.(grp);
+    if (to && to !== grp) named.channel = to;
     const seen: Envelope = this.senders?.see(named, now, sourceInfo?.type === "agent") ?? named;
     // message.beforeSend: 插件可改写清单声明的字段, 返回 null 表示丢弃 (不入库, 不推送)
     const ev = this.ext ? this.ext.before(seen) : seen;

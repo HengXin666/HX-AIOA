@@ -249,7 +249,9 @@ function removeAgent(c: ReqCtx): Response {
 // 按 Agent 的接法生成 (#168): 仅推送按群的展示方式给推送格式
 function setupPrompt(c: ReqCtx, channel: string, agent: ChatAgent, key?: string, task?: string): string {
   const meta = c.core.chats.chat(channel);
-  const o = { title: meta?.title || channel, channel, setup: agent.setup ?? 1, auto: agent.autoMajor, mode: agent.mode, view: meta?.view, task };
+  // 触发语里的群只给人看 (命令行按密钥认群): channel 是建群时的名字, 改名后再写进括号就成了旧名 (#201), 只写当前群名
+  const title = meta?.title || channel;
+  const o = { title, channel: title, setup: agent.setup ?? 1, auto: agent.autoMajor, mode: agent.mode, view: meta?.view, task };
   return setupFor(baseOf(c.url), { ...o, ...(key ? { key } : {}) });
 }
 

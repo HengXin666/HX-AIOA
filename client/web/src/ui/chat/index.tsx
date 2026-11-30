@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { setPane, useChats, usePane } from "../../app/hooks";
 import { nav } from "../../app/router";
 import { chats } from "../../core/chats";
@@ -8,6 +8,7 @@ import { ChatList } from "../ChatList";
 import { Conversation } from "../Conversation";
 import { EmptyState, TwoPane } from "../kit/Panes";
 import type { AreaProps } from "../Shell";
+import type { AgentTab } from "./AgentPage";
 
 const FeedView = lazy(() => import("./feed/FeedView"));
 const GroupTodo = lazy(() => import("../todo/GroupTodo"));
@@ -25,11 +26,24 @@ export default function ChatArea({ loc, layout }: AreaProps) {
   const togglePane = () => (layout === "wide" ? setPane(!pane) : setDrawer(!drawer));
   useEffect(() => setDrawer(false), [channel, layout]);
   // Agent 设置页 (#185): 头像菜单, 资料卡, 群资料里的 Agent 都打开这一页
-  const [agent, setAgent] = useState<{ channel: string; keyId: string } | null>(null);
-  useEffect(() => agentBus.on(setAgent), []);
+  const [agent, setAgent] = useState<{ channel: string; sourceId: string; tab?: AgentTab } | null>(null);
+  useEffect(
+    () =>
+      agentBus.on((o) => {
+        const sourceId = o.sourceId ?? chats.meta(o.channel)?.agents?.find((a) => a.keyId === o.keyId)?.sourceId;
+        if (sourceId) setAgent({ channel: o.channel, sourceId, ...(o.tab ? { tab: o.tab } : {}) });
+      }),
+    [],
+  );
+  const closeAgent = useCallback(() => setAgent(null), []);
   useChatKeys(channel, () => (layout === "wide" ? setPane(false) : setDrawer(false)));
 
-  useChats();
+  const snap = useChats();
+  // 旧链接 (#201): 群换成数字 id 后, 按旧名打开的会话转到新 id
+  const moved = channel && !chats.meta(channel) ? snap.chats.find((c) => c.aliases?.includes(channel))?.channel : undefined;
+  useEffect(() => {
+    if (moved) nav("chat", moved, ...loc.path.slice(1));
+  }, [moved, loc.path]);
   const view = channel ? chats.meta(channel)?.view : undefined;
   if (channel && view === "mail") {
     // 邮件群自带列表与详情; 中屏只放得下两栏, 按手机方式排
@@ -61,7 +75,7 @@ export default function ChatArea({ loc, layout }: AreaProps) {
     <>
       <TwoPane layout={layout} showDetail={Boolean(channel)} list={<ChatList active={channel} />} detail={detail} aside={aside} />
       <Suspense fallback={null}>
-        {agent && <AgentPage key={agent.keyId} channel={agent.channel} keyId={agent.keyId} onClose={() => setAgent(null)} />}
+        {agent && <AgentPage key={agent.sourceId} channel={agent.channel} sourceId={agent.sourceId} tab={agent.tab} onClose={closeAgent} />}
         {channel && layout !== "wide" && drawer && <InspectorSheet channel={channel} open={drawer} side={layout === "mid" ? "right" : "bottom"} onClose={() => setDrawer(false)} />}
       </Suspense>
     </>

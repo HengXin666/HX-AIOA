@@ -43,9 +43,11 @@ fun agentTone(i: Int): Color {
 
 /** 状态标签: 运行中 / 监听中 / 待报到 / 未接入 / 插件。 */
 @Composable
-fun AgentStateTag(a: ChatAgent, state: AgentState) {
+fun AgentStateTag(a: ChatAgent, state: AgentState, broken: Boolean = false) {
     val c = Aioa.colors
     when {
+        // 跑不起来的中间态 (#201) 盖过其它: 旧密钥的活跃时间不代表它现在还能干活
+        broken -> SoftTag("需处理", c.danger)
         state == AgentState.WAITING -> SoftTag("未报到", c.textSecondary)
         state == AgentState.PENDING -> SoftTag("待报到", c.warning)
         state == AgentState.LISTENING -> SoftTag("监听中", c.success)
@@ -62,14 +64,16 @@ fun AgentsSection(model: ChatModel, group: String, agents: List<ChatAgent>, open
     var wizard by remember { mutableStateOf(false) }
     HomeSection(Constants.CLOUD_AGENT, agents.size, action = "接入", onAction = { wizard = true }) {
         if (agents.isEmpty()) GiNote("群 Agent 是你自己的 AI (本地的或云端定时跑的都行): 接入后它在这个群里收你的话, 干活, 引用回复结果。点 \"接入\", 写一句任务, 把生成的接入语发给它就好。")
-        agents.forEachIndexed { i, a -> AgentLine(group, a, stateOf(a, a.keyId in listening), i, now) { openAgent(a.keyId) } }
+        agents.forEachIndexed { i, a -> AgentLine(group, a, a.keyId in listening, i, now) { openAgent(a.keyId) } }
     }
     if (wizard) AgentWizard(model, group) { wizard = false }
 }
 
 @Composable
-private fun AgentLine(group: String, a: ChatAgent, state: AgentState, i: Int, now: Long, onClick: () -> Unit) {
+private fun AgentLine(group: String, a: ChatAgent, listening: Boolean, i: Int, now: Long, onClick: () -> Unit) {
     val c = Aioa.colors
+    val state = stateOf(a, listening)
+    val bad = agentAccess(a, now, listening, group).issues.firstOrNull { it.level == AccessLevel.ERROR }
     Column(Modifier.fillMaxWidth().pressable(onClick)) {
         if (i > 0) Box(Modifier.padding(start = 54.dp).fillMaxWidth().height(1.dp).background(c.border.copy(alpha = LINE_ALPHA)))
         Row(
@@ -79,13 +83,13 @@ private fun AgentLine(group: String, a: ChatAgent, state: AgentState, i: Int, no
         ) {
             AgentGlyph(agentTone(i), GLYPH, a.sourceId)
             Text(com.hengxin.aioa.ui.chat.MentionOps.agentName(a), c.text, 15, Modifier.padding(start = 4.dp), weight = FontWeight.Medium)
-            Text(stateLine(a, state, now), c.textSecondary, 12, Modifier.weight(1f))
+            Text(bad?.title ?: stateLine(a, state, now), if (bad != null) c.danger else c.textSecondary, 12, Modifier.weight(1f))
             if (a.reads.isNotEmpty()) {
                 Icon("eye", c.textSecondary, 12.dp)
                 Text("${a.reads.size}", c.textSecondary, 11)
             }
             SkillMarks(group, a, now)
-            AgentStateTag(a, state)
+            AgentStateTag(a, state, bad != null)
         }
     }
 }

@@ -4,6 +4,7 @@ import {
   PATH_CHAT_PRESENCE,
   QUERY_CURSOR,
   QUERY_LIMIT,
+  isGroupId,
   type ChatMeta,
   type ChatPresence,
   type RoomMember,
@@ -79,7 +80,7 @@ function Inspector({ channel }: { channel: string }) {
         <div className="min-w-0 max-w-full">
           <p className="truncate text-base font-semibold text-foreground">{titleOf(meta)}</p>
           <p className="truncate text-xs text-muted-foreground">
-            {meta.kind === "dm" ? "单聊" : channel}
+            {meta.kind === "dm" ? "单聊" : isGroupId(channel) ? `群号 ${channel}` : channel}
             {meta.muted ? " · 免打扰" : ""}
           </p>
         </div>

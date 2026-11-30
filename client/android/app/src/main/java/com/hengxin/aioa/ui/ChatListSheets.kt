@@ -44,7 +44,7 @@ internal fun ListDialogs(g: ChatGroups, dialog: ListDialog?, set: (ListDialog?) 
             if (ok && d.group != null) g.tags.assign(d.group, g.tags.of(d.group).toSet() + name.trim())
             ok
         }
-        ListDialog.NewGroup -> NameDialog("新建群", "例如 新闻", close) { name -> g.directory.createGroup(name).also { if (it) g.openGroup(name.trim()) } }
+        ListDialog.NewGroup -> NameDialog("新建群", "例如 新闻", close) { name -> g.directory.createGroup(name) { g.openGroup(it) } }
         ListDialog.NewFolder -> NameDialog("新建域", "例如 开发", close) { g.addFolder(it) }
         ListDialog.Join -> JoinDialog(g.pendingInvite.orEmpty(), { close(); g.pendingInvite = null }) { channel ->
             close()

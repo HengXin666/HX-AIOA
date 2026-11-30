@@ -1,10 +1,10 @@
-import type { ChatAgent } from "@hx-aioa/protocol";
+import { agentAccess, type ChatAgent } from "@hx-aioa/protocol";
 import { shortTime } from "../ChatList";
 
 // 群 Agent 的状态 (对照安卓 agents/AgentStatus.kt): 以它实际在不在干活为准。
 // joined 是最近一次报到, active 是最近一次用 key 拉消息 / 发消息 (#129); pending 只说明专属指令变了、它还没重新报到,
 // 云 Agent 下次拉指令时会自己换上, 所以只作附注, 不再盖过 "活跃" 显示成 "待报到"。
-export type AgentStatus = { key: "listening" | "active" | "idle" | "new"; label: string; dot: "success" | "info" | "muted" | "warning"; line: string; note?: string };
+export type AgentStatus = { key: "listening" | "active" | "idle" | "new" | "broken"; label: string; dot: "success" | "info" | "muted" | "warning" | "destructive"; line: string; note?: string };
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -22,6 +22,9 @@ export function ago(ts: number, now = Date.now()): string {
 }
 
 export function agentStatus(a: ChatAgent, listening: boolean, now = Date.now()): AgentStatus {
+  // 跑不起来的中间态 (#201) 盖过活跃: 旧密钥的活跃时间不代表它现在还能干活
+  const bad = agentAccess(a, now, listening).issues.find((i) => i.level === "error");
+  if (bad) return { key: "broken", label: "需处理", dot: "destructive", line: bad.title, note: bad.detail };
   const seen = Math.max(a.active ?? 0, a.joined ?? 0);
   const note = a.pending && seen ? "指令有更新, 它下次拉取时自动换上" : undefined;
   const where = a.client ? ` · ${a.client}` : "";

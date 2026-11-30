@@ -55,6 +55,7 @@ import { coversOf, markDone } from "./api-agent-next";
 import { feedGuard } from "./feed-guard";
 import { refOf } from "./chat";
 import { groupOf } from "./store";
+import { resolveChannel } from "./chat-ids";
 
 const REPORT_LIST_LIMIT = 20;
 
@@ -72,10 +73,14 @@ export function originOf(core: Core, who: Principal, fallbackName = SRC_API_DEFA
 
 // 写入事件的公共入口: 频道白名单, key 绑定的默认 subject, 然后进入处理管线
 export async function writeEvent(core: Core, who: Principal, input: EventInput, origin = originOf(core, who)): Promise<IngestResult> {
+  // 群名与旧 id 换成群 id (#201); 白名单按群 id 或请求里写的名字都认, 新名字进管线时再建群
+  const named = input.channel;
+  if (named) input.channel = resolveChannel(core.chats, named) ?? named;
   if (!who.owner) {
     const channel = input.channel ?? origin.sourceInfo?.channel;
     const list = who.key.channels;
-    if (list.length && !(channel && list.some((p) => globMatch(p, channel)))) throw new ApiFail(403, CODE_FORBIDDEN, "频道不在该 key 的白名单内");
+    const ok = (ch?: string) => !!ch && list.some((p) => globMatch(p, ch));
+    if (list.length && !ok(channel) && !ok(named)) throw new ApiFail(403, CODE_FORBIDDEN, "频道不在该 key 的白名单内");
     if (!input.subject && who.key.subject) input.subject = who.key.subject;
   }
   const target = input.channel ?? origin.sourceInfo?.channel;

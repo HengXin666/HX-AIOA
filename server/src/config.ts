@@ -119,4 +119,19 @@ export class Config {
     await this.storage.put(KV_SETTINGS, next);
     return next;
   }
+
+  /** 群 id 迁移 (#201): 规则的 when.channels 与设置里存群列表的键 (域, 标签) 换成新 id; to 返回 undefined 的不动。 */
+  async mapChannels(to: (ch: string) => string | undefined, keys: string[]): Promise<void> {
+    const swap = (v: unknown): unknown => (typeof v === "string" ? (to(v) ?? v) : Array.isArray(v) ? v.map(swap) : v);
+    // 群列表是字符串数组 (域的 groups, 标签的值); 域名, 标签名这些单个字符串不动
+    const list = (x: unknown): x is string[] => Array.isArray(x) && x.every((s) => typeof s === "string");
+    const deep = (v: unknown): unknown => (Array.isArray(v) ? v.map(deep) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, list(x) ? swap(x) : deep(x)])) : v);
+    const rules = (await this.rules()).map((r) => (r.when.channels ? { ...r, when: { ...r.when, channels: r.when.channels.map((c) => to(c) ?? c) } } : r));
+    await this.saveRules(rules);
+    const s = await this.settings();
+    const next: Settings = { ...s };
+    for (const k of keys) if (next[k] !== undefined) next[k] = deep(next[k]);
+    this.settingsCache = next;
+    await this.storage.put(KV_SETTINGS, next);
+  }
 }

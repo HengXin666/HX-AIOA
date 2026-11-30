@@ -29,7 +29,7 @@ export function ListDialogs({ d, close }: { d: ListDialog | null; close: () => v
         <NameDialog
           title="新建群"
           hint="例如 新闻"
-          desc="建好后在群资料里接入 Agent; 推送时带上同名 channel 也会进这个群。"
+          desc="建好后在群资料里接入 Agent; 群号由服务端分配, 改名不影响; 推送时 channel 写群号或群名都会进这个群。"
           close={close}
           ok={async (n) => {
             const ch = await createGroup(n);

@@ -55,9 +55,10 @@
           {"id": "ch-members", "t": "page", "label": "成员与群 Agent", "sub": "两个标签 · 搜索 · 分页 (#130)", "rt": "near", "kids": [
             {"id": "ch-invite", "t": "dialog", "label": "邀请链接", "sub": "分享 · 复制", "rt": "static"}
           ]},
-          {"id": "ch-agentset", "t": "page", "label": "群 Agent 设置", "sub": "名字 · 可读的群 · 大更新自动执行; 其余只读 (#117)", "rt": "near", "kids": [
+          {"id": "ch-agentset", "t": "page", "label": "群 Agent 设置", "sub": "接入步骤与中间态在最上面 · 名字 · 可读的群 (实时保存) · 大更新自动执行 (#117 #201)", "rt": "near", "kids": [
+            {"id": "ag-send", "t": "dialog", "label": "新接入语", "sub": "居中, 只能点按钮关 · 含密钥, 报到后自动清掉 (#201)", "rt": "live"},
             {"id": "ag-guide", "t": "sheet", "label": "查看指令", "sub": "复制提示词", "rt": "static"},
-            {"id": "ag-edit", "t": "dialog", "label": "编辑 / 移出", "rt": "static"}
+            {"id": "ag-edit", "t": "dialog", "label": "编辑 / 移出", "sub": "改了就存", "rt": "static"}
           ]},
           {"id": "ch-search", "t": "page", "label": "查找记录 / 群文件", "sub": "本地库筛, 点一条回群定位", "rt": "static"},
           {"id": "ch-picks", "t": "page", "label": "精选", "sub": "日报 / 周报群", "rt": "static"},
@@ -95,7 +96,7 @@
         {"id": "ag-confirm", "t": "dialog", "label": "确认执行?", "rt": "live"}
       ]},
       {"id": "ag-list", "t": "block", "label": "agent harness 列表", "sub": "电脑上的交互式 CLI (Codex, Claude Code) · 在线", "rt": "live", "kids": [
-        {"id": "ag-wizard", "t": "sheet", "label": "接入向导", "sub": "选群 · 权限 · 复制接入语", "rt": "static"}
+        {"id": "ag-wizard", "t": "dialog", "label": "接入向导", "sub": "选群 · 权限 · 复制接入语", "rt": "static"}
       ]}
     ]},
     {"id": "resources", "label": "资源", "icon": "server", "rt": "live", "kids": [

@@ -6,7 +6,11 @@ import type { FeedTag } from "./feed-tags";
 import type { ChatView } from "./mail";
 import type { RoomRole } from "./room";
 
-// 群资料: 群就是 channel; 字段都可选, 没设置的群不存行
+// 群资料: 群的 channel 是服务端分配的数字 id (#201), 永久不变, 群名只是 title; 内置会话 (系统, 邮件, 备忘, 插件, 单聊) 用固定 id
+export const GROUP_ID_RE = /^[1-9]\d{0,14}$/;
+export const isGroupId = (channel: string): boolean => GROUP_ID_RE.test(channel);
+// 新建群 (POST /api/v1/chats): 只给群名, 服务端分配 id
+export type ChatCreate = { title: string };
 export type DigestKind = "daily" | "weekly";
 export type ChatMeta = {
   channel: string;
@@ -37,6 +41,8 @@ export type ChatMeta = {
   // 单聊 (#133): kind 为 dm, peer 为对方账号 id (按看的人算)
   kind?: "dm";
   peer?: string;
+  // 曾用作 channel 的群名 (#201 迁移前的旧 id 与按名字推送自动建群时的名字): 按这些名字推送, 调接口都还会进这个群
+  aliases?: string[];
   // 群资料改动时间; 已读与 Agent 活跃不改它
   updated: number;
 };

@@ -1,4 +1,4 @@
-import { PATH_CHAT, PATH_ROOM_JOIN, PATH_SETTINGS } from "@hx-aioa/protocol";
+import { PATH_CHAT, PATH_CHATS, PATH_ROOM_JOIN, PATH_SETTINGS, type ChatCreate, type ChatMeta } from "@hx-aioa/protocol";
 import { useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { api, fill } from "./auth";
@@ -128,12 +128,13 @@ export function toggleTag(channel: string, tag: string, on?: boolean): void {
   void save({ ...org, tags: { ...org.tags, [tag]: want ? [...cur, channel] : cur.filter((c) => c !== channel) } }, SETTING_CHAT_TAGS);
 }
 
-/** 新建群: 用名字当 channel 建群资料 (与安卓一致); 重名或为空返回 null。 */
+/** 新建群 (#201, 与安卓一致): 服务端分配数字 id, 名字只是群名; 与现有群重名或为空返回 null。 */
 export async function createGroup(name: string): Promise<string | null> {
   const n = name.trim().slice(0, MAX_NAME);
-  if (!n || chats.meta(n)) return null;
-  await chats.patch(n, { title: n });
-  return n;
+  if (!n || chats.ordered().some((c) => c.title === n)) return null;
+  const r = await api<{ chat?: ChatMeta }>(PATH_CHATS, { method: "POST", body: JSON.stringify({ title: n } satisfies ChatCreate) });
+  await chats.loadChats().catch(() => undefined);
+  return r?.chat?.channel ?? null;
 }
 
 /** 粘贴邀请链接或邀请码进群, 返回群 channel。 */
