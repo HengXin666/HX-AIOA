@@ -456,7 +456,9 @@ export class CloudAgentService {
       kind: str(p.kind) || "project",
       title: str(p.title),
       ...(p.favorite === true ? { favorite: true } : {}),
-      ...pick(p, "activityAt"),
+      // 云端新版给毫秒 activityMs; 旧版只有字符串 activityAt
+      ...(typeof p.activityMs === "number" && p.activityMs > 0 ? { activityAt: p.activityMs } : Number.isFinite(Date.parse(str(p.activityAt))) ? { activityAt: Date.parse(str(p.activityAt)) } : {}),
+      ...(str(p.status) ? { status: str(p.status).toLowerCase() } : {}),
     }));
   }
 

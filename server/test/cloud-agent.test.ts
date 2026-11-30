@@ -88,6 +88,10 @@ function fakeCloud() {
     if (k === "GET /accounts/a1/quota") return Response.json({ ok: true, accountId: "a1", quota: { dailyUsed: 30, dailyLimit: 100 } });
     if (k === "GET /accounts/a1/proxy") return Response.json({ ok: true, proxy: { mode: "socks5", host: "10.0.0.1", port: 1080 } });
     if (k === "POST /accounts/a1/proxy/rotate") return Response.json({ ok: true, proxy: { mode: "http", host: "10.0.0.2", port: 8080 }, probed: 4, removed: 1 });
+    if (k === "GET /accounts/a1/projects")
+      return Response.json({ ok: true, projects: [{ id: "p2", kind: "project", title: "B", status: "Working", activityMs: 2000 }, { id: "p1", kind: "main", title: null, activityAt: "2026-11-28T00:00:00Z" }] });
+    if (k === "DELETE /accounts/a1/projects/p2") return Response.json({ ok: true, deleted: true });
+    if (k === "POST /accounts/a1/watch") return Response.json({ ok: true, watching: true, projectId: body?.projectId ?? "p2" });
     if (k === "POST /accounts/a1/projects") return Response.json({ ok: true, project: { id: "p7", title: body?.title ?? null, kind: "project" } });
     if (k === "GET /quota") return Response.json({ ok: true, quotas: [{ accountId: "a1", quota: { dailyUsed: 10, dailyLimit: 100 } }, { error: { message: "暂无额度" } }] });
     if (k === "GET /accounts/a1/projects/p1/messages" || k === "GET /bots/bot1/messages") return Response.json({ ok: true, messages });
@@ -497,4 +501,16 @@ test("进行中: 每条发送都登记, 回调落定后标完成, 太久没回�
   assert.deepEqual([s.runs(id, now)[0]?.status, s.runs(id, now)[0]?.error], ["error", "额度用完"]);
   await s.sendToProject(id, "a1", "p1", "再来");
   assert.equal(s.runs(id, Date.now() + 31 * 60_000)[0]?.status, "timeout");
+});
+
+test("项目对话: 带实时状态与毫秒时间, 删除与盯实时动态转到云端", async () => {
+  const { cloud, s, id } = await setup();
+  const { deleteProject, watchAccount } = await import("../src/cloud-agent/account-ops");
+  const list = await s.projects(id, "a1");
+  assert.deepEqual(list[0], { id: "p2", kind: "project", title: "B", activityAt: 2000, status: "working" });
+  assert.equal(list[1]?.activityAt, Date.parse("2026-11-28T00:00:00Z"));
+  assert.deepEqual(await deleteProject(s, id, "a1", "p2"), { deleted: true });
+  assert.ok(cloud.calls.some((c) => c.method === "DELETE" && c.path === "/accounts/a1/projects/p2"));
+  assert.deepEqual(await watchAccount(s, id, "a1"), { watching: true, projectId: "p2" });
+  assert.deepEqual(await watchAccount(s, id, "a1", "p1"), { watching: true, projectId: "p1" });
 });

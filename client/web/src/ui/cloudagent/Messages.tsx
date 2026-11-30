@@ -15,8 +15,7 @@ function Block({ b, id, streaming }: { b: CloudMessageBlock; id: string; streami
       return <ToolCall call={{ id, name: b.name, status: TOOL_STATUS[b.status], ...(b.summary ? { output: b.summary } : {}) }} />;
     case "status":
       // 正在工作中的实时动态 (思考 / 搜索 / 写作), 跟着云端变
-      if (b.state === "working")
-        return <WorkingIndicator label={b.text} />;
+      if (b.state === "working") return <WorkingIndicator label={b.text} />;
       return <StatusPill tone="muted">{b.text ? `${b.state} · ${b.text}` : b.state}</StatusPill>;
     case "error":
       return (
@@ -33,8 +32,10 @@ function Bubble({ m, streaming }: { m: CloudMessage; streaming?: boolean }) {
   return (
     <div className={`flex flex-col gap-1 ${mine ? "items-end" : "items-start"}`}>
       <div
-        className={`flex max-w-[min(48rem,92%)] min-w-0 flex-col gap-2 rounded-xl px-3 py-2 text-sm ${
-          mine ? "bg-primary text-primary-foreground" : "bg-card text-card-foreground"
+        className={`flex max-w-[min(48rem,92%)] min-w-0 flex-col gap-2 rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${
+          mine
+            ? "rounded-br-md bg-sky-500/15 text-foreground ring-1 ring-sky-500/25 dark:bg-sky-400/[0.14] dark:ring-sky-400/20"
+            : "rounded-bl-md bg-muted/70 text-foreground ring-1 ring-border dark:bg-white/[0.06] dark:ring-white/10"
         }`}
       >
         {mine ? <span className="whitespace-pre-wrap break-words">{m.text}</span> : blocks.map((b, i) => <Block key={i} b={b} id={`${m.id}.${i}`} streaming={streaming} />)}
@@ -44,6 +45,7 @@ function Bubble({ m, streaming }: { m: CloudMessage; streaming?: boolean }) {
   );
 }
 
+// 气泡配色 (#187): 深色下 Agent 用浅一档的半透明底 + 细描边, 自己的用淡蓝, 都不刺眼也不和背景糊在一起
 // 消息列表: 用户气泡只显示原文, Agent 按块渲染 (markdown, 工具卡, 状态, 错误); streaming 是直连事件流正在逐字的那条; 新消息到了滚到底
 export function Messages({ list, waiting, streaming }: { list: CloudMessage[]; waiting: boolean; streaming?: string }) {
   const end = useRef<HTMLDivElement>(null);

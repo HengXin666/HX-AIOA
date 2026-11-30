@@ -36,6 +36,16 @@ export async function rotateProxy(svc: CloudAgentService, id: string, accountId:
   return { proxy: normalizeProxy(body.proxy), probed: num(body.probed), removed: num(body.removed) };
 }
 
+export async function deleteProject(svc: CloudAgentService, id: string, accountId: string, projectId: string): Promise<{ deleted: true }> {
+  await svc.call(id, "DELETE", `${accountPath(accountId)}/projects/${enc(projectId)}`);
+  return { deleted: true };
+}
+
+export async function watchAccount(svc: CloudAgentService, id: string, accountId: string, projectId?: string): Promise<{ watching: boolean; projectId?: string }> {
+  const body = await svc.call(id, "POST", `${accountPath(accountId)}/watch`, projectId ? { projectId } : {});
+  return { watching: body.watching === true, ...(str(body.projectId) ? { projectId: str(body.projectId) } : {}) };
+}
+
 export async function createProject(svc: CloudAgentService, id: string, accountId: string, title?: string): Promise<CloudAgentProject> {
   const body = await svc.call(id, "POST", `${accountPath(accountId)}/projects`, title ? { title } : {});
   const p = typeof body.project === "object" && body.project !== null ? (body.project as Record<string, unknown>) : {};

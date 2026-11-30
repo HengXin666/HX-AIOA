@@ -83,7 +83,8 @@ export type CloudAgent = {
   avatarColor?: string;
 };
 
-export type CloudAgentProject = { id: string; kind: string; title: string; favorite?: boolean; activityAt?: number };
+// status 是云端给的实时状态 (working 工作中 / unread 有未读 ...), 没有就是空闲
+export type CloudAgentProject = { id: string; kind: string; title: string; favorite?: boolean; activityAt?: number; status?: string };
 
 export type CloudAgentWorkspace = {
   groups: CloudAgentGroup[];
