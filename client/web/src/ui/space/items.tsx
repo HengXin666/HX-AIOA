@@ -8,14 +8,17 @@ import { Gauge, Sparkline } from "@hx/ui/data";
 import { Button } from "@hx/ui/ui/button";
 import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { ExternalLink } from "lucide-react";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { toast } from "sonner";
 import { link } from "../../app/router";
+import { TXT_LOADING } from "../../core/constants";
 import { pressButton } from "../../core/spaces";
 import { TodoCompact } from "../todo/TodoCompact";
 import { TODO_BOARD } from "./TodoSpace";
 import { ChatItem, TaskItems } from "./tasks";
 import { TONE } from "../overview/parts";
+
+const PriceWatch = lazy(() => import("../mmb/PriceWatch").then((m) => ({ default: m.PriceWatch })));
 
 // 工作台组件 (#167): 与安卓 SpaceItems.kt 同一张表; 交互类 (任务卡, 确认, 对话) 见 tasks.tsx, 直接在空间里操作
 export const ANY = "*";
@@ -123,6 +126,12 @@ function Body({
       return <TaskItems item={item} waitingOnly />;
     case "chat":
       return <ChatItem item={item} />;
+    case "price_watch":
+      return (
+        <Suspense fallback={<Hint>{TXT_LOADING}</Hint>}>
+          <PriceWatch limit={num(item, "limit")} />
+        </Suspense>
+      );
     case "cloud_agent":
       return <Goto to={link("plugins", space.id)} label="打开云 Agent" />;
     default:
