@@ -15,6 +15,8 @@ import { DurableObject } from "cloudflare:workers";
 import {
   ACCESS_PREFIX,
   ANDROID_DEVICE_PREFIX,
+  FS_FRAME_PREFIX,
+  TERM_FRAME_PREFIX,
   PING_TEXT,
   PONG_TEXT,
   PROBE_DEVICE_PREFIX,
@@ -27,7 +29,9 @@ import {
   parseClientFrame,
   parseStreamFrame,
   type ClientFrame,
+  type FsFrame,
   type MailInput,
+  type TermFrame,
   type StreamClientFrame,
   type StreamRole,
   type UserPublic,
@@ -410,6 +414,7 @@ export class Hub extends DurableObject<Env> {
 
   private async handleLegacy(ws: WebSocket, att: Attachment, frame: ClientFrame): Promise<void> {
     const metrics = this.core.metrics;
+    if (frame.t.startsWith(TERM_FRAME_PREFIX) || frame.t.startsWith(FS_FRAME_PREFIX)) return this.core.terms.route(ws, att, frame as TermFrame | FsFrame);
     if (att.member && frame.t !== "send" && frame.t !== "typing") return;
     if (att.role === "chat" && frame.t !== "typing") return;
     if (isAgFrame(frame)) return this.core.agentGui.handle(ws, att, frame);
@@ -431,12 +436,6 @@ export class Hub extends DurableObject<Env> {
       case "host":
         if (isProbe(att) && (att.offer ?? []).includes(frame.subject)) this.core.agentGui.watchHost(ws, () => metrics.host(ws, att, frame));
         return;
-      case "term_open":
-      case "term_ready":
-      case "term":
-      case "term_resize":
-      case "term_close":
-        return this.core.terms.handle(ws, att, frame);
       case "send":
         if (att.role !== "client") return;
         return chatSend(this.core, ws, att, frame, frame.file ? this.principalOf(att) : null);

@@ -17,7 +17,7 @@ HX-AIOA (All In One App) 是一个个人用的随处可用对话入口: 把各�
 | --- | --- | --- |
 | `protocol/` | 客户端与服务端共用的消息协议, 唯一真源 | TypeScript |
 | `server/` | 部署在 Cloudflare 的服务端 | Workers + Durable Objects (SQLite, 休眠 WebSocket) |
-| `client/web/` | Web 端 (只做电脑宽度, 随 Worker 静态资源部署), 架构见 `docs/design/web-arch.md`, 规范见 `client/web/AGENTS.md` | React 19 + HX-UI 2 + Vite (#155) |
+| `client/web/` | Web 端 (只做电脑宽度, 终端页例外, 随 Worker 静态资源部署), 架构见 `docs/design/web-arch.md`, 规范见 `client/web/AGENTS.md` | React 19 + HX-UI 2 + Vite (#155) |
 | `client/android/` | 原生安卓端 | Kotlin + Jetpack Compose + OkHttp |
 | `tools/` | 主机探针 (`probe*.mjs`, 装法 `server/public/install.sh` / `install.ps1`), 端到端自测 (`e2e-*.mjs`), 延迟压测等辅助脚本 | Node.js |
 | `docs/aegis/` | Aegis 工作区记录 (计划, 证据, ADR) | Markdown |
@@ -25,6 +25,8 @@ HX-AIOA (All In One App) 是一个个人用的随处可用对话入口: 把各�
 issue 按端打标签: `安卓` (`client/android`), `Web` (`client/web`), `后端` (`server` `protocol`), 另有 `插件` `Agent`; 跨端的同时打多个。某一端专属的文档放 `docs/client/<端>/` 与 `docs/deploy/<端>/`, 与代码目录对应。
 
 写, 改, 审插件 (清单, 扩展点, 服务端插件 SDK, 上架) 先读 skill `.agents/skills/hx-aioa-plugin/SKILL.md`; 插件链路有变化时同一个 PR 更新它。
+
+主人私有源的服务端插件 (#207) 构建时挂到 `server/src/private/` (`npm run gen:private`, `npm install` 时也跑), 私有源克隆放 `private/`; 这些目录与生成的 `protocol/src/v1/plugin-l2a-private.ts` 都不进仓库, 契约见 `docs/design/private-plugins.md`。
 
 协议改动必须先改 `protocol/`, 再同步 `server/`, `client/web/`, `client/android/` 中的对应实现 (安卓端在 `proto/Frames.kt`)。
 
@@ -53,6 +55,8 @@ issue 按端打标签: `安卓` (`client/android`), `Web` (`client/web`), `后�
 ```bash
 npm install
 npm run typecheck          # protocol + server + web
+npm test                   # 服务端单测
+npm run test:private       # 挂上的私有源服务端插件单测 (#207), 没挂就跳过
 npm run build -w client/web
 npm run e2e:agent          # Agent GUI 探针 e2e (假 ACP Agent, 不需要服务端): 主流程, 排队, 运行时语义 (串行, 停止超时, 重启补中断)
 node tools/e2e-agent-xplat.mjs  # 跨平台 Agent e2e: 回放录制的真 Agent 流量 (经 npm bin / Windows .cmd 包装起); CI agent-xplat.yml 跑三平台, 只在 Agent 相关改动时触发, 录制 / 回放 / 手动触发见 docs/features/agent-gui.md 第 8 节
@@ -72,7 +76,7 @@ node tools/e2e-agent-xplat.mjs  # 跨平台 Agent e2e: 回放录制的真 Agent 
 
 ## 7. 端的范围与规范文件维护 (硬性)
 
-- Web 端只做电脑宽度: 手机宽度访问由 `client/web/src/ui/AppGate.tsx` 直接给安卓下载页, 所以不写手机 / 窄屏布局 (底部弹层, `narrow` 分支), 也不为它截图验收。手机上的需求只在原生安卓 (`client/android/`) 做; 任务没点名安卓就不动安卓。
+- Web 端只做电脑宽度: 手机宽度访问由 `client/web/src/ui/AppGate.tsx` 直接给安卓下载页, 所以不写手机 / 窄屏布局 (底部弹层, `narrow` 分支), 也不为它截图验收。唯一例外是终端页 (`#/res/term`, #206): AppGate 给 "网页终端" 入口, 窄屏单栏 + 文件树抽屉 + 快捷键行, 改它要截窄屏图。手机上的其它需求只在原生安卓 (`client/android/`) 做; 任务没点名安卓就不动安卓。
 - Agent GUI (`client/web/src/agentgui`, `client/web/src/ui/agent/gui`) 目前只有 Web 端。
 - 本文件和子目录的 `AGENTS.md` 是活文档: 改动了目录归属, 端的范围, 验证命令, 协作流程或某个目录的约定, 同一个提交更新根 `AGENTS.md` 和受影响目录的 `AGENTS.md`。发现文件里的说法和代码对不上, 以代码为准当场改掉。每个 issue 收尾前过一遍相关的 `AGENTS.md` 是否仍然准确。
 - 子目录规范 (新建时在这里登记一行):

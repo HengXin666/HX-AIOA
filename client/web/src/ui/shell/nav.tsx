@@ -8,6 +8,7 @@ import {
   Monitor,
   Puzzle,
   Server,
+  SquareTerminal,
   Sun,
   UserRound,
   type LucideIcon,
@@ -69,6 +70,8 @@ export const NAV: NavItem[] = [
       // 网盘从总览挪到资源 (#186); id 仍是 #drive, 与安卓的 homeTabs 对得上
       // 成员也显示 (#188): 主人授权了文件夹才看得到内容
       { id: "#drive", label: "网盘", icon: HardDrive, path: ["drive"] },
+      // 多标签终端 + 文件侧边栏 (#126), 只给主人 (三道门的第三道是主账号密码)
+      { id: "#term", label: "终端", icon: SquareTerminal, path: ["term"], owner: true },
     ],
   },
   // 插件 (#167): 子项是插件空间, 运行时由侧栏填入 (与安卓 "空间" 一级页对齐)

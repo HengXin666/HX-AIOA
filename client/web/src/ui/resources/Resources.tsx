@@ -10,6 +10,7 @@ import { lazy, Suspense } from "react";
 import { nav, useLoc } from "../../app/router";
 
 const DriveView = lazy(() => import("../drive/DriveView"));
+const TermPage = lazy(() => import("../term/TermPage"));
 
 // #/res/drive/<目录...>: 目录逐级成段, 刷新与收藏地址都能回到同一目录 (#186, 原在 #/overview/drive)
 function DriveTab() {
@@ -32,7 +33,7 @@ export default function Resources({ route, layout }: { route: Extract<Route, { n
   const user = useUser();
   const icons = useNavIcons();
   const owner = user?.role === "owner";
-  const tab = route.tab === "cf" && !owner ? "hosts" : route.tab;
+  const tab = (route.tab === "cf" || route.tab === "term") && !owner ? "hosts" : route.tab;
   // 网盘成员也能进 (#188): 主人授权了才看得到文件夹, 没授权时页面里说明
   return (
     <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
@@ -57,6 +58,11 @@ export default function Resources({ route, layout }: { route: Extract<Route, { n
         {tab === "cf" && <CfUsagePage />}
         {tab === "gh" && <GithubPage repo={route.id} />}
         {tab === "drive" && <DriveTab />}
+        {tab === "term" && (
+          <Suspense fallback={null}>
+            <TermPage openSubject={route.id} />
+          </Suspense>
+        )}
       </div>
     </div>
   );

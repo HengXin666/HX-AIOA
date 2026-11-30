@@ -1,0 +1,63 @@
+# 私有源带服务端代码: 构建时编入部署 (#207)
+
+主人私有源 (`aioa-private-plugins`, #118 #124) 原来只能放清单, 带 `"server": true` 的插件代码仍得进公开主仓。本文是补上这一段的设计: 私有源的服务端插件在部署构建时编进 Worker, 与内置插件走同一套 `defineServerPlugin`, 门控, 按账号独享 (#200), 出网白名单。
+
+## 为什么是构建时编入
+
+- #99 补充 2 定的是 L2a (编进 Worker, 免费计划可用), Dynamic Workers (L2b) 只有付费计划, 不做。
+- 编入后私有插件就是普通 L2a: `L2A_PLUGINS` 里有它, 放行检查 `plugin_needs_deploy`, 市场 CI 的 `"server": true` 与登记表一致性检查都不用改。
+- 部署顺序不变: 私有源改了服务端代码, 合进私有源 main 后手动跑一次主仓的 `deploy.yml`。
+
+## 挂载契约
+
+| 位置 | 内容 |
+| --- | --- |
+| 私有源 `<id>/plugin.json` | 清单, `"server": true`, 写 `tenancy` (只能按账号独享) |
+| 私有源 `<id>/server/plugin.ts` | 入口, 默认导出 `defineServerPlugin(...)`, `id` 与目录名一致 |
+| 私有源 `<id>/server/test/*.test.ts` | 单测, 用 `node:test` |
+| 宿主接口 | 只经 `@hx-aioa/server/sdk` 引入 (`server/src/plugins/sdk/exports.ts`), 不直接引内核文件; 不够用时在那里加导出 |
+| 测试夹具 | `@hx-aioa/server/testing` (`hub()`, `row()`, `memSql()`) |
+| 协议 | 用 `@hx-aioa/protocol` 的公开常量与类型; 插件自己的私有常量留在私有源 |
+
+只有清单的私有插件 (如 hxoa, 云 Agent, 代码仍在主仓) 不受影响, 生成时跳过。
+
+## 生成
+
+`npm run gen:private` (`tools/private-plugins.ts`, `postinstall` 也跑):
+
+1. 找私有源: 环境变量 `AIOA_PRIVATE_PLUGINS` (目录, 逗号分隔), 不设就是 `private/` 下的每个目录。
+2. 校验每个 `"server": true` 的插件: 目录名等于 id, 有入口, 写了 tenancy, 跨源不重复。
+3. 把清单与 `server/` 拷到 `server/src/private/<id>/` (README 与提示词不进部署包)。
+4. 生成 `server/src/private/registry.ts` (`PRIVATE_SERVER_PLUGINS`) 与 `protocol/src/v1/plugin-l2a-private.ts` (`PRIVATE_L2A`, `PRIVATE_L2A_TENANCY`), 分别并入 `SERVER_PLUGINS` 与 `L2A_PLUGINS` / `L2A_TENANCY`。
+
+`private/`, `server/src/private/` 与生成的协议文件都在 `.gitignore`。没有私有源时生成空表, 公开构建与原来一样。登记表与 `L2A_PLUGINS` 对不上时 `tsc` 报错 (`satisfies Record<L2aPlugin, ...>`)。
+
+本地: 把私有源克隆到 `private/<名字>` (或设 `AIOA_PRIVATE_PLUGINS`), 跑 `npm run gen:private && npm run typecheck && npm run test:private`。改私有源后要重新生成, 挂载目录是拷贝。
+
+## CI 与部署
+
+- 主仓 `plugins.yml` 的 `private` 任务: 用 `tools/fixtures/private-plugins` 当私有源, 生成, 类型检查, 跑夹具单测, 证明链路可用; 不需要任何密钥。
+- `deploy.yml`: 配了仓库 secret `PRIVATE_PLUGINS_KEY` (私有源的只读 deploy key) 时把私有源拉到 `private/plugins`, `npm ci` 时生成, 再跑 `npm run test:private`, 类型检查, 部署。没配时跳过, 照常部署公开部分。
+- 私有源 CI: 拉主仓, `AIOA_PRIVATE_PLUGINS` 指向自己, 生成, 类型检查, 单测, 市场检查 (`check-plugins --all`)。
+
+## 保密边界
+
+| 产物 | 私有代码在不在 | 说明 |
+| --- | --- | --- |
+| 公开仓库 | 不在 | 挂载目录与生成物都忽略; 只有通用宿主 (sdk 出口, 生成脚本, 夹具) |
+| Worker 包 | 在 | 只经 `wrangler deploy` 上传, 不能公开下载; 不开 `upload_source_maps` |
+| Web 静态资源 | 不在 | Web 只引 protocol, 公开的只有插件 id 与 tenancy (本就出现在市场) |
+| 安卓 APK, Release 资源 | 不在 | 安卓不用 TS 代码; 通用看板读 pdata |
+
+Web 的 JS 天然公开, 所以私有插件要界面时, 界面只调插件自己的 AIOA 接口与 pdata, 自研的上游接口细节只留在服务端代码里。
+
+## 客户端界面
+
+客户端仍不动态加载插件 JS (#99, #176)。私有插件的界面有两条路:
+
+- 通用宿主: pdata 看板, `settings`, `commands` (L0 / L1), 两端都能用, 推荐。
+- Web 构建时编入: 技术上可以按同样的契约 (`<id>/web/`) 挂进 `client/web`, 但产物公开, 等确有需要再做。安卓保持通用宿主。
+
+## 第一个用户
+
+慢慢买 (`hengxin666.mmb`): 采集, 短信登录, 调度与限流都在私有源; 公开仓库只留通用的价格看板 (`price_watch`, pdata 集合 `watch` `snap` `run` `acct`) 与登录, 间隔设置的界面。看板协议在 `protocol/src/v1/plugin-mmb.ts`, 说明见 `docs/features/mmb.md`。

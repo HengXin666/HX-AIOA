@@ -16,6 +16,8 @@
 | --- | --- | --- | --- |
 | — | `CLOUDFLARE_API_TOKEN` (secret) | 必填 | 部署用的 CF API Token, 权限见 [cloudflare.md](cloudflare.md)。缺了部署直接失败 |
 | — | `CLOUDFLARE_ACCOUNT_ID` (secret) | 必填 | CF 账号 id。缺了部署直接失败 |
+| — | `PRIVATE_PLUGINS_KEY` (secret) | 可选 | 主人私有插件源的只读 deploy key (SSH 私钥), 部署时拉私有源, 把其中带服务端代码的插件编进 Worker (#207, 见 [private-plugins.md](../design/private-plugins.md))。缺了只部署公开部分, 私有源的服务端插件放行时返回 `plugin_needs_deploy` |
+| — | `PRIVATE_PLUGINS_REPO` (variable) | 可选 | 私有插件源仓库 `owner/name`, 不配默认 `HengXin666/aioa-private-plugins` |
 | — | `ANDROID_KEYSTORE_BASE64` (secret) | 可选 | 安卓正式签名的 keystore, 见 [android/signing.md](android/signing.md)。缺了出 debug 签名包 |
 | — | `ANDROID_KEYSTORE_PASSWORD` (secret) | 可选 | 上面 keystore 的密码 |
 
@@ -60,5 +62,7 @@
 | `GITHUB_TOKEN` | `AIOA_GITHUB_TOKEN` (secret) | `hengxin666.github` GitHub 接入 | 插件 | 只读 fine-grained token, cron 回填仓库, PR, Issue。缺了只靠 webhook 更新 |
 | `GH_CLIENT_ID` | `AIOA_GH_CLIENT_ID` (variable) | `hengxin666.gh` GitHub 授权 | 插件, 和下一项一起配 | OAuth App 的 Client ID (开 Device Flow), 设备码授权要用。缺了只能粘贴令牌 |
 | `GH_CLIENT_SECRET` | `AIOA_GH_CLIENT_SECRET` (secret) | `hengxin666.gh` GitHub 授权 | 插件, 和上一项一起配 | OAuth App 的 Client secret, 令牌 8 小时到期后自动续期要它。GitHub 2026-08 起新建 OAuth App 默认令牌 8 小时过期, 设置页显示没开也照样过期; 实测不带 secret 续不出能用的令牌。只配 ID 不配它, 部署检查报错, 设备码入口也不开 |
+
+本地挂载私有源用 shell 环境变量 `AIOA_PRIVATE_PLUGINS` (私有源仓库目录, 逗号分隔, 相对仓库根; 不设就扫 `private/` 下的每个目录), 只给 `npm run gen:private` 用, 不进 Worker。私有源里的服务端插件 (如 `hengxin666.mmb` 慢慢买) 需要的变量写在私有源自己的 README。
 
 `hengxin666.todo` (点子待办), `hengxin666.hxoa` (hxoa 管理) 和 `hengxin666.cloud-agent` (云 Agent 网关) 不需要服务端变量; hxoa 的管理令牌与云 Agent 网关的访问令牌都在插件里配置, 用 `TOKEN_SECRET` 派生的密钥加密存服务端。

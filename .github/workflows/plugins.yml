@@ -3,10 +3,10 @@ name: plugins
 # 插件市场 CI: 清单校验, 命名空间, 静态冲突检测, 每日请求估算, 按端兼容 (#156); 报告与 "插件 × 端" 矩阵写进本次运行的摘要
 on:
   pull_request:
-    paths: ["plugins/**", "protocol/**", "tools/check-plugins.ts", "tools/plugin-index.ts", "tools/client-builds.ts"]
+    paths: ["plugins/**", "protocol/**", "tools/check-plugins.ts", "tools/plugin-index.ts", "tools/client-builds.ts", "tools/private-plugins*.ts", "tools/fixtures/private-plugins/**", "server/src/plugins/**"]
   push:
     branches: [main]
-    paths: ["plugins/**", "protocol/**", "tools/check-plugins.ts", "tools/plugin-index.ts", "tools/client-builds.ts"]
+    paths: ["plugins/**", "protocol/**", "tools/check-plugins.ts", "tools/plugin-index.ts", "tools/client-builds.ts", "tools/private-plugins*.ts", "tools/fixtures/private-plugins/**", "server/src/plugins/**"]
 
 jobs:
   check:
@@ -37,3 +37,22 @@ jobs:
       - run: npm run check:plugins
         env:
           GH_TOKEN: ${{ github.token }}
+
+  # 私有源服务端插件的挂载链路 (#207): 用夹具当私有源, 生成登记表后类型检查并跑它的单测
+  private:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: node --import tsx --test server/test/private-plugins.test.ts
+      - run: npm run gen:private
+        env:
+          AIOA_PRIVATE_PLUGINS: tools/fixtures/private-plugins
+      - run: npm run typecheck -w protocol -w server
+      - run: npm run test:private

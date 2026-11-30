@@ -9,6 +9,8 @@ export const DEVICE_PREFIX = "web-";
 export const PLATFORM_WEB = "web";
 
 export const HEARTBEAT_MS = 25_000;
+// 心跳超时由页面主动断开时用的关闭码 (应用自定义段 4000-4999)
+export const HALF_DEAD_CLOSE = 4000;
 export const RECONNECT_MIN_MS = 1_000;
 export const RECONNECT_MAX_MS = 30_000;
 // 访问令牌提前这么久换新, 避免请求途中过期

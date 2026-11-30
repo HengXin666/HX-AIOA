@@ -7,6 +7,7 @@ import { TXT_LOADING } from "../../core/constants";
 import { mmb, newWatchId } from "../../core/mmb";
 import { Quiet } from "../overview/parts";
 import { dropped, hitTarget, MINUTE, MUTED, sortRows, useClock, useMmb } from "./model";
+import { AcctPanel } from "./AcctPanel";
 import { RunHeader } from "./RunHeader";
 import { WatchEdit } from "./WatchEdit";
 import { WatchRow } from "./WatchRow";
@@ -14,7 +15,7 @@ import { WatchRow } from "./WatchRow";
 const DEFAULT_LIMIT = 100;
 type Editing = { id: string; fresh: boolean } | null;
 
-/** 慢慢买比价看板 (空间组件 price_watch): 本账号的采集进度, 汇总, 监控项列表与增删改。 */
+/** 慢慢买比价看板 (空间组件 price_watch): 本账号的慢慢买登录与间隔, 采集进度, 汇总, 监控项列表与增删改。 */
 export function PriceWatch({ limit = DEFAULT_LIMIT }: { limit?: number }) {
   const v = useMmb();
   const now = useClock(MINUTE);
@@ -33,6 +34,7 @@ export function PriceWatch({ limit = DEFAULT_LIMIT }: { limit?: number }) {
   const deleting = del ? byId.get(del) : undefined;
   return (
     <div className="@container flex min-w-0 flex-col gap-3">
+      <AcctPanel acct={v.acct} every={v.run?.every} />
       <RunHeader run={v.run} titleOf={(id) => byId.get(id)?.w.title} />
       <div className="flex flex-wrap items-center gap-1.5">
         <Badge variant="secondary">监控 {v.rows.length} 项</Badge>
@@ -66,7 +68,7 @@ export function PriceWatch({ limit = DEFAULT_LIMIT }: { limit?: number }) {
           open
           onOpenChange={(o) => !o && setDel(null)}
           title={`删除 ${deleting.w.title}?`}
-          description="删除后采集器不再查这一项, 已有的走势一并不再显示。"
+          description="删除后不再查这一项, 已有的走势一并不再显示。"
           confirmLabel="删除"
           tone="destructive"
           onConfirm={() => void mmb.remove(deleting.id)}

@@ -1,7 +1,7 @@
 import { useTheme } from "@hx/ui/theme";
 import { Spin } from "@hx/ui/ui/spin";
 import { Toaster } from "@hx/ui/ui/sonner";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { hasRefresh, refresh } from "../core/auth";
 import { chats } from "../core/chats";
 import { feed } from "../core/feed";
@@ -16,14 +16,20 @@ import { AppGate } from "../ui/AppGate";
 import { Login } from "../ui/Login";
 import { Shell } from "../ui/Shell";
 import { useLayout, useUser } from "./hooks";
+import { useLoc } from "./router";
 import { PluginExtHost } from "../ui/PluginExtHost";
 import { ShareSheetHost } from "../ui/share/ShareSheet";
+
+// 手机浏览器只开放终端页 (#126): 其余页面仍给 App 下载页
+const TermPage = lazy(() => import("../ui/term/TermPage"));
 
 const SKIN = "ink";
 
 export function App() {
   const user = useUser();
   const narrow = useLayout() === "narrow";
+  const loc = useLoc();
+  const termOnly = narrow && loc.area === "res" && loc.path[0] === "term";
   const [booting, setBooting] = useState(hasRefresh);
   const { accent, setAccent } = useTheme();
 
@@ -35,6 +41,16 @@ export function App() {
   useEffect(() => {
     if (booting) void refresh().finally(() => setBooting(false));
   }, [booting]);
+
+  useEffect(() => {
+    if (!user || !termOnly) return;
+    const off = resources.attach();
+    link.start();
+    return () => {
+      off();
+      link.stop();
+    };
+  }, [user, termOnly]);
 
   useEffect(() => {
     if (!user || narrow) return;
@@ -49,7 +65,7 @@ export function App() {
   }, [user, narrow]);
 
   // 手机宽度: 不登录也不连接, 直接给 App 下载页
-  if (narrow) return <AppGate />;
+  if (narrow && !termOnly) return <AppGate />;
   if (booting) {
     return (
       <div className="flex h-full items-center justify-center bg-background">
@@ -59,9 +75,15 @@ export function App() {
   }
   return (
     <>
-      {user ? <Shell /> : <Login />}
-      {user && <PluginExtHost />}
-      {user && <ShareSheetHost />}
+      {!user ? (
+        <Login />
+      ) : termOnly ? (
+        <Suspense fallback={null}>{user.role === "owner" ? <TermPage narrow openSubject={loc.path[1]} /> : <p className="p-6 text-sm text-muted-foreground">只有主账号能用终端</p>}</Suspense>
+      ) : (
+        <Shell />
+      )}
+      {user && !termOnly && <PluginExtHost />}
+      {user && !termOnly && <ShareSheetHost />}
       <Toaster />
     </>
   );

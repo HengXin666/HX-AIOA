@@ -1,10 +1,11 @@
 import { PROBE_VERSION, type HostCard } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
-import { RefreshCw, Terminal, Trash2 } from "lucide-react";
+import { RefreshCw, SquareTerminal, Terminal, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useUser } from "../../app/hooks";
+import { nav } from "../../app/router";
 import { deleteProbe, reinstallCommand, updateProbe } from "../../core/probes";
 import { copyText, type MenuItem } from "../kit/PointMenu";
 
@@ -19,6 +20,8 @@ export function useHostActions(onDeleted?: () => void) {
     const stale = !legacy && (h.info.pv ?? 0) < PROBE_VERSION;
     return [
       "sep",
+      // 打开终端页并新开一个这台主机的标签 (#126)
+      { label: "打开终端", icon: SquareTerminal, hidden: !h.info.shell || !online, onSelect: () => nav("res", "term", h.subject) },
       {
         label: stale ? "更新探针 (有新版本)" : "更新探针",
         icon: RefreshCw,

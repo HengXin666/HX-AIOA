@@ -6,11 +6,11 @@ import { Radar } from "lucide-react";
 import { Quiet } from "../overview/parts";
 import { agoSec, clock, dayTime, inTime, MUTED, PERCENT, RUN_DOT, RUN_LABEL, SECOND, STALE_MS, useClock } from "./model";
 
-/** 本轮采集的全局进度: 状态, 第 i / n 项, 正在查哪项, 开始时间, 每秒走的 "最后更新", 下一轮时间, 太久没回报的提醒。 */
+/** 本轮采集的全局进度: 状态, 第 i / n 项, 正在查哪项, 开始时间, 每秒走的 "最后更新", 下一项时间, 采集中太久没进展的提醒。 */
 export function RunHeader({ run, titleOf }: { run: MmbRun | null; titleOf: (id: string) => string | undefined }) {
   const now = useClock(SECOND);
-  if (!run) return <Quiet icon={<Radar />}>采集器还没开始跑, 有进度后显示在这里</Quiet>;
-  const stale = now - run.at > STALE_MS;
+  if (!run) return <Quiet icon={<Radar />}>还没开始采集, 登录慢慢买并添加监控项后显示进度</Quiet>;
+  const stale = run.state === "running" && now - run.at > STALE_MS;
   const pct = run.n ? (run.i / run.n) * PERCENT : 0;
   const cur = run.cur ? (titleOf(run.cur) ?? run.cur) : undefined;
   return (
@@ -34,7 +34,7 @@ export function RunHeader({ run, titleOf }: { run: MmbRun | null; titleOf: (id: 
         <span className={stale ? "text-warning" : undefined}>最后更新 {agoSec(run.at, now)}</span>
         {run.next !== undefined && (
           <span>
-            下一轮预计 {clock(run.next)} ({inTime(run.next, now)})
+            下一项预计 {clock(run.next)} ({inTime(run.next, now)})
           </span>
         )}
       </div>
@@ -45,7 +45,7 @@ export function RunHeader({ run, titleOf }: { run: MmbRun | null; titleOf: (id: 
       )}
       {stale && (
         <Alert variant="warning">
-          <AlertDescription>采集器超过 2 小时没有回报, 可能停了或遇到了验证, 请检查采集器。</AlertDescription>
+          <AlertDescription>超过 1 小时没有进展, 可能被限流或登录失效了, 看上方的慢慢买状态。</AlertDescription>
         </Alert>
       )}
     </div>
