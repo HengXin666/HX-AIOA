@@ -367,7 +367,9 @@ async function restart(home, dev, sid) {
   await A.wait((f) => f.t === PERM_REQ, a0);
   const pid = (await A.wait((f) => f.t === ACP && f.m.method === PROMPT && f.m.id === 8, a0)).pid;
   await A.close();
+  const timersBefore = agent._index.pending();
   agent.close();
+  check("退出时清掉还没触发的延迟保存 / 索引上报定时器", timersBefore > 0 && agent._index.pending() === 0, `${timersBefore} -> ${agent._index.pending()}`);
   await sleep(200);
 
   ({ agent, url } = await boot(home));
