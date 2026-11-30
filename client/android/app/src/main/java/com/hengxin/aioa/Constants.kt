@@ -143,6 +143,12 @@ object Constants {
     const val CLOUD_AGENT = "群 Agent"
     const val HARNESS = "agent harness"
     const val TODO_COLL = "items"
+    // 慢慢买比价 (price_watch 组件): 与 protocol/src/v1/plugin-mmb.ts 一致, run 集合只有一行 "now"
+    const val MMB_PLUGIN = "hengxin666.mmb"
+    const val MMB_WATCH = "watch"
+    const val MMB_SNAP = "snap"
+    const val MMB_RUN = "run"
+    const val MMB_RUN_ID = "now"
     // 插件扩展点 (#176): 生效贡献与插件设置; 与 protocol plugin.ts / plugin-todo.ts 一致
     const val PLUGIN_CONTRIB_PATH = "api/v1/plugin-contrib"
     const val PLUGIN_SETTINGS_PATH = "api/v1/plugin-settings"

@@ -319,6 +319,111 @@
         "audience": "all",
         "data": "own"
       }
+    },
+    {
+      "id": "hengxin666.mmb",
+      "name": "慢慢买",
+      "summary": "按自己的清单监控全网价格 (京东, 天猫, 淘宝等, 数据来自慢慢买): 实时看本轮采集进度, 每项当前最低价, 走势与跳转链接, 降价或到价时提醒。每个账号的清单与结果互不可见。",
+      "version": "1.0.0",
+      "icon": "tag",
+      "tags": [
+        "比价",
+        "降价提醒",
+        "购物"
+      ],
+      "author": "HengXin666",
+      "clients": [
+        "*"
+      ],
+      "engines": {
+        "aioa": "^2"
+      },
+      "manifest": {
+        "id": "hengxin666.mmb",
+        "name": "慢慢买",
+        "summary": "按自己的清单监控全网价格 (京东, 天猫, 淘宝等, 数据来自慢慢买): 实时看本轮采集进度, 每项当前最低价, 走势与跳转链接, 降价或到价时提醒。每个账号的清单与结果互不可见。",
+        "version": "1.0.0",
+        "api": "2",
+        "server": true,
+        "tenancy": {
+          "audience": "all",
+          "data": "own"
+        },
+        "engines": {
+          "aioa": "^2"
+        },
+        "clients": [
+          "*"
+        ],
+        "icon": "tag",
+        "tags": [
+          "比价",
+          "降价提醒",
+          "购物"
+        ],
+        "author": "HengXin666",
+        "readme": "README.md",
+        "prompt": "prompt.md",
+        "group": {
+          "title": "慢慢买"
+        },
+        "permissions": [
+          "data:own"
+        ],
+        "contributes": {
+          "collections": [
+            {
+              "id": "watch",
+              "fields": {
+                "title": "string",
+                "kw": "string",
+                "cat": "string",
+                "min": "number",
+                "max": "number",
+                "must": "array",
+                "not": "array",
+                "target": "number",
+                "on": "boolean",
+                "created": "number"
+              }
+            },
+            {
+              "id": "snap",
+              "fields": {
+                "state": "string",
+                "at": "number",
+                "best": "object",
+                "offers": "array",
+                "prev": "number",
+                "low": "number",
+                "lowAt": "number",
+                "hist": "array",
+                "err": "string"
+              }
+            },
+            {
+              "id": "run",
+              "fields": {
+                "state": "string",
+                "i": "number",
+                "n": "number",
+                "cur": "string",
+                "started": "number",
+                "at": "number",
+                "next": "number",
+                "err": "string"
+              }
+            }
+          ]
+        },
+        "budget": {
+          "requestsPerDay": 3000
+        }
+      },
+      "tenancy": {
+        "audience": "all",
+        "data": "own"
+      }
     }
   ]
 }

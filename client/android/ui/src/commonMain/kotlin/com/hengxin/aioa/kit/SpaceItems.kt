@@ -40,6 +40,7 @@ private const val PERCENT_MAX = 100f
 private const val DEFAULT_LIMIT = 3
 private const val LIST_LIMIT = 5
 private const val CHAT_LINES = 4
+private const val PRICE_LIMIT = 100
 private const val KEY_LIMIT = "limit"
 private const val KEY_WARN = "warn"
 private const val KEY_CRIT = "crit"
@@ -72,6 +73,7 @@ fun SpaceItemView(space: Space, panel: SpacePanel, item: SpaceItem, source: Spac
             ItemType.BUTTON -> ButtonItem(space, item, handler)
             ItemType.TODO -> TodoView(item, source, handler)
             ItemType.CLOUD_AGENT -> Text("在云 Agent 空间里打开", c.textSecondary, 12)
+            ItemType.PRICE_WATCH -> source.priceWatchView?.invoke(item.limit(PRICE_LIMIT)) ?: Text("比价看板只在 App 里显示", c.textSecondary, 12)
             else -> Text("未知组件 ${item.type}", c.danger, 12)
         }
     }
