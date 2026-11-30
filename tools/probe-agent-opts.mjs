@@ -54,7 +54,8 @@ export function createOpts(home) {
     return inflight.get(inst.id);
   }
 
-  return { remember, get };
+  // 只读缓存, 不起探测进程 (编排给主 Agent 列可选模型用)
+  return { remember, get, cached: (id) => cache[id] };
 }
 
 // 列一层子目录: 给新会话的目录选择器用 (已配对设备本来就能让 Agent 在任意目录干活)

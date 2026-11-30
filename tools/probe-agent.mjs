@@ -11,6 +11,7 @@ import { authOnce, recoverInterrupted } from "./probe-agent-runtime.mjs";
 import { handleHx, queueAttach } from "./probe-agent-api.mjs";
 import { createAgentTerms } from "./probe-agent-term.mjs";
 import { createOpts } from "./probe-agent-opts.mjs";
+import { createOrch } from "./probe-agent-orch.mjs";
 import {
   AGENT_V, AGENT_NAME, DEFAULT_LISTEN, BATCH_MS, STATS_MS, INDEX_MERGE_MS, INDEX_MAX_WAIT_MS, CTX_BANDS, SAVE_MS, HELLO_TIMEOUT_MS, INDEX_MAX, ST,
   BY_HUB, BY_DESKTOP, BY_AGENT, PUSH_NONE, PUSH_NORMAL, AUTH_REQUIRED, AUTH_WAIT_MS,
@@ -79,7 +80,7 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
   }
 
   const publicInfo = (info) => {
-    const { acpSid, titleAuto, model, config, ...rest } = info;
+    const { acpSid, titleAuto, model, config, usage, ...rest } = info;
     return rest;
   };
 
@@ -194,6 +195,7 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
       stats: statsSoon,
       calib: () => saveSoon(CALIB),
       opts,
+      orch: () => ctx.orch,
       cancelMs,
     };
   }
@@ -213,6 +215,7 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
     const now = Date.now();
     const title = typeof p.title === "string" && p.title.trim() ? p.title.trim() : path.basename(cwd);
     const info = { id, instance: inst.id, agent: inst.name, title, titleAuto: !p.title, cwd, state: ST.starting, created: now, updated: now, pending: 0 };
+    if (typeof p.parent?.sid === "string" && sessions.has(p.parent.sid)) info.parent = { sid: p.parent.sid, agent: String(p.parent.agent ?? "") };
     const sess = new Session(core(), info, store.log(id));
     sessions.set(id, sess);
     try {
@@ -318,6 +321,7 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
     },
   };
 
+  ctx.orch = await createOrch(ctx);
   function attach(conn, f) {
     const s = sess(f.sid);
     conn.subs.add(s.id);
@@ -484,6 +488,7 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
     },
     close() {
       for (const id of [...authWait.keys()]) dropAuth(id);
+      ctx.orch.close();
       for (const s of sessions.values()) if (s.live()) s.close();
       persistIndex();
       store.save(CALIB);
