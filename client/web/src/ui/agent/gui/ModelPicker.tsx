@@ -5,6 +5,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@hx/ui
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Star } from "lucide-react";
 import { forwardRef, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { formatKey, keyFor } from "../../../agentgui/keybindings";
+import { activeOf, currentModelOf } from "../../../agentgui/model-current";
 import { FAV_TAB, modelPicks, pickerSections, pickerTabs, pickKey, stepTab, useModelPicks, type PickRow } from "../../../agentgui/model-picks";
 
 // 待 HengXin666/HX-UI#78 并入 AgentModelPicker 后删掉本文件
@@ -95,10 +96,18 @@ function PickerBody({ host, clients, value, onValueChange, sheet, onDone, onRetr
   // 手机: null = 第一层 (收藏与最近 + Agent 列表)
   const [drill, setDrill] = useState<string | null>(() => (sheet && clients.some((c) => c.id === value.client) ? value.client : null));
   const [query, setQuery] = useState("");
-  const curKey = pickKey(value.client, value.model);
-  const [active, setActive] = useState("");
+  const root = useRef<HTMLDivElement>(null);
+  // 当前模型打勾: id 对不上时 (如带 [1m] 这类后缀) 按 currentModelOf 宽松匹配
+  const curKey = pickKey(value.client, currentModelOf(clients.find((c) => c.id === value.client)?.models ?? [], value.model));
   const listTab = sheet ? (drill ?? FAV_TAB) : tab;
   const sections = useMemo(() => pickerSections(clients, { tab: listTab, query, favs: picks.favs, recents: picks.recents }), [clients, listTab, query, picks]);
+  // 打开时高亮当前模型 (不是第一项), 并滚到它
+  const [active, setActive] = useState(() => activeOf(sections, curKey));
+  useEffect(() => {
+    const id = requestAnimationFrame(() => root.current?.querySelector("[data-current]")?.scrollIntoView({ block: "center" }));
+    return () => cancelAnimationFrame(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listTab]);
   const { model: curModel } = findModel(clients, value.client, value.model);
   const tabClient = clients.find((c) => c.id === listTab);
   const levels = effortsOf(curModel);
@@ -110,11 +119,10 @@ function PickerBody({ host, clients, value, onValueChange, sheet, onDone, onRetr
     onValueChange(next);
     onDone();
   };
-  const root = useRef<HTMLDivElement>(null);
   const focusSearch = () => root.current?.querySelector<HTMLInputElement>("[cmdk-input]")?.focus();
   const go = (t: string) => {
     setTab(t);
-    setActive("");
+    setActive(activeOf(pickerSections(clients, { tab: t, query: "", favs: picks.favs, recents: picks.recents }), curKey));
     focusSearch();
   };
   const keys = (e: KeyboardEvent) => {

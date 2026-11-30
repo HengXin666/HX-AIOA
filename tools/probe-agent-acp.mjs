@@ -4,7 +4,7 @@ import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { JSONRPC, STDERR_TAIL, KILL_GRACE_MS, TERM_OUTPUT_MAX, TERM_KEEP, DIR_IN, DIR_OUT } from "./probe-agent-const.mjs";
+import { JSONRPC, STDERR_TAIL, STDERR_DRAIN_MS, KILL_GRACE_MS, TERM_OUTPUT_MAX, TERM_KEEP, DIR_IN, DIR_OUT } from "./probe-agent-const.mjs";
 
 const UTF8 = "utf8";
 const PIPE = "pipe";
@@ -44,6 +44,20 @@ export function childEnv(extra, cmd) {
   return env;
 }
 
+// stderr 片段进 info.err 前: 家目录换成 ~, 遮掉令牌 (t3code sanitizeAcpStderrExcerpt)
+const SECRET_RES = [
+  [/\bBearer\s+[A-Za-z0-9._\-+=/]+/gi, "Bearer [已遮蔽]"],
+  [/\bAuthorization:\s*Basic\s+\S+/gi, "Authorization: Basic [已遮蔽]"],
+  [/\bx-api-key:\s*\S+/gi, "x-api-key: [已遮蔽]"],
+  [/\b(?:sk-[A-Za-z0-9][A-Za-z0-9_-]{7,}|ghp_[A-Za-z0-9]+|gh[osu]_[A-Za-z0-9]+|xox[a-zA-Z]-[A-Za-z0-9-]+)\b/g, "[已遮蔽]"],
+];
+export function sanitizeStderr(text, home = os.homedir()) {
+  let r = String(text ?? "").replaceAll("\0", "");
+  for (const h of new Set([process.env.HOME, process.env.USERPROFILE, home].filter((v) => typeof v === "string" && v.length > 1))) r = r.split(h).join("~");
+  for (const [re, to] of SECRET_RES) r = r.replace(re, to);
+  return r.trim();
+}
+
 export class RpcError extends Error {
   constructor(code, message, data) {
     super(message);
@@ -79,7 +93,23 @@ export class AcpProc extends EventEmitter {
     });
     this.child.stdin.on("error", () => {});
     this.child.on("error", (e) => this.onExit(null, null, `启动失败: ${e.message}`));
-    this.child.on("exit", (code, sig) => this.onExit(code, sig));
+    this.child.on("exit", (code, sig) => this.drainThenExit(code, sig));
+  }
+
+  // 退出原因要带 stderr 的最后几行: 先等 stderr 读完 (最多 STDERR_DRAIN_MS)
+  drainThenExit(code, sig) {
+    const err = this.child.stderr;
+    if (this.exited || this.draining) return;
+    this.draining = true;
+    let t;
+    const done = () => {
+      clearTimeout(t);
+      this.onExit(code, sig);
+    };
+    if (err.readableEnded || err.destroyed) return done();
+    t = setTimeout(done, STDERR_DRAIN_MS);
+    err.once("end", done);
+    err.once("close", done);
   }
 
   onLine(s) {
@@ -104,7 +134,8 @@ export class AcpProc extends EventEmitter {
   onExit(code, sig, why) {
     if (this.exited) return;
     this.exited = true;
-    const err = why || `Agent 进程退出 (${sig ?? code})${this.stderr ? `: ${this.stderr.trim().split("\n").slice(-3).join(" | ")}` : ""}`;
+    const tail = sanitizeStderr(this.stderr).split("\n").slice(-3).join(" | ");
+    const err = why || `Agent 进程退出 (${sig ?? code})${tail ? `: ${tail}` : ""}`;
     for (const p of this.pending.values()) {
       clearTimeout(p.timer);
       p.reject(new RpcError(RPC_ERR.internal, err));
@@ -121,6 +152,8 @@ export class AcpProc extends EventEmitter {
   // 探针自己发起的请求, id 用 h 前缀, 与客户端请求 (p 前缀) 不冲突
   request(method, params, timeoutMs) {
     const id = `h${++this.n}`;
+    // 调用方 (探针自己发的 prompt) 要知道这次请求的 id
+    this.lastId = id;
     return new Promise((resolve, reject) => {
       if (this.exited) return reject(new RpcError(RPC_ERR.internal, "Agent 进程已退出"));
       const timer = timeoutMs ? setTimeout(() => {

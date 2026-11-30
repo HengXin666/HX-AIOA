@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { promptHistory, stepHistory, type HistoryPos } from "../../../agentgui/find";
 import { IMAGE_MAX_BYTES, MENTION_MAX, modeZh, TXT_MODE } from "../../../agentgui/constants";
 import { modePicker, pick, slashItems } from "../../../agentgui/options";
+import { TXT_WAIT_PLACEHOLDER } from "../../../agentgui/perm-text";
 import { agDrafts, agPrefs, key } from "../../../agentgui/prefs";
 import type { View } from "../../../agentgui/reduce";
 import type { ContentBlock, SessionInfo } from "../../../agentgui/types";
@@ -23,13 +24,15 @@ type Props = {
   running: boolean;
   startedAt?: number;
   activity?: string;
+  /** 有审批卡在等 (原名沿用): 只改提示; 打的字照常排队, 不再 "拒绝并说明" 打断这一轮 */
   rejecting: boolean;
   disabled?: string;
   narrow: boolean;
   top?: ReactNode;
   onSend: (blocks: ContentBlock[]) => void;
   onStop: () => void;
-  onRejectSay: (text: string) => void;
+  /** 已不用: 审批只从卡片按钮回答 (t3code 同); 留着兼容 Session 传参 */
+  onRejectSay?: (text: string) => void;
   onOpenContext: () => void;
   onOpenTrajectory: () => void;
   draftRef?: React.MutableRefObject<((t: string) => void) | null>;
@@ -52,7 +55,7 @@ function imageBlock(f: File): Promise<ContentBlock> {
 
 // 输入区照 HX-UI 会话示例: 生成中的活动条, PromptInput (框里: 权限 …… 模型 强度 · 发送), 框下一行 (分支 · 改动 …… 指标 | 上下文)
 export function Composer(p: Props) {
-  const { view, info, messages, running, rejecting, disabled, narrow, onSend, onStop, onRejectSay, draftRef } = p;
+  const { view, info, messages, running, rejecting, disabled, narrow, onSend, onStop, draftRef } = p;
   const { conn, sid, host, cmd, openRight } = useGui();
   const k = key(host, sid);
   const [text, setText] = useState(() => agDrafts.get(k));
@@ -159,11 +162,6 @@ export function Composer(p: Props) {
   const submit = (raw: string, files: File[]) => {
     const t = raw.trim();
     if (disabled) return;
-    if (rejecting) {
-      if (t) onRejectSay(t);
-      edit("");
-      return;
-    }
     const imgs = files.filter((f) => f.type.startsWith("image/"));
     if (!t && imgs.length === 0) return;
     void Promise.all(imgs.map(imageBlock))
@@ -196,9 +194,8 @@ export function Composer(p: Props) {
         collapsible={narrow}
         commands={commands}
         mentions={mentions}
-        placeholder={disabled ?? (rejecting ? "说明为什么不行, 回车 = 拒绝并把这句话带给 Agent" : "说点什么, / 看命令, @ 引用文件")}
-        busyPlaceholder="运行中, 回车会排在这一轮之后"
-        className={rejecting ? "ring-1 ring-warning" : undefined}
+        placeholder={disabled ?? (rejecting ? TXT_WAIT_PLACEHOLDER : "说点什么, / 看命令, @ 引用文件")}
+        busyPlaceholder={rejecting ? TXT_WAIT_PLACEHOLDER : "运行中, 回车会排在这一轮之后"}
         toolbar={
           narrow ? (
             <>

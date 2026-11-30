@@ -144,6 +144,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
       return;
     }
     void steerInto(c.c, sid, info, item).then((r) => {
+      if (r === "retry") return void toast.error(TXT_SEND_FAIL); // 断线: 留在队列, 不打断
       if (r === "fallback") {
         setQueue((q) => [item, ...q.filter((x) => x !== item)]);
         stop();
@@ -216,7 +217,6 @@ export function SessionView({ right, toggleRight, draft }: Props) {
         narrow={narrow}
         onSend={send}
         onStop={stop}
-        onRejectSay={(t) => perm && answer(perm, null, t)}
         onOpenContext={toContext}
         onOpenTrajectory={() => setTab("trajectory")}
         draftRef={draft}

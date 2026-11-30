@@ -4,9 +4,11 @@ import { Button } from "@hx/ui/ui/button";
 import { Empty, EmptyDescription, EmptyMedia, EmptyTitle } from "@hx/ui/ui/empty";
 import { Spin } from "@hx/ui/ui/spin";
 import { MessageSquareDashed } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { seqOfMessage, useCkpts } from "../../../agentgui/ckpt";
+import { plainOutput } from "../../../agentgui/toAgent";
+import { useTimelineFollow } from "./follow";
 import { useGui } from "./ctx";
 import { UserRow } from "./Rewind";
 
@@ -20,12 +22,12 @@ function LazyTerminal({ call }: ToolViewProps) {
     let live = true;
     conn
       .hx<{ content: unknown }>("tool/output", { sid, toolCallId: call.id })
-      .then((r) => live && setFull(typeof r.content === "string" ? r.content : JSON.stringify(r.content, null, 2)))
+      .then((r) => live && setFull(plainOutput(r.content, (call.meta?.acp as { rawOutput?: unknown } | undefined)?.rawOutput)))
       .catch(() => undefined);
     return () => {
       live = false;
     };
-  }, [conn, sid, call.id, running]);
+  }, [conn, sid, call.id, running]); // eslint-disable-line react-hooks/exhaustive-deps
   return <TerminalOutput command={String(call.args?.command ?? "")} output={full ?? call.output ?? ""} running={running} />;
 }
 
@@ -83,9 +85,14 @@ export function Timeline({ messages, running, loaded, canOlder, loadingOlder, on
   const edit = (m: AgentMessage) => insert(m.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n"));
   // 重试只重发最后一轮; 更早的回答也有按钮 (组件统一给), 点了提示, 不误发最新一轮
   const last = [...messages].reverse().find((m) => m.role === "assistant")?.id;
+  // 贴底跟随: 发出新消息回到底部, 输入区长高也贴底
+  const root = useRef<HTMLDivElement>(null);
+  const anchor = [...messages].reverse().find((m) => m.role === "user")?.id;
+  useTimelineFollow(root, anchor);
   const retry = (m: AgentMessage) => (m.id === last ? onRetry() : toast.info("只能重试最后一轮。要重发更早的问题, 点那条消息的编辑放回输入框再发"));
   return (
     <ContentWidth className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div ref={root} className="contents">
     <Conversation className="min-h-0 min-w-0 flex-1" contentClassName="max-w-[var(--ag-content-w)]" footer={footer}>
       {canOlder && (
         <Button variant="ghost" size="sm" className="mx-auto flex" onClick={onOlder} disabled={loadingOlder}>
@@ -112,6 +119,7 @@ export function Timeline({ messages, running, loaded, canOlder, loadingOlder, on
         />
       )}
     </Conversation>
+    </div>
     </ContentWidth>
   );
 }

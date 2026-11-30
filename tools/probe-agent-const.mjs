@@ -33,6 +33,12 @@ export const AUTH_TIMEOUT_MS = 300_000;
 export const AUTH_WAIT_MS = 10 * 60_000;
 export const KILL_GRACE_MS = 3000;
 export const STDERR_TAIL = 4096;
+// 进程退出后最多等 stderr 读完这么久再组装退出原因
+export const STDERR_DRAIN_MS = 250;
+// 发了 session/cancel 这么久还没等到 prompt 回包: 合成 cancelled 回包并结束进程 (t3code defaultCancelTimeout)
+export const CANCEL_TIMEOUT_MS = 15_000;
+// 单个直连积压超过这么多字节: 关掉 (1013) 让客户端带 since 重连
+export const WS_BACKLOG_MAX = 4 * 1024 * 1024;
 export const TERM_OUTPUT_MAX = 1024 * 1024;
 export const TERM_KEEP = 50;
 export const WS_MAX_MSG = 8 * 1024 * 1024;
@@ -90,7 +96,11 @@ export const U = {
   mode: "current_mode_update",
   config: "config_option_update",
   info: "session_info_update",
+  commands: "available_commands_update",
 };
+// 恢复 (load / resume) 期间只保留这些元数据更新, 回放的消息, 思考, 工具, 计划不再记 (t3code isStartupMetadataUpdate)
+export const META_UPDATES = new Set([U.mode, U.config, U.commands]);
+export const STOP_CANCELLED = "cancelled";
 export const EDIT_KINDS = new Set(["edit", "delete", "move"]);
 export const SKIP_DIRS = new Set([".git", "node_modules"]);
 
@@ -129,3 +139,10 @@ export const DEFAULT_RULES = {
 export const RISK_ORDER = ["low", MID, HIGH];
 // 会话中途换 Agent 记进日志的标记 (网页按它显示切换行, 起新 Agent 前先换选项, 失败时换回)
 export const HANDOFF = { start: "_hx/handoff_start", done: "_hx/handoff", failed: "_hx/handoff_failed", meta: "hxHandoff" };
+// 恢复不了只能开新会话时交接的原因; 探针重启时没回包的那一轮记 _hx/interrupted
+export const REASON_RESUME_FAILED = "resume_failed";
+export const REASON_PROBE_RESTART = "probe_restart";
+export const INTERRUPTED = "_hx/interrupted";
+// 运行中又来的 session/prompt 改进探针排队, 回包 result 里带这个键 (值是排队条目 id)
+export const QUEUED_KEY = "hxQueued";
+export const TXT_CANCEL_KILLED = "Agent 没响应停止, 已结束进程";

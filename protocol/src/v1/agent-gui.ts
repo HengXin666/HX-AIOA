@@ -73,8 +73,10 @@ export type AgSessionInfo = {
   pending: number;
   adds?: number;
   dels?: number;
-  // 刚换过 Agent、还没发下一条消息时: 从哪个 Agent 换过来, 交接标记在日志里的 seq
-  handoff?: { from: string; seq: number };
+  // 刚换过 Agent (或恢复失败只能开新会话, reason=resume_failed)、还没发下一条消息时: 从哪个 Agent 换过来, 交接标记在日志里的 seq
+  handoff?: { from: string; seq: number; reason?: string };
+  // 发了停止 (session/cancel) 还在等 Agent 收尾: state 仍是 running; 超过 AG_CANCEL_TIMEOUT_MS 探针结束进程
+  stopping?: boolean;
   err?: string;
   modes?: unknown;
   models?: unknown;
@@ -135,8 +137,12 @@ export type AgAcpOut = { t: "acp_out"; sid: string; m: unknown };
 export type AgPerm = { t: "perm"; sid: string; rid: string; option: string | null; text?: string };
 export type AgHx = { t: "hx"; id: number; m: AgHxMethod; p: unknown };
 export type AgDirectClientFrame = AgDirectHello | AgAttach | AgDetach | AgFg | AgAcpOut | AgPerm | AgHx;
-export type AgAcp = { t: "acp"; sid: string; seq: number; m: unknown };
-export type AgWindow = { t: "window"; sid: string; from: number; to: number; more: boolean; items: { seq: number; m: unknown }[] };
+// pid: 只发给发起端, 探针给这条请求编的 id (断线重连后补帧里的回包用它, 发起端按它认回自己的请求)
+export type AgAcp = { t: "acp"; sid: string; seq: number; m: unknown; pid?: string };
+// reset: since 补帧太多 (或日志换过), 改发的最近窗口: 客户端清掉本地日志重建
+export type AgWindow = { t: "window"; sid: string; from: number; to: number; more: boolean; reset?: boolean; items: { seq: number; m: unknown }[] };
+// 附着时下发整份未决审批 (客户端整体替换); 之后的增减仍走 perm_req / perm_done
+export type AgPermsFrame = { t: "perms"; sid: string; cards: AgCard[] };
 export type AgPermReq = { t: "perm_req"; sid: string; rid: string; card: AgCard };
 export type AgPermDone = { t: "perm_done"; sid: string; rid: string; by: "desktop" | "hub" | "agent"; option?: string };
 export type AgSessionFrame = { t: "session"; info: AgSessionInfo };
@@ -148,7 +154,17 @@ export type AgTermExit = { t: "term_exit"; tid: string; reason: string };
 // 排队消息 (#193): 存在探针, 附着时和每次改动都下发整个队列; blocks 是 ACP ContentBlock 原样 (含图片 / 资源)
 export type AgQueueItem = { id: string; blocks: unknown[]; at: number };
 export type AgQueueFrame = { t: "queue"; sid: string; items: AgQueueItem[] };
-export type AgDirectServerFrame = AgDirectChallenge | AgDirectReady | AgDirectError | AgAcp | AgWindow | AgPermReq | AgPermDone | AgSessionFrame | AgStats | AgHxRes | AgTermFrame | AgTermExit | AgQueueFrame;
+export type AgDirectServerFrame = AgDirectChallenge | AgDirectReady | AgDirectError | AgAcp | AgWindow | AgPermReq | AgPermDone | AgSessionFrame | AgStats | AgHxRes | AgTermFrame | AgTermExit | AgQueueFrame | AgPermsFrame;
+// 运行时语义 (对齐 t3code AcpSessionRuntime):
+// - 这一轮还在跑时又来 session/prompt: 探针放进排队, 回包 result[AG_PROMPT_QUEUED] = 排队条目 id (不进日志, 不结束任何一轮)
+// - 停止后这么久 Agent 还没回 prompt: 探针在日志里补 {id, result:{stopReason:"cancelled"}} 并结束进程, err 写明原因
+// - 探针重启时上次没回包的那一轮: 日志补 {method: AG_LOG_INTERRUPTED, params:{reason:"probe_restart"}} 与 cancelled 回包
+// - 恢复 (resume / load) 都失败只能开新会话: 日志记 _hx/handoff {from, to, reason:"resume_failed"}, 下一条消息带之前的对话
+export const AG_PROMPT_QUEUED = "hxQueued";
+export const AG_CANCEL_TIMEOUT_MS = 15_000;
+export const AG_LOG_INTERRUPTED = "_hx/interrupted";
+export const AG_REASON_PROBE_RESTART = "probe_restart";
+export const AG_REASON_RESUME_FAILED = "resume_failed";
 export const AG_HX_METHODS = [
   "session/create",
   // 会话中途换 Agent: 同一会话起新 Agent, 下一条消息带上之前的对话 (交接)

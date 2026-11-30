@@ -8,6 +8,7 @@ import { putPair } from "./pairs";
 import type { Card, Instance, JsonRpc, LogItem, QueueItem, SessionInfo, Settings } from "./types";
 import { mockChanges, mockPrInfo, mockPrMade } from "./dev-mock-diff";
 import { mockUsage } from "./dev-mock-usage";
+import { planCard, planTool, wantsPlan } from "./dev-mock-approve";
 
 // 只在 dev 下用: 内存里的模拟探针, 走与真实直连相同的帧, 用来看归约与渲染
 export const MOCK_HOST = "mock-pc";
@@ -180,20 +181,20 @@ class MockProbe implements Sock {
     this.pid = m.id;
     this.out(sid, m);
     this.setState(sid, "running", 0);
-    void this.script(sid);
+    void this.script(sid, wantsPlan(m.params?.prompt));
   }
 
   private pid: JsonRpc["id"];
 
-  private async script(sid: string): Promise<void> {
+  private async script(sid: string, plan = false): Promise<void> {
     const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
     for (const w of ["想一下要跑哪些", "测试, 先只跑单测。"]) {
       this.out(sid, upd(sid, { sessionUpdate: "agent_thought_chunk", content: text(w) }));
       await sleep(300);
     }
-    this.out(sid, upd(sid, { sessionUpdate: "tool_call", toolCallId: `x${this.seq[sid]}`, title: "./gradlew :app:testDebugUnitTest", kind: "execute", status: "pending", rawInput: { command: "./gradlew :app:testDebugUnitTest", cwd: "client/android" } }));
+    this.out(sid, upd(sid, plan ? planTool(`x${this.seq[sid]}`) : { sessionUpdate: "tool_call", toolCallId: `x${this.seq[sid]}`, title: "./gradlew :app:testDebugUnitTest", kind: "execute", status: "pending", rawInput: { command: "./gradlew :app:testDebugUnitTest", cwd: "client/android" } }));
     const tcid = `x${this.seq[sid]! - 1}`;
-    const card: Card = {
+    const cmd: Card = {
       rid: `r${this.seq[sid]}`,
       sid,
       host: MOCK_HOST,
@@ -214,6 +215,7 @@ class MockProbe implements Sock {
         { optionId: "reject", kind: "reject_once", name: "拒绝" },
       ],
     };
+    const card = plan ? planCard(cmd) : cmd;
     this.setState(sid, "waiting", 1);
     this.emit({ t: "perm_req", sid, rid: card.rid, card });
     agHub.mockCard(card);

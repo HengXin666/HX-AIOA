@@ -68,11 +68,8 @@ export function queueHx(ctx, m, p) {
         s.send(blocks);
         return { items: q.items, sent: true };
       }
-      if (q.items.length >= QUEUE_MAX) throw new Error(`排队最多 ${QUEUE_MAX} 条`);
-      // 整个队列随帧下发, 总量不超过一帧能带的
-      if (JSON.stringify(q.items).length + JSON.stringify(blocks).length > QUEUE_TOTAL_MAX) throw new Error("排队的内容太多 (图片太大), 先发出或删掉几条");
-      q.items.push({ id: `q${randomBytes(5).toString("hex")}`, blocks, at: Date.now() });
-      break;
+      queuePush(s, blocks);
+      return { items: q.items };
     }
     case "queue/update":
       q.items[find(q, p.id)].blocks = checkBlocks(p.blocks);
@@ -95,6 +92,19 @@ export function queueHx(ctx, m, p) {
   }
   changed(s);
   return { items: q.items };
+}
+
+// 加到队尾并广播; 运行中又来的 session/prompt 也走这里 (提示词串行, 对齐 t3code promptSerializationSemaphore)
+export function queuePush(s, blocks) {
+  const q = state(s);
+  checkBlocks(blocks);
+  if (q.items.length >= QUEUE_MAX) throw new Error(`排队最多 ${QUEUE_MAX} 条`);
+  // 整个队列随帧下发, 总量不超过一帧能带的
+  if (JSON.stringify(q.items).length + JSON.stringify(blocks).length > QUEUE_TOTAL_MAX) throw new Error("排队的内容太多 (图片太大), 先发出或删掉几条");
+  const it = { id: `q${randomBytes(5).toString("hex")}`, blocks, at: Date.now() };
+  q.items.push(it);
+  changed(s);
+  return it;
 }
 
 // 这一轮正常结束 (出错的不接着发, 免得额度用完时把队列一口气发光): 发队首; 队列帧与新一轮同批下发, 客户端不会自己再发

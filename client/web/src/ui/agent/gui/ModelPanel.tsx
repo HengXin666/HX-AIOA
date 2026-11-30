@@ -7,6 +7,7 @@ import { useConn } from "../../../agentgui/hooks";
 import { cachedOpts, optsState, prefetchOpts, reloadOpts, useOptsVersion } from "../../../agentgui/opts";
 import { modelPicker, modePicker, nameOf, pick, thoughtPicker, type Picker } from "../../../agentgui/options";
 import { EMPTY_VIEW, type View } from "../../../agentgui/reduce";
+import { effortLevel, effortValue, safeMode } from "../../../agentgui/switch-mode";
 import type { Instance, SessionInfo } from "../../../agentgui/types";
 import { ClientIcon } from "./ClientIcon";
 import { useGui } from "./ctx";
@@ -50,29 +51,35 @@ export function clientsOf(host: string, instances: Instance[], cur: string, own:
 const OLD_PROBE_RE = /未知方法/;
 const BUSY_STATES = new Set(["running", "waiting"]);
 // 会话中途换 Agent (t3code 的 provider 交接): 探针在同一会话里起新 Agent, 下一条消息带上前面的对话
-// 权限模式带过去: 同 id 或同一个中文名的模式; 都没有返回 null (换过去用新 Agent 的默认)
-function sameMode(cur: { value: string; name?: string } | null, o: SessionInfo | undefined): { id: string; config?: string } | null {
-  const mp = cur && o ? modePicker(EMPTY_VIEW, o) : null;
-  if (!cur || !mp) return null;
-  const zh = modeZh(cur.value, cur.name)?.name;
-  const hit = mp.choices.find((c) => c.value === cur.value) ?? (zh ? mp.choices.find((c) => modeZh(c.value, c.name)?.name === zh) : undefined);
+// 权限模式带过去: 同 id 或同一个中文名的模式; 都没有时取不放宽的一档 (见 switch-mode), 绝不落到新 Agent 的宽松默认
+type ModeRef = { value: string; name?: string };
+function carryMode(cur: ModeRef | null, o: SessionInfo | undefined): { id: string; config?: string; name: string; same: boolean } | null {
+  const mp = o ? modePicker(EMPTY_VIEW, o) : null;
+  if (!mp?.choices.length) return null;
+  const zh = cur ? modeZh(cur.value, cur.name)?.name : undefined;
+  const same = cur ? (mp.choices.find((c) => c.value === cur.value) ?? (zh ? mp.choices.find((c) => modeZh(c.value, c.name)?.name === zh) : undefined)) : undefined;
+  const hit = same ?? safeMode(cur, mp.choices);
   if (!hit) return null;
-  return mp.source === "config" ? { id: hit.value, config: mp.id } : { id: hit.value };
+  const name = modeZh(hit.value, hit.name)?.name ?? hit.name;
+  return { id: hit.value, config: mp.source === "config" ? mp.id : undefined, name, same: Boolean(same) };
 }
 
-async function switchAgent(conn: HostConn, host: string, sid: string, v: AgentModelSelection, curMode: { value: string; name?: string } | null): Promise<boolean> {
+/** 换过去后的权限模式 (中文名) 与是否照搬; null = 新 Agent 没有权限模式 */
+async function switchAgent(conn: HostConn, host: string, sid: string, v: AgentModelSelection, curMode: ModeRef | null, curEffort: ReasoningEffort | undefined): Promise<{ name: string; same: boolean } | null> {
   const o = cachedOpts(host, v.client);
   const thought = o ? modelOpts(EMPTY_VIEW, o).thought : null;
   const p: Record<string, unknown> = { sid, instance: v.client };
   const config: Record<string, string> = {};
   if (v.model && v.model !== DEFAULT_MODEL) p.model = v.model;
-  if (v.effort && thought) config[thought.id] = v.effort;
-  const mode = sameMode(curMode, o);
+  // 强度按档位名带过去 (low / high ...), 目标没有同档时取不超过它的最近一档
+  const effort = effortValue(thought, v.effort ?? curEffort);
+  if (effort && thought) config[thought.id] = effort;
+  const mode = carryMode(curMode, o);
   if (mode?.config) config[mode.config] = mode.id;
   else if (mode) p.mode = mode.id;
   if (Object.keys(config).length) p.config = config;
   await conn.hx("session/switch", p, CREATE_TIMEOUT_MS);
-  return !curMode || Boolean(mode);
+  return mode && { name: mode.name, same: mode.same };
 }
 
 // 会话里的模型 · 推理强度: ModelPicker (t3code 式, 左 Agent 右模型, 跨 Agent 搜索). 换 Agent 留在这个会话里, 带上前面的对话
@@ -91,8 +98,9 @@ export function ModelMenu({ view, info, sheet, open, onOpenChange }: { view: Vie
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [host, instances, models, cur, info?.agent, ver]);
 
-  const te = thought?.current;
-  const value: AgentModelSelection = { client: cur, model: model?.choices.length ? model.current : DEFAULT_MODEL, effort: isEffort(te) ? te : undefined };
+  const te = thought?.choices.find((c) => c.value === thought?.current);
+  const level = te ? effortLevel(te) : undefined;
+  const value: AgentModelSelection = { client: cur, model: model?.choices.length ? model.current : DEFAULT_MODEL, effort: level };
   const fail = (e: Error) => toast.error(e.message);
   const change = (v: AgentModelSelection) => {
     if (v.client !== value.client) {
@@ -101,8 +109,8 @@ export function ModelMenu({ view, info, sheet, open, onOpenChange }: { view: Vie
       const id = toast.loading(`正在换到 ${name}…`);
       const mp = modePicker(view, info);
       const curMode = mp?.current ? { value: mp.current, name: mp.choices.find((c) => c.value === mp.current)?.name } : null;
-      void switchAgent(conn, host, sid, v, curMode).then(
-        (kept) => toast.success(`已换到 ${name}, 下一条消息会带上前面的对话${kept ? "" : "。它没有同样的权限模式, 已用它的默认模式"}`, { id }),
+      void switchAgent(conn, host, sid, v, curMode, value.effort).then(
+        (m) => toast.success(`已换到 ${name}, 下一条消息会带上前面的对话。${m ? `权限模式: ${m.name}${m.same ? "" : " (没有同样的模式, 取了不放宽的一档)"}` : ""}`, { id }),
         (e: Error) => {
           if (!OLD_PROBE_RE.test(e.message)) return void toast.error(e.message, { id });
           // 旧探针没有 session/switch: 退回开新会话
@@ -115,7 +123,10 @@ export function ModelMenu({ view, info, sheet, open, onOpenChange }: { view: Vie
       return;
     }
     if (model && v.model !== value.model) void pick(conn, sid, model, v.model, info?.state).catch(fail);
-    if (thought && v.effort && v.effort !== value.effort) void pick(conn, sid, thought, v.effort, info?.state).catch(fail);
+    if (thought && v.effort && v.effort !== value.effort) {
+      const ev = effortValue(thought, v.effort);
+      if (ev) void pick(conn, sid, thought, ev, info?.state).catch(fail);
+    }
   };
   return <ModelPicker host={host} clients={clients} value={value} onValueChange={change} sheet={sheet} docked open={open} onOpenChange={onOpenChange} onOpen={() => prefetchOpts(conn, host, instances.map((i) => i.id))} onRetry={(i) => void reloadOpts(conn, host, i)} />;
 }

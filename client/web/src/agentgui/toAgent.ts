@@ -1,16 +1,40 @@
 import { emptyAgentTree, planSnapshotOf, RATE_WINDOW_MS, reduceAgentTree, type AgentTree, type AgentMessage, type AgentPart, type MessageStatus, type PlanItem, type ToolCallData, type ToolStatus } from "@hx/ui/agent";
 import type { Item, Tool, Turn } from "./reduce";
+import { STOPPED_REASONS } from "./timeline-const";
 import type { ContentBlock, PlanEntry } from "./types";
 
 // ACP 时间线 (reduce.ts 的轮与项) -> HX-UI Agent 界面的消息模型; 工具按 ACP ToolKind 映射到 HX-UI 内置视图的名字与参数
 const KIND_NAME: Record<string, string> = { read: "read", edit: "edit", delete: "delete", move: "move", search: "grep", execute: "bash", fetch: "web_fetch", think: "think" };
-const STATUS: Record<string, ToolStatus> = { pending: "running", in_progress: "running", completed: "success", failed: "error" };
+const STATUS: Record<string, ToolStatus> = { pending: "running", in_progress: "running", completed: "success", failed: "error", interrupted: "interrupted" };
+// 用户拒绝的调用显示 "已拒绝" (不是红色失败); 真做完了照实
+const statusOfTool = (t: Tool): ToolStatus => (t.denied && t.status !== "completed" ? "denied" : (STATUS[t.status] ?? "running"));
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
 const str = (v: unknown): string | undefined => (typeof v === "string" && v ? v : undefined);
 
 function textsOf(t: Tool): string {
-  return t.content.flatMap((c) => (c.type === "content" && c.content.type === "text" && c.content.text ? [c.content.text] : [])).join("\n");
+  return plainOutput(t.content);
+}
+
+// 整段包在 ```console / ``` 里的输出 (claude-acp 的 Bash) 去掉围栏
+const FENCED = /^```[^\n]*\n([\s\S]*?)\n?```\s*$/;
+const unfence = (s: string): string => FENCED.exec(s)?.[1] ?? s;
+// 工具输出 (ACP content 数组, 或 hx tool/output 的结果) -> 纯文本: 文字块去围栏, terminal 取输出; 都没有时用 rawOutput
+export function plainOutput(content: unknown, raw?: unknown): string {
+  if (typeof content === "string") return unfence(content);
+  const parts = (Array.isArray(content) ? content : []).flatMap((c): string[] => {
+    const o = obj(c);
+    const b = o.type === "content" ? obj(o.content) : o;
+    if (b.type === "text" && typeof b.text === "string") return [unfence(b.text)];
+    if (o.type === "terminal" && typeof o.output === "string") return [o.output];
+    return [];
+  });
+  if (parts.length) return parts.join("\n");
+  if (raw === undefined || raw === null) return "";
+  if (typeof raw === "string") return unfence(raw);
+  const r = obj(raw);
+  const std = [str(r.stdout) ?? str(r.output), str(r.stderr)].filter(Boolean).join("\n");
+  return std || JSON.stringify(raw, null, 2);
 }
 
 function argsOf(t: Tool, cwd?: string): Record<string, unknown> {
@@ -56,13 +80,13 @@ const SUBAGENT_NAME = "子 Agent";
 
 export function toolCall(t: Tool, cwd?: string): ToolCallData {
   const out = textsOf(t);
-  const status = STATUS[t.status] ?? "running";
+  const status = statusOfTool(t);
   return {
     id: t.id,
     name: t.name && SUBAGENT_TOOLS.has(t.name) ? "agent" : (KIND_NAME[t.kind] ?? (t.title || "tool")),
     status,
     args: argsOf(t, cwd),
-    output: t.kind === "execute" ? out || undefined : undefined,
+    output: t.kind === "execute" ? plainOutput(t.content, t.rawOutput) || undefined : undefined,
     result: t.rawOutput ?? (out || undefined),
     error: status === "error" ? out || str(obj(t.rawOutput).error) || "失败" : undefined,
     startedAt: t.start,
@@ -80,7 +104,7 @@ function itemPart(it: Item, cwd?: string, live = false): AgentPart | null {
     case "tool": {
       // 待办 / 计划类工具 (没发 ACP plan 更新的 Agent): 渲染成计划卡, 输入框上方的计划条也认它
       const todos = todosOf(it.tool.rawInput);
-      if (todos) return { type: "tool", id: it.key, call: { id: it.key, name: "todo_write", status: STATUS[it.tool.status] ?? "running", args: { todos } } };
+      if (todos) return { type: "tool", id: it.key, call: { id: it.key, name: "todo_write", status: statusOfTool(it.tool), args: { todos } } };
       // 计划模式提交的方案 (rawInput.plan 是 markdown): 直接当正文显示
       const plan = str(obj(it.tool.rawInput).plan);
       if (plan) return { type: "text", id: it.key, text: `**${TXT_PROPOSED_PLAN}**\n\n${plan}`, streaming: false };
@@ -92,22 +116,36 @@ function itemPart(it: Item, cwd?: string, live = false): AgentPart | null {
       return { type: "notice", id: it.key, kind: "error", text: it.msg, detail: it.code !== undefined ? String(it.code) : undefined };
     case "note":
       return { type: "notice", id: it.key, kind: "info", text: it.text };
+    case "warn":
+      return { type: "notice", id: it.key, kind: "stopped", text: it.text };
+    case "perm":
+      return { type: "notice", id: it.key, kind: "info", text: it.text, detail: it.at ? clock(it.at) : undefined };
+    case "media":
+      return blockPart(it.block, it.key);
   }
+}
+
+const clock = (at: number): string => new Date(at).toLocaleTimeString("zh-CN", { hour12: false });
+
+function blockPart(b: ContentBlock, id: string): AgentPart | null {
+  if (b.type === "image" && b.data) return { type: "file", id, name: b.name ?? "图片", mediaType: b.mimeType, url: `data:${b.mimeType};base64,${b.data}` };
+  if (b.type === "image" && b.uri) return { type: "file", id, name: b.name ?? "图片", mediaType: b.mimeType, url: b.uri };
+  if (b.type === "resource_link" || b.type === "resource" || b.type === "audio") return { type: "file", id, name: b.name ?? b.uri ?? b.resource?.uri ?? "文件", mediaType: b.mimeType, url: b.uri && /^https?:/.test(b.uri) ? b.uri : undefined };
+  return null;
 }
 
 function userParts(blocks: ContentBlock[], key: string): AgentPart[] {
   return blocks.flatMap((b, i): AgentPart[] => {
     const id = `${key}-u${i}`;
     if (b.type === "text" && b.text) return [{ type: "text", id, text: b.text }];
-    if (b.type === "image" && b.data) return [{ type: "file", id, name: b.name ?? "图片", mediaType: b.mimeType, url: `data:${b.mimeType};base64,${b.data}` }];
-    if (b.type === "resource_link" || b.type === "resource") return [{ type: "file", id, name: b.name ?? b.uri ?? b.resource?.uri ?? "文件", mediaType: b.mimeType }];
-    return [];
+    const p = blockPart(b, id);
+    return p ? [p] : [];
   });
 }
 
 function statusOf(t: Turn): MessageStatus {
   if (t.running) return "streaming";
-  if (t.stop === "cancelled") return "stopped";
+  if (t.stop && STOPPED_REASONS.has(t.stop)) return "stopped";
   if (t.items.some((i) => i.t === "error")) return "error";
   return "done";
 }
