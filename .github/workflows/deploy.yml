@@ -33,9 +33,10 @@ jobs:
           path: private/plugins
           persist-credentials: false
 
+      # 22: 私有插件单测用到 node:sqlite (测试夹具 memSql)
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
           cache: npm
 
       # postinstall 会跑 npm run gen:private: 挂载 private/ 下的服务端插件并生成登记表
