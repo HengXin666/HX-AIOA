@@ -32,6 +32,10 @@ export const HX_TIMEOUT_MS = 15_000;
 export const LIVENESS_TIMEOUT_MS = 3_000;
 export const RETRY_MIN_MS = 1_000;
 export const RETRY_MAX_MS = 30_000;
+// 本机 / 局域网直连且页面在前台: 一直按 1s, 2s, 4s 重试, 最长隔 5 秒, 不降成慢速
+export const DIRECT_RETRY_MAX_MS = 5_000;
+// 断线这么久还没连回: conn.lost = true, 界面别再把会话当在跑 (停掉 "工作中" 计时)
+export const CONN_LOST_MS = 10_000;
 export const PAGE_TURNS = 20;
 export const DIFF_PREVIEW_LINES = 40;
 export const HOLD_MS = 1_000;

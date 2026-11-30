@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { toast } from "sonner";
 import { STEER_METHOD, STORAGE_AG_QUEUE, STEER_TIMEOUT_MS } from "./constants";
 import type { HostConn } from "./conn";
+import { isConnLost } from "./connparse";
 import { useConn } from "./hooks";
 import { queueOps } from "./queue-diff";
 import type { ContentBlock, QueueItem, SessionInfo } from "./types";
@@ -113,15 +114,15 @@ export function useQueue(host: string, sid: string): [ContentBlock[][], Update, 
 /** 这个会话的 Agent 支不支持不打断地插话 (探针把 initialize 的 _meta.steering 记进 caps.steering) */
 export const canSteer = (info: SessionInfo | undefined): boolean => (info?.caps as { steering?: boolean } | undefined)?.steering === true;
 
-export type SteerResult = "injected" | "prompt" | "fallback";
-/** 插话: injected = 已注入这一轮; prompt = 这一轮刚好结束, 按普通消息发; fallback = 不支持或失败, 改用打断重发 */
+export type SteerResult = "injected" | "prompt" | "fallback" | "retry";
+/** 插话: injected = 已注入这一轮; prompt = 这一轮刚好结束, 按普通消息发; fallback = 不支持或失败, 改用打断重发; retry = 断线没发出去, 留在队列稍后再试 (不要打断) */
 export async function steerInto(conn: HostConn, sid: string, info: SessionInfo | undefined, prompt: ContentBlock[]): Promise<SteerResult> {
   if (!canSteer(info)) return "fallback";
   try {
     const r = await conn.acpRequest<{ outcome?: string }>(sid, STEER_METHOD, { sessionId: sid, prompt }, STEER_TIMEOUT_MS);
     return r?.outcome === "injected" ? "injected" : r?.outcome === "promptRequired" ? "prompt" : "fallback";
-  } catch {
-    return "fallback";
+  } catch (e) {
+    return isConnLost(e) ? "retry" : "fallback";
   }
 }
 

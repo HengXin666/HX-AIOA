@@ -1,6 +1,6 @@
 // 会话中途换 Agent (对齐 t3code 的 ProviderSwitch + ContextHandoff): 同一个会话、同一份日志,
 // 关掉旧 Agent 进程, 在同一目录起新 Agent; 下一条消息前面带上之前的对话记录, 让新 Agent 接着做
-import { M, U, ST, DIR_IN, DIR_OUT, JSONRPC, AUTH_REQUIRED, HANDOFF } from "./probe-agent-const.mjs";
+import { M, U, ST, DIR_IN, DIR_OUT, JSONRPC, AUTH_REQUIRED, HANDOFF, REASON_RESUME_FAILED } from "./probe-agent-const.mjs";
 // 带给新 Agent 的记录上限 (字符): 超出时丢最早的
 const BUDGET = 40_000;
 const ONE_MAX = 4_000;
@@ -34,7 +34,7 @@ export function history(entries, untilSeq) {
       if (t) out.push(`[用户插话]\n${clip(t, ONE_MAX)}`);
     } else if (e.dir === DIR_OUT && m.method === HANDOFF.done) {
       flush();
-      out.push(`[切换] 从 ${m.params?.from ?? "?"} 换到 ${m.params?.to ?? "?"}`);
+      out.push(m.params?.reason === REASON_RESUME_FAILED ? "[重开] 原会话没能恢复, 开了新会话" : `[切换] 从 ${m.params?.from ?? "?"} 换到 ${m.params?.to ?? "?"}`);
     } else if (e.dir === DIR_IN && m.method === M.update) {
       const u = m.params?.update ?? {};
       if (u.sessionUpdate === U.message && u.content?.type === "text") reply = (reply ?? "") + u.content.text;
@@ -58,7 +58,9 @@ export function withHandoff(s, blocks) {
   const { text, omitted, total } = history(s.log.read(0, s.log.size), h.seq);
   if (!total) return blocks;
   const head = [
-    `[HX-AIOA 交接] 这段对话之前由 ${h.from} 进行, 现在换成你在同一个项目目录里接着做。`,
+    h.reason === REASON_RESUME_FAILED
+      ? `[HX-AIOA 交接] 之前的 ${h.from} 会话没能恢复, 这是同一个项目目录里的新会话, 请接着做。`
+      : `[HX-AIOA 交接] 这段对话之前由 ${h.from} 进行, 现在换成你在同一个项目目录里接着做。`,
     "下面是之前的对话记录, 当作已经发生过的上下文; 不要重复已经完成的工作, 需要时自己去读文件确认现状。",
     omitted ? `(较早的 ${omitted} 条记录已省略)` : "",
     "记录结束后才是用户这次的新消息。",
@@ -78,13 +80,13 @@ export async function switchSession(ctx, s, p) {
   const inst = ctx.instance(p.instance);
   if (inst.id === s.info.instance) throw new Error("已经是这个 Agent");
   if (s.turn) throw new Error("这一轮还在进行, 等它结束或先打断再换 Agent");
-  const keep = ["instance", "agent", "acpSid", "model", "modes", "models", "caps"];
+  const keep = ["instance", "agent", "acpSid", "model", "modes", "models", "caps", "config"];
   const old = Object.fromEntries(keep.map((k) => [k, s.info[k]]));
   const from = old.agent || old.instance;
   if (s.live()) s.close();
   // 先记开始标记: 网页据此把下一份会话回包当新 Agent 的整套选项
   s.record(DIR_OUT, { jsonrpc: JSONRPC, method: HANDOFF.start, params: { from, to: inst.name } });
-  Object.assign(s.info, { instance: inst.id, agent: inst.name, acpSid: undefined, model: undefined, modes: undefined, models: undefined, caps: undefined });
+  Object.assign(s.info, { instance: inst.id, agent: inst.name, acpSid: undefined, model: undefined, modes: undefined, models: undefined, caps: undefined, config: undefined });
   try {
     await s.start(inst, { model: typeof p.model === "string" && p.model ? p.model : undefined, mode: p.mode, config: p.config });
   } catch (e) {

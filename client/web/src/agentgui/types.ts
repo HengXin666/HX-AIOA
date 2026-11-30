@@ -36,8 +36,9 @@ export type ProbeFrame =
   | { t: "term"; tid: string; d: string }
   | { t: "term_exit"; tid: string; reason: string }
   | { t: "error"; code: string; msg: string; methods?: unknown[]; instance?: string; sid?: string }
-  | { t: "acp"; sid: string; seq: number; m: JsonRpc; at?: number }
-  | { t: "window"; sid: string; from: number; to: number; more: boolean; items: LogItem[] }
+  | { t: "acp"; sid: string; seq: number; m: JsonRpc; at?: number; pid?: string }
+  | { t: "window"; sid: string; from: number; to: number; more: boolean; reset?: boolean; items: LogItem[] }
+  | { t: "perms"; sid: string; cards: Card[] }
   | { t: "perm_req"; sid: string; rid: string; card: Card }
   | { t: "perm_done"; sid: string; rid: string; by: string; option?: string }
   | { t: "session"; info: SessionInfo }

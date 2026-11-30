@@ -3,7 +3,7 @@ import http from "node:http";
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import zlib from "node:zlib";
-import { WS_MAX_MSG, WS_PING_MS, WS_DEAD_MS, DEFLATE_MIN } from "./probe-agent-const.mjs";
+import { WS_MAX_MSG, WS_PING_MS, WS_DEAD_MS, DEFLATE_MIN, WS_BACKLOG_MAX } from "./probe-agent-const.mjs";
 
 const GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 const OP_CONT = 0x0;
@@ -52,6 +52,7 @@ export class WsConn extends EventEmitter {
     this.compressed = false;
     this.open = true;
     this.seen = Date.now();
+    this.backlogMax = WS_BACKLOG_MAX;
     socket.setNoDelay(true);
     socket.on("data", (d) => this.onData(d));
     socket.on("close", () => this.finish());
@@ -67,6 +68,8 @@ export class WsConn extends EventEmitter {
   }
 
   send(text) {
+    // 对端读不动 (积压太多): 关掉让客户端带 since 重连补帧, 不在内存里无限堆
+    if (this.socket.writableLength > this.backlogMax) return this.close(1013, "积压过多");
     let payload = Buffer.from(text);
     if (this.deflate && payload.length >= DEFLATE_MIN) {
       const z = zlib.deflateRawSync(payload, { finishFlush: zlib.constants.Z_SYNC_FLUSH });

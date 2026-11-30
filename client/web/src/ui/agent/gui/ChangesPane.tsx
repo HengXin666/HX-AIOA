@@ -9,6 +9,7 @@ import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Copy, FileTe
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { changeTree, patchFiles, relPath, totals, treeDirs, turnFiles, turnsWithChanges, type ChangeFile, type ChangeStatus, type TreeNode } from "../../../agentgui/changes";
+import { changeSignal, CHANGES_REFRESH_MS } from "../../../agentgui/changes-refresh";
 import { GIT_NET_TIMEOUT_MS } from "../../../agentgui/constants";
 import { useConn } from "../../../agentgui/hooks";
 import type { View } from "../../../agentgui/reduce";
@@ -63,6 +64,15 @@ export function ChangesPane({ focus, view }: { focus?: string; view: View }) {
   const [shut, setShut] = useState<Set<string>>(new Set());
   const [reveal, setReveal] = useState<{ path: string; n: number } | undefined>();
   const st = useChanges(scope, ws, n);
+  // 一轮结束 / 工具改完文件: 防抖后重新取 (只影响 git 范围, 按轮看的直接跟着时间线变)
+  const sig = useMemo(() => changeSignal(view.turns), [view.turns]);
+  const lastSig = useRef(sig);
+  useEffect(() => {
+    if (sig === lastSig.current) return;
+    lastSig.current = sig;
+    const t = setTimeout(() => setN((x) => x + 1), CHANGES_REFRESH_MS);
+    return () => clearTimeout(t);
+  }, [sig]);
 
   const turnKey = scope === LATEST ? turns[0]?.key : scope.startsWith(TURN) ? scope.slice(TURN.length) : undefined;
   const turn = turnKey ? view.turns.find((t) => t.key === turnKey) : undefined;
@@ -144,7 +154,7 @@ export function ChangesPane({ focus, view }: { focus?: string; view: View }) {
           {allShut ? <ChevronsUpDown /> : <ChevronsDownUp />}
         </IconButton>
         <IconButton label="刷新" onClick={() => setN((x) => x + 1)} className="size-7 text-muted-foreground [&_svg]:size-4">
-          <RefreshCw />
+          <RefreshCw className={st.loading ? "animate-spin" : undefined} />
         </IconButton>
       </div>
       <div className="flex items-center gap-2 px-3 py-1.5 text-xs text-muted-foreground">

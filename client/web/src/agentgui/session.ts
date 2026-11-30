@@ -83,12 +83,32 @@ export class SessionStore {
     if (this.insert([{ seq, m, at: at ?? Date.now() }])) this.emitView();
   }
 
-  window(from: number, items: LogItem[], more: boolean): void {
-    const older = this.snap.loaded && from < this.snap.firstSeq;
+  // reset: 探针补帧太多改发最近窗口; 接不上 (from 跳过了本地最后一条) 也当 reset: 清掉本地日志重建
+  window(from: number, items: LogItem[], more: boolean, reset = false): void {
+    const gap = this.snap.loaded && this.snap.lastSeq > 0 && from > this.snap.lastSeq + 1;
+    if (reset || gap) this.clear();
+    const fresh = reset || gap || !this.snap.loaded;
+    const older = !fresh && from < this.snap.firstSeq;
     this.insert(items);
     const p: Partial<SessionSnap> = { loaded: true, loadingOlder: false };
-    if (older || !this.snap.loaded) p.more = more;
+    if (older || fresh) p.more = more;
     this.set(p);
+    this.emitView();
+  }
+
+  private clear(): void {
+    this.raw = [];
+    this.seqs.clear();
+    this.reducer = new Reducer();
+  }
+
+  // 本地占位的 prompt 被探针改成排队 (这一轮还在跑): 去掉占位
+  dropLocal(id: number): void {
+    const k = this.raw.findIndex((x) => !Number.isInteger(x.seq) && x.m.id === id);
+    if (k < 0) return;
+    this.seqs.delete((this.raw[k] as LogItem).seq);
+    this.raw.splice(k, 1);
+    this.rebuild();
     this.emitView();
   }
 
@@ -104,6 +124,13 @@ export class SessionStore {
 
   permReq(card: Card): void {
     this.set({ perms: [...this.snap.perms.filter((c) => c.rid !== card.rid), card].sort((a, b) => a.at - b.at) });
+  }
+
+  // 附着时探针下发的整份未决审批: 整体替换, 断线期间被别处答掉的卡片随之消失
+  setPerms(cards: Card[]): void {
+    const live = new Set(cards.map((c) => c.rid));
+    const answering = Object.fromEntries(Object.keys(this.snap.answering).filter((rid) => live.has(rid)).map((rid) => [rid, true as const]));
+    this.set({ perms: [...cards].sort((a, b) => a.at - b.at), answering });
   }
 
   permDone(rid: string): void {
