@@ -17,6 +17,7 @@ import { OrchCtx, useOrchState } from "../../../agentgui/orch-hooks";
 import { QueuedList } from "./Queued";
 import { canSteer, steerInto, textOf, useQueue } from "../../../agentgui/queue";
 import { agentTreeOf, toMessages, withLive } from "../../../agentgui/toAgent";
+import { withTotals } from "../../../agentgui/usage-total";
 import { TXT_STOPPING } from "../../../agentgui/timeline-const";
 import { resetText, settle, turnError, turnRunning } from "../../../agentgui/turn";
 import { remarkSoftBreaks } from "../../../agentgui/softbreaks";
@@ -104,6 +105,8 @@ export function SessionView({ right, toggleRight, draft }: Props) {
   const subParts = useSubThread(c.c, sid, openAgent, subRunning);
   const live = useMemo(() => withLive(base, { ctx, cost, tps }), [base, ctx?.[0], ctx?.[1], cost, tps]); // eslint-disable-line react-hooks/exhaustive-deps
   const messages = useMemo(() => withSubParts(live, openAgent, subParts), [live, openAgent, subParts]);
+  // 用量条的累计以探针的整段总数为准 (刷新后只加载了最近几轮), 只给用量条, 不进时间线
+  const meters = useMemo(() => withTotals(messages, s.stats?.tot), [messages, s.stats?.tot]);
   const hasPlan = useMemo(() => planOf(messages).items.length > 0, [messages]);
 
   const perms = useMemo(() => {
@@ -211,7 +214,8 @@ export function SessionView({ right, toggleRight, draft }: Props) {
     [openRight],
   );
 
-  const title = s.view.title || info?.title || "会话";
+  // 标题以探针的 info.title 为准 (与左栏一致; 用户改过的名字, 换 Agent 交接都不被 Agent 起的标题盖掉)
+  const title = info?.title || s.view.title || "会话";
   const approveOnly = c.state === "noroute" || c.state === "unreachable";
   const blocked = c.state === "unpaired" ? TXT_UNPAIRED : approveOnly ? c.err || TXT_NO_ROUTE : c.state === "auth" || c.state === "changed" ? c.err || TXT_AUTH_FAIL : "";
   const login = c.login && (c.login.sid === sid || (!c.login.sid && (!c.login.instance || c.login.instance === info?.instance))) ? c.login : null;
@@ -227,7 +231,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
       <Composer
         view={s.view}
         info={info}
-        messages={messages}
+        messages={meters}
         running={running}
         startedAt={running ? last?.start : undefined}
         activity={running ? (info?.stopping ? TXT_STOPPING : doing(last?.items[last.items.length - 1])) : undefined}
@@ -270,7 +274,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
   );
   const meter = (
     <div className="border-t px-4 py-2">
-      <SessionMeter messages={messages} contextWindow={ctx?.[1]} compact={narrow} />
+      <SessionMeter messages={meters} contextWindow={ctx?.[1]} compact={narrow} />
     </div>
   );
 

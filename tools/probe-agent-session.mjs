@@ -2,9 +2,9 @@
 import { AcpProc, ClientSide, RpcError, RPC_ERR } from "./probe-agent-acp.mjs";
 import { buildCard, promptText, Stats } from "./probe-agent-card.mjs";
 import { gitBranch } from "./probe-agent-hx.mjs";
-import { handoffDone, withHandoff } from "./probe-agent-handoff.mjs";
+import { handoffDone, keepTitle, withHandoff } from "./probe-agent-handoff.mjs";
 import { notReady, queueNext, queuePush, readyDrain } from "./probe-agent-queue.mjs";
-import { headlessAuthErr, startCancel, queueBusy, holdUntilReady, webAnswers, errInfo, seedUsage, usageNewProc, trackUsage, sameAsCurrent, replyCurrent } from "./probe-agent-runtime.mjs";
+import { headlessAuthErr, startCancel, queueBusy, holdUntilReady, webAnswers, errInfo, seedUsage, usageNewProc, trackUsage, addTurnUsage, sameAsCurrent, replyCurrent } from "./probe-agent-runtime.mjs";
 import { adaptPrompt, agentTermUpdate, agentTermOutput, agentTermFromLog, dropAttachments } from "./probe-agent-media.mjs";
 import { ckptTurn } from "./probe-agent-ckpt.mjs";
 import {
@@ -153,7 +153,7 @@ export class Session {
     if (!this.info.handoff) {
       const from = this.info.agent || this.info.instance;
       const e = this.record(DIR_OUT, { jsonrpc: JSONRPC, method: HANDOFF.done, params: { from, to: from, reason: REASON_RESUME_FAILED } });
-      this.info.handoff = { from, seq: e.seq, reason: REASON_RESUME_FAILED };
+      keepTitle(Object.assign(this.info, { handoff: { from, seq: e.seq, reason: REASON_RESUME_FAILED } }));
     }
     return res;
   }
@@ -317,8 +317,7 @@ export class Session {
     // 已被停止超时收掉, 或不是这一轮的回包 (晚到的旧回包): 不动当前轮
     if (!turn || turn !== this.turn) return;
     clearTimeout(turn.cancelTimer);
-    const usage = result?.usage;
-    if (this.stats.endTurn(usage)) this.core.calib();
+    if (this.stats.endTurn(addTurnUsage(this, result?.usage))) this.core.calib();
     this.core.stats(this);
     this.turn = null;
     const patch = { state: this.perms.size ? ST.waiting : ST.idle, stopping: undefined };

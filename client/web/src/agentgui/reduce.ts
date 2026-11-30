@@ -105,7 +105,7 @@ export class Reducer {
   // 最近一次 session/prompt 开的轮: 有的 Agent (如 Codex) 会把收到的消息再以 user_message_chunk 回显, 这一轮不再追加
   private promptTurn = "";
   private promptSent = "";
-  // 交接后忽略新 Agent 起的第一个标题 (它按带交接记录的消息起名)
+  // 交接后不再用 Agent 起的标题 (它按带交接记录的消息起名, 可能分几次发)
   private skipTitle = false;
 
   constructor(items: LogItem[] = []) {
@@ -378,10 +378,9 @@ export class Reducer {
         return;
       }
       case "session_info_update":
-        // 换过 Agent 后, 新 Agent 按带了交接记录的消息起的标题不用, 留原来的
-        if (typeof u.title !== "string") return;
-        if (this.skipTitle || HANDOFF_TITLE_RE.test(u.title)) this.skipTitle = false;
-        else this.set({ title: u.title });
+        // 换过 Agent (或重开了会话) 后, 新 Agent 按带了交接记录的消息起的标题 ("… 会话交接") 都不用, 留原来的 (探针同样定住 info.title)
+        if (typeof u.title !== "string" || this.skipTitle || HANDOFF_TITLE_RE.test(u.title)) return;
+        this.set({ title: u.title });
         return;
     }
   }
