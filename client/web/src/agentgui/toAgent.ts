@@ -1,4 +1,5 @@
 import { emptyAgentTree, planSnapshotOf, RATE_WINDOW_MS, reduceAgentTree, type AgentTree, type AgentMessage, type AgentPart, type MessageStatus, type PlanItem, type ToolCallData, type ToolStatus } from "@hx/ui/agent";
+import { isSpawnTool, ORCH_RESULT, ORCH_SPAWN } from "./orch";
 import type { Item, Tool, Turn } from "./reduce";
 import { STOPPED_REASONS } from "./timeline-const";
 import type { ContentBlock, PlanEntry } from "./types";
@@ -83,7 +84,8 @@ export function toolCall(t: Tool, cwd?: string): ToolCallData {
   const status = statusOfTool(t);
   return {
     id: t.id,
-    name: t.name && SUBAGENT_TOOLS.has(t.name) ? "agent" : (KIND_NAME[t.kind] ?? (t.title || "tool")),
+    // 编排的 spawn_agent (#192) 用子 Agent 卡片 (Orch.tsx), 不论 Agent 把工具名写成哪种前缀
+    name: isSpawnTool(t) ? ORCH_SPAWN : t.name && SUBAGENT_TOOLS.has(t.name) ? "agent" : (KIND_NAME[t.kind] ?? (t.title || "tool")),
     status,
     args: argsOf(t, cwd),
     output: t.kind === "execute" ? plainOutput(t.content, t.rawOutput) || t.term?.out || undefined : undefined,
@@ -174,8 +176,10 @@ function turnMessages(t: Turn, cwd?: string): AgentMessage[] {
   const items = t.items.slice(0, end);
   const last = items.length - 1;
   // upTo[i] = 前 i 项折成了几个部件, 采样按它切出 "这次请求时" 的构成
-  const upTo: number[] = [0];
   const parts: AgentPart[] = [];
+  // 子 Agent 交回的结果 (#192): 不是用户消息, 作为这一轮开头的 "子 Agent 结果" 卡
+  if (t.orch) parts.push({ type: "tool", id: `${t.key}-o`, call: { id: `${t.key}-o`, name: ORCH_RESULT, status: "success", args: { children: t.orch.children, text: t.orch.text }, startedAt: t.start, endedAt: t.start } });
+  const upTo: number[] = [parts.length];
   const calls = new Map<string, ToolCallData>();
   items.forEach((it, i) => {
     const p = itemPart(it, cwd, t.running && i === last);

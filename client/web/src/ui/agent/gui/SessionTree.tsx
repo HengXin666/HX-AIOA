@@ -55,7 +55,8 @@ export function SessionTree({ className = "", label, roots, expanded, onExpanded
       icon: r.icon,
       iconExpanded: r.iconOpen,
       trailing: editing ? undefined : r.trailing,
-      children: n.kind === "session" ? undefined : n.children.map(toNode),
+      // 会话节点只有挂了子会话 (#192 编排) 时可展开
+      children: n.kind === "session" && !n.children.length ? undefined : n.children.map(toNode),
       data: n,
     };
   };

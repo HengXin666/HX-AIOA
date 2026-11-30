@@ -41,8 +41,9 @@ function sortKids<R extends RowLike>(list: GuiNode<R>[], at: Record<string, AgTr
   });
 }
 
-/** rows 里的会话按 tree 挂好; 没挂过的会话进它工作目录的项目, 空项目不显示, 自建文件夹空着也显示 */
-export function buildTree<R extends RowLike>(rows: readonly R[], tree: AgTree, title: (r: R) => string, sort: TreeSort = "recent"): GuiNode<R>[] {
+/** rows 里的会话按 tree 挂好; 没挂过的会话进它工作目录的项目, 空项目不显示, 自建文件夹空着也显示;
+ *  parentOf: 跨 CLI 编排 (#192) 派出的子会话挂在父会话下面 (只挂一层, 父会话不在 rows 里时照常进项目) */
+export function buildTree<R extends RowLike>(rows: readonly R[], tree: AgTree, title: (r: R) => string, sort: TreeSort = "recent", parentOf?: (r: R) => string | undefined): GuiNode<R>[] {
   const nodes = new Map<string, GuiNode<R>>();
   const make = (id: string, kind: NodeKind, name: string, extra: Partial<GuiNode<R>> = {}) =>
     nodes.set(id, { id, kind, name, parent: null, pinned: tree.pins.includes(id), children: [], count: 0, latest: 0, created: 0, ...extra });
@@ -63,11 +64,23 @@ export function buildTree<R extends RowLike>(rows: readonly R[], tree: AgTree, t
   const chain: Record<string, AgTreePlace> = {};
   for (const n of nodes.values()) chain[n.id] = [n.parent, 0];
   for (const n of nodes.values()) if (cyclic(chain, n.id)) ((n.parent = null), (chain[n.id] = [null, 0]));
+  if (parentOf)
+    for (const n of nodes.values()) {
+      const p = n.row ? parentOf(n.row) : undefined;
+      const pn = p ? nodes.get(sessionNode(p)) : undefined;
+      if (pn && pn !== n && !(pn.row && parentOf(pn.row))) n.parent = pn.id;
+    }
   const roots: GuiNode<R>[] = [];
   for (const n of nodes.values()) (n.parent === null ? roots : nodes.get(n.parent)!.children).push(n);
   const finish = (list: GuiNode<R>[]): GuiNode<R>[] => {
     for (const n of list) {
-      if (n.kind === "session") continue;
+      if (n.kind === "session") {
+        // 子会话按派出的先后排在父会话下
+        n.children.sort((a, b) => a.created - b.created);
+        n.count = 1 + n.children.length;
+        n.latest = n.children.reduce((s, c) => Math.max(s, c.latest), n.latest);
+        continue;
+      }
       n.children = finish(n.children);
       n.count = n.children.reduce((s, c) => s + c.count, 0);
       n.latest = n.children.reduce((s, c) => Math.max(s, c.latest), 0);

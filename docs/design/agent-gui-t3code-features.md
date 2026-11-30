@@ -5,8 +5,8 @@
 ## 汇总
 
 - 总行数: **373**
-- 状态: 已做 **165** · 部分 **81** · 未做 **108** · 不适用 **19**
-- 实测 (只算已做 + 部分 共 246 行): 通过 **182** · 失败 **0** · 未测 **64** (2026-11-30 R13 按表内各行重新数过; 跨平台 14 行对照清单见 [probe-cross-platform.md](probe-cross-platform.md))
+- 状态: 已做 **167** · 部分 **80** · 未做 **107** · 不适用 **19**
+- 实测 (只算已做 + 部分 共 247 行): 通过 **184** · 失败 **0** · 未测 **63** (2026-11-30 R13 按表内各行重新数过, 含编排 #192 两行; 跨平台 14 行对照清单见 [probe-cross-platform.md](probe-cross-platform.md))
 - 分类行数: 路由与页面 15, 外壳与布局 18, 左栏 (会话与项目) 28, 右键菜单 17, 命令面板 12, 快捷键 36, 输入框 32, 模型 / Agent / 模式 22, 时间线 31, 审批与权限 9, 改动面板 12, 文件与预览 11, Git / 分支 / PR 21, 终端 11, 设置 42, 通知 4, 空 / 加载 / 错误状态 7, 移动端 / 响应式 3, 桌面 / 云 (不适用) 8, 遥测 / 上报 7, ACP 协议层 13, 跨平台 14
 
 状态含义: 已做 = 行为与 t3code 对齐且实测通过或可信; 部分 = 有对应能力但缺一块, 或实测失败 (备注写 "实测失败, 降为部分"); 未做 = 本端没有; 不适用 = Electron 桌面专属, t3 自家云 / 营销, 或遥测上报 (按要求不搬), 备注写原因。"实测步骤" 是给人照着点的步骤; "oa_3 实测" 写 通过 / 失败 / 未测 + 日期 + 简短说明, 未做 / 不适用 写 `-`。文件前缀已展开: t3code 路径相对 t3code 仓库根, 本端路径相对 HX-AIOA 仓库根。
@@ -192,7 +192,7 @@
 | 174 | 模型 / Agent / 模式 | ACP 注册表搜索添加 Agent | apps/web/src/components/settings/AcpRegistrySearchStep.tsx | 预设 + 自定义命令 | 部分 | 1. 设置 -> 实例 -> 自定义命令 | 通过 2026-11-29 (配对 / 实例 (Claude Code, Codex, DSH) / 设备 / 推送) |  |
 | 175 | 模型 / Agent / 模式 | 额度 / 速率限制显示 | apps/web/src/components/chat/ComposerUsageLimits.tsx, apps/web/src/components/usage/UsageLimits.tsx | client/web/src/ui/agent/gui/Usage.tsx 额度卡 (magpie /v1/magpie/quotas) | 部分 | 1. 用量页顶部额度卡: 余量, 进度条, n 小时后重置, 次级窗口 | 通过 2026-11-29 R10 (?agmock 模拟两张卡) | 只在用量页; 输入框旁不显示, ACP 适配器仍不报额度 |
 | 176 | 模型 / Agent / 模式 | 额度耗尽恢复横幅 | apps/web/src/components/chat/UsageLimitRecoveryBanner.tsx | client/web/src/ui/agent/gui/Session.tsx 输入框上方错误卡 + client/web/src/agentgui/turn.ts resetText (info.errInfo.resetAt, 探针 tools/probe-agent-runtime.mjs usageReset 从错误文本解析) | 部分 | 1. 让 Agent 额度用完 (或 ?agmock 模拟) 2. 输入框上方错误卡标题 额度不足, 下面一行 预计 今天 22:30 恢复 (约 2 小时 30 分钟后) | 通过 2026-11-30 R13 (acp.check 恢复时间文案与 turnError 带 resetAt; e2e-agent-runtime 额度用完带 errInfo) | 只在错误卡里, 没有单独横幅与到点自动重试 |
-| 177 | 模型 / Agent / 模式 | 子代理条 (subagents) | apps/web/src/components/chat/ProviderSubagentBar.tsx, NativeChildWorkDialog.tsx | HX-UI 工具视图 (Task 工具) | 部分 | 1. Claude Code 调 Task 时时间线显示工具卡 | 未测 2026-11-29 (无子代理条) | 无子代理条 |
+| 177 | 模型 / Agent / 模式 | 子代理条 (subagents) | apps/web/src/components/chat/ProviderSubagentBar.tsx, NativeChildWorkDialog.tsx | HX-UI 工具视图 (Claude Task 工具); 跨 CLI 编排 (#192): client/web/src/ui/agent/gui/Orch.tsx OrchBar (父会话顶部子 Agent 状态条; 子会话顶部 由 X 派出 + 回到父会话), spawn_agent 子 Agent 卡片, 子 Agent 结果卡; client/web/src/agentgui/orch.ts, orch-hooks.ts (info.parent + hx orch/list) | 已做 | 1. 打开 ?agmock 的 上传模块收尾 (编排) 2. 顶部状态条 1 等待审批 · 1 出错 · 1 完成, 点一枚跳到子会话 3. 子会话顶部 由 Codex 派出, 点 回到父会话 跳回 | 通过 2026-11-30 R13 (?agmock playwright 1440 暗色; orch.check 32 项; 截图 shots/r13-orch-parent.png, r13-orch-spawn.png, r13-orch-child.png) | 状态条在父会话顶部; 子会话输入框照常可用 (t3code 子线程输入框换成只读条); 左栏子会话挂在父会话下可折叠; 未用真 Agent 跑 |
 | 178 | 模型 / Agent / 模式 | 负载均衡 (多实例) | packages/contracts/src/settings.ts loadBalancingEnabled/Weights | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 179 | 模型 / Agent / 模式 | MCP 服务器 / 技能开关 | apps/web/src/components/mcp/*, packages/contracts/src/settings.ts mcpServers, disabledSkills | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 180 | 时间线 | 用户消息行 | apps/web/src/components/chat/TimelineUserMessageRow.tsx | HX-UI MessageList | 已做 | 1. 打开左栏任一会话 2. 用户消息气泡显示 | 通过 2026-11-29 (思考, 活动分组, 每轮用量) |  |
@@ -232,7 +232,7 @@
 | 214 | 审批与权限 | 高风险长按 1 秒 (本端) | 无 | client/web/src/ui/agent/gui/Approve.tsx | 已做 | 1. 高风险请求时按钮需长按 | 未测 2026-11-29 (无头浏览器 / 测试环境无法稳定触发) |  |
 | 215 | 审批与权限 | 审批收件箱 / 审批模式 (本端) | 无 (t3 有子线程审批 ChildThreadApprovals) | client/web/src/ui/agent/gui/Inbox.tsx | 已做 | 1. 打开 http://127.0.0.1:5183/?agmock#/agent/gui (线上: Agent 栏) 2. 左栏点 审批 3. 一屏一张卡或 没有等你决定的事 | 通过 2026-11-29 R8 (dev 无 Hub 登录下 1 秒内显示 没有等你决定的事 + 直连的进行中会话; 直连会话有待审批而 Hub 没卡片时列在 等你 里, 点进会话处理); 线上有 Hub 时未重测 | R8 修复: Hub 不可用时不等它, 并补上直连会话的待审批 |
 | 216 | 审批与权限 | 手机推送审批 (本端) | 无 | client/web/src/ui/agent/gui/Settings.tsx 电脑前看着时手机, Hub 推送 | 已做 | 1. 设置 -> 电脑前看着时手机 选 静默推送 | 通过 2026-11-29 (配对 / 实例 (Claude Code, Codex, DSH) / 设备 / 推送) |  |
-| 217 | 审批与权限 | 子线程审批汇总 | apps/web/src/components/chat/ChildThreadApprovals.tsx | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
+| 217 | 审批与权限 | 子线程审批汇总 | apps/web/src/components/chat/ChildThreadApprovals.tsx | client/web/src/ui/agent/gui/OrchApprove.tsx ChildApprovals (父会话输入框上方; 子会话等审批时附着拿 perms, Hub 卡片兜底) | 已做 | 1. 打开 ?agmock 的 上传模块收尾 (编排) 2. 输入框上方 子 Agent 等你批准 卡 (Claude Code · 审查 Net.kt 改动) 3. 点 允许一次, 卡片消失, 状态条变 1 运行中 | 通过 2026-11-30 R13 (?agmock playwright 1440 暗色; 截图 shots/r13-orch-parent.png, r13-orch-approved.png) | 只用按钮答, 不抢父会话审批卡的 Enter / Esc |
 | 218 | 审批与权限 | push hooks 审批详情 | apps/web/src/components/chat/PushHooksApprovalDetails.tsx | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 219 | 审批与权限 | 权限检查清单 (系统权限) | apps/web/src/components/permissions/PermissionChecklist.tsx | 无 | 不适用 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - | 桌面端系统权限 (麦克风, 辅助功能) |
 | 220 | 改动面板 | 改动面板开关 (mod+d) | apps/web/src/components/DiffPanel.tsx, packages/shared/src/keybindings.ts diff.toggle | client/web/src/ui/agent/gui/RightPane.tsx 改动页 | 已做 | 1. 打开左栏任一会话 2. 按 Ctrl+D 3. 右栏改动页打开 | 通过 2026-11-29 (改动页打开) |  |

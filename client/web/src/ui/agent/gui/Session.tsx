@@ -13,6 +13,7 @@ import { agPrefs, key, useAgPrefs } from "../../../agentgui/prefs";
 import type { Item, Tool } from "../../../agentgui/reduce";
 import { sendPrompt, TXT_RESUMING } from "../../../agentgui/resume";
 import { useSubThread, withSubParts } from "../../../agentgui/subthread";
+import { OrchCtx, useOrchState } from "../../../agentgui/orch-hooks";
 import { QueuedList } from "./Queued";
 import { canSteer, steerInto, textOf, useQueue } from "../../../agentgui/queue";
 import { agentTreeOf, toMessages, withLive } from "../../../agentgui/toAgent";
@@ -32,6 +33,8 @@ import { TopSlot } from "./TopSlot";
 import { LoginCard } from "./Login";
 import { ApproveOnly, basename, guiLink, INBOX, ReconnectBar } from "./parts";
 import { FindBar } from "./Find";
+import { OrchBar } from "./Orch";
+import { ChildApprovals } from "./OrchApprove";
 import { Timeline, VIEWS } from "./Timeline";
 
 type Tab = "chat" | "trajectory" | "context";
@@ -84,6 +87,8 @@ export function SessionView({ right, toggleRight, draft }: Props) {
 
   const info = c.sessions.find((x) => x.id === sid);
   const ready = c.state === "ready";
+  // 跨 CLI 编排 (#192): 父会话 / 子会话关系与子 Agent 状态
+  const orch = useOrchState(c.c, c.sessions, sid, ready);
   // 会话已报错 / 结束而这一轮的回包没到时, 按会话状态结束这一轮 (不再一直工作中)
   // 断线 (c.lost) 时停掉 "工作中" 计时并说明; 发了停止还在等收尾 (info.stopping) 时标 "正在停止"
   const lost = c.lost && !ready;
@@ -256,6 +261,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
             )}
             {hasPlan && <PlanPanel key={running ? "live" : "done"} placement="dock" defaultCollapsed={!running} live={running} className="mb-1.5" />}
             {login && <LoginCard conn={c.c} login={login} instance={inst} onDone={retry} />}
+            <ChildApprovals />
             {perm && <WorkPermCard card={perm} more={perms.length - 1} busy={Boolean(s.answering[perm.rid] || hub.answering[`${host}/${perm.rid}`])} onAnswer={(o) => answer(perm, o)} />}
           </>
         }
@@ -269,6 +275,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
   );
 
   return (
+    <OrchCtx.Provider value={orch}>
     <AgentProvider toolViews={VIEWS} actions={actions} cwd={info?.cwd} markdown={MD} messages={messages} agents={agents.order.length ? agents : undefined} openAgentId={openAgent} onOpenAgent={setOpenAgent} display={prefs.display} mode={prefs.toolMode}>
       <div className="flex min-h-0 min-w-0 flex-1">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -303,6 +310,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
           </IconButton>
         </TopSlot>
         <ReconnectBar state={c.state} />
+        <OrchBar />
         {blocked && turns.length === 0 ? (
           <>
             <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-sm text-muted-foreground">
@@ -338,5 +346,6 @@ export function SessionView({ right, toggleRight, draft }: Props) {
       )}
       </div>
     </AgentProvider>
+    </OrchCtx.Provider>
   );
 }

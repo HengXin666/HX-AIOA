@@ -281,3 +281,17 @@
 - 自测: `npm run typecheck` 0; `turn.check` 25 项 (新增断线 / 正在停止 / 恢复失败 7 项), `reduce.check` 36 项, `timeline.check` 23 项通过。
 - 没在浏览器里测的: 断线与 "正在停止" (模拟探针不发 stopping, 也不好模拟断线超时), 只由 `turn.check` 覆盖。断线时还开着的工具行仍显示进行中 (只停了 "工作中" 计时), 连回后按真实状态更新。
 - 仍待 HX-UI PR: Conversation 自带 followEnd (删 `follow.ts`); MessageList 支持用户消息操作位 (删 `Timeline.tsx` 里自己渲染的 MessageRows); AssistantMessage / ActivityGroup 的标题去重开关 (删 `ONE_TURN_TITLE`)。
+
+## R13 跨 CLI 编排网页界面 (#192, 2026-11-30 21:40 起, oa_3)
+
+- 对齐 t3code `ProviderSubagentBar.tsx` / `ChildThreadApprovals.tsx` / 子线程 `delegatedFrom`; 数据来自会话 `info.parent`, hx `orch/list` (有子 Agent 在跑时每 3 秒再取), 回流消息 prompt 块 `_meta.hxOrch`。
+- 左栏: 子会话挂在父会话下 (`tree-model.ts` `buildTree` 的 `parentOf`, 只挂一层, 父会话不在列表时照常进项目), 父会话行可折叠, 折叠状态与文件夹同存本机。
+- 父会话时间线: `spawn_agent` 调用 (任何前缀: `mcp__hx-orch__spawn_agent`, `hx-orch.spawn_agent`) 画成子 Agent 卡片: Agent 名, 标题, 任务, 状态 (运行中 / 等待审批 / 完成 / 出错 / 已停止), 完成时结果第一行, 出错原因, "打开子会话" 跳过去。
+- 父会话顶部子 Agent 状态条: 各状态计数 + 每个子 Agent 一枚 (点了跳子会话); 子会话等审批时父会话输入框上方出 "子 Agent 等你批准" 卡 (附着子会话拿 perms, Hub 卡片兜底), 可直接允许 / 拒绝, 不抢父会话自己审批卡的快捷键。
+- 回流消息不再显示成用户消息: `reduce.ts` 认出 `_meta.hxOrch` 记成 `turn.orch` (`user: null`, 重试不会把它当用户原话重发), 这一轮开头是 "子 Agent 结果" 卡: 交回的子 Agent 标签 + 结果正文 (探针写的开头去掉, 每段段首改成 "Agent · 标题")。
+- 子会话顶部 "由 Codex 派出 · 父会话标题", "回到父会话" 跳回。
+- 文件: 新增 `client/web/src/agentgui/orch.ts`, `orch-hooks.ts`, `orch.check.ts`, `dev-mock-orch.ts`, `client/web/src/ui/agent/gui/Orch.tsx`, `OrchApprove.tsx`; 改 `reduce.ts`, `toAgent.ts`, `tree-model.ts`, `Session.tsx`, `Timeline.tsx`, `SessionTree.tsx`, `SidebarTree.tsx`; `dev-mock.ts` 只加 import, 构造里一段场景, `orch/list` 一行改调 `mockOrchList`。
+- 验证: `npm run typecheck` 0; `npm run build -w client/web` 0; `orch.check` 32 项, `tree.check` 15, `reduce.check` 37, `timeline.check` 23, `turn.check` 25, `acp.check` 22 全过。
+- 浏览器 (vite `127.0.0.1:5191/?agmock`, playwright + `/usr/sbin/chromium`, 1440x900 暗色, 页面无报错): 模拟场景 "上传模块收尾 (编排)" (Codex 派出三个子 Agent: 完成 / 等审批 / 出错, 一条回流): 状态条 "1 等待审批 · 1 出错 · 1 完成", 3 张子 Agent 卡片, 1 张子 Agent 结果卡, 1 张子会话审批卡; 卡片 "打开子会话" 跳到 o3, 顶部 "由 Codex 派出"; "回到父会话" 跳回; 在父会话点 "允许一次" 后状态条变 "1 运行中", 审批卡消失; 左栏方向键左收起父会话 (三层子会话 3 -> 0), 方向键右再展开。
+- 截图: `shots/r13-orch-parent.png` (状态条, 子 Agent 结果, 父会话里的子会话审批), `shots/r13-orch-spawn.png` (子 Agent 卡片), `shots/r13-orch-child.png` (子会话 由 X 派出), `shots/r13-orch-approved.png` (父会话里批准后), `shots/r13-orch-folded.png` (左栏收起子会话)。
+- 没做 / 限制: 回流那一轮的轮次头把 "子 Agent 结果" 记成 1 次调用; 子会话不能在左栏拖到别处 (始终挂在父会话下); 没用真 Agent 跑 (只模拟探针 + 单测), 真机按 `tools/e2e-agent-orch.mjs` 的格式对过; 子会话被人在父会话外删掉后, 卡片只剩 orch/list 给的状态。

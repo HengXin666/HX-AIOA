@@ -10,6 +10,7 @@ import { mockChanges, mockPrInfo, mockPrMade } from "./dev-mock-diff";
 import { mockUsage } from "./dev-mock-usage";
 import { mockSeen, mockSwitch, planCard, planTool, wantsPlan } from "./dev-mock-approve";
 import { timelineScenes } from "./dev-mock-timeline";
+import { mockOrchList, orchScenes } from "./dev-mock-orch";
 
 // 只在 dev 下用: 内存里的模拟探针, 走与真实直连相同的帧, 用来看归约与渲染
 export const MOCK_HOST = "mock-pc";
@@ -96,6 +97,13 @@ class MockProbe implements Sock {
     this.addSession("s4", "探针终端 PTY", "running", []);
     this.addSession("s5", "整理周报", "idle", [], "~/notes");
     for (const t of timelineScenes()) this.addSession(t.id, t.title, "idle", t.log);
+    // 跨 CLI 编排 (#192): Codex 主会话 + 三个子会话, 其中一个等审批
+    for (const o of orchScenes()) {
+      this.addSession(o.id, o.title, o.state, o.log);
+      Object.assign(this.sessions[this.sessions.length - 1]!, o.extra);
+      const card = o.card?.(MOCK_HOST, CWD);
+      if (card) (this.cards[o.id] = [card]), agHub.mockCard(card);
+    }
     setTimeout(() => {
       this.readyState = 1;
       this.onopen?.();
@@ -387,7 +395,7 @@ class MockProbe implements Sock {
         return ok([]);
       // 跨 CLI 编排 (#192): 这个会话派出的子会话
       case "orch/list":
-        return ok({ children: this.sessions.filter((x) => x.parent?.sid === p.sid).map((x) => ({ id: x.id, agent: x.agent, title: x.title, status: x.state === "running" ? "running" : "done" })), agents: [{ id: "claude", name: "Claude Code", kind: "claude" }, { id: "codex", name: "Codex", kind: "codex" }] });
+        return ok(mockOrchList(this.sessions, String(p.sid)));
       case "ckpt/list":
       case "ckpt/revert":
         try {

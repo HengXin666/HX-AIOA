@@ -11,6 +11,7 @@ import { FOLLOW_END_BAND } from "../../../agentgui/timeline-const";
 import { plainOutput } from "../../../agentgui/toAgent";
 import { useGui } from "./ctx";
 import { RewindAction } from "./Rewind";
+import { ORCH_VIEWS } from "./Orch";
 
 // 命令的完整输出只在展开时向探针要 (tool/output), 流里的片段先顶着
 function LazyTerminal({ call }: ToolViewProps) {
@@ -31,7 +32,8 @@ function LazyTerminal({ call }: ToolViewProps) {
   return <TerminalOutput command={String(call.args?.command ?? "")} output={full ?? call.output ?? ""} running={running} />;
 }
 
-export const VIEWS: ToolViews = { bash: { ...terminalView, Body: LazyTerminal } };
+// 编排 (#192): spawn_agent 画成子 Agent 卡片, 回流消息画成 "子 Agent 结果"
+export const VIEWS: ToolViews = { bash: { ...terminalView, Body: LazyTerminal }, ...ORCH_VIEWS };
 
 type ListProps = { messages: AgentMessage[]; running: boolean; onRetry: (m: AgentMessage) => void; onEdit: (m: AgentMessage) => void; empty: ReactNode };
 
