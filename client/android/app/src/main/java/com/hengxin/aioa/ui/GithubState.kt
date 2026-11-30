@@ -104,7 +104,7 @@ class GithubState(private val context: Context, private val scope: CoroutineScop
     var recent by mutableStateOf<List<GhActivity>>(emptyList())
         private set
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    /** 主人启用了 GitHub 插件; 停用时服务端接口 404, 各处入口隐藏。记在本地, 下次打开先按上次的显示。 */
+    /** 本账号启用了 GitHub 插件 (#200 起按账号独享, 数据是自己的); 没启用时服务端接口 404, 各处入口隐藏。记在本地, 下次打开先按上次的显示。 */
     var enabled by mutableStateOf(!prefs.getBoolean(KEY_OFF, false))
         private set
     val details = mutableStateMapOf<String, GhDetail>()

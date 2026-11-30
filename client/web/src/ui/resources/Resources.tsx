@@ -6,7 +6,6 @@ import { NavIcon } from "../shell/NavIcon";
 import { CfUsagePage } from "./CfUsage";
 import { GithubPage } from "./Github";
 import { HostsPage } from "./Hosts";
-import { GithubViewersButton } from "./GithubViewers";
 import { lazy, Suspense } from "react";
 import { nav, useLoc } from "../../app/router";
 
@@ -52,7 +51,6 @@ export default function Resources({ route, layout }: { route: Extract<Route, { n
             </a>
           ))}
         </nav>
-        {tab === "gh" && owner && <GithubViewersButton />}
       </header>
       <div className="min-h-0 flex-1">
         {tab === "hosts" && <HostsPage subject={route.id} layout={layout} />}

@@ -47,15 +47,11 @@ fun ChoiceGroup(d: PluginDetail, enabled: Boolean, onChoose: (String, String?) -
     }
 }
 
-/** 本账号启用开关; 归整个部署的服务端插件子号只看说明。 */
+/** 本账号启用开关: 所有插件都按账号独享 (#200), 每个账号自己启用, 自己配置。 */
 @Composable
 fun EnableGroup(d: PluginDetail, enabled: Boolean, onToggle: (Boolean) -> Unit) {
-    if (d.deploy && !d.owner) {
-        SettingsGroup("启用") { NoteRow("这个插件的数据属于整个部署, 由主人启用后大家一起用, 你不用单独启用。") }
-        return
-    }
-    val hint = if (d.agentless) "这个插件没有 Agent, 不用安装。停用后它的接口与入口都隐藏, 数据保留, 再启用即恢复。"
-    else "只对你的账号生效, 数据归你自己; 群和 Agent 由主人安装。停用后数据保留, 再启用即恢复。"
+    val hint = if (d.agentless) "只对你的账号生效, 自己配置, 数据归你自己; 这个插件没有 Agent, 不用安装。停用后它的接口与入口都隐藏, 数据保留, 再启用即恢复。"
+    else "只对你的账号生效, 自己配置, 数据归你自己; 群和 Agent 由主人安装。停用后数据保留, 再启用即恢复。"
     SettingsGroup("启用", hint) {
         SwitchRow("启用", d.enabled) { on -> if (enabled) onToggle(on) }
     }

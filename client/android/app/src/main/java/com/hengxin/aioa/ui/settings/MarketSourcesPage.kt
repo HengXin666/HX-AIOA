@@ -27,7 +27,7 @@ private const val BODY_SP = 13
 data class MarketSource(
     val id: String, val name: String, val link: String, val official: Boolean,
     val at: Long, val count: Int, val error: String?, val skipped: List<String>,
-    // 私有仓库: 用 GitHub 授权读取, 插件只给主人
+    // 私有仓库: 用主人的 GitHub 授权读取; 放行后每个账号自己启用 (#200)
     val private: Boolean = false,
 )
 
@@ -71,7 +71,7 @@ fun MarketSourcesPage(onBack: () -> Unit) {
     }
     LaunchedEffect(Unit) { val r = call(context, "GET", listOf(PATH)); list = parse(r.body); error = r.error }
     SettingsPageFrame("市场源", onBack) {
-        Paragraph("填 GitHub 仓库首页或目录链接 (仓库根目录或 plugins/ 下有 index.json)。私有仓库由主人添加, 用 GitHub 授权读取, 里面的插件只给主人。索引每 30 分钟最多拉一次, 介绍与提示词按版本缓存, 不常用时几乎不产生请求。", c.textSecondary, BODY_SP)
+        Paragraph("填 GitHub 仓库首页或目录链接 (仓库根目录或 plugins/ 下有 index.json)。私有仓库由主人添加, 用主人的 GitHub 授权读取; 里面的插件主人放行后, 每个账号自己启用, 自己配置, 数据归自己。索引每 30 分钟最多拉一次, 介绍与提示词按版本缓存, 不常用时几乎不产生请求。", c.textSecondary, BODY_SP)
         error?.let { SettingsGroup { NoteRow(it, c.danger) } }
         SettingsGroup("添加") {
             InputRow("链接", link, "https://github.com/用户/仓库") { link = it }

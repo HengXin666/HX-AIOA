@@ -7,6 +7,9 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** 插件的适用范围 (#200): 所有插件都按账号独享, 与协议 tenancyLabel 同一句。 */
+const val TENANCY_LABEL = "每个账号独享 · 自己启用, 自己配置, 数据归自己"
+
 /** 已安装的实例: 群, 工作台, 当前版本, 自动更新开关 (缺省开)。 */
 data class PluginInstall(val channel: String, val space: String?, val version: String, val installed: Long, val auto: Boolean, val base: Boolean = false)
 
@@ -34,6 +37,8 @@ data class PluginEntry(
     val foreign: Boolean = false,
     // 第三方市场源的名字; 官方源为 null
     val sourceName: String? = null,
+    // 清单写了 tenancy (#198); #200 起只能是按账号独享, 详情页显示 "适用范围"
+    val tenancy: Boolean = false,
 ) {
     val mine get() = installed != null || enabled
 
@@ -45,7 +50,7 @@ data class PluginEntry(
 }
 
 /** 详情: 介绍原文 (Markdown 或 HTML), 建议的定时, 任务提示词 (不含密钥); 没有 Agent 的插件 (如 GitHub 接入) 不安装, 只启用。
- * owner: 我是主人 (只有主人能装 Agent); deploy: 数据属于整个部署, 只看主人的启用; risky: 清单里的高危权限;
+ * owner: 我是主人 (只有主人能装 Agent); deploy: 旧服务端才会给 (#200 起插件都按账号独享, 不再下发); risky: 清单里的高危权限;
  * singles: 它提供的单选扩展点与服务, 账号可以改选; choices: 本账号在这些点上选了谁。 */
 data class PluginDetail(
     val entry: PluginEntry, val readme: String, val html: Boolean, val schedule: String?, val task: String?, val admin: Boolean,
@@ -175,6 +180,7 @@ class PluginApi(private val context: Context) {
             dev = o.optBoolean(KEY_DEV),
             foreign = o.optBoolean(KEY_FOREIGN),
             sourceName = o.optString(KEY_SOURCE_NAME).ifEmpty { null },
+            tenancy = o.optJSONObject("tenancy") != null,
             allowed = o.optJSONObject(KEY_ALLOWED)?.let { a ->
                 val risky = a.optJSONArray("risky")
                 PluginAllowed(a.optString("version"), (0 until (risky?.length() ?: 0)).mapNotNull { risky?.optString(it) })
