@@ -10,6 +10,7 @@ import {
   PATH_PLUGIN_DEV_MODE,
   PATH_PLUGIN_ENABLED,
   PATH_PLUGIN_TRUST,
+  PATH_PLUGIN_TRUST_SOURCE,
   PATH_PLUGIN_INSTALL,
   PATH_PLUGIN_UPDATE,
   PATH_PLUGINS,
@@ -20,9 +21,10 @@ import {
   type PluginInstalled,
   type PluginList,
   type PluginTrustSet,
+  type SourceTrustSet,
 } from "@hx-aioa/protocol";
 import { useEffect, useState } from "react";
-import { api, fill } from "./auth";
+import { accessToken, api, fill } from "./auth";
 import { Emitter } from "./emitter";
 import { link } from "./link";
 
@@ -128,6 +130,48 @@ export const setTrust = (id: string, on: boolean, major: boolean) =>
         headers: { "content-type": "application/json" },
       })
     : send(fill(PATH_PLUGIN_TRUST, id), DELETE).then(() => null);
+/** 整源信任 (#203, 只有主人, 只给私有源): 打开时服务端立即检查该源的插件一次 */
+export const setSourceTrust = (source: string, on: boolean, major: boolean) =>
+  on
+    ? api<SourceTrustSet>(fill(PATH_PLUGIN_TRUST_SOURCE, source), {
+        method: PUT,
+        body: JSON.stringify({ major }),
+        headers: { "content-type": "application/json" },
+      })
+    : send(fill(PATH_PLUGIN_TRUST_SOURCE, source), DELETE).then(() => null);
+
+// 插件图标与截图 (#203): 服务端代理要鉴权, 拉成 blob 地址; 地址里带版本与 sha256, 内容不变, 按地址记一份
+const assets = new Map<string, Promise<string | null>>();
+export function assetBlob(url: string): Promise<string | null> {
+  let p = assets.get(url);
+  if (!p) {
+    p = (async () => {
+      const token = await accessToken();
+      const res = await fetch(url, {
+        headers: token ? { authorization: `Bearer ${token}` } : {},
+      }).catch(() => null);
+      if (!res?.ok) return null;
+      return URL.createObjectURL(await res.blob());
+    })();
+    assets.set(url, p);
+  }
+  return p;
+}
+
+/** 拉一张代理图; 拉不到是 null, 调用方用兜底图标 */
+export function useAsset(url?: string): string | null {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    setSrc(null);
+    if (url) void assetBlob(url).then((u) => live && setSrc(u));
+    return () => {
+      live = false;
+    };
+  }, [url]);
+  return src;
+}
+
 export const devRemove = (id: string) =>
   send(fill(PATH_PLUGIN_DEV, id), DELETE);
 

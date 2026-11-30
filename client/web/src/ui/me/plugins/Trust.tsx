@@ -35,6 +35,8 @@ export function Trust({
   const id = d.manifest.id;
   const on = Boolean(d.trust);
   const major = Boolean(d.trust?.major);
+  // 由私有源整源信任带上的 (#203): 在这里关不掉, 要去市场源页关整源
+  const via = d.trust?.via;
   const set = async (next: boolean, withMajor: boolean) => {
     setBusy(true);
     try {
@@ -63,10 +65,15 @@ export function Trust({
         </span>
         <Switch
           checked={on}
-          disabled={busy}
+          disabled={busy || Boolean(via)}
           onCheckedChange={(v) => void set(v, major)}
         />
       </label>
+      {via && (
+        <p className="text-xs text-muted-foreground">
+          这个插件随私有源整源信任, 要关请到 "管理市场源" 关掉 "信任此源全部插件"。
+        </p>
+      )}
       {on && (
         <label className="flex items-center justify-between gap-3 text-sm">
           <span>
@@ -77,7 +84,7 @@ export function Trust({
           </span>
           <Switch
             checked={major}
-            disabled={busy}
+            disabled={busy || Boolean(via)}
             onCheckedChange={(v) => void set(true, v)}
           />
         </label>

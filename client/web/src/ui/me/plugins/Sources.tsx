@@ -9,10 +9,12 @@ import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Input } from "@hx/ui/ui/input";
+import { Switch } from "@hx/ui/ui/switch";
 import { ArrowLeft, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { api, fill } from "../../../core/auth";
+import { setSourceTrust } from "../../../core/plugins";
 import { LOCALE } from "../../../core/constants";
 import { errText, Group } from "../parts";
 
@@ -97,6 +99,19 @@ export function Sources({ onBack }: { onBack: () => void }) {
               跳过: {s.skipped.join("; ")}
             </p>
           ) : null}
+          {s.private && (
+            <SourceTrust
+              s={s}
+              busy={busy}
+              onSet={(on, major) =>
+                void run(async () => {
+                  const r = await setSourceTrust(s.id, on, major);
+                  const n = r?.results.filter((e) => e.result === "allowed").length ?? 0;
+                  if (n) toast(`已自动放行 ${n} 个插件的新版`);
+                })
+              }
+            />
+          )}
           {!s.official && (
             <ConfirmDialog
               trigger={
@@ -140,6 +155,34 @@ export function Sources({ onBack }: { onBack: () => void }) {
         <RefreshCw />
         立即刷新全部
       </Button>
+    </>
+  );
+}
+
+// 整源信任 (#203, 只有主人, 只给私有源): 该源已放行的插件都按始终信任处理, 护栏与单个插件完全一样
+function SourceTrust({ s, busy, onSet }: { s: MarketSource; busy: boolean; onSet: (on: boolean, major: boolean) => void }) {
+  const on = Boolean(s.trust);
+  const major = Boolean(s.trust?.major);
+  return (
+    <>
+      <label className="flex items-center justify-between gap-3 text-sm">
+        <span>
+          信任此源全部插件
+          <span className="block text-xs text-muted-foreground">
+            这个源里已放行的插件出新版时自动放行, 不用逐个开 "始终信任"。新版要新权限, 新依赖服务, 新监听事件, 新接管扩展点, 或新带服务端代码 / Agent 时照样拦下, 发通知等你手动看; 新上架的插件第一次仍要手动放行。
+          </span>
+        </span>
+        <Switch checked={on} disabled={busy} onCheckedChange={(v) => onSet(v, major)} />
+      </label>
+      {on && (
+        <label className="flex items-center justify-between gap-3 text-sm">
+          <span>
+            含大版本
+            <span className="block text-xs text-muted-foreground">主版本号变了也自动放行。</span>
+          </span>
+          <Switch checked={major} disabled={busy} onCheckedChange={(v) => onSet(true, v)} />
+        </label>
+      )}
     </>
   );
 }
