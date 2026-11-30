@@ -27,6 +27,10 @@ const ASIDE_WIDTH = 300;
 
 // 云 Agent 插件空间整页 (#187, 组件类型 cloud_agent), 对齐云端的三栏: 左栏账号 (分组, 邮箱, 剩余额度, 进行中),
 // 中间是账号的聊天 / 项目对话, 右栏是这个账号的额度与出口 IP。名称与分组写回云端, 本地不存
+// 同一账号多久最多请云端盯一次, 一次最多几个
+const WATCH_EVERY_MS = 120_000;
+const WATCH_BATCH = 6;
+
 export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?: () => void }) {
   const layout = useLayout();
   const visible = useVisible();
@@ -95,6 +99,18 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
     setEvt(e);
     if (e.type === "message") loadRuns();
   });
+
+  // 在忙但没有具体动态的账号: 请云端盯它正在工作的会话, 侧栏就能显示 "思考 / 调用工具" 这类实时动态, 而不是只有 "正在工作"
+  const watched = useRef(new Map<string, number>());
+  useEffect(() => {
+    if (!gw || !visible) return;
+    const now = Date.now();
+    const idle = Object.entries(live).filter(([id, l]) => l.busy && !l.text && now - (watched.current.get(id) ?? 0) > WATCH_EVERY_MS);
+    for (const [id, l] of idle.slice(0, WATCH_BATCH)) {
+      watched.current.set(id, now);
+      void ca.caWatch(gw, id, l.sessionId).catch(() => undefined);
+    }
+  }, [live, gw, visible]);
 
   // 某个账号的回复落定 (回调写回) 就刷新它的额度, 侧栏里的剩余跟着变
   useEffect(() => {
@@ -244,6 +260,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
               onInfo={wide ? undefined : () => setInfo(true)}
               onSent={loadRuns}
               onSettled={() => (loadRuns(), loadQuota(account.id))}
+              onRotate={() => rotateIp(account)}
             />
           ) : (
             <EmptyState>{TXT_CA_PICK}</EmptyState>

@@ -3,6 +3,8 @@ import {
   PATH_CLOUD_AGENT_ACCOUNT_PROJECTS,
   PATH_CLOUD_AGENT_ACCOUNT_PROXY,
   PATH_CLOUD_AGENT_ACCOUNT_PROXY_ROTATE,
+  PATH_CLOUD_AGENT_ACCOUNT_PROJECT,
+  PATH_CLOUD_AGENT_ACCOUNT_WATCH,
   PATH_CLOUD_AGENT_ACCOUNT_QUOTA,
   PATH_CLOUD_AGENT_ACCOUNTS,
   PATH_CLOUD_AGENT_GROUP,
@@ -101,6 +103,9 @@ export const caPatchAccount = (id: string, accountId: string, p: CloudAgentAgent
 export const caAccountQuota = (id: string, accountId: string) => api<CloudAccountQuota>(fill(PATH_CLOUD_AGENT_ACCOUNT_QUOTA, id, accountId));
 export const caProxy = async (id: string, accountId: string): Promise<CloudProxy> => (await api<{ proxy: CloudProxy }>(fill(PATH_CLOUD_AGENT_ACCOUNT_PROXY, id, accountId))).proxy;
 export const caRotateProxy = (id: string, accountId: string) => api<CloudProxyRotated>(fill(PATH_CLOUD_AGENT_ACCOUNT_PROXY_ROTATE, id, accountId), json("POST", {}));
+export const caDeleteProject = (id: string, accountId: string, projectId: string) => api<{ deleted: true }>(fill(PATH_CLOUD_AGENT_ACCOUNT_PROJECT, id, accountId, projectId), { method: "DELETE" });
+export const caWatch = (id: string, accountId: string, projectId?: string) =>
+  api<{ watching: boolean; projectId?: string }>(fill(PATH_CLOUD_AGENT_ACCOUNT_WATCH, id, accountId), json("POST", projectId ? { projectId } : {}));
 export const caNewProject = (id: string, accountId: string, title?: string) => api<CloudAgentProject>(fill(PATH_CLOUD_AGENT_ACCOUNT_PROJECTS, id, accountId), json("POST", title ? { title } : {}));
 export const caRuns = async (id: string): Promise<CloudRun[]> => (await api<{ runs: CloudRun[] }>(fill(PATH_CLOUD_AGENT_RUNS, id))).runs ?? [];
 export const caAddGroup = (id: string, name: string) => api<CloudAgentGroup>(fill(PATH_CLOUD_AGENT_GROUPS, id), json("POST", { name }));

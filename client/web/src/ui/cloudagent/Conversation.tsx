@@ -1,5 +1,4 @@
 import {
-  CLOUD_AGENT_MAIN_KIND,
   CLOUD_AGENT_POLL_MS,
   type CloudAccount,
   type CloudAccountQuota,
@@ -13,13 +12,14 @@ import {
 import { PromptInput } from "@hx/ui/agent";
 import { Alert, AlertDescription } from "@hx/ui/ui/alert";
 import { Button } from "@hx/ui/ui/button";
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
-import { Info, Plus } from "lucide-react";
+import { Info } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useVisible } from "../../app/hooks";
 import * as ca from "../../core/cloud-agent";
 import { EmptyState, PageHeader } from "../kit/Panes";
-import { CA_HISTORY, CA_NO_AGENT, TXT_CA_MAIN, TXT_CA_NO_MSG, TXT_CA_PROJECTS, TXT_CA_WAITING } from "./constants";
+import { CA_HISTORY, CA_NO_AGENT, TXT_CA_NO_MSG, TXT_CA_WAITING } from "./constants";
+import { ForbiddenNotice, friendly, isForbidden, isMissing, msgOf } from "./errors";
+import { isWorking, pickDefault, SessionPicker } from "./SessionPicker";
 import { HxoaLink } from "./HxoaLink";
 import { Messages } from "./Messages";
 import { AccountAvatar } from "./Avatar";
@@ -30,6 +30,9 @@ import { RUN_TEXT } from "./runs";
 import type { StreamState } from "./stream";
 import { TextDialog } from "./TextDialog";
 import { err } from "./util";
+
+// 会话列表 (含每个会话是否在工作) 页面开着时多久重取一次
+const PROJECTS_REFRESH_MS = 20_000;
 
 type Waiting = { messageId: string; since: number };
 type Streaming = { messageId: string; text: string; tools?: CloudLiveTool[] };
@@ -68,6 +71,7 @@ export function Conversation({
   onInfo,
   onSent,
   onSettled,
+  onRotate,
 }: {
   gateway: string;
   account: CloudAccount;
@@ -82,6 +86,7 @@ export function Conversation({
   onInfo?: () => void;
   onSent: () => void;
   onSettled: () => void;
+  onRotate: () => Promise<void>;
 }) {
   const visible = useVisible();
   const [projects, setProjects] = useState<CloudAgentProject[] | null>(null);
@@ -93,6 +98,8 @@ export function Conversation({
   const [live, setLive] = useState<Streaming | null>(null);
   const [failed, setFailed] = useState<Failed | null>(null);
   const [creating, setCreating] = useState(false);
+  const [projErr, setProjErr] = useState("");
+  const [rotating, setRotating] = useState(false);
   const localRef = useRef(local);
   localRef.current = local;
   const target: ca.ChatTarget = {
@@ -108,9 +115,10 @@ export function Conversation({
     ca.caProjects(gateway, account.id).then(
       (l) => {
         setProjects(l);
+        setProjErr("");
         return l;
       },
-      (e) => (setProjects([]), err(e), [] as CloudAgentProject[]),
+      (e) => (setProjects((p) => p ?? []), setProjErr(msgOf(e)), [] as CloudAgentProject[]),
     );
   // 换账号时旧账号的项目列表可能晚到: 只认当前账号的, 否则会拿 A 的会话 id 去取 B 的消息 (上游回 403)
   useEffect(() => {
@@ -118,14 +126,26 @@ export function Conversation({
     setProjects(null);
     void loadProjects().then((l) => {
       if (!alive) return;
-      if (session && l.some((p) => p.id === session)) return;
-      const main = l.find((p) => p.kind === CLOUD_AGENT_MAIN_KIND) ?? l[0];
-      if (main) onSession(main.id);
+      // 正在工作且最新的优先, 其次上次看的, 再次最近更新的
+      const next = pickDefault(l, session);
+      if (next && next !== session) onSession(next);
     });
     return () => {
       alive = false;
     };
   }, [gateway, account.id]);
+
+  // 会话的工作状态会变: 页面开着时定时重取列表
+  useEffect(() => {
+    if (!visible) return;
+    const t = setInterval(() => void loadProjects(), PROJECTS_REFRESH_MS);
+    return () => clearInterval(t);
+  }, [gateway, account.id, visible]);
+
+  // 让云端盯当前会话的实时动态 (思考 / 调用工具), 动态从事件流的 activity 回来; 旧版云端没有这个接口, 忽略
+  useEffect(() => {
+    if (session) void ca.caWatch(gateway, account.id, session).catch(() => undefined);
+  }, [gateway, account.id, session]);
 
   const load = async (): Promise<CloudMessage[] | null> => {
     if (!session) return null;
@@ -138,7 +158,7 @@ export function Conversation({
       setLocal((l) => l.filter((m) => !server.some((s) => s.role === "user" && s.text.trim() === m.text.trim())));
       return server;
     } catch (e) {
-      if (keyRef.current === at) setLoadErr(e instanceof Error ? e.message : String(e));
+      if (keyRef.current === at) setLoadErr(msgOf(e));
       setList((l) => l ?? []);
       return null;
     }
@@ -241,7 +261,32 @@ export function Conversation({
     } catch (e) {
       setLocal((l) => l.filter((m) => m.id !== mine.id));
       setDraft(body);
-      err(e);
+      if (isForbidden(msgOf(e))) setLoadErr(msgOf(e));
+      else err(e);
+    }
+  };
+
+  const rotate = async () => {
+    setRotating(true);
+    await onRotate();
+    setRotating(false);
+    setLoadErr("");
+    setProjErr("");
+    void loadProjects();
+    void load();
+  };
+
+  const remove = async (p: CloudAgentProject) => {
+    try {
+      await ca.caDeleteProject(gateway, account.id, p.id);
+    } catch (e) {
+      throw new Error(isMissing(msgOf(e)) ? "云端还不支持删除, 需要先把云端更新到新版" : friendly(e));
+    }
+    const left = (projects ?? []).filter((x) => x.id !== p.id);
+    setProjects(left);
+    if (p.id === session) {
+      const next = pickDefault(left);
+      if (next) onSession(next);
     }
   };
 
@@ -256,17 +301,20 @@ export function Conversation({
     }
   };
 
-  const mains = (projects ?? []).filter((p) => p.kind === CLOUD_AGENT_MAIN_KIND);
-  const others = (projects ?? []).filter((p) => p.kind !== CLOUD_AGENT_MAIN_KIND);
+  const cur = projects?.find((p) => p.id === session);
+  // 别处发起的回复也算: 当前会话在工作, 或 (云端没给会话状态时) 账号在忙
+  const busyHere = Boolean(wait) || Boolean(cur && isWorking(cur)) || Boolean(activity?.busy && !projects?.some((p) => p.status));
+  const liveText = activity?.text || account.activity;
+  const forbidden = isForbidden(loadErr) || isForbidden(projErr);
   const shown = mergeLocal(list ?? [], local);
   // 正在工作中: 把实时动态 (思考 / 搜索等), 逐字的正文与工具过程拼成一个临时气泡
-  const working: CloudMessage | null = wait
+  const working: CloudMessage | null = busyHere
     ? (() => {
         const blocks: CloudMessageBlock[] = [
           {
             type: "status",
             state: "working",
-            text: activity?.text || account.activity || "正在工作中…",
+            text: liveText || "正在工作中…",
           },
         ];
         for (const t of live?.tools ?? [])
@@ -287,18 +335,18 @@ export function Conversation({
       })()
     : null;
   const view = working ? [...shown.filter((m) => m.id !== working.id), working] : shown;
-  const body = !session ? (
-    <EmptyState>{projects === null ? "加载会话中" : "这个账号还没有会话, 新建一个项目对话开始"}</EmptyState>
+  const body = forbidden ? null : !session ? (
+    <EmptyState>{projects === null ? "加载会话中" : projErr ? `会话列表取不到: ${projErr}` : "这个账号还没有会话, 新建一个项目对话开始"}</EmptyState>
   ) : list === null ? (
     <EmptyState>加载中</EmptyState>
   ) : loadErr && !view.length ? (
     <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-sm">
-      <span className="text-destructive">消息取不到: {loadErr}</span>
+      <span className="text-destructive">消息取不到: {friendly(loadErr)}</span>
       <Button size="sm" variant="outline" onClick={() => void load()}>
         重试
       </Button>
     </div>
-  ) : !view.length && !wait ? (
+  ) : !view.length && !busyHere ? (
     <EmptyState>{TXT_CA_NO_MSG}</EmptyState>
   ) : (
     <Messages list={view} waiting={false} streaming={working?.id} />
@@ -310,7 +358,7 @@ export function Conversation({
         back={back}
         title={
           <span className="flex min-w-0 items-center gap-2">
-            <AccountAvatar accountId={account.id} mood={wait ? "working" : "idle"} size={28} />
+            <AccountAvatar accountId={account.id} mood={busyHere ? "working" : "idle"} size={28} />
             <span className="truncate">{account.email || account.name}</span>
           </span>
         }
@@ -325,36 +373,7 @@ export function Conversation({
         }
         actions={
           <>
-            <Select value={session} onValueChange={onSession}>
-              <SelectTrigger size="sm" className="max-w-60">
-                <SelectValue placeholder="选择会话" />
-              </SelectTrigger>
-              <SelectContent>
-                {mains.length > 0 && (
-                  <SelectGroup>
-                    <SelectLabel>{TXT_CA_MAIN}</SelectLabel>
-                    {mains.map((p) => (
-                      <SelectItem key={p.id} value={p.id}>
-                        {p.title || TXT_CA_MAIN}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                )}
-                {others.length > 0 && (
-                  <SelectGroup>
-                    <SelectLabel>{TXT_CA_PROJECTS}</SelectLabel>
-                    {others.map((p) => (
-                      <SelectItem key={p.id} value={p.id}>
-                        {p.title || p.id}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                )}
-              </SelectContent>
-            </Select>
-            <Button size="icon-sm" variant="ghost" aria-label="新建项目对话" onClick={() => setCreating(true)}>
-              <Plus />
-            </Button>
+            <SessionPicker projects={projects} session={session} liveText={liveText} onSession={onSession} onDelete={remove} onNew={() => setCreating(true)} />
             {onInfo && (
               <Button size="icon-sm" variant="ghost" aria-label="账号信息" onClick={onInfo}>
                 <Info />
@@ -364,6 +383,11 @@ export function Conversation({
         }
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
+        {forbidden && (
+          <div className="p-4">
+            <ForbiddenNotice rotating={rotating} onRotate={() => void rotate()} onRetry={() => (setLoadErr(""), setProjErr(""), void loadProjects(), void load())} />
+          </div>
+        )}
         {body}
         {failed && (
           <div className="px-4 pb-3">

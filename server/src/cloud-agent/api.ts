@@ -3,6 +3,8 @@ import {
   PATH_CLOUD_AGENT_ACCOUNT_PROJECTS,
   PATH_CLOUD_AGENT_ACCOUNT_PROXY,
   PATH_CLOUD_AGENT_ACCOUNT_PROXY_ROTATE,
+  PATH_CLOUD_AGENT_ACCOUNT_PROJECT,
+  PATH_CLOUD_AGENT_ACCOUNT_WATCH,
   PATH_CLOUD_AGENT_ACCOUNT_QUOTA,
   PATH_CLOUD_AGENT_ACCOUNTS,
   PATH_CLOUD_AGENT_RUNS,
@@ -42,7 +44,7 @@ import { CODE_BAD_REQUEST, DELETE, GET, PATCH, POST } from "../constants";
 import { type Core, type Handler, OWNER, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, clampInt, json, pathParam, readJson } from "../http";
 import type { PluginContext } from "../plugins/sdk/types";
-import { accountProxy, accountQuota, createProject, listAccounts, patchAccount, rotateProxy } from "./account-ops";
+import { accountProxy, accountQuota, createProject, deleteProject, listAccounts, patchAccount, rotateProxy, watchAccount } from "./account-ops";
 import type { CloudAgentService, MessageScope } from "./service";
 
 /** 插件服务实例; 启用门控由宿主统一做 (scope owner, 只看主人的启用)。 */
@@ -138,6 +140,17 @@ export const cloudAgentRoutes = (_ctx: PluginContext): Route[] => [
     const raw = ((await readJson(c.req)) ?? {}) as { title?: unknown };
     const title = typeof raw.title === "string" ? raw.title.trim().slice(0, TITLE_MAX) : "";
     return json(await createProject(svcOf(c.core), id, accountId, title || undefined));
+  }),
+  r(DELETE, PATH_CLOUD_AGENT_ACCOUNT_PROJECT, async (c) => {
+    const id = gw(c);
+    return json(await deleteProject(svcOf(c.core), id, ref(c, 1, "accountId"), ref(c, 2, "projectId")));
+  }),
+  r(POST, PATH_CLOUD_AGENT_ACCOUNT_WATCH, async (c) => {
+    const id = gw(c);
+    const accountId = ref(c, 1, "accountId");
+    const raw = ((await readJson(c.req)) ?? {}) as { projectId?: unknown };
+    const projectId = typeof raw.projectId === "string" && isCloudAgentRef(raw.projectId) ? raw.projectId : undefined;
+    return json(await watchAccount(svcOf(c.core), id, accountId, projectId));
   }),
   r(PATCH, PATH_CLOUD_AGENT_GATEWAY, async (c) => {
     const id = gw(c);

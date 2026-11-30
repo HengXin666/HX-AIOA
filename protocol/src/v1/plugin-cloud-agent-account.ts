@@ -10,6 +10,10 @@ export const PATH_CLOUD_AGENT_ACCOUNT_PROXY = `${PATH_CLOUD_AGENT_ACCOUNT}/proxy
 export const PATH_CLOUD_AGENT_ACCOUNT_PROXY_ROTATE = `${PATH_CLOUD_AGENT_ACCOUNT_PROXY}/rotate`;
 // 新建项目对话: POST 到账号的项目列表
 export const PATH_CLOUD_AGENT_ACCOUNT_PROJECTS = PATH_CLOUD_AGENT_PROJECTS;
+// 删除一个项目对话 (云端不可恢复)
+export const PATH_CLOUD_AGENT_ACCOUNT_PROJECT = `${PATH_CLOUD_AGENT_PROJECTS}/{projectId}`;
+// 让云端盯一个会话的实时动态 (思考 / 调用工具等), 结果走事件流 snapshot 的 activity; 不给 projectId 时盯正在工作的那个
+export const PATH_CLOUD_AGENT_ACCOUNT_WATCH = `${PATH_CLOUD_AGENT_ACCOUNT}/watch`;
 // 发出去的消息与完成情况 (由云端回调更新), 页面拿它显示 "进行中"
 export const PATH_CLOUD_AGENT_RUNS = `${PATH_CLOUD_AGENT_GATEWAY}/runs`;
 
