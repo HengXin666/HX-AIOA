@@ -79,7 +79,7 @@ function PrItem({ pr, onOpen }: { pr: PrRow; onOpen: () => void }) {
   const [st, tone] = pr.draft && pr.state === "OPEN" ? ["草稿", "text-muted-foreground"] : (STATE_ZH[pr.state] ?? [pr.state, "text-muted-foreground"]);
   const Icon = pr.draft ? GitPullRequestDraft : GitPullRequest;
   return (
-    <button type="button" onClick={onOpen} className="flex w-full items-start gap-2 border-b px-3 py-2 text-left hover:bg-accent/50" aria-label={`PR #${pr.number} ${pr.title}`}>
+    <Button variant="ghost" onClick={onOpen} className="h-auto w-full items-start justify-start gap-2 whitespace-normal rounded-none border-b px-3 py-2 text-left font-normal" aria-label={`PR #${pr.number} ${pr.title}`}>
       <Icon className={`mt-0.5 size-4 shrink-0 ${tone}`} />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="truncate text-sm font-medium">{pr.title}</span>
@@ -98,6 +98,6 @@ function PrItem({ pr, onOpen }: { pr: PrRow; onOpen: () => void }) {
           {pr.updated > 0 && <span>{ago(pr.updated)}</span>}
         </span>
       </span>
-    </button>
+    </Button>
   );
 }

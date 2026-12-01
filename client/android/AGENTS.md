@@ -32,7 +32,7 @@
 | 标签与计数 | `SoftTag`, `CountChip`, `Dot`, `LiveDot` | `HomeBlocks.kt`, `HomeShell.kt`, `Card.kt`, `HomeCharts.kt` |
 | 开关, 进度 | `FlatSwitch`, `ProgressBar`, `ProgressLine`, `CheckBox` | `HomeBlocks.kt`, `TaskCard.kt` |
 | 三态 | `StateBody` (加载 / 空 / 错误 / 过期), `Skeleton` | `States.kt`, `Card.kt` |
-| 图表 | `Sparkline`, `LineChart`, `AreaChart`, `Ring`, `Meter`, `Heatmap`, `MixChart`, `ComboChart`, `RadialBars`, 配色 `chartPalette()` / `hxPalette()` | `Chart.kt`, `HomeCharts.kt`, `GhCharts.kt`, `ComboChart.kt`, `RadialCharts.kt`, `ChartPalette.kt` |
+| 图表 | `Sparkline`, `LineChart`, `AreaChart`, `Ring`, `Meter`, `Heatmap`, `MixChart`, `ComboChart` (额度线 `limit`, 悬停读数 `tipLabel` / `tipValue`, 系列 `offset` / `dashed`, #215), `RadialBars`, 配色 `chartPalette()` / `hxPalette()` | `Chart.kt`, `HomeCharts.kt`, `GhCharts.kt`, `ComboChart.kt`, `RadialCharts.kt`, `ChartPalette.kt` |
 | 布局 | `Adaptive` / `AdaptiveGrid` (按宽度排列), `AppScaffold`, `HomeShell` | `Adaptive.kt`, `Nav.kt`, `HomeShell.kt` |
 | 点按 | `Modifier.pressable` (带回弹), `Modifier.pointerTap` (列表行, 不回弹) | `Card.kt`, `HomeSidebar.kt` |
 

@@ -13,7 +13,7 @@ const TXT_REWIND = "回到这一轮之前";
 type Preview = { files: AgCkptFile[] } | { err: string } | null;
 
 // 确认框 (对齐 t3code RevertConfirmHost): 先列出回退会改的文件与改动量, 确认后探针还原工作区
-function RewindDialog({ seq, open, onOpenChange, onDone }: { seq: number; open: boolean; onOpenChange: (v: boolean) => void; onDone: () => void }) {
+export function RewindDialog({ seq, open, onOpenChange, onDone }: { seq: number; open: boolean; onOpenChange: (v: boolean) => void; onDone: () => void }) {
   const { conn, sid } = useGui();
   const [pv, setPv] = useState<Preview>(null);
   const [busy, setBusy] = useState(false);

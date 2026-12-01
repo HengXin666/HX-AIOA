@@ -354,3 +354,12 @@
 - 探针: `tools/probe-agent-pr.mjs`, hx `pr/list` (状态 open / merged / closed / all, gh 搜索语法), `pr/view` (检查明细, 评审, 评论, 改动文件, 提交数, 可合并状态), `pr/merge` (merge / squash / rebase, 可删分支, 可 auto), `pr/review` (approve / comment / request_changes, 评论与要求修改必须有内容), `pr/ready`, `pr/checkout`。都走主机 gh, 限定会话 cwd; PR 号只认正整数。`caps.pr`; `probe-agent-git.mjs` 导出 `ghRun`。
 - 网页: 右栏新标签 PR (`PrPane.tsx` 列表: 状态筛选, 搜索, 每行 状态 / 作者 / 分支 / 检查 / 评审 / 增删 / 更新时间; `PrDetail.tsx` 详情: 合并 (方式下拉, 记在本机 `aioa.ag.prMerge`, 确认框可删分支; 草稿与有冲突时禁用并说原因), 标为就绪, 签出到本地, 检查列表 (点开 CI 页), 说明 (Markdown), 改动文件, 评审与评论 + 写评审)。git 菜单加 "全部 PR"; 快捷键 `mod+shift+k` 复制当前分支 PR 号。
 - 验证: `tools/e2e-agent-pr.mjs` 10 项 (假 gh 看参数与解析); 浏览器 `/tmp/r20-shot.mjs` 10 项全过 (列表, 筛已合并, 搜索, 详情, 合并方式记住, 批准, 合并, 草稿禁合并, 标为就绪, 无页面错误)。截图 `r20-pr-list.png`, `r20-pr-detail.png`, `r20-pr-merge.png`。
+
+## R21 输入框与时间线: 文件附件, 长度校验, 终端选中带入, 引用回答, mod+z (2026-12-02 01:00 起, oa_3)
+
+- 附件 (t3code AttachmentFilePreview / attachmentUploadQueue): `client/web/src/agentgui/attach.ts fileBlock`, 任意文件都能附 (上限 5 MB)。图片 -> image; UTF-8 能解且 ≤512 KB -> `resource.text` (Agent 不收内嵌资源时探针展开成文字); 其余 -> `resource.blob`, 探针 `probe-agent-media.mjs` 落盘 (保留原扩展名) 换成带路径的一句话。resource 的 name 发给 Agent 前去掉。
+- 长度校验 (t3code ComposerPromptLengthValidation): 超过 15 万字输入框下出 "n / 200,000 字", 超过 20 万回车不发并说原因。
+- 终端选中带入 (t3code ComposerPendingTerminalContexts): 终端抽屉里选中输出, 右上 "带入输入框", 插成 "终端输出" 代码块 (去行尾空白, 最多留尾部 2 万字)。`term/engine.ts` 加 `selection()` / `onSelection()`。
+- 引用回答 (t3code AssistantSelectionToolbar): `Quote.tsx`, 时间线里选中文字旁出 "引用", 插 `> ` 引用块。
+- `mod+z` (t3code thread.undo): 焦点不在输入框时, 打开最后一条有快照的用户消息的 "回到这一轮之前"; 运行中只提示。
+- 验证: `attach.check.ts` 8 项, `e2e-agent-runtime.mjs` 加文件附件 1 项 (68 项), 浏览器 `/tmp/r21-shot.mjs` 10 项全过。截图 `r21-attach.png`, `r21-quote.png`, `r21-term-select.png`, `r21-undo.png`。

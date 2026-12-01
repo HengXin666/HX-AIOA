@@ -225,6 +225,12 @@ async function acp(A, home, sid) {
   check("不收图片的 Agent: 图存成文件, 换成带路径的文字", said.startsWith('text:看图|text:[Attached image "截图.png"') && Boolean(file) && fs.readFileSync(file).toString("base64") === PNG, said);
   check("附件存在探针目录下, 不进会话目录", Boolean(file) && file.startsWith(path.join(home, "attachments", sid)));
   check("日志里的用户消息仍是图片 (网页照样显示)", logOf(home, sid).some((e) => e.dir === "out" && e.m.method === PROMPT && e.m.params.prompt.some((b) => b.type === "image" && b.data === PNG)));
+  // 非图片附件: 二进制存成文件 (保留扩展名), 文本在不收内嵌资源时展开成文字
+  a0 = A.mark();
+  A.send({ t: ACP_OUT, sid, m: { jsonrpc: RPC, id: 29, method: PROMPT, params: { prompt: [...text("看图 附文件"), { type: "resource", name: "说明.pdf", resource: { uri: "file:///说明.pdf", mimeType: "application/pdf", blob: PNG } }, { type: "resource", name: "a.txt", resource: { uri: "file:///a.txt", mimeType: "text/plain", text: "你好" } }] } } });
+  await A.reply(29, a0);
+  const said2 = logOf(home, sid).filter((e) => e.m.params?.update?.sessionUpdate === "agent_message_chunk").at(-1)?.m.params.update.content.text ?? "";
+  check("文件附件: 二进制落盘带扩展名, 文本展开", /\[Attached file "说明.pdf" is saved at: .+\.pdf\]/.test(said2) && said2.includes('[Attached file "file:///a.txt":]'), said2);
 
   a0 = A.mark();
   A.prompt(sid, 31, "Codex 终端");
