@@ -389,3 +389,17 @@
 - 探针 `tools/probe-agent-wtgc.mjs`: 主机设置加 `worktreeCleanup` (off / merged, 缺省 off) 与 `worktreeIdleDays` (1 ~ 90, 缺省 7)。开了之后探针每小时扫一遍, 删掉 "会话不在跑, 闲了够天数, 分支已并进基分支 (`git merge-base --is-ancestor`), 没有没提交改动" 的 worktree 与分支, 会话留着标 `worktree.removed`。hx `worktree/sweep {dry}` 列出每个 worktree 可清 / 保留及原因, `{now}` 立即按同样条件清 (不管开关)。
 - 网页: 设置 常规 新增 "worktree 自动清理" (`settings/WorktreeGc.tsx`): 开关, 闲置天数, "看看会清哪些", "现在清理 n 个", 列表写明原因。
 - 验证: `e2e-agent-worktree.mjs` 加清理 4 项 (共 27 项: 预览原因, off 不删, 开了删且标 removed 并删分支, 其余留着), 浏览器 `/tmp/r24-shot.mjs` 6 项全过。截图 `r24-wt-gc.png`。
+
+## R25 键盘与输入框 (2026-12-02 02:40 起, oa_3)
+
+- 运行中 `mod+回车` 插话 (t3code mod+enter 发送替代): 发送键不是 mod+回车时, 运行中按 mod+回车直接插话 (`Session.tsx steerNow` -> `steerInto`), 不进队列; Agent 不支持插话就排到队首并打断, 断线则排队。
+- `/model` (t3code 内置命令): 斜杠菜单多一项, 回车打开模型选择, 不发给 Agent; Agent 自己有 /model 时让给它。
+- `mod+shift+h` 打开顶栏主机选择, `mod+shift+g` 打开 git 菜单 (切换 / 新建分支); 两处下拉改成受控。
+- 验证: 浏览器 `/tmp/r25-shot.mjs` 5 项全过。截图 `r25-model.png`, `r25-steer.png`。
+
+## R26 左栏: 暂停会话与自动归档 (2026-12-02 02:55 起, oa_3)
+
+- 暂停 (t3code snooze): 右键 "暂停到…" (1 小时, 3 小时, 今晚 / 明晚 8 点, 明早 9 点, 下周一早 9 点), 会话从左栏藏起, "显示归档" 里带闹钟图标; 到点回来并标未读 (左栏每分钟检查), 也可 "取消暂停"。存本机 `prefs.snoozed`。
+- 自动归档: 设置 常规 "自动归档" 关 / 3 / 7 / 14 / 30 天, 超过天数没动静的会话收进 "显示归档", 置顶与在跑的不算。`snooze.ts hiddenWhy` 统一判断 (手动归档 / 暂停 / 自动)。
+- 验证: `snooze.check.ts` 11 项, 浏览器 `/tmp/r26-shot.mjs` 8 项全过。截图 `r26-snooze-menu.png`, `r26-snoozed.png`, `r26-auto-archive.png`。
+- 未做: 合并后自动归档, 多选会话。

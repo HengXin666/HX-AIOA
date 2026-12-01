@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { Emitter } from "../core/emitter";
 import { STORAGE_AG_PREFS, STORAGE_AG_DRAFTS, DRAFT_MAX } from "./constants";
 import { applyOverrides, setActiveRules } from "./keybindings";
+import { hiddenWhy } from "./snooze";
 
 // 发送键 (同 t3code sendShortcut): enter 回车发送; mod-enter 一律 Ctrl/⌘+回车; mod-enter-multiline 有多行时才要 Ctrl/⌘+回车
 export type SendKey = "enter" | "mod-enter" | "mod-enter-multiline";
@@ -29,6 +30,10 @@ type Prefs = {
   toolMode?: ToolMode;
   // 界面字号 px (同 t3code fontSizeInterface), 不设用浏览器默认
   fontSize?: number;
+  // 暂停的会话 { 键: 到点时间 } (t3code snooze), 到点后回来并标未读
+  snoozed?: Record<string, number>;
+  // 超过 n 天不活跃自动收进归档 (t3code 自动归档), 不设 = 关
+  autoArchiveDays?: number;
 };
 const EMPTY: Prefs = { pinned: [], settled: [], seen: {}, folded: [], sidebarOff: false, showSettled: false, stash: {}, since: 0 };
 
@@ -87,7 +92,21 @@ export const agPrefs = {
   togglePin: (k: string) => save({ pinned: toggle(prefs.pinned, k) }),
   toggleSettle: (k: string) => save({ settled: toggle(prefs.settled, k), pinned: prefs.pinned.filter((x) => x !== k) }),
   unsettle: (k: string) => prefs.settled.includes(k) && save({ settled: prefs.settled.filter((x) => x !== k) }),
-  forget: (k: string) => save({ pinned: prefs.pinned.filter((x) => x !== k), settled: prefs.settled.filter((x) => x !== k), seen: omit(prefs.seen, k), stash: omit(prefs.stash, k) }),
+  forget: (k: string) => save({ pinned: prefs.pinned.filter((x) => x !== k), settled: prefs.settled.filter((x) => x !== k), seen: omit(prefs.seen, k), stash: omit(prefs.stash, k), snoozed: omit(prefs.snoozed ?? {}, k) }),
+  snooze: (k: string, until: number) => save({ snoozed: { ...prefs.snoozed, [k]: until } }),
+  unsnooze: (k: string) => k in (prefs.snoozed ?? {}) && save({ snoozed: omit(prefs.snoozed ?? {}, k) }),
+  // 到点的暂停: 去掉并标未读
+  wake: (now = Date.now()) => {
+    const due = Object.entries(prefs.snoozed ?? {}).filter(([, t]) => t <= now).map(([x]) => x);
+    if (!due.length) return;
+    const seen = { ...prefs.seen };
+    for (const x of due) seen[x] = 0;
+    save({ snoozed: Object.fromEntries(Object.entries(prefs.snoozed ?? {}).filter(([x]) => !due.includes(x))), seen });
+  },
+  setAutoArchive: (autoArchiveDays: number | undefined) => save({ autoArchiveDays }),
+  // 左栏要不要藏这个会话 (手动归档 / 暂停中 / 自动归档)
+  hidden: (k: string, r: { updated: number; state: string }, now = Date.now()) =>
+    hiddenWhy({ settled: prefs.settled.includes(k), pinned: prefs.pinned.includes(k), snoozedUntil: prefs.snoozed?.[k], autoDays: prefs.autoArchiveDays, updated: r.updated, state: r.state }, now),
   // 看过这个会话到 updated 为止; 之后又有新完成的就算未读
   markSeen: (k: string, at: number) => (prefs.seen[k] ?? 0) < at && save({ seen: { ...prefs.seen, [k]: at } }),
   unread: (k: string, updated: number) => updated > (prefs.seen[k] ?? prefs.since),
