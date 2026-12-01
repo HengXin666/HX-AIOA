@@ -196,6 +196,7 @@ function Detail({
             info?.memTotal && `内存 ${gb(info.memTotal)}`,
             info?.diskTotal && `磁盘 ${gb(info.diskTotal)}`,
             info?.ip,
+            info && (info.pv === undefined ? "探针旧版" : `探针 v${info.pv}`),
             info?.bootAt &&
               `开机 ${new Date(info.bootAt).toLocaleString(LOCALE)}`,
           ]

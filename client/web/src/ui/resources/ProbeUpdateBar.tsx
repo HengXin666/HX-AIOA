@@ -29,7 +29,7 @@ export function ProbeUpdateBadge({ h }: { h: HostCard }) {
   if (!isStale(h)) return h.auto ? <Badge variant="outline" className="self-start">自动更新</Badge> : null;
   return (
     <Badge variant="outline" dot="info" className="self-start">
-      探针可更新到 v{PROBE_VERSION}
+      探针 v{h.info.pv} 可更新到 v{PROBE_VERSION}
       {h.auto ? " · 已开自动更新" : ""}
     </Badge>
   );

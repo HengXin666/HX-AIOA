@@ -325,3 +325,11 @@
 - 历史清零的原因: 探针的指标走势 (`history`) 与在线记录 (`upTicks`, 在线率与心跳条) 只在内存里, 远程更新或重启就没了。新增 `tools/probe-state.mjs`: 每 5 分钟和退出时写 `.state.json`, 开机读回 24 小时内的, 停机超过一分钟的那段补 "不在线"; 心跳条的起点 (`started`) 也接上。`install.sh` / `install.ps1` / `deploy.yml` 的文件清单加上它, 自检也加载它。`PROBE_VERSION` 6 -> 7, 开了自动更新的主机会自己换上。
 - 安卓: `HostCard.auto`, 主机详情加 "自动更新" 开关 (设置里的 `SwitchRow`), 长按菜单 开启 / 关闭自动更新, `setHostAuto` 调同一个接口。本机不能编译, 靠 CI (android.yml)。
 - 验证: server `probe-state.test` 2 组 (过期丢弃, 停机补不在线, 起点最多 24 小时, 几秒的重启不补, 坏文件 / 版本不认识当空); 真起两次探针 (服务端不可达, SIGTERM 退出): 第一次写出 1 个点, 第二次读回后 2 个点, 起点不变。
+
+## R17 远程更新 401; 显示探针版本; 兼容性流水线 (2026-12-01 23:20 起, oa_3)
+
+- 原因: 别的 worker 新增 `probe-docker-compose.mjs` 并写进 install.sh 清单, 但 deploy.yml 里另抄的复制列表没加, 服务端没有这个文件, 请求落到 Worker 鉴权返回 401, 远程更新在下载这步失败 (旧版不受影响)。
+- 修法: 新增 `tools/probe-files.mjs`, 清单只从 install.sh (加 install.ps1) 算; deploy.yml 改用 `probe-files.mjs copy public/`, 并核对清单闭合 (被导入的模块必须在清单里)。
+- 兼容性: `tools/e2e-probe-compat.mjs` + `.github/workflows/probe-compat.yml`。本机 55 项通过: v4 v5 v6 v7 各三种安装, 旧更新器升级成功, probe.mjs 为当前版本, 补齐后文件齐全, 自检过, 只有指标的真起一次正常退出; 另核对 tools 与 protocol 的 PROBE_VERSION 一致。
+- 版本显示: 网页主机详情说明行 `探针 vN`; 可更新小标 `探针 vN 可更新到 vM`; 安卓主机面板信息行同样显示。
+- 验证: typecheck 0, server 512/512, probe-files check 31 个文件。

@@ -60,7 +60,7 @@ fun HostPanel(state: MetricsState, host: HostCard, onTerminal: (() -> Unit)? = n
             Text(host.subject, c.text, 16, Modifier.weight(1f), FontWeight.SemiBold)
             Text(status(host, live != null), c.textSecondary, 12)
         }
-        val meta = listOfNotNull(host.ip, host.os, host.cores?.let { "$it 核" }, host.arch).joinToString(" · ")
+        val meta = listOfNotNull(host.ip, host.os, host.cores?.let { "$it 核" }, host.arch, host.pv?.let { "探针 v$it" } ?: "探针旧版").joinToString(" · ")
         if (meta.isNotEmpty()) Text(meta, c.textSecondary, 12)
         Meter("CPU", v[FIELD_CPU], v[FIELD_CPU]?.let { "${one(it)}%" } ?: DASH)
         Meter("内存", v[FIELD_MEM], used(v[FIELD_MEM], host.memTotal))
