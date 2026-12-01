@@ -38,30 +38,30 @@ private const val TICKS = 4
 private const val TEXT_INC = "这一段"
 private val PRODUCTS = listOf("do" to "Durable Objects", "d1" to "D1", "worker" to "Workers")
 
-private class TlSeries(
+private class CfTlSeries(
     val product: String, val label: String, val unit: String, val level: Boolean, val limit: Double?, val total: Double,
     val points: List<Float>, val cumulative: List<Float>, val projected: List<Float?>,
     val ratio: Double?, val endOfDay: Double?, val overAt: Long?, val over: Boolean, val unavailable: String?,
 )
 
-private class Timeline(val start: Long, val bucketMs: Long, val count: Int, val resetAt: Long, val at: Long, val series: List<TlSeries>)
+private class CfTimelineData(val start: Long, val bucketMs: Long, val count: Int, val resetAt: Long, val at: Long, val series: List<CfTlSeries>)
 
 private fun JSONArray?.floats(): List<Float> = this?.let { a -> (0 until a.length()).map { a.optDouble(it, 0.0).toFloat() } }.orEmpty()
 private fun JSONArray?.nullableFloats(): List<Float?> = this?.let { a -> (0 until a.length()).map { if (a.isNull(it)) null else a.optDouble(it).toFloat() } }.orEmpty()
 private fun JSONObject.optNum(k: String): Double? = if (has(k) && !isNull(k)) optDouble(k) else null
 
-private fun series(o: JSONObject): TlSeries {
+private fun series(o: JSONObject): CfTlSeries {
     val p = o.optJSONObject("projection")
-    return TlSeries(
+    return CfTlSeries(
         o.optString("product"), o.optString("label"), o.optString("unit"), o.optString("kind") == "level", o.optNum("limit"), o.optDouble("total", 0.0),
         o.optJSONArray("points").floats(), o.optJSONArray("cumulative").floats(), o.optJSONArray("projected").nullableFloats(),
         p?.optNum("ratio"), p?.optNum("endOfDay"), p?.optNum("overAt")?.toLong(), p?.optBoolean("over") == true, o.optString("unavailable").ifEmpty { null },
     )
 }
 
-private fun timeline(o: JSONObject?): Timeline? = o?.let { t ->
+private fun timeline(o: JSONObject?): CfTimelineData? = o?.let { t ->
     val arr = t.optJSONArray("series")
-    Timeline(t.optLong("start"), t.optLong("bucketMs"), t.optInt("count"), t.optLong("resetAt"), t.optLong("at"), (0 until (arr?.length() ?: 0)).mapNotNull { arr?.optJSONObject(it) }.map(::series))
+    CfTimelineData(t.optLong("start"), t.optLong("bucketMs"), t.optInt("count"), t.optLong("resetAt"), t.optLong("at"), (0 until (arr?.length() ?: 0)).mapNotNull { arr?.optJSONObject(it) }.map(::series))
 }
 
 private fun hm(ms: Long) = SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(ms))
@@ -75,7 +75,7 @@ private fun amount(v: Double, unit: String): String = when {
 private fun pct(v: Double, limit: Double?) = if (limit != null && limit > 0) String.format(Locale.US, "%.1f%%", v / limit * PCT) else ""
 
 /** 一句话的推算, 与 Web projectionText 同义; second: 是否标红。 */
-private fun projectionText(s: TlSeries): Pair<String, Boolean> {
+private fun projectionText(s: CfTlSeries): Pair<String, Boolean> {
     s.unavailable?.let { return it to false }
     if (s.level) return "当前 ${amount(s.total, s.unit)}${s.limit?.let { " / ${amount(it, s.unit)} (${pct(s.total, it)})" } ?: ""}" to (s.limit != null && s.total / s.limit >= WARN)
     return when {
@@ -87,7 +87,7 @@ private fun projectionText(s: TlSeries): Pair<String, Boolean> {
     }
 }
 
-private fun summaryOf(list: List<TlSeries>): String {
+private fun summaryOf(list: List<CfTlSeries>): String {
     val top = list.filter { it.unavailable == null && it.limit != null }
         .maxByOrNull { if (it.level) it.total / it.limit!! else it.ratio ?: 0.0 }
     return top?.let { "${it.label}: ${projectionText(it).first}" } ?: list.firstNotNullOfOrNull { it.unavailable }.orEmpty()
@@ -121,7 +121,7 @@ fun CfTimelineSection() {
 }
 
 @Composable
-private fun ProductGroup(label: String, list: List<TlSeries>, tl: Timeline, open0: Boolean, footer: String?) {
+private fun ProductGroup(label: String, list: List<CfTlSeries>, tl: CfTimelineData, open0: Boolean, footer: String?) {
     val c = Aioa.colors
     var open by rememberSaveable(label) { mutableStateOf(open0) }
     SettingsGroup(label, footer = footer) {
@@ -139,7 +139,7 @@ private fun ProductGroup(label: String, list: List<TlSeries>, tl: Timeline, open
 }
 
 @Composable
-private fun SeriesChart(s: TlSeries, tl: Timeline) {
+private fun SeriesChart(s: CfTlSeries, tl: CfTimelineData) {
     val c = Aioa.colors
     val pal = chartPalette()
     val (text, danger) = projectionText(s)
