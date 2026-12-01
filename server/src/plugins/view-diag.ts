@@ -1,6 +1,7 @@
 import type { ViewDiag, ViewDiagEntry } from "@hx-aioa/protocol";
 import type { ReqCtx } from "../core";
-import { json } from "../http";
+import { CODE_NOT_FOUND, ERR_NO_RESOURCE } from "../constants";
+import { fail, json } from "../http";
 import { acct, pluginParam } from "./allow-common";
 
 // 插件界面诊断 (#214): 每个账号每个插件每个界面只记最近一次的校验错误与写法告警, 放内存不落库 (DO 休眠就清),
@@ -19,9 +20,11 @@ export function noteView(uid: string, plugin: string, view: string, errors: stri
   seen.set(key, { view, at: Date.now(), errors: errors.slice(0, MAX_LINES), lint: lint.slice(0, MAX_LINES) });
 }
 
-/** GET /plugin-view-diag/{id}: 本账号在这个插件上最近的界面诊断。 */
+/** GET /plugin-view-diag/{id}: 主账号在这个插件上最近的界面诊断。 */
 export function viewDiag(c: ReqCtx): Response {
   const uid = acct(c);
+  // 诊断给插件作者看: 只给主账号 (子号的界面问题也记在自己账号下, 由主人排查)
+  if (!c.who.owner) return fail(404, ERR_NO_RESOURCE, CODE_NOT_FOUND);
   const plugin = pluginParam(c);
   const head = `${uid}|${plugin}|`;
   const items = [...seen.entries()].filter(([k]) => k.startsWith(head)).map(([, v]) => v);

@@ -7,7 +7,8 @@ import { NavIcon } from "../shell/NavIcon";
 import { PluginView } from "./PluginView";
 
 // 插槽宿主 (#214): 外框 (标题, 图标, 背景) 由宿主按插槽登记的 frame 画, 里面放插件界面; 一项出错只坏它自己
-export const PAGE_SEG = "page";
+// 带下划线, 不会与插件空间 id 撞车
+export const PAGE_SEG = "_page";
 
 function Frame({ slot, it, ctx }: { slot: SlotId; it: SlotItem; ctx?: Record<string, string> }) {
   const body = it.error ? (
@@ -30,11 +31,10 @@ function Frame({ slot, it, ctx }: { slot: SlotId; it: SlotItem; ctx?: Record<str
   );
 }
 
-/** 一个插槽里的全部挂载; only 给了就只画这几项 (总览只画用户添加的卡片), plugin 给了只画这个插件的。 */
+/** 一个插槽里的挂载; only 给了只取这几项 (总览只画用户添加的卡片), plugin 给了只取这个插件的, 都由服务端过滤。 */
 export function PluginSlot({ slot, ctx, only, plugin, className }: { slot: SlotId; ctx?: Record<string, string>; only?: readonly string[]; plugin?: string; className?: string }) {
   const ready = slotReady(slot);
-  const { items } = useSlot(slot, ready ? ctx : undefined);
-  const shown = items.filter((it) => (!only || only.includes(it.id)) && (!plugin || it.plugin === plugin));
+  const { items: shown } = useSlot(slot, ready ? ctx : undefined, { plugin, only });
   if (!ready || !shown.length) return null;
   return (
     <div className={className ?? "flex min-w-0 flex-col gap-3"}>
@@ -45,7 +45,7 @@ export function PluginSlot({ slot, ctx, only, plugin, className }: { slot: SlotI
   );
 }
 
-/** app.page 插槽: #/plugins/page/<挂载 id>/<子路径>; 页头, 图标与特色背景由 KitPage 画。 */
+/** app.page 插槽: #/plugins/_page/<挂载 id>/<子路径>; 页头, 图标与特色背景由 KitPage 画。 */
 export function PluginPage({ path }: { path: string[] }) {
   const mounts = useMounts("app.page");
   const m = mounts.find((x) => x.id === path[0]);

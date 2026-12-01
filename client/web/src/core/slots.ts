@@ -1,4 +1,4 @@
-import { CLIENT_CAPS, MOUNTS_POINT, pluginSlotPath, QUERY_CLIENT, QUERY_CLIENT_BUILD, QUERY_SLOT_CTX, type MountDecl, type SlotId, type SlotItem, type SlotReply } from "@hx-aioa/protocol";
+import { CLIENT_CAPS, MOUNTS_POINT, pluginSlotPath, QUERY_CLIENT, QUERY_CLIENT_BUILD, QUERY_SLOT_CTX, QUERY_SLOT_ONLY, QUERY_SLOT_PLUGIN, type MountDecl, type SlotId, type SlotItem, type SlotReply } from "@hx-aioa/protocol";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "./auth";
 import { useContrib } from "./plugin-ext";
@@ -19,20 +19,24 @@ export function useMounts(slot: SlotId): MountItem[] {
   return useMemo(() => all.filter((m) => m.slot === slot && slotReady(slot)).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id.localeCompare(b.id)), [all, slot]);
 }
 
-/** 某插槽里全部挂载与它们的界面; 插件变了重取。 */
-export function useSlot(slot: SlotId, ctx?: Record<string, string>): { items: SlotItem[]; ready: boolean } {
+export type SlotFilter = { plugin?: string; only?: readonly string[] };
+
+/** 某插槽里的挂载与界面; plugin / only 交给服务端过滤, 不画用不到的界面。 */
+export function useSlot(slot: SlotId, ctx?: Record<string, string>, filter: SlotFilter = {}): { items: SlotItem[]; ready: boolean } {
   const [rev] = usePluginRev();
   const [st, set] = useState<{ items: SlotItem[]; ready: boolean }>({ items: [], ready: false });
   const key = JSON.stringify(ctx ?? {});
+  const only = filter.only?.join(",");
+  const plugin = filter.plugin;
   useEffect(() => {
     let live = true;
-    const q = new URLSearchParams({ [QUERY_CLIENT]: "web", [QUERY_CLIENT_BUILD]: String(__WEB_BUILD__.web), ...(key !== "{}" ? { [QUERY_SLOT_CTX]: key } : {}) });
+    const q = new URLSearchParams({ [QUERY_CLIENT]: "web", [QUERY_CLIENT_BUILD]: String(__WEB_BUILD__.web), ...(key !== "{}" ? { [QUERY_SLOT_CTX]: key } : {}), ...(plugin ? { [QUERY_SLOT_PLUGIN]: plugin } : {}), ...(only !== undefined ? { [QUERY_SLOT_ONLY]: only } : {}) });
     api<SlotReply>(`${pluginSlotPath(slot)}?${q}`)
       .then((r) => live && set({ items: r.items, ready: true }))
       .catch(() => live && set({ items: [], ready: true }));
     return () => {
       live = false;
     };
-  }, [slot, key, rev]);
+  }, [slot, key, rev, plugin, only]);
   return st;
 }

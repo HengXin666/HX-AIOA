@@ -1,9 +1,45 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { SLOTS, UI_ICONS, UI_KIT, type SlotDef } from "@hx-aioa/protocol";
+import { CLIENT_CAPS, LINT_RULES, SLOTS, UI_ICONS, UI_KIT, VIEW_FIELD_TYPES, VIEW_TIME_FMTS, VIEW_TONES, type SlotDef } from "@hx-aioa/protocol";
 
 // 由组件目录生成插件界面文档 (#214): docs/api/plugin-ui.md 给人, skill 的 impl/ui.md 给 Agent, 两份同源;
 // npm run gen:ui-docs 生成, --check 只核对 (CI 用), 不一致退出码 1。
 const OUT = ["docs/api/plugin-ui.md", ".agents/skills/hx-aioa-plugin/steps/3-implement/impl/ui.md"];
+
+// 列表行的字段 (ViewRow): 收起时只显示前五项, 其余点开后
+const ROW_FIELDS: [string, string][] = [
+  ["id", "行 id, 同一列表内唯一 (必填)"],
+  ["title", "名称 (必填)"],
+  ["subtitle", "次行; 有 note 时点开后才显示"],
+  ["note", "次行的一句话说明 (不要拼数字, 数字放 facts)"],
+  ["facts", "次行的一排小事实 `[{ label, value, tone? }]`, 如史低, 目标价, 字数, 更新时间 (time)"],
+  ["value / tone", "右侧当前值与它的语义色"],
+  ["badges", "右侧标签 `[{ text, tone? }]`, 如 置顶, 到价, 已停用"],
+  ["dim", "整行变淡 (停用的项)"],
+  ["delta", "变化 `{ text, tone? }`, 点开后显示"],
+  ["time", "时刻 `{ at, fmt, label? }`, 点开后显示"],
+  ["spark", "走势数组, 点开后画大图"],
+  ["links", "链接 `[{ label, url }]`, 点开后显示"],
+  ["toggle", "开关 `{ on, action }`, 点开后显示"],
+  ["actions", "操作按钮, 点开后显示, 不超过 5 个"],
+  ["detail", "点开后的一串节点"],
+];
+
+const SDK = `import { defineServerPlugin, recipes, ui, type ViewArgs } from "@hx-aioa/server/sdk";
+import manifest from "../plugin.json";
+
+export default defineServerPlugin({
+  id: "<作者>.<名字>",
+  manifest,
+  create: (ctx) => new MyService(ctx),
+  views: {
+    "<作者>.<名字>.page": {
+      // at = { slot, ctx } 经插槽打开时才有; ctx 来自客户端, 只当本账号数据里的键用
+      render: (svc, uid, ctx, at) => recipes.listPage({ rows: svc.rows(uid), empty: "还没有内容" }),
+      // args 是 ViewArgs (字符串, 数字或布尔); 不回 view 时宿主重画 render
+      act: async (svc, uid, call, args: ViewArgs, ctx, at) => ({ toast: "好了" }),
+    },
+  },
+});`;
 
 const EXAMPLE: Record<string, string> = {
   section: 'ui.section("账号", [ui.kv([ui.cell("在用", "a1")])], { fold: true, summary: "a1 在用" })',
@@ -49,6 +85,25 @@ export function render(): string {
     "| --- | --- | --- | --- |",
     ...kit,
     "",
+    "## 服务端插件里怎么写",
+    "",
+    "```ts",
+    SDK,
+    "```",
+    "",
+    "## 列表行的字段",
+    "",
+    "| 字段 | 说明 |",
+    "| --- | --- |",
+    ...ROW_FIELDS.map(([k, v]) => `| \`${k}\` | ${v} |`),
+    "",
+    "## 取值",
+    "",
+    `- 语义色 tone: ${VIEW_TONES.map((t) => `\`${t}\``).join(" ")} (没有别的颜色, 强调用 primary)。`,
+    `- 时刻 fmt: ${VIEW_TIME_FMTS.map((t) => `\`${t}\``).join(" ")} (ago 多久前, in 多久后, 两端每秒走)。`,
+    `- 表单字段 type: ${VIEW_FIELD_TYPES.map((t) => `\`${t}\``).join(" ")}。`,
+    `- 清单 \`clients\` 写 \`["android", "web"]\`, \`engines\` 写 \`{ "aioa": "^2", "android": ">=N", "web": ">=M" }\`, N 与 M 不低于用到的插槽在能力表 (\`CLIENT_CAPS.<端>.slots\`) 登记的构建号; 目前已发布的最大构建号是 安卓 ${CLIENT_CAPS.android.known}, Web ${CLIENT_CAPS.web.known}。`,
+    "",
     "## 写法示例",
     "",
     ...ex,
@@ -70,9 +125,18 @@ export function render(): string {
     "}",
     "```",
     "",
-    "- `render(svc, uid, ctx, at)` 的 `at` 是 `{ slot, ctx }`: 经插槽打开时给, `ctx` 只有插槽登记过的键 (如 `app.page` 的 `path`)。",
+    "- `render(svc, uid, ctx, at)` 的 `at` 是 `{ slot, ctx }`: 经插槽打开时给, `ctx` 只有插槽登记过的键 (如 `app.page` 的 `path`); 它来自客户端, 只当本账号数据里的键用, 不当授权依据。",
+    "- 批量接口 `GET /api/v1/plugin-slot/{slot}` (可带 `plugin=` `only=`) 每项限时, 慢或出错只坏那一项; 界面诊断在插件详情页 (主账号可见)。",
     "- 插槽要客户端支持: 能力表 `CLIENT_CAPS.<端>.slots` 登记了的构建号起才显示, 清单 `engines.<端>` 写不低于它。",
     "- 插件的数据与界面不进底栏, 侧栏固定项; 总览卡片只在用户添加后出现。",
+    "",
+    "## 手搓检查 (lint) 的规则",
+    "",
+    "`expectView` 把下面的告警当错误; 确有理由时按规则 id 豁免: `expectView(view, { allow: [{ rule: \"wide-kv\", why: \"...\" }] })`, 理由在审查时看。",
+    "",
+    "| 规则 | 说明 |",
+    "| --- | --- |",
+    ...Object.entries(LINT_RULES).map(([k, v]) => `| \`${k}\` | ${v} |`),
     "",
     "## 图标",
     "",

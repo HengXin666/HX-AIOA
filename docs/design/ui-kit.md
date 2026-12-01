@@ -61,7 +61,7 @@ L4 插槽      ui-slots.ts 登记的位置; 清单 contributes.mounts 把界面�
 | 插槽 | 位置 | 外框 | 默认显示 |
 | --- | --- | --- | --- |
 | `space.panel` | 插件空间里的面板 (已有, `widgets` 的 `plugin_view`) | Block | 是 |
-| `app.page` | 独立页面: Web 侧栏 "插件" 树下一项, 路由 `#/plugins/<插件>/<挂载>`; 安卓插件栏的子页 | Page (页头 + Backdrop) | 是 |
+| `app.page` | 独立页面: Web 侧栏 "插件" 树下一项, 路由 `#/plugins/_page/<挂载>`; 安卓 我的 → 插件 的 "插件页面" 子页 | Page (页头 + Backdrop) | 是 |
 | `overview.card` | 总览上一张卡 | Block | 否, 用户在总览 "添加卡片" 选了才显示 (守 "插件不进总览" 的默认) |
 | `plugin.detail` | 插件详情页设置下方一段 (账号, 额度, 授权) | Fold | 是 |
 
@@ -137,3 +137,18 @@ L4 插槽      ui-slots.ts 登记的位置; 清单 contributes.mounts 把界面�
 - SDK 加 `ui.recipes`: 列表页, 分组看板, 状态段三种整页模板, Agent 照着填数据即可。
 - 主仓自约束: `tools/check-ui.ts` 扫 Web 与安卓, 页面里新出现原生控件 (`<button>` `<input>` `<select>`, 写死颜色) 就报错; 存量记在 `design/ui-debt.json` 只减不增 (棘轮)。
 - 运行时反馈: 宿主把最近的界面校验错误与 lint 告警记在内存 (不落库), 插件详情页给管理员看 "界面诊断" 一段。
+
+## 11. 实现盲审修订 (2026-12-01)
+
+实现盲审结论 "有条件通过", 盲测 Agent 第二次写对 (文档缺签名与字段表)。改定如下, 与上文冲突时以本节为准。
+
+- lint 规则带 id (`LINT_RULES`), 告警形如 `[packed-note] 位置: 说明`; `expectView` 的豁免改为 `allow: [{ rule, why }]`, 只认已有规则 id 且必须写理由, 不再按子串匹配。
+- lint 覆盖: 树里的行, section 与 tabs 里的带色 text (行详情里的出错说明除外), 一排像切页面的按钮 (`fake-nav`)。行操作上限定为 5 (操作只在点开后出现, 不常驻)。
+- 插槽子集的行数按全部列表与树合计。
+- `test:private` 与 `check:kit` 识别 `expectView(` 调用 (注释里的不算); 官方源服务端插件写了 views 也要有 `expectView` 单测; 新增或升版本的插件申请 `ui.webview` 时市场 CI 报错。
+- 冻结: 能力表 `native` 与 `items` 都只允许现有项; 原生控件棘轮扩到安卓页面 (写死颜色, 字号, 手拼圆角), `--update-debt` 只会变少, 新文件不收。
+- 经插槽打开单个界面时, 宿主核对这个界面确实挂在该插槽上; ctx 来自客户端, 只当本账号数据里的键 (插件拿到的 uid 永远是调用者自己的), 不当授权依据。`host.detail` 两端还没有主机详情页, 只定契约, 能力表不登记。
+- 批量接口加 `plugin=` `only=` 由服务端过滤, 每项 4 秒超时; ETag 只省回包 (插件数据没有统一版本号), 所以客户端只取要显示的那几项; 入口列表走 `/plugin-contrib/mounts`, 不渲染界面。
+- 界面诊断只给主账号。Web 的独立页面路由改为 `#/plugins/_page/<挂载>/<子路径>`, 不与插件空间 id 撞车。
+- 文档补上 `defineServerPlugin` 的 `views` 写法与 `render` / `act` 签名, 列表行字段表, tone / 时刻 / 表单字段取值, `clients` 与 `engines` 写法, lint 规则表。
+- 两端对齐: 安卓补总览 "插件卡片" 入口 (本机勾选), `app.page` 子路径, 界面诊断, `KitPage` 缺图标时显示徽章。

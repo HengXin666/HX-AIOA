@@ -1,4 +1,4 @@
-import { PATH_PLUGIN_VIEW, QUERY_SLOT, QUERY_SLOT_CTX, VIEWS_POINT, checkPluginView, checkSlotView, checkViewAct, isSlotId, lintPluginView, slotCtx, type PluginView, type ViewActBody, type ViewReply } from "@hx-aioa/protocol";
+import { MOUNTS_POINT, PATH_PLUGIN_VIEW, QUERY_SLOT, QUERY_SLOT_CTX, VIEWS_POINT, checkPluginView, checkSlotView, checkViewAct, isSlotId, lintPluginView, slotCtx, type PluginView, type ViewActBody, type ViewReply } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_NOT_FOUND, GET, POST } from "../constants";
 import { ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json, pathParam, readJson } from "../http";
@@ -16,7 +16,10 @@ function target(c: ReqCtx): { uid: string; id: string; view: string; at?: ViewAt
   const view = pathParam(c.params, 1);
   const declared = effective(c, uid, VIEWS_POINT).some((e) => e.plugin === id && e.id === view);
   if (!declared || !c.core.l2a.hasView(id, view)) throw new ApiFail(404, CODE_NOT_FOUND, "没有这个界面, 或插件没启用");
-  return { uid, id, view, ...atOf(c) };
+  const at = atOf(c);
+  // 经插槽打开: 这个界面确实挂在这个插槽上才认, 不让客户端拿任意插槽与上下文去调 (#214)
+  if (at.at && !effective(c, uid, MOUNTS_POINT).some((m) => m.plugin === id && m.view === view && m.slot === at.at!.slot)) throw new ApiFail(404, CODE_NOT_FOUND, "这个界面没有挂在这个插槽上");
+  return { uid, id, view, ...at };
 }
 
 // ?slot=app.page&ctx={"path":"x"} (#214): 经插槽打开时带上, 插件按位置画, 宿主按插槽子集校验

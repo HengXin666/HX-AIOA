@@ -7,7 +7,7 @@ import { dirname, join, resolve } from "node:path";
 import { bumpedSince, checkAssets, checkBumps, checkClosures, checkCycles, checkIndex, depTable, type IndexEntry } from "./plugin-index";
 import { releasedLookup } from "./client-builds";
 import { checkSkillBumps, checkSkills } from "./skill-check";
-import { CLIENT_KINDS, PLUGIN_DAILY_BUDGET, PROTOCOL_VERSION, checkManifest, checkPlugins, dailyRequests, isL2a, matrixCell, pluginNamespace, type PluginManifest, tenancyLabel } from "@hx-aioa/protocol";
+import { CLIENT_KINDS, PERM_WEBVIEW, PLUGIN_DAILY_BUDGET, PROTOCOL_VERSION, checkManifest, checkPlugins, dailyRequests, isL2a, matrixCell, pluginNamespace, type PluginManifest, tenancyLabel } from "@hx-aioa/protocol";
 
 const args = process.argv.slice(2);
 const all = args.includes("--all");
@@ -45,6 +45,8 @@ for (const dir of dirs) {
   }
   // 带服务端代码的插件必须编进部署 (L2A_PLUGINS), 反过来编进去的也必须声明
   if ((m.server === true) !== isL2a(m.id)) errors.push(`${m.id}: "server": true 与服务端 L2A_PLUGINS 不一致`);
+  // #214: 插件界面只走 views + 插槽; 新增或升版本的插件不能再申请任意网页
+  if (strict.has(dir.name) && (m.permissions ?? []).includes(PERM_WEBVIEW)) errors.push(`${m.id}: ${PERM_WEBVIEW} 不再放行, 界面用 contributes.views 与 mounts (docs/api/plugin-ui.md)`);
   raws.set(m.id, json);
   ms.push(m);
 }

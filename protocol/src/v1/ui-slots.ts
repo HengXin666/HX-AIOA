@@ -1,5 +1,5 @@
 import { API_V1 } from "./constants";
-import { VIEW_NODE_TYPES, type PluginView, type ViewNode, type ViewNodeType } from "./plugin-view";
+import { VIEW_NODE_TYPES, type PluginView, type ViewNode, type ViewNodeType, type ViewTreeNode } from "./plugin-view";
 
 // 插件界面插槽 (#214): 宿主登记位置与外框, 插件在清单 contributes.mounts 里声明 "在插槽 X 挂我的界面 Y";
 // 标题, 图标, 背景由宿主画, 插件只给内容树; 新增挂载不改主仓。设计见 docs/design/ui-kit.md。
@@ -10,6 +10,9 @@ export const pluginSlotPath = (slot: string) => `${API_V1}/plugin-slot/${encodeU
 export const QUERY_SLOT_CTX = "ctx";
 // 单个界面经插槽打开时带 ?slot=<插槽>&ctx=<JSON>
 export const QUERY_SLOT = "slot";
+// 批量接口的过滤: 只要某个插件的 (插件详情), 只要这几项挂载 (总览勾选的卡片), 逗号分隔
+export const QUERY_SLOT_PLUGIN = "plugin";
+export const QUERY_SLOT_ONLY = "only";
 // 插件界面诊断 (最近的校验错误与写法告警, 只在内存): 插件详情页给作者看
 export const PATH_PLUGIN_VIEW_DIAG = `${API_V1}/plugin-view-diag/{id}`;
 export const pluginViewDiagPath = (plugin: string) => `${API_V1}/plugin-view-diag/${encodeURIComponent(plugin)}`;
@@ -31,7 +34,8 @@ export type SlotDef = {
   nodes?: readonly ViewNodeType[];
   // 列表 / 树最多几行 (小位置防止塞满)
   maxRows?: number;
-  // 宿主取界面时交给插件的上下文键 (对象级插槽, 如主机 id); 插件只能读到这些
+  // 宿主取界面时交给插件的上下文键 (对象级插槽, 如主机 id); 插件只能读到这些。ctx 来自客户端, 不可信:
+  // 插件只拿它当本账号自己数据里的键 (uid 由宿主给, 读不到别的账号), 不能当授权依据
   ctx?: readonly string[];
   // 最小自动刷新间隔 (秒), 比 plugin-view 的通用下限更严
   minPoll?: number;
@@ -48,13 +52,13 @@ export const SLOT_CTX_HOST = "host";
 export const SLOTS = {
   // 插件空间里的面板: 即 widgets 面板里的 plugin_view 组件 (#209), 这里登记是为了统一外框与子集规则
   "space.panel": { title: "插件空间面板", frame: "block", shown: true, limit: 64 },
-  // 独立页面: Web 侧栏 "插件" 下一项, 路由 #/plugins/<插件>/<挂载>[/<子路径>]; 安卓插件栏的子页
+  // 独立页面: Web 侧栏 "插件" 下一项, 路由 #/plugins/_page/<挂载>[/<子路径>]; 安卓 我的 → 插件 里 "插件页面" 的子页
   "app.page": { title: "独立页面", frame: "page", shown: true, limit: PAGE_LIMIT, ctx: [SLOT_CTX_PATH] },
   // 总览上一张卡, 用户在总览添加了才显示
   "overview.card": { title: "总览卡片", frame: "block", shown: false, limit: CARD_LIMIT, nodes: CARD_NODES, maxRows: CARD_ROWS, minPoll: OVERVIEW_MIN_POLL_S },
   // 插件详情页选项下方的状态段 (账号, 额度, 授权); 选项本身仍用 settings 扩展点
   "plugin.detail": { title: "插件详情状态段", frame: "fold", shown: true, limit: 1 },
-  // 主机详情里一段, ctx 给主机 id
+  // 主机详情里一段, ctx 给主机 id; 两端还没有主机详情页, 能力表不登记, 先只定契约
   "host.detail": { title: "主机详情", frame: "block", shown: true, limit: 1, nodes: CARD_NODES, maxRows: CARD_ROWS, ctx: [SLOT_CTX_HOST] },
 } as const satisfies Record<string, SlotDef>;
 export type SlotId = keyof typeof SLOTS;
@@ -104,16 +108,19 @@ function walk(nodes: readonly ViewNode[], fn: (n: ViewNode) => void): void {
   }
 }
 
-/** 界面放进某个插槽前的子集检查: 只收登记的节点, 行数与刷新间隔不超限。 */
+const treeRows = (gs: readonly ViewTreeNode[]): number => gs.reduce((n, g) => n + (g.rows?.length ?? 0) + treeRows(g.children ?? []), 0);
+
+/** 界面放进某个插槽前的子集检查: 只收登记的节点, 全部列表与树合计的行数, 刷新间隔不超限。 */
 export function checkSlotView(slot: SlotId, v: PluginView): string[] {
   const def: SlotDef = SLOTS[slot];
   const errs: string[] = [];
   const allow = new Set<string>(def.nodes ?? VIEW_NODE_TYPES);
+  let rows = 0;
   walk(v.nodes, (n) => {
     if (!allow.has(n.t)) errs.push(`插槽 ${slot} 不收 ${n.t} 节点, 只收: ${[...allow].join(", ")}`);
-    const rows = n.t === "list" ? n.rows.length : n.t === "tree" ? n.nodes.length : 0;
-    if (def.maxRows !== undefined && rows > def.maxRows) errs.push(`插槽 ${slot} 的列表最多 ${def.maxRows} 行, 多的放到 app.page`);
+    rows += n.t === "list" ? n.rows.length : n.t === "tree" ? treeRows(n.nodes) : 0;
   });
+  if (def.maxRows !== undefined && rows > def.maxRows) errs.push(`插槽 ${slot} 的列表最多 ${def.maxRows} 行 (全部列表与树合计), 多的放到 app.page`);
   const poll = v.refresh?.everySec;
   if (def.minPoll !== undefined && poll !== undefined && poll < def.minPoll) errs.push(`插槽 ${slot} 的 refresh.everySec 不能小于 ${def.minPoll}`);
   return [...new Set(errs)];

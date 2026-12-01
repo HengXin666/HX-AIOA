@@ -96,7 +96,7 @@ export function viewTestGaps(found: Found[]): string[] {
     const m = JSON.parse(readFileSync(join(f.dir, MANIFEST), "utf8")) as { contributes?: { views?: unknown[] } };
     if (!m.contributes?.views?.length) continue;
     const dir = join(f.dir, TEST_DIR);
-    const used = isDir(dir) && readdirSync(dir).some((n) => n.endsWith(".test.ts") && readFileSync(join(dir, n), "utf8").includes("expectView"));
+    const used = isDir(dir) && readdirSync(dir).some((n) => n.endsWith(".test.ts") && /^[^/]*\bexpectView\(/m.test(readFileSync(join(dir, n), "utf8")));
     if (!used) gaps.push(`${f.id}: 声明了 contributes.views, 单测要用 "@hx-aioa/server/testing" 的 expectView 校验每个界面 (见 docs/api/plugin-ui.md)`);
   }
   return gaps;

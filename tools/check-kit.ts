@@ -10,8 +10,16 @@ const ANDROID_ICONS = `${ANDROID_KIT}/LucideIcons.kt`;
 const WEB_SRC = "client/web/src/ui";
 const DEBT = "design/ui-debt.json";
 // 原生控件与写死颜色: kit 目录本身与终端 (xterm 自绘) 不算
-const RAW = /<(button|input|select|textarea)\b|#[0-9a-fA-F]{6}\b|\brgb\(|\b(bg|text|border)-(zinc|slate|neutral|gray|stone)-\d/g;
+const RAW = /<(button|input|select|textarea)\b|#[0-9a-fA-F]{6}\b|#(?=[0-9a-fA-F]{0,2}[a-fA-F])[0-9a-fA-F]{3}\b|\b(rgba?|hsla?)\(|\b(bg|text|border)-(zinc|slate|neutral|gray|stone)-\d/g;
 const SKIP = [/\/kit\//, /\/term\//, /dev-harness/, /\.check\.tsx?$/];
+// 安卓页面: 写死颜色, 字号与手拼圆角容器 (组件库 kit 包本身不算)
+const ANDROID_PAGES = "client/android/app/src/main/java/com/hengxin/aioa/ui";
+const RAW_KT = /Color\(0x|fontSize\s*=\s*\d+(\.\d+)?\.sp|RoundedCornerShape\(\d/g;
+// 服务端插件代码 (官方, 不含挂载的私有源): 写了 views 的要有 expectView 单测
+const SERVER_SRC = "server/src";
+const SERVER_TEST = "server/test";
+// 能力表里的组件类型冻结 (#214): 插件专属的 (todo, cloud_agent) 不再新增, 新界面走 plugin_view
+const KNOWN_ITEMS = ["value", "sparkline", "line", "ring", "status_grid", "task_card", "list", "report", "button", "chat", "approval", "todo", "cloud_agent", "plugin_view"];
 
 const errs: string[] = [];
 const read = (p: string) => readFileSync(p, "utf8");
@@ -28,23 +36,42 @@ if (existsSync(ANDROID_KIT)) {
 
 for (const k of CLIENT_KINDS) for (const id of Object.keys(CLIENT_CAPS[k].native)) if (!NATIVE_FROZEN[k].includes(id)) errs.push(`能力表 ${k}.native 新增了手写插件界面 ${id}: 插件界面走 views + 插槽 (#214)`);
 
-function walk(dir: string, out: string[] = []): string[] {
+for (const k of CLIENT_KINDS) for (const t of Object.keys(CLIENT_CAPS[k].items)) if (!KNOWN_ITEMS.includes(t)) errs.push(`能力表 ${k}.items 新增了组件类型 ${t}: 插件界面走 plugin_view (#214)`);
+
+function walk(dir: string, ext: RegExp, out: string[] = []): string[] {
+  if (!existsSync(dir)) return out;
   for (const f of readdirSync(dir)) {
     const p = join(dir, f);
-    if (statSync(p).isDirectory()) walk(p, out);
-    else if (/\.tsx?$/.test(f) && !SKIP.some((re) => re.test(p))) out.push(p);
+    if (statSync(p).isDirectory()) walk(p, ext, out);
+    else if (ext.test(f) && !SKIP.some((re) => re.test(p))) out.push(p);
   }
   return out;
 }
+
+const viewPlugins = walk(SERVER_SRC, /\.ts$/).filter((f) => !f.includes("/private/") && /defineServerPlugin\(/.test(read(f)) && /\bviews:\s*\{/.test(read(f)));
+const tested = walk(SERVER_TEST, /\.test\.ts$/).some((f) => /^[^/]*\bexpectView\(/m.test(read(f)));
+if (viewPlugins.length && !tested) errs.push(`服务端插件 ${viewPlugins.join(", ")} 写了 views, server/test 里要用 expectView 校验界面`);
+
 const now: Record<string, number> = {};
-for (const f of walk(WEB_SRC)) {
-  const n = (read(f).match(RAW) ?? []).length;
-  if (n) now[f] = n;
-}
+const scan = (files: string[], re: RegExp) => {
+  for (const f of files) {
+    const n = (read(f).match(re) ?? []).length;
+    if (n) now[f] = n;
+  }
+};
+scan(walk(WEB_SRC, /\.tsx?$/), RAW);
+scan(walk(ANDROID_PAGES, /\.kt$/), RAW_KT);
 const debt = existsSync(DEBT) ? (JSON.parse(read(DEBT)) as Record<string, number>) : {};
 for (const [f, n] of Object.entries(now)) if (n > (debt[f] ?? 0)) errs.push(`${f}: 原生控件或写死颜色 ${n} 处, 超过存量 ${debt[f] ?? 0}; 用 HX-UI 与 AIOA Kit`);
+// 刷新存量只会变少: 已记的文件取较小值, 没记的文件 (新代码) 不收; 只有存量文件还不存在时整份建立
 if (process.argv.includes("--update-debt")) {
-  const next = Object.fromEntries(Object.entries(now).filter(([f, n]) => n <= (debt[f] ?? n)).sort(([a], [b]) => a.localeCompare(b)));
+  const first = !existsSync(DEBT);
+  const next = Object.fromEntries(
+    Object.entries(now)
+      .filter(([f]) => first || f in debt)
+      .map(([f, n]) => [f, first ? n : Math.min(n, debt[f]!)] as const)
+      .sort(([a], [b]) => a.localeCompare(b)),
+  );
   writeFileSync(DEBT, `${JSON.stringify(next, null, 2)}\n`);
 }
 
@@ -53,4 +80,4 @@ if (errs.length) {
   process.exit(1);
 }
 const total = Object.values(now).reduce((a, b) => a + b, 0);
-console.log(`AIOA Kit 核对通过: ${KIT_NAMES.length} 个件两端齐全, ${UI_ICONS.length} 个图标, Web 存量原生控件 ${total} 处 (只减不增)`);
+console.log(`AIOA Kit 核对通过: ${KIT_NAMES.length} 个件两端齐全, ${UI_ICONS.length} 个图标, 两端存量原生控件与写死样式 ${total} 处 (只减不增)`);

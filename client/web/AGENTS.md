@@ -62,7 +62,7 @@
 
 - 插件专属界面不写在这里: 插件用服务端 `views` 给组件树, `src/ui/pview` 通用渲染 (`plugin_view` 组件); 缺组件就在协议 `plugin-view.ts` 加通用组件, 两端一起加, 并在 `ui-kit.ts` 目录登记对应的 Kit 件。
 - 渲染器只做映射: 每种节点画成同名 Kit 件 (`pview/nodes.tsx`), 不在渲染器里自拼样式; 行的 `facts` 用 `KitFacts` 在次行横排, `tabs` 用 `KitTabs`。
-- 插槽宿主 (#214, `pview/Slot.tsx`, 数据 `core/slots.ts`): `app.page` 是 `#/plugins/page/<挂载>/<子路径>` (侧栏插件树下列出, 外框 `KitPage`), `overview.card` 在总览底部 "插件卡片" (用户勾选, 记在本机), `plugin.detail` 在插件详情页设置下方, 下面还有 "界面诊断" (`pview/Diag.tsx`); `host.detail` Web 暂无主机详情页, 不挂。插槽只在能力表 `CLIENT_CAPS.web.slots` 登记的构建号起显示; 界面不可见时不定时重取。
+- 插槽宿主 (#214, `pview/Slot.tsx`, 数据 `core/slots.ts`): `app.page` 是 `#/plugins/_page/<挂载>/<子路径>` (侧栏插件树下列出, 外框 `KitPage`), `overview.card` 在总览底部 "插件卡片" (用户勾选, 记在本机), `plugin.detail` 在插件详情页设置下方, 下面还有 "界面诊断" (`pview/Diag.tsx`, 仅主账号); `host.detail` Web 暂无主机详情页, 不挂。插槽只在能力表 `CLIENT_CAPS.web.slots` 登记的构建号起显示; 界面不可见时不定时重取。
 - 排法与安卓一致, 只给关键信息: 列表行是 `Item` (名称, 次行 = `note`, 没有 note 才 `subtitle`, 右侧当前值与标签), 走势, 变化, 时刻, 来源, 详情, 报价链接, 开关与操作都在点开后 (`rowOpenable`); 树的组头也是一行 `Item` (汇总在次行); `section` 是小标题 + 内容, `fold: true` 时默认收起只露标题与 `summary`; 数字格用 `Feat`。
 - hxoa 分组 (`src/ui/resources/Hxoa.tsx`, `HxoaWorkspace.tsx`, 关联 / 新建 home 库在 `HxoaHome.tsx`, 云 Agent 的 "本机工作区" `ui/cloudagent/HxoaLink.tsx` 也用它) 截图自检开 `/?hxmock` (`src/ui/resources/dev-harness.tsx`, 含关联 home 库与自动配对的连接)。
 - 截图自检: `npm run dev -w client/web -- --port 5741` 后打开 `/?pvmock` (`src/ui/pview/dev-harness.tsx`, 外框就是 `KitPage`, 左边总览同款列表对照, 右边慢慢买形状的假数据); 加 `&pvsrc=<地址>` 预览任意插件界面 JSON。
