@@ -24,6 +24,9 @@ const CHUNK = 32 * 1024;
 const CHECK_MS = 30_000;
 const TERM_NAME = "xterm-256color";
 const RESUME_BYTES = 24;
+// Docker 页的会话 (#206, kind = "dk"): 不开 pty, 只给 dk_* 帧挂靠; 接回, 脱离, 保留时长与终端会话相同
+const KIND_DK = "dk";
+const NO_IO = { write() {}, resize() {}, kill() {}, pause() {}, resume() {} };
 
 // fd 0 输入, fd 1 输出, fd 3 收 "列 行\n" 调整窗口大小
 const PTY_PY = `
@@ -148,7 +151,8 @@ export function createTerminals(send, opts = {}) {
   function open(f) {
     if (sessions.has(f.sid)) return send({ t: "term_close", sid: f.sid, reason: "会话已存在" });
     if (sessions.size >= MAX_SESSIONS) return send({ t: "term_close", sid: f.sid, reason: "会话已满" });
-    const s = { ring: new Ring(RING_BYTES), resume: newResume(), attached: true, sent: 0, acked: 0, paused: false, acks: false, last: now(), io: null };
+    const dkOnly = f.kind === KIND_DK;
+    const s = { ring: new Ring(dkOnly ? 1 : RING_BYTES), resume: newResume(), attached: true, sent: 0, acked: 0, paused: false, acks: false, last: now(), io: null, kind: dkOnly ? KIND_DK : undefined };
     const onData = (b) => {
       const from = s.ring.end;
       s.ring.push(b);
@@ -157,13 +161,13 @@ export function createTerminals(send, opts = {}) {
       gate(s);
     };
     try {
-      s.io = spawnPty(f, onData, (why) => close(f.sid, why));
+      s.io = dkOnly ? NO_IO : spawnPty(f, onData, (why) => close(f.sid, why));
     } catch (e) {
       return send({ t: "term_close", sid: f.sid, reason: `启动失败: ${e.message}` });
     }
     sessions.set(f.sid, s);
     send({ t: "term_ready", sid: f.sid, resume: s.resume, from: 0 });
-    console.log(`终端会话开始: ${f.sid}`);
+    console.log(`${dkOnly ? "Docker 会话" : "终端会话"}开始: ${f.sid}`);
   }
 
   // 接回: 凭证对上就换一张新的, 从客户端已收到的序号补发 (超出缓冲就发全部缓冲并标 trunc)
@@ -207,6 +211,7 @@ export function createTerminals(send, opts = {}) {
       if (f.t === "term_attach") return attach(f);
       if (f.t?.startsWith("fs_")) {
         if (!sessions.get(f.sid)?.attached) return send({ t: "fs_res", sid: f.sid, id: f.id, err: "会话不存在" });
+        if (sessions.get(f.sid).kind === KIND_DK) return send({ t: "fs_res", sid: f.sid, id: f.id, err: "Docker 会话不能操作文件" });
         return fs ? fs.handle(f) : send({ t: "fs_res", sid: f.sid, id: f.id, err: "探针缺少文件模块, 请更新探针" });
       }
       if (f.t?.startsWith("dk_")) {

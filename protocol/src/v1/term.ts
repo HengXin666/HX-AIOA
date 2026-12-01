@@ -20,8 +20,11 @@ const MAX_REASON = 120;
 const MAX_DIM = 1000;
 const MAX_PATH = 4096;
 
+// 会话种类: 不写是交互终端 (pty); "dk" 是 Docker 页 (#206) 的会话, 探针不开 pty, 只给 dk_* 帧挂靠, 门槛与终端相同
+export const TERM_KIND_DK = "dk";
+export type TermKind = typeof TERM_KIND_DK;
 // 客户端开会话; 服务端校验票据后改写为不带票据的同名帧发给探针
-export type TermOpenFrame = { t: "term_open"; sid: string; subject?: string; ticket?: string; cols: number; rows: number; cwd?: string };
+export type TermOpenFrame = { t: "term_open"; sid: string; subject?: string; ticket?: string; cols: number; rows: number; cwd?: string; kind?: TermKind };
 // 打开或接回成功: resume 是下次接回用的一次性凭证 (每次接回都换新), from 是接下来补发输出的起始序号, trunc 表示请求的序号已被缓冲覆盖
 export type TermReadyFrame = { t: "term_ready"; sid: string; resume?: string; from?: number; trunc?: boolean };
 // 输出 (探针 → 客户端) 带 seq = 这一块第一个字节的序号; 输入不带
@@ -65,6 +68,7 @@ export function parseTermFrame(f: Record<string, unknown>): TermFrame | null {
       if (typeof f.subject === "string" && f.subject.length <= MAX_SID) out.subject = f.subject;
       if (typeof f.ticket === "string" && f.ticket.length <= MAX_TICKET) out.ticket = f.ticket;
       if (typeof f.cwd === "string" && f.cwd.length <= MAX_PATH) out.cwd = f.cwd;
+      if (f.kind === TERM_KIND_DK) out.kind = TERM_KIND_DK;
       return out;
     }
     case "term_ready":

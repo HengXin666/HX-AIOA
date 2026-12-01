@@ -1,4 +1,4 @@
-import { DK_CLIENT_ONLY, DK_FRAME_PREFIX, DK_PROBE_ONLY, FS_CLIENT_ONLY, FS_FRAME_PREFIX, FS_PROBE_ONLY, type DkFrame, TERM_MAX_SESSIONS, TERM_TICKET_MS, type FsFrame, type TermAttachFrame, type TermFrame, type TermOpenFrame } from "@hx-aioa/protocol";
+import { DK_CLIENT_ONLY, DK_FRAME_PREFIX, DK_PROBE_MIN, DK_PROBE_ONLY, TERM_KIND_DK, FS_CLIENT_ONLY, FS_FRAME_PREFIX, FS_PROBE_ONLY, type DkFrame, TERM_MAX_SESSIONS, TERM_TICKET_MS, type FsFrame, type TermAttachFrame, type TermFrame, type TermOpenFrame } from "@hx-aioa/protocol";
 import { hmac, randomId, safeEqual } from "./auth";
 import { isProbe } from "./metrics";
 import { type Attachment, attOf, sendFrame } from "./sockets";
@@ -10,6 +10,7 @@ const ERR_NO_HOST = "主机不在线或没有开启终端";
 const ERR_BUSY = "这台主机的终端会话已满";
 const ERR_NO_SESSION = "会话不存在";
 const ERR_DENIED = "只有主账号能用终端";
+const ERR_OLD_PROBE = "这台主机的探针版本太旧, 不支持独立的 Docker 页, 请在主机页更新探针";
 const DETACH_HOST = "主机连接断开";
 const TAKEN = "已在其他设备接回";
 
@@ -119,12 +120,15 @@ export class Terminals {
     if (!(await this.verify(f.ticket, f.subject))) return fail(ERR_TICKET);
     const probe = this.probeFor(f.subject);
     if (!probe) return fail(ERR_NO_HOST);
+    const dk = f.kind === TERM_KIND_DK;
+    // 旧探针不认 kind, 会照常开一个 pty: 在这里挡住
+    if (dk && (attOf(probe).host?.info.pv ?? 0) < DK_PROBE_MIN) return fail(ERR_OLD_PROBE);
     if (termsOf(probe).length >= TERM_MAX_SESSIONS) return fail(ERR_BUSY);
     if (this.all().some((o) => termsOf(o).includes(f.sid))) return fail(ERR_BUSY);
     setTerms(ws, [...termsOf(ws), f.sid]);
     setTerms(probe, [...termsOf(probe), f.sid]);
-    sendFrame(probe, { t: "term_open", sid: f.sid, cols: f.cols, rows: f.rows, ...(f.cwd ? { cwd: f.cwd } : {}) });
-    await this.audit(`终端已打开: ${f.subject} (设备 ${att.device})`, true);
+    sendFrame(probe, { t: "term_open", sid: f.sid, cols: f.cols, rows: f.rows, ...(f.cwd ? { cwd: f.cwd } : {}), ...(dk ? { kind: TERM_KIND_DK } : {}) });
+    await this.audit(`${dk ? "Docker 页已连接" : "终端已打开"}: ${f.subject} (设备 ${att.device})`, !dk);
   }
 
   // 免密码接回: 凭证只有探针能验 (只在探针内存里), Hub 只认主账号并按主体找到探针; 不记审计, 避免断线重连刷屏
