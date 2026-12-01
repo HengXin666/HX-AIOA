@@ -22,7 +22,7 @@ export async function syncWidgets(core: Core, id: string): Promise<void> {
   const sid = widgetSpaceId(id);
   const row = core.kernel.get(id);
   const on = enabledByAny(core).has(id);
-  // 面板里的界面已经挂了 app.page 的不再落成空间 (#218), 只剩它时连空间一起拆
+  // 同一个界面只占一个入口 (#218): 已挂 app.page 或前面面板放过的界面去掉, 去完没有面板就拆空间
   const list = on && row ? spaceWidgets(row.manifest) : [];
   if (!row || !list.length) {
     if (await core.spaces.remove(sid)) core.sockets.toV1Clients({ t: "space_update", id: sid, deleted: true });
