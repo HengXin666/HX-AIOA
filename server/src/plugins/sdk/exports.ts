@@ -8,5 +8,8 @@ export { ApiFail, fail, json, readJson } from "../../http";
 export { pushPData } from "../notify";
 export type { PDataStore } from "../pdata";
 export { dataAcctOf, personOf } from "../who";
-export { defineServerPlugin, type PluginContext, type PluginRoute, type ServerPluginDef, type ViewArgs, type ViewDef } from "./types";
+export { defineServerPlugin, type PluginContext, type PluginRoute, type ServerPluginDef, type ViewArgs, type ViewAt, type ViewDef } from "./types";
 export { ui } from "./view";
+export { recipes } from "./recipes";
+// 组件目录与图标 (#214): 写界面前先看这里有哪些件, 什么时候用
+export { UI_ICONS, UI_KIT, SLOTS } from "@hx-aioa/protocol";

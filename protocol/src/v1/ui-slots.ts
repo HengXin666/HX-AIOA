@@ -1,0 +1,128 @@
+import { API_V1 } from "./constants";
+import { VIEW_NODE_TYPES, type PluginView, type ViewNode, type ViewNodeType } from "./plugin-view";
+
+// 插件界面插槽 (#214): 宿主登记位置与外框, 插件在清单 contributes.mounts 里声明 "在插槽 X 挂我的界面 Y";
+// 标题, 图标, 背景由宿主画, 插件只给内容树; 新增挂载不改主仓。设计见 docs/design/ui-kit.md。
+export const MOUNTS_POINT = "mounts";
+// 一次取某个插槽里本账号全部挂载的界面 (带 ETag); 单个界面仍走 plugin-view
+export const PATH_PLUGIN_SLOT = `${API_V1}/plugin-slot/{slot}`;
+export const pluginSlotPath = (slot: string) => `${API_V1}/plugin-slot/${encodeURIComponent(slot)}`;
+export const QUERY_SLOT_CTX = "ctx";
+// 单个界面经插槽打开时带 ?slot=<插槽>&ctx=<JSON>
+export const QUERY_SLOT = "slot";
+// 插件界面诊断 (最近的校验错误与写法告警, 只在内存): 插件详情页给作者看
+export const PATH_PLUGIN_VIEW_DIAG = `${API_V1}/plugin-view-diag/{id}`;
+export const pluginViewDiagPath = (plugin: string) => `${API_V1}/plugin-view-diag/${encodeURIComponent(plugin)}`;
+export type ViewDiagEntry = { view: string; at: number; errors: string[]; lint: string[] };
+export type ViewDiag = { plugin: string; items: ViewDiagEntry[] };
+
+// 外框: page = 页头 (标题, 说明, 动作, 特色背景) + 内容; block = 区块卡片; fold = 折叠段 (一行标题 + 摘要)
+export const SLOT_FRAMES = ["page", "block", "fold"] as const;
+export type SlotFrame = (typeof SLOT_FRAMES)[number];
+
+export type SlotDef = {
+  title: string;
+  frame: SlotFrame;
+  // 默认是否显示; false 的要用户自己添加 (总览守 "插件不进总览" 的默认)
+  shown: boolean;
+  // 每个插件在这个插槽最多挂几个
+  limit: number;
+  // 只收这些节点; 不写就是全部
+  nodes?: readonly ViewNodeType[];
+  // 列表 / 树最多几行 (小位置防止塞满)
+  maxRows?: number;
+  // 宿主取界面时交给插件的上下文键 (对象级插槽, 如主机 id); 插件只能读到这些
+  ctx?: readonly string[];
+  // 最小自动刷新间隔 (秒), 比 plugin-view 的通用下限更严
+  minPoll?: number;
+};
+
+const CARD_NODES: readonly ViewNodeType[] = ["stats", "list", "banner", "empty", "kv", "progress"];
+const OVERVIEW_MIN_POLL_S = 60;
+const PAGE_LIMIT = 3;
+const CARD_LIMIT = 2;
+const CARD_ROWS = 5;
+export const SLOT_CTX_PATH = "path";
+export const SLOT_CTX_HOST = "host";
+
+export const SLOTS = {
+  // 插件空间里的面板: 即 widgets 面板里的 plugin_view 组件 (#209), 这里登记是为了统一外框与子集规则
+  "space.panel": { title: "插件空间面板", frame: "block", shown: true, limit: 64 },
+  // 独立页面: Web 侧栏 "插件" 下一项, 路由 #/plugins/<插件>/<挂载>[/<子路径>]; 安卓插件栏的子页
+  "app.page": { title: "独立页面", frame: "page", shown: true, limit: PAGE_LIMIT, ctx: [SLOT_CTX_PATH] },
+  // 总览上一张卡, 用户在总览添加了才显示
+  "overview.card": { title: "总览卡片", frame: "block", shown: false, limit: CARD_LIMIT, nodes: CARD_NODES, maxRows: CARD_ROWS, minPoll: OVERVIEW_MIN_POLL_S },
+  // 插件详情页选项下方的状态段 (账号, 额度, 授权); 选项本身仍用 settings 扩展点
+  "plugin.detail": { title: "插件详情状态段", frame: "fold", shown: true, limit: 1 },
+  // 主机详情里一段, ctx 给主机 id
+  "host.detail": { title: "主机详情", frame: "block", shown: true, limit: 1, nodes: CARD_NODES, maxRows: CARD_ROWS, ctx: [SLOT_CTX_HOST] },
+} as const satisfies Record<string, SlotDef>;
+export type SlotId = keyof typeof SLOTS;
+export const SLOT_IDS = Object.keys(SLOTS) as SlotId[];
+export const isSlotId = (v: unknown): v is SlotId => typeof v === "string" && Object.hasOwn(SLOTS, v);
+export const slotDef = (s: SlotId): SlotDef => SLOTS[s];
+
+/** 清单里的一项挂载: 在插槽 slot 放本插件 views 里的界面 view; 标题与图标给宿主外框用。 */
+export type MountDecl = { id: string; slot: SlotId; view: string; title: string; icon?: string; summary?: string; order?: number };
+/** 批量接口的一项: 挂载 + 它的界面 (取界面失败时给 error, 不让一个插件挡住整个插槽)。 */
+export type SlotItem = MountDecl & { plugin: string; view$?: PluginView; error?: string };
+export type SlotReply = { slot: SlotId; items: SlotItem[] };
+
+const MAX_TITLE = 24;
+const MAX_SUMMARY = 80;
+const MAX_ORDER = 1000;
+const MAX_CTX = 200;
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** 校验 contributes.mounts; 返回错误文字或 null。views 是本插件声明过的界面 id。 */
+export function mountsError(id: string, mounts: unknown, views: ReadonlySet<string>, isIcon: (s: string) => boolean): string | null {
+  if (mounts === undefined) return null;
+  if (!Array.isArray(mounts)) return "contributes.mounts 必须是数组";
+  const per = new Map<string, number>();
+  for (const m of mounts) {
+    if (!isObj(m) || typeof m.id !== "string") return "mounts 的每项都要有 id";
+    const at = `mounts/${m.id}`;
+    if (!isSlotId(m.slot)) return `${at}: 没有插槽 ${String(m.slot)}, 可用: ${SLOT_IDS.join(", ")}`;
+    if (typeof m.view !== "string" || !views.has(m.view)) return `${at}: view 要写本插件 contributes.views 里的 id`;
+    if (typeof m.title !== "string" || !m.title.trim() || m.title.length > MAX_TITLE) return `${at}: title 是 1 到 ${MAX_TITLE} 字`;
+    if (m.summary !== undefined && !(typeof m.summary === "string" && m.summary.length <= MAX_SUMMARY)) return `${at}: summary 至多 ${MAX_SUMMARY} 字`;
+    if (m.icon !== undefined && !(typeof m.icon === "string" && isIcon(m.icon))) return `${at}: icon 只能用图标目录 UI_ICONS 里的名字`;
+    if (m.order !== undefined && !(Number.isInteger(m.order) && Math.abs(m.order as number) <= MAX_ORDER)) return `${at}: order 是 -${MAX_ORDER} 到 ${MAX_ORDER} 的整数`;
+    const n = (per.get(m.slot) ?? 0) + 1;
+    per.set(m.slot, n);
+    if (n > SLOTS[m.slot].limit) return `${at}: 插槽 ${m.slot} 每个插件最多挂 ${SLOTS[m.slot].limit} 个`;
+  }
+  return id ? null : "缺插件 id";
+}
+
+function walk(nodes: readonly ViewNode[], fn: (n: ViewNode) => void): void {
+  for (const n of nodes) {
+    fn(n);
+    if (n.t === "section") walk(n.nodes, fn);
+    if (n.t === "tabs") for (const p of n.items) walk(p.nodes, fn);
+    if (n.t === "list") for (const r of n.rows) if (r.detail) walk(r.detail, fn);
+  }
+}
+
+/** 界面放进某个插槽前的子集检查: 只收登记的节点, 行数与刷新间隔不超限。 */
+export function checkSlotView(slot: SlotId, v: PluginView): string[] {
+  const def: SlotDef = SLOTS[slot];
+  const errs: string[] = [];
+  const allow = new Set<string>(def.nodes ?? VIEW_NODE_TYPES);
+  walk(v.nodes, (n) => {
+    if (!allow.has(n.t)) errs.push(`插槽 ${slot} 不收 ${n.t} 节点, 只收: ${[...allow].join(", ")}`);
+    const rows = n.t === "list" ? n.rows.length : n.t === "tree" ? n.nodes.length : 0;
+    if (def.maxRows !== undefined && rows > def.maxRows) errs.push(`插槽 ${slot} 的列表最多 ${def.maxRows} 行, 多的放到 app.page`);
+  });
+  const poll = v.refresh?.everySec;
+  if (def.minPoll !== undefined && poll !== undefined && poll < def.minPoll) errs.push(`插槽 ${slot} 的 refresh.everySec 不能小于 ${def.minPoll}`);
+  return [...new Set(errs)];
+}
+
+/** 只留插槽登记过的上下文键, 每个值至多 200 字。 */
+export function slotCtx(slot: SlotId, raw: Record<string, unknown>): Record<string, string> {
+  const keys: readonly string[] = (SLOTS[slot] as SlotDef).ctx ?? [];
+  const out: Record<string, string> = {};
+  for (const k of keys) if (typeof raw[k] === "string" && (raw[k] as string).length <= MAX_CTX) out[k] = raw[k] as string;
+  return out;
+}

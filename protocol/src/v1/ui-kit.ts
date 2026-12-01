@@ -1,0 +1,56 @@
+import type { ViewNodeType } from "./plugin-view";
+
+// AIOA Kit 组件目录 (#214), 唯一真源: 主应用页面与插件界面用同一批件, 两端同名同义。
+// Web 从 client/web/src/ui/kit 导出, 安卓在 client/android/ui 的 kit 包里同名 @Composable;
+// tools/check-kit.ts 核对两端都有, npm run gen:ui-docs 由它生成 docs/api/plugin-ui.md 与 skill 的 references/ui.md。
+export type KitEntry = {
+  // 两端导出的名字 (都带 Kit 前缀, 搜一个名字就能找到两端实现)
+  name: string;
+  use: string;
+  avoid: string;
+  // 对应的插件界面节点; 空数组表示只给宿主外框用, 插件碰不到
+  nodes: readonly ViewNodeType[];
+};
+
+export const UI_KIT: readonly KitEntry[] = [
+  { name: "KitPage", use: "整页: 页头 (标题, 说明, 右上动作) 下面放内容; app.page 插槽的外框", avoid: "页面里自己写大标题和背景", nodes: [] },
+  { name: "KitBackdrop", use: "特色背景: 单色点阵, 只在页头, 边缘淡出", avoid: "卡片, 列表, 弹层里用; 换成彩色或发光", nodes: [] },
+  { name: "KitBrandMark", use: "品牌徽章 (HX 单色字标), 页头与空页", avoid: "插件界面里画自己的 logo 冒充", nodes: [] },
+  { name: "KitBlock", use: "一块区域卡片: 标题, 图标, 计数, 右上动作", avoid: "div 加边框拼卡片; 卡片套卡片", nodes: ["section"] },
+  { name: "KitFold", use: "次要信息折叠段: 一行标题加摘要, 点开看全部 (账号, 额度, 进度)", avoid: "次要信息常驻展开", nodes: ["section"] },
+  { name: "KitTabs", use: "页内标签页 (页内导航)", avoid: "用一排按钮或文字假装导航", nodes: ["tabs"] },
+  { name: "KitStats", use: "一排数字格: 数字在上说明在下, 语义色只点在圆点上", avoid: "一个界面放多排; 给数字上大色块", nodes: ["stats"] },
+  { name: "KitFacts", use: "横排的小事实 (标签 值), 行内次要数据", avoid: "拼成一句 note 字符串", nodes: ["kv"] },
+  { name: "KitRowGroup", use: "列表行的容器 (分隔与圆角)", avoid: "自己画分隔线", nodes: ["list"] },
+  { name: "KitRow", use: "列表行: 名称, 次行, 右侧当前值与变化, 标签; 走势, 链接, 开关, 操作都在点开后", avoid: "行里常驻按钮与长说明", nodes: ["list"] },
+  { name: "KitTree", use: "分组树: 组头也是一行, 汇总放次行", avoid: "用 section 嵌 section 假装树", nodes: ["tree"] },
+  { name: "KitNotice", use: "提示条: 出错, 需要登录, 额度用完", avoid: "红色 text 当提示", nodes: ["banner"] },
+  { name: "KitQuiet", use: "卡片内空态: 一句话加图标", avoid: "灰色 text 当空态", nodes: ["empty"] },
+  { name: "KitSteps", use: "第 i / n 项的进度", avoid: "文字写百分比", nodes: ["progress"] },
+  { name: "KitActions", use: "一排按钮, 主次与危险由 tone 定, 危险操作带确认", avoid: "每行都放一排按钮", nodes: ["actions"] },
+  { name: "KitForm", use: "表单: 字段包在 Field 里, 底部动作", avoid: "自己拼输入框与提交键", nodes: ["form"] },
+  { name: "KitText", use: "一段说明文字, 三档字号", avoid: "当标题, 提示, 列表或空态用", nodes: ["text"] },
+  { name: "KitTable", use: "真正的二维数据 (列不超过 6)", avoid: "单列或两列的表 (用 KitRow / KitFacts)", nodes: ["table"] },
+  { name: "KitMedia", use: "一张图 (https)", avoid: "图片里放文字代替界面", nodes: ["image"] },
+  { name: "KitLink", use: "一个外部链接", avoid: "一串链接 (放进行的点开详情)", nodes: ["link"] },
+];
+
+export const KIT_NAMES: readonly string[] = UI_KIT.map((k) => k.name);
+
+/** 每种插件界面节点都要有对应的 Kit 件; 返回缺了的节点 (协议单测里查)。 */
+export function kitGaps(nodeTypes: readonly ViewNodeType[]): ViewNodeType[] {
+  const covered = new Set(UI_KIT.flatMap((k) => k.nodes));
+  return nodeTypes.filter((t) => !covered.has(t));
+}
+
+// 插件可用的图标 (Lucide 名): 清单的 icon, 挂载的 icon, 界面动作的 icon 都只能用这些; 安卓 LucideIcons.kt 必须都有
+export const UI_ICONS = [
+  "activity", "alarm-clock", "archive", "bell", "bot", "calendar-days", "check", "circle-check", "clock", "code-xml",
+  "cpu", "download", "external-link", "eye", "file-text", "flame", "folder", "gauge", "git-branch", "git-pull-request",
+  "github", "globe", "hard-drive", "image", "inbox", "key-round", "layers", "layout-dashboard", "lightbulb", "link",
+  "list-checks", "mail", "megaphone", "message-square", "monitor", "palette", "pencil", "plug", "plus", "puzzle",
+  "refresh-cw", "search", "send", "server", "settings", "shield-check", "sliders-horizontal", "sparkles", "square-kanban", "star",
+  "tag", "terminal", "trash-2", "user", "users",
+] as const;
+export type UiIcon = (typeof UI_ICONS)[number];
+export const isUiIcon = (v: unknown): v is UiIcon => typeof v === "string" && (UI_ICONS as readonly string[]).includes(v);

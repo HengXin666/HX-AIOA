@@ -70,8 +70,8 @@ export function narrowSpace<T extends Space>(space: T, kind: ClientKind): T {
   return { ...space, panels: space.panels.filter((p) => shownOn(kind, p.clients)).map((p) => ({ ...p, items: p.items.filter((it) => shownOn(kind, it.clients)) })) };
 }
 
-export type UiNeed = { kind: "space" | "item" | "point" | "perm"; name: string };
-const NEED_LABEL: Record<UiNeed["kind"], string> = { space: "工作台", item: "组件", point: "扩展点", perm: "权限" };
+export type UiNeed = { kind: "space" | "item" | "point" | "perm" | "slot"; name: string };
+const NEED_LABEL: Record<UiNeed["kind"], string> = { space: "工作台", item: "组件", point: "扩展点", perm: "权限", slot: "插槽" };
 export const needLabel = (n: UiNeed): string => (n.kind === "space" ? NEED_LABEL.space : `${NEED_LABEL[n.kind]} ${n.name}`);
 
 /** 插件在某端上要客户端支持的东西: 工作台与组件类型, 客户端渲染的扩展点, 客户端权限; 组件级 clients 不含该端的不算。 */
@@ -90,6 +90,8 @@ export function uiNeeds(m: Pick<PluginManifest, "space" | "contributes" | "permi
       if (!out.some((n) => n.kind === "space")) out.push({ kind: "space", name: "space" });
       for (const t of new Set(panels.flatMap((x) => x.items.map((it) => it.type)))) if (!out.some((n) => n.kind === "item" && n.name === t)) out.push({ kind: "item", name: t });
     }
+    // 插槽挂载 (#214): 每个用到的插槽各算一项, 按能力表的 slots 判断
+    if (p === "mounts") for (const s of new Set(shown.map((c) => String(c.slot)))) out.push({ kind: "slot", name: s });
     if (isExtPoint(p) && CLIENT_POINTS.includes(p) && shown.some((c) => !(p === "widgets" && c.panel))) out.push({ kind: "point", name: p });
   }
   for (const p of m.permissions ?? []) if (CLIENT_PERMS.includes(p)) out.push({ kind: "perm", name: p });
@@ -104,6 +106,7 @@ export function missingCaps(m: Pick<PluginManifest, "id" | "space" | "contribute
     if (n.kind === "space") return caps.space;
     if (n.kind === "item") return caps.items[n.name as ItemType];
     if (n.kind === "perm") return caps.perms[n.name];
+    if (n.kind === "slot") return caps.slots[n.name];
     const generic = isExtPoint(n.name) ? caps.points[n.name] : undefined;
     return Math.min(generic ?? Infinity, native ?? Infinity);
   };

@@ -5,6 +5,8 @@ import { validateSpace, type Panel } from "./space";
 import { SHARES_FIELD, sharesError, type ShareDecl, type ShareRun } from "./plugin-share";
 import { ITEM_TYPES } from "./constants";
 import { ITEM_PLUGIN_VIEW, VIEWS_POINT } from "./plugin-view";
+import { MOUNTS_POINT, mountsError, type SlotId } from "./ui-slots";
+import { isUiIcon } from "./ui-kit";
 
 // 清单 v2 (定稿见 docs/design/plugin-arch.md): 只在 v1 字段上加, 不写 api 的旧清单按 "1" 理解
 export const PLUGIN_API_LEGACY = "1";
@@ -43,6 +45,8 @@ export const EXT_POINTS = {
   "core.push.transport": { card: "single", run: "server" },
   // 插件界面入口 (#209): 服务端插件代码拼出界面, 两端通用渲染; 工作台组件 plugin_view 指向这里的 id
   views: { card: "multiple", run: "server" },
+  // 插槽挂载 (#214): 把 views 里的界面挂到宿主登记的插槽 (ui-slots.ts), 外框由宿主画
+  mounts: { card: "multiple", run: "server" },
 } as const satisfies Record<string, { card: Cardinality; run: "client" | "server" | "data"; scoped?: boolean; fields?: readonly string[] }>;
 export type ExtPoint = keyof typeof EXT_POINTS;
 export const isExtPoint = (v: string): v is ExtPoint => Object.hasOwn(EXT_POINTS, v);
@@ -91,6 +95,11 @@ export type Contribution = {
   panel?: Panel;
   // views: 这个界面取代的旧工作台组件类型 (存量空间里的这种组件按它显示)
   legacy?: string;
+  // mounts: 挂到哪个插槽, 挂哪个界面, 外框摘要与排序
+  slot?: SlotId;
+  view?: string;
+  summary?: string;
+  order?: number;
   // core.chat.renderer: 消息列表的呈现方式, 没写的沿用默认
   density?: ChatDensity;
   bubble?: ChatBubble;
@@ -125,10 +134,12 @@ const oneOf = (v: unknown, list: readonly string[]) => v === undefined || list.i
 
 // 主题插件能覆盖的颜色令牌, 与安卓 kit/Tokens.kt 的 AioaColors 字段一致
 export const THEME_TOKENS = ["background", "surface", "surfaceAlt", "border", "text", "textSecondary", "accent", "onAccent", "success", "warning", "danger"] as const;
+// 品牌锁定 (#214): 语义色全局同义 (成功, 警告, 危险), 主题插件不能改; 只换中性色与强调色
+export const THEME_LOCKED: readonly string[] = ["success", "warning", "danger"];
 export const THEME_POINT = "core.theme.base";
 const HEX_COLOR = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/;
 function palette(v: unknown): boolean {
-  return v === undefined || (isObj(v) && Object.entries(v).every(([k, c]) => (THEME_TOKENS as readonly string[]).includes(k) && typeof c === "string" && HEX_COLOR.test(c)));
+  return v === undefined || (isObj(v) && Object.entries(v).every(([k, c]) => (THEME_TOKENS as readonly string[]).includes(k) && !THEME_LOCKED.includes(k) && typeof c === "string" && HEX_COLOR.test(c)));
 }
 
 export const PERM_DATA_OWN = "data:own";
@@ -219,7 +230,7 @@ function contribution(id: string, point: ExtPoint, c: unknown): string | null {
   const allowed = pipeFields(point);
   if (cardOf(point) === "pipeline" && !(c.writes as string[] | undefined)?.length) return `${where}: pipeline 贡献要写 writes (可写: ${allowed.join(", ")})`;
   if (c.writes !== undefined && !(c.writes as string[]).every((f) => allowed.includes(f))) return `${where}: writes 只能是 ${allowed.join(", ") || "(此扩展点不可写)"}`;
-  if (point === THEME_POINT && !(palette(c.light) && palette(c.dark))) return `${where}: light / dark 只能写 ${THEME_TOKENS.join(", ")}, 值是 #RRGGBB 或 #RRGGBBAA`;
+  if (point === THEME_POINT && !(palette(c.light) && palette(c.dark))) return `${where}: light / dark 只能写 ${THEME_TOKENS.filter((t) => !THEME_LOCKED.includes(t)).join(", ")} (语义色锁定), 值是 #RRGGBB 或 #RRGGBBAA`;
   if (cardOf(point) === "layered" && c.type !== undefined && !(FIELD_TYPES as readonly unknown[]).includes(c.type)) return `${where}: type 不合法`;
   if (point === "settings" && (typeof c.title !== "string" || !c.title.trim())) return `${where}: 设置项要写 title`;
   if (point === "commands") {
@@ -231,6 +242,7 @@ function contribution(id: string, point: ExtPoint, c: unknown): string | null {
     const errs = validateSpace({ id: "w", title: "w", panels: [c.panel] });
     if (errs.length) return `${where}: panel 不合法: ${errs[0]}`;
   }
+  if (point === MOUNTS_POINT) return null;
   if (point === VIEWS_POINT && c.legacy !== undefined && !(typeof c.legacy === "string" && SHORT_RE.test(c.legacy) && !(ITEM_TYPES as readonly string[]).includes(c.legacy))) return `${where}: legacy 是已删掉的旧组件类型名`;
   if (point === "core.chat.renderer" && !(oneOf(c.density, CHAT_DENSITY) && oneOf(c.bubble, CHAT_BUBBLE) && oneOf(c.time, CHAT_TIME) && (c.avatar === undefined || typeof c.avatar === "boolean"))) {
     return `${where}: density 只能是 ${CHAT_DENSITY.join("/")}, bubble 只能是 ${CHAT_BUBBLE.join("/")}, time 只能是 ${CHAT_TIME.join("/")}, avatar 是布尔`;
@@ -290,7 +302,7 @@ export function checkExtras(raw: Record<string, unknown>): string | null {
   if (raw.server !== undefined && typeof raw.server !== "boolean") return "server 只能是 true / false";
   const net = ((raw.permissions as string[] | undefined) ?? []).find(isServerPerm);
   if (net && raw.server !== true) return `${net} 只给带服务端代码的插件 ("server": true)`;
-  return tenancyError(raw) ?? sharesError(raw) ?? shareRunError(raw) ?? viewRefError(raw) ?? budget(raw.budget);
+  return tenancyError(raw) ?? sharesError(raw) ?? shareRunError(raw) ?? viewRefError(raw) ?? mountRefError(raw) ?? budget(raw.budget);
 }
 
 /** 面板里的 plugin_view 组件只能指向本插件 contributes.views 声明过的界面。 */
@@ -302,6 +314,12 @@ function viewRefError(raw: Record<string, unknown>): string | null {
     if (bad) return `widgets/${w.id}: 组件 ${bad.id} 的 props.view 要写本插件 contributes.views 里的 id`;
   }
   return null;
+}
+
+/** 插槽挂载 (#214): 插槽登记过, 界面是本插件的, 图标在目录里, 每插槽不超限。 */
+function mountRefError(raw: Record<string, unknown>): string | null {
+  const contrib = (raw.contributes ?? {}) as Partial<Record<ExtPoint, Contribution[]>>;
+  return mountsError(raw.id as string, contrib.mounts, new Set((contrib.views ?? []).map((v) => v.id)), isUiIcon);
 }
 
 /** 命令的 run.share 必须指向清单 shares 里声明过的 type。 */

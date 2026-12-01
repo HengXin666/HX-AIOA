@@ -1,0 +1,139 @@
+# 统一组件, 品牌主题与插件界面插槽 (AIOA Kit)
+
+> 专项 issue: #214。关联 #211 (插件界面未与主应用对齐), #209 (plugin-view), #156 (按端兼容), #121 (安卓 UI 统一), #9 (组件库与外观)。
+
+## 1. 要解决的问题
+
+1. 主应用自己在造轮子: Web 有 54 个文件手写 `<button>` / `<input>`, 总览的 `Section` `Feat` `Quiet` 放在 `ui/overview/parts.tsx`, 别的页面各自再拼一遍; 安卓 `kit/` 与 Web 的同类件名字不同, 观感对不齐。
+2. 插件界面 (plugin-view, #209) 的渲染器自己拼组合 (`pview/nodes.tsx` 里的 `Kv` `Stats` `Section`), 不是主应用那套件, 所以 #211 说 "看得出是另一套 UI"。
+3. 插件作者 (尤其私有仓库, Agent 写的插件) 看不到 "有哪些控件, 什么场景用哪个", 只能拿 `text` + `note` 拼字符串, 或者干脆在主仓手写专属界面 (`cloud_agent`, hxoa 分组)。
+4. 插件只能落在 "插件空间" 一个位置; 想加一个独立页面, 总览上一张卡, 插件详情里一段, 只能改主仓。
+
+## 2. 目标与不做的事
+
+- 一套品牌组件 (AIOA Kit), 主应用页面与插件界面用的是同一批件, 两端同名同义。
+- 插件界面是插槽式的: 宿主定义位置 (插槽) 和外框, 插件只声明 "在插槽 X 挂我的界面 Y", 内容由插件服务端给组件树。非侵入: 新增挂载不改主仓。
+- 插件作者与 Agent 有一份可机读的组件目录 (什么时候用, 不要怎么用, 例子), SDK, 文档, skill, 测试工具都从这份目录来; 写错或 "手搓" 在单测里就报出来。
+- 品牌: 令牌之上加 品牌徽章 (BrandMark) 与 特色背景 (Backdrop), 只在宿主外框里出现, 插件不能自己画。
+- 不做: 客户端加载插件 JS / HTML (#99, #209 已定, 安全与免费额度); 手机宽度 Web 布局 (AGENTS.md 第 7 节); 发光, 渐变色块, 多色装饰 (主人 2026-11-29 定)。
+
+## 3. 分层
+
+```
+L0 令牌      design/tokens.json + HX-UI 主题 (颜色, 字号, 圆角, 间距)           唯一来源, 生成 Kotlin / CSS
+L1 Kit 组件  Web client/web/src/ui/kit/   安卓 client/android/ui/.../kit/     同名同义, 目录 protocol/src/v1/ui-kit.ts
+L2 外框      宿主给的 Page / Block / Row 外框, 带 BrandMark 与 Backdrop          插件碰不到
+L3 插件界面  plugin-view 节点 -> L1 组件 (一一对应, 渲染器只做映射)               插件服务端给组件树
+L4 插槽      ui-slots.ts 登记的位置; 清单 contributes.mounts 把界面挂上去         切面式注册
+```
+
+### 3.1 Kit 目录 (`protocol/src/v1/ui-kit.ts`, 唯一真源)
+
+每一项: `id`, 用途, 什么时候用, 不要这样用, Web 导出名, 安卓 Composable 名, 对应的 plugin-view 节点。生成三份东西:
+
+- `docs/api/plugin-ui.md` (插件作者读) 与 skill `hx-aioa-plugin/references/ui.md` (Agent 读), `npm run gen:ui-docs`, CI 核对是否最新。
+- `tools/check-kit.ts`: 核对两端 kit 都导出了目录里的每一项, 少一边 CI 报错 (两端对齐的硬约束)。
+- SDK `@hx-aioa/server/sdk` 的 `ui.*` 每个函数的 JSDoc 写 "何时用", IDE 与 Agent 补全时直接看到。
+
+第一批 (主应用与插件共用):
+
+| Kit 件 | 用途 | plugin-view 节点 |
+| --- | --- | --- |
+| `Page` | 整页: 页头 (标题, 说明, 右上动作) + 特色背景 + 内容栅格 | 插槽 `app.page` 的外框 |
+| `Block` | 一块区域卡片 (标题, 图标, 计数, 右上动作), 原 overview `Section` | `section` (非折叠, 顶层) / 插槽 `overview.card` 外框 |
+| `Fold` | 次要信息折叠段: 一行标题 + 摘要, 点开看全部 | `section` + `fold` |
+| `Stat` / `StatRow` | 数字在上说明在下 (原 `Feat`); 一排 | `stats` |
+| `Facts` | 横排小事实 (原 `Fact`, kv) | `kv`, 行的 `facts` |
+| `Row` / `RowGroup` | 列表行: 名称, 次行, 右侧值与变化, 标签, 点开详情 | `list` 的行 |
+| `TreeRows` | 分组树 (组头也是 `Row`) | `tree` |
+| `Notice` | 提示条 (Alert) | `banner` |
+| `Quiet` | 卡片内空态 | `empty` |
+| `Steps` | 第 i / n 项进度 | `progress` |
+| `ActionBar` | 一排按钮 (主次与危险由 tone 定) | `actions` |
+| `FormFields` | 表单 (Field 包 HX-UI 控件) | `form` |
+| `BrandMark` | 品牌徽章 (HX 单色字标) | 只在外框 |
+| `Backdrop` | 特色背景: 单色点阵, 只用前景色低透明度, 边缘淡出, 无发光无渐变色 | 只在外框 |
+
+页面代码与插件渲染器都只从 `ui/kit` (Web) / `kit` (安卓) 引这些件; `overview/parts.tsx` 改成转出 kit, 旧名字留一个版本。
+
+## 4. 插槽 (`protocol/src/v1/ui-slots.ts`)
+
+| 插槽 | 位置 | 外框 | 默认显示 |
+| --- | --- | --- | --- |
+| `space.panel` | 插件空间里的面板 (已有, `widgets` 的 `plugin_view`) | Block | 是 |
+| `app.page` | 独立页面: Web 侧栏 "插件" 树下一项, 路由 `#/plugins/<插件>/<挂载>`; 安卓插件栏的子页 | Page (页头 + Backdrop) | 是 |
+| `overview.card` | 总览上一张卡 | Block | 否, 用户在总览 "添加卡片" 选了才显示 (守 "插件不进总览" 的默认) |
+| `plugin.detail` | 插件详情页设置下方一段 (账号, 额度, 授权) | Fold | 是 |
+
+清单:
+
+```json
+"contributes": {
+  "views":  [{ "id": "hengxin666.mmb.board", "title": "比价看板" }],
+  "mounts": [
+    { "id": "hengxin666.mmb.page", "slot": "app.page", "view": "hengxin666.mmb.board", "title": "比价", "icon": "tag" },
+    { "id": "hengxin666.mmb.glance", "slot": "overview.card", "view": "hengxin666.mmb.glance", "title": "降价" }
+  ]
+}
+```
+
+- 校验 (`plugin-v2.ts`): `mounts` 只给 `"server": true` 的插件; `slot` 必须是登记过的; `view` 必须在本插件 `views` 里; `id` 以插件 id 开头; 每个插槽每插件至多 N 个 (`SLOT_LIMIT`)。
+- 宿主: `GET /api/v1/plugin-contrib/mounts?client=&cb=` 给本账号生效且本端支持的挂载; 客户端 `<Slot name>` (Web) / `PluginSlot(name)` (安卓) 取挂载, 套外框, 里面放 `PluginView`。外框标题, 图标, 背景都由宿主画。
+- 按端兼容: 能力表加 `slots: { "app.page": N, ... }`, `mounts` 列进 `CLIENT_POINTS`; 只登记已发布的构建号, 没发布前市场 CI 按 "需要更新" 提示。
+- 插槽可以声明它接受的节点子集与尺寸 (如 `overview.card` 只收 `stats` `list` (至多 5 行) `banner` `empty`), 宿主下发前校验, 超出就报给作者而不是让各端猜。
+
+## 5. plugin-view 1.1 (只加不改)
+
+- 行加 `facts?: ViewCell[]`: 独立的次要数据 (史低, 目标价, 来源), 两端用 `Facts` 画; 不再拼进 `note` (#211)。
+- `lintPluginView(view)`: 只告警不拦, 抓 "手搓" 写法:
+  1. 顶层用 `text` 带 danger / warning 当提示 -> 用 `banner`。
+  2. `note` 里用分隔符拼了两段以上数字 / 金额 -> 用 `facts`。
+  3. 一行超过 3 个操作 -> 放进 `detail` 或 `actions`。
+  4. 顶层超过 1 个 `stats`, 或 `kv` 超过 8 格且没折叠 -> 合并或 `fold`。
+  5. 连续 3 个以上 `text` 当列表用 -> 用 `list`。
+- `@hx-aioa/server/testing` 加 `expectView(view, { slot })`: 跑 `checkPluginView` + 插槽子集 + lint, 有问题单测失败; 私有源插件的 `view.test.ts` 直接用它。
+
+## 6. 插件作者与 Agent 怎么知道
+
+1. skill `hx-aioa-plugin`: 硬规则加一条 "插件界面只用 plugin-view 与插槽, 先读 references/ui.md"; ui.md 由目录生成, 含每个节点的截图位 (Web `?pvmock` 画廊)。
+2. SDK JSDoc + `UI_CATALOG` 导出, 私有仓库 import 即可看到。
+3. `templates/plugin-index/AGENTS.md` 与私有源 README 写同一条入口。
+4. 预览: `?pvmock&pvsrc=<地址>` 把插件给的 JSON 放进真实外框, 左边是主应用同款件对照; 插件测试里 `expectView` 失败时打印 lint 原因。
+5. 主仓规范: 两端 `AGENTS.md` 的白名单改成指向 kit 目录, 页面只用 kit + HX-UI, 新的插件专属界面一律走插槽, 不进主仓。
+
+## 7. 存量迁移
+
+- `pview` 渲染器改用 kit (Web 与安卓), 观感与总览 / 设置一致 (#211 验收)。
+- 慢慢买 (私有源): 史低 / 目标价改 `facts`, 账号 / 额度 / 进度改 `fold`, 加 `app.page` 挂载。
+- `cloud_agent`, hxoa 分组 这类手写插件界面: 列入后续 issue 逐个迁到 views + 插槽, 本期不动。
+
+## 8. 发布顺序
+
+1. 协议 (目录, 插槽, facts, lint) + 服务端 (mounts 校验与贡献接口, 插槽子集校验) + SDK / testing + 文档生成。
+2. Web kit + 渲染器迁移 + 插槽宿主 + Backdrop / BrandMark; 安卓同批。
+3. 部署与 Release 后, 能力表登记构建号。
+4. 插件 (慢慢买) 用 facts 与挂载, 升版本。
+
+## 9. 验收
+
+- 主应用页面与插件界面并排截图看不出两套 UI (Web 暗色 1440, 安卓桌面截图)。
+- `tools/check-kit.ts` 两端齐; `npm run gen:ui-docs` 无差异; typecheck, test, Web build, 安卓 `:ui:desktopTest` 通过。
+- 一个只看 skill 与 SDK 的 Agent, 在空白私有仓库里能写出一个带 `app.page` 挂载的插件且 `expectView` 通过 (盲测)。
+
+## 10. 盲审修订 (第一轮, 2026-12-01)
+
+盲审结论 "有条件通过", 按意见改定如下, 与上文冲突时以本节为准。
+
+- 堵口子: `ui.webview` 不进任何插槽, 市场 CI 对新插件拒绝; 能力表 `native` (手写插件界面) 冻结为现有三项 (`hengxin666.github` `hengxin666.hxoa` 与 `cloud_agent` 组件), `tools/check-kit.ts` 发现新增就报错, 存量在 #214 的后续切片迁到插槽。
+- 目录全覆盖: `VIEW_NODE_TYPES` 每一项在 kit 目录里都要有对应件 (`Text` `DataTable` `Media` `LinkRow` 补上), 校验写进协议单测。
+- 品牌锁定: BrandMark 与 Backdrop 不是令牌, 插件碰不到; 主题插件 (`core.theme.base`, 需 `core.replace` 高危确认) 是用户自选皮肤, 语义色 `success` `warning` `danger` 锁定不可覆盖, 只能换中性色与强调色。
+- 旧扩展点归位: `widgets` + `plugin_view` 就是 `space.panel` 的写法 (保留, 不废弃); `settings` 仍是插件选项的声明式写法, `plugin.detail` 只放选项之外的状态段 (账号, 额度)。
+- 额度: 新增批量接口 `GET /api/v1/plugin-slot/{slot}` 一次给这个插槽本账号全部挂载的界面 (带 ETag, 没变回 304); `overview.card` 最小刷新 60 秒; 页面不可见时两端停轮询。
+- 图标目录: 插件可用的图标名登记在目录 `UI_ICONS` (Lucide 名), 清单 `icon` 与界面里的 `icon` 只能用它; `check-kit` 核对安卓 `LucideIcons.kt` 都有。
+- 提前校验: 插件 `views` 的单测必须用 `expectView` (插槽子集 + lint 告警转错误), `check:plugins` 对带 `views` 的服务端插件检查测试里调用了它; 服务端运行时仍兜底校验。
+- 对象级插槽: 挂载可带上下文, 插槽登记 `ctx` 键 (如 `host.detail` 给 `host`), 宿主取界面时把这几个值作为 `ctx` 交给插件的 `render`, 插件只能读到登记过的键。本期登记 `host.detail` (主机详情, ctx `host`)。
+- 页内导航: plugin-view 1.1 加 `tabs` 节点 (标签页, 每页一串节点), `app.page` 可带子路径 `ctx.path`, 不让作者用文字按钮拼导航。
+- Backdrop 只在 `app.page` 页头, Block 卡片不用。
+- SDK 加 `ui.recipes`: 列表页, 分组看板, 状态段三种整页模板, Agent 照着填数据即可。
+- 主仓自约束: `tools/check-ui.ts` 扫 Web 与安卓, 页面里新出现原生控件 (`<button>` `<input>` `<select>`, 写死颜色) 就报错; 存量记在 `design/ui-debt.json` 只减不增 (棘轮)。
+- 运行时反馈: 宿主把最近的界面校验错误与 lint 告警记在内存 (不落库), 插件详情页给管理员看 "界面诊断" 一段。

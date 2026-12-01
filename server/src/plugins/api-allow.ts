@@ -21,6 +21,7 @@ import { CODE_PLUGIN_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBI
 import { ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, fail, json, readJson, pathParam } from "../http";
 import { COMMAND_ROUTES } from "./api-command";
+import { SLOT_ROUTES } from "./api-slot";
 import { VIEW_ROUTES } from "./api-view";
 import { AllowFail, applyAllow } from "./allow-apply";
 import { TRUST_ROUTES } from "./api-trust";
@@ -152,6 +153,7 @@ export const ALLOW_ROUTES: Route[] = [
   ...SETTINGS_ROUTES,
   ...COMMAND_ROUTES,
   ...VIEW_ROUTES,
+  ...SLOT_ROUTES,
   ...TRUST_ROUTES,
   ...DEFAULT_ON_ROUTES,
 ];

@@ -1,0 +1,82 @@
+import {
+  CLIENT_CAPS,
+  MOUNTS_POINT,
+  PATH_PLUGIN_SLOT,
+  PATH_PLUGIN_VIEW_DIAG,
+  QUERY_SLOT_CTX,
+  checkPluginView,
+  checkSlotView,
+  isSlotId,
+  lintPluginView,
+  slotCtx,
+  type PluginView,
+  type SlotId,
+  type SlotItem,
+  type SlotReply,
+} from "@hx-aioa/protocol";
+import { CODE_NOT_FOUND, GET } from "../constants";
+import { ROOM, type ReqCtx, type Route, route } from "../core";
+import { ApiFail, etagged, pathParam } from "../http";
+import { acct, effective } from "./allow-common";
+import { clientOfUrl } from "./client";
+import { noteView, viewDiag } from "./view-diag";
+
+// 插槽批量接口 (#214): 一次给这个插槽里本账号全部挂载的界面, 带 ETag (没变回 304), 省客户端请求与 DO 唤醒;
+// 一个插件出错只在它那一项给 error, 不挡别的挂载。
+const MAX_CTX_JSON = 1000;
+
+function readCtx(c: ReqCtx, slot: SlotId): Record<string, string> {
+  const raw = c.url.searchParams.get(QUERY_SLOT_CTX);
+  if (!raw || raw.length > MAX_CTX_JSON) return {};
+  try {
+    const v = JSON.parse(raw) as unknown;
+    return typeof v === "object" && v !== null && !Array.isArray(v) ? slotCtx(slot, v as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** 本端能画这个插槽吗: 能力表 slots 登记了, 且不晚于请求方构建号 (没带构建号按能画算)。 */
+function slotOn(c: ReqCtx, slot: SlotId): boolean {
+  const ref = clientOfUrl(c.url);
+  const since = CLIENT_CAPS[ref.kind].slots[slot];
+  return since !== undefined && (ref.build === undefined || since <= ref.build);
+}
+
+async function one(c: ReqCtx, uid: string, slot: SlotId, m: SlotItem, ctx: Record<string, string>): Promise<SlotItem> {
+  try {
+    if (!c.core.l2a.hasView(m.plugin, m.view)) return { ...m, error: "这次部署里没有这个界面" };
+    const v: PluginView = await c.core.l2a.view(m.plugin, m.view, uid, { slot, ctx });
+    const errs = [...checkPluginView(v), ...checkSlotView(slot, v)];
+    noteView(uid, m.plugin, m.view, errs, lintPluginView(v));
+    return errs.length ? { ...m, error: `界面不合法: ${errs.slice(0, 3).join("; ")}` } : { ...m, view$: v };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    noteView(uid, m.plugin, m.view, [msg], []);
+    return { ...m, error: msg };
+  }
+}
+
+const hash = (s: string): string => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(36);
+};
+
+async function getSlot(c: ReqCtx): Promise<Response> {
+  const uid = acct(c);
+  const slot = pathParam(c.params, 0);
+  if (!isSlotId(slot)) throw new ApiFail(404, CODE_NOT_FOUND, "没有这个插槽");
+  if (!slotOn(c, slot)) return etagged(c.req, "none", () => ({ slot, items: [] }) satisfies SlotReply);
+  const ctx = readCtx(c, slot);
+  const mounts = effective(c, uid, MOUNTS_POINT)
+    .filter((m) => m.slot === slot && m.client.level === "ok")
+    .map((m) => ({ id: m.id, slot, view: m.view!, title: m.title ?? m.id, plugin: m.plugin, ...(m.icon ? { icon: m.icon } : {}), ...(m.summary ? { summary: m.summary } : {}), ...(m.order !== undefined ? { order: m.order } : {}) }))
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id.localeCompare(b.id));
+  const items = await Promise.all(mounts.map((m) => one(c, uid, slot, m, ctx)));
+  const out: SlotReply = { slot, items };
+  const body = JSON.stringify(out);
+  return etagged(c.req, hash(body), () => out);
+}
+
+export const SLOT_ROUTES: Route[] = [route(GET, PATH_PLUGIN_SLOT, ROOM, getSlot), route(GET, PATH_PLUGIN_VIEW_DIAG, ROOM, viewDiag)];

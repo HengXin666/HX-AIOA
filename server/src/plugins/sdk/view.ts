@@ -8,6 +8,7 @@ import {
   type ViewNode,
   type ViewRefresh,
   type ViewRow,
+  type ViewTab,
   type ViewTime,
   type ViewTimeFmt,
   type ViewTone,
@@ -17,24 +18,47 @@ import {
 type Opt<T> = Partial<T>;
 type Node<K extends ViewNode["t"]> = Extract<ViewNode, { t: K }>;
 
-/** 拼插件界面 (#209) 的小工具: 只是少写字段名, 结果就是 protocol 的 PluginView, 宿主下发前会再校验。 */
+/**
+ * 拼插件界面 (#209, #214) 的小工具, 结果就是 protocol 的 PluginView, 宿主下发前会再校验。
+ * 每个节点两端都由 AIOA Kit 的同名件画 (目录 UI_KIT, 文档 docs/api/plugin-ui.md); 插件不画外框, 标题, 背景, 也不拼字符串冒充控件。
+ * 整页先看 recipes (列表页, 分组看板, 状态段), 单测用 "@hx-aioa/server/testing" 的 expectView。
+ */
 export const ui = {
+  /** 整个界面; refresh.data: 本插件 pdata 变了就重取, everySec: 定时重取 (不小于 10, 总览卡片不小于 60)。 */
   view: (nodes: ViewNode[], opt: { title?: string; refresh?: ViewRefresh } = {}): PluginView => ({ v: VIEW_VERSION, nodes, ...opt }),
+  /** 一块区域 (KitBlock); fold: 次要信息默认收起 (KitFold), 只露标题与 summary 一行 (账号, 额度, 进度都该 fold)。 */
   section: (title: string | undefined, nodes: ViewNode[], opt: Opt<Pick<Node<"section">, "summary" | "fold">> = {}): Node<"section"> => ({ t: "section", ...(title ? { title } : {}), ...opt, nodes }),
+  /** 页内标签页 (KitTabs): 页内导航只用它, 不要用一排按钮假装。 */
+  tabs: (items: ViewTab[]): Node<"tabs"> => ({ t: "tabs", items }),
+  tab: (id: string, title: string, nodes: ViewNode[], badge?: string): ViewTab => ({ id, title, nodes, ...(badge ? { badge } : {}) }),
+  /** 一段说明文字 (KitText); 不要当标题, 提示 (用 banner), 空态 (用 empty) 或列表 (用 list)。 */
   text: (text: string, opt: Opt<Node<"text">> = {}): Node<"text"> => ({ t: "text", text, ...opt }),
+  /** 一排数字格 (KitStats), 一个界面顶层只放一排。 */
   stats: (items: ViewCell[]): Node<"stats"> => ({ t: "stats", items }),
+  /** 横排小事实 (KitFacts); 超过 8 格放进 fold 的 section。 */
   kv: (items: ViewCell[]): Node<"kv"> => ({ t: "kv", items }),
+  /** 列表 (KitRow): 名称, 次行, 右侧值与变化, 标签; 次要数据放 facts, 走势, 链接, 操作都在点开后的 detail。 */
   list: (rows: ViewRow[], empty?: string): Node<"list"> => ({ t: "list", rows, ...(empty ? { empty } : {}) }),
+  /** 分组树 (KitTree): 组头也是一行, 汇总放 summary。 */
   tree: (nodes: ViewTreeNode[], empty?: string): Node<"tree"> => ({ t: "tree", nodes, ...(empty ? { empty } : {}) }),
+  /** 第 i / n 项 (KitSteps)。 */
   progress: (i: number, n: number, opt: Opt<Node<"progress">> = {}): Node<"progress"> => ({ t: "progress", i, n, ...opt }),
+  /** 真正的二维数据 (KitTable), 3 到 6 列; 一两列用 list 或 kv。 */
   table: (cols: string[], rows: string[][]): Node<"table"> => ({ t: "table", cols, rows }),
   image: (url: string, alt?: string): Node<"image"> => ({ t: "image", url, ...(alt ? { alt } : {}) }),
   link: (label: string, url: string): Node<"link"> => ({ t: "link", label, url }),
+  /** 一排按钮 (KitActions); 危险操作给 tone: "danger" 与 confirm。 */
   actions: (items: ViewAction[]): Node<"actions"> => ({ t: "actions", items }),
+  /** 表单 (KitForm); auto: 字段变了就提交第一个动作。 */
   form: (id: string, fields: ViewField[], actions: ViewAction[], auto?: boolean): Node<"form"> => ({ t: "form", id, fields, actions, ...(auto ? { auto } : {}) }),
+  /** 提示条 (KitNotice): 出错, 要登录, 额度用完; 不要用带色的 text。 */
   banner: (tone: ViewTone, text: string, opt: Opt<Node<"banner">> = {}): Node<"banner"> => ({ t: "banner", tone, text, ...opt }),
+  /** 空态 (KitQuiet)。 */
   empty: (text: string, tone?: ViewTone): Node<"empty"> => ({ t: "empty", text, ...(tone ? { tone } : {}) }),
+  /** 动作: call 回到本插件 views 的 act; icon 只用 UI_ICONS 里的名字。 */
   action: (call: string, label: string, opt: Opt<ViewAction> = {}): ViewAction => ({ call, label, ...opt }),
   badge: (text: string, tone?: ViewTone): ViewBadge => ({ text, ...(tone ? { tone } : {}) }),
+  /** 一格数据 (stats / kv / 行的 facts 共用)。 */
+  cell: (label: string, value: string, tone?: ViewTone): ViewCell => ({ label, value, ...(tone ? { tone } : {}) }),
   time: (at: number, fmt: ViewTimeFmt): ViewTime => ({ at, fmt }),
 };

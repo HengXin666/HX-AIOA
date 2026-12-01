@@ -45,7 +45,12 @@ export type ClientCaps = {
   perms: Record<string, number>;
   // 客户端手写了这个插件的界面 (不走通用渲染): 它在 CLIENT_POINTS 上的贡献从该构建号起算支持
   native: Record<string, number>;
+  // 插槽 (#214, ui-slots.ts): 从哪个构建号起能画这个插槽里的挂载
+  slots: Record<string, number>;
 };
+
+// 手写插件界面冻结 (#214): 只允许这几项存量, 新插件的界面一律走 views + 插槽; tools/check-kit.ts 查
+export const NATIVE_FROZEN: Record<ClientKind, readonly string[]> = { android: ["hengxin666.github", "hengxin666.hxoa"], web: ["hengxin666.hxoa"] };
 
 const SPACE_SINCE = 17;
 const WEB_EXT_SINCE = 185;
@@ -79,10 +84,12 @@ export const CLIENT_CAPS: Record<ClientKind, ClientCaps> = {
     perms: {},
     // hxoa 管理 (私有源 hengxin666.hxoa) 是手写的服务器页分组与侧栏, android-145 起 (#142)
     native: { "hengxin666.github": 121, "hengxin666.hxoa": 145 },
+    // 插槽发布后在这里登记构建号, 没发布前不写
+    slots: { "space.panel": 186 },
   },
   // Web (React 版): 插件工作台页 web-163 (#167), todo 组件 (整页看板 / 精简列表) web-164 (#170, 截图见 docs/aegis/work/2026-11-29-170);
   // 其余组件接上后在这里登记, ui.webview 在 Web 上是沙箱 iframe
   // #176: 命令 (命令面板), 设置 (插件详情), 主题, 聊天呈现自 web-185 起; 带 panel 的 widgets 落成插件空间, 按工作台与组件类型算
   // 云 Agent 网关整页 (cloud_agent) 自 web-198 起 (#187); 插件界面 plugin_view 自 android-186 / web-240 起 (#209); hxoa 管理是 Agent 栏里手写的 hxoa 分组, web-115 起 (#155)
-  web: { known: 240, space: 163, items: { todo: 164, cloud_agent: 198, plugin_view: 240 }, points: { commands: WEB_EXT_SINCE, settings: WEB_EXT_SINCE, "core.theme.base": WEB_EXT_SINCE, "core.chat.renderer": WEB_EXT_SINCE }, perms: {}, native: { "hengxin666.hxoa": 115 } },
+  web: { known: 240, space: 163, items: { todo: 164, cloud_agent: 198, plugin_view: 240 }, points: { commands: WEB_EXT_SINCE, settings: WEB_EXT_SINCE, "core.theme.base": WEB_EXT_SINCE, "core.chat.renderer": WEB_EXT_SINCE }, perms: {}, native: { "hengxin666.hxoa": 115 }, slots: { "space.panel": 240 } },
 };

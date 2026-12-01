@@ -30,6 +30,8 @@ export const MAX_VIEW_ARGS = 20;
 export const MIN_VIEW_POLL_S = 10;
 export const MAX_VIEW_SPARK = 240;
 export const MAX_VIEW_TREE_DEPTH = 6;
+export const MAX_VIEW_TABS = 8;
+export const MAX_VIEW_FACTS = 6;
 
 export type ViewScalar = string | number | boolean;
 export type ViewTime = { at: number; fmt: ViewTimeFmt };
@@ -53,6 +55,8 @@ export type ViewField = {
 /** 列表的一行: 标题, 副标题, 右侧的值与变化, 标签, 时刻, 走势, 链接, 开关, 操作; detail 是点开后的内容, 走势 (spark) 也只在点开后画大图。 */
 export type ViewRow = {
   id: string;
+  // 1.1: 独立的次要数据 (史低, 目标价, 来源), 两端用 Facts 横排; 不要拼进 note (#211, #214)
+  facts?: ViewCell[];
   title: string;
   subtitle?: string;
   value?: string;
@@ -85,9 +89,12 @@ export type ViewNode =
   | { t: "actions"; items: ViewAction[] }
   | { t: "form"; id: string; fields: ViewField[]; actions: ViewAction[]; auto?: boolean }
   | { t: "banner"; text: string; tone: ViewTone; title?: string; action?: ViewAction }
-  | { t: "empty"; text: string; tone?: ViewTone };
+  | { t: "empty"; text: string; tone?: ViewTone }
+  // 1.1: 标签页 (页内导航), 每页一串节点; 选中哪页由客户端记
+  | { t: "tabs"; items: ViewTab[] };
+export type ViewTab = { id: string; title: string; badge?: string; nodes: ViewNode[] };
 export type ViewNodeType = ViewNode["t"];
-export const VIEW_NODE_TYPES: readonly ViewNodeType[] = ["section", "text", "stats", "kv", "list", "tree", "progress", "table", "image", "link", "actions", "form", "banner", "empty"];
+export const VIEW_NODE_TYPES: readonly ViewNodeType[] = ["section", "text", "stats", "kv", "list", "tree", "progress", "table", "image", "link", "actions", "form", "banner", "empty", "tabs"];
 /** data: 本插件的数据 (pdata) 变了就重取; everySec: 定时重取。 */
 export type ViewRefresh = { data?: boolean; everySec?: number };
 export type PluginView = { v: typeof VIEW_VERSION; title?: string; nodes: ViewNode[]; refresh?: ViewRefresh };
@@ -145,6 +152,10 @@ function row(c: Ctx, at: string, r: unknown, depth: number): void {
   if (r.actions !== undefined) {
     if (!Array.isArray(r.actions) || r.actions.length > MAX_VIEW_ARGS) fail(c, at, "actions 必须是数组");
     else r.actions.forEach((a, i) => action(c, `${at}.actions[${i}]`, a));
+  }
+  if (r.facts !== undefined) {
+    if (Array.isArray(r.facts) && r.facts.length > MAX_VIEW_FACTS) fail(c, at, `facts 最多 ${MAX_VIEW_FACTS} 格`);
+    else cells(c, `${at}.facts`, r.facts);
   }
   if (r.detail !== undefined) nodes(c, `${at}.detail`, r.detail, depth + 1);
 }
@@ -215,6 +226,13 @@ function node(c: Ctx, at: string, n: unknown, depth: number): void {
       return;
     case "empty":
       if (!text(n.text) || !tone(n.tone)) fail(c, at, "empty 要有 text");
+      return;
+    case "tabs":
+      if (!Array.isArray(n.items) || !n.items.length || n.items.length > MAX_VIEW_TABS) return fail(c, at, `tabs 要有 1 到 ${MAX_VIEW_TABS} 页`);
+      return n.items.forEach((p, i) => {
+        if (!isObj(p) || typeof p.id !== "string" || !NAME_RE.test(p.id) || !text(p.title) || !text(p.badge, true)) return fail(c, `${at}.items[${i}]`, "每页要有 id (字母开头) 与 title");
+        nodes(c, `${at}.items[${i}].nodes`, p.nodes, depth + 1);
+      });
   }
 }
 

@@ -1,31 +1,50 @@
-import { PATH_PLUGIN_VIEW, VIEWS_POINT, checkPluginView, checkViewAct, type PluginView, type ViewActBody, type ViewReply } from "@hx-aioa/protocol";
+import { PATH_PLUGIN_VIEW, QUERY_SLOT, QUERY_SLOT_CTX, VIEWS_POINT, checkPluginView, checkSlotView, checkViewAct, isSlotId, lintPluginView, slotCtx, type PluginView, type ViewActBody, type ViewReply } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_NOT_FOUND, GET, POST } from "../constants";
 import { ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json, pathParam, readJson } from "../http";
 import { acct, effective, pluginParam } from "./allow-common";
+import type { ViewAt } from "./sdk/types";
+import { noteView } from "./view-diag";
 
 const CODE_BAD_VIEW = "bad_view";
+const MAX_CTX_JSON = 1000;
 
 /** 这个账号启用了插件且清单声明了这个界面, 部署里也有它的代码; 否则 404。 */
-function target(c: ReqCtx): { uid: string; id: string; view: string } {
+function target(c: ReqCtx): { uid: string; id: string; view: string; at?: ViewAt } {
   const uid = acct(c);
   const id = pluginParam(c);
   const view = pathParam(c.params, 1);
   const declared = effective(c, uid, VIEWS_POINT).some((e) => e.plugin === id && e.id === view);
   if (!declared || !c.core.l2a.hasView(id, view)) throw new ApiFail(404, CODE_NOT_FOUND, "没有这个界面, 或插件没启用");
-  return { uid, id, view };
+  return { uid, id, view, ...atOf(c) };
 }
 
-/** 插件写错的界面不下发, 直接把错误报出来, 免得两端各自猜着画。 */
-function checked(id: string, v: PluginView): PluginView {
-  const errs = checkPluginView(v);
-  if (errs.length) throw new ApiFail(500, CODE_BAD_VIEW, `插件 ${id} 给的界面不合法: ${errs.slice(0, 3).join("; ")}`);
+// ?slot=app.page&ctx={"path":"x"} (#214): 经插槽打开时带上, 插件按位置画, 宿主按插槽子集校验
+function atOf(c: ReqCtx): { at?: ViewAt } {
+  const slot = c.url.searchParams.get(QUERY_SLOT);
+  if (!isSlotId(slot)) return {};
+  const raw = c.url.searchParams.get(QUERY_SLOT_CTX);
+  let ctx: Record<string, unknown> = {};
+  try {
+    const v = raw && raw.length <= MAX_CTX_JSON ? (JSON.parse(raw) as unknown) : {};
+    if (typeof v === "object" && v !== null && !Array.isArray(v)) ctx = v as Record<string, unknown>;
+  } catch {
+    ctx = {};
+  }
+  return { at: { slot, ctx: slotCtx(slot, ctx) } };
+}
+
+/** 插件写错的界面不下发, 直接把错误报出来, 免得两端各自猜着画; 写法告警记进诊断 (#214)。 */
+function checked(t: { uid: string; id: string; view: string; at?: ViewAt }, v: PluginView): PluginView {
+  const errs = [...checkPluginView(v), ...(t.at && !checkPluginView(v).length ? checkSlotView(t.at.slot, v) : [])];
+  noteView(t.uid, t.id, t.view, errs, errs.length ? [] : lintPluginView(v));
+  if (errs.length) throw new ApiFail(500, CODE_BAD_VIEW, `插件 ${t.id} 给的界面不合法: ${errs.slice(0, 3).join("; ")}`);
   return v;
 }
 
 async function getView(c: ReqCtx): Promise<Response> {
   const t = target(c);
-  return json(checked(t.id, await c.core.l2a.view(t.id, t.view, t.uid)));
+  return json(checked(t, await c.core.l2a.view(t.id, t.view, t.uid, t.at)));
 }
 
 async function act(c: ReqCtx): Promise<Response> {
@@ -33,8 +52,8 @@ async function act(c: ReqCtx): Promise<Response> {
   const body = (await readJson(c.req).catch(() => null)) as ViewActBody | null;
   const err = checkViewAct(body);
   if (err) throw new ApiFail(400, CODE_BAD_REQUEST, err);
-  const r = await c.core.l2a.act(t.id, t.view, t.uid, body!.call, { ...(body!.form ?? {}), ...(body!.args ?? {}) });
-  return json({ ...r, ...(r.view ? { view: checked(t.id, r.view) } : {}) } satisfies ViewReply);
+  const r = await c.core.l2a.act(t.id, t.view, t.uid, body!.call, { ...(body!.form ?? {}), ...(body!.args ?? {}) }, t.at);
+  return json({ ...r, ...(r.view ? { view: checked(t, r.view) } : {}) } satisfies ViewReply);
 }
 
 export const VIEW_ROUTES: Route[] = [route(GET, PATH_PLUGIN_VIEW, ROOM, getView), route(POST, PATH_PLUGIN_VIEW, ROOM, act)];

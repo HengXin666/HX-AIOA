@@ -1,4 +1,4 @@
-import type { HookAdapter, PluginChange, PluginView, ShareAccess, ShareResource, ShareRole, ShareState, ViewReply, ViewScalar } from "@hx-aioa/protocol";
+import type { HookAdapter, PluginChange, PluginView, ShareAccess, ShareResource, ShareRole, ShareState, SlotId, ViewReply, ViewScalar } from "@hx-aioa/protocol";
 import type { Core, Route } from "../../core";
 import type { Env } from "../../env";
 import type { Timers } from "../../timers";
@@ -75,9 +75,11 @@ export type PDataHooks = {
 
 /** 插件界面 (#209): 渲染与动作都只碰 uid 这个账号自己的数据; act 不回 view 时宿主重取 render。出错抛 ApiFail, 客户端原样提示。 */
 export type ViewArgs = Record<string, ViewScalar>;
+/** 界面挂在哪 (#214): 插槽与宿主给的上下文 (只有插槽登记过的键, 如 app.page 的 path, host.detail 的 host); 不经插槽取时没有。 */
+export type ViewAt = { slot: SlotId; ctx: Record<string, string> };
 export type ViewDef<S> = {
-  render: (svc: S, uid: string, ctx: PluginContext) => PluginView | Promise<PluginView>;
-  act?: (svc: S, uid: string, call: string, args: ViewArgs, ctx: PluginContext) => ViewReply | void | Promise<ViewReply | void>;
+  render: (svc: S, uid: string, ctx: PluginContext, at?: ViewAt) => PluginView | Promise<PluginView>;
+  act?: (svc: S, uid: string, call: string, args: ViewArgs, ctx: PluginContext, at?: ViewAt) => ViewReply | void | Promise<ViewReply | void>;
 };
 
 export type ServerPluginDef<S = unknown> = {

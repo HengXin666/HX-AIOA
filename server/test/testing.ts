@@ -2,3 +2,4 @@
 export { PDataStore } from "../src/plugins/pdata";
 export { BOB, hub, OWNER, row } from "./sdk-fixture";
 export { memSql } from "./sql";
+export { expectView } from "./expect-view";
