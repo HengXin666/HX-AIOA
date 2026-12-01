@@ -24,7 +24,7 @@ import { Agents } from "./Agents";
 import { Hosts } from "./Hosts";
 import { Sources } from "./Insights";
 import { Layer, NeedMe } from "./Layers";
-import { TONE, tint } from "./parts";
+import { TONE, tint } from "../kit";
 import { PluginCards } from "./PluginCards";
 import { Pulse } from "./Pulse";
 import { Rhythm } from "./Rhythm";

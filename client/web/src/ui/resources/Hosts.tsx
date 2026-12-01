@@ -25,7 +25,7 @@ import { LIVE_WINDOW_MS, LOCALE } from "../../core/constants";
 import { nameOf, resources, unitOf } from "../../core/resources";
 import { TimeSeries } from "../../charts/TimeSeries";
 import type { SeriesDef } from "../../charts/timechart";
-import { Quiet } from "../overview/parts";
+import { KitQuiet } from "../kit";
 import { AddHostDialog, agentDenied, ScopeFix } from "./ProbeDialogs";
 import { gb, ProbeCard } from "./ProbeCard";
 import { ProbeUpdateBadge, ProbeUpdateBar, useProbeUpdates } from "./ProbeUpdateBar";
@@ -87,7 +87,7 @@ export function HostsPage({ subject }: { subject?: string; layout: Layout }) {
         </div>
         {owner && <ProbeUpdateBar hosts={list} isOnline={(h) => up(h)} />}
         {!list.length && (
-          <Quiet icon={<Server />}>还没有探针, 点添加主机</Quiet>
+          <KitQuiet icon={<Server />}>还没有探针, 点添加主机</KitQuiet>
         )}
         <div className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(340px,1fr))]">
           {list.map((h) => (

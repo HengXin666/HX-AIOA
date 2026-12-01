@@ -24,7 +24,7 @@ export function hxoaHomeNote(w: HxoaWorkspace, all: HxoaWorkspace[]): string {
 }
 
 /**
- * 关联 home 库 (hxoa 2.9.0+, 资源页与云 Agent 共用): 版本不够时说明怎么升; 被人当 home 库时说明是谁在用;
+ * 关联 home 库 (hxoa 2.9.0+, 云 Agent 的本机工作区用; 2.10.0+ 只能选登记过的 home 库): 版本不够时说明怎么升; 被人当 home 库时说明是谁在用;
  * 否则从可选的工作区里挑一个, 不关联, 或在同级目录新建一个并关联 (只有一个工作区时也能配)。
  */
 export function HxoaHomePick({ conn, w, state, onChanged, compact = false }: { conn: string; w: HxoaWorkspace; state: HxoaState; onChanged: () => void; compact?: boolean }) {
@@ -32,7 +32,7 @@ export function HxoaHomePick({ conn, w, state, onChanged, compact = false }: { c
   const [name, setName] = useState(() => hxoaHomeDefault(w));
   const [busy, setBusy] = useState(false);
   if (!hxoaAtLeast(state.server, HXOA_HOME_SINCE)) return <p className={MUTED}>关联 home 库需要 hxoa {HXOA_HOME_SINCE}+, 在 hxoa 面板一键升级后可用。</p>;
-  const { usedBy, choices } = hxoaHomeChoices(state.workspaces, w.id);
+  const { usedBy, choices } = hxoaHomeChoices(state.workspaces, w.id, state.server);
   if (usedBy.length) return <p className={MUTED}>是 {usedBy.map((x) => x.name).join(", ")} 的 home 库; 它们的连接在这里自动配了同名令牌。</p>;
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     setBusy(true);

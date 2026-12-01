@@ -42,4 +42,20 @@ class HxoaHomeTest {
         assertEquals("连接提示同时带上 home 库 h1 的登录", homeNote(all[0], all))
         assertEquals("", homeNote(all[2], all))
     }
+
+    @Test
+    fun homeLibRules210() {
+        val all = listOf(ws("p1", "l1"), ws("p2"), ws("l1").copy(homeLib = true), ws("l2").copy(homeLib = true))
+        assertEquals(listOf("l1", "l2"), homeChoices(all, "p2", "hxoad/2.10.0").choices.map { it.id })
+        assertTrue(homeChoices(all, "l2", "hxoad/2.10.0").choices.isEmpty(), "home 库自己不能再关联")
+        assertTrue(homeChoices(listOf(ws("a"), ws("b")), "a", "hxoad/2.10.0").choices.isEmpty(), "2.10.0 没登记过的不能选")
+        assertEquals(listOf("b"), homeChoices(listOf(ws("a"), ws("b")), "a", "hxoad/2.9.0").choices.map { it.id }, "2.9.0 照旧规则")
+        val (projects, libs) = splitHome(all)
+        assertEquals(listOf("p1", "p2"), projects.map { it.id })
+        assertEquals(listOf("l1", "l2"), libs.map { it.id })
+        assertEquals("home: l1", homeTag(all[0], all))
+        assertEquals("home 库 · 1 个项目", homeTag(all[2], all))
+        assertEquals("home 库", homeTag(all[3], all))
+        assertEquals(null, homeTag(all[1], all))
+    }
 }

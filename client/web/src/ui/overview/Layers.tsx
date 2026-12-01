@@ -15,7 +15,7 @@ import { useAnswer } from "../agent/useAnswer";
 import { shortTime } from "../ChatList";
 import { EventSheet } from "./EventSheet";
 import { rowOf, type Row } from "./items";
-import { Quiet, Section, TONE, tint, type Tone } from "./parts";
+import { KitBlock, KitQuiet, tint, type Tone, TONE } from "../kit";
 
 // 三层 (对照安卓 OverviewPage.Layer): 点开看过或点 x 划掉的不再占位置, 新来的照常出现; 验证码可直接复制
 type LayerSpec = { title: string; hint: string; empty: string; icon: ReactNode; tone: Tone; shown: number };
@@ -51,9 +51,9 @@ export function Layer({ priority, className }: { priority: Priority; className?:
   const now = useNow(Boolean(items?.some((it) => (it.ev as { data?: { mail?: unknown } }).data?.mail)));
   const rows = visibleRows(items, now);
   return (
-    <Section title={l.title} icon={l.icon} tone={l.tone} count={rows.length} hint={l.hint} className={className} action={<ClearAll rows={rows} />}>
-      <Rows rows={rows} shown={l.shown} empty={<Quiet icon={l.icon}>{l.empty}</Quiet>} />
-    </Section>
+    <KitBlock title={l.title} icon={l.icon} danger={l.tone === "danger"} count={rows.length} hint={l.hint} className={className} action={<ClearAll rows={rows} />}>
+      <Rows rows={rows} shown={l.shown} empty={<KitQuiet icon={l.icon}>{l.empty}</KitQuiet>} />
+    </KitBlock>
   );
 }
 
@@ -68,10 +68,10 @@ export function NeedMe({ waiting, className }: { waiting: TaskSnapshot[]; classN
   const rows = visibleRows(items, now);
   const total = rows.length + waiting.length;
   return (
-    <Section
+    <KitBlock
       title={l.title}
       icon={l.icon}
-      tone={total ? "danger" : "success"}
+      danger={total > 0}
       count={total}
       hint={l.hint}
       className={className}
@@ -95,9 +95,9 @@ export function NeedMe({ waiting, className }: { waiting: TaskSnapshot[]; classN
           </m.div>
         ))}
       </AnimatePresence>
-      <Rows rows={rows} shown={l.shown} empty={waiting.length ? null : <Quiet icon={<CheckCheck />} tone="success">{l.empty}</Quiet>} />
+      <Rows rows={rows} shown={l.shown} empty={waiting.length ? null : <KitQuiet icon={<CheckCheck />} tone="success">{l.empty}</KitQuiet>} />
       {dialog}
-    </Section>
+    </KitBlock>
   );
 }
 

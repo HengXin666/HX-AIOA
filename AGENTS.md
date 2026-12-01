@@ -28,7 +28,15 @@ issue 按端打标签: `安卓` (`client/android`), `Web` (`client/web`), `后�
 
 两端界面先用 AIOA Kit (#214, 设计 `docs/design/ui-kit.md`): 目录 `protocol/src/v1/ui-kit.ts` 是唯一真源, Web `client/web/src/ui/kit` 与安卓 `kit` 包同名实现; 插件界面一律经 `views` + 插槽 `mounts` (`protocol/src/v1/ui-slots.ts`), 不在两端写插件专属界面; 改了目录或插槽后跑 `npm run gen:ui-docs`。
 
-主人私有源的服务端插件 (#207) 构建时挂到 `server/src/private/` (`npm run gen:private`, `npm install` 时也跑), 私有源克隆放 `private/`; 这些目录与生成的 `protocol/src/v1/plugin-l2a-private.ts` 都不进仓库, 契约见 `docs/design/private-plugins.md`。
+界面改动提交前自审, 不等人提醒 (#214), 结果写进提交正文或 issue 评论:
+
+1. 只用 AIOA Kit 与 HX-UI 白名单 (两端 `AGENTS.md`), 没有新增原生控件与写死样式, `npm run check:kit` 通过。
+2. 插件界面只经 `views` + `mounts`, 每个界面的单测调用 `expectView` 且通过; 不在主仓为某个插件 (含私有源插件) 写专属界面或判断插件 id。
+3. 两端一起改; 只改一端时在 issue 里写明原因与另一端的跟进。
+4. 截图与主应用同类页面并排对照 (Web `?pvmock`, 安卓 `PluginViewCompareTest`), 看不出是两套 UI。
+5. 新件或新插槽先登记 `protocol/src/v1/ui-kit.ts` / `ui-slots.ts`, 跑 `npm run gen:ui-docs`, 再写两端实现。
+
+主人私有源的服务端插件 (#207) 构建时挂到 `server/src/private/` (`npm run gen:private`, `npm install` 时也跑), 私有源克隆放 `private/`; 这些目录与生成的 `protocol/src/v1/plugin-l2a-private.ts` 都不进仓库, 契约见 `docs/design/private-plugins.md`。私有源仓库与第三方源模板 (`templates/plugin-index`) 各自带一份 `AGENTS.md`, 写同一套插件与界面规则, 改这里的规则时同步它们。
 
 协议改动必须先改 `protocol/`, 再同步 `server/`, `client/web/`, `client/android/` 中的对应实现 (安卓端在 `proto/Frames.kt`)。
 

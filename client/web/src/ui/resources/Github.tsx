@@ -31,7 +31,7 @@ import { linkMenu } from "../kit/linkMenu";
 import { api, fill } from "../../core/auth";
 import { EXTERNAL, TXT_LOAD_MORE, TXT_LOADING } from "../../core/constants";
 import { shortTime } from "../ChatList";
-import { Section, TONE, type Tone } from "../overview/parts";
+import { KitBlock, type Tone, TONE } from "../kit";
 import { useOnce } from "./useOnce";
 import { DevBoard } from "../overview/Dev";
 import { Trend } from "../overview/DevTrend";
@@ -120,10 +120,9 @@ function RepoDetail({ repo }: { repo: string }) {
       {d.busy && <p className="text-sm text-muted-foreground">{TXT_LOADING}</p>}
       {d.error && <p className="text-sm text-destructive">{d.error}</p>}
       {r && (
-        <Section
+        <KitBlock
           title={r.fork ? "fork" : "自建"}
           icon={<FolderGit2 />}
-          tone="primary"
           hint={r.fork && r.parent ? `fork 自 ${r.parent}` : undefined}
         >
           {r.description && <p className="text-sm">{r.description}</p>}
@@ -160,7 +159,7 @@ function RepoDetail({ repo }: { repo: string }) {
               </span>
             )}
           </div>
-        </Section>
+        </KitBlock>
       )}
       <Trend data={trend.data} className="" />
       {d.data && (
@@ -251,7 +250,7 @@ function Links({
 }) {
   const menu = usePointMenu();
   return (
-    <Section title={title} icon={icon} tone={tone} count={items.length}>
+    <KitBlock title={title} icon={icon} danger={tone === "danger"} count={items.length}>
       {!items.length && <p className="text-xs text-muted-foreground">暂无</p>}
       <div className="-mx-2 flex flex-col">
         {items.slice(0, 10).map((x) => (
@@ -270,7 +269,7 @@ function Links({
         ))}
       </div>
       {menu.node}
-    </Section>
+    </KitBlock>
   );
 }
 
@@ -310,10 +309,9 @@ function History({ owner, name }: { owner: string; name: string }) {
   }, [kind, owner, name]);
 
   return (
-    <Section
+    <KitBlock
       title="历史"
       icon={<HistoryIcon />}
-      tone="primary"
       action={
         <div className="flex gap-1">
           {GITHUB_HISTORY_KINDS.map((k) => (
@@ -364,6 +362,6 @@ function History({ owner, name }: { owner: string; name: string }) {
           已到最早一条
         </p>
       )}
-    </Section>
+    </KitBlock>
   );
 }

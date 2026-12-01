@@ -43,7 +43,6 @@ private const val KEY_FAV = "#fav"
 private const val KEY_GITHUB = "#github"
 // 侧栏树里 服务器 → 主机 (#167), 与 Web 的页面 id 一致
 private const val KEY_HOSTS = "#hosts"
-private const val KEY_HXOA = "#hxoa"
 private const val KEY_THEME = "#theme"
 private const val KEY_JOIN = "#join"
 private const val KEY_NEW_GROUP = "#new-group"
@@ -122,11 +121,6 @@ fun HomeFrame(
     // 侧栏账号头用账号的头像 (#139 #142): 连上时 welcome 帧带来 user.avatar (成员列表读的同一个), 没有再用旧设置里的;
     // 不再另问 /me (以前只在本机没记过时问, 账号上换了头像这里不跟)
     val myAvatar by com.hengxin.aioa.data.Me.face.collectAsState()
-    // hxoa 插件是否启用 (#142): 本机没记过时连上问一次, 之后由资源页与 plugin_update 更新
-    com.hengxin.aioa.ui.hxoa.HxoaGate.load(context)
-    androidx.compose.runtime.LaunchedEffect(chat.online) {
-        if (chat.online && com.hengxin.aioa.ui.hxoa.HxoaGate.on == null) com.hengxin.aioa.ui.hxoa.HxoaGate.probe(context.applicationContext)
-    }
     // 主题三态循环 (#139): 跟随系统 → 浅色 → 深色 → 跟随系统, 不会把 "跟随系统" 覆盖掉
     val nextMode = when (mode) {
         ThemeMode.SYSTEM -> ThemeMode.LIGHT
@@ -147,8 +141,6 @@ fun HomeFrame(
             key == KEY_FAV -> onFavorites()
             key == KEY_GITHUB -> onGithub()
             key == KEY_HOSTS -> onTab(Tab.RESOURCES)
-            // hxoa 的全屏页挂在资源页的 hxoa 分组上 (#206)
-            key == KEY_HXOA -> { onTab(Tab.RESOURCES); com.hengxin.aioa.ui.hxoa.HxoaNav.openList() }
             key == KEY_THEME -> setMode(nextMode)
             key == KEY_SEARCH -> searching = true
             key == KEY_JOIN -> { g.pendingInvite = ""; onGo(Tab.CHAT) }
@@ -183,10 +175,8 @@ fun HomeFrame(
         HomeSidebar(
             SideAccount(com.hengxin.aioa.data.Me.label, server, chat.online, avatar = myAvatar?.let { id -> { com.hengxin.aioa.ui.chat.ChatAvatar(com.hengxin.aioa.data.Me.label, id, 40.dp) } }),
             // GitHub 入口跟着 GitHub 插件 (hengxin666.github) 是否启用 (#139), 停用了不再点进空页
-            // GitHub 与网盘挪进 "资源" 的子页 (#167 树形), 这里只留收藏与 hxoa
-            listOfNotNull(SideLink(KEY_FAV, "收藏", "star"),
-                SideLink(KEY_HXOA, "hxoa", com.hengxin.aioa.ui.hxoa.HXOA_ICON).takeIf { com.hengxin.aioa.ui.hxoa.HxoaGate.on == true },
-            ),
+            // GitHub 与网盘挪进 "资源" 的子页 (#167 树形), 这里只留收藏; hxoa 管理改走插件页面 (#216), 不再占侧栏固定项
+            listOf(SideLink(KEY_FAV, "收藏", "star")),
             spaces,
             recents,
             listOf(SideLink(KEY_THEME, mode.label, modeIcon), SideLink(Tab.ME.name, "我的", "user")),

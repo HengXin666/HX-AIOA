@@ -24,7 +24,7 @@ import { Heat } from "./gh/Heat";
 import { Repos } from "./gh/Repos";
 import { Tasks } from "./gh/Tasks";
 import { Today } from "./gh/Today";
-import { Quiet } from "./parts";
+import { KitQuiet } from "../kit";
 import { RepoBars } from "./RepoBars";
 
 const NOT_ENABLED = [403, 404];
@@ -62,9 +62,9 @@ export function DevBoard({ tasks = true }: { tasks?: boolean } = {}) {
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
       {off ? (
         <div className="lg:col-span-12">
-          <Quiet icon={<FolderGit2 />}>
+          <KitQuiet icon={<FolderGit2 />}>
             GitHub 插件没有启用, 在 我的 → 插件 里启用后这里显示仓库, 提交与 PR
-          </Quiet>
+          </KitQuiet>
         </div>
       ) : (
         <>

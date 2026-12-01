@@ -3,6 +3,8 @@ package com.hengxin.aioa.ui.hxoa
 // 关联 home 库 (hxoa 2.9.0+), 规则与协议 hxoaHomeChoices / hxoaAtLeast 一致 (protocol/src/v1/plugin-hxoa.ts)
 
 internal const val HXOA_HOME_SINCE = "2.9.0"
+// 2.10.0 起 home 库要单独登记 (同协议 HXOA_HOMELIB_SINCE)
+internal const val HXOA_HOMELIB_SINCE = "2.10.0"
 private val VERSION_RE = Regex("""(\d+)\.(\d+)\.(\d+)""")
 
 /** 版本串 (hxoad/2.9.0 或 2.9.0) 是否不低于 since; 读不出版本当作不支持。 */
@@ -16,9 +18,29 @@ internal fun hxoaAtLeast(server: String, since: String): Boolean {
 /** usedBy: 把它当 home 库的工作区; choices: 它能关联的 (不含自己, 不含自己关联了 home 库的; 被人当 home 库时为空)。 */
 internal class HomeChoices(val usedBy: List<HxoaWs>, val choices: List<HxoaWs>)
 
-internal fun homeChoices(all: List<HxoaWs>, ws: String): HomeChoices {
+internal fun homeChoices(all: List<HxoaWs>, ws: String, server: String = ""): HomeChoices {
     val usedBy = all.filter { it.home == ws }
+    // 2.10.0+: 只有登记过的 home 库能选, home 库自己不能再关联
+    if (hxoaAtLeast(server, HXOA_HOMELIB_SINCE)) {
+        val self = all.firstOrNull { it.id == ws }
+        return HomeChoices(usedBy, if (self?.homeLib == true) emptyList() else all.filter { it.homeLib && it.id != ws })
+    }
     return HomeChoices(usedBy, if (usedBy.isNotEmpty()) emptyList() else all.filter { it.id != ws && it.home == null })
+}
+
+/** 是不是 home 库: 2.10.0+ 看登记, 更早的看有没有项目关联它 (同协议 hxoaIsHomeLib)。 */
+internal fun isHomeLib(ws: HxoaWs, all: List<HxoaWs>): Boolean = ws.homeLib || all.any { it.home == ws.id }
+
+/** 项目工作区与 home 库分开列 (同协议 hxoaSplit, 与 hxoa 面板一致)。 */
+internal fun splitHome(all: List<HxoaWs>): Pair<List<HxoaWs>, List<HxoaWs>> = all.partition { !isHomeLib(it, all) }
+
+/** 工作区行收起时的 home 标签: 关联了哪个 home 库, 或它自己是 home 库 (几个项目在用); 没有关系时为 null。 */
+internal fun homeTag(ws: HxoaWs, all: List<HxoaWs>): String? {
+    if (isHomeLib(ws, all)) {
+        val n = all.count { it.home == ws.id }
+        return if (n > 0) "home 库 · $n 个项目" else "home 库"
+    }
+    return all.firstOrNull { it.id == ws.home }?.let { "home: ${it.name}" }
 }
 
 // 新建 home 库 (POST .../workspaces/{ws}/home): 文件夹名规则同协议 parseHxoaHomeName, 默认名同 hxoaHomeDefault

@@ -5,7 +5,7 @@ import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
 import { FolderGit2, GitFork, Star } from "lucide-react";
 import { useState } from "react";
 import { EXTERNAL, LOCALE } from "../../../core/constants";
-import { Panel, TONE } from "../parts";
+import { KitBlock, TONE } from "../../kit";
 
 const SHOWN = 8;
 
@@ -23,10 +23,9 @@ export function Footprint({
   const showStars = stars || !data.created.length;
   const list = showStars ? data.starred : data.created;
   return (
-    <Panel
+    <KitBlock
       title="足迹"
       icon={<GFootprint />}
-      tone="amber"
       className={className}
       action={
         <ToggleGroup
@@ -97,6 +96,6 @@ export function Footprint({
           再显示 {list.length - SHOWN} 个
         </Button>
       )}
-    </Panel>
+    </KitBlock>
   );
 }

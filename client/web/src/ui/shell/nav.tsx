@@ -1,4 +1,4 @@
-import { Activity, Boxes, Cloud, Container, FolderGit2, HardDrive, LayoutDashboard, MessageSquare, Monitor, Puzzle, Server, SquareTerminal, Sun, UserRound, type LucideIcon } from "lucide-react";
+import { Activity, Cloud, Container, FolderGit2, HardDrive, LayoutDashboard, MessageSquare, Monitor, Puzzle, Server, SquareTerminal, Sun, UserRound, type LucideIcon } from "lucide-react";
 import { useEffect } from "react";
 import { useAttention, useChats } from "../../app/hooks";
 import { nav, type AreaId } from "../../app/router";
@@ -60,8 +60,6 @@ export const NAV: NavItem[] = [
       { id: "#term", label: "终端", icon: SquareTerminal, path: ["term"], owner: true },
       // Docker 独立大页 (#206): 按 compose 项目分组的容器, 详情, 日志, compose 文件; 门槛与终端相同, 只给主人
       { id: "#docker", label: "Docker", icon: Container, path: ["docker"], owner: true },
-      // hxoa 插件的工作区与 worker (#206 从 Agent 页挪来, 与安卓资源页一致); 插件按账号独享, 没启用时页面里说明
-      { id: "#hxoa", label: "hxoa", icon: Boxes, path: ["hxoa"] },
     ],
   },
   // 插件 (#167): 子项是插件空间, 运行时由侧栏填入 (与安卓 "空间" 一级页对齐)

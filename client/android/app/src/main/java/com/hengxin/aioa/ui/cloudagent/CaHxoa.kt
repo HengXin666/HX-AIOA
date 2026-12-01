@@ -56,6 +56,15 @@ import com.hengxin.aioa.ui.hxoa.parseState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.kit.KitRowGroup
+import com.hengxin.aioa.kit.KitTag
+import com.hengxin.aioa.kit.KitTone
+import com.hengxin.aioa.kit.HomeSection
+import com.hengxin.aioa.ui.hxoa.HxoaWs
+import com.hengxin.aioa.ui.hxoa.homeTag
+import com.hengxin.aioa.ui.hxoa.isHomeLib
+import com.hengxin.aioa.ui.hxoa.splitHome
 
 // 与 hxoa 联动 (#187, 对照 Web HxoaLink.tsx): 输入框旁的按钮打开底部浮层, 不往输入框里塞东西。
 // 能看工作区与已有令牌 (在线与否), 复制已有令牌的连接提示, 新建令牌, 删令牌; 提示默认复制, 要放进输入框再点一下
@@ -144,8 +153,13 @@ private fun HxoaSheet(conns: List<HxoaConn>, agent: String, onClose: () -> Unit,
             when {
                 state == null -> Text("加载中", c.textSecondary, 13)
                 state!!.workspaces.isEmpty() -> Text("这台 hxoa 还没有工作区", c.textSecondary, 13)
-                else -> Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    state!!.workspaces.forEach { w -> Chip(if (w.online > 0) "${w.name} · ${w.online} 在线" else w.name, w.id == ws) { ws = w.id; prompt = "" } }
+                // 工作区排成一列, 项目与 home 库分开 (同 hxoa 面板); 收起时就有 home 标签, 不用逐个点开查
+                else -> {
+                    val all = state!!.workspaces
+                    val (projects, libs) = splitHome(all)
+                    val pick = { w: HxoaWs -> ws = if (ws == w.id) null else w.id; prompt = "" }
+                    if (projects.isNotEmpty()) KitRowGroup { projects.forEachIndexed { i, w -> WsRow(w, all, w.id == ws, i > 0) { pick(w) } } }
+                    if (libs.isNotEmpty()) HomeSection("home 库") { libs.forEachIndexed { i, w -> WsRow(w, all, w.id == ws, i > 0) { pick(w) } } }
                 }
             }
             state?.let { st ->
@@ -171,9 +185,21 @@ private fun HxoaSheet(conns: List<HxoaConn>, agent: String, onClose: () -> Unit,
                     HxButton("放进输入框", { onPrompt(prompt) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm)
                 }
             }
-            Text("工作区与权限在 \"资源\" 页的 hxoa 里管理", c.textSecondary, 11)
+            Text("工作区, home 库与权限在 我的 → 插件 → 插件页面 的 hxoa 里管理", c.textSecondary, 11)
         }
     }
+}
+
+/** 一个工作区: 名称, 目录, 在线数, home 标签 (关联了哪个 home 库 / 自己是 home 库); 点一下展开它的令牌。 */
+@Composable
+private fun WsRow(w: HxoaWs, all: List<HxoaWs>, selected: Boolean, divider: Boolean, onClick: () -> Unit) {
+    val tag = homeTag(w, all)
+    KitRow(
+        w.name.ifEmpty { w.path }, w.path, divider = divider,
+        value = "${w.online} 在线", valueTone = if (w.online > 0) KitTone.Success else KitTone.Muted,
+        tags = listOfNotNull(tag?.let { KitTag(it, if (isHomeLib(w, all)) KitTone.Muted else KitTone.Primary) }),
+        open = selected, onClick = onClick,
+    )
 }
 
 @Composable

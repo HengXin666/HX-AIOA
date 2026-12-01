@@ -4,6 +4,9 @@ import { API_V1 } from "./constants";
 // 相当于把 hxoa 面板搬进 App: 工作区增删改, 选目录 / 新建文件夹, 关联 home 库, 连接令牌, 一键复制连接提示。
 // 管理令牌只存在服务端 (加密), 客户端只拿到名字和地址; 每个账号自己启用, 只看得到和管自己的接入 (#200), Agent 的 key 不能用。需要 hxoa 2.4.1+。
 export const HXOA_PLUGIN = "hengxin666.hxoa";
+// 管理界面与它挂的 app.page (#216), 两端经插槽打开, 不再手写
+export const HXOA_VIEW = "hengxin666.hxoa.manage";
+export const HXOA_PAGE_MOUNT = "hengxin666.hxoa.page";
 export const HXOA_MAX_CONNS = 20;
 export const HXOA_ADMIN_PREFIX = "hxadm_";
 // 接入种类: admin 是管理令牌; agent 是 #97 旧版存的工作区令牌, 只能删除重接
@@ -11,6 +14,8 @@ export const HXOA_KIND_ADMIN = "admin";
 export const HXOA_KIND_AGENT = "agent";
 // 关联 home 库 (工作区的 home 字段, 连接提示同时带上 home 库登录) 从这个版本起
 export const HXOA_HOME_SINCE = "2.9.0";
+// 2.10.0 起 home 库要单独登记 (home_lib), 只有登记过的才能被关联, 面板里与项目工作区分开列
+export const HXOA_HOMELIB_SINCE = "2.10.0";
 
 export const PATH_HXOA = `${API_V1}/hxoa`;
 export const PATH_HXOA_ONE = `${API_V1}/hxoa/{id}`;
@@ -36,14 +41,14 @@ export type HxoaConnInput = { name: string; base: string; token: string };
 export type HxoaWorker = { exists: boolean; branch: string; ahead?: string; behind?: string; dirty?: string[] };
 // 连接令牌: 不含密钥本身, 要密钥就取连接提示; home 是它在 home 库里配对的令牌, auto 表示是配对时自动建的 (没人指向就被 hxoa 回收)
 export type HxoaToken = { id: string; label: string; online: boolean; lastSeen?: string; lastIp?: string; ops: number; worker?: HxoaWorker; home?: string; auto?: boolean };
-// home 是关联的 home 库 (另一个工作区的 id)
-export type HxoaWorkspace = { id: string; name: string; path: string; workers: boolean; exec: boolean; git: boolean; branch?: string; home?: string; online: number; tokens: HxoaToken[] };
+// home 是关联的 home 库 (另一个工作区的 id); homeLib 表示它自己是登记过的 home 库 (hxoa 2.10.0+)
+export type HxoaWorkspace = { id: string; name: string; path: string; workers: boolean; exec: boolean; git: boolean; branch?: string; home?: string; homeLib?: boolean; online: number; tokens: HxoaToken[] };
 export type HxoaTunnel = { mode: string; state: string; url?: string; error?: string };
 export type HxoaState = { server: string; publicUrl: string; tunnel?: HxoaTunnel; workspaces: HxoaWorkspace[] };
 export type HxoaBrowse = { path: string; parent: string; dirs: string[]; git: boolean };
-export type HxoaWsInput = { name: string; path: string; workers: boolean; exec: boolean };
+export type HxoaWsInput = { name: string; path: string; workers: boolean; exec: boolean; homeLib?: boolean };
 // home 为 "" 时取消关联
-export type HxoaWsPatch = { name?: string; workers?: boolean; exec?: boolean; home?: string };
+export type HxoaWsPatch = { name?: string; workers?: boolean; exec?: boolean; home?: string; homeLib?: boolean };
 export type HxoaNewToken = { token: HxoaToken; prompt: string };
 // 新建的 home 库: 工作区 id 与目录
 export type HxoaNewHome = { id: string; path: string };
@@ -81,18 +86,18 @@ export function parseHxoaWs(raw: unknown): HxoaWsInput | string {
   if (!isObj(raw) || !absPath(raw.path)) return "path 是目录路径";
   const name = typeof raw.name === "string" ? raw.name.trim() : "";
   if (name.length > NAME_MAX) return "name 最多 40 字";
-  return { name, path: (raw.path as string).trim(), workers: raw.workers === true, exec: raw.exec !== false };
+  return { name, path: (raw.path as string).trim(), workers: raw.workers === true, exec: raw.exec !== false, ...(raw.homeLib === true ? { homeLib: true } : {}) };
 }
 
 export function parseHxoaWsPatch(raw: unknown): HxoaWsPatch | string {
-  if (!isObj(raw)) return "需要 { name?, workers?, exec?, home? }";
+  if (!isObj(raw)) return "需要 { name?, workers?, exec?, home?, homeLib? }";
   const out: HxoaWsPatch = {};
   if (raw.name !== undefined) {
     const name = typeof raw.name === "string" ? raw.name.trim() : "";
     if (!name || name.length > NAME_MAX) return "name 为 1 到 40 字";
     out.name = name;
   }
-  for (const k of ["workers", "exec"] as const) {
+  for (const k of ["workers", "exec", "homeLib"] as const) {
     if (raw[k] === undefined) continue;
     if (typeof raw[k] !== "boolean") return `${k} 是布尔值`;
     out[k] = raw[k] as boolean;
@@ -150,7 +155,24 @@ export function hxoaAtLeast(server: string, since: string): boolean {
 }
 
 /** 关联 home 库的规则 (同 hxoa): 不能关联自己; 被别人当 home 库的不能再关联; 已关联 home 库的不能当别人的 home 库。 */
-export function hxoaHomeChoices(all: HxoaWorkspace[], ws: string): { usedBy: HxoaWorkspace[]; choices: HxoaWorkspace[] } {
+export function hxoaHomeChoices(all: HxoaWorkspace[], ws: string, server = ""): { usedBy: HxoaWorkspace[]; choices: HxoaWorkspace[] } {
   const usedBy = all.filter((w) => w.home === ws);
+  if (hxoaHomeLibs(server)) {
+    // 2.10.0+: 只有登记过的 home 库能选, home 库自己不能再关联
+    const self = all.find((w) => w.id === ws);
+    return { usedBy, choices: self?.homeLib ? [] : all.filter((w) => w.homeLib && w.id !== ws) };
+  }
   return { usedBy, choices: usedBy.length ? [] : all.filter((w) => w.id !== ws && !w.home) };
+}
+
+/** 这台 hxoa 是否按 "home 库单独登记" 的规则 (2.10.0+)。 */
+export const hxoaHomeLibs = (server: string) => hxoaAtLeast(server, HXOA_HOMELIB_SINCE);
+
+/** 是不是 home 库: 2.10.0+ 看登记, 更早的看有没有项目关联它。 */
+export const hxoaIsHomeLib = (w: HxoaWorkspace, all: HxoaWorkspace[]) => w.homeLib === true || all.some((x) => x.home === w.id);
+
+/** 项目工作区与 home 库分开列 (与 hxoa 面板一致)。 */
+export function hxoaSplit(all: HxoaWorkspace[]): { projects: HxoaWorkspace[]; libs: HxoaWorkspace[] } {
+  const libs = all.filter((w) => hxoaIsHomeLib(w, all));
+  return { projects: all.filter((w) => !libs.includes(w)), libs };
 }

@@ -23,7 +23,7 @@ import { api } from "../../core/auth";
 import { shortTime } from "../ChatList";
 import { useOnce } from "../resources/useOnce";
 import { GHeartbeat, GQuota } from "./glyphs";
-import { Panel, Quiet, TONE } from "./parts";
+import { KitBlock, KitQuiet, TONE } from "../kit";
 
 // "服务器" 看板 (#167, 对照安卓 Boards.ServerBoard): 只放一眼能看的摘要, 细节在资源页 (主机 / CF 额度), 两边不重复。
 // 每台设备一张小卡: 在线, CPU 温度, CPU / 内存 / 磁盘, 最近一段心跳; CF 只列今天最紧的几项
@@ -61,7 +61,7 @@ function Devices() {
   const menu = usePointMenu();
   const actions = useHostActions();
   return (
-    <Panel
+    <KitBlock
       title="设备"
       icon={<GHeartbeat />}
       count={hosts.length}
@@ -69,7 +69,7 @@ function Devices() {
       className="lg:col-span-8"
       action={<More to={href({ name: "res", tab: "hosts" })} label="主机" />}
     >
-      {!hosts.length && <Quiet icon={<HeartPulse />}>还没有探针</Quiet>}
+      {!hosts.length && <KitQuiet icon={<HeartPulse />}>还没有探针</KitQuiet>}
       <div className="@container">
         <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(250px,1fr))]">
           {hosts.map((h) => (
@@ -84,7 +84,7 @@ function Devices() {
       </div>
       {menu.node}
       {actions.node}
-    </Panel>
+    </KitBlock>
   );
 }
 
@@ -192,7 +192,7 @@ function CfToday() {
     .sort((a, b) => b.used / (b.limit || 1) - a.used / (a.limit || 1))
     .slice(0, QUOTAS_SHOWN);
   return (
-    <Panel
+    <KitBlock
       title="CF 今天"
       icon={<GQuota />}
       hint={
@@ -204,9 +204,9 @@ function CfToday() {
       action={<More to={href({ name: "res", tab: "cf" })} label="详情" />}
     >
       {!u && !r.error && <Skeleton className="h-32 w-full" />}
-      {r.error && <Quiet icon={<Cloud />}>{r.error}</Quiet>}
+      {r.error && <KitQuiet icon={<Cloud />}>{r.error}</KitQuiet>}
       {u && !u.configured && (
-        <Quiet icon={<Cloud />}>服务端没有配置 CF 读取令牌</Quiet>
+        <KitQuiet icon={<Cloud />}>服务端没有配置 CF 读取令牌</KitQuiet>
       )}
       {items.map((it) => {
         const pct = (it.used / (it.limit || 1)) * PCT;
@@ -225,7 +225,7 @@ function CfToday() {
           </div>
         );
       })}
-    </Panel>
+    </KitBlock>
   );
 }
 

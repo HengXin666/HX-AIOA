@@ -43,7 +43,8 @@ fun HxButton(
         HxButtonVariant.Default -> ButtonLook(c.accent, c.onAccent, null)
         HxButtonVariant.Destructive -> ButtonLook(c.danger, Color.White, null)
         HxButtonVariant.Outline -> ButtonLook(c.background, c.text, c.border)
-        HxButtonVariant.Secondary -> ButtonLook(c.surface, c.text, null)
+        // 对齐 HX-UI secondary: 深色是 #2b2b2b (surfaceAlt), 放在卡片 (surface) 上也分得出 (#217)
+        HxButtonVariant.Secondary -> ButtonLook(if (Aioa.tokens.dark) c.surfaceAlt else c.surface, c.text, null)
         HxButtonVariant.Ghost -> ButtonLook(Color.Transparent, c.text, null)
         HxButtonVariant.Link -> ButtonLook(Color.Transparent, c.text, null)
         // 网页上是品牌色加扫光; 手机端不做扫光, 只留实底

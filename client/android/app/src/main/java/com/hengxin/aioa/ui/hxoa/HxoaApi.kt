@@ -27,7 +27,7 @@ data class HxoaConn(val id: String, val name: String, val base: String, val serv
 // home: 在 home 库里配对的令牌; auto: 配对时自动建的
 data class HxoaToken(val id: String, val label: String, val online: Boolean, val lastSeen: String?, val ops: Long, val branch: String?, val ahead: String?, val dirty: Int, val home: String? = null, val auto: Boolean = false)
 // home: 关联的 home 库 (另一个工作区的 id)
-data class HxoaWs(val id: String, val name: String, val path: String, val workers: Boolean, val exec: Boolean, val git: Boolean, val branch: String?, val online: Int, val tokens: List<HxoaToken>, val home: String? = null)
+data class HxoaWs(val id: String, val name: String, val path: String, val workers: Boolean, val exec: Boolean, val git: Boolean, val branch: String?, val online: Int, val tokens: List<HxoaToken>, val home: String? = null, val homeLib: Boolean = false)
 data class HxoaState(val server: String, val publicUrl: String, val tunnel: String?, val workspaces: List<HxoaWs>)
 data class HxoaDir(val path: String, val parent: String, val dirs: List<String>, val git: Boolean)
 
@@ -46,7 +46,7 @@ internal fun parseState(b: JSONObject): HxoaState {
             val wk = t.optJSONObject("worker")
             HxoaToken(t.optString("id"), t.optString("label"), t.optBoolean("online"), t.s("lastSeen"), t.optLong("ops"), wk?.s("branch"), wk?.s("ahead"), wk?.optJSONArray("dirty")?.length() ?: 0, t.s("home"), t.optBoolean("auto"))
         }
-        HxoaWs(w.optString("id"), w.optString("name"), w.optString("path"), w.optBoolean("workers"), w.optBoolean("exec"), w.optBoolean("git"), w.s("branch"), w.optInt("online"), tokens, w.s("home"))
+        HxoaWs(w.optString("id"), w.optString("name"), w.optString("path"), w.optBoolean("workers"), w.optBoolean("exec"), w.optBoolean("git"), w.s("branch"), w.optInt("online"), tokens, w.s("home"), w.optBoolean("homeLib"))
     }
     return HxoaState(b.optString("server"), b.optString("publicUrl"), tun?.let { listOfNotNull(it.s("mode"), it.s("state")).joinToString(" · ") }, ws)
 }

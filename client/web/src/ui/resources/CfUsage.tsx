@@ -7,7 +7,7 @@ import { api } from "../../core/auth";
 import { LOCALE } from "../../core/constants";
 import { shortTime } from "../ChatList";
 import { sizeText } from "../MessageParts";
-import { Quiet, Section, TONE, tint } from "../overview/parts";
+import { KitBlock, KitQuiet, tint, TONE } from "../kit";
 import { CfStores, CfZonesPanel } from "./CfMore";
 import { CfTimelinePanel } from "./CfTimeline";
 import { useOnce } from "./useOnce";
@@ -52,7 +52,7 @@ export function CfUsagePage() {
       <div className="flex w-full flex-col gap-4 p-4 md:p-6 3xl:px-8">
         {r.error && <p className="text-sm text-destructive">{r.error}</p>}
         {r.busy && <Skeleton className="h-48 w-full rounded-xl" />}
-        {u && !u.configured && <Quiet icon={<Cloud />}>服务端没有配置 CF_API_TOKEN, 见 docs/deploy/cf-usage.md</Quiet>}
+        {u && !u.configured && <KitQuiet icon={<Cloud />}>服务端没有配置 CF_API_TOKEN, 见 docs/deploy/cf-usage.md</KitQuiet>}
         {u?.configured && (
           <>
             <div className="grid gap-4 lg:grid-cols-3">
@@ -70,12 +70,12 @@ export function CfUsagePage() {
               {items.map((it) => {
                 const f = it.limit ? it.used / it.limit : 0;
                 return (
-                  <Section key={it.key} title={it.label} icon={<GaugeIcon />} tone={f >= WARN_AT ? "danger" : f >= HALF_AT ? "warning" : "success"}>
+                  <KitBlock key={it.key} title={it.label} icon={<GaugeIcon />} danger={f >= WARN_AT}>
                     <Gauge value={Math.min(PCT, f * PCT)} max={PCT} bands={BANDS} format={(v) => `${v.toFixed(1)}%`} size={150} className="mx-auto" />
                     <p className="text-center text-xs text-muted-foreground tabular-nums">
                       {num(it.used)} / {num(it.limit)} {it.unit}
                     </p>
-                  </Section>
+                  </KitBlock>
                 );
               })}
             </div>
@@ -121,7 +121,7 @@ function Split({ it }: { it: Item }) {
   const parts = it.by?.length ? it.by : [{ name: "全部", used: it.used }];
   const pct = (n: number) => `${Math.min(PCT, it.limit ? (n / it.limit) * PCT : 0)}%`;
   return (
-    <Section title={it.label} icon={<Cloud />} tone="primary" hint={`${num(it.used)} / ${num(it.limit)} ${it.unit}, ${(f * PCT).toFixed(1)}%`}>
+    <KitBlock title={it.label} icon={<Cloud />} hint={`${num(it.used)} / ${num(it.limit)} ${it.unit}, ${(f * PCT).toFixed(1)}%`}>
       <div className="flex items-center gap-5">
         <Donut
           data={parts.map((p, i) => ({
@@ -160,7 +160,7 @@ function Split({ it }: { it: Item }) {
           </ul>
         </div>
       </div>
-    </Section>
+    </KitBlock>
   );
 }
 
@@ -168,7 +168,7 @@ function Storage({ s }: { s: NonNullable<CfUsage["storage"]> }) {
   const used = s.storedBytes ?? 0;
   const f = s.limit ? used / s.limit : 0;
   return (
-    <Section title="存储 (不按天重置)" icon={<Database />} tone="teal" hint={`DO 存储 ${sizeText(used)} / ${sizeText(s.limit)}`}>
+    <KitBlock title="存储 (不按天重置)" icon={<Database />} hint={`DO 存储 ${sizeText(used)} / ${sizeText(s.limit)}`}>
       <div className="flex items-center gap-5">
         <Gauge value={Math.min(PCT, f * PCT)} max={PCT} bands={BANDS} format={(v) => `${v.toFixed(1)}%`} size={150} />
         <div className="flex flex-col gap-1 text-sm">
@@ -179,6 +179,6 @@ function Storage({ s }: { s: NonNullable<CfUsage["storage"]> }) {
           {s.error && <span className="text-destructive">{s.error}</span>}
         </div>
       </div>
-    </Section>
+    </KitBlock>
   );
 }

@@ -6,15 +6,26 @@ import { ChartColumn } from "lucide-react";
 import { useState } from "react";
 import { api } from "../../core/auth";
 import { LOCALE } from "../../core/constants";
-import { KitBlock, KitCombo, KitFold, KitQuiet, KitSection } from "../kit";
+import { KitBlock, KitCombo, KitComboLegend, type KitComboSeries, KitFold, KitQuiet, KitSection, KitStats, type KitCell } from "../kit";
 import { sizeText } from "../MessageParts";
 import { useOnce } from "./useOnce";
 
-// CF 额度按时段 (#215): 每个产品一段折叠, 每项一张 柱 (每段增量) + 线 (累计, 预计) + 额度线; 与安卓 CfTimelineSection 同名同义
+// CF 额度按时段 (#215): 每个产品一段折叠; 存量类 (存储) 是顶上一排数字格, 累计类每项一张图:
+// 线 (累计, 预计) 与额度线在左边主轴, 柱 (每段增量) 在右边次轴; 一页只放一份图例。与安卓 CfTimelineSection 同名同义
 const PCT = 100;
 const BYTES = "B";
 const WARN_AT = 0.8;
+const HOUR = 3_600_000;
+const TICK_HOURS = 3;
+const CHART_H = 200;
 const BUCKET_TEXT: Record<CfBucket, string> = { "1h": "每小时", "30m": "每 30 分钟" };
+const BARS = (b: CfBucket): KitComboSeries[] => [{ key: "inc", label: `${BUCKET_TEXT[b]}增量` }];
+const LINES: KitComboSeries[] = [
+  { key: "cum", label: "累计", color: "var(--chart-2)" },
+  { key: "proj", label: "预计", color: "var(--chart-2)", dashed: true },
+];
+// 两列, 每列至少 28rem; 放不下两列就一列; 最后一张落单时占满一行, 不留空
+const GRID = "grid gap-x-8 gap-y-6 grid-cols-[repeat(auto-fit,minmax(max(28rem,calc(50%_-_1rem)),1fr))] [&>*:last-child:nth-child(odd)]:col-span-full";
 
 const hm = (ms: number) => new Date(ms).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit", hour12: false });
 const num = (n: number) => n.toLocaleString(LOCALE, { maximumFractionDigits: 1 });
@@ -38,44 +49,61 @@ export function projectionText(s: CfSeries): { text: string; danger: boolean } {
 type Row = Record<string, string | number | null>;
 
 function rowsOf(tl: CfTimeline, s: CfSeries): Row[] {
-  return Array.from({ length: tl.count }, (_, i) => ({
-    i,
-    t: tl.start + i * tl.bucketMs,
-    inc: s.kind === "sum" ? (s.points?.[i] ?? null) : null,
-    cum: (s.kind === "sum" ? s.cumulative?.[i] : s.points?.[i]) ?? null,
-    proj: s.projected?.[i] ?? null,
-  }));
+  return Array.from({ length: tl.count }, (_, i) => ({ t: tl.start + i * tl.bucketMs, inc: s.points?.[i] ?? null, cum: s.cumulative?.[i] ?? null, proj: s.projected?.[i] ?? null }));
 }
 
-function SeriesChart({ tl, s }: { tl: CfTimeline; s: CfSeries }) {
+/** X 轴每 3 小时一个刻度, 从重置 (第 0 格的起点) 标到下次重置 (最后一格的终点)。 */
+const ticksOf = (tl: CfTimeline) => {
+  const every = Math.max(1, Math.round((TICK_HOURS * HOUR) / tl.bucketMs));
+  return Array.from({ length: Math.floor(tl.count / every) + 1 }, (_, i) => i * every);
+};
+
+/** 存量类 (存储): 当前值 / 额度 (占比), 拿不到时是灰的 "不可用"。 */
+function levelCell(s: CfSeries): KitCell {
+  if (s.unavailable) return { label: `${s.label} · ${s.unavailable}`, value: <span className="text-muted-foreground">不可用</span>, tone: "muted" };
+  const used = s.total ?? 0;
+  const ratio = s.limit ? used / s.limit : 0;
+  return {
+    label: s.limit ? `${s.label} · ${pct(used, s.limit)}` : s.label,
+    value: `${amount(used, s.unit)}${s.limit ? ` / ${amount(s.limit, s.unit)}` : ""}`,
+    tone: ratio >= 1 ? "danger" : ratio >= WARN_AT ? "warning" : "success",
+  };
+}
+
+function SeriesChart({ tl, s, bucket }: { tl: CfTimeline; s: CfSeries; bucket: CfBucket }) {
   const p = projectionText(s);
   const fmt = (v: number) => (s.unit === BYTES ? sizeText(v) : formatCompact(v));
-  const sum = s.kind === "sum";
   const used = s.total ?? 0;
+  const text = s.unavailable ? p.text : `${amount(used, s.unit)}${s.limit ? ` / ${amount(s.limit, s.unit)}, ${pct(used, s.limit)}` : ""} · ${p.text}`;
   return (
     <KitSection
       title={s.label}
       summary={
-        <span className={p.danger ? "text-destructive" : undefined}>
-          {s.unavailable || !sum ? p.text : `${amount(used, s.unit)}${s.limit ? ` / ${amount(s.limit, s.unit)}, ${pct(used, s.limit)}` : ""} · ${p.text}`}
+        <span title={text} className={`block truncate ${p.danger ? "text-destructive" : ""}`}>
+          {text}
         </span>
       }
     >
       {s.unavailable ? (
-        <KitQuiet icon={<ChartColumn />}>{s.unavailable}</KitQuiet>
+        <div className="flex flex-col" style={{ height: CHART_H }}>
+          <KitQuiet icon={<ChartColumn />}>{s.unavailable}</KitQuiet>
+        </div>
       ) : (
         <KitCombo
           data={rowsOf(tl, s)}
-          x="i"
-          bars={sum ? [{ key: "inc", label: "这一段" }] : []}
-          lines={[{ key: "cum", label: sum ? "累计" : "存量", color: "var(--chart-2)" }, ...(sum ? [{ key: "proj", label: "预计", color: "var(--chart-2)", dashed: true }] : [])]}
+          bars={BARS(bucket)}
+          lines={LINES}
           limit={s.limit ? { value: s.limit, label: `额度 ${fmt(s.limit)}` } : undefined}
-          xFormatter={(i) => hm(tl.start + Number(i) * tl.bucketMs)}
+          ticks={ticksOf(tl)}
+          xFormatter={(e) => hm(tl.start + e * tl.bucketMs)}
           barFormatter={fmt}
           lineFormatter={fmt}
+          lineAxisLabel={`累计 (${s.unit})`}
+          barAxisLabel={`${BUCKET_TEXT[bucket]}增量 (${s.unit})`}
           tipLabel={(r) => `${hm(Number(r.t))} - ${hm(Number(r.t) + tl.bucketMs)}`}
           tipValue={(k, v) => (k === "inc" ? `+${amount(v, s.unit)}` : `${amount(v, s.unit)}${s.limit ? ` (${pct(v, s.limit)})` : ""}`)}
-          height={200}
+          legend={false}
+          height={CHART_H}
         />
       )}
     </KitSection>
@@ -89,6 +117,25 @@ function summaryOf(list: CfSeries[]): string {
   return `${top.s.label}: ${projectionText(top.s).text}`;
 }
 
+function ProductFold({ p, list, tl, bucket }: { p: CfProduct; list: CfSeries[]; tl: CfTimeline; bucket: CfBucket }) {
+  const levels = list.filter((s) => s.kind === "level");
+  const sums = list.filter((s) => s.kind !== "level");
+  return (
+    <KitFold title={CF_PRODUCT_LABEL[p]} summary={summaryOf(list)} defaultOpen={p === "do"}>
+      <div className="flex flex-col gap-5 pb-2">
+        {levels.length > 0 && <KitStats items={levels.map(levelCell)} />}
+        {sums.length > 0 && (
+          <div className={GRID}>
+            {sums.map((s) => (
+              <SeriesChart key={s.key} tl={tl} s={s} bucket={bucket} />
+            ))}
+          </div>
+        )}
+      </div>
+    </KitFold>
+  );
+}
+
 export function CfTimelinePanel() {
   const [bucket, setBucket] = useState<CfBucket>(CF_BUCKET_DEFAULT);
   const r = useOnce(`cf-tl-${bucket}`, () => api<CfUsage>(`${PATH_CF_USAGE}?${CF_BUCKET_QUERY}=${bucket}`));
@@ -98,7 +145,7 @@ export function CfTimelinePanel() {
     <KitBlock
       title="按时段"
       icon={<ChartColumn />}
-      hint={tl ? `${BUCKET_TEXT[bucket]}的增量与累计, 统计日按 UTC; 下次重置 ${hm(tl.resetAt)} (本地时间), 数据 ${hm(tl.at)}, 服务端缓存 5 分钟` : "今天各项额度随时间的变化"}
+      hint={tl ? `统计日按 UTC, 下次重置 ${hm(tl.resetAt)} · 数据 ${hm(tl.at)}` : "今天各项额度随时间的变化"}
       action={
         <ToggleGroup type="single" size="sm" variant="outline" value={bucket} onValueChange={(v) => v && setBucket(v as CfBucket)}>
           <ToggleGroupItem value="1h">1 小时</ToggleGroupItem>
@@ -108,16 +155,14 @@ export function CfTimelinePanel() {
     >
       {r.busy && <Skeleton className="h-40 w-full" />}
       {(r.error || r.data?.timelineError) && <KitQuiet icon={<ChartColumn />}>{r.error ?? r.data?.timelineError}</KitQuiet>}
-      {tl &&
-        CF_PRODUCTS.map((p) => (
-          <KitFold key={p} title={CF_PRODUCT_LABEL[p]} summary={summaryOf(by(p))} defaultOpen={p === "do"}>
-            <div className="grid gap-x-6 gap-y-5 pb-2 xl:grid-cols-2">
-              {by(p).map((s) => (
-                <SeriesChart key={s.key} tl={tl} s={s} />
-              ))}
-            </div>
-          </KitFold>
-        ))}
+      {tl && (
+        <>
+          <KitComboLegend bars={BARS(bucket)} lines={LINES} limit="额度" />
+          {CF_PRODUCTS.map((p) => (
+            <ProductFold key={p} p={p} list={by(p)} tl={tl} bucket={bucket} />
+          ))}
+        </>
+      )}
     </KitBlock>
   );
 }
