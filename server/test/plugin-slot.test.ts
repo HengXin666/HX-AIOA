@@ -32,9 +32,12 @@ test("清单: 挂载要指向本插件的界面, 插槽登记过, 图标在目�
   assert.match(String(parseManifest({ ...base, server: false, contributes: { views, mounts: [{ id: `${ID}.m`, slot: "app.page", view: VIEW, title: "t" }] } })), /server/);
 });
 
-test("按端: 插槽没登记构建号的端算缺能力", () => {
+test("按端: 早于插槽登记构建号的客户端算缺能力, 没登记的插槽 (host.detail) 都缺", () => {
   const m = mount({ slot: "overview.card", view: GLANCE }) as PluginManifest;
-  assert.deepEqual(missingCaps(m, "web", 999_999).map((n) => n.name), ["overview.card"]);
+  assert.deepEqual(missingCaps(m, "web", 1).map((n) => n.name), ["overview.card"]);
+  assert.deepEqual(missingCaps(m, "web", 999_999), []);
+  const h = mount({ slot: "host.detail", view: GLANCE }) as PluginManifest;
+  assert.deepEqual(missingCaps(h, "android", 999_999).map((n) => n.name), ["host.detail"]);
 });
 
 test("插槽子集: 总览卡片只收数字, 列表等, 行数与刷新有上限", () => {
@@ -89,6 +92,7 @@ test("批量接口: 给本插槽全部挂载的界面, 带 ctx, 出错只坏一�
   const manifest = { clients: ["web", "android"], contributes: { views, mounts: [{ id: `${ID}.p`, slot: "app.page", view: VIEW, title: "比价", icon: "tag" }, { id: `${ID}.q`, slot: "app.page", view: GLANCE, title: "坏的", order: 1 }] } };
   const w = hub({ [ID]: def }, [row(ID, manifest)], { [OWNER]: [ID] });
   const { CLIENT_CAPS } = await import("@hx-aioa/protocol");
+  const was = CLIENT_CAPS.web.slots["app.page"];
   CLIENT_CAPS.web.slots["app.page"] = 1;
   try {
     const res = await slot(w.core, "app.page", `client=web&cb=999999&ctx=${encodeURIComponent(JSON.stringify({ path: "a/b", evil: "x" }))}`);
@@ -111,8 +115,9 @@ test("批量接口: 给本插槽全部挂载的界面, 带 ctx, 出错只坏一�
     const vurl = new URL(`https://hub.test/api/v1/plugin-view/${ID}/${GLANCE}?slot=overview.card`);
     const vr = VIEW_ROUTES.find((x) => x.method === "GET" && x.re.test(vurl.pathname))!;
     await assert.rejects(() => vr.handler({ req: new Request(vurl), url: vurl, params: vr.re.exec(vurl.pathname)!.slice(1), who: { owner: true }, core: w.core } as never) as Promise<unknown>, /没有挂在这个插槽/);
-    assert.deepEqual(await (await slot(w.core, "app.page", "client=android&cb=999999")).json(), { slot: "app.page", items: [] }, "这个端还没登记插槽就不给");
+    assert.deepEqual(await (await slot(w.core, "app.page", "client=android&cb=100")).json(), { slot: "app.page", items: [] }, "客户端构建号早于插槽登记的就不给");
   } finally {
-    delete (CLIENT_CAPS.web.slots as Record<string, number>)["app.page"];
+    if (was === undefined) delete (CLIENT_CAPS.web.slots as Record<string, number>)["app.page"];
+    else CLIENT_CAPS.web.slots["app.page"] = was;
   }
 });
