@@ -16,6 +16,8 @@ import {
   type AgUnreqFrame,
   type HostCard,
   type WebPushPayload,
+  type NavTarget,
+  navHref,
 } from "@hx-aioa/protocol";
 import { randomId } from "./auth";
 import { AG_OPEN, AgentGuiStore } from "./agent-gui-store";
@@ -31,7 +33,6 @@ const ERR_OPTION = "选项不在这个请求里";
 const ERR_GONE = "主机已断开";
 const PUSH_TITLE_SUFFIX = " 等你批准";
 const AGENT_FALLBACK = "Agent";
-const GUI_HASH = "/#/agent/gui/";
 // 索引说会话已没有待批请求时, 只收掉比这更早收到的卡片, 免得索引帧与请求帧交错误收
 const RECONCILE_GRACE_MS = 10_000;
 
@@ -69,8 +70,10 @@ export function pushOf(card: AgCard): WebPushPayload {
     body: card.cwd ? `${what} · ${projectOf(card.cwd)}` : what,
     seq: 0,
     tag: `ag-${card.host}-${card.rid}`,
-    url: `${GUI_HASH}${encodeURIComponent(card.host)}/${encodeURIComponent(card.sid)}`,
   };
+  // 跳转目标 (nav.ts): open 给认它的客户端, url 给旧的 sw.js
+  const open: NavTarget = { to: "agent-gui", host: card.host, session: card.sid };
+  Object.assign(p, { open, url: navHref(open) });
   if (card.quiet) p.silent = true;
   return p;
 }

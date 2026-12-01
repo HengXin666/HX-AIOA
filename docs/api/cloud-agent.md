@@ -24,7 +24,7 @@
 | `PATCH /api/v1/cloud-agent/gateways/{id}/workspace` | `{groups?, agents?}` 一次替换分组 / 改 Agent, 返回改后的工作区 |
 | `GET /api/v1/cloud-agent/gateways/{id}/groups` | `{groups}` |
 | `POST /api/v1/cloud-agent/gateways/{id}/groups` | `{name}` 新建分组 → `{id, name}`; 重名 409 |
-| `PATCH /api/v1/cloud-agent/gateways/{id}/groups/{groupId}` | `{name}` 改名; 与别的分组重名 409 |
+| `PATCH /api/v1/cloud-agent/gateways/{id}/groups/{groupId}` | `{name?, collapsed?}` 改名与 / 或折叠 (至少一项); 与别的分组重名 409; 折叠走同一次 metadata 提交, 跨设备同步; 合成的 "未分组" (`ungrouped`) 只改折叠时直接 `{ok: true}`, 不写回云端 |
 | `DELETE /api/v1/cloud-agent/gateways/{id}/groups/{groupId}` | 删除空分组; 有 Agent 或只剩一个分组时 409 |
 | `GET /api/v1/cloud-agent/gateways/{id}/agents` | `{agents}` |
 | `GET /api/v1/cloud-agent/gateways/{id}/agents/{agentId}` | 单个 Agent, 不存在 404 |
@@ -41,7 +41,8 @@ Agent 是 `{id, name, groupId, accountId, sessionId?, sessionTitle?, status?, pi
 | `GET /api/v1/cloud-agent/gateways/{id}/agents/{agentId}/reply?messageId=&accountId=&projectId=` | `{messageId, pending, reply?}` 取这条消息的回复 |
 | `GET /api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/projects` | `{projects}` |
 | `GET /api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/projects/{projectId}/messages?limit=` | `{messages}` |
-| `POST /api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/projects/{projectId}/messages` | `{text}` 发送到指定会话 → `{accepted: true, projectId, messageId?}` |
+| `POST /api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/projects/{projectId}/messages` | `{text}` 发送到指定会话 → `{accepted: true, projectId, messageId?}`; 不检查忙, 运行中也能发 (插话) |
+| `POST /api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/projects/{projectId}/stop` | 停止这个会话正在跑的回复 (`PATH_CLOUD_AGENT_STOP`), 转到云端同路径; 成功 `{ok: true}` 并把这个会话还在跑的发送标成 `interrupted` ("已停止"); 云端还没有这个接口 (404) 时 `{ok: false, unsupported: true}`, 客户端只停本地等待 |
 
 `accountId` 与 `projectId` 要么一起给 (直接取那个会话), 要么都不给 (取 Agent 当前的消息); 两种都只打一次远端, 不会先拉整个工作区。
 
@@ -72,9 +73,25 @@ Agent 是 `{id, name, groupId, accountId, sessionId?, sessionTitle?, status?, pi
 
 `html` 只在有工具调用, 状态或错误时出现, 是已经转义的内联样式卡片; 只有文本时客户端按 markdown 渲染 `text`。工具摘要只留前 200 字。
 
+附件 `media?: CloudMedia[]`, `CloudMedia = {kind: "image" | "file", name?, url?, mime?, size?}` (协议 `parseCloudMedia`, 最多 20 个): 服务端从上游消息的 `media` (`{kind, path, name, mimeType}`) 或 `artifacts` (`{name, path, downloadUrl, mimeType, sizeBytes}`) 取, 取不到就不带。`url` 只放能直接打开的 `http(s)` 地址, 云端内部引用 (`harkatt://` 等) 不给 url, 客户端显示 "云端暂未提供下载"。只有附件的消息 `blocks` 为空 (不再塞空文本块), `text` 是摘要 `[图片] a.png [文件] b.pdf` (通知用); 没有正文也没有附件的消息客户端不画气泡。
+
+运行中插话: 客户端输入框有字时是发送键, 空时才是停止键; 以最新发出那条的 `messageId` 为准等回复, 更早的标为被取代。云端回调某条落定时, 同一会话更早还在跑的发送一起落定 (Hark 可能把插话并进同一条回复), 不挂到超时。
+
 ## 直连事件流 (页面开着)
 
-实时不经 Hub: 客户端页面开着时直接连远端 VPS 的事件流 `<base>/api/v1/events` (SSE, `Authorization: Bearer <令牌>`), 只把逐字 (`message_delta`) 与落定 (`message`) 当信号: 逐字拼进临时气泡, 落定后经插件接口重取 (归一过的) 消息。连续失败 3 次 (远端没开跨域, 令牌失效, 网络) 才退回按 3 秒经插件取 `reply`。离开页面即断开, 后台不挂连接。
+实时不经 Hub: 客户端页面开着时直接连远端 VPS 的事件流 `<base>/api/v1/events` (SSE, `Authorization: Bearer <令牌>`)。客户端记下最后一个 `id:` 行, 重连时带 `Last-Event-ID` 续传。连续失败 3 次 (远端没开跨域, 令牌失效, 网络) 显示为不可用并退回按 3 秒经插件取 `reply`, 但不永久放弃: 之后每 60 秒慢重试一次, 页面重新可见时立即重连。离开页面即断开, 后台不挂连接。
+
+上游事件由协议 `parseCloudAgentStreamEvent` 归一成下面几种 (两端同一形状; `agentId` 是上游 `botId`, 新版上游事件可能只有 `accountId`, 这时为 `""`; `projectId` 取上游 `projectId` / `conversationId` / `sessionId`):
+
+| 归一后 | 来源 | 字段 |
+| --- | --- | --- |
+| `delta` | `message_delta` | `{agentId, messageId, text, accountId?, projectId?, tools?, media?}`; `text` 是到目前为止的全文 |
+| `message` | `message` | `{agentId, messageId, accountId?, projectId?, role?, text?, tools?, media?, createdAt?}`; 上游 `role: "bot"` 当 `assistant` |
+| `typing` | `typing` | `{agentId, active, accountId?, projectId?}` |
+| `activity` | `snapshot` | `{agentId: "", items: [{agentId, accountId?, busy, text?, sessionId?, sessionTitle?}]}` (侧栏) |
+| `busy` | `activity` `{accountId, conversationId/sessionId, busy, text}`, `status` `{accountId, status, detail?}` | `{accountId, projectId?, busy, text?}`; `status === "busy"` 为忙, 闲时不带 text |
+
+`tools` 是 `{id, name, status: "running" | "done" | "error", summary?}`, `media` 同上面的 `CloudMedia`。客户端: 属于当前账号且 `projectId` 等于当前会话 (没给 `projectId` 时按账号) 的逐字都拼进临时气泡, 不要求是本端发出的; `typing` / `busy` 直接驱动忙闲与 "正在…" 那一行; `message` 带正文时先并进列表, 1.5 秒内最多重取一次消息。
 
 | 方法 路径 | 说明 |
 | --- | --- |
@@ -94,6 +111,10 @@ Web 直连要远端对 AIOA 的域名放行跨域 (`Access-Control-Allow-Origin`
 回调签名是 `HMAC-SHA256(secret, timestamp + "." + 原始请求体)` 的 `sha256=<hex>`, 轮换 24 小时内允许逗号分隔多个值。只处理 `type=message.completed`: 用 `replyTo` 对上发送时登记的 `messageId`, 再用 `messages(id, botId, {accountId, projectId})` 取回复; 取不到退回 `preview`。结果 (包括 `status=error` / `interrupted`) 往接入所属账号的通知群 (主人是 `plugin-hengxin666.cloud-agent`, 子号见上) 发一条带推送的消息, 群不存在时自动建。
 
 发送接口在 notify 打开时把 `messageId` 记进 `cloud_agent_sent`; `?watch=1` 是旧客户端的兼容写法, 没开提醒时先自动打开再登记, 不再创建插件闹钟。旧 `GET /api/v1/cloud-agent/watches` 仍保留, 返回空数组; `DELETE .../watches/{watchId}` 也兼容返回。云端回调按 `X-Webhook-Delivery` 落在 `cloud_agent_delivery`, 处理成功后标 `done`, 重复投递直接 200 不重复推送。
+
+### 提醒直达 (跳转目标 open)
+
+回调与旧盯回复发到通知群的消息带跳转目标 (通用组件, 协议 `protocol/src/v1/nav.ts`, 宿主接口见 [plugin-ui.md](plugin-ui.md) 的 "跳转目标 open"): `data.open = {to: "plugin", plugin: "hengxin666.cloud-agent", path: [接入 id, accountId, projectId]}` (缺的段不带), 同时 `data.url = navHref(open)` = `/#/plugins/hengxin666.cloud-agent/<接入>/<账号>/<会话>` (各段 `encodeURIComponent`) 给不认 `open` 的旧客户端。Web Push 的 payload 带 `open` 与 `url`, 小米推送的 `payload` 是 JSON `{text, open, url}`。客户端打开插件空间后把 `path` 交给云 Agent 界面, 选中接入, 账号与会话。
 
 ## 额度
 
@@ -115,7 +136,9 @@ Web 直连要远端对 AIOA 的域名放行跨域 (`Access-Control-Allow-Origin`
 
   清单的 `engines` 与 `builtWith` 按能力表 `client-caps.ts` 里 `cloud_agent` 登记的构建号写。
 - 页面: 接入切换, 额度条 (每个账号, used / limit / percent 与重置时间), 后台提醒状态, 分组 -> Agent (状态, 当前会话, 置顶); 点 Agent 进对话: 当前会话或账号下的项目会话, 消息按块渲染 (markdown, 工具卡, 状态, 错误), 发消息。
-- 实时: 页面开着时客户端直连远端事件流 (见上), 顶栏显示 "实时 / 连接中 / 轮询"; "后台提醒" 开关决定离开页面后要不要推到插件群。
+- 实时: 页面开着时客户端直连远端事件流 (见上), 顶栏显示 "实时 / 连接中 / 回调"; "后台提醒" 开关决定离开页面后要不要推到插件群。
+- 停止: 点停止立即结束本地等待并去掉 "工作中" 气泡, 再调停止接口, 随后立即重取消息与会话列表; 云端不支持时提示 "已停止等待, Agent 可能仍在后台跑完这一轮"。
+- 名字: 侧栏, 对话头, 最近的回复都是名字为主, 邮箱为副; 改名先在本地列表生效。分组折叠记在本机 `localStorage["ca.shut.<接入 id>"]`, 并防抖 1.5 秒写回云端 (`PATCH .../groups/{groupId}` `{collapsed}`)。
 - 接入管理: 新增 (先验证), 改名, 删除, 健康检查; 令牌只提交不回显。
 - 与 hxoa 联动: hxoa 插件启用且有在线的接入时, 输入框旁有 "本机工作区", 选工作区后在 hxoa 新建连接令牌, 连接提示放进输入框, 主人看过再发给 Agent。
 - 代码: Web `client/web/src/ui/cloudagent/` 与 `client/web/src/core/cloud-agent.ts`, 安卓 `client/android/app/src/main/java/com/hengxin/aioa/ui/cloudagent/`。

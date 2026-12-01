@@ -1,4 +1,4 @@
-import type { Envelope, WebPushPayload } from "@hx-aioa/protocol";
+import { navHref, type Envelope, type WebPushPayload } from "@hx-aioa/protocol";
 import { PUSH_TITLE } from "../constants";
 import type { Env } from "../env";
 import { titleOf } from "../group";
@@ -27,6 +27,9 @@ export function payloadOf(last: Envelope, count: number): WebPushPayload {
   const body = count > 1 ? `${count} 条新消息: ${text}` : text;
   const p: WebPushPayload = { title: clip(last.source.name || PUSH_TITLE, WEBPUSH_TITLE_MAX), body: clip(body, WEBPUSH_BODY_MAX), seq: last.seq, tag: channel ?? PUSH_TITLE };
   if (channel) p.channel = channel;
+  // 消息带跳转目标 (data.open) 时点通知直达那里; sw.js 只认站内 "/" 开头的 url, 外链仍打开群
+  const open = last.kind === "event" ? last.data.open : undefined;
+  if (open && navHref(open)) Object.assign(p, { open, url: navHref(open) });
   return p;
 }
 

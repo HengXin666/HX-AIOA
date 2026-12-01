@@ -71,8 +71,9 @@ private const val HIGHLIGHT_ALPHA = 0.18f
 /** 气泡要用的动作, 由聊天页按当前群提供。 */
 class BubbleActions(
     val onReply: (ServerFrame.Msg) -> Unit,
-    val onForward: (ServerFrame.Msg) -> Unit,
-    val onFavorite: (ServerFrame.Msg) -> Unit,
+    // 转发 / 收藏: null 时长按菜单不显示 (云 Agent 对话页没有这两项)
+    val onForward: ((ServerFrame.Msg) -> Unit)?,
+    val onFavorite: ((ServerFrame.Msg) -> Unit)?,
     val isFavorite: (Long) -> Boolean,
     val digests: List<Pair<String, String>>,
     val onDigest: (ServerFrame.Msg, String) -> Unit,
@@ -90,6 +91,8 @@ class BubbleActions(
     val atNames: List<String> = emptyList(),
     // 文件消息 "存到网盘" (#154); null 不显示
     val onSaveDrive: ((ServerFrame.Msg) -> Unit)? = null,
+    // 长按菜单有没有 "撤回" 与 "删除" (云 Agent 的消息在云端, 本端撤不回也删不了)
+    val removable: Boolean = true,
 )
 
 /** 名字上面的身份: 群主 / 管理员 / 成员, 是不是群 Agent; avatar 为成员资料里的头像 id。 */
@@ -100,7 +103,11 @@ data class BubbleSpot(val head: Boolean, val showSender: Boolean, val highlight:
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun MessageBubble(msg: ServerFrame.Msg, mine: Boolean, spot: BubbleSpot, actions: BubbleActions?, modifier: Modifier = Modifier, status: String? = null, onStatus: (() -> Unit)? = null) {
+fun MessageBubble(
+    msg: ServerFrame.Msg, mine: Boolean, spot: BubbleSpot, actions: BubbleActions?, modifier: Modifier = Modifier, status: String? = null, onStatus: (() -> Unit)? = null,
+    // 换掉正文 (文件卡 + Markdown) 的画法, 引用, 时间与长按菜单不变; 云 Agent 用它画工具过程与附件 (fg 为气泡前景色)
+    body: (@Composable (fg: Color, md: MdColors) -> Unit)? = null,
+) {
     val c = MaterialTheme.colorScheme
     if (msg.deleted != null) return RecalledLine(if (mine) "你" else Names.of(msg), modifier)
     var menu by remember { mutableStateOf(false) }
@@ -164,10 +171,15 @@ fun MessageBubble(msg: ServerFrame.Msg, mine: Boolean, spot: BubbleSpot, actions
                         } else if (html != null) {
                             // HTML 卡片的 "全屏" 和时间同一行
                             HtmlCard(html, Modifier.padding(top = 2.dp), footer = time)
+                        } else if (body != null) {
+                            body(fg, md)
+                            Box(Modifier.align(Alignment.End)) { time() }
                         } else {
                             msg.file?.let { FileCard(it, fg, Modifier.padding(top = 2.dp, bottom = 2.dp)) }
                             // 只发文件时正文就是 "[文件] 名字", 有文件卡就不重复
                             if (msg.file == null || !msg.text.startsWith(FILE_TEXT_PREFIX)) MarkdownText(msg.text, md)
+                            // 提醒直达: 消息带跳转目标 (data.open 或站内 data.url) 就给 "打开"
+                            msg.nav?.let { n -> com.hengxin.aioa.kit.HxButton("打开", { com.hengxin.aioa.link.NavRouter.open(com.hengxin.aioa.link.NavCodec.parse(n)) }, Modifier.padding(top = 4.dp), variant = com.hengxin.aioa.kit.HxButtonVariant.Outline, size = com.hengxin.aioa.kit.HxButtonSize.Sm, icon = "external-link") }
                             Box(Modifier.align(Alignment.End)) { time() }
                         }
                     }

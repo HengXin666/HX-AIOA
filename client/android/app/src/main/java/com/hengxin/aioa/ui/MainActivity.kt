@@ -39,6 +39,7 @@ import com.hengxin.aioa.update.ReleaseNote
 import com.hengxin.aioa.update.ReleaseNotes
 import com.hengxin.aioa.update.Updater
 import com.hengxin.aioa.link.LinkService
+import com.hengxin.aioa.link.NavRouter
 
 class MainActivity : ComponentActivity() {
 
@@ -109,6 +110,12 @@ class MainActivity : ComponentActivity() {
         intent?.getStringExtra(Constants.EXTRA_OPEN_GROUP)?.let { key ->
             intent.removeExtra(Constants.EXTRA_OPEN_GROUP)
             if (chat.configured) chat.groups.openAt(key, 0)
+        }
+        // 通知点开的跳转目标 (NavTarget JSON 或 Web 地址; 小米推送透传叫 open): 交给 NavRouter, 外壳组合好后接走
+        listOf(Constants.EXTRA_NAV, Constants.EXTRA_OPEN).forEach { k ->
+            val raw = intent?.getStringExtra(k) ?: return@forEach
+            intent.removeExtra(k)
+            if (chat.configured) NavRouter.open(NavRouter.parse(raw))
         }
         val uri = intent?.data ?: return
         if (uri.scheme != Constants.APP_SCHEME || uri.host != Constants.JOIN_HOST) return

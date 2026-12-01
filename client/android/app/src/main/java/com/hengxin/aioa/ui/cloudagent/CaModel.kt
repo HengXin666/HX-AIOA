@@ -154,3 +154,27 @@ internal fun proxyText(p: CaProxy): String =
     if (p.mode == "direct") "直连 (没有绑定代理)" else "${p.mode} ${p.host.orEmpty()}${p.port?.let { ":$it" }.orEmpty()}".trim()
 
 internal fun clampPct(v: Double) = min(PERCENT, max(0.0, v))
+
+/** 有没有可画的东西: 正文, 附件, 或非空的块; 都没有就不画气泡 (只有空正文的回复)。 */
+internal fun hasBody(m: CaMessage): Boolean =
+    m.text.isNotBlank() || m.media.isNotEmpty() || m.blocks.any { it !is CaBlock.Md || it.text.isNotBlank() }
+
+/** 分组折叠状态存本机 (SharedPreferences 里的一段 JSON, 键 ca.shut.<接入>)。 */
+internal fun shutKey(gw: String) = "ca.shut.$gw"
+
+internal fun shutToJson(m: Map<String, Boolean>): String = org.json.JSONObject(m).toString()
+
+internal fun shutFromJson(s: String?): Map<String, Boolean> {
+    val o = s?.let { runCatching { org.json.JSONObject(it) }.getOrNull() } ?: return emptyMap()
+    return o.keys().asSequence().associateWith { o.optBoolean(it) }
+}
+
+/** 跳转目标里云 Agent 的 path: [接入, 账号?, 会话?] (段已解码)。 */
+data class CaNav(val gateway: String, val accountId: String?, val projectId: String?)
+
+internal fun caNavOf(path: List<String>): CaNav? =
+    path.getOrNull(0)?.takeIf { it.isNotEmpty() }?.let { CaNav(it, path.getOrNull(1)?.ifEmpty { null }, path.getOrNull(2)?.ifEmpty { null }) }
+
+/** 单条忙闲事件并进账号的实时动态: 空闲时清掉动态文字, 没给会话时沿用上一份的。 */
+internal fun busyLive(prev: CaLive?, e: CaEvent.Busy): CaLive =
+    CaLive(e.busy, e.text ?: if (e.busy) prev?.text else null, prev?.sessionTitle, e.projectId ?: prev?.sessionId)

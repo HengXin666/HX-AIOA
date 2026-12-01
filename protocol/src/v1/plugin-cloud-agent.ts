@@ -43,6 +43,9 @@ export const PATH_CLOUD_AGENT_GROUPS = `${PATH_CLOUD_AGENT_GATEWAY}/groups`;
 export const PATH_CLOUD_AGENT_GROUP = `${PATH_CLOUD_AGENT_GROUPS}/{groupId}`;
 export const PATH_CLOUD_AGENT_PROJECTS = `${PATH_CLOUD_AGENT_GATEWAY}/accounts/{accountId}/projects`;
 export const PATH_CLOUD_AGENT_PROJECT_MESSAGES = `${PATH_CLOUD_AGENT_PROJECTS}/{projectId}/messages`;
+// 停止一个会话正在跑的回复; 云端还没有这个接口 (404) 时回 { ok: false, unsupported: true }, 客户端只停本地等待
+export const PATH_CLOUD_AGENT_STOP = `${PATH_CLOUD_AGENT_PROJECTS}/{projectId}/stop`;
+export type CloudAgentStopped = { ok: boolean; unsupported?: boolean };
 
 // 一条接入; health 只在探测过 (?health=1 或 /health) 时出现, error 是没连上的原因
 export type CloudAgentGateway = {
@@ -100,6 +103,10 @@ export type CloudMessageBlock =
   | { type: "status"; state: string; text?: string }
   | { type: "error"; text: string };
 
+// 消息里的图片与文件: url 只放能直接打开的 http(s) 地址, 云端内部引用 (harkatt:// 等) 不给 url
+export type CloudMedia = { kind: "image" | "file"; name?: string; url?: string; mime?: string; size?: number };
+export const CLOUD_AGENT_MAX_MEDIA = 20;
+
 export type CloudMessage = {
   id: string;
   role: "user" | "assistant";
@@ -107,7 +114,24 @@ export type CloudMessage = {
   blocks: CloudMessageBlock[];
   createdAt: number;
   html?: string;
+  media?: CloudMedia[];
 };
+
+/** 上游的 media (kind/path/name/mimeType) 或 artifacts (name/path/downloadUrl/mimeType/sizeBytes) -> CloudMedia; 没有返回 undefined。 */
+export function parseCloudMedia(v: unknown): CloudMedia[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out: CloudMedia[] = [];
+  for (const m of v.filter(isObj).slice(0, CLOUD_AGENT_MAX_MEDIA)) {
+    const url = [m.url, m.downloadUrl, m.path].map(text).find((u) => /^https?:\/\//i.test(u));
+    const mime = text(m.mime) || text(m.mimeType);
+    const name = text(m.name) || text(m.filename);
+    const size = typeof m.size === "number" ? m.size : typeof m.sizeBytes === "number" ? m.sizeBytes : undefined;
+    const kind = m.kind === "image" || (m.kind !== "file" && mime.startsWith("image/")) ? "image" : "file";
+    if (!url && !name) continue;
+    out.push({ kind, ...(name ? { name: name.slice(0, LABEL_MAX * 2) } : {}), ...(url ? { url } : {}), ...(mime ? { mime } : {}), ...(size !== undefined && size >= 0 ? { size } : {}) });
+  }
+  return out.length ? out : undefined;
+}
 
 export type CloudQuotaMeter = {
   id: string;
@@ -145,13 +169,16 @@ export type CloudAgentWatch = {
 export type CloudAgentSentWatched = CloudAgentSent & { watch?: string };
 export type CloudAgentDirect = { base: string; events: string; token: string };
 
-// 远端事件流里客户端用到的几种: 逐字 (delta), 一条消息落定 (message), 输入中 (typing); 其余忽略。只当信号, 数据仍经插件接口取 (归一过的)
+// 远端事件流里客户端用到的几种: 逐字 (delta, text 是到目前为止的全文), 一条消息落定 (message, 带正文可先并进列表, 再节流重取),
+// 输入中 (typing), 快照里各项的动态 (activity), 单个账号的忙闲 (busy, 来自上游 activity 与 status 事件); 其余忽略。
+// agentId 是上游 botId, 新版上游的事件可能不带 (只有 accountId), 这时为 ""; projectId 是会话 (上游 projectId / conversationId / sessionId)
 export type CloudAgentStreamEvent =
-  | { type: "delta"; agentId: string; messageId: string; text: string; accountId?: string; tools?: CloudLiveTool[] }
-  | { type: "message"; agentId: string; messageId: string; accountId?: string; role?: "user" | "assistant" }
-  | { type: "typing"; agentId: string; active: boolean }
+  | { type: "delta"; agentId: string; messageId: string; text: string; accountId?: string; projectId?: string; tools?: CloudLiveTool[]; media?: CloudMedia[] }
+  | { type: "message"; agentId: string; messageId: string; accountId?: string; projectId?: string; role?: "user" | "assistant"; text?: string; tools?: CloudLiveTool[]; media?: CloudMedia[]; createdAt?: number }
+  | { type: "typing"; agentId: string; active: boolean; accountId?: string; projectId?: string }
   // 云端快照里每一项的实时动态: 正在工作, 动态文字, 当前会话 (侧栏 "正在工作中" 用)
-  | { type: "activity"; agentId: string; items: CloudLiveActivity[] };
+  | { type: "activity"; agentId: string; items: CloudLiveActivity[] }
+  | { type: "busy"; accountId: string; projectId?: string; busy: boolean; text?: string };
 // 逐字时附带的工具过程 (正在跑 / 完成 / 出错)
 export type CloudLiveTool = { id: string; name: string; status: "running" | "done" | "error"; summary?: string };
 export type CloudLiveActivity = { agentId: string; accountId?: string; busy: boolean; text?: string; sessionId?: string; sessionTitle?: string };
@@ -185,13 +212,31 @@ export function parseCloudAgentStreamEvent(data: string): CloudAgentStreamEvent 
   if (e.type === "snapshot") return { type: "activity", agentId: "", items: liveActivity(e.snapshot) };
   const msg = isObj(e.message) ? e.message : {};
   const agentId = text(e.botId) || text(msg.botId);
-  if (!agentId) return null;
   const accountId = text(e.accountId) || text(msg.accountId);
+  const projectId = text(e.projectId) || text(e.conversationId) || text(e.sessionId) || text(msg.projectId) || text(msg.conversationId) || text(msg.sessionId);
+  const proj = projectId ? { projectId } : {};
+  if (e.type === "activity" || e.type === "status") {
+    if (!accountId) return null;
+    const busy = e.type === "status" ? e.status === "busy" : e.busy === true;
+    const what = text(e.text) || (e.type === "status" ? text(e.detail) : "");
+    return { type: "busy", accountId, ...proj, busy, ...(busy && what ? { text: what } : {}) };
+  }
+  if (!agentId && !accountId) return null;
   const acc = accountId ? { accountId } : {};
-  const tools = liveTools(e.tools);
-  if (e.type === "message_delta") return text(e.messageId) ? { type: "delta", agentId, messageId: text(e.messageId), text: typeof e.text === "string" ? e.text : "", ...acc, ...(tools ? { tools } : {}) } : null;
-  if (e.type === "message") return { type: "message", agentId, messageId: text(msg.id), ...acc, ...(msg.role === "user" || msg.role === "assistant" ? { role: msg.role } : {}) };
-  if (e.type === "typing") return { type: "typing", agentId, active: e.isTyping === true };
+  if (e.type === "message_delta") {
+    const tools = liveTools(e.tools);
+    const media = parseCloudMedia(e.media);
+    return text(e.messageId) ? { type: "delta", agentId, messageId: text(e.messageId), text: typeof e.text === "string" ? e.text : "", ...acc, ...proj, ...(tools ? { tools } : {}), ...(media ? { media } : {}) } : null;
+  }
+  if (e.type === "message") {
+    const role = msg.role === "user" ? "user" : msg.role === "assistant" || msg.role === "bot" ? "assistant" : undefined;
+    const tools = liveTools(msg.tools);
+    const media = parseCloudMedia(msg.media);
+    const at = typeof msg.createdAt === "number" ? { createdAt: msg.createdAt } : {};
+    const body = typeof msg.text === "string" ? { text: msg.text } : {};
+    return { type: "message", agentId, messageId: text(msg.id), ...acc, ...proj, ...(role ? { role } : {}), ...body, ...(tools ? { tools } : {}), ...(media ? { media } : {}), ...at };
+  }
+  if (e.type === "typing") return { type: "typing", agentId, active: e.isTyping === true, ...acc, ...proj };
   return null;
 }
 
@@ -297,11 +342,22 @@ export function parseCloudAgentWorkspacePatch(raw: unknown): CloudAgentGroupPatc
   return out;
 }
 
-export function parseCloudAgentGroup(raw: unknown): { name: string } | string {
+export type CloudAgentGroupChange = { name?: string; collapsed?: boolean };
+/** 单个分组: 改名 (name) 与折叠 (collapsed, 跨设备同步) 至少一项; 新建分组时调用方自己要求 name。 */
+export function parseCloudAgentGroup(raw: unknown): CloudAgentGroupChange | string {
   if (!isObj(raw)) return NEED_OBJ;
-  const name = text(raw.name);
-  if (!name || name.length > LABEL_MAX) return BAD_LABEL;
-  return { name };
+  const out: CloudAgentGroupChange = {};
+  if (raw.name !== undefined) {
+    const name = text(raw.name);
+    if (!name || name.length > LABEL_MAX) return BAD_LABEL;
+    out.name = name;
+  }
+  if (raw.collapsed !== undefined) {
+    if (typeof raw.collapsed !== "boolean") return "collapsed 必须是布尔值";
+    out.collapsed = raw.collapsed;
+  }
+  if (out.name === undefined && out.collapsed === undefined) return BAD_LABEL;
+  return out;
 }
 
 export function parseCloudAgentAgentPatch(raw: unknown): CloudAgentAgentPatch | string {

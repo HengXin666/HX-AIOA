@@ -24,6 +24,8 @@ const PvHarness = import.meta.env.DEV && location.search.includes("pvmock") ? la
 const HxHarness = import.meta.env.DEV && location.search.includes("hxmock") ? lazy(() => import("./ui/resources/dev-harness")) : null;
 // dev 下 ?dkmock: 不登录看终端左栏的 Docker 页 (假容器, #206), 截图自检, 生产包里同样剔除
 const DkHarness = import.meta.env.DEV && location.search.includes("dkmock") ? lazy(() => import("./ui/term/dev-harness")) : null;
+// dev 下 ?chatmock: 不登录看群聊页 (假数据), 与 ?camock 的云 Agent 对话对照截图, 生产包里同样剔除
+const ChatHarness = import.meta.env.DEV && location.search.includes("chatmock") ? lazy(() => import("./ui/chat-view/dev-harness")) : null;
 const root = document.getElementById("root");
 if (root) {
   createRoot(root).render(
@@ -31,7 +33,11 @@ if (root) {
       <ThemeProvider defaultMode="system">
         {/* HX-UI 的动效组件 (图表, 骨架, 弹层) 一律用 m.*, 要根部的 MotionProvider 加载特性, 否则停在初始态 */}
         <MotionProvider>
-          {PvHarness ? (
+          {ChatHarness ? (
+            <Suspense fallback={null}>
+              <ChatHarness />
+            </Suspense>
+          ) : PvHarness ? (
             <Suspense fallback={null}>
               <PvHarness />
             </Suspense>

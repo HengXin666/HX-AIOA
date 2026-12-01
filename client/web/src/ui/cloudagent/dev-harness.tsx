@@ -77,6 +77,19 @@ const MESSAGES = [
   },
   { id: "m3", role: "user", text: "额度够不够跑完?", blocks: [], createdAt: NOW - 3 * MIN },
   { id: "m4", role: "assistant", text: "", blocks: [{ type: "error", text: "上游超时, 已重试 3 次" }], createdAt: NOW - 2 * MIN },
+  // 只有附件 (图片有地址, 文件是云端内部引用) 与什么都没有的消息: 后者不画气泡
+  {
+    id: "m5",
+    role: "assistant",
+    text: "[图片] 架构图.png [文件] 周报.pdf",
+    blocks: [],
+    media: [
+      { kind: "image", name: "架构图.png", url: "/icon-192.png", mime: "image/png" },
+      { kind: "file", name: "周报.pdf", mime: "application/pdf", size: 245_000 },
+    ],
+    createdAt: NOW - MIN,
+  },
+  { id: "m6", role: "assistant", text: "", blocks: [], createdAt: NOW - MIN },
 ];
 const RUNS = [
   { messageId: "m9", accountId: "acc_1", projectId: "c_main", text: "继续把安卓端也改了", at: NOW - MIN, status: "running" },

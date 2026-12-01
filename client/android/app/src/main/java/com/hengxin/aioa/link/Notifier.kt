@@ -116,7 +116,8 @@ class Notifier(private val context: Context, private val db: MessageDb) {
             .setContentText(line)
             .setStyle(style)
             .setNumber(history.size)
-            .setContentIntent(NotifyKit.openGroup(context, key))
+            // 消息带跳转目标 (提醒直达) 就去目标, 否则进群
+            .setContentIntent(msg.nav?.let(NavCodec::parse)?.let { NotifyKit.openNav(context, it) } ?: NotifyKit.openGroup(context, key))
             .setGroup(Constants.GROUP_MESSAGE)
             .setAutoCancel(true)
             .setWhen(msg.ts)

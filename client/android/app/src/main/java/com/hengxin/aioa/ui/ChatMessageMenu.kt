@@ -80,18 +80,19 @@ internal fun MessageMenu(msg: ServerFrame.Msg, a: BubbleActions, onCopy: () -> U
         ) {
             Row {
                 Act("copy", "复制", onClick = run(onCopy))
-                Act("forward", "转发", onClick = run { a.onForward(msg) })
-                Act("star", if (a.isFavorite(msg.seq)) "取消收藏" else "收藏", onClick = run { a.onFavorite(msg) })
+                a.onForward?.let { f -> Act("forward", "转发", onClick = run { f(msg) }) }
+                a.onFavorite?.let { f -> Act("star", if (a.isFavorite(msg.seq)) "取消收藏" else "收藏", onClick = run { f(msg) }) }
                 Act("corner-up-left", "回复", onClick = run { a.onReply(msg) })
             }
-            Row {
+            val second = a.onSelect != null || a.digests.isNotEmpty() || (msg.file != null && a.onSaveDrive != null) || a.removable
+            if (second) Row {
                 a.onSelect?.let { sel -> Act("list-checks", "多选", onClick = run { sel(msg) }) }
                 if (a.digests.isNotEmpty()) Act("sparkles", "精选") {
                     if (a.digests.size == 1) run { a.onDigest(msg, a.digests[0].first) }() else digest = !digest
                 }
                 if (msg.file != null) a.onSaveDrive?.let { save -> Act("hard-drive", "存到网盘", onClick = run { save(msg) }) }
-                if (canRecall(msg, a.admin)) Act("undo-2", "撤回", onClick = run { a.onRemove(msg, MessageDb.RECALL_MODE) })
-                Act("trash-2", "删除", c.danger) { confirm = true }
+                if (a.removable && canRecall(msg, a.admin)) Act("undo-2", "撤回", onClick = run { a.onRemove(msg, MessageDb.RECALL_MODE) })
+                if (a.removable) Act("trash-2", "删除", c.danger) { confirm = true }
             }
             if (digest) a.digests.forEach { (key, label) ->
                 Row(Modifier.clip(RoundedCornerShape(10.dp)).pointerTap(run { a.onDigest(msg, key) }).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

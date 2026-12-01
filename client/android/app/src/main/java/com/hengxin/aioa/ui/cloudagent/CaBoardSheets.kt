@@ -15,7 +15,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 // 列表页的长按菜单与弹窗 (#187): 账号 (改名, 移到分组, 置顶, 复制邮箱, 刷新额度, 换 IP), 分组 (改名, 删除), 新建分组。
-// 改名, 分组, 置顶都 PATCH 写回云端, 成功后重取账号列表
+// 改名, 分组, 置顶都 PATCH 写回云端, 成功后重取账号列表 (改名先在本地改上, 不等重取)
 internal sealed interface BoardSheet {
     data class Account(val a: CaAccount) : BoardSheet
     data class Move(val a: CaAccount) : BoardSheet
@@ -31,6 +31,8 @@ internal fun toastOf(context: Context, msg: String?) = Toast.makeText(context, m
 internal class BoardActions(
     val api: CloudAgentApi, val gw: String, private val scope: CoroutineScope, val context: Context,
     val queue: CaQuotaQueue, private val reload: () -> Unit, val open: (BoardSheet?) -> Unit,
+    // 本地先改一个账号 (乐观更新), 云端重取回来再以云端为准
+    val local: (String, (CaAccount) -> CaAccount) -> Unit = { _, _ -> },
 ) {
     /** 写回云端; 失败提示并抛出 (弹窗据此不关)。 */
     suspend fun write(block: suspend () -> Unit) {
@@ -71,7 +73,7 @@ internal fun BoardSheets(s: BoardSheet, list: CaAccountList?, act: BoardActions,
                 if (g.id != s.a.groupId) act.fire { act.api.patchAccount(act.gw, s.a.id, groupId = g.id) }
             }
         }, close)
-        is BoardSheet.Rename -> TextAsk("账号改名", s.a.name, onSubmit = { v -> act.write { act.api.patchAccount(act.gw, s.a.id, name = v) } }, onClose = close)
+        is BoardSheet.Rename -> TextAsk("账号改名", s.a.name, onSubmit = { v -> act.write { act.api.patchAccount(act.gw, s.a.id, name = v); act.local(s.a.id) { it.copy(name = v) } } }, onClose = close)
         is BoardSheet.Group -> {
             val n = list?.accounts?.count { it.groupId == s.g.id } ?: 0
             ActionSheet(s.g.name, listOf(

@@ -12,6 +12,7 @@
   - `app.page`: 我的 → 插件 顶上 "插件页面" 一组从挂载清单来, 点进 `KitPage` 子页 (`PluginSlotPage`, 没给图标是品牌字标) 才单取那一个界面 `plugin-view/{插件}/{界面}?slot=app.page&ctx={"path":子路径}` (子路径空时不带 ctx); 子页状态 (挂载, 插件, 子路径) 在 `PluginsPage` 里 + `BackHandler`。深链 / 通知用 `PluginPageNav.open(挂载, 子路径, 插件)` 或 `PluginPageNav.parse("plugins/<插件>/<挂载>/<子路径>")`, 切到插件页由调用方负责。
   - `plugin.detail`: 插件详情页选项下方, 批量接口带 `plugin=`, 每个挂载一段 `KitFold`; 下面是 "界面诊断" 折叠段 (`ViewDiag.kt`, `GET plugin-view-diag/{插件}`, 只给主账号, 有内容才显示, 错误 danger 色, 告警次要色)。
   - `overview.card`: 总览内置区块之后的 "插件卡片" 区 (`OverviewCards.kt`), 没有挂载时整区不显示; 右上 "添加卡片" 打开底部抽屉 `ActionSheet` 勾选, 勾选的挂载 id 存本机偏好 (`OverviewCardPrefs`), 只用批量接口 `only=` 取勾选的几张。轮询只在批量接口这一层 (`slotPollSec`: 界面 `refresh.everySec` 的最小值, 不低于 60 秒, 都没写就不轮询), 卡片自己不轮询, 不在前台不轮询。
+  - 跳转目标 (提醒直达): `link/NavTarget.kt` (与 Web / 服务端同形 `{"to":"chat"|"plugin"|"agent-gui"|"url",..}`, `NavCodec.parse` / `parseHref` 反解 `data.url`) + `link/NavRouter.kt`; 通知 Intent 带 `EXTRA_NAV`, `MainActivity.handleLink` -> `NavRouter.open`, 外壳 `ui/NavDispatch.kt` 切页 (插件: app.page 挂载优先, 否则空间 `widgets:<插件>`, 否则总览), path 交给插件界面 `registerNavHandler(插件)` (未就绪先挂着); 聊天气泡 `Msg.nav` 有值时显示 "打开"。
   - `host.detail`: 安卓还没有主机详情页, 暂不挂, 有了页面后调 `PluginSlotBlocks(SLOT_HOST_DETAIL, views, mapOf(SLOT_CTX_HOST to id))`。
 
 ## 界面只用这些组件 (硬性)

@@ -10,6 +10,8 @@ import {
   PATH_CLOUD_AGENT_GROUP,
   PATH_CLOUD_AGENT_GROUPS,
   PATH_CLOUD_AGENT_RUNS,
+  PATH_CLOUD_AGENT_STOP,
+  type CloudAgentStopped,
   type CloudAccount,
   type CloudAccountList,
   type CloudAccountQuota,
@@ -110,6 +112,10 @@ export const caNewProject = (id: string, accountId: string, title?: string) => a
 export const caRuns = async (id: string): Promise<CloudRun[]> => (await api<{ runs: CloudRun[] }>(fill(PATH_CLOUD_AGENT_RUNS, id))).runs ?? [];
 export const caAddGroup = (id: string, name: string) => api<CloudAgentGroup>(fill(PATH_CLOUD_AGENT_GROUPS, id), json("POST", { name }));
 export const caRenameGroup = (id: string, groupId: string, name: string) => api(fill(PATH_CLOUD_AGENT_GROUP, id, groupId), json("PATCH", { name }));
+// 分组折叠跨设备同步 ("未分组" 服务端只回 ok, 不写回云端)
+export const caCollapseGroup = (id: string, groupId: string, collapsed: boolean) => api(fill(PATH_CLOUD_AGENT_GROUP, id, groupId), json("PATCH", { collapsed }));
+// 停止会话正在跑的回复; 云端不支持时 { ok: false, unsupported: true }, 调用方只停本地
+export const caStop = (t: ChatTarget) => api<CloudAgentStopped>(fill(PATH_CLOUD_AGENT_STOP, t.gateway, t.accountId, t.projectId), json("POST", {}));
 export const caDropGroup = (id: string, groupId: string) => api(fill(PATH_CLOUD_AGENT_GROUP, id, groupId), json("DELETE"));
 export const caChatMessages = (t: ChatTarget, limit?: number) => caMessages({ gateway: t.gateway, agentId: "", accountId: t.accountId, projectId: t.projectId }, limit);
 export const caChatSend = (t: ChatTarget, text: string) => caSend({ gateway: t.gateway, agentId: "", accountId: t.accountId, projectId: t.projectId }, text);

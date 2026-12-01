@@ -60,19 +60,58 @@ export function FileView({ file }: { file: FileRef }) {
   }, [file.id, image]);
   if (image && src) {
     return (
-      <button type="button" onClick={() => open(file)} className="block overflow-hidden rounded-lg border border-border">
-        <img src={src} alt={file.name} loading="lazy" className="max-h-64 max-w-[16rem] object-cover" />
+      <button type="button" onClick={() => open(file)} className={THUMB_BOX}>
+        <img src={src} alt={file.name} loading="lazy" className={THUMB_IMG} />
       </button>
     );
   }
   return (
-    <button type="button" onClick={() => open(file)} className="flex w-64 max-w-full items-center gap-3 rounded-lg border border-border bg-card p-2 text-left hover:bg-muted">
+    <button type="button" onClick={() => open(file)} className={FILE_CARD}>
+      <FileFace name={file.name} sub={sizeText(file.size)} />
+    </button>
+  );
+}
+
+// 附件的外观 (群聊 FileView 与按地址的 MediaLink 共用)
+const THUMB_BOX = "block overflow-hidden rounded-lg border border-border";
+const THUMB_IMG = "max-h-64 max-w-[16rem] object-cover";
+const FILE_CARD = "flex w-64 max-w-full items-center gap-3 rounded-lg border border-border bg-card p-2 text-left hover:bg-muted";
+
+function FileFace({ name, sub }: { name: string; sub: string }) {
+  return (
+    <>
       <FileIcon className="size-8 shrink-0 text-muted-foreground" />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm text-foreground">{file.name}</span>
-        <span className="text-xs text-muted-foreground">{sizeText(file.size)}</span>
+        <span className="block truncate text-sm text-foreground">{name}</span>
+        <span className="text-xs text-muted-foreground">{sub}</span>
       </span>
-    </button>
+    </>
+  );
+}
+
+/**
+ * 按地址的附件 (云 Agent 对话的 media): 与群聊附件同样的缩略图 / 文件卡, 点开新标签页;
+ * 没有地址 (云端内部引用) 时只画卡片, 次行说明 "云端暂未提供下载"。
+ */
+export function MediaLink({ image, name, url, sub }: { image: boolean; name: string; url?: string; sub: string }) {
+  if (image && url) {
+    return (
+      <a href={url} {...EXTERNAL} className={THUMB_BOX}>
+        <img src={url} alt={name} loading="lazy" className={THUMB_IMG} />
+      </a>
+    );
+  }
+  if (!url) {
+    return (
+      <span className={FILE_CARD}>
+        <FileFace name={name} sub={sub} />
+      </span>
+    );
+  }
+  return (
+    <a href={url} {...EXTERNAL} className={FILE_CARD}>
+      <FileFace name={name} sub={sub} />
+    </a>
   );
 }
 

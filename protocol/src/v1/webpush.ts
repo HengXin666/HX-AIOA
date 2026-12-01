@@ -1,4 +1,5 @@
 // Web Push (W3, #155): 浏览器订阅的上报格式与校验, 服务端和 Web 端共用
+import type { NavTarget } from "./nav";
 export const WEB_DEVICE_PREFIX = "web-";
 export const WEBPUSH_ENDPOINT_MAX = 1024;
 export const WEB_DEVICE_MAX = 64;
@@ -16,7 +17,8 @@ export type WebPushKey = { key: string | null };
 
 /** SW 收到的明文: 只放通知要用的字段。 */
 // url: 点通知打开的地址 (如 Agent GUI 审批 `/#/agent/gui/<host>/<sid>`); silent: 静默通知 (无声无震动)
-export type WebPushPayload = { title: string; body: string; channel?: string; seq: number; tag: string; url?: string; silent?: boolean };
+// open: 跳转目标 (nav.ts), 有它时 url = navHref(open)
+export type WebPushPayload = { title: string; body: string; channel?: string; seq: number; tag: string; url?: string; open?: NavTarget; silent?: boolean };
 
 export const isWebDevice = (id: string): boolean => id.length <= WEB_DEVICE_MAX && DEVICE_RE.test(id);
 

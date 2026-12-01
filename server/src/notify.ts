@@ -1,4 +1,4 @@
-import type { DeliveryChannel, Envelope } from "@hx-aioa/protocol";
+import { navHref, type DeliveryChannel, type Envelope } from "@hx-aioa/protocol";
 import { MIPUSH_ENDPOINT, PUSH_TITLE, WXPUSHER_ENDPOINT } from "./constants";
 import type { Env } from "./env";
 import type { WebPush } from "./webpush/service";
@@ -23,7 +23,7 @@ export async function sendFallback(env: Env, job: FallbackJob): Promise<void> {
   const text = job.count > 1 ? `${job.count} 条新消息: ${job.preview}` : job.preview;
   const tasks: Promise<void>[] = [];
   if (job.channels.has("mipush") && env.MIPUSH_APP_SECRET && env.MIPUSH_PACKAGE && job.pushToken) {
-    tasks.push(miPush(env.MIPUSH_APP_SECRET, env.MIPUSH_PACKAGE, job.pushToken, text));
+    tasks.push(miPush(env.MIPUSH_APP_SECRET, env.MIPUSH_PACKAGE, job.pushToken, text, miPayload(job.last, text)));
   }
   const uid = job.wxUid || env.WXPUSHER_UID;
   if (job.channels.has("wxpusher") && env.WXPUSHER_APP_TOKEN && uid) {
@@ -39,13 +39,19 @@ export async function sendFallback(env: Env, job: FallbackJob): Promise<void> {
 }
 
 // 参数以小米推送服务端 API 文档为准, 首次接入时需要核对
-async function miPush(secret: string, pkg: string, regId: string, text: string): Promise<void> {
+/** 小米推送的 payload: 消息带跳转目标时是 JSON {"text","open","url"} (安卓按 open 打开), 否则是正文。 */
+export function miPayload(last: Envelope, text: string): string {
+  const open = last.kind === "event" ? last.data.open : undefined;
+  return open ? JSON.stringify({ text, open, url: navHref(open) }) : text;
+}
+
+async function miPush(secret: string, pkg: string, regId: string, text: string, payload: string): Promise<void> {
   const form = new URLSearchParams({
     registration_id: regId,
     restricted_package_name: pkg,
     title: PUSH_TITLE,
     description: text,
-    payload: text,
+    payload,
     pass_through: "0",
     notify_type: "-1",
   });

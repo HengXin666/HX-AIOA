@@ -56,9 +56,41 @@ private val EMOJI = "😀 😂 🤣 😊 😍 😘 😎 🤔 😅 😭 😡 😱
 
 private enum class Panel { NONE, EMOJI, MORE }
 
-/** 会话页输入栏 (#136): 左边语音位, 输入框, 发送; 下一排 表情, 图片, 拍照, 文件, 更多; @ 靠输入 "@" 弹出选择。 */
+/** 输入栏背后的会话: 群聊是 ChatGroups, 云 Agent 对话页走自己的适配 (cloudagent/CaThread.kt)。 */
+internal interface ComposerHost {
+    val replyTo: com.hengxin.aioa.proto.ServerFrame.Msg?
+    fun clearReply()
+    /** 发出去返回 true (输入框随即清空)。 */
+    fun send(text: String, mentions: List<String>): Boolean
+    fun sendFile(uri: Uri, caption: String)
+    fun typing()
+}
+
+private class GroupComposerHost(private val g: ChatGroups) : ComposerHost {
+    override val replyTo get() = g.replyTo
+    override fun clearReply() { g.replyTo = null }
+    override fun send(text: String, mentions: List<String>) = g.send(text, mentions)
+    override fun sendFile(uri: Uri, caption: String) = g.sendFile(uri, caption)
+    override fun typing() = g.typing()
+}
+
+/** 群聊会话页输入栏。 */
 @Composable
 internal fun ChatComposer(g: ChatGroups, state: ComposerState, candidates: List<MentionTarget>, hint: String, more: List<Pair<String, Pair<String, () -> Unit>>>) {
+    val host = androidx.compose.runtime.remember(g) { GroupComposerHost(g) }
+    ComposerBar(host, state, candidates, hint, more)
+}
+
+/**
+ * 会话页输入栏 (#136): 左边语音位, 输入框, 发送; 下一排 表情, 图片, 拍照, 文件, 更多; @ 靠输入 "@" 弹出选择。
+ * noUpload 非空时图片 / 拍照 / 文件三个键置灰, 点了提示这句 (上游不支持上传);
+ * onStop 非空时输入框空着的发送键变成 "停止" (云 Agent 运行中), 有字仍是发送 (插话)。
+ */
+@Composable
+internal fun ComposerBar(
+    g: ComposerHost, state: ComposerState, candidates: List<MentionTarget>, hint: String, more: List<Pair<String, Pair<String, () -> Unit>>>,
+    noUpload: String? = null, onStop: (() -> Unit)? = null,
+) {
     val c = Aioa.colors
     val context = LocalContext.current
     var panel by rememberSaveable { mutableStateOf(Panel.NONE) }
@@ -81,7 +113,7 @@ internal fun ChatComposer(g: ChatGroups, state: ComposerState, candidates: List<
                     Text("回复 ${Names.of(r)}", c.text, 12, weight = FontWeight.SemiBold)
                     Text(plainPreview(r.text), c.textSecondary, 12)
                 }
-                Box(Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).pointerTap { g.replyTo = null }, contentAlignment = Alignment.Center) { Icon("x", c.textSecondary, 16.dp) }
+                Box(Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).pointerTap { g.clearReply() }, contentAlignment = Alignment.Center) { Icon("x", c.textSecondary, 16.dp) }
             }
         }
         Row(Modifier.padding(start = 8.dp, end = 12.dp, top = 10.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -102,22 +134,26 @@ internal fun ChatComposer(g: ChatGroups, state: ComposerState, candidates: List<
                 )
             }
             val ready = state.text.isNotBlank()
+            val stop = onStop.takeIf { !ready }
             Text(
-                "发送", if (ready) c.onAccent else c.textSecondary, 14,
-                Modifier.clip(RoundedCornerShape(12.dp)).background(if (ready) c.accent else c.surface).pointerTap { if (ready) send() }.padding(horizontal = 14.dp, vertical = 10.dp),
+                if (stop != null) "停止" else "发送", if (ready || stop != null) c.onAccent else c.textSecondary, 14,
+                Modifier.clip(RoundedCornerShape(12.dp)).background(if (stop != null) c.danger else if (ready) c.accent else c.surface)
+                    .pointerTap { if (stop != null) stop() else if (ready) send() }.padding(horizontal = 14.dp, vertical = 10.dp),
                 weight = FontWeight.SemiBold,
             )
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Key("smile", panel == Panel.EMOJI) { panel = if (panel == Panel.EMOJI) Panel.NONE else Panel.EMOJI }
-            Key("image") { pick.launch("image/*") }
-            Key("camera") {
+            val blocked = noUpload?.let { t -> { Toast.makeText(context, t, Toast.LENGTH_SHORT).show() } }
+            Key("image", off = blocked != null) { blocked?.invoke() ?: pick.launch("image/*") }
+            Key("camera", off = blocked != null) {
+                if (blocked != null) return@Key blocked()
                 val dir = File(context.filesDir, Photos.DIR).apply { mkdirs() }
                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", File(dir, "${Photos.PREFIX}${System.currentTimeMillis()}.jpg"))
                 shot = uri
                 runCatching { camera.launch(uri) }.onFailure { Toast.makeText(context, "没有可用的相机", Toast.LENGTH_SHORT).show() }
             }
-            Key("folder") { pick.launch("*/*") }
+            Key("folder", off = blocked != null) { blocked?.invoke() ?: pick.launch("*/*") }
             Key("plus", panel == Panel.MORE) { panel = if (panel == Panel.MORE) Panel.NONE else Panel.MORE }
         }
         when (panel) {
@@ -142,12 +178,13 @@ internal fun ChatComposer(g: ChatGroups, state: ComposerState, candidates: List<
 }
 
 private const val EMOJI_COLS = 8
+private const val OFF_ALPHA = 0.35f
 private const val EMOJI_SP = 24
 
 @Composable
-private fun Key(icon: String, on: Boolean = false, onClick: () -> Unit) {
+private fun Key(icon: String, on: Boolean = false, off: Boolean = false, onClick: () -> Unit) {
     val c = Aioa.colors
     Box(Modifier.size(KEY).clip(RoundedCornerShape(10.dp)).background(if (on) c.surface else c.sidebar).pointerTap(onClick), contentAlignment = Alignment.Center) {
-        Icon(icon, if (icon == "mic") c.text else c.textSecondary, 22.dp)
+        Icon(icon, (if (icon == "mic") c.text else c.textSecondary).let { if (off) it.copy(alpha = OFF_ALPHA) else it }, 22.dp)
     }
 }

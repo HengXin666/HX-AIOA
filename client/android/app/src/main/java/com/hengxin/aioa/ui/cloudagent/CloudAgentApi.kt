@@ -11,6 +11,10 @@ import org.json.JSONObject
 // 按账号组织: 接口见 protocol/src/v1/plugin-cloud-agent-account.ts 与 docs/api/cloud-agent.md
 
 internal const val CA_PATH = "api/v1/cloud-agent"
+// 插件 id: 跳转目标 {"to":"plugin","plugin":..,"path":[接入, 账号, 会话]} 按它认
+internal const val CA_PLUGIN = "hengxin666.cloud-agent"
+// 本机偏好文件 (选中的接入, 后台提醒, 分组折叠)
+internal const val CA_PREFS = "cloud-agent"
 internal const val CA_GATEWAYS = "gateways"
 // 直连不可用时轮询回复的间隔, 与协议 CLOUD_AGENT_POLL_MS 一致; 最长等多久与 CLOUD_AGENT_RUN_TIMEOUT_MS 一致
 internal const val CA_POLL_MS = 3_000L
@@ -37,6 +41,7 @@ private const val K_MESSAGE = "messageId"
 private const val K_SESSION_TITLE = "sessionTitle"
 private const val ACCOUNTS = "accounts"
 private const val GROUPS = "groups"
+private const val PROJECTS = "projects"
 
 data class CaGateway(val id: String, val name: String, val base: String, val version: String?, val error: String?, val probed: Boolean, val notify: Boolean = false) {
     val ok get() = error == null
@@ -47,8 +52,8 @@ data class CaAccount(
     val pinned: Boolean = false, val lastActivityAt: Long = 0, val botId: String? = null,
     val sessionId: String? = null, val sessionTitle: String? = null, val busy: Boolean = false, val activity: String? = null,
 ) {
-    /** 列表与标题用的主名: 邮箱优先。 */
-    val label get() = email.ifEmpty { name.ifEmpty { id } }
+    /** 列表与标题用的主名: 名字优先 (改名立刻看得到), 邮箱放副行。 */
+    val label get() = name.ifEmpty { email.ifEmpty { id } }
 }
 data class CaAccountList(val groups: List<CaGroup>, val accounts: List<CaAccount>)
 // status 是云端给的实时状态 (working 工作中 / unread 有未读), 没有就是空闲; activityAt 毫秒, 0 为不知道
@@ -64,7 +69,13 @@ sealed interface CaBlock {
     data class Status(val state: String, val text: String?) : CaBlock
     data class Err(val text: String) : CaBlock
 }
-data class CaMessage(val id: String, val mine: Boolean, val text: String, val blocks: List<CaBlock>, val at: Long)
+// 消息里的图片与文件 (Hark 产物); url 可能没有 (云端暂未提供下载)
+data class CaMedia(val kind: String, val name: String?, val url: String?, val mime: String?, val size: Long?) {
+    val image get() = kind == "image"
+}
+data class CaMessage(val id: String, val mine: Boolean, val text: String, val blocks: List<CaBlock>, val at: Long, val media: List<CaMedia> = emptyList())
+// 停止: ok 为云端已停; unsupported 为云端还不支持 (只能停本地等待)
+data class CaStop(val ok: Boolean, val unsupported: Boolean)
 data class CaMeter(val id: String, val label: String, val used: Double, val limit: Double, val unit: String, val percent: Double, val resetAt: Long)
 data class CaQuotaAccount(val id: String, val name: String, val meters: List<CaMeter>, val error: String?)
 data class CaChat(val gateway: String, val accountId: String, val projectId: String)
@@ -96,6 +107,10 @@ internal fun parseAccounts(b: JSONObject): CaAccountList = CaAccountList(
     },
 )
 
+internal fun parseMedia(a: JSONArray?): List<CaMedia> = a.map {
+    CaMedia(if (it.optString("kind") == "image") "image" else "file", it.s(K_NAME), it.s("url"), it.s("mime"), if (it.has("size")) it.optLong("size") else null)
+}
+
 internal fun parseMessage(o: JSONObject): CaMessage {
     val blocks = o.optJSONArray("blocks").map { b ->
         when (b.optString("type")) {
@@ -105,7 +120,7 @@ internal fun parseMessage(o: JSONObject): CaMessage {
             else -> CaBlock.Md(b.optString(K_TEXT))
         }
     }
-    return CaMessage(o.optString(K_ID), o.optString("role") == "user", o.optString(K_TEXT), blocks, o.optLong("createdAt"))
+    return CaMessage(o.optString(K_ID), o.optString("role") == "user", o.optString(K_TEXT), blocks, o.optLong("createdAt"), parseMedia(o.optJSONArray("media")))
 }
 
 private fun parseMeter(o: JSONObject): CaMeter {
@@ -117,7 +132,7 @@ private fun parseMeter(o: JSONObject): CaMeter {
 
 internal fun parseQuotaAccount(a: JSONObject) = CaQuotaAccount(a.optString(K_ACCOUNT), a.optString(K_NAME), a.optJSONArray("meters").map(::parseMeter), a.s("error"))
 
-internal fun parseProjects(b: JSONObject): List<CaProject> = b.optJSONArray("projects").map(::parseProject)
+internal fun parseProjects(b: JSONObject): List<CaProject> = b.optJSONArray(PROJECTS).map(::parseProject)
 private fun parseProject(o: JSONObject) = CaProject(o.optString(K_ID), o.optString("kind"), o.optString(K_TITLE), o.optLong("activityAt", 0L), o.s("status")?.lowercase())
 
 internal fun parseRuns(b: JSONObject): List<CaRun> = b.optJSONArray("runs").map {
@@ -168,11 +183,11 @@ internal class CloudAgentApi(private val context: Context) {
     suspend fun quota(id: String, accountId: String) = parseQuotaAccount(call(GET, acc(id, accountId, "quota")))
     suspend fun proxy(id: String, accountId: String) = parseProxy(call(GET, acc(id, accountId, "proxy")).optJSONObject("proxy"))
     suspend fun rotateProxy(id: String, accountId: String) = call(POST, acc(id, accountId, "proxy", "rotate")).let { CaRotated(parseProxy(it.optJSONObject("proxy")), it.optInt("removed")) }
-    suspend fun projects(id: String, accountId: String) = parseProjects(call(GET, acc(id, accountId, "projects")))
-    suspend fun newProject(id: String, accountId: String, title: String) = parseProject(call(POST, acc(id, accountId, "projects"), JSONObject().put(K_TITLE, title)))
+    suspend fun projects(id: String, accountId: String) = parseProjects(call(GET, acc(id, accountId, PROJECTS)))
+    suspend fun newProject(id: String, accountId: String, title: String) = parseProject(call(POST, acc(id, accountId, PROJECTS), JSONObject().put(K_TITLE, title)))
     /** 删除一个项目对话 (云端不可恢复)。 */
     suspend fun deleteProject(id: String, accountId: String, projectId: String) {
-        call(DELETE, acc(id, accountId, "projects", projectId))
+        call(DELETE, acc(id, accountId, PROJECTS, projectId))
     }
     /** 请云端盯一个会话的实时动态 (思考 / 调用工具), 结果走事件流快照; 不给会话就盯正在工作的那个。 */
     suspend fun watch(id: String, accountId: String, projectId: String? = null) {
@@ -185,17 +200,25 @@ internal class CloudAgentApi(private val context: Context) {
     suspend fun renameGroup(id: String, groupId: String, name: String) {
         call(PATCH, gw(id, GROUPS, groupId), JSONObject().put(K_NAME, name))
     }
+    /** 分组折叠写回云端 (跨设备); 合成的 "未分组" 不要调。 */
+    suspend fun collapseGroup(id: String, groupId: String, collapsed: Boolean) {
+        call(PATCH, gw(id, GROUPS, groupId), JSONObject().put("collapsed", collapsed))
+    }
     suspend fun dropGroup(id: String, groupId: String) {
         call(DELETE, gw(id, GROUPS, groupId))
     }
 
     /** 一个会话的消息, 每次都读云端实时的。 */
     suspend fun messages(t: CaChat): List<CaMessage> =
-        call(GET, acc(t.gateway, t.accountId, "projects", t.projectId, "messages"), query = mapOf("limit" to CA_HISTORY.toString())).optJSONArray("messages").map(::parseMessage)
+        call(GET, acc(t.gateway, t.accountId, PROJECTS, t.projectId, "messages"), query = mapOf("limit" to CA_HISTORY.toString())).optJSONArray("messages").map(::parseMessage)
 
     /** 发送; 完成情况看 runs (云端回调写回), 直连不可用时调用方拿 messageId 轮询 reply。 */
     suspend fun send(t: CaChat, text: String): CaSent =
-        CaSent(call(POST, acc(t.gateway, t.accountId, "projects", t.projectId, "messages"), JSONObject().put(K_TEXT, text)).s(K_MESSAGE))
+        CaSent(call(POST, acc(t.gateway, t.accountId, PROJECTS, t.projectId, "messages"), JSONObject().put(K_TEXT, text)).s(K_MESSAGE))
+
+    /** 停止一个会话正在跑的回复; 云端不支持时服务端回 unsupported。 */
+    suspend fun stop(t: CaChat): CaStop =
+        call(POST, acc(t.gateway, t.accountId, PROJECTS, t.projectId, "stop")).let { CaStop(it.optBoolean("ok"), it.optBoolean("unsupported")) }
 
     suspend fun reply(t: CaChat, messageId: String): CaReply {
         val q = mapOf(K_MESSAGE to messageId, K_ACCOUNT to t.accountId, K_PROJECT to t.projectId)

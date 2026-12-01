@@ -19,6 +19,9 @@ object Constants {
     const val DEVICE_PREFIX = "android"
     // 点通知打开对应的群
     const val EXTRA_OPEN_GROUP = "open_group"
+    // 点通知跳到目标 (link/NavTarget 的 JSON); 小米推送的透传里叫 open
+    const val EXTRA_NAV = "nav"
+    const val EXTRA_OPEN = "open"
     // 人发的消息的来源类型 (与 protocol SOURCE_TYPE_USER 一致)
     const val SOURCE_TYPE_USER = "user"
     const val DEVICE_LINK = "link"

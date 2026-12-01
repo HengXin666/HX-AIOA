@@ -64,6 +64,22 @@ object NotifyKit {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
+    /** 点通知跳到目标: 交给界面的 MainActivity.handleLink -> NavRouter; 每个目标一个 PendingIntent。 */
+    fun openNav(context: Context, target: NavTarget): PendingIntent {
+        val json = NavCodec.toJson(target)
+        return PendingIntent.getActivity(
+            context,
+            json.hashCode(),
+            Intent().setClassName(context, UI_ACTIVITY).putExtra(Constants.EXTRA_NAV, json)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    }
+
+    /** 事件通知: 先认 data.open, 再反解 data.url (站内地址或网页), 都没有就回到 App。 */
+    fun openEvent(context: Context, open: String?, url: String?): PendingIntent =
+        NavCodec.of(open, url)?.let { openNav(context, it) } ?: openApp(context)
+
     /** 有链接就在内置浏览器打开, 没有或不是网页就回到 App。 */
     fun openUrl(context: Context, url: String?): PendingIntent {
         val uri = url?.let { runCatching { Uri.parse(it) }.getOrNull() }?.takeIf(Browser::isWeb) ?: return openApp(context)

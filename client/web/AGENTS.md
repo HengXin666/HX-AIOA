@@ -36,6 +36,13 @@
 - `?agmock` 的时间线场景 (中断与恢复失败, 审批被拒, HTTP 400, refusal) 在 `agentgui/dev-mock-timeline.ts`, 每个场景一个会话 (`t-int` / `t-deny` / `t-400` / `t-refuse`)。
 - 真机联调用 `tools/dev-agent-real.mjs` (数据放临时目录, 不动正在跑的探针) 加 web dev `?agmock&agpair=<配对地址>`。测试只用主人指定的免费模型, 工作目录用 `/tmp` 下的一次性仓库, 不碰有用的工作区。
 
+## 群聊与云 Agent 对话共用聊天视图 (`src/ui/chat-view`)
+
+- 消息行 `ChatRow` (头像, 名字 · 时间, 引用行, 气泡, 悬停快捷条, 右键与 ⋯ 同一菜单, 多选勾选框), 滚动 `useChatScroll` + `ChatScroll` (只在底部时贴底, 滚到顶取更早), 状态行 `ChatStatusLine`, 输入框 `ChatInput` (引用条, Enter 发送, Shift+Enter 换行, Esc 取消引用) 与 `useDraft`, 本地消息 `PendingBubble`, 分组规则 `startsRun` (同一发送者 5 分钟内不重画头像)。
+- 群聊 (`ui/Conversation.tsx`, `MessageItem.tsx`, `Composer.tsx`) 与云 Agent 对话 (`ui/cloudagent/Conversation.tsx`, `Messages.tsx`, `CaComposer.tsx`) 都只给内容与操作; 改聊天交互改这里, 两边一起变。云 Agent 的适配层 `ui/cloudagent/chatRows.ts` (自测 `chatRows.check.ts`)。
+- 云 Agent 的引用降级格式 (与安卓同): 正文 = `"> " + 被引用原文前 80 字 (合并成一行, 按字形截, 不加省略号) + "\n\n" + 正文`; 附件上传键置灰, 点了提示 "云端暂不支持上传"。
+- 截图自检: 群聊 `/?chatmock` (`ui/chat-view/dev-harness.tsx`), 云 Agent `/?camock`。
+
 ## 界面只用这些组件 (硬性)
 
 先用 AIOA Kit (`src/ui/kit`, #214): 与安卓 kit 包同名的品牌件, 目录与用途在 `protocol/src/v1/ui-kit.ts` (生成的说明见 `docs/api/plugin-ui.md`)。页面级与区块级的东西 (整页页头与特色背景 `KitPage`, 区块卡片 `KitBlock`, 折叠段 `KitFold`, 标签页 `KitTabs`, 数字格 `KitStats`, 小事实 `KitFacts`, 列表行 `KitRow` / `KitRowGroup`, 分组树 `KitTree`, 提示条 `KitNotice`, 空态 `KitQuiet`, 进度 `KitSteps`, 按钮排 `KitActions`, 表单排法 `KitForm`) 一律用它; 原子控件 (按钮, 输入框, 徽标, 弹层) 仍按下表直接用 HX-UI。`overview/parts.tsx` 的 `Section` `Panel` `Quiet` `Feat` `TONE` 是 Kit 的旧名字, 新代码直接引 `../kit`。`npm run check:kit` 核对两端齐全, 页面里的原生控件与写死颜色按 `design/ui-debt.json` 只减不增。

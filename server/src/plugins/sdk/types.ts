@@ -2,6 +2,7 @@ import type { HookAdapter, PluginChange, PluginView, ShareAccess, ShareResource,
 import type { Core, Route } from "../../core";
 import type { Env } from "../../env";
 import type { Timers } from "../../timers";
+import type { PluginNotice } from "./notify";
 
 /**
  * 路由门控 (#200 起插件一律按账号独享): 默认看调用者所属账号 (key 归建它的账号) 有没有启用这个插件;
@@ -36,6 +37,14 @@ export type PluginContext = {
   readonly members: (owner: string, type: string, rid: string) => { uid: string; role: ShareRole; state: ShareState }[];
   /** 资源被插件删了: 内核清掉它的全部授权 (唯一的写接口, 只能删)。返回删掉的条数。 */
   readonly dropResource: (owner: string, type: string, rid: string) => number;
+  /**
+   * 往 uid 的本插件通知群发一条消息 (主人是插件群, 子号是自己的 self: 群), 推送走宿主。
+   * 跳转目标 open (protocol/src/v1/nav.ts 的 NavTarget): 点消息的 "打开" 或点推送时去哪。
+   * 消息写 data.open 与 data.url = navHref(open); Web Push 带 open 与 url, 小米推送 payload 带 open。
+   * `{ to: "plugin", plugin: ctx.id, path: [...] }` 只能指向本插件 (宿主校验, 否则抛错); 客户端打开插件界面后把 path 交给插件界面
+   * (Web: `onNavPath(插件 id, (path) => ...)`, 见 client/web/src/core/nav.ts)。
+   */
+  readonly notify: (uid: string, n: PluginNotice) => Promise<void>;
 };
 
 /** 声明了清单 shares 的插件给内核共享面板的实现: 列出所有者的资源, 资源标题 (资源没了返回 null, 内核不再列它)。 */

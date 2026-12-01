@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -33,7 +34,7 @@ import com.hengxin.aioa.kit.SoftTag
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.pressable
 
-// 账号列表 (#187, 对照 Web AccountList.tsx): 搜索, 分组 (数量与工作中), 每行头像, 邮箱为主名称为辅, 实时动态或会话标题, 额度条与刷新提示。
+// 账号列表 (#187, 对照 Web AccountList.tsx): 搜索, 分组 (数量与工作中, 折叠存本机并写回云端), 每行头像, 名字为主邮箱为辅, 实时动态或会话标题, 额度条与刷新提示。
 // 手机上没有悬停菜单: 长按行出账号菜单, 长按分组标题出分组菜单
 private const val LOW_PCT = 20
 private const val ROW_AVATAR = 44
@@ -65,9 +66,14 @@ internal fun SearchBox(value: String, hint: String, onChange: (String) -> Unit, 
 }
 
 @Composable
-internal fun AccountGroups(s: CaListState, query: String, onPick: (CaAccount) -> Unit, onMenu: (CaAccount) -> Unit, onGroupMenu: (CaGroup) -> Unit) {
+internal fun AccountGroups(
+    s: CaListState, gw: String, query: String, onPick: (CaAccount) -> Unit, onMenu: (CaAccount) -> Unit, onGroupMenu: (CaGroup) -> Unit,
+    onCollapse: (CaGroup, Boolean) -> Unit,
+) {
     val c = Aioa.colors
-    val shut = remember { mutableStateMapOf<String, Boolean>() }
+    val prefs = LocalContext.current.getSharedPreferences(CA_PREFS, android.content.Context.MODE_PRIVATE)
+    // 折叠状态本机记住 (重进不丢), 没记过的用云端给的初值
+    val shut = remember(gw) { mutableStateMapOf<String, Boolean>().apply { putAll(shutFromJson(prefs.getString(shutKey(gw), null))) } }
     if (s.list.accounts.isEmpty()) return Text("这条接入下还没有账号", c.textSecondary, 13)
     val q = query.trim()
     s.list.groups.forEach { g ->
@@ -77,7 +83,11 @@ internal fun AccountGroups(s: CaListState, query: String, onPick: (CaAccount) ->
         if (q.isNotEmpty() && rows.isEmpty()) return@forEach
         val closed = q.isEmpty() && (shut[g.id] ?: g.collapsed)
         val busy = rows.count { isWorking(it, s.live[it.id], s.runs) }
-        GroupHeader(g, all.size, busy, closed, onToggle = { shut[g.id] = !closed }, onMenu = { if (g.id != UNGROUPED) onGroupMenu(g) })
+        GroupHeader(g, all.size, busy, closed, onToggle = {
+            shut[g.id] = !closed
+            prefs.edit().putString(shutKey(gw), shutToJson(shut.toMap())).apply()
+            onCollapse(g, !closed)
+        }, onMenu = { if (g.id != UNGROUPED) onGroupMenu(g) })
         if (closed) return@forEach
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface)) {
             if (rows.isEmpty()) Text("空分组", c.textSecondary, 12, Modifier.padding(14.dp))
@@ -127,7 +137,7 @@ private fun AccountRow(a: CaAccount, s: CaListState, first: Boolean, onPick: (Ca
                 }
                 if (working) Text(activity, c.accent, 13, weight = FontWeight.Medium)
                 else {
-                    val sub = listOfNotNull(session, a.name.takeIf { it.isNotEmpty() && it != a.email }).joinToString(" · ")
+                    val sub = listOfNotNull(session, a.email.takeIf { it.isNotEmpty() && it != a.label }).joinToString(" · ")
                     Text(sub.ifEmpty { if (a.status == "offline") "离线" else "空闲" }, c.textSecondary, 13)
                 }
                 Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

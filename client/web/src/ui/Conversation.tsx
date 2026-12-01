@@ -1,6 +1,6 @@
 import { Button } from "@hx/ui/ui/button";
 import { ArrowLeft, ListChecks, PanelRight } from "lucide-react";
-import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useChats, useFaces, usePresence, useUser, useVisible } from "../app/hooks";
 import { go, nav } from "../app/router";
@@ -14,12 +14,10 @@ import { MessageItem, PendingItem, type MessageActions } from "./MessageItem";
 import { DEFAULT_TODO_GROUP } from "../core/todos";
 import { useTodoDetail, useTodosIf } from "./todo/actions";
 import { TodoChips, todosBySrc } from "./todo/TodoChips";
+import { ChatScroll, ChatStatusLine, startsRun, useChatScroll } from "./chat-view";
 
 const ForwardDialog = lazy(() => import("./chat/ForwardDialog"));
 type Fwd = { items: Message[]; mode: ForwardMode };
-
-const NEAR_BOTTOM_PX = 80;
-const GROUP_GAP_MS = 5 * 60_000;
 
 // focus: 打开时要定位的消息 seq (收藏, 总览跳来)
 export function Conversation({ channel, focus, narrow, pane, onPane }: { channel: string; focus?: number; narrow: boolean; pane: boolean; onPane: () => void }) {
@@ -30,8 +28,6 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   const me = useUser();
   const pres = usePresence(channel);
   const visible = useVisible();
-  const box = useRef<HTMLDivElement>(null);
-  const stick = useRef(true);
   const [reply, setReply] = useState<Message | null>(null);
   const [selected, setSelected] = useState<Set<number> | null>(null);
   const [fwd, setFwd] = useState<Fwd | null>(null);
@@ -45,28 +41,15 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
     if (room) faces.room(channel);
   }, [channel, room]);
 
-  // 新消息到达时, 只有本来就在底部才跟着滚, 往上翻历史时不打扰
+  // 新消息到达时, 只有本来就在底部才跟着滚, 往上翻历史时不打扰; 滚到顶取更早的一页
   const count = (thread?.items.length ?? 0) + pending.length;
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [count]);
+  const { box, stick, onScroll } = useChatScroll(count, () => (thread?.more && thread.synced ? chats.loadThread(channel) : undefined));
 
   // 看得见才算读过: 页面在前台时上报, 切回来再补
   const top = thread?.items[thread.items.length - 1]?.seq ?? 0;
   useEffect(() => {
     if (visible && meta) chats.markRead(channel);
   }, [channel, top, visible, meta]);
-
-  const onScroll = () => {
-    const el = box.current;
-    if (!el) return;
-    stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX;
-    if (el.scrollTop === 0 && thread?.more && thread.synced) {
-      const h = el.scrollHeight;
-      void chats.loadThread(channel).then(() => requestAnimationFrame(() => (el.scrollTop = el.scrollHeight - h)));
-    }
-  };
 
   // 定位: 消息已在本地就滚过去; 打开会话后第一页到了再试一次
   const loaded = Boolean(thread?.synced);
@@ -126,13 +109,11 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
           <PanelRight />
         </Button>
       </header>
-      <div ref={box} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-        {!thread && <p className="text-center text-sm text-muted-foreground">{TXT_LOADING}</p>}
-        <div className="mx-auto flex max-w-3xl flex-col gap-1">
+      <ChatScroll box={box} onScroll={onScroll} lead={!thread && <p className="text-center text-sm text-muted-foreground">{TXT_LOADING}</p>}>
           {thread?.items.map((m, i) => {
             const prev = thread.items[i - 1];
             // 同一发送者 5 分钟内连发只在第一条画头像与名字
-            const head = !prev || prev.deleted !== undefined || prev.source.id !== m.source.id || m.ts - prev.ts > GROUP_GAP_MS;
+            const head = startsRun(prev && { sender: prev.source.id, ts: prev.ts, broken: prev.deleted !== undefined }, { sender: m.source.id, ts: m.ts });
             const made = bySrc.get(m.seq);
             const mine = Boolean(me && m.by === me.id);
             return (
@@ -155,11 +136,8 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
           {pending.map((p) => (
             <PendingItem key={p.cid} p={p} onRetry={() => chats.outbox.retry(p.cid)} onDiscard={() => chats.outbox.discard(p.cid)} />
           ))}
-        </div>
-      </div>
-      <p className="h-5 px-4 text-xs text-muted-foreground" aria-live="polite">
-        {typing.length ? `${typing.map((t) => t.name).join(", ")} 正在输入` : ""}
-      </p>
+      </ChatScroll>
+      <ChatStatusLine>{typing.length ? `${typing.map((t) => t.name).join(", ")} 正在输入` : ""}</ChatStatusLine>
       {selected ? (
         <SelectBar items={picked} owner={owner} onForward={(mode) => setFwd({ items: picked, mode })} onDone={() => setSelected(null)} />
       ) : (

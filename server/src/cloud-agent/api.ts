@@ -8,6 +8,8 @@ import {
   PATH_CLOUD_AGENT_ACCOUNT_QUOTA,
   PATH_CLOUD_AGENT_ACCOUNTS,
   PATH_CLOUD_AGENT_RUNS,
+  PATH_CLOUD_AGENT_STOP,
+  CLOUD_AGENT_UNGROUPED,
   CLOUD_AGENT_MESSAGE_LIMIT,
   CLOUD_AGENT_MAX_MESSAGE_LIMIT,
   CLOUD_AGENT_PLUGIN,
@@ -45,7 +47,7 @@ import { type Handler, type ReqCtx, ROOM, type Route, route } from "../core";
 import { ApiFail, clampInt, fail, json, pathParam, readJson } from "../http";
 import { personOf } from "../plugins/who";
 import type { PluginContext } from "../plugins/sdk/types";
-import { accountProxy, accountQuota, createProject, deleteProject, listAccounts, patchAccount, rotateProxy, watchAccount } from "./account-ops";
+import { accountProxy, accountQuota, createProject, deleteProject, listAccounts, patchAccount, rotateProxy, stopProject, watchAccount } from "./account-ops";
 import type { CloudAgentService, MessageScope } from "./service";
 
 /** 请求方账号自己的接入 (#200 起按账号独享); 启用门控由宿主统一做 (看调用者账号的启用)。 */
@@ -142,6 +144,10 @@ export const cloudAgentRoutes = (_ctx: PluginContext): Route[] => [
     const title = typeof raw.title === "string" ? raw.title.trim().slice(0, TITLE_MAX) : "";
     return json(await createProject(svcOf(c), id, accountId, title || undefined));
   }),
+  r(POST, PATH_CLOUD_AGENT_STOP, async (c) => {
+    const id = gw(c);
+    return json(await stopProject(svcOf(c), id, ref(c, 1, "accountId"), ref(c, 2, "projectId")));
+  }),
   r(DELETE, PATH_CLOUD_AGENT_ACCOUNT_PROJECT, async (c) => {
     const id = gw(c);
     return json(await deleteProject(svcOf(c), id, ref(c, 1, "accountId"), ref(c, 2, "projectId")));
@@ -202,12 +208,17 @@ export const cloudAgentRoutes = (_ctx: PluginContext): Route[] => [
   r(GET, PATH_CLOUD_AGENT_GROUPS, async (c) => json({ groups: (await svcOf(c).workspace(gw(c))).groups })),
   r(POST, PATH_CLOUD_AGENT_GROUPS, async (c) => {
     const id = gw(c);
-    return json(await svcOf(c).addGroup(id, (await body(c, parseCloudAgentGroup)).name));
+    const { name } = await body(c, parseCloudAgentGroup);
+    if (!name) throw bad("新建分组要给 name");
+    return json(await svcOf(c).addGroup(id, name));
   }),
   r(PATCH, PATH_CLOUD_AGENT_GROUP, async (c) => {
     const id = gw(c);
     const groupId = ref(c, 1, "groupId");
-    await svcOf(c).renameGroup(id, groupId, (await body(c, parseCloudAgentGroup)).name);
+    const change = await body(c, parseCloudAgentGroup);
+    // "未分组" 是这边合成的, 折叠只存客户端本地, 不写回云端
+    if (groupId === CLOUD_AGENT_UNGROUPED && change.name === undefined) return json(OK);
+    await svcOf(c).renameGroup(id, groupId, change);
     return json(OK);
   }),
   r(DELETE, PATH_CLOUD_AGENT_GROUP, async (c) => {

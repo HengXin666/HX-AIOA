@@ -74,6 +74,8 @@ data class Envelope(
     // @ 提醒 (#131): uid, agent:<keyId>, all
     val mentions: List<String> = emptyList(),
     val bundle: Bundle? = null,
+    // 跳转目标 data.open (link/NavTarget 的 JSON 原文), 旧服务端只给 url
+    val open: String? = null,
 )
 
 /** 消息附件: 字节在服务端 R2, 消息里只有引用。 */

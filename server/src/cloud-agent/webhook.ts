@@ -69,18 +69,22 @@ async function replyText(svc: CloudAgentService, gateway: string, sent: SentInpu
   }
 }
 
+/** 回复落定后往通知群推一条完成提醒 (只推对得上发送记录的), 带跳转目标直达那个会话。 */
 async function pushResult(svc: CloudAgentService, core: Core, gateway: string, body: HookBody, sent: SentInput): Promise<void> {
   const status = str(body.status) || "done";
   const who = sent.agentName || sent.agentId || "云端";
   const quote = sent.text.slice(0, TEXT_MAX);
-  const detail = await replyText(svc, gateway, sent, body);
+  const accountId = sent.accountId || str(body.accountId);
+  const projectId = sent.projectId || str(body.projectId);
+  const link = { gateway, accountId: accountId || undefined, projectId: projectId || undefined };
   if (status === "error" || status === "interrupted") {
     const reason = str(body.error) || (status === "interrupted" ? "回复被中断" : "未知错误");
     const head = status === "interrupted" ? "回复被中断" : "回复出错";
-    await notifyPluginGroup(core, svc.uid, `云 Agent 「${who}」${head} "${quote}":\n${reason}`, CLOUD_AGENT_ROUTE);
+    await notifyPluginGroup(core, svc.uid, `云 Agent 「${who}」${head} "${quote}":\n${reason}`, CLOUD_AGENT_ROUTE, link);
     return;
   }
-  await notifyPluginGroup(core, svc.uid, `云 Agent 「${who}」回复了 "${quote}":\n${detail}`, CLOUD_AGENT_ROUTE);
+  const detail = await replyText(svc, gateway, sent, body);
+  await notifyPluginGroup(core, svc.uid, `云 Agent 「${who}」回复了 "${quote}":\n${detail}`, CLOUD_AGENT_ROUTE, link);
 }
 
 async function deliver(svc: CloudAgentService, core: Core, gateway: string, body: HookBody, now: number): Promise<void> {
@@ -90,6 +94,10 @@ async function deliver(svc: CloudAgentService, core: Core, gateway: string, body
   if (sent) {
     const runStatus = status === "error" || status === "interrupted" ? status : "done";
     svc.finishRun(gateway, sent.message_id, runStatus, str(body.error) || undefined, str(body.messageId) || undefined, now);
+    // 运行中插话: 同一会话更早还在跑的发送被这条取代 (Hark 可能把它们并进同一条回复), 一起落定, 不挂到超时
+    if (sent.account_id && sent.project_id)
+      for (const r of svc.runs(gateway, now))
+        if (r.status === "running" && r.at <= sent.at && r.accountId === sent.account_id && r.projectId === sent.project_id) svc.finishRun(gateway, r.messageId, runStatus, str(body.error) || undefined, undefined, now);
     await pushResult(svc, core, gateway, body, {
       messageId: sent.message_id,
       agentId: sent.agent_id,

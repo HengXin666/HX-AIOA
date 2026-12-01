@@ -61,6 +61,8 @@ fun Shell(chat: ChatModel, settings: () -> SettingsModel, actions: SystemActions
     // 工作台里点待办: 跳到消息栏的原消息
     androidx.compose.runtime.LaunchedEffect(chat.groups.focusTick) { if (chat.groups.focusTick > 0) { github = null; nav = nav.go(Tab.CHAT) } }
     BackHandler(enabled = nav.canBack) { nav = nav.back() }
+    // 提醒直达 (通知, 气泡 "打开", 深链) 的跳转目标
+    NavDispatch(chat, { t -> github = null; nav = nav.go(t) }) { p -> github = null; meFromGithub = false; meStart = p; nav = nav.go(Tab.ME) }
     // 当前看板进程重建后还在 (#139): 看板状态在 ViewModel 里, 进程被回收会丢, 这里存一份
     var savedBoard by rememberSaveable { mutableStateOf(chat.spaces.board) }
     androidx.compose.runtime.LaunchedEffect(Unit) {

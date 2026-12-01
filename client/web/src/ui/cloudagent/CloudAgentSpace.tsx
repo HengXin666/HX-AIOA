@@ -1,4 +1,4 @@
-import type { CloudAccount, CloudAccountList, CloudAgentGateway, CloudAgentGroup, CloudAgentStreamEvent, CloudRun, SpaceWithState } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_PLUGIN, type CloudAccount, type CloudAccountList, type CloudAgentGateway, type CloudAgentGroup, type CloudAgentStreamEvent, type CloudRun, type SpaceWithState } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLayout, useVisible } from "../../app/hooks";
 import { ApiError } from "../../core/auth";
 import * as ca from "../../core/cloud-agent";
+import { onNavPath } from "../../core/nav";
 import { spaceIcon } from "../../core/spaces";
 import { EmptyState, PageHeader, TwoPane } from "../kit/Panes";
 import { NavIcon } from "../shell/NavIcon";
@@ -75,6 +76,16 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
 
   // 直连事件流: 快照里每个账号的 "正在工作中" 与当前会话实时更新侧栏; 一条消息落定就重取进行中
   const stream = useCloudStream(gw, (e) => {
+    // 单个账号的忙闲 (上游 activity / status): 侧栏与对话都跟着变
+    if (e.type === "busy") {
+      setLive((m) => {
+        const was = m[e.accountId];
+        if (was && was.busy === e.busy && was.text === e.text) return m;
+        return { ...m, [e.accountId]: { ...was, busy: e.busy, text: e.text, ...(e.projectId ? { sessionId: e.projectId } : {}) } };
+      });
+      setEvt(e);
+      return;
+    }
     if (e.type === "activity") {
       const byBot = new Map((list?.accounts ?? []).filter((a) => a.botId).map((a) => [a.botId!, a.id]));
       const next = Object.fromEntries(
@@ -121,6 +132,15 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
   }, [runs]);
 
   useEffect(loadGws, []);
+  // 跳转目标 (core/nav.ts): 提醒点开 #/plugins/hengxin666.cloud-agent/<接入>/<账号>/<会话>, 直达那个会话
+  useEffect(
+    () =>
+      onNavPath(CLOUD_AGENT_PLUGIN, ([g, acc, proj]) => {
+        if (g) pickGw(g);
+        if (acc) pick(acc, proj ?? "");
+      }),
+    [],
+  );
   useEffect(() => {
     setList(null);
     setRuns([]);
@@ -145,8 +165,20 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
       throw e;
     }
   };
+  // 改名先在列表里生效 (云端读回可能慢一拍), 失败再按云端重取
+  const rename = async (a: CloudAccount, name: string) => {
+    const set = (n: string) => setList((l) => l && { ...l, accounts: l.accounts.map((x) => (x.id === a.id ? { ...x, name: n } : x)) });
+    set(name);
+    try {
+      await ca.caPatchAccount(gw, a.id, { name });
+    } catch (e) {
+      set(a.name);
+      err(e);
+      throw e;
+    }
+  };
   const rotateIp = async (a: CloudAccount) => {
-    const t = toast.loading(`${a.email || a.name}: 探测可用节点中`);
+    const t = toast.loading(`${a.name || a.email}: 探测可用节点中`);
     try {
       const r = await ca.caRotateProxy(gw, a.id);
       toast.success(`已换到 ${r.proxy.mode === "direct" ? "直连" : `${r.proxy.host ?? ""}${r.proxy.port ? `:${r.proxy.port}` : ""}`}${r.removed ? `, 清掉 ${r.removed} 个失效节点` : ""}`, { id: t });
@@ -157,8 +189,9 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
   };
   const act: AccountActions = {
     open: (a) => pick(a.id),
-    refreshQuota: (a) => (loadQuota(a.id), toast.success(`正在刷新 ${a.email || a.name} 的额度`)),
+    refreshQuota: (a) => (loadQuota(a.id), toast.success(`正在刷新 ${a.name || a.email} 的额度`)),
     rotateIp: (a) => void rotateIp(a),
+    collapse: (g, collapsed) => void ca.caCollapseGroup(gw, g.id, collapsed).catch(() => undefined),
     rename: (a) => setAsk({ kind: "rename", account: a }),
     move: (a, groupId) => void write(ca.caPatchAccount(gw, a.id, { groupId })).catch(() => undefined),
     pin: (a, pinned) => void write(ca.caPatchAccount(gw, a.id, { pinned })).catch(() => undefined),
@@ -204,7 +237,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
         </Select>
       )}
       {list && <RunList runs={runs} list={list} onOpen={openRun} />}
-      {list ? <AccountList list={list} quotas={quotas} runs={runs} live={live} picked={picked} act={act} /> : <p className="text-xs text-muted-foreground">加载中</p>}
+      {list ? <AccountList gateway={gw} list={list} quotas={quotas} runs={runs} live={live} picked={picked} act={act} /> : <p className="text-xs text-muted-foreground">加载中</p>}
     </div>
   );
   const infoPane = account && (
@@ -284,7 +317,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
           </SheetContent>
         </Sheet>
       )}
-      {ask?.kind === "rename" && <TextDialog title="账号改名" initial={ask.account.name} onSubmit={(v) => write(ca.caPatchAccount(gw, ask.account.id, { name: v }))} onClose={() => setAsk(null)} />}
+      {ask?.kind === "rename" && <TextDialog title="账号改名" initial={ask.account.name} onSubmit={(v) => rename(ask.account, v)} onClose={() => setAsk(null)} />}
       {ask?.kind === "group" && (
         <TextDialog
           title={ask.group ? "分组改名" : "新建分组"}

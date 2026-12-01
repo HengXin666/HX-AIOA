@@ -1,4 +1,4 @@
-import type { CloudMessage, CloudMessageBlock } from "@hx-aioa/protocol";
+import { parseCloudMedia, type CloudMedia, type CloudMessage, type CloudMessageBlock } from "@hx-aioa/protocol";
 
 type Obj = Record<string, unknown>;
 
@@ -43,16 +43,23 @@ export function normalizeMessage(raw: unknown): CloudMessage {
   if (jobStatus) blocks.push({ type: "status", state: jobStatus });
   const error = str(m.error);
   if (error) blocks.push({ type: "error", text: error });
-  if (!blocks.length) blocks.push({ type: "markdown", text: "" });
+  // 只有附件的消息不塞空文本块; 上游给了 media / artifacts 就带上 (取不到就没有)
+  const media = parseCloudMedia(m.media) ?? parseCloudMedia(m.artifacts);
   const html = renderHtml(blocks);
   return {
     id: str(m.id),
     role: str(m.role).toLowerCase() === "user" ? "user" : "assistant",
-    text: text || blocks.filter((b) => b.type === "error").map((b) => (b as { text: string }).text).join("\n"),
+    text: text || blocks.filter((b) => b.type === "error").map((b) => (b as { text: string }).text).join("\n") || mediaText(media),
     blocks,
     createdAt: num(m.createdAt),
     ...(html ? { html } : {}),
+    ...(media ? { media } : {}),
   };
+}
+
+/** 只有附件时的摘要 (通知与群里用): "[图片] a.png [文件] b.pdf"。 */
+function mediaText(media?: CloudMedia[]): string {
+  return (media ?? []).map((x) => `[${x.kind === "image" ? "图片" : "文件"}] ${x.name ?? ""}`.trim()).join(" ");
 }
 
 /** 把非文本块拼成一张沙箱可渲染的卡片; 只有文本时返回空, 由客户端按 markdown 渲染。 */

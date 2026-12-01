@@ -61,6 +61,7 @@ export * from "./v1/trigger";
 export * from "./v1/agent-plan";
 export * from "./v1/compat";
 export * from "./v1/webpush";
+export * from "./v1/nav";
 export * from "./v1/agent-gui";
 import { parseTermFrame, type TermFrame } from "./v1/term";
 import { FS_FRAME_PREFIX, parseFsFrame, type FsFrame } from "./v1/term-fs";

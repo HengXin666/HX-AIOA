@@ -430,8 +430,8 @@ export class CloudAgentService {
     return { id: groupId, name };
   }
 
-  async renameGroup(id: string, groupId: string, name: string): Promise<void> {
-    await this.mutate(id, (c) => renameGroupPatch(c, groupId, name));
+  async renameGroup(id: string, groupId: string, change: string | { name?: string; collapsed?: boolean }): Promise<void> {
+    await this.mutate(id, (c) => renameGroupPatch(c, groupId, typeof change === "string" ? { name: change } : change));
   }
 
   async removeGroup(id: string, groupId: string): Promise<void> {

@@ -1,9 +1,18 @@
-import type { CloudMessage, CloudMessageBlock } from "@hx-aioa/protocol";
+import type { CloudMedia, CloudMessageBlock } from "@hx-aioa/protocol";
 import { Markdown, StatusPill, ToolCall, WorkingIndicator } from "@hx/ui/agent";
 import type { ToolStatus } from "@hx/ui/agent";
 import { Alert, AlertDescription } from "@hx/ui/ui/alert";
-import { useEffect, useRef } from "react";
-import { when } from "./util";
+import { Badge } from "@hx/ui/ui/badge";
+import { CheckSquare, Copy, CornerUpLeft, Forward } from "lucide-react";
+import { memo } from "react";
+import { toast } from "sonner";
+import { fullTime, useChatTimeAbsolute } from "../../core/plugin-ext";
+import { shortTime } from "../ChatList";
+import { ChatRow, type RowAction } from "../chat-view";
+import { MediaLink, richText, sizeText } from "../MessageParts";
+import { UserAvatar } from "../UserAvatar";
+import { AccountAvatar } from "./Avatar";
+import type { CaRow } from "./chatRows";
 
 const TOOL_STATUS: Record<"running" | "done" | "error", ToolStatus> = { running: "running", done: "success", error: "error" };
 
@@ -26,41 +35,90 @@ function Block({ b, id, streaming }: { b: CloudMessageBlock; id: string; streami
   }
 }
 
-function Bubble({ m, streaming }: { m: CloudMessage; streaming?: boolean }) {
-  const mine = m.role === "user";
-  const blocks: CloudMessageBlock[] = m.blocks.length ? m.blocks : [{ type: "markdown", text: m.text }];
-  return (
-    <div className={`flex flex-col gap-1 ${mine ? "items-end" : "items-start"}`}>
-      <div
-        className={`flex max-w-[min(48rem,92%)] min-w-0 flex-col gap-2 rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${
-          mine
-            ? "rounded-br-md bg-sky-500/15 text-foreground ring-1 ring-sky-500/25 dark:bg-sky-400/[0.14] dark:ring-sky-400/20"
-            : "rounded-bl-md bg-muted/70 text-foreground ring-1 ring-border dark:bg-white/[0.06] dark:ring-white/10"
-        }`}
-      >
-        {mine ? <span className="whitespace-pre-wrap break-words">{m.text}</span> : blocks.map((b, i) => <Block key={i} b={b} id={`${m.id}.${i}`} streaming={streaming} />)}
-      </div>
-      <span className="px-1 text-[11px] text-muted-foreground">{when(m.createdAt)}</span>
-    </div>
-  );
+// 云端附件: 群聊同款缩略图 / 文件卡 (点开新标签页); 云端没给地址 (内部引用) 时如实说
+function Media({ x }: { x: CloudMedia }) {
+  const sub = [x.mime, x.size === undefined ? "" : sizeText(x.size), x.url ? "" : "云端暂未提供下载"].filter(Boolean).join(" · ");
+  return <MediaLink image={x.kind === "image"} name={x.name || (x.kind === "image" ? "图片" : "文件")} url={x.url} sub={sub} />;
 }
 
-// 气泡配色 (#187): 深色下 Agent 用浅一档的半透明底 + 细描边, 自己的用淡蓝, 都不刺眼也不和背景糊在一起
-// 消息列表: 用户气泡只显示原文, Agent 按块渲染 (markdown, 工具卡, 状态, 错误); streaming 是直连事件流正在逐字的那条; 新消息到了滚到底
-export function Messages({ list, waiting, streaming }: { list: CloudMessage[]; waiting: boolean; streaming?: string }) {
-  const end = useRef<HTMLDivElement>(null);
-  const tail = list[list.length - 1]?.text.length ?? 0;
-  // 新版 Chromium 的 scrollIntoView 会返回 Promise, 不能当 effect 的返回值 (React 会把它当清理函数调用)
-  useEffect(() => {
-    end.current?.scrollIntoView({ block: "end" });
-  }, [list.length, waiting, tail]);
-  return (
-    <div className="flex flex-col gap-3 p-4">
-      {list.map((m) => (
-        <Bubble key={m.id} m={m} streaming={m.id === streaming} />
+export type CaRowActions = {
+  onReply: (r: CaRow) => void;
+  onForward: (r: CaRow) => void;
+  onSelect: (r: CaRow) => void;
+};
+
+type Props = {
+  r: CaRow;
+  agent: string;
+  accountId: string;
+  myFace?: string;
+  myName: string;
+  act: CaRowActions;
+  selecting: boolean;
+  selected: boolean;
+};
+
+/**
+ * 云 Agent 对话的一行: 群聊同款消息行 (chat-view/ChatRow), 操作是群聊的子集 (回复, 复制, 转发, 多选; 上游没有撤回 / 删除 / 收藏)。
+ * 用户的按纯文本画 (链接可点, 同群聊); Agent 的按块画 (markdown, 工具卡, 状态, 错误); 临时气泡只给复制, 带 "生成中"。
+ */
+export const CaMessageRow = memo(function CaMessageRow({ r, agent, accountId, myFace, myName, act, selecting, selected }: Props) {
+  const absolute = useChatTimeAbsolute();
+  const copy = () => void navigator.clipboard.writeText(r.text).then(() => toast.success("已复制"));
+  const copyA: RowAction = { id: "copy", label: "复制", icon: <Copy />, run: copy };
+  const reply: RowAction = { id: "reply", label: "回复", icon: <CornerUpLeft />, run: () => act.onReply(r) };
+  const fwd: RowAction = { id: "fwd", label: "转发", icon: <Forward />, run: () => act.onForward(r) };
+  const menu: RowAction[] = r.temp ? [copyA] : [copyA, fwd, reply, { id: "select", label: "多选", icon: <CheckSquare />, run: () => act.onSelect(r) }];
+  const quick: RowAction[] = r.temp ? [copyA] : [reply, copyA, fwd];
+  // 只有附件 (没有正文与块) 时附件直接放, 不套空气泡; 否则附件在气泡下方, 同群聊
+  const bare = !(r.mine ? r.text : r.blocks.length) && r.media.length > 0;
+  const media = r.media.length > 0 && (
+    <div className={`flex flex-col gap-1 ${r.mine ? "items-end" : "items-start"}`}>
+      {r.media.map((x, i) => (
+        <Media key={i} x={x} />
       ))}
-      {waiting && <WorkingIndicator />}
-      <div ref={end} />
     </div>
   );
-}
+  return (
+    <ChatRow
+      id={`ca-${r.id}`}
+      mine={r.mine}
+      head={r.head}
+      avatar={r.mine ? <UserAvatar id={myFace} name={myName} size="sm" /> : <AccountAvatar accountId={accountId} mood={r.temp ? "working" : "idle"} size={32} />}
+      meta={
+        <>
+          {r.mine ? "" : `${agent} · `}
+          {absolute ? fullTime(r.ts) : shortTime(r.ts)}
+        </>
+      }
+      quote={r.quote && <span className="max-w-[85%] truncate border-l-2 border-border pl-2 text-left text-xs text-muted-foreground">{r.quote}</span>}
+      plain={r.mine}
+      badge={
+        r.temp && (
+          <Badge variant="outline" dot="info" live>
+            生成中
+          </Badge>
+        )
+      }
+      bare={bare}
+      after={!bare && media}
+      quick={quick}
+      menu={menu}
+      selecting={selecting && !r.temp}
+      selected={selected}
+      onToggle={() => !r.temp && act.onSelect(r)}
+    >
+      {bare ? (
+        media
+      ) : r.mine ? (
+        richText(r.text)
+      ) : (
+        <div className="flex min-w-0 flex-col gap-2">
+          {r.blocks.map((b, i) => (
+            <Block key={i} b={b} id={`${r.id}.${i}`} streaming={r.temp} />
+          ))}
+        </div>
+      )}
+    </ChatRow>
+  );
+});

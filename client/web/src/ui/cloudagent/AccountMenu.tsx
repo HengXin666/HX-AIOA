@@ -18,6 +18,8 @@ export type AccountActions = {
   addGroup: () => void;
   renameGroup: (g: CloudAgentGroup) => void;
   dropGroup: (g: CloudAgentGroup) => void;
+  // 分组折叠写回云端 (跨设备), 侧栏已防抖
+  collapse: (g: CloudAgentGroup, collapsed: boolean) => void;
 };
 
 type Item =
@@ -107,7 +109,7 @@ function itemsOf(a: CloudAccount, groups: CloudAgentGroup[], act: AccountActions
 export function AccountDropdownItems({ a, groups, act }: { a: CloudAccount; groups: CloudAgentGroup[]; act: AccountActions }) {
   return (
     <>
-      <DropdownMenuLabel className="max-w-56 truncate text-xs text-muted-foreground">{a.email || a.name}</DropdownMenuLabel>
+      <DropdownMenuLabel className="max-w-56 truncate text-xs text-muted-foreground">{a.name || a.email}</DropdownMenuLabel>
       {itemsOf(a, groups, act).map((it, i) =>
         it.kind === "sep" ? (
           <DropdownMenuSeparator key={i} />
@@ -140,7 +142,7 @@ export function AccountDropdownItems({ a, groups, act }: { a: CloudAccount; grou
 export function AccountContextItems({ a, groups, act }: { a: CloudAccount; groups: CloudAgentGroup[]; act: AccountActions }) {
   return (
     <>
-      <ContextMenuLabel className="max-w-56 truncate text-xs text-muted-foreground">{a.email || a.name}</ContextMenuLabel>
+      <ContextMenuLabel className="max-w-56 truncate text-xs text-muted-foreground">{a.name || a.email}</ContextMenuLabel>
       {itemsOf(a, groups, act).map((it, i) =>
         it.kind === "sep" ? (
           <ContextMenuSeparator key={i} />
@@ -201,9 +203,9 @@ export function AccountPeek({
       <div className="flex items-center gap-3">
         <AccountAvatar accountId={a.id} mood={mood} size={44} />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate text-sm font-semibold text-foreground">{a.email || a.name}</span>
+          <span className="truncate text-sm font-semibold text-foreground">{a.name || a.email}</span>
           <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <span className="truncate">{a.name !== a.email ? a.name : groupName}</span>
+            <span className="truncate">{a.email && a.name !== a.email ? a.email : groupName}</span>
             <StatusPill tone={statusTone(a.status)}>{a.status}</StatusPill>
           </span>
         </div>

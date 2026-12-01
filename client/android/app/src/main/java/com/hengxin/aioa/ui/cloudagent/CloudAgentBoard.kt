@@ -43,17 +43,21 @@ import com.hengxin.aioa.kit.ItemType
 import com.hengxin.aioa.kit.Space
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.pressable
+import com.hengxin.aioa.link.registerNavHandler
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 // 云 Agent 插件空间整页 (#187, 组件类型 cloud_agent, 对照 Web CloudAgentSpace.tsx), 按账号组织:
 // 列表页是账号列表 (分组, 邮箱, 剩余额度, 进行中); 点账号用状态切到整页对话 (返回键退回列表), 账号信息是底部抽屉;
-// 长按账号出菜单 (改名, 移分组, 置顶, 复制邮箱, 刷新额度, 换 IP)。名称与分组写回云端, 本地不存
-private const val PREFS = "cloud-agent"
+// 长按账号出菜单 (改名, 移分组, 置顶, 复制邮箱, 刷新额度, 换 IP)。名称与分组写回云端, 折叠本机也记一份。
+// 跳转目标 {"to":"plugin","plugin":CA_PLUGIN,"path":[接入, 账号, 会话]} 经 registerNavHandler 打开对应对话
 private const val KEY_GATEWAY = "gateway"
 // 进行中列表只读 AIOA 本地, 可以勤一点
 private const val RUNS_POLL_MS = 10_000L
 private val HIDDEN = setOf(403, 404)
+// 分组折叠写回云端的防抖 (每次写回要取一次工作区再整份提交)
+private const val COLLAPSE_DEBOUNCE_MS = 1_500L
 
 /** 整个空间里有 cloud_agent 组件就整页显示, 按组件类型认, 不认插件 id。 */
 // 同一账号多久最多请云端盯一次, 一次最多几个 (与 Web 一致)
@@ -62,7 +66,7 @@ private const val WATCH_BATCH = 6
 
 fun isCloudAgentSpace(s: Space): Boolean = s.panels.any { p -> p.items.any { it.type == ItemType.CLOUD_AGENT } }
 
-private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+private fun prefs(context: Context) = context.getSharedPreferences(CA_PREFS, Context.MODE_PRIVATE)
 
 /** 页面在前台 (至少 STARTED) 才轮询, 退到后台就停, 不在后台耗电。 */
 @Composable
@@ -90,6 +94,9 @@ fun CloudAgentBoard(modifier: Modifier = Modifier) {
     var runs by remember { mutableStateOf<List<CaRun>>(emptyList()) }
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
     var session by rememberSaveable { mutableStateOf<String?>(null) }
+    var keep by rememberSaveable { mutableStateOf(false) }
+    // 跳转目标的 path, 等接入列表到了再消费
+    var navPath by remember { mutableStateOf<List<String>?>(null) }
     var evt by remember { mutableStateOf<CaEvent?>(null) }
     var live by remember { mutableStateOf<Map<String, CaLive>>(emptyMap()) }
     var manage by remember { mutableStateOf(false) }
@@ -106,6 +113,7 @@ fun CloudAgentBoard(modifier: Modifier = Modifier) {
     fun pick(id: String?, projectId: String? = null) {
         picked = id
         session = projectId
+        keep = projectId != null
     }
     suspend fun loadGws() {
         runCatching { api.gateways() }.onSuccess { l ->
@@ -128,11 +136,16 @@ fun CloudAgentBoard(modifier: Modifier = Modifier) {
     }
 
     // 直连事件流: 快照里每个账号的 "正在工作中" 与当前会话实时更新列表; 一条消息落定就重取进行中
-    val stream = rememberCloudStream(api, gw) { e ->
+    val stream = rememberCloudStream(api, gw, visible) { e ->
         if (e is CaEvent.Activity) {
             val next = liveMap(e.items, list?.accounts.orEmpty())
             if (next != live) live = next
             return@rememberCloudStream
+        }
+        // 单个账号的忙闲 (activity / typing / status): 直接改列表与对话里的 "正在…", 不等快照与 20 秒的会话列表
+        if (e is CaEvent.Busy) {
+            val id = e.accountId ?: list?.accounts?.firstOrNull { it.botId != null && it.botId == e.agentId }?.id ?: return@rememberCloudStream
+            live = live + (id to busyLive(live[id], e))
         }
         evt = e
         if (e is CaEvent.Done) scope.launch { loadRuns() }
@@ -150,6 +163,32 @@ fun CloudAgentBoard(modifier: Modifier = Modifier) {
     }
 
     LaunchedEffect(Unit) { loadGws() }
+    // 提醒直达: 处理器在页面组合时注册, 离开时注销; 没就绪时 NavRouter 先挂着
+    DisposableEffect(Unit) {
+        val off = registerNavHandler(CA_PLUGIN) { p -> navPath = p }
+        onDispose { off() }
+    }
+    LaunchedEffect(navPath, gws) {
+        val p = navPath ?: return@LaunchedEffect
+        val l = gws ?: return@LaunchedEffect
+        navPath = null
+        val target = caNavOf(p) ?: return@LaunchedEffect
+        if (l.none { it.id == target.gateway }) return@LaunchedEffect toastOf(context, "找不到这条接入, 可能已经删了")
+        if (target.gateway != gw) pickGw(target.gateway)
+        info = false
+        pick(target.accountId, target.projectId)
+    }
+    // 分组折叠写回云端: 每组防抖, 合成的 "未分组" 只存本机
+    val collapsing = remember { mutableMapOf<String, Job>() }
+    fun collapse(g: CaGroup, v: Boolean) {
+        if (g.id == UNGROUPED || gw.isEmpty()) return
+        val at = gw
+        collapsing[g.id]?.cancel()
+        collapsing[g.id] = scope.launch {
+            delay(COLLAPSE_DEBOUNCE_MS)
+            runCatching { api.collapseGroup(at, g.id, v) }
+        }
+    }
     LaunchedEffect(gw) {
         list = null
         runs = emptyList()
@@ -185,20 +224,22 @@ fun CloudAgentBoard(modifier: Modifier = Modifier) {
     val c = Aioa.colors
     val current = gws?.firstOrNull { it.id == gw }
     val account = list?.accounts?.firstOrNull { it.id == picked }
-    val acts = BoardActions(api, gw, scope, context, queue, reload = { scope.launch { loadList() } }) { sheet = it }
+    val acts = BoardActions(api, gw, scope, context, queue, reload = { scope.launch { loadList() } }, open = { sheet = it }) { id, f ->
+        list = list?.let { l -> l.copy(accounts = l.accounts.map { if (it.id == id) f(it) else it }) }
+    }
     val openRun = { r: CaRun -> r.accountId?.let { pick(it, r.projectId) }; info = false }
 
     BackHandler(enabled = account != null) { pick(null) }
     if (account != null) {
         key(gw, account.id) {
             val host = ChatHost(
-                api, gw, queue.entries[account.id], runs, live[account.id], evt, stream, current?.notify,
+                api, gw, queue.entries[account.id], runs, live[account.id], evt, stream, current?.notify, keep,
                 onNotify = { v -> gws = gws?.map { if (it.id == gw) it.copy(notify = v) else it } },
                 onBack = { pick(null) }, onInfo = { info = true },
                 onSent = { scope.launch { loadRuns() } },
                 onSettled = { scope.launch { loadRuns(); queue.fetchOne(account.id) } },
             )
-            CloudAgentChat(host, account, session, { session = it }, modifier)
+            CloudAgentChat(host, account, session, { session = it; keep = false }, modifier)
         }
         if (info) AccountInfoSheet(api, gw, account, queue.entries[account.id], runs, { scope.launch { queue.fetchOne(account.id) } }, openRun) { info = false }
     } else {
@@ -227,7 +268,10 @@ fun CloudAgentBoard(modifier: Modifier = Modifier) {
                             Box(Modifier.size(38.dp).clip(CircleShape).pressable { sheet = BoardSheet.AddGroup }, contentAlignment = Alignment.Center) { Icon("folder", c.textSecondary, 18.dp) }
                         }
                         if (query.isEmpty()) RecentRuns(runs, l, openRun)
-                        AccountGroups(CaListState(l, queue.entries, runs, live), query, onPick = { pick(it.id) }, onMenu = { sheet = BoardSheet.Account(it) }, onGroupMenu = { sheet = BoardSheet.Group(it) })
+                        AccountGroups(
+                            CaListState(l, queue.entries, runs, live), gw, query, onPick = { pick(it.id) }, onMenu = { sheet = BoardSheet.Account(it) },
+                            onGroupMenu = { sheet = BoardSheet.Group(it) }, onCollapse = ::collapse,
+                        )
                     }
                 }
             }

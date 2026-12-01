@@ -1,0 +1,41 @@
+import type { CloudAgentStreamEvent, CloudLiveTool, CloudMedia, CloudMessage, CloudMessageBlock } from "@hx-aioa/protocol";
+
+// 对话页的纯逻辑: 本地消息合并, 回复是否落定, 事件流的 message 先并进列表, 正在工作的临时气泡
+export type Streaming = { messageId: string; text: string; tools?: CloudLiveTool[]; media?: CloudMedia[] };
+// 等的是最新发出的那条; 运行中又发了 (插话), 旧的记进 replaced 不再单独等, 免得 Hark 把插话并进同一条回复时旧的挂到超时
+export type Waiting = { messageId: string; since: number; replaced: string[] };
+export const WORKING_ID = "working";
+const RUNNING = /^(running|pending|active|started|working|queued)$/i;
+
+/** 服务端列表 + 还没被服务端确认的本地消息 (自己刚发的), 按时间排。 */
+export function mergeLocal(server: CloudMessage[], local: CloudMessage[]): CloudMessage[] {
+  const texts = new Set(server.filter((m) => m.role === "user").map((m) => m.text.trim()));
+  const keep = local.filter((m) => !texts.has(m.text.trim()));
+  return [...server, ...keep].sort((a, b) => a.createdAt - b.createdAt);
+}
+
+/** 发出的那条之后有没有已经落定的回复 */
+export function settled(list: CloudMessage[], messageId: string): boolean {
+  const at = list.findIndex((m) => m.id === messageId);
+  const next = at >= 0 ? list[at + 1] : undefined;
+  return Boolean(next && next.role === "assistant" && !next.blocks.some((b) => (b.type === "tool" && b.status === "running") || (b.type === "status" && RUNNING.test(b.state))));
+}
+
+const toolBlocks = (tools?: CloudLiveTool[]): CloudMessageBlock[] =>
+  (tools ?? []).map((t) => ({ type: "tool", name: t.name, status: t.status, ...(t.summary ? { summary: t.summary } : {}) }));
+
+/** 事件流里落定的一条消息 (带正文时) 先并进列表, 随后再节流重取以服务端为准。 */
+export function upsertEvent(list: CloudMessage[], e: Extract<CloudAgentStreamEvent, { type: "message" }>): CloudMessage[] {
+  if (!e.messageId || e.text === undefined) return list;
+  const blocks: CloudMessageBlock[] = [...(e.text ? [{ type: "markdown" as const, text: e.text }] : []), ...toolBlocks(e.tools)];
+  const m: CloudMessage = { id: e.messageId, role: e.role ?? "assistant", text: e.text, blocks, createdAt: e.createdAt ?? Date.now(), ...(e.media ? { media: e.media } : {}) };
+  const at = list.findIndex((x) => x.id === m.id);
+  return at >= 0 ? list.map((x, i) => (i === at ? { ...x, ...m } : x)) : [...list, m];
+}
+
+/** 正在工作中: 把实时动态 (思考 / 搜索等), 逐字的正文, 工具过程与附件拼成一个临时气泡 */
+export function workingBubble(liveText: string | undefined, live: Streaming | null): CloudMessage {
+  const blocks: CloudMessageBlock[] = [{ type: "status", state: "working", text: liveText || "正在工作中…" }, ...toolBlocks(live?.tools)];
+  if (live?.text) blocks.push({ type: "markdown", text: live.text });
+  return { id: live?.messageId ?? WORKING_ID, role: "assistant", text: live?.text ?? "", blocks, createdAt: Date.now(), ...(live?.media ? { media: live.media } : {}) };
+}

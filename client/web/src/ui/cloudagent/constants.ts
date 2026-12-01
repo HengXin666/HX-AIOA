@@ -14,7 +14,11 @@ export const CA_NO_AGENT = "_";
 export const TXT_CA_TITLE = "云 Agent";
 export const TXT_CA_EMPTY = "还没有接入, 填服务地址与访问令牌新增一条。";
 export const TXT_CA_PICK = "选一个账号开始";
-export const TXT_CA_WAITING = "等回复中";
+// 运行中输入框为空时的占位: 停止键在右侧, 打字后变回发送键 (插话)
+export const TXT_CA_WAITING = "运行中, 回车会插话给 Agent";
+export const TXT_CA_STOPPING = "正在停止…";
+// 上游 REST 不收附件: 上传键置灰, 点了这样提示 (与安卓同文案)
+export const TXT_CA_NO_UPLOAD = "云端暂不支持上传";
 export const TXT_CA_ADD = "新增接入";
 export const TXT_CA_MANAGE = "管理接入";
 export const TXT_CA_MAIN = "聊天对话";

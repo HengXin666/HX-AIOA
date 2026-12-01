@@ -1,13 +1,11 @@
 package com.hengxin.aioa.ui.cloudagent
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -23,44 +21,38 @@ import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.ui.chat.MarkdownText
 import com.hengxin.aioa.ui.chat.MdColors
 
-// 对话气泡与消息块 (对照 Web Messages.tsx): 自己的是淡蓝底 + 细描边 (深色下不刺眼), 对方的是浅一档的底 + 描边 (不和背景糊在一起), 回复按块渲染 (正文, 工具过程, 状态, 错误)
-private const val BUBBLE_MAX = 560
-private val MINE_BG = Color(0xFF38BDF8).copy(alpha = 0.15f)
-private val MINE_LINE = Color(0xFF38BDF8).copy(alpha = 0.28f)
+// 云 Agent 消息的正文 (对照 Web Messages.tsx): 画在群聊气泡 (MessageBubble 的 body) 里, 颜色跟气泡前景走。
+// 自己的按 Markdown 显示 (和群聊一样, 引文前缀显示成引用块); 回复按块渲染 (正文, 工具过程, 状态, 错误); 附件在最后
 private const val TOOL_SUMMARY_LINES = 4
+private const val TOOL_BG_ALPHA = 0.08f
+private const val MUTED_ALPHA = 0.7f
 private val TOOL_LABEL = mapOf("running" to "执行中", "done" to "完成", "error" to "出错")
 
 @Composable
-internal fun Bubble(m: CaMessage) {
-    val c = Aioa.colors
-    val shape = if (m.mine) RoundedCornerShape(16.dp, 16.dp, 6.dp, 16.dp) else RoundedCornerShape(16.dp, 16.dp, 16.dp, 6.dp)
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (m.mine) Alignment.End else Alignment.Start) {
-        Column(
-            Modifier.widthIn(max = BUBBLE_MAX.dp).clip(shape).background(if (m.mine) MINE_BG else c.surfaceAlt).border(1.dp, if (m.mine) MINE_LINE else c.border, shape).padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            if (m.mine) Text(m.text, c.text, 14, maxLines = Int.MAX_VALUE)
-            else (m.blocks.ifEmpty { listOf(CaBlock.Md(m.text)) }).forEach { Block(it) }
-        }
-        Text(when0(m.at), c.textSecondary, 11, Modifier.padding(horizontal = 4.dp))
+internal fun CaBody(m: CaMessage, fg: Color, md: MdColors) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (m.mine) { if (m.text.isNotBlank()) MarkdownText(m.text, md) }
+        else (m.blocks.ifEmpty { listOf(CaBlock.Md(m.text)) }).filter { it !is CaBlock.Md || it.text.isNotBlank() }.forEach { Block(it, fg, md) }
+        if (m.media.isNotEmpty()) MediaList(m.media)
     }
 }
 
 @Composable
-private fun Block(b: CaBlock) {
+private fun Block(b: CaBlock, fg: Color, md: MdColors) {
     val c = Aioa.colors
+    val muted = fg.copy(alpha = MUTED_ALPHA)
     when (b) {
-        is CaBlock.Md -> MarkdownText(b.text, MdColors(c.text, c.textSecondary, c.accent, c.surfaceAlt))
-        is CaBlock.Tool -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(c.surfaceAlt).padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        is CaBlock.Md -> MarkdownText(b.text, md)
+        is CaBlock.Tool -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(fg.copy(alpha = TOOL_BG_ALPHA)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon("terminal", c.textSecondary, 14.dp)
-                Text(b.name, c.text, 12, Modifier.weight(1f), weight = FontWeight.Medium)
+                Icon("terminal", muted, 14.dp)
+                Text(b.name, fg, 12, Modifier.weight(1f), weight = FontWeight.Medium)
                 SoftTag(TOOL_LABEL[b.status] ?: b.status, if (b.status == "error") c.danger else if (b.status == "running") c.accent else c.success)
             }
-            b.summary?.let { Text(it, c.textSecondary, 12, maxLines = TOOL_SUMMARY_LINES) }
+            b.summary?.let { Text(it, muted, 12, maxLines = TOOL_SUMMARY_LINES) }
         }
         is CaBlock.Status -> if (b.state == "working") Text(b.text ?: "正在工作中…", c.accent, 13, weight = FontWeight.Medium)
-        else SoftTag(b.text?.let { "${b.state} · $it" } ?: b.state, c.textSecondary)
+        else SoftTag(b.text?.let { "${b.state} · $it" } ?: b.state, muted)
         is CaBlock.Err -> Text(b.text, c.danger, 13, maxLines = Int.MAX_VALUE)
     }
 }

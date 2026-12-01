@@ -1,0 +1,75 @@
+package com.hengxin.aioa.ui.cloudagent
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** 云 Agent 直连事件流的新事件 (activity / typing / status, 逐字带会话与附件, 落定带内容), 消息附件, 名字为主, 折叠与跳转 path。 */
+class CloudAgentEventTest {
+    private fun acc(id: String, botId: String? = null) = CaAccount(id, "$id@x.com", "", "online", UNGROUPED, botId = botId)
+
+    @Test
+    fun 实时动态_输入中_状态都成忙闲() {
+        assertEquals(CaEvent.Busy(null, "a1", "c1", true, "正在搜索"), parseEvent("""{"type":"activity","accountId":"a1","conversationId":"c1","busy":true,"text":"正在搜索"}"""))
+        assertEquals(CaEvent.Busy(null, "a1", "s1", false, null), parseEvent("""{"type":"activity","accountId":"a1","sessionId":"s1","busy":false}"""))
+        assertEquals(CaEvent.Busy("b1", null, null, true, null), parseEvent("""{"type":"typing","botId":"b1","isTyping":true}"""))
+        assertEquals(CaEvent.Busy(null, "a1", null, true, null), parseEvent("""{"type":"status","accountId":"a1","status":"busy"}"""))
+        assertEquals(false, (parseEvent("""{"type":"status","accountId":"a1","status":"online"}""") as CaEvent.Busy).busy)
+        assertNull(parseEvent("""{"type":"approvals","accountId":"a1","pending":[]}"""))
+        assertNull(parseEvent("""{"type":"activity","busy":true}"""))
+    }
+
+    @Test
+    fun 逐字带会话与附件_落定带内容() {
+        val d = parseEvent("""{"type":"message_delta","accountId":"a1","sessionId":"p1","messageId":"m1","text":"hi","media":[{"kind":"image","name":"a.png","url":"/f/1"}]}""") as CaEvent.Delta
+        assertEquals("p1", d.projectId)
+        assertEquals(listOf(CaMedia("image", "a.png", "/f/1", null, null)), d.media)
+        assertNull(d.agentId)
+        val m = parseEvent("""{"type":"message","botId":"b1","message":{"id":"m2","accountId":"a1","role":"bot","text":"好了","tools":[{"name":"t","status":"completed"}],"media":[{"kind":"file","name":"r.pdf","size":10}]}}""") as CaEvent.Done
+        assertEquals("assistant", m.role)
+        assertEquals("好了", m.text)
+        assertEquals("done", m.tools!!.single().status)
+        assertEquals(10L, m.media.single().size)
+        assertTrue(m.isFor(acc("a1")))
+        assertTrue(CaEvent.Busy("b9", null, null, true, null).isFor(acc("a3", "b9")))
+        assertFalse(CaEvent.Busy(null, null, null, true, null).isFor(acc("a3")))
+        assertTrue(inSession(null, "p1"))
+        assertTrue(inSession("p1", "p1"))
+        assertFalse(inSession("p2", "p1"))
+    }
+
+    @Test
+    fun 失败多了改慢重试() {
+        assertEquals(2_000L, retryDelay(0))
+        assertEquals(8_000L, retryDelay(2))
+        assertEquals(60_000L, retryDelay(3))
+    }
+
+    @Test
+    fun 空消息不画_附件算内容() {
+        assertFalse(hasBody(CaMessage("1", false, "", listOf(CaBlock.Md("")), 0)))
+        assertFalse(hasBody(CaMessage("1", false, " ", emptyList(), 0)))
+        assertTrue(hasBody(CaMessage("1", false, "", emptyList(), 0, listOf(CaMedia("file", "a", null, null, null)))))
+        assertTrue(hasBody(CaMessage("1", false, "", listOf(CaBlock.Tool("t", "done", null)), 0)))
+        val msg = parseMessage(org.json.JSONObject("""{"id":"m","role":"assistant","text":"","media":[{"kind":"image","url":"https://a/b.png","mime":"image/png"}]}"""))
+        assertTrue(msg.media.single().image)
+    }
+
+    @Test
+    fun 名字为主_折叠存取_跳转path() {
+        assertEquals("小号", acc("a").copy(name = "小号").label)
+        assertEquals("a@x.com", acc("a").label)
+        val m = mapOf("g1" to true, "ungrouped" to false)
+        assertEquals(m, shutFromJson(shutToJson(m)))
+        assertEquals(emptyMap(), shutFromJson("坏的"))
+        assertEquals("ca.shut.gw", shutKey("gw"))
+        assertEquals(CaNav("gw", "a", "p"), caNavOf(listOf("gw", "a", "p")))
+        assertEquals(CaNav("gw", null, null), caNavOf(listOf("gw")))
+        assertNull(caNavOf(emptyList()))
+        val prev = CaLive(true, "正在想", "标题", "s1")
+        assertEquals(CaLive(false, null, "标题", "s1"), busyLive(prev, CaEvent.Busy(null, "a", null, false, null)))
+        assertEquals(CaLive(true, "正在想", "标题", "s2"), busyLive(prev, CaEvent.Busy(null, "a", "s2", true, null)))
+    }
+}

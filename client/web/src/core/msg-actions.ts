@@ -15,6 +15,13 @@ export function forward(items: Message[], channel: string): boolean {
   return ok;
 }
 
+// 按正文逐条转发 (没有群消息 seq 的来源, 如云 Agent 对话): 每条一条新消息, 正文前标明来自谁, 服务端不补 "转发自"
+export function forwardText(items: { from: string; text: string }[], channel: string): boolean {
+  let ok = true;
+  for (const x of items) ok = link.send({ body: { kind: "text", text: `转发自 ${x.from}:\n${x.text}` }, channel: target(channel) }) !== null && ok;
+  return ok;
+}
+
 // 合并转发 (#132): 一条消息只带引用, 卡片由服务端生成
 export function forwardBundle(items: Message[], from: string, channel: string): boolean {
   const seqs = items.map((m) => m.seq).sort((a, b) => a - b).slice(0, MAX_BUNDLE);

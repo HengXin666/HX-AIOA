@@ -2,6 +2,7 @@ import { feedText, parseFeed, type FeedData } from "./feed";
 import type { BundleInfo } from "./chat-ext";
 import type { FileRef } from "./files";
 import type { MailInfo } from "./mail";
+import type { NavTarget } from "./nav";
 import {
   EVENT_STATUSES,
   KINDS,
@@ -36,6 +37,8 @@ export type EventData = {
   severity: Severity;
   status?: EventStatus;
   url?: string;
+  // 点开去哪 (跳转目标, 见 nav.ts); 带它时 url = navHref(open), 给不认 open 的旧客户端
+  open?: NavTarget;
   // HTML 卡片 (周报之类): 客户端在沙箱里渲染, 不跑脚本不联网; 通知与列表仍用 title / summary
   html?: string;
   // 附件: 先 POST /files 上传, 发消息时只带 file id, 服务端换成完整引用

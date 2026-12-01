@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_CODE, type CloudAgent, type CloudAgentAccount, type CloudAgentGroup, type CloudAgentGroupPatch, type CloudAgentWorkspace } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_CODE, type CloudAgent, type CloudAgentAccount, type CloudAgentGroup, type CloudAgentGroupChange, type CloudAgentGroupPatch, type CloudAgentWorkspace } from "@hx-aioa/protocol";
 import { ApiFail } from "../http";
 
 type Obj = Record<string, unknown>;
@@ -88,10 +88,12 @@ export function addGroupPatch(current: CloudAgentWorkspace, id: string, name: st
   return { groups: [...current.groups, { id, name }] };
 }
 
-export function renameGroupPatch(current: CloudAgentWorkspace, id: string, name: string): CloudAgentGroupPatch {
+/** 单个分组改名与 / 或折叠 (折叠状态跨设备同步, 原样写回云端)。 */
+export function renameGroupPatch(current: CloudAgentWorkspace, id: string, change: CloudAgentGroupChange): CloudAgentGroupPatch {
   if (!current.groups.some((g) => g.id === id)) throw new ApiFail(404, "not_found", "分组不存在");
-  if (current.groups.some((g) => g.id !== id && g.name === name)) throw conflict("分组名已存在");
-  return { groups: current.groups.map((g) => (g.id === id ? { ...g, name } : g)) };
+  const { name, collapsed } = change;
+  if (name && current.groups.some((g) => g.id !== id && g.name === name)) throw conflict("分组名已存在");
+  return { groups: current.groups.map((g) => (g.id === id ? { ...g, ...(name ? { name } : {}), ...(collapsed !== undefined ? { collapsed } : {}) } : g)) };
 }
 
 export function removeGroupPatch(current: CloudAgentWorkspace, id: string): CloudAgentGroupPatch {

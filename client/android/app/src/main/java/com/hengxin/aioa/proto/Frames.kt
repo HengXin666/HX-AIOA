@@ -51,6 +51,8 @@ sealed interface ServerFrame {
         val feed: String? = null,
         val mentions: List<String> = emptyList(),
         val bundle: Bundle? = null,
+        // 气泡上 "打开" 的跳转目标 (link/NavTarget 的 JSON), 来自 data.open 或站内 data.url
+        val nav: String? = null,
     ) : ServerFrame
     data class Sent(val cid: String, val seq: Long, val ts: Long) : ServerFrame
     data class Err(val code: String, val text: String, val aid: String? = null) : ServerFrame

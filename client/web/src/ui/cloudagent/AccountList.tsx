@@ -4,7 +4,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@hx/ui/ui/c
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@hx/ui/ui/hover-card";
 import { ChevronDown, ChevronRight, FolderPlus, MoreHorizontal, Pencil, Pin, Search, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AccountAvatar } from "./Avatar";
 import { BAND_BAR, quotaState } from "./Quota";
 import { type AccountActions, AccountContextItems, AccountDropdownItems, AccountPeek } from "./AccountMenu";
@@ -69,7 +69,7 @@ function Row({
                   <span className="flex items-center justify-between gap-2">
                     <span className="flex min-w-0 items-center gap-1 text-[13px] font-medium text-foreground">
                       {a.pinned && <Pin className="size-3 shrink-0 -rotate-45 text-muted-foreground" />}
-                      <span className="truncate">{a.email || a.name}</span>
+                      <span className="truncate">{a.name || a.email}</span>
                     </span>
                     <span className="flex shrink-0 items-center gap-1.5 text-[10.5px] tabular-nums text-muted-foreground">
                       {q && q.remaining < LOW_PCT && (
@@ -85,7 +85,7 @@ function Row({
                     <span className="truncate text-xs font-medium text-sky-600 animate-pulse dark:text-sky-400">{activity}</span>
                   ) : (
                     <span className="truncate text-xs text-muted-foreground">
-                      {[session, a.name !== a.email ? a.name : ""].filter(Boolean).join(" · ") || (a.status === "offline" ? "离线" : "空闲")}
+                      {[session, a.email && a.email !== a.name ? a.email : ""].filter(Boolean).join(" · ") || (a.status === "offline" ? "离线" : "空闲")}
                     </span>
                   )}
                   <span className="mt-1 flex items-center gap-2">
@@ -125,8 +125,45 @@ const rowsOf = (list: CloudAccountList, g: CloudAgentGroup) => list.accounts.fil
 export const sidebarOrder = (list: CloudAccountList): string[] => list.groups.flatMap((g) => rowsOf(list, g).map((a) => a.id));
 const matches = (a: CloudAccount, q: string) => !q || [a.email, a.name, a.id, a.sessionTitle].some((v) => v?.toLowerCase().includes(q));
 
-// 分组 -> 账号 (邮箱为主, 名称为辅); 分组与名称都存在云端, 这里改了直接写回
+// 分组折叠: 本机按接入记在 localStorage (刷新保持), 同时防抖写回云端 (跨设备; "未分组" 是合成的, 只存本机)
+const SHUT_KEY = "ca.shut.";
+const COLLAPSE_DEBOUNCE_MS = 1_500;
+function readShut(gw: string): Record<string, boolean> {
+  try {
+    const v = JSON.parse(localStorage.getItem(SHUT_KEY + gw) ?? "{}");
+    return v && typeof v === "object" ? (v as Record<string, boolean>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function useShut(gw: string, groups: CloudAgentGroup[], collapse: AccountActions["collapse"]) {
+  const [shut, setShut] = useState(() => readShut(gw));
+  const dirty = useRef(new Map<string, boolean>());
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => setShut(readShut(gw)), [gw]);
+  useEffect(() => () => clearTimeout(timer.current), [gw]);
+  const toggle = (g: CloudAgentGroup, closed: boolean) => {
+    const next = { ...shut, [g.id]: closed };
+    setShut(next);
+    localStorage.setItem(SHUT_KEY + gw, JSON.stringify(next));
+    if (g.id === CLOUD_AGENT_UNGROUPED) return;
+    dirty.current.set(g.id, closed);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      for (const [id, c] of dirty.current) {
+        const group = groups.find((x) => x.id === id);
+        if (group && Boolean(group.collapsed) !== c) collapse(group, c);
+      }
+      dirty.current.clear();
+    }, COLLAPSE_DEBOUNCE_MS);
+  };
+  return [shut, toggle] as const;
+}
+
+// 分组 -> 账号 (名称为主, 邮箱为辅); 分组与名称都存在云端, 这里改了直接写回
 export function AccountList({
+  gateway,
   list,
   quotas,
   runs,
@@ -134,6 +171,7 @@ export function AccountList({
   picked,
   act,
 }: {
+  gateway: string;
   list: CloudAccountList;
   quotas: Record<string, CloudAccountQuota | null>;
   runs: CloudRun[];
@@ -141,7 +179,7 @@ export function AccountList({
   picked?: string;
   act: AccountActions;
 }) {
-  const [shut, setShut] = useState<Record<string, boolean>>({});
+  const [shut, toggle] = useShut(gateway, list.groups, act.collapse);
   const [find, setFind] = useState("");
   const q = find.trim().toLowerCase();
   if (!list.accounts.length) return <p className="px-2 text-xs text-muted-foreground">这条接入下还没有账号</p>;
@@ -171,7 +209,7 @@ export function AccountList({
         return (
           <div key={g.id} className="flex flex-col gap-0.5">
             <div className="group flex h-7 items-center gap-1 px-1.5 text-[11px] font-semibold tracking-wide text-muted-foreground">
-              <button type="button" onClick={() => setShut({ ...shut, [g.id]: !closed })} className="flex min-w-0 flex-1 items-center gap-1.5 [&_svg]:size-3.5">
+              <button type="button" onClick={() => toggle(g, !closed)} className="flex min-w-0 flex-1 items-center gap-1.5 [&_svg]:size-3.5">
                 {closed ? <ChevronRight /> : <ChevronDown />}
                 <span className="truncate text-left">{g.name}</span>
                 <span className="rounded-full bg-muted px-1.5 text-[10px] font-medium tabular-nums">{all.length}</span>
@@ -216,7 +254,7 @@ export function RunList({ runs, list, onOpen }: { runs: CloudRun[]; list: CloudA
   if (!show.length) return null;
   const who = (r: CloudRun) => {
     const a = list.accounts.find((x) => x.id === r.accountId);
-    return a ? a.email || a.name : r.accountId || "云端";
+    return a ? a.name || a.email : r.accountId || "云端";
   };
   return (
     <section className="flex flex-col gap-1 rounded-xl border border-border/70 bg-card/60 p-1.5">

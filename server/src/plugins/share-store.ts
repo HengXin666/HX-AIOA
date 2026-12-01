@@ -104,6 +104,6 @@ export class ShareStore {
 
   recent(limit: number): ShareLog[] {
     if (!this.ready()) return [];
-    return this.sql.exec<{ body: string }>("SELECT body FROM share_log ORDER BY at DESC LIMIT ?", limit).toArray().map((r) => JSON.parse(r.body) as ShareLog);
+    return this.sql.exec<{ body: string }>("SELECT body FROM share_log ORDER BY at DESC, rowid DESC LIMIT ?", limit).toArray().map((r) => JSON.parse(r.body) as ShareLog);
   }
 }
