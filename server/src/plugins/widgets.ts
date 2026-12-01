@@ -1,4 +1,4 @@
-import { ITEM_PLUGIN_VIEW, type ClientRef, type Panel, type Space } from "@hx-aioa/protocol";
+import { ITEM_PLUGIN_VIEW, spaceWidgets, type ClientRef, type Panel, type Space } from "@hx-aioa/protocol";
 import { PROTO_V1 } from "../constants";
 import type { Core } from "../core";
 import { attOf, sendFrame } from "../sockets";
@@ -22,7 +22,8 @@ export async function syncWidgets(core: Core, id: string): Promise<void> {
   const sid = widgetSpaceId(id);
   const row = core.kernel.get(id);
   const on = enabledByAny(core).has(id);
-  const list = on ? (row?.manifest.contributes?.widgets ?? []).filter((w) => w.panel) : [];
+  // 面板里的界面已经挂了 app.page 的不再落成空间 (#218), 只剩它时连空间一起拆
+  const list = on && row ? spaceWidgets(row.manifest) : [];
   if (!row || !list.length) {
     if (await core.spaces.remove(sid)) core.sockets.toV1Clients({ t: "space_update", id: sid, deleted: true });
     return;
@@ -43,12 +44,18 @@ export async function syncWidgets(core: Core, id: string): Promise<void> {
   else core.sockets.toV1Clients({ t: "space_update", id: sid, deleted: true });
 }
 
-/** 列空间前补齐存量: 已启用却还没落成的组件空间 (只跑一次)。 */
+/**
+ * 列空间前补齐存量 (每个 Hub 实例只跑一次): 已启用却还没落成的组件空间补上;
+ * 已经落成但面板只是 app.page 第二个入口的拆掉 (#218 迁移: 只删空间布局, 启用与插件数据不动)。
+ */
 export async function warmWidgets(core: Core): Promise<void> {
   if (warmed.has(core)) return;
   warmed.add(core);
   for (const id of enabledByAny(core)) {
-    if (core.kernel.get(id)?.manifest.contributes?.widgets?.some((w) => w.panel) && !(await core.spaces.get(widgetSpaceId(id)))) await syncWidgets(core, id);
+    const row = core.kernel.get(id);
+    const want = row ? spaceWidgets(row.manifest).length > 0 : false;
+    const has = Boolean(await core.spaces.get(widgetSpaceId(id)));
+    if (want !== has) await syncWidgets(core, id);
   }
 }
 
@@ -66,7 +73,8 @@ export async function spacesOf(core: Core, uid: string, owner: boolean, ref: Cli
 
 /** 子号启用 / 停用了带组件的插件: 把空间帧推给它自己的界面连接 (主人的连接由 syncWidgets 推)。 */
 export async function pushWidgetTo(core: Core, uid: string, id: string): Promise<void> {
-  if (uid === core.users.ownerId() || !core.kernel.get(id)?.manifest.contributes?.widgets?.some((w) => w.panel)) return;
+  const row = core.kernel.get(id);
+  if (uid === core.users.ownerId() || !row || !spaceWidgets(row.manifest).length) return;
   const sid = widgetSpaceId(id);
   const space = core.kernel.isEnabled(uid, id) ? await core.spaces.get(sid) : null;
   for (const ws of core.sockets.clients()) {

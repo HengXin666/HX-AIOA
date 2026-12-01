@@ -11,6 +11,7 @@
 ## 界面 (硬性, HX-AIOA #214)
 
 - 插件界面只有一条路: 服务端代码用 SDK `@hx-aioa/server/sdk` 的 `ui` / `ui.recipes` 拼组件树 (`contributes.views`); 要独立页面, 总览卡片, 详情状态段就在清单 `contributes.mounts` 挂插槽 (`app.page` `overview.card` `plugin.detail`), 外框, 标题, 背景由宿主画。不用改 HX-AIOA 主仓。
+- 一个界面只占一个入口 (HX-AIOA #218): 挂了 `app.page` 的界面不要再写进 `contributes.widgets` 的面板, 否则侧栏会出现两个同样的页面; 市场 CI 会报错。
 - 不写客户端代码, 不申请 `ui.webview`, 不手搓控件; 不拿 `text` 或 `note` 拼字符串冒充提示, 字段, 导航 (提示用 `banner`, 史低 / 目标价这类独立字段用行的 `facts`, 页内切换用 `tabs`, 次要信息用 `section` + `fold`)。
 - 图标只用 Kit 目录 `UI_ICONS` 里登记的 Lucide 名。
 - 需要的组件或插槽没有: 去 HX-AIOA 提 issue 加通用组件, 不在插件里绕。
