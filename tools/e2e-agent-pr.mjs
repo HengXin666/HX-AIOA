@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { checkSummary, prHx } from "./probe-agent-pr.mjs";
+import { hostLoad } from "./probe-agent-load.mjs";
 
 if (process.platform === "win32") {
   console.log("Windows 上跳过 (假 gh 是 sh 脚本)");
@@ -50,5 +51,10 @@ check("评论要写内容", /要写内容/.test(await fails(prHx(cwd, "pr/review
 await prHx(cwd, "pr/review", { number: 7, event: "approve" });
 check("批准可以不写内容", last() === "pr review 7 --approve", last());
 check("签出失败把 gh 的原因带回", /未提交的改动/.test(await fails(prHx(cwd, "pr/checkout", { number: 99 }))));
+// 主机负载 (host/load): 比例都在 0..1, 第二次按两次之间的 CPU 时间算
+const l1 = hostLoad();
+const l2 = hostLoad();
+const inRange = (x) => x.cpu >= 0 && x.cpu <= 1 && x.mem > 0 && x.mem <= 1 && x.cpus > 0 && x.memTotal > 0;
+check("host/load: CPU / 内存比例与核数", inRange(l1) && inRange(l2), JSON.stringify(l2));
 console.log(`\n${passed} 项通过, ${failures.length} 项失败`);
 process.exit(failures.length ? 1 : 0);

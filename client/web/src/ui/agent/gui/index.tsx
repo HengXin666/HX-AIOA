@@ -27,6 +27,10 @@ import { UsagePage } from "./Usage";
 import { Sidebar } from "./Sidebar";
 import { HostPicker, TopSlot, useOwnTopBar } from "./TopSlot";
 import { useSession } from "../../../agentgui/hooks";
+import { useTheme, type ThemeMode } from "@hx/ui/theme";
+
+const THEME_CYCLE: ThemeMode[] = ["light", "dark", "system"];
+const THEME_ZH: Record<ThemeMode, string> = { light: "亮", dark: "暗", system: "跟随系统" };
 
 let booted: Promise<void> | null = null;
 // dev 下可挂一台内存模拟主机 (设置里开), 生产包不带 dev-mock
@@ -111,6 +115,10 @@ function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "
   const [rightTab, setRightTab] = useState<RightTab>("changes");
   const [rightPath, setRightPath] = useState<string | undefined>();
   const [rightForced, setRightForced] = useState(false);
+  // 右栏最大化 (t3code rightPanel.toggleMaximized, mod+alt+e): 盖住会话区, 再按还原
+  const [rightMax, setRightMax] = useState(false);
+  useEffect(() => setRightMax(false), [sid]);
+  const { mode: themeMode, setMode: setTheme } = useTheme();
   const draft = useRef<((t: string) => void) | null>(null);
   const c = useConn(host);
   const showRight = page === "session" && (wide ? rightOn : rightForced);
@@ -172,6 +180,15 @@ function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "
         return page === "session" && sid ? cmd.emit(k) : setPalette(true);
       case "rightPanel.toggle":
         return toggleRight();
+      case "rightPanel.toggleMaximized":
+        if (!showRight) toggleRight();
+        return setRightMax((v) => !showRight || !v);
+      // mod+alt+shift+a: 亮 -> 暗 -> 跟随系统 (t3code appearance.cycle)
+      case "appearance.cycle": {
+        const next = THEME_CYCLE[(THEME_CYCLE.indexOf(themeMode) + 1) % THEME_CYCLE.length]!;
+        setTheme(next);
+        return void toast.info(`外观: ${THEME_ZH[next]}`);
+      }
       case "diff.toggle":
         return showRight && rightTab === "changes" ? toggleRight() : ctx.openRight("changes");
       // 文件模糊搜索 (对齐 t3code 的 mod+p 文件选择器), 回车仍在右栏文件页打开
@@ -211,7 +228,7 @@ function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "
         ) : (
           !prefs.sidebarOff && <Sidebar host={host} sid={sid} />
         )}
-        <main className="flex min-w-0 flex-1 flex-col">
+        <main className={`min-w-0 flex-1 flex-col ${showRight && rightMax && wide ? "hidden" : "flex"}`}>
           {page === "session" && sid ? (
             <>
               <TopSlot>
@@ -232,8 +249,8 @@ function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "
           )}
         </main>
         {showRight && sid && (
-          <aside className={`flex h-full w-96 max-w-full shrink-0 flex-col border-l bg-background ${wide ? "" : "absolute inset-y-0 right-0 z-20 shadow-float"}`}>
-            <RightBody host={host} sid={sid} tab={rightTab} setTab={setRightTab} path={rightPath} onClose={toggleRight} />
+          <aside className={`flex h-full max-w-full flex-col border-l bg-background ${rightMax ? (wide ? "min-w-0 flex-1" : "absolute inset-0 z-20") : wide ? "w-96 shrink-0" : "absolute inset-y-0 right-0 z-20 w-96 shadow-float"}`}>
+            <RightBody host={host} sid={sid} tab={rightTab} setTab={setRightTab} path={rightPath} onClose={toggleRight} max={rightMax} onMax={() => setRightMax((v) => !v)} />
           </aside>
         )}
       </div>
@@ -244,9 +261,9 @@ function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "
   );
 }
 
-function RightBody({ host, sid, tab, setTab, path, onClose }: { host: string; sid: string; tab: RightTab; setTab: (t: RightTab) => void; path?: string; onClose: () => void }) {
+function RightBody({ host, sid, tab, setTab, path, onClose, max, onMax }: { host: string; sid: string; tab: RightTab; setTab: (t: RightTab) => void; path?: string; onClose: () => void; max: boolean; onMax: () => void }) {
   const s = useSession(host, sid);
-  return <RightPane tab={tab} setTab={setTab} path={path} view={s.view} onClose={onClose} />;
+  return <RightPane tab={tab} setTab={setTab} path={path} view={s.view} onClose={onClose} max={max} onMax={onMax} />;
 }
 
 // 工作台快捷键: 捕获阶段先于全局的 Ctrl+K 命令面板, 认领了就不再往外传

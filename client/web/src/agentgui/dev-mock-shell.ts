@@ -118,6 +118,9 @@ export function mockShell(m: string, p: Record<string, unknown>, emit: (f: unkno
       return { repo: MOCK_REPO, current: "oa_3", branches: BRANCHES };
     case "worktree/remove":
       return { removed: true };
+    // 主机负载: ?agload 时模拟吃紧 (左栏出提醒)
+    case "host/load":
+      return /[?&]agload\b/.test(location.search) ? { cpu: 0.97, load1: 15.6, cpus: 16, mem: 0.95, memTotal: 32 << 30 } : { cpu: 0.2, load1: 1.1, cpus: 16, mem: 0.5, memTotal: 32 << 30 };
     // 项目脚本: 存在模拟里 (刷新就没了)
     case "scripts/save":
       mockScripts = (p.scripts as typeof mockScripts) ?? [];
