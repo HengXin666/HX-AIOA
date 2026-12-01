@@ -1,4 +1,4 @@
-import { Button } from "@hx/ui/ui/button";
+import { Card } from "@hx/ui/ui/card";
 import { Input } from "@hx/ui/ui/input";
 import { ChevronDown, ChevronUp, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -24,7 +24,7 @@ export function FindBar({ engine, onClose }: { engine: TermEngine | null; onClos
   };
 
   return (
-    <div role="search" className="absolute top-2 right-3 z-10 flex items-center gap-1 rounded-md border bg-background/95 p-1 shadow-sm backdrop-blur">
+    <Card role="search" className="absolute top-2 right-3 z-10 flex-row items-center gap-1 p-1 shadow-sm">
       <Input
         ref={input}
         value={q}
@@ -47,6 +47,6 @@ export function FindBar({ engine, onClose }: { engine: TermEngine | null; onClos
       <TipButton variant="ghost" tip="关闭 (Esc)" onClick={close}>
         <X />
       </TipButton>
-    </div>
+    </Card>
   );
 }

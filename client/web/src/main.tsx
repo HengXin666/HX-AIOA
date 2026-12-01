@@ -22,6 +22,8 @@ const CaHarness = import.meta.env.DEV && location.search.includes("camock") ? la
 const PvHarness = import.meta.env.DEV && location.search.includes("pvmock") ? lazy(() => import("./ui/pview/dev-harness")) : null;
 // dev 下 ?hxmock: 不登录看 hxoa 分组 (假数据, 截图自检), 生产包里同样剔除
 const HxHarness = import.meta.env.DEV && location.search.includes("hxmock") ? lazy(() => import("./ui/resources/dev-harness")) : null;
+// dev 下 ?dkmock: 不登录看终端左栏的 Docker 页 (假容器, #206), 截图自检, 生产包里同样剔除
+const DkHarness = import.meta.env.DEV && location.search.includes("dkmock") ? lazy(() => import("./ui/term/dev-harness")) : null;
 const root = document.getElementById("root");
 if (root) {
   createRoot(root).render(
@@ -32,6 +34,10 @@ if (root) {
           {PvHarness ? (
             <Suspense fallback={null}>
               <PvHarness />
+            </Suspense>
+          ) : DkHarness ? (
+            <Suspense fallback={null}>
+              <DkHarness />
             </Suspense>
           ) : HxHarness ? (
             <Suspense fallback={null}>

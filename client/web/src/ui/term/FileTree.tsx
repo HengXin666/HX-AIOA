@@ -1,9 +1,10 @@
 import type { FsEntry } from "@hx-aioa/protocol";
+import { Alert, AlertDescription } from "@hx/ui/ui/alert";
 import { Button } from "@hx/ui/ui/button";
 import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Input } from "@hx/ui/ui/input";
 import { Tree, type TreeNode } from "@hx/ui/ui/tree";
-import { ArrowUp, Crosshair, FolderPlus, House, RefreshCw, Upload } from "lucide-react";
+import { ArrowUp, Crosshair, FolderOpen, FolderPlus, House, RefreshCw, Unplug, Upload } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import { toast } from "sonner";
 import { baseName, joinPath, parentOf } from "../../term/fs";
@@ -12,6 +13,7 @@ import type { Tab } from "../../term/tabs";
 import { readTree, saveTree } from "../../term/tree-state";
 import { transfers } from "../../term/transfers";
 import { pickedFromDrop, pickedFromInput, topNames, uploadPicked, type Picked } from "../../term/upload";
+import { Quiet } from "../overview/parts";
 import { useSession } from "./hooks";
 import { FileMenu, type FileAction } from "./FileMenu";
 import { TipButton } from "./TipButton";
@@ -72,7 +74,14 @@ export function FileTree({ tab, onCd }: { tab: Tab; onCd: (dir: string) => void 
     const saved = readTree(tab.id);
     if (!saved) return void go();
     void go(saved.root).then(async () => {
-      const ok = await Promise.all(saved.expanded.map((p) => load(p).then(() => p, () => null)));
+      const ok = await Promise.all(
+        saved.expanded.map((p) =>
+          load(p).then(
+            () => p,
+            () => null,
+          ),
+        ),
+      );
       setExpanded(ok.filter((p): p is string => p !== null));
     });
   }, [s.live, root, go, load, tab.id]);
@@ -207,16 +216,18 @@ export function FileTree({ tab, onCd }: { tab: Tab; onCd: (dir: string) => void 
         }}
       >
         {err ? (
-          <p className="p-2 text-xs text-destructive">{err}</p>
+          <Alert variant="destructive" className="m-2 w-auto">
+            <AlertDescription>{err}</AlertDescription>
+          </Alert>
         ) : !s.live && !root ? (
-          <p className="p-2 text-xs text-muted-foreground">等终端连上后显示文件</p>
+          <Quiet icon={<Unplug />}>等终端连上后显示文件</Quiet>
         ) : (
           <Tree<Node>
             aria-label="文件"
             size="sm"
             nodes={nodes}
             loading={busy && !nodes.length}
-            empty={<p className="p-2 text-xs text-muted-foreground">空目录 (可以把文件拖到这里上传)</p>}
+            empty={<Quiet icon={<FolderOpen />}>空目录 (可以把文件拖到这里上传)</Quiet>}
             expanded={expanded}
             onExpandedChange={(ids) => setExpanded(ids)}
             loadChildren={async (n) => {
@@ -228,7 +239,13 @@ export function FileTree({ tab, onCd }: { tab: Tab; onCd: (dir: string) => void 
         )}
       </div>
       <input ref={fileIn} type="file" multiple hidden onChange={(e) => e.target.files && void startUpload(root, pickedFromInput(e.target.files)).finally(() => (e.target.value = ""))} />
-      <input ref={dirIn} type="file" hidden {...{ webkitdirectory: "" }} onChange={(e) => e.target.files && void startUpload(root, pickedFromInput(e.target.files)).finally(() => (e.target.value = ""))} />
+      <input
+        ref={dirIn}
+        type="file"
+        hidden
+        {...{ webkitdirectory: "" }}
+        onChange={(e) => e.target.files && void startUpload(root, pickedFromInput(e.target.files)).finally(() => (e.target.value = ""))}
+      />
       <FileMenu at={menu} tab={tab} onClose={() => setMenu(null)} onAct={(a, n) => void act(a, n)} />
       <OverwriteAsk ask={ask} onClose={() => setAsk(null)} onYes={(a) => void startUpload(a.dir, a.picked, true)} />
     </div>

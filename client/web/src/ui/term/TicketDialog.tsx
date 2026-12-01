@@ -1,5 +1,6 @@
 import { Button } from "@hx/ui/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
+import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
 import { ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -45,8 +46,9 @@ export function TicketDialog({ host, onClose, onOk }: { host: HostOpt | null; on
             void submit();
           }}
         >
-          <Input autoFocus type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} aria-label="密码" placeholder="密码" />
-          {err && <p className="text-sm text-destructive">{err}</p>}
+          <Field error={err || undefined}>
+            <Input autoFocus type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} aria-label="密码" placeholder="密码" />
+          </Field>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               取消

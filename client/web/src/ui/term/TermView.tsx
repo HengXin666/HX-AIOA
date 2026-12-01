@@ -1,3 +1,5 @@
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@hx/ui/ui/alert";
+import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Spin } from "@hx/ui/ui/spin";
 import { RotateCw, Unplug, X } from "lucide-react";
@@ -96,36 +98,48 @@ export function TermView({ tab, slot, active, fontSize, onClose, onReopen }: { t
       }}
     >
       <div ref={box} className="min-h-0 flex-1 px-2 py-1" />
-      {err && <p className="absolute inset-x-0 top-0 p-3 text-sm text-destructive">终端加载失败: {err}</p>}
+      {err && (
+        <Alert variant="destructive" className="absolute inset-x-3 top-3 w-auto">
+          <AlertTitle>终端加载失败</AlertTitle>
+          <AlertDescription>{err}</AlertDescription>
+        </Alert>
+      )}
       {finding && <FindBar engine={eng.current} onClose={() => setFinding(false)} />}
       {s.status === "reconnecting" && (
-        <div role="status" className={`absolute ${finding ? "top-12" : "top-2"} right-3 flex items-center gap-1.5 rounded-full border bg-background/90 px-2.5 py-1 text-xs text-muted-foreground shadow-sm backdrop-blur`}>
+        <Badge role="status" variant="outline" className={`absolute ${finding ? "top-12" : "top-2"} right-3 bg-background/90 text-muted-foreground backdrop-blur`}>
           <Spin size={12} />
           {TXT_RECONNECTING}
           {s.reason ? ` · ${s.reason}` : ""}
-        </div>
+        </Badge>
       )}
       {s.status === "opening" && (
-        <div role="status" className="absolute top-2 right-3 flex items-center gap-1.5 rounded-full border bg-background/90 px-2.5 py-1 text-xs text-muted-foreground">
+        <Badge role="status" variant="outline" className="absolute top-2 right-3 bg-background/90 text-muted-foreground">
           <Spin size={12} />
           正在打开
-        </div>
+        </Badge>
       )}
       {s.status === "closed" && (
-        <div className="absolute inset-x-0 bottom-0 flex items-center gap-2 border-t bg-background/95 px-3 py-2 text-sm backdrop-blur">
-          <Unplug className="size-4 text-muted-foreground" />
-          <span className="mr-auto truncate text-muted-foreground">会话已结束{s.reason ? `: ${s.reason}` : ""}</span>
-          <Button size="sm" variant="outline" onClick={onReopen}>
-            <RotateCw />
-            重新打开
-          </Button>
-          <Button size="sm" variant="ghost" onClick={onClose}>
-            <X />
-            关闭标签
-          </Button>
+        <Alert className="absolute inset-x-3 bottom-3 w-auto">
+          <Unplug />
+          <AlertTitle>会话已结束</AlertTitle>
+          {s.reason && <AlertDescription>{s.reason}</AlertDescription>}
+          <AlertAction className="flex gap-1">
+            <Button size="sm" variant="outline" onClick={onReopen}>
+              <RotateCw />
+              重新打开
+            </Button>
+            <Button size="sm" variant="ghost" onClick={onClose}>
+              <X />
+              关闭标签
+            </Button>
+          </AlertAction>
+        </Alert>
+      )}
+      {drop && (
+        <div className="pointer-events-none absolute inset-2 grid place-items-center rounded-lg border-2 border-dashed border-ring bg-background/70 text-sm text-foreground">
+          松开上传到 shell 当前目录
         </div>
       )}
-      {drop && <div className="pointer-events-none absolute inset-2 grid place-items-center rounded-lg border-2 border-dashed border-ring bg-background/70 text-sm text-foreground">松开上传到 shell 当前目录</div>}
     </div>
   );
 }

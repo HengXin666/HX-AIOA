@@ -1,3 +1,4 @@
+import { Button } from "@hx/ui/ui/button";
 import { UploadList, type UploadFile, type UploadStatus } from "@hx/ui/ui/upload-list";
 import { ArrowDownToLine, ArrowUpFromLine, ChevronDown, ChevronUp } from "lucide-react";
 import { useState } from "react";
@@ -33,13 +34,13 @@ export function TransferPanel() {
   return (
     <section aria-label="传输" className="flex max-h-[40%] shrink-0 flex-col border-t">
       <header className="flex h-8 shrink-0 items-center gap-2 px-2 text-xs text-muted-foreground">
-        <button type="button" onClick={() => setOpen(!open)} className="flex items-center gap-1 hover:text-foreground" aria-expanded={open}>
-          {open ? <ChevronDown className="size-3.5" /> : <ChevronUp className="size-3.5" />}
+        <Button size="xs" variant="ghost" onClick={() => setOpen(!open)} aria-expanded={open} className="text-muted-foreground">
+          {open ? <ChevronDown /> : <ChevronUp />}
           传输 {busy ? `(${busy} 进行中)` : ""}
-        </button>
-        <button type="button" onClick={() => transfers.clearDone()} className="ml-auto hover:text-foreground">
+        </Button>
+        <Button size="xs" variant="ghost" onClick={() => transfers.clearDone()} className="ml-auto text-muted-foreground">
           清除已完成
-        </button>
+        </Button>
       </header>
       {open && (
         <div className="min-h-0 overflow-y-auto px-1 pb-1">
@@ -51,7 +52,11 @@ export function TransferPanel() {
             onRemove={(f) => transfers.remove(f.id)}
             renderItem={(f, node) => (
               <div className="flex items-center gap-1">
-                {list.find((t) => t.id === f.id)?.kind === "up" ? <ArrowUpFromLine aria-label="上传" className="size-3 shrink-0 text-muted-foreground" /> : <ArrowDownToLine aria-label="下载" className="size-3 shrink-0 text-muted-foreground" />}
+                {list.find((t) => t.id === f.id)?.kind === "up" ? (
+                  <ArrowUpFromLine aria-label="上传" className="size-3 shrink-0 text-muted-foreground" />
+                ) : (
+                  <ArrowDownToLine aria-label="下载" className="size-3 shrink-0 text-muted-foreground" />
+                )}
                 <div className="min-w-0 flex-1">{node}</div>
               </div>
             )}
