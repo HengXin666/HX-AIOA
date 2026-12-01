@@ -1,8 +1,9 @@
-import { CLOUD_AGENT_PLUGIN, GH_PLUGIN_ID, GITHUB_PLUGIN, HXOA_PLUGIN, TODO_PLUGIN, type L2aPlugin } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_PLUGIN, GH_PLUGIN_ID, GITHUB_PLUGIN, HXOA_PLUGIN, KIT_PLUGIN, TODO_PLUGIN, type L2aPlugin } from "@hx-aioa/protocol";
 import { cloudAgentPlugin } from "../cloud-agent/plugin";
 import { ghPlugin } from "../gh/plugin";
 import { githubPlugin } from "../github/plugin";
 import { hxoaPlugin } from "../hxoa/plugin";
+import { kitPlugin } from "../kit/plugin";
 import { PRIVATE_SERVER_PLUGINS } from "../private/registry";
 import type { ServerPluginDef } from "./sdk/types";
 import { todoPlugin } from "./todo-plugin";
@@ -18,6 +19,7 @@ export const SERVER_PLUGINS = {
   [GH_PLUGIN_ID]: ghPlugin,
   [HXOA_PLUGIN]: hxoaPlugin,
   [CLOUD_AGENT_PLUGIN]: cloudAgentPlugin,
+  [KIT_PLUGIN]: kitPlugin,
   ...PRIVATE_SERVER_PLUGINS,
 } satisfies Record<L2aPlugin, ServerPluginDef<any>>;
 

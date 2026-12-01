@@ -365,6 +365,93 @@
       "assets": {
         "assets/icon.png": "f9d8442ea089a57235305338836d393eefa4fd65a4a36f0662472d89b6b26a88"
       }
+    },
+    {
+      "id": "hengxin666.kit",
+      "name": "组件库",
+      "summary": "一页看全插件界面能用的 AIOA Kit 组件, 插槽, 图标与语义色, 两端真实渲染, 给插件创作者参考。",
+      "author": "HengXin666",
+      "version": "1.0.0",
+      "icon": "layers",
+      "tags": [
+        "组件",
+        "开发者",
+        "参考"
+      ],
+      "category": [
+        "开发"
+      ],
+      "clients": [
+        "android",
+        "web"
+      ],
+      "engines": {
+        "aioa": "^2",
+        "android": ">=201",
+        "web": ">=258"
+      },
+      "tenancy": {
+        "audience": "all",
+        "data": "own"
+      },
+      "manifest": {
+        "id": "hengxin666.kit",
+        "name": "组件库",
+        "summary": "一页看全插件界面能用的 AIOA Kit 组件, 插槽, 图标与语义色, 两端真实渲染, 给插件创作者参考。",
+        "version": "1.0.0",
+        "icon": "layers",
+        "category": [
+          "开发"
+        ],
+        "tags": [
+          "组件",
+          "开发者",
+          "参考"
+        ],
+        "author": "HengXin666",
+        "readme": "README.md",
+        "prompt": "prompt.md",
+        "group": {
+          "title": "组件库"
+        },
+        "api": "2",
+        "server": true,
+        "tenancy": {
+          "audience": "all",
+          "data": "own"
+        },
+        "engines": {
+          "aioa": "^2",
+          "android": ">=201",
+          "web": ">=258"
+        },
+        "clients": [
+          "android",
+          "web"
+        ],
+        "builtWith": {
+          "android": 201,
+          "web": 258
+        },
+        "contributes": {
+          "views": [
+            {
+              "id": "hengxin666.kit.gallery",
+              "title": "组件库"
+            }
+          ],
+          "mounts": [
+            {
+              "id": "hengxin666.kit.page",
+              "slot": "app.page",
+              "view": "hengxin666.kit.gallery",
+              "title": "组件库",
+              "icon": "layers",
+              "summary": "AIOA Kit 组件, 插槽, 图标与语义色"
+            }
+          ]
+        }
+      }
     }
   ]
 }
