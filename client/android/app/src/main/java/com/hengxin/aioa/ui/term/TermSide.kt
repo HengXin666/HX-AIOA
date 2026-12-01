@@ -17,34 +17,22 @@ import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.LocalTokens
-import com.hengxin.aioa.kit.TabItem
-import com.hengxin.aioa.kit.Tabs
+import com.hengxin.aioa.kit.Icon
+import com.hengxin.aioa.kit.Text
+import androidx.compose.ui.text.font.FontWeight
 import com.hengxin.aioa.kit.tokensOf
 
-/** 左栏的两页 (与 Web ui/term/SideSwitch.tsx 的 SidePane 同名同值)。 */
-enum class SidePane(val id: String, val label: String, val icon: String) {
-    FILES("files", "文件", "folder"),
-    DOCKER("docker", "Docker", "container"),
-}
-
-private val PANES = SidePane.entries.map { TabItem(it.id, it.label, it.icon) }
-
-/** 左栏顶部的分页 (#206): 文件 / Docker, 用组件库 Tabs (对齐 HX-UI Tabs)。 */
-@Composable
-fun SideSwitch(value: SidePane, onChange: (SidePane) -> Unit, modifier: Modifier = Modifier) {
-    Tabs(PANES, value.id, { id -> onChange(SidePane.entries.first { it.id == id }) }, modifier)
-}
-
 /**
- * 终端窗口的左栏 (#206): 顶部 文件 / Docker 分页 (手机上带收起), 中间是当前页, 底部是主机占用。
+ * 终端窗口的左栏 (#206): 顶部标题 "文件" (手机上带收起), 中间是文件树, 底部是主机占用; Docker 已是资源页里的独立页面。
  * 终端窗口固定深色 (xterm 底色), 左栏在亮色主题下也用组件库的深色令牌, 与终端和文件页连成一片。
  */
 @Composable
-fun TermSide(pane: SidePane, onPane: (SidePane) -> Unit, onClose: (() -> Unit)?, modifier: Modifier = Modifier, footer: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun TermSide(onClose: (() -> Unit)?, modifier: Modifier = Modifier, footer: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     TermDark {
         Column(modifier.background(Aioa.colors.sidebar)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                SideSwitch(pane, onPane, Modifier.weight(1f))
+                Icon("folder", Aioa.colors.textSecondary, 16.dp)
+                Text("文件", Aioa.colors.text, 13, Modifier.weight(1f).padding(start = 8.dp), weight = FontWeight.Medium)
                 onClose?.let { HxButton(icon = "x", onClick = it, variant = HxButtonVariant.Ghost, size = HxButtonSize.IconSm) }
             }
             content()

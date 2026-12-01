@@ -19,7 +19,7 @@ const PASS = "password-123";
 const SUBJECT = "e2e-up";
 const WAIT_MS = 60_000;
 const TOOLS = fileURLToPath(new URL(".", import.meta.url));
-const FILES = ["probe.mjs", "probe-update.mjs", "probe-term.mjs", "probe-term-ring.mjs", "probe-fs.mjs", "probe-agent-platform.mjs"];
+const FILES = ["probe.mjs", "probe-update.mjs", "probe-state.mjs", "probe-term.mjs", "probe-term-ring.mjs", "probe-fs.mjs", "probe-agent-platform.mjs"];
 
 let passed = 0;
 const failures = [];

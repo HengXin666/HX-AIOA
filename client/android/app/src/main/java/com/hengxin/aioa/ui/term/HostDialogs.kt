@@ -162,6 +162,12 @@ suspend fun updateHost(context: Context, subject: String): String {
     return r.error ?: "已让探针更新, 几秒后重连"
 }
 
+/** 探针自动更新开关: 开着的主机上线时版本落后就自动远程更新; 离线也能设。 */
+suspend fun setHostAuto(context: Context, subject: String, on: Boolean): String {
+    val r = withContext(Dispatchers.IO) { Api.call(context, POST, listOf(PATH_PROBES, subject, "auto"), JSONObject().put("on", on)) }
+    return r.error ?: if (on) "已开启自动更新" else "已关闭自动更新"
+}
+
 /** 删除主机 (#184): 吊销 key, 断开探针, 清掉卡片。 */
 @Composable
 fun DeleteHostDialog(subject: String, onClose: () -> Unit) {

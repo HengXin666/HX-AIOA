@@ -106,6 +106,13 @@
           {"id": "rs-term", "t": "full", "label": "终端", "sub": "沉浸式, 保留全屏", "rt": "live"}
         ]}
       ]},
+      {"id": "rs-docker", "t": "page", "label": "Docker", "sub": "选主机 · 按 compose 项目分组 · 平板两栏", "rt": "live", "kids": [
+        {"id": "dk-pwd", "t": "dialog", "label": "终端密码", "sub": "与终端同一张票据", "rt": "static"},
+        {"id": "dk-detail", "t": "page", "label": "容器详情", "sub": "概览 · 端口 · 挂载 · 环境变量 · 日志 · Compose", "rt": "live", "kids": [
+          {"id": "dk-confirm", "t": "dialog", "label": "启动 / 停止 / 重启?", "rt": "static"},
+          {"id": "dk-term", "t": "full", "label": "进入终端", "sub": "新标签跑 docker exec -it", "rt": "live"}
+        ]}
+      ]},
       {"id": "rs-space", "t": "block", "label": "工作台与组件", "sub": "Agent 下发的面板", "rt": "live", "kids": [
         {"id": "rs-exec", "t": "dialog", "label": "执行确认", "rt": "static"},
         {"id": "rs-go-chat", "t": "go", "to": "chat", "label": "去原消息"}

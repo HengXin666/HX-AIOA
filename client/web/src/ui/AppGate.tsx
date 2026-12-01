@@ -1,6 +1,6 @@
 import { Button } from "@hx/ui/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyMedia, EmptyTitle } from "@hx/ui/ui/empty";
-import { Download, Smartphone, SquareTerminal } from "lucide-react";
+import { Container, Download, Smartphone, SquareTerminal } from "lucide-react";
 import { APK_URL, EXTERNAL } from "../core/constants";
 
 // 手机宽度不提供网页版: 两端逐页对齐代价太大, 手机上统一用 App
@@ -24,6 +24,12 @@ export function AppGate() {
             <a href="#/res/term">
               <SquareTerminal />
               网页终端
+            </a>
+          </Button>
+          <Button asChild size="lg" variant="outline">
+            <a href="#/res/docker">
+              <Container />
+              Docker
             </a>
           </Button>
         </EmptyContent>

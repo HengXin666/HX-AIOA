@@ -31,6 +31,12 @@ curl -fsSL -A hx-aioa-agent/1 https://你的域名/install.sh | sh -s -- --serve
 4. 开机保护 (在 `probe.mjs` 开头, 不依赖别的文件): 有标记就记一次启动; 新版 90 秒内没连上服务端就退出算一次失败; 连续 3 次失败把 `.prev/` 换回去退出, 拉起的就是旧版。连上并稳定 30 秒删掉标记。
 5. 开机补齐: 启动时按清单补齐缺的模块 (更早的探针远程更新只下载已有文件名, 新版新增的模块会缺); 终端与 Agent 模块加载失败只记日志, 指标与在线不受影响。
 
+自动更新: 主机详情里有 "自动更新" 开关 (右键菜单也有 开启 / 关闭自动更新), 只给主账号, 离线也能设。开关存在 Hub 的 `probe_auto` 表 (`server/src/probe-auto.ts`), 主机卡片带 `auto`。开着的主机上线 (发 `host` 帧) 时 `pv` 比 `PROBE_VERSION` 旧就自动发 `probe_update`, 走上面同一套更新; 服务端部署新版后探针都会重连, 所以发了新版就会自动更新。同一台两次自动更新至少隔 6 小时 (`PROBE_AUTO_RETRY_MS`), 新版自检不过以旧版重连时不会反复重发; 刚打开开关且在线落后的当场发一次。接口 `POST /api/v1/probes/<主体>/auto {on}`。没有 `pv` 的早期探针不能开。
+
+探针文件清单只有一份: `server/public/install.sh` 的 FILES 行。部署用 `node tools/probe-files.mjs copy public/` 照单复制 (清单里的文件缺了, 或某个文件导入的模块不在清单里, 部署直接失败), 不再在 deploy.yml 里另抄。兼容性流水线 `.github/workflows/probe-compat.yml` (`tools/e2e-probe-compat.mjs`): 从 git 历史取每个认远程更新的旧版探针 (v4 起), 用它自己的更新逻辑从模拟服务端升到当前版本, 只有指标 / 开终端 / 开 Agent 三种都要成功, 再核对文件齐全, 新版自检, 真起一次。主机详情与安卓主机面板显示探针版本 (`探针 vN`, 没有版本号的显示 "探针旧版")。
+
+历史不随重启清零: 探针的低频采样点 (指标走势) 与每分钟在线记录 (24 小时在线率, 心跳条) 每 5 分钟和退出时写到安装目录的 `.state.json` (`tools/probe-state.mjs`, 先写临时文件再改名), 重启 (远程更新, 崩溃拉起, 开机) 后读回 24 小时内的部分; 停机超过一分钟的那段按分钟补成 "不在线", 在线率把停机算进去。文件坏了或读不了就从空开始, 不影响探针。安卓端主机详情与长按菜单也有自动更新开关。
+
 进度帧: 探针 → Hub `{t:"probe_update_status", subject, stage, done?, total?, err?}` (stage 为 download / restart / error), Hub 原样转给在看这台主机的客户端 (`server/src/probe-frames.ts`)。主机回到最新 `pv` 才算完成, 两分钟没回来算失败。
 
 测试: `server/test/probe-update.test.ts` (自检失败不动文件, 通过才换上, 开机补齐, 开机保护回退); 端到端 `tools/e2e-probe-update.mjs` (先把 `tools/probe*.mjs` 复制到 `server/public/` 再起 `wrangler dev --local`)。
@@ -61,7 +67,8 @@ App ⇄ Hub ⇄ 探针 原样转发字节 (base64), 探针用 python3 `pty` 开�
 
 - 探针给每个会话一个 1 MB 环形缓冲 (`tools/probe-term-ring.mjs`), 输出按字节编号 `seq`。没有客户端连着时会话保留 30 分钟 (`AIOA_TERM_KEEP_MIN` 可改), 超时才关 shell。
 - `term_ready` 下发一次性恢复凭证 `resume`。接回发 `term_attach {sid, resume, from}`, `from` 是客户端已收到的字节数; 探针从 `from` 补发并换一张新凭证 (刚用掉的那张在下一次接回前仍然有效, 防止 ready 在路上丢了)。`from` 已被缓冲覆盖时 `term_ready` 带 `trunc`, 页面提示 "只补回了最近 1 MB"。
-- 流控: 客户端回过一次 `term_ack` 后, 已发未确认的输出超过 512 KB (`TERM_ACK_WINDOW`) 探针暂停读 pty (从不回 ack 的旧客户端不做流控); 客户端每收 64 KB 或每 250 ms 回 `term_ack {seq}`。Agent 工作台里的终端 (`probe-agent-term`) 不回 ack, 关掉流控。
+- 流控: 客户端回过一次 `term_ack` 后, 已发未确认的输出超过 512 KB (`TERM_ACK_WINDOW`) 探针暂停读 pty (从不回 ack 的旧客户端不做流控); 客户端每收 64 KB 或每 250 ms 回 `term_ack {seq}`。
+- Agent 工作台的终端抽屉与终端页是同一套会话 (#126 R15): 帧不走 Hub, 走主机直连, 外面包一层 `{t:"term_frame", f}` (`tools/probe-agent-term.mjs`, 网页 `client/web/src/agentgui/term-link.ts`), `term_open` 带 Agent 会话 id (`asid`), 探针按它定 cwd。会话归开它的已配对设备: 直连断开只脱离, 同一设备凭凭证接回 (别的设备拿到凭证也接不回); 离开会话也只脱离, 标签的 sid 与凭证按 主机 + 会话 记在 sessionStorage, 回来或刷新后接回; 关掉标签才结束 shell。网页侧会话层 (`TermSession`) 与渲染 (`ui/term/useTermEngine.tsx`) 与终端页共用, 只换了线路 (`TermTransport`)。探针 `ready` 帧的 `caps.termAttach` 表示认这套; 旧探针退回 hx `term/open / write / resize / close` (没有接回, 直连断开即关)。
 - Hub (`server/src/terminal.ts`): 客户端断开给探针发 `term_detach` (不关会话); 探针断开给客户端发 `term_detach`, 客户端稍后重试接回。
 - 客户端 (`client/web/src/term/session.ts`): 链路重连与心跳由 `core/link` 负责; 会话层在链路恢复, `online`, `visibilitychange` 时接回, 主机不在时按 1 到 15 秒退避重试, 断开超过 30 分钟放弃。断线期间的输入排队 (上限 64 KB), 接回后按序发出; 收到的输出按 `seq` 去重, 所以不丢不重。连续 3 次接回都没回 ready 视为不认 `term_attach` 的旧探针, 提示更新探针。
 - 刷新页面: 标签的顺序, 名字, 主体与恢复凭证存在 `sessionStorage` (`aioa.term.tabs`), 刷新后自动接回还活着的会话, 不用再输密码。
@@ -77,14 +84,11 @@ App ⇄ Hub ⇄ 探针 原样转发字节 (base64), 探针用 python3 `pty` 开�
 - 分栏 (电脑宽度): 工具栏 "向右分栏" 左右各显示一个标签, 焦点在哪栏, 点标签就换哪栏, 文件树也跟着它; 关掉一边另一边占满。终端内查找 Ctrl+Shift+F。
 - 页面: 文件树懒加载展开, 工具栏有上一级 / home / 定位到 shell 当前目录 / 新建文件夹 / 上传 / 刷新; 右键下载, 新建, 改名, 删除 (确认); 拖文件或文件夹到树的目录行或终端区上传 (终端区传到 shell 当前目录); 传输列表显示百分比与速度, 可取消。
 
-### Docker 面板 (#206)
+### Docker (#206)
 
-终端页左栏 "Docker": `dk_*` 帧与 `fs_*` 一样挂在已接上的终端会话上, 鉴权相同 (`protocol/src/v1/term-docker.ts`)。探针 `tools/probe-docker.mjs` 读本机 Docker Engine API (`DOCKER_HOST` 或 `/var/run/docker.sock`, 要求安装探针的用户在 docker 组): 按 compose 项目分组列容器, 状态, 对外端口, 挂载, 命令; 日志最近 500 行后跟随 (非 TTY 去掉多路复用帧头), 用终端引擎显示; 启动 / 停止 / 重启; "进入" 在当前终端跑 `docker exec -it`。左下角显示当前主机 CPU / 内存 / 网络 (页面在看时探针每 2 秒推)。
+Docker 不在终端页里: 资源 → Docker 是独立的大页, 设计, 帧与 compose 识别见 [docker.md](docker.md)。终端页左栏只有文件树, 左下角是当前主机 CPU / 内存 / 网络 (`HostStats`, 页面在看时探针每 2 秒推)。Docker 页的 "进入终端" 打开 `#/res/term/<主机>/exec/<容器名>`, 终端页新开一个标签并先跑 `docker exec -it` (`execCommand`)。
 
-两端同名 (#214, 以后搬进 `protocol/src/v1/ui-kit.ts` 与插槽不用改名): 分页 `SidePane` (`files` / `docker`) 与 `SideSwitch`, 面板 `DockerPanel`, 日志 `DockerLogs`, 占用 `HostStats`, 文案与判断 `RUNNING` `ACTION_TEXT` / `DkAction.label` `STOP_HINT` `NO_PROJECT_TEXT` `portText` `execCommand` (Web `client/web/src/term/docker.ts`, 安卓 `ui/term/TermDocker.kt` / `DockerPanel.kt`)。
-
-- Web 界面只用 HX-UI (`client/web/AGENTS.md` 白名单): 分页 `Tabs`, 容器行 `ItemGroup` + `Item` / `ItemTrigger` / `ItemDescription` / `ItemMeta`, 状态 `Badge` (dot + 中文状态), 详情 `Collapsible`, 空态 `Quiet`, 重启与停止 `ConfirmDialog` (失败留在框里), 按钮 `Button` / `TipButton`; 终端页其余件同样换掉了手写 `<button>` `<input>` (快捷键行, 标签改名与关闭, 传输列表头, 查找条, 会话结束条用 `Alert`, 状态用 `Badge`, 票据错误用 `Field`)。
-- 安卓只用组件库 (`client/android/AGENTS.md`), 见下文 "安卓"。
+- Web 终端页只用 HX-UI (`client/web/AGENTS.md` 白名单): 快捷键行, 标签改名与关闭, 传输列表头, 查找条, 会话结束条用 `Alert`, 状态用 `Badge`, 票据错误用 `Field`。
 
 ### 帧
 
@@ -105,8 +109,7 @@ App ⇄ Hub ⇄ 探针 原样转发字节 (base64), 探针用 python3 `pty` 开�
 | App → 探针 | `fs_list` `fs_stat` `fs_read {path, off?, tar?}` `fs_write {path, size, fresh?}` `fs_mkdir` `fs_rename {path, to}` `fs_rm`, 都带 `sid, id` |
 | 探针 → App | `{t:"fs_res", sid, id, err?, path?, home?, entries?, more?, stat?, size?, off?, name?}` |
 | 双向 | `fs_data {off, d}` `fs_ack {off}` `fs_done {size?}` `fs_cancel {reason?}` |
-| App → 探针 | `dk_list` `dk_logs {cid, tail?}` `dk_action {cid, action: start / stop / restart}` `dk_cancel`, 都带 `sid, id` (`term-docker.ts`) |
-| 探针 → App | `{t:"dk_res", sid, id, err?, available?, containers?}` `dk_log {d}` (日志块, base64) `dk_end {reason?}` |
+| App ⇄ 探针 | `dk_*` (Docker 页, 挂在 `term_open {kind:"dk"}` 的会话上), 见 [docker.md](docker.md) |
 
 ### 字体与图标
 
@@ -127,8 +130,8 @@ Web 端只做电脑宽度, 终端页是唯一例外 (#206): 手机宽度的 `App
 - 断线接回: `ui/term/TermHub.kt` 断线不关窗口, 显示 "重连中", 长连接回来或主机回来后凭证接回 (主机不在时 1 到 15 秒退避, 断开超过 30 分钟放弃), 按 seq 去重, 断线输入排队 (上限 64 KB), 接上回一次 `term_ack` 并每 64 KB 再回; 凭证只在进程内。单测 `TermHubTest`。
 - 多标签: `TerminalDialog` 顶部标签栏 (状态点, 关闭), "+" 再开一个同主机的会话 (票据 50 秒内复用, 过了再输密码); 每个标签一个 WebView (`TermPane`), 都留在组合里, 切换不断会话; 关标签结束那个会话, 关窗口结束全部。
 - 文件侧栏: `TermFs` (与 Web 同一套 `fs_*` 帧, 下载回 ack, 上传 8 块窗口) + `TermFiles` 界面: 默认 shell 当前目录, 点目录进入, 点文件下载 (系统 "另存为"), 长按打包下载 / 在终端 cd / 改名 / 删除, 上传选手机上的文件, 进度可取消。单测 `TermFsTest`。
-- 左栏 (`TermSide`): 顶部 `SideSwitch` (组件库 `Tabs`) 切 文件 / Docker, 底部 `HostStats` (CPU / 内存 / 下行 / 上行, 取资源页 `MetricsState` 的实时点; 终端从资源页打开, 那里 watch 着全部在线主机)。终端窗口固定深色, 左栏与日志在亮色主题下也用组件库的深色令牌 (`TermDark`)。
-- Docker (#206): `TermDocker` 与 Web `term/docker.ts` 同一套 `dk_*` 帧, 写法同 `TermFs` (按 id 配对 `dk_res`, `dk_log` / `dk_end` 交给订阅者, 断线全部失败); `Frames.kt` 把 `dk_*` 解析成 `ServerFrame.TermDocker`, `TermHub.docker(sid)` 按会话路由。`DockerPanel` 只用组件库: 按 compose 项目 `HomeSection` + `HomeRow` (标题 = 服务名, 次行 = 镜像, 右侧对外端口与 `SoftTag` 状态), 点开在 `extra` 里给容器 / 镜像 / 状态 / 端口 / 挂载 / 命令与 `HxButton` (日志, 进入, 重启, 停止 / 启动), 三态 `StateBody`, 重启与停止先 `ConfirmDialog`。"进入" 往当前标签发 `execCommand` (与 Web 同一条); "日志" 由 `DockerLogs` 盖在终端区域上, 复用 `assets/term/` 的 xterm 页面并切成只读 (`convertEol`, 不收键盘), 最近 500 行后跟随, 关掉发 `dk_cancel`。单测 `TermDockerTest`。
+- 左栏 (`TermSide`): 顶部标题 "文件" (手机上带收起), 中间文件树, 底部 `HostStats` (CPU / 内存 / 下行 / 上行, 取资源页 `MetricsState` 的实时点; 终端从资源页打开, 那里 watch 着全部在线主机)。终端窗口固定深色, 左栏在亮色主题下也用组件库的深色令牌 (`TermDark`)。
+- Docker (#206): 资源页里的独立页面 (`ui/docker`), 见 [docker.md](docker.md); 从那里 "进入终端" 开的标签带 `TermTab.init` (接上后先发 `execCommand`), 标题是 "主机 · 容器名"。
 - 分端 (按窗口宽度, 对应 WindowSizeClass): 宽度 840dp 起左栏常驻终端左边, 更窄时盖在终端上 (标签栏 "侧栏" 打开, 点进入 / 日志 / cd 后自动收起); 600dp 起连接状态写在标签栏右边。
 - 组件库新件 (#214, 文件头写对齐的 HX-UI 件, 进画廊 "终端侧栏" 页与 `KitScreenshotTest`, 登记在 `client/android/AGENTS.md`): `Tabs` / `TabItem` (HX-UI Tabs), `ConfirmDialog` / `ConfirmTone` (HX-UI ConfirmDialog, `onConfirm` 可挂起, 失败留在框里)。图标补了 `container` `rotate-cw` `scroll-text` `square-terminal` `arrow-down` (与 lucide-react 同名, `tools/gen_icons.py`)。
 - 字体: `assets/term/` 是 xterm 6 + unicode11, 字体用与 Web 同一份 JetBrainsMono Nerd Font Mono (Regular / Bold, `fonts/OFL.txt`), 中文回退系统字体。
@@ -139,5 +142,5 @@ Web 端只做电脑宽度, 终端页是唯一例外 (#206): 手机宽度的 `App
 
 ### 测试
 
-- 端到端: `AIOA_SERVER=http://127.0.0.1:8799 AIOA_SETUP_CODE=<SETUP_CODE> node tools/e2e-term.mjs` (配合 `wrangler dev --local`, 本地需同时给 `AUTH_TOKEN` 与 `TOKEN_SECRET`), 29 项, 含断开重连不丢不重与 fs 上传下载比对。
+- 端到端: `AIOA_SERVER=http://127.0.0.1:8799 AIOA_SETUP_CODE=<SETUP_CODE> node tools/e2e-term.mjs` (配合 `wrangler dev --local`, 本地需同时给 `AUTH_TOKEN` 与 `TOKEN_SECRET`), 36 项, 含断开重连不丢不重, fs 上传下载比对与 Docker 会话 (#206)。
 - 单测: `server/test/terminal-resume.test.ts` (Hub 的 attach / detach / 上限 / fs 鉴权), `server/test/probe-term.test.ts` (环形缓冲, 续传, 流控, fs)。

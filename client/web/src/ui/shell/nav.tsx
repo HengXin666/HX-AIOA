@@ -1,19 +1,4 @@
-import {
-  Activity,
-  Boxes,
-  Cloud,
-  FolderGit2,
-  HardDrive,
-  LayoutDashboard,
-  MessageSquare,
-  Monitor,
-  Puzzle,
-  Server,
-  SquareTerminal,
-  Sun,
-  UserRound,
-  type LucideIcon,
-} from "lucide-react";
+import { Activity, Boxes, Cloud, Container, FolderGit2, HardDrive, LayoutDashboard, MessageSquare, Monitor, Puzzle, Server, SquareTerminal, Sun, UserRound, type LucideIcon } from "lucide-react";
 import { useEffect } from "react";
 import { useAttention, useChats } from "../../app/hooks";
 import { nav, type AreaId } from "../../app/router";
@@ -73,6 +58,8 @@ export const NAV: NavItem[] = [
       { id: "#drive", label: "网盘", icon: HardDrive, path: ["drive"] },
       // 多标签终端 + 文件侧边栏 (#126), 只给主人 (三道门的第三道是主账号密码)
       { id: "#term", label: "终端", icon: SquareTerminal, path: ["term"], owner: true },
+      // Docker 独立大页 (#206): 按 compose 项目分组的容器, 详情, 日志, compose 文件; 门槛与终端相同, 只给主人
+      { id: "#docker", label: "Docker", icon: Container, path: ["docker"], owner: true },
       // hxoa 插件的工作区与 worker (#206 从 Agent 页挪来, 与安卓资源页一致); 插件按账号独享, 没启用时页面里说明
       { id: "#hxoa", label: "hxoa", icon: Boxes, path: ["hxoa"] },
     ],
@@ -90,9 +77,7 @@ export const NAV: NavItem[] = [
 ];
 
 // -1 表示有新内容但数不出条数, 只画圆点
-export type Counts = Partial<
-  Record<AreaId, { n: number; tone: "danger" | "plain" }>
->;
+export type Counts = Partial<Record<AreaId, { n: number; tone: "danger" | "plain" }>>;
 
 export function useNavCounts(): Counts {
   const att = useAttention();
@@ -106,11 +91,9 @@ export function useNavCounts(): Counts {
     else unread += n;
   }
   const counts: Counts = {};
-  if (att.items.length)
-    counts.overview = { n: att.items.length, tone: "danger" };
+  if (att.items.length) counts.overview = { n: att.items.length, tone: "danger" };
   if (unread || dot) counts.chat = { n: unread || -1, tone: "plain" };
-  if (att.waiting.length)
-    counts.agent = { n: att.waiting.length, tone: "danger" };
+  if (att.waiting.length) counts.agent = { n: att.waiting.length, tone: "danger" };
   return counts;
 }
 
@@ -134,16 +117,6 @@ const MAX_SHOWN = 99;
 export function CountBadge({ c }: { c?: Counts[AreaId] }) {
   if (!c) return null;
   const danger = c.tone === "danger";
-  if (c.n < 0)
-    return (
-      <span
-        aria-label="有新消息"
-        className="size-1.5 rounded-full bg-foreground/70"
-      />
-    );
-  return (
-    <span className={`tabular-nums ${danger ? "text-destructive" : ""}`}>
-      {c.n > MAX_SHOWN ? `${MAX_SHOWN}+` : c.n}
-    </span>
-  );
+  if (c.n < 0) return <span aria-label="有新消息" className="size-1.5 rounded-full bg-foreground/70" />;
+  return <span className={`tabular-nums ${danger ? "text-destructive" : ""}`}>{c.n > MAX_SHOWN ? `${MAX_SHOWN}+` : c.n}</span>;
 }

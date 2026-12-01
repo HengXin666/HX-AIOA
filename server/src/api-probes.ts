@@ -1,4 +1,4 @@
-import { AG_SCOPE, PATH_PROBE, PATH_PROBE_SCOPE, PATH_PROBE_UPDATE, PATH_PROBES, PATH_SHELL_TICKET, type KeyRequest, type ProbeScopeResponse, type ProbeUpdateFrame, type Scope } from "@hx-aioa/protocol";
+import { AG_SCOPE, PATH_PROBE, PATH_PROBE_AUTO, PATH_PROBE_SCOPE, PATH_PROBE_UPDATE, PATH_PROBES, PATH_SHELL_TICKET, type KeyRequest, type ProbeScopeResponse, type ProbeUpdateFrame, type Scope } from "@hx-aioa/protocol";
 import { CODE_FORBIDDEN, DELETE, POST } from "./constants";
 import { type Attachment, attOf, sendFrame } from "./sockets";
 import { OWNER, type ReqCtx, type Route, route } from "./core";
@@ -20,6 +20,7 @@ const ERR_NO_PROBE = "没有这台主机的 key";
 const ERR_HOST_OWNER = "只有主账号能管理主机";
 const ERR_NO_HOST = "没有这台主机";
 const ERR_OFFLINE = "主机不在线, 上线后再更新";
+const ERR_AUTO_BODY = "需要 {on: true | false}";
 const CLOSE_REMOVED = 4011;
 const REMOVED_REASON = "host removed";
 const PROBE_SCOPE: Scope = "probe";
@@ -143,4 +144,19 @@ async function updateProbe(c: ReqCtx): Promise<Response> {
   return json({ ok: true });
 }
 
-export const PROBE_ROUTES: Route[] = [route(DELETE, PATH_PROBE, OWNER, deleteProbe), route(POST, PATH_PROBE_UPDATE, OWNER, updateProbe), route(POST, PATH_PROBES, OWNER, createProbe), route(POST, PATH_SHELL_TICKET, OWNER, shellTicket), route(POST, PATH_PROBE_SCOPE, OWNER, probeScope)];
+// 自动更新开关: 离线主机也能设 (上线时生效); 刚打开且在线又落后的, 当场发一次更新
+async function autoProbe(c: ReqCtx): Promise<Response> {
+  if (!isOwner(c)) return fail(403, ERR_HOST_OWNER, CODE_FORBIDDEN);
+  const subject = subjectOf(c);
+  const body = (await readJson(c.req)) as { on?: unknown } | undefined;
+  if (typeof body?.on !== "boolean") return fail(400, ERR_AUTO_BODY);
+  const sockets = probesOf(c, subject);
+  if (!sockets.length && !c.core.metrics.hostsFrame().hosts.some((h) => h.subject === subject)) return fail(404, ERR_NO_HOST);
+  c.core.metrics.auto.set(subject, body.on);
+  let sent = 0;
+  if (body.on) for (const ws of sockets) if (c.core.metrics.auto.kick(ws, subject, attOf(ws).host?.info.pv)) sent++;
+  c.core.metrics.broadcastHosts();
+  return json({ ok: true, auto: body.on, sent });
+}
+
+export const PROBE_ROUTES: Route[] = [route(DELETE, PATH_PROBE, OWNER, deleteProbe), route(POST, PATH_PROBE_UPDATE, OWNER, updateProbe), route(POST, PATH_PROBE_AUTO, OWNER, autoProbe), route(POST, PATH_PROBES, OWNER, createProbe), route(POST, PATH_SHELL_TICKET, OWNER, shellTicket), route(POST, PATH_PROBE_SCOPE, OWNER, probeScope)];

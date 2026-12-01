@@ -1,7 +1,7 @@
 import type { Sock } from "./conn";
 import { STORAGE_AG_MOCK } from "./constants";
 import { setFactory } from "./conns";
-import { mockShell } from "./dev-mock-shell";
+import { mockShell, mockTermFrame } from "./dev-mock-shell";
 import { mockFiles, mockRead, mockSearch } from "./dev-mock-search";
 import { agHub } from "./hub";
 import { putPair } from "./pairs";
@@ -156,7 +156,7 @@ class MockProbe implements Sock {
     const sid = String(f.sid ?? "");
     switch (f.t) {
       case "hello":
-        return this.emit({ t: "ready", device: f.device, host: MOCK_HOST, sessions: this.sessions, instances: this.instances, settings: this.settings, caps: { git: true, term: true } });
+        return this.emit({ t: "ready", device: f.device, host: MOCK_HOST, sessions: this.sessions, instances: this.instances, settings: this.settings, caps: { git: true, term: true, termAttach: true } });
       case "attach": {
         const all = this.logs[sid] ?? [];
         const since = typeof f.since === "number" ? f.since : 0;
@@ -181,6 +181,8 @@ class MockProbe implements Sock {
         return;
       case "hx":
         return this.hx(Number(f.id), String(f.m), (f.p ?? {}) as Record<string, unknown>);
+      case "term_frame":
+        return mockTermFrame(f.f as Record<string, unknown>, (x) => this.emit(x));
     }
   }
 

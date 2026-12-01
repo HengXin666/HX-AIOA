@@ -1,17 +1,14 @@
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@hx/ui/ui/alert";
-import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { Spin } from "@hx/ui/ui/spin";
 import { RotateCw, Unplug, X } from "lucide-react";
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useRef, useState, type DragEvent } from "react";
 import { toast } from "sonner";
-import { TXT_RECONNECTING } from "../../term/constants";
-import { createEngine, type TermEngine } from "../../term/engine";
 import { mods } from "../../term/keys";
 import { termTabs, type Tab } from "../../term/tabs";
 import { pickedFromDrop, uploadPicked } from "../../term/upload";
 import { FindBar } from "./FindBar";
 import { useSession } from "./hooks";
+import { SessionBadge, useTermEngine } from "./useTermEngine";
 
 // 显示在哪: 占满, 分栏左边, 分栏右边, 不显示
 export type Slot = "full" | "left" | "right" | null;
@@ -20,48 +17,10 @@ const SLOT_CLASS = { full: "inset-0", left: "inset-y-0 left-0 right-1/2", right:
 // 一个标签的终端: 输出按会话推进, 断线时在右上角显示 "重连中" 而不是关闭; 文件拖进来上传到 shell 当前目录
 export function TermView({ tab, slot, active, fontSize, onClose, onReopen }: { tab: Tab; slot: Slot; active: boolean; fontSize: number; onClose: () => void; onReopen: () => void }) {
   const box = useRef<HTMLDivElement>(null);
-  const eng = useRef<TermEngine | null>(null);
   const s = useSession(tab.session);
   const [drop, setDrop] = useState(false);
-  const [err, setErr] = useState("");
   const [finding, setFinding] = useState(false);
-
-  useEffect(() => {
-    let dead = false;
-    const pending: Uint8Array[] = [];
-    const offOut = tab.session.output.on((b) => (eng.current ? eng.current.write(b) : pending.push(b)));
-    const cleanup: (() => void)[] = [offOut];
-    void createEngine(box.current!, { fontSize })
-      .then((e) => {
-        if (dead) return e.dispose();
-        eng.current = e;
-        for (const b of pending.splice(0)) e.write(b);
-        cleanup.push(
-          e.onData((d) => tab.session.input(mods.apply(d))),
-          e.onResize(({ cols, rows }) => tab.session.resize(cols, rows)),
-          () => e.dispose(),
-        );
-        tab.session.resize(e.cols, e.rows);
-        const ro = new ResizeObserver(() => e.fit());
-        ro.observe(box.current!);
-        cleanup.push(() => ro.disconnect());
-        if (active) e.focus();
-      })
-      .catch((e: Error) => setErr(e.message));
-    return () => {
-      dead = true;
-      eng.current = null;
-      for (const f of cleanup.reverse()) f();
-    };
-    // 引擎只随标签建一次; 字号与激活单独处理
-  }, [tab]);
-
-  useEffect(() => eng.current?.setFontSize(fontSize), [fontSize]);
-  useEffect(() => {
-    if (!active) return;
-    const r = requestAnimationFrame(() => (eng.current?.fit(), eng.current?.focus()));
-    return () => cancelAnimationFrame(r);
-  }, [active]);
+  const { eng, err } = useTermEngine(tab.session, box, { fontSize, active, input: (d) => mods.apply(d) });
 
   const onDrop = async (e: DragEvent) => {
     e.preventDefault();
@@ -105,19 +64,7 @@ export function TermView({ tab, slot, active, fontSize, onClose, onReopen }: { t
         </Alert>
       )}
       {finding && <FindBar engine={eng.current} onClose={() => setFinding(false)} />}
-      {s.status === "reconnecting" && (
-        <Badge role="status" variant="outline" className={`absolute ${finding ? "top-12" : "top-2"} right-3 bg-background/90 text-muted-foreground backdrop-blur`}>
-          <Spin size={12} />
-          {TXT_RECONNECTING}
-          {s.reason ? ` · ${s.reason}` : ""}
-        </Badge>
-      )}
-      {s.status === "opening" && (
-        <Badge role="status" variant="outline" className="absolute top-2 right-3 bg-background/90 text-muted-foreground">
-          <Spin size={12} />
-          正在打开
-        </Badge>
-      )}
+      <SessionBadge session={tab.session} low={finding} />
       {s.status === "closed" && (
         <Alert className="absolute inset-x-3 bottom-3 w-auto">
           <Unplug />

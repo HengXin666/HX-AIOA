@@ -56,7 +56,7 @@ private val OK = Color(0xFF3FB950)
 private val WARN = Color(0xFFD29922)
 // 平板 / 横屏 (WindowSizeClass 的 medium 起): 状态写在标签栏右边, 不另占一行
 private val MEDIUM_WIDTH = 600.dp
-// expanded 起: 左栏 (文件 / Docker) 常驻在终端左边; 更窄时盖在终端上
+// expanded 起: 左栏 (文件) 常驻在终端左边; 更窄时盖在终端上
 private val EXPANDED_WIDTH = 840.dp
 private val FILES_WIDTH = 300.dp
 
@@ -73,7 +73,7 @@ private fun b64(text: String) = Base64.encodeToString(text.toByteArray(), Base64
 /**
  * 全屏终端 (#206): 多个标签 (每个一个会话, 可以是不同主机), 断线显示重连中并自动接回;
  * 关标签结束那个会话, 关窗口结束全部。onAdd 让页面再开一个 (同一台主机或选别的), 要不要输密码由页面决定。
- * 左栏 (#206): 文件 / Docker 两页加底部主机占用, 平板常驻, 手机盖在终端上; 容器日志盖在终端区域上。
+ * 左栏 (#206): 文件加底部主机占用, 平板常驻, 手机盖在终端上; Docker 是资源页里的独立页面 (ui/docker)。
  */
 @Composable
 fun TerminalDialog(
@@ -94,10 +94,6 @@ fun TerminalDialog(
     LaunchedEffect(cur?.sid) { curState?.focus() }
     val context = LocalContext.current
     var side by remember { mutableStateOf(false) }
-    var pane by remember { mutableStateOf(SidePane.FILES) }
-    // 正在看日志的容器 (连同它所在的会话)
-    var logs by remember { mutableStateOf<Pair<String, DkContainer>?>(null) }
-    if (logs != null && tabs.none { it.sid == logs?.first }) logs = null
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         BackHandler(onBack = onClose)
         BoxWithConstraints(Modifier.fillMaxSize().background(BG)) {
@@ -118,17 +114,8 @@ fun TerminalDialog(
                     val panel = @Composable { m: Modifier, close: (() -> Unit)? ->
                         if (cur != null && curState != null) key(cur.sid) {
                             val live = curState.phase == Phase.READY
-                            TermSide(pane, { pane = it }, close, m, footer = { HostStats(metrics, cur.subject) }) {
-                                when (pane) {
-                                    SidePane.FILES -> TermFiles(hub.fs(cur.sid), live, { dir -> hub.input(cur.sid, b64("cd ${quote(dir)}\r")); if (!dock) side = false }, null, Modifier.weight(1f))
-                                    SidePane.DOCKER -> DockerPanel(
-                                        hub.docker(cur.sid),
-                                        live,
-                                        onExec = { c -> hub.input(cur.sid, b64(execCommand(c.name))); if (!dock) side = false; curState.focus() },
-                                        onLogs = { c -> logs = cur.sid to c; if (!dock) side = false },
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
+                            TermSide(close, m, footer = { HostStats(metrics, cur.subject) }) {
+                                TermFiles(hub.fs(cur.sid), live, { dir -> hub.input(cur.sid, b64("cd ${quote(dir)}\r")); if (!dock) side = false }, null, Modifier.weight(1f))
                             }
                         }
                     }
@@ -139,7 +126,6 @@ fun TerminalDialog(
                             val on = t.sid == cur?.sid
                             key(t.sid) { TermPane(hub, t, stateOf(t.sid), Modifier.fillMaxSize().zIndex(if (on) 1f else 0f).alpha(if (on) 1f else 0f)) }
                         }
-                        logs?.let { (sid, c) -> key(sid, c.id) { DockerLogs(hub.docker(sid), c, { logs = null }, Modifier.fillMaxSize().zIndex(2f)) } }
                         if (side && !dock) Box(Modifier.fillMaxSize().zIndex(3f)) { panel(Modifier.fillMaxSize()) { side = false } }
                     }
                 }
@@ -177,7 +163,7 @@ private fun TabChip(tab: TermTab, state: TermPaneState, on: Boolean, onClick: ()
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(7.dp).clip(CircleShape).background(dot))
-        Text(tab.subject, color = if (on) FG else DIM, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp))
+        Text(tab.title, color = if (on) FG else DIM, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp))
         Text("×", color = DIM, fontSize = 15.sp, modifier = Modifier.padding(start = 6.dp).clickable(onClick = onClose).padding(horizontal = 4.dp))
     }
 }

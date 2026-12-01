@@ -119,6 +119,8 @@ data class HostCard(
     val beatsAt: Long? = null,
     /** 探针版本 (#184); null 是更早的探针, 不认远程更新。 */
     val pv: Int? = null,
+    /** 主人开了探针自动更新 (Hub 填): 上线时版本落后就自动远程更新。 */
+    val auto: Boolean = false,
 )
 
 // 与 protocol/src/index.ts 及 protocol/src/v1/frames.ts 保持一致, 协议改动先改那边; 未知 t 忽略
@@ -228,6 +230,7 @@ object Frames {
             beats = h.optString("beats").ifEmpty { null },
             beatsAt = if (h.has("beatsAt")) h.optLong("beatsAt") else null,
             pv = num("pv")?.toInt(),
+            auto = h.optBoolean("auto"),
         )
     }
 
@@ -250,8 +253,10 @@ object Frames {
     }
 
     /** 开终端会话: ticket 是输入密码换来的 60 秒票据。 */
-    fun termOpen(sid: String, subject: String, ticket: String, cols: Int, rows: Int): String =
-        JSONObject().put(KEY_T, "term_open").put(KEY_SID, sid).put("subject", subject).put("ticket", ticket).put(KEY_COLS, cols).put(KEY_ROWS, rows).toString()
+    /** kind 为 "dk" 是 Docker 页的会话 (#206): 探针不开 pty, 只挂 dk_* 帧。 */
+    fun termOpen(sid: String, subject: String, ticket: String, cols: Int, rows: Int, kind: String? = null): String =
+        JSONObject().put(KEY_T, "term_open").put(KEY_SID, sid).put("subject", subject).put("ticket", ticket).put(KEY_COLS, cols).put(KEY_ROWS, rows)
+            .apply { kind?.let { put("kind", it) } }.toString()
 
     fun term(sid: String, b64: String): String = JSONObject().put(KEY_T, "term").put(KEY_SID, sid).put("d", b64).toString()
 

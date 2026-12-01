@@ -1,5 +1,5 @@
 // Agent GUI 类型: 契约部分来自 protocol (agent-gui.ts), 这里只补直连帧的本地形状与渲染用的 ACP 子集
-import type { AgCard, AgDevice, AgHello, AgHost, AgIndexItem, AgInboxResponse, AgInstance, AgPairResponse, AgPermOption, AgQueueItem, AgRisk, AgRoute, AgRouteKind, AgSessionInfo, AgSessionState, AgSettings, AgStats, AgWatchPush } from "@hx-aioa/protocol";
+import type { AgCard, AgDevice, AgHello, AgHost, AgIndexItem, AgInboxResponse, AgInstance, AgPairResponse, AgPermOption, AgQueueItem, AgRisk, AgRoute, AgRouteKind, AgSessionInfo, AgSessionState, AgSettings, AgStats, AgWatchPush, TermFrame } from "@hx-aioa/protocol";
 
 export type RouteKind = AgRouteKind;
 export type Route = AgRoute;
@@ -32,9 +32,10 @@ export type JsonRpc = {
 export type LogItem = { seq: number; m: JsonRpc; at?: number };
 export type ProbeFrame =
   | { t: "challenge"; nonce: string; host: string; pub: JsonWebKey }
-  | { t: "ready"; device: string; host: string; sessions: SessionInfo[]; instances: Instance[]; settings: Settings; caps?: { git?: boolean; term?: boolean } }
+  | { t: "ready"; device: string; host: string; sessions: SessionInfo[]; instances: Instance[]; settings: Settings; caps?: { git?: boolean; term?: boolean; termAttach?: boolean } }
   | { t: "term"; tid: string; d: string }
   | { t: "term_exit"; tid: string; reason: string }
+  | { t: "term_frame"; f: TermFrame }
   | { t: "error"; code: string; msg: string; methods?: unknown[]; instance?: string; sid?: string }
   | { t: "acp"; sid: string; seq: number; m: JsonRpc; at?: number; pid?: string }
   | { t: "window"; sid: string; from: number; to: number; more: boolean; reset?: boolean; items: LogItem[] }

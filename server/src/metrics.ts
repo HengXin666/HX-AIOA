@@ -13,6 +13,7 @@ import {
   type ProbesFrame,
 } from "@hx-aioa/protocol";
 import { METRIC_PERSIST_MS } from "./constants";
+import { ProbeAuto } from "./probe-auto";
 import { type Attachment, attOf, sendFrame, trySend } from "./sockets";
 
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
@@ -25,6 +26,8 @@ export class MetricRouter {
   private readonly units = new Map<string, Record<string, string>>();
   private readonly persisted = new Map<string, number>();
   private offered: string[] | null = null;
+  // 探针自动更新开关 (按主机)
+  readonly auto: ProbeAuto;
 
   constructor(
     private readonly sockets: () => WebSocket[],
@@ -32,6 +35,7 @@ export class MetricRouter {
   ) {
     sql.exec("CREATE TABLE IF NOT EXISTS metric_latest (subject TEXT PRIMARY KEY, ts INTEGER NOT NULL, body TEXT NOT NULL)");
     sql.exec("CREATE TABLE IF NOT EXISTS probe_host (subject TEXT PRIMARY KEY, body TEXT NOT NULL)");
+    this.auto = new ProbeAuto(sql);
   }
 
   // 主机快照只存进探针连接的 attachment, 不写库; 在看资源页的连接顺带收到
@@ -51,6 +55,7 @@ export class MetricRouter {
     }
     ws.serializeAttachment({ ...att, host: card } satisfies Attachment);
     this.broadcastHosts();
+    this.auto.kick(ws, frame.subject, info.pv);
   }
 
   // 探针断开: 唯一一次写库, 留一行离线快照给卡片显示 "最后在线"
@@ -72,6 +77,7 @@ export class MetricRouter {
     this.latest.delete(subject);
     this.units.delete(subject);
     this.persisted.delete(subject);
+    this.auto.drop(subject);
   }
 
   hostsFrame(): HostsFrame {
@@ -79,7 +85,7 @@ export class MetricRouter {
     const live = new Set(online.map((h) => h.subject));
     const rows = this.sql.exec<{ body: string }>("SELECT body FROM probe_host").toArray();
     const offline = rows.map((r) => JSON.parse(r.body) as HostCard).filter((h) => !live.has(h.subject));
-    return { t: "hosts", hosts: [...online, ...offline].sort((a, b) => a.subject.localeCompare(b.subject)) };
+    return { t: "hosts", hosts: [...online, ...offline].map((h) => this.auto.mark(h)).sort((a, b) => a.subject.localeCompare(b.subject)) };
   }
 
   broadcastHosts(): void {

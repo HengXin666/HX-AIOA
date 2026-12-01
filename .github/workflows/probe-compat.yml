@@ -1,0 +1,45 @@
+name: 探针兼容性
+
+# 探针改了就跑: 每个认远程更新的旧版探针用它自己的更新逻辑升到当前版本, 三种安装 (只有指标, 开终端, 开 Agent) 都要成功
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/probe*.mjs"
+      - "tools/e2e-probe-compat.mjs"
+      - "server/public/install.sh"
+      - "server/public/install.ps1"
+      - "protocol/src/index.ts"
+      - ".github/workflows/deploy.yml"
+      - ".github/workflows/probe-compat.yml"
+  pull_request:
+    paths:
+      - "tools/probe*.mjs"
+      - "tools/e2e-probe-compat.mjs"
+      - "server/public/install.sh"
+      - "server/public/install.ps1"
+      - "protocol/src/index.ts"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # 旧版探针从 git 历史里取
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: 探针清单核对
+        run: node tools/probe-files.mjs check
+
+      - name: 旧版远程更新到当前版本
+        run: node tools/e2e-probe-compat.mjs 8

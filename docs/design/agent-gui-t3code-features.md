@@ -5,8 +5,8 @@
 ## 汇总
 
 - 总行数: **372**
-- 状态: 已做 **169** · 部分 **78** · 未做 **106** · 不适用 **19**
-- 实测 (只算已做 + 部分 共 247 行): 通过 **184** · 失败 **0** · 未测 **63** (2026-12-01 R14 按表内各行重新数过, 含编排 #192 两行; 跨平台 14 行对照清单见 [probe-cross-platform.md](probe-cross-platform.md))
+- 状态: 已做 **170** · 部分 **77** · 未做 **106** · 不适用 **19**
+- 实测 (只算已做 + 部分 共 247 行): 通过 **185** · 失败 **0** · 未测 **62** (2026-12-01 R15 按表内各行重新数过, 含编排 #192 两行; 跨平台 14 行对照清单见 [probe-cross-platform.md](probe-cross-platform.md))
 - 分类行数: 路由与页面 15, 外壳与布局 18, 左栏 (会话与项目) 28, 右键菜单 17, 命令面板 12, 快捷键 36, 输入框 32, 模型 / Agent / 模式 22, 时间线 31, 审批与权限 9, 改动面板 12, 文件与预览 11, Git / 分支 / PR 21, 终端 11, 设置 42, 通知 4, 空 / 加载 / 错误状态 7, 移动端 / 响应式 3, 桌面 / 云 (不适用) 8, 遥测 / 上报 7, ACP 协议层 13, 跨平台 14
 
 状态含义: 已做 = 行为与 t3code 对齐且实测通过或可信; 部分 = 有对应能力但缺一块, 或实测失败 (备注写 "实测失败, 降为部分"); 未做 = 本端没有; 不适用 = Electron 桌面专属, t3 自家云 / 营销, 或遥测上报 (按要求不搬), 备注写原因。"实测步骤" 是给人照着点的步骤; "oa_3 实测" 写 通过 / 失败 / 未测 + 日期 + 简短说明, 未做 / 不适用 写 `-`。文件前缀已展开: t3code 路径相对 t3code 仓库根, 本端路径相对 HX-AIOA 仓库根。
@@ -279,14 +279,14 @@
 | 261 | Git / 分支 / PR | 多源码托管 (GitHub / GitLab / Bitbucket ...) | packages/source-control-* | 只有 gh (GitHub) | 部分 | 1. 见备注 | 未测 2026-11-29 (无头浏览器 / 测试环境无法稳定触发) |  |
 | 262 | Git / 分支 / PR | 按钮不可点时写明原因 | apps/web/src/components/GitActionsControl.logic.ts | client/web/src/ui/agent/gui/GitActions.tsx (没有改动 / 落后上游, 先拉取 ...) | 已做 | 1. 干净仓库打开 git 菜单 2. 提交项置灰并写 没有改动 | 通过 2026-11-29 (当前分支 main · 无上游 / 查看改动 (1) / 提交… / 推送 / 拉取 (没有上游分支) / 创建 PR… / 切换分支 / 在编辑器打开) |  |
 | 263 | Git / 分支 / PR | 旧探针时禁用并提示重装 | 无 | client/web/src/ui/agent/gui/GitActions.tsx caps.git | 已做 | 1. 连旧探针 2. git 按钮禁用并提示 | 未测 2026-11-29 (无头浏览器 / 测试环境无法稳定触发) |  |
-| 264 | 终端 | 终端抽屉 (mod+j) | apps/web/src/components/ThreadTerminalDrawer.tsx | client/web/src/ui/agent/gui/Terminal.tsx (xterm.js, term/*) | 已做 | 1. 打开左栏任一会话 2. 按 Ctrl+J 3. 底部出终端, 输入 echo hi 回车 4. 看到 hi | 通过 2026-11-29 (echo 得 oa3_42, cwd=gitproj; 新终端 1->2 个标签) |  |
+| 264 | 终端 | 终端抽屉 (mod+j) | apps/web/src/components/ThreadTerminalDrawer.tsx | client/web/src/ui/agent/gui/Terminal.tsx (与终端页共用 term/session.ts + ui/term/useTermEngine.tsx, 线路 agentgui/term-link.ts) | 已做 | 1. 打开左栏任一会话 2. 按 Ctrl+J 3. 底部出终端, 输入 echo hi 回车 4. 看到 hi | 通过 2026-11-29 (echo 得 oa3_42, cwd=gitproj; 新终端 1->2 个标签) |  |
 | 265 | 终端 | 多终端标签 | apps/web/src/components/ThreadTerminalDrawer.tsx, apps/web/src/lib/cycleThreadTerminal.ts | client/web/src/ui/agent/gui/Terminal.tsx 新终端 | 已做 | 1. 终端抽屉点 新终端 2. 多一个标签 | 通过 2026-11-29 (echo 得 oa3_42, cwd=gitproj; 新终端 1->2 个标签) |  |
 | 266 | 终端 | 终端分屏 (横 / 竖) | packages/shared/src/keybindings.ts terminal.split/splitVertical | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 267 | 终端 | 拖动改高度 (记本机) | apps/web/src/terminalUiStateStore.ts | client/web/src/ui/agent/gui/Terminal.tsx | 已做 | 1. 拖终端上沿 2. 高度变化, 刷新保持 | 未测 2026-11-29 (R5 已测) | R5 已测 |
 | 268 | 终端 | 终端随主题换色 / 字体大小 | packages/contracts/src/settings.ts fontSizeTerminal, fontFamilyTerminal | client/web/src/ui/agent/gui/Terminal.tsx 随主题令牌 | 部分 | 1. 打开终端 2. 外壳顶栏点 切换明暗 3. 终端底色应跟着变 | 通过 2026-11-29 R8 (打开终端后切明暗, 底色 9,10,12 -> 253,253,253) | 终端随主题换色; 无字体设置 |
 | 269 | 终端 | 终端链接识别 / 在预览打开 | apps/web/src/terminal-links.ts, apps/web/src/components/preview/openTerminalLinkInPreview.ts | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 270 | 终端 | 关闭终端确认 | packages/contracts/src/settings.ts confirmTerminalClose, apps/web/src/lib/terminalCloseConfirm.ts | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
-| 271 | 终端 | 持久终端 (离开会话保留) | apps/web/src/components/PersistentThreadTerminals.tsx | 收起只隐藏, 离开会话关掉 | 部分 | 1. 见备注 | 未测 2026-11-29 (无头浏览器 / 测试环境无法稳定触发) |  |
+| 271 | 终端 | 持久终端 (离开会话保留) | apps/web/src/components/PersistentThreadTerminals.tsx | client/web/src/agentgui/term-link.ts (与终端页同一个 TermSession, 帧走直连 term_frame), tools/probe-agent-term.mjs | 已做 | 1. 打开会话, Ctrl+J, 输入 echo r15-before 回车 2. 点左栏别的会话再点回来, Ctrl+J 3. 还是同一个标签, 之前的输出还在, 输入 pwd 照常回显 | 通过 2026-12-01 R15 (截图 shots/r15-term-open.png, r15-term-reattach.png; term-link.check 19 项, e2e-agent-gui-git 接回 7 项) | 离开会话 / 直连断开只脱离, 探针保留 30 分钟; 刷新后凭 sessionStorage 里的凭证接回; 旧探针退回 hx term/* |
 | 272 | 终端 | 项目脚本 (运行按钮, 编辑) | apps/web/src/components/ProjectScriptsControl.tsx, apps/web/src/projectScripts.ts, apps/web/src/components/projectScriptEditor.tsx | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - | 需 scripts/list, scripts/run |
 | 273 | 终端 | 项目脚本快捷键 | apps/web/src/lib/projectScriptKeybindings.ts | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 274 | 终端 | 终端不可用时写明原因 | 无 | client/web/src/ui/agent/gui/Terminal.tsx 终端用不了 (需 AIOA_SHELL=1) | 已做 | 1. 主机没开 shell 时开终端 2. 写明原因 | 未测 2026-11-29 (无头浏览器 / 测试环境无法稳定触发) |  |

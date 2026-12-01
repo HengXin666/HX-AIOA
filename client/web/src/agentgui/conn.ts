@@ -6,7 +6,7 @@ import { agHub } from "./hub";
 import { deviceKey, sameKey, signNonce } from "./keys";
 import { getPair, rememberRoute, routeBlock, routeOrder, type Pair } from "./pairs";
 import { SessionStore } from "./session";
-import { AG_PROMPT_QUEUED, type AgCaps } from "@hx-aioa/protocol";
+import { AG_PROMPT_QUEUED, type AgCaps, type TermFrame } from "@hx-aioa/protocol";
 import type { AuthNeed, Hello, Instance, JsonRpc, LogItem, ProbeFrame, QueueItem, Route, SessionInfo, Settings } from "./types";
 
 // noroute: 没有路线或全被过滤; unreachable: 可试的路线连续几轮都不通 (只能审批, 慢速重试)
@@ -51,6 +51,8 @@ export class HostConn {
   readonly changed = new Emitter<void>();
   private snap: ConnSnap = { state: "idle", route: null, sessions: [], instances: [], settings: null, err: "", stale: false, skipped: [], login: null, caps: null, lost: false, version: 0 };
   readonly term = new Emitter<TermEvent>();
+  // 工作台终端的 term_* 帧 (探针有 caps.termAttach 时), 由 term-link 按 sid 分给会话
+  readonly termFrames = new Emitter<TermFrame>();
   // 排队消息 (#193): 探针下发的整个队列, 按会话缓存; 发的是会话 id
   readonly queue = new Emitter<string>();
   private queues = new Map<string, QueueItem[]>();
@@ -305,6 +307,8 @@ export class HostConn {
         return this.term.emit({ tid: f.tid, d: f.d });
       case "term_exit":
         return this.term.emit({ tid: f.tid, exit: f.reason });
+      case "term_frame":
+        return this.termFrames.emit(f.f);
       case "hx_res": {
         const w = this.hxWait.get(f.id);
         if (!w) return;
@@ -387,6 +391,10 @@ export class HostConn {
 
   clearLogin(): void {
     if (this.snap.login) this.set({ login: null });
+  }
+
+  sendTerm(f: object): boolean {
+    return this.write({ t: "term_frame", f });
   }
 
   private write(f: object): boolean {

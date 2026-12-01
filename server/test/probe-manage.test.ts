@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PATH_PROBE, PATH_PROBE_UPDATE, type HostCard } from "@hx-aioa/protocol";
+import { PATH_PROBE, PATH_PROBE_AUTO, PATH_PROBE_UPDATE, PROBE_VERSION, type HostCard } from "@hx-aioa/protocol";
 import { PROBE_ROUTES } from "../src/api-probes";
 import type { Core, Principal } from "../src/core";
 import { MetricRouter } from "../src/metrics";
@@ -41,7 +41,7 @@ function setup() {
   const metrics = new MetricRouter(() => sockets, sql);
   const registry = new Registry(memSql());
   const core = { metrics, registry } as unknown as Core;
-  return { sockets, metrics, registry, core };
+  return { sockets, metrics, registry, core, sql };
 }
 
 test("删除主机: 吊销 key, 断开探针且不留离线卡片; 只删这台", async () => {
@@ -77,4 +77,33 @@ test("更新探针: 在线才发 probe_update, 离线 409", async () => {
   assert.deepEqual(nas.sent.map((t) => JSON.parse(t)), [{ t: "probe_update" }]);
   assert.equal((await call(s.core, PROBE_ROUTES, owner, "POST", PATH_PROBE_UPDATE.replace("{id}", "pi"))).status, 409);
   assert.equal((await call(s.core, PROBE_ROUTES, memberWho("u2"), "POST", PATH_PROBE_UPDATE.replace("{id}", "nas"))).status, 403);
+});
+
+test("自动更新: 开着且落后才在上线时发, 隔一段时间才重试; 开关只给主账号, 卡片带 auto", async () => {
+  const s = setup();
+  const nas = fakeWs({ device: "probe-nas", offer: ["nas"] });
+  s.sockets.push(nas);
+  const path = PATH_PROBE_AUTO.replace("{id}", "nas");
+  const frame = (pv?: number) => ({ t: "host" as const, subject: "nas", info: pv === undefined ? {} : { pv } });
+  s.metrics.host(nas, nas.a, frame(PROBE_VERSION - 1));
+  assert.deepEqual(nas.sent.filter((t) => JSON.parse(t).t === "probe_update"), [], "没开不发");
+  assert.equal((await call(s.core, PROBE_ROUTES, memberWho("u2"), "POST", path, { on: true })).status, 403);
+  assert.equal((await call(s.core, PROBE_ROUTES, owner, "POST", path, { on: "x" })).status, 400);
+  assert.equal((await call(s.core, PROBE_ROUTES, owner, "POST", PATH_PROBE_AUTO.replace("{id}", "nowhere"), { on: true })).status, 404);
+  const on = await call(s.core, PROBE_ROUTES, owner, "POST", path, { on: true });
+  assert.equal(on.status, 200);
+  assert.equal((on.body as { sent: number }).sent, 1, "刚打开且落后: 当场发一次");
+  const updates = () => nas.sent.filter((t) => JSON.parse(t).t === "probe_update").length;
+  s.metrics.host(nas, nas.a, frame(PROBE_VERSION - 1));
+  assert.equal(updates(), 1, "自检不过以旧版重连: 不马上重发");
+  assert.equal(s.metrics.hostsFrame().hosts.find((h) => h.subject === "nas")?.auto, true, "卡片带 auto");
+  // 换一个 Router (服务端重启): 开关从库里读回, 上线落后就发
+  const again = new MetricRouter(() => s.sockets, s.sql);
+  again.host(nas, nas.a, frame(PROBE_VERSION - 1));
+  assert.equal(updates(), 2, "重启后上线落后就发");
+  again.host(nas, nas.a, frame(PROBE_VERSION));
+  again.host(nas, nas.a, frame(undefined));
+  assert.equal(updates(), 2, "已是新版或认不了远程更新的不发");
+  assert.equal((await call(s.core, PROBE_ROUTES, owner, "POST", path, { on: false })).status, 200);
+  assert.equal(s.metrics.hostsFrame().hosts.find((h) => h.subject === "nas")?.auto, undefined, "关掉后卡片不带");
 });
