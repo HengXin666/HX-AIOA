@@ -12,6 +12,32 @@ App "我的 → 系统 → CF 额度" (仅主账号)。服务端 `GET /api/v1/cf
 
 额度每天 UTC 0 点重置, 见 https://developers.cloudflare.com/durable-objects/platform/pricing/ 。
 
+## 按时段 (#215)
+
+`GET /api/v1/cf/usage?bucket=1h|30m` (owner) 在全天用量之外多给 `timeline` (类型 `CfTimeline`, 协议 `protocol/src/v1/cf-usage.ts`): 今天 (UTC 日, 免费额度按它重置) 每个时段的增量, 累计与推算。不带 `bucket` 时和以前一样只给全天用量; 时段查询整体失败时给 `timelineError`, 全天用量照常。
+
+- 时段: `1h` (默认, 一天 24 桶) 用维度 `datetimeHour`; `30m` (48 桶) 用 `datetimeFifteenMinutes` 再两两合并 (行数是 5 分钟维度的三分之一)。`start` 是今天 UTC 0 点, `resetAt` 是下次重置 (明天 UTC 0 点), 两端按本机时区显示。
+- 每个数据集单独查一次 (6 次, 并行), 某个查不到 (计划不支持, token 权限不够) 只把它的序列标 `unavailable` 写原因, 不影响其它序列。结果缓存 5 分钟 (`cf-cache.ts` 同样两层, 键 `timeline-1h` / `timeline-30m`)。
+- 序列 (`series[]`, 按 `product` 分 do / d1 / worker 三组, 两端同名):
+
+| key | 数据集.字段 | 类型 | 对照额度 |
+|---|---|---|---|
+| doRequests | `durableObjectsInvocationsAdaptiveGroups.sum.requests` | 增量 | 100,000 / 天 |
+| doDuration | `durableObjectsPeriodicGroups.sum.duration` (GB-s) | 增量 | 13,000 / 天 |
+| doRowsRead | `durableObjectsPeriodicGroups.sum.rowsRead` (SQLite 行) | 增量 | 5,000,000 / 天 |
+| doRowsWritten | `durableObjectsPeriodicGroups.sum.rowsWritten` | 增量 | 100,000 / 天 |
+| doStoredBytes | `durableObjectsStorageGroups.max.storedBytes` | 存量 | 5 GB |
+| d1RowsRead | `d1AnalyticsAdaptiveGroups.sum.rowsRead` | 增量 | 5,000,000 / 天 |
+| d1RowsWritten | `d1AnalyticsAdaptiveGroups.sum.rowsWritten` | 增量 | 100,000 / 天 |
+| d1Queries | `d1AnalyticsAdaptiveGroups.sum.readQueries + writeQueries` | 增量 | 无 |
+| d1StoredBytes | `d1StorageAdaptiveGroups.max.databaseSizeBytes` (按 `databaseId` 分组后相加) | 存量 | 5 GB |
+| workerRequests | `workersInvocationsAdaptive.sum.requests` | 增量 | 100,000 / 天 |
+
+- 增量类: `points` 是每桶增量, `cumulative` 是到该桶末的累计, `total` 是今天到现在。存量类: `points` 是每桶的最大值 (按库取最大, 空桶沿用上一桶, 再相加), 不按天重置, 没有推算。
+- 推算 (`projection`): 取最近 3 小时 (不足 3 小时从 0 点起) 的平均速度 `perHour`, `endOfDay` = 现在的累计 + 速度 × 到 UTC 日末的时长, `ratio` = endOfDay / 额度; 会超额时 `overAt` 是预计越线的时刻, 已经超额时 `over: true`, `overAt` 是累计越线的那一刻 (桶内按比例插值)。`projected` 与 X 轴等长, 当前桶之前为 null, 是图上的预计虚线。
+- 字段名已用 GraphQL 内省核对 (`AccountDurableObjectsPeriodicGroupsSum` 等), DO 的 `storageReadUnits` / `storageWriteUnits` / `storageDeletes` 只对旧的 KV 存储 DO 计数, SQLite 存储的 DO 看 `rowsRead` / `rowsWritten`, 所以不单列。本账号的 `durableObjectsStorageGroups` 没有数据, DO 存储一项显示 "CF 今天没有存储统计"。
+- 界面: Web 额度页 "按时段" 区块 (`client/web/src/ui/resources/CfTimeline.tsx`, 图表件 `ui/kit/chart.tsx` 的 `KitCombo`), 安卓额度页 "按时段" (`ui/settings/CfTimelineSection.kt`, 组件库 `ComboChart` 的 `limit` / `tipValue`); 1 小时 / 30 分钟切换, 每个产品一段可折叠, 每项一张 柱 (这一段) + 线 (累计, 预计虚线) + 额度虚线, 悬停 / 按住看本地时间段, 增量, 累计与占额度比例; 文字如 "按当前速度, 预计 18:40 超额" 或 "按当前速度, 预计全天 62%"。安卓手机一列, 平板两列。Web 截图自检开 `/?cfmock`。
+
 ## 配置
 
 1. CF 控制台 → 我的个人资料 → API 令牌 → 创建自定义令牌, 权限只给 `账户 · Account Analytics · 读取`。

@@ -1,0 +1,57 @@
+// CF 额度 (#215): GET /api/v1/cf/usage 的返回; 带 ?bucket=1h|30m 时另给今天 (UTC 日) 的时段序列 timeline。
+// 见 docs/deploy/cf-usage.md "按时段"。
+
+/** 时段桶: 1h (默认) 或 30m。 */
+export const CF_BUCKETS = ["1h", "30m"] as const;
+export type CfBucket = (typeof CF_BUCKETS)[number];
+export const CF_BUCKET_DEFAULT: CfBucket = "1h";
+export const CF_BUCKET_MS: Record<CfBucket, number> = { "1h": 3_600_000, "30m": 1_800_000 };
+export const CF_BUCKET_QUERY = "bucket";
+
+/** 产品分组, 两端按这个顺序与名字展示。 */
+export const CF_PRODUCTS = ["do", "d1", "worker"] as const;
+export type CfProduct = (typeof CF_PRODUCTS)[number];
+export const CF_PRODUCT_LABEL: Record<CfProduct, string> = { do: "Durable Objects", d1: "D1", worker: "Workers" };
+
+/** 按当前速度推算: endOfDay 是到 UTC 日末的预计总量; overAt 是预计 (或已经) 超额的时刻 (毫秒), 不会超额时没有。 */
+export type CfProjection = { perHour: number; endOfDay: number; ratio?: number; overAt?: number; over?: boolean };
+
+/**
+ * 一条时段序列。kind = sum: points 是每桶增量, cumulative 是到该桶末的累计, 对照每日额度;
+ * kind = level: points 是每桶的存量 (取最大值, 空桶沿用上一桶), 对照总额度, 不按天重置。
+ * points 只到当前桶 (含), 长度 <= CfTimeline.count; projected 与 X 轴等长, 当前桶之前为 null。
+ * unavailable: 该数据集在账号或计划上查不到的原因, 此时没有数据字段。
+ */
+export type CfSeries = {
+  key: string;
+  product: CfProduct;
+  label: string;
+  unit: string;
+  kind: "sum" | "level";
+  limit?: number;
+  total?: number;
+  points?: number[];
+  cumulative?: number[];
+  projected?: (number | null)[];
+  projection?: CfProjection;
+  unavailable?: string;
+};
+
+/** start: 今天 UTC 0 点 (毫秒); resetAt: 下次重置 (明天 UTC 0 点); count: 一天的桶数; at: 数据时间。 */
+export type CfTimeline = { bucket: CfBucket; bucketMs: number; start: number; resetAt: number; count: number; at: number; series: CfSeries[] };
+
+export type CfUsagePart = { name: string; used: number };
+export type CfUsageItem = { key: string; label: string; used: number; limit: number; unit: string; by?: CfUsagePart[] };
+export type CfUsage = {
+  configured: boolean;
+  at?: number;
+  day?: string;
+  items?: CfUsageItem[];
+  split?: string;
+  // storedBytes: 整个账号 DO 存储 (CF 统计, 有延迟); hubBytes: 主 Hub 数据库当前大小 (实时)
+  storage?: { storedBytes?: number; limit: number; hubBytes?: number; error?: string };
+  timeline?: CfTimeline;
+  timelineError?: string;
+};
+
+export const isCfBucket = (v: unknown): v is CfBucket => typeof v === "string" && (CF_BUCKETS as readonly string[]).includes(v);
