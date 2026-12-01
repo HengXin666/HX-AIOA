@@ -2,11 +2,8 @@ package com.hengxin.aioa.ui.hxoa
 
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -29,7 +26,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.Dot
 import com.hengxin.aioa.kit.FlatSwitch
 import com.hengxin.aioa.kit.Glyph
@@ -86,7 +82,7 @@ internal fun WorkspacePage(api: HxoaApi, conn: String, ws: HxoaWs, all: List<Hxo
                 HomeRow("改名", trail = ws.name, divider = true, onClick = { renaming = true })
             }
             SectionTitle("home 库")
-            ListGroup { HomeRowFor(ws, all, server, busy) { patch("home", it) } }
+            ListGroup { HomePickRow(api, conn, ws, all, server, onChanged) }
             SectionTitle("连接令牌", ws.tokens.size)
             ListGroup {
                 ws.tokens.forEachIndexed { i, t ->
@@ -119,30 +115,6 @@ internal fun WorkspacePage(api: HxoaApi, conn: String, ws: HxoaWs, all: List<Hxo
         runCatching { api.addToken(conn, ws.id, label) }.map { p -> newToken = false; onChanged(); shown = "发给 $label 的连接提示" to p; null }.getOrElse { it.message ?: "失败" }
     }
     shown?.let { (title, text) -> TextDialog(title, text) { shown = null } }
-}
-
-/** 关联 home 库的一行: 版本不够时说明怎么升; 被人当 home 库时说明是谁; 否则点开在下方挑一个 (或不关联)。 */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun HomeRowFor(ws: HxoaWs, all: List<HxoaWs>, server: String, busy: Boolean, pick: (String) -> Unit) {
-    if (!hxoaAtLeast(server, HXOA_HOME_SINCE)) {
-        HomeRow("关联 home 库", "需要 hxoa $HXOA_HOME_SINCE+, 在 hxoa 面板一键升级后可用", subLines = 2)
-        return
-    }
-    val h = homeChoices(all, ws.id)
-    if (h.usedBy.isNotEmpty()) {
-        HomeRow("这是 home 库", "${h.usedBy.joinToString(", ") { it.name }} 的连接在这里自动配了同名令牌", subLines = 2)
-        return
-    }
-    var open by remember { mutableStateOf(false) }
-    val current = all.firstOrNull { it.id == ws.home }?.name
-    val chips: @Composable ColumnScope.() -> Unit = {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Chip("不关联", ws.home == null) { if (!busy && ws.home != null) pick(""); open = false }
-            h.choices.forEach { w -> Chip(w.name, w.id == ws.home) { if (!busy && w.id != ws.home) pick(w.id); open = false } }
-        }
-    }
-    HomeRow("关联 home 库", current ?: "不关联; 关联后连接提示同时带上 home 库登录", trail = if (current != null) "已关联" else "", subLines = 2, onClick = { open = !open }, extra = if (open) chips else null)
 }
 
 @Composable

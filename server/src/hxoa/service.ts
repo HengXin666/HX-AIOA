@@ -2,10 +2,12 @@ import {
   HXOA_KIND_ADMIN,
   HXOA_KIND_AGENT,
   HXOA_MAX_CONNS,
+  hxoaParentDir,
   type HxoaBrowse,
   type HxoaConn,
   type HxoaConnInput,
   type HxoaHello,
+  type HxoaNewHome,
   type HxoaNewToken,
   type HxoaState,
   type HxoaToken,
@@ -211,6 +213,32 @@ export class HxoaService {
 
   async patchWorkspace(id: string, ws: string, patch: HxoaWsPatch): Promise<void> {
     await this.go(id, "PATCH", `/workspaces/${ws}`, { body: patch });
+  }
+
+  /**
+   * 给工作区新建 home 库: 在它的同级目录建文件夹 (已有同名文件夹就直接用), 加成工作区 (不开 workers, 允许执行), 再关联上。
+   * 关联失败时把刚加的工作区删掉, 不留半截; 目录本身不删。
+   */
+  async newHome(id: string, ws: string, name: string): Promise<HxoaNewHome> {
+    const cur = toState(await this.go(id, "GET", "/state")).workspaces.find((w) => w.id === ws);
+    if (!cur) throw new ApiFail(404, "not_found", "没有这个工作区");
+    const parent = hxoaParentDir(cur.path);
+    const sep = cur.path.includes("\\") && !cur.path.includes("/") ? "\\" : "/";
+    let path = parent.endsWith(sep) ? parent + name : parent + sep + name;
+    try {
+      path = (await this.mkdir(id, parent, name)).path || path;
+    } catch (e) {
+      // 同名文件夹已在: 直接把它当 home 库; 其他错误照常报
+      if (!(e instanceof ApiFail) || !e.message.includes("已经有叫")) throw e;
+    }
+    const home = await this.addWorkspace(id, { name, path, workers: false, exec: true });
+    try {
+      await this.patchWorkspace(id, ws, { home: home.id });
+    } catch (e) {
+      await this.deleteWorkspace(id, home.id).catch(() => undefined);
+      throw e;
+    }
+    return { id: home.id, path };
   }
 
   async deleteWorkspace(id: string, ws: string): Promise<void> {

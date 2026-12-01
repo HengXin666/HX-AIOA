@@ -38,16 +38,19 @@ import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.Icon
+import com.hengxin.aioa.kit.ListGroup
 import com.hengxin.aioa.kit.SoftTag
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.pressable
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.ui.hxoa.HXOA_PATH
+import com.hengxin.aioa.ui.hxoa.HomePickRow
 import com.hengxin.aioa.ui.hxoa.HxoaApi
 import com.hengxin.aioa.ui.hxoa.HxoaConn
 import com.hengxin.aioa.ui.hxoa.HxoaState
 import com.hengxin.aioa.ui.hxoa.HxoaToken
 import com.hengxin.aioa.ui.hxoa.copyText
+import com.hengxin.aioa.ui.hxoa.homeNote
 import com.hengxin.aioa.ui.hxoa.parseConns
 import com.hengxin.aioa.ui.hxoa.parseState
 import kotlinx.coroutines.Dispatchers
@@ -56,6 +59,7 @@ import kotlinx.coroutines.withContext
 
 // 与 hxoa 联动 (#187, 对照 Web HxoaLink.tsx): 输入框旁的按钮打开底部浮层, 不往输入框里塞东西。
 // 能看工作区与已有令牌 (在线与否), 复制已有令牌的连接提示, 新建令牌, 删令牌; 提示默认复制, 要放进输入框再点一下
+// 工作区的 home 库 (hxoa 2.9.0+) 在这里也能看和配 (HomePickRow): 关联后新建令牌的连接提示同时带上 home 库登录
 private const val LABEL_MAX = 32
 private val LABEL_RE = Regex("^[a-zA-Z0-9][a-zA-Z0-9._-]{0,31}$")
 private const val LABEL_FALLBACK = "cloud-agent"
@@ -144,6 +148,12 @@ private fun HxoaSheet(conns: List<HxoaConn>, agent: String, onClose: () -> Unit,
                     state!!.workspaces.forEach { w -> Chip(if (w.online > 0) "${w.name} · ${w.online} 在线" else w.name, w.id == ws) { ws = w.id; prompt = "" } }
                 }
             }
+            state?.let { st ->
+                if (cur != null) {
+                    homeNote(cur, st.workspaces).takeIf { it.isNotEmpty() }?.let { Text(it, c.textSecondary, 12) }
+                    ListGroup { HomePickRow(api, conn, cur, st.workspaces, st.server, { scope.launch { reload() } }) }
+                }
+            }
             if (cur != null && cur.tokens.isNotEmpty()) Column(
                 Modifier.fillMaxWidth().heightIn(max = TOKENS_MAX_DP.dp).clip(RoundedCornerShape(10.dp)).background(c.surfaceAlt).verticalScroll(rememberScrollState()).padding(4.dp),
             ) {
@@ -172,6 +182,8 @@ private fun TokenRow(t: HxoaToken, busy: String, onCopy: () -> Unit, onDrop: () 
     Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.size(7.dp).clip(CircleShape).background(if (t.online) c.success else c.textSecondary.copy(alpha = 0.4f)))
         Text(t.label, c.text, 13, Modifier.weight(1f), weight = FontWeight.Medium)
+        if (t.auto) Text("自动配对", c.textSecondary, 11)
+        if (t.home != null) Text("带 home 库", c.textSecondary, 11)
         Text(if (t.online) "在线" else t.lastSeen?.let { "上次 $it" } ?: "未连过", c.textSecondary, 11)
         Box(Modifier.size(36.dp).clip(CircleShape).pressable { if (busy.isEmpty()) onCopy() }, contentAlignment = Alignment.Center) {
             if (busy == t.id) Spinner(14.dp) else Icon("copy", c.textSecondary, 16.dp)

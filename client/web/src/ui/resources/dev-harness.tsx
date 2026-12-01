@@ -21,6 +21,7 @@ function route(path: string, method: string): unknown {
   if (path.endsWith("/state")) return STATE;
   if (path.endsWith("/browse")) return { path: "/home/loli/code", parent: "/home/loli", dirs: ["HX-AIOA", "hxoa", "home"], git: false };
   if (path.endsWith("/prompt")) return { prompt: "hxoa --base https://fs.example.com --login hx_xxxx (示例)" };
+  if (path.endsWith("/home")) return { id: "h2", path: "/home/loli/code/hxoa-home" };
   if (method === "PATCH") return { ok: true };
   return { conns: [{ id: "c1", name: "VPS", base: "https://fs.example.com", at: NOW, kind: "admin", hello: { server: "hxoad/2.9.0", admin: "aioa", publicUrl: "https://fs.example.com" } }, { id: "c2", name: "旧机器", base: "https://old.example.com", at: NOW, kind: "admin", error: "连不上 hxoa: timeout" }] };
 }
