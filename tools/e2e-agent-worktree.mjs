@@ -8,6 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createAgent } from "./probe-agent.mjs";
 import { worktreeBases, worktreeCreate, worktreeList, worktreeRemove, worktreeRoot } from "./probe-agent-worktree.mjs";
+import { scriptsHx } from "./probe-agent-scripts.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MOCK = path.join(HERE, "fixtures", "mock-acp-agent.mjs");
@@ -102,16 +103,34 @@ async function unit(home) {
   check("force 后删掉目录与分支", !fs.existsSync(w.worktree.path) && !git(cwd, "branch", "--list", w.worktree.branch));
 }
 
+// 项目脚本: 按项目存 (worktree 会话归主仓库), package.json 按锁文件给命令, 保存时校验
+async function scripts(home) {
+  const cwd = repo();
+  fs.writeFileSync(path.join(cwd, "package.json"), JSON.stringify({ scripts: { test: "x", build: "y" } }));
+  fs.writeFileSync(path.join(cwd, "pnpm-lock.yaml"), "");
+  const l = await scriptsHx(home, { cwd: path.join(cwd, "pkg") }, "scripts/list", {});
+  check("scripts/list: 项目是仓库根, 起初为空", l.project === cwd && l.scripts.length === 0, JSON.stringify(l));
+  const pk = await scriptsHx(home, { cwd }, "scripts/list", {});
+  check("package.json 脚本按锁文件用 pnpm", pk.pkg.some((x) => x.cmd === "pnpm run test"), JSON.stringify(pk.pkg));
+  const one = [{ id: "t1", name: "测试", cmd: "pnpm test", icon: "test", setup: true }];
+  await scriptsHx(home, { cwd }, "scripts/save", { scripts: one });
+  const wt = await scriptsHx(home, { cwd: "/nowhere", worktree: { repo: cwd, path: "/nowhere" } }, "scripts/list", {});
+  check("worktree 会话读到主仓库的脚本", wt.scripts[0]?.cmd === "pnpm test" && wt.scripts[0].setup === true, JSON.stringify(wt));
+  check("命令为空拒绝", /命令/.test(await fails(scriptsHx(home, { cwd }, "scripts/save", { scripts: [{ id: "a", name: "x", cmd: " " }] }))));
+  check("id 重复拒绝", /id 不对/.test(await fails(scriptsHx(home, { cwd }, "scripts/save", { scripts: [one[0], one[0]] }))));
+}
+
 async function main() {
   const home = tmp("agwt-home-");
   await unit(home);
+  await scripts(home);
   const cwd = repo();
   const agent = await createAgent({ send: () => {}, subject: "pc", listen: "127.0.0.1:0", home, indexMergeMs: 300 });
   const dev = await device("桌面");
   agent.handle({ t: "ag_pair", pid: "p1", device: { id: dev.id, name: dev.name, pub: dev.pub } });
   const A = client(`ws://127.0.0.1:${agent.port}/ws`, dev);
   const ready = await A.wait((f) => f.t === "ready");
-  check("ready 的 caps 带 worktree", ready.caps?.worktree === true);
+  check("ready 的 caps 带 worktree 与 scripts", ready.caps?.worktree === true && ready.caps?.scripts === true);
   await A.hx("instances/save", { id: "mock", name: "假 Agent", kind: "custom", cmd: process.execPath, args: [MOCK] });
   const local = await A.hx("session/create", { instance: "mock", cwd });
   check("本地会话不带 worktree", !local.worktree && local.cwd === cwd);

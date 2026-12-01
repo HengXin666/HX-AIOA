@@ -376,7 +376,7 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
     dev.last = Date.now();
     store.save("devices");
     const list = [...sessions.values()].map((s) => publicInfo(s.info)).sort((a, b) => b.updated - a.updated);
-    conn.push({ t: "ready", device: dev.id, host: subject, sessions: list, instances: store.instances, settings: store.settings, caps: { git: true, term: terms.enabled, termAttach: terms.enabled, worktree: true } });
+    conn.push({ t: "ready", device: dev.id, host: subject, sessions: list, instances: store.instances, settings: store.settings, caps: { git: true, term: terms.enabled, termAttach: terms.enabled, worktree: true, scripts: true, pr: true } });
     return true;
   }
 

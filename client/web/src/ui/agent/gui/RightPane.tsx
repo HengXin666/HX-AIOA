@@ -2,7 +2,7 @@ import { Button } from "@hx/ui/ui/button";
 import { Spin } from "@hx/ui/ui/spin";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@hx/ui/ui/tabs";
 import { IconButton, PlanCard } from "@hx/ui/agent";
-import { ArrowLeft, File, Folder, FolderTree, GitCompare, ListTodo, TextSearch, X } from "lucide-react";
+import { ArrowLeft, File, Folder, FolderTree, GitCompare, GitPullRequest, ListTodo, TextSearch, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useConn } from "../../../agentgui/hooks";
 import type { View } from "../../../agentgui/reduce";
@@ -12,6 +12,7 @@ import { useGui } from "./ctx";
 import { ChangesPane } from "./ChangesPane";
 import { planItems } from "../../../agentgui/toAgent";
 import { SearchPane } from "./SearchPane";
+import { PrPane } from "./PrPane";
 
 // 文件页要打开的文件与行; n 让同一个文件再点一次也会重新打开
 type Target = { path: string; line?: number; n: number };
@@ -80,6 +81,10 @@ export function RightPane({ tab, setTab, path, view, onClose }: { tab: RightTab;
             <ListTodo className="size-3.5" />
             计划
           </TabsTrigger>
+          <TabsTrigger value="prs" className={TAB}>
+            <GitPullRequest className="size-3.5" />
+            PR
+          </TabsTrigger>
         </TabsList>
         <IconButton label="收起右栏" onClick={onClose} className="ml-auto size-8 text-muted-foreground [&_svg]:size-4">
           <X />
@@ -96,6 +101,9 @@ export function RightPane({ tab, setTab, path, view, onClose }: { tab: RightTab;
       </TabsContent>
       <TabsContent value="plan" className="min-h-0 flex-1 overflow-auto p-3">
         <Plans view={view} />
+      </TabsContent>
+      <TabsContent value="prs" className="min-h-0 flex-1 overflow-auto">
+        <PrPane key={sid} />
       </TabsContent>
     </Tabs>
   );

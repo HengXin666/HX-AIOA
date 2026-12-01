@@ -17,7 +17,7 @@ const clampH = (h: number) => Math.min(TERM_H.max, Math.max(TERM_H.min, Math.rou
 const TERM_FONT_SIZE = 13;
 const NONE: TermSession[] = [];
 
-export function TerminalDrawer({ host, sid, open, onClose }: { host: string; sid: string; open: boolean; onClose: () => void }) {
+export function TerminalDrawer({ host, sid, open, run, onClose }: { host: string; sid: string; open: boolean; run?: { cmd: string; n: number } | null; onClose: () => void }) {
   const c = useConn(host);
   const [link, setLink] = useState<AgentTermLink | null>(null);
   const [cur, setCur] = useState<TermSession | null>(null);
@@ -37,11 +37,22 @@ export function TerminalDrawer({ host, sid, open, onClose }: { host: string; sid
   useEffect(() => {
     if (open) setShown(true);
   }, [open]);
+  // 项目脚本: 开一个新标签, 命令排进输入队列 (终端连上就执行); 跑过的 n 不再跑
+  const ran = useRef(0);
+  useEffect(() => {
+    if (!run || run.n === ran.current || !link || !can) return;
+    ran.current = run.n;
+    setShown(true);
+    link.show();
+    const t = link.open();
+    t.input(`${run.cmd}\r`);
+    setCur(t);
+  }, [run, link, can]);
   // 终端挂上之后 (子组件的 effect 先跑, 已订阅输出) 才开始接回
   useEffect(() => {
     if (!shown || !link) return;
     link.show();
-    if (open && can && list.length === 0) setCur(link.open());
+    if (open && can && link.sessions().length === 0) setCur(link.open());
   }, [shown, open, can, link, list.length]);
   const active = cur && list.includes(cur) ? cur : (list[list.length - 1] ?? null);
   const closeTab = (s: TermSession) => {

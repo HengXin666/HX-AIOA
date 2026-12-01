@@ -47,6 +47,9 @@ function typed(tid: string, d: string, out: (s: string) => void): void {
 
 // 新协议 term_frame (同真探针 probe-agent-term.mjs): 输出带序号进缓冲, 脱离后凭凭证接回并补发
 const bufs = new Map<string, { text: string; resume: string; prev?: string; on: boolean }>();
+// 终端用 canvas 画, 页面里读不到字: 浏览器测试从这里读模拟终端的全部输出
+(globalThis as { __agMockTerm?: () => string }).__agMockTerm = () => [...bufs.values()].map((b) => b.text).join("\n");
+
 export function mockTermFrame(f: Record<string, unknown>, emit: (f: unknown) => void): void {
   const sid = String(f.sid);
   const send = (x: Record<string, unknown>) => emit({ t: "term_frame", f: { sid, ...x } });
@@ -89,6 +92,8 @@ export function mockTermFrame(f: Record<string, unknown>, emit: (f: unknown) => 
 
 // 与 dev-mock.ts 的 CWD 同一个目录, worktree 会话才归到同一个项目
 const MOCK_REPO = "~/code/HX-AIOA";
+const MOCK_PKG = ["dev", "build", "test", "typecheck"].map((n) => ({ name: n, cmd: `npm run ${n}` }));
+let mockScripts: unknown[] = [];
 /** 模拟 worktree 模式建会话: cwd 换到 worktree 目录, 新分支 aioa/<sid> */
 export function mockWorktree(sid: string, w: Record<string, unknown>) {
   const branch = String(w.branch || `aioa/${sid}`);
@@ -113,6 +118,12 @@ export function mockShell(m: string, p: Record<string, unknown>, emit: (f: unkno
       return { repo: MOCK_REPO, current: "oa_3", branches: BRANCHES };
     case "worktree/remove":
       return { removed: true };
+    // 项目脚本: 存在模拟里 (刷新就没了)
+    case "scripts/save":
+      mockScripts = (p.scripts as typeof mockScripts) ?? [];
+      return { project: MOCK_REPO, scripts: mockScripts, pkg: MOCK_PKG };
+    case "scripts/list":
+      return { project: MOCK_REPO, scripts: mockScripts, pkg: MOCK_PKG };
     case "git/checkout":
       return { current: String(p.branch), branches: BRANCHES };
     case "git/commit":
