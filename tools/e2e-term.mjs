@@ -1,5 +1,5 @@
 // 终端端到端: 添加主机 (带终端) → 探针连上 → 密码换票据 → 开会话执行命令 → 关闭; 再验证没权限的 key 不能开
-// 断线接回 (#126): 客户端断开期间的输出, 新连接凭恢复凭证接回后补发, 不丢不重; fs_* 列目录, 上传, 下载
+// 断线接回 (#126): 客户端断开期间的输出, 新连接凭恢复凭证接回后补发, 不丢不重; fs_* 列目录, 上传, 下载; Docker 会话 (#206)
 // 用法: AIOA_SERVER=http://127.0.0.1:8799 AIOA_SETUP_CODE=<SETUP_CODE> node tools/e2e-term.mjs
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -106,7 +106,11 @@ check("票据不能换主机", (await c.waitFor((f) => f.t === "term_close" && f
 c.send({ t: "term_open", sid: "s2", subject: "e2e-shell", ticket, cols: 100, rows: 30 });
 check("会话就绪", (await c.waitFor((f) => f.t === "term_ready" && f.sid === "s2")) !== null);
 c.send({ t: "term", sid: "s2", d: Buffer.from("echo hi-$((40+2)); stty size\n").toString("base64") });
-const out = () => c.frames.filter((f) => f.t === "term" && f.sid === "s2").map((f) => Buffer.from(f.d, "base64").toString()).join("");
+const out = () =>
+  c.frames
+    .filter((f) => f.t === "term" && f.sid === "s2")
+    .map((f) => Buffer.from(f.d, "base64").toString())
+    .join("");
 await c.waitFor((f) => f.t === "term" && out().includes("hi-42") && out().includes("30 100"));
 check("执行命令并回显", out().includes("hi-42"), out().slice(-200));
 check("初始窗口大小生效", out().includes("30 100"));
@@ -129,7 +133,10 @@ c.send({ t: "term", sid: "s3", d: Buffer.from("echo mark-$((7*6))\n").toString("
 await c.waitFor(() => recv(c, "s3").some((f) => Buffer.from(f.d, "base64").toString().includes("mark-42")));
 const got1 = recv(c, "s3");
 const seq1 = got1.reduce((n, f) => Math.max(n, f.seq + Buffer.from(f.d, "base64").length), 0);
-check("输出帧带连续的 seq", got1.every((f, i) => i === 0 || f.seq === got1[i - 1].seq + Buffer.from(got1[i - 1].d, "base64").length));
+check(
+  "输出帧带连续的 seq",
+  got1.every((f, i) => i === 0 || f.seq === got1[i - 1].seq + Buffer.from(got1[i - 1].d, "base64").length),
+);
 c.send({ t: "term", sid: "s3", d: Buffer.from("sleep 1; for i in 1 2 3; do echo gap-$((i*100)); done\n").toString("base64") });
 await new Promise((res) => setTimeout(res, 200));
 c.ws.close();
@@ -143,11 +150,20 @@ c2.frames.length = 0;
 c2.send({ t: "term_attach", sid: "s3", subject: "e2e-shell", resume: ready3.resume, from: seq1 });
 const back = await c2.waitFor((f) => f.t === "term_ready" && f.sid === "s3");
 check("凭证接回成功并换新凭证", back !== null && back.from === seq1 && back.resume && back.resume !== ready3.resume, JSON.stringify(back));
-await c2.waitFor(() => recv(c2, "s3").map((f) => Buffer.from(f.d, "base64").toString()).join("").includes("gap-300"));
+await c2.waitFor(() =>
+  recv(c2, "s3")
+    .map((f) => Buffer.from(f.d, "base64").toString())
+    .join("")
+    .includes("gap-300"),
+);
 const got2 = recv(c2, "s3");
 const all = [...got1, ...got2].map((f) => Buffer.from(f.d, "base64").toString()).join("");
 check("接回补发从断开处开始", got2[0]?.seq === seq1, `${got2[0]?.seq} vs ${seq1}`);
-check("断开期间的输出不丢不重", ["gap-100", "gap-200", "gap-300", "mark-42"].every((m) => all.split(m).length === 2), all.slice(-300));
+check(
+  "断开期间的输出不丢不重",
+  ["gap-100", "gap-200", "gap-300", "mark-42"].every((m) => all.split(m).length === 2),
+  all.slice(-300),
+);
 c2.send({ t: "term_ack", sid: "s3", seq: seq1 + got2.reduce((n, f) => n + Buffer.from(f.d, "base64").length, 0) });
 
 // 文件: 列 home, 上传两块, 下载回来比对
@@ -186,6 +202,24 @@ c2.send({ t: "dk_list", sid: "nope", id: "k2" });
 check("dk_* 不能挂在别人的会话上", (await c2.waitFor((f) => f.t === "dk_res" && f.id === "k2"))?.err !== undefined);
 c2.send({ t: "term_close", sid: "s3" });
 c2.ws.close();
+
+// Docker 页 (#206): 独立的 kind = "dk" 会话, 探针不开 pty; dk_* 可用, fs_* 被拒
+r = await call(POST, `${V1}/shell/ticket`, access, { subject: "e2e-shell", password: PASS });
+const c3 = client(access, "e2e-term-dk");
+await c3.open;
+c3.send({ t: "term_open", sid: "d1", subject: "e2e-shell", ticket: r.body.ticket, cols: 80, rows: 24, kind: "dk" });
+check("Docker 会话就绪", (await c3.waitFor((f) => f.t === "term_ready" && f.sid === "d1")) !== null);
+c3.send({ t: "dk_list", sid: "d1", id: "k3" });
+const dk3 = await c3.waitFor((f) => f.t === "dk_res" && f.id === "k3");
+check("Docker 会话上 dk_list 有回包", dk3 !== null && (dk3.available === false ? typeof dk3.err === "string" : Array.isArray(dk3.containers)), JSON.stringify(dk3)?.slice(0, 200));
+c3.send({ t: "dk_compose", sid: "d1", id: "k4", project: "e2e-none" });
+const cf = await c3.waitFor((f) => f.t === "dk_res" && f.id === "k4");
+check("dk_compose 回 files 数组或原因", cf !== null && (Array.isArray(cf.files) || typeof cf.err === "string"), JSON.stringify(cf)?.slice(0, 200));
+c3.send({ t: "fs_list", sid: "d1", id: "l9", path: "~" });
+check("Docker 会话不能操作文件", typeof (await c3.waitFor((f) => f.t === "fs_res" && f.id === "l9"))?.err === "string");
+check("Docker 会话没有 shell 输出", !c3.frames.some((f) => f.t === "term" && f.sid === "d1"));
+c3.send({ t: "term_close", sid: "d1" });
+c3.ws.close();
 
 r = await call("GET", `${V1}/cf/usage`, access);
 check("CF 额度未配置时返回 configured=false", r.status === 200 && r.body.configured === false, JSON.stringify(r.body));

@@ -164,7 +164,9 @@ function cpuTempFile() {
     for (const h of listDir(HWMON_DIR)) {
       const dir = `${HWMON_DIR}/${h}`;
       if (readText(`${dir}/name`) !== want) continue;
-      const inputs = listDir(dir).filter((f) => /^temp\d+_input$/.test(f)).sort();
+      const inputs = listDir(dir)
+        .filter((f) => /^temp\d+_input$/.test(f))
+        .sort();
       const pkg = inputs.find((f) => CPU_LABEL.test(readText(`${dir}/${f.replace("_input", "_label")}`)));
       const f = pkg ?? inputs[0];
       if (f && readNum(`${dir}/${f}`) !== undefined) return `${dir}/${f}`;
@@ -245,7 +247,9 @@ function osName() {
 }
 
 function hostInfo() {
-  const lan = Object.values(os.networkInterfaces()).flat().find((i) => i && !i.internal && i.family === "IPv4");
+  const lan = Object.values(os.networkInterfaces())
+    .flat()
+    .find((i) => i && !i.internal && i.family === "IPv4");
   const info = { pv: PROBE_VERSION, hostname: os.hostname(), os: osName(), arch: os.arch(), cores: os.cpus().length, memTotal: os.totalmem(), bootAt: Date.now() - os.uptime() * 1000 };
   if (SHELL_ON) info.shell = true;
   if (agent) info.agent = agent.info();

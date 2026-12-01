@@ -21,8 +21,9 @@ import { useLoc } from "./router";
 import { PluginExtHost } from "../ui/PluginExtHost";
 import { ShareSheetHost } from "../ui/share/ShareSheet";
 
-// 手机浏览器只开放终端页 (#126): 其余页面仍给 App 下载页
+// 手机浏览器只开放终端页 (#126) 与 Docker 页 (#206): 其余页面仍给 App 下载页
 const TermPage = lazy(() => import("../ui/term/TermPage"));
+const DockerPage = lazy(() => import("../ui/docker/DockerPage"));
 
 const SKIN = "ink";
 
@@ -30,7 +31,7 @@ export function App() {
   const user = useUser();
   const narrow = useLayout() === "narrow";
   const loc = useLoc();
-  const termOnly = narrow && loc.area === "res" && loc.path[0] === "term";
+  const termOnly = narrow && loc.area === "res" && (loc.path[0] === "term" || loc.path[0] === "docker");
   const [booting, setBooting] = useState(hasRefresh);
   const { accent, setAccent } = useTheme();
 
@@ -79,7 +80,17 @@ export function App() {
       {!user ? (
         <Login />
       ) : termOnly ? (
-        <Suspense fallback={null}>{user.role === "owner" ? <TermPage narrow openSubject={loc.path[1]} /> : <p className="p-6 text-sm text-muted-foreground">只有主账号能用终端</p>}</Suspense>
+        <Suspense fallback={null}>
+          {user.role !== "owner" ? (
+            <p className="p-6 text-sm text-muted-foreground">只有主账号能用终端与 Docker</p>
+          ) : loc.path[0] === "docker" ? (
+            <div className="h-full w-full bg-background">
+              <DockerPage narrow />
+            </div>
+          ) : (
+            <TermPage narrow openSubject={loc.path[1]} openExec={loc.path[2] === "exec" ? loc.path[3] : undefined} />
+          )}
+        </Suspense>
       ) : (
         <Shell />
       )}

@@ -35,7 +35,11 @@ const clientAtt = (device: string, member = false): Attachment => ({ device, pro
 function setup() {
   const socks: FakeWs[] = [];
   const audits: [string, boolean][] = [];
-  const t = new Terminals(() => socks as unknown as WebSocket[], () => "secret", async (text, loud) => void audits.push([text, loud]));
+  const t = new Terminals(
+    () => socks as unknown as WebSocket[],
+    () => "secret",
+    async (text, loud) => void audits.push([text, loud]),
+  );
   const add = (a: Attachment) => {
     const w = new FakeWs(a);
     socks.push(w);
@@ -47,7 +51,8 @@ function setup() {
     return f as Parameters<Terminals["route"]>[2];
   };
   const route = (w: FakeWs, o: Sent) => t.route(w as unknown as WebSocket, w.att, frame(o));
-  const open = async (w: FakeWs, sid: string, ticket?: string) => route(w, { t: "term_open", sid, subject: SUBJECT, ticket: ticket ?? (await t.ticket(SUBJECT)).ticket, cols: 80, rows: 24, kind: "dk" });
+  const open = async (w: FakeWs, sid: string, ticket?: string) =>
+    route(w, { t: "term_open", sid, subject: SUBJECT, ticket: ticket ?? (await t.ticket(SUBJECT)).ticket, cols: 80, rows: 24, kind: "dk" });
   return { t, add, route, open, audits };
 }
 
@@ -66,10 +71,26 @@ test("主账号凭票据开 Docker 会话: 探针收到带 kind 的 term_open, d
     { t: "dk_compose", sid: "d1", id: "q1", project: "site" },
     { t: "dk_inspect", sid: "d1", id: "q2", cid: "abc" },
   ]);
-  await route(probe, { t: "dk_res", sid: "d1", id: "q1", files: [{ path: "/srv/site/compose.yaml", text: "services: {}\n" }, { path: "/srv/site/x.yaml", err: "没有权限读取" }] });
+  await route(probe, {
+    t: "dk_res",
+    sid: "d1",
+    id: "q1",
+    files: [
+      { path: "/srv/site/compose.yaml", text: "services: {}\n" },
+      { path: "/srv/site/x.yaml", err: "没有权限读取" },
+    ],
+  });
   await route(probe, { t: "dk_res", sid: "d1", id: "q2", inspect: { env: ["A=1"], networks: [{ name: "site_default", ip: "172.18.0.2" }], restart: "always" } });
   assert.deepEqual(a.take(), [
-    { t: "dk_res", sid: "d1", id: "q1", files: [{ path: "/srv/site/compose.yaml", text: "services: {}\n" }, { path: "/srv/site/x.yaml", err: "没有权限读取" }] },
+    {
+      t: "dk_res",
+      sid: "d1",
+      id: "q1",
+      files: [
+        { path: "/srv/site/compose.yaml", text: "services: {}\n" },
+        { path: "/srv/site/x.yaml", err: "没有权限读取" },
+      ],
+    },
     { t: "dk_res", sid: "d1", id: "q2", inspect: { env: ["A=1"], networks: [{ name: "site_default", ip: "172.18.0.2" }], restart: "always" } },
   ]);
   // 别的连接拿着 sid 也发不了
@@ -115,6 +136,8 @@ test("dk 帧解析: compose 只收项目名, 回包的文件与详情有上限",
   assert.deepEqual(parseClientFrame(JSON.stringify({ t: "term_open", sid: "s", cols: 1, rows: 1, kind: "pty" })), { t: "term_open", sid: "s", cols: 1, rows: 1 });
   const big = parseClientFrame(JSON.stringify({ t: "dk_res", sid: "s", id: "i", files: Array.from({ length: 20 }, (_, n) => ({ path: `/a${n}`, text: "x" })) })) as { files: unknown[] };
   assert.equal(big.files.length, 8);
-  const res = parseClientFrame(JSON.stringify({ t: "dk_res", sid: "s", id: "i", containers: [{ id: "c", workdir: "/srv/site", configFiles: ["/srv/site/compose.yaml", 3] }] })) as { containers: { workdir: string; configFiles: string[] }[] };
+  const res = parseClientFrame(JSON.stringify({ t: "dk_res", sid: "s", id: "i", containers: [{ id: "c", workdir: "/srv/site", configFiles: ["/srv/site/compose.yaml", 3] }] })) as {
+    containers: { workdir: string; configFiles: string[] }[];
+  };
   assert.deepEqual([res.containers[0]?.workdir, res.containers[0]?.configFiles], ["/srv/site", ["/srv/site/compose.yaml"]]);
 });

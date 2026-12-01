@@ -45,6 +45,11 @@ class TermTabs {
     return !!t && t.exp - TICKET_MARGIN_MS > Date.now();
   }
 
+  // 还有效的票据 (Docker 页与终端共用: 同一主机输一次密码, 60 秒内两边都能开)
+  validTicket(subject: string): string | null {
+    return this.hasTicket(subject) ? this.tickets.get(subject)!.ticket : null;
+  }
+
   async ticket(subject: string, password: string): Promise<void> {
     const t = await api<{ ticket: string; exp: number }>(PATH_SHELL_TICKET, { method: "POST", body: JSON.stringify({ subject, password }) });
     this.tickets.set(subject, t);
@@ -171,7 +176,9 @@ class TermTabs {
   }
 
   private persist(): void {
-    const saved: Saved[] = this.snap.tabs.filter((t) => t.session.status !== "closed" && t.session.resume).map((t) => ({ id: t.id, subject: t.subject, title: t.title, sid: t.session.sid, resume: t.session.resume }));
+    const saved: Saved[] = this.snap.tabs
+      .filter((t) => t.session.status !== "closed" && t.session.resume)
+      .map((t) => ({ id: t.id, subject: t.subject, title: t.title, sid: t.session.sid, resume: t.session.resume }));
     sessionStorage.setItem(STORAGE_TABS, JSON.stringify(saved));
   }
 

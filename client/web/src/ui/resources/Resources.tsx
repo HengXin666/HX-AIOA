@@ -12,6 +12,7 @@ import { nav, useLoc } from "../../app/router";
 
 const DriveView = lazy(() => import("../drive/DriveView"));
 const TermPage = lazy(() => import("../term/TermPage"));
+const DockerPage = lazy(() => import("../docker/DockerPage"));
 
 // #/res/drive/<目录...>: 目录逐级成段, 刷新与收藏地址都能回到同一目录 (#186, 原在 #/overview/drive)
 function DriveTab() {
@@ -29,12 +30,13 @@ function DriveTab() {
 // 分栏与侧栏 "资源" 的子项同一份 (图标, 名字, 只给主人), 自选图标也跟着侧栏走 (#167)
 const TABS = (NAV.find((n) => n.area === "res")?.subs ?? []).map((s) => ({ ...s, tab: s.path[0] as ResTab }));
 
-// 资源页: 主机 / CF 额度 (只主人) / GitHub / 网盘 / 终端 (只主人) / hxoa 分栏, 各自懒加载在这一个包里 (图表层只在这里用)
+// 资源页: 主机 / CF 额度 (只主人) / GitHub / 网盘 / 终端 / Docker (只主人) / hxoa 分栏, 各自懒加载在这一个包里 (图表层只在这里用)
 export default function Resources({ route, layout }: { route: Extract<Route, { name: "res" }>; layout: Layout }) {
   const user = useUser();
   const icons = useNavIcons();
   const owner = user?.role === "owner";
-  const tab = (route.tab === "cf" || route.tab === "term") && !owner ? "hosts" : route.tab;
+  const loc = useLoc();
+  const tab = (route.tab === "cf" || route.tab === "term" || route.tab === "docker") && !owner ? "hosts" : route.tab;
   // 网盘成员也能进 (#188): 主人授权了才看得到文件夹, 没授权时页面里说明
   return (
     <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
@@ -68,7 +70,12 @@ export default function Resources({ route, layout }: { route: Extract<Route, { n
         )}
         {tab === "term" && (
           <Suspense fallback={null}>
-            <TermPage openSubject={route.id} />
+            <TermPage openSubject={route.id} openExec={loc.path[2] === "exec" ? loc.path[3] : undefined} />
+          </Suspense>
+        )}
+        {tab === "docker" && (
+          <Suspense fallback={null}>
+            <DockerPage narrow={layout === "narrow"} />
           </Suspense>
         )}
       </div>

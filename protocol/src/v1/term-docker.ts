@@ -88,19 +88,35 @@ function parseContainer(v: unknown): DkContainer | null {
     const o = (m ?? {}) as Record<string, unknown>;
     return typeof o.dst === "string" ? [{ type: text(o.type, 16), src: text(o.src, 1024), dst: text(o.dst, 1024), rw: o.rw !== false }] : [];
   });
-  const out: DkContainer = { id: c.id, name: text(c.name, 256), image: text(c.image, 512), state: text(c.state, 32), status: text(c.status, 128), created: int(c.created) ? c.created : 0, ports, mounts };
+  const out: DkContainer = {
+    id: c.id,
+    name: text(c.name, 256),
+    image: text(c.image, 512),
+    state: text(c.state, 32),
+    status: text(c.status, 128),
+    created: int(c.created) ? c.created : 0,
+    ports,
+    mounts,
+  };
   if (typeof c.project === "string" && c.project) out.project = text(c.project, 128);
   if (typeof c.service === "string" && c.service) out.service = text(c.service, 128);
   if (typeof c.cmd === "string" && c.cmd) out.cmd = text(c.cmd, 1024);
   if (typeof c.workdir === "string" && c.workdir) out.workdir = text(c.workdir, MAX_PATH);
-  if (Array.isArray(c.configFiles)) out.configFiles = c.configFiles.filter((p): p is string => typeof p === "string" && !!p).slice(0, DK_COMPOSE_MAX_FILES).map((p) => text(p, MAX_PATH));
+  if (Array.isArray(c.configFiles))
+    out.configFiles = c.configFiles
+      .filter((p): p is string => typeof p === "string" && !!p)
+      .slice(0, DK_COMPOSE_MAX_FILES)
+      .map((p) => text(p, MAX_PATH));
   return out;
 }
 
 function parseInspect(v: unknown): DkInspect | undefined {
   if (typeof v !== "object" || v === null) return undefined;
   const o = v as Record<string, unknown>;
-  const env = (Array.isArray(o.env) ? o.env : []).filter((e): e is string => typeof e === "string").slice(0, MAX_ENV).map((e) => text(e, MAX_ENV_LEN));
+  const env = (Array.isArray(o.env) ? o.env : [])
+    .filter((e): e is string => typeof e === "string")
+    .slice(0, MAX_ENV)
+    .map((e) => text(e, MAX_ENV_LEN));
   const networks = (Array.isArray(o.networks) ? o.networks : []).slice(0, MAX_NETS).flatMap((n) => {
     const x = (n ?? {}) as Record<string, unknown>;
     return typeof x.name === "string" && x.name ? [{ name: text(x.name, 128), ...(typeof x.ip === "string" && x.ip ? { ip: text(x.ip, 64) } : {}) }] : [];

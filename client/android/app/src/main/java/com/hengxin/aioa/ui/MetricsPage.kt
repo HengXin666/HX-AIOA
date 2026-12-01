@@ -17,6 +17,9 @@ import kotlinx.coroutines.launch
 import com.hengxin.aioa.ui.term.ShellPasswordDialog
 import com.hengxin.aioa.ui.term.TermTab
 import com.hengxin.aioa.ui.term.TerminalDialog
+import com.hengxin.aioa.ui.term.execCommand
+import com.hengxin.aioa.ui.docker.DockerPage
+import androidx.activity.compose.BackHandler
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.kit.AdaptiveGrid
 import com.hengxin.aioa.kit.Card
@@ -51,37 +54,42 @@ fun MetricsPage(chat: ChatModel) {
     val current = spaces.spaces.firstOrNull { it.id == spaces.currentId } ?: spaces.spaces.firstOrNull()
     WatchProbes(state, current?.metricSubjects().orEmpty())
     var adding by remember { mutableStateOf(false) }
-    var askFor by remember { mutableStateOf<String?>(null) }
+    // 要密码的主机与拿到票据后做什么 (开终端标签, 或连 Docker 页)
+    var askFor by remember { mutableStateOf<Pair<String, (String) -> Unit>?>(null) }
+    // Docker 独立页 (#206): 资源页里用状态切整页
+    var docker by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     // 终端标签 (#206): 同一主机 60 秒内再开不用重输密码
     var termTabs by remember { mutableStateOf(listOf<TermTab>()) }
     var termActive by remember { mutableStateOf("") }
     val tickets = remember { mutableMapOf<String, Pair<String, Long>>() }
-    fun addTab(subject: String, ticket: String) {
-        val tab = TermTab(java.util.UUID.randomUUID().toString(), subject, ticket)
+    fun addTab(subject: String, ticket: String, init: String? = null, title: String = subject) {
+        val tab = TermTab(java.util.UUID.randomUUID().toString(), subject, ticket, init, title)
         termTabs = termTabs + tab
         termActive = tab.sid
     }
-    fun openTerm(subject: String) {
-        val t = tickets[subject]?.takeIf { System.currentTimeMillis() - it.second < TICKET_REUSE_MS }
-        if (t != null) addTab(subject, t.first) else askFor = subject
+    fun validTicket(subject: String): String? = tickets[subject]?.takeIf { System.currentTimeMillis() - it.second < TICKET_REUSE_MS }?.first
+    fun withTicket(subject: String, then: (String) -> Unit) {
+        validTicket(subject)?.let(then) ?: run { askFor = subject to then }
     }
+    // init: Docker 页 "进入终端" 带来的 docker exec 命令, 标签接上后先发
+    fun openTerm(subject: String, init: String? = null, title: String = subject) = withTicket(subject) { addTab(subject, it, init, title) }
     var dropping by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     dropping?.let { s -> DeleteHostDialog(s) { dropping = null } }
     if (adding) AddHostDialog { adding = false }
-    askFor?.let { s ->
+    askFor?.let { (s, then) ->
         ShellPasswordDialog(s, { askFor = null }) { ticket ->
             askFor = null
             tickets[s] = ticket to System.currentTimeMillis()
-            addTab(s, ticket)
+            then(ticket)
         }
     }
     if (termTabs.isNotEmpty()) {
         TerminalDialog(
             chat.terms, chat.metrics, termTabs, termActive,
             onSelect = { termActive = it },
-            onAdd = ::openTerm,
+            onAdd = { openTerm(it) },
             onCloseTab = { sid ->
                 val i = termTabs.indexOfFirst { it.sid == sid }
                 termTabs = termTabs.filter { it.sid != sid }
@@ -90,10 +98,17 @@ fun MetricsPage(chat: ChatModel) {
             onClose = { termTabs = emptyList() },
         )
     }
+    if (docker) {
+        BackHandler { docker = false }
+        DockerPage(chat.terms, state.hosts, ::validTicket, ::withTicket, onExec = { s, c -> openTerm(s, execCommand(c.name), "$s · ${c.name}") }, onClose = { docker = false })
+        return
+    }
     PageColumn(Tab.RESOURCES.label) {
         CfUsageCard()
         val carded = state.hosts.map { it.subject }.toSet()
         Card { SettingRow("server", "添加主机", "一行命令安装探针", { adding = true }) }
+        // Docker 独立页 (#206): 只列开了终端的在线主机, 门槛与终端相同
+        if (state.hosts.any { it.shell && it.online }) Card { SettingRow("container", "Docker", "按 compose 项目看容器, 日志与配置文件", { docker = true }) }
         // 主机一行一台, 点开才显示详细面板 (#138)
         var openHost by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
         val clip = androidx.compose.ui.platform.LocalClipboardManager.current

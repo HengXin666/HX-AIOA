@@ -22,7 +22,12 @@ export function composeOf(labels = {}) {
     .map((p) => p.trim())
     .filter(Boolean)
     .map((p) => (isAbsolute(p) || !workdir ? p : resolve(workdir, p)));
-  return { project, ...(labels[LABEL_SERVICE] ? { service: labels[LABEL_SERVICE] } : {}), ...(workdir ? { workdir } : {}), ...(files.length ? { configFiles: [...new Set(files)].slice(0, COMPOSE_MAX_FILES) } : {}) };
+  return {
+    project,
+    ...(labels[LABEL_SERVICE] ? { service: labels[LABEL_SERVICE] } : {}),
+    ...(workdir ? { workdir } : {}),
+    ...(files.length ? { configFiles: [...new Set(files)].slice(0, COMPOSE_MAX_FILES) } : {}),
+  };
 }
 
 function readErr(e) {

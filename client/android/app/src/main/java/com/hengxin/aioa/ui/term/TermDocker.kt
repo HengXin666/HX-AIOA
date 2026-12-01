@@ -10,6 +10,10 @@ import java.util.Base64
 // 与 protocol/src/v1/term-docker.ts 同值
 const val DK_FRAME_PREFIX = "dk_"
 const val DK_LOG_TAIL = 500
+// 认 kind = "dk" 会话, dk_inspect, dk_compose 的最低探针版本 (与 protocol DK_PROBE_MIN 同值)
+const val DK_PROBE_MIN = 7
+// Docker 页的会话种类 (与 protocol TERM_KIND_DK 同值)
+const val TERM_KIND_DK = "dk"
 private const val REQ_TIMEOUT_MS = 20_000L
 private const val KEY_T = "t"
 private const val KEY_ID = "id"
@@ -37,7 +41,14 @@ data class DkContainer(
     val project: String?,
     val service: String?,
     val cmd: String?,
+    // compose 项目的工作目录与配置文件 (标签里的原样路径)
+    val workdir: String? = null,
+    val configFiles: List<String> = emptyList(),
 )
+// 单个容器的详情 (dk_inspect): 环境变量 KEY=VALUE, 重启策略, 网络 (名字 to 地址), 启动时刻 (ISO), 健康检查
+data class DkInspect(val env: List<String>, val restart: String?, val networks: List<Pair<String, String?>>, val started: String?, val health: String?)
+// compose 配置文件: 读到了给 text, 读不到给 err
+data class DkComposeFile(val path: String, val text: String?, val err: String?)
 /** available 为假: 这台主机没有 Docker 或没权限, err 写原因。 */
 data class DkList(val available: Boolean, val err: String?, val containers: List<DkContainer>)
 
@@ -58,11 +69,20 @@ internal fun parseContainer(o: JSONObject): DkContainer? {
     val mounts = o.optJSONArray("mounts").objects().mapNotNull { m ->
         m.str("dst")?.let { DkMount(m.optString("type"), m.optString("src"), it, m.optBoolean("rw", true)) }
     }
-    return DkContainer(id, o.optString("name"), o.optString("image"), o.optString("state"), o.optString("status"), o.optLong("created"), ports, mounts, o.str("project"), o.str("service"), o.str("cmd"))
+    val files = o.optJSONArray("configFiles")?.let { a -> (0 until a.length()).mapNotNull { a.optString(it).ifEmpty { null } } }.orEmpty()
+    return DkContainer(id, o.optString("name"), o.optString("image"), o.optString("state"), o.optString("status"), o.optLong("created"), ports, mounts, o.str("project"), o.str("service"), o.str("cmd"), o.str("workdir"), files)
 }
 
+internal fun parseInspect(o: JSONObject?): DkInspect {
+    val env = o?.optJSONArray("env")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+    val nets = o?.optJSONArray("networks").objects().mapNotNull { n -> n.str("name")?.let { it to n.str("ip") } }
+    return DkInspect(env, o?.str("restart"), nets, o?.str("started"), o?.str("health"))
+}
+
+internal fun parseFiles(a: JSONArray?): List<DkComposeFile> = a.objects().mapNotNull { f -> f.str("path")?.let { DkComposeFile(it, if (f.has("text")) f.optString("text") else null, f.str(KEY_ERR)) } }
+
 /**
- * 一个终端会话上的 Docker 操作 (#206, 与 Web 的 term/docker.ts 同一套 dk_* 帧, 写法同 [TermFs]):
+ * 一个会话 (Docker 页的 kind = "dk" 会话) 上的 Docker 操作 (#206, 与 Web 的 term/docker.ts 同一套 dk_* 帧, 写法同 [TermFs]):
  * 请求按 id 配对 dk_res; 日志先给最近 tail 行再一直跟随, dk_log 块按 id 交给订阅者, dk_end 结束。
  * 都在主线程 (帧从主线程来)。断线时进行中的请求失败, 日志结束 (重连后由页面重新打开)。
  */
@@ -121,6 +141,11 @@ class TermDocker(private val send: (JSONObject) -> Boolean) {
     suspend fun action(cid: String, action: DkAction) {
         req(JSONObject().put(KEY_T, "dk_action").put(KEY_CID, cid).put("action", action.wire))
     }
+
+    suspend fun inspect(cid: String): DkInspect = parseInspect(req(JSONObject().put(KEY_T, "dk_inspect").put(KEY_CID, cid)).optJSONObject("inspect"))
+
+    /** 只按项目名读: 探针从这个项目容器的标签里找配置文件。 */
+    suspend fun compose(project: String): List<DkComposeFile> = parseFiles(req(JSONObject().put(KEY_T, "dk_compose").put("project", project)).optJSONArray("files"))
 
     /** 跟随日志: 回包成功后才返回句柄; onData 收原始字节 (已去掉 Docker 多路复用帧头), onEnd 收结束原因。 */
     suspend fun logs(cid: String, tail: Int, onData: (ByteArray) -> Unit, onEnd: (String) -> Unit): LogFollow {

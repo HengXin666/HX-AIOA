@@ -7,8 +7,8 @@ import { useEffect, useState } from "react";
 import { termTabs } from "../../term/tabs";
 import type { HostOpt } from "./TabStrip";
 
-// 第三道门: 每次打开终端都要主账号密码换一张 60 秒的票据 (接回已开的会话不用)
-export function TicketDialog({ host, onClose, onOk }: { host: HostOpt | null; onClose: () => void; onOk: (h: HostOpt) => void }) {
+// 第三道门: 每次打开终端都要主账号密码换一张 60 秒的票据 (接回已开的会话不用); Docker 页 (#206) 同一张票据, what 换标题
+export function TicketDialog({ host, onClose, onOk, what = "终端" }: { host: HostOpt | null; onClose: () => void; onOk: (h: HostOpt) => void; what?: string }) {
   const [pw, setPw] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -35,7 +35,7 @@ export function TicketDialog({ host, onClose, onOk }: { host: HostOpt | null; on
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ShieldCheck className="size-4" />
-            打开 {host?.name} 的终端
+            打开 {host?.name} 的{what}
           </DialogTitle>
           <DialogDescription>输入主账号密码。断线或刷新页面后会自动接回, 不用再输。</DialogDescription>
         </DialogHeader>

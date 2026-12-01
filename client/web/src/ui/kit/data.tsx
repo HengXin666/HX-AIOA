@@ -140,7 +140,7 @@ export function KitNotice({ tone, title, action, children }: { tone: KitTone; ti
   return (
     <Alert variant={KIT_ALERT[tone]}>
       {title && <AlertTitle>{title}</AlertTitle>}
-      <AlertDescription className="flex flex-wrap items-center gap-2 break-all">
+      <AlertDescription className="flex flex-wrap items-center gap-2 break-words">
         <span className="min-w-0 flex-1">{children}</span>
         {action}
       </AlertDescription>

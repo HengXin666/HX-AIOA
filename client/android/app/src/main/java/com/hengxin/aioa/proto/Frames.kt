@@ -250,8 +250,10 @@ object Frames {
     }
 
     /** 开终端会话: ticket 是输入密码换来的 60 秒票据。 */
-    fun termOpen(sid: String, subject: String, ticket: String, cols: Int, rows: Int): String =
-        JSONObject().put(KEY_T, "term_open").put(KEY_SID, sid).put("subject", subject).put("ticket", ticket).put(KEY_COLS, cols).put(KEY_ROWS, rows).toString()
+    /** kind 为 "dk" 是 Docker 页的会话 (#206): 探针不开 pty, 只挂 dk_* 帧。 */
+    fun termOpen(sid: String, subject: String, ticket: String, cols: Int, rows: Int, kind: String? = null): String =
+        JSONObject().put(KEY_T, "term_open").put(KEY_SID, sid).put("subject", subject).put("ticket", ticket).put(KEY_COLS, cols).put(KEY_ROWS, rows)
+            .apply { kind?.let { put("kind", it) } }.toString()
 
     fun term(sid: String, b64: String): String = JSONObject().put(KEY_T, "term").put(KEY_SID, sid).put("d", b64).toString()
 

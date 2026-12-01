@@ -15,28 +15,27 @@ import { useFontSize, useTabs, useVisualHeight } from "./hooks";
 import { KeyBar } from "./KeyBar";
 import { TabStrip, type HostOpt } from "./TabStrip";
 import { TermView, type Slot } from "./TermView";
-import { DockerPanel } from "./DockerPanel";
 import { HostStats } from "./HostStats";
-import { SideSwitch, type SidePane } from "./SideSwitch";
 import { resources } from "../../core/resources";
 import { TicketDialog } from "./TicketDialog";
 import { TipButton } from "./TipButton";
 import { TransferPanel } from "./Transfers";
-import { Quiet } from "../overview/parts";
+import { KitQuiet } from "../kit";
+import { execCommand } from "../../term/docker";
 
 const quote = (p: string) => `'${p.replace(/'/g, `'\\''`)}'`;
 
 // 终端页 (#126): 跨主机多标签; 电脑宽度 = 左侧文件树 + 标签 + 终端 (可拖宽), 窄屏 = 单栏 + 抽屉文件树 + 快捷键行
-export default function TermPage({ narrow = false, openSubject }: { narrow?: boolean; openSubject?: string }) {
+// openExec (#206): Docker 页 "进入终端" 带来的容器名, 新标签开好后在里面跑 docker exec -it
+export default function TermPage({ narrow = false, openSubject, openExec }: { narrow?: boolean; openSubject?: string; openExec?: string }) {
   const { tabs, active: left, split, focus } = useTabs();
   // 分栏时 "当前标签" 是获得焦点那一栏的; 文件树, 快捷键行, 标签高亮都跟它
   const active = focus === 1 && split ? split : left;
   const slotOf = (id: string): Slot => (split ? (id === left ? "left" : id === split ? "right" : null) : id === left ? "full" : null);
   const res = useResources();
   const [font, setFont] = useFontSize();
-  const [asking, setAsking] = useState<HostOpt | null>(null);
+  const [asking, setAsking] = useState<{ host: HostOpt; init?: string } | null>(null);
   const [drawer, setDrawer] = useState(false);
-  const [pane, setPane] = useState<SidePane>("files");
   const side = useRef<ResizablePanelHandle>(null);
   const vh = useVisualHeight();
   useEffect(() => termTabs.attach(), []);
@@ -50,22 +49,27 @@ export default function TermPage({ narrow = false, openSubject }: { narrow?: boo
   }, [watchKey]);
 
   const hosts = useMemo<HostOpt[]>(() => res.hosts.filter((h) => h.info.shell && h.online !== false).map((h) => ({ subject: h.subject, name: h.info.hostname ?? h.subject })), [res.hosts]);
-  const start = (h: HostOpt) => {
-    if (termTabs.hasTicket(h.subject)) termTabs.open(h.subject, h.name);
-    else setAsking(h);
+  // init: 标签开好后先输入的一行 (排队到会话接上才发)
+  const openTab = (h: HostOpt, init?: string) => {
+    const tab = termTabs.open(h.subject, init ? `${h.name} · ${init}` : h.name);
+    if (tab && init) tab.session.input(execCommand(init));
   };
-  // 主机卡片的 "打开终端": #/res/term/<主体>, 用一次就去掉
+  const start = (h: HostOpt, init?: string) => {
+    if (termTabs.hasTicket(h.subject)) openTab(h, init);
+    else setAsking({ host: h, init });
+  };
+  // 主机卡片的 "打开终端": #/res/term/<主体>; Docker 页的 "进入终端": #/res/term/<主体>/exec/<容器名>; 用一次就去掉
   useEffect(() => {
     if (!openSubject) return;
     const h = hosts.find((x) => x.subject === openSubject) ?? { subject: openSubject, name: openSubject };
-    start(h);
+    start(h, openExec);
     nav("res", "term");
-  }, [openSubject]);
+  }, [openSubject, openExec]);
 
   const cur = tabs.find((t) => t.id === active);
   const reopen = (t: Tab) => {
     termTabs.close(t.id);
-    start({ subject: t.subject, name: t.title });
+    start({ subject: t.subject, name: t.title.split(" · ")[0] ?? t.title });
   };
   const tools = (
     <>
@@ -108,20 +112,18 @@ export default function TermPage({ narrow = false, openSubject }: { narrow?: boo
       {!tabs.length && <Welcome hosts={hosts} onPick={start} />}
     </div>
   );
-  // 左栏: 文件 / Docker 两页 (#206); 文件树每个标签各一棵常驻 (保留展开状态), Docker 只给当前标签建
+  // 左栏只有文件 (Docker 是独立的大页 #/res/docker, #206); 文件树每个标签各一棵常驻 (保留展开状态)
   const trees = (
     <>
-      <SideSwitch value={pane} onChange={setPane} />
       {tabs.map((t) => (
-        <div key={t.id} hidden={t.id !== active || pane !== "files"} className="flex min-h-0 flex-1 flex-col">
+        <div key={t.id} hidden={t.id !== active} className="flex min-h-0 flex-1 flex-col">
           <FileTree tab={t} onCd={(dir) => (t.session.input(`cd ${quote(dir)}\r`), setDrawer(false))} />
         </div>
       ))}
-      {cur && pane === "docker" && <DockerPanel key={cur.id} tab={cur} onExec={() => setDrawer(false)} />}
     </>
   );
   const strip = <TabStrip tabs={tabs} active={active} hosts={hosts} onNew={start} trailing={tools} />;
-  const dialog = <TicketDialog host={asking} onClose={() => setAsking(null)} onOk={(h) => (termTabs.open(h.subject, h.name), setAsking(null))} />;
+  const dialog = <TicketDialog host={asking?.host ?? null} onClose={() => setAsking(null)} onOk={(h) => (openTab(h, asking?.init), setAsking(null))} />;
 
   if (narrow) {
     return (
@@ -144,7 +146,7 @@ export default function TermPage({ narrow = false, openSubject }: { narrow?: boo
   return (
     <ResizablePanelGroup direction="horizontal" autoSaveId="aioa.term.split" className="h-full min-h-0 w-full">
       <ResizablePanel panelRef={side} defaultSize="280px" minSize="200px" maxSize="50%" collapsible collapsedSize={0} className="flex min-h-0 flex-col border-r bg-sidebar/40">
-        {cur ? trees : <Quiet icon={<SquareTerminal />}>开一个终端后这里显示那台主机的文件与容器</Quiet>}
+        {cur ? trees : <KitQuiet icon={<SquareTerminal />}>开一个终端后这里显示那台主机的文件</KitQuiet>}
         <TransferPanel />
         {cur && <HostStats subject={cur.subject} />}
       </ResizablePanel>

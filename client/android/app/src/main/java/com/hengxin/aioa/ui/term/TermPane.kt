@@ -19,8 +19,8 @@ private const val PAGE = "file:///android_asset/term/index.html"
 private const val BRIDGE = "Bridge"
 private const val BG = "#0D1117"
 
-/** 一个终端标签 (#206): sid 由打开它的页面生成, ticket 是输入密码换来的 60 秒票据。 */
-data class TermTab(val sid: String, val subject: String, val ticket: String)
+/** 一个终端标签 (#206): sid 由打开它的页面生成, ticket 是输入密码换来的 60 秒票据; init 是接上后先发的一行 (Docker 页 "进入终端")。 */
+data class TermTab(val sid: String, val subject: String, val ticket: String, val init: String? = null, val title: String = subject)
 
 enum class Phase { CONNECTING, READY, RECONNECTING, CLOSED }
 
@@ -67,6 +67,7 @@ fun TermPane(hub: TermHub, tab: TermTab, state: TermPaneState, modifier: Modifie
                 state.note = ""
                 if (trunc) js("sys(${JSONObject.quote("[$TXT_TRUNC]")})")
                 if (first) js("focusTerm()")
+                if (first) tab.init?.let { hub.input(tab.sid, java.util.Base64.getEncoder().encodeToString(it.toByteArray())) }
             }
             override fun reconnecting(reason: String?) {
                 if (state.phase == Phase.CLOSED) return

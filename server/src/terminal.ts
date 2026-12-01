@@ -1,4 +1,20 @@
-import { DK_CLIENT_ONLY, DK_FRAME_PREFIX, DK_PROBE_MIN, DK_PROBE_ONLY, TERM_KIND_DK, FS_CLIENT_ONLY, FS_FRAME_PREFIX, FS_PROBE_ONLY, type DkFrame, TERM_MAX_SESSIONS, TERM_TICKET_MS, type FsFrame, type TermAttachFrame, type TermFrame, type TermOpenFrame } from "@hx-aioa/protocol";
+import {
+  DK_CLIENT_ONLY,
+  DK_FRAME_PREFIX,
+  DK_PROBE_MIN,
+  DK_PROBE_ONLY,
+  TERM_KIND_DK,
+  FS_CLIENT_ONLY,
+  FS_FRAME_PREFIX,
+  FS_PROBE_ONLY,
+  type DkFrame,
+  TERM_MAX_SESSIONS,
+  TERM_TICKET_MS,
+  type FsFrame,
+  type TermAttachFrame,
+  type TermFrame,
+  type TermOpenFrame,
+} from "@hx-aioa/protocol";
 import { hmac, randomId, safeEqual } from "./auth";
 import { isProbe } from "./metrics";
 import { type Attachment, attOf, sendFrame } from "./sockets";

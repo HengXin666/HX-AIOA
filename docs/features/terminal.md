@@ -80,14 +80,11 @@ App ⇄ Hub ⇄ 探针 原样转发字节 (base64), 探针用 python3 `pty` 开�
 - 分栏 (电脑宽度): 工具栏 "向右分栏" 左右各显示一个标签, 焦点在哪栏, 点标签就换哪栏, 文件树也跟着它; 关掉一边另一边占满。终端内查找 Ctrl+Shift+F。
 - 页面: 文件树懒加载展开, 工具栏有上一级 / home / 定位到 shell 当前目录 / 新建文件夹 / 上传 / 刷新; 右键下载, 新建, 改名, 删除 (确认); 拖文件或文件夹到树的目录行或终端区上传 (终端区传到 shell 当前目录); 传输列表显示百分比与速度, 可取消。
 
-### Docker 面板 (#206)
+### Docker (#206)
 
-终端页左栏 "Docker": `dk_*` 帧与 `fs_*` 一样挂在已接上的终端会话上, 鉴权相同 (`protocol/src/v1/term-docker.ts`)。探针 `tools/probe-docker.mjs` 读本机 Docker Engine API (`DOCKER_HOST` 或 `/var/run/docker.sock`, 要求安装探针的用户在 docker 组): 按 compose 项目分组列容器, 状态, 对外端口, 挂载, 命令; 日志最近 500 行后跟随 (非 TTY 去掉多路复用帧头), 用终端引擎显示; 启动 / 停止 / 重启; "进入" 在当前终端跑 `docker exec -it`。左下角显示当前主机 CPU / 内存 / 网络 (页面在看时探针每 2 秒推)。
+Docker 不在终端页里: 资源 → Docker 是独立的大页, 设计, 帧与 compose 识别见 [docker.md](docker.md)。终端页左栏只有文件树, 左下角是当前主机 CPU / 内存 / 网络 (`HostStats`, 页面在看时探针每 2 秒推)。Docker 页的 "进入终端" 打开 `#/res/term/<主机>/exec/<容器名>`, 终端页新开一个标签并先跑 `docker exec -it` (`execCommand`)。
 
-两端同名 (#214, 以后搬进 `protocol/src/v1/ui-kit.ts` 与插槽不用改名): 分页 `SidePane` (`files` / `docker`) 与 `SideSwitch`, 面板 `DockerPanel`, 日志 `DockerLogs`, 占用 `HostStats`, 文案与判断 `RUNNING` `ACTION_TEXT` / `DkAction.label` `STOP_HINT` `NO_PROJECT_TEXT` `portText` `execCommand` (Web `client/web/src/term/docker.ts`, 安卓 `ui/term/TermDocker.kt` / `DockerPanel.kt`)。
-
-- Web 界面只用 HX-UI (`client/web/AGENTS.md` 白名单): 分页 `Tabs`, 容器行 `ItemGroup` + `Item` / `ItemTrigger` / `ItemDescription` / `ItemMeta`, 状态 `Badge` (dot + 中文状态), 详情 `Collapsible`, 空态 `Quiet`, 重启与停止 `ConfirmDialog` (失败留在框里), 按钮 `Button` / `TipButton`; 终端页其余件同样换掉了手写 `<button>` `<input>` (快捷键行, 标签改名与关闭, 传输列表头, 查找条, 会话结束条用 `Alert`, 状态用 `Badge`, 票据错误用 `Field`)。
-- 安卓只用组件库 (`client/android/AGENTS.md`), 见下文 "安卓"。
+- Web 终端页只用 HX-UI (`client/web/AGENTS.md` 白名单): 快捷键行, 标签改名与关闭, 传输列表头, 查找条, 会话结束条用 `Alert`, 状态用 `Badge`, 票据错误用 `Field`。
 
 ### 帧
 
@@ -108,8 +105,7 @@ App ⇄ Hub ⇄ 探针 原样转发字节 (base64), 探针用 python3 `pty` 开�
 | App → 探针 | `fs_list` `fs_stat` `fs_read {path, off?, tar?}` `fs_write {path, size, fresh?}` `fs_mkdir` `fs_rename {path, to}` `fs_rm`, 都带 `sid, id` |
 | 探针 → App | `{t:"fs_res", sid, id, err?, path?, home?, entries?, more?, stat?, size?, off?, name?}` |
 | 双向 | `fs_data {off, d}` `fs_ack {off}` `fs_done {size?}` `fs_cancel {reason?}` |
-| App → 探针 | `dk_list` `dk_logs {cid, tail?}` `dk_action {cid, action: start / stop / restart}` `dk_cancel`, 都带 `sid, id` (`term-docker.ts`) |
-| 探针 → App | `{t:"dk_res", sid, id, err?, available?, containers?}` `dk_log {d}` (日志块, base64) `dk_end {reason?}` |
+| App ⇄ 探针 | `dk_*` (Docker 页, 挂在 `term_open {kind:"dk"}` 的会话上), 见 [docker.md](docker.md) |
 
 ### 字体与图标
 
@@ -130,8 +126,8 @@ Web 端只做电脑宽度, 终端页是唯一例外 (#206): 手机宽度的 `App
 - 断线接回: `ui/term/TermHub.kt` 断线不关窗口, 显示 "重连中", 长连接回来或主机回来后凭证接回 (主机不在时 1 到 15 秒退避, 断开超过 30 分钟放弃), 按 seq 去重, 断线输入排队 (上限 64 KB), 接上回一次 `term_ack` 并每 64 KB 再回; 凭证只在进程内。单测 `TermHubTest`。
 - 多标签: `TerminalDialog` 顶部标签栏 (状态点, 关闭), "+" 再开一个同主机的会话 (票据 50 秒内复用, 过了再输密码); 每个标签一个 WebView (`TermPane`), 都留在组合里, 切换不断会话; 关标签结束那个会话, 关窗口结束全部。
 - 文件侧栏: `TermFs` (与 Web 同一套 `fs_*` 帧, 下载回 ack, 上传 8 块窗口) + `TermFiles` 界面: 默认 shell 当前目录, 点目录进入, 点文件下载 (系统 "另存为"), 长按打包下载 / 在终端 cd / 改名 / 删除, 上传选手机上的文件, 进度可取消。单测 `TermFsTest`。
-- 左栏 (`TermSide`): 顶部 `SideSwitch` (组件库 `Tabs`) 切 文件 / Docker, 底部 `HostStats` (CPU / 内存 / 下行 / 上行, 取资源页 `MetricsState` 的实时点; 终端从资源页打开, 那里 watch 着全部在线主机)。终端窗口固定深色, 左栏与日志在亮色主题下也用组件库的深色令牌 (`TermDark`)。
-- Docker (#206): `TermDocker` 与 Web `term/docker.ts` 同一套 `dk_*` 帧, 写法同 `TermFs` (按 id 配对 `dk_res`, `dk_log` / `dk_end` 交给订阅者, 断线全部失败); `Frames.kt` 把 `dk_*` 解析成 `ServerFrame.TermDocker`, `TermHub.docker(sid)` 按会话路由。`DockerPanel` 只用组件库: 按 compose 项目 `HomeSection` + `HomeRow` (标题 = 服务名, 次行 = 镜像, 右侧对外端口与 `SoftTag` 状态), 点开在 `extra` 里给容器 / 镜像 / 状态 / 端口 / 挂载 / 命令与 `HxButton` (日志, 进入, 重启, 停止 / 启动), 三态 `StateBody`, 重启与停止先 `ConfirmDialog`。"进入" 往当前标签发 `execCommand` (与 Web 同一条); "日志" 由 `DockerLogs` 盖在终端区域上, 复用 `assets/term/` 的 xterm 页面并切成只读 (`convertEol`, 不收键盘), 最近 500 行后跟随, 关掉发 `dk_cancel`。单测 `TermDockerTest`。
+- 左栏 (`TermSide`): 顶部标题 "文件" (手机上带收起), 中间文件树, 底部 `HostStats` (CPU / 内存 / 下行 / 上行, 取资源页 `MetricsState` 的实时点; 终端从资源页打开, 那里 watch 着全部在线主机)。终端窗口固定深色, 左栏在亮色主题下也用组件库的深色令牌 (`TermDark`)。
+- Docker (#206): 资源页里的独立页面 (`ui/docker`), 见 [docker.md](docker.md); 从那里 "进入终端" 开的标签带 `TermTab.init` (接上后先发 `execCommand`), 标题是 "主机 · 容器名"。
 - 分端 (按窗口宽度, 对应 WindowSizeClass): 宽度 840dp 起左栏常驻终端左边, 更窄时盖在终端上 (标签栏 "侧栏" 打开, 点进入 / 日志 / cd 后自动收起); 600dp 起连接状态写在标签栏右边。
 - 组件库新件 (#214, 文件头写对齐的 HX-UI 件, 进画廊 "终端侧栏" 页与 `KitScreenshotTest`, 登记在 `client/android/AGENTS.md`): `Tabs` / `TabItem` (HX-UI Tabs), `ConfirmDialog` / `ConfirmTone` (HX-UI ConfirmDialog, `onConfirm` 可挂起, 失败留在框里)。图标补了 `container` `rotate-cw` `scroll-text` `square-terminal` `arrow-down` (与 lucide-react 同名, `tools/gen_icons.py`)。
 - 字体: `assets/term/` 是 xterm 6 + unicode11, 字体用与 Web 同一份 JetBrainsMono Nerd Font Mono (Regular / Bold, `fonts/OFL.txt`), 中文回退系统字体。
@@ -142,5 +138,5 @@ Web 端只做电脑宽度, 终端页是唯一例外 (#206): 手机宽度的 `App
 
 ### 测试
 
-- 端到端: `AIOA_SERVER=http://127.0.0.1:8799 AIOA_SETUP_CODE=<SETUP_CODE> node tools/e2e-term.mjs` (配合 `wrangler dev --local`, 本地需同时给 `AUTH_TOKEN` 与 `TOKEN_SECRET`), 29 项, 含断开重连不丢不重与 fs 上传下载比对。
+- 端到端: `AIOA_SERVER=http://127.0.0.1:8799 AIOA_SETUP_CODE=<SETUP_CODE> node tools/e2e-term.mjs` (配合 `wrangler dev --local`, 本地需同时给 `AUTH_TOKEN` 与 `TOKEN_SECRET`), 36 项, 含断开重连不丢不重, fs 上传下载比对与 Docker 会话 (#206)。
 - 单测: `server/test/terminal-resume.test.ts` (Hub 的 attach / detach / 上限 / fs 鉴权), `server/test/probe-term.test.ts` (环形缓冲, 续传, 流控, fs)。

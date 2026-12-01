@@ -4,7 +4,7 @@
 
 ## 范围
 
-- 只做电脑宽度。手机宽度由 `src/ui/AppGate.tsx` 拦成安卓下载页, 不写手机布局, 不截手机图。例外: 终端页 (`src/term` 数据层, `src/ui/term` 界面, #206) 窄屏也能用 (`App.tsx` 的 `termOnly` 只渲染终端页), 改它要截 1440 与 390 两种宽度的暗色图; 设计与帧见 `docs/features/terminal.md`。
+- 只做电脑宽度。手机宽度由 `src/ui/AppGate.tsx` 拦成安卓下载页, 不写手机布局, 不截手机图。例外: 终端页 (`src/term` 数据层, `src/ui/term` 界面) 与 Docker 页 (`src/ui/docker` 界面, `src/term/docker.ts` `src/term/dk-hosts.ts` 数据层, #206) 窄屏也能用 (`App.tsx` 的 `termOnly` 只渲染这两页), 改它们要截 1440 与 390 两种宽度的暗色图; 设计与帧见 `docs/features/terminal.md` 与 `docs/features/docker.md`。
 - 界面只用 HX-UI 2 (`@hx/ui`), 缺组件去 HX-UI 提 PR, 不手写替代品。
 - 所有界面文字是中文。Agent 或第三方原样公布的英文名 (权限模式, 配置项名) 先查常量里的中文表 (如 `src/agentgui/constants.ts` 的 `MODE_ZH`), 查不到才显示原名。
 
@@ -52,6 +52,7 @@
 | 数字与指标 | `Feat` (数字在上说明在下), `Fact` (横排), `Ring`, `Meter`; 走势 `Sparkline` 及 `@hx/ui/data` 图表 | `src/ui/overview/parts.tsx`, `@hx/ui/data` |
 | 提示与空态 | `Alert` (variant), `Quiet` (卡片内空态) 或 `Empty`, 加载 `Skeleton` / `Spin`, 进度 `Progress`, 消息 `toast` (sonner) | `@hx/ui/ui/<名字>`, `src/ui/overview/parts.tsx` |
 | 弹层 | `Dialog` `Sheet` `Popover` `DropdownMenu` `ContextMenu` `HoverCard` `Command` | `@hx/ui/ui/<名字>` |
+| 代码块 (只读, 带高亮与复制) | `CodeBlock` (`language` `title` `filename` `theme="auto"` `maxHeight`), 如 Docker 页的 compose 文件 | `@hx/ui/agent` |
 | 表格 / 树 / 长列表 | `Table`, `DataTable` (`@hx/ui/data`), `Tree`, `VirtualList`, `ScrollArea` | `@hx/ui/ui/<名字>` |
 | 应用自己的件 | AIOA Kit (`Kit*`, 见上), 分栏 `Panes`, 右键菜单 `PointMenu` | `src/ui/kit/` |
 

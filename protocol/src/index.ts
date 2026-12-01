@@ -111,7 +111,19 @@ export type OfferFrame = { t: "offer"; subjects: string[] };
 export type MetricPoint = { ts: number; values: Record<string, number> };
 export type MetricFrame = { t: "metric"; subject: string; points: MetricPoint[]; history?: boolean };
 // 主机卡片: 服务端只放在探针那条连接的 attachment 里 (休眠也在), 不落库; 断开时记一行离线快照
-export type HostInfo = { hostname?: string; ip?: string; os?: string; arch?: string; cores?: number; memTotal?: number; diskTotal?: number; bootAt?: number; shell?: boolean; agent?: AgHostInfo; pv?: number };
+export type HostInfo = {
+  hostname?: string;
+  ip?: string;
+  os?: string;
+  arch?: string;
+  cores?: number;
+  memTotal?: number;
+  diskTotal?: number;
+  bootAt?: number;
+  shell?: boolean;
+  agent?: AgHostInfo;
+  pv?: number;
+};
 // 探针版本 (#184): tools/probe.mjs 的 PROBE_VERSION 要与它同步; 卡片上 pv 小于它就提示可更新, 没有 pv 是更早的探针 (不认远程更新, 要重装一次)
 export const PROBE_VERSION = 7;
 // 服务端让探针自更新: 探针重新下载自己的文件后退出, 由 systemd 拉起 (没有 systemd 时自己再起一个)
@@ -184,9 +196,7 @@ export function parseClientFrame(raw: string): ClientFrame | null {
     case "offer":
       return isSubjects(f.subjects) ? { t: f.t, subjects: f.subjects } : null;
     case "metric":
-      return typeof f.subject === "string" && isPoints(f.points)
-        ? { t: "metric", subject: f.subject, points: f.points, history: f.history === true }
-        : null;
+      return typeof f.subject === "string" && isPoints(f.points) ? { t: "metric", subject: f.subject, points: f.points, history: f.history === true } : null;
     case "host":
       return parseHost(f);
     case "probe_update_status":

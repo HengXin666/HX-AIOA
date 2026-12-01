@@ -2,6 +2,7 @@
 export const STORAGE_TABS = "aioa.term.tabs";
 export const STORAGE_FONT_SIZE = "aioa.term.fontSize";
 export const STORAGE_TREE = "aioa.term.tree";
+export const STORAGE_DK = "aioa.docker.sessions";
 
 // 字体: 与主人本机 Konsole / VS Code 终端同款; 静态资源在 public/term/fonts (懒加载, 不进主包), 安卓下一轮复用同一份
 export const TERM_FONT_NAME = "JetBrainsMono Nerd Font Mono";

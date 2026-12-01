@@ -1,4 +1,4 @@
-import { TERM_ACK_EVERY, type TermFrame } from "@hx-aioa/protocol";
+import { TERM_ACK_EVERY, type TermFrame, type TermKind } from "@hx-aioa/protocol";
 import { Emitter } from "../core/emitter";
 import { link } from "../core/link";
 import { b64ToBytes, takeNew, textToB64 } from "./codec";
@@ -9,7 +9,8 @@ export type TermStatus = "opening" | "live" | "reconnecting" | "closed";
 export type TermTransport = { write(f: TermFrame): boolean; online(): boolean };
 const HUB: TermTransport = { write: (f) => link.write(f), online: () => link.state === "online" };
 // fresh: 没有票据也开新会话 (直连由设备签名鉴权)
-export type SessionInit = { sid: string; subject: string; cols: number; rows: number; ticket?: string; resume?: string; cwd?: string; fresh?: boolean; transport?: TermTransport };
+// kind: "dk" 是 Docker 页的会话 (#206), 探针不开 pty, 只挂 dk_* 帧
+export type SessionInit = { sid: string; subject: string; cols: number; rows: number; ticket?: string; resume?: string; cwd?: string; fresh?: boolean; transport?: TermTransport; kind?: TermKind };
 // 接回时探针换了几次凭证都没回 ready: 多半是不认 term_attach 的旧探针
 const OLD_PROBE_TRIES = 3;
 
@@ -48,8 +49,8 @@ export class TermSession {
 
   start(): void {
     if (this.init.ticket || (this.init.fresh && !this.resume)) {
-      const { ticket, cwd } = this.init;
-      this.write({ t: "term_open", sid: this.sid, subject: this.subject, ...(ticket ? { ticket } : {}), cols: this.cols, rows: this.rows, ...(cwd ? { cwd } : {}) });
+      const { ticket, cwd, kind } = this.init;
+      this.write({ t: "term_open", sid: this.sid, subject: this.subject, ...(ticket ? { ticket } : {}), cols: this.cols, rows: this.rows, ...(cwd ? { cwd } : {}), ...(kind ? { kind } : {}) });
       this.arm();
     } else this.attach();
   }

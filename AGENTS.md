@@ -79,7 +79,7 @@ node tools/e2e-agent-xplat.mjs  # 跨平台 Agent e2e: 回放录制的真 Agent 
 
 ## 7. 端的范围与规范文件维护 (硬性)
 
-- Web 端只做电脑宽度: 手机宽度访问由 `client/web/src/ui/AppGate.tsx` 直接给安卓下载页, 所以不写手机 / 窄屏布局 (底部弹层, `narrow` 分支), 也不为它截图验收。唯一例外是终端页 (`#/res/term`, #206): AppGate 给 "网页终端" 入口, 窄屏单栏 + 文件树抽屉 + 快捷键行, 改它要截窄屏图。手机上的其它需求只在原生安卓 (`client/android/`) 做; 任务没点名安卓就不动安卓。
+- Web 端只做电脑宽度: 手机宽度访问由 `client/web/src/ui/AppGate.tsx` 直接给安卓下载页, 所以不写手机 / 窄屏布局 (底部弹层, `narrow` 分支), 也不为它截图验收。例外只有终端页 (`#/res/term`) 与 Docker 页 (`#/res/docker`, #206): AppGate 给 "网页终端" 与 "Docker" 入口, 终端窄屏单栏 + 文件树抽屉 + 快捷键行, Docker 窄屏列表与详情上下切换, 改它们要截窄屏图。手机上的其它需求只在原生安卓 (`client/android/`) 做; 任务没点名安卓就不动安卓。
 - Agent GUI (`client/web/src/agentgui`, `client/web/src/ui/agent/gui`) 目前只有 Web 端。
 - 本文件和子目录的 `AGENTS.md` 是活文档: 改动了目录归属, 端的范围, 验证命令, 协作流程或某个目录的约定, 同一个提交更新根 `AGENTS.md` 和受影响目录的 `AGENTS.md`。发现文件里的说法和代码对不上, 以代码为准当场改掉。每个 issue 收尾前过一遍相关的 `AGENTS.md` 是否仍然准确。
 - 子目录规范 (新建时在这里登记一行):

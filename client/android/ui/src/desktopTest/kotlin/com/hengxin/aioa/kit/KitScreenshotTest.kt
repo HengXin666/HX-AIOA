@@ -30,6 +30,18 @@ private val FEED = listOf(
     FeedItem("e2", "server", "vps-1 掉线", "容器离线 3 个", "探针", "8 分钟前", Tone.Warning, count = 4),
 )
 
+private const val COMPOSE_YAML = """services:
+  web:
+    image: nginx:1.27  # 前端
+    ports:
+      - "8080:80"
+    restart: unless-stopped
+  db:
+    image: postgres:16
+    environment:
+      PGPORT: 5432
+      DEBUG: false
+"""
 private const val STOP_HINT = "容器里正在跑的进程会被结束; 设了重启策略的容器停止后可能会被 Docker 拉起。"
 
 /** 每个组件明暗各一张; 录制: recordRoborazziDesktop, 对比: compareRoborazziDesktop, 校验: verifyRoborazziDesktop。 */
@@ -92,6 +104,13 @@ class KitScreenshotTest {
         ConfirmCard("停止 site-web-1?", STOP_HINT, "停止", "取消", ConfirmTone.Destructive, busy = false, error = "", onCancel = {}, onConfirm = {})
         ConfirmCard("重启 site-db-1?", STOP_HINT, "重启", "取消", ConfirmTone.Destructive, busy = false, error = "没有这个容器", onCancel = {}, onConfirm = {})
         ConfirmCard("清空已完成的传输?", "", "确定", "取消", ConfirmTone.Default, busy = true, error = "", onCancel = {}, onConfirm = {})
+    }
+
+    // Docker 页的 compose 文件只读视图 (#206, 对齐 HX-UI CodeBlock): yaml 着色, 行号; 其它语言原样
+    @Test
+    fun codeBlock() = shot("code_block") {
+        CodeBlock(COMPOSE_YAML, title = "compose.yaml", language = "yaml")
+        CodeBlock("FROM node:22-alpine\nRUN npm ci --omit=dev\nCMD [\"node\", \"probe.mjs\"]\n", title = "Dockerfile", language = "dockerfile")
     }
 
     @Test

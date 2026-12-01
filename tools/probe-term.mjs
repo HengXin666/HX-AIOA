@@ -144,15 +144,26 @@ export function createTerminals(send, opts = {}) {
 
   function gate(s) {
     const over = flow && s.acks && s.attached && s.sent - s.acked > ACK_WINDOW;
-    if (over && !s.paused) (s.paused = true), s.io.pause();
-    else if (!over && s.paused) (s.paused = false), s.io.resume();
+    if (over && !s.paused) ((s.paused = true), s.io.pause());
+    else if (!over && s.paused) ((s.paused = false), s.io.resume());
   }
 
   function open(f) {
     if (sessions.has(f.sid)) return send({ t: "term_close", sid: f.sid, reason: "会话已存在" });
     if (sessions.size >= MAX_SESSIONS) return send({ t: "term_close", sid: f.sid, reason: "会话已满" });
     const dkOnly = f.kind === KIND_DK;
-    const s = { ring: new Ring(dkOnly ? 1 : RING_BYTES), resume: newResume(), attached: true, sent: 0, acked: 0, paused: false, acks: false, last: now(), io: null, kind: dkOnly ? KIND_DK : undefined };
+    const s = {
+      ring: new Ring(dkOnly ? 1 : RING_BYTES),
+      resume: newResume(),
+      attached: true,
+      sent: 0,
+      acked: 0,
+      paused: false,
+      acks: false,
+      last: now(),
+      io: null,
+      kind: dkOnly ? KIND_DK : undefined,
+    };
     const onData = (b) => {
       const from = s.ring.end;
       s.ring.push(b);
