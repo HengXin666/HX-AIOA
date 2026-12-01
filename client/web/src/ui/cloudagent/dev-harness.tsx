@@ -89,7 +89,11 @@ function route(path: string, method: string): unknown {
   if (path.includes("/hxoa")) {
     if (path.endsWith("/state")) return HXOA_STATE;
     if (path.endsWith("/prompt")) return { prompt: "连接本机工作区: hxoa --base https://fs.example.com --login hx_xxxxxxxx (示例)" };
-    if (path.endsWith("/home")) return { id: "w9", path: "/home/loli/code/HX-AIOA-home" };
+    if (path.endsWith("/home")) {
+      HXOA_STATE.workspaces.push({ id: "w9", name: "HX-AIOA-home", path: "/home/loli/code/HX-AIOA-home", workers: false, exec: true, git: false, online: 0, tokens: [] } as never);
+      (HXOA_STATE.workspaces[0] as { home?: string }).home = "w9";
+      return { id: "w9", path: "/home/loli/code/HX-AIOA-home" };
+    }
     if (method === "PATCH") return { ok: true };
     if (method === "POST") return { token: { id: "t3", label: "new", online: false, ops: 0 }, prompt: "连接本机工作区: hxoa --base https://fs.example.com --login hx_new (示例)" };
     return { conns: [{ id: "h1", name: "本机", base: "http://127.0.0.1:7788", at: NOW, kind: "hxoa", hello: { version: "1" } }] };

@@ -150,7 +150,7 @@ private fun HxoaSheet(conns: List<HxoaConn>, agent: String, onClose: () -> Unit,
             }
             state?.let { st ->
                 if (cur != null) {
-                    homeNote(cur, st.workspaces).takeIf { it.isNotEmpty() }?.let { Text(it, c.textSecondary, 12) }
+                    homeNote(cur, st.workspaces).takeIf { cur.home != null && it.isNotEmpty() }?.let { Text(it, c.textSecondary, 12) }
                     ListGroup { HomePickRow(api, conn, cur, st.workspaces, st.server, { scope.launch { reload() } }) }
                 }
             }

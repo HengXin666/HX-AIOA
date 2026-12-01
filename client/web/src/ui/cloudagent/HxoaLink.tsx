@@ -143,7 +143,7 @@ function Panel({ conns, agent, onPrompt }: { conns: HxoaConn[]; agent: string; o
       </div>
       {cur && state && (
         <div className="flex flex-col gap-1">
-          {hxoaHomeNote(cur, state.workspaces) && <p className="text-[11px] text-muted-foreground">{hxoaHomeNote(cur, state.workspaces)}</p>}
+          {cur.home && hxoaHomeNote(cur, state.workspaces) && <p className="text-[11px] text-muted-foreground">{hxoaHomeNote(cur, state.workspaces)}</p>}
           <HxoaHomePick conn={conn} w={cur} state={state} onChanged={() => void reload()} compact />
         </div>
       )}

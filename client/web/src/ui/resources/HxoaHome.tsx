@@ -12,7 +12,7 @@ import { MUTED } from "../pview/ViewList";
 // Select 的值不能是空串: NO_HOME 表示 "不关联", NEW_HOME 表示 "新建一个"
 const NO_HOME = "-";
 const NEW_HOME = "+";
-const NAME_RE = /^[^/\\\0]{1,40}$/;
+const NAME_RE = /^(?!\.{1,2}$)[^/\\\0]{1,40}$/;
 const errOf = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 
 /** 一句话说明这个工作区的 home 库状态, 给只看不改的地方用 (如云 Agent 的本机工作区)。 */
