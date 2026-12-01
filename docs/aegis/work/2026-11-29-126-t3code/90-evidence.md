@@ -410,5 +410,5 @@
 - 网页 `client/web/src/ui/agent/gui/issue/`: 左栏新入口 Issue (`#/agent/gui/issues/<号>`), 宽屏左列表右详情, 窄屏二选一。状态用 SVG 图标 + 文字 + 颜色一起表达 (打开 = 圆环加点, 完成 = 对勾描线动画, 不打算做 = 虚线圈加斜杠), 标签用仓库标签色。状态切换滑块, 列表进出与选中条用 motion 动画, 评论串竖线描线; 系统减弱动效时直接到终态。加载用同形骨架, 空列表区分 "筛选下没有" 与 "一个都没有", 出错带原因提示与重试。
 - 存的视图 (按项目存本机), 标签 / 指派弹层 (`NamePicker`, 可复用的多选弹层), 新建对话框。
 - 交给 Agent 做: 新会话页预填 "处理 issue #n: 标题 + 链接 + 正文", 建好后会话与 issue 关联; 会话顶栏显示 #号 (点回详情), 详情列出关联会话。
-- 验证: `tools/e2e-agent-issue.mjs` 14 项 (假 gh), `agentgui/issue.check.ts` 14 项, 浏览器 `/tmp/r27-shot.mjs` 16 项全过。截图 `r27-issues-list.png`, `r27-issues-filter.png`, `r27-issue-detail.png`, `r27-issue-dropped.png`, `r27-issue-to-agent.png`, `r27-issues-narrow.png`, `r27-issue-narrow-detail.png`。
+- 验证: `tools/e2e-agent-issue.mjs` 14 项 (假 gh), `agentgui/issue.check.ts` 16 项, 浏览器 `/tmp/r27-shot.mjs` 16 项全过。截图 `r27-issues-list.png`, `r27-issues-filter.png`, `r27-issue-detail.png`, `r27-issue-dropped.png`, `r27-issue-to-agent.png`, `r27-issues-narrow.png`, `r27-issue-narrow-detail.png`。
 - 未做: 输入框 @issue 引用, GitHub 以外的 tracker。

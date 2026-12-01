@@ -1,5 +1,14 @@
 // node --import tsx client/web/src/agentgui/issue.check.ts
-import assert from "node:assert/strict";
+export {};
+let n = 0;
+const fail = (what: string): never => {
+  throw new Error(`失败: ${what}`);
+};
+const assert = {
+  ok: (c: unknown, what = "ok") => void (n++, c || fail(what)),
+  equal: (a: unknown, b: unknown) => void (n++, a === b || fail(`${String(a)} != ${String(b)}`)),
+  deepEqual: (a: unknown, b: unknown) => void (n++, JSON.stringify(a) === JSON.stringify(b) || fail(`${JSON.stringify(a)} != ${JSON.stringify(b)}`)),
+};
 const mem = new Map<string, string>();
 (globalThis as { localStorage?: unknown }).localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
 const { DEFAULT_QUERY, dropView, issueOf, issuePrompt, kindOf, labelStyle, linkIssue, matches, queryParams, sameQuery, savedViews, saveView, sessionsOf } = await import("./issue");
@@ -28,4 +37,4 @@ linkIssue("h", "s1", null);
 assert.equal(issueOf("h", "s1"), undefined);
 const p = issuePrompt({ ...row, body: "x".repeat(2000), milestone: "", thread: [] });
 assert.ok(p.startsWith("处理 issue #7: 安卓头像上传\nu\n\n") && p.endsWith("…"));
-console.log("issue.check 通过 14 项");
+console.log(`issue.check 通过 ${n} 项`);
