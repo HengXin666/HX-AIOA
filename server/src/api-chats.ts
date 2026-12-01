@@ -35,6 +35,7 @@ import {
   type Scope,
 } from "@hx-aioa/protocol";
 import { dropAgentAlias } from "./agent-name";
+import type { SetupPlugin } from "./agent-prompt";
 import { setupFor } from "./agent-push-prompt";
 import { acked, guideFor } from "./agent-sync";
 import { CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, ERR_NO_RESOURCE, GET, HISTORY_DEFAULT_LIMIT, HISTORY_MAX_LIMIT, PATCH, POST, PUT } from "./constants";
@@ -251,8 +252,14 @@ function setupPrompt(c: ReqCtx, channel: string, agent: ChatAgent, key?: string,
   const meta = c.core.chats.chat(channel);
   // 触发语里的群只给人看 (命令行按密钥认群): channel 是建群时的名字, 改名后再写进括号就成了旧名 (#201), 只写当前群名
   const title = meta?.title || channel;
-  const o = { title, channel: title, setup: agent.setup ?? 1, auto: agent.autoMajor, mode: agent.mode, view: meta?.view, task };
+  const o = { title, channel: title, setup: agent.setup ?? 1, auto: agent.autoMajor, mode: agent.mode, view: meta?.view, task, plugin: setupPlugin(c.core, agent.plugin) };
   return setupFor(baseOf(c.url), { ...o, ...(key ? { key } : {}) });
+}
+
+// 插件 Agent 的接入语用插件自己的名字与任务, 不留给主人填
+export function setupPlugin(core: Core, id?: string): SetupPlugin | undefined {
+  const rec = id ? core.plugins.get(id) : null;
+  return rec ? { name: rec.name, task: core.plugins.job(rec.id)?.task } : undefined;
 }
 
 // skill 版 Agent (有接入版本或上报过 skill) 给更新用接入语, 老 Agent 仍给专属指令

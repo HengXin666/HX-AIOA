@@ -21,27 +21,21 @@ test("仅推送接入语: 同样的开头与任务段, 必须装命令行与 ski
   assert.match(p, /背景: HX-AIOA 是我自己部署的消息聚合 App \(服务地址 https:\/\/aioa\.example\.com, 源码公开在 https:\/\/github\.com\/HengXin666\/HX-AIOA\)/);
   assert.ok(p.indexOf("背景:") < p.indexOf(SETUP_TASK_MARK) && p.indexOf(SETUP_TASK_MARK) < p.indexOf("hxaioa login"));
   assert.match(p, /\n\n整理最新帖子\n\n/);
-  assert.match(p, /hxaioa 和 skill 都必须装, 不装就接不上/);
+  assert.match(p, /hxaioa 和 skill 都必须装: 服务在 Cloudflare 后面/);
   assert.match(p, /sha256sum -c SHA256SUMS/);
   assert.ok(p.includes(`hxaioa login ${BASE} k_1`));
   assert.match(p, /hxaioa skill install --setup 1/);
   assert.match(p, /按 hx-aioa skill 的仅推送接法处理群 "福利羊毛" 一轮。每轮任务: 整理最新帖子/);
-  assert.match(p, /先 hxaioa memory 与 hxaioa read --new/);
-  assert.match(p, /hxaioa send "内容"/);
-  assert.match(p, /没有新结果就不推/);
-  assert.match(p, /说不要或不感兴趣的少推或不推/);
-  assert.match(p, /只有 hxaioa 的输出里出现 "可用更新" 时/);
+  assert.doesNotMatch(p, /hxaioa read --new|少推或不推/, "每轮细则在 skill 的仅推送接法一节");
+  assert.match(p, /只有 hxaioa 输出 "可用更新" 时/);
   assert.doesNotMatch(p, /curl -fsS -X POST|Bearer|不装任何东西|不读也不回/, "不再手写 curl, 密钥不出现在请求里");
   assert.ok(p.includes(DOC));
-  assert.doesNotMatch(p, /"feed"/, "聊天群不给 feed 格式");
 });
 
-test("仅推送接入语: 信息流群发 feed, 每条带 at, kind 只用 feed-tags 的 id", () => {
+test("仅推送接入语: 信息流群指向 skill 的 feed 格式, 聊天群不提", () => {
   const p = agentPush(BASE, { ...opts, view: "feed" });
-  assert.match(p, /hxaioa api POST \/api\/v1\/messages '\{"feed":\{"source":"<来源名>","items":\[\{"id":"<帖子 id>"[^\n]*"at":"/);
-  assert.match(p, /每条都带 at \(原帖发布时间\)/);
-  assert.ok(p.includes("hxaioa api GET /api/v1/chat-agent/feed-tags"));
-  assert.match(p, /拿不准就不写/);
+  assert.match(p, /本群按信息流展示: 推送按 skill 的 references\/feed\.md 发 feed 消息/);
+  assert.doesNotMatch(agentPush(BASE, opts), /信息流/);
   assert.match(p, /<发出前把这一行换成你的任务/, "没写任务时留占位");
 });
 
