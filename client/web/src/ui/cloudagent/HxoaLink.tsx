@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { link } from "../../app/router";
 import * as hx from "../../core/hxoa";
+import { HxoaHomePick, hxoaHomeNote } from "../resources/HxoaHome";
 import { err } from "./util";
 
 const LABEL_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,31}$/;
@@ -25,6 +26,7 @@ const labelOf = (name: string) => {
 
 // 与 hxoa 联动 (#187): 输入框下的浮窗, 不往输入框里塞东西。
 // 能看本机工作区与已有令牌 (在线与否), 取已有令牌的连接提示, 新建令牌, 删令牌; 提示默认是复制, 要放进输入框再点一下
+// 工作区的 home 库 (hxoa 2.9.0+) 在这里也能看和配: 关联后新建令牌的连接提示同时带上 home 库登录
 export function HxoaLink({ agent, onPrompt }: { agent: string; onPrompt: (prompt: string) => void }) {
   const [conns, setConns] = useState<HxoaConn[] | null>(null);
   const [open, setOpen] = useState(false);
@@ -139,12 +141,20 @@ function Panel({ conns, agent, onPrompt }: { conns: HxoaConn[]; agent: string; o
           </SelectContent>
         </Select>
       </div>
+      {cur && state && (
+        <div className="flex flex-col gap-1">
+          {cur.home && hxoaHomeNote(cur, state.workspaces) && <p className="text-[11px] text-muted-foreground">{hxoaHomeNote(cur, state.workspaces)}</p>}
+          <HxoaHomePick conn={conn} w={cur} state={state} onChanged={() => void reload()} compact />
+        </div>
+      )}
       {cur && cur.tokens.length > 0 && (
         <div className="flex max-h-40 flex-col gap-0.5 overflow-y-auto rounded-lg bg-muted/50 p-1">
           {cur.tokens.map((t) => (
             <div key={t.id} className="group/tk flex items-center gap-2 rounded-md px-2 py-1.5 text-xs hover:bg-muted">
               <span className={`size-1.5 shrink-0 rounded-full ${t.online ? "bg-emerald-500" : "bg-muted-foreground/40"}`} />
               <span className="min-w-0 flex-1 truncate font-medium">{t.label}</span>
+              {t.auto && <span className="text-[11px] text-muted-foreground">自动配对</span>}
+              {t.home && <span className="text-[11px] text-muted-foreground">带 home 库</span>}
               <span className="text-muted-foreground">{t.online ? "在线" : t.lastSeen ? `上次 ${t.lastSeen}` : "未连过"}</span>
               <Button size="icon-xs" variant="ghost" aria-label="复制连接提示" title="复制连接提示" disabled={busy === t.id} onClick={() => void copyOf(t)}>
                 {busy === t.id ? <Loader2 className="animate-spin" /> : <Copy />}

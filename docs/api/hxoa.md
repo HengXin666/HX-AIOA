@@ -15,6 +15,7 @@
 | `POST /api/v1/hxoa/{id}/mkdir` | `{parent, name}` 在 parent 下新建一个文件夹 → `{path}` |
 | `POST /api/v1/hxoa/{id}/workspaces` | `{name?, path, workers?, exec?}` 添加工作区 (exec 默认 true) → `{id}` |
 | `PATCH /api/v1/hxoa/{id}/workspaces/{ws}` | `{name?, workers?, exec?, home?}`; `home` 是另一个工作区的 id, `""` 取消关联 (hxoa 2.9.0+) |
+| `POST /api/v1/hxoa/{id}/workspaces/{ws}/home` | `{name}` 给工作区新建 home 库并关联 → `{id, path}`: 在它的同级目录建文件夹 `name` (已有同名文件夹就直接用), 加成工作区 (不开 workers, 允许执行), 再关联; 关联失败时删掉刚加的工作区 (目录不删) (hxoa 2.9.0+) |
 | `DELETE /api/v1/hxoa/{id}/workspaces/{ws}` | 删除工作区 (它的连接令牌一并失效) |
 | `POST /api/v1/hxoa/{id}/workspaces/{ws}/tokens` | `{label}` 新建连接令牌 → `{token, prompt}`, prompt 就是要发给 AI 的连接提示 |
 | `GET /api/v1/hxoa/{id}/tokens/{tok}/prompt` | `{prompt}` 连接提示 (含令牌) |
@@ -23,6 +24,6 @@
 
 `base` 必须是 https (本机调试可用 `http://localhost` / `http://127.0.0.1`), 不带账号和参数。`{ws}` / `{tok}` 只收十六进制 id。hxoa 的 400 / 401 / 403 / 404 / 409 / 429 原样透传 (错误信息带 `hxoa <状态>:` 前缀), 其余为 502, `code` 为 `hxoa`; 旧版接入的操作返回 409。
 
-关联 home 库 (hxoa 2.9.0+): 工作区关联一个 home 库后, 它的每个连接令牌在 home 库里自动配一个同名令牌 (`auto`), 连接提示 (`prompt`) 同时带上两条登录; 规则同 hxoa: 不能关联自己, 被别人当 home 库的不能再关联, 已关联 home 库的不能当别人的 home 库 (`hxoaHomeChoices`)。两端只在 `hello.server` 不低于 `HXOA_HOME_SINCE` 时给这个选项, 自动建的令牌不单独列出, 在配对的连接上标注。
+关联 home 库 (hxoa 2.9.0+): 工作区关联一个 home 库后, 它的每个连接令牌在 home 库里自动配一个同名令牌 (`auto`), 连接提示 (`prompt`) 同时带上两条登录; 规则同 hxoa: 不能关联自己, 被别人当 home 库的不能再关联, 已关联 home 库的不能当别人的 home 库 (`hxoaHomeChoices`)。只有一个工作区时也能用上面的接口一键新建 (默认名 `<工作区名>-home`, `hxoaHomeDefault`)。两端 (资源页的 hxoa 与云 Agent 对话里的 "本机工作区") 只在 `hello.server` 不低于 `HXOA_HOME_SINCE` 时给这个选项, 自动建的令牌不单独列出, 在配对的连接上标注。
 
 停用时带 `?purge=1` 清空全部接入。

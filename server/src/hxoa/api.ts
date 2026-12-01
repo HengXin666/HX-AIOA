@@ -9,10 +9,12 @@ import {
   PATH_HXOA_TOKEN_MERGE,
   PATH_HXOA_TOKEN_PROMPT,
   PATH_HXOA_WS,
+  PATH_HXOA_WS_HOME,
   PATH_HXOA_WS_ONE,
   PATH_HXOA_WS_TOKENS,
   isHxoaId,
   parseHxoaConn,
+  parseHxoaHomeName,
   parseHxoaLabel,
   parseHxoaMkdir,
   parseHxoaWs,
@@ -88,6 +90,15 @@ export const HXOA_ROUTES: Route[] = [
     sub(async (c, ws) => {
       await hxoaOf(c).deleteWorkspace(idOf(c), ws);
       return json(OK);
+    }),
+  ),
+  r(
+    POST,
+    PATH_HXOA_WS_HOME,
+    sub(async (c, ws) => {
+      const name = parseHxoaHomeName(await readJson(c.req));
+      if (typeof name !== "string") return fail(400, name.error);
+      return json(await hxoaOf(c).newHome(idOf(c), ws, name));
     }),
   ),
   r(

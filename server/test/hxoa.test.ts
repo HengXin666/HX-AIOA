@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { memSql } from "./sql";
 
-const { HXOA_HOME_SINCE, HXOA_PLUGIN, HXOA_KIND_AGENT, hxoaAtLeast, hxoaHomeChoices, isRisky, isHxoaId, parseHxoaConn, parseHxoaLabel, parseHxoaMkdir, parseHxoaWs, parseHxoaWsPatch, parseManifest } = await import("@hx-aioa/protocol");
+const { HXOA_HOME_SINCE, HXOA_PLUGIN, HXOA_KIND_AGENT, hxoaAtLeast, hxoaHomeChoices, isRisky, isHxoaId, hxoaHomeDefault, hxoaParentDir, parseHxoaConn, parseHxoaHomeName, parseHxoaLabel, parseHxoaMkdir, parseHxoaWs, parseHxoaWsPatch, parseManifest } = await import("@hx-aioa/protocol");
 const { HxoaHub } = await import("../src/hxoa/plugin");
 const OWNER = "u-owner";
 const hxoa = (sql: SqlStorage, uid = OWNER) => new HxoaHub(env, sql, OWNER).of(uid);
@@ -61,6 +61,7 @@ function fakeHxoa(calls: Call[]) {
     if (k === "GET /hello") return Response.json({ ok: true, server: "hxoad/2.4.0", admin: "aioa", public_url: "https://h.example" });
     if (k === "GET /state") return Response.json(STATE);
     if (k === "GET /browse") return Response.json({ ok: true, path: "/home/loli", parent: "/home", dirs: ["ai-dev", "src"], git: false });
+    if (k === "POST /mkdir" && body.name === "taken") return Response.json({ ok: false, error: "已经有叫 taken 的文件或文件夹" }, { status: 400 });
     if (k === "POST /mkdir") return Response.json({ ok: true, path: `${body.parent}/${body.name}` });
     if (k === "POST /workspaces") return body.path === "/nope" ? Response.json({ ok: false, error: "目录不存在: /nope" }, { status: 400 }) : Response.json({ ok: true, workspace: { id: "e5f6" } });
     if (k === "POST /workspaces/a1b2/tokens") return Response.json({ ok: true, token: { id: "a7a8", secret: SECRET, label: body.label, ops: 0 }, prompt: `hxoa --login ${SECRET}` });
@@ -220,4 +221,35 @@ test("关联 home 库: 版本门槛与可选项 (同 hxoa 的规则)", () => {
   assert.deepEqual(hxoaHomeChoices(all, "b2").choices.map((w) => w.id), ["h1", "c3"], "不含自己和已关联 home 库的");
   assert.deepEqual(hxoaHomeChoices(all, "h1"), { usedBy: [all[0]], choices: [] }, "被当 home 库的不能再关联");
   assert.deepEqual(hxoaHomeChoices(all, "a1").choices.map((w) => w.id), ["b2", "h1", "c3"], "已关联的可以换");
+});
+
+test("新建 home 库: 同级目录建文件夹 (已有就用), 加工作区再关联; 关联失败删掉刚加的工作区", async () => {
+  assert.equal(parseHxoaHomeName({ name: " ai-dev-home " }), "ai-dev-home");
+  assert.equal(typeof parseHxoaHomeName({ name: "a/b" }), "object");
+  assert.equal(typeof parseHxoaHomeName({ name: "" }), "object");
+  assert.equal(hxoaParentDir("/home/loli/ai-dev/"), "/home/loli");
+  assert.equal(hxoaParentDir("/x"), "/");
+  assert.equal(hxoaParentDir("C:\\code\\app"), "C:\\code");
+  assert.equal(hxoaHomeDefault({ name: "ai-dev", path: "/x" }), "ai-dev-home");
+  assert.equal(hxoaHomeDefault({ name: "", path: "/home/loli/web/" }), "web-home");
+  const calls: Call[] = [];
+  await withFetch(calls, async () => {
+    const s = hxoa(memSql());
+    const c = await s.add({ name: "VPS", base: "https://h.example", token: TOKEN }, 1);
+    calls.length = 0;
+    assert.deepEqual(await s.newHome(c.id, "a1b2", "ai-dev-home"), { id: "e5f6", path: "/home/loli/ai-dev-home" });
+    assert.deepEqual(
+      calls.filter((x) => x.method !== "GET").map((x) => [x.method, x.path, x.body]),
+      [
+        ["POST", "/mkdir", { parent: "/home/loli", name: "ai-dev-home" }],
+        ["POST", "/workspaces", { name: "ai-dev-home", path: "/home/loli/ai-dev-home", workers: false, exec: true }],
+        ["PATCH", "/workspaces/a1b2", { home: "e5f6" }],
+      ],
+    );
+    assert.deepEqual(await s.newHome(c.id, "a1b2", "taken"), { id: "e5f6", path: "/home/loli/taken" }, "同名文件夹已在就直接用");
+    calls.length = 0;
+    await assert.rejects(s.newHome(c.id, "f0f1", "x"), (e: unknown) => e instanceof ApiFail && e.status === 404);
+    assert.ok(calls.some((x) => x.method === "DELETE" && x.path === "/workspaces/e5f6"), "关联失败时删掉刚加的工作区");
+    await assert.rejects(s.newHome(c.id, "zz99", "x"), /没有这个工作区/);
+  });
 });

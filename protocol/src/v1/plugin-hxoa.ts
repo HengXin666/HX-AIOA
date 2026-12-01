@@ -20,6 +20,8 @@ export const PATH_HXOA_MKDIR = `${API_V1}/hxoa/{id}/mkdir`;
 export const PATH_HXOA_WS = `${API_V1}/hxoa/{id}/workspaces`;
 export const PATH_HXOA_WS_ONE = `${API_V1}/hxoa/{id}/workspaces/{ws}`;
 export const PATH_HXOA_WS_TOKENS = `${API_V1}/hxoa/{id}/workspaces/{ws}/tokens`;
+// 给工作区新建一个 home 库 (同级目录) 并关联上
+export const PATH_HXOA_WS_HOME = `${API_V1}/hxoa/{id}/workspaces/{ws}/home`;
 export const PATH_HXOA_TOKEN = `${API_V1}/hxoa/{id}/tokens/{tok}`;
 export const PATH_HXOA_TOKEN_PROMPT = `${API_V1}/hxoa/{id}/tokens/{tok}/prompt`;
 export const PATH_HXOA_TOKEN_MERGE = `${API_V1}/hxoa/{id}/tokens/{tok}/merge`;
@@ -43,6 +45,8 @@ export type HxoaWsInput = { name: string; path: string; workers: boolean; exec: 
 // home 为 "" 时取消关联
 export type HxoaWsPatch = { name?: string; workers?: boolean; exec?: boolean; home?: string };
 export type HxoaNewToken = { token: HxoaToken; prompt: string };
+// 新建的 home 库: 工作区 id 与目录
+export type HxoaNewHome = { id: string; path: string };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const NAME_MAX = 40;
@@ -113,6 +117,24 @@ export function parseHxoaMkdir(raw: unknown): { parent: string; name: string } |
   if (!name || name === "." || name === ".." || name.length > 255 || /[/\\\0]/.test(name)) return "文件夹名不能为空, 不能含 / 或 \\";
   return { parent: (raw.parent as string).trim(), name };
 }
+
+/** 新建 home 库的文件夹名 (建在工作区的同级目录): 规则同新建文件夹, 最多 40 字。 */
+export function parseHxoaHomeName(raw: unknown): string | { error: string } {
+  const name = isObj(raw) && typeof raw.name === "string" ? raw.name.trim() : "";
+  if (!name || name === "." || name === ".." || name.length > NAME_MAX || /[/\\\0]/.test(name)) return { error: "home 库文件夹名为 1 到 40 字, 不能含 / 或 \\" };
+  return name;
+}
+
+/** 工作区路径的上级目录 (hxoa 那台机器的路径, / 或 \ 分隔); 已是根时原样返回。 */
+export function hxoaParentDir(path: string): string {
+  const p = path.replace(/[/\\]+$/, "");
+  const i = Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\"));
+  if (i < 0) return path;
+  return i === 0 ? p.slice(0, 1) : p.slice(0, i);
+}
+
+/** 新建 home 库的默认文件夹名。 */
+export const hxoaHomeDefault = (w: { name: string; path: string }) => `${(w.name || w.path.split(/[/\\]/).filter(Boolean).pop() || "project").slice(0, 35)}-home`;
 
 /** hxoa 的 id 都是十六进制, 拼进路径前先校验, 防止转发到别的接口。 */
 export const isHxoaId = (s: string) => /^[0-9a-f]{1,32}$/.test(s);

@@ -25,4 +25,21 @@ class HxoaHomeTest {
         assertTrue(h.choices.isEmpty(), "被当 home 库的不能再关联")
         assertEquals(listOf("b2", "h1", "c3"), homeChoices(all, "a1").choices.map { it.id }, "已关联的可以换")
     }
+
+    @Test
+    fun newHomeHelpers() {
+        assertEquals("/home/loli", parentDir("/home/loli/ai-dev/"))
+        assertEquals("/", parentDir("/x"))
+        assertEquals("C:\\code", parentDir("C:\\code\\app"))
+        assertEquals("a1-home", homeDefault(ws("a1")))
+        assertEquals("web-home", homeDefault(ws("w").copy(name = "", path = "/home/loli/web/")))
+        assertTrue(homeNameOk("ai-dev-home"))
+        assertFalse(homeNameOk("a/b"))
+        assertFalse(homeNameOk(".."))
+        assertFalse(homeNameOk(""))
+        val all = listOf(ws("a1", "h1"), ws("h1"), ws("c3"))
+        assertEquals("这是 a1 的 home 库", homeNote(all[1], all))
+        assertEquals("连接提示同时带上 home 库 h1 的登录", homeNote(all[0], all))
+        assertEquals("", homeNote(all[2], all))
+    }
 }

@@ -7,11 +7,13 @@ import {
   PATH_HXOA_TOKEN_MERGE,
   PATH_HXOA_TOKEN_PROMPT,
   PATH_HXOA_WS,
+  PATH_HXOA_WS_HOME,
   PATH_HXOA_WS_ONE,
   PATH_HXOA_WS_TOKENS,
   type HxoaBrowse,
   type HxoaConn,
   type HxoaConnInput,
+  type HxoaNewHome,
   type HxoaNewToken,
   type HxoaState,
   type HxoaWsInput,
@@ -29,6 +31,7 @@ export const hxoaState = (id: string) => api<HxoaState>(fill(PATH_HXOA_STATE, id
 export const hxoaBrowse = (id: string, path: string) => api<HxoaBrowse>(`${fill(PATH_HXOA_BROWSE, id)}?path=${encodeURIComponent(path)}`);
 export const hxoaAddWs = (id: string, w: HxoaWsInput) => api(fill(PATH_HXOA_WS, id), json("POST", w));
 export const hxoaPatchWs = (id: string, ws: string, p: HxoaWsPatch) => api(fill(PATH_HXOA_WS_ONE, id, ws), json("PATCH", p));
+export const hxoaNewHome = (id: string, ws: string, name: string) => api<HxoaNewHome>(fill(PATH_HXOA_WS_HOME, id, ws), json("POST", { name }));
 export const hxoaDropWs = (id: string, ws: string) => api(fill(PATH_HXOA_WS_ONE, id, ws), json("DELETE"));
 export const hxoaAddToken = (id: string, ws: string, label: string) => api<HxoaNewToken>(fill(PATH_HXOA_WS_TOKENS, id, ws), json("POST", { label }));
 export const hxoaPrompt = async (id: string, tok: string) => (await api<{ prompt: string }>(fill(PATH_HXOA_TOKEN_PROMPT, id, tok))).prompt;
