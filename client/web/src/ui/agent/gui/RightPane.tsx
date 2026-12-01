@@ -2,7 +2,7 @@ import { Button } from "@hx/ui/ui/button";
 import { Spin } from "@hx/ui/ui/spin";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@hx/ui/ui/tabs";
 import { IconButton, PlanCard } from "@hx/ui/agent";
-import { ArrowLeft, File, Folder, FolderTree, GitCompare, GitPullRequest, ListTodo, Maximize2, Minimize2, TextSearch, X } from "lucide-react";
+import { ArrowLeft, File, Folder, FolderTree, GitCompare, GitPullRequest, Globe, ListTodo, Maximize2, Minimize2, TextSearch, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useConn } from "../../../agentgui/hooks";
 import type { View } from "../../../agentgui/reduce";
@@ -13,6 +13,7 @@ import { ChangesPane } from "./ChangesPane";
 import { planItems } from "../../../agentgui/toAgent";
 import { SearchPane } from "./SearchPane";
 import { PrPane } from "./PrPane";
+import { PreviewPane } from "./PreviewPane";
 
 // 文件页要打开的文件与行; n 让同一个文件再点一次也会重新打开
 type Target = { path: string; line?: number; n: number };
@@ -85,6 +86,10 @@ export function RightPane({ tab, setTab, path, view, onClose, max, onMax }: { ta
             <GitPullRequest className="size-3.5" />
             PR
           </TabsTrigger>
+          <TabsTrigger value="preview" className={TAB}>
+            <Globe className="size-3.5" />
+            预览
+          </TabsTrigger>
         </TabsList>
         {onMax && (
           <IconButton label={max ? "还原右栏 (Ctrl Alt E)" : "最大化右栏 (Ctrl Alt E)"} onClick={onMax} className="ml-auto size-8 text-muted-foreground [&_svg]:size-4">
@@ -109,6 +114,9 @@ export function RightPane({ tab, setTab, path, view, onClose, max, onMax }: { ta
       </TabsContent>
       <TabsContent value="prs" className="min-h-0 flex-1 overflow-auto">
         <PrPane key={sid} />
+      </TabsContent>
+      <TabsContent value="preview" className="min-h-0 flex-1">
+        <PreviewPane key={sid} />
       </TabsContent>
     </Tabs>
   );

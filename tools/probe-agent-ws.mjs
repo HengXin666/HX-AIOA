@@ -156,8 +156,12 @@ export class WsConn extends EventEmitter {
 }
 
 // routes: { "/hello": (req, url) => object }; onSocket(ws) 收到每条升级后的连接
-export function startServer({ host, port, routes, onSocket, deflate = true }) {
+// preview: { target, http, upgrade } 预览转发 (probe-agent-preview.mjs); 探针自己的路径优先
+export function startServer({ host, port, routes, onSocket, deflate = true, preview }) {
+  const own = (p) => p === "/ws" || Object.hasOwn(routes, p);
   const server = http.createServer((req, res) => {
+    const pv = preview?.target(req, own);
+    if (pv) return preview.http(req, res, pv);
     const h = cors(req);
     if (req.method === "OPTIONS") {
       res.writeHead(204, {
@@ -178,6 +182,8 @@ export function startServer({ host, port, routes, onSocket, deflate = true }) {
     res.end(JSON.stringify(fn(req, url)));
   });
   server.on("upgrade", (req, socket, head) => {
+    const pv = preview?.target(req, own);
+    if (pv) return preview.upgrade(req, socket, head, pv);
     const url = new URL(req.url, "http://x");
     const key = req.headers["sec-websocket-key"];
     if (url.pathname !== "/ws" || !key || String(req.headers.upgrade).toLowerCase() !== "websocket") {

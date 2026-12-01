@@ -6,6 +6,8 @@ import path from "node:path";
 import { randomBytes, sign, verify } from "node:crypto";
 import { openStore, devicePublicKey } from "./probe-agent-store.mjs";
 import { startServer } from "./probe-agent-ws.mjs";
+import { previewSelf, previewTarget, proxyHttp, proxyUpgrade } from "./probe-agent-preview.mjs";
+import { startSweep } from "./probe-agent-wtgc.mjs";
 import { Session, AuthRequired } from "./probe-agent-session.mjs";
 import { authOnce, recoverInterrupted } from "./probe-agent-runtime.mjs";
 import { handleHx, queueAttach } from "./probe-agent-api.mjs";
@@ -376,7 +378,7 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
     dev.last = Date.now();
     store.save("devices");
     const list = [...sessions.values()].map((s) => publicInfo(s.info)).sort((a, b) => b.updated - a.updated);
-    conn.push({ t: "ready", device: dev.id, host: subject, sessions: list, instances: store.instances, settings: store.settings, caps: { git: true, term: terms.enabled, termAttach: terms.enabled, worktree: true, scripts: true, pr: true, load: true } });
+    conn.push({ t: "ready", device: dev.id, host: subject, sessions: list, instances: store.instances, settings: store.settings, caps: { git: true, term: terms.enabled, termAttach: terms.enabled, worktree: true, scripts: true, pr: true, load: true, preview: true } });
     return true;
   }
 
@@ -393,6 +395,7 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
     port: wantPort,
     deflate,
     onSocket,
+    preview: { target: previewTarget, http: proxyHttp, upgrade: proxyUpgrade },
     routes: {
       "/hello": (_req, url) => {
         const r = { v: AGENT_V, host: subject, pub: store.hostPub, nonce: nonce(), agent: AGENT_NAME };
@@ -404,6 +407,9 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
     },
   });
   const port = server.address().port;
+  previewSelf(port);
+  // worktree 自动清理 (设置里开了才删)
+  startSweep(ctx);
   console.log(`Agent GUI 直连已监听 ${bindHost}:${port}`);
 
   function pair(f) {

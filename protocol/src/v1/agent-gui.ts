@@ -93,7 +93,7 @@ export type AgSessionInfo = {
 export type AgSwitching = { to: string; mode?: string; modeName?: string };
 export const AG_ERR_USAGE_LIMIT = "usage_limit";
 export type AgErrInfo = { kind: typeof AG_ERR_USAGE_LIMIT; resetAt?: number };
-export type AgSettings = { watchPush: AgWatchPush; quietRepushSec: number };
+export type AgSettings = { watchPush: AgWatchPush; quietRepushSec: number; worktreeCleanup?: "off" | "merged"; worktreeIdleDays?: number };
 export type AgDevice = { id: string; name: string; pub: JsonWebKey; added: number; last?: number };
 export type AgPermOption = { optionId: string; kind: string; name: string };
 export type AgCard = {
@@ -136,7 +136,7 @@ export type AgDirectHello = { t: "hello"; device: string; sig: string; fg?: bool
 // caps: 探针能做什么 (旧探针不带, 客户端当作都没有): git 写操作, 终端 (主机 AIOA_SHELL=1 才有)
 // termAttach: 工作台终端走 term_frame (与终端页同一套会话, 断线接回); 没有的旧探针只认 hx term/*
 // worktree: 探针认 worktree/* 与 session/create 的 worktree 参数 (worktree 模式)
-export type AgCaps = { git?: boolean; term?: boolean; termAttach?: boolean; worktree?: boolean; scripts?: boolean; pr?: boolean; load?: boolean };
+export type AgCaps = { git?: boolean; term?: boolean; termAttach?: boolean; worktree?: boolean; scripts?: boolean; pr?: boolean; load?: boolean; preview?: boolean };
 export type AgDirectReady = { t: "ready"; device: string; host: string; sessions: AgSessionInfo[]; instances: AgInstance[]; settings: AgSettings; caps?: AgCaps };
 // code=auth_required: session/create 或 session/resume 时 Agent 要求先登录; methods 是 initialize 回的 authMethods 原样,
 // instance 是要登录的实例, id 是触发它的 hx 请求 id; 选一个 methodId 调 hx agent/authenticate

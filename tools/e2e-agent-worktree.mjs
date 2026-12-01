@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { createAgent } from "./probe-agent.mjs";
 import { worktreeBases, worktreeCreate, worktreeList, worktreeRemove, worktreeRoot } from "./probe-agent-worktree.mjs";
 import { scriptsHx } from "./probe-agent-scripts.mjs";
+import { worktreeSweep } from "./probe-agent-wtgc.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MOCK = path.join(HERE, "fixtures", "mock-acp-agent.mjs");
@@ -120,10 +121,40 @@ async function scripts(home) {
   check("id 重复拒绝", /id 不对/.test(await fails(scriptsHx(home, { cwd }, "scripts/save", { scripts: [one[0], one[0]] }))));
 }
 
+// 自动清理: 闲够天数 + 分支已并进基分支 + 干净 才删; 设置 off 时只有 now (force) 才删
+async function gc(home) {
+  const cwd = repo();
+  const mk = async (id, updated) => {
+    const w = (await worktreeCreate(home, cwd, { base: "main" })).worktree;
+    const info = { id, title: id, state: "idle", updated, worktree: w };
+    return { id, info, set: (p) => Object.assign(info, p) };
+  };
+  const old = Date.now() - 10 * 86_400_000;
+  const merged = await mk("merged", old);
+  const fresh = await mk("fresh", Date.now());
+  const ahead = await mk("ahead", old);
+  fs.writeFileSync(path.join(ahead.info.worktree.path, "pkg", "b.txt"), "x");
+  git(ahead.info.worktree.path, "add", "-A");
+  git(ahead.info.worktree.path, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "ahead");
+  const dirty = await mk("dirty", old);
+  fs.writeFileSync(path.join(dirty.info.worktree.path, "pkg", "a.txt"), "改了");
+  const ctx = { store: { home, settings: { worktreeCleanup: "off", worktreeIdleDays: 7 } }, sessions: new Map([merged, fresh, ahead, dirty].map((s) => [s.id, s])) };
+  const by = (r) => Object.fromEntries(r.list.map((x) => [x.sid, x]));
+  const dry = by(await worktreeSweep(ctx, { dry: true }));
+  check("清理预览: 已合并 + 闲够 + 干净 才可清", dry.merged.clean && !dry.fresh.clean && /不到 7 天/.test(dry.fresh.reason) && /还没并进/.test(dry.ahead.reason) && /没提交/.test(dry.dirty.reason), JSON.stringify(dry));
+  await worktreeSweep(ctx);
+  check("设置 off 时扫描不删", fs.existsSync(merged.info.worktree.path) && !merged.info.worktree.removed);
+  ctx.store.settings.worktreeCleanup = "merged";
+  const done = by(await worktreeSweep(ctx));
+  check("开了之后删掉可清的 worktree 与分支, 会话标 removed", done.merged.removed && !fs.existsSync(merged.info.worktree.path) && merged.info.worktree.removed && !git(cwd, "branch", "--list", merged.info.worktree.branch));
+  check("其余的都留着", fs.existsSync(fresh.info.worktree.path) && fs.existsSync(ahead.info.worktree.path) && fs.existsSync(dirty.info.worktree.path));
+}
+
 async function main() {
   const home = tmp("agwt-home-");
   await unit(home);
   await scripts(home);
+  await gc(home);
   const cwd = repo();
   const agent = await createAgent({ send: () => {}, subject: "pc", listen: "127.0.0.1:0", home, indexMergeMs: 300 });
   const dev = await device("桌面");

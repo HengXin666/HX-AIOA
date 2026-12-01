@@ -191,6 +191,8 @@ function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "
       }
       case "diff.toggle":
         return showRight && rightTab === "changes" ? toggleRight() : ctx.openRight("changes");
+      case "preview.toggle":
+        return showRight && rightTab === "preview" ? toggleRight() : ctx.openRight("preview");
       // 文件模糊搜索 (对齐 t3code 的 mod+p 文件选择器), 回车仍在右栏文件页打开
       case "projectSearch.toggle":
         return ctx.openRight("search");

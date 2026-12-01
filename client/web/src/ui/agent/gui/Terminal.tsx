@@ -11,6 +11,7 @@ import { FindBar } from "../../term/FindBar";
 import { useSession } from "../../term/hooks";
 import { SessionBadge, useTermEngine } from "../../term/useTermEngine";
 import { termContext } from "../../../agentgui/attach";
+import { localTarget, requestPreview } from "../../../agentgui/preview";
 import { useGui } from "./ctx";
 
 // 照 t3code ThreadTerminalDrawer: 会话底部的终端抽屉 (mod+j), 可开多个标签, 拖上沿改高度 (记在本机)
@@ -131,9 +132,17 @@ function TabButton({ session, n, on, onPick, onClose }: { session: TermSession; 
 function DrawerTerm({ session, active }: { session: TermSession; active: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [finding, setFinding] = useState(false);
-  const { eng, err } = useTermEngine(session, box, { fontSize: TERM_FONT_SIZE, active });
+  const { insert, sid, openRight } = useGui();
+  // 本机地址的链接开在预览里, 其余新标签
+  const onLink = (uri: string) => {
+    const t = localTarget(uri);
+    if (!t) return false;
+    requestPreview({ sid, ...t });
+    openRight("preview");
+    return true;
+  };
+  const { eng, err } = useTermEngine(session, box, { fontSize: TERM_FONT_SIZE, active, onLink });
   // 选中一段输出: 右上角出 "带入输入框" (照 t3code ComposerPendingTerminalContexts), 插成代码块
-  const { insert } = useGui();
   const [sel, setSel] = useState("");
   // 引擎是异步建的, 在松开鼠标 / 按键时读选区最稳
   const readSel = () => setSel(eng.current?.selection() ?? "");

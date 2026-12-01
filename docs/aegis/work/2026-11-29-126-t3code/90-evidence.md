@@ -372,3 +372,20 @@
 - 主机负载提醒 (t3code SidebarHostPressureWarning): 探针 `tools/probe-agent-load.mjs` hx `host/load` (两次调用之间的 CPU 占用, 1 分钟负载, 核数, 内存占用), `caps.load`; 左栏底部 `HostPressure.tsx` 每 30 秒取一次, CPU ≥90% 或内存 ≥92% 出提醒。模拟 `?agmock&agload`。
 - 顺手: PR 页 "n 分钟" 改成 "n 分钟前"。
 - 验证: `e2e-agent-pr.mjs` 加 host/load 1 项 (11 项), 浏览器 `/tmp/r22-shot.mjs` 8 项全过。截图 `r22-hover.png`, `r22-right-max.png`, `r22-dark.png`。
+
+## R23 预览面板 (对齐 t3code 预览) (2026-12-02 01:45 起, oa_3)
+
+- 探针 `tools/probe-agent-preview.mjs`:
+  - hx `preview/ports`: 主机上在监听的 TCP 端口 (Linux 读 /proc/net/tcp{,6} 且只列探针同一用户的; macOS lsof; Windows netstat), ≥1024, 不含探针自己, 3000 ~ 9999 排前。
+  - hx `preview/open {port}`: 发 12 小时凭证, 返回 `/pv/<凭证>/`。
+  - 直连 HTTP 服务 (`probe-agent-ws.mjs startServer` 的 `preview` 钩子): `/pv/<凭证>/...` 去前缀转到 `127.0.0.1:<port>` (Host 改写, 去掉 X-Frame-Options / CSP 以便嵌 iframe), 首次种 `hxpv` cookie; 之后应用用绝对路径 (`/assets`, `/@vite/client`) 与 websocket 升级 (HMR) 按 cookie 转。探针自己的 `/hello`, `/ws` 优先; 凭证不对 403。`caps.preview`。
+- 网页: 右栏 "预览" 标签 (`PreviewPane.tsx`): 端口下拉 (主机端口 + 手输), 地址栏 (回车才跳), 刷新, 新标签打开; 端口按会话记在本机。`preview.ts` 判断能不能嵌: https 页面里经 http 局域网直连会被浏览器挡 (本机回环与 https 穿透除外), 这时给 "在新标签打开"。`mod+shift+j` 打开 / 收起预览, 命令面板也有。
+- 验证: `tools/e2e-agent-preview.mjs` 11 项 (真起一个开发服务器 + 探针直连服务), `preview.check.ts` 7 项, 浏览器 `/tmp/r23-shot.mjs` 8 项全过。截图 `r23-preview.png`。
+- 终端链接在预览打开 (#269): `term/engine.ts` 的链接点击先交给 `onLink`; 工作台终端里点 localhost / 127.0.0.1 / 0.0.0.0 地址时右栏切到预览并打开那个端口与路径, 外部链接仍新标签。`preview.check.ts` 加 4 项 (共 11 项)。
+- 未做: 缩放, 开发者工具。
+
+## R24 worktree 自动清理 (对齐 t3code worktreeCleanup) (2026-12-02 02:15 起, oa_3)
+
+- 探针 `tools/probe-agent-wtgc.mjs`: 主机设置加 `worktreeCleanup` (off / merged, 缺省 off) 与 `worktreeIdleDays` (1 ~ 90, 缺省 7)。开了之后探针每小时扫一遍, 删掉 "会话不在跑, 闲了够天数, 分支已并进基分支 (`git merge-base --is-ancestor`), 没有没提交改动" 的 worktree 与分支, 会话留着标 `worktree.removed`。hx `worktree/sweep {dry}` 列出每个 worktree 可清 / 保留及原因, `{now}` 立即按同样条件清 (不管开关)。
+- 网页: 设置 常规 新增 "worktree 自动清理" (`settings/WorktreeGc.tsx`): 开关, 闲置天数, "看看会清哪些", "现在清理 n 个", 列表写明原因。
+- 验证: `e2e-agent-worktree.mjs` 加清理 4 项 (共 27 项: 预览原因, off 不删, 开了删且标 removed 并删分支, 其余留着), 浏览器 `/tmp/r24-shot.mjs` 6 项全过。截图 `r24-wt-gc.png`。

@@ -1,5 +1,5 @@
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@hx/ui/ui/command";
-import { Activity, Archive, BookOpen, Check, Copy, FileDiff, FolderTree, Inbox, Keyboard, LayoutDashboard, MessageSquare, Monitor, Moon, PanelLeft, PanelRight, Pin, Plus, Server, Settings, Sun } from "lucide-react";
+import { Activity, Archive, BookOpen, Check, Copy, FileDiff, FolderTree, Globe, Inbox, Keyboard, LayoutDashboard, MessageSquare, Monitor, Moon, PanelLeft, PanelRight, Pin, Plus, Server, Settings, Sun } from "lucide-react";
 import { useTheme, type ThemeMode } from "@hx/ui/theme";
 import { go, type Route } from "../../../app/router";
 import type { ReactNode } from "react";
@@ -56,6 +56,7 @@ export function Palette({ open, onOpenChange, inSession, run, onHost }: { open: 
     { cmd: "thread.pin", label: "置顶 / 取消置顶当前会话", icon: <Pin />, run: () => run("thread.pin"), session: true },
     { cmd: "thread.settle", label: "归档 / 取消归档当前会话", icon: <Archive />, run: () => run("thread.settle"), session: true },
     { cmd: "thread.copyReference", label: "复制会话链接", icon: <Copy />, run: () => run("thread.copyReference"), session: true },
+    { cmd: "preview.toggle", label: "打开预览 (主机端口)", icon: <Globe />, run: () => run("preview.toggle"), session: true },
     { cmd: "rightPanel.toggleMaximized", label: "右栏最大化 / 还原", icon: <PanelRight />, run: () => run("rightPanel.toggleMaximized"), session: true },
     { label: "审批模式 (收件箱)", icon: <Inbox />, run: () => (location.hash = guiLink(INBOX)) },
     { label: "设置: Agent 实例 · 设备 · 配对", icon: <Settings />, run: () => (location.hash = guiLink(SETTINGS)) },

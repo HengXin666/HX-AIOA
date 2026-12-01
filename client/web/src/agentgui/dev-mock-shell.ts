@@ -118,6 +118,14 @@ export function mockShell(m: string, p: Record<string, unknown>, emit: (f: unkno
       return { repo: MOCK_REPO, current: "oa_3", branches: BRANCHES };
     case "worktree/remove":
       return { removed: true };
+    // worktree 清理: 一个可清, 一个有改动
+    case "worktree/sweep":
+      return { list: [{ sid: "wt1", title: "加个开关", branch: "aioa/s16", base: "origin/main", clean: true, reason: "", ...(p.now ? { removed: true } : {}) }, { sid: "wt2", title: "改登录页", branch: "aioa/s17", base: "origin/main", clean: false, reason: "有没提交的改动" }] };
+    // 预览: 两个假端口, 凭证固定
+    case "preview/ports":
+      return { ports: [5173, 3000, 8080] };
+    case "preview/open":
+      return { token: "mocktoken", path: `/pv/mock-${String(p.port)}/` };
     // 主机负载: ?agload 时模拟吃紧 (左栏出提醒)
     case "host/load":
       return /[?&]agload\b/.test(location.search) ? { cpu: 0.97, load1: 15.6, cpus: 16, mem: 0.95, memTotal: 32 << 30 } : { cpu: 0.2, load1: 1.1, cpus: 16, mem: 0.5, memTotal: 32 << 30 };

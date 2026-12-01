@@ -10,6 +10,8 @@ import { worktreeBases, worktreeList, worktreeRemove } from "./probe-agent-workt
 import { scriptsHx } from "./probe-agent-scripts.mjs";
 import { prHx } from "./probe-agent-pr.mjs";
 import { hostLoad } from "./probe-agent-load.mjs";
+import { previewHx } from "./probe-agent-preview.mjs";
+import { CLEANUP, IDLE_DAYS, worktreeSweep } from "./probe-agent-wtgc.mjs";
 export { queueAttach } from "./probe-agent-queue.mjs";
 import { INSTANCE_KINDS, WATCH_PUSH, RECENT_DIRS, PRESETS, ST, AUTH_REQUIRED } from "./probe-agent-const.mjs";
 
@@ -41,6 +43,15 @@ function checkSettings(cur, p) {
     if (!Number.isFinite(n) || n < REPUSH_RANGE[0] || n > REPUSH_RANGE[1]) throw new Error(`quietRepushSec 需在 ${REPUSH_RANGE.join("..")} 秒`);
     next.quietRepushSec = n;
   }
+  if (p.worktreeCleanup !== undefined) {
+    if (!CLEANUP.includes(p.worktreeCleanup)) throw new Error(`worktreeCleanup 只能是 ${CLEANUP.join(" / ")}`);
+    next.worktreeCleanup = p.worktreeCleanup;
+  }
+  if (p.worktreeIdleDays !== undefined) {
+    const n = Number(p.worktreeIdleDays);
+    if (!Number.isInteger(n) || n < IDLE_DAYS[0] || n > IDLE_DAYS[1]) throw new Error(`worktreeIdleDays 需在 ${IDLE_DAYS.join("..")} 天`);
+    next.worktreeIdleDays = n;
+  }
   return next;
 }
 
@@ -63,6 +74,9 @@ async function run(ctx, conn, m, p) {
       return ctx.createSession(p);
     case "host/load":
       return hostLoad();
+    case "preview/ports":
+    case "preview/open":
+      return previewHx(m, p);
     case "session/switch":
       return switchSession(ctx, ctx.sess(p.sid), p);
     case "session/close":
@@ -149,6 +163,9 @@ async function run(ctx, conn, m, p) {
       return worktreeBases(String(p.cwd ?? ""));
     case "worktree/list":
       return worktreeList(store.home, p.sid ? ctx.sess(p.sid).info.cwd : String(p.cwd ?? ""));
+    // 自动清理: dry 只看会清哪些; now 是 "现在清理" (不管设置开没开)
+    case "worktree/sweep":
+      return worktreeSweep(ctx, { dry: Boolean(p.dry), force: Boolean(p.now) });
     case "worktree/remove": {
       const s = ctx.sess(p.sid);
       if (!s.info.worktree) throw new Error("这个会话不在 worktree 里");
