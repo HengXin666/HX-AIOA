@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -69,12 +70,13 @@ internal fun Crumbs(path: String, rootLabel: String, modifier: Modifier = Modifi
 @Composable
 internal fun NodeRow(n: DriveNode, divider: Boolean, onOpen: () -> Unit, onMore: () -> Unit) {
     val c = Aioa.colors
-    HomeRow(n.name, subOf(n), divider = divider, lead = { Glyph(iconOf(n), if (n.dir) chartPalette().primary else c.text) }, end = {
+    // 小图片自动出缩略图 (DriveThumbs: 内存 -> 本机缓存 -> 网络), 取到前是类型图标
+    HomeRow(n.name, subOf(n), divider = divider, lead = { DriveThumb(n, Modifier.size(THUMB_LEAD)) { Glyph(iconOf(n), if (n.dir) chartPalette().primary else c.text) } }, end = {
         Box(Modifier.size(32.dp).clip(CircleShape).pointerTap(onMore), contentAlignment = Alignment.Center) { Icon("ellipsis", c.textSecondary, 18.dp) }
     }, onClick = onOpen)
 }
 
-/** 网格视图的一格: 大图标 + 名字 + 大小, 长按或点 "..." 出操作。 */
+/** 网格视图的一格: 缩略图 (小图片) 或大图标 + 名字 + 大小, 长按或点 "..." 出操作。 */
 @Composable
 internal fun NodeCell(n: DriveNode, onOpen: () -> Unit, onMore: () -> Unit) {
     val c = Aioa.colors
@@ -83,7 +85,7 @@ internal fun NodeCell(n: DriveNode, onOpen: () -> Unit, onMore: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(1.4f).clip(RoundedCornerShape(10.dp)).background(c.surfaceAlt), contentAlignment = Alignment.Center) {
-            Icon(iconOf(n), if (n.dir) chartPalette().primary else c.textSecondary, 30.dp)
+            DriveThumb(n, Modifier.fillMaxSize()) { Icon(iconOf(n), if (n.dir) chartPalette().primary else c.textSecondary, 30.dp) }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
