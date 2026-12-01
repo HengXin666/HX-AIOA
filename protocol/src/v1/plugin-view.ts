@@ -99,7 +99,8 @@ export const VIEW_NODE_TYPES: readonly ViewNodeType[] = ["section", "text", "sta
 export type ViewRefresh = { data?: boolean; everySec?: number };
 export type PluginView = { v: typeof VIEW_VERSION; title?: string; nodes: ViewNode[]; refresh?: ViewRefresh };
 /** 动作的回包: 新界面 (不给就由宿主重取当前界面) 与一句提示。 */
-export type ViewReply = { view?: PluginView; toast?: string };
+// copy: 客户端放进剪贴板 (如新建令牌的连接提示, 只给这一次), 两端随后照常给 toast (#216)
+export type ViewReply = { view?: PluginView; toast?: string; copy?: string };
 export type ViewActBody = { call: string; args?: Record<string, ViewScalar>; form?: Record<string, ViewScalar> };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);

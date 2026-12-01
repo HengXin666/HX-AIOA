@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /**
- * 关联 home 库的一行 (资源页工作区详情与云 Agent 的本机工作区共用, 对照 Web HxoaHome.tsx): 版本不够时说明怎么升;
+ * 关联 home 库的一行 (云 Agent 的本机工作区用, 对照 Web cloudagent/HxoaHome.tsx): 版本不够时说明怎么升;
  * 被人当 home 库时说明是谁; 否则点开在下方挑一个, 不关联, 或在同级目录新建一个并关联 (只有一个工作区时也能配)。
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -29,9 +29,10 @@ internal fun HomePickRow(api: HxoaApi, conn: String, ws: HxoaWs, all: List<HxoaW
         HomeRow("关联 home 库", "需要 hxoa $HXOA_HOME_SINCE+, 在 hxoa 面板一键升级后可用", divider = divider, subLines = 2)
         return
     }
-    val h = homeChoices(all, ws.id)
-    if (h.usedBy.isNotEmpty()) {
-        HomeRow("这是 home 库", "${h.usedBy.joinToString(", ") { it.name }} 的连接在这里自动配了同名令牌", divider = divider, subLines = 2)
+    val h = homeChoices(all, ws.id, server)
+    if (h.usedBy.isNotEmpty() || isHomeLib(ws, all)) {
+        val sub = if (h.usedBy.isNotEmpty()) "${h.usedBy.joinToString(", ") { it.name }} 的连接在这里自动配了同名令牌" else "已登记为 home 库, 还没有项目关联它"
+        HomeRow("这是 home 库", sub, divider = divider, subLines = 2)
         return
     }
     val context = LocalContext.current

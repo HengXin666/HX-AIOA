@@ -72,7 +72,7 @@
 - 渲染器只做映射: 每种节点画成同名 Kit 件 (`pview/nodes.tsx`), 不在渲染器里自拼样式; 行的 `facts` 用 `KitFacts` 在次行横排, `tabs` 用 `KitTabs`。
 - 插槽宿主 (#214, `pview/Slot.tsx`, 数据 `core/slots.ts`): `app.page` 是 `#/plugins/_page/<挂载>/<子路径>` (侧栏插件树下列出, 外框 `KitPage`), `overview.card` 在总览底部 "插件卡片" (用户勾选, 记在本机), `plugin.detail` 在插件详情页设置下方, 下面还有 "界面诊断" (`pview/Diag.tsx`, 仅主账号); `host.detail` Web 暂无主机详情页, 不挂。插槽只在能力表 `CLIENT_CAPS.web.slots` 登记的构建号起显示; 界面不可见时不定时重取。
 - 排法与安卓一致, 只给关键信息: 列表行是 `KitRow` (名称, 次行 = `note`, 没有 note 才 `subtitle`, 行的 `facts` 用 `KitFacts`, 右侧当前值与标签), 走势, 变化, 时刻, 来源, 详情, 报价链接, 开关与操作都在点开后 (`rowOpenable`); 树用 `KitTree`, 组头也是一行 (汇总在次行); `section` 是 `KitSection` (顶层是 `KitBlock`), `fold: true` 时是 `KitFold`, 默认收起只露标题与 `summary`; 数字格用 `KitStats`。
-- hxoa 分组 (`src/ui/resources/Hxoa.tsx`, `HxoaWorkspace.tsx`, 关联 / 新建 home 库在 `HxoaHome.tsx`, 云 Agent 的 "本机工作区" `ui/cloudagent/HxoaLink.tsx` 也用它) 截图自检开 `/?hxmock` (`src/ui/resources/dev-harness.tsx`, 含关联 home 库与自动配对的连接)。
+- hxoa 管理不在 Web 里手写 (#216): 服务端 `server/src/hxoa/view.ts` 给界面, 挂 `app.page` (`#/plugins/_page/hengxin666.hxoa.page`)。云 Agent 的 "本机工作区" (`ui/cloudagent/HxoaLink.tsx`, 关联 / 新建 home 库 `ui/cloudagent/HxoaHome.tsx`) 是云 Agent 组件的一部分, 仍直接调 hxoa 接口: 工作区排成一列, 项目与 home 库分开 (hxoa 2.10.0+ 单独登记), 行上直接标 home 关系; 截图自检 `/?camock`。
 - CF 额度按时段 (#215, `src/ui/resources/CfTimeline.tsx`) 截图自检开 `/?cfmock` (`src/ui/resources/cf-harness.tsx`, 假数据)。
 - 截图自检: `npm run dev -w client/web -- --port 5741` 后打开 `/?pvmock` (`src/ui/pview/dev-harness.tsx`, 外框就是 `KitPage`, 左边总览同款列表对照, 右边慢慢买形状的假数据); 加 `&pvsrc=<地址>` 预览任意插件界面 JSON。
 

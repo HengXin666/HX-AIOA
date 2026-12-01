@@ -20,8 +20,6 @@ const DevHarness = import.meta.env.DEV && location.search.includes("agmock") ? l
 const CaHarness = import.meta.env.DEV && location.search.includes("camock") ? lazy(() => import("./ui/cloudagent/dev-harness")) : null;
 // dev 下 ?pvmock: 不登录看插件界面 (慢慢买形状的假数据), 截图自检, 生产包里同样剔除
 const PvHarness = import.meta.env.DEV && location.search.includes("pvmock") ? lazy(() => import("./ui/pview/dev-harness")) : null;
-// dev 下 ?hxmock: 不登录看 hxoa 分组 (假数据, 截图自检), 生产包里同样剔除
-const HxHarness = import.meta.env.DEV && location.search.includes("hxmock") ? lazy(() => import("./ui/resources/dev-harness")) : null;
 // dev 下 ?dkmock: 不登录看 Docker 页 (假容器与 compose 文件, #206), 截图自检, 生产包里同样剔除; 地址带 #/res/docker/nas/<容器> 直接看详情
 const DkHarness = import.meta.env.DEV && location.search.includes("dkmock") ? lazy(() => import("./ui/docker/dev-harness")) : null;
 // dev 下 ?chatmock: 不登录看群聊页 (假数据), 与 ?camock 的云 Agent 对话对照截图, 生产包里同样剔除
@@ -50,10 +48,6 @@ if (root) {
           ) : DkHarness ? (
             <Suspense fallback={null}>
               <DkHarness />
-            </Suspense>
-          ) : HxHarness ? (
-            <Suspense fallback={null}>
-              <HxHarness />
             </Suspense>
           ) : CaHarness ? (
             <Suspense fallback={null}>

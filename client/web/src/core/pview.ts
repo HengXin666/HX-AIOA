@@ -77,6 +77,7 @@ export function usePluginView(plugin: string, view: string, opts: ViewOpts = {})
       try {
         const r = await api<ViewReply>(path, { method: "POST", body: JSON.stringify({ call: a.call, ...(a.args ? { args: a.args } : {}), ...(form ? { form } : {}) }) });
         if (r.view) set({ view: r.view, error: null, loading: false });
+        if (r.copy) await navigator.clipboard.writeText(r.copy).catch(() => toast.error("复制失败, 浏览器不让写剪贴板"));
         if (r.toast) toast.success(r.toast);
         return true;
       } catch (e) {

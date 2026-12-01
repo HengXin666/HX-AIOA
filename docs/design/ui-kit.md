@@ -105,7 +105,8 @@ L4 插槽      ui-slots.ts 登记的位置; 清单 contributes.mounts 把界面�
 
 - `pview` 渲染器改用 kit (Web 与安卓), 观感与总览 / 设置一致 (#211 验收)。
 - 慢慢买 (私有源): 史低 / 目标价改 `facts`, 账号 / 额度 / 进度改 `fold`, 加 `app.page` 挂载。
-- `cloud_agent`, hxoa 分组 这类手写插件界面: 列入后续 issue 逐个迁到 views + 插槽, 本期不动。
+- hxoa 分组 (#216, 已迁): 服务端 `server/src/hxoa/view.ts` 拼界面挂 `app.page`, 两端手写页与侧栏 / 资源页入口删除, 能力表 `native` 去掉 hxoa; 新建令牌的连接提示经 `ViewReply.copy` 放进剪贴板。
+- `cloud_agent` (#216, 登记的例外): 三栏的流式对话 (账号树, 聊天, 插话与停止, 额度) 与群聊共用聊天视图 `chat-view`, 不是 plugin-view 能表达的看板, 保留为组件类型 `items.cloud_agent`, 能力表 `items` 冻结不再新增; 它的界面只用 Kit 与 HX-UI 白名单, 不再加插件专属的新页面, 新的状态段一律走 `plugin.detail` 插槽。
 
 ## 8. 发布顺序
 

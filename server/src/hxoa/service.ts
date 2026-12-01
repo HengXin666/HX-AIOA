@@ -73,6 +73,7 @@ export function toState(v: Obj): HxoaState {
         git: w.git === true,
         ...(str(w, "branch") ? { branch: str(w, "branch") } : {}),
         ...(str(w, "home") ? { home: str(w, "home") } : {}),
+        ...(w.home_lib === true ? { homeLib: true } : {}),
         online: num(w, "online"),
         tokens: (Array.isArray(w.tokens) ? w.tokens : []).map(toToken),
       };
@@ -207,16 +208,18 @@ export class HxoaService {
   }
 
   async addWorkspace(id: string, input: HxoaWsInput): Promise<{ id: string }> {
-    const b = await this.go(id, "POST", "/workspaces", { body: input });
+    const { homeLib, ...rest } = input;
+    const b = await this.go(id, "POST", "/workspaces", { body: { ...rest, ...(homeLib ? { home_lib: true } : {}) } });
     return { id: str(obj(b.workspace), "id") };
   }
 
   async patchWorkspace(id: string, ws: string, patch: HxoaWsPatch): Promise<void> {
-    await this.go(id, "PATCH", `/workspaces/${ws}`, { body: patch });
+    const { homeLib, ...rest } = patch;
+    await this.go(id, "PATCH", `/workspaces/${ws}`, { body: { ...rest, ...(homeLib !== undefined ? { home_lib: homeLib } : {}) } });
   }
 
   /**
-   * 给工作区新建 home 库: 在它的同级目录建文件夹 (已有同名文件夹就直接用), 加成工作区 (不开 workers, 允许执行), 再关联上。
+   * 给工作区新建 home 库: 在它的同级目录建文件夹 (已有同名文件夹就直接用), 登记成 home 库 (不开 workers, 允许执行), 再关联上。
    * 关联失败时把刚加的工作区删掉, 不留半截; 目录本身不删。
    */
   async newHome(id: string, ws: string, name: string): Promise<HxoaNewHome> {
@@ -231,7 +234,8 @@ export class HxoaService {
       // 同名文件夹已在: 直接把它当 home 库; 其他错误照常报
       if (!(e instanceof ApiFail) || !e.message.includes("已经有叫")) throw e;
     }
-    const home = await this.addWorkspace(id, { name, path, workers: false, exec: true });
+    // 2.10.0+ 只能关联登记过的 home 库, 新建时直接登记; 更早的版本不认这个字段
+    const home = await this.addWorkspace(id, { name, path, workers: false, exec: true, homeLib: true });
     try {
       await this.patchWorkspace(id, ws, { home: home.id });
     } catch (e) {
