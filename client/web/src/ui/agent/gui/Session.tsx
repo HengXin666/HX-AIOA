@@ -187,6 +187,19 @@ export function SessionView({ right, toggleRight, draft }: Props) {
       if (r === "prompt") push(item);
     });
   };
+  // mod+回车插话: 不进队列直接插; Agent 不支持就排到队首并打断
+  const steerNow = (item: ContentBlock[]) => {
+    if (!running) return push(item);
+    void steerInto(c.c, sid, info, item).then((r) => {
+      if (r === "retry") return void setQueue((q) => [...q, item]);
+      if (r === "fallback") {
+        setQueue((q) => [item, ...q]);
+        stop();
+        return;
+      }
+      if (r === "prompt") push(item);
+    });
+  };
   // 编辑: 放回输入框 (输入框里原有的草稿会被替换, 先暂存的话用 Ctrl+S)
   const edit = (i: number) => {
     const item = queue[i];
@@ -254,6 +267,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
         disabled={ready ? undefined : blocked || "未连上主机, 连上后可以继续"}
         narrow={narrow}
         onSend={send}
+        onSteer={steerNow}
         onStop={stop}
         onOpenContext={toContext}
         onOpenTrajectory={() => setTab("trajectory")}

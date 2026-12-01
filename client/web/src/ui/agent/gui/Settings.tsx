@@ -7,7 +7,7 @@ import { DIAG, GUIDE, guiLink, SETTINGS } from "./parts";
 import { AppearancePanel } from "./settings/Appearance";
 import { ChatPanel } from "./settings/Chat";
 import { Devices, PairSection } from "./settings/Devices";
-import { DevMock, SortSection, Watch } from "./settings/General";
+import { AutoArchive, DevMock, SortSection, Watch } from "./settings/General";
 import { WorktreeGc } from "./settings/WorktreeGc";
 import { Instances } from "./settings/Instances";
 import { KeybindingsPanel } from "./settings/Keybindings";
@@ -57,6 +57,7 @@ function Panel({ id, host }: { id: string; host: string }) {
       return (
         <>
           <SortSection />
+          <AutoArchive />
           {ready ? <Watch host={host} settings={c.settings} /> : <NeedHost host={host} />}
           {ready && c.caps?.worktree && <WorktreeGc host={host} settings={c.settings} />}
           <NotifySection />

@@ -21,7 +21,8 @@ export function Sidebar({ host, sid }: { host: string; sid?: string }) {
   const hubHost = hub.hosts.find((h) => h.subject === host);
   const direct = c.state === "ready" || c.sessions.length > 0;
   const rows: Row[] = [...(direct ? c.sessions : (hubHost?.sessions ?? []))].sort((a, b) => b.updated - a.updated);
-  const settledN = rows.filter((r) => prefs.settled.includes(key(host, r.id))).length;
+  // 手动归档, 暂停中, 自动归档 (n 天不活跃) 的都收在 "显示归档" 里
+  const settledN = rows.filter((r) => agPrefs.hidden(key(host, r.id), r)).length;
   const waiting = new Set(hub.cards.filter((x) => x.host === host).map((x) => x.sid));
   const cur = rows.find((r) => r.id === sid);
   const scope = useAgentDenied(host);

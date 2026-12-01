@@ -51,6 +51,9 @@ export function GitActions({ host, sid, branch, adds = 0, dels = 0, narrow, term
   }, [can, sid, branch]);
   const title = c.sessions.find((x) => x.id === sid)?.title;
   const pr = info?.pr ?? null;
+  // mod+shift+g: 打开 git 菜单选分支 (t3code 选分支)
+  const [menu, setMenu] = useState(false);
+  useEffect(() => cmd.on((k) => k === "git.branchPicker" && (setMenu(true), refresh())), [cmd]); // eslint-disable-line react-hooks/exhaustive-deps
   // mod+shift+k: 复制当前分支 PR 号 (t3code pullRequest.copyNumber)
   useEffect(() => cmd.on((k) => k === "pullRequest.copyNumber" && (pr ? void navigator.clipboard.writeText(`#${pr.number}`).then(() => toast.success(`已复制 #${pr.number}`)) : toast.info("当前分支没有 PR"))), [cmd, pr]);
   // 跑一个 git 动作: 期间整组禁用, 结果用 toast 报, 之后刷新状态
@@ -103,7 +106,7 @@ export function GitActions({ host, sid, branch, adds = 0, dels = 0, narrow, term
 
   return (
     <>
-      <DropdownMenu onOpenChange={(o) => o && refresh()}>
+      <DropdownMenu open={menu} onOpenChange={(o) => (setMenu(o), o && refresh())}>
         <DropdownMenuTrigger asChild>
           <Button variant="outline" size="sm" className="h-8 min-w-0 max-w-48 gap-1.5 px-2.5 text-[13px]" aria-label="git 操作">
             <GitBranch />

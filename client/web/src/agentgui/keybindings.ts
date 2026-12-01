@@ -22,6 +22,8 @@ export type Command =
   | "rightPanel.toggleMaximized"
   | "appearance.cycle"
   | "preview.toggle"
+  | "host.picker"
+  | "git.branchPicker"
   | "turn.stop"
   | "queue.steer"
   | "queue.edit"
@@ -61,6 +63,8 @@ export const DEFAULT_KEYBINDINGS: Rule[] = [
   { key: "mod+alt+e", command: "rightPanel.toggleMaximized", when: "inSession" },
   { key: "mod+alt+shift+a", command: "appearance.cycle", when: "!terminalFocus" },
   { key: "mod+shift+j", command: "preview.toggle", when: "!terminalFocus && inSession" },
+  { key: "mod+shift+h", command: "host.picker", when: "!terminalFocus" },
+  { key: "mod+shift+g", command: "git.branchPicker", when: "!terminalFocus && inSession" },
   { key: "mod+.", command: "turn.stop", when: "!terminalFocus && inSession" },
   { key: "mod+shift+enter", command: "queue.steer", when: "!terminalFocus && inSession" },
   { key: "alt+arrowup", command: "queue.edit", when: "composerFocus" },
@@ -93,6 +97,8 @@ export const COMMAND_LABEL: Record<string, string> = {
   "rightPanel.toggleMaximized": "右栏最大化 / 还原",
   "appearance.cycle": "外观轮换: 亮 / 暗 / 跟随系统",
   "preview.toggle": "打开 / 收起预览 (主机端口)",
+  "host.picker": "选主机",
+  "git.branchPicker": "git 菜单 (切换 / 新建分支)",
   "turn.stop": "停止这一轮",
   "queue.steer": "排队的第一条插话",
   "queue.edit": "编辑最后一条排队消息",

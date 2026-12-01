@@ -5,8 +5,8 @@
 ## 汇总
 
 - 总行数: **372**
-- 状态: 已做 **191** · 部分 **79** · 未做 **83** · 不适用 **19**
-- 实测 (只算已做 + 部分 共 270 行): 通过 **208** · 失败 **0** · 未测 **62** (2026-12-02 R24 按表内各行重新数过, 含编排 #192 两行; 跨平台 14 行对照清单见 [probe-cross-platform.md](probe-cross-platform.md))
+- 状态: 已做 **196** · 部分 **80** · 未做 **77** · 不适用 **19**
+- 实测 (只算已做 + 部分 共 276 行): 通过 **214** · 失败 **0** · 未测 **62** (2026-12-02 R26 按表内各行重新数过, 含编排 #192 两行; 跨平台 14 行对照清单见 [probe-cross-platform.md](probe-cross-platform.md))
 - 分类行数: 路由与页面 15, 外壳与布局 18, 左栏 (会话与项目) 28, 右键菜单 17, 命令面板 12, 快捷键 36, 输入框 32, 模型 / Agent / 模式 22, 时间线 31, 审批与权限 9, 改动面板 12, 文件与预览 11, Git / 分支 / PR 21, 终端 11, 设置 42, 通知 4, 空 / 加载 / 错误状态 7, 移动端 / 响应式 3, 桌面 / 云 (不适用) 8, 遥测 / 上报 7, ACP 协议层 13, 跨平台 14
 
 状态含义: 已做 = 行为与 t3code 对齐且实测通过或可信; 部分 = 有对应能力但缺一块, 或实测失败 (备注写 "实测失败, 降为部分"); 未做 = 本端没有; 不适用 = Electron 桌面专属, t3 自家云 / 营销, 或遥测上报 (按要求不搬), 备注写原因。"实测步骤" 是给人照着点的步骤; "oa_3 实测" 写 通过 / 失败 / 未测 + 日期 + 简短说明, 未做 / 不适用 写 `-`。文件前缀已展开: t3code 路径相对 t3code 仓库根, 本端路径相对 HX-AIOA 仓库根。
@@ -65,8 +65,8 @@
 | 48 | 左栏 (会话与项目) | 相对时间显示 | apps/web/src/components/RelativeTime.tsx, apps/web/src/timestampFormat.ts | client/web/src/ui/agent/gui/SidebarTree.tsx (n 分钟前) | 已做 | 1. 打开 http://127.0.0.1:5183/?agmock#/agent/gui (线上: Agent 栏) 2. 会话行显示 17 分钟前 之类 | 通过 2026-11-29 (proj 分组, 相对时间) |  |
 | 49 | 左栏 (会话与项目) | 会话排序设置 (按更新 / 创建) | packages/contracts/src/settings.ts sidebarThreadSortOrder, sidebarProjectSortOrder | client/web/src/ui/agent/gui/settings/General.tsx 左栏排序 (prefs.sort: recent / stable), 也可拖动自定 | 已做 | 1. 设置 -> 常规 -> 左栏 2. 选 稳定排序, 左栏不再因新消息跳动 | 通过 2026-11-29 R10 (常规页显示两档; 切换写入 aioa.ag.prefs.sort) | 只有会话排序, 没有项目排序 |
 | 50 | 左栏 (会话与项目) | 项目分组模式 (按仓库 / 目录) | packages/contracts/src/settings.ts sidebarProjectGroupingMode/Overrides | 按 cwd 自动成组 | 部分 | 1. 本端按工作目录自动分组, 无设置 | 未测 2026-11-29 (无头浏览器 / 测试环境无法稳定触发) |  |
-| 51 | 左栏 (会话与项目) | 暂停 / snooze 会话 | apps/web/src/components/Sidebar.snooze.ts, apps/web/src/components/CustomSnoozeDialog.tsx | 无 | 未做 | 1. 右键会话无 snooze | - |  |
-| 52 | 左栏 (会话与项目) | 自动归档 (合并后 / n 天不活跃) | packages/contracts/src/settings.ts sidebarAutoSettle*, threadActionMenu auto-settle | 无 | 未做 | 1. 本端无自动归档 | - |  |
+| 51 | 左栏 (会话与项目) | 暂停 / snooze 会话 | apps/web/src/components/Sidebar.snooze.ts, apps/web/src/components/CustomSnoozeDialog.tsx | client/web/src/agentgui/snooze.ts, prefs.ts snooze / wake, SidebarTree.tsx 右键 暂停到… | 已做 | 1. 右键会话 暂停到… 选 1 小时 / 3 小时 / 今晚 8 点 / 明早 9 点 / 下周一 2. 会话从左栏藏起 (显示归档 里带闹钟) 3. 到点回来并标未读, 或右键 取消暂停 | 通过 2026-12-02 R26 (r26-snooze-menu.png, r26-snoozed.png, snooze.check 11 项) | 存本机 |
+| 52 | 左栏 (会话与项目) | 自动归档 (合并后 / n 天不活跃) | packages/contracts/src/settings.ts sidebarAutoSettle*, threadActionMenu auto-settle | client/web/src/agentgui/snooze.ts hiddenWhy, settings/General.tsx AutoArchive | 部分 | 1. 设置 常规 自动归档 选 3 / 7 / 14 / 30 天 2. 超过天数没动静的会话收进 显示归档 (置顶与在跑的不算) | 通过 2026-12-02 R26 (r26-auto-archive.png) | 按不活跃天数; 合并后自动归档没做 |
 | 53 | 左栏 (会话与项目) | 多选会话 (threadSelectionStore) | apps/web/src/threadSelectionStore.ts | 无 | 未做 | 1. Shift / Ctrl 点击不能多选 | - |  |
 | 54 | 左栏 (会话与项目) | 删除 / 归档撤销提示 | apps/web/src/components/sidebar/SidebarThreadUndoNotice.tsx, apps/web/src/hooks/showThreadUndoNotice.ts | 无 (删除前确认) | 部分 | 1. 右键会话 -> 删除 2. 先弹确认; 无撤销 | 通过 2026-11-29 (会话菜单 11 项, 项目菜单 6 项) |  |
 | 55 | 左栏 (会话与项目) | 已归档会话页 (settings/archived) | apps/web/src/components/settings/ArchivedThreadsPanel.tsx | client/web/src/ui/agent/gui/Sidebar.tsx 显示归档 (n) | 部分 | 1. 左栏底部点 显示归档 2. 展开已归档会话 | 通过 2026-11-29 (进归档, 再按取消) | 没有单独页面 |
@@ -114,13 +114,13 @@
 | 97 | 快捷键 | mod+shift+m 模型面板 | packages/shared/src/keybindings.ts modelPicker.toggle | client/web/src/agentgui/keybindings.ts, client/web/src/ui/agent/gui/index.tsx | 已做 | 1. 打开左栏任一会话 2. 按 Ctrl+Shift+M 3. 模型菜单展开 | 通过 2026-11-29 R8 (Ctrl+Shift+M 打开模型选择器, 焦点在搜索框; 选择器 open 改受控) | R8 修复 |
 | 98 | 快捷键 | mod+shift+a 轮换权限模式 | packages/shared/src/keybindings.ts composer.mode | client/web/src/agentgui/keybindings.ts, client/web/src/ui/agent/gui/index.tsx | 已做 | 1. 打开左栏任一会话 2. 按 Ctrl+Shift+A 3. 输入框左下权限模式变化 | 通过 2026-11-29 (Auto -> Bypass permissions, 轮换回原值) |  |
 | 99 | 快捷键 | mod+shift+e 推理强度 | packages/shared/src/keybindings.ts composer.effort | 有对应功能, 无此快捷键 | 部分 | 1. 本端在模型菜单里选强度, 无单独快捷键 | 未测 2026-11-29 (无头浏览器 / 测试环境无法稳定触发) |  |
-| 100 | 快捷键 | mod+shift+h 选主机 | packages/shared/src/keybindings.ts composer.host | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
+| 100 | 快捷键 | mod+shift+h 选主机 | packages/shared/src/keybindings.ts composer.host | client/web/src/ui/agent/gui/TopSlot.tsx HostPicker (host.picker) | 已做 | 1. 按 Ctrl+Shift+H 2. 顶栏主机下拉打开 | 通过 2026-12-02 R25 (r25-shot) |  |
 | 101 | 快捷键 | mod+shift+x 选工作区 (local / worktree) | packages/shared/src/keybindings.ts composer.workspace | client/web/src/agentgui/keybindings.ts composer.workspace, client/web/src/ui/agent/gui/WorkspaceMode.tsx | 已做 | 1. 新会话页按 Ctrl+Shift+X 2. 运行位置在 本地 / 新 worktree 间切换 | 通过 2026-12-01 R18 (r18-shot.mjs) | |
-| 102 | 快捷键 | mod+shift+g 选分支 | packages/shared/src/keybindings.ts composer.branch | 无 | 未做 | 1. 本端在顶栏 git 菜单切分支, 无快捷键 | - |  |
+| 102 | 快捷键 | mod+shift+g 选分支 | packages/shared/src/keybindings.ts composer.branch | client/web/src/ui/agent/gui/GitActions.tsx (git.branchPicker) | 已做 | 1. 会话里按 Ctrl+Shift+G 2. git 菜单打开 (切换分支 / 新建分支) | 通过 2026-12-02 R25 (r25-shot) | 打开 git 菜单, 分支在 切换分支 子菜单 |
 | 103 | 快捷键 | mod+shift+l 上一个 worktree | packages/shared/src/keybindings.ts composer.previousWorktree | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 104 | 快捷键 | mod+shift+k 复制 PR 号 | packages/shared/src/keybindings.ts pullRequest.copyNumber | client/web/src/agentgui/keybindings.ts pullRequest.copyNumber, GitActions.tsx | 已做 | 1. 会话里按 Ctrl+Shift+K 2. 复制当前分支的 PR 号 | 通过 2026-12-02 R20 (keybindings / settings.check) |  |
 | 105 | 快捷键 | mod+s 暂存 / 取回草稿 | packages/shared/src/keybindings.ts composer.stash | client/web/src/agentgui/keybindings.ts, client/web/src/ui/agent/gui/index.tsx | 已做 | 1. 打开左栏任一会话 2. 输入框打字后按 Ctrl+S 3. 提示 已暂存, 框清空; 再按取回 | 通过 2026-11-29 (存入清空, 框下 暂存 1, 再按取回) |  |
-| 106 | 快捷键 | mod+enter 发送替代 (运行中插话) | packages/shared/src/keybindings.ts composer.sendAlternate | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
+| 106 | 快捷键 | mod+enter 发送替代 (运行中插话) | packages/shared/src/keybindings.ts composer.sendAlternate | client/web/src/ui/agent/gui/Composer.tsx keyCapture, Session.tsx steerNow | 已做 | 1. 会话运行中输入一句 2. 按 Ctrl+回车 (发送键不是 Ctrl+回车时) 3. 直接插话, 不进队列 (Agent 不支持时排到队首并打断) | 通过 2026-12-02 R25 (r25-steer.png) |  |
 | 107 | 快捷键 | mod+alt+enter 发送并开新会话 / 后台发送 | packages/shared/src/keybindings.ts composer.sendAndNewThread/sendBackground | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 108 | 快捷键 | mod+shift+enter 立即插入排队消息 (steer) | packages/shared/src/keybindings.ts thread.steerQueuedMessage | client/web/src/agentgui/queue.ts, client/web/src/ui/agent/gui/Queued.tsx, Session.tsx (Ctrl+Shift+Enter 排队第一条插话) | 已做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | 通过 2026-11-29 (模拟探针截图 r8-queue / r8-steer, 刷新后排队仍在) | Agent 声明 _meta.steering 时走 _session/steering 不打断, 否则打断后先发 |
 | 109 | 快捷键 | alt+arrowup 编辑排队消息 | packages/shared/src/keybindings.ts thread.editQueuedMessage | client/web/src/agentgui/queue.ts, client/web/src/ui/agent/gui/Queued.tsx, Session.tsx (Alt+↑ 编辑最后一条, 放回输入框) | 已做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | 通过 2026-11-29 (模拟探针截图 r8-queue / r8-steer, 刷新后排队仍在) |  |
@@ -146,7 +146,7 @@
 | 129 | 输入框 | 草稿按会话自动保存 | apps/web/src/composerDraftStore.ts | client/web/src/agentgui/prefs.ts agDrafts, client/web/src/ui/agent/gui/Composer.tsx | 已做 | 1. 打开左栏任一会话 2. 打字不发, 切到别的会话再回来 3. 文字还在 | 通过 2026-11-29 (切走再回来草稿还在, 左栏行有 有草稿 图标) |  |
 | 130 | 输入框 | 暂存栈 (promptStashStore) 与暂存菜单 | apps/web/src/promptStashStore.ts, apps/web/src/components/chat/ComposerStashMenu.tsx | client/web/src/agentgui/prefs.ts (每会话 20 条), client/web/src/ui/agent/gui/Composer.tsx 暂存 n | 部分 | 1. 打字 Ctrl+S 2. 框下显示 暂存 1 | 通过 2026-11-29 (存入清空, 框下 暂存 1, 再按取回) | 无暂存列表菜单, 只取最近一条 |
 | 131 | 输入框 | / 斜杠命令菜单 (Agent 公布的命令) | apps/web/src/components/chat/ComposerCommandMenu.tsx, useComposerMenuItems.ts | client/web/src/ui/agent/gui/Composer.tsx commands (ACP available_commands) | 已做 | 1. 打开左栏任一会话 2. 输入 / 3. 弹出 Agent 公布的命令列表 | 通过 2026-11-29 R8 (Claude Code 8 条, 回车插入 "/deep-research " 不发送) | R8 修复 |
-| 132 | 输入框 | 内置 /model 命令 | useComposerMenuItems.ts slash:model | 无 (用模型菜单) | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
+| 132 | 输入框 | 内置 /model 命令 | useComposerMenuItems.ts slash:model | client/web/src/ui/agent/gui/Composer.tsx LOCAL_CMDS | 已做 | 1. 输入 /model 回车 2. 打开模型选择, 不发给 Agent (Agent 自己有 /model 时让给它) | 通过 2026-12-02 R25 (r25-model.png) |  |
 | 133 | 输入框 | 内置 /side /btw 旁支对话 | useComposerMenuItems.ts slash:side, apps/web/src/components/chat/SideThreadPane.tsx | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 134 | 输入框 | 内置 /clear 新开上下文 | useComposerMenuItems.ts slash:clear, apps/web/src/components/chat/ComposerFreshSession.tsx | Agent 自带 /clear 透传 (如有) | 部分 | 1. 输入 / 看是否有 clear (取决于 Agent) | 通过 2026-11-29 R8 (斜杠菜单插入单个 /, 回车只选中) | 无 t3 式 '保留历史显示的新上下文' |
 | 135 | 输入框 | /compact 压缩上下文 | apps/web/src/components/chat/compaction.logic.ts, ChatView.tsx /compact | Claude Code 公布的 /compact 透传 | 部分 | 1. Claude Code 会话输入 /compact | 通过 2026-11-29 R8 (斜杠菜单插入单个 /, 回车只选中) | 无压缩分隔线与自动压缩 |
