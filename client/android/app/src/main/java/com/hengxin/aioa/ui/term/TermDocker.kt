@@ -11,7 +11,7 @@ import java.util.Base64
 const val DK_FRAME_PREFIX = "dk_"
 const val DK_LOG_TAIL = 500
 // 认 kind = "dk" 会话, dk_inspect, dk_compose 的最低探针版本 (与 protocol DK_PROBE_MIN 同值)
-const val DK_PROBE_MIN = 7
+const val DK_PROBE_MIN = 8
 // Docker 页的会话种类 (与 protocol TERM_KIND_DK 同值)
 const val TERM_KIND_DK = "dk"
 private const val REQ_TIMEOUT_MS = 20_000L

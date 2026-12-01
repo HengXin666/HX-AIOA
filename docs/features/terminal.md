@@ -33,6 +33,8 @@ curl -fsSL -A hx-aioa-agent/1 https://你的域名/install.sh | sh -s -- --serve
 
 自动更新: 主机详情里有 "自动更新" 开关 (右键菜单也有 开启 / 关闭自动更新), 只给主账号, 离线也能设。开关存在 Hub 的 `probe_auto` 表 (`server/src/probe-auto.ts`), 主机卡片带 `auto`。开着的主机上线 (发 `host` 帧) 时 `pv` 比 `PROBE_VERSION` 旧就自动发 `probe_update`, 走上面同一套更新; 服务端部署新版后探针都会重连, 所以发了新版就会自动更新。同一台两次自动更新至少隔 6 小时 (`PROBE_AUTO_RETRY_MS`), 新版自检不过以旧版重连时不会反复重发; 刚打开开关且在线落后的当场发一次。接口 `POST /api/v1/probes/<主体>/auto {on}`。没有 `pv` 的早期探针不能开。
 
+历史不随重启清零: 探针的低频采样点 (指标走势) 与每分钟在线记录 (24 小时在线率, 心跳条) 每 5 分钟和退出时写到安装目录的 `.state.json` (`tools/probe-state.mjs`, 先写临时文件再改名), 重启 (远程更新, 崩溃拉起, 开机) 后读回 24 小时内的部分; 停机超过一分钟的那段按分钟补成 "不在线", 在线率把停机算进去。文件坏了或读不了就从空开始, 不影响探针。安卓端主机详情与长按菜单也有自动更新开关。
+
 进度帧: 探针 → Hub `{t:"probe_update_status", subject, stage, done?, total?, err?}` (stage 为 download / restart / error), Hub 原样转给在看这台主机的客户端 (`server/src/probe-frames.ts`)。主机回到最新 `pv` 才算完成, 两分钟没回来算失败。
 
 测试: `server/test/probe-update.test.ts` (自检失败不动文件, 通过才换上, 开机补齐, 开机保护回退); 端到端 `tools/e2e-probe-update.mjs` (先把 `tools/probe*.mjs` 复制到 `server/public/` 再起 `wrangler dev --local`)。

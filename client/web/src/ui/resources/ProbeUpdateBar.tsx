@@ -25,7 +25,8 @@ export function ProbeUpdateBadge({ h }: { h: HostCard }) {
   const run = useProbeUpdates();
   const u = run?.items.find((x) => x.subject === h.subject);
   if (u) return <Badge variant="outline" dot={DOT[u.state]} className="self-start" title={u.err}>探针{STATE_TEXT(u)}</Badge>;
-  if (!isStale(h)) return null;
+  // 已是新版: 开了自动更新也标出来, 一眼看到开关状态
+  if (!isStale(h)) return h.auto ? <Badge variant="outline" className="self-start">自动更新</Badge> : null;
   return (
     <Badge variant="outline" dot="info" className="self-start">
       探针可更新到 v{PROBE_VERSION}

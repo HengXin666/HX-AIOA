@@ -8,7 +8,7 @@ export const DK_ACTIONS = ["start", "stop", "restart"] as const;
 export type DkAction = (typeof DK_ACTIONS)[number];
 export const DK_LOG_TAIL = 500;
 // 认 kind = "dk" 会话, dk_inspect, dk_compose 与 compose 标签的最低探针版本 (与 PROBE_VERSION 同步加)
-export const DK_PROBE_MIN = 7;
+export const DK_PROBE_MIN = 8;
 // compose 文件: 每个最多读这么多字节, 一个项目最多这么多个 (一帧装得下)
 export const DK_COMPOSE_MAX_BYTES = 64 * 1024;
 export const DK_COMPOSE_MAX_FILES = 8;

@@ -7,7 +7,7 @@
 - 门槛与终端完全相同 (三道门): 探针 key 带 `probe:shell`, 探针本机 `AIOA_SHELL=1`, 主账号密码换 60 秒票据。票据与终端页共用 (Web `termTabs.validTicket`, 安卓资源页的 `tickets`), 同一主机输一次密码, 60 秒内两边都能开。
 - 页面开一个 `term_open {kind:"dk"}` 的会话: Hub 照常验票据并登记 sid, 探针不开 pty (`probe-term.mjs` 的 `NO_IO`), 只让 `dk_*` 帧挂在这个 sid 上; 接回 (`term_attach`), 脱离, 30 分钟保留与终端会话一样, 也占每台主机 8 个会话的名额。Docker 会话不能发 `fs_*` (探针回 "Docker 会话不能操作文件")。
 - Web 的会话记在 sessionStorage (`aioa.docker.sessions`, `term/dk-hosts.ts`), 刷新或回到页面免密码接回; 安卓离开页面结束会话 (`DockerConn.close`)。
-- 旧探针: 认 `kind` 的最低版本是 `DK_PROBE_MIN = 7` (= `PROBE_VERSION`)。Hub 看探针报的 `pv`, 更早的直接回 `term_close` "探针版本太旧..." (不转给探针, 免得旧探针照常开一个 pty); 页面也按主机卡片的 `pv` 先显示 "探针版本太旧" 与去主机页更新的入口。
+- 旧探针: 认 `kind` 的最低版本是 `DK_PROBE_MIN = 8` (= `PROBE_VERSION`)。Hub 看探针报的 `pv`, 更早的直接回 `term_close` "探针版本太旧..." (不转给探针, 免得旧探针照常开一个 pty); 页面也按主机卡片的 `pv` 先显示 "探针版本太旧" 与去主机页更新的入口。
 - 审计: 打开 Docker 会话记一条不响铃的 "Docker 页已连接" (终端仍是响铃的 "终端已打开")。
 
 ## 帧 (`protocol/src/v1/term-docker.ts`)
