@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
+import com.hengxin.aioa.ui.MetricsState
 
 private const val ESC = "\u001b"
 private val BG = Color(0xFF0D1117)
@@ -55,7 +56,7 @@ private val OK = Color(0xFF3FB950)
 private val WARN = Color(0xFFD29922)
 // 平板 / 横屏 (WindowSizeClass 的 medium 起): 状态写在标签栏右边, 不另占一行
 private val MEDIUM_WIDTH = 600.dp
-// expanded 起: 文件栏常驻在终端左边; 更窄时盖在终端上
+// expanded 起: 左栏 (文件 / Docker) 常驻在终端左边; 更窄时盖在终端上
 private val EXPANDED_WIDTH = 840.dp
 private val FILES_WIDTH = 300.dp
 
@@ -72,10 +73,12 @@ private fun b64(text: String) = Base64.encodeToString(text.toByteArray(), Base64
 /**
  * 全屏终端 (#206): 多个标签 (每个一个会话, 可以是不同主机), 断线显示重连中并自动接回;
  * 关标签结束那个会话, 关窗口结束全部。onAdd 让页面再开一个 (同一台主机或选别的), 要不要输密码由页面决定。
+ * 左栏 (#206): 文件 / Docker 两页加底部主机占用, 平板常驻, 手机盖在终端上; 容器日志盖在终端区域上。
  */
 @Composable
 fun TerminalDialog(
     hub: TermHub,
+    metrics: MetricsState,
     tabs: List<TermTab>,
     active: String,
     onSelect: (String) -> Unit,
@@ -90,7 +93,11 @@ fun TerminalDialog(
     val curState = cur?.let { stateOf(it.sid) }
     LaunchedEffect(cur?.sid) { curState?.focus() }
     val context = LocalContext.current
-    var files by remember { mutableStateOf(false) }
+    var side by remember { mutableStateOf(false) }
+    var pane by remember { mutableStateOf(SidePane.FILES) }
+    // 正在看日志的容器 (连同它所在的会话)
+    var logs by remember { mutableStateOf<Pair<String, DkContainer>?>(null) }
+    if (logs != null && tabs.none { it.sid == logs?.first }) logs = null
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         BackHandler(onBack = onClose)
         BoxWithConstraints(Modifier.fillMaxSize().background(BG)) {
@@ -102,7 +109,7 @@ fun TerminalDialog(
                         tabs.forEach { t -> TabChip(t, stateOf(t.sid), t.sid == cur?.sid, { onSelect(t.sid) }, { onCloseTab(t.sid) }) }
                         cur?.let { c -> Chip("+", KEY_BG) { onAdd(c.subject) } }
                     }
-                    if (cur != null) Text(if (files) "收起文件" else "文件", color = KEY_ON, fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp).clickable { files = !files })
+                    if (cur != null) Text(if (side) "收起侧栏" else "侧栏", color = KEY_ON, fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp).clickable { side = !side })
                     if (wide && curState != null) Text(if (curState.phase == Phase.READY) "已连接" else curState.note, color = DIM, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
                     Text("关闭", color = KEY_ON, fontSize = 14.sp, modifier = Modifier.padding(start = 14.dp).clickable(onClick = onClose))
                 }
@@ -110,17 +117,30 @@ fun TerminalDialog(
                 Row(Modifier.weight(1f).fillMaxWidth()) {
                     val panel = @Composable { m: Modifier, close: (() -> Unit)? ->
                         if (cur != null && curState != null) key(cur.sid) {
-                            TermFiles(hub.fs(cur.sid), curState.phase == Phase.READY, { dir -> hub.input(cur.sid, b64("cd ${quote(dir)}\r")); if (!dock) files = false }, close, m)
+                            val live = curState.phase == Phase.READY
+                            TermSide(pane, { pane = it }, close, m, footer = { HostStats(metrics, cur.subject) }) {
+                                when (pane) {
+                                    SidePane.FILES -> TermFiles(hub.fs(cur.sid), live, { dir -> hub.input(cur.sid, b64("cd ${quote(dir)}\r")); if (!dock) side = false }, null, Modifier.weight(1f))
+                                    SidePane.DOCKER -> DockerPanel(
+                                        hub.docker(cur.sid),
+                                        live,
+                                        onExec = { c -> hub.input(cur.sid, b64(execCommand(c.name))); if (!dock) side = false; curState.focus() },
+                                        onLogs = { c -> logs = cur.sid to c; if (!dock) side = false },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
                         }
                     }
-                    if (files && dock) panel(Modifier.width(FILES_WIDTH).fillMaxHeight(), null)
+                    if (side && dock) panel(Modifier.width(FILES_WIDTH).fillMaxHeight(), null)
                     Box(Modifier.weight(1f).fillMaxHeight()) {
                         // 所有标签都在组合里 (会话和画面都留着), 当前的放最上面, 其余透明
                         tabs.forEach { t ->
                             val on = t.sid == cur?.sid
                             key(t.sid) { TermPane(hub, t, stateOf(t.sid), Modifier.fillMaxSize().zIndex(if (on) 1f else 0f).alpha(if (on) 1f else 0f)) }
                         }
-                        if (files && !dock) Box(Modifier.fillMaxSize().zIndex(2f)) { panel(Modifier.fillMaxSize()) { files = false } }
+                        logs?.let { (sid, c) -> key(sid, c.id) { DockerLogs(hub.docker(sid), c, { logs = null }, Modifier.fillMaxSize().zIndex(2f)) } }
+                        if (side && !dock) Box(Modifier.fillMaxSize().zIndex(3f)) { panel(Modifier.fillMaxSize()) { side = false } }
                     }
                 }
                 if (cur != null && curState != null) {

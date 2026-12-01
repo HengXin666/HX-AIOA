@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -28,6 +29,8 @@ private val FEED = listOf(
     FeedItem("e1", "alert-triangle", "磁盘 sda 故障", "SMART 报告 12 个重映射扇区", "群晖 NAS", "2 分钟前", Tone.Critical),
     FeedItem("e2", "server", "vps-1 掉线", "容器离线 3 个", "探针", "8 分钟前", Tone.Warning, count = 4),
 )
+
+private const val STOP_HINT = "容器里正在跑的进程会被结束; 设了重启策略的容器停止后可能会被 Docker 拉起。"
 
 /** 每个组件明暗各一张; 录制: recordRoborazziDesktop, 对比: compareRoborazziDesktop, 校验: verifyRoborazziDesktop。 */
 @OptIn(ExperimentalTestApi::class, ExperimentalRoborazziApi::class)
@@ -74,6 +77,21 @@ class KitScreenshotTest {
         TaskCard(WAITING, onOption = {})
         TaskCard(WAITING.copy(id = "b", phase = TaskPhase.Running, progress = 0.4f, step = "上传快照", question = null))
         TaskCard(WAITING.copy(id = "c", phase = TaskPhase.Failed, result = "健康检查失败", question = null))
+    }
+
+    // 终端侧栏的 文件 / Docker 分页 (#206, 对齐 HX-UI Tabs)
+    @Test
+    fun tabs() = shot("tabs") {
+        Tabs(listOf(TabItem("files", "文件", "folder"), TabItem("docker", "Docker", "container", badge = 3)), "docker", {}, Modifier.fillMaxWidth())
+        Tabs(listOf(TabItem("all", "全部"), TabItem("up", "运行中"), TabItem("down", "已停止")), "all", {}, Modifier.fillMaxWidth())
+    }
+
+    // 停止 / 重启容器前的确认 (#206, 对齐 HX-UI ConfirmDialog): 危险, 失败留在框里, 普通
+    @Test
+    fun confirmDialog() = shot("confirm_dialog") {
+        ConfirmCard("停止 site-web-1?", STOP_HINT, "停止", "取消", ConfirmTone.Destructive, busy = false, error = "", onCancel = {}, onConfirm = {})
+        ConfirmCard("重启 site-db-1?", STOP_HINT, "重启", "取消", ConfirmTone.Destructive, busy = false, error = "没有这个容器", onCancel = {}, onConfirm = {})
+        ConfirmCard("清空已完成的传输?", "", "确定", "取消", ConfirmTone.Default, busy = true, error = "", onCancel = {}, onConfirm = {})
     }
 
     @Test

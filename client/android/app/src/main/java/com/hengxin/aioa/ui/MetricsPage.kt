@@ -79,7 +79,7 @@ fun MetricsPage(chat: ChatModel) {
     }
     if (termTabs.isNotEmpty()) {
         TerminalDialog(
-            chat.terms, termTabs, termActive,
+            chat.terms, chat.metrics, termTabs, termActive,
             onSelect = { termActive = it },
             onAdd = ::openTerm,
             onCloseTab = { sid ->
