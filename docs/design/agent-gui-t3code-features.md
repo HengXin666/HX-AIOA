@@ -5,8 +5,8 @@
 ## 汇总
 
 - 总行数: **372**
-- 状态: 已做 **174** · 部分 **78** · 未做 **101** · 不适用 **19**
-- 实测 (只算已做 + 部分 共 252 行): 通过 **190** · 失败 **0** · 未测 **62** (2026-12-01 R18 按表内各行重新数过, 含编排 #192 两行; 跨平台 14 行对照清单见 [probe-cross-platform.md](probe-cross-platform.md))
+- 状态: 已做 **175** · 部分 **79** · 未做 **99** · 不适用 **19**
+- 实测 (只算已做 + 部分 共 254 行): 通过 **192** · 失败 **0** · 未测 **62** (2026-12-02 R19 按表内各行重新数过, 含编排 #192 两行; 跨平台 14 行对照清单见 [probe-cross-platform.md](probe-cross-platform.md))
 - 分类行数: 路由与页面 15, 外壳与布局 18, 左栏 (会话与项目) 28, 右键菜单 17, 命令面板 12, 快捷键 36, 输入框 32, 模型 / Agent / 模式 22, 时间线 31, 审批与权限 9, 改动面板 12, 文件与预览 11, Git / 分支 / PR 21, 终端 11, 设置 42, 通知 4, 空 / 加载 / 错误状态 7, 移动端 / 响应式 3, 桌面 / 云 (不适用) 8, 遥测 / 上报 7, ACP 协议层 13, 跨平台 14
 
 状态含义: 已做 = 行为与 t3code 对齐且实测通过或可信; 部分 = 有对应能力但缺一块, 或实测失败 (备注写 "实测失败, 降为部分"); 未做 = 本端没有; 不适用 = Electron 桌面专属, t3 自家云 / 营销, 或遥测上报 (按要求不搬), 备注写原因。"实测步骤" 是给人照着点的步骤; "oa_3 实测" 写 通过 / 失败 / 未测 + 日期 + 简短说明, 未做 / 不适用 写 `-`。文件前缀已展开: t3code 路径相对 t3code 仓库根, 本端路径相对 HX-AIOA 仓库根。
@@ -270,7 +270,7 @@
 | 252 | Git / 分支 / PR | worktree 模式 (local / worktree) | apps/web/src/components/BranchToolbarEnvModeSelector.tsx, packages/contracts/src/environment.ts ThreadEnvMode | tools/probe-agent-worktree.mjs, tools/probe-agent.mjs createSession (worktree 参数), client/web/src/ui/agent/gui/WorkspaceMode.tsx | 已做 | 1. 新会话页输入框下方 运行位置 -> 新 worktree 2. 发第一条消息 3. 会话 cwd 在 <Agent 数据目录>/worktrees 下, 分支 aioa/<随机> | 通过 2026-12-01 R18 (e2e-agent-worktree 18 项, r18-wt-new.png) | caps.worktree; 会话起不来时删掉刚建的 worktree |
 | 253 | Git / 分支 / PR | 从基分支建 worktree | apps/web/src/components/WorktreeBaseBranchPicker.tsx | client/web/src/ui/agent/gui/WorkspaceMode.tsx 基分支, hx worktree/bases | 已做 | 1. 选 新 worktree 后出现 基分支 2. 选别的分支 (远端分支先 fetch) | 通过 2026-12-01 R18 (r18-wt-bases.png, e2e 从 dev 拉出) | |
 | 254 | Git / 分支 / PR | worktree 清理 / 保留策略 | apps/web/src/worktreeCleanup.ts, packages/contracts/src/settings.ts worktreeCleanup, apps/web/src/routes/_chat.settings.worktrees.tsx | client/web/src/ui/agent/gui/WorktreeParts.tsx DeleteNote, hx session/delete worktree / worktree/remove | 部分 | 1. 删 worktree 会话 2. 对话框 同时删掉 worktree 目录与分支 (默认勾), 有改动时报错, 勾 丢掉改动 再删 | 通过 2026-12-01 R18 (r18-wt-dirty.png) | 没有自动清理策略 (合并后 / n 天), 只删 AIOA 建的 |
-| 255 | Git / 分支 / PR | worktree setup 脚本卡 | apps/web/src/components/chat/WorktreeSetupCard.tsx, packages/contracts/src/worktreeSetup.ts | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
+| 255 | Git / 分支 / PR | worktree setup 脚本卡 | apps/web/src/components/chat/WorktreeSetupCard.tsx, packages/contracts/src/worktreeSetup.ts | ScriptEditor.tsx "新建 worktree 会话后自动跑", ScriptsControl.tsx (takeSetup) | 部分 | 1. 脚本勾 新建 worktree 会话后自动跑 2. 新会话选 新 worktree 发消息 3. 终端抽屉自动开并跑 | 通过 2026-12-02 R19 (r19-scripts-setup.png) | 在终端里跑, 没有单独的进度卡 |
 | 256 | Git / 分支 / PR | 多仓库 worktree | apps/web/src/components/WorktreeRepositoriesControl.tsx | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 257 | Git / 分支 / PR | PR 详情 / 评审 / 检查 / 合并 | apps/web/src/components/pullRequest/PullRequestDetailPanel.tsx, PullRequestChecksPopover.tsx | GitActions.tsx: 顶栏按钮 PR #号 (按状态上色), 菜单 PR 项显示 已打开 / 草稿 / 已合并 / 已关闭, 点开链接 (hx `git/prinfo` 读 gh pr view) | 部分 | 1. 有 PR 的分支打开会话 2. 顶栏 git 按钮出 #号 3. 菜单点 PR 项打开 | 通过 2026-11-29 R10 (?agmock, 截图 shots/r10-pr-status-1600d.png) | 只显示状态与链接; 评审 / 检查 / 合并未做 |
 | 258 | Git / 分支 / PR | PR 合并方式设置 | packages/contracts/src/settings.ts pullRequestMergeMethod | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
@@ -287,7 +287,7 @@
 | 269 | 终端 | 终端链接识别 / 在预览打开 | apps/web/src/terminal-links.ts, apps/web/src/components/preview/openTerminalLinkInPreview.ts | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 270 | 终端 | 关闭终端确认 | packages/contracts/src/settings.ts confirmTerminalClose, apps/web/src/lib/terminalCloseConfirm.ts | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 271 | 终端 | 持久终端 (离开会话保留) | apps/web/src/components/PersistentThreadTerminals.tsx | client/web/src/agentgui/term-link.ts (与终端页同一个 TermSession, 帧走直连 term_frame), tools/probe-agent-term.mjs | 已做 | 1. 打开会话, Ctrl+J, 输入 echo r15-before 回车 2. 点左栏别的会话再点回来, Ctrl+J 3. 还是同一个标签, 之前的输出还在, 输入 pwd 照常回显 | 通过 2026-12-01 R15 (截图 shots/r15-term-open.png, r15-term-reattach.png; term-link.check 19 项, e2e-agent-gui-git 接回 7 项) | 离开会话 / 直连断开只脱离, 探针保留 30 分钟; 刷新后凭 sessionStorage 里的凭证接回; 旧探针退回 hx term/* |
-| 272 | 终端 | 项目脚本 (运行按钮, 编辑) | apps/web/src/components/ProjectScriptsControl.tsx, apps/web/src/projectScripts.ts, apps/web/src/components/projectScriptEditor.tsx | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - | 需 scripts/list, scripts/run |
+| 272 | 终端 | 项目脚本 (运行按钮, 编辑) | apps/web/src/components/ProjectScriptsControl.tsx, apps/web/src/projectScripts.ts, apps/web/src/components/projectScriptEditor.tsx | client/web/src/ui/agent/gui/ScriptsControl.tsx, ScriptEditor.tsx, client/web/src/agentgui/scripts.ts, tools/probe-agent-scripts.mjs (hx scripts/list, scripts/save) | 已做 | 1. 会话顶栏点 + 脚本 2. 从 package.json 加 test, 保存 3. 点 ▶ 运行, 终端抽屉开新标签执行 | 通过 2026-12-02 R19 (r19-scripts-edit.png, r19-scripts-run.png) | 按项目存在主机 projects.json, worktree 会话共用主仓库的 |
 | 273 | 终端 | 项目脚本快捷键 | apps/web/src/lib/projectScriptKeybindings.ts | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 274 | 终端 | 终端不可用时写明原因 | 无 | client/web/src/ui/agent/gui/Terminal.tsx 终端用不了 (需 AIOA_SHELL=1) | 已做 | 1. 主机没开 shell 时开终端 2. 写明原因 | 未测 2026-11-29 (无头浏览器 / 测试环境无法稳定触发) |  |
 | 275 | 设置 | 通知模式 notificationMode / 应用内通知 | packages/contracts/src/settings.ts notificationMode, inAppNotificationsEnabled | client/web/src/agentgui/notify.ts, client/web/src/ui/agent/gui/Diagnostics.tsx 本机通知 | 已做 | 1. 设置 -> 本机通知 -> 开 会话结束时通知我 | 通过 2026-11-29 (开关写入 aioa.ag.notify=1; 系统通知弹出本身未测 (无头浏览器)) |  |
@@ -458,7 +458,7 @@ grep -rnE "fetch\(|new WebSocket\(|new EventSource\(|sendBeacon" client/web/src
 | 4 | 排队消息可见 / 可编辑 / 可取消, 插话 steer | 部分 | 排队放探针 (刷新不丢); steer 对 Claude Code 可走 cancel + 合并重发 | 输入框上方排队列表, `alt+up` 编辑, `mod+shift+enter` 立即插入, 设置 queue / steer |
 | 5 | 会话内查找 (`mod+f` ThreadFindBar) | 部分 (R10 前端已做) | 早于已加载轮次的内容: `session/search` (探针 grep 会话日志), 未做 | 已做: `Find.tsx` 查找条, CSS Highlight 高亮, 第 n / 共 m 处, Enter / Shift+Enter, Esc; `mod+f` 在会话页开查找条, 面板留给 `mod+k` |
 | 6 | 用量页 + 额度 (`/usage`, `mod+u`) | 部分 (#183 第一步 + 9996b49 + R10: 读 magpie 汇总, 额度卡, mod+u) | `usage/summary`: 按天 / 周 / 月汇总各会话 token 与费用 (探针已有每轮 usage); 额度要等 ACP 适配器上报 | 用量页 (HX-UI charts), 按 Agent / 模型 / 项目分组 |
-| 7 | 项目脚本 (运行按钮, 编辑, 快捷键) | 未做 | `scripts/list` (package.json scripts, 项目配置文件), `scripts/run` (在 `term/*` 里起) | 顶栏运行按钮与下拉, 脚本编辑对话框 |
+| 7 | 项目脚本 (运行按钮, 编辑, 快捷键) | 部分 (R19: 运行按钮, 编辑, worktree setup; 未做: 脚本快捷键) | `scripts/list` (package.json scripts, 项目配置文件), `scripts/run` (在 `term/*` 里起) | 顶栏运行按钮与下拉, 脚本编辑对话框 |
 | 8 | 预览面板 (本地端口发现 / 浏览器) | 未做 | 会话进程树端口发现 (`ss -ltnp`), 经直连转发 HTTP (探针反代) | 右栏预览页 iframe, 地址栏, 刷新 / 缩放 (`mod+shift+j`) |
 | 9 | 改动面板增强: 范围 / 文件树 / 并排 / 忽略空白 / 语法高亮 / 行评论带入输入框 | 部分 (R10: 范围, 按轮, 文件树, 忽略空白, 复制路径已做) | 已做: hx `git/changes` (branch / unstaged, ignoreWhitespace) | 已做: `ChangesPane.tsx`; 未做: 并排 (等 HX-UI DiffView), 高亮, 行评论 -> 输入框 |
 | 10 | 文件: 模糊选择 (`mod+p`) + 富预览 (md / 图片 / PDF) | 部分 (模糊选择 R10 已做) | `fs/read` 二进制 base64 | Markdown 渲染, 图片 / PDF 预览 |

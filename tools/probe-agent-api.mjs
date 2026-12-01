@@ -7,6 +7,7 @@ import { fsFiles, fsSearch } from "./probe-agent-search.mjs";
 import { queueDrop, queueHx } from "./probe-agent-queue.mjs";
 import { ckptDrop, ckptHx } from "./probe-agent-ckpt.mjs";
 import { worktreeBases, worktreeList, worktreeRemove } from "./probe-agent-worktree.mjs";
+import { scriptsHx } from "./probe-agent-scripts.mjs";
 export { queueAttach } from "./probe-agent-queue.mjs";
 import { INSTANCE_KINDS, WATCH_PUSH, RECENT_DIRS, PRESETS, ST, AUTH_REQUIRED } from "./probe-agent-const.mjs";
 
@@ -51,6 +52,8 @@ async function run(ctx, conn, m, p) {
   if (m.startsWith("ckpt/")) return ckptHx(ctx, m, p);
   // 跨 CLI 编排: orch/list
   if (m.startsWith("orch/")) return ctx.orch.hx(m, p);
+  // 项目脚本: scripts/list, scripts/save (按会话所在项目)
+  if (m.startsWith("scripts/")) return scriptsHx(store.home, p.sid ? ctx.sess(p.sid).info : { cwd: String(p.cwd ?? "") }, m, p);
   switch (m) {
     case "session/create":
       return ctx.createSession(p);
