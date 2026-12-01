@@ -126,4 +126,12 @@ class TabNavTest {
         assertEquals(BOARD_DAILY, homeSelected(Tab.OVERVIEW, "gone", spaces))
         assertEquals(Tab.CHAT.name, homeSelected(Tab.CHAT, "hxoa", spaces))
     }
+
+    // 插槽 app.page (#214): 我的 → 插件 → 插件页面是 PluginsPage 里状态切的子页 (自己挂 BackHandler 退回插件列表), 不动栏的路径
+    @Test
+    fun 侧栏进我的插件页面_子页返回不改栏() {
+        val n = path({ it.select(Tab.RESOURCES) }, { it.go(Tab.ME) })
+        assertEquals(Tab.ME, n.tab)
+        assertEquals(TabNav(Tab.RESOURCES), n.back())
+    }
 }

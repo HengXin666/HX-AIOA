@@ -50,4 +50,23 @@ class PvJsonTest {
         assertEquals("a", b.getJSONObject("args").getString("id"))
         assertTrue(b.getJSONObject("form").getBoolean("on"))
     }
+
+    // 1.1 (#214): 行的 facts, tabs 节点; 插槽批量接口的挂载按 order 排, 取失败的带 error
+    @Test
+    fun v11AndSlot() {
+        val v = PvJson.view(JSONObject("""{"v":1,"nodes":[{"t":"tabs","items":[{"id":"all","title":"全部","badge":"2","nodes":[
+          {"t":"list","rows":[{"id":"a","title":"5090","facts":[{"label":"史低","value":"¥1"}]}]}]},{"id":"set","title":"设置","nodes":[]}]}]}"""))
+        val tabs = v.nodes[0] as PvNode.Tabs
+        assertEquals(listOf("all", "set"), tabs.items.map { it.id })
+        assertEquals("2", tabs.items[0].badge)
+        assertEquals("史低", (tabs.items[0].nodes[0] as PvNode.Rows).rows[0].facts[0].label)
+        val items = SlotJson.items(JSONObject("""{"slot":"app.page","items":[
+          {"id":"p.b","slot":"app.page","view":"p.v","title":"乙","order":2,"plugin":"p","error":"超时"},
+          {"id":"p.a","slot":"app.page","view":"p.v","title":"甲","icon":"tag","order":1,"plugin":"p","view$":{"v":1,"nodes":[{"t":"empty","text":"空"}]}}]}"""))
+        assertEquals(listOf("甲", "乙"), items.map { it.title })
+        assertEquals("tag", items[0].icon)
+        assertTrue(items[0].seed?.nodes?.single() is PvNode.Empty)
+        assertEquals("超时", items[1].error)
+        assertEquals(mapOf("slot" to "host.detail", "ctx" to "{\"host\":\"h1\"}"), slotQuery("host.detail", mapOf("host" to "h1")))
+    }
 }

@@ -53,6 +53,11 @@ jobs:
         working-directory: .
         run: npm run typecheck
 
+      # AIOA Kit 两端齐全, 插件界面文档最新, 页面原生控件只减不增 (#214)
+      - name: 组件库核对
+        working-directory: .
+        run: npm run check:kit
+
       - name: 检查部署凭据
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then

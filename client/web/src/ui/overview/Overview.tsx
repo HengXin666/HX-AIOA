@@ -25,6 +25,7 @@ import { Hosts } from "./Hosts";
 import { Sources } from "./Insights";
 import { Layer, NeedMe } from "./Layers";
 import { TONE, tint } from "./parts";
+import { PluginCards } from "./PluginCards";
 import { Pulse } from "./Pulse";
 import { Rhythm } from "./Rhythm";
 import { ServerBoard } from "./Server";
@@ -33,7 +34,7 @@ const NEED_ME = "need-me";
 const INT = { maximumFractionDigits: 0 } as const;
 
 // 总览 (对照安卓 OverviewPage + OverviewV2, #121 #138 #155 #167): 日常 / 服务器由侧栏树切换, GitHub 是资源下的独立页; 五项计数, 然后需要我放在最前, 活跃, 消息来源, 正在发生, 值得一看, 群 Agent, 资源。
-// 中性底色, 颜色只表达状态; 只放所有人都有的内置内容, 插件 (待办, GitHub 等) 不进这里。
+// 中性底色, 颜色只表达状态; 只放所有人都有的内置内容, 插件 (待办, GitHub 等) 不进这里, 除非用户自己添加了插件的总览卡片 (#214 插槽 overview.card)。
 export default function Overview({ board }: { board: "daily" | "server" }) {
   const owner = useUser()?.role === "owner";
   return (
@@ -48,6 +49,7 @@ export default function Overview({ board }: { board: "daily" | "server" }) {
         </p>
         <Stats />
         {board === "server" && owner ? <ServerBoard /> : <Daily />}
+        {board === "daily" && <PluginCards />}
       </div>
     </div>
   );

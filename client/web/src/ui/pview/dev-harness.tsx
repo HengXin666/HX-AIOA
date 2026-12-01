@@ -2,8 +2,9 @@ import type { PluginView as View, ViewRow } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMeta, ItemTitle, ItemTrigger } from "@hx/ui/ui/item";
 import { Toaster } from "@hx/ui/ui/sonner";
-import { Bot, LayoutGrid } from "lucide-react";
+import { Bot, LayoutGrid, Tag } from "lucide-react";
 import { STORAGE_REFRESH } from "../../core/constants";
+import { KitPage } from "../kit";
 import { Panel } from "../overview/parts";
 import { PluginView } from "./PluginView";
 
@@ -23,7 +24,7 @@ function row(id: string, title: string, price: string, low: string, target: stri
     value: price,
     ...(hit ? { tone: "success" as const } : {}),
     ...(delta ? { delta } : {}),
-    note: [`历史最低 ${low} (11-3)`, target ? `目标 ${target}` : ""].filter(Boolean).join(SEP),
+    facts: [{ label: "史低", value: `${low} (11-3)` }, ...(target ? [{ label: "目标", value: target }] : [])],
     dim: !on,
     badges: [...(hit ? [{ text: "到价", tone: "success" as const }] : []), ...(!on ? [{ text: "已停用", tone: "muted" as const }] : [])],
     time: { at: NOW - 3 * MIN, fmt: "ago", label: "更新于 " },
@@ -49,7 +50,7 @@ function acct(id: string, title: string, phone: string, state: string, tone: Vie
     value: state,
     tone,
     badges: cur ? [{ text: "当前使用", tone: "primary" }] : [],
-    note: ["今日 6 次", "本小时 1 次", "参与 3 轮"].join(SEP),
+    facts: [{ label: "今日", value: "6 次" }, { label: "本小时", value: "1 次" }, { label: "参与", value: "3 轮" }],
     time: { at: NOW - 5 * MIN, fmt: "ago", label: "上次查询 " },
     actions: [{ call: "login", label: "重新登录" }, { call: "del", label: "删除", tone: "danger", confirm: "删除这个账号?" }],
   };
@@ -99,10 +100,13 @@ const VIEW: View = {
   ],
 } as View;
 
+// &pvsrc=<地址>: 插件作者预览自己的界面 JSON (插件单测里 JSON.stringify(view) 存成文件, vite 下放 public/ 或任意可跨域地址)
+const SRC = new URLSearchParams(location.search).get("pvsrc");
 const real = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   if (!url.includes("/api/")) return real(input, init);
+  if (SRC && url.includes("/plugin-view/") && init?.method !== "POST") return real(SRC);
   if (url.includes("/auth/refresh")) return Response.json({ access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user: { id: "u1", name: "hx", display: "HX" } });
   if (url.includes("/plugin-view/")) return Response.json(init?.method === "POST" ? {} : VIEW);
   return new Response("", { status: 503 });
@@ -137,17 +141,22 @@ function Reference() {
   );
 }
 
+/** 页面就是 app.page 插槽的外框 (KitPage: 页头, 徽章, 特色背景), 左边主应用同款列表对照, 右边插件界面。 */
 export default function PluginViewHarness() {
   return (
-    <div className="grid min-h-dvh grid-cols-1 content-start gap-4 bg-background p-4 md:grid-cols-2">
-      <div className="min-w-0">
-        <Panel title="慢慢买" icon={<LayoutGrid />}>
-          <PluginView plugin="hengxin666.mmb" view="board" />
-        </Panel>
-      </div>
-      <div className="min-w-0 md:order-first">
-        <Reference />
-      </div>
+    <div className="h-dvh bg-background">
+      <KitPage title="比价" sub="插件页面 (app.page 插槽) 的外框与主应用同款件对照" icon={<Tag />}>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="min-w-0">
+            <Reference />
+          </div>
+          <div className="min-w-0">
+            <Panel title="慢慢买" icon={<LayoutGrid />}>
+              <PluginView plugin="hengxin666.mmb" view="board" bare />
+            </Panel>
+          </div>
+        </div>
+      </KitPage>
       <Toaster />
     </div>
   );

@@ -16,7 +16,8 @@
 | 私有源 `<id>/server/plugin.ts` | 入口, 默认导出 `defineServerPlugin(...)`, `id` 与目录名一致 |
 | 私有源 `<id>/server/test/*.test.ts` | 单测, 用 `node:test` |
 | 宿主接口 | 只经 `@hx-aioa/server/sdk` 引入 (`server/src/plugins/sdk/exports.ts`), 不直接引内核文件; 不够用时在那里加导出 |
-| 测试夹具 | `@hx-aioa/server/testing` (`hub()`, `row()`, `memSql()`) |
+| 测试夹具 | `@hx-aioa/server/testing` (`hub()`, `row()`, `memSql()`, `expectView()`) |
+| 插件界面 (#214) | 声明了 `contributes.views` 的插件, 单测必须对每个界面调用 `expectView` (挂插槽的带 `slot`), `npm run test:private` 先查这一条; 组件目录与写法见 `docs/api/plugin-ui.md` |
 | 协议 | 用 `@hx-aioa/protocol` 的公开常量与类型; 插件自己的私有常量留在私有源 |
 
 只有清单的私有插件 (如 hxoa, 云 Agent, 代码仍在主仓) 不受影响, 生成时跳过。

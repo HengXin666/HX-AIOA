@@ -78,6 +78,7 @@ object PluginContrib {
     /** 退出登录或换服务端时丢掉缓存, 免得沿用上一个账号的贡献。 */
     fun clear(context: Context) {
         PluginTheme.clear(context)
+        com.hengxin.aioa.ui.pview.PluginSlots.clear()
         PluginCommands.cache.clear(context)
         PluginChatStyle.cache.clear(context)
     }

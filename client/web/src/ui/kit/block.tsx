@@ -1,0 +1,114 @@
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@hx/ui/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@hx/ui/ui/collapsible";
+import { Item, ItemContent, ItemDescription, ItemGroup, ItemMeta, ItemTitle, ItemTrigger } from "@hx/ui/ui/item";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@hx/ui/ui/tabs";
+import { ChevronDown } from "lucide-react";
+import { useState, type ReactNode } from "react";
+
+// 区块件 (#214): 区块卡片, 折叠段, 标签页; 总览, 资源页, 插件界面与插槽外框共用
+
+/** 展开箭头: 行, 分组头, 折叠段共用。 */
+export const KitChevron = ({ open }: { open: boolean }) => <ChevronDown aria-hidden className={`size-3.5 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} />;
+
+/** 一块区域: 标题行 (线条图标跟随文字灰, 标题, 计数) + 一行说明, 右上角动作; danger 只给需要表态的计数。 */
+export function KitBlock({
+  title,
+  icon,
+  count,
+  danger,
+  hint,
+  action,
+  className,
+  children,
+}: {
+  title: ReactNode;
+  icon?: ReactNode;
+  count?: number;
+  danger?: boolean;
+  hint?: ReactNode;
+  action?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <Card className={`h-full min-w-0 gap-4 py-5 ${className ?? ""}`}>
+      <CardHeader className="px-5">
+        <CardTitle className="flex items-center gap-2 text-sm">
+          {icon && (
+            <span aria-hidden className="grid size-4 place-items-center text-muted-foreground [&>svg]:size-4">
+              {icon}
+            </span>
+          )}
+          {title}
+          {count !== undefined && count > 0 && <span className={`text-xs font-normal tabular-nums ${danger ? "text-destructive" : "text-muted-foreground"}`}>{count}</span>}
+        </CardTitle>
+        {hint && <CardDescription className="truncate text-xs">{hint}</CardDescription>}
+        {action && <CardAction>{action}</CardAction>}
+      </CardHeader>
+      <CardContent className="flex min-h-0 flex-1 flex-col gap-2 px-5">{children}</CardContent>
+    </Card>
+  );
+}
+
+/** 次要信息折叠段: 组头是一行 Item (标题, 摘要在次行), 点开看全部; 默认收起。 */
+export function KitFold({ title, summary, defaultOpen = false, children }: { title: ReactNode; summary?: ReactNode; defaultOpen?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <Collapsible open={open} onOpenChange={setOpen} asChild>
+      <section className="min-w-0">
+        <ItemGroup className="-mx-2">
+          <Item>
+            <ItemContent>
+              <ItemTitle>
+                <CollapsibleTrigger asChild>
+                  <ItemTrigger>{title}</ItemTrigger>
+                </CollapsibleTrigger>
+              </ItemTitle>
+              {summary && <ItemDescription className="tabular-nums">{summary}</ItemDescription>}
+            </ItemContent>
+            <ItemMeta>
+              <KitChevron open={open} />
+            </ItemMeta>
+          </Item>
+        </ItemGroup>
+        <CollapsibleContent className="pt-2">{children}</CollapsibleContent>
+      </section>
+    </Collapsible>
+  );
+}
+
+/** 不折叠的小节: 小标题 + 一行说明 + 内容 (区块里再分段用, 不再套卡片)。 */
+export function KitSection({ title, summary, children }: { title?: ReactNode; summary?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="flex min-w-0 flex-col gap-2.5">
+      {title && <h4 className="text-sm font-medium">{title}</h4>}
+      {summary && <p className="text-xs text-muted-foreground">{summary}</p>}
+      {children}
+    </section>
+  );
+}
+
+export type KitTab = { id: string; title: ReactNode; badge?: ReactNode; content: ReactNode };
+
+/** 页内标签页 (页内导航只用它); 选中哪页记在本组件。 */
+export function KitTabs({ items }: { items: KitTab[] }) {
+  const [cur, setCur] = useState(items[0]?.id ?? "");
+  const on = items.some((t) => t.id === cur) ? cur : (items[0]?.id ?? "");
+  return (
+    <Tabs value={on} onValueChange={setCur} className="min-w-0">
+      <TabsList variant="line">
+        {items.map((t) => (
+          <TabsTrigger key={t.id} value={t.id} className="gap-1.5">
+            {t.title}
+            {t.badge !== undefined && <span className="text-xs text-muted-foreground tabular-nums">{t.badge}</span>}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      {items.map((t) => (
+        <TabsContent key={t.id} value={t.id} className="pt-3">
+          {t.content}
+        </TabsContent>
+      ))}
+    </Tabs>
+  );
+}

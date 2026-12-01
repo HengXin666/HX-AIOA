@@ -140,6 +140,10 @@ object Constants {
     const val PDATA_API = "api/v1/pdata"
     // 插件界面 (#209): GET 取界面, POST { call, args, form } 执行动作
     const val PLUGIN_VIEW_API = "api/v1/plugin-view"
+    // 插件界面插槽 (#214): GET plugin-slot/{slot} 一次取这个插槽本账号全部挂载 (带 ETag), 与 protocol/src/v1/ui-slots.ts 一致
+    const val PLUGIN_SLOT_API = "api/v1/plugin-slot"
+    const val QUERY_SLOT = "slot"
+    const val QUERY_SLOT_CTX = "ctx"
     // 共享与邀请 (#204); 待办按分区共享
     const val SHARES_PATH = "api/v1/shares"
     const val TODO_SHARE_AREA = "area"

@@ -13,7 +13,9 @@ import { Copy, GitMerge, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import * as hx from "../../core/hxoa";
-import { Chevron, MUTED } from "../pview/ViewList";
+import { KitChevron as Chevron } from "../kit";
+
+const MUTED = "text-xs text-muted-foreground";
 
 export const err = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 export const copy = (t: string, ok = "已复制") => void navigator.clipboard.writeText(t).then(() => toast.success(ok));

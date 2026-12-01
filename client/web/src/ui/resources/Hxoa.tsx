@@ -15,8 +15,10 @@ import { type ReactNode, useEffect, useState } from "react";
 import { ApiError } from "../../core/auth";
 import { TXT_LOADING } from "../../core/constants";
 import * as hx from "../../core/hxoa";
-import { Chevron, MUTED } from "../pview/ViewList";
+import { KitChevron as Chevron } from "../kit";
 import { err, WorkspaceRow } from "./HxoaWorkspace";
+
+const MUTED = "text-xs text-muted-foreground";
 
 // hxoa 分组 (对照安卓 ui/hxoa, #144; #206 起在资源页): 工作区, worker, 连接令牌; 插件没启用 (接口 403 / 404) 时不显示, 作为整页时给一句说明
 export function HxoaSection({ page = false }: { page?: boolean }) {

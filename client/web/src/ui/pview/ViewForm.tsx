@@ -6,6 +6,7 @@ import { Switch } from "@hx/ui/ui/switch";
 import { Textarea } from "@hx/ui/ui/textarea";
 import { useContext, useRef, useState } from "react";
 import { formInit, formOut, type FormValues } from "../../core/pview-fmt";
+import { KitForm } from "../kit";
 import { ActCtx, ActionButton } from "./ctx";
 
 type FormNode = Extract<ViewNode, { t: "form" }>;
@@ -59,14 +60,13 @@ export function ViewForm({ n }: { n: FormNode }) {
     if (n.auto) void act(n.actions[0]!, formOut(n.fields, next));
   };
   return (
-    <div className="flex flex-wrap items-end gap-2">
-      {n.fields.map((f) => (
+    <KitForm
+      fields={n.fields.map((f) => (
         <Field key={f.name} label={f.label} description={f.hint} className="w-auto min-w-0">
           <Input1 f={f} v={v[f.name] ?? ""} set={(x) => set(f.name, x)} />
         </Field>
       ))}
-      {!n.auto &&
-        n.actions.map((a, i) => <ActionButton key={`${a.call}-${i}`} a={a} form={() => formOut(n.fields, cur.current)} />)}
-    </div>
+      actions={!n.auto && n.actions.map((a, i) => <ActionButton key={`${a.call}-${i}`} a={a} form={() => formOut(n.fields, cur.current)} />)}
+    />
   );
 }

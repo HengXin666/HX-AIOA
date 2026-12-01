@@ -52,6 +52,8 @@ import { UserAvatar } from "../UserAvatar";
 import { useNavIcons } from "../../core/home-tabs";
 import { IconPicker } from "./IconPicker";
 import { NavIcon } from "./NavIcon";
+import { useMounts } from "../../core/slots";
+import { PAGE_SEG } from "../pview/Slot";
 import { Recent } from "./Recent";
 import { CountBadge, NAV, useNavCounts, useNavKeys, type NavItem } from "./nav";
 
@@ -72,12 +74,15 @@ type OnEdit = (
   to: string,
 ) => (e: MouseEvent) => void;
 const SPACE_PREFIX = "space:";
+// 插件挂到 app.page 插槽的独立页面 (#214), 图标由插件清单给 (UI_ICONS)
+const PAGE_PREFIX = "page:";
 
 export function AppSidebar({ area }: { area: AreaId }) {
   const counts = useNavCounts();
   const base = useNavIcons();
   const { list: spaces } = useSpaces();
   const shown = spaces.filter((s) => !s.state?.hidden);
+  const pages = useMounts("app.page");
   // 插件空间的图标存在空间自己的 state.icon, 合进同一张表给 NavIcon 用
   const icons = useMemo(
     () => ({
@@ -88,8 +93,9 @@ export function AppSidebar({ area }: { area: AreaId }) {
           return i ? [[SPACE_PREFIX + s.id, i]] : [];
         }),
       ),
+      ...Object.fromEntries(pages.flatMap((m) => (m.icon ? [[PAGE_PREFIX + m.id, m.icon]] : []))),
     }),
-    [base, shown],
+    [base, shown, pages],
   );
   const nav = NAV.map((n) =>
     n.area === "plugins"
@@ -100,7 +106,14 @@ export function AppSidebar({ area }: { area: AreaId }) {
             label: s.title,
             icon: LayoutGrid,
             path: [s.id],
-          })),
+          })).concat(
+            pages.map((m) => ({
+              id: PAGE_PREFIX + m.id,
+              label: m.title,
+              icon: LayoutGrid,
+              path: [PAGE_SEG, m.id],
+            })),
+          ),
         }
       : n,
   );

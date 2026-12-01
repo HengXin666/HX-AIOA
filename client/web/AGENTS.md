@@ -38,6 +38,8 @@
 
 ## 界面只用这些组件 (硬性)
 
+先用 AIOA Kit (`src/ui/kit`, #214): 与安卓 kit 包同名的品牌件, 目录与用途在 `protocol/src/v1/ui-kit.ts` (生成的说明见 `docs/api/plugin-ui.md`)。页面级与区块级的东西 (整页页头与特色背景 `KitPage`, 区块卡片 `KitBlock`, 折叠段 `KitFold`, 标签页 `KitTabs`, 数字格 `KitStats`, 小事实 `KitFacts`, 列表行 `KitRow` / `KitRowGroup`, 分组树 `KitTree`, 提示条 `KitNotice`, 空态 `KitQuiet`, 进度 `KitSteps`, 按钮排 `KitActions`, 表单排法 `KitForm`) 一律用它; 原子控件 (按钮, 输入框, 徽标, 弹层) 仍按下表直接用 HX-UI。`overview/parts.tsx` 的 `Section` `Panel` `Quiet` `Feat` `TONE` 是 Kit 的旧名字, 新代码直接引 `../kit`。`npm run check:kit` 核对两端齐全, 页面里的原生控件与写死颜色按 `design/ui-debt.json` 只减不增。
+
 | 用途 | 组件 | 引入 |
 | --- | --- | --- |
 | 主题与令牌 | `ThemeProvider` / `useTheme`; 颜色只用令牌类 (`text-muted-foreground` `bg-card` `border-border` `text-success` `text-warning` `text-destructive` `text-info`), 图表配色用 `TONE` / `SERIES` / `tint` | `@hx/ui/theme`, `src/ui/overview/parts.tsx` |
@@ -51,17 +53,19 @@
 | 提示与空态 | `Alert` (variant), `Quiet` (卡片内空态) 或 `Empty`, 加载 `Skeleton` / `Spin`, 进度 `Progress`, 消息 `toast` (sonner) | `@hx/ui/ui/<名字>`, `src/ui/overview/parts.tsx` |
 | 弹层 | `Dialog` `Sheet` `Popover` `DropdownMenu` `ContextMenu` `HoverCard` `Command` | `@hx/ui/ui/<名字>` |
 | 表格 / 树 / 长列表 | `Table`, `DataTable` (`@hx/ui/data`), `Tree`, `VirtualList`, `ScrollArea` | `@hx/ui/ui/<名字>` |
-| 应用自己的件 | 分栏 `Panes`, 右键菜单 `PointMenu` | `src/ui/kit/` |
+| 应用自己的件 | AIOA Kit (`Kit*`, 见上), 分栏 `Panes`, 右键菜单 `PointMenu` | `src/ui/kit/` |
 
 - 禁止: 有上面组件时手写 `<button>` `<input>` `<select>` 或用 div 拼卡片 / 列表行 / 标签; 写死颜色 (`#xxx`, `rgb()`, `bg-black`, `text-white`, tailwind 调色板如 `bg-zinc-900`); 为某个插件或页面写死字号行高 (用组件自带的 size, 正文 `text-sm`, 次要 `text-xs`)。
 - 缺组件: 先看 HX-UI (`node_modules/@hx/ui/llms.txt`) 有没有; 只在本应用复用的小件 (两处以上) 放 `src/ui/kit/` 或对应区块的 `parts.tsx`, 内部也只拼上面的组件; 通用的去 HX-UI 提 PR, 升版本后再用, 同一个提交更新本表。
 
 ## 插件界面 (#209)
 
-- 插件专属界面不写在这里: 插件用服务端 `views` 给组件树, `src/ui/pview` 通用渲染 (`plugin_view` 组件); 缺组件就在协议 `plugin-view.ts` 加通用组件, 两端一起加。
+- 插件专属界面不写在这里: 插件用服务端 `views` 给组件树, `src/ui/pview` 通用渲染 (`plugin_view` 组件); 缺组件就在协议 `plugin-view.ts` 加通用组件, 两端一起加, 并在 `ui-kit.ts` 目录登记对应的 Kit 件。
+- 渲染器只做映射: 每种节点画成同名 Kit 件 (`pview/nodes.tsx`), 不在渲染器里自拼样式; 行的 `facts` 用 `KitFacts` 在次行横排, `tabs` 用 `KitTabs`。
+- 插槽宿主 (#214, `pview/Slot.tsx`, 数据 `core/slots.ts`): `app.page` 是 `#/plugins/page/<挂载>/<子路径>` (侧栏插件树下列出, 外框 `KitPage`), `overview.card` 在总览底部 "插件卡片" (用户勾选, 记在本机), `plugin.detail` 在插件详情页设置下方, 下面还有 "界面诊断" (`pview/Diag.tsx`); `host.detail` Web 暂无主机详情页, 不挂。插槽只在能力表 `CLIENT_CAPS.web.slots` 登记的构建号起显示; 界面不可见时不定时重取。
 - 排法与安卓一致, 只给关键信息: 列表行是 `Item` (名称, 次行 = `note`, 没有 note 才 `subtitle`, 右侧当前值与标签), 走势, 变化, 时刻, 来源, 详情, 报价链接, 开关与操作都在点开后 (`rowOpenable`); 树的组头也是一行 `Item` (汇总在次行); `section` 是小标题 + 内容, `fold: true` 时默认收起只露标题与 `summary`; 数字格用 `Feat`。
 - hxoa 分组 (`src/ui/resources/Hxoa.tsx`, `HxoaWorkspace.tsx`) 截图自检开 `/?hxmock` (`src/ui/resources/dev-harness.tsx`, 含关联 home 库与自动配对的连接)。
-- 截图自检: `npm run dev -w client/web -- --port 5741` 后打开 `/?pvmock` (`src/ui/pview/dev-harness.tsx`, 慢慢买形状的假数据, 左边是总览同款列表对照)。
+- 截图自检: `npm run dev -w client/web -- --port 5741` 后打开 `/?pvmock` (`src/ui/pview/dev-harness.tsx`, 外框就是 `KitPage`, 左边总览同款列表对照, 右边慢慢买形状的假数据); 加 `&pvsrc=<地址>` 预览任意插件界面 JSON。
 
 ## 提交
 

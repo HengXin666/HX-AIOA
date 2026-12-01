@@ -2,8 +2,8 @@ import type { PluginView, ViewAction, ViewNode, ViewRow } from "./plugin-view";
 import { isUiIcon } from "./ui-kit";
 
 // 插件界面的写法检查 (#214): 校验 (checkPluginView) 管 "合不合法", 这里管 "是不是在手搓":
-// 能用专门节点表达的却拼成文字, 次要信息常驻, 动作堆在行上。运行时只告警; 插件单测经 expectView 当错误。
-const MAX_ROW_ACTIONS = 3;
+// 能用专门节点表达的却拼成文字, 次要信息常驻, 操作过多。运行时只告警; 插件单测经 expectView 当错误。
+const MAX_ROW_ACTIONS = 5;
 const MAX_OPEN_KV = 8;
 const MAX_TEXT_RUN = 3;
 const MAX_TABLE_COLS = 6;
@@ -20,7 +20,7 @@ function icon(c: Ctx, at: string, a: ViewAction | undefined): void {
 
 function row(c: Ctx, at: string, r: ViewRow): void {
   if (r.note && PACKED.test(r.note)) warn(c, at, "note 里拼了几段数字, 拆成 facts (每项一格)");
-  if ((r.actions?.length ?? 0) > MAX_ROW_ACTIONS) warn(c, at, `一行超过 ${MAX_ROW_ACTIONS} 个操作, 少用的放进 detail`);
+  if ((r.actions?.length ?? 0) > MAX_ROW_ACTIONS) warn(c, at, `一行点开后超过 ${MAX_ROW_ACTIONS} 个操作, 少用的放进编辑界面`);
   r.actions?.forEach((a, i) => icon(c, `${at}.actions[${i}]`, a));
   if (r.detail) nodes(c, `${at}.detail`, r.detail, false);
 }

@@ -26,6 +26,8 @@ issue 按端打标签: `安卓` (`client/android`), `Web` (`client/web`), `后�
 
 写, 改, 审插件 (清单, 扩展点, 服务端插件 SDK, 上架) 先读 skill `.agents/skills/hx-aioa-plugin/SKILL.md`; 插件链路有变化时同一个 PR 更新它。
 
+两端界面先用 AIOA Kit (#214, 设计 `docs/design/ui-kit.md`): 目录 `protocol/src/v1/ui-kit.ts` 是唯一真源, Web `client/web/src/ui/kit` 与安卓 `kit` 包同名实现; 插件界面一律经 `views` + 插槽 `mounts` (`protocol/src/v1/ui-slots.ts`), 不在两端写插件专属界面; 改了目录或插槽后跑 `npm run gen:ui-docs`。
+
 主人私有源的服务端插件 (#207) 构建时挂到 `server/src/private/` (`npm run gen:private`, `npm install` 时也跑), 私有源克隆放 `private/`; 这些目录与生成的 `protocol/src/v1/plugin-l2a-private.ts` 都不进仓库, 契约见 `docs/design/private-plugins.md`。
 
 协议改动必须先改 `protocol/`, 再同步 `server/`, `client/web/`, `client/android/` 中的对应实现 (安卓端在 `proto/Frames.kt`)。
@@ -58,6 +60,7 @@ npm run typecheck          # protocol + server + web
 npm test                   # 服务端单测
 npm run test:private       # 挂上的私有源服务端插件单测 (#207), 没挂就跳过
 npm run build -w client/web
+npm run check:kit          # AIOA Kit 两端齐全, 插件界面文档最新, 页面原生控件只减不增 (#214)
 npm run e2e:agent          # Agent GUI 探针 e2e (假 ACP Agent, 不需要服务端): 主流程, 排队, 运行时语义 (串行, 停止超时, 重启补中断)
 node tools/e2e-agent-xplat.mjs  # 跨平台 Agent e2e: 回放录制的真 Agent 流量 (经 npm bin / Windows .cmd 包装起); CI agent-xplat.yml 跑三平台, 只在 Agent 相关改动时触发, 录制 / 回放 / 手动触发见 docs/features/agent-gui.md 第 8 节
 ```

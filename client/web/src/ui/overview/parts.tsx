@@ -1,98 +1,24 @@
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@hx/ui/ui/card";
-import { Empty, EmptyMedia, EmptyTitle } from "@hx/ui/ui/empty";
 import { m } from "motion/react";
 import type { ReactNode } from "react";
+import { KitBlock, KitQuiet, KitStat } from "../kit";
+import { TONE, type Tone } from "../kit/tone";
 
-// 总览的公共件 (对照安卓 kit: Panel, SectionTitle, Ring, Meter, CountUp)
+// 总览的公共件 (对照安卓 kit: Panel, SectionTitle, Ring, Meter, CountUp); 区块, 空态, 数字格与配色 #214 起归 AIOA Kit, 这里转出旧名字
+export { SERIES, seriesOf, tint, TONE, type Tone } from "../kit/tone";
 
-// 配色对照安卓 chartPalette (#142): 主色 info, 第二系列 chart4 (品红), 青 / 琥珀 / 绿 = chart2 / chart3 / chart5
-export const TONE = {
-  primary: "var(--info)",
-  accent: "var(--chart-4)",
-  teal: "var(--chart-2)",
-  amber: "var(--chart-3)",
-  green: "var(--chart-5)",
-  success: "var(--success)",
-  warning: "var(--warning)",
-  danger: "var(--destructive)",
-  info: "var(--info)",
-  muted: "var(--muted-foreground)",
-} as const;
-export type Tone = keyof typeof TONE;
-/** 多个对象 (群, 主机, Agent) 按序取色: 蓝, 琥珀, 青, 品红, 绿, 冷暖交替 */
-export const SERIES = [TONE.primary, TONE.amber, TONE.teal, TONE.accent, TONE.green] as const;
-export const seriesOf = (i: number): string => SERIES[i % SERIES.length]!;
-
-// 颜色的淡底: 图标方块, 指标块, 选中行都用它
-export const tint = (color: string, pct = 14) => `color-mix(in oklab, ${color} ${pct}%, transparent)`;
-
-/** 一块区域: 标题行 (自绘线条图标见 glyphs.tsx, 跟随文字灰, 不垫底; 标题 + 计数) + 一行说明, 右上角动作; tone 只留给需要表态的计数。 */
-export function Section({
-  title,
-  icon,
-  tone = "primary",
-  count,
-  hint,
-  action,
-  className,
-  children,
-}: {
-  title: ReactNode;
-  icon: ReactNode;
-  tone?: Tone;
-  count?: number;
-  hint?: ReactNode;
-  action?: ReactNode;
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <Card className={`h-full min-w-0 gap-4 py-5 ${className ?? ""}`}>
-      <CardHeader className="px-5">
-        <CardTitle className="flex items-center gap-2 text-sm">
-          <span aria-hidden className="grid size-4 place-items-center text-muted-foreground [&>svg]:size-4">
-            {icon}
-          </span>
-          {title}
-          {count !== undefined && count > 0 && <span className={`text-xs font-normal tabular-nums ${tone === "danger" ? "text-destructive" : "text-muted-foreground"}`}>{count}</span>}
-        </CardTitle>
-        {hint && <CardDescription className="truncate text-xs">{hint}</CardDescription>}
-        {action && <CardAction>{action}</CardAction>}
-      </CardHeader>
-      <CardContent className="flex min-h-0 flex-1 flex-col gap-2 px-5">{children}</CardContent>
-    </Card>
-  );
+/** 旧名字: 一块区域, 即 KitBlock; tone 只留给需要表态的计数 (danger)。 */
+export function Section({ tone, icon, ...p }: Omit<Parameters<typeof KitBlock>[0], "danger"> & { icon: ReactNode; tone?: Tone }) {
+  return <KitBlock {...p} icon={icon ?? undefined} danger={tone === "danger"} />;
 }
 
 // 旧名字: 服务器 / 开发看板与星标待办还在用
 export const Panel = (p: Omit<Parameters<typeof Section>[0], "icon"> & { icon?: ReactNode }) => <Section {...p} icon={p.icon ?? null} />;
 
-/** 卡片里没内容: 图标 + 一句话, 依次浮上来, 占住高度。 */
-export function Quiet({ icon, children, tone = "muted" }: { icon?: ReactNode; children: ReactNode; tone?: "success" | "muted" }) {
-  return (
-    <Empty size="compact" variant="muted" animate="rise" className="flex-1 py-8">
-      <EmptyMedia variant="icon" tone={tone}>
-        {icon}
-      </EmptyMedia>
-      <EmptyTitle as="p" className="text-sm font-normal text-muted-foreground">
-        {children}
-      </EmptyTitle>
-    </Empty>
-  );
-}
+/** 旧名字: 卡片内空态, 即 KitQuiet。 */
+export const Quiet = KitQuiet;
 
-/** 一项事实数据: 数字在上, 说明在下, 不上色。 */
-export function Feat({ value, label, color }: { value: ReactNode; label: string; color?: string }) {
-  return (
-    <div className="flex flex-col gap-0.5">
-      <span className="text-lg font-semibold tabular-nums">{value ?? "-"}</span>
-      <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <span aria-hidden className="size-1.5 rounded-full" style={{ background: color ?? "var(--muted-foreground)" }} />
-        {label}
-      </span>
-    </div>
-  );
-}
+/** 旧名字: 一项事实数据, 即 KitStat。 */
+export const Feat = KitStat;
 
 const RING_R = 22;
 const RING_W = 5;

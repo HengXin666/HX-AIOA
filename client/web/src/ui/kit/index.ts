@@ -1,0 +1,9 @@
+// AIOA Kit (#214): Web 端的品牌组件, 名字与安卓 kit 包同名, 目录在 protocol/src/v1/ui-kit.ts (tools/check-kit.ts 核对两端齐全)。
+// 页面与插件界面渲染器都从这里引; 原子控件 (Button, Input, Badge...) 仍直接用 HX-UI。
+export { KitBackdrop, KitBrandMark } from "./brand";
+export { KitPage } from "./page";
+export { KitBlock, KitChevron, KitFold, KitSection, KitTabs, type KitTab } from "./block";
+export { KitFacts, KitLink, KitMedia, KitNotice, KitQuiet, KitStat, KitStats, KitSteps, KitTable, KitText, type KitCell } from "./data";
+export { KitRow, KitRowGroup, KitTree, type KitBadge, type KitTreeGroup } from "./rows";
+export { KitActions, KitForm } from "./actions";
+export { KIT_TEXT, SERIES, seriesOf, tint, TONE, type KitTone, type Tone } from "./tone";

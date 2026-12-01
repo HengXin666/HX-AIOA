@@ -7,12 +7,14 @@
 - `ui/`: 组件库 (Compose Multiplatform, 安卓与桌面共用), 包名 `com.hengxin.aioa.kit`, 下文路径都相对 `ui/src/commonMain/kotlin/com/hengxin/aioa/kit/`。
 - `gallery/`: 桌面预览画廊 (`docs/client/android/ui-gallery.md`)。
 - `app/`: 安卓 App; 页面在 `app/src/main/java/com/hengxin/aioa/ui/`。
-- 插件界面 (plugin-view, #209) 的通用渲染在组件库 `PluginView*.kt`, App 只负责取数与动作 (`app/.../ui/pview/`)。插件专属界面不写在安卓里, 缺组件就在协议 `protocol/src/v1/plugin-view.ts` 加通用组件, 两端一起加。
+- 插件界面 (plugin-view, #209) 的通用渲染在组件库 `PluginView*.kt` (只做节点 -> Kit 件映射), App 只负责取数与动作 (`app/.../ui/pview/`)。插件专属界面不写在安卓里, 缺组件就在协议 `protocol/src/v1/plugin-view.ts` 加通用组件, 两端一起加。
+- 插槽宿主 (#214, `protocol/src/v1/ui-slots.ts`) 在 `app/.../ui/pview/PluginSlot.kt`: 批量接口 `GET plugin-slot/{slot}` (带 ETag, 页面不可见不轮询), 宿主画外框。`app.page` = 我的 → 插件 顶上 "插件页面" 一组, 点进 `KitPage` 子页 (`PluginsPage` 里状态切换 + `BackHandler`); `plugin.detail` = 插件详情页选项下方每个挂载一段 `KitFold`; `overview.card` 只有宿主组件 `PluginSlotBlocks` 与数据层, 总览 "添加卡片" 入口 TODO (默认不显示); `host.detail` 安卓还没有主机详情页, 暂不挂, 有了页面后调 `PluginSlotBlocks(SLOT_HOST_DETAIL, views, mapOf("host" to id))`。
 
 ## 界面只用这些组件 (硬性)
 
 | 用途 | 组件 | 文件 |
 | --- | --- | --- |
+| 页面与插件渲染 (首选) | AIOA Kit: `KitPage` `KitBackdrop` `KitBrandMark` `KitBlock` `KitFold` `KitTabs` `KitStats` `KitFacts` `KitRowGroup` `KitRow` `KitTree` `KitNotice` `KitQuiet` `KitSteps` `KitActions` `KitForm` `KitText` `KitTable` `KitMedia` `KitLink` (目录 `protocol/src/v1/ui-kit.ts`, 两端同名; 参数类型 `KitTone` `KitFact` `KitStat` `KitTag` `KitTab` `KitButton` `KitField` `KitNode`); `KitBackdrop` 只在 `KitPage` 页头 | `AioaKit.kt`, `AioaKitMore.kt`, `AioaKitBrand.kt`, `AioaKitTypes.kt` |
 | 主题与令牌 | `AioaTheme`, `Aioa.colors` / `Aioa.metrics` / `Aioa.tokens`, `HxUi.Radius` / `HxUi.Duration` | `Tokens.kt`, `HxUiTokens.kt` |
 | 文字 | `Text` (单行, 等宽数字), `Paragraph` (多行) | `Card.kt`, `States.kt` |
 | 图标 | `Icon(name, tint, size)` (lucide 名) | `Icons.kt`, `LucideIcons.kt` |
@@ -31,7 +33,7 @@
 - 页面与插件渲染里自己画容器: `Modifier.border(...)` / `background(...)` + `RoundedCornerShape(数字.dp)` 拼出来的卡片, 行, 标签, 按钮。要列表用 `ListGroup` + `HomeRow`, 要卡片用 `Card`。
 - 写死颜色 `Color(0x...)` 与字号 `fontSize = 数字.sp`; 颜色一律取 `Aioa.colors` 的令牌名 (语义色 `success` / `warning` / `danger`), 字号走 `Text` 的 `sizeSp` 档位 (11 / 12 / 13 / 15 / 17 / 22 / 28)。
 - `ui/` 与页面里用 material3 的 `AlertDialog` `ModalBottomSheet` `DropdownMenu` `Toast` (见 `docs/design/ui-spec/README.md` 第 6 节); App 里的存量按 issue 清单分批迁。
-- 直接用 foundation 的 `BasicText`; 用 `Text` / `Paragraph`。输入框暂时没有共享件, 现有 `BasicTextField` 只在 `PluginViewForm.kt` 与 App 的 `SettingsKit.InputRow`, 新加输入先补共享件。
+- 直接用 foundation 的 `BasicText`; 用 `Text` / `Paragraph`。输入框暂时没有共享件, 现有 `BasicTextField` 只在 `AioaKitMore.kt` (`KitForm`) 与 App 的 `SettingsKit.InputRow`, 新加输入先补共享件。
 - 布局用的 `Row` / `Column` / `Box` / `Spacer`, `padding`, `weight`, 间距 (4 / 8 / 12 / 16 / 24) 可以直接写, 它们不是视觉样式。
 
 ## 缺组件时
@@ -42,10 +44,12 @@
 
 ## 插件界面 (plugin-view) 的排法
 
-- 只给关键信息: 列表行收起时是 `HomeRow` (名称, 次行 = `note`, 没有 note 才 `subtitle`, 右侧当前值与标签); 走势, 变化, 来源, 详情, 报价链接, 开关与操作都在点开后的 `extra` 里。
-- 树: 每个顶层组一张 `ListGroup`, 组头是一行 `HomeRow` (汇总在次行), 子组与行接在同一张卡里缩进。
-- 分区 `section`: 一张 `ListGroup`, `fold: true` 时默认收起只露标题与 `summary`。
-- 数字格 `stats` 用 `StatTile`; 按钮用 `HxButton` (danger -> Destructive, primary -> Default, 其余 Secondary, 行内 Sm)。
+渲染器只做节点 -> Kit 件映射, 不自己拼容器: `section` -> `KitBlock` (`fold: true` -> `KitFold`), `stats` -> `KitStats`, `kv` -> `KitFacts`, `list` -> `KitRowGroup` + `KitRow`, `tree` -> `KitTree`, `banner` -> `KitNotice`, `empty` -> `KitQuiet`, `progress` -> `KitSteps`, `actions` -> `KitActions`, `form` -> `KitForm`, `text` -> `KitText`, `table` -> `KitTable`, `image` -> `KitMedia`, `link` -> `KitLink`, `tabs` -> `KitTabs` (选中页按页 id 记在本机)。
+
+- 只给关键信息: 列表行收起时是名称, 次行 (`note`, 没有 note 才 `subtitle`), 行的 `facts` (1.1, 次行下 "标签 值" 横排小字), 右侧当前值与标签; 走势, 变化, 来源, 详情, 报价链接, 开关与操作都在点开后。
+- 树: 每个顶层组一张卡, 组头是一行 (汇总 facts 在次行), 子组与行接在同一张卡里缩进。
+- `KitStats` 数字中性色, 语义色只点在说明前的圆点上; 按钮 danger -> Destructive, primary -> Default, 其余 Secondary, 行内 Sm。
+- `KitNotice` 是中性卡片, 语义色只在图标与标题上; 不出现发光, 渐变色块, 多色装饰。
 
 ## 验证
 
@@ -57,4 +61,4 @@ JAVA_HOME=/usr/lib/jvm/java-17-openjdk ./gradlew :ui:recordRoborazziDesktop -Pde
 ./gradlew :app:testDebugUnitTest                                                                        # 需要安卓 SDK, CI 出包前跑 (含 LayoutLintTest)
 ```
 
-界面改动截亮暗两张手机宽度图自检; 插件界面与应用其它页面的并排对照图由 `PluginViewCompareTest` 出到 `ui/build/outputs/roborazzi/compare/`。
+界面改动截亮暗两张手机宽度图自检; 插件界面与应用其它页面的并排对照图由 `PluginViewCompareTest` 出到 `ui/build/outputs/roborazzi/compare/`; Kit 件与页头背景亮暗各一张由 `AioaKitShotTest` 出到 `ui/build/outputs/roborazzi/kit/`, 画廊 "AIOA Kit" 页是同一组件。`:app` 要安卓 SDK: 没有 `local.properties` 时给环境变量 `ANDROID_HOME`。

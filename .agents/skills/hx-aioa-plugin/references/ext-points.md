@@ -16,6 +16,7 @@
 | `core.chat.renderer` | single | client | `core.replace` | 安卓 167, Web 185 |
 | `core.push.transport` | single | server | `core.replace`, `"server": true` | 与端无关 |
 | `views` | multiple | server | `"server": true`; 代码 `views[<贡献 id>]` | 按组件 `plugin_view` 算 (能力表 `items`) |
+| `mounts` | multiple | server | `"server": true`; `slot` 登记过, `view` 是本插件的界面 | 按插槽算 (能力表 `slots`) |
 
 能力表随客户端发布变化, 以 `protocol/src/v1/client-caps.ts` 为准; 维护规则见 `references/clients.md`。
 
@@ -90,6 +91,15 @@
 - 接口 `GET/POST /api/v1/plugin-view/{插件}/{界面}`: 按账号门控; 动作体 `{ call, args, form }` (args 优先), 回 `{ view?, toast? }`, 不回界面就重画; 下发前过 `checkPluginView`, 插件写错报 500。
 - 组件: section (`fold: true` 默认收起只露标题与 `summary` 一行, 账号详情这类次要信息用它), text, stats, kv, list (行带链接, 开关, 操作, 详情), tree (分组树, 组头汇总, 展开状态在客户端), progress, table, image, link, actions, form, banner, empty。两端渲染器只给关键信息: 列表行收起时只有标题, 次行 (note, 没有才 subtitle), 值与标签; 走势, 变化, 来源, 链接, 开关与操作都在点开后。`refresh.data` 让客户端在本插件 pdata 变化后重取。动作回包的界面没写 refresh 时 (如编辑表单) 不被刷新冲掉。
 - `legacy`: 取代某个已删掉的旧组件类型, 存量工作台里的旧组件按这个界面显示。
+- 1.1 (#214, 只加不改): 行的 `facts` (史低, 目标价这类独立次要数据, 不拼进 note), `tabs` 节点 (页内导航)。每种节点两端都由 AIOA Kit 的同名件画, 目录与写法见 `steps/3-implement/impl/ui.md`。
+
+## mounts (#214)
+
+- 插槽式挂载: 宿主在 `protocol/src/v1/ui-slots.ts` 登记位置与外框 (`space.panel` `app.page` `overview.card` `plugin.detail` `host.detail`), 插件在清单写 `contributes.mounts: [{ "id": "<插件 id>.page", "slot": "app.page", "view": "<界面 id>", "title": "...", "icon"?: "<UI_ICONS 里的名字>" }]`, 不改主仓。
+- 标题, 图标, 特色背景, 品牌徽章由宿主外框画; 插件只给内容树。小位置 (总览卡片, 主机详情) 只收部分节点, 有行数与刷新下限, 校验在 `checkSlotView`。
+- `render(svc, uid, ctx, at)` 的 `at = { slot, ctx }`: 经插槽打开时给, `ctx` 只含插槽登记的键 (`app.page` 的 `path`, `host.detail` 的 `host`)。
+- 批量接口 `GET /api/v1/plugin-slot/{slot}`: 一次给这个插槽本账号全部挂载的界面, 带 ETag; 单个界面出错只坏它那一项。界面诊断 `GET /api/v1/plugin-view-diag/{插件}` 在插件详情页给作者看。
+- 总览卡片默认不显示, 用户在总览 "添加卡片" 勾选后才出现。
 
 ## 新增扩展点
 

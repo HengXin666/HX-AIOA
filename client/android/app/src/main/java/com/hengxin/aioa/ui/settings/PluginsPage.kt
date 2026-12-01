@@ -39,16 +39,34 @@ import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.SoftTag
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.pressable
+import com.hengxin.aioa.ui.pview.PluginSlotPage
+import com.hengxin.aioa.ui.pview.PluginViews
+import com.hengxin.aioa.ui.pview.SLOT_APP_PAGE
+import com.hengxin.aioa.ui.pview.SlotMount
+import com.hengxin.aioa.ui.pview.rememberSlot
+import com.hengxin.aioa.ui.pview.rememberViews
 import kotlinx.coroutines.launch
 
 private const val BODY_SP = 13
 private const val COMPAT_OK = "ok"
 private const val MAX_ROW_TAGS = 3
 
-/** 插件市场 (#203, 对照 Web Market.tsx): 搜索框 + 分类 chip + 平台 / 特性 / 状态 chip + 列表; 点开一项进详情。openGroup 用来安装后直接进群。 */
+/**
+ * 插件市场 (#203, 对照 Web Market.tsx): 搜索框 + 分类 chip + 平台 / 特性 / 状态 chip + 列表; 点开一项进详情。openGroup 用来安装后直接进群。
+ * 顶上 "插件页面" 是插槽 app.page 的挂载 (#214), 点开是 KitPage 子页。
+ */
 @Composable
-fun PluginsPage(onBack: (() -> Unit)?, send: PluginSend = { _, _ -> false }, openGroup: (String) -> Unit) {
+fun PluginsPage(onBack: (() -> Unit)?, send: PluginSend = { _, _ -> false }, views: PluginViews? = null, openGroup: (String) -> Unit) {
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pageId by rememberSaveable { mutableStateOf<String?>(null) }
+    val pv = rememberViews(views)
+    val pages = rememberSlot(SLOT_APP_PAGE)
+    val page = pages.firstOrNull { it.id == pageId }
+    if (page != null) {
+        BackHandler { pageId = null }
+        PluginSlotPage(page, pv, { pageId = null })
+        return
+    }
     var sources by rememberSaveable { mutableStateOf(false) }
     // 安装 / 卸载后列表要重拉
     var version by remember { mutableStateOf(0) }
@@ -56,7 +74,7 @@ fun PluginsPage(onBack: (() -> Unit)?, send: PluginSend = { _, _ -> false }, ope
     val id = openId
     if (id != null) {
         BackHandler { openId = null }
-        PluginDetailPage(id, { openId = null }, { version++ }, openGroup, send)
+        PluginDetailPage(id, { openId = null }, { version++ }, openGroup, send, pv)
         return
     }
     if (sources) {
@@ -79,6 +97,7 @@ fun PluginsPage(onBack: (() -> Unit)?, send: PluginSend = { _, _ -> false }, ope
     val c = Aioa.colors
     SettingsPageFrame(SettingsPage.PLUGINS.title, onBack) {
         Paragraph("插件把一种玩法打包分发: 一个群 + 一个群 Agent (提示词) + 一个工作台面板, 数据归启用它的账号。不在手机上运行代码, 群 Agent 由你自己机器上的 agent harness 或云端来跑。", c.textSecondary, BODY_SP)
+        if (pages.isNotEmpty()) PluginPagesGroup(pages) { pageId = it }
         compat?.takeIf { it.level != COMPAT_OK }?.let { SettingsGroup { NoteRow(it.msg ?: "建议更新 App", if (it.limited) c.danger else c.textSecondary) } }
         error?.let { SettingsGroup { NoteRow(it, c.danger) } }
         val items = market?.items
@@ -137,6 +156,17 @@ private fun MarketFilters(f: MarketFilter, admin: Boolean, set: (MarketFilter) -
         ChipLine {
             Chip("全部状态", f.state == null) { set(f.copy(state = null)) }
             PLUGIN_STATES.filterKeys { admin || it !in ADMIN_STATES }.forEach { (k, label) -> Chip(label, f.state == k) { set(f.copy(state = if (f.state == k) null else k)) } }
+        }
+    }
+}
+
+/** 插槽 app.page 的入口: 每个挂载一行 (图标, 标题, 摘要)。 */
+@Composable
+private fun PluginPagesGroup(pages: List<SlotMount>, open: (String) -> Unit) {
+    SettingsGroup("插件页面") {
+        pages.forEachIndexed { i, m ->
+            if (i > 0) RowDivider()
+            ActionRow(m.title, m.icon ?: "puzzle", m.summary.orEmpty()) { open(m.id) }
         }
     }
 }

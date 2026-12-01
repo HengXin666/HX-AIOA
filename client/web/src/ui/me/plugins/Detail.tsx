@@ -20,6 +20,8 @@ import * as plugins from "../../../core/plugins";
 import { Markdown } from "@hx/ui/agent";
 import { errText, Group } from "../parts";
 import { GhAuth } from "./GhAuth";
+import { ViewDiagFold } from "../../pview/Diag";
+import { PluginSlot } from "../../pview/Slot";
 import { PluginSettings } from "./Settings";
 import { Trust } from "./Trust";
 import { DefaultOn } from "./DefaultOn";
@@ -298,6 +300,8 @@ export function Detail({
       )}
       {id === GH_ID && d.enabled && <GhAuth />}
       {(installed || allowed) && !d.foreign && <PluginSettings id={id} />}
+      {d.enabled && <PluginSlot slot="plugin.detail" plugin={id} />}
+      {d.enabled && <ViewDiagFold plugin={id} />}
       {d.task && <Task task={d.task} installed={Boolean(installed)} />}
       </div>
       <Card className="min-w-0 p-4 lg:col-start-1 lg:row-start-2">

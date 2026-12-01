@@ -9,6 +9,7 @@ import com.hengxin.aioa.kit.PvLink
 import com.hengxin.aioa.kit.PvNode
 import com.hengxin.aioa.kit.PvOption
 import com.hengxin.aioa.kit.PvRow
+import com.hengxin.aioa.kit.PvTab
 import com.hengxin.aioa.kit.PvTime
 import com.hengxin.aioa.kit.PvToggle
 import com.hengxin.aioa.kit.PvTreeNode
@@ -30,7 +31,7 @@ private const val K_BADGES = "badges"
 private const val K_ACTION = "action"
 private const val K_ACTIONS = "actions"
 
-/** 插件界面 JSON (protocol/src/v1/plugin-view.ts) 转成共享组件库的模型; 认不出的节点跳过, 不让整页挂掉。 */
+/** 插件界面 JSON (protocol/src/v1/plugin-view.ts, 1.1 含行 facts 与 tabs) 转成共享组件库的模型; 认不出的节点跳过, 不让整页挂掉。 */
 object PvJson {
     fun view(o: JSONObject): PluginView {
         val r = o.optJSONObject("refresh")
@@ -47,7 +48,7 @@ object PvJson {
 
     private fun time(o: JSONObject?): PvTime? = o?.let { PvTime(it.optLong("at"), it.optString("fmt"), it.str(K_LABEL)) }
 
-    private fun action(o: JSONObject?): PvAction? = o?.let { PvAction(it.optString("call"), it.optString(K_LABEL), scalars(it.optJSONObject("args")), it.str("confirm"), it.str(K_TONE)) }
+    private fun action(o: JSONObject?): PvAction? = o?.let { PvAction(it.optString("call"), it.optString(K_LABEL), scalars(it.optJSONObject("args")), it.str("confirm"), it.str(K_TONE), it.str("icon")) }
 
     private fun badge(o: JSONObject) = PvBadge(o.optString(K_TEXT), o.str(K_TONE))
 
@@ -66,7 +67,7 @@ object PvJson {
             if (spark == null) emptyList() else (0 until spark.length()).map { spark.optDouble(it).toFloat() },
             o.optJSONArray("links").map { PvLink(it.optString(K_LABEL), it.optString(K_URL)) },
             o.optJSONObject("toggle")?.let { t -> action(t.optJSONObject(K_ACTION))?.let { PvToggle(t.optBoolean("on"), it) } },
-            o.optJSONArray(K_ACTIONS).map(::action), nodes(o.optJSONArray("detail")),
+            o.optJSONArray(K_ACTIONS).map(::action), nodes(o.optJSONArray("detail")), o.optJSONArray("facts").map(::cell),
         )
     }
 
@@ -92,6 +93,8 @@ object PvJson {
         "form" -> PvNode.Form(o.optString("id"), o.optJSONArray("fields").map(::field), o.optJSONArray(K_ACTIONS).map(::action), o.optBoolean("auto"))
         "banner" -> PvNode.Banner(o.optString(K_TEXT), o.optString(K_TONE), o.str(K_TITLE), action(o.optJSONObject(K_ACTION)))
         "empty" -> PvNode.Empty(o.optString(K_TEXT), o.str(K_TONE))
+        // 1.1: 标签页, 每页一串节点
+        "tabs" -> PvNode.Tabs(o.optJSONArray(K_ITEMS).map { PvTab(it.optString("id"), it.optString(K_TITLE), it.str("badge"), nodes(it.optJSONArray(K_NODES))) })
         else -> null
     }
 

@@ -32,6 +32,9 @@ import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.ui.chat.HtmlCard
 import com.hengxin.aioa.ui.chat.MarkdownText
 import com.hengxin.aioa.ui.chat.MdColors
+import com.hengxin.aioa.ui.pview.PluginDetailSlot
+import com.hengxin.aioa.ui.pview.PluginViews
+import com.hengxin.aioa.ui.pview.rememberViews
 import kotlinx.coroutines.launch
 
 private const val TITLE_SP = 18
@@ -46,11 +49,12 @@ private const val TODO_ID = "hengxin666.todo"
 
 /** 插件详情: 介绍 (Markdown 或沙箱 HTML), 安装 / 卸载; 刚装完显示接入语供复制。 */
 @Composable
-fun PluginDetailPage(id: String, onBack: () -> Unit, onChanged: () -> Unit, openGroup: (String) -> Unit, send: PluginSend = { _, _ -> false }) {
+fun PluginDetailPage(id: String, onBack: () -> Unit, onChanged: () -> Unit, openGroup: (String) -> Unit, send: PluginSend = { _, _ -> false }, views: PluginViews? = null) {
     val c = Aioa.colors
     val context = LocalContext.current
     val api = PluginApi(context)
     val scope = rememberCoroutineScope()
+    val pv = rememberViews(views)
     var detail by remember(id) { mutableStateOf<PluginDetail?>(null) }
     var error by remember(id) { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -174,6 +178,8 @@ fun PluginDetailPage(id: String, onBack: () -> Unit, onChanged: () -> Unit, open
         if (!e.foreign) {
             PluginCommandsGroup(id, installed?.channel?.ifEmpty { null } ?: pluginChannel(id), send)
             PluginSettingsGroup(id, pushed)
+            // 插槽 plugin.detail (#214): 选项之外的状态段 (账号, 额度), 每个挂载一段折叠
+            PluginDetailSlot(id, pv)
         }
         // GitHub 授权没有 Agent: 启用后在这里授权
         if (id == GH_ID && d.enabled) GhSection()

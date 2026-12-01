@@ -1,24 +1,17 @@
 import type { ViewRow } from "@hx-aioa/protocol";
 import { Sparkline } from "@hx/ui/data";
-import { Badge } from "@hx/ui/ui/badge";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@hx/ui/ui/collapsible";
-import { Item, ItemContent, ItemDescription, ItemGroup, ItemMeta, ItemTitle, ItemTrigger } from "@hx/ui/ui/item";
+import { Item, ItemContent, ItemGroup, ItemMeta, ItemTitle } from "@hx/ui/ui/item";
 import { Switch } from "@hx/ui/ui/switch";
-import { ChevronDown, ExternalLink } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { useContext, useEffect, useState } from "react";
 import { EXTERNAL } from "../../core/constants";
-import { rowOpenable, sparkShape, TONE_DOT, TONE_TEXT } from "../../core/pview-fmt";
-import { TONE } from "../overview/parts";
+import { rowOpenable, sparkShape } from "../../core/pview-fmt";
+import { KIT_TEXT, KitActions, KitRow, KitRowGroup, TONE } from "../kit";
 import { ActCtx, ActionButton, TimeText } from "./ctx";
-import { Nodes } from "./nodes";
+import { cellsOf, Nodes } from "./nodes";
 
-export const MUTED = "text-xs text-muted-foreground";
+const MUTED = "text-xs text-muted-foreground";
 const SPARK_OPEN_H = 64;
-// 次行是拿来比较的一行 (史低 / 目标), 两行内不截断
-const SUB_LINES = 2;
-
-/** 展开箭头: 行与分组头共用。 */
-export const Chevron = ({ open }: { open: boolean }) => <ChevronDown aria-hidden className={`size-3.5 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} />;
 
 function Toggle({ r }: { r: ViewRow }) {
   const act = useContext(ActCtx);
@@ -44,7 +37,7 @@ function Open({ r }: { r: ViewRow }) {
     <div className="flex min-w-0 flex-col gap-2 px-2 pb-3">
       {spark.length > 1 && <Sparkline values={sparkShape(spark)} color={color} height={SPARK_OPEN_H} animate={false} />}
       <div className={`flex flex-wrap gap-x-3 gap-y-0.5 tabular-nums ${MUTED}`}>
-        {r.delta && <span className={TONE_TEXT[r.delta.tone ?? "muted"]}>{r.delta.text}</span>}
+        {r.delta && <span className={KIT_TEXT[r.delta.tone ?? "muted"]}>{r.delta.text}</span>}
         {r.time && (
           <span>
             {r.time.label ?? ""}
@@ -71,64 +64,40 @@ function Open({ r }: { r: ViewRow }) {
         </ItemGroup>
       )}
       {(r.toggle || !!r.actions?.length) && (
-        <div className="flex flex-wrap items-center gap-2">
+        <KitActions>
           {r.toggle && <Toggle r={r} />}
           {r.actions?.map((a, i) => (
             <ActionButton key={`${a.call}-${i}`} a={a} size="xs" />
           ))}
-        </div>
+        </KitActions>
       )}
     </div>
   );
 }
 
-/** 一行 (总览列表同款 Item): 收起只有名称, 次行 (note, 没有才 subtitle), 右侧当前值与标签; 其余点开看。 */
-function Row({ r }: { r: ViewRow }) {
-  const [open, setOpen] = useState(false);
-  const can = rowOpenable(r);
-  const sub = r.note ?? r.subtitle;
+/** 一行 (KitRow): 收起只有名称, 次行 (note, 没有才 subtitle), 行的 facts, 右侧当前值与标签; 其余点开看。 */
+export function ViewRowItem({ r }: { r: ViewRow }) {
   return (
-    <Collapsible open={open} onOpenChange={setOpen} className={`min-w-0 ${r.dim ? "opacity-60" : ""}`}>
-      <Item className="items-start">
-        <ItemContent>
-          <ItemTitle title={r.title}>
-            {can ? (
-              <CollapsibleTrigger asChild>
-                <ItemTrigger>{r.title}</ItemTrigger>
-              </CollapsibleTrigger>
-            ) : (
-              r.title
-            )}
-          </ItemTitle>
-          {sub && <ItemDescription lines={SUB_LINES}>{sub}</ItemDescription>}
-        </ItemContent>
-        <ItemMeta>
-          <span className="flex items-center gap-1">
-            <span className={`font-mono text-sm font-semibold tabular-nums ${r.value ? TONE_TEXT[r.tone ?? "default"] || "text-foreground" : ""}`}>{r.value ?? "-"}</span>
-            {can && <Chevron open={open} />}
-          </span>
-          {r.badges?.map((b, i) => (
-            <Badge key={`${b.text}-${i}`} variant="outline" dot={TONE_DOT[b.tone ?? "muted"]}>
-              {b.text}
-            </Badge>
-          ))}
-        </ItemMeta>
-      </Item>
-      <CollapsibleContent>
-        <Open r={r} />
-      </CollapsibleContent>
-    </Collapsible>
+    <KitRow
+      title={r.title}
+      sub={r.note ?? r.subtitle}
+      facts={r.facts ? cellsOf(r.facts) : undefined}
+      value={r.value}
+      tone={r.tone}
+      badges={r.badges}
+      dim={r.dim}
+      open={rowOpenable(r) ? <Open r={r} /> : undefined}
+    />
   );
 }
 
-/** 列表: 一组 Item, 与总览 "需要我" 一样贴着卡片内边; 宽窄同一种排法。 */
+/** 列表 (KitRowGroup + KitRow), 与总览 "需要我" 一样贴着卡片内边。 */
 export function ViewList({ rows, empty, inset = true }: { rows: ViewRow[]; empty?: string; inset?: boolean }) {
-  if (!rows.length) return <p className={`py-3 ${MUTED}`}>{empty ?? "暂无"}</p>;
   return (
-    <ItemGroup className={inset ? "-mx-2" : undefined}>
+    <KitRowGroup empty={empty} inset={inset}>
       {rows.map((r) => (
-        <Row key={r.id} r={r} />
+        <ViewRowItem key={r.id} r={r} />
       ))}
-    </ItemGroup>
+    </KitRowGroup>
   );
 }

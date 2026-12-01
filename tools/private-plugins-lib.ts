@@ -89,6 +89,19 @@ export function mount(root: string, found: Found[]): void {
   writeFileSync(join(root, PROTOCOL_GEN), renderProtocol(found));
 }
 
+/** 声明了界面 (contributes.views) 却没有单测用 expectView 校验的插件 (#214): 手搓写法要在单测里就报出来。 */
+export function viewTestGaps(found: Found[]): string[] {
+  const gaps: string[] = [];
+  for (const f of found) {
+    const m = JSON.parse(readFileSync(join(f.dir, MANIFEST), "utf8")) as { contributes?: { views?: unknown[] } };
+    if (!m.contributes?.views?.length) continue;
+    const dir = join(f.dir, TEST_DIR);
+    const used = isDir(dir) && readdirSync(dir).some((n) => n.endsWith(".test.ts") && readFileSync(join(dir, n), "utf8").includes("expectView"));
+    if (!used) gaps.push(`${f.id}: 声明了 contributes.views, 单测要用 "@hx-aioa/server/testing" 的 expectView 校验每个界面 (见 docs/api/plugin-ui.md)`);
+  }
+  return gaps;
+}
+
 /** 挂载后的私有插件单测文件 (相对 server/)。 */
 export function testsOf(root: string): string[] {
   const out = join(root, MOUNT);

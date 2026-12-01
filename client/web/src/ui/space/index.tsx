@@ -9,6 +9,7 @@ import { setSpaceState, spaceIcon, useSpaces } from "../../core/spaces";
 import { EmptyState, PageHeader } from "../kit/Panes";
 import type { AreaProps } from "../Shell";
 import { NavIcon } from "../shell/NavIcon";
+import { PAGE_SEG, PluginPage } from "../pview/Slot";
 import { SpaceBoard } from "./SpaceBoard";
 import { TODO_BOARD, TodoSpace } from "./TodoSpace";
 
@@ -19,6 +20,8 @@ export default function PluginsArea({ loc }: AreaProps) {
   const owner = useUser()?.role === "owner";
   const { list, ready } = useSpaces();
   const id = loc.path[0];
+  // #/plugins/page/<挂载>/<子路径>: 插件挂到 app.page 插槽的独立页面 (#214)
+  if (id === PAGE_SEG) return <PluginPage path={loc.path.slice(1)} />;
   if (id) {
     const space = list.find((s) => s.id === id);
     // #/plugins/<空间>/board: 空间里待办组件的整页看板 (#170)

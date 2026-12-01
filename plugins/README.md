@@ -45,6 +45,7 @@ plugins/
 | `requires` / `optional` / `provides` | 服务接口与版本, 例 `{ "service:calendar.events": "^1" }` |
 | `conflicts` | 声明与哪些插件的哪些版本不能共存 |
 | `contributes` | 扩展点贡献, 目录见 `docs/api/plugins.md`; 非集合的 id 必须以插件 id 加 `.` 开头 |
+| `contributes.views` / `contributes.mounts` | 插件界面 (只给 `"server": true`): 服务端代码用 SDK `ui` 拼组件树, `mounts` 把界面挂到宿主插槽 (独立页面, 总览卡片, 插件详情状态段), 组件目录与写法见 `docs/api/plugin-ui.md` (#214) |
 | `contributes["core.theme.base"]` | 主题: `{ "id", "light": { "accent": "#1E6FD9" }, "dark": {...} }`, 令牌见 `docs/api/plugins.md` 主题插件一节, 需要 `core.replace` |
 | `contributes.collections` | 插件数据集合 `{ "id": "items", "fields": { "title": "string" }, "index": ["title"] }` |
 | `emits` / `listens` | 事件名; `emits` 必须以插件 id 开头 |

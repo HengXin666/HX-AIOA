@@ -46,18 +46,18 @@ test("插槽子集: 总览卡片只收数字, 列表等, 行数与刷新有上�
   assert.deepEqual(checkSlotView("app.page", ui.view([ui.tabs([ui.tab("a", "全部", [ui.list(rows)])])])), []);
 });
 
-test("手搓告警: 带色 text 当提示, note 拼数字, 行上一排按钮, 一两列表格, 连续 text 当列表", () => {
+test("手搓告警: 带色 text 当提示, note 拼数字, 行上操作太多, 一两列表格, 连续 text 当列表", () => {
   const w = lintPluginView(
     ui.view([
       ui.text("登录失效", { tone: "danger" }),
-      ui.list([{ id: "a", title: "5090", note: "历史最低 ¥12 · 目标 ¥10", actions: ["a", "b", "c", "d"].map((n) => ui.action(n, n)) }]),
+      ui.list([{ id: "a", title: "5090", note: "历史最低 ¥12 · 目标 ¥10", actions: ["a", "b", "c", "d", "e", "f"].map((n) => ui.action(n, n)) }]),
       ui.table(["名", "值"], [["a", "1"]]),
       ui.text("1"),
       ui.text("2"),
       ui.text("3"),
     ]),
   ).join("\n");
-  for (const re of [/banner/, /facts/, /超过 3 个操作/, /一两列/, /连续 3 段/]) assert.match(w, re);
+  for (const re of [/banner/, /facts/, /超过 5 个操作/, /一两列/, /连续 3 段/]) assert.match(w, re);
   assert.deepEqual(lintPluginView(recipes.listPage({ rows: [{ id: "a", title: "5090", value: "¥1", facts: [ui.cell("史低", "¥1"), ui.cell("目标", "¥2")] }], empty: "无", status: [ui.kv([ui.cell("账号", "a1")])] })), []);
   assert.throws(() => expectView(ui.view([ui.text("x", { tone: "warning" })])), /banner/);
   assert.throws(() => expectView(ui.view([ui.form("f", [], [ui.action("go", "去")])]), { slot: "overview.card" }), /不收 form/);

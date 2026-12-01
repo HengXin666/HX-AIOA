@@ -4,10 +4,17 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.kit.CardState
 import com.hengxin.aioa.kit.PluginView
@@ -41,18 +48,25 @@ data class PvSlot(val view: PluginView? = null, val error: String? = null, val n
 class PluginViews(private val context: Context, private val scope: CoroutineScope) {
     val slots = mutableStateMapOf<String, PvSlot>()
     private val pending = HashMap<String, Job>()
+    // 经插槽打开的界面要带 ?slot=&ctx= (#214), 同一界面在不同插槽 / 上下文各记一份
+    private val queries = HashMap<String, Map<String, String>>()
 
-    private fun key(plugin: String, view: String) = "$plugin\n$view"
+    fun key(plugin: String, view: String, q: Map<String, String> = emptyMap()) =
+        if (q.isEmpty()) "$plugin\n$view" else "$plugin\n$view\n${q[Constants.QUERY_SLOT].orEmpty()}\n${q[Constants.QUERY_SLOT_CTX].orEmpty()}"
     private fun parts(key: String) = key.split("\n").let { it[0] to it[1] }
 
-    fun ensure(plugin: String, view: String) {
-        if (key(plugin, view) !in slots) load(plugin, view)
+    /** seed: 插槽批量接口已带回的界面, 有就直接用, 不再单独取一次。 */
+    fun ensure(plugin: String, view: String, q: Map<String, String> = emptyMap(), seed: PluginView? = null) {
+        val k = key(plugin, view, q)
+        queries[k] = q
+        if (k in slots) return
+        if (seed != null) slots[k] = PvSlot(seed) else load(plugin, view, q)
     }
 
-    fun load(plugin: String, view: String) {
-        val k = key(plugin, view)
+    fun load(plugin: String, view: String, q: Map<String, String> = emptyMap()) {
+        val k = key(plugin, view, q)
         scope.launch(Dispatchers.IO) {
-            val r = Api.call(context, "GET", listOf(Constants.PLUGIN_VIEW_API, plugin, view))
+            val r = Api.call(context, "GET", listOf(Constants.PLUGIN_VIEW_API, plugin, view), query = q)
             val v = r.body?.let { runCatching { PvJson.view(it) }.getOrNull() }
             withContext(Dispatchers.Main) {
                 val cur = slots[k] ?: PvSlot()
@@ -61,10 +75,10 @@ class PluginViews(private val context: Context, private val scope: CoroutineScop
         }
     }
 
-    fun act(plugin: String, view: String, a: PvAction, form: Map<String, Any>?, done: (Boolean) -> Unit) {
-        val k = key(plugin, view)
+    fun act(plugin: String, view: String, a: PvAction, form: Map<String, Any>?, q: Map<String, String> = emptyMap(), done: (Boolean) -> Unit) {
+        val k = key(plugin, view, q)
         scope.launch(Dispatchers.IO) {
-            val r = Api.call(context, "POST", listOf(Constants.PLUGIN_VIEW_API, plugin, view), PvJson.actBody(a, form))
+            val r = Api.call(context, "POST", listOf(Constants.PLUGIN_VIEW_API, plugin, view), PvJson.actBody(a, form), q)
             val v = r.body?.optJSONObject("view")?.let { runCatching { PvJson.view(it) }.getOrNull() }
             withContext(Dispatchers.Main) {
                 val cur = slots[k] ?: PvSlot()
@@ -80,16 +94,16 @@ class PluginViews(private val context: Context, private val scope: CoroutineScop
             val (plugin, view) = parts(k)
             if (plugin != frame.plugin || slots[k]?.view?.refreshData != true) continue
             pending[k]?.cancel()
-            pending[k] = scope.launch { delay(DATA_DEBOUNCE_MS); load(plugin, view) }
+            pending[k] = scope.launch { delay(DATA_DEBOUNCE_MS); load(plugin, view, queries[k].orEmpty()) }
         }
         return false
     }
 
     /** 重连后补取 (断线期间的 pdata_sync 收不到)。 */
-    fun onOnline() = slots.keys.toList().forEach { k -> parts(k).let { (p, v) -> load(p, v) } }
+    fun onOnline() = slots.keys.toList().forEach { k -> parts(k).let { (p, v) -> load(p, v, queries[k].orEmpty()) } }
 
-    fun dismiss(plugin: String, view: String) {
-        val k = key(plugin, view)
+    fun dismiss(plugin: String, view: String, q: Map<String, String> = emptyMap()) {
+        val k = key(plugin, view, q)
         slots[k]?.let { slots[k] = it.copy(note = null) }
     }
 }
@@ -98,23 +112,40 @@ private fun openUrl(context: Context, url: String) = runCatching {
     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
-/** 工作台组件 plugin_view: 取界面, 交给共享组件库通用渲染; 链接交给系统 (装了商城 App 的直接打开)。 */
+/** 页面在前台 (至少 STARTED) 才算可见; 退到后台就停轮询。 */
 @Composable
-fun PluginViewItem(views: PluginViews, plugin: String, view: String) {
+fun rememberPageVisible(): Boolean {
+    val owner = LocalLifecycleOwner.current
+    var on by remember { mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
+    DisposableEffect(owner) {
+        val obs = LifecycleEventObserver { _, _ -> on = owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+    return on
+}
+
+/**
+ * 插件界面: 取界面, 交给共享组件库通用渲染 (Kit 件); 链接交给系统 (装了商城 App 的直接打开)。
+ * query 是插槽打开时的 ?slot=&ctx= (动作同样带上), seed 是插槽批量接口带回的界面, minPoll 是插槽的最小刷新间隔 (秒)。
+ */
+@Composable
+fun PluginViewItem(views: PluginViews, plugin: String, view: String, query: Map<String, String> = emptyMap(), seed: PluginView? = null, minPoll: Int = 0) {
     val context = LocalContext.current
-    LaunchedEffect(plugin, view) { views.ensure(plugin, view) }
-    val slot = views.slots["$plugin\n$view"]
-    val every = slot?.view?.everySec
-    if (every != null) LaunchedEffect(plugin, view, every) { while (true) { delay(every * SEC_MS); views.load(plugin, view) } }
-    val host = remember(plugin, view) {
+    LaunchedEffect(plugin, view, query) { views.ensure(plugin, view, query, seed) }
+    val slot = views.slots[views.key(plugin, view, query)]
+    val every = slot?.view?.everySec?.coerceAtLeast(minPoll)
+    val visible = rememberPageVisible()
+    if (every != null && visible) LaunchedEffect(plugin, view, query, every) { while (true) { delay(every * SEC_MS); views.load(plugin, view, query) } }
+    val host = remember(plugin, view, query) {
         object : PvHost {
             override fun now() = System.currentTimeMillis()
             override fun local(ts: Long, fmt: String): String = SimpleDateFormat(LOCAL_FMT[fmt] ?: LOCAL_FMT.getValue("datetime"), Locale.ROOT).format(Date(ts))
-            override fun act(action: PvAction, form: Map<String, Any>?, done: (Boolean) -> Unit) = views.act(plugin, view, action, form, done)
+            override fun act(action: PvAction, form: Map<String, Any>?, done: (Boolean) -> Unit) = views.act(plugin, view, action, form, query, done)
             override fun open(url: String) { openUrl(context, url) }
         }
     }
-    val v = slot?.view ?: return StateBody(slot?.error?.let { CardState.Error(it) } ?: CardState.Loading, onRetry = { views.load(plugin, view) }) {}
-    slot.note?.let { com.hengxin.aioa.ui.ErrorNote(it, onDismiss = { views.dismiss(plugin, view) }) }
+    val v = slot?.view ?: return StateBody(slot?.error?.let { CardState.Error(it) } ?: CardState.Loading, onRetry = { views.load(plugin, view, query) }) {}
+    slot.note?.let { com.hengxin.aioa.ui.ErrorNote(it, onDismiss = { views.dismiss(plugin, view, query) }) }
     PluginViewBody(v, host)
 }

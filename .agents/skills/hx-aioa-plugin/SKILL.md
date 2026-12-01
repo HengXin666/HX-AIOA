@@ -3,7 +3,7 @@ name: hx-aioa-plugin
 description: "HX-AIOA 插件开发的接口总览与流程: 选层 (L0 声明, L1 客户端渲染的扩展点, L2a 服务端代码 defineServerPlugin, L3 群 Agent 加 pdata), 清单 plugin.json 字段与校验, 十个扩展点的契约, 服务端插件 SDK (路由门控, cron, webhook, 服务, 事件, pipeline, 推送通道, 出网权限), 依赖与事件总线, 按资源共享 (清单 shares, ctx.access, 内核共享面板), 权限, 免费额度与性能约束, 按端兼容能力表, 本地验证, 市场 CI, 版本与 index.json, 官方源与私有源上架, 部署顺序, 审查清单。用于为 HX-AIOA 写新插件或改插件, 给插件加扩展点贡献 (命令, 组件, 设置, 集合, 主题, 聊天呈现, 推送路由, 消息改写, 推送通道), 写或迁移服务端插件, 把插件上架到官方源或私有源, 审查插件 PR, 有人问某个功能该做成内置还是插件, 该用哪一层, 或插件架构链路 (protocol 的清单与扩展点, server/src/plugins/sdk) 改了要同步本 skill 时。"
 metadata:
   author: HengXin666
-  version: "1.6"
+  version: "1.7"
 ---
 
 # hx-aioa-plugin
@@ -29,6 +29,7 @@ HX-AIOA 插件的对外接口总览。写, 改, 审插件都从这里进。一�
 | 命令面板里加一条命令 | `contributes.commands`, `run` 写 api / open / send 之一 | L1 |
 | 插件自己的空间里放一块面板 | `contributes.widgets` 带 `panel`, 落成空间 `widgets:<插件 id>` | L1 |
 | 插件要自己的整套界面 (看板, 登录, 表单, 分组树) | `contributes.views` + 代码 `views` (服务端拼组件树), 面板里放 `plugin_view`; 不在两端手写插件专属界面 (#209) | L2a |
+| 插件要一个独立页面, 总览卡片, 插件详情里的状态段 | `contributes.mounts` 把界面挂到插槽 (`app.page` `overview.card` `plugin.detail`), 外框由宿主画 (#214) | L2a |
 | 让用户调插件选项 | `contributes.settings`; 服务端插件用 `ctx.settings(uid)` 读 | L0 |
 | 存插件数据 | `contributes.collections` + 权限 `data:own`, pdata 接口 | L0 |
 | 换颜色 / 改消息列表样式 | `core.theme.base` / `core.chat.renderer` + `core.replace` | L1 single |
@@ -42,7 +43,7 @@ HX-AIOA 插件的对外接口总览。写, 改, 审插件都从这里进。一�
 | 让别的账号一起看或改我的某个资源 (如一个看板, 一个分区) | 清单 `shares` + 代码 `shares` 与 pdata `shareOf`, 读写前 `ctx.access`; 入口是命令 `run: { share }` 打开内核共享面板 | L2a |
 | 第三方作者要跑自己的逻辑 | 群 Agent + pdata | L3 |
 
-分不清功能该做成内置还是插件时, 不要自己定, 在 issue 里问主人。插件的数据与界面只进插件空间和它声明的贡献点, 不进总览, 底栏, 侧栏。
+分不清功能该做成内置还是插件时, 不要自己定, 在 issue 里问主人。插件的数据与界面只进插件空间和它声明的贡献点 (含插槽), 不进底栏与侧栏固定项; 总览只在用户添加了插件的总览卡片时出现。
 
 ## 流程
 
@@ -62,9 +63,11 @@ HX-AIOA 插件的对外接口总览。写, 改, 审插件都从这里进。一�
 - `steps/3-implement/impl/client.md`: L1, 加命令, 组件, 聊天呈现, 或要让某个端支持新能力时读。
 - `steps/3-implement/impl/server.md`: L2a, 新增或改服务端插件代码时读。
 - `steps/3-implement/impl/agent.md`: L3, 插件带群 Agent, 提示词或插件 skill 时读。
+- `steps/3-implement/impl/ui.md`: 插件要任何界面 (看板, 页面, 总览卡片, 详情状态段) 时先读, 含 AIOA Kit 组件目录, 写法示例, 插槽与图标。
 
 ## 硬规则
 
+- 插件界面只有一条路 (#214): 服务端代码用 SDK 的 `ui` / `recipes` 拼组件树 (`contributes.views`), 要新位置或新页面就挂插槽 (`contributes.mounts`); 不写客户端代码, 不手搓控件, 不拿 text 或 note 拼字符串冒充提示, 字段, 导航。每个界面的单测调用 `expectView`, 告警当错误。
 - 服务端插件只经 `defineServerPlugin` 接入, 内核文件不点名具体插件; 新增一个只动自己的目录, `L2A_PLUGINS` 与 `server/src/plugins/registry.ts` 各一行。私有源的服务端插件不改这两处, 由 `npm run gen:private` 生成登记表, 契约见 `docs/design/private-plugins.md`。
 - 清单在运行时强制: 代码里实现的服务, 事件, pipeline, 通道都必须在清单声明, 出网只放行 `net:` 声明的主机。
 - 启用缺依赖, 停用断依赖都返回 409 `plugin_needs_deps`, 不连带开关。

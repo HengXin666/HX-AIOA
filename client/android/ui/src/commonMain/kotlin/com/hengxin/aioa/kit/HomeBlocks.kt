@@ -39,7 +39,7 @@ fun SpaceHeader(kicker: String, title: String, sub: String) {
 
 /** 一格数字 (几格并排放在概况下面); 没有图标时只有数字与说明, valueColor 给语义色 (降价绿, 告警红)。 */
 @Composable
-fun StatTile(icon: String?, value: String, label: String, modifier: Modifier = Modifier, valueColor: Color = Aioa.colors.text) {
+fun StatTile(icon: String?, value: String, label: String, modifier: Modifier = Modifier, valueColor: Color = Aioa.colors.text, dot: Color? = null) {
     val c = Aioa.colors
     Column(
         modifier.clip(RoundedCornerShape(14.dp)).background(groupBg()).border(1.dp, c.border.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
@@ -48,7 +48,12 @@ fun StatTile(icon: String?, value: String, label: String, modifier: Modifier = M
     ) {
         icon?.let { Icon(it, c.textSecondary, 16.dp) }
         Text(value, valueColor, 20, weight = FontWeight.SemiBold)
-        Text(label, c.textSecondary, 12)
+        // dot: 语义色只点在说明前的圆点上 (KitStats), 数字保持中性色
+        if (dot == null) Text(label, c.textSecondary, 12)
+        else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Dot(dot)
+            Text(label, c.textSecondary, 12)
+        }
     }
 }
 
@@ -112,6 +117,8 @@ fun HomeRow(
     onClick: (() -> Unit)? = null,
     // 次行最多几行: 要拿来比较的一行 (插件列表的史低 / 目标) 不能被省略号吃掉
     subLines: Int = 1,
+    // 次行下面再接一段 (KitRow 的 facts 横排小字), 仍在文字列里
+    subContent: (@Composable () -> Unit)? = null,
     // 放最后, 尾随 lambda 落在这里 (文字下面的按钮, 进度等)
     extra: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
@@ -129,6 +136,7 @@ fun HomeRow(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, c.text, 15, weight = FontWeight.Medium)
                 if (sub.isNotEmpty()) Text(sub, c.textSecondary, 13, maxLines = subLines)
+                subContent?.invoke()
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 if (trail.isNotEmpty()) Text(trail, c.textSecondary, 12)

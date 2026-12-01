@@ -1,8 +1,8 @@
 package com.hengxin.aioa.kit
 
-// 插件界面 (plugin-view v1, #209) 的数据模型: 与 protocol/src/v1/plugin-view.ts 一一对应, App 从 JSON 解析成它, 这里只管画
+// 插件界面 (plugin-view v1.1, #209 #214) 的数据模型: 与 protocol/src/v1/plugin-view.ts 一一对应, App 从 JSON 解析成它, 这里只管画
 data class PvTime(val at: Long, val fmt: String, val label: String? = null)
-data class PvAction(val call: String, val label: String, val args: Map<String, Any> = emptyMap(), val confirm: String? = null, val tone: String? = null)
+data class PvAction(val call: String, val label: String, val args: Map<String, Any> = emptyMap(), val confirm: String? = null, val tone: String? = null, val icon: String? = null)
 data class PvCell(val label: String, val value: String? = null, val time: PvTime? = null, val tone: String? = null)
 data class PvBadge(val text: String, val tone: String? = null)
 data class PvLink(val label: String, val url: String)
@@ -33,7 +33,10 @@ data class PvRow(
     val toggle: PvToggle? = null,
     val actions: List<PvAction> = emptyList(),
     val detail: List<PvNode> = emptyList(),
+    // 1.1: 独立的次要数据 (史低, 目标价), 收起时在次行下横排 (KitFacts)
+    val facts: List<PvCell> = emptyList(),
 )
+data class PvTab(val id: String, val title: String, val badge: String? = null, val nodes: List<PvNode> = emptyList())
 data class PvTreeNode(
     val id: String,
     val title: String,
@@ -60,6 +63,8 @@ sealed interface PvNode {
     data class Form(val id: String, val fields: List<PvField>, val actions: List<PvAction>, val auto: Boolean = false) : PvNode
     data class Banner(val text: String, val tone: String, val title: String? = null, val action: PvAction? = null) : PvNode
     data class Empty(val text: String, val tone: String? = null) : PvNode
+    // 1.1: 标签页, 选中哪页由客户端记
+    data class Tabs(val items: List<PvTab>) : PvNode
 }
 
 data class PluginView(val title: String?, val nodes: List<PvNode>, val refreshData: Boolean = false, val everySec: Int? = null)

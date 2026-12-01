@@ -1,7 +1,6 @@
 package com.hengxin.aioa.kit
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -20,75 +19,52 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-private const val DIM_ALPHA = 0.55f
-private const val SEP = " · "
-internal const val PV_ICON_OPEN = "chevron-up"
-internal const val PV_ICON_CLOSED = "chevron-down"
-private const val SUB_LINES = 2
-private val INDENT = 16.dp
+// 插件列表与树 -> KitRowGroup / KitRow / KitTree
+private const val NO_VALUE = "--"
 private val SPARK_OPEN = 64.dp
-private val CHEVRON = 14.dp
 
-/** 列表: 与总览 / 设置页同一种分组列表 (ListGroup + HomeRow), 收起只有名称, 要比较的一行和值; 其余点开看。 */
+/** 列表: 收起只有名称, 次行 (note, 没有才 subtitle), facts 与右侧值; 其余点开看。 */
 @Composable
 internal fun PvRows(rows: List<PvRow>, empty: String?) {
-    if (rows.isEmpty()) return PvEmptyText(empty)
-    ListGroup { rows.forEachIndexed { i, r -> PvRowItem(r, divider = i > 0) } }
+    if (rows.isEmpty()) return KitQuiet(empty ?: "暂无")
+    KitRowGroup { rows.forEachIndexed { i, r -> PvRowItem(r, divider = i > 0) } }
 }
-
-@Composable
-internal fun PvEmptyText(text: String?) = Text(text ?: "暂无", Aioa.colors.textSecondary, 13, Modifier.padding(vertical = 8.dp))
 
 private fun canOpen(r: PvRow) = r.detail.isNotEmpty() || r.links.isNotEmpty() || r.spark.size > 1 || r.toggle != null || r.actions.isNotEmpty() || r.subtitle != null || r.delta != null
 
-/** 一行: 左名称 + 次行 (note, 没有才用 subtitle), 右当前值与标签; 点开整宽走势, 变化, 来源, 报价链接与操作。 */
 @Composable
 private fun PvRowItem(r: PvRow, divider: Boolean, indent: Int = 0) {
     var open by rememberSaveable(r.id) { mutableStateOf(false) }
     val openable = canOpen(r)
-    val sub = r.note ?: r.subtitle.orEmpty()
-    Box(Modifier.padding(start = INDENT * indent).alpha(if (r.dim) DIM_ALPHA else 1f)) {
-        HomeRow(
-            r.title, sub, divider = divider,
-            end = { PvRowEnd(r, if (openable) open else null) },
-            onClick = if (openable) ({ open = !open }) else null,
-            subLines = SUB_LINES,
-            extra = if (open) ({ PvRowOpen(r) }) else null,
-        )
-    }
+    KitRow(
+        r.title, r.note ?: r.subtitle.orEmpty(), divider = divider, indent = indent, dim = r.dim,
+        value = r.value ?: NO_VALUE, valueTone = kitTone(r.tone), tags = r.badges.map { KitTag(it.text, kitTone(it.tone).takeIf { t -> t != KitTone.Default } ?: KitTone.Muted) },
+        facts = facts(r.facts), open = if (openable) open else null, onClick = if (openable) ({ open = !open }) else null,
+    ) { PvRowOpen(r) }
 }
 
-@Composable
-private fun PvRowEnd(r: PvRow, open: Boolean?) {
-    val c = Aioa.colors
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(r.value ?: "--", toneColor(r.tone), 15, weight = FontWeight.SemiBold)
-        open?.let { Icon(if (it) PV_ICON_OPEN else PV_ICON_CLOSED, c.textSecondary, CHEVRON) }
-    }
-    if (r.badges.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { r.badges.forEach { SoftTag(it.text, toneColor(it.tone, c.textSecondary)) } }
-}
-
+/** 点开后: 整宽走势, 变化与时刻, 来源, 详情节点, 链接, 开关与操作。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ColumnScope.PvRowOpen(r: PvRow) {
     val c = Aioa.colors
+    val host = LocalPvHost.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (r.spark.size > 1) Sparkline(r.spark, Modifier.fillMaxWidth().height(SPARK_OPEN).padding(vertical = 4.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            r.delta?.let { Text(it.text, toneColor(it.tone, c.textSecondary), 12, weight = FontWeight.Medium) }
+            r.delta?.let { Text(it.text, kitTone(it.tone).color(c.textSecondary), 12, weight = FontWeight.Medium) }
             r.time?.let { Text((it.label ?: "") + timeText(it), c.textSecondary, 12) }
         }
         // 收起时次行已经是 note, 来源 (商城 · 店铺) 只在这里出现
         if (r.note != null) r.subtitle?.let { Text(it, c.textSecondary, 12, maxLines = 2) }
         if (r.detail.isNotEmpty()) PvNodes(r.detail)
-        r.links.forEach { PvLinkText(it.label, it.url) }
+        r.links.forEach { KitLink(it.label, { host.open(it.url) }) }
         if (r.toggle != null || r.actions.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             r.toggle?.let { PvToggleView(it) }
-            r.actions.forEach { PvButton(it, small = true) }
+            r.actions.forEach { KitButtonView(pvButton(it, host), small = true) }
         }
     }
 }
@@ -107,32 +83,23 @@ private fun PvToggleView(t: PvToggle) {
     }
 }
 
-/** 分组树: 每个顶层组一张分组列表, 组头是一行 (汇总在次行), 子组与行接在同一张卡里; 展开状态只记在本机, 数据刷新不丢。 */
-@Composable
-internal fun PvTree(nodes: List<PvTreeNode>, empty: String?) {
-    if (nodes.isEmpty()) return PvEmptyText(empty)
-    var open by rememberSaveable { mutableStateOf(PvFmt.treeOpen(nodes).toList()) }
-    val shown = open.toSet()
-    val flip = { id: String -> open = if (id in shown) open - id else open + id }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Aioa.metrics.gap)) {
-        nodes.forEach { g -> ListGroup { PvGroup(g, 0, first = true, shown, flip) } }
-    }
-}
+// 叶子 key = 组 id + 行序号, 画的时候从 rows 里找回那一行
+private fun leafKey(group: String, i: Int) = "$group\n$i"
 
 @Composable
-private fun PvGroup(g: PvTreeNode, indent: Int, first: Boolean, open: Set<String>, flip: (String) -> Unit) {
-    val c = Aioa.colors
-    val on = g.id in open
-    val sub = g.summary.map { "${it.label} ${cellText(it)}" }.joinToString(SEP)
-    Box(Modifier.padding(start = INDENT * indent)) {
-        HomeRow(g.title, sub, divider = !first, onClick = { flip(g.id) }, end = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                g.badges.forEach { SoftTag(it.text, toneColor(it.tone, c.textSecondary)) }
-                Icon(if (on) PV_ICON_OPEN else PV_ICON_CLOSED, c.textSecondary, CHEVRON)
-            }
-        })
+private fun kitNodes(nodes: List<PvTreeNode>, rows: MutableMap<String, PvRow>): List<KitNode> = nodes.map { g ->
+    val leaves = g.rows.mapIndexed { i, r -> leafKey(g.id, i).also { rows[it] = r } }
+    KitNode(g.id, g.title, facts(g.summary), g.badges.map { KitTag(it.text, kitTone(it.tone).takeIf { t -> t != KitTone.Default } ?: KitTone.Muted) }, kitNodes(g.children, rows), leaves)
+}
+
+/** 分组树: 展开状态只记在本机, 数据刷新不丢。 */
+@Composable
+internal fun PvTree(nodes: List<PvTreeNode>, empty: String?) {
+    if (nodes.isEmpty()) return KitQuiet(empty ?: "暂无")
+    var open by rememberSaveable { mutableStateOf(PvFmt.treeOpen(nodes).toList()) }
+    val shown = open.toSet()
+    val rows = HashMap<String, PvRow>()
+    KitTree(kitNodes(nodes, rows), shown, { id -> open = if (id in shown) open - id else open + id }) { key, indent ->
+        rows[key]?.let { PvRowItem(it, divider = true, indent = indent) }
     }
-    if (!on) return
-    g.children.forEach { PvGroup(it, indent + 1, first = false, open, flip) }
-    g.rows.forEach { PvRowItem(it, divider = true, indent = indent + 1) }
 }

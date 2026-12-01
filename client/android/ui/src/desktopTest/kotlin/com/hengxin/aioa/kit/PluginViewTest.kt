@@ -75,7 +75,7 @@ class PluginViewTest {
     fun renderAndAct() = runDesktopComposeUiTest(900, 2200) {
         val host = FakeHost()
         setContent { AioaTheme(Appearance(dark = false)) { PluginViewBody(VIEW, host) } }
-        for (t in listOf("被限流", "3 / 100", "1 分 30 秒后", "第 2 / 5 项", "共 5 项", "发验证码", "显卡", "组内最低 ", "¥2,999", "RTX 50")) onNodeWithText(t, substring = true).assertExists()
+        for (t in listOf("被限流", "3 / 100", "1 分 30 秒后", "第 2 / 5 项", "共 5 项", "发验证码", "显卡", "组内最低", "¥2,999", "RTX 50")) onNodeWithText(t, substring = true).assertExists()
         onNodeWithText("显卡 5090").assertDoesNotExist()
         onNodeWithText("RTX 50").performClick()
         onNodeWithText("显卡 5090").assertExists()

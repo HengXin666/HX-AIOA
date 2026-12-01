@@ -134,7 +134,8 @@
         ]},
         {"id": "me-integ", "t": "page", "label": "接入总览", "rt": "near"},
         {"id": "me-plug", "t": "page", "label": "插件市场", "sub": "已安装 | 官方 | 私有源", "rt": "near", "kids": [
-          {"id": "me-plug-detail", "t": "page", "label": "插件详情", "sub": "配置 · 主题 · 事件", "rt": "near"},
+          {"id": "me-plug-detail", "t": "page", "label": "插件详情", "sub": "配置 · 主题 · 事件 · 状态段 (插槽 plugin.detail, #214)", "rt": "near"},
+          {"id": "me-plug-page", "t": "page", "label": "插件页面", "sub": "插槽 app.page: KitPage 外框 + 插件界面 (#214)", "rt": "near"},
           {"id": "me-plug-src", "t": "page", "label": "市场源", "rt": "static"}
         ]},
         {"id": "me-shares", "t": "page", "label": "共享", "sub": "收到的邀请 (接受 / 拒绝) · 共享给我的 (退出) · 我共享出去的 (管理 / 撤销) (#204)", "rt": "near", "kids": [
