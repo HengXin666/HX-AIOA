@@ -5,8 +5,8 @@
 ## 汇总
 
 - 总行数: **372**
-- 状态: 已做 **170** · 部分 **77** · 未做 **106** · 不适用 **19**
-- 实测 (只算已做 + 部分 共 247 行): 通过 **185** · 失败 **0** · 未测 **62** (2026-12-01 R15 按表内各行重新数过, 含编排 #192 两行; 跨平台 14 行对照清单见 [probe-cross-platform.md](probe-cross-platform.md))
+- 状态: 已做 **174** · 部分 **78** · 未做 **101** · 不适用 **19**
+- 实测 (只算已做 + 部分 共 252 行): 通过 **190** · 失败 **0** · 未测 **62** (2026-12-01 R18 按表内各行重新数过, 含编排 #192 两行; 跨平台 14 行对照清单见 [probe-cross-platform.md](probe-cross-platform.md))
 - 分类行数: 路由与页面 15, 外壳与布局 18, 左栏 (会话与项目) 28, 右键菜单 17, 命令面板 12, 快捷键 36, 输入框 32, 模型 / Agent / 模式 22, 时间线 31, 审批与权限 9, 改动面板 12, 文件与预览 11, Git / 分支 / PR 21, 终端 11, 设置 42, 通知 4, 空 / 加载 / 错误状态 7, 移动端 / 响应式 3, 桌面 / 云 (不适用) 8, 遥测 / 上报 7, ACP 协议层 13, 跨平台 14
 
 状态含义: 已做 = 行为与 t3code 对齐且实测通过或可信; 部分 = 有对应能力但缺一块, 或实测失败 (备注写 "实测失败, 降为部分"); 未做 = 本端没有; 不适用 = Electron 桌面专属, t3 自家云 / 营销, 或遥测上报 (按要求不搬), 备注写原因。"实测步骤" 是给人照着点的步骤; "oa_3 实测" 写 通过 / 失败 / 未测 + 日期 + 简短说明, 未做 / 不适用 写 `-`。文件前缀已展开: t3code 路径相对 t3code 仓库根, 本端路径相对 HX-AIOA 仓库根。
@@ -60,7 +60,7 @@
 | 43 | 左栏 (会话与项目) | 需要你 (等审批) 置顶分区 | apps/web/src/components/Sidebar.tsx working shelf, settings sidebarWorkingShelfEnabled | client/web/src/ui/agent/gui/SidebarTree.tsx 需要你 分组 | 已做 | 1. 会话等审批时 2. 左栏顶部出现 需要你 组 | 未测 2026-11-29 (需真实审批触发) | 需真实审批触发 |
 | 44 | 左栏 (会话与项目) | 草稿标记 | apps/web/src/components/sidebar/SidebarDraftBlock.tsx | client/web/src/ui/agent/gui/SidebarTree.tsx 有草稿 | 已做 | 1. 打开左栏任一会话 2. 输入框打字不发 3. 切走后左栏该行显示 草稿 | 通过 2026-11-29 (切走再回来草稿还在, 左栏行有 有草稿 图标) |  |
 | 45 | 左栏 (会话与项目) | 会话行改动数 +/- | apps/web/src/components/chat/DiffStatLabel.tsx | client/web/src/ui/agent/gui/SidebarTree.tsx, client/web/src/ui/agent/gui/Diff.tsx | 已做 | 1. 在 git 仓库会话里让 Agent 改文件 2. 左栏行显示 +n -m | 未测 2026-11-29 (+/- 只计 Agent 在本会话里的改动; 本次手改文件不计, 菜单显示 查看改动 (2); R5 截图有) |  |
-| 46 | 左栏 (会话与项目) | 会话行分支 / worktree 徽标 | apps/web/src/components/ProjectEnvironmentBadge.tsx | 无 | 未做 | 1. 左栏会话行无分支徽标 | - | 需探针给 worktree 字段 |
+| 46 | 左栏 (会话与项目) | 会话行分支 / worktree 徽标 | apps/web/src/components/ProjectEnvironmentBadge.tsx | client/web/src/ui/agent/gui/WorktreeParts.tsx WorktreeBadge, tools/probe-agent-session.mjs (会话信息带 branch) | 已做 | 1. 新会话页 运行位置 选 新 worktree 开会话 2. 左栏会话行有 worktree 图标, 悬停看分支与基分支 | 通过 2026-12-01 R18 (r18-wt-session.png) | worktree 会话归主仓库的项目 (tree-model projectCwd) |
 | 47 | 左栏 (会话与项目) | 会话悬停卡片 (ThreadHoverCard) | apps/web/src/components/ThreadHoverCard.tsx, apps/web/src/components/ThreadChipHoverCard.tsx | 无 (title 提示) | 未做 | 1. 悬停会话行 2. 只有原生 title | - |  |
 | 48 | 左栏 (会话与项目) | 相对时间显示 | apps/web/src/components/RelativeTime.tsx, apps/web/src/timestampFormat.ts | client/web/src/ui/agent/gui/SidebarTree.tsx (n 分钟前) | 已做 | 1. 打开 http://127.0.0.1:5183/?agmock#/agent/gui (线上: Agent 栏) 2. 会话行显示 17 分钟前 之类 | 通过 2026-11-29 (proj 分组, 相对时间) |  |
 | 49 | 左栏 (会话与项目) | 会话排序设置 (按更新 / 创建) | packages/contracts/src/settings.ts sidebarThreadSortOrder, sidebarProjectSortOrder | client/web/src/ui/agent/gui/settings/General.tsx 左栏排序 (prefs.sort: recent / stable), 也可拖动自定 | 已做 | 1. 设置 -> 常规 -> 左栏 2. 选 稳定排序, 左栏不再因新消息跳动 | 通过 2026-11-29 R10 (常规页显示两档; 切换写入 aioa.ag.prefs.sort) | 只有会话排序, 没有项目排序 |
@@ -115,7 +115,7 @@
 | 98 | 快捷键 | mod+shift+a 轮换权限模式 | packages/shared/src/keybindings.ts composer.mode | client/web/src/agentgui/keybindings.ts, client/web/src/ui/agent/gui/index.tsx | 已做 | 1. 打开左栏任一会话 2. 按 Ctrl+Shift+A 3. 输入框左下权限模式变化 | 通过 2026-11-29 (Auto -> Bypass permissions, 轮换回原值) |  |
 | 99 | 快捷键 | mod+shift+e 推理强度 | packages/shared/src/keybindings.ts composer.effort | 有对应功能, 无此快捷键 | 部分 | 1. 本端在模型菜单里选强度, 无单独快捷键 | 未测 2026-11-29 (无头浏览器 / 测试环境无法稳定触发) |  |
 | 100 | 快捷键 | mod+shift+h 选主机 | packages/shared/src/keybindings.ts composer.host | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
-| 101 | 快捷键 | mod+shift+x 选工作区 (local / worktree) | packages/shared/src/keybindings.ts composer.workspace | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
+| 101 | 快捷键 | mod+shift+x 选工作区 (local / worktree) | packages/shared/src/keybindings.ts composer.workspace | client/web/src/agentgui/keybindings.ts composer.workspace, client/web/src/ui/agent/gui/WorkspaceMode.tsx | 已做 | 1. 新会话页按 Ctrl+Shift+X 2. 运行位置在 本地 / 新 worktree 间切换 | 通过 2026-12-01 R18 (r18-shot.mjs) | |
 | 102 | 快捷键 | mod+shift+g 选分支 | packages/shared/src/keybindings.ts composer.branch | 无 | 未做 | 1. 本端在顶栏 git 菜单切分支, 无快捷键 | - |  |
 | 103 | 快捷键 | mod+shift+l 上一个 worktree | packages/shared/src/keybindings.ts composer.previousWorktree | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 104 | 快捷键 | mod+shift+k 复制 PR 号 | packages/shared/src/keybindings.ts pullRequest.copyNumber | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
@@ -267,9 +267,9 @@
 | 249 | Git / 分支 / PR | 切换分支 (本地 / 远端) | apps/web/src/components/BranchPicker.tsx, BranchToolbarBranchSelector.tsx | client/web/src/ui/agent/gui/GitActions.tsx 切换分支 (git/branches, git/checkout) | 已做 | 1. git 菜单 -> 切换分支 -> 选一个 | 通过 2026-11-29 (列出 feat-x / main / oa3-test, 切回 main) |  |
 | 250 | Git / 分支 / PR | 新建分支 | apps/web/src/components/BranchPicker.tsx | client/web/src/ui/agent/gui/GitActions.tsx 新建分支… | 已做 | 1. git 菜单 -> 新建分支… 2. 输入名字 3. 切过去 | 通过 2026-11-29 (新建并切到 oa3-test) |  |
 | 251 | Git / 分支 / PR | 分支命名模式 / 前缀 / 生成 | packages/contracts/src/settings.ts branchNamingMode, branchNamePrefix, apps/web/src/components/settings/BranchNamingSettings.tsx | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
-| 252 | Git / 分支 / PR | worktree 模式 (local / worktree) | apps/web/src/components/BranchToolbarEnvModeSelector.tsx, packages/contracts/src/environment.ts ThreadEnvMode | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - | 需探针 worktree/create |
-| 253 | Git / 分支 / PR | 从基分支建 worktree | apps/web/src/components/WorktreeBaseBranchPicker.tsx | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
-| 254 | Git / 分支 / PR | worktree 清理 / 保留策略 | apps/web/src/worktreeCleanup.ts, packages/contracts/src/settings.ts worktreeCleanup, apps/web/src/routes/_chat.settings.worktrees.tsx | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
+| 252 | Git / 分支 / PR | worktree 模式 (local / worktree) | apps/web/src/components/BranchToolbarEnvModeSelector.tsx, packages/contracts/src/environment.ts ThreadEnvMode | tools/probe-agent-worktree.mjs, tools/probe-agent.mjs createSession (worktree 参数), client/web/src/ui/agent/gui/WorkspaceMode.tsx | 已做 | 1. 新会话页输入框下方 运行位置 -> 新 worktree 2. 发第一条消息 3. 会话 cwd 在 <Agent 数据目录>/worktrees 下, 分支 aioa/<随机> | 通过 2026-12-01 R18 (e2e-agent-worktree 18 项, r18-wt-new.png) | caps.worktree; 会话起不来时删掉刚建的 worktree |
+| 253 | Git / 分支 / PR | 从基分支建 worktree | apps/web/src/components/WorktreeBaseBranchPicker.tsx | client/web/src/ui/agent/gui/WorkspaceMode.tsx 基分支, hx worktree/bases | 已做 | 1. 选 新 worktree 后出现 基分支 2. 选别的分支 (远端分支先 fetch) | 通过 2026-12-01 R18 (r18-wt-bases.png, e2e 从 dev 拉出) | |
+| 254 | Git / 分支 / PR | worktree 清理 / 保留策略 | apps/web/src/worktreeCleanup.ts, packages/contracts/src/settings.ts worktreeCleanup, apps/web/src/routes/_chat.settings.worktrees.tsx | client/web/src/ui/agent/gui/WorktreeParts.tsx DeleteNote, hx session/delete worktree / worktree/remove | 部分 | 1. 删 worktree 会话 2. 对话框 同时删掉 worktree 目录与分支 (默认勾), 有改动时报错, 勾 丢掉改动 再删 | 通过 2026-12-01 R18 (r18-wt-dirty.png) | 没有自动清理策略 (合并后 / n 天), 只删 AIOA 建的 |
 | 255 | Git / 分支 / PR | worktree setup 脚本卡 | apps/web/src/components/chat/WorktreeSetupCard.tsx, packages/contracts/src/worktreeSetup.ts | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 256 | Git / 分支 / PR | 多仓库 worktree | apps/web/src/components/WorktreeRepositoriesControl.tsx | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 257 | Git / 分支 / PR | PR 详情 / 评审 / 检查 / 合并 | apps/web/src/components/pullRequest/PullRequestDetailPanel.tsx, PullRequestChecksPopover.tsx | GitActions.tsx: 顶栏按钮 PR #号 (按状态上色), 菜单 PR 项显示 已打开 / 草稿 / 已合并 / 已关闭, 点开链接 (hx `git/prinfo` 读 gh pr view) | 部分 | 1. 有 PR 的分支打开会话 2. 顶栏 git 按钮出 #号 3. 菜单点 PR 项打开 | 通过 2026-11-29 R10 (?agmock, 截图 shots/r10-pr-status-1600d.png) | 只显示状态与链接; 评审 / 检查 / 合并未做 |
@@ -454,7 +454,7 @@ grep -rnE "fetch\(|new WebSocket\(|new EventSource\(|sendBeacon" client/web/src
 | --- | --- | --- | --- | --- |
 | 1 | 斜杠命令插入 `//` 与 Enter 误发 | 已做 (R8) | 无 | `Composer.tsx` 去掉重复 `/`; HX-UI `PromptInput` 菜单开着 Enter 只选中 |
 | 2 | checkpoint: 撤销一轮 / 回退到某轮 (`mod+z`, `useTimelineRewind`) | 部分 (R10) | 已做: 每轮开始前快照 (`tools/probe-agent-ckpt.mjs`, 临时 index 含未跟踪文件), hx `ckpt/list` (带 seq 附回退会改的文件) / `ckpt/revert` | 已做: 用户消息 "回到这一轮之前" + 确认框 + 时间线一行; 未做: `mod+z`, 对话回滚, 右栏 "本轮改动" 改用快照 diff |
-| 3 | worktree 模式 (local / worktree, 基分支, 清理) | 未做 | `worktree/create` (基分支, 是否从 origin), `worktree/list`, `worktree/remove`; 会话 cwd 指向 worktree; `session/create` 带 envMode | 新会话页 local / worktree 选择 (`mod+shift+x`), 基分支选择, 左栏 worktree 徽标, 清理设置 |
+| 3 | worktree 模式 (local / worktree, 基分支, 清理) | 部分 (R18: 建 / 基分支 / 徽标 / 删会话顺带删; 未做: 自动清理策略) | `worktree/create` (基分支, 是否从 origin), `worktree/list`, `worktree/remove`; 会话 cwd 指向 worktree; `session/create` 带 envMode | 新会话页 local / worktree 选择 (`mod+shift+x`), 基分支选择, 左栏 worktree 徽标, 清理设置 |
 | 4 | 排队消息可见 / 可编辑 / 可取消, 插话 steer | 部分 | 排队放探针 (刷新不丢); steer 对 Claude Code 可走 cancel + 合并重发 | 输入框上方排队列表, `alt+up` 编辑, `mod+shift+enter` 立即插入, 设置 queue / steer |
 | 5 | 会话内查找 (`mod+f` ThreadFindBar) | 部分 (R10 前端已做) | 早于已加载轮次的内容: `session/search` (探针 grep 会话日志), 未做 | 已做: `Find.tsx` 查找条, CSS Highlight 高亮, 第 n / 共 m 处, Enter / Shift+Enter, Esc; `mod+f` 在会话页开查找条, 面板留给 `mod+k` |
 | 6 | 用量页 + 额度 (`/usage`, `mod+u`) | 部分 (#183 第一步 + 9996b49 + R10: 读 magpie 汇总, 额度卡, mod+u) | `usage/summary`: 按天 / 周 / 月汇总各会话 token 与费用 (探针已有每轮 usage); 额度要等 ACP 适配器上报 | 用量页 (HX-UI charts), 按 Agent / 模型 / 项目分组 |

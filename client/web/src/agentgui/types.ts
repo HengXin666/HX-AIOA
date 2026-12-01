@@ -6,7 +6,9 @@ export type Route = AgRoute;
 export type Instance = AgInstance;
 export type SessionState = AgSessionState;
 // 契约外补的两项: 探针若在 SessionInfo 里带分支与 ACP 配置选项, 顶栏与模型面板直接用
-export type SessionInfo = AgSessionInfo & { branch?: string; configOptions?: unknown };
+/** 会话所在的 worktree (worktree 模式新建的会话才有): 主仓库, 基分支, removed 是已删 */
+export type Worktree = { path: string; branch: string; base: string; repo: string; removed?: boolean };
+export type SessionInfo = AgSessionInfo & { branch?: string; worktree?: Worktree; configOptions?: unknown };
 export type WatchPush = AgWatchPush;
 export type Settings = AgSettings;
 export type Device = AgDevice;
@@ -32,7 +34,7 @@ export type JsonRpc = {
 export type LogItem = { seq: number; m: JsonRpc; at?: number };
 export type ProbeFrame =
   | { t: "challenge"; nonce: string; host: string; pub: JsonWebKey }
-  | { t: "ready"; device: string; host: string; sessions: SessionInfo[]; instances: Instance[]; settings: Settings; caps?: { git?: boolean; term?: boolean; termAttach?: boolean } }
+  | { t: "ready"; device: string; host: string; sessions: SessionInfo[]; instances: Instance[]; settings: Settings; caps?: { git?: boolean; term?: boolean; termAttach?: boolean; worktree?: boolean } }
   | { t: "term"; tid: string; d: string }
   | { t: "term_exit"; tid: string; reason: string }
   | { t: "term_frame"; f: TermFrame }

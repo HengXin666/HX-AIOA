@@ -87,6 +87,15 @@ export function mockTermFrame(f: Record<string, unknown>, emit: (f: unknown) => 
   }
 }
 
+// 与 dev-mock.ts 的 CWD 同一个目录, worktree 会话才归到同一个项目
+const MOCK_REPO = "~/code/HX-AIOA";
+/** 模拟 worktree 模式建会话: cwd 换到 worktree 目录, 新分支 aioa/<sid> */
+export function mockWorktree(sid: string, w: Record<string, unknown>) {
+  const branch = String(w.branch || `aioa/${sid}`);
+  const path = `/home/hx/.hx-aioa/agent/worktrees/HX-AIOA-1a2b3c/${branch.replace(/\//g, "-")}`;
+  return { cwd: path, branch, worktree: { path, branch, base: String(w.base || "oa_3"), repo: MOCK_REPO } };
+}
+
 /** 处理 git / 终端的 hx; 不是这类方法返回 undefined; 出错抛异常 */
 export function mockShell(m: string, p: Record<string, unknown>, emit: (f: unknown) => void): unknown {
   const term = (tid: string, s: string) => emit({ t: "term", tid, d: b64(s) });
@@ -99,6 +108,11 @@ export function mockShell(m: string, p: Record<string, unknown>, emit: (f: unkno
     }
     case "git/branches":
       return { current: "oa_3", branches: BRANCHES };
+    case "worktree/bases":
+      if (!/HX-AIOA/.test(String(p.cwd ?? ""))) throw new Error("这个目录不在 git 仓库里, 不能开 worktree");
+      return { repo: MOCK_REPO, current: "oa_3", branches: BRANCHES };
+    case "worktree/remove":
+      return { removed: true };
     case "git/checkout":
       return { current: String(p.branch), branches: BRANCHES };
     case "git/commit":

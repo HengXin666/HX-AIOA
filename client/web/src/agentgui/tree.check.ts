@@ -50,4 +50,8 @@ const pruned = pruneSessions(tree, new Set(["b", "c", "d"]));
 ok(!("s:a" in pruned.at) && "s:b" in pruned.at, "去掉已删会话的位置");
 const loop = { names: { "f:x": "x", "f:y": "y" }, at: { "f:x": ["f:y", 0], "f:y": ["f:x", 0] } as Record<string, [string | null, number]>, pins: [] };
 ok(indexNodes(buildTree([], loop, title)).size === 2 && buildTree([], loop, title).length === 1, "成环的断开一处挂回顶层");
+// worktree 会话归主仓库的项目, 子目录跟着换
+const wt: RowLike[] = [{ id: "w", cwd: "/h/worktrees/web-1/aioa-x/pkg", updated: 9, worktree: { path: "/h/worktrees/web-1/aioa-x", repo: "/w/web" } }];
+const wIds = buildTree(wt, emptyAgTree(), title).map((x) => x.id);
+ok(wIds.join(" ") === "p:/w/web/pkg", `worktree 会话进主仓库项目: ${wIds.join(" ")}`);
 console.log(`文件夹树自测 ${n} 项通过`);

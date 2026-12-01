@@ -13,6 +13,7 @@ import { createAgentTerms } from "./probe-agent-term.mjs";
 import { createOpts } from "./probe-agent-opts.mjs";
 import { createOrch } from "./probe-agent-orch.mjs";
 import { createIndex } from "./probe-agent-index.mjs";
+import { worktreeCreate, worktreeRemove } from "./probe-agent-worktree.mjs";
 import {
   AGENT_V, AGENT_NAME, DEFAULT_LISTEN, BATCH_MS, STATS_MS, INDEX_MERGE_MS, HELLO_TIMEOUT_MS, ST,
   BY_HUB, BY_DESKTOP, BY_AGENT, PUSH_NONE, PUSH_NORMAL, AUTH_REQUIRED, AUTH_WAIT_MS,
@@ -165,10 +166,14 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
     let cwd = String(p.cwd ?? "");
     if (cwd === "~" || cwd.startsWith("~/")) cwd = path.join(os.homedir(), cwd.slice(1));
     if (!path.isAbsolute(cwd) || !fs.statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`目录不存在: ${p.cwd}`);
+    // worktree 模式: 先建 worktree, 会话 cwd 指向它; 会话起不来就删掉 (连同新分支)
+    const wt = p.worktree ? await worktreeCreate(store.home, cwd, typeof p.worktree === "object" ? p.worktree : {}) : null;
+    if (wt) cwd = wt.cwd;
     const id = `s${randomBytes(5).toString("hex")}`;
     const now = Date.now();
     const title = typeof p.title === "string" && p.title.trim() ? p.title.trim() : path.basename(cwd);
     const info = { id, instance: inst.id, agent: inst.name, title, titleAuto: !p.title, cwd, state: ST.starting, created: now, updated: now, pending: 0 };
+    if (wt) Object.assign(info, { worktree: wt.worktree, branch: wt.worktree.branch });
     if (typeof p.parent?.sid === "string" && sessions.has(p.parent.sid)) info.parent = { sid: p.parent.sid, agent: String(p.parent.agent ?? "") };
     const sess = new Session(core(), info, store.log(id));
     sessions.set(id, sess);
@@ -181,6 +186,7 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
       indexSoon();
       if (e.code === AUTH_REQUIRED) waitAuth(inst.id, sess, e);
       else sess.remove();
+      if (wt && e.code !== AUTH_REQUIRED) await worktreeRemove(store.home, wt.worktree, { force: true, deleteBranch: true }).catch(() => {});
       throw e;
     }
     return publicInfo(sess.info);
@@ -370,7 +376,7 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
     dev.last = Date.now();
     store.save("devices");
     const list = [...sessions.values()].map((s) => publicInfo(s.info)).sort((a, b) => b.updated - a.updated);
-    conn.push({ t: "ready", device: dev.id, host: subject, sessions: list, instances: store.instances, settings: store.settings, caps: { git: true, term: terms.enabled, termAttach: terms.enabled } });
+    conn.push({ t: "ready", device: dev.id, host: subject, sessions: list, instances: store.instances, settings: store.settings, caps: { git: true, term: terms.enabled, termAttach: terms.enabled, worktree: true } });
     return true;
   }
 

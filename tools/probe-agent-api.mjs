@@ -6,6 +6,7 @@ import { switchSession } from "./probe-agent-handoff.mjs";
 import { fsFiles, fsSearch } from "./probe-agent-search.mjs";
 import { queueDrop, queueHx } from "./probe-agent-queue.mjs";
 import { ckptDrop, ckptHx } from "./probe-agent-ckpt.mjs";
+import { worktreeBases, worktreeList, worktreeRemove } from "./probe-agent-worktree.mjs";
 export { queueAttach } from "./probe-agent-queue.mjs";
 import { INSTANCE_KINDS, WATCH_PUSH, RECENT_DIRS, PRESETS, ST, AUTH_REQUIRED } from "./probe-agent-const.mjs";
 
@@ -60,6 +61,8 @@ async function run(ctx, conn, m, p) {
       return {};
     case "session/delete": {
       const s = ctx.sess(p.sid);
+      // 顺带删 worktree: 有没提交的改动时先报错, 会话不删 (界面让用户勾 "连同改动" 再来)
+      if (p.worktree && s.info.worktree && !s.info.worktree.removed) await worktreeRemove(store.home, s.info.worktree, p.worktree);
       s.remove();
       queueDrop(s);
       ckptDrop(s).catch(() => {});
@@ -126,8 +129,24 @@ async function run(ctx, conn, m, p) {
       return gitDiff(ctx.sess(p.sid).info.cwd, p);
     case "git/branches":
       return gitBranches(ctx.sess(p.sid).info.cwd);
-    case "git/checkout":
-      return gitCheckout(ctx.sess(p.sid).info.cwd, p);
+    case "git/checkout": {
+      const s = ctx.sess(p.sid);
+      const r = await gitCheckout(s.info.cwd, p);
+      if (r.current && r.current !== s.info.branch) s.set({ branch: r.current });
+      return r;
+    }
+    // worktree 模式: 新会话页的基分支, 仓库的 worktree 列表, 删掉会话的 worktree
+    case "worktree/bases":
+      return worktreeBases(String(p.cwd ?? ""));
+    case "worktree/list":
+      return worktreeList(store.home, p.sid ? ctx.sess(p.sid).info.cwd : String(p.cwd ?? ""));
+    case "worktree/remove": {
+      const s = ctx.sess(p.sid);
+      if (!s.info.worktree) throw new Error("这个会话不在 worktree 里");
+      const r = await worktreeRemove(store.home, s.info.worktree, p);
+      s.set({ worktree: { ...s.info.worktree, removed: true } });
+      return r;
+    }
     case "git/commit":
       return gitCommit(ctx.sess(p.sid).info.cwd, p);
     case "git/push":

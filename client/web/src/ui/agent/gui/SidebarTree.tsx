@@ -16,6 +16,7 @@ import { ClientIcon } from "./ClientIcon";
 import { ago, guiLink, sessionLink, StateDot } from "./parts";
 import { SessionTree } from "./SessionTree";
 import { TreeMenu, type MenuAt, type MenuItem } from "./TreeMenu";
+import { deleteParam, DeleteNote, WorktreeBadge, WT_DELETE } from "./WorktreeParts";
 
 export type Row = Pick<SessionInfo, "id" | "title" | "agent" | "state" | "updated" | "pending"> & Partial<SessionInfo>;
 const MOVE = "move:";
@@ -43,6 +44,11 @@ export function SidebarTree({ host, sid, rows, direct, q, waiting }: { host: str
   const [menu, setMenu] = useState<(MenuAt & { n: GuiNode | null; inTree: boolean }) | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<GuiNode | null>(null);
+  const [wtDel, setWtDel] = useState(WT_DELETE);
+  // 每次打开删除框都回到默认 (删 worktree, 不丢改动)
+  useEffect(() => {
+    if (deleting) setWtDel(WT_DELETE);
+  }, [deleting]);
   const k = (r: Row) => key(host, r.id);
   const pinnedRow = (r: Row) => prefs.pinned.includes(k(r));
   const ql = q.toLowerCase();
@@ -285,6 +291,7 @@ export function SidebarTree({ host, sid, rows, direct, q, waiting }: { host: str
           </span>
           {unread && <span role="img" aria-label="有新结果" className="size-1.5 shrink-0 rounded-full bg-info" />}
           {agDrafts.has(rk) && <PenLine className="size-3 shrink-0 text-muted-foreground" aria-label="有草稿" />}
+          <WorktreeBadge wt={r.worktree} />
         </>
       ),
       trailing: (
@@ -346,7 +353,7 @@ export function SidebarTree({ host, sid, rows, direct, q, waiting }: { host: str
         open={deleting !== null}
         onOpenChange={(o) => !o && setDeleting(null)}
         title={deleting?.kind === "folder" ? "删除文件夹?" : "删除会话?"}
-        description={deleting?.kind === "folder" ? `"${deleting.name}" 里的会话和子文件夹会移到上一层, 会话本身不删。` : `"${deleting?.name ?? ""}" 的记录会从主机上删掉, 不能恢复。`}
+        description={deleting?.kind === "folder" ? `"${deleting.name}" 里的会话和子文件夹会移到上一层, 会话本身不删。` : <DeleteNote name={deleting?.name ?? ""} wt={(deleting?.row as Row | undefined)?.worktree} opt={wtDel} onOpt={setWtDel} />}
         confirmLabel="删除"
         tone="destructive"
         onConfirm={() => {
@@ -354,7 +361,7 @@ export function SidebarTree({ host, sid, rows, direct, q, waiting }: { host: str
           if (!n) return;
           if (n.kind === "folder") return set(removeFolder(tree, n.id));
           const r = n.row as Row;
-          return c.c.hx("session/delete", { sid: r.id }).then(() => {
+          return c.c.hx("session/delete", { sid: r.id, ...deleteParam(r.worktree, wtDel) }).then(() => {
             c.c.dropSession(r.id);
             agPrefs.forget(k(r));
           });

@@ -16,6 +16,7 @@ import { DirPicker } from "./DirPicker";
 import { ModelPicker } from "./ModelPicker";
 import { clientsOf, DEFAULT_MODEL, isEffort, modelOpts, STORAGE_NEW_INSTANCE, STORAGE_NEW_PICK } from "./ModelPanel";
 import { GuideCard, useGuide } from "./Guide";
+import { LOCAL, WorkspaceMode, worktreeParam, type Workspace } from "./WorkspaceMode";
 import { useWide } from "./layout";
 import { LoginCard } from "./Login";
 import { ApproveOnly, basename, GUIDE, guiLink, SETTINGS, sessionLink } from "./parts";
@@ -46,6 +47,7 @@ export function NewSession({ host }: { host: string }) {
   // 每个 Agent 各记一份选择: 换到别的 Agent 再换回来不丢, 选了别的 Agent 的模型也不会被它的默认值冲掉
   const [picks, setPicks] = useState<Record<string, Pick>>(initialPicks);
   const [text, setText] = useState("");
+  const [ws, setWs] = useState<Workspace>(LOCAL);
   const [busy, setBusy] = useState(false);
   const [slow, setSlow] = useState(false);
   const hub = useAgHub();
@@ -100,6 +102,8 @@ export function NewSession({ host }: { host: string }) {
       if (model && model !== DEFAULT_MODEL) p.model = model;
       if (mode) p.mode = mode;
       if (effort && mo.thought) p.config = { [mo.thought.id]: effort };
+      const wt = worktreeParam(ws);
+      if (wt) p.worktree = wt;
       const info = await c.c.hx<SessionInfo>("session/create", p, CREATE_TIMEOUT_MS);
       c.c.putSession(info);
       placeNewSession(host, info.id);
@@ -228,6 +232,7 @@ export function NewSession({ host }: { host: string }) {
                 选项目目录
               </Button>
             )}
+            <WorkspaceMode conn={c.c} cwd={here} ready={ready} supported={!!c.caps?.worktree} value={ws} onChange={setWs} />
             <span className="ml-auto flex items-center">{optsNote}</span>
           </div>
         </div>

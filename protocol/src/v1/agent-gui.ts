@@ -135,7 +135,8 @@ export type AgDirectChallenge = { t: "challenge"; nonce: string; host: string; p
 export type AgDirectHello = { t: "hello"; device: string; sig: string; fg?: boolean };
 // caps: 探针能做什么 (旧探针不带, 客户端当作都没有): git 写操作, 终端 (主机 AIOA_SHELL=1 才有)
 // termAttach: 工作台终端走 term_frame (与终端页同一套会话, 断线接回); 没有的旧探针只认 hx term/*
-export type AgCaps = { git?: boolean; term?: boolean; termAttach?: boolean };
+// worktree: 探针认 worktree/* 与 session/create 的 worktree 参数 (worktree 模式)
+export type AgCaps = { git?: boolean; term?: boolean; termAttach?: boolean; worktree?: boolean };
 export type AgDirectReady = { t: "ready"; device: string; host: string; sessions: AgSessionInfo[]; instances: AgInstance[]; settings: AgSettings; caps?: AgCaps };
 // code=auth_required: session/create 或 session/resume 时 Agent 要求先登录; methods 是 initialize 回的 authMethods 原样,
 // instance 是要登录的实例, id 是触发它的 hx 请求 id; 选一个 methodId 调 hx agent/authenticate

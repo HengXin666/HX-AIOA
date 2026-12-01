@@ -1,7 +1,7 @@
 import type { Sock } from "./conn";
 import { STORAGE_AG_MOCK } from "./constants";
 import { setFactory } from "./conns";
-import { mockShell, mockTermFrame } from "./dev-mock-shell";
+import { mockShell, mockTermFrame, mockWorktree } from "./dev-mock-shell";
 import { mockFiles, mockRead, mockSearch } from "./dev-mock-search";
 import { agHub } from "./hub";
 import { putPair } from "./pairs";
@@ -156,7 +156,7 @@ class MockProbe implements Sock {
     const sid = String(f.sid ?? "");
     switch (f.t) {
       case "hello":
-        return this.emit({ t: "ready", device: f.device, host: MOCK_HOST, sessions: this.sessions, instances: this.instances, settings: this.settings, caps: { git: true, term: true, termAttach: true } });
+        return this.emit({ t: "ready", device: f.device, host: MOCK_HOST, sessions: this.sessions, instances: this.instances, settings: this.settings, caps: { git: true, term: true, termAttach: true, worktree: true } });
       case "attach": {
         const all = this.logs[sid] ?? [];
         const since = typeof f.since === "number" ? f.since : 0;
@@ -342,6 +342,7 @@ class MockProbe implements Sock {
         const sid = `s${this.sessions.length + 1}`;
         this.addSession(sid, String(p.title ?? "新会话"), "idle", []);
         const info = this.sessions.find((s) => s.id === sid);
+        if (info && p.worktree) Object.assign(info, mockWorktree(sid, p.worktree as Record<string, unknown>));
         this.emit({ t: "session", info });
         return ok(info);
       }
@@ -350,8 +351,15 @@ class MockProbe implements Sock {
         if (s) s.title = String(p.title);
         return ok(s);
       }
+      case "session/delete": {
+        const s = this.sessions.find((x) => x.id === p.sid);
+        // 模拟 worktree 里有没提交的改动: 不勾 连同改动 就报错
+        const w = p.worktree as { force?: boolean } | undefined;
+        if (s?.worktree && w && !w.force) return this.emit({ t: "hx_res", id, ok: false, err: "worktree 里还有没提交的改动" });
+        this.sessions = this.sessions.filter((x) => x.id !== p.sid);
+        return ok({});
+      }
       case "session/close":
-      case "session/delete":
         this.sessions = this.sessions.filter((x) => x.id !== p.sid);
         return ok({});
       case "log/page":

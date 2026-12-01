@@ -333,3 +333,11 @@
 - 兼容性: `tools/e2e-probe-compat.mjs` + `.github/workflows/probe-compat.yml`。本机 55 项通过: v4 v5 v6 v7 各三种安装, 旧更新器升级成功, probe.mjs 为当前版本, 补齐后文件齐全, 自检过, 只有指标的真起一次正常退出; 另核对 tools 与 protocol 的 PROBE_VERSION 一致。
 - 版本显示: 网页主机详情说明行 `探针 vN`; 可更新小标 `探针 vN 可更新到 vM`; 安卓主机面板信息行同样显示。
 - 验证: typecheck 0, server 512/512, probe-files check 31 个文件。
+
+## R18 worktree 模式 (对齐 t3code envMode local / worktree) (2026-12-01 23:45 起, oa_3)
+
+- 探针: `tools/probe-agent-worktree.mjs` (`worktreeBases` / `worktreeCreate` / `worktreeRemove` / `worktreeList`)。worktree 建在 `<Agent 数据目录>/worktrees/<仓库名>-<短哈希>/<分支>`, 新分支默认 `aioa/<6 位随机>`, 基分支默认当前分支 (远端分支先 fetch); cwd 在仓库子目录时会话 cwd 对应到 worktree 里同一子目录。只删这个目录下的 worktree; 有没提交的改动时不删, 除非 force; deleteBranch 用 `-d` (没合并的保留), force 时 `-D`。
+- `session/create` 带 `worktree: { base?, branch?, fetch? }`: 先建 worktree, 会话信息带 `worktree` 与 `branch`; 会话起不来就删掉刚建的 worktree 与分支。hx `worktree/bases` (按目录), `worktree/list`, `worktree/remove`; `session/delete` 带 `worktree: { force, deleteBranch }` 时先删 worktree, 失败则会话不删。`git/checkout` 后更新 `branch`; 会话启动时上报 `branch` (左栏徽标)。`caps.worktree`。`install.sh` 清单加 `probe-agent-worktree.mjs`。
+- 网页: `WorkspaceMode.tsx` (新会话页输入框下方 运行位置 本地 / 新 worktree, 选 worktree 后出现基分支, 非仓库目录说原因), 快捷键 `mod+shift+x` (`composer.workspace`); `WorktreeParts.tsx` (左栏 worktree 徽标, 删除框 "同时删掉 worktree 目录与分支" / "里面没提交的改动也一起丢掉"); worktree 会话归主仓库的项目 (`tree-model.ts projectCwd`)。
+- 验证: `tools/e2e-agent-worktree.mjs` 18 项 (已并入 `npm run e2e:agent`); `tree.check` 16 项; 浏览器 (`?agmock`, `/tmp/r18-shot.mjs`) 8 项全过: 运行位置, Ctrl+Shift+X, 基分支, 左栏徽标, 删除框勾选, 有改动报错, 勾丢改动后删掉, 无页面错误。截图 `shots/r18-wt-new.png`, `r18-wt-bases.png`, `r18-wt-session.png`, `r18-wt-delete.png`, `r18-wt-dirty.png`。
+- 未做: 自动清理策略 (合并后 / n 天不活跃), worktree setup 脚本, 多仓库 worktree, `mod+shift+l` 上一个 worktree。
