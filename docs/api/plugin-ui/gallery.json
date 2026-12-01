@@ -1,0 +1,2089 @@
+{
+  "now": 1764633600000,
+  "view": {
+    "v": 1,
+    "nodes": [
+      {
+        "t": "tabs",
+        "items": [
+          {
+            "id": "kit",
+            "title": "组件",
+            "nodes": [
+              {
+                "t": "text",
+                "text": "每段上面是用假数据画出来的样子, 下面是用法; 按钮都是示例, 点了只提示。",
+                "tone": "muted",
+                "size": "s"
+              },
+              {
+                "t": "section",
+                "title": "KitPage",
+                "nodes": [
+                  {
+                    "t": "text",
+                    "text": "宿主外框用, 插件界面里碰不到: 挂到 app.page 时宿主自动套上, 这一页本身就是",
+                    "tone": "muted",
+                    "size": "s"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "整页: 页头 (标题, 说明, 右上动作) 下面放内容; app.page 插槽的外框"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "页面里自己写大标题和背景",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "只给宿主用"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
+                "title": "KitBackdrop",
+                "nodes": [
+                  {
+                    "t": "text",
+                    "text": "宿主外框用, 插件界面里碰不到: 挂到 app.page 时宿主自动套上, 这一页本身就是 (页头的点阵)",
+                    "tone": "muted",
+                    "size": "s"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "特色背景: 单色点阵, 只在页头, 边缘淡出"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "卡片, 列表, 弹层里用; 换成彩色或发光",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "只给宿主用"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
+                "title": "KitBrandMark",
+                "nodes": [
+                  {
+                    "t": "text",
+                    "text": "宿主外框用, 插件界面里碰不到: 挂到 app.page 时宿主自动套上, 这一页本身就是 (页头与空页的 HX 字标)",
+                    "tone": "muted",
+                    "size": "s"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "品牌徽章 (HX 单色字标), 页头与空页"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "插件界面里画自己的 logo 冒充",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "只给宿主用"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
+                "title": "KitBlock",
+                "nodes": [
+                  {
+                    "t": "section",
+                    "title": "一块区域",
+                    "nodes": [
+                      {
+                        "t": "text",
+                        "text": "区域里的内容"
+                      }
+                    ]
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "一块区域卡片: 标题, 图标, 计数, 右上动作"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "div 加边框拼卡片; 卡片套卡片",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "插件里写 { t: \"section\" }"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
+                "title": "KitFold",
+                "nodes": [
+                  {
+                    "t": "section",
+                    "title": "账号",
+                    "summary": "a1 在用 · 今日 12 / 100",
+                    "fold": true,
+                    "nodes": [
+                      {
+                        "t": "kv",
+                        "items": [
+                          {
+                            "label": "账号",
+                            "value": "a1 133***4653"
+                          },
+                          {
+                            "label": "今日",
+                            "value": "12 / 100"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "次要信息折叠段: 一行标题加摘要, 点开看全部 (账号, 额度, 进度)"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "次要信息常驻展开",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "插件里写 { t: \"section\" }"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
+                "title": "KitTabs",
+                "nodes": [
+                  {
+                    "t": "tabs",
+                    "items": [
+                      {
+                        "id": "a",
+                        "title": "监控",
+                        "nodes": [
+                          {
+                            "t": "text",
+                            "text": "第一页的内容"
+                          }
+                        ],
+                        "badge": "5"
+                      },
+                      {
+                        "id": "b",
+                        "title": "历史",
+                        "nodes": [
+                          {
+                            "t": "text",
+                            "text": "第二页的内容"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "页内标签页 (页内导航)"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "用一排按钮或文字假装导航",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "插件里写 { t: \"tabs\" }"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
+                "title": "KitStats",
+                "nodes": [
+                  {
+                    "t": "stats",
+                    "items": [
+                      {
+                        "label": "监控",
+                        "value": "5 项"
+                      },
+                      {
+                        "label": "降价",
+                        "value": "2 项",
+                        "tone": "success"
+                      },
+                      {
+                        "label": "到价",
+                        "value": "1 项",
+                        "tone": "primary"
+                      }
+                    ]
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "一排数字格: 数字在上说明在下, 语义色只点在圆点上"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "一个界面放多排; 给数字上大色块",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "插件里写 { t: \"stats\" }"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
+                "title": "KitFacts",
+                "nodes": [
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "最后更新",
+                        "time": {
+                          "at": 1764633540000,
+                          "fmt": "ago"
+                        }
+                      },
+                      {
+                        "label": "下一项",
+                        "value": "3 分钟后"
+                      },
+                      {
+                        "label": "间隔",
+                        "value": "每项 3 小时"
+                      }
+                    ]
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "横排的小事实 (标签 值), 行内次要数据"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "拼成一句 note 字符串",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "插件里写 { t: \"kv\" }"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
+                "title": "KitRowGroup",
+                "nodes": [
+                  {
+                    "t": "list",
+                    "rows": [
+                      {
+                        "id": "g1",
+                        "title": "第一行",
+                        "subtitle": "京东 · 自营",
+                        "value": "¥4,299",
+                        "tone": "success",
+                        "delta": {
+                          "text": "-¥200",
+                          "tone": "success"
+                        },
+                        "facts": [
+                          {
+                            "label": "史低",
+                            "value": "¥3,999"
+                          },
+                          {
+                            "label": "目标",
+                            "value": "¥4,100"
+                          }
+                        ],
+                        "dim": false,
+                        "badges": [
+                          {
+                            "text": "到价",
+                            "tone": "success"
+                          }
+                        ],
+                        "time": {
+                          "at": 1764633420000,
+                          "fmt": "ago",
+                          "label": "更新于 "
+                        },
+                        "spark": [
+                          42,
+                          40,
+                          41,
+                          38,
+                          39,
+                          36,
+                          37,
+                          35
+                        ],
+                        "links": [
+                          {
+                            "t": "link",
+                            "label": "¥4,299 京东",
+                            "url": "https://github.com/HengXin666/HX-AIOA/blob/main/docs/api/plugin-ui.md"
+                          }
+                        ],
+                        "toggle": {
+                          "on": true,
+                          "action": {
+                            "call": "demo",
+                            "label": "停用",
+                            "args": {
+                              "what": "开关"
+                            }
+                          }
+                        },
+                        "actions": [
+                          {
+                            "call": "demo",
+                            "label": "编辑",
+                            "args": {
+                              "what": "编辑"
+                            },
+                            "icon": "pencil"
+                          },
+                          {
+                            "call": "demo",
+                            "label": "删除",
+                            "args": {
+                              "what": "删除"
+                            },
+                            "tone": "danger",
+                            "confirm": "删除 第一行? (示例, 不会真删)",
+                            "icon": "trash-2"
+                          }
+                        ],
+                        "detail": [
+                          {
+                            "t": "text",
+                            "text": "点开后的内容放在 detail: 一串节点",
+                            "tone": "muted",
+                            "size": "s"
+                          }
+                        ]
+                      },
+                      {
+                        "id": "g2",
+                        "title": "第二行",
+                        "subtitle": "京东 · 自营",
+                        "value": "¥4,599",
+                        "delta": {
+                          "text": "+¥50",
+                          "tone": "danger"
+                        },
+                        "facts": [
+                          {
+                            "label": "史低",
+                            "value": "¥3,999"
+                          },
+                          {
+                            "label": "目标",
+                            "value": "¥4,100"
+                          }
+                        ],
+                        "dim": true,
+                        "badges": [
+                          {
+                            "text": "已停用",
+                            "tone": "muted"
+                          }
+                        ],
+                        "time": {
+                          "at": 1764633420000,
+                          "fmt": "ago",
+                          "label": "更新于 "
+                        },
+                        "spark": [
+                          42,
+                          40,
+                          41,
+                          38,
+                          39,
+                          36,
+                          37,
+                          35
+                        ],
+                        "links": [
+                          {
+                            "t": "link",
+                            "label": "¥4,599 京东",
+                            "url": "https://github.com/HengXin666/HX-AIOA/blob/main/docs/api/plugin-ui.md"
+                          }
+                        ],
+                        "toggle": {
+                          "on": false,
+                          "action": {
+                            "call": "demo",
+                            "label": "启用",
+                            "args": {
+                              "what": "开关"
+                            }
+                          }
+                        },
+                        "actions": [
+                          {
+                            "call": "demo",
+                            "label": "编辑",
+                            "args": {
+                              "what": "编辑"
+                            },
+                            "icon": "pencil"
+                          },
+                          {
+                            "call": "demo",
+                            "label": "删除",
+                            "args": {
+                              "what": "删除"
+                            },
+                            "tone": "danger",
+                            "confirm": "删除 第二行? (示例, 不会真删)",
+                            "icon": "trash-2"
+                          }
+                        ],
+                        "detail": [
+                          {
+                            "t": "text",
+                            "text": "点开后的内容放在 detail: 一串节点",
+                            "tone": "muted",
+                            "size": "s"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "列表行的容器 (分隔与圆角)"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "自己画分隔线",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "插件里写 { t: \"list\" }"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
+                "title": "KitRow",
+                "nodes": [
+                  {
+                    "t": "list",
+                    "rows": [
+                      {
+                        "id": "r1",
+                        "title": "七彩虹 RTX 5070",
+                        "subtitle": "京东 · 自营",
+                        "value": "¥4,299",
+                        "tone": "success",
+                        "delta": {
+                          "text": "-¥200",
+                          "tone": "success"
+                        },
+                        "facts": [
+                          {
+                            "label": "史低",
+                            "value": "¥3,999"
+                          },
+                          {
+                            "label": "目标",
+                            "value": "¥4,100"
+                          }
+                        ],
+                        "dim": false,
+                        "badges": [
+                          {
+                            "text": "到价",
+                            "tone": "success"
+                          }
+                        ],
+                        "time": {
+                          "at": 1764633420000,
+                          "fmt": "ago",
+                          "label": "更新于 "
+                        },
+                        "spark": [
+                          42,
+                          40,
+                          41,
+                          38,
+                          39,
+                          36,
+                          37,
+                          35
+                        ],
+                        "links": [
+                          {
+                            "t": "link",
+                            "label": "¥4,299 京东",
+                            "url": "https://github.com/HengXin666/HX-AIOA/blob/main/docs/api/plugin-ui.md"
+                          }
+                        ],
+                        "toggle": {
+                          "on": true,
+                          "action": {
+                            "call": "demo",
+                            "label": "停用",
+                            "args": {
+                              "what": "开关"
+                            }
+                          }
+                        },
+                        "actions": [
+                          {
+                            "call": "demo",
+                            "label": "编辑",
+                            "args": {
+                              "what": "编辑"
+                            },
+                            "icon": "pencil"
+                          },
+                          {
+                            "call": "demo",
+                            "label": "删除",
+                            "args": {
+                              "what": "删除"
+                            },
+                            "tone": "danger",
+                            "confirm": "删除 七彩虹 RTX 5070? (示例, 不会真删)",
+                            "icon": "trash-2"
+                          }
+                        ],
+                        "detail": [
+                          {
+                            "t": "text",
+                            "text": "点开后的内容放在 detail: 一串节点",
+                            "tone": "muted",
+                            "size": "s"
+                          }
+                        ]
+                      }
+                    ],
+                    "empty": "还没有监控项"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "列表行: 名称, 次行, 右侧当前值与变化, 标签; 走势, 链接, 开关, 操作都在点开后"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "行里常驻按钮与长说明",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "插件里写 { t: \"list\" }"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
+                "title": "KitTree",
+                "nodes": [
+                  {
+                    "t": "tree",
+                    "nodes": [
+                      {
+                        "id": "gpu",
+                        "title": "显卡",
+                        "summary": [
+                          {
+                            "label": "组内最低",
+                            "value": "¥4,299"
+                          },
+                          {
+                            "label": "共",
+                            "value": "2 项"
+                          }
+                        ],
+                        "open": true,
+                        "rows": [
+                          {
+                            "id": "t1",
+                            "title": "RTX 5070",
+                            "subtitle": "京东 · 自营",
+                            "value": "¥4,299",
+                            "tone": "success",
+                            "delta": {
+                              "text": "-¥200",
+                              "tone": "success"
+                            },
+                            "facts": [
+                              {
+                                "label": "史低",
+                                "value": "¥3,999"
+                              },
+                              {
+                                "label": "目标",
+                                "value": "¥4,100"
+                              }
+                            ],
+                            "dim": false,
+                            "badges": [
+                              {
+                                "text": "到价",
+                                "tone": "success"
+                              }
+                            ],
+                            "time": {
+                              "at": 1764633420000,
+                              "fmt": "ago",
+                              "label": "更新于 "
+                            },
+                            "spark": [
+                              42,
+                              40,
+                              41,
+                              38,
+                              39,
+                              36,
+                              37,
+                              35
+                            ],
+                            "links": [
+                              {
+                                "t": "link",
+                                "label": "¥4,299 京东",
+                                "url": "https://github.com/HengXin666/HX-AIOA/blob/main/docs/api/plugin-ui.md"
+                              }
+                            ],
+                            "toggle": {
+                              "on": true,
+                              "action": {
+                                "call": "demo",
+                                "label": "停用",
+                                "args": {
+                                  "what": "开关"
+                                }
+                              }
+                            },
+                            "actions": [
+                              {
+                                "call": "demo",
+                                "label": "编辑",
+                                "args": {
+                                  "what": "编辑"
+                                },
+                                "icon": "pencil"
+                              },
+                              {
+                                "call": "demo",
+                                "label": "删除",
+                                "args": {
+                                  "what": "删除"
+                                },
+                                "tone": "danger",
+                                "confirm": "删除 RTX 5070? (示例, 不会真删)",
+                                "icon": "trash-2"
+                              }
+                            ],
+                            "detail": [
+                              {
+                                "t": "text",
+                                "text": "点开后的内容放在 detail: 一串节点",
+                                "tone": "muted",
+                                "size": "s"
+                              }
+                            ]
+                          },
+                          {
+                            "id": "t2",
+                            "title": "RTX 5080",
+                            "subtitle": "京东 · 自营",
+                            "value": "¥7,999",
+                            "delta": {
+                              "text": "+¥50",
+                              "tone": "danger"
+                            },
+                            "facts": [
+                              {
+                                "label": "史低",
+                                "value": "¥3,999"
+                              },
+                              {
+                                "label": "目标",
+                                "value": "¥4,100"
+                              }
+                            ],
+                            "dim": true,
+                            "badges": [
+                              {
+                                "text": "已停用",
+                                "tone": "muted"
+                              }
+                            ],
+                            "time": {
+                              "at": 1764633420000,
+                              "fmt": "ago",
+                              "label": "更新于 "
+                            },
+                            "spark": [
+                              42,
+                              40,
+                              41,
+                              38,
+                              39,
+                              36,
+                              37,
+                              35
+                            ],
+                            "links": [
+                              {
+                                "t": "link",
+                                "label": "¥7,999 京东",
+                                "url": "https://github.com/HengXin666/HX-AIOA/blob/main/docs/api/plugin-ui.md"
+                              }
+                            ],
+                            "toggle": {
+                              "on": false,
+                              "action": {
+                                "call": "demo",
+                                "label": "启用",
+                                "args": {
+                                  "what": "开关"
+                                }
+                              }
+                            },
+                            "actions": [
+                              {
+                                "call": "demo",
+                                "label": "编辑",
+                                "args": {
+                                  "what": "编辑"
+                                },
+                                "icon": "pencil"
+                              },
+                              {
+                                "call": "demo",
+                                "label": "删除",
+                                "args": {
+                                  "what": "删除"
+                                },
+                                "tone": "danger",
+                                "confirm": "删除 RTX 5080? (示例, 不会真删)",
+                                "icon": "trash-2"
+                              }
+                            ],
+                            "detail": [
+                              {
+                                "t": "text",
+                                "text": "点开后的内容放在 detail: 一串节点",
+                                "tone": "muted",
+                                "size": "s"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "id": "cpu",
+                        "title": "处理器",
+                        "summary": [
+                          {
+                            "label": "共",
+                            "value": "1 项"
+                          }
+                        ],
+                        "badges": [
+                          {
+                            "text": "1 项降价",
+                            "tone": "success"
+                          }
+                        ],
+                        "children": [
+                          {
+                            "id": "amd",
+                            "title": "AMD",
+                            "rows": [
+                              {
+                                "id": "t3",
+                                "title": "9800X3D",
+                                "subtitle": "京东 · 自营",
+                                "value": "¥3,499",
+                                "tone": "success",
+                                "delta": {
+                                  "text": "-¥200",
+                                  "tone": "success"
+                                },
+                                "facts": [
+                                  {
+                                    "label": "史低",
+                                    "value": "¥3,999"
+                                  },
+                                  {
+                                    "label": "目标",
+                                    "value": "¥4,100"
+                                  }
+                                ],
+                                "dim": false,
+                                "badges": [
+                                  {
+                                    "text": "到价",
+                                    "tone": "success"
+                                  }
+                                ],
+                                "time": {
+                                  "at": 1764633420000,
+                                  "fmt": "ago",
+                                  "label": "更新于 "
+                                },
+                                "spark": [
+                                  42,
+                                  40,
+                                  41,
+                                  38,
+                                  39,
+                                  36,
+                                  37,
+                                  35
+                                ],
+                                "links": [
+                                  {
+                                    "t": "link",
+                                    "label": "¥3,499 京东",
+                                    "url": "https://github.com/HengXin666/HX-AIOA/blob/main/docs/api/plugin-ui.md"
+                                  }
+                                ],
+                                "toggle": {
+                                  "on": true,
+                                  "action": {
+                                    "call": "demo",
+                                    "label": "停用",
+                                    "args": {
+                                      "what": "开关"
+                                    }
+                                  }
+                                },
+                                "actions": [
+                                  {
+                                    "call": "demo",
+                                    "label": "编辑",
+                                    "args": {
+                                      "what": "编辑"
+                                    },
+                                    "icon": "pencil"
+                                  },
+                                  {
+                                    "call": "demo",
+                                    "label": "删除",
+                                    "args": {
+                                      "what": "删除"
+                                    },
+                                    "tone": "danger",
+                                    "confirm": "删除 9800X3D? (示例, 不会真删)",
+                                    "icon": "trash-2"
+                                  }
+                                ],
+                                "detail": [
+                                  {
+                                    "t": "text",
+                                    "text": "点开后的内容放在 detail: 一串节点",
+                                    "tone": "muted",
+                                    "size": "s"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "分组树: 组头也是一行, 汇总放次行"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "用 section 嵌 section 假装树",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "插件里写 { t: \"tree\" }"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
+                "title": "KitNotice",
+                "nodes": [
+                  {
+                    "t": "banner",
+                    "tone": "warning",
+                    "text": "额度快用完了, 明天 0 点恢复",
+                    "title": "今日 95 / 100",
+                    "action": {
+                      "call": "demo",
+                      "label": "去看看",
+                      "args": {
+                        "what": "提示条"
+                      }
+                    }
+                  },
+                  {
+                    "t": "banner",
+                    "tone": "danger",
+                    "text": "需要重新登录"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "提示条: 出错, 需要登录, 额度用完"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "红色 text 当提示",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "插件里写 { t: \"banner\" }"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
+                "title": "KitQuiet",
+                "nodes": [
+                  {
+                    "t": "empty",
+                    "text": "还没有内容, 点上面的添加"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "卡片内空态: 一句话加图标"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "灰色 text 当空态",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "插件里写 { t: \"empty\" }"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
+                "title": "KitSteps",
+                "nodes": [
+                  {
+                    "t": "progress",
+                    "i": 2,
+                    "n": 5,
+                    "label": "正在查第 2 项",
+                    "tone": "primary",
+                    "live": true
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "第 i / n 项的进度"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "文字写百分比",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "插件里写 { t: \"progress\" }"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
+                "title": "KitActions",
+                "nodes": [
+                  {
+                    "t": "actions",
+                    "items": [
+                      {
+                        "call": "demo",
+                        "label": "添加",
+                        "args": {
+                          "what": "主按钮"
+                        },
+                        "tone": "primary",
+                        "icon": "plus"
+                      },
+                      {
+                        "call": "demo",
+                        "label": "刷新",
+                        "args": {
+                          "what": "次按钮"
+                        },
+                        "icon": "refresh-cw"
+                      },
+                      {
+                        "call": "demo",
+                        "label": "清空",
+                        "args": {
+                          "what": "危险按钮"
+                        },
+                        "tone": "danger",
+                        "confirm": "清空全部? (示例, 不会真清)"
+                      }
+                    ]
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "一排按钮, 主次与危险由 tone 定, 危险操作带确认"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "每行都放一排按钮",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "插件里写 { t: \"actions\" }"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
+                "title": "KitForm",
+                "nodes": [
+                  {
+                    "t": "form",
+                    "id": "demo",
+                    "fields": [
+                      {
+                        "name": "name",
+                        "label": "名称",
+                        "type": "text",
+                        "placeholder": "随便写"
+                      },
+                      {
+                        "name": "n",
+                        "label": "数量",
+                        "type": "number",
+                        "value": 3,
+                        "min": 1,
+                        "max": 9
+                      },
+                      {
+                        "name": "kind",
+                        "label": "类型",
+                        "type": "select",
+                        "value": "a",
+                        "options": [
+                          {
+                            "value": "a",
+                            "label": "甲"
+                          },
+                          {
+                            "value": "b",
+                            "label": "乙"
+                          }
+                        ]
+                      },
+                      {
+                        "name": "on",
+                        "label": "开关",
+                        "type": "switch",
+                        "value": true,
+                        "hint": "字段可以带一句提示"
+                      },
+                      {
+                        "name": "note",
+                        "label": "多行",
+                        "type": "textarea"
+                      }
+                    ],
+                    "actions": [
+                      {
+                        "call": "demo",
+                        "label": "提交",
+                        "args": {
+                          "what": "表单"
+                        },
+                        "tone": "primary"
+                      }
+                    ]
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "表单: 字段包在 Field 里, 底部动作"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "自己拼输入框与提交键",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "插件里写 { t: \"form\" }"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
+                "title": "KitText",
+                "nodes": [
+                  {
+                    "t": "text",
+                    "text": "一段说明文字; 字号 s / m / l 由 size 定, 语义色由 tone 定"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "一段说明文字, 三档字号"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "当标题, 提示, 列表或空态用",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "插件里写 { t: \"text\" }"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
+                "title": "KitTable",
+                "nodes": [
+                  {
+                    "t": "table",
+                    "cols": [
+                      "日期",
+                      "最低",
+                      "最高",
+                      "均价"
+                    ],
+                    "rows": [
+                      [
+                        "11-28",
+                        "¥4,299",
+                        "¥4,599",
+                        "¥4,420"
+                      ],
+                      [
+                        "11-29",
+                        "¥4,199",
+                        "¥4,499",
+                        "¥4,350"
+                      ]
+                    ]
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "真正的二维数据 (列不超过 6)"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "单列或两列的表 (用 KitRow / KitFacts)",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "插件里写 { t: \"table\" }"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
+                "title": "KitMedia",
+                "nodes": [
+                  {
+                    "t": "image",
+                    "url": "https://raw.githubusercontent.com/HengXin666/HX-AIOA/main/plugins/hengxin666.todo/assets/icon.png",
+                    "alt": "待办插件的图标"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "一张图 (https)"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "图片里放文字代替界面",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "插件里写 { t: \"image\" }"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
+                "title": "KitLink",
+                "nodes": [
+                  {
+                    "t": "link",
+                    "label": "插件界面写法 (plugin-ui.md)",
+                    "url": "https://github.com/HengXin666/HX-AIOA/blob/main/docs/api/plugin-ui.md"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "一个外部链接"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "一串链接 (放进行的点开详情)",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "插件里写 { t: \"link\" }"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "badge": "20"
+          },
+          {
+            "id": "slots",
+            "title": "插槽",
+            "nodes": [
+              {
+                "t": "text",
+                "text": "清单 contributes.mounts 把 views 里的界面挂到这些位置, 外框由宿主套。",
+                "tone": "muted",
+                "size": "s"
+              },
+              {
+                "t": "list",
+                "rows": [
+                  {
+                    "id": "space.panel",
+                    "title": "插件空间面板",
+                    "subtitle": "space.panel",
+                    "facts": [
+                      {
+                        "label": "外框",
+                        "value": "block"
+                      },
+                      {
+                        "label": "每个插件最多",
+                        "value": "64"
+                      }
+                    ],
+                    "badges": []
+                  },
+                  {
+                    "id": "app.page",
+                    "title": "独立页面",
+                    "subtitle": "app.page",
+                    "facts": [
+                      {
+                        "label": "外框",
+                        "value": "page"
+                      },
+                      {
+                        "label": "每个插件最多",
+                        "value": "3"
+                      }
+                    ],
+                    "badges": []
+                  },
+                  {
+                    "id": "overview.card",
+                    "title": "总览卡片",
+                    "subtitle": "overview.card",
+                    "facts": [
+                      {
+                        "label": "外框",
+                        "value": "block"
+                      },
+                      {
+                        "label": "每个插件最多",
+                        "value": "2"
+                      },
+                      {
+                        "label": "最多行",
+                        "value": "5"
+                      }
+                    ],
+                    "badges": [
+                      {
+                        "text": "用户添加后才显示",
+                        "tone": "muted"
+                      }
+                    ],
+                    "detail": [
+                      {
+                        "t": "text",
+                        "text": "只能用: stats, list, banner, empty, kv, progress",
+                        "tone": "muted",
+                        "size": "s"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "plugin.detail",
+                    "title": "插件详情状态段",
+                    "subtitle": "plugin.detail",
+                    "facts": [
+                      {
+                        "label": "外框",
+                        "value": "fold"
+                      },
+                      {
+                        "label": "每个插件最多",
+                        "value": "1"
+                      }
+                    ],
+                    "badges": []
+                  },
+                  {
+                    "id": "host.detail",
+                    "title": "主机详情",
+                    "subtitle": "host.detail",
+                    "facts": [
+                      {
+                        "label": "外框",
+                        "value": "block"
+                      },
+                      {
+                        "label": "每个插件最多",
+                        "value": "1"
+                      },
+                      {
+                        "label": "最多行",
+                        "value": "5"
+                      }
+                    ],
+                    "badges": [],
+                    "detail": [
+                      {
+                        "t": "text",
+                        "text": "只能用: stats, list, banner, empty, kv, progress",
+                        "tone": "muted",
+                        "size": "s"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "badge": "5"
+          },
+          {
+            "id": "icons",
+            "title": "图标",
+            "nodes": [
+              {
+                "t": "text",
+                "text": "插件可用的 55 个 Lucide 图标 (清单 icon, 挂载 icon, 动作 icon 都只能用这些)。",
+                "tone": "muted",
+                "size": "s"
+              },
+              {
+                "t": "actions",
+                "items": [
+                  {
+                    "call": "demo",
+                    "label": "activity",
+                    "args": {
+                      "what": "图标 activity"
+                    },
+                    "icon": "activity"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "alarm-clock",
+                    "args": {
+                      "what": "图标 alarm-clock"
+                    },
+                    "icon": "alarm-clock"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "archive",
+                    "args": {
+                      "what": "图标 archive"
+                    },
+                    "icon": "archive"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "bell",
+                    "args": {
+                      "what": "图标 bell"
+                    },
+                    "icon": "bell"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "bot",
+                    "args": {
+                      "what": "图标 bot"
+                    },
+                    "icon": "bot"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "calendar-days",
+                    "args": {
+                      "what": "图标 calendar-days"
+                    },
+                    "icon": "calendar-days"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "check",
+                    "args": {
+                      "what": "图标 check"
+                    },
+                    "icon": "check"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "circle-check",
+                    "args": {
+                      "what": "图标 circle-check"
+                    },
+                    "icon": "circle-check"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "clock",
+                    "args": {
+                      "what": "图标 clock"
+                    },
+                    "icon": "clock"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "code-xml",
+                    "args": {
+                      "what": "图标 code-xml"
+                    },
+                    "icon": "code-xml"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "cpu",
+                    "args": {
+                      "what": "图标 cpu"
+                    },
+                    "icon": "cpu"
+                  }
+                ]
+              },
+              {
+                "t": "actions",
+                "items": [
+                  {
+                    "call": "demo",
+                    "label": "download",
+                    "args": {
+                      "what": "图标 download"
+                    },
+                    "icon": "download"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "external-link",
+                    "args": {
+                      "what": "图标 external-link"
+                    },
+                    "icon": "external-link"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "eye",
+                    "args": {
+                      "what": "图标 eye"
+                    },
+                    "icon": "eye"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "file-text",
+                    "args": {
+                      "what": "图标 file-text"
+                    },
+                    "icon": "file-text"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "flame",
+                    "args": {
+                      "what": "图标 flame"
+                    },
+                    "icon": "flame"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "folder",
+                    "args": {
+                      "what": "图标 folder"
+                    },
+                    "icon": "folder"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "gauge",
+                    "args": {
+                      "what": "图标 gauge"
+                    },
+                    "icon": "gauge"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "git-branch",
+                    "args": {
+                      "what": "图标 git-branch"
+                    },
+                    "icon": "git-branch"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "git-pull-request",
+                    "args": {
+                      "what": "图标 git-pull-request"
+                    },
+                    "icon": "git-pull-request"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "github",
+                    "args": {
+                      "what": "图标 github"
+                    },
+                    "icon": "github"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "globe",
+                    "args": {
+                      "what": "图标 globe"
+                    },
+                    "icon": "globe"
+                  }
+                ]
+              },
+              {
+                "t": "actions",
+                "items": [
+                  {
+                    "call": "demo",
+                    "label": "hard-drive",
+                    "args": {
+                      "what": "图标 hard-drive"
+                    },
+                    "icon": "hard-drive"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "image",
+                    "args": {
+                      "what": "图标 image"
+                    },
+                    "icon": "image"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "inbox",
+                    "args": {
+                      "what": "图标 inbox"
+                    },
+                    "icon": "inbox"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "key-round",
+                    "args": {
+                      "what": "图标 key-round"
+                    },
+                    "icon": "key-round"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "layers",
+                    "args": {
+                      "what": "图标 layers"
+                    },
+                    "icon": "layers"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "layout-dashboard",
+                    "args": {
+                      "what": "图标 layout-dashboard"
+                    },
+                    "icon": "layout-dashboard"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "lightbulb",
+                    "args": {
+                      "what": "图标 lightbulb"
+                    },
+                    "icon": "lightbulb"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "link",
+                    "args": {
+                      "what": "图标 link"
+                    },
+                    "icon": "link"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "list-checks",
+                    "args": {
+                      "what": "图标 list-checks"
+                    },
+                    "icon": "list-checks"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "mail",
+                    "args": {
+                      "what": "图标 mail"
+                    },
+                    "icon": "mail"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "megaphone",
+                    "args": {
+                      "what": "图标 megaphone"
+                    },
+                    "icon": "megaphone"
+                  }
+                ]
+              },
+              {
+                "t": "actions",
+                "items": [
+                  {
+                    "call": "demo",
+                    "label": "message-square",
+                    "args": {
+                      "what": "图标 message-square"
+                    },
+                    "icon": "message-square"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "monitor",
+                    "args": {
+                      "what": "图标 monitor"
+                    },
+                    "icon": "monitor"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "palette",
+                    "args": {
+                      "what": "图标 palette"
+                    },
+                    "icon": "palette"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "pencil",
+                    "args": {
+                      "what": "图标 pencil"
+                    },
+                    "icon": "pencil"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "plug",
+                    "args": {
+                      "what": "图标 plug"
+                    },
+                    "icon": "plug"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "plus",
+                    "args": {
+                      "what": "图标 plus"
+                    },
+                    "icon": "plus"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "puzzle",
+                    "args": {
+                      "what": "图标 puzzle"
+                    },
+                    "icon": "puzzle"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "refresh-cw",
+                    "args": {
+                      "what": "图标 refresh-cw"
+                    },
+                    "icon": "refresh-cw"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "search",
+                    "args": {
+                      "what": "图标 search"
+                    },
+                    "icon": "search"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "send",
+                    "args": {
+                      "what": "图标 send"
+                    },
+                    "icon": "send"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "server",
+                    "args": {
+                      "what": "图标 server"
+                    },
+                    "icon": "server"
+                  }
+                ]
+              },
+              {
+                "t": "actions",
+                "items": [
+                  {
+                    "call": "demo",
+                    "label": "settings",
+                    "args": {
+                      "what": "图标 settings"
+                    },
+                    "icon": "settings"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "shield-check",
+                    "args": {
+                      "what": "图标 shield-check"
+                    },
+                    "icon": "shield-check"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "sliders-horizontal",
+                    "args": {
+                      "what": "图标 sliders-horizontal"
+                    },
+                    "icon": "sliders-horizontal"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "sparkles",
+                    "args": {
+                      "what": "图标 sparkles"
+                    },
+                    "icon": "sparkles"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "square-kanban",
+                    "args": {
+                      "what": "图标 square-kanban"
+                    },
+                    "icon": "square-kanban"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "star",
+                    "args": {
+                      "what": "图标 star"
+                    },
+                    "icon": "star"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "tag",
+                    "args": {
+                      "what": "图标 tag"
+                    },
+                    "icon": "tag"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "terminal",
+                    "args": {
+                      "what": "图标 terminal"
+                    },
+                    "icon": "terminal"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "trash-2",
+                    "args": {
+                      "what": "图标 trash-2"
+                    },
+                    "icon": "trash-2"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "user",
+                    "args": {
+                      "what": "图标 user"
+                    },
+                    "icon": "user"
+                  },
+                  {
+                    "call": "demo",
+                    "label": "users",
+                    "args": {
+                      "what": "图标 users"
+                    },
+                    "icon": "users"
+                  }
+                ]
+              }
+            ],
+            "badge": "55"
+          },
+          {
+            "id": "tones",
+            "title": "语义色",
+            "nodes": [
+              {
+                "t": "text",
+                "text": "语义色只表达状态, 不当装饰; 两端各自映射到 HX-UI 主题。",
+                "tone": "muted",
+                "size": "s"
+              },
+              {
+                "t": "stats",
+                "items": [
+                  {
+                    "label": "默认",
+                    "value": "default",
+                    "tone": "default"
+                  },
+                  {
+                    "label": "次要",
+                    "value": "muted",
+                    "tone": "muted"
+                  },
+                  {
+                    "label": "强调",
+                    "value": "primary",
+                    "tone": "primary"
+                  },
+                  {
+                    "label": "成功",
+                    "value": "success",
+                    "tone": "success"
+                  },
+                  {
+                    "label": "注意",
+                    "value": "warning",
+                    "tone": "warning"
+                  },
+                  {
+                    "label": "危险",
+                    "value": "danger",
+                    "tone": "danger"
+                  }
+                ]
+              },
+              {
+                "t": "list",
+                "rows": [
+                  {
+                    "id": "tone-default",
+                    "title": "默认",
+                    "value": "default",
+                    "tone": "default",
+                    "badges": [
+                      {
+                        "text": "default",
+                        "tone": "default"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "tone-muted",
+                    "title": "次要",
+                    "value": "muted",
+                    "tone": "muted",
+                    "badges": [
+                      {
+                        "text": "muted",
+                        "tone": "muted"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "tone-primary",
+                    "title": "强调",
+                    "value": "primary",
+                    "tone": "primary",
+                    "badges": [
+                      {
+                        "text": "primary",
+                        "tone": "primary"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "tone-success",
+                    "title": "成功",
+                    "value": "success",
+                    "tone": "success",
+                    "badges": [
+                      {
+                        "text": "success",
+                        "tone": "success"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "tone-warning",
+                    "title": "注意",
+                    "value": "warning",
+                    "tone": "warning",
+                    "badges": [
+                      {
+                        "text": "warning",
+                        "tone": "warning"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "tone-danger",
+                    "title": "危险",
+                    "value": "danger",
+                    "tone": "danger",
+                    "badges": [
+                      {
+                        "text": "danger",
+                        "tone": "danger"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "title": "组件库"
+  }
+}

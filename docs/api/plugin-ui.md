@@ -12,6 +12,8 @@
 
 ## 组件目录
 
+每个件在两端的效果截图见 [plugin-ui/shots.md](https://github.com/HengXin666/HX-AIOA/blob/main/docs/api/plugin-ui/shots.md); 在应用里看, 装插件市场的 **组件库**。
+
 | Kit 件 | 节点 | 什么时候用 | 不要这样用 |
 | --- | --- | --- | --- |
 | `KitPage` | 宿主外框 | 整页: 页头 (标题, 说明, 右上动作) 下面放内容; app.page 插槽的外框 | 页面里自己写大标题和背景 |

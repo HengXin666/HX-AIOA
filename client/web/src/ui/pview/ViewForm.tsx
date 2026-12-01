@@ -62,7 +62,8 @@ export function ViewForm({ n }: { n: FormNode }) {
   return (
     <KitForm
       fields={n.fields.map((f) => (
-        <Field key={f.name} label={f.label} description={f.hint} className="w-auto min-w-0">
+        // 多行文字占满一行, 列宽可以收窄 (Field 是 grid, 默认列按内容的固定宽度撑出表单; 组件库截图发现, #219)
+        <Field key={f.name} label={f.label} description={f.hint} className={f.type === "textarea" ? "w-full min-w-0 grid-cols-[minmax(0,1fr)]" : "w-auto min-w-0"}>
           <Input1 f={f} v={v[f.name] ?? ""} set={(x) => set(f.name, x)} />
         </Field>
       ))}

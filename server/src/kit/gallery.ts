@@ -3,7 +3,6 @@ import { ui } from "../plugins/sdk/view";
 
 // 组件库 (#219): 把 AIOA Kit 目录里的每个件用假数据真画一遍, 两端用同一个渲染器, 创作者在自己的设备与主题下看到的就是插件会得到的样子。
 // 目录 (protocol 的 UI_KIT) 加了件而这里没给样例, 单测直接报错 (kitGallerySamples)。
-const NOW_MS = () => Date.now();
 const MIN_MS = 60_000;
 const SEP = " · ";
 // 一排按钮最多 20 个 (MAX_VIEW_ARGS), 图标分排放
@@ -16,7 +15,7 @@ const HOST_ONLY = "宿主外框用, 插件界面里碰不到: 挂到 app.page �
 const TONE_LABEL: Record<(typeof VIEW_TONES)[number], string> = { default: "默认", muted: "次要", primary: "强调", success: "成功", warning: "注意", danger: "危险" };
 
 /** 一行完整的列表行: 收起时的名称, 次行, 值, 标签, 点开后的走势, 链接, 开关, 操作都有。 */
-function sampleRow(id: string, title: string, value: string, on: boolean): ViewRow {
+function sampleRow(now: number, id: string, title: string, value: string, on: boolean): ViewRow {
   return {
     id,
     title,
@@ -27,7 +26,7 @@ function sampleRow(id: string, title: string, value: string, on: boolean): ViewR
     facts: [ui.cell("史低", "¥3,999"), ui.cell("目标", "¥4,100")],
     dim: !on,
     badges: on ? [ui.badge("到价", "success")] : [ui.badge("已停用", "muted")],
-    time: { at: NOW_MS() - 3 * MIN_MS, fmt: "ago", label: "更新于 " },
+    time: { at: now - 3 * MIN_MS, fmt: "ago", label: "更新于 " },
     spark: SPARK,
     links: [ui.link(`${value} 京东`, SAMPLE_LINK)],
     toggle: { on, action: ui.action("demo", on ? "停用" : "启用", { args: { what: "开关" } }) },
@@ -37,7 +36,7 @@ function sampleRow(id: string, title: string, value: string, on: boolean): ViewR
 }
 
 /** 每个 Kit 件的样例 (只用插件能写的节点); 宿主专用件 (nodes 为空) 给说明。 */
-export const KIT_SAMPLES: Record<string, () => ViewNode[]> = {
+export const KIT_SAMPLES: Record<string, (now: number) => ViewNode[]> = {
   KitPage: () => [ui.text(HOST_ONLY, { tone: "muted", size: "s" })],
   KitBackdrop: () => [ui.text(`${HOST_ONLY} (页头的点阵)`, { tone: "muted", size: "s" })],
   KitBrandMark: () => [ui.text(`${HOST_ONLY} (页头与空页的 HX 字标)`, { tone: "muted", size: "s" })],
@@ -45,13 +44,13 @@ export const KIT_SAMPLES: Record<string, () => ViewNode[]> = {
   KitFold: () => [ui.section("账号", [ui.kv([ui.cell("账号", "a1 133***4653"), ui.cell("今日", "12 / 100")])], { summary: "a1 在用 · 今日 12 / 100", fold: true })],
   KitTabs: () => [ui.tabs([ui.tab("a", "监控", [ui.text("第一页的内容")], "5"), ui.tab("b", "历史", [ui.text("第二页的内容")])])],
   KitStats: () => [ui.stats([ui.cell("监控", "5 项"), ui.cell("降价", "2 项", "success"), ui.cell("到价", "1 项", "primary")])],
-  KitFacts: () => [ui.kv([{ label: "最后更新", time: ui.time(NOW_MS() - MIN_MS, "ago") }, ui.cell("下一项", "3 分钟后"), ui.cell("间隔", "每项 3 小时")])],
-  KitRowGroup: () => [ui.list([sampleRow("g1", "第一行", "¥4,299", true), sampleRow("g2", "第二行", "¥4,599", false)])],
-  KitRow: () => [ui.list([sampleRow("r1", "七彩虹 RTX 5070", "¥4,299", true)], "还没有监控项")],
-  KitTree: () => [
+  KitFacts: (now) => [ui.kv([{ label: "最后更新", time: ui.time(now - MIN_MS, "ago") }, ui.cell("下一项", "3 分钟后"), ui.cell("间隔", "每项 3 小时")])],
+  KitRowGroup: (now) => [ui.list([sampleRow(now, "g1", "第一行", "¥4,299", true), sampleRow(now, "g2", "第二行", "¥4,599", false)])],
+  KitRow: (now) => [ui.list([sampleRow(now, "r1", "七彩虹 RTX 5070", "¥4,299", true)], "还没有监控项")],
+  KitTree: (now) => [
     ui.tree([
-      { id: "gpu", title: "显卡", summary: [ui.cell("组内最低", "¥4,299"), ui.cell("共", "2 项")], open: true, rows: [sampleRow("t1", "RTX 5070", "¥4,299", true), sampleRow("t2", "RTX 5080", "¥7,999", false)] },
-      { id: "cpu", title: "处理器", summary: [ui.cell("共", "1 项")], badges: [ui.badge("1 项降价", "success")], children: [{ id: "amd", title: "AMD", rows: [sampleRow("t3", "9800X3D", "¥3,499", true)] }] },
+      { id: "gpu", title: "显卡", summary: [ui.cell("组内最低", "¥4,299"), ui.cell("共", "2 项")], open: true, rows: [sampleRow(now, "t1", "RTX 5070", "¥4,299", true), sampleRow(now, "t2", "RTX 5080", "¥7,999", false)] },
+      { id: "cpu", title: "处理器", summary: [ui.cell("共", "1 项")], badges: [ui.badge("1 项降价", "success")], children: [{ id: "amd", title: "AMD", rows: [sampleRow(now, "t3", "9800X3D", "¥3,499", true)] }] },
     ]),
   ],
   KitNotice: () => [ui.banner("warning", "额度快用完了, 明天 0 点恢复", { title: "今日 95 / 100", action: ui.action("demo", "去看看", { args: { what: "提示条" } }) }), ui.banner("danger", "需要重新登录")],
@@ -78,8 +77,8 @@ export const KIT_SAMPLES: Record<string, () => ViewNode[]> = {
   KitLink: () => [ui.link("插件界面写法 (plugin-ui.md)", SAMPLE_LINK)],
 };
 
-function entrySection(k: KitEntry): ViewNode {
-  const sample = KIT_SAMPLES[k.name]?.() ?? [ui.empty(`${k.name} 还没有样例`, "danger")];
+function entrySection(k: KitEntry, now: number): ViewNode {
+  const sample = KIT_SAMPLES[k.name]?.(now) ?? [ui.empty(`${k.name} 还没有样例`, "danger")];
   const node = k.nodes.length ? `插件里写 ${k.nodes.map((t) => `{ t: "${t}" }`).join(" 或 ")}` : "只给宿主用";
   return ui.section(k.name, [...sample, ui.kv([ui.cell("用在", k.use), ui.cell("别这样", k.avoid, "warning"), ui.cell("节点", node)])]);
 }
@@ -114,12 +113,12 @@ function tonesTab(): ViewNode[] {
   ];
 }
 
-/** 组件库整页: 组件 (目录里每个件一段) / 插槽 / 图标 / 语义色。 */
-export function renderGallery(): PluginView {
+/** 组件库整页: 组件 (目录里每个件一段) / 插槽 / 图标 / 语义色。now 给定时画出来的时刻固定 (截图用)。 */
+export function renderGallery(now = Date.now()): PluginView {
   return ui.view(
     [
       ui.tabs([
-        ui.tab("kit", "组件", [ui.text("每段上面是用假数据画出来的样子, 下面是用法; 按钮都是示例, 点了只提示。", { tone: "muted", size: "s" }), ...UI_KIT.map(entrySection)], String(UI_KIT.length)),
+        ui.tab("kit", "组件", [ui.text("每段上面是用假数据画出来的样子, 下面是用法; 按钮都是示例, 点了只提示。", { tone: "muted", size: "s" }), ...UI_KIT.map((k) => entrySection(k, now))], String(UI_KIT.length)),
         ui.tab("slots", "插槽", slotsTab(), String(SLOT_IDS.length)),
         ui.tab("icons", "图标", iconsTab(), String(UI_ICONS.length)),
         ui.tab("tones", "语义色", tonesTab()),
