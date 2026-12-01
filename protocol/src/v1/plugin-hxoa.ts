@@ -1,7 +1,7 @@
 import { API_V1 } from "./constants";
 
 // hxoa 管理 (无 Agent 的内置插件 hengxin666.hxoa, #104): 用 hxoa 的管理令牌 (hxadm_) 远程管理一台或多台 hxoa 服务端,
-// 相当于把 hxoa 面板搬进 App: 工作区增删改, 选目录 / 新建文件夹, 连接令牌, 一键复制连接提示。
+// 相当于把 hxoa 面板搬进 App: 工作区增删改, 选目录 / 新建文件夹, 关联 home 库, 连接令牌, 一键复制连接提示。
 // 管理令牌只存在服务端 (加密), 客户端只拿到名字和地址; 每个账号自己启用, 只看得到和管自己的接入 (#200), Agent 的 key 不能用。需要 hxoa 2.4.1+。
 export const HXOA_PLUGIN = "hengxin666.hxoa";
 export const HXOA_MAX_CONNS = 20;
@@ -9,6 +9,8 @@ export const HXOA_ADMIN_PREFIX = "hxadm_";
 // 接入种类: admin 是管理令牌; agent 是 #97 旧版存的工作区令牌, 只能删除重接
 export const HXOA_KIND_ADMIN = "admin";
 export const HXOA_KIND_AGENT = "agent";
+// 关联 home 库 (工作区的 home 字段, 连接提示同时带上 home 库登录) 从这个版本起
+export const HXOA_HOME_SINCE = "2.9.0";
 
 export const PATH_HXOA = `${API_V1}/hxoa`;
 export const PATH_HXOA_ONE = `${API_V1}/hxoa/{id}`;
@@ -30,14 +32,16 @@ export type HxoaConnInput = { name: string; base: string; token: string };
 
 // worker 模式下连接令牌自己的工作树状态
 export type HxoaWorker = { exists: boolean; branch: string; ahead?: string; behind?: string; dirty?: string[] };
-// 连接令牌: 不含密钥本身, 要密钥就取连接提示
-export type HxoaToken = { id: string; label: string; online: boolean; lastSeen?: string; lastIp?: string; ops: number; worker?: HxoaWorker };
-export type HxoaWorkspace = { id: string; name: string; path: string; workers: boolean; exec: boolean; git: boolean; branch?: string; online: number; tokens: HxoaToken[] };
+// 连接令牌: 不含密钥本身, 要密钥就取连接提示; home 是它在 home 库里配对的令牌, auto 表示是配对时自动建的 (没人指向就被 hxoa 回收)
+export type HxoaToken = { id: string; label: string; online: boolean; lastSeen?: string; lastIp?: string; ops: number; worker?: HxoaWorker; home?: string; auto?: boolean };
+// home 是关联的 home 库 (另一个工作区的 id)
+export type HxoaWorkspace = { id: string; name: string; path: string; workers: boolean; exec: boolean; git: boolean; branch?: string; home?: string; online: number; tokens: HxoaToken[] };
 export type HxoaTunnel = { mode: string; state: string; url?: string; error?: string };
 export type HxoaState = { server: string; publicUrl: string; tunnel?: HxoaTunnel; workspaces: HxoaWorkspace[] };
 export type HxoaBrowse = { path: string; parent: string; dirs: string[]; git: boolean };
 export type HxoaWsInput = { name: string; path: string; workers: boolean; exec: boolean };
-export type HxoaWsPatch = { name?: string; workers?: boolean; exec?: boolean };
+// home 为 "" 时取消关联
+export type HxoaWsPatch = { name?: string; workers?: boolean; exec?: boolean; home?: string };
 export type HxoaNewToken = { token: HxoaToken; prompt: string };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -77,7 +81,7 @@ export function parseHxoaWs(raw: unknown): HxoaWsInput | string {
 }
 
 export function parseHxoaWsPatch(raw: unknown): HxoaWsPatch | string {
-  if (!isObj(raw)) return "需要 { name?, workers?, exec? }";
+  if (!isObj(raw)) return "需要 { name?, workers?, exec?, home? }";
   const out: HxoaWsPatch = {};
   if (raw.name !== undefined) {
     const name = typeof raw.name === "string" ? raw.name.trim() : "";
@@ -88,6 +92,10 @@ export function parseHxoaWsPatch(raw: unknown): HxoaWsPatch | string {
     if (raw[k] === undefined) continue;
     if (typeof raw[k] !== "boolean") return `${k} 是布尔值`;
     out[k] = raw[k] as boolean;
+  }
+  if (raw.home !== undefined) {
+    if (typeof raw.home !== "string" || (raw.home !== "" && !isHxoaId(raw.home))) return "home 是工作区 id, 空字符串取消关联";
+    out.home = raw.home;
   }
   return Object.keys(out).length ? out : "没有要改的";
 }
@@ -108,3 +116,19 @@ export function parseHxoaMkdir(raw: unknown): { parent: string; name: string } |
 
 /** hxoa 的 id 都是十六进制, 拼进路径前先校验, 防止转发到别的接口。 */
 export const isHxoaId = (s: string) => /^[0-9a-f]{1,32}$/.test(s);
+
+/** 版本串 (hxoad/2.9.0 或 2.9.0) 是否不低于 since; 读不出版本当作不支持。 */
+export function hxoaAtLeast(server: string, since: string): boolean {
+  const nums = (v: string) => (v.match(/(\d+)\.(\d+)\.(\d+)/) ?? []).slice(1).map(Number);
+  const a = nums(server);
+  const b = nums(since);
+  if (a.length !== 3) return false;
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i]! > b[i]!;
+  return true;
+}
+
+/** 关联 home 库的规则 (同 hxoa): 不能关联自己; 被别人当 home 库的不能再关联; 已关联 home 库的不能当别人的 home 库。 */
+export function hxoaHomeChoices(all: HxoaWorkspace[], ws: string): { usedBy: HxoaWorkspace[]; choices: HxoaWorkspace[] } {
+  const usedBy = all.filter((w) => w.home === ws);
+  return { usedBy, choices: usedBy.length ? [] : all.filter((w) => w.id !== ws && !w.home) };
+}

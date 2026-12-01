@@ -11,14 +11,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
@@ -41,6 +38,8 @@ import com.hengxin.aioa.kit.Dot
 import com.hengxin.aioa.kit.HomeRow
 import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.kit.Icon
+import com.hengxin.aioa.kit.ListGroup
+import com.hengxin.aioa.kit.SoftTag
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.pressable
 import kotlinx.coroutines.launch
@@ -141,17 +140,19 @@ internal fun AddConnDialog(api: HxoaApi, onDismiss: () -> Unit, onDone: () -> Un
     )
 }
 
+/** 工作区一行: 名字, 路径, 模式; 右侧在线数与 home 库标签。all 用来写出关联的 home 库名字。 */
 @Composable
-internal fun WsRow(w: HxoaWs, onClick: () -> Unit) {
+internal fun WsRow(w: HxoaWs, all: List<HxoaWs>, onClick: () -> Unit) {
     val c = Aioa.colors
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.surface).pressable(onClick).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Dot(if (w.online > 0) c.success else c.textSecondary)
-            Spacer(Modifier.width(8.dp))
-            Text(w.name, c.text, 14, Modifier.weight(1f), FontWeight.Medium)
-            Text("${w.online}/${w.tokens.size} 在线", c.textSecondary, 12)
-        }
-        Text(w.path, c.textSecondary, 12)
-        Text(listOfNotNull(if (w.exec) "可执行命令" else "只读写文件", if (w.workers) "workers" else "direct", w.branch).joinToString(" · "), c.textSecondary, 12)
+    val home = all.firstOrNull { it.id == w.home }?.name
+    val isHome = all.any { it.home == w.id }
+    val mode = listOfNotNull(if (w.exec) "可执行命令" else "只读写文件", if (w.workers) "workers" else "direct", w.branch).joinToString(" · ")
+    ListGroup {
+        HomeRow(w.name, "${w.path}\n$mode", trail = "${w.online}/${w.tokens.size} 在线", subLines = 2, lead = { Dot(if (w.online > 0) c.success else c.textSecondary) }, onClick = onClick, end = {
+            when {
+                home != null -> SoftTag("home: $home", c.accent)
+                isHome -> SoftTag("home 库", c.textSecondary)
+            }
+        })
     }
 }

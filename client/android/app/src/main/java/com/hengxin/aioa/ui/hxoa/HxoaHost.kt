@@ -192,8 +192,9 @@ fun HxoaHost() {
                 HxoaRoute.List -> ListPage(api)
                 is HxoaRoute.Conn -> ConnPage(api, top.id)
                 is HxoaRoute.Ws -> {
-                    val ws = rememberConnState(top.conn).first?.workspaces?.firstOrNull { it.id == top.ws }
-                    if (ws != null) WorkspacePage(api, top.conn, ws, HxoaNav::back, HxoaNav::changed)
+                    val st = rememberConnState(top.conn).first
+                    val ws = st?.workspaces?.firstOrNull { it.id == top.ws }
+                    if (st != null && ws != null) WorkspacePage(api, top.conn, ws, st.workspaces, st.server, HxoaNav::back, HxoaNav::changed)
                     else LaunchedEffect(top) { HxoaNav.back() }
                 }
                 is HxoaRoute.Pick -> {
@@ -256,7 +257,7 @@ private fun ConnPage(api: HxoaApi, id: String) {
         val shown = err ?: conn.error?.takeIf { conn.legacy } ?: loadErr.ifEmpty { null }
         shown?.let { Text(it, if (state != null) c.textSecondary else c.danger, 12, Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
         LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            itemsIndexed(state?.workspaces.orEmpty(), key = { _, w -> w.id }) { i, w -> Stagger(i) { WsRow(w) { HxoaNav.push(HxoaRoute.Ws(id, w.id)) } } }
+            itemsIndexed(state?.workspaces.orEmpty(), key = { _, w -> w.id }) { i, w -> Stagger(i) { WsRow(w, state?.workspaces.orEmpty()) { HxoaNav.push(HxoaRoute.Ws(id, w.id)) } } }
             if (state != null && state.workspaces.isEmpty()) item { Text("还没有工作区", c.textSecondary, 13, Modifier.padding(8.dp)) }
             if (state == null && loadErr.isEmpty() && !conn.legacy) item { Text("加载中...", c.textSecondary, 13, Modifier.padding(8.dp)) }
             if (!conn.legacy) item {
