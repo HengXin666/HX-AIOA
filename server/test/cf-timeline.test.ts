@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { buildTimeline } from "../src/api-cf-timeline";
+import { cumulate, frameOf, levelBuckets, project, sumBuckets } from "../src/cf-timeline";
+
+const DAY = Date.UTC(2026, 11, 1);
+const H = 3_600_000;
+const iso = (ms: number) => new Date(ms).toISOString();
+
+test("时段: 1h 一天 24 桶, 30m 48 桶, elapsed 含当前桶, 重置在明天 UTC 0 点", () => {
+  const f = frameOf("1h", DAY + 5 * H + 10 * 60_000);
+  assert.equal(f.count, 24);
+  assert.equal(f.elapsed, 6);
+  assert.equal(f.resetAt, DAY + 24 * H);
+  assert.equal(frameOf("30m", DAY + 5 * H + 40 * 60_000).elapsed, 12);
+  assert.equal(frameOf("30m", DAY).count, 48);
+});
+
+test("时段: 15 分钟的行合进 30 分钟桶, 昨天与未来的行丢掉", () => {
+  const f = frameOf("30m", DAY + H + 1);
+  const rows = [
+    { t: iso(DAY), v: 1 },
+    { t: iso(DAY + 15 * 60_000), v: 2 },
+    { t: iso(DAY + 30 * 60_000), v: 4 },
+    { t: iso(DAY + H), v: 8 },
+    { t: iso(DAY - 15 * 60_000), v: 100 },
+    { t: iso(DAY + 2 * H), v: 100 },
+  ];
+  assert.deepEqual(sumBuckets(rows, f), [3, 4, 8]);
+  assert.deepEqual(cumulate([3, 4, 8]), [3, 7, 15]);
+});
+
+test("存量: 每个库取桶内最大值, 空桶沿用上一桶, 各库相加", () => {
+  const f = frameOf("1h", DAY + 2 * H + 1);
+  const rows = [
+    { t: iso(DAY), v: 10, id: "a" },
+    { t: iso(DAY), v: 12, id: "a" },
+    { t: iso(DAY + 2 * H), v: 20, id: "a" },
+    { t: iso(DAY + H), v: 5, id: "b" },
+  ];
+  assert.deepEqual(levelBuckets(rows, f), [17, 17, 25]);
+});
+
+test("推算: 按最近 3 小时的速度推到日末, 预计在哪一刻超额", () => {
+  // 早上 0-5 点没量, 之后每小时 10000, 现在 10:00 整 (第 10 桶刚开始)
+  const f = frameOf("1h", DAY + 10 * H);
+  const points = Array.from({ length: f.elapsed }, (_, i) => (i >= 5 && i < 10 ? 10_000 : 0));
+  const cum = cumulate(points);
+  const { projection, projected } = project(points, cum, f, 100_000);
+  assert.equal(cum.at(-1), 50_000);
+  assert.equal(projection.perHour, 10_000);
+  assert.equal(projection.endOfDay, 50_000 + 14 * 10_000);
+  assert.equal(projection.overAt, DAY + 15 * H);
+  assert.equal(projection.over, undefined);
+  assert.equal(projection.ratio, 1.9);
+  assert.equal(projected.length, 24);
+  assert.equal(projected[9], null);
+  assert.equal(projected[10], 50_000);
+  assert.equal(projected[23], 50_000 + 14 * 10_000);
+});
+
+test("推算: 已超额时 overAt 是越线那一刻 (桶内插值), 不会超额时没有 overAt", () => {
+  const f = frameOf("1h", DAY + 3 * H);
+  const points = [40, 40, 40, 0];
+  const over = project(points, cumulate(points), f, 100);
+  assert.equal(over.projection.over, true);
+  assert.equal(over.projection.overAt, DAY + 2 * H + H / 2);
+  const calm = project([1, 1, 1, 0], cumulate([1, 1, 1, 0]), f, 1000);
+  assert.equal(calm.projection.overAt, undefined);
+  assert.ok(calm.projection.ratio! < 0.1);
+});
+
+test("数据集查不到: 只把它的序列标 unavailable, 其它照常", () => {
+  const now = DAY + 2 * H + 1;
+  const row = (t: number, val: Record<string, number>, dims: Record<string, string> = {}) => ({ dims: { datetimeHour: iso(t), ...dims }, val });
+  const tl = buildTimeline("1h", now, {
+    worker: [row(DAY, { requests: 5 }), row(DAY + H, { requests: 7 })],
+    doInv: "查不到 durableObjectsInvocationsAdaptiveGroups: not authorized",
+    doPer: [row(DAY, { duration: 1.5, rowsRead: 10, rowsWritten: 2 })],
+    doSto: [],
+    d1Ops: [row(DAY + H, { rowsRead: 3, rowsWritten: 1, readQueries: 2, writeQueries: 1 })],
+    d1Sto: [row(DAY, { databaseSizeBytes: 100 }, { databaseId: "x" })],
+  });
+  const by = Object.fromEntries(tl.series.map((s) => [s.key, s]));
+  assert.equal(tl.count, 24);
+  assert.equal(tl.resetAt, DAY + 24 * H);
+  assert.match(by.doRequests!.unavailable!, /not authorized/);
+  assert.equal(by.doRequests!.points, undefined);
+  assert.deepEqual(by.workerRequests!.cumulative, [5, 12, 12]);
+  assert.equal(by.workerRequests!.limit, 100_000);
+  assert.equal(by.doDuration!.total, 1.5);
+  assert.deepEqual(by.d1Queries!.points, [0, 3, 0]);
+  assert.equal(by.d1Queries!.limit, undefined);
+  assert.equal(by.doStoredBytes!.kind, "level");
+  assert.ok(by.doStoredBytes!.unavailable);
+  assert.deepEqual(by.d1StoredBytes!.points, [100, 100, 100]);
+  assert.deepEqual(new Set(tl.series.map((s) => s.product)), new Set(["do", "d1", "worker"]));
+});

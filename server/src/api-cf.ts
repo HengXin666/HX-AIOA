@@ -1,7 +1,8 @@
-import { PATH_CF_SQL, PATH_CF_USAGE } from "@hx-aioa/protocol";
+import { CF_BUCKET_QUERY, type CfUsage, isCfBucket, PATH_CF_SQL, PATH_CF_USAGE } from "@hx-aioa/protocol";
 import { GET, WORKER_DAY_LIMIT } from "./constants";
 import { cfCached } from "./cf-cache";
 import { rest } from "./api-cf-storage";
+import { cfTimeline } from "./api-cf-timeline";
 import type { Env } from "./env";
 import { OWNER, type Route, route } from "./core";
 import { fail, json } from "./http";
@@ -23,16 +24,8 @@ export const CF_LIMITS = [
 // DO 存储: 免费计划共 5 GB, 不按天重置
 export const CF_STORAGE_LIMIT = 5 * 1024 ** 3;
 
-export type CfUsage = {
-  configured: boolean;
-  at?: number;
-  day?: string;
-  // by: 按 worker 拆开的用量 (从大到小); 拆不了的项没有 by
-  items?: { key: string; label: string; used: number; limit: number; unit: string; by?: { name: string; used: number }[] }[];
-  split?: string;
-  // storedBytes: 整个账号 DO 存储 (CF 统计, 有延迟); hubBytes: 主 Hub 数据库当前大小 (实时)
-  storage?: { storedBytes?: number; limit: number; hubBytes?: number; error?: string };
-};
+// 返回形状在协议 cf-usage.ts; by: 按 worker 拆开的用量 (从大到小), 拆不了的项没有 by
+export type { CfUsage };
 
 const STORAGE_QUERY = `query($a: String!, $d: Date!) { viewer { accounts(filter: {accountTag: $a}) {
   durableObjectsStorageGroups(limit: 31, filter: {date_geq: $d}, orderBy: [date_DESC]) { dimensions { date } max { storedBytes } }
@@ -166,8 +159,15 @@ export const CF_ROUTES: Route[] = [
     return json(await m.report(Date.now(), c.url.searchParams.get("prev") === "1"));
   }),
   route(GET, PATH_CF_USAGE, OWNER, async (c) => {
+    const bucket = c.url.searchParams.get(CF_BUCKET_QUERY);
+    if (bucket !== null && !isCfBucket(bucket)) return fail(400, `bucket 只能是 1h 或 30m`);
     try {
-      return json(await cfUsage(c.core.env, Date.now(), c.core.dbSize()));
+      const now = Date.now();
+      const u = await cfUsage(c.core.env, now, c.core.dbSize());
+      if (!bucket || !u.configured) return json(u);
+      // 时段序列失败不影响全天用量
+      const tl = await cfTimeline(c.core.env, bucket, now).then((timeline) => ({ timeline }), (e) => ({ timelineError: e instanceof Error ? e.message : String(e) }));
+      return json({ ...u, ...tl });
     } catch (e) {
       return fail(502, `查询 CF 用量失败: ${e instanceof Error ? e.message : String(e)}`);
     }
