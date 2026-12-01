@@ -9,6 +9,7 @@ import { ckptDrop, ckptHx } from "./probe-agent-ckpt.mjs";
 import { worktreeBases, worktreeList, worktreeRemove } from "./probe-agent-worktree.mjs";
 import { scriptsHx } from "./probe-agent-scripts.mjs";
 import { prHx } from "./probe-agent-pr.mjs";
+import { issueCwd, issueHx } from "./probe-agent-issue.mjs";
 import { hostLoad } from "./probe-agent-load.mjs";
 import { previewHx } from "./probe-agent-preview.mjs";
 import { CLEANUP, IDLE_DAYS, worktreeSweep } from "./probe-agent-wtgc.mjs";
@@ -67,6 +68,8 @@ async function run(ctx, conn, m, p) {
   if (m.startsWith("orch/")) return ctx.orch.hx(m, p);
   // PR: pr/list, view, merge, review, ready, checkout (gh)
   if (m.startsWith("pr/")) return prHx(ctx.sess(p.sid).info.cwd, m, p);
+  // Issue: issue/repo, list, view, comment, state, edit, create, labels, people (gh; 会话或页面选的项目目录)
+  if (m.startsWith("issue/")) return issueHx(issueCwd(p, p.sid ? ctx.sess(p.sid).info.cwd : undefined), m, p);
   // 项目脚本: scripts/list, scripts/save (按会话所在项目)
   if (m.startsWith("scripts/")) return scriptsHx(store.home, p.sid ? ctx.sess(p.sid).info : { cwd: String(p.cwd ?? "") }, m, p);
   switch (m) {

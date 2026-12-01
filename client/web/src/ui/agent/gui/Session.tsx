@@ -31,6 +31,7 @@ import { ClientIcon } from "./ClientIcon";
 import { useGui } from "./ctx";
 import { useWide } from "./layout";
 import { TopSlot } from "./TopSlot";
+import { IssueChip } from "./issue/IssueChip";
 import { LoginCard } from "./Login";
 import { LimitBanner } from "./Limits";
 import { ElicitCard } from "./Elicit";
@@ -328,6 +329,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
             <ClientIcon of={info} className="size-4" />
             <h2 className="min-w-0 truncate font-medium text-foreground">{title}</h2>
             {running && <LiveDot tone="info" live className="ml-1" />}
+            <IssueChip host={host} sid={sid} />
           </nav>
           <ScriptsControl host={host} sid={sid} narrow={narrow} onRun={runScript} />
           <GitActions host={host} sid={sid} branch={info?.branch} adds={info?.adds} dels={info?.dels} narrow={narrow} terminal={term} onTerminal={() => setTerm((v) => !v)} />

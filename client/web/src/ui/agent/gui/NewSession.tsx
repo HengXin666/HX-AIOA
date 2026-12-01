@@ -14,6 +14,7 @@ import { ClientIcon } from "./ClientIcon";
 import type { SessionInfo } from "../../../agentgui/types";
 import { DirPicker } from "./DirPicker";
 import { ModelPicker } from "./ModelPicker";
+import { linkIssue, STORAGE_NEW_ISSUE, STORAGE_NEW_TEXT, type IssueRef } from "../../../agentgui/issue";
 import { clientsOf, DEFAULT_MODEL, isEffort, modelOpts, STORAGE_NEW_INSTANCE, STORAGE_NEW_PICK } from "./ModelPanel";
 import { GuideCard, useGuide } from "./Guide";
 import { LOCAL, WorkspaceMode, worktreeParam, type Workspace } from "./WorkspaceMode";
@@ -23,6 +24,13 @@ import { LoginCard } from "./Login";
 import { ApproveOnly, basename, GUIDE, guiLink, SETTINGS, sessionLink } from "./parts";
 
 export const STORAGE_NEW_CWD = "aioa.ag.newCwd";
+const readIssue = (): IssueRef | null => {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_NEW_ISSUE) ?? "null") as IssueRef | null;
+  } catch {
+    return null;
+  }
+};
 const TITLE_MAX = 40;
 const RECENT_DIRS = 6;
 const BROWSE = "\u0000browse";
@@ -47,7 +55,9 @@ export function NewSession({ host }: { host: string }) {
   const [instance, setInstance] = useState(() => localStorage.getItem(STORAGE_NEW_INSTANCE) ?? "");
   // 每个 Agent 各记一份选择: 换到别的 Agent 再换回来不丢, 选了别的 Agent 的模型也不会被它的默认值冲掉
   const [picks, setPicks] = useState<Record<string, Pick>>(initialPicks);
-  const [text, setText] = useState("");
+  // 从 Issue 页 "交给 Agent 做" 来: 预填提示词, 建好后把会话与 issue 关联
+  const [text, setText] = useState(() => localStorage.getItem(STORAGE_NEW_TEXT) ?? "");
+  const [fromIssue] = useState(readIssue);
   const [ws, setWs] = useState<Workspace>(LOCAL);
   const [busy, setBusy] = useState(false);
   const [slow, setSlow] = useState(false);
@@ -66,6 +76,8 @@ export function NewSession({ host }: { host: string }) {
     localStorage.removeItem(STORAGE_NEW_CWD);
     localStorage.removeItem(STORAGE_NEW_INSTANCE);
     localStorage.removeItem(STORAGE_NEW_PICK);
+    localStorage.removeItem(STORAGE_NEW_TEXT);
+    localStorage.removeItem(STORAGE_NEW_ISSUE);
   }, []);
   useEffect(() => {
     if (!ready) return;
@@ -107,6 +119,7 @@ export function NewSession({ host }: { host: string }) {
       if (wt) p.worktree = wt;
       const info = await c.c.hx<SessionInfo>("session/create", p, CREATE_TIMEOUT_MS);
       c.c.putSession(info);
+      if (fromIssue) linkIssue(host, info.id, fromIssue);
       // worktree 会话: 会话页打开后跑项目的 setup 脚本
       if (info.worktree) markSetup(host, info.id);
       placeNewSession(host, info.id);

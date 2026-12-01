@@ -3,6 +3,7 @@ import { STORAGE_AG_MOCK } from "./constants";
 import { setFactory } from "./conns";
 import { mockShell, mockTermFrame, mockWorktree } from "./dev-mock-shell";
 import { mockPr } from "./dev-mock-pr";
+import { mockIssue } from "./dev-mock-issue";
 import { mockFiles, mockRead, mockSearch } from "./dev-mock-search";
 import { agHub } from "./hub";
 import { putPair } from "./pairs";
@@ -157,7 +158,7 @@ class MockProbe implements Sock {
     const sid = String(f.sid ?? "");
     switch (f.t) {
       case "hello":
-        return this.emit({ t: "ready", device: f.device, host: MOCK_HOST, sessions: this.sessions, instances: this.instances, settings: this.settings, caps: { git: true, term: true, termAttach: true, worktree: true, scripts: true, pr: true, load: true, preview: true } });
+        return this.emit({ t: "ready", device: f.device, host: MOCK_HOST, sessions: this.sessions, instances: this.instances, settings: this.settings, caps: { git: true, term: true, termAttach: true, worktree: true, scripts: true, pr: true, issue: true, load: true, preview: true } });
       case "attach": {
         const all = this.logs[sid] ?? [];
         const since = typeof f.since === "number" ? f.since : 0;
@@ -432,7 +433,7 @@ class MockProbe implements Sock {
       default: {
         if (m.startsWith("queue/")) return ok(this.queue(m, p));
         try {
-          const r = m.startsWith("pr/") ? mockPr(m, p) : mockShell(m, p, (f) => this.emit(f));
+          const r = m.startsWith("pr/") ? mockPr(m, p) : m.startsWith("issue/") ? mockIssue(m, p) : mockShell(m, p, (f) => this.emit(f));
           if (r !== undefined) return ok(r);
         } catch (e) {
           return this.emit({ t: "hx_res", id, ok: false, err: (e as Error).message });

@@ -1,5 +1,5 @@
 import { SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem } from "@hx/ui/ui/sidebar";
-import { Archive, BookOpen, ChartColumn, Inbox, Settings, SquarePen } from "lucide-react";
+import { Archive, BookOpen, ChartColumn, CircleDot, Inbox, Settings, SquarePen } from "lucide-react";
 import { STORAGE_AG_MODE, TXT_NEW_SESSION } from "../../../agentgui/constants";
 import { useAgHub, useConn, usePairs } from "../../../agentgui/hooks";
 import { agPrefs, key, useAgPrefs } from "../../../agentgui/prefs";
@@ -7,7 +7,7 @@ import { newSessionIn } from "../../../agentgui/tree";
 import { ScopeFix, useAgentDenied } from "../../resources/ProbeDialogs";
 import { KeyOf } from "./Keys";
 import { STORAGE_NEW_CWD } from "./NewSession";
-import { GUIDE, guiLink, INBOX, SETTINGS, USAGE } from "./parts";
+import { GUIDE, guiLink, INBOX, ISSUES, SETTINGS, USAGE } from "./parts";
 import { SidebarTree, type Row } from "./SidebarTree";
 import { HostPressure } from "./HostPressure";
 
@@ -56,6 +56,14 @@ export function Sidebar({ host, sid }: { host: string; sid?: string }) {
               </a>
             </SidebarMenuButton>
             {hub.cards.length > 0 && <SidebarMenuBadge className="text-destructive">{hub.cards.length}</SidebarMenuBadge>}
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton asChild isActive={location.hash.startsWith(guiLink(ISSUES))}>
+              <a href={guiLink(ISSUES)} title="项目 GitHub 仓库的 issue, 可直接交给 Agent 做">
+                <CircleDot />
+                <span>Issue</span>
+              </a>
+            </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
       </div>
