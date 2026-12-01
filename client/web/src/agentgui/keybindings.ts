@@ -17,6 +17,7 @@ export type Command =
   | "composer.mode"
   | "composer.stash"
   | "composer.workspace"
+  | "pullRequest.copyNumber"
   | "turn.stop"
   | "queue.steer"
   | "queue.edit"
@@ -51,6 +52,7 @@ export const DEFAULT_KEYBINDINGS: Rule[] = [
   { key: "mod+shift+a", command: "composer.mode", when: "!terminalFocus && inSession" },
   { key: "mod+s", command: "composer.stash", when: "!terminalFocus && inSession" },
   { key: "mod+shift+x", command: "composer.workspace", when: "!terminalFocus && !inSession" },
+  { key: "mod+shift+k", command: "pullRequest.copyNumber", when: "!terminalFocus && inSession" },
   { key: "mod+.", command: "turn.stop", when: "!terminalFocus && inSession" },
   { key: "mod+shift+enter", command: "queue.steer", when: "!terminalFocus && inSession" },
   { key: "alt+arrowup", command: "queue.edit", when: "composerFocus" },
@@ -78,6 +80,7 @@ export const COMMAND_LABEL: Record<string, string> = {
   "composer.mode": "轮换权限模式",
   "composer.stash": "暂存 / 取回草稿",
   "composer.workspace": "新会话运行位置: 本地 / 新 worktree",
+  "pullRequest.copyNumber": "复制当前分支的 PR 号",
   "turn.stop": "停止这一轮",
   "queue.steer": "排队的第一条插话",
   "queue.edit": "编辑最后一条排队消息",
