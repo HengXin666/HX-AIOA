@@ -29,3 +29,7 @@ server/public/assets/
 /private/
 server/src/private/
 protocol/src/v1/plugin-l2a-private.ts
+
+# 探针历史落盘 (tools/probe-state.mjs), 在仓库里跑探针时会写在 tools/ 下
+.state.json
+.state.json.tmp

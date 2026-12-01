@@ -40,7 +40,7 @@ function lanIp() {
 
 export async function createAgent({ send, subject, listen = process.env.AIOA_AGENT_LISTEN || DEFAULT_LISTEN, home, deflate = process.env.AIOA_AGENT_DEFLATE !== "0", indexMergeMs = INDEX_MERGE_MS, shell = process.env.AIOA_SHELL === "1", cancelMs }) {
   const store = openStore(home);
-  const terms = createAgentTerms({ enabled: shell });
+  const terms = createAgentTerms({ enabled: shell, cwdOf: (asid) => sess(asid).info.cwd });
   const opts = createOpts(store.home);
   const sessions = new Map();
   const conns = new Set();
@@ -296,6 +296,8 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
         return attach(conn, f);
       case "detach":
         return conn.subs.delete(f.sid);
+      case "term_frame":
+        return terms.frame(conn, f.f);
       case "fg":
         conn.fg = !!f.on;
         return;
@@ -368,7 +370,7 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
     dev.last = Date.now();
     store.save("devices");
     const list = [...sessions.values()].map((s) => publicInfo(s.info)).sort((a, b) => b.updated - a.updated);
-    conn.push({ t: "ready", device: dev.id, host: subject, sessions: list, instances: store.instances, settings: store.settings, caps: { git: true, term: terms.enabled } });
+    conn.push({ t: "ready", device: dev.id, host: subject, sessions: list, instances: store.instances, settings: store.settings, caps: { git: true, term: terms.enabled, termAttach: terms.enabled } });
     return true;
   }
 

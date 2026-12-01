@@ -1,5 +1,6 @@
 import { usePointMenu } from "../kit/PointMenu";
 import { hostMenu } from "./hostMenu";
+import { HostAutoUpdate } from "./HostAuto";
 import { HostButtons, useHostActions } from "./hostActions";
 import type { HostCard } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
@@ -195,6 +196,7 @@ function Detail({
             info?.memTotal && `内存 ${gb(info.memTotal)}`,
             info?.diskTotal && `磁盘 ${gb(info.diskTotal)}`,
             info?.ip,
+            info && (info.pv === undefined ? "探针旧版" : `探针 v${info.pv}`),
             info?.bootAt &&
               `开机 ${new Date(info.bootAt).toLocaleString(LOCALE)}`,
           ]
@@ -207,6 +209,8 @@ function Detail({
           <ScopeFix subject={subject} shell={info?.shell === true} />
         )}
         {h && <ProbeCard h={h} online={online} compact />}
+        {/* 自动更新紧跟主机卡片: 放到图表下面要滚到底才看得到 */}
+        {h && <HostAutoUpdate h={h} />}
         {!groups.length && (
           <p className="text-sm text-muted-foreground">
             {online ? "等探针推送指标" : "探针离线, 没有实时数据"}

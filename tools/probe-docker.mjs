@@ -1,8 +1,9 @@
-// 终端页的 Docker 面板 (#206): dk_* 帧挂在已接上的终端会话上 (门槛与终端相同), 读本机 Docker Engine API (unix socket)。
-// 只做查看 (容器, 端口, 挂载, 日志) 与启停 / 重启; 进入容器由页面开终端标签跑 docker exec -it。
+// Docker 页 (#206): dk_* 帧挂在已接上的会话上 (终端会话或 kind = "dk" 的会话, 门槛与终端相同), 读本机 Docker Engine API (unix socket)。
+// 只做查看 (容器, 端口, 挂载, 详情, compose 文件, 日志) 与启停 / 重启; 进入容器由页面开终端标签跑 docker exec -it。
 import http from "node:http";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { composeFiles, composeOf, toInspect } from "./probe-docker-compose.mjs";
 
 const API = "/v1.41";
 const REQ_MS = 15_000;
@@ -10,8 +11,6 @@ const LOG_TAIL = 500;
 // 每块原始字节, base64 后不超过 64 KB
 const LOG_CHUNK = 32 * 1024;
 const ACTIONS = new Set(["start", "stop", "restart"]);
-const COMPOSE_PROJECT = "com.docker.compose.project";
-const COMPOSE_SERVICE = "com.docker.compose.service";
 
 // DOCKER_HOST=unix://... 优先, 再找系统的与 rootless 的 socket
 export function socketPath(env = process.env) {
@@ -62,7 +61,6 @@ export function toContainer(c) {
     ports.push({ priv: p.PrivatePort, type: p.Type ?? "tcp", ...(p.PublicPort ? { pub: p.PublicPort } : {}), ...(p.IP ? { ip: p.IP } : {}) });
   }
   const mounts = (c.Mounts ?? []).map((m) => ({ type: m.Type ?? "", src: m.Type === "volume" ? (m.Name ?? m.Source ?? "") : (m.Source ?? ""), dst: m.Destination ?? "", rw: m.RW !== false }));
-  const labels = c.Labels ?? {};
   return {
     id: c.Id,
     name: (c.Names?.[0] ?? c.Id.slice(0, 12)).replace(/^\//, ""),
@@ -72,8 +70,7 @@ export function toContainer(c) {
     created: c.Created ?? 0,
     ports,
     mounts,
-    ...(labels[COMPOSE_PROJECT] ? { project: labels[COMPOSE_PROJECT] } : {}),
-    ...(labels[COMPOSE_SERVICE] ? { service: labels[COMPOSE_SERVICE] } : {}),
+    ...composeOf(c.Labels ?? {}),
     ...(c.Command ? { cmd: c.Command } : {}),
   };
 }
@@ -119,6 +116,24 @@ export function createDocker({ send, sock = socketPath() }) {
     }
   }
 
+  async function inspect(f) {
+    try {
+      res(f, { inspect: toInspect(await call(sock, "GET", `/containers/${encodeURIComponent(f.cid)}/json`)) });
+    } catch (e) {
+      res(f, { err: errText(e) });
+    }
+  }
+
+  // 只按项目名查: 文件路径来自这个项目容器的标签, 页面给不了路径
+  async function compose(f) {
+    try {
+      const all = await call(sock, "GET", "/containers/json?all=1");
+      res(f, { files: await composeFiles(all, f.project) });
+    } catch (e) {
+      res(f, { err: errText(e) });
+    }
+  }
+
   async function follow(f) {
     let tty = false;
     try {
@@ -159,6 +174,8 @@ export function createDocker({ send, sock = socketPath() }) {
       if (f.t === "dk_action") return void action(f);
       if (f.t === "dk_logs") return void follow(f);
       if (f.t === "dk_cancel") return cancel(f);
+      if (f.t === "dk_inspect") return void inspect(f);
+      if (f.t === "dk_compose") return void compose(f);
     },
     // 会话断开 / 结束: 停掉它跟随的日志
     dropSession(sid) {

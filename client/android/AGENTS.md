@@ -26,7 +26,8 @@
 | 分组列表 (页面与插件列表的默认写法) | `HomeSection` (小标题 + 一组), `ListGroup` (只要那张描边圆角卡), `HomeRow` (一行: lead / 标题 / 次行 `subLines` / 右侧 `end` / 下方 `extra`, 行间 `divider`), `SectionTitle`, `Glyph` (行首图标块; 内容不是图标时用底座 `GlyphBox`) | `HomeBlocks.kt` |
 | 卡片 | `Card`, `CardHeader`, `StatCard`, `Panel`, `StatTile` (一格数字, 图标可空, `valueColor` 给语义色) | `Card.kt`, `HomeCharts.kt`, `HomeBlocks.kt` |
 | 按钮 | `HxButton` (variant / size 同 HX-UI); `Chip` (筛选, 选择); `PillButton` 只留给 `TaskCard` 选项 | `HxButton.kt`, `Controls.kt`, `TaskCard.kt` |
-| 分页 (页内切换) | `Tabs` + `TabItem` (对齐 HX-UI Tabs, 终端左栏 文件 / Docker) | `Tabs.kt` |
+| 分页 (页内切换) | `Tabs` + `TabItem` (对齐 HX-UI Tabs; 页面与插件里的分页优先用 `KitTabs`, 如 Docker 详情) | `Tabs.kt` |
+| 代码块 (只读) | `CodeBlock` (对齐 HX-UI CodeBlock: 标题栏文件名 + 语言, 行号, 不换行横滑, yaml 着色), 如 Docker 页的 compose 文件 | `CodeBlock.kt` |
 | 确认 | `ConfirmDialog` + `ConfirmTone` (对齐 HX-UI ConfirmDialog; `onConfirm` 可挂起, 失败留在框里), 二次确认不再用 material3 `AlertDialog` | `ConfirmDialog.kt` |
 | 标签与计数 | `SoftTag`, `CountChip`, `Dot`, `LiveDot` | `HomeBlocks.kt`, `HomeShell.kt`, `Card.kt`, `HomeCharts.kt` |
 | 开关, 进度 | `FlatSwitch`, `ProgressBar`, `ProgressLine`, `CheckBox` | `HomeBlocks.kt`, `TaskCard.kt` |

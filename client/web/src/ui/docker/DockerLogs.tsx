@@ -1,21 +1,22 @@
-import type { DkContainer } from "@hx-aioa/protocol";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
+import { DK_LOG_TAIL, type DkContainer } from "@hx-aioa/protocol";
+import { Badge } from "@hx/ui/ui/badge";
 import { useEffect, useRef, useState } from "react";
-import { DK_LOG_TAIL } from "@hx-aioa/protocol";
 import { createEngine } from "../../term/engine";
-import type { Tab } from "../../term/tabs";
+import type { DkApi } from "./source";
 
 const LOG_FONT = 12;
+const FOLLOWING = "跟随中";
 
-// 容器日志 (#206): 最近 DK_LOG_TAIL 行后一直跟随; 用终端同一个引擎显示, 颜色 (ANSI) 原样, 只读
-export function DockerLogs({ tab, c, onClose }: { tab: Tab; c: DkContainer; onClose: () => void }) {
+// 容器日志 (#206): 详情里的一页大视图, 最近 DK_LOG_TAIL 行后一直跟随; 用终端同一个引擎显示, 颜色 (ANSI) 原样, 只读; 离开这一页即停止跟随
+// 安卓同名 (ui/docker/DockerLogs.kt)
+export function DockerLogs({ dk, c }: { dk: DkApi; c: DkContainer }) {
   const box = useRef<HTMLDivElement>(null);
   const [note, setNote] = useState("加载中");
   useEffect(() => {
     let dead = false;
     const cleanup: (() => void)[] = [];
     void (async () => {
-      // 等弹窗动画把容器撑开再建, 否则量不到尺寸
+      // 等标签页撑开再建, 否则量不到尺寸
       await new Promise((r) => requestAnimationFrame(r));
       if (dead || !box.current) return;
       const e = await createEngine(box.current, { fontSize: LOG_FONT });
@@ -25,7 +26,7 @@ export function DockerLogs({ tab, c, onClose }: { tab: Tab; c: DkContainer; onCl
       ro.observe(box.current);
       cleanup.push(() => ro.disconnect());
       try {
-        const f = await tab.dk.logs(
+        const f = await dk.logs(
           c.id,
           DK_LOG_TAIL,
           (b) => e.write(fixNewlines(b)),
@@ -33,7 +34,7 @@ export function DockerLogs({ tab, c, onClose }: { tab: Tab; c: DkContainer; onCl
         );
         if (dead) return f.stop();
         cleanup.push(() => f.stop());
-        setNote("跟随中");
+        setNote(FOLLOWING);
       } catch (x) {
         setNote((x as Error).message);
       }
@@ -42,19 +43,17 @@ export function DockerLogs({ tab, c, onClose }: { tab: Tab; c: DkContainer; onCl
       dead = true;
       for (const f of cleanup.reverse()) f();
     };
-  }, [tab, c.id]);
+  }, [dk, c.id]);
   return (
-    <Dialog open onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="flex h-[80vh] max-w-[min(1100px,92vw)] flex-col gap-2 sm:max-w-[min(1100px,92vw)]">
-        <DialogHeader>
-          <DialogTitle className="font-mono text-sm">{c.name} 的日志</DialogTitle>
-          <DialogDescription>
-            {c.image} · 最近 {DK_LOG_TAIL} 行 · {note}
-          </DialogDescription>
-        </DialogHeader>
-        <div ref={box} className="min-h-0 flex-1 rounded-md border bg-background p-1" />
-      </DialogContent>
-    </Dialog>
+    <div className="flex min-h-0 flex-col gap-2">
+      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <Badge variant="outline" dot={note === FOLLOWING ? "success" : "muted"} live={note === FOLLOWING}>
+          {note}
+        </Badge>
+        最近 {DK_LOG_TAIL} 行
+      </div>
+      <div ref={box} aria-label={`${c.name} 的日志`} className="h-[62vh] min-h-72 rounded-md border bg-background p-1" />
+    </div>
   );
 }
 

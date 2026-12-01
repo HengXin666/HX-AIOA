@@ -71,7 +71,8 @@ jobs:
 
       - name: 复制探针脚本到静态资源
         run: |
-          cp ../tools/probe.mjs ../tools/probe-update.mjs ../tools/probe-term.mjs ../tools/probe-term-ring.mjs ../tools/probe-fs.mjs ../tools/probe-docker.mjs ../tools/probe-agent*.mjs public/
+          # 照 install.sh 的清单复制 (远程更新也按它下载); 清单里的文件缺了或漏了被导入的模块, 这一步直接失败
+          node ../tools/probe-files.mjs copy public/
           # Agent 命令行也随服务端发一份: <服务地址>/hxaioa.mjs
           npx esbuild ../cli/src/main.mjs --bundle --platform=node --format=esm --target=node22 --outfile=public/hxaioa.mjs
 

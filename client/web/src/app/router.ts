@@ -40,13 +40,8 @@ export function useLoc(): Loc {
 }
 
 // 下面是旧接口, 已有页面还在用; 新代码用 link / nav / useLoc
-export type ResTab = "hosts" | "cf" | "gh" | "drive" | "term" | "hxoa";
-export type Route =
-  | { name: "chats" }
-  | { name: "chat"; channel: string }
-  | { name: "overview" }
-  | { name: "settings" }
-  | { name: "res"; tab: ResTab; id?: string };
+export type ResTab = "hosts" | "cf" | "gh" | "drive" | "term" | "docker" | "hxoa";
+export type Route = { name: "chats" } | { name: "chat"; channel: string } | { name: "overview" } | { name: "settings" } | { name: "res"; tab: ResTab; id?: string };
 
 export function href(r: Route): string {
   switch (r.name) {
@@ -72,7 +67,7 @@ export function useRoute(): Route {
   if (loc.area === "chat") return loc.path[0] ? { name: "chat", channel: loc.path[0] } : { name: "chats" };
   if (loc.area === "me") return { name: "settings" };
   if (loc.area === "res") {
-    const tab = (["hosts", "cf", "gh", "drive", "term", "hxoa"] as const).find((t) => t === loc.path[0]) ?? "hosts";
+    const tab = (["hosts", "cf", "gh", "drive", "term", "docker", "hxoa"] as const).find((t) => t === loc.path[0]) ?? "hosts";
     return { name: "res", tab, id: loc.path[1] };
   }
   return { name: "overview" };

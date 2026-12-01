@@ -1,13 +1,13 @@
 import { PROBE_VERSION, type HostCard } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
-import { RefreshCw, SquareTerminal, Terminal, Trash2 } from "lucide-react";
+import { RefreshCw, RefreshCwOff, SquareTerminal, Terminal, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useUser } from "../../app/hooks";
 import { nav } from "../../app/router";
 import { probeUpdates } from "../../core/probe-updates";
-import { deleteProbe, reinstallCommand } from "../../core/probes";
+import { deleteProbe, reinstallCommand, setProbeAuto } from "../../core/probes";
 import { copyText, type MenuItem } from "../kit/PointMenu";
 
 // 主机的管理项 (#184): 更新探针 / 删除主机, 只给主账号; 主机页与总览设备小卡共用
@@ -29,6 +29,16 @@ export function useHostActions(onDeleted?: () => void) {
         hidden: legacy || !online,
         // 与 "全部更新" 走同一条路, 主机页顶部显示这一台的进度
         onSelect: () => probeUpdates.start([h]),
+      },
+      {
+        label: h.auto ? "关闭自动更新" : "开启自动更新",
+        icon: h.auto ? RefreshCwOff : RefreshCw,
+        hidden: legacy,
+        onSelect: () =>
+          void setProbeAuto(h.subject, !h.auto).then(
+            (r) => toast.success(r.auto ? (r.sent ? `已开启自动更新, 正在更新到 v${PROBE_VERSION}` : "已开启自动更新") : "已关闭自动更新"),
+            (e: Error) => toast.error(e.message),
+          ),
       },
       {
         label: "复制更新命令",

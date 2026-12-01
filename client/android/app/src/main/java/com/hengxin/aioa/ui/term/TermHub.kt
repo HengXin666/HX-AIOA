@@ -74,11 +74,14 @@ class TermHub(
     private val started = mutableMapOf<String, Long>()
     private var online = true
 
-    fun open(sid: String, subject: String, ticket: String, cols: Int, rows: Int, sink: TermSink): Boolean {
+    /** kind 为 [TERM_KIND_DK] 是 Docker 页的会话 (#206): 不开 pty, 只给 dk_* 挂靠, 不计终端时长。 */
+    fun open(sid: String, subject: String, ticket: String, cols: Int, rows: Int, sink: TermSink, kind: String? = null): Boolean {
         sessions[sid] = Sess(subject, sink, cols, rows)
-        started[sid] = now()
-        tally(Tally.TERM, 1)
-        return send(Frames.termOpen(sid, subject, ticket, cols, rows))
+        if (kind == null) {
+            started[sid] = now()
+            tally(Tally.TERM, 1)
+        }
+        return send(Frames.termOpen(sid, subject, ticket, cols, rows, kind))
     }
 
     fun input(sid: String, b64: String) {
