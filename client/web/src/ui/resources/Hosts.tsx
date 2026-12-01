@@ -1,5 +1,6 @@
 import { usePointMenu } from "../kit/PointMenu";
 import { hostMenu } from "./hostMenu";
+import { HostAutoUpdate } from "./HostAuto";
 import { HostButtons, useHostActions } from "./hostActions";
 import type { HostCard } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
@@ -137,7 +138,8 @@ export function HostsPage({ subject }: { subject?: string; layout: Layout }) {
             />
           )}
           {open && (
-            <div className="px-4 pb-6">
+            <div className="flex flex-col gap-3 px-4 pb-6">
+              <HostAutoUpdate h={open} />
               <HostButtons items={actions.items(open, up(open))} />
             </div>
           )}

@@ -306,3 +306,15 @@
 - 验证 (本机 Linux): `npm run typecheck` 0; `npm run build -w client/web` 0; agentgui 全部 check 通过 (acp 32, orch 32, limits 15, reduce 37, timeline 30, turn 25 等); `npm run e2e:agent` 全过 (runtime 67/67); `e2e-agent-orch` 28/28; `e2e-agent-platform` 51; `e2e-agent-xplat` 38; `e2e-agent-term` 3; `sh tools/e2e-agent-install.sh` (含真机拉起 5 项) 全过; server `npm test` 421/421; `check:plugins` 0。
 - 浏览器 (vite 5191 `?agmock`, playwright + `/usr/sbin/chromium`, 1440 暗色, 无页面报错): 提问表单 (空提交提示 必填, 选 预发 提交后卡片收起, 时间线 "已回答 · 这次发到哪个环境?"); 额度横幅 (倒计时, 取消自动重试后文字变化, 标签 "5 小时 已用完"); 子会话只读条, 点接管后出现输入框; 父会话回流结果没有轮次头与操作条。截图 `shots/r14-elicit.png`, `r14-elicit-answered.png`, `r14-limit-banner.png`, `r14-orch-readonly.png`, `r14-orch-result.png`。
 - 没做 / 限制: Windows / macOS 的 node-pty 与真机拉起只在 CI 跑, 本机没有; ACP v2 两种终端事件与提问表单目前用的适配器都不发, 只有单测与模拟; 接管状态只存本页内存。探针脚本有改动, 主机要重装探针 (`install.sh --agent`) 才生效。
+
+## R15 工作台终端与终端页共用会话层; 探针自动更新开关 (#126, 2026-12-01 22:10 起, oa_3)
+
+- 对齐: 终端页 (#206) 与工作台抽屉原来只共用探针 PTY 与渲染引擎, 会话层是两套 (抽屉走 hx term/*, 直连一断就关, 没有流控)。现在抽屉也用 `term/session.ts` 的 `TermSession`: 断线显示 "重连中" 并凭凭证接回, 按序号去重补发, `term_ack` 流控。
+- 探针 `probe-agent-term.mjs`: 新协议 `term_frame` 原样装 `term_*` 帧, 与终端页同一个 `createTerminals` (流控打开); 会话归开它的已配对设备, 直连断开只脱离, 同一设备凭凭证接回, 别的设备接不回; `term_open` 带 `asid`, cwd 取 Agent 会话目录。旧 hx `term/*` 保留 (旧网页), 同一个会话池。`ready` 帧加 `caps.termAttach`。
+- 网页: `TermSession` 加线路接口 `TermTransport` (默认 Hub) 与 `fresh` (无票据开新会话); `agentgui/term-link.ts` 一个 Agent 会话一份线路, 新探针转 `term_frame`, 旧探针翻成 hx `term/*`; 标签 sid 与凭证按 主机 + 会话 记 sessionStorage, 离开会话只脱离, 回来 / 刷新后接回, 接不回的悄悄去掉; 抽屉第一次打开后才挂终端并接回 (藏起来的盒子量不出尺寸)。`ui/term/useTermEngine.tsx` 抽出引擎绑定与 "重连中" 标, 终端页 `TermView` 与抽屉共用。接回回包重复时 `TermSession` 不再把序号退回去 (修了重复补发)。
+- 没合并的: 文件树, Docker, 传输, 分栏仍只在终端页; 抽屉标签条没换成终端页的 TabStrip (终端页的和 `termTabs` 全局状态绑在一起)。
+- 探针自动更新 (主人要求): Hub 新表 `probe_auto` (`server/src/probe-auto.ts`), `POST /api/v1/probes/<主体>/auto {on}`, 卡片带 `auto`; 开着的主机发 `host` 帧时 `pv` 落后就发 `probe_update`, 同一台隔 6 小时才再试; 刚打开且在线落后的当场发。网页主机详情加 "自动更新" 开关 (`HostAuto.tsx`), 右键菜单 开启 / 关闭自动更新, 卡片标 "已开自动更新"。安卓端没加 (只解析卡片, 多的字段忽略)。
+- 验证: `npm run typecheck` 0; `term-link.check` 19 项; `e2e-agent-gui-git` 40 项 (新增 term_frame 9 项: 打开带凭证, 输出带序号在会话 cwd, 别的设备不能写 / 接不回, 直连断开只脱离并从 0 补发, 关掉后接不回, 没开 AIOA_SHELL 拒绝); server `probe-manage.test` 新增自动更新 1 组 (没开不发, 403 / 400 / 404, 打开当场发 1 次, 旧版重连不马上重发, 重启后读回开关, 新版 / 无 pv 不发, 关掉后卡片不带)。
+- 浏览器 (vite 5191 `?agmock`, 模拟探针也实现了 `term_frame`, 1400x860): 打开抽屉 `echo r15-before` 得输出; 切到别的会话再回来, 同一个标签, 输出还在且只有一份; 再输 `pwd` 照常回显; 页面无报错。截图 `shots/r15-term-open.png`, `shots/r15-term-reattach.png`。
+- `PROBE_VERSION` 5 -> 6 (`tools/probe.mjs` 与 protocol 同步): R14 与这一轮都改了探针, 主机页会标 "可更新", 开了自动更新的上线就换。
+- 没测: 自动更新开关的界面没在浏览器里点 (主机页要 Hub 登录, ?agmock 不带), 只有 typecheck 与服务端测试; 真探针上的接回只有 e2e 单机脚本, 没跑真网页 + 真探针。探针脚本有改动, 主机要更新一次探针 (远程更新即可) 才有新协议; 开了自动更新的以后不用再手动点。

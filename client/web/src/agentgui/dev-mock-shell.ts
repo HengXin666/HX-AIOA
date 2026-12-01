@@ -27,6 +27,66 @@ function reply(cmd: string): string {
   return cmd ? `${cmd.split(" ")[0]}: 模拟终端只认 git status / pwd / echo\n` : "";
 }
 
+// 敲进来的字节: 回显, 回车后假装执行
+function typed(tid: string, d: string, out: (s: string) => void): void {
+  const s = new TextDecoder().decode(Uint8Array.from(atob(d), (c) => c.charCodeAt(0)));
+  for (const ch of s) {
+    if (ch === "\r") {
+      const r = reply((lines.get(tid) ?? "").trim());
+      lines.set(tid, "");
+      out(`\r\n${r.replace(/\n/g, "\r\n")}${PROMPT}`);
+    } else if (ch === "\x7f") {
+      lines.set(tid, (lines.get(tid) ?? "").slice(0, -1));
+      out("\b \b");
+    } else {
+      lines.set(tid, (lines.get(tid) ?? "") + ch);
+      out(ch);
+    }
+  }
+}
+
+// 新协议 term_frame (同真探针 probe-agent-term.mjs): 输出带序号进缓冲, 脱离后凭凭证接回并补发
+const bufs = new Map<string, { text: string; resume: string; prev?: string; on: boolean }>();
+export function mockTermFrame(f: Record<string, unknown>, emit: (f: unknown) => void): void {
+  const sid = String(f.sid);
+  const send = (x: Record<string, unknown>) => emit({ t: "term_frame", f: { sid, ...x } });
+  const b = bufs.get(sid);
+  const out = (s: string) => {
+    const t = bufs.get(sid);
+    if (!t) return;
+    const seq = enc.encode(t.text).length;
+    t.text += s;
+    if (t.on) send({ t: "term", d: b64(s), seq });
+  };
+  switch (f.t) {
+    case "term_open":
+      bufs.set(sid, { text: "", resume: `r${++n}`, on: true });
+      lines.set(sid, "");
+      send({ t: "term_ready", resume: bufs.get(sid)!.resume, from: 0 });
+      return void setTimeout(() => out(`模拟终端 (${String(f.cols)}x${String(f.rows)}, 断线可接回)\r\n${PROMPT}`), 50);
+    case "term_attach": {
+      // 同真探针: 也认上一张 (接回的回包可能丢了)
+      if (!b || (b.resume !== f.resume && b.prev !== f.resume)) return send({ t: "term_close", reason: "会话已结束或凭证无效" });
+      if (b.resume === f.resume) b.prev = b.resume;
+      b.resume = `r${++n}`;
+      b.on = true;
+      const all = enc.encode(b.text);
+      const from = Math.min(Number(f.from) || 0, all.length);
+      send({ t: "term_ready", resume: b.resume, from });
+      if (from < all.length) send({ t: "term", d: btoa(String.fromCharCode(...all.subarray(from))), seq: from });
+      return;
+    }
+    case "term":
+      return b?.on ? typed(sid, String(f.d), out) : undefined;
+    case "term_detach":
+      if (b) b.on = false;
+      return;
+    case "term_close":
+      bufs.delete(sid);
+      lines.delete(sid);
+  }
+}
+
 /** 处理 git / 终端的 hx; 不是这类方法返回 undefined; 出错抛异常 */
 export function mockShell(m: string, p: Record<string, unknown>, emit: (f: unknown) => void): unknown {
   const term = (tid: string, s: string) => emit({ t: "term", tid, d: b64(s) });
@@ -58,24 +118,9 @@ export function mockShell(m: string, p: Record<string, unknown>, emit: (f: unkno
       setTimeout(() => term(tid, `模拟终端 (${String(p.cols)}x${String(p.rows)})\r\n${PROMPT}`), 50);
       return { tid };
     }
-    case "term/write": {
-      const tid = String(p.tid);
-      const s = new TextDecoder().decode(Uint8Array.from(atob(String(p.d)), (c) => c.charCodeAt(0)));
-      for (const ch of s) {
-        if (ch === "\r") {
-          const out = reply((lines.get(tid) ?? "").trim());
-          lines.set(tid, "");
-          term(tid, `\r\n${out.replace(/\n/g, "\r\n")}${PROMPT}`);
-        } else if (ch === "\x7f") {
-          lines.set(tid, (lines.get(tid) ?? "").slice(0, -1));
-          term(tid, "\b \b");
-        } else {
-          lines.set(tid, (lines.get(tid) ?? "") + ch);
-          term(tid, ch);
-        }
-      }
+    case "term/write":
+      typed(String(p.tid), String(p.d), (s) => term(String(p.tid), s));
       return {};
-    }
     case "term/resize":
       return {};
     case "term/close":

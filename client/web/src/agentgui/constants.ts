@@ -119,6 +119,9 @@ export const TXT_TERM_OFF = "主机没开终端: 在主机上用 AIOA_SHELL=1 �
 // push / pull / 建 PR 要联网, 比普通 hx 请求等得久
 export const GIT_NET_TIMEOUT_MS = 130_000;
 export const STORAGE_AG_TERM_H = "aioa.ag.termH";
+// 工作台终端标签的 sid 与恢复凭证, 后接 .主机.Agent 会话 (sessionStorage)
+export const STORAGE_AG_TERMS = "aioa.ag.terms";
+export const TXT_TERM_NO_ATTACH = "探针版本旧, 不支持断线接回; 在主机上重新运行安装命令更新探针后可用";
 // 仓库没有任何远端时推送 / 拉取 / 建 PR 的原因
 export const TXT_NO_REMOTE = "没有远端";
 // 模型选择器的收藏与最近使用 (按主机分)

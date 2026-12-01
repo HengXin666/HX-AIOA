@@ -31,6 +31,8 @@ curl -fsSL -A hx-aioa-agent/1 https://你的域名/install.sh | sh -s -- --serve
 4. 开机保护 (在 `probe.mjs` 开头, 不依赖别的文件): 有标记就记一次启动; 新版 90 秒内没连上服务端就退出算一次失败; 连续 3 次失败把 `.prev/` 换回去退出, 拉起的就是旧版。连上并稳定 30 秒删掉标记。
 5. 开机补齐: 启动时按清单补齐缺的模块 (更早的探针远程更新只下载已有文件名, 新版新增的模块会缺); 终端与 Agent 模块加载失败只记日志, 指标与在线不受影响。
 
+自动更新: 主机详情里有 "自动更新" 开关 (右键菜单也有 开启 / 关闭自动更新), 只给主账号, 离线也能设。开关存在 Hub 的 `probe_auto` 表 (`server/src/probe-auto.ts`), 主机卡片带 `auto`。开着的主机上线 (发 `host` 帧) 时 `pv` 比 `PROBE_VERSION` 旧就自动发 `probe_update`, 走上面同一套更新; 服务端部署新版后探针都会重连, 所以发了新版就会自动更新。同一台两次自动更新至少隔 6 小时 (`PROBE_AUTO_RETRY_MS`), 新版自检不过以旧版重连时不会反复重发; 刚打开开关且在线落后的当场发一次。接口 `POST /api/v1/probes/<主体>/auto {on}`。没有 `pv` 的早期探针不能开。
+
 进度帧: 探针 → Hub `{t:"probe_update_status", subject, stage, done?, total?, err?}` (stage 为 download / restart / error), Hub 原样转给在看这台主机的客户端 (`server/src/probe-frames.ts`)。主机回到最新 `pv` 才算完成, 两分钟没回来算失败。
 
 测试: `server/test/probe-update.test.ts` (自检失败不动文件, 通过才换上, 开机补齐, 开机保护回退); 端到端 `tools/e2e-probe-update.mjs` (先把 `tools/probe*.mjs` 复制到 `server/public/` 再起 `wrangler dev --local`)。
@@ -61,7 +63,8 @@ App ⇄ Hub ⇄ 探针 原样转发字节 (base64), 探针用 python3 `pty` 开�
 
 - 探针给每个会话一个 1 MB 环形缓冲 (`tools/probe-term-ring.mjs`), 输出按字节编号 `seq`。没有客户端连着时会话保留 30 分钟 (`AIOA_TERM_KEEP_MIN` 可改), 超时才关 shell。
 - `term_ready` 下发一次性恢复凭证 `resume`。接回发 `term_attach {sid, resume, from}`, `from` 是客户端已收到的字节数; 探针从 `from` 补发并换一张新凭证 (刚用掉的那张在下一次接回前仍然有效, 防止 ready 在路上丢了)。`from` 已被缓冲覆盖时 `term_ready` 带 `trunc`, 页面提示 "只补回了最近 1 MB"。
-- 流控: 客户端回过一次 `term_ack` 后, 已发未确认的输出超过 512 KB (`TERM_ACK_WINDOW`) 探针暂停读 pty (从不回 ack 的旧客户端不做流控); 客户端每收 64 KB 或每 250 ms 回 `term_ack {seq}`。Agent 工作台里的终端 (`probe-agent-term`) 不回 ack, 关掉流控。
+- 流控: 客户端回过一次 `term_ack` 后, 已发未确认的输出超过 512 KB (`TERM_ACK_WINDOW`) 探针暂停读 pty (从不回 ack 的旧客户端不做流控); 客户端每收 64 KB 或每 250 ms 回 `term_ack {seq}`。
+- Agent 工作台的终端抽屉与终端页是同一套会话 (#126 R15): 帧不走 Hub, 走主机直连, 外面包一层 `{t:"term_frame", f}` (`tools/probe-agent-term.mjs`, 网页 `client/web/src/agentgui/term-link.ts`), `term_open` 带 Agent 会话 id (`asid`), 探针按它定 cwd。会话归开它的已配对设备: 直连断开只脱离, 同一设备凭凭证接回 (别的设备拿到凭证也接不回); 离开会话也只脱离, 标签的 sid 与凭证按 主机 + 会话 记在 sessionStorage, 回来或刷新后接回; 关掉标签才结束 shell。网页侧会话层 (`TermSession`) 与渲染 (`ui/term/useTermEngine.tsx`) 与终端页共用, 只换了线路 (`TermTransport`)。探针 `ready` 帧的 `caps.termAttach` 表示认这套; 旧探针退回 hx `term/open / write / resize / close` (没有接回, 直连断开即关)。
 - Hub (`server/src/terminal.ts`): 客户端断开给探针发 `term_detach` (不关会话); 探针断开给客户端发 `term_detach`, 客户端稍后重试接回。
 - 客户端 (`client/web/src/term/session.ts`): 链路重连与心跳由 `core/link` 负责; 会话层在链路恢复, `online`, `visibilitychange` 时接回, 主机不在时按 1 到 15 秒退避重试, 断开超过 30 分钟放弃。断线期间的输入排队 (上限 64 KB), 接回后按序发出; 收到的输出按 `seq` 去重, 所以不丢不重。连续 3 次接回都没回 ready 视为不认 `term_attach` 的旧探针, 提示更新探针。
 - 刷新页面: 标签的顺序, 名字, 主体与恢复凭证存在 `sessionStorage` (`aioa.term.tabs`), 刷新后自动接回还活着的会话, 不用再输密码。

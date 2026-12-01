@@ -5,7 +5,11 @@ import { b64ToBytes, takeNew, textToB64 } from "./codec";
 import { ACK_EVERY_MS, ATTACH_RETRY_MAX_MS, ATTACH_RETRY_MIN_MS, ATTACH_TIMEOUT_MS, GIVE_UP_MS, QUEUE_MAX, TXT_OLD_PROBE, TXT_TRUNC } from "./constants";
 
 export type TermStatus = "opening" | "live" | "reconnecting" | "closed";
-export type SessionInit = { sid: string; subject: string; cols: number; rows: number; ticket?: string; resume?: string; cwd?: string };
+// 帧走哪条线: 默认 Hub 长连接 (core/link); 工作台终端换成主机直连 (agentgui/term-link)
+export type TermTransport = { write(f: TermFrame): boolean; online(): boolean };
+const HUB: TermTransport = { write: (f) => link.write(f), online: () => link.state === "online" };
+// fresh: 没有票据也开新会话 (直连由设备签名鉴权)
+export type SessionInit = { sid: string; subject: string; cols: number; rows: number; ticket?: string; resume?: string; cwd?: string; fresh?: boolean; transport?: TermTransport };
 // 接回时探针换了几次凭证都没回 ready: 多半是不认 term_attach 的旧探针
 const OLD_PROBE_TRIES = 3;
 
@@ -43,9 +47,9 @@ export class TermSession {
   }
 
   start(): void {
-    if (this.init.ticket) {
+    if (this.init.ticket || (this.init.fresh && !this.resume)) {
       const { ticket, cwd } = this.init;
-      this.write({ t: "term_open", sid: this.sid, subject: this.subject, ticket, cols: this.cols, rows: this.rows, ...(cwd ? { cwd } : {}) });
+      this.write({ t: "term_open", sid: this.sid, subject: this.subject, ...(ticket ? { ticket } : {}), cols: this.cols, rows: this.rows, ...(cwd ? { cwd } : {}) });
       this.arm();
     } else this.attach();
   }
@@ -108,8 +112,12 @@ export class TermSession {
     for (const t of [this.ackTimer, this.retryTimer, this.waitTimer]) clearTimeout(t);
   }
 
+  private online(): boolean {
+    return (this.init.transport ?? HUB).online();
+  }
+
   private write(f: TermFrame): boolean {
-    return link.write(f);
+    return (this.init.transport ?? HUB).write(f);
   }
 
   // 等 ready 超时: 再试 (退避), 连续几次都没回多半是旧探针
@@ -118,7 +126,7 @@ export class TermSession {
     this.waitTimer = window.setTimeout(() => {
       if (this.live || this.status === "closed") return;
       if (!this.resume) return this.end("打开超时, 主机没有响应");
-      if (++this.tries >= OLD_PROBE_TRIES && link.state === "online") return this.end(TXT_OLD_PROBE);
+      if (++this.tries >= OLD_PROBE_TRIES && this.online()) return this.end(TXT_OLD_PROBE);
       this.lost("");
     }, ATTACH_TIMEOUT_MS);
   }
@@ -130,8 +138,9 @@ export class TermSession {
     // 补发的起点: 已收到的之后 (或刷新后的 0); trunc 说明中间有一段被缓冲覆盖了
     if (from !== undefined) {
       if (trunc && this.seq > 0) this.output.emit(new TextEncoder().encode(`\r\n\x1b[2m[${TXT_TRUNC}]\x1b[0m\r\n`));
-      this.seq = from;
-      this.acked = from;
+      // 比已收到的还早 (同一会话的两次接回回包都到了): 不退回, 重复的字节由 data() 按序号丢掉
+      this.seq = Math.max(this.seq, from);
+      this.acked = this.seq;
     }
     this.status = "live";
     this.reason = "";
@@ -174,7 +183,7 @@ export class TermSession {
     if (!this.lostAt) this.lostAt = Date.now();
     if (Date.now() - this.lostAt > GIVE_UP_MS) return this.end("断开太久, 会话已结束");
     clearTimeout(this.retryTimer);
-    if (link.state === "online" && this.resume) {
+    if (this.online() && this.resume) {
       this.retryTimer = window.setTimeout(() => this.attach(), this.retry);
       this.retry = Math.min(this.retry * 2, ATTACH_RETRY_MAX_MS);
     }

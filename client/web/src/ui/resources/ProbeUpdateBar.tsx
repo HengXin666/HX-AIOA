@@ -26,7 +26,12 @@ export function ProbeUpdateBadge({ h }: { h: HostCard }) {
   const u = run?.items.find((x) => x.subject === h.subject);
   if (u) return <Badge variant="outline" dot={DOT[u.state]} className="self-start" title={u.err}>探针{STATE_TEXT(u)}</Badge>;
   if (!isStale(h)) return null;
-  return <Badge variant="outline" dot="info" className="self-start">探针可更新到 v{PROBE_VERSION}</Badge>;
+  return (
+    <Badge variant="outline" dot="info" className="self-start">
+      探针可更新到 v{PROBE_VERSION}
+      {h.auto ? " · 已开自动更新" : ""}
+    </Badge>
+  );
 }
 
 // 主机页顶部 (#206): 有旧版探针时整页提示, 一键全部更新, 更新中显示整体进度与每台的阶段

@@ -90,6 +90,8 @@ export const PATH_PROBE_SCOPE = `${API_V1}/probes/{id}/scope`;
 export const PATH_PROBE = `${API_V1}/probes/{id}`;
 // #184: POST 让在线探针自更新 (重新下载探针文件并重启)
 export const PATH_PROBE_UPDATE = `${API_V1}/probes/{id}/update`;
+// POST {on}: 探针自动更新开关 (开着的主机版本落后时, 上线就自动远程更新)
+export const PATH_PROBE_AUTO = `${API_V1}/probes/{id}/auto`;
 export const PATH_SHELL_TICKET = `${API_V1}/shell/ticket`;
 export const PATH_CF_USAGE = `${API_V1}/cf/usage`;
 export const PATH_CF_ZONES = `${API_V1}/cf/zones`;

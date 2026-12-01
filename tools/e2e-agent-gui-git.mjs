@@ -7,7 +7,7 @@ import path from "node:path";
 import { handleHx } from "./probe-agent-api.mjs";
 import { editorOpen, gitBranches, gitChanges, gitCheckout, gitCommit, gitPr, gitPrInfo, gitPull, gitPush, TXT_NO_REMOTE } from "./probe-agent-git.mjs";
 import { gitStatus } from "./probe-agent-hx.mjs";
-import { createAgentTerms, TXT_SHELL_OFF } from "./probe-agent-term.mjs";
+import { createAgentTerms, TXT_SHELL_OFF, TXT_TERM_GONE } from "./probe-agent-term.mjs";
 
 const MAIN = "main";
 const FEAT = "feat/tree";
@@ -142,7 +142,47 @@ async function term(cwd) {
   check("连接断开关掉它的终端", (() => { try { t.write(a, { tid: second.tid, d: "" }); return ""; } catch (e) { return e.message; } })().includes("不存在"));
 }
 
+// 新协议 (term_frame): 与终端页同一套会话, 直连断开只脱离, 同一设备凭凭证接回并补发, 别的设备接不回
+async function termFrames(cwd) {
+  const t = createAgentTerms({ enabled: true, cwdOf: (asid) => (asid === "s1" ? cwd : (() => { throw new Error("会话不存在: x"); })()) });
+  const frames = [];
+  const a = { device: "d1", push: (f) => frames.push(f) };
+  const a2 = { device: "d1", push: (f) => frames.push(f) };
+  const other = { device: "d2", push: (f) => frames.push(f) };
+  const of = (sid, type) => frames.filter((x) => x.t === "term_frame" && x.f.sid === sid && x.f.t === type).map((x) => x.f);
+  const text = (sid) => of(sid, "term").map((f) => Buffer.from(f.d, "base64").toString()).join("");
+  t.frame(a, { t: "term_open", sid: "bad", asid: "nope", cols: 80, rows: 24 });
+  check("term_frame 会话不存在时回 term_close", of("bad", "term_close")[0]?.reason?.includes("不存在"));
+  t.frame(a, { t: "term_open", sid: "x1", asid: "s1", cols: 100, rows: 30 });
+  const ready = of("x1", "term_ready")[0];
+  check("term_frame 打开回 term_ready 带恢复凭证", !!ready?.resume && ready.from === 0, JSON.stringify(ready));
+  t.frame(a, { t: "term", sid: "x1", d: Buffer.from("echo hx-$((40+2)); pwd\n").toString("base64") });
+  for (let i = 0; i < 50 && !text("x1").includes("hx-42"); i++) await sleep(100);
+  check("term_frame 输出带序号, 在会话 cwd", text("x1").includes("hx-42") && text("x1").includes(fs.realpathSync(cwd)) && of("x1", "term").every((f) => Number.isInteger(f.seq)));
+  t.frame(other, { t: "term", sid: "x1", d: Buffer.from("exit\n").toString("base64") });
+  check("别的设备不能写", of("x1", "term_close").some((f) => f.reason === "会话不存在"));
+  frames.length = 0;
+  t.drop(a);
+  t.frame(other, { t: "term_attach", sid: "x1", resume: ready.resume, from: 0 });
+  check("别的设备凭凭证也接不回", of("x1", "term_close")[0]?.reason === TXT_TERM_GONE);
+  frames.length = 0;
+  t.frame(a2, { t: "term_attach", sid: "x1", resume: ready.resume, from: 0, cols: 90, rows: 20 });
+  const back = of("x1", "term_ready")[0];
+  check("直连断开只脱离, 同一设备接回并从 0 补发", !!back?.resume && back.resume !== ready.resume && text("x1").includes("hx-42"), JSON.stringify(back));
+  t.frame(a2, { t: "term_ack", sid: "x1", seq: 1 });
+  t.frame(a2, { t: "term_close", sid: "x1" });
+  frames.length = 0;
+  t.frame(a2, { t: "term_attach", sid: "x1", resume: back.resume, from: 0 });
+  check("关掉后接不回", of("x1", "term_close")[0]?.reason === TXT_TERM_GONE);
+  const off = createAgentTerms({ enabled: false });
+  const got = [];
+  off.frame({ device: "d1", push: (f) => got.push(f) }, { t: "term_open", sid: "y", asid: "s1" });
+  check("没开 AIOA_SHELL 时 term_frame 也拒绝", got[0]?.f?.reason === TXT_SHELL_OFF);
+  t.stop();
+}
+
 const cwd = await git();
 await term(cwd);
+await termFrames(cwd);
 console.log(`\n${pass} 项通过, ${fail} 项失败`);
 process.exit(fail ? 1 : 0);

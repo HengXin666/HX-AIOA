@@ -45,6 +45,11 @@ export function updateProbe(subject: string): Promise<unknown> {
   return api(`${probePath(subject)}/update`, { method: "POST" });
 }
 
+// 探针自动更新开关: 开着的主机版本落后时, 上线就自动远程更新; sent = 这次当场发了几台
+export function setProbeAuto(subject: string, on: boolean): Promise<{ ok: boolean; auto: boolean; sent: number }> {
+  return api(`${probePath(subject)}/auto`, { method: "POST", body: JSON.stringify({ on }) });
+}
+
 // 已装主机原地更新: 不带参数时 install.sh 沿用已装配置, 只重新下载探针文件
 export function reinstallCommand(): string {
   return `curl -fsSL -A ${AGENT_UA} ${location.origin}${INSTALL_PATH} | sh`;
