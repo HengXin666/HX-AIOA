@@ -119,6 +119,8 @@ data class HostCard(
     val beatsAt: Long? = null,
     /** 探针版本 (#184); null 是更早的探针, 不认远程更新。 */
     val pv: Int? = null,
+    /** 主人开了探针自动更新 (Hub 填): 上线时版本落后就自动远程更新。 */
+    val auto: Boolean = false,
 )
 
 // 与 protocol/src/index.ts 及 protocol/src/v1/frames.ts 保持一致, 协议改动先改那边; 未知 t 忽略
@@ -228,6 +230,7 @@ object Frames {
             beats = h.optString("beats").ifEmpty { null },
             beatsAt = if (h.has("beatsAt")) h.optLong("beatsAt") else null,
             pv = num("pv")?.toInt(),
+            auto = h.optBoolean("auto"),
         )
     }
 

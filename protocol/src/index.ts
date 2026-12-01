@@ -113,7 +113,7 @@ export type MetricFrame = { t: "metric"; subject: string; points: MetricPoint[];
 // 主机卡片: 服务端只放在探针那条连接的 attachment 里 (休眠也在), 不落库; 断开时记一行离线快照
 export type HostInfo = { hostname?: string; ip?: string; os?: string; arch?: string; cores?: number; memTotal?: number; diskTotal?: number; bootAt?: number; shell?: boolean; agent?: AgHostInfo; pv?: number };
 // 探针版本 (#184): tools/probe.mjs 的 PROBE_VERSION 要与它同步; 卡片上 pv 小于它就提示可更新, 没有 pv 是更早的探针 (不认远程更新, 要重装一次)
-export const PROBE_VERSION = 6;
+export const PROBE_VERSION = 7;
 // 服务端让探针自更新: 探针重新下载自己的文件后退出, 由 systemd 拉起 (没有 systemd 时自己再起一个)
 export type ProbeUpdateFrame = { t: "probe_update" };
 // beats: 心跳条, 从旧到新每格一个字符 (g 正常, y 延迟大, r 失联, n 无数据), 最后一格截至 beatsAt

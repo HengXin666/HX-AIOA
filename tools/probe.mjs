@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // 与 protocol 的 PROBE_VERSION 同步; 改了探针行为就加一
-const PROBE_VERSION = 6;
+const PROBE_VERSION = 7;
 const HERE = dirname(fileURLToPath(import.meta.url));
 const UPDATER = "probe-update.mjs";
 // 与 probe-update.mjs 的同名常量一致 (开机保护不能依赖它, 它可能还没下载)
@@ -26,6 +26,8 @@ const BOOT_STABLE_MS = 30_000;
 
 const IDLE_SAMPLE_MS = 60_000;
 const HISTORY_POINTS = 1440;
+// 历史与在线记录落盘间隔 (退出时也存一次)
+const STATE_SAVE_MS = 5 * 60_000;
 const PING_MS = 30_000;
 const RETRY_MIN_MS = 1_000;
 const RETRY_MAX_MS = 60_000;
@@ -54,6 +56,7 @@ if (process.env.AIOA_SELFTEST === "1") {
   await import(`./${UPDATER}`);
   if (SHELL_ON) await import("./probe-term.mjs");
   if (AGENT_ON) await import("./probe-agent.mjs");
+  await import("./probe-state.mjs");
   process.exit(0);
 }
 
@@ -260,7 +263,8 @@ function hostInfo() {
 
 // 24 小时在线率与心跳条: 每分钟记一次 {时间, 是否在线, 最近一次 ping 往返毫秒}
 const upTicks = [];
-const STARTED = Date.now();
+// 有记录的最早时间: 重启后从落盘的状态接上 (probe-state.mjs), 之前的格子才记 n
+let started = Date.now();
 const BEAT_SLOTS = 60;
 const BEAT_SLOT_MS = 24 * 60_000;
 const SLOW_RTT_MS = 1500;
@@ -277,7 +281,7 @@ function beats(now) {
   for (let i = BEAT_SLOTS - 1; i >= 0; i--) {
     const end = now - i * BEAT_SLOT_MS;
     const start = end - BEAT_SLOT_MS;
-    if (end <= STARTED) {
+    if (end <= started) {
       out += "n";
       continue;
     }
@@ -468,6 +472,19 @@ if (term) console.log("终端已开启 (AIOA_SHELL=1)");
 const agent = AGENT_ON ? await optional("Agent GUI", async () => (await import("./probe-agent.mjs")).createAgent({ send, subject })) : null;
 // Agent 子进程是独立进程组, 探针退出时一并结束
 if (agent) for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => (agent.close(), process.exit(0)));
+// 接上重启前的历史: 在线率, 心跳条, 指标走势不因远程更新或重启清零; 模块缺了只是不接
+const keep = await optional("历史数据", () => import("./probe-state.mjs"));
+if (keep) {
+  const old = keep.loadState(HERE, { stepMs: IDLE_SAMPLE_MS, max: HISTORY_POINTS });
+  history.push(...old.history);
+  upTicks.push(...old.upTicks);
+  if (old.started) started = old.started;
+  const save = () => keep.saveState(HERE, { history, upTicks, started });
+  setInterval(save, STATE_SAVE_MS);
+  process.on("exit", save);
+  // 默认的 SIGTERM 不走 exit 事件 (开了 Agent 时它自己的处理会 exit)
+  if (!agent) for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => process.exit(0));
+}
 remember(sample());
 setInterval(tick, IDLE_SAMPLE_MS);
 setInterval(sendHost, SNAPSHOT_MS);

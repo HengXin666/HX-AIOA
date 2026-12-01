@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import com.hengxin.aioa.ui.settings.CfUsageCard
 import com.hengxin.aioa.ui.term.AddHostDialog
 import com.hengxin.aioa.ui.term.DeleteHostDialog
+import com.hengxin.aioa.ui.term.setHostAuto
 import com.hengxin.aioa.ui.term.updateHost
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
@@ -103,6 +104,7 @@ fun MetricsPage(chat: ChatModel) {
                 LongItem("复制主机名") { copyTo(context, clip, h.hostname ?: h.subject, "主机名") },
                 h.ip?.let { ip -> LongItem("复制 IP") { copyTo(context, clip, ip, " IP") } },
                 if (h.online && h.pv != null) LongItem("更新探针") { scope.launch { Toast.makeText(context, updateHost(context, h.subject), Toast.LENGTH_SHORT).show() } } else null,
+                if (h.pv != null) LongItem(if (h.auto) "关闭自动更新" else "开启自动更新") { scope.launch { Toast.makeText(context, setHostAuto(context, h.subject, !h.auto), Toast.LENGTH_SHORT).show() } } else null,
                 LongItem("删除主机", danger = true) { dropping = h.subject },
             )
         }) { s -> openHost = if (openHost == s) null else s }
@@ -113,6 +115,7 @@ fun MetricsPage(chat: ChatModel) {
                 onTerminal = { openTerm(h.subject) },
                 onUpdate = { scope.launch { Toast.makeText(context, updateHost(context, h.subject), Toast.LENGTH_SHORT).show() } },
                 onDelete = { dropping = h.subject },
+                onAuto = { on -> scope.launch { Toast.makeText(context, setHostAuto(context, h.subject, on), Toast.LENGTH_SHORT).show() } },
             )
         }
         // 旧版探针不发主机卡片, 仍用原来的指标格子

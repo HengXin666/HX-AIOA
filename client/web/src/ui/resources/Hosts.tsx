@@ -138,8 +138,7 @@ export function HostsPage({ subject }: { subject?: string; layout: Layout }) {
             />
           )}
           {open && (
-            <div className="flex flex-col gap-3 px-4 pb-6">
-              <HostAutoUpdate h={open} />
+            <div className="px-4 pb-6">
               <HostButtons items={actions.items(open, up(open))} />
             </div>
           )}
@@ -209,6 +208,8 @@ function Detail({
           <ScopeFix subject={subject} shell={info?.shell === true} />
         )}
         {h && <ProbeCard h={h} online={online} compact />}
+        {/* 自动更新紧跟主机卡片: 放到图表下面要滚到底才看得到 */}
+        {h && <HostAutoUpdate h={h} />}
         {!groups.length && (
           <p className="text-sm text-muted-foreground">
             {online ? "等探针推送指标" : "探针离线, 没有实时数据"}

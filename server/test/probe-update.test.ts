@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { heal, stageAndSwap } from "../../tools/probe-update.mjs";
 
 const TOOLS = fileURLToPath(new URL("../../tools/", import.meta.url));
-const BASE = ["probe.mjs", "probe-update.mjs", "probe-term.mjs", "probe-term-ring.mjs", "probe-fs.mjs"];
+const BASE = ["probe.mjs", "probe-update.mjs", "probe-state.mjs", "probe-term.mjs", "probe-term-ring.mjs", "probe-fs.mjs"];
 const UA = "test";
 const INSTALL = `FILES="${BASE.join(" ")}"\n[ "$AGENT_ON" = 1 ] && FILES="$FILES probe-agent.mjs"\n[ "$AGENT_ON" != 1 ] && [ "$SHELL_ON" = 1 ] && FILES="$FILES probe-agent-platform.mjs"\n`;
 
