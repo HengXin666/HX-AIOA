@@ -6,7 +6,7 @@ import { HARNESS } from "../../../core/constants";
 import { shortTime } from "../../ChatList";
 import { TaskCard } from "../../agent/TaskCard";
 import { useAnswer } from "../../agent/useAnswer";
-import { Panel, Quiet, TONE } from "../parts";
+import { KitBlock, KitQuiet, TONE } from "../../kit";
 
 const SHOWN = 6;
 const STATE = {
@@ -27,10 +27,9 @@ export function Tasks({ className }: { className?: string }) {
     .sort((a, b) => b.updated - a.updated)
     .slice(0, SHOWN);
   return (
-    <Panel
+    <KitBlock
       title={`${HARNESS} 任务`}
       icon={<GTasks />}
-      tone="teal"
       count={tasks.length}
       hint="进行中与最近结束"
       className={className}
@@ -45,7 +44,7 @@ export function Tasks({ className }: { className?: string }) {
         />
       ))}
       {!recent.length && !waiting.length && (
-        <Quiet icon={<Activity />}>还没有任务</Quiet>
+        <KitQuiet icon={<Activity />}>还没有任务</KitQuiet>
       )}
       <div className="-mx-2 flex flex-col">
         {recent.map((t) => {
@@ -74,6 +73,6 @@ export function Tasks({ className }: { className?: string }) {
           );
         })}
       </div>
-    </Panel>
+    </KitBlock>
   );
 }

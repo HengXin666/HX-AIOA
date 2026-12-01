@@ -7,7 +7,7 @@ import { api } from "../../core/auth";
 import { LOCALE } from "../../core/constants";
 import { shortTime } from "../ChatList";
 import { sizeText } from "../MessageParts";
-import { Quiet, Section, TONE, tint } from "../overview/parts";
+import { KitBlock, KitQuiet, tint, TONE } from "../kit";
 import { CfStores, CfZonesPanel } from "./CfMore";
 import { useOnce } from "./useOnce";
 
@@ -90,9 +90,9 @@ export function CfUsagePage() {
         {r.error && <p className="text-sm text-destructive">{r.error}</p>}
         {r.busy && <Skeleton className="h-48 w-full rounded-xl" />}
         {u && !u.configured && (
-          <Quiet icon={<Cloud />}>
+          <KitQuiet icon={<Cloud />}>
             服务端没有配置 CF_API_TOKEN, 见 docs/deploy/cf-usage.md
-          </Quiet>
+          </KitQuiet>
         )}
         {u?.configured && (
           <>
@@ -127,17 +127,11 @@ export function CfUsagePage() {
               {items.map((it) => {
                 const f = it.limit ? it.used / it.limit : 0;
                 return (
-                  <Section
+                  <KitBlock
                     key={it.key}
                     title={it.label}
                     icon={<GaugeIcon />}
-                    tone={
-                      f >= WARN_AT
-                        ? "danger"
-                        : f >= HALF_AT
-                          ? "warning"
-                          : "success"
-                    }
+                    danger={f >= WARN_AT}
                   >
                     <Gauge
                       value={Math.min(PCT, f * PCT)}
@@ -150,7 +144,7 @@ export function CfUsagePage() {
                     <p className="text-center text-xs text-muted-foreground tabular-nums">
                       {num(it.used)} / {num(it.limit)} {it.unit}
                     </p>
-                  </Section>
+                  </KitBlock>
                 );
               })}
             </div>
@@ -220,10 +214,9 @@ function Split({ it }: { it: Item }) {
   const pct = (n: number) =>
     `${Math.min(PCT, it.limit ? (n / it.limit) * PCT : 0)}%`;
   return (
-    <Section
+    <KitBlock
       title={it.label}
       icon={<Cloud />}
-      tone="primary"
       hint={`${num(it.used)} / ${num(it.limit)} ${it.unit}, ${(f * PCT).toFixed(1)}%`}
     >
       <div className="flex items-center gap-5">
@@ -280,7 +273,7 @@ function Split({ it }: { it: Item }) {
           </ul>
         </div>
       </div>
-    </Section>
+    </KitBlock>
   );
 }
 
@@ -288,10 +281,9 @@ function Storage({ s }: { s: NonNullable<CfUsage["storage"]> }) {
   const used = s.storedBytes ?? 0;
   const f = s.limit ? used / s.limit : 0;
   return (
-    <Section
+    <KitBlock
       title="存储 (不按天重置)"
       icon={<Database />}
-      tone="teal"
       hint={`DO 存储 ${sizeText(used)} / ${sizeText(s.limit)}`}
     >
       <div className="flex items-center gap-5">
@@ -315,6 +307,6 @@ function Storage({ s }: { s: NonNullable<CfUsage["storage"]> }) {
           {s.error && <span className="text-destructive">{s.error}</span>}
         </div>
       </div>
-    </Section>
+    </KitBlock>
   );
 }

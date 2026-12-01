@@ -9,7 +9,7 @@ import { chats } from "../../core/chats";
 import { CLOUD_AGENT_LABEL } from "../../core/constants";
 import { buildPulse, lifetime, streakOf, type PulseSpan } from "../../core/pulse";
 import { useActivity } from "../shell/activity";
-import { Feat, Quiet, Section, TONE } from "./parts";
+import { KitBlock, KitQuiet, KitStat, TONE } from "../kit";
 
 const HUNDRED = 100;
 const CHART_H = 220;
@@ -49,10 +49,9 @@ export function Pulse({ className }: { className?: string }) {
   const busiest = life ? Math.max(0, ...life.perDay.values()) : null;
 
   return (
-    <Section
+    <KitBlock
       title="活跃"
       icon={<GPulse />}
-      tone="primary"
       className={className}
       hint={`我和${CLOUD_AGENT_LABEL}发出的消息${data?.peak ? `, 峰值 ${data.peak.label} 有 ${data.peak.count} 条` : ""}`}
       action={
@@ -69,7 +68,7 @@ export function Pulse({ className }: { className?: string }) {
         <Skeleton className="w-full rounded-lg" style={{ height: CHART_H }} />
       ) : data.mine + data.agent === 0 ? (
         <div className="flex" style={{ height: CHART_H }}>
-          <Quiet icon={<Activity />}>{span === "day" ? "今天还没有消息" : "这周还没有消息"}</Quiet>
+          <KitQuiet icon={<Activity />}>{span === "day" ? "今天还没有消息" : "这周还没有消息"}</KitQuiet>
         </div>
       ) : (
         <AreaTrend
@@ -85,12 +84,12 @@ export function Pulse({ className }: { className?: string }) {
         />
       )}
       <div className="grid grid-cols-4 gap-4 border-y py-3">
-        <Feat value={life ? streakOf(life.perDay) : null} label="天连续活跃" color={TONE.green} />
-        <Feat value={busiest} label="条最忙一天" color={TONE.teal} />
-        <Feat value={life?.total ?? null} label="条最近消息" color={TONE.primary} />
-        <Feat value={life ? (life.total ? Math.round((life.agent * HUNDRED) / life.total) : 0) : null} label={`% 由${CLOUD_AGENT_LABEL}发出`} color={TONE.amber} />
+        <KitStat value={life ? streakOf(life.perDay) : null} label="天连续活跃" color={TONE.green} />
+        <KitStat value={busiest} label="条最忙一天" color={TONE.teal} />
+        <KitStat value={life?.total ?? null} label="条最近消息" color={TONE.primary} />
+        <KitStat value={life ? (life.total ? Math.round((life.agent * HUNDRED) / life.total) : 0) : null} label={`% 由${CLOUD_AGENT_LABEL}发出`} color={TONE.amber} />
       </div>
       {events ? <HeatCalendar values={heat} weeks={HEAT_WEEKS} unit="条" label="每天的消息数" color={TONE.primary} className="w-full" /> : <Skeleton className="h-[120px] w-full rounded-lg" />}
-    </Section>
+    </KitBlock>
   );
 }

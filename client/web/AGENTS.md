@@ -45,19 +45,19 @@
 
 ## 界面只用这些组件 (硬性)
 
-先用 AIOA Kit (`src/ui/kit`, #214): 与安卓 kit 包同名的品牌件, 目录与用途在 `protocol/src/v1/ui-kit.ts` (生成的说明见 `docs/api/plugin-ui.md`)。页面级与区块级的东西 (整页页头与特色背景 `KitPage`, 区块卡片 `KitBlock`, 折叠段 `KitFold`, 标签页 `KitTabs`, 数字格 `KitStats`, 小事实 `KitFacts`, 列表行 `KitRow` / `KitRowGroup`, 分组树 `KitTree`, 提示条 `KitNotice`, 空态 `KitQuiet`, 进度 `KitSteps`, 按钮排 `KitActions`, 表单排法 `KitForm`) 一律用它; 原子控件 (按钮, 输入框, 徽标, 弹层) 仍按下表直接用 HX-UI。`overview/parts.tsx` 的 `Section` `Panel` `Quiet` `Feat` `TONE` 是 Kit 的旧名字, 新代码直接引 `../kit`。`npm run check:kit` 核对两端齐全, 页面里的原生控件与写死颜色按 `design/ui-debt.json` 只减不增。
+先用 AIOA Kit (`src/ui/kit`, #214): 与安卓 kit 包同名的品牌件, 目录与用途在 `protocol/src/v1/ui-kit.ts` (生成的说明见 `docs/api/plugin-ui.md`)。页面级与区块级的东西 (整页页头与特色背景 `KitPage`, 区块卡片 `KitBlock`, 折叠段 `KitFold`, 标签页 `KitTabs`, 数字格 `KitStats`, 小事实 `KitFacts`, 列表行 `KitRow` / `KitRowGroup`, 分组树 `KitTree`, 提示条 `KitNotice`, 空态 `KitQuiet`, 进度 `KitSteps`, 按钮排 `KitActions`, 表单排法 `KitForm`) 一律用它; 原子控件 (按钮, 输入框, 徽标, 弹层) 仍按下表直接用 HX-UI。旧名字 `Section` `Panel` `Quiet` `Feat` 已删; 配色 `TONE` `SERIES` `tint` 也从 `src/ui/kit` 引, `overview/parts.tsx` 只剩总览专用的 `Ring` `Meter` 等。`npm run check:kit` 核对两端齐全, 页面里的原生控件与写死颜色按 `design/ui-debt.json` 只减不增。
 
 | 用途 | 组件 | 引入 |
 | --- | --- | --- |
-| 主题与令牌 | `ThemeProvider` / `useTheme`; 颜色只用令牌类 (`text-muted-foreground` `bg-card` `border-border` `text-success` `text-warning` `text-destructive` `text-info`), 图表配色用 `TONE` / `SERIES` / `tint` | `@hx/ui/theme`, `src/ui/overview/parts.tsx` |
-| 卡片与区块 | `Card` + `CardHeader` / `CardTitle` / `CardDescription` / `CardAction` / `CardContent`; 页面区块 `Section` / `Panel` (标题 + 图标 + 计数 + 右上动作) | `@hx/ui/ui/card`, `src/ui/overview/parts.tsx` |
-| 列表行 (页面与插件列表的默认写法) | `ItemGroup` + `Item` / `ItemTrigger` / `ItemMedia` / `ItemContent` / `ItemTitle` / `ItemDescription` / `ItemMeta` / `ItemActions` / `ItemSeparator` | `@hx/ui/ui/item` |
+| 主题与令牌 | `ThemeProvider` / `useTheme`; 颜色只用令牌类 (`text-muted-foreground` `bg-card` `border-border` `text-success` `text-warning` `text-destructive` `text-info`), 图表配色用 `TONE` / `SERIES` / `tint` | `@hx/ui/theme`, `src/ui/kit` |
+| 卡片与区块 | 页面区块一律 `KitBlock` (标题 + 图标 + 计数 + 右上动作), 区块里分段 `KitSection`, 次要信息 `KitFold`; 只有 Kit 不适用的特殊卡片才直接用 `Card` + `CardHeader` / `CardTitle` / `CardContent` | `src/ui/kit`, `@hx/ui/ui/card` |
+| 列表行 | 数据行 (名称, 次行, 右侧值, 点开详情) 用 `KitRowGroup` + `KitRow`, 分组用 `KitTree`; 只在要自定义行内结构时直接用 `ItemGroup` + `Item` / `ItemContent` / `ItemTitle` / `ItemDescription` / `ItemMeta` / `ItemActions` | `src/ui/kit`, `@hx/ui/ui/item` |
 | 折叠 | `Collapsible` / `CollapsibleTrigger` / `CollapsibleContent`; 多段同级折叠用 `Accordion` | `@hx/ui/ui/collapsible`, `@hx/ui/ui/accordion` |
 | 按钮 | `Button` (variant / size 按 HX-UI), 危险操作配 `ConfirmDialog` | `@hx/ui/ui/button`, `@hx/ui/ui/confirm-dialog` |
 | 表单 | `Field` 包控件; `Input` `Textarea` `Select*` `Switch` `Checkbox` `RadioGroup` `Slider` `DatePicker` | `@hx/ui/ui/<名字>` |
 | 标签与状态 | `Badge` (dot / live), `Kbd`, `Tooltip` | `@hx/ui/ui/badge` 等 |
-| 数字与指标 | `Feat` (数字在上说明在下), `Fact` (横排), `Ring`, `Meter`; 走势 `Sparkline` 及 `@hx/ui/data` 图表 | `src/ui/overview/parts.tsx`, `@hx/ui/data` |
-| 提示与空态 | `Alert` (variant), `Quiet` (卡片内空态) 或 `Empty`, 加载 `Skeleton` / `Spin`, 进度 `Progress`, 消息 `toast` (sonner) | `@hx/ui/ui/<名字>`, `src/ui/overview/parts.tsx` |
+| 数字与指标 | `KitStat` / `KitStats` (数字在上说明在下), `KitFacts` (横排小事实); 总览专用 `Ring`, `Meter`; 走势 `Sparkline` 及 `@hx/ui/data` 图表 | `src/ui/kit`, `src/ui/overview/parts.tsx`, `@hx/ui/data` |
+| 提示与空态 | 区块里的提示条 `KitNotice`, 卡片内空态 `KitQuiet`, 第 i / n 项进度 `KitSteps`; 原子件 `Alert` `Empty`, 加载 `Skeleton` / `Spin`, 进度条 `Progress`, 消息 `toast` (sonner) | `src/ui/kit`, `@hx/ui/ui/<名字>` |
 | 弹层 | `Dialog` `Sheet` `Popover` `DropdownMenu` `ContextMenu` `HoverCard` `Command` | `@hx/ui/ui/<名字>` |
 | 代码块 (只读, 带高亮与复制) | `CodeBlock` (`language` `title` `filename` `theme="auto"` `maxHeight`), 如 Docker 页的 compose 文件 | `@hx/ui/agent` |
 | 表格 / 树 / 长列表 | `Table`, `DataTable` (`@hx/ui/data`), `Tree`, `VirtualList`, `ScrollArea` | `@hx/ui/ui/<名字>` |
@@ -71,7 +71,7 @@
 - 插件专属界面不写在这里: 插件用服务端 `views` 给组件树, `src/ui/pview` 通用渲染 (`plugin_view` 组件); 缺组件就在协议 `plugin-view.ts` 加通用组件, 两端一起加, 并在 `ui-kit.ts` 目录登记对应的 Kit 件。
 - 渲染器只做映射: 每种节点画成同名 Kit 件 (`pview/nodes.tsx`), 不在渲染器里自拼样式; 行的 `facts` 用 `KitFacts` 在次行横排, `tabs` 用 `KitTabs`。
 - 插槽宿主 (#214, `pview/Slot.tsx`, 数据 `core/slots.ts`): `app.page` 是 `#/plugins/_page/<挂载>/<子路径>` (侧栏插件树下列出, 外框 `KitPage`), `overview.card` 在总览底部 "插件卡片" (用户勾选, 记在本机), `plugin.detail` 在插件详情页设置下方, 下面还有 "界面诊断" (`pview/Diag.tsx`, 仅主账号); `host.detail` Web 暂无主机详情页, 不挂。插槽只在能力表 `CLIENT_CAPS.web.slots` 登记的构建号起显示; 界面不可见时不定时重取。
-- 排法与安卓一致, 只给关键信息: 列表行是 `Item` (名称, 次行 = `note`, 没有 note 才 `subtitle`, 右侧当前值与标签), 走势, 变化, 时刻, 来源, 详情, 报价链接, 开关与操作都在点开后 (`rowOpenable`); 树的组头也是一行 `Item` (汇总在次行); `section` 是小标题 + 内容, `fold: true` 时默认收起只露标题与 `summary`; 数字格用 `Feat`。
+- 排法与安卓一致, 只给关键信息: 列表行是 `KitRow` (名称, 次行 = `note`, 没有 note 才 `subtitle`, 行的 `facts` 用 `KitFacts`, 右侧当前值与标签), 走势, 变化, 时刻, 来源, 详情, 报价链接, 开关与操作都在点开后 (`rowOpenable`); 树用 `KitTree`, 组头也是一行 (汇总在次行); `section` 是 `KitSection` (顶层是 `KitBlock`), `fold: true` 时是 `KitFold`, 默认收起只露标题与 `summary`; 数字格用 `KitStats`。
 - hxoa 分组 (`src/ui/resources/Hxoa.tsx`, `HxoaWorkspace.tsx`, 关联 / 新建 home 库在 `HxoaHome.tsx`, 云 Agent 的 "本机工作区" `ui/cloudagent/HxoaLink.tsx` 也用它) 截图自检开 `/?hxmock` (`src/ui/resources/dev-harness.tsx`, 含关联 home 库与自动配对的连接)。
 - 截图自检: `npm run dev -w client/web -- --port 5741` 后打开 `/?pvmock` (`src/ui/pview/dev-harness.tsx`, 外框就是 `KitPage`, 左边总览同款列表对照, 右边慢慢买形状的假数据); 加 `&pvsrc=<地址>` 预览任意插件界面 JSON。
 

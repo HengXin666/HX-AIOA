@@ -6,7 +6,7 @@ import { GitPullRequest } from "lucide-react";
 import { href } from "../../../app/router";
 import { EXTERNAL } from "../../../core/constants";
 import { shortTime } from "../../ChatList";
-import { Panel, Quiet, TONE } from "../parts";
+import { KitBlock, KitQuiet, TONE } from "../../kit";
 import { DAY_MS, nameOf } from "./parts";
 
 const FRESH = 3;
@@ -44,10 +44,9 @@ export function Branches({
     .filter((r) => r.branches.length || r.error)
     .sort((a, b) => b.branches.length - a.branches.length);
   return (
-    <Panel
+    <KitBlock
       title="未合入分支"
       icon={<GBranch />}
-      tone="teal"
       count={all.length}
       hint={
         data
@@ -59,7 +58,7 @@ export function Branches({
       {error && <p className="text-xs text-muted-foreground">{error}</p>}
       {!data && !error && <Skeleton className="h-32 w-full" />}
       {data && !all.length && (
-        <Quiet icon={<GitPullRequest />}>分支都合进去了</Quiet>
+        <KitQuiet icon={<GitPullRequest />}>分支都合进去了</KitQuiet>
       )}
       {all.length > 0 && (
         <>
@@ -155,6 +154,6 @@ export function Branches({
           </div>
         </>
       )}
-    </Panel>
+    </KitBlock>
   );
 }

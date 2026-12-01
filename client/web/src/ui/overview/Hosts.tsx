@@ -6,7 +6,7 @@ import { useResources, useVisible } from "../../app/hooks";
 import { href, link } from "../../app/router";
 import { resources } from "../../core/resources";
 import { ProbeCard } from "../resources/ProbeCard";
-import { Quiet, Section } from "./parts";
+import { KitBlock, KitQuiet } from "../kit";
 
 const SHOWN = 3;
 
@@ -29,10 +29,9 @@ export function Hosts({ className }: { className?: string }) {
   }, [key, visible]);
   const online = hosts.filter((h) => on.has(h.subject) || h.online).length;
   return (
-    <Section
+    <KitBlock
       title="资源"
       icon={<GResources />}
-      tone="success"
       count={online}
       hint={hosts.length ? `${online} / ${hosts.length} 台在线` : "在线主机"}
       className={className}
@@ -58,8 +57,8 @@ export function Hosts({ className }: { className?: string }) {
           ))}
         </div>
       ) : (
-        <Quiet icon={<Server />}>还没有探针, 在资源栏添加</Quiet>
+        <KitQuiet icon={<Server />}>还没有探针, 在资源栏添加</KitQuiet>
       )}
-    </Section>
+    </KitBlock>
   );
 }

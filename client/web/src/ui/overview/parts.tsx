@@ -1,24 +1,8 @@
 import { m } from "motion/react";
 import type { ReactNode } from "react";
-import { KitBlock, KitQuiet, KitStat } from "../kit";
-import { TONE, type Tone } from "../kit/tone";
+import { TONE } from "../kit/tone";
 
-// 总览的公共件 (对照安卓 kit: Panel, SectionTitle, Ring, Meter, CountUp); 区块, 空态, 数字格与配色 #214 起归 AIOA Kit, 这里转出旧名字
-export { SERIES, seriesOf, tint, TONE, type Tone } from "../kit/tone";
-
-/** 旧名字: 一块区域, 即 KitBlock; tone 只留给需要表态的计数 (danger)。 */
-export function Section({ tone, icon, ...p }: Omit<Parameters<typeof KitBlock>[0], "danger"> & { icon: ReactNode; tone?: Tone }) {
-  return <KitBlock {...p} icon={icon ?? undefined} danger={tone === "danger"} />;
-}
-
-// 旧名字: 服务器 / 开发看板与星标待办还在用
-export const Panel = (p: Omit<Parameters<typeof Section>[0], "icon"> & { icon?: ReactNode }) => <Section {...p} icon={p.icon ?? null} />;
-
-/** 旧名字: 卡片内空态, 即 KitQuiet。 */
-export const Quiet = KitQuiet;
-
-/** 旧名字: 一项事实数据, 即 KitStat。 */
-export const Feat = KitStat;
+// 总览专用件 (对照安卓 kit: Ring, Meter, CountUp)。区块, 空态, 数字格与配色归 AIOA Kit (#214), 从 ../kit 引 KitBlock KitQuiet KitStat TONE, 这里不再转出旧名字
 
 const RING_R = 22;
 const RING_W = 5;

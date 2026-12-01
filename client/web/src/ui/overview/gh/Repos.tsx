@@ -18,7 +18,7 @@ import { usePointMenu } from "../../kit/PointMenu";
 import { repoMenu } from "../../kit/linkMenu";
 import { shortTime } from "../../ChatList";
 import { RepoIcon, selfOwner } from "./RepoIcon";
-import { Panel, TONE, seriesOf, tint } from "../parts";
+import { KitBlock, seriesOf, tint, TONE } from "../../kit";
 import { CI_COLOR, CI_TEXT, Cell, nameOf } from "./parts";
 
 // 仓库 (对照安卓 GithubPage 的仓库卡 + Summary + RepoCard): 仓库 / 开放 PR / 开放 Issue / CI 失败, 每个仓库一行, 点进仓库页
@@ -42,10 +42,9 @@ export function Repos({
   const unmerged = (repo: string) =>
     branches?.repos.find((b) => b.repo === repo)?.branches.length ?? 0;
   return (
-    <Panel
+    <KitBlock
       title="仓库"
       icon={<GRepo />}
-      tone="accent"
       count={rs.length}
       hint="按最近推送排序"
       className={className}
@@ -158,6 +157,6 @@ export function Repos({
         })}
       </div>
       {menu.node}
-    </Panel>
+    </KitBlock>
   );
 }

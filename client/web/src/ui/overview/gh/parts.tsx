@@ -13,7 +13,7 @@ import {
   Trash2,
   type LucideIcon,
 } from "lucide-react";
-import { TONE } from "../parts";
+import { TONE } from "../../kit";
 
 // 开发看板里 GitHub 各卡共用的小件 (对照安卓 GithubParts)
 export const ACT_ICON: Record<GithubActivityKind, LucideIcon> = {

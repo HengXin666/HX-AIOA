@@ -23,7 +23,7 @@ import {
 import { useSyncExternalStore, type ReactNode } from "react";
 import { resources } from "../../core/resources";
 import { shortTime } from "../ChatList";
-import { TONE } from "../overview/parts";
+import { TONE } from "../kit";
 
 const PCT = 100;
 const GIB = 1024 ** 3;

@@ -16,7 +16,7 @@ import { pressButton } from "../../core/spaces";
 import { TodoCompact } from "../todo/TodoCompact";
 import { TODO_BOARD } from "./TodoSpace";
 import { ChatItem, TaskItems } from "./tasks";
-import { TONE } from "../overview/parts";
+import { TONE } from "../kit";
 
 const PluginView = lazy(() => import("../pview/PluginView").then((m) => ({ default: m.PluginView })));
 

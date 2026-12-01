@@ -7,7 +7,7 @@ import { link, nav } from "../../app/router";
 import { chats, titleOf } from "../../core/chats";
 import { CLOUD_AGENT_LABEL } from "../../core/constants";
 import { shortTime } from "../ChatList";
-import { Panel, TONE } from "./parts";
+import { KitBlock, TONE } from "../kit";
 import { faces } from "../../core/faces";
 import { UserAvatar } from "../UserAvatar";
 
@@ -25,10 +25,9 @@ export function Agents() {
   const rows = list.map(([m, a]) => ({ m, a, s: statusOf(a, now) })).sort((x, y) => x.s.rank - y.s.rank);
   const late = rows.filter((r) => r.s.rank === 0).length;
   return (
-    <Panel
+    <KitBlock
       title={CLOUD_AGENT_LABEL}
       icon={<GAgents />}
-      tone="accent"
       count={list.length}
       hint={late ? `${late} 个超时未运行` : undefined}
       action={
@@ -46,7 +45,7 @@ export function Agents() {
         ))}
       </div>
       {list.length > SHOWN && <p className="px-2 pt-1 text-xs text-muted-foreground">另有 {list.length - SHOWN} 个, 在各自的群里</p>}
-    </Panel>
+    </KitBlock>
   );
 }
 

@@ -13,7 +13,7 @@ import type { Tab } from "../../term/tabs";
 import { readTree, saveTree } from "../../term/tree-state";
 import { transfers } from "../../term/transfers";
 import { pickedFromDrop, pickedFromInput, topNames, uploadPicked, type Picked } from "../../term/upload";
-import { Quiet } from "../overview/parts";
+import { KitQuiet } from "../kit";
 import { useSession } from "./hooks";
 import { FileMenu, type FileAction } from "./FileMenu";
 import { TipButton } from "./TipButton";
@@ -220,14 +220,14 @@ export function FileTree({ tab, onCd }: { tab: Tab; onCd: (dir: string) => void 
             <AlertDescription>{err}</AlertDescription>
           </Alert>
         ) : !s.live && !root ? (
-          <Quiet icon={<Unplug />}>等终端连上后显示文件</Quiet>
+          <KitQuiet icon={<Unplug />}>等终端连上后显示文件</KitQuiet>
         ) : (
           <Tree<Node>
             aria-label="文件"
             size="sm"
             nodes={nodes}
             loading={busy && !nodes.length}
-            empty={<Quiet icon={<FolderOpen />}>空目录 (可以把文件拖到这里上传)</Quiet>}
+            empty={<KitQuiet icon={<FolderOpen />}>空目录 (可以把文件拖到这里上传)</KitQuiet>}
             expanded={expanded}
             onExpandedChange={(ids) => setExpanded(ids)}
             loadChildren={async (n) => {
