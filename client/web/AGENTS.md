@@ -60,6 +60,7 @@
 
 - 插件专属界面不写在这里: 插件用服务端 `views` 给组件树, `src/ui/pview` 通用渲染 (`plugin_view` 组件); 缺组件就在协议 `plugin-view.ts` 加通用组件, 两端一起加。
 - 排法与安卓一致, 只给关键信息: 列表行是 `Item` (名称, 次行 = `note`, 没有 note 才 `subtitle`, 右侧当前值与标签), 走势, 变化, 时刻, 来源, 详情, 报价链接, 开关与操作都在点开后 (`rowOpenable`); 树的组头也是一行 `Item` (汇总在次行); `section` 是小标题 + 内容, `fold: true` 时默认收起只露标题与 `summary`; 数字格用 `Feat`。
+- hxoa 分组 (`src/ui/resources/Hxoa.tsx`, `HxoaWorkspace.tsx`) 截图自检开 `/?hxmock` (`src/ui/resources/dev-harness.tsx`, 含关联 home 库与自动配对的连接)。
 - 截图自检: `npm run dev -w client/web -- --port 5741` 后打开 `/?pvmock` (`src/ui/pview/dev-harness.tsx`, 慢慢买形状的假数据, 左边是总览同款列表对照)。
 
 ## 提交

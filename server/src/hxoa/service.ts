@@ -50,7 +50,7 @@ function worker(v: unknown): HxoaWorker | undefined {
 export function toToken(v: unknown): HxoaToken {
   const t = obj(v);
   const w = worker(t.worker);
-  return { id: str(t, "id"), label: str(t, "label"), online: t.online === true, ...time(t, "last_seen"), ...(str(t, "last_ip") ? { lastIp: str(t, "last_ip") } : {}), ops: num(t, "ops"), ...(w ? { worker: w } : {}) };
+  return { id: str(t, "id"), label: str(t, "label"), online: t.online === true, ...time(t, "last_seen"), ...(str(t, "last_ip") ? { lastIp: str(t, "last_ip") } : {}), ops: num(t, "ops"), ...(w ? { worker: w } : {}), ...(str(t, "home") ? { home: str(t, "home") } : {}), ...(t.auto === true ? { auto: true } : {}) };
 }
 
 export function toState(v: Obj): HxoaState {
@@ -70,6 +70,7 @@ export function toState(v: Obj): HxoaState {
         exec: w.exec === true,
         git: w.git === true,
         ...(str(w, "branch") ? { branch: str(w, "branch") } : {}),
+        ...(str(w, "home") ? { home: str(w, "home") } : {}),
         online: num(w, "online"),
         tokens: (Array.isArray(w.tokens) ? w.tokens : []).map(toToken),
       };

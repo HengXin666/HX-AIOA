@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { memSql } from "./sql";
 
-const { HXOA_PLUGIN, HXOA_KIND_AGENT, isRisky, isHxoaId, parseHxoaConn, parseHxoaLabel, parseHxoaMkdir, parseHxoaWs, parseHxoaWsPatch, parseManifest } = await import("@hx-aioa/protocol");
+const { HXOA_HOME_SINCE, HXOA_PLUGIN, HXOA_KIND_AGENT, hxoaAtLeast, hxoaHomeChoices, isRisky, isHxoaId, parseHxoaConn, parseHxoaLabel, parseHxoaMkdir, parseHxoaWs, parseHxoaWsPatch, parseManifest } = await import("@hx-aioa/protocol");
 const { HxoaHub } = await import("../src/hxoa/plugin");
 const OWNER = "u-owner";
 const hxoa = (sql: SqlStorage, uid = OWNER) => new HxoaHub(env, sql, OWNER).of(uid);
@@ -31,7 +31,18 @@ const STATE = {
       git: true,
       branch: "main",
       online: 1,
-      tokens: [{ id: "c3d4", secret: SECRET, label: "hark", workspace: "a1b2", online: true, last_seen: "2026-11-26T12:00:00Z", last_ip: "1.2.3.4", ops: 7, worker: { exists: true, branch: "hxoa/hark-c3d4", ahead: "1" } }],
+      home: "f0f1",
+      tokens: [{ id: "c3d4", secret: SECRET, label: "hark", workspace: "a1b2", online: true, last_seen: "2026-11-26T12:00:00Z", last_ip: "1.2.3.4", ops: 7, home: "b9b0", worker: { exists: true, branch: "hxoa/hark-c3d4", ahead: "1" } }],
+    },
+    {
+      id: "f0f1",
+      name: "home",
+      path: "/home/loli/home",
+      workers: false,
+      exec: false,
+      git: true,
+      online: 0,
+      tokens: [{ id: "b9b0", secret: "hx_home_secret_2", label: "hark", workspace: "f0f1", online: false, last_seen: "0001-01-01T00:00:00Z", ops: 0, auto: true }],
     },
   ],
 };
@@ -88,6 +99,9 @@ test("参数: 只收 https 和管理令牌, 工作区 / 改动 / 身份名 / 新
   assert.deepEqual(parseHxoaWsPatch({ exec: false }), { exec: false });
   assert.equal(typeof parseHxoaWsPatch({}), "string");
   assert.equal(typeof parseHxoaWsPatch({ workers: "yes" }), "string");
+  assert.deepEqual(parseHxoaWsPatch({ home: "f0f1" }), { home: "f0f1" });
+  assert.deepEqual(parseHxoaWsPatch({ home: "" }), { home: "" }, "空字符串取消关联");
+  assert.equal(typeof parseHxoaWsPatch({ home: "../x" }), "string");
   assert.equal(parseHxoaLabel({ label: "hark" }), "hark");
   assert.equal(parseHxoaLabel({ label: "坏 名" }), "");
   assert.deepEqual(parseHxoaMkdir({ parent: "/home/loli", name: "新" }), { parent: "/home/loli", name: "新" });
@@ -113,6 +127,11 @@ test("服务: 接入先验证, 管理令牌加密落库; 状态去掉连接令�
     assert.equal(st.workspaces[0]?.tokens[0]?.worker?.branch, "hxoa/hark-c3d4");
     assert.equal(st.workspaces[0]?.tokens[0]?.lastSeen, "2026-11-26T12:00:00Z");
     assert.ok(!JSON.stringify(st).includes(SECRET), "连接令牌密钥不能下发");
+    assert.ok(!JSON.stringify(st).includes("hx_home_secret_2"), "home 库令牌密钥也不能下发");
+    assert.equal(st.workspaces[0]?.home, "f0f1");
+    assert.equal(st.workspaces[0]?.tokens[0]?.home, "b9b0");
+    assert.deepEqual(st.workspaces[1]?.tokens[0], { id: "b9b0", label: "hark", online: false, ops: 0, auto: true });
+    assert.equal(st.workspaces[1]?.home, undefined);
     assert.deepEqual((await s.browse(c.id, "~")).dirs, ["ai-dev", "src"]);
     assert.equal(calls.at(-1)?.path, "/browse?path=%7E");
     assert.deepEqual(await s.mkdir(c.id, "/home/loli", "新"), { path: "/home/loli/新" });
@@ -120,6 +139,8 @@ test("服务: 接入先验证, 管理令牌加密落库; 状态去掉连接令�
     await assert.rejects(s.addWorkspace(c.id, { name: "", path: "/nope", workers: false, exec: true }), (e: unknown) => e instanceof ApiFail && e.status === 400 && /目录不存在/.test(e.message));
     await s.patchWorkspace(c.id, "a1b2", { exec: false });
     assert.deepEqual(calls.at(-1), { method: "PATCH", path: "/workspaces/a1b2", auth: `Bearer ${TOKEN}`, body: { exec: false } });
+    await s.patchWorkspace(c.id, "a1b2", { home: "" });
+    assert.deepEqual(calls.at(-1)?.body, { home: "" }, "取消关联原样转给 hxoa");
     const nt = await s.addToken(c.id, "a1b2", "claude");
     assert.equal(nt.token.label, "claude");
     assert.ok(nt.prompt.includes(SECRET), "连接提示本来就要带令牌");
@@ -187,4 +208,16 @@ test("按账号独享 (#200): 旧接入归主人; 子号各配各的, 看不到�
     assert.equal(a.purge(), 1, "清除只清自己的");
     assert.equal((await hxoa(sql).list()).length, 1);
   });
+});
+
+test("关联 home 库: 版本门槛与可选项 (同 hxoa 的规则)", () => {
+  assert.ok(hxoaAtLeast("hxoad/2.9.0", HXOA_HOME_SINCE));
+  assert.ok(hxoaAtLeast("hxoad/2.10.1", HXOA_HOME_SINCE));
+  assert.ok(!hxoaAtLeast("hxoad/2.8.1", HXOA_HOME_SINCE));
+  assert.ok(!hxoaAtLeast("", HXOA_HOME_SINCE), "读不出版本当作不支持");
+  const ws = (id: string, home?: string) => ({ id, name: id, path: `/x/${id}`, workers: false, exec: true, git: true, online: 0, tokens: [], ...(home ? { home } : {}) });
+  const all = [ws("a1", "h1"), ws("b2"), ws("h1"), ws("c3")];
+  assert.deepEqual(hxoaHomeChoices(all, "b2").choices.map((w) => w.id), ["h1", "c3"], "不含自己和已关联 home 库的");
+  assert.deepEqual(hxoaHomeChoices(all, "h1"), { usedBy: [all[0]], choices: [] }, "被当 home 库的不能再关联");
+  assert.deepEqual(hxoaHomeChoices(all, "a1").choices.map((w) => w.id), ["b2", "h1", "c3"], "已关联的可以换");
 });
