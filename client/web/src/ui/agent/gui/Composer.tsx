@@ -5,7 +5,8 @@ import { File, Folder, GitBranch, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { promptHistory, stepHistory, type HistoryPos } from "../../../agentgui/find";
-import { IMAGE_MAX_BYTES, MENTION_MAX, modeZh, TXT_MODE } from "../../../agentgui/constants";
+import { MENTION_MAX, modeZh, TXT_MODE } from "../../../agentgui/constants";
+import { fileBlock, PROMPT_MAX_CHARS, PROMPT_WARN_CHARS, promptTooLong } from "../../../agentgui/attach";
 import { modePicker, pick, slashItems } from "../../../agentgui/options";
 import { TXT_WAIT_PLACEHOLDER } from "../../../agentgui/perm-text";
 import { agDrafts, agPrefs, key } from "../../../agentgui/prefs";
@@ -40,19 +41,6 @@ type Props = {
   onOpenTrajectory: () => void;
   draftRef?: React.MutableRefObject<((t: string) => void) | null>;
 };
-
-function imageBlock(f: File): Promise<ContentBlock> {
-  return new Promise((ok, bad) => {
-    if (f.size > IMAGE_MAX_BYTES) return bad(new Error(`${f.name} 超过 ${IMAGE_MAX_BYTES >> 20} MB`));
-    const r = new FileReader();
-    r.onload = () => {
-      const url = String(r.result);
-      ok({ type: "image", mimeType: f.type, data: url.slice(url.indexOf(",") + 1), name: f.name || "图片" });
-    };
-    r.onerror = () => bad(new Error("读不出这张图"));
-    r.readAsDataURL(f);
-  });
-}
 
 // 输入区照 HX-UI 会话示例: 生成中的活动条, PromptInput (框里: 权限 …… 模型 强度 · 发送), 框下一行 (分支 · 改动 …… 指标 | 上下文)
 export function Composer(p: Props) {
@@ -164,9 +152,10 @@ export function Composer(p: Props) {
   const submit = (raw: string, files: File[]) => {
     const t = raw.trim();
     if (disabled) return;
-    const imgs = files.filter((f) => f.type.startsWith("image/"));
-    if (!t && imgs.length === 0) return;
-    void Promise.all(imgs.map(imageBlock))
+    if (!t && files.length === 0) return;
+    const long = promptTooLong(t);
+    if (long) return void toast.error(long);
+    void Promise.all(files.map(fileBlock))
       .then((blocks) => {
         onSend([...(t ? [{ type: "text", text: t } as ContentBlock] : []), ...blocks, ...toLinks(t, info?.cwd)]);
         edit("");
@@ -192,9 +181,8 @@ export function Composer(p: Props) {
         busy={running && !text.trim()}
         onStop={onStop}
         disabled={Boolean(disabled)}
-        // Agent 不收图片 (promptCapabilities.image) 时探针把图存成文件, 换成带路径的一句话 (t3code 同), 所以总能附图
+        // 任意文件都能附: Agent 不收图片 / 内嵌资源时探针把它存成文件或展开成文字, 换成带路径的一句话 (t3code 同)
         attachments
-        accept="image/*"
         collapsible={narrow}
         commands={commands}
         mentions={mentions}
@@ -225,6 +213,11 @@ export function Composer(p: Props) {
             <AddDel add={info.adds ?? 0} del={info.dels ?? 0} />
           </Button>
         ) : null}
+        {text.length > PROMPT_WARN_CHARS && (
+          <span role="status" className={`num shrink-0 px-1.5 text-xs ${text.length > PROMPT_MAX_CHARS ? "text-destructive" : "text-warning"}`}>
+            {text.length.toLocaleString()} / {PROMPT_MAX_CHARS.toLocaleString()} 字
+          </span>
+        )}
         {stashed > 0 && (
           <span className="shrink-0 px-1.5 text-xs text-muted-foreground" title="mod+s 取回">
             暂存 {stashed}

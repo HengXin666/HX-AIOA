@@ -15,6 +15,9 @@ export interface TermEngine {
   refreshTheme(): void;
   find(query: string, back?: boolean): boolean;
   clearFind(): void;
+  // 选中的文字与选区变化 (工作台终端 "带入输入框")
+  selection(): string;
+  onSelection(fn: () => void): () => void;
   dispose(): void;
 }
 
@@ -120,6 +123,11 @@ export async function createEngine(el: HTMLElement, opts: { fontSize: number }):
     },
     fit: () => {
       if (el.offsetParent) fit.fit();
+    },
+    selection: () => term.getSelection(),
+    onSelection: (fn) => {
+      const d = term.onSelectionChange(fn);
+      return () => d.dispose();
     },
     focus: () => term.focus(),
     setFontSize: (px) => {

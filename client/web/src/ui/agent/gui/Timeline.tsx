@@ -6,11 +6,11 @@ import { Spin } from "@hx/ui/ui/spin";
 import { MessageSquareDashed } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { seqOfMessage, useCkpts } from "../../../agentgui/ckpt";
+import { seqOfMessage, TXT_CKPT_BUSY, useCkpts } from "../../../agentgui/ckpt";
 import { FOLLOW_END_BAND } from "../../../agentgui/timeline-const";
 import { plainOutput } from "../../../agentgui/toAgent";
 import { useGui } from "./ctx";
-import { RewindAction } from "./Rewind";
+import { RewindAction, RewindDialog } from "./Rewind";
 import { ORCH_LIST_CLASS, ORCH_VIEWS } from "./Orch";
 
 // 命令的完整输出只在展开时向探针要 (tool/output), 流里的片段先顶着
@@ -41,11 +41,25 @@ type ListProps = { messages: AgentMessage[]; running: boolean; onRetry: (m: Agen
 // singleTitle: 每轮只留轮次头 "已处理 n 秒 · n 次调用" / "已停止", 分组与底部提示不重复;
 // userActions: 有快照的用户消息在复制, 编辑旁边多一个 "回到这一轮之前"
 function MessageRows({ messages, running, onRetry, onEdit, empty }: ListProps) {
-  const { conn, sid } = useGui();
+  const { conn, sid, cmd } = useGui();
   const { agents } = useAgentSession();
-  const users = useMemo(() => threadMessages(messages, agents).filter((m) => m.role === "user").length, [messages, agents]);
+  const userMsgs = useMemo(() => threadMessages(messages, agents).filter((m) => m.role === "user"), [messages, agents]);
+  const users = userMsgs.length;
   const [bump, setBump] = useState(0);
   const ckpts = useCkpts(conn, sid, users, bump);
+  // mod+z (t3code thread.undo): 撤销最后一轮 = 回到最后一条有快照的用户消息之前
+  const [undo, setUndo] = useState<number | null>(null);
+  useEffect(
+    () =>
+      cmd.on((k) => {
+        if (k !== "thread.undo") return;
+        if (running) return void toast.info(TXT_CKPT_BUSY);
+        const seq = [...userMsgs].reverse().map((m) => seqOfMessage(m.id)).find((s) => s !== null && ckpts.has(s));
+        if (seq == null) return void toast.info("没有能撤销的一轮 (没有快照)");
+        setUndo(seq);
+      }),
+    [cmd, running, userMsgs, ckpts],
+  );
   // 引用不变时生成中老的用户消息不重画 (UserMessage 是 memo)
   const rewind = useCallback(
     (m: AgentMessage) => {
@@ -54,7 +68,12 @@ function MessageRows({ messages, running, onRetry, onEdit, empty }: ListProps) {
     },
     [ckpts, running],
   );
-  return <MessageList messages={messages} onRetry={onRetry} onEdit={onEdit} userActions={rewind} singleTitle empty={empty} className={`gap-3 ${ORCH_LIST_CLASS}`} />;
+  return (
+    <>
+      <MessageList messages={messages} onRetry={onRetry} onEdit={onEdit} userActions={rewind} singleTitle empty={empty} className={`gap-3 ${ORCH_LIST_CLASS}`} />
+      {undo !== null && <RewindDialog seq={undo} open onOpenChange={(v) => !v && setUndo(null)} onDone={() => (setUndo(null), setBump((n) => n + 1))} />}
+    </>
+  );
 }
 
 type Props = {

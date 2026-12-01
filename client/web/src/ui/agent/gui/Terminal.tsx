@@ -1,6 +1,7 @@
 import { IconButton } from "@hx/ui/agent";
 import { Empty, EmptyDescription, EmptyMedia, EmptyTitle } from "@hx/ui/ui/empty";
-import { Plus, SquareTerminal, X } from "lucide-react";
+import { Button } from "@hx/ui/ui/button";
+import { MessageSquareQuote, Plus, SquareTerminal, X } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from "react";
 import { STORAGE_AG_TERM_H, TERM_H, TXT_NEED_PTY, TXT_TERM_OFF } from "../../../agentgui/constants";
 import { useConn } from "../../../agentgui/hooks";
@@ -9,6 +10,8 @@ import type { TermSession } from "../../../term/session";
 import { FindBar } from "../../term/FindBar";
 import { useSession } from "../../term/hooks";
 import { SessionBadge, useTermEngine } from "../../term/useTermEngine";
+import { termContext } from "../../../agentgui/attach";
+import { useGui } from "./ctx";
 
 // 照 t3code ThreadTerminalDrawer: 会话底部的终端抽屉 (mod+j), 可开多个标签, 拖上沿改高度 (记在本机)
 // 与终端页同一套会话 (#126, term/session.ts + useTermEngine): 断线显示 "重连中" 并接回; 收起只是藏起来,
@@ -129,10 +132,21 @@ function DrawerTerm({ session, active }: { session: TermSession; active: boolean
   const box = useRef<HTMLDivElement>(null);
   const [finding, setFinding] = useState(false);
   const { eng, err } = useTermEngine(session, box, { fontSize: TERM_FONT_SIZE, active });
+  // 选中一段输出: 右上角出 "带入输入框" (照 t3code ComposerPendingTerminalContexts), 插成代码块
+  const { insert } = useGui();
+  const [sel, setSel] = useState("");
+  // 引擎是异步建的, 在松开鼠标 / 按键时读选区最稳
+  const readSel = () => setSel(eng.current?.selection() ?? "");
+  const take = () => {
+    insert(termContext(sel));
+    setSel("");
+  };
   return (
     <div
       hidden={!active}
       className="absolute inset-0 px-2 py-1"
+      onMouseUp={readSel}
+      onKeyUp={readSel}
       onKeyDownCapture={(e) => {
         if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.key.toLowerCase() !== "f") return;
         e.preventDefault();
@@ -142,6 +156,12 @@ function DrawerTerm({ session, active }: { session: TermSession; active: boolean
     >
       {err ? <p className="p-2 text-sm text-destructive">{err}</p> : <div ref={box} className="size-full" />}
       {finding && <FindBar engine={eng.current} onClose={() => setFinding(false)} />}
+      {sel.trim() && (
+        <Button size="xs" variant="secondary" className="absolute right-3 top-2 z-10 shadow-sm" onMouseDown={(e) => e.preventDefault()} onClick={take}>
+          <MessageSquareQuote />
+          带入输入框
+        </Button>
+      )}
       <SessionBadge session={session} low={finding} />
     </div>
   );

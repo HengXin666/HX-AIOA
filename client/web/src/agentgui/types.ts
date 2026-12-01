@@ -57,7 +57,7 @@ export type AuthNeed = { msg: string; methods: AuthMethod[]; instance?: string; 
 export type AgentDenied = { denied?: "scope" | string };
 
 // ACP 子集: 只声明渲染用到的字段, 其余原样保留
-export type ContentBlock = { type: string; text?: string; uri?: string; name?: string; mimeType?: string; data?: string; resource?: { uri?: string; text?: string } };
+export type ContentBlock = { type: string; text?: string; uri?: string; name?: string; mimeType?: string; data?: string; resource?: { uri?: string; text?: string; blob?: string; mimeType?: string } };
 // 排队消息 (存在探针): 内容块原样
 export type QueueItem = Omit<AgQueueItem, "blocks"> & { blocks: ContentBlock[] };
 export type ToolContent =

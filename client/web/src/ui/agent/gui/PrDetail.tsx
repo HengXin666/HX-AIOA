@@ -125,10 +125,10 @@ export function PrDetailView({ number, onBack, onChanged }: { number: number; on
         )}
         <Section title={`检查 (${pr.runs.length})`}>
           {pr.runs.length === 0 ? <p className="text-xs text-muted-foreground">没有检查</p> : pr.runs.map((r, i) => (
-            <button key={`${r.name}-${i}`} type="button" disabled={!r.url} onClick={() => openUrl(r.url)} className="flex w-full items-center gap-2 rounded px-1 py-0.5 text-left text-xs hover:bg-accent/50">
+            <Button key={`${r.name}-${i}`} variant="ghost" size="xs" disabled={!r.url} onClick={() => openUrl(r.url)} className="w-full justify-start px-1 font-normal disabled:opacity-100">
               {RUN_ICON[runTone(r.state)]}
               <span className="truncate">{r.name}</span>
-            </button>
+            </Button>
           ))}
         </Section>
         {pr.body.trim() && (

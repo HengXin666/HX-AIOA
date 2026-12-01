@@ -40,6 +40,7 @@ import { ChildReadOnly, OrchBar, useChildLock } from "./Orch";
 import { ChildApprovals } from "./OrchApprove";
 import { Timeline, VIEWS } from "./Timeline";
 import { ScriptsControl } from "./ScriptsControl";
+import { QuoteSelection } from "./Quote";
 import type { Script } from "../../../agentgui/scripts";
 
 type Tab = "chat" | "trajectory" | "context";
@@ -358,6 +359,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
           <div ref={findRoot} className="relative flex min-h-0 min-w-0 flex-1 flex-col">
             <Timeline messages={messages} running={running} loaded={s.loaded} canOlder={start > 0 || s.more} loadingOlder={s.loadingOlder} onOlder={older} onRetry={retry} footer={footer} />
             <FindBar root={findRoot} open={find > 0} focusId={find} partial={start > 0 || s.more} onClose={closeFind} />
+            <QuoteSelection root={findRoot} />
           </div>
         )}
         <TerminalDrawer key={`${host}/${sid}`} host={host} sid={sid} open={term} run={runReq} onClose={() => setTerm(false)} />
