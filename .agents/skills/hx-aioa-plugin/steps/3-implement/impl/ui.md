@@ -2,6 +2,8 @@
 
 > 本文件由 `npm run gen:ui-docs` 从 `protocol/src/v1/ui-kit.ts` 与 `ui-slots.ts` 生成, 不要手改。设计见 `docs/design/ui-kit.md` (#214)。
 
+> 想先看效果: 在插件市场装 **组件库** (`hengxin666.kit`), 打开 插件页面 → 组件库, 每个件都用假数据在你的设备与主题下真画一遍 (#219)。
+
 ## 先记住三条
 
 1. 插件不写客户端代码, 也不手搓控件: 服务端插件用 `@hx-aioa/server/sdk` 的 `ui` 或 `recipes` 拼组件树, 两端用 AIOA Kit 的同名件画, 观感与主应用一致。

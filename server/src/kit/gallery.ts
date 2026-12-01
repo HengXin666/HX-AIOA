@@ -1,0 +1,137 @@
+import { SLOTS, SLOT_IDS, UI_ICONS, UI_KIT, VIEW_TONES, type KitEntry, type PluginView, type ViewNode, type ViewRow } from "@hx-aioa/protocol";
+import { ui } from "../plugins/sdk/view";
+
+// 组件库 (#219): 把 AIOA Kit 目录里的每个件用假数据真画一遍, 两端用同一个渲染器, 创作者在自己的设备与主题下看到的就是插件会得到的样子。
+// 目录 (protocol 的 UI_KIT) 加了件而这里没给样例, 单测直接报错 (kitGallerySamples)。
+const NOW_MS = () => Date.now();
+const MIN_MS = 60_000;
+const SEP = " · ";
+// 一排按钮最多 20 个 (MAX_VIEW_ARGS), 图标分排放
+const ICONS_PER_ROW = 11;
+// 仓库是公开的, 样例图用插件市场里待办插件的图标
+const SAMPLE_IMAGE = "https://raw.githubusercontent.com/HengXin666/HX-AIOA/main/plugins/hengxin666.todo/assets/icon.png";
+const SAMPLE_LINK = "https://github.com/HengXin666/HX-AIOA/blob/main/docs/api/plugin-ui.md";
+const SPARK = [42, 40, 41, 38, 39, 36, 37, 35];
+const HOST_ONLY = "宿主外框用, 插件界面里碰不到: 挂到 app.page 时宿主自动套上, 这一页本身就是";
+const TONE_LABEL: Record<(typeof VIEW_TONES)[number], string> = { default: "默认", muted: "次要", primary: "强调", success: "成功", warning: "注意", danger: "危险" };
+
+/** 一行完整的列表行: 收起时的名称, 次行, 值, 标签, 点开后的走势, 链接, 开关, 操作都有。 */
+function sampleRow(id: string, title: string, value: string, on: boolean): ViewRow {
+  return {
+    id,
+    title,
+    subtitle: ["京东", "自营"].join(SEP),
+    value,
+    ...(on ? { tone: "success" as const } : {}),
+    delta: on ? ui.badge("-¥200", "success") : ui.badge("+¥50", "danger"),
+    facts: [ui.cell("史低", "¥3,999"), ui.cell("目标", "¥4,100")],
+    dim: !on,
+    badges: on ? [ui.badge("到价", "success")] : [ui.badge("已停用", "muted")],
+    time: { at: NOW_MS() - 3 * MIN_MS, fmt: "ago", label: "更新于 " },
+    spark: SPARK,
+    links: [ui.link(`${value} 京东`, SAMPLE_LINK)],
+    toggle: { on, action: ui.action("demo", on ? "停用" : "启用", { args: { what: "开关" } }) },
+    actions: [ui.action("demo", "编辑", { args: { what: "编辑" }, icon: "pencil" }), ui.action("demo", "删除", { args: { what: "删除" }, tone: "danger", confirm: `删除 ${title}? (示例, 不会真删)`, icon: "trash-2" })],
+    detail: [ui.text("点开后的内容放在 detail: 一串节点", { tone: "muted", size: "s" })],
+  };
+}
+
+/** 每个 Kit 件的样例 (只用插件能写的节点); 宿主专用件 (nodes 为空) 给说明。 */
+export const KIT_SAMPLES: Record<string, () => ViewNode[]> = {
+  KitPage: () => [ui.text(HOST_ONLY, { tone: "muted", size: "s" })],
+  KitBackdrop: () => [ui.text(`${HOST_ONLY} (页头的点阵)`, { tone: "muted", size: "s" })],
+  KitBrandMark: () => [ui.text(`${HOST_ONLY} (页头与空页的 HX 字标)`, { tone: "muted", size: "s" })],
+  KitBlock: () => [ui.section("一块区域", [ui.text("区域里的内容")])],
+  KitFold: () => [ui.section("账号", [ui.kv([ui.cell("账号", "a1 133***4653"), ui.cell("今日", "12 / 100")])], { summary: "a1 在用 · 今日 12 / 100", fold: true })],
+  KitTabs: () => [ui.tabs([ui.tab("a", "监控", [ui.text("第一页的内容")], "5"), ui.tab("b", "历史", [ui.text("第二页的内容")])])],
+  KitStats: () => [ui.stats([ui.cell("监控", "5 项"), ui.cell("降价", "2 项", "success"), ui.cell("到价", "1 项", "primary")])],
+  KitFacts: () => [ui.kv([{ label: "最后更新", time: ui.time(NOW_MS() - MIN_MS, "ago") }, ui.cell("下一项", "3 分钟后"), ui.cell("间隔", "每项 3 小时")])],
+  KitRowGroup: () => [ui.list([sampleRow("g1", "第一行", "¥4,299", true), sampleRow("g2", "第二行", "¥4,599", false)])],
+  KitRow: () => [ui.list([sampleRow("r1", "七彩虹 RTX 5070", "¥4,299", true)], "还没有监控项")],
+  KitTree: () => [
+    ui.tree([
+      { id: "gpu", title: "显卡", summary: [ui.cell("组内最低", "¥4,299"), ui.cell("共", "2 项")], open: true, rows: [sampleRow("t1", "RTX 5070", "¥4,299", true), sampleRow("t2", "RTX 5080", "¥7,999", false)] },
+      { id: "cpu", title: "处理器", summary: [ui.cell("共", "1 项")], badges: [ui.badge("1 项降价", "success")], children: [{ id: "amd", title: "AMD", rows: [sampleRow("t3", "9800X3D", "¥3,499", true)] }] },
+    ]),
+  ],
+  KitNotice: () => [ui.banner("warning", "额度快用完了, 明天 0 点恢复", { title: "今日 95 / 100", action: ui.action("demo", "去看看", { args: { what: "提示条" } }) }), ui.banner("danger", "需要重新登录")],
+  KitQuiet: () => [ui.empty("还没有内容, 点上面的添加")],
+  KitSteps: () => [ui.progress(2, 5, { label: "正在查第 2 项", tone: "primary", live: true })],
+  KitActions: () => [ui.actions([ui.action("demo", "添加", { args: { what: "主按钮" }, tone: "primary", icon: "plus" }), ui.action("demo", "刷新", { args: { what: "次按钮" }, icon: "refresh-cw" }), ui.action("demo", "清空", { args: { what: "危险按钮" }, tone: "danger", confirm: "清空全部? (示例, 不会真清)" })])],
+  KitForm: () => [
+    ui.form(
+      "demo",
+      [
+        { name: "name", label: "名称", type: "text", placeholder: "随便写" },
+        { name: "n", label: "数量", type: "number", value: 3, min: 1, max: 9 },
+        { name: "kind", label: "类型", type: "select", value: "a", options: [{ value: "a", label: "甲" }, { value: "b", label: "乙" }] },
+        { name: "on", label: "开关", type: "switch", value: true, hint: "字段可以带一句提示" },
+        { name: "note", label: "多行", type: "textarea" },
+      ],
+      [ui.action("demo", "提交", { args: { what: "表单" }, tone: "primary" })],
+    ),
+  ],
+  // 连续几段 text 会被当成假列表 (text-list), 大号 text 会被当成假标题 (big-title), 样例只放一段
+  KitText: () => [ui.text("一段说明文字; 字号 s / m / l 由 size 定, 语义色由 tone 定")],
+  KitTable: () => [ui.table(["日期", "最低", "最高", "均价"], [["11-28", "¥4,299", "¥4,599", "¥4,420"], ["11-29", "¥4,199", "¥4,499", "¥4,350"]])],
+  KitMedia: () => [ui.image(SAMPLE_IMAGE, "待办插件的图标")],
+  KitLink: () => [ui.link("插件界面写法 (plugin-ui.md)", SAMPLE_LINK)],
+};
+
+function entrySection(k: KitEntry): ViewNode {
+  const sample = KIT_SAMPLES[k.name]?.() ?? [ui.empty(`${k.name} 还没有样例`, "danger")];
+  const node = k.nodes.length ? `插件里写 ${k.nodes.map((t) => `{ t: "${t}" }`).join(" 或 ")}` : "只给宿主用";
+  return ui.section(k.name, [...sample, ui.kv([ui.cell("用在", k.use), ui.cell("别这样", k.avoid, "warning"), ui.cell("节点", node)])]);
+}
+
+function slotsTab(): ViewNode[] {
+  const rows: ViewRow[] = SLOT_IDS.map((id) => {
+    const s = SLOTS[id] as { title: string; frame: string; limit: number; shown: boolean; nodes?: readonly string[]; maxRows?: number };
+    return {
+      id,
+      title: s.title,
+      subtitle: id,
+      facts: [ui.cell("外框", s.frame), ui.cell("每个插件最多", String(s.limit)), ...(s.maxRows ? [ui.cell("最多行", String(s.maxRows))] : [])],
+      badges: s.shown ? [] : [ui.badge("用户添加后才显示", "muted")],
+      ...(s.nodes ? { detail: [ui.text(`只能用: ${s.nodes.join(", ")}`, { tone: "muted", size: "s" })] } : {}),
+    };
+  });
+  return [ui.text("清单 contributes.mounts 把 views 里的界面挂到这些位置, 外框由宿主套。", { tone: "muted", size: "s" }), ui.list(rows)];
+}
+
+function iconsTab(): ViewNode[] {
+  // 图标用动作按钮展示: 每个按钮带一个图标与它的名字, 点了提示名字
+  const rows: ViewNode[] = [];
+  for (let i = 0; i < UI_ICONS.length; i += ICONS_PER_ROW) rows.push(ui.actions(UI_ICONS.slice(i, i + ICONS_PER_ROW).map((icon) => ui.action("demo", icon, { args: { what: `图标 ${icon}` }, icon }))));
+  return [ui.text(`插件可用的 ${UI_ICONS.length} 个 Lucide 图标 (清单 icon, 挂载 icon, 动作 icon 都只能用这些)。`, { tone: "muted", size: "s" }), ...rows];
+}
+
+function tonesTab(): ViewNode[] {
+  return [
+    ui.text("语义色只表达状态, 不当装饰; 两端各自映射到 HX-UI 主题。", { tone: "muted", size: "s" }),
+    ui.stats(VIEW_TONES.map((t) => ui.cell(TONE_LABEL[t], t, t))),
+    ui.list(VIEW_TONES.map((t) => ({ id: `tone-${t}`, title: TONE_LABEL[t], value: t, tone: t, badges: [ui.badge(t, t)] }))),
+  ];
+}
+
+/** 组件库整页: 组件 (目录里每个件一段) / 插槽 / 图标 / 语义色。 */
+export function renderGallery(): PluginView {
+  return ui.view(
+    [
+      ui.tabs([
+        ui.tab("kit", "组件", [ui.text("每段上面是用假数据画出来的样子, 下面是用法; 按钮都是示例, 点了只提示。", { tone: "muted", size: "s" }), ...UI_KIT.map(entrySection)], String(UI_KIT.length)),
+        ui.tab("slots", "插槽", slotsTab(), String(SLOT_IDS.length)),
+        ui.tab("icons", "图标", iconsTab(), String(UI_ICONS.length)),
+        ui.tab("tones", "语义色", tonesTab()),
+      ]),
+    ],
+    { title: "组件库" },
+  );
+}
+
+/** 示例动作: 不改任何数据, 只回一句提示 (表单把填的值带回来)。 */
+export function actGallery(call: string, args: Record<string, unknown>): { toast: string } {
+  const what = typeof args.what === "string" ? args.what : call;
+  const filled = Object.entries(args).filter(([k]) => k !== "what").map(([k, v]) => `${k}=${String(v)}`);
+  return { toast: `示例动作: ${what}${filled.length ? ` (${filled.join(", ")})` : ""}` };
+}
