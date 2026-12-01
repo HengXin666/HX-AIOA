@@ -348,3 +348,9 @@
 - 网页: 会话顶栏 `ScriptsControl` (▶ 上次跑的脚本 + 下拉全部脚本 / 编辑; 没有时是 + 脚本), `ScriptEditor` 对话框 (名字 + 命令, 图标按名字猜, 从 package.json 一键加, "新建 worktree 会话后自动跑")。运行 = 终端抽屉开新标签, 命令进输入队列 (连上就执行)。新建 worktree 会话后, 会话页把标了 setup 的脚本用 && 连起来跑一次 (`scripts.ts markSetup / takeSetup`)。
 - 验证: `e2e-agent-worktree.mjs` 加项目脚本 5 项 (共 23 项); 浏览器 `/tmp/r19-shot.mjs` 7 项全过 (添加, 从 package.json 加, 运行, 再点开新标签, setup 自动跑, 无页面错误)。模拟终端改用 canvas 后页面读不到字, 模拟里加了 `__agMockTerm()` 给测试读输出。截图 `r19-scripts-edit.png`, `r19-scripts-run.png`, `r19-scripts-setup.png`。
 - 未做: 脚本快捷键 (#273), setup 进度卡。
+
+## R20 PR 列表 / 详情 / 评审 / 合并 (对齐 t3code PullRequestsPage + PullRequestDetailPanel) (2026-12-02 00:30 起, oa_3)
+
+- 探针: `tools/probe-agent-pr.mjs`, hx `pr/list` (状态 open / merged / closed / all, gh 搜索语法), `pr/view` (检查明细, 评审, 评论, 改动文件, 提交数, 可合并状态), `pr/merge` (merge / squash / rebase, 可删分支, 可 auto), `pr/review` (approve / comment / request_changes, 评论与要求修改必须有内容), `pr/ready`, `pr/checkout`。都走主机 gh, 限定会话 cwd; PR 号只认正整数。`caps.pr`; `probe-agent-git.mjs` 导出 `ghRun`。
+- 网页: 右栏新标签 PR (`PrPane.tsx` 列表: 状态筛选, 搜索, 每行 状态 / 作者 / 分支 / 检查 / 评审 / 增删 / 更新时间; `PrDetail.tsx` 详情: 合并 (方式下拉, 记在本机 `aioa.ag.prMerge`, 确认框可删分支; 草稿与有冲突时禁用并说原因), 标为就绪, 签出到本地, 检查列表 (点开 CI 页), 说明 (Markdown), 改动文件, 评审与评论 + 写评审)。git 菜单加 "全部 PR"; 快捷键 `mod+shift+k` 复制当前分支 PR 号。
+- 验证: `tools/e2e-agent-pr.mjs` 10 项 (假 gh 看参数与解析); 浏览器 `/tmp/r20-shot.mjs` 10 项全过 (列表, 筛已合并, 搜索, 详情, 合并方式记住, 批准, 合并, 草稿禁合并, 标为就绪, 无页面错误)。截图 `r20-pr-list.png`, `r20-pr-detail.png`, `r20-pr-merge.png`。
