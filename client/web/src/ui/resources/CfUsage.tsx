@@ -1,4 +1,4 @@
-import { PATH_CF_USAGE } from "@hx-aioa/protocol";
+import { type CfUsage, type CfUsageItem as Item, PATH_CF_USAGE } from "@hx-aioa/protocol";
 import { Donut, formatCompact, Gauge } from "@hx/ui/data";
 import { Skeleton } from "@hx/ui/ui/skeleton";
 import { Cloud, Database, Gauge as GaugeIcon, Timer } from "lucide-react";
@@ -9,31 +9,8 @@ import { shortTime } from "../ChatList";
 import { sizeText } from "../MessageParts";
 import { Quiet, Section, TONE, tint } from "../overview/parts";
 import { CfStores, CfZonesPanel } from "./CfMore";
+import { CfTimelinePanel } from "./CfTimeline";
 import { useOnce } from "./useOnce";
-
-// 与 server/src/api-cf.ts 的 CfUsage 同形 (协议包里没有, 这里只读)
-type Part = { name: string; used: number };
-type Item = {
-  key: string;
-  label: string;
-  used: number;
-  limit: number;
-  unit: string;
-  by?: Part[];
-};
-type CfUsage = {
-  configured: boolean;
-  at?: number;
-  day?: string;
-  items?: Item[];
-  split?: string;
-  storage?: {
-    storedBytes?: number;
-    limit: number;
-    hubBytes?: number;
-    error?: string;
-  };
-};
 
 const WARN_AT = 0.8;
 const HALF_AT = 0.5;
@@ -154,6 +131,7 @@ export function CfUsagePage() {
                 );
               })}
             </div>
+            <CfTimelinePanel />
             <div className="grid gap-4 xl:grid-cols-2">
               {items.map((it) => (
                 <Split key={it.key} it={it} />
