@@ -55,7 +55,10 @@ function byDim(g: DimGroups, k: string, dim: string, nameOf: (v: string) => stri
     const name = nameOf(r.dimensions?.[dim] ?? "");
     m.set(name, (m.get(name) ?? 0) + (r.sum[k] ?? 0));
   }
-  return [...m].map(([name, used]) => ({ name, used: Math.round(used) })).filter((x) => x.used > 0).sort((a, b) => b.used - a.used);
+  return [...m]
+    .map(([name, used]) => ({ name, used: Math.round(used) }))
+    .filter((x) => x.used > 0)
+    .sort((a, b) => b.used - a.used);
 }
 
 type Namespace = { id: string; script?: string; name?: string };
@@ -166,7 +169,10 @@ export const CF_ROUTES: Route[] = [
       const u = await cfUsage(c.core.env, now, c.core.dbSize());
       if (!bucket || !u.configured) return json(u);
       // 时段序列失败不影响全天用量
-      const tl = await cfTimeline(c.core.env, bucket, now).then((timeline) => ({ timeline }), (e) => ({ timelineError: e instanceof Error ? e.message : String(e) }));
+      const tl = await cfTimeline(c.core.env, bucket, now).then(
+        (timeline) => ({ timeline }),
+        (e) => ({ timelineError: e instanceof Error ? e.message : String(e) }),
+      );
       return json({ ...u, ...tl });
     } catch (e) {
       return fail(502, `查询 CF 用量失败: ${e instanceof Error ? e.message : String(e)}`);

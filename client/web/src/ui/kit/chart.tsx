@@ -73,9 +73,30 @@ export function KitCombo({
           <Bar key={s.key} yAxisId="l" dataKey={s.key} fill={`var(--color-${s.key})`} radius={[3, 3, 0, 0]} maxBarSize={24} isAnimationActive={false} />
         ))}
         {lines.map((s) => (
-          <Line key={s.key} yAxisId="r" dataKey={s.key} type="monotone" stroke={`var(--color-${s.key})`} strokeWidth={2} strokeDasharray={s.dashed ? DASH : undefined} dot={false} activeDot={{ r: 4 }} connectNulls={false} isAnimationActive={false} />
+          <Line
+            key={s.key}
+            yAxisId="r"
+            dataKey={s.key}
+            type="monotone"
+            stroke={`var(--color-${s.key})`}
+            strokeWidth={2}
+            strokeDasharray={s.dashed ? DASH : undefined}
+            dot={false}
+            activeDot={{ r: 4 }}
+            connectNulls={false}
+            isAnimationActive={false}
+          />
         ))}
-        {limit && <ReferenceLine yAxisId="r" y={limit.value} stroke="var(--destructive)" strokeDasharray={DASH} ifOverflow="extendDomain" label={{ value: limit.label, position: "insideTopLeft", fontSize: 11, fill: "var(--muted-foreground)" }} />}
+        {limit && (
+          <ReferenceLine
+            yAxisId="r"
+            y={limit.value}
+            stroke="var(--destructive)"
+            strokeDasharray={DASH}
+            ifOverflow="extendDomain"
+            label={{ value: limit.label, position: "insideTopLeft", fontSize: 11, fill: "var(--muted-foreground)" }}
+          />
+        )}
       </ComposedChart>
     </ChartContainer>
   );

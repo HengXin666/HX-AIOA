@@ -25,7 +25,8 @@ const pct = (v: number, limit?: number) => (limit ? `${((v / limit) * PCT).toFix
 export function projectionText(s: CfSeries): { text: string; danger: boolean } {
   if (s.unavailable) return { text: s.unavailable, danger: false };
   const total = s.total ?? 0;
-  if (s.kind === "level") return { text: `当前 ${amount(total, s.unit)}${s.limit ? ` / ${amount(s.limit, s.unit)} (${pct(total, s.limit)})` : ""}`, danger: Boolean(s.limit && total / s.limit >= WARN_AT) };
+  if (s.kind === "level")
+    return { text: `当前 ${amount(total, s.unit)}${s.limit ? ` / ${amount(s.limit, s.unit)} (${pct(total, s.limit)})` : ""}`, danger: Boolean(s.limit && total / s.limit >= WARN_AT) };
   const p = s.projection;
   if (!p) return { text: amount(total, s.unit), danger: false };
   if (p.over && p.overAt) return { text: `已在 ${hm(p.overAt)} 超额`, danger: true };
@@ -52,7 +53,14 @@ function SeriesChart({ tl, s }: { tl: CfTimeline; s: CfSeries }) {
   const sum = s.kind === "sum";
   const used = s.total ?? 0;
   return (
-    <KitSection title={s.label} summary={<span className={p.danger ? "text-destructive" : undefined}>{s.unavailable || !sum ? p.text : `${amount(used, s.unit)}${s.limit ? ` / ${amount(s.limit, s.unit)}, ${pct(used, s.limit)}` : ""} · ${p.text}`}</span>}>
+    <KitSection
+      title={s.label}
+      summary={
+        <span className={p.danger ? "text-destructive" : undefined}>
+          {s.unavailable || !sum ? p.text : `${amount(used, s.unit)}${s.limit ? ` / ${amount(s.limit, s.unit)}, ${pct(used, s.limit)}` : ""} · ${p.text}`}
+        </span>
+      }
+    >
       {s.unavailable ? (
         <KitQuiet icon={<ChartColumn />}>{s.unavailable}</KitQuiet>
       ) : (

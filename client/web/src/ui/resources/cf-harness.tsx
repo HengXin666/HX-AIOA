@@ -25,14 +25,35 @@ function sum(key: string, product: CfSeries["product"], label: string, unit: str
   const endOfDay = total + rate * (start + DAY - NOW);
   const projected = Array.from({ length: count }, (_, i) => (i < cur ? null : i === cur ? total : total + rate * (start + (i + 1) * ms - NOW)));
   const overAt = limit && endOfDay >= limit ? NOW + (limit - total) / rate : undefined;
-  return { key, product, label, unit, kind: "sum", limit, total, points, cumulative, projected, projection: { perHour: rate * H, endOfDay, ...(limit ? { ratio: endOfDay / limit } : {}), ...(overAt ? { overAt } : {}) } };
+  return {
+    key,
+    product,
+    label,
+    unit,
+    kind: "sum",
+    limit,
+    total,
+    points,
+    cumulative,
+    projected,
+    projection: { perHour: rate * H, endOfDay, ...(limit ? { ratio: endOfDay / limit } : {}), ...(overAt ? { overAt } : {}) },
+  };
 }
 
 function timeline(bucket: CfBucket): CfTimeline {
   const ms = CF_BUCKET_MS[bucket];
   const start = Math.floor(NOW / DAY) * DAY;
   const cur = Math.floor((NOW - start) / ms);
-  const level = (key: string, product: CfSeries["product"], label: string, base: number, limit: number): CfSeries => ({ key, product, label, unit: "B", kind: "level", limit, total: base + cur * 40_000, points: Array.from({ length: cur + 1 }, (_, i) => base + i * 40_000) });
+  const level = (key: string, product: CfSeries["product"], label: string, base: number, limit: number): CfSeries => ({
+    key,
+    product,
+    label,
+    unit: "B",
+    kind: "level",
+    limit,
+    total: base + cur * 40_000,
+    points: Array.from({ length: cur + 1 }, (_, i) => base + i * 40_000),
+  });
   return {
     bucket,
     bucketMs: ms,
