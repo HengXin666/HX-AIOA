@@ -69,6 +69,12 @@ class AioaKitShotTest {
         }
     }
 
+    // 没给图标的页头放品牌字标 (与 Web KitPage 一致)
+    @Test
+    fun pageBrand() = shot("page-brand", 360) {
+        KitPage("插件页面", subtitle = "插件没给图标", onBack = {}, scroll = false) { KitQuiet("还没有内容") }
+    }
+
     @Test
     fun parts() = shot("parts", 1200) {
         var tab by remember { mutableStateOf("a") }

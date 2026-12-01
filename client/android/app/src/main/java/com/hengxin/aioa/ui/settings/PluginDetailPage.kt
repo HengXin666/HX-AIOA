@@ -34,6 +34,7 @@ import com.hengxin.aioa.ui.chat.MarkdownText
 import com.hengxin.aioa.ui.chat.MdColors
 import com.hengxin.aioa.ui.pview.PluginDetailSlot
 import com.hengxin.aioa.ui.pview.PluginViews
+import com.hengxin.aioa.ui.pview.ViewDiagFold
 import com.hengxin.aioa.ui.pview.rememberViews
 import kotlinx.coroutines.launch
 
@@ -178,8 +179,10 @@ fun PluginDetailPage(id: String, onBack: () -> Unit, onChanged: () -> Unit, open
         if (!e.foreign) {
             PluginCommandsGroup(id, installed?.channel?.ifEmpty { null } ?: pluginChannel(id), send)
             PluginSettingsGroup(id, pushed)
-            // 插槽 plugin.detail (#214): 选项之外的状态段 (账号, 额度), 每个挂载一段折叠
+            // 插槽 plugin.detail (#214): 选项之外的状态段 (账号, 额度), 每个挂载一段折叠; 批量接口只取本插件的
             PluginDetailSlot(id, pv)
+            // 界面诊断 (#214): 主账号看本插件界面最近的校验错误与写法告警, 没有就不显示
+            ViewDiagFold(id)
         }
         // GitHub 授权没有 Agent: 启用后在这里授权
         if (id == GH_ID && d.enabled) GhSection()

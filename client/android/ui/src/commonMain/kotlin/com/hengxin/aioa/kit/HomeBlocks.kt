@@ -151,9 +151,13 @@ fun HomeRow(
 
 /** 行首图标底: 圆角方块, 不用正圆。 */
 @Composable
-fun Glyph(icon: String, tint: Color = Aioa.colors.text) {
+fun Glyph(icon: String, tint: Color = Aioa.colors.text) = GlyphBox { Icon(icon, tint, 18.dp) }
+
+/** 行首图标块的底座: 内容不是 lucide 图标时用 (如 KitPage 没给图标时的品牌字标)。 */
+@Composable
+fun GlyphBox(content: @Composable () -> Unit) {
     Box(Modifier.size(LEAD.dp).clip(RoundedCornerShape(10.dp)).background(Aioa.colors.surfaceAlt), contentAlignment = Alignment.Center) {
-        Icon(icon, tint, 18.dp)
+        content()
     }
 }
 

@@ -55,12 +55,21 @@ class PluginViews(private val context: Context, private val scope: CoroutineScop
         if (q.isEmpty()) "$plugin\n$view" else "$plugin\n$view\n${q[Constants.QUERY_SLOT].orEmpty()}\n${q[Constants.QUERY_SLOT_CTX].orEmpty()}"
     private fun parts(key: String) = key.split("\n").let { it[0] to it[1] }
 
-    /** seed: 插槽批量接口已带回的界面, 有就直接用, 不再单独取一次。 */
+    // 每个界面上次换上的批量接口界面: 批量接口重取带回新界面才换, 同一份不重复换 (免得冲掉动作回包)
+    private val seeds = HashMap<String, PluginView>()
+
+    /** seed: 插槽批量接口已带回的界面, 有就直接用, 不再单独取一次; 批量接口重取带回新的就换上。 */
     fun ensure(plugin: String, view: String, q: Map<String, String> = emptyMap(), seed: PluginView? = null) {
         val k = key(plugin, view, q)
         queries[k] = q
+        if (seed != null) {
+            if (seeds[k] === seed && k in slots) return
+            seeds[k] = seed
+            slots[k] = (slots[k] ?: PvSlot()).copy(view = seed, error = null)
+            return
+        }
         if (k in slots) return
-        if (seed != null) slots[k] = PvSlot(seed) else load(plugin, view, q)
+        load(plugin, view, q)
     }
 
     fun load(plugin: String, view: String, q: Map<String, String> = emptyMap()) {
@@ -127,14 +136,15 @@ fun rememberPageVisible(): Boolean {
 
 /**
  * 插件界面: 取界面, 交给共享组件库通用渲染 (Kit 件); 链接交给系统 (装了商城 App 的直接打开)。
- * query 是插槽打开时的 ?slot=&ctx= (动作同样带上), seed 是插槽批量接口带回的界面, minPoll 是插槽的最小刷新间隔 (秒)。
+ * query 是插槽打开时的 ?slot=&ctx= (动作同样带上), seed 是插槽批量接口带回的界面, minPoll 是插槽的最小刷新间隔 (秒);
+ * poll 为假时不按 refresh.everySec 自己轮询 (插槽区块由批量接口那一层统一重取)。
  */
 @Composable
-fun PluginViewItem(views: PluginViews, plugin: String, view: String, query: Map<String, String> = emptyMap(), seed: PluginView? = null, minPoll: Int = 0) {
+fun PluginViewItem(views: PluginViews, plugin: String, view: String, query: Map<String, String> = emptyMap(), seed: PluginView? = null, minPoll: Int = 0, poll: Boolean = true) {
     val context = LocalContext.current
-    LaunchedEffect(plugin, view, query) { views.ensure(plugin, view, query, seed) }
+    LaunchedEffect(plugin, view, query, seed) { views.ensure(plugin, view, query, seed) }
     val slot = views.slots[views.key(plugin, view, query)]
-    val every = slot?.view?.everySec?.coerceAtLeast(minPoll)
+    val every = if (poll) slot?.view?.everySec?.coerceAtLeast(minPoll) else null
     val visible = rememberPageVisible()
     if (every != null && visible) LaunchedEffect(plugin, view, query, every) { while (true) { delay(every * SEC_MS); views.load(plugin, view, query) } }
     val host = remember(plugin, view, query) {

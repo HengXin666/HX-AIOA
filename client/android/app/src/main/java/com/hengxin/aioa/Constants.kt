@@ -144,6 +144,8 @@ object Constants {
     const val PLUGIN_SLOT_API = "api/v1/plugin-slot"
     const val QUERY_SLOT = "slot"
     const val QUERY_SLOT_CTX = "ctx"
+    // 插件界面诊断 (#214, 只给主账号): GET plugin-view-diag/{插件} 回最近的校验错误与写法告警
+    const val PLUGIN_VIEW_DIAG_API = "api/v1/plugin-view-diag"
     // 共享与邀请 (#204); 待办按分区共享
     const val SHARES_PATH = "api/v1/shares"
     const val TODO_SHARE_AREA = "area"

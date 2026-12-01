@@ -8,7 +8,11 @@
 - `gallery/`: 桌面预览画廊 (`docs/client/android/ui-gallery.md`)。
 - `app/`: 安卓 App; 页面在 `app/src/main/java/com/hengxin/aioa/ui/`。
 - 插件界面 (plugin-view, #209) 的通用渲染在组件库 `PluginView*.kt` (只做节点 -> Kit 件映射), App 只负责取数与动作 (`app/.../ui/pview/`)。插件专属界面不写在安卓里, 缺组件就在协议 `protocol/src/v1/plugin-view.ts` 加通用组件, 两端一起加。
-- 插槽宿主 (#214, `protocol/src/v1/ui-slots.ts`) 在 `app/.../ui/pview/PluginSlot.kt`: 批量接口 `GET plugin-slot/{slot}` (带 ETag, 页面不可见不轮询), 宿主画外框。`app.page` = 我的 → 插件 顶上 "插件页面" 一组, 点进 `KitPage` 子页 (`PluginsPage` 里状态切换 + `BackHandler`); `plugin.detail` = 插件详情页选项下方每个挂载一段 `KitFold`; `overview.card` 只有宿主组件 `PluginSlotBlocks` 与数据层, 总览 "添加卡片" 入口 TODO (默认不显示); `host.detail` 安卓还没有主机详情页, 暂不挂, 有了页面后调 `PluginSlotBlocks(SLOT_HOST_DETAIL, views, mapOf("host" to id))`。
+- 插槽宿主 (#214, `protocol/src/v1/ui-slots.ts`) 在 `app/.../ui/pview/PluginSlot.kt`, 宿主画外框, 插件只给内容树。两个接口分开用: 挂载清单 `GET plugin-contrib/mounts` (只有声明, 不渲染界面; `PluginMounts.cache`, 随 `PluginContrib` 加载 / 刷新 / 清掉, 读用 `rememberMounts(slot)`) 用来列入口与选卡片; 要画的界面走批量接口 `GET plugin-slot/{slot}` (`rememberSlot`, 带 ETag, `plugin=` 只要一个插件, `only=` 只要这几项挂载, 插件更新时重取, 页面不可见不取)。每处只留一层轮询。
+  - `app.page`: 我的 → 插件 顶上 "插件页面" 一组从挂载清单来, 点进 `KitPage` 子页 (`PluginSlotPage`, 没给图标是品牌字标) 才单取那一个界面 `plugin-view/{插件}/{界面}?slot=app.page&ctx={"path":子路径}` (子路径空时不带 ctx); 子页状态 (挂载, 插件, 子路径) 在 `PluginsPage` 里 + `BackHandler`。深链 / 通知用 `PluginPageNav.open(挂载, 子路径, 插件)` 或 `PluginPageNav.parse("plugins/<插件>/<挂载>/<子路径>")`, 切到插件页由调用方负责。
+  - `plugin.detail`: 插件详情页选项下方, 批量接口带 `plugin=`, 每个挂载一段 `KitFold`; 下面是 "界面诊断" 折叠段 (`ViewDiag.kt`, `GET plugin-view-diag/{插件}`, 只给主账号, 有内容才显示, 错误 danger 色, 告警次要色)。
+  - `overview.card`: 总览内置区块之后的 "插件卡片" 区 (`OverviewCards.kt`), 没有挂载时整区不显示; 右上 "添加卡片" 打开底部抽屉 `ActionSheet` 勾选, 勾选的挂载 id 存本机偏好 (`OverviewCardPrefs`), 只用批量接口 `only=` 取勾选的几张。轮询只在批量接口这一层 (`slotPollSec`: 界面 `refresh.everySec` 的最小值, 不低于 60 秒, 都没写就不轮询), 卡片自己不轮询, 不在前台不轮询。
+  - `host.detail`: 安卓还没有主机详情页, 暂不挂, 有了页面后调 `PluginSlotBlocks(SLOT_HOST_DETAIL, views, mapOf(SLOT_CTX_HOST to id))`。
 
 ## 界面只用这些组件 (硬性)
 
@@ -18,7 +22,7 @@
 | 主题与令牌 | `AioaTheme`, `Aioa.colors` / `Aioa.metrics` / `Aioa.tokens`, `HxUi.Radius` / `HxUi.Duration` | `Tokens.kt`, `HxUiTokens.kt` |
 | 文字 | `Text` (单行, 等宽数字), `Paragraph` (多行) | `Card.kt`, `States.kt` |
 | 图标 | `Icon(name, tint, size)` (lucide 名) | `Icons.kt`, `LucideIcons.kt` |
-| 分组列表 (页面与插件列表的默认写法) | `HomeSection` (小标题 + 一组), `ListGroup` (只要那张描边圆角卡), `HomeRow` (一行: lead / 标题 / 次行 `subLines` / 右侧 `end` / 下方 `extra`, 行间 `divider`), `SectionTitle`, `Glyph` (行首图标块) | `HomeBlocks.kt` |
+| 分组列表 (页面与插件列表的默认写法) | `HomeSection` (小标题 + 一组), `ListGroup` (只要那张描边圆角卡), `HomeRow` (一行: lead / 标题 / 次行 `subLines` / 右侧 `end` / 下方 `extra`, 行间 `divider`), `SectionTitle`, `Glyph` (行首图标块; 内容不是图标时用底座 `GlyphBox`) | `HomeBlocks.kt` |
 | 卡片 | `Card`, `CardHeader`, `StatCard`, `Panel`, `StatTile` (一格数字, 图标可空, `valueColor` 给语义色) | `Card.kt`, `HomeCharts.kt`, `HomeBlocks.kt` |
 | 按钮 | `HxButton` (variant / size 同 HX-UI); `Chip` (筛选, 选择); `PillButton` 只留给 `TaskCard` 选项 | `HxButton.kt`, `Controls.kt`, `TaskCard.kt` |
 | 分页 (页内切换) | `Tabs` + `TabItem` (对齐 HX-UI Tabs, 终端左栏 文件 / Docker) | `Tabs.kt` |

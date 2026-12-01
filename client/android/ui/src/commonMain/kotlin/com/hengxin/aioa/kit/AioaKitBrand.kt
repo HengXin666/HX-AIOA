@@ -84,7 +84,7 @@ fun KitBackdrop(modifier: Modifier = Modifier, content: @Composable BoxScope.() 
     }
 }
 
-/** 整页: 页头 (返回, 图标, 标题 22sp, 说明, 右侧动作) 叠在 KitBackdrop 上, 下面是内容; scroll 为假时由内容自己滚动。 */
+/** 整页: 页头 (返回, 图标 (没给是品牌字标), 标题 22sp, 说明, 右侧动作) 叠在 KitBackdrop 上, 下面是内容; scroll 为假时由内容自己滚动。 */
 @Composable
 fun KitPage(
     title: String,
@@ -106,7 +106,8 @@ fun KitPage(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 onBack?.let { HxButton(onClick = it, variant = HxButtonVariant.Ghost, size = HxButtonSize.Icon, icon = "chevron-left") }
-                icon?.let { Glyph(it) }
+                // 没给图标时放品牌字标 (与 Web KitPage 一致)
+                if (icon != null) Glyph(icon) else GlyphBox { KitBrandMark(size = 18.dp) }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(title, c.text, TITLE_SP, weight = FontWeight.SemiBold)
                     subtitle?.let { Text(it, c.textSecondary, 13, maxLines = 2) }

@@ -51,7 +51,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-// 总览 v2 (#121): 概况, 今日脉搏, 需要我, Agent, 重点待办, 正在发生, 资源, 值得一看。
+// 总览 v2 (#121): 概况, 今日脉搏, 需要我, Agent, 重点待办, 正在发生, 资源, 值得一看, 插件卡片 (#214)。
 // 图表数据全在本地算 (消息库, 群资料缓存, 已有的探针推送), 打开总览不多发请求。
 
 private const val MINUTE_MS = 60_000L
@@ -102,6 +102,8 @@ internal fun OverviewV2(chat: ChatModel, state: CardState, open: (Tab) -> Unit, 
     Column(Modifier.enter(5)) { Layer(chat, "正在发生", "不必立即处理", Constants.PRIORITY_HAPPENING, state, "暂时风平浪静", LAYER_SHOWN, show) }
     Hosts(chat, open, Modifier.enter(6))
     Column(Modifier.enter(7)) { Layer(chat, "值得一看", "日报, 周报与摘要", Constants.PRIORITY_WORTH_READING, state, "今天没有新内容", LAYER_SHOWN, show) }
+    // 插件卡片 (#214 overview.card): 内置区块之后, 用户在 "添加卡片" 勾选了才显示
+    com.hengxin.aioa.ui.pview.OverviewPluginCards(chat.views, Modifier.enter(8))
 }
 
 /** 一个 Agent: 环是 "从上次运行到下次触发" 走了多少; 逾期标红, 没上报触发方式时只显示名字。 */

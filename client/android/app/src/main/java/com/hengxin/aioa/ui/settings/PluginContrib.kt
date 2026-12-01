@@ -61,18 +61,20 @@ class ContribCache<T>(private val point: String, private val empty: T, private v
     }
 }
 
-/** 插件扩展点的统一入口: 主题, 命令, 消息渲染一起加载, 刷新, 清掉 (widgets 由服务端落成插件工作台, 走 spaces)。 */
+/** 插件扩展点的统一入口: 主题, 命令, 消息渲染, 插槽挂载清单一起加载, 刷新, 清掉 (widgets 由服务端落成插件工作台, 走 spaces)。 */
 object PluginContrib {
     fun load(context: Context) {
         PluginTheme.load(context)
         PluginCommands.cache.load(context)
         PluginChatStyle.cache.load(context)
+        com.hengxin.aioa.ui.pview.PluginMounts.cache.load(context)
     }
 
     suspend fun refresh(context: Context) {
         PluginTheme.refresh(context)
         PluginCommands.cache.refresh(context)
         PluginChatStyle.cache.refresh(context)
+        com.hengxin.aioa.ui.pview.PluginMounts.cache.refresh(context)
     }
 
     /** 退出登录或换服务端时丢掉缓存, 免得沿用上一个账号的贡献。 */
@@ -81,6 +83,7 @@ object PluginContrib {
         com.hengxin.aioa.ui.pview.PluginSlots.clear()
         PluginCommands.cache.clear(context)
         PluginChatStyle.cache.clear(context)
+        com.hengxin.aioa.ui.pview.PluginMounts.cache.clear(context)
     }
 }
 

@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -23,22 +25,36 @@ import com.hengxin.aioa.kit.KitPage
 import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.kit.PluginView
 import com.hengxin.aioa.net.Api
+import com.hengxin.aioa.ui.settings.ContribCache
 import com.hengxin.aioa.ui.settings.PluginClient
+import com.hengxin.aioa.ui.settings.PluginEvents
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 
-// 插件界面插槽的宿主 (#214, protocol/src/v1/ui-slots.ts): 宿主画外框 (标题, 图标, 背景), 插件只给内容树
+// 插件界面插槽的宿主 (#214, protocol/src/v1/ui-slots.ts): 宿主画外框 (标题, 图标, 背景), 插件只给内容树。
+// 挂载清单 (只有声明, 列入口 / 选卡片用) 走 plugin-contrib/mounts; 要画的界面走批量接口 plugin-slot/{slot} (plugin= / only= 让服务端只渲染要的)。
 const val SLOT_APP_PAGE = "app.page"
 const val SLOT_PLUGIN_DETAIL = "plugin.detail"
 const val SLOT_OVERVIEW_CARD = "overview.card"
 const val SLOT_HOST_DETAIL = "host.detail"
+// 插槽上下文键, 与 protocol SLOT_CTX_PATH / SLOT_CTX_HOST 一致
+const val SLOT_CTX_PATH = "path"
+const val SLOT_CTX_HOST = "host"
+// 挂载清单的扩展点, 与 protocol MOUNTS_POINT 一致
+const val MOUNTS_POINT = "mounts"
 // overview.card 的最小刷新间隔 (秒), 与协议 SLOTS["overview.card"].minPoll 一致
-private const val OVERVIEW_MIN_POLL_S = 60
+const val OVERVIEW_MIN_POLL_S = 60
 private const val SEC_MS = 1000L
 private const val K_ITEMS = "items"
 private const val K_TITLE = "title"
+private const val Q_PLUGIN = "plugin"
+private const val Q_ONLY = "only"
 
 /** 一项挂载: 插件 plugin 的界面 view 挂在插槽 slot; seed 是批量接口带回的界面, 取失败时给 error。 */
 data class SlotMount(
@@ -57,35 +73,75 @@ data class SlotMount(
 object SlotJson {
     private fun JSONObject.str(k: String): String? = if (has(k) && !isNull(k)) optString(k).ifEmpty { null } else null
 
-    fun items(o: JSONObject): List<SlotMount> {
-        val a = o.optJSONArray(K_ITEMS) ?: return emptyList()
-        return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { m ->
-            SlotMount(
-                m.optString("id"), m.optString("slot"), m.optString("plugin"), m.optString("view"), m.optString(K_TITLE),
-                m.str("icon"), m.str("summary"), m.optInt("order"),
-                m.optJSONObject("view$")?.let { runCatching { PvJson.view(it) }.getOrNull() }, m.str("error"),
-            )
-        }.sortedBy { it.order }
-    }
+    private fun mount(m: JSONObject): SlotMount = SlotMount(
+        m.optString("id"), m.optString("slot"), m.optString("plugin"), m.optString("view"), m.optString(K_TITLE).ifEmpty { m.optString("id") },
+        m.str("icon"), m.str("summary"), m.optInt("order"),
+        m.optJSONObject("view$")?.let { runCatching { PvJson.view(it) }.getOrNull() }, m.str("error"),
+    )
+
+    /** 批量接口 SlotReply 的 items (带界面); 服务端已排好序, 这里再按 order 稳定排一次。 */
+    fun items(o: JSONObject): List<SlotMount> = mounts(o.optJSONArray(K_ITEMS) ?: JSONArray())
+
+    /** 挂载清单 (plugin-contrib/mounts 的 items, 只有声明); 缺 id / 插槽 / 插件的丢掉。 */
+    fun mounts(a: JSONArray): List<SlotMount> =
+        (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map(::mount)
+            .filter { it.id.isNotEmpty() && it.slot.isNotEmpty() && it.plugin.isNotEmpty() }
+            .sortedWith(compareBy<SlotMount>({ it.order }, { it.id }))
 }
 
-/** 插槽的 ?slot=&ctx= 查询参数; ctx 只在有值时带。 */
+/** 某插槽的挂载声明, 按 order, id 排 (与 Web useMounts 一致)。 */
+fun mountsIn(all: List<SlotMount>, slot: String): List<SlotMount> = all.filter { it.slot == slot }.sortedWith(compareBy<SlotMount>({ it.order }, { it.id }))
+
+/** 挂载清单的本地缓存: 跟其它扩展点一起在 PluginContrib 里加载, 刷新, 清掉。 */
+object PluginMounts {
+    val cache = ContribCache(MOUNTS_POINT, emptyList<SlotMount>()) { SlotJson.mounts(it) }
+}
+
+/** 某插槽的挂载声明 (不取界面)。 */
+@Composable
+fun rememberMounts(slot: String): List<SlotMount> {
+    val all by PluginMounts.cache.flow.collectAsState()
+    return remember(all, slot) { mountsIn(all, slot) }
+}
+
+/** 插槽的 ?slot=&ctx= 查询参数 (单个界面经插槽打开); ctx 只在有值时带。 */
 fun slotQuery(slot: String, ctx: Map<String, String> = emptyMap()): Map<String, String> = buildMap {
     put(Constants.QUERY_SLOT, slot)
     if (ctx.isNotEmpty()) put(Constants.QUERY_SLOT_CTX, JSONObject(ctx).toString())
 }
 
-/** 各插槽的挂载 (按 插槽 + ctx 一份), 带 ETag: 没变的服务端回 304, 沿用上次。 */
+/** 批量接口的查询参数: 端与构建号 + ctx + plugin (只要这个插件的) + only (只要这几项挂载)。 */
+fun slotBatchQuery(base: Map<String, String>, ctx: Map<String, String> = emptyMap(), plugin: String? = null, only: List<String>? = null): Map<String, String> = buildMap {
+    putAll(base)
+    if (ctx.isNotEmpty()) put(Constants.QUERY_SLOT_CTX, JSONObject(ctx).toString())
+    plugin?.let { put(Q_PLUGIN, it) }
+    only?.let { put(Q_ONLY, it.joinToString(",")) }
+}
+
+/**
+ * 一层轮询的间隔 (秒): 挂载界面里写了 refresh.everySec 的取最小值, 不低于插槽下限 minPoll; 都没写就不轮询 (null)。
+ * 卡片自己不再单独轮询, 批量接口重取时连界面一起带回。
+ */
+fun slotPollSec(items: List<SlotMount>, minPoll: Int): Int? =
+    items.mapNotNull { it.seed?.everySec }.minOrNull()?.coerceAtLeast(minPoll)
+
+/** 各插槽的界面 (按 插槽 + ctx + plugin + only 一份), 带 ETag: 没变的服务端回 304, 沿用上次。 */
 object PluginSlots {
     val items = mutableStateMapOf<String, List<SlotMount>>()
     val errors = mutableStateMapOf<String, String>()
     private val etags = HashMap<String, String>()
 
-    fun key(slot: String, ctx: Map<String, String>) = if (ctx.isEmpty()) slot else "$slot\n${JSONObject(ctx)}"
+    fun key(slot: String, ctx: Map<String, String> = emptyMap(), plugin: String? = null, only: List<String>? = null) =
+        listOf(slot, if (ctx.isEmpty()) "" else JSONObject(ctx).toString(), plugin.orEmpty(), only?.joinToString(",") ?: "*").joinToString("\n")
 
-    suspend fun load(context: Context, slot: String, ctx: Map<String, String> = emptyMap()) {
-        val k = key(slot, ctx)
-        val q = PluginClient.query(context) + (if (ctx.isEmpty()) emptyMap() else mapOf(Constants.QUERY_SLOT_CTX to JSONObject(ctx).toString()))
+    suspend fun load(context: Context, slot: String, ctx: Map<String, String> = emptyMap(), plugin: String? = null, only: List<String>? = null) {
+        val k = key(slot, ctx, plugin, only)
+        // 什么都没勾选就不必问服务端
+        if (only != null && only.isEmpty()) {
+            items[k] = emptyList()
+            return
+        }
+        val q = slotBatchQuery(PluginClient.query(context), ctx, plugin, only)
         val head = etags[k]?.takeIf { k in items }?.let { mapOf(Api.HEADER_IF_NONE_MATCH to it) } ?: emptyMap()
         val r = withContext(Dispatchers.IO) { Api.call(context, "GET", listOf(Constants.PLUGIN_SLOT_API, slot), query = q, headers = head) }
         if (r.notModified) return
@@ -107,20 +163,26 @@ object PluginSlots {
     }
 }
 
-/** 取某插槽的挂载: 页面可见时取一次; everySec > 0 时按间隔重取 (不可见就停)。 */
+/**
+ * 取某插槽要画的界面: 页面可见时取一次, 插件变了 (plugin_update) 重取;
+ * minPoll > 0 时按 [slotPollSec] 的间隔重取 (只这一层轮询), 不在前台就停。
+ */
 @Composable
-fun rememberSlot(slot: String, ctx: Map<String, String> = emptyMap(), everySec: Int = 0): List<SlotMount> {
+fun rememberSlot(slot: String, ctx: Map<String, String> = emptyMap(), plugin: String? = null, only: List<String>? = null, minPoll: Int = 0): List<SlotMount> {
     val context = LocalContext.current.applicationContext
     val visible = rememberPageVisible()
-    LaunchedEffect(slot, ctx, visible) {
+    val rev by PluginEvents.rev.collectAsState()
+    val k = PluginSlots.key(slot, ctx, plugin, only)
+    LaunchedEffect(k, visible, rev) {
         if (!visible) return@LaunchedEffect
         while (true) {
-            PluginSlots.load(context, slot, ctx)
-            if (everySec <= 0) break
-            delay(everySec * SEC_MS)
+            PluginSlots.load(context, slot, ctx, plugin, only)
+            if (minPoll <= 0) break
+            val every = slotPollSec(PluginSlots.items[k].orEmpty(), minPoll) ?: break
+            delay(every * SEC_MS)
         }
     }
-    return PluginSlots.items[PluginSlots.key(slot, ctx)].orEmpty()
+    return PluginSlots.items[k].orEmpty()
 }
 
 /** 没有共享的界面状态时 (如插件详情页单独打开) 就地建一份。 */
@@ -131,35 +193,72 @@ fun rememberViews(views: PluginViews?): PluginViews {
     return views ?: remember { PluginViews(context, scope) }
 }
 
+/** poll 为假时界面自己不轮询 (由批量接口那一层带回新界面)。 */
 @Composable
-private fun MountBody(views: PluginViews, m: SlotMount, ctx: Map<String, String>, minPoll: Int = 0) {
+private fun MountBody(views: PluginViews, m: SlotMount, ctx: Map<String, String>, poll: Boolean = true) {
     m.error?.let { return KitNotice(it, KitTone.Danger, title = "界面加载失败") }
-    PluginViewItem(views, m.plugin, m.view, slotQuery(m.slot, ctx), m.seed, minPoll)
+    PluginViewItem(views, m.plugin, m.view, slotQuery(m.slot, ctx), m.seed, poll = poll)
 }
 
-/** app.page 子页: KitPage (标题 = 挂载 title, 图标 = icon, 页头背景) 包插件界面; 返回由调用方的 BackHandler 管。 */
+/** 深链 / 通知要打开的插件页面: 插件 (可空, 只按挂载 id 找), 挂载 id, 子路径 (ctx.path, 默认空)。 */
+data class PluginPageRoute(val plugin: String?, val mount: String, val path: String = "")
+
+/**
+ * 从深链或通知打开 app.page 子页的入口: [open] 记下目标, 插件页 (我的 → 插件) 显示时接走并打开;
+ * 切到插件页由调用方负责。路由写法与 Web 一致: plugins/<插件>/<挂载>[/<子路径>]。
+ */
+object PluginPageNav {
+    private val _pending = MutableStateFlow<PluginPageRoute?>(null)
+    val pending: StateFlow<PluginPageRoute?> = _pending
+
+    fun open(mount: String, path: String = "", plugin: String? = null) {
+        _pending.value = PluginPageRoute(plugin, mount, path.trim('/'))
+    }
+
+    /** 深链路由 "plugins/<插件>/<挂载>/<子路径...>" (前导 # 与 / 可有可无); 认不出返回 null。 */
+    fun parse(route: String): PluginPageRoute? {
+        val parts = route.trimStart('#', '/').split('/').filter { it.isNotEmpty() }
+        if (parts.size < 3 || parts[0] != "plugins") return null
+        return PluginPageRoute(parts[1], parts[2], parts.drop(3).joinToString("/"))
+    }
+
+    fun take(): PluginPageRoute? = _pending.getAndUpdate { null }
+}
+
+/** 在挂载清单里找路由指向的那一项。 */
+fun findPage(pages: List<SlotMount>, r: PluginPageRoute): SlotMount? = pages.firstOrNull { it.id == r.mount && (r.plugin == null || it.plugin == r.plugin) }
+
+/** app.page 子页的上下文: 子路径非空才带 ctx.path (与 Web PluginPage 一致)。 */
+fun pageCtx(path: String): Map<String, String> = if (path.isEmpty()) emptyMap() else mapOf(SLOT_CTX_PATH to path)
+
+/**
+ * app.page 子页: KitPage (标题 = 挂载 title, 图标 = icon, 没给图标是品牌字标, 页头背景) 包插件界面;
+ * 只取这一个界面 (plugin-view?slot=app.page&ctx={path}), 返回由调用方的 BackHandler 管。
+ */
 @Composable
-fun PluginSlotPage(m: SlotMount, views: PluginViews, onBack: () -> Unit, ctx: Map<String, String> = emptyMap()) {
-    KitPage(m.title, Modifier.fillMaxSize().background(Aioa.colors.background).imePadding(), subtitle = m.summary, icon = m.icon, onBack = onBack) { MountBody(views, m, ctx) }
+fun PluginSlotPage(m: SlotMount, views: PluginViews, onBack: () -> Unit, path: String = "") {
+    KitPage(m.title, Modifier.fillMaxSize().background(Aioa.colors.background).imePadding(), subtitle = m.summary, icon = m.icon, onBack = onBack) {
+        MountBody(views, m.copy(seed = null, error = null), pageCtx(path))
+    }
 }
 
-/** plugin.detail: 插件详情页选项下方, 本插件每个挂载一段 KitFold。 */
+/** plugin.detail: 插件详情页选项下方, 本插件每个挂载一段 KitFold; 批量接口带 plugin= 只取这个插件的。 */
 @Composable
 fun PluginDetailSlot(plugin: String, views: PluginViews) {
-    val list = rememberSlot(SLOT_PLUGIN_DETAIL).filter { it.plugin == plugin }
+    val list = rememberSlot(SLOT_PLUGIN_DETAIL, plugin = plugin).filter { it.plugin == plugin }
     list.forEach { m -> KitFold(m.title, m.summary) { MountBody(views, m, emptyMap()) } }
 }
 
 /**
- * 区块外框的插槽 (overview.card, host.detail): 每个挂载一张 KitBlock。
- * overview.card 默认不显示, 入口 ("添加卡片") 还没接 (见 client/android/AGENTS.md); host.detail 等主机详情页有了再挂。
+ * 区块外框的插槽 (overview.card, host.detail): 每个挂载一张 KitBlock。only 非空时只取这几项挂载 (总览勾选的卡片);
+ * 只有批量接口这一层轮询 (overview.card 不低于 60 秒, 不在前台不轮询), 卡片自己不再轮询。
  */
 @Composable
-fun PluginSlotBlocks(slot: String, views: PluginViews, ctx: Map<String, String> = emptyMap(), modifier: Modifier = Modifier) {
-    val poll = if (slot == SLOT_OVERVIEW_CARD) OVERVIEW_MIN_POLL_S else 0
-    val list = rememberSlot(slot, ctx, poll)
+fun PluginSlotBlocks(slot: String, views: PluginViews, ctx: Map<String, String> = emptyMap(), only: List<String>? = null, modifier: Modifier = Modifier) {
+    val minPoll = if (slot == SLOT_OVERVIEW_CARD) OVERVIEW_MIN_POLL_S else 1
+    val list = rememberSlot(slot, ctx, only = only, minPoll = minPoll)
     if (list.isEmpty()) return
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Aioa.metrics.gap)) {
-        list.forEach { m -> KitBlock(m.title, icon = m.icon) { MountBody(views, m, ctx, poll) } }
+        list.forEach { m -> KitBlock(m.title, icon = m.icon) { MountBody(views, m, ctx, poll = false) } }
     }
 }
