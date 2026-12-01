@@ -27,7 +27,10 @@ kotlin {
         }
         // 截图测试只跑桌面目标, 不需要安卓 SDK: ./gradlew :ui:recordRoborazziDesktop -PdesktopOnly=true
         val desktopTest by getting {
+            // 组件库截图 (#219) 读插件界面 JSON, 用 App 同一份解析 (PvJson 只依赖 org.json 与本库的模型)
+            kotlin.srcDir("../app/src/pvjson/kotlin")
             dependencies {
+                implementation(libs.org.json)
                 implementation(compose.desktop.currentOs)
                 implementation(compose.desktop.uiTestJUnit4)
                 implementation(libs.roborazzi.compose.desktop)

@@ -20,7 +20,7 @@ test("组件库: 目录里每个件都有样例, 样例用到了它对应的节�
   for (const k of UI_KIT) {
     const sample = KIT_SAMPLES[k.name];
     assert.ok(sample, `${k.name} 没有样例`);
-    const types = new Set(walk(sample()).map((n) => n.t));
+    const types = new Set(walk(sample(0)).map((n) => n.t));
     for (const t of k.nodes) assert.ok(types.has(t), `${k.name} 的样例没有用到 ${t}`);
   }
 });

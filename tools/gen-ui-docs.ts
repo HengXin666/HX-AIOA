@@ -1,9 +1,17 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { CLIENT_CAPS, LINT_RULES, SLOTS, UI_ICONS, UI_KIT, VIEW_FIELD_TYPES, VIEW_TIME_FMTS, VIEW_TONES, type SlotDef } from "@hx-aioa/protocol";
 
 // 由组件目录生成插件界面文档 (#214): docs/api/plugin-ui.md 给人, skill 的 impl/ui.md 给 Agent, 两份同源;
 // npm run gen:ui-docs 生成, --check 只核对 (CI 用), 不一致退出码 1。
 const OUT = ["docs/api/plugin-ui.md", ".agents/skills/hx-aioa-plugin/steps/3-implement/impl/ui.md"];
+// 两端效果截图 (#219): 由 npm run kit:shots 截, 这里生成并排的页面; 截图时记下组件库数据的哈希, 样例改了没重截 --check 报错
+const SHOTS_DIR = "docs/api/plugin-ui";
+const SHOTS_MD = `${SHOTS_DIR}/shots.md`;
+const SHOTS_STAMP = `${SHOTS_DIR}/shots.stamp`;
+const GALLERY = `${SHOTS_DIR}/gallery.json`;
+const SHOTS_URL = "https://github.com/HengXin666/HX-AIOA/blob/main/docs/api/plugin-ui/shots.md";
+const SHOT_KITS = UI_KIT.filter((k) => k.nodes.length);
 
 // 列表行的字段 (ViewRow): 收起时只显示前五项, 其余点开后
 const ROW_FIELDS: [string, string][] = [
@@ -82,6 +90,8 @@ export function render(): string {
     "3. 每个界面的单测调用 `@hx-aioa/server/testing` 的 `expectView(view, { slot })`; 手搓写法 (带色文字当提示, 拼字符串冒充字段, 连续文字当列表) 会让单测失败。",
     "",
     "## 组件目录",
+    "",
+    `每个件在两端的效果截图见 [plugin-ui/shots.md](${SHOTS_URL}); 在应用里看, 装插件市场的 **组件库**。`,
     "",
     "| Kit 件 | 节点 | 什么时候用 | 不要这样用 |",
     "| --- | --- | --- | --- |",
@@ -167,9 +177,47 @@ export function render(): string {
   ].join("\n");
 }
 
+/** 截图页: 每个件一行, Web 与安卓并排。 */
+function shots(): string {
+  return [
+    "# 插件界面: 两端效果截图",
+    "",
+    "> 本文件由 `npm run gen:ui-docs` 生成, 图由 `npm run kit:shots` 截 (数据是 `gallery.json`, 即组件库插件的样例, 固定时刻), 不要手改。",
+    "> 亮色主题, 手机宽度 400; 用法与写法见 [plugin-ui.md](../plugin-ui.md)。",
+    "> 两端排版本来就不全一样 (如表单字段的排法), 以截图为准; 安卓截图在电脑上画, 不联网, `KitMedia` 那张只显示图片的占位与 alt。",
+    "",
+    "| Kit 件 | 节点 | Web | 安卓 |",
+    "| --- | --- | --- | --- |",
+    ...SHOT_KITS.map((k) => `| \`${k.name}\` | ${k.nodes.map((t) => `\`${t}\``).join(" ")} | ![${k.name} Web](web/${k.name}.png) | ![${k.name} 安卓](android/${k.name}.png) |`),
+    "",
+  ].join("\n");
+}
+
+/** 截图齐不齐, 是不是按当前样例截的; 返回问题列表。 */
+function shotProblems(): string[] {
+  const miss = SHOT_KITS.flatMap((k) => ["web", "android"].filter((e) => !existsSync(`${SHOTS_DIR}/${e}/${k.name}.png`)).map((e) => `${e}/${k.name}.png`));
+  const errs = miss.length ? [`缺截图: ${miss.join(", ")}`] : [];
+  const sum = existsSync(GALLERY) ? createHash("sha256").update(readFileSync(GALLERY)).digest("hex") : "";
+  const stamp = existsSync(SHOTS_STAMP) ? readFileSync(SHOTS_STAMP, "utf8").trim() : "";
+  if (!sum) errs.push(`没有 ${GALLERY}, 运行 npm run gen:kit-gallery`);
+  else if (stamp !== sum) errs.push("组件库样例改过但截图没重截, 运行 npm run kit:shots");
+  return errs;
+}
+
 const out = render();
 const check = process.argv.includes("--check");
 let stale = false;
+const shotsMd = shots();
+if ((existsSync(SHOTS_MD) ? readFileSync(SHOTS_MD, "utf8") : "") !== shotsMd) {
+  if (check) {
+    stale = true;
+    console.error(`${SHOTS_MD} 不是最新, 运行 npm run gen:ui-docs`);
+  } else writeFileSync(SHOTS_MD, shotsMd);
+}
+if (check) {
+  for (const e of shotProblems()) console.error(e);
+  stale ||= shotProblems().length > 0;
+}
 for (const f of OUT) {
   const now = (() => {
     try {
