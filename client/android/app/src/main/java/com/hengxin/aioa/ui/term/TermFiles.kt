@@ -5,8 +5,6 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -33,21 +30,23 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.HxButton
+import com.hengxin.aioa.kit.HxButtonSize
+import com.hengxin.aioa.kit.HxButtonVariant
+import com.hengxin.aioa.kit.Icon
+import com.hengxin.aioa.kit.ProgressLine
+import com.hengxin.aioa.kit.Text as KitText
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-private val PANEL = Color(0xFF161B22)
-private val FG = Color(0xFFC9D1D9)
-private val DIM = Color(0xFF8B949E)
-private val ACCENT = Color(0xFF58A6FF)
-private val ERR = Color(0xFFF85149)
 private const val TAR_SUFFIX = ".tar.gz"
 
 private data class Xfer(val name: String, val up: Boolean, val done: Long, val total: Long, val job: Job?)
@@ -66,7 +65,7 @@ private fun size(n: Long): String = when {
 
 /**
  * 终端文件侧栏 (#206): 默认 shell 当前目录; 点目录进入, 点文件下载 (选保存位置), 长按: 下载 / 打包下载 / 在终端 cd / 改名 / 删除;
- * 上传选手机上的文件放进当前目录。平板常驻在终端左边, 手机盖在终端上。
+ * 上传选手机上的文件放进当前目录。放在终端窗口左栏 (TermSide) 的 "文件" 页, 颜色与按钮用组件库。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -151,9 +150,9 @@ fun TermFiles(fs: TermFs, live: Boolean, onCd: (String) -> Unit, onClose: (() ->
         saveAs.launch(if (tar) "${e.name}$TAR_SUFFIX" else e.name)
     }
 
-    Column(modifier.background(PANEL)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("文件", color = FG, fontSize = 13.sp, modifier = Modifier.weight(1f))
+    val c = Aioa.colors
+    Column(modifier) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Btn("上级", enabled = path.isNotEmpty() && path != "/") { go(parentOf(path)) }
             Btn("主目录", enabled = live) { go("~") }
             Btn("当前", enabled = live) { go(null) }
@@ -161,8 +160,9 @@ fun TermFiles(fs: TermFs, live: Boolean, onCd: (String) -> Unit, onClose: (() ->
             Btn("新建", enabled = live && path.isNotEmpty()) { ask = Ask.Mkdir }
             onClose?.let { Btn("收起", onClick = it) }
         }
-        Text(path.ifEmpty { if (live) "读取中..." else "等终端连上后显示文件" }, color = DIM, fontSize = 11.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.StartEllipsis, modifier = Modifier.padding(horizontal = 10.dp))
-        if (err.isNotEmpty()) Text(err, color = ERR, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+        // 路径太长时保留结尾 (当前目录名), 开头用省略号
+        Text(path.ifEmpty { if (live) "读取中..." else "等终端连上后显示文件" }, color = c.textSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.StartEllipsis, modifier = Modifier.padding(horizontal = 10.dp))
+        if (err.isNotEmpty()) KitText(err, c.danger, 12, Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp))
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             items(list, key = { it.name }) { e ->
@@ -172,9 +172,9 @@ fun TermFiles(fs: TermFs, live: Boolean, onCd: (String) -> Unit, onClose: (() ->
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(if (e.dir) "▸" else "·", color = if (e.dir) ACCENT else DIM, fontSize = 13.sp, modifier = Modifier.padding(end = 8.dp))
-                        Text(e.name, color = FG, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        if (!e.dir) Text(size(e.size), color = DIM, fontSize = 11.sp)
+                        Icon(if (e.dir) "folder" else "file", if (e.dir) c.text else c.textSecondary, 14.dp, Modifier.padding(end = 8.dp))
+                        KitText(e.name, c.text, 13, Modifier.weight(1f))
+                        if (!e.dir) KitText(size(e.size), c.textSecondary, 11)
                     }
                     DropdownMenu(expanded = menu == e, onDismissRequest = { menu = null }) {
                         if (e.dir) {
@@ -184,7 +184,7 @@ fun TermFiles(fs: TermFs, live: Boolean, onCd: (String) -> Unit, onClose: (() ->
                             DropdownMenuItem({ Text("下载") }, { menu = null; download(e, false) }, enabled = xfer == null)
                         }
                         DropdownMenuItem({ Text("改名") }, { menu = null; ask = Ask.Rename(e) })
-                        DropdownMenuItem({ Text("删除", color = ERR) }, { menu = null; ask = Ask.Remove(e) })
+                        DropdownMenuItem({ Text("删除", color = c.danger) }, { menu = null; ask = Ask.Remove(e) })
                     }
                 }
             }
@@ -193,10 +193,10 @@ fun TermFiles(fs: TermFs, live: Boolean, onCd: (String) -> Unit, onClose: (() ->
             Column(Modifier.fillMaxWidth().padding(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val amount = if (x.total > 0) "${size(x.done)} / ${size(x.total)}" else size(x.done)
-                    Text("${if (x.up) "上传" else "下载"} ${x.name} · $amount", color = FG, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    KitText("${if (x.up) "上传" else "下载"} ${x.name} · $amount", c.text, 12, Modifier.weight(1f))
                     Btn("取消") { x.job?.cancel(); xfer = null }
                 }
-                if (x.total > 0) LinearProgressIndicator(progress = { (x.done.toFloat() / x.total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+                if (x.total > 0) ProgressLine(x.done.toFloat() / x.total, Modifier.padding(top = 4.dp))
                 else LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
             }
         }
@@ -229,11 +229,5 @@ private fun AskDialog(a: Ask, onClose: () -> Unit, onOk: (String) -> Unit) {
 }
 
 @Composable
-private fun Btn(label: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Text(
-        label,
-        color = if (enabled) ACCENT else DIM,
-        fontSize = 12.sp,
-        modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 6.dp, vertical = 4.dp),
-    )
-}
+private fun Btn(label: String, enabled: Boolean = true, onClick: () -> Unit) =
+    HxButton(label, onClick, variant = HxButtonVariant.Ghost, size = HxButtonSize.Xs, enabled = enabled)

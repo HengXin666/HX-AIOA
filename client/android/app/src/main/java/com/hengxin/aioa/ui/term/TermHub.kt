@@ -66,6 +66,10 @@ class TermHub(
     private val files = mutableMapOf<String, TermFs>()
 
     fun fs(sid: String): TermFs = files.getOrPut(sid) { TermFs { o -> sessions[sid]?.live == true && send(o.put("sid", sid).toString()) } }
+    // 每个会话的 Docker 操作 (dk_*, 同 fs_* 一样挂在会话上)
+    private val dockers = mutableMapOf<String, TermDocker>()
+
+    fun docker(sid: String): TermDocker = dockers.getOrPut(sid) { TermDocker { o -> sessions[sid]?.live == true && send(o.put("sid", sid).toString()) } }
     // 周报 (#140): 每个会话的开始时间, 关掉时把时长记进本机计数
     private val started = mutableMapOf<String, Long>()
     private var online = true
@@ -114,6 +118,7 @@ class TermHub(
         is ServerFrame.TermData -> true.also { data(frame) }
         is ServerFrame.TermDetach -> true.also { detached(frame.sid, frame.reason) }
         is ServerFrame.TermFile -> true.also { files[frame.sid]?.onFrame(frame.json) }
+        is ServerFrame.TermDocker -> true.also { dockers[frame.sid]?.onFrame(frame.json) }
         is ServerFrame.TermClose -> true.also { sessions.remove(frame.sid)?.sink?.closed(frame.reason); ended(frame.sid) }
         else -> false
     }
@@ -167,6 +172,7 @@ class TermHub(
         s.live = false
         s.attaching = false
         files[sid]?.failAll("终端连接断开")
+        dockers[sid]?.failAll("终端连接断开")
         s.sink.reconnecting(reason)
     }
 
@@ -201,6 +207,7 @@ class TermHub(
 
     private fun ended(sid: String) {
         files.remove(sid)?.failAll("终端已关闭")
+        dockers.remove(sid)?.failAll("终端已关闭")
         started.remove(sid)?.let { tally(Tally.TERM_MS, now() - it) }
     }
 }

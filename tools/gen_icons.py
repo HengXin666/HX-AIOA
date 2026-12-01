@@ -21,6 +21,10 @@ ICONS = [
     "menu", "square-pen", "lightbulb", "code-xml", "ellipsis", "pin", "grip-vertical", "mic", "arrow-up", "sparkles",
     "scan-line", "user-plus", "message-square-plus", "pencil", "chevrons-up-down", "layers", "panel-left",
     "alarm-clock", "repeat", "bell-off", "square-kanban", "corner-down-right",
+    # 之前手加进 LucideIcons.kt 的, 补进清单免得重新生成时丢掉
+    "image", "smile", "camera", "megaphone", "keyboard", "undo-2", "forward", "minus",
+    # 终端侧栏的 Docker 页 (#206), 与 Web lucide-react 同名
+    "container", "rotate-cw", "scroll-text", "square-terminal", "arrow-down",
 ]
 # Lucide 已移除品牌图标, 这些名字借用相近图标的路径
 ALIASES = {"github": "git-branch"}

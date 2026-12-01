@@ -1,27 +1,24 @@
-import { HXOA_HOME_SINCE, hxoaAtLeast, hxoaHomeChoices, type HxoaState, type HxoaToken, type HxoaWorkspace } from "@hx-aioa/protocol";
+import { hxoaHomeChoices, type HxoaState, type HxoaToken, type HxoaWorkspace } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@hx/ui/ui/collapsible";
 import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
-import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMeta, ItemTitle, ItemTrigger } from "@hx/ui/ui/item";
 import { Label } from "@hx/ui/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
 import { Switch } from "@hx/ui/ui/switch";
 import { Copy, GitMerge, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import * as hx from "../../core/hxoa";
 import { KitChevron as Chevron } from "../kit";
+import { HxoaHomePick } from "./HxoaHome";
 
 const MUTED = "text-xs text-muted-foreground";
 
 export const err = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 export const copy = (t: string, ok = "已复制") => void navigator.clipboard.writeText(t).then(() => toast.success(ok));
 const LABEL_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,31}$/;
-// Select 的值不能是空串, 用它表示 "不关联"
-const NO_HOME = "-";
 
 const workerText = (t: HxoaToken) => {
   const w = t.worker;
@@ -66,7 +63,7 @@ export function WorkspaceRow({ id, w, state, onChanged }: { id: string; w: HxoaW
 
 function WorkspaceOpen({ id, w, state, onChanged }: { id: string; w: HxoaWorkspace; state: HxoaState; onChanged: () => void }) {
   const [label, setLabel] = useState("");
-  const patch = (p: { workers?: boolean; exec?: boolean; home?: string }) => void hx.hxoaPatchWs(id, w.id, p).then(onChanged, err);
+  const patch = (p: { workers?: boolean; exec?: boolean }) => void hx.hxoaPatchWs(id, w.id, p).then(onChanged, err);
   const newToken = async () => {
     try {
       const r = await hx.hxoaAddToken(id, w.id, label.trim());
@@ -90,7 +87,7 @@ function WorkspaceOpen({ id, w, state, onChanged }: { id: string; w: HxoaWorkspa
           允许执行命令
         </Label>
       </div>
-      {hxoaAtLeast(state.server, HXOA_HOME_SINCE) ? <HomePick w={w} state={state} onPick={(home) => patch({ home })} /> : <p className={MUTED}>关联 home 库需要 hxoa {HXOA_HOME_SINCE}+, 在 hxoa 面板一键升级后可用。</p>}
+      <HxoaHomePick conn={id} w={w} state={state} onChanged={onChanged} />
       <ItemGroup size="sm" className="-mx-2">
         {w.tokens.map((t) => (
           <TokenRow key={t.id} id={id} t={t} pair={t.home ? tokenById.get(t.home) : undefined} onChanged={onChanged} />
@@ -119,29 +116,6 @@ function WorkspaceOpen({ id, w, state, onChanged }: { id: string; w: HxoaWorkspa
         />
       </div>
     </div>
-  );
-}
-
-/** 关联 home 库: 被别人当 home 库时只说明是谁在用; 否则从可选的工作区里挑一个, 或不关联。 */
-function HomePick({ w, state, onPick }: { w: HxoaWorkspace; state: HxoaState; onPick: (home: string) => void }) {
-  const { usedBy, choices } = hxoaHomeChoices(state.workspaces, w.id);
-  if (usedBy.length) return <p className={MUTED}>是 {usedBy.map((x) => x.name).join(", ")} 的 home 库; 它们的连接在这里自动配了同名令牌。</p>;
-  return (
-    <Field label="关联 home 库" description="共享的架构说明, 接口契约放 home 库; 关联后这里每个连接的连接提示同时带上 home 库登录。">
-      <Select value={w.home || NO_HOME} onValueChange={(v) => onPick(v === NO_HOME ? "" : v)}>
-        <SelectTrigger size="sm" className="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={NO_HOME}>不关联</SelectItem>
-          {choices.map((x) => (
-            <SelectItem key={x.id} value={x.id}>
-              {x.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </Field>
   );
 }
 

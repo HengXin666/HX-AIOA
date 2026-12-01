@@ -10,7 +10,7 @@ import { KIT_TEXT, KitActions, KitRow, KitRowGroup, TONE } from "../kit";
 import { ActCtx, ActionButton, TimeText } from "./ctx";
 import { cellsOf, Nodes } from "./nodes";
 
-const MUTED = "text-xs text-muted-foreground";
+export const MUTED = "text-xs text-muted-foreground";
 const SPARK_OPEN_H = 64;
 
 function Toggle({ r }: { r: ViewRow }) {

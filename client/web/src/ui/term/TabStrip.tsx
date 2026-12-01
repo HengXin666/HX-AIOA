@@ -1,4 +1,6 @@
+import { Button } from "@hx/ui/ui/button";
 import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
+import { Input } from "@hx/ui/ui/input";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Monitor, Plus, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -17,14 +19,7 @@ export function TabStrip({ tabs, active, hosts, onNew, trailing }: { tabs: Tab[]
     <div className="flex h-10 shrink-0 items-center gap-1 border-b px-1.5">
       <div role="tablist" aria-label="终端标签" className="flex min-w-0 flex-1 snap-x items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
         {tabs.map((t) => (
-          <TabChip
-            key={t.id}
-            tab={t}
-            active={t.id === active}
-            over={over === t.id}
-            onOver={setOver}
-            onClose={() => (t.session.status === "closed" ? termTabs.close(t.id) : setClosing(t))}
-          />
+          <TabChip key={t.id} tab={t} active={t.id === active} over={over === t.id} onOver={setOver} onClose={() => (t.session.status === "closed" ? termTabs.close(t.id) : setClosing(t))} />
         ))}
       </div>
       <DropdownMenu>
@@ -90,15 +85,16 @@ function TabChip({ tab, active, over, onOver, onClose }: { tab: Tab; active: boo
         onOver(null);
         if (from) termTabs.move(from, tab.id);
       }}
-      className={`group flex h-7 max-w-52 shrink-0 cursor-default snap-start items-center gap-1.5 rounded-md pr-1 pl-2.5 text-[13px] select-none ${active ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent/60"} ${over ? "ring-1 ring-ring" : ""}`}
+      className={`group flex h-7 max-w-52 shrink-0 cursor-default snap-start items-center gap-1.5 rounded-md pr-1 pl-2.5 text-sm select-none ${active ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent/60"} ${over ? "ring-1 ring-ring" : ""}`}
     >
       <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${dot}`} />
       {edit ? (
-        <input
+        <Input
           autoFocus
+          size="sm"
           defaultValue={tab.title}
           aria-label="标签名"
-          className="w-28 bg-transparent outline-none"
+          className="h-6 w-28 px-1"
           onBlur={(e) => (termTabs.rename(tab.id, e.target.value), setEdit(false))}
           onKeyDown={(e) => {
             if (e.key === "Enter") e.currentTarget.blur();
@@ -108,14 +104,15 @@ function TabChip({ tab, active, over, onOver, onClose }: { tab: Tab; active: boo
       ) : (
         <span className="truncate">{tab.title}</span>
       )}
-      <button
-        type="button"
+      <Button
+        size="icon-xs"
+        variant="ghost"
         aria-label={`关闭 ${tab.title}`}
         onClick={(e) => (e.stopPropagation(), onClose())}
-        className={`grid size-5 shrink-0 place-items-center rounded hover:bg-background/60 ${active ? "" : "opacity-0 group-hover:opacity-100"}`}
+        className={`size-5 shrink-0 ${active ? "" : "opacity-0 group-hover:opacity-100"}`}
       >
-        <X className="size-3.5" />
-      </button>
+        <X />
+      </Button>
     </div>
   );
 }

@@ -83,5 +83,16 @@ export class DkClient {
   }
 }
 
+// 界面文案与判断 (#206): 安卓 ui/term/TermDocker.kt, DockerPanel.kt 同名同值
+export const RUNNING = "running";
+export const ACTION_TEXT: Record<DkAction, string> = { start: "启动", stop: "停止", restart: "重启" };
+const STATE_TEXT: Record<string, string> = { running: "运行中", exited: "已停止", paused: "已暂停", restarting: "重启中", created: "已创建", dead: "已失效", removing: "删除中" };
+export const stateText = (state: string) => STATE_TEXT[state] ?? state;
+export const NO_PROJECT_TEXT = "独立容器";
+export const STOP_HINT = "容器里正在跑的进程会被结束; 设了重启策略的容器停止后可能会被 Docker 拉起。";
+
+// 0.0.0.0:8080 → 80/tcp 写成 "8080 → 80/tcp"; 只在容器里的端口写成 "80/tcp"
+export const portText = (p: DkContainer["ports"][number]) => (p.pub ? `${p.ip && p.ip !== "0.0.0.0" && p.ip !== "::" ? `${p.ip}:` : ""}${p.pub} → ${p.priv}/${p.type}` : `${p.priv}/${p.type}`);
+
 // 进入容器: 有 bash 用 bash, 没有退回 sh
 export const execCommand = (name: string) => `docker exec -it ${name} sh -c 'command -v bash >/dev/null && exec bash || exec sh'\r`;

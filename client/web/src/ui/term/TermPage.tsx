@@ -22,6 +22,7 @@ import { resources } from "../../core/resources";
 import { TicketDialog } from "./TicketDialog";
 import { TipButton } from "./TipButton";
 import { TransferPanel } from "./Transfers";
+import { Quiet } from "../overview/parts";
 
 const quote = (p: string) => `'${p.replace(/'/g, `'\\''`)}'`;
 
@@ -75,7 +76,13 @@ export default function TermPage({ narrow = false, openSubject }: { narrow?: boo
         </Button>
       ) : (
         <>
-          <TipButton variant={split ? "secondary" : "ghost"} tip={split ? "取消分栏" : "向右分栏 (至少两个标签)"} aria-pressed={!!split} disabled={!split && tabs.length < 2} onClick={() => termTabs.toggleSplit()}>
+          <TipButton
+            variant={split ? "secondary" : "ghost"}
+            tip={split ? "取消分栏" : "向右分栏 (至少两个标签)"}
+            aria-pressed={!!split}
+            disabled={!split && tabs.length < 2}
+            onClick={() => termTabs.toggleSplit()}
+          >
             <Columns2 />
           </TipButton>
           <TipButton variant="ghost" tip="文件树" onClick={() => side.current?.toggle()}>
@@ -88,7 +95,15 @@ export default function TermPage({ narrow = false, openSubject }: { narrow?: boo
   const terms = (
     <div className="relative min-h-0 flex-1 bg-background">
       {tabs.map((t) => (
-        <TermView key={t.id} tab={t} slot={narrow ? (t.id === active ? "full" : null) : slotOf(t.id)} active={t.id === active} fontSize={font} onClose={() => termTabs.close(t.id)} onReopen={() => reopen(t)} />
+        <TermView
+          key={t.id}
+          tab={t}
+          slot={narrow ? (t.id === active ? "full" : null) : slotOf(t.id)}
+          active={t.id === active}
+          fontSize={font}
+          onClose={() => termTabs.close(t.id)}
+          onReopen={() => reopen(t)}
+        />
       ))}
       {!tabs.length && <Welcome hosts={hosts} onPick={start} />}
     </div>
@@ -129,7 +144,7 @@ export default function TermPage({ narrow = false, openSubject }: { narrow?: boo
   return (
     <ResizablePanelGroup direction="horizontal" autoSaveId="aioa.term.split" className="h-full min-h-0 w-full">
       <ResizablePanel panelRef={side} defaultSize="280px" minSize="200px" maxSize="50%" collapsible collapsedSize={0} className="flex min-h-0 flex-col border-r bg-sidebar/40">
-        {cur ? trees : <p className="p-3 text-xs text-muted-foreground">开一个终端后这里显示那台主机的文件与容器</p>}
+        {cur ? trees : <Quiet icon={<SquareTerminal />}>开一个终端后这里显示那台主机的文件与容器</Quiet>}
         <TransferPanel />
         {cur && <HostStats subject={cur.subject} />}
       </ResizablePanel>

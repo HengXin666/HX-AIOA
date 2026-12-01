@@ -83,6 +83,9 @@ internal class HxoaApi(private val context: Context) {
         call(PATCH, listOf(id, "workspaces", ws), patch)
     }
 
+    /** 在工作区同级目录新建 home 库并关联 (已有同名文件夹就直接用), 返回它的目录。 */
+    suspend fun newHome(id: String, ws: String, name: String): String = call(POST, listOf(id, "workspaces", ws, "home"), JSONObject().put("name", name)).optString("path")
+
     suspend fun deleteWorkspace(id: String, ws: String) {
         call(DELETE, listOf(id, "workspaces", ws))
     }

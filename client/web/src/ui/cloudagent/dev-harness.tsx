@@ -44,14 +44,14 @@ const PROJECTS = [
   ...Array.from({ length: 60 }, (_, i) => ({ id: `p_x${i}`, kind: "project", title: `历史项目 ${i + 1}`, activityAt: NOW - (i + 2) * 60 * MIN })),
 ];
 const HXOA_STATE = {
-  server: "http://127.0.0.1:7788",
+  server: "hxoad/2.9.0",
   publicUrl: "https://fs.example.com",
   tunnel: { mode: "cf", state: "up" },
   workspaces: [
     {
       id: "w1",
       name: "HX-AIOA",
-      path: "/repo",
+      path: "/home/loli/code/HX-AIOA",
       workers: true,
       exec: true,
       git: true,
@@ -89,6 +89,12 @@ function route(path: string, method: string): unknown {
   if (path.includes("/hxoa")) {
     if (path.endsWith("/state")) return HXOA_STATE;
     if (path.endsWith("/prompt")) return { prompt: "连接本机工作区: hxoa --base https://fs.example.com --login hx_xxxxxxxx (示例)" };
+    if (path.endsWith("/home")) {
+      HXOA_STATE.workspaces.push({ id: "w9", name: "HX-AIOA-home", path: "/home/loli/code/HX-AIOA-home", workers: false, exec: true, git: false, online: 0, tokens: [] } as never);
+      (HXOA_STATE.workspaces[0] as { home?: string }).home = "w9";
+      return { id: "w9", path: "/home/loli/code/HX-AIOA-home" };
+    }
+    if (method === "PATCH") return { ok: true };
     if (method === "POST") return { token: { id: "t3", label: "new", online: false, ops: 0 }, prompt: "连接本机工作区: hxoa --base https://fs.example.com --login hx_new (示例)" };
     return { conns: [{ id: "h1", name: "本机", base: "http://127.0.0.1:7788", at: NOW, kind: "hxoa", hello: { version: "1" } }] };
   }
