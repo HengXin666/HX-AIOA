@@ -99,14 +99,14 @@ private object NoopHandler : SpaceHandler {
 @OptIn(ExperimentalTestApi::class, ExperimentalRoborazziApi::class)
 class SpaceScreenshotTest {
 
-    private fun shot(name: String, width: Int, editing: Boolean) = runDesktopComposeUiTest(width, 1800) {
+    private fun shot(name: String, width: Int) = runDesktopComposeUiTest(width, 1800) {
         setContent {
             AioaTheme(Appearance(dark = false)) {
                 Adaptive {
                     Column(
                         Modifier.fillMaxSize().background(Aioa.colors.background).verticalScroll(rememberScrollState()).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) { SpaceBoard(listOf(SPACE, SPACE.copy(id = "home", title = "家庭")), SPACE.id, editing, FakeSource, NoopHandler, {}, {}) }
+                    ) { SpaceBoard(listOf(SPACE, SPACE.copy(id = "home", title = "家庭")), SPACE.id, FakeSource, NoopHandler, {}) }
                 }
             }
         }
@@ -114,13 +114,11 @@ class SpaceScreenshotTest {
     }
 
     @Test
-    fun phone() = shot("space_phone", 390, editing = false)
+    fun phone() = shot("space_phone", 390)
 
     @Test
-    fun tablet() = shot("space_tablet", 1000, editing = false)
+    fun tablet() = shot("space_tablet", 1000)
 
-    @Test
-    fun editing() = shot("space_editing", 390, editing = true)
 
     @Test
     fun layoutRules() {

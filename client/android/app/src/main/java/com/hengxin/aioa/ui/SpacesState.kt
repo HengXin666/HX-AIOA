@@ -112,7 +112,6 @@ class SpacesState(
     /** 总览当前看板 (#138): 新外壳顶栏的空间切换与旧外壳的 Chip 共用。 */
     var board by mutableStateOf(BOARD_DAILY)
     var currentId by mutableStateOf<String?>(null)
-    var editing by mutableStateOf(false)
     /** 顶部标签与侧栏 "空间" 的顺序与内置页面置顶 (#139): 跟账号走, 本机缓存兜底。 */
     val tabs = HomeTabsStore(context, scope)
     val tabOrder: List<String> get() = tabs.order

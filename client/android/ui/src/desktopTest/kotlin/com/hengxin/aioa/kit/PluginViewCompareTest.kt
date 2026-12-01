@@ -132,7 +132,7 @@ class PluginViewCompareTest {
                 Adaptive(Modifier.fillMaxSize()) {
                     Row(Modifier.fillMaxSize().background(Aioa.colors.border)) {
                         Pane("应用里的分组列表 (总览 / 设置)") { Reference() }
-                        Pane("工作台 · 慢慢买插件界面") { SpaceBoard(listOf(SPACE), SPACE.id, false, Source, Handler, {}, {}) }
+                        Pane("工作台 · 慢慢买插件界面") { SpaceBoard(listOf(SPACE), SPACE.id, Source, Handler, {}) }
                     }
                 }
             }

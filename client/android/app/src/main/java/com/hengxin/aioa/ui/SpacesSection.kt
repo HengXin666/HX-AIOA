@@ -119,5 +119,5 @@ fun SpacesSection(chat: ChatModel, only: String? = null) {
     val shown = if (only != null) spaces.spaces.filter { it.id == only } else spaces.spaces
     val current = only ?: spaces.currentId ?: shown.firstOrNull()?.id
     LaunchedEffect(current) { current?.let(spaces::prime) }
-    SpaceBoard(shown, current, spaces.editing, source, handler, onPick = spaces::pick, onEdit = { spaces.editing = it })
+    SpaceBoard(shown, current, source, handler, onPick = spaces::pick)
 }

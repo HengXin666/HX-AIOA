@@ -139,14 +139,8 @@ fun HomeFrame(
         ThemeMode.DARK -> "moon"
     }
     val close: () -> Unit = { scope.launch { shell.close() } }
-    // 编辑空间 (#139): 自建 / 插件空间进入区块编辑 (排序, 尺寸); 内置看板没有可编辑的区块, 先弹出空间切换选一个
-    val editSpaces: () -> Unit = {
-        val current = chat.spaces.spaces.firstOrNull { it.id == chat.spaces.board }
-        if (current != null) {
-            if (tab != Tab.OVERVIEW) onTab(Tab.OVERVIEW)
-            chat.spaces.editing = true
-        } else switcher = true
-    }
+    // 空间的 "编辑": 打开空间切换 (显示 / 隐藏, 选哪个); 旧的区块排序与放大缩小已去掉 (#214)
+    val editSpaces: () -> Unit = { switcher = true }
     val pick: (String) -> Unit = { key ->
         when {
             key.startsWith(RECENT_PREFIX) -> onOpenGroup(key.removePrefix(RECENT_PREFIX))
