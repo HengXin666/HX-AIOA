@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // 与 protocol 的 PROBE_VERSION 同步; 改了探针行为就加一
-const PROBE_VERSION = 12;
+const PROBE_VERSION = 13;
 const HERE = dirname(fileURLToPath(import.meta.url));
 const UPDATER = "probe-update.mjs";
 // 与 probe-update.mjs 的同名常量一致 (开机保护不能依赖它, 它可能还没下载)

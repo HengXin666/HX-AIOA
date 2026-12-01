@@ -9,6 +9,7 @@ import { KeyOf } from "./Keys";
 import { STORAGE_NEW_CWD } from "./NewSession";
 import { GUIDE, guiLink, INBOX, SETTINGS, USAGE } from "./parts";
 import { SidebarTree, type Row } from "./SidebarTree";
+import { HostPressure } from "./HostPressure";
 
 // 左栏与外壳侧栏同一套 HX-UI Sidebar 菜单件; 主机选择器与搜索都在外壳顶栏 (一条顶栏, 一个 Ctrl+K 面板, 同 t3code)
 // 会话区是文件夹树 (SidebarTree): 拖放, 右键 / 长按菜单, 就地改名
@@ -71,6 +72,7 @@ export function Sidebar({ host, sid }: { host: string; sid?: string }) {
         )}
         {host && rows.length === 0 && <p className="px-4 py-6 text-center text-xs text-muted-foreground">{c.state === "ready" ? "还没有会话, 右键这里可新建文件夹" : "连上主机后显示会话"}</p>}
       </div>
+      {host && <HostPressure host={host} />}
       <SidebarMenu className="shrink-0 p-2">
         <SidebarMenuItem>
           <SidebarMenuButton asChild>

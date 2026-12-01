@@ -19,6 +19,8 @@ export type Command =
   | "composer.workspace"
   | "pullRequest.copyNumber"
   | "thread.undo"
+  | "rightPanel.toggleMaximized"
+  | "appearance.cycle"
   | "turn.stop"
   | "queue.steer"
   | "queue.edit"
@@ -55,6 +57,8 @@ export const DEFAULT_KEYBINDINGS: Rule[] = [
   { key: "mod+shift+x", command: "composer.workspace", when: "!terminalFocus && !inSession" },
   { key: "mod+shift+k", command: "pullRequest.copyNumber", when: "!terminalFocus && inSession" },
   { key: "mod+z", command: "thread.undo", when: "!terminalFocus && !editableFocus && inSession" },
+  { key: "mod+alt+e", command: "rightPanel.toggleMaximized", when: "inSession" },
+  { key: "mod+alt+shift+a", command: "appearance.cycle", when: "!terminalFocus" },
   { key: "mod+.", command: "turn.stop", when: "!terminalFocus && inSession" },
   { key: "mod+shift+enter", command: "queue.steer", when: "!terminalFocus && inSession" },
   { key: "alt+arrowup", command: "queue.edit", when: "composerFocus" },
@@ -84,6 +88,8 @@ export const COMMAND_LABEL: Record<string, string> = {
   "composer.workspace": "新会话运行位置: 本地 / 新 worktree",
   "pullRequest.copyNumber": "复制当前分支的 PR 号",
   "thread.undo": "撤销最后一轮 (回到它之前的快照)",
+  "rightPanel.toggleMaximized": "右栏最大化 / 还原",
+  "appearance.cycle": "外观轮换: 亮 / 暗 / 跟随系统",
   "turn.stop": "停止这一轮",
   "queue.steer": "排队的第一条插话",
   "queue.edit": "编辑最后一条排队消息",

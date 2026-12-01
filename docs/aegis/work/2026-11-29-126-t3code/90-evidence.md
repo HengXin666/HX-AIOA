@@ -363,3 +363,12 @@
 - 引用回答 (t3code AssistantSelectionToolbar): `Quote.tsx`, 时间线里选中文字旁出 "引用", 插 `> ` 引用块。
 - `mod+z` (t3code thread.undo): 焦点不在输入框时, 打开最后一条有快照的用户消息的 "回到这一轮之前"; 运行中只提示。
 - 验证: `attach.check.ts` 8 项, `e2e-agent-runtime.mjs` 加文件附件 1 项 (68 项), 浏览器 `/tmp/r21-shot.mjs` 10 项全过。截图 `r21-attach.png`, `r21-quote.png`, `r21-term-select.png`, `r21-undo.png`。
+
+## R22 外壳: 右栏最大化, 外观, 会话悬停卡, 主机负载提醒 (2026-12-02 01:20 起, oa_3)
+
+- 右栏最大化 (t3code rightPanel.toggleMaximized, `mod+alt+e`): 右栏头加最大化 / 还原按钮; 并排时会话区藏起, 浮层时盖满工作区; 换会话自动还原。命令面板也有。
+- 外观 (t3code CommandPaletteThemeItems + appearance.cycle): 命令面板 "外观" 组 (亮 / 暗 / 跟随系统, 当前项打勾); `mod+alt+shift+a` 轮换并提示。
+- 会话悬停卡 (t3code ThreadHoverCard): `SessionHover.tsx`, 左栏标题停 0.6 秒出卡片 (标题, 状态, Agent, 多久前, 待审批, 目录, 分支或 worktree, 改动, 出错原因), 替掉原来的 title 提示。
+- 主机负载提醒 (t3code SidebarHostPressureWarning): 探针 `tools/probe-agent-load.mjs` hx `host/load` (两次调用之间的 CPU 占用, 1 分钟负载, 核数, 内存占用), `caps.load`; 左栏底部 `HostPressure.tsx` 每 30 秒取一次, CPU ≥90% 或内存 ≥92% 出提醒。模拟 `?agmock&agload`。
+- 顺手: PR 页 "n 分钟" 改成 "n 分钟前"。
+- 验证: `e2e-agent-pr.mjs` 加 host/load 1 项 (11 项), 浏览器 `/tmp/r22-shot.mjs` 8 项全过。截图 `r22-hover.png`, `r22-right-max.png`, `r22-dark.png`。

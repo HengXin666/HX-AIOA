@@ -5,8 +5,8 @@
 ## 汇总
 
 - 总行数: **372**
-- 状态: 已做 **184** · 部分 **78** · 未做 **91** · 不适用 **19**
-- 实测 (只算已做 + 部分 共 262 行): 通过 **200** · 失败 **0** · 未测 **62** (2026-12-02 R21 按表内各行重新数过, 含编排 #192 两行; 跨平台 14 行对照清单见 [probe-cross-platform.md](probe-cross-platform.md))
+- 状态: 已做 **188** · 部分 **79** · 未做 **86** · 不适用 **19**
+- 实测 (只算已做 + 部分 共 267 行): 通过 **205** · 失败 **0** · 未测 **62** (2026-12-02 R22 按表内各行重新数过, 含编排 #192 两行; 跨平台 14 行对照清单见 [probe-cross-platform.md](probe-cross-platform.md))
 - 分类行数: 路由与页面 15, 外壳与布局 18, 左栏 (会话与项目) 28, 右键菜单 17, 命令面板 12, 快捷键 36, 输入框 32, 模型 / Agent / 模式 22, 时间线 31, 审批与权限 9, 改动面板 12, 文件与预览 11, Git / 分支 / PR 21, 终端 11, 设置 42, 通知 4, 空 / 加载 / 错误状态 7, 移动端 / 响应式 3, 桌面 / 云 (不适用) 8, 遥测 / 上报 7, ACP 协议层 13, 跨平台 14
 
 状态含义: 已做 = 行为与 t3code 对齐且实测通过或可信; 部分 = 有对应能力但缺一块, 或实测失败 (备注写 "实测失败, 降为部分"); 未做 = 本端没有; 不适用 = Electron 桌面专属, t3 自家云 / 营销, 或遥测上报 (按要求不搬), 备注写原因。"实测步骤" 是给人照着点的步骤; "oa_3 实测" 写 通过 / 失败 / 未测 + 日期 + 简短说明, 未做 / 不适用 写 `-`。文件前缀已展开: t3code 路径相对 t3code 仓库根, 本端路径相对 HX-AIOA 仓库根。
@@ -34,7 +34,7 @@
 | 17 | 外壳与布局 | 窄屏左栏抽屉, 切会话自动收 | apps/web/src/components/AppSidebarLayout.tsx, apps/web/src/hooks/useMediaQuery.ts | client/web/src/ui/agent/gui/layout.tsx (< 720 抽屉), client/web/src/agentgui/constants.ts | 已做 | 1. 浏览器宽 390 打开工作台 2. 左栏为抽屉 3. 点会话后抽屉收起 | 通过 2026-11-29 (390 宽: 默认收起, 抽屉打开, 点会话后自动收; 顶栏标签图标化) |  |
 | 18 | 外壳与布局 | 左栏宽度拖拽 | apps/web/src/components/threadSidebarWidth.ts, apps/web/src/hooks/useResizableWidth.ts | 无 (固定 w-64 与外壳同宽) | 未做 | 1. 拖左栏右边缘 2. 本端不能改宽 | - | 有意与外壳侧栏同宽 |
 | 19 | 外壳与布局 | 右栏开关 (mod+alt+b) | packages/shared/src/keybindings.ts rightPanel.toggle, apps/web/src/rightPanelStore.ts | client/web/src/ui/agent/gui/index.tsx, client/web/src/ui/agent/gui/RightPane.tsx | 已做 | 1. 打开左栏任一会话 2. 按 Ctrl+Alt+B 3. 右栏 改动 / 文件 / 计划 出现, 再按收起 | 通过 2026-11-29 (开 / 关) |  |
-| 20 | 外壳与布局 | 右栏最大化 (mod+alt+e) | packages/shared/src/keybindings.ts rightPanel.toggleMaximized, apps/web/src/rightPanelLayout.ts | 无 | 未做 | 1. 按 Ctrl+Alt+E 2. 本端无反应 | - |  |
+| 20 | 外壳与布局 | 右栏最大化 (mod+alt+e) | packages/shared/src/keybindings.ts rightPanel.toggleMaximized, apps/web/src/rightPanelLayout.ts | client/web/src/ui/agent/gui/index.tsx rightMax, RightPane.tsx 最大化按钮, keybindings rightPanel.toggleMaximized | 已做 | 1. 会话里按 Ctrl+Alt+E (或右栏头的最大化) 2. 右栏盖满会话区 3. 再按或点还原 | 通过 2026-12-02 R22 (r22-right-max.png) | 窄屏 (右栏浮层) 时盖满整个工作区 |
 | 21 | 外壳与布局 | 右栏宽屏停靠 / 窄屏覆盖 | apps/web/src/components/RightPanelSheet.tsx, apps/web/src/rightPanelLayout.ts | client/web/src/ui/agent/gui/index.tsx (BP_RIGHT_DOCK 1600) | 已做 | 1. 宽 1440 打开会话并开右栏 2. 右栏盖在对话上; 宽 1700 时并排 | 通过 2026-11-29 (开 / 关) |  |
 | 22 | 外壳与布局 | 右栏多标签 / 新建面板 (mod+t), 关闭 (mod+w) | apps/web/src/components/RightPanelTabs.tsx, packages/shared/src/keybindings.ts rightPanel.new/close | client/web/src/ui/agent/gui/RightPane.tsx (固定 3 页) | 部分 | 1. 打开左栏任一会话 2. 开右栏, 切 改动 / 文件 / 计划 | 通过 2026-11-29 (改动 / 文件 / 计划 可切) | 只有固定三页, 无 mod+t 新建 / mod+w 关闭 |
 | 23 | 外壳与布局 | 重新打开关闭的视图 (mod+shift+t) | apps/web/src/reopenClosedView.ts, apps/web/src/components/ReopenClosedViewShortcut.tsx | 无 | 未做 | 1. 按 Ctrl+Shift+T 2. 本端无 | - |  |
@@ -61,7 +61,7 @@
 | 44 | 左栏 (会话与项目) | 草稿标记 | apps/web/src/components/sidebar/SidebarDraftBlock.tsx | client/web/src/ui/agent/gui/SidebarTree.tsx 有草稿 | 已做 | 1. 打开左栏任一会话 2. 输入框打字不发 3. 切走后左栏该行显示 草稿 | 通过 2026-11-29 (切走再回来草稿还在, 左栏行有 有草稿 图标) |  |
 | 45 | 左栏 (会话与项目) | 会话行改动数 +/- | apps/web/src/components/chat/DiffStatLabel.tsx | client/web/src/ui/agent/gui/SidebarTree.tsx, client/web/src/ui/agent/gui/Diff.tsx | 已做 | 1. 在 git 仓库会话里让 Agent 改文件 2. 左栏行显示 +n -m | 未测 2026-11-29 (+/- 只计 Agent 在本会话里的改动; 本次手改文件不计, 菜单显示 查看改动 (2); R5 截图有) |  |
 | 46 | 左栏 (会话与项目) | 会话行分支 / worktree 徽标 | apps/web/src/components/ProjectEnvironmentBadge.tsx | client/web/src/ui/agent/gui/WorktreeParts.tsx WorktreeBadge, tools/probe-agent-session.mjs (会话信息带 branch) | 已做 | 1. 新会话页 运行位置 选 新 worktree 开会话 2. 左栏会话行有 worktree 图标, 悬停看分支与基分支 | 通过 2026-12-01 R18 (r18-wt-session.png) | worktree 会话归主仓库的项目 (tree-model projectCwd) |
-| 47 | 左栏 (会话与项目) | 会话悬停卡片 (ThreadHoverCard) | apps/web/src/components/ThreadHoverCard.tsx, apps/web/src/components/ThreadChipHoverCard.tsx | 无 (title 提示) | 未做 | 1. 悬停会话行 2. 只有原生 title | - |  |
+| 47 | 左栏 (会话与项目) | 会话悬停卡片 (ThreadHoverCard) | apps/web/src/components/ThreadHoverCard.tsx, apps/web/src/components/ThreadChipHoverCard.tsx | client/web/src/ui/agent/gui/SessionHover.tsx (SidebarTree 标题) | 已做 | 1. 鼠标停在左栏会话标题上 0.6 秒 2. 出卡片: 标题, 状态, Agent, 目录, 分支 / worktree, 改动, 待审批 | 通过 2026-12-02 R22 (r22-hover.png) |  |
 | 48 | 左栏 (会话与项目) | 相对时间显示 | apps/web/src/components/RelativeTime.tsx, apps/web/src/timestampFormat.ts | client/web/src/ui/agent/gui/SidebarTree.tsx (n 分钟前) | 已做 | 1. 打开 http://127.0.0.1:5183/?agmock#/agent/gui (线上: Agent 栏) 2. 会话行显示 17 分钟前 之类 | 通过 2026-11-29 (proj 分组, 相对时间) |  |
 | 49 | 左栏 (会话与项目) | 会话排序设置 (按更新 / 创建) | packages/contracts/src/settings.ts sidebarThreadSortOrder, sidebarProjectSortOrder | client/web/src/ui/agent/gui/settings/General.tsx 左栏排序 (prefs.sort: recent / stable), 也可拖动自定 | 已做 | 1. 设置 -> 常规 -> 左栏 2. 选 稳定排序, 左栏不再因新消息跳动 | 通过 2026-11-29 R10 (常规页显示两档; 切换写入 aioa.ag.prefs.sort) | 只有会话排序, 没有项目排序 |
 | 50 | 左栏 (会话与项目) | 项目分组模式 (按仓库 / 目录) | packages/contracts/src/settings.ts sidebarProjectGroupingMode/Overrides | 按 cwd 自动成组 | 部分 | 1. 本端按工作目录自动分组, 无设置 | 未测 2026-11-29 (无头浏览器 / 测试环境无法稳定触发) |  |
@@ -73,7 +73,7 @@
 | 56 | 左栏 (会话与项目) | 左栏搜索会话 | apps/web/src/components/Sidebar.tsx, apps/web/src/components/ThreadSearchMatch.tsx | client/web/src/ui/agent/gui/Palette.tsx (mod+k / mod+f, 左栏搜索框已并入面板) | 已做 | 1. 打开 http://127.0.0.1:5183/?agmock#/agent/gui (线上: Agent 栏) 2. 按 Ctrl+F 3. 输入 银杏 4. 列出该会话 | 通过 2026-11-29 (Ctrl+F 搜到 银杏73) |  |
 | 57 | 左栏 (会话与项目) | 保存的视图 (SavedViewsMenu) | apps/web/src/components/SavedViewsMenu.tsx | 无 | 未做 | 1. 本端无保存视图 | - |  |
 | 58 | 左栏 (会话与项目) | 左栏更新提示胶囊 (provider / 服务更新) | apps/web/src/components/sidebar/SidebarUpdatePill.tsx, SidebarProviderUpdatePill.tsx | 无 | 未做 | 1. 本端无 Agent 版本更新提示 | - |  |
-| 59 | 左栏 (会话与项目) | 主机压力警告 (负载) | apps/web/src/components/sidebar/SidebarHostPressureWarning.tsx, apps/web/src/components/chat/ThreadDetailsMachineLoad.tsx | 无 | 未做 | 1. 本端无主机负载显示 | - |  |
+| 59 | 左栏 (会话与项目) | 主机压力警告 (负载) | apps/web/src/components/sidebar/SidebarHostPressureWarning.tsx, apps/web/src/components/chat/ThreadDetailsMachineLoad.tsx | client/web/src/ui/agent/gui/HostPressure.tsx, tools/probe-agent-load.mjs (hx host/load, caps.load) | 已做 | 1. 主机 CPU ≥90% 或内存 ≥92% 2. 左栏底部出 主机负载高 提醒 (30 秒取一次) | 通过 2026-12-02 R22 (?agmock&agload, e2e-agent-pr host/load) |  |
 | 60 | 左栏 (会话与项目) | 键盘树导航 (方向键 / Home / End / 打字跳转) | apps/web/src/components/Sidebar.tsx | client/web/src/ui/agent/gui/SessionTree.tsx (HX-UI Tree) | 已做 | 1. 焦点放左栏 2. 方向键移动, 回车打开 | 通过 2026-11-29 (方向键移动焦点, 回车打开 / 折叠) |  |
 | 61 | 左栏 (会话与项目) | 就地改名 (F2) | threadActionMenu.logic.ts rename | client/web/src/ui/agent/gui/SessionTree.tsx | 已做 | 1. 选中会话按 F2 2. 输入新名回车 3. 名字更新 | 通过 2026-11-29 (F2 就地改名) |  |
 | 62 | 右键菜单 | 会话菜单: 在同目录新会话 | apps/web/src/components/threadActionMenu.logic.ts new-thread-on-branch | client/web/src/ui/agent/gui/SidebarTree.tsx | 已做 | 1. 右键会话 2. 看到 在同一目录开新会话 | 通过 2026-11-29 (会话菜单 11 项, 项目菜单 6 项) |  |
@@ -97,7 +97,7 @@
 | 80 | 命令面板 | 面板: 会话优先, 置顶在前 | apps/web/src/components/CommandPaletteThreadItems.tsx | client/web/src/ui/agent/gui/Palette.tsx | 已做 | 1. Ctrl+K 2. 先列会话, 再命令 | 通过 2026-11-29 (会话 / 命令 / 页面 / 切换主机) |  |
 | 81 | 命令面板 | 面板: 命令带快捷键 | apps/web/src/components/CommandPaletteResults.tsx | client/web/src/ui/agent/gui/Palette.tsx | 已做 | 1. Ctrl+K 2. 命令行右侧显示按键帽 | 通过 2026-11-29 (会话 / 命令 / 页面 / 切换主机) |  |
 | 82 | 命令面板 | 面板: 跳设置项 | apps/web/src/components/CommandPaletteSettingsItems.tsx, apps/web/src/components/settings/settingsSearch.ts | client/web/src/ui/agent/gui/Palette.tsx (跳 设置 / 诊断 / 指引) | 部分 | 1. Ctrl+K 2. 输入 设置 3. 回车进设置页 | 通过 2026-11-29 (会话 / 命令 / 页面 / 切换主机) | 只能跳页面, 不能直达单个设置项 |
-| 83 | 命令面板 | 面板: 主题切换 | apps/web/src/components/CommandPaletteThemeItems.tsx | 无 (外壳有切换明暗) | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
+| 83 | 命令面板 | 面板: 主题切换 | apps/web/src/components/CommandPaletteThemeItems.tsx | client/web/src/ui/agent/gui/Palette.tsx 外观 组 | 已做 | 1. Ctrl+K 2. 输入 外观 3. 选 亮 / 暗 / 跟随系统 | 通过 2026-12-02 R22 (r22-dark.png) |  |
 | 84 | 命令面板 | 面板: 项目条目 / 添加项目 | apps/web/src/components/CommandPaletteProjectItems.tsx, CommandPaletteAddProject.tsx | 无 (新会话页选目录) | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 85 | 命令面板 | 面板: 端口转发条目 | apps/web/src/components/CommandPalettePortForwardItems.tsx | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 86 | 命令面板 | 面板: 当前会话动作 | apps/web/src/components/CommandPaletteThreadActions.tsx | client/web/src/ui/agent/gui/Palette.tsx (置顶, 归档, 复制链接) | 已做 | 1. 在会话里 Ctrl+K 2. 看到 置顶 / 归档 当前会话 | 通过 2026-11-29 (会话 / 命令 / 页面 / 切换主机) |  |
@@ -126,7 +126,7 @@
 | 109 | 快捷键 | alt+arrowup 编辑排队消息 | packages/shared/src/keybindings.ts thread.editQueuedMessage | client/web/src/agentgui/queue.ts, client/web/src/ui/agent/gui/Queued.tsx, Session.tsx (Alt+↑ 编辑最后一条, 放回输入框) | 已做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | 通过 2026-11-29 (模拟探针截图 r8-queue / r8-steer, 刷新后排队仍在) |  |
 | 110 | 快捷键 | mod+z 撤销上一轮 | packages/shared/src/keybindings.ts thread.undo | client/web/src/agentgui/keybindings.ts thread.undo, client/web/src/ui/agent/gui/Timeline.tsx (RewindDialog) | 已做 | 1. 会话里 (焦点不在输入框) 按 Ctrl+Z 2. 弹出 回到这一轮之前 (最后一条有快照的用户消息) | 通过 2026-12-02 R21 (r21-undo.png) | 运行中只提示先停下 |
 | 111 | 快捷键 | mod+u 用量页 | packages/shared/src/keybindings.ts usage.open | client/web/src/agentgui/keybindings.ts usage.open, client/web/src/ui/agent/gui/index.tsx | 已做 | 1. 打开 http://127.0.0.1:5183/?agmock#/agent/gui 2. 按 Ctrl+U 3. 进用量页 | 通过 2026-11-29 R10 (键位页列出 用量页 Ctrl U) | 可在 设置 -> 键位 改 |
-| 112 | 快捷键 | mod+alt+a 选主题 / mod+alt+shift+a 轮换明暗 | packages/shared/src/keybindings.ts theme.select / appearance.cycle | 无 | 未做 | 1. 外壳顶栏有 切换明暗 按钮, 无快捷键 | - |  |
+| 112 | 快捷键 | mod+alt+a 选主题 / mod+alt+shift+a 轮换明暗 | packages/shared/src/keybindings.ts theme.select / appearance.cycle | client/web/src/agentgui/keybindings.ts appearance.cycle, index.tsx | 部分 | 1. 按 Ctrl+Alt+Shift+A 2. 亮 -> 暗 -> 跟随系统 轮换并提示 | 通过 2026-12-02 R22 (r22-shot) | 只做了轮换; 选主题用命令面板 外观 |
 | 113 | 快捷键 | mod+alt+shift+t 主题编辑器 | packages/shared/src/keybindings.ts themeEditor.toggle | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |
 | 114 | 快捷键 | mod+o 用常用编辑器打开 | packages/shared/src/keybindings.ts editor.openFavorite | 有对应功能, 无此快捷键 | 部分 | 1. 顶栏 git 菜单 -> 在编辑器打开 (无快捷键) | 未测 2026-11-29 (无头浏览器 / 测试环境无法稳定触发) |  |
 | 115 | 快捷键 | mod+shift+b 会话详情面板 | packages/shared/src/keybindings.ts threadPanel.toggle | 无 | 未做 | 1. 按 t3code 位置一栏的用法在本端找对应入口 2. 本端没有 (未做) 或不搬 (不适用) | - |  |

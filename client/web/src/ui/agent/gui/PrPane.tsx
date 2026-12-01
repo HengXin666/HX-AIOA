@@ -95,7 +95,7 @@ function PrItem({ pr, onOpen }: { pr: PrRow; onOpen: () => void }) {
           <span className="num">
             <span className="text-success">+{pr.adds}</span> <span className="text-destructive">-{pr.dels}</span>
           </span>
-          {pr.updated > 0 && <span>{ago(pr.updated)}</span>}
+          {pr.updated > 0 && <span>{ago(pr.updated)}前</span>}
         </span>
       </span>
     </Button>

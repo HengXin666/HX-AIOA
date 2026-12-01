@@ -83,7 +83,7 @@ export function PrDetailView({ number, onBack, onChanged }: { number: number; on
             <span className="font-mono">{pr.head} → {pr.base}</span>
             <span>{pr.commits} 个提交</span>
             {pr.review && <span>{REVIEW_ZH[pr.review] ?? pr.review}</span>}
-            {pr.updated > 0 && <span>{ago(pr.updated)}更新</span>}
+            {pr.updated > 0 && <span>{ago(pr.updated)}前更新</span>}
           </div>
         </div>
         {open && (
@@ -149,7 +149,7 @@ export function PrDetailView({ number, onBack, onChanged }: { number: number; on
             .sort((a, b) => a.at - b.at)
             .map((x, i) => (
               <div key={i} className="flex flex-col gap-0.5 rounded-md border p-2 text-xs">
-                <span className="text-muted-foreground">{x.author} · {x.kind}{x.at > 0 && ` · ${ago(x.at)}`}</span>
+                <span className="text-muted-foreground">{x.author} · {x.kind}{x.at > 0 && ` · ${ago(x.at)}前`}</span>
                 {x.body && <p className="whitespace-pre-wrap break-words">{x.body}</p>}
               </div>
             ))}

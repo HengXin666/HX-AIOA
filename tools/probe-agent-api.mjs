@@ -9,6 +9,7 @@ import { ckptDrop, ckptHx } from "./probe-agent-ckpt.mjs";
 import { worktreeBases, worktreeList, worktreeRemove } from "./probe-agent-worktree.mjs";
 import { scriptsHx } from "./probe-agent-scripts.mjs";
 import { prHx } from "./probe-agent-pr.mjs";
+import { hostLoad } from "./probe-agent-load.mjs";
 export { queueAttach } from "./probe-agent-queue.mjs";
 import { INSTANCE_KINDS, WATCH_PUSH, RECENT_DIRS, PRESETS, ST, AUTH_REQUIRED } from "./probe-agent-const.mjs";
 
@@ -60,6 +61,8 @@ async function run(ctx, conn, m, p) {
   switch (m) {
     case "session/create":
       return ctx.createSession(p);
+    case "host/load":
+      return hostLoad();
     case "session/switch":
       return switchSession(ctx, ctx.sess(p.sid), p);
     case "session/close":

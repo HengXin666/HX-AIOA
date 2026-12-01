@@ -17,6 +17,7 @@ import { ago, guiLink, sessionLink, StateDot } from "./parts";
 import { SessionTree } from "./SessionTree";
 import { TreeMenu, type MenuAt, type MenuItem } from "./TreeMenu";
 import { deleteParam, DeleteNote, WorktreeBadge, WT_DELETE } from "./WorktreeParts";
+import { SessionHover } from "./SessionHover";
 
 export type Row = Pick<SessionInfo, "id" | "title" | "agent" | "state" | "updated" | "pending"> & Partial<SessionInfo>;
 const MOVE = "move:";
@@ -286,9 +287,9 @@ export function SidebarTree({ host, sid, rows, direct, q, waiting }: { host: str
         <>
           <StateDot state={r.state} className="mx-0.5" />
           <ClientIcon of={r} className="size-3.5 opacity-70" />
-          <span className={`min-w-0 truncate ${unread ? "font-semibold text-foreground" : settled ? "text-muted-foreground" : ""}`} title={`${n.name} · ${r.agent}${r.cwd ? ` · ${r.cwd}` : ""}`}>
-            {n.name}
-          </span>
+          <SessionHover row={r}>
+            <span className={`min-w-0 truncate ${unread ? "font-semibold text-foreground" : settled ? "text-muted-foreground" : ""}`}>{n.name}</span>
+          </SessionHover>
           {unread && <span role="img" aria-label="有新结果" className="size-1.5 shrink-0 rounded-full bg-info" />}
           {agDrafts.has(rk) && <PenLine className="size-3 shrink-0 text-muted-foreground" aria-label="有草稿" />}
           <WorktreeBadge wt={r.worktree} />
