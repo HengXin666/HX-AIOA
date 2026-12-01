@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { pageDupError, pagedViews, spaceWidgets } from "@hx-aioa/protocol";
+import { readFileSync } from "node:fs";
+import { KIT_VIEW, checkManifest, entryDupError, pagedViews, spaceWidgets, uniqueMounts } from "@hx-aioa/protocol";
 import { syncWidgets, warmWidgets, widgetSpaceId } from "../src/plugins/widgets";
 import { Spaces } from "../src/spaces";
 import { OWNER_UID } from "./chat-core";
@@ -13,17 +14,34 @@ const page = { id: "a.x.page", slot: "app.page", view: VIEW, title: "看板" };
 const card = { id: "a.x.card", slot: "overview.card", view: "a.x.glance", title: "卡" };
 const dup = { contributes: { widgets: [{ id: "a.x.panel", panel: panelOf(VIEW) }], mounts: [page, card] } };
 
-test("挂了 app.page 的界面不再落成面板; 别的界面与没挂页面的照旧 (#218)", () => {
+test("一个界面只占一个入口: 已挂 app.page 或前面面板放过的去掉, 别的照旧 (#218)", () => {
   assert.deepEqual([...pagedViews(dup)], [VIEW], "overview.card 不算页面");
   assert.deepEqual(spaceWidgets(dup), []);
-  assert.match(pageDupError(dup) ?? "", /a\.x\.panel.*app\.page/);
   const other = { contributes: { widgets: [{ id: "a.x.panel", panel: panelOf("a.x.other") }], mounts: [page] } };
   assert.equal(spaceWidgets(other).length, 1);
-  assert.equal(pageDupError(other), null);
+  assert.equal(entryDupError(other), null);
   const noPage = { contributes: { widgets: [{ id: "a.x.panel", panel: panelOf(VIEW) }], mounts: [card] } };
   assert.equal(spaceWidgets(noPage).length, 1, "只挂总览卡片的仍要插件空间");
+  const extra = { id: "n", type: "value" };
+  const mixed = { contributes: { widgets: [{ id: "a.x.panel", panel: { ...panelOf(VIEW), items: [...panelOf(VIEW).items, extra] } }], mounts: [page] } };
+  assert.deepEqual(spaceWidgets(mixed).map((w) => w.panel.items), [[extra]], "面板里还有别的组件: 只去掉重复的界面");
+  const twice = { contributes: { widgets: [{ id: "p1", panel: panelOf("a.x.other") }, { id: "p2", panel: panelOf("a.x.other") }] } };
+  assert.deepEqual(spaceWidgets(twice).map((w) => w.id), ["p1"], "两个面板放同一个界面只留第一个");
+  assert.deepEqual(uniqueMounts([{ plugin: ID, view: VIEW, id: "1" }, { plugin: ID, view: VIEW, id: "2" }, { plugin: "b.y", view: VIEW, id: "3" }]).map((m) => m.id), ["1", "3"]);
+});
+
+test("清单校验: 每种两个入口的写法都报错 (#218)", () => {
+  assert.match(entryDupError(dup) ?? "", /widgets\/a\.x\.panel.*app\.page/);
   const mixed = { contributes: { widgets: [{ id: "a.x.panel", panel: { ...panelOf(VIEW), items: [...panelOf(VIEW).items, { id: "n", type: "value" }] } }], mounts: [page] } };
-  assert.equal(spaceWidgets(mixed).length, 1, "面板里还有别的组件就保留");
+  assert.match(entryDupError(mixed) ?? "", /a\.x\.panel/, "面板里混着别的组件也拦");
+  assert.match(entryDupError({ contributes: { mounts: [page, { ...page, id: "a.x.page2" }] } }) ?? "", /mounts\/a\.x\.page2/, "同一插槽挂两次");
+  assert.match(entryDupError({ contributes: { widgets: [{ id: "p1", panel: panelOf("v") }, { id: "p2", panel: panelOf("v") }] } }) ?? "", /widgets\/p2/, "两个面板放同一个界面");
+  assert.equal(entryDupError({ contributes: { mounts: [page, { ...card, view: VIEW }] } }), null, "页面与总览卡片用同一个界面可以");
+  // 走 checkManifest (市场 CI 与服务端拉源共用的入口): 组件库清单加一个放同一界面的面板
+  const kit = JSON.parse(readFileSync(new URL("../../plugins/hengxin666.kit/plugin.json", import.meta.url), "utf8")) as { contributes: Record<string, unknown> };
+  assert.deepEqual(checkManifest(kit).errors, []);
+  kit.contributes.widgets = [{ id: "hengxin666.kit.panel", title: "组件库", panel: { ...panelOf(KIT_VIEW), refresh: { mode: "push" } } }];
+  assert.ok(checkManifest(kit).errors.some((e) => e.includes("#218")), checkManifest(kit).errors.join("; "));
 });
 
 test("迁移: 已经落成的重复空间被拆掉, 启用不动; 再同步也不会建回来 (#218)", async () => {
