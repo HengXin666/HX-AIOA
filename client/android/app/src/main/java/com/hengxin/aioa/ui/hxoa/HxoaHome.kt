@@ -20,3 +20,34 @@ internal fun homeChoices(all: List<HxoaWs>, ws: String): HomeChoices {
     val usedBy = all.filter { it.home == ws }
     return HomeChoices(usedBy, if (usedBy.isNotEmpty()) emptyList() else all.filter { it.id != ws && it.home == null })
 }
+
+// 新建 home 库 (POST .../workspaces/{ws}/home): 文件夹名规则同协议 parseHxoaHomeName, 默认名同 hxoaHomeDefault
+private const val HOME_NAME_MAX = 40
+private const val HOME_BASE_MAX = 35
+private val HOME_NAME_RE = Regex("^[^/\\\\\u0000]{1,$HOME_NAME_MAX}$")
+
+internal fun homeNameOk(name: String): Boolean = name != "." && name != ".." && HOME_NAME_RE.matches(name)
+
+internal fun homeDefault(ws: HxoaWs): String {
+    val base = ws.name.ifEmpty { ws.path.split('/', '\\').lastOrNull { it.isNotEmpty() } ?: "project" }
+    return "${base.take(HOME_BASE_MAX)}-home"
+}
+
+/** 工作区路径的上级目录 (/ 或 \ 分隔); 已是根时原样返回。 */
+internal fun parentDir(path: String): String {
+    val p = path.trimEnd('/', '\\')
+    val i = maxOf(p.lastIndexOf('/'), p.lastIndexOf('\\'))
+    return when {
+        i < 0 -> path
+        i == 0 -> p.take(1)
+        else -> p.take(i)
+    }
+}
+
+/** 一句话说明 home 库状态; 没关联也不是别人的 home 库时为空。 */
+internal fun homeNote(ws: HxoaWs, all: List<HxoaWs>): String {
+    val usedBy = all.filter { it.home == ws.id }
+    if (usedBy.isNotEmpty()) return "这是 ${usedBy.joinToString(", ") { it.name }} 的 home 库"
+    val home = all.firstOrNull { it.id == ws.home } ?: return ""
+    return "连接提示同时带上 home 库 ${home.name} 的登录"
+}
