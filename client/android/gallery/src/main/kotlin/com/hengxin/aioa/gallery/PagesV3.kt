@@ -54,7 +54,7 @@ import kotlin.math.sin
 // 页面布局样张 (#230 第二批): 只用组件库的件, 照 App 的总览 / 资源 / 主机卡排, 给主人看对齐与层次
 private val CPU = List(30) { i -> 22f + 14f * sin(i / 2.6f) + (i % 5) * 2.5f }
 private val CPU2 = List(30) { i -> 48f + 10f * sin(i / 3.4f + 1f) + (i % 3) * 3f }
-private val TABS = listOf(
+internal val TABS = listOf(
     HomeSpace("OVERVIEW", "总览", "gauge"),
     HomeSpace("CHAT", "消息", "message-circle", badge = 3),
     HomeSpace("AGENT", "Agent", "activity"),
