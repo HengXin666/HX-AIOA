@@ -45,6 +45,8 @@ export type PluginContext = {
    * (Web: `onNavPath(插件 id, (path) => ...)`, 见 client/web/src/core/nav.ts)。
    */
   readonly notify: (uid: string, n: PluginNotice) => Promise<void>;
+  /** 撤掉 notify 时给过 key 的那条 (#223): 消息删掉, 系统通知与本机提醒一并撤; 没有返回 false。 */
+  readonly unnotify: (uid: string, key: string) => Promise<boolean>;
 };
 
 /** 声明了清单 shares 的插件给内核共享面板的实现: 列出所有者的资源, 资源标题 (资源没了返回 null, 内核不再列它)。 */

@@ -11,7 +11,7 @@ export { dataAcctOf, personOf } from "../who";
 export { defineServerPlugin, type PluginContext, type PluginRoute, type ServerPluginDef, type ViewArgs, type ViewAt, type ViewDef } from "./types";
 export { ui } from "./view";
 // 通知群消息与跳转目标 open: 平时用 ctx.notify; 这里给需要自定义群名 / 发送者的插件
-export { notifyPlugin, PLUGIN_NOTICE_ROUTE, type NoticeAction, type NoticeLook, type PluginNotice } from "./notify";
+export { notifyPlugin, unnotifyPlugin, PLUGIN_NOTICE_ROUTE, type NoticeAction, type NoticeLook, type PluginNotice } from "./notify";
 export { navHref, parseNavHref, parseNavTarget, type NavTarget } from "@hx-aioa/protocol";
 export { recipes } from "./recipes";
 // 组件目录与图标 (#214): 写界面前先看这里有哪些件, 什么时候用

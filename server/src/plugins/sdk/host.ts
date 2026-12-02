@@ -6,7 +6,7 @@ import { dataAcctOf } from "../who";
 import { dropShareResource } from "../share-svc";
 import { gateWith } from "./gate";
 import { guardedFetch } from "./net";
-import { notifyPlugin } from "./notify";
+import { notifyPlugin, unnotifyPlugin } from "./notify";
 import type { PDataHooks, PluginContext, PluginRoute, PushJob, ServerPluginDef, ServiceOf, ViewArgs, ViewAt } from "./types";
 
 type Defs = Record<string, ServerPluginDef<any>>;
@@ -72,7 +72,8 @@ export class PluginHost<D extends Defs> {
     const members = (owner: string, type: string, rid: string) => shares().list().filter((s) => s.plugin === id && s.owner === owner && s.type === type && s.rid === rid).map((s) => ({ uid: s.member, role: s.role, state: s.state }));
     const dropResource = (owner: string, type: string, rid: string) => dropShareResource(this.core(), id, owner, type, rid);
     const notify = (uid: string, n: Parameters<PluginContext["notify"]>[1]) => notifyPlugin(this.core(), id, uid, n);
-    c = { id, env: this.env, sql: this.sql, storage: this.storage, core: this.core, fetch: guardedFetch(id, perms), table: (n) => prefix + n, settings, service, timers: this.timers, access, shared, members, dropResource, notify };
+    const unnotify = (uid: string, key: string) => unnotifyPlugin(this.core(), id, uid, key);
+    c = { id, env: this.env, sql: this.sql, storage: this.storage, core: this.core, fetch: guardedFetch(id, perms), table: (n) => prefix + n, settings, service, timers: this.timers, access, shared, members, dropResource, notify, unnotify };
     this.ctxs.set(id, c);
     return c;
   }

@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
+import androidx.core.app.RemoteInput
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.R
 import com.hengxin.aioa.net.Api
@@ -22,14 +23,19 @@ class NoticeActionReceiver : BroadcastReceiver() {
         val view = intent.getStringExtra(EXTRA_VIEW) ?: return
         val call = intent.getStringExtra(EXTRA_CALL) ?: return
         val label = intent.getStringExtra(EXTRA_LABEL).orEmpty()
+        val source = intent.getStringExtra(EXTRA_SOURCE)
+        val group = intent.getStringExtra(EXTRA_GROUP)
+        // 通知里输入的一句 (RemoteInput), 作为 form.text 提交
+        val typed = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(Constants.NOTICE_INPUT_FIELD)?.toString()
         val app = context.applicationContext
         inFlight.add(tag)
-        show(app, tag, label, app.getString(R.string.notify_agent_sending), ongoing = true)
+        show(app, tag, group, source, label, app.getString(R.string.notify_agent_sending), ongoing = true)
         val pending = goAsync()
         Thread {
             try {
                 val body = JSONObject().put(KEY_CALL, call)
                 intent.getStringExtra(EXTRA_ARGS)?.let { body.put(KEY_ARGS, JSONObject(it)) }
+                typed?.let { body.put(KEY_FORM, JSONObject().put(Constants.NOTICE_INPUT_FIELD, it)) }
                 val reply = Api.call(app, METHOD_POST, listOf(Constants.PLUGIN_VIEW_API, plugin, view), body)
                 val error = reply.error
                 // 服务端已推来新通知 (settled 清掉了标记) 就不再覆盖它
@@ -37,7 +43,7 @@ class NoticeActionReceiver : BroadcastReceiver() {
                     val text = error?.let { app.getString(R.string.notify_agent_failed, it) }
                         ?: reply.body?.optString(KEY_TOAST)?.ifEmpty { null }
                         ?: app.getString(R.string.notify_live_done)
-                    show(app, tag, label, text, ongoing = false, timeout = if (error == null) DONE_TIMEOUT_MS else 0)
+                    show(app, tag, group, source, label, text, ongoing = false, timeout = if (error == null) DONE_TIMEOUT_MS else 0)
                 }
                 LinkLog.add(app, "通知里调了插件动作 $plugin/$view $call${error?.let { ": $it" }.orEmpty()}")
             } finally {
@@ -46,8 +52,8 @@ class NoticeActionReceiver : BroadcastReceiver() {
         }.start()
     }
 
-    private fun show(context: Context, tag: String, title: String, text: String, ongoing: Boolean, timeout: Long = 0) {
-        val b = NotifyKit.builder(context, Constants.CHANNEL_LIVE, R.drawable.ic_stat_app)
+    private fun show(context: Context, tag: String, group: String?, source: String?, title: String, text: String, ongoing: Boolean, timeout: Long = 0) {
+        val b = NotifyKit.builder(context, Channels.plugin(context, group, source ?: title), R.drawable.ic_stat_app)
             .setContentTitle(title)
             .setContentText(text)
             .setContentIntent(NotifyKit.openApp(context))
@@ -67,8 +73,11 @@ class NoticeActionReceiver : BroadcastReceiver() {
         const val EXTRA_CALL = "call"
         const val EXTRA_ARGS = "args"
         const val EXTRA_LABEL = "label"
+        const val EXTRA_SOURCE = "source"
+        const val EXTRA_GROUP = "group"
         private const val KEY_CALL = "call"
         private const val KEY_ARGS = "args"
+        private const val KEY_FORM = "form"
         private const val KEY_TOAST = "toast"
         private const val METHOD_POST = "POST"
         private const val DONE_TIMEOUT_MS = 5000L

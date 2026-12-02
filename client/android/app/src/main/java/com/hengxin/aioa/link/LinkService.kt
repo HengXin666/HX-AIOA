@@ -135,7 +135,8 @@ class LinkService : Service(), LinkSocket.Listener {
             return notifier.retract(ev, msg)
         }
         if (!store(msg)) return
-        if (ev.seq <= replayHead) {
+        // 补拉到的定时提醒 (#223) 不受补拉提醒上限管, 照样排本机闹钟
+        if (ev.seq <= replayHead && ev.remind == null) {
             if (!LinkPolicy.notifyReplay(replaySince, replayResync, ev.ts, System.currentTimeMillis(), replayNotified)) return
             replayNotified++
         }

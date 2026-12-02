@@ -53,6 +53,8 @@ sealed interface ServerFrame {
         val bundle: Bundle? = null,
         // 气泡上 "打开" 的跳转目标 (link/NavTarget 的 JSON), 来自 data.open 或站内 data.url
         val nav: String? = null,
+        // 插件消息上的按钮 (#223): 带插件动作的 actions 原始 JSON, 由 link/NoticeCard 解
+        val acts: String? = null,
     ) : ServerFrame
     data class Sent(val cid: String, val seq: Long, val ts: Long) : ServerFrame
     data class Err(val code: String, val text: String, val aid: String? = null) : ServerFrame

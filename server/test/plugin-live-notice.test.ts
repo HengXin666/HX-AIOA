@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { METRO_PLUGIN, METRO_VIEW, parseEventInput, pluginChannel, type EventEnvelope, type RouteInfo } from "@hx-aioa/protocol";
 import { metroPlugin } from "../src/metro/plugin";
 import { PluginHost } from "../src/plugins/sdk/host";
-import { notifyPlugin, type PluginNotice } from "../src/plugins/sdk/notify";
+import { notifyPlugin, unnotifyPlugin, type PluginNotice } from "../src/plugins/sdk/notify";
 import { OWNER_UID, chatCore } from "./chat-core";
 import { memKv } from "./github-kv";
 
@@ -12,13 +12,14 @@ function world() {
   const t = chatCore([]);
   const timers = { set: async () => {}, clear: async () => {} } as never;
   const host = new PluginHost({ [METRO_PLUGIN]: metroPlugin }, { TOKEN_SECRET: "s" } as never, t.sql, memKv().storage, () => t.core, timers);
-  Object.assign(t.core, { l2a: host });
+  Object.assign(t.core, { l2a: host, files: { track: async () => {} } });
   const routes: RouteInfo[] = [];
   const real = t.core.pipeline.fromInput.bind(t.core.pipeline);
   t.core.pipeline.fromInput = (input, origin, fixed) => (fixed && routes.push(fixed), real(input, origin, fixed));
   const send = (n: PluginNotice) => notifyPlugin(t.core, METRO_PLUGIN, OWNER_UID, n);
   const events = () => t.core.store.inChannel(pluginChannel(METRO_PLUGIN), 0, 100) as EventEnvelope[];
-  return { send, events, routes };
+  const unsend = (key: string) => unnotifyPlugin(t.core, METRO_PLUGIN, OWNER_UID, key);
+  return { send, unsend, events, routes };
 }
 
 const live = { ongoing: true, progress: { value: 1, max: 5 }, until: 1_800_000_000_000 };
@@ -53,4 +54,20 @@ test("实时通知: 外部写入 /events 不能伪造 live 与按钮的 act", ()
   assert.ok(r.ok);
   assert.equal((r.value.data as { live?: unknown }).live, undefined);
   assert.deepEqual(r.value.actions, [{ id: "stop", label: "x" }]);
+});
+
+test("通知按钮可带输入, 定时本机提醒只走长连, unnotify 换成删除墓碑", async () => {
+  const w = world();
+  const at = Date.now() + 3_600_000;
+  await w.send({ text: "8:30 出发", key: "remind:1", at, actions: [{ ...stop, call: "note", label: "备注", input: "写一句" }] });
+  const ev = w.events()[0]!;
+  assert.deepEqual(ev.data.remind, { at });
+  assert.equal(ev.actions![0]!.act!.input, "写一句");
+  assert.deepEqual(w.routes[0]!.channels, ["ws"], "定时提醒发出时不走离线推送");
+  await assert.rejects(w.send({ text: "x", at: Date.now() + 40 * 86_400_000 }), /30 天内/);
+  await assert.rejects(w.send({ text: "x", actions: [{ ...stop, input: "" }] }), /input 提示/);
+  assert.equal(await w.unsend("remind:1"), true);
+  assert.equal(w.events()[0]!.deleted?.mode, "delete");
+  assert.equal(await w.unsend("remind:1"), false);
+  assert.equal(await w.unsend("没有"), false);
 });

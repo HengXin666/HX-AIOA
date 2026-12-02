@@ -1,7 +1,7 @@
 import { feedText, parseFeed, type FeedData } from "./feed";
 import type { BundleInfo } from "./chat-ext";
 import type { FileRef } from "./files";
-import type { ActTarget, LiveInfo } from "./live";
+import type { ActTarget, LiveInfo, RemindInfo } from "./live";
 import type { MailInfo } from "./mail";
 import type { NavTarget } from "./nav";
 import {
@@ -52,6 +52,8 @@ export type EventData = {
   bundle?: BundleInfo;
   // 实时通知 (#223, live.ts): 只由服务端填写
   live?: LiveInfo;
+  // 定时本机提醒 (#223, live.ts): 只由服务端填写
+  remind?: RemindInfo;
 };
 export type ReportData = {
   title: string;
