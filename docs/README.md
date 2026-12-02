@@ -15,6 +15,7 @@
 | [github.md](api/github.md) | GitHub 页面接口 |
 | [cloud-agent.md](api/cloud-agent.md) | 云 Agent 网关插件: 接入与令牌加密, 工作区与分组, 后台提醒 Webhook, 额度归一 |
 | [plugins.md](api/plugins.md) | 插件市场与安装, 白名单, 账号启用与依赖检查, 单选改选, 插件设置, 开发模式, 服务端插件 (L2a, `defineServerPlugin`), 扩展点契约与事件, 握手三档, 插件数据 pdata, 待办插件 |
+| [metro.md](api/metro.md) | 地铁通勤插件: 算路, 行程, 位置上报, 到站数据源接口 |
 | [rules.md](api/rules.md) | 规则引擎: 匹配顺序, 动作, 降噪 |
 
 ## 功能 `features/`

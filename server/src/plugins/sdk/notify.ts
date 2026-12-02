@@ -6,8 +6,9 @@ import type { Core } from "../../core";
  * 插件发到自己通知群的一条消息 (ctx.notify)。
  * open 是点开去哪 (跳转目标, protocol/src/v1/nav.ts): 消息写 data.open 与 data.url = navHref(open),
  * Web Push / 小米推送一并带上; plugin 目标只能指向调用插件自己, path 由插件界面经 onNavPath 收到。
+ * key: 同一个 key 的消息覆盖上一条 (去重键, 安卓通知也原地更新), 用于持续刷新的状态 (如行程进度); 宿主按插件与账号加前缀。
  */
-export type PluginNotice = { text: string; title?: string; open?: NavTarget; route?: RouteInfo };
+export type PluginNotice = { text: string; title?: string; open?: NavTarget; route?: RouteInfo; key?: string };
 // 群标题与发送者; 不给就用插件清单里的名字
 export type NoticeLook = { group?: string; source?: { id: string; name: string; icon?: string } };
 
@@ -35,6 +36,7 @@ export async function notifyPlugin(core: Core, plugin: string, uid: string, n: P
   const input = messageInput({ text: n.text, ...(n.title ? { title: n.title } : {}) });
   if (typeof input === "string") return;
   if (open && input.kind === "event") input.data = { ...input.data, open, url: navHref(open) };
+  if (n.key) input.dedupeKey = `${plugin}:${uid}:${n.key}`;
   const route = n.route ?? PLUGIN_NOTICE_ROUTE;
   const via: RouteInfo = owner ? route : { ...route, channels: route.channels.filter((c) => c === "ws") };
   await core.pipeline.fromInput({ ...input, channel }, { source: look.source ?? { id: `system:${plugin}`, name }, sourceInfo: null }, via);
