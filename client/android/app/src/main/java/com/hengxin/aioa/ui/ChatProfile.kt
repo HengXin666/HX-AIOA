@@ -43,7 +43,6 @@ import com.hengxin.aioa.ui.agents.until
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.ui.chat.ChatAgent
 import com.hengxin.aioa.ui.chat.ChatMeta
-import com.hengxin.aioa.ui.chat.ComposerState
 import com.hengxin.aioa.ui.chat.MentionOps
 import com.hengxin.aioa.ui.chat.MentionTarget
 import com.hengxin.aioa.ui.chat.Names
@@ -79,7 +78,7 @@ internal fun targetOf(meta: ChatMeta?, members: List<RoomMember>, msg: ServerFra
  */
 @Composable
 internal fun ProfileSheet(
-    model: ChatModel, group: String, msg: ServerFrame.Msg, members: List<RoomMember>, composer: ComposerState,
+    model: ChatModel, group: String, msg: ServerFrame.Msg, members: List<RoomMember>, onMention: (MentionTarget) -> Unit,
     onEditSender: (() -> Unit)?, close: () -> Unit,
 ) {
     val g = model.groups
@@ -90,15 +89,15 @@ internal fun ProfileSheet(
     Sheet(close) {
         Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 14.dp)) {
             if (agent != null) AgentCard(model, group, agent, members, onEditSender, close) {
-                target?.let(composer::mention)
+                target?.let(onMention)
                 close()
-            } else PersonCard(model, group, msg, members, target, composer, close)
+            } else PersonCard(model, group, msg, members, target, onMention, close)
         }
     }
 }
 
 @Composable
-private fun ColumnScope.PersonCard(model: ChatModel, group: String, msg: ServerFrame.Msg, members: List<RoomMember>, target: MentionTarget?, composer: ComposerState, close: () -> Unit) {
+private fun ColumnScope.PersonCard(model: ChatModel, group: String, msg: ServerFrame.Msg, members: List<RoomMember>, target: MentionTarget?, onMention: (MentionTarget) -> Unit, close: () -> Unit) {
     val c = Aioa.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -146,7 +145,7 @@ private fun ColumnScope.PersonCard(model: ChatModel, group: String, msg: ServerF
                 }.onFailure { Capsule.show("没打开单聊: ${it.message}") }
             }
         }, Modifier.weight(1f), icon = "message-circle")
-        if (target != null && uid != Me.uid && meta?.isDm != true) HxButton("@TA", { composer.mention(target); close() }, Modifier.weight(1f), variant = HxButtonVariant.Secondary, icon = "at-sign")
+        if (target != null && uid != Me.uid && meta?.isDm != true) HxButton("@TA", { onMention(target); close() }, Modifier.weight(1f), variant = HxButtonVariant.Secondary, icon = "at-sign")
     }
 }
 

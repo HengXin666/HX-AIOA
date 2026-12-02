@@ -91,9 +91,9 @@ AIOA 是协作平台, 聊天以群聊为主。排法从 QQ 出发再收紧: 同�
 ## 7. 落地情况
 
 - 已做: kit `ChatModel.kt`, `ChatBubble.kt`, `ChatThread.kt`, `ChatComposer.kt`, `Orbit.kt`, `ChatBackdrop.kt`; 画廊样张按时间线自动演示; 状态机合法性有单测 (`AgentStatusTest`)。
-- 已接: 云 Agent 对话页 (`app/.../ui/cloudagent/`, 见 8.2)。
-- 未接: App 里现有群聊页 (`app/.../ui/chat/`) 还没换成这套件; 动效档位还没进设置页; 协议还没有 "正在看" 与已读回执。
-- 待定: 多选模式 (勾选后批量转发 / 删除) 的界面; 菜单上方是否加一排快捷表情 (QQ 有)。
+- 已接: 云 Agent 对话页 (`app/.../ui/cloudagent/`, 见 8.2); 群聊 / 私聊页 (`app/.../ui/chat/GroupRoom*.kt`, 见 8.3), App 里旧的 `ChatThread` / `ChatComposer` / `MessageBubble` / `MessageMenu` / `RoomBar` 已删。
+- 未接: 动效档位还没进设置页; 协议还没有 "正在看" 与已读回执; 消息渲染插件的气泡样式 (`PluginChatStyle`: 扁平, 紧凑, 隐藏头像, 绝对时间) 还没映射到 ChatRoom。
+- 待定: 菜单上方是否加一排快捷表情 (QQ 有); 表情面板 (现在靠输入法)。
 
 ## 8. 插件接入 (ChatRoom)
 
@@ -115,8 +115,19 @@ AIOA 是协作平台, 聊天以群聊为主。排法从 QQ 出发再收紧: 同�
 | 气泡内容块 | `ChatToolCard(name, ChatToolState, fg, detail)`, `ChatNote(text, tone)` (`ChatContent.kt`) | 工具调用卡片 (执行中转圈, 完成 / 出错标签, 最多 4 行摘要) 与语义色提示行, 自定义正文里用 |
 | 常驻条 | `ChatRoom(banner = { })` | 标题栏下, 线程上方 (会话切换, 告警); ColumnScope |
 | 空状态 | `ChatRoom(empty = { })` | 没有消息时画在线程区之上 (加载中, 出错重试); BoxScope |
+| 翻历史 | `handler.onReachTop()` + `state.prepend(更早的)` | 看到最早 15 条以内就调, 会连着调, 插件自己去重; 前插不播入场 |
+| 定位 | `state.focus(id)` | 滚到这条并描一圈强调色; 这条要已在列表里 |
+| 引用兜底 | `ChatMsg.quote = ChatQuote(名字, 摘要)` + `handler.onQuote(id)` | `replyTo` 那条没加载时引用行按 quote 画; 点了交给插件翻页, 翻到后 `focus` |
+| 分隔行 | `ChatMsg.divider` | null 按 `time` 隔 5 分钟自动; "" 不画; 其余照写 (跨天 "昨天 20:15", 组件库只认 HH:mm) |
+| 系统提示行 | `ChatMsg.notice = true` | 撤回等: 居中小字, 无气泡, 不能长按 |
+| 多选 | `state.picked: Set<String>?` + `state.pick(id)` | 非 null 时每行左边勾选框, 点整行切换, 菜单与引用跳转不触发, 返回钮变 x; 操作条用 `bottom` |
+| 换掉输入栏 / 线程区 | `ChatRoom(bottom = { })`, `ChatRoom(body = { })` | bottom 非 null 换掉输入栏 (多选操作条; 传 `{}` 即只读); body 非 null 换掉线程区 (待办看板, 邮件, 信息流) |
+| 输入栏上方 | `ChatRoom(composerTop = { })` | @ 候选等; ColumnScope |
+| 头像 | `handler.avatar(who)`, `handler.onAvatarLong` | 返回非 null 用插件的头像画法 (照片), 否则首字 / Agent 脸; onAvatarLong 非 null 时头像认长按 (插入 @名字) |
+| 返回钮计数 | `state.badge` | 别的会话的未读, 返回钮右边一个小计数 |
+| 新消息 | (内置) | 贴底时自动跟上, 自己发的总回到底部; 往上翻时回到底部钮写 "N 条新消息" |
 
-`ChatThread(content = )` 与 `ChatMessage(content = )`, `ChatComposer(running, onStop, extras, extrasOpen, onExtras)` 是同一组能力的下层参数, 都有默认值, 老调用方不变。
+`ChatThread(content, picked, onPick, onAvatarLong, avatar)`, `ChatMessage(content, onAvatarLong, face)`, `ChatComposer(running, onStop, extras, extrasOpen, onExtras)`, `ChatHeader(badge, back)`, `OrbitAvatar(onLongClick)`, `ChatAvatar(onLongClick)` 是同一组能力的下层参数, 都有默认值, 老调用方不变。长按菜单多于 6 项时折成两行。
 
 ### 8.2 云 Agent (App `ui/cloudagent/`)
 
@@ -130,4 +141,19 @@ AIOA 是协作平台, 聊天以群聊为主。排法从 QQ 出发再收紧: 同�
 - 会话切换条与 403 告警在 `banner`; 新建对话, 会话, 账号信息, 本机工作区 (hxoa), 后台提醒, 文件 (云端暂不支持上传, 点了提示) 在 + 号托盘; 标题栏 "更多" 与点头像都打开账号信息。
 - 回复没完成 (出错 / 中断 / 超时) 在最后追加一条 Agent 气泡, 用 `ChatNote` 标出。
 
-群聊页仍用 App 内的聊天件, 迁到 `ChatRoom` 是下一步; 账号的 Q 版头像还没进 `ChatRoom` (Agent 头像暂用胶囊眼脸, 底色按账号取图表色)。
+账号的 Q 版头像还没进 `ChatRoom` (Agent 头像暂用胶囊眼脸, 底色按账号取图表色)。
+
+### 8.3 群聊 / 私聊 (App `ui/chat/GroupRoom*.kt`)
+
+`ChatScreen` 打开某个群后直接是 `GroupRoomPage` (`ChatRoom`); 数据仍在 `ChatGroups`, 适配分三处: `GroupRoom.kt` (消息对齐, 纯函数), `GroupRoomParts.kt` (`GroupHandler` 动作, `GroupBody` 正文), `GroupRoomPage.kt` (取成员, 在线, 弹层)。
+
+- 服务端消息 -> `ChatMsg`: id `m<seq>`, 自己发的 `c<cid>`; 从输入栏发的先是 ChatRoom 的本地气泡 `local-N`, `send` 后按 cid 认领, 回执到了沿用本地 id 不闪。待发 (`Pending`) 按 失败 / 发送中 挂状态, 上传进度与失败原因写在自定义正文里; 点 ! 重发走 `ChatGroups.retry`。
+- 正文一律经 `content` 走 `GroupBody`: 转发来源, 合并转发卡片 (点开), 推送卡片, HTML 卡片, 文件卡 + Markdown (@ 高亮), "打开" 跳转, 插件按钮, 待办群的待办小条; `ChatMsg.text` 是 `copyText` 的可读文本 (复制, 回复条用)。
+- 撤回 -> `notice` 行; 跨天 / 隔 5 分钟 -> `divider` ("昨天 20:15"); 引用 -> `replyTo` + `quote`, 不在本地时 `onQuote` -> `ChatGroups.jumpTo` 翻页, 翻到后 `focus`。
+- 长按菜单 (复制, 回复内置): 转发, 收藏, 多选, 精选 (多个目标弹抽屉选), 存到网盘 (文件且网盘可用), 撤回 (自己 2 分钟内 / 管理员), 删除 (确认框; 管理员删全员, 其余只删本机)。
+- 多选: 菜单或 + 号托盘的 "多选" 进 `picked`, 标题 "已选 N 条", 输入栏换成 `SelectBar` (逐条转发, 合并转发, 收藏, 删除)。
+- 头像: 成员照片 / 主人设的发送者图片 / 系统来源图标走 `SenderFace`, 其余组件库默认; 点头像出资料卡 (主人点非真人直接改名换头像), 长按插入 @。
+- @: 输入 "@" 在 `composerTop` 弹 `MentionList`, 选过的记在 `ComposerState.picked`, 发送时只算正文里还留着的; 草稿进出群设置不丢。
+- 标题栏: 副标题 "n 人 · m 个 Agent" / 单聊 "真人 · 在线", 有人输入 / 监听时换成实时一行 (强调色); 返回钮旁是别处未读; "更多" 进群设置。线程底部 "正在输入" 小泡; 正在监听本群的 Agent 在驻留区带光环。
+- 常驻条 (`banner`): 错误, 群公告 (点开 8 行), 不认识的展示方式提示, 待办群的 聊天 / 待办 切换; 待办看板, 邮件列表 (`view: mail`), 信息流 (`view: feed`) 走 `body` 并去掉输入栏。
+- + 号托盘: 图片, 拍照, 文件, 多选, 收藏, 群设置。表情面板去掉 (输入法自带), 麦克风暂不可用。

@@ -11,6 +11,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -33,11 +34,12 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
-import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlinx.coroutines.launch
 
 private const val ORBIT_MS = 2600
 private const val TILT = -22f
@@ -101,7 +103,10 @@ private fun AgentFace(tint: Color, size: Dp, gaze: Offset, lid: Float) {
  * 光环只比头像宽出约 6%, 后半圈藏在头像后面, 前半圈压在脸上并在脸上投一道影, 靠遮挡出层次。
  */
 @Composable
-fun OrbitAvatar(who: Who, size: Dp, running: Boolean, onClick: (() -> Unit)? = null, ring: Boolean = true) {
+fun OrbitAvatar(who: Who, size: Dp, running: Boolean, onClick: (() -> Unit)? = null, ring: Boolean = true, onLongClick: (() -> Unit)? = null) {
+    // 要长按 (群聊里 @它) 时换成同时认点按与长按的手势; 不要时仍用带回弹的 pressable
+    val tap = if (onLongClick == null) Modifier.pressable { onClick?.invoke() }
+    else Modifier.pointerInput(onClick, onLongClick) { detectTapGestures(onLongPress = { onLongClick() }) { onClick?.invoke() } }
     val motion = LocalChatMotion.current
     val (gaze, lid) = rememberEyes(running)
     val theta by rememberInfiniteTransition().animateFloat(0f, 360f, infiniteRepeatable(tween(ORBIT_MS, easing = LinearEasing)))
@@ -117,9 +122,9 @@ fun OrbitAvatar(who: Who, size: Dp, running: Boolean, onClick: (() -> Unit)? = n
         contentAlignment = Alignment.Center,
     ) {
         if (who.icon == null) {
-            Box(Modifier.size(size).clip(CircleShape).pressable { onClick?.invoke() }) { AgentFace(tint, size, gaze.value, lid.value) }
+            Box(Modifier.size(size).clip(CircleShape).then(tap)) { AgentFace(tint, size, gaze.value, lid.value) }
         } else {
-            Box(Modifier.size(size).clip(CircleShape).background(tint.copy(alpha = .22f)).pressable { onClick?.invoke() }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(size).clip(CircleShape).background(tint.copy(alpha = .22f)).then(tap), contentAlignment = Alignment.Center) {
                 Box(Modifier.graphicsLayer { translationX = gaze.value.x * size.toPx() * .07f; translationY = gaze.value.y * size.toPx() * .06f }) { Icon(who.icon, tint, size * .52f) }
                 // 反向移动的高光: 视线往左, 光斑往右, 像头微微转过去
                 Canvas(Modifier.fillMaxSize()) {

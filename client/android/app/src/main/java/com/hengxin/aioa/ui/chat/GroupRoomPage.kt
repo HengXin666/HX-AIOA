@@ -1,0 +1,287 @@
+package com.hengxin.aioa.ui.chat
+
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import com.hengxin.aioa.config.Auth
+import com.hengxin.aioa.data.AvatarIndex
+import com.hengxin.aioa.data.Me
+import com.hengxin.aioa.data.MessageDb
+import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.ChatAction
+import com.hengxin.aioa.kit.ChatRoom
+import com.hengxin.aioa.kit.ChatRoomState
+import com.hengxin.aioa.kit.DockedAgent
+import com.hengxin.aioa.kit.Icon
+import com.hengxin.aioa.kit.Text
+import com.hengxin.aioa.kit.Who
+import com.hengxin.aioa.kit.WhoKind
+import com.hengxin.aioa.kit.hxPalette
+import com.hengxin.aioa.kit.pointerTap
+import com.hengxin.aioa.proto.ServerFrame
+import com.hengxin.aioa.ui.ChatModel
+import com.hengxin.aioa.ui.ChatPage
+import com.hengxin.aioa.ui.ErrorNote
+import com.hengxin.aioa.ui.ForwardDialog
+import com.hengxin.aioa.ui.KeepState
+import com.hengxin.aioa.ui.ProfileSheet
+import com.hengxin.aioa.ui.SelectBar
+import com.hengxin.aioa.ui.agents.rememberNow
+import com.hengxin.aioa.ui.feed.FeedView
+import com.hengxin.aioa.ui.feed.LocalFeedTags
+import com.hengxin.aioa.ui.targetOf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+// 群聊 / 私聊页 (#230): 界面是组件库整页聊天 ChatRoom, 这里只取数 (成员, 在线, 消息) 并把界面动作交给 ChatGroups。
+// 菜单, 资料卡, 转发, 删除确认等弹层仍是 App 的件, 挂在 ChatRoom 外面
+private const val MENTION_PAGES = 20
+private const val NOTICE_LINES = 8
+private const val ME_ID = "me"
+// 待办插件迁移后群里 Agent 的 plugin 是新 id, 没升级的服务端仍是旧 id
+private val TODO_PLUGINS = setOf(com.hengxin.aioa.Constants.TODO_PLUGIN, "todo")
+private val KNOWN_VIEWS = setOf(VIEW_CHAT, VIEW_MAIL, VIEW_FEED)
+
+@Composable
+fun GroupRoomPage(model: ChatModel, open: String) {
+    val g = model.groups
+    val dir = g.directory
+    val meta = dir.metas[open]
+    val context = LocalContext.current
+    val c = Aioa.colors
+    val isOwner = remember { Auth.load(context)?.role == ROLE_OWNER }
+    val me = Who(ME_ID, Me.label, WhoKind.Me, c.accent)
+    val room = remember(open) { ChatRoomState(me) { hhmm(System.currentTimeMillis()) } }
+    val gr = remember(room) { GroupRoom(room) }
+    // 草稿跟着群存在 ChatGroups 里: 进群设置 / 收藏再回来不丢 (#139); 选过的 @ 也在那里
+    val composer = remember(open) { g.composerOf(open) }
+    DisposableEffect(room) {
+        room.draft = composer.text
+        onDispose { composer.value = TextFieldValue(room.draft, TextRange(room.draft.length)) }
+    }
+    // 群资料版本变了 (有人进出, 改身份, 改头像) 重拉; @ 候选与资料卡要认得全群 (#139), 按页拉完, 第一页走 ETag
+    val members by produceState(emptyList<RoomMember>(), open, meta?.shared, meta?.updated) {
+        if (meta?.shared == true) {
+            val api = RoomApi(context)
+            val all = mutableListOf<RoomMember>()
+            var cursor: String? = null
+            for (i in 0 until MENTION_PAGES) {
+                val p = api.page(open, cursor = cursor).getOrNull() ?: break
+                all += p.members
+                value = all.distinctBy { it.id }
+                cursor = p.next ?: break
+            }
+        }
+    }
+    val candidates = remember(meta, members) { MentionOps.candidates(meta, members, Me.uid) }
+    val atNames = remember(candidates) { MentionOps.names(candidates) }
+    val roles = remember(members) { members.associate { MentionOps.USER_PREFIX + it.id to MentionOps.roleLabel(it.role) } }
+    val faces = remember(members) { members.mapNotNull { m -> m.avatar?.let { MentionOps.USER_PREFIX + m.id to it } }.toMap() }
+    // 通知头像索引 (#151): 群成员头像记下来, :link 进程发通知时用
+    LaunchedEffect(faces) { if (faces.isNotEmpty()) withContext(Dispatchers.IO) { AvatarIndex.addMembers(context, faces) } }
+    val agentSids = meta?.agents?.mapNotNull { it.sourceId }?.toSet().orEmpty()
+    val look = GroupLook(roles, agentSids) { colorOf(it) }
+    val now = rememberNow()
+    LaunchedEffect(gr, roles, agentSids) {
+        snapshotFlow { g.messages.toList() to g.pending.toList() }.collect { (msgs, wait) -> gr.sync(msgs, wait, me, look, System.currentTimeMillis()) }
+    }
+    // 引用 / 待办 / 别处定位: ChatGroups 翻到那条后给 seq, 这里滚过去闪一下
+    LaunchedEffect(g.jump, room.messages.size) {
+        val seq = g.jump ?: return@LaunchedEffect
+        val id = gr.idOfSeq(seq) ?: return@LaunchedEffect
+        room.focus(id)
+        g.jump = null
+    }
+    // 正在输入: 字变多才报 (节流在 ChatGroups)
+    LaunchedEffect(room) {
+        var last = room.draft.length
+        snapshotFlow { room.draft.length }.collect { n -> if (n > last) g.typing(); last = n }
+    }
+
+    var forwarding by remember { mutableStateOf<ServerFrame.Msg?>(null) }
+    // 真人与群 Agent 点头像出资料卡 (#136), 主人在 Agent 资料卡里改名换头像; 主人点其它非真人发送者的头像直接改 (#123 #128 #121)
+    var sender by remember { mutableStateOf<ServerFrame.Msg?>(null) }
+    var profile by remember { mutableStateOf<ServerFrame.Msg?>(null) }
+    var bundle by remember { mutableStateOf<ServerFrame.Msg?>(null) }
+    var digestFor by remember { mutableStateOf<ServerFrame.Msg?>(null) }
+    var removing by remember { mutableStateOf<ServerFrame.Msg?>(null) }
+    var todo by rememberSaveable(open) { mutableStateOf(false) }
+    BackHandler(enabled = room.picked != null) { room.picked = null }
+    BackHandler(enabled = room.extrasOpen) { room.extrasOpen = false }
+
+    fun mention(t: MentionTarget) {
+        val d = room.draft
+        room.draft = d + (if (d.isEmpty() || d.endsWith(" ")) "" else " ") + "@${t.label} "
+        if (composer.picked.none { it.token == t.token }) composer.picked.add(t)
+    }
+    val photo = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> uri?.let { sendFile(g, room, gr, it) } }
+    // 拍照期间进程可能被回收 (#139): Uri 存进 saved state, 回来还认得这张照片
+    var shot by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> shot?.takeIf { ok }?.let { g.sendFile(it, "") } }
+    val dm = meta?.isDm == true
+    val digests = dir.digests().filter { it.channel != open }.map { it.channel to (it.title ?: it.channel) }
+
+    val handler = GroupHandler(
+        g, gr, composer, meta?.canManage == true, digests,
+        onForward = { forwarding = it }, onDigest = { digestFor = it }, onRemove = { removing = it },
+        onSaveDrive = if (com.hengxin.aioa.ui.drive.DriveGate.on == true) { m -> m.file?.let { f -> com.hengxin.aioa.ui.drive.DriveTransfers.ui.launch { com.hengxin.aioa.ui.drive.saveChatFile(context, f) } } } else null,
+        onFace = { who ->
+            val m = gr.source.values.lastOrNull { (it.sid ?: it.src) == who.id }
+            when {
+                m == null -> Unit
+                targetOf(meta, members, m) != null -> profile = m
+                isOwner && m.sid?.startsWith(MentionOps.USER_PREFIX) == false -> sender = m
+            }
+        },
+        onFaceLong = { who -> gr.source.values.lastOrNull { (it.sid ?: it.src) == who.id }?.let { m -> targetOf(meta, members, m)?.let(::mention) } },
+        faces = faces,
+        body = { m, fg -> GroupBody(model, open, m, fg, atNames, onBundle = { bundle = m }, todo = meta?.agents?.any { it.plugin in TODO_PLUGINS } == true) },
+        extras = listOf(
+            ChatAction("image", "图片") { photo.launch("image/*") },
+            ChatAction("camera", "拍照") {
+                val d = File(context.filesDir, Photos.DIR).apply { mkdirs() }
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", File(d, "${Photos.PREFIX}${System.currentTimeMillis()}.jpg"))
+                shot = uri
+                runCatching { camera.launch(uri) }.onFailure { Capsule.show("没有可用的相机") }
+            },
+            ChatAction("folder", "文件") { photo.launch("*/*") },
+            ChatAction("list-checks", "多选") { room.picked = emptySet() },
+            ChatAction("star", "收藏") { g.favoritesOpen = true },
+            ChatAction("settings", if (dm) "聊天设置" else "群设置") { g.page = ChatPage.SETTINGS },
+        ),
+    )
+    val live = if (model.online) g.presence.line(open, now) else null
+    val peer = meta?.peer?.takeIf { dm }?.let { PeopleOnline.snapshot().label(it, now) }
+    // 别处未读: 只在群列表或未读变化时重算, 不随每次重组全排序 (#139)
+    val elsewhere by remember(open) { derivedStateOf { g.rows().sumOf { if (it.key != open && !it.muted) it.unread else 0 } } }
+    val listening = if (model.online) g.presence.listening(open, now) else emptySet()
+    val typingWho = if (model.online) g.presence.typing(open, now) else null
+    SideEffect {
+        val picked = room.picked
+        room.subtitle = if (picked != null) "" else live ?: roomSub(meta, model.online, peer)
+        room.live = live != null
+        room.badge = elsewhere
+        room.hint = if (dm) "发消息" else "发消息, 输入 @ 叫人或 Agent"
+        room.typing = typingWho?.let { t -> Who(t.id, t.name, if (t.id in agentSids) WhoKind.Agent else WhoKind.Person, colorOf(t.id)) }
+        // 驻留区: 正在监听本群的 Agent, 头像带光环
+        room.docked = meta?.agents.orEmpty().filter { it.keyId in listening }.map { a ->
+            val sid = a.sourceId ?: a.keyId
+            DockedAgent(Who(sid, MentionOps.agentName(a), WhoKind.Agent, colorOf(sid), role = com.hengxin.aioa.Constants.CLOUD_AGENT), true, "正在监听")
+        }
+    }
+    val title = room.picked?.let { "已选 ${it.size} 条" } ?: meta?.title ?: open
+    val unknownView = meta?.view?.takeIf { it !in KNOWN_VIEWS }
+    val todoGroup = meta?.agents?.any { it.plugin in TODO_PLUGINS } == true
+    val other: (@Composable BoxScope.() -> Unit)? = when {
+        // 进群设置再回来时停在原来的位置; 换群或退出群后是新的一页
+        meta?.isMail == true -> ({ KeepState("chat:mail:${g.visit}") { MailView(g.messages.lastOrNull()?.seq, Modifier.fillMaxSize()) } })
+        meta?.isFeed == true -> ({ KeepState("chat:feed:$open:${g.visit}") { FeedView(g.messages, Modifier.fillMaxSize()) } })
+        todoGroup && todo -> ({
+            KeepState("chat:todo:$open") {
+                // 看 "全部待办" 时来源消息可能在别的群: 本群就地定位, 别的群进去再定位
+                com.hengxin.aioa.ui.todo.TodoBoard(model.spaces, open, { ch, seq -> todo = false; if (ch == open) g.jumpTo(seq) else g.openAt(ch, seq) }, Modifier.fillMaxSize())
+            }
+        })
+        else -> null
+    }
+    val picked = room.picked
+    CompositionLocalProvider(LocalFeedTags provides (meta?.tags ?: com.hengxin.aioa.ui.feed.DEFAULT_TAGS)) {
+        ChatRoom(
+            room, handler, title, modifier = Modifier.imePadding(),
+            banner = {
+                val err = g.error ?: dir.error
+                if (err != null) ErrorNote(err, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), onDismiss = { g.clearError() })
+                meta?.notice?.takeIf { it.isNotBlank() && picked == null }?.let { NoticeBar(open, it) }
+                // 不认识的展示方式 (规范 §11): 先按聊天显示, 提示升级 (#139)
+                unknownView?.let { v -> Text("这个群的展示方式 \"$v\" 需要新版 App 或插件, 先按聊天显示。", c.textSecondary, 12, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), maxLines = 2) }
+                // 装了待办插件的群: 顶上切 聊天 / 待办
+                if (todoGroup && meta?.isMail != true && meta?.isFeed != true) com.hengxin.aioa.ui.todo.ChatTodoTabs(todo) { todo = it }
+            },
+            composerTop = {
+                val q = MentionOps.query(room.draft)
+                if (q != null && candidates.isNotEmpty() && picked == null) MentionList(MentionOps.filter(candidates, q)) { t ->
+                    room.draft = room.draft.dropLast(q.length + 1) + "@${t.label} "
+                    if (composer.picked.none { it.token == t.token }) composer.picked.add(t)
+                }
+            },
+            bottom = when {
+                other != null -> ({})
+                picked != null -> ({ SelectBar(model, open, picked.mapNotNull { id -> gr.source[id]?.seq }.toSet()) { room.picked = null } })
+                else -> null
+            },
+            body = other,
+        )
+    }
+    forwarding?.let { m -> ForwardDialog(model, m) { forwarding = null } }
+    profile?.let { m -> ProfileSheet(model, open, m, members, ::mention, if (isOwner) ({ profile = null; sender = m }) else null) { profile = null } }
+    bundle?.let { m -> m.bundle?.let { b -> BundleView(b, m.seq) { bundle = null } } }
+    sender?.let { m -> SenderEditSheet(m.sid.orEmpty(), Names.of(m), dir) { sender = null } }
+    digestFor?.let { m ->
+        ActionSheet("收录到", digests.map { (key, label) -> SheetAction("sparkles", label) { g.forward(m, key); digestFor = null } }, { digestFor = null })
+    }
+    removing?.let { m ->
+        val admin = meta?.canManage == true
+        // 管理员删全员, 其他人只删本机 (#139, 规范 message-pages §8; 服务端也只放行管理员的全员删除)
+        com.hengxin.aioa.kit.ConfirmDialog(
+            true, "删除这条消息?", onConfirm = { g.remove(m, if (admin) MessageDb.DELETE_MODE else MessageDb.LOCAL_MODE); removing = null },
+            onDismiss = { removing = null },
+            description = if (admin) "群里所有人都看不到了, 不能恢复。" else "只从本机删除, 群里其他人仍能看到。",
+            confirmLabel = "删除", tone = com.hengxin.aioa.kit.ConfirmTone.Destructive,
+        )
+    }
+}
+
+/** 选了图片 / 文件: 带上正在回复的那条与输入框里的字作说明, 然后清空。 */
+private fun sendFile(g: com.hengxin.aioa.ui.ChatGroups, room: ChatRoomState, gr: GroupRoom, uri: Uri) {
+    g.replyTo = room.replyTo?.let { gr.source[it.id] }
+    g.sendFile(uri, room.draft)
+    room.draft = ""
+    room.replyTo = null
+}
+
+/** 群公告条 (#133): 一行, 点开最多 8 行。 */
+@Composable
+private fun NoticeBar(group: String, notice: String) {
+    val c = Aioa.colors
+    var open by rememberSaveable(group) { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().pointerTap { open = !open }.padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon("megaphone", hxPalette().chart3, 16.dp)
+        Text("群公告: $notice", c.text, 13, Modifier.weight(1f), maxLines = if (open) NOTICE_LINES else 1)
+        Icon(if (open) "chevron-up" else "chevron-down", c.textSecondary, 14.dp)
+    }
+}

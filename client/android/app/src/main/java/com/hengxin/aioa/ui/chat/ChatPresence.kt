@@ -27,6 +27,12 @@ class ChatPresence {
         return if (listening.isEmpty()) null else "${names(listening)} 正在监听"
     }
 
+    /** 正在输入的第一个人 (自己不算), 线程底部的 "正在输入" 小泡用。 */
+    fun typing(channel: String, now: Long): PresenceEntry? {
+        val self = Me.uid?.let { USER_PREFIX + it }
+        return frames[channel]?.typing?.firstOrNull { (it.until == 0L || it.until > now) && it.id != self }
+    }
+
     /** 这个群里正在监听的 id (Agent 为 keyId)。 */
     fun listening(channel: String, now: Long): Set<String> =
         frames[channel]?.listening?.filter { it.until == 0L || it.until > now }?.map { it.id }?.toSet().orEmpty()

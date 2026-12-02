@@ -39,7 +39,17 @@ data class ChatMsg(
     val state: SendState = SendState.Sent,
     // Agent 正在往这条里流式写字
     val streaming: Boolean = false,
+    // replyTo 指的那条不在列表里 (还没翻到) 时, 引用行按它画; 点了交给 ChatRoomHandler.onQuote 去翻
+    val quote: ChatQuote? = null,
+    // 这条上方的分隔行: null = 按 time 隔 5 分钟自动出; "" = 不画; 其余照写 (插件跨天时给 "昨天 20:15")
+    val divider: String? = null,
+    // 系统提示行 ("某某撤回了一条消息"): 居中小字, 不画气泡, 不能长按
+    val notice: Boolean = false,
 )
+
+/** 引用兜底: 被回复的那条没加载时显示的名字与摘要。 */
+@Immutable
+data class ChatQuote(val name: String, val text: String)
 
 /** 对方 (人) 当前在做什么: 标题栏副标题与线程底部的小泡都读它。 */
 enum class PeerActivity { Away, Viewing, Typing }

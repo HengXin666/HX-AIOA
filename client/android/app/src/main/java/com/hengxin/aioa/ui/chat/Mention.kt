@@ -41,7 +41,7 @@ object MentionOps {
     fun roleLabel(role: String?): String = when (role) {
         ROLE_OWNER -> "群主"
         ROLE_ADMIN -> "管理员"
-        else -> com.hengxin.aioa.ui.ROLE_MEMBER_LABEL
+        else -> ROLE_MEMBER_LABEL
     }
 
     const val USER_PREFIX = "user:"

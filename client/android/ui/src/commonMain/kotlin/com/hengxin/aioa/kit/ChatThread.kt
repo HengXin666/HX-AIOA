@@ -66,8 +66,9 @@ import kotlinx.coroutines.launch
 private const val TYPING_SHOW_MS = 300L
 private const val TYPING_HOLD_MS = 1000L
 private const val TIME_GAP_MIN = 5
-// 6 x 52dp + 边距, 在 360dp 宽的手机上仍放得下一行
+// 6 x 52dp + 边距, 在 360dp 宽的手机上仍放得下一行; 多于 6 项折成两行
 private val MENU_ITEM_W = 52.dp
+private const val MENU_ROW = 6
 
 /** 长按菜单的一项。 */
 data class ChatAction(val icon: String, val label: String, val danger: Boolean = false, val run: () -> Unit)
@@ -94,6 +95,10 @@ fun ChatThread(
     onAvatar: (Who) -> Unit = {},
     onRetry: (ChatMsg) -> Unit = {},
     content: (ChatMsg) -> (@Composable (Color) -> Unit)? = { null },
+    picked: Set<String>? = null,
+    onPick: (ChatMsg) -> Unit = {},
+    onAvatarLong: ((Who) -> Unit)? = null,
+    avatar: (Who) -> (@Composable (Dp) -> Unit)? = { null },
 ) {
     // 不按 msgs 记忆: 调用方常传同一个可变列表, 记忆键不变会拿到旧表
     val byId = msgs.associateBy { it.id }
@@ -115,24 +120,33 @@ fun ChatThread(
             }
             items(msgs.asReversed(), key = { it.id }) { m ->
                 val i = msgs.indexOf(m)
-                val gap = i == 0 || minutes(m.time) - minutes(msgs[i - 1].time) >= TIME_GAP_MIN
+                val prev = msgs.getOrNull(i - 1)
+                val auto = i == 0 || minutes(m.time) - minutes(prev!!.time) >= TIME_GAP_MIN
+                val divider = m.divider ?: m.time.takeIf { auto }
                 Column(Modifier.animateItem(fadeInSpec = null, placementSpec = place, fadeOutSpec = out).padding(horizontal = 12.dp)) {
-                    if (gap) TimeDivider(m.time)
-                    val first = gap || i == 0 || msgs[i - 1].who.id != m.who.id
-                    ChatMessage(
-                        m, m.id in fresh, first = first,
-                        quote = m.replyTo?.let(byId::get),
-                        status = agents[m.id],
-                        flash = flash?.takeIf { it.first == m.id }?.second ?: 0,
-                        held = menuFor == m.id,
-                        onLongPress = { onMenu(m.id) },
-                        onPlaced = { bubbles[m.id] = it },
-                        onQuote = { m.replyTo?.let(byId::get)?.let(onQuote) },
-                        onAvatar = { onAvatar(m.who) },
-                        onRetry = { onRetry(m) },
-                        content = content(m),
-                    )
-                    if (m == lastMine) SendStatusLine(m.state)
+                    if (!divider.isNullOrEmpty()) TimeDivider(divider)
+                    val first = !divider.isNullOrEmpty() || prev == null || prev.notice || prev.who.id != m.who.id
+                    // 被引用的那条没加载时用插件给的摘要画引用, 点了照样交给 onQuote (插件去翻页)
+                    val quote = m.replyTo?.let { r -> byId[r] ?: m.quote?.let { q -> ChatMsg(r, Who(r, q.name, WhoKind.Person, Color.Transparent), q.text, "") } }
+                    if (m.notice) NoticeLine(m.text)
+                    else PickRow(picked?.let { m.id in it }, { onPick(m) }) {
+                        ChatMessage(
+                            m, m.id in fresh, first = first,
+                            quote = quote,
+                            status = agents[m.id],
+                            flash = flash?.takeIf { it.first == m.id }?.second ?: 0,
+                            held = menuFor == m.id,
+                            onLongPress = { onMenu(m.id) },
+                            onPlaced = { bubbles[m.id] = it },
+                            onQuote = { quote?.let(onQuote) },
+                            onAvatar = { onAvatar(m.who) },
+                            onRetry = { onRetry(m) },
+                            content = content(m),
+                            onAvatarLong = onAvatarLong?.let { l -> { l(m.who) } },
+                            face = avatar(m.who),
+                        )
+                    }
+                    if (m == lastMine && picked == null) SendStatusLine(m.state)
                 }
             }
         }
@@ -141,6 +155,28 @@ fun ChatThread(
         val b = target?.let { bubbles[it.id] }?.takeIf { it.isAttached }
         if (target != null && h != null && b != null) MessageMenu(h.localBoundingBoxOf(b, false), h.size, actions(target)) { onMenu(null) }
     }
+}
+
+/**
+ * 多选中的一行: 左边勾选框, 整行点按切换勾选 (盖一层接住点按, 气泡的长按菜单与引用跳转都不触发)。
+ * picked = null 不在多选, 原样画。
+ */
+@Composable
+private fun PickRow(picked: Boolean?, onPick: () -> Unit, body: @Composable () -> Unit) {
+    if (picked == null) return body()
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.padding(end = 10.dp)) { CheckBox(picked) }
+        Box(Modifier.weight(1f)) {
+            body()
+            Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { onPick() } })
+        }
+    }
+}
+
+/** 系统提示行 (撤回...): 与时间分隔同一档小字, 居中。 */
+@Composable
+private fun NoticeLine(text: String) {
+    Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) { Text(text, Aioa.colors.textSecondary, 12) }
 }
 
 private fun minutes(t: String): Int = t.split(":").let { (it.getOrNull(0)?.toIntOrNull() ?: 0) * 60 + (it.getOrNull(1)?.toIntOrNull() ?: 0) }
@@ -195,7 +231,7 @@ private fun MessageMenu(anchor: Rect, host: IntSize, actions: List<ChatAction>, 
     val y = if (above) anchor.top - size.height - gap else anchor.bottom + gap
     Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onDismiss() } }) {
         val shape = RoundedCornerShape(18.dp)
-        Row(
+        Column(
             Modifier.offset { IntOffset(x.toInt(), y.toInt()) }.onSizeChanged { size = it }
                 .graphicsLayer {
                     alpha = if (size == IntSize.Zero) 0f else grow.value.coerceIn(0f, 1f)
@@ -206,15 +242,19 @@ private fun MessageMenu(anchor: Rect, host: IntSize, actions: List<ChatAction>, 
                 }
                 .overlaySkin(shape, 24.dp).padding(horizontal = 6.dp, vertical = 6.dp),
         ) {
-            actions.forEach { a ->
-                val tone = if (a.danger) c.danger else c.text
-                Column(
-                    Modifier.width(MENU_ITEM_W).clip(RoundedCornerShape(12.dp)).pressable { a.run(); onDismiss() }.padding(vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Icon(a.icon, tone, 19.dp)
-                    Text(a.label, if (a.danger) c.danger else c.textSecondary, 10)
+            actions.chunked(MENU_ROW).forEach { row ->
+                Row {
+                    row.forEach { a ->
+                        val tone = if (a.danger) c.danger else c.text
+                        Column(
+                            Modifier.width(MENU_ITEM_W).clip(RoundedCornerShape(12.dp)).pressable { a.run(); onDismiss() }.padding(vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(a.icon, tone, 19.dp)
+                            Text(a.label, if (a.danger) c.danger else c.textSecondary, 10)
+                        }
+                    }
                 }
             }
         }
@@ -270,13 +310,17 @@ fun BoxScope.ChatToast(text: String?, bottom: Dp) {
 
 /**
  * 标题栏 (群聊), 与首页顶栏同一套: 56dp 高, 左边 44dp 圆角方块按钮, 标题左对齐, 右上一颗描边圆钮 ([TopBarRound])。
- * 副标题是 "谁在做什么", 切换时上下淡入淡出, 有人在输入时用强调色。
+ * 副标题是 "谁在做什么", 切换时上下淡入淡出, 有人在输入时用强调色。badge: 返回钮旁的别处未读数; back: 返回钮图标 (多选时 "x")。
  */
 @Composable
-fun ChatHeader(title: String, count: Int, sub: String, live: Boolean = false, onBack: () -> Unit = {}, onMore: () -> Unit = {}) {
+fun ChatHeader(title: String, count: Int, sub: String, live: Boolean = false, onBack: () -> Unit = {}, onMore: () -> Unit = {}, badge: Int = 0, back: String = "chevron-left") {
     val c = Aioa.colors
     Row(Modifier.fillMaxWidth().height(BAR_HEIGHT).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).pressable(onBack), contentAlignment = Alignment.Center) { Icon("chevron-left", c.text, 22.dp) }
+        Row(Modifier.clip(RoundedCornerShape(12.dp)).pressable(onBack).padding(end = if (badge > 0) 6.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Icon(back, c.text, 22.dp) }
+            // 别处的未读数: 返回钮右边一个小计数, 提示回列表还有消息
+            if (badge > 0) CountChip(badge)
+        }
         Column(Modifier.weight(1f).padding(start = 2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, c.text, 17, weight = FontWeight.SemiBold)

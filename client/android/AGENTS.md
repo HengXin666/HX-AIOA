@@ -30,6 +30,7 @@
 | 等待 | `Spinner`, `DelayedSpinner` (200ms 后出现, 至少留 300ms); 内容加载用 `Skeleton` | `Spinner.kt` |
 | 分页 (页内切换) | `Tabs` + `TabItem` (对齐 HX-UI Tabs; 页面与插件里的分页优先用 `KitTabs`, 如 Docker 详情) | `Tabs.kt` |
 | 代码块 (只读) | `CodeBlock` (对齐 HX-UI CodeBlock: 标题栏文件名 + 语言, 行号, 不换行横滑, yaml 着色), 如 Docker 页的 compose 文件 | `CodeBlock.kt` |
+| 聊天整页 | `ChatRoom` (数据 `ChatRoomState`, 动作 `ChatRoomHandler`; 插槽 banner / empty / composerTop / bottom / body), 气泡里的内容块 `ChatToolCard` (工具调用, `ChatToolState`) 与 `ChatNote` (语义色提示行); 群聊与云 Agent 都只写适配层 (`app/.../ui/chat/GroupRoom*.kt`, `ui/cloudagent/CaRoom.kt`), 不再写 App 私有的聊天件。接入见 `docs/design/ui-spec/chat.md` 第 8 节 | `ChatRoom.kt`, `ChatModel.kt`, `ChatThread.kt`, `ChatBubble.kt`, `ChatComposer.kt`, `ChatContent.kt`, `Orbit.kt` |
 | 确认 | `ConfirmDialog` + `ConfirmTone` (对齐 HX-UI ConfirmDialog; `onConfirm` 可挂起, 失败留在框里), 二次确认不再用 material3 `AlertDialog` | `ConfirmDialog.kt` |
 | 标签与计数 | `SoftTag`, `CountChip`, `Dot`, `LiveDot` | `HomeBlocks.kt`, `HomeShell.kt`, `Card.kt`, `HomeCharts.kt` |
 | 开关, 进度 | `FlatSwitch`, `ProgressBar`, `ProgressLine`, `CheckBox` | `HomeBlocks.kt`, `TaskCard.kt` |

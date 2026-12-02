@@ -9,6 +9,7 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.StartOffset
 import androidx.compose.animation.core.StartOffsetType
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -19,7 +20,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -90,17 +91,17 @@ private fun mineBubble(): Brush =
 private fun peerBubble(): Pair<Color, Color> =
     if (Aioa.tokens.dark) Color(0xFF212126) to Color.White.copy(alpha = .06f) else Color.White to Color.Black.copy(alpha = .06f)
 
-/** 头像: 圆形淡底 + 图标或首字; 点按缩一下弹回。 */
+/** 头像: 圆形淡底 + 图标或首字; 点按缩一下弹回。onLongClick: 长按 (群聊里 @TA)。 */
 @Composable
-fun ChatAvatar(who: Who, size: Dp = CHAT_AVATAR, onClick: (() -> Unit)? = null) {
-    if (who.kind == WhoKind.Agent) { OrbitAvatar(who, size, running = false, onClick = onClick); return }
+fun ChatAvatar(who: Who, size: Dp = CHAT_AVATAR, onClick: (() -> Unit)? = null, onLongClick: (() -> Unit)? = null) {
+    if (who.kind == WhoKind.Agent) { OrbitAvatar(who, size, running = false, onClick = onClick, onLongClick = onLongClick); return }
     val scope = rememberCoroutineScope()
     val pop = remember { Animatable(1f) }
     val motion = LocalChatMotion.current
     Box(
         Modifier.size(size).graphicsLayer { scaleX = pop.value; scaleY = pop.value }.clip(CircleShape).background(who.tint.copy(alpha = .22f))
-            .pointerInput(onClick) {
-                detectTapGestures {
+            .pointerInput(onClick, onLongClick) {
+                detectTapGestures(onLongPress = onLongClick?.let { l -> { l() } }) {
                     if (motion != ChatMotion.Off) scope.launch { pop.animateTo(.86f, Springs.press()); pop.animateTo(1f, Springs.bouncy()) }
                     onClick?.invoke()
                 }
@@ -174,10 +175,14 @@ fun ChatMessage(
     onAvatar: () -> Unit = {},
     onRetry: () -> Unit = {},
     content: (@Composable (fg: Color) -> Unit)? = null,
+    onAvatarLong: (() -> Unit)? = null,
+    face: (@Composable (Dp) -> Unit)? = null,
 ) {
     val c = Aioa.colors
     val mine = msg.who.isMe
     val agent = msg.who.kind == WhoKind.Agent
+    val tapFace by rememberUpdatedState(onAvatar)
+    val longFace by rememberUpdatedState(onAvatarLong)
     val motion = LocalChatMotion.current
     val scope = rememberCoroutineScope()
     val press = remember { Animatable(1f) }
@@ -199,8 +204,10 @@ fun ChatMessage(
     ) {
         if (!mine) {
             if (!first) Spacer(Modifier.width(CHAT_AVATAR))
-            else if (agent) OrbitAvatar(msg.who, CHAT_AVATAR, busy, onAvatar)
-            else ChatAvatar(msg.who, onClick = onAvatar)
+            // 插件给了头像 (照片): 只换画法, 点按与长按仍在这里
+            else if (face != null) Box(Modifier.size(CHAT_AVATAR).pointerInput(msg.id) { detectTapGestures(onLongPress = { longFace?.invoke() }) { tapFace() } }) { face(CHAT_AVATAR) }
+            else if (agent) OrbitAvatar(msg.who, CHAT_AVATAR, busy, onAvatar, onLongClick = onAvatarLong)
+            else ChatAvatar(msg.who, onClick = onAvatar, onLongClick = onAvatarLong)
             Spacer(Modifier.width(GAP))
         }
         Column(Modifier.weight(1f, fill = false), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {

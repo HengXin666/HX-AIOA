@@ -11,21 +11,28 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 private const val TOAST_MS = 1400L
+// 离最早一条还剩几项时要上一页
+private const val PREFETCH = 15
 
 /**
  * 一个会话的全部状态。插件 (群聊, 云 Agent, 邮件助手...) 持有它, 往里追加 / 更新消息、推 Agent 阶段;
@@ -52,8 +59,13 @@ class ChatRoomState(val me: Who, private val clock: () -> String = { "" }) {
     var hint by mutableStateOf("发消息")
     /** + 号托盘是否展开 ([ChatRoomHandler.extras])。 */
     var extrasOpen by mutableStateOf(false)
+    /** 多选: null = 不在多选; 否则是勾上的消息 id。多选中点一条是勾选, 输入栏一般换成操作条 (ChatRoom 的 bottom)。 */
+    var picked by mutableStateOf<Set<String>?>(null)
+    /** 标题栏返回钮旁的计数 (别的会话的未读)。 */
+    var badge by mutableIntStateOf(0)
     var toast by mutableStateOf<String?>(null)
         internal set
+    internal var target by mutableStateOf<String?>(null)
     internal val fresh = mutableStateListOf<String>()
     private var seq = 0
 
@@ -64,6 +76,9 @@ class ChatRoomState(val me: Who, private val clock: () -> String = { "" }) {
     fun remove(id: String) { messages.removeAll { it.id == id }; status.remove(id) }
     fun agent(id: String): AgentStatus = status.getOrPut(id) { AgentStatus() }
     fun toast(text: String?) { toast = text }
+    /** 滚到这条并闪一下 (点引用, 从别处定位过来); 这条要已在 messages 里。 */
+    fun focus(id: String) { target = id }
+    fun pick(id: String) { picked = picked?.let { if (id in it) it - id else it + id } }
 
     /** 流式写入: 直接给全文 (插件自己累积), 界面按段落重排, 见 [StreamText]。 */
     fun stream(id: String, text: String, done: Boolean = false) = update(id) { it.copy(text = text, streaming = !done) }
@@ -87,12 +102,22 @@ interface ChatRoomHandler {
     fun extras(): List<ChatAction> = emptyList()
     /** 某条的自定义正文 (工具卡片, Markdown, 附件...); null 用默认文字 (流式输出也走默认)。fg 是气泡前景色。 */
     fun content(msg: ChatMsg): (@Composable (fg: Color) -> Unit)? = null
+    /** 翻到最早几条附近 (该翻上一页了); 会连着调多次, 插件自己去重。翻到的历史用 prepend 放进来。 */
+    fun onReachTop() {}
+    /** 点的引用不在列表里 ([ChatMsg.quote] 兜底画的): 插件去翻页, 找到后调 [ChatRoomState.focus]。 */
+    fun onQuote(id: String) {}
+    /** 长按头像 (群聊里插入 "@名字"); null 时头像不认长按。 */
+    val onAvatarLong: ((Who) -> Unit)? get() = null
+    /** 某人的头像画法 (照片); null 用默认的首字 / Agent 脸。size 是头像边长。 */
+    fun avatar(who: Who): (@Composable (size: Dp) -> Unit)? = null
 }
 
 /**
  * 整页聊天。title / count 是标题栏的群名与人数。复制与回复是内置的; 其余菜单项由 handler 给。
  * 插件接入只要: 建一个 ChatRoomState, 实现 send, 把收到的消息 append / stream 进去。
  * banner: 标题栏下的常驻条 (会话切换, 告警); empty: 没有消息时线程区中间画什么 (加载中, 出错重试)。
+ * composerTop: 输入栏正上方 (@ 候选); bottom: 非 null 时换掉输入栏 (多选操作条, 只读提示, 传 {} 即不要输入栏);
+ * body: 非 null 时换掉线程区 (同一会话的另一种看法: 待办看板, 邮件列表)。
  */
 @Composable
 fun ChatRoom(
@@ -103,9 +128,33 @@ fun ChatRoom(
     modifier: Modifier = Modifier,
     banner: @Composable ColumnScope.() -> Unit = {},
     empty: @Composable BoxScope.() -> Unit = {},
+    composerTop: @Composable ColumnScope.() -> Unit = {},
+    bottom: (@Composable () -> Unit)? = null,
+    body: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val top by rememberUpdatedState(handler)
+    // 翻历史: 看到最早几条之一就要上一页
+    val nearTop by remember { derivedStateOf { list.layoutInfo.totalItemsCount > 0 && (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= list.layoutInfo.totalItemsCount - PREFETCH } }
+    LaunchedEffect(nearTop) { if (nearTop) top.onReachTop() }
+    val atBottom by remember { derivedStateOf { list.firstVisibleItemIndex <= 1 } }
+    var unread by remember { mutableIntStateOf(0) }
+    val newest = state.messages.lastOrNull()
+    // 新消息: 停在底部就跟上去; 往上翻着看时只记数, 回到底部钮变成 "N 条新消息"
+    LaunchedEffect(newest?.id) {
+        if (newest == null) return@LaunchedEffect
+        if (atBottom || newest.who.isMe) list.animateScrollToItem(0) else unread++
+    }
+    LaunchedEffect(atBottom) { if (atBottom) unread = 0 }
+    LaunchedEffect(state.target) {
+        val id = state.target ?: return@LaunchedEffect
+        state.target = null
+        val i = state.messages.indexOfFirst { it.id == id }
+        if (i < 0) return@LaunchedEffect
+        list.animateScrollToItem(state.messages.size - 1 - i)
+        state.flash = id to ((state.flash?.second ?: 0) + 1)
+    }
     val clip = LocalClipboardManager.current
     state.status.values.forEach { s -> key(s) { LaunchedEffect(s) { s.run() } } }
     LaunchedEffect(state.toast) { if (state.toast != null) { frameDelay(TOAST_MS); state.toast = null } }
@@ -126,9 +175,10 @@ fun ChatRoom(
 
     Box(modifier.fillMaxSize().chatBackdrop()) {
         Column(Modifier.fillMaxSize()) {
-            ChatHeader(title, count, state.subtitle, state.live, onBack = handler::onBack, onMore = handler::onMore)
+            ChatHeader(title, count, state.subtitle, state.live, onBack = handler::onBack, onMore = handler::onMore, badge = state.badge, back = if (state.picked != null) "x" else "chevron-left")
             banner()
-            Box(Modifier.weight(1f)) {
+            if (body != null) Box(Modifier.weight(1f)) { body() }
+            else Box(Modifier.weight(1f)) {
                 ChatThread(
                     state.messages, list,
                     fresh = state.fresh.toSet(), typing = state.typing, agents = state.status, flash = state.flash,
@@ -140,21 +190,22 @@ fun ChatRoom(
                             ChatAction("corner-up-left", "回复") { state.replyTo = m },
                         ) + handler.actions(m)
                     },
-                    onQuote = { q ->
-                        state.flash = q.id to ((state.flash?.second ?: 0) + 1)
-                        val i = state.messages.indexOf(q)
-                        if (i >= 0) scope.launch { list.animateScrollToItem(state.messages.size - 1 - i) }
-                    },
+                    onQuote = { q -> if (state.messages.any { it.id == q.id }) state.focus(q.id) else handler.onQuote(q.id) },
                     onAvatar = handler::onAvatar,
                     onRetry = { m -> state.update(m.id) { it.copy(state = SendState.Sending) }; deliver(m) },
                     content = handler::content,
+                    picked = state.picked,
+                    onPick = { state.pick(it.id) },
+                    onAvatarLong = handler.onAvatarLong,
+                    avatar = handler::avatar,
                 )
                 // 画在线程之上: 空状态里的按钮 (重试) 要能点到
                 if (state.messages.isEmpty()) empty()
-                JumpToBottom(list, 0, 12.dp)
+                JumpToBottom(list, unread, 12.dp)
                 ChatToast(state.toast, 16.dp)
             }
-            ChatComposer(
+            composerTop()
+            if (bottom != null) bottom() else ChatComposer(
                 state.draft, { state.draft = it }, ::send,
                 replyTo = state.replyTo, onCancelReply = { state.replyTo = null },
                 agents = state.docked, dockSelected = state.dockPick, onDockSelect = { state.dockPick = it },

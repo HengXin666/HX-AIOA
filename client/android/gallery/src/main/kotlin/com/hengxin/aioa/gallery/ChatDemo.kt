@@ -3,6 +3,7 @@ package com.hengxin.aioa.gallery
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -19,6 +20,7 @@ import com.hengxin.aioa.kit.AgentPhase
 import com.hengxin.aioa.kit.ChatAction
 import com.hengxin.aioa.kit.ChatMotion
 import com.hengxin.aioa.kit.ChatMsg
+import com.hengxin.aioa.kit.ChatQuote
 import com.hengxin.aioa.kit.ChatRoom
 import com.hengxin.aioa.kit.ChatRoomHandler
 import com.hengxin.aioa.kit.ChatRoomState
@@ -47,21 +49,26 @@ private const val REPLY = "Neon.kt 看完了, 光晕三层没问题, 环的两�
 /**
  * 群聊样张, 也是插件接入 [ChatRoom] 的范例: 这里的 "插件" 只是一段写好的时间线 (按帧时钟走, 截动图可复现),
  * 真插件把它换成网络收发即可。也演示通用扩展: 运行中停止钮 (running / onStop), + 号托盘 (extras),
- * 自定义正文 (content, 工具卡片), 标题栏下的常驻条 (banner)。
+ * 自定义正文 (content, 工具卡片), 标题栏下的常驻条 (banner); 群聊迁入时补的: 翻历史 (onReachTop + prepend), 跨天分隔 (divider),
+ * 引用兜底 (quote + onQuote), 撤回提示行 (notice), 返回钮计数 (badge), @ 候选 (composerTop), 多选 (picked + bottom), 长按头像 (onAvatarLong)。
  */
 @Composable
 fun ChatDemo(script: Boolean = true, motion: ChatMotion = ChatMotion.Soft) = CompositionLocalProvider(LocalChatMotion provides motion) {
     val room = remember {
         ChatRoomState(ME) { "20:15" }.apply {
             listOf(
-                ChatMsg("m1", ALICE, "晚上那个 PR 大家看了吗?", "20:02"),
+                // 跨天的分隔由插件算好给 divider (组件库只认 "HH:mm")
+                ChatMsg("m1", ALICE, "晚上那个 PR 大家看了吗?", "20:02", divider = "今天 20:02"),
                 ChatMsg("m2", ZHOU, "我看了一半, 卡在 Neon.kt", "20:12"),
                 ChatMsg("m3", ME, "光晕那块我也拿不准", "20:13"),
                 ChatMsg("m3b", ME, "尤其是暗色下", "20:13"),
                 ChatMsg("m4", ALICE, "@Codex 帮忙过一遍", "20:14"),
                 ChatMsg("m5", ME, "好, 它在跑了", "20:14", replyTo = "m4"),
+                // 引用的那条还没加载: 用 quote 兜底画, 点了交给 handler.onQuote 去翻
+                ChatMsg("m5b", ZHOU, "这版比上周的好", "20:14", replyTo = "h1", quote = ChatQuote("Alice", "上周的光晕稿")),
             ).forEach { append(it, animate = false) }
             subtitle = "5 人在线"
+            badge = 3
         }
     }
     fun docked(codex: Boolean) {
@@ -74,6 +81,13 @@ fun ChatDemo(script: Boolean = true, motion: ChatMotion = ChatMotion.Soft) = Com
     val handler = remember {
         object : ChatRoomHandler {
             override suspend fun send(msg: ChatMsg): Boolean { frameDelay(600); return true }
+            // 翻到顶: 插件取上一页, prepend 进来 (这里只有一页昨天的)
+            override fun onReachTop() {
+                if (room.messages.any { it.id == "h1" }) return
+                room.prepend(listOf(ChatMsg("h1", ALICE, "上周的光晕稿", "22:10", divider = "昨天 22:10"), ChatMsg("h2", ZHOU, "收到", "22:11")))
+            }
+            override fun onQuote(id: String) { onReachTop(); room.focus(id) }
+            override val onAvatarLong: (Who) -> Unit get() = { w -> room.draft += "@${w.name} " }
             override fun actions(msg: ChatMsg) = listOf(
                 ChatAction("forward", "转发") {},
                 ChatAction("star", "收藏") {},
@@ -128,11 +142,50 @@ fun ChatDemo(script: Boolean = true, motion: ChatMotion = ChatMotion.Soft) = Com
         at(11600); room.menuFor = null; room.toast("已复制")
         at(13000); room.dockPick = "claude"
         at(14200); room.dockPick = null; room.flash = "m4" to 1
-        at(15200); room.remove("m3b")
-        at(15600); room.extrasOpen = true
+        // 撤回: 原位留一行系统提示
+        at(14800); room.update("m3b") { it.copy(text = "你 撤回了一条消息", notice = true) }
+        at(15100); room.extrasOpen = true
+        // 多选: 点 "多选" 进来, 输入栏换成操作条 (ChatRoom 的 bottom)
+        at(15500); room.extrasOpen = false; room.picked = setOf("m6")
+        at(15800); room.pick("a1")
     }
 
-    ChatRoom(room, handler, "AIOA 设计组", 5, banner = { DemoBanner(room.running) })
+    val picked = room.picked
+    ChatRoom(
+        room, handler, if (picked != null) "已选 ${picked.size} 条" else "AIOA 设计组", if (picked != null) 0 else 5,
+        banner = { DemoBanner(room.running) },
+        // 输入 @ 时输入栏上方弹候选
+        composerTop = { if (room.draft.endsWith("@")) DemoMention { room.draft += "$it " } },
+        bottom = if (picked != null) ({ DemoPickBar(picked.size) { room.picked = null } }) else null,
+    )
+}
+
+/** @ 候选范例: 插件自己的列表, 放在 composerTop。 */
+@Composable
+private fun DemoMention(onPick: (String) -> Unit) {
+    val c = Aioa.colors
+    Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("Codex", "Claude", "Alice").forEach { n ->
+            Text(n, c.text, 13, Modifier.raisedSkin(RoundedCornerShape(percent = 50)).pressable { onPick(n) }.padding(horizontal = 12.dp, vertical = 6.dp))
+        }
+    }
+}
+
+/** 多选操作条范例: 换掉输入栏 (bottom)。 */
+@Composable
+private fun DemoPickBar(n: Int, onDone: () -> Unit) {
+    val c = Aioa.colors
+    Row(
+        Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 10.dp).raisedSkin(RoundedCornerShape(24.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        listOf("forward" to "转发", "star" to "收藏", "trash-2" to "删除").forEach { (i, l) ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { Icon(i, c.text, 18.dp); Text(l, c.text, 13) }
+        }
+        Text("$n 条", c.textSecondary, 12, Modifier.weight(1f))
+        Text("完成", c.accent, 13, Modifier.pressable(onDone))
+    }
 }
 
 /** 常驻条范例: 当前话题 + 在跑的数量, 点开切换 (云 Agent 用它放会话切换)。 */
