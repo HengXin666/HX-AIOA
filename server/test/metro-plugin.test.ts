@@ -1,0 +1,129 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { memSql } from "./sql";
+
+const { METRO_PLUGIN } = await import("@hx-aioa/protocol");
+const { shenzhen } = await import("../src/metro/network");
+const { TimetableArrivals, withFallback } = await import("../src/metro/arrivals");
+const { plan } = await import("../src/metro/router");
+const { initial, step, whichSide } = await import("../src/metro/locate");
+const { MetroService, nextAt } = await import("../src/metro/service");
+const { MetroStore } = await import("../src/metro/store");
+const { renderGlance, renderPage, actPage } = await import("../src/metro/view");
+const { metroPlugin } = await import("../src/metro/plugin");
+const { expectView } = await import("./expect-view");
+
+const U = "u-owner";
+// 2026-12-02 周三 08:00 (东八区)
+const WED_8 = Date.UTC(2026, 11, 2, 0, 0);
+const MIN = 60_000;
+const net = shenzhen();
+const at = (name: string) => net.station(name)!;
+
+function fakeCtx() {
+  const timers = new Map<string, number>();
+  const notes: { title?: string; text: string; key?: string }[] = [];
+  const ctx = {
+    id: METRO_PLUGIN,
+    settings: () => ({}),
+    table: (n: string) => `p_metro_${n}`,
+    timers: { set: async (n: string, t: number) => void timers.set(n, t), clear: async (n: string) => void timers.delete(n) },
+    notify: async (_u: string, n: { title?: string; text: string; key?: string }) => void notes.push(n),
+  };
+  const store = new MetroStore(memSql(), { routes: "p_metro_routes", trip: "p_metro_trip", fix: "p_metro_fix" });
+  return { svc: new MetroService(ctx as never, store), timers, notes };
+}
+
+test("地铁: 线网能按站名找站, 写错给提示", () => {
+  assert.equal(at("车公庙站").name, "车公庙");
+  assert.equal(net.station("不存在站"), null);
+  assert.ok(net.suggest("深圳北").includes("深圳北站"));
+});
+
+test("地铁: 算路有时刻, 起终点对, 沿途时刻递增", async () => {
+  const p = await plan(net, new TimetableArrivals(net), at("车公庙"), at("深圳北站"), WED_8);
+  assert.ok(p);
+  assert.equal(p.plan.from, "车公庙");
+  assert.equal(p.plan.to, "深圳北站");
+  assert.ok(p.plan.arrive > p.plan.depart);
+  assert.equal(net.stations[p.path[0]!]!.name, "车公庙");
+  assert.equal(net.stations[p.path[p.path.length - 1]!]!.name, "深圳北站");
+  for (let i = 1; i < p.times.length; i++) assert.ok(p.times[i]! >= p.times[i - 1]!);
+});
+
+test("地铁: 时刻表估算高峰等半个间隔, 末班后没车, 实时源出错退回时刻表", async () => {
+  const tt = new TimetableArrivals(net);
+  const node = net.nodesAt(at("车公庙").i)[0]!;
+  const w = tt.expectedWait({ node, at: WED_8 });
+  assert.ok(w !== null && w > 0 && w <= 5 * 60);
+  const late = Date.UTC(2026, 11, 2, 17, 30); // 当地 01:30
+  assert.deepEqual(await tt.next({ node, at: late }), []);
+  const broken = { id: "live", live: true, expectedWait: () => null, next: async () => Promise.reject(new Error("坏了")) };
+  const got = await withFallback(broken, tt).next({ node, at: WED_8 }, 1);
+  assert.equal(got[0]!.confidence, "estimate");
+});
+
+test("地铁: 位置推断 附近 → 进站 → 车上 → 快到 → 到达", () => {
+  const a = at("车公庙");
+  const b = at("香蜜湖");
+  const ctx = { path: [a, b], waitSec: 120 };
+  let s = step(initial(0), { lat: a.lat!, lon: a.lon!, acc: 20 }, ctx, 0);
+  assert.equal(s.phase, "near_origin");
+  s = step(s, { acc: 500 }, ctx, 10_000);
+  assert.equal(s.phase, "in_station");
+  s = step(s, { motion: "vehicle" }, ctx, 60_000);
+  assert.equal(s.phase, "riding");
+  s = step(s, { lat: b.lat!, lon: b.lon!, acc: 30 }, ctx, 180_000);
+  assert.equal(s.phase, "near_dest");
+  s = step(s, { lat: b.lat!, lon: b.lon!, acc: 10, motion: "walk" }, ctx, 200_000);
+  assert.equal(s.phase, "arrived");
+});
+
+test("地铁: 判断在 A 还是 B, 只是在附近也认", () => {
+  const a = at("车公庙");
+  const b = at("深圳北站");
+  assert.equal(whichSide({ lat: b.lat! + 0.005, lon: b.lon! }, a, b), "b");
+  assert.equal(whichSide({ lat: a.lat!, lon: a.lon! }, a, b), "a");
+  assert.equal(whichSide({ lat: 30, lon: 120 }, a, b), null);
+  assert.equal(whichSide(undefined, a, b), null);
+});
+
+test("地铁: 定时按当地时间排, 跳过不在 days 里的日子", () => {
+  const fri9 = Date.UTC(2026, 11, 4, 1, 0); // 周五 09:00
+  assert.equal(nextAt("07:50", "12345", fri9), Date.UTC(2026, 11, 6, 23, 50)); // 下周一 07:50
+  assert.equal(nextAt("08:30", "12345", WED_8), Date.UTC(2026, 11, 2, 0, 30));
+  assert.equal(nextAt("bad", "12345", WED_8), null);
+});
+
+test("地铁: 常用路线 校验, 定时, 在 B 附近反着走, 同一条消息更新到到达", async () => {
+  const { svc, timers, notes } = fakeCtx();
+  await assert.rejects(svc.addRoute(U, { a: "车公", b: "深圳北站" }, WED_8), /是不是: 车公庙/);
+  const r = await svc.addRoute(U, { a: "车公庙", b: "深圳北站", at: "08:30" }, WED_8);
+  assert.equal(timers.get(`metro:sched:${U}|${r.id}`), Date.UTC(2026, 11, 2, 0, 30));
+  const b = at("深圳北站");
+  await svc.report(U, { lat: b.lat!, lon: b.lon!, acc: 20, ts: WED_8 }, WED_8);
+  const t = await svc.start(U, { route: r.id }, WED_8);
+  assert.equal(t.plan.from, "深圳北站");
+  assert.equal(notes.length, 1);
+  await svc.report(U, { lat: b.lat!, lon: b.lon!, acc: 20 }, WED_8 + MIN);
+  assert.equal(svc.trip(U)!.loc.phase, "near_origin");
+  await svc.tick(U, t.plan.arrive + 10 * MIN);
+  assert.equal(svc.trip(U), null);
+  assert.ok(notes.length >= 3);
+  assert.ok(notes.every((n) => n.key === notes[0]!.key));
+  assert.match(notes[notes.length - 1]!.text, /已到达 车公庙/);
+});
+
+test("地铁: 插件页与总览卡片过界面检查, 动作能开始和结束行程", async () => {
+  const { svc } = fakeCtx();
+  const r = await svc.addRoute(U, { a: "车公庙", b: "深圳北站", name: "上班" }, WED_8);
+  expectView(renderPage(svc, U, WED_8), { slot: "app.page" });
+  expectView(renderGlance(svc, U, WED_8), { slot: "overview.card" });
+  const reply = await actPage(svc, U, "start", { id: r.id });
+  assert.match(reply!.toast!, /车公庙 → 深圳北站/);
+  expectView(renderPage(svc, U), { slot: "app.page" });
+  expectView(renderGlance(svc, U), { slot: "overview.card" });
+  await actPage(svc, U, "stop", {});
+  assert.equal(svc.trip(U), null);
+  assert.equal(metroPlugin.id, METRO_PLUGIN);
+});
