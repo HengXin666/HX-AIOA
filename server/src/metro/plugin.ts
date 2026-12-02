@@ -8,7 +8,7 @@ import { defineServerPlugin, type PluginRoute } from "../plugins/sdk/types";
 import { TIMER } from "./constants";
 import { MetroService } from "./service";
 import { MetroStore } from "./store";
-import { clock } from "./trips";
+import { clock, leaveAt } from "./trips";
 import { actPage, renderGlance, renderPage } from "./view";
 
 // 显式标类型: 经登记表推断会成环
@@ -37,7 +37,7 @@ function parseFix(b: Record<string, unknown>): MetroFix {
 export const metroPlugin = defineServerPlugin({
   id: METRO_PLUGIN,
   manifest,
-  create: (ctx) => new MetroService(ctx, new MetroStore(ctx.sql, { routes: ctx.table("routes"), trip: ctx.table("trip"), fix: ctx.table("fix") })),
+  create: (ctx) => new MetroService(ctx, new MetroStore(ctx.sql, { routes: ctx.table("routes"), trip: ctx.table("trip"), fix: ctx.table("fix"), end: ctx.table("end") })),
   routes: (): PluginRoute[] => [
     route(GET, PATH_METRO_PLAN, ROOM, async (c) => {
       const q = c.url.searchParams;
@@ -48,14 +48,15 @@ export const metroPlugin = defineServerPlugin({
     route(POST, PATH_METRO_TRIP, ROOM, async (c) => {
       const b = (await body(c)) as MetroTripStart;
       const pick = (v: unknown) => (typeof v === "string" ? v : undefined);
-      return json({ trip: await svcOf(c).start(acct(c), { route: pick(b.route), from: pick(b.from), to: pick(b.to) }) });
+      return json({ trip: await svcOf(c).start(acct(c), { route: pick(b.route), from: pick(b.from), to: pick(b.to), dir: pick(b.dir) }) });
     }),
     route(DELETE, PATH_METRO_TRIP, ROOM, async (c) => json({ ok: true, stopped: (await svcOf(c).stop(acct(c)), true) })),
     route(POST, PATH_METRO_POSITION, ROOM, async (c) => json(await svcOf(c).report(acct(c), parseFix(await body(c))))),
     // 命令与桌面快捷方式 (#223): message 是执行后给人看的一句
     route(POST, PATH_METRO_TRIP_AUTO, ROOM, async (c) => {
       const t = await svcOf(c).startAuto(acct(c));
-      return json({ trip: t, message: `${t.plan.from} → ${t.plan.to}, 预计 ${clock(t.plan.arrive)} 到` });
+      const leave = leaveAt(t);
+      return json({ trip: t, message: `${t.plan.from} → ${t.plan.to}, ${leave !== null ? `${clock(leave)} 出门, ` : ""}预计 ${clock(t.plan.arrive)} 到` });
     }),
     route(POST, PATH_METRO_TRIP_STOP, ROOM, async (c) => {
       const had = svcOf(c).trip(acct(c)) !== null;

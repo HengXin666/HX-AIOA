@@ -457,7 +457,7 @@
       "id": "hengxin666.metro",
       "name": "地铁通勤",
       "summary": "预设常用地铁路线 (深圳), 定时或手动开始一趟行程, 按位置判断进站, 上车, 到站, 一条通知持续更新到站预估; 到站数据源可换成实时接口。",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "icon": "activity",
       "tags": [
         "地铁",
@@ -486,7 +486,7 @@
         "id": "hengxin666.metro",
         "name": "地铁通勤",
         "summary": "预设常用地铁路线 (深圳), 定时, 手动或桌面快捷方式开始一趟行程, 手机进出车站时上报位置判断进站, 上车, 到站, 一条常驻通知持续更新到站预估; 到站数据源可换成实时接口。",
-        "version": "1.2.0",
+        "version": "1.3.0",
         "icon": "activity",
         "category": [
           "工具",
@@ -568,15 +568,31 @@
               "title": "通勤行程"
             }
           ],
-          "mounts": [
+          "widgets": [
             {
               "id": "hengxin666.metro.app",
-              "slot": "app.page",
-              "view": "hengxin666.metro.page",
               "title": "地铁通勤",
-              "icon": "activity",
-              "summary": "常用路线与进行中的行程"
-            },
+              "panel": {
+                "id": "metro",
+                "title": "地铁通勤",
+                "icon": "activity",
+                "size": "full",
+                "refresh": {
+                  "mode": "push"
+                },
+                "items": [
+                  {
+                    "id": "page",
+                    "type": "plugin_view",
+                    "props": {
+                      "view": "hengxin666.metro.page"
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "mounts": [
             {
               "id": "hengxin666.metro.card",
               "slot": "overview.card",

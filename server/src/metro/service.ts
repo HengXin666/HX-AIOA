@@ -3,17 +3,18 @@ import { CODE_BAD_REQUEST } from "../constants";
 import { ApiFail } from "../http";
 import type { PluginContext } from "../plugins/sdk/types";
 import { localClock, providerOf, type ArrivalProvider } from "./arrivals";
-import { AUTO_WINDOW_MS, DAY_MS, FIX_FRESH_MS, SENSE_R_M, SEC, MAX_ROUTES, MIN_MS, NOTICE_GAP_MS, NOTICE_KEY, PROVIDER_TIMETABLE, SETTING_PROVIDER, TIMER_SCHED, TIMER_TICK, TRIP_MAX_MS, WORKDAYS } from "./constants";
+import { AUTO_WINDOW_MS, BACK_AFTER_MIN, DAY_MS, END_FRESH_MS, FIX_FRESH_MS, MAX_WALK_MIN, OPTIONS, PENDING_MAX_MS, SENSE_R_M, SEC, MAX_ROUTES, MIN_MS, NOTICE_GAP_MS, NOTICE_KEY, PROVIDER_TIMETABLE, SETTING_PROVIDER, TIMER_SCHED, TIMER_TICK, TRIP_MAX_MS, WORKDAYS } from "./constants";
 import { gcjToWgs } from "./coord";
 import { initial, step, whichSide } from "./locate";
 import { shenzhen, type Network, type Station } from "./network";
-import { plan, type Planned } from "./router";
+import { boarded, plans, type Planned } from "./router";
 import type { CommuteRoute, MetroStore } from "./store";
-import { byTime, liveOf, nextTick, observe, render, spots, type Trip } from "./trips";
+import { WAITING, boardAt, byTime, leaveAt, liveOf, nextTick, observe, render, spots, type Trip } from "./trips";
 
 const bad = (text: string) => new ApiFail(400, CODE_BAD_REQUEST, text);
 const HM = /^([01]?\d|2[0-3]):([0-5]\d)$/;
 const SEP = "|";
+export type Side = "a" | "b";
 
 /** 下一次 "当地 HH:MM, 在 days 里的某天" 的时刻; 一周内没有返回 null。 */
 export function nextAt(at: string, days: string, now: number): number | null {
@@ -28,6 +29,15 @@ export function nextAt(at: string, days: string, now: number): number | null {
   }
   return null;
 }
+
+const walkMin = (v: unknown): number => {
+  const n = Math.round(Number(String(v ?? "").trim() || 0));
+  if (!Number.isFinite(n) || n < 0 || n > MAX_WALK_MIN) throw bad(`步行时间填 0 到 ${MAX_WALK_MIN} 分钟`);
+  return n;
+};
+
+/** 几班里第一班作为行程的计划 (沿途车站与时刻跟它), 其余作为备选。 */
+const pick = (ps: Planned[]): Pick<Trip, "plan" | "path" | "times" | "alts"> => ({ plan: ps[0]!.plan, path: ps[0]!.path, times: ps[0]!.times, alts: ps.slice(1).map((p) => p.plan) });
 
 /** 地铁通勤: 常用路线, 行程 (开始, 位置上报, 定时推进, 结束), 用同一条消息持续更新。 */
 export class MetroService {
@@ -52,12 +62,17 @@ export class MetroService {
   }
 
   async plan(u: string, from: string, to: string, at: number): Promise<Planned> {
+    return (await this.options(u, from, to, at, 1))[0]!;
+  }
+
+  /** 接下来能坐的几班 (含换乘与到终点时刻); at 是最早能到站台的时刻。 */
+  async options(u: string, from: string, to: string, at: number, n = OPTIONS): Promise<Planned[]> {
     const a = this.station(from);
     const b = this.station(to);
     if (a.i === b.i) throw bad("起点和终点是同一站");
-    const p = await plan(this.net, this.provider(u), a, b, at);
-    if (!p) throw bad("这个时段没有车了 (末班已过或还没首班)");
-    return p;
+    const ps = await plans(this.net, this.provider(u), a, b, at, n);
+    if (!ps.length) throw bad("这个时段没有车了 (末班已过或还没首班)");
+    return ps;
   }
 
   async addRoute(u: string, raw: Record<string, unknown>, now = Date.now()): Promise<CommuteRoute> {
@@ -66,13 +81,22 @@ export class MetroService {
     if (this.store.routes(u).length >= MAX_ROUTES) throw bad(`常用路线最多 ${MAX_ROUTES} 条`);
     this.station(a);
     this.station(b);
-    if (at && !HM.test(at)) throw bad("出发时间写成 07:50 这样");
+    if (at && !HM.test(at)) throw bad("提醒时间写成 07:50 这样");
     if (!/^[1-7]{1,7}$/.test(days)) throw bad("哪几天写数字, 1 是周一, 如 12345");
-    const r: CommuteRoute = { id: `r${now.toString(36)}`, name: text("name") || `${a} → ${b}`, a, b, at, days, on: Boolean(at) };
+    const r: CommuteRoute = { id: `r${now.toString(36)}`, name: text("name") || `${a} → ${b}`, a, b, at, days, on: Boolean(at), wa: walkMin(raw.wa), wb: walkMin(raw.wb) };
     this.store.putRoute(u, r);
     await this.reschedule(u, r, now);
     await this.syncSense(u);
     return r;
+  }
+
+  /** 改步行时间 (从出发地走到 A 站 / B 站几分钟), 不动定时。 */
+  editWalk(u: string, id: string, raw: Record<string, unknown>): CommuteRoute {
+    const r = this.store.route(u, id);
+    if (!r) throw bad("路线不存在");
+    const next = { ...r, wa: walkMin(raw.wa ?? r.wa), wb: walkMin(raw.wb ?? r.wb) };
+    this.store.putRoute(u, next);
+    return next;
   }
 
   async toggleRoute(u: string, id: string, now = Date.now()): Promise<void> {
@@ -133,30 +157,77 @@ export class MetroService {
     return this.fixes.get(u) ?? this.store.fix(u);
   }
 
-  /** 开始一趟: 给常用路线时按最近位置判断在哪头 (在 B 附近就反着走); 已有行程就换成新的。 */
-  async start(u: string, o: { route?: string; from?: string; to?: string; why?: Trip["why"] }, now = Date.now()): Promise<Trip> {
+  /**
+   * 常用路线这次从哪头出发 (上下班同一条路线来回用): 依次看
+   * 1) 十五分钟内的定位离哪头近; 2) 上一趟停在哪头 (十四小时内); 3) 十四小时内较旧的定位;
+   * 4) 设了定时的, 定时过后四小时起算回程 (早上去, 晚上回); 都判断不了从 A 出发。
+   */
+  sideOf(u: string, r: CommuteRoute, now: number): Side {
+    const [a, b] = [this.station(r.a), this.station(r.b)];
+    const f = this.lastFix(u);
+    const age = f ? now - (f.ts ?? 0) : Infinity;
+    const near = age <= FIX_FRESH_MS ? whichSide(f!, a, b) : null;
+    if (near) return near;
+    const end = this.store.lastEnd(u);
+    if (end && now - end.at <= END_FRESH_MS) {
+      if (end.station === b.name) return "b";
+      if (end.station === a.name) return "a";
+    }
+    const old = age <= END_FRESH_MS ? whichSide(f!, a, b) : null;
+    if (old) return old;
+    const m = HM.exec(r.at);
+    if (!m) return "a";
+    const nowMin = localClock(now).min;
+    return nowMin >= Number(m[1]) * 60 + Number(m[2]) + BACK_AFTER_MIN ? "b" : "a";
+  }
+
+  /**
+   * 开始一趟: 给常用路线时 dir 指定方向 ("ab" 去 B, "ba" 回 A), 不给就按 sideOf 判断在哪头; 已有行程就换成新的。
+   * 先进入出发前 (pending): 从现在加走到站的时间起, 列接下来能坐的几班与几点出门, 不假设人已经在站台。
+   */
+  async start(u: string, o: { route?: string; from?: string; to?: string; dir?: string; why?: Trip["why"] }, now = Date.now()): Promise<Trip> {
     let [from, to] = [o.from ?? "", o.to ?? ""];
+    let walk = 0;
     if (o.route) {
       const r = this.store.route(u, o.route);
       if (!r) throw bad("路线不存在");
-      [from, to] = [r.a, r.b];
-      const f = this.lastFix(u);
-      const fresh = f && now - (f.ts ?? 0) <= FIX_FRESH_MS ? f : undefined;
-      if (whichSide(fresh, this.station(r.a), this.station(r.b)) === "b") [from, to] = [r.b, r.a];
+      const side = o.dir === "ab" ? "a" : o.dir === "ba" ? "b" : this.sideOf(u, r, now);
+      [from, to, walk] = side === "a" ? [r.a, r.b, r.wa] : [r.b, r.a, r.wb];
     }
     if (!from || !to) throw bad("要给常用路线, 或起点和终点");
-    const p = await this.plan(u, from, to, now);
+    const walkMs = walk * MIN_MS;
+    const ps = await this.options(u, from, to, now + walkMs);
     await this.stop(u);
-    const trip: Trip = { id: now.toString(36), ...(o.route ? { route: o.route } : {}), why: o.why ?? "manual", started: now, plan: p.plan, path: p.path, times: p.times, loc: initial(now), shift: 0, noticeAt: 0, text: "" };
+    const trip: Trip = { id: now.toString(36), ...(o.route ? { route: o.route } : {}), why: o.why ?? "manual", started: now, ...pick(ps), ...(walkMs ? { walk: walkMs } : {}), loc: initial(now), shift: 0, noticeAt: 0, text: "" };
     await this.push(u, trip, now, true);
     return trip;
   }
 
+  /** 出发前或等车时重排接下来的几班: at 是最早能到站台的时刻。 */
+  private async refresh(u: string, t: Trip, at: number): Promise<void> {
+    const ps = await this.options(u, t.plan.from, t.plan.to, at).catch(() => null);
+    if (ps) Object.assign(t, pick(ps), { shift: 0 });
+  }
+
+  /** 通知或页面上点了 "已上车": 按现在上车重排全程, 进入车上。 */
+  async board(u: string, now = Date.now()): Promise<Trip | null> {
+    const t = this.store.trip(u);
+    if (!t || !WAITING.includes(t.loc.phase)) return t;
+    const p = await boarded(this.net, this.provider(u), this.station(t.plan.from), this.station(t.plan.to), now);
+    if (p) Object.assign(t, { plan: p.plan, path: p.path, times: p.times, shift: 0 });
+    delete t.alts;
+    t.loc = { ...t.loc, phase: "riding", since: now, idx: 0 };
+    await this.push(u, t, now, true);
+    return t;
+  }
+
   /** 结束行程; 没到就结束的把常驻通知改成 "已结束" (不响), 否则它会一直挂着。 */
-  async stop(u: string, notice = true): Promise<void> {
+  async stop(u: string, notice = true, now = Date.now()): Promise<void> {
     const t = this.store.trip(u);
     this.store.putTrip(u, null);
     await this.ctx.timers.clear(`${TIMER_TICK}${u}`);
+    // 上了车才算去了那头: 下一趟据此判断从哪头出发
+    if (t && !WAITING.includes(t.loc.phase)) this.store.putLastEnd(u, { station: t.plan.to, at: now });
     if (!t || !notice || t.loc.phase === "arrived") return;
     const text = `${t.plan.from} → ${t.plan.to} 已结束`;
     await this.ctx.notify(u, { title: "行程已结束", text, key: `${NOTICE_KEY}:${t.id}`, live: { ongoing: false, silent: true } });
@@ -177,6 +248,9 @@ export class MetroService {
     const before = t.loc;
     t.loc = step(t.loc, fix, { path: spots(this.net, t), waitSec: Math.max(0, (t.plan.legs[0]!.board - t.started) / SEC) }, now);
     if (t.loc.idx > before.idx) observe(t, t.loc.idx, now);
+    // 刚到起点站: 按现在重排接下来的几班 (出发前排的是按步行时间估的)
+    if (before.phase === "pending" && (t.loc.phase === "near_origin" || t.loc.phase === "in_station")) await this.refresh(u, t, now);
+    if (!WAITING.includes(t.loc.phase)) delete t.alts;
     await this.push(u, t, now, t.loc.phase !== before.phase, t.loc !== before);
     return { phase: t.loc.phase, eta: t.plan.arrive + t.shift };
   }
@@ -185,11 +259,30 @@ export class MetroService {
   async tick(u: string, now = Date.now()): Promise<void> {
     const t = this.store.trip(u);
     if (!t) return;
-    if (now - t.started > TRIP_MAX_MS) return this.stop(u);
+    if (now - t.started > TRIP_MAX_MS) return this.stop(u, true, now);
+    if (t.loc.phase === "pending") return this.tickPending(u, t, now);
     const phase = byTime(t, now);
     const changed = phase !== t.loc.phase;
     if (changed) t.loc = { ...t.loc, phase, since: now };
+    if (!WAITING.includes(t.loc.phase)) delete t.alts;
+    // 在站里等: 这班已开走还没上车的迹象, 时刻表推进会当作上车; 这里不另外滚动
     await this.push(u, t, now, changed, changed);
+  }
+
+  /**
+   * 出发前: 到出门时刻响一次 "该出门了"; 第一班开走了 (人没进站也没点已上车) 就往后滚一班, 静默更新;
+   * 挂太久 (PENDING_MAX_MS) 就结束, 免得常驻通知一直在。
+   */
+  private async tickPending(u: string, t: Trip, now: number): Promise<void> {
+    if (now - t.started > PENDING_MAX_MS) return this.stop(u, true, now);
+    if (now >= boardAt(t)) {
+      await this.refresh(u, t, now + (t.walk ?? 0));
+      return this.push(u, t, now, false, true);
+    }
+    const leave = leaveAt(t);
+    const ring = leave !== null && now >= leave && t.rung !== boardAt(t);
+    if (ring) t.rung = boardAt(t);
+    await this.push(u, t, now, ring, true);
   }
 
   async onTimer(name: string, now = Date.now()): Promise<void> {
@@ -199,6 +292,7 @@ export class MetroService {
     const r = u && id ? this.store.route(u, id) : null;
     if (!u || !r || !r.on) return;
     await this.reschedule(u, r, now);
+    // 定时是 "这时候提醒我": 在家看接下来几班与几点出门, 方向按 sideOf
     if (!this.store.trip(u)) await this.start(u, { route: r.id, why: "schedule" }, now).catch((e) => console.error("地铁定时行程开始失败:", e));
   }
 
@@ -208,12 +302,14 @@ export class MetroService {
     const due = force || (r.text !== t.text && now - t.noticeAt >= NOTICE_GAP_MS);
     if (due) {
       const live = { ...liveOf(t, now), silent: !force };
-      const actions = live.ongoing ? [{ call: "stop", label: "结束行程", view: METRO_VIEW, style: "danger" as const }] : [];
+      const stop = { call: "stop", label: "结束行程", view: METRO_VIEW, style: "danger" as const };
+      const board = { call: "board", label: "已上车", view: METRO_VIEW, style: "primary" as const };
+      const actions = !live.ongoing ? [] : WAITING.includes(t.loc.phase) ? [board, stop] : [stop];
       await this.ctx.notify(u, { title: r.title, text: r.text, key: `${NOTICE_KEY}:${t.id}`, open: { to: "plugin", plugin: this.ctx.id }, live, actions });
       t.text = r.text;
       t.noticeAt = now;
     }
-    if (t.loc.phase === "arrived") return this.stop(u, false);
+    if (t.loc.phase === "arrived") return this.stop(u, false, now);
     if (!due && !dirty) return;
     this.store.putTrip(u, t);
     const at = nextTick(t, now);

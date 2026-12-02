@@ -1,5 +1,5 @@
 import type { MetroLeg, MetroPlan } from "@hx-aioa/protocol";
-import type { ArrivalProvider } from "./arrivals";
+import type { Arrival, ArrivalProvider } from "./arrivals";
 import { SEC } from "./constants";
 import type { Network, Node, Station } from "./network";
 
@@ -72,13 +72,16 @@ function unwind(prev: Map<string, { n: Node; ride: boolean } | null>, end: Node)
   return legs;
 }
 
-/** 把一条走法排上时刻: 每段问一次到站数据源, 上一段下车加换乘步行后再等下一班。没车 (末班已过) 返回 null。 */
-export async function schedule(net: Network, arr: ArrivalProvider, route: Route, depart: number): Promise<MetroPlan | null> {
+/**
+ * 把一条走法排上时刻: 每段问一次到站数据源, 上一段下车加换乘步行后再等下一班。没车 (末班已过) 返回 null。
+ * firstTrain 给了就是第一段坐哪一班 (列几班可选时用), 不再问数据源。
+ */
+export async function schedule(net: Network, arr: ArrivalProvider, route: Route, depart: number, firstTrain?: Arrival): Promise<MetroPlan | null> {
   const legs: MetroLeg[] = [];
   let t = depart;
   for (const [i, l] of route.legs.entries()) {
     if (i > 0) t += net.transferSec * SEC;
-    const next = (await arr.next({ node: l.board, at: t }, 1))[0];
+    const next = i === 0 && firstTrain ? firstTrain : (await arr.next({ node: l.board, at: t }, 1))[0];
     if (!next) return null;
     let ride = 0;
     for (let k = l.board.k; k < l.alight.k; k++) ride += net.rideSec({ ...l.board, k }) ?? 0;
@@ -123,8 +126,30 @@ export type Planned = { plan: MetroPlan; path: number[]; times: number[] };
 
 /** 一步到位: 找走法再排时刻, 一并给出沿途车站与预计时刻。 */
 export async function plan(net: Network, arr: ArrivalProvider, from: Station, to: Station, depart: number): Promise<Planned | null> {
-  if (from.i === to.i) return null;
+  return (await plans(net, arr, from, to, depart, 1))[0] ?? null;
+}
+
+/**
+ * 接下来能坐的 n 班 (同一走法, 第一段依次坐第 1, 2, 3 班, 换乘段各自再等车), 每班都给到终点的时刻。
+ * depart 是最早能到起点站台的时刻; 没车返回空数组, 末班前不够 n 班就少给。
+ */
+export async function plans(net: Network, arr: ArrivalProvider, from: Station, to: Station, depart: number, n = 3): Promise<Planned[]> {
+  if (from.i === to.i) return [];
   const r = search(net, arr, from, to, depart);
-  const p = r ? await schedule(net, arr, r, depart) : null;
-  return r && p ? { plan: p, ...stationsAlong(net, r, p) } : null;
+  if (!r) return [];
+  const firsts = await arr.next({ node: r.legs[0]!.board, at: depart }, n);
+  const out: Planned[] = [];
+  for (const f of firsts) {
+    const p = await schedule(net, arr, r, depart, f);
+    if (p) out.push({ plan: p, ...stationsAlong(net, r, p) });
+  }
+  return out;
+}
+
+/** 已经在车上 (第一段在 board 时刻上的车): 按这个上车时刻重排全程。 */
+export async function boarded(net: Network, arr: ArrivalProvider, from: Station, to: Station, board: number): Promise<Planned | null> {
+  const r = search(net, arr, from, to, board);
+  if (!r) return null;
+  const p = await schedule(net, arr, r, board, { at: board, confidence: "estimate" });
+  return p ? { plan: p, ...stationsAlong(net, r, p) } : null;
 }
