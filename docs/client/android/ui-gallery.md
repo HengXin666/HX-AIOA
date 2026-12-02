@@ -7,11 +7,10 @@
 需要 JDK 17 以上, 在 `client/android` 下执行:
 
 ```bash
-./gradlew :gallery:hotRunDesktop -PdesktopOnly=true --auto
+JAVA_HOME=/usr/lib/jvm/java-17-openjdk ./gradlew :gallery:run -PdesktopOnly=true
 ```
 
-窗口左侧可切换页面, 设备 (手机 / 平板竖屏 / 平板横屏), 明暗, 主题色, 圆角, 密度; 改 `ui` 或 `gallery` 下的代码保存后自动热重载, 不用重启。
-不带热重载: `./gradlew :gallery:run -PdesktopOnly=true`。
+窗口左侧可切换页面 (含 "现用组件": App 里实际用到的每种基础件与 M3 件并排, 长图 `./gradlew :gallery:inventoryShots -PdesktopOnly=true`), 设备 (手机 / 平板竖屏 / 平板横屏), 明暗, 主题色, 圆角, 密度。
 
 ## 响应式
 
