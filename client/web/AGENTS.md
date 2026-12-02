@@ -89,4 +89,4 @@ cd client/web && node --import tsx src/core/pview.check.ts && node --import tsx 
 npm run build -w client/web
 ```
 
-界面改动截电脑宽度暗色 (ink) 图自检, 记进本次 Aegis 工作区的 `90-evidence.md`。
+界面改动截电脑宽度暗色 (ink) 图自检, 截图贴到 PR 评论, 跑过的命令写进提交正文。

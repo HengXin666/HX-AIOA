@@ -20,7 +20,6 @@ HX-AIOA (All In One App) 是一个个人用的随处可用对话入口: 把各�
 | `client/web/` | Web 端 (只做电脑宽度, 终端页例外, 随 Worker 静态资源部署), 架构见 `docs/design/web-arch.md`, 规范见 `client/web/AGENTS.md` | React 19 + HX-UI 2 + Vite (#155) |
 | `client/android/` | 原生安卓端, 规范 (组件白名单, 插件界面排法, 验证) 见 `client/android/AGENTS.md` | Kotlin + Jetpack Compose + OkHttp |
 | `tools/` | 主机探针 (`probe*.mjs`, 装法 `server/public/install.sh` / `install.ps1`), 端到端自测 (`e2e-*.mjs`), 延迟压测等辅助脚本 | Node.js |
-| `docs/aegis/` | Aegis 工作区记录 (计划, 证据, ADR) | Markdown |
 
 issue 按端打标签: `安卓` (`client/android`), `Web` (`client/web`), `后端` (`server` `protocol`), 另有 `插件` `Agent`; 跨端的同时打多个。某一端专属的文档放 `docs/client/<端>/` 与 `docs/deploy/<端>/`, 与代码目录对应。
 
@@ -42,8 +41,8 @@ issue 按端打标签: `安卓` (`client/android`), `Web` (`client/web`), `后�
 
 ## 3. 工作流程
 
-- 以 Aegis 作为首要调度流程: 非平凡任务先对齐基线, 再写计划, 分切片执行, 完成前给出新鲜的验证证据。
-- 记录写入 `docs/aegis/`, 用 `aegis-workspace.py` 管理, 不要手工改 `BASELINE-GOVERNANCE.md`。
+- 工作流程用 pstack: 非平凡任务从 `/poteto-mode` 开始, 按它选的 playbook 走 (pstack 在 HX-Home `.agents/pstack/`, 名称映射在 `.agents/pstack-harness/`)。本文件的规则比 pstack 的风格优先。
+- 验证证据 (命令, 退出码, 截图) 写进提交正文或 PR 正文, 截图放 PR 评论, 不在仓库里另建记录目录。
 - 改动保持最小且可验证, 不要新增没有证据支撑的目录, fallback 或兼容路径。
 - 没有跑过验证命令, 不要声称 "完成" 或 "通过"。
 - 合入 (当前协作模式, 严格执行): 需求完成并验证后, 直接合入 main, 推到远程并部署; 推到远程的改动都必须合入主线。只有用户明确说不合入时例外。
@@ -84,6 +83,8 @@ node tools/e2e-agent-xplat.mjs  # 跨平台 Agent e2e: 回放录制的真 Agent 
 - 免费额度瓶颈是 SQLite 每天 10 万行写入: 只持久化真正的消息, 在线状态与输入中等瞬时状态不落库。
 - 安卓长连接运行在独立的 `:link` 进程, 该进程不得加载任何 UI 或 Compose 类。
 - 消息带递增序号 `seq`, 断线重连按序号补拉; 推送只负责唤醒, 消息以服务端为准。
+- 指标不逐点落库 (每个主体的最新值最多每 5 分钟写一次), 任务进度最多每 30 秒写一次; 根因与同类合并从最近 `RECENT_SCAN` 条收件箱推算, 不另写表。
+- 每个 Durable Object 只有一个闹钟, 兜底推送, 聚合窗口, 确认超时都经 `Timers` 复用它。
 
 ## 7. 端的范围与规范文件维护 (硬性)
 
