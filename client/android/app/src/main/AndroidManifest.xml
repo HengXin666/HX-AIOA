@@ -98,6 +98,11 @@
             android:process=":link" />
 
         <receiver
+            android:name=".link.NoticeActionReceiver"
+            android:exported="false"
+            android:process=":link" />
+
+        <receiver
             android:name=".update.InstallReceiver"
             android:exported="false">
             <intent-filter>

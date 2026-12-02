@@ -1,4 +1,4 @@
-import type { MetroFix, MetroPhase } from "@hx-aioa/protocol";
+import { METRO_VIEW, type MetroFix, type MetroPhase } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST } from "../constants";
 import { ApiFail } from "../http";
 import type { PluginContext } from "../plugins/sdk/types";
@@ -8,7 +8,7 @@ import { initial, step, whichSide } from "./locate";
 import { shenzhen, type Network, type Station } from "./network";
 import { plan, type Planned } from "./router";
 import type { CommuteRoute, MetroStore } from "./store";
-import { byTime, nextTick, observe, render, spots, type Trip } from "./trips";
+import { byTime, liveOf, nextTick, observe, render, spots, type Trip } from "./trips";
 
 const bad = (text: string) => new ApiFail(400, CODE_BAD_REQUEST, text);
 const HM = /^([01]?\d|2[0-3]):([0-5]\d)$/;
@@ -111,14 +111,20 @@ export class MetroService {
     }
     if (!from || !to) throw bad("要给常用路线, 或起点和终点");
     const p = await this.plan(u, from, to, now);
+    await this.stop(u);
     const trip: Trip = { id: now.toString(36), ...(o.route ? { route: o.route } : {}), why: o.why ?? "manual", started: now, plan: p.plan, path: p.path, times: p.times, loc: initial(now), shift: 0, noticeAt: 0, text: "" };
     await this.push(u, trip, now, true);
     return trip;
   }
 
-  async stop(u: string): Promise<void> {
+  /** 结束行程; 没到就结束的把常驻通知改成 "已结束" (不响), 否则它会一直挂着。 */
+  async stop(u: string, notice = true): Promise<void> {
+    const t = this.store.trip(u);
     this.store.putTrip(u, null);
     await this.ctx.timers.clear(`${TIMER_TICK}${u}`);
+    if (!t || !notice || t.loc.phase === "arrived") return;
+    const text = `${t.plan.from} → ${t.plan.to} 已结束`;
+    await this.ctx.notify(u, { title: "行程已结束", text, key: `${NOTICE_KEY}:${t.id}`, live: { ongoing: false, silent: true } });
   }
 
   trip(u: string): Trip | null {
@@ -161,16 +167,18 @@ export class MetroService {
     if (!this.store.trip(u)) await this.start(u, { route: r.id, why: "schedule" }, now).catch((e) => console.error("地铁定时行程开始失败:", e));
   }
 
-  // 更新同一条消息 (key 不变); 文字没变不发, 非强制时一分钟最多一次; 到达后结束行程; 状态没变不写库
+  // 更新同一条消息 (key 不变); 文字没变不发, 非强制时一分钟最多一次且不响; 到达后结束行程; 状态没变不写库
   private async push(u: string, t: Trip, now: number, force: boolean, dirty = true): Promise<void> {
     const r = render(this.net, t, now);
     const due = force || (r.text !== t.text && now - t.noticeAt >= NOTICE_GAP_MS);
     if (due) {
-      await this.ctx.notify(u, { title: r.title, text: r.text, key: `${NOTICE_KEY}:${t.id}`, open: { to: "plugin", plugin: this.ctx.id } });
+      const live = { ...liveOf(t, now), silent: !force };
+      const actions = live.ongoing ? [{ call: "stop", label: "结束行程", view: METRO_VIEW, style: "danger" as const }] : [];
+      await this.ctx.notify(u, { title: r.title, text: r.text, key: `${NOTICE_KEY}:${t.id}`, open: { to: "plugin", plugin: this.ctx.id }, live, actions });
       t.text = r.text;
       t.noticeAt = now;
     }
-    if (t.loc.phase === "arrived") return this.stop(u);
+    if (t.loc.phase === "arrived") return this.stop(u, false);
     if (!due && !dirty) return;
     this.store.putTrip(u, t);
     const at = nextTick(t, now);

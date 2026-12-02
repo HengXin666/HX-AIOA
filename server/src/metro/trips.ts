@@ -1,4 +1,4 @@
-import type { MetroPhase, MetroPlan } from "@hx-aioa/protocol";
+import type { LiveInfo, MetroPhase, MetroPlan } from "@hx-aioa/protocol";
 import { waitText } from "./arrivals";
 import { ARRIVE_AHEAD_MS, MIN_MS, SEC, TZ_MIN } from "./constants";
 import type { LocState, Spot } from "./locate";
@@ -59,6 +59,15 @@ function nextTransfer(net: Network, t: Trip, idx: number) {
   const here = net.stations[t.path[idx]!]!.name;
   const passed = new Set(t.path.slice(0, idx).map((i) => net.stations[i]!.name));
   return t.plan.legs.slice(1).find((l) => !passed.has(l.from) || l.from === here);
+}
+
+/** 实时通知的进度: 沿途第几站 / 共几站; 上车前倒计时到上车, 上车后倒计时到到达。 */
+export function liveOf(t: Trip, now: number): LiveInfo {
+  const ongoing = t.loc.phase !== "arrived";
+  const waiting = t.loc.phase === "pending" || t.loc.phase === "near_origin" || t.loc.phase === "in_station";
+  const board = (t.plan.legs[0]?.board ?? t.plan.depart) + t.shift;
+  const max = Math.max(1, t.path.length - 1);
+  return { ongoing, progress: { value: ongoing ? Math.min(idxNow(t, now), max) : max, max }, ...(ongoing ? { until: waiting && board > now ? board : eta(t) } : {}) };
 }
 
 /** 通知文字: 标题一句话, 正文两三行; 同一趟行程一直覆盖同一条消息。 */

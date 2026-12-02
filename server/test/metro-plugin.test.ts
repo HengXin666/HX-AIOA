@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { memSql } from "./sql";
+import type { PluginNotice } from "../src/plugins/sdk/notify";
 
 const { METRO_PLUGIN } = await import("@hx-aioa/protocol");
 const { shenzhen } = await import("../src/metro/network");
@@ -22,13 +23,13 @@ const at = (name: string) => net.station(name)!;
 
 function fakeCtx() {
   const timers = new Map<string, number>();
-  const notes: { title?: string; text: string; key?: string }[] = [];
+  const notes: PluginNotice[] = [];
   const ctx = {
     id: METRO_PLUGIN,
     settings: () => ({}),
     table: (n: string) => `p_metro_${n}`,
     timers: { set: async (n: string, t: number) => void timers.set(n, t), clear: async (n: string) => void timers.delete(n) },
-    notify: async (_u: string, n: { title?: string; text: string; key?: string }) => void notes.push(n),
+    notify: async (_u: string, n: PluginNotice) => void notes.push(n),
   };
   const store = new MetroStore(memSql(), { routes: "p_metro_routes", trip: "p_metro_trip", fix: "p_metro_fix" });
   return { svc: new MetroService(ctx as never, store), timers, notes };
@@ -112,6 +113,27 @@ test("地铁: 常用路线 校验, 定时, 在 B 附近反着走, 同一条消�
   assert.ok(notes.length >= 3);
   assert.ok(notes.every((n) => n.key === notes[0]!.key));
   assert.match(notes[notes.length - 1]!.text, /已到达 车公庙/);
+  // 实时通知 (#223): 进行中常驻带 "结束行程" 按钮, 阶段变了才响, 到达后不再常驻
+  const first = notes[0]!;
+  assert.equal(first.live?.ongoing, true);
+  assert.equal(first.live?.silent, false);
+  assert.ok(first.live!.progress!.max > 1);
+  assert.deepEqual(first.actions?.map((a) => a.call), ["stop"]);
+  const last = notes[notes.length - 1]!;
+  assert.equal(last.live?.ongoing, false);
+  assert.equal(last.live?.progress?.value, last.live?.progress?.max);
+  assert.deepEqual(last.actions, []);
+});
+
+test("地铁: 手动结束或换一趟时, 常驻通知改成已结束且不响", async () => {
+  const { svc, notes } = fakeCtx();
+  const t = await svc.start(U, { from: "车公庙", to: "深圳北站" }, WED_8);
+  await svc.start(U, { from: "罗湖", to: "机场" }, WED_8 + MIN);
+  const ended = notes.find((n) => n.title === "行程已结束")!;
+  assert.equal(ended.key, `trip:${t.id}`);
+  assert.deepEqual(ended.live, { ongoing: false, silent: true });
+  await svc.stop(U);
+  assert.equal(notes.filter((n) => n.title === "行程已结束").length, 2);
 });
 
 test("地铁: 插件页与总览卡片过界面检查, 动作能开始和结束行程", async () => {

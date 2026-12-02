@@ -1,6 +1,7 @@
 import { feedText, parseFeed, type FeedData } from "./feed";
 import type { BundleInfo } from "./chat-ext";
 import type { FileRef } from "./files";
+import type { ActTarget, LiveInfo } from "./live";
 import type { MailInfo } from "./mail";
 import type { NavTarget } from "./nav";
 import {
@@ -49,6 +50,8 @@ export type EventData = {
   mail?: MailInfo;
   // 合并转发卡片 (#132): 只由服务端填写
   bundle?: BundleInfo;
+  // 实时通知 (#223, live.ts): 只由服务端填写
+  live?: LiveInfo;
 };
 export type ReportData = {
   title: string;
@@ -59,7 +62,8 @@ export type ReportData = {
   refs?: string[];
   period?: string;
 };
-export type EventAction = { id: string; label: string; style?: "primary" | "danger"; url?: string };
+// act: 点按钮直接调插件界面动作 (#223), 只由服务端填写, 外部写入时丢掉
+export type EventAction = { id: string; label: string; style?: "primary" | "danger"; url?: string; act?: ActTarget };
 
 // 引用: 被引用消息的快照, 原消息被清理后仍能显示
 export type MsgRef = { seq: number; id: string; src: string; text: string };

@@ -49,7 +49,7 @@ internal object V1Decode {
             channel = opt(o, "channel"),
             priority = o.optString("priority", Constants.PRIORITY_HAPPENING),
             groupKey = opt(o, "groupKey"),
-            actions = list(o.optJSONArray("actions")) { EventAction(it.getString(KEY_ID), it.optString(KEY_LABEL), opt(it, KEY_STYLE), opt(it, KEY_URL)) },
+            actions = list(o.optJSONArray("actions")) { EventAction(it.getString(KEY_ID), it.optString(KEY_LABEL), opt(it, KEY_STYLE), opt(it, KEY_URL), it.optJSONObject("act")?.let(::act)) },
             resolved = o.optBoolean("resolved"),
             route = o.optJSONObject("route")?.let { opt(it, "action") },
             title = task?.title ?: data.optString(KEY_TITLE).ifEmpty { data.optString("text") },
@@ -74,7 +74,24 @@ internal object V1Decode {
             mentions = strings(o.optJSONArray("mentions")),
             bundle = Bundle.parse(data.optJSONObject("bundle")),
             open = data.optJSONObject("open")?.toString(),
+            live = data.optJSONObject("live")?.let(::live),
         )
+    }
+
+    private fun act(o: JSONObject): NoticeAct? {
+        val plugin = opt(o, "plugin") ?: return null
+        val view = opt(o, "view") ?: return null
+        return NoticeAct(plugin, view, o.optJSONObject("args")?.toString())
+    }
+
+    // 进度不合法 (max 不为正或 value 越界) 就当没有进度, 不整条丢掉
+    fun live(o: JSONObject): LiveInfo {
+        val p = o.optJSONObject("progress")
+        val max = p?.optInt("max", 0) ?: 0
+        val value = p?.optInt("value", -1) ?: -1
+        val ok = max > 0 && value in 0..max
+        val until = if (o.has("until")) o.optLong("until").takeIf { it > 0 } else null
+        return LiveInfo(o.optBoolean("ongoing"), if (ok) value else null, if (ok) max else null, until, o.optBoolean("silent"))
     }
 
     fun ref(o: JSONObject): MsgRef = MsgRef(o.optLong("seq"), o.optString("src"), o.optString("text"))

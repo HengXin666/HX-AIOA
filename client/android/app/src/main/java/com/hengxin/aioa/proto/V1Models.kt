@@ -4,7 +4,14 @@ package com.hengxin.aioa.proto
 
 data class SourceRef(val id: String, val name: String, val icon: String?, val type: String? = null)
 
-data class EventAction(val id: String, val label: String, val style: String?, val url: String?)
+// act: 点了直接调插件界面动作 (#223), 为空就按 url 或事件动作处理
+data class EventAction(val id: String, val label: String, val style: String?, val url: String?, val act: NoticeAct? = null)
+
+/** 通知按钮要调的插件界面动作: POST plugin-view/{plugin}/{view}, call 为按钮 id; args 是原始 JSON。 */
+data class NoticeAct(val plugin: String, val view: String, val args: String?)
+
+/** 实时通知 data.live (#223, protocol/src/v1/live.ts): 按 dedupeKey 原地更新, 进行中常驻。 */
+data class LiveInfo(val ongoing: Boolean, val value: Int?, val max: Int?, val until: Long?, val silent: Boolean)
 
 data class PromptOption(val id: String, val label: String, val style: String?)
 
@@ -76,6 +83,7 @@ data class Envelope(
     val bundle: Bundle? = null,
     // 跳转目标 data.open (link/NavTarget 的 JSON 原文), 旧服务端只给 url
     val open: String? = null,
+    val live: LiveInfo? = null,
 )
 
 /** 消息附件: 字节在服务端 R2, 消息里只有引用。 */
