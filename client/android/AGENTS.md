@@ -20,19 +20,21 @@
 | 用途 | 组件 | 文件 |
 | --- | --- | --- |
 | 页面与插件渲染 (首选) | AIOA Kit: `KitPage` `KitBackdrop` `KitBrandMark` `KitBlock` `KitFold` `KitTabs` `KitStats` `KitFacts` `KitRowGroup` `KitRow` `KitTree` `KitNotice` `KitQuiet` `KitSteps` `KitActions` `KitForm` `KitText` `KitTable` `KitMedia` `KitLink` (目录 `protocol/src/v1/ui-kit.ts`, 两端同名; 参数类型 `KitTone` `KitFact` `KitStat` `KitTag` `KitTab` `KitButton` `KitField` `KitNode`); `KitBackdrop` 只在 `KitPage` 页头 | `AioaKit.kt`, `AioaKitMore.kt`, `AioaKitBrand.kt`, `AioaKitTypes.kt` |
-| 主题与令牌 | `AioaTheme`, `Aioa.colors` / `Aioa.metrics` / `Aioa.tokens`, `HxUi.Radius` / `HxUi.Duration` | `Tokens.kt`, `HxUiTokens.kt` |
+| 主题与令牌 | `AioaTheme`, `Aioa.colors` / `Aioa.metrics` / `Aioa.tokens`; 形状 / 尺寸 / 动效 `AioaShape` / `AioaSize` / `AioaMotion` (规范 `docs/design/ui-spec/android-components.md`, 不再写数字圆角) | `Tokens.kt`, `Spec.kt` |
 | 文字 | `Text` (单行, 等宽数字), `Paragraph` (多行) | `Card.kt`, `States.kt` |
 | 图标 | `Icon(name, tint, size)` (lucide 名) | `Icons.kt`, `LucideIcons.kt` |
 | 分组列表 (页面与插件列表的默认写法) | `HomeSection` (小标题 + 一组), `ListGroup` (只要那张描边圆角卡), `HomeRow` (一行: lead / 标题 / 次行 `subLines` / 右侧 `end` / 下方 `extra`, 行间 `divider`), `SectionTitle`, `Glyph` (行首图标块; 内容不是图标时用底座 `GlyphBox`) | `HomeBlocks.kt` |
 | 卡片 | `Card`, `CardHeader`, `StatCard`, `Panel`, `StatTile` (一格数字, 图标可空, `valueColor` 给语义色) | `Card.kt`, `HomeCharts.kt`, `HomeBlocks.kt` |
-| 按钮 | `HxButton` (variant / size 同 HX-UI); `Chip` (筛选, 选择); `PillButton` 只留给 `TaskCard` 选项 | `HxButton.kt`, `Controls.kt`, `TaskCard.kt` |
+| 按钮 | `HxButton` (variant / size 同 HX-UI, `loading` 保留文字转圈, 每屏一个 Default); `Chip` (可点的筛选, 选择); `PillButton` 只是 `TaskCard` 选项的小号 `HxButton` | `HxButton.kt`, `Controls.kt`, `TaskCard.kt` |
+| 输入框 | `Field` (标签在上, 浅底, 高 48, 字 16, 错误在下; 单行与多行) | `Field.kt` |
+| 等待 | `Spinner`, `DelayedSpinner` (200ms 后出现, 至少留 300ms); 内容加载用 `Skeleton` | `Spinner.kt` |
 | 分页 (页内切换) | `Tabs` + `TabItem` (对齐 HX-UI Tabs; 页面与插件里的分页优先用 `KitTabs`, 如 Docker 详情) | `Tabs.kt` |
 | 代码块 (只读) | `CodeBlock` (对齐 HX-UI CodeBlock: 标题栏文件名 + 语言, 行号, 不换行横滑, yaml 着色), 如 Docker 页的 compose 文件 | `CodeBlock.kt` |
 | 确认 | `ConfirmDialog` + `ConfirmTone` (对齐 HX-UI ConfirmDialog; `onConfirm` 可挂起, 失败留在框里), 二次确认不再用 material3 `AlertDialog` | `ConfirmDialog.kt` |
 | 标签与计数 | `SoftTag`, `CountChip`, `Dot`, `LiveDot` | `HomeBlocks.kt`, `HomeShell.kt`, `Card.kt`, `HomeCharts.kt` |
 | 开关, 进度 | `FlatSwitch`, `ProgressBar`, `ProgressLine`, `CheckBox` | `HomeBlocks.kt`, `TaskCard.kt` |
 | 三态 | `StateBody` (加载 / 空 / 错误 / 过期), `Skeleton` | `States.kt`, `Card.kt` |
-| 图表 | `Sparkline`, `LineChart`, `AreaChart`, `Ring`, `Meter`, `Heatmap`, `MixChart`, `ComboChart`, `RadialBars`, 配色 `chartPalette()` / `hxPalette()` | `Chart.kt`, `HomeCharts.kt`, `GhCharts.kt`, `ComboChart.kt`, `RadialCharts.kt`, `ChartPalette.kt` |
+| 图表 | `Sparkline`, `LineChart`, `AreaChart`, `Ring`, `Meter`, `Heatmap`, `MixChart`, `ComboChart`, `RadialBars`, 配色 `chartPalette()` / `hxPalette()`; 深色荧光画法 `neonStroke` / `neonFill` / `neonDot` / `neonArc` / `neonBar` (`docs/design/ui-spec/android-components.md` 第 5 节) | `Chart.kt`, `HomeCharts.kt`, `GhCharts.kt`, `ComboChart.kt`, `RadialCharts.kt`, `ChartPalette.kt`, `Neon.kt` |
 | 布局 | `Adaptive` / `AdaptiveGrid` (按宽度排列), `AppScaffold`, `HomeShell` | `Adaptive.kt`, `Nav.kt`, `HomeShell.kt` |
 | 点按 | `Modifier.pressable` (带回弹), `Modifier.pointerTap` (列表行, 不回弹) | `Card.kt`, `HomeSidebar.kt` |
 
@@ -41,7 +43,8 @@
 - 页面与插件渲染里自己画容器: `Modifier.border(...)` / `background(...)` + `RoundedCornerShape(数字.dp)` 拼出来的卡片, 行, 标签, 按钮。要列表用 `ListGroup` + `HomeRow`, 要卡片用 `Card`。
 - 写死颜色 `Color(0x...)` 与字号 `fontSize = 数字.sp`; 颜色一律取 `Aioa.colors` 的令牌名 (语义色 `success` / `warning` / `danger`), 字号走 `Text` 的 `sizeSp` 档位 (11 / 12 / 13 / 15 / 17 / 22 / 28)。
 - `ui/` 与页面里用 material3 的 `AlertDialog` `ModalBottomSheet` `DropdownMenu` `Toast` (见 `docs/design/ui-spec/README.md` 第 6 节); App 里的存量按 issue 清单分批迁。
-- 直接用 foundation 的 `BasicText`; 用 `Text` / `Paragraph`。输入框暂时没有共享件, 现有 `BasicTextField` 只在 `AioaKitMore.kt` (`KitForm`) 与 App 的 `SettingsKit.InputRow`, 新加输入先补共享件。
+- 直接用 foundation 的 `BasicText`; 用 `Text` / `Paragraph`。输入框用 `Field`, 不再新写 `BasicTextField` / `OutlinedTextField`; 存量按 #230 分批迁。
+- 还没迁走的 material3 件由 App 根上的 `AioaMaterial` (`app/.../ui/MaterialSkin.kt`) 按同一规范换皮, 不在页面里单独传颜色或形状。
 - 布局用的 `Row` / `Column` / `Box` / `Spacer`, `padding`, `weight`, 间距 (4 / 8 / 12 / 16 / 24) 可以直接写, 它们不是视觉样式。
 
 ## 缺组件时

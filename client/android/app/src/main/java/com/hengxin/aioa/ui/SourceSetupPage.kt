@@ -1,11 +1,11 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.Capsule
 import com.hengxin.aioa.browser.Browser
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -140,7 +140,7 @@ private fun withKey(url: String, key: String): String =
 
 private fun copy(context: Context, value: String) {
     context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(COPY, value))
-    Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
+    Capsule.show("已复制")
 }
 
 private fun open(context: Context, url: String) {

@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.Sheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,9 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -135,7 +134,6 @@ private const val AGENT_RATIO = 0.3f
 private const val ICON_RATIO = 0.55f
 
 /** 改系统发送者与 Agent 的名字和头像 (消息里点头像, Agent 资料卡的 "名字与头像", 或系统发送者页点一行)。 */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SenderEditSheet(sid: String, fallbackName: String, dir: ChatDirectory, close: () -> Unit) {
     val info = Senders.list().find { it.sid == sid }
@@ -151,8 +149,8 @@ fun SenderEditSheet(sid: String, fallbackName: String, dir: ChatDirectory, close
         error = dir.setSenderAvatar(sid, bytes)
         busy = false
     }
-    ModalBottomSheet(close) {
-        Column(Modifier.navigationBarsPadding().padding(horizontal = 18.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Sheet(close) {
+        Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SenderFace(sid, info?.display ?: fallbackName, 48.dp, Modifier.clickable { if (!busy) pick() })
                 Column(Modifier.padding(start = 12.dp)) {

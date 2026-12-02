@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.hxoa
 
+import com.hengxin.aioa.kit.page
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
@@ -16,9 +17,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
+import com.hengxin.aioa.kit.AlertDialog
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
+import com.hengxin.aioa.kit.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,7 +64,7 @@ internal fun Stagger(index: Int, content: @Composable () -> Unit) {
 @Composable
 internal fun FullPage(onBack: () -> Unit, title: String, sub: String, action: Pair<String, () -> Unit>? = null, content: @Composable ColumnScope.() -> Unit) {
     val c = Aioa.colors
-    Column(Modifier.fillMaxSize().background(c.background)) {
+    Column(Modifier.fillMaxSize().background(c.page)) {
         Row(Modifier.fillMaxWidth().background(c.surface).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(44.dp).clip(CircleShape).pressable(onBack), contentAlignment = Alignment.Center) { Icon("chevron-left", c.text, 24.dp) }
             Column(Modifier.weight(1f)) {

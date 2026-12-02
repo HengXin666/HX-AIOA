@@ -1,5 +1,8 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package com.hengxin.aioa.ui.todo
 
+import com.hengxin.aioa.kit.Sheet
 import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationManager
@@ -25,17 +28,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import com.hengxin.aioa.kit.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
-import androidx.compose.material3.TextButton
+import com.hengxin.aioa.kit.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -72,15 +72,15 @@ private const val MORNING = 9
  * 新建或编辑待办: 标题, 说明, 分区, 优先级, 星标, 截止 (快捷 + 日期时间), 提醒, 闹钟响铃, 周期。
  * 开提醒时顺带检查通知 / 精确闹钟 / 全屏提醒权限, 缺哪个给一个去开的入口。save 拿到 (改后的待办, 是否新建)。
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TodoEdit(start: TodoRow, areas: List<String>, fresh: Boolean, close: () -> Unit, save: (Pair<TodoRow, Boolean>) -> Unit) {
     val c = Aioa.colors
     var r by remember(start.id) { mutableStateOf(start) }
     var customArea by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf(false) }
-    ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.surface) {
-        Column(Modifier.navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Sheet(close) {
+        Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 M3Text(if (fresh) "新建待办" else "编辑待办", Modifier.weight(1f), color = c.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 Chip(if (r.star) "已标重点" else "标为重点", r.star, "star") { r = r.copy(star = !r.star) }
@@ -150,7 +150,6 @@ private const val NOTE_MAX = 2000
 private const val AREA_MAX = 20
 
 /** 先选日期再选时间; 日期选择器给的是 UTC 零点, 换成本地日期。 */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DueDialog(current: Long?, close: () -> Unit, pick: (Long) -> Unit) {
     val cal = Calendar.getInstance().apply { timeInMillis = current ?: at(0, EVENING) }

@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.Sheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,8 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,7 +34,6 @@ import com.hengxin.aioa.kit.pointerTap
  * 没设过的页面按优先级自动补空位, 每行标出 置顶 / 自动 / 更多; 手动置顶会挤掉自动补位的, 五个都是自己置顶的才要先取消一个。
  * 点行首图标换图标 (#142, [SpaceIconSheet]): 内置页面与插件空间都能换, 跟账号走。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SpaceManageSheet(s: SpacesState, unread: Int, close: () -> Unit) {
     val c = Aioa.colors
@@ -49,7 +47,7 @@ fun SpaceManageSheet(s: SpacesState, unread: Int, close: () -> Unit) {
         when {
             // 取消自动补位的也记成用户明确不要它置顶, 不然空位马上又被它补上
             t.pinned -> s.setPinned(t.id, false)
-            firm >= MAX_PINNED -> android.widget.Toast.makeText(context, "顶部标签最多置顶 $MAX_PINNED 个, 先取消一个", android.widget.Toast.LENGTH_SHORT).show()
+            firm >= MAX_PINNED -> com.hengxin.aioa.kit.Capsule.show("顶部标签最多置顶 $MAX_PINNED 个, 先取消一个")
             else -> s.setPinned(t.id, true)
         }
     }
@@ -61,8 +59,8 @@ fun SpaceManageSheet(s: SpacesState, unread: Int, close: () -> Unit) {
             s.saveTabOrder(ids)
         }
     }
-    ModalBottomSheet(close, containerColor = c.popover) {
-        Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(bottom = 18.dp)) {
+    Sheet(close) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(bottom = 18.dp)) {
             Text("管理空间与排序", c.text, 16, Modifier.padding(start = 4.dp, bottom = 2.dp), weight = FontWeight.SemiBold)
             Text(
                 "顶部标签放 $pinnedCount/$MAX_PINNED 个, 你置顶的优先, 空位自动补; 其余在侧栏 \"更多空间\", 插件空间可以先藏起来; 点图标可换",

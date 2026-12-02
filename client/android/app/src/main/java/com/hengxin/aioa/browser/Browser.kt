@@ -1,9 +1,9 @@
 package com.hengxin.aioa.browser
 
+import com.hengxin.aioa.kit.Capsule
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.ui.platform.UriHandler
 
 // App 内所有链接的统一入口: http(s) 进内置浏览器, 其他协议交给系统
@@ -25,7 +25,7 @@ object Browser {
     /** 交给系统 (外部浏览器或对应 App)。 */
     fun external(context: Context, uri: Uri) {
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            .onFailure { Toast.makeText(context, "没有可以打开链接的应用", Toast.LENGTH_SHORT).show() }
+            .onFailure { Capsule.show("没有可以打开链接的应用") }
     }
 }
 

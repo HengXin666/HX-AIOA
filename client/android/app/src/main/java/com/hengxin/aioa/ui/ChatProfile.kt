@@ -1,7 +1,8 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.Sheet
 import android.text.format.DateFormat
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -12,8 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,7 +77,6 @@ internal fun targetOf(meta: ChatMeta?, members: List<RoomMember>, msg: ServerFra
  * Agent 状态, 版本, 可读的群, 下次触发, 接入者, @它, Agent 设置。
  * onEditSender 只给主人: Agent 资料卡里多一个 "名字与头像", 打开发送者编辑 (#121, 旧版点头像就能改)。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ProfileSheet(
     model: ChatModel, group: String, msg: ServerFrame.Msg, members: List<RoomMember>, composer: ComposerState,
@@ -89,8 +87,8 @@ internal fun ProfileSheet(
     val sid = msg.sid.orEmpty()
     val agent = meta?.agents?.firstOrNull { it.sourceId == sid }
     val target = targetOf(meta, members, msg)
-    ModalBottomSheet(close, containerColor = Aioa.colors.popover) {
-        Column(Modifier.navigationBarsPadding().padding(horizontal = 18.dp).padding(bottom = 14.dp)) {
+    Sheet(close) {
+        Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 14.dp)) {
             if (agent != null) AgentCard(model, group, agent, members, onEditSender, close) {
                 target?.let(composer::mention)
                 close()
@@ -145,7 +143,7 @@ private fun ColumnScope.PersonCard(model: ChatModel, group: String, msg: ServerF
                     g.directory.applyChat(m)
                     close()
                     g.openGroup(m.channel)
-                }.onFailure { Toast.makeText(context, "没打开单聊: ${it.message}", Toast.LENGTH_SHORT).show() }
+                }.onFailure { Capsule.show("没打开单聊: ${it.message}") }
             }
         }, Modifier.weight(1f), icon = "message-circle")
         if (target != null && uid != Me.uid && meta?.isDm != true) HxButton("@TA", { composer.mention(target); close() }, Modifier.weight(1f), variant = HxButtonVariant.Secondary, icon = "at-sign")
@@ -166,7 +164,7 @@ private fun PersonManage(model: ChatModel, group: String, meta: ChatMeta?, membe
     val api = remember { RoomApi(context.applicationContext) }
     val done: (Result<Unit>) -> Unit = { r ->
         r.onSuccess { model.groups.directory.refreshChats(); close() }
-            .onFailure { Toast.makeText(context, "没成功: ${it.message}", Toast.LENGTH_SHORT).show() }
+            .onFailure { Capsule.show("没成功: ${it.message}") }
     }
     Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (canRole) {

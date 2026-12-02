@@ -1,9 +1,9 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.kit.Capsule
 import android.content.Context
-import android.widget.Toast
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
+import com.hengxin.aioa.kit.AlertDialog
+import com.hengxin.aioa.kit.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalClipboardManager
 import com.hengxin.aioa.kit.Aioa
@@ -26,7 +26,7 @@ internal sealed interface BoardSheet {
     data object AddGroup : BoardSheet
 }
 
-internal fun toastOf(context: Context, msg: String?) = Toast.makeText(context, msg ?: "操作失败", Toast.LENGTH_SHORT).show()
+internal fun toastOf(context: Context, msg: String?) = Capsule.show(msg ?: "操作失败")
 
 internal class BoardActions(
     val api: CloudAgentApi, val gw: String, private val scope: CoroutineScope, val context: Context,
@@ -43,11 +43,11 @@ internal class BoardActions(
     }
     fun refreshQuota(a: CaAccount) {
         scope.launch { queue.fetchOne(a.id) }
-        Toast.makeText(context, "正在刷新 ${a.label} 的额度", Toast.LENGTH_SHORT).show()
+        Capsule.show("正在刷新 ${a.label} 的额度")
     }
     fun rotate(a: CaAccount) {
-        Toast.makeText(context, "正在为 ${a.label} 探测可用节点", Toast.LENGTH_SHORT).show()
-        scope.launch { Toast.makeText(context, rotateIp(api, gw, a.id).second, Toast.LENGTH_SHORT).show() }
+        Capsule.show("正在为 ${a.label} 探测可用节点")
+        scope.launch { Capsule.show(rotateIp(api, gw, a.id).second) }
     }
 }
 

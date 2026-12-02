@@ -1,7 +1,7 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.Capsule
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -280,7 +280,7 @@ class SpacesState(
         }
     }
 
-    private suspend fun toast(text: String) = withContext(Dispatchers.Main) { Toast.makeText(context, text, Toast.LENGTH_SHORT).show() }
+    private suspend fun toast(text: String) = withContext(Dispatchers.Main) { Capsule.show(text) }
 
     /** 刚勾完成的那条 (勾之前的样子): 看板底部出 "撤销" 条, 几秒后自动消失。 */
     var undo by mutableStateOf<TodoRow?>(null)

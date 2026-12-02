@@ -1,11 +1,11 @@
 package com.hengxin.aioa.update
 
+import com.hengxin.aioa.kit.Capsule
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
-import android.widget.Toast
 import com.hengxin.aioa.R
 
 // 安装会话的回调: 成功清理安装包; 要确认时 App 在前台就直接拉起系统确认界面, 否则发通知; 失败提示并给系统安装界面兜底
@@ -42,7 +42,7 @@ class InstallReceiver : BroadcastReceiver() {
     }
 
     private fun toast(context: Context, text: String) {
-        if (AutoUpdate.foreground) Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+        if (AutoUpdate.foreground) Capsule.show(text, long = true)
     }
 
     private fun manual(context: Context): Intent? = Updater.pendingApk(context)?.let { Installer.viewIntent(context, it) }

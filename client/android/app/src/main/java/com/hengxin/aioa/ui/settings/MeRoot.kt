@@ -34,7 +34,6 @@ import com.hengxin.aioa.browser.BrowserSites
 import com.hengxin.aioa.browser.SITES_TITLE
 import com.hengxin.aioa.config.Auth
 import com.hengxin.aioa.config.ConfigStore
-import com.hengxin.aioa.config.ThemeMode
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Text
@@ -49,7 +48,6 @@ class MeSummary(
     val online: Boolean,
     val sources: Int?,
     val spaces: Int,
-    val mode: ThemeMode,
 )
 
 /** 每次回到前台加一, 用来重读系统权限等外部状态 (用户可能刚从系统设置页回来)。 */
@@ -94,7 +92,7 @@ fun MeRoot(summary: MeSummary, selected: SettingsPage?, open: (SettingsPage) -> 
         SettingsGroup("常用") {
             PageRow(SettingsPage.NOTIFY, if (notify) TEXT_ON else TEXT_OFF, selected, open)
             RowDivider()
-            PageRow(SettingsPage.APPEARANCE, summary.mode.label, selected, open)
+            PageRow(SettingsPage.APPEARANCE, "壁纸与样式", selected, open)
         }
         SettingsGroup("数据") {
             PageRow(SettingsPage.SOURCES, summary.sources?.let { "$it 个" }.orEmpty(), selected, open)

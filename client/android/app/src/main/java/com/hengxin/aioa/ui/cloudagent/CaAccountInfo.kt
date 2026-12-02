@@ -1,6 +1,7 @@
 package com.hengxin.aioa.ui.cloudagent
 
-import android.widget.Toast
+import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.Sheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,8 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -65,7 +64,6 @@ private fun InfoCard(title: String, action: (@Composable () -> Unit)? = null, co
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AccountInfoSheet(
     api: CloudAgentApi, gateway: String, account: CaAccount, quota: CaQuotaEntry?, runs: List<CaRun>,
@@ -83,8 +81,8 @@ internal fun AccountInfoSheet(
         runCatching { api.proxy(gateway, account.id) }.onSuccess { proxy = it }.onFailure { proxyErr = true }
     }
     val current = CaAvatars.index(context, account.id)
-    ModalBottomSheet(onClose, containerColor = c.popover) {
-        Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Sheet(onClose) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.clip(CircleShape).pressable { picking = !picking }) { AvatarImage(current, 64.dp) }
@@ -116,7 +114,7 @@ internal fun AccountInfoSheet(
                     scope.launch {
                         val (p, msg) = rotateIp(api, gateway, account.id)
                         p?.let { proxy = it; proxyErr = false }
-                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        Capsule.show(msg)
                         rotating = false
                     }
                 }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, icon = "repeat", enabled = !rotating)

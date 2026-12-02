@@ -1,9 +1,9 @@
 package com.hengxin.aioa.update
 
+import com.hengxin.aioa.kit.Capsule
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import android.widget.Toast
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.link.LinkLog
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,7 +55,7 @@ object AutoUpdate {
         state.value = null
         Thread {
             val text = runCatching { Updater(app).installPending(true) }.getOrElse { "安装失败: ${it.message}" }
-            Handler(Looper.getMainLooper()).post { Toast.makeText(app, text, Toast.LENGTH_LONG).show() }
+            Handler(Looper.getMainLooper()).post { Capsule.show(text, long = true) }
         }.start()
     }
 

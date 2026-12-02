@@ -1,6 +1,7 @@
 package com.hengxin.aioa.ui.cloudagent
 
-import android.widget.Toast
+import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.page
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,7 +67,7 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val api = h.api
-    val toast = { t: String -> Toast.makeText(context, t, Toast.LENGTH_SHORT).show() }
+    val toast = { t: String -> Capsule.show(t) }
     var projects by remember { mutableStateOf<List<CaProject>?>(null) }
     var list by remember { mutableStateOf<List<CaMessage>?>(null) }
     var loadErr by remember { mutableStateOf("") }
@@ -288,7 +289,7 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
         CaMessage(live?.messageId ?: WORKING_ID, false, live?.text.orEmpty(), blocks, System.currentTimeMillis())
     }
     val view = working?.let { w -> shown.filter { it.id != w.id } + w } ?: shown
-    Column(modifier.fillMaxSize().background(c.background).imePadding()) {
+    Column(modifier.fillMaxSize().background(c.page).imePadding()) {
         ChatHeader(h, account, busyHere, onNew = { creating = true })
         SessionBar(projects, session) { if (projects != null) picking = true }
         if (forbidden) ForbiddenNotice(rotating, ::rotate, { loadErr = ""; projErr = ""; scope.launch { loadProjects(); load() } }, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))

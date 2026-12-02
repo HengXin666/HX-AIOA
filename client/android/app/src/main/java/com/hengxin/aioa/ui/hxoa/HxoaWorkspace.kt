@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.hxoa
 
-import android.widget.Toast
+import com.hengxin.aioa.kit.Capsule
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,9 +10,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import com.hengxin.aioa.kit.AlertDialog
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
+import com.hengxin.aioa.kit.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -87,7 +87,7 @@ internal fun WorkspacePage(api: HxoaApi, conn: String, ws: HxoaWs, all: List<Hxo
             ListGroup {
                 ws.tokens.forEachIndexed { i, t ->
                     TokenRow(t, ws.workers, busy, i > 0, t.home?.let { tokenById[it] } != null,
-                        onCopy = { act { copyText(context, api.prompt(conn, t.id)); Toast.makeText(context, "已复制 ${t.label} 的连接提示", Toast.LENGTH_SHORT).show() } },
+                        onCopy = { act { copyText(context, api.prompt(conn, t.id)); Capsule.show("已复制 ${t.label} 的连接提示") } },
                         onMerge = { ask = Ask("合并 ${t.label} 的分支?", "把 ${t.branch ?: "它的分支"} 合进工作区当前分支; 有冲突会自动撤销。", "合并") { shown = "合并结果" to api.merge(conn, t.id).ifEmpty { "已合并" } } },
                         onDelete = {
                             val hint = if (t.auto) "下次取配对连接的连接提示时会重新建一个。" else "用它的 AI 立刻断开。已全部合并的 worker 分支和干净的工作树会一起删掉。"

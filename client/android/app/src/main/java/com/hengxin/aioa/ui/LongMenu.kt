@@ -1,9 +1,9 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.Capsule
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -41,7 +41,7 @@ fun LongMenuBox(items: () -> List<LongItem>, content: @Composable (open: () -> U
 /** 复制并 Toast 提示 */
 fun copyTo(context: Context, clip: ClipboardManager, text: String, what: String) {
     clip.setText(AnnotatedString(text))
-    Toast.makeText(context, "已复制$what", Toast.LENGTH_SHORT).show()
+    Capsule.show("已复制$what")
 }
 
 /** 用浏览器打开链接 */

@@ -1,7 +1,7 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.Capsule
 import com.hengxin.aioa.kit.AnimatedItems
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,7 +44,7 @@ fun GithubPage(state: GithubState, onBack: () -> Unit, openRepo: (String) -> Uni
     }
     WatchGithub(state)
     BackHandler(onBack = onBack)
-    val sync = { state.sync { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
+    val sync = { state.sync { Capsule.show(it, long = true) } }
     GhRefreshBox(state.refreshing && state.loaded, { state.refresh(withRecent = true); state.mine.loadToday(); state.mine.loadDaily(); state.branches.load(true) }) {
         SubPage(GITHUB_TITLE, onBack, (if (state.syncing) "同步中..." else "同步") to sync) {
             state.error?.let { ErrorCard(it) }

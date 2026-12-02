@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.page
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -61,7 +62,7 @@ fun MailView(head: Long?, modifier: Modifier = Modifier) {
     LaunchedEffect(s.search) { delay(SEARCH_DEBOUNCE_MS); s.query = s.search.trim().ifEmpty { null } }
     BackHandler(s.open == null && (s.vendors || s.vendor != null || s.category != null)) { s.vendors = false; s.vendor = null; s.category = null }
     val c = Aioa.colors
-    Box(modifier.background(c.background)) {
+    Box(modifier.background(c.page)) {
         Column(Modifier.fillMaxSize()) {
             AccountBar(s)
             SearchPill(s)

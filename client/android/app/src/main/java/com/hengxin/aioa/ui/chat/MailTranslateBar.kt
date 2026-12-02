@@ -1,7 +1,8 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.Sheet
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
@@ -10,8 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -79,7 +78,7 @@ fun TranslateLine(m: MailItem, tr: MailTr, lang: String, run: () -> Unit, cancel
         val p = MailTrPrefs.of(context)
         if (tr.phase == PHASE_DONE && !p.hinted && tr.page != null) {
             p.hinted = true
-            Toast.makeText(context, "点一下某一段可对照原文, 再点收起", Toast.LENGTH_SHORT).show()
+            Capsule.show("点一下某一段可对照原文, 再点收起")
         }
     }
     val tap: () -> Unit = when (tr.phase) {
@@ -108,7 +107,6 @@ fun TranslateLine(m: MailItem, tr: MailTr, lang: String, run: () -> Unit, cancel
     if (sheet) TranslateSheet(m, lang) { sheet = false }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TranslateSheet(m: MailItem, lang: String, close: () -> Unit) {
     val c = Aioa.colors
@@ -119,8 +117,8 @@ private fun TranslateSheet(m: MailItem, lang: String, close: () -> Unit) {
     val auto = lang in p.auto
     val muted = site in p.muted
     val usage by produceState<Pair<Long, String>?>(null) { value = trUsage(context) }
-    ModalBottomSheet(close, containerColor = c.surface) {
-        Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
+    Sheet(close) {
+        Column(Modifier.padding(bottom = 16.dp)) {
             Text("翻译", Modifier.padding(horizontal = 20.dp), color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Text("选择会记住, 换到别的${lang}邮件也生效。", Modifier.padding(horizontal = 20.dp, vertical = 4.dp), color = c.textSecondary, fontSize = 12.sp)
             SheetRow("languages", "只在我点的时候翻译", checked = !auto && !muted) { p.setAuto(lang, false); p.setMuted(site, false) }

@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.page
 import com.hengxin.aioa.Constants
 import android.content.Intent
 import androidx.compose.foundation.background
@@ -10,12 +11,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.AlertDialog
+import com.hengxin.aioa.kit.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.hengxin.aioa.kit.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -117,7 +118,7 @@ fun RoomMembersPage(model: ChatModel, group: String, agentsTab: Boolean, onBack:
     }
     val act: (suspend () -> Result<Unit>) -> Unit = { call -> scope.launch { call().onSuccess { reload(); dir.refreshChats() }.onFailure { error = it.message } } }
     val doInvite = { scope.launch { api.invite(group).onSuccess { invite = it }.onFailure { error = it.message } }; Unit }
-    Column(Modifier.fillMaxSize().background(Aioa.colors.background)) {
+    Column(Modifier.fillMaxSize().background(Aioa.colors.page)) {
         GiBar("成员与${Constants.CLOUD_AGENT}", meta?.title ?: group, onBack, if (manage && !dm) "user-plus" else "", doInvite)
         if (showAgents) {
             SpaceTabs(listOf(HomeSpace(TAB_MEMBERS, MEMBERS, "", badge = meta?.members ?: 0), HomeSpace(TAB_AGENTS, Constants.CLOUD_AGENT, "", badge = meta?.agents?.size ?: 0)), tab, { tab = it })

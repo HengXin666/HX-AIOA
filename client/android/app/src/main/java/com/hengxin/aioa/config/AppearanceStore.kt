@@ -9,23 +9,25 @@ import com.hengxin.aioa.kit.DEFAULT_RADIUS
 import org.json.JSONObject
 import java.io.File
 
-enum class ThemeMode(val label: String) { SYSTEM("跟随系统"), LIGHT("浅色"), DARK("深色") }
+const val WALL_DEFAULT = "night"
+const val WALL_DIM_DEFAULT = 35
+
 
 /** 用户的外观设置, 只存相对默认值的覆盖。 */
 data class AppearancePrefs(
-    val mode: ThemeMode = ThemeMode.SYSTEM,
     val accent: Int? = null,
     val radius: Int = DEFAULT_RADIUS.value.toInt(),
     val compact: Boolean = false,
     // 新外壳 (侧栏 + 顶部标签, 无底栏, #121); 默认开, 只在手机宽度生效; 关掉回到底部五栏 (过渡期保留)
     val newShell: Boolean = true,
+    // 壁纸: 内置 id / none / custom; 压暗百分比; 模糊半径 dp
+    val wallpaper: String = WALL_DEFAULT,
+    val wallDim: Int = WALL_DIM_DEFAULT,
+    val wallBlur: Int = 0,
 ) {
-    fun resolve(systemDark: Boolean) = Appearance(
-        dark = when (mode) {
-            ThemeMode.SYSTEM -> systemDark
-            ThemeMode.LIGHT -> false
-            ThemeMode.DARK -> true
-        },
+    // 只有深色一套 (#230)
+    fun resolve() = Appearance(
+        dark = true,
         accent = accent?.let { Color(it) },
         radius = radius.dp,
         compact = compact,
@@ -36,26 +38,31 @@ data class AppearancePrefs(
 
 object AppearanceStore {
     private const val FILE_NAME = "appearance.json"
-    private const val KEY_MODE = "mode"
     private const val KEY_ACCENT = "accent"
     private const val KEY_RADIUS = "radius"
     private const val KEY_COMPACT = "compact"
     private const val KEY_NEW_SHELL = "newShell"
+    private const val KEY_WALL = "wallpaper"
+    private const val KEY_WALL_DIM = "wallDim"
+    private const val KEY_WALL_BLUR = "wallBlur"
 
     fun load(context: Context): AppearancePrefs {
         val o = JsonFile.read(file(context)) ?: return AppearancePrefs()
         val d = AppearancePrefs()
         return AppearancePrefs(
-            mode = ThemeMode.entries.firstOrNull { it.name == o.optString(KEY_MODE) } ?: d.mode,
             accent = if (o.has(KEY_ACCENT)) o.getInt(KEY_ACCENT) else null,
             radius = o.optInt(KEY_RADIUS, d.radius),
             compact = o.optBoolean(KEY_COMPACT, d.compact),
             newShell = o.optBoolean(KEY_NEW_SHELL, d.newShell),
+            wallpaper = o.optString(KEY_WALL, d.wallpaper),
+            wallDim = o.optInt(KEY_WALL_DIM, d.wallDim),
+            wallBlur = o.optInt(KEY_WALL_BLUR, d.wallBlur),
         )
     }
 
     fun save(context: Context, p: AppearancePrefs) {
-        val o = JSONObject().put(KEY_MODE, p.mode.name).put(KEY_RADIUS, p.radius).put(KEY_COMPACT, p.compact).put(KEY_NEW_SHELL, p.newShell)
+        val o = JSONObject().put(KEY_RADIUS, p.radius).put(KEY_COMPACT, p.compact).put(KEY_NEW_SHELL, p.newShell)
+            .put(KEY_WALL, p.wallpaper).put(KEY_WALL_DIM, p.wallDim).put(KEY_WALL_BLUR, p.wallBlur)
         p.accent?.let { o.put(KEY_ACCENT, it) }
         JsonFile.write(file(context), o)
     }

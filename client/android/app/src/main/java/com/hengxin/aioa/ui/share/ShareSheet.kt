@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.share
 
+import com.hengxin.aioa.kit.Sheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -8,9 +9,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,7 +39,7 @@ fun ShareSheetHost() {
  * 内核共享面板 (#204, 对照 Web ui/share/ShareSheet.tsx): 全部插件共用。选资源, 选角色 (只列该类型声明的), 选本部署的账号邀请;
  * 下面是这个资源现有成员, 可改角色或移除。底部弹层, 返回键关闭。
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ShareSheet(target: ShareTarget, onClose: () -> Unit) {
     val context = LocalContext.current
@@ -64,8 +62,7 @@ fun ShareSheet(target: ShareTarget, onClose: () -> Unit) {
         }
     }
     LaunchedEffect(target) { reload() }
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onClose, sheetState = sheet, containerColor = c.surface) {
+    Sheet(onClose) {
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val d = data
             Text("共享${d?.label.orEmpty()}", c.text, 17, Modifier.padding(horizontal = 16.dp))

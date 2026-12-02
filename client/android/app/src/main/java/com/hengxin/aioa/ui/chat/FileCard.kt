@@ -1,7 +1,7 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.Capsule
 import android.graphics.BitmapFactory
-import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -59,7 +59,7 @@ fun FileCard(f: FileRef, fg: Color, modifier: Modifier = Modifier) {
             scope.launch {
                 FileTransfer.download(context, f) { p -> scope.launch { progress = p } }
                     .onSuccess { local = it; if (openAfter) FileTransfer.open(context, it, f.mime) }
-                    .onFailure { Toast.makeText(context, it.message ?: "下载失败", Toast.LENGTH_SHORT).show() }
+                    .onFailure { Capsule.show(it.message ?: "下载失败") }
                 progress = null
             }
         }

@@ -1,10 +1,11 @@
 package com.hengxin.aioa.ui.feed
 
+import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.Sheet
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,10 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -55,7 +53,7 @@ private const val BTN_DP = 44
  * 只有点 "打开链接" 或下面某个链接才进浏览器, 误触下滑就关。没有链接的条目同样用它, 只是没有打开按钮。
  * [focus] 是从卡片上某个链接点进来时那条链接, 主按钮就打开它。
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FeedPeek(it: FeedItem, marks: FeedMarks, focus: Pair<String, String>? = null, onClose: () -> Unit) {
     val context = LocalContext.current
@@ -64,13 +62,12 @@ fun FeedPeek(it: FeedItem, marks: FeedMarks, focus: Pair<String, String>? = null
     val st = marks.status(it)
     val star = marks.has(FeedMarks.STAR, it.key)
     val used = marks.has(FeedMarks.USED, it.key)
-    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val target = focus?.second ?: it.url
     // 先收起弹层再跳, 返回时不会看到弹层还挂着
-    val go: (String) -> Unit = { url -> scope.launch { state.hide() }.invokeOnCompletion { onClose(); Browser.open(context, url) } }
+    val go: (String) -> Unit = { url -> run { onClose(); Browser.open(context, url) } }
 
-    ModalBottomSheet(onClose, sheetState = state, containerColor = c.surface) {
+    Sheet(onClose) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
             SelectionContainer(Modifier.weight(1f, fill = false)) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -161,5 +158,5 @@ private fun SquareButton(icon: String, tint: androidx.compose.ui.graphics.Color,
 private fun copyLink(context: Context, url: String) {
     val cm = context.getSystemService(ClipboardManager::class.java) ?: return
     cm.setPrimaryClip(ClipData.newPlainText("链接", url))
-    Toast.makeText(context, "已复制链接", Toast.LENGTH_SHORT).show()
+    Capsule.show("已复制链接")
 }

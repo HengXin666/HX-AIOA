@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.DialogBackdrop
+import com.hengxin.aioa.kit.page
 import android.content.Context
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
@@ -85,7 +87,7 @@ fun BundleView(b: Bundle, via: Long, close: () -> Unit) {
         runCatching { loadBundle(context, b.refs, via) }.onSuccess { value = it }.onFailure { failed = it.message ?: "取不到原消息" }
     }
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Column(Modifier.fillMaxSize().background(c.background).safeDrawingPadding()) {
+        DialogBackdrop { Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             SubBar("${b.from.ifEmpty { "群" }} 的聊天记录", "${b.count} 条", close, right = null)
             val got = msgs
             LazyColumn(Modifier.weight(1f).padding(horizontal = 14.dp)) {
@@ -104,7 +106,7 @@ fun BundleView(b: Bundle, via: Long, close: () -> Unit) {
                     }
                 }
             }
-        }
+        } }
     }
 }
 

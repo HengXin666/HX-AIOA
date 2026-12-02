@@ -25,7 +25,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.R
 import com.hengxin.aioa.config.AppearancePrefs
-import com.hengxin.aioa.config.ThemeMode
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.AppearanceEditor
 import com.hengxin.aioa.kit.Icon
@@ -35,23 +34,16 @@ private const val ROW_SP = 15
 private const val NAME_SP = 20
 private val ART_MAX = 320.dp
 
-private val MODE_ICONS = mapOf(ThemeMode.SYSTEM to "settings", ThemeMode.LIGHT to "sun", ThemeMode.DARK to "moon")
-
-/** 外观: 明暗 (单选行), 主题色, 圆角, 密度与恢复默认 (组件库编辑器)。 */
+/** 外观: 主题色, 圆角, 密度与恢复默认 (组件库编辑器)。 */
 @Composable
 fun AppearancePage(prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit, onBack: (() -> Unit)?) {
     SettingsPageFrame(SettingsPage.APPEARANCE.title, onBack) {
-        SettingsGroup("明暗") {
-            ThemeMode.entries.forEachIndexed { i, m ->
-                if (i > 0) RowDivider()
-                ChoiceRow(MODE_ICONS.getValue(m), m.label, prefs.mode == m) { setPrefs(prefs.copy(mode = m)) }
-            }
-        }
         SettingsGroup("样式", "改动立即生效并保存在本机。") {
             Box(Modifier.fillMaxWidth().padding(16.dp)) {
-                AppearanceEditor(prefs.resolve(Aioa.tokens.dark)) { setPrefs(prefs.with(it)) }
+                AppearanceEditor(prefs.resolve()) { setPrefs(prefs.with(it)) }
             }
         }
+        SettingsGroup("背景", "卡片和栏是半透明玻璃, 壁纸会透出来。") { WallpaperSection(prefs, setPrefs) }
         SettingsGroup("预览") {
             SwitchRow("新外壳", prefs.newShell, "侧栏 + 顶部标签, 去掉底栏 (#121); 只在手机宽度生效") { setPrefs(prefs.copy(newShell = it)) }
         }

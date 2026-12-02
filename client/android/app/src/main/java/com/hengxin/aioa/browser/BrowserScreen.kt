@@ -1,5 +1,6 @@
 package com.hengxin.aioa.browser
 
+import com.hengxin.aioa.kit.page
 import android.net.Uri
 import android.view.ViewGroup
 import android.webkit.WebView
@@ -68,7 +69,7 @@ private val BAR_ICON = 20.dp
 @Composable
 fun BrowserScreen(web: WebView, page: PageState, actions: BrowserActions) {
     val c = Aioa.colors
-    Column(Modifier.fillMaxSize().background(c.background).systemBarsPadding().imePadding()) {
+    Column(Modifier.fillMaxSize().background(c.page).systemBarsPadding().imePadding()) {
         AddressBar(page, actions)
         Box(Modifier.fillMaxWidth().height(2.dp)) {
             if (page.loading) Box(Modifier.fillMaxWidth(page.progress / PROGRESS_MAX).height(2.dp).background(c.accent))

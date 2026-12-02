@@ -1,5 +1,9 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.ui.settings.rememberWallpaper
+import com.hengxin.aioa.kit.page
+import com.hengxin.aioa.kit.WallpaperHost
 import androidx.compose.runtime.CompositionLocalProvider
 import android.Manifest
 import android.annotation.SuppressLint
@@ -9,10 +13,12 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.activity.SystemBarStyle
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -73,11 +79,12 @@ class MainActivity : ComponentActivity() {
             val theme by PluginTheme.flow.collectAsState()
             val pluginRev by PluginEvents.rev.collectAsState()
             LaunchedEffect(pluginRev, chat.online) { if (chat.configured && chat.online) PluginContrib.refresh(this@MainActivity) }
-            val appearance = prefs.resolve(isSystemInDarkTheme()).copy(theme = theme)
-            AioaTheme(appearance) {
-                MaterialTheme(colorScheme = materialScheme(Aioa.colors, appearance.dark)) {
+            val appearance = prefs.resolve().copy(theme = theme)
+            AioaTheme(appearance) { WallpaperHost(rememberWallpaper(prefs)) {
+                SystemBars(appearance.dark)
+                AioaMaterial(appearance.dark) {
                     // 文本里的链接 (Markdown 等) 也进内置浏览器
-                    CompositionLocalProvider(LocalUriHandler provides uriHandler) { Surface {
+                    CompositionLocalProvider(LocalUriHandler provides uriHandler) { Surface(color = Aioa.colors.page) {
                         if (!chat.configured) {
                             // 首次配置保存后进入主界面; 之后的修改都在 "我的" 里
                             SettingsScreen(settings, joinCode) {
@@ -96,7 +103,7 @@ class MainActivity : ComponentActivity() {
                         }
                     } }
                 }
-            }
+            } }
         }
     }
 
@@ -178,7 +185,7 @@ class MainActivity : ComponentActivity() {
             .putExtra("package_label", getString(R.string.app_name))
         val opened = tryStart(miui) || tryStart(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) || tryStart(appDetails())
         val tip = if (opened) R.string.battery_already else R.string.battery_open_failed
-        Toast.makeText(this, tip, Toast.LENGTH_LONG).show()
+        Capsule.show(getString(tip), long = true)
     }
 
     // 先试红米的自启动管理页, 不行再退回应用详情页
@@ -208,5 +215,15 @@ class MainActivity : ComponentActivity() {
         const val MIUI_POWER_ACTIVITY = "com.miui.powerkeeper.ui.HiddenAppsConfigActivity"
         const val MIUI_SECURITY_PKG = "com.miui.securitycenter"
         const val MIUI_AUTOSTART_ACTIVITY = "com.miui.permcenter.autostart.AutoStartManagementActivity"
+    }
+}
+
+/** 系统栏全透明, 图标随主题; 关掉三键导航的半透明遮罩, 让壁纸铺到底。 */
+@Composable
+private fun ComponentActivity.SystemBars(dark: Boolean) {
+    SideEffect {
+        val style = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark }
+        enableEdgeToEdge(style, style)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
     }
 }

@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.Capsule
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -13,7 +14,6 @@ import com.hengxin.aioa.ui.term.setHostAuto
 import com.hengxin.aioa.ui.term.updateHost
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
-import android.widget.Toast
 import kotlinx.coroutines.launch
 import com.hengxin.aioa.ui.term.ShellPasswordDialog
 import com.hengxin.aioa.ui.term.TermTab
@@ -118,8 +118,8 @@ fun MetricsPage(chat: ChatModel) {
                 LongItem(if (openHost == h.subject) "收起详情" else "查看详情") { openHost = if (openHost == h.subject) null else h.subject },
                 LongItem("复制主机名") { copyTo(context, clip, h.hostname ?: h.subject, "主机名") },
                 h.ip?.let { ip -> LongItem("复制 IP") { copyTo(context, clip, ip, " IP") } },
-                if (h.online && h.pv != null) LongItem("更新探针") { scope.launch { Toast.makeText(context, updateHost(context, h.subject), Toast.LENGTH_SHORT).show() } } else null,
-                if (h.pv != null) LongItem(if (h.auto) "关闭自动更新" else "开启自动更新") { scope.launch { Toast.makeText(context, setHostAuto(context, h.subject, !h.auto), Toast.LENGTH_SHORT).show() } } else null,
+                if (h.online && h.pv != null) LongItem("更新探针") { scope.launch { Capsule.show(updateHost(context, h.subject)) } } else null,
+                if (h.pv != null) LongItem(if (h.auto) "关闭自动更新" else "开启自动更新") { scope.launch { Capsule.show(setHostAuto(context, h.subject, !h.auto)) } } else null,
                 LongItem("删除主机", danger = true) { dropping = h.subject },
             )
         }) { s -> openHost = if (openHost == s) null else s }
@@ -128,9 +128,9 @@ fun MetricsPage(chat: ChatModel) {
                 state,
                 h,
                 onTerminal = { openTerm(h.subject) },
-                onUpdate = { scope.launch { Toast.makeText(context, updateHost(context, h.subject), Toast.LENGTH_SHORT).show() } },
+                onUpdate = { scope.launch { Capsule.show(updateHost(context, h.subject)) } },
                 onDelete = { dropping = h.subject },
-                onAuto = { on -> scope.launch { Toast.makeText(context, setHostAuto(context, h.subject, on), Toast.LENGTH_SHORT).show() } },
+                onAuto = { on -> scope.launch { Capsule.show(setHostAuto(context, h.subject, on)) } },
             )
         }
         // 旧版探针不发主机卡片, 仍用原来的指标格子

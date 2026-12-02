@@ -1,7 +1,8 @@
 package com.hengxin.aioa.ui.todo
 
+import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.Sheet
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,9 +12,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -90,7 +88,7 @@ object SharedTodos {
             val err = withContext(Dispatchers.IO) {
                 Api.call(context, "PUT", listOf(Constants.PDATA_API, Constants.TODO_PLUGIN, Constants.TODO_COLL, "${r.channel}:${r.id}"), JSONObject().put("ver", cur.optInt("ver")).put(KEY_BODY, body), mapOf(Constants.QUERY_OWNER to owner)).error
             }
-            if (err != null) Toast.makeText(context, "没改成: $err", Toast.LENGTH_SHORT).show()
+            if (err != null) Capsule.show("没改成: $err")
             pull(context, owner)
         }
     }
@@ -114,7 +112,6 @@ fun SharedStrip() {
 }
 
 /** 某个所有者共享给我的分区: 按分区列出, 可编辑的能勾完成, 只读的只能看。 */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SharedTodoSheet(owner: String, onClose: () -> Unit) {
     val context = LocalContext.current
@@ -123,7 +120,7 @@ private fun SharedTodoSheet(owner: String, onClose: () -> Unit) {
     val shares = ShareState.withMe(Constants.TODO_PLUGIN, Constants.TODO_SHARE_AREA).filter { it.owner == owner }
     val roles = remember(shares) { shares.associate { it.rid to it.role } }
     val list = SharedTodos.rows[owner]
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.surface) {
+    Sheet(onClose) {
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
             Text("共享自 ${shares.firstOrNull()?.ownerName.orEmpty()}", c.text, 17, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             if (list == null) Text("加载中...", c.textSecondary, 13, Modifier.padding(16.dp))
