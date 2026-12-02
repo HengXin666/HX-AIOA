@@ -1,0 +1,160 @@
+// HX-UI: 无对应件。聊天输入区: 左上方叠放的驻留 Agent, 回复条, 悬浮玻璃输入栏。
+package com.hengxin.aioa.kit
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private const val INPUT_SP = 16
+private val DOCK_AVATAR = 30.dp
+private val DOCK_OVERLAP = 9.dp
+private val COMPOSER_H = 48.dp
+
+/** 一个驻留 / 后台的 Agent: running = 正在干活 (头像外转荧光弧), 否则静止待命。 */
+@Immutable
+data class DockedAgent(val who: Who, val running: Boolean, val doing: String = "")
+
+/**
+ * 驻留 Agent: 输入栏左上方一摞叠放的头像 (30dp, 互相压 9dp), 在跑的排前面, 带光环并四处看;
+ * 摞旁边一粒胶囊写 "谁在做什么" (默认第一个在跑的, 点某个头像换成它)。
+ */
+@Composable
+fun AgentDock(agents: List<DockedAgent>, selected: String?, onSelect: (String?) -> Unit) {
+    val c = Aioa.colors
+    val sorted = agents.sortedByDescending { it.running }
+    val bg = if (Aioa.tokens.dark) Color(0xFF111114) else Color(0xFFEEF0F3)
+    AnimatedVisibility(agents.isNotEmpty(), enter = fadeIn(tween(180)) + expandVertically(Springs.smooth()), exit = fadeOut(tween(125)) + shrinkVertically(Springs.smooth())) {
+        Row(Modifier.padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            sorted.forEachIndexed { i, a ->
+                // 先画的在上层: 摞的左边是最要紧的那个
+                Box(
+                    Modifier.zIndex((sorted.size - i).toFloat()).offset(x = -DOCK_OVERLAP * i)
+                        .size(DOCK_AVATAR + 4.dp).clip(CircleShape).background(bg),
+                    contentAlignment = Alignment.Center,
+                ) { OrbitAvatar(a.who, DOCK_AVATAR, a.running, onClick = { onSelect(if (selected == a.who.id) null else a.who.id) }) }
+            }
+            val pick = sorted.firstOrNull { it.who.id == selected } ?: sorted.firstOrNull { it.running }
+            val running = sorted.count { it.running }
+            AnimatedContent(
+                pick,
+                Modifier.offset(x = -DOCK_OVERLAP * (sorted.size - 1) + 8.dp),
+                transitionSpec = { (fadeIn(tween(150, 50)) + slideInHorizontally(Springs.snappy()) { -it / 6 }) togetherWith fadeOut(tween(100)) },
+            ) { p ->
+                if (p != null) Row(
+                    Modifier.raisedSkin(RoundedCornerShape(percent = 50)).padding(start = 10.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(if (p.running) p.who.tint else c.textSecondary))
+                    Text(p.who.name, c.text, 12, weight = FontWeight.Medium)
+                    Text(p.doing.ifEmpty { if (p.running) "在跑" else "待命" }, c.textSecondary, 12)
+                    if (running > 1 && selected == null) Text("+${running - 1}", c.textSecondary, 11)
+                }
+            }
+        }
+    }
+}
+
+/** 回复条: 输入框上方, "回复 某人" + 原文一行 + 关闭; 进出是展开收起。 */
+@Composable
+private fun ReplyBar(target: ChatMsg?, onCancel: () -> Unit) {
+    val c = Aioa.colors
+    AnimatedVisibility(target != null, enter = expandVertically(Springs.smooth()) + fadeIn(tween(180)), exit = shrinkVertically(Springs.smooth()) + fadeOut(tween(125))) {
+        val t = target ?: return@AnimatedVisibility
+        Row(
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(Modifier.width(2.dp).heightIn(min = 30.dp).clip(CircleShape).background(c.accent))
+            Column(Modifier.weight(1f)) {
+                Text("回复 ${t.who.name}", c.text, 12, weight = FontWeight.SemiBold)
+                Text(t.text, c.textSecondary, 12)
+            }
+            Box(Modifier.size(28.dp).clip(CircleShape).pressable(onCancel), contentAlignment = Alignment.Center) { Icon("x", c.textSecondary, 16.dp) }
+        }
+    }
+}
+
+/**
+ * 输入栏: 一整条悬浮的玻璃胶囊, 左边 + , 中间输入, 右边有字时麦克风换成蓝色发送钮 (缩放淡入)。
+ * 发送由调用方插入气泡并清空文字, 气泡入场见 [chatEntrance]。
+ */
+@Composable
+fun ChatComposer(
+    text: String,
+    onText: (String) -> Unit,
+    onSend: () -> Unit,
+    modifier: Modifier = Modifier,
+    replyTo: ChatMsg? = null,
+    onCancelReply: () -> Unit = {},
+    agents: List<DockedAgent> = emptyList(),
+    dockSelected: String? = null,
+    onDockSelect: (String?) -> Unit = {},
+    placeholder: String = "发消息",
+) {
+    val c = Aioa.colors
+    val pill = RoundedCornerShape(percent = 50)
+    val send = if (Aioa.tokens.dark) Color(0xFF3F7DF7) else Color(0xFF1C78F2)
+    Column(modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 10.dp)) {
+        Box(Modifier.padding(bottom = 8.dp)) { AgentDock(agents, dockSelected, onDockSelect) }
+        ReplyBar(replyTo, onCancelReply)
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = COMPOSER_H).overlaySkin(RoundedCornerShape(24.dp), 24.dp).padding(horizontal = 6.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(36.dp).clip(CircleShape).pressable {}, contentAlignment = Alignment.Center) { Icon("plus", c.textSecondary, 20.dp) }
+            Box(Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 6.dp)) {
+                if (text.isEmpty()) Text(placeholder, c.textSecondary, INPUT_SP)
+                BasicTextField(
+                    text, onText, Modifier.fillMaxWidth(), maxLines = 6,
+                    textStyle = TextStyle(color = c.text, fontSize = INPUT_SP.sp, fontFamily = LocalFonts.current.text),
+                    cursorBrush = SolidColor(send),
+                )
+            }
+            AnimatedContent(
+                text.isNotBlank(),
+                transitionSpec = { (scaleIn(Springs.snappy(), .6f) + fadeIn(tween(120))) togetherWith (scaleOut(tween(85), .6f) + fadeOut(tween(85))) },
+            ) { ready ->
+                if (ready) Box(Modifier.size(36.dp).clip(pill).background(send).pressable(onSend), contentAlignment = Alignment.Center) {
+                    Icon("arrow-up", Color.White, 18.dp)
+                } else Box(Modifier.size(36.dp).clip(CircleShape).pressable {}, contentAlignment = Alignment.Center) { Icon("mic", c.textSecondary, 19.dp) }
+            }
+        }
+    }
+}

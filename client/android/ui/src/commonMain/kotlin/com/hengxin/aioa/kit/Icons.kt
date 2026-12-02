@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 private const val VIEWPORT = 24f
-private const val STROKE = 2f
+private const val STROKE = 1.5f
 // 原色图片图标的圆角 (占边长的比例)
 private const val CUSTOM_RADIUS = 0.2f
 

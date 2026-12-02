@@ -64,7 +64,8 @@ private const val SCRIM_ALPHA = 0.32f
 private const val FLING_VELOCITY = 800f
 private const val HALF = 0.5f
 private val DRAWER_SPRING = spring<Float>(dampingRatio = 0.92f, stiffness = 520f)
-private val BAR_HEIGHT = 56.dp
+// 顶栏高度: 首页与各页 (聊天等) 共用, 换页时标题不跳
+internal val BAR_HEIGHT = 56.dp
 private val MENU_WIDTH = 248.dp
 private const val MENU_ENTER_MS = 160
 private const val MENU_FROM_SCALE = 0.92f
@@ -157,9 +158,9 @@ fun HomeShell(
             Box(
                 Modifier.fillMaxSize()
                     .offset { IntOffset((p * widthPx).roundToInt(), 0) }
-                    .background(c.background)
                     .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
             ) {
+                WallpaperFill(Modifier.matchParentSize())
                 content()
                 if (p > 0f) {
                     Box(
@@ -207,13 +208,20 @@ fun HomeTopBar(
             Icon("chevron-down", c.textSecondary, 18.dp, Modifier.graphicsLayer { rotationZ = turn })
         }
         Spacer(Modifier.weight(1f))
-        val ring = if (menuOpen) c.text else c.border
-        Box(Modifier.size(44.dp).pointerTap(onMore), contentAlignment = Alignment.Center) {
-            Box(
-                Modifier.size(36.dp).clip(CircleShape).border(1.dp, ring, CircleShape).background(c.surface),
-                contentAlignment = Alignment.Center,
-            ) { Icon("ellipsis", c.text, 18.dp) }
-        }
+        TopBarRound("ellipsis", menuOpen, onMore)
+    }
+}
+
+/** 顶栏右上的描边圆钮 (首页菜单, 聊天页更多): 44dp 触区里 36dp 的圆, active 时描边变实。各页顶栏只这一颗是圆的。 */
+@Composable
+fun TopBarRound(icon: String, active: Boolean, onClick: () -> Unit) {
+    val c = Aioa.colors
+    val ring = if (active) c.text else c.border
+    Box(Modifier.size(44.dp).pointerTap(onClick), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(36.dp).clip(CircleShape).border(1.dp, ring, CircleShape).background(c.surface),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, c.text, 18.dp) }
     }
 }
 

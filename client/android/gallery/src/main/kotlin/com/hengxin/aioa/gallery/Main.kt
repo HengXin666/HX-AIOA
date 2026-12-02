@@ -1,6 +1,11 @@
 package com.hengxin.aioa.gallery
 
 import androidx.compose.foundation.background
+import com.hengxin.aioa.kit.AioaShape
+import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,7 +26,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
@@ -52,38 +56,53 @@ private val NAV = listOf(
     NavItem("res", "资源", "server"),
     NavItem("me", "我的", "user"),
 )
-private val STAGE = DpSize(820.dp, 880.dp)
+private val CONTROLS_W = 300.dp
+private val GAP = 24.dp
 
 fun main() = application {
     Window(
         onCloseRequest = ::exitApplication,
         title = "HX-AIOA 组件画廊",
-        state = rememberWindowState(size = DpSize(1200.dp, 960.dp)),
+        state = rememberWindowState(placement = WindowPlacement.Maximized),
     ) {
         var appearance by remember { mutableStateOf(Appearance()) }
-        var page by remember { mutableStateOf(Page.OVERVIEW) }
+        var page by remember { mutableStateOf(Page.STANDARD) }
         var device by remember { mutableStateOf(Device.PHONE) }
-        AioaTheme(appearance) {
-            Row(Modifier.fillMaxSize().background(Aioa.colors.surfaceAlt).padding(24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                Controls(appearance, { appearance = it }, page, { page = it }, device, { device = it })
-                Phone(device) { page.content() }
+        var zoom by remember { mutableStateOf(screenZoom()) }
+        val base = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(base.density * zoom, base.fontScale)) { AioaTheme(appearance) {
+            Row(Modifier.fillMaxSize().background(Aioa.colors.surface).padding(GAP), horizontalArrangement = Arrangement.spacedBy(GAP)) {
+                Controls(appearance, { appearance = it }, page, { page = it }, device, { device = it }, zoom, { zoom = it })
+                Stage(device) { page.content() }
             }
-        }
+        } }
     }
 }
 
-/** 设备外框: 按真实逻辑分辨率排版, 放不下时整体等比缩小显示。 */
+private const val BASE_DPI = 96f
+private val ZOOMS = listOf(1f, 1.25f, 1.5f, 1.75f, 2f)
+
+/** 高分屏放大倍数: -Dgallery.zoom 优先, 否则读 X 的 Xft.dpi (Java 在 X11 上不认小数缩放, 内容会按 96 dpi 画得很小)。 */
+private fun screenZoom(): Float {
+    System.getProperty("gallery.zoom")?.toFloatOrNull()?.let { return it }
+    val dpi = runCatching {
+        ProcessBuilder("xrdb", "-query").start().inputStream.bufferedReader().readLines()
+            .firstOrNull { it.startsWith("Xft.dpi") }?.substringAfter(":")?.trim()?.toFloat()
+    }.getOrNull() ?: BASE_DPI
+    return (dpi / BASE_DPI).coerceIn(1f, ZOOMS.last())
+}
+
+/** 预览区: 按设备的真实逻辑分辨率排版, 窗口放不下时整体等比缩小; 只画一圈细边, 不画假手机壳。 */
 @Composable
-fun Phone(device: Device, content: @Composable () -> Unit) {
-    val scale = minOf(1f, STAGE.width / device.size.width, STAGE.height / device.size.height)
-    val shape = RoundedCornerShape(36.dp * scale)
-    val outer = LocalDensity.current
-    Box(
-        Modifier.size(device.size * scale).clip(shape).border(6.dp * scale, Color(0xFF111111), shape)
-            .padding(6.dp * scale),
-    ) {
-        CompositionLocalProvider(LocalDensity provides Density(outer.density * scale, outer.fontScale)) {
-            Screen(content)
+fun Stage(device: Device, content: @Composable () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        val scale = minOf(1f, maxWidth / device.size.width, maxHeight / device.size.height)
+        val shape = RoundedCornerShape(AioaShape.overlay * scale)
+        val outer = LocalDensity.current
+        Box(Modifier.size(device.size * scale).clip(shape).border(1.dp, Aioa.colors.border, shape)) {
+            CompositionLocalProvider(LocalDensity provides Density(outer.density * scale, outer.fontScale)) {
+                Screen(content)
+            }
         }
     }
 }
@@ -92,7 +111,7 @@ fun Phone(device: Device, content: @Composable () -> Unit) {
 fun Screen(content: @Composable () -> Unit) {
     var tab by remember { mutableStateOf(NAV.first().key) }
     AppScaffold(NAV, tab, { tab = it }) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 20.dp)) {
+        Column(Modifier.fillMaxSize().background(Aioa.colors.background).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 20.dp)) {
             content()
         }
     }
@@ -107,11 +126,14 @@ private fun Controls(
     setPage: (Page) -> Unit,
     device: Device,
     setDevice: (Device) -> Unit,
+    zoom: Float,
+    setZoom: (Float) -> Unit,
 ) {
     val c = Aioa.colors
-    Column(Modifier.width(280.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    Column(Modifier.width(CONTROLS_W).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Text("组件画廊", c.text, 22)
         Group("页面") { Page.entries.forEach { Chip(it.title, it == page) { setPage(it) } } }
+        Group("缩放") { ZOOMS.forEach { z -> Chip("${(z * 100).toInt()}%", kotlin.math.abs(z - zoom) < 0.13f) { setZoom(z) } } }
         Group("设备") { Device.entries.forEach { Chip(it.title, it == device) { setDevice(it) } } }
         Group("明暗") {
             Chip("明亮", !a.dark) { set(a.copy(dark = false)) }

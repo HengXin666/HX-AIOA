@@ -24,6 +24,10 @@ kotlin {
             implementation(compose.runtime)
             implementation(compose.foundation)
             implementation(compose.ui)
+            implementation(compose.components.resources)
+            api(libs.haze)
+            api(libs.haze.blur)
+            api(libs.haze.glass)
         }
         // 截图测试只跑桌面目标, 不需要安卓 SDK: ./gradlew :ui:recordRoborazziDesktop -PdesktopOnly=true
         val desktopTest by getting {
@@ -37,10 +41,16 @@ kotlin {
     }
 }
 
+// 组件库自带的字体 (Inter 子集) 走 Compose 资源, 两端同一份文件
+compose.resources {
+    packageOfResClass = "com.hengxin.aioa.kit.res"
+    publicResClass = false
+}
+
 if (!desktopOnly) {
     extensions.configure<com.android.build.api.dsl.LibraryExtension>("android") {
         namespace = "com.hengxin.aioa.kit"
-        compileSdk = 36
+        compileSdk = 37
         defaultConfig { minSdk = 26 }
         compileOptions {
             sourceCompatibility = JavaVersion.VERSION_17

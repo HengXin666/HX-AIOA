@@ -11,6 +11,7 @@ kotlin { jvmToolchain(17) }
 dependencies {
     implementation(project(":ui"))
     implementation(compose.desktop.currentOs)
+    implementation(compose.material3)
     implementation(libs.kotlinx.coroutines.swing)
     implementation(libs.org.json)
 }
@@ -37,6 +38,36 @@ tasks.register<JavaExec>("homeShots") {
     classpath = sourceSets["main"].runtimeClasspath
     mainClass.set("com.hengxin.aioa.gallery.HomeShotKt")
     args(layout.buildDirectory.dir("home-shots").get().asFile.path)
+    systemProperty("java.awt.headless", "true")
+    maxHeapSize = "1g"
+}
+
+// 现用组件盘点长图: ./gradlew :gallery:inventoryShots -PdesktopOnly=true, 输出在 gallery/build/inventory
+tasks.register<JavaExec>("inventoryShots") {
+    group = "verification"
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("com.hengxin.aioa.gallery.InventoryShotKt")
+    args(layout.buildDirectory.dir("inventory").get().asFile.path)
+    systemProperty("java.awt.headless", "true")
+    maxHeapSize = "1g"
+}
+
+// 聊天样张逐帧 + 关键帧 (亮暗): ./gradlew :gallery:chatShot -PdesktopOnly=true, 输出在 gallery/build/chat
+tasks.register<JavaExec>("chatShot") {
+    group = "verification"
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("com.hengxin.aioa.gallery.ChatShotKt")
+    args(layout.buildDirectory.dir("chat").get().asFile.path)
+    systemProperty("java.awt.headless", "true")
+    maxHeapSize = "2g"
+}
+
+// 质感页截图 (只有深色, 2x): ./gradlew :gallery:materialShot -PdesktopOnly=true, 输出在 gallery/build/material
+tasks.register<JavaExec>("materialShot") {
+    group = "verification"
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("com.hengxin.aioa.gallery.MaterialShotKt")
+    args(layout.buildDirectory.dir("material").get().asFile.path)
     systemProperty("java.awt.headless", "true")
     maxHeapSize = "1g"
 }

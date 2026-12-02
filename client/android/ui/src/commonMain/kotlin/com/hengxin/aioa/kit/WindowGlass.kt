@@ -1,0 +1,36 @@
+// HX-UI: 材质 (弹层窗口)。弹层是另一个窗口, 看不到主窗口的玻璃源: 在弹层所在区域重画壁纸作源, 再盖玻璃。
+package com.hengxin.aioa.kit
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+
+/**
+ * 在弹层窗口里给 bounds (窗口坐标) 那块铺玻璃。没有壁纸时什么都不画, 调用方用 popover 实色。
+ * bounds 取自弹层面板的 onGloballyPositioned (已含位移与缩放), 所以面板动, 玻璃跟着动。
+ */
+@Composable
+internal fun WindowGlass(bounds: Rect, radius: Dp, weight: GlassWeight = GlassWeight.Thick) {
+    if (LocalWallpaper.current == null || bounds.isEmpty) return
+    val state = rememberGlassState()
+    val density = LocalDensity.current
+    Box(
+        Modifier.fillMaxSize()
+            .drawWithContent { clipRect(bounds.left, bounds.top, bounds.right, bounds.bottom) { this@drawWithContent.drawContent() } }
+            .glassBackdrop(state),
+    ) { WallpaperFill() }
+    Box(
+        Modifier.offset { IntOffset(bounds.left.toInt(), bounds.top.toInt()) }
+            .size(with(density) { bounds.width.toDp() }, with(density) { bounds.height.toDp() })
+            .glass(state, radius, weight),
+    )
+}

@@ -60,6 +60,7 @@ fun LineChart(
     // 线与气泡用图表主色 (#142); ink 皮肤的 accent 是纯黑 / 纯白, 当线色太重
     val tone = chartPalette().primary
     val onTone = contrastOn(tone)
+    val neon = Aioa.tokens.dark
     val measurer = rememberTextMeasurer()
     val progress = remember { Animatable(0f) }
     LaunchedEffect(Unit) { progress.animateTo(1f, tween(DRAW_IN_MS)) }
@@ -120,8 +121,13 @@ fun LineChart(
             close()
         }
         clipRect(left = left, right = left + w * progress.value) {
-            drawPath(area, Brush.verticalGradient(listOf(tone.copy(alpha = AREA_ALPHA), tone.copy(alpha = 0f)), top, bottom))
-            drawPath(line, tone, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+            if (neon) {
+                drawPath(area, neonFill(tone, top, bottom))
+                neonStroke(line, tone, 2.dp.toPx())
+            } else {
+                drawPath(area, Brush.verticalGradient(listOf(tone.copy(alpha = AREA_ALPHA), tone.copy(alpha = 0f)), top, bottom))
+                drawPath(line, tone, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+            }
         }
         threshold?.let {
             drawLine(
@@ -138,7 +144,10 @@ fun LineChart(
             val loY = minOf(y(points[lo].value) + 3.dp.toPx(), bottom - loText.size.height)
             label(loText, x(lo) + 8.dp.toPx() + loText.size.width / 2, loY)
         }
-        if (progress.value >= 1f) drawCircle(tone, 3.dp.toPx(), Offset(x(last), y(points[last].value)))
+        if (progress.value >= 1f) {
+            val end = Offset(x(last), y(points[last].value))
+            if (neon) neonDot(end, tone, 3.dp.toPx()) else drawCircle(tone, 3.dp.toPx(), end)
+        }
 
         active?.let { i ->
             val px = x(i)
@@ -169,6 +178,7 @@ private fun DrawScope.label(t: androidx.compose.ui.text.TextLayoutResult, cx: Fl
 fun Sparkline(values: List<Float>, modifier: Modifier = Modifier) {
     if (values.size < 2) return
     val tone = chartPalette().primary
+    val neon = Aioa.tokens.dark
     Canvas(modifier) {
         val mn = values.min()
         val span = (values.max() - mn).takeIf { it > 0f } ?: 1f
@@ -178,7 +188,7 @@ fun Sparkline(values: List<Float>, modifier: Modifier = Modifier) {
             val py = size.height - (v - mn) / span * size.height
             if (i == 0) p.moveTo(px, py) else p.lineTo(px, py)
         }
-        drawPath(p, tone, style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round))
+        if (neon) neonStroke(p, tone, 1.5.dp.toPx()) else drawPath(p, tone, style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round))
     }
 }
 
