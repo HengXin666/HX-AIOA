@@ -28,6 +28,7 @@ object Channels {
             channel(context, Constants.CHANNEL_REPORT, R.string.channel_report, R.string.channel_report_desc, NotificationManager.IMPORTANCE_LOW),
             channel(context, Constants.CHANNEL_UPDATE, R.string.channel_update, R.string.channel_update_desc, NotificationManager.IMPORTANCE_DEFAULT),
             loud(channel(context, Constants.CHANNEL_TODO, R.string.channel_todo, R.string.channel_todo_desc, NotificationManager.IMPORTANCE_HIGH)),
+            loud(channel(context, Constants.CHANNEL_LIVE, R.string.channel_live, R.string.channel_live_desc, NotificationManager.IMPORTANCE_HIGH)),
             alarm(channel(context, Constants.CHANNEL_TODO_ALARM, R.string.channel_todo_alarm, R.string.channel_todo_alarm_desc, NotificationManager.IMPORTANCE_HIGH)),
         )
         manager.createNotificationChannels(list)

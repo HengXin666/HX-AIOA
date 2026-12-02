@@ -70,6 +70,8 @@ object Constants {
     // 待办到点提醒 (#105): 普通提醒与闹钟响铃分两个渠道, 用户可在系统里分别调
     const val CHANNEL_TODO = "todo_remind"
     const val CHANNEL_TODO_ALARM = "todo_alarm"
+    // 插件实时通知 (#223): 行程进度这类原地更新的常驻通知
+    const val CHANNEL_LIVE = "live"
     // 同一类通知共用一个 id, 用 tag 区分来源或去重键, 不会撞号
     const val NOTIFY_ID_LINK = 1
     const val NOTIFY_ID_MESSAGE = 2
@@ -79,6 +81,7 @@ object Constants {
     const val NOTIFY_ID_EVENT = 6
     const val NOTIFY_ID_TRANSFER = 8
     const val NOTIFY_ID_TODO = 7
+    const val NOTIFY_ID_LIVE = 9
     // 服务端待办提醒消息的来源 id, 与 server/src/plugins/todo-notice.ts 一致
     const val SOURCE_TODO_REMIND = "system:todo"
     const val GROUP_MESSAGE = "com.hengxin.aioa.group.MESSAGE"
@@ -222,4 +225,5 @@ object Constants {
     const val ACTION_PROXY_DEMAND = "com.hengxin.aioa.PROXY_DEMAND"
     const val ACTION_INSTALL_RESULT = "com.hengxin.aioa.INSTALL_RESULT"
     const val ACTION_AGENT_ACT = "com.hengxin.aioa.AGENT_ACT"
+    const val ACTION_NOTICE_ACT = "com.hengxin.aioa.NOTICE_ACT"
 }
