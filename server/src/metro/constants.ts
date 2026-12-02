@@ -40,6 +40,9 @@ export const TIMER_TICK = `${TIMER}:tick:`;
 export const NOTICE_KEY = "trip";
 
 export const MAX_ROUTES = 20;
+// 手机感知 (#223): 每个常用路线的起终点站各一个围栏 (米); 定时出发前后多久内算 "这一班"
+export const SENSE_R_M = 300;
+export const AUTO_WINDOW_MS = 90 * MIN_MS;
 export const WORKDAYS = "12345";
 export const SETTING_PROVIDER = "hengxin666.metro.provider";
 export const PROVIDER_TIMETABLE = "timetable";

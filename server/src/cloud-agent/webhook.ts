@@ -3,7 +3,7 @@ import { hmac, safeEqual } from "../auth";
 import type { Core } from "../core";
 import { ApiFail, json } from "../http";
 import { pluginOff } from "../plugins/sdk/gate";
-import { CLOUD_AGENT_ROUTE, notifyPluginGroup } from "./notify";
+import { CLOUD_AGENT_ROUTE, RUN_DONE, notifyPluginGroup, runKey } from "./notify";
 import type { CloudAgentHub } from "./plugin";
 import type { CloudAgentService, SentInput } from "./service";
 
@@ -77,14 +77,16 @@ async function pushResult(svc: CloudAgentService, core: Core, gateway: string, b
   const accountId = sent.accountId || str(body.accountId);
   const projectId = sent.projectId || str(body.projectId);
   const link = { gateway, accountId: accountId || undefined, projectId: projectId || undefined };
+  // 发出时的 "正在回复" 常驻通知 (#223) 原地换成结果
+  const done = { key: runKey(sent.messageId), live: RUN_DONE };
   if (status === "error" || status === "interrupted") {
     const reason = str(body.error) || (status === "interrupted" ? "回复被中断" : "未知错误");
     const head = status === "interrupted" ? "回复被中断" : "回复出错";
-    await notifyPluginGroup(core, svc.uid, `云 Agent 「${who}」${head} "${quote}":\n${reason}`, CLOUD_AGENT_ROUTE, link);
+    await notifyPluginGroup(core, svc.uid, `云 Agent 「${who}」${head} "${quote}":\n${reason}`, CLOUD_AGENT_ROUTE, link, done);
     return;
   }
   const detail = await replyText(svc, gateway, sent, body);
-  await notifyPluginGroup(core, svc.uid, `云 Agent 「${who}」回复了 "${quote}":\n${detail}`, CLOUD_AGENT_ROUTE, link);
+  await notifyPluginGroup(core, svc.uid, `云 Agent 「${who}」回复了 "${quote}":\n${detail}`, CLOUD_AGENT_ROUTE, link, done);
 }
 
 async function deliver(svc: CloudAgentService, core: Core, gateway: string, body: HookBody, now: number): Promise<void> {

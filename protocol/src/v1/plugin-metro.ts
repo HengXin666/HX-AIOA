@@ -8,6 +8,11 @@ export const METRO_GLANCE_MOUNT = "hengxin666.metro.card";
 export const PATH_METRO_PLAN = "/api/v1/metro/plan";
 export const PATH_METRO_TRIP = "/api/v1/metro/trip";
 export const PATH_METRO_POSITION = "/api/v1/metro/position";
+// 命令与桌面快捷方式用 (#223): 按当前时刻与位置挑一条常用路线开始; 结束进行中的行程 (命令代理只走 POST)
+export const PATH_METRO_TRIP_AUTO = "/api/v1/metro/trip/auto";
+export const PATH_METRO_TRIP_STOP = "/api/v1/metro/trip/stop";
+// 手机感知 (#223) 上报调的插件页动作
+export const METRO_SENSE_CALL = "sense";
 
 /** 运动状态: 由上报方 (手机的活动识别, Tasker, 快捷指令) 给, 没有就 unknown。 */
 export const METRO_MOTIONS = ["still", "walk", "vehicle", "unknown"] as const;

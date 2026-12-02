@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { memSql } from "./sql";
+import type { SenseSpec } from "@hx-aioa/protocol";
 import type { PluginNotice } from "../src/plugins/sdk/notify";
 
 const { METRO_PLUGIN } = await import("@hx-aioa/protocol");
@@ -24,15 +25,17 @@ const at = (name: string) => net.station(name)!;
 function fakeCtx() {
   const timers = new Map<string, number>();
   const notes: PluginNotice[] = [];
+  const senses: (SenseSpec | null)[] = [];
   const ctx = {
     id: METRO_PLUGIN,
     settings: () => ({}),
     table: (n: string) => `p_metro_${n}`,
     timers: { set: async (n: string, t: number) => void timers.set(n, t), clear: async (n: string) => void timers.delete(n) },
     notify: async (_u: string, n: PluginNotice) => void notes.push(n),
+    sense: async (_u: string, spec: SenseSpec | null) => void senses.push(spec),
   };
   const store = new MetroStore(memSql(), { routes: "p_metro_routes", trip: "p_metro_trip", fix: "p_metro_fix" });
-  return { svc: new MetroService(ctx as never, store), timers, notes };
+  return { svc: new MetroService(ctx as never, store), timers, notes, senses };
 }
 
 test("地铁: 线网能按站名找站, 写错给提示", () => {
@@ -148,4 +151,30 @@ test("地铁: 插件页与总览卡片过界面检查, 动作能开始和结束�
   await actPage(svc, U, "stop", {});
   assert.equal(svc.trip(U), null);
   assert.equal(metroPlugin.id, METRO_PLUGIN);
+});
+
+test("地铁: 常用路线起终点注册手机围栏 (换成 GPS 坐标), 围栏上报换回 GCJ 推进行程, 快捷方式挑最近一班", async () => {
+  const { gcjToWgs, wgsToGcj } = await import("../src/metro/coord");
+  const { senseFix } = await import("../src/metro/view");
+  const { svc, senses } = fakeCtx();
+  const a = at("车公庙");
+  const r = await svc.addRoute(U, { a: "车公庙", b: "深圳北站", at: "08:10" }, WED_8);
+  const spec = senses.at(-1)!;
+  assert.deepEqual(spec.fences.map((f) => f.id).sort(), [a.id, at("深圳北站").id].sort());
+  assert.equal(spec.call, "sense");
+  const f = spec.fences.find((x) => x.id === a.id)!;
+  const back = wgsToGcj(f.lat, f.lon);
+  assert.ok(Math.abs(back[0] - a.lat!) < 1e-5 && Math.abs(back[1] - a.lon!) < 1e-5, "GCJ -> WGS -> GCJ 回到原处");
+  assert.ok(Math.abs(f.lat - a.lat!) > 1e-3, "深圳一带两套坐标差几百米");
+  const [wLat, wLon] = gcjToWgs(a.lat!, a.lon!);
+  const fix = senseFix({ lat: wLat, lon: wLon, acc: 20, hpa: 1009.5, ts: WED_8, fence: a.id, enter: true });
+  assert.ok(Math.abs(fix.lat! - a.lat!) < 1e-5);
+  assert.equal(fix.pressure, 1009.5);
+  const t = await svc.startAuto(U, WED_8);
+  assert.equal(t.route, r.id);
+  await actPage(svc, U, "sense", { lat: wLat, lon: wLon, acc: 20, ts: WED_8 + MIN });
+  assert.equal(svc.trip(U)!.loc.phase, "near_origin");
+  await svc.removeRoute(U, r.id);
+  assert.equal(senses.at(-1), null, "没有路线就撤掉围栏");
+  await assert.rejects(svc.startAuto(U, WED_8), /还没有常用路线/);
 });

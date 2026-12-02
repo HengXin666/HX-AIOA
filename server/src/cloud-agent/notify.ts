@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_PLUGIN, type NavTarget, type RouteInfo } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_PLUGIN, type LiveInfo, type NavTarget, type RouteInfo } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import { notifyPlugin, pluginNoticeChannel } from "../plugins/sdk/notify";
 
@@ -19,7 +19,20 @@ export function cloudAgentOpen(l: CloudAgentLink): NavTarget {
   return { to: "plugin", plugin: CLOUD_AGENT_PLUGIN, path };
 }
 
-/** 往接入所属账号的通知群发一条消息, 推送走宿主 pipeline; link 给了就带跳转目标 (data.open / data.url)。 */
-export async function notifyPluginGroup(core: Core, uid: string, text: string, route: RouteInfo = CLOUD_AGENT_ROUTE, link?: CloudAgentLink): Promise<void> {
-  await notifyPlugin(core, CLOUD_AGENT_PLUGIN, uid, { text, route, ...(link ? { open: cloudAgentOpen(link) } : {}) }, { group: GROUP_TITLE, source: SOURCE });
+/**
+ * 往接入所属账号的通知群发一条消息, 推送走宿主 pipeline; link 给了就带跳转目标 (data.open / data.url)。
+ * live (#223): 同一个 key 原地更新, 发出时 "正在回复" 常驻, 回复落定时同 key 结束并响。
+ */
+export async function notifyPluginGroup(core: Core, uid: string, text: string, route: RouteInfo = CLOUD_AGENT_ROUTE, link?: CloudAgentLink, live?: { key: string; live: LiveInfo }): Promise<void> {
+  await notifyPlugin(core, CLOUD_AGENT_PLUGIN, uid, { text, route, ...(link ? { open: cloudAgentOpen(link) } : {}), ...(live ?? {}) }, { group: GROUP_TITLE, source: SOURCE });
+}
+
+// 一条发送的实时通知 key: 发出与回复落定 (回调的 replyTo) 都按 messageId 找到同一条
+export const runKey = (messageId: string) => `run:${messageId}`;
+export const RUN_DONE: LiveInfo = { ongoing: false };
+const RUN_GOING: LiveInfo = { ongoing: true, silent: true };
+
+/** 发出去了: 通知栏常驻一条 "正在回复" (不响), 等回调落定时原地换成结果。 */
+export async function notifyRunning(core: Core, uid: string, messageId: string, who: string, text: string, link: CloudAgentLink): Promise<void> {
+  await notifyPluginGroup(core, uid, `云 Agent 「${who}」正在回复 "${text}"`, CLOUD_AGENT_ROUTE, link, { key: runKey(messageId), live: RUN_GOING });
 }
