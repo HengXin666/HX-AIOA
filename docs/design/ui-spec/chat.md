@@ -9,7 +9,7 @@ AIOA 是协作平台, 聊天以群聊为主。排法从 QQ 出发再收紧: 同�
 | 标题栏 | 返回, 群名 (人数), 更多; 副标题 "谁在做什么" (5 人在线 / Alice 正在输入… / Codex 正在跑测试), 有人在动时用强调色 | `ChatHeader` |
 | 线程 | 倒序懒列表, 底部最新; 间隔超过 5 分钟插一行时间; 头像 38dp, 气泡圆角 18 (组首一角 6), 对方比底亮一档加极细亮边, 我方蓝渐变白字 | `ChatThread`, `ChatMessage` |
 | 驻留 Agent | 输入栏左上方一摞叠放的 30dp 头像 (互压 9dp, 在跑的在前), 旁边一粒胶囊写 "谁在做什么 +N"; 点某个头像换成它 | `AgentDock`, `OrbitAvatar` |
-| 输入区 | 回复条; 一整条悬浮玻璃胶囊 (+, 输入, 麦克风 / 蓝色发送钮) | `ChatComposer` |
+| 输入区 | 回复条; + 号托盘; 一整条悬浮玻璃胶囊 (+, 输入, 麦克风 / 蓝色发送钮 / 运行中的停止钮) | `ChatComposer` |
 | 浮层 | 长按菜单 (悬浮在该消息上方), 回到底部, "已复制" 小胶囊 | `ChatThread` 内的菜单, `JumpToBottom`, `ChatToast` |
 
 ## 2. 状态机
@@ -91,7 +91,8 @@ AIOA 是协作平台, 聊天以群聊为主。排法从 QQ 出发再收紧: 同�
 ## 7. 落地情况
 
 - 已做: kit `ChatModel.kt`, `ChatBubble.kt`, `ChatThread.kt`, `ChatComposer.kt`, `Orbit.kt`, `ChatBackdrop.kt`; 画廊样张按时间线自动演示; 状态机合法性有单测 (`AgentStatusTest`)。
-- 未接: App 里现有聊天页 (`app/.../ui/chat/`) 还没换成这套件; 动效档位还没进设置页; 协议还没有 "正在看" 与已读回执。
+- 已接: 云 Agent 对话页 (`app/.../ui/cloudagent/`, 见 8.2)。
+- 未接: App 里现有群聊页 (`app/.../ui/chat/`) 还没换成这套件; 动效档位还没进设置页; 协议还没有 "正在看" 与已读回执。
 - 待定: 多选模式 (勾选后批量转发 / 删除) 的界面; 菜单上方是否加一排快捷表情 (QQ 有)。
 
 ## 8. 插件接入 (ChatRoom)
@@ -103,4 +104,30 @@ AIOA 是协作平台, 聊天以群聊为主。排法从 QQ 出发再收紧: 同�
 - 流式: 插件自己累积全文后调 `stream`, 建议 80ms 左右合一批; 界面按段落只重排最后一段, 流式期间不做位移动画。
 - 画廊 `ChatDemo.kt` 是范例, 把其中的时间线换成网络收发即是一个插件。
 
-App 里云 Agent 与群聊目前各自用 app 内的聊天件, 迁到 `ChatRoom` 是下一步。
+### 8.1 通用扩展 (云 Agent 迁入时补的, 任何插件都能用)
+
+| 能力 | API | 说明 |
+|---|---|---|
+| 停止 | `state.running` + `handler.onStop()` | 有回复在跑且输入框空时, 右侧麦克风换成停止钮 (前景色实心圆 + 方块); 有字仍是发送, 运行中可以插话 |
+| 占位文字 | `state.hint` | 按情境改 ("先选一个会话" / "运行中, 发送会插话给 Agent") |
+| + 号托盘 | `handler.extras(): List<ChatAction>` + `state.extrasOpen` | 点 + 在输入栏上方展开一条玻璃托盘 (图标在上小字在下, 多了横滑), + 变 x; 点一项先收起再执行。附件, 新建, 切换会话, 开关都放这里; 空列表时 + 不展开。组合时读, 标签可随状态变 ("提醒已开") |
+| 自定义正文 | `handler.content(msg): (@Composable (fg) -> Unit)?` | 返回 null 用默认文字; 流式输出期间建议返回 null (默认画法按段重排, 带光标)。fg 是气泡前景色, 我方蓝气泡与对方气泡里都跟着走 |
+| 气泡内容块 | `ChatToolCard(name, ChatToolState, fg, detail)`, `ChatNote(text, tone)` (`ChatContent.kt`) | 工具调用卡片 (执行中转圈, 完成 / 出错标签, 最多 4 行摘要) 与语义色提示行, 自定义正文里用 |
+| 常驻条 | `ChatRoom(banner = { })` | 标题栏下, 线程上方 (会话切换, 告警); ColumnScope |
+| 空状态 | `ChatRoom(empty = { })` | 没有消息时画在线程区之上 (加载中, 出错重试); BoxScope |
+
+`ChatThread(content = )` 与 `ChatMessage(content = )`, `ChatComposer(running, onStop, extras, extrasOpen, onExtras)` 是同一组能力的下层参数, 都有默认值, 老调用方不变。
+
+### 8.2 云 Agent (App `ui/cloudagent/`)
+
+对话页 `CloudAgentChat.kt` 直接用 `ChatRoom`, 适配在 `CaRoom.kt`:
+
+- 云端消息 -> `ChatMsg` (`toRoom`): 回复的纯文本进 `text` (复制 / 引用用), 画法经 `content` 走 `CaBody` (Markdown, 工具卡片, 状态, 错误, 附件)。
+- 本端发的气泡在云端回显后沿用本地 id (按发出的正文认领), 不重播入场; 发送失败挂红色 "!" 重发。
+- 直连逐字 -> 一条 `streaming` 的 Agent 气泡 (`stream` 语义, 全文替换), 工具进度 -> `agent(id).post` (读文件类工具 = 读文件, 其余 = 执行工具, 出字 = 写字, 否则思考中)。
+- 运行中: 副标题写实时动态 (强调色), `running` 出停止钮, 驻留区一个头像带光环; 空闲时副标题是 "实时 / 回调 · 额度剩 N% · 邮箱"。
+- 引用回复: 上游不支持, 发送时降级成正文前的引文 `> 原文前 80 字`, 读回时拆开并挂回被引用的那条。
+- 会话切换条与 403 告警在 `banner`; 新建对话, 会话, 账号信息, 本机工作区 (hxoa), 后台提醒, 文件 (云端暂不支持上传, 点了提示) 在 + 号托盘; 标题栏 "更多" 与点头像都打开账号信息。
+- 回复没完成 (出错 / 中断 / 超时) 在最后追加一条 Agent 气泡, 用 `ChatNote` 标出。
+
+群聊页仍用 App 内的聊天件, 迁到 `ChatRoom` 是下一步; 账号的 Q 版头像还没进 `ChatRoom` (Agent 头像暂用胶囊眼脸, 底色按账号取图表色)。

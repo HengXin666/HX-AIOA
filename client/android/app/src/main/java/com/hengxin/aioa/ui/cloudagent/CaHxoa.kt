@@ -65,7 +65,7 @@ import com.hengxin.aioa.ui.hxoa.homeTag
 import com.hengxin.aioa.ui.hxoa.isHomeLib
 import com.hengxin.aioa.ui.hxoa.splitHome
 
-// 与 hxoa 联动 (#187, 对照 Web HxoaLink.tsx): 输入框旁的按钮打开底部浮层, 不往输入框里塞东西。
+// 与 hxoa 联动 (#187, 对照 Web HxoaLink.tsx): 对话页 + 号托盘的 "本机工作区" 打开底部浮层, 不往输入框里塞东西。
 // 能看工作区与已有令牌 (在线与否), 复制已有令牌的连接提示, 新建令牌, 删令牌; 提示默认复制, 要放进输入框再点一下
 // 工作区的 home 库 (hxoa 2.9.0+) 在这里也能看和配 (HomePickRow): 关联后新建令牌的连接提示同时带上 home 库登录
 private const val LABEL_MAX = 32
@@ -79,23 +79,20 @@ private fun labelOf(name: String): String {
     return if (LABEL_RE.matches(s)) s else LABEL_FALLBACK
 }
 
-/** hxoa 插件没启用或没有在线的接入时不显示。 */
+/** 在线的 hxoa 接入; 插件没启用或都不在线时为空, 对话页的 + 号托盘就不出 "本机工作区"。 */
 @Composable
-internal fun HxoaLinkButton(agent: String, onPrompt: (String) -> Unit) {
+internal fun rememberHxoaConns(): List<HxoaConn> {
     val context = LocalContext.current.applicationContext
     var conns by remember { mutableStateOf<List<HxoaConn>>(emptyList()) }
-    var open by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         val r = withContext(Dispatchers.IO) { Api.call(context, "GET", listOf(HXOA_PATH)) }
         conns = r.body?.let(::parseConns)?.filter { it.online }.orEmpty()
     }
-    if (conns.isEmpty()) return
-    HxButton("本机工作区", { open = true }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm, icon = "folder")
-    if (open) HxoaSheet(conns, agent, { open = false }) { onPrompt(it); open = false }
+    return conns
 }
 
 @Composable
-private fun HxoaSheet(conns: List<HxoaConn>, agent: String, onClose: () -> Unit, onPrompt: (String) -> Unit) {
+internal fun HxoaSheet(conns: List<HxoaConn>, agent: String, onClose: () -> Unit, onPrompt: (String) -> Unit) {
     val context = LocalContext.current.applicationContext
     val api = remember { HxoaApi(context) }
     val scope = rememberCoroutineScope()

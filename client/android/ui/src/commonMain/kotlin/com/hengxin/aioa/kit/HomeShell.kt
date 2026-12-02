@@ -189,22 +189,15 @@ fun HomeTopBar(
 ) {
     val c = Aioa.colors
     val turn by animateFloatAsState(if (titleOpen) 180f else 0f, tween(MENU_ENTER_MS, easing = FastOutSlowInEasing))
-    Row(modifier.fillMaxWidth().height(BAR_HEIGHT).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).pointerTap(onMenu), contentAlignment = Alignment.Center) {
-            Icon("menu", c.text, 22.dp)
-            if (dot) {
-                Box(
-                    Modifier.align(Alignment.TopEnd).padding(top = 9.dp, end = 8.dp).size(9.dp).clip(CircleShape)
-                        .background(c.background).padding(1.5.dp).clip(CircleShape).background(c.danger),
-                )
-            }
-        }
+    Row(modifier.fillMaxWidth().height(BAR_HEIGHT).padding(horizontal = BAR_EDGE), verticalAlignment = Alignment.CenterVertically) {
+        TopBarSquare("menu", onMenu, dot = dot)
+        // 标题字与二级页 / 聊天页同一条竖线 (左按钮后空 2), 点按区往右留 8
         Row(
-            Modifier.clip(RoundedCornerShape(10.dp)).pointerTap(onTitle).padding(horizontal = 8.dp, vertical = 6.dp),
+            Modifier.clip(RoundedCornerShape(AioaShape.control)).pointerTap(onTitle).padding(start = 2.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(title, c.text, 18, weight = FontWeight.SemiBold)
+            Text(title, c.text, 17, weight = FontWeight.SemiBold)
             Icon("chevron-down", c.textSecondary, 18.dp, Modifier.graphicsLayer { rotationZ = turn })
         }
         Spacer(Modifier.weight(1f))

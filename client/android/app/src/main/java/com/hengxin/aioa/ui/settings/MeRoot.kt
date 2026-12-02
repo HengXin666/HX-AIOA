@@ -4,13 +4,11 @@ import android.content.Context
 import android.net.Uri
 import android.os.PowerManager
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -20,7 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -36,10 +33,14 @@ import com.hengxin.aioa.config.Auth
 import com.hengxin.aioa.config.ConfigStore
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.Icon
+import com.hengxin.aioa.kit.ListGroup
+import com.hengxin.aioa.kit.pointerTap
+import androidx.compose.ui.graphics.Color
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.ui.chat.ChatAvatar
 
-private const val NAME_SP = 18
+private const val NAME_SP = 17
 private const val SUB_SP = 13
 private val AVATAR = 56.dp
 
@@ -146,11 +147,11 @@ private fun PageRow(page: SettingsPage, value: String, selected: SettingsPage?, 
 @Composable
 private fun AccountCard(who: String?, host: String, online: Boolean, selected: Boolean, onClick: () -> Unit) {
     val c = Aioa.colors
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(Aioa.metrics.radius))
-            .background(if (selected) c.surfaceAlt else c.surface).clickable(onClick = onClick).padding(16.dp),
+    // 与下面的分组同一种卡 (石墨表面 / 浅色细边), 只是行更高; 选中 (平板右栏正在看) 时铺一层浅底
+    ListGroup { Row(
+        Modifier.fillMaxWidth().background(if (selected) c.surfaceAlt else Color.Transparent).pointerTap(onClick).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // 账号头像 (#144): 与侧栏同一来源 (Me.face: 账号上的 user.avatar, 没有用旧设置里的), 没有或加载失败用昵称首字, 不再用 App 图片
         val face by Me.face.collectAsState()
@@ -163,5 +164,6 @@ private fun AccountCard(who: String?, host: String, online: Boolean, selected: B
                 Text(if (host.isEmpty()) state else "$state · $host", c.textSecondary, SUB_SP)
             }
         }
-    }
+        Icon("chevron-right", c.textSecondary, 16.dp)
+    } }
 }

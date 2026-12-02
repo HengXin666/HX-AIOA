@@ -57,9 +57,9 @@ fun KitBrandMark(modifier: Modifier = Modifier, size: Dp = 24.dp, tint: Color = 
     }
 }
 
-/** 页头背景: 前景色低透明度的点阵, 自上而下只淡出 alpha (不出彩色渐变); 右上角一个大号字标水印。 */
+/** 页头背景: 前景色低透明度的点阵, 自上而下只淡出 alpha (不出彩色渐变); mark 为真时右上角一个大号字标水印。 */
 @Composable
-fun KitBackdrop(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit = {}) {
+fun KitBackdrop(modifier: Modifier = Modifier, mark: Boolean = true, content: @Composable BoxScope.() -> Unit = {}) {
     val base = Aioa.colors.text
     val top = if (Aioa.tokens.dark) DOT_ALPHA_DARK else DOT_ALPHA
     Box(modifier.clipToBounds()) {
@@ -79,12 +79,19 @@ fun KitBackdrop(modifier: Modifier = Modifier, content: @Composable BoxScope.() 
                 }
             },
         )
-        KitBrandMark(Modifier.align(Alignment.TopEnd).offset(x = MARK_SHIFT, y = -MARK_SHIFT), MARK_BIG, base.copy(alpha = MARK_ALPHA))
+        // 水印不参与量高: 页头多高由内容定, 不被 120 的字标撑开
+        if (mark) Box(Modifier.matchParentSize()) {
+            KitBrandMark(Modifier.align(Alignment.TopEnd).offset(x = MARK_SHIFT, y = -MARK_SHIFT), MARK_BIG, base.copy(alpha = MARK_ALPHA))
+        }
         content()
     }
 }
 
-/** 整页: 页头 (返回, 图标 (没给是品牌字标), 标题 22sp, 说明, 右侧动作) 叠在 KitBackdrop 上, 下面是内容; scroll 为假时由内容自己滚动。 */
+/**
+ * 整页: 页头叠在 KitBackdrop 上, 下面是内容; scroll 为假时由内容自己滚动。
+ * 有返回 (二级页) 时页头就是统一顶栏 [PageBar]: 56dp, 返回方块, 标题 17 左对齐, 说明在标题下, actions 在右;
+ * 没有返回 (栏根页, 插槽卡片里) 时是大页头: 图标 (没给是品牌字标), 标题 22, 说明, 右侧动作。
+ */
 @Composable
 fun KitPage(
     title: String,
@@ -99,13 +106,14 @@ fun KitPage(
     val c = Aioa.colors
     val body = if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier
     Column(modifier.fillMaxWidth().then(body)) {
-        KitBackdrop(Modifier.fillMaxWidth()) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 16.dp),
+        // 二级页的顶栏只有 56 高, 右上是动作钮, 不放字标水印
+        KitBackdrop(Modifier.fillMaxWidth(), mark = onBack == null) {
+            if (onBack != null) PageBar(title, onBack, Modifier.padding(bottom = 4.dp), sub = subtitle.orEmpty(), actions = actions)
+            else Row(
+                Modifier.fillMaxWidth().padding(start = PAGE_MARGIN, end = PAGE_MARGIN, top = 24.dp, bottom = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                onBack?.let { HxButton(onClick = it, variant = HxButtonVariant.Ghost, size = HxButtonSize.Icon, icon = "chevron-left") }
                 // 没给图标时放品牌字标 (与 Web KitPage 一致)
                 if (icon != null) Glyph(icon) else GlyphBox { KitBrandMark(size = 18.dp) }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -116,7 +124,7 @@ fun KitPage(
             }
         }
         Column(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            Modifier.fillMaxWidth().padding(start = PAGE_MARGIN, end = PAGE_MARGIN, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(Aioa.metrics.gap),
             content = content,
         )

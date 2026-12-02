@@ -35,7 +35,7 @@ private val GROUP_SHAPE = RoundedCornerShape(AioaShape.container)
 private const val LEAD = 36
 private const val ROW_PAD = 16
 private val LEAD_INSET = (ROW_PAD + LEAD + 12).dp
-private val HAIRLINE = 0.5.dp
+internal val HAIRLINE = 0.5.dp
 
 /** 空间顶部的一句话概况: 小字日期, 大字结论, 一行补充。 */
 @Composable
@@ -57,7 +57,7 @@ fun StatTile(icon: String?, value: String, label: String, modifier: Modifier = M
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         icon?.let { Icon(it, c.textSecondary, 16.dp) }
-        Text(value, valueColor, 20, weight = FontWeight.SemiBold)
+        Text(value, valueColor, 22, weight = FontWeight.SemiBold)
         // dot: 语义色只点在说明前的圆点上 (KitStats), 数字保持中性色
         if (dot == null) Text(label, c.textSecondary, 12)
         else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -79,11 +79,11 @@ fun Modifier.overlaySkin(shape: Shape, radius: androidx.compose.ui.unit.Dp): Mod
     if (Aioa.tokens.dark) aioaOverlay(shape, null, radius).clip(shape)
     else clip(shape).background(Aioa.colors.popover).border(1.dp, Aioa.colors.border, shape)
 
-/** 容器底: 深色是石墨板 (T1), 浅色是浅底加极淡描边。 */
+/** 容器底: 深色是石墨板 (T1, 自带顶亮底暗的亮边), 浅色是浅底加 0.5 极细描边 (对应深色的亮边, 白底上卡片才有边界)。 */
 @Composable
 fun Modifier.slab(shape: Shape): Modifier =
     if (Aioa.tokens.dark) aioaSurface(AioaSurface.slab, shape).clip(shape)
-    else clip(shape).background(Aioa.colors.surface)
+    else clip(shape).background(Aioa.colors.surface).border(HAIRLINE, Aioa.colors.border, shape)
 
 /** 分组小标题: 标题, 数字, 右边 "全部 >" 这类动作。 */
 @Composable
@@ -91,7 +91,7 @@ fun SectionTitle(title: String, count: Int = 0, strong: Boolean = false, action:
     val c = Aioa.colors
     Row(
         // 左缘与组内行的图标对齐 (ROW_PAD), 不是与容器外缘对齐
-        Modifier.fillMaxWidth().padding(start = ROW_PAD.dp, end = (ROW_PAD - 4).dp, top = 24.dp, bottom = 10.dp),
+        Modifier.fillMaxWidth().padding(start = ROW_PAD.dp, end = (ROW_PAD - 4).dp, top = 24.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {

@@ -71,3 +71,13 @@ tasks.register<JavaExec>("materialShot") {
     systemProperty("java.awt.headless", "true")
     maxHeapSize = "1g"
 }
+
+// 页面布局样张 (总览, 资源, 我的, 设置子页, GitHub, 三态, 插件页面; 亮暗): ./gradlew :gallery:pagesShot -PdesktopOnly=true, 输出在 gallery/build/pages
+tasks.register<JavaExec>("pagesShot") {
+    group = "verification"
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("com.hengxin.aioa.gallery.PagesShotKt")
+    args(layout.buildDirectory.dir("pages").get().asFile.path)
+    systemProperty("java.awt.headless", "true")
+    maxHeapSize = "1g"
+}

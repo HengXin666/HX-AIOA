@@ -73,7 +73,7 @@ fun GithubPickPage(state: GithubState, onBack: () -> Unit) {
             }
         }
     }
-    SubPage("选择仓库", onBack, (if (mine.saving) "保存中..." else "保存 (${chosen.size})") to save) {
+    SubPage("选择仓库", onBack, (if (mine.saving) "保存中..." else "保存 (${chosen.size})") to save, busy = mine.saving) {
         mine.pickError?.let { ErrorCard(it) }
         when {
             mine.loadingPicks && mine.picks.isEmpty() -> Card { StateBody(CardState.Loading) {} }

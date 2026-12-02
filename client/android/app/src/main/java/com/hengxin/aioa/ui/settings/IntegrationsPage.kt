@@ -119,7 +119,7 @@ fun IntegrationsPage(onBack: () -> Unit) {
         refresh()
     }
     Box(Modifier.fillMaxSize().background(Aioa.colors.page)) {
-        SubPage("接入总览", onBack, "刷新" to { refresh(); Unit }) {
+        SubPage("接入总览", onBack, "刷新" to { refresh(); Unit }, icon = "refresh-cw") {
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
             val all = list
             if (all == null) Text("加载中...", color = MaterialTheme.colorScheme.outline)

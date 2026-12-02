@@ -2,7 +2,9 @@
 package com.hengxin.aioa.kit
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -17,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
@@ -43,6 +46,12 @@ class ChatRoomState(val me: Who, private val clock: () -> String = { "" }) {
     var menuFor by mutableStateOf<String?>(null)
     var dockPick by mutableStateOf<String?>(null)
     var flash by mutableStateOf<Pair<String, Int>?>(null)
+    /** 有回复在跑: 输入框空着时发送钮换成停止钮 ([ChatRoomHandler.onStop])。 */
+    var running by mutableStateOf(false)
+    /** 输入框占位文字, 插件按情境改 ("运行中, 发送会插话")。 */
+    var hint by mutableStateOf("发消息")
+    /** + 号托盘是否展开 ([ChatRoomHandler.extras])。 */
+    var extrasOpen by mutableStateOf(false)
     var toast by mutableStateOf<String?>(null)
         internal set
     internal val fresh = mutableStateListOf<String>()
@@ -72,14 +81,29 @@ interface ChatRoomHandler {
     fun onAvatar(who: Who) {}
     fun onBack() {}
     fun onMore() {}
+    /** 停止正在跑的回复; 停止钮只在 [ChatRoomState.running] 且输入框空时出现。 */
+    fun onStop() {}
+    /** 点 + 展开的一排入口 (附件, 新建, 切换会话...); 空列表时 + 号不展开。组合时读, 可以随状态变。 */
+    fun extras(): List<ChatAction> = emptyList()
+    /** 某条的自定义正文 (工具卡片, Markdown, 附件...); null 用默认文字 (流式输出也走默认)。fg 是气泡前景色。 */
+    fun content(msg: ChatMsg): (@Composable (fg: Color) -> Unit)? = null
 }
 
 /**
  * 整页聊天。title / count 是标题栏的群名与人数。复制与回复是内置的; 其余菜单项由 handler 给。
  * 插件接入只要: 建一个 ChatRoomState, 实现 send, 把收到的消息 append / stream 进去。
+ * banner: 标题栏下的常驻条 (会话切换, 告警); empty: 没有消息时线程区中间画什么 (加载中, 出错重试)。
  */
 @Composable
-fun ChatRoom(state: ChatRoomState, handler: ChatRoomHandler, title: String, count: Int = 0, modifier: Modifier = Modifier) {
+fun ChatRoom(
+    state: ChatRoomState,
+    handler: ChatRoomHandler,
+    title: String,
+    count: Int = 0,
+    modifier: Modifier = Modifier,
+    banner: @Composable ColumnScope.() -> Unit = {},
+    empty: @Composable BoxScope.() -> Unit = {},
+) {
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val clip = LocalClipboardManager.current
@@ -103,6 +127,7 @@ fun ChatRoom(state: ChatRoomState, handler: ChatRoomHandler, title: String, coun
     Box(modifier.fillMaxSize().chatBackdrop()) {
         Column(Modifier.fillMaxSize()) {
             ChatHeader(title, count, state.subtitle, state.live, onBack = handler::onBack, onMore = handler::onMore)
+            banner()
             Box(Modifier.weight(1f)) {
                 ChatThread(
                     state.messages, list,
@@ -122,7 +147,10 @@ fun ChatRoom(state: ChatRoomState, handler: ChatRoomHandler, title: String, coun
                     },
                     onAvatar = handler::onAvatar,
                     onRetry = { m -> state.update(m.id) { it.copy(state = SendState.Sending) }; deliver(m) },
+                    content = handler::content,
                 )
+                // 画在线程之上: 空状态里的按钮 (重试) 要能点到
+                if (state.messages.isEmpty()) empty()
                 JumpToBottom(list, 0, 12.dp)
                 ChatToast(state.toast, 16.dp)
             }
@@ -130,6 +158,8 @@ fun ChatRoom(state: ChatRoomState, handler: ChatRoomHandler, title: String, coun
                 state.draft, { state.draft = it }, ::send,
                 replyTo = state.replyTo, onCancelReply = { state.replyTo = null },
                 agents = state.docked, dockSelected = state.dockPick, onDockSelect = { state.dockPick = it },
+                placeholder = state.hint, running = state.running, onStop = handler::onStop,
+                extras = handler.extras(), extrasOpen = state.extrasOpen, onExtras = { state.extrasOpen = it },
             )
         }
     }

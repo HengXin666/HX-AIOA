@@ -34,6 +34,8 @@ private const val BODY_SP = 13
 private val CHEVRON = 14.dp
 private val INDENT = 16.dp
 private val STAT_MIN = 96.dp
+// 卡内左右内边距与 HomeRow 的行内边距同为 16: 块标题, 折叠内容与列表行的字落在同一条竖线上
+private val INSET = 16.dp
 
 @Composable
 private fun Chevron(open: Boolean) = Icon(if (open) KIT_ICON_OPEN else KIT_ICON_CLOSED, Aioa.colors.textSecondary, CHEVRON)
@@ -53,7 +55,7 @@ fun KitBlock(
     ListGroup(modifier) {
         title?.let { t ->
             Row(
-                Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 8.dp),
+                Modifier.fillMaxWidth().padding(start = INSET, end = INSET, top = 12.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -66,7 +68,7 @@ fun KitBlock(
             }
         }
         Column(
-            Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = if (title == null) 12.dp else 0.dp, bottom = 12.dp),
+            Modifier.fillMaxWidth().padding(start = INSET, end = INSET, top = if (title == null) 12.dp else 0.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             content = content,
         )
@@ -80,7 +82,7 @@ fun KitFold(title: String, summary: String? = null, modifier: Modifier = Modifie
     ListGroup(modifier) {
         HomeRow(title, if (open) "" else summary.orEmpty(), onClick = { open = !open }, end = { Chevron(open) })
         if (open) Column(
-            Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+            Modifier.fillMaxWidth().padding(start = INSET, end = INSET, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             content = content,
         )
@@ -195,7 +197,7 @@ fun KitNotice(text: String, tone: KitTone, modifier: Modifier = Modifier, title:
         else -> "bell"
     }
     ListGroup(modifier) {
-        Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth().padding(INSET), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(icon, color, 16.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 title?.let { Text(it, color, 14, weight = FontWeight.SemiBold) }

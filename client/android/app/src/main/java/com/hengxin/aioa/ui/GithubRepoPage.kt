@@ -45,7 +45,7 @@ fun GithubRepoPage(state: GithubState, repo: String, onBack: () -> Unit) {
     val url = summary?.url?.ifEmpty { null } ?: GH_WEB_ROOT + repo
     var reload by rememberSaveable(repo) { mutableIntStateOf(0) }
     GhRefreshBox(false, { state.loadDetail(repo); reload++ }) {
-        SubPage(repo.substringAfter('/'), onBack, "在 GitHub 打开" to { openUrl(context, url) }) {
+        SubPage(repo.substringAfter('/'), onBack, "在 GitHub 打开" to { openUrl(context, url) }, icon = "external-link") {
             summary?.let { RepoHeader(it) }
             RepoTrendCard(repo, reload)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -44,7 +44,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.14.3"
+          gradle-version: "9.9.3"
 
       - uses: actions/setup-python@v5
         with:
@@ -156,7 +156,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.14.3"
+          gradle-version: "9.9.3"
 
       - name: 录制基线 (目标分支)
         if: github.event_name == 'pull_request'

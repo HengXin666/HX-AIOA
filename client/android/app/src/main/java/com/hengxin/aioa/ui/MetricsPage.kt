@@ -28,7 +28,12 @@ import com.hengxin.aioa.kit.CardHeader
 import com.hengxin.aioa.kit.CardState
 import com.hengxin.aioa.kit.LineChart
 import com.hengxin.aioa.kit.Point
-import com.hengxin.aioa.kit.SettingRow
+import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.Glyph
+import com.hengxin.aioa.kit.HomeRow
+import com.hengxin.aioa.kit.Icon
+import com.hengxin.aioa.kit.ListGroup
+import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.StatCard
 import com.hengxin.aioa.kit.Text
 import java.text.SimpleDateFormat
@@ -107,9 +112,12 @@ fun MetricsPage(chat: ChatModel) {
     PageColumn(Tab.RESOURCES.label) {
         CfUsageCard()
         val carded = state.hosts.map { it.subject }.toSet()
-        Card { SettingRow("server", "添加主机", "一行命令安装探针", { adding = true }) }
-        // Docker 独立页 (#206): 只列开了终端的在线主机, 门槛与终端相同
-        if (state.hosts.any { it.shell && it.online }) Card { SettingRow("container", "Docker", "按 compose 项目看容器, 日志与配置文件", { docker = true }) }
+        // 入口并成一组分组列表 (与设置页同一种行), 不再一张卡一行
+        ListGroup {
+            HomeRow("添加主机", "一行命令安装探针", lead = { Glyph("server") }, end = { Go() }, onClick = { adding = true })
+            // Docker 独立页 (#206): 只列开了终端的在线主机, 门槛与终端相同
+            if (state.hosts.any { it.shell && it.online }) HomeRow("Docker", "按 compose 项目看容器, 日志与配置文件", divider = true, lead = { Glyph("container") }, end = { Go() }, onClick = { docker = true })
+        }
         // 主机一行一台, 点开才显示详细面板 (#138)
         var openHost by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
         val clip = androidx.compose.ui.platform.LocalClipboardManager.current
@@ -137,6 +145,10 @@ fun MetricsPage(chat: ChatModel) {
         state.probes.filter { it !in carded }.forEach { Probe(state, it) }
     }
 }
+
+/** 行尾箭头: 点进去是一页。 */
+@Composable
+private fun Go() = Icon("chevron-right", Aioa.colors.textSecondary, 16.dp)
 
 /** 页面可见期间声明在看全部在线探针, 以及当前工作台绑定的主体。 */
 @Composable
