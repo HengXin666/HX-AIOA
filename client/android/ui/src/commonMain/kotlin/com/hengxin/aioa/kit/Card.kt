@@ -77,7 +77,7 @@ fun Modifier.pressable(onClick: (() -> Unit)? = null): Modifier = this.then(
     },
 )
 
-/** 卡片外壳: 浅色用极淡底色区分; 深色是石墨板 (T1: 比底亮一档 + 顶亮底暗的亮边), 不用阴影。 */
+/** 卡片外壳: 浅色是浅底加 0.5 极细描边 (同 ListGroup); 深色是石墨板 (T1: 比底亮一档 + 顶亮底暗的亮边), 不用阴影。 */
 @Composable
 fun Card(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val c = Aioa.colors
@@ -89,7 +89,7 @@ fun Card(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: 
     val skin = when {
         backdrop != null -> base.glass(backdrop, m.radius)
         Aioa.tokens.dark -> base.aioaSurface(AioaSurface.slab, shape).clip(shape)
-        else -> base.clip(shape).background(c.surface).border(1.dp, c.border.copy(alpha = 0.6f), shape)
+        else -> base.clip(shape).background(c.surface).border(HAIRLINE, c.border, shape)
     }
     Column(
         skin.padding(m.padding),
@@ -143,7 +143,7 @@ fun StatCard(
                             (slideInVertically { it / 2 } + fadeIn(tween(200))) togetherWith
                                 (slideOutVertically { -it / 2 } + fadeOut(tween(150)))
                         },
-                    ) { Text(it, c.text, 30, weight = FontWeight.SemiBold) }
+                    ) { Text(it, c.text, 28, weight = FontWeight.SemiBold) }
                     Spacer(Modifier.width(3.dp))
                     Text(unit, c.textSecondary, 14, Modifier.padding(bottom = 5.dp))
                 }
