@@ -34,7 +34,7 @@ function fakeCtx() {
     notify: async (_u: string, n: PluginNotice) => void notes.push(n),
     sense: async (_u: string, spec: SenseSpec | null) => void senses.push(spec),
   };
-  const store = new MetroStore(memSql(), { routes: "p_metro_routes", trip: "p_metro_trip", fix: "p_metro_fix" });
+  const store = new MetroStore(memSql(), { routes: "p_metro_routes", trip: "p_metro_trip", fix: "p_metro_fix", end: "p_metro_end" });
   return { svc: new MetroService(ctx as never, store), timers, notes, senses };
 }
 
@@ -121,7 +121,7 @@ test("地铁: 常用路线 校验, 定时, 在 B 附近反着走, 同一条消�
   assert.equal(first.live?.ongoing, true);
   assert.equal(first.live?.silent, false);
   assert.ok(first.live!.progress!.max > 1);
-  assert.deepEqual(first.actions?.map((a) => a.call), ["stop"]);
+  assert.deepEqual(first.actions?.map((a) => a.call), ["board", "stop"]);
   const last = notes[notes.length - 1]!;
   assert.equal(last.live?.ongoing, false);
   assert.equal(last.live?.progress?.value, last.live?.progress?.max);
@@ -142,11 +142,11 @@ test("地铁: 手动结束或换一趟时, 常驻通知改成已结束且不响"
 test("地铁: 插件页与总览卡片过界面检查, 动作能开始和结束行程", async () => {
   const { svc } = fakeCtx();
   const r = await svc.addRoute(U, { a: "车公庙", b: "深圳北站", name: "上班" }, WED_8);
-  expectView(renderPage(svc, U, WED_8), { slot: "app.page" });
+  expectView(renderPage(svc, U, WED_8), { slot: "space.panel" });
   expectView(renderGlance(svc, U, WED_8), { slot: "overview.card" });
   const reply = await actPage(svc, U, "start", { id: r.id });
   assert.match(reply!.toast!, /车公庙 → 深圳北站/);
-  expectView(renderPage(svc, U), { slot: "app.page" });
+  expectView(renderPage(svc, U), { slot: "space.panel" });
   expectView(renderGlance(svc, U), { slot: "overview.card" });
   await actPage(svc, U, "stop", {});
   assert.equal(svc.trip(U), null);
@@ -177,4 +177,70 @@ test("地铁: 常用路线起终点注册手机围栏 (换成 GPS 坐标), 围�
   await svc.removeRoute(U, r.id);
   assert.equal(senses.at(-1), null, "没有路线就撤掉围栏");
   await assert.rejects(svc.startAuto(U, WED_8), /还没有常用路线/);
+});
+
+test("地铁: 出发前列 3 班 (含换乘与到达), 按步行时间算出门; 不按时刻假装上车, 错过就往后滚, 到点只响一次", async () => {
+  const { svc, notes, timers } = fakeCtx();
+  const r = await svc.addRoute(U, { a: "车公庙", b: "深圳北站", at: "08:00", wa: "10" }, WED_8 - 60 * MIN);
+  const t = await svc.start(U, { route: r.id, why: "schedule" }, WED_8);
+  assert.equal(t.loc.phase, "pending");
+  assert.equal(t.alts!.length, 2);
+  assert.equal(t.walk, 10 * MIN);
+  const boards = [t.plan, ...t.alts!].map((p) => p.legs[0]!.board);
+  assert.ok(boards[0]! >= WED_8 + 10 * MIN, "出门加走到站之后才能上车");
+  for (let i = 1; i < boards.length; i++) assert.ok(boards[i]! > boards[i - 1]!);
+  for (const p of [t.plan, ...t.alts!]) assert.ok(p.arrive > p.legs[0]!.board);
+  const note = notes.at(-1)!;
+  assert.match(note.title!, /^\d\d:\d\d 出门 · 车公庙 → 深圳北站$/);
+  assert.equal(note.text.split("\n").filter((l) => /^[①②③] .*出门 · .*上车 · .*到$/.test(l)).length, 3);
+  assert.doesNotMatch(note.text, /\*\*|^#|`/m, "通知是纯文本");
+  assert.equal(note.live!.until, boards[0]! - 10 * MIN, "倒计时到出门");
+  assert.equal(timers.get(`metro:tick:${U}`), boards[0]! - 10 * MIN);
+  // 到出门时刻: 响一次 "该出门了", 同一班不再响
+  const before = notes.length;
+  await svc.tick(U, boards[0]! - 10 * MIN);
+  assert.equal(notes.length, before + 1);
+  assert.equal(notes.at(-1)!.live!.silent, false);
+  await svc.tick(U, boards[0]! - 9 * MIN);
+  assert.ok(notes.slice(before + 1).every((n) => n.live!.silent), "同一班只响一次");
+  // 第一班开走了人还在家: 不当作上车, 往后滚到后面的班
+  await svc.tick(U, boards[0]! + 1000);
+  const rolled = svc.trip(U)!;
+  assert.equal(rolled.loc.phase, "pending");
+  assert.ok(rolled.plan.legs[0]!.board > boards[0]!);
+  // 点 "已上车": 按现在上车重排, 进入车上
+  const now = boards[0]! + 2 * MIN;
+  const reply = await actPage(svc, U, "board", {});
+  assert.match(reply!.toast!, /已上车/);
+  const riding = svc.trip(U)!;
+  assert.equal(riding.loc.phase, "riding");
+  assert.equal(riding.alts, undefined);
+  assert.ok(now > 0);
+  // 出发前挂太久自动结束
+  await svc.start(U, { route: r.id }, WED_8);
+  await svc.tick(U, WED_8 + 91 * MIN);
+  assert.equal(svc.trip(U), null);
+});
+
+test("地铁: 一条路线来回用 上一趟到了 B 下一趟从 B 回; 没有线索时定时过后四小时算回程; dir 可指定", async () => {
+  const { svc } = fakeCtx();
+  const r = await svc.addRoute(U, { a: "车公庙", b: "深圳北站", at: "08:30", wa: "8", wb: "5" }, WED_8 - 60 * MIN);
+  assert.equal(svc.sideOf(U, r, WED_8), "a");
+  // 下午六点半 (当地), 没有定位也没有上一趟: 按定时判断是回程
+  const evening = Date.UTC(2026, 11, 2, 10, 30);
+  assert.equal(svc.sideOf(U, r, evening), "b");
+  // 早上去了深圳北站 (上车后到达), 晚上从深圳北站回, 走到站用 wb
+  const t = await svc.start(U, { route: r.id }, WED_8);
+  assert.equal(t.plan.from, "车公庙");
+  await svc.board(U, t.plan.legs[0]!.board);
+  await svc.tick(U, svc.trip(U)!.plan.arrive + 10 * MIN);
+  assert.equal(svc.trip(U), null);
+  const back = await svc.start(U, { route: r.id }, WED_8 + 4 * 60 * MIN);
+  assert.equal(back.plan.from, "深圳北站");
+  assert.equal(back.walk, 5 * MIN);
+  const forced = await svc.start(U, { route: r.id, dir: "ab" }, WED_8 + 4 * 60 * MIN);
+  assert.equal(forced.plan.from, "车公庙");
+  // 步行时间可改
+  assert.deepEqual([svc.editWalk(U, r.id, { wa: 12 }).wa, svc.store.route(U, r.id)!.wb], [12, 5]);
+  assert.throws(() => svc.editWalk(U, r.id, { wa: -1 }), /步行时间/);
 });

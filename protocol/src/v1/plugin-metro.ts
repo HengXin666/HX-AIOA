@@ -36,8 +36,8 @@ export type MetroFix = {
 export const METRO_PHASES = ["pending", "near_origin", "in_station", "riding", "near_dest", "arrived"] as const;
 export type MetroPhase = (typeof METRO_PHASES)[number];
 
-/** 开始行程 (POST PATH_METRO_TRIP): 给常用路线 id, 或直接给起终点站名。 */
-export type MetroTripStart = { route?: string; from?: string; to?: string };
+/** 开始行程 (POST PATH_METRO_TRIP): 给常用路线 id (dir: "ab" 去 B, "ba" 回 A, 不给按在哪头判断), 或直接给起终点站名。 */
+export type MetroTripStart = { route?: string; dir?: "ab" | "ba"; from?: string; to?: string };
 
 /** 到站数据的可信度: live 实时接口, schedule 时刻表, estimate 按发车间隔估。 */
 export type MetroConfidence = "live" | "schedule" | "estimate";

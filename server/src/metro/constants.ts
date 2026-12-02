@@ -43,6 +43,14 @@ export const MAX_ROUTES = 20;
 // 手机感知 (#223): 每个常用路线的起终点站各一个围栏 (米); 定时出发前后多久内算 "这一班"
 export const SENSE_R_M = 300;
 export const AUTO_WINDOW_MS = 90 * MIN_MS;
+// 出发前列几班; 出发前 (还没进站也没点 "已上车") 最多挂多久就自动结束
+export const OPTIONS = 3;
+export const PENDING_MAX_MS = 90 * MIN_MS;
+// 判断在哪头 (#223 之后): 上一趟停在哪站, 或较旧的定位, 多久内还算数; 定时出发过后多久起默认是回程
+export const END_FRESH_MS = 14 * 3_600_000;
+export const BACK_AFTER_MIN = 4 * 60;
+// 步行到站最多填多少分钟
+export const MAX_WALK_MIN = 120;
 export const WORKDAYS = "12345";
 export const SETTING_PROVIDER = "hengxin666.metro.provider";
 export const PROVIDER_TIMETABLE = "timetable";
