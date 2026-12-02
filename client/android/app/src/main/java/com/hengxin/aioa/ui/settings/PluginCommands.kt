@@ -18,8 +18,8 @@ sealed interface CommandRun {
     data class Share(val type: String) : CommandRun
 }
 
-/** commands 扩展点的一项; 没有 run 的是端上手写页面的命令 (如 GitHub 同步), 不在这里出现。 */
-data class PluginCommand(val plugin: String, val id: String, val title: String, val icon: String?, val run: CommandRun)
+/** commands 扩展点的一项; 没有 run 的是端上手写页面的命令 (如 GitHub 同步), 不在这里出现。shortcut: 也放进桌面快捷方式 (#223)。 */
+data class PluginCommand(val plugin: String, val id: String, val title: String, val icon: String?, val run: CommandRun, val shortcut: Boolean = false)
 
 private const val API_PREFIX = "api/"
 private const val KEY_RUN = "run"
@@ -47,7 +47,7 @@ object PluginCommands {
         val run = o.optJSONObject(KEY_RUN) ?: return@mapNotNull null
         val how = commandRun(run.optText("api"), run.optText("open"), run.optText("send"), run.optText("share")) ?: return@mapNotNull null
         val id = o.optText("id") ?: return@mapNotNull null
-        PluginCommand(o.optString("plugin"), id, o.optText("title") ?: id, o.optText("icon"), how)
+        PluginCommand(o.optString("plugin"), id, o.optText("title") ?: id, o.optText("icon"), how, o.optBoolean("shortcut"))
     }
 
     /**

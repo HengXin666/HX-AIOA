@@ -14,7 +14,7 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cached, isImage, load, peek, THUMB_MAX } from "../../core/blobcache";
 import { sizeText } from "../MessageParts";
-import { TONE } from "../overview/parts";
+import { TONE } from "../kit";
 
 // 文件类型 -> 图标与颜色 (对照 HX-CF-Drive icons.fileIcon): 文件夹琥珀, 图片青, 视频品红, 音频蓝, 文档绿, 代码绿, 压缩包灰
 export function typeOf(n: DriveNode): { icon: LucideIcon; color: string } {

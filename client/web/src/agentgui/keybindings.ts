@@ -16,6 +16,14 @@ export type Command =
   | "modelPicker.toggle"
   | "composer.mode"
   | "composer.stash"
+  | "composer.workspace"
+  | "pullRequest.copyNumber"
+  | "thread.undo"
+  | "rightPanel.toggleMaximized"
+  | "appearance.cycle"
+  | "preview.toggle"
+  | "host.picker"
+  | "git.branchPicker"
   | "turn.stop"
   | "queue.steer"
   | "queue.edit"
@@ -49,6 +57,14 @@ export const DEFAULT_KEYBINDINGS: Rule[] = [
   { key: "mod+shift+m", command: "modelPicker.toggle", when: "!terminalFocus && inSession" },
   { key: "mod+shift+a", command: "composer.mode", when: "!terminalFocus && inSession" },
   { key: "mod+s", command: "composer.stash", when: "!terminalFocus && inSession" },
+  { key: "mod+shift+x", command: "composer.workspace", when: "!terminalFocus && !inSession" },
+  { key: "mod+shift+k", command: "pullRequest.copyNumber", when: "!terminalFocus && inSession" },
+  { key: "mod+z", command: "thread.undo", when: "!terminalFocus && !editableFocus && inSession" },
+  { key: "mod+alt+e", command: "rightPanel.toggleMaximized", when: "inSession" },
+  { key: "mod+alt+shift+a", command: "appearance.cycle", when: "!terminalFocus" },
+  { key: "mod+shift+j", command: "preview.toggle", when: "!terminalFocus && inSession" },
+  { key: "mod+shift+h", command: "host.picker", when: "!terminalFocus" },
+  { key: "mod+shift+g", command: "git.branchPicker", when: "!terminalFocus && inSession" },
   { key: "mod+.", command: "turn.stop", when: "!terminalFocus && inSession" },
   { key: "mod+shift+enter", command: "queue.steer", when: "!terminalFocus && inSession" },
   { key: "alt+arrowup", command: "queue.edit", when: "composerFocus" },
@@ -75,6 +91,14 @@ export const COMMAND_LABEL: Record<string, string> = {
   "modelPicker.toggle": "模型面板",
   "composer.mode": "轮换权限模式",
   "composer.stash": "暂存 / 取回草稿",
+  "composer.workspace": "新会话运行位置: 本地 / 新 worktree",
+  "pullRequest.copyNumber": "复制当前分支的 PR 号",
+  "thread.undo": "撤销最后一轮 (回到它之前的快照)",
+  "rightPanel.toggleMaximized": "右栏最大化 / 还原",
+  "appearance.cycle": "外观轮换: 亮 / 暗 / 跟随系统",
+  "preview.toggle": "打开 / 收起预览 (主机端口)",
+  "host.picker": "选主机",
+  "git.branchPicker": "git 菜单 (切换 / 新建分支)",
   "turn.stop": "停止这一轮",
   "queue.steer": "排队的第一条插话",
   "queue.edit": "编辑最后一条排队消息",

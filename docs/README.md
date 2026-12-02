@@ -9,12 +9,14 @@
 | [v1.md](api/v1.md) | 总契约: 账号, 邀请与多人群, 接入 key, 事件模型, 规则, Agent, 工作台, 设置 |
 | [stream.md](api/stream.md) | `/api/v1/stream` WebSocket 帧 |
 | [chat.md](api/chat.md) | 群资料, 群消息, 群里的 Agent, 引用转发, 收藏, HTML 卡片 |
+| [hxoa.md](api/hxoa.md) | hxoa 管理接口: 内置插件 `hengxin666.hxoa`, 按账号独享 (#97, #104, #200) |
 | [connectors.md](api/connectors.md) | 各来源适配器的字段映射, 去重与分组 |
 | [spaces.md](api/spaces.md) | 工作台布局与组件 |
 | [plugin-ui.md](api/plugin-ui.md) | 插件界面: AIOA Kit 组件目录, 写法示例, 插槽与图标 (由 `npm run gen:ui-docs` 生成, #214) |
 | [github.md](api/github.md) | GitHub 页面接口 |
 | [cloud-agent.md](api/cloud-agent.md) | 云 Agent 网关插件: 接入与令牌加密, 工作区与分组, 后台提醒 Webhook, 额度归一 |
 | [plugins.md](api/plugins.md) | 插件市场与安装, 白名单, 账号启用与依赖检查, 单选改选, 插件设置, 开发模式, 服务端插件 (L2a, `defineServerPlugin`), 扩展点契约与事件, 握手三档, 插件数据 pdata, 待办插件 |
+| [metro.md](api/metro.md) | 地铁通勤插件: 算路, 行程, 位置上报, 到站数据源接口 |
 | [rules.md](api/rules.md) | 规则引擎: 匹配顺序, 动作, 降噪 |
 
 ## 功能 `features/`
@@ -43,6 +45,7 @@
 |---|---|
 | [agent-guide.md](agent-guide.md) | Agent 接入说明。地址已写进各 Agent 的长期指令, 不要移动或改名 |
 | [client/cli.md](client/cli.md) | `hxaioa` 命令行: 配置一次就能收发消息, 长连监听 |
+| [agent-push.md](agent-push.md) | 仅推送接法: Agent 用自己的定时任务跑主人的任务, 有结果才推到群里 (#168, #201) |
 | [../.agents/skills/hx-aioa-plugin/SKILL.md](../.agents/skills/hx-aioa-plugin/SKILL.md) | 插件开发 skill: 选层 (L0 / L1 / L2a / L3), 清单与扩展点契约, 服务端插件 SDK, 依赖与事件, 额度约束, 按端兼容, 验证与上架, 审查清单; 插件链路改了要同步它 (#176) |
 
 ## 部署与运维 `deploy/`
@@ -51,6 +54,7 @@
 
 | 文档 | 内容 |
 |---|---|
+| [cf-budget.md](deploy/cf-budget.md) | CF 免费额度的每项目标与红线, 怎么回看 (#169) |
 | [env.md](deploy/env.md) | 环境变量与密钥总表 (必填, 可选, 插件携带), 改变量必须同步 |
 | [cloudflare.md](deploy/cloudflare.md) | 服务端部署 (Workers, 密钥, CI) |
 | [cf-usage.md](deploy/cf-usage.md) | CF 额度页与免费额度 |
@@ -71,6 +75,7 @@
 | [android/browser.md](client/android/browser.md) | 安卓内置浏览器: 链接入口, 登录态, 走订阅代理, 广告拦截 |
 | [android/permissions.md](client/android/permissions.md) | 安卓权限清单: 现有, 规划, 申请时机 (#121) |
 | [android/navigation.md](client/android/navigation.md) | 安卓返回键与页面跳转规则, 入口清单 |
+| [android/notifications.md](client/android/notifications.md) | 安卓通知: 渠道, 同类合并与去重, Agent 待确认的按钮 |
 | [web/dev.md](client/web/dev.md) | Web 端本地开发, 目录, 规则, 部署方式 (#155) |
 | [web/parity.md](client/web/parity.md) | Web 与安卓按接口逐组对照, 缺口与进度 (#155) |
 
@@ -111,12 +116,12 @@
 | [ui-spec/layouts-v2-screens-2.md](design/ui-spec/layouts-v2-screens-2.md) | 布局 v2 逐屏 S10-S18: 来源镜头 (多来源合流) 与单个来源, 插件界面, 资源站与钉住的工具 / 空间, 参与者, 我与插件管理, 连接与一键接入, 全局状态与系统会话, 平板, 身份 (账号 / 服务器 / 空间切换); 每屏就绪表 (#230) |
 | [ui-spec/hx-ktui.md](design/ui-spec/hx-ktui.md) | HX-KTUI: 安卓 Compose 对齐 HX-UI 的组件对照表, 复杂控件 (终端, Markdown, 图表, 蓝图等) 的实现方案, 分阶段路线图 |
 | [web-arch.md](design/web-arch.md) | Web 端架构: 同源 CF 静态资源部署, HX-UI 2 电脑三栏布局, 额度规则, Web Push, 图表重做, 插件按端兼容声明与 CI 校验; 桌面客户端候选 (#155) |
+| [agent-gui-impl.md](design/agent-gui-impl.md) | Agent GUI 实现契约: 探针, 服务端 + 协议, Web 三路的接口, 改契约先改它 (#126) |
+| [agent-gui-t3code-features.md](design/agent-gui-t3code-features.md) | Agent GUI 与 t3code 的功能对等表, 每项的入口与验收 (#126) |
+| [probe-cross-platform.md](design/probe-cross-platform.md) | 探针跨平台: 对照 t3code 的平台层 (#126) |
+| [plugin-market-v2.md](design/plugin-market-v2.md) | 插件市场 v2: 信任, 展示, 标签, 共享与邀请 (#202 到 #205) |
 | [plugin-arch.md](design/plugin-arch.md) | 插件体系定稿 v1 (D 方案): 结论, 清单 v2, 运行时, 数据, 权限, 请求预算, 实施顺序 (#99) |
 | [weekly-report/prototype.html](design/weekly-report/prototype.html) | 周报原型: 单文件无外链, 平台使用 (前台时长, 打开次数, 活跃时段), 消息, 人际, 配置计数, 本机记录 (传输, 终端, 请求, 电量, 通知), GitHub 一角; 模拟数据 (#140) |
-
-## 过程记录 `aegis/`
-
-任务意图, 检查点与证据, 由 `aegis-workspace.py` 维护, 不手改。
 
 ## 新增文档
 

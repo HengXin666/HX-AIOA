@@ -10,7 +10,7 @@ import { useVisible } from "../../app/hooks";
 import { link as hub } from "../../core/link";
 import { spaceData, spaceIcon } from "../../core/spaces";
 import { PageHeader } from "../kit/Panes";
-import { Panel, Quiet } from "../overview/parts";
+import { KitBlock, KitQuiet } from "../kit";
 import { NavIcon } from "../shell/NavIcon";
 import { ItemView, seriesKey, type Source } from "./items";
 import { TodoSpace, wholeTodo } from "./TodoSpace";
@@ -54,7 +54,7 @@ function Grid({ space }: { space: SpaceWithState }) {
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
         {panels.length === 0 ? (
-          <Quiet icon={<LayoutGrid />}>这个空间还没有面板</Quiet>
+          <KitQuiet icon={<LayoutGrid />}>这个空间还没有面板</KitQuiet>
         ) : (
           <div className="grid grid-cols-1 gap-4 p-4 md:grid-cols-2 xl:grid-cols-4">
             {panels.map((p) => (
@@ -62,14 +62,14 @@ function Grid({ space }: { space: SpaceWithState }) {
                 key={p.id}
                 className={`min-w-0 ${SPAN_CLASS[PANEL_SPAN[panelSizeOf(space, p)]]}`}
               >
-                <Panel
+                <KitBlock
                   title={p.title}
                   icon={<NavIcon icon={p.icon} fallback={LayoutGrid} />}
                 >
                   {p.items.map((it) => (
                     <ItemView key={it.id} space={space} item={it} src={src} />
                   ))}
-                </Panel>
+                </KitBlock>
               </div>
             ))}
           </div>

@@ -23,7 +23,7 @@
 | 主题与令牌 | `AioaTheme`, `Aioa.colors` / `Aioa.metrics` / `Aioa.tokens`; 形状 / 尺寸 / 动效 `AioaShape` / `AioaSize` / `AioaMotion` (规范 `docs/design/ui-spec/android-components.md`, 不再写数字圆角) | `Tokens.kt`, `Spec.kt` |
 | 文字 | `Text` (单行, 等宽数字), `Paragraph` (多行) | `Card.kt`, `States.kt` |
 | 图标 | `Icon(name, tint, size)` (lucide 名) | `Icons.kt`, `LucideIcons.kt` |
-| 分组列表 (页面与插件列表的默认写法) | `HomeSection` (小标题 + 一组), `ListGroup` (只要那张描边圆角卡), `HomeRow` (一行: lead / 标题 / 次行 `subLines` / 右侧 `end` / 下方 `extra`, 行间 `divider`), `SectionTitle`, `Glyph` (行首图标块; 内容不是图标时用底座 `GlyphBox`) | `HomeBlocks.kt` |
+| 分组列表 (存量页面的写法; 新页面区块与插件界面先用上一行的 Kit 件, `KitRowGroup` / `KitRow` 就是它们的封装) | `HomeSection` (小标题 + 一组), `ListGroup` (只要那张描边圆角卡), `HomeRow` (一行: lead / 标题 / 次行 `subLines` / 右侧 `end` / 下方 `extra`, 行间 `divider`), `SectionTitle`, `Glyph` (行首图标块; 内容不是图标时用底座 `GlyphBox`) | `HomeBlocks.kt` |
 | 卡片 | `Card`, `CardHeader`, `StatCard`, `Panel`, `StatTile` (一格数字, 图标可空, `valueColor` 给语义色) | `Card.kt`, `HomeCharts.kt`, `HomeBlocks.kt` |
 | 按钮 | `HxButton` (variant / size 同 HX-UI, `loading` 保留文字转圈, 每屏一个 Default); `Chip` (可点的筛选, 选择); `PillButton` 只是 `TaskCard` 选项的小号 `HxButton` | `HxButton.kt`, `Controls.kt`, `TaskCard.kt` |
 | 输入框 | `Field` (标签在上, 浅底, 高 48, 字 16, 错误在下; 单行与多行) | `Field.kt` |
@@ -34,7 +34,7 @@
 | 标签与计数 | `SoftTag`, `CountChip`, `Dot`, `LiveDot` | `HomeBlocks.kt`, `HomeShell.kt`, `Card.kt`, `HomeCharts.kt` |
 | 开关, 进度 | `FlatSwitch`, `ProgressBar`, `ProgressLine`, `CheckBox` | `HomeBlocks.kt`, `TaskCard.kt` |
 | 三态 | `StateBody` (加载 / 空 / 错误 / 过期), `Skeleton` | `States.kt`, `Card.kt` |
-| 图表 | `Sparkline`, `LineChart`, `AreaChart`, `Ring`, `Meter`, `Heatmap`, `MixChart`, `ComboChart`, `RadialBars`, 配色 `chartPalette()` / `hxPalette()`; 深色荧光画法 `neonStroke` / `neonFill` / `neonDot` / `neonArc` / `neonBar` (`docs/design/ui-spec/android-components.md` 第 5 节) | `Chart.kt`, `HomeCharts.kt`, `GhCharts.kt`, `ComboChart.kt`, `RadialCharts.kt`, `ChartPalette.kt`, `Neon.kt` |
+| 图表 | `Sparkline`, `LineChart`, `AreaChart`, `Ring`, `Meter`, `Heatmap`, `MixChart`, `ComboChart` (额度线 `limit`, 悬停读数 `tipLabel` / `tipValue`, 系列 `offset` / `dashed`, #215), `RadialBars`, 配色 `chartPalette()` / `hxPalette()`; 深色荧光画法 `neonStroke` / `neonFill` / `neonDot` / `neonArc` / `neonBar` (`docs/design/ui-spec/android-components.md` 第 5 节) | `Chart.kt`, `HomeCharts.kt`, `GhCharts.kt`, `ComboChart.kt`, `RadialCharts.kt`, `ChartPalette.kt`, `Neon.kt` |
 | 布局 | `Adaptive` / `AdaptiveGrid` (按宽度排列), `AppScaffold`, `HomeShell` | `Adaptive.kt`, `Nav.kt`, `HomeShell.kt` |
 | 点按 | `Modifier.pressable` (带回弹), `Modifier.pointerTap` (列表行, 不回弹) | `Card.kt`, `HomeSidebar.kt` |
 

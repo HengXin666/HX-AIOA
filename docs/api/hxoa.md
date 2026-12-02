@@ -10,12 +10,12 @@
 | `POST /api/v1/hxoa` | `{name, base, token}` 新接入, token 必须是管理令牌; 先 hello 验证; 最多 20 条 |
 | `PATCH /api/v1/hxoa/{id}` | `{name}` 改名 |
 | `DELETE /api/v1/hxoa/{id}` | 删接入 (管理令牌要在 hxoa 面板删) |
-| `GET /api/v1/hxoa/{id}/state` | `HxoaState`: `server`, `publicUrl`, `tunnel?`, `workspaces` (含 `home` 关联的 home 库 id; 连接令牌的身份名, 在线, 最近访问, 操作数, worker 状态, `home` 配对的 home 库令牌, `auto` 是否配对时自动建的; **不含**令牌密钥) |
+| `GET /api/v1/hxoa/{id}/state` | `HxoaState`: `server`, `publicUrl`, `tunnel?`, `workspaces` (含 `home` 关联的 home 库 id, `homeLib` 是否登记过的 home 库 (hxoa 2.10.0+); 连接令牌的身份名, 在线, 最近访问, 操作数, worker 状态, `home` 配对的 home 库令牌, `auto` 是否配对时自动建的; **不含**令牌密钥) |
 | `GET /api/v1/hxoa/{id}/browse?path=` | 目录选择: `{path, parent, dirs, git}`, path 为空时是 hxoa 用户的家目录 |
 | `POST /api/v1/hxoa/{id}/mkdir` | `{parent, name}` 在 parent 下新建一个文件夹 → `{path}` |
 | `POST /api/v1/hxoa/{id}/workspaces` | `{name?, path, workers?, exec?}` 添加工作区 (exec 默认 true) → `{id}` |
-| `PATCH /api/v1/hxoa/{id}/workspaces/{ws}` | `{name?, workers?, exec?, home?}`; `home` 是另一个工作区的 id, `""` 取消关联 (hxoa 2.9.0+) |
-| `POST /api/v1/hxoa/{id}/workspaces/{ws}/home` | `{name}` 给工作区新建 home 库并关联 → `{id, path}`: 在它的同级目录建文件夹 `name` (已有同名文件夹就直接用), 加成工作区 (不开 workers, 允许执行), 再关联; 关联失败时删掉刚加的工作区 (目录不删) (hxoa 2.9.0+) |
+| `PATCH /api/v1/hxoa/{id}/workspaces/{ws}` | `{name?, workers?, exec?, home?, homeLib?}`; `home` 是另一个工作区的 id, `""` 取消关联 (hxoa 2.9.0+); `homeLib` 登记 / 改回 home 库 (2.10.0+, 转发成 hxoa 的 `home_lib`) |
+| `POST /api/v1/hxoa/{id}/workspaces/{ws}/home` | `{name}` 给工作区新建 home 库并关联 → `{id, path}`: 在它的同级目录建文件夹 `name` (已有同名文件夹就直接用), 登记成 home 库 (`home_lib`, 不开 workers, 允许执行), 再关联; 关联失败时删掉刚加的工作区 (目录不删) (hxoa 2.9.0+) |
 | `DELETE /api/v1/hxoa/{id}/workspaces/{ws}` | 删除工作区 (它的连接令牌一并失效) |
 | `POST /api/v1/hxoa/{id}/workspaces/{ws}/tokens` | `{label}` 新建连接令牌 → `{token, prompt}`, prompt 就是要发给 AI 的连接提示 |
 | `GET /api/v1/hxoa/{id}/tokens/{tok}/prompt` | `{prompt}` 连接提示 (含令牌) |
@@ -27,3 +27,7 @@
 关联 home 库 (hxoa 2.9.0+): 工作区关联一个 home 库后, 它的每个连接令牌在 home 库里自动配一个同名令牌 (`auto`), 连接提示 (`prompt`) 同时带上两条登录; 规则同 hxoa: 不能关联自己, 被别人当 home 库的不能再关联, 已关联 home 库的不能当别人的 home 库 (`hxoaHomeChoices`)。只有一个工作区时也能用上面的接口一键新建 (默认名 `<工作区名>-home`, `hxoaHomeDefault`)。两端 (资源页的 hxoa 与云 Agent 对话里的 "本机工作区") 只在 `hello.server` 不低于 `HXOA_HOME_SINCE` 时给这个选项, 自动建的令牌不单独列出, 在配对的连接上标注。
 
 停用时带 `?purge=1` 清空全部接入。
+
+home 库单独登记 (hxoa 2.10.0+, `HXOA_HOMELIB_SINCE`): 只有 `homeLib` 的工作区能被关联, home 库自己不能再关联, 还被关联着的不能改回; 2.10.0 之前被关联的工作区由 hxoa 启动时自动登记。两端与 hxoa 面板一样把项目工作区与 home 库分开列 (`hxoaSplit`), 收起的工作区行上直接标 "home: <名字>" 或 "home 库 · n 个项目"。添加工作区时 `POST .../workspaces` 可带 `homeLib: true`。
+
+管理界面 (#216): `server/src/hxoa/view.ts` 拼 plugin-view (`HXOA_VIEW`), 清单挂到 `app.page` (`HXOA_PAGE_MOUNT`), 两端用 AIOA Kit 画; 动作 `prompt` / `addToken` 回 `ViewReply.copy` 把连接提示放进剪贴板。

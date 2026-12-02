@@ -47,6 +47,9 @@ function typed(tid: string, d: string, out: (s: string) => void): void {
 
 // 新协议 term_frame (同真探针 probe-agent-term.mjs): 输出带序号进缓冲, 脱离后凭凭证接回并补发
 const bufs = new Map<string, { text: string; resume: string; prev?: string; on: boolean }>();
+// 终端用 canvas 画, 页面里读不到字: 浏览器测试从这里读模拟终端的全部输出
+(globalThis as { __agMockTerm?: () => string }).__agMockTerm = () => [...bufs.values()].map((b) => b.text).join("\n");
+
 export function mockTermFrame(f: Record<string, unknown>, emit: (f: unknown) => void): void {
   const sid = String(f.sid);
   const send = (x: Record<string, unknown>) => emit({ t: "term_frame", f: { sid, ...x } });
@@ -87,6 +90,17 @@ export function mockTermFrame(f: Record<string, unknown>, emit: (f: unknown) => 
   }
 }
 
+// 与 dev-mock.ts 的 CWD 同一个目录, worktree 会话才归到同一个项目
+const MOCK_REPO = "~/code/HX-AIOA";
+const MOCK_PKG = ["dev", "build", "test", "typecheck"].map((n) => ({ name: n, cmd: `npm run ${n}` }));
+let mockScripts: unknown[] = [];
+/** 模拟 worktree 模式建会话: cwd 换到 worktree 目录, 新分支 aioa/<sid> */
+export function mockWorktree(sid: string, w: Record<string, unknown>) {
+  const branch = String(w.branch || `aioa/${sid}`);
+  const path = `/home/hx/.hx-aioa/agent/worktrees/HX-AIOA-1a2b3c/${branch.replace(/\//g, "-")}`;
+  return { cwd: path, branch, worktree: { path, branch, base: String(w.base || "oa_3"), repo: MOCK_REPO } };
+}
+
 /** 处理 git / 终端的 hx; 不是这类方法返回 undefined; 出错抛异常 */
 export function mockShell(m: string, p: Record<string, unknown>, emit: (f: unknown) => void): unknown {
   const term = (tid: string, s: string) => emit({ t: "term", tid, d: b64(s) });
@@ -99,6 +113,28 @@ export function mockShell(m: string, p: Record<string, unknown>, emit: (f: unkno
     }
     case "git/branches":
       return { current: "oa_3", branches: BRANCHES };
+    case "worktree/bases":
+      if (!/HX-AIOA/.test(String(p.cwd ?? ""))) throw new Error("这个目录不在 git 仓库里, 不能开 worktree");
+      return { repo: MOCK_REPO, current: "oa_3", branches: BRANCHES };
+    case "worktree/remove":
+      return { removed: true };
+    // worktree 清理: 一个可清, 一个有改动
+    case "worktree/sweep":
+      return { list: [{ sid: "wt1", title: "加个开关", branch: "aioa/s16", base: "origin/main", clean: true, reason: "", ...(p.now ? { removed: true } : {}) }, { sid: "wt2", title: "改登录页", branch: "aioa/s17", base: "origin/main", clean: false, reason: "有没提交的改动" }] };
+    // 预览: 两个假端口, 凭证固定
+    case "preview/ports":
+      return { ports: [5173, 3000, 8080] };
+    case "preview/open":
+      return { token: "mocktoken", path: `/pv/mock-${String(p.port)}/` };
+    // 主机负载: ?agload 时模拟吃紧 (左栏出提醒)
+    case "host/load":
+      return /[?&]agload\b/.test(location.search) ? { cpu: 0.97, load1: 15.6, cpus: 16, mem: 0.95, memTotal: 32 << 30 } : { cpu: 0.2, load1: 1.1, cpus: 16, mem: 0.5, memTotal: 32 << 30 };
+    // 项目脚本: 存在模拟里 (刷新就没了)
+    case "scripts/save":
+      mockScripts = (p.scripts as typeof mockScripts) ?? [];
+      return { project: MOCK_REPO, scripts: mockScripts, pkg: MOCK_PKG };
+    case "scripts/list":
+      return { project: MOCK_REPO, scripts: mockScripts, pkg: MOCK_PKG };
     case "git/checkout":
       return { current: String(p.branch), branches: BRANCHES };
     case "git/commit":

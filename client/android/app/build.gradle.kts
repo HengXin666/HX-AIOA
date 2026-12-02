@@ -13,6 +13,8 @@ val ciBuildNumber: Int = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
 android {
     namespace = "com.hengxin.aioa"
     compileSdk = 37
+    // 插件界面 JSON 解析 (PvJson) 单放一个目录: :ui 的桌面截图测试 (组件库截图, #219) 也编它, 两边解析同一份代码
+    sourceSets["main"].java.srcDir("src/pvjson/kotlin")
 
     defaultConfig {
         applicationId = "com.hengxin.aioa"

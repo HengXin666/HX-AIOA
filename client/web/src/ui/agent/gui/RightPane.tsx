@@ -2,7 +2,7 @@ import { Button } from "@hx/ui/ui/button";
 import { Spin } from "@hx/ui/ui/spin";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@hx/ui/ui/tabs";
 import { IconButton, PlanCard } from "@hx/ui/agent";
-import { ArrowLeft, File, Folder, FolderTree, GitCompare, ListTodo, TextSearch, X } from "lucide-react";
+import { ArrowLeft, File, Folder, FolderTree, GitCompare, GitPullRequest, Globe, ListTodo, Maximize2, Minimize2, TextSearch, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useConn } from "../../../agentgui/hooks";
 import type { View } from "../../../agentgui/reduce";
@@ -12,6 +12,8 @@ import { useGui } from "./ctx";
 import { ChangesPane } from "./ChangesPane";
 import { planItems } from "../../../agentgui/toAgent";
 import { SearchPane } from "./SearchPane";
+import { PrPane } from "./PrPane";
+import { PreviewPane } from "./PreviewPane";
 
 // 文件页要打开的文件与行; n 让同一个文件再点一次也会重新打开
 type Target = { path: string; line?: number; n: number };
@@ -48,7 +50,7 @@ function State({ s }: { s: Load<unknown> }) {
 // 与会话顶栏的视图切换同样子
 const TAB = "px-2.5 text-[13px]";
 // 右栏: 改动 (范围 / 文件树 / diff, ChangesPane) | 文件 (树 + 预览) | 搜索 (全文) | 计划
-export function RightPane({ tab, setTab, path, view, onClose }: { tab: RightTab; setTab: (t: RightTab) => void; path?: string; view: View; onClose: () => void }) {
+export function RightPane({ tab, setTab, path, view, onClose, max, onMax }: { tab: RightTab; setTab: (t: RightTab) => void; path?: string; view: View; onClose: () => void; max?: boolean; onMax?: () => void }) {
   const { sid } = useGui();
   const [target, setTarget] = useState<Target | undefined>();
   // openRight("files", 路径): 文件页直接打开这个文件 (文件搜索回车)
@@ -80,8 +82,21 @@ export function RightPane({ tab, setTab, path, view, onClose }: { tab: RightTab;
             <ListTodo className="size-3.5" />
             计划
           </TabsTrigger>
+          <TabsTrigger value="prs" className={TAB}>
+            <GitPullRequest className="size-3.5" />
+            PR
+          </TabsTrigger>
+          <TabsTrigger value="preview" className={TAB}>
+            <Globe className="size-3.5" />
+            预览
+          </TabsTrigger>
         </TabsList>
-        <IconButton label="收起右栏" onClick={onClose} className="ml-auto size-8 text-muted-foreground [&_svg]:size-4">
+        {onMax && (
+          <IconButton label={max ? "还原右栏 (Ctrl Alt E)" : "最大化右栏 (Ctrl Alt E)"} onClick={onMax} className="ml-auto size-8 text-muted-foreground [&_svg]:size-4">
+            {max ? <Minimize2 /> : <Maximize2 />}
+          </IconButton>
+        )}
+        <IconButton label="收起右栏" onClick={onClose} className={`${onMax ? "" : "ml-auto "}size-8 text-muted-foreground [&_svg]:size-4`}>
           <X />
         </IconButton>
       </div>
@@ -96,6 +111,12 @@ export function RightPane({ tab, setTab, path, view, onClose }: { tab: RightTab;
       </TabsContent>
       <TabsContent value="plan" className="min-h-0 flex-1 overflow-auto p-3">
         <Plans view={view} />
+      </TabsContent>
+      <TabsContent value="prs" className="min-h-0 flex-1 overflow-auto">
+        <PrPane key={sid} />
+      </TabsContent>
+      <TabsContent value="preview" className="min-h-0 flex-1">
+        <PreviewPane key={sid} />
       </TabsContent>
     </Tabs>
   );

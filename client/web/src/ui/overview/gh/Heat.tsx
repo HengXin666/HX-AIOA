@@ -10,7 +10,7 @@ import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
 import { Flame, CalendarDays, GitCommitHorizontal, Trophy } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../../../core/auth";
-import { Panel, TONE } from "../parts";
+import { KitBlock, TONE } from "../../kit";
 
 const CELL_MAX = 22;
 const LABEL_W = 24;
@@ -62,10 +62,9 @@ export function Heat({
   );
   const years = first?.years ?? [];
   return (
-    <Panel
+    <KitBlock
       title="提交热力"
       icon={<GHeat />}
-      tone="green"
       hint={year === RECENT ? `本周 ${week} 次` : `${year} 年 ${total} 次`}
       className={className}
       action={
@@ -149,6 +148,6 @@ export function Heat({
             : `正在补全部历史, 还剩 ${bf.pending} / ${bf.repos} 个仓库`}
         </p>
       )}
-    </Panel>
+    </KitBlock>
   );
 }

@@ -8,7 +8,7 @@ import { useSession } from "./hooks";
 
 // 终端页与工作台抽屉共用 (#126): 把一个 TermSession 接到渲染引擎上
 // 输出先缓着等引擎建好; 输入 / 改尺寸回到会话; 激活时重排并聚焦; 引擎只随会话建一次
-export function useTermEngine(session: TermSession, box: RefObject<HTMLDivElement | null>, opt: { fontSize: number; active: boolean; input?: (d: string) => string }): { eng: RefObject<TermEngine | null>; err: string } {
+export function useTermEngine(session: TermSession, box: RefObject<HTMLDivElement | null>, opt: { fontSize: number; active: boolean; input?: (d: string) => string; onLink?: (uri: string) => boolean }): { eng: RefObject<TermEngine | null>; err: string } {
   const eng = useRef<TermEngine | null>(null);
   const [err, setErr] = useState("");
   const map = useRef(opt.input);
@@ -21,7 +21,7 @@ export function useTermEngine(session: TermSession, box: RefObject<HTMLDivElemen
     const pending: Uint8Array[] = [];
     const offOut = session.output.on((b) => (eng.current ? eng.current.write(b) : pending.push(b)));
     const cleanup: (() => void)[] = [offOut];
-    void createEngine(box.current!, { fontSize: opt.fontSize })
+    void createEngine(box.current!, { fontSize: opt.fontSize, onLink: (u) => opt.onLink?.(u) ?? false })
       .then((e) => {
         if (dead) return e.dispose();
         eng.current = e;

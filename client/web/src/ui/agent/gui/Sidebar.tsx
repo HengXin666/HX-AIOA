@@ -1,5 +1,5 @@
 import { SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem } from "@hx/ui/ui/sidebar";
-import { Archive, BookOpen, ChartColumn, Inbox, Settings, SquarePen } from "lucide-react";
+import { Archive, BookOpen, ChartColumn, CircleDot, Inbox, Settings, SquarePen } from "lucide-react";
 import { STORAGE_AG_MODE, TXT_NEW_SESSION } from "../../../agentgui/constants";
 import { useAgHub, useConn, usePairs } from "../../../agentgui/hooks";
 import { agPrefs, key, useAgPrefs } from "../../../agentgui/prefs";
@@ -7,8 +7,9 @@ import { newSessionIn } from "../../../agentgui/tree";
 import { ScopeFix, useAgentDenied } from "../../resources/ProbeDialogs";
 import { KeyOf } from "./Keys";
 import { STORAGE_NEW_CWD } from "./NewSession";
-import { GUIDE, guiLink, INBOX, SETTINGS, USAGE } from "./parts";
+import { GUIDE, guiLink, INBOX, ISSUES, SETTINGS, USAGE } from "./parts";
 import { SidebarTree, type Row } from "./SidebarTree";
+import { HostPressure } from "./HostPressure";
 
 // 左栏与外壳侧栏同一套 HX-UI Sidebar 菜单件; 主机选择器与搜索都在外壳顶栏 (一条顶栏, 一个 Ctrl+K 面板, 同 t3code)
 // 会话区是文件夹树 (SidebarTree): 拖放, 右键 / 长按菜单, 就地改名
@@ -20,7 +21,8 @@ export function Sidebar({ host, sid }: { host: string; sid?: string }) {
   const hubHost = hub.hosts.find((h) => h.subject === host);
   const direct = c.state === "ready" || c.sessions.length > 0;
   const rows: Row[] = [...(direct ? c.sessions : (hubHost?.sessions ?? []))].sort((a, b) => b.updated - a.updated);
-  const settledN = rows.filter((r) => prefs.settled.includes(key(host, r.id))).length;
+  // 手动归档, 暂停中, 自动归档 (n 天不活跃) 的都收在 "显示归档" 里
+  const settledN = rows.filter((r) => agPrefs.hidden(key(host, r.id), r)).length;
   const waiting = new Set(hub.cards.filter((x) => x.host === host).map((x) => x.sid));
   const cur = rows.find((r) => r.id === sid);
   const scope = useAgentDenied(host);
@@ -55,6 +57,14 @@ export function Sidebar({ host, sid }: { host: string; sid?: string }) {
             </SidebarMenuButton>
             {hub.cards.length > 0 && <SidebarMenuBadge className="text-destructive">{hub.cards.length}</SidebarMenuBadge>}
           </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton asChild isActive={location.hash.startsWith(guiLink(ISSUES))}>
+              <a href={guiLink(ISSUES)} title="项目 GitHub 仓库的 issue, 可直接交给 Agent 做">
+                <CircleDot />
+                <span>Issue</span>
+              </a>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
         </SidebarMenu>
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
@@ -71,6 +81,7 @@ export function Sidebar({ host, sid }: { host: string; sid?: string }) {
         )}
         {host && rows.length === 0 && <p className="px-4 py-6 text-center text-xs text-muted-foreground">{c.state === "ready" ? "还没有会话, 右键这里可新建文件夹" : "连上主机后显示会话"}</p>}
       </div>
+      {host && <HostPressure host={host} />}
       <SidebarMenu className="shrink-0 p-2">
         <SidebarMenuItem>
           <SidebarMenuButton asChild>

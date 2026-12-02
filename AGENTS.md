@@ -20,7 +20,6 @@ HX-AIOA (All In One App) 是一个个人用的随处可用对话入口: 把各�
 | `client/web/` | Web 端 (只做电脑宽度, 终端页例外, 随 Worker 静态资源部署), 架构见 `docs/design/web-arch.md`, 规范见 `client/web/AGENTS.md` | React 19 + HX-UI 2 + Vite (#155) |
 | `client/android/` | 原生安卓端, 规范 (组件白名单, 插件界面排法, 验证) 见 `client/android/AGENTS.md` | Kotlin + Jetpack Compose + OkHttp |
 | `tools/` | 主机探针 (`probe*.mjs`, 装法 `server/public/install.sh` / `install.ps1`), 端到端自测 (`e2e-*.mjs`), 延迟压测等辅助脚本 | Node.js |
-| `docs/aegis/` | Aegis 工作区记录 (计划, 证据, ADR) | Markdown |
 
 issue 按端打标签: `安卓` (`client/android`), `Web` (`client/web`), `后端` (`server` `protocol`), 另有 `插件` `Agent`; 跨端的同时打多个。某一端专属的文档放 `docs/client/<端>/` 与 `docs/deploy/<端>/`, 与代码目录对应。
 
@@ -28,14 +27,22 @@ issue 按端打标签: `安卓` (`client/android`), `Web` (`client/web`), `后�
 
 两端界面先用 AIOA Kit (#214, 设计 `docs/design/ui-kit.md`): 目录 `protocol/src/v1/ui-kit.ts` 是唯一真源, Web `client/web/src/ui/kit` 与安卓 `kit` 包同名实现; 插件界面一律经 `views` + 插槽 `mounts` (`protocol/src/v1/ui-slots.ts`), 不在两端写插件专属界面; 改了目录或插槽后跑 `npm run gen:ui-docs`。
 
-主人私有源的服务端插件 (#207) 构建时挂到 `server/src/private/` (`npm run gen:private`, `npm install` 时也跑), 私有源克隆放 `private/`; 这些目录与生成的 `protocol/src/v1/plugin-l2a-private.ts` 都不进仓库, 契约见 `docs/design/private-plugins.md`。
+界面改动提交前自审, 不等人提醒 (#214), 结果写进提交正文或 issue 评论:
+
+1. 只用 AIOA Kit 与 HX-UI 白名单 (两端 `AGENTS.md`), 没有新增原生控件与写死样式, `npm run check:kit` 通过。
+2. 插件界面只经 `views` + `mounts`, 每个界面的单测调用 `expectView` 且通过; 不在主仓为某个插件 (含私有源插件) 写专属界面或判断插件 id。
+3. 两端一起改; 只改一端时在 issue 里写明原因与另一端的跟进。
+4. 截图与主应用同类页面并排对照 (Web `?pvmock`, 安卓 `PluginViewCompareTest`), 看不出是两套 UI。
+5. 新件或新插槽先登记 `protocol/src/v1/ui-kit.ts` / `ui-slots.ts`, 跑 `npm run gen:ui-docs`, 再写两端实现。
+
+主人私有源的服务端插件 (#207) 构建时挂到 `server/src/private/` (`npm run gen:private`, `npm install` 时也跑), 私有源克隆放 `private/`; 这些目录与生成的 `protocol/src/v1/plugin-l2a-private.ts` 都不进仓库, 契约见 `docs/design/private-plugins.md`。私有源仓库与第三方源模板 (`templates/plugin-index`) 各自带一份 `AGENTS.md`, 写同一套插件与界面规则, 改这里的规则时同步它们。
 
 协议改动必须先改 `protocol/`, 再同步 `server/`, `client/web/`, `client/android/` 中的对应实现 (安卓端在 `proto/Frames.kt`)。
 
 ## 3. 工作流程
 
-- 以 Aegis 作为首要调度流程: 非平凡任务先对齐基线, 再写计划, 分切片执行, 完成前给出新鲜的验证证据。
-- 记录写入 `docs/aegis/`, 用 `aegis-workspace.py` 管理, 不要手工改 `BASELINE-GOVERNANCE.md`。
+- 工作流程用 pstack: 非平凡任务从 `/poteto-mode` 开始, 按它选的 playbook 走 (pstack 在 HX-Home `.agents/pstack/`, 名称映射在 `.agents/pstack-harness/`)。本文件的规则比 pstack 的风格优先。
+- 验证证据 (命令, 退出码, 截图) 写进提交正文或 PR 正文, 截图放 PR 评论, 不在仓库里另建记录目录。
 - 改动保持最小且可验证, 不要新增没有证据支撑的目录, fallback 或兼容路径。
 - 没有跑过验证命令, 不要声称 "完成" 或 "通过"。
 - 合入 (当前协作模式, 严格执行): 需求完成并验证后, 直接合入 main, 推到远程并部署; 推到远程的改动都必须合入主线。只有用户明确说不合入时例外。
@@ -76,6 +83,8 @@ node tools/e2e-agent-xplat.mjs  # 跨平台 Agent e2e: 回放录制的真 Agent 
 - 免费额度瓶颈是 SQLite 每天 10 万行写入: 只持久化真正的消息, 在线状态与输入中等瞬时状态不落库。
 - 安卓长连接运行在独立的 `:link` 进程, 该进程不得加载任何 UI 或 Compose 类。
 - 消息带递增序号 `seq`, 断线重连按序号补拉; 推送只负责唤醒, 消息以服务端为准。
+- 指标不逐点落库 (每个主体的最新值最多每 5 分钟写一次), 任务进度最多每 30 秒写一次; 根因与同类合并从最近 `RECENT_SCAN` 条收件箱推算, 不另写表。
+- 每个 Durable Object 只有一个闹钟, 兜底推送, 聚合窗口, 确认超时都经 `Timers` 复用它。
 
 ## 7. 端的范围与规范文件维护 (硬性)
 

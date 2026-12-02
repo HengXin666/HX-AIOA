@@ -2,6 +2,7 @@ import { CLIENT_ANY, CLIENT_CAPS, CLIENT_KINDS, type ClientKind } from "./client
 import { parseManifest, type PluginManifest } from "./plugin";
 import { buildFloor, clientsOf, kindsOf, missingCaps, needLabel, uiNeeds } from "./plugin-clients";
 import { L2A_TENANCY, isL2a } from "./plugin-l2a";
+import { entryDupError } from "./plugin-page-dedupe";
 import { PLUGIN_CATEGORIES } from "./plugin-show";
 import { ERR_TENANCY, TENANCY_FIELD, sameTenancy, tenancyError, tenancyLabel } from "./plugin-tenancy";
 
@@ -26,6 +27,9 @@ export function checkManifest(raw: unknown, opts: ManifestCheckOptions = {}): Ma
   const warns: string[] = [];
   const strict = opts.strict || opts.all;
   tenancyCheck(m, strict, errors, warns);
+  // #218: 同一个界面只占一个入口; 市场 CI 与服务端拉任何源都拦
+  const dup = entryDupError(m);
+  if (dup) errors.push(dup);
   // 受控分类 (#203): 新增或升版本的插件必须写, 市场筛选靠它
   if (!m.category) (strict ? errors : warns).push(`没写 category (1 到 2 个: ${PLUGIN_CATEGORIES.join(", ")})`);
   if (strict && m.clients === undefined) errors.push(`新增或升版本的插件必须写 clients (${CLIENT_KINDS.join(" / ")}, 没有界面写 ["${CLIENT_ANY}"])`);

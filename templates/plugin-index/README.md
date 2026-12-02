@@ -2,6 +2,8 @@
 
 把多个插件市场的稳定版本收进一个仓库, HX-AIOA 只加这一个源, 列表和详情只拉一次索引。
 
+用 AI 写或改插件前先看 `AGENTS.md` (插件 skill 入口, 界面只经 views 与插槽, `expectView` 单测, 提交前自审)。
+
 ## 用法
 
 1. 用这个目录新建一个仓库 (例如 `HengXin666/aioa-plugin-index`), 在 App 的 "插件市场 → 市场源" 里加它的链接。
@@ -21,6 +23,7 @@ index.json          插件列表, 每条可内嵌 manifest
 <id>/plugin.json    清单
 <id>/README.md      介绍 (或 .html)
 <id>/prompt.md      提示词
+AGENTS.md           AI 协作规范 (插件 skill 入口, 界面与自审)
 ```
 
 检查脚本来自 HX-AIOA 仓库 (`tools/check-plugins.ts`, `tools/build-index.ts`), CI 里临时拉取, 不用拷进来。

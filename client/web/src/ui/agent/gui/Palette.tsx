@@ -1,5 +1,6 @@
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@hx/ui/ui/command";
-import { Activity, Archive, BookOpen, Copy, FileDiff, FolderTree, Inbox, Keyboard, LayoutDashboard, MessageSquare, PanelLeft, PanelRight, Pin, Plus, Server, Settings } from "lucide-react";
+import { Activity, Archive, BookOpen, Check, CircleDot, Copy, FileDiff, FolderTree, Globe, Inbox, Keyboard, LayoutDashboard, MessageSquare, Monitor, Moon, PanelLeft, PanelRight, Pin, Plus, Server, Settings, Sun } from "lucide-react";
+import { useTheme, type ThemeMode } from "@hx/ui/theme";
 import { go, type Route } from "../../../app/router";
 import type { ReactNode } from "react";
 import { useAgHub, useConnsVersion, usePairs } from "../../../agentgui/hooks";
@@ -8,7 +9,7 @@ import { formatKey, keyFor, type Command } from "../../../agentgui/keybindings";
 import { allPairs } from "../../../agentgui/pairs";
 import { agPrefs, key, useAgPrefs } from "../../../agentgui/prefs";
 import { ClientIcon } from "./ClientIcon";
-import { ago, basename, DIAG, GUIDE, guiLink, INBOX, SETTINGS, sessionLink, StateDot } from "./parts";
+import { ago, basename, DIAG, ISSUES, GUIDE, guiLink, INBOX, SETTINGS, sessionLink, StateDot } from "./parts";
 
 type Action = { cmd?: Command; label: string; icon: ReactNode; run: () => void; session?: boolean };
 // 外壳顶栏的搜索在 Agent 栏也打开这个面板 (只有一个入口), 所以带上跳页面
@@ -18,6 +19,12 @@ const PAGES: { label: string; route: Route; icon: ReactNode }[] = [
   { label: "资源 · 主机", route: { name: "res", tab: "hosts" }, icon: <Server /> },
   { label: "设置", route: { name: "settings" }, icon: <Settings /> },
 ];
+// 主题条目 (t3code CommandPaletteThemeItems)
+const THEMES: { mode: ThemeMode; label: string; icon: ReactNode }[] = [
+  { mode: "light", label: "亮", icon: <Sun /> },
+  { mode: "dark", label: "暗", icon: <Moon /> },
+  { mode: "system", label: "跟随系统", icon: <Monitor /> },
+];
 type Row = { host: string; id: string; title: string; agent: string; state: string; updated: number; cwd?: string };
 
 // 工作台命令面板 (mod+k): 跨主机搜会话, 跑命令; 与 t3code 一样会话优先, 置顶在前, 归档在后
@@ -26,6 +33,7 @@ export function Palette({ open, onOpenChange, inSession, run, onHost }: { open: 
   useConnsVersion();
   useAgPrefs();
   const hub = useAgHub();
+  const { mode, setMode } = useTheme();
   const close = (fn: () => void) => () => {
     onOpenChange(false);
     fn();
@@ -48,10 +56,13 @@ export function Palette({ open, onOpenChange, inSession, run, onHost }: { open: 
     { cmd: "thread.pin", label: "置顶 / 取消置顶当前会话", icon: <Pin />, run: () => run("thread.pin"), session: true },
     { cmd: "thread.settle", label: "归档 / 取消归档当前会话", icon: <Archive />, run: () => run("thread.settle"), session: true },
     { cmd: "thread.copyReference", label: "复制会话链接", icon: <Copy />, run: () => run("thread.copyReference"), session: true },
+    { cmd: "preview.toggle", label: "打开预览 (主机端口)", icon: <Globe />, run: () => run("preview.toggle"), session: true },
+    { cmd: "rightPanel.toggleMaximized", label: "右栏最大化 / 还原", icon: <PanelRight />, run: () => run("rightPanel.toggleMaximized"), session: true },
     { label: "审批模式 (收件箱)", icon: <Inbox />, run: () => (location.hash = guiLink(INBOX)) },
     { label: "设置: Agent 实例 · 设备 · 配对", icon: <Settings />, run: () => (location.hash = guiLink(SETTINGS)) },
     { label: "本地诊断", icon: <Activity />, run: () => (location.hash = guiLink(SETTINGS, DIAG)) },
     { label: "使用指引", icon: <BookOpen />, run: () => (location.hash = guiLink(GUIDE)) },
+    { label: "Issue (项目仓库)", icon: <CircleDot />, run: () => (location.hash = guiLink(ISSUES)) },
     { cmd: "shortcuts.open", label: "快捷键一览", icon: <Keyboard />, run: () => run("shortcuts.open") },
   ];
 
@@ -91,6 +102,15 @@ export function Palette({ open, onOpenChange, inSession, run, onHost }: { open: 
                 {a.cmd && keyFor(a.cmd) && <CommandShortcut>{formatKey(keyFor(a.cmd) as string).join(" ")}</CommandShortcut>}
               </CommandItem>
             ))}
+        </CommandGroup>
+        <CommandGroup heading="外观">
+          {THEMES.map((t) => (
+            <CommandItem key={t.mode} value={`t 外观 主题 ${t.label}`} onSelect={close(() => setMode(t.mode))}>
+              {t.icon}
+              外观: {t.label}
+              {mode === t.mode && <Check className="ml-auto" />}
+            </CommandItem>
+          ))}
         </CommandGroup>
         <CommandGroup heading="页面">
           {PAGES.map((p) => (

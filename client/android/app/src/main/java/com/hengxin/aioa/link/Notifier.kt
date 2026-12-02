@@ -22,6 +22,7 @@ class Notifier(private val context: Context, private val db: MessageDb) {
 
     private val me = Person.Builder().setName(context.getString(R.string.me)).build()
     private val events = EventNotifier(context)
+    private val live = LiveNotifier(context)
     // 信的通知正文 (验证码或要点) 按事件 id 记下, 同群后续重发时历史行也用它, 不再显示整段原文
     private val mailTexts = LruCache<String, String>(MAIL_MEMO)
 
@@ -48,6 +49,10 @@ class Notifier(private val context: Context, private val db: MessageDb) {
             }
             return
         }
+        // 插件通知卡 (#223): 定时提醒先排本机闹钟; 实时通知安静时也更新, 只是不响; 带插件按钮的普通提醒单独一条
+        val remind = ev.remind
+        if (remind != null) return NoticeAlarms.plan(context, remind, NoticeCard.of(ev), live)
+        if (ev.live != null || ev.actions.any { it.act != null }) return live.post(NoticeCard.of(ev), loud)
         val task = ev.task
         when {
             task != null -> events.task(task, ev.source.name, loud)
@@ -72,6 +77,8 @@ class Notifier(private val context: Context, private val db: MessageDb) {
     /** 消息被撤回或删除: 撤掉它的单独通知; 所在群的会话通知按剩下的未读重发 (不再响), 没有了就撤掉。 */
     fun retract(ev: Envelope, msg: ServerFrame.Msg) {
         events.retract(ev)
+        live.retract(ev.id)
+        NoticeAlarms.cancel(context, ev.id)
         val key = msg.groupKey()
         val tag = MESSAGE_TAG + key
         if (!NotifyKit.active(context, tag, Constants.NOTIFY_ID_MESSAGE)) return

@@ -1,7 +1,7 @@
 import { Skeleton } from "@hx/ui/ui/skeleton";
 import { Box } from "lucide-react";
 import { lazy, Suspense } from "react";
-import { Quiet } from "./parts";
+import { KitQuiet } from "../kit";
 import { useLight3D } from "./use3d";
 
 const Bar3D = lazy(() => import("@hx/ui/data/3d").then((m) => ({ default: m.Bar3D })));
@@ -15,7 +15,7 @@ export function Bar3DLazy({ values, x, y, unit, label, height }: Props) {
   return (
     <div ref={ref} style={{ minHeight: height }} className="flex">
       {reason ? (
-        <Quiet icon={<Box />}>{reason}</Quiet>
+        <KitQuiet icon={<Box />}>{reason}</KitQuiet>
       ) : !ok ? (
         ph
       ) : (

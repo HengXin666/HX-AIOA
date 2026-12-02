@@ -24,6 +24,8 @@
 | VIBRATE | 普通 | 通知震动 | 安装即有 | 保留 |
 | REQUEST_INSTALL_PACKAGES | 特殊 ("安装未知应用") | 应用内更新 | 第一次装更新时引导; 系统权限页有入口 | 保留 |
 | UPDATE_PACKAGES_WITHOUT_USER_ACTION | 普通 (12+) | 自己装过的包静默更新 | 安装即有 | 保留 |
+| ACCESS_FINE_LOCATION + ACCESS_COARSE_LOCATION | 运行时 | 手机感知 (#223): 插件声明 `device.location` 后, 进出它要盯的地点时读一次定位上报 (系统 `LocationManager` 地理围栏, 不常驻定位, 不依赖谷歌服务) | 插件第一次要时发一条通知说明, 点 "允许" 才在 App 里申请; "不允许" 就不再问 | 保留 |
+| ACCESS_BACKGROUND_LOCATION | 运行时 (10+, 11 起转系统设置) | 同上, 围栏在后台触发要 "始终允许" | 前台定位给了之后紧接着申请 | 保留; 没给只在前台生效 |
 
 不需要权限但要注意的:
 

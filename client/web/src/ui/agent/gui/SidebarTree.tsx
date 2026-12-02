@@ -1,6 +1,6 @@
 import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { SidebarGroup, SidebarGroupContent, SidebarGroupLabel } from "@hx/ui/ui/sidebar";
-import { Archive, ArchiveRestore, Copy, Ellipsis, Folder, FolderGit2, FolderInput, FolderOpen, FolderPlus, GitBranch, Hash, Link2, MailCheck, MailOpen, MessageSquarePlus, PenLine, Pencil, Pin, PinOff, Plus, Power, RotateCw, Sparkles, Trash2 } from "lucide-react";
+import { AlarmClock, AlarmClockOff, Archive, ArchiveRestore, Copy, Ellipsis, Folder, FolderGit2, FolderInput, FolderOpen, FolderPlus, GitBranch, Hash, Link2, MailCheck, MailOpen, MessageSquarePlus, PenLine, Pencil, Pin, PinOff, Plus, Power, RotateCw, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import { TXT_NEW_FOLDER, TXT_NO_TITLE } from "../../../agentgui/constants";
@@ -16,6 +16,12 @@ import { ClientIcon } from "./ClientIcon";
 import { ago, guiLink, sessionLink, StateDot } from "./parts";
 import { SessionTree } from "./SessionTree";
 import { TreeMenu, type MenuAt, type MenuItem } from "./TreeMenu";
+import { deleteParam, DeleteNote, WorktreeBadge, WT_DELETE } from "./WorktreeParts";
+import { SessionHover } from "./SessionHover";
+import { snoozeChoices, untilText } from "../../../agentgui/snooze";
+
+const SNOOZE = "snooze:";
+const SNOOZE_TICK_MS = 60_000;
 
 export type Row = Pick<SessionInfo, "id" | "title" | "agent" | "state" | "updated" | "pending"> & Partial<SessionInfo>;
 const MOVE = "move:";
@@ -43,10 +49,22 @@ export function SidebarTree({ host, sid, rows, direct, q, waiting }: { host: str
   const [menu, setMenu] = useState<(MenuAt & { n: GuiNode | null; inTree: boolean }) | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<GuiNode | null>(null);
+  const [wtDel, setWtDel] = useState(WT_DELETE);
+  // 每次打开删除框都回到默认 (删 worktree, 不丢改动)
+  useEffect(() => {
+    if (deleting) setWtDel(WT_DELETE);
+  }, [deleting]);
   const k = (r: Row) => key(host, r.id);
   const pinnedRow = (r: Row) => prefs.pinned.includes(k(r));
   const ql = q.toLowerCase();
-  const visible = rows.filter((r) => (q ? `${r.title} ${r.agent} ${r.cwd ?? ""}`.toLowerCase().includes(ql) : prefs.showSettled || !prefs.settled.includes(k(r))));
+  // 到点的暂停会话回来 (标未读); 每分钟看一次
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), SNOOZE_TICK_MS);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => agPrefs.wake(now), [now]);
+  const visible = rows.filter((r) => (q ? `${r.title} ${r.agent} ${r.cwd ?? ""}`.toLowerCase().includes(ql) : prefs.showSettled || !agPrefs.hidden(k(r), r, now)));
   const need = q ? [] : visible.filter((r) => r.state === "waiting" || r.pending > 0 || waiting.has(r.id));
   const pinned = q ? [] : visible.filter(pinnedRow);
   const roots = q ? [] : buildTree(visible.filter((r) => !pinnedRow(r)), tree, title, prefs.sort, (r) => r.parent?.sid);
@@ -130,6 +148,7 @@ export function SidebarTree({ host, sid, rows, direct, q, waiting }: { host: str
       ...(r.cwd ? [{ id: "new-here", label: r.branch ? `在 ${r.branch} 开新会话` : "在同一目录开新会话", icon: <MessageSquarePlus /> }] : []),
       prefs.pinned.includes(rk) ? { id: "unpin", label: "取消置顶", icon: <PinOff /> } : { id: "pin", label: "置顶会话", icon: <Pin /> },
       prefs.settled.includes(rk) ? { id: "unsettle", label: "取消归档", icon: <ArchiveRestore /> } : { id: "settle", label: "归档会话", icon: <Archive /> },
+      prefs.snoozed?.[rk] ? { id: "unsnooze", label: `取消暂停 (到 ${untilText(prefs.snoozed[rk]!)})`, icon: <AlarmClockOff /> } : { id: "snooze", label: "暂停到…", icon: <AlarmClock />, children: snoozeChoices().map((x) => ({ id: SNOOZE + x.until, label: x.label })) },
       { id: "rename", label: "重命名", icon: <Pencil />, shortcut: "F2", disabled: !direct, sep: true },
       { id: "retitle", label: "重新生成标题", icon: <Sparkles />, disabled: !direct },
       unread ? { id: "mark-read", label: "标为已读", icon: <MailCheck /> } : { id: "mark-unread", label: "标为未读", icon: <MailOpen />, disabled: busy },
@@ -171,6 +190,8 @@ export function SidebarTree({ host, sid, rows, direct, q, waiting }: { host: str
   const items = !menu ? [] : !menu.n ? rootMenu : menu.n.kind === "session" ? sessionMenu(menu.n) : folderMenu(menu.n);
 
   const pick = (id: string, n: GuiNode | null): void | (() => void) => {
+    if (id.startsWith(SNOOZE) && n?.row) return void agPrefs.snooze(k(n.row as Row), Number(id.slice(SNOOZE.length)));
+    if (id === "unsnooze" && n?.row) return void agPrefs.unsnooze(k(n.row as Row));
     if (id.startsWith(MOVE) && n) {
       const to = id.slice(MOVE.length) || null;
       if (to) agPrefs.setFold(fold(to), false);
@@ -274,17 +295,20 @@ export function SidebarTree({ host, sid, rows, direct, q, waiting }: { host: str
     const r = n.row as Row;
     const rk = k(r);
     const unread = isUnread(host, r, r.id === sid);
-    const settled = prefs.settled.includes(rk);
+    const why = agPrefs.hidden(rk, r, now);
+    const settled = why !== "";
     return {
       label: (
         <>
           <StateDot state={r.state} className="mx-0.5" />
           <ClientIcon of={r} className="size-3.5 opacity-70" />
-          <span className={`min-w-0 truncate ${unread ? "font-semibold text-foreground" : settled ? "text-muted-foreground" : ""}`} title={`${n.name} · ${r.agent}${r.cwd ? ` · ${r.cwd}` : ""}`}>
-            {n.name}
-          </span>
+          <SessionHover row={r}>
+            <span className={`min-w-0 truncate ${unread ? "font-semibold text-foreground" : settled ? "text-muted-foreground" : ""}`}>{n.name}</span>
+          </SessionHover>
           {unread && <span role="img" aria-label="有新结果" className="size-1.5 shrink-0 rounded-full bg-info" />}
           {agDrafts.has(rk) && <PenLine className="size-3 shrink-0 text-muted-foreground" aria-label="有草稿" />}
+          {why === "snoozed" && <AlarmClock className="size-3 shrink-0 text-muted-foreground" aria-label={`暂停到 ${untilText(prefs.snoozed![rk]!)}`} />}
+          <WorktreeBadge wt={r.worktree} />
         </>
       ),
       trailing: (
@@ -346,7 +370,7 @@ export function SidebarTree({ host, sid, rows, direct, q, waiting }: { host: str
         open={deleting !== null}
         onOpenChange={(o) => !o && setDeleting(null)}
         title={deleting?.kind === "folder" ? "删除文件夹?" : "删除会话?"}
-        description={deleting?.kind === "folder" ? `"${deleting.name}" 里的会话和子文件夹会移到上一层, 会话本身不删。` : `"${deleting?.name ?? ""}" 的记录会从主机上删掉, 不能恢复。`}
+        description={deleting?.kind === "folder" ? `"${deleting.name}" 里的会话和子文件夹会移到上一层, 会话本身不删。` : <DeleteNote name={deleting?.name ?? ""} wt={(deleting?.row as Row | undefined)?.worktree} opt={wtDel} onOpt={setWtDel} />}
         confirmLabel="删除"
         tone="destructive"
         onConfirm={() => {
@@ -354,7 +378,7 @@ export function SidebarTree({ host, sid, rows, direct, q, waiting }: { host: str
           if (!n) return;
           if (n.kind === "folder") return set(removeFolder(tree, n.id));
           const r = n.row as Row;
-          return c.c.hx("session/delete", { sid: r.id }).then(() => {
+          return c.c.hx("session/delete", { sid: r.id, ...deleteParam(r.worktree, wtDel) }).then(() => {
             c.c.dropSession(r.id);
             agPrefs.forget(k(r));
           });

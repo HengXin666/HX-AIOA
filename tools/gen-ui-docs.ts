@@ -1,9 +1,17 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { CLIENT_CAPS, LINT_RULES, SLOTS, UI_ICONS, UI_KIT, VIEW_FIELD_TYPES, VIEW_TIME_FMTS, VIEW_TONES, type SlotDef } from "@hx-aioa/protocol";
 
 // 由组件目录生成插件界面文档 (#214): docs/api/plugin-ui.md 给人, skill 的 impl/ui.md 给 Agent, 两份同源;
 // npm run gen:ui-docs 生成, --check 只核对 (CI 用), 不一致退出码 1。
 const OUT = ["docs/api/plugin-ui.md", ".agents/skills/hx-aioa-plugin/steps/3-implement/impl/ui.md"];
+// 两端效果截图 (#219): 由 npm run kit:shots 截, 这里生成并排的页面; 截图时记下组件库数据的哈希, 样例改了没重截 --check 报错
+const SHOTS_DIR = "docs/api/plugin-ui";
+const SHOTS_MD = `${SHOTS_DIR}/shots.md`;
+const SHOTS_STAMP = `${SHOTS_DIR}/shots.stamp`;
+const GALLERY = `${SHOTS_DIR}/gallery.json`;
+const SHOTS_URL = "https://github.com/HengXin666/HX-AIOA/blob/main/docs/api/plugin-ui/shots.md";
+const SHOT_KITS = UI_KIT.filter((k) => k.nodes.length);
 
 // 列表行的字段 (ViewRow): 收起时只显示前五项, 其余点开后
 const ROW_FIELDS: [string, string][] = [
@@ -73,6 +81,8 @@ export function render(): string {
     "",
     "> 本文件由 `npm run gen:ui-docs` 从 `protocol/src/v1/ui-kit.ts` 与 `ui-slots.ts` 生成, 不要手改。设计见 `docs/design/ui-kit.md` (#214)。",
     "",
+    "> 想先看效果: 在插件市场装 **组件库** (`hengxin666.kit`), 打开 插件页面 → 组件库, 每个件都用假数据在你的设备与主题下真画一遍 (#219)。",
+    "",
     "## 先记住三条",
     "",
     "1. 插件不写客户端代码, 也不手搓控件: 服务端插件用 `@hx-aioa/server/sdk` 的 `ui` 或 `recipes` 拼组件树, 两端用 AIOA Kit 的同名件画, 观感与主应用一致。",
@@ -80,6 +90,8 @@ export function render(): string {
     "3. 每个界面的单测调用 `@hx-aioa/server/testing` 的 `expectView(view, { slot })`; 手搓写法 (带色文字当提示, 拼字符串冒充字段, 连续文字当列表) 会让单测失败。",
     "",
     "## 组件目录",
+    "",
+    `每个件在两端的效果截图见 [plugin-ui/shots.md](${SHOTS_URL}); 在应用里看, 装插件市场的 **组件库**。`,
     "",
     "| Kit 件 | 节点 | 什么时候用 | 不要这样用 |",
     "| --- | --- | --- | --- |",
@@ -138,13 +150,33 @@ export function render(): string {
     'type NavTarget = { to: "chat"; channel: string; seq?: number } | { to: "plugin"; plugin: string; path?: string[] } | { to: "agent-gui"; host: string; session: string } | { to: "url"; url: string };',
     "```",
     "",
-    "- 发: 服务端插件用 `ctx.notify(uid, { text, title?, open?, route? })` 往这个账号的本插件通知群发一条 (主人是插件群, 子号是自己的 `self:` 群), 推送走宿主。",
+    "- 发: 服务端插件用 `ctx.notify(uid, { text, title?, open?, route?, key?, live?, actions?, at? })` 往这个账号的本插件通知群发一条 (主人是插件群, 子号是自己的 `self:` 群), 推送走宿主。",
     '- 例: `await ctx.notify(uid, { text: "回复好了", open: { to: "plugin", plugin: ctx.id, path: [gatewayId, accountId] } })`。',
     "- 宿主校验: `plugin` 目标只能是插件自己 (`ctx.id`), 否则抛错; `path` 至多 8 段, 每段至多 256 字; `url` 只收 https。",
     "- 落地: 消息写 `data.open` 与 `data.url = navHref(open)` (旧客户端只认 url); Web Push payload 带 `open` 与 `url`; 小米推送 `payload` 是 JSON `{text, open, url}`; WxPusher 只有文字。",
     "- Web 地址: chat `/#/c/<群>[/<seq>]`, plugin `/#/plugins/<插件 id>/<段...>` (各段 encodeURIComponent), agent-gui `/#/agent/gui/<主机>/<会话>`, url 原样; `parseNavHref` 反解。",
     "- 收: 客户端按插件 id 先找它挂在 `app.page` 的页面 (余下的段同时当插槽 `ctx.path`), 再找它的组件空间 `widgets:<插件 id>`; 余下的段交给插件界面 (Web `onNavPath(插件 id, (path) => ...)`, `client/web/src/core/nav.ts`), 用完从地址去掉。`path` 来自客户端, 只当本账号数据里的键用, 不当授权依据。",
     "- 聊天气泡上有 `data.open` 的消息显示 \"打开\" 按钮。",
+    "",
+    "## 实时通知与通知按钮",
+    "",
+    "持续变化的状态 (行程进度, 下载, 倒计时) 用一条原地更新的系统通知 (#223, 协议 `protocol/src/v1/live.ts`):",
+    "",
+    "```ts",
+    'await ctx.notify(uid, { title: "车上 · 还有 3 站", text: "...", key: `trip:${id}`, live: { ongoing: true, progress: { value: 2, max: 5 }, until: eta, silent: true }, actions: [{ call: "stop", label: "结束行程", view: "main", style: "danger" }] });',
+    "```",
+    "",
+    "- `key`: 同一个 key 的消息覆盖上一条 (群里只留最新), 安卓同一条通知原地更新; `live` 必须和 `key` 一起给。",
+    "- `live.ongoing`: 进行中安卓常驻 (划不掉); 结束时同一个 key 再发一条 `ongoing: false`, 否则通知一直挂着。`progress` 画进度条, `until` (毫秒时刻) 在状态栏倒数。",
+    "- `live.silent`: 这次更新不响不弹, 也不走离线推送 (只经长连); 只有阶段变化这类值得提醒的才不加。",
+    "- `actions`: 至多 3 个按钮, 点了安卓直接 `POST /api/v1/plugin-view/<插件>/<view>` 调 `call` (带 `args`), 等同在插件页点按钮, 不打开 App; 宿主校验 `view` 是本插件部署里有的界面, `call` 与 `args` 按界面动作的规则。",
+    "- 按钮也画在聊天气泡上 (安卓与 Web), 结果显示插件动作回的 `toast`; 不带 `live` 的普通提醒有按钮时, 安卓单独弹一条带按钮的通知。",
+    "- `actions[].input`: 先在通知里输入一句 (安卓 RemoteInput, 值是输入框提示), 以 `form.text` 随动作提交 (插件 `act` 的 `args.text`); 这种按钮只在系统通知里有。",
+    "- `at` (毫秒时刻, 30 天内): 定时本机提醒, 手机收到就排本机闹钟, 到点才弹, 断网也弹; 发出时不响, 只走长连。改期用同一个 `key` 再发。",
+    "- `ctx.unnotify(uid, key)`: 撤掉那条 (换成删除), 各端删掉消息, 撤掉系统通知与还没到点的本机提醒。",
+    "- 安卓每个插件一个通知渠道 (插件 组下, 名字是插件名), 用户可在系统设置里按插件静音或改提醒方式。",
+    "- 桌面快捷方式: 清单 `commands` 里写了 `run` 的命令加 `\"shortcut\": true`, 安卓长按 App 图标就有这一项, 点了直接执行。",
+    "- 外部写入 `/events` 不能带 `live`, `remind` 与按钮的 `act` (会被丢掉); 旧客户端只当普通消息显示。",
     "",
     "## 手搓检查 (lint) 的规则",
     "",
@@ -165,9 +197,47 @@ export function render(): string {
   ].join("\n");
 }
 
+/** 截图页: 每个件一行, Web 与安卓并排。 */
+function shots(): string {
+  return [
+    "# 插件界面: 两端效果截图",
+    "",
+    "> 本文件由 `npm run gen:ui-docs` 生成, 图由 `npm run kit:shots` 截 (数据是 `gallery.json`, 即组件库插件的样例, 固定时刻), 不要手改。",
+    "> 亮色主题, 手机宽度 400; 用法与写法见 [plugin-ui.md](../plugin-ui.md)。",
+    "> 两端排版本来就不全一样 (如表单字段的排法), 以截图为准; 安卓截图在电脑上画, 不联网, `KitMedia` 那张只显示图片的占位与 alt。",
+    "",
+    "| Kit 件 | 节点 | Web | 安卓 |",
+    "| --- | --- | --- | --- |",
+    ...SHOT_KITS.map((k) => `| \`${k.name}\` | ${k.nodes.map((t) => `\`${t}\``).join(" ")} | ![${k.name} Web](web/${k.name}.png) | ![${k.name} 安卓](android/${k.name}.png) |`),
+    "",
+  ].join("\n");
+}
+
+/** 截图齐不齐, 是不是按当前样例截的; 返回问题列表。 */
+function shotProblems(): string[] {
+  const miss = SHOT_KITS.flatMap((k) => ["web", "android"].filter((e) => !existsSync(`${SHOTS_DIR}/${e}/${k.name}.png`)).map((e) => `${e}/${k.name}.png`));
+  const errs = miss.length ? [`缺截图: ${miss.join(", ")}`] : [];
+  const sum = existsSync(GALLERY) ? createHash("sha256").update(readFileSync(GALLERY)).digest("hex") : "";
+  const stamp = existsSync(SHOTS_STAMP) ? readFileSync(SHOTS_STAMP, "utf8").trim() : "";
+  if (!sum) errs.push(`没有 ${GALLERY}, 运行 npm run gen:kit-gallery`);
+  else if (stamp !== sum) errs.push("组件库样例改过但截图没重截, 运行 npm run kit:shots");
+  return errs;
+}
+
 const out = render();
 const check = process.argv.includes("--check");
 let stale = false;
+const shotsMd = shots();
+if ((existsSync(SHOTS_MD) ? readFileSync(SHOTS_MD, "utf8") : "") !== shotsMd) {
+  if (check) {
+    stale = true;
+    console.error(`${SHOTS_MD} 不是最新, 运行 npm run gen:ui-docs`);
+  } else writeFileSync(SHOTS_MD, shotsMd);
+}
+if (check) {
+  for (const e of shotProblems()) console.error(e);
+  stale ||= shotProblems().length > 0;
+}
 for (const f of OUT) {
   const now = (() => {
     try {

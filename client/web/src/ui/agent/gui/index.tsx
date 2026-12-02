@@ -18,15 +18,20 @@ import { SidebarButton, useWide } from "./layout";
 import { Inbox } from "./Inbox";
 import { NewSession } from "./NewSession";
 import { GuidePage } from "./Guide";
-import { GUIDE, guiLink, guiMode, INBOX, SETTINGS, sessionLink, USAGE } from "./parts";
+import { GUIDE, guiLink, guiMode, INBOX, ISSUES, SETTINGS, sessionLink, USAGE } from "./parts";
 import { RightPane } from "./RightPane";
 import { SessionView } from "./Session";
 import { SettingsPage } from "./Settings";
 import { useAppearance } from "./settings/hooks";
 import { UsagePage } from "./Usage";
+import { IssuesPage } from "./issue/IssuesPage";
 import { Sidebar } from "./Sidebar";
 import { HostPicker, TopSlot, useOwnTopBar } from "./TopSlot";
 import { useSession } from "../../../agentgui/hooks";
+import { useTheme, type ThemeMode } from "@hx/ui/theme";
+
+const THEME_CYCLE: ThemeMode[] = ["light", "dark", "system"];
+const THEME_ZH: Record<ThemeMode, string> = { light: "亮", dark: "暗", system: "跟随系统" };
 
 let booted: Promise<void> | null = null;
 // dev 下可挂一台内存模拟主机 (设置里开), 生产包不带 dev-mock
@@ -77,7 +82,7 @@ export default function AgentGui({ loc }: AreaProps) {
   const direct = allPairs().reduce((n, p) => n + (knownConn(p.host)?.snapshot().sessions.reduce((m, s) => m + (s.pending || 0), 0) ?? 0), 0);
   useTitleCount(Math.max(hub.cards.length, direct));
   const path = loc.path.slice(1);
-  const page = path[0] === INBOX ? "inbox" : path[0] === SETTINGS ? "settings" : path[0] === GUIDE ? "guide" : path[0] === USAGE ? "usage" : path.length >= 2 ? "session" : "new";
+  const page = path[0] === INBOX ? "inbox" : path[0] === SETTINGS ? "settings" : path[0] === GUIDE ? "guide" : path[0] === USAGE ? "usage" : path[0] === ISSUES ? "issues" : path.length >= 2 ? "session" : "new";
 
   // 从 Agent 栏首页进来时按上次的模式开
   useEffect(() => {
@@ -89,7 +94,7 @@ export default function AgentGui({ loc }: AreaProps) {
   return <Workbench page={page} sub={path[1]} routeHost={page === "session" ? path[0] : undefined} sid={page === "session" ? path[1] : undefined} />;
 }
 
-function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "guide" | "usage" | "session"; sub?: string; routeHost?: string; sid?: string }) {
+function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "guide" | "usage" | "issues" | "session"; sub?: string; routeHost?: string; sid?: string }) {
   usePairs();
   const prefs = useAgPrefs();
   const [palette, setPalette] = useState(false);
@@ -111,6 +116,10 @@ function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "
   const [rightTab, setRightTab] = useState<RightTab>("changes");
   const [rightPath, setRightPath] = useState<string | undefined>();
   const [rightForced, setRightForced] = useState(false);
+  // 右栏最大化 (t3code rightPanel.toggleMaximized, mod+alt+e): 盖住会话区, 再按还原
+  const [rightMax, setRightMax] = useState(false);
+  useEffect(() => setRightMax(false), [sid]);
+  const { mode: themeMode, setMode: setTheme } = useTheme();
   const draft = useRef<((t: string) => void) | null>(null);
   const c = useConn(host);
   const showRight = page === "session" && (wide ? rightOn : rightForced);
@@ -172,8 +181,19 @@ function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "
         return page === "session" && sid ? cmd.emit(k) : setPalette(true);
       case "rightPanel.toggle":
         return toggleRight();
+      case "rightPanel.toggleMaximized":
+        if (!showRight) toggleRight();
+        return setRightMax((v) => !showRight || !v);
+      // mod+alt+shift+a: 亮 -> 暗 -> 跟随系统 (t3code appearance.cycle)
+      case "appearance.cycle": {
+        const next = THEME_CYCLE[(THEME_CYCLE.indexOf(themeMode) + 1) % THEME_CYCLE.length]!;
+        setTheme(next);
+        return void toast.info(`外观: ${THEME_ZH[next]}`);
+      }
       case "diff.toggle":
         return showRight && rightTab === "changes" ? toggleRight() : ctx.openRight("changes");
+      case "preview.toggle":
+        return showRight && rightTab === "preview" ? toggleRight() : ctx.openRight("preview");
       // 文件模糊搜索 (对齐 t3code 的 mod+p 文件选择器), 回车仍在右栏文件页打开
       case "projectSearch.toggle":
         return ctx.openRight("search");
@@ -211,7 +231,7 @@ function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "
         ) : (
           !prefs.sidebarOff && <Sidebar host={host} sid={sid} />
         )}
-        <main className="flex min-w-0 flex-1 flex-col">
+        <main className={`min-w-0 flex-1 flex-col ${showRight && rightMax && wide ? "hidden" : "flex"}`}>
           {page === "session" && sid ? (
             <>
               <TopSlot>
@@ -225,15 +245,15 @@ function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "
               <TopSlot>
                 <SidebarButton />
                 <HostPicker host={host} onHost={onHost} />
-                <h2 className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{page === "settings" ? "设置" : page === "guide" ? "使用指引" : page === "usage" ? "用量" : "新会话"}</h2>
+                <h2 className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{page === "settings" ? "设置" : page === "guide" ? "使用指引" : page === "usage" ? "用量" : page === "issues" ? "Issue" : "新会话"}</h2>
               </TopSlot>
-              {page === "settings" ? <SettingsPage host={host} focus={sub} /> : page === "guide" ? <GuidePage host={host} /> : page === "usage" ? <UsagePage host={host} /> : <NewSession host={host} />}
+              {page === "settings" ? <SettingsPage host={host} focus={sub} /> : page === "guide" ? <GuidePage host={host} /> : page === "usage" ? <UsagePage host={host} /> : page === "issues" ? <IssuesPage host={host} focus={sub} /> : <NewSession host={host} />}
             </>
           )}
         </main>
         {showRight && sid && (
-          <aside className={`flex h-full w-96 max-w-full shrink-0 flex-col border-l bg-background ${wide ? "" : "absolute inset-y-0 right-0 z-20 shadow-float"}`}>
-            <RightBody host={host} sid={sid} tab={rightTab} setTab={setRightTab} path={rightPath} onClose={toggleRight} />
+          <aside className={`flex h-full max-w-full flex-col border-l bg-background ${rightMax ? (wide ? "min-w-0 flex-1" : "absolute inset-0 z-20") : wide ? "w-96 shrink-0" : "absolute inset-y-0 right-0 z-20 w-96 shadow-float"}`}>
+            <RightBody host={host} sid={sid} tab={rightTab} setTab={setRightTab} path={rightPath} onClose={toggleRight} max={rightMax} onMax={() => setRightMax((v) => !v)} />
           </aside>
         )}
       </div>
@@ -244,9 +264,9 @@ function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "
   );
 }
 
-function RightBody({ host, sid, tab, setTab, path, onClose }: { host: string; sid: string; tab: RightTab; setTab: (t: RightTab) => void; path?: string; onClose: () => void }) {
+function RightBody({ host, sid, tab, setTab, path, onClose, max, onMax }: { host: string; sid: string; tab: RightTab; setTab: (t: RightTab) => void; path?: string; onClose: () => void; max: boolean; onMax: () => void }) {
   const s = useSession(host, sid);
-  return <RightPane tab={tab} setTab={setTab} path={path} view={s.view} onClose={onClose} />;
+  return <RightPane tab={tab} setTab={setTab} path={path} view={s.view} onClose={onClose} max={max} onMax={onMax} />;
 }
 
 // 工作台快捷键: 捕获阶段先于全局的 Ctrl+K 命令面板, 认领了就不再往外传

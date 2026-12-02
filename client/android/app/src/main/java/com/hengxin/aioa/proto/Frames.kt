@@ -53,6 +53,8 @@ sealed interface ServerFrame {
         val bundle: Bundle? = null,
         // 气泡上 "打开" 的跳转目标 (link/NavTarget 的 JSON), 来自 data.open 或站内 data.url
         val nav: String? = null,
+        // 插件消息上的按钮 (#223): 带插件动作的 actions 原始 JSON, 由 link/NoticeCard 解
+        val acts: String? = null,
     ) : ServerFrame
     data class Sent(val cid: String, val seq: Long, val ts: Long) : ServerFrame
     data class Err(val code: String, val text: String, val aid: String? = null) : ServerFrame
@@ -75,6 +77,8 @@ sealed interface ServerFrame {
     /** 插件数据有变: 按 rev 增量拉。 */
     // owner: 共享给我的所有者那份变了 (#204), 按 ?owner= 拉
     data class PDataSync(val plugin: String, val coll: String, val rev: Long, val owner: String? = null) : ServerFrame
+    // 手机感知的要求变了 (#223), 重拉 GET sense
+    data object SenseSync : ServerFrame
     /** 共享变了 (收到邀请, 被接受, 被撤销): 重拉共享列表。 */
     data object ShareSync : ServerFrame
     /** 群里谁在监听 / 输入; until 为 0 表示长连在线, 否则到点自动消失。 */
@@ -162,6 +166,7 @@ object Frames {
             "chat_sync" -> ServerFrame.ChatSync(o.optString("topic"), o.optString(KEY_CHANNEL).ifEmpty { null }, o.optJSONObject("chat"))
             "chat_read" -> ServerFrame.ChatRead(o.optString(KEY_CHANNEL), o.optLong("read"))
             "agent_active" -> ServerFrame.AgentActive(o.optString(KEY_CHANNEL), o.optString("keyId"), o.optLong("active"))
+            "sense_sync" -> ServerFrame.SenseSync
             "pdata_sync" -> ServerFrame.PDataSync(o.optString("plugin"), o.optString("coll"), o.optLong("rev"), o.optString("owner").ifEmpty { null })
             "share_sync" -> ServerFrame.ShareSync
             "online" -> ServerFrame.Online(

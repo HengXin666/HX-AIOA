@@ -135,8 +135,6 @@ fun MetricsPage(chat: ChatModel) {
         }
         // 旧版探针不发主机卡片, 仍用原来的指标格子
         state.probes.filter { it !in carded }.forEach { Probe(state, it) }
-        // hxoa 插件的工作区与 worker 放在资源页 (#206, 与电脑端 "资源 → hxoa" 一致), 插件没启用不显示
-        com.hengxin.aioa.ui.hxoa.HxoaSection()
     }
 }
 

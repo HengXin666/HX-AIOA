@@ -2,7 +2,7 @@ import { CLIENT_ANY, CLIENT_ANY_LABEL, CLIENT_LABELS, FALLBACK_ICON, isClientKin
 import { Badge } from "@hx/ui/ui/badge";
 import { Cloud, FolderGit2, KeyRound, ListChecks, Puzzle, Tag, Terminal, type LucideIcon } from "lucide-react";
 import { outdated, useAsset, type PluginItem } from "../../../core/plugins";
-import { seriesOf, tint } from "../../overview/parts";
+import { seriesOf, tint } from "../../kit";
 
 // 清单里的 Lucide 图标名 -> 组件; 品牌图标 Lucide 1.x 已移除, 用相近的代替, 没登记的用拼图
 const ICONS: Record<string, LucideIcon> = {

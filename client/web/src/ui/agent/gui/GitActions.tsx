@@ -26,7 +26,7 @@ const openUrl = (url: string) => void window.open(url, "_blank", "noopener");
 // 照 t3code GitActionsControl: 分支 + 改动; 提交 (可连推送 / 建 PR), 推送, 拉取 (只快进), 建 PR, 切换 / 新建分支, 在编辑器打开
 // 能不能点按 git/status 算 (有改动才能提交, 领先才能推, 落后才能拉), 点不了的写明原因
 export function GitActions({ host, sid, branch, adds = 0, dels = 0, narrow, terminal, onTerminal }: Props) {
-  const { openRight } = useGui();
+  const { openRight, cmd } = useGui();
   const c = useConn(host);
   const [st, setSt] = useState<AgGitStatus | null>(null);
   const [brs, setBrs] = useState<AgGitBranches | null>(null);
@@ -51,6 +51,11 @@ export function GitActions({ host, sid, branch, adds = 0, dels = 0, narrow, term
   }, [can, sid, branch]);
   const title = c.sessions.find((x) => x.id === sid)?.title;
   const pr = info?.pr ?? null;
+  // mod+shift+g: 打开 git 菜单选分支 (t3code 选分支)
+  const [menu, setMenu] = useState(false);
+  useEffect(() => cmd.on((k) => k === "git.branchPicker" && (setMenu(true), refresh())), [cmd]); // eslint-disable-line react-hooks/exhaustive-deps
+  // mod+shift+k: 复制当前分支 PR 号 (t3code pullRequest.copyNumber)
+  useEffect(() => cmd.on((k) => k === "pullRequest.copyNumber" && (pr ? void navigator.clipboard.writeText(`#${pr.number}`).then(() => toast.success(`已复制 #${pr.number}`)) : toast.info("当前分支没有 PR"))), [cmd, pr]);
   // 跑一个 git 动作: 期间整组禁用, 结果用 toast 报, 之后刷新状态
   const run = async <T,>(label: string, fn: () => Promise<T>, done: (r: T) => string, link?: (r: T) => string | undefined) => {
     setBusy(label);
@@ -101,7 +106,7 @@ export function GitActions({ host, sid, branch, adds = 0, dels = 0, narrow, term
 
   return (
     <>
-      <DropdownMenu onOpenChange={(o) => o && refresh()}>
+      <DropdownMenu open={menu} onOpenChange={(o) => (setMenu(o), o && refresh())}>
         <DropdownMenuTrigger asChild>
           <Button variant="outline" size="sm" className="h-8 min-w-0 max-w-48 gap-1.5 px-2.5 text-[13px]" aria-label="git 操作">
             <GitBranch />
@@ -149,6 +154,10 @@ export function GitActions({ host, sid, branch, adds = 0, dels = 0, narrow, term
             </DropdownMenuItem>
           )}
           {pr?.state !== "OPEN" && item("创建 PR…", <GitPullRequest />, why.pr, () => setDlg("pr"))}
+          <DropdownMenuItem onSelect={() => openRight("prs")} disabled={!c.caps?.pr}>
+            <GitPullRequest />
+            全部 PR
+          </DropdownMenuItem>
           <DropdownMenuSub>
             <DropdownMenuSubTrigger disabled={!can || Boolean(busy)}>
               <GitBranch />

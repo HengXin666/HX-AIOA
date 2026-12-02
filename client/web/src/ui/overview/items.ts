@@ -1,6 +1,6 @@
 import type { Envelope, MailInfo, OverviewItem } from "@hx-aioa/protocol";
 import { groupOf, textOf, type Message } from "../../core/chats";
-import type { Tone } from "./parts";
+import type { Tone } from "../kit";
 
 // 总览一层里的一条 (对照安卓 FeedMapping.toFeed): 协议对象到展示数据, 组件不认识协议
 export type Row = {

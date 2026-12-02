@@ -1,6 +1,7 @@
 import {
   CLIENT_CAPS,
   MOUNTS_POINT,
+  uniqueMounts,
   PATH_PLUGIN_SLOT,
   PATH_PLUGIN_VIEW_DIAG,
   QUERY_SLOT_CTX,
@@ -83,7 +84,8 @@ async function getSlot(c: ReqCtx): Promise<Response> {
     .filter((m) => m.slot === slot && m.client.level === "ok" && (!plugin || m.plugin === plugin) && (!only || only.includes(m.id)))
     .map((m) => ({ id: m.id, slot, view: m.view!, title: m.title ?? m.id, plugin: m.plugin, ...(m.icon ? { icon: m.icon } : {}), ...(m.summary ? { summary: m.summary } : {}), ...(m.order !== undefined ? { order: m.order } : {}) }))
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id.localeCompare(b.id));
-  const items = await Promise.all(mounts.map((m) => one(c, uid, slot, m, ctx)));
+  // 同一个界面在一个插槽只给一项 (#218), 清单没过校验 (开发安装) 也不会列两次
+  const items = await Promise.all(uniqueMounts(mounts).map((m) => one(c, uid, slot, m, ctx)));
   const out: SlotReply = { slot, items };
   const body = JSON.stringify(out);
   return etagged(c.req, hash(body), () => out);

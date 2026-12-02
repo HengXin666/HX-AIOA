@@ -23,7 +23,7 @@ BASE=origin/main npm run check:plugins    # 清单, 冲突, 预算, 升版本, �
 
 ## 产物
 
-命令与退出码, 写进本次任务的 `docs/aegis/work/<日期>-<issue>/90-evidence.md`。
+命令与退出码写进提交正文 (或 PR 正文), 截图贴到 PR 评论。
 
 ## 过关条件
 

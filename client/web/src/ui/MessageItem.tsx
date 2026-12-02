@@ -12,6 +12,7 @@ import { EXTERNAL } from "../core/constants";
 import { openTarget } from "../core/nav";
 import type { Pending } from "../core/outbox";
 import { shortTime } from "./ChatList";
+import { NoticeActs } from "./chat/NoticeActs";
 import { SenderAvatar } from "./chat/SenderCard";
 import { BundleCard, FileView, HtmlCard, richText } from "./MessageParts";
 import { ChatRow, PendingBubble, type RowAction } from "./chat-view";
@@ -125,6 +126,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, owner, act, sele
           打开
         </Button>
       )}
+      <NoticeActs actions={m.actions} />
     </ChatRow>
   );
 });

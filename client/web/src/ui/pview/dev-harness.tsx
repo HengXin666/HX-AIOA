@@ -4,8 +4,7 @@ import { Item, ItemContent, ItemDescription, ItemGroup, ItemMeta, ItemTitle, Ite
 import { Toaster } from "@hx/ui/ui/sonner";
 import { Bot, LayoutGrid, Tag } from "lucide-react";
 import { STORAGE_REFRESH } from "../../core/constants";
-import { KitPage } from "../kit";
-import { Panel } from "../overview/parts";
+import { KitBlock, KitPage } from "../kit";
 import { PluginView } from "./PluginView";
 
 // 只在 vite dev 且地址带 ?pvmock 时由 main.tsx 加载: 不登录, 假数据看插件界面 (形状同慢慢买看板) 与总览分组列表并排, 截图自检用
@@ -121,7 +120,7 @@ function Reference() {
     { t: "邮件", d: "5 封未读", m: "已启用" },
   ];
   return (
-    <Panel title="需要我" icon={<Bot />} count={rows.length}>
+    <KitBlock title="需要我" icon={<Bot />} count={rows.length}>
       <ItemGroup size="default" className="-mx-2">
         {rows.map((r) => (
           <Item key={r.t}>
@@ -137,7 +136,7 @@ function Reference() {
           </Item>
         ))}
       </ItemGroup>
-    </Panel>
+    </KitBlock>
   );
 }
 
@@ -151,9 +150,9 @@ export default function PluginViewHarness() {
             <Reference />
           </div>
           <div className="min-w-0">
-            <Panel title="慢慢买" icon={<LayoutGrid />}>
+            <KitBlock title="慢慢买" icon={<LayoutGrid />}>
               <PluginView plugin="hengxin666.mmb" view="board" bare />
-            </Panel>
+            </KitBlock>
           </div>
         </div>
       </KitPage>

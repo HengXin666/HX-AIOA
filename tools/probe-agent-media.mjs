@@ -16,7 +16,9 @@ const attachDir = (s) => path.join(s.core.store.home, ATTACH_DIR, s.id);
 function save(s, b, n) {
   const dir = attachDir(s);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const ext = MIME_EXT[b.mimeType] ?? b.mimeType?.split("/")[1]?.replace(SAFE_NAME, "") ?? "bin";
+  // 原名带扩展名就用它 (xlsx 的 mime 很长), 否则按 mime
+  const own = /\.(\w{1,10})$/.exec(String(b.name ?? ""))?.[1];
+  const ext = own ?? MIME_EXT[b.mimeType] ?? b.mimeType?.split("/")[1]?.replace(SAFE_NAME, "") ?? "bin";
   const base = String(b.name ?? b.type).replace(/\.[^.]+$/, "").replace(SAFE_NAME, "_").slice(0, NAME_MAX) || b.type;
   const file = path.join(dir, `${Date.now().toString(36)}-${n}-${base}.${ext}`);
   fs.writeFileSync(file, Buffer.from(b.data, "base64"), { mode: 0o600 });
@@ -41,13 +43,22 @@ export function adaptPrompt(s, blocks) {
       }
     }
     if (b.type === IMAGE && typeof b.uri === "string" && !pc.image) return { type: "resource_link", uri: b.uri, name: b.name ?? IMAGE };
+    // 二进制文件 (网页附的 PDF, 压缩包 ...): 一律落盘给路径, Agent 用自己的工具读
+    if (b.type === "resource" && typeof b.resource?.blob === "string") {
+      const name = b.name ?? path.basename(String(b.resource.uri ?? "file"));
+      try {
+        return savedText("file", name, save(s, { type: "file", name, mimeType: b.resource.mimeType, data: b.resource.blob }, ++n));
+      } catch (e) {
+        return { type: TEXT, text: `[Attached file "${name}" is unavailable: ${e.message}]` };
+      }
+    }
     if (b.type === "resource" && !pc.embeddedContext) {
       const r = b.resource ?? {};
       if (typeof r.text === "string") return { type: TEXT, text: `[Attached file "${r.uri ?? b.name ?? ""}":]\n${r.text}` };
       if (typeof r.uri === "string") return { type: "resource_link", uri: r.uri, name: b.name ?? path.basename(r.uri) };
     }
-    // name 不是 ACP 图片块的字段, 网页显示用; 发给 Agent 前去掉
-    if (b.type === IMAGE && "name" in b) {
+    // name 不是 ACP 图片 / 资源块的字段, 网页显示用; 发给 Agent 前去掉
+    if ((b.type === IMAGE || b.type === "resource") && "name" in b) {
       const { name: _n, ...rest } = b;
       return rest;
     }

@@ -7,6 +7,7 @@ import { ITEM_TYPES } from "./constants";
 import { ITEM_PLUGIN_VIEW, VIEWS_POINT } from "./plugin-view";
 import { MOUNTS_POINT, mountsError, type SlotId } from "./ui-slots";
 import { isUiIcon } from "./ui-kit";
+import { PERM_LOCATION } from "./sense";
 
 // 清单 v2 (定稿见 docs/design/plugin-arch.md): 只在 v1 字段上加, 不写 api 的旧清单按 "1" 理解
 export const PLUGIN_API_LEGACY = "1";
@@ -92,6 +93,8 @@ export type Contribution = {
   // widgets: 一块工作台面板, 有账号启用后服务端落成插件自己的空间 widgets:<插件 id>, 只列给启用了的账号 (#200; 插件界面只进插件空间, 不进总览)
   icon?: string;
   run?: CommandRun;
+  // commands: 同时放进安卓桌面长按 App 图标的快捷方式 (#223), 点了直接执行这条命令
+  shortcut?: boolean;
   panel?: Panel;
   // views: 这个界面取代的旧工作台组件类型 (存量空间里的这种组件按它显示)
   legacy?: string;
@@ -148,14 +151,14 @@ export const PERM_WEBVIEW = "ui.webview";
 export const PERM_REPLACE = "core.replace";
 export const PERM_READ_PREFIX = "data:read:";
 const PERM_NET_PREFIX = "net:";
-const FIXED_PERMS = [PERM_DATA_OWN, PERM_PUSH, PERM_WEBVIEW, PERM_REPLACE];
+const FIXED_PERMS = [PERM_DATA_OWN, PERM_PUSH, PERM_WEBVIEW, PERM_REPLACE, PERM_LOCATION];
 export const isPermission = (p: unknown): p is string =>
   typeof p === "string" &&
   (FIXED_PERMS.includes(p) || (p.startsWith(PERM_READ_PREFIX) && /^[\w.-]+\.[\w-]+$/.test(p.slice(PERM_READ_PREFIX.length))) || (p.startsWith(PERM_NET_PREFIX) && /^[a-z0-9.*-]+$/.test(p.slice(PERM_NET_PREFIX.length))));
 /** 高危权限: 放行与启用时单独确认; 读别的插件的数据也算。 */
-export const isRisky = (p: string) => p === PERM_WEBVIEW || p === PERM_REPLACE || p.startsWith(PERM_NET_PREFIX) || p.startsWith(PERM_READ_PREFIX);
-/** 只给带服务端代码 (L2a) 的插件的权限。 */
-export const isServerPerm = (p: string) => p.startsWith(PERM_NET_PREFIX);
+export const isRisky = (p: string) => p === PERM_WEBVIEW || p === PERM_LOCATION || p === PERM_REPLACE || p.startsWith(PERM_NET_PREFIX) || p.startsWith(PERM_READ_PREFIX);
+/** 只给带服务端代码 (L2a) 的插件的权限 (手机感知经 ctx.sense, 也要服务端代码)。 */
+export const isServerPerm = (p: string) => p.startsWith(PERM_NET_PREFIX) || p === PERM_LOCATION;
 
 export type PluginBudget = { cron?: string; agentPoll?: number; requestsPerDay?: number };
 
@@ -237,6 +240,7 @@ function contribution(id: string, point: ExtPoint, c: unknown): string | null {
     if (typeof c.title !== "string" || !c.title.trim()) return `${where}: 命令要写 title`;
     const e = c.run === undefined ? null : commandRun(c.run);
     if (e) return `${where}: ${e}`;
+    if (c.shortcut !== undefined && (typeof c.shortcut !== "boolean" || (c.shortcut && c.run === undefined))) return `${where}: shortcut 是布尔, 且命令要写 run`;
   }
   if (point === "widgets" && c.panel !== undefined) {
     const errs = validateSpace({ id: "w", title: "w", panels: [c.panel] });

@@ -20,12 +20,14 @@ const DevHarness = import.meta.env.DEV && location.search.includes("agmock") ? l
 const CaHarness = import.meta.env.DEV && location.search.includes("camock") ? lazy(() => import("./ui/cloudagent/dev-harness")) : null;
 // dev 下 ?pvmock: 不登录看插件界面 (慢慢买形状的假数据), 截图自检, 生产包里同样剔除
 const PvHarness = import.meta.env.DEV && location.search.includes("pvmock") ? lazy(() => import("./ui/pview/dev-harness")) : null;
-// dev 下 ?hxmock: 不登录看 hxoa 分组 (假数据, 截图自检), 生产包里同样剔除
-const HxHarness = import.meta.env.DEV && location.search.includes("hxmock") ? lazy(() => import("./ui/resources/dev-harness")) : null;
 // dev 下 ?dkmock: 不登录看 Docker 页 (假容器与 compose 文件, #206), 截图自检, 生产包里同样剔除; 地址带 #/res/docker/nas/<容器> 直接看详情
 const DkHarness = import.meta.env.DEV && location.search.includes("dkmock") ? lazy(() => import("./ui/docker/dev-harness")) : null;
 // dev 下 ?chatmock: 不登录看群聊页 (假数据), 与 ?camock 的云 Agent 对话对照截图, 生产包里同样剔除
 const ChatHarness = import.meta.env.DEV && location.search.includes("chatmock") ? lazy(() => import("./ui/chat-view/dev-harness")) : null;
+// dev 下 ?cfmock: 不登录看 CF 额度按时段 (假数据, #215), 截图自检, 生产包里同样剔除
+const CfHarness = import.meta.env.DEV && location.search.includes("cfmock") ? lazy(() => import("./ui/resources/cf-harness")) : null;
+// dev 下 ?kitshots=<件名>: 组件库里一个件的样例单独画出来, 给 tools/kit-shots.ts 截文档图 (#219), 生产包里同样剔除
+const KitShots = import.meta.env.DEV && location.search.includes("kitshots") ? lazy(() => import("./ui/pview/kit-shots")) : null;
 const root = document.getElementById("root");
 if (root) {
   createRoot(root).render(
@@ -33,7 +35,15 @@ if (root) {
       <ThemeProvider defaultMode="system">
         {/* HX-UI 的动效组件 (图表, 骨架, 弹层) 一律用 m.*, 要根部的 MotionProvider 加载特性, 否则停在初始态 */}
         <MotionProvider>
-          {ChatHarness ? (
+          {KitShots ? (
+            <Suspense fallback={null}>
+              <KitShots />
+            </Suspense>
+          ) : CfHarness ? (
+            <Suspense fallback={null}>
+              <CfHarness />
+            </Suspense>
+          ) : ChatHarness ? (
             <Suspense fallback={null}>
               <ChatHarness />
             </Suspense>
@@ -44,10 +54,6 @@ if (root) {
           ) : DkHarness ? (
             <Suspense fallback={null}>
               <DkHarness />
-            </Suspense>
-          ) : HxHarness ? (
-            <Suspense fallback={null}>
-              <HxHarness />
             </Suspense>
           ) : CaHarness ? (
             <Suspense fallback={null}>

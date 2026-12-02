@@ -15,6 +15,9 @@ export interface TermEngine {
   refreshTheme(): void;
   find(query: string, back?: boolean): boolean;
   clearFind(): void;
+  // 选中的文字与选区变化 (工作台终端 "带入输入框")
+  selection(): string;
+  onSelection(fn: () => void): () => void;
   dispose(): void;
 }
 
@@ -47,7 +50,8 @@ const theme = () => ({ background: tokenRgb("--background"), foreground: tokenRg
 const FONT_WAIT_MS = 3000;
 const FONT_PROBE = "monospace";
 
-export async function createEngine(el: HTMLElement, opts: { fontSize: number }): Promise<TermEngine> {
+// onLink: 点终端里的链接时先问它, 返回 true 表示已处理 (工作台把本机地址开在预览里), 否则新标签打开
+export async function createEngine(el: HTMLElement, opts: { fontSize: number; onLink?: (uri: string) => boolean }): Promise<TermEngine> {
   const [{ Terminal }, { FitAddon }, { Unicode11Addon }, { WebLinksAddon }, { SearchAddon }, { ClipboardAddon }] = await Promise.all([
     import("@xterm/xterm"),
     import("@xterm/addon-fit"),
@@ -63,7 +67,7 @@ export async function createEngine(el: HTMLElement, opts: { fontSize: number }):
   const search = new SearchAddon();
   term.loadAddon(fit);
   term.loadAddon(search);
-  term.loadAddon(new WebLinksAddon());
+  term.loadAddon(new WebLinksAddon((_e, uri) => void (opts.onLink?.(uri) || window.open(uri, "_blank", "noopener"))));
   term.loadAddon(new ClipboardAddon());
   // 宽字符 (中文, emoji) 按 Unicode 11 算两格, 与 shell 的计算一致, 光标才不会错位
   term.loadAddon(new Unicode11Addon());
@@ -120,6 +124,11 @@ export async function createEngine(el: HTMLElement, opts: { fontSize: number }):
     },
     fit: () => {
       if (el.offsetParent) fit.fit();
+    },
+    selection: () => term.getSelection(),
+    onSelection: (fn) => {
+      const d = term.onSelectionChange(fn);
+      return () => d.dispose();
     },
     focus: () => term.focus(),
     setFontSize: (px) => {

@@ -11,7 +11,7 @@ import {
   MessageSquare,
   type LucideIcon,
 } from "lucide-react";
-import { Panel, TONE } from "./parts";
+import { KitBlock, TONE } from "../kit";
 
 type Span = "days" | "weeks";
 type Mode = "one" | "split";
@@ -131,7 +131,7 @@ export function Trend({
       : "",
   ].filter(Boolean);
   return (
-    <Panel
+    <KitBlock
       title="走势"
       icon={<GTrend />}
       hint={data ? `提交 ${sum("commits")}` : undefined}
@@ -218,6 +218,6 @@ export function Trend({
           )}
         </>
       )}
-    </Panel>
+    </KitBlock>
   );
 }

@@ -87,7 +87,8 @@ export class Session {
     this.proc = proc;
     proc.on("message", (m) => this.onAgent(m));
     proc.on("exit", ({ err }) => this.onExit(proc, err));
-    gitBranch(this.info.cwd).then((b) => (this.branch = b));
+    // 分支也进会话信息 (左栏分支徽标)
+    gitBranch(this.info.cwd).then((b) => ((this.branch = b), b && b !== this.info.branch && this.set({ branch: b })));
     try {
       this.init = await proc.request(M.init, { protocolVersion: PROTOCOL_VERSION, clientCapabilities: caps, clientInfo: CLIENT_INFO }, INIT_TIMEOUT_MS);
     } catch (e) {

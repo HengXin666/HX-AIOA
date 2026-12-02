@@ -1,6 +1,7 @@
 import { IconButton } from "@hx/ui/agent";
 import { Empty, EmptyDescription, EmptyMedia, EmptyTitle } from "@hx/ui/ui/empty";
-import { Plus, SquareTerminal, X } from "lucide-react";
+import { Button } from "@hx/ui/ui/button";
+import { MessageSquareQuote, Plus, SquareTerminal, X } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from "react";
 import { STORAGE_AG_TERM_H, TERM_H, TXT_NEED_PTY, TXT_TERM_OFF } from "../../../agentgui/constants";
 import { useConn } from "../../../agentgui/hooks";
@@ -9,6 +10,9 @@ import type { TermSession } from "../../../term/session";
 import { FindBar } from "../../term/FindBar";
 import { useSession } from "../../term/hooks";
 import { SessionBadge, useTermEngine } from "../../term/useTermEngine";
+import { termContext } from "../../../agentgui/attach";
+import { localTarget, requestPreview } from "../../../agentgui/preview";
+import { useGui } from "./ctx";
 
 // 照 t3code ThreadTerminalDrawer: 会话底部的终端抽屉 (mod+j), 可开多个标签, 拖上沿改高度 (记在本机)
 // 与终端页同一套会话 (#126, term/session.ts + useTermEngine): 断线显示 "重连中" 并接回; 收起只是藏起来,
@@ -17,7 +21,7 @@ const clampH = (h: number) => Math.min(TERM_H.max, Math.max(TERM_H.min, Math.rou
 const TERM_FONT_SIZE = 13;
 const NONE: TermSession[] = [];
 
-export function TerminalDrawer({ host, sid, open, onClose }: { host: string; sid: string; open: boolean; onClose: () => void }) {
+export function TerminalDrawer({ host, sid, open, run, onClose }: { host: string; sid: string; open: boolean; run?: { cmd: string; n: number } | null; onClose: () => void }) {
   const c = useConn(host);
   const [link, setLink] = useState<AgentTermLink | null>(null);
   const [cur, setCur] = useState<TermSession | null>(null);
@@ -37,11 +41,22 @@ export function TerminalDrawer({ host, sid, open, onClose }: { host: string; sid
   useEffect(() => {
     if (open) setShown(true);
   }, [open]);
+  // 项目脚本: 开一个新标签, 命令排进输入队列 (终端连上就执行); 跑过的 n 不再跑
+  const ran = useRef(0);
+  useEffect(() => {
+    if (!run || run.n === ran.current || !link || !can) return;
+    ran.current = run.n;
+    setShown(true);
+    link.show();
+    const t = link.open();
+    t.input(`${run.cmd}\r`);
+    setCur(t);
+  }, [run, link, can]);
   // 终端挂上之后 (子组件的 effect 先跑, 已订阅输出) 才开始接回
   useEffect(() => {
     if (!shown || !link) return;
     link.show();
-    if (open && can && list.length === 0) setCur(link.open());
+    if (open && can && link.sessions().length === 0) setCur(link.open());
   }, [shown, open, can, link, list.length]);
   const active = cur && list.includes(cur) ? cur : (list[list.length - 1] ?? null);
   const closeTab = (s: TermSession) => {
@@ -117,11 +132,30 @@ function TabButton({ session, n, on, onPick, onClose }: { session: TermSession; 
 function DrawerTerm({ session, active }: { session: TermSession; active: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [finding, setFinding] = useState(false);
-  const { eng, err } = useTermEngine(session, box, { fontSize: TERM_FONT_SIZE, active });
+  const { insert, sid, openRight } = useGui();
+  // 本机地址的链接开在预览里, 其余新标签
+  const onLink = (uri: string) => {
+    const t = localTarget(uri);
+    if (!t) return false;
+    requestPreview({ sid, ...t });
+    openRight("preview");
+    return true;
+  };
+  const { eng, err } = useTermEngine(session, box, { fontSize: TERM_FONT_SIZE, active, onLink });
+  // 选中一段输出: 右上角出 "带入输入框" (照 t3code ComposerPendingTerminalContexts), 插成代码块
+  const [sel, setSel] = useState("");
+  // 引擎是异步建的, 在松开鼠标 / 按键时读选区最稳
+  const readSel = () => setSel(eng.current?.selection() ?? "");
+  const take = () => {
+    insert(termContext(sel));
+    setSel("");
+  };
   return (
     <div
       hidden={!active}
       className="absolute inset-0 px-2 py-1"
+      onMouseUp={readSel}
+      onKeyUp={readSel}
       onKeyDownCapture={(e) => {
         if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.key.toLowerCase() !== "f") return;
         e.preventDefault();
@@ -131,6 +165,12 @@ function DrawerTerm({ session, active }: { session: TermSession; active: boolean
     >
       {err ? <p className="p-2 text-sm text-destructive">{err}</p> : <div ref={box} className="size-full" />}
       {finding && <FindBar engine={eng.current} onClose={() => setFinding(false)} />}
+      {sel.trim() && (
+        <Button size="xs" variant="secondary" className="absolute right-3 top-2 z-10 shadow-sm" onMouseDown={(e) => e.preventDefault()} onClick={take}>
+          <MessageSquareQuote />
+          带入输入框
+        </Button>
+      )}
       <SessionBadge session={session} low={finding} />
     </div>
   );

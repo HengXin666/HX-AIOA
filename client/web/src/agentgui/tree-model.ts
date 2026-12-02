@@ -2,7 +2,13 @@ import { AG_NODE_FOLDER, AG_NODE_PROJECT, AG_NODE_SESSION, cyclic, isAgBranch, t
 
 // 左栏文件夹树的纯逻辑 (#126): 会话 + 存下来的结构 -> 嵌套节点; 移动, 改名, 删文件夹都返回新的 AgTree
 export type NodeKind = "session" | "project" | "folder";
-export type RowLike = { id: string; cwd?: string; updated: number; created?: number };
+export type RowLike = { id: string; cwd?: string; updated: number; created?: number; worktree?: { path: string; repo: string } };
+/** 会话归哪个项目: worktree 会话归主仓库 (照 t3code, worktree 是同一项目的另一个工作区), 子目录跟着换 */
+export const projectCwd = (r: RowLike): string | undefined => {
+  const w = r.worktree;
+  if (!w || !r.cwd) return r.cwd;
+  return r.cwd.startsWith(w.path) ? w.repo + r.cwd.slice(w.path.length) : w.repo;
+};
 /** 同级没拖过的怎么排 (照 DSH): recent 最近活动在前 (有新动静会跳), stable 按创建时间不跳; 拖过的始终按拖的顺序 */
 export type TreeSort = "recent" | "stable";
 export type GuiNode<R extends RowLike = RowLike> = {
@@ -51,10 +57,10 @@ export function buildTree<R extends RowLike>(rows: readonly R[], tree: AgTree, t
   const project = (id: string) => {
     if (!nodes.has(id)) make(id, "project", tree.names[id] ?? base(id.slice(AG_NODE_PROJECT.length)), { cwd: id.slice(AG_NODE_PROJECT.length) });
   };
-  for (const r of rows) if (r.cwd) project(projectNode(r.cwd));
+  for (const r of rows) if (projectCwd(r)) project(projectNode(projectCwd(r)!));
   for (const [, [p]] of Object.entries(tree.at)) if (p?.startsWith(AG_NODE_PROJECT)) project(p);
   for (const r of rows) make(sessionNode(r.id), "session", title(r), { row: r, cwd: r.cwd, count: 1, latest: r.updated, created: r.created ?? r.updated });
-  const fallback = (n: GuiNode<R>) => (n.kind === "session" && n.cwd ? projectNode(n.cwd) : null);
+  const fallback = (n: GuiNode<R>) => (n.kind === "session" && n.row && projectCwd(n.row) ? projectNode(projectCwd(n.row)!) : null);
   for (const n of nodes.values()) {
     const saved = tree.at[n.id]?.[0];
     const want = saved !== undefined && (saved === null || nodes.has(saved)) ? saved : fallback(n);

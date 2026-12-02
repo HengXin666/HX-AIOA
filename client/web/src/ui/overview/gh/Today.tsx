@@ -18,7 +18,7 @@ import { useState } from "react";
 import { href } from "../../../app/router";
 import { EXTERNAL } from "../../../core/constants";
 import { shortTime } from "../../ChatList";
-import { Panel, TONE, tint } from "../parts";
+import { KitBlock, tint, TONE } from "../../kit";
 import { ACT_COLOR, ACT_ICON, CI_COLOR, CI_TEXT, Cell, nameOf } from "./parts";
 
 const SHOWN = 6;
@@ -44,10 +44,9 @@ export function Today({
   const day = daily?.days ?? [];
   const s = act?.stats;
   return (
-    <Panel
+    <KitBlock
       title={daily?.login ? `今天, @${daily.login}` : "今天"}
       icon={<GRepo />}
-      tone="primary"
       hint={s ? `${s.pushes} 次推送, ${s.commits} 个提交` : undefined}
       className={className}
       action={
@@ -162,6 +161,6 @@ export function Today({
           )}
         </div>
       )}
-    </Panel>
+    </KitBlock>
   );
 }

@@ -117,7 +117,9 @@ class LinkService : Service(), LinkSocket.Listener {
                 replayNotified = 0
                 Me.set(this, frame.uid, frame.name)
                 if (frame.resync && frame.floor > 0) db.dropBefore(frame.floor)
+                Thread { Sense.sync(this) }.start()
             }
+            is ServerFrame.SenseSync -> Thread { Sense.sync(this) }.start()
             is ServerFrame.Msg -> if (store(frame) && !AioaApp.uiForeground(application) && !quiet(frame)) notifier.message(frame)
             is ServerFrame.Ev -> if (frame.ev.kind != Constants.KIND_METRIC) onEvent(frame.ev)
             is ServerFrame.Task -> notifier.task(frame.task)
@@ -135,7 +137,8 @@ class LinkService : Service(), LinkSocket.Listener {
             return notifier.retract(ev, msg)
         }
         if (!store(msg)) return
-        if (ev.seq <= replayHead) {
+        // 补拉到的定时提醒 (#223) 不受补拉提醒上限管, 照样排本机闹钟
+        if (ev.seq <= replayHead && ev.remind == null) {
             if (!LinkPolicy.notifyReplay(replaySince, replayResync, ev.ts, System.currentTimeMillis(), replayNotified)) return
             replayNotified++
         }

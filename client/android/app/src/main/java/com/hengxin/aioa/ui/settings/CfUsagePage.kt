@@ -58,7 +58,7 @@ private fun num(v: Long) = String.format(Locale.US, "%,d", v)
 private const val CACHE_NAME = "cf-usage"
 private const val KIB = 1024.0
 
-private fun bytes(v: Long): String {
+internal fun bytes(v: Long): String {
     var x = v.toDouble()
     var unit = "B"
     for (u in "KMGT") {
@@ -132,6 +132,7 @@ fun CfUsagePage(onBack: (() -> Unit)?) {
                         UsageRow(u, colorOf = colorOf)
                     }
                 }
+                CfTimelineSection()
                 b.optJSONObject("storage")?.let { s ->
                     SettingsGroup("存储", footer = "账号存储来自 CF 统计, 有延迟, 不按天重置; 主数据库大小是实时的。") {
                         if (s.has("storedBytes")) {

@@ -2,8 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { memSql } from "./sql";
 
-const { HXOA_HOME_SINCE, HXOA_PLUGIN, HXOA_KIND_AGENT, hxoaAtLeast, hxoaHomeChoices, isRisky, isHxoaId, hxoaHomeDefault, hxoaParentDir, parseHxoaConn, parseHxoaHomeName, parseHxoaLabel, parseHxoaMkdir, parseHxoaWs, parseHxoaWsPatch, parseManifest } = await import("@hx-aioa/protocol");
+const { HXOA_HOME_SINCE, HXOA_PLUGIN, HXOA_KIND_AGENT, hxoaAtLeast, hxoaHomeChoices, hxoaSplit, isRisky, isHxoaId, hxoaHomeDefault, hxoaParentDir, parseHxoaConn, parseHxoaHomeName, parseHxoaLabel, parseHxoaMkdir, parseHxoaWs, parseHxoaWsPatch, parseManifest } = await import("@hx-aioa/protocol");
 const { HxoaHub } = await import("../src/hxoa/plugin");
+const { renderHxoa } = await import("../src/hxoa/view");
+const { actHxoa } = await import("../src/hxoa/view-act");
+const { toState } = await import("../src/hxoa/service");
+const { expectView } = await import("./expect-view");
 const OWNER = "u-owner";
 const hxoa = (sql: SqlStorage, uid = OWNER) => new HxoaHub(env, sql, OWNER).of(uid);
 const { ApiFail } = await import("../src/http");
@@ -242,7 +246,7 @@ test("新建 home 库: 同级目录建文件夹 (已有就用), 加工作区再�
       calls.filter((x) => x.method !== "GET").map((x) => [x.method, x.path, x.body]),
       [
         ["POST", "/mkdir", { parent: "/home/loli", name: "ai-dev-home" }],
-        ["POST", "/workspaces", { name: "ai-dev-home", path: "/home/loli/ai-dev-home", workers: false, exec: true }],
+        ["POST", "/workspaces", { name: "ai-dev-home", path: "/home/loli/ai-dev-home", workers: false, exec: true, home_lib: true }],
         ["PATCH", "/workspaces/a1b2", { home: "e5f6" }],
       ],
     );
@@ -251,5 +255,46 @@ test("新建 home 库: 同级目录建文件夹 (已有就用), 加工作区再�
     await assert.rejects(s.newHome(c.id, "f0f1", "x"), (e: unknown) => e instanceof ApiFail && e.status === 404);
     assert.ok(calls.some((x) => x.method === "DELETE" && x.path === "/workspaces/e5f6"), "关联失败时删掉刚加的工作区");
     await assert.rejects(s.newHome(c.id, "zz99", "x"), /没有这个工作区/);
+  });
+});
+
+test("hxoa 2.10.0: home 库单独登记, 只有登记过的能关联, 与项目工作区分开列", () => {
+  const ws = (id: string, over: Record<string, unknown> = {}) => ({ id, name: id, path: `/x/${id}`, workers: false, exec: true, git: true, online: 0, tokens: [], ...over }) as never;
+  const all = [ws("p1", { home: "l1" }), ws("p2"), ws("l1", { homeLib: true }), ws("l2", { homeLib: true })];
+  assert.deepEqual(hxoaHomeChoices(all, "p2", "hxoad/2.10.0").choices.map((w: { id: string }) => w.id), ["l1", "l2"]);
+  assert.deepEqual(hxoaHomeChoices(all, "l2", "hxoad/2.10.0").choices, [], "home 库自己不能再关联");
+  assert.deepEqual(hxoaHomeChoices([ws("a"), ws("b")], "a", "hxoad/2.10.0").choices, [], "2.10.0 没登记过的不能选");
+  assert.deepEqual(hxoaHomeChoices([ws("a"), ws("b")], "a", "hxoad/2.9.0").choices.map((w: { id: string }) => w.id), ["b"], "2.9.0 照旧规则");
+  const { projects, libs } = hxoaSplit(all);
+  assert.deepEqual([projects.map((w: { id: string }) => w.id), libs.map((w: { id: string }) => w.id)], [["p1", "p2"], ["l1", "l2"]]);
+  assert.deepEqual(parseHxoaWsPatch({ homeLib: true }), { homeLib: true });
+  assert.equal((parseHxoaWs({ path: "/x", homeLib: true }) as { homeLib?: boolean }).homeLib, true);
+  assert.equal(toState({ workspaces: [{ id: "aa", home_lib: true }] }).workspaces[0]?.homeLib, true);
+});
+
+test("管理界面 (#216): 挂 app.page, 过 expectView; 收起的工作区行就标出 home 库; 动作带管理令牌转发, 连接提示走 copy", async () => {
+  const calls: Call[] = [];
+  await withFetch(calls, async () => {
+    const s = hxoa(memSql());
+    const empty = await renderHxoa(s);
+    expectView(empty, { slot: "app.page" });
+    assert.match(JSON.stringify(empty), /还没有接入/);
+    const c = await s.add({ name: "VPS", base: "https://h.example", token: TOKEN }, 1);
+    const v = await renderHxoa(s);
+    expectView(v, { slot: "app.page" });
+    const text = JSON.stringify(v);
+    assert.ok(!text.includes(SECRET) && !text.includes(TOKEN), "界面里没有密钥");
+    assert.match(text, /home: home/, "关联了 home 库的工作区收起时就有标签");
+    assert.match(text, /"title":"home 库"/, "home 库单独一段");
+    calls.length = 0;
+    assert.deepEqual(await actHxoa(s, "prompt", { conn: c.id, tok: "c3d4" }), { copy: `hxoa --login ${SECRET}`, toast: "连接提示已复制" });
+    const b = await actHxoa(s, "browse", { conn: c.id, path: "/home/loli" });
+    expectView(b!.view!, { slot: "app.page" });
+    await actHxoa(s, "addWs", { conn: c.id, path: "/home/loli/src", name: "src", workers: false, exec: true, homeLib: true });
+    assert.deepEqual(calls.find((x) => x.method === "POST" && x.path === "/workspaces")?.body, { name: "src", path: "/home/loli/src", workers: false, exec: true, home_lib: true });
+    await actHxoa(s, "setLib", { conn: c.id, ws: "a1b2", on: false });
+    assert.deepEqual(calls.find((x) => x.method === "PATCH")?.body, { home_lib: false });
+    await assert.rejects(actHxoa(s, "dropToken", { conn: c.id, tok: "../x" }), /tok 不对/);
+    await assert.rejects(actHxoa(s, "nope", {}), /不认识/);
   });
 });

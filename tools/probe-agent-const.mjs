@@ -115,7 +115,8 @@ export const PRESETS = [
 ];
 export const INSTANCE_KINDS = ["claude", "codex", "dsh", "omp", "custom"];
 
-export const DEFAULT_SETTINGS = { watchPush: PUSH_QUIET, quietRepushSec: 60 };
+// worktreeCleanup: off / merged (闲了 worktreeIdleDays 天且分支已并进基分支, 干净的 worktree 自动删)
+export const DEFAULT_SETTINGS = { watchPush: PUSH_QUIET, quietRepushSec: 60, worktreeCleanup: "off", worktreeIdleDays: 7 };
 
 const HIGH = "high";
 const MID = "mid";

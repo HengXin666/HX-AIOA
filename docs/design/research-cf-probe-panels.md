@@ -287,7 +287,7 @@ HX 当前: 资源阈值在探针本地判断 (每分钟采样, 连续 3 次超�
 
 ### 6.6 探针形态: 单文件二进制 + 面板驱动升级
 
-- 形态: 改为 Go 静态单文件 (gopsutil 采集, 交叉编译 linux amd64/arm64/armv7/mips, darwin, windows)。调研中 CF 系探针 (cfsm-agent, cf-vps-monitor, Pantaw) 与 Komari, Nezha, Beszel 均为 Go, NIE-SLA 为 Rust; Go 的交叉编译与 gopsutil 生态最成熟。`tools/probe.mjs` 保留为协议参考实现与本地联调工具。语言选型属于新组件, 应单开 issue 并按 Aegis 流程立项, 本调研只给建议。
+- 形态: 改为 Go 静态单文件 (gopsutil 采集, 交叉编译 linux amd64/arm64/armv7/mips, darwin, windows)。调研中 CF 系探针 (cfsm-agent, cf-vps-monitor, Pantaw) 与 Komari, Nezha, Beszel 均为 Go, NIE-SLA 为 Rust; Go 的交叉编译与 gopsutil 生态最成熟。`tools/probe.mjs` 保留为协议参考实现与本地联调工具。语言选型属于新组件, 应单开 issue 立项, 本调研只给建议。
 - 安装: Worker 静态资源托管 `install.sh` / `install.ps1` (静态资源请求免费不限量), App 生成一行命令, 内含服务端地址与 6.1 的独立令牌; 注册 systemd / OpenRC / launchd 服务, 支持非 root。
 - 升级: **由面板驱动**, 不让每台机器定时查 GitHub。GitHub Release 发布二进制与 `SHA256SUMS`; 用户在 App 点 "升级" 后, Hub 在 `config.target` 里下发版本, 下载地址与 SHA-256; 探针下载, 校验, 替换后退出, 由服务管理器拉起。参考 NIE-SLA 的 manifest + SHA-256 链与 cfsm-agent 的 "校验失败继续跑旧版"。
 - `offer` 帧增加 `version`, `os`, `arch`, 供 App 展示与升级判断。

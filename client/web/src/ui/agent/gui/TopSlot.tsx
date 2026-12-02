@@ -2,7 +2,7 @@ import { Button } from "@hx/ui/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Separator } from "@hx/ui/ui/separator";
 import { ChevronDown, Monitor, Plus } from "lucide-react";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useAgHub, useConn, usePairs } from "../../../agentgui/hooks";
 import { allPairs } from "../../../agentgui/pairs";
@@ -11,6 +11,7 @@ import { useResources } from "../../../app/hooks";
 import { agentDenied } from "../../resources/ProbeDialogs";
 import { ConnStatus } from "./ConnStatus";
 import { guiLink, SETTINGS } from "./parts";
+import { useGui } from "./ctx";
 
 const STATE_TIP: Record<string, string> = { connecting: "正在直连主机", retry: "直连断了, 正在重试", unpaired: "这台浏览器还没和主机配对", noroute: "主机没有可用的直连地址", unreachable: "直连不上, 只能经 Hub 审批" };
 
@@ -46,10 +47,14 @@ export function HostPicker({ host, onHost }: { host: string; onHost: (h: string)
     </DropdownMenuItem>
   );
   const tip = c.state === "ready" ? `已直连 ${host}` : c.err || STATE_TIP[c.state] || "直连不可用";
+  // mod+shift+h 打开 (t3code 选主机)
+  const { cmd } = useGui();
+  const [open, setOpen] = useState(false);
+  useEffect(() => cmd.on((k) => k === "host.picker" && setOpen(true)), [cmd]);
   return (
     <>
       <Separator orientation="vertical" className="data-[orientation=vertical]:h-4" />
-      <DropdownMenu>
+      <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="sm" className="min-w-0 max-w-64 gap-1.5 px-2 font-medium" title={tip} aria-label={`主机 ${host || "未选"}: ${tip}`}>
             <Monitor className="text-muted-foreground" />

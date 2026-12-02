@@ -2,6 +2,8 @@
 
 > 本文件由 `npm run gen:ui-docs` 从 `protocol/src/v1/ui-kit.ts` 与 `ui-slots.ts` 生成, 不要手改。设计见 `docs/design/ui-kit.md` (#214)。
 
+> 想先看效果: 在插件市场装 **组件库** (`hengxin666.kit`), 打开 插件页面 → 组件库, 每个件都用假数据在你的设备与主题下真画一遍 (#219)。
+
 ## 先记住三条
 
 1. 插件不写客户端代码, 也不手搓控件: 服务端插件用 `@hx-aioa/server/sdk` 的 `ui` 或 `recipes` 拼组件树, 两端用 AIOA Kit 的同名件画, 观感与主应用一致。
@@ -9,6 +11,8 @@
 3. 每个界面的单测调用 `@hx-aioa/server/testing` 的 `expectView(view, { slot })`; 手搓写法 (带色文字当提示, 拼字符串冒充字段, 连续文字当列表) 会让单测失败。
 
 ## 组件目录
+
+每个件在两端的效果截图见 [plugin-ui/shots.md](https://github.com/HengXin666/HX-AIOA/blob/main/docs/api/plugin-ui/shots.md); 在应用里看, 装插件市场的 **组件库**。
 
 | Kit 件 | 节点 | 什么时候用 | 不要这样用 |
 | --- | --- | --- | --- |
@@ -79,7 +83,7 @@ export default defineServerPlugin({
 - 语义色 tone: `default` `muted` `primary` `success` `warning` `danger` (没有别的颜色, 强调用 primary)。
 - 时刻 fmt: `ago` `in` `clock` `date` `datetime` (ago 多久前, in 多久后, 两端每秒走)。
 - 表单字段 type: `text` `number` `select` `switch` `phone` `code` `textarea`。
-- 清单 `clients` 写 `["android", "web"]`, `engines` 写 `{ "aioa": "^2", "android": ">=N", "web": ">=M" }`, N 与 M 不低于用到的插槽在能力表 (`CLIENT_CAPS.<端>.slots`) 登记的构建号; 目前已发布的最大构建号是 安卓 201, Web 258。
+- 清单 `clients` 写 `["android", "web"]`, `engines` 写 `{ "aioa": "^2", "android": ">=N", "web": ">=M" }`, N 与 M 不低于用到的插槽在能力表 (`CLIENT_CAPS.<端>.slots`) 登记的构建号; 目前已发布的最大构建号是 安卓 217, Web 283。
 
 ## 写法示例
 
@@ -133,13 +137,33 @@ export default defineServerPlugin({
 type NavTarget = { to: "chat"; channel: string; seq?: number } | { to: "plugin"; plugin: string; path?: string[] } | { to: "agent-gui"; host: string; session: string } | { to: "url"; url: string };
 ```
 
-- 发: 服务端插件用 `ctx.notify(uid, { text, title?, open?, route? })` 往这个账号的本插件通知群发一条 (主人是插件群, 子号是自己的 `self:` 群), 推送走宿主。
+- 发: 服务端插件用 `ctx.notify(uid, { text, title?, open?, route?, key?, live?, actions?, at? })` 往这个账号的本插件通知群发一条 (主人是插件群, 子号是自己的 `self:` 群), 推送走宿主。
 - 例: `await ctx.notify(uid, { text: "回复好了", open: { to: "plugin", plugin: ctx.id, path: [gatewayId, accountId] } })`。
 - 宿主校验: `plugin` 目标只能是插件自己 (`ctx.id`), 否则抛错; `path` 至多 8 段, 每段至多 256 字; `url` 只收 https。
 - 落地: 消息写 `data.open` 与 `data.url = navHref(open)` (旧客户端只认 url); Web Push payload 带 `open` 与 `url`; 小米推送 `payload` 是 JSON `{text, open, url}`; WxPusher 只有文字。
 - Web 地址: chat `/#/c/<群>[/<seq>]`, plugin `/#/plugins/<插件 id>/<段...>` (各段 encodeURIComponent), agent-gui `/#/agent/gui/<主机>/<会话>`, url 原样; `parseNavHref` 反解。
 - 收: 客户端按插件 id 先找它挂在 `app.page` 的页面 (余下的段同时当插槽 `ctx.path`), 再找它的组件空间 `widgets:<插件 id>`; 余下的段交给插件界面 (Web `onNavPath(插件 id, (path) => ...)`, `client/web/src/core/nav.ts`), 用完从地址去掉。`path` 来自客户端, 只当本账号数据里的键用, 不当授权依据。
 - 聊天气泡上有 `data.open` 的消息显示 "打开" 按钮。
+
+## 实时通知与通知按钮
+
+持续变化的状态 (行程进度, 下载, 倒计时) 用一条原地更新的系统通知 (#223, 协议 `protocol/src/v1/live.ts`):
+
+```ts
+await ctx.notify(uid, { title: "车上 · 还有 3 站", text: "...", key: `trip:${id}`, live: { ongoing: true, progress: { value: 2, max: 5 }, until: eta, silent: true }, actions: [{ call: "stop", label: "结束行程", view: "main", style: "danger" }] });
+```
+
+- `key`: 同一个 key 的消息覆盖上一条 (群里只留最新), 安卓同一条通知原地更新; `live` 必须和 `key` 一起给。
+- `live.ongoing`: 进行中安卓常驻 (划不掉); 结束时同一个 key 再发一条 `ongoing: false`, 否则通知一直挂着。`progress` 画进度条, `until` (毫秒时刻) 在状态栏倒数。
+- `live.silent`: 这次更新不响不弹, 也不走离线推送 (只经长连); 只有阶段变化这类值得提醒的才不加。
+- `actions`: 至多 3 个按钮, 点了安卓直接 `POST /api/v1/plugin-view/<插件>/<view>` 调 `call` (带 `args`), 等同在插件页点按钮, 不打开 App; 宿主校验 `view` 是本插件部署里有的界面, `call` 与 `args` 按界面动作的规则。
+- 按钮也画在聊天气泡上 (安卓与 Web), 结果显示插件动作回的 `toast`; 不带 `live` 的普通提醒有按钮时, 安卓单独弹一条带按钮的通知。
+- `actions[].input`: 先在通知里输入一句 (安卓 RemoteInput, 值是输入框提示), 以 `form.text` 随动作提交 (插件 `act` 的 `args.text`); 这种按钮只在系统通知里有。
+- `at` (毫秒时刻, 30 天内): 定时本机提醒, 手机收到就排本机闹钟, 到点才弹, 断网也弹; 发出时不响, 只走长连。改期用同一个 `key` 再发。
+- `ctx.unnotify(uid, key)`: 撤掉那条 (换成删除), 各端删掉消息, 撤掉系统通知与还没到点的本机提醒。
+- 安卓每个插件一个通知渠道 (插件 组下, 名字是插件名), 用户可在系统设置里按插件静音或改提醒方式。
+- 桌面快捷方式: 清单 `commands` 里写了 `run` 的命令加 `"shortcut": true`, 安卓长按 App 图标就有这一项, 点了直接执行。
+- 外部写入 `/events` 不能带 `live`, `remind` 与按钮的 `act` (会被丢掉); 旧客户端只当普通消息显示。
 
 ## 手搓检查 (lint) 的规则
 

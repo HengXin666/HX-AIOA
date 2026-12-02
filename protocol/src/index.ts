@@ -2,6 +2,8 @@ export const PROTOCOL_VERSION = 2;
 
 export * from "./v1/constants";
 export * from "./v1/event";
+export * from "./v1/live";
+export * from "./v1/sense";
 export * from "./v1/feed";
 export * from "./v1/feed-tags";
 export * from "./v1/task";
@@ -15,6 +17,7 @@ export * from "./v1/frames";
 export * from "./v1/api";
 export * from "./v1/source";
 export * from "./v1/paths";
+export * from "./v1/cf-usage";
 export * from "./v1/github";
 export * from "./v1/chat";
 export * from "./v1/chat-ext";
@@ -34,6 +37,9 @@ export * from "./v1/plugin-show";
 export * from "./v1/plugin-share";
 export * from "./v1/plugin-todo";
 export * from "./v1/plugin-hxoa";
+export * from "./v1/plugin-kit";
+export * from "./v1/plugin-metro";
+export * from "./v1/plugin-page-dedupe";
 export * from "./v1/plugin-view";
 export * from "./v1/plugin-view-lint";
 export * from "./v1/ui-kit";
@@ -126,7 +132,7 @@ export type HostInfo = {
   pv?: number;
 };
 // 探针版本 (#184): tools/probe.mjs 的 PROBE_VERSION 要与它同步; 卡片上 pv 小于它就提示可更新, 没有 pv 是更早的探针 (不认远程更新, 要重装一次)
-export const PROBE_VERSION = 8;
+export const PROBE_VERSION = 15;
 // 服务端让探针自更新: 探针重新下载自己的文件后退出, 由 systemd 拉起 (没有 systemd 时自己再起一个)
 export type ProbeUpdateFrame = { t: "probe_update" };
 // beats: 心跳条, 从旧到新每格一个字符 (g 正常, y 延迟大, r 失联, n 无数据), 最后一格截至 beatsAt

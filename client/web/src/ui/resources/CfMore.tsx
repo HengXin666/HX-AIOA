@@ -9,7 +9,7 @@ import { api } from "../../core/auth";
 import { LOCALE } from "../../core/constants";
 import { sizeText } from "../MessageParts";
 import { GStorage, GTraffic } from "../overview/glyphs";
-import { Panel, Quiet, TONE } from "../overview/parts";
+import { KitBlock, KitQuiet, TONE } from "../kit";
 import { useOnce } from "./useOnce";
 
 // CF 额度页下半: R2 / KV / D1 存储与站点流量 (#167 从总览 "服务器" 挪来, 总览只留一眼能看的摘要)
@@ -77,13 +77,13 @@ export function CfStores() {
     .sort((a, b) => b.bytes - a.bytes)
     .slice(0, STORES_SHOWN);
   return (
-    <Panel
+    <KitBlock
       title="R2 / KV / D1"
       icon={<GStorage />}
       hint={s?.errors?.length ? s.errors[0] : "按月或不重置的存储额度"}
     >
       {!s && !r.error && <Skeleton className="h-40 w-full" />}
-      {r.error && <Quiet icon={<Database />}>{r.error}</Quiet>}
+      {r.error && <KitQuiet icon={<Database />}>{r.error}</KitQuiet>}
       {stores.length > 0 && (
         <Donut
           data={stores.map((x) => ({
@@ -106,7 +106,7 @@ export function CfStores() {
           </span>
         </div>
       ))}
-    </Panel>
+    </KitBlock>
   );
 }
 
@@ -117,7 +117,7 @@ export function CfZonesPanel() {
   );
   const zones = r.data?.zones ?? [];
   return (
-    <Panel
+    <KitBlock
       title="站点流量"
       icon={<GTraffic />}
       count={zones.length}
@@ -140,7 +140,7 @@ export function CfZonesPanel() {
       }
     >
       {!r.data && !r.error && <Skeleton className="h-48 w-full" />}
-      {r.error && <Quiet icon={<Globe />}>{r.error}</Quiet>}
+      {r.error && <KitQuiet icon={<Globe />}>{r.error}</KitQuiet>}
       <div className="grid gap-4 md:grid-cols-2">
         {zones.map((z) => (
           <div
@@ -178,6 +178,6 @@ export function CfZonesPanel() {
           </div>
         ))}
       </div>
-    </Panel>
+    </KitBlock>
   );
 }

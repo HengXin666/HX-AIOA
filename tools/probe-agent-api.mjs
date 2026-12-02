@@ -6,6 +6,13 @@ import { switchSession } from "./probe-agent-handoff.mjs";
 import { fsFiles, fsSearch } from "./probe-agent-search.mjs";
 import { queueDrop, queueHx } from "./probe-agent-queue.mjs";
 import { ckptDrop, ckptHx } from "./probe-agent-ckpt.mjs";
+import { worktreeBases, worktreeList, worktreeRemove } from "./probe-agent-worktree.mjs";
+import { scriptsHx } from "./probe-agent-scripts.mjs";
+import { prHx } from "./probe-agent-pr.mjs";
+import { issueCwd, issueHx } from "./probe-agent-issue.mjs";
+import { hostLoad } from "./probe-agent-load.mjs";
+import { previewHx } from "./probe-agent-preview.mjs";
+import { CLEANUP, IDLE_DAYS, worktreeSweep } from "./probe-agent-wtgc.mjs";
 export { queueAttach } from "./probe-agent-queue.mjs";
 import { INSTANCE_KINDS, WATCH_PUSH, RECENT_DIRS, PRESETS, ST, AUTH_REQUIRED } from "./probe-agent-const.mjs";
 
@@ -37,6 +44,15 @@ function checkSettings(cur, p) {
     if (!Number.isFinite(n) || n < REPUSH_RANGE[0] || n > REPUSH_RANGE[1]) throw new Error(`quietRepushSec 需在 ${REPUSH_RANGE.join("..")} 秒`);
     next.quietRepushSec = n;
   }
+  if (p.worktreeCleanup !== undefined) {
+    if (!CLEANUP.includes(p.worktreeCleanup)) throw new Error(`worktreeCleanup 只能是 ${CLEANUP.join(" / ")}`);
+    next.worktreeCleanup = p.worktreeCleanup;
+  }
+  if (p.worktreeIdleDays !== undefined) {
+    const n = Number(p.worktreeIdleDays);
+    if (!Number.isInteger(n) || n < IDLE_DAYS[0] || n > IDLE_DAYS[1]) throw new Error(`worktreeIdleDays 需在 ${IDLE_DAYS.join("..")} 天`);
+    next.worktreeIdleDays = n;
+  }
   return next;
 }
 
@@ -50,9 +66,20 @@ async function run(ctx, conn, m, p) {
   if (m.startsWith("ckpt/")) return ckptHx(ctx, m, p);
   // 跨 CLI 编排: orch/list
   if (m.startsWith("orch/")) return ctx.orch.hx(m, p);
+  // PR: pr/list, view, merge, review, ready, checkout (gh)
+  if (m.startsWith("pr/")) return prHx(ctx.sess(p.sid).info.cwd, m, p);
+  // Issue: issue/repo, list, view, comment, state, edit, create, labels, people (gh; 会话或页面选的项目目录)
+  if (m.startsWith("issue/")) return issueHx(issueCwd(p, p.sid ? ctx.sess(p.sid).info.cwd : undefined), m, p);
+  // 项目脚本: scripts/list, scripts/save (按会话所在项目)
+  if (m.startsWith("scripts/")) return scriptsHx(store.home, p.sid ? ctx.sess(p.sid).info : { cwd: String(p.cwd ?? "") }, m, p);
   switch (m) {
     case "session/create":
       return ctx.createSession(p);
+    case "host/load":
+      return hostLoad();
+    case "preview/ports":
+    case "preview/open":
+      return previewHx(m, p);
     case "session/switch":
       return switchSession(ctx, ctx.sess(p.sid), p);
     case "session/close":
@@ -60,6 +87,8 @@ async function run(ctx, conn, m, p) {
       return {};
     case "session/delete": {
       const s = ctx.sess(p.sid);
+      // 顺带删 worktree: 有没提交的改动时先报错, 会话不删 (界面让用户勾 "连同改动" 再来)
+      if (p.worktree && s.info.worktree && !s.info.worktree.removed) await worktreeRemove(store.home, s.info.worktree, p.worktree);
       s.remove();
       queueDrop(s);
       ckptDrop(s).catch(() => {});
@@ -126,8 +155,27 @@ async function run(ctx, conn, m, p) {
       return gitDiff(ctx.sess(p.sid).info.cwd, p);
     case "git/branches":
       return gitBranches(ctx.sess(p.sid).info.cwd);
-    case "git/checkout":
-      return gitCheckout(ctx.sess(p.sid).info.cwd, p);
+    case "git/checkout": {
+      const s = ctx.sess(p.sid);
+      const r = await gitCheckout(s.info.cwd, p);
+      if (r.current && r.current !== s.info.branch) s.set({ branch: r.current });
+      return r;
+    }
+    // worktree 模式: 新会话页的基分支, 仓库的 worktree 列表, 删掉会话的 worktree
+    case "worktree/bases":
+      return worktreeBases(String(p.cwd ?? ""));
+    case "worktree/list":
+      return worktreeList(store.home, p.sid ? ctx.sess(p.sid).info.cwd : String(p.cwd ?? ""));
+    // 自动清理: dry 只看会清哪些; now 是 "现在清理" (不管设置开没开)
+    case "worktree/sweep":
+      return worktreeSweep(ctx, { dry: Boolean(p.dry), force: Boolean(p.now) });
+    case "worktree/remove": {
+      const s = ctx.sess(p.sid);
+      if (!s.info.worktree) throw new Error("这个会话不在 worktree 里");
+      const r = await worktreeRemove(store.home, s.info.worktree, p);
+      s.set({ worktree: { ...s.info.worktree, removed: true } });
+      return r;
+    }
     case "git/commit":
       return gitCommit(ctx.sess(p.sid).info.cwd, p);
     case "git/push":

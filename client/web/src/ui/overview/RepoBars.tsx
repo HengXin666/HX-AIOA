@@ -10,7 +10,7 @@ import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
 import { Box } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { api } from "../../core/auth";
-import { Panel, Quiet } from "./parts";
+import { KitBlock, KitQuiet } from "../kit";
 import { useLight3D } from "./use3d";
 
 const Bar3D = lazy(() =>
@@ -69,10 +69,9 @@ export function RepoBars({
   const totals = values.map((v) => v.reduce((a, b) => a + b, 0));
   const all = totals.reduce((a, b) => a + b, 0);
   return (
-    <Panel
+    <KitBlock
       title="仓库提交全景"
       icon={<GPanorama />}
-      tone="accent"
       hint={`最近有推送的 ${top.length} 个仓库, 每排一个仓库; 拖动旋转, 滚轮缩放`}
       className={className}
       action={
@@ -94,9 +93,9 @@ export function RepoBars({
         style={{ minHeight: H }}
       >
         {reason ? (
-          <Quiet icon={<Box />}>{reason}</Quiet>
+          <KitQuiet icon={<Box />}>{reason}</KitQuiet>
         ) : !top.length ? (
-          <Quiet icon={<Box />}>还没有关注的仓库</Quiet>
+          <KitQuiet icon={<Box />}>还没有关注的仓库</KitQuiet>
         ) : !data ? (
           <Skeleton className="w-full rounded-lg" style={{ height: H }} />
         ) : (
@@ -145,6 +144,6 @@ export function RepoBars({
           </ul>
         )}
       </div>
-    </Panel>
+    </KitBlock>
   );
 }

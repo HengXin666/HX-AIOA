@@ -7,7 +7,7 @@ import { useMemo } from "react";
 import { nav } from "../../app/router";
 import { chats, groupOf, titleOf } from "../../core/chats";
 import { useActivity } from "../shell/activity";
-import { Quiet, Section, seriesOf } from "./parts";
+import { KitBlock, KitQuiet, seriesOf } from "../kit";
 
 const TOP = 8;
 const HUNDRED = 100;
@@ -36,11 +36,11 @@ export function Sources({ className }: { className?: string }) {
   const total = events?.length ?? 0;
   const max = rows[0]?.value ?? 1;
   return (
-    <Section title="消息来源" icon={<GInbox />} tone="teal" className={className} hint={total ? `最近 ${total} 条, 按群统计` : "按群统计"}>
+    <KitBlock title="消息来源" icon={<GInbox />}  className={className} hint={total ? `最近 ${total} 条, 按群统计` : "按群统计"}>
       {!events ? (
         <Skeleton className="h-[220px] w-full rounded-lg" />
       ) : !rows.length ? (
-        <Quiet icon={<Inbox />}>还没有消息</Quiet>
+        <KitQuiet icon={<Inbox />}>还没有消息</KitQuiet>
       ) : (
         <ul className="-mx-2 flex flex-col">
           {rows.map((r, i) => (
@@ -71,6 +71,6 @@ export function Sources({ className }: { className?: string }) {
           ))}
         </ul>
       )}
-    </Section>
+    </KitBlock>
   );
 }

@@ -4,7 +4,7 @@ import { Alert, AlertAction, AlertDescription, AlertTitle } from "@hx/ui/ui/aler
 import { Button } from "@hx/ui/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@hx/ui/ui/tabs";
 import { ChevronRight, CircleAlert, Folder, Gauge, MessagesSquare, PanelRight, RotateCcw, Rows3 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { PAGE_TURNS, TXT_AUTH_FAIL, TXT_NO_ROUTE, TXT_SEND_FAIL, TXT_UNPAIRED } from "../../../agentgui/constants";
 import { useAgHub, useAttach, useConn, useSession } from "../../../agentgui/hooks";
@@ -31,6 +31,7 @@ import { ClientIcon } from "./ClientIcon";
 import { useGui } from "./ctx";
 import { useWide } from "./layout";
 import { TopSlot } from "./TopSlot";
+import { IssueChip } from "./issue/IssueChip";
 import { LoginCard } from "./Login";
 import { LimitBanner } from "./Limits";
 import { ElicitCard } from "./Elicit";
@@ -39,6 +40,9 @@ import { FindBar } from "./Find";
 import { ChildReadOnly, OrchBar, useChildLock } from "./Orch";
 import { ChildApprovals } from "./OrchApprove";
 import { Timeline, VIEWS } from "./Timeline";
+import { ScriptsControl } from "./ScriptsControl";
+import { QuoteSelection } from "./Quote";
+import type { Script } from "../../../agentgui/scripts";
 
 type Tab = "chat" | "trajectory" | "context";
 // 正文 markdown: 单个换行照写的显示 (t3code 同)
@@ -78,6 +82,12 @@ export function SessionView({ right, toggleRight, draft }: Props) {
   const narrow = !useWide(BP_MID);
   const [tab, setTab] = useState<Tab>("chat");
   const [term, setTerm] = useState(false);
+  // 项目脚本: 每点一次在终端抽屉开一个新标签跑 (n 让同一脚本也能再跑)
+  const [runReq, setRunReq] = useState<{ cmd: string; n: number } | null>(null);
+  const runScript = useCallback((sc: Script) => {
+    setTerm(true);
+    setRunReq((r) => ({ cmd: sc.cmd, n: (r?.n ?? 0) + 1 }));
+  }, []);
   // 编排块里点开的子智能体 (id 即派它的调用 id): 右侧开它的实时过程
   const [openAgent, setOpenAgent] = useState<string | null>(null);
   const prefs = useAgPrefs();
@@ -178,6 +188,19 @@ export function SessionView({ right, toggleRight, draft }: Props) {
       if (r === "prompt") push(item);
     });
   };
+  // mod+回车插话: 不进队列直接插; Agent 不支持就排到队首并打断
+  const steerNow = (item: ContentBlock[]) => {
+    if (!running) return push(item);
+    void steerInto(c.c, sid, info, item).then((r) => {
+      if (r === "retry") return void setQueue((q) => [...q, item]);
+      if (r === "fallback") {
+        setQueue((q) => [item, ...q]);
+        stop();
+        return;
+      }
+      if (r === "prompt") push(item);
+    });
+  };
   // 编辑: 放回输入框 (输入框里原有的草稿会被替换, 先暂存的话用 Ctrl+S)
   const edit = (i: number) => {
     const item = queue[i];
@@ -245,6 +268,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
         disabled={ready ? undefined : blocked || "未连上主机, 连上后可以继续"}
         narrow={narrow}
         onSend={send}
+        onSteer={steerNow}
         onStop={stop}
         onOpenContext={toContext}
         onOpenTrajectory={() => setTab("trajectory")}
@@ -292,7 +316,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
       <div className="flex min-h-0 min-w-0 flex-1">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <TopSlot>
-          <nav aria-label="位置" className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
+          <nav aria-label="位置" className="flex min-w-24 flex-1 items-center gap-1.5 text-sm">
             {info?.cwd && (
               <>
                 <span className="hidden min-w-0 shrink items-center gap-1.5 text-muted-foreground sm:flex" title={info.cwd}>
@@ -305,7 +329,9 @@ export function SessionView({ right, toggleRight, draft }: Props) {
             <ClientIcon of={info} className="size-4" />
             <h2 className="min-w-0 truncate font-medium text-foreground">{title}</h2>
             {running && <LiveDot tone="info" live className="ml-1" />}
+            <IssueChip host={host} sid={sid} />
           </nav>
+          <ScriptsControl host={host} sid={sid} narrow={narrow} onRun={runScript} />
           <GitActions host={host} sid={sid} branch={info?.branch} adds={info?.adds} dels={info?.dels} narrow={narrow} terminal={term} onTerminal={() => setTerm((v) => !v)} />
           <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="shrink-0">
             <TabsList aria-label="视图" className="h-8">
@@ -349,9 +375,10 @@ export function SessionView({ right, toggleRight, draft }: Props) {
           <div ref={findRoot} className="relative flex min-h-0 min-w-0 flex-1 flex-col">
             <Timeline messages={messages} running={running} loaded={s.loaded} canOlder={start > 0 || s.more} loadingOlder={s.loadingOlder} onOlder={older} onRetry={retry} footer={footer} />
             <FindBar root={findRoot} open={find > 0} focusId={find} partial={start > 0 || s.more} onClose={closeFind} />
+            <QuoteSelection root={findRoot} />
           </div>
         )}
-        <TerminalDrawer key={`${host}/${sid}`} host={host} sid={sid} open={term} onClose={() => setTerm(false)} />
+        <TerminalDrawer key={`${host}/${sid}`} host={host} sid={sid} open={term} run={runReq} onClose={() => setTerm(false)} />
       </div>
       {openAgent && agents.nodes[openAgent] && (
         <AgentThread agentId={openAgent} onClose={() => setOpenAgent(null)} variant={narrow ? "drawer" : "panel"} className={narrow ? undefined : "w-[min(440px,45%)] shrink-0 border-l"} />

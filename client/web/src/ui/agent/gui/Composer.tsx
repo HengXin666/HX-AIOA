@@ -5,10 +5,13 @@ import { File, Folder, GitBranch, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { promptHistory, stepHistory, type HistoryPos } from "../../../agentgui/find";
-import { IMAGE_MAX_BYTES, MENTION_MAX, modeZh, TXT_MODE } from "../../../agentgui/constants";
+import { MENTION_MAX, modeZh, TXT_MODE } from "../../../agentgui/constants";
+import { fileBlock, PROMPT_MAX_CHARS, PROMPT_WARN_CHARS, promptTooLong } from "../../../agentgui/attach";
 import { modePicker, pick, slashItems } from "../../../agentgui/options";
 import { TXT_WAIT_PLACEHOLDER } from "../../../agentgui/perm-text";
 import { agDrafts, agPrefs, key } from "../../../agentgui/prefs";
+import { isMac } from "../../../agentgui/keybindings";
+import { SEND_KEY } from "../../../agentgui/send-key";
 import type { View } from "../../../agentgui/reduce";
 import type { ContentBlock, SessionInfo } from "../../../agentgui/types";
 import { useGui } from "./ctx";
@@ -17,6 +20,8 @@ import { toLinks } from "./Mentions";
 import { ModelMenu } from "./ModelPanel";
 import { useSendKeyCapture } from "./settings/hooks";
 import { LimitsChip, useLimits } from "./Limits";
+
+const LOCAL_CMDS = [{ value: "model", label: "/model", description: "换模型 (本端打开模型选择)" }];
 
 type Props = {
   view: View;
@@ -33,6 +38,8 @@ type Props = {
   /** 有值时输入框换成它 (子会话的只读条, 编排 #192) */
   readOnly?: ReactNode;
   onSend: (blocks: ContentBlock[]) => void;
+  /** 运行中 mod+回车: 直接插话 (t3code 的 mod+enter 发送替代), 不进队列 */
+  onSteer?: (blocks: ContentBlock[]) => void;
   onStop: () => void;
   /** 已不用: 审批只从卡片按钮回答 (t3code 同); 留着兼容 Session 传参 */
   onRejectSay?: (text: string) => void;
@@ -40,19 +47,6 @@ type Props = {
   onOpenTrajectory: () => void;
   draftRef?: React.MutableRefObject<((t: string) => void) | null>;
 };
-
-function imageBlock(f: File): Promise<ContentBlock> {
-  return new Promise((ok, bad) => {
-    if (f.size > IMAGE_MAX_BYTES) return bad(new Error(`${f.name} 超过 ${IMAGE_MAX_BYTES >> 20} MB`));
-    const r = new FileReader();
-    r.onload = () => {
-      const url = String(r.result);
-      ok({ type: "image", mimeType: f.type, data: url.slice(url.indexOf(",") + 1), name: f.name || "图片" });
-    };
-    r.onerror = () => bad(new Error("读不出这张图"));
-    r.readAsDataURL(f);
-  });
-}
 
 // 输入区照 HX-UI 会话示例: 生成中的活动条, PromptInput (框里: 权限 …… 模型 强度 · 发送), 框下一行 (分支 · 改动 …… 指标 | 上下文)
 export function Composer(p: Props) {
@@ -64,6 +58,21 @@ export function Composer(p: Props) {
   const box = useRef<HTMLDivElement>(null);
   // 设置里的发送键 (回车 / 多行时 Ctrl+回车 / 总是 Ctrl+回车): 该换行时拦下回车
   const sendKeyCapture = useSendKeyCapture();
+  // 运行中按 mod+回车 (发送键不是 mod+回车时): 这条直接插话
+  const keyCapture = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const t = e.target as HTMLElement;
+    const mod = isMac() ? e.metaKey : e.ctrlKey;
+    if (running && p.onSteer && t.tagName === "TEXTAREA" && e.key === "Enter" && mod && !e.shiftKey && !e.nativeEvent.isComposing && agPrefs.get().sendKey !== SEND_KEY.mod && text.trim()) {
+      e.preventDefault();
+      e.stopPropagation();
+      const long = promptTooLong(text.trim());
+      if (long) return void toast.error(long);
+      p.onSteer([{ type: "text", text: text.trim() }, ...toLinks(text.trim(), info?.cwd)]);
+      edit("");
+      return;
+    }
+    sendKeyCapture(e);
+  };
   // 额度 / 速率限制: Agent 报的或本机 magpie 的, 都没有不显示
   const limits = useLimits(view, info, !disabled);
   const mode = modePicker(view, info);
@@ -164,9 +173,15 @@ export function Composer(p: Props) {
   const submit = (raw: string, files: File[]) => {
     const t = raw.trim();
     if (disabled) return;
-    const imgs = files.filter((f) => f.type.startsWith("image/"));
-    if (!t && imgs.length === 0) return;
-    void Promise.all(imgs.map(imageBlock))
+    if (!t && files.length === 0) return;
+    // /model: 打开模型选择, 不发给 Agent
+    if (t === "/model" && !view.commands.some((x) => x.name.replace(/^\/+/, "") === "model")) {
+      edit("");
+      return setModelOpen(true);
+    }
+    const long = promptTooLong(t);
+    if (long) return void toast.error(long);
+    void Promise.all(files.map(fileBlock))
       .then((blocks) => {
         onSend([...(t ? [{ type: "text", text: t } as ContentBlock] : []), ...blocks, ...toLinks(t, info?.cwd)]);
         edit("");
@@ -177,11 +192,16 @@ export function Composer(p: Props) {
   const modes = mode?.choices.map((c) => ({ value: c.value, label: modeZh(c.value, c.name)?.name ?? c.name, description: modeZh(c.value, c.name)?.description ?? c.description, icon: <ShieldCheck /> })) ?? [];
   const modeSelect = mode && <ComposerSelect label={!mode.name || /^mode$/i.test(mode.name) ? TXT_MODE : mode.name} options={modes} value={mode.current} onValueChange={setMode} sheet={narrow} iconOnly={narrow} />;
   const stashed = agPrefs.stash(k).length;
-  const commands = useMemo(() => slashItems(view.commands), [view.commands]);
+  // 本端内置命令 (t3code /model): Agent 自己没有同名命令时才加
+  const commands = useMemo(() => {
+    const own = slashItems(view.commands);
+    const extra = LOCAL_CMDS.filter((b) => !own.some((o) => o.value === b.value));
+    return [...own, ...extra];
+  }, [view.commands]);
   const modelMenu = <ModelMenu view={view} info={info} sheet={narrow} open={modelOpen} onOpenChange={setModelOpen} />;
 
   return (
-    <div ref={box} onKeyDownCapture={sendKeyCapture} className={`mx-auto w-full max-w-[var(--ag-content-w,48rem)] px-3 sm:px-4 ${narrow ? "pb-[max(0.5rem,env(safe-area-inset-bottom))]" : "pb-3"}`}>
+    <div ref={box} onKeyDownCapture={keyCapture} className={`mx-auto w-full max-w-[var(--ag-content-w,48rem)] px-3 sm:px-4 ${narrow ? "pb-[max(0.5rem,env(safe-area-inset-bottom))]" : "pb-3"}`}>
       {p.top}
       {running && <ComposerActivity startedAt={p.startedAt} activity={p.activity} escHint={!narrow} onOpen={p.onOpenTrajectory} className="mb-1" />}
       {p.readOnly ?? (
@@ -192,9 +212,8 @@ export function Composer(p: Props) {
         busy={running && !text.trim()}
         onStop={onStop}
         disabled={Boolean(disabled)}
-        // Agent 不收图片 (promptCapabilities.image) 时探针把图存成文件, 换成带路径的一句话 (t3code 同), 所以总能附图
+        // 任意文件都能附: Agent 不收图片 / 内嵌资源时探针把它存成文件或展开成文字, 换成带路径的一句话 (t3code 同)
         attachments
-        accept="image/*"
         collapsible={narrow}
         commands={commands}
         mentions={mentions}
@@ -225,6 +244,11 @@ export function Composer(p: Props) {
             <AddDel add={info.adds ?? 0} del={info.dels ?? 0} />
           </Button>
         ) : null}
+        {text.length > PROMPT_WARN_CHARS && (
+          <span role="status" className={`num shrink-0 px-1.5 text-xs ${text.length > PROMPT_MAX_CHARS ? "text-destructive" : "text-warning"}`}>
+            {text.length.toLocaleString()} / {PROMPT_MAX_CHARS.toLocaleString()} 字
+          </span>
+        )}
         {stashed > 0 && (
           <span className="shrink-0 px-1.5 text-xs text-muted-foreground" title="mod+s 取回">
             暂存 {stashed}

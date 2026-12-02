@@ -73,6 +73,7 @@ object PluginContrib {
     suspend fun refresh(context: Context) {
         PluginTheme.refresh(context)
         PluginCommands.cache.refresh(context)
+        PluginShortcuts.publish(context, PluginCommands.cache.flow.value)
         PluginChatStyle.cache.refresh(context)
         com.hengxin.aioa.ui.pview.PluginMounts.cache.refresh(context)
     }
@@ -82,6 +83,7 @@ object PluginContrib {
         PluginTheme.clear(context)
         com.hengxin.aioa.ui.pview.PluginSlots.clear()
         PluginCommands.cache.clear(context)
+        PluginShortcuts.publish(context, emptyList())
         PluginChatStyle.cache.clear(context)
         com.hengxin.aioa.ui.pview.PluginMounts.cache.clear(context)
     }

@@ -28,10 +28,12 @@ function run(cmd, args, cwd, timeout = LOCAL_MS) {
   });
 }
 
-const git = (cwd, args, timeout) => run(GIT, args, cwd, timeout);
+export const git = (cwd, args, timeout) => run(GIT, args, cwd, timeout);
+// gh 走网络, 用长超时 (PR 列表 / 详情 / 合并)
+export const ghRun = (cwd, args) => run(GH, args, cwd, NET_MS);
 
 // 分支名: 交给 git check-ref-format 判断, 另外不许以 - 开头 (免得被当成参数)
-async function branchName(cwd, name) {
+export async function branchName(cwd, name) {
   const n = String(name ?? "").trim();
   if (!n || n.startsWith("-")) throw new Error("分支名不对");
   await git(cwd, ["check-ref-format", "--branch", n]).catch(() => {

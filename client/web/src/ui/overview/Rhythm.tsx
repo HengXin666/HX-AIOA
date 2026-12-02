@@ -4,7 +4,7 @@ import { Box } from "lucide-react";
 import { useMemo } from "react";
 import { useActivity } from "../shell/activity";
 import { Bar3DLazy } from "./Bar3DLazy";
-import { Quiet, Section } from "./parts";
+import { KitBlock, KitQuiet } from "../kit";
 
 const H = 280;
 const HOURS = 24;
@@ -24,14 +24,14 @@ export function Rhythm({ className }: { className?: string }) {
     return v;
   }, [events]);
   return (
-    <Section title="一周节奏" icon={<GRhythm />} tone="accent" className={className} hint="星期 × 钟点的消息数, 拖动旋转, 滚轮缩放">
+    <KitBlock title="一周节奏" icon={<GRhythm />}  className={className} hint="星期 × 钟点的消息数, 拖动旋转, 滚轮缩放">
       {!events ? (
         <Skeleton className="w-full rounded-lg" style={{ height: H }} />
       ) : !events.length ? (
-        <Quiet icon={<Box />}>还没有消息</Quiet>
+        <KitQuiet icon={<Box />}>还没有消息</KitQuiet>
       ) : (
         <Bar3DLazy values={values} x={X} y={Y} unit="条" label="一周节奏" height={H} />
       )}
-    </Section>
+    </KitBlock>
   );
 }

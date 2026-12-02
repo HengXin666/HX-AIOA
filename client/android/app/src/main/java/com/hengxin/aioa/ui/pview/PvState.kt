@@ -90,6 +90,10 @@ class PluginViews(private val context: Context, private val scope: CoroutineScop
             val r = Api.call(context, "POST", listOf(Constants.PLUGIN_VIEW_API, plugin, view), PvJson.actBody(a, form), q)
             val v = r.body?.optJSONObject("view")?.let { runCatching { PvJson.view(it) }.getOrNull() }
             withContext(Dispatchers.Main) {
+                // 动作回了 copy (如连接提示): 放进剪贴板, 提示照常显示 (#216)
+                r.body?.optString("copy")?.ifEmpty { null }?.let { text ->
+                    (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager)?.setPrimaryClip(android.content.ClipData.newPlainText("plugin", text))
+                }
                 val cur = slots[k] ?: PvSlot()
                 slots[k] = cur.copy(view = v ?: cur.view, note = r.error ?: r.body?.optString("toast")?.ifEmpty { null })
                 done(r.error == null)

@@ -51,13 +51,16 @@ private val AXIS_GAP = 6.dp
 /** 系列的画法: 线, 带渐隐填充的线, 柱。 */
 enum class ComboKind { LINE, AREA, BAR }
 
-/** 一个系列; values 可以比 X 轴格子少 (后面的格子是未来, 留空)。 */
-data class ComboSeries(val name: String, val values: List<Float>, val color: Color, val kind: ComboKind = ComboKind.LINE)
+/** 一个系列; values 可以比 X 轴格子少 (后面的格子是未来, 留空); offset: 第一个值落在第几格 (如预计线从当前格开始); dashed: 线画成虚线。 */
+data class ComboSeries(val name: String, val values: List<Float>, val color: Color, val kind: ComboKind = ComboKind.LINE, val offset: Int = 0, val dashed: Boolean = false) {
+    fun at(i: Int): Float? = values.getOrNull(i - offset)
+}
 
 /**
  * 混合图: 线 / 面积共用左轴; 柱子按柱子自己的最大值只占下半截 (量级不同也看得清), 具体数看气泡。
  * labels 是 X 轴全部格子 (如 0..23 时或周一到周日), ticks 是要写出来的格子序号 (默认均匀取 5 个);
  * marker 标一格 (如峰值): 在该格线的最高处画点, 旁边写 markerText; 按住 / 悬停显示这一格每个系列的数。
+ * limit 画一条横的额度虚线 (对齐 Web KitCombo, #215), 轴会撑到能看见它; tipLabel / tipValue 改写气泡的标题与读数。
  */
 @Composable
 fun ComboChart(
@@ -70,6 +73,10 @@ fun ComboChart(
     markerColor: Color? = null,
     ticks: List<Int>? = null,
     delayMs: Int = 0,
+    limit: Float? = null,
+    limitText: String? = null,
+    tipLabel: ((Int) -> String)? = null,
+    tipValue: ((ComboSeries, Float) -> String)? = null,
 ) {
     val n = labels.size
     if (n == 0) return
@@ -101,7 +108,7 @@ fun ComboChart(
             }
         },
     ) {
-        val lineMax = (lines.flatMap { it.values }.maxOrNull() ?: 0f).coerceAtLeast(1f)
+        val lineMax = (lines.flatMap { it.values }.maxOrNull() ?: 0f).coerceAtLeast(limit ?: 0f).coerceAtLeast(1f)
         val niceMax = niceCeil(lineMax)
         val yText = measurer.measure(fmt(niceMax), small)
         val left = yText.size.width + AXIS_GAP.toPx()
@@ -121,6 +128,13 @@ fun ComboChart(
                 drawText(t, topLeft = Offset(left - AXIS_GAP.toPx() - t.size.width, y(v) - t.size.height / 2))
             }
         }
+        limit?.let { l ->
+            drawLine(pal.danger.copy(alpha = 0.8f), Offset(left, y(l)), Offset(size.width, y(l)), 1.dp.toPx(), pathEffect = dash)
+            limitText?.let {
+                val t = measurer.measure(it, small)
+                drawText(t, topLeft = Offset(left + AXIS_GAP.toPx(), (y(l) + 2.dp.toPx()).coerceAtMost(bottom - t.size.height)))
+            }
+        }
         shownTicks.filter { it in 0 until n }.forEach { i ->
             val t = measurer.measure(labels[i], small)
             drawText(t, topLeft = Offset((x(i) - t.size.width / 2).coerceIn(left, size.width - t.size.width), bottom + AXIS_GAP.toPx()))
@@ -134,13 +148,13 @@ fun ComboChart(
                 s.values.forEachIndexed { i, v ->
                     if (v <= 0f) return@forEachIndexed
                     val h = v / mx * plotH * BAR_SHARE
-                    val bx = x(i) - slot * BAR_WIDTH / 2 + b * bw
+                    val bx = x(i + s.offset) - slot * BAR_WIDTH / 2 + b * bw
                     drawRoundRect(pal.fill(s.color), Offset(bx, bottom - h), Size(bw, h), CornerRadius(minOf(bw / 2, 3.dp.toPx())))
                 }
             }
             lines.forEach { s ->
                 if (s.values.isEmpty()) return@forEach
-                val pts = s.values.mapIndexed { i, v -> Offset(x(i), y(v)) }
+                val pts = s.values.mapIndexed { i, v -> Offset(x(i + s.offset), y(v)) }
                 val path = Path().apply { pts.forEachIndexed { i, o -> if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) } }
                 if (s.kind == ComboKind.AREA && pts.size > 1) {
                     val fill = Path().apply {
@@ -152,7 +166,7 @@ fun ComboChart(
                     drawPath(fill, Brush.verticalGradient(listOf(s.color.copy(alpha = AREA_TOP_ALPHA), s.color.copy(alpha = 0f)), top, bottom))
                 }
                 if (pts.size == 1) drawCircle(s.color, 2.5.dp.toPx(), pts[0])
-                else drawPath(path, s.color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                else drawPath(path, s.color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = if (s.dashed) dash else null))
             }
         }
 
@@ -170,13 +184,16 @@ fun ComboChart(
         }
         active?.let { i ->
             drawLine(pal.axis.copy(alpha = 0.45f), Offset(x(i), top), Offset(x(i), bottom), 1.dp.toPx())
-            lines.forEach { s -> s.values.getOrNull(i)?.let { v -> drawCircle(c.background, 4.5.dp.toPx(), Offset(x(i), y(v))); drawCircle(s.color, 3.dp.toPx(), Offset(x(i), y(v))) } }
+            lines.forEach { s -> s.at(i)?.let { v -> drawCircle(c.background, 4.5.dp.toPx(), Offset(x(i), y(v))); drawCircle(s.color, 3.dp.toPx(), Offset(x(i), y(v))) } }
             val text = buildAnnotatedString {
-                append(labels[i])
+                append(tipLabel?.invoke(i) ?: labels[i])
                 series.forEach { s ->
+                    val v = s.at(i)
+                    // 从中间开始的系列 (预计线) 在它之前的格子不列
+                    if (v == null && s.offset > 0) return@forEach
                     append("\n")
                     withStyle(SpanStyle(color = s.color)) { append("● ") }
-                    append("${s.name} ${s.values.getOrNull(i)?.let { fmt(it) } ?: "-"}")
+                    append("${s.name} ${v?.let { tipValue?.invoke(s, it) ?: fmt(it) } ?: "-"}")
                 }
             }
             val t = measurer.measure(text, TextStyle(color = c.text, fontSize = 11.sp))

@@ -6,7 +6,6 @@ import { NavIcon } from "../shell/NavIcon";
 import { CfUsagePage } from "./CfUsage";
 import { GithubPage } from "./Github";
 import { HostsPage } from "./Hosts";
-import { HxoaSection } from "./Hxoa";
 import { lazy, Suspense } from "react";
 import { nav, useLoc } from "../../app/router";
 
@@ -61,13 +60,6 @@ export default function Resources({ route, layout }: { route: Extract<Route, { n
         {tab === "cf" && <CfUsagePage />}
         {tab === "gh" && <GithubPage repo={route.id} />}
         {tab === "drive" && <DriveTab />}
-        {tab === "hxoa" && (
-          <div className="h-full overflow-y-auto">
-            <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 p-3 pb-6">
-              <HxoaSection page />
-            </div>
-          </div>
-        )}
         {tab === "term" && (
           <Suspense fallback={null}>
             <TermPage openSubject={route.id} openExec={loc.path[2] === "exec" ? loc.path[3] : undefined} />
