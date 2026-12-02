@@ -92,6 +92,8 @@ export type Contribution = {
   // widgets: 一块工作台面板, 有账号启用后服务端落成插件自己的空间 widgets:<插件 id>, 只列给启用了的账号 (#200; 插件界面只进插件空间, 不进总览)
   icon?: string;
   run?: CommandRun;
+  // commands: 同时放进安卓桌面长按 App 图标的快捷方式 (#223), 点了直接执行这条命令
+  shortcut?: boolean;
   panel?: Panel;
   // views: 这个界面取代的旧工作台组件类型 (存量空间里的这种组件按它显示)
   legacy?: string;
@@ -237,6 +239,7 @@ function contribution(id: string, point: ExtPoint, c: unknown): string | null {
     if (typeof c.title !== "string" || !c.title.trim()) return `${where}: 命令要写 title`;
     const e = c.run === undefined ? null : commandRun(c.run);
     if (e) return `${where}: ${e}`;
+    if (c.shortcut !== undefined && (typeof c.shortcut !== "boolean" || (c.shortcut && c.run === undefined))) return `${where}: shortcut 是布尔, 且命令要写 run`;
   }
   if (point === "widgets" && c.panel !== undefined) {
     const errs = validateSpace({ id: "w", title: "w", panels: [c.panel] });

@@ -168,6 +168,7 @@ fun MessageBubble(
                             Box(Modifier.align(Alignment.End)) { time() }
                         } else if (msg.feed != null) {
                             FeedBubble(msg, time)
+                            msg.acts?.let { com.hengxin.aioa.ui.chat.NoticeActs(it) }
                         } else if (html != null) {
                             // HTML 卡片的 "全屏" 和时间同一行
                             HtmlCard(html, Modifier.padding(top = 2.dp), footer = time)
@@ -180,6 +181,7 @@ fun MessageBubble(
                             if (msg.file == null || !msg.text.startsWith(FILE_TEXT_PREFIX)) MarkdownText(msg.text, md)
                             // 提醒直达: 消息带跳转目标 (data.open 或站内 data.url) 就给 "打开"
                             msg.nav?.let { n -> com.hengxin.aioa.kit.HxButton("打开", { com.hengxin.aioa.link.NavRouter.open(com.hengxin.aioa.link.NavCodec.parse(n)) }, Modifier.padding(top = 4.dp), variant = com.hengxin.aioa.kit.HxButtonVariant.Outline, size = com.hengxin.aioa.kit.HxButtonSize.Sm, icon = "external-link") }
+                            msg.acts?.let { com.hengxin.aioa.ui.chat.NoticeActs(it) }
                             Box(Modifier.align(Alignment.End)) { time() }
                         }
                     }

@@ -72,6 +72,11 @@ object Constants {
     const val CHANNEL_TODO_ALARM = "todo_alarm"
     // 插件实时通知 (#223): 行程进度这类原地更新的常驻通知
     const val CHANNEL_LIVE = "live"
+    // 每个插件一个通知渠道 (#223): plugin.<插件槽名>, 归在 plugins 组
+    const val CHANNEL_PLUGIN_PREFIX = "plugin."
+    const val CHANNEL_GROUP_PLUGINS = "plugins"
+    // 通知按钮里输入的一句以这个名字进 form, 与 protocol NOTICE_INPUT_FIELD 一致
+    const val NOTICE_INPUT_FIELD = "text"
     // 同一类通知共用一个 id, 用 tag 区分来源或去重键, 不会撞号
     const val NOTIFY_ID_LINK = 1
     const val NOTIFY_ID_MESSAGE = 2
@@ -226,4 +231,5 @@ object Constants {
     const val ACTION_INSTALL_RESULT = "com.hengxin.aioa.INSTALL_RESULT"
     const val ACTION_AGENT_ACT = "com.hengxin.aioa.AGENT_ACT"
     const val ACTION_NOTICE_ACT = "com.hengxin.aioa.NOTICE_ACT"
+    const val ACTION_NOTICE_ALARM = "com.hengxin.aioa.NOTICE_ALARM"
 }

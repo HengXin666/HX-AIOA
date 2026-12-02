@@ -14,8 +14,18 @@ export type LiveInfo = {
   silent?: boolean;
 };
 
-/** 通知按钮直接调插件界面动作 (POST plugin-view/{plugin}/{view}, call 为按钮 id); 只由服务端填写。 */
-export type ActTarget = { plugin: string; view: string; args?: Record<string, ViewScalar> };
+/**
+ * 通知按钮直接调插件界面动作 (POST plugin-view/{plugin}/{view}, call 为按钮 id); 只由服务端填写。
+ * input: 点了先在通知里输入一句 (安卓 RemoteInput), 作为 form.text 一起提交; 值是输入框的提示文字。
+ */
+export type ActTarget = { plugin: string; view: string; args?: Record<string, ViewScalar>; input?: string };
+
+/** 定时本机提醒 (data.remind): 手机收到先排本机闹钟, 到点才弹 (断网也弹); 早于现在的立即弹。只由服务端填写。 */
+export type RemindInfo = { at: number };
+// 通知里输入的那句以这个名字进 form
+export const NOTICE_INPUT_FIELD = "text";
+// 本机提醒最远排多久以后 (毫秒)
+export const MAX_REMIND_AHEAD_MS = 30 * 86_400_000;
 
 // 一条通知最多几个按钮 (安卓系统上限是 3)
 export const MAX_LIVE_ACTIONS = 3;

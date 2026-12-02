@@ -66,6 +66,8 @@
     <string name="channel_live">实时进度</string>
     <string name="channel_live_desc">插件的进行中状态 (如地铁行程), 原地更新, 阶段变了才提醒</string>
     <string name="notify_live_done">已完成</string>
+    <string name="channel_group_plugins">插件</string>
+    <string name="channel_plugin_desc">这个插件的提醒与进行中状态; 可在这里单独静音</string>
     <string name="channel_update_desc">新版本下载进度与安装提示</string>
     <string name="notify_group_count">%1$d 条</string>
     <string name="notify_group_alert">告警</string>

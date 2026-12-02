@@ -7,8 +7,8 @@ data class SourceRef(val id: String, val name: String, val icon: String?, val ty
 // act: 点了直接调插件界面动作 (#223), 为空就按 url 或事件动作处理
 data class EventAction(val id: String, val label: String, val style: String?, val url: String?, val act: NoticeAct? = null)
 
-/** 通知按钮要调的插件界面动作: POST plugin-view/{plugin}/{view}, call 为按钮 id; args 是原始 JSON。 */
-data class NoticeAct(val plugin: String, val view: String, val args: String?)
+/** 通知按钮要调的插件界面动作: POST plugin-view/{plugin}/{view}, call 为按钮 id; args 是原始 JSON; input 是输入框提示 (有就先输入一句)。 */
+data class NoticeAct(val plugin: String, val view: String, val args: String?, val input: String? = null)
 
 /** 实时通知 data.live (#223, protocol/src/v1/live.ts): 按 dedupeKey 原地更新, 进行中常驻。 */
 data class LiveInfo(val ongoing: Boolean, val value: Int?, val max: Int?, val until: Long?, val silent: Boolean)
@@ -84,6 +84,8 @@ data class Envelope(
     // 跳转目标 data.open (link/NavTarget 的 JSON 原文), 旧服务端只给 url
     val open: String? = null,
     val live: LiveInfo? = null,
+    // 定时本机提醒 data.remind.at (#223): 到这个时刻才弹
+    val remind: Long? = null,
 )
 
 /** 消息附件: 字节在服务端 R2, 消息里只有引用。 */

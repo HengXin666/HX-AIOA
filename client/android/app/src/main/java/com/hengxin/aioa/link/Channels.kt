@@ -2,6 +2,7 @@ package com.hengxin.aioa.link
 
 import android.app.Notification
 import android.app.NotificationChannel
+import android.app.NotificationChannelGroup
 import android.app.NotificationManager
 import android.content.Context
 import android.media.AudioAttributes
@@ -32,6 +33,25 @@ object Channels {
             alarm(channel(context, Constants.CHANNEL_TODO_ALARM, R.string.channel_todo_alarm, R.string.channel_todo_alarm_desc, NotificationManager.IMPORTANCE_HIGH)),
         )
         manager.createNotificationChannels(list)
+    }
+
+    /**
+     * 插件通知渠道 (#223): 每个插件一个, 第一次用到时建 (名字取插件名), 归在 "插件" 组, 系统设置里能单独静音;
+     * 不知道是哪个插件的用通用的实时进度渠道。
+     */
+    fun plugin(context: Context, plugin: String?, name: String): String {
+        if (plugin == null) return Constants.CHANNEL_LIVE
+        val id = Constants.CHANNEL_PLUGIN_PREFIX + plugin
+        val manager = context.getSystemService(NotificationManager::class.java)
+        if (manager.getNotificationChannel(id) == null) {
+            manager.createNotificationChannelGroup(NotificationChannelGroup(Constants.CHANNEL_GROUP_PLUGINS, context.getString(R.string.channel_group_plugins)))
+            val c = NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH).apply {
+                description = context.getString(R.string.channel_plugin_desc)
+                group = Constants.CHANNEL_GROUP_PLUGINS
+            }
+            manager.createNotificationChannel(loud(c))
+        }
+        return id
     }
 
     private fun channel(context: Context, id: String, @StringRes name: Int, @StringRes desc: Int, importance: Int) =

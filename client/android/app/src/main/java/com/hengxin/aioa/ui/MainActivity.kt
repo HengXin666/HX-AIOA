@@ -111,6 +111,11 @@ class MainActivity : ComponentActivity() {
             intent.removeExtra(Constants.EXTRA_OPEN_GROUP)
             if (chat.configured) chat.groups.openAt(key, 0)
         }
+        // 插件命令的桌面快捷方式 (#223): 直接执行那条命令
+        intent?.getStringExtra(com.hengxin.aioa.ui.settings.PluginShortcuts.EXTRA)?.let { key ->
+            intent.removeExtra(com.hengxin.aioa.ui.settings.PluginShortcuts.EXTRA)
+            if (chat.configured) com.hengxin.aioa.ui.settings.PluginShortcuts.run(this, key, chat::sendTo)
+        }
         // 通知点开的跳转目标 (NavTarget JSON 或 Web 地址; 小米推送透传叫 open): 交给 NavRouter, 外壳组合好后接走
         listOf(Constants.EXTRA_NAV, Constants.EXTRA_OPEN).forEach { k ->
             val raw = intent?.getStringExtra(k) ?: return@forEach
