@@ -1,16 +1,22 @@
 # 插件源 Agent 规范
 
-本仓库是 HX-AIOA 的插件源。写, 改, 审这里的插件前先读本文件; 规则的真源在 HX-AIOA 仓库, 与那边对不上时以 HX-AIOA 为准, 并当场改本文件。
+本仓库是 HX-AIOA 的第三方插件源。写, 改, 审这里的插件前先读本文件; 规则的真源在 HX-AIOA 仓库, 与那边对不上时以 HX-AIOA 为准, 并当场改本文件。
 
 ## 先读
 
 1. HX-AIOA 插件 skill: `.agents/skills/hx-aioa-plugin/SKILL.md` (https://github.com/HengXin666/HX-AIOA/blob/main/.agents/skills/hx-aioa-plugin/SKILL.md), 按它的步骤走。
 2. 插件要任何界面 (看板, 页面, 总览卡片, 详情状态段) 时先读 `steps/3-implement/impl/ui.md` (AIOA Kit 组件目录, 写法示例, 插槽与图标) 和 `docs/api/plugin-ui.md`。
-3. 清单格式与检查: 本仓库 `README.md`。
+3. 清单格式与检查: 本仓库 `README.md`; 市场源的规则: HX-AIOA `docs/api/plugins.md` 的 "市场源" 一节。
+
+## 第三方源能带什么 (HX-AIOA #118)
+
+- 清单不能写 `"server": true`: 服务端代码只有官方源与主人私有源 (构建时编入部署, HX-AIOA #207) 能带, 第三方源的放行时返回 400。要跑自己的逻辑走 L3 (群 Agent + pdata)。
+- id 写成 `<作者>.<名字>`, 不能用官方命名空间 `hengxin666.*`, 旧 id 别名或 HX-AIOA 部署里已有的服务端插件 id, 否则市场列表跳过。
+- 每个插件都要部署的管理员逐个放行; 同一版本改了内容会被 `digest` 核对拦下, 发新内容必须升版本。
 
 ## 界面 (硬性, HX-AIOA #214)
 
-- 插件界面只有一条路: 服务端代码用 SDK `@hx-aioa/server/sdk` 的 `ui` / `ui.recipes` 拼组件树 (`contributes.views`); 要独立页面, 总览卡片, 详情状态段就在清单 `contributes.mounts` 挂插槽 (`app.page` `overview.card` `plugin.detail`), 外框, 标题, 背景由宿主画。不用改 HX-AIOA 主仓。
+- 插件界面只有一条路: 服务端代码用 SDK `@hx-aioa/server/sdk` 的 `ui` / `ui.recipes` 拼组件树 (`contributes.views`); 要独立页面, 总览卡片, 详情状态段就在清单 `contributes.mounts` 挂插槽 (`app.page` `overview.card` `plugin.detail`), 外框, 标题, 背景由宿主画。第三方源不能带服务端代码 (见上), 所以只能用清单声明的客户端扩展点 (命令, 设置, 带 `panel` 的组件等, 见 skill 的扩展点契约), 不能要求 HX-AIOA 主仓为某个插件写专属界面。
 - 一个界面只占一个入口 (HX-AIOA #218): 挂了 `app.page` 的界面不要再写进 `contributes.widgets` 的面板, 否则侧栏会出现两个同样的页面; 市场 CI 会报错。
 - 不写客户端代码, 不申请 `ui.webview`, 不手搓控件; 不拿 `text` 或 `note` 拼字符串冒充提示, 字段, 导航 (提示用 `banner`, 史低 / 目标价这类独立字段用行的 `facts`, 页内切换用 `tabs`, 次要信息用 `section` + `fold`)。
 - 图标只用 Kit 目录 `UI_ICONS` 里登记的 Lucide 名。
@@ -18,15 +24,14 @@
 
 ## 测试与自审 (提交前自己做, 不等人提醒)
 
-- 每个界面的单测调用 `@hx-aioa/server/testing` 的 `expectView(view, { slot })`, lint 告警当错误; 确实要豁免时写 `allow: [{ rule, why }]`。
-- 本地验证 (在 HX-AIOA 仓库里): `AIOA_PRIVATE_PLUGINS=<本仓库目录> npm run gen:private && npm run typecheck && npm run test:private`; CI 会拉 HX-AIOA 跑同样的检查。
-- 预览: HX-AIOA Web dev 打开 `/?pvmock&pvsrc=<界面 JSON 地址>`, 和主应用同类页面并排看, 看不出是两套 UI 才算过。
-- 改了插件目录就升版本, `npm run build:index` 同步 `index.json`。
+- 本地验证 (在 HX-AIOA 仓库里): `node --import tsx tools/check-plugins.ts <本仓库目录>` 与 `node --import tsx tools/build-index.ts <本仓库目录>`; CI (`.github/workflows/check.yml`) 拉 HX-AIOA 跑同样的检查, 并核对 `index.json` 已同步。
+- 带 `views` 的插件 (只有官方源与私有源) 每个界面的单测调用 `@hx-aioa/server/testing` 的 `expectView(view, { slot })`, 预览用 HX-AIOA Web dev 的 `/?pvmock&pvsrc=<界面 JSON 地址>` 与主应用同类页面并排看。
+- 改了插件目录就升版本, 跑上面的 `build-index` 同步 `index.json`。
 - 提交正文写清跑了哪些检查, 结果如何。
 
 ## 内容
 
 - 所有面向人的文字用中文, 中文里标点用英文半角, 句号用 `。`。
 - 每个账号的数据只归自己 (`tenancy` 为 `{"audience": "all", "data": "own"}`)。
-- 自研的上游接口细节只写在 `server/` 里, 不写进清单, README 与提示词 (会展示给装了的人)。
+- 自研的上游接口细节不写进清单, README 与提示词 (会展示给装了的人); 放在自己的服务里, 由 L3 Agent 调用。
 - 密钥只放 secret, 不进仓库。
