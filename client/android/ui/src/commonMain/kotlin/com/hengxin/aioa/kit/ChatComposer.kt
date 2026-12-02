@@ -14,6 +14,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -44,6 +46,10 @@ private const val INPUT_SP = 16
 private val DOCK_AVATAR = 30.dp
 private val DOCK_OVERLAP = 9.dp
 private val COMPOSER_H = 48.dp
+private val EXTRA_W = 64.dp
+private const val END_SEND = 0
+private const val END_STOP = 1
+private const val END_MIC = 2
 
 /** 一个驻留 / 后台的 Agent: running = 正在干活 (头像外转荧光弧), 否则静止待命。 */
 @Immutable
@@ -111,9 +117,33 @@ private fun ReplyBar(target: ChatMsg?, onCancel: () -> Unit) {
     }
 }
 
+/** 点 + 展开的一排入口 (附件, 新建, 切换...): 输入栏上方一条玻璃托盘, 图标在上小字在下, 多了横滑。 */
+@Composable
+private fun ExtrasTray(open: Boolean, extras: List<ChatAction>, onClose: () -> Unit) {
+    val c = Aioa.colors
+    AnimatedVisibility(open && extras.isNotEmpty(), enter = expandVertically(Springs.smooth()) + fadeIn(tween(180)), exit = shrinkVertically(Springs.smooth()) + fadeOut(tween(125))) {
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 8.dp).overlaySkin(RoundedCornerShape(18.dp), 24.dp).horizontalScroll(rememberScrollState()).padding(6.dp),
+        ) {
+            extras.forEach { a ->
+                val tone = if (a.danger) c.danger else c.text
+                Column(
+                    Modifier.width(EXTRA_W).clip(RoundedCornerShape(12.dp)).pressable { onClose(); a.run() }.padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(a.icon, tone, 20.dp)
+                    Text(a.label, if (a.danger) c.danger else c.textSecondary, 11)
+                }
+            }
+        }
+    }
+}
+
 /**
  * 输入栏: 一整条悬浮的玻璃胶囊, 左边 + , 中间输入, 右边有字时麦克风换成蓝色发送钮 (缩放淡入)。
  * 发送由调用方插入气泡并清空文字, 气泡入场见 [chatEntrance]。
+ * running = 有回复在跑: 输入框空着时右边是停止钮 (有字仍是发送, 运行中也能插话); extras 非空时 + 号展开 [ExtrasTray]。
  */
 @Composable
 fun ChatComposer(
@@ -127,6 +157,11 @@ fun ChatComposer(
     dockSelected: String? = null,
     onDockSelect: (String?) -> Unit = {},
     placeholder: String = "发消息",
+    running: Boolean = false,
+    onStop: () -> Unit = {},
+    extras: List<ChatAction> = emptyList(),
+    extrasOpen: Boolean = false,
+    onExtras: (Boolean) -> Unit = {},
 ) {
     val c = Aioa.colors
     val pill = RoundedCornerShape(percent = 50)
@@ -134,11 +169,15 @@ fun ChatComposer(
     Column(modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 10.dp)) {
         Box(Modifier.padding(bottom = 8.dp)) { AgentDock(agents, dockSelected, onDockSelect) }
         ReplyBar(replyTo, onCancelReply)
+        ExtrasTray(extrasOpen, extras) { onExtras(false) }
         Row(
             Modifier.fillMaxWidth().heightIn(min = COMPOSER_H).overlaySkin(RoundedCornerShape(24.dp), 24.dp).padding(horizontal = 6.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(36.dp).clip(CircleShape).pressable {}, contentAlignment = Alignment.Center) { Icon("plus", c.textSecondary, 20.dp) }
+            Box(
+                Modifier.size(36.dp).clip(CircleShape).pressable { if (extras.isNotEmpty()) onExtras(!extrasOpen) },
+                contentAlignment = Alignment.Center,
+            ) { Icon(if (extrasOpen && extras.isNotEmpty()) "x" else "plus", c.textSecondary, 20.dp) }
             Box(Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 6.dp)) {
                 if (text.isEmpty()) Text(placeholder, c.textSecondary, INPUT_SP)
                 BasicTextField(
@@ -147,13 +186,21 @@ fun ChatComposer(
                     cursorBrush = SolidColor(send),
                 )
             }
+            val key = if (text.isNotBlank()) END_SEND else if (running) END_STOP else END_MIC
             AnimatedContent(
-                text.isNotBlank(),
+                key,
                 transitionSpec = { (scaleIn(Springs.snappy(), .6f) + fadeIn(tween(120))) togetherWith (scaleOut(tween(85), .6f) + fadeOut(tween(85))) },
-            ) { ready ->
-                if (ready) Box(Modifier.size(36.dp).clip(pill).background(send).pressable(onSend), contentAlignment = Alignment.Center) {
-                    Icon("arrow-up", Color.White, 18.dp)
-                } else Box(Modifier.size(36.dp).clip(CircleShape).pressable {}, contentAlignment = Alignment.Center) { Icon("mic", c.textSecondary, 19.dp) }
+            ) { k ->
+                when (k) {
+                    END_SEND -> Box(Modifier.size(36.dp).clip(pill).background(send).pressable(onSend), contentAlignment = Alignment.Center) {
+                        Icon("arrow-up", Color.White, 18.dp)
+                    }
+                    // 停止用前景色实心圆 + 方块, 与蓝色发送钮一眼分开
+                    END_STOP -> Box(Modifier.size(36.dp).clip(pill).background(c.text).pressable(onStop), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(c.background))
+                    }
+                    else -> Box(Modifier.size(36.dp).clip(CircleShape).pressable {}, contentAlignment = Alignment.Center) { Icon("mic", c.textSecondary, 19.dp) }
+                }
             }
         }
     }

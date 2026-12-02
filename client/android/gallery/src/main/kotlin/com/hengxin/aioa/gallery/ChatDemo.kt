@@ -1,11 +1,20 @@
 package com.hengxin.aioa.gallery
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.AgentPhase
 import com.hengxin.aioa.kit.ChatAction
 import com.hengxin.aioa.kit.ChatMotion
@@ -13,11 +22,18 @@ import com.hengxin.aioa.kit.ChatMsg
 import com.hengxin.aioa.kit.ChatRoom
 import com.hengxin.aioa.kit.ChatRoomHandler
 import com.hengxin.aioa.kit.ChatRoomState
+import com.hengxin.aioa.kit.ChatToolCard
+import com.hengxin.aioa.kit.ChatToolState
 import com.hengxin.aioa.kit.DockedAgent
+import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.LocalChatMotion
+import com.hengxin.aioa.kit.Paragraph
+import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.Who
 import com.hengxin.aioa.kit.WhoKind
 import com.hengxin.aioa.kit.frameDelay
+import com.hengxin.aioa.kit.pressable
+import com.hengxin.aioa.kit.raisedSkin
 
 private val ME = Who("me", "我", WhoKind.Me, Color(0xFF9DB4FF))
 private val ALICE = Who("alice", "Alice", WhoKind.Person, Color(0xFF7DD3FC), role = "群主")
@@ -30,7 +46,8 @@ private const val REPLY = "Neon.kt 看完了, 光晕三层没问题, 环的两�
 
 /**
  * 群聊样张, 也是插件接入 [ChatRoom] 的范例: 这里的 "插件" 只是一段写好的时间线 (按帧时钟走, 截动图可复现),
- * 真插件把它换成网络收发即可。
+ * 真插件把它换成网络收发即可。也演示通用扩展: 运行中停止钮 (running / onStop), + 号托盘 (extras),
+ * 自定义正文 (content, 工具卡片), 标题栏下的常驻条 (banner)。
  */
 @Composable
 fun ChatDemo(script: Boolean = true, motion: ChatMotion = ChatMotion.Soft) = CompositionLocalProvider(LocalChatMotion provides motion) {
@@ -63,6 +80,23 @@ fun ChatDemo(script: Boolean = true, motion: ChatMotion = ChatMotion.Soft) = Com
                 ChatAction("list-checks", "多选") {},
             ) + if (msg.who.id == ME.id) listOf(ChatAction("undo-2", "撤回") { room.remove(msg.id) })
             else listOf(ChatAction("trash-2", "删除", danger = true) { room.remove(msg.id) })
+            override fun onStop() { room.running = false; room.agent("a1").post(AgentPhase.Idle); room.toast("已停止") }
+            override fun extras() = listOf(
+                ChatAction("image", "图片") {},
+                ChatAction("file", "文件") {},
+                ChatAction("message-square-plus", "新建对话") {},
+                ChatAction("layers", "会话") {},
+            )
+            // 回复写完后正文换成自定义画法: 先一张工具卡片, 再是正文; 流式输出期间仍用默认文字
+            override fun content(msg: ChatMsg): (@Composable (Color) -> Unit)? {
+                if (msg.id != "a1" || msg.streaming) return null
+                return { fg: Color ->
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ChatToolCard("gradle desktopTest", ChatToolState.Done, fg, "BUILD SUCCESSFUL, 128 个测试通过")
+                        Paragraph(msg.text, fg, 15)
+                    }
+                }
+            }
         }
     }
     LaunchedEffect(Unit) { docked(false) }
@@ -79,6 +113,7 @@ fun ChatDemo(script: Boolean = true, motion: ChatMotion = ChatMotion.Soft) = Com
         at(4300)
         val st = room.agent("a1")
         room.append(ChatMsg("a1", CODEX, "", "20:16", streaming = true)); docked(true)
+        room.running = true; room.hint = "运行中, 发送会插话给 Codex"
         st.post(AgentPhase.Thinking); room.subtitle = "Codex 思考中"; room.live = true
         at(5000); st.post(AgentPhase.Reading("Neon.kt")); room.subtitle = "Codex 正在读文件"
         at(5600); st.post(AgentPhase.Reading("Chart.kt")); at(5700); st.post(AgentPhase.Reading("Fonts.kt"))
@@ -88,12 +123,30 @@ fun ChatDemo(script: Boolean = true, motion: ChatMotion = ChatMotion.Soft) = Com
         val chunks = REPLY.chunked(6)
         chunks.indices.forEach { i -> at(7700L + i * 80); room.stream("a1", chunks.take(i + 1).joinToString("")) }
         at(9800); room.stream("a1", REPLY, done = true); st.post(AgentPhase.Idle); docked(false); room.subtitle = "5 人在线"; room.live = false
+        room.running = false; room.hint = "发消息"
         at(10400); room.menuFor = "m6"
         at(11600); room.menuFor = null; room.toast("已复制")
         at(13000); room.dockPick = "claude"
         at(14200); room.dockPick = null; room.flash = "m4" to 1
         at(15200); room.remove("m3b")
+        at(15600); room.extrasOpen = true
     }
 
-    ChatRoom(room, handler, "AIOA 设计组", 5)
+    ChatRoom(room, handler, "AIOA 设计组", 5, banner = { DemoBanner(room.running) })
+}
+
+/** 常驻条范例: 当前话题 + 在跑的数量, 点开切换 (云 Agent 用它放会话切换)。 */
+@Composable
+private fun DemoBanner(running: Boolean) {
+    val c = Aioa.colors
+    Row(
+        Modifier.padding(horizontal = 12.dp, vertical = 4.dp).raisedSkin(RoundedCornerShape(percent = 50)).pressable {}.padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon("layers", c.textSecondary, 14.dp)
+        Text("话题: PR #231 审查", c.text, 12)
+        if (running) Text("1 个在跑", c.accent, 12)
+        Icon("chevron-down", c.textSecondary, 14.dp)
+    }
 }

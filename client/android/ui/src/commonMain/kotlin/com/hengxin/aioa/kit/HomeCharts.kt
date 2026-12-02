@@ -8,8 +8,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -27,7 +25,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -96,16 +93,10 @@ fun LiveDot(color: Color, dot: Dp = 8.dp) {
     }
 }
 
-/** 面板: 比分组卡更 "重" 一级, 上亮下暗的细渐变 + 描边。 */
+/** 面板: 不带内边距的卡 (内容自己排, 如横排的 Agent 块, 多台主机一张卡); 表面与圆角同 ListGroup, 一页只有一种卡。 */
 @Composable
 fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    val c = Aioa.colors
-    val shape = RoundedCornerShape(20.dp)
-    val bg = if (Aioa.tokens.dark) listOf(c.surface, c.sidebar) else listOf(c.background, c.popover)
-    Column(
-        modifier.clip(shape).background(Brush.verticalGradient(bg)).border(1.dp, c.border.copy(alpha = 0.7f), shape),
-        content = content,
-    )
+    Column(modifier.slab(RoundedCornerShape(AioaShape.container)), content = content)
 }
 
 private fun smooth(path: Path, pts: List<Offset>) {

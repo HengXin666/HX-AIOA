@@ -21,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.Constants
@@ -31,7 +30,6 @@ import com.hengxin.aioa.kit.AreaChart
 import com.hengxin.aioa.kit.CardState
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.LiveDot
-import com.hengxin.aioa.kit.Meter
 import com.hengxin.aioa.kit.Panel
 import com.hengxin.aioa.kit.Ring
 import com.hengxin.aioa.kit.SectionTitle
@@ -59,7 +57,7 @@ private const val AGENTS_SHOWN = 8
 private const val HOSTS_SHOWN = 3
 private const val TREND_POINTS = 30
 private const val KEY_MEMORY = "mem"
-private const val FULL_PCT = 100f
+private const val HOST_SEGMENTS = 16
 private const val NEED_SHOWN = 5
 private const val LAYER_SHOWN = 3
 
@@ -74,12 +72,13 @@ internal fun OverviewV2(chat: ChatModel, state: CardState, open: (Tab) -> Unit, 
     // 周报 (#140): 从下面 "你和 Agent 一起" 的右上角进入, 整页叠在上面
     var report by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     if (report) com.hengxin.aioa.ui.report.WeeklyReportDialog(chat) { report = false }
-    Column(Modifier.padding(start = 4.dp, bottom = 4.dp).enter(0), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    // 概况三行的字与下面卡片里的字同一条竖线 (卡内边距 16)
+    Column(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp).enter(0), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(remember { SimpleDateFormat("EEEE · M 月 d 日", Locale.CHINA).format(Date()) }, c.textSecondary, 13)
-        Text(if (needMe > 0) "$needMe 件事等你决定" else "一切正常", c.text, 26, weight = FontWeight.SemiBold)
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(if (needMe > 0) "$needMe 件事等你决定" else "一切正常", c.text, 22, weight = FontWeight.SemiBold)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             LiveDot(if (chat.online) c.success else c.danger, 7.dp)
-            Text(if (chat.online) "已连接 · ${agents.size} 个${Constants.CLOUD_AGENT} · $running 个任务在跑" else "未连接, 正在重连", c.textSecondary, 14)
+            Text(if (chat.online) "已连接 · ${agents.size} 个${Constants.CLOUD_AGENT} · $running 个任务在跑" else "未连接, 正在重连", c.textSecondary, 13)
         }
     }
     Pulse(chat, agents.mapNotNull { it.second.sourceId }.toSet(), needMe, Modifier.enter(1)) { report = true }
@@ -153,7 +152,7 @@ private fun Hosts(chat: ChatModel, open: (Tab) -> Unit, modifier: Modifier) {
         SectionTitle(Tab.RESOURCES.label, m.hosts.count { it.online }, action = "全部", onAction = { open(Tab.RESOURCES) })
         Panel(Modifier.fillMaxWidth().pointerTap { open(Tab.RESOURCES) }) {
             hosts.forEachIndexed { i, h ->
-                if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.border.copy(alpha = 0.5f)))
+                if (i > 0) Box(Modifier.padding(start = 16.dp).fillMaxWidth().height(0.5.dp).background(c.border))
                 val tone = listOf(pal.teal, pal.green, pal.amber)[i % 3]
                 val cpu = m.series(h.subject, KEY_CPU).takeLast(TREND_POINTS)
                 // 推送还没到 (首屏, 离线主机) 就用主机卡片里探针的最后一次快照 (#139)
@@ -164,25 +163,17 @@ private fun Hosts(chat: ChatModel, open: (Tab) -> Unit, modifier: Modifier) {
                         Text(h.os.orEmpty(), c.textSecondary, 12, Modifier.weight(1f))
                         SoftTag(if (h.online) "在线" else "离线", if (h.online) c.success else c.textSecondary)
                     }
-                    Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Load("CPU", cpu.lastOrNull()?.second ?: h.last?.values?.get(KEY_CPU)?.toFloat(), tone)
-                            Load("内存", mem, tone)
+                    // 用量给实际值 (已用 / 总量), 和资源页主机卡同一个件; 走势贴右, 与用量条底对齐
+                    Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            val cpuNow = cpu.lastOrNull()?.second ?: h.last?.values?.get(KEY_CPU)?.toFloat()
+                            HostUsage("CPU", cpuNow?.toDouble(), h.cores?.toDouble(), UNIT_CORE, tone, HOST_SEGMENTS)
+                            HostUsage("内存", mem?.toDouble(), h.memTotal, null, tone, HOST_SEGMENTS)
                         }
-                        if (cpu.size >= 2) AreaChart(cpu.map { it.second }, tone, Modifier.width(96.dp).height(44.dp), delayMs = 500, grid = false)
+                        if (cpu.size >= 2) AreaChart(cpu.map { it.second }, tone, Modifier.width(88.dp).height(56.dp), delayMs = 500, grid = false)
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun Load(label: String, pct: Float?, tone: Color) {
-    val c = Aioa.colors
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(label, c.textSecondary, 12, Modifier.width(30.dp))
-        Meter((pct ?: 0f) / FULL_PCT, tone, Modifier.weight(1f).height(8.dp), segments = 20, delayMs = 400)
-        Text(pct?.let { "${it.toInt()}%" } ?: "-", c.text, 12, Modifier.width(34.dp), weight = FontWeight.Medium)
     }
 }

@@ -8,14 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import com.hengxin.aioa.kit.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
@@ -31,6 +26,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.PageAction
+import com.hengxin.aioa.kit.PageFrame
 import com.hengxin.aioa.kit.Card
 import com.hengxin.aioa.kit.CardState
 import com.hengxin.aioa.kit.Chip
@@ -41,7 +38,6 @@ import com.hengxin.aioa.kit.StateBody
 import com.hengxin.aioa.kit.Text
 import androidx.compose.material3.Text as MText
 
-private const val TITLE_SP = 22
 private const val BODY_SP = 14
 private const val HINT_SP = 12
 private const val TITLE = "数据源"
@@ -59,27 +55,20 @@ fun SourcesPage(state: SourcesState, onBack: () -> Unit) {
     }
 }
 
-/** 子页骨架: 左侧返回, 标题, 右上角可选动作。 */
+/**
+ * 子页骨架: 统一顶栏 (返回方块, 左对齐标题, 右上动作) + 一列卡片。
+ * 动作给了 icon 是右上圆钮, 否则是带字的胶囊 (如 "保存 (3)"); busy 时圆钮描边变实表示正在做。
+ */
 @Composable
-fun SubPage(title: String, onBack: () -> Unit, action: Pair<String, () -> Unit>? = null, content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(Aioa.metrics.gap),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Chip("返回", false, onBack)
-            Box(Modifier.weight(1f)) { Text(title, Aioa.colors.text, TITLE_SP) }
-            action?.let { (label, run) -> Chip(label, true, run) }
-        }
-        content()
-        Spacer(Modifier.height(8.dp))
-    }
+fun SubPage(title: String, onBack: () -> Unit, action: Pair<String, () -> Unit>? = null, icon: String? = null, busy: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    val act = action?.let { (label, run) -> PageAction(label, icon, active = busy, loading = busy && icon == null, onClick = run) }
+    PageFrame(title, onBack, Modifier.imePadding(), action = act, content = content)
 }
 
 @Composable
 private fun SourceList(state: SourcesState, onBack: () -> Unit) {
     var showing by remember { mutableStateOf<SourceItem?>(null) }
-    SubPage(TITLE, onBack, "添加" to { state.startAdd() }) {
+    SubPage(TITLE, onBack, "添加" to { state.startAdd() }, icon = "plus") {
         state.error?.let { ErrorCard(it) }
         if (state.items.isEmpty()) {
             Card { StateBody(if (state.loaded) CardState.Empty else CardState.Loading, "还没有数据源, 点添加接入 GitHub 等") {} }
@@ -89,7 +78,7 @@ private fun SourceList(state: SourcesState, onBack: () -> Unit) {
                     SourceRow(s, state.typeOf(s)) { showing = s }
                 }
             }
-            Text("点按或长按查看详情与删除", Aioa.colors.textSecondary, HINT_SP)
+            Text("点按或长按查看详情与删除", Aioa.colors.textSecondary, HINT_SP, Modifier.padding(start = 16.dp))
         }
     }
     showing?.let { s -> SourceDetail(s, state.typeOf(s), { showing = null }) { state.delete(s); showing = null } }

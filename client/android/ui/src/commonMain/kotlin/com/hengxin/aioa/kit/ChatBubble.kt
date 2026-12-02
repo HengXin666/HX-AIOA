@@ -157,7 +157,7 @@ private fun NameLine(who: Who) {
 
 /**
  * 一条消息 (人或 Agent)。held = 长按菜单正开在这条上 (气泡微微抬起, 其余被压暗)。first = 同一人连发的组首, 只有组首带头像与名字。
- * 我方不画头像 (自己不用认自己), 气泡贴右缘。
+ * 我方不画头像 (自己不用认自己), 气泡贴右缘。content: 插件自定义的正文 (工具卡片, Markdown, 附件), 有就代替默认文字。
  */
 @Composable
 fun ChatMessage(
@@ -173,6 +173,7 @@ fun ChatMessage(
     onQuote: () -> Unit = {},
     onAvatar: () -> Unit = {},
     onRetry: () -> Unit = {},
+    content: (@Composable (fg: Color) -> Unit)? = null,
 ) {
     val c = Aioa.colors
     val mine = msg.who.isMe
@@ -234,10 +235,11 @@ fun ChatMessage(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     quote?.let { QuoteLine(it, fg, onQuote) }
-                    if (agent && msg.text.isEmpty() && status != null) AgentStatusLine(phase, status.batch, fg)
-                    if (msg.text.isNotEmpty()) StreamText(msg.text, fg, busy && phase is AgentPhase.Writing)
+                    val body = content != null || msg.text.isNotEmpty()
+                    if (agent && !body && status != null) AgentStatusLine(phase, status.batch, fg)
+                    if (content != null) content(fg) else if (msg.text.isNotEmpty()) StreamText(msg.text, fg, busy && phase is AgentPhase.Writing)
                     // 写到一半又去读文件 / 跑工具: 状态挂在正文下面, 不把正文挤走
-                    if (agent && msg.text.isNotEmpty() && busy && phase !is AgentPhase.Writing && status != null) AgentStatusLine(phase, status.batch, fg)
+                    if (agent && body && busy && phase !is AgentPhase.Writing && status != null) AgentStatusLine(phase, status.batch, fg)
                 }
             }
         }
