@@ -83,7 +83,7 @@ export default defineServerPlugin({
 - 语义色 tone: `default` `muted` `primary` `success` `warning` `danger` (没有别的颜色, 强调用 primary)。
 - 时刻 fmt: `ago` `in` `clock` `date` `datetime` (ago 多久前, in 多久后, 两端每秒走)。
 - 表单字段 type: `text` `number` `select` `switch` `phone` `code` `textarea`。
-- 清单 `clients` 写 `["android", "web"]`, `engines` 写 `{ "aioa": "^2", "android": ">=N", "web": ">=M" }`, N 与 M 不低于用到的插槽在能力表 (`CLIENT_CAPS.<端>.slots`) 登记的构建号; 目前已发布的最大构建号是 安卓 201, Web 258。
+- 清单 `clients` 写 `["android", "web"]`, `engines` 写 `{ "aioa": "^2", "android": ">=N", "web": ">=M" }`, N 与 M 不低于用到的插槽在能力表 (`CLIENT_CAPS.<端>.slots`) 登记的构建号; 目前已发布的最大构建号是 安卓 217, Web 283。
 
 ## 写法示例
 

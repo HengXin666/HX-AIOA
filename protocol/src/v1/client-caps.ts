@@ -60,7 +60,7 @@ export const CLIENT_CAPS: Record<ClientKind, ClientCaps> = {
   // 安卓: 工作台全部组件 android-17 (#16), todo 组件 android-85, 主题插件 android-125 (令牌与 kit/Tokens.kt 的 AioaColors 同名);
   // GitHub 接入的卡片与同步命令是手写页面, 跟插件启用走从 android-121 起; ui.webview 插槽还没做
   android: {
-    known: 201,
+    known: 217,
     space: SPACE_SINCE,
     items: {
       value: SPACE_SINCE,
@@ -82,6 +82,7 @@ export const CLIENT_CAPS: Record<ClientKind, ClientCaps> = {
     },
     // #176: 命令 (插件详情与搜索), 设置 (插件详情), 聊天呈现自 android-167 起
     points: { "core.theme.base": 125, commands: ANDROID_EXT_SINCE, settings: ANDROID_EXT_SINCE, "core.chat.renderer": ANDROID_EXT_SINCE },
+    // 实时通知 (#223, data.live 原地更新常驻通知, 通知按钮) 自 android-213 起, 通知撤回 / 本机提醒 / 通知里输入 / 桌面快捷方式自 android-216 起; 都由服务端填写, 不是清单权限, 不进 perms
     perms: {},
     // hxoa 管理的手写页 (android-145 起, #142) 已退役, 改走 views + app.page (#216)
     native: { "hengxin666.github": 121 },
@@ -93,5 +94,5 @@ export const CLIENT_CAPS: Record<ClientKind, ClientCaps> = {
   // 其余组件接上后在这里登记, ui.webview 在 Web 上是沙箱 iframe
   // #176: 命令 (命令面板), 设置 (插件详情), 主题, 聊天呈现自 web-185 起; 带 panel 的 widgets 落成插件空间, 按工作台与组件类型算
   // 插槽 (#214) 自 web-258 起; 云 Agent 网关整页 (cloud_agent) 自 web-198 起 (#187); 插件界面 plugin_view 自 android-186 / web-240 起 (#209); hxoa 管理的手写分组 (web-115 起, #155) 已退役, 改走 views + app.page (#216)
-  web: { known: 258, space: 163, items: { todo: 164, cloud_agent: 198, plugin_view: 240 }, points: { commands: WEB_EXT_SINCE, settings: WEB_EXT_SINCE, "core.theme.base": WEB_EXT_SINCE, "core.chat.renderer": WEB_EXT_SINCE }, perms: {}, native: {}, slots: { "space.panel": 240, "app.page": 258, "overview.card": 258, "plugin.detail": 258 } },
+  web: { known: 283, space: 163, items: { todo: 164, cloud_agent: 198, plugin_view: 240 }, points: { commands: WEB_EXT_SINCE, settings: WEB_EXT_SINCE, "core.theme.base": WEB_EXT_SINCE, "core.chat.renderer": WEB_EXT_SINCE }, perms: {}, native: {}, slots: { "space.panel": 240, "app.page": 258, "overview.card": 258, "plugin.detail": 258 } },
 };

@@ -8,7 +8,10 @@ const N = 60;
 const ROUNDS = 2000;
 // 免费计划每个请求 CPU 10ms; 这里给宽松上限, 只防数量级退化 (CI 机器慢也不误报)
 const GATE_US = 50;
-const PIPE_US = 500;
+// 60 段 pipeline 平时 200 到 330µs, 整套测试并行跑时会翻倍; 给到 1.5ms 仍能拦住数量级退化
+const PIPE_US = 1500;
+// 事件分发 (60 个监听) 平时 20 到 35µs, 保持原来的 500µs
+const EVENT_US = 500;
 
 function many() {
   const defs: Record<string, unknown> = {};
@@ -29,10 +32,18 @@ function many() {
   return { ...hub(defs, rows, { [OWNER]: Object.keys(defs) }), heard: () => heard };
 }
 
+// 计时取多批里最快的一批: 先预热让 JIT 稳定, 单批被 GC 或并行跑的测试文件抢走 CPU 时不会拉高结果 (#223 偶发失败)
+const BATCHES = 5;
 const per = (fn: () => void) => {
-  const t = performance.now();
-  for (let i = 0; i < ROUNDS; i++) fn();
-  return ((performance.now() - t) * 1000) / ROUNDS;
+  const n = ROUNDS / BATCHES;
+  for (let i = 0; i < n; i++) fn();
+  let best = Infinity;
+  for (let b = 0; b < BATCHES; b++) {
+    const t = performance.now();
+    for (let i = 0; i < n; i++) fn();
+    best = Math.min(best, ((performance.now() - t) * 1000) / n);
+  }
+  return best;
 };
 
 test(`可扩展性: ${N} 个插件同时注册, 路由, pipeline 顺序, 事件都对`, async () => {
@@ -63,7 +74,7 @@ test(`性能: 门控, pipeline (${N} 段), 事件分发都不查库, 单次开�
   console.log(`门控 ${gate.toFixed(2)}µs, pipeline ${pipe.toFixed(1)}µs, 事件 ${pub.toFixed(1)}µs, 冲突检查(缓存) ${check.toFixed(2)}µs`);
   assert.ok(gate < GATE_US, `门控 ${gate}µs`);
   assert.ok(pipe < PIPE_US, `pipeline ${pipe}µs`);
-  assert.ok(pub < PIPE_US, `事件 ${pub}µs`);
+  assert.ok(pub < EVENT_US, `事件 ${pub}µs`);
   assert.ok(check < GATE_US, `冲突检查应命中缓存, 实际 ${check}µs`);
 });
 
