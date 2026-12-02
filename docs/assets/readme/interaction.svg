@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 220" width="960" height="220" role="img" aria-label="软件交互的三类">
+<style>
+  .bg{fill:#f6f9fc} .card{fill:#ffffff;stroke:#e3e9f2} .fg{fill:#0f172a} .mut{fill:#5b6b82}
+  .ring{stroke:#93c5fd} .chip{fill:#eef4ff;stroke:#c7d7f5} .chipt{fill:#1e3a8a}
+  .acc{fill:#3b82f6} .acc2{fill:#f59e0b} .line{stroke:#cbd5e1}
+  @media (prefers-color-scheme: dark){
+    .bg{fill:#0d1117} .card{fill:#161b22;stroke:#30363d} .fg{fill:#e6edf3} .mut{fill:#8b949e}
+    .ring{stroke:#1f6feb} .chip{fill:#1c2433;stroke:#2f3d55} .chipt{fill:#a5c8ff}
+    .line{stroke:#30363d}
+  }
+  text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif}
+  .spin{transform-origin:200px 200px;animation:spin 40s linear infinite}
+  .spinr{transform-origin:200px 200px;animation:spin 60s linear infinite reverse}
+  .pulse{transform-origin:200px 200px;animation:pulse 3s ease-in-out infinite}
+  .bolt{animation:blink 2.4s ease-in-out infinite}
+  .fade{}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @keyframes pulse{0%,100%{opacity:.15;transform:scale(1)}50%{opacity:.45;transform:scale(1.06)}}
+  @keyframes blink{0%,100%{opacity:.25}50%{opacity:1}}
+  @keyframes fade{to{opacity:1}}
+</style><rect class="bg" width="960" height="220" rx="24"/><g class="fade" style="animation-delay:0.00s"><rect class="card" x="32" y="32" width="280" height="156" rx="16" stroke-width="1.2"/><rect x="32" y="32" width="6" height="156" rx="3" fill="#94a3b8"><animate attributeName="opacity" values=".4;1;.4" dur="3s" begin="0s" repeatCount="indefinite"/></rect><text x="60" y="78" font-size="30" font-weight="800" fill="#94a3b8">01</text><text class="fg" x="60" y="116" font-size="20" font-weight="700">只读数据图表</text><text class="mut" x="60" y="146" font-size="13">总览, 资源, 额度, 走势。</text><text class="mut" x="60" y="166" font-size="13">只要好看, 没有壁垒。</text></g><g class="fade" style="animation-delay:0.25s"><rect class="card" x="336" y="32" width="280" height="156" rx="16" stroke-width="1.2"/><rect x="336" y="32" width="6" height="156" rx="3" fill="#3b82f6"><animate attributeName="opacity" values=".4;1;.4" dur="3s" begin="1s" repeatCount="indefinite"/></rect><text x="364" y="78" font-size="30" font-weight="800" fill="#3b82f6">02</text><text class="fg" x="364" y="116" font-size="20" font-weight="700">消息总线</text><text class="mut" x="364" y="146" font-size="13">和人或 Agent 交流, 邮件, CI,</text><text class="mut" x="364" y="166" font-size="13">通知都像适配器一样接进来。</text></g><g class="fade" style="animation-delay:0.50s"><rect class="card" x="640" y="32" width="280" height="156" rx="16" stroke-width="1.2"/><rect x="640" y="32" width="6" height="156" rx="3" fill="#f59e0b"><animate attributeName="opacity" values=".4;1;.4" dur="3s" begin="2s" repeatCount="indefinite"/></rect><text x="668" y="78" font-size="30" font-weight="800" fill="#f59e0b">03</text><text class="fg" x="668" y="116" font-size="20" font-weight="700">Agent</text><text class="mut" x="668" y="146" font-size="13">第一公民, 看见全局上下文,</text><text class="mut" x="668" y="166" font-size="13">掌握全局协作并动手。</text></g></svg>

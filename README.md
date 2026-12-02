@@ -1,57 +1,162 @@
-# HX-AIOA
+<p align="center">
+  <img src="docs/assets/readme/hero.svg" width="100%" alt="HX-AIOA: 消息总线 + Agent, 一个人的 All In One App">
+</p>
 
-<p align="center"><img src="docs/assets/hero.webp" width="320" alt="HX-AIOA"></p>
+<p align="center">
+  <a href="https://github.com/HengXin666/HX-AIOA/actions/workflows/deploy.yml"><img src="https://github.com/HengXin666/HX-AIOA/actions/workflows/deploy.yml/badge.svg" alt="部署"></a>
+  <a href="https://github.com/HengXin666/HX-AIOA/actions/workflows/android.yml"><img src="https://github.com/HengXin666/HX-AIOA/actions/workflows/android.yml/badge.svg" alt="安卓"></a>
+  <a href="https://github.com/HengXin666/HX-AIOA/releases/latest"><img src="https://img.shields.io/github/v/release/HengXin666/HX-AIOA?label=APK&logo=android" alt="APK"></a>
+  <img src="https://img.shields.io/badge/Cloudflare-Workers%20%2B%20Durable%20Objects-F38020?logo=cloudflare&logoColor=white" alt="Cloudflare">
+  <img src="https://img.shields.io/badge/TypeScript-Kotlin-3178C6?logo=typescript&logoColor=white" alt="TypeScript + Kotlin">
+</p>
 
-个人 All In One App: 随处打开, 实时双工消息, 一眼看清自己的服务器和服务。
+<p align="center">
+  <b>一条长连接, 一个入口: 消息, 服务器, 代码和 Agent 都在这里, 看得见, 接得住, 能动手。</b>
+</p>
 
-安卓端四栏: 总览 (需要我 / 正在发生), 消息, 资源 (探针实时指标), 我的 (外观与连接设置); 手机底部导航, 平板侧边导航。
+<p align="center">
+  <a href="#定位">定位</a> ·
+  <a href="#能做什么">能做什么</a> ·
+  <a href="#架构">架构</a> ·
+  <a href="#快速开始">快速开始</a> ·
+  <a href="#写插件">写插件</a> ·
+  <a href="#路线图">路线图</a> ·
+  <a href="docs/README.md">文档</a>
+</p>
+
+---
+
+## 定位
+
+所有软件交互, 归根到底只有三类:
+
+<p align="center"><img src="docs/assets/readme/interaction.svg" width="100%" alt="软件交互的三类: 只读数据图表, 消息总线, Agent"></p>
+
+1. **只读数据图表**: 给人看的状态与走势。只要 UI 好看, 可视化到位, 谁都做得出来, 没有壁垒。
+2. **消息总线**: 在这里和任何人, 任何 Agent 交流。邮件, CI 流水线, 各类通知像适配器一样接进来, 汇成同一份上下文。
+3. **Agent**: 第一公民。它看得见总线上的全部上下文, 掌握全局协作, 并能直接动手。
+
+所以 HX-AIOA 本质上是 **"消息总线 + Agent"** 的架构, 再加两条:
+
+- **万物皆插件**: 邮件, GitHub, 网盘, 待办, 地铁通勤, 比价都是插件; 内核只管连接, 协议和界面插槽, 不点名任何插件。
+- **一套 Cloudflare 全私有部署**: 服务端只用 Workers + Durable Objects, 跑在免费额度里。数据在你自己的账号下, 任意扩展, 任何人都能搭起属于自己的 App。
+
+它不替代邮箱, GitHub 或 Agent 本身, 而是站在它们之上, 打开就知道: 现在怎么样, 刚刚发生了什么, 有什么正在进行, 我现在能做什么。
+
+## 能做什么
+
+| 模块 | 说明 | 安卓 | Web |
+| --- | --- | :-: | :-: |
+| 消息 | 群聊与单聊, @ 提醒, 引用转发, 收藏, 合并转发, 已读同步, 系统发送者 | ✅ | ✅ |
+| 邮件 | CF 邮件路由 / HX-Email 聚合, 分类, 验证码识别与一键复制, 自动翻译 | ✅ | ✅ |
+| 总览 | "需要我" 与 "正在发生", GitHub 贡献与消息热力图 | ✅ | ✅ |
+| 资源 | 探针实时指标, 网页终端, Docker, CF 额度 (按时段), GitHub 仓库与分支 | ✅ | ✅ |
+| 网盘 | 接入 HX-CF-Drive, 直传, 断点续传, 预览, 分享, 按文件夹授权成员 | ✅ | ✅ |
+| 插件市场 | 官方源, 私有源, 第三方源; 信任, 放行, 按账号启用, 资源共享与邀请 | ✅ | ✅ |
+| 插件能力 | 服务端插件 SDK, 服务端驱动界面 (views + 插槽), 实时通知与通知按钮, 手机感知 (安卓围栏, 气压) | ✅ | ✅ |
+| 群 Agent | 外部 Agent 用 `hxaioa` 命令行和 skill 接入群聊, 定时或实时监听, 后台 Webhook 提醒 | ✅ | ✅ |
+| Agent GUI | 对标 t3code 的编程工作台: 经探针以 ACP 驱动 Claude Code / Codex / DSH, 审批, worktree, PR 与 Issue 页, 每轮快照回退 | - | ✅ |
+
+两端界面统一用 **AIOA Kit** (`protocol/src/v1/ui-kit.ts` 为唯一真源, Web 与安卓同名实现), 插件界面只经 `views` + 插槽渲染, 两端看不出是两套 UI。
 
 ## 架构
+
+<p align="center"><img src="docs/assets/readme/architecture.svg" width="100%" alt="架构: 适配器接入消息总线, Agent 读全局上下文, 安卓与 Web 双工"></p>
 
 ```
 Web / 平板 ──WebSocket──┐
                          ├── Worker ── Hub (Durable Object, SQLite, 休眠 WebSocket)
 安卓 :link 进程 ─WebSocket┘                    │
-                                               └── ACK 超时 → 兜底推送 (MiPush / WxPusher)
-外部 Agent ──HTTP POST /api/send──┘
+                                               └── ACK 超时 → 兜底推送 (MiPush / WxPusher / Web Push)
+外部 Agent ──HTTP / hxaioa──┘
 探针 ──WebSocket (有人看时才推指标)──┘
 ```
 
-- 每条消息有递增序号 `seq`, 客户端重连时带上 `since` 补拉。
-- 安卓 `:link` 进程收到消息后回 `ack`; 1.5 秒内没收到 `ack`, 服务端走兜底推送。
-- 实时指标采用懒更新, 不写数据库, 见 `docs/features/metrics.md`。
-- 详细协议见 `protocol/README.md`。
+| 目录 | 内容 | 技术栈 |
+| --- | --- | --- |
+| [`protocol/`](protocol) | 客户端与服务端共用的消息协议, 唯一真源 | TypeScript |
+| [`server/`](server) | Cloudflare 上的服务端 | Workers + Durable Objects (SQLite, 休眠 WebSocket) |
+| [`client/web/`](client/web) | Web 端, 随 Worker 静态资源部署 | React 19 + HX-UI 2 + Vite |
+| [`client/android/`](client/android) | 原生安卓端 | Kotlin + Jetpack Compose + OkHttp |
+| [`plugins/`](plugins) | 官方插件市场 | 清单 + 服务端插件 |
+| [`cli/`](cli) · [`skills/`](skills) | `hxaioa` 命令行与 Agent skill | Node.js |
+| [`tools/`](tools) | 探针, e2e 自测, 压测, 生成与检查脚本 | Node.js |
+
+**几条硬约束**
+
+- **≤ 3 秒**: 服务端发出到终端展示。消息带递增 `seq`, 断线按 `since` 补拉; 推送只负责唤醒, 消息以服务端为准。
+- **后台近零耗电**: 安卓长连接跑在独立 `:link` 进程, 不加载任何 UI 类; 1.5 秒没收到 `ack` 才走兜底推送。后台耗电约 5% (同期微信 13%), 目标 2% 左右。
+- **免费额度内**: 只用 WebSocket Hibernation API, 心跳不唤醒 DO; SQLite 只持久化真正的消息, 在线与输入中等瞬时状态不落库。额度红线见 [`docs/deploy/cf-budget.md`](docs/deploy/cf-budget.md)。
 
 ## 快速开始
+
+需要 Node.js 22+ 和一个 Cloudflare 账号。
 
 ```bash
 npm install
 npm run typecheck
 
-# 服务端 (需要先 npx wrangler login)
+# 服务端 (先 npx wrangler login)
 cd server
 npx wrangler secret put AUTH_TOKEN
 npx wrangler deploy
+```
 
-# Web 端 (部署时随服务端一起发布, 本地开发见 docs/client/web/dev.md)
+```bash
+# Web 端 (部署时随服务端发布, 本地开发见 docs/client/web/dev.md)
 cd client/web
 cp .env.example .env.local   # 填一个服务端地址, 开发时 /api 转发过去
 npm run dev
+```
 
-# 探针 (在要监控的机器上, Node 22+): App "资源 → 添加主机" 生成一行安装命令, 见 docs/features/terminal.md
-# 手动运行: AIOA_SERVER=https://你的域名 AIOA_TOKEN=xxx AIOA_SUBJECT=nas-01 node tools/probe.mjs
+```bash
+# 探针: 在要监控的机器上, App "资源 → 添加主机" 生成一行安装命令
+AIOA_SERVER=https://你的域名 AIOA_TOKEN=xxx AIOA_SUBJECT=nas-01 node tools/probe.mjs
 
 # 延迟压测
 node tools/bench.mjs --url https://你的域名 --token xxx --count 50
 ```
 
-接入 GitHub 等数据源: 见 [docs/features/sources.md](docs/features/sources.md) (App 内 "我的" → "添加数据源" 按步骤操作)。
+- **安卓**: 每次推送自动编译签名 APK 并发布到 [Releases](https://github.com/HengXin666/HX-AIOA/releases), 首次打开填服务端地址与令牌。见 [`docs/deploy/android/signing.md`](docs/deploy/android/signing.md)。
+- **数据源**: GitHub, Uptime Kuma 等的接入步骤见 [`docs/features/sources.md`](docs/features/sources.md)。
+- **环境变量**: 总表见 [`docs/deploy/env.md`](docs/deploy/env.md)。
+- **接入 Agent**: 见 [`docs/agent-guide.md`](docs/agent-guide.md) 与 [`docs/client/cli.md`](docs/client/cli.md)。
 
-安卓端: 每次推送自动编译签名 APK 并发布到 Releases, 见 `docs/deploy/android/signing.md`。首次打开 app 时填写服务端地址与令牌。
+> [!NOTE]
+> `*.workers.dev` 在中国大陆多数无法直连, 请绑定自己的域名。红米等国产系统需要手动开启自启动, 省电策略 "无限制", 并在多任务页锁定。
 
-## 注意
+## 写插件
 
-- `*.workers.dev` 在中国大陆多数无法直连, 请绑定自己的域名。
-- 红米手机需要手动开启: 自启动, 省电策略 "无限制", 多任务页锁定。
+插件分层 L0 / L1 / L2a / L3, 从一份清单到带服务端代码的私有包。界面不手写, 用 AIOA Kit 组件经 `views` + `mounts` 挂到两端插槽。
 
-开发规范见 `AGENTS.md`, 全部文档见 [docs/README.md](docs/README.md)。
+- 插件市场格式: [`plugins/README.md`](plugins/README.md)
+- 插件接口与服务端 SDK: [`docs/api/plugins.md`](docs/api/plugins.md), 界面组件目录: [`docs/api/plugin-ui.md`](docs/api/plugin-ui.md)
+- 写插件的 skill (选层, 契约, 额度, 验证, 审查清单): [`.agents/skills/hx-aioa-plugin/SKILL.md`](.agents/skills/hx-aioa-plugin/SKILL.md)
+- 私有源插件: [`docs/design/private-plugins.md`](docs/design/private-plugins.md), 第三方源模板: [`templates/plugin-index`](templates/plugin-index)
+
+## 路线图
+
+正在进行的专项 (编号指本仓库的 GitHub issue, 详情看原文):
+
+- [ ] [#230](https://github.com/HengXin666/HX-AIOA/issues/230) 全量主题重构: 单一令牌源, 两端同名语义令牌, 插件主题契约
+- [ ] [#214](https://github.com/HengXin666/HX-AIOA/issues/214) 统一组件与品牌主题 (AIOA Kit), 插件界面插槽化
+- [ ] [#126](https://github.com/HengXin666/HX-AIOA/issues/126) Agent GUI: 手机与电脑驱动 Claude Code / Codex / DSH
+- [ ] [#223](https://github.com/HengXin666/HX-AIOA/issues/223) 插件实时通知与手机位置上报
+- [ ] [#155](https://github.com/HengXin666/HX-AIOA/issues/155) Web 端: 原生推送, 图表重做, 插件按端兼容
+- [ ] [#189](https://github.com/HengXin666/HX-AIOA/issues/189) 每个账号自己接入 GitHub 与个人信息页
+- [ ] [#8](https://github.com/HengXin666/HX-AIOA/issues/8) 安卓后台耗电从约 5% 降到 2% 左右
+
+全部议题见 [Issues](https://github.com/HengXin666/HX-AIOA/issues), 产品定位的起点是 [#1](https://github.com/HengXin666/HX-AIOA/issues/1)。
+
+## 参与开发
+
+- 开发规范 (AI Agent 与人共用): [`AGENTS.md`](AGENTS.md), 各端另有 `client/web/AGENTS.md` 与 `client/android/AGENTS.md`
+- 全部文档: [`docs/README.md`](docs/README.md)
+- 提交格式 `type(scope): 描述`, 类型见 [`.github/commit-convention.yml`](.github/commit-convention.yml)
+
+```bash
+npm run typecheck   # protocol + server + web
+npm test            # 服务端单测
+npm run check:kit   # AIOA Kit 两端齐全, 插件界面文档最新
+npm run e2e:agent   # Agent GUI e2e
+```
