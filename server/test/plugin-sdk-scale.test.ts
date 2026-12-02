@@ -10,6 +10,8 @@ const ROUNDS = 2000;
 const GATE_US = 50;
 // 60 段 pipeline 平时 200 到 330µs, 整套测试并行跑时会翻倍; 给到 1.5ms 仍能拦住数量级退化
 const PIPE_US = 1500;
+// 事件分发 (60 个监听) 平时 20 到 35µs, 保持原来的 500µs
+const EVENT_US = 500;
 
 function many() {
   const defs: Record<string, unknown> = {};
@@ -72,7 +74,7 @@ test(`性能: 门控, pipeline (${N} 段), 事件分发都不查库, 单次开�
   console.log(`门控 ${gate.toFixed(2)}µs, pipeline ${pipe.toFixed(1)}µs, 事件 ${pub.toFixed(1)}µs, 冲突检查(缓存) ${check.toFixed(2)}µs`);
   assert.ok(gate < GATE_US, `门控 ${gate}µs`);
   assert.ok(pipe < PIPE_US, `pipeline ${pipe}µs`);
-  assert.ok(pub < PIPE_US, `事件 ${pub}µs`);
+  assert.ok(pub < EVENT_US, `事件 ${pub}µs`);
   assert.ok(check < GATE_US, `冲突检查应命中缓存, 实际 ${check}µs`);
 });
 
