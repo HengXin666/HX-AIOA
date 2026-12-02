@@ -1,8 +1,9 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.Sheet
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,8 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,15 +43,14 @@ import kotlinx.coroutines.launch
 private const val SHEET_PAD = 20
 
 /** 点邮件里的链接: 先看真实去向 (能解开的跟踪跳转去掉), 再选内置浏览器打开或复制。 */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LinkSheet(url: String, spoof: Boolean, close: () -> Unit) {
     val c = Aioa.colors
     val context = LocalContext.current
     val real = remember(url) { unwrapLink(url) }
     val host = remember(real) { runCatching { android.net.Uri.parse(real).host }.getOrNull() ?: real }
-    ModalBottomSheet(close, containerColor = c.surface) {
-        Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
+    Sheet(close) {
+        Column(Modifier.padding(bottom = 12.dp)) {
             Text("打开链接", Modifier.padding(horizontal = SHEET_PAD.dp), color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Column(Modifier.padding(SHEET_PAD.dp, 10.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.surfaceAlt).padding(12.dp)) {
                 Text(host, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
@@ -63,7 +61,7 @@ fun LinkSheet(url: String, spoof: Boolean, close: () -> Unit) {
             SheetRow("globe", "内置浏览器打开") { Browser.open(context, real); close() }
             SheetRow("copy", "复制链接") {
                 context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("链接", real))
-                Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
+                Capsule.show("已复制")
                 close()
             }
         }
@@ -73,7 +71,6 @@ fun LinkSheet(url: String, spoof: Boolean, close: () -> Unit) {
 /**
  * 转进群 / 交给 Agent: agent=true 只列有 Agent 的群。可顺手存成规则, 以后同类邮件到达时服务端自动转。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ForwardSheet(m: MailItem, s: MailState, agent: Boolean, close: () -> Unit) {
     val c = Aioa.colors
@@ -87,8 +84,8 @@ fun ForwardSheet(m: MailItem, s: MailState, agent: Boolean, close: () -> Unit) {
     var keep by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { s.api.chats().onSuccess { list -> chats = if (agent) list.filter { it.agents.isNotEmpty() } else list } }
-    ModalBottomSheet(close, containerColor = c.surface) {
-        Column(Modifier.navigationBarsPadding().heightIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
+    Sheet(close) {
+        Column(Modifier.heightIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
             Text(if (agent) "交给群 Agent" else "转进群", Modifier.padding(horizontal = SHEET_PAD.dp), color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Text(if (agent) "以你的名义把标题, 发件人, 纯文本正文发到群 Agent 所在的群, 原文作附件, 群 Agent 照群里的指令处理。" else "以你的名义转进群, 原文作附件。",
                 Modifier.padding(SHEET_PAD.dp, 4.dp), color = c.textSecondary, fontSize = 12.sp, lineHeight = 18.sp)
@@ -123,8 +120,8 @@ fun ForwardSheet(m: MailItem, s: MailState, agent: Boolean, close: () -> Unit) {
                                 if (!s.saveRules(s.rules + rule)) { busy = false; return@launch }
                             }
                             s.api.forward(m.id, t)
-                                .onSuccess { Toast.makeText(context, "已转发", Toast.LENGTH_SHORT).show(); close() }
-                                .onFailure { Toast.makeText(context, it.message, Toast.LENGTH_SHORT).show() }
+                                .onSuccess { Capsule.show("已转发"); close() }
+                                .onFailure { Capsule.show(it.message ?: "转发失败") }
                             busy = false
                         }
                     }.padding(12.dp),

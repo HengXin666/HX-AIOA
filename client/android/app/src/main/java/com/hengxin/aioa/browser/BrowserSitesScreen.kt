@@ -1,8 +1,8 @@
 package com.hengxin.aioa.browser
 
+import com.hengxin.aioa.kit.Capsule
 import android.content.Context
 import android.graphics.BitmapFactory
-import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,10 +16,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
+import com.hengxin.aioa.kit.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.TextButton
+import com.hengxin.aioa.kit.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -109,7 +109,7 @@ private class SiteRowActions(val open: (SiteRecord) -> Unit, val logout: (SiteRe
 private fun logout(context: Context, r: SiteRecord) {
     SiteSession.logout(context.applicationContext, r)
     val text = if (SiteRules.isShared(r.site)) SHARED_HINT else "已退出 ${SiteRules.display(r.site)}"
-    Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+    Capsule.show(text)
 }
 
 @Composable

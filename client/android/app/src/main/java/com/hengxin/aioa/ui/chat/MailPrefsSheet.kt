@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.Sheet
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,8 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,7 +30,6 @@ import kotlinx.coroutines.launch
 private const val PAD = 20
 
 /** 邮件设置: 远程图片默认策略, 按发件人记住的选择, 自动转发规则。 */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MailPrefsSheet(s: MailState, close: () -> Unit) {
     val c = Aioa.colors
@@ -39,8 +37,8 @@ fun MailPrefsSheet(s: MailState, close: () -> Unit) {
     val p = s.prefs
     val tp = MailTrPrefs.of(LocalContext.current)
     @Suppress("UNUSED_VARIABLE") val tv = tp.version
-    ModalBottomSheet(close, containerColor = c.surface) {
-        Column(Modifier.navigationBarsPadding().heightIn(max = 680.dp).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+    Sheet(close) {
+        Column(Modifier.heightIn(max = 680.dp).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             Head("远程图片")
             Text("白名单是分类表里认识的厂商 (${p.known.size} 个域名); 其余按下面每个发件人的设置, 没设置的按默认。", Modifier.padding(horizontal = PAD.dp), color = c.textSecondary, fontSize = 12.sp, lineHeight = 18.sp)
             IMAGE_POLICY_LABEL.forEach { (k, label) ->

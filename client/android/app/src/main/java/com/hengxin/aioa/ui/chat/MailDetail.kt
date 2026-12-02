@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
-import android.widget.Toast
+import com.hengxin.aioa.kit.page
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -75,7 +75,7 @@ fun MailDetail(t: MailThread, s: MailState, back: () -> Unit) {
     }
     LaunchedEffect(m.id) { if (trOn && lang != null && lang in trPrefs.auto && tr.phase == PHASE_IDLE) runTr() }
     BackHandler(onBack = back)
-    Column(Modifier.fillMaxSize().background(c.background)) {
+    Column(Modifier.fillMaxSize().background(c.page)) {
         Row(Modifier.fillMaxWidth().background(c.surface).padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(44.dp).clip(CircleShape).pressable(back), contentAlignment = Alignment.Center) { Icon("chevron-left", c.text, 24.dp) }
             Text(if (t.items.size > 1) "${m.vendor} · ${t.items.size} 封" else m.vendor, Modifier.weight(1f), color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -86,23 +86,23 @@ internal fun ConfirmCard(
     onConfirm: () -> Unit,
 ) {
     val c = Aioa.colors
-    val shape = RoundedCornerShape(HxUi.Radius.lg)
+    val shape = RoundedCornerShape(AioaShape.dialog)
     Column(
-        Modifier.widthIn(max = 360.dp).fillMaxWidth().clip(shape).background(c.popover).border(1.dp, c.border.copy(alpha = 0.6f), shape).padding(20.dp),
+        Modifier.widthIn(max = 360.dp).fillMaxWidth().clip(shape).background(c.popover).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(title, c.text, 17, weight = FontWeight.SemiBold, maxLines = 2)
-        if (description.isNotEmpty()) Paragraph(description, c.textSecondary, 13)
+        if (description.isNotEmpty()) Paragraph(description, c.textSecondary, 15)
         if (error.isNotEmpty()) Paragraph(error, c.danger, 13)
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Spacer(Modifier.weight(1f))
-            HxButton(cancelLabel, onCancel, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, enabled = !busy)
+        // 两个按钮平分一行, 确认在右; 提交中确认键保留文字并转圈
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HxButton(cancelLabel, onCancel, Modifier.weight(1f), variant = HxButtonVariant.Secondary, enabled = !busy)
             HxButton(
                 confirmLabel,
                 onConfirm,
+                Modifier.weight(1f),
                 variant = if (tone == ConfirmTone.Destructive) HxButtonVariant.Destructive else HxButtonVariant.Default,
-                size = HxButtonSize.Sm,
-                enabled = !busy,
+                loading = busy,
             )
         }
     }

@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.feed
 
+import com.hengxin.aioa.kit.page
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -77,7 +78,7 @@ fun FeedView(messages: List<ServerFrame.Msg>, modifier: Modifier = Modifier) {
     // 标签按群里的顺序, 旧消息里出现但表里没有的排在后面
     val kinds = remember(all, tags) { tags.map { it.id } + all.map { it.kind }.distinct().filter { k -> tags.none { it.id == k } } }
     val shown = inTab.filter { (kind == null || it.kind == kind) && (!live || marks.status(it).let { s -> s == ST_OK || s == ST_GO }) }
-    Column(modifier.background(c.background)) {
+    Column(modifier.background(c.page)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = PAD.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
             TABS.forEachIndexed { i, t ->
                 // 指示条固定宽度; 用 fillMaxWidth 会让第一个标签吃掉整行, 后面的被挤成竖排

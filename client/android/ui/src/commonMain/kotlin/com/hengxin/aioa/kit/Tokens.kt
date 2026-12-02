@@ -26,6 +26,8 @@ data class AioaColors(
     val sidebar: Color = background,
     val popover: Color = surface,
     val scrim: Color = Color.Black,
+    // 页面底; null = 用 background, 有壁纸时为透明 (见 Wallpaper.kt 的 page)
+    val canvas: Color? = null,
 )
 
 /** 尺寸令牌: 圆角, 间距, 是否紧凑。 */
@@ -71,12 +73,16 @@ private fun AioaColors.with(o: Map<String, Color>): AioaColors {
 
 val DEFAULT_RADIUS = 16.dp
 
-/** 默认主题: 取锁定版本 HX-UI 的皮肤 (HxUi.SKIN, 现为 ink, ChatGPT 式), 由 HxPalette 映射到 App 的令牌名。 */
+/** 默认主题: 浅色取锁定版本 HX-UI 的皮肤 (HxUi.SKIN), 深色是石墨灰阶 (material.md 3.1), 由表面档位出层次。 */
 object Minimal {
     val light = HxUi.light.toAioa()
-    // 深色画布取 sidebar (#0d0d0d) 而不是纯黑, 与 Web 外壳 SHELL_INSET 一致, 卡片 (#212121) 浮在上面 (#217);
-    // 黑遮罩压不出层次, 取 ChatGPT 的灰 (#616161)
-    val dark = HxUi.dark.toAioa().copy(background = HxUi.dark.sidebar, scrim = Color(0xFF616161))
+    val dark = AioaColors(
+        background = Graphite.g0, surface = Graphite.g2, surfaceAlt = Graphite.g3, border = Graphite.line,
+        text = Graphite.ink, textSecondary = Graphite.inkSoft,
+        accent = MatColor.accent, onAccent = MatColor.onAccent,
+        success = MatColor.success, warning = MatColor.warning, danger = MatColor.danger,
+        sidebar = Graphite.g1, popover = Graphite.g2, scrim = Color(0xFF616161),
+    )
 }
 
 fun HxPalette.toAioa() = AioaColors(
@@ -109,10 +115,11 @@ fun tokensOf(a: Appearance): AioaTokens {
     return AioaTokens(colors, metrics, a.dark)
 }
 
-/** 按亮度选黑或白作为强调色上的文字色。 */
+/** 强调色上的文字色: 近黑与白里 WCAG 对比度更高的那个 (#F43A10 上是近黑 5.1:1, 不是白 3.85:1)。 */
 fun contrastOn(c: Color): Color {
-    val luminance = 0.2126f * c.red + 0.7152f * c.green + 0.0722f * c.blue
-    return if (luminance > 0.55f) Color(0xFF0D0D0D) else Color(0xFFFFFFFF)
+    val ink = MatColor.onAccent
+    val white = MatColor.light
+    return if (contrastOf(c, ink) >= contrastOf(c, white)) ink else white
 }
 
 val LocalTokens = staticCompositionLocalOf { tokensOf(Appearance()) }
@@ -125,5 +132,5 @@ object Aioa {
 
 @Composable
 fun AioaTheme(appearance: Appearance, content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalTokens provides tokensOf(appearance), content = content)
+    CompositionLocalProvider(LocalTokens provides tokensOf(appearance), LocalFonts provides aioaFonts(), content = content)
 }

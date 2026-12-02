@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.page
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -62,7 +63,7 @@ private val PAGE_MAX = 680.dp
 @Composable
 fun SettingsPageFrame(title: String, onBack: (() -> Unit)?, content: @Composable ColumnScope.() -> Unit) {
     val c = Aioa.colors
-    Column(Modifier.fillMaxSize().background(c.background)) {
+    Column(Modifier.fillMaxSize().background(c.page)) {
         TopBar(title, onBack)
         Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.TopCenter) {
             Column(

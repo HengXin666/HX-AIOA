@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.Sheet
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -17,8 +18,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -61,7 +60,6 @@ internal fun searchIcons(names: Collection<String>, query: String): List<String>
     return names.filter { it.contains(q) || ZH[it]?.contains(q) == true }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SpaceIconSheet(title: String, current: String, changed: Boolean, onPick: (String?) -> Unit, close: () -> Unit) {
     val c = Aioa.colors
@@ -80,8 +78,8 @@ fun SpaceIconSheet(title: String, current: String, changed: Boolean, onPick: (St
         }
     }
     val names = remember(query) { searchIcons(Icons.names, query) }
-    ModalBottomSheet(close, containerColor = c.popover) {
-        Column(Modifier.navigationBarsPadding().padding(horizontal = 14.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Sheet(close) {
+        Column(Modifier.padding(horizontal = 14.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(c.surfaceAlt), contentAlignment = Alignment.Center) { Icon(current, c.text, 22.dp) }
                 Column(Modifier.weight(1f)) {

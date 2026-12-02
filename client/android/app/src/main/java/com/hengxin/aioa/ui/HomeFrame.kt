@@ -20,7 +20,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.config.ConfigStore
-import com.hengxin.aioa.config.ThemeMode
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.DropMenu
 import com.hengxin.aioa.kit.HomeShell
@@ -43,7 +42,6 @@ private const val KEY_FAV = "#fav"
 private const val KEY_GITHUB = "#github"
 // 侧栏树里 服务器 → 主机 (#167), 与 Web 的页面 id 一致
 private const val KEY_HOSTS = "#hosts"
-private const val KEY_THEME = "#theme"
 private const val KEY_JOIN = "#join"
 private const val KEY_NEW_GROUP = "#new-group"
 private const val KEY_EDIT_SPACE = "#edit-space"
@@ -76,8 +74,6 @@ fun HomeFrame(
     onGithub: () -> Unit,
     onOpenGroup: (String) -> Unit,
     onOpenAt: (String, Long) -> Unit,
-    mode: ThemeMode,
-    setMode: (ThemeMode) -> Unit,
     content: @Composable () -> Unit,
 ) {
     val shell = rememberHomeShellState()
@@ -121,17 +117,6 @@ fun HomeFrame(
     // 侧栏账号头用账号的头像 (#139 #142): 连上时 welcome 帧带来 user.avatar (成员列表读的同一个), 没有再用旧设置里的;
     // 不再另问 /me (以前只在本机没记过时问, 账号上换了头像这里不跟)
     val myAvatar by com.hengxin.aioa.data.Me.face.collectAsState()
-    // 主题三态循环 (#139): 跟随系统 → 浅色 → 深色 → 跟随系统, 不会把 "跟随系统" 覆盖掉
-    val nextMode = when (mode) {
-        ThemeMode.SYSTEM -> ThemeMode.LIGHT
-        ThemeMode.LIGHT -> ThemeMode.DARK
-        ThemeMode.DARK -> ThemeMode.SYSTEM
-    }
-    val modeIcon = when (mode) {
-        ThemeMode.SYSTEM -> "monitor"
-        ThemeMode.LIGHT -> "sun"
-        ThemeMode.DARK -> "moon"
-    }
     val close: () -> Unit = { scope.launch { shell.close() } }
     // 空间的 "编辑": 打开空间切换 (显示 / 隐藏, 选哪个); 旧的区块排序与放大缩小已去掉 (#214)
     val editSpaces: () -> Unit = { switcher = true }
@@ -141,7 +126,6 @@ fun HomeFrame(
             key == KEY_FAV -> onFavorites()
             key == KEY_GITHUB -> onGithub()
             key == KEY_HOSTS -> onTab(Tab.RESOURCES)
-            key == KEY_THEME -> setMode(nextMode)
             key == KEY_SEARCH -> searching = true
             key == KEY_JOIN -> { g.pendingInvite = ""; onGo(Tab.CHAT) }
             key == KEY_NEW_GROUP -> { if (g.open != null) g.close(); g.pendingNewGroup = true; onGo(Tab.CHAT) }
@@ -179,7 +163,7 @@ fun HomeFrame(
             listOf(SideLink(KEY_FAV, "收藏", "star")),
             spaces,
             recents,
-            listOf(SideLink(KEY_THEME, mode.label, modeIcon), SideLink(Tab.ME.name, "我的", "user")),
+            listOf(SideLink(Tab.ME.name, "我的", "user")),
             selected,
             onSelect = pick,
             onEditSpaces = { close(); managing = true },
@@ -204,7 +188,6 @@ fun HomeFrame(
                 MenuEntry(KEY_NEW_GROUP, "新建群聊", "message-square-plus"),
                 MenuEntry(KEY_JOIN, "加入群聊", "user-plus"),
                 MenuEntry(KEY_EDIT_SPACE, "编辑这个空间", "sliders-horizontal"),
-                MenuEntry(KEY_THEME, "外观", modeIcon, hint = mode.label, divider = true),
                 MenuEntry(Tab.ME.name, "我的与设置", "settings"),
             ),
             { menu = false; pick(it.key) },

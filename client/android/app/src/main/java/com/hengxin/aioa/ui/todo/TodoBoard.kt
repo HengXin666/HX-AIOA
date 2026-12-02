@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.todo
 
+import com.hengxin.aioa.kit.page
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -84,7 +85,7 @@ fun TodoBoard(spaces: SpacesState, channel: String?, onJump: (String, Long) -> U
     val secs = remember(shown, axis, now) { if (axis == TodoAxis.STATE) emptyList() else sections(shown, axis, all) }
     val cols = remember(shown, axis) { if (axis == TodoAxis.STATE) stateColumns(shown, all) else emptyList() }
     val toggle = { k: String -> closed = if (k in closed) closed - k else closed + k }
-    Box(modifier.background(c.background)) {
+    Box(modifier.background(c.page)) {
         Column(Modifier.fillMaxSize()) {
             if (channel != null) ScopeSwitch(everywhere) { everywhere = it }
             AxisSwitch(axis) { axis = it }

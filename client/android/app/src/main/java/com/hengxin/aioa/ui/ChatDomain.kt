@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.DialogBackdrop
+import com.hengxin.aioa.kit.page
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,7 +25,7 @@ internal fun DomainPage(model: ChatModel, name: String, live: (String) -> String
     // 域这一行不算置顶的群 (它们在置顶区), 点进来仍列出全部 (#139)
     val d = ListEntry.Domain(name, domainRows(rows, g.folders.firstOrNull { it.name == name }))
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Column(Modifier.fillMaxSize().background(Aioa.colors.background).safeDrawingPadding()) {
+        DialogBackdrop { Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             val unread = if (d.unread > 0) " · ${d.unread} 条未读" else ""
             SubBar(name, "域 · ${d.rows.size} 个群$unread", close, right = null)
             LazyColumn(Modifier.weight(1f).padding(horizontal = 14.dp)) {
@@ -34,6 +36,6 @@ internal fun DomainPage(model: ChatModel, name: String, live: (String) -> String
                 }
                 item(key = "note") { ListNote("长按群可移出这个域; 一个群只在一个域里, 标签可以打多个。") }
             }
-        }
+        } }
     }
 }

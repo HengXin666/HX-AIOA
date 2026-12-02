@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.page
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -11,10 +12,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
+import com.hengxin.aioa.kit.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.hengxin.aioa.kit.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -117,7 +118,7 @@ fun IntegrationsPage(onBack: () -> Unit) {
         list = parse(withContext(Dispatchers.IO) { ApiCache.read(context, CACHE) }).ifEmpty { null }
         refresh()
     }
-    Box(Modifier.fillMaxSize().background(Aioa.colors.background)) {
+    Box(Modifier.fillMaxSize().background(Aioa.colors.page)) {
         SubPage("接入总览", onBack, "刷新" to { refresh(); Unit }) {
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
             val all = list

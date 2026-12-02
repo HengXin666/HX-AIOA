@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.page
 import com.hengxin.aioa.ui.KeepState
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -65,7 +66,6 @@ fun MeHost(deps: MeDeps, initial: SettingsPage = SettingsPage.ROOT, onLeave: (()
         online = chat.online,
         sources = chat.sources.items.size.takeIf { chat.sources.loaded },
         spaces = chat.spaces.spaces.size,
-        mode = deps.prefs.mode,
     )
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= TWO_PANE_MIN
@@ -104,7 +104,7 @@ private fun Detail(p: SettingsPage, deps: MeDeps, onBack: (() -> Unit)?, toRoot:
     val saved = { chat.onConfigSaved() }
     when (p) {
         SettingsPage.ROOT -> Unit
-        SettingsPage.SOURCES -> Box(Modifier.fillMaxSize().background(Aioa.colors.background)) { SourcesPage(chat.sources, toRoot) }
+        SettingsPage.SOURCES -> Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { SourcesPage(chat.sources, toRoot) }
         SettingsPage.INTEGRATIONS -> IntegrationsPage(toRoot)
         SettingsPage.PLUGINS -> PluginsPage(onBack, chat::sendTo, chat.views) { chat.groups.openAt(it, 0) }
         SettingsPage.ACCOUNT -> AccountPage(deps.settings(), saved, onBack)

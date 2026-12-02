@@ -85,6 +85,8 @@
 
 | 文档 | 状态 |
 |---|---|
+| [product/positioning.md](design/product/positioning.md) | 产品定位: 一句话, 插件三类 (看 / 输出 / 自动化), 核心 / Plus / 非目标, 竞品缺口 (企业微信, Slack, Telegram Bot, Discord), 设计原则 (收件箱优先, 一切皆消息, Agent 一等参与者, 上下文操作); 方向以它为准 |
+| [product/ia.md](design/product/ia.md) | 信息架构: 安卓与 Web 现有导航盘点, 目标四个一级入口 (消息, 联系人, 资源, 我), 手机与平板导航模型, 关键流程, 现有页面去留, 总线已支持的能力与协议缺口 (G1-G14), 待定 (D1-D5) |
 | [im-plan.md](design/im-plan.md) | 消息 (IM) 改造计划 |
 | [multi-account-draft.md](design/multi-account-draft.md) | 多账号早期草案, 已被单库方案取代 |
 | [push-experiment.md](design/push-experiment.md) | 推送延迟与耗电实验手册 |
@@ -103,6 +105,16 @@
 | [agent-gui-t3code.md](design/agent-gui-t3code.md) | Agent GUI 对齐 t3code 清单: 已搬的交互, 遥测换成本地诊断 (含端到端加密口径), 未搬项 (#126) |
 | [ui-spec/message-pages.md](design/ui-spec/message-pages.md) | 消息页: 人 / 群 / 域 / Agent 概念, 群会话与群资料页, 每个元素的请求数, 省 CF 额度的改法, 兼容性 (#121) |
 | [ui-spec/android-rebuild.md](design/ui-spec/android-rebuild.md) | 安卓前端全量重构: 分期, 接口对账 (够不够用), 对接是否合理与要改的地方 (#121) |
+| [ui-spec/motion.md](design/ui-spec/motion.md) | 动效与状态呈现: Apple 式弹簧 token 与 Compose 换算, 元素进出变化表, 聊天与 Agent 状态的触发, 打断, 减弱动态效果 (#230) |
+| [ui-spec/chat.md](design/ui-spec/chat.md) | 聊天页: 结构, Agent / 对方 / 投递三套状态机, 输入框左上角驻留 Agent 队列, 交互动画清单, 落地情况 (#230) |
+| [ui-spec/video-ui-concepts.md](design/ui-spec/video-ui-concepts.md) | 视频笔记: Kole Jain 的 11 个 UI/UX 概念, 每节画面从什么改成什么, 以及落到 AIOA 的做法 (暗色底不用纯黑, 字距, 间距档, 状态, 叠加层) (#230) |
+| [ui-spec/material.md](design/ui-spec/material.md) | 材质 (质感): 7 张参考 (AGFlow, SuperGrok, DeerFlow, 玻璃面板, 紫色玻璃, 虹彩焦点环, liquid glass) 的逐层拆解与实测取色, 合成的石墨灰阶, 表面档位与令牌, 元素对档, 发光与虹彩环规则, Compose 每层画法与成本, 与现有 kit 的差异; 待定强调色与点阵字体 (#230) |
+| [ui-spec/presence.md](design/ui-spec/presence.md) | 元素生命周期动效: 出现 / 更新 / 定位 / 消失 / 驻扎五阶段, 每类元素的预设表, 统一 Kotlin API (控制器, 懒列表, 打断, 减弱), 插件与 Agent 驱动的白名单与协议增补, 消息控件完整性 (#230) |
+| [ui-spec/layouts.md](design/ui-spec/layouts.md) | 安卓页面布局: 现有页面盘点, 共同令牌 (页边距, 间距, 圆角, 行高), 页面骨架模板, 页面到模板的迁移步骤 (#230); 外壳, 导航与根页已由 layouts-v2 取代, 令牌仍有效 |
+| [ui-spec/layouts-v2.md](design/ui-spec/layouts-v2.md) | 布局 v2 总纲 (R1, 盲审第 1 轮后修订): 18 个参考的取舍表; 手机导航选 "总线台" (底部玻璃板: 托盘 = 需要我的唯一面与唯一强调色角标, 台 = 搜索井 + 参与者 / 资源 / 我 三键), 与底部四栏, 侧栏, 初稿指令坞逐项对比 (ia D1, D2); 返回表, 手势规则, 亮起仲裁, 实测可达坐标; 平板两栏 / 三栏; 每屏 "今天可做 / 需 Gx" 与降级, 新增缺口 G15 (服务器搜索) G16 (审批声明) C1 (多档案) C2 (本机时间索引); 现有页面映射, 待定 W1-W11, §10 盲审记录 R1 (#230) |
+| [ui-spec/layouts-v2-screens.md](design/ui-spec/layouts-v2-screens.md) | 布局 v2 逐屏 S01-S09: 总线根与托盘, 托盘全屏逐条, 会话, Agent 工作 + 上下文条 + 安全审批卡, 工作台 (ACP 全版与降级), AI 对 AI 发起与手动交棒, 上下文加工 sheet (范围预设, 超 100 条分批), 输入坞, 指令面板与 "上周的消息"; 每屏线框, dp 尺寸, material.md 档位, presence.md 动效, 就绪表 (#230) |
+| [ui-spec/layouts-v2-screens-2.md](design/ui-spec/layouts-v2-screens-2.md) | 布局 v2 逐屏 S10-S18: 来源镜头 (多来源合流) 与单个来源, 插件界面, 资源站与钉住的工具 / 空间, 参与者, 我与插件管理, 连接与一键接入, 全局状态与系统会话, 平板, 身份 (账号 / 服务器 / 空间切换); 每屏就绪表 (#230) |
+| [ui-spec/hx-ktui.md](design/ui-spec/hx-ktui.md) | HX-KTUI: 安卓 Compose 对齐 HX-UI 的组件对照表, 复杂控件 (终端, Markdown, 图表, 蓝图等) 的实现方案, 分阶段路线图 |
 | [web-arch.md](design/web-arch.md) | Web 端架构: 同源 CF 静态资源部署, HX-UI 2 电脑三栏布局, 额度规则, Web Push, 图表重做, 插件按端兼容声明与 CI 校验; 桌面客户端候选 (#155) |
 | [agent-gui-impl.md](design/agent-gui-impl.md) | Agent GUI 实现契约: 探针, 服务端 + 协议, Web 三路的接口, 改契约先改它 (#126) |
 | [agent-gui-t3code-features.md](design/agent-gui-t3code-features.md) | Agent GUI 与 t3code 的功能对等表, 每项的入口与验收 (#126) |

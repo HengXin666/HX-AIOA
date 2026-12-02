@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
 private const val STALE_ALPHA = 0.55f
@@ -54,7 +55,7 @@ fun Paragraph(text: String, color: Color, sizeSp: Int, maxLines: Int = Int.MAX_V
     BasicText(
         text,
         modifier,
-        style = TextStyle(color = color, fontSize = sizeSp.sp, lineHeight = (sizeSp + 6).sp),
+        style = TextStyle(color = color, fontSize = sizeSp.sp, fontFamily = LocalFonts.current.of(sizeSp), letterSpacing = AppleType.tracking(sizeSp).em, lineHeight = (sizeSp + 6).sp),
         overflow = TextOverflow.Ellipsis,
         maxLines = maxLines,
     )

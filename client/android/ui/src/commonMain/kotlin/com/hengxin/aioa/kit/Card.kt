@@ -46,9 +46,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
-private const val PRESSED_SCALE = 0.97f
 
 /** 组件的四种非正常状态, 加上正常的 Ready。 */
 sealed interface CardState {
@@ -59,13 +59,13 @@ sealed interface CardState {
     data class Stale(val lastUpdate: String) : CardState
 }
 
-/** 按压回弹: 只动 graphicsLayer 的缩放, 不触发重新布局。 */
+/** 按下微缩 (0.97, 120ms, 不回弹): 只动 graphicsLayer 的缩放, 不触发重新布局。 */
 fun Modifier.pressable(onClick: (() -> Unit)? = null): Modifier = this.then(
     Modifier.composed {
         var pressed by remember { mutableStateOf(false) }
         val scale by animateFloatAsState(
-            if (pressed) PRESSED_SCALE else 1f,
-            spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+            if (pressed) AioaMotion.PRESS_SCALE else 1f,
+            tween(AioaMotion.PRESS_MS, easing = AioaMotion.easeOut),
         )
         graphicsLayer { scaleX = scale; scaleY = scale }
             .pointerInput(onClick) {
@@ -77,16 +77,22 @@ fun Modifier.pressable(onClick: (() -> Unit)? = null): Modifier = this.then(
     },
 )
 
-/** 卡片外壳: 极简风格下用极淡底色区分, 不用阴影。 */
+/** 卡片外壳: 浅色用极淡底色区分; 深色是石墨板 (T1: 比底亮一档 + 顶亮底暗的亮边), 不用阴影。 */
 @Composable
 fun Card(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val c = Aioa.colors
     val m = Aioa.metrics
     val shape = RoundedCornerShape(m.radius)
+    val backdrop = LocalBackdrop.current
+    val base = modifier.fillMaxWidth().pressable(onClick)
+    // 有壁纸时卡片是玻璃, 否则是实色面
+    val skin = when {
+        backdrop != null -> base.glass(backdrop, m.radius)
+        Aioa.tokens.dark -> base.aioaSurface(AioaSurface.slab, shape).clip(shape)
+        else -> base.clip(shape).background(c.surface).border(1.dp, c.border.copy(alpha = 0.6f), shape)
+    }
     Column(
-        modifier.fillMaxWidth().pressable(onClick).clip(shape).background(c.surface)
-            .border(1.dp, c.border.copy(alpha = if (Aioa.tokens.dark) 0f else 0.6f), shape)
-            .padding(m.padding),
+        skin.padding(m.padding),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         content = content,
     )
@@ -168,8 +174,8 @@ fun Skeleton() {
         androidx.compose.animation.core.infiniteRepeatable(tween(700), androidx.compose.animation.core.RepeatMode.Reverse),
     )
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.width(96.dp).height(28.dp).alpha(a).clip(RoundedCornerShape(6.dp)).background(c.surfaceAlt))
-        Box(Modifier.width(140.dp).height(12.dp).alpha(a).clip(RoundedCornerShape(6.dp)).background(c.surfaceAlt))
+        Box(Modifier.width(96.dp).height(28.dp).alpha(a).clip(RoundedCornerShape(AioaShape.tag)).background(c.surfaceAlt))
+        Box(Modifier.width(140.dp).height(12.dp).alpha(a).clip(RoundedCornerShape(AioaShape.tag)).background(c.surfaceAlt))
     }
 }
 
@@ -192,7 +198,7 @@ fun Text(
     BasicText(
         text,
         modifier,
-        style = TextStyle(color = color, fontSize = sizeSp.sp, fontWeight = weight, fontFeatureSettings = "tnum", lineHeight = if (maxLines > 1) (sizeSp * 1.45f).sp else androidx.compose.ui.unit.TextUnit.Unspecified),
+        style = TextStyle(color = color, fontSize = sizeSp.sp, fontWeight = weight, fontFamily = LocalFonts.current.of(sizeSp), letterSpacing = AppleType.tracking(sizeSp).em, fontFeatureSettings = "tnum", lineHeight = if (maxLines > 1) (sizeSp * 1.45f).sp else androidx.compose.ui.unit.TextUnit.Unspecified),
         overflow = TextOverflow.Ellipsis,
         maxLines = maxLines,
     )

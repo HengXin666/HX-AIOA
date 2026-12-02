@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.pview
 
+import com.hengxin.aioa.kit.page
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -237,7 +238,7 @@ fun pageCtx(path: String): Map<String, String> = if (path.isEmpty()) emptyMap() 
  */
 @Composable
 fun PluginSlotPage(m: SlotMount, views: PluginViews, onBack: () -> Unit, path: String = "") {
-    KitPage(m.title, Modifier.fillMaxSize().background(Aioa.colors.background).imePadding(), subtitle = m.summary, icon = m.icon, onBack = onBack) {
+    KitPage(m.title, Modifier.fillMaxSize().background(Aioa.colors.page).imePadding(), subtitle = m.summary, icon = m.icon, onBack = onBack) {
         MountBody(views, m.copy(seed = null, error = null), pageCtx(path))
     }
 }

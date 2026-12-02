@@ -3,10 +3,13 @@ package com.hengxin.aioa.kit
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -16,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 /** 可选主题色, null 表示极简默认 (黑白)。 */
@@ -23,23 +27,31 @@ val ACCENT_CHOICES: List<Color?> = listOf(null, Color(0xFF10A37F), Color(0xFF3A7
 val RADIUS_CHOICES = listOf(8, 12, 16, 20, 24)
 
 private val PILL = RoundedCornerShape(50)
+private val CHIP_H = 32.dp
 
-/** 一组带小标题的横排控件。 */
+/** 一组带小标题的横排控件, 放不下时换行。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Group(title: String, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, Aioa.colors.textSecondary, 12)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { content() }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
     }
 }
 
 @Composable
 fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
     val c = Aioa.colors
+    // 选中是文字色实心 (深色白底黑字, 浅色黑底白字), 强调色留给主动作与数据
+    val skin = when {
+        selected -> Modifier.clip(PILL).background(c.text)
+        Aioa.tokens.dark -> Modifier.aioaSurface(AioaSurface.raised, PILL).clip(PILL)
+        else -> Modifier.clip(PILL).background(c.surfaceAlt)
+    }
     Box(
-        Modifier.pressable(onClick).clip(PILL).background(if (selected) c.accent else c.surfaceAlt)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-    ) { Text(label, if (selected) c.onAccent else c.text, 13) }
+        Modifier.pressable(onClick).height(CHIP_H).then(skin).padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, if (selected) c.background else c.text, 13, weight = if (selected) FontWeight.SemiBold else FontWeight.Normal) }
 }
 
 /** 设置页里的一行: 图标, 标题, 右侧说明, 可点。 */

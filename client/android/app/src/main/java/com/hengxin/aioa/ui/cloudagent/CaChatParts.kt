@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.cloudagent
 
-import android.widget.Toast
+import com.hengxin.aioa.kit.Capsule
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -100,7 +100,7 @@ internal fun NotifySwitch(h: ChatHost) {
                 h.onNotify(v)
             }.onFailure { e ->
                 on = prev
-                Toast.makeText(context, e.message ?: "切换失败", Toast.LENGTH_SHORT).show()
+                Capsule.show(e.message ?: "切换失败")
             }
             busy = false
         }

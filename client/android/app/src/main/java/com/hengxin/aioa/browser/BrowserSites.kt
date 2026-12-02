@@ -1,5 +1,6 @@
 package com.hengxin.aioa.browser
 
+import com.hengxin.aioa.kit.page
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -45,7 +46,7 @@ class BrowserSitesActivity : ComponentActivity() {
         val current = BrowserSites.current(intent)
         setContent {
             BrowserTheme(prefs) {
-                Box(Modifier.fillMaxSize().background(Aioa.colors.background).systemBarsPadding()) {
+                Box(Modifier.fillMaxSize().background(Aioa.colors.page).systemBarsPadding()) {
                     SitesPage(current, tick, ::finish) { record ->
                         Browser.open(this@BrowserSitesActivity, "https://${record.host}")
                         finish()

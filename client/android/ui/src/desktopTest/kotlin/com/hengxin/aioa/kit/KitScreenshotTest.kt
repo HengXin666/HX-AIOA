@@ -117,4 +117,16 @@ class KitScreenshotTest {
     fun releaseNotes() = shot("release_notes") {
         Card { ReleaseNotesView("0.1.42", listOf("安卓: 代理内核按需启动", "安卓: 自适应心跳", "协议 v1: 事件与任务帧"), onClose = {}) }
     }
+
+    @Test
+    fun specControls() = shot("spec_controls") {
+        HxButton("保存", {})
+        HxButton("删除", {}, variant = HxButtonVariant.Destructive, loading = true)
+        Chip("降价 2", true) {}
+        SoftTag("到价", Aioa.colors.success)
+        FlatSwitch(true)
+        Spinner()
+        Field("", {}, label = "群名", placeholder = "给群起个名字")
+        Field("1380013", {}, label = "手机号", error = "手机号是 11 位")
+    }
 }

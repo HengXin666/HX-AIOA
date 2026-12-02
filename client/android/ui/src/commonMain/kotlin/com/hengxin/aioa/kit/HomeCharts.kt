@@ -10,7 +10,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -120,6 +124,7 @@ fun AreaChart(values: List<Float>, color: Color, modifier: Modifier = Modifier, 
     if (values.size < 2) return
     val p = rememberReveal(delayMs)
     val line = Aioa.colors.border
+    val neon = Aioa.tokens.dark
     Canvas(modifier) {
         val mx = values.max().takeIf { it > 0f } ?: 1f
         val top = 8.dp.toPx()
@@ -141,12 +146,19 @@ fun AreaChart(values: List<Float>, color: Color, modifier: Modifier = Modifier, 
             it.close()
         }
         clipRect(right = size.width * p) {
-            drawPath(fill, Brush.verticalGradient(listOf(color.copy(alpha = 0.3f), color.copy(alpha = 0f)), startY = top, endY = size.height))
-            drawPath(stroke, color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            if (neon) {
+                drawPath(fill, neonFill(color, top, size.height))
+                neonStroke(stroke, color, 2.dp.toPx())
+            } else {
+                drawPath(fill, Brush.verticalGradient(listOf(color.copy(alpha = 0.3f), color.copy(alpha = 0f)), startY = top, endY = size.height))
+                drawPath(stroke, color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
         }
         if (p >= 0.99f) {
-            drawCircle(color.copy(alpha = 0.25f), 7.dp.toPx(), pts.last())
-            drawCircle(color, 3.5.dp.toPx(), pts.last())
+            if (neon) neonDot(pts.last(), color, 3.dp.toPx()) else {
+                drawCircle(color.copy(alpha = 0.25f), 7.dp.toPx(), pts.last())
+                drawCircle(color, 3.5.dp.toPx(), pts.last())
+            }
         }
     }
 }
@@ -156,13 +168,15 @@ fun AreaChart(values: List<Float>, color: Color, modifier: Modifier = Modifier, 
 fun Ring(fraction: Float, color: Color, modifier: Modifier = Modifier, stroke: Dp = 5.dp, delayMs: Int = 0, content: @Composable () -> Unit = {}) {
     val p = rememberReveal(delayMs)
     val track = Aioa.colors.surfaceAlt
+    val neon = Aioa.tokens.dark
     Box(modifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val s = stroke.toPx()
             val o = Offset(s / 2, s / 2)
             val sz = Size(size.width - s, size.height - s)
             drawArc(track, 0f, 360f, false, o, sz, style = Stroke(s))
-            drawArc(color, -90f, 360f * fraction * p, false, o, sz, style = Stroke(s, cap = StrokeCap.Round))
+            if (neon) neonArc(color, -90f, 360f * fraction * p, o, sz, s)
+            else drawArc(color, -90f, 360f * fraction * p, false, o, sz, style = Stroke(s, cap = StrokeCap.Round))
         }
         content()
     }
@@ -197,16 +211,40 @@ fun Heatmap(levels: List<Int>, rows: Int, color: Color, modifier: Modifier = Mod
     }
 }
 
-/** 分段条: 负载, 容量这类百分比。 */
+/**
+ * 用量条: 名称在左, 右边 "已用 / 总量 单位" (实际值; 百分比只说明程度, 说不清还剩多少), 下面是分段条。
+ * 已用是主文字色, 总量是次要色, 两段按基线对齐。
+ */
+@Composable
+fun UsageBar(label: String, used: Float, total: Float, unit: String, color: Color, modifier: Modifier = Modifier, segments: Int = 20, delayMs: Int = 0) {
+    val c = Aioa.colors
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth()) {
+            Text(label, c.textSecondary, 12, Modifier.alignByBaseline().weight(1f))
+            Text(fmt(used), c.text, 13, Modifier.alignByBaseline(), weight = FontWeight.Medium)
+            Text(" / ${fmt(total)} $unit", c.textSecondary, 12, Modifier.alignByBaseline())
+        }
+        Meter(if (total > 0f) (used / total).coerceIn(0f, 1f) else 0f, color, Modifier.fillMaxWidth().height(USAGE_H), segments, delayMs)
+    }
+}
+
+private val USAGE_H = 10.dp
+
+/** 分段条: 负载, 容量这类比例; 要给人看具体数时用 [UsageBar]。 */
 @Composable
 fun Meter(fraction: Float, color: Color, modifier: Modifier = Modifier, segments: Int = 24, delayMs: Int = 0) {
     val p = rememberReveal(delayMs, 900)
     val empty = Aioa.colors.surfaceAlt
+    val neon = Aioa.tokens.dark
     Canvas(modifier) {
         val gap = 2.dp.toPx()
         val w = (size.width - gap * (segments - 1)) / segments
         val on = fraction * p * segments
         val r = CornerRadius(1.5.dp.toPx())
-        for (i in 0 until segments) drawRoundRect(if (i < on) color else empty, Offset(i * (w + gap), 0f), Size(w, size.height), r)
+        for (i in 0 until segments) {
+            val at = Offset(i * (w + gap), 0f)
+            if (i < on && neon) neonBar(at, Size(w, size.height), color, r)
+            else drawRoundRect(if (i < on) color else empty, at, Size(w, size.height), r)
+        }
     }
 }

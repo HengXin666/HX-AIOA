@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.DialogBackdrop
+import com.hengxin.aioa.kit.page
 import com.hengxin.aioa.browser.Browser
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -12,7 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.TextButton
+import com.hengxin.aioa.kit.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,7 +40,7 @@ fun EventSheet(ev: Envelope, onClose: () -> Unit, toChat: () -> Unit) {
     val context = LocalContext.current
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         BackHandler(onBack = onClose)
-        Column(Modifier.fillMaxSize().background(c.background).systemBarsPadding()) {
+        DialogBackdrop { Column(Modifier.fillMaxSize().systemBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${ev.source.name} · ${ago(ev.ts)}", c.textSecondary, 12, Modifier.weight(1f))
                 TextButton(onClose) { Text("关闭", c.accent, 14) }
@@ -63,6 +65,6 @@ fun EventSheet(ev: Envelope, onClose: () -> Unit, toChat: () -> Unit) {
                 }
                 TextButton(toChat) { Text("去消息里看", c.accent, 14) }
             }
-        }
+        } }
     }
 }

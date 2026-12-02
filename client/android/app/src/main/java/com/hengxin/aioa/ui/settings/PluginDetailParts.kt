@@ -1,8 +1,8 @@
 package com.hengxin.aioa.ui.settings
 
-import androidx.compose.material3.AlertDialog
+import com.hengxin.aioa.kit.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.hengxin.aioa.kit.TextButton
 import androidx.compose.runtime.Composable
 import com.hengxin.aioa.kit.Aioa
 

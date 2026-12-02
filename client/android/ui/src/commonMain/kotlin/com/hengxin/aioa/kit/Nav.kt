@@ -30,11 +30,11 @@ fun AppScaffold(
     content: @Composable () -> Unit,
 ) {
     val c = Aioa.colors
-    Adaptive(Modifier.fillMaxSize().background(c.background).then(modifier)) {
+    Adaptive(Modifier.fillMaxSize().background(c.page).then(modifier)) {
         if (LocalWidthClass.current == WidthClass.Compact) {
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f).fillMaxWidth()) { content() }
-                Row(Modifier.fillMaxWidth().background(c.background).padding(vertical = 8.dp)) {
+                Row(Modifier.fillMaxWidth().background(c.page).padding(vertical = 8.dp)) {
                     items.forEach { NavButton(it, it.key == selected, Modifier.weight(1f), onSelect) }
                 }
             }

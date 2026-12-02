@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.todo
 
+import com.hengxin.aioa.kit.page
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -94,7 +95,7 @@ fun TodoFocus(spaces: SpacesState, onJump: (String, Long) -> Unit) {
 fun TodoBoardScreen(spaces: SpacesState, close: () -> Unit, onJump: (String, Long) -> Unit) {
     val c = Aioa.colors
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Column(Modifier.fillMaxSize().background(c.background).statusBarsPadding()) {
+        Column(Modifier.fillMaxSize().background(c.page).statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.clip(RoundedCornerShape(50)).clickable(onClick = close).padding(8.dp)) { Icon("chevron-left", c.text, 22.dp) }
                 androidx.compose.material3.Text("全部待办", color = c.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)

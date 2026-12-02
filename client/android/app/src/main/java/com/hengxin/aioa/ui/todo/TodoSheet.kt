@@ -1,9 +1,10 @@
 package com.hengxin.aioa.ui.todo
 
+import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.Sheet
 import android.content.Context
 import android.content.Intent
 import android.provider.AlarmClock
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,8 +17,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.foundation.rememberScrollState
@@ -50,14 +49,13 @@ private val PRIOS = listOf(1 to "P1 紧急", 2 to "P2 普通", 3 to "P3 以后")
  * 待办详情: 四态切换, 优先级, 分区, 截止倒计时, 提醒, 周期, 创建时间与来源消息, 关联的 issue (内置浏览器打开);
  * 底部 编辑 / 加系统闹钟 / 删除。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TodoSheet(r: TodoRow, all: List<TodoRow>, close: () -> Unit, setState: (String) -> Unit, setPrio: (Int) -> Unit, edit: () -> Unit, remove: () -> Unit, undoRoll: () -> Unit, jump: (Long) -> Unit) {
     val c = Aioa.colors
     val context = LocalContext.current
     var confirm by remember { mutableStateOf(false) }
-    ModalBottomSheet(close, containerColor = c.surface) {
-        Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Sheet(close) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (r.star) Icon("star", c.warning, 16.dp, Modifier.padding(end = 6.dp))
                 Text(r.title, Modifier.weight(1f), color = c.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
@@ -112,7 +110,7 @@ private fun setSystemAlarm(context: Context, at: Long, title: String) {
         .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     val ok = runCatching { context.startActivity(intent) }.isSuccess
-    Toast.makeText(context, if (ok) "已在系统时钟设 ${clock(at)} 的闹钟" else "没找到系统时钟 App", Toast.LENGTH_SHORT).show()
+    Capsule.show(if (ok) "已在系统时钟设 ${clock(at)} 的闹钟" else "没找到系统时钟 App")
 }
 
 private const val ALARM_LABEL_MAX = 40
@@ -156,12 +154,12 @@ private fun Field(key: String, value: String, icon: String? = null, valueColor: 
 }
 
 /** 筛选: 仓库多选, 显示已完成, 只看有 issue, 优先级。改了立即生效并记住。 */
-@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun FilterSheet(f: TodoFilter, repos: List<String>, areas: List<String>, set: (TodoFilter) -> Unit, close: () -> Unit) {
     val c = Aioa.colors
-    ModalBottomSheet(close, containerColor = c.surface) {
-        Column(Modifier.navigationBarsPadding().padding(horizontal = 18.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Sheet(close) {
+        Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("筛选", color = c.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             Label("分区 (不选为全部)")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

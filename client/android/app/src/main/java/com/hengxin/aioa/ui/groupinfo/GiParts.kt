@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.groupinfo
 
+import com.hengxin.aioa.kit.page
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -90,7 +91,7 @@ internal fun GiBar(title: String, sub: String, onBack: () -> Unit, right: String
 /** 子页骨架: 顶栏 + 可滚动的一列。 */
 @Composable
 internal fun GiPage(title: String, sub: String, onBack: () -> Unit, right: String = "", onRight: () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().background(Aioa.colors.background)) {
+    Column(Modifier.fillMaxSize().background(Aioa.colors.page)) {
         GiBar(title, sub, onBack, right, onRight)
         Column(Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
             content()

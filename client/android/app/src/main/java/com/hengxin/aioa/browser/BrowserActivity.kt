@@ -1,5 +1,6 @@
 package com.hengxin.aioa.browser
 
+import com.hengxin.aioa.kit.Capsule
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -12,7 +13,6 @@ import android.webkit.CookieManager
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -53,7 +53,7 @@ class BrowserActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         prefs = AppearanceStore.load(this)
-        webDark = prefs.resolve(systemDark()).dark
+        webDark = prefs.resolve().dark
         web = newWeb(webDark)
         val restored = savedInstanceState?.let { web.restoreState(it) } != null
         if (!restored) queued = intent.getStringExtra(Browser.EXTRA_URL)
@@ -67,7 +67,7 @@ class BrowserActivity : ComponentActivity() {
         val actions = BrowserActions(::finish, ::load, ::reloadOrStop, ::copyLink, ::openExternal, ::toggleForceDark, ::openSites, BrowserDark.supported())
         setContent {
             BrowserTheme(prefs) {
-                val dark = prefs.resolve(isSystemInDarkTheme()).dark
+                val dark = prefs.resolve().dark
                 LaunchedEffect(dark) { switchDark(dark) }
                 BackHandler { if (web.canGoBack()) web.goBack() else finish() }
                 webGen
@@ -150,7 +150,7 @@ class BrowserActivity : ComponentActivity() {
         page.forceDark = !page.forceDark
         SiteStore.setForceDark(this, host, page.forceDark)
         BrowserDark.apply(web, webDark, page.forceDark)
-        if (!webDark) Toast.makeText(this, "已记住, 深色主题下生效", Toast.LENGTH_SHORT).show() else web.reload()
+        if (!webDark) Capsule.show("已记住, 深色主题下生效") else web.reload()
     }
 
     private fun openSites() {
@@ -177,7 +177,7 @@ class BrowserActivity : ComponentActivity() {
 
     private fun copyLink() {
         getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("url", page.url))
-        Toast.makeText(this, "已复制链接", Toast.LENGTH_SHORT).show()
+        Capsule.show("已复制链接")
     }
 
     private fun openExternal() {

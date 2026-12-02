@@ -51,19 +51,15 @@ data class TaskCardData(
 private val BUTTON_SHAPE = RoundedCornerShape(50)
 private const val DISABLED_ALPHA = 0.4f
 
-/** 胶囊按钮: 主按钮黑底白字 (暗色反转), 危险按钮用 danger 色。 */
+/** 任务卡选项按钮: 就是 HxButton 的小号, 留着这个名字给 TaskCard 的选项用。 */
 @Composable
 fun PillButton(label: String, style: ButtonStyle, enabled: Boolean = true, onClick: () -> Unit) {
-    val c = Aioa.colors
-    val (bg, fg) = when (style) {
-        ButtonStyle.Primary -> c.accent to c.onAccent
-        ButtonStyle.Danger -> c.danger to contrastOn(c.danger)
-        ButtonStyle.Plain -> c.surfaceAlt to c.text
+    val variant = when (style) {
+        ButtonStyle.Primary -> HxButtonVariant.Default
+        ButtonStyle.Danger -> HxButtonVariant.Destructive
+        ButtonStyle.Plain -> HxButtonVariant.Secondary
     }
-    Box(
-        Modifier.alpha(if (enabled) 1f else DISABLED_ALPHA).pressable(if (enabled) onClick else null)
-            .clip(BUTTON_SHAPE).background(bg).padding(horizontal = 16.dp, vertical = 8.dp),
-    ) { Text(label, fg, 14, weight = FontWeight.Medium) }
+    HxButton(label, onClick, variant = variant, size = HxButtonSize.Sm, enabled = enabled)
 }
 
 /** 细进度条, 只画两层圆角矩形。 */

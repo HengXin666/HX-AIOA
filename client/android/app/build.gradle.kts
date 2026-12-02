@@ -12,7 +12,7 @@ val ciBuildNumber: Int = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
 
 android {
     namespace = "com.hengxin.aioa"
-    compileSdk = 36
+    compileSdk = 37
     // 插件界面 JSON 解析 (PvJson) 单放一个目录: :ui 的桌面截图测试 (组件库截图, #219) 也编它, 两边解析同一份代码
     sourceSets["main"].java.srcDir("src/pvjson/kotlin")
 
@@ -23,7 +23,7 @@ android {
         versionCode = ciBuildNumber
         versionName = "0.1.$ciBuildNumber"
         // 代理内核只打包 arm64, 红米等现代机型足够
-        ndk { abiFilters += "arm64-v8a" }
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
 
     signingConfigs {

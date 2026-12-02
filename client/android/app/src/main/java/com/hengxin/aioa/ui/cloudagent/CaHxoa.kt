@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.kit.Sheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -16,8 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -95,7 +94,6 @@ internal fun HxoaLinkButton(agent: String, onPrompt: (String) -> Unit) {
     if (open) HxoaSheet(conns, agent, { open = false }) { onPrompt(it); open = false }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HxoaSheet(conns: List<HxoaConn>, agent: String, onClose: () -> Unit, onPrompt: (String) -> Unit) {
     val context = LocalContext.current.applicationContext
@@ -141,8 +139,8 @@ private fun HxoaSheet(conns: List<HxoaConn>, agent: String, onClose: () -> Unit,
         reload()
     }
     val cur = state?.workspaces?.firstOrNull { it.id == ws }
-    ModalBottomSheet(onClose, containerColor = c.popover) {
-        Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Sheet(onClose) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("连接本机工作区", c.text, 16, Modifier.weight(1f), weight = FontWeight.SemiBold)
                 state?.tunnel?.let { SoftTag("隧道 $it", if (it.contains("up") || it.contains("ok")) c.success else c.textSecondary) }

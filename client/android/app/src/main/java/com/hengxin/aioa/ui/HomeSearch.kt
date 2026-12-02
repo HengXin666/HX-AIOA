@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.DialogBackdrop
+import com.hengxin.aioa.kit.page
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -86,7 +88,7 @@ fun HomeSearchPage(chat: ChatModel, onOpenGroup: (String) -> Unit, onOpenAt: (St
     val commands by PluginCommands.cache.flow.collectAsState()
     val cHits = remember(q, commands) { q.trim().let { k -> if (k.isEmpty()) emptyList() else commands.filter { it.title.contains(k, ignoreCase = true) }.take(GROUPS_SHOWN) } }
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Column(Modifier.fillMaxSize().background(c.background).safeDrawingPadding().padding(horizontal = 14.dp)) {
+        DialogBackdrop { Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.padding(top = 14.dp).size(40.dp).clip(RoundedCornerShape(10.dp)).pointerTap(onClose), contentAlignment = Alignment.Center) {
                     Icon("chevron-left", c.text, 22.dp)
@@ -123,6 +125,6 @@ fun HomeSearchPage(chat: ChatModel, onOpenGroup: (String) -> Unit, onOpenAt: (St
                     }
                 }
             }
-        }
+        } }
     }
 }

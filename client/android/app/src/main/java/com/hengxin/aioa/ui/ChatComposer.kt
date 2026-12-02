@@ -1,7 +1,7 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.Capsule
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -117,7 +117,7 @@ internal fun ComposerBar(
             }
         }
         Row(Modifier.padding(start = 8.dp, end = 12.dp, top = 10.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Key("mic") { Toast.makeText(context, "语音输入请用输入法", Toast.LENGTH_SHORT).show() }
+            Key("mic") { Capsule.show("语音输入请用输入法") }
             Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(c.surface).padding(horizontal = 14.dp, vertical = 11.dp)) {
                 if (state.text.isEmpty()) Text(hint, c.textSecondary, INPUT_SP)
                 BasicTextField(
@@ -144,14 +144,14 @@ internal fun ComposerBar(
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Key("smile", panel == Panel.EMOJI) { panel = if (panel == Panel.EMOJI) Panel.NONE else Panel.EMOJI }
-            val blocked = noUpload?.let { t -> { Toast.makeText(context, t, Toast.LENGTH_SHORT).show() } }
+            val blocked = noUpload?.let { t -> { Capsule.show(t) } }
             Key("image", off = blocked != null) { blocked?.invoke() ?: pick.launch("image/*") }
             Key("camera", off = blocked != null) {
                 if (blocked != null) return@Key blocked()
                 val dir = File(context.filesDir, Photos.DIR).apply { mkdirs() }
                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", File(dir, "${Photos.PREFIX}${System.currentTimeMillis()}.jpg"))
                 shot = uri
-                runCatching { camera.launch(uri) }.onFailure { Toast.makeText(context, "没有可用的相机", Toast.LENGTH_SHORT).show() }
+                runCatching { camera.launch(uri) }.onFailure { Capsule.show("没有可用的相机") }
             }
             Key("folder", off = blocked != null) { blocked?.invoke() ?: pick.launch("*/*") }
             Key("plus", panel == Panel.MORE) { panel = if (panel == Panel.MORE) Panel.NONE else Panel.MORE }

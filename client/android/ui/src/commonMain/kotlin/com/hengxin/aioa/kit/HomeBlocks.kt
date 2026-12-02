@@ -1,5 +1,8 @@
 package com.hengxin.aioa.kit
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -10,21 +13,29 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-private val GROUP_SHAPE = RoundedCornerShape(16.dp)
+private val GROUP_SHAPE = RoundedCornerShape(AioaShape.container)
 private const val LEAD = 36
-private val LEAD_INSET = (14 + LEAD + 12).dp
+private const val ROW_PAD = 16
+private val LEAD_INSET = (ROW_PAD + LEAD + 12).dp
+private val HAIRLINE = 0.5.dp
 
 /** 空间顶部的一句话概况: 小字日期, 大字结论, 一行补充。 */
 @Composable
@@ -42,8 +53,7 @@ fun SpaceHeader(kicker: String, title: String, sub: String) {
 fun StatTile(icon: String?, value: String, label: String, modifier: Modifier = Modifier, valueColor: Color = Aioa.colors.text, dot: Color? = null) {
     val c = Aioa.colors
     Column(
-        modifier.clip(RoundedCornerShape(14.dp)).background(groupBg()).border(1.dp, c.border.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
-            .pointerTap {}.padding(12.dp),
+        modifier.slab(RoundedCornerShape(AioaShape.container)).pointerTap {}.padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         icon?.let { Icon(it, c.textSecondary, 16.dp) }
@@ -57,15 +67,31 @@ fun StatTile(icon: String?, value: String, label: String, modifier: Modifier = M
     }
 }
 
+/** 凸起件底 (次按钮, 输入胶囊, 状态胶囊): 深色是石墨 T2, 浅色是次要底。 */
 @Composable
-private fun groupBg(): Color = if (Aioa.tokens.dark) Aioa.colors.surface else Aioa.colors.background
+fun Modifier.raisedSkin(shape: Shape): Modifier =
+    if (Aioa.tokens.dark) aioaSurface(AioaSurface.raised, shape).clip(shape)
+    else clip(shape).background(Aioa.colors.surfaceAlt)
+
+/** 浮层底 (菜单, 回到底部): 深色是 T4 玻璃石墨, 浅色是弹层底加细边。 */
+@Composable
+fun Modifier.overlaySkin(shape: Shape, radius: androidx.compose.ui.unit.Dp): Modifier =
+    if (Aioa.tokens.dark) aioaOverlay(shape, null, radius).clip(shape)
+    else clip(shape).background(Aioa.colors.popover).border(1.dp, Aioa.colors.border, shape)
+
+/** 容器底: 深色是石墨板 (T1), 浅色是浅底加极淡描边。 */
+@Composable
+fun Modifier.slab(shape: Shape): Modifier =
+    if (Aioa.tokens.dark) aioaSurface(AioaSurface.slab, shape).clip(shape)
+    else clip(shape).background(Aioa.colors.surface)
 
 /** 分组小标题: 标题, 数字, 右边 "全部 >" 这类动作。 */
 @Composable
 fun SectionTitle(title: String, count: Int = 0, strong: Boolean = false, action: String = "", onAction: () -> Unit = {}) {
     val c = Aioa.colors
     Row(
-        Modifier.fillMaxWidth().padding(start = 4.dp, end = 2.dp, top = 24.dp, bottom = 10.dp),
+        // 左缘与组内行的图标对齐 (ROW_PAD), 不是与容器外缘对齐
+        Modifier.fillMaxWidth().padding(start = ROW_PAD.dp, end = (ROW_PAD - 4).dp, top = 24.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -81,7 +107,7 @@ fun SectionTitle(title: String, count: Int = 0, strong: Boolean = false, action:
     }
 }
 
-/** 总览里的一组: 小标题在外, 行在一张描边圆角卡里, 行间细线 (分组列表)。 */
+/** 总览里的一组: 小标题在外, 行在一张浅底圆角容器里, 行间细线 (分组列表)。 */
 @Composable
 fun HomeSection(
     title: String,
@@ -95,12 +121,11 @@ fun HomeSection(
     ListGroup(content = content)
 }
 
-/** 分组列表的外壳: 描边圆角卡, 里面放 HomeRow (行间细线用 divider); 不要小标题时 (插件界面, 卡片里的列表) 直接用它。 */
+/** 分组列表的外壳: 浅底圆角容器 (不描边), 里面放 HomeRow (行间细线用 divider); 不要小标题时 (插件界面, 卡片里的列表) 直接用它。 */
 @Composable
 fun ListGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    val c = Aioa.colors
     Column(
-        modifier.fillMaxWidth().clip(GROUP_SHAPE).background(groupBg()).border(1.dp, c.border.copy(alpha = 0.6f), GROUP_SHAPE),
+        modifier.fillMaxWidth().slab(GROUP_SHAPE),
         content = content,
     )
 }
@@ -125,16 +150,16 @@ fun HomeRow(
     val c = Aioa.colors
     Column(Modifier.fillMaxWidth().pointerTap { onClick?.invoke() }) {
         if (divider) {
-            Box(Modifier.padding(start = if (lead != null) LEAD_INSET else 14.dp).fillMaxWidth().height(1.dp).background(c.border.copy(alpha = 0.5f)))
+            Box(Modifier.padding(start = if (lead != null) LEAD_INSET else ROW_PAD.dp).fillMaxWidth().height(HAIRLINE).background(c.border))
         }
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().heightIn(min = AioaSize.row).padding(horizontal = ROW_PAD.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             lead?.invoke()
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, c.text, 15, weight = FontWeight.Medium)
+                Text(title, c.text, 15)
                 if (sub.isNotEmpty()) Text(sub, c.textSecondary, 13, maxLines = subLines)
                 subContent?.invoke()
             }
@@ -144,7 +169,7 @@ fun HomeRow(
             }
         }
         if (extra != null) {
-            Column(Modifier.padding(start = if (lead != null) LEAD_INSET else 14.dp, end = 14.dp, bottom = 12.dp), content = extra)
+            Column(Modifier.padding(start = if (lead != null) LEAD_INSET else ROW_PAD.dp, end = ROW_PAD.dp, bottom = 12.dp), content = extra)
         }
     }
 }
@@ -156,34 +181,48 @@ fun Glyph(icon: String, tint: Color = Aioa.colors.text) = GlyphBox { Icon(icon, 
 /** 行首图标块的底座: 内容不是 lucide 图标时用 (如 KitPage 没给图标时的品牌字标)。 */
 @Composable
 fun GlyphBox(content: @Composable () -> Unit) {
-    Box(Modifier.size(LEAD.dp).clip(RoundedCornerShape(10.dp)).background(Aioa.colors.surfaceAlt), contentAlignment = Alignment.Center) {
+    val shape = RoundedCornerShape(AioaShape.control - 2.dp)
+    val base = Modifier.size(LEAD.dp)
+    val skin = if (Aioa.tokens.dark) base.aioaSurface(AioaSurface.raised, shape).clip(shape) else base.clip(shape).background(Aioa.colors.surfaceAlt)
+    Box(skin, contentAlignment = Alignment.Center) {
         content()
     }
 }
 
-/** 开关: 圆角矩形轨道 + 圆角方块滑块 (不用正圆)。 */
+/** 开关 (HX-UI Switch): 全圆轨道 44x26 + 圆滑块; 浅色开是 success 色, 深色是单色 (开: 白轨黑滑块, 关: 石墨轨); 触控区 48dp。 */
 @Composable
 fun FlatSwitch(on: Boolean, enabled: Boolean = true, onChange: ((Boolean) -> Unit)? = null) {
     val c = Aioa.colors
-    Box(
-        Modifier.width(44.dp).height(26.dp).clip(RoundedCornerShape(8.dp)).background(if (on) c.accent else c.surfaceAlt)
-            .pointerTap { if (enabled) onChange?.invoke(!on) }.padding(3.dp),
-        contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
-    ) { Box(Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).background(if (on) c.onAccent else c.textSecondary)) }
+    val dark = Aioa.tokens.dark
+    val track by animateColorAsState(if (on) (if (dark) c.text else c.success) else (if (dark) Graphite.g4 else c.border), tween(AioaMotion.STATE_MS))
+    val knob by animateColorAsState(if (on && dark) c.background else Color.White, tween(AioaMotion.STATE_MS))
+    val x by animateDpAsState(if (on) SWITCH_ON_X else SWITCH_GAP, tween(AioaMotion.STATE_MS, easing = AioaMotion.easeOut))
+    // 触控区只往上下补到 48: 左右补会让轨道右缘比同列文字缩进 2dp
+    Box(Modifier.width(SWITCH_W).height(AioaSize.touch).alpha(if (enabled) 1f else DISABLED).pointerTap { if (enabled) onChange?.invoke(!on) }, contentAlignment = Alignment.Center) {
+        Box(Modifier.width(SWITCH_W).height(SWITCH_H).clip(CircleShape).background(track)) {
+            Box(Modifier.offset(x = x, y = SWITCH_GAP).size(SWITCH_H - SWITCH_GAP * 2).clip(CircleShape).background(knob))
+        }
+    }
 }
 
-/** 小标签: 语义色的淡底 + 同色字。 */
+private val SWITCH_W = 44.dp
+private val SWITCH_H = 26.dp
+private val SWITCH_GAP = 2.dp
+private val SWITCH_ON_X = SWITCH_W - SWITCH_H + SWITCH_GAP
+private const val DISABLED = 0.5f
+
+/** 状态标签 (不可点): 小圆角, 语义色淡底 + 同色字; 可点的选择用 Chip。 */
 @Composable
 fun SoftTag(text: String, tone: Color) {
-    Text(text, tone, 11, Modifier.clip(RoundedCornerShape(6.dp)).background(tone.copy(alpha = 0.14f)).padding(horizontal = 6.dp, vertical = 2.dp), weight = FontWeight.Medium)
+    Text(text, tone, 12, Modifier.clip(RoundedCornerShape(AioaShape.tag)).background(tone.copy(alpha = 0.12f)).padding(horizontal = 6.dp, vertical = 2.dp), weight = FontWeight.SemiBold)
 }
 
 /** 细进度条。 */
 @Composable
 fun ProgressLine(fraction: Float, modifier: Modifier = Modifier) {
     val c = Aioa.colors
-    Box(modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(c.surfaceAlt)) {
-        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(4.dp).clip(RoundedCornerShape(2.dp)).background(c.text))
+    Box(modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(c.surfaceAlt)) {
+        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(4.dp).clip(CircleShape).background(c.text))
     }
 }
 
@@ -193,8 +232,8 @@ fun CheckBox(done: Boolean) {
     val c = Aioa.colors
     Box(Modifier.size(LEAD.dp), contentAlignment = Alignment.Center) {
         Box(
-            Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).background(if (done) c.text else Color.Transparent)
-                .border(1.5.dp, if (done) c.text else c.textSecondary, RoundedCornerShape(6.dp)),
+            Modifier.size(20.dp).clip(RoundedCornerShape(AioaShape.tag)).background(if (done) c.text else Color.Transparent)
+                .border(1.5.dp, if (done) c.text else c.border, RoundedCornerShape(AioaShape.tag)),
             contentAlignment = Alignment.Center,
         ) { if (done) Icon("check", c.background, 14.dp) }
     }

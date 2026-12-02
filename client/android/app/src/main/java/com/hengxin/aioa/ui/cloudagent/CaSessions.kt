@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.kit.Sheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -16,10 +17,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.TextButton
+import com.hengxin.aioa.kit.AlertDialog
+import com.hengxin.aioa.kit.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -68,7 +67,6 @@ internal fun SessionBar(projects: List<CaProject>?, session: String?, onOpen: ()
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SessionSheet(
     projects: List<CaProject>, session: String?, liveText: String?,
@@ -85,8 +83,8 @@ internal fun SessionSheet(
     val nearEnd by remember { derivedStateOf { (state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= count - LOAD_AHEAD } }
     LaunchedEffect(nearEnd, list.size) { if (nearEnd && count < list.size) count += PAGE }
     val working = projects.count { it.working() }
-    ModalBottomSheet(onClose, containerColor = c.popover) {
-        Column(Modifier.navigationBarsPadding().padding(horizontal = 14.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Sheet(onClose) {
+        Column(Modifier.padding(horizontal = 14.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SearchBox(q, "搜索 ${projects.size} 个会话", { q = it })
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Chip("全部 ${projects.size}", !onlyWorking) { onlyWorking = false }
