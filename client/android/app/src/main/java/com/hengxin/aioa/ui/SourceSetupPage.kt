@@ -36,7 +36,7 @@ private val REPO = Regex("^[\\w.-]+/[\\w.-]+$")
 fun SourceResult(state: SourcesState) {
     val setup = state.created ?: return
     val github = setup.source.type == Constants.SOURCE_GITHUB
-    SubPage("接入 ${setup.source.name}", { state.back() }, "完成" to { state.back() }) {
+    SubPage("接入 ${setup.source.name}", { state.back() }, "完成" to { state.back() }, icon = "check") {
         state.error?.let { ErrorCard(it) }
         ConnectCard(state.connected, github)
         OnceCard(setup.secret.isEmpty(), state::recreate, state.busy)

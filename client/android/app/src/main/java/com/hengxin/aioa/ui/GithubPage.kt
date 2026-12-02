@@ -46,7 +46,7 @@ fun GithubPage(state: GithubState, onBack: () -> Unit, openRepo: (String) -> Uni
     BackHandler(onBack = onBack)
     val sync = { state.sync { Capsule.show(it, long = true) } }
     GhRefreshBox(state.refreshing && state.loaded, { state.refresh(withRecent = true); state.mine.loadToday(); state.mine.loadDaily(); state.branches.load(true) }) {
-        SubPage(GITHUB_TITLE, onBack, (if (state.syncing) "同步中..." else "同步") to sync) {
+        SubPage(GITHUB_TITLE, onBack, (if (state.syncing) "同步中..." else "同步") to sync, icon = "refresh-cw", busy = state.syncing) {
             state.error?.let { ErrorCard(it) }
             GithubHeatCard(state)
             TrendCard(state)

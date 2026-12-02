@@ -1,6 +1,5 @@
 package com.hengxin.aioa.ui.settings
 
-import com.hengxin.aioa.kit.page
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,8 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -18,13 +15,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,93 +37,79 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.AioaSize
+import com.hengxin.aioa.kit.FlatSwitch
+import com.hengxin.aioa.kit.Glyph
+import com.hengxin.aioa.kit.HxButton
+import com.hengxin.aioa.kit.HxButtonSize
+import com.hengxin.aioa.kit.ListGroup
+import com.hengxin.aioa.kit.PageAction
+import com.hengxin.aioa.kit.PageFrame
+import com.hengxin.aioa.kit.pointerTap
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.Text
 
-private const val TITLE_SP = 17
 private const val ROW_SP = 15
-private const val VALUE_SP = 14
+private const val VALUE_SP = 13
 private const val HINT_SP = 12
 private const val GROUP_SP = 13
 private const val DISABLED_ALPHA = 0.4f
 private const val CHEVRON_RIGHT = -90f
-private val ROW_MIN = 52.dp
-private val PAGE_MAX = 680.dp
+// 行内边距与行首图标块 (36) + 间距 12 后的文字起点, 同 kit HomeRow
+private val EDGE = 16.dp
+private val TEXT_INSET = EDGE + 36.dp + 12.dp
+private val GROUP_GAP = 24.dp
+private val HAIRLINE = 0.5.dp
+private val VALUE_MAX = 160.dp
+private val INFO_MAX = 220.dp
 
-/** 子页骨架: 顶部标题栏 (返回箭头 + 居中标题), 下面一列分组卡片, 内容限宽居中。 */
+/** 子页骨架: 统一顶栏 (返回方块 + 左对齐标题, 同首页顶栏), 下面一列分组卡片 (组距 24), 内容限宽居中。 */
 @Composable
-fun SettingsPageFrame(title: String, onBack: (() -> Unit)?, content: @Composable ColumnScope.() -> Unit) {
-    val c = Aioa.colors
-    Column(Modifier.fillMaxSize().background(c.page)) {
-        TopBar(title, onBack)
-        Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.TopCenter) {
-            Column(
-                Modifier.widthIn(max = PAGE_MAX).fillMaxWidth().verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-            ) {
-                content()
-                Spacer(Modifier.height(24.dp))
-            }
-        }
-    }
+fun SettingsPageFrame(title: String, onBack: (() -> Unit)?, action: PageAction? = null, content: @Composable ColumnScope.() -> Unit) {
+    PageFrame(title, onBack, Modifier.imePadding(), action = action, gap = GROUP_GAP, content = content)
 }
 
-@Composable
-private fun TopBar(title: String, onBack: (() -> Unit)?) {
-    val c = Aioa.colors
-    Box(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-        if (onBack != null) {
-            Box(
-                Modifier.align(Alignment.CenterStart).size(40.dp).clip(CircleShape).clickable(onClick = onBack),
-                contentAlignment = Alignment.Center,
-            ) { Icon(ICON_CHEVRON, c.text, 22.dp, Modifier.rotate(-CHEVRON_RIGHT)) }
-        }
-        Text(title, c.text, TITLE_SP, weight = FontWeight.SemiBold)
-    }
-}
-
-/** 一组设置: 可选小标题, 圆角卡片里若干行 (行间细分隔线), 卡片下方可选说明小字。 */
+/** 一组设置: 可选小标题 (与行首图标块左缘对齐), 分组卡片里若干行 (行间细分隔线), 卡片下方可选说明小字。 */
 @Composable
 fun SettingsGroup(title: String? = null, footer: String? = null, content: @Composable ColumnScope.() -> Unit) {
     val c = Aioa.colors
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        title?.let { Box(Modifier.padding(start = 16.dp)) { Text(it, c.textSecondary, GROUP_SP) } }
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Aioa.metrics.radius)).background(c.surface), content = content)
-        footer?.let { Box(Modifier.padding(horizontal = 16.dp)) { Paragraph(it, c.textSecondary, HINT_SP) } }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        title?.let { Box(Modifier.padding(start = EDGE)) { Text(it, c.textSecondary, GROUP_SP, weight = FontWeight.Medium) } }
+        ListGroup(content = content)
+        footer?.let { Box(Modifier.padding(horizontal = EDGE)) { Paragraph(it, c.textSecondary, HINT_SP) } }
     }
 }
 
-/** 行间分隔线, 从文字起点画起, 与 iOS / ChatGPT 的列表一致。 */
+/** 行间分隔线, 从文字起点画起 (有行首图标块时让过它), 与 HomeRow 一致。 */
 @Composable
 fun RowDivider(indent: Boolean = true) {
     Box(
-        Modifier.padding(start = if (indent) 52.dp else 16.dp).fillMaxWidth().height(0.5.dp)
+        Modifier.padding(start = if (indent) TEXT_INSET else EDGE).fillMaxWidth().height(HAIRLINE)
             .background(Aioa.colors.border),
     )
 }
 
 @Composable
 private fun RowShell(onClick: (() -> Unit)?, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) {
-    val click = if (onClick != null && enabled) Modifier.clickable(onClick = onClick) else Modifier
+    val click = if (onClick != null && enabled) Modifier.pointerTap(onClick) else Modifier
     Row(
         Modifier.fillMaxWidth().then(click).alpha(if (enabled) 1f else DISABLED_ALPHA)
-            .heightIn(min = ROW_MIN).padding(horizontal = 16.dp, vertical = 8.dp),
+            .heightIn(min = AioaSize.row).padding(horizontal = EDGE, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) { content() }
 }
 
-/** 导航行: 图标 + 标题 + 右侧当前值摘要 + 箭头。 */
+/** 导航行: 图标块 + 标题 + 右侧当前值摘要 + 箭头。 */
 @Composable
 fun NavRow(icon: String, title: String, value: String = "", selected: Boolean = false, onClick: () -> Unit) {
     val c = Aioa.colors
     Box(Modifier.background(if (selected) c.surfaceAlt else Color.Transparent)) {
         RowShell(onClick) {
-            Icon(icon, c.text, 20.dp)
+            Glyph(icon)
             Box(Modifier.weight(1f)) { Text(title, c.text, ROW_SP) }
-            if (value.isNotEmpty()) Box(Modifier.widthIn(max = 160.dp)) { Text(value, c.textSecondary, VALUE_SP) }
+            if (value.isNotEmpty()) Box(Modifier.widthIn(max = VALUE_MAX)) { Text(value, c.textSecondary, VALUE_SP) }
             Icon(ICON_CHEVRON, c.textSecondary, 16.dp, Modifier.rotate(CHEVRON_RIGHT))
         }
     }
@@ -143,13 +121,13 @@ fun ActionRow(title: String, icon: String? = null, value: String = "", danger: B
     val c = Aioa.colors
     val tint = if (danger) c.danger else c.text
     RowShell(onClick, enabled) {
-        icon?.let { Icon(it, tint, 20.dp) }
+        icon?.let { Glyph(it, tint) }
         Box(Modifier.weight(1f)) { Text(title, tint, ROW_SP, weight = FontWeight.Medium) }
         if (value.isNotEmpty()) Text(value, c.textSecondary, VALUE_SP)
     }
 }
 
-/** 开关行: 标题 + 可选说明 + Switch, 整行可点。 */
+/** 开关行: 标题 + 可选说明 + 开关 (FlatSwitch), 整行可点。 */
 @Composable
 fun SwitchRow(title: String, checked: Boolean, hint: String? = null, onChange: (Boolean) -> Unit) {
     val c = Aioa.colors
@@ -158,17 +136,7 @@ fun SwitchRow(title: String, checked: Boolean, hint: String? = null, onChange: (
             Text(title, c.text, ROW_SP)
             hint?.let { Paragraph(it, c.textSecondary, HINT_SP) }
         }
-        Switch(
-            checked = checked,
-            onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = c.onAccent,
-                checkedTrackColor = c.accent,
-                uncheckedThumbColor = c.textSecondary,
-                uncheckedTrackColor = c.surfaceAlt,
-                uncheckedBorderColor = c.border,
-            ),
-        )
+        FlatSwitch(checked, onChange = onChange)
     }
 }
 
@@ -178,7 +146,7 @@ fun InfoRow(title: String, value: String, valueColor: Color? = null) {
     val c = Aioa.colors
     RowShell(null) {
         Box(Modifier.weight(1f)) { Text(title, c.text, ROW_SP) }
-        Box(Modifier.widthIn(max = 220.dp)) { Text(value, valueColor ?: c.textSecondary, VALUE_SP) }
+        Box(Modifier.widthIn(max = INFO_MAX)) { Text(value, valueColor ?: c.textSecondary, VALUE_SP) }
     }
 }
 
@@ -186,7 +154,7 @@ fun InfoRow(title: String, value: String, valueColor: Color? = null) {
 @Composable
 fun NoteRow(text: String, color: Color? = null, mono: Boolean = false) {
     val c = Aioa.colors
-    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = EDGE, vertical = 10.dp)) {
         if (mono) {
             androidx.compose.foundation.text.BasicText(
                 text,
@@ -201,7 +169,7 @@ fun NoteRow(text: String, color: Color? = null, mono: Boolean = false) {
 fun InputRow(label: String, value: String, placeholder: String = "", secret: Boolean = false, lines: Int = 1, onChange: (String) -> Unit) {
     val c = Aioa.colors
     var reveal by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = EDGE, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { Text(label, c.textSecondary, HINT_SP) }
             if (secret) {
@@ -228,16 +196,10 @@ fun InputRow(label: String, value: String, placeholder: String = "", secret: Boo
     }
 }
 
-/** 主按钮: 卡片外的整宽胶囊按钮, 用于 "保存并连接" 之类。 */
+/** 主按钮: 卡片外的整宽胶囊 (HxButton Default, 每屏一个), 用于 "保存并连接" 之类。 */
 @Composable
 fun PrimaryAction(label: String, enabled: Boolean = true, onClick: () -> Unit) {
-    val c = Aioa.colors
-    Box(
-        Modifier.fillMaxWidth().height(ROW_MIN).clip(RoundedCornerShape(50)).background(c.accent)
-            .alpha(if (enabled) 1f else DISABLED_ALPHA)
-            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
-        contentAlignment = Alignment.Center,
-    ) { Text(label, c.onAccent, ROW_SP, weight = FontWeight.SemiBold) }
+    HxButton(label, onClick, Modifier.fillMaxWidth(), size = HxButtonSize.Lg, enabled = enabled)
 }
 
 /** 在线状态点。 */
