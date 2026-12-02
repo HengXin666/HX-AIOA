@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import com.hengxin.aioa.kit.AlertDialog
-import androidx.compose.material3.MaterialTheme
-import com.hengxin.aioa.kit.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,8 +20,11 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.ConfirmDialog
+import com.hengxin.aioa.kit.ConfirmTone
+import com.hengxin.aioa.ui.DialogAction
+import com.hengxin.aioa.ui.DialogTitle
 import com.hengxin.aioa.kit.HomeRow
 import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.kit.Icon
@@ -43,7 +44,6 @@ import com.hengxin.aioa.ui.groupinfo.GiValue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private const val CANCEL = "取消"
 private const val NAME_IDLE_MS = 700L
 
 // 当前打开的弹层
@@ -157,35 +157,36 @@ fun AgentSettingsPage(model: ChatModel, group: String, keyId: String, onBack: ()
 private fun AgentLayers(model: ChatModel, group: String, a: ChatAgent, layer: Layer?, rotate: () -> Unit, close: () -> Unit, onAuto: () -> Unit) {
     val dir = model.groups.directory
     val scope = rememberCoroutineScope()
-    val danger = MaterialTheme.colorScheme.error
     when (layer) {
         is Layer.Guide -> GuideSheet(a.name, layer.text, close)
         is Layer.Send -> SendDialog(model, group, a.name, layer.ob, close)
         Layer.Edit -> EditDialog(model, group, a, { name, reads -> scope.launch { dir.editAgent(group, a.keyId, name, reads)?.let { dir.error = it } } }, close)
-        Layer.Rotate -> AlertDialog(
-            onDismissRequest = close,
-            title = { androidx.compose.material3.Text("重新接入 ${a.name}?") },
-            text = { androidx.compose.material3.Text("旧密钥立即作废, 它在新接入语发过去之前都连不上。新接入语会留在这一页的 \"接入\" 区, 关掉弹窗也能回来复制。") },
-            confirmButton = { TextButton({ close(); rotate() }) { androidx.compose.material3.Text("重新接入", color = danger) } },
-            dismissButton = { TextButton(close) { androidx.compose.material3.Text(CANCEL) } },
+        // 三个确认都走 kit ConfirmDialog (#230): 标题, 说明, 两个平分的按钮; 作废密钥与移出是红色确认
+        Layer.Rotate -> ConfirmDialog(
+            open = true,
+            title = "重新接入 ${a.name}?",
+            description = "旧密钥立即作废, 它在新接入语发过去之前都连不上。新接入语会留在这一页的 \"接入\" 区, 关掉弹窗也能回来复制。",
+            confirmLabel = "重新接入",
+            tone = ConfirmTone.Destructive,
+            onConfirm = { rotate() },
+            onDismiss = close,
         )
-        Layer.Remove -> AlertDialog(
-            onDismissRequest = close,
-            title = { androidx.compose.material3.Text("移出 ${a.name}?") },
-            text = { androidx.compose.material3.Text("它的密钥会立即作废, 已发的消息保留。") },
-            confirmButton = { TextButton({ scope.launch { dir.removeAgent(group, a.keyId)?.let { dir.error = it } ?: OneTimePrompts.drop(a.sourceId) }; close() }) { androidx.compose.material3.Text("移出", color = danger) } },
-            dismissButton = { TextButton(close) { androidx.compose.material3.Text(CANCEL) } },
+        Layer.Remove -> ConfirmDialog(
+            open = true,
+            title = "移出 ${a.name}?",
+            description = "它的密钥会立即作废, 已发的消息保留。",
+            confirmLabel = "移出",
+            tone = ConfirmTone.Destructive,
+            onConfirm = { scope.launch { dir.removeAgent(group, a.keyId)?.let { dir.error = it } ?: OneTimePrompts.drop(a.sourceId) } },
+            onDismiss = close,
         )
-        is Layer.Auto -> AlertDialog(
-            onDismissRequest = close,
-            title = { androidx.compose.material3.Text(if (layer.on) "开启大更新自动执行?" else "关闭大更新自动执行?") },
-            text = { androidx.compose.material3.Text("开着时 Agent 遇到大版本也自己运行 hxaioa update (只装 GitHub 官方 release 并校验 sha256); 关着时它会等你在群里回 \"同意更新\"。拨开关马上生效, 不用重发接入语。") },
-            confirmButton = {
-                TextButton({ scope.launch { dir.setAutoMajor(group, a.keyId, layer.on)?.let { dir.error = it } }; onAuto(); close() }) {
-                    androidx.compose.material3.Text(if (layer.on) "开启" else "关闭")
-                }
-            },
-            dismissButton = { TextButton(close) { androidx.compose.material3.Text(CANCEL) } },
+        is Layer.Auto -> ConfirmDialog(
+            open = true,
+            title = if (layer.on) "开启大更新自动执行?" else "关闭大更新自动执行?",
+            description = "开着时 Agent 遇到大版本也自己运行 hxaioa update (只装 GitHub 官方 release 并校验 sha256); 关着时它会等你在群里回 \"同意更新\"。拨开关马上生效, 不用重发接入语。",
+            confirmLabel = if (layer.on) "开启" else "关闭",
+            onConfirm = { scope.launch { dir.setAutoMajor(group, a.keyId, layer.on)?.let { dir.error = it } }; onAuto() },
+            onDismiss = close,
         )
         is Layer.Sender -> SenderEditSheet(layer.sid, MentionOps.agentName(a), dir, close)
         null -> Unit
@@ -211,13 +212,13 @@ private fun EditDialog(model: ChatModel, group: String, agent: ChatAgent, save: 
     }
     AlertDialog(
         onDismissRequest = { flush(); close() },
-        title = { androidx.compose.material3.Text("编辑 ${agent.name}") },
+        title = { DialogTitle("编辑 ${agent.name}") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AgentForm(model, group, name, { name = it }, reads, { reads = it })
-                androidx.compose.material3.Text(if ((name.trim() to reads) == saved) "已自动保存" else "正在保存...", color = MaterialTheme.colorScheme.outline, fontSize = 12.sp)
+                Text(if ((name.trim() to reads) == saved) "已自动保存" else "正在保存...", Aioa.colors.textSecondary, 12)
             }
         },
-        confirmButton = { TextButton({ flush(); close() }) { androidx.compose.material3.Text("完成") } },
+        confirmButton = { DialogAction("完成") { flush(); close() } },
     )
 }

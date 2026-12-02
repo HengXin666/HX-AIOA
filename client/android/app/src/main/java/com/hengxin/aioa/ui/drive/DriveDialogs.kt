@@ -1,11 +1,12 @@
 package com.hengxin.aioa.ui.drive
 
 import com.hengxin.aioa.kit.AlertDialog
-import com.hengxin.aioa.kit.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
-import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.ui.DialogAction
+import com.hengxin.aioa.ui.DialogBody
+import com.hengxin.aioa.ui.DialogTitle
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.chat.ActionSheet
 import com.hengxin.aioa.ui.chat.SheetAction
@@ -78,12 +79,10 @@ internal fun DriveDialogs(d: DriveDialog, api: DriveApi, chat: ChatModel, path: 
         }
         is DriveDialog.Delete -> AlertDialog(
             onDismissRequest = close,
-            title = { androidx.compose.material3.Text("删除 ${d.n.name}?") },
-            text = { androidx.compose.material3.Text("移到回收站, 可以在回收站恢复。") },
-            confirmButton = {
-                TextButton({ act(DriveEdit("删除", { DriveEdits.remove(it, d.n.id) }) { api.delete(d.n.id) }) }) { androidx.compose.material3.Text("删除", color = Aioa.colors.danger) }
-            },
-            dismissButton = { TextButton(close) { androidx.compose.material3.Text("取消") } },
+            title = { DialogTitle("删除 ${d.n.name}?") },
+            text = { DialogBody("移到回收站, 可以在回收站恢复。") },
+            confirmButton = { DialogAction("删除", danger = true) { act(DriveEdit("删除", { DriveEdits.remove(it, d.n.id) }) { api.delete(d.n.id) }) } },
+            dismissButton = { DialogAction("取消", onClick = close) },
         )
         is DriveDialog.Move -> MovePicker(api, DrivePaths.parent(d.n.path.ifEmpty { DrivePaths.join(path, d.n.name) }), d.n, close) { to ->
             act(DriveEdit("移动", { DriveEdits.move(it, d.n.id, path, to) }) { api.move(d.n.id, to) })
@@ -97,9 +96,9 @@ internal fun DriveDialogs(d: DriveDialog, api: DriveApi, chat: ChatModel, path: 
         }, close)
         DriveDialog.About -> AlertDialog(
             onDismissRequest = close,
-            title = { androidx.compose.material3.Text("关于网盘") },
-            text = { androidx.compose.material3.Text(DRIVE_ABOUT) },
-            confirmButton = { TextButton(close) { androidx.compose.material3.Text("知道了") } },
+            title = { DialogTitle("关于网盘") },
+            text = { DialogBody(DRIVE_ABOUT) },
+            confirmButton = { DialogAction("知道了", onClick = close) },
         )
     }
 }

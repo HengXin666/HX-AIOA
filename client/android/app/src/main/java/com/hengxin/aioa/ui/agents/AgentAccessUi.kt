@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.agents
 
+import com.hengxin.aioa.kit.AioaShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -33,7 +34,7 @@ import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.chat.Onboard
 
-private val CARD = RoundedCornerShape(12.dp)
+private val CARD = RoundedCornerShape(AioaShape.control)
 private const val TINT_ALPHA = 0.1f
 private val FIX_TEXT = mapOf(AccessFix.PROMPT to "复制接入语", AccessFix.ROTATE to "重新接入", AccessFix.SETTINGS to "去改")
 
@@ -96,7 +97,7 @@ fun AccessIssueCard(issue: AccessIssue, fix: AccessFix?, onFix: (AccessFix) -> U
 fun SendDialog(model: ChatModel, group: String, name: String, ob: Onboard, close: () -> Unit) {
     val c = Aioa.colors
     Dialog(onDismissRequest = {}, properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false, usePlatformDefaultWidth = false)) {
-        Column(Modifier.padding(16.dp).fillMaxWidth().heightIn(max = 640.dp).clip(RoundedCornerShape(16.dp)).background(c.background)) {
+        Column(Modifier.padding(16.dp).fillMaxWidth().heightIn(max = 640.dp).clip(RoundedCornerShape(AioaShape.dialog)).background(c.popover)) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(18.dp)) {
                 if (ob.agent.rotated != null) Text("旧密钥已作废, 把下面的新接入语发给它才能继续工作。", c.danger, 12, maxLines = 2)
                 SendPane(model, group, name, ob)

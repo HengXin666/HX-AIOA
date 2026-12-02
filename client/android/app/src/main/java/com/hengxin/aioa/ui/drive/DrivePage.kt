@@ -7,7 +7,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,7 +17,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,6 +31,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.Field
+import com.hengxin.aioa.kit.Icon
+import com.hengxin.aioa.kit.ListGroup
+import com.hengxin.aioa.kit.PAGE_MARGIN
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
@@ -158,7 +160,7 @@ fun DrivePage(chat: ChatModel, modifier: Modifier = Modifier) {
     }
     val shown = sortNodes(found ?: items.orEmpty(), sort)
     Column(modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = PAGE_MARGIN - 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Crumbs(path, "网盘", Modifier.weight(1f)) { query = null; found = null; path = it }
             ToolIcon("search", query != null) { query = if (query == null) "" else null; found = null }
             ToolIcon(if (grid) "menu" else "layout-dashboard") { grid = !grid; prefs.grid = grid }
@@ -166,32 +168,34 @@ fun DrivePage(chat: ChatModel, modifier: Modifier = Modifier) {
             ToolIcon("ellipsis") { menu = true }
         }
         query?.let { q ->
-            OutlinedTextField(q, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp), singleLine = true,
-                placeholder = { androidx.compose.material3.Text("搜索文件名, 回车搜索") },
+            Field(q, { query = it }, Modifier.fillMaxWidth().padding(horizontal = PAGE_MARGIN), placeholder = "搜索文件名, 回车搜索",
+                lead = { Icon("search", Aioa.colors.textSecondary, 16.dp) },
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = {
                     if (q.isNotBlank()) scope.launch { runCatching { api.search(q.trim()) }.onSuccess { found = it; err = null }.onFailure { err = it as? DriveError } }
                 }),
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search))
         }
-        Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(horizontal = PAGE_MARGIN), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             err?.let { e -> ErrorNote(e.message ?: "出错了", Modifier.fillMaxWidth().padding(top = 6.dp), e.kind, onRetry = { refresh(fresh = true) }) { err = null } }
             TransferSummary { sub = Sub.TRANSFERS }
             // 成员 (#188): 只看得到主人授权的文件夹, 只读时不给上传与新建 (服务端也会拒绝)
             DriveGate.scope?.let { s -> Note("hard-drive", "主人授权的 $s · ${if (DriveGate.readOnly) "只读" else "可写"}") }
-            if (query == null && !DriveGate.readOnly) Row(Modifier.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (query == null && !DriveGate.readOnly) Row(Modifier.padding(top = 8.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HxButton("上传", { pick.launch(arrayOf("*/*")) }, icon = "arrow-up", size = HxButtonSize.Sm)
-                HxButton("新建文件夹", { dialog = DriveDialog.Mkdir }, icon = "plus", size = HxButtonSize.Sm, variant = HxButtonVariant.Outline)
+                HxButton("新建文件夹", { dialog = DriveDialog.Mkdir }, icon = "plus", size = HxButtonSize.Sm, variant = HxButtonVariant.Secondary)
             }
         }
         PullToRefreshBox(loading, { refresh(fresh = true) }, Modifier.weight(1f).fillMaxWidth()) {
             val more: (DriveNode) -> Unit = { acting = it }
             val footer = footerText(shown.size, items == null && err == null, found != null, stats)
-            if (grid) LazyVerticalGrid(GridCells.Adaptive(GRID_MIN.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (grid) LazyVerticalGrid(GridCells.Adaptive(GRID_MIN.dp), Modifier.fillMaxSize(), contentPadding = LIST_PAD, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(shown, key = { it.id }) { n -> NodeCell(n, { open(n) }) { more(n) } }
                 item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { Note("hard-drive", footer) }
-            } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp)) {
-                itemsIndexed(shown, key = { _, n -> n.id }) { i, n -> NodeRow(n, i > 0, { open(n) }) { more(n) } }
-                item { Note("hard-drive", footer) }
+            } else LazyColumn(Modifier.fillMaxSize(), contentPadding = LIST_PAD) {
+                // 一般目录整列放进一张分组卡片 (#230); 特别大的目录逐行懒加载
+                if (shown.size in 1..GROUP_MAX) item(key = "group") { ListGroup { shown.forEachIndexed { i, n -> NodeRow(n, i > 0, { open(n) }) { more(n) } } } }
+                else itemsIndexed(shown, key = { _, n -> n.id }) { i, n -> NodeRow(n, i > 0, { open(n) }) { more(n) } }
+                item { Note("hard-drive", footer, Modifier.padding(top = 4.dp)) }
             }
         }
     }

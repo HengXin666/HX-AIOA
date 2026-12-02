@@ -1,5 +1,8 @@
 package com.hengxin.aioa.ui.feed
 
+import com.hengxin.aioa.kit.AioaShape
+import com.hengxin.aioa.kit.Text as KText
+import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.Capsule
 import com.hengxin.aioa.kit.Sheet
 import android.content.ClipData
@@ -26,7 +29,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -45,7 +47,7 @@ import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.ui.chat.MailAvatar
 import kotlinx.coroutines.launch
 
-private val BOX = RoundedCornerShape(12.dp)
+private val BOX = RoundedCornerShape(AioaShape.control)
 private const val BTN_DP = 44
 
 /**
@@ -74,21 +76,18 @@ fun FeedPeek(it: FeedItem, marks: FeedMarks, focus: Pair<String, String>? = null
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         val site = it.site
                         if (site != null) MailAvatar(site, site, 18.dp)
-                        Text(site ?: it.source, Modifier.weight(1f, fill = false), color = c.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        KText(site ?: it.source, c.textSecondary, 12, Modifier.weight(1f, fill = false))
                         if (it.kind != TAG_OTHER) SoftTag(LocalFeedTags.current.labelOf(it.kind), kindColor(it.kind))
                         st?.let { s -> SoftTag(STATUS_LABEL.getValue(s), statusColor(s)) }
                         if (used) SoftTag("用过了", c.textSecondary)
                     }
-                    Text(
-                        it.title, Modifier.padding(top = 10.dp), color = c.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, lineHeight = 25.sp,
-                        textDecoration = if (st == ST_DEAD) TextDecoration.LineThrough else null,
-                    )
-                    it.summary?.let { s -> Text(s, Modifier.padding(top = 8.dp), color = c.text, fontSize = 15.sp, lineHeight = 22.sp) }
+                    FeedTitle(it.title, PEEK_TITLE_SP, st == ST_DEAD, Modifier.padding(top = 10.dp))
+                    it.summary?.let { s -> Paragraph(s, c.text, 15, modifier = Modifier.padding(top = 8.dp)) }
                     it.todo?.let { s ->
-                        Row(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.surfaceAlt).padding(12.dp)) {
+                        Row(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(AioaShape.control)).background(c.surfaceAlt).padding(12.dp)) {
                             Icon("list-checks", c.accent, 16.dp, Modifier.padding(top = 2.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text(s, color = c.text, fontSize = 14.sp, lineHeight = 20.sp)
+                            Paragraph(s, c.text, 14)
                         }
                     }
                     FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -110,7 +109,7 @@ fun FeedPeek(it: FeedItem, marks: FeedMarks, focus: Pair<String, String>? = null
                     ) {
                         Icon("external-link", c.onAccent, 17.dp)
                         Spacer(Modifier.width(6.dp))
-                        Text("打开链接", color = c.onAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        KText("打开链接", c.onAccent, 15, weight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -128,12 +127,12 @@ private fun UrlBox(url: String, label: String?, onCopy: () -> Unit) {
         Modifier.padding(top = 14.dp).fillMaxWidth().clip(BOX).background(c.background).border(1.dp, c.border, BOX).padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(c.surfaceAlt), contentAlignment = Alignment.Center) { Icon("globe", c.textSecondary, 15.dp) }
+        Box(Modifier.size(30.dp).clip(RoundedCornerShape(AioaShape.tag)).background(c.surfaceAlt), contentAlignment = Alignment.Center) { Icon("globe", c.textSecondary, 15.dp) }
         Column(Modifier.padding(start = 10.dp).weight(1f)) {
-            Text(if (label != null) "$label · $host" else host, color = c.text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (rest.isNotBlank() && rest != "/") Text(rest, color = c.textSecondary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            KText(if (label != null) "$label · $host" else host, c.text, 13, weight = FontWeight.SemiBold)
+            if (rest.isNotBlank() && rest != "/") KText(rest, c.textSecondary, 12, maxLines = 2)
         }
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onCopy), contentAlignment = Alignment.Center) { Icon("copy", c.textSecondary, 16.dp) }
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(AioaShape.tag)).clickable(onClick = onCopy), contentAlignment = Alignment.Center) { Icon("copy", c.textSecondary, 16.dp) }
     }
 }
 
@@ -141,10 +140,10 @@ private fun UrlBox(url: String, label: String?, onCopy: () -> Unit) {
 private fun LinkRow(label: String, url: String, onClick: () -> Unit) {
     val c = Aioa.colors
     val host = remember(url) { runCatching { Uri.parse(url).host }.getOrNull() ?: url }
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(vertical = 10.dp, horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(AioaShape.tag)).clickable(onClick = onClick).padding(vertical = 10.dp, horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon("link", c.accent, 15.dp)
-        Text(label, Modifier.padding(start = 8.dp).weight(1f), color = c.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(host, Modifier.padding(start = 8.dp), color = c.textSecondary, fontSize = 12.sp, maxLines = 1)
+        KText(label, c.text, 14, Modifier.padding(start = 8.dp).weight(1f))
+        KText(host, c.textSecondary, 12, Modifier.padding(start = 8.dp))
         Icon("chevron-right", c.textSecondary, 15.dp, Modifier.padding(start = 4.dp))
     }
 }

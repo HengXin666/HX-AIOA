@@ -2,20 +2,13 @@ package com.hengxin.aioa.ui.agents
 
 import com.hengxin.aioa.kit.Sheet
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import com.hengxin.aioa.kit.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,11 +20,19 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.HomeRow
+import com.hengxin.aioa.kit.HxButton
+import com.hengxin.aioa.kit.HxButtonSize
+import com.hengxin.aioa.kit.HxButtonVariant
+import com.hengxin.aioa.kit.ListGroup
+import com.hengxin.aioa.kit.Paragraph
+import com.hengxin.aioa.kit.Text
 
 private const val FIRST_TITLE = "身份与命令"
 private const val PLUGIN_MARK = "插件任务"
-private val BOX = RoundedCornerShape(12.dp)
+private val SHEET_PAD = 16.dp
+private const val BODY_SP = 13
 
 private data class Section(val title: String, val body: String)
 
@@ -63,26 +64,24 @@ fun GuideSheet(name: String, text: String, close: () -> Unit) {
     val (head, sections) = remember(text) { split(text) }
     val first = sections.indexOfFirst { PLUGIN_MARK in it.title }.takeIf { it >= 0 } ?: 0
     var open by remember(text) { mutableStateOf(setOf(first)) }
-    val c = MaterialTheme.colorScheme
+    val c = Aioa.colors
     Sheet(close) {
-        Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(horizontal = SHEET_PAD).padding(bottom = 24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("$name 的指令", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                    Text(head ?: "服务端生成, 不含密钥", fontSize = 12.sp, color = c.outline)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("$name 的指令", c.text, 17, weight = FontWeight.SemiBold)
+                    Text(head ?: "服务端生成, 不含密钥", c.textSecondary, 12)
                 }
-                TextButton({ clipboard.setText(AnnotatedString(text)) }) { Text("复制全文") }
+                HxButton("复制全文", { clipboard.setText(AnnotatedString(text)) }, variant = HxButtonVariant.Secondary, size = HxButtonSize.Sm, icon = "copy")
             }
             TaskHint(text)
+            // 每段一张分组卡片: 标题行点开 / 收起, 正文可选中复制
             sections.forEachIndexed { i, s ->
                 val shown = i in open
-                Column(Modifier.fillMaxWidth().background(c.surfaceVariant.copy(alpha = 0.6f), BOX)) {
-                    Row(Modifier.fillMaxWidth().clickable { open = if (shown) open - i else open + i }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(s.title, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                        Text(if (shown) "收起" else "展开", fontSize = 12.sp, color = c.primary)
-                    }
+                ListGroup {
+                    HomeRow(s.title, end = { Text(if (shown) "收起" else "展开", c.accent, 12) }, onClick = { open = if (shown) open - i else open + i })
                     AnimatedVisibility(shown) {
-                        SelectionContainer { Text(s.body, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp), fontSize = 13.sp, lineHeight = 19.sp) }
+                        SelectionContainer { Paragraph(s.body, c.text, BODY_SP, modifier = Modifier.padding(start = SHEET_PAD, end = SHEET_PAD, bottom = SHEET_PAD)) }
                     }
                 }
             }

@@ -188,7 +188,7 @@ private fun TextBody(n: DriveNode) {
         val cut = pair.second == true
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()).padding(12.dp)) {
             if (cut) Text("只显示前 ${sizeText(TEXT_PREVIEW_MAX)}, 完整内容请保存或用其他应用打开", Aioa.colors.textSecondary, 12, maxLines = 2)
-            SelectionContainer { androidx.compose.material3.Text(text, color = Aioa.colors.text, fontSize = TEXT_SP.sp, fontFamily = FontFamily.Monospace, softWrap = false) }
+            SelectionContainer { androidx.compose.foundation.text.BasicText(text, style = androidx.compose.ui.text.TextStyle(color = Aioa.colors.text, fontSize = TEXT_SP.sp, fontFamily = FontFamily.Monospace), softWrap = false) }
         }
     }
 }

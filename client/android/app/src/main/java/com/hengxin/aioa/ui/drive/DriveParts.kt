@@ -1,7 +1,6 @@
 package com.hengxin.aioa.ui.drive
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,7 +20,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.PaddingValues
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.AioaShape
+import com.hengxin.aioa.kit.CardState
+import com.hengxin.aioa.kit.ListGroup
+import com.hengxin.aioa.kit.PAGE_MARGIN
+import com.hengxin.aioa.kit.StateBody
+import com.hengxin.aioa.kit.slab
 import com.hengxin.aioa.kit.Glyph
 import com.hengxin.aioa.kit.HomeRow
 import com.hengxin.aioa.kit.Icon
@@ -34,7 +40,12 @@ import java.util.Date
 import java.util.Locale
 
 private val DATE = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
-private val CELL_SHAPE = RoundedCornerShape(14.dp)
+private val CELL_SHAPE = RoundedCornerShape(AioaShape.container)
+private val THUMB_SHAPE = RoundedCornerShape(AioaShape.control)
+// 列表与子页的内容边距: 左右与页边距 16 对齐, 底部留 24 (同 PageFrame)
+internal val LIST_PAD = PaddingValues(start = PAGE_MARGIN, end = PAGE_MARGIN, top = 4.dp, bottom = 24.dp)
+// 一个目录不超过这么多项时整列放进一张分组卡片 (ListGroup); 更多时逐行懒加载, 不进卡片
+internal const val GROUP_MAX = 300
 
 internal fun timeText(ms: Long): String = if (ms > 0) DATE.format(Date(ms)) else ""
 
@@ -60,7 +71,7 @@ internal fun Crumbs(path: String, rootLabel: String, modifier: Modifier = Modifi
         DrivePaths.crumbs(path, rootLabel).forEachIndexed { i, (label, full) ->
             if (i > 0) Icon("chevron-right", c.textSecondary, 14.dp)
             val here = full == path
-            Text(label, if (here) c.text else c.textSecondary, 14, Modifier.clip(RoundedCornerShape(6.dp)).pressable { go(full) }.padding(horizontal = 4.dp, vertical = 6.dp),
+            Text(label, if (here) c.text else c.textSecondary, 14, Modifier.clip(RoundedCornerShape(AioaShape.tag)).pressable { go(full) }.padding(horizontal = 4.dp, vertical = 6.dp),
                 weight = if (here) FontWeight.SemiBold else FontWeight.Normal)
         }
     }
@@ -81,10 +92,10 @@ internal fun NodeRow(n: DriveNode, divider: Boolean, onOpen: () -> Unit, onMore:
 internal fun NodeCell(n: DriveNode, onOpen: () -> Unit, onMore: () -> Unit) {
     val c = Aioa.colors
     Column(
-        Modifier.clip(CELL_SHAPE).background(c.surface).border(1.dp, c.border.copy(alpha = 0.6f), CELL_SHAPE).pointerTap(onOpen).padding(10.dp),
+        Modifier.slab(CELL_SHAPE).pointerTap(onOpen).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1.4f).clip(RoundedCornerShape(10.dp)).background(c.surfaceAlt), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1.4f).clip(THUMB_SHAPE).background(c.surfaceAlt), contentAlignment = Alignment.Center) {
             DriveThumb(n, Modifier.fillMaxSize()) { Icon(iconOf(n), if (n.dir) chartPalette().primary else c.textSecondary, 30.dp) }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -104,18 +115,22 @@ internal fun TransferSummary(onOpen: () -> Unit) {
     val dls = DriveDownloads.tasks.filter { it.state == DlState.RUNNING }
     if (ups == 0 && dls.isEmpty()) return
     val speed = dls.sumOf { it.speed } + DriveTransfers.items.filter { !it.done && it.error == null }.sumOf { it.speed }
-    val c = Aioa.colors
-    val shape = RoundedCornerShape(16.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(c.surface).border(1.dp, c.border.copy(alpha = 0.6f), shape)) {
+    ListGroup {
         HomeRow("正在传输 ${ups + dls.size} 项", "${speedText(speed)} · 点开看详情", lead = { Glyph("download") }, onClick = onOpen)
     }
+}
+
+/** 子页的加载 / 空状态: 统一状态外壳, 与列表同一条左缘 (页边距 16 + 组内 16)。 */
+@Composable
+internal fun StatePad(state: CardState, empty: String, icon: String) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = PAGE_MARGIN * 2, vertical = 12.dp)) { StateBody(state, empty, emptyIcon = icon) {} }
 }
 
 /** 页面里的一句提示 (只读目录, 空目录, 用量)。 */
 @Composable
 internal fun Note(icon: String, text: String, modifier: Modifier = Modifier) {
     val c = Aioa.colors
-    Row(modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Icon(icon, c.textSecondary, 15.dp)
         Text(text, c.textSecondary, 12, maxLines = 3)
     }

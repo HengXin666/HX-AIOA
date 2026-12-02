@@ -80,7 +80,7 @@ fun MarketSourcesPage(onBack: () -> Unit) {
         error?.let { SettingsGroup { NoteRow(it, c.danger) } }
         SettingsGroup("添加") {
             InputRow("链接", link, "https://github.com/用户/仓库") { link = it }
-            RowDivider()
+            RowDivider(false)
             ActionRow(if (busy) "处理中..." else "添加", "plus", enabled = !busy && link.isNotBlank()) {
                 run { call(context, "POST", listOf(PATH), JSONObject().put("link", link.trim())).also { if (it.error == null) link = "" } }
             }
@@ -105,7 +105,7 @@ fun MarketSourcesPage(onBack: () -> Unit) {
                     }
                 }
                 if (!s.official) {
-                    RowDivider()
+                    RowDivider(false)
                     ActionRow("移除", "trash-2", danger = true, enabled = !busy) { run { call(context, "DELETE", listOf(PATH, s.id)) } }
                 }
             }
@@ -119,10 +119,10 @@ fun MarketSourcesPage(onBack: () -> Unit) {
 /** 整源信任 (#203, 只有主人, 只给私有源): 该源已放行的插件都按始终信任处理, 护栏与单个插件完全一样。 */
 @Composable
 private fun SourceTrustRows(s: MarketSource, enabled: Boolean, onSet: (Boolean, Boolean) -> Unit) {
-    RowDivider()
+    RowDivider(false)
     SwitchRow("信任此源全部插件", s.trust, "这个源里已放行的插件出新版时自动放行。新版要新权限, 新依赖服务, 新监听事件, 新接管扩展点, 或新带服务端代码 / Agent 时照样拦下并通知; 新上架的插件第一次仍要手动放行。") { on -> if (enabled) onSet(on, s.trustMajor) }
     if (s.trust) {
-        RowDivider()
+        RowDivider(false)
         SwitchRow("含大版本", s.trustMajor, "主版本号变了也自动放行。") { on -> if (enabled) onSet(true, on) }
     }
 }

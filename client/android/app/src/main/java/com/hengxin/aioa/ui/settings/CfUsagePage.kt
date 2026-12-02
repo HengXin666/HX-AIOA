@@ -128,7 +128,7 @@ fun CfUsagePage(onBack: (() -> Unit)?) {
                 SettingsGroup("${b.optString("day")} (UTC) · 截至 $at", footer = foot) {
                     if (workers.isNotEmpty()) Legend(workers, colorOf)
                     items.forEachIndexed { i, u ->
-                        if (i > 0 || workers.isNotEmpty()) RowDivider()
+                        if (i > 0 || workers.isNotEmpty()) RowDivider(false)
                         UsageRow(u, colorOf = colorOf)
                     }
                 }
@@ -139,7 +139,7 @@ fun CfUsagePage(onBack: (() -> Unit)?) {
                             val used = s.optLong("storedBytes")
                             val limit = s.optLong("limit")
                             UsageRow(Usage("DO 存储 (整个账号)", used, limit, ""), "${bytes(used)} / ${bytes(limit)}")
-                            RowDivider()
+                            RowDivider(false)
                         }
                         if (s.has("hubBytes")) InfoRow("主数据库 (实时)", bytes(s.optLong("hubBytes")))
                     }

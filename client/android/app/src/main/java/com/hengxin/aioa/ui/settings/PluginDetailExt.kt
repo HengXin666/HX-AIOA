@@ -76,7 +76,7 @@ fun PluginSettingsGroup(plugin: String, rev: Long) {
     }
     SettingsGroup("设置", "只对你的账号生效; 清空回到插件的默认值请用 \"恢复默认\"。") {
         items.forEachIndexed { i, s ->
-            if (i > 0) RowDivider()
+            if (i > 0) RowDivider(false)
             val text = edits[s.id] ?: settingText(s.type, s.value ?: s.default)
             when (s.type) {
                 SettingType.BOOLEAN -> SwitchRow(s.title, text == true.toString()) { on -> edits[s.id] = on.toString() }

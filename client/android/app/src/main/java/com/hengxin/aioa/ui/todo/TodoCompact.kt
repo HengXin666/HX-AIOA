@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.todo
 
+import androidx.compose.foundation.shape.CircleShape
+import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.page
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -97,8 +99,8 @@ fun TodoBoardScreen(spaces: SpacesState, close: () -> Unit, onJump: (String, Lon
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Column(Modifier.fillMaxSize().background(c.page).statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.clip(RoundedCornerShape(50)).clickable(onClick = close).padding(8.dp)) { Icon("chevron-left", c.text, 22.dp) }
-                androidx.compose.material3.Text("全部待办", color = c.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Row(Modifier.clip(CircleShape).clickable(onClick = close).padding(8.dp)) { Icon("chevron-left", c.text, 22.dp) }
+                KitText("全部待办", c.text, 18, weight = FontWeight.SemiBold, maxLines = Int.MAX_VALUE)
             }
             TodoBoard(spaces, null, { ch, seq -> close(); onJump(ch, seq) }, Modifier.fillMaxSize())
         }
@@ -149,8 +151,8 @@ private fun rememberTodoUi(spaces: SpacesState, rows: List<TodoRow>, onJump: (St
 @Composable
 private fun SmallChip(icon: String?, label: String, on: Boolean, onClick: () -> Unit) {
     val c = Aioa.colors
-    Row(Modifier.clip(RoundedCornerShape(50)).background(if (on) c.accent.copy(alpha = CHIP_ALPHA) else c.surfaceAlt).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.clip(CircleShape).background(if (on) c.accent.copy(alpha = CHIP_ALPHA) else c.surfaceAlt).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
         icon?.let { Icon(it, if (on) c.accent else c.textSecondary, 13.dp); Spacer(Modifier.width(4.dp)) }
-        androidx.compose.material3.Text(label, color = if (on) c.accent else c.text, fontSize = 12.sp)
+        Paragraph(label, if (on) c.accent else c.text, 12)
     }
 }

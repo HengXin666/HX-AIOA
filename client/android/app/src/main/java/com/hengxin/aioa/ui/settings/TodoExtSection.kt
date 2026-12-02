@@ -57,9 +57,9 @@ fun TodoExtSection(channel: String) {
     }
     SettingsGroup("外部接入", "让 Hark, Claude, Cursor 等直接读写这个群的待办, 不用进群。") {
         InputRow("名称", name, "比如 Hark") { name = it }
-        RowDivider()
+        RowDivider(false)
         SwitchRow("允许修改", write, "关掉只能读; 打开可加待办, 改状态。") { write = it }
-        RowDivider()
+        RowDivider(false)
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TTLS.forEach { (h, label) -> Chip(label, hours == h) { hours = h } }
         }
@@ -67,7 +67,7 @@ fun TodoExtSection(channel: String) {
         ActionRow("新建接入密钥", "key-round") {
             scope.launch { api.createExt(channel, name.ifBlank { "外部接入" }, write, hours).onSuccess { made = it; reload() }.onFailure { error = it.message } }
         }
-        error?.let { RowDivider(); NoteRow(it, c.danger) }
+        error?.let { RowDivider(false); NoteRow(it, c.danger) }
     }
     if (keys.isNotEmpty()) SettingsGroup("已发出的密钥") {
         keys.forEachIndexed { i, k ->

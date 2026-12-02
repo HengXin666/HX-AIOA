@@ -6,22 +6,23 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.Icon
+import com.hengxin.aioa.kit.Paragraph
+import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.net.ErrKind
 
 private const val SOFT = 0.12f
-private val SHAPE = RoundedCornerShape(8.dp)
+private val SHAPE = RoundedCornerShape(AioaShape.control)
+private val TAP = RoundedCornerShape(AioaShape.tag)
 
 /**
  * 分类显示的错误条 (#110): 网络, 超时, 服务端用警告色并给重试; 登录, 权限, 参数与其他用危险色。
@@ -35,18 +36,14 @@ fun ErrorNote(text: String, modifier: Modifier = Modifier, kind: ErrKind = ErrKi
         ErrKind.AUTH, ErrKind.DENIED, ErrKind.INPUT, ErrKind.OTHER -> c.danger
     }
     Row(
-        modifier.clip(SHAPE).background(tint.copy(alpha = SOFT)).padding(horizontal = 10.dp, vertical = 6.dp),
+        modifier.clip(SHAPE).background(tint.copy(alpha = SOFT)).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(kind.icon, tint, 15.dp)
-        Text(
-            text,
-            Modifier.weight(1f).let { m -> onDismiss?.let { m.clickable(onClick = it) } ?: m },
-            color = c.text, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
-        )
+        Icon(kind.icon, tint, 16.dp)
+        Paragraph(text, c.text, 13, maxLines = 3, modifier = Modifier.weight(1f).let { m -> onDismiss?.let { m.clickable(onClick = it) } ?: m })
         if (onRetry != null && kind.retry) {
-            Text("重试", Modifier.clip(SHAPE).clickable(onClick = onRetry).padding(horizontal = 6.dp, vertical = 2.dp), color = tint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text("重试", tint, 13, Modifier.clip(TAP).clickable(onClick = onRetry).padding(horizontal = 6.dp, vertical = 2.dp), weight = FontWeight.SemiBold)
         }
     }
 }

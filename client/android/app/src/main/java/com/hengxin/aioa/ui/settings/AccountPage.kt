@@ -177,7 +177,7 @@ fun AccountPage(model: SettingsModel, onChanged: () -> Unit, onBack: (() -> Unit
             if (devices.isNotEmpty()) {
                 SettingsGroup("已登录的设备", "吊销后该设备立即下线, 需要重新登录。") {
                     devices.forEachIndexed { i, d ->
-                        if (i > 0) RowDivider()
+                        if (i > 0) RowDivider(false)
                         val label = "${d.name} · ${d.platform}"
                         if (d.current) InfoRow(label, "本机", c.success)
                         else ActionRow(label, value = "吊销", danger = true) {
@@ -193,7 +193,7 @@ fun AccountPage(model: SettingsModel, onChanged: () -> Unit, onBack: (() -> Unit
                 InputRow("原密码", oldPw, "", secret = true) { oldPw = it }
                 RowDivider(false)
                 InputRow("新密码", newPw, "至少 8 位", secret = true) { newPw = it }
-                RowDivider()
+                RowDivider(false)
                 ActionRow(if (busy) "提交中..." else "修改密码", enabled = !busy && oldPw.isNotEmpty() && newPw.length >= PASSWORD_MIN) {
                     busy = true
                     scope.launch {

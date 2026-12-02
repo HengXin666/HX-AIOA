@@ -89,11 +89,11 @@ fun FacetsGroup(e: PluginEntry) {
     SettingsGroup("适用范围与特性", if (e.tenancy) "适用范围: $TENANCY_LABEL" else null) {
         if (f != null) {
             InfoRow("平台", f.platforms.joinToString(", ") { platformLabel(it) })
-            RowDivider()
+            RowDivider(false)
             InfoRow("需要 Agent", if (f.agent) "是" else "否")
-            RowDivider()
+            RowDivider(false)
             InfoRow("带服务端代码", if (f.server) "是" else "否")
-            RowDivider()
+            RowDivider(false)
             InfoRow("连接外部服务", f.external.joinToString(", ").ifEmpty { "不连" })
         }
     }

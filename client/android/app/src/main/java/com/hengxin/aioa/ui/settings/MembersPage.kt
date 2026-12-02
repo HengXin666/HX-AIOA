@@ -133,7 +133,7 @@ fun MembersPage(onBack: (() -> Unit)?) {
             SwitchRow("注册后需要我审批", approval) { approval = it }
             RowDivider(false)
             InputRow("有效期 (小时)", hours, DEFAULT_HOURS) { hours = it.filter(Char::isDigit) }
-            RowDivider()
+            RowDivider(false)
             ActionRow(if (busy) "生成中..." else "生成邀请码", enabled = !busy) {
                 busy = true
                 val ttl = (hours.toIntOrNull() ?: DEFAULT_HOURS.toInt()).coerceIn(1, MAX_HOURS)
@@ -150,7 +150,7 @@ fun MembersPage(onBack: (() -> Unit)?) {
                 }
             }
             if (code.isNotEmpty()) {
-                RowDivider()
+                RowDivider(false)
                 NoteRow(code, c.text, mono = true)
                 ActionRow("再复制一次") { clipboard.setText(AnnotatedString(code)); message = "已复制" }
             }
