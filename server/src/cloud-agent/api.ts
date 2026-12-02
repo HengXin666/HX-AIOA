@@ -49,8 +49,11 @@ import { personOf } from "../plugins/who";
 import type { PluginContext } from "../plugins/sdk/types";
 import { accountProxy, accountQuota, createProject, deleteProject, listAccounts, patchAccount, rotateProxy, stopProject, watchAccount } from "./account-ops";
 import type { CloudAgentService, MessageScope } from "./service";
+import { notifyRunning } from "./notify";
 
 /** 请求方账号自己的接入 (#200 起按账号独享); 启用门控由宿主统一做 (看调用者账号的启用)。 */
+// "正在回复" 里引用发出的话最多几个字, 与回调提醒一致
+const RUN_QUOTE_MAX = 80;
 const svcOf = (c: ReqCtx): CloudAgentService => c.core.l2a.get(CLOUD_AGENT_PLUGIN).of(personOf(c.core, c.who) ?? "");
 // 只有账号本人 (主人或子号) 能用: 访问令牌等于远端服务的控制权, 不开放给 Agent 的 key
 const r = (method: string, path: string, h: Handler) => route(method, path, ROOM, (c) => (personOf(c.core, c.who) ? h(c) : fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN)));
@@ -91,10 +94,17 @@ const limitOf = (c: ReqCtx) => clampInt(c.url.searchParams.get("limit"), CLOUD_A
 
 // 后台提醒是主人的开关 (#187): ?watch=1 兼容旧客户端, 没开提醒时先开并登记这条发送; 不再排闹钟
 async function reminded<T extends { messageId?: string; accountId?: string; projectId?: string }>(c: ReqCtx, sent: T, w: { gateway: string; agentId?: string; text: string }): Promise<T> {
-  if (c.url.searchParams.get(QUERY_CLOUD_AGENT_WATCH) !== "1" || !sent.messageId) return sent;
+  if (!sent.messageId) return sent;
   const svc = svcOf(c);
-  if (!svc.notifyState(w.gateway).enabled) await svc.setNotify(w.gateway, true, baseOf(c.url));
-  svc.recordSent(w.gateway, { messageId: sent.messageId, agentId: w.agentId, accountId: sent.accountId, projectId: sent.projectId, text: w.text });
+  if (c.url.searchParams.get(QUERY_CLOUD_AGENT_WATCH) === "1") {
+    if (!svc.notifyState(w.gateway).enabled) await svc.setNotify(w.gateway, true, baseOf(c.url));
+    svc.recordSent(w.gateway, { messageId: sent.messageId, agentId: w.agentId, accountId: sent.accountId, projectId: sent.projectId, text: w.text });
+  }
+  // 开着回调提醒的: 先挂一条 "正在回复" 常驻通知 (#223), 回调落定时原地换成结果; 发不出提醒不影响发送
+  if (svc.notifyState(w.gateway).enabled) {
+    const link = { gateway: w.gateway, accountId: sent.accountId, projectId: sent.projectId };
+    await notifyRunning(c.core, svc.uid, sent.messageId, w.agentId || "云端", w.text.slice(0, RUN_QUOTE_MAX), link).catch((e) => console.error("云 Agent 进行中提醒失败:", e));
+  }
   return sent;
 }
 

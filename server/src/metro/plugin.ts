@@ -1,4 +1,4 @@
-import { METRO_GLANCE_VIEW, METRO_PLUGIN, METRO_VIEW, PATH_METRO_PLAN, PATH_METRO_POSITION, PATH_METRO_TRIP, type MetroFix, type MetroTripStart } from "@hx-aioa/protocol";
+import { METRO_GLANCE_VIEW, METRO_PLUGIN, METRO_VIEW, PATH_METRO_PLAN, PATH_METRO_POSITION, PATH_METRO_TRIP, PATH_METRO_TRIP_AUTO, PATH_METRO_TRIP_STOP, type MetroFix, type MetroTripStart } from "@hx-aioa/protocol";
 import manifest from "../../../plugins/hengxin666.metro/plugin.json";
 import { CODE_BAD_REQUEST, DELETE, GET, POST } from "../constants";
 import { ROOM, route, type ReqCtx } from "../core";
@@ -8,6 +8,7 @@ import { defineServerPlugin, type PluginRoute } from "../plugins/sdk/types";
 import { TIMER } from "./constants";
 import { MetroService } from "./service";
 import { MetroStore } from "./store";
+import { clock } from "./trips";
 import { actPage, renderGlance, renderPage } from "./view";
 
 // 显式标类型: 经登记表推断会成环
@@ -51,15 +52,25 @@ export const metroPlugin = defineServerPlugin({
     }),
     route(DELETE, PATH_METRO_TRIP, ROOM, async (c) => json({ ok: true, stopped: (await svcOf(c).stop(acct(c)), true) })),
     route(POST, PATH_METRO_POSITION, ROOM, async (c) => json(await svcOf(c).report(acct(c), parseFix(await body(c))))),
+    // 命令与桌面快捷方式 (#223): message 是执行后给人看的一句
+    route(POST, PATH_METRO_TRIP_AUTO, ROOM, async (c) => {
+      const t = await svcOf(c).startAuto(acct(c));
+      return json({ trip: t, message: `${t.plan.from} → ${t.plan.to}, 预计 ${clock(t.plan.arrive)} 到` });
+    }),
+    route(POST, PATH_METRO_TRIP_STOP, ROOM, async (c) => {
+      const had = svcOf(c).trip(acct(c)) !== null;
+      await svcOf(c).stop(acct(c));
+      return json({ ok: true, message: had ? "行程已结束" : "没有进行中的行程" });
+    }),
   ],
   timer: { names: [TIMER], fire: (svc, name) => svc.onTimer(name) },
   views: {
     [METRO_VIEW]: { render: (svc, uid) => renderPage(svc, uid), act: (svc, uid, call, args) => actPage(svc, uid, call, args) },
     [METRO_GLANCE_VIEW]: { render: (svc, uid) => renderGlance(svc, uid) },
   },
-  // 停用时停掉进行中的行程与定时
+  // 停用时停掉进行中的行程与定时; 启用 (含升级后放行) 时按常用路线补上手机感知的围栏
   changed: async (svc, uid, change) => {
-    if (change !== "disabled" && change !== "revoked") return;
+    if (change !== "disabled" && change !== "revoked") return svc.syncSense(uid);
     await svc.stop(uid);
     for (const r of svc.store.routes(uid)) await svc.reschedule(uid, { ...r, on: false });
   },

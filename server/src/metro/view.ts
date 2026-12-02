@@ -1,8 +1,9 @@
-import type { PluginView, ViewReply, ViewRow } from "@hx-aioa/protocol";
+import { METRO_SENSE_CALL, type MetroFix, type PluginView, type ViewReply, type ViewRow } from "@hx-aioa/protocol";
 import { recipes } from "../plugins/sdk/recipes";
 import type { ViewArgs } from "../plugins/sdk/types";
 import { ui } from "../plugins/sdk/view";
 import { MAX_ROUTES } from "./constants";
+import { wgsToGcj } from "./coord";
 import type { MetroService } from "./service";
 import type { CommuteRoute } from "./store";
 import { clock, eta, idxNow, type Trip } from "./trips";
@@ -63,12 +64,24 @@ export function renderGlance(svc: MetroService, u: string, now = Date.now()): Pl
   return recipes.glance({ stats: [ui.cell("阶段", PHASE_TEXT[t.loc.phase]), ui.cell("到达", clock(eta(t)))], rows: [{ id: t.id, title: `${t.plan.from} → ${t.plan.to}`, subtitle: svc.net.stations[t.path[idxNow(t, now)]!]!.name }], empty: "", everySec: 60 });
 }
 
+// 手机感知上报的 args (protocol SenseArgs, GPS 原始坐标) 换成一次位置上报 (GCJ-02); 气压字段叫 hpa
+export function senseFix(a: ViewArgs): MetroFix {
+  const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+  const f: MetroFix = {};
+  for (const [k, from] of [["ts", "ts"], ["acc", "acc"], ["pressure", "hpa"]] as const) if (n(a[from]) !== undefined) f[k] = n(a[from]);
+  const [lat, lon] = [n(a.lat), n(a.lon)];
+  if (lat !== undefined && lon !== undefined) [f.lat, f.lon] = wgsToGcj(lat, lon);
+  return f;
+}
+
 export async function actPage(svc: MetroService, u: string, call: string, args: ViewArgs): Promise<ViewReply | void> {
   const id = String(args.id ?? "");
   if (call === "add") return void (await svc.addRoute(u, args));
   if (call === "toggle") return void (await svc.toggleRoute(u, id));
   if (call === "remove") return void (await svc.removeRoute(u, id));
   if (call === "stop") return void (await svc.stop(u));
+  // 手机感知 (#223): 进出常用路线起终点站的围栏时手机上报一次定位与气压
+  if (call === METRO_SENSE_CALL) return void (await svc.report(u, senseFix(args)));
   if (call === "start") {
     const t = await svc.start(u, { route: id });
     return { toast: `${t.plan.from} → ${t.plan.to}, 预计 ${clock(t.plan.arrive)} 到` };

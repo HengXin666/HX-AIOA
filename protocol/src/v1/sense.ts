@@ -7,6 +7,7 @@ import { API_V1 } from "./constants";
 export const PERM_LOCATION = "device.location";
 // GET: 本账号启用且声明了权限的插件要盯的地点; 内容变了推 sense_sync
 export const PATH_SENSE = `${API_V1}/sense`;
+// 坐标一律 WGS-84 (手机 GPS 原始坐标); 国内地图与线网多是 GCJ-02, 插件自己换算
 export type SenseFence = { id: string; lat: number; lon: number; r: number };
 // view / call: 上报调的插件界面动作, args 是 SenseArgs
 export type SenseSpec = { fences: SenseFence[]; pressure?: boolean; view: string; call: string };

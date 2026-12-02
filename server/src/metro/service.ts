@@ -1,9 +1,10 @@
-import { METRO_VIEW, type MetroFix, type MetroPhase } from "@hx-aioa/protocol";
+import { METRO_SENSE_CALL, METRO_VIEW, type MetroFix, type MetroPhase, type SenseFence } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST } from "../constants";
 import { ApiFail } from "../http";
 import type { PluginContext } from "../plugins/sdk/types";
 import { localClock, providerOf, type ArrivalProvider } from "./arrivals";
-import { DAY_MS, FIX_FRESH_MS, SEC, MAX_ROUTES, MIN_MS, NOTICE_GAP_MS, NOTICE_KEY, PROVIDER_TIMETABLE, SETTING_PROVIDER, TIMER_SCHED, TIMER_TICK, TRIP_MAX_MS, WORKDAYS } from "./constants";
+import { AUTO_WINDOW_MS, DAY_MS, FIX_FRESH_MS, SENSE_R_M, SEC, MAX_ROUTES, MIN_MS, NOTICE_GAP_MS, NOTICE_KEY, PROVIDER_TIMETABLE, SETTING_PROVIDER, TIMER_SCHED, TIMER_TICK, TRIP_MAX_MS, WORKDAYS } from "./constants";
+import { gcjToWgs } from "./coord";
 import { initial, step, whichSide } from "./locate";
 import { shenzhen, type Network, type Station } from "./network";
 import { plan, type Planned } from "./router";
@@ -70,6 +71,7 @@ export class MetroService {
     const r: CommuteRoute = { id: `r${now.toString(36)}`, name: text("name") || `${a} → ${b}`, a, b, at, days, on: Boolean(at) };
     this.store.putRoute(u, r);
     await this.reschedule(u, r, now);
+    await this.syncSense(u);
     return r;
   }
 
@@ -80,11 +82,44 @@ export class MetroService {
     const next = { ...r, on: !r.on };
     this.store.putRoute(u, next);
     await this.reschedule(u, next, now);
+    await this.syncSense(u);
   }
 
   async removeRoute(u: string, id: string): Promise<void> {
     this.store.dropRoute(u, id);
     await this.ctx.timers.clear(`${TIMER_SCHED}${u}${SEP}${id}`);
+    await this.syncSense(u);
+  }
+
+  /**
+   * 手机感知 (#223): 常用路线的起终点站各一个围栏 (定位缺的站跳过), 进出时手机读一次定位与气压调 sense 上报;
+   * 没有路线就撤掉。用户没允许或手机没给权限时手机端自己不注册, 这里照常写。
+   */
+  async syncSense(u: string): Promise<void> {
+    const fences = new Map<string, SenseFence>();
+    for (const r of this.store.routes(u)) {
+      for (const name of [r.a, r.b]) {
+        const s = this.net.station(name);
+        if (!s || s.lat === null || s.lon === null) continue;
+        // 手机围栏按 GPS 原始坐标比, 线网是 GCJ-02
+        const [lat, lon] = gcjToWgs(s.lat, s.lon);
+        fences.set(s.id, { id: s.id, lat, lon, r: SENSE_R_M });
+      }
+    }
+    const spec = fences.size ? { fences: [...fences.values()], pressure: true, view: METRO_VIEW, call: METRO_SENSE_CALL } : null;
+    await this.ctx.sense(u, spec).catch((e) => console.error("地铁: 位置感知设置失败:", e));
+  }
+
+  /** 命令与桌面快捷方式: 定时出发前后一个半小时内的那条优先, 否则第一条常用路线; 在哪头由最近位置判断。 */
+  async startAuto(u: string, now = Date.now()): Promise<Trip> {
+    const routes = this.store.routes(u);
+    if (!routes.length) throw bad("还没有常用路线, 先在插件页添加");
+    const near = (r: CommuteRoute) => {
+      const at = r.at ? nextAt(r.at, r.days, now - AUTO_WINDOW_MS) : null;
+      return at === null ? Number.POSITIVE_INFINITY : Math.abs(at - now);
+    };
+    const best = [...routes].sort((x, y) => near(x) - near(y))[0]!;
+    return this.start(u, { route: (near(best) <= AUTO_WINDOW_MS ? best : routes[0]!).id }, now);
   }
 
   async reschedule(u: string, r: CommuteRoute, now = Date.now()): Promise<void> {
