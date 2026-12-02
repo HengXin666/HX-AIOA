@@ -75,7 +75,7 @@ data class ChatAction(val icon: String, val label: String, val danger: Boolean =
 /**
  * 线程。msgs 按时间正序给, 内部倒过来放进 reverseLayout 的列表 (index 0 = 最新, 贴底)。
  * fresh: 刚发出 / 刚收到的 id, 只有它们播入场; agents: 正在回复的 Agent 消息 id -> 状态机;
- * actions: 长按某条时菜单里有哪些项。
+ * actions: 长按某条时菜单里有哪些项; content: 某条要自定义正文时给画法, 否则 null。
  */
 @Composable
 fun ChatThread(
@@ -93,6 +93,7 @@ fun ChatThread(
     onQuote: (ChatMsg) -> Unit = {},
     onAvatar: (Who) -> Unit = {},
     onRetry: (ChatMsg) -> Unit = {},
+    content: (ChatMsg) -> (@Composable (Color) -> Unit)? = { null },
 ) {
     // 不按 msgs 记忆: 调用方常传同一个可变列表, 记忆键不变会拿到旧表
     val byId = msgs.associateBy { it.id }
@@ -129,6 +130,7 @@ fun ChatThread(
                         onQuote = { m.replyTo?.let(byId::get)?.let(onQuote) },
                         onAvatar = { onAvatar(m.who) },
                         onRetry = { onRetry(m) },
+                        content = content(m),
                     )
                     if (m == lastMine) SendStatusLine(m.state)
                 }
