@@ -55,6 +55,15 @@ class MainActivity : ComponentActivity() {
 
     private val notifyPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
+    // 手机感知 (#223): 通知里点了 "允许" 后先要前台定位, 再要后台定位 (安卓 11 起会转到系统设置页); 完了让 :link 进程重新注册围栏
+    private val senseBackground = registerForActivityResult(ActivityResultContracts.RequestPermission()) { senseApplied() }
+    private val senseLocation = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
+        val fine = r[Manifest.permission.ACCESS_FINE_LOCATION] == true
+        if (fine && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) senseBackground.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION) else senseApplied()
+    }
+
+    private fun senseApplied() = sendBroadcast(Intent(Constants.ACTION_SENSE_SYNC).setClass(this, com.hengxin.aioa.link.SenseReceiver::class.java))
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -110,6 +119,11 @@ class MainActivity : ComponentActivity() {
         intent?.getStringExtra(Constants.EXTRA_OPEN_GROUP)?.let { key ->
             intent.removeExtra(Constants.EXTRA_OPEN_GROUP)
             if (chat.configured) chat.groups.openAt(key, 0)
+        }
+        intent?.getStringExtra(Constants.EXTRA_SENSE_ALLOW)?.let { plugin ->
+            intent.removeExtra(Constants.EXTRA_SENSE_ALLOW)
+            com.hengxin.aioa.link.Sense.decide(this, plugin, allow = true)
+            senseLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
         }
         // 插件命令的桌面快捷方式 (#223): 直接执行那条命令
         intent?.getStringExtra(com.hengxin.aioa.ui.settings.PluginShortcuts.EXTRA)?.let { key ->

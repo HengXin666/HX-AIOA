@@ -57,7 +57,7 @@ private fun postTest(context: Context) {
     runCatching { NotificationManagerCompat.from(context).notify(NOTIFY_ID_TEST, notification) }
 }
 
-/** 系统权限: 电池优化白名单, 自启动, 安装未知应用; 每次回到前台重读状态。 */
+/** 系统权限: 电池优化白名单, 自启动, 安装未知应用, 插件定位; 每次回到前台重读状态。 */
 @Composable
 fun SystemPage(actions: SystemActions, onBack: (() -> Unit)?) {
     val c = Aioa.colors
@@ -65,6 +65,7 @@ fun SystemPage(actions: SystemActions, onBack: (() -> Unit)?) {
     val tick = rememberResumeTick()
     val battery = remember(tick) { batteryWhitelisted(context) }
     val install = remember(tick) { context.packageManager.canRequestPackageInstalls() }
+    val located = remember(tick) { com.hengxin.aioa.link.Sense.granted(context) }
     SettingsPageFrame(SettingsPage.SYSTEM.title, onBack) {
         SettingsGroup("后台保活", "红米等系统会在后台限制应用。加入电池优化白名单 (省电策略选 \"无限制\") 并允许自启动, 消息才能及时到达。") {
             ActionRow(stringResource(R.string.action_battery), "shield-check", if (battery) "已加入" else "未加入", onClick = actions.battery)
@@ -75,6 +76,10 @@ fun SystemPage(actions: SystemActions, onBack: (() -> Unit)?) {
             ActionRow("安装未知应用", "hard-drive", if (install) TEXT_ALLOWED else TEXT_NOT_ALLOWED) {
                 runCatching { context.startActivity(InstallPermission.intent(context)) }
             }
+        }
+        // 手机感知 (#223): 插件要盯地点时在通知里单独问; 这里只看状态, 改在系统的应用设置里
+        SettingsGroup("定位 (插件)", "插件 (如地铁通勤) 在你允许后, 进出它关心的地点时读一次定位上报; 后台要选 \"始终允许\"。") {
+            ActionRow("定位", "globe", if (located) TEXT_ALLOWED else TEXT_NOT_ALLOWED, onClick = actions.appSettings)
         }
         if (!battery) SettingsGroup { NoteRow("未加入白名单时, 后台长连接可能被系统断开。", c.warning) }
     }
