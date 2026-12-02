@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.todo
 
+import com.hengxin.aioa.kit.AioaShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -25,7 +26,7 @@ import com.hengxin.aioa.kit.TreePath
 import com.hengxin.aioa.ui.SpacesState
 
 private const val CARD_MAX_W = 300
-private val CARD = RoundedCornerShape(12.dp)
+private val CARD = RoundedCornerShape(AioaShape.control)
 
 /**
  * 主人那条消息下面挂它生出来的待办 (待办的 src 指向这条消息): 与看板同一种行, 点开是待办详情。

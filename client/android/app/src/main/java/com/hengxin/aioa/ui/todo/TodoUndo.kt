@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.todo
 
+import com.hengxin.aioa.kit.AioaShape
+import com.hengxin.aioa.kit.Text as KText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
@@ -31,9 +33,9 @@ fun UndoBar(spaces: SpacesState, modifier: Modifier = Modifier) {
         if (spaces.undo == r) spaces.undo = null
     }
     val text = if (r.everyUnit != null) "已完成, 排到下一期: ${r.title}" else "已完成: ${r.title}"
-    Row(modifier.clip(RoundedCornerShape(12.dp)).background(c.text).padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.clip(RoundedCornerShape(AioaShape.control)).background(c.text).padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon("square-check", c.background, 16.dp)
-        Text(text, Modifier.padding(start = 8.dp).weight(1f, fill = false), color = c.background, fontSize = 13.sp)
-        Text("撤销", Modifier.padding(start = 8.dp).clip(RoundedCornerShape(8.dp)).clickable { spaces.undoDone() }.padding(horizontal = 10.dp, vertical = 6.dp), color = c.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        KText(text, c.background, 13, Modifier.padding(start = 8.dp).weight(1f, fill = false))
+        KText("撤销", c.accent, 14, Modifier.padding(start = 8.dp).clip(RoundedCornerShape(AioaShape.tag)).clickable { spaces.undoDone() }.padding(horizontal = 10.dp, vertical = 6.dp), weight = FontWeight.SemiBold)
     }
 }

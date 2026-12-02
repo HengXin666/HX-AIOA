@@ -71,7 +71,7 @@ fun CfStorageSection() {
             SettingsGroup("R2 / KV / D1 额度", footer = "R2 操作按月 (UTC) 计, KV 与 D1 按天; 存储量不重置。按绑定它的 worker 分色, 点一项看明细。") {
                 if (workers.isNotEmpty()) Legend(workers, colorOf)
                 quotas.forEachIndexed { i, q ->
-                    if (i > 0 || workers.isNotEmpty()) RowDivider()
+                    if (i > 0 || workers.isNotEmpty()) RowDivider(false)
                     QuotaRow(q, colorOf)
                 }
                 b.optJSONArray("errors").let { e -> (0 until (e?.length() ?: 0)).forEach { NoteRow(e!!.optString(it), c.danger) } }
@@ -79,7 +79,7 @@ fun CfStorageSection() {
             val stores = b.optJSONArray("stores").objs()
             if (stores.isNotEmpty()) SettingsGroup("桶与数据库") {
                 stores.forEachIndexed { i, s ->
-                    if (i > 0) RowDivider()
+                    if (i > 0) RowDivider(false)
                     StoreRow(s)
                 }
             }

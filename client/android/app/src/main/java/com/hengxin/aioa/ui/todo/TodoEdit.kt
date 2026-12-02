@@ -2,6 +2,15 @@
 
 package com.hengxin.aioa.ui.todo
 
+import com.hengxin.aioa.kit.Field
+import com.hengxin.aioa.kit.FlatSwitch
+import com.hengxin.aioa.kit.HomeRow
+import com.hengxin.aioa.kit.ListGroup
+import com.hengxin.aioa.kit.HxButton
+import com.hengxin.aioa.kit.AioaShape
+import androidx.compose.foundation.shape.CircleShape
+import com.hengxin.aioa.kit.Text as KText
+import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.Sheet
 import android.Manifest
 import android.app.AlarmManager
@@ -31,8 +40,6 @@ import androidx.compose.foundation.verticalScroll
 import com.hengxin.aioa.kit.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import com.hengxin.aioa.kit.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
@@ -61,7 +68,7 @@ import java.util.Calendar
 import java.util.TimeZone
 import androidx.compose.material3.Text as M3Text
 
-private val CHIP = RoundedCornerShape(50)
+private val CHIP = CircleShape
 private val REMINDS = listOf(null to "不提醒", 0 to "到点", 5 to "5 分钟", 15 to "15 分钟", 30 to "30 分钟", 60 to "1 小时", 1440 to "1 天")
 private const val DEFAULT_REMIND = 15
 private const val MAX_EVERY = 365
@@ -80,20 +87,20 @@ fun TodoEdit(start: TodoRow, areas: List<String>, fresh: Boolean, close: () -> U
     var customArea by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf(false) }
     Sheet(close) {
-        Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                M3Text(if (fresh) "新建待办" else "编辑待办", Modifier.weight(1f), color = c.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                KText(if (fresh) "新建待办" else "编辑待办", c.text, 17, Modifier.weight(1f), weight = FontWeight.SemiBold)
                 Chip(if (r.star) "已标重点" else "标为重点", r.star, "star") { r = r.copy(star = !r.star) }
             }
-            OutlinedTextField(r.title, { r = r.copy(title = it.take(TITLE_MAX)) }, Modifier.fillMaxWidth(), label = { M3Text("要做什么") }, singleLine = true)
-            OutlinedTextField(r.note.orEmpty(), { r = r.copy(note = it.take(NOTE_MAX).ifEmpty { null }) }, Modifier.fillMaxWidth(), label = { M3Text("说明 (可选)") }, minLines = 2, maxLines = 5)
+            Field(r.title, { r = r.copy(title = it.take(TITLE_MAX)) }, Modifier.fillMaxWidth(), label = "要做什么")
+            Field(r.note.orEmpty(), { r = r.copy(note = it.take(NOTE_MAX).ifEmpty { null }) }, Modifier.fillMaxWidth(), label = "说明 (可选)", singleLine = false, minLines = 2, maxLines = 5)
             Label("分区")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 (areas + listOfNotNull(r.area)).distinct().forEach { a -> Chip(a, r.area == a) { r = r.copy(area = if (r.area == a) null else a) } }
                 Chip("自定义", customArea != null, "plus") { customArea = customArea?.let { null } ?: "" }
             }
             customArea?.let { text ->
-                OutlinedTextField(text, { customArea = it.take(AREA_MAX); r = r.copy(area = it.trim().take(AREA_MAX).ifEmpty { null }) }, Modifier.fillMaxWidth(), label = { M3Text("分区名, 如 家里 / 健身") }, singleLine = true)
+                Field(text, { customArea = it.take(AREA_MAX); r = r.copy(area = it.trim().take(AREA_MAX).ifEmpty { null }) }, Modifier.fillMaxWidth(), placeholder = "分区名, 如 家里 / 健身")
             }
             Label("优先级")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -109,7 +116,7 @@ fun TodoEdit(start: TodoRow, areas: List<String>, fresh: Boolean, close: () -> U
                 Chip(r.due?.let { dueText(it) } ?: "选日期时间", r.due != null, "calendar-days") { picking = true }
                 if (r.due != null) Chip("清除", false, "x") { r = r.copy(due = null, remind = null, alarm = false, everyUnit = null) }
             }
-            r.due?.let { due -> M3Text(countdown(due).first, color = c.textSecondary, fontSize = 12.sp) }
+            r.due?.let { due -> Paragraph(countdown(due).first, c.textSecondary, 12) }
             if (r.due != null) {
                 Label("提醒")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -126,17 +133,15 @@ fun TodoEdit(start: TodoRow, areas: List<String>, fresh: Boolean, close: () -> U
                 }
                 r.everyUnit?.let {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        M3Text(everyText(it, r.everyN).orEmpty(), Modifier.weight(1f), color = c.text, fontSize = 14.sp)
+                        Paragraph(everyText(it, r.everyN).orEmpty(), c.text, 14, modifier = Modifier.weight(1f))
                         Chip("-", false) { r = r.copy(everyN = (r.everyN - 1).coerceAtLeast(1)) }
                         Chip("+", false, modifier = Modifier.padding(start = 8.dp)) { r = r.copy(everyN = (r.everyN + 1).coerceAtMost(MAX_EVERY)) }
                     }
-                    M3Text("勾完成后自动排到下一期 (如每月交电费), 不用每次新建。", color = c.textSecondary, fontSize = 12.sp)
+                    Paragraph("勾完成后自动排到下一期 (如每月交电费), 不用每次新建。", c.textSecondary, 12)
                 }
             }
             val ok = r.title.isNotBlank()
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(if (ok) c.accent else c.surfaceAlt).clickable(enabled = ok) { save(r.copy(title = r.title.trim()) to fresh); close() }.padding(vertical = 12.dp), horizontalArrangement = Arrangement.Center) {
-                M3Text(if (fresh) "新建" else "保存", color = if (ok) c.onAccent else c.textSecondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            }
+            HxButton(if (fresh) "新建" else "保存", { save(r.copy(title = r.title.trim()) to fresh); close() }, Modifier.fillMaxWidth().padding(top = 8.dp), enabled = ok)
         }
     }
     if (picking) DueDialog(r.due, { picking = false }) { r = withDue(r, it) }
@@ -198,13 +203,13 @@ private fun Permissions(alarm: Boolean) {
     }
     val missing = remember(alarm, bump) { missingPermissions(context, alarm) }
     missing.forEach { (text, open) ->
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.warning.copy(alpha = CHIP_ALPHA)).clickable {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(AioaShape.control)).background(c.warning.copy(alpha = CHIP_ALPHA)).clickable {
             if (open == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
             else open?.let { runCatching { context.startActivity(it) } }
         }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon("bell", c.warning, 14.dp)
-            M3Text(text, Modifier.padding(start = 6.dp).weight(1f), color = c.text, fontSize = 12.sp)
-            M3Text("去开启", color = c.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Paragraph(text, c.text, 12, modifier = Modifier.padding(start = 6.dp).weight(1f))
+            KText("去开启", c.accent, 12, weight = FontWeight.SemiBold)
         }
     }
 }
@@ -247,25 +252,19 @@ private fun nextMonday(): Long {
 }
 
 @Composable
-private fun Label(text: String) = M3Text(text, Modifier.padding(top = 6.dp), color = Aioa.colors.textSecondary, fontSize = 12.sp)
+private fun Label(text: String) = Paragraph(text, Aioa.colors.textSecondary, 12, modifier = Modifier.padding(top = 6.dp))
 
 @Composable
 private fun Chip(label: String, on: Boolean, icon: String? = null, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = Aioa.colors
     Row(modifier.clip(CHIP).background(if (on) c.accent.copy(alpha = CHIP_ALPHA) else c.surfaceAlt).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
         icon?.let { Icon(it, if (on) c.accent else c.textSecondary, 13.dp, Modifier.padding(end = 4.dp)) }
-        M3Text(label, color = if (on) c.accent else c.text, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+        KText(label, if (on) c.accent else c.text, 13, weight = if (on) FontWeight.SemiBold else FontWeight.Normal)
     }
 }
 
 @Composable
 private fun Toggle(title: String, hint: String, on: Boolean, set: (Boolean) -> Unit) {
     val c = Aioa.colors
-    Row(Modifier.fillMaxWidth().clickable { set(!on) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            M3Text(title, color = c.text, fontSize = 15.sp)
-            M3Text(hint, color = c.textSecondary, fontSize = 12.sp)
-        }
-        Switch(on, set)
-    }
+    ListGroup { HomeRow(title, hint, subLines = 2, end = { FlatSwitch(on, onChange = set) }, onClick = { set(!on) }) }
 }

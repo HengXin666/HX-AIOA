@@ -1,5 +1,13 @@
 package com.hengxin.aioa.ui.todo
 
+import androidx.compose.foundation.shape.CircleShape
+import com.hengxin.aioa.kit.slab
+import com.hengxin.aioa.kit.Tabs
+import com.hengxin.aioa.kit.TabItem
+import com.hengxin.aioa.kit.StateBody
+import com.hengxin.aioa.kit.CardState
+import com.hengxin.aioa.kit.AioaShape
+import com.hengxin.aioa.kit.Text as KText
 import com.hengxin.aioa.kit.page
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -49,9 +57,11 @@ import com.hengxin.aioa.kit.pressable
 import com.hengxin.aioa.ui.ALL_TODOS
 import com.hengxin.aioa.ui.SpacesState
 
-private const val PAD = 14
-private val CARD = RoundedCornerShape(14.dp)
-private val PILL = RoundedCornerShape(50)
+// 左右与页边距同为 16 (#230)
+private const val PAD = 16
+private val CARD = RoundedCornerShape(AioaShape.container)
+private val PILL = CircleShape
+private val SWATCH = RoundedCornerShape(AioaShape.tag / 3)
 
 /**
  * 待办看板 (点子待办空间整页, 群里的 "待办" 页, 总览全屏看板同一个, #152): 看板 (按状态分列) 与 分区 / 截止 / 日期 / 仓库 四种列表,
@@ -93,7 +103,7 @@ fun TodoBoard(spaces: SpacesState, channel: String?, onJump: (String, Long) -> U
             // 共享 (#204): 只在整页看板 (全部群) 出现
             if (channel == null) SharedStrip()
             PullToRefreshBox(refreshing, { refreshing = true; spaces.syncTodos(channel ?: rows?.firstOrNull()?.channel ?: DEFAULT_TODO_GROUP) { refreshing = false } }, Modifier.fillMaxSize()) {
-                if (rows == null) return@PullToRefreshBox Empty("加载中...")
+                if (rows == null) return@PullToRefreshBox Empty("加载中...", loading = true)
                 val pick = { r: TodoRow -> picked = r.channel to r.id }
                 val tick = { r: TodoRow -> spaces.setTodo(r.channel, r, !r.finished) }
                 if (axis == TodoAxis.STATE && rows.isNotEmpty()) return@PullToRefreshBox CompositionLocalProvider(LocalNow provides now) {
@@ -130,7 +140,7 @@ fun TodoBoard(spaces: SpacesState, channel: String?, onJump: (String, Long) -> U
 @Composable
 private fun AddButton(modifier: Modifier, onClick: () -> Unit) {
     val c = Aioa.colors
-    Box(modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(c.accent).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(modifier.size(52.dp).clip(RoundedCornerShape(AioaShape.container)).background(c.accent).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Icon("plus", c.onAccent, 24.dp)
     }
 }
@@ -151,12 +161,12 @@ private fun LazyListScope.section(s: TodoSection, closed: Set<String>, toggle: (
         item(key = "g:${g.key}") {
             val c = Aioa.colors
             val shut = g.key in closed && g.title.isNotEmpty()
-            Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(CARD).background(c.surface).animateContentSize()) {
-                if (g.title.isNotEmpty()) Row(Modifier.fillMaxWidth().clickable { toggle(g.key) }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).slab(CARD).animateContentSize()) {
+                if (g.title.isNotEmpty()) Row(Modifier.fillMaxWidth().clickable { toggle(g.key) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (g.repo != null) Icon("github", repoColor(g.repo), 15.dp)
                     else Icon("layers", c.textSecondary, 14.dp)
-                    Text(g.title, Modifier.padding(start = 8.dp).weight(1f), color = c.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${g.count}", color = c.textSecondary, fontSize = 12.sp)
+                    KText(g.title, c.text, 14, Modifier.padding(start = 8.dp).weight(1f), weight = FontWeight.SemiBold)
+                    KText("${g.count}", c.textSecondary, 12)
                     Icon(if (shut) "chevron-right" else "chevron-down", c.textSecondary, 16.dp, Modifier.padding(start = 6.dp))
                 }
                 // 按截止看时分组是分区, 不再标分区; 其余维度标出分区以便区分生活与开发
@@ -169,33 +179,20 @@ private fun LazyListScope.section(s: TodoSection, closed: Set<String>, toggle: (
 @Composable
 private fun SectionHeader(s: TodoSection) {
     val c = Aioa.colors
-    Row(Modifier.fillMaxWidth().background(c.background).padding(start = 2.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().background(c.page).padding(start = 16.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (s.repo != null) {
-            Box(Modifier.size(9.dp).clip(RoundedCornerShape(2.dp)).background(repoColor(s.repo)))
+            Box(Modifier.size(9.dp).clip(SWATCH).background(repoColor(s.repo)))
             Spacer(Modifier.width(7.dp))
         }
-        Text(s.title, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        Text(s.sub, Modifier.padding(start = 8.dp), color = c.textSecondary, fontSize = 12.sp)
+        KText(s.title, c.text, 15, weight = FontWeight.SemiBold)
+        KText(s.sub, c.textSecondary, 12, Modifier.padding(start = 8.dp))
     }
 }
 
+/** 看板维度切换: kit Tabs (分段, 带图标), 与页边距对齐。 */
 @Composable
 private fun AxisSwitch(axis: TodoAxis, set: (TodoAxis) -> Unit) {
-    val c = Aioa.colors
-    Row(Modifier.fillMaxWidth().padding(horizontal = PAD.dp, vertical = 8.dp).clip(RoundedCornerShape(10.dp)).background(c.surfaceAlt).padding(3.dp)) {
-        for (a in TodoAxis.entries) {
-            val on = a == axis
-            val (label, icon) = a.label to a.icon
-            Row(
-                Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (on) c.surface else Color.Transparent).clickable { set(a) }.padding(vertical = 7.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(icon, if (on) c.text else c.textSecondary, 14.dp)
-                Text(label, Modifier.padding(start = 5.dp), color = if (on) c.text else c.textSecondary, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
-            }
-        }
-    }
+    Tabs(TodoAxis.entries.map { TabItem(it.name, it.label, it.icon) }, axis.name, { id -> set(TodoAxis.valueOf(id)) }, Modifier.fillMaxWidth().padding(horizontal = PAD.dp, vertical = 8.dp))
 }
 
 @Composable
@@ -221,13 +218,14 @@ private fun BarChip(icon: String, label: String, on: Boolean, onClick: () -> Uni
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, if (on) c.accent else c.textSecondary, 14.dp)
-        Text(label, Modifier.padding(start = 5.dp), color = if (on) c.accent else c.text, fontSize = 13.sp)
+        KText(label, if (on) c.accent else c.text, 13, Modifier.padding(start = 5.dp))
     }
 }
 
+/** 加载 / 空: 统一状态外壳, 左缘与卡片里的字对齐。 */
 @Composable
-private fun Empty(text: String) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(text, color = Aioa.colors.textSecondary, fontSize = 13.sp) }
+private fun Empty(text: String, loading: Boolean = false) {
+    Box(Modifier.fillMaxSize().padding(horizontal = (PAD * 2).dp, vertical = 16.dp)) { StateBody(if (loading) CardState.Loading else CardState.Empty, text, emptyIcon = "list-checks") {} }
 }
 
 /** 待办群顶上的 聊天 / 待办 切换。 */
@@ -242,7 +240,7 @@ fun ChatTodoTabs(todo: Boolean, set: (Boolean) -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(icon, if (sel) c.onAccent else c.textSecondary, 14.dp)
-                Text(label, Modifier.padding(start = 5.dp), color = if (sel) c.onAccent else c.text, fontSize = 13.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal)
+                KText(label, if (sel) c.onAccent else c.text, 13, Modifier.padding(start = 5.dp), weight = if (sel) FontWeight.SemiBold else FontWeight.Normal)
             }
         }
     }

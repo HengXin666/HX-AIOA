@@ -149,7 +149,7 @@ fun PluginDetailPage(id: String, onBack: () -> Unit, onChanged: () -> Unit, open
             SettingsGroup("已安装", d.schedule?.let { "建议的定时: $it" }) {
                 if (installed.channel.isNotEmpty()) {
                     InfoRow("群", installed.channel)
-                    RowDivider()
+                    RowDivider(false)
                 }
                 ActionRow(
                     if (busy) "更新中..." else if (e.outdated) "更新到 v${e.allowed?.version}" else "重新应用放行的版本",
@@ -162,12 +162,12 @@ fun PluginDetailPage(id: String, onBack: () -> Unit, onChanged: () -> Unit, open
                         busy = false
                     }
                 }
-                RowDivider()
+                RowDivider(false)
                 SwitchRow("自动更新", installed.auto, "管理员放行新版后自动换上, Agent 长连会立即收到。群, 密钥, 待办都不变。") { on ->
                     scope.launch { api.setAuto(id, on).onSuccess { reload() }.onFailure { error = it.message } }
                 }
                 if (installed.channel.isNotEmpty()) {
-                    RowDivider()
+                    RowDivider(false)
                     ActionRow("打开群", "message-circle") { openGroup(installed.channel) }
                 }
                 RowDivider()

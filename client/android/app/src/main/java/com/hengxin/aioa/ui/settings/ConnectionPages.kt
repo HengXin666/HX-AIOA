@@ -166,13 +166,13 @@ fun LinkLogPage(model: SettingsModel, onBack: (() -> Unit)?) {
     SettingsPageFrame(SettingsPage.LINK_LOG.title, onBack) {
         SettingsGroup(footer = "每项单独开关。收帧: 后台连接每收到一帧记一行, 找是什么在频繁唤醒手机。请求: 每个 HTTP 请求记方法, 路径, 状态, 耗时。失败转发: 失败的请求和长连接断线攒起来, 搭后台看门狗唤醒时发到下面的群; 外部地址只记主机名。统计与耗电采样不论开关都在记, 不额外唤醒。") {
             SwitchRow("记录收帧", model.debugOn, onChange = model::setDebug)
-            RowDivider()
+            RowDivider(false)
             SwitchRow("记录请求", model.httpOn, onChange = model::setHttp)
-            RowDivider()
+            RowDivider(false)
             SwitchRow("失败转发到群", model.forwardOn, onChange = model::setForward)
-            RowDivider()
+            RowDivider(false)
             InputRow("转发到的群", model.forwardGroup, DebugForward.DEFAULT_GROUP, onChange = model::changeForwardGroup)
-            RowDivider()
+            RowDivider(false)
             ActionRow(TEXT_REFRESH, ICON_REFRESH, onClick = model::refreshProxy)
         }
         if (model.httpOn) SettingsGroup("最近的请求 (最新在前)", "长连接建连也是一次请求 (101)。经常 4xx / 5xx 或耗时很长的路径就是要查的。") {

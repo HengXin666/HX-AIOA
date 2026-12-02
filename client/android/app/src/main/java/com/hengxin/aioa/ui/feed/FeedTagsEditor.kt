@@ -1,5 +1,14 @@
 package com.hengxin.aioa.ui.feed
 
+import com.hengxin.aioa.ui.DialogTitle
+import com.hengxin.aioa.ui.DialogAction
+import com.hengxin.aioa.kit.HxButtonVariant
+import com.hengxin.aioa.kit.HxButtonSize
+import com.hengxin.aioa.kit.HxButton
+import com.hengxin.aioa.kit.Field
+import com.hengxin.aioa.kit.AioaShape
+import com.hengxin.aioa.kit.Text as KText
+import com.hengxin.aioa.kit.Paragraph
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,8 +28,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import com.hengxin.aioa.kit.AlertDialog
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
 import com.hengxin.aioa.kit.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,7 +45,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Icon
 
-private val SHAPE = RoundedCornerShape(16.dp)
+private val SHAPE = RoundedCornerShape(AioaShape.container)
 private const val NEW = -1
 
 /**
@@ -51,23 +58,23 @@ fun FeedTagsDialog(current: List<FeedTag>, onDismiss: () -> Unit, onSave: (List<
     var tags by remember { mutableStateOf(current) }
     var editing by remember { mutableStateOf<Int?>(null) }
     Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxWidth(0.92f).clip(SHAPE).background(c.surface).padding(16.dp)) {
-            Text("信息流标签", color = c.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            Text("Agent 只能用这里的标签, 拿不准时取排在前面的; 定义写清楚, 同一类东西才不会被分到不同标签。", Modifier.padding(top = 4.dp), color = c.textSecondary, fontSize = 12.sp, lineHeight = 17.sp)
+        Column(Modifier.fillMaxWidth(0.92f).clip(SHAPE).background(c.popover).padding(20.dp)) {
+            KText("信息流标签", c.text, 17, weight = FontWeight.SemiBold)
+            Paragraph("Agent 只能用这里的标签, 拿不准时取排在前面的; 定义写清楚, 同一类东西才不会被分到不同标签。", c.textSecondary, 12, modifier = Modifier.padding(top = 4.dp))
             Column(Modifier.padding(top = 10.dp).heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 tags.forEachIndexed { i, t ->
                     TagRow(t, i > 0, i < tags.lastIndex, { editing = i }, { tags = tags.swap(i, i - 1) }, { tags = tags.swap(i, i + 1) }) { tags = tags.filterIndexed { j, _ -> j != i } }
                 }
-                if (tags.size < MAX_TAGS) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { editing = NEW }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (tags.size < MAX_TAGS) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(AioaShape.control)).clickable { editing = NEW }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon("tag", c.accent, 16.dp)
-                    Text("添加标签", Modifier.padding(start = 6.dp), color = c.accent, fontSize = 14.sp)
+                    Paragraph("添加标签", c.accent, 14, modifier = Modifier.padding(start = 6.dp))
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton({ onSave(null); onDismiss() }) { Text("恢复默认", color = c.textSecondary) }
+                HxButton("恢复默认", { onSave(null); onDismiss() }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm)
                 Spacer(Modifier.weight(1f))
-                TextButton(onDismiss) { Text("取消") }
-                TextButton({ onSave(tags); onDismiss() }, enabled = tags.isNotEmpty() && tags != current) { Text("保存") }
+                DialogAction("取消", onClick = onDismiss)
+                DialogAction("保存", enabled = tags.isNotEmpty() && tags != current) { onSave(tags); onDismiss() }
             }
         }
     }
@@ -85,11 +92,11 @@ private fun <T> List<T>.swap(a: Int, b: Int): List<T> = toMutableList().also { v
 @Composable
 private fun TagRow(t: FeedTag, up: Boolean, down: Boolean, onEdit: () -> Unit, onUp: () -> Unit, onDown: () -> Unit, onDelete: () -> Unit) {
     val c = Aioa.colors
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.surfaceAlt).clickable(onClick = onEdit).padding(start = 10.dp, top = 8.dp, bottom = 8.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(AioaShape.control)).background(c.surfaceAlt).clickable(onClick = onEdit).padding(start = 10.dp, top = 8.dp, bottom = 8.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(10.dp).clip(CircleShape).background(tagColor(t.color)))
         Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-            Text("${t.label}  ${t.id}", color = c.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            Text(t.desc.ifEmpty { "还没写定义" }, color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2)
+            KText("${t.label}  ${t.id}", c.text, 14, weight = FontWeight.Medium)
+            Paragraph(t.desc.ifEmpty { "还没写定义" }, c.textSecondary, 12, maxLines = 2)
         }
         IconBtn("chevron-up", up, onUp)
         IconBtn("chevron-down", down, onDown)
@@ -124,22 +131,22 @@ private fun TagEditDialog(old: FeedTag?, others: List<FeedTag>, onDismiss: () ->
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (old == null) "添加标签" else "修改标签") },
+        title = { DialogTitle(if (old == null) "添加标签" else "修改标签") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(id, { id = it.lowercase().take(16) }, label = { Text("id (英文)") }, singleLine = true, enabled = old == null)
-                OutlinedTextField(label, { label = it.take(MAX_TAG_LABEL) }, label = { Text("名称") }, singleLine = true)
-                OutlinedTextField(desc, { desc = it.take(MAX_TAG_DESC) }, label = { Text("归类定义") }, minLines = 2)
+                Field(id, { id = it.lowercase().take(16) }, Modifier.fillMaxWidth(), label = "id (英文)", enabled = old == null)
+                Field(label, { label = it.take(MAX_TAG_LABEL) }, Modifier.fillMaxWidth(), label = "名称")
+                Field(desc, { desc = it.take(MAX_TAG_DESC) }, Modifier.fillMaxWidth(), label = "归类定义", singleLine = false, minLines = 2)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     FEED_COLORS.forEach { k ->
                         val on = k == color
                         Box(Modifier.size(26.dp).clip(CircleShape).background(tagColor(k)).border(if (on) 3.dp else 0.dp, c.text, CircleShape).clickable { color = k })
                     }
                 }
-                err?.let { Text(it, color = c.danger, fontSize = 12.sp) }
+                err?.let { Paragraph(it, c.danger, 12) }
             }
         },
-        confirmButton = { TextButton({ onDone(FeedTag(id, label.trim(), desc.trim(), color)) }, enabled = err == null) { Text("确定") } },
-        dismissButton = { TextButton(onDismiss) { Text("取消") } },
+        confirmButton = { DialogAction("确定", enabled = err == null) { onDone(FeedTag(id, label.trim(), desc.trim(), color)) } },
+        dismissButton = { DialogAction("取消", onClick = onDismiss) },
     )
 }

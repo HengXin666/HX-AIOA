@@ -1,5 +1,8 @@
 package com.hengxin.aioa.ui.feed
 
+import com.hengxin.aioa.kit.AioaShape
+import com.hengxin.aioa.kit.Text as KText
+import com.hengxin.aioa.kit.Paragraph
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,7 +48,7 @@ import com.hengxin.aioa.ui.chat.MailAvatar
 private const val SOFT = 0.12f
 private const val USED_ALPHA = 0.55f
 private const val COLLAPSED = 3
-private val CARD = RoundedCornerShape(14.dp)
+private val CARD = RoundedCornerShape(AioaShape.container)
 private val TAG = RoundedCornerShape(5.dp)
 
 @Composable
@@ -56,7 +58,7 @@ fun statusColor(st: String): Color = Aioa.colors.let { c ->
 
 @Composable
 fun SoftTag(text: String, color: Color) {
-    Text(text, Modifier.clip(TAG).background(color.copy(alpha = SOFT)).padding(horizontal = 6.dp, vertical = 1.dp), color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+    KText(text, color, 11, Modifier.clip(TAG).background(color.copy(alpha = SOFT)).padding(horizontal = 6.dp, vertical = 1.dp), weight = FontWeight.SemiBold)
 }
 
 /** 一条推送: 站点, 类别, 状态, 收藏, 标题, 摘要, 要做什么, 热度 / 截止 / 链接; 用过了的变淡。点哪里都先出过渡层 (FeedPeek)。 */
@@ -84,7 +86,7 @@ fun FeedItemCard(it: FeedItem, marks: FeedMarks, modifier: Modifier = Modifier, 
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val site = it.site
                 if (site != null) MailAvatar(site, site, 22.dp, fill = true)
-                Text(site ?: it.source, Modifier.weight(1f, fill = false), color = c.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                KText(site ?: it.source, c.textSecondary, 12, Modifier.weight(1f, fill = false))
                 if (it.kind != TAG_OTHER) SoftTag(LocalFeedTags.current.labelOf(it.kind), kindColor(it.kind))
                 st?.let { s -> SoftTag(STATUS_LABEL.getValue(s), statusColor(s)) }
                 if (used) SoftTag("用过了", c.textSecondary)
@@ -93,16 +95,13 @@ fun FeedItemCard(it: FeedItem, marks: FeedMarks, modifier: Modifier = Modifier, 
                 Icon("star", if (star) c.warning else c.textSecondary, 17.dp)
             }
         }
-        Text(
-            it.title, Modifier.padding(top = 6.dp), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, lineHeight = 21.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
-            textDecoration = if (dead) TextDecoration.LineThrough else null,
-        )
-        it.summary?.let { s -> Text(s, Modifier.padding(top = 4.dp), color = c.textSecondary, fontSize = 13.sp, lineHeight = 19.sp, maxLines = 4, overflow = TextOverflow.Ellipsis) }
+        FeedTitle(it.title, CARD_TITLE_SP, dead, Modifier.padding(top = 6.dp), maxLines = 3)
+        it.summary?.let { s -> Paragraph(s, c.textSecondary, 13, maxLines = 4, modifier = Modifier.padding(top = 4.dp)) }
         it.todo?.let { s ->
-            Row(Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(c.surfaceAlt).padding(horizontal = 10.dp, vertical = 7.dp)) {
+            Row(Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(AioaShape.tag)).background(c.surfaceAlt).padding(horizontal = 10.dp, vertical = 7.dp)) {
                 Icon("list-checks", c.accent, 15.dp, Modifier.padding(top = 1.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(s, color = c.text, fontSize = 13.sp, lineHeight = 18.sp)
+                Paragraph(s, c.text, 13)
             }
         }
         // 左下: 时间和计数 (拿不到的不画); 右下: 链接, 多个时只露第一个并标 +N, 点了也先出过渡层
@@ -124,7 +123,7 @@ fun LinkChip(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) 
     Row(modifier.clip(TAG).clickable(onClick = onClick).padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon("link", c.accent, 13.dp)
         Spacer(Modifier.width(3.dp))
-        Text(label, color = c.accent, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        KText(label, c.accent, 12)
     }
 }
 
@@ -158,7 +157,7 @@ fun Meta(icon: String, text: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, c.textSecondary, 13.dp)
         Spacer(Modifier.width(3.dp))
-        Text(text, color = c.textSecondary, fontSize = 12.sp)
+        Paragraph(text, c.textSecondary, 12)
     }
 }
 
@@ -173,7 +172,7 @@ fun FeedBubble(m: ServerFrame.Msg, footer: @Composable () -> Unit) {
     if (items.isEmpty()) return
     Column(Modifier.padding(top = 2.dp).animateContentSize()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("${items.first().source} · ${items.size} 条", color = c.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            KText("${items.first().source} · ${items.size} 条", c.text, 14, weight = FontWeight.SemiBold)
             val tags = LocalFeedTags.current
             items.groupingBy { it.kind }.eachCount().filterKeys { it != TAG_OTHER }.forEach { (k, n) -> SoftTag("${tags.labelOf(k)} $n", kindColor(k)) }
         }
@@ -183,7 +182,7 @@ fun FeedBubble(m: ServerFrame.Msg, footer: @Composable () -> Unit) {
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (items.size > COLLAPSED) {
                 Row(Modifier.clip(TAG).clickable { all = !all }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (all) "收起" else "展开其余 ${items.size - COLLAPSED} 条", color = c.accent, fontSize = 13.sp)
+                    Paragraph(if (all) "收起" else "展开其余 ${items.size - COLLAPSED} 条", c.accent, 13)
                     Icon(if (all) "chevron-up" else "chevron-down", c.accent, 15.dp)
                 }
             }
@@ -191,4 +190,26 @@ fun FeedBubble(m: ServerFrame.Msg, footer: @Composable () -> Unit) {
             footer()
         }
     }
+}
+
+// 标题档位: 卡片 15, 详情 18; 行高 +6 (同 kit Paragraph)
+internal const val CARD_TITLE_SP = 15
+internal const val PEEK_TITLE_SP = 18
+
+/** 条目标题: kit 字体与字距, 可换行, 失效的条目划掉 (kit Text 没有删除线, 这里用 BasicText)。 */
+@Composable
+internal fun FeedTitle(text: String, sizeSp: Int, dead: Boolean, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) {
+    androidx.compose.foundation.text.BasicText(
+        text,
+        modifier,
+        style = androidx.compose.ui.text.TextStyle(
+            color = Aioa.colors.text,
+            fontSize = sizeSp.sp,
+            fontWeight = FontWeight.SemiBold,
+            lineHeight = (sizeSp + 6).sp,
+            textDecoration = if (dead) TextDecoration.LineThrough else null,
+        ),
+        overflow = TextOverflow.Ellipsis,
+        maxLines = maxLines,
+    )
 }

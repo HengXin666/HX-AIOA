@@ -38,6 +38,14 @@ val PAGE_SCREENS: List<Pair<String, @Composable () -> Unit>> = listOf(
     "5-github" to { PgGithub() },
     "6-states" to { PgStates() },
     "7-plugin" to { PgPlugin() },
+    // 第三批 (#230): 页面内部布局
+    "8-source-add" to { PgSourceAdd() },
+    "9-docker" to { PgDocker() },
+    "10-drive" to { PgDrive() },
+    "11-transfers" to { PgDriveTransfers() },
+    "12-agent" to { PgAgent() },
+    "13-todo" to { PgTodoSheet() },
+    "14-report" to { PgReport() },
 )
 
 /** 画廊 "页面布局" 页: 每屏放进手机高的框里, 框内的页自己滚动, 不与画廊外层的滚动套在一起。 */

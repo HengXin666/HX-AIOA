@@ -2,31 +2,36 @@ package com.hengxin.aioa.ui.agents
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.AioaShape
+import com.hengxin.aioa.kit.Chip
+import com.hengxin.aioa.kit.HomeRow
+import com.hengxin.aioa.kit.ListGroup
+import com.hengxin.aioa.kit.Paragraph
+import com.hengxin.aioa.kit.Text
 
 // 接入向导第二步与接入后的引导 (#161): 任务怎么写, 定时不用选, 之后怎么继续布置
-private val BOX = RoundedCornerShape(12.dp)
+// 说明块: 与分组同一种底 (ListGroup), 组内左右 16; 醒目提示用危险色淡底
+private val TIP_PAD = 16.dp
+private const val TIP_SP = 13
+private const val SMALL_SP = 12
+private const val DANGER_WASH = 0.1f
 
 /** 任务模板: 名字与一句话任务, 都按 "什么时候算有事, 做什么, 结果什么样, 没事怎么办" 写。 */
 data class TaskTemplate(val label: String, val task: String)
@@ -56,34 +61,31 @@ private const val MODE_HINT = "仅推送: 装好命令行与 skill 后用它自�
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ModePicker(mode: String, setMode: (String) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("接法", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FormLabel("接法")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            MODE_CHOICES.forEach { (m, label) -> FilterChip(mode == m, { setMode(m) }, { Text(label) }) }
+            MODE_CHOICES.forEach { (m, label) -> Chip(label, mode == m) { setMode(m) } }
         }
-        Text(MODE_HINT, fontSize = 12.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.outline)
+        Paragraph(MODE_HINT, Aioa.colors.textSecondary, SMALL_SP)
     }
 }
 
-/** 第二步的说明区: 一段可展开的 "任务怎么写", 完整接入时再加定时不用选的说明。 */
+/** 第二步的说明区: 一段可展开的 "任务怎么写" (分组卡片, 标题行点开), 完整接入时再加定时不用选的说明。 */
 @Composable
 fun TaskGuide(schedule: Boolean = true) {
-    val c = MaterialTheme.colorScheme
+    val c = Aioa.colors
     var open by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().background(c.surfaceVariant.copy(alpha = 0.6f), BOX), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("任务怎么写", Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            Text(if (open) "收起" else "看写法", fontSize = 12.sp, color = c.primary)
-        }
+    ListGroup {
+        HomeRow("任务怎么写", end = { Text(if (open) "收起" else "看写法", c.accent, SMALL_SP) }, onClick = { open = !open })
         AnimatedVisibility(open) {
-            Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("像交代给同事一样, 一两句写清四件事:", fontSize = 13.sp)
-                TIPS.forEachIndexed { i, t -> Text("${i + 1}. $t", fontSize = 13.sp, lineHeight = 19.sp) }
-                Text("例: 盯着 HX-AIOA 的 issue, 有人提新 issue 时在群里发一条: 标题, 一句话说要做什么, 链接; 没有新的就不出声。", fontSize = 12.sp, lineHeight = 18.sp, color = c.outline)
+            Column(Modifier.padding(start = TIP_PAD, end = TIP_PAD, bottom = TIP_PAD), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Paragraph("像交代给同事一样, 一两句写清四件事:", c.text, TIP_SP)
+                TIPS.forEachIndexed { i, t -> Paragraph("${i + 1}. $t", c.text, TIP_SP) }
+                Paragraph("例: 盯着 HX-AIOA 的 issue, 有人提新 issue 时在群里发一条: 标题, 一句话说要做什么, 链接; 没有新的就不出声。", c.textSecondary, SMALL_SP)
             }
         }
     }
-    if (schedule) Text("多久跑一次不用选: 它按事件集中的时段自动安排 (群里有人说话的时间, 或任务要盯的来源发新内容的时间), 闲时少跑, 没事时几乎不花额度。想要固定时刻 (如每天 9 点), 写进任务或之后在群里跟它说, 它照做并替你权衡。", fontSize = 12.sp, lineHeight = 18.sp, color = c.outline)
+    if (schedule) Paragraph("多久跑一次不用选: 它按事件集中的时段自动安排 (群里有人说话的时间, 或任务要盯的来源发新内容的时间), 闲时少跑, 没事时几乎不花额度。想要固定时刻 (如每天 9 点), 写进任务或之后在群里跟它说, 它照做并替你权衡。", c.textSecondary, SMALL_SP)
 }
 
 private fun nextSteps(name: String) = listOf(
@@ -102,10 +104,12 @@ private fun pushNextSteps(name: String) = listOf(
 /** 接上之后: 怎么继续给它布置任务。 */
 @Composable
 fun NextSteps(name: String, push: Boolean = false) {
-    val c = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().background(c.surfaceVariant.copy(alpha = 0.6f), BOX).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("接下来", fontSize = 14.sp, fontWeight = FontWeight.Medium)
-        (if (push) pushNextSteps(name) else nextSteps(name)).forEach { Text("· $it", fontSize = 13.sp, lineHeight = 19.sp) }
+    val c = Aioa.colors
+    ListGroup {
+        Column(Modifier.padding(TIP_PAD), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("接下来", c.text, 14, weight = FontWeight.Medium)
+            (if (push) pushNextSteps(name) else nextSteps(name)).forEach { Paragraph("· $it", c.text, TIP_SP) }
+        }
     }
 }
 
@@ -117,7 +121,7 @@ private const val TASK_KEEP = "原来定时任务里写的任务, 原样保留"
 /** 复制接入语前的提示: 没写任务时醒目地指到 "要你做的事" 那一段, 与 Web 的 TaskHint 一致。 */
 @Composable
 fun TaskHint(prompt: String) {
-    val c = MaterialTheme.colorScheme
+    val c = Aioa.colors
     val fill = TASK_FILL in prompt
     val text = when {
         fill -> "复制后先找到 \"$TASK_MARK\" 那一段 (两条 === 线中间), 把尖括号那一行换成你的任务再发。别加在最后, 不然它会当成一句普通的话。"
@@ -125,10 +129,13 @@ fun TaskHint(prompt: String) {
         TASK_MARK in prompt -> "任务已经写在 \"$TASK_MARK\" 那一段 (两条 === 线中间), 想改就改那一段再发。"
         else -> return
     }
-    val bg = if (fill) c.errorContainer else c.surfaceVariant.copy(alpha = 0.6f)
-    val fg = if (fill) c.onErrorContainer else c.onSurfaceVariant
-    Column(Modifier.fillMaxWidth().background(bg, BOX).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (fill) Text("先填任务再发", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = fg)
-        Text(text, fontSize = 13.sp, lineHeight = 19.sp, color = fg)
+    val body = @Composable {
+        Column(Modifier.padding(TIP_PAD), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (fill) Text("先填任务再发", c.danger, 14, weight = FontWeight.Medium)
+            Paragraph(text, c.text, TIP_SP)
+        }
     }
+    // 没写任务时用危险色淡底醒目提示, 其余是普通分组卡片
+    if (fill) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(AioaShape.container)).background(c.danger.copy(alpha = DANGER_WASH))) { body() }
+    else ListGroup { body() }
 }

@@ -1,10 +1,10 @@
 package com.hengxin.aioa.ui.agents
 
+import com.hengxin.aioa.kit.Aioa
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -19,8 +19,6 @@ private const val MINUTE = 60_000L
 private const val HOUR = 60 * MINUTE
 private const val DAY = 24 * HOUR
 private const val TICK_MS = 15_000L
-private val LISTENING = Color(0xFF22C55E)
-private val PENDING = Color(0xFFF59E0B)
 
 /** Agent 的状态: 正在监听 > 已接入 > 待重新报到 > 还没接入。 */
 enum class AgentState { LISTENING, JOINED, PENDING, WAITING }
@@ -67,12 +65,13 @@ fun until(ts: Long, now: Long): String {
 
 @Composable
 fun StatusDot(state: AgentState, size: Dp = 10.dp) {
-    val c = MaterialTheme.colorScheme
+    // 语义色走主题 (#230): 监听是成功绿, 待报到是警告黄, 已接入是强调色, 未接入是次要色
+    val c = Aioa.colors
     val color = when (state) {
-        AgentState.LISTENING -> LISTENING
-        AgentState.JOINED -> c.primary
-        AgentState.PENDING -> PENDING
-        AgentState.WAITING -> c.outline
+        AgentState.LISTENING -> c.success
+        AgentState.JOINED -> c.accent
+        AgentState.PENDING -> c.warning
+        AgentState.WAITING -> c.textSecondary
     }
     Box(Modifier.size(size).background(color, CircleShape))
 }

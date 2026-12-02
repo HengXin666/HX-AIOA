@@ -56,27 +56,27 @@ fun GhSection() {
     if (s.auth == null) return Authorize(api, s.device) { reload(true) }
     SettingsGroup("GitHub 账号", "令牌加密存在你的服务端, 不下发给手机和任何 Agent。") {
         InfoRow("账号", s.auth.login)
-        RowDivider()
+        RowDivider(false)
         InfoRow("方式", if (s.auth.kind == "pat") "令牌" else "设备码授权")
         s.auth.expires?.let {
-            RowDivider()
+            RowDivider(false)
             InfoRow("令牌到期", time(it) + if (s.auth.renewable) " (自动续期)" else " (不能自动续期)")
             if (!s.auth.renewable) NoteRow(if (it < System.currentTimeMillis()) "已过期, 请重新授权。" else "部署没配 GH_CLIENT_SECRET, 到期后要重新授权, 到期前 2 小时会发提醒。", c.danger)
         }
-        RowDivider()
+        RowDivider(false)
         ActionRow("撤销授权", "trash-2", danger = true) { scope.launch { api.revoke().onSuccess { repos = null; reload(false) }.onFailure { error = it.message } } }
     }
     RepoRules(s.rules) { r -> st = s.copy(rules = r); scope.launch { api.setRules(r).onSuccess { reload(false) }.onFailure { error = it.message } } }
     RepoList(repos, s.rules, { reload(true) }) { r -> scope.launch { api.setRules(r).onSuccess { reload(false) }.onFailure { error = it.message } } }
     if (s.agents.isNotEmpty()) SettingsGroup("能用它的群 Agent", "声明了依赖的插件 Agent 默认打开, 其他默认关。") {
         s.agents.forEachIndexed { i, a ->
-            if (i > 0) RowDivider()
+            if (i > 0) RowDivider(false)
             SwitchRow(a.name, a.allowed, a.channel + if (a.dep) " · 插件声明了依赖" else "") { on -> scope.launch { api.setAgent(a.keyId, on).onSuccess { reload(false) }.onFailure { error = it.message } } }
         }
     }
     if (s.ops.isNotEmpty()) SettingsGroup("最近操作") {
         s.ops.take(OPS_SHOWN).forEachIndexed { i, o ->
-            if (i > 0) RowDivider()
+            if (i > 0) RowDivider(false)
             InfoRow("${o.by} ${o.op} ${o.repo.substringAfter('/')}${o.issue?.let { "#$it" } ?: ""}", time(o.ts) + if (o.ok) "" else " 失败", if (o.ok) null else c.danger)
         }
     }
@@ -110,18 +110,18 @@ private fun Authorize(api: GhApi, device: Boolean, done: () -> Unit) {
             ActionRow("获取授权码", "monitor", enabled = device) { scope.launch { api.startDevice().onSuccess { dev = it; note = null }.onFailure { note = it.message } } }
         } else {
             InfoRow("授权码", d.userCode, c.accent)
-            RowDivider()
+            RowDivider(false)
             ActionRow("复制码", "copy", value = d.verifyUrl.removePrefix("https://")) { clipboard.setText(AnnotatedString(d.userCode)) }
             RowDivider()
             ActionRow("在这台手机上打开", "external-link") { clipboard.setText(AnnotatedString(d.userCode)); Browser.open(context, d.verifyUrl) }
-            RowDivider()
+            RowDivider(false)
             NoteRow("等你在 GitHub 上点 Authorize, 完成后自动刷新, ${time(d.expires)} 前有效。", c.textSecondary)
         }
-        note?.let { RowDivider(); NoteRow(it, c.danger) }
+        note?.let { RowDivider(false); NoteRow(it, c.danger) }
     }
     SettingsGroup("粘贴令牌", "fine-grained token, 仓库按需选, 权限给 Issues 读写。不能自动续期。") {
         InputRow("令牌", token, "github_pat_...", secret = true) { token = it.trim() }
-        RowDivider()
+        RowDivider(false)
         ActionRow("去 GitHub 新建令牌", "external-link") { Browser.open(context, PAT_URL) }
     }
     PrimaryAction("保存令牌", enabled = token.length > 20) { scope.launch { api.setToken(token).onSuccess { token = ""; done() }.onFailure { note = it.message } } }
@@ -137,7 +137,7 @@ private fun RepoRules(r: GhRules, set: (GhRules) -> Unit) {
         }
         RowDivider(indent = false)
         SwitchRow("全部公开仓库", r.public) { set(r.copy(public = it)) }
-        RowDivider()
+        RowDivider(false)
         SwitchRow("全部私有仓库", r.private) { set(r.copy(private = it)) }
     }
 }
@@ -148,7 +148,7 @@ private fun RepoList(list: List<GhRepo>?, r: GhRules, refresh: () -> Unit, set: 
     SettingsGroup("仓库 (放行 $n / ${list?.size ?: 0})") {
         ActionRow("刷新列表", "refresh-cw") { refresh() }
         list?.forEach { repo ->
-            RowDivider()
+            RowDivider(false)
             val hint = listOfNotNull(if (repo.private) "私有" else "公开", if (repo.pushed > 0) "最近提交 ${date(repo.pushed)}" else null, if (repo.repo in r.repos) "手动放行" else if (repo.repo in r.deny) "手动排除" else null).joinToString(" · ")
             SwitchRow(repo.repo, repo.allowed, hint) { on ->
                 set(if (on) r.copy(repos = r.repos + repo.repo, deny = r.deny - repo.repo) else r.copy(repos = r.repos - repo.repo, deny = r.deny + repo.repo))

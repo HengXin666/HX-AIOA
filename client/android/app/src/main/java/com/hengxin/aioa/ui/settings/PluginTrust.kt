@@ -27,11 +27,11 @@ fun TrustGroup(d: PluginDetail, enabled: Boolean, onSet: (Boolean, Boolean) -> U
         val via = d.trustVia != null
         SwitchRow("新版自动放行", d.trust, if (via) "随私有源整源信任, 要关请到 \"市场源\" 关掉 \"信任此源全部插件\"。" else null) { on -> if (enabled && !via) onSet(on, d.trustMajor) }
         if (d.trust) {
-            RowDivider()
+            RowDivider(false)
             SwitchRow("含大版本", d.trustMajor, "主版本号变了也自动放行; 关着时大版本要手动放行。") { on -> if (enabled && !via) onSet(true, on) }
         }
         d.trustLog.forEach {
-            RowDivider()
+            RowDivider(false)
             NoteRow(it)
         }
     }

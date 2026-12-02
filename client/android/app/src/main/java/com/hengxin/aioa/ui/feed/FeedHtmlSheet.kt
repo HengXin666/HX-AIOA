@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.feed
 
+import com.hengxin.aioa.kit.Text as KText
+import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.DialogBackdrop
 import com.hengxin.aioa.kit.page
 import androidx.activity.compose.BackHandler
@@ -12,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import com.hengxin.aioa.kit.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -36,8 +37,8 @@ fun FeedHtmlSheet(title: String, html: String, onClose: () -> Unit) {
         BackHandler(onBack = onClose)
         DialogBackdrop { Column(Modifier.fillMaxSize().systemBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, Modifier.weight(1f), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                TextButton(onClose) { Text("关闭", color = c.accent, fontSize = 14.sp) }
+                KText(title, c.text, 15, Modifier.weight(1f), weight = FontWeight.SemiBold)
+                TextButton(onClose) { KText("关闭", c.accent, 14) }
             }
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp)) {
                 HtmlCard(html, maxHeight = HTML_MAX_DP.dp)

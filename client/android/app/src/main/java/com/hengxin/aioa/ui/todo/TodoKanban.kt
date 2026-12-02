@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.todo
 
+import com.hengxin.aioa.kit.AioaShape
+import com.hengxin.aioa.kit.Text as KText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,7 +36,7 @@ private const val COL_MAX = 340
 private const val COL_GAP = 10
 private const val SIDE = 14
 private const val FAB_ROOM = 88
-private val COL_SHAPE = RoundedCornerShape(14.dp)
+private val COL_SHAPE = RoundedCornerShape(AioaShape.container)
 
 /** 看板: 每列一种状态, 列里是父子树; 点一行出详情 (改状态, 优先级, 编辑), 勾选即完成。 */
 @Composable
@@ -71,11 +73,11 @@ private fun KanbanColumn(
     val c = Aioa.colors
     Column(modifier.padding(top = 4.dp, bottom = 12.dp).clip(COL_SHAPE).background(c.surface)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(9.dp).clip(RoundedCornerShape(2.dp)).background(columnTint(col.state)))
-            Text(stateLabel(col.state), Modifier.padding(start = 8.dp).weight(1f), color = c.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Text("${col.count}", color = c.textSecondary, fontSize = 12.sp)
+            Box(Modifier.size(9.dp).clip(RoundedCornerShape(AioaShape.tag / 3)).background(columnTint(col.state)))
+            KText(stateLabel(col.state), c.text, 14, Modifier.padding(start = 8.dp).weight(1f), weight = FontWeight.SemiBold)
+            KText("${col.count}", c.textSecondary, 12)
         }
-        if (col.nodes.isEmpty()) Text("没有${stateLabel(col.state)}的待办", Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = c.textSecondary, fontSize = 12.sp)
+        if (col.nodes.isEmpty()) KText("没有${stateLabel(col.state)}的待办", c.textSecondary, 12, Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
         LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = FAB_ROOM.dp)) {
             items(col.nodes, key = { "${col.state}|${it.row.uid()}" }) { n ->
                 NodeRows(n, 0, closed, toggle, open, showRepo = showRepo, showArea = true, tick = tick)
