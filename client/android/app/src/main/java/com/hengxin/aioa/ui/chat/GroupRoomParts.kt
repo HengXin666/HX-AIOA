@@ -1,0 +1,150 @@
+package com.hengxin.aioa.ui.chat
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.Constants
+import com.hengxin.aioa.data.MessageDb
+import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.ChatAction
+import com.hengxin.aioa.kit.ChatMsg
+import com.hengxin.aioa.kit.ChatNote
+import com.hengxin.aioa.kit.ChatRoomHandler
+import com.hengxin.aioa.kit.HxButton
+import com.hengxin.aioa.kit.HxButtonSize
+import com.hengxin.aioa.kit.HxButtonVariant
+import com.hengxin.aioa.kit.Text
+import com.hengxin.aioa.kit.Who
+import com.hengxin.aioa.kit.isMe
+import com.hengxin.aioa.kit.pointerTap
+import com.hengxin.aioa.link.NavCodec
+import com.hengxin.aioa.link.NavRouter
+import com.hengxin.aioa.proto.ServerFrame
+import com.hengxin.aioa.ui.ChatGroups
+import com.hengxin.aioa.ui.ChatModel
+import com.hengxin.aioa.ui.FILE_TEXT_PREFIX
+import com.hengxin.aioa.ui.feed.FeedBubble
+import com.hengxin.aioa.ui.todo.TodoChips
+
+private const val MUTED = 0.65f
+private const val CODE_BG = 0.1f
+
+/** 能不能撤回: 自己的 2 分钟内, 管理员随时 (服务端再校验)。 */
+fun canRecall(msg: ServerFrame.Msg, admin: Boolean, now: Long = System.currentTimeMillis()): Boolean =
+    msg.seq > 0 && (admin || (msg.mine && now - msg.ts <= Constants.RECALL_WINDOW_MS))
+
+/**
+ * 群聊对 ChatRoom 动作的回应; 每次组合新建, 拿到的都是最新的群资料与回调。
+ * 长按菜单 (复制, 回复由 ChatRoom 内置) 对齐旧版 (#136): 转发, 收藏, 多选, 精选, 存到网盘, 撤回, 删除。
+ */
+internal class GroupHandler(
+    private val g: ChatGroups,
+    private val gr: GroupRoom,
+    private val composer: ComposerState,
+    private val admin: Boolean,
+    private val digests: List<Pair<String, String>>,
+    private val onForward: (ServerFrame.Msg) -> Unit,
+    private val onDigest: (ServerFrame.Msg) -> Unit,
+    private val onRemove: (ServerFrame.Msg) -> Unit,
+    private val onSaveDrive: ((ServerFrame.Msg) -> Unit)?,
+    private val onFace: (Who) -> Unit,
+    private val onFaceLong: (Who) -> Unit,
+    private val faces: Map<String, String>,
+    private val body: @Composable (ServerFrame.Msg, Color) -> Unit,
+    private val extras: List<ChatAction>,
+) : ChatRoomHandler {
+    override suspend fun send(msg: ChatMsg): Boolean {
+        // 点 ! 重发: 认领过的待发按 cid 重发 (上传的重新上传)
+        gr.cidOf(msg.id)?.let { cid -> g.pending.firstOrNull { it.cid == cid } }?.let { p ->
+            g.retry(p)
+            return g.pending.firstOrNull { it.cid == p.cid }?.failed != true
+        }
+        g.replyTo = msg.replyTo?.let { gr.source[it] }
+        val tokens = MentionOps.tokens(msg.text, composer.picked)
+        composer.picked.clear()
+        val before = g.pending.size
+        val ok = g.send(msg.text, tokens)
+        if (g.pending.size > before) g.pending.lastOrNull()?.let { gr.claim(msg.id, it.cid) }
+        return ok
+    }
+
+    override fun actions(msg: ChatMsg): List<ChatAction> {
+        val m = gr.source[msg.id] ?: return emptyList()
+        val dir = g.directory
+        return buildList {
+            add(ChatAction("forward", "转发") { onForward(m) })
+            add(ChatAction("star", if (dir.isFavorite(m.seq)) "取消收藏" else "收藏") { dir.toggleFavorite(m) })
+            add(ChatAction("list-checks", "多选") { gr.room.picked = setOf(msg.id) })
+            if (digests.size == 1) add(ChatAction("sparkles", "精选") { g.forward(m, digests[0].first) })
+            else if (digests.isNotEmpty()) add(ChatAction("sparkles", "精选") { onDigest(m) })
+            if (m.file != null) onSaveDrive?.let { save -> add(ChatAction("hard-drive", "存到网盘") { save(m) }) }
+            if (canRecall(m, admin)) add(ChatAction("undo-2", "撤回") { g.remove(m, MessageDb.RECALL_MODE) })
+            add(ChatAction("trash-2", "删除", danger = true) { onRemove(m) })
+        }
+    }
+
+    override fun onAvatar(who: Who) = onFace(who)
+    override val onAvatarLong: ((Who) -> Unit) get() = onFaceLong
+    override fun onBack() { if (gr.room.picked != null) gr.room.picked = null else g.close() }
+    override fun onMore() { g.page = com.hengxin.aioa.ui.ChatPage.SETTINGS }
+    override fun extras(): List<ChatAction> = extras
+    override fun onReachTop() = g.loadOlder()
+    override fun onQuote(id: String) { seqOf(id)?.let(g::jumpTo) }
+
+    // 主人给发送者设的图片, 成员头像, 系统来源图标: 有一样就用 App 的头像件, 否则组件库默认 (首字 / Agent 脸)
+    override fun avatar(who: Who): (@Composable (Dp) -> Unit)? {
+        if (who.isMe) return null
+        val face = Senders.avatarOf(who.id) ?: faces[who.id]
+        if (face == null && Senders.iconOf(who.id) == null) return null
+        return { size: Dp -> SenderFace(who.id, who.name, size, avatar = face) }
+    }
+
+    override fun content(msg: ChatMsg): (@Composable (Color) -> Unit)? {
+        gr.pendingOf[msg.id]?.let { p ->
+            val note = pendingNote(p) ?: return null
+            return { fg: Color ->
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(p.text, fg, 15, maxLines = Int.MAX_VALUE)
+                    if (p.failed) ChatNote(note, fg) else Text(note, fg.copy(alpha = MUTED), 12)
+                }
+            }
+        }
+        val m = gr.source[msg.id] ?: return null
+        return { fg: Color -> body(m, fg) }
+    }
+}
+
+/**
+ * 一条群消息的正文 (ChatRoom 自定义正文): 转发来源, 合并转发卡片, 推送卡片, HTML 卡片, 文件卡 + Markdown,
+ * 跳转目标 "打开", 插件按钮; 待办群在下面挂这条生出来的待办 (#122)。
+ */
+@Composable
+internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: Color, atNames: List<String>, onBundle: () -> Unit, todo: Boolean) {
+    val c = Aioa.colors
+    val muted = fg.copy(alpha = MUTED)
+    val md = MdColors(fg, muted, if (m.mine) fg else c.accent, fg.copy(alpha = CODE_BG), atNames)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        m.fwd?.let { Text("转发自 ${it.src}", muted, 12) }
+        val bundle = m.bundle
+        val html = m.html
+        when {
+            bundle != null -> Box(Modifier.pointerTap(onBundle)) { BundleCard(bundle) }
+            m.feed != null -> { FeedBubble(m) {}; m.acts?.let { NoticeActs(it) } }
+            html != null -> HtmlCard(html)
+            else -> {
+                m.file?.let { FileCard(it, fg) }
+                // 只发文件时正文就是 "[文件] 名字", 有文件卡就不重复
+                if (m.file == null || !m.text.startsWith(FILE_TEXT_PREFIX)) MarkdownText(m.text, md)
+                // 提醒直达: 消息带跳转目标 (data.open 或站内 data.url) 就给 "打开"
+                m.nav?.let { n -> HxButton("打开", { NavRouter.open(NavCodec.parse(n)) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, icon = "external-link") }
+                m.acts?.let { NoticeActs(it) }
+            }
+        }
+        if (todo) TodoChips(model.spaces, group, m.seq, m.mine) { seq -> model.groups.jumpTo(seq) }
+    }
+}
