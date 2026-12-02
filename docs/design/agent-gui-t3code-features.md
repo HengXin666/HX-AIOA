@@ -4,9 +4,9 @@
 
 ## 汇总
 
-- 总行数: **372**
-- 状态: 已做 **197** · 部分 **80** · 未做 **76** · 不适用 **19**
-- 实测 (只算已做 + 部分 共 277 行): 通过 **215** · 失败 **0** · 未测 **62** (2026-12-02 R27 按表内各行重新数过, 含编排 #192 两行; 跨平台 14 行对照清单见 [probe-cross-platform.md](probe-cross-platform.md))
+- 总行数: **373** (编号 1-372, 另有 163a)
+- 状态: 已做 **198** · 部分 **80** · 未做 **76** · 不适用 **19**
+- 实测 (只算已做 + 部分 共 278 行): 通过 **216** · 失败 **0** · 未测 **62** (2026-12-03 按表内各行重新数过, 含编排 #192 两行与 163a; 跨平台 14 行对照清单见 [probe-cross-platform.md](probe-cross-platform.md))
 - 分类行数: 路由与页面 15, 外壳与布局 18, 左栏 (会话与项目) 28, 右键菜单 17, 命令面板 12, 快捷键 36, 输入框 32, 模型 / Agent / 模式 22, 时间线 31, 审批与权限 9, 改动面板 12, 文件与预览 11, Git / 分支 / PR 21, 终端 11, 设置 42, 通知 4, 空 / 加载 / 错误状态 7, 移动端 / 响应式 3, 桌面 / 云 (不适用) 8, 遥测 / 上报 7, ACP 协议层 13, 跨平台 14
 
 状态含义: 已做 = 行为与 t3code 对齐且实测通过或可信; 部分 = 有对应能力但缺一块, 或实测失败 (备注写 "实测失败, 降为部分"); 未做 = 本端没有; 不适用 = Electron 桌面专属, t3 自家云 / 营销, 或遥测上报 (按要求不搬), 备注写原因。"实测步骤" 是给人照着点的步骤; "oa_3 实测" 写 通过 / 失败 / 未测 + 日期 + 简短说明, 未做 / 不适用 写 `-`。文件前缀已展开: t3code 路径相对 t3code 仓库根, 本端路径相对 HX-AIOA 仓库根。
@@ -385,7 +385,7 @@
 | 367 | 跨平台 | macOS 自启: launchd | apps/server/src/cloud/bootService.ts renderBootServicePlist, launchdManager | server/public/install.sh (Darwin 分支: LaunchAgent / LaunchDaemon, run.sh, KeepAlive) | 部分 | 1. Mac 上运行添加主机给的 install.sh 命令 2. launchctl print gui/$(id -u)/com.hx-aioa.probe 在跑 3. App 里主机上线 | 未测 2026-11-30 R13 (无 macOS 真机; shellcheck 干净) |  |
 | 368 | 跨平台 | Windows 自启: 计划任务 + install.ps1 | apps/server/src/cloud/bootService.ts renderBootServiceTask, schtasksManager; scripts/install.ps1 | server/public/install.ps1 (Register-ScheduledTask 登录触发, run.ps1 守护循环, 启动文件夹兜底) | 部分 | 1. Windows PowerShell 运行添加主机给的 Windows 那一行 2. 任务计划程序里有 HX-AIOA 探针 3. App 里主机上线 | 未测 2026-11-30 R13 (无 Windows 真机; PowerShell 7.4 语法解析与 PSScriptAnalyzer 过) | 没用 conhost --headless, 登录时可能闪一下窗口 |
 | 369 | 跨平台 | Linux 自启: systemd (没有时 nohup) | apps/server/src/cloud/bootService.ts renderBootServiceUnit, systemdManager | server/public/install.sh | 已做 | 1. Linux 上运行 install.sh 命令 2. systemctl --user status hx-aioa-probe | 通过 2026-11-30 R13 (shellcheck 干净; R9 起本机探针用它装) |  |
-| 370 | 跨平台 | 安装命令给 Windows 一行 (下载页) | apps/server/src/cli/install.ts (提示 irm .../install.ps1 | iex) | server/src/api-probes.ts windows 字段; client/web/src/core/probes.ts installCommandWin; client/web/src/ui/resources/ProbeDialogs.tsx InstallCommands | 已做 | 1. 资源 -> 添加主机 -> 生成安装命令 2. 同时看到 Linux / macOS 与 Windows 两行 | 未测 2026-11-30 R13 (typecheck 过, 未截图) |  |
+| 370 | 跨平台 | 安装命令给 Windows 一行 (下载页) | apps/server/src/cli/install.ts (提示 irm .../install.ps1 \| iex) | server/src/api-probes.ts windows 字段; client/web/src/core/probes.ts installCommandWin; client/web/src/ui/resources/ProbeDialogs.tsx InstallCommands | 已做 | 1. 资源 -> 添加主机 -> 生成安装命令 2. 同时看到 Linux / macOS 与 Windows 两行 | 未测 2026-11-30 R13 (typecheck 过, 未截图) |  |
 | 371 | 跨平台 | 打包形态: Electron dmg / AppImage / nsis | scripts/build-desktop-artifact.ts | 无 (探针不打包, 依赖本机 Node 22+) | 不适用 | - | - | 形态不同: 探针是脚本 + 安装脚本 |
 | 372 | 跨平台 | 打开编辑器跨平台 (code.cmd) | apps/server/src/process/externalLauncher.ts | tools/probe-agent-git.mjs editorOpen (经 resolveSpawn) | 部分 | 1. Windows 主机会话里点 用编辑器打开 | 未测 2026-11-30 R13 (无 Windows 真机) | 文件管理器 (open / explorer / xdg-open) 未做 |
 
