@@ -87,6 +87,7 @@ object Constants {
     const val NOTIFY_ID_TRANSFER = 8
     const val NOTIFY_ID_TODO = 7
     const val NOTIFY_ID_LIVE = 9
+    const val NOTIFY_ID_SENSE = 10
     // 服务端待办提醒消息的来源 id, 与 server/src/plugins/todo-notice.ts 一致
     const val SOURCE_TODO_REMIND = "system:todo"
     const val GROUP_MESSAGE = "com.hengxin.aioa.group.MESSAGE"
@@ -232,4 +233,10 @@ object Constants {
     const val ACTION_AGENT_ACT = "com.hengxin.aioa.AGENT_ACT"
     const val ACTION_NOTICE_ACT = "com.hengxin.aioa.NOTICE_ACT"
     const val ACTION_NOTICE_ALARM = "com.hengxin.aioa.NOTICE_ALARM"
+    // 手机感知 (#223): 进出围栏, 通知里不允许, 允许后重新注册; GET sense 取要求; 通知 "允许" 带插件 id 打开 App
+    const val ACTION_SENSE_FENCE = "com.hengxin.aioa.SENSE_FENCE"
+    const val ACTION_SENSE_DENY = "com.hengxin.aioa.SENSE_DENY"
+    const val ACTION_SENSE_SYNC = "com.hengxin.aioa.SENSE_SYNC"
+    const val SENSE_API = "api/v1/sense"
+    const val EXTRA_SENSE_ALLOW = "senseAllow"
 }

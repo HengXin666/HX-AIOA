@@ -67,6 +67,10 @@
     <string name="channel_live_desc">插件的进行中状态 (如地铁行程), 原地更新, 阶段变了才提醒</string>
     <string name="notify_live_done">已完成</string>
     <string name="channel_group_plugins">插件</string>
+    <string name="sense_ask_title">%1$s 想用你的位置</string>
+    <string name="sense_ask_text">进出它关心的 %1$d 个地点时读一次定位 (与气压) 上报给插件, 平时不定位。允许后要给 App 定位权限, 选 "始终允许" 才能在后台用。</string>
+    <string name="sense_allow">允许</string>
+    <string name="sense_deny">不允许</string>
     <string name="channel_plugin_desc">这个插件的提醒与进行中状态; 可在这里单独静音</string>
     <string name="channel_update_desc">新版本下载进度与安装提示</string>
     <string name="notify_group_count">%1$d 条</string>

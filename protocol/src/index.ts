@@ -3,6 +3,7 @@ export const PROTOCOL_VERSION = 2;
 export * from "./v1/constants";
 export * from "./v1/event";
 export * from "./v1/live";
+export * from "./v1/sense";
 export * from "./v1/feed";
 export * from "./v1/feed-tags";
 export * from "./v1/task";

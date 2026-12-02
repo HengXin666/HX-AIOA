@@ -1,4 +1,4 @@
-import type { HookAdapter, PluginChange, PluginView, ShareAccess, ShareResource, ShareRole, ShareState, SlotId, ViewReply, ViewScalar } from "@hx-aioa/protocol";
+import type { SenseSpec, HookAdapter, PluginChange, PluginView, ShareAccess, ShareResource, ShareRole, ShareState, SlotId, ViewReply, ViewScalar } from "@hx-aioa/protocol";
 import type { Core, Route } from "../../core";
 import type { Env } from "../../env";
 import type { Timers } from "../../timers";
@@ -47,6 +47,11 @@ export type PluginContext = {
   readonly notify: (uid: string, n: PluginNotice) => Promise<void>;
   /** 撤掉 notify 时给过 key 的那条 (#223): 消息删掉, 系统通知与本机提醒一并撤; 没有返回 false。 */
   readonly unnotify: (uid: string, key: string) => Promise<boolean>;
+  /**
+   * 手机感知 (#223): 告诉 uid 的安卓端盯哪些地点 (围栏), 进出时读一次定位 (与气压) 调本插件界面动作 spec.call 上报 (args 是 SenseArgs);
+   * null 撤掉。要在清单 permissions 声明 device.location, 用户还要在手机上单独允许。
+   */
+  readonly sense: (uid: string, spec: SenseSpec | null) => Promise<void>;
 };
 
 /** 声明了清单 shares 的插件给内核共享面板的实现: 列出所有者的资源, 资源标题 (资源没了返回 null, 内核不再列它)。 */

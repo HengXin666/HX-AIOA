@@ -7,6 +7,7 @@ import { ITEM_TYPES } from "./constants";
 import { ITEM_PLUGIN_VIEW, VIEWS_POINT } from "./plugin-view";
 import { MOUNTS_POINT, mountsError, type SlotId } from "./ui-slots";
 import { isUiIcon } from "./ui-kit";
+import { PERM_LOCATION } from "./sense";
 
 // 清单 v2 (定稿见 docs/design/plugin-arch.md): 只在 v1 字段上加, 不写 api 的旧清单按 "1" 理解
 export const PLUGIN_API_LEGACY = "1";
@@ -150,14 +151,14 @@ export const PERM_WEBVIEW = "ui.webview";
 export const PERM_REPLACE = "core.replace";
 export const PERM_READ_PREFIX = "data:read:";
 const PERM_NET_PREFIX = "net:";
-const FIXED_PERMS = [PERM_DATA_OWN, PERM_PUSH, PERM_WEBVIEW, PERM_REPLACE];
+const FIXED_PERMS = [PERM_DATA_OWN, PERM_PUSH, PERM_WEBVIEW, PERM_REPLACE, PERM_LOCATION];
 export const isPermission = (p: unknown): p is string =>
   typeof p === "string" &&
   (FIXED_PERMS.includes(p) || (p.startsWith(PERM_READ_PREFIX) && /^[\w.-]+\.[\w-]+$/.test(p.slice(PERM_READ_PREFIX.length))) || (p.startsWith(PERM_NET_PREFIX) && /^[a-z0-9.*-]+$/.test(p.slice(PERM_NET_PREFIX.length))));
 /** 高危权限: 放行与启用时单独确认; 读别的插件的数据也算。 */
-export const isRisky = (p: string) => p === PERM_WEBVIEW || p === PERM_REPLACE || p.startsWith(PERM_NET_PREFIX) || p.startsWith(PERM_READ_PREFIX);
-/** 只给带服务端代码 (L2a) 的插件的权限。 */
-export const isServerPerm = (p: string) => p.startsWith(PERM_NET_PREFIX);
+export const isRisky = (p: string) => p === PERM_WEBVIEW || p === PERM_LOCATION || p === PERM_REPLACE || p.startsWith(PERM_NET_PREFIX) || p.startsWith(PERM_READ_PREFIX);
+/** 只给带服务端代码 (L2a) 的插件的权限 (手机感知经 ctx.sense, 也要服务端代码)。 */
+export const isServerPerm = (p: string) => p.startsWith(PERM_NET_PREFIX) || p === PERM_LOCATION;
 
 export type PluginBudget = { cron?: string; agentPoll?: number; requestsPerDay?: number };
 
