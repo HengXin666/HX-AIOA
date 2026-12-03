@@ -67,7 +67,7 @@ private fun ConvRow(r: FakeConv) {
     )
 }
 
-/** S01 总线根: 顶栏 + 会话列表 (系统行插在置顶之后) + 镜头条 + 总线台 (托盘 + 搜索井 + 站键)。 */
+/** S01 总线根: 顶栏 + 会话列表 (系统行与云 Agent 行插在置顶之后) + 镜头条 + 总线台 (托盘 + 搜索井 + 站键)。 */
 @Composable
 fun BusRootPage(trayOpen: Boolean, unreadLens: Boolean = false) {
     val rows = if (unreadLens) CONVS.filter { it.unread > 0 } else CONVS
@@ -79,8 +79,14 @@ fun BusRootPage(trayOpen: Boolean, unreadLens: Boolean = false) {
             // 同 App BusRoot: 列表底部留白跟随镜头条 + 总线台 (含托盘) 的实测高度
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = with(density) { deskPx.toDp() } + 8.dp)) {
                 rows.forEachIndexed { i, r ->
-                    if (!unreadLens && i == 2) item(key = "system") {
-                        MetaRow("系统", "电池优化没关", lead = { GlassGlyph("settings", Aioa.colors.textSecondary) }, end = { CountChip(2) })
+                    if (!unreadLens && i == 2) {
+                        item(key = "system") {
+                            MetaRow("系统", "电池优化没关", lead = { GlassGlyph("settings", Aioa.colors.textSecondary) }, end = { CountChip(2) })
+                        }
+                        // 同 App CloudRow: 有云 Agent 空间时跟在 "系统" 后面, 第二行是运行中数或最近回复
+                        item(key = "cloud") {
+                            MetaRow("云 Agent", "1 个运行中", lead = { GlassGlyph("bot") }, end = { CountChip(1) })
+                        }
                     }
                     item(key = r.title) { ConvRow(r) }
                 }

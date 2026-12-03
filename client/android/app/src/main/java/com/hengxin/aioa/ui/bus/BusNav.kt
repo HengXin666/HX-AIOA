@@ -1,6 +1,7 @@
 package com.hengxin.aioa.ui.bus
 
 import androidx.compose.runtime.saveable.Saver
+import com.hengxin.aioa.ui.BOARD_DAILY
 
 // 推入的页最多记这么多层, 再多说明在来回绕圈, 丢掉最早的
 private const val MAX_STACK = 8
@@ -11,14 +12,15 @@ data class BusPage(val kind: Kind, val arg: String = "") {
     enum class Kind {
         // 台上的三个站键
         PEOPLE, RESOURCES, ME,
-        // 参与者里的 Agent 任务, 资源里的看板与 GitHub, 托盘全屏逐条, 系统会话
-        AGENTS, BOARD, GITHUB, TRAY, SYSTEM,
+        // 参与者里的 Agent 任务, 资源里的看板与 GitHub, 托盘全屏逐条, 系统会话, 云 Agent 整页 (总线行 / 参与者 / 资源空间进)
+        AGENTS, BOARD, GITHUB, TRAY, SYSTEM, CLOUD,
     }
 
     companion object {
         val People = BusPage(Kind.PEOPLE)
         val Resources = BusPage(Kind.RESOURCES)
         val Me = BusPage(Kind.ME)
+        val Cloud = BusPage(Kind.CLOUD)
     }
 }
 
@@ -49,4 +51,14 @@ data class BusNav(val stack: List<BusPage> = emptyList()) {
             restore = { l -> BusNav(l.map { s -> BusPage(BusPage.Kind.valueOf(s.substringBefore(SEP)), s.substringAfter(SEP, "")) }) },
         )
     }
+}
+
+/**
+ * 外壳的 "去总览看板" (提醒直达, 旧入口) 落到哪一页: 日常总览就是总线根 (null);
+ * 云 Agent 网关空间推入云 Agent 整页 (它自己管列表 / 对话与返回); 其余推入看板页。
+ */
+fun boardPage(board: String, cloud: Boolean): BusPage? = when {
+    board == BOARD_DAILY -> null
+    cloud -> BusPage.Cloud
+    else -> BusPage(BusPage.Kind.BOARD, board)
 }

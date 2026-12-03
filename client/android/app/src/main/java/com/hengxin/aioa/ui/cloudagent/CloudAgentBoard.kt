@@ -54,7 +54,8 @@ import kotlinx.coroutines.launch
 // 长按账号出菜单 (改名, 移分组, 置顶, 复制邮箱, 刷新额度, 换 IP)。名称与分组写回云端, 折叠本机也记一份。
 // 跳转目标 {"to":"plugin","plugin":CA_PLUGIN,"path":[接入, 账号, 会话]} 经 registerNavHandler 打开对应对话
 private const val EVENT_BUFFER = 64
-private const val KEY_GATEWAY = "gateway"
+// 上次选中的接入 (总线 "云 Agent" 行也按它取进行中)
+internal const val KEY_GATEWAY = "gateway"
 // 进行中列表只读 AIOA 本地, 可以勤一点
 private const val RUNS_POLL_MS = 10_000L
 private val HIDDEN = setOf(403, 404)
@@ -83,8 +84,9 @@ private fun rememberVisible(): Boolean {
     return on
 }
 
+/** onRoot: 是否停在账号列表根 (不在对话里), 外壳据此决定画不画自己的顶栏; 默认不关心。 */
 @Composable
-fun CloudAgentBoard(modifier: Modifier = Modifier) {
+fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {}) {
     val context = LocalContext.current.applicationContext
     val api = remember { CloudAgentApi(context) }
     val scope = rememberCoroutineScope()
@@ -233,6 +235,7 @@ fun CloudAgentBoard(modifier: Modifier = Modifier) {
     val openRun = { r: CaRun -> r.accountId?.let { pick(it, r.projectId) }; info = false }
 
     BackHandler(enabled = account != null) { pick(null) }
+    LaunchedEffect(account == null) { onRoot(account == null) }
     if (account != null) {
         key(gw, account.id) {
             val host = ChatHost(
