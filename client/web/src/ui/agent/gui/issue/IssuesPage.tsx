@@ -185,7 +185,7 @@ function NoPick() {
   );
 }
 
-function ProjectMenu({ projects, here, onPick }: { projects: string[]; here: string; onPick: (d: string) => void }) {
+export function ProjectMenu({ projects, here, onPick }: { projects: string[]; here: string; onPick: (d: string) => void }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>

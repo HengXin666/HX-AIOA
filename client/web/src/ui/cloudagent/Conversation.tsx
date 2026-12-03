@@ -34,6 +34,7 @@ import type { Live } from "./AccountList";
 import { RUN_TEXT } from "./runs";
 import type { StreamState } from "./stream";
 import { TextDialog } from "./TextDialog";
+import { useCaEvents, useSafetyRefresh, type CaEvents } from "./liveSync";
 import { err } from "./util";
 
 const ForwardDialog = lazy(() => import("../chat/ForwardDialog"));
@@ -58,7 +59,7 @@ export function Conversation({
   quota,
   runs,
   live: activity,
-  evt,
+  events,
   stream,
   session,
   onSession,
@@ -73,7 +74,7 @@ export function Conversation({
   quota?: CloudAccountQuota | null;
   runs: CloudRun[];
   live?: Live;
-  evt: CloudAgentStreamEvent | null;
+  events: CaEvents;
   stream: StreamState;
   session: string;
   onSession: (projectId: string) => void;
@@ -114,6 +115,7 @@ export function Conversation({
   const waitRef = useRef(wait);
   waitRef.current = wait;
   const reloadAt = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const again = useRef(false);
   useEffect(() => () => clearTimeout(reloadAt.current), []);
   const target: ca.ChatTarget = {
     gateway,
@@ -214,10 +216,12 @@ export function Conversation({
   }, [runs, wait]);
 
   // 一条落定后节流重取; 重取到最新发出的那条已有回复就结束等待
+  // 节流期间又来新的落定: 这一轮取完再取一次, 不漏后到的那条
   const reloadSoon = () => {
-    if (reloadAt.current) return;
+    if (reloadAt.current) return void (again.current = true);
     reloadAt.current = setTimeout(() => {
       reloadAt.current = undefined;
+      if (again.current) (again.current = false), reloadSoon();
       void load().then((l) => {
         const w = waitRef.current;
         if (w && l && settled(l, w.messageId)) void finish();
@@ -227,8 +231,8 @@ export function Conversation({
 
   // 直连事件流: 属于本账号且是当前会话 (事件没给会话时按账号) 的逐字都拼进临时气泡, 别处发起的回复也看得到;
   // typing / busy 直接驱动忙闲与 "正在…" 那一行; message 先并进列表再节流重取
-  useEffect(() => {
-    if (!evt || evt.type === "activity") return;
+  useCaEvents(events, (evt: CloudAgentStreamEvent) => {
+    if (evt.type === "activity") return;
     if (evt.type === "busy") {
       if (evt.accountId === account.id && (!evt.projectId || evt.projectId === session)) setAcct({ busy: evt.busy, text: evt.text });
       return;
@@ -248,7 +252,12 @@ export function Conversation({
     setList((l) => (l ? upsertEvent(l, evt) : l));
     if (evt.role !== "user") setLive((s) => (s && (s.messageId === evt.messageId || evt.text !== undefined) ? null : s));
     reloadSoon();
-  }, [evt]);
+  });
+  // 兜底: 开着就定时重取, 回到前台立即重取 (事件流断了或上游漏发也能跟上)
+  useSafetyRefresh(visible && Boolean(session), stream, key, () => void load().then((l) => {
+    const w = waitRef.current;
+    if (w && l && settled(l, w.messageId)) void finish();
+  }));
 
   // 直连不可用时的兜底: 每 3 秒按 messageId 取一次回复
   useEffect(() => {

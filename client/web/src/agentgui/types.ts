@@ -1,3 +1,4 @@
+import type { WfRun } from "./workflow";
 // Agent GUI 类型: 契约部分来自 protocol (agent-gui.ts), 这里只补直连帧的本地形状与渲染用的 ACP 子集
 import type { AgCard, AgDevice, AgHello, AgHost, AgIndexItem, AgInboxResponse, AgInstance, AgPairResponse, AgPermOption, AgQueueItem, AgRisk, AgRoute, AgRouteKind, AgSessionInfo, AgSessionState, AgSettings, AgStats, AgWatchPush, TermFrame } from "@hx-aioa/protocol";
 
@@ -34,7 +35,7 @@ export type JsonRpc = {
 export type LogItem = { seq: number; m: JsonRpc; at?: number };
 export type ProbeFrame =
   | { t: "challenge"; nonce: string; host: string; pub: JsonWebKey }
-  | { t: "ready"; device: string; host: string; sessions: SessionInfo[]; instances: Instance[]; settings: Settings; caps?: { git?: boolean; term?: boolean; termAttach?: boolean; worktree?: boolean; scripts?: boolean; pr?: boolean; issue?: boolean; load?: boolean; preview?: boolean } }
+  | { t: "ready"; device: string; host: string; sessions: SessionInfo[]; instances: Instance[]; settings: Settings; caps?: { git?: boolean; term?: boolean; termAttach?: boolean; worktree?: boolean; scripts?: boolean; pr?: boolean; issue?: boolean; workflow?: boolean; load?: boolean; preview?: boolean } }
   | { t: "term"; tid: string; d: string }
   | { t: "term_exit"; tid: string; reason: string }
   | { t: "term_frame"; f: TermFrame }
@@ -47,6 +48,7 @@ export type ProbeFrame =
   | { t: "session"; info: SessionInfo }
   | ({ t: "stats"; sid: string } & Stats)
   | { t: "queue"; sid: string; items: QueueItem[] }
+  | { t: "workflow"; run: WfRun }
   | { t: "hx_res"; id: number; ok: boolean; r?: unknown; err?: string };
 
 

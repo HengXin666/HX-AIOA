@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Paragraph
+import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.ui.chat.HtmlCard
 import com.hengxin.aioa.ui.chat.MarkdownText
@@ -42,7 +43,7 @@ private const val TITLE_SP = 18
 private const val META_SP = 12
 private const val BODY_SP = 13
 private val README_MAX = 4000.dp
-private val README_SHAPE = RoundedCornerShape(14.dp)
+private val README_SHAPE = RoundedCornerShape(AioaShape.container)
 private val HEAD_ICON = 56.dp
 // 服务端返回新 id (旧 id gh / todo 只作路径别名)
 private const val GH_ID = "hengxin666.gh"

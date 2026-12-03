@@ -1,10 +1,11 @@
-import { CLOUD_AGENT_PLUGIN, type CloudAccount, type CloudAccountList, type CloudAgentGateway, type CloudAgentGroup, type CloudAgentStreamEvent, type CloudRun, type SpaceWithState } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_PLUGIN, type CloudAccount, type CloudAccountList, type CloudAgentGateway, type CloudAgentGroup, type CloudRun, type SpaceWithState } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@hx/ui/ui/sheet";
 import { Bot, Plus, RefreshCw, Settings2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { caEvents } from "./liveSync";
 import { useLayout, useVisible } from "../../app/hooks";
 import { ApiError } from "../../core/auth";
 import * as ca from "../../core/cloud-agent";
@@ -42,7 +43,8 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
   const [runs, setRuns] = useState<CloudRun[]>([]);
   const [picked, setPicked] = useState(() => localStorage.getItem(STORAGE_CA_ACCOUNT) ?? "");
   const [session, setSession] = useState("");
-  const [evt, setEvt] = useState<CloudAgentStreamEvent | null>(null);
+  // 事件逐条派发给对话页 (不当状态值传, 同一刻到的几条不会互相覆盖)
+  const events = useMemo(caEvents, []);
   const [manage, setManage] = useState<"" | "list" | "add">("");
   const [info, setInfo] = useState(false);
   const [proxyRev, setProxyRev] = useState(0);
@@ -83,7 +85,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
         if (was && was.busy === e.busy && was.text === e.text) return m;
         return { ...m, [e.accountId]: { ...was, busy: e.busy, text: e.text, ...(e.projectId ? { sessionId: e.projectId } : {}) } };
       });
-      setEvt(e);
+      events.emit(e);
       return;
     }
     if (e.type === "activity") {
@@ -107,7 +109,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
       }
       return;
     }
-    setEvt(e);
+    events.emit(e);
     if (e.type === "message") loadRuns();
   });
 
@@ -285,7 +287,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
               quota={quotas[account.id]}
               runs={runs}
               live={live[account.id]}
-              evt={evt}
+              events={events}
               stream={stream}
               session={session}
               onSession={setSession}

@@ -13,7 +13,7 @@
   - `plugin.detail`: 插件详情页选项下方, 批量接口带 `plugin=`, 每个挂载一段 `KitFold`; 下面是 "界面诊断" 折叠段 (`ViewDiag.kt`, `GET plugin-view-diag/{插件}`, 只给主账号, 有内容才显示, 错误 danger 色, 告警次要色)。
   - `overview.card`: 总览内置区块之后的 "插件卡片" 区 (`OverviewCards.kt`), 没有挂载时整区不显示; 右上 "添加卡片" 打开底部抽屉 `ActionSheet` 勾选, 勾选的挂载 id 存本机偏好 (`OverviewCardPrefs`), 只用批量接口 `only=` 取勾选的几张。轮询只在批量接口这一层 (`slotPollSec`: 界面 `refresh.everySec` 的最小值, 不低于 60 秒, 都没写就不轮询), 卡片自己不轮询, 不在前台不轮询。
   - 跳转目标 (提醒直达): `link/NavTarget.kt` (与 Web / 服务端同形 `{"to":"chat"|"plugin"|"agent-gui"|"url",..}`, `NavCodec.parse` / `parseHref` 反解 `data.url`) + `link/NavRouter.kt`; 通知 Intent 带 `EXTRA_NAV`, `MainActivity.handleLink` -> `NavRouter.open`, 外壳 `ui/NavDispatch.kt` 切页 (插件: app.page 挂载优先, 否则空间 `widgets:<插件>`, 否则总览), path 交给插件界面 `registerNavHandler(插件)` (未就绪先挂着); 聊天气泡 `Msg.nav` 有值时显示 "打开"。
-  - `host.detail`: 安卓还没有主机详情页, 暂不挂, 有了页面后调 `PluginSlotBlocks(SLOT_HOST_DETAIL, views, mapOf(SLOT_CTX_HOST to id))`。
+  - `host.detail`: 资源站主机详情 (`ui/res/ResHostPage.kt`) 的 "插件" 分段, `PluginSlotBlocks(SLOT_HOST_DETAIL, views, mapOf(SLOT_CTX_HOST to id))`。
 
 ## 界面只用这些组件 (硬性)
 
@@ -24,7 +24,8 @@
 | 文字 | `Text` (单行, 等宽数字), `Paragraph` (多行) | `Card.kt`, `States.kt` |
 | 图标 | `Icon(name, tint, size)` (lucide 名) | `Icons.kt`, `LucideIcons.kt` |
 | 分组列表 (存量页面的写法; 新页面区块与插件界面先用上一行的 Kit 件, `KitRowGroup` / `KitRow` 就是它们的封装) | `HomeSection` (小标题 + 一组), `ListGroup` (只要那张描边圆角卡), `HomeRow` (一行: lead / 标题 / 次行 `subLines` / 右侧 `end` / 下方 `extra`, 行间 `divider`), `SectionTitle`, `Glyph` (行首图标块; 内容不是图标时用底座 `GlyphBox`) | `HomeBlocks.kt` |
-| 卡片 | `Card`, `CardHeader`, `StatCard`, `Panel`, `StatTile` (一格数字, 图标可空, `valueColor` 给语义色) | `Card.kt`, `HomeCharts.kt`, `HomeBlocks.kt` |
+| 列表行 (布局 v2, 参考图 grok-cards) | `MetaRow` (40 玻璃图标块 + 标题 15 / 灰元信息 12 + 右侧数值 15 / 状态 12, 行间不画线), `MetaGroup` (一组的板), `GlassGlyph` / `GlassBox` (40 图标块与底座), `MetaChevron`; 参与者站, 我, 设置行都用它, 存量 `HomeRow` 逐页迁 | `MetaRow.kt` |
+| 卡片 | `Card`, `CardHeader`, `StatCard`, `Panel`, `StatTile` (一格数字, 图标可空, `valueColor` 给语义色); 数据卡 `DataCard` (refs/grok-cards.png: 头行图标 + 名称, 右上范围单位, `BigNumber` 32 细体, 变化胶囊, 说明行, 右侧语义图表); 活动卡件 `BigReadout` `TickMeter` `TickLegend` `Readouts` (refs/activity-card.png: 分段刻度条按来源分色, 等宽读数行) | `Card.kt`, `HomeCharts.kt`, `HomeBlocks.kt`, `DataCard.kt`, `TickMeter.kt` |
 | 按钮 | `HxButton` (variant / size 同 HX-UI, `loading` 保留文字转圈, 每屏一个 Default); `Chip` (可点的筛选, 选择); `PillButton` 只是 `TaskCard` 选项的小号 `HxButton` | `HxButton.kt`, `Controls.kt`, `TaskCard.kt` |
 | 输入框 | `Field` (标签在上, 浅底, 高 48, 字 16, 错误在下; 单行与多行) | `Field.kt` |
 | 等待 | `Spinner`, `DelayedSpinner` (200ms 后出现, 至少留 300ms); 内容加载用 `Skeleton` | `Spinner.kt` |
@@ -35,7 +36,7 @@
 | 标签与计数 | `SoftTag`, `CountChip`, `Dot`, `LiveDot` | `HomeBlocks.kt`, `HomeShell.kt`, `Card.kt`, `HomeCharts.kt` |
 | 开关, 进度 | `FlatSwitch`, `ProgressBar`, `ProgressLine`, `CheckBox` | `HomeBlocks.kt`, `TaskCard.kt` |
 | 三态 | `StateBody` (加载 / 空 / 错误 / 过期), `Skeleton` | `States.kt`, `Card.kt` |
-| 图表 | `Sparkline`, `LineChart`, `AreaChart`, `Ring`, `Meter`, `Heatmap`, `MixChart`, `ComboChart` (额度线 `limit`, 悬停读数 `tipLabel` / `tipValue`, 系列 `offset` / `dashed`, #215), `RadialBars`, 配色 `chartPalette()` / `hxPalette()`; 深色荧光画法 `neonStroke` / `neonFill` / `neonDot` / `neonArc` / `neonBar` (`docs/design/ui-spec/android-components.md` 第 5 节) | `Chart.kt`, `HomeCharts.kt`, `GhCharts.kt`, `ComboChart.kt`, `RadialCharts.kt`, `ChartPalette.kt`, `Neon.kt` |
+| 图表 | `Sparkline`, `LineChart`, `AreaChart`, `Ring`, `Meter`, `Heatmap`, `MixChart`, `ComboChart` (额度线 `limit`, 悬停读数 `tipLabel` / `tipValue`, 系列 `offset` / `dashed`, #215), `RadialBars`, 数据卡的语义图表 `TrendChart` (现在竖线, 计划虚线, 目标空心环, `ChartBand` 区间色块, avg 虚线, `ChartTick` 横轴) 与 `FocusBars` (只亮当前柱, 目标虚线), 配色 `chartPalette()` / `hxPalette()`; 深色荧光画法 `neonStroke` / `neonFill` / `neonDot` / `neonArc` / `neonBar` (`docs/design/ui-spec/android-components.md` 第 5 节) | `Chart.kt`, `HomeCharts.kt`, `GhCharts.kt`, `ComboChart.kt`, `RadialCharts.kt`, `ChartPalette.kt`, `Neon.kt`, `DataCharts.kt` |
 | 布局 | `Adaptive` / `AdaptiveGrid` (按宽度排列), `AppScaffold`, `HomeShell` | `Adaptive.kt`, `Nav.kt`, `HomeShell.kt` |
 | 手机外壳 (布局 v2 总线根, `docs/design/ui-spec/layouts-v2.md` §3) | `BusTopBar` (44, 只读连接状态), `LensBar` + `BusLens` (镜头条), `BusDesk` + `BusKey` (总线台: 托盘层 + 搜索井 + 站键, 带背景源时 T4 玻璃), `TrayStrip` / `TrayHead` / `TrayProgress` / `NeedCount` (托盘, 唯一的强调色计数), `OfflineStrip`, `BusEmpty`; App 侧在 `app/.../ui/bus/` | `BusDesk.kt` |
 | 页面骨架 | `PageBar` (二级页顶栏, 与首页顶栏同几何: 56 高, `TopBarSquare` 返回, 标题左对齐, 右上 `TopBarRound` 或 `PageAction` 胶囊), `PageFrame` (顶栏 + 一列内容, 页边距 `PAGE_MARGIN`, 限宽 `PAGE_MAX`); App 的 `SettingsPageFrame` / `SubPage` / `FullPage` / `PageColumn` 都套它们, 新页面不再自己画页头 | `PageBar.kt` |
