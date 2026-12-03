@@ -28,6 +28,8 @@ data class AioaColors(
     val scrim: Color = Color.Black,
     // 页面底; null = 用 background, 有壁纸时为透明 (见 Wallpaper.kt 的 page)
     val canvas: Color? = null,
+    // 第三色 (#255 §4): 名字, @我 淡底, 计数角标; 主色就是 accent
+    val tertiary: Color = MatColor.warning,
 )
 
 /** 尺寸令牌: 圆角, 间距, 是否紧凑。 */
@@ -50,7 +52,13 @@ data class Appearance(
     val compact: Boolean = false,
     // 主题插件 (core.theme.base) 覆盖的颜色; 没有就是默认的极简主题
     val theme: ThemeOverride? = null,
+    // 系统取色 (安卓 12+ Monet); null 用琉璃默认的主色与第三色
+    val dynamic: DynamicPalette? = null,
 )
+
+/** 系统动态取色给的两色: 主色 (选中, 主按钮, 进度) 与第三色 (名字, 角标)。 */
+@Immutable
+data class DynamicPalette(val primary: Color, val tertiary: Color)
 
 /** 主题插件给的颜色覆盖: 令牌名 (AioaColors 的字段名) -> 颜色, 亮暗各一份, 没写的沿用默认。 */
 @Immutable
@@ -68,18 +76,19 @@ private fun AioaColors.with(o: Map<String, Color>): AioaColors {
         accent = accent, onAccent = onAccent, success = c("success", success),
         warning = c("warning", warning), danger = c("danger", danger),
         sidebar = c("sidebar", sidebar), popover = c("popover", popover), scrim = c("scrim", scrim),
+        tertiary = c("tertiary", tertiary),
     )
 }
 
 val DEFAULT_RADIUS = 16.dp
 
-/** 默认主题: 浅色取锁定版本 HX-UI 的皮肤 (HxUi.SKIN), 深色是石墨灰阶 (material.md 3.1), 由表面档位出层次。 */
+/** 默认主题: 浅色取锁定版本 HX-UI 的皮肤 (HxUi.SKIN), 深色是石墨灰阶 + 琉璃底与取色 (#255 §4), 由表面档位出层次。 */
 object Minimal {
     val light = HxUi.light.toAioa()
     val dark = AioaColors(
-        background = Graphite.g0, surface = Graphite.g2, surfaceAlt = Graphite.g3, border = Graphite.line,
+        background = Liuli.base, surface = Graphite.g2, surfaceAlt = Graphite.g3, border = Graphite.line,
         text = Graphite.ink, textSecondary = Graphite.inkSoft,
-        accent = MatColor.accent, onAccent = MatColor.onAccent,
+        accent = Liuli.primary, onAccent = MatColor.onAccent, tertiary = Liuli.tertiary,
         success = MatColor.success, warning = MatColor.warning, danger = MatColor.danger,
         sidebar = Graphite.g1, popover = Graphite.g2, scrim = Color(0xFF616161),
     )
@@ -103,8 +112,13 @@ fun HxPalette.toAioa() = AioaColors(
 
 /** 由外观设置算出最终令牌。 */
 fun tokensOf(a: Appearance): AioaTokens {
-    val default = if (a.dark) Minimal.dark else Minimal.light
-    // 顺序: 默认主题 -> 主题插件 -> 用户自己选的强调色
+    val dyn = a.dynamic
+    val default = when {
+        !a.dark -> Minimal.light
+        dyn != null -> Minimal.dark.copy(accent = dyn.primary, onAccent = contrastOn(dyn.primary), tertiary = dyn.tertiary)
+        else -> Minimal.dark
+    }
+    // 顺序: 默认主题 (深色含系统取色) -> 主题插件 -> 用户自己选的强调色
     val base = a.theme?.let { default.with(if (a.dark) it.dark else it.light) } ?: default
     val colors = a.accent?.let { base.copy(accent = it, onAccent = contrastOn(it)) } ?: base
     val metrics = if (a.compact) {

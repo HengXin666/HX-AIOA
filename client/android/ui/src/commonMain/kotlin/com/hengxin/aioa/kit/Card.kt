@@ -59,12 +59,13 @@ sealed interface CardState {
     data class Stale(val lastUpdate: String) : CardState
 }
 
-/** 按下微缩 (0.97, 120ms, 不回弹): 只动 graphicsLayer 的缩放, 不触发重新布局。 */
+/** 按下微缩 (0.96, 120ms, 不回弹; 减少动画时不缩): 只动 graphicsLayer 的缩放, 不触发重新布局。 */
 fun Modifier.pressable(onClick: (() -> Unit)? = null): Modifier = this.then(
     Modifier.composed {
         var pressed by remember { mutableStateOf(false) }
+        val still = LocalReduceMotion.current
         val scale by animateFloatAsState(
-            if (pressed) AioaMotion.PRESS_SCALE else 1f,
+            if (pressed && !still) AioaMotion.PRESS_SCALE else 1f,
             tween(AioaMotion.PRESS_MS, easing = AioaMotion.easeOut),
         )
         graphicsLayer { scaleX = scale; scaleY = scale }
