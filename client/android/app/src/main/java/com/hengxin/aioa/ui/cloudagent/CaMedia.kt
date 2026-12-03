@@ -91,7 +91,7 @@ internal object CaMediaLoader {
         }
     }
 
-    /** 下回来的是不是图片: 响应头 image/*, 或头没说清但能解码出尺寸。 */
+    /** 下回来的是不是图片: 响应头是 image 类型, 或头没说清但能解码出尺寸。 */
     suspend fun isImage(file: File, type: String): Boolean = type.startsWith("image/") || withContext(Dispatchers.IO) {
         BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { BitmapFactory.decodeFile(file.path, it) }.outWidth > 0
     }

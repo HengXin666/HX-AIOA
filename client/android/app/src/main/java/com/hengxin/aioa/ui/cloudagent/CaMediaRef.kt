@@ -43,7 +43,7 @@ internal fun caRefName(ref: String?, depth: Int = 0): String {
 internal fun caMediaName(name: String?, refs: List<String>): String? =
     name?.takeIf { !PLACEHOLDER.matches(it) } ?: refs.map { caRefName(it) }.firstOrNull { it.isNotEmpty() && !PLACEHOLDER.matches(it) } ?: name
 
-/** 是不是图片: kind 说是, 类型是 image/*, 或名字 / 引用带图片扩展名, 任一成立就算。 */
+/** 是不是图片: kind 说是, 类型是 image 开头, 或名字 / 引用带图片扩展名, 任一成立就算。 */
 internal fun caIsImage(kind: String?, mime: String?, names: List<String>): Boolean =
     kind == "image" || mime?.startsWith("image/", ignoreCase = true) == true ||
         names.any { IMAGE_EXT.containsMatchIn(it.substringBefore('?')) || IMAGE_EXT.containsMatchIn(caRefName(it)) }
