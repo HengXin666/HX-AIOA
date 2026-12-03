@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.Sheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,7 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -169,7 +169,7 @@ internal fun HxoaSheet(conns: List<HxoaConn>, agent: String, onClose: () -> Unit
                 cur.tokens.forEach { t -> TokenRow(t, busy, { copy(t) }, { drop(t) }) }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(label, { if (it.length <= LABEL_MAX) label = it }, Modifier.weight(1f), label = { Text("身份名", c.textSecondary, 12) }, singleLine = true)
+                Field(label, { if (it.length <= LABEL_MAX) label = it }, Modifier.weight(1f), placeholder = "身份名")
                 HxButton(if (busy == "new") "生成中" else "新建令牌", ::make, size = HxButtonSize.Sm, icon = "plus", enabled = busy.isEmpty() && ws != null && LABEL_RE.matches(label))
             }
             if (prompt.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

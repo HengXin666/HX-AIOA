@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.agents
 
+import com.hengxin.aioa.kit.GlassDialog
 import com.hengxin.aioa.kit.AioaShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,9 +24,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.KitNotice
+import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
@@ -34,18 +35,9 @@ import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.chat.Onboard
 
-private val CARD = RoundedCornerShape(AioaShape.control)
 private const val TINT_ALPHA = 0.1f
 private val FIX_TEXT = mapOf(AccessFix.PROMPT to "复制接入语", AccessFix.ROTATE to "重新接入", AccessFix.SETTINGS to "去改")
 
-@Composable
-private fun levelColor(l: AccessLevel): Color = Aioa.colors.let { c ->
-    when (l) {
-        AccessLevel.ERROR -> c.danger
-        AccessLevel.WARNING -> c.warning
-        AccessLevel.INFO -> c.accent
-    }
-}
 
 /** 接入步骤条: 四步一行, 每步圆点 + 名字 + 时间或说明; 出错的那步标红。 */
 @Composable
@@ -74,19 +66,16 @@ fun AccessStepsRow(steps: List<AccessStep>, now: Long) {
     }
 }
 
-/** 一条中间态: 色条卡片, 标题, 说明, 可选的处理按钮。 */
+/** 一条中间态: 提示卡 (语义色在图标与标题上), 说明, 可选的处理按钮。 */
 @Composable
 fun AccessIssueCard(issue: AccessIssue, fix: AccessFix?, onFix: (AccessFix) -> Unit) {
-    val c = Aioa.colors
-    val tone = levelColor(issue.level)
-    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).clip(CARD).background(tone.copy(alpha = TINT_ALPHA)).border(1.dp, tone.copy(alpha = 0.4f), CARD).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(if (issue.level == AccessLevel.INFO) "lightbulb" else "alert-triangle", tone, 15.dp)
-            Text(issue.title, c.text, 14, Modifier.weight(1f), weight = FontWeight.SemiBold)
-            FIX_TEXT[fix]?.let { label -> HxButton(label, { onFix(fix!!) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm) }
-        }
-        Text(issue.detail, c.textSecondary, 12, maxLines = 6)
+    val tone = when (issue.level) {
+        AccessLevel.ERROR -> KitTone.Danger
+        AccessLevel.WARNING -> KitTone.Warning
+        AccessLevel.INFO -> KitTone.Primary
     }
+    val label = FIX_TEXT[fix]
+    KitNotice(issue.detail, tone, Modifier.padding(horizontal = 14.dp, vertical = 6.dp), issue.title, if (label == null) null else ({ HxButton(label, { onFix(fix!!) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm) }))
 }
 
 /**
@@ -96,8 +85,8 @@ fun AccessIssueCard(issue: AccessIssue, fix: AccessFix?, onFix: (AccessFix) -> U
 @Composable
 fun SendDialog(model: ChatModel, group: String, name: String, ob: Onboard, close: () -> Unit) {
     val c = Aioa.colors
-    Dialog(onDismissRequest = {}, properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false, usePlatformDefaultWidth = false)) {
-        Column(Modifier.padding(16.dp).fillMaxWidth().heightIn(max = 640.dp).clip(RoundedCornerShape(AioaShape.dialog)).background(c.popover)) {
+    GlassDialog({}, Modifier.heightIn(max = 640.dp), dismissible = false) {
+        Column {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(18.dp)) {
                 if (ob.agent.rotated != null) Text("旧密钥已作废, 把下面的新接入语发给它才能继续工作。", c.danger, 12, maxLines = 2)
                 SendPane(model, group, name, ob)

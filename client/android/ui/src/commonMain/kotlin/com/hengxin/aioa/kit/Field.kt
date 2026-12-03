@@ -1,6 +1,5 @@
 package com.hengxin.aioa.kit
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,10 +30,11 @@ import androidx.compose.ui.unit.sp
 
 // 输入字号 16sp: 小于它时部分输入法与网页内核会放大页面
 private const val INPUT_SP = 16
-private const val FOCUS_ALPHA = 0.5f
+// 聚焦内圈: motion.css 174-187 输入卡聚焦 1px brand 0.28
+private const val FOCUS_ALPHA = 0.28f
 
 /**
- * HX-UI Input / Textarea: 标签在上 (可空), 浅底无框, 高 48, 聚焦描边, 错误在下并描红。
+ * HX-UI Input / Textarea: 标签在上 (可空), 输入档琉璃 (OverlayTier.input, 不描边), 高 48, 聚焦主色内圈, 错误在下并描红。
  * 一行 (singleLine) 与多行 (minLines > 1) 共用; 左右图标与尾部按钮走 lead / end。
  */
 @Composable
@@ -61,14 +61,14 @@ fun Field(
     val shape = RoundedCornerShape(AioaShape.control)
     val edge = when {
         error.isNotEmpty() -> c.danger
-        focused -> c.text.copy(alpha = FOCUS_ALPHA)
+        focused -> c.accent.copy(alpha = FOCUS_ALPHA)
         else -> Color.Transparent
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (label.isNotEmpty()) Text(label, c.textSecondary, 13)
         Row(
             Modifier.fillMaxWidth().heightIn(min = AioaSize.field)
-                .then(if (Aioa.tokens.dark) Modifier.aioaSurface(AioaSurface.well, shape).clip(shape) else Modifier.clip(shape).background(c.surfaceAlt))
+                .liuli(shape, OverlayTier.input)
                 .border(1.dp, edge, shape).padding(horizontal = 14.dp),
             verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(10.dp),

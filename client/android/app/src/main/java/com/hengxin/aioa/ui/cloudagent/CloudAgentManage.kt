@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.Capsule
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,7 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import com.hengxin.aioa.kit.AlertDialog
-import androidx.compose.material3.OutlinedTextField
 import com.hengxin.aioa.kit.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -84,7 +84,7 @@ internal fun GatewaysDialog(api: CloudAgentApi, onDismiss: () -> Unit, onChanged
         AlertDialog(
             onDismissRequest = { renaming = null },
             title = { Text("改名", c.text, 18) },
-            text = { OutlinedTextField(name, { if (it.length <= NAME_MAX) name = it }, singleLine = true) },
+            text = { Field(name, { if (it.length <= NAME_MAX) name = it }) },
             confirmButton = {
                 TextButton({ scope.launch { runCatching { api.rename(g.id, name.trim()) }.onSuccess { renaming = null; changed() }.onFailure { toast(it.message ?: "") } } }, enabled = name.isNotBlank()) { Text("保存", c.accent, 14) }
             },
@@ -117,9 +117,9 @@ private fun AddForm(api: CloudAgentApi, onCancel: () -> Unit, onDone: () -> Unit
     var busy by remember { mutableStateOf(false) }
     val c = Aioa.colors
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        OutlinedTextField(name, { if (it.length <= NAME_MAX) name = it }, Modifier.fillMaxWidth(), label = { Text("名字", c.textSecondary, 12) }, singleLine = true)
-        OutlinedTextField(base, { base = it }, Modifier.fillMaxWidth(), label = { Text("服务地址 (https)", c.textSecondary, 12) }, singleLine = true)
-        OutlinedTextField(token, { token = it }, Modifier.fillMaxWidth(), label = { Text("访问令牌", c.textSecondary, 12) }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+        Field(name, { if (it.length <= NAME_MAX) name = it }, Modifier.fillMaxWidth(), label = "名字")
+        Field(base, { base = it }, Modifier.fillMaxWidth(), label = "服务地址 (https)")
+        Field(token, { token = it }, Modifier.fillMaxWidth(), label = "访问令牌", visualTransformation = PasswordVisualTransformation())
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             HxButton("取消", onCancel, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm)
             HxButton(if (busy) "验证中" else "接入", {

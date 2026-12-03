@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.Constants
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +19,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.data.MessageDb
-import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.kit.enter
 import com.hengxin.aioa.net.ErrKind
 import com.hengxin.aioa.ui.agents.AgentSettingsPage

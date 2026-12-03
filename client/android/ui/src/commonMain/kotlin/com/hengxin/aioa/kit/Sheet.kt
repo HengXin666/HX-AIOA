@@ -1,4 +1,4 @@
-// HX-UI: Sheet (side = bottom) / Drawer。琉璃浮层 (layout.css 775-838): 同款材质 + 浮层投影, 圆角 14, 遮罩 0.32, pop-in 浮起 (motion.css 30-48); 下拉或点外面关闭; 从 dock 岛打开时从岛的位置升起。
+// HX-UI: Sheet (side = bottom) / Drawer。琉璃抽屉: 抽屉档材质 (OverlayTier.sheet, layout.css 1308-1344 blur 40) + 浮层投影 (layout.css 775-838), 圆角 14, 遮罩 0.32, pop-in 浮起 (motion.css 30-48); 下拉或点外面关闭; 从 dock 岛打开时从岛的位置升起。
 package com.hengxin.aioa.kit
 
 import androidx.compose.animation.core.Animatable
@@ -98,7 +98,7 @@ fun Sheet(onDismiss: () -> Unit, modifier: Modifier = Modifier, rise: Dp = 0.dp,
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
             val shape = RoundedCornerShape(Liuli.radius)
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = veil.value }.background(MatColor.shade.copy(alpha = Liuli.SCRIM)).clickable(remember { MutableInteractionSource() }, null, onClick = dismiss))
-            WindowGlass(bounds, shape)
+            WindowGlass(bounds, shape, OverlayTier.sheet)
             SheetSurface(
                 modifier.fillMaxWidth().navigationBarsPadding().padding(SHEET_INSET)
                     .graphicsLayer { translationY = drag.value }.islandRise(shown.value, closing, rise, still)
@@ -113,17 +113,16 @@ fun Sheet(onDismiss: () -> Unit, modifier: Modifier = Modifier, rise: Dp = 0.dp,
 }
 
 /**
- * 弹层的面: 圆角 14, 把手, 内容。有壁纸时材质由 [WindowGlass] 画在面下面, 这里透明; 没有壁纸时是 popover 实色。
- * [Sheet] 用它; 截图里不开窗口时调用方自己在 modifier 里加 liuliShadow + liuli。
+ * 弹层的面: 圆角 14, 把手, 内容。有壁纸时材质由 [WindowGlass] 画在面下面, 这里透明; 没有壁纸时铺抽屉档的不透明亚克力。
+ * [Sheet] 用它; 截图里不开窗口时调用方自己在 modifier 里加 overlayGlass(shape, OverlayTier.sheet)。
  */
 @Composable
 fun SheetSurface(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(Liuli.radius)
-    val skin = if (LocalWallpaper.current != null) Modifier else Modifier.background(Aioa.colors.popover)
-    Column(modifier.clip(shape).then(skin)) {
+    Column(modifier.overlaySkin(shape, OverlayTier.sheet)) {
         Box(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
             Box(Modifier.size(36.dp, 5.dp).clip(SquircleShape(CAPSULE)).background(Aioa.colors.text.copy(alpha = Label.TERTIARY)))
         }
-        content()
+        OverlayContent { content() }
     }
 }
