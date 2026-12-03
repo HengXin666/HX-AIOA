@@ -30,7 +30,6 @@ import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.chat.ChatAgent
 import com.hengxin.aioa.ui.groupinfo.AgentGlyph
 import com.hengxin.aioa.ui.groupinfo.GiNote
-import com.hengxin.aioa.ui.groupinfo.LINE_ALPHA
 
 private const val GLYPH = 28
 
@@ -75,7 +74,6 @@ private fun AgentLine(group: String, a: ChatAgent, listening: Boolean, i: Int, n
     val state = stateOf(a, listening)
     val bad = agentAccess(a, now, listening, group).issues.firstOrNull { it.level == AccessLevel.ERROR }
     Column(Modifier.fillMaxWidth().pressable(onClick)) {
-        if (i > 0) Box(Modifier.padding(start = 54.dp).fillMaxWidth().height(1.dp).background(c.border.copy(alpha = LINE_ALPHA)))
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,

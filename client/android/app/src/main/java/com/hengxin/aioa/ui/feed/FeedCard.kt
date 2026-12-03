@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.feed
 
+import com.hengxin.aioa.kit.Card
+import androidx.compose.foundation.layout.ColumnScope
 import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.Text as KText
 import com.hengxin.aioa.kit.Paragraph
@@ -48,7 +50,6 @@ import com.hengxin.aioa.ui.chat.MailAvatar
 private const val SOFT = 0.12f
 private const val USED_ALPHA = 0.55f
 private const val COLLAPSED = 3
-private val CARD = RoundedCornerShape(AioaShape.container)
 private val TAG = RoundedCornerShape(5.dp)
 
 @Composable
@@ -71,7 +72,6 @@ fun FeedItemCard(it: FeedItem, marks: FeedMarks, modifier: Modifier = Modifier, 
     val star = marks.has(FeedMarks.STAR, it.key)
     val st = marks.status(it)
     val dead = st == ST_DEAD
-    val base = if (flat) modifier else modifier.clip(CARD).background(c.surface).border(1.dp, c.border, CARD)
     // 点卡片 (或卡片上的链接) 先出过渡层, 不直接进浏览器; 旧格式 HTML 条目仍看原卡片
     var peek by remember { mutableStateOf(false) }
     var focus by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -80,7 +80,8 @@ fun FeedItemCard(it: FeedItem, marks: FeedMarks, modifier: Modifier = Modifier, 
         val close = { peek = false; focus = null }
         if (html != null) FeedHtmlSheet(it.summary ?: it.title, html, close) else FeedPeek(it, marks, focus, close)
     }
-    Column(base.clickable { peek = true }.padding(12.dp).alpha(if (used || dead) USED_ALPHA else 1f)) {
+    val fade = if (used || dead) USED_ALPHA else 1f
+    val body: @Composable ColumnScope.() -> Unit = {
         // 左边站点和标签占满剩余宽度, 收藏固定在最右; 行高不变, 热区 36dp 溢出这一行并右移贴齐卡片边
         Row(Modifier.fillMaxWidth().height(22.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -115,6 +116,8 @@ fun FeedItemCard(it: FeedItem, marks: FeedMarks, modifier: Modifier = Modifier, 
             }
         }
     }
+    if (flat) Column(modifier.clickable { peek = true }.padding(12.dp).alpha(fade), content = body)
+    else Card(modifier.alpha(fade), onClick = { peek = true }, content = body)
 }
 
 @Composable

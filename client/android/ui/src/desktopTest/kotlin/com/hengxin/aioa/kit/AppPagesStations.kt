@@ -141,6 +141,13 @@ fun HostDetailPage() {
     }
 }
 
+/** 同 App AgentFace: 认得出品牌画品牌, 否则吉祥物 (不画通用机器人图标)。 */
+@Composable
+private fun AgentFace(name: String, mascotIndex: Int) {
+    val brand = brandOf(name)
+    if (brand != null) BrandAvatar(brand, META_LEAD) else ConvAvatar(mascot(mascotIndex), name, size = META_LEAD)
+}
+
 /** S13 参与者站 (Agent 分段): MetaGroup 名录 + 分段贴底。 */
 @Composable
 fun ParticipantsPageShot() {
@@ -151,14 +158,14 @@ fun ParticipantsPageShot() {
             // 同 App AgentEntries: Agent 任务与云 Agent 两行入口
             MetaGroup {
                 MetaRow("Agent 任务", "2 个运行中", lead = { GlassGlyph("list-checks") }, end = { MetaChevron() })
-                MetaRow("云 Agent", "云端账号与对话", lead = { GlassGlyph("bot") }, end = { MetaChevron() })
+                MetaRow("云 Agent", "云端账号与对话", lead = { AgentFace("云 Agent", 11) }, end = { MetaChevron() })
             }
             MetaGroup {
-                MetaRow("Codex", "群 Agent · 审 PR #231", value = "HX-AIOA 开发", status = "运行中", valueColor = c.textSecondary, statusColor = c.success, lead = { GlassGlyph("bot") })
-                MetaRow("Claude", "群 Agent · 每天 09:00", value = "HX-AIOA 开发", status = "待命", valueColor = c.textSecondary, lead = { GlassGlyph("bot") })
-                MetaRow("巡检", "插件 Agent · 每小时", value = "家里服务器", status = "约 12 分钟后", valueColor = c.textSecondary, lead = { GlassGlyph("bot") })
-                MetaRow("DSH", "群 Agent · 等它重新接入", value = "运维", status = "掉线", valueColor = c.textSecondary, statusColor = c.warning, lead = { GlassGlyph("bot") })
-                MetaRow("价格监控", "插件 Agent · 每 6 小时", value = "价格监控", status = "待命", valueColor = c.textSecondary, lead = { GlassGlyph("bot") })
+                MetaRow("Codex", "群 Agent · 审 PR #231", value = "HX-AIOA 开发", status = "运行中", valueColor = c.textSecondary, statusColor = c.success, lead = { AgentFace("Codex", 0) })
+                MetaRow("Claude", "群 Agent · 每天 09:00", value = "HX-AIOA 开发", status = "待命", valueColor = c.textSecondary, lead = { AgentFace("Claude", 0) })
+                MetaRow("巡检", "插件 Agent · 每小时", value = "家里服务器", status = "约 12 分钟后", valueColor = c.textSecondary, lead = { AgentFace("巡检", 5) })
+                MetaRow("DSH", "群 Agent · 等它重新接入", value = "运维", status = "掉线", valueColor = c.textSecondary, statusColor = c.warning, lead = { AgentFace("DSH", 0) })
+                MetaRow("价格监控", "插件 Agent · 每 6 小时", value = "价格监控", status = "待命", valueColor = c.textSecondary, lead = { AgentFace("价格监控", 7) })
             }
         }
         Tabs(
