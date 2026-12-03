@@ -46,6 +46,7 @@ fun DataCardsDemo() {
             FocusBars(listOf(2.1f, 2.6f, 1.8f, 3.0f, 2.9f, 2.4f, 3.2f), it, labels = listOf("10", "", "12", "", "14", "", "16"), target = 2.5f, fmt = { "%.1f".format(it) })
         }
         ActivityDemo()
+        Charts2Demo()
     }
 }
 

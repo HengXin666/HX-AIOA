@@ -27,14 +27,15 @@ class IslandDockShotTest {
             AioaTheme(Appearance(dark = true)) {
                 val glass = rememberGlassState()
                 Box(Modifier.fillMaxSize().background(Aioa.colors.background)) {
-                    Column(Modifier.fillMaxSize().glassBackdrop(glass)) {
+                    // 底色要录进取样源, 否则岛模糊的是透明像素, 只剩 Liuli.base 的黑
+                    Column(Modifier.fillMaxSize().glassBackdrop(glass).background(Aioa.colors.background)) {
                         listOf("开发群" to "DSH: PR #255 帮忙看下", "运维" to "nas 磁盘 92%", "Claude" to "PR #255 已开, 等你看", "家里" to "[新公告] 周末回来吗").forEach { (t, p) ->
                             MetaRow(t, p, status = "12:41", lead = { GlassBox { Text(t.take(1), Aioa.colors.text, 15) } })
                         }
                     }
                     CompositionLocalProvider(LocalBackdrop provides glass) {
                         IslandDock(
-                            IslandSpec("circle-plus", "快速开始"), IslandSpec("arrow-left-right", "切换工作区"), IslandSpec("bell", "需要我知道的事", 4),
+                            IslandSpec("circle-plus", "快速开始"), IslandSpec("arrow-left-right", SWITCH_TITLE), IslandSpec("bell", "需要我知道的事", 4),
                             null, {}, Modifier.align(Alignment.BottomCenter),
                         )
                     }

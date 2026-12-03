@@ -18,7 +18,9 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.kit.AnimatedItems
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.Card
 import com.hengxin.aioa.kit.CardState
+import com.hengxin.aioa.kit.MetaGroup
 import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.StateBody
 import com.hengxin.aioa.kit.Text
@@ -126,8 +128,9 @@ fun HistoryTab(h: GithubHistory, repo: String, open: (String?) -> Unit) {
             list.done -> CardState.Empty
             else -> CardState.Loading
         }
-        StateBody(shown, "没有${kind.label}", { h.load(repo, kind) }) {
-            AnimatedItems(list.items, { it.id }) { i -> GhRow(kind.icon, i.title, histMeta(kind, i)) { open(i.url) } }
+        if (shown != CardState.Ready) Card { StateBody(shown, "没有${kind.label}", { h.load(repo, kind) }, emptyIcon = kind.icon) {} }
+        else {
+            MetaGroup { AnimatedItems(list.items, { it.id }) { i -> GhRow(kind.icon, i.title, histMeta(kind, i)) { open(i.url) } } }
             when {
                 list.loading -> Text("加载中...", c.textSecondary, GH_META_SP)
                 list.error != null -> Chip("重试", false) { h.load(repo, kind, more = true) }
