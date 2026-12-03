@@ -6,17 +6,20 @@
     {"id": "boot-notify", "t": "activity", "label": "系统通知点按", "sub": "直达群聊 / Agent 确认", "rt": "live"}
   ],
   "tabs": [
-    {"id": "bus", "label": "总线", "icon": "inbox", "rt": "live", "kids": [
-      {"id": "bus-tray", "t": "block", "label": "托盘 (需要我)", "sub": "布局 v2 手机唯一的根 (W1 总线台): 收起 52 / 展开一张 / 全屏逐条; 返回先收托盘", "rt": "live", "kids": [
-        {"id": "bus-tray-full", "t": "page", "label": "需要我 · 逐条", "sub": "S02; 返回回展开态", "rt": "live"}
+    {"id": "bus", "label": "首页", "icon": "inbox", "rt": "live", "kids": [
+      {"id": "bus-head", "t": "block", "label": "顶栏 (相对日期 | 头像)", "sub": "v9 (#256) 手机唯一的根: 左边只写最新一条消息的相对日期 (今天 / 昨天 / 本周 / M/d)", "rt": "live"},
+      {"id": "bus-activity", "t": "block", "label": "进行中折叠条", "sub": "需要我 + 运行中的任务; 默认收起成一条 (细进度条 + N 件进行中 + 箭头), 点了向下展开; 没有不占位", "rt": "live"},
+      {"id": "bus-dock", "t": "block", "label": "灵动岛 dock", "sub": "三块分开的琉璃岛: 左 ⊕ 新建, 中 工作区名 + 选择标记 (偏宽), 右 🔔 (计数); 至多一个弹层, 弹层从岛升起, 返回关弹层", "rt": "live", "kids": [
+        {"id": "bus-quick", "t": "sheet", "label": "⊕ 新建", "sub": "新建群 / 新建工作区", "rt": "static"},
+        {"id": "bus-switch", "t": "sheet", "label": "切换工作区 (主岛)", "sub": "筛选 全部 / 我参与的 / 星标 / 最近 · 星标卡片 · 树 (域 → 会话), 当前主色淡底 + ✓, 行尾星标; 点会话 = 切工作区并打开", "rt": "live"},
+        {"id": "bus-bell", "t": "sheet", "label": "🔔 需要我知道的事", "sub": "需要我的卡 (审批, @我, 事件) + 系统会话行", "rt": "live", "kids": [
+          {"id": "bus-tray-full", "t": "page", "label": "需要我 · 逐条", "sub": "S02; 返回回需要我弹层", "rt": "live"}
+        ]}
       ]},
-      {"id": "bus-lens", "t": "block", "label": "镜头条", "sub": "全部 / 对话 / 运行中 / 来源 + 过滤 (未读, @我, 标签); 非全部时返回先回全部", "rt": "live"},
       {"id": "bus-system", "t": "page", "label": "系统会话", "sub": "S16: 新版本, 电池白名单, 操作没发出, Agent 掉线", "rt": "near"},
       {"id": "bus-cloud", "t": "page", "label": "云 Agent", "sub": "有云 Agent 空间时跟在系统行后; 参与者 Agent 分段与资源空间也能进; 返回先退对话", "rt": "live"},
-      {"id": "bus-search", "t": "full", "label": "搜索", "sub": "顶栏搜索钮进的全局搜索 (S09 落地前沿用)", "rt": "static"},
-      {"id": "bus-go-people", "t": "go", "to": "agent", "label": "参与者站 (站键)", "sub": "成员 / Agent 任务 / 群 Agent / 数据源; 返回回总线"},
-      {"id": "bus-go-res", "t": "go", "to": "resources", "label": "资源站 (站键)", "sub": "资源页 + 贴底分区芯片 (GitHub, 看板, 网盘, 插件空间)"},
-      {"id": "bus-go-me", "t": "go", "to": "me", "label": "我 (站键)", "sub": "我的; 直达子页返回回来源"}
+      {"id": "bus-search", "t": "full", "label": "搜索胶囊", "sub": "全局搜索 (S09 落地前沿用)", "rt": "static"},
+      {"id": "bus-go-me", "t": "go", "to": "me", "label": "我 (头像)", "sub": "我的; 直达子页返回回来源"}
     ]},
     {"id": "overview", "label": "总览", "icon": "gauge", "rt": "live", "kids": [
       {"id": "ov-need", "t": "block", "label": "需要我", "sub": "告警 · 待确认", "rt": "live", "kids": [

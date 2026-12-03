@@ -1,5 +1,5 @@
 import { API_V1, MAX_ID_LENGTH } from "./constants";
-import { cloudMediaLink, cloudMediaProxyUrl, type CloudMediaAt } from "./plugin-cloud-agent-media";
+import { cloudMediaIsImage, cloudMediaLink, cloudMediaName, cloudMediaProxyUrl, type CloudMediaAt } from "./plugin-cloud-agent-media";
 
 // 云 Agent 网关 (服务端插件): 把多台云 Agent 服务的开放接口收敛成一套通用协议。
 // 一台网关 = 名字 + 服务地址 + 访问令牌 (只存服务端); 上层不感知具体厂商与平台。
@@ -138,14 +138,16 @@ export function parseCloudMedia(v: unknown, where?: CloudMediaAt): CloudMedia[] 
   if (!Array.isArray(v)) return undefined;
   const out: CloudMedia[] = [];
   for (const m of v.filter(isObj).slice(0, CLOUD_AGENT_MAX_MEDIA)) {
-    const links = [m.signedUrl, m.url, m.downloadUrl, m.download_url, m.path].map((u) => cloudMediaLink(text(u), where));
+    const refs = [m.signedUrl, m.url, m.downloadUrl, m.download_url, m.path].map(text);
+    const links = refs.map((u) => cloudMediaLink(u, where));
     const direct = links.find((l) => l && "url" in l) as { url: string } | undefined;
     const proxy = links.find((l) => l && "proxy" in l) as { proxy: string } | undefined;
     const url = direct?.url ?? (proxy && where?.accountId ? cloudMediaProxyUrl(where.gateway, where.accountId, proxy.proxy) : undefined);
     const mime = text(m.mime) || text(m.mimeType);
-    const name = text(m.name) || text(m.filename);
+    // 名字优先取 Hark 路径 (path) 里的, 签名 / 下载地址的末段常是 download 之类
+    const name = cloudMediaName([text(m.name), text(m.filename)], [refs[4]!, ...refs.slice(0, 4)]);
     const size = typeof m.size === "number" ? m.size : typeof m.sizeBytes === "number" ? m.sizeBytes : undefined;
-    const kind = m.kind === "image" || (m.kind !== "file" && mime.startsWith("image/")) ? "image" : "file";
+    const kind = cloudMediaIsImage(m.kind, mime, [name, ...refs]) ? "image" : "file";
     if (!url && !name) continue;
     out.push({ kind, ...(name ? { name: name.slice(0, LABEL_MAX * 2) } : {}), ...(url ? { url } : {}), ...(mime ? { mime } : {}), ...(size !== undefined && size >= 0 ? { size } : {}) });
   }
@@ -188,11 +190,11 @@ export type CloudAgentWatch = {
 export type CloudAgentSentWatched = CloudAgentSent & { watch?: string };
 export type CloudAgentDirect = { base: string; events: string; token: string };
 
-// 远端事件流里客户端用到的几种: 逐字 (delta, text 是到目前为止的全文), 一条消息落定 (message, 带正文可先并进列表, 再节流重取),
+// 远端事件流里客户端用到的几种: 逐字 (delta, text 是到目前为止的全文; done 为这条回复的最后一帧, 别处发起的回复没有 message 事件, 靠它落定), 一条消息落定 (message, 带正文可先并进列表, 再节流重取),
 // 输入中 (typing), 快照里各项的动态 (activity), 单个账号的忙闲 (busy, 来自上游 activity 与 status 事件); 其余忽略。
 // agentId 是上游 botId, 新版上游的事件可能不带 (只有 accountId), 这时为 ""; projectId 是会话 (上游 projectId / conversationId / sessionId)
 export type CloudAgentStreamEvent =
-  | { type: "delta"; agentId: string; messageId: string; text: string; accountId?: string; projectId?: string; tools?: CloudLiveTool[]; media?: CloudMedia[] }
+  | { type: "delta"; agentId: string; messageId: string; text: string; accountId?: string; projectId?: string; tools?: CloudLiveTool[]; media?: CloudMedia[]; done?: true }
   | { type: "message"; agentId: string; messageId: string; accountId?: string; projectId?: string; role?: "user" | "assistant"; text?: string; tools?: CloudLiveTool[]; media?: CloudMedia[]; createdAt?: number }
   | { type: "typing"; agentId: string; active: boolean; accountId?: string; projectId?: string }
   // 云端快照里每一项的实时动态: 正在工作, 动态文字, 当前会话 (侧栏 "正在工作中" 用)
@@ -246,7 +248,8 @@ export function parseCloudAgentStreamEvent(data: string, where?: CloudMediaAt): 
   if (e.type === "message_delta") {
     const tools = liveTools(e.tools);
     const media = parseCloudMedia(e.media, where);
-    return text(e.messageId) ? { type: "delta", agentId, messageId: text(e.messageId), text: typeof e.text === "string" ? e.text : "", ...acc, ...proj, ...(tools ? { tools } : {}), ...(media ? { media } : {}) } : null;
+    const done = e.done === true ? { done: true as const } : {};
+    return text(e.messageId) ? { type: "delta", agentId, messageId: text(e.messageId), text: typeof e.text === "string" ? e.text : "", ...acc, ...proj, ...(tools ? { tools } : {}), ...(media ? { media } : {}), ...done } : null;
   }
   if (e.type === "message") {
     const role = msg.role === "user" ? "user" : msg.role === "assistant" || msg.role === "bot" ? "assistant" : undefined;

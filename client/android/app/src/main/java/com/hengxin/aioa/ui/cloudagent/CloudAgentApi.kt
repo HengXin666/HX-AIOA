@@ -109,8 +109,13 @@ internal fun parseAccounts(b: JSONObject): CaAccountList = CaAccountList(
     },
 )
 
+// 服务端已判过 kind; 这里再按类型与扩展名兜一次, 免得旧服务端把没类型的截图当文件
 internal fun parseMedia(a: JSONArray?): List<CaMedia> = a.map {
-    CaMedia(if (it.optString("kind") == "image") "image" else "file", it.s(K_NAME), it.s("url"), it.s("mime"), if (it.has("size")) it.optLong("size") else null)
+    val url = it.s("url")
+    val name = caMediaName(listOf(it.s(K_NAME)), listOfNotNull(url))
+    val mime = it.s("mime")
+    val image = caIsImage(it.optString("kind"), mime, listOfNotNull(name, url))
+    CaMedia(if (image) "image" else "file", name, url, mime, if (it.has("size")) it.optLong("size") else null)
 }
 
 internal fun parseMessage(o: JSONObject): CaMessage {

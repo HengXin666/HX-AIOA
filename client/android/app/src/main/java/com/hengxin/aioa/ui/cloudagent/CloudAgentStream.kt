@@ -33,6 +33,8 @@ sealed interface CaEvent {
     data class Delta(
         val agentId: String?, val accountId: String?, val messageId: String, val text: String, val tools: List<CaLiveTool>?,
         val projectId: String? = null, val media: List<CaMedia> = emptyList(),
+        // 这条回复的最后一帧 (BotArk 转发 Hark 的逐字时给; 别处发起的回复靠它落定)
+        val done: Boolean = false,
     ) : CaEvent
     // role: user / assistant (上游 bot 当 assistant); text / tools / media 是这一条落定的内容, 客户端仍按节流重取为准
     data class Done(
@@ -88,7 +90,10 @@ internal fun parseEvent(data: String, at: CaMediaAt? = null): CaEvent? {
         "typing" -> CaEvent.Busy(agentId, accountId, e.t(K_PROJECT) ?: e.t(K_SESSION), e.optBoolean("isTyping"), null)
         "status" -> CaEvent.Busy(agentId, accountId, null, e.optString("status").lowercase() in BUSY_STATUS, e.t("detail"))
         "message_delta" -> e.t("messageId")?.let {
-            CaEvent.Delta(agentId, accountId, it, e.optString(K_TEXT), tools(e.optJSONArray(K_TOOLS)), e.t(K_PROJECT) ?: e.t(K_SESSION), upstreamMedia(e.optJSONArray(K_MEDIA), media))
+            CaEvent.Delta(
+                agentId, accountId, it, e.optString(K_TEXT), tools(e.optJSONArray(K_TOOLS)), e.t(K_PROJECT) ?: e.t(K_SESSION) ?: e.t(K_CONVERSATION),
+                upstreamMedia(e.optJSONArray(K_MEDIA), media), e.optBoolean("done"),
+            )
         }
         "message" -> CaEvent.Done(
             agentId, accountId, msg.optString("id"), msg.t("role")?.let { if (it == "bot") "assistant" else it }, msg.t(K_TEXT),

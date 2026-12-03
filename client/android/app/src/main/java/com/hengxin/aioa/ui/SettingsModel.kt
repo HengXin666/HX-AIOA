@@ -119,12 +119,12 @@ class SettingsModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
-    fun optimize() = proxyJob("正在测速全部节点...") {
+    fun optimize() = proxyJob("正在测当前节点...") {
         val result = NodeOptimizer.run(app)
         when {
-            result == null -> "测速失败: 内核未运行, 或全部节点超时"
-            result.switched -> "已切换到 ${result.node}, ${result.delayMs} ms, ${result.alive}/${result.total} 个节点可用"
-            else -> "保持 ${result.node}, ${result.delayMs} ms, ${result.alive}/${result.total} 个节点可用"
+            result == null -> "测速失败: 内核未运行, 或节点都不通"
+            result.switched -> "当前节点不通, 已切换到 ${result.node}, ${result.delayMs} ms (试了 ${result.probed}/${result.total} 个)"
+            else -> "当前节点 ${result.node} 可用, ${result.delayMs} ms"
         }
     }
 

@@ -13,7 +13,17 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -31,6 +41,7 @@ private val META_PAD_H = 16.dp
 private val META_PAD_V = 8.dp
 private val META_GAP = 12.dp
 private val META_ICON = 18.dp
+private val META_PRESS_INSET = 8.dp
 private const val META_TITLE_SP = 15
 private const val META_SUB_SP = 12
 private const val META_DIM = 0.45f
@@ -71,11 +82,19 @@ fun MetaRow(
     onClick: (() -> Unit)? = null,
     // 长按 (会话行的动作菜单); 和点按在同一个手势里分辨, 外面再套一层会被点按吃掉
     onLong: (() -> Unit)? = null,
+    // 按下时铺主色圆角块 (琉璃会话列表, #255 §5.1)
+    pressTint: Boolean = false,
 ) {
     val c = Aioa.colors
+    var pressed by remember { mutableStateOf(false) }
+    val press by animateFloatAsState(if (pressed && pressTint) 1f else 0f, tween(AioaMotion.PRESS_MS, easing = AioaMotion.standard))
+    val tint = c.accent.copy(alpha = Liuli.PRESS_ALPHA)
     val bg = if (selected) Modifier.background(c.surfaceAlt) else Modifier
     Row(
-        modifier.fillMaxWidth().then(bg).pointerInput(onClick, onLong) { detectTapGestures(onTap = { onClick?.invoke() }, onLongPress = onLong?.let { l -> { _: Offset -> l() } }) }.alpha(if (dim) META_DIM else 1f)
+        modifier.fillMaxWidth().then(bg).drawBehind { if (press > 0f) pressBlock(tint.copy(alpha = tint.alpha * press)) }
+            .pointerInput(onClick, onLong) {
+                detectTapGestures(onPress = { pressed = true; tryAwaitRelease(); pressed = false }, onTap = { onClick?.invoke() }, onLongPress = onLong?.let { l -> { _: Offset -> l() } })
+            }.alpha(if (dim) META_DIM else 1f)
             .heightIn(min = META_LEAD + META_PAD_V * 2).padding(horizontal = META_PAD_H, vertical = META_PAD_V),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(META_GAP),
@@ -93,6 +112,12 @@ fun MetaRow(
         }
         end?.invoke()
     }
+}
+
+private fun DrawScope.pressBlock(color: Color) {
+    val inset = META_PRESS_INSET.toPx()
+    val r = AioaShape.container.toPx()
+    drawRoundRect(color, Offset(inset, 0f), Size(size.width - inset * 2, size.height), CornerRadius(r, r))
 }
 
 /** 一组 [MetaRow]: 与分组列表同一种板 (深色石墨, 浅色细边), 上下各留 4, 行间无线。 */
