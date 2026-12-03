@@ -1,45 +1,129 @@
 import {
   DM_PROJECT_ID,
+  DOMAIN_TARGET_PREFIX,
   NOVICE_WORKSPACE_ID,
   NOVICE_WORKSPACE_NAME,
   canSee,
-  checkPlace,
-  projectOfChat,
-  selfOwnerOf,
+  type NotifyMode,
   type Project,
   type ProjectRole,
+  type Viewer,
   type Workspace,
 } from "@hx-aioa/protocol";
 import { ROLE_ADMIN, ROLE_MEMBER } from "./constants";
-import { projectTables } from "./schema";
+import { PlaceStore } from "./places";
 
 type PlaceRole = ProjectRole;
 
+export type Member = { member: string; role: PlaceRole; joined: number };
 type WorkspaceRow = { id: string; name: string; create_project: string; builtin: number; created: number; ord: number };
 type ProjectRow = { id: string; workspace: string; name: string; access: string; status: string; created_by: string; created: number; ord: number };
 
 export const NOVICE: Workspace = { id: NOVICE_WORKSPACE_ID, name: NOVICE_WORKSPACE_NAME, createProject: "none", builtin: true, ord: 0 };
 
 const roleOf = (r: { role: string } | undefined): PlaceRole | undefined => (r ? (r.role === ROLE_ADMIN ? ROLE_ADMIN : ROLE_MEMBER) : undefined);
+const toWorkspace = (r: WorkspaceRow): Workspace => ({ id: r.id, name: r.name, createProject: r.create_project as Workspace["createProject"], builtin: !!r.builtin, ord: r.ord });
+const toProject = (r: ProjectRow): Project => ({ id: r.id, workspace: r.workspace, name: r.name, access: r.access as Project["access"], status: r.status as Project["status"], createdBy: r.created_by, created: r.created, ord: r.ord });
+const roleMap = (rows: { k: string; role: string }[]) => new Map(rows.map((r) => [r.k, roleOf(r)!]));
 
-// 工作区, 项目, 成员与群位置 (#259); 群成员的合并在 RoomStore
-export class ProjectStore {
+// 工作区, 项目与成员 (#259); 域, 群位置与项目邀请在 PlaceStore, 群成员的合并在 RoomStore
+export class ProjectStore extends PlaceStore {
   constructor(
-    private readonly sql: SqlStorage,
+    sql: SqlStorage,
     private readonly owner: () => string,
   ) {
-    projectTables(sql);
+    super(sql);
+  }
+
+  isSys(uid: string): boolean {
+    return uid === this.owner();
   }
 
   workspace(id: string): Workspace | null {
     const r = this.sql.exec<WorkspaceRow>("SELECT * FROM workspace WHERE id = ?", id).toArray()[0];
-    return r ? { id: r.id, name: r.name, createProject: r.create_project as Workspace["createProject"], builtin: !!r.builtin, ord: r.ord } : null;
+    return r ? toWorkspace(r) : null;
+  }
+
+  workspaces(): Workspace[] {
+    return this.sql.exec<WorkspaceRow>("SELECT * FROM workspace ORDER BY ord, created").toArray().map(toWorkspace);
   }
 
   project(id: string): Project | null {
     const r = this.sql.exec<ProjectRow>("SELECT * FROM project WHERE id = ?", id).toArray()[0];
-    if (!r) return null;
-    return { id: r.id, workspace: r.workspace, name: r.name, access: r.access as Project["access"], status: r.status as Project["status"], createdBy: r.created_by, created: r.created, ord: r.ord };
+    return r ? toProject(r) : null;
+  }
+
+  projects(workspace?: string): Project[] {
+    const rows = workspace === undefined ? this.sql.exec<ProjectRow>("SELECT * FROM project ORDER BY ord, created") : this.sql.exec<ProjectRow>("SELECT * FROM project WHERE workspace = ? ORDER BY ord, created", workspace);
+    return rows.toArray().map(toProject);
+  }
+
+  nextOrd(table: "workspace" | "project", where = "1", ...binds: unknown[]): number {
+    return this.sql.exec<{ n: number | null }>(`SELECT MAX(ord) AS n FROM ${table} WHERE ${where}`, ...binds).one().n ?? -1;
+  }
+
+  patchWorkspace(id: string, p: Partial<Pick<Workspace, "name" | "createProject" | "ord">>): void {
+    const cur = this.workspace(id);
+    if (cur) this.sql.exec("UPDATE workspace SET name = ?, create_project = ?, ord = ? WHERE id = ?", p.name ?? cur.name, p.createProject ?? cur.createProject, p.ord ?? cur.ord, id);
+  }
+
+  deleteWorkspace(id: string): void {
+    this.sql.exec("DELETE FROM workspace_member WHERE workspace = ?", id);
+    this.sql.exec("DELETE FROM workspace WHERE id = ?", id);
+  }
+
+  patchProject(id: string, p: Partial<Pick<Project, "name" | "access" | "status" | "ord">>): void {
+    const cur = this.project(id);
+    if (cur) this.sql.exec("UPDATE project SET name = ?, access = ?, status = ?, ord = ? WHERE id = ?", p.name ?? cur.name, p.access ?? cur.access, p.status ?? cur.status, p.ord ?? cur.ord, id);
+  }
+
+  /** 删项目连同成员, 邀请, 域与其提醒; 群回到未归类, 返回这些群。 */
+  deleteProject(id: string): string[] {
+    const chats = this.dropPlaces(id);
+    this.sql.exec("DELETE FROM project_member WHERE project = ?", id);
+    this.sql.exec("DELETE FROM project WHERE id = ?", id);
+    return chats;
+  }
+
+  workspaceMembers(ws: string): Member[] {
+    return this.sql.exec<Member>("SELECT member, role, joined FROM workspace_member WHERE workspace = ? ORDER BY joined, member", ws).toArray().map((r) => ({ ...r, role: roleOf(r)! }));
+  }
+
+  // 精确设成这个身份 (可降级); joinWorkspace 只会升级
+  setWorkspaceMember(ws: string, uid: string, role: PlaceRole, now = Date.now()): void {
+    this.sql.exec("INSERT INTO workspace_member (workspace, member, role, joined) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET role = excluded.role", ws, uid, role, now);
+  }
+
+  leaveWorkspace(ws: string, uid: string): boolean {
+    return this.sql.exec("DELETE FROM workspace_member WHERE workspace = ? AND member = ?", ws, uid).rowsWritten > 0;
+  }
+
+  /** 我在各工作区的身份。 */
+  workspaceRoles(uid: string): Map<string, PlaceRole> {
+    return roleMap(this.sql.exec<{ k: string; role: string }>("SELECT workspace AS k, role FROM workspace_member WHERE member = ?", uid).toArray());
+  }
+
+  projectMembers(project: string): Member[] {
+    return this.sql.exec<Member>("SELECT member, role, joined FROM project_member WHERE project = ? ORDER BY joined, member", project).toArray().map((r) => ({ ...r, role: roleOf(r)! }));
+  }
+
+  setProjectMember(project: string, uid: string, role: PlaceRole, now = Date.now()): void {
+    this.sql.exec("INSERT INTO project_member (project, member, role, joined) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET role = excluded.role", project, uid, role, now);
+  }
+
+  /** 我在各项目的身份。 */
+  projectRoles(uid: string): Map<string, PlaceRole> {
+    return roleMap(this.sql.exec<{ k: string; role: string }>("SELECT project AS k, role FROM project_member WHERE member = ?", uid).toArray());
+  }
+
+  /** 我对域设的提醒 (notify_pref 里 d: 开头的), 键为域 id。 */
+  domainModes(uid: string): Map<string, NotifyMode> {
+    const rows = this.sql.exec<{ target: string; mode: string }>("SELECT target, mode FROM notify_pref WHERE uid = ? AND target LIKE ?", uid, `${DOMAIN_TARGET_PREFIX}%`).toArray();
+    return new Map(rows.map((r) => [r.target.slice(DOMAIN_TARGET_PREFIX.length), r.mode as NotifyMode]));
+  }
+
+  viewer(uid: string, p: Pick<Project, "id" | "workspace">): Viewer {
+    return { uid, sys: this.isSys(uid), ws: this.workspaceRole(p.workspace, uid), role: this.projectRole(p.id, uid) };
   }
 
   ensureWorkspace(w: Workspace, now = Date.now()): void {
@@ -80,23 +164,16 @@ export class ProjectStore {
     return roleOf(this.sql.exec<{ role: string }>("SELECT role FROM project_member WHERE project = ? AND member = ?", project, uid).toArray()[0]);
   }
 
-  /** 群放进项目 (不带域); 单聊与账号自己的通知群不收, 已有位置的不动。 */
-  place(channel: string, project: string, ord: number): boolean {
-    if (selfOwnerOf(channel) || checkPlace({ channel, project }, () => undefined)) return false;
-    return this.sql.exec("INSERT INTO chat_place (channel, project, domain, ord) VALUES (?, ?, NULL, ?) ON CONFLICT DO NOTHING", channel, project, ord).rowsWritten > 0;
-  }
-
-  /** 群所在项目: 单聊归私聊项目, 没有位置的是未归类 (null)。 */
-  projectOf(channel: string): string | null {
-    const place = this.sql.exec<{ project: string }>("SELECT project FROM chat_place WHERE channel = ?", channel).toArray()[0];
-    return projectOfChat(channel, place);
-  }
-
   canSee(uid: string, projectId: string): boolean {
     if (projectId === DM_PROJECT_ID) return true;
     const p = this.project(projectId);
-    if (!p) return false;
-    return canSee(p, { uid, sys: uid === this.owner(), ws: this.workspaceRole(p.workspace, uid), role: this.projectRole(p.id, uid) });
+    return !!p && canSee(p, this.viewer(uid, p));
+  }
+
+  /** 群在我看得到的项目里: 不必是成员就能读 (发言即加入)。 */
+  canSeeChat(uid: string, channel: string): boolean {
+    const project = this.projectOf(channel);
+    return !!project && project !== DM_PROJECT_ID && this.canSee(uid, project);
   }
 
   /** 发言即加入: 群在我看得到的项目里而我还不是项目成员时, 先插成普通成员; 返回是否加入。 */

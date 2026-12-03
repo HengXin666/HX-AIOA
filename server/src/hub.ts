@@ -86,7 +86,7 @@ import { SenderStore } from "./senders";
 import { type Attachment, Sockets, attOf, foregroundOn, sendFrame } from "./sockets";
 import { EventStore, groupOf } from "./store";
 import { RoomStore } from "./rooms";
-import { joinRoom, profileChanged } from "./api-rooms";
+import { profileChanged } from "./api-rooms";
 import { chatBacklog, chatConnected, mayListen, typingFrom } from "./api-presence";
 import { Presence } from "./presence";
 import { memberKey } from "./member";
@@ -102,7 +102,7 @@ import { SqlMeter } from "./sql-meter";
 import { ensureChannel } from "./chat-ids";
 import { migrateGroupIds } from "./chat-ids-migrate";
 import { migrateProjects } from "./projects/migrate";
-import { ProjectStore } from "./projects/store";
+import { projectParts, wireProjects } from "./projects/wire";
 
 // 单实例消息中枢 (多账号落地后即每用户一个), 只用休眠 API, 空闲时不计运行时长
 export class Hub extends DurableObject<Env> {
@@ -154,7 +154,7 @@ export class Hub extends DurableObject<Env> {
     pipeline.webpush = webpush;
     pipeline.channelOf = (name) => ensureChannel(chats, name);
     const agentGui = agentGuiOf(sql, all, (f) => sockets.toV1Clients(f), webpush, metrics);
-    this.core = { env, store, presence, registry, config, pipeline, agents, metrics, sockets, spaces, chats, rooms, projects: new ProjectStore(sql, () => users.ownerId()), webpush, files, migrator: new Migrator(storage, files, this.timers), ...parts, mail: new MailStore(sql), tr: new TranslateStore(sql), l2a: attachPlugins(pipeline, env, sql, storage, this.timers, () => this.core), market: new Market(env.PLUGIN_MARKET, sql, () => marketToken(this.core)), users, terms, agentGui, checkPassword, dbSize: () => sql.databaseSize, meter: this.meter };
+    this.core = { env, store, presence, registry, config, pipeline, agents, metrics, sockets, spaces, chats, rooms, ...projectParts(sql, storage, () => this.core, () => users.ownerId()), webpush, files, migrator: new Migrator(storage, files, this.timers), ...parts, mail: new MailStore(sql), tr: new TranslateStore(sql), l2a: attachPlugins(pipeline, env, sql, storage, this.timers, () => this.core), market: new Market(env.PLUGIN_MARKET, sql, () => marketToken(this.core)), users, terms, agentGui, checkPassword, dbSize: () => sql.databaseSize, meter: this.meter };
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING_TEXT, PONG_TEXT));
     void ctx.blockConcurrencyWhile(() => migrateGroupIds(this.core, sql, (fn) => storage.transactionSync(fn)).then(() => migrateProjects(this.core, sql, (fn) => storage.transactionSync(fn), () => this.acct().dir.users())).then(() => undefined));
   }
@@ -198,13 +198,12 @@ export class Hub extends DurableObject<Env> {
   private acct(): Accounts {
     if (!this.accounts) {
       this.accounts = new Accounts(this.meter.store.sql, this.env, (u, ids) => this.kickUser(u, ids));
-      this.accounts.joinRoom = (uid, code) => joinRoom(this.core, uid, code);
+      wireProjects(this.accounts, this.core, this.meter.store.sql, (fn) => this.meter.store.transactionSync(fn));
       this.accounts.onDelete = (uid) => (this.core.rooms.forget(uid), this.core.projects.forget(uid), this.core.chats.reads.forget(uid), this.core.webpush.store.forget(uid));
       this.accounts.onProfile = (uid) => profileChanged(this.core, uid);
       this.accounts.onRetire = (uid) => retireDev(this.core, uid);
       this.accounts.onForget = (uid) => forgetAccount(this.core, uid);
       this.accounts.onCreate = (uid) => (this.core.projects.joinNovice(uid), applyDefaultOn(this.core, [uid]));
-      this.accounts.onSetup = () => migrateProjects(this.core, this.meter.store.sql, (fn) => this.meter.store.transactionSync(fn), () => this.acct().dir.users());
     }
     return this.accounts;
   }
@@ -315,6 +314,7 @@ export class Hub extends DurableObject<Env> {
       this.core.presence.listenerChanged(listen.reads);
     }
     if (role !== "client") return new Response(null, { status: 101, webSocket: client });
+    if (v1 && uid && !att.bg) await this.core.projectFeed.sendFull(server, uid);
     if (!att.bg) this.core.presence.snapshot((f) => sendFrame(server, f));
     // 真人在线只走长连接帧 (#139): 先给自己一帧全量, 再告诉同群的人我上线了
     if (!att.bg && uid && v1) {

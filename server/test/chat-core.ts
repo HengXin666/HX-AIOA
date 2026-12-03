@@ -4,6 +4,7 @@ import { PROTO_V1 } from "../src/constants";
 import type { Core, Principal, ReqCtx, Route } from "../src/core";
 import { Pipeline } from "../src/pipeline";
 import { ownerSees } from "../src/room-access";
+import { ProjectFeed } from "../src/projects/feed";
 import { ProjectStore } from "../src/projects/store";
 import { RoomStore } from "../src/rooms";
 import { type Attachment, Sockets } from "../src/sockets";
@@ -23,6 +24,8 @@ export function chatCore(ids: string[] = []) {
   const chats = new ChatStore(sql);
   const rooms = new RoomStore(sql, () => OWNER_UID);
   const projects = new ProjectStore(sql, () => OWNER_UID);
+  const kv = new Map<string, unknown>();
+  const projectFeed = new ProjectFeed(() => core, { get: async <T>(k: string) => kv.get(k) as T | undefined, put: async (k: string, v: unknown) => void kv.set(k, v) });
   const people = new Map([OWNER_UID, ...ids].map((id) => [id, user(id)]));
   const wss: FakeWs[] = [];
   const core = {} as Core;
@@ -37,6 +40,7 @@ export function chatCore(ids: string[] = []) {
     chats,
     rooms,
     projects,
+    projectFeed,
     sockets,
     pipeline,
     presence: { sent() {}, polled() {} },

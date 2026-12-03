@@ -104,6 +104,11 @@ export class Sockets {
     return out;
   }
 
+  /** 有连接的子号 (含安卓后台连接); 主人另算。 */
+  uids(): string[] {
+    return [...this.idx().byUid.keys()];
+  }
+
   /** 这个账号的前台连接最近一次断开的时间, 没记过返回 0。 */
   leftAt(uid: string, ownerId: string): number {
     return this.left.get(uid === ownerId ? OWNER_KEY : uid) ?? 0;
