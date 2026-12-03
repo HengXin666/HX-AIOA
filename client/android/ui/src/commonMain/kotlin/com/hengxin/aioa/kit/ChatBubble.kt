@@ -19,6 +19,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,6 +51,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -83,9 +85,12 @@ val Who.isMe: Boolean get() = kind == WhoKind.Me
 @Composable
 private fun mineBubble(): Pair<Color, Color> = Aioa.colors.let { it.text to it.background }
 
-/** 对方气泡: card 灰 (surface) 实底, 无边。 */
+/** 对方气泡: 深色 card 灰 (surface) 实底无边; 浅色同浅色卡片, 底色实底 + border 细边 (浅灰底在浅色页上看不出气泡)。 */
 @Composable
-private fun peerBubble(): Color = Aioa.colors.surface
+private fun peerBubble(): Pair<Color, Color?> = Aioa.colors.let { if (Aioa.tokens.dark) it.surface to null else it.background to it.border }
+
+private fun Modifier.peerSkin(bg: Color, edge: Color?, shape: Shape): Modifier =
+    background(bg).then(if (edge != null) Modifier.border(1.dp, edge, shape) else Modifier)
 
 /** 头像: 圆形淡底 + 图标或首字; 点按缩一下弹回。onLongClick: 长按 (群聊里 @TA)。 */
 @Composable
@@ -188,7 +193,7 @@ fun ChatMessage(
     val phase = status?.phase ?: AgentPhase.Done
     val busy = agent && msg.streaming && phase !is AgentPhase.Done && phase !is AgentPhase.Failed
     val (mineBg, mineFg) = mineBubble()
-    val peerBg = peerBubble()
+    val (peerBg, peerEdge) = peerBubble()
     val lift by animateFloatAsState(if (held && motion != ChatMotion.Off) 1.03f else 1f, Springs.snappy())
     val tip = if (first) BUBBLE_TIP else BUBBLE_R
     val shape = if (mine) RoundedCornerShape(BUBBLE_R, tip, BUBBLE_R, BUBBLE_R) else RoundedCornerShape(tip, BUBBLE_R, BUBBLE_R, BUBBLE_R)
@@ -223,7 +228,7 @@ fun ChatMessage(
                             }
                             drawContent()
                         }
-                        .clip(shape).background(if (mine) mineBg else peerBg)
+                        .clip(shape).then(if (mine) Modifier.background(mineBg) else Modifier.peerSkin(peerBg, peerEdge, shape))
                         .pointerInput(msg.id) {
                             detectTapGestures(
                                 onPress = {
@@ -380,7 +385,8 @@ fun TypingBubble(who: Who) {
         Column {
             NameLine(who)
             val ts = RoundedCornerShape(BUBBLE_TIP, BUBBLE_R, BUBBLE_R, BUBBLE_R)
-            Row(Modifier.clip(ts).background(peerBubble()).padding(horizontal = 14.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            val (pb, pe) = peerBubble()
+            Row(Modifier.clip(ts).peerSkin(pb, pe, ts).padding(horizontal = 14.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 repeat(3) { i ->
                     val k by t.animateFloat(.35f, 1f, infiniteRepeatable(tween(600, easing = AioaMotion.easeOut), RepeatMode.Reverse, StartOffset(i * 200, StartOffsetType.FastForward)))
                     val v = if (still) .6f else k
