@@ -4,6 +4,7 @@ import com.hengxin.aioa.kit.Capsule
 import com.hengxin.aioa.ui.settings.rememberWallpaper
 import com.hengxin.aioa.kit.page
 import com.hengxin.aioa.kit.WallpaperHost
+import com.hengxin.aioa.kit.LocalMascot
 import androidx.compose.runtime.CompositionLocalProvider
 import android.Manifest
 import android.annotation.SuppressLint
@@ -40,6 +41,7 @@ import com.hengxin.aioa.R
 import com.hengxin.aioa.config.AppearanceStore
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.AioaTheme
+import com.hengxin.aioa.kit.LocalReduceMotion
 import com.hengxin.aioa.update.AutoUpdate
 import com.hengxin.aioa.update.ReleaseNote
 import com.hengxin.aioa.update.ReleaseNotes
@@ -88,8 +90,9 @@ class MainActivity : ComponentActivity() {
             val theme by PluginTheme.flow.collectAsState()
             val pluginRev by PluginEvents.rev.collectAsState()
             LaunchedEffect(pluginRev, chat.online) { if (chat.configured && chat.online) PluginContrib.refresh(this@MainActivity) }
-            val appearance = prefs.resolve().copy(theme = theme)
-            AioaTheme(appearance) { WallpaperHost(rememberWallpaper(prefs)) {
+            val wall = rememberWallpaper(prefs)
+            val appearance = prefs.resolve().copy(theme = theme, dynamic = rememberMonet(), liuli = rememberLiuli(wall))
+            AioaTheme(appearance) { CompositionLocalProvider(LocalReduceMotion provides rememberReduceMotion(), LocalMascot provides Mascot) { WallpaperHost(wall) {
                 SystemBars(appearance.dark)
                 AioaMaterial(appearance.dark) {
                     // 文本里的链接 (Markdown 等) 也进内置浏览器
@@ -112,7 +115,7 @@ class MainActivity : ComponentActivity() {
                         }
                     } }
                 }
-            } }
+            } } }
         }
     }
 

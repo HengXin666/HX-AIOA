@@ -5,10 +5,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
-import com.hengxin.aioa.kit.CountChip
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.CONV_AVATAR
+import com.hengxin.aioa.kit.ConvLine
+import com.hengxin.aioa.kit.ConvRow
+import com.hengxin.aioa.ui.cloudagent.AvatarImage
+import com.hengxin.aioa.ui.cloudagent.avatarIndex
 import com.hengxin.aioa.kit.Space
 import com.hengxin.aioa.ui.cloudagent.CA_PREFS
 import com.hengxin.aioa.ui.cloudagent.CloudAgentApi
@@ -18,7 +19,6 @@ import com.hengxin.aioa.ui.cloudagent.isCloudAgentSpace
 import kotlinx.coroutines.delay
 
 const val CLOUD_TITLE = "云 Agent"
-const val CLOUD_ICON = "bot"
 private const val CLOUD_IDLE = "账号与对话"
 // 总线根上的进行中摘要: 只读 AIOA 本地的 runs, 半分钟一次够了
 private const val CLOUD_POLL_MS = 30_000L
@@ -55,14 +55,8 @@ fun rememberCloudSummary(on: Boolean): CloudSummary {
     return s
 }
 
-/** 总线里的 "云 Agent" 一行 (与 "系统" 行同一种 MetaRow): 点了推入云 Agent 整页; 运行中计数是中性色。 */
+/** 总线里的 "云 Agent" 一行 (与 "系统" 行同一种 ConvRow, 头像是吉祥物): 点了推入云 Agent 整页; 运行中数是胶囊。 */
 @Composable
 fun CloudRow(s: CloudSummary, onOpen: () -> Unit) {
-    MetaRow(
-        CLOUD_TITLE,
-        cloudLine(s),
-        lead = { GlassGlyph(CLOUD_ICON) },
-        end = { if (s.running > 0) CountChip(s.running) else MetaChevron() },
-        onClick = onOpen,
-    )
+    ConvRow(ConvLine(CLOUD_TITLE, cloudLine(s), "", s.running), { AvatarImage(avatarIndex(CLOUD_TITLE), CONV_AVATAR) }, onClick = onOpen)
 }

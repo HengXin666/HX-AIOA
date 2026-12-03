@@ -38,6 +38,7 @@ private const val TICK_SECONDS = (TICK_MS / 1000).toInt()
 
 /** 画廊里的页面, 每个页面是一组用 mock 数据驱动的组件。 */
 enum class Page(val title: String, val content: @Composable () -> Unit) {
+    ISLAND("v9 工作区 dock", { IslandGallery() }),
     BUS("总线 v2", { BusGallery() }),
     GRAPHITE("石墨", { GraphiteDemo() }),
     PAGES_V3("页面布局", { PagesGallery() }),

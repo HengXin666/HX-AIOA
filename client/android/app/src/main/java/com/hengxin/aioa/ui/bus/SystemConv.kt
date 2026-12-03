@@ -12,11 +12,12 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.BusEmpty
-import com.hengxin.aioa.kit.CountChip
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.CONV_AVATAR
+import com.hengxin.aioa.kit.ConvLine
+import com.hengxin.aioa.kit.ConvRow
+import com.hengxin.aioa.ui.cloudagent.AvatarImage
+import com.hengxin.aioa.ui.cloudagent.avatarIndex
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
@@ -30,7 +31,6 @@ import com.hengxin.aioa.update.AutoUpdate
 import kotlinx.coroutines.delay
 
 const val SYSTEM_TITLE = "系统"
-private const val SYSTEM_ICON = "settings"
 // 白名单是否已开: 从设置页回来后要重读, 半分钟看一次够了
 private const val POWER_TICK_MS = 30_000L
 
@@ -58,16 +58,10 @@ fun rememberSystemItems(chat: ChatModel, actions: SystemActions, openPeople: () 
 private fun ignoresBattery(context: Context): Boolean =
     runCatching { context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName) }.getOrDefault(true)
 
-/** 总线里的 "系统" 一行: 与会话行同一种 MetaRow, 计数是中性色 (不是角标)。 */
+/** 总线里的 "系统" 一行: 与会话行同一种 ConvRow, 头像是吉祥物 (#256 不画齿轮), 条数是未读胶囊。 */
 @Composable
 fun SystemRow(items: List<SystemItem>, onOpen: () -> Unit) {
-    MetaRow(
-        SYSTEM_TITLE,
-        items.firstOrNull()?.title.orEmpty(),
-        lead = { GlassGlyph(SYSTEM_ICON, Aioa.colors.textSecondary) },
-        end = { if (items.isNotEmpty()) CountChip(items.size) },
-        onClick = onOpen,
-    )
+    ConvRow(ConvLine(SYSTEM_TITLE, items.firstOrNull()?.title.orEmpty(), "", items.size), { AvatarImage(avatarIndex(SYSTEM_TITLE), CONV_AVATAR) }, onClick = onOpen)
 }
 
 /** 系统会话页: 每条一张中性卡, 语义色只在图标与标题上。 */

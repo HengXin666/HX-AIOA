@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.hengxin.aioa.config.AppearancePrefs
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.Island
 import com.hengxin.aioa.kit.page
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.ChatScreen
@@ -47,15 +48,14 @@ private const val FADE_MS = 160
 private const val SLIDE_PART = 4
 
 /**
- * 手机外壳 (布局 v2, W1 拍板 "总线台"): 一个根 (总线) + 推入的页 (三个站及其子页) + 盖在最上面的会话。
- * 返回一次退一层: 会话 → 推入的页 → 总线 (托盘 / 镜头) → 系统 (docs/client/android/navigation.md)。
+ * 手机外壳 (v9 #256): 一个根 (首页 + 灵动岛 dock) + 推入的页 + 盖在最上面的会话; 岛弹层至多一个 (sheet)。
+ * 返回一次退一层: 弹层 → 会话 → 推入的页 → 首页 (镜头, 过滤, 工作区) → 系统 (docs/client/android/navigation.md)。
  */
 @Composable
 fun BusShell(chat: ChatModel, settings: () -> SettingsModel, actions: SystemActions, prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit, onNotes: () -> Unit) {
     var nav by rememberSaveable(stateSaver = BusNav.saver) { mutableStateOf(BusNav()) }
-    var trayOpen by rememberSaveable { mutableStateOf(false) }
+    var sheet by rememberSaveable { mutableStateOf<Island?>(null) }
     var searching by rememberSaveable { mutableStateOf(false) }
-    var identity by rememberSaveable { mutableStateOf(false) }
     val g = chat.groups
     val push: (BusPage) -> Unit = { p -> nav = nav.push(p) }
     val back: () -> Unit = { nav = nav.pop() }
@@ -86,8 +86,6 @@ fun BusShell(chat: ChatModel, settings: () -> SettingsModel, actions: SystemActi
     val openMe: (SettingsPage) -> Unit = { p -> push(if (p == SettingsPage.ROOT) BusPage.Me else BusPage(BusPage.Kind.ME, p.name)) }
     NavDispatch(chat, goTab, openMe)
     val needs = rememberNeeds(chat)
-    // 需要我从有到无: 托盘消失 (X.collapse), 下次出现仍是收起态 (W4)
-    LaunchedEffect(needs.isEmpty()) { if (needs.isEmpty()) trayOpen = false }
     val system = rememberSystemItems(chat, actions) { push(BusPage.People) }
     val pages = rememberSaveableStateHolder()
     // 自选的上传图标 (#142, img: / svg:) 按头像那套取: 内存 → 磁盘 → 下载一次
@@ -110,19 +108,18 @@ fun BusShell(chat: ChatModel, settings: () -> SettingsModel, actions: SystemActi
                 ) { page ->
                     if (page == null) {
                         Box(Modifier.fillMaxSize().statusBarsPadding()) {
-                            KeepState("bus:root") { BusRoot(chat, needs, system, trayOpen, { trayOpen = it }, push, { identity = true }) { searching = true } }
+                            KeepState("bus:root") { BusRoot(chat, needs, system, sheet, { sheet = it }, push) { searching = true } }
                         }
                     } else {
                         Box(Modifier.fillMaxSize().background(Aioa.colors.page).safeDrawingPadding()) {
                             KeepState("bus:${page.kind.name}:${page.arg}") {
-                                Page(chat, page, push, back, goTab, system, MeDeps(chat, settings, actions, prefs, setPrefs, onNotes) { push(BusPage.Resources) }) { trayOpen = true }
+                                Page(chat, page, push, back, goTab, system, MeDeps(chat, settings, actions, prefs, setPrefs, onNotes) { push(BusPage.Resources) }) { sheet = Island.Bell }
                             }
                         }
                     }
                 }
             }
             if (searching) HomeSearchPage(chat, { searching = false; g.openGroup(it) }, { k, seq -> searching = false; g.openAt(k, seq) }) { searching = false }
-            if (identity) com.hengxin.aioa.ui.people.IdentitySheet(chat) { identity = false }
             com.hengxin.aioa.ui.share.ShareSheetHost()
             MessageBanner(chat) { chat.openBanner() }
         }
@@ -131,7 +128,7 @@ fun BusShell(chat: ChatModel, settings: () -> SettingsModel, actions: SystemActi
 
 /** 一页推入的内容; 每页的返回键: 页内子页自己先退, 退到页根后由 BusShell 退一层。 */
 @Composable
-private fun Page(chat: ChatModel, page: BusPage, push: (BusPage) -> Unit, back: () -> Unit, goTab: (Tab) -> Unit, system: List<SystemItem>, me: MeDeps, reopenTray: () -> Unit) {
+private fun Page(chat: ChatModel, page: BusPage, push: (BusPage) -> Unit, back: () -> Unit, goTab: (Tab) -> Unit, system: List<SystemItem>, me: MeDeps, reopenBell: () -> Unit) {
     val openGithub = { push(BusPage(BusPage.Kind.GITHUB)) }
     when (page.kind) {
         BusPage.Kind.PEOPLE -> PeopleStation(chat, push, back)
@@ -145,8 +142,8 @@ private fun Page(chat: ChatModel, page: BusPage, push: (BusPage) -> Unit, back: 
         BusPage.Kind.BOARD -> BoardStation(chat, page.arg, openGithub, goTab, back)
         BusPage.Kind.GITHUB -> GithubStation(chat, page.arg, push, back)
         BusPage.Kind.TRAY -> {
-            // 全屏逐条返回回托盘展开态, 停在当前那张 (§2.5)
-            val leave = { back(); reopenTray() }
+            // 全屏逐条返回回铃铛弹层
+            val leave = { back(); reopenBell() }
             BackHandler { leave() }
             TrayPage(chat, leave)
         }
