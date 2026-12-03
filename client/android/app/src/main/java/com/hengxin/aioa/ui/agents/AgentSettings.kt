@@ -106,7 +106,7 @@ fun AgentSettingsPage(model: ChatModel, group: String, keyId: String, onBack: ()
     GiPage("${Constants.CLOUD_AGENT} 设置", "$shown · ${meta.title ?: group}", onBack) {
         Panel(Modifier.padding(top = 14.dp).fillMaxWidth()) {
             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                AgentGlyph(agentTone(index), 56, a.sourceId)
+                AgentGlyph(shown, 56, a.sourceId)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(shown, c.text, 20, weight = FontWeight.SemiBold)
                     Text(stateLine(a, state, now) + if (a.pending) " · 指令待更新" else if (a.joined != null) " · 指令已同步" else "", c.textSecondary, 13)

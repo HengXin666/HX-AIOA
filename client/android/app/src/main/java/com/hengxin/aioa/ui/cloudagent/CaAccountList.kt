@@ -1,31 +1,28 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.kit.Field
+import com.hengxin.aioa.kit.ListGroup
+import com.hengxin.aioa.kit.Hairline
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.HomeRow
 import com.hengxin.aioa.kit.HomeSection
@@ -51,18 +48,11 @@ internal class CaListState(
 @Composable
 internal fun SearchBox(value: String, hint: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
     val c = Aioa.colors
-    Row(
-        modifier.height(38.dp).clip(RoundedCornerShape(10.dp)).background(c.surfaceAlt).padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Icon("search", c.textSecondary, 16.dp)
-        Box(Modifier.weight(1f)) {
-            if (value.isEmpty()) Text(hint, c.textSecondary, 14)
-            BasicTextField(value, onChange, Modifier.fillMaxWidth(), singleLine = true, textStyle = TextStyle(color = c.text, fontSize = 14.sp), cursorBrush = SolidColor(c.accent))
-        }
-        if (value.isNotEmpty()) Box(Modifier.size(28.dp).clip(CircleShape).pressable { onChange("") }, contentAlignment = Alignment.Center) { Icon("x", c.textSecondary, 14.dp) }
-    }
+    Field(
+        value, onChange, modifier, placeholder = hint,
+        lead = { Icon("search", c.textSecondary, 16.dp) },
+        end = if (value.isEmpty()) null else ({ Box(Modifier.size(28.dp).clip(CircleShape).pressable { onChange("") }, contentAlignment = Alignment.Center) { Icon("x", c.textSecondary, 14.dp) } }),
+    )
 }
 
 @Composable
@@ -89,7 +79,7 @@ internal fun AccountGroups(
             onCollapse(g, !closed)
         }, onMenu = { if (g.id != UNGROUPED) onGroupMenu(g) })
         if (closed) return@forEach
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface)) {
+        ListGroup {
             if (rows.isEmpty()) Text("空分组", c.textSecondary, 12, Modifier.padding(14.dp))
             rows.forEach { a -> AccountRow(a, s, a.id == rows.first().id, onPick, onMenu) }
         }
@@ -124,7 +114,7 @@ private fun AccountRow(a: CaAccount, s: CaListState, first: Boolean, onPick: (Ca
     val session = live?.sessionTitle ?: a.sessionTitle
     val qErr = entry?.q?.error != null
     Column(Modifier.fillMaxWidth().combinedClickable(onLongClick = { onMenu(a) }, onClick = { onPick(a) })) {
-        if (!first) Box(Modifier.padding(start = (ROW_AVATAR + 26).dp).fillMaxWidth().height(1.dp).background(c.border.copy(alpha = 0.5f)))
+        if (!first) Hairline(Modifier.padding(start = (ROW_AVATAR + 26).dp))
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             AccountAvatar(a.id, ROW_AVATAR.dp, moodOf(a, working, qErr))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {

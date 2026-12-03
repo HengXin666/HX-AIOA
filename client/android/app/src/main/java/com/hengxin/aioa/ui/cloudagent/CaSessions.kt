@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.kit.KitNotice
+import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.kit.Sheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -9,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -62,7 +63,7 @@ internal fun SessionBar(projects: List<CaProject>?, session: String?, onOpen: ()
     ) {
         if (cur?.working() == true) Spinner(16.dp) else Icon(if (cur?.kind == MAIN_KIND) "message-circle" else "folder", c.textSecondary, 16.dp)
         Text(if (projects == null) "加载会话中" else cur?.titleText() ?: "选择会话", c.text, 14, Modifier.weight(1f))
-        if (working > 0) SoftTag("$working 工作中", WORKING_BLUE)
+        if (working > 0) SoftTag("$working 工作中", workingTint)
         Icon("chevron-down", c.textSecondary, 16.dp)
     }
 }
@@ -111,7 +112,7 @@ private fun SessionRow(p: CaProject, active: Boolean, liveText: String?, onPick:
         Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (active) c.surfaceAlt else c.popover).pressable(onPick).padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(if (p.kind == MAIN_KIND) "message-circle" else "folder", if (p.working()) WORKING_BLUE else c.textSecondary, 18.dp)
+        Icon(if (p.kind == MAIN_KIND) "message-circle" else "folder", if (p.working()) workingTint else c.textSecondary, 18.dp)
         Column(Modifier.weight(1f)) {
             Text(p.titleText(), c.text, 14, weight = if (active) FontWeight.SemiBold else FontWeight.Normal)
             val sub = when {
@@ -120,11 +121,11 @@ private fun SessionRow(p: CaProject, active: Boolean, liveText: String?, onPick:
                 p.activityAt > 0 -> "${when0(p.activityAt)} 更新"
                 else -> "项目对话"
             }
-            Text(sub, if (p.working()) WORKING_BLUE else c.textSecondary, 11)
+            Text(sub, if (p.working()) workingTint else c.textSecondary, 11)
         }
         when {
-            p.working() -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) { Spinner(12.dp); Text("工作中", WORKING_BLUE, 11) }
-            p.status == "unread" -> Box(Modifier.size(8.dp).clip(CircleShape).background(WORKING_BLUE))
+            p.working() -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) { Spinner(12.dp); Text("工作中", workingTint, 11) }
+            p.status == "unread" -> Box(Modifier.size(8.dp).clip(CircleShape).background(workingTint))
         }
         if (onDelete != null) Box(Modifier.size(36.dp).clip(CircleShape).pressable(onDelete), contentAlignment = Alignment.Center) { Icon("trash-2", c.textSecondary, 16.dp) }
     }
@@ -156,18 +157,10 @@ private fun DeleteAsk(p: CaProject, onDismiss: () -> Unit, onConfirm: suspend ()
 /** Hark 403 的提示: 直接给换 IP 与重试。 */
 @Composable
 internal fun ForbiddenNotice(rotating: Boolean, onRotate: () -> Unit, onRetry: () -> Unit, modifier: Modifier = Modifier) {
-    val c = Aioa.colors
-    Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.warning.copy(alpha = 0.12f)).border(1.dp, c.warning.copy(alpha = 0.35f), RoundedCornerShape(12.dp)).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon("alert-triangle", c.warning, 18.dp)
-            Text("$FORBIDDEN_TEXT, 换一个可用 IP 后重试。", c.text, 13, Modifier.weight(1f), maxLines = 4)
-        }
+    KitNotice("$FORBIDDEN_TEXT, 换一个可用 IP 后重试。", KitTone.Warning, modifier.fillMaxWidth(), action = {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HxButton(if (rotating) "换 IP 中" else "随机换一个可用 IP", onRotate, size = HxButtonSize.Sm, icon = "repeat", enabled = !rotating)
             HxButton("重试", onRetry, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, icon = "refresh-cw")
         }
-    }
+    })
 }

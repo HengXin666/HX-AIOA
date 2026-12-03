@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui
 
-import androidx.compose.foundation.background
+import com.hengxin.aioa.kit.ListGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,7 +16,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -110,11 +108,13 @@ internal fun Pulse(chat: ChatModel, agentSids: Set<String>, needMe: Int, modifie
     }
 }
 
-/** 一项事实数据: 数字从 0 滚上来, 下面一行说明, 底色是它自己的颜色。 */
+/** 一项事实数据: Kit 分组卡里数字从 0 滚上来 (数字用它自己的颜色), 下面一行说明。 */
 @Composable
 private fun Feat(n: Int, label: String, tone: Color, delay: Int, modifier: Modifier) {
-    Column(modifier.clip(RoundedCornerShape(12.dp)).background(tone.copy(alpha = 0.12f)).padding(horizontal = 8.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        CountUp(n, 18, tone, delayMs = delay)
-        Text(label, Aioa.colors.textSecondary, 11)
+    ListGroup(modifier) {
+        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            CountUp(n, 18, tone, delayMs = delay)
+            Text(label, Aioa.colors.textSecondary, 11)
+        }
     }
 }

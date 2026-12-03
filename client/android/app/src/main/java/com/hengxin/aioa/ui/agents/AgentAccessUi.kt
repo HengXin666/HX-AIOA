@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.agents
 
+import com.hengxin.aioa.kit.KitNotice
+import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.kit.AioaShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,18 +36,7 @@ import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.chat.Onboard
 
-private val CARD = RoundedCornerShape(AioaShape.control)
-private const val TINT_ALPHA = 0.1f
 private val FIX_TEXT = mapOf(AccessFix.PROMPT to "复制接入语", AccessFix.ROTATE to "重新接入", AccessFix.SETTINGS to "去改")
-
-@Composable
-private fun levelColor(l: AccessLevel): Color = Aioa.colors.let { c ->
-    when (l) {
-        AccessLevel.ERROR -> c.danger
-        AccessLevel.WARNING -> c.warning
-        AccessLevel.INFO -> c.accent
-    }
-}
 
 /** 接入步骤条: 四步一行, 每步圆点 + 名字 + 时间或说明; 出错的那步标红。 */
 @Composable
@@ -60,7 +51,9 @@ fun AccessStepsRow(steps: List<AccessStep>, now: Long) {
                 StepState.TODO -> c.textSecondary
             }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box(Modifier.size(26.dp).clip(CircleShape).background(tone.copy(alpha = if (s.state == StepState.DONE) 1f else TINT_ALPHA)).border(2.dp, tone, CircleShape), contentAlignment = Alignment.Center) {
+                // 做完是实心圆, 其余只描圈 (不铺半透明底)
+                val fill = if (s.state == StepState.DONE) Modifier.background(tone) else Modifier
+                Box(Modifier.size(26.dp).clip(CircleShape).then(fill).border(2.dp, tone, CircleShape), contentAlignment = Alignment.Center) {
                     when (s.state) {
                         StepState.DONE -> Icon("check", Color.White, 14.dp)
                         StepState.ERROR -> Icon("alert-triangle", tone, 13.dp)
@@ -74,19 +67,19 @@ fun AccessStepsRow(steps: List<AccessStep>, now: Long) {
     }
 }
 
-/** 一条中间态: 色条卡片, 标题, 说明, 可选的处理按钮。 */
+/** 一条中间态: Kit 提示卡 (语义色只在图标与标题), 说明, 可选的处理按钮。 */
 @Composable
 fun AccessIssueCard(issue: AccessIssue, fix: AccessFix?, onFix: (AccessFix) -> Unit) {
-    val c = Aioa.colors
-    val tone = levelColor(issue.level)
-    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).clip(CARD).background(tone.copy(alpha = TINT_ALPHA)).border(1.dp, tone.copy(alpha = 0.4f), CARD).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(if (issue.level == AccessLevel.INFO) "lightbulb" else "alert-triangle", tone, 15.dp)
-            Text(issue.title, c.text, 14, Modifier.weight(1f), weight = FontWeight.SemiBold)
-            FIX_TEXT[fix]?.let { label -> HxButton(label, { onFix(fix!!) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm) }
-        }
-        Text(issue.detail, c.textSecondary, 12, maxLines = 6)
+    val tone = when (issue.level) {
+        AccessLevel.ERROR -> KitTone.Danger
+        AccessLevel.WARNING -> KitTone.Warning
+        AccessLevel.INFO -> KitTone.Primary
     }
+    val label = FIX_TEXT[fix]
+    KitNotice(
+        issue.detail, tone, Modifier.padding(horizontal = 14.dp, vertical = 6.dp), title = issue.title,
+        action = if (fix == null || label == null) null else ({ HxButton(label, { onFix(fix) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm) }),
+    )
 }
 
 /**

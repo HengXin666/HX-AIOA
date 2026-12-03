@@ -1,17 +1,18 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.BrandAvatar
+import com.hengxin.aioa.kit.brandOf
+import com.hengxin.aioa.kit.LocalMascot
 import com.hengxin.aioa.kit.page
 import android.content.Context
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.hengxin.aioa.kit.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,9 +24,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.Constants
@@ -33,7 +32,6 @@ import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.net.ApiCache
 import com.hengxin.aioa.kit.HomeSection
-import com.hengxin.aioa.ui.OneRow
 import com.hengxin.aioa.ui.RowAction
 import com.hengxin.aioa.ui.SubPage
 import com.hengxin.aioa.ui.ago
@@ -56,6 +54,7 @@ data class Integration(
     val lastActive: Long,
 )
 
+private val FACE = 40.dp
 private const val PATH = "api/v1/integrations"
 private const val CACHE = "integrations"
 private const val KIND_PUSH = "push"
@@ -154,7 +153,7 @@ private fun Section(title: String, hint: String, items: List<Integration>, onRev
     HomeSection(title, items.size) {
         com.hengxin.aioa.kit.Text(hint, k.textSecondary, 12, Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp), maxLines = 3)
         if (items.isEmpty()) com.hengxin.aioa.kit.Text("还没有", k.textSecondary, 13, Modifier.padding(14.dp))
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) { items.forEach { IntegrationRow(it, onRevoke) } }
+        Column(Modifier.padding(vertical = 4.dp)) { items.forEach { IntegrationRow(it, onRevoke) } }
     }
 }
 
@@ -168,12 +167,29 @@ private fun IntegrationRow(it: Integration, onRevoke: (Integration) -> Unit) {
         it.reads.takeIf { r -> r.isNotEmpty() }?.let { r -> "可读 ${r.size}" },
         if (it.lastActive > 0) ago(it.lastActive) else "还没动静",
     ).joinToString(" · ")
-    val icon = if (it.kind == KIND_INTERACTIVE) "bot" else "plug"
     // 次行补回 key 前缀与注册的 Agent (#139): 认得出是哪把 key, 谁在用
     val agents = it.agents.joinToString(", ") { (name, on) -> if (on) "$name (在线)" else name }
     val sub = listOfNotNull(
         it.prefix.takeIf { p -> p.isNotEmpty() }?.let { p -> "key $p..." },
         agents.takeIf { a -> a.isNotEmpty() }?.let { a -> "Agent: $a" },
     ).joinToString(" · ")
-    OneRow(icon, it.name, meta, if (it.kind == KIND_INTERACTIVE && online) k.success else k.textSecondary, sub = sub) { RowAction(REVOKE, danger = true) { onRevoke(it) } }
+    MetaRow(
+        it.name, listOf(sub, meta).filter { s -> s.isNotEmpty() }.joinToString(" · "),
+        status = if (it.kind == KIND_INTERACTIVE && online) "在线" else "", statusColor = k.success,
+        lead = { IntegrationFace(it) },
+        end = { RowAction(REVOKE, danger = true) { onRevoke(it) } },
+    )
+}
+
+/** 行首头像: 交互式 Agent 认得出品牌用品牌头像, 否则吉祥物 (按 key 固定一张); 推送接入是插头图标块。不用机器人图标。 */
+@Composable
+private fun IntegrationFace(it: Integration) {
+    val mascot = LocalMascot.current
+    val brand = brandOf(it.name, it.sourceType, *it.agents.map { a -> a.first }.toTypedArray())
+    when {
+        it.kind != KIND_INTERACTIVE -> GlassGlyph("plug", Aioa.colors.textSecondary)
+        brand != null -> BrandAvatar(brand, FACE)
+        mascot != null -> mascot(it.keyId, FACE)
+        else -> GlassGlyph("plug", Aioa.colors.textSecondary)
+    }
 }

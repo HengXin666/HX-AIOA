@@ -1,5 +1,12 @@
 package com.hengxin.aioa.ui.groupinfo
 
+import com.hengxin.aioa.kit.PageBar
+import com.hengxin.aioa.kit.TopBarRound
+import com.hengxin.aioa.kit.Hairline
+import com.hengxin.aioa.kit.brandOf
+import com.hengxin.aioa.kit.BrandAvatar
+import com.hengxin.aioa.kit.LocalMascot
+import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.page
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,13 +24,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
@@ -42,7 +46,6 @@ import com.hengxin.aioa.kit.pointerTap
 
 // 群聊设置 / 成员 / Agent 设置共用的小件, 照画廊 GroupInfoDemo 搬过来
 internal const val ICON_NEXT = "chevron-right"
-internal const val LINE_ALPHA = 0.5f
 private val TILE = 52.dp
 
 /** 群聊设置里叠的子页: 成员与 Agent, Agent 设置, 查找记录, 群文件, 精选。 */
@@ -62,29 +65,12 @@ data class GsStack(val pages: List<GsPage> = emptyList()) {
     fun pop(): GsStack = GsStack(pages.dropLast(1))
 }
 
-/** 子页顶栏: 返回, 居中标题与小字, 右边可选圆形菜单钮。 */
+/** 子页顶栏: Kit 页头 (返回, 标题与小字), 右边可选圆形菜单钮, 下面一道分隔线。 */
 @Composable
 internal fun GiBar(title: String, sub: String, onBack: () -> Unit, right: String = "", onRight: () -> Unit = {}) {
-    val c = Aioa.colors
     Column {
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).pointerTap(onBack), contentAlignment = Alignment.Center) {
-                Icon("chevron-left", c.text, 24.dp)
-            }
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(title, c.text, 17, weight = FontWeight.SemiBold)
-                if (sub.isNotEmpty()) Text(sub, c.textSecondary, 12)
-            }
-            Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                if (right.isNotEmpty()) {
-                    Box(
-                        Modifier.size(36.dp).clip(CircleShape).background(c.surface).border(1.dp, c.border, CircleShape).pointerTap(onRight),
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(right, c.text, 18.dp) }
-                }
-            }
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(c.border.copy(alpha = 0.6f)))
+        PageBar(title, onBack, sub = sub) { if (right.isNotEmpty()) TopBarRound(right, false, onRight) }
+        Hairline()
     }
 }
 
@@ -122,7 +108,7 @@ internal fun GiToggle(label: String, on: Boolean, divider: Boolean, sub: String 
 internal fun GiDanger(label: String, divider: Boolean, onClick: () -> Unit) {
     val c = Aioa.colors
     Column(Modifier.fillMaxWidth().pointerTap(onClick)) {
-        if (divider) Box(Modifier.padding(start = 14.dp).fillMaxWidth().height(1.dp).background(c.border.copy(alpha = LINE_ALPHA)))
+        if (divider) Hairline(Modifier.padding(start = 14.dp))
         Text(label, c.danger, 15, Modifier.padding(14.dp), weight = FontWeight.Medium)
     }
 }
@@ -152,15 +138,22 @@ internal fun InviteTile(onClick: () -> Unit) {
     }
 }
 
-/** Agent 的头像: 圆角方块 + bot 图标 (Agent 不用正圆); 主人给这个来源 (sid) 设了图片头像 (#121) 就用图片, 同样圆角方块。 */
+/**
+ * Agent 的头像: 主人给这个来源 (sid) 设了图片头像 (#121) 就用图片; 否则认得出品牌 (名字里的 claude / codex ...) 用品牌头像,
+ * 再不然用吉祥物 (按 sid 固定一张)。不用通用机器人图标。
+ */
 @Composable
-internal fun AgentGlyph(tone: Color, size: Int = 36, sid: String? = null) {
+internal fun AgentGlyph(name: String?, size: Int = 36, sid: String? = null) {
     if (sid != null && com.hengxin.aioa.ui.chat.Senders.avatarOf(sid) != null) {
         com.hengxin.aioa.ui.chat.SenderFace(sid, "", size.dp, agent = true)
         return
     }
-    Box(Modifier.size(size.dp).clip(RoundedCornerShape((size * 0.28f).dp)).background(tone.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-        Icon("bot", tone, (size / 2).dp)
+    val brand = brandOf(name, sid)
+    val mascot = LocalMascot.current
+    when {
+        brand != null -> BrandAvatar(brand, size.dp)
+        mascot != null -> mascot(sid ?: name.orEmpty(), size.dp)
+        else -> GlassGlyph("user", Aioa.colors.textSecondary, size.dp)
     }
 }
 

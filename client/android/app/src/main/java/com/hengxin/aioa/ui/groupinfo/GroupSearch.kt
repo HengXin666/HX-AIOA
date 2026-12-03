@@ -1,27 +1,19 @@
 package com.hengxin.aioa.ui.groupinfo
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import com.hengxin.aioa.kit.Field
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Glyph
@@ -48,22 +40,15 @@ private const val KB = 1024L
 private val FACE = 36.dp
 private val TIME = SimpleDateFormat("MM-dd HH:mm", Locale.CHINA)
 
-/** 搜索框: 圆角矩形, 放大镜 + 输入。 */
+/** 搜索框: Kit 输入框, 放大镜 + 输入, 有字时右边清空。 */
 @Composable
 internal fun SearchBox(value: String, hint: String, onChange: (String) -> Unit) {
     val c = Aioa.colors
-    Row(
-        Modifier.padding(top = 14.dp).fillMaxWidth().height(40.dp).clip(RoundedCornerShape(12.dp)).background(c.surface).padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Icon("search", c.textSecondary, 17.dp)
-        androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
-            if (value.isEmpty()) Text(hint, c.textSecondary, 14)
-            BasicTextField(value, onChange, Modifier.fillMaxWidth(), singleLine = true, textStyle = TextStyle(color = c.text, fontSize = 14.sp), cursorBrush = SolidColor(c.accent))
-        }
-        if (value.isNotEmpty()) Icon("x", c.textSecondary, 16.dp, Modifier.clip(RoundedCornerShape(6.dp)).pointerTap { onChange("") })
-    }
+    Field(
+        value, onChange, Modifier.padding(top = 14.dp).fillMaxWidth(), placeholder = hint,
+        lead = { Icon("search", c.textSecondary, 17.dp) },
+        end = if (value.isEmpty()) null else ({ Icon("x", c.textSecondary, 16.dp, Modifier.clip(CircleShape).pointerTap { onChange("") }) }),
+    )
 }
 
 private fun open(model: ChatModel, group: String, m: ServerFrame.Msg) {
