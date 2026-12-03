@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.Dp
 import com.hengxin.aioa.kit.BrandAvatar
 import com.hengxin.aioa.kit.ConvAvatar
 import com.hengxin.aioa.kit.brandOf
+import com.hengxin.aioa.kit.convAvatarShape
 import com.hengxin.aioa.ui.cloudagent.AvatarImage
 import com.hengxin.aioa.ui.cloudagent.avatarIndex
 import com.hengxin.aioa.data.Me
@@ -135,7 +136,7 @@ fun ChatAvatar(key: String, avatar: String?, size: Dp, modifier: Modifier = Modi
 }
 
 /**
- * 群, 单聊或来源会话的头像 (#147, #256): 一律圆形 (群聊也是)。群资料 avatar (单聊由服务端填对方头像) > 同名来源的发送者头像;
+ * 群, 单聊或来源会话的头像 (#147, #256): 群聊圆角方形, 单聊圆形 (琉璃 lists.css §2)。群资料 avatar (单聊由服务端填对方头像) > 同名来源的发送者头像;
  * 都没有时: Agent 认得出品牌画品牌头像, 认不出的 Agent 与系统来源画吉祥物 (看板娘), 其余写首字; 不画通用机器人 / 齿轮之类的线框图标。
  */
 @Composable
@@ -146,12 +147,13 @@ fun GroupAvatar(key: String, meta: ChatMeta?, size: Dp, modifier: Modifier = Mod
     val bmp = img
     val agent = Names.isAgent(key) || (meta?.isDm == true && Names.isAgent(meta.peer))
     val brand = if (agent) brandOf(meta?.title, key, meta?.peer) else null
+    val group = meta != null && !meta.isDm
     Box(modifier) {
         when {
-            bmp != null -> Image(bmp, key, Modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
+            bmp != null -> Image(bmp, key, Modifier.size(size).clip(convAvatarShape(group)), contentScale = ContentScale.Crop)
             brand != null -> BrandAvatar(brand, size)
             agent || Senders.iconOf(key) != null -> AvatarImage(avatarIndex(key), size)
-            else -> ConvAvatar(null, initialOf(meta?.title ?: key), size = size)
+            else -> ConvAvatar(null, initialOf(meta?.title ?: key), size = size, group = group)
         }
     }
 }
