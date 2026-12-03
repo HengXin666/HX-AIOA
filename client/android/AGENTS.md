@@ -24,7 +24,7 @@
 | 文字 | `Text` (单行, 等宽数字), `Paragraph` (多行) | `Card.kt`, `States.kt` |
 | 图标 | `Icon(name, tint, size)` (lucide 名) | `Icons.kt`, `LucideIcons.kt` |
 | 分组列表 (存量页面的写法; 新页面区块与插件界面先用上一行的 Kit 件, `KitRowGroup` / `KitRow` 就是它们的封装) | `HomeSection` (小标题 + 一组), `ListGroup` (只要那张描边圆角卡), `HomeRow` (一行: lead / 标题 / 次行 `subLines` / 右侧 `end` / 下方 `extra`, 行间 `divider`), `SectionTitle`, `Glyph` (行首图标块; 内容不是图标时用底座 `GlyphBox`) | `HomeBlocks.kt` |
-| 列表行 (布局 v2, 参考图 grok-cards) | `MetaRow` (40 玻璃图标块 + 标题 15 / 灰元信息 12 + 右侧数值 15 / 状态 12, 行间不画线), `MetaGroup` (一组的板), `GlassGlyph` / `GlassBox` (40 图标块与底座), `MetaChevron`; 参与者站, 我, 设置行都用它, 存量 `HomeRow` 逐页迁 | `MetaRow.kt` |
+| 列表行 (布局 v2, 参考图 grok-cards) | `MetaRow` (40 玻璃图标块 + 标题 15 / 灰元信息 12 + 右侧数值 15 / 状态 12, 行间不画线, `onLong` 长按菜单), `MetaGroup` (一组的板), `GlassGlyph` / `GlassBox` (40 图标块与底座), `MetaChevron`; 参与者站, 我, 设置行, 总线会话行 (`ui/bus/BusRows.kt`) 都用它, 存量 `HomeRow` 逐页迁 | `MetaRow.kt` |
 | 卡片 | `Card`, `CardHeader`, `StatCard`, `Panel`, `StatTile` (一格数字, 图标可空, `valueColor` 给语义色); 数据卡 `DataCard` (refs/grok-cards.png: 头行图标 + 名称, 右上范围单位, `BigNumber` 32 细体, 变化胶囊, 说明行, 右侧语义图表); 活动卡件 `BigReadout` `TickMeter` `TickLegend` `Readouts` (refs/activity-card.png: 分段刻度条按来源分色, 等宽读数行) | `Card.kt`, `HomeCharts.kt`, `HomeBlocks.kt`, `DataCard.kt`, `TickMeter.kt` |
 | 按钮 | `HxButton` (variant / size 同 HX-UI, `loading` 保留文字转圈, 每屏一个 Default); `Chip` (可点的筛选, 选择); `PillButton` 只是 `TaskCard` 选项的小号 `HxButton` | `HxButton.kt`, `Controls.kt`, `TaskCard.kt` |
 | 输入框 | `Field` (标签在上, 浅底, 高 48, 字 16, 错误在下; 单行与多行) | `Field.kt` |

@@ -2,6 +2,7 @@
 package com.hengxin.aioa.kit
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -49,7 +52,7 @@ fun GlassBox(size: Dp = META_LEAD, content: @Composable () -> Unit) {
 
 /**
  * 一行: lead (多为 [GlassGlyph]) + 标题 15 / 元信息 12 (灰) + 右侧数值 15 / 状态 12; 行间不画线, 靠留白分开。
- * value / status 的颜色给语义色时只点这两处; mono 的元信息用等宽数字 (计数, 时间)。
+ * value / status 的颜色给语义色时只点这两处; mono 的元信息用等宽数字 (计数, 时间)。onLong 给长按菜单。
  */
 @Composable
 fun MetaRow(
@@ -66,11 +69,13 @@ fun MetaRow(
     lead: (@Composable () -> Unit)? = null,
     end: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
+    // 长按 (会话行的动作菜单); 和点按在同一个手势里分辨, 外面再套一层会被点按吃掉
+    onLong: (() -> Unit)? = null,
 ) {
     val c = Aioa.colors
     val bg = if (selected) Modifier.background(c.surfaceAlt) else Modifier
     Row(
-        modifier.fillMaxWidth().then(bg).pointerTap { onClick?.invoke() }.alpha(if (dim) META_DIM else 1f)
+        modifier.fillMaxWidth().then(bg).pointerInput(onClick, onLong) { detectTapGestures(onTap = { onClick?.invoke() }, onLongPress = onLong?.let { l -> { _: Offset -> l() } }) }.alpha(if (dim) META_DIM else 1f)
             .heightIn(min = META_LEAD + META_PAD_V * 2).padding(horizontal = META_PAD_H, vertical = META_PAD_V),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(META_GAP),

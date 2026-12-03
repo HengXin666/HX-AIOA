@@ -29,6 +29,8 @@ import com.hengxin.aioa.ui.AgentPage
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.LocalShellBar
 import com.hengxin.aioa.ui.MetricsPage
+import com.hengxin.aioa.ui.ChatPage
+import com.hengxin.aioa.ui.people.ParticipantsPage
 import com.hengxin.aioa.ui.boardSpaces
 import com.hengxin.aioa.ui.boardTitle
 import com.hengxin.aioa.ui.chat.MentionOps
@@ -39,7 +41,6 @@ const val PEOPLE_TITLE = "参与者"
 const val RESOURCES_TITLE = "资源"
 const val ME_TITLE = "我"
 private const val AGENTS_TITLE = "Agent 任务"
-private const val GITHUB_CHIP = "GitHub"
 
 /** 站与推入页的骨架: 子页顶栏 56 (返回 / 标题) + 一页现有内容; 现有页面自己的大标题由 LocalShellBar 关掉。 */
 @Composable
@@ -52,50 +53,27 @@ fun StationFrame(title: String, onBack: () -> Unit, bottom: (@Composable () -> U
 }
 
 /**
- * 参与者站 (S13 落地前的入口): 人, Agent, 来源一个名录三段, 每段先接到现有页面。
- * 群 Agent 点一行进它所在的群; Agent 任务, 成员, 数据源推入现有页。
+ * 参与者站 (S13, ui/people): 人点开是单聊, Agent 设置进它所在群的群设置; 邀请人进我 → 成员, 接入 Agent 进我 → 接入。
  */
 @Composable
 fun PeopleStation(chat: ChatModel, open: (BusPage) -> Unit, onBack: () -> Unit) {
-    val c = Aioa.colors
-    val agents = chat.groups.directory.metas.values.filter { it.deleted == 0L }.flatMap { m -> m.agents.map { m to it } }
-    val tasks = chat.feed.tasks.values.count { it.state == Constants.TASK_RUNNING || it.state == Constants.TASK_WAITING }
-    PageFrame(PEOPLE_TITLE, onBack) {
-        HomeSection("人") {
-            HomeRow("成员", "这个服务器上的账号", lead = { Glyph("users") }, onClick = { open(BusPage(BusPage.Kind.ME, SettingsPage.MEMBERS.name)) })
-        }
-        HomeSection("Agent") {
-            HomeRow(AGENTS_TITLE, "$tasks 个进行中 · 接入的电脑", lead = { Glyph("activity") }, onClick = { open(BusPage(BusPage.Kind.AGENTS)) })
-            agents.forEach { (m, a) ->
-                HomeRow(
-                    MentionOps.agentName(a), m.title ?: m.channel, divider = true,
-                    lead = { Glyph("bot") },
-                    end = { if (a.pending) SoftTag("等它重新接入", c.danger) else if (a.plugin != null) SoftTag("插件", c.textSecondary) },
-                    onClick = { chat.groups.openGroup(m.channel) },
-                )
-            }
-        }
-        HomeSection("来源") {
-            HomeRow("数据源", "GitHub, 探针, Webhook 等往总线写消息的来源", lead = { Glyph("plug") }, onClick = { open(BusPage(BusPage.Kind.ME, SettingsPage.SOURCES.name)) })
-        }
-    }
+    val g = chat.groups
+    ParticipantsPage(
+        chat, onBack,
+        openChat = { g.openGroup(it) },
+        openAgent = { group, keyId ->
+            g.openGroup(group)
+            g.settingsAgent = keyId
+            g.page = ChatPage.SETTINGS
+        },
+        onInvite = { open(BusPage(BusPage.Kind.ME, SettingsPage.MEMBERS.name)) },
+        onAddAgent = { open(BusPage(BusPage.Kind.ME, SettingsPage.INTEGRATIONS.name)) },
+    )
 }
 
-/** 资源站 (S12 落地前): 现有资源页 (主机, 存储, hxoa) + 贴底的分区芯片, 点了推入看板 / GitHub / 网盘 / 插件空间。 */
+/** 资源站 (S12, ui/res): 资源页自己画站根, 分区芯片与子页 (主机, 网盘, CF, GitHub, 空间), 子页返回自己退。 */
 @Composable
-fun ResourcesStation(chat: ChatModel, open: (BusPage) -> Unit, onBack: () -> Unit) {
-    val drive = DriveGate.on == true
-    val boards = boardSpaces(chat.spaces.spaces, drive)
-    StationFrame(RESOURCES_TITLE, onBack, bottom = {
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = PAGE_MARGIN, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (chat.github.enabled) Chip(GITHUB_CHIP, false) { open(BusPage(BusPage.Kind.GITHUB)) }
-            boards.forEach { b -> Chip(b.title, false) { open(BusPage(BusPage.Kind.BOARD, b.id)) } }
-        }
-    }) { MetricsPage(chat) }
-}
+fun ResourcesStation(chat: ChatModel) = MetricsPage(chat)
 
 /** Agent 任务 (参与者里推入): 现有 Agent 页。 */
 @Composable

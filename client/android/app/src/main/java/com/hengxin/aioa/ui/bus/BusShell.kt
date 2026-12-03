@@ -55,6 +55,7 @@ fun BusShell(chat: ChatModel, settings: () -> SettingsModel, actions: SystemActi
     var nav by rememberSaveable(stateSaver = BusNav.saver) { mutableStateOf(BusNav()) }
     var trayOpen by rememberSaveable { mutableStateOf(false) }
     var searching by rememberSaveable { mutableStateOf(false) }
+    var identity by rememberSaveable { mutableStateOf(false) }
     val g = chat.groups
     val push: (BusPage) -> Unit = { p -> nav = nav.push(p) }
     val back: () -> Unit = { nav = nav.pop() }
@@ -106,7 +107,7 @@ fun BusShell(chat: ChatModel, settings: () -> SettingsModel, actions: SystemActi
                 ) { page ->
                     if (page == null) {
                         Box(Modifier.fillMaxSize().statusBarsPadding()) {
-                            KeepState("bus:root") { BusRoot(chat, needs, system, trayOpen, { trayOpen = it }, push) { searching = true } }
+                            KeepState("bus:root") { BusRoot(chat, needs, system, trayOpen, { trayOpen = it }, push, { identity = true }) { searching = true } }
                         }
                     } else {
                         Box(Modifier.fillMaxSize().background(Aioa.colors.page).safeDrawingPadding()) {
@@ -118,6 +119,7 @@ fun BusShell(chat: ChatModel, settings: () -> SettingsModel, actions: SystemActi
                 }
             }
             if (searching) HomeSearchPage(chat, { searching = false; g.openGroup(it) }, { k, seq -> searching = false; g.openAt(k, seq) }) { searching = false }
+            if (identity) com.hengxin.aioa.ui.people.IdentitySheet(chat) { identity = false }
             com.hengxin.aioa.ui.share.ShareSheetHost()
             MessageBanner(chat) { chat.openBanner() }
         }
@@ -130,7 +132,7 @@ private fun Page(chat: ChatModel, page: BusPage, push: (BusPage) -> Unit, back: 
     val openGithub = { push(BusPage(BusPage.Kind.GITHUB)) }
     when (page.kind) {
         BusPage.Kind.PEOPLE -> PeopleStation(chat, push, back)
-        BusPage.Kind.RESOURCES -> ResourcesStation(chat, push, back)
+        BusPage.Kind.RESOURCES -> ResourcesStation(chat)
         BusPage.Kind.ME -> {
             // 从别处直达某个子页 (数据源, 成员): 子页返回回来源, 不经过我的列表
             val start = page.arg.takeIf { it.isNotEmpty() }?.let { a -> SettingsPage.entries.firstOrNull { it.name == a } } ?: SettingsPage.ROOT

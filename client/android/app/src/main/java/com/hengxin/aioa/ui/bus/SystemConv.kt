@@ -15,8 +15,8 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.BusEmpty
 import com.hengxin.aioa.kit.CountChip
-import com.hengxin.aioa.kit.Glyph
-import com.hengxin.aioa.kit.HomeRow
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.MetaRow
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
@@ -58,15 +58,13 @@ fun rememberSystemItems(chat: ChatModel, actions: SystemActions, openPeople: () 
 private fun ignoresBattery(context: Context): Boolean =
     runCatching { context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName) }.getOrDefault(true)
 
-/** 总线里的 "系统" 一行: 与会话行同高, 计数是中性色 (不是角标)。 */
+/** 总线里的 "系统" 一行: 与会话行同一种 MetaRow, 计数是中性色 (不是角标)。 */
 @Composable
-fun SystemRow(items: List<SystemItem>, divider: Boolean, onOpen: () -> Unit) {
-    val c = Aioa.colors
-    HomeRow(
+fun SystemRow(items: List<SystemItem>, onOpen: () -> Unit) {
+    MetaRow(
         SYSTEM_TITLE,
-        sub = items.firstOrNull()?.title.orEmpty(),
-        divider = divider,
-        lead = { Glyph(SYSTEM_ICON, c.textSecondary) },
+        items.firstOrNull()?.title.orEmpty(),
+        lead = { GlassGlyph(SYSTEM_ICON, Aioa.colors.textSecondary) },
         end = { if (items.isNotEmpty()) CountChip(items.size) },
         onClick = onOpen,
     )
