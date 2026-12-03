@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.hengxin.aioa.config.AppearancePrefs
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.page
 import com.hengxin.aioa.ui.BOARD_DAILY
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.ChatScreen
