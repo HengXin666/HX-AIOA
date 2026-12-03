@@ -24,6 +24,12 @@ export const DOMAIN_TARGET_PREFIX = "d:";
 export const domainTarget = (domain: string): string => `${DOMAIN_TARGET_PREFIX}${domain}`;
 export const PROJECT_STARS_KEY_PREFIX = "projectStars:";
 export const MAX_PROJECT_STARS = 200;
+// 个人 settings 键: "所有消息都提醒"
+export const NOTIFY_ALL_SETTING = "notifyAll";
+export const STAR_KINDS = ["project", "domain", "chat"] as const;
+export type StarKind = (typeof STAR_KINDS)[number];
+export const CREATE_OPTIONS = ["direct", "approval", "no"] as const;
+export type CreateOption = (typeof CREATE_OPTIONS)[number];
 
 export type Workspace = { id: string; name: string; createProject: CreateProjectMode; builtin: boolean; ord: number };
 export type Project = {
@@ -41,19 +47,41 @@ export type Domain = { id: string; project: string; name: string; ord: number };
 // 一个群只在一处; 没有位置 = 未归类
 export type ChatPlace = { channel: string; project: string; domain?: string; ord: number };
 
-// projects 帧: 按人计算, 全部工作区只给名字, 项目只给我看得到的
-export type ProjectViewItem = Pick<Project, "id" | "workspace" | "name" | "access" | "status" | "ord"> & {
-  joined: boolean;
-  role?: ProjectRole;
-  domains: Omit<Domain, "project">[];
-  places: Omit<ChatPlace, "project">[];
+// projects 帧与 GET /projects 同形: 按收帧人计算, 权限布尔都由服务端算
+export type StarRef = { k: StarKind; id: string };
+export type WorkspaceView = Pick<Workspace, "id" | "name" | "builtin" | "ord"> & {
+  member: boolean;
+  manage: boolean;
+  create: CreateOption;
+  // 只在 manage 时给
+  createProject?: CreateProjectMode;
 };
-export type ProjectView = { workspaces: Pick<Workspace, "id" | "name" | "ord">[]; projects: ProjectViewItem[] };
-export type ProjectsFrame = { t: "projects"; view: ProjectView };
+export type DomainView = Omit<Domain, "project"> & { notify: NotifyMode };
+// title/avatar 只在我未加入时给
+export type PlaceView = Omit<ChatPlace, "project"> & { title?: string; avatar?: string };
+export type ProjectView = Project & {
+  builtin?: "dm";
+  // 没有 role = 未加入
+  role?: ProjectRole;
+  manage: boolean;
+  domains: DomainView[];
+  chats: PlaceView[];
+};
+export type ProjectsView = { workspaces: WorkspaceView[]; projects: ProjectView[]; stars: StarRef[] };
+// 连接, 重连与 resync 推整份; 之后按项目增量, 项目内任何变化整条重发, 失去可见性 = remove
+export type ProjectsFullFrame = { t: "projects"; full: ProjectsView; upsert?: never; remove?: never; stars?: never };
+export type ProjectsDeltaFrame = {
+  t: "projects";
+  full?: never;
+  upsert?: { workspaces?: WorkspaceView[]; projects?: ProjectView[] };
+  remove?: { workspaces?: string[]; projects?: string[] };
+  stars?: StarRef[];
+};
+export type ProjectsFrame = ProjectsFullFrame | ProjectsDeltaFrame;
 
 // 星标是个人的, 每人 KV projectStars:<userId>
-export type ProjectStars = { projects: string[]; domains: string[]; chats: string[] };
-export const emptyProjectStars = (): ProjectStars => ({ projects: [], domains: [], chats: [] });
+export type ProjectStars = StarRef[];
+export const emptyProjectStars = (): ProjectStars => [];
 
 // 看的人: sys 系统管理员, ws 在项目所在工作区的身份, role 项目身份; 不在就不给
 export type Viewer = { uid: string; sys?: boolean; ws?: WorkspaceRole; role?: ProjectRole };
@@ -71,17 +99,29 @@ export function canSee(project: Pick<Project, "access" | "status" | "createdBy">
   return v.role !== undefined || SEE_BY_ACCESS[project.access](v);
 }
 
-const CREATE_TABLE: Record<CreateProjectMode, Record<WorkspaceRole, ProjectStatus | null>> = {
-  anyone: { admin: "active", member: "active" },
-  approval: { admin: "active", member: "pending" },
-  admin: { admin: "active", member: null },
-  none: { admin: null, member: null },
+const CREATE_TABLE: Record<CreateProjectMode, Record<WorkspaceRole, CreateOption>> = {
+  anyone: { admin: "direct", member: "direct" },
+  approval: { admin: "direct", member: "approval" },
+  admin: { admin: "direct", member: "no" },
+  none: { admin: "no", member: "no" },
 };
+const STATUS_BY_OPTION: Record<CreateOption, ProjectStatus | null> = { direct: "active", approval: "pending", no: null };
 
-/** 能建时返回新项目的状态, 不能建返回 null; 系统管理员按工作区管理员算, none 谁都不行。 */
-export function canCreateProject(ws: Pick<Workspace, "createProject">, role: WorkspaceRole | undefined, sys = false): ProjectStatus | null {
+/** 我点 "新建项目" 会怎样; 新手村谁都不行, 系统管理员按工作区管理员算, 不在工作区不行。 */
+export function createOption(ws: Pick<Workspace, "createProject"> & { id?: string }, role: WorkspaceRole | undefined, sys = false): CreateOption {
+  if (ws.id === NOVICE_WORKSPACE_ID) return "no";
   const r: WorkspaceRole | undefined = sys ? "admin" : role;
-  return r ? CREATE_TABLE[ws.createProject][r] : null;
+  return r ? CREATE_TABLE[ws.createProject][r] : "no";
+}
+
+/** 能建时返回新项目的状态, 不能建返回 null; 与 createOption 同一张表。 */
+export function canCreateProject(ws: Pick<Workspace, "createProject"> & { id?: string }, role: WorkspaceRole | undefined, sys = false): ProjectStatus | null {
+  return STATUS_BY_OPTION[createOption(ws, role, sys)];
+}
+
+/** 能管理项目: 系统管理员, 本工作区管理员, 项目管理员; 不必是成员。 */
+export function canManageProject(v: Viewer): boolean {
+  return v.sys === true || v.ws === "admin" || v.role === "admin";
 }
 
 // 消息: by 人发的账号 id, src 来源 id (Agent 为其 sourceId), domain 为群所在的域
@@ -91,12 +131,14 @@ export type NotifyMe = { uid: string; agents: ReadonlySet<string> };
 // 偏好: modes 直接是 notify_pref 的 target → mode, all 为个人设置 "所有消息都提醒"
 export type NotifyPrefs = { all?: boolean; modes: Readonly<Record<string, NotifyMode>> };
 
-/** 生效的模式: 群 > 域 > 全局; 显式写了 default 也会盖住上一级。 */
+/** 生效的模式: 群 > 域 > 全局; 显式写了 default 也会盖住上一级, 没设才跟上一级。 */
+export function effectiveNotify(chat: NotifyMode | undefined, domain: NotifyMode | undefined, all: boolean): NotifyMode {
+  return chat ?? domain ?? (all ? "all" : "default");
+}
+
 export function notifyModeOf(msg: Pick<NotifyMsg, "channel" | "domain">, prefs: NotifyPrefs): NotifyMode {
-  const own = prefs.modes[msg.channel];
-  if (own) return own;
   const dom = msg.domain ? prefs.modes[domainTarget(msg.domain)] : undefined;
-  return dom ?? (prefs.all ? "all" : "default");
+  return effectiveNotify(prefs.modes[msg.channel], dom, prefs.all === true);
 }
 
 // 引用由输入框自动带上被引用人的 @ (可删), 所以只看 mentions
@@ -145,18 +187,22 @@ export function checkPlaces(places: readonly ChatPlace[], domainOf: (id: string)
   return null;
 }
 
-const isIdList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string" && x.length > 0);
+const isStarKind = (k: unknown): k is StarKind => (STAR_KINDS as readonly unknown[]).includes(k);
 
-/** 校验星标; 形状不对返回错误, 去重。 */
+/** 校验星标; 形状不对返回错误, 按 k+id 去重。 */
 export function parseProjectStars(v: unknown): ProjectStars | string {
-  if (typeof v !== "object" || v === null || Array.isArray(v)) return "必须是 { projects, domains, chats } 对象";
-  const o = v as Record<string, unknown>;
-  const out = emptyProjectStars();
-  for (const k of ["projects", "domains", "chats"] as const) {
-    const list = o[k] ?? [];
-    if (!isIdList(list)) return `${k} 必须是字符串数组`;
-    out[k] = [...new Set(list)];
+  if (!Array.isArray(v)) return "必须是 { k, id } 数组";
+  const seen = new Set<string>();
+  const out: ProjectStars = [];
+  for (const x of v as unknown[]) {
+    const o = (typeof x === "object" && x !== null ? x : {}) as Record<string, unknown>;
+    if (!isStarKind(o.k)) return `k 必须是 ${STAR_KINDS.join(" / ")}`;
+    if (typeof o.id !== "string" || o.id.length === 0) return "id 必须是非空字符串";
+    const key = `${o.k}\n${o.id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ k: o.k, id: o.id });
   }
-  if (out.projects.length + out.domains.length + out.chats.length > MAX_PROJECT_STARS) return `星标最多 ${MAX_PROJECT_STARS} 个`;
+  if (out.length > MAX_PROJECT_STARS) return `星标最多 ${MAX_PROJECT_STARS} 个`;
   return out;
 }
