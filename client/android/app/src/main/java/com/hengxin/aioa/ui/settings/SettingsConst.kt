@@ -17,7 +17,7 @@ const val ROLE_ADMIN = "admin"
 
 /** "我的" 下的页面; ROOT 是分组列表, 其余每项一个独立子页, 父页都是 ROOT (从别的栏直接跳进来的, 返回回到来源栏)。 */
 enum class SettingsPage(val title: String, val icon: String) {
-    ROOT("我的", "user"),
+    ROOT("我", "user"),
     ACCOUNT("账号", "user"),
     MEMBERS("成员与邀请", "user"),
     SOURCES("数据源", "send"),

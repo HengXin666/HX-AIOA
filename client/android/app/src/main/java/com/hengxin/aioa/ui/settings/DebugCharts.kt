@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
@@ -27,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CountUp
+import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.hxPalette
 import com.hengxin.aioa.link.BatteryLog
@@ -71,13 +73,13 @@ fun HttpVisual(lines: List<String>) {
             Kpi(p95.toInt(), "ms P95", pal.chart2, Modifier.weight(1f))
         }
         // 状态分布: 一根分段条
-        Row(Modifier.fillMaxWidth().height(BAR_H).clip(RoundedCornerShape(5.dp))) {
+        Row(Modifier.fillMaxWidth().height(BAR_H).clip(CircleShape)) {
             counts.forEach { (_, color, n) -> Box(Modifier.weight(n.toFloat()).height(BAR_H).background(color)) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             counts.forEach { (label, color, n) ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Box(Modifier.size(8.dp).clip(RoundedCornerShape(2.dp)).background(color))
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(color))
                     Text("$label $n", c.textSecondary, 12)
                 }
             }
@@ -90,7 +92,7 @@ fun HttpVisual(lines: List<String>) {
 
 @Composable
 private fun Kpi(n: Int, label: String, tone: Color, modifier: Modifier) {
-    Column(modifier.clip(RoundedCornerShape(10.dp)).background(tone.copy(alpha = 0.1f)).padding(8.dp)) {
+    Column(modifier.clip(RoundedCornerShape(AioaShape.control)).background(tone.copy(alpha = 0.1f)).padding(8.dp)) {
         CountUp(n, 17, tone)
         Text(label, Aioa.colors.textSecondary, 11)
     }
@@ -110,8 +112,8 @@ private fun Bars(title: String, data: Map<String, Long>, unit: String, color: Co
                     Text(path, c.textSecondary, 12, Modifier.weight(1f), maxLines = 1)
                     Text("$v $unit", c.text, 12)
                 }
-                Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(c.surfaceAlt)) {
-                    Box(Modifier.fillMaxWidth(v.toFloat() / max).height(6.dp).clip(RoundedCornerShape(3.dp)).background(color))
+                Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(c.surfaceAlt)) {
+                    Box(Modifier.fillMaxWidth(v.toFloat() / max).height(6.dp).clip(CircleShape).background(color))
                 }
             }
         }
@@ -156,7 +158,7 @@ fun BatteryVisual(tick: Int) {
 @Composable
 private fun Legend(color: Color, label: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(Modifier.width(10.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(color))
+        Box(Modifier.width(10.dp).height(4.dp).clip(CircleShape).background(color))
         Text(label, Aioa.colors.textSecondary, 12)
     }
 }

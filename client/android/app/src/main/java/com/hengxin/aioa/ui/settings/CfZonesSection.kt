@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -52,7 +52,7 @@ private const val PCT_SCALE = 100f
 // 单个站点占到每日额度的这个比例就标红
 private const val QUOTA_WARN = 0.5f
 private val STATUS_ORDER = listOf("2xx", "3xx", "4xx", "5xx")
-private val BAR_SHAPE = RoundedCornerShape(3.dp)
+private val BAR_SHAPE = CircleShape
 
 private class Point(val req: Long, val cached: Long, val threats: Long)
 private class Host(val host: String, val req: Long, val err: Long, val bytes: Long, val service: String?)

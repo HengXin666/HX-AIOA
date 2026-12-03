@@ -1,18 +1,14 @@
 package com.hengxin.aioa.ui.settings
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -24,19 +20,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.SoftTag
+import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.pressable
 import com.hengxin.aioa.ui.pview.PluginPageNav
@@ -145,18 +138,11 @@ fun PluginsPage(onBack: (() -> Unit)?, send: PluginSend = { _, _ -> false }, vie
 private fun MarketFilters(f: MarketFilter, admin: Boolean, set: (MarketFilter) -> Unit) {
     val c = Aioa.colors
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(12.dp)).background(c.surface).padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon("search", c.textSecondary, 17.dp)
-            Box(Modifier.weight(1f)) {
-                if (f.q.isEmpty()) Text("搜索名字, 简介, 标签", c.textSecondary, 14)
-                BasicTextField(f.q, { set(f.copy(q = it)) }, Modifier.fillMaxWidth(), singleLine = true, textStyle = TextStyle(color = c.text, fontSize = 14.sp), cursorBrush = SolidColor(c.accent))
-            }
-            if (f.q.isNotEmpty()) Icon("x", c.textSecondary, 16.dp, Modifier.clip(RoundedCornerShape(6.dp)).pressable { set(f.copy(q = "")) })
-        }
+        Field(
+            f.q, { set(f.copy(q = it)) }, Modifier.fillMaxWidth(), placeholder = "搜索名字, 简介, 标签",
+            lead = { Icon("search", c.textSecondary, 17.dp) },
+            end = if (f.q.isEmpty()) null else ({ Icon("x", c.textSecondary, 16.dp, Modifier.pressable { set(f.copy(q = "")) }) }),
+        )
         ChipLine {
             Chip("全部分类", f.cat == null) { set(f.copy(cat = null)) }
             PLUGIN_CATEGORIES.forEach { cat -> Chip(cat, f.cat == cat) { set(f.copy(cat = if (f.cat == cat) null else cat)) } }
