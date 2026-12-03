@@ -32,7 +32,6 @@ Kit 里留下的, 不算材质:
 
 - `Material.kt` 的 `AioaSurface` 石墨档 (slab, well, raised, lit, glass 白 7% 图标块) 是不透明控件面 (material.md 第 3~4 节), 只在非琉璃页面用; 琉璃页面由 `slab` / `overlaySkin` 换成材质。`GlassGlyph` / `Tabs` 轨 / `Chip` 的白 7% 底与主题图标块对不上的, 留给后续 (未在主题里找到对应规则)。
 - `LiuliChat.kt` 气泡 (acrylic 0.86) 不是玻璃 (用户: 气泡不是琉璃材质), `LiuliInline.kt` 剧透的内容模糊 (motion 不是材质)。
-- `WorkspaceHome.kt` `SearchCapsule` 还有 1px `edge` 描边, 与 "不描边" 不符, 交给首页 / dock 那一片。
 - `Field.kt` 输入框是石墨井 (`AioaSurface.well`); 主题输入卡是 `Heavy`, 页面输入框是否换材质待定。
 
 守卫 (`tools/check-kit.ts`): Kit 里 Haze 模糊 API 只在 `Liuli.kt` `Glass.kt` `Wallpaper.kt` `WindowGlass.kt` `LiuliInline.kt`; `acrylic.copy(...)` 只能取 `Liuli.*` / `weight.*` (气泡与剧透文件除外)。

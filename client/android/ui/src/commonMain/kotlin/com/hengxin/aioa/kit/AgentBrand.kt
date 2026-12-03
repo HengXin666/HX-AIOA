@@ -54,6 +54,15 @@ fun brandOf(vararg hints: String?): AgentBrand? {
     return MATCH.firstOrNull { it.first.containsMatchIn(s) }?.second
 }
 
+// 名字散列配色: 同一个群, 来源或 Agent 在哪都是同一种颜色 (Telegram 头像色)
+private val KEY_TINTS = listOf(
+    Color(0xFFE17076), Color(0xFFFAA774), Color(0xFFA695E7), Color(0xFF7BC862),
+    Color(0xFF6EC9CB), Color(0xFF65AADD), Color(0xFFEE7AAE), Color(0xFFD4A04C),
+)
+
+/** 按名字或 id 取固定配色 (标签, 图例, 发言人色)。 */
+fun keyTint(key: String): Color = KEY_TINTS[key.hashCode().mod(KEY_TINTS.size)]
+
 /** 吉祥物头像 (看板娘图在 App 资源里, 由 App 根提供): key 决定用哪一张, 画成圆形; 没提供时为 null。 */
 val LocalMascot = staticCompositionLocalOf<(@Composable (String, Dp) -> Unit)?> { null }
 

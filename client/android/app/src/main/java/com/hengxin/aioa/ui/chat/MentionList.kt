@@ -18,9 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.AioaShape
@@ -63,15 +61,3 @@ fun MentionList(list: List<MentionTarget>, onPick: (MentionTarget) -> Unit) {
         }
     }
 }
-
-/** Agent 头像: 圆角方块 + 机器人图标 (只有真人头像是圆的)。 */
-@Composable
-fun AgentFace(tone: Color, size: Dp, modifier: Modifier = Modifier) {
-    Box(modifier.size(size).clip(RoundedCornerShape(size * AGENT_R)).background(tone.copy(alpha = AGENT_BG)), contentAlignment = Alignment.Center) {
-        Icon("bot", tone, size * AGENT_ICON)
-    }
-}
-
-private const val AGENT_R = 0.3f
-private const val AGENT_BG = 0.18f
-private const val AGENT_ICON = 0.5f

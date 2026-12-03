@@ -101,11 +101,11 @@ internal class GroupHandler(
     override fun onReachTop() = g.loadOlder()
     override fun onQuote(id: String) { seqOf(id)?.let(g::jumpTo) }
 
-    // 主人给发送者设的图片, 成员头像, 系统来源图标: 有一样就用 App 的头像件, 否则组件库默认 (首字 / Agent 脸)
+    // 主人给发送者设的图片或成员头像: 有就用 App 的头像件, 否则组件库默认 (Agent 品牌 / 吉祥物)
     override fun avatar(who: Who): (@Composable (Dp) -> Unit)? {
         if (who.isMe) return null
         val face = Senders.avatarOf(who.id) ?: faces[who.id]
-        if (face == null && Senders.iconOf(who.id) == null) return null
+        if (face == null) return null
         return { size: Dp -> SenderFace(who.id, who.name, size, avatar = face) }
     }
 
