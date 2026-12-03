@@ -45,14 +45,16 @@ test("默认: 只推 @ 我, 引用带的 @, @全体与自己的 Agent; 自己发
   assert.equal(push({ channel: G1, system: true }), true);
 });
 
-test("单聊没 @ 也算 @ 我: 默认与免打扰都推, 自己发的不推", () => {
+test("单聊没免打扰每条都推, 免打扰只推 @ 我与 @全体, 自己发的不推", () => {
   const t = setup();
   const dm = dmChannel(ME, "u_a");
   const push = (m: Msg) => notifies(t.core, ev(m), ME, false);
   assert.equal(push({ channel: dm }), true);
   assert.equal(push({ channel: dm, by: ME }), false);
   t.projects.setNotify(ME, dm, "mute");
-  assert.equal(push({ channel: dm }), true);
+  assert.equal(push({ channel: dm }), false);
+  assert.equal(push({ channel: dm, mentions: [ME] }), true);
+  assert.equal(push({ channel: dm, mentions: [MENTION_ALL] }), true);
 });
 
 test("群免打扰: @ 我与 @全体仍推, 其余 (含自己的 Agent) 不推", () => {
@@ -116,6 +118,8 @@ test("PUT /me/notify: 项目成员能设群与域, 非成员 403; null 清除; �
   const domainMode = async () => ((await t.req("u_in", "GET", "/projects")).body.projects as { id: string; domains: { id: string; notify: string }[] }[]).find((p) => p.id === "j:p")?.domains[0]?.notify;
   assert.equal(await domainMode(), "mute");
   assert.equal((await put("u_in", "d:d1", null)).status, 200);
+  assert.equal(await domainMode(), undefined);
+  assert.equal((await put("u_in", "d:d1", "default")).status, 200);
   assert.equal(await domainMode(), "default");
   assert.equal((await put("u_in", G1, "all")).status, 200);
   const chat = async () => ((await t.req("u_in", "GET", "/chats")).body.chats as ChatMeta[]).find((c) => c.channel === G1);

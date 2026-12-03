@@ -44,7 +44,10 @@ function projectViews(x: Ctx, list: Project[]): ProjectView[] {
       const meta = x.core.chats.chat(c.channel);
       return { ...c, ...(meta?.title ? { title: meta.title } : {}), ...(meta?.avatar ? { avatar: meta.avatar } : {}) };
     });
-    const doms = domains.filter((d) => d.project === p.id).map(({ project: _p, ...d }) => ({ ...d, notify: modes.get(d.id) ?? "default" }));
+    const doms = domains.filter((d) => d.project === p.id).map(({ project: _p, ...d }) => {
+      const notify = modes.get(d.id);
+      return notify ? { ...d, notify } : d;
+    });
     return { ...p, ...(role ? { role } : {}), manage: canManageProject(viewerOf(x, p)), domains: doms, chats };
   });
 }
