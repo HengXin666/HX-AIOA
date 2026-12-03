@@ -36,7 +36,6 @@ import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.Island
 import com.hengxin.aioa.kit.IslandSize
 import com.hengxin.aioa.kit.KitQuiet
-import com.hengxin.aioa.kit.LetterFace
 import com.hengxin.aioa.kit.LocalBackdrop
 import com.hengxin.aioa.kit.OfflineStrip
 import com.hengxin.aioa.kit.PAGE_MARGIN
@@ -59,6 +58,8 @@ import com.hengxin.aioa.ui.ListDialogs
 import com.hengxin.aioa.ui.ListEntry
 import com.hengxin.aioa.ui.ListFilter
 import com.hengxin.aioa.ui.chat.GroupAvatar
+import com.hengxin.aioa.ui.chat.rememberSelfPhoto
+import com.hengxin.aioa.ui.chat.selfMascotKey
 import com.hengxin.aioa.ui.cloudagent.AvatarImage
 import com.hengxin.aioa.ui.cloudagent.avatarIndex
 import com.hengxin.aioa.ui.domainRows
@@ -152,7 +153,7 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
     }
     CompositionLocalProvider(LocalLiuli provides true) { Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().glassBackdrop(glass)) {
-            HomeTopBar(latest?.let { dayLabel(it, clock.value) }.orEmpty(), { open(BusPage.Me) }) { LetterFace(Me.name ?: BUS_TITLE) }
+            HomeTopBar(latest?.let { dayLabel(it, clock.value) }.orEmpty(), { open(BusPage.Me) }, rememberSelfPhoto(), selfMascotKey)
             Box(Modifier.padding(horizontal = PAGE_MARGIN)) { SearchCapsule("搜索会话, 文件, 指令", onSearch) }
             if (!chat.online && chat.loaded) Offline(chat)
             val err = g.error ?: g.directory.error ?: g.tags.error

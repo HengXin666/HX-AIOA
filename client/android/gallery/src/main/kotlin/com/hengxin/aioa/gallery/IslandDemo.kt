@@ -19,7 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.ActivityItem
 import com.hengxin.aioa.kit.HomeTopBar
-import com.hengxin.aioa.kit.LetterFace
 import com.hengxin.aioa.kit.ActivityFold
 import com.hengxin.aioa.kit.BrandAvatar
 import com.hengxin.aioa.kit.AgentBrand
@@ -60,7 +59,7 @@ fun IslandGallery() {
     Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
         Box(Modifier.size(PHONE_W, PHONE_H).background(Aioa.colors.background)) {
             Column(Modifier.fillMaxSize()) {
-                HomeTopBar("今天", {}) { LetterFace("恒") }
+                HomeTopBar("今天", {}, null, "恒")
                 Box(Modifier.padding(horizontal = PAGE_MARGIN)) { SearchCapsule("搜索会话, 文件, 指令", {}) }
                 ActivityFold(
                     listOf(ActivityItem("a", "Claude · 底栏 demo", "3/4", 0.75f) { BrandAvatar(AgentBrand.CLAUDE, it) }, ActivityItem("b", "DSH 请求重启 nginx", "1 分钟前") { BrandAvatar(AgentBrand.DEEPSEEK, it) }),

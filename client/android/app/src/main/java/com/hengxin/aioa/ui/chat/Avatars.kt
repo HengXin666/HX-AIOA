@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
@@ -26,6 +27,7 @@ import com.hengxin.aioa.kit.ConvAvatar
 import com.hengxin.aioa.kit.brandOf
 import com.hengxin.aioa.ui.cloudagent.AvatarImage
 import com.hengxin.aioa.ui.cloudagent.avatarIndex
+import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.net.ApiCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -152,4 +154,24 @@ fun GroupAvatar(key: String, meta: ChatMeta?, size: Dp, modifier: Modifier = Mod
             else -> ConvAvatar(null, initialOf(meta?.title ?: key), size = size)
         }
     }
+}
+
+/** 自己的头像图: 账号上的 (#139), 没有用旧设置里的 (#142); 都没有或还没拉到时为 null。 */
+@Composable
+fun rememberSelfPhoto(): ImageBitmap? {
+    val face by Me.face.collectAsState()
+    val context = LocalContext.current
+    val img by produceState(face?.let { Avatars.cached(it) }, face) { value = face?.let { Avatars.load(context, it) } }
+    return img
+}
+
+/** 没有账号头像时给自己固定的那张吉祥物。 */
+val selfMascotKey: String get() = Me.uid ?: Me.label
+
+/** 自己的头像 (首页顶栏, 我, 账号页, 身份同一份): 账号头像, 没有时画吉祥物, 不写首字。 */
+@Composable
+fun SelfAvatar(size: Dp, modifier: Modifier = Modifier) {
+    val bmp = rememberSelfPhoto()
+    if (bmp != null) Image(bmp, Me.label, modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
+    else Box(modifier) { AvatarImage(avatarIndex(selfMascotKey), size) }
 }

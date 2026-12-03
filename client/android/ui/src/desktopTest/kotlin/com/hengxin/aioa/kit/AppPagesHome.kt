@@ -101,7 +101,7 @@ private fun HomeBody(s: HomeState) {
     val pinned = CONVS.filter { it.pinned }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().glassBackdrop(glass)) {
-            HomeTopBar("今天", {}) { ConvAvatar(mascot(0), "恒", size = HOME_AVATAR) }
+            HomeTopBar("今天", {}, mascot(0), "恒")
             Box(Modifier.padding(horizontal = PAGE_MARGIN)) { SearchCapsule("搜索会话, 文件, 指令", {}) }
             ActivityFold(ACTIVITY, s.activityOpen, {}, Modifier.padding(horizontal = PAGE_MARGIN, vertical = 8.dp))
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = IslandSize.reserve)) {
