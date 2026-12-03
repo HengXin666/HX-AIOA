@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MENTION_ALL, domainTarget, type ChatMeta, type Envelope, type Project } from "@hx-aioa/protocol";
+import { MENTION_ALL, dmChannel, domainTarget, type ChatMeta, type Envelope, type Project } from "@hx-aioa/protocol";
 import { Pipeline } from "../src/pipeline";
 import { migrateMuted } from "../src/projects/migrate";
 import { notifies } from "../src/projects/push";
@@ -43,6 +43,16 @@ test("默认: 只推 @ 我, 引用带的 @, @全体与自己的 Agent; 自己发
   assert.equal(push({ channel: G1, agent: true }), true);
   assert.equal(push({ channel: G1, by: ME, mentions: [ME] }), false);
   assert.equal(push({ channel: G1, system: true }), true);
+});
+
+test("单聊没 @ 也算 @ 我: 默认与免打扰都推, 自己发的不推", () => {
+  const t = setup();
+  const dm = dmChannel(ME, "u_a");
+  const push = (m: Msg) => notifies(t.core, ev(m), ME, false);
+  assert.equal(push({ channel: dm }), true);
+  assert.equal(push({ channel: dm, by: ME }), false);
+  t.projects.setNotify(ME, dm, "mute");
+  assert.equal(push({ channel: dm }), true);
 });
 
 test("群免打扰: @ 我与 @全体仍推, 其余 (含自己的 Agent) 不推", () => {

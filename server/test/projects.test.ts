@@ -92,6 +92,14 @@ test("notifyOf: 免打扰时 @ 我与 @全体仍推, 其余不推", () => {
   assert.equal(notifyOf({ channel: "1", src: "src-bot" }, me, muted), false);
 });
 
+test("notifyOf: 单聊算 @ 我, 默认与免打扰都推, 自己发的不推", () => {
+  const dm = "dm:b:me";
+  assert.equal(notifyOf({ channel: dm, by: "b" }, me, none), true);
+  assert.equal(notifyOf({ channel: dm, by: "b" }, me, { modes: { [dm]: "mute" } }), true);
+  assert.equal(notifyOf({ channel: dm, by: "me" }, me, none), false);
+  assert.equal(notifyOf({ channel: dm, by: "me" }, me, { all: true, modes: {} }), false);
+});
+
 test("parseNotifyPut: 群或域, mode 为 null 是清除", () => {
   assert.deepEqual(parseNotifyPut({ target: "1", mode: "mute" }), { target: "1", mode: "mute" });
   assert.deepEqual(parseNotifyPut({ target: "d:x", mode: null }), { target: "d:x", mode: null });
