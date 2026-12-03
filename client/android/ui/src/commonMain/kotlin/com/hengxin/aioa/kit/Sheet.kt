@@ -118,8 +118,9 @@ fun SheetSurface(modifier: Modifier = Modifier, strong: Boolean = false, content
     val radius = if (strong) AioaShape.overlay else SHEET_RADIUS
     val shape = SquircleShape(radius)
     val wall = LocalWallpaper.current != null
+    val tint = Aioa.colors.acrylic
     val skin = when {
-        strong -> Modifier.background(if (wall) Liuli.tint.copy(alpha = LiuliWeight.Strong.alpha) else Liuli.opaque(LiuliWeight.Strong)).border(Dp.Hairline, Liuli.edge, shape)
+        strong -> Modifier.background(if (wall) tint.copy(alpha = LiuliWeight.Strong.alpha) else Liuli.opaque(LiuliWeight.Strong, tint)).border(Dp.Hairline, Liuli.edge, shape)
         wall -> Modifier
         else -> Modifier.background(Aioa.colors.popover)
     }

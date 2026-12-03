@@ -30,6 +30,9 @@ data class AioaColors(
     val canvas: Color? = null,
     // 第三色 (#255 §4): 名字, @我 淡底, 计数角标; 主色就是 accent
     val tertiary: Color = MatColor.warning,
+    // 琉璃亚克力底 (玻璃的暗色调) 与高实一档 (弹层); 有壁纸取色时由主色混进中性色调得来
+    val acrylic: Color = Liuli.tint,
+    val acrylicHigh: Color = Liuli.tint,
 )
 
 /** 尺寸令牌: 圆角, 间距, 是否紧凑。 */
@@ -54,6 +57,8 @@ data class Appearance(
     val theme: ThemeOverride? = null,
     // 系统取色 (安卓 12+ Monet); null 用琉璃默认的主色与第三色
     val dynamic: DynamicPalette? = null,
+    // 壁纸取色 (琉璃, #256); 有它时盖过系统取色
+    val liuli: LiuliPalette? = null,
 )
 
 /** 系统动态取色给的两色: 主色 (选中, 主按钮, 进度) 与第三色 (名字, 角标)。 */
@@ -76,7 +81,7 @@ private fun AioaColors.with(o: Map<String, Color>): AioaColors {
         accent = accent, onAccent = onAccent, success = c("success", success),
         warning = c("warning", warning), danger = c("danger", danger),
         sidebar = c("sidebar", sidebar), popover = c("popover", popover), scrim = c("scrim", scrim),
-        tertiary = c("tertiary", tertiary),
+        tertiary = c("tertiary", tertiary), acrylic = acrylic, acrylicHigh = acrylicHigh,
     )
 }
 
@@ -113,12 +118,17 @@ fun HxPalette.toAioa() = AioaColors(
 /** 由外观设置算出最终令牌。 */
 fun tokensOf(a: Appearance): AioaTokens {
     val dyn = a.dynamic
+    val lp = a.liuli
     val default = when {
         !a.dark -> Minimal.light
+        lp != null -> Minimal.dark.copy(
+            accent = lp.primary, onAccent = lp.onPrimary, tertiary = lp.tertiary, text = lp.onGlass, textSecondary = lp.onGlass2,
+            acrylic = lp.acrylic, acrylicHigh = lp.acrylicHigh,
+        )
         dyn != null -> Minimal.dark.copy(accent = dyn.primary, onAccent = contrastOn(dyn.primary), tertiary = dyn.tertiary)
         else -> Minimal.dark
     }
-    // 顺序: 默认主题 (深色含系统取色) -> 主题插件 -> 用户自己选的强调色
+    // 顺序: 默认主题 (深色含壁纸取色, 其次系统取色) -> 主题插件 -> 用户自己选的强调色
     val base = a.theme?.let { default.with(if (a.dark) it.dark else it.light) } ?: default
     val colors = a.accent?.let { base.copy(accent = it, onAccent = contrastOn(it)) } ?: base
     val metrics = if (a.compact) {

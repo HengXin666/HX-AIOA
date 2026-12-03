@@ -1,4 +1,4 @@
-// HX-UI: 无直接对应件。v9 工作区 dock (#255 §2, #256): 灵动岛式三块分开的琉璃岛, 中间偏宽的主岛 (⇄ 切换工作区, 常亮主色药丸), 左右两个圆形小岛 (⊕ 快速开始, 🔔 需要我知道的事)。
+// HX-UI: 无直接对应件。v9 工作区 dock (#255 §2, #256): 灵动岛式三块分开的琉璃岛, 中间偏宽的主岛 (当前工作区名 + 上下选择标记, 点开切换工作区), 左右两个圆形小岛 (⊕ 新建, 🔔 需要我知道的事); 全是玻璃。
 package com.hengxin.aioa.kit
 
 import androidx.compose.animation.core.animateFloatAsState
@@ -34,8 +34,8 @@ import dev.chrisbanes.haze.HazeState
 /** 三个岛; 外壳里至多一个岛的弹层开着 (`Island?`)。 */
 enum class Island { Start, Switch, Bell }
 
-/** 一个岛的内容: 图标 (lucide 名), 读屏用的名字, 角标计数 (0 不显示)。 */
-data class IslandSpec(val icon: String, val label: String, val badge: Int = 0)
+/** 一个岛的内容: 图标 (lucide 名), 读屏用的名字, 角标计数 (0 不显示); text 非空时岛上写字 (主岛写工作区名), 图标跟在字后面。 */
+data class IslandSpec(val icon: String, val label: String, val badge: Int = 0, val text: String = "")
 
 /** dock 几何: 小岛是直径 56 的圆, 主岛宽约 2.2 倍, 三岛等高, 间隔 12, 距底 12。 */
 object IslandSize {
@@ -44,7 +44,6 @@ object IslandSize {
     val gap = 12.dp
     val bottom = 12.dp
     val icon = 24.dp
-    val litInset = 6.dp
     val badge = 20.dp
     /** 列表底部要给 dock 留的高度 (不含导航条)。 */
     val reserve = side + bottom * 2
@@ -62,7 +61,8 @@ fun islandOffset(island: Island): Dp {
 
 private const val BADGE_SP = 11
 private const val BADGE_MAX = 99
-private const val LIT_ALPHA = 0.88f
+private const val MAIN_SP = 16
+private val MAIN_ICON = 18.dp
 
 /**
  * 灵动岛 dock: 三块各自独立的玻璃, 中间有空隙, 按下回弹 (0.96)。open 的那个岛化进弹层里 (淡出), 弹层关掉再回来。
@@ -108,22 +108,24 @@ private fun SideIsland(spec: IslandSpec, open: Boolean, backdrop: HazeState?, on
 @Composable
 private fun MainIsland(spec: IslandSpec, open: Boolean, backdrop: HazeState?, onTap: () -> Unit) {
     val c = Aioa.colors
-    val pill = SquircleShape(CAPSULE)
-    Box(Modifier.size(IslandSize.main, IslandSize.side).island(spec, open, onTap).liuli(pill, LiuliWeight.Standard, backdrop).padding(IslandSize.litInset)) {
-        Box(Modifier.fillMaxSize().clip(pill).background(c.accent.copy(alpha = LIT_ALPHA)), contentAlignment = Alignment.Center) {
-            Icon(spec.icon, c.onAccent, IslandSize.icon)
-        }
+    Row(
+        Modifier.size(IslandSize.main, IslandSize.side).island(spec, open, onTap).liuli(SquircleShape(CAPSULE), LiuliWeight.Standard, backdrop).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+    ) {
+        if (spec.text.isNotEmpty()) Text(spec.text, c.text, MAIN_SP, Modifier.weight(1f, fill = false), weight = FontWeight.SemiBold)
+        Icon(spec.icon, c.textSecondary, MAIN_ICON)
     }
 }
 
-/** 岛上的计数角标: 第三色实底, 超过 99 写 99+。 */
+/** 岛上的计数角标: 主色实底 + 主色上的字 (琉璃 details.css 的 .q-badge-num), 超过 99 写 99+。 */
 @Composable
 fun IslandBadge(n: Int, modifier: Modifier = Modifier) {
     val c = Aioa.colors
     Box(
-        modifier.height(IslandSize.badge).widthIn(min = IslandSize.badge).clip(SquircleShape(CAPSULE)).background(c.tertiary).padding(horizontal = 5.dp),
+        modifier.height(IslandSize.badge).widthIn(min = IslandSize.badge).clip(SquircleShape(CAPSULE)).background(c.accent).padding(horizontal = 5.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(if (n > BADGE_MAX) "$BADGE_MAX+" else "$n", contrastOn(c.tertiary), BADGE_SP, weight = FontWeight.SemiBold)
+        Text(if (n > BADGE_MAX) "$BADGE_MAX+" else "$n", c.onAccent, BADGE_SP, weight = FontWeight.Medium)
     }
 }
