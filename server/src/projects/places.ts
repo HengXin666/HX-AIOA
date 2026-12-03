@@ -1,4 +1,4 @@
-import { DOMAIN_TARGET_PREFIX, checkPlace, projectOfChat, selfOwnerOf, type ChatPlace, type Domain } from "@hx-aioa/protocol";
+import { DOMAIN_TARGET_PREFIX, checkPlace, projectOfChat, selfOwnerOf, type ChatPlace, type Domain, type NotifyMode } from "@hx-aioa/protocol";
 import { randomSecret, sha256 } from "../auth";
 import { PROJECT_INVITE_PREFIX } from "./constants";
 import { projectTables } from "./schema";
@@ -84,6 +84,23 @@ export class PlaceStore {
     this.sql.exec("DELETE FROM chat_place WHERE project = ?", project);
     this.sql.exec("DELETE FROM project_invite WHERE project = ?", project);
     return chats;
+  }
+
+  notifyMode(uid: string, target: string): NotifyMode | undefined {
+    return this.sql.exec<{ mode: NotifyMode }>("SELECT mode FROM notify_pref WHERE uid = ? AND target = ?", uid, target).toArray()[0]?.mode;
+  }
+
+  /** 设提醒, mode 为 null 时删掉跟上一级; 返回有没有变。 */
+  setNotify(uid: string, target: string, mode: NotifyMode | null): boolean {
+    if (this.notifyMode(uid, target) === (mode ?? undefined)) return false;
+    if (mode) this.sql.exec("INSERT INTO notify_pref (uid, target, mode) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET mode = excluded.mode", uid, target, mode);
+    else this.sql.exec("DELETE FROM notify_pref WHERE uid = ? AND target = ?", uid, target);
+    return true;
+  }
+
+  /** 我的全部提醒设置拼成一串, 进 GET /chats 的 ETag。 */
+  notifyTag(uid: string): string {
+    return this.sql.exec<{ target: string; mode: string }>("SELECT target, mode FROM notify_pref WHERE uid = ? ORDER BY target", uid).toArray().map((r) => `${r.target}=${r.mode}`).join(",");
   }
 
   async createInvite(project: string, ttlMs: number, max: number, now = Date.now()): Promise<{ code: string; expires: number }> {
