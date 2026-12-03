@@ -31,6 +31,8 @@ export type InviteInfo = {
   id: string;
   role: Role;
   groups: string[];
+  // 注册后加入的工作区 (#259), 新手村总在不列
+  workspaces?: string[];
   expires: number;
   needsApproval: boolean;
   created: number;

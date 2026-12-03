@@ -13,7 +13,8 @@ function merged(roomWhere: string, placeWhere: string): string {
   return `SELECT grp, member, CASE WHEN MAX(role = 'admin') = 1 THEN 'admin' ELSE 'member' END AS role, MIN(joined) AS joined, MAX(prefs) AS prefs FROM (
     SELECT grp, member, role, joined, prefs FROM room_member WHERE ${roomWhere}
     UNION ALL
-    SELECT p.channel AS grp, m.member AS member, m.role AS role, m.joined AS joined, NULL AS prefs FROM chat_place p JOIN project_member m ON m.project = p.project WHERE ${placeWhere} AND m.member <> ?
+    SELECT p.channel AS grp, m.member AS member, m.role AS role, m.joined AS joined, c.prefs AS prefs FROM chat_place p JOIN project_member m ON m.project = p.project
+      LEFT JOIN chat_pref c ON c.grp = p.channel AND c.uid = m.member WHERE ${placeWhere} AND m.member <> ?
   ) GROUP BY grp, member`;
 }
 const BY_GRP = merged("grp = ?", "p.channel = ?");
@@ -85,16 +86,19 @@ export class RoomStore {
   // 删号时退出所有群
   forget(uid: string): void {
     this.sql.exec("DELETE FROM room_member WHERE member = ?", uid);
+    this.sql.exec("DELETE FROM chat_pref WHERE uid = ?", uid);
   }
 
-  // 成员自己的置顶, 免打扰, 已读; 已读只前进 (只经项目进来的人没有 room_member 行, 暂不落)
+  // 成员自己的置顶, 免打扰, 已读; 已读只前进。只经项目进来的人没有 room_member 行, 落 chat_pref
   patchPrefs(grp: string, uid: string, patch: MemberPrefs): MemberPrefs {
     const cur = this.member(grp, uid)?.prefs ?? {};
     const next: MemberPrefs = { ...cur };
     if (patch.pinned !== undefined) next.pinned = patch.pinned;
     if (patch.muted !== undefined) next.muted = patch.muted;
     if (patch.read !== undefined && patch.read > (cur.read ?? 0)) next.read = patch.read;
-    this.sql.exec("UPDATE room_member SET prefs = ? WHERE grp = ? AND member = ?", JSON.stringify(next), grp, uid);
+    const text = JSON.stringify(next);
+    if (this.sql.exec("UPDATE room_member SET prefs = ? WHERE grp = ? AND member = ?", text, grp, uid).rowsWritten) this.sql.exec("DELETE FROM chat_pref WHERE grp = ? AND uid = ?", grp, uid);
+    else this.sql.exec("INSERT INTO chat_pref (grp, uid, prefs) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET prefs = excluded.prefs", grp, uid, text);
     return next;
   }
 
@@ -121,6 +125,7 @@ export class RoomStore {
   dropRoom(grp: string): void {
     this.sql.exec("DELETE FROM room_member WHERE grp = ?", grp);
     this.sql.exec("DELETE FROM room_invite WHERE grp = ?", grp);
+    this.sql.exec("DELETE FROM chat_pref WHERE grp = ?", grp);
     this.sql.exec("DELETE FROM chat_place WHERE channel = ?", grp);
   }
 }

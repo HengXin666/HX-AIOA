@@ -72,6 +72,17 @@ test("项目成员拿到项目下全部群: 新放进的群立即可见, 退出�
   assert.equal(t.rooms.member("3003", "u_in"), null);
 });
 
+test("只经项目进群的人: 置顶与免打扰落 chat_pref, 不变成直接成员; 后来进群以群成员行为准", () => {
+  const t = setup("invite");
+  t.projects.joinProject("j:p", "u_in", "member");
+  t.rooms.patchPrefs(GRP, "u_in", { pinned: true, muted: true });
+  assert.deepEqual(t.rooms.member(GRP, "u_in")?.prefs, { pinned: true, muted: true });
+  assert.equal(t.sql.exec("SELECT 1 FROM room_member WHERE grp = ? AND member = ?", GRP, "u_in").toArray().length, 0);
+  t.rooms.add(GRP, "u_in", "member");
+  t.rooms.patchPrefs(GRP, "u_in", { pinned: false });
+  assert.deepEqual(t.rooms.member(GRP, "u_in")?.prefs, { pinned: false, muted: true });
+});
+
 test("群内身份取群与项目中较高者; 母号不算进合并成员; 单聊不进项目", () => {
   const t = setup("invite");
   t.rooms.add(GRP, "u_pa", "member");
@@ -94,7 +105,7 @@ test("新账号进新手村: 母号是管理员, 别人是成员, 重复加入�
   assert.equal(t.projects.workspaceRole(NOVICE_WORKSPACE_ID, "u_new"), "member");
 });
 
-test("迁移: 旧域的群平铺进我的项目, 删 chatFolders, 每个账号看到的群不变, 可重跑", async () => {
+test("迁移: 旧域的群平铺进我的项目, chatFolders 保留, 每个账号看到的群不变, 可重跑", async () => {
   const ids = ["u_a", "u_b"];
   const t = chatCore(ids);
   t.rooms.add("g1", "u_a", "member");
@@ -116,6 +127,6 @@ test("迁移: 旧域的群平铺进我的项目, 删 chatFolders, 每个账号�
   assert.equal(t.projects.canSee("u_a", MY_PROJECT_ID), false);
   assert.equal(t.projects.workspaceRole(NOVICE_WORKSPACE_ID, OWNER_UID), "admin");
   assert.equal(t.projects.workspaceRole(NOVICE_WORKSPACE_ID, "u_b"), "member");
-  assert.deepEqual(settings, { tz: "Asia/Shanghai" });
+  assert.deepEqual(Object.keys(settings).sort(), [SETTING_CHAT_FOLDERS, "tz"]);
   assert.equal(await run(users), false);
 });

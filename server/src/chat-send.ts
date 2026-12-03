@@ -6,6 +6,7 @@ import { attachFile } from "./files/api";
 import { ApiFail } from "./http";
 import { type Attachment, sendFrame } from "./sockets";
 import { groupOf } from "./store";
+import { joinOnSend } from "./projects/sync";
 
 const ROUTE_SELF: RouteInfo = { action: "silent", channels: ["ws"], reason: "本人发送" };
 const ROUTE_ROOM: RouteInfo = { action: "push", channels: ["ws"], reason: "群聊" };
@@ -22,7 +23,7 @@ export async function chatSend(core: Core, ws: WebSocket, att: Attachment, frame
   if (file && input.kind === "event") input.data = { ...input.data, file };
   const grp = input.channel ?? "";
   // 看得到项目就能发, 发言即加入项目 (#259)
-  if (att.member && att.uid && !core.rooms.member(grp, att.uid)) core.projects.joinOnSend(grp, att.uid);
+  if (att.member && att.uid && !core.rooms.member(grp, att.uid)) joinOnSend(core, grp, att.uid);
   if (att.member && !(att.uid && core.rooms.member(grp, att.uid))) throw new ApiFail(403, CODE_FORBIDDEN, ERR_FORBIDDEN);
   // 多人群照常提醒其他人 (发送者自己的设备按 by 认出是自己发的); 只有自己的群不响铃, 也不触发兜底推送
   const shared = !!grp && core.rooms.shared(grp);
