@@ -189,26 +189,29 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
         quiet = false
     }
     // 直连事件流: 本账号当前会话的逐字拼进临时气泡 (不管是不是本端发起的), 落定按节流重取; 忙闲由看板并进 h.live
+    // 一条落定 (message 事件, 或逐字的最后一帧: 别处发起的回复没有 message 事件): 节流重取, 之后收起这条的临时气泡
+    val settle by rememberUpdatedState<(String) -> Unit> { messageId ->
+        if (reloading?.isActive == true) again = true
+        else reloading = scope.launch {
+            do {
+                again = false
+                delay(RELOAD_THROTTLE_MS)
+            } while (again)
+            val l = load()
+            val w = wait
+            if (w != null && l != null && settled(l, w.messageId)) finish()
+            else if (live?.messageId == messageId) live = null
+        }
+    }
     val onEvt by rememberUpdatedState<(CaEvent) -> Unit> { ev ->
         val e = ev.takeIf { it.isFor(account) }
         if (e != null) when (e) {
             is CaEvent.Delta -> if (inSession(e.projectId, session)) {
                 quiet = false
                 live = live?.takeIf { it.messageId == e.messageId }?.let { s -> Streaming(s.messageId, appendDelta(s.text, e.text), e.tools ?: s.tools) } ?: Streaming(e.messageId, e.text, e.tools)
+                if (e.done) settle(e.messageId)
             }
-            is CaEvent.Done -> if (inSession(e.projectId, session)) {
-                if (reloading?.isActive == true) again = true
-                else reloading = scope.launch {
-                do {
-                    again = false
-                    delay(RELOAD_THROTTLE_MS)
-                } while (again)
-                val l = load()
-                val w = wait
-                if (w != null && l != null && settled(l, w.messageId)) finish()
-                else if (live?.messageId == e.messageId) live = null
-                }
-            }
+            is CaEvent.Done -> if (inSession(e.projectId, session)) settle(e.messageId)
             is CaEvent.Activity, is CaEvent.Busy -> Unit
         }
     }

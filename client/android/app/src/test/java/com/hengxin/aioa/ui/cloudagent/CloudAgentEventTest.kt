@@ -37,6 +37,13 @@ class CloudAgentEventTest {
         assertTrue(m.isFor(acc("a1")))
         assertTrue(CaEvent.Busy("b9", null, null, true, null).isFor(acc("a3", "b9")))
         assertFalse(CaEvent.Busy(null, null, null, true, null).isFor(acc("a3")))
+        // BotArk 转发的 Hark 逐字 (#248): projectId 指会话, 全文, 最后一帧 done; 没给 done 的不算收尾
+        val last = parseEvent("""{"type":"message_delta","accountId":"a1","projectId":"p1","messageId":"hark_r2","text":"你好世界","full":true,"done":true}""") as CaEvent.Delta
+        assertEquals("p1", last.projectId)
+        assertTrue(last.done)
+        assertEquals("c1", (parseEvent("""{"type":"message_delta","accountId":"a1","conversationId":"c1","messageId":"m","text":"x"}""") as CaEvent.Delta).projectId)
+        assertFalse(d.done)
+        assertEquals(CaEvent.Busy(null, "a1", "p1", true, "Searching the web"), parseEvent("""{"type":"activity","accountId":"a1","projectId":"p1","conversationId":"p1","busy":true,"text":"Searching the web"}"""))
         assertTrue(inSession(null, "p1"))
         assertTrue(inSession("p1", "p1"))
         assertFalse(inSession("p2", "p1"))
