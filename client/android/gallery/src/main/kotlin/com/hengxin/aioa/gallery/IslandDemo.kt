@@ -69,7 +69,7 @@ fun IslandGallery() {
                 ROWS.forEach { (t, p, n) -> ConvRow(ConvLine(t, p, "12:41", n), { ConvAvatar(null, t) }) }
             }
             IslandDock(
-                IslandSpec("circle-plus", "新建"), IslandSpec("menu", "切换工作区", text = "HX-AIOA"), IslandSpec("bell", "需要我知道的事", 4),
+                IslandSpec("circle-plus", "新建"), IslandSpec("menu", "切换项目", text = "HX-AIOA"), IslandSpec("bell", "需要我知道的事", 4),
                 open, { open = if (open == it) null else it }, Modifier.align(Alignment.BottomCenter),
             )
         }
@@ -84,10 +84,10 @@ private fun IslandSheetDemo(island: Island) {
     when (island) {
         Island.Start -> {
             SheetHeader("新建")
-            QuickMenu(listOf(QuickAction("g", "message-square-plus", "新建群"), QuickAction("w", "layers", "新建工作区")), {})
+            QuickMenu(listOf(QuickAction("g", "message-square-plus", "新建群"), QuickAction("w", "layers", "新建项目")), {})
         }
         Island.Switch -> {
-            SheetHeader("切换工作区")
+            SheetHeader("切换项目")
             val ws = listOf(
                 WsNode("", WsKind.ALL, "总线", emptyList(), 24, false, false, false, 0),
                 WsNode("d:HX-AIOA", WsKind.DOMAIN, "HX-AIOA", listOf(WsLeaf("dev", "开发群", "12:41"), WsLeaf("claude", "Claude", "12:30")), 2, true, true, true, 2),
