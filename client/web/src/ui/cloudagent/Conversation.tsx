@@ -12,7 +12,7 @@ import { convoEmpty } from "./ConvoEmpty";
 import { Copy, Info } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { mergeLocal, settled, upsertEvent, workingBubble, type Acct, type Failed, type Stopped, type Streaming, type Waiting } from "./convo";
+import { landed, mergeLocal, settled, upsertEvent, workingBubble, type Acct, type Failed, type Stopped, type Streaming, type Waiting } from "./convo";
 import { useMyFace, useUser, useVisible } from "../../app/hooks";
 import { forwardText } from "../../core/msg-actions";
 import { ChatScroll, ChatStatusLine, PendingBubble, useChatScroll } from "../chat-view";
@@ -43,6 +43,8 @@ const ForwardDialog = lazy(() => import("../chat/ForwardDialog"));
 const PROJECTS_REFRESH_MS = 20_000;
 // 事件流的 message 先本地合并, 这么久内只重取一次
 const RELOAD_THROTTLE_MS = 1_500;
+// 逐字最后一帧后重取还没见到这条回复时, 隔多久再取一次
+const DONE_RETRY_MS = 3_000;
 
 const LOCAL = "local-";
 
@@ -105,6 +107,8 @@ export function Conversation({
   localRef.current = local;
   const waitRef = useRef(wait);
   waitRef.current = wait;
+  const liveRef = useRef(live);
+  liveRef.current = live;
   const reloadAt = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const again = useRef(false);
   useEffect(() => () => clearTimeout(reloadAt.current), []);
@@ -223,6 +227,23 @@ export function Conversation({
     }, RELOAD_THROTTLE_MS);
   };
 
+  // 逐字的最后一帧 (别处发起的回复没有 message 事件): 重取到这条就把临时气泡换成正式消息;
+  // 列表里还没有就稍后再取一次, 之后不管有没有都收起临时气泡 (以列表为准, 不让 "生成中" 挂着)
+  const settleLive = async (id: string) => {
+    const at = keyRef.current;
+    for (const pause of [0, DONE_RETRY_MS]) {
+      if (pause) await new Promise((r) => setTimeout(r, pause));
+      const l = await load();
+      const s = liveRef.current;
+      if (keyRef.current !== at || !s || s.messageId !== id) return;
+      if (!pause && !(l && landed(l, s))) continue;
+      setLive((x) => (x?.messageId === id ? null : x));
+      const w = waitRef.current;
+      if (w && l && settled(l, w.messageId)) void finish();
+      return;
+    }
+  };
+
   // 直连事件流: 属于本账号且是当前会话 (事件没给会话时按账号) 的逐字都拼进临时气泡, 别处发起的回复也看得到;
   // typing / busy 直接驱动忙闲与 "正在…" 那一行; message 先并进列表再节流重取
   useCaEvents(events, (evt: CloudAgentStreamEvent) => {
@@ -241,6 +262,7 @@ export function Conversation({
           ? { messageId: s.messageId, text: evt.text.startsWith(s.text) ? evt.text : s.text + evt.text, tools: evt.tools ?? s.tools, media: evt.media ?? s.media }
           : { messageId: evt.messageId, text: evt.text, tools: evt.tools, media: evt.media },
       );
+      if (evt.done) void settleLive(evt.messageId);
       return;
     }
     setList((l) => (l ? upsertEvent(l, evt) : l));

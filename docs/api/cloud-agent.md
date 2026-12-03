@@ -85,7 +85,7 @@ Agent 是 `{id, name, groupId, accountId, sessionId?, sessionTitle?, status?, pi
 
 | 归一后 | 来源 | 字段 |
 | --- | --- | --- |
-| `delta` | `message_delta` | `{agentId, messageId, text, accountId?, projectId?, tools?, media?}`; `text` 是到目前为止的全文 |
+| `delta` | `message_delta` | `{agentId, messageId, text, accountId?, projectId?, tools?, media?, done?}`; `text` 是到目前为止的全文; `done` 为这条回复的最后一帧 (BotArk 转发 Hark 逐字时给), 客户端据此重取并把临时气泡换成正式消息 (别处发起的回复没有 `message` 事件) |
 | `message` | `message` | `{agentId, messageId, accountId?, projectId?, role?, text?, tools?, media?, createdAt?}`; 上游 `role: "bot"` 当 `assistant` |
 | `typing` | `typing` | `{agentId, active, accountId?, projectId?}` |
 | `activity` | `snapshot` | `{agentId: "", items: [{agentId, accountId?, busy, text?, sessionId?, sessionTitle?}]}` (侧栏) |

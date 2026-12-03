@@ -37,6 +37,21 @@ class CloudAgentEventTest {
         assertTrue(m.isFor(acc("a1")))
         assertTrue(CaEvent.Busy("b9", null, null, true, null).isFor(acc("a3", "b9")))
         assertFalse(CaEvent.Busy(null, null, null, true, null).isFor(acc("a3")))
+        // BotArk 转发的 Hark 逐字 (#248): projectId 指会话, 全文, 最后一帧 done; 没给 done 的不算收尾
+        val last = parseEvent("""{"type":"message_delta","accountId":"a1","projectId":"p1","messageId":"hark_r2","text":"你好世界","full":true,"done":true}""") as CaEvent.Delta
+        assertEquals("p1", last.projectId)
+        assertTrue(last.done)
+        assertEquals("c1", (parseEvent("""{"type":"message_delta","accountId":"a1","conversationId":"c1","messageId":"m","text":"x"}""") as CaEvent.Delta).projectId)
+        assertFalse(d.done)
+        assertEquals(CaEvent.Busy(null, "a1", "p1", true, "Searching the web"), parseEvent("""{"type":"activity","accountId":"a1","projectId":"p1","busy":true,"text":"Searching the web"}"""))
+        // 收尾后列表里有这条才收起临时气泡: 去前缀同 id 或正文相同, 只看最后一条自己发的之后
+        val ask = CaMessage("u1", true, "问", emptyList(), 1)
+        val old = CaMessage("r0", false, "好了", emptyList(), 0)
+        val got = CaMessage("m9", false, "好了", emptyList(), 2)
+        assertTrue(landed(listOf(ask, got), "hark_m9", "半截"))
+        assertTrue(landed(listOf(ask, got), "x", " 好了 "))
+        assertFalse(landed(listOf(old, ask), "x", "好了"))
+        assertFalse(landed(emptyList(), "m9", ""))
         assertTrue(inSession(null, "p1"))
         assertTrue(inSession("p1", "p1"))
         assertFalse(inSession("p2", "p1"))

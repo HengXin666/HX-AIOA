@@ -42,6 +42,8 @@ import kotlinx.coroutines.launch
 // 界面是组件库整页聊天 ChatRoom (#230), 云端消息与直连事件经 CaRoom.kt 对齐进 ChatRoomState
 // 一条消息落定后多久重取一次 (节流, 连着来的只取一次)
 private const val RELOAD_THROTTLE_MS = 1_500L
+// 逐字最后一帧后重取还没见到这条回复时, 隔多久再取一次
+private const val DONE_RETRY_MS = 3_000L
 // 会话列表 (含每个会话是否在工作) 页面开着时多久重取一次
 private const val PROJECTS_REFRESH_MS = 20_000L
 private const val SAFETY_LIVE_MS = 30_000L
@@ -89,6 +91,8 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
     var reloading by remember { mutableStateOf<Job?>(null) }
     // 节流期间又来新的落定: 这一轮取完再取一次, 不漏后到的那条
     var again by remember { mutableStateOf(false) }
+    // 收尾了 (落定 / 逐字最后一帧) 等重取后收起临时气泡的那几条
+    var settling by remember { mutableStateOf(emptySet<String>()) }
     val accountKey = "${h.gateway}|${account.id}"
     val chatKey = "$accountKey|${session.orEmpty()}"
     val curAccount by rememberUpdatedState(accountKey)
@@ -189,26 +193,39 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
         quiet = false
     }
     // 直连事件流: 本账号当前会话的逐字拼进临时气泡 (不管是不是本端发起的), 落定按节流重取; 忙闲由看板并进 h.live
+    // 一条落定 (message 事件, 或逐字的最后一帧: 别处发起的回复没有 message 事件): 节流重取, 之后收起这条的临时气泡
+    // 节流窗口里先后收尾的几条都记下, 取完一并收起; 列表里还没有这条就稍后再取一次, 之后不管有没有都收起 (以列表为准)
+    val settle by rememberUpdatedState<(String) -> Unit> { messageId ->
+        settling = settling + messageId
+        if (reloading?.isActive == true) again = true
+        else reloading = scope.launch {
+            do {
+                again = false
+                delay(RELOAD_THROTTLE_MS)
+            } while (again)
+            val l = load()
+            val w = wait
+            if (w != null && l != null && settled(l, w.messageId)) finish()
+            else {
+                val s = live
+                if (s != null && s.messageId in settling && (l == null || !landed(l, s.messageId, s.text))) {
+                    delay(DONE_RETRY_MS)
+                    load()
+                }
+                if (live?.messageId?.let { it in settling } == true) live = null
+            }
+            settling = emptySet()
+        }
+    }
     val onEvt by rememberUpdatedState<(CaEvent) -> Unit> { ev ->
         val e = ev.takeIf { it.isFor(account) }
         if (e != null) when (e) {
             is CaEvent.Delta -> if (inSession(e.projectId, session)) {
                 quiet = false
                 live = live?.takeIf { it.messageId == e.messageId }?.let { s -> Streaming(s.messageId, appendDelta(s.text, e.text), e.tools ?: s.tools) } ?: Streaming(e.messageId, e.text, e.tools)
+                if (e.done) settle(e.messageId)
             }
-            is CaEvent.Done -> if (inSession(e.projectId, session)) {
-                if (reloading?.isActive == true) again = true
-                else reloading = scope.launch {
-                do {
-                    again = false
-                    delay(RELOAD_THROTTLE_MS)
-                } while (again)
-                val l = load()
-                val w = wait
-                if (w != null && l != null && settled(l, w.messageId)) finish()
-                else if (live?.messageId == e.messageId) live = null
-                }
-            }
+            is CaEvent.Done -> if (inSession(e.projectId, session)) settle(e.messageId)
             is CaEvent.Activity, is CaEvent.Busy -> Unit
         }
     }

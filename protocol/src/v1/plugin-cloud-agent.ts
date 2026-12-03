@@ -188,11 +188,11 @@ export type CloudAgentWatch = {
 export type CloudAgentSentWatched = CloudAgentSent & { watch?: string };
 export type CloudAgentDirect = { base: string; events: string; token: string };
 
-// 远端事件流里客户端用到的几种: 逐字 (delta, text 是到目前为止的全文), 一条消息落定 (message, 带正文可先并进列表, 再节流重取),
+// 远端事件流里客户端用到的几种: 逐字 (delta, text 是到目前为止的全文; done 为这条回复的最后一帧, 别处发起的回复没有 message 事件, 靠它落定), 一条消息落定 (message, 带正文可先并进列表, 再节流重取),
 // 输入中 (typing), 快照里各项的动态 (activity), 单个账号的忙闲 (busy, 来自上游 activity 与 status 事件); 其余忽略。
 // agentId 是上游 botId, 新版上游的事件可能不带 (只有 accountId), 这时为 ""; projectId 是会话 (上游 projectId / conversationId / sessionId)
 export type CloudAgentStreamEvent =
-  | { type: "delta"; agentId: string; messageId: string; text: string; accountId?: string; projectId?: string; tools?: CloudLiveTool[]; media?: CloudMedia[] }
+  | { type: "delta"; agentId: string; messageId: string; text: string; accountId?: string; projectId?: string; tools?: CloudLiveTool[]; media?: CloudMedia[]; done?: true }
   | { type: "message"; agentId: string; messageId: string; accountId?: string; projectId?: string; role?: "user" | "assistant"; text?: string; tools?: CloudLiveTool[]; media?: CloudMedia[]; createdAt?: number }
   | { type: "typing"; agentId: string; active: boolean; accountId?: string; projectId?: string }
   // 云端快照里每一项的实时动态: 正在工作, 动态文字, 当前会话 (侧栏 "正在工作中" 用)
@@ -246,7 +246,8 @@ export function parseCloudAgentStreamEvent(data: string, where?: CloudMediaAt): 
   if (e.type === "message_delta") {
     const tools = liveTools(e.tools);
     const media = parseCloudMedia(e.media, where);
-    return text(e.messageId) ? { type: "delta", agentId, messageId: text(e.messageId), text: typeof e.text === "string" ? e.text : "", ...acc, ...proj, ...(tools ? { tools } : {}), ...(media ? { media } : {}) } : null;
+    const done = e.done === true ? { done: true as const } : {};
+    return text(e.messageId) ? { type: "delta", agentId, messageId: text(e.messageId), text: typeof e.text === "string" ? e.text : "", ...acc, ...proj, ...(tools ? { tools } : {}), ...(media ? { media } : {}), ...done } : null;
   }
   if (e.type === "message") {
     const role = msg.role === "user" ? "user" : msg.role === "assistant" || msg.role === "bot" ? "assistant" : undefined;

@@ -144,6 +144,13 @@ internal fun settled(list: List<CaMessage>, messageId: String): Boolean {
 /** 逐字: 远端给的可能是全文也可能是增量。 */
 internal fun appendDelta(prev: String, next: String) = if (next.startsWith(prev)) next else prev + next
 
+/** 逐字收尾后重取的列表里有没有这条回复: 只看最后一条自己发的之后的回复, id 相同 (上游逐字 id 带 hark_ 前缀, 列表里可能不带) 或正文相同 (对照 Web convo.ts landed)。 */
+internal fun landed(list: List<CaMessage>, messageId: String, text: String): Boolean {
+    val bare = messageId.removePrefix("hark_")
+    val body = text.trim()
+    return list.drop(list.indexOfLast { it.mine } + 1).any { !it.mine && (it.id == messageId || it.id == bare || (body.isNotEmpty() && it.text.trim() == body)) }
+}
+
 /** 最近的回复: 进行中的全列, 再补落定的到总共 [n] 条。 */
 internal fun recentRuns(runs: List<CaRun>, n: Int): List<CaRun> {
     val live = runs.filter { it.status == RUN_RUNNING }
