@@ -1,15 +1,13 @@
 package com.hengxin.aioa.ui.groupinfo
 
+import com.hengxin.aioa.kit.Hairline
 import com.hengxin.aioa.kit.ListGroup
 import com.hengxin.aioa.Constants
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -88,7 +86,7 @@ internal fun GroupHead(
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(c.border.copy(alpha = LINE_ALPHA)))
+        Hairline()
         Row(Modifier.padding(vertical = 12.dp)) {
             GiStat(if (meta?.shared == true) meta.members else 1, "成员", Modifier.weight(1f).pointerTap(onMembers))
             if (!dm) GiStat(meta?.agents?.size ?: 0, Constants.CLOUD_AGENT, Modifier.weight(1f).pointerTap { onAgents?.invoke() })

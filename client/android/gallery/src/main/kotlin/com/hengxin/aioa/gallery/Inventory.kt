@@ -11,21 +11,23 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.QuickAction
+import com.hengxin.aioa.kit.QuickMenu
+import com.hengxin.aioa.kit.Sheet
+import com.hengxin.aioa.kit.SheetHeader
 import com.hengxin.aioa.kit.ButtonStyle
 import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.CheckBox
@@ -131,9 +133,10 @@ private fun Toggles() = Shelf("开关与勾选", "两套: 组件库 FlatSwitch /
 }
 
 @Composable
-private fun Overlays() = Shelf("弹层", "点按钮打开。AlertDialog 49 处, ModalBottomSheet 22 处都是 M3; 组件库只有 ConfirmDialog 与 DropMenu") {
+private fun Overlays() = Shelf("弹层", "点按钮打开。material3 弹层 (AlertDialog, ModalBottomSheet, DropdownMenu, DatePickerDialog) 按 #281 换成 ConfirmDialog / Sheet / DropMenu") {
     var confirm by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    var sheet by remember { mutableStateOf(false) }
     Sample("ConfirmDialog", 1) {
         HxButton(OPEN_LABEL, { confirm = true }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm)
         ConfirmDialog(confirm, "删除这条监控?", onConfirm = { confirm = false }, onDismiss = { confirm = false }, description = "删除后不能恢复")
@@ -144,7 +147,13 @@ private fun Overlays() = Shelf("弹层", "点按钮打开。AlertDialog 49 处, 
             DropMenu(menu, listOf(MenuEntry("new", "新建群聊", "message-square-plus"), MenuEntry("del", "删除", "trash-2", danger = true, divider = true)), { menu = false }, { menu = false })
         }
     }
-    M3Overlays()
+    Sample("Sheet", null) {
+        HxButton(OPEN_LABEL, { sheet = true }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm)
+        if (sheet) Sheet({ sheet = false }) {
+            SheetHeader("群设置")
+            QuickMenu(listOf(QuickAction("mute", "bell-off", "免打扰"), QuickAction("pin", "pin", "置顶")), { sheet = false })
+        }
+    }
 }
 
 @Composable

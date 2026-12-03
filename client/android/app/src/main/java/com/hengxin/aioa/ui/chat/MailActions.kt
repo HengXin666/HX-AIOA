@@ -3,6 +3,7 @@ package com.hengxin.aioa.ui.chat
 import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.Sheet
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -138,10 +139,7 @@ fun ForwardSheet(m: MailItem, s: MailState, agent: Boolean, close: () -> Unit) {
 }
 
 @Composable
-private fun Choice(label: String, on: Boolean, onClick: () -> Unit) {
-    val c = Aioa.colors
-    KitText(label, if (on) c.accent else c.textSecondary, 13, Modifier.clip(RoundedCornerShape(AioaShape.menu)).background(if (on) c.accent.copy(alpha = 0.12f) else c.surfaceAlt).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp), maxLines = 1)
-}
+private fun Choice(label: String, on: Boolean, onClick: () -> Unit) = Chip(label, on, onClick)
 
 @Composable
 fun SheetRow(icon: String, title: String, hint: String? = null, checked: Boolean = false, tint: androidx.compose.ui.graphics.Color? = null, onClick: () -> Unit) {

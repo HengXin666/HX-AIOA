@@ -1,7 +1,7 @@
 package com.hengxin.aioa.ui.todo
 
+import com.hengxin.aioa.kit.Chip
 import androidx.compose.foundation.shape.CircleShape
-import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.page
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -9,14 +9,11 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
@@ -30,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.hengxin.aioa.kit.Aioa
@@ -149,10 +145,4 @@ private fun rememberTodoUi(spaces: SpacesState, rows: List<TodoRow>, onJump: (St
 }
 
 @Composable
-private fun SmallChip(icon: String?, label: String, on: Boolean, onClick: () -> Unit) {
-    val c = Aioa.colors
-    Row(Modifier.clip(CircleShape).background(if (on) c.accent.copy(alpha = CHIP_ALPHA) else c.surfaceAlt).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-        icon?.let { Icon(it, if (on) c.accent else c.textSecondary, 13.dp); Spacer(Modifier.width(4.dp)) }
-        Paragraph(label, if (on) c.accent else c.text, 12)
-    }
-}
+private fun SmallChip(icon: String?, label: String, on: Boolean, onClick: () -> Unit) = Chip(label, on, icon, onClick = onClick)

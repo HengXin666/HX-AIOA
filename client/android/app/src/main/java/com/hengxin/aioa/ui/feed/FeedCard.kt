@@ -8,7 +8,6 @@ import com.hengxin.aioa.kit.Text as KText
 import com.hengxin.aioa.kit.Paragraph
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,7 +47,6 @@ import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.ui.chat.MailAvatar
 
-private const val SOFT = 0.12f
 private const val USED_ALPHA = 0.55f
 private const val COLLAPSED = 3
 private val TAG = RoundedCornerShape(AioaShape.tag)
@@ -58,10 +56,9 @@ fun statusColor(st: String): Color = Aioa.colors.let { c ->
     when (st) { ST_OK -> c.success; ST_GO -> c.accent; ST_DOUBT -> c.warning; else -> c.textSecondary }
 }
 
+// 状态标签用 Kit 的 SoftTag (语义色淡底由 Kit 定)
 @Composable
-fun SoftTag(text: String, color: Color) {
-    KText(text, color, 11, Modifier.clip(TAG).background(color.copy(alpha = SOFT)).padding(horizontal = 6.dp, vertical = 1.dp), weight = FontWeight.SemiBold)
-}
+fun SoftTag(text: String, color: Color) = com.hengxin.aioa.kit.SoftTag(text, color)
 
 /** 一条推送: 站点, 类别, 状态, 收藏, 标题, 摘要, 要做什么, 热度 / 截止 / 链接; 用过了的变淡。点哪里都先出过渡层 (FeedPeek)。 */
 @OptIn(ExperimentalLayoutApi::class)

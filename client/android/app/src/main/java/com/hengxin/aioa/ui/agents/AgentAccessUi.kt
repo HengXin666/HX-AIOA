@@ -1,7 +1,6 @@
 package com.hengxin.aioa.ui.agents
 
 import com.hengxin.aioa.kit.GlassDialog
-import com.hengxin.aioa.kit.AioaShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -35,7 +33,6 @@ import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.chat.Onboard
 
-private const val TINT_ALPHA = 0.1f
 private val FIX_TEXT = mapOf(AccessFix.PROMPT to "复制接入语", AccessFix.ROTATE to "重新接入", AccessFix.SETTINGS to "去改")
 
 
@@ -52,7 +49,9 @@ fun AccessStepsRow(steps: List<AccessStep>, now: Long) {
                 StepState.TODO -> c.textSecondary
             }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box(Modifier.size(26.dp).clip(CircleShape).background(tone.copy(alpha = if (s.state == StepState.DONE) 1f else TINT_ALPHA)).border(2.dp, tone, CircleShape), contentAlignment = Alignment.Center) {
+                // 做完是实心圆, 其余只描圈 (不铺半透明底)
+                val fill = if (s.state == StepState.DONE) Modifier.background(tone) else Modifier
+                Box(Modifier.size(26.dp).clip(CircleShape).then(fill).border(2.dp, tone, CircleShape), contentAlignment = Alignment.Center) {
                     when (s.state) {
                         StepState.DONE -> Icon("check", Color.White, 14.dp)
                         StepState.ERROR -> Icon("alert-triangle", tone, 13.dp)

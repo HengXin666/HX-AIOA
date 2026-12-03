@@ -5,8 +5,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
-import com.hengxin.aioa.kit.AioaTheme
-import com.hengxin.aioa.kit.Appearance
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
 
@@ -19,7 +17,7 @@ private const val AGENT_H = 1500
 private const val SETTLE_MS = 1800L
 private const val FRAME_MS = 50L
 
-/** 新总览各状态截图 (明暗各一套) 和侧栏拉开的逐帧图。参数为输出目录。 */
+/** 新总览各状态截图 (暗色, 琉璃底) 和侧栏拉开的逐帧图。参数为输出目录。 */
 fun main(args: Array<String>) {
     val out = File(args.firstOrNull() ?: "build/home-shots").apply { mkdirs() }
     val states: List<Pair<String, @Composable () -> Unit>> = listOf(
@@ -50,8 +48,9 @@ fun main(args: Array<String>) {
         "32-bench" to { AgentBenchDemo() },
         "33-approval" to { ApprovalStatesDemo() },
     )
-    for (dark in listOf(true, false)) {
-        val mode = if (dark) "dark" else "light"
+    // 只做暗色 (琉璃)
+    for (dark in listOf(true)) {
+        val mode = "dark"
         states.forEach { (name, content) -> shot(File(out, "$name-$mode.png"), dark, content = content) }
         // 总览整页 (不滚动, 一次看全)
         shot(File(out, "0-overview-full-$mode.png"), dark, FULL_H) { HomeDemo() }
@@ -69,7 +68,7 @@ fun main(args: Array<String>) {
 private fun shot(file: File, dark: Boolean, h: Int = H, content: @Composable () -> Unit) {
     val scene = ImageComposeScene((W * SCALE).toInt(), (h * SCALE).toInt(), Density(SCALE)) {
         CompositionLocalProvider(LocalDensity provides Density(SCALE)) {
-            AioaTheme(Appearance(dark = dark)) { content() }
+            LiuliStage { content() }
         }
     }
     var t = 0L
@@ -83,7 +82,7 @@ private fun frames(dir: File, dark: Boolean, content: @Composable () -> Unit) {
     dir.mkdirs()
     val scene = ImageComposeScene((W * SCALE).toInt(), (H * SCALE).toInt(), Density(SCALE)) {
         CompositionLocalProvider(LocalDensity provides Density(SCALE)) {
-            AioaTheme(Appearance(dark = dark)) { content() }
+            LiuliStage { content() }
         }
     }
     var i = 0

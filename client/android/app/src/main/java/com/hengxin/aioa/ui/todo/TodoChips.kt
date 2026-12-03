@@ -1,14 +1,12 @@
 package com.hengxin.aioa.ui.todo
 
-import com.hengxin.aioa.kit.AioaShape
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import com.hengxin.aioa.kit.ListGroup
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,7 +14,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.TodoFold
@@ -26,7 +23,6 @@ import com.hengxin.aioa.kit.TreePath
 import com.hengxin.aioa.ui.SpacesState
 
 private const val CARD_MAX_W = 300
-private val CARD = RoundedCornerShape(AioaShape.control)
 
 /**
  * 主人那条消息下面挂它生出来的待办 (待办的 src 指向这条消息): 与看板同一种行, 点开是待办详情。
@@ -45,9 +41,10 @@ fun TodoChips(spaces: SpacesState, channel: String, seq: Long, mine: Boolean, on
     val shown = remember(rows, seq) { hits(forest(rows), seq, false) }
     // 与看板同一种行 (#121): 一行一条, 子项带层级连线, 父项带进度
     Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
-        Column(Modifier.widthIn(max = CARD_MAX_W.dp).clip(CARD).background(c.surface).border(0.5.dp, c.border, CARD).padding(bottom = 2.dp)) {
+        ListGroup(Modifier.widthIn(max = CARD_MAX_W.dp)) {
             val fold = { id: String -> closed = if (id in closed) closed - id else closed + id }
             shown.forEach { n -> Lines(n, emptyList(), now, closed, fold, { picked = it.id }) { r -> spaces.setTodo(channel, r, !r.finished) } }
+            Spacer(Modifier.height(2.dp))
         }
     }
     picked?.let { id -> rows.find { it.id == id } }?.let { r ->
