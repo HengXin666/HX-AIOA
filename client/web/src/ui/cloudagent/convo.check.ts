@@ -22,6 +22,7 @@ const done: CloudMessage = { id: "m9", role: "assistant", text: "好了", blocks
 eq(landed([done], { messageId: "hark_m9", text: "半截" }), true, "去掉 hark_ 前缀同 id");
 eq(landed([done], { messageId: "x", text: " 好了 " }), true, "正文相同");
 eq(landed([mine, done], { messageId: "x", text: "你好" }), false, "只认回复不认自己发的");
+eq(landed([done, mine], { messageId: "x", text: "好了" }), false, "自己发的之前的旧回复不算");
 eq(landed([], { messageId: "m9", text: "" }), false, "列表里还没有");
 
 console.log(`convo.check: ${n} 项通过`);
