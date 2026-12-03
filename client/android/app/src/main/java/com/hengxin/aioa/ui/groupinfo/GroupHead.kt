@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.groupinfo
 
+import com.hengxin.aioa.kit.ListGroup
 import com.hengxin.aioa.Constants
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -28,7 +29,6 @@ import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.LiveDot
-import com.hengxin.aioa.kit.Panel
 import com.hengxin.aioa.kit.SectionTitle
 import com.hengxin.aioa.kit.SoftTag
 import com.hengxin.aioa.kit.Text
@@ -74,7 +74,7 @@ internal fun GroupHead(
     val g = model.groups
     val dm = meta?.isDm == true
     val today = rememberToday(group, model.messages.size)
-    Panel(modifier.fillMaxWidth()) {
+    ListGroup(modifier) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             UploadingAvatar(job, BIG, Modifier.pointerTap { if (canAvatar) pickAvatar() }) { ChatAvatar(group, job?.done ?: meta?.avatar, BIG) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {

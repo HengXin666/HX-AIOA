@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.kit.page
 import android.content.Context
 import androidx.compose.foundation.background
@@ -32,7 +33,6 @@ import com.hengxin.aioa.Constants
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.net.ApiCache
-import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.ui.OneRow
 import com.hengxin.aioa.ui.RowAction
 import com.hengxin.aioa.ui.SubPage

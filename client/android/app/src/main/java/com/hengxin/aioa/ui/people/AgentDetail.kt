@@ -11,11 +11,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.FlatSwitch
-import com.hengxin.aioa.kit.GlassBox
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.KitStat
 import com.hengxin.aioa.kit.KitStats
 import com.hengxin.aioa.kit.KitTone
@@ -33,7 +31,6 @@ private const val SUB_SP = 13
 private const val NOTE_SP = 12
 private const val G1_NOTE = "等协议 G1 (Agent 互读) 上线后可开"
 private val FACE = 64.dp
-private val FACE_ICON = 28.dp
 
 /**
  * S13 Agent 详情 (L3): 页头 (头像 64 + 名 + 类型) → 读数格 → 可读的群 / 接入 → 互读开关 (需 G1, 置灰写原因) → 主键 "Agent 设置"。
@@ -46,7 +43,7 @@ fun AgentDetail(e: AgentEntry, metas: Map<String, ChatMeta>, onBack: () -> Unit,
     val (state, tone) = agentState(a)
     PageFrame(a.name, onBack) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            GlassBox(FACE) { Icon("bot", c.text, FACE_ICON) }
+            AgentFace(a.name, a.keyId, FACE)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(a.name, c.text, NAME_SP, weight = FontWeight.SemiBold)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -26,7 +26,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-/** 琉璃的一套派生色 (深色): 主色对, 选中容器, 第三色, 玻璃上的三档字色, 三档亚克力底。 */
+/** 琉璃的一套派生色 (深色): 主色对, 三种容器色, 第三色, 玻璃上的三档字色, 时间分隔底 (surface-high), 亚克力底。 */
 @Immutable
 data class LiuliPalette(
     val source: Color,
@@ -35,15 +35,19 @@ data class LiuliPalette(
     val primaryContainer: Color,
     val onPrimaryContainer: Color,
     val secondary: Color,
+    val secondaryContainer: Color,
+    val onSecondaryContainer: Color,
     val tertiary: Color,
+    val tertiaryContainer: Color,
+    val onTertiaryContainer: Color,
     val onGlass: Color,
     val onGlass2: Color,
     val onGlass3: Color,
     val outlineVariant: Color,
+    val surfaceHigh: Color,
     val appBg: Color,
     val acrylic: Color,
     val acrylicLow: Color,
-    val acrylicHigh: Color,
 )
 
 // index.js 的 DEFAULT_SOURCE: 取不到够鲜艳的颜色时用它
@@ -59,10 +63,9 @@ private const val MIN_CHROMA = 24
 private const val TONE_APP_BG = 6
 private const val TONE_LOW = 10
 private const val TONE_MID = 12
-private const val TONE_HIGHEST = 22
+private const val TONE_HIGH = 17
 private const val SCRIM_LOW = 0.05f
 private const val SCRIM_MID = 0.08f
-private const val SCRIM_HIGHEST = 0.14f
 // 换壁纸时颜色的过渡: index.js llApplyMode 的 0.5s cubic-bezier(0.4,0,0.2,1)
 private const val SHIFT_MS = 500
 private val SHIFT_EASE = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
@@ -102,7 +105,6 @@ fun liuliPalette(source: Color): LiuliPalette {
     val n = { t: Int -> core.n1.tone(t).c() }
     val low = n(TONE_LOW)
     val mid = n(TONE_MID)
-    val highest = n(TONE_HIGHEST)
     return LiuliPalette(
         source = source,
         primary = primary,
@@ -110,15 +112,19 @@ fun liuliPalette(source: Color): LiuliPalette {
         primaryContainer = core.a1.tone(30).c(),
         onPrimaryContainer = core.a1.tone(90).c(),
         secondary = core.a2.tone(80).c(),
+        secondaryContainer = core.a2.tone(30).c(),
+        onSecondaryContainer = core.a2.tone(90).c(),
         tertiary = core.a3.tone(80).c(),
+        tertiaryContainer = core.a3.tone(30).c(),
+        onTertiaryContainer = core.a3.tone(90).c(),
         onGlass = n(90),
         onGlass2 = core.n2.tone(80).c(),
         onGlass3 = core.n2.tone(66).c(),
         outlineVariant = core.n2.tone(30).c(),
+        surfaceHigh = n(TONE_HIGH),
         appBg = n(TONE_APP_BG),
         acrylic = mix(primary, mid, SCRIM_MID),
         acrylicLow = mix(primary, low, SCRIM_LOW),
-        acrylicHigh = mix(primary, highest, SCRIM_HIGHEST),
     )
 }
 
@@ -128,8 +134,9 @@ fun animateLiuli(p: LiuliPalette?): LiuliPalette? {
     if (p == null) return null
     val still = LocalReduceMotion.current
     return LiuliPalette(
-        p.source, s(p.primary, still), s(p.onPrimary, still), s(p.primaryContainer, still), s(p.onPrimaryContainer, still), s(p.secondary, still), s(p.tertiary, still),
-        s(p.onGlass, still), s(p.onGlass2, still), s(p.onGlass3, still), s(p.outlineVariant, still), s(p.appBg, still), s(p.acrylic, still), s(p.acrylicLow, still), s(p.acrylicHigh, still),
+        p.source, s(p.primary, still), s(p.onPrimary, still), s(p.primaryContainer, still), s(p.onPrimaryContainer, still),
+        s(p.secondary, still), s(p.secondaryContainer, still), s(p.onSecondaryContainer, still), s(p.tertiary, still), s(p.tertiaryContainer, still), s(p.onTertiaryContainer, still),
+        s(p.onGlass, still), s(p.onGlass2, still), s(p.onGlass3, still), s(p.outlineVariant, still), s(p.surfaceHigh, still), s(p.appBg, still), s(p.acrylic, still), s(p.acrylicLow, still),
     )
 }
 

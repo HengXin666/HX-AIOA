@@ -117,13 +117,13 @@ fun LiuliMenuItem(icon: String, label: String, onClick: () -> Unit, modifier: Mo
     }
 }
 
-/** 未读数 (details.css .q-badge-num): 主色底 + 主色上的字, 字重 500; 免打扰灰胶囊 (lists.css §3); 未读且没免打扰再带一圈主色光。 */
+/** 未读数 (details.css .q-badge-num): 主色底 + 主色上的字, 字重 500; 免打扰灰胶囊 (lists.css §3); 未读且没免打扰再带一圈主色光 (lists.css 80-84), 选中行里不带 (glow = false)。 */
 @Composable
-fun LiuliBadge(n: Int, muted: Boolean = false, modifier: Modifier = Modifier) {
+fun LiuliBadge(n: Int, muted: Boolean = false, modifier: Modifier = Modifier, glow: Boolean = true) {
     val c = Aioa.colors
-    val glow = if (muted) Modifier else Modifier.dropShadow(CircleShape, Shadow(BADGE_GLOW, c.accent.copy(alpha = BADGE_GLOW_ALPHA)))
+    val halo = if (muted || !glow) Modifier else Modifier.dropShadow(CircleShape, Shadow(BADGE_GLOW, c.accent.copy(alpha = BADGE_GLOW_ALPHA)))
     Box(
-        modifier.then(glow).height(BADGE_H).widthIn(min = BADGE_H).clip(CircleShape)
+        modifier.then(halo).height(BADGE_H).widthIn(min = BADGE_H).clip(CircleShape)
             .background(if (muted) c.text.copy(alpha = MUTED_BADGE) else c.accent).padding(horizontal = 5.dp),
         contentAlignment = Alignment.Center,
     ) {

@@ -5,8 +5,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.materialkolor.palettes.CorePalette
+import com.materialkolor.palettes.TonalPalette
 
 /** 颜色令牌, 组件只引用这里的名字, 不写死色值。 */
 @Immutable
@@ -30,12 +33,19 @@ data class AioaColors(
     val canvas: Color? = null,
     // 第三色 (#255 §4): 名字, @我 淡底, 计数角标; 主色就是 accent
     val tertiary: Color = MatColor.warning,
-    // 琉璃亚克力底 (玻璃的暗色调) 与高实一档 (弹层); 有壁纸取色时由主色混进中性色调得来
+    // 琉璃亚克力底 (玻璃的暗色调); 有壁纸取色时由主色混进中性色调得来
     val acrylic: Color = Liuli.tint,
-    val acrylicHigh: Color = Liuli.tintHigh,
     // 琉璃选中态 (M3 primaryContainer / onPrimaryContainer): 当前工作区, 分段选中; 没有壁纸取色时用主色 24% (panel.css .liuli-seg__item.is-active 的回退)
     val primaryContainer: Color = accent.copy(alpha = 0.24f),
     val onPrimaryContainer: Color = text,
+    // 琉璃的其余 M3 角色 (暗色, qqnt-liuli-theme palette.css): 弱化字 on-glass-3 (时间), 时间分隔底 surface-high,
+    // 管理员标签 secondaryContainer, 群主标签与 @我 tertiaryContainer; 深色由 [m3Roles] 从主色派生, 亮色不做琉璃, 只是兜底
+    val textTertiary: Color = textSecondary,
+    val surfaceHigh: Color = surfaceAlt,
+    val secondaryContainer: Color = accent.copy(alpha = 0.16f),
+    val onSecondaryContainer: Color = text,
+    val tertiaryContainer: Color = tertiary.copy(alpha = 0.24f),
+    val onTertiaryContainer: Color = text,
 )
 
 /** 尺寸令牌: 圆角, 间距, 是否紧凑。 */
@@ -84,8 +94,21 @@ private fun AioaColors.with(o: Map<String, Color>): AioaColors {
         accent = accent, onAccent = onAccent, success = c("success", success),
         warning = c("warning", warning), danger = c("danger", danger),
         sidebar = c("sidebar", sidebar), popover = c("popover", popover), scrim = c("scrim", scrim),
-        tertiary = c("tertiary", tertiary), acrylic = acrylic, acrylicHigh = acrylicHigh,
+        tertiary = c("tertiary", tertiary), acrylic = acrylic,
         primaryContainer = primaryContainer, onPrimaryContainer = onPrimaryContainer,
+        textTertiary = textTertiary, surfaceHigh = surfaceHigh,
+        secondaryContainer = secondaryContainer, onSecondaryContainer = onSecondaryContainer,
+        tertiaryContainer = tertiaryContainer, onTertiaryContainer = onTertiaryContainer,
+    )
+}
+
+/** 没有壁纸取色时的深色容器角色: 从主色重建 MCU 色调行 (a2 / a3 的 30 / 90, 与 [liuliPalette] 同口径)。 */
+private fun AioaColors.m3Roles(): AioaColors {
+    val core = CorePalette.of(accent.toArgb())
+    fun tone(p: TonalPalette, t: Int) = Color(p.tone(t))
+    return copy(
+        secondaryContainer = tone(core.a2, 30), onSecondaryContainer = tone(core.a2, 90),
+        tertiaryContainer = tone(core.a3, 30), onTertiaryContainer = tone(core.a3, 90),
     )
 }
 
@@ -127,11 +150,14 @@ fun tokensOf(a: Appearance): AioaTokens {
         !a.dark -> Minimal.light
         lp != null -> Minimal.dark.copy(
             accent = lp.primary, onAccent = lp.onPrimary, tertiary = lp.tertiary, text = lp.onGlass, textSecondary = lp.onGlass2,
-            acrylic = lp.acrylic, acrylicHigh = lp.acrylicHigh,
+            acrylic = lp.acrylic,
             primaryContainer = lp.primaryContainer, onPrimaryContainer = lp.onPrimaryContainer,
+            textTertiary = lp.onGlass3, surfaceHigh = lp.surfaceHigh,
+            secondaryContainer = lp.secondaryContainer, onSecondaryContainer = lp.onSecondaryContainer,
+            tertiaryContainer = lp.tertiaryContainer, onTertiaryContainer = lp.onTertiaryContainer,
         )
-        dyn != null -> Minimal.dark.copy(accent = dyn.primary, onAccent = contrastOn(dyn.primary), tertiary = dyn.tertiary, primaryContainer = dyn.primary.copy(alpha = 0.24f))
-        else -> Minimal.dark
+        dyn != null -> Minimal.dark.copy(accent = dyn.primary, onAccent = contrastOn(dyn.primary), tertiary = dyn.tertiary, primaryContainer = dyn.primary.copy(alpha = 0.24f)).m3Roles()
+        else -> Minimal.dark.m3Roles()
     }
     // 顺序: 默认主题 (深色含壁纸取色, 其次系统取色) -> 主题插件 -> 用户自己选的强调色
     val base = a.theme?.let { default.with(if (a.dark) it.dark else it.light) } ?: default

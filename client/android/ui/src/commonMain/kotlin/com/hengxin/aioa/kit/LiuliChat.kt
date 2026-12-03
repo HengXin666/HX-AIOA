@@ -27,12 +27,12 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.materialkolor.palettes.CorePalette
 
-/** 一条在连发组里的位置 (bubbles.css §9 data-liuli-g): 名字只在组首与单条, 头像与尾巴只在组尾与单条。 */
+/** 一条在连发组里的位置 (bubbles.css §9 data-liuli-g): 头像在上 (data-liuli-avatar-position='top', 同 QQ / 微信), 名字, 头像与尾巴都只在组首与单条。 */
 enum class ChatGroup {
     Single, First, Mid, Last;
 
     val showsName: Boolean get() = this == Single || this == First
-    val showsAvatar: Boolean get() = this == Single || this == Last
+    val showsAvatar: Boolean get() = this == Single || this == First
 }
 
 /** 时间分隔: 插件给了就照写 ("" 不画), 否则第一条与隔 5 分钟以上的那条出 time。 */
@@ -77,9 +77,9 @@ object LiuliBubble {
     // 组间 margin-top 8px, 组内两条各 1px 上下内边距
     val groupGap = 8.dp
     val rowGap = 2.dp
-    // §2 名字行: 12px / 500 / 行高 16, 下边距 3; 身份标签高 15, 内边距 0 5, 圆角 4, 字 10
+    // §2 名字行: 12px / 500; 在气泡外 (TIM 名称与标签置于气泡外), 下边距 4 (bubbles.css 1139-1150); 身份标签高 15, 内边距 0 5, 圆角 4, 字 10 (bubbles.css 348-360)
     const val NAME_SP = 12
-    val nameGap = 3.dp
+    val nameGap = 4.dp
     val tagHeight = 15.dp
     val tagPad = 5.dp
     val tagRadius = 4.dp
@@ -92,25 +92,30 @@ object LiuliBubble {
     const val OTHER_ALPHA = 0.86f
     // box-shadow 0 1px 2px shadow 0.16
     val shadow = Shadow(2.dp, Color.Black.copy(alpha = 0.16f), offset = DpOffset(0.dp, 1.dp))
+    // 其余身份标签: brand 18% 底 + brand 字 (bubbles.css 348-352)
+    const val TAG_ALPHA = 0.18f
 }
+
+/** 群主 / 管理员标签的字样 (App 的 Who.role 照写这两个词); 分色照 lists.css 106-117。 */
+const val ROLE_OWNER_LABEL = "群主"
+const val ROLE_ADMIN_LABEL = "管理员"
 
 private val TAIL = androidx.compose.ui.graphics.vector.PathParser().parsePathString("M10 0V17H1Q0 17 .8 16.4C5.3 15.8 8.5 12.1 9 8V0Z")
 
-/** 四角半径, 顺序 左上 右上 右下 左下 (§18 表)。 */
+/** 四角半径, 顺序 左上 右上 右下 左下 (§18 表, 头像在上时 bubbles.css 1104-1115 改写: 组首与单条靠头像的上角 0 接尾巴, 组尾该角 6)。 */
 private fun corners(g: ChatGroup, mine: Boolean): List<Float> {
     val r = LiuliBubble.radius.value
     val j = LiuliBubble.joined.value
     val other = when (g) {
-        ChatGroup.First -> listOf(r, r, r, j)
+        ChatGroup.First, ChatGroup.Single -> listOf(0f, r, r, r)
         ChatGroup.Mid -> listOf(j, r, r, j)
-        ChatGroup.Last -> listOf(j, r, r, 0f)
-        ChatGroup.Single -> listOf(r, r, r, 0f)
+        ChatGroup.Last -> listOf(j, r, r, r)
     }
     // 自己的气泡左右镜像
     return if (mine) listOf(other[1], other[0], other[3], other[2]) else other
 }
 
-/** 气泡外形: 按组位置的圆角, 组尾与单条在底部靠头像一侧接一条 TG 尾巴 (与圆角合成一条路径, 半透明底不会叠出一道线)。 */
+/** 气泡外形: 按组位置的圆角, 组首与单条在顶部靠头像一侧接一条上下翻转的 TG 尾巴 (bubbles.css 1116-1129; 与圆角合成一条路径, 半透明底不会叠出一道线)。 */
 class LiuliBubbleShape(private val group: ChatGroup, private val mine: Boolean) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val k = density.density
@@ -121,13 +126,14 @@ class LiuliBubbleShape(private val group: ChatGroup, private val mine: Boolean) 
         if (!group.showsAvatar) return Outline.Generic(body)
         val tail = TAIL.toPath()
         val m = androidx.compose.ui.graphics.Matrix()
-        val top = size.height - LiuliBubble.TAIL_H * k
+        // 上下翻转 (scale(x, -1)): 尖角朝上贴头像, 平边接气泡顶边
+        val h = LiuliBubble.TAIL_H * k
         if (mine) {
-            m.translate(size.width - 1f * k + LiuliBubble.TAIL_W * k, top)
-            m.scale(-k, k)
+            m.translate(size.width - 1f * k + LiuliBubble.TAIL_W * k, h)
+            m.scale(-k, -k)
         } else {
-            m.translate(-LiuliBubble.TAIL_OUT * k, top)
-            m.scale(k, k)
+            m.translate(-LiuliBubble.TAIL_OUT * k, h)
+            m.scale(k, -k)
         }
         tail.transform(m)
         return Outline.Generic(Path.combine(PathOperation.Union, body, tail))
@@ -143,8 +149,8 @@ class LiuliBubbleClip(private val group: ChatGroup, private val mine: Boolean) :
 }
 
 /**
- * 聊天的一套颜色。对方 = 中性玻璃 (color-roles.js others 默认 surface); 自己 = 反相角色 (self inverse: 另一明暗的 primaryContainer 与 onPrimaryContainer, 链接取 tertiary),
- * 深色里就是浅底深字; 名字 = 第三色 (markdown.css); @我 = tertiaryContainer 底 + onTertiaryContainer 字; 身份标签 = surface-high 底 + 玻璃字。
+ * 聊天的一套颜色 (color-roles.js 默认角色)。对方 = 中性 acrylic 0.86 (others = surface); 自己 = primaryContainer + onPrimaryContainer, 链接取 tertiary (self = primary);
+ * 名字 = 第三色 (markdown.css); @我 = tertiaryContainer 底 + onTertiaryContainer 字; 身份标签: 群主 tertiaryContainer, 管理员 secondaryContainer, 其余 brand 18% 底 brand 字。
  */
 @Immutable
 data class LiuliChatColors(
@@ -157,34 +163,33 @@ data class LiuliChatColors(
     val name: Color,
     val atMeBg: Color,
     val atMeFg: Color,
-    val tagBg: Color,
-    val tagFg: Color,
     val tint: Color,
-)
+) {
+    /** 身份标签的底与字。 */
+    @Composable
+    fun tag(role: String): Pair<Color, Color> {
+        val c = Aioa.colors
+        return when (role) {
+            ROLE_OWNER_LABEL -> c.tertiaryContainer to c.onTertiaryContainer
+            ROLE_ADMIN_LABEL -> c.secondaryContainer to c.onSecondaryContainer
+            else -> c.accent.copy(alpha = LiuliBubble.TAG_ALPHA) to c.accent
+        }
+    }
+}
 
-// liuli.css 亮色 --ll-acrylic 221,229,237
-private val LIGHT_ACRYLIC = Color(0xFFDDE5ED)
-
-/** 从当前主色重建 M3 色调行 (CorePalette 只取色相与彩度, 主色 tone 80 与源色同色相)。 */
+/** 从当前令牌取聊天配色 (只做暗色; 自己气泡的容器色从主色重建 a1 30 / 90, 有壁纸取色时与 primaryContainer 同值)。 */
 @Composable
 fun liuliChatColors(): LiuliChatColors {
     val c = Aioa.colors
-    val dark = Aioa.tokens.dark
-    return remember(c.accent, c.acrylic, c.text, c.tertiary, dark) {
+    return remember(c) {
         val core = CorePalette.of(c.accent.toArgb())
-        fun tone(p: com.materialkolor.palettes.TonalPalette, t: Int) = Color(p.tone(t))
-        // 反相: 深色时取亮色方案的 container (tone 90 / 10, 链接 tertiary 40), 亮色反之
-        val selfBg = tone(core.a1, if (dark) 90 else 30)
-        val selfFg = tone(core.a1, if (dark) 10 else 90)
-        val selfLink = tone(core.a3, if (dark) 40 else 80)
         LiuliChatColors(
-            selfBg = selfBg, selfFg = selfFg, selfLink = selfLink,
-            otherBg = (if (dark) c.acrylic else LIGHT_ACRYLIC).copy(alpha = LiuliBubble.OTHER_ALPHA), otherFg = c.text,
+            selfBg = Color(core.a1.tone(30)), selfFg = Color(core.a1.tone(90)), selfLink = c.tertiary,
+            otherBg = c.acrylic.copy(alpha = LiuliBubble.OTHER_ALPHA), otherFg = c.text,
             link = c.accent, name = c.tertiary,
-            atMeBg = tone(core.a3, if (dark) 30 else 90), atMeFg = tone(core.a3, if (dark) 90 else 10),
-            tagBg = if (dark) c.acrylic else LIGHT_ACRYLIC, tagFg = c.text,
-            // liuli.css --ll-tint-rgb: 深色 255,255,255, 亮色取玻璃字色
-            tint = if (dark) Color.White else c.text,
+            atMeBg = c.tertiaryContainer, atMeFg = c.onTertiaryContainer,
+            // liuli.css --ll-tint-rgb: 深色 255,255,255
+            tint = Color.White,
         )
     }
 }
@@ -216,7 +221,7 @@ object LiuliMsgMotion {
 
 /**
  * 级联入场: index = 从最新一条往上数第几条 (越靠下越先出来), 晚 index x 28ms, 260ms 从下 10px 缩 0.98 浮入;
- * 缩放原点钉在头像那一侧的下角 (对方左下, 自己右下)。index 为 null 时不动 (翻历史出现的行)。
+ * 缩放原点钉在头像那一侧的上角 (对方左上, 自己右上)。index 为 null 时不动 (翻历史出现的行)。
  */
 fun Modifier.liuliMsgEnter(index: Int?, mine: Boolean): Modifier = composed {
     val still = LocalReduceMotion.current || LocalChatMotion.current == ChatMotion.Off
@@ -234,6 +239,6 @@ fun Modifier.liuliMsgEnter(index: Int?, mine: Boolean): Modifier = composed {
         scaleX = s
         scaleY = s
         translationY = (1f - k) * LiuliMsgMotion.DROP.toPx()
-        transformOrigin = if (mine) TransformOrigin(1f, 1f) else TransformOrigin(0f, 1f)
+        transformOrigin = if (mine) TransformOrigin(1f, 0f) else TransformOrigin(0f, 0f)
     }
 }

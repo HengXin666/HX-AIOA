@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.groupinfo
 
+import com.hengxin.aioa.kit.Field
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -8,7 +9,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.hengxin.aioa.kit.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import com.hengxin.aioa.kit.TextButton
 import androidx.compose.runtime.Composable
@@ -117,10 +117,12 @@ private fun NoticeDialog(initial: String, edit: Boolean, close: () -> Unit, save
         title = { Text("群公告") },
         text = {
             if (edit) {
-                OutlinedTextField(
-                    text, { text = it.take(NOTICE_MAX) }, Modifier.fillMaxWidth().heightIn(min = 120.dp),
-                    placeholder = { Text("写给所有成员, 进群时在顶部显示") },
-                    supportingText = { Text("${text.length} / $NOTICE_MAX") },
+                Field(
+                    text, { text = it.take(NOTICE_MAX) }, Modifier.fillMaxWidth(),
+                    placeholder = "写给所有成员, 进群时在顶部显示",
+                    hint = "${text.length} / $NOTICE_MAX",
+                    singleLine = false,
+                    minLines = NOTICE_LINES,
                 )
             } else Text(initial.ifEmpty { "还没有群公告" }, Modifier.verticalScroll(rememberScrollState()))
         },
@@ -135,11 +137,13 @@ private fun RenameDialog(title: String, initial: String, close: () -> Unit, save
     AlertDialog(
         onDismissRequest = close,
         title = { Text(title) },
-        text = { OutlinedTextField(name, { name = it }, singleLine = true) },
+        text = { Field(name, { name = it }) },
         confirmButton = { TextButton({ save(name.trim()); close() }, enabled = name.isNotBlank()) { Text("确定") } },
         dismissButton = { TextButton(close) { Text(CANCEL) } },
     )
 }
+
+private const val NOTICE_LINES = 4
 
 @Composable
 private fun DeleteDialog(g: ChatGroups, group: String, close: () -> Unit) {

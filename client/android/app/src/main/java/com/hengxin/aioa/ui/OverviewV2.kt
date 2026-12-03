@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.hengxin.aioa.ui.people.AgentFace
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.Constants
@@ -129,8 +130,8 @@ private fun AgentTile(meta: ChatMeta, a: ChatAgent, i: Int, onClick: () -> Unit)
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Ring(f, step.second, Modifier.size(TILE_RING), delayMs = 300 + i * 120) {
-                    // 主人给群 Agent 设了头像 (#121) 就放头像, 否则 bot 图标
-                    if (Senders.avatarOf(a.sourceId) != null) SenderFace(a.sourceId, "", TILE_FACE, agent = true) else Icon("bot", tone, TILE_ICON)
+                    // 主人给群 Agent 设了头像 (#121) 就放头像, 否则品牌头像或吉祥物 (不画通用机器人图标)
+                    if (Senders.avatarOf(a.sourceId) != null) SenderFace(a.sourceId, "", TILE_FACE, agent = true) else AgentFace(MentionOps.agentName(a), a.keyId, TILE_FACE)
                 }
                 Spacer(Modifier.weight(1f))
                 if (a.plugin != null) SoftTag("插件", c.textSecondary)

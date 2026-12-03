@@ -2,6 +2,7 @@ package com.hengxin.aioa.ui.chat
 
 import androidx.compose.foundation.background
 import com.hengxin.aioa.kit.AioaShape
+import com.hengxin.aioa.kit.Hairline
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,6 +56,7 @@ private val RULE = Regex("^\\s*([-*_])(\\s*\\1){2,}\\s*$")
 private val HEADING = Regex("^(#{1,6})\\s+(.*)$")
 private val URL = Regex("https?://[^\\s<>()\\[\\]]+[^\\s<>()\\[\\].,;:!?'\"]")
 private val CODE_SHAPE = RoundedCornerShape(AioaShape.tag)
+private val RULE_W = 120.dp
 
 fun parseMarkdown(src: String): List<MdBlock> {
     val out = ArrayList<MdBlock>()
@@ -194,7 +196,7 @@ private fun Block(b: MdBlock, c: MdColors) {
             fontSize = (BODY_SP + (MAX_HEADING - b.level).coerceAtMost(4)).sp,
         )
         is MdBlock.Quote -> Row(Modifier.height(IntrinsicSize.Min)) {
-            Box(Modifier.width(3.dp).fillMaxHeight().background(c.link.copy(alpha = 0.6f), CODE_SHAPE))
+            Box(Modifier.width(3.dp).fillMaxHeight().background(c.link, CODE_SHAPE))
             Column(Modifier.padding(start = 8.dp)) {
                 MarkdownText(b.lines.joinToString("\n"), c.copy(text = c.muted))
             }
@@ -210,7 +212,7 @@ private fun Block(b: MdBlock, c: MdColors) {
         is MdBlock.Code -> Box(Modifier.background(c.codeBg, CODE_SHAPE).horizontalScroll(rememberScrollState()).padding(8.dp)) {
             Text(b.text, color = c.text, fontFamily = FontFamily.Monospace, fontSize = 13.sp, softWrap = false)
         }
-        MdBlock.Rule -> Box(Modifier.width(120.dp).height(1.dp).background(c.muted.copy(alpha = 0.4f)))
+        MdBlock.Rule -> Hairline(Modifier.width(RULE_W))
     }
 }
 

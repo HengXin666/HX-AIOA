@@ -74,7 +74,7 @@ fun IslandGallery() {
             )
         }
         Box(Modifier.size(PHONE_W, PHONE_H).background(Aioa.colors.background), contentAlignment = Alignment.BottomCenter) {
-            SheetSurface(Modifier.fillMaxWidth().padding(8.dp), strong = true) { IslandSheetDemo(open ?: Island.Start) }
+            SheetSurface(Modifier.fillMaxWidth().padding(8.dp)) { IslandSheetDemo(open ?: Island.Start) }
         }
     }
 }

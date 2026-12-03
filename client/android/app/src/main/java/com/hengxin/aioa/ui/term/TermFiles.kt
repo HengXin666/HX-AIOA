@@ -1,5 +1,8 @@
 package com.hengxin.aioa.ui.term
 
+import com.hengxin.aioa.kit.Field
+import com.hengxin.aioa.kit.GlassMenuItem
+import com.hengxin.aioa.kit.GlassMenu
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -15,10 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import com.hengxin.aioa.kit.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import com.hengxin.aioa.kit.TextButton
 import androidx.compose.runtime.Composable
@@ -176,15 +176,15 @@ fun TermFiles(fs: TermFs, live: Boolean, onCd: (String) -> Unit, onClose: (() ->
                         KitText(e.name, c.text, 13, Modifier.weight(1f))
                         if (!e.dir) KitText(size(e.size), c.textSecondary, 11)
                     }
-                    DropdownMenu(expanded = menu == e, onDismissRequest = { menu = null }) {
+                    GlassMenu(menu == e, { menu = null }) {
                         if (e.dir) {
-                            DropdownMenuItem({ Text("在终端里 cd 到这里") }, { menu = null; onCd(joinPath(path, e.name)) })
-                            DropdownMenuItem({ Text("打包下载 (tar.gz)") }, { menu = null; download(e, true) }, enabled = xfer == null)
+                            GlassMenuItem("在终端里 cd 到这里", { menu = null; onCd(joinPath(path, e.name)) })
+                            GlassMenuItem("打包下载 (tar.gz)", { menu = null; download(e, true) }, enabled = xfer == null)
                         } else {
-                            DropdownMenuItem({ Text("下载") }, { menu = null; download(e, false) }, enabled = xfer == null)
+                            GlassMenuItem("下载", { menu = null; download(e, false) }, enabled = xfer == null)
                         }
-                        DropdownMenuItem({ Text("改名") }, { menu = null; ask = Ask.Rename(e) })
-                        DropdownMenuItem({ Text("删除", color = c.danger) }, { menu = null; ask = Ask.Remove(e) })
+                        GlassMenuItem("改名", { menu = null; ask = Ask.Rename(e) })
+                        GlassMenuItem("删除", { menu = null; ask = Ask.Remove(e) }, danger = true)
                     }
                 }
             }
@@ -222,7 +222,7 @@ private fun AskDialog(a: Ask, onClose: () -> Unit, onOk: (String) -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(title) },
-        text = { if (a is Ask.Remove) Text(if (a.e.dir) "整个文件夹连同里面的文件都会删掉, 不能恢复。" else "删掉后不能恢复。") else OutlinedTextField(text, { text = it }, singleLine = true) },
+        text = { if (a is Ask.Remove) Text(if (a.e.dir) "整个文件夹连同里面的文件都会删掉, 不能恢复。" else "删掉后不能恢复。") else Field(text, { text = it }) },
         confirmButton = { TextButton(onClick = { onOk(text.trim()) }, enabled = a is Ask.Remove || text.isNotBlank()) { Text(if (a is Ask.Remove) "删除" else "确定") } },
         dismissButton = { TextButton(onClick = onClose) { Text("取消") } },
     )

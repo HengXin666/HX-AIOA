@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.Field
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -18,7 +19,6 @@ import com.hengxin.aioa.kit.PinFold
 import com.hengxin.aioa.kit.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import com.hengxin.aioa.kit.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -172,7 +172,7 @@ internal fun NameDialog(title: String, hint: String, close: () -> Unit, initial:
     AlertDialog(
         onDismissRequest = close,
         title = { Text(title) },
-        text = { OutlinedTextField(name, { name = it; bad = false }, singleLine = true, isError = bad, placeholder = { Text(hint) }) },
+        text = { Field(name, { name = it; bad = false }, placeholder = hint, error = if (bad) hint else "") },
         confirmButton = { TextButton({ if (ok(name)) close() else bad = true }) { Text("确定") } },
         dismissButton = { TextButton(close) { Text("取消") } },
     )
@@ -191,7 +191,7 @@ internal fun JoinDialog(initial: String, close: () -> Unit, joined: (String) -> 
         title = { Text("加入群") },
         text = {
             Column {
-                androidx.compose.material3.OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), label = { Text("邀请链接或邀请码") })
+                Field(text, { text = it }, Modifier.fillMaxWidth(), label = "邀请链接或邀请码", singleLine = false)
                 error?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
             }
         },

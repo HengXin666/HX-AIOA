@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.MetaGroup
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -32,7 +33,6 @@ import com.hengxin.aioa.kit.KitFold
 import com.hengxin.aioa.kit.KitNotice
 import com.hengxin.aioa.kit.KitSteps
 import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.MetaGroup
 import com.hengxin.aioa.kit.MetaRow
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.SectionTitle

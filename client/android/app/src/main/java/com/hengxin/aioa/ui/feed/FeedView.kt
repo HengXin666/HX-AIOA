@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.feed
 
+import com.hengxin.aioa.kit.Card
 import androidx.compose.foundation.shape.CircleShape
 import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.Text as KText
@@ -131,8 +132,7 @@ private fun TodayCard(items: List<FeedItem>, order: List<String>, marks: FeedMar
     // "有效" 统计所有带状态的条目, 不再只认某一个标签
     val rated = items.filter { it.status != null }
     val ok = rated.count { marks.status(it).let { s -> s == ST_OK || s == ST_GO } }
-    val shape = RoundedCornerShape(AioaShape.container)
-    Column(Modifier.fillMaxWidth().clip(shape).background(c.surface).padding(14.dp)) {
+    Card {
         Row(verticalAlignment = Alignment.CenterVertically) {
             KText("今天 · ${DateFormat.format("M-d", now)}", c.text, 15, weight = FontWeight.SemiBold)
             Spacer(Modifier.weight(1f))
@@ -140,7 +140,7 @@ private fun TodayCard(items: List<FeedItem>, order: List<String>, marks: FeedMar
         }
         if (kinds.all { it.first == TAG_OTHER }) {
             Paragraph("今天 ${items.size} 条都是普通消息, 推送方切到信息流格式后会按类别统计", c.textSecondary, 12, modifier = Modifier.padding(top = 8.dp))
-            return@Column
+            return@Card
         }
         Row(Modifier.padding(top = 12.dp).fillMaxWidth()) {
             kinds.forEach { (k, n) -> Stat(tags.labelOf(k), n, kindColor(k)) }

@@ -64,6 +64,11 @@ private val GROUP = listOf(
     ChatMsg("g9", ME, "收到, 我把截图也带上 @全体成员", "22:07"),
 )
 
+private val MORE = listOf(
+    ChatAction("image", "图片") {}, ChatAction("file", "文件") {}, ChatAction("scan-line", "截图") {},
+    ChatAction("list-checks", "投票") {}, ChatAction("scroll-text", "聊天记录") {},
+)
+
 private val DM = listOf(
     ChatMsg("d1", LINMU, "在吗", "21:40", divider = "今天 21:40"),
     ChatMsg("d2", LINMU, "备份脚本我改了一版, 你看下 `backup.sh` 第 **42** 行", "21:40"),
@@ -73,7 +78,7 @@ private val DM = listOf(
 )
 
 /** 对照用的第二张壁纸: 亮的暖色底上几团橙黄柔光 (自绘)。 */
-private fun warmWallpaper(w: Int, h: Int): ImageBitmap {
+internal fun warmWallpaper(w: Int, h: Int): ImageBitmap {
     val img = ImageBitmap(w, h)
     CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(img), Size(w.toFloat(), h.toFloat())) {
         drawRect(Color(0xFFF3E2C8))
@@ -85,13 +90,14 @@ private fun warmWallpaper(w: Int, h: Int): ImageBitmap {
 }
 
 @Composable
-private fun LiuliChatPage(title: String, msgs: List<ChatMsg>, group: Boolean) {
-    val room = remember { ChatRoomState(ME) { "22:08" }.apply { msgs.forEach { append(it, animate = false) }; names = group; subtitle = if (group) "5 人在线" else "在线" } }
+private fun LiuliChatPage(title: String, msgs: List<ChatMsg>, group: Boolean, more: Boolean = false) {
+    val room = remember { ChatRoomState(ME) { "22:08" }.apply { msgs.forEach { append(it, animate = false) }; names = group; subtitle = if (group) "5 人在线" else "在线"; extrasOpen = more } }
     val handler = remember {
         object : ChatRoomHandler {
             override suspend fun send(msg: ChatMsg) = true
             override val onMention: (() -> Unit)? = if (group) ({}) else null
             override fun avatar(who: Who): (@Composable (Dp) -> Unit)? = FACES[who.id]?.let { i -> { size: Dp -> ConvAvatar(mascot(i), who.name, size = size) } }
+            override fun extras() = MORE
         }
     }
     ChatRoom(room, handler, title, count = if (group) 5 else 0)
@@ -125,6 +131,9 @@ class ChatLiuliShotTest {
 
     /** 红线 2: 换一张差异很大的壁纸 (亮, 暖), 气泡与输入区要跟着变。 */
     @Test fun 群聊_暖色亮壁纸() = scene({ LiuliChatPage("琉璃 · 设计讨论组", GROUP, true) }, warm = true) { save("04-chat-group-warm") }
+
+    /** 输入卡 + 从 + 向上弹出的 "更多" 菜单 (layout.css 1440-1560)。 */
+    @Test fun 更多菜单() = scene({ LiuliChatPage("琉璃 · 设计讨论组", GROUP, true, more = true) }) { save("05-chat-more") }
 
     @Test fun 单聊() = scene({ LiuliChatPage("林木", DM, false) }) { save("02-chat-dm") }
 

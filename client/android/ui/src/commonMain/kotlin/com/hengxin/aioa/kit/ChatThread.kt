@@ -182,10 +182,13 @@ private fun PickRow(picked: Boolean?, onPick: () -> Unit, body: @Composable () -
     }
 }
 
-/** 系统提示行 (撤回...): 与时间分隔同一档小字, 居中。 */
+private const val NOTICE_SP = 12
+private const val HEADER_SP = 16
+
+/** 系统提示行 (撤回...): 与时间分隔同一种胶囊 (liuli.css .gray-tip-message__inner.babble), 居中。 */
 @Composable
 private fun NoticeLine(text: String) {
-    Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) { Text(text, Aioa.colors.textSecondary, 12) }
+    Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) { Babble(text, NOTICE_SP) }
 }
 
 /** 正在输入的去抖: 持续 300ms 才显示, 显示后至少留 1000ms; 那人的消息一到立刻换掉。 */
@@ -237,7 +240,7 @@ private fun MessageMenu(anchor: Rect, host: IntSize, actions: List<ChatAction>, 
     val x = (anchor.center.x - size.width / 2f).coerceIn(margin, (host.width - size.width - margin).coerceAtLeast(margin))
     val y = if (above) anchor.top - size.height - gap else anchor.bottom + gap
     Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onDismiss() } }) {
-        val shape = RoundedCornerShape(18.dp)
+        val shape = RoundedCornerShape(Liuli.radius)
         Column(
             Modifier.offset { IntOffset(x.toInt(), y.toInt()) }.onSizeChanged { size = it }
                 .graphicsLayer {
@@ -247,7 +250,7 @@ private fun MessageMenu(anchor: Rect, host: IntSize, actions: List<ChatAction>, 
                     translationY = (1f - grow.value) * (if (above) 8.dp.toPx() else -8.dp.toPx())
                     transformOrigin = TransformOrigin(.5f, if (above) 1f else 0f)
                 }
-                .overlaySkin(shape, 24.dp).padding(horizontal = 6.dp, vertical = 6.dp),
+                .liuliShadow(shape, float = true).liuli(shape).padding(horizontal = 6.dp, vertical = 6.dp),
         ) {
             actions.chunked(MENU_ROW).forEach { row ->
                 Row {
@@ -282,7 +285,7 @@ fun BoxScope.JumpToBottom(state: LazyListState, unread: Int, bottom: Dp) {
     ) {
         val shape = RoundedCornerShape(percent = 50)
         Row(
-            Modifier.overlaySkin(shape, 20.dp).pressable { scope.launch { state.animateScrollToItem(0) } }
+            Modifier.liuliShadow(shape, float = true).liuli(shape).pressable { scope.launch { state.animateScrollToItem(0) } }
                 .padding(horizontal = if (unread > 0) 14.dp else 10.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -293,7 +296,7 @@ fun BoxScope.JumpToBottom(state: LazyListState, unread: Int, bottom: Dp) {
     }
 }
 
-/** 一次性的确认小胶囊 ("已复制"): 从下滑上来, 停一下, 淡出 (不弹系统 toast)。 */
+/** 一次性的确认小胶囊 ("已复制"): 琉璃浮层 (layout.css .q-notification 走浮层材质 + 浮层投影), 从下滑上来, 停一下, 淡出 (不弹系统 toast)。 */
 @Composable
 fun BoxScope.ChatToast(text: String?, bottom: Dp) {
     val c = Aioa.colors
@@ -305,12 +308,12 @@ fun BoxScope.ChatToast(text: String?, bottom: Dp) {
     ) {
         val shape = RoundedCornerShape(percent = 50)
         Row(
-            Modifier.clip(shape).background(c.text).padding(horizontal = 14.dp, vertical = 8.dp),
+            Modifier.liuliShadow(shape, float = true).liuli(shape).padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Box(Modifier.size(16.dp).clip(CircleShape).background(c.success), contentAlignment = Alignment.Center) { Icon("check", Color.White, 11.dp) }
-            Text(text.orEmpty(), c.background, 13, weight = FontWeight.Medium)
+            Text(text.orEmpty(), c.text, 13, weight = FontWeight.Medium)
         }
     }
 }
@@ -329,9 +332,10 @@ fun ChatHeader(title: String, count: Int, sub: String, live: Boolean = false, on
             if (badge > 0) CountChip(badge)
         }
         Column(Modifier.weight(1f).then(if (onTitle != null) Modifier.pointerTap(onTitle) else Modifier).padding(start = 2.dp)) {
+            // typography.css 166-172: 16 / 500 on-glass, 人数写成 "(N)" 跟在名字后
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, c.text, 17, weight = FontWeight.SemiBold)
-                if (count > 0) Text(" $count", c.textSecondary, 15)
+                Text(title, c.text, HEADER_SP, Modifier.weight(1f, fill = false), weight = FontWeight.Medium)
+                if (count > 0) Text("($count)", c.text, HEADER_SP, weight = FontWeight.Medium)
             }
             AnimatedContent(sub to live, transitionSpec = { (slideInVertically { it / 2 } + fadeIn(tween(150, 50))) togetherWith (slideOutVertically { -it / 2 } + fadeOut(tween(100))) }) { (s, l) ->
                 Text(s, if (l) c.accent else c.textSecondary, 11)
