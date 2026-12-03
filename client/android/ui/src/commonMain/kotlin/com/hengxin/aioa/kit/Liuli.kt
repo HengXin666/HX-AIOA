@@ -8,20 +8,27 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
+import kotlin.math.max
 
 // CSS blur(σ) 的参数是标准差; Skia 的模糊半径 r 换成 σ = 0.57735 r + 0.5, 反过来算出同样糊的半径
 private const val SKIA_SIGMA_SCALE = 0.57735f
@@ -30,21 +37,24 @@ private const val SKIA_SIGMA_BIAS = 0.5f
 /** CSS `blur(px)` 在 Haze / Skia 里对应的模糊半径。 */
 fun cssBlur(px: Float): Dp = ((px - SKIA_SIGMA_BIAS) / SKIA_SIGMA_SCALE).dp
 
-// 材质的唯一来源 (#281): 改琉璃只改这里。liuli.css 8-15 --ll-acrylic-alpha 0.5, --ll-material-blur blur(18px) saturate(1.6)
-private const val ACRYLIC_ALPHA = 0.5f
+// 材质的唯一来源 (#281): 改琉璃只改这里。主题 liuli.css 8-15 是 --ll-acrylic-alpha 0.5, blur(18px) saturate(1.6);
+// 用户 2026-12-04 要更通透 ("感觉可以再透一点"), 底降到 0.34, 饱和提到 1.8 让透出的壁纸不发灰 (偏离见 docs/design/ui-spec/liuli.md)。
+// 亮壁纸上字不够清楚时由 [liuliFloor] 按壁纸抬 α, 不靠调高这里。
+private const val ACRYLIC_ALPHA = 0.34f
 private const val BLUR_PX = 18f
-// 各档只在材质上加 α 或换模糊: 胶囊 +0.32 (layout.css 24), 对话框卡 0.9 (layout.css 1853), 搜索结果 0.92 + 28 (layout.css 873), 输入卡 / 抽屉 40 (layout.css 1308-1344)
-private const val PILL_LIFT = 0.32f
-private const val DIALOG_ALPHA = 0.9f
-private const val SEARCH_ALPHA = 0.92f
+// 各档只在底上加 α 或换模糊, 相对关系照主题: 胶囊抬一档 (主题 +0.32, layout.css 24), 对话框卡与搜索结果更实 (主题 0.9 / 0.92 + 28, layout.css 1853 / 873), 输入卡 / 抽屉 40 (layout.css 1308-1344)
+private const val PILL_LIFT = 0.16f
+private const val DIALOG_ALPHA = 0.74f
+private const val SEARCH_ALPHA = 0.78f
 private const val SEARCH_BLUR_PX = 28f
 private const val HEAVY_BLUR_PX = 40f
 
 /**
- * 一种材质, 几个用途 (档位), 值都取自 qqnt-liuli-theme main 的有效规则 (暗色, 默认设置):
- * Standard = 停靠卡与浮层 acrylic x 0.5 + blur(18px) saturate(1.6) (liuli.css 8-15, layout.css 770-838);
- * Pill = 顶部胶囊 min(0.92, 0.5 + 0.32) (layout.css 24); Heavy = 输入卡, 展开菜单, 抽屉, 通话条 blur(40px) (layout.css 1308-1344);
- * Dialog = 对话框卡 0.9 (layout.css 1853); Search = 搜索结果 0.92 + blur(28px) (layout.css 873)。
+ * 一种材质, 几个用途 (档位), 用途与模糊照 qqnt-liuli-theme main 的有效规则 (暗色), α 按用户要的更通透整体降低:
+ * Standard = 停靠卡与浮层 acrylic x 0.34 + blur(18px) saturate(1.8) (主题 0.5 / 1.6, liuli.css 8-15, layout.css 770-838);
+ * Pill = 顶部胶囊与岛 0.34 + 0.16 (主题 0.5 + 0.32, layout.css 24); Heavy = 输入卡, 展开菜单, 抽屉, 通话条 blur(40px) (layout.css 1308-1344);
+ * Dialog = 对话框卡 0.74 (主题 0.9, layout.css 1853); Search = 搜索结果 0.78 + blur(28px) (主题 0.92, layout.css 873)。
+ * 有模糊时实际 α 不低于 [liuliFloor]: 亮壁纸上自动加厚到玻璃字 4.5:1。
  * Kit 的玻璃件 (Card, ListGroup, Sheet, Dialog, 岛, 输入卡, 菜单) 都经 [liuli] / [liuliWash] 按档取材质, 不自己写 α 与模糊。
  */
 enum class LiuliWeight(val alpha: Float, val blurPx: Float) {
@@ -65,8 +75,10 @@ object Liuli {
     val tertiary = Color(0xFFF2B866)
     // liuli.css --ll-noise: feFuncA slope 0.045
     const val NOISE = 0.045f
-    // --ll-material-blur 的 saturate(1.6)
-    const val SATURATION = 1.6f
+    // --ll-material-blur 的饱和: 主题 1.6, 底变薄后提到 1.8
+    const val SATURATION = 1.8f
+    // 玻璃上主字 (onGlass) 对最亮一块底的对比度下限 (WCAG AA 正文)
+    const val TEXT_CONTRAST = 4.5f
     // 圆角: liuli.css --ll-radius 14 / --ll-radius-sm 10 / --ll-radius-xs 7; 会话行 12 (layout.css .recent-contact-item); 菜单项 8 (layout.css .q-context-menu-item)
     val radius = 14.dp
     val radiusSm = 10.dp
@@ -130,12 +142,13 @@ fun Modifier.liuli(shape: Shape, weight: LiuliWeight = LiuliWeight.Standard, bac
     return if (backdrop == null) {
         liuliSolid(shape, weight)
     } else {
-        val style = remember(weight, tint) {
+        val alpha = max(weight.alpha, liuliFloor(LocalWallpaper.current, Aioa.colors.background, tint, Aioa.colors.text))
+        val style = remember(weight, tint, alpha) {
             HazeBlurStyle {
                 blurRadius(cssBlur(weight.blurPx))
                 noiseFactor(Liuli.NOISE)
                 backgroundColor(Liuli.base)
-                colorEffects(listOf(HazeColorEffect.colorFilter(saturation(Liuli.SATURATION)), HazeColorEffect.tint(tint.copy(alpha = weight.alpha))))
+                colorEffects(listOf(HazeColorEffect.colorFilter(saturation(Liuli.SATURATION)), HazeColorEffect.tint(tint.copy(alpha = alpha))))
                 fallbackColorEffect(HazeColorEffect.tint(Liuli.opaque(weight, tint)))
             }
         }
@@ -155,3 +168,42 @@ fun Modifier.liuliWash(shape: Shape, weight: LiuliWeight = LiuliWeight.Standard)
 @Composable
 fun Modifier.liuliSolid(shape: Shape, weight: LiuliWeight = LiuliWeight.Standard): Modifier =
     clip(shape).background(Liuli.opaque(weight, Aioa.colors.acrylic))
+
+private const val FLOOR_SAMPLE = 32
+private const val FLOOR_STEP = 0.01f
+private const val FLOOR_CACHE = 8
+private val floorCache = HashMap<List<Any>, Float>()
+
+/**
+ * 这张壁纸上玻璃至少要多实, 主字才有 [Liuli.TEXT_CONTRAST]: 壁纸缩到 32x32 当模糊后的底, 照 [WallpaperHost] 压暗, 照材质饱和,
+ * 找让每一格都够对比度的最小 α。暗壁纸上一般是 0 (用档位自己的 α), 亮壁纸上抬高。按壁纸与配色缓存。
+ */
+fun liuliFloor(wall: Wallpaper?, base: Color, acrylic: Color, text: Color): Float {
+    if (wall == null) return 0f
+    // 换壁纸时配色过渡 500ms, 每帧一个键; 只留最近几个
+    if (floorCache.size > FLOOR_CACHE) floorCache.clear()
+    return floorCache.getOrPut(listOf(wall.image, wall.dim, base, acrylic, text)) {
+        val small = ImageBitmap(FLOOR_SAMPLE, FLOOR_SAMPLE)
+        Canvas(small).drawImageRect(wall.image, IntOffset.Zero, IntSize(wall.image.width, wall.image.height), IntOffset.Zero, IntSize(FLOOR_SAMPLE, FLOOR_SAMPLE), Paint().apply { filterQuality = FilterQuality.Low })
+        val px = IntArray(FLOOR_SAMPLE * FLOOR_SAMPLE).also { small.readPixels(it) }
+        val backs = px.map { saturated(base.copy(alpha = wall.dim).compositeOver(Color(it)), Liuli.SATURATION) }
+        var a = 0f
+        while (a < 1f && backs.any { contrastOf(text, acrylic.copy(alpha = a).compositeOver(it)) < Liuli.TEXT_CONTRAST }) a += FLOOR_STEP
+        a.coerceAtMost(1f)
+    }
+}
+
+// ColorMatrix.setToSaturation 对一个颜色的效果
+private fun saturated(c: Color, s: Float): Color {
+    val (r, g, b) = Triple(c.red, c.green, c.blue)
+    fun ch(v: Float) = v.coerceIn(0f, 1f)
+    return Color(
+        ch((LUM_R + (1 - LUM_R) * s) * r + LUM_G * (1 - s) * g + LUM_B * (1 - s) * b),
+        ch(LUM_R * (1 - s) * r + (LUM_G + (1 - LUM_G) * s) * g + LUM_B * (1 - s) * b),
+        ch(LUM_R * (1 - s) * r + LUM_G * (1 - s) * g + (LUM_B + (1 - LUM_B) * s) * b),
+    )
+}
+
+private const val LUM_R = 0.213f
+private const val LUM_G = 0.715f
+private const val LUM_B = 0.072f
