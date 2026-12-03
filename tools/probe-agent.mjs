@@ -14,6 +14,7 @@ import { handleHx, queueAttach } from "./probe-agent-api.mjs";
 import { createAgentTerms } from "./probe-agent-term.mjs";
 import { createOpts } from "./probe-agent-opts.mjs";
 import { createOrch } from "./probe-agent-orch.mjs";
+import { wireWorkflow } from "./probe-agent-workflow-wire.mjs";
 import { createIndex } from "./probe-agent-index.mjs";
 import { worktreeCreate, worktreeRemove } from "./probe-agent-worktree.mjs";
 import {
@@ -284,6 +285,7 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
   };
 
   ctx.orch = await createOrch(ctx);
+  ctx.workflow = wireWorkflow(ctx);
   function attach(conn, f) {
     const s = sess(f.sid);
     conn.subs.add(s.id);
@@ -378,7 +380,7 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
     dev.last = Date.now();
     store.save("devices");
     const list = [...sessions.values()].map((s) => publicInfo(s.info)).sort((a, b) => b.updated - a.updated);
-    conn.push({ t: "ready", device: dev.id, host: subject, sessions: list, instances: store.instances, settings: store.settings, caps: { git: true, term: terms.enabled, termAttach: terms.enabled, worktree: true, scripts: true, pr: true, issue: true, load: true, preview: true } });
+    conn.push({ t: "ready", device: dev.id, host: subject, sessions: list, instances: store.instances, settings: store.settings, caps: { git: true, term: terms.enabled, termAttach: terms.enabled, worktree: true, scripts: true, pr: true, issue: true, workflow: true, load: true, preview: true } });
     return true;
   }
 
@@ -459,6 +461,7 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
       index.close();
       for (const s of sessions.values()) clearTimeout(s.statsTimer);
       for (const id of [...authWait.keys()]) dropAuth(id);
+      ctx.workflow.stop();
       ctx.orch.close();
       for (const s of sessions.values()) if (s.live()) s.close();
       persistIndex();
