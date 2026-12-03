@@ -47,4 +47,5 @@ class AppShotsResTest {
     @Test fun GitHub_仓库详情() = shot("res-03-github-repo") { GithubRepoPageShot() }
     @Test fun Docker_容器列表() = shot("res-04-docker") { DockerListShot() }
     @Test fun CF_额度与流量() = shot("res-05-cloudflare") { CfPageShot() }
+    @Test fun 看板与网盘() = shot("res-06-board-drive") { BoardDriveShot() }
 }

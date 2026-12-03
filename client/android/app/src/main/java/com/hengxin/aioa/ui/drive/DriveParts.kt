@@ -24,12 +24,14 @@ import androidx.compose.foundation.layout.PaddingValues
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.CardState
-import com.hengxin.aioa.kit.ListGroup
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.META_LEAD
+import com.hengxin.aioa.kit.MetaChevron
+import com.hengxin.aioa.kit.MetaGroup
+import com.hengxin.aioa.kit.MetaRow
 import com.hengxin.aioa.kit.PAGE_MARGIN
 import com.hengxin.aioa.kit.StateBody
 import com.hengxin.aioa.kit.slab
-import com.hengxin.aioa.kit.Glyph
-import com.hengxin.aioa.kit.HomeRow
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.chartPalette
@@ -77,14 +79,14 @@ internal fun Crumbs(path: String, rootLabel: String, modifier: Modifier = Modifi
     }
 }
 
-/** 列表视图的一行: 点打开, 右边 "..." 出操作。 */
+/** 列表视图的一行 (布局 v2 MetaRow, 行间不画线; divider 只为兼容老调用方): 点打开, 长按或右边 "..." 出操作。 */
 @Composable
-internal fun NodeRow(n: DriveNode, divider: Boolean, onOpen: () -> Unit, onMore: () -> Unit) {
+internal fun NodeRow(n: DriveNode, @Suppress("UNUSED_PARAMETER") divider: Boolean, onOpen: () -> Unit, onMore: () -> Unit) {
     val c = Aioa.colors
-    // 小图片自动出缩略图 (DriveThumbs: 内存 -> 本机缓存 -> 网络), 取到前是类型图标
-    HomeRow(n.name, subOf(n), divider = divider, lead = { DriveThumb(n, Modifier.size(THUMB_LEAD)) { Glyph(iconOf(n), if (n.dir) chartPalette().primary else c.text) } }, end = {
+    // 小图片自动出缩略图 (DriveThumbs: 内存 -> 本机缓存 -> 网络), 取到前是玻璃图标块
+    MetaRow(n.name, subOf(n), lead = { DriveThumb(n, Modifier.size(META_LEAD).clip(THUMB_SHAPE)) { GlassGlyph(iconOf(n), if (n.dir) chartPalette().primary else c.text) } }, end = {
         Box(Modifier.size(32.dp).clip(CircleShape).pointerTap(onMore), contentAlignment = Alignment.Center) { Icon("ellipsis", c.textSecondary, 18.dp) }
-    }, onClick = onOpen)
+    }, onClick = onOpen, onLong = onMore)
 }
 
 /** 网格视图的一格: 缩略图 (小图片) 或大图标 + 名字 + 大小, 长按或点 "..." 出操作。 */
@@ -115,8 +117,8 @@ internal fun TransferSummary(onOpen: () -> Unit) {
     val dls = DriveDownloads.tasks.filter { it.state == DlState.RUNNING }
     if (ups == 0 && dls.isEmpty()) return
     val speed = dls.sumOf { it.speed } + DriveTransfers.items.filter { !it.done && it.error == null }.sumOf { it.speed }
-    ListGroup {
-        HomeRow("正在传输 ${ups + dls.size} 项", "${speedText(speed)} · 点开看详情", lead = { Glyph("download") }, onClick = onOpen)
+    MetaGroup {
+        MetaRow("正在传输 ${ups + dls.size} 项", "点开看详情", value = speedText(speed), lead = { GlassGlyph("download") }, end = { MetaChevron() }, onClick = onOpen)
     }
 }
 

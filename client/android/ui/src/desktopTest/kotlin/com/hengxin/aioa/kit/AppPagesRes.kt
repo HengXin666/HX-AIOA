@@ -81,3 +81,50 @@ fun CfPageShot() {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { Text("服务端缓存 5 分钟", c.textSecondary, 12) }
     }
 }
+
+@Composable
+private fun DeviceTileShot(name: String, temp: String, vals: List<Float>, modifier: Modifier) {
+    val c = Aioa.colors
+    Panel(modifier) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LiveDot(c.success, 6.dp)
+                Text("  $name", c.text, 13, Modifier.weight(1f), FontWeight.Medium)
+                Text(temp, c.text, 13)
+            }
+            listOf("CPU", "内存", "磁盘").forEachIndexed { i, label ->
+                val x = vals[i]
+                val tone = if (x >= 90f) c.danger else if (x >= 80f) c.warning else c.text
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(label, c.textSecondary, 11, Modifier.width(28.dp))
+                    TickMeter(listOf(TickPart(x / 100f, tone)), Modifier.weight(1f), ticks = 16, height = 10.dp)
+                    Text("${x.toInt()}%", tone, 12, Modifier.width(34.dp))
+                }
+            }
+        }
+    }
+}
+
+/** 服务器看板的设备小卡 + 网盘列表 (MetaRow) + 传输行。 */
+@Composable
+fun BoardDriveShot() {
+    val c = Aioa.colors
+    PageFrame("网盘", {}) {
+        Card {
+            CardHeader("server", "设备", "2/2 在线")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DeviceTileShot("nas-01", "52°C", listOf(36f, 62f, 82f), Modifier.weight(1f))
+                DeviceTileShot("vps-1", "41°C", listOf(8f, 41f, 93f), Modifier.weight(1f))
+            }
+        }
+        MetaGroup {
+            MetaRow("正在传输 2 项", "点开看详情", value = "3.2 MB/s", lead = { GlassGlyph("download") }, end = { MetaChevron() })
+            TickMeter(listOf(TickPart(0.42f, c.accent)), Modifier.padding(start = 68.dp, end = 16.dp, bottom = 8.dp), ticks = 40, height = 8.dp)
+        }
+        MetaGroup {
+            MetaRow("照片", "2026-12-01 21:04", lead = { GlassGlyph("folder", chartPalette().primary) }, end = { Icon("ellipsis", c.textSecondary, 18.dp) })
+            MetaRow("周报.pdf", "1.2 MB · 2026-11-30 18:20", lead = { GlassGlyph("file-text") }, end = { Icon("ellipsis", c.textSecondary, 18.dp) })
+            MetaRow("compose.yaml", "2.1 KB · 2026-11-28 09:12", lead = { GlassGlyph("file") }, end = { Icon("ellipsis", c.textSecondary, 18.dp) })
+        }
+    }
+}

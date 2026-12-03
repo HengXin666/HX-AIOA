@@ -1,7 +1,5 @@
 package com.hengxin.aioa.ui
 
-import androidx.compose.foundation.border
-import androidx.compose.foundation.shape.RoundedCornerShape
 import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,6 +19,10 @@ import com.hengxin.aioa.kit.Card
 import com.hengxin.aioa.kit.CardHeader
 import com.hengxin.aioa.kit.CardState
 import com.hengxin.aioa.kit.Dot
+import com.hengxin.aioa.kit.LiveDot
+import com.hengxin.aioa.kit.Panel
+import com.hengxin.aioa.kit.TickMeter
+import com.hengxin.aioa.kit.TickPart
 import com.hengxin.aioa.kit.FeedItem
 import com.hengxin.aioa.kit.LayerSection
 import com.hengxin.aioa.kit.TaskCard
@@ -67,31 +69,35 @@ internal fun DeviceGrid(state: MetricsState, hosts: List<HostCard>) {
     }
 }
 
+/** 一台设备 (活动卡排法): 状态点 + 名字 + 温度, 三行 "标签 刻度条 百分比", 最近一段心跳。 */
 @Composable
 private fun DeviceTile(state: MetricsState, h: HostCard, modifier: Modifier) {
     val c = Aioa.colors
     val live = if (h.online) state.samples[h.subject]?.lastOrNull() else null
     val v = h.last?.values.orEmpty() + live?.values.orEmpty()
     fun heat(x: Double) = if (x >= HOT) c.danger else if (x >= WARN) c.warning else c.text
-    Column(modifier.border(1.dp, c.border, RoundedCornerShape(10.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Dot(if (h.online) c.success else c.textSecondary)
-            Spacer(Modifier.width(6.dp))
-            Text(h.subject, c.text, 13, Modifier.weight(1f), FontWeight.Medium)
-            val t = v[FIELD_TEMP]
-            if (!h.online) Text(ago(h.seen), c.textSecondary, 11) else if (t != null) Text("${t.roundToInt()}°C", heat(t), 13)
-        }
-        if (h.online) {
-            Row {
-                listOf("CPU" to FIELD_CPU, "内存" to FIELD_MEM_PCT, "磁盘" to FIELD_DISK).forEach { (label, key) ->
-                    Column(Modifier.weight(1f)) {
-                        val x = v[key]
-                        Text(x?.let { "${it.roundToInt()}%" } ?: "-", x?.let { heat(it) } ?: c.textSecondary, 13)
-                        Text(label, c.textSecondary, 11)
-                    }
+    Panel(modifier) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (h.online) LiveDot(c.success, 6.dp) else Dot(c.textSecondary)
+                Spacer(Modifier.width(6.dp))
+                Text(h.subject, c.text, 13, Modifier.weight(1f), FontWeight.Medium)
+                val t = v[FIELD_TEMP]
+                if (!h.online) Text(ago(h.seen), c.textSecondary, 11) else if (t != null) Text("${t.roundToInt()}°C", heat(t), 13)
+            }
+            if (h.online) listOf("CPU" to FIELD_CPU, "内存" to FIELD_MEM_PCT, "磁盘" to FIELD_DISK).forEach { (label, key) ->
+                val x = v[key]
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(label, c.textSecondary, 11, Modifier.width(LABEL_W))
+                    TickMeter(listOf(TickPart(((x ?: 0.0) / PCT).toFloat(), x?.let { heat(it) } ?: c.textSecondary)), Modifier.weight(1f), ticks = TILE_TICKS, height = 10.dp)
+                    Text(x?.let { "${it.roundToInt()}%" } ?: "-", x?.let { heat(it) } ?: c.textSecondary, 12, Modifier.width(PCT_W))
                 }
             }
+            beatsNow(h)?.let { HeartbeatBar(it.takeLast(TILE_BEATS), 5.dp, labels = false) }
         }
-        beatsNow(h)?.let { HeartbeatBar(it.takeLast(TILE_BEATS), 5.dp, labels = false) }
     }
 }
+
+private const val TILE_TICKS = 16
+private val LABEL_W = 28.dp
+private val PCT_W = 34.dp
