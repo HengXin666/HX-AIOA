@@ -1,4 +1,4 @@
-# 琉璃引擎: 控件按身后背景计算外观 (#262 草稿)
+# 琉璃引擎: 控件按身后背景计算外观 (#267 草稿)
 
 源码: Q = qqnt-liuli-theme, D = dsh-liuli-ui-enhance。安卓实现: `kit/LiuliEngine.kt` (纯算法), `kit/LiuliSurface.kt` (Compose 层)。
 

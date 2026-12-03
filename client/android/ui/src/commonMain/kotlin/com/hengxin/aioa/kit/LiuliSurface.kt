@@ -1,4 +1,4 @@
-// HX-UI: 无对应件。琉璃引擎的 Compose 一层 (#262): 根上登记壁纸取样场, 每个控件量出自己在屏上的位置, 取身后的颜色, 按配方算出叠色与字色。
+// HX-UI: 无对应件。琉璃引擎的 Compose 一层 (#267): 根上登记壁纸取样场, 每个控件量出自己在屏上的位置, 取身后的颜色, 按配方算出叠色与字色。
 // 玻璃件自己取样时真模糊 (API 31+ 的 Haze, liuli.css backdrop-filter), 31 以下用算出来的不透明合成色; 嵌在玻璃里的件只铺叠色 (dsh settings-menu-material.ts 95-98)。
 package com.hengxin.aioa.kit
 

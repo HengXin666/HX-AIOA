@@ -1,4 +1,4 @@
-// HX-UI: 无对应件。琉璃引擎 (#262): 每个控件按它身后的实际背景算出自己的样子。
+// HX-UI: 无对应件。琉璃引擎 (#267): 每个控件按它身后的实际背景算出自己的样子。
 // 算法照搬 qqnt-liuli-theme: 玻璃 = backdrop-filter blur(σ) saturate(s) 取身后像素 + rgba(acrylic, α) 叠色 (assets/liuli.css 21-22, 59-62, 142-147);
 // 字色按 WCAG 对比度挑, 不够 4.5 换黑白 (renderer/index.js 1047-1090); 身后亮度按 sRGB -> Y 估算 (index.js 5389-5420)。细节见 docs/design/ui-spec/liuli-engine.md。
 package com.hengxin.aioa.kit
