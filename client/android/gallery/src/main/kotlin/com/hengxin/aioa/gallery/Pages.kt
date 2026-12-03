@@ -56,6 +56,7 @@ enum class Page(val title: String, val content: @Composable () -> Unit) {
     STATES("状态", { States() }),
     ICONS("图标", { IconGrid() }),
     DOCKER("Docker", { DockerDemo() }),
+    PEOPLE("参与者与我", { PeopleDemo() }),
 }
 
 /** 模拟定时推送: 每 2 秒来一个新数据点, 看得到刷新动画。 */
