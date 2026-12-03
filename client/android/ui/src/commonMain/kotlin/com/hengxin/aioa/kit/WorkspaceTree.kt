@@ -88,7 +88,7 @@ fun WorkspaceTree(
 ) {
     LiuliSeg(WsFilter.entries, filter, { it.label }, onFilter, Modifier.padding(horizontal = PAD, vertical = 8.dp))
     val shown = wsVisible(nodes, filter)
-    if (shown.isEmpty()) KitQuiet(if (filter == WsFilter.STARRED) "还没有星标的工作区, 点行尾的星收藏" else "没有符合的工作区", Modifier.padding(horizontal = PAD, vertical = 12.dp))
+    if (shown.isEmpty()) KitQuiet(if (filter == WsFilter.STARRED) "还没有星标的项目, 点行尾的星收藏" else "没有符合的项目", Modifier.padding(horizontal = PAD, vertical = 12.dp))
     Column {
         shown.forEach { n ->
             val open = n.id in expanded && n.leaves.isNotEmpty()

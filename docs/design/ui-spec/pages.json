@@ -9,9 +9,9 @@
     {"id": "bus", "label": "首页", "icon": "inbox", "rt": "live", "kids": [
       {"id": "bus-head", "t": "block", "label": "顶栏 (相对日期 | 头像)", "sub": "v9 (#256) 手机唯一的根: 左边只写最新一条消息的相对日期 (今天 / 昨天 / 本周 / M/d)", "rt": "live"},
       {"id": "bus-activity", "t": "block", "label": "进行中折叠条", "sub": "需要我 + 运行中的任务; 默认收起成一条 (细进度条 + N 件进行中 + 箭头), 点了向下展开; 没有不占位", "rt": "live"},
-      {"id": "bus-dock", "t": "block", "label": "灵动岛 dock", "sub": "三块分开的琉璃岛: 左 ⊕ 新建, 中 工作区名 + 选择标记 (偏宽), 右 🔔 (计数); 至多一个弹层, 弹层从岛升起, 返回关弹层", "rt": "live", "kids": [
-        {"id": "bus-quick", "t": "sheet", "label": "⊕ 新建", "sub": "新建群 / 新建工作区", "rt": "static"},
-        {"id": "bus-switch", "t": "sheet", "label": "切换工作区 (主岛)", "sub": "筛选 全部 / 我参与的 / 星标 / 最近 · 星标卡片 · 树 (域 → 会话), 当前主色淡底 + ✓, 行尾星标; 点会话 = 切工作区并打开", "rt": "live"},
+      {"id": "bus-dock", "t": "block", "label": "灵动岛 dock", "sub": "三块分开的琉璃岛: 左 ⊕ 新建, 中 项目名 + 选择标记 (偏宽), 右 🔔 (计数); 至多一个弹层, 弹层从岛升起, 返回关弹层", "rt": "live", "kids": [
+        {"id": "bus-quick", "t": "sheet", "label": "⊕ 新建", "sub": "新建群 / 新建项目", "rt": "static"},
+        {"id": "bus-switch", "t": "sheet", "label": "切换项目 (主岛)", "sub": "筛选 全部 / 我参与的 / 星标 / 最近 · 星标卡片 · 树 (域 → 会话), 当前主色淡底 + ✓, 行尾星标; 点会话 = 切项目并打开", "rt": "live"},
         {"id": "bus-bell", "t": "sheet", "label": "🔔 需要我知道的事", "sub": "需要我的卡 (审批, @我, 事件) + 系统会话行", "rt": "live", "kids": [
           {"id": "bus-tray-full", "t": "page", "label": "需要我 · 逐条", "sub": "S02; 返回回需要我弹层", "rt": "live"}
         ]}

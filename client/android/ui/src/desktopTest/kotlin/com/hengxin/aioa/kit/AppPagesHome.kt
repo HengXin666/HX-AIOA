@@ -119,7 +119,7 @@ private fun HomeBody(s: HomeState) {
             }
         }
         IslandDock(
-            IslandSpec("circle-plus", "新建"), IslandSpec("menu", "切换工作区", text = "总线"), IslandSpec("bell", "需要我知道的事", 3),
+            IslandSpec("circle-plus", "新建"), IslandSpec("menu", SWITCH_TITLE, text = "总线"), IslandSpec("bell", "需要我知道的事", 3),
             s.sheet, {}, Modifier.align(Alignment.BottomCenter), backdrop,
         )
         val sheet = s.sheet ?: return@Box
@@ -147,11 +147,11 @@ private fun BoxScope.SheetLayer(sheet: Island, s: HomeState) {
     }
 }
 
-/** 同 App NewSheet: 只有 新建群 / 新建工作区, 琉璃菜单项。 */
+/** 同 App NewSheet: 只有 新建群 / 新建项目, 琉璃菜单项。 */
 @Composable
 private fun ColumnScope.NewSheetBody() {
     SheetHeader("新建")
-    QuickMenu(listOf(QuickAction("g", "message-square-plus", "新建群"), QuickAction("w", "layers", "新建工作区")), {})
+    QuickMenu(listOf(QuickAction("g", "message-square-plus", "新建群"), QuickAction("w", "layers", "新建项目")), {})
     Box(Modifier.padding(bottom = 16.dp))
 }
 
@@ -160,7 +160,7 @@ private fun conv(title: String) = CONVS.first { it.title == title }.let { WsLeaf
 /** 同 App SwitchSheet: 全部会话 + 消息域 (群与单聊) + 插件空间 (面板); 没有文件夹层。 */
 @Composable
 private fun ColumnScope.SwitchSheetBody(filter: WsFilter, expanded: Set<String>) {
-    SheetHeader("切换工作区")
+    SheetHeader(SWITCH_TITLE)
     val nodes = listOf(
         WsNode("", WsKind.ALL, "总线", emptyList(), 24, false, false, false, 0),
         WsNode("d:HX-AIOA", WsKind.DOMAIN, "HX-AIOA", listOf(conv("HX-AIOA 开发"), conv("Codex"), conv("Claude Code")), 3, true, true, true, 3),
