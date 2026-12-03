@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import androidx.compose.ui.graphics.Color
 import com.hengxin.aioa.kit.Sheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -108,7 +109,7 @@ internal fun SessionSheet(
 private fun SessionRow(p: CaProject, active: Boolean, liveText: String?, onPick: () -> Unit, onDelete: (() -> Unit)?) {
     val c = Aioa.colors
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (active) c.surfaceAlt else c.popover).pressable(onPick).padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (active) c.surfaceAlt else Color.Transparent).pressable(onPick).padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(if (p.kind == MAIN_KIND) "message-circle" else "folder", if (p.working()) WORKING_BLUE else c.textSecondary, 18.dp)

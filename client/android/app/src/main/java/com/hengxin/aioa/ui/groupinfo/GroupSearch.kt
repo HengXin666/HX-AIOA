@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.groupinfo
 
+import com.hengxin.aioa.kit.OverlayTier
+import com.hengxin.aioa.kit.liuli
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -53,7 +55,7 @@ private val TIME = SimpleDateFormat("MM-dd HH:mm", Locale.CHINA)
 internal fun SearchBox(value: String, hint: String, onChange: (String) -> Unit) {
     val c = Aioa.colors
     Row(
-        Modifier.padding(top = 14.dp).fillMaxWidth().height(40.dp).clip(RoundedCornerShape(12.dp)).background(c.surface).padding(horizontal = 12.dp),
+        Modifier.padding(top = 14.dp).fillMaxWidth().height(40.dp).liuli(RoundedCornerShape(12.dp), OverlayTier.input).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

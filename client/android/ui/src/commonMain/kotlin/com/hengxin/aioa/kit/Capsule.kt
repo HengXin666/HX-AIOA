@@ -1,4 +1,4 @@
-// HX-UI: Sonner (toast)。顶部玻璃小胶囊: 从状态栏下方弹簧落下, 停留后上收淡出; 新消息顶替旧的。
+// HX-UI: Sonner (toast)。顶部琉璃小胶囊 (浮动胶囊档 OverlayTier.toast, layout.css 24; 浮层投影 layout.css 779): 从状态栏下方弹簧落下, 停留后上收淡出; 新消息顶替旧的。
 package com.hengxin.aioa.kit
 
 import androidx.compose.animation.core.Animatable
@@ -15,10 +15,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.background
 import kotlinx.coroutines.delay
 
 private const val SHORT_MS = 2000L
@@ -48,7 +46,6 @@ fun CapsuleHost() {
         shown.animateTo(0f, Springs.snappy())
         if (Capsule.current?.id == note.id) Capsule.current = null
     }
-    val backdrop = LocalBackdrop.current
     val c = Aioa.colors
     Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = 8.dp), contentAlignment = Alignment.TopCenter) {
         val drop = CAPSULE_DROP
@@ -60,8 +57,7 @@ fun CapsuleHost() {
                     val k = 0.9f + 0.1f * shown.value
                     scaleX = k; scaleY = k
                 }
-                .clip(SquircleShape(CAPSULE))
-                .then(if (backdrop != null) Modifier.glass(backdrop, CAPSULE) else Modifier.background(c.popover))
+                .overlayGlass(SquircleShape(CAPSULE), OverlayTier.toast)
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         ) { Text(note.text, c.text, AppleType.SUBHEAD, maxLines = 2) }
     }

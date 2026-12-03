@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.kit.Field
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.hengxin.aioa.kit.AlertDialog
-import androidx.compose.material3.OutlinedTextField
 import com.hengxin.aioa.kit.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -148,7 +148,7 @@ internal fun TextAsk(title: String, initial: String = "", placeholder: String = 
     AlertDialog(
         onDismissRequest = { if (!busy) onClose() },
         title = { Text(title, c.text, 18) },
-        text = { OutlinedTextField(v, { if (it.length <= NAME_MAX) v = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text(placeholder, c.textSecondary, 14) }) },
+        text = { Field(v, { if (it.length <= NAME_MAX) v = it }, Modifier.fillMaxWidth(), placeholder = placeholder) },
         confirmButton = {
             TextButton({
                 busy = true

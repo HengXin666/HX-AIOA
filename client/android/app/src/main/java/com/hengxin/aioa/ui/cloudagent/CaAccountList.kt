@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.kit.OverlayTier
+import com.hengxin.aioa.kit.liuli
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -52,7 +54,7 @@ internal class CaListState(
 internal fun SearchBox(value: String, hint: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
     val c = Aioa.colors
     Row(
-        modifier.height(38.dp).clip(RoundedCornerShape(10.dp)).background(c.surfaceAlt).padding(horizontal = 10.dp),
+        modifier.height(38.dp).liuli(RoundedCornerShape(10.dp), OverlayTier.input).padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

@@ -2,6 +2,8 @@
 
 package com.hengxin.aioa.ui.todo
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.DatePickerDefaults
 import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.FlatSwitch
 import com.hengxin.aioa.kit.HomeRow
@@ -39,7 +41,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import com.hengxin.aioa.kit.AlertDialog
 import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import com.hengxin.aioa.kit.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
@@ -163,9 +164,13 @@ private fun DueDialog(current: Long?, close: () -> Unit, pick: (Long) -> Unit) {
     var day by remember { mutableStateOf<Long?>(null) }
     val d = day
     if (d == null) {
-        DatePickerDialog(close, confirmButton = { TextButton({ day = date.selectedDateMillis ?: utcDay }) { M3Text("下一步") } }, dismissButton = { TextButton(close) { M3Text("取消") } }) {
-            DatePicker(date)
-        }
+        // 日期选择器本身还是 material3 件, 外面的对话框是琉璃卡 (#281), 选择器不铺底
+        AlertDialog(
+            onDismissRequest = close,
+            confirmButton = { TextButton({ day = date.selectedDateMillis ?: utcDay }) { M3Text("下一步") } },
+            dismissButton = { TextButton(close) { M3Text("取消") } },
+            text = { DatePicker(date, title = null, headline = null, showModeToggle = false, colors = DatePickerDefaults.colors(containerColor = Color.Transparent)) },
+        )
         return
     }
     val time = rememberTimePickerState(cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), is24Hour = true)

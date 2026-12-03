@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.OverlayTier
+import com.hengxin.aioa.kit.liuli
 import com.hengxin.aioa.kit.page
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -102,7 +104,7 @@ private fun AccountBar(s: MailState) {
 private fun SearchPill(s: MailState) {
     val c = Aioa.colors
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = MAIL_PAD.dp, vertical = 4.dp).clip(RoundedCornerShape(AioaShape.control)).background(c.surfaceAlt).padding(horizontal = 12.dp, vertical = 9.dp),
+        Modifier.fillMaxWidth().padding(horizontal = MAIL_PAD.dp, vertical = 4.dp).liuli(RoundedCornerShape(AioaShape.control), OverlayTier.input).padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon("search", c.textSecondary, 16.dp)
