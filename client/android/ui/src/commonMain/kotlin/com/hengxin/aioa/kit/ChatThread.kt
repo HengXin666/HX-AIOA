@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,7 +66,6 @@ import kotlinx.coroutines.launch
 
 private const val TYPING_SHOW_MS = 300L
 private const val TYPING_HOLD_MS = 1000L
-private const val TIME_GAP_MIN = 5
 // 6 x 52dp + 边距, 在 360dp 宽的手机上仍放得下一行; 多于 6 项折成两行
 private val MENU_ITEM_W = 52.dp
 private const val MENU_ROW = 6
@@ -75,8 +75,9 @@ data class ChatAction(val icon: String, val label: String, val danger: Boolean =
 
 /**
  * 线程。msgs 按时间正序给, 内部倒过来放进 reverseLayout 的列表 (index 0 = 最新, 贴底)。
- * fresh: 刚发出 / 刚收到的 id, 只有它们播入场; agents: 正在回复的 Agent 消息 id -> 状态机;
- * actions: 长按某条时菜单里有哪些项; content: 某条要自定义正文时给画法, 否则 null。
+ * 入场 (index.js llAnimateEnter): 打开会话时最新的 14 条从下往上级联浮入; 之后只有 fresh (刚发出 / 刚收到) 且停在底部时播, 翻历史出现的行不播。
+ * agents: 正在回复的 Agent 消息 id -> 状态机; actions: 长按某条时菜单里有哪些项; content: 某条要自定义正文时给画法, 否则 null。
+ * me: 自己的名字 (认 @我); names = false (单聊) 时气泡里不写名字。
  */
 @Composable
 fun ChatThread(
@@ -99,6 +100,8 @@ fun ChatThread(
     onPick: (ChatMsg) -> Unit = {},
     onAvatarLong: ((Who) -> Unit)? = null,
     avatar: (Who) -> (@Composable (Dp) -> Unit)? = { null },
+    me: String? = null,
+    names: Boolean = true,
 ) {
     // 不按 msgs 记忆: 调用方常传同一个可变列表, 记忆键不变会拿到旧表
     val byId = msgs.associateBy { it.id }
@@ -113,6 +116,13 @@ fun ChatThread(
     // 每条气泡最近一次的位置; 菜单打开时据此算锚点 (长按与程序打开走同一条路)
     val bubbles = remember { mutableMapOf<String, LayoutCoordinates>() }
     LaunchedEffect(state.isScrollInProgress) { if (state.isScrollInProgress) onMenu(null) }
+    val dividers = chatDividers(msgs)
+    val groups = chatGroups(msgs, dividers)
+    // 打开会话 (列表从空到有) 时屏上最新的几条; 播过的不再播 (滚出去再回来的行)
+    val opened = remember(msgs.isEmpty()) { msgs.takeLast(LiuliMsgMotion.MAX).asReversed().map { it.id } }
+    val played = remember { HashSet<String>() }
+    val atTail = state.firstVisibleItemIndex <= 1
+    val freshOrder = msgs.asReversed().filter { it.id in fresh && it.id !in played }.map { it.id }
     Box(modifier.fillMaxSize().onGloballyPositioned { host = it }) {
         LazyColumn(Modifier.fillMaxSize(), state = state, reverseLayout = true, contentPadding = contentPadding) {
             if (shownTyping != null) item(key = "typing") {
@@ -120,18 +130,17 @@ fun ChatThread(
             }
             items(msgs.asReversed(), key = { it.id }) { m ->
                 val i = msgs.indexOf(m)
-                val prev = msgs.getOrNull(i - 1)
-                val auto = i == 0 || minutes(m.time) - minutes(prev!!.time) >= TIME_GAP_MIN
-                val divider = m.divider ?: m.time.takeIf { auto }
+                val divider = dividers[i]
+                val enter = (opened.indexOf(m.id).takeIf { it >= 0 } ?: freshOrder.indexOf(m.id).takeIf { it >= 0 && atTail })?.takeIf { m.id !in played }
+                SideEffect { played += m.id }
                 Column(Modifier.animateItem(fadeInSpec = null, placementSpec = place, fadeOutSpec = out).padding(horizontal = 12.dp)) {
                     if (!divider.isNullOrEmpty()) TimeDivider(divider)
-                    val first = !divider.isNullOrEmpty() || prev == null || prev.notice || prev.who.id != m.who.id
                     // 被引用的那条没加载时用插件给的摘要画引用, 点了照样交给 onQuote (插件去翻页)
                     val quote = m.replyTo?.let { r -> byId[r] ?: m.quote?.let { q -> ChatMsg(r, Who(r, q.name, WhoKind.Person, Color.Transparent), q.text, "") } }
                     if (m.notice) NoticeLine(m.text)
                     else PickRow(picked?.let { m.id in it }, { onPick(m) }) {
                         ChatMessage(
-                            m, m.id in fresh, first = first,
+                            m, groups[i], enter, names, me,
                             quote = quote,
                             status = agents[m.id],
                             flash = flash?.takeIf { it.first == m.id }?.second ?: 0,
@@ -178,8 +187,6 @@ private fun PickRow(picked: Boolean?, onPick: () -> Unit, body: @Composable () -
 private fun NoticeLine(text: String) {
     Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) { Text(text, Aioa.colors.textSecondary, 12) }
 }
-
-private fun minutes(t: String): Int = t.split(":").let { (it.getOrNull(0)?.toIntOrNull() ?: 0) * 60 + (it.getOrNull(1)?.toIntOrNull() ?: 0) }
 
 /** 正在输入的去抖: 持续 300ms 才显示, 显示后至少留 1000ms; 那人的消息一到立刻换掉。 */
 @Composable
