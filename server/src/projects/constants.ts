@@ -8,6 +8,7 @@ export const MY_PROJECT_ID = "j:mine";
 export const MY_PROJECT_NAME = "我的项目";
 export const SETTING_CHAT_FOLDERS = "chatFolders";
 export const PROJECTS_DONE_KEY = "projects_v1";
+export const NOTIFY_DONE_KEY = "notify_v1";
 export const PROJECT_INVITE_PREFIX = "hxp_";
 export const WORKSPACE_ID_PREFIX = "w:";
 export const PROJECT_ID_PREFIX = "j:";

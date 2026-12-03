@@ -72,15 +72,15 @@ test("项目成员拿到项目下全部群: 新放进的群立即可见, 退出�
   assert.equal(t.rooms.member("3003", "u_in"), null);
 });
 
-test("只经项目进群的人: 置顶与免打扰落 chat_pref, 不变成直接成员; 后来进群以群成员行为准", () => {
+test("只经项目进群的人: 置顶落 chat_pref, 不变成直接成员; 后来进群以群成员行为准", () => {
   const t = setup("invite");
   t.projects.joinProject("j:p", "u_in", "member");
-  t.rooms.patchPrefs(GRP, "u_in", { pinned: true, muted: true });
-  assert.deepEqual(t.rooms.member(GRP, "u_in")?.prefs, { pinned: true, muted: true });
+  t.rooms.patchPrefs(GRP, "u_in", { pinned: true, read: 3 });
+  assert.deepEqual(t.rooms.member(GRP, "u_in")?.prefs, { pinned: true, read: 3 });
   assert.equal(t.sql.exec("SELECT 1 FROM room_member WHERE grp = ? AND member = ?", GRP, "u_in").toArray().length, 0);
   t.rooms.add(GRP, "u_in", "member");
   t.rooms.patchPrefs(GRP, "u_in", { pinned: false });
-  assert.deepEqual(t.rooms.member(GRP, "u_in")?.prefs, { pinned: false, muted: true });
+  assert.deepEqual(t.rooms.member(GRP, "u_in")?.prefs, { pinned: false, read: 3 });
 });
 
 test("群内身份取群与项目中较高者; 母号不算进合并成员; 单聊不进项目", () => {
@@ -114,7 +114,7 @@ test("迁移: 旧域的群平铺进我的项目, chatFolders 保留, 每个账�
   let settings: Record<string, unknown> = { [SETTING_CHAT_FOLDERS]: [{ name: "工作", groups: ["g1", "g3", dmChannel("u_a", "u_b")] }, { name: "x", groups: ["g1"] }], tz: "Asia/Shanghai" };
   const config = { settings: async () => settings, patchSettings: async (p: Record<string, unknown>) => ((settings = Object.fromEntries(Object.entries({ ...settings, ...p }).filter(([, v]) => v !== null))), settings) };
   const users = () => [OWNER_UID, ...ids].map((id) => ({ id, role: id === OWNER_UID ? "owner" : "member" }));
-  const run = (who: typeof users) => migrateProjects({ projects: t.projects, config: config as never }, t.sql, (fn) => fn(), who);
+  const run = (who: typeof users) => migrateProjects({ projects: t.projects, config: config as never, chats: t.chats }, t.sql, (fn) => fn(), who);
   const seen = () => Object.fromEntries(ids.map((u) => [u, t.rooms.roomsOf(u).map((m) => `${m.grp}|${m.role}`).sort()]));
   const before = seen();
   assert.equal(await run(() => []), false);

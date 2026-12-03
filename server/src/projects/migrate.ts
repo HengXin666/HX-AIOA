@@ -1,6 +1,6 @@
 import { NOVICE_WORKSPACE_ID } from "@hx-aioa/protocol";
 import type { Core } from "../core";
-import { MY_PROJECT_ID, MY_PROJECT_NAME, PROJECTS_DONE_KEY, ROLE_ADMIN, ROLE_MEMBER, SETTING_CHAT_FOLDERS } from "./constants";
+import { MY_PROJECT_ID, MY_PROJECT_NAME, NOTIFY_DONE_KEY, PROJECTS_DONE_KEY, ROLE_ADMIN, ROLE_MEMBER, SETTING_CHAT_FOLDERS } from "./constants";
 import { NOVICE } from "./store";
 
 // 旧 chatFolders: [{ name, groups }]; 只取群 id, 按出现顺序去重
@@ -11,14 +11,45 @@ function folderGroups(raw: unknown): string[] {
 }
 
 type Account = { id: string; role: string };
+type PrefRow = { grp: string; uid: string; prefs: string };
+const PREF_TABLES = [
+  { select: "SELECT grp, member AS uid, prefs FROM room_member WHERE prefs LIKE '%\"muted\"%'", update: "UPDATE room_member SET prefs = ? WHERE grp = ? AND member = ?" },
+  { select: "SELECT grp, uid, prefs FROM chat_pref WHERE prefs LIKE '%\"muted\"%'", update: "UPDATE chat_pref SET prefs = ? WHERE grp = ? AND uid = ?" },
+];
+const done = (sql: SqlStorage, key: string) => sql.exec("SELECT 1 FROM ev_meta WHERE k = ?", key).toArray().length > 0;
+
+/** 旧免打扰迁进 notify_pref (#259): 子号的在成员行与 chat_pref 的 prefs 里, 母号的在群资料里; 开着的记 mute, 字段都删掉。 */
+export function migrateMuted(chats: Core["chats"], sql: SqlStorage, tx: <T>(fn: () => T) => T, owner: string, now = Date.now()): number {
+  if (done(sql, NOTIFY_DONE_KEY)) return 0;
+  const mute = (uid: string, grp: string) => sql.exec("INSERT INTO notify_pref (uid, target, mode) VALUES (?, ?, 'mute') ON CONFLICT DO NOTHING", uid, grp).rowsWritten;
+  const n = tx(() => {
+    let moved = 0;
+    for (const t of PREF_TABLES) {
+      for (const r of sql.exec<PrefRow>(t.select).toArray()) {
+        const { muted, ...rest } = JSON.parse(r.prefs) as { muted?: boolean };
+        if (muted === true) moved += mute(r.uid, r.grp);
+        sql.exec(t.update, JSON.stringify(rest), r.grp, r.uid);
+      }
+    }
+    for (const { muted, ...meta } of chats.chats().filter((m) => m.muted !== undefined)) {
+      if (muted === true) moved += mute(owner, meta.channel);
+      chats.replaceChat(meta);
+    }
+    sql.exec("INSERT INTO ev_meta (k, v) VALUES (?, ?) ON CONFLICT DO NOTHING", NOTIFY_DONE_KEY, now);
+    return moved;
+  });
+  if (n) console.log("提醒迁移: 免打扰迁入", n, "条");
+  return n;
+}
 
 /** 项目模型迁移 (#259): 建新手村, 全部账号加入 (母号为管理员), 建邀请制 "我的项目" 收旧域里的群。chatFolders 先留着, 客户端还在读。没有母号 (子号 DO, 还没初始化) 时不做。 */
-export async function migrateProjects(core: Pick<Core, "projects" | "config">, sql: SqlStorage, tx: <T>(fn: () => T) => T, accounts: () => Account[], now = Date.now()): Promise<boolean> {
-  if (sql.exec("SELECT 1 FROM ev_meta WHERE k = ?", PROJECTS_DONE_KEY).toArray().length) return false;
-  const d = { projects: core.projects, config: core.config };
+export async function migrateProjects(core: Pick<Core, "projects" | "config" | "chats">, sql: SqlStorage, tx: <T>(fn: () => T) => T, accounts: () => Account[], now = Date.now()): Promise<boolean> {
   const users = accounts();
   const owner = users.find((u) => u.role === "owner");
   if (!owner) return false;
+  migrateMuted(core.chats, sql, tx, owner.id, now);
+  if (done(sql, PROJECTS_DONE_KEY)) return false;
+  const d = { projects: core.projects, config: core.config };
   const groups = folderGroups((await d.config.settings())[SETTING_CHAT_FOLDERS]);
   const placed = tx(() => {
     d.projects.ensureWorkspace(NOVICE, now);
