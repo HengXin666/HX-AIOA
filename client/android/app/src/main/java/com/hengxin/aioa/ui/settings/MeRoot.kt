@@ -23,7 +23,6 @@ import com.hengxin.aioa.config.ConfigStore
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.TopBarRound
-import com.hengxin.aioa.kit.ListGroup
 import com.hengxin.aioa.kit.MetaRow
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.ui.chat.SelfAvatar
@@ -125,7 +124,7 @@ private fun PageRow(page: SettingsPage, value: String, selected: SettingsPage?, 
 private fun AccountCard(who: String?, role: String, host: String, online: Boolean, selected: Boolean, onClick: () -> Unit, onIdentity: () -> Unit) {
     val c = Aioa.colors
     val state = stringResource(if (online) R.string.status_online else R.string.status_offline)
-    ListGroup {
+    GlassGroup {
         MetaRow(
             "${who ?: Me.name ?: stringResource(R.string.app_name)}$DOT$role",
             host,

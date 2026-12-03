@@ -1,12 +1,10 @@
 package com.hengxin.aioa.ui.settings
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.hengxin.aioa.kit.AlertDialog
 import com.hengxin.aioa.kit.TextButton
 import androidx.compose.runtime.Composable
@@ -20,7 +18,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -28,7 +25,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.ui.chat.HtmlCard
 import com.hengxin.aioa.ui.chat.MarkdownText
@@ -43,7 +39,6 @@ private const val TITLE_SP = 18
 private const val META_SP = 12
 private const val BODY_SP = 13
 private val README_MAX = 4000.dp
-private val README_SHAPE = RoundedCornerShape(AioaShape.container)
 private val HEAD_ICON = 56.dp
 // 服务端返回新 id (旧 id gh / todo 只作路径别名)
 private const val GH_ID = "hengxin666.gh"
@@ -189,9 +184,11 @@ fun PluginDetailPage(id: String, onBack: () -> Unit, onChanged: () -> Unit, open
         if (id == GH_ID && d.enabled) GhSection()
         if (installed != null && id == TODO_ID && installed.channel.isNotEmpty()) TodoExtSection(installed.channel)
         d.task?.let { TaskPrompt(it, installed != null) }
-        Column(Modifier.fillMaxWidth().clip(README_SHAPE).background(c.surface).padding(16.dp)) {
-            if (d.html) HtmlCard(d.readme, maxHeight = README_MAX)
-            else MarkdownText(d.readme, MdColors(c.text, c.textSecondary, c.accent, c.surfaceAlt))
+        GlassGroup {
+            Column(Modifier.padding(16.dp)) {
+                if (d.html) HtmlCard(d.readme, maxHeight = README_MAX)
+                else MarkdownText(d.readme, MdColors(c.text, c.textSecondary, c.accent, c.surfaceAlt))
+            }
         }
     }
     risky?.let { act ->

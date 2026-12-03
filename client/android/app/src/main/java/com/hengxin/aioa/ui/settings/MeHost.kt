@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import androidx.compose.foundation.layout.Spacer
 import com.hengxin.aioa.kit.page
 import com.hengxin.aioa.ui.KeepState
 import androidx.activity.compose.BackHandler
@@ -72,7 +73,8 @@ fun MeHost(deps: MeDeps, initial: SettingsPage = SettingsPage.ROOT, onLeave: (()
     // 身份 sheet (S18): 账号卡右侧 ⇄ 打开
     var identity by remember { mutableStateOf(false) }
     if (identity) IdentitySheet(chat) { identity = false }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    // 设置类页面统一琉璃画法 (#281), 子页 (SubPage / SettingsPageFrame) 都在这层下面
+    SettingsLiuli { BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= TWO_PANE_MIN
         BackHandler(enabled = if (wide) entered && page == initial else page != SettingsPage.ROOT, onBack = back)
         if (wide) {
@@ -80,7 +82,8 @@ fun MeHost(deps: MeDeps, initial: SettingsPage = SettingsPage.ROOT, onLeave: (()
             val detail = if (page == SettingsPage.ROOT) SettingsPage.ABOUT else page
             Row(Modifier.fillMaxSize()) {
                 Box(Modifier.width(LIST_PANE).fillMaxHeight()) { KeepState("me:root") { MeRoot(summary, detail, { page = it }, deps.openWorkspace, onIdentity = { identity = true }) } }
-                Box(Modifier.width(1.dp).fillMaxHeight().background(Aioa.colors.border))
+                // 两块之间留停靠间距 (layout.css --ll-dock-gap 8), 不画分隔线 (no-dividers.css)
+                Spacer(Modifier.width(8.dp))
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     Crossfade(detail, animationSpec = tween(FADE_MS)) { KeepState("me:${it.name}") { Detail(it, deps, if (entered && it == initial) back else null, back) } }
                 }
@@ -100,7 +103,7 @@ fun MeHost(deps: MeDeps, initial: SettingsPage = SettingsPage.ROOT, onLeave: (()
                 }
             }
         }
-    }
+    } }
 }
 
 @Composable

@@ -109,5 +109,5 @@ class AppShotsTest {
     @Test fun 资源站() = shot("05-resource-station") { ResourceStationPage() }
     @Test fun 主机详情() = shot("06-host-detail") { HostDetailPage() }
     @Test fun 参与者站() = shot("07-participants") { ParticipantsPageShot() }
-    @Test fun 我_设置根() = shot("08-me-root") { MeRootPage() }
+    @Test fun 我_设置根() = liuliShot("08-me-root") { MeRootPage() }
 }
