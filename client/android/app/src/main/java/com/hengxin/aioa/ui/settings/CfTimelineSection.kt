@@ -145,8 +145,9 @@ private fun SeriesCard(s: CfTlSeries, tl: CfTimelineData) {
     val c = Aioa.colors
     val pal = chartPalette()
     val (text, danger) = projectionText(s)
-    val ratio = s.limit?.takeIf { it > 0 }?.let { s.total / it }
-    val value = ratio?.let { String.format(Locale.US, "%.1f", it * PCT) } ?: amount(s.total, s.unit)
+    // 取不到的项 total 是默认 0, 大数字写 "-" 而不是假的 0.0 %
+    val ratio = s.limit?.takeIf { it > 0 && s.unavailable == null }?.let { s.total / it }
+    val value = if (s.unavailable != null) "-" else ratio?.let { String.format(Locale.US, "%.1f", it * PCT) } ?: amount(s.total, s.unit)
     val accent = if (danger) c.danger else pal.teal
     DataCard(
         "gauge", s.label, value, unit = if (ratio != null) "%" else "", meta = if (s.level) "当前" else "今天",
