@@ -4,7 +4,7 @@ import type { ToolStatus } from "@hx/ui/agent";
 import { Alert, AlertDescription } from "@hx/ui/ui/alert";
 import { Badge } from "@hx/ui/ui/badge";
 import { CheckSquare, Copy, CornerUpLeft, Forward } from "lucide-react";
-import { memo } from "react";
+import { memo, useState } from "react";
 import { toast } from "sonner";
 import { MEDIA_GONE } from "../../core/hubmedia";
 import { fullTime, useChatTimeAbsolute } from "../../core/plugin-ext";
@@ -14,6 +14,7 @@ import { MediaLink, richText, sizeText } from "../MessageParts";
 import { UserAvatar } from "../UserAvatar";
 import { AccountAvatar } from "./Avatar";
 import type { CaRow } from "./chatRows";
+import { ImageViewer } from "./ImageViewer";
 
 const TOOL_STATUS: Record<"running" | "done" | "error", ToolStatus> = { running: "running", done: "success", error: "error" };
 
@@ -36,10 +37,22 @@ function Block({ b, id, streaming }: { b: CloudMessageBlock; id: string; streami
   }
 }
 
-// 云端附件: 群聊同款缩略图 / 文件卡 (点开新标签页); 没有地址或代理取不到时如实说
+// 云端附件: 群聊同款缩略图 / 文件卡; 图片点开进查看器 (缩放平移, 右上可新标签打开), 文件点开新标签页; 没有地址或代理取不到时如实说
 function Media({ x }: { x: CloudMedia }) {
+  const [view, setView] = useState(false);
   const sub = [x.mime, x.size === undefined ? "" : sizeText(x.size), x.url ? "" : MEDIA_GONE].filter(Boolean).join(" · ");
-  return <MediaLink image={x.kind === "image"} name={x.name || (x.kind === "image" ? "图片" : "文件")} url={x.url} sub={sub} />;
+  const name = x.name || (x.kind === "image" ? "图片" : "文件");
+  const link = <MediaLink image={x.kind === "image"} name={name} url={x.url} sub={sub} />;
+  if (x.kind !== "image" || !x.url) return link;
+  // 查看器放在拦截外面: 弹层经 portal 但 React 事件仍按组件树冒泡, 放里面会被这里吞掉点击
+  return (
+    <>
+      <span className="contents" onClickCapture={(e) => (e.preventDefault(), e.stopPropagation(), setView(true))}>
+        {link}
+      </span>
+      {view && <ImageViewer url={x.url} name={name} onClose={() => setView(false)} />}
+    </>
+  );
 }
 
 export type CaRowActions = {

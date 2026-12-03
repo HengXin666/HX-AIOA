@@ -33,9 +33,19 @@ internal fun CaBody(m: CaMessage, fg: Color, text: String = m.text) {
     val md = MdColors(fg, fg.copy(alpha = MUTED_ALPHA), if (m.mine) fg else c.accent, fg.copy(alpha = CODE_BG_ALPHA))
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (m.mine) { if (text.isNotBlank()) MarkdownText(text, md) }
-        else (m.blocks.ifEmpty { listOf(CaBlock.Md(m.text)) }).filter { it !is CaBlock.Md || it.text.isNotBlank() }.forEach { Block(it, fg, md) }
+        else replyBlocks(m).forEach { Block(it, fg, md) }
         if (m.media.isNotEmpty()) MediaList(m.media)
     }
+}
+
+/** 只有附件时服务端拿 "[图片] 名" 当正文 (通知与群里用), 气泡里已有图就不再重复画它 (同 Web 的 bare)。 */
+internal fun mediaSummary(media: List<CaMedia>): String =
+    media.joinToString(" ") { "[${if (it.image) "图片" else "文件"}] ${it.name ?: ""}".trim() }
+
+/** 回复要画的块: 没给块时退回整段正文, 空正文与只是附件摘要的正文不画。 */
+internal fun replyBlocks(m: CaMessage): List<CaBlock> {
+    if (m.blocks.isEmpty() && m.media.isNotEmpty() && m.text.trim() == mediaSummary(m.media)) return emptyList()
+    return m.blocks.ifEmpty { listOf(CaBlock.Md(m.text)) }.filter { it !is CaBlock.Md || it.text.isNotBlank() }
 }
 
 @Composable

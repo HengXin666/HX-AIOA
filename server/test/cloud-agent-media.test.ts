@@ -76,6 +76,24 @@ test("会话消息: 附件带这条接入与账号的代理地址", async () => 
   assert.equal(m!.media![0]!.url, P.cloudMediaProxyUrl(id, "a1", "harkatt://k"));
 });
 
+test("会话消息: BotArk 真实形状 (media 的 /api/files 相对路径) 改写成代理, 代理按原 ref 取上游 PNG", async () => {
+  const ref = "/api/files/s1/artifact?key=sessions%2Fs1%2Fuploads%2Fe2d%2F2-ui.png";
+  const { s, id, seen } = await setup((u) =>
+    u.pathname.endsWith("/artifacts")
+      ? new Response(PNG, { headers: { "content-type": "image/png", "content-length": "4" } })
+      : Response.json({ ok: true, messages: [{ id: "m1", role: "assistant", text: "", createdAt: 1, media: [{ kind: "image", path: ref, name: "2-ui.png", mimeType: "image/png" }] }] }),
+  );
+  const [m] = (await s.projectMessages(id, "a1", "p1")).messages;
+  const x = m!.media![0]!;
+  assert.deepEqual([x.kind, x.name, x.mime, m!.text], ["image", "2-ui.png", "image/png", "[图片] 2-ui.png"]);
+  const hub = new URL(x.url!, "https://hub.example");
+  assert.equal(hub.pathname, `/api/v1/cloud-agent/gateways/${id}/media`);
+  assert.equal(hub.searchParams.get("ref"), ref);
+  const res = await proxyMedia(s, id, hub.searchParams.get("accountId")!, hub.searchParams.get("ref")!);
+  assert.equal(res.headers.get("content-type"), "image/png");
+  assert.equal(seen.at(-1)!.url, `${BASE}/api/v1/accounts/a1/artifacts?ref=${encodeURIComponent(ref)}`);
+});
+
 test("会话消息翻页: before 透传给上游, 有 hasMore 才回翻页字段, 旧云端只给一页", async () => {
   const { s, id, seen } = await setup((u) =>
     Response.json(u.searchParams.get("before") ? { ok: true, messages: [], hasMore: false, nextBefore: null } : { ok: true, messages: [{ id: "m1", role: "user", text: "x", createdAt: 1 }], hasMore: true, nextBefore: "eyJza2lwIjoxfQ" }),

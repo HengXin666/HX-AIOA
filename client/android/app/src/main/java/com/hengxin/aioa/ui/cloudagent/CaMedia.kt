@@ -42,7 +42,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import java.io.File
 
-// 消息里的图片与文件 (对照 Web MessageParts.tsx 的 MediaLink): 图片有地址就拉缩略图, 文件画成一行卡片;
+// 消息里的图片与文件 (对照 Web MessageParts.tsx 的 MediaLink): 图片有地址就拉缩略图 (点开进查看器 CaImageViewer), 文件画成一行卡片;
 // Hub 代理地址 (以 / 开头) 带 AIOA 凭据取, 点开时下到本机交给系统打开; 代理取不到 (云端 404) 时与没给地址同样说 "云端暂未提供下载"
 private const val THUMB_MAX = 240
 private const val MEM_ITEMS = 24
@@ -54,7 +54,7 @@ private const val MEDIA_GONE = "云端暂未提供下载"
 private val UNSAFE = Regex("[\\\\/:*?\"<>|]")
 
 /** 相对地址 (Hub 代理) 拼上服务端并带令牌; 同源的绝对地址也带, 别处的不带。 */
-private object CaMediaLoader {
+internal object CaMediaLoader {
     private val mem = LruCache<String, ImageBitmap>(MEM_ITEMS)
     private val miss = mutableSetOf<String>()
 
@@ -138,8 +138,11 @@ internal fun MediaList(media: List<CaMedia>) {
     }
     val images = media.filter { it.image && it.url != null && it.url !in gone }
     val files = media - images.toSet()
+    // 点图片先在查看器里看大图, 查看器右上再交给系统 / 浏览器
+    var viewing by remember(media) { mutableStateOf<CaMedia?>(null) }
+    viewing?.let { v -> CaImageViewer(v.url!!, v.name, { viewing = null }) { viewing = null; open(v) } }
     Column {
-        images.forEach { m -> Thumb(m, open) { gone.add(m.url!!) } }
+        images.forEach { m -> Thumb(m, { viewing = it }) { gone.add(m.url!!) } }
         if (files.isNotEmpty()) ListGroup {
             files.forEachIndexed { i, m ->
                 val c = Aioa.colors
