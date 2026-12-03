@@ -1,0 +1,132 @@
+package com.hengxin.aioa.kit
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import io.github.takahirom.roborazzi.captureRoboImage
+import org.jetbrains.skia.EncodedImageFormat
+import java.io.File
+import kotlin.test.Test
+
+// 手机 412x915 dp, 2 倍出图; 铺内置壁纸, 主色从壁纸取 (同 AppShotsTest 的 v9 场景)
+private const val W = 412
+private const val H = 915
+private const val SCALE = 2f
+private const val OUT = "build/outputs/roborazzi/chat"
+private const val SETTLE_MS = 1600L
+private const val WALL_DIM = 0.35f
+private val CASCADE_AT = listOf(0L, 16L, 80L, 160L, 240L, 320L, 400L, 520L)
+
+private val ME = Who("me", "真白", WhoKind.Me, Color(0xFF9DB4FF))
+private val XIAOMAN = Who("xm", "小满", WhoKind.Person, Color(0xFFF9A8D4), role = "群主")
+private val AQING = Who("aq", "阿青", WhoKind.Person, Color(0xFF7DD3FC), role = "管理员")
+private val LINMU = Who("lm", "林木", WhoKind.Person, Color(0xFFFBBF24))
+private val CODEX = Who("codex", "Codex", WhoKind.Agent, Color(0xFFFF6A3D), role = "Agent")
+// 头像: 真人与自己用 App 资源里的吉祥物图, Agent 用品牌头像 (brandOf)
+private val FACES = mapOf("me" to 2, "xm" to 7, "aq" to 3, "lm" to 8)
+
+private val GROUP = listOf(
+    ChatMsg("g1", XIAOMAN, "新版琉璃发布啦", "22:02", divider = "今天 22:02"),
+    ChatMsg("g2", XIAOMAN, "换张壁纸试试, 整个界面的颜色会跟着变", "22:02"),
+    ChatMsg("g3", AQING, "刚换了张蓝色的, 玻璃质感好舒服", "22:03"),
+    ChatMsg("g4", ME, "我也装上了!", "22:04"),
+    ChatMsg("g5", ME, "连右键菜单都是磨砂的", "22:04"),
+    ChatMsg("g6", LINMU, "今晚 **8 点** 一起过一遍 `v1.2` 的改动", "22:05"),
+    ChatMsg("g7", LINMU, "@真白 结论先别说, ||圆角从 14 改到 16|| 就行", "22:05"),
+    ChatMsg("g8", CODEX, "@林木 审完了, `Liuli.kt` 里 *两处* 透明度写死了 ~~0.5~~, 应该走令牌。", "22:06"),
+    ChatMsg("g9", ME, "收到, 我把截图也带上 @全体成员", "22:07"),
+)
+
+private val DM = listOf(
+    ChatMsg("d1", LINMU, "在吗", "21:40", divider = "今天 21:40"),
+    ChatMsg("d2", LINMU, "备份脚本我改了一版, 你看下 `backup.sh` 第 **42** 行", "21:40"),
+    ChatMsg("d3", ME, "在, 我看看", "21:41"),
+    ChatMsg("d4", ME, "改成 *增量* 了? ~~全量~~ 太慢", "21:42"),
+    ChatMsg("d5", LINMU, "对, 每晚 ||3 点|| 跑", "21:43"),
+)
+
+@Composable
+private fun LiuliChatPage(title: String, msgs: List<ChatMsg>, group: Boolean) {
+    val room = remember { ChatRoomState(ME) { "22:08" }.apply { msgs.forEach { append(it, animate = false) }; names = group; subtitle = if (group) "5 人在线" else "在线" } }
+    val handler = remember {
+        object : ChatRoomHandler {
+            override suspend fun send(msg: ChatMsg) = true
+            override val onMention: (() -> Unit)? = if (group) ({}) else null
+            override fun avatar(who: Who): (@Composable (Dp) -> Unit)? = FACES[who.id]?.let { i -> { size: Dp -> ConvAvatar(mascot(i), who.name, size = size) } }
+        }
+    }
+    ChatRoom(room, handler, title, count = if (group) 5 else 0)
+}
+
+/** 聊天页 v9 第二步 (琉璃气泡): 群聊, 单聊, 点开剧透, 打开会话的级联入场帧。 */
+@OptIn(ExperimentalTestApi::class, ExperimentalRoborazziApi::class)
+class ChatLiuliShotTest {
+    private fun scene(page: @Composable () -> Unit, test: androidx.compose.ui.test.DesktopComposeUiTest.() -> Unit) =
+        runDesktopComposeUiTest((W * SCALE).toInt(), (H * SCALE).toInt()) {
+            val wall = liuliDefaultWallpaper((W * SCALE).toInt(), (H * SCALE).toInt())
+            val palette = liuliPalette(liuliSource(wall))
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(SCALE)) {
+                    AioaTheme(Appearance(dark = true, liuli = palette)) {
+                        WallpaperHost(Wallpaper(wall, WALL_DIM, 0.dp)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { page() } }
+                    }
+                }
+            }
+            test()
+        }
+
+    private fun androidx.compose.ui.test.DesktopComposeUiTest.save(name: String) {
+        mainClock.advanceTimeBy(SETTLE_MS)
+        onRoot().captureRoboImage("$OUT/$name.png")
+    }
+
+    private fun androidx.compose.ui.test.DesktopComposeUiTest.spoiler(): SemanticsNodeInteraction = onAllNodesWithTag(SPOILER_TAG, useUnmergedTree = true)[0]
+
+    @Test fun 群聊() = scene({ LiuliChatPage("琉璃 · 设计讨论组", GROUP, true) }) { save("01-chat-group") }
+
+    @Test fun 单聊() = scene({ LiuliChatPage("林木", DM, false) }) { save("02-chat-dm") }
+
+    @Test fun 点开剧透() = scene({ LiuliChatPage("琉璃 · 设计讨论组", GROUP, true) }) {
+        mainClock.advanceTimeBy(SETTLE_MS)
+        spoiler().assert(hasStateDescription("剧透"))
+        spoiler().performTouchInput { click() }
+        spoiler().assert(hasStateDescription("剧透已显示"))
+        save("03-spoiler-revealed")
+    }
+
+    /** 打开会话的级联入场: 用 ImageComposeScene 按虚拟时间逐帧出图 (同 AppShotsTest.motion)。 */
+    @Test fun 动效_打开会话级联() {
+        val out = File("$OUT/motion/cascade").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
+        val wall = liuliDefaultWallpaper((W * SCALE).toInt(), (H * SCALE).toInt())
+        val palette = liuliPalette(liuliSource(wall))
+        val scene = ImageComposeScene((W * SCALE).toInt(), (H * SCALE).toInt(), Density(SCALE)) {
+            CompositionLocalProvider(LocalDensity provides Density(SCALE)) {
+                AioaTheme(Appearance(dark = true, liuli = palette)) {
+                    WallpaperHost(Wallpaper(wall, WALL_DIM, 0.dp)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { LiuliChatPage("琉璃 · 设计讨论组", GROUP, true) } }
+                }
+            }
+        }
+        CASCADE_AT.forEach { at -> File(out, "%03d.png".format(at)).writeBytes(scene.render(at * 1_000_000).encodeToData(EncodedImageFormat.PNG)!!.bytes) }
+        scene.close()
+    }
+}
