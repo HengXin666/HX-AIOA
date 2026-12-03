@@ -1,7 +1,7 @@
 package com.hengxin.aioa.ui.groupinfo
 
-import com.hengxin.aioa.ui.settings.SettingsLiuli
-import com.hengxin.aioa.ui.settings.GlassGroup
+import com.hengxin.aioa.kit.LiuliPage
+import com.hengxin.aioa.kit.ListGroup
 import com.hengxin.aioa.kit.page
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -74,7 +74,7 @@ internal fun GiBar(title: String, sub: String, onBack: () -> Unit, right: String
 /** 子页骨架: 顶栏 + 可滚动的一列。 */
 @Composable
 internal fun GiPage(title: String, sub: String, onBack: () -> Unit, right: String = "", onRight: () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
-    SettingsLiuli {
+    LiuliPage {
         Column(Modifier.fillMaxSize().background(Aioa.colors.page)) {
             GiBar(title, sub, onBack, right, onRight)
             Column(Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
@@ -151,7 +151,7 @@ internal fun AgentGlyph(name: String, size: Int = 36, sid: String? = null) {
 @Composable
 internal fun Quick(icon: String, label: String, modifier: Modifier, onClick: () -> Unit) {
     val c = Aioa.colors
-    GlassGroup(modifier.pointerTap(onClick)) {
+    ListGroup(modifier.pointerTap(onClick)) {
         Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(icon, c.text, 20.dp)
             Text(label, c.textSecondary, 12)

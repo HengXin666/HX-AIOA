@@ -1,7 +1,7 @@
 package com.hengxin.aioa.ui.agents
 
-import com.hengxin.aioa.ui.settings.GlassGroup
-import com.hengxin.aioa.ui.settings.GlassSection
+import com.hengxin.aioa.kit.ListGroup
+import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.Constants
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -104,7 +104,7 @@ fun AgentSettingsPage(model: ChatModel, group: String, keyId: String, onBack: ()
     // 主人起的显示名 (发送者别名) 优先 (#121)
     val shown = MentionOps.agentName(a)
     GiPage("${Constants.CLOUD_AGENT} 设置", "$shown · ${meta.title ?: group}", onBack) {
-        GlassGroup(Modifier.padding(top = 14.dp)) {
+        ListGroup(Modifier.padding(top = 14.dp)) {
             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 AgentGlyph(shown, 56, a.sourceId)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -116,7 +116,7 @@ fun AgentSettingsPage(model: ChatModel, group: String, keyId: String, onBack: ()
         }
         dir.error?.let { e -> com.hengxin.aioa.ui.ErrorNote(e, Modifier.padding(top = 8.dp), onDismiss = { dir.error = null }) }
         // 接入 (#201): 步骤, 中间态, 接入语, 重新接入放最上面, 出问题一眼能看到
-        GlassSection("接入") {
+        HomeSection("接入") {
             AccessStepsRow(access.steps, now)
             access.issues.forEach { i ->
                 val fix = if (i.key == ISSUE_REVOKED && fresh == null) AccessFix.ROTATE else i.fix?.takeIf { it != AccessFix.PROMPT || fresh == null }
@@ -138,7 +138,7 @@ fun AgentSettingsPage(model: ChatModel, group: String, keyId: String, onBack: ()
             // 会作废旧密钥, 先确认 (#139)
             HomeRow("重新接入", a.rotated?.let { "作废旧密钥, 换一份新的接入语 · 上次 ${ago(it, now)}" } ?: "作废旧密钥, 换一份新的接入语", divider = true, end = { Icon("refresh-cw", hxPalette().chart3, 16.dp) }, onClick = { layer = Layer.Rotate })
         }
-        GlassSection("基本") {
+        HomeSection("基本") {
             // 名字只有一处 (#139): 这里改的就是发言时的名字, 头像单独一行; 改动实时保存 (#201)
             GiValue("名字", shown, false) { layer = Layer.Edit }
             a.sourceId?.let { sid -> GiValue("头像", if (Senders.avatarOf(sid) != null) "已设置" else "默认", true) { layer = Layer.Sender(sid) } }
@@ -147,7 +147,7 @@ fun AgentSettingsPage(model: ChatModel, group: String, keyId: String, onBack: ()
         AgentRunSection(group, a, now)
         AgentVersionSection(group, a, now) { layer = Layer.Auto(it) }
         AgentRecordSection(model, group, a, now)
-        GlassSection("") { GiDanger("移出本群", false) { layer = Layer.Remove } }
+        HomeSection("") { GiDanger("移出本群", false) { layer = Layer.Remove } }
     }
     val rotate: () -> Unit = { scope.launch { dir.rotate(group, a.keyId).onSuccess { OneTimePrompts.put(it); layer = Layer.Send(it) }.onFailure(fail) } }
     AgentLayers(model, group, a, layer, rotate, { layer = null }) { copied = false }

@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.ListGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -184,7 +185,7 @@ fun PluginDetailPage(id: String, onBack: () -> Unit, onChanged: () -> Unit, open
         if (id == GH_ID && d.enabled) GhSection()
         if (installed != null && id == TODO_ID && installed.channel.isNotEmpty()) TodoExtSection(installed.channel)
         d.task?.let { TaskPrompt(it, installed != null) }
-        GlassGroup {
+        ListGroup {
             Column(Modifier.padding(16.dp)) {
                 if (d.html) HtmlCard(d.readme, maxHeight = README_MAX)
                 else MarkdownText(d.readme, MdColors(c.text, c.textSecondary, c.accent, c.surfaceAlt))

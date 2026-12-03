@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.groupinfo
 
-import com.hengxin.aioa.ui.settings.GlassGroup
+import com.hengxin.aioa.kit.ListGroup
 import com.hengxin.aioa.Constants
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -74,7 +74,7 @@ internal fun GroupHead(
     val g = model.groups
     val dm = meta?.isDm == true
     val today = rememberToday(group, model.messages.size)
-    GlassGroup(modifier) {
+    ListGroup(modifier) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             UploadingAvatar(job, BIG, Modifier.pointerTap { if (canAvatar) pickAvatar() }) { ChatAvatar(group, job?.done ?: meta?.avatar, BIG) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {

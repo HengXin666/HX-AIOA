@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui
 
-import com.hengxin.aioa.ui.settings.GlassMetaGroup
+import com.hengxin.aioa.kit.MetaGroup
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -70,7 +70,7 @@ fun SourceResult(state: SourcesState) {
 @Composable
 private fun Waiting(connected: String?, github: Boolean) {
     val c = Aioa.colors
-    GlassMetaGroup {
+    MetaGroup {
         if (connected != null) {
             MetaRow("收到: $connected", "已接入, 消息会进总线", lead = { GlassGlyph("check", c.success) }, value = "已连接", valueColor = c.success)
         } else {
@@ -113,7 +113,7 @@ private fun GithubSteps(setup: SourceSetup) {
     val payload = if (noSecret) withKey(setup.hookUrl.orEmpty(), setup.key) else setup.hookUrl.orEmpty()
     Column {
         SectionTitle("在 GitHub 添加 Webhook")
-        GlassMetaGroup {
+        MetaGroup {
             Step(1, "打开 Settings → Webhooks → Add webhook", repo ?: "没填 owner/repo, 在浏览器里打开你的仓库") {
                 Chip(if (repo != null) "打开" else "GitHub", false) { Browser.open(context, if (repo != null) "$GITHUB_WEB$repo/settings/hooks/new" else GITHUB_WEB) }
             }

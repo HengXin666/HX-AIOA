@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.LiuliPage
 import androidx.compose.foundation.layout.Spacer
 import com.hengxin.aioa.kit.page
 import com.hengxin.aioa.ui.KeepState
@@ -74,7 +75,7 @@ fun MeHost(deps: MeDeps, initial: SettingsPage = SettingsPage.ROOT, onLeave: (()
     var identity by remember { mutableStateOf(false) }
     if (identity) IdentitySheet(chat) { identity = false }
     // 设置类页面统一琉璃画法 (#281), 子页 (SubPage / SettingsPageFrame) 都在这层下面
-    SettingsLiuli { BoxWithConstraints(Modifier.fillMaxSize()) {
+    LiuliPage { BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= TWO_PANE_MIN
         BackHandler(enabled = if (wide) entered && page == initial else page != SettingsPage.ROOT, onBack = back)
         if (wide) {

@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.agents
 
-import com.hengxin.aioa.ui.settings.GlassSection
+import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.Constants
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,10 +49,10 @@ private fun leftToday(upcoming: List<Long>, now: Long): Int {
 @Composable
 fun AgentRunSection(group: String, a: ChatAgent, now: Long) {
     val c = Aioa.colors
-    GlassSection("运行 (${Constants.CLOUD_AGENT} 上报)") {
+    HomeSection("运行 (${Constants.CLOUD_AGENT} 上报)") {
         if (!isSkillAgent(a)) {
             GiNote("还没装 skill, 仍用旧的专属指令; 重新接入后改用 skill。")
-            return@GlassSection
+            return@HomeSection
         }
         val run = runInfo(a, now)
         val t = a.trigger
@@ -87,7 +87,7 @@ fun AgentVersionSection(group: String, a: ChatAgent, now: Long, setAuto: (Boolea
     val context = LocalContext.current
     val s = rememberSkill(a, now)
     val want = remember(a) { wantOf(a, PluginSkills.get(context, a.plugin)).skills }
-    GlassSection("版本") {
+    HomeSection("版本") {
         var first = true
         if (isSkillAgent(a)) want.forEach { (id, w) ->
             val have = a.skills?.skills?.get(id)
@@ -146,13 +146,13 @@ fun AgentRecordSection(model: ChatModel, group: String, a: ChatAgent, now: Long)
         val sid = a.sourceId ?: return@LaunchedEffect
         recent = withContext(Dispatchers.IO) { MessageDb.get(context).bySource(sid, RECENT) }
     }
-    GlassSection("记录") {
+    HomeSection("记录") {
         HomeRow("接入", trail = clock(a.created, now))
         a.rotated?.let { HomeRow("重新接入", trail = clock(it, now), divider = true) }
         HomeRow("报到", trail = clock(a.joined, now), divider = true)
         HomeRow("最近活跃", trail = clock(a.active, now), divider = true)
     }
-    GlassSection("最近发言", recent.size) {
+    HomeSection("最近发言", recent.size) {
         if (recent.isEmpty()) GiNote("本机还没有它的发言")
         recent.forEachIndexed { i, m ->
             HomeRow(plainPreview(m.text), trail = ago(m.ts, now), divider = i > 0, onClick = {

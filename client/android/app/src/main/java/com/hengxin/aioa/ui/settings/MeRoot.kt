@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.ListGroup
 import android.content.Context
 import android.net.Uri
 import android.os.PowerManager
@@ -124,7 +125,7 @@ private fun PageRow(page: SettingsPage, value: String, selected: SettingsPage?, 
 private fun AccountCard(who: String?, role: String, host: String, online: Boolean, selected: Boolean, onClick: () -> Unit, onIdentity: () -> Unit) {
     val c = Aioa.colors
     val state = stringResource(if (online) R.string.status_online else R.string.status_offline)
-    GlassGroup {
+    ListGroup {
         MetaRow(
             "${who ?: Me.name ?: stringResource(R.string.app_name)}$DOT$role",
             host,

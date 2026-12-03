@@ -1,7 +1,7 @@
 package com.hengxin.aioa.ui
 
-import com.hengxin.aioa.ui.settings.GlassMetaGroup
-import com.hengxin.aioa.ui.settings.GlassGroup
+import com.hengxin.aioa.kit.MetaGroup
+import com.hengxin.aioa.kit.ListGroup
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -89,9 +89,9 @@ private fun SourceList(state: SourcesState, onBack: () -> Unit) {
     SubPage(TITLE, onBack, "添加" to { state.startAdd() }, icon = "plus") {
         state.error?.let { ErrorCard(it) }
         if (state.items.isEmpty()) {
-            GlassGroup { Box(Modifier.padding(GROUP_PAD)) { StateBody(if (state.loaded) CardState.Empty else CardState.Loading, "总线还没有来源, 点右上 + 接入第一个") {} } }
+            ListGroup { Box(Modifier.padding(GROUP_PAD)) { StateBody(if (state.loaded) CardState.Empty else CardState.Loading, "总线还没有来源, 点右上 + 接入第一个") {} } }
         } else {
-            GlassMetaGroup {
+            MetaGroup {
                 state.items.toList().forEach { s ->
                     val kind = state.typeOf(s)
                     MetaRow(s.name, sourceMeta(s, kind?.name), lead = { GlassGlyph(s.icon ?: kind?.icon ?: s.type) }, end = { MetaChevron() }, onClick = { showing = s.id })
@@ -114,9 +114,9 @@ private fun SourceAdd(state: SourcesState) {
         KitSteps(if (kind == null) 1 else 2, ADD_STEPS, label = if (kind == null) "选来源类型" else "名字与写入的会话")
         if (kind == null) {
             if (state.types.isEmpty()) {
-                GlassGroup { Box(Modifier.padding(GROUP_PAD)) { StateBody(if (state.loaded) CardState.Error("拉取类型失败") else CardState.Loading, onRetry = state::refresh) {} } }
+                ListGroup { Box(Modifier.padding(GROUP_PAD)) { StateBody(if (state.loaded) CardState.Error("拉取类型失败") else CardState.Loading, onRetry = state::refresh) {} } }
             } else {
-                GlassMetaGroup {
+                MetaGroup {
                     state.types.forEach { t -> MetaRow(t.name, t.type, lead = { GlassGlyph(t.icon) }, end = { MetaChevron() }, onClick = { picked = t }) }
                 }
             }
@@ -133,7 +133,7 @@ private fun AddForm(state: SourcesState, kind: SourceType, repick: () -> Unit) {
     var name by remember(kind) { mutableStateOf(if (github) "GitHub" else kind.name) }
     var subject by remember(kind) { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        GlassMetaGroup { MetaRow(kind.name, kind.type, lead = { GlassGlyph(kind.icon) }, end = { Chip("换类型", false, repick) }) }
+        MetaGroup { MetaRow(kind.name, kind.type, lead = { GlassGlyph(kind.icon) }, end = { Chip("换类型", false, repick) }) }
         kind.setup?.let { GroupNote(it) }
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -153,7 +153,7 @@ private fun AddForm(state: SourcesState, kind: SourceType, repick: () -> Unit) {
 /** 页内的一条错误: 与分组同一种底, 红色图标加原因。 */
 @Composable
 fun ErrorCard(text: String) {
-    GlassGroup {
+    ListGroup {
         Row(Modifier.fillMaxWidth().padding(GROUP_PAD), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon("alert-triangle", Aioa.colors.danger, 16.dp)
             Paragraph(text, Aioa.colors.danger, BODY_SP)

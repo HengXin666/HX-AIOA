@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.LiuliPage
+import com.hengxin.aioa.kit.ListGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -62,7 +64,7 @@ private val INFO_MAX = 220.dp
 /** 子页骨架: 统一顶栏 (返回方块 + 左对齐标题, 同首页顶栏), 下面一列分组卡片 (组距 24), 内容限宽居中。 */
 @Composable
 fun SettingsPageFrame(title: String, onBack: (() -> Unit)?, action: PageAction? = null, content: @Composable ColumnScope.() -> Unit) {
-    SettingsLiuli { PageFrame(title, onBack, Modifier.imePadding(), action = action, gap = GROUP_GAP, content = content) }
+    LiuliPage { PageFrame(title, onBack, Modifier.imePadding(), action = action, gap = GROUP_GAP, content = content) }
 }
 
 /** 一组设置: 可选小标题 (与行首图标块左缘对齐), 琉璃停靠卡里若干行, 卡片下方可选说明小字。 */
@@ -71,7 +73,7 @@ fun SettingsGroup(title: String? = null, footer: String? = null, content: @Compo
     val c = Aioa.colors
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         title?.let { Box(Modifier.padding(start = EDGE)) { Text(it, c.textSecondary, GROUP_SP, weight = FontWeight.Medium) } }
-        GlassGroup(content = content)
+        ListGroup(content = content)
         footer?.let { Box(Modifier.padding(horizontal = EDGE)) { Paragraph(it, c.textSecondary, HINT_SP) } }
     }
 }
