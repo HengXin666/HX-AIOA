@@ -137,7 +137,7 @@ private fun BoxScope.SheetLayer(sheet: Island, s: HomeState) {
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = veil.value }.background(MatColor.shade.copy(alpha = Liuli.SCRIM)))
     SheetSurface(
         Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(8.dp).islandRise(k.value, false, islandOffset(sheet))
-            .liuliShadow(RoundedCornerShape(Liuli.radius), float = true).liuli(RoundedCornerShape(Liuli.radius), LiuliWeight.Standard),
+            .liuliShadow(RoundedCornerShape(Liuli.radius), float = true).liuli(RoundedCornerShape(Liuli.radius), OverlayTier.sheet),
     ) {
         when (sheet) {
             Island.Start -> NewSheetBody()

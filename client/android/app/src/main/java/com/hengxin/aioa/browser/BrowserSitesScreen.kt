@@ -1,5 +1,7 @@
 package com.hengxin.aioa.browser
 
+import com.hengxin.aioa.kit.GlassMenuItem
+import com.hengxin.aioa.kit.GlassMenu
 import com.hengxin.aioa.kit.Capsule
 import android.content.Context
 import android.graphics.BitmapFactory
@@ -17,8 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.hengxin.aioa.kit.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import com.hengxin.aioa.kit.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -142,9 +142,9 @@ private fun SiteRow(r: SiteRecord, now: Long, act: SiteRowActions) {
             Box(Modifier.size(40.dp).clip(CircleShape).clickable { menu = true }, contentAlignment = Alignment.Center) {
                 Icon("ellipsis", c.textSecondary, 18.dp)
             }
-            DropdownMenu(menu, { menu = false }) {
-                DropdownMenuItem({ Text(LOGOUT, c.danger, MENU_SP) }, { menu = false; act.logout(r) })
-                DropdownMenuItem({ Text("忘记记录", c.text, MENU_SP) }, { menu = false; act.forget(r) })
+            GlassMenu(menu, { menu = false }, alignEnd = true) {
+                GlassMenuItem(LOGOUT, { menu = false; act.logout(r) }, danger = true)
+                GlassMenuItem("忘记记录", { menu = false; act.forget(r) })
             }
         }
     }

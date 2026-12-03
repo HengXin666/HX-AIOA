@@ -118,13 +118,17 @@ fun Modifier.liuliShadow(shape: Shape, float: Boolean = false, glow: Boolean = t
     return then(brand).dropShadow(shape, if (float) Liuli.shadowFloat else Liuli.shadow)
 }
 
-/** 琉璃表面: 裁成 shape, 有取样源时模糊下面的内容, 没有时铺不透明亚克力色; 不描边。 */
+/** 在弹层 (对话框, 抽屉, 菜单) 的内容里: 弹层已经是玻璃, 里面的玻璃件 (Field 等) 不叠第二层, 退成 [liuliWash] 薄涂 (liuli.css 169-185)。 */
+internal val LocalInOverlay = staticCompositionLocalOf { false }
+
+/** 琉璃表面: 裁成 shape, 有取样源时模糊下面的内容; 在弹层里是薄涂 [liuliWash]; 都没有时铺不透明亚克力色; 不描边。 */
 @Composable
 fun Modifier.liuli(shape: Shape, weight: LiuliWeight = LiuliWeight.Standard, backdrop: HazeState? = LocalBackdrop.current): Modifier {
+    if (backdrop == null && LocalInOverlay.current) return liuliWash(shape, weight)
     val clipped = clip(shape)
     val tint = Aioa.colors.acrylic
     return if (backdrop == null) {
-        clipped.background(Liuli.opaque(weight, tint))
+        liuliSolid(shape, weight)
     } else {
         val style = remember(weight, tint) {
             HazeBlurStyle {
@@ -146,3 +150,8 @@ fun Modifier.liuli(shape: Shape, weight: LiuliWeight = LiuliWeight.Standard, bac
 @Composable
 fun Modifier.liuliWash(shape: Shape, weight: LiuliWeight = LiuliWeight.Standard): Modifier =
     clip(shape).background(Aioa.colors.acrylic.copy(alpha = weight.alpha))
+
+/** 不透明的琉璃 (没有取样源时的退化): 裁成 shape, 铺这一档的不透明亚克力色。弹层窗口自己的面板在没有壁纸时也用它。 */
+@Composable
+fun Modifier.liuliSolid(shape: Shape, weight: LiuliWeight = LiuliWeight.Standard): Modifier =
+    clip(shape).background(Liuli.opaque(weight, Aioa.colors.acrylic))

@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.Sheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,7 +16,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import com.hengxin.aioa.kit.Text as KitText
 import androidx.compose.runtime.Composable
@@ -163,7 +163,7 @@ fun SenderEditSheet(sid: String, fallbackName: String, dir: ChatDirectory, close
                 KitText("这个发送者还没登记 (不是系统发送者或 Agent), 只能看。", MaterialTheme.colorScheme.outline, 13, maxLines = Int.MAX_VALUE)
             } else {
                 val label = if (info.agent) "名字 (和 Agent 设置里的名字是同一个)" else "名字 (留空用默认名 ${info.name})"
-                OutlinedTextField(name, { name = it.take(NAME_MAX) }, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true)
+                Field(name, { name = it.take(NAME_MAX) }, Modifier.fillMaxWidth(), label = label)
                 SheetRow("保存名字") {
                     scope.launch { error = dir.renameSender(sid, name.trim().ifEmpty { null }, info.agent); if (error == null) close() }
                 }

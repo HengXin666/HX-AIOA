@@ -43,16 +43,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -67,7 +65,7 @@ private val DRAWER_SPRING = spring<Float>(dampingRatio = 0.92f, stiffness = 520f
 internal val BAR_HEIGHT = 56.dp
 private val MENU_WIDTH = 248.dp
 private const val MENU_ENTER_MS = 160
-private const val MENU_FROM_SCALE = 0.92f
+private val MENU_INSET = 8.dp
 
 /** 首页侧边栏的开合进度 0..1: 拖动时同步跟手 (drag), 松手后由动画吸附到开或关。 */
 @Stable
@@ -233,7 +231,7 @@ data class MenuEntry(
     val label: String = "",
 )
 
-/** 右上角菜单: 从圆圈按钮处缩放展开, 深色下是 ChatGPT 那种浮起的灰卡片。 */
+/** 右上角菜单: 琉璃浮层 ([GlassPopup], layout.css 775-871), 按 alignment 贴着父布局的那个角 (同 Popup 对齐), 只淡入。 */
 @Composable
 fun DropMenu(
     visible: Boolean,
@@ -245,47 +243,18 @@ fun DropMenu(
     width: Dp = MENU_WIDTH,
     header: (@Composable () -> Unit)? = null,
 ) {
-    val shown by animateFloatAsState(if (visible) 1f else 0f, tween(MENU_ENTER_MS, easing = FastOutSlowInEasing))
-    if (shown == 0f && !visible) return
     val c = Aioa.colors
-    val origin = if (alignment == Alignment.TopEnd) TransformOrigin(1f, 0f) else TransformOrigin(0.5f, 0f)
-    Popup(alignment = alignment, offset = offset, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
-        Column(
-            Modifier.padding(8.dp).width(width)
-                .graphicsLayer {
-                    alpha = shown
-                    val s = MENU_FROM_SCALE + (1f - MENU_FROM_SCALE) * shown
-                    scaleX = s; scaleY = s; transformOrigin = origin
-                }
-                .shadow(16.dp, RoundedCornerShape(16.dp))
-                .clip(RoundedCornerShape(16.dp))
-                .background(c.popover)
-                .border(1.dp, c.border.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
-                .padding(vertical = 6.dp),
-        ) {
-            header?.invoke()
-            entries.forEach { e ->
-                if (e.divider) Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(c.border.copy(alpha = 0.6f)))
-                if (e.label.isNotEmpty()) Text(e.label, c.textSecondary, 12, Modifier.padding(start = 16.dp, top = 4.dp, bottom = 2.dp))
-                MenuRow(e) { onPick(e) }
-            }
+    val inset = with(LocalDensity.current) { MENU_INSET.roundToPx() }
+    GlassPopup(visible, onDismiss, { a, s, _ ->
+        val at = alignment.align(s, IntSize(a.width - 2 * inset, a.height - 2 * inset), LayoutDirection.Ltr)
+        IntOffset(a.left + inset + at.x + offset.x, a.top + inset + at.y + offset.y)
+    }, Modifier.width(width).padding(vertical = 6.dp)) {
+        header?.invoke()
+        entries.forEach { e ->
+            if (e.divider) GlassMenuDivider()
+            if (e.label.isNotEmpty()) Text(e.label, c.textSecondary, 12, Modifier.padding(start = 16.dp, top = 4.dp, bottom = 2.dp))
+            Box(Modifier.padding(horizontal = 6.dp)) { GlassMenuItem(e.title, { onPick(e) }, e.icon, e.danger, hint = e.hint) }
         }
-    }
-}
-
-@Composable
-private fun MenuRow(e: MenuEntry, onClick: () -> Unit) {
-    val c = Aioa.colors
-    val tint = if (e.danger) c.danger else c.text
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 6.dp).clip(RoundedCornerShape(10.dp)).pointerTap(onClick)
-            .padding(horizontal = 10.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Icon(e.icon, tint, 18.dp)
-        Text(e.title, tint, 15, Modifier.weight(1f))
-        if (e.hint.isNotEmpty()) Text(e.hint, c.textSecondary, 13)
     }
 }
 
