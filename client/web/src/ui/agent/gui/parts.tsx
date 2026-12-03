@@ -14,6 +14,7 @@ export const SETTINGS = "settings";
 export const GUIDE = "guide";
 export const USAGE = "usage";
 export const ISSUES = "issues";
+export const WORKFLOWS = "workflows";
 export const DIAG = "diag";
 export const guiLink = (...path: string[]): string => link("agent", GUI, ...path);
 export const sessionLink = (host: string, sid: string): string => guiLink(host, sid);

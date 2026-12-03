@@ -70,6 +70,8 @@ async function run(ctx, conn, m, p) {
   if (m.startsWith("pr/")) return prHx(ctx.sess(p.sid).info.cwd, m, p);
   // Issue: issue/repo, list, view, comment, state, edit, create, labels, people (gh; 会话或页面选的项目目录)
   if (m.startsWith("issue/")) return issueHx(issueCwd(p, p.sid ? ctx.sess(p.sid).info.cwd : undefined), m, p);
+  // 工作流: workflow/defs, runs, run, start, answer, resume, cancel (定义在项目 .hxoa/workflows)
+  if (m.startsWith("workflow/")) return ctx.workflow.hx(m, p);
   // 项目脚本: scripts/list, scripts/save (按会话所在项目)
   if (m.startsWith("scripts/")) return scriptsHx(store.home, p.sid ? ctx.sess(p.sid).info : { cwd: String(p.cwd ?? "") }, m, p);
   switch (m) {
