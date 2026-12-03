@@ -20,6 +20,8 @@ import {
   type CloudAgentSent,
   type CloudAgentWorkspace,
   type CloudMessage,
+  type CloudMessagePage,
+  cloudPageOf,
   type CloudQuotaReport,
   type CloudRun,
   type CloudRunStatus,
@@ -462,9 +464,9 @@ export class CloudAgentService {
     }));
   }
 
-  async projectMessages(id: string, accountId: string, projectId: string, limit = CLOUD_AGENT_MESSAGE_LIMIT): Promise<CloudMessage[]> {
-    const body = await this.call(id, "GET", `/accounts/${enc(accountId)}/projects/${enc(projectId)}/messages?limit=${limit}`);
-    return arr(body.messages).map(normalizerOf(id, this.row(id).base, accountId));
+  async projectMessages(id: string, accountId: string, projectId: string, limit = CLOUD_AGENT_MESSAGE_LIMIT, before?: string): Promise<CloudMessagePage> {
+    const body = await this.call(id, "GET", `/accounts/${enc(accountId)}/projects/${enc(projectId)}/messages?limit=${limit}${before ? `&before=${enc(before)}` : ""}`);
+    return { messages: arr(body.messages).map(normalizerOf(id, this.row(id).base, accountId)), ...cloudPageOf(body) };
   }
 
   async sendToProject(id: string, accountId: string, projectId: string, text: string): Promise<{ accepted: true; projectId: string; messageId?: string }> {
@@ -477,7 +479,7 @@ export class CloudAgentService {
   /** Agent 的消息, 只打一次远端; 调用方知道会话 (发送返回的 accountId / projectId) 时直接取那个会话。 */
   async messages(id: string, agentId: string, scope: MessageScope = {}, limit = CLOUD_AGENT_MESSAGE_LIMIT): Promise<CloudMessage[]> {
     const safe = Math.max(1, Math.min(CLOUD_AGENT_MAX_MESSAGE_LIMIT, Math.floor(limit)));
-    if (scope.accountId && scope.projectId) return this.projectMessages(id, scope.accountId, scope.projectId, safe);
+    if (scope.accountId && scope.projectId) return (await this.projectMessages(id, scope.accountId, scope.projectId, safe)).messages;
     const body = await this.call(id, "GET", `/bots/${enc(agentId)}/messages?limit=${safe}`);
     return arr(body.messages).map(normalizerOf(id, this.row(id).base));
   }

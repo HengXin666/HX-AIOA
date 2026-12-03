@@ -72,8 +72,25 @@ test("parseCloudMedia: 有接入与账号才改写成代理地址, signedUrl 优
 
 test("会话消息: 附件带这条接入与账号的代理地址", async () => {
   const { s, id } = await setup(() => Response.json({ ok: true, messages: [{ id: "m1", role: "assistant", text: "", createdAt: 1, artifacts: [{ name: "图.png", path: "harkatt://k", mimeType: "image/png" }] }] }));
-  const [m] = await s.projectMessages(id, "a1", "p1");
+  const [m] = (await s.projectMessages(id, "a1", "p1")).messages;
   assert.equal(m!.media![0]!.url, P.cloudMediaProxyUrl(id, "a1", "harkatt://k"));
+});
+
+test("会话消息翻页: before 透传给上游, 有 hasMore 才回翻页字段, 旧云端只给一页", async () => {
+  const { s, id, seen } = await setup((u) =>
+    Response.json(u.searchParams.get("before") ? { ok: true, messages: [], hasMore: false, nextBefore: null } : { ok: true, messages: [{ id: "m1", role: "user", text: "x", createdAt: 1 }], hasMore: true, nextBefore: "eyJza2lwIjoxfQ" }),
+  );
+  const first = await s.projectMessages(id, "a1", "p1", 10);
+  assert.deepEqual([first.hasMore, first.nextBefore, first.messages.length], [true, "eyJza2lwIjoxfQ", 1]);
+  const older = await s.projectMessages(id, "a1", "p1", 10, first.nextBefore!);
+  assert.match(seen.at(-1)!.url, /limit=10&before=eyJza2lwIjoxfQ$/);
+  assert.deepEqual([older.hasMore, older.nextBefore], [false, null]);
+  const old = await setup(() => Response.json({ ok: true, messages: [] }));
+  const page = await old.s.projectMessages(old.id, "a1", "p1");
+  assert.equal("hasMore" in page, false);
+  assert.deepEqual(P.cloudPageOf({ hasMore: true, nextBefore: "坏/游标" }), { hasMore: false, nextBefore: null });
+  assert.equal(P.isCloudAgentCursor("a_b-C9"), true);
+  assert.equal(P.isCloudAgentCursor("a.b"), false);
 });
 
 test("代理: 带令牌转上游附件接口, 回传类型与安全头", async () => {

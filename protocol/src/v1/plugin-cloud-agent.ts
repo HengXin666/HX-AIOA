@@ -44,6 +44,9 @@ export const PATH_CLOUD_AGENT_GROUPS = `${PATH_CLOUD_AGENT_GATEWAY}/groups`;
 export const PATH_CLOUD_AGENT_GROUP = `${PATH_CLOUD_AGENT_GROUPS}/{groupId}`;
 export const PATH_CLOUD_AGENT_PROJECTS = `${PATH_CLOUD_AGENT_GATEWAY}/accounts/{accountId}/projects`;
 export const PATH_CLOUD_AGENT_PROJECT_MESSAGES = `${PATH_CLOUD_AGENT_PROJECTS}/{projectId}/messages`;
+// 往前翻一页: 带上一页给的 nextBefore (上游不透明游标); 旧云端不给 hasMore, 客户端只显示最新一页
+export const QUERY_CLOUD_AGENT_BEFORE = "before";
+export const isCloudAgentCursor = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{1,512}$/.test(v);
 // 停止一个会话正在跑的回复; 云端还没有这个接口 (404) 时回 { ok: false, unsupported: true }, 客户端只停本地等待
 export const PATH_CLOUD_AGENT_STOP = `${PATH_CLOUD_AGENT_PROJECTS}/{projectId}/stop`;
 export type CloudAgentStopped = { ok: boolean; unsupported?: boolean };
@@ -108,6 +111,16 @@ export type CloudMessageBlock =
 // 相对路径 / 同 base 的上游地址, 要带 AIOA 凭据取; 云端没有这个附件时代理回 404); 不知道账号时不给 url
 export type CloudMedia = { kind: "image" | "file"; name?: string; url?: string; mime?: string; size?: number };
 export const CLOUD_AGENT_MAX_MEDIA = 20;
+
+/** 一页会话消息; hasMore / nextBefore 只在上游支持往前翻时有。 */
+export type CloudMessagePage = { messages: CloudMessage[]; hasMore?: boolean; nextBefore?: string | null };
+
+/** 上游一页的翻页字段: 没有 hasMore (旧云端) 就什么都不给, 游标不合法当没有更早的。 */
+export function cloudPageOf(body: Record<string, unknown>): Omit<CloudMessagePage, "messages"> {
+  if (typeof body.hasMore !== "boolean") return {};
+  const next = isCloudAgentCursor(body.nextBefore) ? body.nextBefore : null;
+  return { hasMore: body.hasMore && next !== null, nextBefore: next };
+}
 
 export type CloudMessage = {
   id: string;

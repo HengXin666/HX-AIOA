@@ -4,6 +4,11 @@ import type { CloudAgentStreamEvent, CloudLiveTool, CloudMedia, CloudMessage, Cl
 export type Streaming = { messageId: string; text: string; tools?: CloudLiveTool[]; media?: CloudMedia[] };
 // 等的是最新发出的那条; 运行中又发了 (插话), 旧的记进 replaced 不再单独等, 免得 Hark 把插话并进同一条回复时旧的挂到超时
 export type Waiting = { messageId: string; since: number; replaced: string[] };
+export type Failed = { text: string };
+// 点了停止: 云端不支持远端停止时如实说; 之后会话状态里的 "在工作" 不再挂气泡, 直到再发或又有逐字
+export type Stopped = { unsupported: boolean };
+// 事件流 busy / typing 给的这个账号的忙闲 (比 20 秒一次的会话列表新), 列表重取后以列表为准
+export type Acct = { busy: boolean; text?: string };
 export const WORKING_ID = "working";
 const RUNNING = /^(running|pending|active|started|working|queued)$/i;
 

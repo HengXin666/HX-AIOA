@@ -72,6 +72,9 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
     val c = Aioa.colors
     var projects by remember { mutableStateOf<List<CaProject>?>(null) }
     var list by remember { mutableStateOf<List<CaMessage>?>(null) }
+    // 往上翻的更早几页 (滚到顶按上游游标取一页); olderBusy 去重连着来的 onReachTop
+    var older by remember { mutableStateOf(CaOlder()) }
+    var olderBusy by remember { mutableStateOf(false) }
     var loadErr by remember { mutableStateOf("") }
     var wait by remember { mutableStateOf<Waiting?>(null) }
     var live by remember { mutableStateOf<Streaming?>(null) }
@@ -124,10 +127,12 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
         val t = target ?: return null
         val at = chatKey
         return try {
-            val server = api.messages(t)
+            val page = api.page(t)
+            val server = page.messages
             if (curChat != at) return null
             loadErr = ""
             list = server
+            older = seenLatest(older, page)
             server
         } catch (e: CancellationException) {
             throw e
@@ -164,6 +169,8 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
     // 换会话: 清掉旧的; 这个会话有还在回复的 (云端回调没到) 就接着等
     LaunchedEffect(chatKey) {
         list = null
+        older = CaOlder()
+        olderBusy = false
         ca.reset()
         live = null
         failed = null
@@ -228,6 +235,29 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
             // 单次失败不打断, 回调与下一轮兜底
             val r = runCatching { api.reply(t, w.messageId) }.getOrNull() ?: continue
             if (!r.pending) { finish(); break }
+        }
+    }
+
+    // 滚到顶: 按上游游标取更早一页, prepend 到前面 (列表倒排按 id 定位, 位置不跳); 旧云端没有游标就只有最新一页
+    fun loadOlder() {
+        val t = target ?: return
+        val o = older
+        if (olderBusy || !o.canLoad()) return
+        olderBusy = true
+        val at = chatKey
+        scope.launch {
+            try {
+                val page = api.page(t, o.next)
+                if (curChat == at) older = addOlder(older, page)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // 这次没取到, 下次翻到顶再试
+            } finally {
+                if (curChat == at) olderBusy = false
+            }
+            // 翻到的一页太短时列表还停在 "近顶", onReachTop 不会再来: 不够一屏就接着取
+            if (curChat == at && older.canLoad() && withOlder(older.items, list.orEmpty()).size < CA_HISTORY) loadOlder()
         }
     }
 
@@ -308,7 +338,9 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
     val liveText = liveHere?.text ?: h.live?.text ?: account.activity
     val forbidden = isForbidden(loadErr) || isForbidden(projErr)
     val working = if (busyHere) CaWorking(live?.messageId ?: WORKING_ID, live?.text.orEmpty(), live?.tools) else null
-    LaunchedEffect(list, working, failed, agent) { ca.sync(list.orEmpty(), working, failed, me, agent, System.currentTimeMillis()) }
+    LaunchedEffect(list, older.items, older.more, working, failed, agent) {
+        ca.sync(withOlder(older.items, list.orEmpty()), working, failed, me, agent, System.currentTimeMillis(), noOlder = older.more == false)
+    }
     SideEffect {
         room.subtitle = if (busyHere) liveText ?: WORKING_TEXT else headline(h.stream, h.quota?.q, account)
         room.live = busyHere
@@ -324,7 +356,7 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
         add(ChatAction(if (notify.on) "bell" else "bell-off", if (notify.on) "提醒已开" else "提醒已关", run = notify.toggle))
         add(ChatAction("file", "文件") { toast(NO_UPLOAD) })
     }
-    val handler = CaHandler(ca, { b -> post(b) }, { stop() }, h.onInfo, h.onBack, tray)
+    val handler = CaHandler(ca, { b -> post(b) }, { stop() }, h.onInfo, h.onBack, tray) { loadOlder() }
     ChatRoom(
         room, handler, account.label, modifier = modifier.imePadding(),
         banner = {
