@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.Aioa
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import com.hengxin.aioa.kit.Text as KitText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,8 +27,6 @@ import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.ui.chat.GroupRoomPage
 
 internal val PAD = 12.dp
-private val ONLINE = Color(0xFF34C759)
-private val OFFLINE = Color(0xFFFF9500)
 private const val BACK_ROTATE = 90f
 
 /** 消息栏: 群列表 / 收藏 / 某个群的消息 / 群设置。 */
@@ -59,13 +59,8 @@ internal fun Header(title: String, online: Boolean, onBack: (() -> Unit)? = null
     Row(Modifier.fillMaxWidth().padding(horizontal = PAD, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) BackButton(onBack)
         Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        Box(Modifier.padding(start = 8.dp).size(8.dp).background(if (online) ONLINE else OFFLINE, CircleShape))
-        Text(
-            stringResource(if (online) R.string.status_online else R.string.status_offline),
-            Modifier.padding(start = 4.dp).weight(1f),
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.outline,
-        )
+        Box(Modifier.padding(start = 8.dp).size(8.dp).background(if (online) Aioa.colors.success else Aioa.colors.warning, CircleShape))
+        KitText(stringResource(if (online) R.string.status_online else R.string.status_offline), MaterialTheme.colorScheme.outline, 12, Modifier.padding(start = 4.dp).weight(1f), maxLines = Int.MAX_VALUE)
         action?.invoke()
     }
 }

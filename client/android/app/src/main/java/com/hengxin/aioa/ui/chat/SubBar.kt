@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.pointerTap
@@ -46,12 +47,12 @@ fun SubBar(
     val c = Aioa.colors
     Column(Modifier.background(c.background)) {
         Row(Modifier.fillMaxWidth().height(BAR_H).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.height(RIGHT_BOX).clip(RoundedCornerShape(12.dp)).pointerTap(onBack).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.height(RIGHT_BOX).clip(RoundedCornerShape(AioaShape.control)).pointerTap(onBack).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(back, c.text, 24.dp)
                 if (backCount > 0) Text(if (backCount > MAX_BADGE) "$MAX_BADGE+" else "$backCount", c.textSecondary, 15)
             }
             Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).then(if (onTitle != null) Modifier.pointerTap(onTitle) else Modifier),
+                Modifier.weight(1f).clip(RoundedCornerShape(AioaShape.control)).then(if (onTitle != null) Modifier.pointerTap(onTitle) else Modifier),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(title, c.text, 17, weight = FontWeight.SemiBold)

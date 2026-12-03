@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import com.hengxin.aioa.kit.Text as KitText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -155,11 +156,11 @@ fun SenderEditSheet(sid: String, fallbackName: String, dir: ChatDirectory, close
                 SenderFace(sid, info?.display ?: fallbackName, 48.dp, Modifier.clickable { if (!busy) pick() })
                 Column(Modifier.padding(start = 12.dp)) {
                     Text(info?.display ?: fallbackName, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    Text(if (info?.alias != null) "$sid · 默认名 ${info.name}" else sid, fontSize = 12.sp, color = MaterialTheme.colorScheme.outline)
+                    KitText(if (info?.alias != null) "$sid · 默认名 ${info.name}" else sid, MaterialTheme.colorScheme.outline, 12, maxLines = Int.MAX_VALUE)
                 }
             }
             if (info == null) {
-                Text("这个发送者还没登记 (不是系统发送者或 Agent), 只能看。", fontSize = 13.sp, color = MaterialTheme.colorScheme.outline)
+                KitText("这个发送者还没登记 (不是系统发送者或 Agent), 只能看。", MaterialTheme.colorScheme.outline, 13, maxLines = Int.MAX_VALUE)
             } else {
                 val label = if (info.agent) "名字 (和 Agent 设置里的名字是同一个)" else "名字 (留空用默认名 ${info.name})"
                 OutlinedTextField(name, { name = it.take(NAME_MAX) }, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true)
@@ -168,9 +169,9 @@ fun SenderEditSheet(sid: String, fallbackName: String, dir: ChatDirectory, close
                 }
                 SheetRow(if (busy) "正在上传..." else "换头像") { if (!busy) pick() }
                 if (info.avatar != null) SheetRow("头像恢复默认") { dir.clearSenderAvatar(sid) }
-                Text("所有群里这个发送者都会换掉, 其它设备同步; 改名后新消息按新名字发。", fontSize = 12.sp, color = MaterialTheme.colorScheme.outline)
+                KitText("所有群里这个发送者都会换掉, 其它设备同步; 改名后新消息按新名字发。", MaterialTheme.colorScheme.outline, 12, maxLines = Int.MAX_VALUE)
             }
-            error?.let { Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.error) }
+            error?.let { KitText(it, MaterialTheme.colorScheme.error, 13, maxLines = Int.MAX_VALUE) }
         }
     }
 }
@@ -179,5 +180,5 @@ private const val NAME_MAX = 32
 
 @Composable
 private fun SheetRow(label: String, onClick: () -> Unit) {
-    Text(label, Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp), fontSize = 15.sp, color = MaterialTheme.colorScheme.primary)
+    KitText(label, MaterialTheme.colorScheme.primary, 15, Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp), maxLines = Int.MAX_VALUE)
 }

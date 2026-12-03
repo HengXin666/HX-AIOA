@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.page
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
@@ -23,6 +24,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
+import com.hengxin.aioa.kit.Text as KitText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,6 +44,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.pressable
 import kotlinx.coroutines.Job
@@ -78,14 +81,14 @@ fun MailDetail(t: MailThread, s: MailState, back: () -> Unit) {
     Column(Modifier.fillMaxSize().background(c.page)) {
         Row(Modifier.fillMaxWidth().background(c.surface).padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(44.dp).clip(CircleShape).pressable(back), contentAlignment = Alignment.Center) { Icon("chevron-left", c.text, 24.dp) }
-            Text(if (t.items.size > 1) "${m.vendor} · ${t.items.size} 封" else m.vendor, Modifier.weight(1f), color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            KitText(if (t.items.size > 1) "${m.vendor} · ${t.items.size} 封" else m.vendor, c.text, 15, Modifier.weight(1f), weight = FontWeight.SemiBold, maxLines = 1)
             Box(Modifier.size(44.dp).clip(CircleShape).pressable { settings = true }, contentAlignment = Alignment.Center) { Icon("sliders-horizontal", c.textSecondary, 20.dp) }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Column(Modifier.fillMaxWidth().background(c.surface).padding(MAIL_PAD.dp)) {
                 val sub = tr.subject.takeIf { tr.showing }
                 SelectionContainer { Text(sub ?: m.subject, color = c.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, lineHeight = 27.sp) }
-                if (sub != null) Text(m.subject, Modifier.padding(top = 2.dp), color = c.textSecondary, fontSize = 12.sp, lineHeight = 17.sp)
+                if (sub != null) Paragraph(m.subject, c.textSecondary, 12, modifier = Modifier.padding(top = 2.dp))
                 Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     m.category?.let { Tag(it, c.textSecondary) }
                     if (m.spoof) Tag("可疑: 发件域名校验失败", c.danger)
@@ -113,8 +116,8 @@ private fun Sender(m: MailItem) {
     Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         MailAvatar(m.from, m.name ?: m.vendor, 40.dp)
         Column(Modifier.padding(start = 12.dp).weight(1f)) {
-            Text(m.name ?: m.from, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${m.from} · ${mailTime(context, m.ts)}", color = c.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            KitText(m.name ?: m.from, c.text, 15, weight = FontWeight.SemiBold, maxLines = 1)
+            KitText("${m.from} · ${mailTime(context, m.ts)}", c.textSecondary, 12, maxLines = 1)
         }
     }
 }
@@ -124,7 +127,7 @@ private fun Sender(m: MailItem) {
 private fun Recipient(m: MailItem) {
     val c = Aioa.colors
     var open by remember { mutableStateOf(false) }
-    Column(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.surfaceAlt).clickable { open = !open }.animateContentSize().padding(horizontal = 12.dp, vertical = 10.dp)) {
+    Column(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(AioaShape.control)).background(c.surfaceAlt).clickable { open = !open }.animateContentSize().padding(horizontal = 12.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(buildAnnotatedString {
                 append("发给 ")
@@ -144,8 +147,8 @@ private fun Recipient(m: MailItem) {
 private fun Line(k: String, v: String) {
     val c = Aioa.colors
     Row(Modifier.padding(top = 6.dp)) {
-        Text(k, Modifier.width(52.dp), color = c.textSecondary, fontSize = 12.sp)
-        Text(v, color = c.text, fontSize = 12.sp)
+        KitText(k, c.textSecondary, 12, Modifier.width(52.dp), maxLines = Int.MAX_VALUE)
+        KitText(v, c.text, 12, maxLines = Int.MAX_VALUE)
     }
 }
 
@@ -153,17 +156,17 @@ private fun Line(k: String, v: String) {
 private fun Others(t: MailThread, cur: String, pick: (String) -> Unit) {
     val c = Aioa.colors
     val context = LocalContext.current
-    Text("同一主题 ${t.items.size} 封", Modifier.padding(start = MAIL_PAD.dp, top = 16.dp, bottom = 6.dp), color = c.textSecondary, fontSize = 12.sp)
-    Column(Modifier.padding(horizontal = MAIL_PAD.dp).clip(RoundedCornerShape(12.dp)).background(c.surface)) {
+    KitText("同一主题 ${t.items.size} 封", c.textSecondary, 12, Modifier.padding(start = MAIL_PAD.dp, top = 16.dp, bottom = 6.dp), maxLines = Int.MAX_VALUE)
+    Column(Modifier.padding(horizontal = MAIL_PAD.dp).clip(RoundedCornerShape(AioaShape.control)).background(c.surface)) {
         t.items.forEachIndexed { i, x ->
             if (i > 0) HorizontalDivider(color = c.border, thickness = 0.5.dp)
             val on = x.id == cur
             Row(Modifier.fillMaxWidth().clickable { pick(x.id) }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(x.name ?: x.from, color = if (on) c.accent else c.text, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
-                    Text(x.preview.ifEmpty { x.subject }, color = c.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    KitText(x.name ?: x.from, if (on) c.accent else c.text, 15, weight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
+                    KitText(x.preview.ifEmpty { x.subject }, c.textSecondary, 12, maxLines = 1)
                 }
-                Text(mailTime(context, x.ts), color = c.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
+                KitText(mailTime(context, x.ts), c.textSecondary, 12, Modifier.padding(start = 8.dp), maxLines = Int.MAX_VALUE)
             }
         }
     }
@@ -188,9 +191,9 @@ private fun ActionBar(m: MailItem, s: MailState, forward: (Boolean) -> Unit, del
 @Composable
 private fun Action(icon: String, label: String, onClick: () -> Unit) {
     val c = Aioa.colors
-    Column(Modifier.clip(RoundedCornerShape(10.dp)).pressable(onClick).padding(horizontal = 18.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.clip(RoundedCornerShape(AioaShape.control)).pressable(onClick).padding(horizontal = 18.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(icon, c.textSecondary, 20.dp)
-        Text(label, color = c.textSecondary, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+        KitText(label, c.textSecondary, 11, Modifier.padding(top = 2.dp), maxLines = Int.MAX_VALUE)
     }
 }
 

@@ -51,6 +51,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -80,11 +81,11 @@ private const val CURSOR_MS = 1000
 
 val Who.isMe: Boolean get() = kind == WhoKind.Me
 
-/** 我方气泡: 自上而下略加深的蓝, 白字; 渐变只差一档, 让气泡有一点体积而不是平贴。 */
+/** 我方气泡 (布局 v2 S03): 平涂蓝, 白字, 无边无光。 */
 @Composable
 private fun mineBubble(): Brush =
-    if (Aioa.tokens.dark) Brush.verticalGradient(listOf(Color(0xFF4381F8), Color(0xFF2F67E8)))
-    else Brush.verticalGradient(listOf(Color(0xFF3A93FF), Color(0xFF1C78F2)))
+    if (Aioa.tokens.dark) SolidColor(Color(0xFF3A74EE))
+    else SolidColor(Color(0xFF1C78F2))
 
 /** 对方气泡: 深色比底亮一档加一条极细亮边; 浅色是白底加极细暗边。 */
 @Composable

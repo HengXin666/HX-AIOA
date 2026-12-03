@@ -45,11 +45,18 @@ import androidx.compose.ui.unit.sp
 private const val INPUT_SP = 16
 private val DOCK_AVATAR = 30.dp
 private val DOCK_OVERLAP = 9.dp
-private val COMPOSER_H = 48.dp
+private val COMPOSER_H = 56.dp
+private val DOCK_KEY = 44.dp
+private val DOCK_R = 28.dp
+private val CHIP_H = 28.dp
 private val EXTRA_W = 64.dp
 private const val END_SEND = 0
 private const val END_STOP = 1
 private const val END_MIC = 2
+
+/** 坞里的芯片 (布局 v2 S08): 写给谁, 引用几条, 附件; onRemove 非空时带 ✕。 */
+@Immutable
+data class ComposerChip(val id: String, val label: String, val icon: String? = null, val onRemove: (() -> Unit)? = null)
 
 /** 一个驻留 / 后台的 Agent: running = 正在干活 (头像外转荧光弧), 否则静止待命。 */
 @Immutable
@@ -141,7 +148,8 @@ private fun ExtrasTray(open: Boolean, extras: List<ChatAction>, onClose: () -> U
 }
 
 /**
- * 输入栏: 一整条悬浮的玻璃胶囊, 左边 + , 中间输入, 右边有字时麦克风换成蓝色发送钮 (缩放淡入)。
+ * 输入坞 (布局 v2 S08): 一整块悬浮玻璃, 最小 56 高圆角 28; 上面可选芯片行 (写给谁, 引用) 与一行说明, 下面左 + , 中间输入,
+ * onMention 非空时有 @ 键, 右边有字时麦克风换成蓝色发送钮 (缩放淡入)。
  * 发送由调用方插入气泡并清空文字, 气泡入场见 [chatEntrance]。
  * running = 有回复在跑: 输入框空着时右边是停止钮 (有字仍是发送, 运行中也能插话); extras 非空时 + 号展开 [ExtrasTray]。
  */
@@ -162,6 +170,9 @@ fun ChatComposer(
     extras: List<ChatAction> = emptyList(),
     extrasOpen: Boolean = false,
     onExtras: (Boolean) -> Unit = {},
+    chips: List<ComposerChip> = emptyList(),
+    chipNote: String = "",
+    onMention: (() -> Unit)? = null,
 ) {
     val c = Aioa.colors
     val pill = RoundedCornerShape(percent = 50)
@@ -170,37 +181,56 @@ fun ChatComposer(
         Box(Modifier.padding(bottom = 8.dp)) { AgentDock(agents, dockSelected, onDockSelect) }
         ReplyBar(replyTo, onCancelReply)
         ExtrasTray(extrasOpen, extras) { onExtras(false) }
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = COMPOSER_H).overlaySkin(RoundedCornerShape(24.dp), 24.dp).padding(horizontal = 6.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier.size(36.dp).clip(CircleShape).pressable { if (extras.isNotEmpty()) onExtras(!extrasOpen) },
-                contentAlignment = Alignment.Center,
-            ) { Icon(if (extrasOpen && extras.isNotEmpty()) "x" else "plus", c.textSecondary, 20.dp) }
-            Box(Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 6.dp)) {
-                if (text.isEmpty()) Text(placeholder, c.textSecondary, INPUT_SP)
-                BasicTextField(
-                    text, onText, Modifier.fillMaxWidth(), maxLines = 6,
-                    textStyle = TextStyle(color = c.text, fontSize = INPUT_SP.sp, fontFamily = LocalFonts.current.text),
-                    cursorBrush = SolidColor(send),
-                )
-            }
-            val key = if (text.isNotBlank()) END_SEND else if (running) END_STOP else END_MIC
-            AnimatedContent(
-                key,
-                transitionSpec = { (scaleIn(Springs.snappy(), .6f) + fadeIn(tween(120))) togetherWith (scaleOut(tween(85), .6f) + fadeOut(tween(85))) },
-            ) { k ->
-                when (k) {
-                    END_SEND -> Box(Modifier.size(36.dp).clip(pill).background(send).pressable(onSend), contentAlignment = Alignment.Center) {
-                        Icon("arrow-up", Color.White, 18.dp)
-                    }
-                    // 停止用前景色实心圆 + 方块, 与蓝色发送钮一眼分开
-                    END_STOP -> Box(Modifier.size(36.dp).clip(pill).background(c.text).pressable(onStop), contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(c.background))
-                    }
-                    else -> Box(Modifier.size(36.dp).clip(CircleShape).pressable {}, contentAlignment = Alignment.Center) { Icon("mic", c.textSecondary, 19.dp) }
+        // 坞外壳 (T4): 芯片行与说明在输入行上面, 同一块玻璃
+        Column(Modifier.fillMaxWidth().heightIn(min = COMPOSER_H).overlaySkin(RoundedCornerShape(DOCK_R), DOCK_R).padding(horizontal = 6.dp, vertical = 6.dp)) {
+            if (chips.isNotEmpty()) ChipRow(chips)
+            if (chipNote.isNotEmpty()) Text(chipNote, c.textSecondary, 12, Modifier.padding(start = 10.dp, bottom = 4.dp))
+            Row(Modifier.fillMaxWidth().heightIn(min = DOCK_KEY), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(DOCK_KEY).clip(CircleShape).pressable { if (extras.isNotEmpty()) onExtras(!extrasOpen) },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(if (extrasOpen && extras.isNotEmpty()) "x" else "plus", c.textSecondary, 20.dp) }
+                Box(Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 6.dp)) {
+                    if (text.isEmpty()) Text(placeholder, c.textSecondary, INPUT_SP)
+                    BasicTextField(
+                        text, onText, Modifier.fillMaxWidth(), maxLines = 6,
+                        textStyle = TextStyle(color = c.text, fontSize = INPUT_SP.sp, fontFamily = LocalFonts.current.text),
+                        cursorBrush = SolidColor(send),
+                    )
                 }
+                onMention?.let { m -> Box(Modifier.size(DOCK_KEY).clip(CircleShape).pressable(m), contentAlignment = Alignment.Center) { Icon("at-sign", c.textSecondary, 19.dp) } }
+                val key = if (text.isNotBlank()) END_SEND else if (running) END_STOP else END_MIC
+                AnimatedContent(
+                    key,
+                    transitionSpec = { (scaleIn(Springs.snappy(), .6f) + fadeIn(tween(120))) togetherWith (scaleOut(tween(85), .6f) + fadeOut(tween(85))) },
+                ) { k ->
+                    when (k) {
+                        END_SEND -> Box(Modifier.size(DOCK_KEY).clip(pill).background(send).pressable(onSend), contentAlignment = Alignment.Center) {
+                            Icon("arrow-up", Color.White, 18.dp)
+                        }
+                        // 停止用前景色实心圆 + 方块, 与蓝色发送钮一眼分开
+                        END_STOP -> Box(Modifier.size(DOCK_KEY).clip(pill).background(c.text).pressable(onStop), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(c.background))
+                        }
+                        else -> Box(Modifier.size(DOCK_KEY).clip(CircleShape).pressable {}, contentAlignment = Alignment.Center) { Icon("mic", c.textSecondary, 19.dp) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 芯片行: 高 28, 圆角 6, 横向滚动 (不是手势)。 */
+@Composable
+private fun ChipRow(chips: List<ComposerChip>) {
+    val c = Aioa.colors
+    val shape = RoundedCornerShape(AioaShape.tag)
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 6.dp, end = 6.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        chips.forEach { ch ->
+            Row(Modifier.heightIn(min = CHIP_H).raisedSkin(shape).padding(start = 8.dp, end = if (ch.onRemove != null) 2.dp else 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                ch.icon?.let { Icon(it, c.textSecondary, 14.dp) }
+                Text(ch.label, c.text, 12, weight = FontWeight.Medium)
+                ch.onRemove?.let { r -> Box(Modifier.size(CHIP_H).clip(CircleShape).pressable(r), contentAlignment = Alignment.Center) { Icon("x", c.textSecondary, 12.dp) } }
             }
         }
     }

@@ -63,6 +63,9 @@ class ChatRoomState(val me: Who, private val clock: () -> String = { "" }) {
     var picked by mutableStateOf<Set<String>?>(null)
     /** 标题栏返回钮旁的计数 (别的会话的未读)。 */
     var badge by mutableIntStateOf(0)
+    /** 输入坞的芯片 (写给谁, 引用几条) 与芯片下的一行说明 (布局 v2 S08)。 */
+    var chips by mutableStateOf<List<ComposerChip>>(emptyList())
+    var chipNote by mutableStateOf("")
     var toast by mutableStateOf<String?>(null)
         internal set
     internal var target by mutableStateOf<String?>(null)
@@ -96,6 +99,10 @@ interface ChatRoomHandler {
     fun onAvatar(who: Who) {}
     fun onBack() {}
     fun onMore() {}
+    /** 点标题 (会话资料)。 */
+    fun onTitle() {}
+    /** 输入坞的 @ 键; null 时不画 (单聊)。 */
+    val onMention: (() -> Unit)? get() = null
     /** 停止正在跑的回复; 停止钮只在 [ChatRoomState.running] 且输入框空时出现。 */
     fun onStop() {}
     /** 点 + 展开的一排入口 (附件, 新建, 切换会话...); 空列表时 + 号不展开。组合时读, 可以随状态变。 */
@@ -175,7 +182,7 @@ fun ChatRoom(
 
     Box(modifier.fillMaxSize().chatBackdrop()) {
         Column(Modifier.fillMaxSize()) {
-            ChatHeader(title, count, state.subtitle, state.live, onBack = handler::onBack, onMore = handler::onMore, badge = state.badge, back = if (state.picked != null) "x" else "chevron-left")
+            ChatHeader(title, count, state.subtitle, state.live, onBack = handler::onBack, onMore = handler::onMore, badge = state.badge, back = if (state.picked != null) "x" else "chevron-left", onTitle = handler::onTitle)
             banner()
             if (body != null) Box(Modifier.weight(1f)) { body() }
             else Box(Modifier.weight(1f)) {
@@ -211,6 +218,7 @@ fun ChatRoom(
                 agents = state.docked, dockSelected = state.dockPick, onDockSelect = { state.dockPick = it },
                 placeholder = state.hint, running = state.running, onStop = handler::onStop,
                 extras = handler.extras(), extrasOpen = state.extrasOpen, onExtras = { state.extrasOpen = it },
+                chips = state.chips, chipNote = state.chipNote, onMention = handler.onMention,
             )
         }
     }

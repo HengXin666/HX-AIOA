@@ -46,6 +46,9 @@ fun main(args: Array<String>) {
         "28-agent" to { AgentSheetDemo() },
         "29-agent-set" to { AgentSettingsDemo() },
         "30-tree" to { TodoTreeDemo() },
+        "31-thread-agent" to { AgentThreadDemo() },
+        "32-bench" to { AgentBenchDemo() },
+        "33-approval" to { ApprovalStatesDemo() },
     )
     for (dark in listOf(true, false)) {
         val mode = if (dark) "dark" else "light"
