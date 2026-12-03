@@ -28,7 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.net.Api
@@ -120,9 +119,9 @@ fun IntegrationsPage(onBack: () -> Unit) {
     }
     Box(Modifier.fillMaxSize().background(Aioa.colors.page)) {
         SubPage("接入总览", onBack, "刷新" to { refresh(); Unit }, icon = "refresh-cw") {
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
+            error?.let { com.hengxin.aioa.ui.ErrorCard(it) }
             val all = list
-            if (all == null) Text("加载中...", color = MaterialTheme.colorScheme.outline)
+            if (all == null) com.hengxin.aioa.kit.KitQuiet("加载中...")
             else {
                 SECTIONS.forEach { (kind, label) -> Section(label.first, label.second, all.filter { it.kind == kind }) { confirm = it } }
                 val rest = all.filter { it.kind != KIND_PUSH && it.kind != KIND_INTERACTIVE }

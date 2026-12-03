@@ -18,13 +18,14 @@ import { SidebarButton, useWide } from "./layout";
 import { Inbox } from "./Inbox";
 import { NewSession } from "./NewSession";
 import { GuidePage } from "./Guide";
-import { GUIDE, guiLink, guiMode, INBOX, ISSUES, SETTINGS, sessionLink, USAGE } from "./parts";
+import { GUIDE, guiLink, guiMode, INBOX, ISSUES, SETTINGS, sessionLink, USAGE, WORKFLOWS } from "./parts";
 import { RightPane } from "./RightPane";
 import { SessionView } from "./Session";
 import { SettingsPage } from "./Settings";
 import { useAppearance } from "./settings/hooks";
 import { UsagePage } from "./Usage";
 import { IssuesPage } from "./issue/IssuesPage";
+import { WorkflowsPage } from "./workflow/WorkflowsPage";
 import { Sidebar } from "./Sidebar";
 import { HostPicker, TopSlot, useOwnTopBar } from "./TopSlot";
 import { useSession } from "../../../agentgui/hooks";
@@ -82,7 +83,7 @@ export default function AgentGui({ loc }: AreaProps) {
   const direct = allPairs().reduce((n, p) => n + (knownConn(p.host)?.snapshot().sessions.reduce((m, s) => m + (s.pending || 0), 0) ?? 0), 0);
   useTitleCount(Math.max(hub.cards.length, direct));
   const path = loc.path.slice(1);
-  const page = path[0] === INBOX ? "inbox" : path[0] === SETTINGS ? "settings" : path[0] === GUIDE ? "guide" : path[0] === USAGE ? "usage" : path[0] === ISSUES ? "issues" : path.length >= 2 ? "session" : "new";
+  const page = path[0] === INBOX ? "inbox" : path[0] === SETTINGS ? "settings" : path[0] === GUIDE ? "guide" : path[0] === USAGE ? "usage" : path[0] === ISSUES ? "issues" : path[0] === WORKFLOWS ? "workflows" : path.length >= 2 ? "session" : "new";
 
   // 从 Agent 栏首页进来时按上次的模式开
   useEffect(() => {
@@ -94,7 +95,7 @@ export default function AgentGui({ loc }: AreaProps) {
   return <Workbench page={page} sub={path[1]} routeHost={page === "session" ? path[0] : undefined} sid={page === "session" ? path[1] : undefined} />;
 }
 
-function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "guide" | "usage" | "issues" | "session"; sub?: string; routeHost?: string; sid?: string }) {
+function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "guide" | "usage" | "issues" | "workflows" | "session"; sub?: string; routeHost?: string; sid?: string }) {
   usePairs();
   const prefs = useAgPrefs();
   const [palette, setPalette] = useState(false);
@@ -245,9 +246,9 @@ function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "
               <TopSlot>
                 <SidebarButton />
                 <HostPicker host={host} onHost={onHost} />
-                <h2 className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{page === "settings" ? "设置" : page === "guide" ? "使用指引" : page === "usage" ? "用量" : page === "issues" ? "Issue" : "新会话"}</h2>
+                <h2 className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{page === "settings" ? "设置" : page === "guide" ? "使用指引" : page === "usage" ? "用量" : page === "issues" ? "Issue" : page === "workflows" ? "工作流" : "新会话"}</h2>
               </TopSlot>
-              {page === "settings" ? <SettingsPage host={host} focus={sub} /> : page === "guide" ? <GuidePage host={host} /> : page === "usage" ? <UsagePage host={host} /> : page === "issues" ? <IssuesPage host={host} focus={sub} /> : <NewSession host={host} />}
+              {page === "settings" ? <SettingsPage host={host} focus={sub} /> : page === "guide" ? <GuidePage host={host} /> : page === "usage" ? <UsagePage host={host} /> : page === "issues" ? <IssuesPage host={host} focus={sub} /> : page === "workflows" ? <WorkflowsPage host={host} focus={sub} /> : <NewSession host={host} />}
             </>
           )}
         </main>

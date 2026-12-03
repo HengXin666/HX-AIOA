@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -33,6 +34,7 @@ import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.SettingsModel
 import com.hengxin.aioa.ui.SourcesPage
 import com.hengxin.aioa.ui.SystemActions
+import com.hengxin.aioa.ui.people.IdentitySheet
 
 private const val SLIDE_MS = 240
 private const val FADE_MS = 160
@@ -67,6 +69,9 @@ fun MeHost(deps: MeDeps, initial: SettingsPage = SettingsPage.ROOT, onLeave: (()
         sources = chat.sources.items.size.takeIf { chat.sources.loaded },
         spaces = chat.spaces.spaces.size,
     )
+    // 身份 sheet (S18): 账号卡右侧 ⇄ 打开
+    var identity by remember { mutableStateOf(false) }
+    if (identity) IdentitySheet(chat) { identity = false }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= TWO_PANE_MIN
         BackHandler(enabled = if (wide) entered && page == initial else page != SettingsPage.ROOT, onBack = back)
@@ -74,7 +79,7 @@ fun MeHost(deps: MeDeps, initial: SettingsPage = SettingsPage.ROOT, onLeave: (()
             // 宽屏默认展示 "关于", 不创建 SettingsModel
             val detail = if (page == SettingsPage.ROOT) SettingsPage.ABOUT else page
             Row(Modifier.fillMaxSize()) {
-                Box(Modifier.width(LIST_PANE).fillMaxHeight()) { KeepState("me:root") { MeRoot(summary, detail, { page = it }, deps.openWorkspace) } }
+                Box(Modifier.width(LIST_PANE).fillMaxHeight()) { KeepState("me:root") { MeRoot(summary, detail, { page = it }, deps.openWorkspace, onIdentity = { identity = true }) } }
                 Box(Modifier.width(1.dp).fillMaxHeight().background(Aioa.colors.border))
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     Crossfade(detail, animationSpec = tween(FADE_MS)) { KeepState("me:${it.name}") { Detail(it, deps, if (entered && it == initial) back else null, back) } }
@@ -91,7 +96,7 @@ fun MeHost(deps: MeDeps, initial: SettingsPage = SettingsPage.ROOT, onLeave: (()
                 label = "me",
             ) { p ->
                 KeepState("me:${p.name}") {
-                    if (p == SettingsPage.ROOT) MeRoot(summary, null, { page = it }, deps.openWorkspace, onRootBack) else Detail(p, deps, back, back)
+                    if (p == SettingsPage.ROOT) MeRoot(summary, null, { page = it }, deps.openWorkspace, onRootBack) { identity = true } else Detail(p, deps, back, back)
                 }
             }
         }
