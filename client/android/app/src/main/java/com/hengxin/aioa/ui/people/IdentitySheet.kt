@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,7 +26,7 @@ import com.hengxin.aioa.kit.MetaRow
 import com.hengxin.aioa.kit.Sheet
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.ui.ChatModel
-import com.hengxin.aioa.ui.chat.ChatAvatar
+import com.hengxin.aioa.ui.chat.SelfAvatar
 import com.hengxin.aioa.ui.chat.ROLE_ADMIN
 import com.hengxin.aioa.ui.chat.ROLE_OWNER
 import com.hengxin.aioa.ui.settings.serverHost
@@ -56,7 +55,6 @@ fun IdentitySheet(chat: ChatModel, onDismiss: () -> Unit) {
     val app = context.applicationContext
     val account = remember { Auth.load(context) }
     val host = remember { serverHost(ConfigStore.read(context)?.server.orEmpty()) }
-    val face by Me.face.collectAsState()
     val unread = chat.groups.rows().sumOf { it.unread }
     var ask by remember { mutableStateOf(false) }
     Sheet(onDismiss) {
@@ -67,7 +65,7 @@ fun IdentitySheet(chat: ChatModel, onDismiss: () -> Unit) {
                 "$who$SEP${roleName(account?.role)}",
                 listOf(host.ifEmpty { "未配置服务器" }, if (chat.online) "在线" else "离线", "未读 $unread").joinToString(SEP),
                 selected = true,
-                lead = { ChatAvatar(who, face, META_LEAD) },
+                lead = { SelfAvatar(META_LEAD) },
                 end = { Icon("check", c.text, 18.dp) },
             )
             MetaRow("添加服务器或账号", "今天只能放一个档案: 会先退出当前账号", lead = { GlassGlyph("plus") }, onClick = { ask = true })

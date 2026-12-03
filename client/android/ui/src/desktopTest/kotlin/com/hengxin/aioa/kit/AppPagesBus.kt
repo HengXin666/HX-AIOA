@@ -14,11 +14,11 @@ import androidx.compose.ui.unit.dp
 fun MeRootPage() {
     val c = Aioa.colors
     PageFrame("我", {}, gap = 24.dp) {
-        // 同 App AccountCard: kit MetaRow, 在线状态在右侧状态位 (语义色)
+        // 同 App AccountCard: kit MetaRow + 账号头像 (SelfAvatar, 这里用吉祥物图代替), 在线状态在右侧状态位 (语义色)
         ListGroup {
             MetaRow(
                 "恒心 · 主人", "aioa.example.com", status = "在线", statusColor = c.success,
-                lead = { GlassBox(48.dp) { Text("恒", c.text, 17, weight = FontWeight.Medium) } },
+                lead = { ConvAvatar(mascot(0), "恒", size = 48.dp) },
                 end = { TopBarRound("chevrons-up-down", false) {} },
             )
         }

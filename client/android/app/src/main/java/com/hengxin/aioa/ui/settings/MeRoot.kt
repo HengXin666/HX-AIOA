@@ -5,7 +5,6 @@ import android.net.Uri
 import android.os.PowerManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -27,7 +26,7 @@ import com.hengxin.aioa.kit.TopBarRound
 import com.hengxin.aioa.kit.ListGroup
 import com.hengxin.aioa.kit.MetaRow
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.ui.chat.ChatAvatar
+import com.hengxin.aioa.ui.chat.SelfAvatar
 import com.hengxin.aioa.ui.people.roleName
 
 private const val DOT = " · "
@@ -125,8 +124,6 @@ private fun PageRow(page: SettingsPage, value: String, selected: SettingsPage?, 
 @Composable
 private fun AccountCard(who: String?, role: String, host: String, online: Boolean, selected: Boolean, onClick: () -> Unit, onIdentity: () -> Unit) {
     val c = Aioa.colors
-    // 账号头像 (#144): 与侧栏同一来源 (Me.face), 没有或加载失败用昵称首字
-    val face by Me.face.collectAsState()
     val state = stringResource(if (online) R.string.status_online else R.string.status_offline)
     ListGroup {
         MetaRow(
@@ -135,7 +132,7 @@ private fun AccountCard(who: String?, role: String, host: String, online: Boolea
             status = state,
             statusColor = if (online) c.success else c.warning,
             selected = selected,
-            lead = { ChatAvatar(who ?: Me.label, face, AVATAR) },
+            lead = { SelfAvatar(AVATAR) },
             end = { TopBarRound("chevrons-up-down", false, onIdentity) },
             onClick = onClick,
         )
