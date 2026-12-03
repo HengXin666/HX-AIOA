@@ -1,7 +1,8 @@
 // 对话页跟上云端 (#230 回归): 事件流的每一条都要送到, 不能当成一个状态值传 (同一刻到的 "落定" 和随后的忙闲会互相覆盖, 重取就丢了);
 // 再加兜底定时重取: 事件流断了或上游漏发时, 开着的对话也会自己跟上
 import { useEffect, useRef } from "react";
-import type { CloudAgentStreamEvent } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_POLL_MS, type CloudAgentStreamEvent } from "@hx-aioa/protocol";
+import * as ca from "../../core/cloud-agent";
 import { Emitter } from "../../core/emitter";
 import type { StreamState } from "./stream";
 
@@ -51,4 +52,25 @@ export function useSettleReload(busy: boolean, activityAt: number | undefined, k
     const moved = activityAt !== undefined && was.activityAt !== undefined && activityAt > was.activityAt;
     if (settled || moved) ref.current();
   }, [key, busy, activityAt]);
+}
+
+/** 直连不可用时的兜底: target 非空就每 3 秒按 messageId 取一次回复, 回完了调 done; 单次失败不打断 */
+export function useReplyPoll(target: ca.CloudTarget | null, messageId: string | undefined, done: () => void): void {
+  const ref = useRef(done);
+  ref.current = done;
+  const key = target && messageId ? `${target.gateway}|${target.accountId}|${target.projectId}|${messageId}` : "";
+  useEffect(() => {
+    if (!target || !messageId) return;
+    let alive = true;
+    const t = setInterval(() => {
+      ca.caReply(target, messageId).then(
+        (r) => alive && !r.pending && ref.current(),
+        () => undefined,
+      );
+    }, CLOUD_AGENT_POLL_MS);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [key]);
 }

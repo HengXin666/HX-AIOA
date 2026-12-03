@@ -24,6 +24,7 @@ import {
   PATH_CLOUD_AGENT_MEDIA,
   QUERY_CLOUD_AGENT_MEDIA_ACCOUNT,
   QUERY_CLOUD_AGENT_MEDIA_REF,
+  QUERY_CLOUD_AGENT_BEFORE,
   PATH_CLOUD_AGENT_MESSAGES,
   PATH_CLOUD_AGENT_NOTIFY,
   PATH_CLOUD_AGENT_PROJECTS,
@@ -34,6 +35,7 @@ import {
   PATH_CLOUD_AGENT_WATCHES,
   PATH_CLOUD_AGENT_WORKSPACE,
   QUERY_CLOUD_AGENT_WATCH,
+  isCloudAgentCursor,
   isCloudAgentId,
   isCloudAgentRef,
   parseCloudAgentAgentPatch,
@@ -253,7 +255,12 @@ export const cloudAgentRoutes = (_ctx: PluginContext): Route[] => [
   }),
   r(GET, PATH_CLOUD_AGENT_PROJECT_MESSAGES, async (c) => {
     const id = gw(c);
-    return json({ messages: await svcOf(c).projectMessages(id, ref(c, 1, "accountId"), ref(c, 2, "projectId"), limitOf(c)) });
+    const accountId = ref(c, 1, "accountId");
+    const projectId = ref(c, 2, "projectId");
+    // before: 上一页给的 nextBefore, 往前翻一页; 上游给了 hasMore / nextBefore 才回
+    const before = c.url.searchParams.get(QUERY_CLOUD_AGENT_BEFORE) || undefined;
+    if (before !== undefined && !isCloudAgentCursor(before)) throw bad("before 不合法");
+    return json(await svcOf(c).projectMessages(id, accountId, projectId, limitOf(c), before));
   }),
   r(POST, PATH_CLOUD_AGENT_PROJECT_MESSAGES, async (c) => {
     const id = gw(c);

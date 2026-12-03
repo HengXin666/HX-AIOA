@@ -20,6 +20,8 @@ internal const val CA_GATEWAYS = "gateways"
 internal const val CA_POLL_MS = 3_000L
 internal const val CA_WAIT_MAX_MS = 30 * 60_000L
 internal const val CA_HISTORY = 50
+// 往前翻一页的查询参数 (协议 QUERY_CLOUD_AGENT_BEFORE)
+private const val Q_BEFORE = "before"
 // 项目对话里 kind 为 main 的那条就是账号的聊天对话 (协议 CLOUD_AGENT_MAIN_KIND)
 internal const val MAIN_KIND = "main"
 // 回复轮询不按 Agent 走, 路径里要一个合法占位 (同 Web CA_NO_AGENT)
@@ -209,8 +211,14 @@ internal class CloudAgentApi(private val context: Context) {
     }
 
     /** 一个会话的消息, 每次都读云端实时的。 */
-    suspend fun messages(t: CaChat): List<CaMessage> =
-        call(GET, acc(t.gateway, t.accountId, PROJECTS, t.projectId, "messages"), query = mapOf("limit" to CA_HISTORY.toString())).optJSONArray("messages").map(::parseMessage)
+    suspend fun messages(t: CaChat): List<CaMessage> = page(t).messages
+
+    /** 一页会话消息; before 是上一页的 nextBefore (往前翻), 不给就是最新一页。 */
+    suspend fun page(t: CaChat, before: String? = null): CaPage {
+        val q = mapOf("limit" to CA_HISTORY.toString()) + (before?.let { mapOf(Q_BEFORE to it) } ?: emptyMap())
+        val o = call(GET, acc(t.gateway, t.accountId, PROJECTS, t.projectId, "messages"), query = q)
+        return pageOf(o, o.optJSONArray("messages").map(::parseMessage))
+    }
 
     /** 发送; 完成情况看 runs (云端回调写回), 直连不可用时调用方拿 messageId 轮询 reply。 */
     suspend fun send(t: CaChat, text: String): CaSent =
