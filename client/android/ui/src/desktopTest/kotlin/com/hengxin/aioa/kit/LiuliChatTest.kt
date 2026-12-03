@@ -33,9 +33,9 @@ class LiuliChatTest {
     }
 
     @Test
-    fun 名字只在组首_头像只在组尾() {
+    fun 头像与名字只在组首() {
         assertEquals(listOf(true, true, false, false), ChatGroup.entries.map { it.showsName })
-        assertEquals(listOf(true, false, false, true), ChatGroup.entries.map { it.showsAvatar })
+        assertEquals(listOf(true, true, false, false), ChatGroup.entries.map { it.showsAvatar })
     }
 
     @Test
