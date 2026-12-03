@@ -33,6 +33,7 @@ import com.hengxin.aioa.kit.chartPalette
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
 
 // 一个账号的对话 (#187, 对照 Web Conversation.tsx): 聊天对话 (kind main) 与项目对话, 消息每次都读云端实时会话。
@@ -43,6 +44,8 @@ import kotlinx.coroutines.launch
 private const val RELOAD_THROTTLE_MS = 1_500L
 // 会话列表 (含每个会话是否在工作) 页面开着时多久重取一次
 private const val PROJECTS_REFRESH_MS = 20_000L
+private const val SAFETY_LIVE_MS = 30_000L
+private const val SAFETY_OFF_MS = 8_000L
 private const val ME_ID = "me"
 private const val WORKING_TEXT = "正在工作中…"
 
@@ -54,9 +57,10 @@ private data class Streaming(val messageId: String, val text: String, val tools:
 /** 对话页要的外部状态与回调, 由看板传入。 */
 internal class ChatHost(
     val api: CloudAgentApi, val gateway: String, val quota: CaQuotaEntry?, val runs: List<CaRun>, val live: CaLive?,
-    val evt: CaEvent?, val stream: StreamState, val notify: Boolean?,
+    val events: SharedFlow<CaEvent>, val stream: StreamState, val notify: Boolean?,
     // 从跳转目标或进行中列表点进来的会话: 打开账号时不再自动改选正在工作的那个
     val keep: Boolean = false,
+    val visible: Boolean = true,
     val onNotify: (Boolean) -> Unit, val onBack: () -> Unit, val onInfo: () -> Unit, val onSent: () -> Unit, val onSettled: () -> Unit,
 )
 
@@ -80,6 +84,8 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
     // 刚点了停止: 先当空闲 (云端状态要一会儿才变), 下一轮会话列表刷新或有新动静时恢复
     var quiet by remember { mutableStateOf(false) }
     var reloading by remember { mutableStateOf<Job?>(null) }
+    // 节流期间又来新的落定: 这一轮取完再取一次, 不漏后到的那条
+    var again by remember { mutableStateOf(false) }
     val accountKey = "${h.gateway}|${account.id}"
     val chatKey = "$accountKey|${session.orEmpty()}"
     val curAccount by rememberUpdatedState(accountKey)
@@ -176,21 +182,39 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
         quiet = false
     }
     // 直连事件流: 本账号当前会话的逐字拼进临时气泡 (不管是不是本端发起的), 落定按节流重取; 忙闲由看板并进 h.live
-    LaunchedEffect(h.evt) {
-        val e = h.evt?.takeIf { it.isFor(account) } ?: return@LaunchedEffect
-        when (e) {
+    val onEvt by rememberUpdatedState<(CaEvent) -> Unit> { ev ->
+        val e = ev.takeIf { it.isFor(account) }
+        if (e != null) when (e) {
             is CaEvent.Delta -> if (inSession(e.projectId, session)) {
                 quiet = false
                 live = live?.takeIf { it.messageId == e.messageId }?.let { s -> Streaming(s.messageId, appendDelta(s.text, e.text), e.tools ?: s.tools) } ?: Streaming(e.messageId, e.text, e.tools)
             }
-            is CaEvent.Done -> if (inSession(e.projectId, session) && reloading?.isActive != true) reloading = scope.launch {
-                delay(RELOAD_THROTTLE_MS)
+            is CaEvent.Done -> if (inSession(e.projectId, session)) {
+                if (reloading?.isActive == true) again = true
+                else reloading = scope.launch {
+                do {
+                    again = false
+                    delay(RELOAD_THROTTLE_MS)
+                } while (again)
                 val l = load()
                 val w = wait
                 if (w != null && l != null && settled(l, w.messageId)) finish()
                 else if (live?.messageId == e.messageId) live = null
+                }
             }
             is CaEvent.Activity, is CaEvent.Busy -> Unit
+        }
+    }
+    LaunchedEffect(h.events) { h.events.collect { onEvt(it) } }
+    // 兜底: 开着就定时重取 (事件流断了或上游漏发也能跟上), 回到前台立即重取
+    LaunchedEffect(chatKey, h.visible, h.stream == StreamState.Live) {
+        if (!h.visible || target == null) return@LaunchedEffect
+        if (list != null) load()
+        while (true) {
+            delay(if (h.stream == StreamState.Live) SAFETY_LIVE_MS else SAFETY_OFF_MS)
+            val l = load()
+            val w = wait
+            if (w != null && l != null && settled(l, w.messageId)) finish()
         }
     }
     // 直连不可用时的兜底: 每 3 秒按 messageId 取一次回复

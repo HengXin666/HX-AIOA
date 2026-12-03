@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.flow.MutableSharedFlow
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.HxButton
@@ -52,6 +53,7 @@ import kotlinx.coroutines.launch
 // 列表页是账号列表 (分组, 邮箱, 剩余额度, 进行中); 点账号用状态切到整页对话 (返回键退回列表), 账号信息是底部抽屉;
 // 长按账号出菜单 (改名, 移分组, 置顶, 复制邮箱, 刷新额度, 换 IP)。名称与分组写回云端, 折叠本机也记一份。
 // 跳转目标 {"to":"plugin","plugin":CA_PLUGIN,"path":[接入, 账号, 会话]} 经 registerNavHandler 打开对应对话
+private const val EVENT_BUFFER = 64
 private const val KEY_GATEWAY = "gateway"
 // 进行中列表只读 AIOA 本地, 可以勤一点
 private const val RUNS_POLL_MS = 10_000L
@@ -97,7 +99,8 @@ fun CloudAgentBoard(modifier: Modifier = Modifier) {
     var keep by rememberSaveable { mutableStateOf(false) }
     // 跳转目标的 path, 等接入列表到了再消费
     var navPath by remember { mutableStateOf<List<String>?>(null) }
-    var evt by remember { mutableStateOf<CaEvent?>(null) }
+    // 事件逐条派发给对话页: 当状态值传时同一帧到的 "落定" 和随后的忙闲会互相覆盖, 重取就丢了
+    val events = remember { MutableSharedFlow<CaEvent>(extraBufferCapacity = EVENT_BUFFER) }
     var live by remember { mutableStateOf<Map<String, CaLive>>(emptyMap()) }
     var manage by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf(false) }
@@ -147,7 +150,7 @@ fun CloudAgentBoard(modifier: Modifier = Modifier) {
             val id = e.accountId ?: list?.accounts?.firstOrNull { it.botId != null && it.botId == e.agentId }?.id ?: return@rememberCloudStream
             live = live + (id to busyLive(live[id], e))
         }
-        evt = e
+        events.tryEmit(e)
         if (e is CaEvent.Done) scope.launch { loadRuns() }
     }
 
@@ -233,7 +236,7 @@ fun CloudAgentBoard(modifier: Modifier = Modifier) {
     if (account != null) {
         key(gw, account.id) {
             val host = ChatHost(
-                api, gw, queue.entries[account.id], runs, live[account.id], evt, stream, current?.notify, keep,
+                api, gw, queue.entries[account.id], runs, live[account.id], events, stream, current?.notify, keep, visible = visible,
                 onNotify = { v -> gws = gws?.map { if (it.id == gw) it.copy(notify = v) else it } },
                 onBack = { pick(null) }, onInfo = { info = true },
                 onSent = { scope.launch { loadRuns() } },
