@@ -34,7 +34,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.AioaShape
+import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.HomeRow
 import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.kit.HomeSpace
@@ -46,8 +46,6 @@ import com.hengxin.aioa.kit.hxPalette
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.agents.AgentsSection
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
 import com.hengxin.aioa.ui.groupinfo.GiBar
 import com.hengxin.aioa.ui.groupinfo.GiNote
 import com.hengxin.aioa.ui.groupinfo.SearchBox
@@ -214,14 +212,9 @@ private fun MemberRow(m: RoomMember, myRole: String, divider: Boolean, live: Boo
     if (kick) KickDialog(m.display, { kick = false }, onKick)
 }
 
-/** 邀请链接行的图标: 和 Agent 一样的圆角方块, 画 user-plus (之前误用了机器人)。 */
+/** 邀请链接行的图标: 玻璃图标块画 user-plus。 */
 @Composable
-private fun InviteGlyph() {
-    val c = Aioa.colors
-    Box(Modifier.size(INVITE_GLYPH.dp).clip(RoundedCornerShape(AioaShape.control)).background(c.textSecondary.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-        Icon("user-plus", c.textSecondary, (INVITE_GLYPH / 2).dp)
-    }
-}
+private fun InviteGlyph() = GlassGlyph("user-plus", Aioa.colors.textSecondary, INVITE_GLYPH.dp)
 
 private const val INVITE_GLYPH = 36
 

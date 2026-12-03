@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.Hairline
 import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.Text
@@ -67,7 +68,7 @@ fun SubBar(
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(c.border.copy(alpha = 0.6f)))
+        Hairline()
     }
 }
 

@@ -29,24 +29,24 @@ import androidx.compose.ui.unit.dp
 import java.io.File
 
 // 复刻 app/.../ui/bus (BusRoot, BusRows, Dock, DockSheets) 的排法, 数据是假的
-// 头像: 人写首字, Agent 认品牌 (同 App GroupAvatar), 系统 / 来源 / 认不出的 Agent 用吉祥物 (app 的 ca_avatar_*.webp)
-private enum class Face { LETTER, BRAND, MASCOT }
+// 头像: Agent 认品牌 (同 App GroupAvatar), 其余 (人, 系统, 来源, 认不出的 Agent) 用吉祥物 (app 的 ca_avatar_*.webp); 不画首字
+private enum class Face { BRAND, MASCOT }
 
 private data class FakeConv(
     val title: String, val sender: String?, val text: String, val time: String,
-    val unread: Int = 0, val pinned: Boolean = false, val muted: Boolean = false, val face: Face = Face.LETTER, val mascot: Int = 0, val group: Boolean = false,
+    val unread: Int = 0, val pinned: Boolean = false, val muted: Boolean = false, val face: Face = Face.MASCOT, val mascot: Int = 0, val group: Boolean = false,
 )
 
 private val CONVS = listOf(
     FakeConv("HX-AIOA 开发", "Codex", "PR #240 的截图测试过了", "22:41", 3, pinned = true, face = Face.MASCOT, mascot = 2, group = true),
     FakeConv("家里服务器", "巡检", "nas-01 磁盘 82%, 比昨天多 1.2 GB", "22:30", pinned = true, face = Face.MASCOT, mascot = 5, group = true),
     FakeConv("设计讨论组", "林木", "今晚 8 点一起过一遍", "22:12", 2, face = Face.MASCOT, mascot = 8, group = true),
-    FakeConv("Alice", null, "周末那个备份脚本跑通了吗", "21:58", 1),
+    FakeConv("Alice", null, "周末那个备份脚本跑通了吗", "21:58", 1, mascot = 6),
     FakeConv("Codex", null, "改好了, 等你看 diff", "21:40", face = Face.BRAND),
     FakeConv("系统", null, "电池优化没关", "21:30", 2, face = Face.MASCOT, mascot = 1),
     FakeConv("邮件", "Cloudflare", "本月 Workers 用量报告", "20:15", 12, muted = true, face = Face.MASCOT, mascot = 4),
     FakeConv("Claude Code", null, "审完了, 3 条建议", "昨天", face = Face.BRAND),
-    FakeConv("老周", null, "好, 我也进那个群看看", "昨天"),
+    FakeConv("老周", null, "好, 我也进那个群看看", "昨天", mascot = 9),
     FakeConv("云 Agent", null, "1 个运行中", "昨天", face = Face.MASCOT, mascot = 11),
 )
 
@@ -62,7 +62,6 @@ fun mascot(i: Int): ImageBitmap? = mascots.getOrPut(i) {
 private fun FaceOf(r: FakeConv, size: Dp) = when (r.face) {
     Face.BRAND -> BrandAvatar(brandOf(r.title)!!, size)
     Face.MASCOT -> ConvAvatar(mascot(r.mascot), r.title, size = size, group = r.group)
-    Face.LETTER -> ConvAvatar(null, r.title, size = size, group = r.group)
 }
 
 private val DEPLOY = ChatApproval(
