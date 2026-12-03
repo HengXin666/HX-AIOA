@@ -30,6 +30,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -48,8 +50,10 @@ object BusSize {
     val offline = 32.dp
     val corner = 28.dp
     val wellCorner = 12.dp
-    /** 列表底部要给台留的高度 (镜头 + 台, 不含托盘与导航条)。 */
-    val reserve = lens + desk
+    /** 镜头条上沿的渐隐带: 列表滚到条下时字由页面底色淡出, 不和芯片叠字。 */
+    val lensFade = 20.dp
+    /** 列表底部要给台留的高度 (渐隐带 + 镜头 + 台, 不含托盘与导航条)。 */
+    val reserve = lensFade + lens + desk
 }
 
 /** 台上的一个站键: 点 = 推入站页, 长按 = 这个站的快捷层 (可空)。 */
@@ -101,11 +105,24 @@ fun NeedCount(n: Int, lit: Boolean = true) {
     }
 }
 
-/** 镜头条 40: 点选芯片 (当前 T2h, 不用强调色) + 右端过滤 ≡; 不横滑切换 (§2.6)。 */
+/**
+ * 镜头条 40: 点选芯片 (当前 T2h, 不用强调色) + 右端过滤 ≡; 不横滑切换 (§2.6)。
+ * 条身铺页面底色, 上沿一段由透明渐到底色 (lensFade), 浮在列表上时下面的字被盖住而不是叠字。
+ */
 @Composable
 fun LensBar(lenses: List<BusLens>, selected: String, onSelect: (String) -> Unit, onFilter: () -> Unit, modifier: Modifier = Modifier, filtering: Boolean = false) {
     val c = Aioa.colors
-    Row(modifier.fillMaxWidth().height(BusSize.lens).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    val base = c.canvas?.takeIf { it.alpha > 0f } ?: c.background
+    Column(modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().height(BusSize.lensFade).background(Brush.verticalGradient(listOf(base.copy(alpha = 0f), base))))
+        LensChips(lenses, selected, onSelect, onFilter, filtering, base)
+    }
+}
+
+@Composable
+private fun LensChips(lenses: List<BusLens>, selected: String, onSelect: (String) -> Unit, onFilter: () -> Unit, filtering: Boolean, base: Color) {
+    val c = Aioa.colors
+    Row(Modifier.fillMaxWidth().background(base).height(BusSize.lens).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             lenses.forEach { l ->
                 val on = l.id == selected

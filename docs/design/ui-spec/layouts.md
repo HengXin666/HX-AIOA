@@ -40,7 +40,7 @@
 | 网盘 | `drive/DrivePage.kt` `DriveParts.kt` | Column + LC / LG | 私有面包屑栏 (12 / 4) | 12 / 6~10 | 6 / 10 / 14 / 16; M3 `OutlinedTextField` | 无 | L6 |
 | 网盘 回收站 / 分享 / 传输 | `drive/DriveSubPages.kt` `DriveTransferPage.kt` | LC 内边距 12 | 私有 | 12 / 2~8 | - | 无 | L2 |
 | 网盘 预览 | `drive/DrivePreview.kt` | LC / VS | 私有 | 12 / 16 / 24 混用 | - | 无 | L6 |
-| 消息列表 | `ChatGroupList.kt` `ChatListRows.kt` | LC (左右 14) + 下拉刷新 | 外壳 (旧外壳 M3 `Header`) | 14 / 行上下 11 | 9 / 10 / 11 / 12; 行约 74, 分隔 1 (50%) | 无 | L2 |
+| 消息列表 | `ChatGroupList.kt` `bus/BusRows.kt` | LC (左右 14) + 下拉刷新 | 外壳 (旧外壳 M3 `Header`) | 14 / 行上下 11 | 9 / 10 / 11 / 12; 行约 74, 分隔 1 (50%) | 无 | L2 |
 | 群会话 | `ChatScreen.kt` `ChatThread.kt` `ChatComposer.kt` `ChatRoomBar.kt` | Column `imePadding` + LC 反向 (内边距 8) | `SubBar` 56 + 公告条 | 12 (PAD) / 8 | 输入框 12, 键 10, 更多面板 14 / 52 | 输入栏: 1 线 + 输入行 + 工具行 + 面板 | L4 |
 | 邮件列表 (群展示方式) | `chat/MailView.kt` `MailList.kt` | LC | `SubBar` | 16 / 6 | 搜索条 12, 胶囊 50%, 4~14 | 无 | L2 |
 | 邮件详情 | `chat/MailDetail.kt` `MailBody.kt` | VS | 私有 | 4 / 8 / 12 / 18 | 6 / 10 / 12 | 动作条 | L3 |

@@ -19,7 +19,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,7 +50,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -81,16 +79,13 @@ private const val CURSOR_MS = 1000
 
 val Who.isMe: Boolean get() = kind == WhoKind.Me
 
-/** 我方气泡 (布局 v2 S03): 平涂蓝, 白字, 无边无光。 */
+/** 我方气泡 (布局 v2 S03): 文字色实底 + 底色字 (深色浅底深字, 浅色反之), 与选中 Chip, 发送钮同一种实心件; 无边无光。 */
 @Composable
-private fun mineBubble(): Brush =
-    if (Aioa.tokens.dark) SolidColor(Color(0xFF3A74EE))
-    else SolidColor(Color(0xFF1C78F2))
+private fun mineBubble(): Pair<Color, Color> = Aioa.colors.let { it.text to it.background }
 
-/** 对方气泡: 深色比底亮一档加一条极细亮边; 浅色是白底加极细暗边。 */
+/** 对方气泡: card 灰 (surface) 实底, 无边。 */
 @Composable
-private fun peerBubble(): Pair<Color, Color> =
-    if (Aioa.tokens.dark) Color(0xFF212126) to Color.White.copy(alpha = .06f) else Color.White to Color.Black.copy(alpha = .06f)
+private fun peerBubble(): Color = Aioa.colors.surface
 
 /** 头像: 圆形淡底 + 图标或首字; 点按缩一下弹回。onLongClick: 长按 (群聊里 @TA)。 */
 @Composable
@@ -192,12 +187,12 @@ fun ChatMessage(
     LaunchedEffect(flash) { if (flash > 0) { glow.snapTo(1f); glow.animateTo(0f, tween(900, easing = AioaMotion.easeOut)) } }
     val phase = status?.phase ?: AgentPhase.Done
     val busy = agent && msg.streaming && phase !is AgentPhase.Done && phase !is AgentPhase.Failed
-    val mineBg = mineBubble()
-    val (peerBg, peerEdge) = peerBubble()
+    val (mineBg, mineFg) = mineBubble()
+    val peerBg = peerBubble()
     val lift by animateFloatAsState(if (held && motion != ChatMotion.Off) 1.03f else 1f, Springs.snappy())
     val tip = if (first) BUBBLE_TIP else BUBBLE_R
     val shape = if (mine) RoundedCornerShape(BUBBLE_R, tip, BUBBLE_R, BUBBLE_R) else RoundedCornerShape(tip, BUBBLE_R, BUBBLE_R, BUBBLE_R)
-    val fg = if (mine) Color.White else c.text
+    val fg = if (mine) mineFg else c.text
     val accent = c.accent
     Row(
         Modifier.fillMaxWidth().padding(top = if (first) 10.dp else 2.dp).chatEntrance(fresh, mine),
@@ -228,7 +223,7 @@ fun ChatMessage(
                             }
                             drawContent()
                         }
-                        .clip(shape).then(if (mine) Modifier.background(mineBg) else Modifier.background(peerBg).border(1.dp, peerEdge, shape))
+                        .clip(shape).background(if (mine) mineBg else peerBg)
                         .pointerInput(msg.id) {
                             detectTapGestures(
                                 onPress = {
@@ -276,7 +271,7 @@ private fun FailMark(onRetry: () -> Unit) {
         Modifier.size(20.dp).graphicsLayer { scaleX = s.value; scaleY = s.value }.clip(CircleShape).background(c.danger)
             .pointerInput(Unit) { detectTapGestures { onRetry() } },
         contentAlignment = Alignment.Center,
-    ) { Text("!", Color.White, 12, weight = FontWeight.SemiBold) }
+    ) { Text("!", c.background, 12, weight = FontWeight.SemiBold) }
 }
 
 /** 我方最后一条下面的状态行, 与气泡右缘对齐。 */
@@ -384,9 +379,8 @@ fun TypingBubble(who: Who) {
         Spacer(Modifier.width(GAP))
         Column {
             NameLine(who)
-            val (pb, pe) = peerBubble()
             val ts = RoundedCornerShape(BUBBLE_TIP, BUBBLE_R, BUBBLE_R, BUBBLE_R)
-            Row(Modifier.clip(ts).background(pb).border(1.dp, pe, ts).padding(horizontal = 14.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.clip(ts).background(peerBubble()).padding(horizontal = 14.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 repeat(3) { i ->
                     val k by t.animateFloat(.35f, 1f, infiniteRepeatable(tween(600, easing = AioaMotion.easeOut), RepeatMode.Reverse, StartOffset(i * 200, StartOffsetType.FastForward)))
                     val v = if (still) .6f else k

@@ -1,11 +1,20 @@
 package com.hengxin.aioa.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.ui.Alignment
+import com.hengxin.aioa.kit.Chip
+import com.hengxin.aioa.kit.TopBarRound
+import com.hengxin.aioa.ui.bus.BusConvRow
+import com.hengxin.aioa.ui.bus.BusDomainRow
+import com.hengxin.aioa.ui.bus.BusFoldRow
 import com.hengxin.aioa.kit.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -69,17 +78,17 @@ fun GroupList(model: ChatModel) {
             val err = g.error ?: g.directory.error ?: g.tags.error
             if (err != null) ErrorNote(err, Modifier.fillMaxWidth().padding(horizontal = LIST_PAD, vertical = 4.dp), onDismiss = { g.clearError() })
             PullToRefreshBox(g.syncing, g::syncNow, Modifier.fillMaxSize()) {
-                LazyColumn(Modifier.fillMaxSize().padding(horizontal = LIST_PAD)) {
+                LazyColumn(Modifier.fillMaxSize()) {
                     item(key = "tags") {
-                        TagBar(tags.keys.toList(), tag, unreadOnly, unreadCount(rows), { tag = it; unreadOnly = false }, { unreadOnly = !unreadOnly; tag = null }) { menu = true }
+                        TagFilter(tags.keys.toList(), tag, unreadOnly, unreadCount(rows), { tag = it; unreadOnly = false }, { unreadOnly = !unreadOnly; tag = null }) { menu = true }
                     }
                     entries.forEachIndexed { i, e ->
                         item(key = e.key) {
                             val mod = Modifier.animateItem().enter(minOf(i, MAX_ENTER))
                             when (e) {
-                                is ListEntry.Conv -> ConvRow(e.row, e.pinned, i > 0 && entries[i - 1] !is ListEntry.Fold, live(e.row.key), { g.openGroup(e.row.key) }, { dialog = ListDialog.Actions(e.row.key) }, mod)
-                                is ListEntry.Domain -> DomainRow(e, i > 0 && entries[i - 1] !is ListEntry.Fold, { domain = e.name }, { dialog = ListDialog.DomainActions(e.name) }, mod)
-                                is ListEntry.Fold -> FoldRow(e, { pinsOpen = !pinsOpen }, mod)
+                                is ListEntry.Conv -> BusConvRow(e.row, e.pinned, live(e.row.key), false, { g.openGroup(e.row.key) }, { dialog = ListDialog.Actions(e.row.key) }, mod)
+                                is ListEntry.Domain -> BusDomainRow(e, { domain = e.name }, { dialog = ListDialog.DomainActions(e.name) }, mod)
+                                is ListEntry.Fold -> BusFoldRow(e, { pinsOpen = !pinsOpen }, mod)
                             }
                         }
                     }
@@ -87,6 +96,7 @@ fun GroupList(model: ChatModel) {
                         ListNote(
                             if (filter.active) "没有符合筛选的会话。长按会话可以打标签。"
                             else "还没有群。右上角 + 新建群, 再在群设置里接入 Agent; 推送时带上 channel 也会自动进对应的群。",
+                            Modifier.padding(horizontal = LIST_PAD),
                         )
                     }
                 }
@@ -121,6 +131,19 @@ fun GroupList(model: ChatModel) {
         DomainPage(model, name, live, { domain = null }) { dialog = ListDialog.Actions(it) }
     }
     ListDialogs(g, dialog) { dialog = it }
+}
+
+/** 平板列表顶部的标签筛选: 全部, 各个标签, 未读 (kit Chip); 右端 "+" 菜单。 */
+@Composable
+private fun TagFilter(tags: List<String>, selected: String?, unreadOnly: Boolean, unread: Int, onPick: (String?) -> Unit, onUnread: () -> Unit, onMenu: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = LIST_PAD, end = 8.dp, top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            item(key = "all") { Chip("全部", selected == null && !unreadOnly) { onPick(null) } }
+            tags.forEach { t -> item(key = "t:$t") { Chip(t, selected == t) { onPick(t) } } }
+            item(key = "unread") { Chip(if (unread > 0) "未读 $unread" else "未读", unreadOnly, onUnread) }
+        }
+        TopBarRound("plus", false, onMenu)
+    }
 }
 
 /** 删除群确认: 说清楚会删掉什么。 */
