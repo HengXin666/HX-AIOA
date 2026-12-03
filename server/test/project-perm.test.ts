@@ -72,6 +72,17 @@ test("项目成员拿到项目下全部群: 新放进的群立即可见, 退出�
   assert.equal(t.rooms.member("3003", "u_in"), null);
 });
 
+test("只经项目进群的人: 置顶与免打扰落 chat_pref, 不变成直接成员; 后来进群以群成员行为准", () => {
+  const t = setup("invite");
+  t.projects.joinProject("j:p", "u_in", "member");
+  t.rooms.patchPrefs(GRP, "u_in", { pinned: true, muted: true });
+  assert.deepEqual(t.rooms.member(GRP, "u_in")?.prefs, { pinned: true, muted: true });
+  assert.equal(t.sql.exec("SELECT 1 FROM room_member WHERE grp = ? AND member = ?", GRP, "u_in").toArray().length, 0);
+  t.rooms.add(GRP, "u_in", "member");
+  t.rooms.patchPrefs(GRP, "u_in", { pinned: false });
+  assert.deepEqual(t.rooms.member(GRP, "u_in")?.prefs, { pinned: false, muted: true });
+});
+
 test("群内身份取群与项目中较高者; 母号不算进合并成员; 单聊不进项目", () => {
   const t = setup("invite");
   t.rooms.add(GRP, "u_pa", "member");

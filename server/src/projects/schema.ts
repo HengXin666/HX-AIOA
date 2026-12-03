@@ -11,6 +11,8 @@ const TABLES = [
   "CREATE TABLE IF NOT EXISTS domain (id TEXT PRIMARY KEY, project TEXT NOT NULL, name TEXT NOT NULL, ord INTEGER NOT NULL)",
   "CREATE TABLE IF NOT EXISTS chat_place (channel TEXT PRIMARY KEY, project TEXT NOT NULL, domain TEXT, ord INTEGER NOT NULL)",
   "CREATE INDEX IF NOT EXISTS chat_place_by_project ON chat_place (project)",
+  // 只经项目进群的人的置顶与免打扰; 不进 room_member, 免得变成直接成员
+  "CREATE TABLE IF NOT EXISTS chat_pref (grp TEXT NOT NULL, uid TEXT NOT NULL, prefs TEXT NOT NULL, PRIMARY KEY (grp, uid)) WITHOUT ROWID",
   "CREATE TABLE IF NOT EXISTS notify_pref (uid TEXT NOT NULL, target TEXT NOT NULL, mode TEXT NOT NULL, PRIMARY KEY (uid, target)) WITHOUT ROWID",
 ];
 
