@@ -1,9 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
-import com.hengxin.aioa.kit.Paragraph
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,17 +11,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Text
-import com.hengxin.aioa.kit.Text as KitText
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,16 +28,23 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.AioaShape
+import com.hengxin.aioa.kit.Card
+import com.hengxin.aioa.kit.CountChip
+import com.hengxin.aioa.kit.Dot
+import com.hengxin.aioa.kit.Hairline
 import com.hengxin.aioa.kit.Icon
+import com.hengxin.aioa.kit.Paragraph
+import com.hengxin.aioa.kit.SoftTag
+import com.hengxin.aioa.kit.Text as KitText
+import com.hengxin.aioa.kit.liuli
+import com.hengxin.aioa.kit.pointerTap
+import com.hengxin.aioa.kit.pressable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -71,7 +70,7 @@ fun MailList(s: MailState, refresh: () -> Unit, loadMore: () -> Unit) {
             item(key = "otp") { LatestOtp(s) }
             sections.forEach { (label, threads) ->
                 stickyHeader(key = "h:$label") {
-                    KitText(label, c.textSecondary, 12, Modifier.fillMaxWidth().background(c.background).padding(horizontal = MAIL_PAD.dp, vertical = 6.dp), maxLines = Int.MAX_VALUE)
+                    KitText(label, c.textSecondary, 12, Modifier.fillMaxWidth().liuli(RectangleShape).padding(horizontal = MAIL_PAD.dp, vertical = 6.dp), maxLines = Int.MAX_VALUE)
                 }
                 items(threads, key = { it.key }) { t -> SwipeRow(s, t) }
             }
@@ -98,11 +97,11 @@ private fun SwipeRow(s: MailState, t: MailThread) {
     val del = RevealAction("trash-2", "删除", c.danger) { scope.launch { s.remove(t) } }
     val read = SwipeQuick(if (unread) "mail-open" else "mail", c.accent) { s.seen.set(t.items, unread) }
     SwipeReveal(open, { s.swiped = if (it) t.key else if (open) null else s.swiped }, listOf(del), read) {
-        Column(Modifier.background(c.surface)) {
+        Column {
             ThreadRow(t, unread) {
                 if (s.swiped != null) s.swiped = null else { s.open = t.key; s.seen.set(t.items, true) }
             }
-            HorizontalDivider(Modifier.padding(start = (MAIL_PAD * 2 + AVATAR - 4).dp), color = c.border, thickness = 0.5.dp)
+            Hairline(Modifier.padding(start = (MAIL_PAD * 2 + AVATAR - 4).dp))
         }
     }
 }
@@ -113,9 +112,9 @@ private fun ThreadRow(t: MailThread, unread: Boolean, onClick: () -> Unit) {
     val c = Aioa.colors
     val m = t.head
     val bold = if (unread) FontWeight.Bold else FontWeight.Normal
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 6.dp, end = MAIL_PAD.dp, top = 12.dp, bottom = 12.dp)) {
+    Row(Modifier.fillMaxWidth().pointerTap(onClick).padding(start = 6.dp, end = MAIL_PAD.dp, top = 12.dp, bottom = 12.dp)) {
         Box(Modifier.width(10.dp).padding(top = 18.dp), contentAlignment = Alignment.Center) {
-            if (unread) Box(Modifier.size(7.dp).clip(CircleShape).background(c.accent))
+            if (unread) Dot(c.accent)
         }
         MailAvatar(m.from, m.name ?: m.vendor, AVATAR.dp)
         Column(Modifier.padding(start = 12.dp).weight(1f)) {
@@ -123,7 +122,7 @@ private fun ThreadRow(t: MailThread, unread: Boolean, onClick: () -> Unit) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     KitText(m.name ?: m.from, c.text, 15, Modifier.weight(1f, fill = false), weight = bold, maxLines = 1)
-                    if (t.items.size > 1) CountBadge(t.items.size)
+                    if (t.items.size > 1) CountChip(t.items.size)
                 }
                 KitText(mailTime(context, m.ts), if (unread) c.accent else c.textSecondary, 12, Modifier.padding(start = 8.dp), maxLines = 1)
             }
@@ -136,12 +135,6 @@ private fun ThreadRow(t: MailThread, unread: Boolean, onClick: () -> Unit) {
     }
 }
 
-@Composable
-fun CountBadge(n: Int) {
-    val c = Aioa.colors
-    KitText("$n", c.textSecondary, 11, Modifier.clip(RoundedCornerShape(AioaShape.tag)).background(c.surfaceAlt).padding(horizontal = 6.dp))
-}
-
 /** 验证码 / 可疑 / 经由仓库 等小标签。 */
 @Composable
 fun MailTags(m: MailItem) {
@@ -152,20 +145,14 @@ fun MailTags(m: MailItem) {
     if (otp == null && !m.spoof && repo == null) return
     Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         otp?.let { code ->
-            Row(Modifier.clip(RoundedCornerShape(AioaShape.tag)).background(c.accent.copy(alpha = TAG_ALPHA)).clickable { copyCode(context, code) }.padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(code, color = c.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                Spacer(Modifier.width(4.dp))
+            Row(Modifier.clip(RoundedCornerShape(AioaShape.tag)).pressable { copyCode(context, code) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                SoftTag(code, c.accent)
                 Icon("copy", c.accent, 12.dp)
             }
         }
-        if (m.spoof) Tag("可疑发件人", c.danger)
-        repo?.let { Tag(it, c.textSecondary) }
+        if (m.spoof) SoftTag("可疑发件人", c.danger)
+        repo?.let { SoftTag(it, c.textSecondary) }
     }
-}
-
-@Composable
-fun Tag(text: String, color: Color) {
-    KitText(text, color, 11, Modifier.clip(RoundedCornerShape(AioaShape.tag)).background(color.copy(alpha = TAG_ALPHA)).padding(horizontal = 6.dp, vertical = 1.dp), maxLines = Int.MAX_VALUE)
 }
 
 /** 一封信的验证码: HX-Email 推来时带的, 否则收信时提取的 (#146, #177)。 */
@@ -189,18 +176,16 @@ private fun LatestOtp(s: MailState) {
     val code = otpOf(m) ?: return
     val until = m.digest.otp?.expiresAt
     if (if (until != null) until <= now else now - m.ts >= OTP_FRESH_MS) return
-    Row(
-        Modifier.padding(horizontal = MAIL_PAD.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(AioaShape.menu))
-            .background(c.accent.copy(alpha = TAG_ALPHA)).clickable { copyCode(context, code); s.seen.set(listOf(m), true) }.padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        MailAvatar(m.from, m.name ?: m.vendor, OTP_AVATAR.dp)
-        Column(Modifier.padding(start = 12.dp).weight(1f)) {
-            KitText("${m.name ?: m.vendor} 的验证码", c.textSecondary, 12, maxLines = 1)
-            Text(code, color = c.accent, fontSize = 26.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, letterSpacing = 4.sp)
-            KitText(otpLeft(m.ts, until, now), c.textSecondary, 12, maxLines = Int.MAX_VALUE)
+    Card(Modifier.padding(horizontal = MAIL_PAD.dp, vertical = 6.dp), onClick = { copyCode(context, code); s.seen.set(listOf(m), true) }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            MailAvatar(m.from, m.name ?: m.vendor, OTP_AVATAR.dp)
+            Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                KitText("${m.name ?: m.vendor} 的验证码", c.textSecondary, 12, maxLines = 1)
+                KitText(code, c.accent, OTP_SP, weight = FontWeight.Bold)
+                KitText(otpLeft(m.ts, until, now), c.textSecondary, 12, maxLines = Int.MAX_VALUE)
+            }
+            Icon("copy", c.accent, 20.dp)
         }
-        Icon("copy", c.accent, 20.dp)
     }
 }
 
@@ -214,5 +199,5 @@ private const val OTP_FRESH_MS = 15 * 60_000L
 private const val OTP_TICK_MS = 1_000L
 private const val OTP_AVATAR = 36
 private const val MINUTE_MS = 60_000L
-private const val TAG_ALPHA = 0.12f
+private const val OTP_SP = 28
 private const val GITHUB = "GitHub"

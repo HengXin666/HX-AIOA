@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.kit.Dot
 import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.Sheet
 import androidx.compose.foundation.background
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -201,7 +201,7 @@ private fun WsRow(w: HxoaWs, all: List<HxoaWs>, selected: Boolean, divider: Bool
 private fun TokenRow(t: HxoaToken, busy: String, onCopy: () -> Unit, onDrop: () -> Unit) {
     val c = Aioa.colors
     Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.size(7.dp).clip(CircleShape).background(if (t.online) c.success else c.textSecondary.copy(alpha = 0.4f)))
+        Dot(if (t.online) c.success else c.border)
         Text(t.label, c.text, 13, Modifier.weight(1f), weight = FontWeight.Medium)
         if (t.auto) Text("自动配对", c.textSecondary, 11)
         if (t.home != null) Text("带 home 库", c.textSecondary, 11)

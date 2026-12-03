@@ -1,285 +1,140 @@
-// HX-UI: 材质 / 质感页。material.md 第 3~4 节每档表面一块: 页面底, 卡, 井, 凸起, 亮起, 选中导航, 浮层玻璃, 焦点环, 分段表, 点阵数字, 状态标签。只有深色, 颜色只取 Material.kt 的令牌。
 package com.hengxin.aioa.gallery
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PointMode
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.sp
-import com.hengxin.aioa.kit.AioaSurface
+import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.AppleType
-import com.hengxin.aioa.kit.CAPSULE
+import com.hengxin.aioa.kit.CONTENT_LAYER
+import com.hengxin.aioa.kit.Card
+import com.hengxin.aioa.kit.CardHeader
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.HomeRow
+import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.MatColor
-import com.hengxin.aioa.kit.MatInk
-import com.hengxin.aioa.kit.SquircleShape
-import com.hengxin.aioa.kit.StatusTag
-import com.hengxin.aioa.kit.SurfaceTier
+import com.hengxin.aioa.kit.Island
+import com.hengxin.aioa.kit.IslandDock
+import com.hengxin.aioa.kit.IslandSpec
+import com.hengxin.aioa.kit.Liuli
+import com.hengxin.aioa.kit.LiuliSeg
+import com.hengxin.aioa.kit.LiuliWeight
+import com.hengxin.aioa.kit.MetaChevron
+import com.hengxin.aioa.kit.MetaGroup
+import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.Paragraph
+import com.hengxin.aioa.kit.StatTile
 import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.aioaOverlay
-import com.hengxin.aioa.kit.aioaSurface
-import com.hengxin.aioa.kit.focusRing
 import com.hengxin.aioa.kit.glassBackdrop
-import com.hengxin.aioa.kit.rememberGlassState
+import com.hengxin.aioa.kit.liuli
+import com.hengxin.aioa.kit.liuliShadow
+import com.hengxin.aioa.kit.liuliWash
 
-private val CARD = SquircleShape(20.dp)
-private val TILE = SquircleShape(14.dp)
-private val PILL = SquircleShape(CAPSULE)
-private const val CORNER_GLOW = 0.04f   // T0 一角色光: 强调色 4%, 半径 60% 屏宽
-private const val CORNER_REACH = 0.6f
-private const val MONO_TRACK = 0.04f
-private const val METER_BARS = 24
-private const val METER_VALUE = 0.62f
+// 质感页 (琉璃, #281): 材质只有一种, α / 模糊 / 饱和只写在 Liuli.kt; 这里按档摆出材质, 再摆 Kit 的玻璃件。都画在 LiuliStage 的壁纸上。
 
-/** 质感页: 一屏里 T0 ~ T4 + F 各一处。 */
+private val SWATCH_H = 64.dp
+private val DOCK_PHONE_H = 380.dp
+
+/** 质感页: 材质五档, 薄涂与投影, Kit 玻璃件, 浮在列表上的胶囊与岛。 */
 @Composable
 fun MaterialDemo() {
-    Column(
-        Modifier.fillMaxWidth().drawBehind {
-            drawRect(Brush.radialGradient(listOf(MatColor.accent.copy(alpha = CORNER_GLOW), MatColor.accent.copy(alpha = 0f)), center = Offset(size.width, 0f), radius = size.width * CORNER_REACH))
-        }.padding(horizontal = 16.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
+    val c = Aioa.colors
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Mono("00 MATERIAL", MatInk.secondary)
-            Text("质感", MatInk.primary, AppleType.TITLE1, weight = FontWeight.SemiBold)
-            Text("T0 页面 · T1 卡 · T1w 井 · T2 凸起 · T3 亮起 · T4 浮层 · F 焦点", MatInk.tertiary, AppleType.FOOTNOTE)
+            Text("琉璃材质", c.text, AppleType.TITLE1, weight = FontWeight.SemiBold)
+            Paragraph("一种材质按用途选档, 数字只在 Liuli.kt; 页面只用 Kit 件或 Modifier.liuli / liuliWash", c.textSecondary, AppleType.FOOTNOTE)
         }
-        AgentCard()
-        Surfaces()
-        NavAndLit()
-        FloatingBar()
+        Weights()
+        Parts()
+        Floating()
     }
 }
 
-/** T1 卡: 编号头, 点阵大数字, 分段表, 井, 状态标签, 底部动作 (T2 + T3)。 */
+/** Modifier.liuli 的五档 (模糊壁纸) 与 liuliWash (玻璃上的内嵌件, 不模糊); 停靠卡带主色微光, 浮层用浮起投影。 */
 @Composable
-private fun AgentCard() {
-    Column(Modifier.fillMaxWidth().aioaSurface(AioaSurface.slab, CARD).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Mono("01 AGENT STATUS", MatInk.secondary, Modifier.weight(1f))
-            StatusTag("运行中", MatColor.warning)
-        }
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            DotNumber("12.4K", MatInk.primary, dot = 3.2.dp, pitch = 4.dp)
-            Column(Modifier.padding(bottom = 2.dp)) {
-                Mono("TOKENS", MatInk.tertiary)
-                Text("今日 · 3 个 Agent", MatInk.tertiary, AppleType.CAPTION1)
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("上下文", MatInk.secondary, AppleType.FOOTNOTE, Modifier.weight(1f))
-            SegmentMeter(METER_VALUE, MatColor.accent)
-            Mono("${(METER_VALUE * 100).toInt()}%", MatInk.tertiary)
-        }
-        Row(Modifier.fillMaxWidth().aioaSurface(AioaSurface.well, TILE).padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon("search", MatInk.tertiary, 16.dp)
-            Spacer(Modifier.width(8.dp))
-            Text("搜索会话, 文件, Agent", MatInk.tertiary, AppleType.SUBHEAD)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            StatusTag("就绪", MatColor.successText, glow = false)
-            StatusTag("待审批", MatColor.warning)
-            StatusTag("出错", MatColor.danger)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PillButton("稍后", AioaSurface.raised, MatInk.primary, Modifier.weight(1f))
-            PillButton("发送", AioaSurface.lit, MatColor.onAccent, Modifier.weight(1f), icon = "send")
-        }
-    }
-}
-
-/** 凸起件三态: T2 默认, T2h 选中 / 悬停, T2p 按下; 都放在 T1 板上 (档位只升一级)。 */
-@Composable
-private fun Surfaces() {
-    Column(Modifier.fillMaxWidth().aioaSurface(AioaSurface.slab, CARD).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Mono("02 RAISED", MatInk.secondary)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Swatch("T2 默认", AioaSurface.raised, Modifier.weight(1f))
-            Swatch("T2h 选中", AioaSurface.raisedHi, Modifier.weight(1f))
-            Swatch("T2p 按下", AioaSurface.pressed, Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun Swatch(label: String, tier: SurfaceTier, modifier: Modifier) {
-    Box(modifier.height(56.dp).aioaSurface(tier, TILE), contentAlignment = Alignment.Center) {
-        Text(label, if (tier == AioaSurface.pressed) MatInk.secondary else MatInk.primary, AppleType.FOOTNOTE)
-    }
-}
-
-/** 导航组: 选中项 T3s (强调深填充 + 柔光), 其余是无底 ghost 行; 右侧一个亮起方钮 (T3, R5 的 + 键)。 */
-@Composable
-private fun NavAndLit() {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).aioaSurface(AioaSurface.slab, CARD).padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            NavRow("gauge", "总览", selected = true)
-            NavRow("message-circle", "消息", selected = false)
-            NavRow("bot", "Agent", selected = false)
-            NavRow("settings", "设置", selected = false)
-        }
-        Column(Modifier.width(108.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.size(56.dp).aioaSurface(AioaSurface.lit, SquircleShape(16.dp)), contentAlignment = Alignment.Center) {
-                Icon("plus", MatColor.onAccent, 24.dp)
-            }
-            Text("亮起 T3", MatInk.tertiary, AppleType.CAPTION1)
-        }
-    }
-}
-
-@Composable
-private fun NavRow(icon: String, label: String, selected: Boolean) {
-    val m = if (selected) Modifier.aioaSurface(AioaSurface.litSoft, TILE, glowColor = MatColor.accent) else Modifier
-    Row(Modifier.fillMaxWidth().then(m).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, if (selected) MatColor.accent else MatInk.secondary, 18.dp)
-        Spacer(Modifier.width(10.dp))
-        Text(label, if (selected) MatInk.primary else MatInk.secondary, AppleType.SUBHEAD, weight = if (selected) FontWeight.Medium else FontWeight.Normal)
-    }
-}
-
-/** T4 悬浮标签栏 (玻璃, 只给浮层) 压在内容上; 旁边是带虹彩焦点环的圆钮 (F, R6)。 */
-@Composable
-private fun FloatingBar() {
-    val glass = rememberGlassState()
+private fun Weights() {
+    val shape = RoundedCornerShape(Liuli.radiusSm)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Mono("03 OVERLAY · FOCUS", MatInk.secondary)
-        Box(Modifier.fillMaxWidth().height(160.dp)) {
-            Column(Modifier.fillMaxWidth().glassBackdrop(glass).aioaSurface(AioaSurface.slab, CARD).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("构建 #214", MatInk.primary, AppleType.SUBHEAD)
-                        Text("android · 2 分钟前", MatInk.tertiary, AppleType.CAPTION1)
-                    }
-                    DotNumber("98%", MatColor.accent, dot = 2.4.dp, pitch = 3.dp)
-                }
-                DotBars(Modifier.fillMaxWidth().height(64.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LiuliWeight.entries.forEach { w -> Swatch(w.name, Modifier.weight(1f).liuli(shape, w)) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Swatch("停靠卡", Modifier.weight(1f).liuliShadow(shape).liuli(shape))
+            Swatch("浮层", Modifier.weight(1f).liuliShadow(shape, float = true).liuli(shape, LiuliWeight.Dialog))
+            Swatch("薄涂", Modifier.weight(1f).liuliWash(shape))
+        }
+    }
+}
+
+@Composable
+private fun Swatch(label: String, modifier: Modifier) {
+    Box(modifier.height(SWATCH_H), contentAlignment = Alignment.Center) { Text(label, Aioa.colors.text, AppleType.CAPTION1) }
+}
+
+/** LocalLiuli 下的 Kit 件: Card, HomeSection (ListGroup + HomeRow, 行间 Hairline), MetaGroup + MetaRow, StatTile, LiuliSeg。 */
+@Composable
+private fun Parts() {
+    val c = Aioa.colors
+    var seg by remember { mutableStateOf("运行中") }
+    Card {
+        CardHeader("cpu", "Card", "liuliWash")
+        Text("琉璃首页与岛弹层里的卡是薄涂, 圆角 10", c.textSecondary, AppleType.FOOTNOTE)
+    }
+    LiuliSeg(listOf("全部", "运行中", "已完成"), seg, { it }, { seg = it })
+    Column {
+        HomeSection("HomeSection", action = "全部") {
+            HomeRow("nas-01", "在线 · 18 天", "12:41", lead = { GlassGlyph("server", c.success) })
+            HomeRow("备份", "6 小时前", "成功", divider = true, lead = { GlassGlyph("shield-check", c.warning) })
+        }
+    }
+    MetaGroup {
+        MetaRow("PR 审查 #231", "codex · 20:32 开始", value = "62%", status = "运行中", lead = { GlassGlyph("git-pull-request", c.accent) })
+        MetaRow("同步收件箱", "邮件 · 09:40", value = "32 封", lead = { GlassGlyph("inbox") }, end = { MetaChevron() })
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        StatTile("check", "14", "任务完成", Modifier.weight(1f), dot = c.success)
+        StatTile("inbox", "32", "收件箱", Modifier.weight(1f))
+        StatTile("alert-triangle", "1", "告警", Modifier.weight(1f), dot = c.warning)
+    }
+}
+
+/** 浮在内容上的件: 列表登记在手机的取样源上 (CONTENT_LAYER), 顶部胶囊 (Pill 档) 与三岛 dock 透过它看到壁纸 + 列表。 */
+@Composable
+private fun Floating() {
+    val c = Aioa.colors
+    var open by remember { mutableStateOf<Island?>(null) }
+    LiuliPhone(Modifier.fillMaxWidth().height(DOCK_PHONE_H)) { g ->
+        Column(Modifier.fillMaxSize().glassBackdrop(g, CONTENT_LAYER).padding(top = 64.dp, start = 12.dp, end = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            MetaGroup {
+                listOf("container" to "重建 gallery 镜像", "download" to "备份 nas-01", "tag" to "降价提醒").forEach { (ic, t) -> MetaRow(t, "nas-01", lead = { GlassGlyph(ic) }) }
             }
-            Row(Modifier.align(Alignment.BottomStart).padding(horizontal = 12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).aioaOverlay(PILL, glass, CAPSULE).padding(6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    TabIcon("gauge", selected = true)
-                    TabIcon("message-circle", selected = false)
-                    TabIcon("search", selected = false)
-                    TabIcon("user", selected = false)
-                }
-                Box(Modifier.size(56.dp).focusRing(CircleShape).aioaSurface(AioaSurface.raisedHi, CircleShape), contentAlignment = Alignment.Center) {
-                    Icon("gauge", MatInk.primary, 22.dp)
-                }
-            }
         }
-    }
-}
-
-@Composable
-private fun TabIcon(icon: String, selected: Boolean) {
-    val m = if (selected) Modifier.aioaSurface(AioaSurface.raisedHi, PILL) else Modifier
-    Box(Modifier.then(m).size(width = 52.dp, height = 40.dp), contentAlignment = Alignment.Center) {
-        Icon(icon, if (selected) MatColor.accent else MatInk.secondary, 20.dp)
-    }
-}
-
-/** 胶囊按钮: 档位决定表面, 字色由调用方按件上字规则给 (T3 上近黑)。 */
-@Composable
-private fun PillButton(label: String, tier: SurfaceTier, ink: Color, modifier: Modifier, icon: String? = null) {
-    Row(modifier.height(48.dp).aioaSurface(tier, PILL), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        if (icon != null) { Icon(icon, ink, 18.dp); Spacer(Modifier.width(6.dp)) }
-        Text(label, ink, AppleType.HEADLINE, weight = FontWeight.SemiBold)
-    }
-}
-
-/** 等宽大写编号头 (3.5): 字距 +4%。 */
-@Composable
-private fun Mono(text: String, color: Color, modifier: Modifier = Modifier) {
-    BasicText(text, modifier, style = TextStyle(color = color, fontSize = AppleType.CAPTION1.sp, fontFamily = FontFamily.Monospace, letterSpacing = MONO_TRACK.em, fontWeight = FontWeight.Medium))
-}
-
-/** 分段条形表 (3.6): 竖直圆头小条 3 x 16dp, 间距 3dp; 已达 = 强调色, 未达 = 白 22%。 */
-@Composable
-private fun SegmentMeter(value: Float, tone: Color) {
-    Canvas(Modifier.size(width = 6.dp * METER_BARS - 3.dp, height = 16.dp)) {
-        val w = 3.dp.toPx(); val gap = 3.dp.toPx()
-        val n = METER_BARS
-        val lit = (n * value).toInt()
-        for (i in 0 until n) {
-            val x = i * (w + gap) + w / 2
-            drawLine(if (i < lit) tone else MatInk.unlit, Offset(x, w / 2), Offset(x, size.height - w / 2), strokeWidth = w, cap = StrokeCap.Round)
+        Row(
+            Modifier.align(Alignment.TopEnd).padding(12.dp).liuliShadow(CircleShape, glow = false).liuli(CircleShape, LiuliWeight.Pill, g).padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) { Icon("scan-line", c.text, 20.dp); Icon("bell", c.text, 20.dp) }
+        Box(Modifier.align(Alignment.TopStart).padding(12.dp).size(44.dp).liuliShadow(CircleShape, glow = false).liuli(CircleShape, LiuliWeight.Pill, g), contentAlignment = Alignment.Center) {
+            Icon("user", c.text, 20.dp)
         }
+        IslandDock(
+            IslandSpec("circle-plus", "新建"), IslandSpec("menu", "切换项目", text = "HX-AIOA"), IslandSpec("bell", "需要我知道的事", 2),
+            open, { open = if (open == it) null else it }, Modifier.align(Alignment.BottomCenter), g,
+        )
     }
 }
-
-/** 点阵柱图 (3.6): 每柱一列 3dp 圆点, 点距 5dp, 只画到数值高度; 往期列白 30% / 60% 交替, 最新 3 列强调色。 */
-@Composable
-private fun DotBars(modifier: Modifier) {
-    Canvas(modifier) {
-        val p = 5.dp.toPx(); val cols = (size.width / p).toInt(); val rows = (size.height / p).toInt()
-        val past = ArrayList<Offset>(); val dim = ArrayList<Offset>(); val now = ArrayList<Offset>()
-        for (c in 0 until cols) {
-            val h = (rows * (0.35f + 0.5f * BAR_SHAPE[c % BAR_SHAPE.size])).toInt()
-            val bucket = when { c >= cols - LIVE_COLS -> now; c % 2 == 0 -> past; else -> dim }
-            for (r in 0 until h) bucket += Offset((c + .5f) * p, size.height - (r + .5f) * p)
-        }
-        val d = 3.dp.toPx()
-        drawPoints(dim, PointMode.Points, MatInk.off, strokeWidth = d, cap = StrokeCap.Round)
-        drawPoints(past, PointMode.Points, MatInk.secondary, strokeWidth = d, cap = StrokeCap.Round)
-        drawPoints(now, PointMode.Points, MatColor.accent, strokeWidth = d, cap = StrokeCap.Round)
-    }
-}
-
-private const val LIVE_COLS = 3
-private val BAR_SHAPE = floatArrayOf(.2f, .5f, .3f, .8f, .4f, .6f, .1f, .7f, .9f, .3f, .5f, .2f, .6f, 1f, .4f)
-
-/** 点阵数字 (3.6): 5 x 7 点格, 只画亮点, 不画熄灭点 (R3)。 */
-@Composable
-private fun DotNumber(text: String, color: Color, dot: Dp, pitch: Dp) {
-    val cols = text.sumOf { (DOT_FONT[it]?.first()?.length ?: 3) + 1 } - 1
-    Canvas(Modifier.size(width = pitch * cols, height = pitch * 7)) {
-        val p = pitch.toPx(); val pts = ArrayList<Offset>()
-        var x0 = 0
-        for (ch in text) {
-            val g = DOT_FONT[ch] ?: continue
-            g.forEachIndexed { r, row -> row.forEachIndexed { c, b -> if (b == '#') pts += Offset((x0 + c + .5f) * p, (r + .5f) * p) } }
-            x0 += g.first().length + 1
-        }
-        drawPoints(pts, PointMode.Points, color, strokeWidth = dot.toPx(), cap = StrokeCap.Round)
-    }
-}
-
-private val DOT_FONT: Map<Char, List<String>> = mapOf(
-    '0' to listOf(".###.", "#...#", "#..##", "#.#.#", "##..#", "#...#", ".###."),
-    '1' to listOf("..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###."),
-    '2' to listOf(".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####"),
-    '3' to listOf("####.", "....#", "....#", ".###.", "....#", "....#", "####."),
-    '4' to listOf("...#.", "..##.", ".#.#.", "#..#.", "#####", "...#.", "...#."),
-    '5' to listOf("#####", "#....", "####.", "....#", "....#", "#...#", ".###."),
-    '6' to listOf("..##.", ".#...", "#....", "####.", "#...#", "#...#", ".###."),
-    '7' to listOf("#####", "....#", "...#.", "..#..", ".#...", ".#...", ".#..."),
-    '8' to listOf(".###.", "#...#", "#...#", ".###.", "#...#", "#...#", ".###."),
-    '9' to listOf(".###.", "#...#", "#...#", ".####", "....#", "...#.", ".##.."),
-    '.' to listOf(".", ".", ".", ".", ".", ".", "#"),
-    'K' to listOf("#...#", "#..#.", "#.#..", "##...", "#.#..", "#..#.", "#...#"),
-    '%' to listOf("##...", "##..#", "...#.", "..#..", ".#...", "#..##", "...##"),
-)

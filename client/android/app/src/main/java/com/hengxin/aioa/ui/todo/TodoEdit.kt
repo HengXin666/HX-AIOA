@@ -2,6 +2,10 @@
 
 package com.hengxin.aioa.ui.todo
 
+import com.hengxin.aioa.kit.KitNotice
+import com.hengxin.aioa.kit.KitTone
+import com.hengxin.aioa.kit.HxButtonVariant
+import com.hengxin.aioa.kit.HxButtonSize
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.DatePickerDefaults
 import com.hengxin.aioa.kit.Field
@@ -9,7 +13,6 @@ import com.hengxin.aioa.kit.FlatSwitch
 import com.hengxin.aioa.kit.HomeRow
 import com.hengxin.aioa.kit.ListGroup
 import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.AioaShape
 import androidx.compose.foundation.shape.CircleShape
 import com.hengxin.aioa.kit.Text as KText
 import com.hengxin.aioa.kit.Paragraph
@@ -25,7 +28,6 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -34,10 +36,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import com.hengxin.aioa.kit.AlertDialog
 import androidx.compose.material3.DatePicker
@@ -53,17 +53,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.TodoRow
 import java.util.Calendar
 import java.util.TimeZone
@@ -208,14 +205,12 @@ private fun Permissions(alarm: Boolean) {
     }
     val missing = remember(alarm, bump) { missingPermissions(context, alarm) }
     missing.forEach { (text, open) ->
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(AioaShape.control)).background(c.warning.copy(alpha = CHIP_ALPHA)).clickable {
+        val fix = {
             if (open == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
             else open?.let { runCatching { context.startActivity(it) } }
-        }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon("bell", c.warning, 14.dp)
-            Paragraph(text, c.text, 12, modifier = Modifier.padding(start = 6.dp).weight(1f))
-            KText("去开启", c.accent, 12, weight = FontWeight.SemiBold)
+            Unit
         }
+        KitNotice(text, KitTone.Warning, Modifier.clickable(onClick = fix), action = { HxButton("去开启", fix, variant = HxButtonVariant.Link, size = HxButtonSize.Sm) })
     }
 }
 
@@ -260,13 +255,8 @@ private fun nextMonday(): Long {
 private fun Label(text: String) = Paragraph(text, Aioa.colors.textSecondary, 12, modifier = Modifier.padding(top = 6.dp))
 
 @Composable
-private fun Chip(label: String, on: Boolean, icon: String? = null, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val c = Aioa.colors
-    Row(modifier.clip(CHIP).background(if (on) c.accent.copy(alpha = CHIP_ALPHA) else c.surfaceAlt).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-        icon?.let { Icon(it, if (on) c.accent else c.textSecondary, 13.dp, Modifier.padding(end = 4.dp)) }
-        KText(label, if (on) c.accent else c.text, 13, weight = if (on) FontWeight.SemiBold else FontWeight.Normal)
-    }
-}
+private fun Chip(label: String, on: Boolean, icon: String? = null, modifier: Modifier = Modifier, onClick: () -> Unit) =
+    com.hengxin.aioa.kit.Chip(label, on, icon, modifier, onClick)
 
 @Composable
 private fun Toggle(title: String, hint: String, on: Boolean, set: (Boolean) -> Unit) {

@@ -1,24 +1,17 @@
 package com.hengxin.aioa.ui.chat
 
-import com.hengxin.aioa.kit.Paragraph
 import android.annotation.SuppressLint
 import android.content.Context
 import android.view.MotionEvent
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.Text
-import com.hengxin.aioa.kit.Text as KitText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,17 +20,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.text.HtmlCompat
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.AioaShape
-import com.hengxin.aioa.kit.Icon
+import com.hengxin.aioa.kit.Card
+import com.hengxin.aioa.kit.HxButton
+import com.hengxin.aioa.kit.HxButtonSize
+import com.hengxin.aioa.kit.HxButtonVariant
+import com.hengxin.aioa.kit.KitNotice
+import com.hengxin.aioa.kit.KitTone
+import com.hengxin.aioa.kit.LiuliSeg
+import com.hengxin.aioa.kit.Paragraph
+import com.hengxin.aioa.kit.Text as KitText
 import kotlinx.coroutines.launch
 
 private const val BODY_MIN = 120
@@ -75,9 +73,9 @@ fun MailBody(m: MailItem, s: MailState, tr: MailTr, onLink: (String) -> Unit) {
     }
     val page = html
     if (page == null) {
-        Column(Modifier.fillMaxWidth().background(c.surface).padding(MAIL_PAD.dp)) {
+        Card {
             SelectionContainer { Paragraph((tr.summary.takeIf { tr.showing } ?: m.digest.body.ifEmpty { m.summary }).ifEmpty { "(没有正文)" }, c.text, 15) }
-            if (m.body != null) KitText(err ?: "正在加载原文...", if (err != null) c.danger else c.textSecondary, 12, Modifier.padding(top = 10.dp), maxLines = Int.MAX_VALUE)
+            if (m.body != null) KitText(err ?: "正在加载原文...", if (err != null) c.danger else c.textSecondary, 12, maxLines = Int.MAX_VALUE)
         }
         return
     }
@@ -87,26 +85,20 @@ fun MailBody(m: MailItem, s: MailState, tr: MailTr, onLink: (String) -> Unit) {
     val blocked = if (show) 0 else REMOTE_IMG.findAll(page).count()
     fun setPref(p: MailSenderPref) = scope.launch { s.savePrefs(s.prefs.withSender(site, p)) }
     if (blocked > 0 && style != STYLE_CLEAN) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(AioaShape.control)).background(c.surface).padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon("eye-off", c.textSecondary, 16.dp)
-            KitText("已拦截 $blocked 张远程图片", c.textSecondary, 12, Modifier.padding(start = 8.dp).weight(1f), maxLines = Int.MAX_VALUE)
-            KitText("显示", c.accent, 13, Modifier.clip(RoundedCornerShape(AioaShape.tag)).clickable { once = true }.padding(6.dp), weight = FontWeight.SemiBold)
-            KitText("总是显示", c.accent, 13, Modifier.clip(RoundedCornerShape(AioaShape.tag)).clickable { setPref(s.prefs.pref(m.from).copy(images = SHOW)) }.padding(6.dp))
-        }
-    }
-    Column(Modifier.fillMaxWidth().background(c.surface).padding(top = 8.dp)) {
-        Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            STYLE_LABEL.forEach { (k, label) ->
-                val on = k == style
-                KitText(label, if (on) c.accent else c.textSecondary, 12, Modifier.clip(RoundedCornerShape(AioaShape.control)).background(if (on) c.accent.copy(alpha = 0.12f) else c.surfaceAlt)
-                    .clickable { if (!on) setPref(s.prefs.pref(m.from).copy(style = k.takeIf { it != STYLE_CLEAN })) }.padding(horizontal = 10.dp, vertical = 4.dp), weight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = Int.MAX_VALUE)
+        KitNotice("已拦截 $blocked 张远程图片", KitTone.Muted) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HxButton("显示", { once = true }, variant = HxButtonVariant.Secondary, size = HxButtonSize.Sm)
+                HxButton("总是显示", { setPref(s.prefs.pref(m.from).copy(images = SHOW)) }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm)
             }
         }
+    }
+    Card {
+        LiuliSeg(STYLE_LABEL.keys.toList(), style, { STYLE_LABEL[it].orEmpty() }, { k -> if (k != style) setPref(s.prefs.pref(m.from).copy(style = k.takeIf { it != STYLE_CLEAN })) })
         if (style == STYLE_TEXT || style == STYLE_CLEAN) {
             val src = if (tr.showing) tr.bare ?: page else page
             // 精简: 去掉隐藏文字, 引用历史, 签名与页脚 (#146); 纯文本: 原文整篇转文字
             val text = remember(src, style) { if (style == STYLE_CLEAN) MailClean.mailText(src, null).text.ifEmpty { mailPlain(src) } else mailPlain(src) }
-            SelectionContainer { Paragraph(text, c.text, 15, modifier = Modifier.padding(MAIL_PAD.dp)) }
+            SelectionContainer { Paragraph(text, c.text, 15) }
         } else {
             val dark = cardTheme().dark
             MailWeb(if (tr.showing) tr.page ?: page else page, show, dark && style == STYLE_ADAPT, onLink)
@@ -129,7 +121,7 @@ private fun MailWeb(html: String, images: Boolean, invert: Boolean, onLink: (Str
                 w.loadDataWithBaseURL(null, mailPage(html, invert), MIME, UTF8, null)
             }
         },
-        modifier = Modifier.padding(8.dp).fillMaxWidth().clip(RoundedCornerShape(AioaShape.control)).height(height.dp),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(AioaShape.control)).height(height.dp),
     )
 }
 
