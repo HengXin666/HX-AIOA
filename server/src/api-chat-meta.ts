@@ -20,6 +20,7 @@ import { createGroup } from "./chat-ids";
 import { CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_BAD_CHANNEL, ERR_DM, ERR_FORBIDDEN, GET, PATCH, POST } from "./constants";
 import { type Core, ROOM, type ReqCtx, type Route, route } from "./core";
 import { etagged, fail, json, readJson } from "./http";
+import { newChatPlace, placeNewChat } from "./projects/api-places";
 import { memberView, ownerSees, ownerView, roleIn } from "./room-access";
 
 const READ_SCOPE = "events:read";
@@ -149,14 +150,19 @@ async function patchChat(c: ReqCtx): Promise<Response> {
 
 /** POST /chats (#201): 新建群, 服务端分配数字 id, 群名只是 title; 只有主人能建。 */
 async function createChat(c: ReqCtx): Promise<Response> {
-  if (!c.who.owner) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
   const body = await readJson(c.req);
+  // 带项目时项目管理员也能建 (#259)
+  const at = newChatPlace(c, body);
+  if (!c.who.owner && !at) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
   const title = isObj(body) && typeof body.title === "string" ? body.title.trim() : "";
   if (!title) return fail(400, ERR_TITLE_EMPTY);
   if (title.length > MAX_TITLE_LENGTH) return fail(400, "title 过长");
   const meta = createGroup(c.core.chats, title);
+  if (at) placeNewChat(c, meta.channel, at);
   syncChat(c.core, meta.channel);
-  return json({ chat: ownerView(c.core, meta) });
+  const uid = uidOf(c);
+  const chat = c.who.owner || !uid ? ownerView(c.core, meta) : (memberView(c.core, meta.channel, uid) ?? meta);
+  return json({ chat });
 }
 
 /** POST /dms (#133): 和一个已有的真人账号单聊; 已有就直接返回。 */
