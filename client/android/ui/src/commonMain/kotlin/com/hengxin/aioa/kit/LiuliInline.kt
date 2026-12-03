@@ -29,6 +29,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -189,7 +190,8 @@ private fun build(doc: InlineDoc, fg: Color, link: Color, c: LiuliChatColors, ti
         if (spoiler >= 0) {
             val s = doc.spans[spoiler]
             val inner = AnnotatedString.Builder(doc.text.substring(s.start, s.end))
-            doc.spans.forEach { o -> if (o !== s && o.start >= s.start && o.end <= s.end) styleOf(o.mark, fg, link, c)?.let { inner.addStyle(it, o.start - s.start, o.end - s.start) } }
+            // 与剧透相交的段 (包括套在外面的粗体) 裁到剧透范围里
+            doc.spans.forEach { o -> if (o !== s && o.start < s.end && o.end > s.start) styleOf(o.mark, fg, link, c)?.let { inner.addStyle(it, maxOf(o.start, s.start) - s.start, minOf(o.end, s.end) - s.start) } }
             b.appendInlineContent("s${spoilers.size}", doc.text.substring(s.start, s.end))
             spoilers += inner.toAnnotatedString()
             i = s.end
@@ -277,7 +279,7 @@ private fun Spoiler(text: AnnotatedString, style: TextStyle, tint: Color) {
             .clip(RoundedCornerShape(InlineSize.spoilerRadius))
             .background(tint.copy(alpha = InlineSize.SPOILER_ALPHA))
             .testTag(SPOILER_TAG)
-            .semantics { role = Role.Button; stateDescription = if (shown) "剧透已显示" else "剧透" }
+            .semantics { role = Role.Button; stateDescription = if (shown) "剧透已显示" else "剧透"; onClick { shown = !shown; true } }
             .pointerInput(Unit) { detectTapGestures(onPress = { pressed = true; tryAwaitRelease(); pressed = false }, onTap = { shown = !shown }) }
             .padding(horizontal = InlineSize.spoilerPad),
     ) { BasicText(text, style = style) }

@@ -33,6 +33,19 @@ class LiuliChatTest {
     }
 
     @Test
+    fun 跨零点按一天补齐再比() {
+        val msgs = listOf(msg("1", a, "23:58"), msg("2", a, "00:01"), msg("3", a, "00:30"))
+        assertEquals(listOf("23:58", null, "00:30"), chatDividers(msgs))
+    }
+
+    @Test
+    fun 剧透套在粗体里() {
+        val d = parseInline("**前 ||答案|| 后**")
+        assertEquals("前 答案 后", d.text)
+        assertEquals(setOf(InlineMark.Bold, InlineMark.Spoiler), d.spans.map { it.mark }.toSet())
+    }
+
+    @Test
     fun 名字只在组首_头像只在组尾() {
         assertEquals(listOf(true, true, false, false), ChatGroup.entries.map { it.showsName })
         assertEquals(listOf(true, false, false, true), ChatGroup.entries.map { it.showsAvatar })
