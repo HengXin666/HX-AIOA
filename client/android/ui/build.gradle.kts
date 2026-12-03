@@ -27,7 +27,6 @@ kotlin {
             implementation(compose.components.resources)
             api(libs.haze)
             api(libs.haze.blur)
-            api(libs.haze.glass)
             // 琉璃壁纸取色 (#256): Material Color Utilities 的 Kotlin 多平台版, 同 qqnt-liuli-theme 的 mcu.js
             implementation(libs.materialkolor.mcu)
         }

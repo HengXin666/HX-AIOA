@@ -60,7 +60,6 @@ private const val LETTER_SP = 15
 // 免打扰摘要 0.72 (lists.css §3)。未读不画左侧光条 (用户 2026-12-04: 不要), 只靠加粗名称 + 未读数
 private const val MUTED_SUMMARY = 0.72f
 // pin-groups.css: 底板 acrylic 28% 叠 brand 9%; 收起时剩 8 高; 时间列左侧 11 的图钉
-private const val PIN_SURFACE = 0.28f
 private const val PIN_WASH = 0.09f
 private val PIN_STUB = 8.dp
 private val PIN_ICON = 11.dp
@@ -103,7 +102,7 @@ fun ConvAvatar(image: ImageBitmap?, letter: String, modifier: Modifier = Modifie
 
 /** 置顶组底板的颜色 (pin-groups.css --ll-pin-surface + --ll-pin-wash)。 */
 @Composable
-private fun pinPlate() = Aioa.colors.accent.copy(alpha = PIN_WASH).compositeOver(Aioa.colors.acrylic.copy(alpha = PIN_SURFACE))
+private fun pinPlate() = Aioa.colors.accent.copy(alpha = PIN_WASH).compositeOver(Aioa.colors.acrylic.copy(alpha = Liuli.PIN_WASH))
 
 private fun DrawScope.plate(pos: PinPos, color: Color) {
     val r = CornerRadius(Liuli.radiusRow.toPx())

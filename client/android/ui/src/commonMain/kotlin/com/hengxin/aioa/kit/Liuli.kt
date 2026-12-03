@@ -30,18 +30,29 @@ private const val SKIA_SIGMA_BIAS = 0.5f
 /** CSS `blur(px)` 在 Haze / Skia 里对应的模糊半径。 */
 fun cssBlur(px: Float): Dp = ((px - SKIA_SIGMA_BIAS) / SKIA_SIGMA_SCALE).dp
 
+// 材质的唯一来源 (#281): 改琉璃只改这里。liuli.css 8-15 --ll-acrylic-alpha 0.5, --ll-material-blur blur(18px) saturate(1.6)
+private const val ACRYLIC_ALPHA = 0.5f
+private const val BLUR_PX = 18f
+// 各档只在材质上加 α 或换模糊: 胶囊 +0.32 (layout.css 24), 对话框卡 0.9 (layout.css 1853), 搜索结果 0.92 + 28 (layout.css 873), 输入卡 / 抽屉 40 (layout.css 1308-1344)
+private const val PILL_LIFT = 0.32f
+private const val DIALOG_ALPHA = 0.9f
+private const val SEARCH_ALPHA = 0.92f
+private const val SEARCH_BLUR_PX = 28f
+private const val HEAVY_BLUR_PX = 40f
+
 /**
- * 一种材质, 几个用途, 值都取自 qqnt-liuli-theme main 的有效规则 (暗色, 默认设置):
+ * 一种材质, 几个用途 (档位), 值都取自 qqnt-liuli-theme main 的有效规则 (暗色, 默认设置):
  * Standard = 停靠卡与浮层 acrylic x 0.5 + blur(18px) saturate(1.6) (liuli.css 8-15, layout.css 770-838);
  * Pill = 顶部胶囊 min(0.92, 0.5 + 0.32) (layout.css 24); Heavy = 输入卡, 展开菜单, 抽屉, 通话条 blur(40px) (layout.css 1308-1344);
  * Dialog = 对话框卡 0.9 (layout.css 1853); Search = 搜索结果 0.92 + blur(28px) (layout.css 873)。
+ * Kit 的玻璃件 (Card, ListGroup, Sheet, Dialog, 岛, 输入卡, 菜单) 都经 [liuli] / [liuliWash] 按档取材质, 不自己写 α 与模糊。
  */
 enum class LiuliWeight(val alpha: Float, val blurPx: Float) {
-    Standard(0.50f, 18f),
-    Pill(0.82f, 18f),
-    Heavy(0.50f, 40f),
-    Dialog(0.90f, 18f),
-    Search(0.92f, 28f),
+    Standard(ACRYLIC_ALPHA, BLUR_PX),
+    Pill(ACRYLIC_ALPHA + PILL_LIFT, BLUR_PX),
+    Heavy(ACRYLIC_ALPHA, HEAVY_BLUR_PX),
+    Dialog(DIALOG_ALPHA, BLUR_PX),
+    Search(SEARCH_ALPHA, SEARCH_BLUR_PX),
 }
 
 /** 琉璃的色值: 暗色调兜底 (liuli.css 深色 --ll-acrylic 30,37,48), 无壁纸时的底, 没有取色时的主色与第三色 (#255 §4 示例)。 */
@@ -75,6 +86,15 @@ object Liuli {
     // 遮罩: 弹层 0.32 (layout.css 993), 对话框 0.36 (layout.css 1850)
     const val SCRIM = 0.32f
     const val DIALOG_SCRIM = 0.36f
+    // 不模糊的薄涂 (acrylic x α): 工具 / 描边按钮 45% (dsh style-guide 6.1.3), 置顶组底板 28% (pin-groups.css)
+    const val TOOL_WASH = 0.45f
+    const val PIN_WASH = 0.28f
+    // 着色玻璃 (主操作) 在材质上铺强调色的 α
+    const val TINTED = 0.78f
+    // 有壁纸时令牌里的实色面改半透明, 让底透出来 (popover 保持不透明, 菜单与对话框可读)
+    const val WALL_SURFACE = 0.55f
+    const val WALL_SURFACE_ALT = 0.6f
+    const val WALL_SIDEBAR = 0.35f
 
     /** 不透明的亚克力色 (退化用): 暗色调按这一档的透明度叠在底上。 */
     fun opaque(weight: LiuliWeight, tint: Color = Liuli.tint): Color = tint.copy(alpha = weight.alpha).compositeOver(base)
@@ -118,3 +138,11 @@ fun Modifier.liuli(shape: Shape, weight: LiuliWeight = LiuliWeight.Standard, bac
         clipped.hazeBlur(HazeInput.Sources(backdrop), style)
     }
 }
+
+/**
+ * 不模糊的琉璃薄涂: 裁成 shape, 铺 acrylic x 档位 α。用在已经在玻璃上的内嵌件 (琉璃首页与岛弹层里的卡, 分组),
+ * 弹层是另一个窗口, 取不到主窗口的模糊源 (dsh style-guide 6.2.2: 圆角 10, acrylic 50%)。
+ */
+@Composable
+fun Modifier.liuliWash(shape: Shape, weight: LiuliWeight = LiuliWeight.Standard): Modifier =
+    clip(shape).background(Aioa.colors.acrylic.copy(alpha = weight.alpha))
