@@ -27,9 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.compositeOver
@@ -50,11 +48,7 @@ private const val TITLE_SP = 15
 private const val PREVIEW_SP = 12
 private const val TIME_SP = 12
 private const val LETTER_SP = 15
-// lists.css §3: 未读光条 3x22, 圆角 0 3 3 0, 光晕 0 0 10 brand@.85; 免打扰摘要 0.72
-private val UNREAD_BAR_W = 3.dp
-private val UNREAD_BAR_H = 22.dp
-private val UNREAD_GLOW = 10.dp
-private const val UNREAD_GLOW_ALPHA = 0.85f
+// 免打扰摘要 0.72 (lists.css §3)。未读不画左侧光条 (用户 2026-12-04: 不要), 只靠加粗名称 + 未读数
 private const val MUTED_SUMMARY = 0.72f
 // pin-groups.css: 底板 acrylic 28% 叠 brand 9%; 收起时剩 8 高; 时间列左侧 11 的图钉
 private const val PIN_SURFACE = 0.28f
@@ -104,19 +98,10 @@ fun ConvRow(line: ConvLine, lead: @Composable () -> Unit, modifier: Modifier = M
     val tint = liuliStateTint(pressed)
     val grow by animateFloatAsState(if (pressed) LiuliMotion.AVATAR_SCALE else 1f, liuliSpec(tween(LiuliMotion.DUR_MS, easing = LiuliMotion.ease)), label = "avatar")
     val unread = line.unread > 0
-    val lit = unread && !line.muted
     val plateColor = if (pin != null) pinPlate() else null
-    val bar = c.accent
     Box(modifier.fillMaxWidth().drawBehind { if (pin != null && plateColor != null) plate(pin, plateColor) }) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = ROW_MARGIN).clip(RoundedCornerShape(Liuli.radiusRow)).background(tint)
-                .drawBehind {
-                    if (!lit) return@drawBehind
-                    val h = UNREAD_BAR_H.toPx()
-                    val w = UNREAD_BAR_W.toPx()
-                    val y = (size.height - h) / 2
-                    glowBar(bar, Offset(0f, y), Size(w, h))
-                }
                 .pressState({ pressed = it }, onClick, onLong)
                 .heightIn(min = CONV_AVATAR + ROW_PAD_V * 2).padding(horizontal = ROW_PAD_H, vertical = ROW_PAD_V),
             verticalAlignment = Alignment.CenterVertically,
@@ -136,18 +121,6 @@ fun ConvRow(line: ConvLine, lead: @Composable () -> Unit, modifier: Modifier = M
             }
         }
     }
-}
-
-// lists.css 未读光条: 主色 3 宽, 右侧圆角, 外面一圈主色光
-private fun DrawScope.glowBar(color: androidx.compose.ui.graphics.Color, at: Offset, size: Size) {
-    val r = size.width
-    val glow = UNREAD_GLOW.toPx()
-    for (i in 3 downTo 1) {
-        val g = glow * i / 3
-        drawRoundRect(color.copy(alpha = UNREAD_GLOW_ALPHA * 0.12f), Offset(at.x, at.y - g / 2), Size(size.width + g, size.height + g), CornerRadius(r + g, r + g))
-    }
-    val path = Path().apply { addRoundRect(RoundRect(at.x, at.y, at.x + size.width, at.y + size.height, CornerRadius.Zero, CornerRadius(r, r), CornerRadius(r, r), CornerRadius.Zero)) }
-    drawPath(path, color)
 }
 
 /** 置顶组的标题: "置顶 N" + 右侧箭头 (pin-groups.css .liuli-pin-heading); 收起时下面留 8 高的组底板。 */
