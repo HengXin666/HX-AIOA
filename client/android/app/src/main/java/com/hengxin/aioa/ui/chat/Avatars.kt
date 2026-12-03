@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.LocalMascot
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -120,7 +121,7 @@ object Avatars {
     }
 }
 
-/** 群或人的头像: 有图片用图片, 没有 (或还在加载) 用字母头像。 */
+/** 群或人的头像: 有图片用图片, 没有 (或还在加载) 用吉祥物。 */
 @Composable
 fun ChatAvatar(key: String, avatar: String?, size: Dp, modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -131,7 +132,9 @@ fun ChatAvatar(key: String, avatar: String?, size: Dp, modifier: Modifier = Modi
     if (bmp != null) {
         Image(bmp, key, modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
     } else {
-        LetterAvatar(key, size, modifier)
+        // 没传头像: 吉祥物 (App 根提供), 不画字母占位
+        val mascot = LocalMascot.current
+        if (mascot != null) Box(modifier) { mascot(key, size) } else LetterAvatar(key, size, modifier)
     }
 }
 

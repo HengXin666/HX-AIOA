@@ -35,6 +35,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.Card
+import com.hengxin.aioa.kit.KitNotice
+import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
@@ -56,15 +59,12 @@ internal fun SessionBar(projects: List<CaProject>?, session: String?, onOpen: ()
     val c = Aioa.colors
     val cur = projects?.firstOrNull { it.id == session }
     val working = projects?.count { it.working() } ?: 0
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, c.border, RoundedCornerShape(10.dp)).pressable(onOpen).padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    Card(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), onClick = onOpen) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (cur?.working() == true) Spinner(16.dp) else Icon(if (cur?.kind == MAIN_KIND) "message-circle" else "folder", c.textSecondary, 16.dp)
         Text(if (projects == null) "加载会话中" else cur?.titleText() ?: "选择会话", c.text, 14, Modifier.weight(1f))
         if (working > 0) SoftTag("$working 工作中", WORKING_BLUE)
         Icon("chevron-down", c.textSecondary, 16.dp)
-    }
+    } }
 }
 
 @Composable
@@ -156,15 +156,7 @@ private fun DeleteAsk(p: CaProject, onDismiss: () -> Unit, onConfirm: suspend ()
 /** Hark 403 的提示: 直接给换 IP 与重试。 */
 @Composable
 internal fun ForbiddenNotice(rotating: Boolean, onRotate: () -> Unit, onRetry: () -> Unit, modifier: Modifier = Modifier) {
-    val c = Aioa.colors
-    Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.warning.copy(alpha = 0.12f)).border(1.dp, c.warning.copy(alpha = 0.35f), RoundedCornerShape(12.dp)).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon("alert-triangle", c.warning, 18.dp)
-            Text("$FORBIDDEN_TEXT, 换一个可用 IP 后重试。", c.text, 13, Modifier.weight(1f), maxLines = 4)
-        }
+    KitNotice("$FORBIDDEN_TEXT, 换一个可用 IP 后重试。", KitTone.Warning, modifier) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HxButton(if (rotating) "换 IP 中" else "随机换一个可用 IP", onRotate, size = HxButtonSize.Sm, icon = "repeat", enabled = !rotating)
             HxButton("重试", onRetry, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, icon = "refresh-cw")

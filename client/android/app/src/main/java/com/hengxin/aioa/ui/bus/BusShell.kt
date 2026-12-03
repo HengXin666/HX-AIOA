@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.hengxin.aioa.config.AppearancePrefs
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Island
+import com.hengxin.aioa.kit.LocalLiuli
 import com.hengxin.aioa.kit.page
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.ChatScreen
@@ -112,8 +113,11 @@ fun BusShell(chat: ChatModel, settings: () -> SettingsModel, actions: SystemActi
                         }
                     } else {
                         Box(Modifier.fillMaxSize().background(Aioa.colors.page).safeDrawingPadding()) {
-                            KeepState("bus:${page.kind.name}:${page.arg}") {
-                                Page(chat, page, push, back, goTab, system, MeDeps(chat, settings, actions, prefs, setPrefs, onNotes) { push(BusPage.Resources) }) { sheet = Island.Bell }
+                            // 推入页与首页同一张壁纸上的琉璃件 (#281)
+                            CompositionLocalProvider(LocalLiuli provides true) {
+                                KeepState("bus:${page.kind.name}:${page.arg}") {
+                                    Page(chat, page, push, back, goTab, system, MeDeps(chat, settings, actions, prefs, setPrefs, onNotes) { push(BusPage.Resources) }) { sheet = Island.Bell }
+                                }
                             }
                         }
                     }

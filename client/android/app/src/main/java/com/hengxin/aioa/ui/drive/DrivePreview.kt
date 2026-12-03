@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.drive
 
+import com.hengxin.aioa.kit.Card
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.pdf.PdfRenderer
@@ -90,7 +91,7 @@ internal fun PreviewPage(n: DriveNode, back: () -> Unit, show: (DriveDialog) -> 
                 Preview.INFO -> InfoCard(n)
             }
         }
-        Column(Modifier.fillMaxWidth().background(Aioa.colors.surface).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Card {
             if (task != null && task.state == DlState.RUNNING) {
                 ProgressLine(task.progress)
                 Text("保存中 ${(task.progress * 100).toInt()}% · ${speedText(task.speed)} · ${etaText(etaSec(task.size - task.done, task.speed))}", Aioa.colors.textSecondary, 12)
@@ -259,7 +260,7 @@ private fun MediaBody(n: DriveNode) {
 @Composable
 private fun InfoCard(n: DriveNode) {
     val c = Aioa.colors
-    Column(Modifier.fillMaxWidth().padding(16.dp).background(c.surface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Card(Modifier.padding(16.dp)) {
         Text(n.name, c.text, 15, maxLines = 3)
         InfoLine("大小", sizeText(n.size))
         InfoLine("类型", n.mime.ifEmpty { extOf(n.name).ifEmpty { "未知" } })

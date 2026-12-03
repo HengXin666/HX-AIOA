@@ -73,7 +73,7 @@ private fun DeviceTile(state: MetricsState, h: HostCard, modifier: Modifier) {
     val live = if (h.online) state.samples[h.subject]?.lastOrNull() else null
     val v = h.last?.values.orEmpty() + live?.values.orEmpty()
     fun heat(x: Double) = if (x >= HOT) c.danger else if (x >= WARN) c.warning else c.text
-    Column(modifier.border(1.dp, c.border, RoundedCornerShape(10.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Card(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Dot(if (h.online) c.success else c.textSecondary)
             Spacer(Modifier.width(6.dp))
