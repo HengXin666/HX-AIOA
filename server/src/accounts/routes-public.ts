@@ -46,6 +46,7 @@ export async function setup(a: Accounts, code: string | undefined, b: Body): Pro
   const { name, password } = checkCredentials(b);
   const user = a.dir.createUser(name, display(b, name), "owner", "active", await hashPassword(password));
   a.dir.audit(user.id, "setup", user.id);
+  await a.onSetup?.(user.id);
   return json(await a.issue(user, device(b)));
 }
 
