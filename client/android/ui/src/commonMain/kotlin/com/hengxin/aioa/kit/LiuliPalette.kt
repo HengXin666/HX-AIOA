@@ -26,7 +26,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-/** 琉璃的一套派生色 (深色): 主色对, 选中容器, 第三色, 玻璃上的三档字色, 三档亚克力底。 */
+/** 琉璃的一套派生色 (深色): 主色对, 选中容器, 第三色, 玻璃上的三档字色, 亚克力底。 */
 @Immutable
 data class LiuliPalette(
     val source: Color,
@@ -43,7 +43,6 @@ data class LiuliPalette(
     val appBg: Color,
     val acrylic: Color,
     val acrylicLow: Color,
-    val acrylicHigh: Color,
 )
 
 // index.js 的 DEFAULT_SOURCE: 取不到够鲜艳的颜色时用它
@@ -59,10 +58,8 @@ private const val MIN_CHROMA = 24
 private const val TONE_APP_BG = 6
 private const val TONE_LOW = 10
 private const val TONE_MID = 12
-private const val TONE_HIGHEST = 22
 private const val SCRIM_LOW = 0.05f
 private const val SCRIM_MID = 0.08f
-private const val SCRIM_HIGHEST = 0.14f
 // 换壁纸时颜色的过渡: index.js llApplyMode 的 0.5s cubic-bezier(0.4,0,0.2,1)
 private const val SHIFT_MS = 500
 private val SHIFT_EASE = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
@@ -102,7 +99,6 @@ fun liuliPalette(source: Color): LiuliPalette {
     val n = { t: Int -> core.n1.tone(t).c() }
     val low = n(TONE_LOW)
     val mid = n(TONE_MID)
-    val highest = n(TONE_HIGHEST)
     return LiuliPalette(
         source = source,
         primary = primary,
@@ -118,7 +114,6 @@ fun liuliPalette(source: Color): LiuliPalette {
         appBg = n(TONE_APP_BG),
         acrylic = mix(primary, mid, SCRIM_MID),
         acrylicLow = mix(primary, low, SCRIM_LOW),
-        acrylicHigh = mix(primary, highest, SCRIM_HIGHEST),
     )
 }
 
@@ -129,7 +124,7 @@ fun animateLiuli(p: LiuliPalette?): LiuliPalette? {
     val still = LocalReduceMotion.current
     return LiuliPalette(
         p.source, s(p.primary, still), s(p.onPrimary, still), s(p.primaryContainer, still), s(p.onPrimaryContainer, still), s(p.secondary, still), s(p.tertiary, still),
-        s(p.onGlass, still), s(p.onGlass2, still), s(p.onGlass3, still), s(p.outlineVariant, still), s(p.appBg, still), s(p.acrylic, still), s(p.acrylicLow, still), s(p.acrylicHigh, still),
+        s(p.onGlass, still), s(p.onGlass2, still), s(p.onGlass3, still), s(p.outlineVariant, still), s(p.appBg, still), s(p.acrylic, still), s(p.acrylicLow, still),
     )
 }
 

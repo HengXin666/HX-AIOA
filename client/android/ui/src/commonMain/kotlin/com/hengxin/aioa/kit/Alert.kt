@@ -1,4 +1,4 @@
-// HX-UI: Dialog / AlertDialog。居中玻璃卡: 弹簧放大进场, 收小淡出; 槽位与 Material AlertDialog 同名, 调用处换 import 即可。
+// HX-UI: Dialog / AlertDialog。居中琉璃卡 (layout.css 1850-1859: acrylic x 0.9, 圆角 14, 遮罩 0.36), pop-in 220ms 进场, 120ms 收回; 槽位与 Material AlertDialog 同名, 调用处换 import 即可。
 package com.hengxin.aioa.kit
 
 import androidx.compose.animation.core.Animatable
@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,10 +36,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
 
-private val ALERT_RADIUS = 28.dp
 private val ALERT_MAX = 400.dp
 private val ALERT_PAD = 24.dp
-private const val ALERT_FROM = 0.92f
 
 /**
  * 对话框。关闭时先放退场动画再调 onDismissRequest。containerColor / tonalElevation / shape 等 Material 参数
@@ -64,22 +63,22 @@ fun AlertDialog(
     val scope = rememberCoroutineScope()
     val shown = remember { Animatable(0f) }
     var bounds by remember { mutableStateOf(Rect.Zero) }
-    LaunchedEffect(Unit) { shown.animateTo(1f, Springs.snappy()) }
-    val dismiss: () -> Unit = { scope.launch { shown.animateTo(0f, Springs.snappy()); onDismissRequest() } }
+    var closing by remember { mutableStateOf(false) }
+    val still = LocalReduceMotion.current
+    LaunchedEffect(Unit) { if (still) shown.snapTo(1f) else shown.animateTo(1f, islandEnterSpec()) }
+    val dismiss: () -> Unit = { scope.launch { closing = true; if (!still) shown.animateTo(0f, islandExitSpec()); onDismissRequest() } }
+    val shape = RoundedCornerShape(Liuli.radius)
     Dialog(dismiss, DialogProperties(properties.dismissOnBackPress, properties.dismissOnClickOutside, usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             val outside = if (properties.dismissOnClickOutside) Modifier.clickable(remember { MutableInteractionSource() }, null, onClick = dismiss) else Modifier
-            Box(Modifier.fillMaxSize().then(outside))
-            WindowGlass(bounds, ALERT_RADIUS)
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown.value.coerceIn(0f, 1f) }.background(MatColor.shade.copy(alpha = Liuli.DIALOG_SCRIM)).then(outside))
+            WindowGlass(bounds, shape, LiuliWeight.Dialog)
             val c = Aioa.colors
             Column(
                 modifier.padding(horizontal = ALERT_PAD).widthIn(max = ALERT_MAX).fillMaxWidth()
-                    .graphicsLayer {
-                        val k = ALERT_FROM + (1f - ALERT_FROM) * shown.value
-                        scaleX = k; scaleY = k; alpha = shown.value.coerceIn(0f, 1f)
-                    }
+                    .popIn(shown.value, closing, still)
                     .onGloballyPositioned { bounds = it.boundsInRoot() }
-                    .clip(SquircleShape(ALERT_RADIUS))
+                    .clip(shape)
                     .then(if (LocalWallpaper.current == null) Modifier.background(c.popover) else Modifier)
                     .clickable(remember { MutableInteractionSource() }, null) {}
                     .padding(ALERT_PAD),
@@ -95,4 +94,14 @@ fun AlertDialog(
             }
         }
     }
+}
+
+/** motion.css liuli-pop-in: 从下 6px 缩 0.96 浮起, 原点居中; 收回下沉 4px 缩 0.985; 减少动画时只有透明度。 */
+private fun Modifier.popIn(k: Float, closing: Boolean, still: Boolean): Modifier = graphicsLayer {
+    alpha = k.coerceIn(0f, 1f)
+    if (still) return@graphicsLayer
+    val from = if (closing) LiuliMotion.POP_OUT_SCALE else LiuliMotion.POP_SCALE
+    val s = from + (1f - from) * k
+    scaleX = s; scaleY = s
+    translationY = (1f - k) * (if (closing) LiuliMotion.POP_OUT_DROP else LiuliMotion.POP_DROP).toPx()
 }

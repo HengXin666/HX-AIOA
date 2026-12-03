@@ -30,9 +30,8 @@ data class AioaColors(
     val canvas: Color? = null,
     // 第三色 (#255 §4): 名字, @我 淡底, 计数角标; 主色就是 accent
     val tertiary: Color = MatColor.warning,
-    // 琉璃亚克力底 (玻璃的暗色调) 与高实一档 (弹层); 有壁纸取色时由主色混进中性色调得来
+    // 琉璃亚克力底 (玻璃的暗色调); 有壁纸取色时由主色混进中性色调得来
     val acrylic: Color = Liuli.tint,
-    val acrylicHigh: Color = Liuli.tintHigh,
     // 琉璃选中态 (M3 primaryContainer / onPrimaryContainer): 当前工作区, 分段选中; 没有壁纸取色时用主色 24% (panel.css .liuli-seg__item.is-active 的回退)
     val primaryContainer: Color = accent.copy(alpha = 0.24f),
     val onPrimaryContainer: Color = text,
@@ -84,7 +83,7 @@ private fun AioaColors.with(o: Map<String, Color>): AioaColors {
         accent = accent, onAccent = onAccent, success = c("success", success),
         warning = c("warning", warning), danger = c("danger", danger),
         sidebar = c("sidebar", sidebar), popover = c("popover", popover), scrim = c("scrim", scrim),
-        tertiary = c("tertiary", tertiary), acrylic = acrylic, acrylicHigh = acrylicHigh,
+        tertiary = c("tertiary", tertiary), acrylic = acrylic,
         primaryContainer = primaryContainer, onPrimaryContainer = onPrimaryContainer,
     )
 }
@@ -127,7 +126,7 @@ fun tokensOf(a: Appearance): AioaTokens {
         !a.dark -> Minimal.light
         lp != null -> Minimal.dark.copy(
             accent = lp.primary, onAccent = lp.onPrimary, tertiary = lp.tertiary, text = lp.onGlass, textSecondary = lp.onGlass2,
-            acrylic = lp.acrylic, acrylicHigh = lp.acrylicHigh,
+            acrylic = lp.acrylic,
             primaryContainer = lp.primaryContainer, onPrimaryContainer = lp.onPrimaryContainer,
         )
         dyn != null -> Minimal.dark.copy(accent = dyn.primary, onAccent = contrastOn(dyn.primary), tertiary = dyn.tertiary, primaryContainer = dyn.primary.copy(alpha = 0.24f))
