@@ -3,6 +3,7 @@ package com.hengxin.aioa.ui.res
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -60,7 +61,8 @@ private fun <T> Grid(items: List<T>, cols: Int, tile: @Composable (T, Modifier) 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items.chunked(cols).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { tile(it, Modifier.weight(1f)) }
+                // 砖外面还套着长按菜单 (一层 Box), weight 传进去会落空, 第一块吃满整行把同行其余挤成 0 宽
+                row.forEach { Box(Modifier.weight(1f)) { tile(it, Modifier.fillMaxWidth()) } }
                 repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
