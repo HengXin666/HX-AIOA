@@ -11,9 +11,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.hengxin.aioa.net.Net
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import okhttp3.Call
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
@@ -54,6 +57,7 @@ private const val K_TOOLS = "tools"
 private const val K_MEDIA = "media"
 private const val K_PROJECT = "projectId"
 private const val K_SESSION = "sessionId"
+private const val K_CONVERSATION = "conversationId"
 private val TOOL_STATE = mapOf("running" to "running", "completed" to "done", "errored" to "error")
 // 上游 status 事件里算 "在忙" 的
 private val BUSY_STATUS = setOf("busy", "working")
@@ -80,7 +84,7 @@ internal fun parseEvent(data: String, at: CaMediaAt? = null): CaEvent? {
     if (agentId == null && accountId == null) return null
     val media = at?.let { it.copy(accountId = accountId ?: it.accountId) }
     return when (type) {
-        "activity" -> CaEvent.Busy(agentId, accountId, e.t("conversationId") ?: e.t(K_SESSION) ?: e.t(K_PROJECT), e.optBoolean("busy"), e.t(K_TEXT))
+        "activity" -> CaEvent.Busy(agentId, accountId, e.t(K_CONVERSATION) ?: e.t(K_SESSION) ?: e.t(K_PROJECT), e.optBoolean("busy"), e.t(K_TEXT))
         "typing" -> CaEvent.Busy(agentId, accountId, e.t(K_PROJECT) ?: e.t(K_SESSION), e.optBoolean("isTyping"), null)
         "status" -> CaEvent.Busy(agentId, accountId, null, e.optString("status").lowercase() in BUSY_STATUS, e.t("detail"))
         "message_delta" -> e.t("messageId")?.let {
@@ -88,7 +92,7 @@ internal fun parseEvent(data: String, at: CaMediaAt? = null): CaEvent? {
         }
         "message" -> CaEvent.Done(
             agentId, accountId, msg.optString("id"), msg.t("role")?.let { if (it == "bot") "assistant" else it }, msg.t(K_TEXT),
-            tools(msg.optJSONArray(K_TOOLS)), upstreamMedia(msg.optJSONArray(K_MEDIA), media), msg.t(K_PROJECT) ?: e.t(K_PROJECT) ?: msg.t(K_SESSION) ?: e.t(K_SESSION),
+            tools(msg.optJSONArray(K_TOOLS)), upstreamMedia(msg.optJSONArray(K_MEDIA), media), msg.t(K_PROJECT) ?: e.t(K_PROJECT) ?: msg.t(K_CONVERSATION) ?: e.t(K_CONVERSATION) ?: msg.t(K_SESSION) ?: e.t(K_SESSION),
         )
         else -> null
     }
@@ -111,7 +115,18 @@ private suspend fun listen(context: Context, url: String, token: String, at: CaM
     val client = Net.client(context).newBuilder().readTimeout(0, TimeUnit.MILLISECONDS).build()
     val req = Request.Builder().url(url).header("Authorization", "Bearer $token").header("Accept", "text/event-stream")
         .apply { lastId?.let { header("Last-Event-ID", it) } }.build()
-    client.newCall(req).execute().use { res ->
+    val call = client.newCall(req)
+    // 协程取消时 readUtf8Line 还阻塞在读上 (要等下一次 ping 才醒): 子协程随取消立刻掐断连接, 读就抛出来, 旧连接不再挂着
+    val guard = launch { try { awaitCancellation() } finally { call.cancel() } }
+    try {
+        read(call, at, onId, onOpen, on)
+    } finally {
+        guard.cancel()
+    }
+}
+
+private suspend fun read(call: Call, at: CaMediaAt, onId: (String) -> Unit, onOpen: () -> Unit, on: (CaEvent) -> Unit) {
+    call.execute().use { res ->
         if (!res.isSuccessful) error("事件流返回 ${res.code}")
         withContext(Dispatchers.Main) { onOpen() }
         val src = res.body?.source() ?: error("事件流没有内容")
@@ -151,4 +166,16 @@ internal fun rememberCloudStream(api: CloudAgentApi, gateway: String, visible: B
         }
     }
     return state
+}
+
+/** 一个会话在界面上的忙闲与最近活动时间; 用来判断别处发起的回复是不是落定了。 */
+internal data class SettleMark(val key: String, val busy: Boolean, val activityAt: Long)
+
+/**
+ * 别处发起的回复 (Hark 自己的会话, 定时任务, 另一端) 上游不发落定事件: 同一会话从忙变闲,
+ * 或会话列表里它的最近活动时间往后挪了, 就该重取一次; 换了会话只记新值。
+ */
+internal fun settledSince(was: SettleMark?, now: SettleMark): Boolean {
+    if (was == null || was.key != now.key) return false
+    return (was.busy && !now.busy) || (was.activityAt > 0 && now.activityAt > was.activityAt)
 }
