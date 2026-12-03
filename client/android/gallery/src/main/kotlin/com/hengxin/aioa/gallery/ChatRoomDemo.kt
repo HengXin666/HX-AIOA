@@ -20,10 +20,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.kit.page
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.liuliWash
+import com.hengxin.aioa.kit.Hairline
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.Initial
@@ -64,7 +69,7 @@ internal fun SubBar(title: String, sub: String, back: Int = 0, right: String = "
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(c.border.copy(alpha = 0.6f)))
+        Hairline()
     }
 }
 
@@ -73,10 +78,10 @@ internal fun SubBar(title: String, sub: String, back: Int = 0, right: String = "
 fun ChatRoomDemo() {
     val c = Aioa.colors
     val pal = hxPalette()
-    Column(Modifier.fillMaxSize().background(c.background)) {
+    Column(Modifier.fillMaxSize().background(c.page)) {
         SubBar("HX-AIOA 开发", "4 人 · 3 个 Agent", back = 3)
         Row(
-            Modifier.fillMaxWidth().background(c.surface.copy(alpha = 0.6f)).padding(horizontal = 16.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().liuliWash(RectangleShape).padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -118,7 +123,7 @@ fun ChatRoomDemo() {
 fun DirectDemo() {
     val c = Aioa.colors
     val pal = hxPalette()
-    Column(Modifier.fillMaxSize().background(c.background)) {
+    Column(Modifier.fillMaxSize().background(c.page)) {
         SubBar("小明", "真人 · 在线")
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
             TimeChip("昨天 22:10", Modifier.enter(0))
@@ -178,9 +183,7 @@ internal fun Msg(name: String, role: String, tone: Color, text: String, modifier
 internal fun AgentMsg(name: String, tone: Color, modifier: Modifier, body: @Composable () -> Unit) {
     val c = Aioa.colors
     Row(modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(tone.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-            Icon("bot", tone, 20.dp)
-        }
+        GlassGlyph("bot", tone)
         Column {
             Who(name, "", tone, true)
             Column(
@@ -198,7 +201,7 @@ internal fun Mine(text: String, quote: String, modifier: Modifier) {
         Column(Modifier.widthIn(max = BUBBLE_MAX).clip(bubbleShape(true)).background(c.accent).padding(horizontal = 12.dp, vertical = 9.dp)) {
             if (quote.isNotEmpty()) {
                 Row(
-                    Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(6.dp)).background(c.onAccent.copy(alpha = 0.08f)).padding(horizontal = 8.dp, vertical = 4.dp),
+                    Modifier.padding(bottom = 6.dp).liuliWash(RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
                 ) { Text(quote, c.onAccent.copy(alpha = 0.6f), 12) }
             }
             Text(text, c.onAccent, 15, maxLines = LONG)
@@ -212,7 +215,7 @@ internal fun Mine(text: String, quote: String, modifier: Modifier) {
 internal fun Composer(hint: String, text: String = "", voice: Boolean = false) {
     val c = Aioa.colors
     Column(Modifier.fillMaxWidth().background(c.sidebar)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(c.border.copy(alpha = 0.6f)))
+        Hairline()
         Row(Modifier.padding(start = 8.dp, end = 12.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).pointerTap {}, contentAlignment = Alignment.Center) {
                 Icon(if (voice) "keyboard" else "mic", c.text, 22.dp)

@@ -1,13 +1,9 @@
 package com.hengxin.aioa.gallery
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.kit.Hairline
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CheckBox
 import com.hengxin.aioa.kit.Glyph
@@ -49,7 +45,7 @@ internal fun ServerSpace() {
     SectionTitle("主机", 2)
     Panel(Modifier.fillMaxWidth()) {
         HostBlock("hx-pxy", "VPS · 东京", 0.18f, 0.41f, listOf(12f, 15f, 14f, 22f, 18f, 16f, 19f, 18f, 24f, 17f, 20f), pal.chart2)
-        Box(Modifier.fillMaxWidth().height(1.dp).background(c.border.copy(alpha = 0.5f)))
+        Hairline()
         HostBlock("nas-01", "家里 · 群晖", 0.06f, 0.58f, listOf(5f, 7f, 6f, 9f, 6f, 5f, 7f, 6f, 8f, 6f, 7f), pal.chart5)
     }
     HomeSection("hxoa", action = "插件") {

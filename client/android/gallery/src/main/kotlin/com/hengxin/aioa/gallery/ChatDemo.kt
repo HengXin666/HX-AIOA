@@ -27,6 +27,8 @@ import com.hengxin.aioa.kit.ChatRoomState
 import com.hengxin.aioa.kit.ChatToolCard
 import com.hengxin.aioa.kit.ChatToolState
 import com.hengxin.aioa.kit.DockedAgent
+import com.hengxin.aioa.kit.AgentBrand
+import com.hengxin.aioa.kit.HxUi
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.LocalChatMotion
 import com.hengxin.aioa.kit.Paragraph
@@ -37,12 +39,14 @@ import com.hengxin.aioa.kit.frameDelay
 import com.hengxin.aioa.kit.pressable
 import com.hengxin.aioa.kit.raisedSkin
 
-private val ME = Who("me", "我", WhoKind.Me, Color(0xFF9DB4FF))
-private val ALICE = Who("alice", "Alice", WhoKind.Person, Color(0xFF7DD3FC), role = "群主")
-private val ZHOU = Who("zhou", "老周", WhoKind.Person, Color(0xFFFBBF24))
-private val CODEX = Who("codex", "Codex", WhoKind.Agent, Color(0xFFFF6A3D), role = "Agent")
-private val CLAUDE = Who("claude", "Claude", WhoKind.Agent, Color(0xFFA78BFA), "sparkles", role = "Agent")
-private val NAS = Who("nas", "巡检", WhoKind.Agent, Color(0xFF34D3B4), role = "Agent")
+// 头像底色取 HX-UI 暗色图表色与品牌色 (只做暗色), 不写死色值
+private val TINTS = HxUi.dark
+private val ME = Who("me", "我", WhoKind.Me, TINTS.info)
+private val ALICE = Who("alice", "Alice", WhoKind.Person, TINTS.chart2, role = "群主")
+private val ZHOU = Who("zhou", "老周", WhoKind.Person, TINTS.chart3)
+private val CODEX = Who("codex", "Codex", WhoKind.Agent, TINTS.chart1, role = "Agent")
+private val CLAUDE = Who("claude", "Claude", WhoKind.Agent, AgentBrand.CLAUDE.color ?: TINTS.chart4, "sparkles", role = "Agent")
+private val NAS = Who("nas", "巡检", WhoKind.Agent, TINTS.chart5, role = "Agent")
 
 private const val REPLY = "Neon.kt 看完了, 光晕三层没问题, 环的两层窄光晕刚好。\n\n两点建议: 分段条的淡光再降一点; Fonts.kt 里大字的常规字重映射到 Light 是对的, 大数字更利落。"
 

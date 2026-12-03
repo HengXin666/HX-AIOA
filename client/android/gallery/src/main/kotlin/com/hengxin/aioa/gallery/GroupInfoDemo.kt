@@ -27,6 +27,9 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.kit.page
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.Hairline
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CountUp
 import com.hengxin.aioa.kit.HomeRow
@@ -61,7 +64,7 @@ private fun tone(i: Int): Color {
 fun GroupInfoDemo() {
     val c = Aioa.colors
     val pal = hxPalette()
-    Column(Modifier.fillMaxSize().background(c.background)) {
+    Column(Modifier.fillMaxSize().background(c.page)) {
         SubBar("群聊设置", "", right = "")
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
             Panel(Modifier.padding(top = 14.dp).fillMaxWidth().enter(0)) {
@@ -77,7 +80,7 @@ fun GroupInfoDemo() {
                     }
                     Icon("chevron-right", c.textSecondary, 18.dp)
                 }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(c.border.copy(alpha = 0.5f)))
+                Hairline()
                 Row(Modifier.padding(vertical = 12.dp)) {
                     Stat(4, "成员", Modifier.weight(1f))
                     Stat(3, "Agent", Modifier.weight(1f))
@@ -158,9 +161,7 @@ private fun InviteTile() {
 
 @Composable
 private fun AgentGlyph(tone: Color) {
-    Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(tone.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-        Icon("bot", tone, 18.dp)
-    }
+    GlassGlyph("bot", tone, 36.dp)
 }
 
 @Composable
@@ -204,7 +205,7 @@ internal fun FlatSwitch(on: Boolean) {
 private fun Danger(label: String) {
     val c = Aioa.colors
     Column(Modifier.fillMaxWidth()) {
-        Box(Modifier.padding(start = 14.dp).fillMaxWidth().height(1.dp).background(c.border.copy(alpha = 0.5f)))
+        Hairline(Modifier.padding(start = 14.dp))
         Text(label, c.danger, 15, Modifier.padding(horizontal = 14.dp, vertical = 14.dp), weight = FontWeight.Medium)
     }
 }
@@ -214,7 +215,7 @@ private fun Danger(label: String) {
 fun MembersDemo() {
     val c = Aioa.colors
     val pal = hxPalette()
-    Column(Modifier.fillMaxSize().background(c.background)) {
+    Column(Modifier.fillMaxSize().background(c.page)) {
         SubBar("成员与 Agent", "HX-AIOA 开发", right = "user-plus")
         SpaceTabs(listOf(HomeSpace("m", "成员", "", badge = 4), HomeSpace("a", "Agent", "", badge = 3)), "m", {})
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {

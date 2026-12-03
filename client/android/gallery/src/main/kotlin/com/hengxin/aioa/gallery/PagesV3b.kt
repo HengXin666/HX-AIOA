@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.kit.page
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Card
 import com.hengxin.aioa.kit.CardHeader
@@ -149,7 +150,7 @@ fun PgStates() {
 @Composable
 fun PgPlugin() {
     val c = Aioa.colors
-    Box(Modifier.fillMaxSize().background(c.background)) {
+    Box(Modifier.fillMaxSize().background(c.page)) {
         KitPage("比价", subtitle = "5 项监控 · 2 项降价", icon = "tag", onBack = {}, scroll = false, actions = { TopBarRound("refresh-cw", false) {} }) {
             KitStats(listOf(KitStat("5", "监控"), KitStat("2", "降价", KitTone.Success), KitStat("¥1,240", "本月省下")))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -24,6 +24,10 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.kit.page
+import com.hengxin.aioa.kit.overlaySkin
+import com.hengxin.aioa.kit.GlassBox
+import com.hengxin.aioa.kit.Hairline
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CheckBox
 import com.hengxin.aioa.kit.Icon
@@ -67,7 +71,7 @@ private fun Pick(select: Boolean, on: Boolean, dim: Int, me: Int, content: @Comp
 fun MentionDemo() {
     val c = Aioa.colors
     val pal = hxPalette()
-    Column(Modifier.fillMaxSize().background(c.background)) {
+    Column(Modifier.fillMaxSize().background(c.page)) {
         SubBar("HX-AIOA 开发", "4 人 · 3 个 Agent", back = 3)
         Box(Modifier.weight(1f)) {
             Chat(Modifier.padding(top = 4.dp))
@@ -106,9 +110,7 @@ private fun MentionRow(face: @Composable () -> Unit, name: String, sub: String, 
 
 @Composable
 internal fun AgentFace(tone: androidx.compose.ui.graphics.Color, size: Int) {
-    Box(Modifier.size(size.dp).clip(RoundedCornerShape((size * 0.3f).dp)).background(tone.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-        Icon("bot", tone, (size * 0.5f).dp)
-    }
+    GlassBox(size.dp) { Icon("bot", tone, (size * 0.5f).dp) }
 }
 
 /** 按住说话 (微信式): 底栏切成 "按住 说话", 按下后浮出录音面板, 上滑取消, 右滑转文字。 */
@@ -116,11 +118,10 @@ internal fun AgentFace(tone: androidx.compose.ui.graphics.Color, size: Int) {
 fun VoiceDemo() {
     val c = Aioa.colors
     val pal = hxPalette()
-    Column(Modifier.fillMaxSize().background(c.background)) {
+    Column(Modifier.fillMaxSize().background(c.page)) {
         SubBar("HX-AIOA 开发", "4 人 · 3 个 Agent", back = 3)
         Box(Modifier.weight(1f)) {
             Chat(Modifier.padding(top = 4.dp))
-            Box(Modifier.fillMaxSize().background(c.scrim.copy(alpha = 0.55f)))
             Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 Column(
                     Modifier.width(220.dp).clip(RoundedCornerShape(18.dp)).background(c.accent).padding(16.dp),
@@ -144,9 +145,7 @@ fun VoiceDemo() {
 private fun VoiceTarget(icon: String, label: String, tone: androidx.compose.ui.graphics.Color) {
     val c = Aioa.colors
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.size(60.dp).clip(RoundedCornerShape(18.dp)).background(c.surface).border(1.dp, tone.copy(alpha = 0.6f), RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
-            Icon(icon, tone, 24.dp)
-        }
+        GlassBox(60.dp) { Icon(icon, tone, 24.dp) }
         Text(label, c.text, 12)
     }
 }
@@ -155,13 +154,12 @@ private fun VoiceTarget(icon: String, label: String, tone: androidx.compose.ui.g
 @Composable
 fun LongPressDemo() {
     val c = Aioa.colors
-    Column(Modifier.fillMaxSize().background(c.background)) {
+    Column(Modifier.fillMaxSize().background(c.page)) {
         SubBar("HX-AIOA 开发", "4 人 · 3 个 Agent", back = 3)
         Box(Modifier.weight(1f)) {
             Chat(Modifier.padding(top = 4.dp), dim = 2)
             Column(
-                Modifier.offset(28.dp, 100.dp).width(320.dp).shadow(16.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))
-                    .background(c.popover).border(1.dp, c.border.copy(alpha = 0.6f), RoundedCornerShape(16.dp)).padding(10.dp),
+                Modifier.offset(28.dp, 100.dp).width(320.dp).overlaySkin(RoundedCornerShape(16.dp), 16.dp).padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -188,10 +186,10 @@ private fun Act(icon: String, label: String, tone: androidx.compose.ui.graphics.
 @Composable
 fun MultiSelectDemo() {
     val c = Aioa.colors
-    Column(Modifier.fillMaxSize().background(c.background)) {
+    Column(Modifier.fillMaxSize().background(c.page)) {
         SubBar("已选 2 条", "", right = "x")
         Chat(Modifier.weight(1f).padding(top = 4.dp), select = true)
-        Box(Modifier.fillMaxWidth().height(1.dp).background(c.border.copy(alpha = 0.6f)))
+        Hairline()
         Row(Modifier.fillMaxWidth().background(c.sidebar).padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Act("forward", "逐条转发"); Act("layers", "合并转发"); Act("star", "收藏"); Act("trash-2", "删除", c.danger)
         }
@@ -203,7 +201,7 @@ fun MultiSelectDemo() {
 fun ForwardDemo() {
     val c = Aioa.colors
     val pal = hxPalette()
-    Column(Modifier.fillMaxSize().background(c.background)) {
+    Column(Modifier.fillMaxSize().background(c.page)) {
         SubBar("家里服务器", "2 人 · 1 个 Agent", back = 3)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             TimeChip("21:02", Modifier)
@@ -217,7 +215,7 @@ fun ForwardDemo() {
                     listOf("小明: 新总览那套图表在低端机上会不会掉帧?", "oa_1: 图表全在 Canvas 里画, 数据不变不重组…", "Heng_Xin: 先把侧栏接进 App, 底栏去掉", "阿杰: 侧栏推开那个手感不错").forEach {
                         Text(it, c.textSecondary, 13)
                     }
-                    Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(c.border.copy(alpha = 0.6f)))
+                    Hairline(Modifier.padding(vertical = 4.dp))
                     Text("聊天记录 · 6 条", c.textSecondary, 12)
                 }
                 Initial("H", 40)
