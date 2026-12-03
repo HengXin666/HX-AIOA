@@ -15,6 +15,20 @@ const SKIP = [/\/kit\//, /\/term\//, /dev-harness/, /\.check\.tsx?$/];
 // 安卓页面: 写死颜色, 字号与手拼圆角容器 (组件库 kit 包本身不算)
 const ANDROID_PAGES = "client/android/app/src/main/java/com/hengxin/aioa/ui";
 const RAW_KT = /Color\(0x|fontSize\s*=\s*\d+(\.\d+)?\.sp|RoundedCornerShape\(\d/g;
+// 琉璃材质单一来源 (#281): 页面与画廊不自己拼玻璃 / 半透明面 / material3 容器 / 写死颜色; Kit 里的模糊与 acrylic 只在材质文件
+const ANDROID_GLASS_SCOPES = ["client/android/app/src/main/java", "client/android/gallery/src"];
+const GLASS_RULES: [RegExp, string][] = [
+  [/import dev\.chrisbanes\.haze|\bhaze(Source|Effect|Child|Blur|Glass)\b/, "直接用 Haze, 改用 Kit 玻璃件或 Modifier.liuli (取样源类型用 GlassBackdrop)"],
+  [/\.background\([^\n]*\.copy\(\s*(alpha\s*=|[\d.]+f?\s*\))/, "background 里写死透明度, 改用 Kit 件或 Modifier.liuli / liuliWash 的档位"],
+  [/import androidx\.compose\.material3\.(\*|Surface|Card|ElevatedCard|OutlinedCard|AlertDialog|BasicAlertDialog|DatePickerDialog|ModalBottomSheet|DropdownMenu|DropdownMenuItem)\b/, "material3 容器, 改用 Kit 的 Card / ConfirmDialog / Sheet / QuickMenu"],
+  [/Color\(0x/, "写死颜色, 改用 Aioa.colors 令牌"],
+];
+const KIT_MATERIAL = ["Liuli.kt", "Glass.kt", "Wallpaper.kt", "WindowGlass.kt", "LiuliInline.kt"];
+const KIT_ACRYLIC = ["Liuli.kt", "LiuliChat.kt", "LiuliInline.kt"];
+const KIT_GLASS_RULES: [RegExp, string, string[]][] = [
+  [/\bhaze(Source|Effect|Child|Blur|Glass)\b|HazeBlurStyle|HazeColorEffect|GlassStyle/, "Kit 里的模糊只在材质文件 (Liuli.kt 等), 别的件用 Modifier.liuli", KIT_MATERIAL],
+  [/\.acrylic\.copy\((?!\s*alpha\s*=\s*(Liuli\.|weight\.))/, "acrylic 透明度只在 Liuli.kt (LiuliWeight / Liuli 常量)", KIT_ACRYLIC],
+];
 // 服务端插件代码 (官方, 不含挂载的私有源): 写了 views 的要有 expectView 单测
 const SERVER_SRC = "server/src";
 const SERVER_TEST = "server/test";
@@ -38,12 +52,12 @@ for (const k of CLIENT_KINDS) for (const id of Object.keys(CLIENT_CAPS[k].native
 
 for (const k of CLIENT_KINDS) for (const t of Object.keys(CLIENT_CAPS[k].items)) if (!KNOWN_ITEMS.includes(t)) errs.push(`能力表 ${k}.items 新增了组件类型 ${t}: 插件界面走 plugin_view (#214)`);
 
-function walk(dir: string, ext: RegExp, out: string[] = []): string[] {
+function walk(dir: string, ext: RegExp, out: string[] = [], skip = SKIP): string[] {
   if (!existsSync(dir)) return out;
   for (const f of readdirSync(dir)) {
     const p = join(dir, f);
-    if (statSync(p).isDirectory()) walk(p, ext, out);
-    else if (ext.test(f) && !SKIP.some((re) => re.test(p))) out.push(p);
+    if (statSync(p).isDirectory()) walk(p, ext, out, skip);
+    else if (ext.test(f) && !skip.some((re) => re.test(p))) out.push(p);
   }
   return out;
 }
@@ -51,6 +65,17 @@ function walk(dir: string, ext: RegExp, out: string[] = []): string[] {
 const viewPlugins = walk(SERVER_SRC, /\.ts$/).filter((f) => !f.includes("/private/") && /defineServerPlugin\(/.test(read(f)) && /\bviews:\s*\{/.test(read(f)));
 const tested = walk(SERVER_TEST, /\.test\.ts$/).some((f) => /^[^/]*\bexpectView\(/m.test(read(f)));
 if (viewPlugins.length && !tested) errs.push(`服务端插件 ${viewPlugins.join(", ")} 写了 views, server/test 里要用 expectView 校验界面`);
+
+const glassHits = (file: string, rules: [RegExp, string][]) =>
+  read(file).split("\n").forEach((line, i) => {
+    if (/^\s*(\/\/|\*)/.test(line)) return;
+    for (const [re, why] of rules) if (re.test(line)) errs.push(`${file}:${i + 1}: ${why}`);
+  });
+for (const dir of ANDROID_GLASS_SCOPES) for (const f of walk(dir, /\.kt$/, [], [/\/build\//])) glassHits(f, GLASS_RULES);
+for (const f of walk(ANDROID_KIT, /\.kt$/, [], [])) {
+  const name = f.slice(f.lastIndexOf("/") + 1);
+  glassHits(f, KIT_GLASS_RULES.filter(([, , allow]) => !allow.includes(name)).map(([re, why]) => [re, why] as [RegExp, string]));
+}
 
 const now: Record<string, number> = {};
 const scan = (files: string[], re: RegExp) => {

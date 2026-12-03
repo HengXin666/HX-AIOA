@@ -90,7 +90,6 @@ fun HxButton(
 }
 
 // dsh style-guide 6.1: 主按钮品牌底 + onBrand + 品牌微光 (6.1.5), 危险红 16% 底红字 (6.1.6), 工具 / 描边按钮 acrylic 45% + 1px 玻璃边 + 次要字 (6.1.3), 图标 / 幽灵按钮透明 + 次要字 (6.1.1); 圆角 10, 按压 0.9 (motion.css §3)
-private const val LIULI_TOOL_ALPHA = 0.45f
 private const val LIULI_DANGER_ALPHA = 0.16f
 
 @Composable
@@ -103,7 +102,7 @@ private fun LiuliButtonBox(
     val look = when (variant) {
         HxButtonVariant.Default, HxButtonVariant.Shimmer -> ButtonLook(c.accent, c.onAccent, null)
         HxButtonVariant.Destructive -> ButtonLook(c.danger.copy(alpha = LIULI_DANGER_ALPHA), c.danger, null)
-        HxButtonVariant.Secondary, HxButtonVariant.Outline -> ButtonLook(c.acrylic.copy(alpha = LIULI_TOOL_ALPHA), c.textSecondary, Liuli.edge)
+        HxButtonVariant.Secondary, HxButtonVariant.Outline -> ButtonLook(c.acrylic.copy(alpha = Liuli.TOOL_WASH), c.textSecondary, Liuli.edge)
         HxButtonVariant.Ghost, HxButtonVariant.Link -> ButtonLook(Color.Transparent, c.textSecondary, null)
     }
     var m = modifier.alpha(if (enabled) 1f else DISABLED_ALPHA)

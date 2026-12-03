@@ -59,7 +59,6 @@ import kotlin.math.roundToInt
 
 private val DRAWER_MAX = 320.dp
 private const val DRAWER_RATIO = 0.84f
-private const val SCRIM_ALPHA = 0.32f
 // 松手时速度超过这个值 (px/s) 就按方向开合, 否则看过没过一半
 private const val FLING_VELOCITY = 800f
 private const val HALF = 0.5f
@@ -164,7 +163,7 @@ fun HomeShell(
                 content()
                 if (p > 0f) {
                     Box(
-                        Modifier.fillMaxSize().background(c.scrim.copy(alpha = SCRIM_ALPHA * p))
+                        Modifier.fillMaxSize().background(c.scrim.copy(alpha = Liuli.SCRIM * p))
                             .pointerTap { scope.launch { state.close() } },
                     )
                     // 推开后内容左缘一道细线, 深色下侧栏与内容才分得开
