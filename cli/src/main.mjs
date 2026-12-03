@@ -63,7 +63,7 @@ const BOOL = { type: "boolean" };
 const OPTIONS = {
   channel: { ...STR, short: "c" },
   ...Object.fromEntries(["reply", "title", "html", "priority", "since", "before", "limit", "timeout", "exec", "interval", "window", "add", "set", "summary", "file", "dedupe"].map((k) => [k, STR])),
-  ...Object.fromEntries(["wait", "setup", "dir", "covers", "trigger", "prio", "repo", "issue", "parent", "note", "src", "state", "id", "area", "due", "remind", "every", "pool-used", "pool-reset", "daily-used", "min-interval", "around", "after", "from", "has", "days", "room", "profile"].map((k) => [k, STR])),
+  ...Object.fromEntries(["wait", "setup", "dir", "covers", "trigger", "prio", "repo", "issue", "parent", "note", "src", "state", "id", "area", "due", "remind", "every", "pool-used", "pool-reset", "daily-used", "min-interval", "around", "after", "from", "has", "room", "profile"].map((k) => [k, STR])),
   ...Object.fromEntries(["new", "json", "all", "once", "mine", "any", "ack", "star", "alarm", "check", "major"].map((k) => [k, BOOL])),
   help: { ...BOOL, short: "h" },
 };

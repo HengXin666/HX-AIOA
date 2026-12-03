@@ -8,6 +8,10 @@ const PATH_CTX = "/api/v1/ctx";
 const FORMAT_TEXT = "text";
 const FORMAT_JSON = "json";
 const DEFAULT_WAIT_S = 25;
+const HEADER_CURSOR = "X-Ctx-Cursor";
+// 契约没写 text 格式怎么带 gap; 服务端给了这个头就认, 没给时只有 --json 能看到 gap
+const HEADER_GAP = "X-Ctx-Gap";
+const DEFAULT_PAGE = 50;
 const EXIT_TIMEOUT = 2;
 // 服务端没挂起就回了空 (如 wait=0) 时歇一下, 防止空转刷满限流
 const IDLE_GAP_MS = 1000;
@@ -18,7 +22,7 @@ const USAGE = `用法:
   hxaioa ctx me | rooms
   hxaioa ctx read <群> [--around seq|时间] [--before n] [--after n] [--limit n]
   hxaioa ctx thread <seq> [--around n] | bundle <seq>
-  hxaioa ctx search <关键词> [--room 群] [--from 名字] [--has file] [--after 时间] [--before 时间] [--days n] [--limit n]
+  hxaioa ctx search <关键词> [--room 群] [--from 名字] [--has file] [--after 时间] [--before 时间] [--limit n]
   hxaioa ctx listen [--exec 命令] [--wait 秒] [--timeout 秒]
   hxaioa ctx send <群> <文字|-> [--reply seq]
   通用: --json 结构化输出, --profile 名字 多个令牌分开存`;
@@ -63,29 +67,36 @@ function ready(p) {
   return p;
 }
 
-async function get(p, v, path, params = {}) {
-  ready(p);
-  return call(p, "GET", `${PATH_CTX}${path}${query({ ...params, format: v.json ? FORMAT_JSON : FORMAT_TEXT })}`);
-}
-
 const json = (r) => out(JSON.stringify(r, null, 2));
 
+/** text 格式响应体是纯文本, 游标在头里; json 格式原样解析。返回 { body, cursor, gap }。 */
+async function get(p, v, path, params = {}) {
+  ready(p);
+  const url = `${PATH_CTX}${path}${query({ ...params, format: v.json ? FORMAT_JSON : FORMAT_TEXT })}`;
+  if (v.json) {
+    const body = await call(p, "GET", url);
+    return { body, cursor: body.cursor, gap: !!body.gap };
+  }
+  const res = await call(p, "GET", url, undefined, { raw: true });
+  const c = num(res.headers.get(HEADER_CURSOR) ?? undefined);
+  return { body: await res.text(), cursor: Number.isInteger(c) ? c : undefined, gap: !!res.headers.get(HEADER_GAP), idle: res.status === 204 };
+}
+
 function show(r, v) {
-  if (v.json) return json(r);
-  out(r.text ?? JSON.stringify(r, null, 2));
+  if (v.json) return json(r.body);
+  if (r.body) out(r.body);
 }
 
 function moreHint(r, v, room) {
-  if (v.json || !r.more) return;
-  if (r.more.before) note(`更早还有: hxaioa ctx read ${room} --around ${r.more.before} --before ${num(v.limit) ?? 50}`);
-  if (r.more.after) note(`更晚还有: hxaioa ctx read ${room} --around ${r.more.after} --after ${num(v.limit) ?? 50}`);
+  if (v.json || !r.cursor) return;
+  note(`更早的已省略: hxaioa ctx read ${room} --around ${r.cursor} --before ${num(v.limit) ?? DEFAULT_PAGE}`);
 }
 
 function meLine(me) {
   const s = me.scope ?? {};
   const scope = `${s.kind ?? "?"} ${s.id ?? s.channel ?? ""}`.trim();
   const exp = me.expires ? new Date(me.expires).toLocaleString("zh-CN", { hour12: false }) : "?";
-  return `${me.name} (${me.id}${me.issuer ? `, ${me.issuer} 颁发` : ""}) 范围 ${scope} 权限 ${(me.perms ?? []).join(",")} 到期 ${exp} head #${me.head}`;
+  return `${me.name} (${me.id}) 范围 ${scope} 权限 ${(me.perms ?? []).join(",")} 到期 ${exp} head #${me.head}`;
 }
 
 const SUB = {
@@ -98,7 +109,7 @@ const SUB = {
     out(`已登录外接令牌: ${meLine(me)}\n配置存在 ${ctxPath} (档 ${p.name}), 监听从 #${me.head} 之后开始`);
   },
   async me(p, v) {
-    const me = await get(p, v, "/me");
+    const me = await call(ready(p), "GET", `${PATH_CTX}/me`);
     if (v.json) return json(me);
     out(meLine(me));
   },
@@ -113,9 +124,9 @@ const SUB = {
   bundle: async (p, v, [seq]) => show(await get(p, v, `/bundle/${seqArg(seq)}`), v),
   async search(p, v, words) {
     const q = words.join(" ");
-    const r = await get(p, v, "/search", { q, room: v.room, from: v.from, has: v.has, after: v.after, before: v.before, days: num(v.days), limit: num(v.limit) });
+    const r = await get(p, v, "/search", { q, room: v.room, from: v.from, has: v.has, after: v.after, before: v.before, limit: num(v.limit) });
     show(r, v);
-    if (!v.json && r.truncated) note(`扫描到上限停了 (扫了 ${r.scanned} 条), 缩小 --days 或加 --room 再搜`);
+    if (!v.json && r.cursor) note(`结果太长, #${r.cursor} 及更早的已省略; 加 --before 时间 或 --room 缩小范围`);
   },
   async send(p, v, [room, text]) {
     need(room, "群");
@@ -130,13 +141,14 @@ const SUB = {
 
 const GAP_NOTICE = "注意: 离线期间消息太多, 只补了最近一段里的触发, 更早的可能漏了; 需要时用 hxaioa ctx read / search 补看。";
 
-function packetText(pk, v, gap) {
-  if (v.json) return JSON.stringify(gap ? { ...pk, gap: true } : pk);
-  return gap ? `${GAP_NOTICE}\n\n${pk.text ?? JSON.stringify(pk)}` : pk.text ?? JSON.stringify(pk);
+function packetText(r, v, gap) {
+  if (v.json) return JSON.stringify(r.body);
+  return gap ? `${GAP_NOTICE}\n\n${r.body}` : r.body;
 }
 
 function runExec(cmd, pk, input) {
-  const env = { ...process.env, AIOA_CTX_SEQ: String(pk.seq ?? pk.trigger?.seq ?? ""), AIOA_CTX_ROOM: pk.room ?? pk.trigger?.room ?? "" };
+  const t = pk?.trigger ?? {};
+  const env = { ...process.env, AIOA_CTX_SEQ: String(t.seq ?? pk?.cursor ?? ""), AIOA_CTX_ROOM: t.room ?? "" };
   return new Promise((resolve) => {
     const c = spawn(cmd, { shell: true, env, stdio: ["pipe", "inherit", "inherit"] });
     c.on("error", () => resolve(1));
@@ -158,22 +170,17 @@ async function listen(p, v) {
     const t0 = Date.now();
     const r = await get(p, v, "/listen", { cursor, wait: Math.min(wait, left) });
     if (r.gap && !gap) note(GAP_NOTICE);
-    gap = gap || !!r.gap;
-    const list = r.triggers ?? [];
-    if (!list.length) {
+    gap = gap || r.gap;
+    if (r.idle || r.body?.idle || !r.body) {
       cursor = r.cursor ?? cursor;
       saveProfile(p.name, { cursor });
       const spent = Date.now() - t0;
       if (spent < IDLE_GAP_MS) await new Promise((res) => setTimeout(res, IDLE_GAP_MS - spent));
       continue;
     }
-    let code = 0;
-    for (const pk of list) {
-      const input = packetText(pk, v, gap);
-      if (v.exec) code = (await runExec(v.exec, pk, `${input}\n`)) || code;
-      else out(`${input}\n`);
-      gap = false;
-    }
+    const input = `${packetText(r, v, gap)}\n`;
+    const code = v.exec ? await runExec(v.exec, v.json ? r.body : { cursor: r.cursor }, input) : (out(input), 0);
+    // 一次只给一条触发, 积压的下次 listen 立刻拿到
     saveProfile(p.name, { cursor: r.cursor ?? cursor });
     return code;
   }
