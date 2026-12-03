@@ -25,6 +25,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.MetaChevron
+import com.hengxin.aioa.kit.MetaRow
 import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.Paragraph
@@ -178,13 +180,12 @@ private fun ChipLine(content: @Composable () -> Unit) {
 
 @Composable
 private fun PluginGroup(title: String?, list: List<PluginEntry>, open: (String) -> Unit) {
-    SettingsGroup(title) { list.forEachIndexed { i, p -> if (i > 0) RowDivider(); PluginTile(p) { open(p.id) } } }
+    SettingsGroup(title) { list.forEach { p -> PluginTile(p) { open(p.id) } } }
 }
 
 @Composable
 private fun PluginTile(p: PluginEntry, onClick: () -> Unit) {
     val c = Aioa.colors
-    // 一行一条: 图标, 名字与版本, 简介两行, 分类与标签, 分面摘要; 右边状态标签
     val state: Pair<String, Color>? = when {
         p.foreign -> "别人开发中" to c.textSecondary
         p.dev -> "开发中" to c.accent
@@ -196,17 +197,10 @@ private fun PluginTile(p: PluginEntry, onClick: () -> Unit) {
     }
     val tags = (p.category + p.tags.take(MAX_ROW_TAGS).map { "#$it" }).joinToString("  ")
     val meta = (facetBits(facetsOf(p)) + listOfNotNull(p.sourceName?.let { "来自 $it" })).joinToString(" · ")
-    Row(Modifier.fillMaxWidth().pressable(onClick).padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        PluginIcon(p.icon, p.iconUrl)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.weight(1f, fill = false)) { Text(p.name, c.text, 15, weight = FontWeight.Medium) }
-                Text("v${p.installed?.version ?: p.version}", c.textSecondary, 12)
-            }
-            if (p.summary.isNotEmpty()) Text(p.summary, c.textSecondary, 13, maxLines = 2)
-            if (tags.isNotEmpty()) Text(tags, c.accent, 12)
-            if (meta.isNotEmpty()) Text(meta, c.textSecondary, 11)
-        }
-        state?.let { (t, tone) -> SoftTag(t, tone) }
-    }
+    // 布局 v2 MetaRow: 元信息一行 (简介, 没有简介时是分类与标签, 再没有是分面摘要), 右侧版本与状态
+    MetaRow(
+        p.name, p.summary.ifEmpty { tags }.ifEmpty { meta }, value = "v${p.installed?.version ?: p.version}", valueColor = c.textSecondary,
+        status = state?.first.orEmpty(), statusColor = state?.second ?: c.textSecondary,
+        lead = { PluginIcon(p.icon, p.iconUrl) }, end = { MetaChevron() }, onClick = onClick,
+    )
 }

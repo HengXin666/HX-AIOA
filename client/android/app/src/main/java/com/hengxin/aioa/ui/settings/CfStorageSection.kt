@@ -18,7 +18,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.ProgressBar
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.MetaRow
+import androidx.compose.ui.text.font.FontWeight
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.net.Api
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +34,7 @@ private const val PATH = "api/v1/cf/storage"
 private const val UNIT_BYTES = "B"
 private const val WARN = 0.8f
 private val KIND_LABEL = mapOf("r2" to "R2", "kv" to "KV", "d1" to "D1")
+private val KIND_ICON = mapOf("r2" to "archive", "kv" to "key-round", "d1" to "hard-drive")
 
 private fun JSONArray?.objs(): List<JSONObject> = this?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
 
@@ -99,30 +102,24 @@ private fun QuotaRow(q: JSONObject, colorOf: (String) -> Color) {
     val mod = if (by.isNotEmpty()) Modifier.clickable { open = !open } else Modifier
     Column(mod.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth()) {
-            Text(q.optString("label"), c.text, 14, Modifier.weight(1f))
-            Text(String.format(Locale.US, "%.1f%%", ratio * 100), if (ratio >= WARN) c.danger else c.textSecondary, 13)
+            Text(q.optString("label"), c.text, 15, Modifier.weight(1f))
+            Text(String.format(Locale.US, "%.1f%%", ratio * 100), if (ratio >= WARN) c.danger else c.text, 15, weight = FontWeight.Medium)
         }
-        if (by.isNotEmpty()) SegBar(by, limit, colorOf) else ProgressBar(ratio.coerceIn(0f, 1f))
+        if (by.isNotEmpty()) SegBar(by, limit, colorOf) else UseMeter(ratio, ratio >= WARN)
         Text("${periodText(q.optString("period"))} ${amount(used, unit)} / ${amount(limit, unit)}", c.textSecondary, 12)
         if (open) PartList(by, colorOf) { amount(it, unit) }
     }
 }
 
+/** 一个桶 / 库 (布局 v2 MetaRow): 玻璃图标块按种类, 名字, 绑定的 worker 与对象数, 右侧大小与种类。 */
 @Composable
 private fun StoreRow(s: JSONObject) {
-    val c = Aioa.colors
-    val kind = KIND_LABEL[s.optString("kind")] ?: s.optString("kind")
+    val kindKey = s.optString("kind")
+    val kind = KIND_LABEL[kindKey] ?: kindKey
     val detail = buildList {
         s.optString("worker").ifEmpty { null }?.let { add(it) }
         if (s.has("objects")) add("${s.optLong("objects")} 个对象")
         add("近期 ${s.optLong("ops")} 次操作")
     }.joinToString(" · ")
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(kind, c.accent, 12, Modifier.padding(end = 10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(s.optString("name"), c.text, 14)
-            Text(detail, c.textSecondary, 11)
-        }
-        Text(bytesText(s.optLong("bytes")), c.textSecondary, 13)
-    }
+    MetaRow(s.optString("name"), detail, value = bytesText(s.optLong("bytes")), status = kind, lead = { GlassGlyph(KIND_ICON[kindKey] ?: "hard-drive") })
 }

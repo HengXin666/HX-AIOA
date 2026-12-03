@@ -77,9 +77,9 @@ object LiuliBubble {
     // 组间 margin-top 8px, 组内两条各 1px 上下内边距
     val groupGap = 8.dp
     val rowGap = 2.dp
-    // §2 名字行: 12px / 500 / 行高 16, 下边距 3; 身份标签高 15, 内边距 0 5, 圆角 4, 字 10 (bubbles.css 348-360)
+    // §2 名字行: 12px / 500; 在气泡外 (TIM 名称与标签置于气泡外), 下边距 4 (bubbles.css 1139-1150); 身份标签高 15, 内边距 0 5, 圆角 4, 字 10 (bubbles.css 348-360)
     const val NAME_SP = 12
-    val nameGap = 3.dp
+    val nameGap = 4.dp
     val tagHeight = 15.dp
     val tagPad = 5.dp
     val tagRadius = 4.dp

@@ -126,7 +126,7 @@ class BusNavTest {
 
     @Test
     fun 新建只有新建群与新建工作区() {
-        assertEquals(listOf("新建群", "新建工作区"), Quick.entries.map { it.label })
+        assertEquals(listOf("新建群", "新建项目"), Quick.entries.map { it.label })
     }
 
     @Test

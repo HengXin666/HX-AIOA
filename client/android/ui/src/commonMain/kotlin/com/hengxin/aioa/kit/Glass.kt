@@ -22,7 +22,14 @@ val CAPSULE: Dp = 999.dp
 @Composable
 fun rememberGlassState(): HazeState = rememberHazeState()
 
-fun Modifier.glassBackdrop(state: HazeState): Modifier = hazeSource(state)
+/**
+ * 被玻璃 "看见" 的内容。zIndex: 同一个源上可以登记几层, 不在任何源里的玻璃件 (浮在上面的岛) 看得见所有层,
+ * 某一层里面的玻璃件只看得见比它低的层 (Haze 的 Behind 选法)。壁纸是 0, 叠在壁纸上的内容用 [CONTENT_LAYER]。
+ */
+fun Modifier.glassBackdrop(state: HazeState, zIndex: Float = 0f): Modifier = hazeSource(state, zIndex)
+
+/** 叠在壁纸上的整页内容在壁纸取样源上的层: 岛透过它看到壁纸 + 内容 (CSS backdrop-filter), 内容里的玻璃件仍只取样壁纸。 */
+const val CONTENT_LAYER = 1f
 
 /**
  * 玻璃件: 连续曲率圆角 radius (胶囊传 [CAPSULE]) 的琉璃材质, 档位由 weight 定。
