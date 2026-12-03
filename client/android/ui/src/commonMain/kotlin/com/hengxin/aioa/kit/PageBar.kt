@@ -30,10 +30,10 @@ import androidx.compose.ui.unit.dp
 /** 页边距: 内容左右与顶栏无返回时的标题同一条线。 */
 val PAGE_MARGIN = 16.dp
 private val PAGE_BOTTOM = 24.dp
-// 顶栏几何: 左右各 6, 左按钮 44; 有返回时标题再空 2 (与聊天页 ChatHeader 同一条竖线), 没有返回时标题落在页边距 16 上
-internal val BAR_EDGE = 6.dp
-internal val BAR_BUTTON = 44.dp
-private val TITLE_AFTER_BUTTON = 2.dp
+// 顶栏几何: 左右各 4, 左按钮 48 (触区不小于 48); 有返回时标题紧跟按钮落在 x=52 (与聊天页 ChatHeader 同一条竖线), 没有返回时落在页边距 16 上
+internal val BAR_EDGE = 4.dp
+internal val BAR_BUTTON = 48.dp
+private val TITLE_AFTER_BUTTON = 0.dp
 private val TITLE_NO_BUTTON = PAGE_MARGIN - BAR_EDGE
 private const val TITLE_SP = 17
 private const val SUB_SP = 12
@@ -51,7 +51,7 @@ data class PageAction(
     val onClick: () -> Unit,
 )
 
-/** 顶栏左边的方块按钮 (开侧栏, 返回): 44dp 触区, 控件圆角; dot 为有未读。 */
+/** 顶栏左边的方块按钮 (开侧栏, 返回): 48dp 触区, 控件圆角; dot 为有未读。 */
 @Composable
 fun TopBarSquare(icon: String, onClick: () -> Unit, modifier: Modifier = Modifier, dot: Boolean = false) {
     val c = Aioa.colors
@@ -67,7 +67,7 @@ fun TopBarSquare(icon: String, onClick: () -> Unit, modifier: Modifier = Modifie
 }
 
 /**
- * 二级页顶栏, 与首页顶栏 / 聊天页标题栏同一套: 56dp 高, 左 44dp 圆角方块返回, 标题 17 半粗左对齐 (副标题 12 次要色),
+ * 二级页顶栏, 与首页顶栏 / 聊天页标题栏同一套: 56dp 高, 左 48dp 圆角方块返回, 标题 17 半粗左对齐 (副标题 12 次要色),
  * 右上至多一颗圆钮; actions 给要放别的件的页 (插件页面的按钮组)。
  */
 @Composable
@@ -89,8 +89,8 @@ fun PageBar(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), content = actions)
         action?.let { a ->
             if (a.icon != null) TopBarRound(a.icon, a.active) { if (a.enabled) a.onClick() }
-            // 胶囊右缘与圆钮的圆对齐 (圆在 44 触区里各缩 4)
-            else HxButton(a.label, a.onClick, Modifier.padding(end = 4.dp), HxButtonVariant.Secondary, HxButtonSize.Sm, enabled = a.enabled, loading = a.loading)
+            // 胶囊右缘与圆钮的圆对齐 (圆在 48 触区里各缩 6)
+            else HxButton(a.label, a.onClick, Modifier.padding(end = 6.dp), HxButtonVariant.Secondary, HxButtonSize.Sm, enabled = a.enabled, loading = a.loading)
         }
     }
 }

@@ -67,7 +67,7 @@ private fun ConvRow(r: FakeConv) {
     )
 }
 
-/** S01 总线根: 顶栏 + 会话列表 (系统行与云 Agent 行插在置顶之后) + 镜头条 + 总线台 (托盘 + 搜索井 + 站键)。 */
+/** S01 总线根: 顶栏 (连接状态 + 搜索钮) + 会话列表 (系统行与云 Agent 行插在置顶之后) + 镜头条 + 总线台 (托盘 + 站键)。 */
 @Composable
 fun BusRootPage(trayOpen: Boolean, unreadLens: Boolean = false) {
     val rows = if (unreadLens) CONVS.filter { it.unread > 0 } else CONVS
@@ -75,7 +75,7 @@ fun BusRootPage(trayOpen: Boolean, unreadLens: Boolean = false) {
     var deskPx by remember { mutableIntStateOf(0) }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            BusTopBar("总线", "在线", online = true)
+            BusTopBar("总线", "在线", online = true, onSearch = {})
             // 同 App BusRoot: 列表底部留白跟随镜头条 + 总线台 (含托盘) 的实测高度
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = with(density) { deskPx.toDp() } + 8.dp)) {
                 rows.forEachIndexed { i, r ->
@@ -97,7 +97,6 @@ fun BusRootPage(trayOpen: Boolean, unreadLens: Boolean = false) {
             LensBar(lenses, if (unreadLens) "TALK" else "ALL", {}, {}, filtering = unreadLens)
             BusDesk(
                 listOf(BusKey("p", "参与者", "users", {}), BusKey("r", "资源", "server", {}), BusKey("m", "我", "user", {})),
-                {},
                 tray = { if (trayOpen) TrayOpen() else TrayStrip(3, "bot", "DSH 请求部署到生产", "高风险 · 1 分钟前", {}) },
             )
         }

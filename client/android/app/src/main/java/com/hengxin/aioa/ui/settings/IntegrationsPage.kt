@@ -121,7 +121,7 @@ fun IntegrationsPage(onBack: () -> Unit) {
         SubPage("接入总览", onBack, "刷新" to { refresh(); Unit }, icon = "refresh-cw") {
             error?.let { com.hengxin.aioa.ui.ErrorCard(it) }
             val all = list
-            if (all == null) com.hengxin.aioa.kit.KitQuiet("加载中...")
+            if (all == null) com.hengxin.aioa.kit.Skeleton()
             else {
                 SECTIONS.forEach { (kind, label) -> Section(label.first, label.second, all.filter { it.kind == kind }) { confirm = it } }
                 val rest = all.filter { it.kind != KIND_PUSH && it.kind != KIND_INTERACTIVE }
@@ -153,7 +153,7 @@ private fun Section(title: String, hint: String, items: List<Integration>, onRev
     val k = Aioa.colors
     HomeSection(title, items.size) {
         com.hengxin.aioa.kit.Text(hint, k.textSecondary, 12, Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp), maxLines = 3)
-        if (items.isEmpty()) com.hengxin.aioa.kit.Text("还没有", k.textSecondary, 13, Modifier.padding(14.dp))
+        if (items.isEmpty()) com.hengxin.aioa.kit.KitQuiet("还没有", Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
         Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) { items.forEach { IntegrationRow(it, onRevoke) } }
     }
 }

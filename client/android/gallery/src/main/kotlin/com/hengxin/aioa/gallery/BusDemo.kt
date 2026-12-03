@@ -75,7 +75,7 @@ fun BusDemo(expanded: Boolean = false, offline: Boolean = false) {
     val keys = listOf(BusKey("PEOPLE", "参与者", "users", {}), BusKey("RESOURCES", "资源", "server", {}), BusKey("ME", "我", "user", {}))
     Box(Modifier.size(390.dp, 844.dp).background(c.background)) {
         Column(Modifier.fillMaxSize().glassBackdrop(glass)) {
-            BusTopBar("总线", if (offline) "离线" else "在线", !offline)
+            BusTopBar("总线", if (offline) "离线" else "在线", !offline, onSearch = {})
             if (offline) OfflineStrip("离线 · 已缓存到 22:41", {})
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
                 BUS_ROWS.forEachIndexed { i, r -> BusRow(r, i) }
@@ -84,7 +84,7 @@ fun BusDemo(expanded: Boolean = false, offline: Boolean = false) {
         }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
             LensBar(listOf(BusLens("ALL", "全部"), BusLens("TALK", "对话"), BusLens("RUNNING", "运行中", 2), BusLens("SOURCE", "来源")), lens, { lens = it }, {})
-            BusDesk(keys, {}, backdrop = glass, tray = {
+            BusDesk(keys, backdrop = glass, tray = {
                 if (open) {
                     TrayHead(3, "1 / 3", {}, { open = false }, "仅本机", lit = false)
                     Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { TaskCard(APPROVAL, onOption = {}) }

@@ -65,7 +65,7 @@ fun TodoCompact(spaces: SpacesState, limit: Int, onJump: (String, Long) -> Unit)
             SmallChip("plus", "新建", false) { ui.create(area.takeIf { it != ALL && it != TodoRow.AREA_NONE }) }
             (listOf(ALL) + areas).forEach { a -> SmallChip(null, a, a == area) { area = a } }
         }
-        if (open.isEmpty()) KitText("没有待办, 点新建或去群里丢个想法", c.textSecondary, 13, Modifier.padding(vertical = 6.dp))
+        if (open.isEmpty()) com.hengxin.aioa.kit.KitQuiet("没有待办, 点新建或去群里丢个想法", icon = "list-checks")
         open.take(limit).forEach { NodeRows(it, 0, closed, toggle, ui.open, showRepo = true, showArea = area == ALL, tick = ui.tick) }
         if (open.size > limit) KitText("还有 ${open.size - limit} 条, 打开看板看全部", c.textSecondary, 12, Modifier.padding(start = 12.dp, top = 6.dp).clickable { board = true })
         if (!board) UndoBar(spaces, Modifier.padding(top = 8.dp))
@@ -98,10 +98,8 @@ fun TodoBoardScreen(spaces: SpacesState, close: () -> Unit, onJump: (String, Lon
     val c = Aioa.colors
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Column(Modifier.fillMaxSize().background(c.page).statusBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.clip(CircleShape).clickable(onClick = close).padding(8.dp)) { Icon("chevron-left", c.text, 22.dp) }
-                KitText("全部待办", c.text, 18, weight = FontWeight.SemiBold, maxLines = Int.MAX_VALUE)
-            }
+            // 页头与其它子页同一套 (PageBar: 48 返回, 17 半粗标题左对齐)
+            com.hengxin.aioa.kit.PageBar("全部待办", close)
             TodoBoard(spaces, null, { ch, seq -> close(); onJump(ch, seq) }, Modifier.fillMaxSize())
         }
     }

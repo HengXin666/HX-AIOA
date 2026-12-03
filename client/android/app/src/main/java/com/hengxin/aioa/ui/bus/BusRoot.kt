@@ -70,7 +70,7 @@ private const val K_TAGS = "#tags"
 private const val ON = "✓"
 
 /**
- * S01 总线根: 顶栏 (只读) + 会话列表 + 镜头条 + 总线台 (托盘 + 搜索井 + 三个站键)。
+ * S01 总线根: 顶栏 (连接状态 + 低频的搜索钮) + 会话列表 + 镜头条 + 总线台 (托盘 + 三个站键)。
  * 返回: 托盘展开先收起; 非 "全部" 镜头或开了过滤先回 "全部"; 再交给系统 (layouts-v2.md §2.5)。
  */
 @Composable
@@ -111,7 +111,7 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, trayOp
     val bottom = with(density) { deskPx.toDp() } + 8.dp
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().glassBackdrop(glass)) {
-            BusTopBar(BUS_TITLE, if (chat.online) "在线" else "离线", chat.online)
+            BusTopBar(BUS_TITLE, if (chat.online) "在线" else "离线", chat.online, onSearch = onSearch)
             if (!chat.online && chat.loaded) Offline(chat)
             val err = g.error ?: g.directory.error ?: g.tags.error
             if (err != null) ErrorNote(err, Modifier.fillMaxWidth().padding(horizontal = LIST_PAD, vertical = 4.dp), onDismiss = { g.clearError() })
@@ -166,7 +166,6 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, trayOp
             }
             BusDesk(
                 stationKeys(open, onIdentity),
-                onSearch,
                 backdrop = glass,
                 tray = if (needs.isEmpty()) null else ({ Tray(chat, needs, trayOpen, setTrayOpen) { open(BusPage(BusPage.Kind.TRAY)) } }),
             )

@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 private val GROUP_SHAPE = RoundedCornerShape(AioaShape.container)
@@ -36,6 +37,11 @@ private const val LEAD = 36
 private const val ROW_PAD = 16
 private val LEAD_INSET = (ROW_PAD + LEAD + 12).dp
 internal val HAIRLINE = 0.5.dp
+// 区块小标题: 上 24 下 8; 页面第一块用 SECTION_FIRST, 别让顶栏下空出一大截
+val SECTION_TOP = 24.dp
+private val SECTION_BOTTOM = 8.dp
+private val SECTION_LINE = 20.dp
+val SECTION_FIRST = 4.dp
 
 /** 空间顶部的一句话概况: 小字日期, 大字结论, 一行补充。 */
 @Composable
@@ -87,11 +93,13 @@ fun Modifier.slab(shape: Shape): Modifier =
 
 /** 分组小标题: 标题, 数字, 右边 "全部 >" 这类动作。 */
 @Composable
-fun SectionTitle(title: String, count: Int = 0, strong: Boolean = false, action: String = "", onAction: () -> Unit = {}) {
+fun SectionTitle(title: String, count: Int = 0, strong: Boolean = false, action: String = "", onAction: () -> Unit = {}, top: Dp = SECTION_TOP) {
     val c = Aioa.colors
+    // 右侧动作的点按区是 48 高; 标题行跟着变高, 上边距扣掉多出来的一半, 字的位置不变
+    val lift = if (action.isNotEmpty()) (AioaSize.touch - SECTION_LINE) / 2 else 0.dp
     Row(
         // 左缘与组内行的图标对齐 (ROW_PAD), 不是与容器外缘对齐
-        Modifier.fillMaxWidth().padding(start = ROW_PAD.dp, end = (ROW_PAD - 4).dp, top = 24.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().padding(start = ROW_PAD.dp, end = (ROW_PAD - 4).dp, top = (top - lift).coerceAtLeast(0.dp), bottom = (SECTION_BOTTOM - lift).coerceAtLeast(0.dp)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -99,7 +107,7 @@ fun SectionTitle(title: String, count: Int = 0, strong: Boolean = false, action:
         if (count > 0) CountChip(count, strong)
         Spacer(Modifier.weight(1f))
         if (action.isNotEmpty()) {
-            Row(Modifier.clip(RoundedCornerShape(8.dp)).pointerTap(onAction).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.height(AioaSize.touch).clip(RoundedCornerShape(AioaShape.tag)).pointerTap(onAction).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(action, c.textSecondary, 13)
                 Icon("chevron-right", c.textSecondary, 14.dp)
             }

@@ -25,17 +25,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** 玻璃图标块的边长; 行高 = 它 + 上下 12。 */
+/** 玻璃图标块的边长; 行高 = 它 + 上下 8 = 56 (规范的列表行高)。 */
 val META_LEAD = 40.dp
 private val META_PAD_H = 16.dp
-private val META_PAD_V = 12.dp
+private val META_PAD_V = 8.dp
 private val META_GAP = 12.dp
 private val META_ICON = 18.dp
 private const val META_TITLE_SP = 15
 private const val META_SUB_SP = 12
 private const val META_DIM = 0.45f
-// 元信息比次要色再淡一档 (参考图的灰字), 只用于第二行
-private const val META_FADE = 0.8f
+// 元信息就用次要色, 不再淡一档: 再淡在浅色卡上只剩 2.6:1, 低于 4.5:1 的正文对比度
+private const val META_FADE = 1f
 
 /** 40 玻璃图标块: 深色是玻璃 (白 7% 底 + 白 10% 细边), 浅色是浅底; tint 给语义色或插件色, 默认正文色。 */
 @Composable
