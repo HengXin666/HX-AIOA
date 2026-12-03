@@ -369,7 +369,7 @@ private fun StreamTail(p: String, style: TextStyle, fg: Color) {
 
 /** 对方正在输入: 头像贴顶 + 名字在它右边, 下面一条单条形状的玻璃气泡 (同 [ChatMessage]), 三点错相呼吸。 */
 @Composable
-fun TypingBubble(who: Who) {
+fun TypingBubble(who: Who, names: Boolean = true) {
     val lc = liuliChatColors()
     val mat = liuliBubbleMaterial(false)
     val t = rememberInfiniteTransition()
@@ -379,7 +379,7 @@ fun TypingBubble(who: Who) {
         ChatAvatar(who)
         Spacer(Modifier.width(AVATAR_GAP))
         Column {
-            NameLine(who, lc, BUBBLE_MAX)
+            if (names) NameLine(who, lc, BUBBLE_MAX)
             Column(Modifier.dropShadow(shape, LiuliBubble.shadow).background(mat.bg, shape).padding(horizontal = LiuliBubble.padH, vertical = LiuliBubble.padV)) {
                 Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     repeat(3) { i ->

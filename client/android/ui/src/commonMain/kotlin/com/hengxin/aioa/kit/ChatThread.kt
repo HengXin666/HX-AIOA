@@ -125,10 +125,12 @@ fun ChatThread(
     val played = remember { HashSet<String>() }
     val atTail = state.firstVisibleItemIndex <= 1
     val freshOrder = msgs.asReversed().filter { it.id in fresh && it.id !in played }.map { it.id }
+    // 不在底部时到的新消息算播过: 之后滚回底部不补播 (源码只在到达时播)
+    SideEffect { if (!atTail) played += freshOrder }
     Box(modifier.fillMaxSize().onGloballyPositioned { host = it }) {
         LazyColumn(Modifier.fillMaxSize(), state = state, reverseLayout = true, contentPadding = contentPadding) {
             if (shownTyping != null) item(key = "typing") {
-                Box(Modifier.animateItem(fadeInSpec = null, placementSpec = place, fadeOutSpec = out).padding(horizontal = 12.dp)) { TypingBubble(shownTyping) }
+                Box(Modifier.animateItem(fadeInSpec = null, placementSpec = place, fadeOutSpec = out).padding(horizontal = 12.dp)) { TypingBubble(shownTyping, names) }
             }
             val rows = msgs.indices.reversed().toList()
             items(rows, key = { msgs[it].id }) { i ->
