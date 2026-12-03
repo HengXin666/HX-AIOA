@@ -20,6 +20,7 @@ import com.hengxin.aioa.ui.term.TerminalDialog
 import com.hengxin.aioa.ui.term.execCommand
 import com.hengxin.aioa.ui.docker.DockerPage
 import com.hengxin.aioa.ui.res.ResActions
+import com.hengxin.aioa.ui.res.ResNav
 import com.hengxin.aioa.ui.res.ResourceStation
 import androidx.activity.compose.BackHandler
 import java.text.SimpleDateFormat
@@ -34,7 +35,7 @@ private const val TICKET_REUSE_MS = 50_000L
 
 /** 资源页 (S12 资源站): 钉住的工具, 主机, 存储, 代码, 空间; 可见时 watch 在线探针与当前空间用到的主体, 离开即取消, 服务端随之让探针停推。 */
 @Composable
-fun MetricsPage(chat: ChatModel) {
+fun MetricsPage(chat: ChatModel, nav: ResNav = ResNav()) {
     val state = chat.metrics
     val spaces = chat.spaces
     val current = spaces.spaces.firstOrNull { it.id == spaces.currentId } ?: spaces.spaces.firstOrNull()
@@ -112,7 +113,9 @@ fun MetricsPage(chat: ChatModel) {
             updateHost = update,
             deleteHost = { dropping = it },
             setAuto = auto,
+            addSource = nav.addSource,
         ),
+        nav,
     )
 }
 

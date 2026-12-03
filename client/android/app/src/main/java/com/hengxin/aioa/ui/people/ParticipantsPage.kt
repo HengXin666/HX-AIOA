@@ -46,9 +46,14 @@ import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.SourceItem
 import com.hengxin.aioa.ui.SourcesPage
 import com.hengxin.aioa.ui.SourcesScreen
+import com.hengxin.aioa.Constants
+import com.hengxin.aioa.ui.bus.CLOUD_ICON
+import com.hengxin.aioa.ui.bus.CLOUD_TITLE
+import com.hengxin.aioa.ui.bus.hasCloudSpace
 import com.hengxin.aioa.ui.chat.ChatAvatar
 
 private const val TITLE = "参与者"
+const val TASKS_TITLE = "Agent 任务"
 private val SEG_PAD = 8.dp
 
 /**
@@ -64,6 +69,9 @@ fun ParticipantsPage(
     onInvite: () -> Unit,
     onAddAgent: () -> Unit,
     initial: Segment = Segment.AGENTS,
+    // Agent 分段顶上的两行入口 (总线外壳给; 平板有自己的一级页, 不给就不显示)
+    onTasks: (() -> Unit)? = null,
+    onCloud: (() -> Unit)? = null,
 ) {
     val sources = chat.sources
     val metas = chat.groups.directory.metas
@@ -118,7 +126,10 @@ fun ParticipantsPage(
                 if (searching) Field(query, { query = it }, Modifier.fillMaxWidth(), placeholder = "按名字过滤")
                 when (seg) {
                     Segment.PEOPLE -> People(people, openChat, onInvite)
-                    Segment.AGENTS -> Agents(agents) { agentKey = it }
+                    Segment.AGENTS -> {
+                        if (query.isEmpty()) AgentEntries(chat, onTasks, onCloud)
+                        Agents(agents) { agentKey = it }
+                    }
                     Segment.SOURCES -> Sources(items, sources.loaded, { sources.typeOf(it)?.name }, { sourceId = it }) { sources.startAdd() }
                 }
             }
@@ -153,6 +164,18 @@ private fun ColumnScope.Agents(list: List<AgentEntry>, open: (String) -> Unit) {
                 statusColor = toneColor(tone), lead = { GlassGlyph("bot") }, onClick = { open(e.agent.keyId) },
             )
         }
+    }
+}
+
+/** Agent 分段顶上: "Agent 任务" (任务与待回答) 与 "云 Agent" (有云 Agent 网关空间时), 都推入整页。 */
+@Composable
+private fun AgentEntries(chat: ChatModel, onTasks: (() -> Unit)?, onCloud: (() -> Unit)?) {
+    val cloud = onCloud?.takeIf { hasCloudSpace(chat.spaces.spaces) }
+    if (onTasks == null && cloud == null) return
+    val running = chat.feed.tasks.values.count { it.state == Constants.TASK_RUNNING }
+    MetaGroup {
+        onTasks?.let { MetaRow(TASKS_TITLE, if (running > 0) "$running 个运行中" else "任务, 定时与待回答", lead = { GlassGlyph("list-checks") }, end = { MetaChevron() }, onClick = it) }
+        cloud?.let { MetaRow(CLOUD_TITLE, "云端账号与对话", lead = { GlassGlyph(CLOUD_ICON) }, end = { MetaChevron() }, onClick = it) }
     }
 }
 

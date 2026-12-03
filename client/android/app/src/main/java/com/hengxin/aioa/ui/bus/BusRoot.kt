@@ -103,6 +103,8 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, trayOp
     val waiting = needs.mapNotNull { (it as? Need.Event)?.channel }.toSet()
     val workingCount = rows.count { live(it.key) != null } + running.size
     val lenses = Lens.entries.map { BusLens(it.name, it.label, if (it == Lens.RUNNING) workingCount else 0) }
+    val cloudOn = hasCloudSpace(chat.spaces.spaces)
+    val cloud = rememberCloudSummary(cloudOn && chat.online)
     val glass = rememberGlassState()
     val density = LocalDensity.current
     var deskPx by remember { mutableIntStateOf(0) }
@@ -118,8 +120,13 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, trayOp
                     item(key = "task:${t.id}") { Box(Modifier.padding(horizontal = LIST_PAD, vertical = 4.dp)) { TaskCard(t.toCard(chat.feed.pending[t.id])) } }
                 }
                 val pins = if (whole) entries.indexOfFirst { !(it is ListEntry.Conv && it.pinned) && it !is ListEntry.Fold }.let { if (it < 0) entries.size else it } else 0
+                // 置顶之后: "系统" 一行, 再是 "云 Agent" 一行 (有云 Agent 空间时)
+                val fixed: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
+                    if (system.isNotEmpty()) item(key = "system") { SystemRow(system) { open(BusPage(BusPage.Kind.SYSTEM)) } }
+                    if (cloudOn) item(key = "cloud") { CloudRow(cloud) { open(BusPage.Cloud) } }
+                }
                 entries.forEachIndexed { i, e ->
-                    if (whole && i == pins && system.isNotEmpty()) item(key = "system") { SystemRow(system) { open(BusPage(BusPage.Kind.SYSTEM)) } }
+                    if (whole && i == pins) fixed()
                     item(key = e.key) {
                         val mod = Modifier.animateItem().enter(minOf(i, MAX_ENTER))
                         when (e) {
@@ -129,7 +136,7 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, trayOp
                         }
                     }
                 }
-                if (whole && entries.size == pins && system.isNotEmpty()) item(key = "system") { SystemRow(system) { open(BusPage(BusPage.Kind.SYSTEM)) } }
+                if (whole && entries.size == pins) fixed()
                 when {
                     entries.isNotEmpty() || (lens == Lens.RUNNING && running.isNotEmpty()) -> Unit
                     !chat.loaded -> repeat(SKELETONS) { i -> item(key = "sk$i") { Box(Modifier.padding(horizontal = LIST_PAD, vertical = 8.dp)) { Skeleton() } } }
