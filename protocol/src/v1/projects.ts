@@ -142,16 +142,15 @@ export function notifyModeOf(msg: Pick<NotifyMsg, "channel" | "domain">, prefs: 
 }
 
 // 引用由输入框自动带上被引用人的 @ (可删), 所以只看 mentions
-const mentionsMe = (msg: NotifyMsg, uid: string, allCounts: boolean) =>
-  (msg.mentions ?? []).some((m) => m === uid || (allCounts && m === MENTION_ALL));
+const mentionsMe = (msg: NotifyMsg, uid: string) => (msg.mentions ?? []).some((m) => m === uid || m === MENTION_ALL);
 
 const PUSH_BY_MODE: Record<NotifyMode, (msg: NotifyMsg, me: NotifyMe) => boolean> = {
   all: () => true,
-  default: (msg, me) => mentionsMe(msg, me.uid, true) || (msg.src !== undefined && me.agents.has(msg.src)),
-  mute: (msg, me) => mentionsMe(msg, me.uid, false),
+  default: (msg, me) => mentionsMe(msg, me.uid) || (msg.src !== undefined && me.agents.has(msg.src)),
+  mute: (msg, me) => mentionsMe(msg, me.uid),
 };
 
-/** 要不要推给我; 自己发的不推, 免打扰时只有单独 @ 我才推。 */
+/** 要不要推给我; 自己发的不推, 免打扰时 @ 我与 @全体仍推, 自己 Agent 的消息不推。 */
 export function notifyOf(msg: NotifyMsg, me: NotifyMe, prefs: NotifyPrefs): boolean {
   if (msg.by === me.uid) return false;
   return PUSH_BY_MODE[notifyModeOf(msg, prefs)](msg, me);

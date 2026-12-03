@@ -84,10 +84,11 @@ test("effectiveNotify: 显式 default 盖住上一级, 没设跟上一级", () =
   assert.equal(effectiveNotify("all", undefined, false), "all");
 });
 
-test("notifyOf: 免打扰时只有单独 @ 我才推", () => {
+test("notifyOf: 免打扰时 @ 我与 @全体仍推, 其余不推", () => {
   const muted = { modes: { "1": "mute" as const } };
   assert.equal(notifyOf({ channel: "1", by: "b", mentions: ["me"] }, me, muted), true);
-  assert.equal(notifyOf({ channel: "1", by: "b", mentions: ["all"] }, me, muted), false);
+  assert.equal(notifyOf({ channel: "1", by: "b", mentions: ["all"] }, me, muted), true);
+  assert.equal(notifyOf({ channel: "1", by: "b" }, me, muted), false);
   assert.equal(notifyOf({ channel: "1", src: "src-bot" }, me, muted), false);
 });
 
