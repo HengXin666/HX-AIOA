@@ -91,7 +91,7 @@ internal fun AccountGroups(
 private fun GroupHeader(g: CaGroup, count: Int, busy: Int, closed: Boolean, onToggle: () -> Unit, onMenu: () -> Unit) {
     val c = Aioa.colors
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).combinedClickable(onLongClick = onMenu, onClick = onToggle).padding(horizontal = 4.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(AioaShape.tag)).combinedClickable(onLongClick = onMenu, onClick = onToggle).padding(horizontal = 4.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -131,7 +131,7 @@ private fun AccountRow(a: CaAccount, s: CaListState, onPick: (CaAccount) -> Unit
                 }
                 Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BandBar(q, Modifier.weight(1f))
-                    if (q != null && q.hint.isNotEmpty()) Text(q.hint, c.textSecondary, 10)
+                    if (q != null && q.hint.isNotEmpty()) Text(q.hint, c.textSecondary, 11)
                 }
             }
         }

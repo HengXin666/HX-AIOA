@@ -3,6 +3,7 @@ package com.hengxin.aioa.ui.feed
 import com.hengxin.aioa.kit.Card
 import androidx.compose.foundation.layout.ColumnScope
 import com.hengxin.aioa.kit.AioaShape
+import com.hengxin.aioa.kit.liuliWash
 import com.hengxin.aioa.kit.Text as KText
 import com.hengxin.aioa.kit.Paragraph
 import androidx.compose.animation.animateContentSize
@@ -50,7 +51,7 @@ import com.hengxin.aioa.ui.chat.MailAvatar
 private const val SOFT = 0.12f
 private const val USED_ALPHA = 0.55f
 private const val COLLAPSED = 3
-private val TAG = RoundedCornerShape(5.dp)
+private val TAG = RoundedCornerShape(AioaShape.tag)
 
 @Composable
 fun statusColor(st: String): Color = Aioa.colors.let { c ->
@@ -99,7 +100,7 @@ fun FeedItemCard(it: FeedItem, marks: FeedMarks, modifier: Modifier = Modifier, 
         FeedTitle(it.title, CARD_TITLE_SP, dead, Modifier.padding(top = 6.dp), maxLines = 3)
         it.summary?.let { s -> Paragraph(s, c.textSecondary, 13, maxLines = 4, modifier = Modifier.padding(top = 4.dp)) }
         it.todo?.let { s ->
-            Row(Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(AioaShape.tag)).background(c.surfaceAlt).padding(horizontal = 10.dp, vertical = 7.dp)) {
+            Row(Modifier.padding(top = 8.dp).fillMaxWidth().liuliWash(TAG).padding(horizontal = 10.dp, vertical = 7.dp)) {
                 Icon("list-checks", c.accent, 15.dp, Modifier.padding(top = 1.dp))
                 Spacer(Modifier.width(6.dp))
                 Paragraph(s, c.text, 13)

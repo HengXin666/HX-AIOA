@@ -1,9 +1,7 @@
 package com.hengxin.aioa.ui.cloudagent
 
-import androidx.compose.ui.graphics.Color
 import com.hengxin.aioa.kit.Sheet
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.hengxin.aioa.kit.AlertDialog
 import com.hengxin.aioa.kit.TextButton
 import androidx.compose.runtime.Composable
@@ -33,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Card
@@ -43,7 +39,9 @@ import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
+import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.Icon
+import com.hengxin.aioa.kit.MetaRow
 import com.hengxin.aioa.kit.SoftTag
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.pressable
@@ -108,27 +106,28 @@ internal fun SessionSheet(
 @Composable
 private fun SessionRow(p: CaProject, active: Boolean, liveText: String?, onPick: () -> Unit, onDelete: (() -> Unit)?) {
     val c = Aioa.colors
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (active) c.surfaceAlt else Color.Transparent).pressable(onPick).padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(if (p.kind == MAIN_KIND) "message-circle" else "folder", if (p.working()) WORKING_BLUE else c.textSecondary, 18.dp)
-        Column(Modifier.weight(1f)) {
-            Text(p.titleText(), c.text, 14, weight = if (active) FontWeight.SemiBold else FontWeight.Normal)
-            val sub = when {
-                p.working() && !liveText.isNullOrEmpty() -> liveText
-                p.kind == MAIN_KIND -> "聊天对话"
-                p.activityAt > 0 -> "${when0(p.activityAt)} 更新"
-                else -> "项目对话"
-            }
-            Text(sub, if (p.working()) WORKING_BLUE else c.textSecondary, 11)
-        }
-        when {
-            p.working() -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) { Spinner(12.dp); Text("工作中", WORKING_BLUE, 11) }
-            p.status == "unread" -> Box(Modifier.size(8.dp).clip(CircleShape).background(WORKING_BLUE))
-        }
-        if (onDelete != null) Box(Modifier.size(36.dp).clip(CircleShape).pressable(onDelete), contentAlignment = Alignment.Center) { Icon("trash-2", c.textSecondary, 16.dp) }
+    val sub = when {
+        p.working() && !liveText.isNullOrEmpty() -> liveText
+        p.kind == MAIN_KIND -> "聊天对话"
+        p.activityAt > 0 -> "${when0(p.activityAt)} 更新"
+        else -> "项目对话"
     }
+    MetaRow(
+        p.titleText(), sub,
+        metaColor = if (p.working()) WORKING_BLUE else c.textSecondary,
+        selected = active,
+        lead = { GlassGlyph(if (p.kind == MAIN_KIND) "message-circle" else "folder", if (p.working()) WORKING_BLUE else c.textSecondary) },
+        end = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                when {
+                    p.working() -> { Spinner(12.dp); Text("工作中", WORKING_BLUE, 11) }
+                    p.status == "unread" -> Box(Modifier.size(8.dp).clip(CircleShape).background(WORKING_BLUE))
+                }
+                if (onDelete != null) Box(Modifier.size(36.dp).clip(CircleShape).pressable(onDelete), contentAlignment = Alignment.Center) { Icon("trash-2", c.textSecondary, 16.dp) }
+            }
+        },
+        onClick = onPick,
+    )
 }
 
 @Composable
