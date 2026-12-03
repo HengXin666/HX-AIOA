@@ -19,6 +19,10 @@ const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 const INTERNAL = /^(harkatt|harkfile):\/\/./i;
 const BAD_CHARS = /[\u0000-\u001f\u007f\\]/;
 
+// 上游没给类型时按扩展名认图片; Hark 的 /api/files/<会话>/artifact?key=... 文件名藏在 key 里, 路径末段只是 "artifact"
+const IMAGE_EXT = /\.(png|jpe?g|gif|webp|avif|bmp|heic|heif)$/i;
+const PLACEHOLDER_NAME = /^artifact$/i;
+
 export type CloudMediaAt = { gateway: string; accountId?: string; base?: string };
 
 /** 媒体类型 (忽略参数) 能否经代理回传。 */
@@ -58,4 +62,37 @@ export function cloudMediaLink(ref: string, at?: CloudMediaAt): { url: string } 
   if (ABS.test(ref)) return at?.base && underCloudBase(ref, at.base) ? { proxy: ref } : { url: ref };
   if (INTERNAL.test(ref)) return { proxy: ref };
   return SCHEME.test(ref) ? null : { proxy: ref };
+}
+
+const lastSeg = (s: string): string => {
+  const seg = s.split("/").pop() ?? "";
+  try {
+    return decodeURIComponent(seg);
+  } catch {
+    return seg;
+  }
+};
+
+/** 引用里的文件名: 有 key 参数取它的末段 (Hark 的 artifact?key=), 否则取路径末段。 */
+export function cloudMediaRefName(ref: string): string {
+  if (!ref) return "";
+  let u: URL;
+  try {
+    u = new URL(ref, "http://ref.invalid");
+  } catch {
+    return "";
+  }
+  return lastSeg(u.searchParams.get("key") ?? "") || lastSeg(u.pathname);
+}
+
+/** 显示名: 上游给的名字是占位 ("artifact") 或没给时, 用引用里的文件名。 */
+export function cloudMediaName(name: string, refs: string[]): string {
+  if (name && !PLACEHOLDER_NAME.test(name)) return name;
+  return refs.map(cloudMediaRefName).find((n) => n && !PLACEHOLDER_NAME.test(n)) || name;
+}
+
+/** 是不是图片: kind 说是, 类型是 image/*, 或名字 / 引用带图片扩展名, 任一成立就算 (上游常把没类型的截图标成 file)。 */
+export function cloudMediaIsImage(kind: unknown, mime: string, names: string[]): boolean {
+  if (kind === "image" || /^image\//i.test(mime)) return true;
+  return names.some((n) => IMAGE_EXT.test(n) || IMAGE_EXT.test(cloudMediaRefName(n)));
 }

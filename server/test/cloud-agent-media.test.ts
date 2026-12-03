@@ -94,6 +94,20 @@ test("会话消息: BotArk 真实形状 (media 的 /api/files 相对路径) 改�
   assert.equal(seen.at(-1)!.url, `${BASE}/api/v1/accounts/a1/artifacts?ref=${encodeURIComponent(ref)}`);
 });
 
+// BotArk 对没名字没类型的 Hark 附件 (harkIpc mapHarkMedia: 名字取路径末段 "artifact", 扩展名藏在 key 里) 给的形状
+test("会话消息: Hark 附件没名字没类型 (kind=file, name=artifact) 仍按 key 的扩展名认成图片并给出真名", async () => {
+  const ref = "/api/files/s1/artifact?key=sessions%2Fs1%2Fuploads%2Fe2d%2Fshot-1.png";
+  const { s, id } = await setup(() =>
+    Response.json({ ok: true, messages: [{ id: "m1", role: "assistant", text: "", createdAt: 1, media: [{ kind: "file", path: ref, name: "artifact" }, { kind: "file", path: "harkatt://k/r.pdf", name: "artifact" }] }] }),
+  );
+  const [m] = (await s.projectMessages(id, "a1", "p1")).messages;
+  assert.deepEqual(m!.media!.map((x) => [x.kind, x.name]), [["image", "shot-1.png"], ["file", "r.pdf"]]);
+  assert.equal(P.cloudMediaIsImage("file", "", ["artifact", "harkatt://k/a.JPG?x=1"]), true);
+  assert.equal(P.cloudMediaIsImage("file", "image/webp", []), true);
+  assert.equal(P.cloudMediaIsImage("file", "", ["a.svg", "artifact"]), false);
+  assert.equal(P.cloudMediaRefName("harkatt://k/a%20b.png"), "a b.png");
+});
+
 test("会话消息翻页: before 透传给上游, 有 hasMore 才回翻页字段, 旧云端只给一页", async () => {
   const { s, id, seen } = await setup((u) =>
     Response.json(u.searchParams.get("before") ? { ok: true, messages: [], hasMore: false, nextBefore: null } : { ok: true, messages: [{ id: "m1", role: "user", text: "x", createdAt: 1 }], hasMore: true, nextBefore: "eyJza2lwIjoxfQ" }),
