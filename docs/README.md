@@ -108,6 +108,7 @@
 | [ui-spec/motion.md](design/ui-spec/motion.md) | 动效与状态呈现: Apple 式弹簧 token 与 Compose 换算, 元素进出变化表, 聊天与 Agent 状态的触发, 打断, 减弱动态效果 (#230) |
 | [ui-spec/chat.md](design/ui-spec/chat.md) | 聊天页: 结构, Agent / 对方 / 投递三套状态机, 输入框左上角驻留 Agent 队列, 交互动画清单, 落地情况 (#230) |
 | [ui-spec/video-ui-concepts.md](design/ui-spec/video-ui-concepts.md) | 视频笔记: Kole Jain 的 11 个 UI/UX 概念, 每节画面从什么改成什么, 以及落到 AIOA 的做法 (暗色底不用纯黑, 字距, 间距档, 状态, 叠加层) (#230) |
+| [ui-spec/liuli.md](design/ui-spec/liuli.md) | 琉璃 (安卓): qqnt-liuli-theme 1:1 移植的材质, 投影与微光, 暗色配色, 组件数值, 没有照搬的部分, 与 #268 引擎文档的出入 (#275) |
 | [ui-spec/material.md](design/ui-spec/material.md) | 材质 (质感): 7 张参考 (AGFlow, SuperGrok, DeerFlow, 玻璃面板, 紫色玻璃, 虹彩焦点环, liquid glass) 的逐层拆解与实测取色, 合成的石墨灰阶, 表面档位与令牌, 元素对档, 发光与虹彩环规则, Compose 每层画法与成本, 与现有 kit 的差异; 待定强调色与点阵字体 (#230) |
 | [ui-spec/presence.md](design/ui-spec/presence.md) | 元素生命周期动效: 出现 / 更新 / 定位 / 消失 / 驻扎五阶段, 每类元素的预设表, 统一 Kotlin API (控制器, 懒列表, 打断, 减弱), 插件与 Agent 驱动的白名单与协议增补, 消息控件完整性 (#230) |
 | [ui-spec/layouts.md](design/ui-spec/layouts.md) | 安卓页面布局: 现有页面盘点, 共同令牌 (页边距, 间距, 圆角, 行高), 页面骨架模板, 页面到模板的迁移步骤 (#230); 外壳, 导航与根页已由 layouts-v2 取代, 令牌仍有效 |
