@@ -1,0 +1,82 @@
+package com.hengxin.aioa.kit
+
+import androidx.compose.ui.graphics.Color
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** 琉璃聊天的分组与行内 Markdown (qqnt-liuli-theme renderer/index.js 的同一套规则)。 */
+class LiuliChatTest {
+    private val a = Who("a", "林木", WhoKind.Person, Color.Red)
+    private val b = Who("b", "小满", WhoKind.Person, Color.Blue)
+    private val me = Who("me", "真白", WhoKind.Me, Color.Green)
+
+    private fun msg(id: String, who: Who, time: String = "20:00", divider: String? = null, notice: Boolean = false) = ChatMsg(id, who, id, time, divider = divider, notice = notice)
+
+    @Test
+    fun 连发成组_首中尾与单条() {
+        val msgs = listOf(msg("1", a), msg("2", a), msg("3", a), msg("4", b), msg("5", me), msg("6", me))
+        assertEquals(listOf(ChatGroup.First, ChatGroup.Mid, ChatGroup.Last, ChatGroup.Single, ChatGroup.First, ChatGroup.Last), chatGroups(msgs))
+    }
+
+    @Test
+    fun 分隔行与系统行断开分组() {
+        val msgs = listOf(msg("1", a), msg("2", a, divider = "昨天 20:15"), msg("3", a, time = "20:01"), msg("4", a, notice = true), msg("5", a))
+        assertEquals(listOf(ChatGroup.Single, ChatGroup.First, ChatGroup.Last, ChatGroup.Single, ChatGroup.Single), chatGroups(msgs))
+    }
+
+    @Test
+    fun 隔五分钟自动出分隔并断组() {
+        val msgs = listOf(msg("1", a, "20:00"), msg("2", a, "20:04"), msg("3", a, "20:09"))
+        assertEquals(listOf("20:00", null, "20:09"), chatDividers(msgs))
+        assertEquals(listOf(ChatGroup.First, ChatGroup.Last, ChatGroup.Single), chatGroups(msgs))
+    }
+
+    @Test
+    fun 名字只在组首_头像只在组尾() {
+        assertEquals(listOf(true, true, false, false), ChatGroup.entries.map { it.showsName })
+        assertEquals(listOf(true, false, false, true), ChatGroup.entries.map { it.showsAvatar })
+    }
+
+    @Test
+    fun 粗体与行内代码去掉标记() {
+        val d = parseInline("今晚 **8 点** 一起过一遍 `v1.2` 的改动")
+        assertEquals("今晚 8 点 一起过一遍 v1.2 的改动", d.text)
+        assertEquals(listOf("8 点" to InlineMark.Bold, "v1.2" to InlineMark.Code), d.spans.map { d.text.substring(it.start, it.end) to it.mark })
+    }
+
+    @Test
+    fun 剧透斜体删除线() {
+        val d = parseInline("结论 ||圆角改到 16|| 和 *两处* ~~0.5~~")
+        assertEquals("结论 圆角改到 16 和 两处 0.5", d.text)
+        assertEquals(
+            listOf("圆角改到 16" to InlineMark.Spoiler, "两处" to InlineMark.Italic, "0.5" to InlineMark.Strike),
+            d.spans.map { d.text.substring(it.start, it.end) to it.mark },
+        )
+    }
+
+    @Test
+    fun 后面的规则照样作用在代码里_同字符串替换() {
+        val d = parseInline("`**x**`")
+        assertEquals("x", d.text)
+        assertEquals(setOf(InlineMark.Code, InlineMark.Bold), d.spans.map { it.mark }.toSet())
+        assertTrue(d.spans.all { it.start == 0 && it.end == 1 })
+    }
+
+    @Test
+    fun 没有标记原样() {
+        val d = parseInline("2 * 3 = 6, a|b")
+        assertEquals("2 * 3 = 6, a|b", d.text)
+        assertTrue(d.spans.isEmpty())
+    }
+
+    @Test
+    fun at_我_全体_别人() {
+        fun marks(s: String) = parseInline(s, "真白").let { d -> d.spans.map { d.text.substring(it.start, it.end) to it.mark } }
+        assertEquals(listOf("@真白" to InlineMark.AtMe), marks("@真白 看下"))
+        assertEquals(listOf("@全体成员" to InlineMark.AtMe), marks("@全体成员 开会"))
+        assertEquals(listOf("@林木" to InlineMark.AtOther), marks("好的 @林木 你来"))
+        assertEquals(emptyList(), marks("邮箱 a@b.com"))
+        assertEquals(listOf("@x" to InlineMark.Code), marks("`@x`"))
+    }
+}

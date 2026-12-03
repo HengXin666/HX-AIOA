@@ -201,6 +201,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         // 布局 v2 S03: 返回不带计数
         room.badge = 0
         room.hint = if (dm) "发消息" else "发消息, 输入 @ 叫人或 Agent"
+        room.names = !dm
         room.typing = typingWho?.let { t -> Who(t.id, t.name, if (t.id in agentSids) WhoKind.Agent else WhoKind.Person, colorOf(t.id)) }
         // 驻留区: 正在监听本群的 Agent, 头像带光环
         room.docked = meta?.agents.orEmpty().filter { it.keyId in listening }.map { a ->

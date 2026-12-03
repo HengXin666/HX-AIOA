@@ -2,6 +2,17 @@
 package com.hengxin.aioa.kit
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
@@ -44,14 +55,24 @@ import androidx.compose.ui.unit.sp
 private const val INPUT_SP = 16
 private val DOCK_AVATAR = 30.dp
 private val DOCK_OVERLAP = 9.dp
-private val COMPOSER_H = 56.dp
-private val DOCK_KEY = 44.dp
-private val DOCK_R = 28.dp
 private val CHIP_H = 28.dp
 private val EXTRA_W = 64.dp
-private const val END_SEND = 0
-private const val END_STOP = 1
-private const val END_MIC = 2
+// input-bar.css: 输入区底 --ll-material-opacity 0.5 + 0.30, 输入框 + 0.32, 边 tint 0.22, 圆角 18, 最低 40; 圆钮 28 (底 10%, 打开 26%), 发送 30 (主色 0.92)
+private val INPUT_R = 18.dp
+private val FIELD_MIN = 40.dp
+private val ROUND_KEY = 28.dp
+private val SEND_KEY = 30.dp
+private const val AREA_ALPHA = 0.80f
+private const val FIELD_ALPHA = 0.82f
+private const val EDGE_ALPHA = 0.22f
+private const val KEY_ALPHA = 0.10f
+private const val OPEN_ALPHA = 0.26f
+private const val SEND_ALPHA = 0.92f
+private const val TURN_MS = 170
+// motion.css §3: 发送钮按下 scale(0.86) rotate(-12deg)
+private const val SEND_SCALE = 0.86f
+private const val SEND_TURN = -12f
+
 
 /** 坞里的芯片 (布局 v2 S08): 写给谁, 引用几条, 附件; onRemove 非空时带 ✕。 */
 @Immutable
@@ -147,10 +168,10 @@ private fun ExtrasTray(open: Boolean, extras: List<ChatAction>, onClose: () -> U
 }
 
 /**
- * 输入坞 (布局 v2 S08): 一整块悬浮玻璃, 最小 56 高圆角 28; 上面可选芯片行 (写给谁, 引用) 与一行说明, 下面左 + , 中间输入,
- * onMention 非空时有 @ 键, 右边有字时麦克风换成蓝色发送钮 (缩放淡入)。
- * 发送由调用方插入气泡并清空文字, 气泡入场见 [chatEntrance]。
- * running = 有回复在跑: 输入框空着时右边是停止钮 (有字仍是发送, 运行中也能插话); extras 非空时 + 号展开 [ExtrasTray]。
+ * 输入区, 琉璃浮动输入布局 (input-bar.css, motion.css §3 §4): 一块贴底的亚克力 (上两角 18), 里面一条输入框;
+ * 框左边 + 与 @ 两颗 28 的圆钮 (onMention 为 null 时没有 @, 单聊), 右边 30 的主色发送钮 (纸飞机), 按下缩小并转 -12 度;
+ * 源码聚焦时的主色光晕按红线不做 (不要光晕)。running = 有回复在跑: 输入框空着时发送钮换成停止钮 (有字仍是发送, 运行中也能插话);
+ * extras 非空时 + 号展开 [ExtrasTray] 并转 45 度。发送由调用方插入气泡并清空文字, 气泡入场见 [liuliMsgEnter]。
  */
 @Composable
 fun ChatComposer(
@@ -174,49 +195,81 @@ fun ChatComposer(
     onMention: (() -> Unit)? = null,
 ) {
     val c = Aioa.colors
-    val pill = RoundedCornerShape(percent = 50)
-    Column(modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 10.dp)) {
-        Box(Modifier.padding(bottom = 8.dp)) { AgentDock(agents, dockSelected, onDockSelect) }
-        ReplyBar(replyTo, onCancelReply)
-        ExtrasTray(extrasOpen, extras) { onExtras(false) }
-        // 坞外壳 (T4): 芯片行与说明在输入行上面, 同一块玻璃
-        Column(Modifier.fillMaxWidth().heightIn(min = COMPOSER_H).overlaySkin(RoundedCornerShape(DOCK_R), DOCK_R).padding(horizontal = 6.dp, vertical = 6.dp)) {
+    val area = RoundedCornerShape(topStart = INPUT_R, topEnd = INPUT_R)
+    val field = RoundedCornerShape(INPUT_R)
+    Column(modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 10.dp)) {
+            Box(Modifier.padding(bottom = 8.dp)) { AgentDock(agents, dockSelected, onDockSelect) }
+            ReplyBar(replyTo, onCancelReply)
+            ExtrasTray(extrasOpen, extras) { onExtras(false) }
+        }
+        Column(
+            Modifier.fillMaxWidth()
+                .background(c.acrylic.copy(alpha = AREA_ALPHA), area)
+                .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 10.dp),
+        ) {
             if (chips.isNotEmpty()) ChipRow(chips)
             if (chipNote.isNotEmpty()) Text(chipNote, c.textSecondary, 12, Modifier.padding(start = 10.dp, bottom = 4.dp))
-            Row(Modifier.fillMaxWidth().heightIn(min = DOCK_KEY), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(DOCK_KEY).clip(CircleShape).pressable { if (extras.isNotEmpty()) onExtras(!extrasOpen) },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(if (extrasOpen && extras.isNotEmpty()) "x" else "plus", c.textSecondary, 20.dp) }
-                Box(Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 6.dp)) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = FIELD_MIN).background(c.acrylic.copy(alpha = FIELD_ALPHA), field).border(1.dp, Color.White.copy(alpha = EDGE_ALPHA), field).padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                val open = extrasOpen && extras.isNotEmpty()
+                Row(Modifier.padding(vertical = (FIELD_MIN - ROUND_KEY) / 2), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    RoundKey("plus", open, turn = true) { if (extras.isNotEmpty()) onExtras(!extrasOpen) }
+                    onMention?.let { m -> RoundKey("at-sign", false, turn = false, onClick = m) }
+                }
+                Box(Modifier.weight(1f).padding(start = 10.dp, end = 8.dp, top = 10.dp, bottom = 10.dp)) {
                     if (text.isEmpty()) Text(placeholder, c.textSecondary, INPUT_SP)
                     BasicTextField(
                         text, onText, Modifier.fillMaxWidth(), maxLines = 6,
                         textStyle = TextStyle(color = c.text, fontSize = INPUT_SP.sp, fontFamily = LocalFonts.current.text),
-                        cursorBrush = SolidColor(c.text),
+                        cursorBrush = SolidColor(c.accent),
                     )
                 }
-                onMention?.let { m -> Box(Modifier.size(DOCK_KEY).clip(CircleShape).pressable(m), contentAlignment = Alignment.Center) { Icon("at-sign", c.textSecondary, 19.dp) } }
-                val key = if (text.isNotBlank()) END_SEND else if (running) END_STOP else END_MIC
+                val stop = text.isBlank() && running
                 AnimatedContent(
-                    key,
+                    stop,
+                    Modifier.padding(vertical = (FIELD_MIN - SEND_KEY) / 2),
                     transitionSpec = { (scaleIn(Springs.snappy(), .6f) + fadeIn(tween(120))) togetherWith (scaleOut(tween(85), .6f) + fadeOut(tween(85))) },
-                ) { k ->
-                    when (k) {
-                        // 发送是坞里唯一的实心件: 文字色实心圆 (深色白钮) + 底色箭头
-                        END_SEND -> Box(Modifier.size(DOCK_KEY).clip(pill).background(c.text).pressable(onSend), contentAlignment = Alignment.Center) {
-                            Icon("arrow-up", c.background, 18.dp)
-                        }
-                        // 停止是凸起灰钮 + 文字色方块, 与实心发送钮一眼分开
-                        END_STOP -> Box(Modifier.size(DOCK_KEY).raisedSkin(pill).pressable(onStop), contentAlignment = Alignment.Center) {
-                            Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(c.text))
-                        }
-                        else -> Box(Modifier.size(DOCK_KEY).clip(CircleShape).pressable {}, contentAlignment = Alignment.Center) { Icon("mic", c.textSecondary, 19.dp) }
-                    }
+                ) { s ->
+                    // 停止是凸起灰钮 + 文字色方块, 与主色发送钮一眼分开
+                    if (s) Box(Modifier.size(SEND_KEY).liuliPress(onStop).raisedSkin(CircleShape), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(c.text))
+                    } else SendKey(onSend)
                 }
             }
         }
     }
+}
+
+/** 输入框左边的圆钮 (input-bar.css §4): 28, 玻璃字 10% 底 + 次要色 16 图标; 打开时主色 26% 底 + 主色图标, + 转 45 度 (170ms)。按压回弹同 motion.css §3。 */
+@Composable
+private fun RoundKey(icon: String, open: Boolean, turn: Boolean, onClick: () -> Unit) {
+    val c = Aioa.colors
+    val spec = liuliSpec(tween<Color>(LiuliMotion.FAST_MS, easing = LiuliMotion.cssEase))
+    val bg by animateColorAsState(if (open) c.accent.copy(alpha = OPEN_ALPHA) else c.text.copy(alpha = KEY_ALPHA), spec, label = "key")
+    val ink by animateColorAsState(if (open) c.accent else c.textSecondary, spec, label = "ink")
+    val deg by animateFloatAsState(if (open && turn) 45f else 0f, liuliSpec(tween(TURN_MS, easing = LiuliMotion.cssEase)), label = "turn")
+    Box(Modifier.size(ROUND_KEY).liuliPress(onClick).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
+        Icon(icon, ink, 16.dp, Modifier.graphicsLayer { rotationZ = deg })
+    }
+}
+
+/** 发送钮 (input-bar.css §5, motion.css §3): 30 主色 92% 圆 + 纸飞机; 按下 80ms 缩到 0.86 并转 -12 度, 松开 180ms 回弹。 */
+@Composable
+private fun SendKey(onSend: () -> Unit) {
+    val c = Aioa.colors
+    var pressed by remember { mutableStateOf(false) }
+    val spec = if (pressed) tween<Float>(LiuliMotion.PRESS_IN_MS, easing = LiuliMotion.cssEase) else tween(LiuliMotion.PRESS_OUT_MS, easing = LiuliMotion.spring)
+    val k by animateFloatAsState(if (pressed) 1f else 0f, liuliSpec(spec), label = "send")
+    Box(
+        Modifier.size(SEND_KEY)
+            .graphicsLayer { val s = 1f - (1f - SEND_SCALE) * k; scaleX = s; scaleY = s; rotationZ = SEND_TURN * k }
+            .clip(CircleShape).background(c.accent.copy(alpha = SEND_ALPHA))
+            .pointerInput(onSend) { detectTapGestures(onPress = { pressed = true; tryAwaitRelease(); pressed = false }, onTap = { onSend() }) },
+        contentAlignment = Alignment.Center,
+    ) { Icon("send", c.onAccent, 16.dp) }
 }
 
 /** 芯片行: 高 28, 圆角 6, 横向滚动 (不是手势)。 */

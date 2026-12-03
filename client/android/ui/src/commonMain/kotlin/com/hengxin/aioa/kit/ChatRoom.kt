@@ -57,6 +57,8 @@ class ChatRoomState(val me: Who, private val clock: () -> String = { "" }) {
     var running by mutableStateOf(false)
     /** 输入框占位文字, 插件按情境改 ("运行中, 发送会插话")。 */
     var hint by mutableStateOf("发消息")
+    /** 气泡里写发言人名字; 单聊设 false (只有两个人, 不用认)。 */
+    var names by mutableStateOf(true)
     /** + 号托盘是否展开 ([ChatRoomHandler.extras])。 */
     var extrasOpen by mutableStateOf(false)
     /** 多选: null = 不在多选; 否则是勾上的消息 id。多选中点一条是勾选, 输入栏一般换成操作条 (ChatRoom 的 bottom)。 */
@@ -180,7 +182,8 @@ fun ChatRoom(
         deliver(m)
     }
 
-    Box(modifier.fillMaxSize().chatBackdrop()) {
+    // 有壁纸时壁纸就是底 (琉璃: 每一层都是压在壁纸上的玻璃), 不再铺聊天底色
+    Box(modifier.fillMaxSize().then(if (LocalWallpaper.current == null) Modifier.chatBackdrop() else Modifier)) {
         Column(Modifier.fillMaxSize()) {
             ChatHeader(title, count, state.subtitle, state.live, onBack = handler::onBack, onMore = handler::onMore, badge = state.badge, back = if (state.picked != null) "x" else "chevron-left", onTitle = handler::onTitle)
             banner()
@@ -205,6 +208,8 @@ fun ChatRoom(
                     onPick = { state.pick(it.id) },
                     onAvatarLong = handler.onAvatarLong,
                     avatar = handler::avatar,
+                    me = state.me.name,
+                    names = state.names,
                 )
                 // 画在线程之上: 空状态里的按钮 (重试) 要能点到
                 if (state.messages.isEmpty()) empty()
