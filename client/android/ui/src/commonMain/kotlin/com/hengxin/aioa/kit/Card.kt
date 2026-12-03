@@ -84,21 +84,20 @@ fun Card(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: 
     val c = Aioa.colors
     val m = Aioa.metrics
     val shape = RoundedCornerShape(m.radius)
-    val backdrop = LocalBackdrop.current
     val base = modifier.fillMaxWidth().pressable(onClick)
-    // 有壁纸时卡片是玻璃, 否则是实色面; 琉璃首页与岛弹层里是内嵌小卡 (dsh style-guide 6.2.2: 圆角 10, acrylic 50%)
-    val liuli = LocalLiuli.current
-    val skin = when {
-        liuli -> base.clip(RoundedCornerShape(Liuli.radiusSm)).background(c.acrylic.copy(alpha = LiuliWeight.Standard.alpha))
-        backdrop != null -> base.glass(backdrop, m.radius)
-        Aioa.tokens.dark -> base.aioaSurface(AioaSurface.slab, shape).clip(shape)
-        else -> base.clip(shape).background(c.surface).border(HAIRLINE, c.border, shape)
+    // 有壁纸时是琉璃内嵌小卡 (dsh style-guide 6.2.2: 圆角 10; 压在壁纸上走整套配方, 嵌在玻璃里实一档), 底与字色由引擎按身后算; 否则是实色面
+    WithLiuli(LiuliRecipes.card, RoundedCornerShape(Liuli.radiusSm)) { liuli, engine ->
+        val skin = when {
+            engine -> base.then(liuli)
+            Aioa.tokens.dark -> base.aioaSurface(AioaSurface.slab, shape).clip(shape)
+            else -> base.clip(shape).background(c.surface).border(HAIRLINE, c.border, shape)
+        }
+        Column(
+            skin.padding(m.padding),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            content = content,
+        )
     }
-    Column(
-        skin.padding(m.padding),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        content = content,
-    )
 }
 
 /** 卡片头: 图标 + 标题 + 右侧来源小标记。 */

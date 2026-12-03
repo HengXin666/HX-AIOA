@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -32,6 +34,10 @@ import androidx.compose.ui.unit.sp
 // 输入字号 16sp: 小于它时部分输入法与网页内核会放大页面
 private const val INPUT_SP = 16
 private const val FOCUS_ALPHA = 0.5f
+// dsh style-guide 6.4 聚焦: 边 brand 70%, 光圈 3px brand 12%
+private const val LIULI_FOCUS_EDGE = 0.7f
+private const val LIULI_FOCUS_RING = 0.12f
+private val LIULI_RING_W = 3.dp
 
 /**
  * HX-UI Input / Textarea: 标签在上 (可空), 浅底无框, 高 48, 聚焦描边, 错误在下并描红。
@@ -56,19 +62,27 @@ fun Field(
     lead: (@Composable () -> Unit)? = null,
     end: (@Composable () -> Unit)? = null,
 ) {
-    val c = Aioa.colors
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(AioaShape.control)
-    val edge = when {
-        error.isNotEmpty() -> c.danger
-        focused -> c.text.copy(alpha = FOCUS_ALPHA)
-        else -> Color.Transparent
-    }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (label.isNotEmpty()) Text(label, c.textSecondary, 13)
+        if (label.isNotEmpty()) Text(label, Aioa.colors.textSecondary, 13)
+        // 琉璃: 输入框配方 (style-guide 6.4: acrylic 0.45 + 1px border-l2, 聚焦 brand 70% 边 + 3px brand 12% 光圈), 字色按身后算
+        WithLiuli(LiuliRecipes.field, shape) { skin, engine ->
+        val c = Aioa.colors
+        val edge = when {
+            error.isNotEmpty() -> c.danger
+            focused && engine -> c.accent.copy(alpha = LIULI_FOCUS_EDGE)
+            focused -> c.text.copy(alpha = FOCUS_ALPHA)
+            else -> Color.Transparent
+        }
+        val ring = if (engine && focused) Modifier.dropShadow(shape, Shadow(0.dp, c.accent.copy(alpha = LIULI_FOCUS_RING), spread = LIULI_RING_W)) else Modifier
+        val skinned = when {
+            engine -> skin
+            Aioa.tokens.dark -> Modifier.aioaSurface(AioaSurface.well, shape).clip(shape)
+            else -> Modifier.clip(shape).background(c.surfaceAlt)
+        }
         Row(
-            Modifier.fillMaxWidth().heightIn(min = AioaSize.field)
-                .then(if (Aioa.tokens.dark) Modifier.aioaSurface(AioaSurface.well, shape).clip(shape) else Modifier.clip(shape).background(c.surfaceAlt))
+            Modifier.fillMaxWidth().heightIn(min = AioaSize.field).then(ring).then(skinned)
                 .border(1.dp, edge, shape).padding(horizontal = 14.dp),
             verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -93,6 +107,8 @@ fun Field(
             }
             end?.invoke()
         }
+        }
+        val c = Aioa.colors
         when {
             error.isNotEmpty() -> Paragraph(error, c.danger, 12)
             hint.isNotEmpty() -> Paragraph(hint, c.textSecondary, 12)

@@ -14,11 +14,14 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -73,14 +76,16 @@ fun IslandDock(
     modifier: Modifier = Modifier,
     backdrop: HazeState? = LocalBackdrop.current,
 ) {
-    Row(
-        modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = IslandSize.bottom),
-        horizontalArrangement = Arrangement.spacedBy(IslandSize.gap, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SideIsland(start, open == Island.Start, backdrop) { onTap(Island.Start) }
-        MainIsland(main, open == Island.Switch, backdrop) { onTap(Island.Switch) }
-        SideIsland(end, open == Island.Bell, backdrop) { onTap(Island.Bell) }
+    CompositionLocalProvider(LocalBackdrop provides backdrop) {
+        Row(
+            modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = IslandSize.bottom),
+            horizontalArrangement = Arrangement.spacedBy(IslandSize.gap, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SideIsland(start, open == Island.Start) { onTap(Island.Start) }
+            MainIsland(main, open == Island.Switch) { onTap(Island.Switch) }
+            SideIsland(end, open == Island.Bell) { onTap(Island.Bell) }
+        }
     }
 }
 
@@ -91,25 +96,31 @@ private fun Modifier.island(spec: IslandSpec, open: Boolean, onTap: () -> Unit):
 }
 
 @Composable
-private fun SideIsland(spec: IslandSpec, open: Boolean, backdrop: HazeState?, onTap: () -> Unit) {
+private fun SideIsland(spec: IslandSpec, open: Boolean, onTap: () -> Unit) {
     Box(Modifier.size(IslandSize.side).island(spec, open, onTap)) {
-        Box(Modifier.fillMaxSize().liuliShadow(CircleShape).liuli(CircleShape, LiuliWeight.Pill, backdrop), contentAlignment = Alignment.Center) {
-            Icon(spec.icon, Aioa.colors.text, IslandSize.icon)
+        WithLiuli(LiuliRecipes.pill, CircleShape) { skin, engine ->
+            val c = Aioa.colors
+            Box(Modifier.fillMaxSize().then(if (engine) skin else Modifier.clip(CircleShape).background(c.popover)), contentAlignment = Alignment.Center) {
+                Icon(spec.icon, c.text, IslandSize.icon)
+            }
         }
         if (spec.badge > 0) LiuliBadge(spec.badge, modifier = Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp))
     }
 }
 
 @Composable
-private fun MainIsland(spec: IslandSpec, open: Boolean, backdrop: HazeState?, onTap: () -> Unit) {
-    val c = Aioa.colors
-    Row(
-        Modifier.size(IslandSize.main, IslandSize.side).island(spec, open, onTap).liuliShadow(SquircleShape(CAPSULE)).liuli(SquircleShape(CAPSULE), LiuliWeight.Pill, backdrop).padding(horizontal = 18.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-    ) {
-        Icon(spec.icon, c.text, MAIN_ICON)
-        if (spec.text.isNotEmpty()) Text(spec.text, c.text, MAIN_SP, Modifier.weight(1f, fill = false), weight = FontWeight.SemiBold)
+private fun MainIsland(spec: IslandSpec, open: Boolean, onTap: () -> Unit) {
+    val shape = SquircleShape(CAPSULE)
+    WithLiuli(LiuliRecipes.pill, shape) { skin, engine ->
+        val c = Aioa.colors
+        Row(
+            Modifier.size(IslandSize.main, IslandSize.side).island(spec, open, onTap).then(if (engine) skin else Modifier.clip(shape).background(c.popover)).padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+        ) {
+            Icon(spec.icon, c.text, MAIN_ICON)
+            if (spec.text.isNotEmpty()) Text(spec.text, c.text, MAIN_SP, Modifier.weight(1f, fill = false), weight = FontWeight.SemiBold)
+        }
     }
 }
 

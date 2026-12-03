@@ -124,10 +124,10 @@ fun HomeSection(
 /** 分组列表的外壳: 浅底圆角容器 (不描边), 里面放 HomeRow (行间细线用 divider); 不要小标题时 (插件界面, 卡片里的列表) 直接用它。 */
 @Composable
 fun ListGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier.fillMaxWidth().slab(GROUP_SHAPE),
-        content = content,
-    )
+    // 有壁纸时是琉璃卡 (组里的行按这张卡算字色), 否则石墨板
+    WithLiuli(LiuliRecipes.card, GROUP_SHAPE) { skin, engine ->
+        Column(modifier.fillMaxWidth().then(if (engine) skin else Modifier.slab(GROUP_SHAPE)), content = content)
+    }
 }
 
 /** 组里的一行: 左图标或头像, 标题与说明, 右边时间与附件; extra 放在文字下面 (按钮, 进度, 走势)。 */
@@ -192,15 +192,18 @@ fun GlyphBox(content: @Composable () -> Unit) {
 /** 开关 (HX-UI Switch): 全圆轨道 44x26 + 圆滑块; 浅色开是 success 色, 深色是单色 (开: 白轨黑滑块, 关: 石墨轨); 触控区 48dp。 */
 @Composable
 fun FlatSwitch(on: Boolean, enabled: Boolean = true, onChange: ((Boolean) -> Unit)? = null) {
-    val c = Aioa.colors
-    val dark = Aioa.tokens.dark
-    val track by animateColorAsState(if (on) (if (dark) c.text else c.success) else (if (dark) Graphite.g4 else c.border), tween(AioaMotion.STATE_MS))
-    val knob by animateColorAsState(if (on && dark) c.background else Color.White, tween(AioaMotion.STATE_MS))
     val x by animateDpAsState(if (on) SWITCH_ON_X else SWITCH_GAP, tween(AioaMotion.STATE_MS, easing = AioaMotion.easeOut))
     // 触控区只往上下补到 48: 左右补会让轨道右缘比同列文字缩进 2dp
     Box(Modifier.width(SWITCH_W).height(AioaSize.touch).alpha(if (enabled) 1f else DISABLED).pointerTap { if (enabled) onChange?.invoke(!on) }, contentAlignment = Alignment.Center) {
-        Box(Modifier.width(SWITCH_W).height(SWITCH_H).clip(CircleShape).background(track)) {
-            Box(Modifier.offset(x = x, y = SWITCH_GAP).size(SWITCH_H - SWITCH_GAP * 2).clip(CircleShape).background(knob))
+        // 琉璃 (layout.css 1866-1880, settings-menu-material.ts 81-92): 关 = control 0.82 + 内描边, 滑块是玻璃字色; 开 = 主色轨, 滑块 on-主色 (按身后挑够 4.5 的)
+        WithLiuli(if (on) LiuliRecipes.brand else LiuliRecipes.control, CircleShape) { skin, engine ->
+            val c = Aioa.colors
+            val dark = Aioa.tokens.dark
+            val track by animateColorAsState(if (on) (if (dark) c.text else c.success) else (if (dark) Graphite.g4 else c.border), tween(AioaMotion.STATE_MS))
+            val knob by animateColorAsState(if (engine) c.text else if (on && dark) c.background else Color.White, tween(AioaMotion.STATE_MS))
+            Box(Modifier.width(SWITCH_W).height(SWITCH_H).then(if (engine) skin else Modifier.clip(CircleShape).background(track))) {
+                Box(Modifier.offset(x = x, y = SWITCH_GAP).size(SWITCH_H - SWITCH_GAP * 2).clip(CircleShape).background(knob))
+            }
         }
     }
 }

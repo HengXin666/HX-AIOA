@@ -9,12 +9,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeState
@@ -50,9 +53,13 @@ fun WallpaperHost(wallpaper: Wallpaper?, content: @Composable () -> Unit) {
     if (wallpaper == null) { content(); CapsuleHost(); return }
     val state = rememberGlassState()
     val t = Aioa.tokens
-    Box(Modifier.fillMaxSize()) {
+    val root = rememberLiuliRoot(wallpaper, t.colors.background)
+    Box(Modifier.fillMaxSize().onSizeChanged { root.size = it.toSize() }) {
         Box(Modifier.fillMaxSize().glassBackdrop(state)) { WallpaperLayer(wallpaper, t.colors.background) }
-        CompositionLocalProvider(LocalBackdrop provides state, LocalWallpaper provides wallpaper, LocalTokens provides t.overWallpaper()) { content(); CapsuleHost() }
+        CompositionLocalProvider(
+            LocalBackdrop provides state, LocalWallpaper provides wallpaper, LocalTokens provides t.overWallpaper(),
+            LocalLiuliRoot provides root, LocalLiuliBehind provides root.behind,
+        ) { content(); CapsuleHost() }
     }
 }
 
@@ -62,6 +69,10 @@ fun WallpaperFill(modifier: Modifier = Modifier) {
     val w = LocalWallpaper.current
     if (w == null) Box(modifier.background(Aioa.colors.background)) else Box(modifier) { WallpaperLayer(w, Aioa.colors.background) }
 }
+
+/** 琉璃引擎的根: 壁纸取样场按图与压暗缓存 (压暗色是页面底色, 同 [WallpaperLayer])。 */
+@Composable
+private fun rememberLiuliRoot(w: Wallpaper, base: Color): LiuliRoot = remember(w.image, w.dim, base) { LiuliRoot(LiuliField(w.image, w.dim, base)) }
 
 @Composable
 private fun WallpaperLayer(w: Wallpaper, base: Color) {
@@ -76,8 +87,9 @@ fun DialogBackdrop(content: @Composable () -> Unit) {
     val w = LocalWallpaper.current
     if (w == null) { Box(Modifier.fillMaxSize().background(Aioa.colors.background)) { content() }; return }
     val state = rememberGlassState()
-    Box(Modifier.fillMaxSize()) {
+    val root = rememberLiuliRoot(w, Aioa.colors.background)
+    Box(Modifier.fillMaxSize().onSizeChanged { root.size = it.toSize() }) {
         Box(Modifier.fillMaxSize().glassBackdrop(state)) { WallpaperLayer(w, Aioa.colors.background) }
-        CompositionLocalProvider(LocalBackdrop provides state) { content() }
+        CompositionLocalProvider(LocalBackdrop provides state, LocalLiuliRoot provides root, LocalLiuliBehind provides root.behind) { content() }
     }
 }

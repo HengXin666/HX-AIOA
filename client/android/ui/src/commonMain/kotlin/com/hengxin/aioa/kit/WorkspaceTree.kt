@@ -103,41 +103,46 @@ fun WorkspaceTree(
 /** 工作区行: 箭头 | 名字 | 数量 | 当前 ✓ | 星标。当前的是选中态 (primaryContainer + 左 3x18 条 + card-shadow)。 */
 @Composable
 private fun WsRow(n: WsNode, open: Boolean, onExpand: () -> Unit, onPick: () -> Unit, onStar: () -> Unit) {
-    val c = Aioa.colors
     var pressed by remember { mutableStateOf(false) }
     val turn = liuliTurn(open)
     val shape = RoundedCornerShape(Liuli.radiusSm)
-    val ink = if (n.current) c.onPrimaryContainer else c.text
-    val selected = if (n.current) Modifier.liuliShadow(shape).clip(shape).background(c.primaryContainer).drawBehind {
-        val h = BAR_H.toPx()
-        drawRoundRect(c.onPrimaryContainer, Offset(0f, (size.height - h) / 2), Size(BAR_W.toPx(), h), CornerRadius(BAR_W.toPx()))
-    } else Modifier.clip(shape)
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = ROW_MARGIN).then(selected).background(liuliStateTint(pressed, ms = LiuliMotion.FAST_MS))
-            .pressState({ pressed = it }, onPick).height(AioaSize.row).padding(end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.width(INDENT).height(AioaSize.row).pressState({}, onExpand), contentAlignment = Alignment.Center) {
-            if (n.leaves.isNotEmpty()) Icon("chevron-down", ink.copy(alpha = Label.SECONDARY), CHEVRON, Modifier.rotate(turn))
+    WithLiuli(if (n.current) LiuliRecipes.selected else LiuliRecipes.row, shape) { skin, engine ->
+        val c = Aioa.colors
+        val ink = if (n.current && !engine) c.onPrimaryContainer else c.text
+        val fill = if (n.current && !engine) Modifier.background(c.primaryContainer) else Modifier
+        val bar = if (n.current) Modifier.drawBehind {
+            val h = BAR_H.toPx()
+            drawRoundRect(ink, Offset(0f, (size.height - h) / 2), Size(BAR_W.toPx(), h), CornerRadius(BAR_W.toPx()))
+        } else Modifier
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = ROW_MARGIN).then(skin).clip(shape).then(fill).then(bar)
+                .background(liuliStateTint(pressed, ms = LiuliMotion.FAST_MS, color = liuliHoverInk()))
+                .pressState({ pressed = it }, onPick).height(AioaSize.row).padding(end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.width(INDENT).height(AioaSize.row).pressState({}, onExpand), contentAlignment = Alignment.Center) {
+                if (n.leaves.isNotEmpty()) Icon("chevron-down", c.textSecondary, CHEVRON, Modifier.rotate(turn))
+            }
+            Text(n.name, ink, ROW_SP, Modifier.weight(1f), weight = if (n.current) FontWeight.SemiBold else FontWeight.Medium)
+            Text("${n.count}", c.textSecondary, META_SP)
+            Spacer(Modifier.width(6.dp))
+            if (n.current) Icon("check", ink, 18.dp)
+            if (n.kind != WsKind.ALL) LiuliStar(n.starred, onStar) else Spacer(Modifier.width(8.dp))
         }
-        Text(n.name, ink, ROW_SP, Modifier.weight(1f), weight = if (n.current) FontWeight.SemiBold else FontWeight.Medium)
-        Text("${n.count}", ink.copy(alpha = Label.SECONDARY), META_SP)
-        Spacer(Modifier.width(6.dp))
-        if (n.current) Icon("check", ink, 18.dp)
-        if (n.kind != WsKind.ALL) LiuliStar(n.starred, onStar) else Spacer(Modifier.width(8.dp))
     }
 }
 
 /** 叶子: 缩进引导线 + 前导 36 + 名字 15 + 元信息 12; 展开时逐个从下浮上来 (liuli-treeitem-rise)。 */
 @Composable
 private fun WsLeafRow(leaf: WsLeaf, face: @Composable () -> Unit, onOpen: () -> Unit) {
-    val c = Aioa.colors
     var pressed by remember { mutableStateOf(false) }
+    WithLiuli(LiuliRecipes.row, RoundedCornerShape(Liuli.radiusSm)) { skin, _ ->
+    val c = Aioa.colors
     val line = c.text.copy(alpha = GUIDE_ALPHA)
     Row(
-        Modifier.liuliRise().fillMaxWidth().padding(horizontal = ROW_MARGIN)
+        Modifier.liuliRise().fillMaxWidth().padding(horizontal = ROW_MARGIN).then(skin)
             .drawBehind { val x = (INDENT / 2).toPx(); drawLine(line, Offset(x, 0f), Offset(x, size.height), GUIDE.toPx()) }
-            .clip(RoundedCornerShape(Liuli.radiusSm)).background(liuliStateTint(pressed, ms = LiuliMotion.FAST_MS))
+            .clip(RoundedCornerShape(Liuli.radiusSm)).background(liuliStateTint(pressed, ms = LiuliMotion.FAST_MS, color = liuliHoverInk()))
             .pressState({ pressed = it }, onOpen).height(AioaSize.row).padding(start = INDENT, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -145,5 +150,6 @@ private fun WsLeafRow(leaf: WsLeaf, face: @Composable () -> Unit, onOpen: () -> 
         if (leaf.icon != null) GlassGlyph(leaf.icon, size = LEAF_LEAD) else face()
         Text(leaf.title, c.text, ROW_SP, Modifier.weight(1f))
         if (leaf.meta.isNotEmpty()) Text(leaf.meta, c.textSecondary, META_SP)
+    }
     }
 }

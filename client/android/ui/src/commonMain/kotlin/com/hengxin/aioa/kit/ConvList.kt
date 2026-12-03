@@ -50,11 +50,7 @@ private const val TITLE_SP = 15
 private const val PREVIEW_SP = 12
 private const val TIME_SP = 12
 private const val LETTER_SP = 15
-// lists.css §3: 未读光条 3x22, 圆角 0 3 3 0, 光晕 0 0 10 brand@.85; 免打扰摘要 0.72
-private val UNREAD_BAR_W = 3.dp
-private val UNREAD_BAR_H = 22.dp
-private val UNREAD_GLOW = 10.dp
-private const val UNREAD_GLOW_ALPHA = 0.85f
+// lists.css §3 免打扰摘要 0.72; 未读只靠名字加粗 + 未读数, 不画光条 (用户红线)
 private const val MUTED_SUMMARY = 0.72f
 // pin-groups.css: 底板 acrylic 28% 叠 brand 9%; 收起时剩 8 高; 时间列左侧 11 的图钉
 private const val PIN_SURFACE = 0.28f
@@ -74,8 +70,11 @@ fun ConvAvatar(image: ImageBitmap?, letter: String, modifier: Modifier = Modifie
     if (image != null) {
         Image(image, letter, modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
     } else {
-        Box(modifier.size(size).liuli(CircleShape), contentAlignment = Alignment.Center) {
-            Text(letter.take(1).uppercase(), Aioa.colors.text, (LETTER_SP * size.value / CONV_AVATAR.value).toInt(), weight = FontWeight.Medium)
+        WithLiuli(LiuliRecipes.card, CircleShape) { skin, engine ->
+            val c = Aioa.colors
+            Box(modifier.size(size).then(if (engine) skin else Modifier.clip(CircleShape).background(c.surfaceAlt)), contentAlignment = Alignment.Center) {
+                Text(letter.take(1).uppercase(), Aioa.colors.text, (LETTER_SP * size.value / CONV_AVATAR.value).toInt(), weight = FontWeight.Medium)
+            }
         }
     }
 }
@@ -99,55 +98,37 @@ private fun DrawScope.plate(pos: PinPos, color: androidx.compose.ui.graphics.Col
  */
 @Composable
 fun ConvRow(line: ConvLine, lead: @Composable () -> Unit, modifier: Modifier = Modifier, onClick: () -> Unit = {}, onLong: (() -> Unit)? = null, pin: PinPos? = null) {
-    val c = Aioa.colors
     var pressed by remember { mutableStateOf(false) }
-    val tint = liuliStateTint(pressed)
     val grow by animateFloatAsState(if (pressed) LiuliMotion.AVATAR_SCALE else 1f, liuliSpec(tween(LiuliMotion.DUR_MS, easing = LiuliMotion.ease)), label = "avatar")
     val unread = line.unread > 0
-    val lit = unread && !line.muted
     val plateColor = if (pin != null) pinPlate() else null
-    val bar = c.accent
+    val shape = RoundedCornerShape(Liuli.radiusRow)
     Box(modifier.fillMaxWidth().drawBehind { if (pin != null && plateColor != null) plate(pin, plateColor) }) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = ROW_MARGIN).clip(RoundedCornerShape(Liuli.radiusRow)).background(tint)
-                .drawBehind {
-                    if (!lit) return@drawBehind
-                    val h = UNREAD_BAR_H.toPx()
-                    val w = UNREAD_BAR_W.toPx()
-                    val y = (size.height - h) / 2
-                    glowBar(bar, Offset(0f, y), Size(w, h))
+        WithLiuli(LiuliRecipes.row, shape) { skin, _ ->
+            val c = Aioa.colors
+            val tint = liuliStateTint(pressed, Liuli.HOVER_ALPHA, color = liuliHoverInk())
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = ROW_MARGIN).then(skin).clip(shape).background(tint)
+                    .pressState({ pressed = it }, onClick, onLong)
+                    .heightIn(min = CONV_AVATAR + ROW_PAD_V * 2).padding(horizontal = ROW_PAD_H, vertical = ROW_PAD_V),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(ROW_GAP),
+            ) {
+                Box(Modifier.graphicsLayer { scaleX = grow; scaleY = grow }) { lead() }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(line.title, c.text, TITLE_SP, weight = if (unread) FontWeight.SemiBold else FontWeight.Medium)
+                    Text(line.preview, c.textSecondary.copy(alpha = if (line.muted) MUTED_SUMMARY else 1f), PREVIEW_SP)
                 }
-                .pressState({ pressed = it }, onClick, onLong)
-                .heightIn(min = CONV_AVATAR + ROW_PAD_V * 2).padding(horizontal = ROW_PAD_H, vertical = ROW_PAD_V),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(ROW_GAP),
-        ) {
-            Box(Modifier.graphicsLayer { scaleX = grow; scaleY = grow }) { lead() }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(line.title, c.text, TITLE_SP, weight = if (unread) FontWeight.SemiBold else FontWeight.Medium)
-                Text(line.preview, c.textSecondary.copy(alpha = if (line.muted) MUTED_SUMMARY else 1f), PREVIEW_SP)
-            }
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    if (pin != null) Icon("pin", c.textSecondary.copy(alpha = Label.TERTIARY / Label.SECONDARY), PIN_ICON)
-                    Text(line.time, c.textSecondary, TIME_SP)
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        if (pin != null) Icon("pin", c.textTertiary, PIN_ICON)
+                        Text(line.time, c.textTertiary, TIME_SP)
+                    }
+                    if (unread) LiuliBadge(line.unread, line.muted) else Box(Modifier.height(18.dp))
                 }
-                if (unread) LiuliBadge(line.unread, line.muted) else Box(Modifier.height(18.dp))
             }
         }
     }
-}
-
-// lists.css 未读光条: 主色 3 宽, 右侧圆角, 外面一圈主色光
-private fun DrawScope.glowBar(color: androidx.compose.ui.graphics.Color, at: Offset, size: Size) {
-    val r = size.width
-    val glow = UNREAD_GLOW.toPx()
-    for (i in 3 downTo 1) {
-        val g = glow * i / 3
-        drawRoundRect(color.copy(alpha = UNREAD_GLOW_ALPHA * 0.12f), Offset(at.x, at.y - g / 2), Size(size.width + g, size.height + g), CornerRadius(r + g, r + g))
-    }
-    val path = Path().apply { addRoundRect(RoundRect(at.x, at.y, at.x + size.width, at.y + size.height, CornerRadius.Zero, CornerRadius(r, r), CornerRadius(r, r), CornerRadius.Zero)) }
-    drawPath(path, color)
 }
 
 /** 置顶组的标题: "置顶 N" + 右侧箭头 (pin-groups.css .liuli-pin-heading); 收起时下面留 8 高的组底板。 */

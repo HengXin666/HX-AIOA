@@ -27,7 +27,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
@@ -51,14 +53,20 @@ private const val TRACK_ALPHA = 0.12f
 /** 首页顶栏: 左边只写最新一条消息的相对日期 (今天 / 昨天 / 本周 / 10/26), 右边圆形头像 (点进我)。 */
 @Composable
 fun HomeTopBar(day: String, onAvatar: () -> Unit, modifier: Modifier = Modifier, avatar: @Composable () -> Unit) {
-    Row(modifier.fillMaxWidth().height(HEAD_H).padding(horizontal = PAGE_MARGIN), verticalAlignment = Alignment.CenterVertically) {
-        Text(day, Aioa.colors.text, DAY_SP, Modifier.weight(1f), weight = FontWeight.SemiBold)
-        Box(Modifier.size(AVATAR).clip(CircleShape).liuliPress(onAvatar)) { avatar() }
+    WithLiuli(LiuliRecipes.row, RectangleShape) { skin, _ ->
+        Row(modifier.fillMaxWidth().height(HEAD_H).then(skin).padding(horizontal = PAGE_MARGIN), verticalAlignment = Alignment.CenterVertically) {
+            Text(day, Aioa.colors.text, DAY_SP, Modifier.weight(1f), weight = FontWeight.SemiBold)
+            Box(Modifier.size(AVATAR).clip(CircleShape).liuliPress(onAvatar)) { avatar() }
+        }
     }
 }
 
 /** 顶栏头像的尺寸, 给调用方画图或首字。 */
 val HOME_AVATAR = AVATAR
+
+/** 会话列表的承载层 ([LiuliPane]): 左右留白 8 (layout.css 22 --ll-dock-gap), 圆角 14, 底部触底去圆角 (dsh style-guide 6.2.1 第 1 条)。 */
+val HOME_PANE_GAP = 8.dp
+val HOME_PANE_SHAPE = RoundedCornerShape(topStart = Liuli.radius, topEnd = Liuli.radius)
 
 /**
  * 搜索框 (点开搜索): 高 48, 圆角 = 控件 10 (Field / 搜索井), 图标 18 + 提示 15; 面照 dsh 输入框 (标准琉璃 + 1px 玻璃边),
@@ -66,19 +74,24 @@ val HOME_AVATAR = AVATAR
  */
 @Composable
 fun SearchCapsule(hint: String, onClick: () -> Unit, modifier: Modifier = Modifier, backdrop: HazeState? = LocalBackdrop.current) {
-    val c = Aioa.colors
     var pressed by remember { mutableStateOf(false) }
     val ring = liuliStateTint(pressed, FOCUS_RING, LiuliMotion.FAST_MS)
-    val edge = liuliStateTint(pressed, FOCUS_EDGE, LiuliMotion.FAST_MS)
+    val focus = liuliStateTint(pressed, FOCUS_EDGE, LiuliMotion.FAST_MS)
     val shape = RoundedCornerShape(AioaShape.control)
-    Row(
-        modifier.fillMaxWidth().height(AioaSize.field).dropShadow(shape, Shadow(0.dp, ring, spread = RING_W))
-            .liuli(shape, LiuliWeight.Standard, backdrop).border(1.dp, edge, shape).pressState({ pressed = it }, onClick).padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Icon("search", c.textSecondary, SEARCH_ICON)
-        Text(hint, c.textSecondary, ROW_SP)
+    CompositionLocalProvider(LocalBackdrop provides backdrop) {
+        WithLiuli(LiuliRecipes.field, shape) { skin, engine ->
+            val c = Aioa.colors
+            Row(
+                modifier.fillMaxWidth().height(AioaSize.field).dropShadow(shape, Shadow(0.dp, ring, spread = RING_W))
+                    .then(if (engine) skin else Modifier.clip(shape).background(c.surface)).border(1.dp, focus, shape)
+                    .pressState({ pressed = it }, onClick).padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon("search", c.textSecondary, SEARCH_ICON)
+                Text(hint, c.textSecondary, ROW_SP)
+            }
+        }
     }
 }
 
@@ -97,12 +110,13 @@ data class ActivityItem(val id: String, val title: String, val meta: String, val
 @Composable
 fun ActivityFold(items: List<ActivityItem>, open: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier, backdrop: HazeState? = LocalBackdrop.current) {
     if (items.isEmpty()) return
-    val c = Aioa.colors
     val known = items.mapNotNull { it.progress }
     val total = if (known.isEmpty()) 0f else known.average().toFloat()
     val turn = liuliTurn(open)
     val shape = RoundedCornerShape(Liuli.radius)
-    Column(modifier.fillMaxWidth().liuliShadow(shape).liuli(shape, LiuliWeight.Standard, backdrop)) {
+    CompositionLocalProvider(LocalBackdrop provides backdrop) { WithLiuli(LiuliRecipes.pane, shape) { skin, engine ->
+    val c = Aioa.colors
+    Column(modifier.fillMaxWidth().then(if (engine) skin else Modifier.clip(shape).background(c.surface))) {
         Column(Modifier.fillMaxWidth().height(FOLD_ROW).pressState({}, onToggle).padding(horizontal = 16.dp), verticalArrangement = Arrangement.Center) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("${items.size} 件进行中", c.text, META_SP + 1, Modifier.weight(1f), weight = FontWeight.SemiBold)
@@ -115,6 +129,7 @@ fun ActivityFold(items: List<ActivityItem>, open: Boolean, onToggle: () -> Unit,
             Column(Modifier.padding(bottom = 4.dp)) { items.forEachIndexed { i, it -> ActivityLine(it, Modifier.liuliCascade(i)) } }
         }
     }
+    } }
 }
 
 @Composable
@@ -130,7 +145,7 @@ private fun ActivityLine(item: ActivityItem, modifier: Modifier) {
     val c = Aioa.colors
     var pressed by remember { mutableStateOf(false) }
     Row(
-        modifier.fillMaxWidth().padding(horizontal = 6.dp).clip(RoundedCornerShape(Liuli.radiusRow)).background(liuliStateTint(pressed))
+        modifier.fillMaxWidth().padding(horizontal = 6.dp).clip(RoundedCornerShape(Liuli.radiusRow)).background(liuliStateTint(pressed, color = liuliHoverInk()))
             .pressState({ pressed = it }, item.onClick).heightIn(min = AioaSize.row).padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -158,7 +173,7 @@ fun SheetHeader(title: String, modifier: Modifier = Modifier, action: (@Composab
 /** 弹层里的分组小标题 (dsh style-guide 6.5: 12 号, 第三级字色, padding 4 8)。 */
 @Composable
 fun SheetLabel(text: String, modifier: Modifier = Modifier) {
-    Text(text, Aioa.colors.text.copy(alpha = Label.TERTIARY + Label.QUATERNARY), META_SP, modifier.padding(horizontal = SHEET_PAD, vertical = 4.dp), weight = FontWeight.Medium)
+    Text(text, Aioa.colors.textTertiary, META_SP, modifier.padding(horizontal = SHEET_PAD, vertical = 4.dp), weight = FontWeight.Medium)
 }
 
 /** 新建弹层的一个入口: id 给调用方分派, 图标与名字。 */
@@ -175,5 +190,9 @@ fun QuickMenu(actions: List<QuickAction>, onPick: (QuickAction) -> Unit, modifie
 /** 顶栏头像没有图时的首字圆。 */
 @Composable
 fun LetterFace(text: String) {
-    Box(Modifier.fillMaxSize().liuli(CircleShape), contentAlignment = Alignment.Center) { Text(text.take(1).uppercase(), Aioa.colors.text, ROW_SP, weight = FontWeight.Medium) }
+    WithLiuli(LiuliRecipes.card, CircleShape) { skin, engine ->
+        Box(Modifier.fillMaxSize().then(if (engine) skin else Modifier.clip(CircleShape).background(Aioa.colors.surfaceAlt)), contentAlignment = Alignment.Center) {
+            Text(text.take(1).uppercase(), Aioa.colors.text, ROW_SP, weight = FontWeight.Medium)
+        }
+    }
 }

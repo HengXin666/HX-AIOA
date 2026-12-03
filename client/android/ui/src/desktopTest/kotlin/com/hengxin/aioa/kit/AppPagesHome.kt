@@ -91,7 +91,6 @@ fun HomePage(sheet: Island? = null, activityOpen: Boolean = false) = HomePage(Ho
 fun HomePage(state: HomeState) {
     CompositionLocalProvider(
         LocalMascot provides { key, size -> ConvAvatar(mascot(key.hashCode() and 0xFF), key, size = size) },
-        LocalLiuli provides true,
     ) { HomeBody(state) }
 }
 
@@ -104,7 +103,7 @@ private fun HomeBody(s: HomeState) {
             HomeTopBar("今天", {}) { ConvAvatar(mascot(0), "恒", size = HOME_AVATAR) }
             Box(Modifier.padding(horizontal = PAGE_MARGIN)) { SearchCapsule("搜索会话, 文件, 指令", {}) }
             ActivityFold(ACTIVITY, s.activityOpen, {}, Modifier.padding(horizontal = PAGE_MARGIN, vertical = 8.dp))
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = IslandSize.reserve)) {
+            LiuliPane(HOME_PANE_SHAPE, Modifier.padding(horizontal = HOME_PANE_GAP)) { LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = IslandSize.reserve)) {
                 item(key = "pins") { PinFold(pinned.size, s.pinsOpen, {}) }
                 if (s.pinsOpen) pinned.forEachIndexed { i, r ->
                     item(key = "p" + r.title) { ConvRow(ConvLine(r.title, previewOf(r.sender, r.text), r.time, r.unread, r.muted), { FaceOf(r, CONV_AVATAR) }, pin = pinPos(i, pinned.size)) }
@@ -112,7 +111,7 @@ private fun HomeBody(s: HomeState) {
                 CONVS.filter { !it.pinned }.forEachIndexed { i, r ->
                     item(key = r.title) { ConvRow(ConvLine(r.title, previewOf(r.sender, r.text), r.time, r.unread, r.muted), { FaceOf(r, CONV_AVATAR) }, Modifier.liuliCascade(i)) }
                 }
-            }
+            } }
         }
         CompositionLocalProvider(LocalBackdrop provides glass) {
             IslandDock(
@@ -121,15 +120,14 @@ private fun HomeBody(s: HomeState) {
             )
         }
         val sheet = s.sheet ?: return@Box
-        // 同 kit Sheet 的岛弹层: 遮罩淡入 + 从岛长出 (islandEnterSpec); 截图里不开窗口, 直接画面, 用同一档浮层材质取样首页内容代替 WindowGlass
+        // 同 kit Sheet 的岛弹层: 遮罩淡入 + 从岛长出 (islandEnterSpec); 截图里不开窗口, 直接画面, 弹层自己取样首页内容 (代替 WindowGlass)
         val k = remember(sheet) { Animatable(0f) }
         val veil = remember(sheet) { Animatable(0f) }
         LaunchedEffect(sheet) { veil.animateTo(1f, androidx.compose.animation.core.tween(LiuliMotion.DUR_MS, easing = LiuliMotion.cssEase)) }
         LaunchedEffect(sheet) { k.animateTo(1f, islandEnterSpec()) }
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = veil.value }.background(MatColor.shade.copy(alpha = 0.4f)))
-        SheetSurface(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(8.dp).islandRise(k.value, false, islandOffset(sheet))
-                .liuli(SquircleShape(AioaShape.overlay), LiuliWeight.Strong, glass),
+        CompositionLocalProvider(LocalBackdrop provides glass) { SheetSurface(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(8.dp).islandRise(k.value, false, islandOffset(sheet)),
             strong = true,
         ) {
             when (sheet) {
@@ -137,7 +135,7 @@ private fun HomeBody(s: HomeState) {
                 Island.Switch -> SwitchSheetBody(s.filter, s.expanded)
                 Island.Bell -> BellSheetBody()
             }
-        }
+        } }
     }
 }
 

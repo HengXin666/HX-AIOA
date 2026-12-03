@@ -41,17 +41,22 @@ fun Group(title: String, content: @Composable () -> Unit) {
 
 @Composable
 fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val c = Aioa.colors
-    // 选中是文字色实心 (深色白底黑字, 浅色黑底白字), 强调色留给主动作与数据
-    val skin = when {
-        selected -> Modifier.clip(PILL).background(c.text)
-        Aioa.tokens.dark -> Modifier.aioaSurface(AioaSurface.glass, PILL).clip(PILL)
-        else -> Modifier.clip(PILL).background(c.surfaceAlt)
+    // 琉璃: 选中 = primaryContainer (panel.css .liuli-seg__item.is-active), 未选 = 工具按钮配方 (style-guide 6.1.3); 字色由引擎按身后算
+    WithLiuli(if (selected) LiuliRecipes.selected else LiuliRecipes.tool, PILL) { liuli, engine ->
+        val c = Aioa.colors
+        // 选中是文字色实心 (深色白底黑字, 浅色黑底白字), 强调色留给主动作与数据
+        val skin = when {
+            engine -> liuli
+            selected -> Modifier.clip(PILL).background(c.text)
+            Aioa.tokens.dark -> Modifier.aioaSurface(AioaSurface.glass, PILL).clip(PILL)
+            else -> Modifier.clip(PILL).background(c.surfaceAlt)
+        }
+        val fg = if (selected && !engine) c.background else c.text
+        Box(
+            Modifier.pressable(onClick).height(CHIP_H).then(skin).padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text(label, fg, 13, weight = if (selected) FontWeight.SemiBold else FontWeight.Normal) }
     }
-    Box(
-        Modifier.pressable(onClick).height(CHIP_H).then(skin).padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) { Text(label, if (selected) c.background else c.text, 13, weight = if (selected) FontWeight.SemiBold else FontWeight.Normal) }
 }
 
 /** 设置页里的一行: 图标, 标题, 右侧说明, 可点。 */

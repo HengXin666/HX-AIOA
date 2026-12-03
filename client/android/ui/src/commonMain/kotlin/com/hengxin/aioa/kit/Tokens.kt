@@ -36,6 +36,11 @@ data class AioaColors(
     // 琉璃选中态 (M3 primaryContainer / onPrimaryContainer): 当前工作区, 分段选中; 没有壁纸取色时用主色 24% (panel.css .liuli-seg__item.is-active 的回退)
     val primaryContainer: Color = accent.copy(alpha = 0.24f),
     val onPrimaryContainer: Color = text,
+    // 琉璃引擎 (#262): 第三档字色 (on-glass-3), 控件底 (dsh --liuli-control-rgb = bg3), 描边 border-l2 (outlineVariant) 与 stroke-1 (outline)
+    val textTertiary: Color = textSecondary,
+    val control: Color = Liuli.control,
+    val line: Color = Liuli.line,
+    val outline: Color = Liuli.outline,
 )
 
 /** 尺寸令牌: 圆角, 间距, 是否紧凑。 */
@@ -86,6 +91,7 @@ private fun AioaColors.with(o: Map<String, Color>): AioaColors {
         sidebar = c("sidebar", sidebar), popover = c("popover", popover), scrim = c("scrim", scrim),
         tertiary = c("tertiary", tertiary), acrylic = acrylic, acrylicHigh = acrylicHigh,
         primaryContainer = primaryContainer, onPrimaryContainer = onPrimaryContainer,
+        textTertiary = textTertiary, control = control, line = line, outline = outline,
     )
 }
 
@@ -129,6 +135,7 @@ fun tokensOf(a: Appearance): AioaTokens {
             accent = lp.primary, onAccent = lp.onPrimary, tertiary = lp.tertiary, text = lp.onGlass, textSecondary = lp.onGlass2,
             acrylic = lp.acrylic, acrylicHigh = lp.acrylicHigh,
             primaryContainer = lp.primaryContainer, onPrimaryContainer = lp.onPrimaryContainer,
+            textTertiary = lp.onGlass3, control = lp.control, line = lp.outlineVariant, outline = lp.outline,
         )
         dyn != null -> Minimal.dark.copy(accent = dyn.primary, onAccent = contrastOn(dyn.primary), tertiary = dyn.tertiary, primaryContainer = dyn.primary.copy(alpha = 0.24f))
         else -> Minimal.dark

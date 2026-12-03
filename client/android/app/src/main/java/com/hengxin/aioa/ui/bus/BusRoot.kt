@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,12 +36,14 @@ import com.hengxin.aioa.kit.Island
 import com.hengxin.aioa.kit.IslandSize
 import com.hengxin.aioa.kit.KitQuiet
 import com.hengxin.aioa.kit.LetterFace
+import com.hengxin.aioa.kit.HOME_PANE_GAP
+import com.hengxin.aioa.kit.HOME_PANE_SHAPE
+import com.hengxin.aioa.kit.LiuliPane
 import com.hengxin.aioa.kit.LocalBackdrop
 import com.hengxin.aioa.kit.OfflineStrip
 import com.hengxin.aioa.kit.PAGE_MARGIN
 import com.hengxin.aioa.kit.PinFold
 import com.hengxin.aioa.kit.PinPos
-import com.hengxin.aioa.kit.LocalLiuli
 import com.hengxin.aioa.kit.liuliCascade
 import com.hengxin.aioa.kit.liuliToggle
 import com.hengxin.aioa.kit.pinPos
@@ -150,7 +151,7 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
     val conv: @Composable (GroupRowData, Int, PinPos?) -> Unit = { r, i, pin ->
         BusConvRow(r, live(r.key), r.key in waiting, { g.openGroup(r.key) }, { dialog = ListDialog.Actions(r.key) }, Modifier.liuliCascade(minOf(i, MAX_ENTER)), pin)
     }
-    CompositionLocalProvider(LocalLiuli provides true) { Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().glassBackdrop(glass)) {
             HomeTopBar(latest?.let { dayLabel(it, clock.value) }.orEmpty(), { open(BusPage.Me) }) { LetterFace(Me.name ?: BUS_TITLE) }
             Box(Modifier.padding(horizontal = PAGE_MARGIN)) { SearchCapsule("搜索会话, 文件, 指令", onSearch) }
@@ -158,7 +159,7 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
             val err = g.error ?: g.directory.error ?: g.tags.error
             if (err != null) ErrorNote(err, Modifier.fillMaxWidth().padding(horizontal = LIST_PAD, vertical = 4.dp), onDismiss = { g.clearError() })
             ActivityFold(activity, activityOpen, { activityOpen = !activityOpen }, Modifier.padding(horizontal = PAGE_MARGIN, vertical = 8.dp))
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = IslandSize.reserve + navBottom)) {
+            LiuliPane(HOME_PANE_SHAPE, Modifier.padding(horizontal = HOME_PANE_GAP)) { LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = IslandSize.reserve + navBottom)) {
                 if (pinned.isNotEmpty()) {
                     item(key = "pins") { PinFold(pinned.size, pinsOpen, { pinsOpen = !pinsOpen }, Modifier.animateItem()) }
                     if (pinsOpen) pinned.forEachIndexed { i, r -> item(key = r.key) { Box(Modifier.animateItem(liuliToggle(), liuliToggle(), liuliToggle())) { conv(r, i, pinPos(i, pinned.size)) } } }
@@ -183,14 +184,14 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
                     }
                     else -> item(key = "empty") { KitQuiet("这里暂时没有会话", Modifier.padding(horizontal = LIST_PAD, vertical = 16.dp)) }
                 }
-            }
+            } }
         }
         HomeDock(
             chat, needs, system, sheet, setSheet, workspace, { workspace = it }, open, { dialog = it },
             backdrop = LocalBackdrop.current ?: glass,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
-    } }
+    }
     ListDialogs(g, dialog) { dialog = it }
 }
 

@@ -85,10 +85,12 @@ internal fun ConfirmCard(
     onCancel: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    val c = Aioa.colors
     val shape = RoundedCornerShape(AioaShape.dialog)
+    // 琉璃浮层 (liuli.css §7, acrylic-high 0.94): 对话框在另一个窗口, 主窗口的模糊取不到, 只铺叠色; 字色按身后算
+    WithLiuli(LiuliRecipes.float, shape, blurBehind = false) { skin, engine ->
+    val c = Aioa.colors
     Column(
-        Modifier.widthIn(max = 360.dp).fillMaxWidth().clip(shape).background(c.popover).padding(20.dp),
+        Modifier.widthIn(max = 360.dp).fillMaxWidth().then(if (engine) skin else Modifier.clip(shape).background(c.popover)).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(title, c.text, 17, weight = FontWeight.SemiBold, maxLines = 2)
@@ -105,6 +107,7 @@ internal fun ConfirmCard(
                 loading = busy,
             )
         }
+    }
     }
 }
 

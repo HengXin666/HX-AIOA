@@ -4,7 +4,6 @@ package com.hengxin.aioa.kit
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -30,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -123,6 +123,7 @@ fun Sheet(onDismiss: () -> Unit, modifier: Modifier = Modifier, rise: Dp? = null
                         if (drag.value > height * DISMISS_FRACTION || v > DISMISS_VELOCITY) dismiss() else drag.animateTo(0f, Springs.snappy())
                     }),
                 strong = rise != null,
+                windowGlass = true,
                 content = content,
             )
         }
@@ -130,25 +131,27 @@ fun Sheet(onDismiss: () -> Unit, modifier: Modifier = Modifier, rise: Dp? = null
 }
 
 /**
- * 弹层的面: 圆角, 底, 把手, 内容。strong 为琉璃浮层 (岛弹层, liuli.css §7): 圆角 24, acrylic-high 0.94 盖住窗口玻璃 + 浮层投影 (--ll-float-shadow), 没有壁纸时不透明, 后面的字不透出来。
+ * 弹层的面: 圆角, 底, 把手, 内容。strong 为琉璃浮层 (岛弹层, liuli.css §7): acrylic-high 0.94 + blur(28px) saturate(1.8) + 浮层投影, 字色按身后算;
+ * windowGlass 为真时 (在 [Sheet] 的窗口里) 模糊已由 WindowGlass 做, 这里只铺叠色。没有壁纸时不透明, 后面的字不透出来。
  * [Sheet] 用它; 截图里不开窗口时也可以直接画。
  */
 @Composable
-fun SheetSurface(modifier: Modifier = Modifier, strong: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+fun SheetSurface(modifier: Modifier = Modifier, strong: Boolean = false, windowGlass: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val radius = if (strong) AioaShape.overlay else SHEET_RADIUS
     val shape = SquircleShape(radius)
     val wall = LocalWallpaper.current != null
-    val tint = Aioa.colors.acrylicHigh
-    val skin = when {
-        strong -> Modifier.background(if (wall) tint.copy(alpha = LiuliWeight.Strong.alpha) else Liuli.opaque(LiuliWeight.Strong, tint)).border(Dp.Hairline, Liuli.edge, shape)
-        wall -> Modifier
-        else -> Modifier.background(Aioa.colors.popover)
-    }
-    val float = if (strong) Modifier.liuliShadow(shape, float = true) else Modifier
-    Column(modifier.then(float).clip(shape).then(skin)) {
-        Box(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(36.dp, 5.dp).clip(SquircleShape(CAPSULE)).background(Aioa.colors.text.copy(alpha = Label.TERTIARY)))
+    WithLiuli(LiuliRecipes.float, shape, blurBehind = !windowGlass) { skin, engine ->
+        val skinned = when {
+            engine && (strong || wall) -> skin
+            strong -> Modifier.clip(shape).background(Aioa.colors.acrylicHigh.compositeOver(Liuli.base))
+            wall -> Modifier.clip(shape)
+            else -> Modifier.clip(shape).background(Aioa.colors.popover)
         }
-        content()
+        Column(modifier.then(skinned)) {
+            Box(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(36.dp, 5.dp).clip(SquircleShape(CAPSULE)).background(Aioa.colors.textTertiary))
+            }
+            content()
+        }
     }
 }

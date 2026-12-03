@@ -31,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -50,15 +51,22 @@ private const val META_FADE = 0.8f
 
 /** 40 玻璃图标块: 深色是玻璃 (白 7% 底 + 白 10% 细边), 浅色是浅底; tint 给语义色或插件色, 默认正文色。 */
 @Composable
-fun GlassGlyph(icon: String, tint: Color = Aioa.colors.text, size: Dp = META_LEAD) = GlassBox(size) { Icon(icon, tint, META_ICON) }
+fun GlassGlyph(icon: String, tint: Color = Color.Unspecified, size: Dp = META_LEAD) = GlassBox(size) { Icon(icon, tint.takeOrElse { Aioa.colors.text }, META_ICON) }
 
 /** 玻璃图标块的底座: 内容不是 lucide 图标时用 (头像, 首字, 品牌字标)。 */
 @Composable
 fun GlassBox(size: Dp = META_LEAD, content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(AioaShape.control)
     val base = Modifier.size(size)
-    val skin = if (Aioa.tokens.dark) base.aioaSurface(AioaSurface.glass, shape).clip(shape) else base.clip(shape).background(Aioa.colors.surfaceAlt)
-    Box(skin, contentAlignment = Alignment.Center) { content() }
+    // 有壁纸时是琉璃内嵌小卡, 图标色按这块算
+    WithLiuli(LiuliRecipes.card, shape) { liuli, engine ->
+        val skin = when {
+            engine -> base.then(liuli)
+            Aioa.tokens.dark -> base.aioaSurface(AioaSurface.glass, shape).clip(shape)
+            else -> base.clip(shape).background(Aioa.colors.surfaceAlt)
+        }
+        Box(skin, contentAlignment = Alignment.Center) { content() }
+    }
 }
 
 /**

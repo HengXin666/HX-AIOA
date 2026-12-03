@@ -1,4 +1,5 @@
 // HX-UI: 无对应件。琉璃取色 (#256): 壁纸缩到 64x64 挑最鲜艳的一格当源色, 经 MCU 派生 M3 五条色调行, 再按琉璃的口径映射成主色, 第三色, 玻璃字色与亚克力底。
+// 引擎多用的三色: control = dsh liuli-palette.ts bg3 (alphaComposite(primary, tone 17, 0.11)), outline / outlineVariant = M3 stroke-1 / stroke-2。
 // 取色与派生照搬 qqnt-liuli-theme renderer/index.js (chromaticSourceFromCanvas, deriveVars, SURFACE_TONES, SCRIM) 与 dsh-liuli-ui-enhance src/client/liuli-palette.ts。
 package com.hengxin.aioa.kit
 
@@ -40,10 +41,12 @@ data class LiuliPalette(
     val onGlass2: Color,
     val onGlass3: Color,
     val outlineVariant: Color,
+    val outline: Color,
     val appBg: Color,
     val acrylic: Color,
     val acrylicLow: Color,
     val acrylicHigh: Color,
+    val control: Color,
 )
 
 // index.js 的 DEFAULT_SOURCE: 取不到够鲜艳的颜色时用它
@@ -59,9 +62,11 @@ private const val MIN_CHROMA = 24
 private const val TONE_APP_BG = 6
 private const val TONE_LOW = 10
 private const val TONE_MID = 12
+private const val TONE_HIGH = 17
 private const val TONE_HIGHEST = 22
 private const val SCRIM_LOW = 0.05f
 private const val SCRIM_MID = 0.08f
+private const val SCRIM_HIGH = 0.11f
 private const val SCRIM_HIGHEST = 0.14f
 // 换壁纸时颜色的过渡: index.js llApplyMode 的 0.5s cubic-bezier(0.4,0,0.2,1)
 private const val SHIFT_MS = 500
@@ -115,10 +120,12 @@ fun liuliPalette(source: Color): LiuliPalette {
         onGlass2 = core.n2.tone(80).c(),
         onGlass3 = core.n2.tone(66).c(),
         outlineVariant = core.n2.tone(30).c(),
+        outline = core.n2.tone(60).c(),
         appBg = n(TONE_APP_BG),
         acrylic = mix(primary, mid, SCRIM_MID),
         acrylicLow = mix(primary, low, SCRIM_LOW),
         acrylicHigh = mix(primary, highest, SCRIM_HIGHEST),
+        control = mix(primary, n(TONE_HIGH), SCRIM_HIGH),
     )
 }
 
@@ -129,7 +136,8 @@ fun animateLiuli(p: LiuliPalette?): LiuliPalette? {
     val still = LocalReduceMotion.current
     return LiuliPalette(
         p.source, s(p.primary, still), s(p.onPrimary, still), s(p.primaryContainer, still), s(p.onPrimaryContainer, still), s(p.secondary, still), s(p.tertiary, still),
-        s(p.onGlass, still), s(p.onGlass2, still), s(p.onGlass3, still), s(p.outlineVariant, still), s(p.appBg, still), s(p.acrylic, still), s(p.acrylicLow, still), s(p.acrylicHigh, still),
+        s(p.onGlass, still), s(p.onGlass2, still), s(p.onGlass3, still), s(p.outlineVariant, still), s(p.outline, still), s(p.appBg, still), s(p.acrylic, still), s(p.acrylicLow, still), s(p.acrylicHigh, still),
+        s(p.control, still),
     )
 }
 
