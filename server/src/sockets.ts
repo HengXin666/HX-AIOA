@@ -26,6 +26,8 @@ export type Attachment = {
   // role=chat (CLI 长连): 能读的群 (通配) 与显示名
   reads?: string[];
   name?: string;
+  // 外接令牌的 WS 监听 (#266): 令牌 id
+  ctx?: string;
   // 握手时带的端与构建号 (#156), 插件界面按它过滤; 老客户端不带
   client?: ClientKind;
   cb?: number;

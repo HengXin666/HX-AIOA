@@ -44,7 +44,7 @@ import { Accounts, type Session } from "./accounts/service";
 import { verifyPassword } from "./accounts/crypto";
 import { credentialOf } from "./auth";
 import { AgentService } from "./agents";
-import { handleHttp, principalOf } from "./api";
+import { ctxParts, handleHttp, isCtxWs, principalOf } from "./api";
 import { blocked, compatFor } from "./compat";
 import { Config } from "./config";
 import {
@@ -154,7 +154,7 @@ export class Hub extends DurableObject<Env> {
     pipeline.webpush = webpush;
     pipeline.channelOf = (name) => ensureChannel(chats, name);
     const agentGui = agentGuiOf(sql, all, (f) => sockets.toV1Clients(f), webpush, metrics);
-    this.core = { env, store, presence, registry, config, pipeline, agents, metrics, sockets, spaces, chats, rooms, ...projectParts(sql, storage, () => this.core, () => users.ownerId(), pipeline), webpush, files, migrator: new Migrator(storage, files, this.timers), ...parts, mail: new MailStore(sql), tr: new TranslateStore(sql), l2a: attachPlugins(pipeline, env, sql, storage, this.timers, () => this.core), market: new Market(env.PLUGIN_MARKET, sql, () => marketToken(this.core)), users, terms, agentGui, checkPassword, dbSize: () => sql.databaseSize, meter: this.meter };
+    this.core = { env, store, presence, registry, config, pipeline, agents, metrics, sockets, spaces, chats, rooms, ...projectParts(sql, storage, () => this.core, () => users.ownerId(), pipeline), ...ctxParts(sql, ctx, () => this.core, pipeline), webpush, files, migrator: new Migrator(storage, files, this.timers), ...parts, mail: new MailStore(sql), tr: new TranslateStore(sql), l2a: attachPlugins(pipeline, env, sql, storage, this.timers, () => this.core), market: new Market(env.PLUGIN_MARKET, sql, () => marketToken(this.core)), users, terms, agentGui, checkPassword, dbSize: () => sql.databaseSize, meter: this.meter };
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING_TEXT, PONG_TEXT));
     void ctx.blockConcurrencyWhile(() => migrateGroupIds(this.core, sql, (fn) => storage.transactionSync(fn)).then(() => migrateProjects(this.core, sql, (fn) => storage.transactionSync(fn), () => this.acct().dir.users())).then(() => undefined));
   }
@@ -272,7 +272,7 @@ export class Hub extends DurableObject<Env> {
       if (e instanceof ApiFail) return fail(e.status, e.message, e.code);
       throw e;
     }
-    if (req.headers.get("Upgrade") !== "websocket") return handleHttp(this.core, req, pre);
+    if (req.headers.get("Upgrade") !== "websocket" || isCtxWs(url)) return handleHttp(this.core, req, pre);
     const who = pre ?? (await principalOf(this.core, req, url));
     if (!who) return fail(401, ERR_UNAUTHORIZED, CODE_UNAUTHORIZED);
     const v1 = url.pathname === STREAM_PATH;

@@ -1,0 +1,117 @@
+import { CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_SOURCE_TYPE, ctxDisplay, ctxTriggered, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope } from "@hx-aioa/protocol";
+import type { Core } from "../core";
+import { sendFrame } from "../sockets";
+import { groupOf } from "../store";
+import { CTX_RATE_PER_MIN, CTX_REVOKED_CODE, CTX_WS_TAG_PREFIX, ERR_CTX_TOKEN } from "./constants";
+import { chainOf } from "./read";
+import { CtxStore } from "./store";
+import { CtxReader } from "./view";
+
+export type WsHost = Pick<DurableObjectState, "acceptWebSocket" | "getWebSockets">;
+type Waiter = (ev: Envelope | null) => void;
+
+const AGENT_SOURCE_TYPE = "agent";
+const MINUTE_MS = 60_000;
+
+/** 这条消息触发这把令牌吗: 结构化 @ 了它, 不是它自己, 不是颁发账号自己的 Agent / 外接, 群可见且没被过滤掉。 */
+export function fires(rd: CtxReader, ev: Envelope): boolean {
+  const g = rd.grant;
+  if (ev.deleted || !g.perms.includes("listen") || !g.triggers.includes("mention")) return false;
+  if (!ctxTriggered(ev, g.id)) return false;
+  const core = rd.core;
+  if (ev.source.type === AGENT_SOURCE_TYPE && g.uid === core.users.ownerId()) return false;
+  if (ev.source.type === CTX_SOURCE_TYPE && ev.source.id.startsWith(CTX_MENTION_PREFIX) && core.ctx.store.grant(ev.source.id.slice(CTX_MENTION_PREFIX.length))?.uid === g.uid) return false;
+  return rd.sees(groupOf(ev) ?? undefined) && rd.msg(ev) !== null;
+}
+
+/** 触发包: 触发消息 + 引用链 + 该群前 30 条, 显示名整包一致。 */
+export function packetOf(rd: CtxReader, ev: Envelope, gap: boolean): CtxTriggerPacket {
+  const room = groupOf(ev) ?? "";
+  const d = (list: ReturnType<CtxReader["all"]>) => ctxDisplay(list, rd.names);
+  const trigger = d(rd.all([ev]))[0]!;
+  const p: CtxTriggerPacket = { trigger, chain: d(chainOf(rd, ev, room)), context: d(rd.all(rd.core.store.groupBefore(room, ev.seq, CTX_CONTEXT_COUNT))), cursor: ev.seq };
+  if (gap) p.gap = true;
+  return p;
+}
+
+// 外接令牌的运行态: 令牌表, 长轮询等待者 (内存), 休眠 WS 按 tag 找; 只有 @ 到 ctx:<id> 的消息才会碰这里
+export class CtxService {
+  readonly store: CtxStore;
+  private readonly waiters = new Map<string, Set<Waiter>>();
+  private readonly rate = new Map<string, { minute: number; count: number }>();
+
+  constructor(sql: SqlStorage, readonly host: WsHost | null, private readonly core: () => Core) {
+    this.store = new CtxStore(sql);
+  }
+
+  allow(id: string, now = Date.now()): boolean {
+    const minute = Math.floor(now / MINUTE_MS);
+    const cur = this.rate.get(id);
+    if (!cur || cur.minute !== minute) {
+      this.rate.set(id, { minute, count: 1 });
+      return true;
+    }
+    cur.count += 1;
+    return cur.count <= CTX_RATE_PER_MIN;
+  }
+
+  /** 落库后调用: 只看 mentions 里的 ctx:<id>, 其余消息直接返回。 */
+  onSaved(ev: Envelope): void {
+    const ids = new Set((ev.mentions ?? []).filter((m) => m.startsWith(CTX_MENTION_PREFIX)).map((m) => m.slice(CTX_MENTION_PREFIX.length)));
+    for (const id of ids) {
+      const g = this.store.grant(id);
+      if (!g || g.expires <= Date.now() || !this.core().users.get(g.uid)) continue;
+      const rd = new CtxReader(this.core(), g);
+      if (!fires(rd, ev)) continue;
+      this.wake(id, ev);
+      this.push(g, rd, ev);
+    }
+  }
+
+  private wake(id: string, ev: Envelope | null): void {
+    const set = this.waiters.get(id);
+    if (!set) return;
+    this.waiters.delete(id);
+    for (const w of set) w(ev);
+  }
+
+  private push(g: CtxGrant, rd: CtxReader, ev: Envelope): void {
+    const socks = this.host?.getWebSockets(CTX_WS_TAG_PREFIX + g.id) ?? [];
+    if (!socks.length) return;
+    const frame: CtxTriggerFrame = { t: "ctx_trigger", packet: packetOf(rd, ev, false) };
+    for (const ws of socks) sendFrame(ws, frame);
+  }
+
+  /** 长轮询挂起: 有触发给那条消息, 超时或吊销给 null。 */
+  wait(id: string, ms: number): Promise<Envelope | null> {
+    return new Promise((resolve) => {
+      let set = this.waiters.get(id);
+      if (!set) this.waiters.set(id, (set = new Set()));
+      const w: Waiter = (ev) => {
+        clearTimeout(timer);
+        resolve(ev);
+      };
+      const timer = setTimeout(() => {
+        this.waiters.get(id)?.delete(w);
+        resolve(null);
+      }, ms);
+      set.add(w);
+    });
+  }
+
+  waiting(id: string): number {
+    return this.waiters.get(id)?.size ?? 0;
+  }
+
+  /** 吊销: 放掉长轮询, 关掉 WS。 */
+  revoked(id: string): void {
+    this.wake(id, null);
+    for (const ws of this.host?.getWebSockets(CTX_WS_TAG_PREFIX + id) ?? []) {
+      try {
+        ws.close(CTX_REVOKED_CODE, ERR_CTX_TOKEN);
+      } catch {
+        // 已关闭
+      }
+    }
+  }
+}

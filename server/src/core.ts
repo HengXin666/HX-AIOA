@@ -28,6 +28,7 @@ import type { Terminals } from "./terminal";
 import type { ProjectFeed } from "./projects/feed";
 import type { ProjectStore } from "./projects/store";
 import type { RoomStore } from "./rooms";
+import type { CtxService } from "./ctx/service";
 import type { EventStore } from "./store";
 import type { WebPush } from "./webpush/service";
 
@@ -54,6 +55,8 @@ export type Core = {
   projects: ProjectStore;
   // projects 帧与星标 (#259)
   projectFeed: ProjectFeed;
+  // 外接令牌 (#266)
+  ctx: CtxService;
   // 浏览器订阅与 Web Push 发送 (W3)
   webpush: WebPush;
   files: FileStore;

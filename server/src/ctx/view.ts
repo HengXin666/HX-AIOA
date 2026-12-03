@@ -1,0 +1,118 @@
+import {
+  BUNDLE_HEAD,
+  CTX_DEFAULT_MAX_CHARS,
+  CTX_HEADER_CURSOR,
+  CTX_Q,
+  CtxNames,
+  USER_SOURCE_PREFIX,
+  applyCtxFilter,
+  ctxClip,
+  ctxFromEnvelope,
+  dmPeers,
+  renderCtx,
+  type CtxFilter,
+  type CtxFormat,
+  type CtxGrant,
+  type CtxMsg,
+  type Envelope,
+} from "@hx-aioa/protocol";
+import type { Core } from "../core";
+import { json } from "../http";
+import { groupOf } from "../store";
+import { ctxSees } from "./access";
+import { CTX_MAX_CHARS_CAP, TEXT_PLAIN } from "./constants";
+
+export type CtxOut = { format: CtxFormat; maxChars: number };
+
+export function outOf(url: URL): CtxOut {
+  const n = Number.parseInt(url.searchParams.get(CTX_Q.maxChars) ?? "", 10);
+  const maxChars = Number.isFinite(n) && n > 0 ? Math.min(n, CTX_MAX_CHARS_CAP) : CTX_DEFAULT_MAX_CHARS;
+  return { format: url.searchParams.get(CTX_Q.format) === "json" ? "json" : "text", maxChars };
+}
+
+export function textRes(text: string, cursor?: number, status = 200): Response {
+  const headers: Record<string, string> = { "Content-Type": TEXT_PLAIN };
+  if (cursor !== undefined) headers[CTX_HEADER_CURSOR] = String(cursor);
+  return new Response(text, { status, headers });
+}
+
+// 一次请求内的读者: 令牌, 过滤器, 群名与显示名缓存; 所有出口都经它归一并过滤
+export class CtxReader {
+  readonly names = new CtxNames();
+  private readonly roomNames = new Map<string, string>();
+  readonly filter: CtxFilter | null;
+
+  constructor(readonly core: Core, readonly grant: CtxGrant) {
+    this.filter = grant.filter ? core.ctx.store.filter(grant.uid, grant.filter) : null;
+  }
+
+  sees(channel: string | undefined): boolean {
+    return !!channel && ctxSees(this.core, this.grant, channel);
+  }
+
+  roomName(ch: string): string {
+    let n = this.roomNames.get(ch);
+    if (n === undefined) {
+      const meta = this.core.chats.chat(ch);
+      const pair = dmPeers(ch);
+      const peer = pair ? (pair[0] === this.grant.uid ? pair[1] : pair[0]) : null;
+      const u = peer ? this.core.users.get(peer) : null;
+      n = meta?.title || (u ? u.display || u.name : ch);
+      this.roomNames.set(ch, n);
+    }
+    return n;
+  }
+
+  private nameOf = (src: string): string | undefined => {
+    const u = src.startsWith(USER_SOURCE_PREFIX) ? this.core.users.get(src.slice(USER_SOURCE_PREFIX.length)) : null;
+    return u ? u.display || u.name : undefined;
+  };
+
+  private norm(ev: Envelope): CtxMsg | null {
+    if (ev.deleted) return null;
+    const m = ctxFromEnvelope(ev, { roomName: this.roomName(ev.channel ?? ""), nameOf: this.nameOf });
+    return m && applyCtxFilter(m, this.filter);
+  }
+
+  /** 归一 + 过滤; 引用摘要与合并转发摘要按原消息再过一遍 (快照里只有显示名, 认不出账号)。 */
+  msg(ev: Envelope): CtxMsg | null {
+    const out = this.norm(ev);
+    if (!out || out.masked || !this.filter?.rules.length) return out;
+    if (ev.reply) {
+      const ref = this.core.store.bySeq(ev.reply.seq);
+      const r = ref ? this.norm(ref) : undefined;
+      if (r === null) delete out.quote;
+      else if (r && out.quote) out.quote = { seq: r.seq, from: r.from, name: r.name, text: r.text || r.attach?.summary || "" };
+    }
+    const refs = ev.kind === "event" ? ev.data.bundle?.refs : undefined;
+    if (out.bundle && refs) {
+      const kept = this.core.store.bySeqs(refs).map((x) => this.norm(x)).filter((x): x is CtxMsg => !!x);
+      out.bundle = { ...out.bundle, count: kept.length, head: kept.slice(0, BUNDLE_HEAD).map((x) => ({ from: x.from, name: x.name, text: x.text || x.attach?.summary || "" })) };
+    }
+    return out;
+  }
+
+  /** 只留令牌看得到的群里的。 */
+  visible(evs: Envelope[]): CtxMsg[] {
+    const out: CtxMsg[] = [];
+    for (const ev of evs) {
+      if (!this.sees(groupOf(ev) ?? undefined)) continue;
+      const m = this.msg(ev);
+      if (m) out.push(m);
+    }
+    return out;
+  }
+
+  /** 已确认群可见时用: 只归一与过滤。 */
+  all(evs: Envelope[]): CtxMsg[] {
+    return evs.map((ev) => this.msg(ev)).filter((m): m is CtxMsg => !!m);
+  }
+
+  /** 一段消息: text 给渲染文本与续读头, json 给 CtxPage 加 extra。 */
+  page(msgs: CtxMsg[], out: CtxOut, extra: Record<string, unknown> = {}): Response {
+    const r = renderCtx(msgs, { maxChars: out.maxChars, names: this.names });
+    if (out.format === "text") return textRes(r.text, r.cursor);
+    const messages = r.shown.map((m) => (m.text ? { ...m, text: ctxClip(m.text, out.maxChars) } : m));
+    return json({ ...extra, messages, ...(r.cursor !== undefined ? { cursor: r.cursor, omitted: r.omitted } : {}) });
+  }
+}

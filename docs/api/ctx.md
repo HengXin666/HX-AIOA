@@ -29,7 +29,7 @@
 
 - 颁发账号能看到: 主人看得到的群 (别人之间的单聊与别人的通知群除外); 子号是自己所在的群, 加上按 #259 看得到的项目里的群。每次请求实时判定, 退群或失去项目可见权限立刻生效。
 - 范围 `scope`: `workspace` (`w:` 工作区下看得到的全部项目), `project` (`j:` 项目内全部群, 含域), `domain` (`d:` 一个域), `room` (单群, 含单聊)。按 `chat_place` 实时展开, 新加的群自动在范围内。
-- 群主在群资料设 `ctx: false` 后, 该群对所有令牌不可见, 不可发。
+- 群主在群资料设 `ctx: false` (`PATCH /api/v1/chats/{channel}`, 只有群主) 后, 该群对所有令牌不可见, 不可发。
 - 过滤器 (颁发账号在设置里声明, 令牌按 id 引用) 在每个出口执行: 消息, 引用摘要, 合并转发展开, 搜索 (先过滤再匹配), 触发包。被 `drop` 的消息像没发过, 以它为锚点或目标时返回 404。
 - 撤回 / 删除的消息不出现。
 
@@ -42,7 +42,9 @@
 | `format` | `text` (默认): 响应体是渲染好的纯文本 (`text/plain`), 续读游标放响应头 `X-Ctx-Cursor`; `json`: 结构化 JSON |
 | `max_chars` | 单条正文截断, 默认 500 (`CTX_DEFAULT_MAX_CHARS`), 上限 8000 |
 
-每个响应的渲染文本总长上限 24000 字 (`CTX_BUDGET_CHARS`); 超了从最早的消息开始省略, `CtxPage.cursor` (或 `X-Ctx-Cursor`) 是被省略部分里最新一条的 seq, 用 `anchor=<cursor>&before=N` 往前翻; `omitted` 是省略条数。
+每个响应的渲染文本总长上限 24000 字 (`CTX_BUDGET_CHARS`); 超了从最早的消息开始省略, `CtxPage.cursor` (或 `X-Ctx-Cursor`) 是保留部分最早一条的 seq, 用 `anchor=<cursor>&before=N` 往前翻; `omitted` 是省略条数。
+
+`format=text` 的响应头: `X-Ctx-Cursor` (游标), `X-Ctx-Gap: 1` (积压太多, 只看了最近的), `X-Ctx-Room: <群 id>` (listen 触发包所在群)。
 
 `format=json` 时的消息 `CtxMsg` (已过滤, `name` 是显示名, `from` 是来源 id):
 
@@ -113,15 +115,17 @@ json: `CtxMessages` = `{room, head, messages, cursor?, omitted?}`。`anchor` 是
 - 有触发: `CtxTriggerPacket` = `{trigger, chain, context, cursor, gap?}`, `cursor` 等于触发消息的 seq, 下一次用它继续 (一次只给一条, 循环调用拿完积压)。`chain` 是引用链, `context` 是该群触发前 30 条 (过滤后)。
 - 超时: `CtxListenIdle` = `{idle: true, cursor}`, `cursor` 推进到当前 head。
 - `cursor` 之后的消息超过 2000 条: 只看最近 2000 条, 结果带 `gap: true`。
-- `format=text` 时触发包渲染成一段文本 (群头 + 前文 + 触发消息), 游标在 `X-Ctx-Cursor`; 超时返回 204, 游标同样在头里。
+- `format=text` 时触发包渲染成一段文本 (`cursor=` 行, `## 触发` / `## 引用链` / `## 前文`), 头里带 `X-Ctx-Cursor`, `X-Ctx-Room`, 断档时 `X-Ctx-Gap: 1`; 超时返回 204, 头里带 `X-Ctx-Cursor` (与 `X-Ctx-Gap`)。
 - 游标只在客户端存, 服务端不为它写库。
 
 ### WS `GET /api/v1/ctx/listen?cursor=` (需 `listen` 权限)
 
+> 待做: 服务端已接上, 还没有端到端验证; CLI 先用长轮询。
+
 同一路径带 `Upgrade: websocket`。服务端用休眠 API, 空闲不计时长。
 
 - 连上先补发 `cursor` 之后的触发 (最多 20 条, 超了最后一条带 `gap`), 之后实时推。
-- 触发: `CtxTriggerFrame` = `{"t":"ctx_trigger","packet":{...}}`, 总是 JSON 形状; 客户端处理完把 `packet.cursor` 记为新游标, 可回 `{"t":"ctx_ack","cursor":4512}` (只用于服务端统计, 不落库)。
+- 触发: `CtxTriggerFrame` = `{"t":"ctx_trigger","packet":{...}}`, 总是 JSON 形状; 客户端处理完把 `packet.cursor` 记为新游标。服务端不处理客户端发来的帧 (`ping` 除外), 不要回 `ctx_ack`。
 - 心跳: 发文本 `ping` 回 `pong`, 不唤醒服务端。
 - 令牌吊销: 服务端关闭连接 (code 4401)。
 
