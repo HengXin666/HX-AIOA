@@ -1,6 +1,7 @@
 package com.hengxin.aioa.ui.chat
 
 import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.AioaShape
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import com.hengxin.aioa.kit.Text as KitText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,7 +42,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-private val SHAPE = RoundedCornerShape(10.dp)
+private val SHAPE = RoundedCornerShape(AioaShape.control)
 // 小图片自动下载显示; 大图和其他文件点了才下, 省流量也省额度
 private const val AUTO_IMAGE_BYTES = 2L * 1024 * 1024
 private const val THUMB_PX = 720
@@ -78,9 +80,9 @@ fun FileCard(f: FileRef, fg: Color, modifier: Modifier = Modifier) {
             Text(extOf(f.name), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = fg)
         }
         Column(Modifier.padding(start = 10.dp).widthIn(max = 200.dp)) {
-            Text(f.name, fontSize = 14.sp, color = fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            KitText(f.name, fg, 15, maxLines = 2)
             val state = progress?.let { "下载中 ${(it * PCT_SCALE).toInt()}%" } ?: if (local != null) "点击打开" else "点击下载"
-            Text("${FileTransfer.sizeText(f.size)} · $state", fontSize = 11.sp, color = fg.copy(alpha = 0.65f))
+            KitText("${FileTransfer.sizeText(f.size)} · $state", fg.copy(alpha = 0.65f), 11, maxLines = Int.MAX_VALUE)
         }
     }
 }

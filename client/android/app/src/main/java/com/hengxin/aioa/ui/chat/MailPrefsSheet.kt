@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.Sheet
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import com.hengxin.aioa.kit.Text as KitText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -24,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.Icon
 import kotlinx.coroutines.launch
 
@@ -40,7 +43,7 @@ fun MailPrefsSheet(s: MailState, close: () -> Unit) {
     Sheet(close) {
         Column(Modifier.heightIn(max = 680.dp).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             Head("远程图片")
-            Text("白名单是分类表里认识的厂商 (${p.known.size} 个域名); 其余按下面每个发件人的设置, 没设置的按默认。", Modifier.padding(horizontal = PAD.dp), color = c.textSecondary, fontSize = 12.sp, lineHeight = 18.sp)
+            Paragraph("白名单是分类表里认识的厂商 (${p.known.size} 个域名); 其余按下面每个发件人的设置, 没设置的按默认。", c.textSecondary, 12, modifier = Modifier.padding(horizontal = PAD.dp))
             IMAGE_POLICY_LABEL.forEach { (k, label) ->
                 SheetRow(if (k == IMAGES_NONE) "eye-off" else "eye", label, checked = p.images == k) { scope.launch { s.savePrefs(p.copy(images = k)) } }
             }
@@ -60,11 +63,11 @@ fun MailPrefsSheet(s: MailState, close: () -> Unit) {
             s.rules.forEach { r ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = PAD.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(r.label(), color = c.text, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text("转到 ${r.channel}" + if (r.keep) "" else " · 转完从列表删掉", color = c.textSecondary, fontSize = 12.sp)
+                        KitText(r.label(), c.text, 15, maxLines = 2)
+                        KitText("转到 ${r.channel}" + if (r.keep) "" else " · 转完从列表删掉", c.textSecondary, 12, maxLines = Int.MAX_VALUE)
                     }
                     Switch(r.on, { on -> scope.launch { s.saveRules(s.rules.map { if (it.id == r.id) it.copy(on = on) else it }) } })
-                    Icon("trash-2", c.textSecondary, 18.dp, Modifier.padding(start = 10.dp).clip(RoundedCornerShape(8.dp)).clickable { scope.launch { s.saveRules(s.rules.filter { it.id != r.id }) } })
+                    Icon("trash-2", c.textSecondary, 18.dp, Modifier.padding(start = 10.dp).clip(RoundedCornerShape(AioaShape.tag)).clickable { scope.launch { s.saveRules(s.rules.filter { it.id != r.id }) } })
                 }
             }
         }
@@ -73,12 +76,12 @@ fun MailPrefsSheet(s: MailState, close: () -> Unit) {
 
 @Composable
 private fun Head(t: String) {
-    Text(t, Modifier.padding(start = PAD.dp, top = 14.dp, bottom = 4.dp), color = Aioa.colors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    KitText(t, Aioa.colors.text, 15, Modifier.padding(start = PAD.dp, top = 14.dp, bottom = 4.dp), weight = FontWeight.SemiBold, maxLines = Int.MAX_VALUE)
 }
 
 @Composable
 private fun Empty(t: String) {
-    Text(t, Modifier.padding(horizontal = PAD.dp, vertical = 6.dp), color = Aioa.colors.textSecondary, fontSize = 12.sp)
+    KitText(t, Aioa.colors.textSecondary, 12, Modifier.padding(horizontal = PAD.dp, vertical = 6.dp), maxLines = Int.MAX_VALUE)
 }
 
 @Composable
@@ -86,9 +89,9 @@ private fun Line(k: String, v: String, remove: () -> Unit) {
     val c = Aioa.colors
     Row(Modifier.fillMaxWidth().padding(horizontal = PAD.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(k, color = c.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(v, color = c.textSecondary, fontSize = 12.sp)
+            KitText(k, c.text, 15, maxLines = 1)
+            KitText(v, c.textSecondary, 12, maxLines = Int.MAX_VALUE)
         }
-        Icon("trash-2", c.textSecondary, 18.dp, Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = remove))
+        Icon("trash-2", c.textSecondary, 18.dp, Modifier.clip(RoundedCornerShape(AioaShape.tag)).clickable(onClick = remove))
     }
 }

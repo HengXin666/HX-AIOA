@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.SoftTag
 import com.hengxin.aioa.kit.Text
@@ -44,13 +45,13 @@ fun MentionList(list: List<MentionTarget>, onPick: (MentionTarget) -> Unit) {
         Text(if (list.isEmpty()) "没有匹配的人或群 Agent" else "选择要 @ 的人", c.textSecondary, 12, Modifier.padding(start = 14.dp, top = 4.dp, bottom = 4.dp))
         list.forEach { t ->
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 6.dp).clip(RoundedCornerShape(10.dp)).pointerTap { onPick(t) }.padding(horizontal = 8.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 6.dp).clip(RoundedCornerShape(AioaShape.control)).pointerTap { onPick(t) }.padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 when {
                     t.agent -> SenderFace(t.sid, t.label, FACE, agent = true)
-                    t.token == com.hengxin.aioa.proto.Mentions.ALL -> Box(Modifier.size(FACE).clip(RoundedCornerShape(9.dp)).background(c.surfaceAlt), contentAlignment = Alignment.Center) { Icon("users", c.text, 16.dp) }
+                    t.token == com.hengxin.aioa.proto.Mentions.ALL -> Box(Modifier.size(FACE).clip(RoundedCornerShape(AioaShape.control)).background(c.surfaceAlt), contentAlignment = Alignment.Center) { Icon("users", c.text, 16.dp) }
                     else -> SenderFace(t.sid, t.label, FACE, avatar = t.avatar)
                 }
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.Capsule
 import com.hengxin.aioa.kit.Sheet
 import android.content.ClipData
@@ -18,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import com.hengxin.aioa.kit.Text as KitText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.browser.Browser
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.ui.settings.SwitchRow
 import kotlinx.coroutines.launch
@@ -51,10 +54,10 @@ fun LinkSheet(url: String, spoof: Boolean, close: () -> Unit) {
     val host = remember(real) { runCatching { android.net.Uri.parse(real).host }.getOrNull() ?: real }
     Sheet(close) {
         Column(Modifier.padding(bottom = 12.dp)) {
-            Text("打开链接", Modifier.padding(horizontal = SHEET_PAD.dp), color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            Column(Modifier.padding(SHEET_PAD.dp, 10.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.surfaceAlt).padding(12.dp)) {
-                Text(host, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Text(real, color = c.text, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            KitText("打开链接", c.text, 15, Modifier.padding(horizontal = SHEET_PAD.dp), weight = FontWeight.SemiBold)
+            Column(Modifier.padding(SHEET_PAD.dp, 10.dp).fillMaxWidth().clip(RoundedCornerShape(AioaShape.control)).background(c.surfaceAlt).padding(12.dp)) {
+                KitText(host, c.text, 15, weight = FontWeight.Bold, maxLines = Int.MAX_VALUE)
+                KitText(real, c.text, 12, maxLines = 3)
                 if (real != url) Text("已去掉跟踪跳转: $url", color = c.textSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textDecoration = TextDecoration.LineThrough)
             }
             if (spoof) SheetRow("shield-off", "发件域名校验失败, 小心冒充", tint = c.danger) {}
@@ -86,13 +89,13 @@ fun ForwardSheet(m: MailItem, s: MailState, agent: Boolean, close: () -> Unit) {
     LaunchedEffect(Unit) { s.api.chats().onSuccess { list -> chats = if (agent) list.filter { it.agents.isNotEmpty() } else list } }
     Sheet(close) {
         Column(Modifier.heightIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
-            Text(if (agent) "交给群 Agent" else "转进群", Modifier.padding(horizontal = SHEET_PAD.dp), color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            Text(if (agent) "以你的名义把标题, 发件人, 纯文本正文发到群 Agent 所在的群, 原文作附件, 群 Agent 照群里的指令处理。" else "以你的名义转进群, 原文作附件。",
-                Modifier.padding(SHEET_PAD.dp, 4.dp), color = c.textSecondary, fontSize = 12.sp, lineHeight = 18.sp)
+            KitText(if (agent) "交给群 Agent" else "转进群", c.text, 15, Modifier.padding(horizontal = SHEET_PAD.dp), weight = FontWeight.SemiBold, maxLines = Int.MAX_VALUE)
+            Paragraph(if (agent) "以你的名义把标题, 发件人, 纯文本正文发到群 Agent 所在的群, 原文作附件, 群 Agent 照群里的指令处理。" else "以你的名义转进群, 原文作附件。",
+                c.textSecondary, 12, modifier = Modifier.padding(SHEET_PAD.dp, 4.dp))
             val list = chats
             when {
-                list == null -> Text("加载中...", Modifier.padding(SHEET_PAD.dp), color = c.textSecondary, fontSize = 13.sp)
-                list.isEmpty() -> Text(if (agent) "还没有接入群 Agent 的群" else "还没有群", Modifier.padding(SHEET_PAD.dp), color = c.textSecondary, fontSize = 13.sp)
+                list == null -> KitText("加载中...", c.textSecondary, 13, Modifier.padding(SHEET_PAD.dp))
+                list.isEmpty() -> KitText(if (agent) "还没有接入群 Agent 的群" else "还没有群", c.textSecondary, 13, Modifier.padding(SHEET_PAD.dp), maxLines = Int.MAX_VALUE)
                 else -> list.forEach { g ->
                     val hint = g.agents.joinToString(" / ") { it.name }.ifEmpty { null }
                     SheetRow(if (g.agents.isEmpty()) "message-circle" else "bot", g.title ?: g.channel, hint, checked = pick == g.channel) { pick = g.channel }
@@ -110,7 +113,7 @@ fun ForwardSheet(m: MailItem, s: MailState, agent: Boolean, close: () -> Unit) {
             val target = pick
             Text(
                 if (busy) "转发中..." else if (save) "保存规则并转这封" else "转发",
-                Modifier.padding(SHEET_PAD.dp, 10.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (target != null) c.accent else c.surfaceAlt)
+                Modifier.padding(SHEET_PAD.dp, 10.dp).fillMaxWidth().clip(RoundedCornerShape(AioaShape.control)).background(if (target != null) c.accent else c.surfaceAlt)
                     .clickable(enabled = target != null && !busy) {
                         busy = true
                         scope.launch {
@@ -137,8 +140,7 @@ fun ForwardSheet(m: MailItem, s: MailState, agent: Boolean, close: () -> Unit) {
 @Composable
 private fun Choice(label: String, on: Boolean, onClick: () -> Unit) {
     val c = Aioa.colors
-    Text(label, Modifier.clip(RoundedCornerShape(14.dp)).background(if (on) c.accent.copy(alpha = 0.12f) else c.surfaceAlt).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp),
-        color = if (on) c.accent else c.textSecondary, fontSize = 13.sp, maxLines = 1)
+    KitText(label, if (on) c.accent else c.textSecondary, 13, Modifier.clip(RoundedCornerShape(AioaShape.menu)).background(if (on) c.accent.copy(alpha = 0.12f) else c.surfaceAlt).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp), maxLines = 1)
 }
 
 @Composable
@@ -147,8 +149,8 @@ fun SheetRow(icon: String, title: String, hint: String? = null, checked: Boolean
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = SHEET_PAD.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, tint ?: if (checked) c.accent else c.textSecondary, 20.dp)
         Column(Modifier.padding(start = 12.dp).weight(1f)) {
-            Text(title, color = tint ?: if (checked) c.accent else c.text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            hint?.let { Text(it, color = c.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            KitText(title, tint ?: if (checked) c.accent else c.text, 15, maxLines = 1)
+            hint?.let { KitText(it, c.textSecondary, 12, maxLines = 1) }
         }
         if (checked) Icon("check", c.accent, 18.dp)
     }

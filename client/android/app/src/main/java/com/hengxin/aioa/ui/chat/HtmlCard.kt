@@ -1,6 +1,7 @@
 package com.hengxin.aioa.ui.chat
 
 import com.hengxin.aioa.browser.Browser
+import com.hengxin.aioa.kit.AioaShape
 import android.annotation.SuppressLint
 import android.content.Context
 import android.util.LruCache
@@ -22,7 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.hengxin.aioa.kit.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -47,7 +48,7 @@ private const val MIME = "text/html"
 private const val UTF8 = "utf-8"
 private const val MIN_HEIGHT = 48
 private const val HEIGHT_CACHE = 200
-private val CARD_SHAPE = RoundedCornerShape(10.dp)
+private val CARD_SHAPE = RoundedCornerShape(AioaShape.control)
 private val SCHEMES = setOf("http", "https")
 
 private const val MQ_ON = "(min-width:0)"
@@ -136,12 +137,7 @@ fun HtmlCard(html: String, modifier: Modifier = Modifier, maxHeight: Dp = 420.dp
             )
         }
         Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                if (tall) "展开全部" else "全屏",
-                Modifier.clip(RoundedCornerShape(6.dp)).clickable { full = true }.padding(end = 6.dp, top = 1.dp, bottom = 1.dp),
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.primary,
-            )
+            Text(if (tall) "展开全部" else "全屏", MaterialTheme.colorScheme.primary, 11, Modifier.clip(RoundedCornerShape(AioaShape.tag)).clickable { full = true }.padding(end = 6.dp, top = 1.dp, bottom = 1.dp), maxLines = Int.MAX_VALUE)
             Spacer(Modifier.weight(1f))
             footer?.invoke()
         }
@@ -157,8 +153,8 @@ fun HtmlViewer(html: String, title: String = "卡片", onClose: () -> Unit) {
         val theme = cardTheme()
         Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).systemBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, Modifier.weight(1f), fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
-                Text("关闭", Modifier.clickable(onClick = onClose), fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
+                Text(title, MaterialTheme.colorScheme.onSurface, 15, Modifier.weight(1f), maxLines = Int.MAX_VALUE)
+                Text("关闭", MaterialTheme.colorScheme.primary, 15, Modifier.clickable(onClick = onClose))
             }
             AndroidView({ ctx -> sandbox(ctx) {} }, Modifier.fillMaxWidth().weight(1f).background(Color.Transparent), update = { it.show(html, theme) })
         }

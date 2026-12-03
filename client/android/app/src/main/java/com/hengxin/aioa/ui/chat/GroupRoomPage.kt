@@ -16,7 +16,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -40,6 +39,9 @@ import com.hengxin.aioa.kit.Capsule
 import com.hengxin.aioa.kit.ChatAction
 import com.hengxin.aioa.kit.ChatRoom
 import com.hengxin.aioa.kit.ChatRoomState
+import com.hengxin.aioa.kit.ChatContextBar
+import com.hengxin.aioa.kit.ChatWorkRail
+import com.hengxin.aioa.kit.ComposerChip
 import com.hengxin.aioa.kit.DockedAgent
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.Text
@@ -137,6 +139,10 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     var digestFor by remember { mutableStateOf<ServerFrame.Msg?>(null) }
     var removing by remember { mutableStateOf<ServerFrame.Msg?>(null) }
     var todo by rememberSaveable(open) { mutableStateOf(false) }
+    // 布局 v2 S04: 可读范围 sheet, ⋯ 会话菜单, 任务工作台 (S05, 状态切整页, 返回退回会话)
+    var ctxOpen by remember { mutableStateOf(false) }
+    var moreOpen by remember { mutableStateOf(false) }
+    var bench by rememberSaveable(open) { mutableStateOf<String?>(null) }
     BackHandler(enabled = room.picked != null) { room.picked = null }
     BackHandler(enabled = room.extrasOpen) { room.extrasOpen = false }
 
@@ -150,6 +156,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     var shot by rememberSaveable { mutableStateOf<Uri?>(null) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> shot?.takeIf { ok }?.let { g.sendFile(it, "") } }
     val dm = meta?.isDm == true
+    val agentsHere = meta?.agents.orEmpty()
     val digests = dir.digests().filter { it.channel != open }.map { it.channel to (it.title ?: it.channel) }
 
     val handler = GroupHandler(
@@ -167,6 +174,8 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         onFaceLong = { who -> gr.source.values.lastOrNull { (it.sid ?: it.src) == who.id }?.let { m -> targetOf(meta, members, m)?.let(::mention) } },
         faces = faces,
         body = { m, fg -> GroupBody(model, open, m, fg, atNames, onBundle = { bundle = m }, todo = meta?.agents?.any { it.plugin in TODO_PLUGINS } == true) },
+        onMoreMenu = { moreOpen = true },
+        mention = if (dm) null else ({ if (!room.draft.endsWith("@")) room.draft = room.draft + (if (room.draft.isEmpty() || room.draft.endsWith(" ")) "@" else " @") }),
         extras = listOf(
             ChatAction("image", "图片") { photo.launch("image/*") },
             ChatAction("camera", "拍照") {
@@ -183,15 +192,14 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     )
     val live = if (model.online) g.presence.line(open, now) else null
     val peer = meta?.peer?.takeIf { dm }?.let { PeopleOnline.snapshot().label(it, now) }
-    // 别处未读: 只在群列表或未读变化时重算, 不随每次重组全排序 (#139)
-    val elsewhere by remember(open) { derivedStateOf { g.rows().sumOf { if (it.key != open && !it.muted) it.unread else 0 } } }
     val listening = if (model.online) g.presence.listening(open, now) else emptySet()
     val typingWho = if (model.online) g.presence.typing(open, now) else null
     SideEffect {
         val picked = room.picked
         room.subtitle = if (picked != null) "" else live ?: roomSub(meta, model.online, peer)
         room.live = live != null
-        room.badge = elsewhere
+        // 布局 v2 S03: 返回不带计数
+        room.badge = 0
         room.hint = if (dm) "发消息" else "发消息, 输入 @ 叫人或 Agent"
         room.typing = typingWho?.let { t -> Who(t.id, t.name, if (t.id in agentSids) WhoKind.Agent else WhoKind.Person, colorOf(t.id)) }
         // 驻留区: 正在监听本群的 Agent, 头像带光环
@@ -199,9 +207,22 @@ fun GroupRoomPage(model: ChatModel, open: String) {
             val sid = a.sourceId ?: a.keyId
             DockedAgent(Who(sid, MentionOps.agentName(a), WhoKind.Agent, colorOf(sid), role = com.hengxin.aioa.Constants.CLOUD_AGENT), true, "正在监听")
         }
+        // 坞芯片 (S08): 点名的 Agent, ✕ 去掉点名; 说明写明它仍读全群
+        val named = composer.picked.filter { it.agent }
+        // 芯片带回调, 每次新建都不相等: 只在点名变了时换, 免得 SideEffect 写状态引起无限重组
+        if (room.chips.map { it.id } != named.map { it.token }) {
+            room.chips = named.map { t -> ComposerChip(t.token, t.label, "bot") { composer.picked.remove(t); room.draft = room.draft.replace("@${t.label} ", "") } }
+        }
+        room.chipNote = agentsHere.filter { a -> named.any { it.label == MentionOps.agentName(a) } && open in a.reads }
+            .joinToString("、") { MentionOps.agentName(it) }.let { if (it.isEmpty()) "" else "$it 仍读全群, 点名只是让它先看这条" }
     }
     val title = room.picked?.let { "已选 ${it.size} 条" } ?: meta?.title ?: open
     val unknownView = meta?.view?.takeIf { it !in KNOWN_VIEWS }
+    // 上下文条与工作轨 (S04): 只在聊天视图, 有 Agent 时
+    val ctxItems = rememberContextItems(open, agentsHere, g.messages.size)
+    val tasks = model.tasksIn(open)
+    val rail = railOf(agentsHere, listening, typingWho, tasks.firstOrNull { it.state == com.hengxin.aioa.Constants.TASK_RUNNING })
+    bench?.let { id -> TaskBench(model, id) { bench = null }; return }
     val todoGroup = meta?.agents?.any { it.plugin in TODO_PLUGINS } == true
     val other: (@Composable BoxScope.() -> Unit)? = when {
         // 进群设置再回来时停在原来的位置; 换群或退出群后是新的一页
@@ -227,9 +248,18 @@ fun GroupRoomPage(model: ChatModel, open: String) {
                 unknownView?.let { v -> Text("这个群的展示方式 \"$v\" 需要新版 App 或插件, 先按聊天显示。", c.textSecondary, 12, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), maxLines = 2) }
                 // 装了待办插件的群: 顶上切 聊天 / 待办
                 if (todoGroup && meta?.isMail != true && meta?.isFeed != true) com.hengxin.aioa.ui.todo.ChatTodoTabs(todo) { todo = it }
+                if (picked == null && other == null && ctxItems.isNotEmpty()) {
+                    ChatContextBar(ctxItems, { ctxOpen = true })
+                    // 点工作轨: 有任务进工作台, 否则是 Agent 资料 (同一张可读范围表)
+                    rail?.let { r -> ChatWorkRail(r, { tasks.firstOrNull()?.let { bench = it.id } ?: run { ctxOpen = true } }) }
+                }
             },
             composerTop = {
                 val q = MentionOps.query(room.draft)
+                // 等你批准的任务 (归到本会话的): 卡在坞上方, 一次一张
+                if (q == null && picked == null && other == null) tasks.firstOrNull { it.approval(null) != null }?.let { t ->
+                    TaskApproval(model, t, { bench = t.id }, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                }
                 if (q != null && candidates.isNotEmpty() && picked == null) MentionList(MentionOps.filter(candidates, q)) { t ->
                     room.draft = room.draft.dropLast(q.length + 1) + "@${t.label} "
                     if (composer.picked.none { it.token == t.token }) composer.picked.add(t)
@@ -243,6 +273,17 @@ fun GroupRoomPage(model: ChatModel, open: String) {
             body = other,
         )
     }
+    if (ctxOpen) ContextSheet(model, open, agentsHere, ctxItems, meta?.canTune != false) { ctxOpen = false }
+    if (moreOpen) ActionSheet(
+        meta?.title ?: open,
+        listOfNotNull(
+            SheetAction("users", if (dm) "聊天资料" else "群资料") { moreOpen = false; g.page = ChatPage.SETTINGS },
+            SheetAction("star", "收藏") { moreOpen = false; g.favoritesOpen = true },
+            SheetAction("list-checks", "多选") { moreOpen = false; room.picked = emptySet() },
+            meta?.let { m -> SheetAction(if (m.muted) "bell" else "bell-off", if (m.muted) "取消静音" else "静音") { moreOpen = false; dir.setMuted(open, !m.muted) } },
+        ),
+        { moreOpen = false },
+    )
     forwarding?.let { m -> ForwardDialog(model, m) { forwarding = null } }
     profile?.let { m -> ProfileSheet(model, open, m, members, ::mention, if (isOwner) ({ profile = null; sender = m }) else null) { profile = null } }
     bundle?.let { m -> m.bundle?.let { b -> BundleView(b, m.seq) { bundle = null } } }

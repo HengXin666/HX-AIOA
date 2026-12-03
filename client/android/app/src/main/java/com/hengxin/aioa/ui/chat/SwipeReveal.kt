@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Text
+import com.hengxin.aioa.kit.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -67,7 +67,7 @@ fun SwipeReveal(open: Boolean, onOpen: (Boolean) -> Unit, actions: List<RevealAc
                             verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Icon(a.icon, Color.White, 20.dp)
-                            Text(a.label, color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                            Text(a.label, Color.White, 12, Modifier.padding(top = 4.dp), maxLines = Int.MAX_VALUE)
                         }
                     }
                 }

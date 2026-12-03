@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.material3.Text
+import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -130,8 +130,8 @@ private fun AvatarCropper(original: Bitmap, onCancel: () -> Unit, onDone: (ByteA
                 }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onCancel) { Text("取消", color = Color.White, fontSize = 16.sp) }
-                TextButton({ bmp = Avatars.rotate(bmp, QUARTER) }, enabled = !busy) { Text("旋转", color = Color.White, fontSize = 16.sp) }
+                TextButton(onCancel) { Text("取消", Color.White, 15) }
+                TextButton({ bmp = Avatars.rotate(bmp, QUARTER) }, enabled = !busy) { Text("旋转", Color.White, 15) }
                 TextButton({
                     busy = true
                     // 取景框在位图坐标里的位置: 图片中心偏移 offset, 比例 scale
@@ -139,7 +139,7 @@ private fun AvatarCropper(original: Bitmap, onCancel: () -> Unit, onDone: (ByteA
                     val left = (bmp.width / 2f - offset.x / scale - side / 2).roundToInt()
                     val top = (bmp.height / 2f - offset.y / scale - side / 2).roundToInt()
                     scope.launch { onDone(Avatars.encode(bmp, left, top, side.roundToInt())) }
-                }, enabled = !busy && box != Size.Zero) { Text(if (busy) "处理中..." else "完成", color = Color.White, fontSize = 16.sp) }
+                }, enabled = !busy && box != Size.Zero) { Text(if (busy) "处理中..." else "完成", Color.White, 15, maxLines = Int.MAX_VALUE) }
             }
         }
     }

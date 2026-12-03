@@ -124,7 +124,11 @@ AIOA 是协作平台, 聊天以群聊为主。排法从 QQ 出发再收紧: 同�
 | 换掉输入栏 / 线程区 | `ChatRoom(bottom = { })`, `ChatRoom(body = { })` | bottom 非 null 换掉输入栏 (多选操作条; 传 `{}` 即只读); body 非 null 换掉线程区 (待办看板, 邮件, 信息流) |
 | 输入栏上方 | `ChatRoom(composerTop = { })` | @ 候选等; ColumnScope |
 | 头像 | `handler.avatar(who)`, `handler.onAvatarLong` | 返回非 null 用插件的头像画法 (照片), 否则首字 / Agent 脸; onAvatarLong 非 null 时头像认长按 (插入 @名字) |
-| 返回钮计数 | `state.badge` | 别的会话的未读, 返回钮右边一个小计数 |
+| 返回钮计数 | `state.badge` | 别的会话的未读, 返回钮右边一个小计数 (布局 v2 S03 起群聊不再给, 传 0) |
+| 点标题 / ⋯ | `handler.onTitle()` / `handler.onMore()` | 标题 = 会话资料; ⋯ = 会话菜单 |
+| 坞芯片与 @ 键 (S08) | `state.chips: List<ComposerChip>` + `state.chipNote`, `handler.onMention` | 芯片 (写给谁, 引用) 与一行说明在输入行上方同一块玻璃里; onMention 非空时输入行有 @ 键 |
+| Agent 读数 (S04) | `ChatContextBar` + `ChatWorkRail` 放 `banner`, `ChatApprovalCard` 放 `composerTop` | 上下文条 (可读范围, 处理游标, 待处理), 工作轨 (谁在做什么, 进度), 审批卡 (先说会发生什么, 主键只批准一次) |
+| 工作台 (S05) | `AgentBench(AgentBenchData)` | 整屏: 读数, 计划 / 过程 / 改动, 当前工具调用井, `bottom` 放插话坞 |
 | 新消息 | (内置) | 贴底时自动跟上, 自己发的总回到底部; 往上翻时回到底部钮写 "N 条新消息" |
 
 `ChatThread(content, picked, onPick, onAvatarLong, avatar)`, `ChatMessage(content, onAvatarLong, face)`, `ChatComposer(running, onStop, extras, extrasOpen, onExtras)`, `ChatHeader(badge, back)`, `OrbitAvatar(onLongClick)`, `ChatAvatar(onLongClick)` 是同一组能力的下层参数, 都有默认值, 老调用方不变。长按菜单多于 6 项时折成两行。
@@ -157,3 +161,4 @@ AIOA 是协作平台, 聊天以群聊为主。排法从 QQ 出发再收紧: 同�
 - 标题栏: 副标题 "n 人 · m 个 Agent" / 单聊 "真人 · 在线", 有人输入 / 监听时换成实时一行 (强调色); 返回钮旁是别处未读; "更多" 进群设置。线程底部 "正在输入" 小泡; 正在监听本群的 Agent 在驻留区带光环。
 - 常驻条 (`banner`): 错误, 群公告 (点开 8 行), 不认识的展示方式提示, 待办群的 聊天 / 待办 切换; 待办看板, 邮件列表 (`view: mail`), 信息流 (`view: feed`) 走 `body` 并去掉输入栏。
 - + 号托盘: 图片, 拍照, 文件, 多选, 收藏, 群设置。表情面板去掉 (输入法自带), 麦克风暂不可用。
+- 布局 v2 (S03 / S04 / S08, `GroupAgents.kt` `TaskWork.kt`): 点标题进群设置, ⋯ 是会话菜单 (资料, 收藏, 多选, 静音), 返回不带计数; 有群 Agent 时 `banner` 末尾是上下文条 (`reads`, `handled`, 本机 `MessageDb.humanAfter` 待处理; 长连 Agent 写 "实时读"), 点开是可读范围 sheet (逐群开关, "可读其他 Agent" 需 G1 置灰); 下面是工作轨 (正在输入 / 在听, 有归到本群的任务时写当前步与进度)。事件带 `channel` 的任务 (`FeedState.taskChannel`, 任务进会话需 G11) 等你批准时, 审批卡在 `composerTop`; 工作轨或卡头进任务工作台 (`TaskBench`, S05 降级: 状态 + 进度 + 时长, 任务日志里程碑, 插话 = reply, 停止 = cancel)。点名的 Agent 在坞里是芯片, 说明写明它仍读全群。
