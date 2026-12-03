@@ -85,10 +85,10 @@ export function cloudMediaRefName(ref: string): string {
   return lastSeg(u.searchParams.get("key") ?? "") || lastSeg(u.pathname);
 }
 
-/** 显示名: 上游给的名字是占位 ("artifact") 或没给时, 用引用里的文件名。 */
-export function cloudMediaName(name: string, refs: string[]): string {
-  if (name && !PLACEHOLDER_NAME.test(name)) return name;
-  return refs.map(cloudMediaRefName).find((n) => n && !PLACEHOLDER_NAME.test(n)) || name;
+/** 显示名: 上游给的名字 (name / filename) 都是占位 ("artifact") 或没给时, 用引用里的文件名 (refs 按优先级排)。 */
+export function cloudMediaName(names: string[], refs: string[]): string {
+  const real = (n: string) => n && !PLACEHOLDER_NAME.test(n);
+  return names.find(real) || refs.map(cloudMediaRefName).find(real) || names.find(Boolean) || "";
 }
 
 /** 是不是图片: kind 说是, 类型是 image/*, 或名字 / 引用带图片扩展名, 任一成立就算 (上游常把没类型的截图标成 file)。 */

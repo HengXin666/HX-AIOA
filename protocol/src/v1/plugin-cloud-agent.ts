@@ -144,7 +144,8 @@ export function parseCloudMedia(v: unknown, where?: CloudMediaAt): CloudMedia[] 
     const proxy = links.find((l) => l && "proxy" in l) as { proxy: string } | undefined;
     const url = direct?.url ?? (proxy && where?.accountId ? cloudMediaProxyUrl(where.gateway, where.accountId, proxy.proxy) : undefined);
     const mime = text(m.mime) || text(m.mimeType);
-    const name = cloudMediaName(text(m.name) || text(m.filename), refs);
+    // 名字优先取 Hark 路径 (path) 里的, 签名 / 下载地址的末段常是 download 之类
+    const name = cloudMediaName([text(m.name), text(m.filename)], [refs[4]!, ...refs.slice(0, 4)]);
     const size = typeof m.size === "number" ? m.size : typeof m.sizeBytes === "number" ? m.sizeBytes : undefined;
     const kind = cloudMediaIsImage(m.kind, mime, [name, ...refs]) ? "image" : "file";
     if (!url && !name) continue;

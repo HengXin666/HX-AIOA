@@ -39,6 +39,7 @@ function Block({ b, id, streaming }: { b: CloudMessageBlock; id: string; streami
 
 // 没说清类型的 Hub 附件: 先取回看响应类型, 是图片就进查看器, 否则存到本机 (已不在点击当下, 不能再开新标签)
 const UNKNOWN_TYPE = /^(application\/octet-stream)?$/i;
+const bareType = (mime?: string) => (mime ?? "").split(";")[0]!.trim();
 
 async function probeHub(url: string, name: string, view: () => void): Promise<void> {
   const blob = await hubBlob(url);
@@ -59,7 +60,7 @@ function Media({ x }: { x: CloudMedia }) {
   const sub = [x.mime, x.size === undefined ? "" : sizeText(x.size), x.url ? "" : MEDIA_GONE].filter(Boolean).join(" · ");
   const name = x.name || (image ? "图片" : "文件");
   const link = <MediaLink image={image} name={name} url={x.url} sub={sub} />;
-  const probe = !image && x.url && isCloudMediaHubUrl(x.url) && UNKNOWN_TYPE.test(x.mime ?? "") ? x.url : null;
+  const probe = !image && x.url && isCloudMediaHubUrl(x.url) && UNKNOWN_TYPE.test(bareType(x.mime)) ? x.url : null;
   if (!x.url || (!image && !probe)) return link;
   const onClick = (e: MouseEvent) => {
     e.preventDefault();

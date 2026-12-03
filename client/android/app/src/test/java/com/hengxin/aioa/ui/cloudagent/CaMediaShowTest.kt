@@ -54,5 +54,7 @@ class CaMediaShowTest {
         assertEquals("shot-1.png", old.media[0].name)
         assertTrue(caIsImage("file", "image/webp", emptyList()))
         assertFalse(caIsImage("file", null, listOf("a.svg", "artifact")))
+        assertEquals("", caRefName("harkatt://photo.png"))
+        assertEquals("shot.png", caMediaName(listOf("artifact", "shot.png"), emptyList()))
     }
 }

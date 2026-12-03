@@ -36,12 +36,15 @@ internal fun caRefName(ref: String?, depth: Int = 0): String {
     val bare = ref.substringBefore('#')
     val query = bare.substringAfter('?', "")
     if (depth < REF_DEPTH) param(query, "ref")?.let { return caRefName(it, depth + 1) }
-    return param(query, "key")?.let(::lastSeg)?.ifEmpty { null } ?: lastSeg(bare.substringBefore('?'))
+    val path = bare.substringBefore('?').let { if ("://" in it) it.substringAfter("://").substringAfter('/', "") else it }
+    return param(query, "key")?.let(::lastSeg)?.ifEmpty { null } ?: lastSeg(path)
 }
 
-/** 显示名: 上游给的是占位 ("artifact") 或没给时, 用引用里的文件名。 */
-internal fun caMediaName(name: String?, refs: List<String>): String? =
-    name?.takeIf { !PLACEHOLDER.matches(it) } ?: refs.map { caRefName(it) }.firstOrNull { it.isNotEmpty() && !PLACEHOLDER.matches(it) } ?: name
+/** 显示名: 上游给的名字 (name / filename) 都是占位 ("artifact") 或没给时, 用引用里的文件名 (refs 按优先级排)。 */
+internal fun caMediaName(names: List<String?>, refs: List<String>): String? {
+    val real = { n: String? -> !n.isNullOrEmpty() && !PLACEHOLDER.matches(n) }
+    return names.firstOrNull(real) ?: refs.map { caRefName(it) }.firstOrNull(real) ?: names.firstOrNull { !it.isNullOrEmpty() }
+}
 
 /** 是不是图片: kind 说是, 类型是 image 开头, 或名字 / 引用带图片扩展名, 任一成立就算。 */
 internal fun caIsImage(kind: String?, mime: String?, names: List<String>): Boolean =
@@ -89,7 +92,8 @@ internal fun upstreamMedia(a: JSONArray?, at: CaMediaAt?): List<CaMedia> {
         val acc = at?.accountId
         val url = links.firstNotNullOfOrNull { it.direct } ?: if (proxy != null && at != null && acc != null) caMediaProxyUrl(at.gateway, acc, proxy) else null
         val mime = m.str("mime") ?: m.str("mimeType")
-        val name = caMediaName(m.str("name") ?: m.str("filename"), refs)
+        // 名字优先取 Hark 路径 (path) 里的, 签名 / 下载地址的末段常是 download 之类
+        val name = caMediaName(listOf(m.str("name"), m.str("filename")), refs.sortedByDescending { it == m.optString("path").trim() })
         val size = (if (m.has("size")) m.optLong("size") else if (m.has("sizeBytes")) m.optLong("sizeBytes") else null)?.takeIf { it >= 0 }
         val image = caIsImage(m.optString("kind"), mime, listOfNotNull(name) + refs)
         if (url == null && name == null) null else CaMedia(if (image) "image" else "file", name, url, mime, size)

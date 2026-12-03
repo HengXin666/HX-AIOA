@@ -106,6 +106,9 @@ test("会话消息: Hark 附件没名字没类型 (kind=file, name=artifact) 仍
   assert.equal(P.cloudMediaIsImage("file", "image/webp", []), true);
   assert.equal(P.cloudMediaIsImage("file", "", ["a.svg", "artifact"]), false);
   assert.equal(P.cloudMediaRefName("harkatt://k/a%20b.png"), "a b.png");
+  assert.equal(P.cloudMediaRefName("harkatt://photo.png"), "");
+  assert.equal(P.cloudMediaName(["artifact", "shot.png"], []), "shot.png");
+  assert.equal(P.parseCloudMedia([{ path: "/api/files/s/artifact?key=k%2Fa.png", downloadUrl: "https://s3.x/download?sig=1" }])![0]!.name, "a.png");
 });
 
 test("会话消息翻页: before 透传给上游, 有 hasMore 才回翻页字段, 旧云端只给一页", async () => {
