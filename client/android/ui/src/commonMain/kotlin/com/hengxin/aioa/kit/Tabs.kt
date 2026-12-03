@@ -25,8 +25,12 @@ fun Tabs(items: List<TabItem>, selected: String, onSelect: (String) -> Unit, mod
     val c = Aioa.colors
     val outer = RoundedCornerShape(HxUi.Radius.md)
     val inner = RoundedCornerShape(HxUi.Radius.sm)
+    val dark = Aioa.tokens.dark
+    // 深色: 玻璃胶囊 + 选中浅底 (visual-principles §8); 浅色: 次要底 + 选中白底
+    val track = if (dark) Modifier.aioaSurface(AioaSurface.glass, outer).clip(outer) else Modifier.clip(outer).background(c.surfaceAlt)
+    val onBg = if (dark) MatInk.faint else c.background
     Row(
-        modifier.height(36.dp).clip(outer).background(c.surfaceAlt).padding(3.dp),
+        modifier.height(36.dp).then(track).padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -34,7 +38,7 @@ fun Tabs(items: List<TabItem>, selected: String, onSelect: (String) -> Unit, mod
             val on = t.id == selected
             val fg = if (on) c.text else c.textSecondary
             Box(
-                Modifier.weight(1f).clip(inner).background(if (on) c.background else Color.Transparent).pointerTap { onSelect(t.id) }.padding(horizontal = 10.dp, vertical = 5.dp),
+                Modifier.weight(1f).clip(inner).background(if (on) onBg else Color.Transparent).pointerTap { onSelect(t.id) }.padding(horizontal = 10.dp, vertical = 5.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

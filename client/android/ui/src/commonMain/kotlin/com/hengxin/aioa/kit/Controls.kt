@@ -45,7 +45,7 @@ fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
     // 选中是文字色实心 (深色白底黑字, 浅色黑底白字), 强调色留给主动作与数据
     val skin = when {
         selected -> Modifier.clip(PILL).background(c.text)
-        Aioa.tokens.dark -> Modifier.aioaSurface(AioaSurface.raised, PILL).clip(PILL)
+        Aioa.tokens.dark -> Modifier.aioaSurface(AioaSurface.glass, PILL).clip(PILL)
         else -> Modifier.clip(PILL).background(c.surfaceAlt)
     }
     Box(

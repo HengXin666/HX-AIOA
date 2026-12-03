@@ -205,14 +205,18 @@ fun HomeTopBar(
     }
 }
 
-/** 顶栏右上的描边圆钮 (首页菜单, 聊天页更多): 44dp 触区里 36dp 的圆, active 时描边变实。各页顶栏只这一颗是圆的。 */
+/** 顶栏右上的圆钮 (首页菜单, 聊天页更多): 44dp 触区里 36dp 的圆; 深色是玻璃圆钮, 浅色描边; active 时描边变实。各页顶栏只这一颗是圆的。 */
 @Composable
 fun TopBarRound(icon: String, active: Boolean, onClick: () -> Unit) {
     val c = Aioa.colors
-    val ring = if (active) c.text else c.border
+    val skin = when {
+        active -> Modifier.clip(CircleShape).border(1.dp, c.text, CircleShape).background(c.surface)
+        Aioa.tokens.dark -> Modifier.aioaSurface(AioaSurface.glass, CircleShape).clip(CircleShape)
+        else -> Modifier.clip(CircleShape).border(1.dp, c.border, CircleShape).background(c.surface)
+    }
     Box(Modifier.size(44.dp).pointerTap(onClick), contentAlignment = Alignment.Center) {
         Box(
-            Modifier.size(36.dp).clip(CircleShape).border(1.dp, ring, CircleShape).background(c.surface),
+            Modifier.size(36.dp).then(skin),
             contentAlignment = Alignment.Center,
         ) { Icon(icon, c.text, 18.dp) }
     }

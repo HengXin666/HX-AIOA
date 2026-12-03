@@ -34,17 +34,17 @@ import androidx.compose.ui.graphics.shadow.Shadow as BlurShadow
 
 /** 石墨灰阶 (3.1): 中性, 微冷 1 级。 */
 object Graphite {
-    // 页面底不用近黑: 纯黑上卡片抬不起来, 屏幕也显得像关着 (参考图底色在 #0A0E11~#141217, 视频暗色篇用的也是深灰)
-    val g0 = Color(0xFF121214) // canvas 页面底
-    val g1 = Color(0xFF0D0D0F) // well 下沉区, 比卡和底都暗
-    val g2 = Color(0xFF1B1B1E) // slab 卡 / 砖
-    val g3 = Color(0xFF242428) // raised 次按钮 / 选择片
-    val g4 = Color(0xFF2E2E33) // raised-hi 选中 / 悬停
-    val g5 = Color(0xFF38383D) // knob 旋钮, 不放字
+    // 页面底纯黑, 卡是深灰 (#230 视觉基线, 主人拍板): 层次靠 "卡比底亮" 一档, 不靠描边与阴影
+    val g0 = Color(0xFF000000) // canvas 页面底
+    val g1 = Color(0xFF0E0E10) // well 下沉区, 卡里的井, 比卡暗
+    val g2 = Color(0xFF1C1C1E) // slab 卡 / 砖
+    val g3 = Color(0xFF2C2C2E) // raised 次按钮 / 选择片
+    val g4 = Color(0xFF3A3A3C) // raised-hi 选中 / 悬停
+    val g5 = Color(0xFF48484A) // knob 旋钮, 不放字
     // 令牌要不透明: 调用方常对 border / textSecondary 再 copy(alpha), 半透明白会越调越亮
-    val line = Color(0xFF2C2C31)    // 分隔线, 约等于卡 (g2) 上的白 8%
+    val line = Color(0xFF2A2A2D)    // 分隔线, 约等于卡 (g2) 上的白 7%
     val ink = Color(0xFFF5F5F7)     // 主文字
-    val inkSoft = Color(0xFF9D9DA4) // 次文字, g0~g3 上都 >= 5.5:1
+    val inkSoft = Color(0xFF8E8E93) // 次文字 (灰元信息), g0~g3 上都 >= 4.6:1
 }
 
 /** 强调色与语义色 (3.1, 待定 1 取橙红)。页面只从这里取色。 */
@@ -53,7 +53,8 @@ object MatColor {
     val accentDeep = Color(0xFF4A1609)   // 激活底 (T3s), 画廊对 R5 #301562 的亮度比调过
     val accentText = Color(0xFFFF7350)   // g3 以上作字
     val onAccent = Color(0xFF0D0D0D)     // 实心强调件上的字
-    val success = Color(0xFF10EFAA)
+    // 语义色降一档饱和: 纯黑底上荧光绿太刺眼 (#230 视觉基线)
+    val success = Color(0xFF3DD68C)
     val successText = Color(0xFF45BE99)
     val warning = Color(0xFFEFB513)
     val danger = Color(0xFFFF5C8A)
@@ -90,11 +91,12 @@ object MatInk {
     val fillAlpha: Float = 1f,                        // T4 洗色
 )
 
-private val rimSlab = Rim(.22f, .12f, .08f)
+// 卡的亮边只留一丝顶光: 纯黑底上卡本身已经抬起来, 边一亮就显得像描边框
+private val rimSlab = Rim(.10f, .05f, .03f)
 
 object AioaSurface {
     val page = SurfaceTier(Graphite.g0, 0f, 0f, rim = null, inner = null, drop = null, glow = null)
-    val slab = SurfaceTier(Graphite.g2, .01f, .06f, specularDp = 10.dp, rim = rimSlab, inner = null, drop = null, glow = null)
+    val slab = SurfaceTier(Graphite.g2, .01f, .03f, specularDp = 10.dp, rim = rimSlab, inner = null, drop = null, glow = null)
     val well = SurfaceTier(Graphite.g1, 0f, 0f, rim = Rim(0f, 0f, .06f), inner = BlurShadow(6.dp, MatColor.shade.copy(.55f), offset = DpOffset(0.dp, 2.dp)), drop = null, glow = null)
     val raised = SurfaceTier(Graphite.g3, .02f, .06f, specularFrac = .4f, rim = Rim(.28f, .14f, .08f), inner = null, drop = null, glow = null)
     val raisedHi = raised.copy(fill = Graphite.g4, rim = Rim(.34f, .18f, .10f))
@@ -104,6 +106,8 @@ object AioaSurface {
     val lit = SurfaceTier(MatColor.accent, .10f, .45f, specularDp = 2.dp, specularHard = true, rim = Rim(.55f, .50f, .30f, tint = MatColor.accent, topTint = MatColor.light), inner = null, drop = null, glow = litGlow)
     val litSoft = SurfaceTier(MatColor.accentDeep, .04f, .08f, specularFrac = .5f, rim = Rim(.70f, .30f, .25f, tint = MatColor.accent), inner = null, drop = null, glow = softGlow)
     val overlayDrop = BlurShadow(32.dp, MatColor.shade.copy(.6f), offset = DpOffset(0.dp, 12.dp)) // 只给 T4
+    // 玻璃件 (visual-principles §8): 白 7% 底 + 白 10% 细边, 图标块与圆钮用它, 放在卡上和纯黑底上都成立
+    val glass = SurfaceTier(MatColor.light, 0f, 0f, rim = Rim(.14f, .10f, .07f), inner = null, drop = null, glow = null, fillAlpha = .07f)
     val ghostRim = SurfaceTier(Color.Transparent, 0f, .04f, specularFrac = .4f, rim = Rim(.30f, .14f, .10f), inner = null, drop = null, glow = null, fillAlpha = 0f)
     val overlay = SurfaceTier(Graphite.g2, 0f, .05f, specularFrac = .5f, rim = rimSlab, inner = null, drop = overlayDrop, glow = null, fillAlpha = .70f)
 }

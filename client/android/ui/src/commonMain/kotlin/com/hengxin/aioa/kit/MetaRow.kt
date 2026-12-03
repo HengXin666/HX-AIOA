@@ -37,7 +37,7 @@ private const val META_DIM = 0.45f
 // 元信息比次要色再淡一档 (参考图的灰字), 只用于第二行
 private const val META_FADE = 0.8f
 
-/** 40 玻璃图标块: 深色是凸起石墨 (顶亮边), 浅色是浅底; tint 给语义色或插件色, 默认正文色。 */
+/** 40 玻璃图标块: 深色是玻璃 (白 7% 底 + 白 10% 细边), 浅色是浅底; tint 给语义色或插件色, 默认正文色。 */
 @Composable
 fun GlassGlyph(icon: String, tint: Color = Aioa.colors.text, size: Dp = META_LEAD) = GlassBox(size) { Icon(icon, tint, META_ICON) }
 
@@ -46,7 +46,7 @@ fun GlassGlyph(icon: String, tint: Color = Aioa.colors.text, size: Dp = META_LEA
 fun GlassBox(size: Dp = META_LEAD, content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(AioaShape.control)
     val base = Modifier.size(size)
-    val skin = if (Aioa.tokens.dark) base.aioaSurface(AioaSurface.raised, shape).clip(shape) else base.clip(shape).background(Aioa.colors.surfaceAlt)
+    val skin = if (Aioa.tokens.dark) base.aioaSurface(AioaSurface.glass, shape).clip(shape) else base.clip(shape).background(Aioa.colors.surfaceAlt)
     Box(skin, contentAlignment = Alignment.Center) { content() }
 }
 
