@@ -28,6 +28,7 @@ import com.hengxin.aioa.kit.BusEmpty
 import com.hengxin.aioa.kit.BusSize
 import com.hengxin.aioa.kit.Card
 import com.hengxin.aioa.kit.CardHeader
+import com.hengxin.aioa.kit.ChatApprovalCard
 import com.hengxin.aioa.kit.DropMenu
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
@@ -44,6 +45,8 @@ import com.hengxin.aioa.kit.TrayStrip
 import com.hengxin.aioa.kit.pointerTap
 import com.hengxin.aioa.proto.TaskSnapshot
 import com.hengxin.aioa.ui.ChatModel
+import com.hengxin.aioa.ui.chat.approval
+import com.hengxin.aioa.ui.chat.pick
 import com.hengxin.aioa.ui.rememberAnswer
 import com.hengxin.aioa.ui.toCard
 
@@ -64,12 +67,16 @@ private val LATER = listOf(
     MenuEntry("$LATER_DAY", "明天这时", "alarm-clock"),
 )
 
-/** 一件需要我的完整卡: 任务是任务卡 (选项直接批); 事件与 @我 是说明 + [看会话] [忽略]。 */
+/** 一件需要我的完整卡: 任务是审批卡 (S04, 与会话页同一张 ChatApprovalCard; 不在等批准时退回任务卡); 事件与 @我 是说明 + [看会话] [忽略]。 */
 @Composable
 fun NeedCard(chat: ChatModel, need: Need, answer: (TaskSnapshot, com.hengxin.aioa.kit.TaskOption) -> Unit, after: () -> Unit) {
     val c = Aioa.colors
     when (need) {
-        is Need.Task -> TaskCard(need.task.toCard(chat.feed.pending[need.task.id]), onOption = { answer(need.task, it); after() })
+        is Need.Task -> {
+            val a = need.task.approval(chat.feed.pending[need.task.id])
+            if (a != null) ChatApprovalCard(a, { chat.pick(need.task, it); after() })
+            else TaskCard(need.task.toCard(chat.feed.pending[need.task.id]), onOption = { answer(need.task, it); after() })
+        }
         is Need.Event -> Card {
             CardHeader(need.icon, need.feed.source.orEmpty(), need.feed.time)
             Text(need.title, c.text, 16, weight = FontWeight.SemiBold, maxLines = 2)

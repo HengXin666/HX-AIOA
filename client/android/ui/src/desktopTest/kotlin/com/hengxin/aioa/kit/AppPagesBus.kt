@@ -28,10 +28,11 @@ private val CONVS = listOf(
     FakeConv("备忘", "Neon.kt 的光晕再降一档", "周一", tint = 0xFF9DB4FF),
 )
 
-private val DEPLOY = TaskCardData(
-    id = "deploy-42", agent = "DSH", title = "部署到生产", phase = TaskPhase.Waiting, updated = "1 分钟前",
-    summary = "镜像已推送, 健康检查通过", question = "切换生产流量?",
-    options = listOf(TaskOption("go", "切换", ButtonStyle.Danger), TaskOption("hold", "先不")), danger = true,
+// 同 App TaskSnapshot.approval(): 高风险又没声明命令, 主键也要二次确认
+private val DEPLOY = ChatApproval(
+    id = "deploy-42", title = "部署到生产", command = "切换生产流量?", who = Who("dsh", "DSH", WhoKind.Agent, Color(0xFF34D3B4)),
+    commandNote = "未声明命令", target = "web-prod", why = "镜像已推送, 健康检查通过", risk = ApprovalRisk.High,
+    once = ApprovalOption("approve", "批准一次"), deny = ApprovalOption("reject", "拒绝"), more = listOf(ApprovalOption("later", "稍后再切")), confirmOnce = true,
 )
 
 /** 会话头像: App 里是群头像 (首字 + 群色), 这里用 kit 的 ChatAvatar。 */
@@ -80,12 +81,12 @@ fun BusRootPage(trayOpen: Boolean, unreadLens: Boolean = false) {
     }
 }
 
-/** 托盘展开: 头行 + 第一件 (任务卡) + 下一件提示。 */
+/** 托盘展开: 头行 + 第一件 (审批卡, S04) + 下一件提示。 */
 @Composable
 private fun TrayOpen() {
     Column(Modifier.fillMaxWidth()) {
         TrayHead(3, "1 / 3", {}, {}, "仅本机", lit = false)
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { TaskCard(DEPLOY) }
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { ChatApprovalCard(DEPLOY, {}) }
         Text("下一件 · @我: Alice 问备份脚本 ›", Aioa.colors.textSecondary, 12, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp))
     }
 }
