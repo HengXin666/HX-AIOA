@@ -34,7 +34,7 @@ class IslandDockShotTest {
                     }
                     CompositionLocalProvider(LocalBackdrop provides glass) {
                         IslandDock(
-                            IslandSpec("circle-plus", "快速开始"), IslandSpec("arrow-left-right", "切换工作区"), IslandSpec("bell", "需要我知道的事", 4),
+                            IslandSpec("circle-plus", "快速开始"), IslandSpec("arrow-left-right", SWITCH_TITLE), IslandSpec("bell", "需要我知道的事", 4),
                             null, {}, Modifier.align(Alignment.BottomCenter),
                         )
                     }
