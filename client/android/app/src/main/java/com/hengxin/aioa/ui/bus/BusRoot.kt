@@ -44,7 +44,6 @@ import com.hengxin.aioa.kit.rememberGlassState
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.DomainPage
 import com.hengxin.aioa.ui.ErrorNote
-import com.hengxin.aioa.ui.FoldRow
 import com.hengxin.aioa.ui.ListDialog
 import com.hengxin.aioa.ui.ListDialogs
 import com.hengxin.aioa.ui.ListEntry
@@ -126,7 +125,7 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, trayOp
                         when (e) {
                             is ListEntry.Conv -> BusConvRow(e.row, e.pinned, live(e.row.key), e.row.key in waiting, { g.openGroup(e.row.key) }, { dialog = ListDialog.Actions(e.row.key) }, mod)
                             is ListEntry.Domain -> BusDomainRow(e, { domain = e.name }, { dialog = ListDialog.DomainActions(e.name) }, mod)
-                            is ListEntry.Fold -> FoldRow(e, { pinsOpen = !pinsOpen }, mod.padding(horizontal = LIST_PAD))
+                            is ListEntry.Fold -> BusFoldRow(e, { pinsOpen = !pinsOpen }, mod)
                         }
                     }
                 }

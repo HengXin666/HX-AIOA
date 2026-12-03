@@ -71,3 +71,16 @@ fun BusDomainRow(d: ListEntry.Domain, onOpen: () -> Unit, onLong: () -> Unit, mo
         onLong = onLong,
     )
 }
+
+/** 置顶折叠条: "还有 n 个置顶已折叠" / "收起置顶"; 同一种 MetaRow, 不另画底色块。 */
+@Composable
+fun BusFoldRow(f: ListEntry.Fold, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+    val c = Aioa.colors
+    MetaRow(
+        if (f.open) "收起置顶" else "还有 ${f.hidden} 个置顶已折叠",
+        modifier = modifier,
+        lead = { GlassGlyph("pin", c.textSecondary) },
+        end = { Icon(if (f.open) "chevron-up" else "chevron-down", c.textSecondary, 16.dp) },
+        onClick = onToggle,
+    )
+}
