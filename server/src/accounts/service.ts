@@ -25,6 +25,8 @@ export class Accounts {
   onForget?: (uid: string) => Promise<unknown>;
   // 新账号注册成功: 给它补上主人设了默认启用的插件
   onCreate?: (uid: string) => unknown;
+  // 母号建好后 (项目模型迁移要等它)
+  onSetup?: (uid: string) => unknown;
 
   constructor(
     sql: SqlStorage,

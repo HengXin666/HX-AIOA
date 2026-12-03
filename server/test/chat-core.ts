@@ -4,6 +4,7 @@ import { PROTO_V1 } from "../src/constants";
 import type { Core, Principal, ReqCtx, Route } from "../src/core";
 import { Pipeline } from "../src/pipeline";
 import { ownerSees } from "../src/room-access";
+import { ProjectStore } from "../src/projects/store";
 import { RoomStore } from "../src/rooms";
 import { type Attachment, Sockets } from "../src/sockets";
 import { EventStore, groupOf } from "../src/store";
@@ -20,7 +21,8 @@ export function chatCore(ids: string[] = []) {
   const sql = memSql();
   const store = new EventStore(sql, (fn) => fn());
   const chats = new ChatStore(sql);
-  const rooms = new RoomStore(sql);
+  const rooms = new RoomStore(sql, () => OWNER_UID);
+  const projects = new ProjectStore(sql, () => OWNER_UID);
   const people = new Map([OWNER_UID, ...ids].map((id) => [id, user(id)]));
   const wss: FakeWs[] = [];
   const core = {} as Core;
@@ -34,6 +36,7 @@ export function chatCore(ids: string[] = []) {
     store,
     chats,
     rooms,
+    projects,
     sockets,
     pipeline,
     presence: { sent() {}, polled() {} },
@@ -46,7 +49,7 @@ export function chatCore(ids: string[] = []) {
     sockets.reset();
     return ws;
   };
-  return { core, sql, store, chats, rooms, people, connect };
+  return { core, sql, store, chats, rooms, projects, people, connect };
 }
 
 export const ownerWho: Principal = { owner: true };

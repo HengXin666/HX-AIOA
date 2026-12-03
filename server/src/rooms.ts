@@ -1,5 +1,6 @@
 import { ROOM_INVITE_PREFIX, type ChatPatch, type RoomRole } from "@hx-aioa/protocol";
 import { randomSecret, sha256 } from "./auth";
+import { projectTables } from "./projects/schema";
 
 type MemberRow = { grp: string; member: string; role: string; joined: number; prefs: string | null };
 type InviteRow = { hash: string; grp: string; expires: number; uses: number; max: number };
@@ -7,9 +8,26 @@ export type MemberPrefs = Pick<ChatPatch, "pinned" | "muted" | "read">;
 export type Membership = { grp: string; member: string; role: Exclude<RoomRole, "owner">; joined: number; prefs: MemberPrefs };
 export type InviteCheck = { grp: string } | "missing" | "expired";
 
+// 群成员 = room_member ∪ 群所在项目的 project_member (#259, 不物化); 同一人取较高身份, 母号本来就看全部群, 不算进来
+function merged(roomWhere: string, placeWhere: string): string {
+  return `SELECT grp, member, CASE WHEN MAX(role = 'admin') = 1 THEN 'admin' ELSE 'member' END AS role, MIN(joined) AS joined, MAX(prefs) AS prefs FROM (
+    SELECT grp, member, role, joined, prefs FROM room_member WHERE ${roomWhere}
+    UNION ALL
+    SELECT p.channel AS grp, m.member AS member, m.role AS role, m.joined AS joined, NULL AS prefs FROM chat_place p JOIN project_member m ON m.project = p.project WHERE ${placeWhere} AND m.member <> ?
+  ) GROUP BY grp, member`;
+}
+const BY_GRP = merged("grp = ?", "p.channel = ?");
+const BY_USER = merged("member = ?", "m.member = ?");
+const BY_PAIR = merged("grp = ? AND member = ?", "p.channel = ? AND m.member = ?");
+const ALL = merged("1", "1");
+
 // 多人群的成员与邀请, 与消息同在主库; 主键都以 grp 开头, 按群查走索引
 export class RoomStore {
-  constructor(private readonly sql: SqlStorage) {
+  constructor(
+    private readonly sql: SqlStorage,
+    private readonly owner: () => string = () => "",
+  ) {
+    projectTables(sql);
     sql.exec(
       "CREATE TABLE IF NOT EXISTS room_member (grp TEXT NOT NULL, member TEXT NOT NULL, role TEXT NOT NULL, joined INTEGER NOT NULL, prefs TEXT, PRIMARY KEY (grp, member)) WITHOUT ROWID",
     );
@@ -18,38 +36,38 @@ export class RoomStore {
   }
 
   members(grp: string): Membership[] {
-    return this.sql.exec<MemberRow>("SELECT * FROM room_member WHERE grp = ? ORDER BY joined, member", grp).toArray().map(toMembership);
+    return this.sql.exec<MemberRow>(`SELECT * FROM (${BY_GRP}) ORDER BY joined, member`, grp, grp, this.owner()).toArray().map(toMembership);
   }
 
   /** 按 (joined, member) 翻页 (#130): after 为上一页最后一个。 */
   page(grp: string, after: { joined: number; member: string } | null, limit: number): Membership[] {
     const rows = after
-      ? this.sql.exec<MemberRow>("SELECT * FROM room_member WHERE grp = ? AND (joined > ? OR (joined = ? AND member > ?)) ORDER BY joined, member LIMIT ?", grp, after.joined, after.joined, after.member, limit)
-      : this.sql.exec<MemberRow>("SELECT * FROM room_member WHERE grp = ? ORDER BY joined, member LIMIT ?", grp, limit);
+      ? this.sql.exec<MemberRow>(`SELECT * FROM (${BY_GRP}) WHERE joined > ? OR (joined = ? AND member > ?) ORDER BY joined, member LIMIT ?`, grp, grp, this.owner(), after.joined, after.joined, after.member, limit)
+      : this.sql.exec<MemberRow>(`SELECT * FROM (${BY_GRP}) ORDER BY joined, member LIMIT ?`, grp, grp, this.owner(), limit);
     return rows.toArray().map(toMembership);
   }
 
   /** 有成员的群 (主人改头像时这些群的成员列表要失效)。 */
   sharedGroups(): string[] {
-    return this.sql.exec<{ grp: string }>("SELECT DISTINCT grp FROM room_member").toArray().map((r) => r.grp);
+    return this.sql.exec<{ grp: string }>(`SELECT DISTINCT grp FROM (${ALL})`, this.owner()).toArray().map((r) => r.grp);
   }
 
   member(grp: string, uid: string): Membership | null {
-    const r = this.sql.exec<MemberRow>("SELECT * FROM room_member WHERE grp = ? AND member = ?", grp, uid).toArray()[0];
+    const r = this.sql.exec<MemberRow>(BY_PAIR, grp, uid, grp, uid, this.owner()).toArray()[0];
     return r ? toMembership(r) : null;
   }
 
   // 有成员的群才是多人群, 只有自己的群不在表里
   shared(grp: string): boolean {
-    return this.sql.exec("SELECT 1 FROM room_member WHERE grp = ? LIMIT 1", grp).toArray().length > 0;
+    return this.sql.exec(`SELECT 1 FROM (${BY_GRP}) LIMIT 1`, grp, grp, this.owner()).toArray().length > 0;
   }
 
   count(grp: string): number {
-    return this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM room_member WHERE grp = ?", grp).one().n;
+    return this.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM (${BY_GRP})`, grp, grp, this.owner()).one().n;
   }
 
   roomsOf(uid: string): Membership[] {
-    return this.sql.exec<MemberRow>("SELECT * FROM room_member WHERE member = ?", uid).toArray().map(toMembership);
+    return this.sql.exec<MemberRow>(BY_USER, uid, uid, this.owner()).toArray().map(toMembership);
   }
 
   add(grp: string, uid: string, role: Exclude<RoomRole, "owner">, now = Date.now()): void {
@@ -69,7 +87,7 @@ export class RoomStore {
     this.sql.exec("DELETE FROM room_member WHERE member = ?", uid);
   }
 
-  // 成员自己的置顶, 免打扰, 已读; 已读只前进
+  // 成员自己的置顶, 免打扰, 已读; 已读只前进 (只经项目进来的人没有 room_member 行, 暂不落)
   patchPrefs(grp: string, uid: string, patch: MemberPrefs): MemberPrefs {
     const cur = this.member(grp, uid)?.prefs ?? {};
     const next: MemberPrefs = { ...cur };
@@ -103,6 +121,7 @@ export class RoomStore {
   dropRoom(grp: string): void {
     this.sql.exec("DELETE FROM room_member WHERE grp = ?", grp);
     this.sql.exec("DELETE FROM room_invite WHERE grp = ?", grp);
+    this.sql.exec("DELETE FROM chat_place WHERE channel = ?", grp);
   }
 }
 

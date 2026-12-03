@@ -101,6 +101,8 @@ import { WebPushStore } from "./webpush/store";
 import { SqlMeter } from "./sql-meter";
 import { ensureChannel } from "./chat-ids";
 import { migrateGroupIds } from "./chat-ids-migrate";
+import { migrateProjects } from "./projects/migrate";
+import { ProjectStore } from "./projects/store";
 
 // 单实例消息中枢 (多账号落地后即每用户一个), 只用休眠 API, 空闲时不计运行时长
 export class Hub extends DurableObject<Env> {
@@ -120,7 +122,7 @@ export class Hub extends DurableObject<Env> {
     const store = new EventStore(sql, (fn) => storage.transactionSync(fn));
     const config = new Config(storage);
     const metrics = new MetricRouter(all, sql);
-    const rooms = new RoomStore(sql);
+    const rooms = new RoomStore(sql, () => this.core.users.ownerId());
     const sockets = new Sockets(
       every,
       (ev) => {
@@ -152,9 +154,9 @@ export class Hub extends DurableObject<Env> {
     pipeline.webpush = webpush;
     pipeline.channelOf = (name) => ensureChannel(chats, name);
     const agentGui = agentGuiOf(sql, all, (f) => sockets.toV1Clients(f), webpush, metrics);
-    this.core = { env, store, presence, registry, config, pipeline, agents, metrics, sockets, spaces, chats, rooms, webpush, files, migrator: new Migrator(storage, files, this.timers), ...parts, mail: new MailStore(sql), tr: new TranslateStore(sql), l2a: attachPlugins(pipeline, env, sql, storage, this.timers, () => this.core), market: new Market(env.PLUGIN_MARKET, sql, () => marketToken(this.core)), users, terms, agentGui, checkPassword, dbSize: () => sql.databaseSize, meter: this.meter };
+    this.core = { env, store, presence, registry, config, pipeline, agents, metrics, sockets, spaces, chats, rooms, projects: new ProjectStore(sql, () => users.ownerId()), webpush, files, migrator: new Migrator(storage, files, this.timers), ...parts, mail: new MailStore(sql), tr: new TranslateStore(sql), l2a: attachPlugins(pipeline, env, sql, storage, this.timers, () => this.core), market: new Market(env.PLUGIN_MARKET, sql, () => marketToken(this.core)), users, terms, agentGui, checkPassword, dbSize: () => sql.databaseSize, meter: this.meter };
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING_TEXT, PONG_TEXT));
-    void ctx.blockConcurrencyWhile(() => migrateGroupIds(this.core, sql, (fn) => storage.transactionSync(fn)).then(() => undefined));
+    void ctx.blockConcurrencyWhile(() => migrateGroupIds(this.core, sql, (fn) => storage.transactionSync(fn)).then(() => migrateProjects(this.core, sql, (fn) => storage.transactionSync(fn), () => this.acct().dir.users())).then(() => undefined));
   }
 
   // 长连接上的人: 主人或子号; 子号查不到账号时当成没有任何群的成员
@@ -197,11 +199,12 @@ export class Hub extends DurableObject<Env> {
     if (!this.accounts) {
       this.accounts = new Accounts(this.meter.store.sql, this.env, (u, ids) => this.kickUser(u, ids));
       this.accounts.joinRoom = (uid, code) => joinRoom(this.core, uid, code);
-      this.accounts.onDelete = (uid) => (this.core.rooms.forget(uid), this.core.chats.reads.forget(uid), this.core.webpush.store.forget(uid));
+      this.accounts.onDelete = (uid) => (this.core.rooms.forget(uid), this.core.projects.forget(uid), this.core.chats.reads.forget(uid), this.core.webpush.store.forget(uid));
       this.accounts.onProfile = (uid) => profileChanged(this.core, uid);
       this.accounts.onRetire = (uid) => retireDev(this.core, uid);
       this.accounts.onForget = (uid) => forgetAccount(this.core, uid);
-      this.accounts.onCreate = (uid) => applyDefaultOn(this.core, [uid]);
+      this.accounts.onCreate = (uid) => (this.core.projects.joinNovice(uid), applyDefaultOn(this.core, [uid]));
+      this.accounts.onSetup = () => migrateProjects(this.core, this.meter.store.sql, (fn) => this.meter.store.transactionSync(fn), () => this.acct().dir.users());
     }
     return this.accounts;
   }
