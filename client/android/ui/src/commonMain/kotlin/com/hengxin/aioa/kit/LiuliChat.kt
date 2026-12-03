@@ -190,6 +190,20 @@ fun liuliChatColors(): LiuliChatColors {
 }
 
 
+/** 一块气泡的材质: 底, 字, 链接 (@别人), 行内代码与剧透底的 tint。 */
+@Immutable
+data class LiuliBubbleMaterial(val bg: Color, val fg: Color, val link: Color, val tint: Color)
+
+/**
+ * 气泡材质的唯一入口, 气泡与正在输入都只从这里取。现在按壁纸取色派生 ([liuliChatColors]);
+ * 琉璃控件引擎 (按控件身后的实际背景取样计算) 落地后只换这个函数。
+ */
+@Composable
+fun liuliBubbleMaterial(mine: Boolean): LiuliBubbleMaterial {
+    val c = liuliChatColors()
+    return if (mine) LiuliBubbleMaterial(c.selfBg, c.selfFg, c.selfLink, c.selfFg) else LiuliBubbleMaterial(c.otherBg, c.otherFg, c.link, c.tint)
+}
+
 /** 消息入场 (index.js llAnimateEnter + markdown.css ll-msg-enter)。 */
 object LiuliMsgMotion {
     const val ENTER_MS = 260

@@ -96,6 +96,8 @@ fun ChatAvatar(who: Who, size: Dp = CHAT_AVATAR, onClick: (() -> Unit)? = null, 
     val scope = rememberCoroutineScope()
     val pop = remember { Animatable(1f) }
     val motion = LocalChatMotion.current
+    // 真人没给照片时用吉祥物图 (红线: 不画首字圈); 只有画廊里没有吉祥物时才回到首字
+    val mascot = LocalMascot.current
     Box(
         Modifier.size(size).graphicsLayer { scaleX = pop.value; scaleY = pop.value }.clip(CircleShape).background(who.tint.copy(alpha = .22f))
             .pointerInput(onClick, onLongClick) {
@@ -106,7 +108,8 @@ fun ChatAvatar(who: Who, size: Dp = CHAT_AVATAR, onClick: (() -> Unit)? = null, 
             },
         contentAlignment = Alignment.Center,
     ) {
-        if (who.icon != null) Icon(who.icon, who.tint, size * .52f)
+        if (mascot != null) mascot(who.id, size)
+        else if (who.icon != null) Icon(who.icon, who.tint, size * .52f)
         else Text(who.name.take(1), who.tint, (size.value * .42f).toInt(), weight = FontWeight.SemiBold)
     }
 }
@@ -161,19 +164,18 @@ fun ChatMessage(
     val motion = LocalChatMotion.current
     val scope = rememberCoroutineScope()
     val press = remember { Animatable(1f) }
-    val glow = remember { Animatable(0f) }
-    // 定位到这条 (点了引用跳过来): 强调色描一圈, 900ms 淡掉
-    LaunchedEffect(flash) { if (flash > 0) { glow.snapTo(1f); glow.animateTo(0f, tween(900, easing = AioaMotion.easeOut)) } }
+    // 定位到这条 (点了引用跳过来): 气泡轻轻弹一下 (不描光圈)
+    LaunchedEffect(flash) { if (flash > 0 && motion != ChatMotion.Off) { press.animateTo(1.04f, Springs.press()); press.animateTo(1f, Springs.bouncy()) } }
     val phase = status?.phase ?: AgentPhase.Done
     val busy = agent && msg.streaming && phase !is AgentPhase.Done && phase !is AgentPhase.Failed
     val lift by animateFloatAsState(if (held && motion != ChatMotion.Off) 1.03f else 1f, Springs.snappy())
     val shape = remember(group, mine) { LiuliBubbleShape(group, mine) }
     val inner = remember(group, mine) { LiuliBubbleClip(group, mine) }
-    val bg = if (mine) lc.selfBg else lc.otherBg
-    val fg = if (mine) lc.selfFg else lc.otherFg
-    val link = if (mine) lc.selfLink else lc.link
+    val mat = liuliBubbleMaterial(mine)
+    val bg = mat.bg
+    val fg = mat.fg
+    val link = mat.link
     val max = if (agent) AGENT_MAX else BUBBLE_MAX
-    val accent = c.accent
     val avatar: @Composable () -> Unit = { FaceSlot(msg.who, group.showsAvatar, busy, face, onAvatar, onAvatarLong) }
     Row(
         Modifier.fillMaxWidth().padding(top = if (group.showsName) LiuliBubble.groupGap else LiuliBubble.rowGap).liuliMsgEnter(enter, mine),
@@ -188,14 +190,6 @@ fun ChatMessage(
                     .onGloballyPositioned(onPlaced)
                     .graphicsLayer { scaleX = press.value * lift; scaleY = press.value * lift; transformOrigin = if (mine) TransformOrigin(1f, 1f) else TransformOrigin(0f, 1f) }
                     .alpha(if (msg.state == SendState.Sending) SENDING_ALPHA else 1f)
-                    .drawWithContent {
-                        val g = glow.value
-                        if (g > 0f) {
-                            val o = 3.dp.toPx()
-                            drawRoundRect(accent.copy(alpha = .5f * g), Offset(-o, -o), Size(size.width + o * 2, size.height + o * 2), CornerRadius(LiuliBubble.radius.toPx() + o))
-                        }
-                        drawContent()
-                    }
                     .dropShadow(shape, LiuliBubble.shadow)
                     .background(bg, shape)
                     .clip(inner)
@@ -220,7 +214,7 @@ fun ChatMessage(
                         content != null -> content(fg)
                         msg.text.isEmpty() -> Unit
                         busy && phase is AgentPhase.Writing -> StreamText(msg.text, fg, true)
-                        else -> LiuliText(msg.text, bodyStyle(fg), fg, link, if (mine) fg else lc.tint, me, max - LiuliBubble.padH * 2)
+                        else -> LiuliText(msg.text, bodyStyle(fg), fg, link, mat.tint, me, max - LiuliBubble.padH * 2)
                     }
                     // 写到一半又去读文件 / 跑工具: 状态挂在正文下面, 不把正文挤走
                     if (agent && body && busy && phase !is AgentPhase.Writing && status != null) AgentStatusLine(phase, status.batch, fg)
@@ -370,19 +364,20 @@ private fun StreamTail(p: String, style: TextStyle, fg: Color) {
 @Composable
 fun TypingBubble(who: Who) {
     val lc = liuliChatColors()
+    val mat = liuliBubbleMaterial(false)
     val t = rememberInfiniteTransition()
     val still = LocalChatMotion.current == ChatMotion.Off
     val shape = remember { LiuliBubbleShape(ChatGroup.Single, false) }
     Row(Modifier.fillMaxWidth().padding(top = LiuliBubble.groupGap).liuliMsgEnter(0, false), verticalAlignment = Alignment.Bottom) {
         ChatAvatar(who)
         Spacer(Modifier.width(AVATAR_GAP))
-        Column(Modifier.dropShadow(shape, LiuliBubble.shadow).background(lc.otherBg, shape).padding(horizontal = LiuliBubble.padH, vertical = LiuliBubble.padV)) {
+        Column(Modifier.dropShadow(shape, LiuliBubble.shadow).background(mat.bg, shape).padding(horizontal = LiuliBubble.padH, vertical = LiuliBubble.padV)) {
             NameLine(who, lc)
             Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 repeat(3) { i ->
                     val k by t.animateFloat(.35f, 1f, infiniteRepeatable(tween(600, easing = AioaMotion.easeOut), RepeatMode.Reverse, StartOffset(i * 200, StartOffsetType.FastForward)))
                     val v = if (still) .6f else k
-                    Box(Modifier.offset(y = (-2).dp * (v - .35f) / .65f).size(6.dp).alpha(v).clip(CircleShape).background(lc.otherFg.copy(alpha = .7f)))
+                    Box(Modifier.offset(y = (-2).dp * (v - .35f) / .65f).size(6.dp).alpha(v).clip(CircleShape).background(mat.fg.copy(alpha = .7f)))
                 }
             }
         }

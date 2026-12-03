@@ -8,7 +8,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -65,6 +72,18 @@ private val DM = listOf(
     ChatMsg("d5", LINMU, "对, 每晚 ||3 点|| 跑", "21:43"),
 )
 
+/** 对照用的第二张壁纸: 亮的暖色底上几团橙黄柔光 (自绘)。 */
+private fun warmWallpaper(w: Int, h: Int): ImageBitmap {
+    val img = ImageBitmap(w, h)
+    CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(img), Size(w.toFloat(), h.toFloat())) {
+        drawRect(Color(0xFFF3E2C8))
+        listOf(Triple(Offset(w * .2f, h * .2f), w * .9f, Color(0xFFF4A64A)), Triple(Offset(w * .9f, h * .75f), w * .8f, Color(0xFFE8C547))).forEach { (c, r, col) ->
+            drawCircle(Brush.radialGradient(listOf(col, col.copy(alpha = 0f)), c, r), r, c)
+        }
+    }
+    return img
+}
+
 @Composable
 private fun LiuliChatPage(title: String, msgs: List<ChatMsg>, group: Boolean) {
     val room = remember { ChatRoomState(ME) { "22:08" }.apply { msgs.forEach { append(it, animate = false) }; names = group; subtitle = if (group) "5 人在线" else "在线" } }
@@ -81,9 +100,9 @@ private fun LiuliChatPage(title: String, msgs: List<ChatMsg>, group: Boolean) {
 /** 聊天页 v9 第二步 (琉璃气泡): 群聊, 单聊, 点开剧透, 打开会话的级联入场帧。 */
 @OptIn(ExperimentalTestApi::class, ExperimentalRoborazziApi::class)
 class ChatLiuliShotTest {
-    private fun scene(page: @Composable () -> Unit, test: androidx.compose.ui.test.DesktopComposeUiTest.() -> Unit) =
+    private fun scene(page: @Composable () -> Unit, warm: Boolean = false, test: androidx.compose.ui.test.DesktopComposeUiTest.() -> Unit) =
         runDesktopComposeUiTest((W * SCALE).toInt(), (H * SCALE).toInt()) {
-            val wall = liuliDefaultWallpaper((W * SCALE).toInt(), (H * SCALE).toInt())
+            val wall = if (warm) warmWallpaper((W * SCALE).toInt(), (H * SCALE).toInt()) else liuliDefaultWallpaper((W * SCALE).toInt(), (H * SCALE).toInt())
             val palette = liuliPalette(liuliSource(wall))
             setContent {
                 CompositionLocalProvider(LocalDensity provides Density(SCALE)) {
@@ -103,6 +122,9 @@ class ChatLiuliShotTest {
     private fun androidx.compose.ui.test.DesktopComposeUiTest.spoiler(): SemanticsNodeInteraction = onAllNodesWithTag(SPOILER_TAG, useUnmergedTree = true)[0]
 
     @Test fun 群聊() = scene({ LiuliChatPage("琉璃 · 设计讨论组", GROUP, true) }) { save("01-chat-group") }
+
+    /** 红线 2: 换一张差异很大的壁纸 (亮, 暖), 气泡与输入区要跟着变。 */
+    @Test fun 群聊_暖色亮壁纸() = scene({ LiuliChatPage("琉璃 · 设计讨论组", GROUP, true) }, warm = true) { save("04-chat-group-warm") }
 
     @Test fun 单聊() = scene({ LiuliChatPage("林木", DM, false) }) { save("02-chat-dm") }
 

@@ -10,11 +10,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.draw.dropShadow
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -75,10 +72,7 @@ private const val TURN_MS = 170
 // motion.css §3: 发送钮按下 scale(0.86) rotate(-12deg)
 private const val SEND_SCALE = 0.86f
 private const val SEND_TURN = -12f
-// motion.css §4 聚焦: 0 0 0 1px brand 0.28, 0 0 18px brand (glow-strength 0.15 x 0.9 + 0.08)
-private val GLOW_BLUR = 18.dp
-private const val GLOW_ALPHA = 0.215f
-private const val RING_ALPHA = 0.28f
+
 
 /** 坞里的芯片 (布局 v2 S08): 写给谁, 引用几条, 附件; onRemove 非空时带 ✕。 */
 @Immutable
@@ -176,7 +170,7 @@ private fun ExtrasTray(open: Boolean, extras: List<ChatAction>, onClose: () -> U
 /**
  * 输入区, 琉璃浮动输入布局 (input-bar.css, motion.css §3 §4): 一块贴底的亚克力 (上两角 18), 里面一条输入框;
  * 框左边 + 与 @ 两颗 28 的圆钮 (onMention 为 null 时没有 @, 单聊), 右边 30 的主色发送钮 (纸飞机), 按下缩小并转 -12 度;
- * 聚焦时外框亮起一圈主色光晕。running = 有回复在跑: 输入框空着时发送钮换成停止钮 (有字仍是发送, 运行中也能插话);
+ * 源码聚焦时的主色光晕按红线不做 (不要光晕)。running = 有回复在跑: 输入框空着时发送钮换成停止钮 (有字仍是发送, 运行中也能插话);
  * extras 非空时 + 号展开 [ExtrasTray] 并转 45 度。发送由调用方插入气泡并清空文字, 气泡入场见 [liuliMsgEnter]。
  */
 @Composable
@@ -201,8 +195,6 @@ fun ChatComposer(
     onMention: (() -> Unit)? = null,
 ) {
     val c = Aioa.colors
-    var focused by remember { mutableStateOf(false) }
-    val glow by animateFloatAsState(if (focused) 1f else 0f, liuliSpec(tween(LiuliMotion.DUR_MS, easing = LiuliMotion.ease)), label = "focus")
     val area = RoundedCornerShape(topStart = INPUT_R, topEnd = INPUT_R)
     val field = RoundedCornerShape(INPUT_R)
     Column(modifier.fillMaxWidth()) {
@@ -213,9 +205,7 @@ fun ChatComposer(
         }
         Column(
             Modifier.fillMaxWidth()
-                .dropShadow(area, Shadow(GLOW_BLUR, c.accent.copy(alpha = GLOW_ALPHA * glow)))
                 .background(c.acrylic.copy(alpha = AREA_ALPHA), area)
-                .border(1.dp, c.accent.copy(alpha = RING_ALPHA * glow), area)
                 .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 10.dp),
         ) {
             if (chips.isNotEmpty()) ChipRow(chips)
@@ -232,7 +222,7 @@ fun ChatComposer(
                 Box(Modifier.weight(1f).padding(start = 10.dp, end = 8.dp, top = 10.dp, bottom = 10.dp)) {
                     if (text.isEmpty()) Text(placeholder, c.textSecondary, INPUT_SP)
                     BasicTextField(
-                        text, onText, Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }, maxLines = 6,
+                        text, onText, Modifier.fillMaxWidth(), maxLines = 6,
                         textStyle = TextStyle(color = c.text, fontSize = INPUT_SP.sp, fontFamily = LocalFonts.current.text),
                         cursorBrush = SolidColor(c.accent),
                     )
