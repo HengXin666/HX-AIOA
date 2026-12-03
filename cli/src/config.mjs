@@ -7,6 +7,7 @@ const DIR = process.env.HXAIOA_HOME || join(homedir(), ".hxaioa");
 const CONFIG = join(DIR, "config.json");
 const STATE = join(DIR, "state.json");
 const BRIEF = join(DIR, "brief.json");
+const CTX = join(DIR, "ctx.json");
 const PRIVATE = 0o600;
 
 function readJson(path) {
@@ -69,6 +70,11 @@ export function saveHead(channel, seq) {
   s.last = Math.max(s.last, seq);
   writeJson(STATE, s);
 }
+
+/** 外接令牌 (#266): { profiles: { 名字: { server, token, id, name, cursor } } }, 和群 Agent 的密钥分开存。 */
+export const loadCtx = () => readJson(CTX);
+export const saveCtx = (c) => writeJson(CTX, c);
+export const ctxPath = CTX;
 
 /** 简报缓存: next 按版本只在变化时拿全文。 */
 export const loadBrief = () => readJson(BRIEF);
