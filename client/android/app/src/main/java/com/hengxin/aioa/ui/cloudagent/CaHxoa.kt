@@ -1,9 +1,9 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.kit.Dot
 import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.Sheet
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,12 +11,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.hengxin.aioa.kit.AioaShape
+import com.hengxin.aioa.kit.liuliWash
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -73,6 +74,7 @@ private val LABEL_RE = Regex("^[a-zA-Z0-9][a-zA-Z0-9._-]{0,31}$")
 private const val LABEL_FALLBACK = "cloud-agent"
 private const val PROMPT_MAX_DP = 160
 private const val TOKENS_MAX_DP = 200
+private val BOX = RoundedCornerShape(AioaShape.control)
 
 private fun labelOf(name: String): String {
     val s = name.lowercase().replace(Regex("[^a-z0-9._-]+"), "-").trimStart('-', '.', '_').take(LABEL_MAX)
@@ -164,7 +166,7 @@ internal fun HxoaSheet(conns: List<HxoaConn>, agent: String, onClose: () -> Unit
                 }
             }
             if (cur != null && cur.tokens.isNotEmpty()) Column(
-                Modifier.fillMaxWidth().heightIn(max = TOKENS_MAX_DP.dp).clip(RoundedCornerShape(10.dp)).background(c.surfaceAlt).verticalScroll(rememberScrollState()).padding(4.dp),
+                Modifier.fillMaxWidth().heightIn(max = TOKENS_MAX_DP.dp).liuliWash(BOX).verticalScroll(rememberScrollState()).padding(4.dp),
             ) {
                 cur.tokens.forEach { t -> TokenRow(t, busy, { copy(t) }, { drop(t) }) }
             }
@@ -174,7 +176,7 @@ internal fun HxoaSheet(conns: List<HxoaConn>, agent: String, onClose: () -> Unit
             }
             if (prompt.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("连接提示", c.textSecondary, 12)
-                Text(prompt, c.text, 13, Modifier.fillMaxWidth().heightIn(max = PROMPT_MAX_DP.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, c.border, RoundedCornerShape(10.dp)).verticalScroll(rememberScrollState()).padding(10.dp), maxLines = Int.MAX_VALUE)
+                Text(prompt, c.text, 13, Modifier.fillMaxWidth().heightIn(max = PROMPT_MAX_DP.dp).liuliWash(BOX).verticalScroll(rememberScrollState()).padding(10.dp), maxLines = Int.MAX_VALUE)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     HxButton("复制", { copyText(context, prompt); toastOf(context, "已复制连接提示") }, size = HxButtonSize.Sm, icon = "copy")
                     HxButton("放进输入框", { onPrompt(prompt) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm)
@@ -201,7 +203,7 @@ private fun WsRow(w: HxoaWs, all: List<HxoaWs>, selected: Boolean, divider: Bool
 private fun TokenRow(t: HxoaToken, busy: String, onCopy: () -> Unit, onDrop: () -> Unit) {
     val c = Aioa.colors
     Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.size(7.dp).clip(CircleShape).background(if (t.online) c.success else c.textSecondary.copy(alpha = 0.4f)))
+        Dot(if (t.online) c.success else c.border)
         Text(t.label, c.text, 13, Modifier.weight(1f), weight = FontWeight.Medium)
         if (t.auto) Text("自动配对", c.textSecondary, 11)
         if (t.home != null) Text("带 home 库", c.textSecondary, 11)

@@ -25,6 +25,8 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.kit.GlassBox
+import com.hengxin.aioa.kit.Hairline
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.AreaChart
 import com.hengxin.aioa.kit.CountUp
@@ -71,7 +73,7 @@ internal fun OverviewSpace() {
     Pulse(Modifier.padding(top = 16.dp).enter(1))
     Column(Modifier.enter(2)) {
         HomeSection("需要我", 2, strong = true) {
-            HomeRow("DSH 请求部署到生产", "镜像已推送, 健康检查通过", "1 分钟前", lead = { Glyph("bot", c.warning) }) {
+            HomeRow("DSH 请求部署到生产", "镜像已推送, 健康检查通过", "1 分钟前", lead = { AgentFace("DSH", 36.dp) }) {
                 Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     HxButton("允许", {}, size = HxButtonSize.Sm)
                     HxButton("先不", {}, variant = HxButtonVariant.Secondary, size = HxButtonSize.Sm)
@@ -93,7 +95,7 @@ internal fun OverviewSpace() {
         SectionTitle("资源", action = "全部")
         Panel(Modifier.fillMaxWidth()) {
             HostBlock("hx-pxy", "VPS · 东京", 0.18f, 0.41f, listOf(12f, 15f, 14f, 22f, 18f, 16f, 19f, 18f, 24f, 17f, 20f), pal.chart2)
-            Box(Modifier.fillMaxWidth().height(1.dp).background(c.border.copy(alpha = 0.5f)))
+            Hairline()
             HostBlock("nas-01", "家里 · 群晖", 0.06f, 0.58f, listOf(5f, 7f, 6f, 9f, 6f, 5f, 7f, 6f, 8f, 6f, 7f), pal.chart5)
         }
     }
@@ -232,9 +234,7 @@ private fun PluginTile(icon: String, title: String, n: Int, unit: String, tone: 
     Panel(modifier.pointerTap {}) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(tone.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-                    Icon(icon, tone, 16.dp)
-                }
+                GlassBox(30.dp) { Icon(icon, tone, 16.dp) }
                 Spacer(Modifier.weight(1f))
                 Text("插件", c.textSecondary, 10, Modifier.clip(RoundedCornerShape(5.dp)).background(c.surfaceAlt).padding(horizontal = 5.dp, vertical = 1.dp))
             }

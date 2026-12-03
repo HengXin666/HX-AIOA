@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.groupinfo
 
+import com.hengxin.aioa.kit.Hairline
 import com.hengxin.aioa.kit.LiuliPage
 import com.hengxin.aioa.kit.ListGroup
 import com.hengxin.aioa.kit.page
@@ -45,7 +46,6 @@ import com.hengxin.aioa.kit.pointerTap
 
 // 群聊设置 / 成员 / Agent 设置共用的小件, 照画廊 GroupInfoDemo 搬过来
 internal const val ICON_NEXT = "chevron-right"
-internal const val LINE_ALPHA = 0.5f
 private val TILE = 52.dp
 
 /** 群聊设置里叠的子页: 成员与 Agent, Agent 设置, 查找记录, 群文件, 精选。 */
@@ -107,7 +107,7 @@ internal fun GiToggle(label: String, on: Boolean, divider: Boolean, sub: String 
 internal fun GiDanger(label: String, divider: Boolean, onClick: () -> Unit) {
     val c = Aioa.colors
     Column(Modifier.fillMaxWidth().pointerTap(onClick)) {
-        if (divider) Box(Modifier.padding(start = 14.dp).fillMaxWidth().height(1.dp).background(c.border.copy(alpha = LINE_ALPHA)))
+        if (divider) Hairline(Modifier.padding(start = 14.dp))
         Text(label, c.danger, 15, Modifier.padding(14.dp), weight = FontWeight.Medium)
     }
 }

@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.report
 
+import com.hengxin.aioa.kit.Dot
+import com.hengxin.aioa.kit.heatTint
 import androidx.compose.foundation.shape.CircleShape
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.ListGroup
@@ -242,10 +244,16 @@ private fun Configs(counts: List<ConfigCount>, modifier: Modifier) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 pair.forEachIndexed { k, item ->
                     val tone = tones[(row * 2 + k) % tones.size]
-                    Column(Modifier.weight(1f).clip(RoundedCornerShape(AioaShape.container)).background(tone.copy(alpha = 0.08f)).padding(12.dp)) {
-                        if (item.value != null) CountUp(item.value, 24, c.text, delayMs = 60 * (row * 2 + k)) else Text("-", c.textSecondary, 24)
-                        Text(item.label, c.text, 13)
-                        Text(item.note, c.textSecondary, 11)
+                    // 一格一张 Kit 分组卡, 这一格的颜色只点在说明前的圆点上
+                    ListGroup(Modifier.weight(1f)) {
+                        Column(Modifier.padding(12.dp)) {
+                            if (item.value != null) CountUp(item.value, 24, c.text, delayMs = 60 * (row * 2 + k)) else Text("-", c.textSecondary, 24)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Dot(tone)
+                                Text(item.label, c.text, 13)
+                            }
+                            Text(item.note, c.textSecondary, 11)
+                        }
                     }
                 }
                 if (pair.size == 1) Box(Modifier.weight(1f))
@@ -305,13 +313,17 @@ private fun Github(chat: ChatModel, r: WeekReport, modifier: Modifier) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             week.forEach { d ->
-                Box(Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(AioaShape.tag)).background(pal.chart4.copy(alpha = 0.15f + 0.85f * d.commits / mx)), contentAlignment = Alignment.Center) {
+                // 热力格的实色分级 (Kit heatTint), 不叠透明度
+                val heat = if (d.commits == 0) c.surfaceAlt else heatTint(c.surfaceAlt, pal.chart4, 1 + (HEAT_LEVELS - 1) * d.commits / mx)
+                Box(Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(AioaShape.tag)).background(heat), contentAlignment = Alignment.Center) {
                     Text("${d.commits}", c.text, 12, weight = FontWeight.SemiBold)
                 }
             }
         }
     }
 }
+
+private const val HEAT_LEVELS = 4
 
 @Composable
 internal fun Section(title: String, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {

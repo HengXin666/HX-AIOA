@@ -13,11 +13,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.R
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.Liuli
 import com.hengxin.aioa.kit.GeneratedTokens
 import com.hengxin.aioa.net.ApiFailure
 import com.hengxin.aioa.net.ErrKind
@@ -96,7 +98,6 @@ object AvatarUploads {
     }
 }
 
-private const val SCRIM_ALPHA = 0.45f
 private const val TRACK_ALPHA = 0.3f
 private const val PCT_SCALE = 100
 private val RING = 3.dp
@@ -108,7 +109,7 @@ fun UploadingAvatar(job: AvatarJob?, size: Dp, modifier: Modifier = Modifier, av
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         avatar()
         if (job?.running != true) return@Box
-        Box(Modifier.size(size).clip(CircleShape).background(Aioa.colors.scrim.copy(alpha = SCRIM_ALPHA)))
+        Box(Modifier.size(size).clip(CircleShape).background(SolidColor(Aioa.colors.scrim), alpha = Liuli.DIALOG_SCRIM))
         val track = ON_SCRIM.copy(alpha = TRACK_ALPHA)
         if (job.progress >= 1f) {
             CircularProgressIndicator(Modifier.size(size), color = ON_SCRIM, strokeWidth = RING, trackColor = track)

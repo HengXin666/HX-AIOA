@@ -18,12 +18,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
@@ -65,15 +65,16 @@ fun main() = application {
         title = "HX-AIOA 组件画廊",
         state = rememberWindowState(placement = WindowPlacement.Maximized),
     ) {
-        var appearance by remember { mutableStateOf(Appearance()) }
+        var appearance by remember { mutableStateOf(Appearance(dark = true)) }
+        var wall by remember { mutableStateOf(Wall.LIULI) }
         var page by remember { mutableStateOf(Page.STANDARD) }
         var device by remember { mutableStateOf(Device.PHONE) }
         var zoom by remember { mutableStateOf(screenZoom()) }
         val base = LocalDensity.current
         CompositionLocalProvider(LocalDensity provides Density(base.density * zoom, base.fontScale)) { AioaTheme(appearance) {
             Row(Modifier.fillMaxSize().background(Aioa.colors.surface).padding(GAP), horizontalArrangement = Arrangement.spacedBy(GAP)) {
-                Controls(appearance, { appearance = it }, page, { page = it }, device, { device = it }, zoom, { zoom = it })
-                Stage(device) { page.content() }
+                Controls(appearance, { appearance = it }, wall, { wall = it }, page, { page = it }, device, { device = it }, zoom, { zoom = it })
+                Stage(device) { Screen(appearance, wall) { page.content() } }
             }
         } }
     }
@@ -101,27 +102,32 @@ fun Stage(device: Device, content: @Composable () -> Unit) {
         val outer = LocalDensity.current
         Box(Modifier.size(device.size * scale).clip(shape).border(1.dp, Aioa.colors.border, shape)) {
             CompositionLocalProvider(LocalDensity provides Density(outer.density * scale, outer.fontScale)) {
-                Screen(content)
+                content()
             }
         }
     }
 }
 
+/** 一屏: 琉璃底 (壁纸 + 取色 + LocalLiuli) 上的 App 骨架, 页面在可滚动的一列里。 */
 @Composable
-fun Screen(content: @Composable () -> Unit) {
+fun Screen(appearance: Appearance = Appearance(), wall: Wall = Wall.LIULI, content: @Composable () -> Unit) {
     var tab by remember { mutableStateOf(NAV.first().key) }
-    AppScaffold(NAV, tab, { tab = it }) {
-        Column(Modifier.fillMaxSize().background(Aioa.colors.background).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 20.dp)) {
-            content()
+    LiuliStage(appearance, wall) {
+        AppScaffold(NAV, tab, { tab = it }) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 20.dp)) {
+                content()
+            }
         }
     }
 }
 
-/** 左侧调节区: 明暗, 主题色, 圆角, 密度, 页面。改动即时生效。 */
+/** 左侧调节区: 壁纸, 主题色, 圆角, 密度, 页面。改动即时生效。 */
 @Composable
 private fun Controls(
     a: Appearance,
     set: (Appearance) -> Unit,
+    wall: Wall,
+    setWall: (Wall) -> Unit,
     page: Page,
     setPage: (Page) -> Unit,
     device: Device,
@@ -135,10 +141,8 @@ private fun Controls(
         Group("页面") { Page.entries.forEach { Chip(it.title, it == page) { setPage(it) } } }
         Group("缩放") { ZOOMS.forEach { z -> Chip("${(z * 100).toInt()}%", kotlin.math.abs(z - zoom) < 0.13f) { setZoom(z) } } }
         Group("设备") { Device.entries.forEach { Chip(it.title, it == device) { setDevice(it) } } }
-        Group("明暗") {
-            Chip("明亮", !a.dark) { set(a.copy(dark = false)) }
-            Chip("黑夜", a.dark) { set(a.copy(dark = true)) }
-        }
+        // 只做暗色 (琉璃); 主色从壁纸取
+        Group("壁纸") { Wall.entries.forEach { Chip(it.title, it == wall) { setWall(it) } } }
         AppearanceEditor(a, set)
         Text("改代码后窗口自动刷新 (热重载)。按住图表可看数值。", c.textSecondary, 12)
     }

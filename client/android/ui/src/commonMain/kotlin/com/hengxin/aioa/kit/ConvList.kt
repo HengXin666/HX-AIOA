@@ -1,5 +1,5 @@
 // HX-UI: Item。琉璃会话列表 (#256): 排法与状态照 qqnt-liuli-theme assets/layout.css .recent-contact-item 与 lists.css (圆角 12, 外边距 0 6, 按下 brand 8%, 未读名字 600, 免打扰灰胶囊与摘要 0.72,
-// 头像放大 1.06, 群头像圆角 12 好友圆形, 选中实底), 字号照 typography.css (名 14 / 500, 摘要 12, 时间 11 on-glass-3); 置顶组照 pin-groups.css (底板 acrylic 28% + brand 9%, 标题 "置顶 · N", 收起剩 8 高); 行高按手机 64。
+// 头像放大 1.06, 群头像圆角 12 好友圆形, 选中实底), 字号照 typography.css (名 14 / 500, 摘要 12, 时间 11 on-glass-3); 置顶组照 pin-groups.css (底板 acrylic 28% + brand 9%, 标题 "置顶 · N", 收起时不画底板); 行高按手机 64。
 package com.hengxin.aioa.kit
 
 import androidx.compose.animation.core.animateFloatAsState
@@ -59,9 +59,8 @@ private const val TIME_SP = 11
 private const val LETTER_SP = 15
 // 免打扰摘要 0.72 (lists.css §3)。未读不画左侧光条 (用户 2026-12-04: 不要), 只靠加粗名称 + 未读数
 private const val MUTED_SUMMARY = 0.72f
-// pin-groups.css: 底板 acrylic 28% 叠 brand 9%; 收起时剩 8 高; 时间列左侧 11 的图钉
+// pin-groups.css: 底板 acrylic 28% 叠 brand 9%; 收起时只剩标题 (不留空底板); 时间列左侧 11 的图钉
 private const val PIN_WASH = 0.09f
-private val PIN_STUB = 8.dp
 private val PIN_ICON = 11.dp
 private val PIN_HEAD_PAD = 12.dp
 // lists.css 278-291 选中: 上下内缩 2, 顶部 10% 高光渐变到 55%, 1px 白 10% 内描边, 投影 0 6 16 -6 选中色 0.6
@@ -190,15 +189,10 @@ fun ConvRow(line: ConvLine, lead: @Composable () -> Unit, modifier: Modifier = M
     }
 }
 
-/** 置顶组的标题: "置顶 · N" + 右侧箭头 (pin-groups.css .liuli-pin-heading, 左距 12); 收起时下面留 8 高的组底板。 */
+/** 置顶组的标题: "置顶 · N" + 右侧箭头 (pin-groups.css .liuli-pin-heading, 左距 12); 收起时下面不留底板 (空底板像一条暗条)。 */
 @Composable
 fun PinFold(count: Int, open: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
-    val plateColor = pinPlate()
-    val stub by animateFloatAsState(if (open) 0f else 1f, liuliToggle(), label = "stub")
-    Column(modifier.fillMaxWidth()) {
-        LiuliHeading("置顶 · $count", open, onToggle, Modifier.padding(horizontal = PIN_HEAD_PAD))
-        if (stub > 0f) Box(Modifier.fillMaxWidth().height(PIN_STUB * stub).drawBehind { plate(PinPos.Single, plateColor.copy(alpha = plateColor.alpha * stub)) })
-    }
+    LiuliHeading("置顶 · $count", open, onToggle, modifier.fillMaxWidth().padding(horizontal = PIN_HEAD_PAD))
 }
 
 /** 预览行: 群里写 "发送人: 内容", 单聊与自己的备忘只写内容。 */

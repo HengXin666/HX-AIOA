@@ -11,8 +11,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import com.hengxin.aioa.kit.AlertDialog
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.MaterialTheme
+import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.CheckBox
 import androidx.compose.material3.Text
 import com.hengxin.aioa.kit.TextButton
 import androidx.compose.runtime.Composable
@@ -70,7 +70,7 @@ fun AddHostDialog(onClose: () -> Unit) {
                     Field(name, { name = it.trim().lowercase() }, Modifier.fillMaxWidth(), label = "名字 (如 nas-01)")
                     Hint("小写字母, 数字和 -, 卡片上显示这个名字。")
                     Row(Modifier.fillMaxWidth().clickable { shell = !shell }.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(shell, { shell = it })
+                        CheckBox(shell)
                         Text("允许终端", fontSize = 14.sp)
                     }
                     Hint("终端以安装用户的权限运行, 建议用普通用户安装; 需要 python3。每次打开都要输入密码, 15 分钟无操作自动断开。")
@@ -78,7 +78,7 @@ fun AddHostDialog(onClose: () -> Unit) {
                     Hint("需要 Node 22+。命令里有这台主机专用的 key, 只显示这一次, 别发给别人。")
                     SelectionContainer { Text(cmd, Modifier.padding(top = 8.dp), fontSize = 12.sp, fontFamily = FontFamily.Monospace) }
                 }
-                if (error.isNotEmpty()) Text(error, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+                if (error.isNotEmpty()) Text(error, Modifier.padding(top = 8.dp), color = Aioa.colors.danger, fontSize = 13.sp)
             }
         },
         confirmButton = {
@@ -126,7 +126,7 @@ fun ShellPasswordDialog(subject: String, onClose: () -> Unit, onTicket: (String)
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 )
-                if (error.isNotEmpty()) Text(error, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+                if (error.isNotEmpty()) Text(error, Modifier.padding(top = 8.dp), color = Aioa.colors.danger, fontSize = 13.sp)
             }
         },
         confirmButton = {
@@ -150,7 +150,7 @@ fun ShellPasswordDialog(subject: String, onClose: () -> Unit, onTicket: (String)
 
 @Composable
 private fun Hint(text: String) {
-    Text(text, Modifier.padding(top = 4.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.outline)
+    Text(text, Modifier.padding(top = 4.dp), fontSize = 12.sp, color = Aioa.colors.textSecondary)
 }
 
 private const val DELETE = "DELETE"
@@ -180,7 +180,7 @@ fun DeleteHostDialog(subject: String, onClose: () -> Unit) {
         text = {
             Column {
                 Text("会吊销这台主机的 key, 探针立刻断开且再也连不上, 卡片和历史状态一并清掉。")
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                error?.let { Text(it, color = Aioa.colors.danger) }
             }
         },
         confirmButton = {
@@ -191,7 +191,7 @@ fun DeleteHostDialog(subject: String, onClose: () -> Unit) {
                     busy = false
                     if (r.error == null) onClose() else error = r.error
                 }
-            }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+            }) { Text("删除", color = Aioa.colors.danger) }
         },
         dismissButton = { TextButton(enabled = !busy, onClick = onClose) { Text(CANCEL) } },
     )

@@ -32,7 +32,7 @@ sealed interface Need {
 
     data class Task(val task: TaskSnapshot) : Need {
         override val id get() = "t:${task.id}"
-        override val icon get() = "bot"
+        override val icon get() = "list-checks"
         override val title get() = task.prompt?.question?.takeIf { it.isNotBlank() } ?: task.title
         override val meta get() = task.agent + if (task.prompt?.danger == true) " · 高风险" else ""
     }

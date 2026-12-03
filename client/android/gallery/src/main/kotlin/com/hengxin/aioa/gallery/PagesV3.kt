@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.kit.page
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.AreaChart
 import com.hengxin.aioa.kit.Card
@@ -64,7 +65,7 @@ internal val TABS = listOf(
 /** 一级页: 首页顶栏 + 置顶标签 + 一列卡片 (页边距 16, 卡距 12), 与 App 的 PageColumn 同一套。 */
 @Composable
 fun PgRoot(title: String, tab: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().background(Aioa.colors.background)) {
+    Column(Modifier.fillMaxSize().background(Aioa.colors.page)) {
         HomeTopBar(title, false, {}, {}, false, {}, dot = true)
         SpaceTabs(TABS, tab, {})
         Column(
