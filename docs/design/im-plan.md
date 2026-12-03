@@ -7,9 +7,9 @@
 - 群 = 事件的 `channel` (推送方决定); 没写按来源名; 本人设备发的归 "备忘"。
 - 层级 (#259): 工作区 → 项目 → 域 → 群, 详见 [projects.md](../api/projects.md)。
   - 工作区: 目录树的根, 像文件夹; 人按工作区归类, 一人可属多个; 内置 "新手村" 人人都在。
-  - 项目: 只属于一个工作区, 可见性 `public` / `workspace` / `invite`; 看得到即可读可发, 项目成员才收推送。
+  - 项目: 只属于一个工作区, 可见性 `public` / `workspace` / `invite`; 看得到即可读可发, 发言或点加入成为成员, 成员才收推送。
   - 域: 项目内的固定划分, 全员看到同一结构, 不嵌套。
-  - 群: 在域里或平铺在项目下, 只在一处; 没位置的是 "未归类"; `dm:*` 归内置 "私聊" 项目。
+  - 群: 在域里或平铺在项目下, 只在一处; 没位置的是 "未归类"; `dm:*` 归内置 "私聊" 项目 (`j:dm`, 不存库)。
 - 消息唯一标识 = 服务端 `seq` (单调递增), 客户端一切缓存以它为键。
 
 ### 存储 (主库 SQL)
@@ -19,16 +19,19 @@ workspace         (id TEXT PK, name, create_project TEXT 'anyone'|'approval'|'ad
 workspace_member  (workspace, member, role TEXT 'admin'|'member', joined, PRIMARY KEY (workspace, member))  -- 索引 member
 project           (id TEXT PK, workspace, name, access TEXT 'public'|'workspace'|'invite', status TEXT 'active'|'pending', created_by, created, ord)
 project_member    (project, member, role TEXT 'admin'|'member', joined, PRIMARY KEY (project, member))      -- 索引 member
-project_invite    (hash TEXT PK, project, expires, uses, max)
+project_invite    (hash TEXT PK, project, expires, uses, max)     -- hxp_ 码的哈希
 domain            (id TEXT PK, project, name, ord)
 chat_place        (channel TEXT PK, project, domain NULL, ord)   -- 没有行 = 未归类
+chat_pref         (grp, uid, prefs, PRIMARY KEY (grp, uid))       -- 只经项目进群的人的置顶
 notify_pref       (uid, target, mode TEXT 'mute'|'all'|'default', PRIMARY KEY (uid, target))  -- target = 群或 d:<域>
 ```
 
-- `project.status = 'pending'` 是等审批的项目, 只有发起人与工作区管理员看得到。
-- 全局 "所有消息都提醒" 放个人 `settings`; 星标是个人的, 放每人 KV `projectStars:<userId>`。
-- 不物化成员: 加入项目不往 `room_member` 写行, `RoomStore.members` / `roomsOf` 读时合并 `room_member` 与项目成员, 推送扇出等调用点不用改。加入, 退出项目各只写一行, 不随群数放大写入。
-- 下发: `projects` 帧按人计算 (全部工作区的名字 + 我看得到的项目及其域与群位置), 变化只推给受影响的人。
+- `project.status = 'pending'` 是等审批的项目, 只有发起人, 系统管理员与本工作区管理员看得到。
+- `chat_pref (grp, uid, prefs)`: 只经项目进群的人的置顶; 他们没有 `room_member` 行, 不能写进那里, 否则会变成直接成员。
+- 全局 "所有消息都提醒" 是个人设置键 `notifyAll`; 星标是个人的, 放每人 KV `projectStars:<userId>`。
+- 不物化成员: 加入项目不往 `room_member` 写行, `RoomStore.members` / `roomsOf` 用一条 `UNION ALL ... GROUP BY` 合并 `room_member` 与项目成员, 推送扇出等调用点不用改。加入, 退出项目各只写一行, 不随群数放大写入。
+- 下发: `projects` 帧按人计算, 前台连接在 `welcome` 后推整份, 之后按项目推 upsert / remove 增量, 同一人约 400ms 内的变化合并一帧, 只推给受影响且在线的人。
+- 迁移: `chatFolders` 里的群平铺进系统建的邀请制项目 "我的项目", `chatFolders` 等两端改读 `projects` 帧后再删; 旧 `muted` 迁入 `notify_pref`, 群资料改给 `notify`, 旧端仍收到派生的 `muted`。
 
 ### 为什么不用一个 KV 存整棵树
 
