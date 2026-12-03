@@ -34,21 +34,21 @@ private val grain: ImageBitmap by lazy {
 }
 
 /**
- * 背景三层: 竖向底色 (上略亮下略深), 左上一团冷灰蓝天光 + 右下一点紫, 再铺 3% 颗粒。
+ * 背景三层: 竖向底色 (深色从井色到纯黑, 与页面底同一档), 左上一团冷灰蓝天光 + 右下一点紫, 再铺 3% 颗粒。
  * 天光只改明度不改色相太多, 气泡和文字的对比不受影响。
  */
 @Composable
 fun Modifier.chatBackdrop(): Modifier {
     val dark = Aioa.tokens.dark
     return drawWithCache {
-        val base = if (dark) Brush.verticalGradient(listOf(Color(0xFF15161A), Color(0xFF0E0E11)))
+        val base = if (dark) Brush.verticalGradient(listOf(Graphite.g1, Graphite.g0))
         else Brush.verticalGradient(listOf(Color(0xFFF6F7F9), Color(0xFFEDEFF3)))
         val sky = Brush.radialGradient(
-            listOf(if (dark) Color(0xFF2A3244).copy(alpha = .55f) else Color.White, Color.Transparent),
+            listOf(if (dark) Color(0xFF2A3244).copy(alpha = .30f) else Color.White, Color.Transparent),
             Offset(size.width * .15f, -size.height * .04f), size.width * 1.1f,
         )
         val warm = Brush.radialGradient(
-            listOf(if (dark) Color(0xFF2B2440).copy(alpha = .35f) else Color(0xFFE6E3F3).copy(alpha = .6f), Color.Transparent),
+            listOf(if (dark) Color(0xFF2B2440).copy(alpha = .15f) else Color(0xFFE6E3F3).copy(alpha = .6f), Color.Transparent),
             Offset(size.width * 1.05f, size.height * .78f), size.width * .9f,
         )
         val noise = ShaderBrush(ImageShader(grain, TileMode.Repeated, TileMode.Repeated))

@@ -183,7 +183,7 @@ fun Glyph(icon: String, tint: Color = Aioa.colors.text) = GlyphBox { Icon(icon, 
 fun GlyphBox(content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(AioaShape.control - 2.dp)
     val base = Modifier.size(LEAD.dp)
-    val skin = if (Aioa.tokens.dark) base.aioaSurface(AioaSurface.raised, shape).clip(shape) else base.clip(shape).background(Aioa.colors.surfaceAlt)
+    val skin = if (Aioa.tokens.dark) base.aioaSurface(AioaSurface.glass, shape).clip(shape) else base.clip(shape).background(Aioa.colors.surfaceAlt)
     Box(skin, contentAlignment = Alignment.Center) {
         content()
     }

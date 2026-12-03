@@ -158,6 +158,13 @@ jobs:
         with:
           gradle-version: "9.9.3"
 
+      # 截图环境没有中文字体时中文画成方块; 装 Noto Sans CJK (安卓上的默认中文字体), 走 fontconfig 回退
+      - name: 安装中文字体
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends fonts-noto-cjk
+          fc-list :lang=zh family | head -n 3
+
       - name: 录制基线 (目标分支)
         if: github.event_name == 'pull_request'
         working-directory: client/android
@@ -178,6 +185,14 @@ jobs:
           fi
 
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: screenshots-${{ github.run_number }}
           path: client/android/ui/build/outputs/roborazzi/
+
+      # App 主要页面 (AppShotsTest, 412x915 dp 亮暗各一张) 单独一个产物, 方便只拉这一组看
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: app-shots-${{ github.run_number }}
+          path: client/android/ui/build/outputs/roborazzi/app/

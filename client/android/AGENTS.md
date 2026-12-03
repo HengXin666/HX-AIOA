@@ -76,4 +76,4 @@ JAVA_HOME=/usr/lib/jvm/java-17-openjdk ./gradlew :ui:recordRoborazziDesktop -Pde
 ./gradlew :app:testDebugUnitTest                                                                        # 需要安卓 SDK, CI 出包前跑 (含 LayoutLintTest)
 ```
 
-界面改动截亮暗两张手机宽度图自检; 插件界面与应用其它页面的并排对照图由 `PluginViewCompareTest` 出到 `ui/build/outputs/roborazzi/compare/`; Kit 件与页头背景亮暗各一张由 `AioaKitShotTest` 出到 `ui/build/outputs/roborazzi/kit/`, 画廊 "AIOA Kit" 页是同一组件。`:app` 要安卓 SDK: 没有 `local.properties` 时给环境变量 `ANDROID_HOME`。
+界面改动截亮暗两张手机宽度图自检; 插件界面与应用其它页面的并排对照图由 `PluginViewCompareTest` 出到 `ui/build/outputs/roborazzi/compare/`; Kit 件与页头背景亮暗各一张由 `AioaKitShotTest` 出到 `ui/build/outputs/roborazzi/kit/`, 画廊 "AIOA Kit" 页是同一组件。 App 主要页面 (总线根托盘收起 / 展开, 群聊, 资源站, 主机详情, 参与者站, 我) 由 `AppShotsTest` 按页面代码的排法用 kit 件复刻, 412x915 dp 亮暗各一张出到 `ui/build/outputs/roborazzi/app/` (页面结构改了同步 `AppPages*.kt`); CI "安卓构建" 的截图 job 装了 Noto Sans CJK, 产物 `app-shots-<run 号>` 与 `screenshots-<run 号>`, 拉取: `gh run download <run id> -n app-shots-<run 号> -D <目录>`。本机截图没有中文字体也会画成方块, 先装 `fonts-noto-cjk`。`:app` 要安卓 SDK: 没有 `local.properties` 时给环境变量 `ANDROID_HOME`。
