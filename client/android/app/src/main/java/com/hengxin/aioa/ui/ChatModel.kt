@@ -126,6 +126,9 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
         loaded = false
     }
 
+    /** 离线条上的 [重连] (S16): 立刻重新建连, 不等退避。 */
+    fun reconnect() = socket.restart()
+
     fun onConfigSaved() {
         configured = ConfigStore.load(getApplication<Application>()) != null
         socket.restart()
