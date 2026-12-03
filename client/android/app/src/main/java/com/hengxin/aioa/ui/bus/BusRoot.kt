@@ -10,62 +10,61 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.data.Me
+import com.hengxin.aioa.kit.ActivityFold
 import com.hengxin.aioa.kit.ActivityItem
-import com.hengxin.aioa.kit.ActivityStrip
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.AioaMotion
+import com.hengxin.aioa.kit.BrandAvatar
 import com.hengxin.aioa.kit.BusEmpty
-import com.hengxin.aioa.kit.DropMenu
+import com.hengxin.aioa.kit.HomeTopBar
 import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.Island
 import com.hengxin.aioa.kit.IslandSize
 import com.hengxin.aioa.kit.KitQuiet
+import com.hengxin.aioa.kit.LetterFace
 import com.hengxin.aioa.kit.LocalBackdrop
-import com.hengxin.aioa.kit.MenuEntry
 import com.hengxin.aioa.kit.OfflineStrip
 import com.hengxin.aioa.kit.PAGE_MARGIN
+import com.hengxin.aioa.kit.PinFold
 import com.hengxin.aioa.kit.SearchCapsule
 import com.hengxin.aioa.kit.Skeleton
-import com.hengxin.aioa.kit.TaskCard
-import com.hengxin.aioa.kit.WorkspaceHeader
+import com.hengxin.aioa.kit.brandOf
 import com.hengxin.aioa.kit.enter
 import com.hengxin.aioa.kit.glassBackdrop
-import com.hengxin.aioa.kit.pointerTap
 import com.hengxin.aioa.kit.rememberGlassState
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.ErrorNote
+import com.hengxin.aioa.ui.GroupRowData
 import com.hengxin.aioa.ui.ListDialog
 import com.hengxin.aioa.ui.ListDialogs
 import com.hengxin.aioa.ui.ListEntry
 import com.hengxin.aioa.ui.ListFilter
+import com.hengxin.aioa.ui.chat.GroupAvatar
+import com.hengxin.aioa.ui.cloudagent.AvatarImage
+import com.hengxin.aioa.ui.cloudagent.avatarIndex
 import com.hengxin.aioa.ui.domainRows
 import com.hengxin.aioa.ui.layoutList
 import com.hengxin.aioa.ui.listTime
 import com.hengxin.aioa.ui.settings.SettingsPage
-import com.hengxin.aioa.ui.toCard
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.ZoneId
+import java.time.temporal.TemporalAdjusters
 
 const val BUS_TITLE = "总线"
 private val LIST_PAD = 14.dp
@@ -74,117 +73,110 @@ private const val MAX_ENTER = 12
 private const val SKELETONS = 4
 private const val RECONNECT_MS = 5_000L
 private const val PERCENT = 100
-private const val K_LENS = "lens:"
-private const val K_UNREAD = "#unread"
-private const val K_AT = "#at"
-private const val K_TAG = "tag:"
-private const val ON = "✓"
+
+/** 顶左的相对日期 (#256): 今天 / 昨天 / 本周 (周一起) / M/d。 */
+fun dayLabel(ts: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+    val d = Instant.ofEpochMilli(ts).atZone(zone).toLocalDate()
+    val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    return when {
+        d == today -> "今天"
+        d == today.minusDays(1) -> "昨天"
+        !d.isBefore(today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))) && d.isBefore(today) -> "本周"
+        else -> "${d.monthValue}/${d.dayOfMonth}"
+    }
+}
+
+/** 进行中一条的头像: @我 用会话头像, 认得出的 Agent 用品牌, 其余用吉祥物。 */
+@Composable
+private fun NeedFace(n: Need, size: Dp) {
+    val brand = when (n) {
+        is Need.Task -> brandOf(n.task.agent, n.task.title)
+        else -> null
+    }
+    when {
+        n is Need.AtMe -> GroupAvatar(n.row.key, n.row.meta, size)
+        brand != null -> BrandAvatar(brand, size)
+        else -> AvatarImage(avatarIndex(n.id), size)
+    }
+}
 
 /**
- * 首页 (v9 #255 §5.1): 顶栏 (工作区名 + 副标题 | 头像) + 搜索胶囊 + 活动条 + 会话列表 + 灵动岛 dock。
- * 工作区: null 是全部会话, 否则是一个域。返回: 非 "全部" 镜头, 开了过滤或在某个域里先回全部会话; 再交给系统。
+ * 首页 (v9 #256 第二轮): 顶栏 (最新消息的相对日期 | 头像) + 细搜索 + 进行中折叠条 + 置顶组 + 会话列表 + 灵动岛 dock。
+ * 工作区: null 是全部会话, 否则是一个域。返回: 在某个域里先回全部会话; 再交给系统。
  */
 @Composable
 fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet: Island?, setSheet: (Island?) -> Unit, open: (BusPage) -> Unit, onSearch: () -> Unit) {
     val g = chat.groups
-    var lens by rememberSaveable { mutableStateOf(Lens.ALL) }
-    var unreadOnly by rememberSaveable { mutableStateOf(false) }
-    var atOnly by rememberSaveable { mutableStateOf(false) }
-    var tag by rememberSaveable { mutableStateOf<String?>(null) }
     var pinsOpen by rememberSaveable { mutableStateOf(false) }
+    var activityOpen by rememberSaveable { mutableStateOf(false) }
     var workspace by rememberSaveable { mutableStateOf<String?>(null) }
     var dialog by remember { mutableStateOf<ListDialog?>(null) }
-    var menu by remember { mutableStateOf(false) }
-    val filter = BusFilter(unreadOnly, atOnly, tag)
     LaunchedEffect(g.pendingInvite) { if (g.pendingInvite != null) dialog = ListDialog.Join }
     LaunchedEffect(g.pendingNewGroup) { if (g.pendingNewGroup) { g.pendingNewGroup = false; dialog = ListDialog.NewGroup } }
-    val tags = g.tags.tags
-    LaunchedEffect(tags.keys) { if (tag != null && tag !in tags) tag = null }
     val folder = workspace?.let { w -> g.folders.firstOrNull { it.name == w } }
     LaunchedEffect(g.folders) { if (workspace != null && folder == null) workspace = null }
-    BackHandler(enabled = lens != Lens.ALL || filter.active || workspace != null) { lens = Lens.ALL; unreadOnly = false; atOnly = false; tag = null; workspace = null }
+    BackHandler(enabled = workspace != null) { workspace = null }
     val clock = produceState(System.currentTimeMillis()) { while (true) { delay(TICK_MS); value = System.currentTimeMillis() } }
     val live: (String) -> String? = remember(g, chat) { { key -> if (chat.online) g.presence.line(key, clock.value) else null } }
     val rows = g.rows()
     val scoped = if (folder == null) rows else domainRows(rows, folder)
     val running = chat.feed.tasks.values.filter { it.state == Constants.TASK_RUNNING }.sortedByDescending { it.updated }
-    val tagged = tag?.let { tags[it]?.toSet() }
-    val plain = lens == Lens.ALL && !filter.active
-    val whole = plain && folder == null
-    val entries = when {
-        whole -> layoutList(rows, g.folders, ListFilter(), pinsOpen)
-        plain -> scoped.map { ListEntry.Conv(it, it.pinned) }
-        else -> scoped.filter { lensKeep(it, lens, filter, live(it.key) != null, tagged) }.sortedByDescending { it.order }.map { ListEntry.Conv(it, it.pinned) }
+    val pinned = scoped.filter { it.pinned }.sortedByDescending { it.order }
+    // 全部会话: 域收成一行, 置顶另成一组; 域里: 平铺
+    val rest = if (folder == null) {
+        layoutList(rows, g.folders, ListFilter(), true).filter { !(it is ListEntry.Conv && it.pinned) && it !is ListEntry.Fold }
+    } else {
+        scoped.filter { !it.pinned }.map { ListEntry.Conv(it, false) }
     }
     // 有需要我的事件落在这个会话里: 行的第二行开头写 "等你"
     val waiting = needs.mapNotNull { (it as? Need.Event)?.channel }.toSet()
-    val workingCount = rows.count { live(it.key) != null } + running.size
     val cloudOn = hasCloudSpace(chat.spaces.spaces)
     val cloud = rememberCloudSummary(cloudOn && chat.online)
     val glass = rememberGlassState()
-    val listState = rememberLazyListState()
-    val stamps = entries.associate { it.key to entryTs(it) }
-    val scrollTime = rememberScrollTime(listState, stamps)
-    val status = when {
-        !chat.online -> "离线"
-        workingCount > 0 -> "今天 · $workingCount 个 Agent 在干活"
-        else -> "在线"
-    }
-    val activity = needs.map { n -> ActivityItem(n.id, n.icon, n.title, n.meta) { setSheet(Island.Bell) } } +
-        running.map { t -> ActivityItem("task:${t.id}", "bot", t.title, t.progress?.let { "${(it * PERCENT).toInt()}%" }.orEmpty(), t.progress?.toFloat()) { open(BusPage(BusPage.Kind.AGENTS)) } }
+    val latest = scoped.maxOfOrNull { it.order }?.takeIf { it > 0 }
+    val activity = needs.map { n -> ActivityItem(n.id, n.title, n.meta, null, { setSheet(Island.Bell) }) { NeedFace(n, it) } } +
+        running.map { t ->
+            val brand = brandOf(t.agent, t.title)
+            ActivityItem("task:${t.id}", t.title, t.progress?.let { "${(it * PERCENT).toInt()}%" }.orEmpty(), t.progress?.toFloat(), { open(BusPage(BusPage.Kind.AGENTS)) }) { size ->
+                if (brand != null) BrandAvatar(brand, size) else AvatarImage(avatarIndex(t.agent), size)
+            }
+        }
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val conv: @Composable (GroupRowData, Int) -> Unit = { r, i ->
+        BusConvRow(r, live(r.key), r.key in waiting, { g.openGroup(r.key) }, { dialog = ListDialog.Actions(r.key) }, Modifier.enter(minOf(i, MAX_ENTER)))
+    }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().glassBackdrop(glass)) {
-            WorkspaceHeader(workspace ?: BUS_TITLE, scrollTime ?: status, Me.name ?: BUS_TITLE, chat.online, { setSheet(Island.Switch) }, { open(BusPage.Me) })
-            Box(Modifier.padding(horizontal = PAGE_MARGIN)) {
-                SearchCapsule("搜索会话, 文件, 指令", onSearch) {
-                    Box(Modifier.size(40.dp).pointerTap { menu = true }, contentAlignment = Alignment.Center) {
-                        Icon("sliders-horizontal", if (filter.active || lens != Lens.ALL) Aioa.colors.accent else Aioa.colors.textSecondary, 18.dp)
-                    }
-                }
-                FilterMenu(menu, lens, filter, tags.keys.toList(), { menu = false }) { key ->
-                    menu = false
-                    when {
-                        key.startsWith(K_LENS) -> lens = Lens.valueOf(key.removePrefix(K_LENS))
-                        key == K_UNREAD -> unreadOnly = !unreadOnly
-                        key == K_AT -> atOnly = !atOnly
-                        key.startsWith(K_TAG) -> key.removePrefix(K_TAG).let { t -> tag = if (tag == t) null else t }
-                    }
-                }
-            }
+            HomeTopBar(latest?.let { dayLabel(it, clock.value) }.orEmpty(), { open(BusPage.Me) }) { LetterFace(Me.name ?: BUS_TITLE) }
+            Box(Modifier.padding(horizontal = PAGE_MARGIN)) { SearchCapsule("搜索会话, 文件, 指令", onSearch) }
             if (!chat.online && chat.loaded) Offline(chat)
             val err = g.error ?: g.directory.error ?: g.tags.error
             if (err != null) ErrorNote(err, Modifier.fillMaxWidth().padding(horizontal = LIST_PAD, vertical = 4.dp), onDismiss = { g.clearError() })
-            ActivityStrip(activity, { setSheet(Island.Bell) }, Modifier.padding(horizontal = PAGE_MARGIN, vertical = 8.dp))
-            LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = 4.dp, bottom = IslandSize.reserve + navBottom)) {
-                if (lens == Lens.RUNNING) running.forEach { t ->
-                    item(key = "task:${t.id}") { Box(Modifier.padding(horizontal = LIST_PAD, vertical = 4.dp)) { TaskCard(t.toCard(chat.feed.pending[t.id])) } }
+            ActivityFold(activity, activityOpen, { activityOpen = !activityOpen }, Modifier.padding(horizontal = PAGE_MARGIN, vertical = 8.dp))
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = IslandSize.reserve + navBottom)) {
+                if (pinned.isNotEmpty()) {
+                    item(key = "pins") { PinFold(pinned.size, pinsOpen, { pinsOpen = !pinsOpen }, Modifier.animateItem()) }
+                    if (pinsOpen) pinned.forEachIndexed { i, r -> item(key = r.key) { Box(Modifier.animateItem()) { conv(r, i) } } }
                 }
-                val pins = if (whole) entries.indexOfFirst { !(it is ListEntry.Conv && it.pinned) && it !is ListEntry.Fold }.let { if (it < 0) entries.size else it } else 0
-                // 置顶之后: "系统" 一行, 再是 "云 Agent" 一行 (有云 Agent 空间时)
-                val fixed: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
-                    if (system.isNotEmpty()) item(key = "system") { SystemRow(system) { open(BusPage(BusPage.Kind.SYSTEM)) } }
-                    if (cloudOn) item(key = "cloud") { CloudRow(cloud) { open(BusPage.Cloud) } }
-                }
-                entries.forEachIndexed { i, e ->
-                    if (whole && i == pins) fixed()
+                // 置顶之后: "系统" 一行, 再是 "云 Agent" 一行 (有云 Agent 空间时), 只在全部会话里
+                if (folder == null) fixedRows(system, cloudOn, cloud, open)
+                rest.forEachIndexed { i, e ->
                     item(key = e.key) {
-                        val mod = Modifier.animateItem().enter(minOf(i, MAX_ENTER))
+                        val mod = Modifier.animateItem()
                         when (e) {
-                            is ListEntry.Conv -> BusConvRow(e.row, e.pinned, live(e.row.key), e.row.key in waiting, { g.openGroup(e.row.key) }, { dialog = ListDialog.Actions(e.row.key) }, mod)
-                            is ListEntry.Domain -> BusDomainRow(e, { workspace = e.name }, { dialog = ListDialog.DomainActions(e.name) }, mod)
-                            is ListEntry.Fold -> BusFoldRow(e, { pinsOpen = !pinsOpen }, mod)
+                            is ListEntry.Conv -> Box(mod) { conv(e.row, i) }
+                            is ListEntry.Domain -> BusDomainRow(e, { workspace = e.name }, { dialog = ListDialog.DomainActions(e.name) }, mod.enter(minOf(i, MAX_ENTER)))
+                            is ListEntry.Fold -> Unit
                         }
                     }
                 }
-                if (whole && entries.size == pins) fixed()
                 when {
-                    entries.isNotEmpty() || (lens == Lens.RUNNING && running.isNotEmpty()) -> Unit
+                    rest.isNotEmpty() || pinned.isNotEmpty() -> Unit
                     !chat.loaded -> repeat(SKELETONS) { i -> item(key = "sk$i") { Box(Modifier.padding(horizontal = LIST_PAD, vertical = 8.dp)) { Skeleton() } } }
-                    whole -> item(key = "empty") {
+                    folder == null -> item(key = "empty") {
                         BusEmpty("0", "总线还没有消息") { HxButton("接入第一个来源", { open(BusPage(BusPage.Kind.ME, SettingsPage.SOURCES.name)) }) }
                     }
-                    else -> item(key = "empty") { KitQuiet(if (filter.active) "没有符合过滤的会话。长按会话可以打标签。" else "这里暂时没有会话", Modifier.padding(horizontal = LIST_PAD, vertical = 16.dp)) }
+                    else -> item(key = "empty") { KitQuiet("这里暂时没有会话", Modifier.padding(horizontal = LIST_PAD, vertical = 16.dp)) }
                 }
             }
         }
@@ -197,42 +189,9 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
     ListDialogs(g, dialog) { dialog = it }
 }
 
-/** 一项列表的时间: 会话取最后一条, 域取最近的那个群。 */
-private fun entryTs(e: ListEntry): Long? = when (e) {
-    is ListEntry.Conv -> e.row.last?.ts
-    is ListEntry.Domain -> e.latest?.last?.ts
-    is ListEntry.Fold -> null
-}
-
-/** 滚动时顶左副标题写最上面那行的时间; 停下 350ms 后回到 null (调用方显示状态)。 */
-@Composable
-private fun rememberScrollTime(state: LazyListState, stamps: Map<String, Long?>): String? {
-    var ts by remember { mutableStateOf<Long?>(null) }
-    val latest by rememberUpdatedState(stamps)
-    LaunchedEffect(state) {
-        snapshotFlow { state.isScrollInProgress to state.firstVisibleItemIndex }.collectLatest { (moving, _) ->
-            if (moving) {
-                val key = state.layoutInfo.visibleItemsInfo.firstOrNull()?.key as? String
-                latest[key]?.let { ts = it }
-            } else {
-                delay(AioaMotion.SCROLL_SETTLE_MS)
-                ts = null
-            }
-        }
-    }
-    return ts?.let { listTime(it) }
-}
-
-/** 过滤菜单 (搜索胶囊右端): 镜头 (全部 / 对话 / 运行中 / 来源) 与过滤 (未读, @我, 标签)。 */
-@Composable
-private fun FilterMenu(visible: Boolean, lens: Lens, filter: BusFilter, tags: List<String>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
-    val mark = { on: Boolean -> if (on) ON else "" }
-    val lenses = Lens.entries.mapIndexed { i, l -> MenuEntry(K_LENS + l.name, l.label, if (l == Lens.RUNNING) "bot" else "inbox", hint = mark(lens == l), label = if (i == 0) "镜头" else "") }
-    val entries = lenses + listOf(
-        MenuEntry(K_UNREAD, "只看未读", "eye", hint = mark(filter.unread), label = "过滤", divider = true),
-        MenuEntry(K_AT, "只看 @我", "at-sign", hint = mark(filter.atMe)),
-    ) + tags.map { MenuEntry(K_TAG + it, it, "tag", hint = mark(filter.tag == it)) }
-    DropMenu(visible, entries, { onPick(it.key) }, onDismiss, alignment = Alignment.TopEnd, offset = IntOffset(0, 0))
+private fun LazyListScope.fixedRows(system: List<SystemItem>, cloudOn: Boolean, cloud: CloudSummary, open: (BusPage) -> Unit) {
+    if (system.isNotEmpty()) item(key = "system") { SystemRow(system) { open(BusPage(BusPage.Kind.SYSTEM)) } }
+    if (cloudOn) item(key = "cloud") { CloudRow(cloud) { open(BusPage.Cloud) } }
 }
 
 /** 离线条: 写明缓存到哪一刻, [重连] 后转圈到连上或 5 秒。 */

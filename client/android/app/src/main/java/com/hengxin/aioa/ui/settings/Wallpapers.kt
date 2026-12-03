@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.R
 import com.hengxin.aioa.config.AppearancePrefs
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.liuliDefaultWallpaper
+import androidx.compose.runtime.remember
 import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.Group
 import com.hengxin.aioa.kit.Icon
@@ -54,6 +56,10 @@ object Wallpapers {
 
     const val NONE = "none"
     const val CUSTOM = "custom"
+    // 琉璃内置壁纸 (kit 自绘的抽象渐变, 没有资源文件), 默认用它
+    const val LIULI = "liuli"
+    private const val LIULI_W = 1080
+    private const val LIULI_H = 2400
     val PRESETS = listOf(
         Preset("night", "夜山", R.drawable.wall_night),
         Preset("aurora", "极光", R.drawable.wall_aurora),
@@ -66,7 +72,7 @@ object Wallpapers {
 
     fun customFile(context: Context) = File(context.filesDir, CUSTOM_FILE)
 
-    fun load(context: Context, id: String): ImageBitmap? = when (id) {
+    fun load(context: Context, id: String): ImageBitmap? = if (id == LIULI) liuliDefaultWallpaper(LIULI_W, LIULI_H) else when (id) {
         NONE -> null
         CUSTOM -> customFile(context).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }
         else -> PRESETS.firstOrNull { it.id == id }?.let { BitmapFactory.decodeResource(context.resources, it.res) }
@@ -103,6 +109,8 @@ private const val PERCENT = 100f
 private val DIM_STEPS = listOf(0, 20, 35, 50, 70)
 private val BLUR_STEPS = listOf("无" to 0, "轻" to 8, "中" to 20, "重" to 40)
 private val THUMB_W = 64.dp
+private const val LIULI_THUMB_W = 128
+private const val LIULI_THUMB_H = 224
 private val THUMB_H = 112.dp
 private val THUMB_R = 14.dp
 
@@ -124,6 +132,10 @@ fun WallpaperSection(prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Thumb("无", prefs.wallpaper == Wallpapers.NONE, { setPrefs(prefs.copy(wallpaper = Wallpapers.NONE)) }) {
                 Box(Modifier.fillMaxSize().background(Aioa.colors.background))
+            }
+            Thumb("琉璃", prefs.wallpaper == Wallpapers.LIULI, { setPrefs(prefs.copy(wallpaper = Wallpapers.LIULI)) }) {
+                val art = remember { liuliDefaultWallpaper(LIULI_THUMB_W, LIULI_THUMB_H) }
+                Image(art, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
             Wallpapers.PRESETS.forEach { p ->
                 Thumb(p.label, prefs.wallpaper == p.id, { setPrefs(prefs.copy(wallpaper = p.id)) }) {

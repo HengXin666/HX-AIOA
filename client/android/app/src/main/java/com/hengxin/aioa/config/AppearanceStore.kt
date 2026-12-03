@@ -9,7 +9,8 @@ import com.hengxin.aioa.kit.DEFAULT_RADIUS
 import org.json.JSONObject
 import java.io.File
 
-const val WALL_DEFAULT = "night"
+// 默认壁纸: 琉璃内置的抽象渐变 (自绘, #256)
+const val WALL_DEFAULT = "liuli"
 const val WALL_DIM_DEFAULT = 35
 
 

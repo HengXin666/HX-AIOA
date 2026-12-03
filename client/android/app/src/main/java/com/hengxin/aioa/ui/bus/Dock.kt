@@ -11,39 +11,17 @@ import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.ListDialog
 import dev.chrisbanes.haze.HazeState
 
-const val QUICK_TITLE = "快速开始"
+const val NEW_TITLE = "新建"
 const val SWITCH_TITLE = "切换工作区"
 const val BELL_TITLE = "需要我"
 
 /** 三岛弹层的状态机: 至多一个开着; 点开着的岛 = 关上, 点别的岛 = 换过去。返回由弹层自己关。 */
 fun Island?.tap(island: Island): Island? = if (this == island) null else island
 
-/**
- * 快速开始的动作 (#256): 原镜头条菜单里的列表动作, 加上原总线台的站键 (参与者, 资源), 保证这些页都还能到。
- * page 不为空的直接推入那一页, 其余由 [runQuick] 分派。
- */
-enum class Quick(val icon: String, val label: String, val page: BusPage? = null) {
-    NEW_GROUP("message-square-plus", "新建群"),
-    JOIN("scan-line", "加入群"),
-    NEW_FOLDER("layers", "新建域"),
-    FAVORITES("star", "收藏"),
-    TAGS("tag", "管理标签"),
-    PEOPLE("users", PEOPLE_TITLE, BusPage.People),
-    RESOURCES("server", RESOURCES_TITLE, BusPage.Resources),
-    TASKS("bot", "任务", BusPage(BusPage.Kind.AGENTS)),
-}
-
-/** 首页之外的入口都在这里收口: 推入页, 列表弹窗, 收藏。 */
-internal fun runQuick(chat: ChatModel, q: Quick, open: (BusPage) -> Unit, dialog: (ListDialog) -> Unit) {
-    q.page?.let { open(it); return }
-    when (q) {
-        Quick.NEW_GROUP -> dialog(ListDialog.NewGroup)
-        Quick.JOIN -> dialog(ListDialog.Join)
-        Quick.NEW_FOLDER -> dialog(ListDialog.NewFolder)
-        Quick.FAVORITES -> chat.groups.favoritesOpen = true
-        Quick.TAGS -> dialog(ListDialog.Tags(null))
-        else -> Unit
-    }
+/** ⊕ 新建 (#256 第二轮): 只有两个入口, 都是新建; 加入群, 收藏, 标签, 参与者, 资源, 任务不是新建, 不放这里。 */
+internal enum class Quick(val icon: String, val label: String, val dialog: ListDialog) {
+    NEW_GROUP("message-square-plus", "新建群", ListDialog.NewGroup),
+    NEW_FOLDER("layers", "新建工作区", ListDialog.NewFolder),
 }
 
 /** 首页底部的灵动岛 dock 与它打开的弹层; 弹层从对应的岛升起, 关掉回首页。 */
@@ -62,8 +40,8 @@ internal fun HomeDock(
     modifier: Modifier = Modifier,
 ) {
     IslandDock(
-        start = IslandSpec("circle-plus", QUICK_TITLE),
-        main = IslandSpec("arrow-left-right", SWITCH_TITLE),
+        start = IslandSpec("circle-plus", NEW_TITLE),
+        main = IslandSpec("chevrons-up-down", SWITCH_TITLE, text = workspace ?: BUS_TITLE),
         end = IslandSpec("bell", "需要我知道的事", needs.size),
         open = sheet,
         onTap = { setSheet(sheet.tap(it)) },
@@ -74,8 +52,8 @@ internal fun HomeDock(
     val close = { setSheet(null) }
     Sheet(close, rise = islandOffset(island)) {
         when (island) {
-            Island.Start -> QuickStartSheet(chat, workspace, close) { q -> close(); runQuick(chat, q, open, dialog) }
-            Island.Switch -> SwitchSheet(chat, workspace, { setWorkspace(it); close() }) { close(); dialog(ListDialog.NewFolder) }
+            Island.Start -> NewSheet { q -> close(); dialog(q.dialog) }
+            Island.Switch -> SwitchSheet(chat, workspace, { setWorkspace(it); close() }) { w, key -> setWorkspace(w); close(); chat.groups.openGroup(key) }
             Island.Bell -> BellSheet(chat, needs, system) { p -> close(); open(p) }
         }
     }

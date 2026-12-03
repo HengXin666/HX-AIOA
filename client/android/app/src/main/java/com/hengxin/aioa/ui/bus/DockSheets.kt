@@ -1,10 +1,10 @@
 package com.hengxin.aioa.ui.bus
 
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -13,37 +13,38 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.BusEmpty
-import com.hengxin.aioa.kit.Field
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.KitQuiet
 import com.hengxin.aioa.kit.QuickAction
 import com.hengxin.aioa.kit.QuickGrid
 import com.hengxin.aioa.kit.SheetHeader
-import com.hengxin.aioa.kit.SheetLabel
 import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.TopBarRound
-import com.hengxin.aioa.kit.WorkspaceRow
+import com.hengxin.aioa.kit.WorkspaceTree
+import com.hengxin.aioa.kit.WsConv
+import com.hengxin.aioa.kit.WsFilter
+import com.hengxin.aioa.kit.WsFolder
 import com.hengxin.aioa.kit.pointerTap
 import com.hengxin.aioa.ui.ChatModel
+import com.hengxin.aioa.ui.GroupRowData
+import com.hengxin.aioa.ui.chat.GroupAvatar
 import com.hengxin.aioa.ui.domainRows
+import com.hengxin.aioa.ui.listTime
 import com.hengxin.aioa.ui.rememberAnswer
 
 // 弹层最高占屏高 80%, 内容多了在里面滚
 private const val SHEET_FRACTION = 0.8f
 private val SHEET_PAD = 20.dp
 private const val META_SP = 12
-private const val MEMO_SEND = "记到备忘"
+private const val STAR_PREFS = "workspace"
+private const val STAR_KEY = "stars"
 
 @Composable
 private fun SheetBody(content: @Composable ColumnScope.() -> Unit) {
@@ -51,47 +52,50 @@ private fun SheetBody(content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().heightIn(max = maxH).verticalScroll(rememberScrollState()).padding(bottom = 16.dp), content = content)
 }
 
-/**
- * ⊕ 快速开始 (#255 §5.4): 大输入框记到备忘 (给 Agent 的指令先落在自己的备忘里), 下面是动作格。
- * 动作格收口了原镜头条菜单与站键, 参与者 / 资源 / Agent 任务都从这里进。
- */
+/** ⊕ 新建 (#256): 标题 "新建", 只有 新建群 / 新建工作区。 */
 @Composable
-fun QuickStartSheet(chat: ChatModel, workspace: String?, onSent: () -> Unit, onPick: (Quick) -> Unit) {
-    val c = Aioa.colors
-    var text by rememberSaveable { mutableStateOf("") }
-    val send = {
-        val g = chat.groups
-        g.openGroup(MessageDb.MEMO_GROUP)
-        if (g.send(text)) { text = ""; onSent() }
-    }
+internal fun NewSheet(onPick: (Quick) -> Unit) {
     SheetBody {
-        SheetHeader(QUICK_TITLE) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Icon("folder", c.textSecondary, 14.dp)
-                Text(workspace ?: BUS_TITLE, c.textSecondary, META_SP)
-            }
-        }
-        Field(text, { text = it }, Modifier.fillMaxWidth().padding(horizontal = SHEET_PAD), placeholder = "想让 Agent 做什么? 先记到备忘", singleLine = false, minLines = 3, maxLines = 6)
-        Row(Modifier.fillMaxWidth().padding(start = SHEET_PAD, end = SHEET_PAD, top = 8.dp), horizontalArrangement = Arrangement.End) {
-            HxButton(MEMO_SEND, send, size = HxButtonSize.Sm, icon = "arrow-up", enabled = text.isNotBlank())
-        }
-        SheetLabel("或者", Modifier.padding(top = 8.dp))
+        SheetHeader(NEW_TITLE)
         QuickGrid(Quick.entries.map { QuickAction(it.name, it.icon, it.label) }, { a -> onPick(Quick.valueOf(a.id)) })
     }
 }
 
-/** ⇄ 切换工作区 (#255 §5.2 的第一步): "全部会话" + 每个域; 当前的主色淡底 + ✓, 右上 + 新建域。 */
+/** 星标的工作区 (域名), 只记在本机。 */
+private object WorkspaceStars {
+    fun load(context: Context): Set<String> = context.getSharedPreferences(STAR_PREFS, Context.MODE_PRIVATE).getStringSet(STAR_KEY, emptySet()).orEmpty()
+    fun save(context: Context, stars: Set<String>) = context.getSharedPreferences(STAR_PREFS, Context.MODE_PRIVATE).edit().putStringSet(STAR_KEY, stars).apply()
+}
+
+private fun leaf(context: Context, r: GroupRowData) = WsConv(r.key, r.meta?.title ?: r.key, r.last?.let { listTime(context, it.ts) }.orEmpty())
+
+/**
+ * 主岛 切换工作区 (#255 §5.2): 筛选, 星标卡片, 树 (域 → 会话); 不放新建按钮 (新建只在 ⊕)。
+ * 点域 = 切到这个工作区; 点会话 = 切工作区并打开会话。"全部会话" 是第一行 (标题 总线)。
+ */
 @Composable
-fun SwitchSheet(chat: ChatModel, workspace: String?, onPick: (String?) -> Unit, onNew: () -> Unit) {
+fun SwitchSheet(chat: ChatModel, workspace: String?, onPick: (String?) -> Unit, onOpen: (String?, String) -> Unit) {
     val g = chat.groups
+    val context = LocalContext.current
     val rows = g.rows()
+    var filter by rememberSaveable { mutableStateOf(WsFilter.ALL) }
+    var stars by remember { mutableStateOf(WorkspaceStars.load(context)) }
+    var expanded by remember { mutableStateOf(setOfNotNull(workspace)) }
+    val all = WsFolder("", BUS_TITLE, emptyList(), rows.size, false, workspace == null, true, rows.maxOfOrNull { it.order } ?: 0L)
+    val folders = listOf(all) + g.folders.map { f ->
+        val inside = domainRows(rows, f)
+        WsFolder(f.name, f.name, inside.map { leaf(context, it) }, inside.size, f.name in stars, workspace == f.name, inside.any { it.last?.mine == true }, inside.maxOfOrNull { it.order } ?: 0L)
+    }
+    val byKey = rows.associateBy { it.key }
     SheetBody {
-        SheetHeader(SWITCH_TITLE) { TopBarRound("plus", false, onNew) }
-        WorkspaceRow(BUS_TITLE, "${rows.size} 个会话", workspace == null, { onPick(null) }, icon = "inbox")
-        g.folders.forEach { f ->
-            val n = domainRows(rows, f).size
-            WorkspaceRow(f.name, "$n 个会话", workspace == f.name, { onPick(f.name) })
-        }
+        SheetHeader(SWITCH_TITLE)
+        WorkspaceTree(
+            folders, filter, { filter = it }, expanded,
+            onExpand = { id -> expanded = if (id in expanded) expanded - id else expanded + id },
+            onStar = { id -> stars = if (id in stars) stars - id else stars + id; WorkspaceStars.save(context, stars) },
+            onPick = { id -> onPick(id.ifEmpty { null }) },
+            onOpen = { id, conv -> onOpen(id.ifEmpty { null }, conv.key) },
+        ) { conv, size -> GroupAvatar(conv.key, byKey[conv.key]?.meta, size) }
         if (g.folders.isEmpty()) KitQuiet("长按会话可以移进一个域, 每个域就是一个工作区", Modifier.padding(horizontal = SHEET_PAD, vertical = 12.dp))
     }
 }

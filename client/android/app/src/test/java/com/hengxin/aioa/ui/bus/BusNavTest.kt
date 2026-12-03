@@ -1,11 +1,8 @@
 package com.hengxin.aioa.ui.bus
 
 import com.hengxin.aioa.kit.Island
-import com.hengxin.aioa.ui.GroupRowData
-import com.hengxin.aioa.ui.chat.ChatMeta
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** 布局 v2 手机导航 (layouts-v2.md §2.5): 一个根 + 推入的页; 新加一处推入或跳转时在这里补 "进去 → 返回" 用例。 */
@@ -119,36 +116,6 @@ class BusNavTest {
         assertEquals("账号与对话", cloudLine(CloudSummary()))
     }
 
-    private fun row(key: String, view: String? = null, unread: Int = 0, atMe: Boolean = false) =
-        GroupRowData(key, ChatMeta(key, key, null, false, false, 0, null, emptyList(), 0, view = view), null, unread, atMe)
-
-    @Test
-    fun 镜头_对话排除来源_来源只要邮件与信息流() {
-        val chat = row("ops")
-        val mail = row("mail", view = "mail")
-        val feed = row("gh", view = "feed")
-        assertTrue(lensKeep(chat, Lens.TALK, BusFilter(), false, null))
-        assertFalse(lensKeep(mail, Lens.TALK, BusFilter(), false, null))
-        assertTrue(lensKeep(mail, Lens.SOURCE, BusFilter(), false, null))
-        assertTrue(lensKeep(feed, Lens.SOURCE, BusFilter(), false, null))
-        assertFalse(lensKeep(chat, Lens.SOURCE, BusFilter(), false, null))
-    }
-
-    @Test
-    fun 镜头_运行中只要有活动的会话() {
-        assertTrue(lensKeep(row("ops"), Lens.RUNNING, BusFilter(), true, null))
-        assertFalse(lensKeep(row("ops"), Lens.RUNNING, BusFilter(), false, null))
-    }
-
-    @Test
-    fun 过滤_未读_at我_标签叠加() {
-        assertFalse(lensKeep(row("a"), Lens.ALL, BusFilter(unread = true), false, null))
-        assertTrue(lensKeep(row("a", unread = 2), Lens.ALL, BusFilter(unread = true), false, null))
-        assertFalse(lensKeep(row("a", unread = 2), Lens.ALL, BusFilter(atMe = true), false, null))
-        assertTrue(lensKeep(row("a", atMe = true), Lens.ALL, BusFilter(atMe = true), false, null))
-        assertFalse(lensKeep(row("a"), Lens.ALL, BusFilter(tag = "t"), false, setOf("b")))
-        assertTrue(BusFilter(tag = "t").active)
-    }
     @Test
     fun 岛弹层_至多一个_再点同一个岛关上() {
         val none: Island? = null
@@ -158,11 +125,20 @@ class BusNavTest {
     }
 
     @Test
-    fun 快速开始_收口原站键_参与者资源任务都能到() {
-        val pages = Quick.entries.mapNotNull { it.page }
-        assertTrue(BusPage.People in pages)
-        assertTrue(BusPage.Resources in pages)
-        assertTrue(BusPage(BusPage.Kind.AGENTS) in pages)
-        assertEquals(1, path({ it.push(Quick.PEOPLE.page!!) }).stack.size)
+    fun 新建只有新建群与新建工作区() {
+        assertEquals(listOf("新建群", "新建工作区"), Quick.entries.map { it.label })
+    }
+
+    @Test
+    fun 顶左日期_今天_昨天_本周_更早写月日() {
+        val zone = java.time.ZoneId.of("Asia/Shanghai")
+        // 2026-12-03 是星期四
+        val now = java.time.ZonedDateTime.of(2026, 12, 3, 23, 0, 0, 0, zone).toInstant().toEpochMilli()
+        fun at(m: Int, d: Int) = java.time.ZonedDateTime.of(2026, m, d, 9, 0, 0, 0, zone).toInstant().toEpochMilli()
+        assertEquals("今天", dayLabel(at(12, 3), now, zone))
+        assertEquals("昨天", dayLabel(at(12, 2), now, zone))
+        assertEquals("本周", dayLabel(at(11, 30), now, zone))
+        assertEquals("11/29", dayLabel(at(11, 29), now, zone))
+        assertEquals("10/26", dayLabel(at(10, 26), now, zone))
     }
 }
