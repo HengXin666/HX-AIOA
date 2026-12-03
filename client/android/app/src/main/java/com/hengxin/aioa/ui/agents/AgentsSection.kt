@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.agents
 
+import com.hengxin.aioa.ui.settings.GlassSection
 import com.hengxin.aioa.Constants
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +21,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.SoftTag
 import com.hengxin.aioa.kit.Text
@@ -61,7 +61,7 @@ fun AgentsSection(model: ChatModel, group: String, agents: List<ChatAgent>, open
     val now = rememberNow()
     val listening = model.groups.presence.listening(group, now)
     var wizard by remember { mutableStateOf(false) }
-    HomeSection(Constants.CLOUD_AGENT, agents.size, action = "接入", onAction = { wizard = true }) {
+    GlassSection(Constants.CLOUD_AGENT, agents.size, action = "接入", onAction = { wizard = true }) {
         if (agents.isEmpty()) GiNote("群 Agent 是你自己的 AI (本地的或云端定时跑的都行): 接入后它在这个群里收你的话, 干活, 引用回复结果。点 \"接入\", 写一句任务, 把生成的接入语发给它就好。")
         agents.forEachIndexed { i, a -> AgentLine(group, a, a.keyId in listening, i, now) { openAgent(a.keyId) } }
     }
@@ -79,7 +79,7 @@ private fun AgentLine(group: String, a: ChatAgent, listening: Boolean, i: Int, n
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            AgentGlyph(agentTone(i), GLYPH, a.sourceId)
+            AgentGlyph(com.hengxin.aioa.ui.chat.MentionOps.agentName(a), GLYPH, a.sourceId)
             Text(com.hengxin.aioa.ui.chat.MentionOps.agentName(a), c.text, 15, Modifier.padding(start = 4.dp), weight = FontWeight.Medium)
             Text(bad?.title ?: stateLine(a, state, now), if (bad != null) c.danger else c.textSecondary, 12, Modifier.weight(1f))
             if (a.reads.isNotEmpty()) {

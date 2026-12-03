@@ -43,7 +43,6 @@ import com.hengxin.aioa.kit.MetaChevron
 import com.hengxin.aioa.kit.MetaRow
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.ListGroup
 import com.hengxin.aioa.kit.PageAction
 import com.hengxin.aioa.kit.PageFrame
 import com.hengxin.aioa.kit.pointerTap
@@ -63,16 +62,16 @@ private val INFO_MAX = 220.dp
 /** 子页骨架: 统一顶栏 (返回方块 + 左对齐标题, 同首页顶栏), 下面一列分组卡片 (组距 24), 内容限宽居中。 */
 @Composable
 fun SettingsPageFrame(title: String, onBack: (() -> Unit)?, action: PageAction? = null, content: @Composable ColumnScope.() -> Unit) {
-    PageFrame(title, onBack, Modifier.imePadding(), action = action, gap = GROUP_GAP, content = content)
+    SettingsLiuli { PageFrame(title, onBack, Modifier.imePadding(), action = action, gap = GROUP_GAP, content = content) }
 }
 
-/** 一组设置: 可选小标题 (与行首图标块左缘对齐), 分组卡片里若干行 (行间细分隔线), 卡片下方可选说明小字。 */
+/** 一组设置: 可选小标题 (与行首图标块左缘对齐), 琉璃停靠卡里若干行, 卡片下方可选说明小字。 */
 @Composable
 fun SettingsGroup(title: String? = null, footer: String? = null, content: @Composable ColumnScope.() -> Unit) {
     val c = Aioa.colors
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         title?.let { Box(Modifier.padding(start = EDGE)) { Text(it, c.textSecondary, GROUP_SP, weight = FontWeight.Medium) } }
-        ListGroup(content = content)
+        GlassGroup(content = content)
         footer?.let { Box(Modifier.padding(horizontal = EDGE)) { Paragraph(it, c.textSecondary, HINT_SP) } }
     }
 }

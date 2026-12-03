@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.ui.settings.GlassSection
 import com.hengxin.aioa.Constants
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +19,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.data.MessageDb
-import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.kit.enter
 import com.hengxin.aioa.net.ErrKind
 import com.hengxin.aioa.ui.agents.AgentSettingsPage
@@ -117,7 +117,7 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
             Quick("sparkles", "精选", Modifier.weight(1f)) { push(GsPage.Picks) }
         }
         Column(Modifier.enter(4)) {
-            HomeSection("资料") {
+            GlassSection("资料") {
                 GiValue(if (dm) "备注名" else "群名称", meta?.title ?: group, false, if (manage) { { dialog = GsDialog.Rename } } else null)
                 if (!dm && !memo) GiValue("群公告", meta?.notice?.lineSequence()?.firstOrNull().orEmpty().ifEmpty { "未设置" }, true) { dialog = GsDialog.Notice(manage) }
                 if (!memo) GiValue("所属域", g.folderOf(group) ?: "不在域里", true) { dialog = GsDialog.Folder }
@@ -126,7 +126,7 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
                 GiValue("展示方式", viewLabel(meta), true, if (canView) { { dialog = GsDialog.View } } else null)
                 if (owner && meta?.isFeed == true) GiValue("信息流标签", "${meta.tags.size} 个" + if (meta.feedTags.isEmpty()) " (默认)" else "", true) { dialog = GsDialog.Tags }
             }
-            HomeSection("提醒") {
+            GlassSection("提醒") {
                 GiToggle("置顶", meta?.pinned == true, false) { dir.setPinned(group, it) }
                 GiToggle("免打扰", meta?.muted == true, true, "照常收消息, 只是不响铃不弹通知") { dir.setMuted(group, it) }
                 // 实时状态提示: 群主 / 管理员可关, 关了服务端不再推这类帧
@@ -136,7 +136,7 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
                 }
             }
             val leave = meta?.shared == true && meta.role != ROLE_OWNER
-            if (owner || leave) HomeSection("") {
+            if (owner || leave) GlassSection("") {
                 if (owner) GiDanger("清空聊天记录", false) { dialog = GsDialog.Clear }
                 if (owner && !memo) GiDanger("删除群", true) { dialog = GsDialog.Delete }
                 if (leave) GiDanger(if (dm) "删除单聊" else "退出群", owner) { dialog = GsDialog.Leave }

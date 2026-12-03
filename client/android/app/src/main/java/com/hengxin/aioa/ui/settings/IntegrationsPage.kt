@@ -32,7 +32,6 @@ import com.hengxin.aioa.Constants
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.net.ApiCache
-import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.ui.OneRow
 import com.hengxin.aioa.ui.RowAction
 import com.hengxin.aioa.ui.SubPage
@@ -151,7 +150,7 @@ fun IntegrationsPage(onBack: () -> Unit) {
 @Composable
 private fun Section(title: String, hint: String, items: List<Integration>, onRevoke: (Integration) -> Unit) {
     val k = Aioa.colors
-    HomeSection(title, items.size) {
+    GlassSection(title, items.size) {
         com.hengxin.aioa.kit.Text(hint, k.textSecondary, 12, Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp), maxLines = 3)
         if (items.isEmpty()) com.hengxin.aioa.kit.Text("还没有", k.textSecondary, 13, Modifier.padding(14.dp))
         Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) { items.forEach { IntegrationRow(it, onRevoke) } }
