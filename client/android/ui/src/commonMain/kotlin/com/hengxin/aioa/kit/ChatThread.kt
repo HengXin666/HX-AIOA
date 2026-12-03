@@ -240,7 +240,7 @@ private fun MessageMenu(anchor: Rect, host: IntSize, actions: List<ChatAction>, 
     val x = (anchor.center.x - size.width / 2f).coerceIn(margin, (host.width - size.width - margin).coerceAtLeast(margin))
     val y = if (above) anchor.top - size.height - gap else anchor.bottom + gap
     Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onDismiss() } }) {
-        val shape = RoundedCornerShape(18.dp)
+        val shape = RoundedCornerShape(Liuli.radius)
         Column(
             Modifier.offset { IntOffset(x.toInt(), y.toInt()) }.onSizeChanged { size = it }
                 .graphicsLayer {
@@ -250,7 +250,7 @@ private fun MessageMenu(anchor: Rect, host: IntSize, actions: List<ChatAction>, 
                     translationY = (1f - grow.value) * (if (above) 8.dp.toPx() else -8.dp.toPx())
                     transformOrigin = TransformOrigin(.5f, if (above) 1f else 0f)
                 }
-                .overlaySkin(shape, 24.dp).padding(horizontal = 6.dp, vertical = 6.dp),
+                .liuliShadow(shape, float = true).liuli(shape).padding(horizontal = 6.dp, vertical = 6.dp),
         ) {
             actions.chunked(MENU_ROW).forEach { row ->
                 Row {
@@ -285,7 +285,7 @@ fun BoxScope.JumpToBottom(state: LazyListState, unread: Int, bottom: Dp) {
     ) {
         val shape = RoundedCornerShape(percent = 50)
         Row(
-            Modifier.overlaySkin(shape, 20.dp).pressable { scope.launch { state.animateScrollToItem(0) } }
+            Modifier.liuliShadow(shape, float = true).liuli(shape).pressable { scope.launch { state.animateScrollToItem(0) } }
                 .padding(horizontal = if (unread > 0) 14.dp else 10.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -296,7 +296,7 @@ fun BoxScope.JumpToBottom(state: LazyListState, unread: Int, bottom: Dp) {
     }
 }
 
-/** 一次性的确认小胶囊 ("已复制"): 从下滑上来, 停一下, 淡出 (不弹系统 toast)。 */
+/** 一次性的确认小胶囊 ("已复制"): 琉璃浮层 (layout.css .q-notification 走浮层材质 + 浮层投影), 从下滑上来, 停一下, 淡出 (不弹系统 toast)。 */
 @Composable
 fun BoxScope.ChatToast(text: String?, bottom: Dp) {
     val c = Aioa.colors
@@ -308,12 +308,12 @@ fun BoxScope.ChatToast(text: String?, bottom: Dp) {
     ) {
         val shape = RoundedCornerShape(percent = 50)
         Row(
-            Modifier.clip(shape).background(c.text).padding(horizontal = 14.dp, vertical = 8.dp),
+            Modifier.liuliShadow(shape, float = true).liuli(shape).padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Box(Modifier.size(16.dp).clip(CircleShape).background(c.success), contentAlignment = Alignment.Center) { Icon("check", Color.White, 11.dp) }
-            Text(text.orEmpty(), c.background, 13, weight = FontWeight.Medium)
+            Text(text.orEmpty(), c.text, 13, weight = FontWeight.Medium)
         }
     }
 }
