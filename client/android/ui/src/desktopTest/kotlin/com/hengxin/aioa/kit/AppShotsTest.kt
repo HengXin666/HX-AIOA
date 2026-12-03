@@ -43,9 +43,11 @@ class AppShotsTest {
         }
     }
 
-    @Test fun 总线根_托盘收起() = shot("01-bus-root") { BusRootPage(trayOpen = false) }
-    @Test fun 总线根_托盘展开() = shot("02-bus-tray-open") { BusRootPage(trayOpen = true) }
-    @Test fun 消息列表_未读镜头() = shot("03-chat-list") { BusRootPage(trayOpen = false, unreadLens = true) }
+    @Test fun 首页() = shot("01-home") { HomePage() }
+    @Test fun 首页_铃铛弹层() = shot("02-bell-sheet") { HomePage(Island.Bell) }
+    @Test fun 首页_只看未读() = shot("03-home-unread") { HomePage(unreadOnly = true) }
+    @Test fun 首页_快速开始() = shot("09-quick-sheet") { HomePage(Island.Start) }
+    @Test fun 首页_切换工作区() = shot("10-switch-sheet") { HomePage(Island.Switch) }
     @Test fun 群聊() = shot("04-group-chat") { GroupChatPage() }
     @Test fun 资源站() = shot("05-resource-station") { ResourceStationPage() }
     @Test fun 主机详情() = shot("06-host-detail") { HostDetailPage() }
