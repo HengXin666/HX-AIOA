@@ -33,13 +33,13 @@ private enum class Face { LETTER, BRAND, MASCOT }
 
 private data class FakeConv(
     val title: String, val sender: String?, val text: String, val time: String,
-    val unread: Int = 0, val pinned: Boolean = false, val muted: Boolean = false, val face: Face = Face.LETTER, val mascot: Int = 0,
+    val unread: Int = 0, val pinned: Boolean = false, val muted: Boolean = false, val face: Face = Face.LETTER, val mascot: Int = 0, val group: Boolean = false,
 )
 
 private val CONVS = listOf(
-    FakeConv("HX-AIOA 开发", "Codex", "PR #240 的截图测试过了", "22:41", 3, pinned = true, face = Face.MASCOT, mascot = 2),
-    FakeConv("家里服务器", "巡检", "nas-01 磁盘 82%, 比昨天多 1.2 GB", "22:30", pinned = true, face = Face.MASCOT, mascot = 5),
-    FakeConv("设计讨论组", "林木", "今晚 8 点一起过一遍", "22:12", 2, face = Face.MASCOT, mascot = 8),
+    FakeConv("HX-AIOA 开发", "Codex", "PR #240 的截图测试过了", "22:41", 3, pinned = true, face = Face.MASCOT, mascot = 2, group = true),
+    FakeConv("家里服务器", "巡检", "nas-01 磁盘 82%, 比昨天多 1.2 GB", "22:30", pinned = true, face = Face.MASCOT, mascot = 5, group = true),
+    FakeConv("设计讨论组", "林木", "今晚 8 点一起过一遍", "22:12", 2, face = Face.MASCOT, mascot = 8, group = true),
     FakeConv("Alice", null, "周末那个备份脚本跑通了吗", "21:58", 1),
     FakeConv("Codex", null, "改好了, 等你看 diff", "21:40", face = Face.BRAND),
     FakeConv("系统", null, "电池优化没关", "21:30", 2, face = Face.MASCOT, mascot = 1),
@@ -60,8 +60,8 @@ fun mascot(i: Int): ImageBitmap? = mascots.getOrPut(i) {
 @Composable
 private fun FaceOf(r: FakeConv, size: Dp) = when (r.face) {
     Face.BRAND -> BrandAvatar(brandOf(r.title)!!, size)
-    Face.MASCOT -> ConvAvatar(mascot(r.mascot), r.title, size = size)
-    Face.LETTER -> ConvAvatar(null, r.title, size = size)
+    Face.MASCOT -> ConvAvatar(mascot(r.mascot), r.title, size = size, group = r.group)
+    Face.LETTER -> ConvAvatar(null, r.title, size = size, group = r.group)
 }
 
 private val DEPLOY = ChatApproval(
@@ -122,7 +122,7 @@ private fun HomeBody(s: HomeState) {
             )
         }
         val sheet = s.sheet ?: return@Box
-        // 同 kit Sheet 的岛弹层: 遮罩淡入 + 从岛长出 (islandEnterSpec); 截图里不开窗口, 直接画面, 用同一档浮层材质取样首页内容代替 WindowGlass
+        // 同 kit Sheet: 遮罩淡入 + 从岛长出 (islandEnterSpec); 截图里不开窗口, 直接画面; 同 WindowGlass 只取样壁纸 (LocalBackdrop)
         val k = remember(sheet) { Animatable(0f) }
         val veil = remember(sheet) { Animatable(0f) }
         LaunchedEffect(sheet) { veil.animateTo(1f, androidx.compose.animation.core.tween(LiuliMotion.DUR_MS, easing = LiuliMotion.cssEase)) }
@@ -130,7 +130,7 @@ private fun HomeBody(s: HomeState) {
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = veil.value }.background(MatColor.shade.copy(alpha = Liuli.SCRIM)))
         SheetSurface(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(8.dp).islandRise(k.value, false, islandOffset(sheet))
-                .liuliShadow(RoundedCornerShape(Liuli.radius), float = true).liuli(RoundedCornerShape(Liuli.radius), LiuliWeight.Standard, glass),
+                .liuliShadow(RoundedCornerShape(Liuli.radius), float = true).liuli(RoundedCornerShape(Liuli.radius), LiuliWeight.Standard),
         ) {
             when (sheet) {
                 Island.Start -> NewSheetBody()
