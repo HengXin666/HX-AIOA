@@ -22,6 +22,7 @@ import { CODE_CONFLICT, CODE_EXPIRED, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ER
 import { type Core, type ReqCtx, ROOM, type Route, route } from "./core";
 import { ApiFail, clampInt, fail, json, readJson } from "./http";
 import { closedRoom, memberView, mustRole, ownerView, rank } from "./room-access";
+import { roomInviteWorkspaces } from "./projects/invite-ws";
 
 const HOUR_MS = 3600_000;
 export const ERR_BAD_ROOM_INVITE = "邀请链接无效";
@@ -109,12 +110,15 @@ async function createInvite(c: ReqCtx): Promise<Response> {
   const body = ((await readJson(c.req)) ?? {}) as Record<string, unknown>;
   const hours = clampInt(String(body.ttlHours ?? ""), ROOM_INVITE_TTL_HOURS, ROOM_INVITE_MAX_TTL_HOURS);
   const maxUses = clampInt(String(body.maxUses ?? ""), ROOM_INVITE_MAX_USES, ROOM_INVITE_MAX_USES);
-  const { code, expires } = await c.core.rooms.createInvite(grp, hours * HOUR_MS, maxUses);
+  const uid = c.who.owner ? c.core.users.ownerId() : (c.who.member?.user.id ?? "");
+  const workspaces = roomInviteWorkspaces(c.core, uid, grp, body.workspaces);
+  if (typeof workspaces === "string") return fail(400, workspaces);
+  const { code, expires } = await c.core.rooms.createInvite(grp, hours * HOUR_MS, maxUses, workspaces);
   c.core.chats.patchChat(grp, {});
   const base = baseOf(c.url);
   const link = base + PATH_JOIN_PAGE.replace("{code}", code);
   const appLink = `${APP_SCHEME}://join?${QUERY_SERVER}=${encodeURIComponent(base)}&${QUERY_CODE}=${code}`;
-  return json({ code, link, appLink, expires, maxUses } satisfies RoomInviteCreated);
+  return json({ code, link, appLink, expires, maxUses, ...(workspaces.length ? { workspaces } : {}) } satisfies RoomInviteCreated);
 }
 
 /** 用邀请码进群, 已有账号直接加入; 返回群资料。新账号注册时也走这里。 */

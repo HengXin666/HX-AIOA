@@ -162,7 +162,7 @@
 `PUT /me/notify` `{ target, mode }` → 原样返回 `{ target, mode }`:
 
 - `target` 为群 channel, 或 `d:<域 id>`; `mode` 为 `mute` | `all` | `default`, 或 `null` 删掉这一层的设置 (跟上一级)。显式写的 `default` 会存下并盖住上一级。
-- 域: 域不存在或看不到它的项目 404, 不是项目成员 403; 变化随 `projects` 增量帧 (`DomainView.notify`) 下发。
+- 域: 域不存在或看不到它的项目 404, 不是项目成员 403; 变化随 `projects` 增量帧 (`DomainView.notify`, 没设不写) 下发。
 - 群: 要是群成员 (含经项目进来的); 母号对放在项目里的群要是项目成员; 否则 403。变化随 `chat_sync` (`ChatMeta.notify`) 只发给本人。
 - 形状不对 400。判定规则见 [chat.md](chat.md) 的 "提醒"。
 
@@ -170,7 +170,8 @@
 
 - `POST /invites` 加 `workspaces: string[]`: 新账号注册后加入哪些工作区 (`InviteInfo.workspaces`), 新手村总在, 不用传, 传了也忽略。
 - 可选的工作区: 系统管理员可选全部; 工作区管理员只能选自己管理的。只管工作区的普通账号也能发账号邀请, 但只能邀 `member`, 不能带 `groups`; 既不是账号管理员也不管任何工作区的 403。选了不存在或无权的工作区 400。
-- 群邀请码 `hxr_` 注册新账号时, 归入该群所在项目的工作区; 群未归类或在新手村时只在新手村。
+- 群邀请码 `hxr_` 注册新账号时, 归入该群所在项目的工作区; 群在新手村的项目里时只在新手村。
+- 群未归类时由发码人指定: `POST /chats/{channel}/invites` 可带 `workspaces: string[]`, 可选范围同账号邀请 (系统管理员全部, 工作区管理员只能选自己管理的, 其余只能是新手村), 新手村传了也忽略; 无权或不存在 400, 群已在项目里还带工作区 400。返回带上 `workspaces` (非空时)。用这个码注册的新账号加入这些工作区; 已有账号用码进群不变。
 - 新账号注册 (任何方式) 都自动加入新手村; 删号时退出所有工作区与项目, 提醒设置一并删。
 
 ## 6. 下发
@@ -187,14 +188,14 @@ type WorkspaceView = { id; name; builtin; ord;
 type ProjectView = { id; workspace; name; access; status; createdBy; created; ord;
   builtin?: "dm"; role?: "admin" | "member";  // 没有 role = 未加入
   manage: boolean;
-  domains: { id; name; ord; notify: NotifyMode }[];   // notify 没设时为 default
+  domains: { id; name; ord; notify?: NotifyMode }[];  // notify 没设不写 (跟上一级); 显式 default 也给
   chats: { channel; domain?; ord; title?; avatar? }[] };  // title/avatar 只在我未加入时给
 ```
 
 - `workspaces` 是全部工作区; `projects` 第一项固定是私聊项目 (`j:dm`, `builtin: "dm"`, `workspace` 为空串, `role: member`, `chats` 为空, 单聊由客户端按 `dm:` 前缀归进来), 之后是我看得到的项目 (含我发起的或我能审批的待审批项目)。
 - 群资料不进本帧: 群名, 头像, 已读, 提醒继续走 `chat_sync` / `chat_read`。未加入的人在 `GET /chats` 里没有这些群, 靠 `chats[].title/avatar` 显示。
 - 整份: 前台 v1 连接在 `welcome` 之后收到 `{ t: "projects", full: ProjectsView }`; 每次连接 (含重连与 `resync`) 都推。安卓 `:link` 后台连接不推整份。
-- 增量: `{ t: "projects", upsert?: { workspaces?, projects? }, remove?: { workspaces?, projects? }, stars? }`。项目内任何变化整条重发该项目; 失去可见性或项目被删 = `remove.projects`; 工作区被删 = `remove.workspaces`。只发给受影响且在线的人, 同一人约 400ms 内的变化合并成一帧。没有 `rev`, 断线后靠重连的整份对齐。
+- 增量: `{ t: "projects", upsert?: { workspaces?, projects? }, remove?: { workspaces?, projects? }, stars? }`。项目内任何变化整条重发该项目; 失去可见性或项目被删 = `remove.projects`; 工作区被删 = `remove.workspaces`; 删群 (`DELETE /chats/{channel}`) 重发它所在的项目。只发给受影响且在线的人, 同一人约 400ms 内的变化合并成一帧。没有 `rev`, 断线后靠重连的整份对齐。
 
 ## 7. 迁移
 
@@ -210,5 +211,4 @@ type ProjectView = { id; workspace; name; access; status; createdBy; created; or
 
 - 待审批项目给工作区管理员的铃铛卡随 #270 做; 之前客户端按 `status: "pending"` 自己数。
 - 项目邀请的分享链接 (`link` / `appLink`) 与用项目邀请码注册账号。
-- 群未归类时用 `hxr_` 注册的新账号归哪个工作区 (目前只在新手村)。
 - 子号的离线推送 (见 [chat.md](chat.md) 的 "提醒")。

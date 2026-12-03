@@ -136,3 +136,21 @@ test("放群: 要管得了目标项目, 跨项目挪还要管得了原项目; �
   assert.equal((await t.req("u_in", "PUT", "/chats/loose/place", { project: a })).status, 403);
   assert.equal((await t.req("owner", "PUT", "/chats/loose/place", { project: a })).status, 200);
 });
+
+test("未归类群的邀请码带工作区: 权限同账号邀请, 注册后进这些工作区; 已归类的群不能带", async () => {
+  const t = projectCore();
+  t.rooms.add("g2", "u_wa", "admin");
+  t.rooms.add("g2", "u_in", "admin");
+  const make = (uid: string, grp: string, workspaces: string[]) => t.req(uid, "POST", `/chats/${grp}/invites`, { workspaces });
+  assert.equal((await make("u_in", "g2", [TEAM])).status, 400);
+  assert.equal((await make("u_in", "g2", [NOVICE_WORKSPACE_ID])).status, 200);
+  const ok = await make("u_wa", "g2", [TEAM]);
+  assert.equal(ok.status, 200);
+  assert.deepEqual(ok.body.workspaces, [TEAM]);
+  const a = {} as Accounts;
+  wireProjects(a, t.core, t.sql, (fn) => fn());
+  await a.joinRoom!("u_out", ok.body.code as string);
+  assert.equal(t.projects.workspaceRole(TEAM, "u_out"), "member");
+  t.projects.place("g2", await t.project("u_wa", {}), 0);
+  assert.equal((await make("owner", "g2", [TEAM])).status, 400);
+});

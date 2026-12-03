@@ -56,7 +56,8 @@ export type WorkspaceView = Pick<Workspace, "id" | "name" | "builtin" | "ord"> &
   // 只在 manage 时给
   createProject?: CreateProjectMode;
 };
-export type DomainView = Omit<Domain, "project"> & { notify: NotifyMode };
+// notify 没设不写 (跟上一级); 显式 default 会盖住 notifyAll
+export type DomainView = Omit<Domain, "project"> & { notify?: NotifyMode };
 // title/avatar 只在我未加入时给
 export type PlaceView = Omit<ChatPlace, "project"> & { title?: string; avatar?: string };
 export type ProjectView = Project & {
@@ -152,17 +153,17 @@ export function notifyModeOf(msg: Pick<NotifyMsg, "channel" | "domain">, prefs: 
   return effectiveNotify(prefs.modes[msg.channel], dom, prefs.all === true);
 }
 
-// 引用由输入框自动带上被引用人的 @ (可删), 所以只看 mentions; 单聊每句都是对我说的, 算 @ 我
-const mentionsMe = (msg: NotifyMsg, uid: string) =>
-  msg.channel.startsWith(DM_PREFIX) || (msg.mentions ?? []).some((m) => m === uid || m === MENTION_ALL);
+// 引用由输入框自动带上被引用人的 @ (可删), 所以只看 mentions
+const mentionsMe = (msg: NotifyMsg, uid: string) => (msg.mentions ?? []).some((m) => m === uid || m === MENTION_ALL);
+const isDm = (msg: NotifyMsg) => msg.channel.startsWith(DM_PREFIX);
 
 const PUSH_BY_MODE: Record<NotifyMode, (msg: NotifyMsg, me: NotifyMe) => boolean> = {
   all: () => true,
-  default: (msg, me) => mentionsMe(msg, me.uid) || (msg.src !== undefined && me.agents.has(msg.src)),
+  default: (msg, me) => isDm(msg) || mentionsMe(msg, me.uid) || (msg.src !== undefined && me.agents.has(msg.src)),
   mute: (msg, me) => mentionsMe(msg, me.uid),
 };
 
-/** 要不要推给我; 自己发的不推, 免打扰时 @ 我与 @全体仍推 (单聊算 @ 我), 自己 Agent 的消息不推。 */
+/** 要不要推给我; 自己发的不推, 单聊没免打扰时每条都推, 免打扰时 (含单聊) 只有 @ 我与 @全体推, 自己 Agent 的消息不推。 */
 export function notifyOf(msg: NotifyMsg, me: NotifyMe, prefs: NotifyPrefs): boolean {
   if (msg.by === me.uid) return false;
   return PUSH_BY_MODE[notifyModeOf(msg, prefs)](msg, me);
