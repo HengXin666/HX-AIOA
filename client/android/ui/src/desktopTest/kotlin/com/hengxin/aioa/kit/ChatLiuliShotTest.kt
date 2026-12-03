@@ -78,7 +78,7 @@ private val DM = listOf(
 )
 
 /** 对照用的第二张壁纸: 亮的暖色底上几团橙黄柔光 (自绘)。 */
-private fun warmWallpaper(w: Int, h: Int): ImageBitmap {
+internal fun warmWallpaper(w: Int, h: Int): ImageBitmap {
     val img = ImageBitmap(w, h)
     CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(img), Size(w.toFloat(), h.toFloat())) {
         drawRect(Color(0xFFF3E2C8))
