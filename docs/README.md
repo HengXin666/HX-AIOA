@@ -8,6 +8,7 @@
 |---|---|
 | [v1.md](api/v1.md) | 总契约: 账号, 邀请与多人群, 接入 key, 事件模型, 规则, Agent, 工作台, 设置 |
 | [stream.md](api/stream.md) | `/api/v1/stream` WebSocket 帧 |
+| [projects.md](api/projects.md) | 工作区与项目 (#259): 层级, 身份, 可见性, 权限表, 接口, projects 帧, 迁移 |
 | [chat.md](api/chat.md) | 群资料, 群消息, 群里的 Agent, 引用转发, 收藏, HTML 卡片 |
 | [hxoa.md](api/hxoa.md) | hxoa 管理接口: 内置插件 `hengxin666.hxoa`, 按账号独享 (#97, #104, #200) |
 | [connectors.md](api/connectors.md) | 各来源适配器的字段映射, 去重与分组 |

@@ -1,13 +1,39 @@
 # 群聊接口 (v1)
 
-群 = 事件的 `channel`。客户端把同一 channel 的消息显示为一个群, 组 (文件夹) 只在客户端设置 `chatFolders` 里。
+群 = 事件的 `channel`。客户端把同一 channel 的消息显示为一个群。群挂在 工作区 → 项目 → 域 下 (#259), 见下面的 "群的位置" 与 [projects.md](projects.md)。
+
+## 群的位置 (#259)
+
+- 位置存服务端表 `chat_place (channel PK, project, domain, ord)`: 一个群只在一处, `domain` 为空表示平铺在项目下, 没有行就是 "未归类"。域必须属于同一个项目。
+- `PUT /api/v1/chats/{channel}/place` `{ project | null, domain?, ord? }` 放置, 移动或移出; `POST /api/v1/chats` 可带 `project` / `domain` 直接建在项目里。权限与校验见 [projects.md](projects.md) 5.4, 位置变化随 `projects` 帧下发。
+- 单聊 `dm:*` 不进 `chat_place`, 一律显示在内置 "私聊" 项目 (`j:dm`) 里; 单聊与账号自己的通知群 (`self:*`) 设位置返回 400。
+- 能看到项目的人就能读写其下所有群 (含以后新加的), 不用逐群拉人: 读消息不必先加入; 在看得到但没加入的项目里发言, 服务端先把发言人加为项目成员 (`project_member`, 角色 `member`) 再收消息, 之后他收这个项目的推送与未读。
+- 群成员 = `room_member` 里的人 ∪ 群所在项目的成员; 群内角色取两者较高者; 母号不算进合并结果。成员列表, 人数, 推送扇出, presence 都按这个合并结果。未加入的人 `GET /chats` 里没有这些群, 群名与头像从 `projects` 帧取。
+- 只经项目进群的人没有 `room_member` 行, 他的置顶存 `chat_pref`, 已读照旧在已读表。
+
+## 提醒 (#259)
+
+默认只提醒两种消息, 其余只计未读:
+
+1. 自己创建的 Agent 机器人发的消息 (只有母号能接入 Agent, 所以 Agent 的消息都算母号自己的)。
+2. 别人 @ 我的消息 (`mentions` 含我的 uid 或 `all`)。
+
+- 引用即 @: 引用一条消息时, 输入框自动带上 @ 被引用的人 (可删), 发出后就是普通 @, 判定只看 `mentions`, 回复不单开规则。引用自己的消息不带。
+- 可设三层: 群 (`notify_pref` 的 target 为 channel), 域 (target 为 `d:<域 id>`, 作用于域下所有群), 全局 (个人设置 `notifyAll`, 布尔, "所有消息都提醒")。群和域的 mode 为 `mute` (免打扰), `all` (全部提醒), `default` (默认两种)。
+- 优先级 群 > 域 > 全局: 生效的 mode = 群 ?? 域 ?? (`notifyAll` ? `all` : `default`)。显式设成 `default` 的群或域也盖住上一级; 没设 (或用 `null` 清掉) 才跟上一级。
+- `mute`: 只有 @ 我与 @全体 仍提醒, 其余 (含自己 Agent 的消息) 不提醒。`all`: 群里每条都提醒。自己发的永远不提醒。
+- 设置接口 `PUT /api/v1/me/notify` `{ target, mode | null }`, 只有群成员 (域为项目成员) 能设, 见 [projects.md](projects.md) 5.6。
+- 群资料带 `notify` (我对本群的 mode, 没设不写)。旧端兼容: `notify` 为 `mute` 时同时给 `muted: true`; `PATCH {muted: true}` 记成 `mute`, `PATCH {muted: false}` 只在当前是 `mute` 时删掉这一层。两端改读 `notify` 后去掉。`GET /chats` 的 ETag 含本人的提醒设置。
+- 判定在服务端只有一处 (`server/src/projects/push.ts`), 用协议导出的纯函数 `notifyOf` / `effectiveNotify`; 只管人与 Agent 在群里发的消息, 告警与数据照规则路由 (以后走铃铛, #270)。只有群成员收推送: 母号看得到全部群, 但群在项目里时要是项目成员才推; 系统管理员与工作区管理员不是成员时不收推送。
+- 送达: 长连接照旧把群消息发给所有在线成员, 客户端用 `notifyOf` 决定是否响铃, 列表的未读与提醒角标也由客户端在本地已收消息上算, 服务端不维护计数。离线兜底推送 (小米推送, WxPusher, Web Push) 目前只到母号的设备, 按母号的提醒设置与 `notifyAll` 判定; 子号只有长连接。
+- `notifyAll` 存在设置里, 而 `/api/v1/settings` 目前只有母号能读写, 所以全局一层现在只对母号生效。
 
 ## 群资料
 
-- `GET /api/v1/chats` → `{ chats: [ChatMeta] }`, 带 `ETag`, 没变时 304。带 `events:read` 的 key 只看到白名单内的群, 且不含 `agents`。ETag 由群资料版本号 (任何一行群资料写入 +1, 存在行里) 与本人已读算出, 304 时不读全表; Agent 活跃时间不进 ETag (靠 `agent_active` 帧更新)。别人之间的单聊不出现在主人的列表里。
-- `PATCH /api/v1/chats/{channel}` (母号) `{ title, avatar, notice, pinned, muted, read, digest }`; 群不存在时即新建。值为 `null` / 空串 / `false` 表示清除。`notice` 为群公告, 最多 500 字 (群主与管理员可改)。返回 `{ chat }` (本人视图)。
+- `GET /api/v1/chats` → `{ chats: [ChatMeta] }`, 带 `ETag`, 没变时 304。带 `events:read` 的 key 只看到白名单内的群, 且不含 `agents`。ETag 由群资料版本号 (任何一行群资料写入 +1, 存在行里) 与本人已读, 提醒设置算出, 304 时不读全表; Agent 活跃时间不进 ETag (靠 `agent_active` 帧更新)。别人之间的单聊不出现在主人的列表里。
+- `PATCH /api/v1/chats/{channel}` (母号) `{ title, avatar, notice, pinned, muted, read, digest }`; 群不存在时即新建。值为 `null` / 空串 / `false` 表示清除。`notice` 为群公告, 最多 500 字 (群主与管理员可改)。返回 `{ chat }` (本人视图)。`muted` 只为旧端保留, 实际写 `notify_pref`, 见上面的 "提醒"。
 - 已读 (#129): `read` 只前进, 存在每人每群一行的已读表里, 不改群资料也不改 `updated`, 不触发 `chat_sync`; 只给本人的设备推 `{ t: "chat_read", channel, read }`。主人与子号都一样, 旧数据 (群资料里的 `read`, 成员表里的 `read`) 读取时取较大者。`digest` 为 `daily` / `weekly`, 标记日报 / 周报群。`hideListening` / `hideTyping` 为 true 时不再推 "正在监听" / "正在输入" (群主, 多人群管理员可改), 见 [stream.md](stream.md) 的 `presence`。
-- `DELETE /api/v1/chats/{channel}` (母号) 删除群: 消息, 文件, 接入的 Agent (key 作废), 插件安装与工作台, 待办, 多人群成员与邀请全删, 返回 `{ deleted, cleared }`。群资料只留墓碑 `{ channel, cleared, deleted: <时间> }`, 各端据此删本地记录并隐藏; 之后再有消息进来群会重新出现, 再 `PATCH` 同名群即复活为新群。
+- `DELETE /api/v1/chats/{channel}` (母号) 删除群: 消息, 文件, 接入的 Agent (key 作废), 插件安装与工作台, 待办, 多人群成员与邀请, 群位置, 成员的提醒设置全删, 返回 `{ deleted, cleared }`。群资料只留墓碑 `{ channel, cleared, deleted: <时间> }`, 各端据此删本地记录并隐藏; 之后再有消息进来群会重新出现, 再 `PATCH` 同名群即复活为新群。
 - `POST /api/v1/chats/{channel}/typing` (群 Agent 的 key) 报 "正在输入"; 人走长连接的 `typing` 帧。`GET /api/v1/chat-agent/me` (群 Agent 的 key) 返回 `{ me: { keyId, name, channel, sourceId, reads } }`。命令行见 [cli.md](../client/cli.md)。
 - 群资料变化后推 `{ t: "chat_sync", topic: "chats", channel, chat }`, `chat` 是收帧人视图下的整份资料 (主人含 Agent, 子号是成员视图), 客户端直接替换, 不必重拉 `/chats`。只发给该群成员与主人; 只改了主人私有字段 (置顶, 免打扰, 日报, Agent) 时只发主人; 子号改自己的置顶 / 免打扰只发他自己。被移出群或群被删时, 相关的人收到不带 `chat` 的帧, 应重拉列表。
 - Agent 活跃 (#129): 内存记录, 同一个 Agent 每 2 分钟最多推一帧 `{ t: "agent_active", channel, keyId, active }` 给主人; 库里的值比现在早 30 分钟以上才写一次, 每 30 分钟的 cron 再把内存里较新的落库。`GET /chats` 里主人视图的 `agents[].active` 已合并内存值。
