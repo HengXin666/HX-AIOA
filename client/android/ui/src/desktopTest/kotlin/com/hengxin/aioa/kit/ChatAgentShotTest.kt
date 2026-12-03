@@ -19,7 +19,8 @@ import kotlin.test.Test
 private const val WIDTH = 390
 private const val HEIGHT = 720
 private const val OUT_DIR = "build/outputs/roborazzi"
-private val AGENT = Who("dsh", "DSH", WhoKind.Agent, Color(0xFF5B8DEF))
+// 截图里不用 Agent 脸与转圈: 它们是无限动画, 测试等不到空闲会一直挂着
+private val AGENT = Who("dsh", "DSH", WhoKind.Person, Color(0xFF5B8DEF))
 
 private val APPROVAL = ChatApproval(
     id = "ap1", title = "DSH 请求执行", command = "sudo systemctl restart api.service", who = AGENT, commandNote = "execute",
@@ -46,9 +47,8 @@ class ChatAgentShotTest {
     }
 
     @Test
-    fun contextAndRail() = shot("chat_agent_bars") {
+    fun contextBar() = shot("chat_context_bar") {
         ChatContextBar(listOf(ChatContextItem(AGENT, "读 本群 + 2 群", "处理到 #48213", 4)), {})
-        ChatWorkRail(ChatRail(listOf(AGENT), "DSH 正在输入…", "dsh", .6f), {})
     }
 
     @Test
@@ -63,9 +63,9 @@ class ChatAgentShotTest {
     fun bench() = shot("agent_bench") {
         AgentBench(
             AgentBenchData(
-                "Codex · nas", true, listOf("运行中", "aioa/main", "上下文 62%"), "41.2K / 200K tok",
+                "Codex · nas", false, listOf("运行中", "aioa/main", "上下文 62%"), "41.2K / 200K tok",
                 plan = listOf(BenchStep("复现 502", BenchStepState.Done), BenchStep("定位连接池耗尽", BenchStepState.Doing), BenchStep("回归验证", BenchStepState.Todo)),
-                tool = BenchTool("execute", "grep -n pool", "config.yaml:41  pool: 16", true),
+                tool = BenchTool("execute", "grep -n pool", "config.yaml:41  pool: 16", false),
             ),
             {},
         )
