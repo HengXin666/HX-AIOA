@@ -3,16 +3,6 @@ package com.hengxin.aioa.kit
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -199,41 +189,6 @@ fun liuliChatColors(): LiuliChatColors {
     }
 }
 
-/**
- * 聊天用到的动效值 (motion.css: --ll-ease, --ll-ease-spring, --ll-dur-fast, --ll-dur, §3 按压)。
- * 首页分支另有一份动效令牌, 合并后换成同一份。
- */
-object ChatMotionSpec {
-    val ease = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
-    val spring = CubicBezierEasing(0.3f, 1.35f, 0.45f, 1f)
-    // CSS 关键字 ease
-    val cssEase = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
-    const val FAST_MS = 140
-    const val DUR_MS = 220
-    const val PRESS_IN_MS = 80
-    const val PRESS_OUT_MS = 180
-    const val PRESS_SCALE = 0.9f
-}
-
-/** 减少动画时直接落到终态。 */
-@Composable
-fun <T> chatSpec(spec: FiniteAnimationSpec<T>): FiniteAnimationSpec<T> = if (LocalReduceMotion.current) snap() else spec
-
-/** 按压回弹 (motion.css §3): 按下 80ms 缩到 0.9, 松开 180ms spring 回来。 */
-fun Modifier.chatPress(onClick: () -> Unit): Modifier = composed {
-    var pressed by remember { mutableStateOf(false) }
-    val spec = if (pressed) tween<Float>(ChatMotionSpec.PRESS_IN_MS, easing = ChatMotionSpec.cssEase) else tween(ChatMotionSpec.PRESS_OUT_MS, easing = ChatMotionSpec.spring)
-    val scale by animateFloatAsState(if (pressed) ChatMotionSpec.PRESS_SCALE else 1f, chatSpec(spec), label = "press")
-    graphicsLayer { scaleX = scale; scaleY = scale }
-        .pointerInput(onClick) { detectTapGestures(onPress = { pressed = true; tryAwaitRelease(); pressed = false }, onTap = { onClick() }) }
-}
-
-// CSS blur(σ) 是标准差; Compose / Skia 的模糊半径 r 换成 σ = 0.57735 r + 0.5
-private const val SIGMA_SCALE = 0.57735f
-private const val SIGMA_BIAS = 0.5f
-
-/** CSS `blur(px)` 对应的模糊半径。 */
-fun chatBlur(px: Float): Dp = ((px - SIGMA_BIAS) / SIGMA_SCALE).dp
 
 /** 消息入场 (index.js llAnimateEnter + markdown.css ll-msg-enter)。 */
 object LiuliMsgMotion {
@@ -256,7 +211,7 @@ fun Modifier.liuliMsgEnter(index: Int?, mine: Boolean): Modifier = composed {
     val delay = remember { (index ?: 0) * LiuliMsgMotion.STEP_MS }
     val p = remember { Animatable(if (play) 0f else 1f) }
     LaunchedEffect(Unit) {
-        if (play) p.animateTo(1f, tween(LiuliMsgMotion.ENTER_MS, delayMillis = delay, easing = ChatMotionSpec.ease))
+        if (play) p.animateTo(1f, tween(LiuliMsgMotion.ENTER_MS, delayMillis = delay, easing = LiuliMotion.ease))
     }
     if (!play) Modifier else Modifier.graphicsLayer {
         val k = p.value

@@ -202,7 +202,7 @@ fun ChatComposer(
 ) {
     val c = Aioa.colors
     var focused by remember { mutableStateOf(false) }
-    val glow by animateFloatAsState(if (focused) 1f else 0f, chatSpec(tween(ChatMotionSpec.DUR_MS, easing = ChatMotionSpec.ease)), label = "focus")
+    val glow by animateFloatAsState(if (focused) 1f else 0f, liuliSpec(tween(LiuliMotion.DUR_MS, easing = LiuliMotion.ease)), label = "focus")
     val area = RoundedCornerShape(topStart = INPUT_R, topEnd = INPUT_R)
     val field = RoundedCornerShape(INPUT_R)
     Column(modifier.fillMaxWidth()) {
@@ -244,7 +244,7 @@ fun ChatComposer(
                     transitionSpec = { (scaleIn(Springs.snappy(), .6f) + fadeIn(tween(120))) togetherWith (scaleOut(tween(85), .6f) + fadeOut(tween(85))) },
                 ) { s ->
                     // 停止是凸起灰钮 + 文字色方块, 与主色发送钮一眼分开
-                    if (s) Box(Modifier.size(SEND_KEY).chatPress(onStop).raisedSkin(CircleShape), contentAlignment = Alignment.Center) {
+                    if (s) Box(Modifier.size(SEND_KEY).liuliPress(onStop).raisedSkin(CircleShape), contentAlignment = Alignment.Center) {
                         Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(c.text))
                     } else SendKey(onSend)
                 }
@@ -257,11 +257,11 @@ fun ChatComposer(
 @Composable
 private fun RoundKey(icon: String, open: Boolean, turn: Boolean, onClick: () -> Unit) {
     val c = Aioa.colors
-    val spec = chatSpec(tween<Color>(ChatMotionSpec.FAST_MS, easing = ChatMotionSpec.cssEase))
+    val spec = liuliSpec(tween<Color>(LiuliMotion.FAST_MS, easing = LiuliMotion.cssEase))
     val bg by animateColorAsState(if (open) c.accent.copy(alpha = OPEN_ALPHA) else c.text.copy(alpha = KEY_ALPHA), spec, label = "key")
     val ink by animateColorAsState(if (open) c.accent else c.textSecondary, spec, label = "ink")
-    val deg by animateFloatAsState(if (open && turn) 45f else 0f, chatSpec(tween(TURN_MS, easing = ChatMotionSpec.cssEase)), label = "turn")
-    Box(Modifier.size(ROUND_KEY).chatPress(onClick).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
+    val deg by animateFloatAsState(if (open && turn) 45f else 0f, liuliSpec(tween(TURN_MS, easing = LiuliMotion.cssEase)), label = "turn")
+    Box(Modifier.size(ROUND_KEY).liuliPress(onClick).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
         Icon(icon, ink, 16.dp, Modifier.graphicsLayer { rotationZ = deg })
     }
 }
@@ -271,8 +271,8 @@ private fun RoundKey(icon: String, open: Boolean, turn: Boolean, onClick: () -> 
 private fun SendKey(onSend: () -> Unit) {
     val c = Aioa.colors
     var pressed by remember { mutableStateOf(false) }
-    val spec = if (pressed) tween<Float>(ChatMotionSpec.PRESS_IN_MS, easing = ChatMotionSpec.cssEase) else tween(ChatMotionSpec.PRESS_OUT_MS, easing = ChatMotionSpec.spring)
-    val k by animateFloatAsState(if (pressed) 1f else 0f, chatSpec(spec), label = "send")
+    val spec = if (pressed) tween<Float>(LiuliMotion.PRESS_IN_MS, easing = LiuliMotion.cssEase) else tween(LiuliMotion.PRESS_OUT_MS, easing = LiuliMotion.spring)
+    val k by animateFloatAsState(if (pressed) 1f else 0f, liuliSpec(spec), label = "send")
     Box(
         Modifier.size(SEND_KEY)
             .graphicsLayer { val s = 1f - (1f - SEND_SCALE) * k; scaleX = s; scaleY = s; rotationZ = SEND_TURN * k }

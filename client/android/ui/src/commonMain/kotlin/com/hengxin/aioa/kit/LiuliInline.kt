@@ -263,11 +263,11 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawChip(l: TextLay
 private fun Spoiler(text: AnnotatedString, style: TextStyle, tint: Color) {
     var pressed by remember { mutableStateOf(false) }
     var shown by remember { mutableStateOf(false) }
-    val hidden by animateFloatAsState(if (pressed || shown) 0f else 1f, chatSpec(tween(InlineSize.SPOILER_MS, easing = ChatMotionSpec.cssEase)), label = "spoiler")
+    val hidden by animateFloatAsState(if (pressed || shown) 0f else 1f, liuliSpec(tween(InlineSize.SPOILER_MS, easing = LiuliMotion.cssEase)), label = "spoiler")
     val cover = Liuli.opaque(LiuliWeight.Strong, Aioa.colors.acrylic)
     val blur = remember(hidden, cover) {
         HazeBlurStyle {
-            blurRadius(chatBlur(InlineSize.SPOILER_BLUR) * hidden)
+            blurRadius(cssBlur(InlineSize.SPOILER_BLUR) * hidden)
             fallbackColorEffect(HazeColorEffect.tint(cover.copy(alpha = hidden)))
         }
     }
