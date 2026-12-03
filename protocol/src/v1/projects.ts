@@ -131,6 +131,17 @@ export type NotifyMe = { uid: string; agents: ReadonlySet<string> };
 // 偏好: modes 直接是 notify_pref 的 target → mode, all 为个人设置 "所有消息都提醒"
 export type NotifyPrefs = { all?: boolean; modes: Readonly<Record<string, NotifyMode>> };
 
+// PUT /me/notify: target 为群 channel 或 d:<域 id>; mode 为 null 时删掉, 跟上一级
+export type NotifyPut = { target: string; mode: NotifyMode | null };
+
+export function parseNotifyPut(raw: unknown): NotifyPut | string {
+  if (typeof raw !== "object" || raw === null) return "请求体必须是对象";
+  const { target, mode } = raw as Record<string, unknown>;
+  if (typeof target !== "string" || !target || target === DOMAIN_TARGET_PREFIX) return "target 必须是群或 d:<域 id>";
+  if (mode !== null && !(NOTIFY_MODES as readonly unknown[]).includes(mode)) return "mode 只能是 mute, all, default 或 null";
+  return { target, mode: mode as NotifyMode | null };
+}
+
 /** 生效的模式: 群 > 域 > 全局; 显式写了 default 也会盖住上一级, 没设才跟上一级。 */
 export function effectiveNotify(chat: NotifyMode | undefined, domain: NotifyMode | undefined, all: boolean): NotifyMode {
   return chat ?? domain ?? (all ? "all" : "default");
