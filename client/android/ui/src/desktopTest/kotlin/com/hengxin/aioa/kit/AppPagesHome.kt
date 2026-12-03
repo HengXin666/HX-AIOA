@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -98,10 +99,12 @@ fun HomePage(state: HomeState) {
 
 @Composable
 private fun HomeBody(s: HomeState) {
+    // 同 BusRoot: 列表登记在壁纸的取样源上 (CONTENT_LAYER), 岛透过它看到壁纸 + 列表
     val glass = rememberGlassState()
+    val backdrop = LocalBackdrop.current ?: glass
     val pinned = CONVS.filter { it.pinned }
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().glassBackdrop(glass)) {
+        Column(Modifier.fillMaxSize().glassBackdrop(backdrop, CONTENT_LAYER)) {
             HomeTopBar("今天", {}, mascot(0), "恒")
             Box(Modifier.padding(horizontal = PAGE_MARGIN)) { SearchCapsule("搜索会话, 文件, 指令", {}) }
             ActivityFold(ACTIVITY, s.activityOpen, {}, Modifier.padding(horizontal = PAGE_MARGIN, vertical = 8.dp))
@@ -115,28 +118,31 @@ private fun HomeBody(s: HomeState) {
                 }
             }
         }
-        CompositionLocalProvider(LocalBackdrop provides glass) {
-            IslandDock(
-                IslandSpec("circle-plus", "新建"), IslandSpec("menu", "切换工作区", text = "总线"), IslandSpec("bell", "需要我知道的事", 3),
-                s.sheet, {}, Modifier.align(Alignment.BottomCenter),
-            )
-        }
+        IslandDock(
+            IslandSpec("circle-plus", "新建"), IslandSpec("menu", "切换工作区", text = "总线"), IslandSpec("bell", "需要我知道的事", 3),
+            s.sheet, {}, Modifier.align(Alignment.BottomCenter), backdrop,
+        )
         val sheet = s.sheet ?: return@Box
-        // 同 kit Sheet: 遮罩淡入 + 从岛长出 (islandEnterSpec); 截图里不开窗口, 直接画面; 同 WindowGlass 只取样壁纸 (LocalBackdrop)
-        val k = remember(sheet) { Animatable(0f) }
-        val veil = remember(sheet) { Animatable(0f) }
-        LaunchedEffect(sheet) { veil.animateTo(1f, androidx.compose.animation.core.tween(LiuliMotion.DUR_MS, easing = LiuliMotion.cssEase)) }
-        LaunchedEffect(sheet) { k.animateTo(1f, islandEnterSpec()) }
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = veil.value }.background(MatColor.shade.copy(alpha = Liuli.SCRIM)))
-        SheetSurface(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(8.dp).islandRise(k.value, false, islandOffset(sheet))
-                .liuliShadow(RoundedCornerShape(Liuli.radius), float = true).liuli(RoundedCornerShape(Liuli.radius), LiuliWeight.Standard),
-        ) {
-            when (sheet) {
-                Island.Start -> NewSheetBody()
-                Island.Switch -> SwitchSheetBody(s.filter, s.expanded)
-                Island.Bell -> BellSheetBody()
-            }
+        // 同 kit Sheet: 遮罩淡入 + 从岛长出 (islandEnterSpec); 截图里不开窗口, 直接画面; 同 WindowGlass 只取样壁纸: 弹层挂在 CONTENT_LAYER 里, 看不见列表层
+        Box(Modifier.fillMaxSize().glassBackdrop(backdrop, CONTENT_LAYER)) { SheetLayer(sheet, s) }
+    }
+}
+
+@Composable
+private fun BoxScope.SheetLayer(sheet: Island, s: HomeState) {
+    val k = remember(sheet) { Animatable(0f) }
+    val veil = remember(sheet) { Animatable(0f) }
+    LaunchedEffect(sheet) { veil.animateTo(1f, androidx.compose.animation.core.tween(LiuliMotion.DUR_MS, easing = LiuliMotion.cssEase)) }
+    LaunchedEffect(sheet) { k.animateTo(1f, islandEnterSpec()) }
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = veil.value }.background(MatColor.shade.copy(alpha = Liuli.SCRIM)))
+    SheetSurface(
+        Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(8.dp).islandRise(k.value, false, islandOffset(sheet))
+            .liuliShadow(RoundedCornerShape(Liuli.radius), float = true).liuli(RoundedCornerShape(Liuli.radius), LiuliWeight.Standard),
+    ) {
+        when (sheet) {
+            Island.Start -> NewSheetBody()
+            Island.Switch -> SwitchSheetBody(s.filter, s.expanded)
+            Island.Bell -> BellSheetBody()
         }
     }
 }
