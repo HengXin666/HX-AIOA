@@ -5,8 +5,36 @@
 ## 模型
 
 - 群 = 事件的 `channel` (推送方决定); 没写按来源名; 本人设备发的归 "备忘"。
-- 组 = 客户端把几个群收在一起, 存账号设置 `chatFolders`, 多端同步, 服务端不关心。
+- 层级 (#259): 工作区 → 项目 → 域 → 群, 详见 [projects.md](../api/projects.md)。
+  - 工作区: 目录树的根, 像文件夹; 人按工作区归类, 一人可属多个; 内置 "新手村" 人人都在。
+  - 项目: 只属于一个工作区, 可见性 `public` / `workspace` / `invite`; 看得到即可读可发, 项目成员才收推送。
+  - 域: 项目内的固定划分, 全员看到同一结构, 不嵌套。
+  - 群: 在域里或平铺在项目下, 只在一处; 没位置的是 "未归类"; `dm:*` 归内置 "私聊" 项目。
 - 消息唯一标识 = 服务端 `seq` (单调递增), 客户端一切缓存以它为键。
+
+### 存储 (主库 SQL)
+
+```sql
+workspace         (id TEXT PK, name, create_project TEXT 'anyone'|'approval'|'admin'|'none', builtin INTEGER, created, ord)
+workspace_member  (workspace, member, role TEXT 'admin'|'member', joined, PRIMARY KEY (workspace, member))  -- 索引 member
+project           (id TEXT PK, workspace, name, access TEXT 'public'|'workspace'|'invite', status TEXT 'active'|'pending', created_by, created, ord)
+project_member    (project, member, role TEXT 'admin'|'member', joined, PRIMARY KEY (project, member))      -- 索引 member
+project_invite    (hash TEXT PK, project, expires, uses, max)
+domain            (id TEXT PK, project, name, ord)
+chat_place        (channel TEXT PK, project, domain NULL, ord)   -- 没有行 = 未归类
+notify_pref       (uid, target, mode TEXT 'mute'|'all'|'default', PRIMARY KEY (uid, target))  -- target = 群或 d:<域>
+```
+
+- `project.status = 'pending'` 是等审批的项目, 只有发起人与工作区管理员看得到。
+- 全局 "所有消息都提醒" 放个人 `settings`; 星标是个人的, 放每人 KV `projectStars:<userId>`。
+- 不物化成员: 加入项目不往 `room_member` 写行, `RoomStore.members` / `roomsOf` 读时合并 `room_member` 与项目成员, 推送扇出等调用点不用改。加入, 退出项目各只写一行, 不随群数放大写入。
+- 下发: `projects` 帧按人计算 (全部工作区的名字 + 我看得到的项目及其域与群位置), 变化只推给受影响的人。
+
+### 为什么不用一个 KV 存整棵树
+
+- 权限: 整棵树广播给所有人, 邀请制项目会泄露给非成员; 按人裁剪就得每次读全树再过滤, 不如 SQL 按 `canSee` 查。
+- 大小: 成员名单放进树, 单个 KV 值塞不进 16 KB 上限。
+- 写入: 改一个群的位置或加一个成员不该重写整棵树; 分表后每次只写一行, 也省免费额度的行写入。
 
 ## 阶段
 
