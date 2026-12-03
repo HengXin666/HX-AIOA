@@ -6,6 +6,8 @@ export const CTX_ID_PREFIX = "ctx_";
 export const CTX_MENTION_PREFIX = "ctx:";
 export const CTX_SOURCE_TYPE = "ctx";
 export const ctxMention = (id: string): string => `${CTX_MENTION_PREFIX}${id}`;
+// 机器人回帖的来源 id 与 @ 目标同形
+export const ctxSourceId = ctxMention;
 
 // 范围跟 #259 的层级走: 工作区 w:, 项目 j:, 域 d:, 单群 channel; 服务端实时展开, 新群自动可见
 export type CtxScope =
@@ -55,7 +57,7 @@ export type CtxMsgKind = "text" | "image" | "file" | "card" | "feed" | "mail" | 
 export type CtxQuote = { seq: number; from: string; name: string; text: string };
 export type CtxAttach = { type: string; summary: string; handle: string };
 export type CtxBundleItem = { from: string; name: string; text: string };
-export type CtxBundleCard = { count: number; head: CtxBundleItem[] };
+export type CtxBundleCard = { count: number; head: CtxBundleItem[]; room?: string };
 export type CtxMsg = {
   seq: number;
   ts: number;
@@ -125,7 +127,7 @@ export const CTX_Q = {
 
 // 通用参数
 export type CtxCommonQuery = { format?: CtxFormat; max_chars?: number };
-// 续读: 超出总字数时省略最早的部分, cursor 为被省略部分里最新一条的 seq, 用 before=cursor+1 往前翻
+// 续读: 超出总字数时省略最早的部分, cursor 为保留部分最早一条的 seq, 用 before=cursor (不含) 往前翻
 export type CtxPage = { messages: CtxMsg[]; cursor?: number; omitted?: number };
 
 export type CtxMe = { id: string; name: string; scope: CtxScope; perms: CtxPerm[]; triggers: CtxTrigger[]; expires: number; head: number };
