@@ -11,6 +11,7 @@ export * from "./v1/space";
 export * from "./v1/space-layout";
 export * from "./v1/home-tabs";
 export * from "./v1/agent-tree";
+export * from "./v1/projects";
 export * from "./v1/metric-fields";
 export * from "./v1/rule";
 export * from "./v1/frames";

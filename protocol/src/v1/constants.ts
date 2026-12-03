@@ -77,3 +77,19 @@ export const MAX_TARGETS = 20;
 // 关闭码: 4000 起为应用自定义
 export const CLOSE_KICKED = 4001;
 export const CLOSE_REVOKED = 4003;
+
+// 项目 / 域 / 群 (#259)
+export const PROJECT_PREFIX = "j:";
+export const DOMAIN_PREFIX = "d:";
+// 内置的私聊项目, 不存储, dm: 会话都归它
+export const DM_PROJECT = "j:dm";
+export const DM_PROJECT_NAME = "私聊";
+// 老 chatFolders 迁移出的默认项目, id 固定让迁移重跑结果不变
+export const DEFAULT_PROJECT_ID = "j:main";
+export const DEFAULT_PROJECT_NAME = "我的项目";
+export const PROJECT_ID_MAX = 32;
+export const PROJECT_NAME_MAX = 40;
+export const PROJECTS_MAX = 50;
+export const DOMAINS_MAX = 500;
+export const PROJECT_AT_MAX = 2000;
+export const PROJECT_STARS_MAX = 200;
