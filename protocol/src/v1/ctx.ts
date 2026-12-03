@@ -1,0 +1,165 @@
+import { API_V1 } from "./constants";
+
+// 外接令牌 (#266): 按账号对外暴露过滤后的聊天上下文, 被 @ 时触发外部 Agent
+export const CTX_TOKEN_PREFIX = "hxc_";
+export const CTX_ID_PREFIX = "ctx_";
+export const CTX_MENTION_PREFIX = "ctx:";
+export const CTX_SOURCE_TYPE = "ctx";
+export const ctxMention = (id: string): string => `${CTX_MENTION_PREFIX}${id}`;
+
+// 范围跟 #259 的层级走: 工作区 w:, 项目 j:, 域 d:, 单群 channel; 服务端实时展开, 新群自动可见
+export type CtxScope =
+  | { kind: "workspace"; id: `w:${string}` }
+  | { kind: "project"; id: `j:${string}` }
+  | { kind: "domain"; id: `d:${string}` }
+  | { kind: "room"; channel: string };
+export type CtxScopeKind = CtxScope["kind"];
+export const CTX_SCOPE_KINDS: readonly CtxScopeKind[] = ["workspace", "project", "domain", "room"];
+export type CtxPerm = "read" | "listen" | "send";
+export const CTX_PERMS: readonly CtxPerm[] = ["read", "listen", "send"];
+export type CtxTrigger = "mention";
+export const CTX_TRIGGERS: readonly CtxTrigger[] = ["mention"];
+
+export type CtxGrant = {
+  id: string;
+  name: string;
+  uid: string;
+  scope: CtxScope;
+  perms: CtxPerm[];
+  triggers: CtxTrigger[];
+  filter?: string;
+  prefix: string;
+  created: number;
+  expires: number;
+  used?: number;
+  client?: string;
+};
+
+// 过滤器: 账号在设置里声明, 令牌引用, Agent 看不到; drop / mask 命中即停, redact / alias 可叠加
+export type CtxMatchKind = "text" | "file" | "card" | "bundle";
+export const CTX_MATCH_KINDS: readonly CtxMatchKind[] = ["text", "file", "card", "bundle"];
+export type CtxMatch = { from?: string[]; rooms?: string[]; kinds?: CtxMatchKind[]; text?: string };
+export type CtxRule =
+  | { when: CtxMatch; do: "drop" }
+  | { when: CtxMatch; do: "mask"; with?: string }
+  | { when: CtxMatch; do: "redact"; pattern: string; with?: string }
+  | { when: CtxMatch; do: "alias"; as: string };
+export type CtxRuleAction = CtxRule["do"];
+export const CTX_RULE_ACTIONS: readonly CtxRuleAction[] = ["drop", "mask", "redact", "alias"];
+export type CtxFilter = { id: string; name: string; v: 1; rules: CtxRule[] };
+export const CTX_MASK_TEXT = "[已屏蔽]";
+export const CTX_REDACT_TEXT = "***";
+
+// 对外的消息形状: 由 Envelope 归一而来, 过滤与渲染都只看它
+export type CtxMsgKind = "text" | "image" | "file" | "card" | "feed" | "mail" | "bundle";
+export type CtxQuote = { seq: number; from: string; name: string; text: string };
+export type CtxAttach = { type: string; summary: string; handle: string };
+export type CtxBundleItem = { from: string; name: string; text: string };
+export type CtxBundleCard = { count: number; head: CtxBundleItem[] };
+export type CtxMsg = {
+  seq: number;
+  ts: number;
+  room: string;
+  roomName?: string;
+  from: string;
+  name: string;
+  kind: CtxMsgKind;
+  text: string;
+  bot?: boolean;
+  masked?: boolean;
+  gone?: boolean;
+  quote?: CtxQuote;
+  attach?: CtxAttach;
+  bundle?: CtxBundleCard;
+  mentions?: string[];
+};
+
+// 接口: 都在 /api/v1/ctx/, Bearer 外接令牌
+export const PATH_CTX = `${API_V1}/ctx`;
+export const PATH_CTX_ME = `${PATH_CTX}/me`;
+export const PATH_CTX_ROOMS = `${PATH_CTX}/rooms`;
+export const PATH_CTX_MESSAGES = `${PATH_CTX}/messages`;
+export const PATH_CTX_THREAD = `${PATH_CTX}/thread/{seq}`;
+export const PATH_CTX_BUNDLE = `${PATH_CTX}/bundle/{seq}`;
+export const PATH_CTX_SEARCH = `${PATH_CTX}/search`;
+export const PATH_CTX_LISTEN = `${PATH_CTX}/listen`;
+export const PATH_CTX_SEND = `${PATH_CTX}/send`;
+export const PATH_CTX_FILE = `${PATH_CTX}/file/{id}`;
+// 颁发账号自己管理 (账号登录态): 令牌与过滤器
+export const PATH_CTX_GRANTS = `${API_V1}/ctx-grants`;
+export const PATH_CTX_GRANT = `${API_V1}/ctx-grants/{id}`;
+export const PATH_CTX_FILTERS = `${API_V1}/ctx-filters`;
+export const PATH_CTX_FILTER = `${API_V1}/ctx-filters/{id}`;
+
+export type CtxFormat = "text" | "json";
+export const CTX_FORMATS: readonly CtxFormat[] = ["text", "json"];
+export const CTX_DEFAULT_FORMAT: CtxFormat = "text";
+export const CTX_DEFAULT_LIMIT = 50;
+export const CTX_MAX_LIMIT = 200;
+export const CTX_DEFAULT_MAX_CHARS = 500;
+export const CTX_BUDGET_CHARS = 24_000;
+export const CTX_QUOTE_CHARS = 20;
+export const CTX_CONTEXT_COUNT = 30;
+export const CTX_DEFAULT_WAIT_S = 25;
+export const CTX_MAX_WAIT_S = 55;
+export const CTX_TTL_DEFAULT_DAYS = 90;
+export const CTX_TTL_MAX_DAYS = 365;
+export const CTX_SETTING_TTL = "ctxTtlDays";
+// 续读游标: text 格式放在响应头, json 放在 cursor 字段
+export const CTX_HEADER_CURSOR = "X-Ctx-Cursor";
+
+export const CTX_Q = {
+  room: "room",
+  anchor: "anchor",
+  before: "before",
+  after: "after",
+  limit: "limit",
+  format: "format",
+  maxChars: "max_chars",
+  q: "q",
+  from: "from",
+  has: "has",
+  cursor: "cursor",
+  wait: "wait",
+} as const;
+
+// 通用参数
+export type CtxCommonQuery = { format?: CtxFormat; max_chars?: number };
+// 续读: 超出总字数时省略最早的部分, cursor 为被省略部分里最新一条的 seq, 用 before=cursor+1 往前翻
+export type CtxPage = { messages: CtxMsg[]; cursor?: number; omitted?: number };
+
+export type CtxMe = { id: string; name: string; scope: CtxScope; perms: CtxPerm[]; triggers: CtxTrigger[]; expires: number; head: number };
+export type CtxRoom = { room: string; name: string; members: number; active: number; head: number };
+export type CtxRooms = { rooms: CtxRoom[] };
+
+// anchor: newest (默认) | seq 数字 | 时间 (毫秒或 ISO)
+export type CtxAnchor = "newest" | number | string;
+export type CtxMessagesQuery = CtxCommonQuery & { room: string; anchor?: CtxAnchor; before?: number; after?: number; limit?: number };
+export type CtxMessages = CtxPage & { room: string; head: number };
+// 引用链往上 + 回复它的往下 + 前后各几条
+export type CtxThreadQuery = CtxCommonQuery & { seq: number; around?: number };
+export type CtxThread = { root: CtxMsg; chain: CtxMsg[]; replies: CtxMsg[]; around: CtxMsg[] };
+export type CtxBundleQuery = CtxCommonQuery & { seq: number };
+export type CtxBundle = CtxPage & { seq: number; count: number };
+// 条件仿 Zulip narrow, 前缀 "-" 取反 (如 from=-u1, has=-file)
+export type CtxSearchQuery = CtxCommonQuery & { q?: string; room?: string; from?: string; has?: string; after?: number | string; before?: number | string; limit?: number };
+export type CtxSearch = CtxPage & { q?: string };
+
+// 监听: 游标 = 消息 seq, 只在客户端存; 漏太多给 gap
+export type CtxListenQuery = { cursor?: number; wait?: number; format?: CtxFormat };
+export type CtxTriggerPacket = { trigger: CtxMsg; chain: CtxMsg[]; context: CtxMsg[]; cursor: number; gap?: boolean };
+export type CtxListenIdle = { idle: true; cursor: number; gap?: boolean };
+export type CtxListenResult = CtxTriggerPacket | CtxListenIdle;
+export const isCtxIdle = (r: CtxListenResult): r is CtxListenIdle => "idle" in r && r.idle === true;
+// WS listen 帧: 服务端推触发包, 客户端可回 ack 更新游标
+export type CtxTriggerFrame = { t: "ctx_trigger"; packet: CtxTriggerPacket };
+export type CtxAckFrame = { t: "ctx_ack"; cursor: number };
+
+export type CtxSendRequest = { room: string; text: string; reply?: number };
+export type CtxSendResult = { seq: number; ts: number };
+
+// 颁发 / 列表 / 吊销 (账号登录态)
+export type CtxGrantCreate = { name: string; scope: CtxScope; perms: CtxPerm[]; triggers?: CtxTrigger[]; filter?: string; ttlDays?: number };
+export type CtxGrantIssued = { grant: CtxGrant; token: string; prompt: string };
+export type CtxGrants = { grants: CtxGrant[] };
+export type CtxFilters = { filters: CtxFilter[] };
