@@ -1,5 +1,8 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.ChartTick
+import com.hengxin.aioa.kit.DataCard
+import com.hengxin.aioa.kit.TrendChart
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,7 +19,6 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.AdaptiveGrid
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Chip
-import com.hengxin.aioa.kit.ComboChart
 import com.hengxin.aioa.kit.ComboKind
 import com.hengxin.aioa.kit.ComboSeries
 import com.hengxin.aioa.kit.Text
@@ -35,7 +37,11 @@ private const val PCT = 100.0
 private const val WARN = 0.8
 private const val BYTES = "B"
 private const val TICKS = 4
-private const val TEXT_INC = "这一段"
+private const val KILO = 1e3
+private const val MEGA = 1e6
+// "现在" 刻度离两端太近时不画, 免得与起止时刻叠在一起
+private const val NOW_TICK_MIN = 0.15f
+private const val NOW_TICK_MAX = 0.85f
 private val PRODUCTS = listOf("do" to "Durable Objects", "d1" to "D1", "worker" to "Workers")
 
 private class CfTlSeries(
@@ -124,47 +130,53 @@ fun CfTimelineSection() {
 private fun ProductGroup(label: String, list: List<CfTlSeries>, tl: CfTimelineData, open0: Boolean, footer: String?) {
     val c = Aioa.colors
     var open by rememberSaveable(label) { mutableStateOf(open0) }
-    SettingsGroup(label, footer = footer) {
-        Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(16.dp)) {
-            Text(summaryOf(list), c.textSecondary, 13, Modifier.weight(1f))
-            Text(if (open) "收起" else "展开", c.accent, 13)
-        }
-        if (open) {
-            RowDivider(indent = false)
-            Column(Modifier.padding(16.dp)) {
-                AdaptiveGrid(list, minCell = 320.dp, maxCols = 2) { SeriesChart(it, tl) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SettingsGroup(label, footer = footer) {
+            Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(16.dp)) {
+                Text(summaryOf(list), c.textSecondary, 13, Modifier.weight(1f))
+                Text(if (open) "收起" else "展开", c.accent, 13)
             }
         }
+        // 每项一张数据卡 (布局 v2): 大数字是累计, 现在线左边是已用, 右边虚线是按当前速度的预计, 右端空心环是额度
+        if (open) AdaptiveGrid(list, minCell = 320.dp, maxCols = 2) { SeriesCard(it, tl) }
     }
 }
 
+/** 数字缩写: 1.2k / 3.4M; 字节走 bytes()。 */
+private fun compact(v: Double): String = when {
+    v >= MEGA -> String.format(Locale.US, "%.1fM", v / MEGA).replace(".0M", "M")
+    v >= KILO -> String.format(Locale.US, "%.1fk", v / KILO).replace(".0k", "k")
+    v % 1.0 == 0.0 -> String.format(Locale.US, "%.0f", v)
+    else -> String.format(Locale.US, "%.1f", v)
+}
+
+/** 大数字与单位分开: "1.2 GB" -> ("1.2", "GB")。 */
+private fun bigOf(v: Double, unit: String): Pair<String, String> =
+    if (unit == BYTES) bytes(v.toLong()).split(' ').let { it[0] to it.getOrElse(1) { "" } } else compact(v) to unit
+
 @Composable
-private fun SeriesChart(s: CfTlSeries, tl: CfTimelineData) {
+private fun SeriesCard(s: CfTlSeries, tl: CfTimelineData) {
     val c = Aioa.colors
     val pal = chartPalette()
     val (text, danger) = projectionText(s)
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(s.label, c.text, 15)
-        val head = if (s.unavailable != null || s.level) text else "${amount(s.total, s.unit)}${s.limit?.let { " / ${amount(it, s.unit)}, ${pct(s.total, it)}" } ?: ""} · $text"
-        Text(head, if (danger) c.danger else c.textSecondary, 12)
-        if (s.unavailable != null) return@Column
+    val (value, unit) = bigOf(s.total, s.unit)
+    val ratio = s.limit?.takeIf { it > 0 }?.let { s.total / it }
+    val fmt = { v: Float -> if (s.unit == BYTES) bytes(v.toLong()) else compact(v.toDouble()) }
+    DataCard(
+        "activity", s.label, if (s.unavailable != null) "-" else value, unit = unit, meta = if (s.level) "存量" else "今天累计",
+        delta = ratio?.let { pct(s.total, s.limit) }, deltaTone = if (ratio != null && ratio >= WARN) c.danger else c.textSecondary,
+        caption = text, accent = if (danger) pal.amber else pal.teal,
+    ) { accent ->
+        if (s.unavailable != null) return@DataCard
         val cur = (s.points.size - 1).coerceAtLeast(0)
-        val proj = s.projected.drop(cur).map { it ?: 0f }
-        val lines = if (s.level) listOf(ComboSeries("存量", s.points, pal.teal))
-        else listOf(
-            ComboSeries(TEXT_INC, s.points, pal.primary, ComboKind.BAR),
-            ComboSeries("累计", s.cumulative, pal.teal),
-            ComboSeries("预计", proj, pal.teal, offset = cur, dashed = true),
+        val now = if (tl.count > 1) cur.toFloat() / (tl.count - 1) else 1f
+        val past = if (s.level) s.points else s.cumulative.take(cur + 1)
+        val plan = if (s.level) emptyList() else s.projected.drop(cur + 1).filterNotNull()
+        val ticks = listOfNotNull(
+            ChartTick(0f, hm(tl.start)),
+            ChartTick(now, "现在", now = true).takeIf { now in NOW_TICK_MIN..NOW_TICK_MAX },
+            ChartTick(1f, hm(tl.start + tl.count * tl.bucketMs)),
         )
-        val step = (tl.count / TICKS).coerceAtLeast(1)
-        ComboChart(
-            labels = List(tl.count) { hm(tl.start + it * tl.bucketMs) },
-            series = lines,
-            ticks = (0 until tl.count step step).toList() + (tl.count - 1),
-            limit = s.limit?.toFloat(),
-            limitText = s.limit?.let { "额度 ${amount(it, s.unit)}" },
-            tipLabel = { i -> "${hm(tl.start + i * tl.bucketMs)} - ${hm(tl.start + (i + 1) * tl.bucketMs)}" },
-            tipValue = { ser, v -> if (ser.name == TEXT_INC) "+${amount(v.toDouble(), s.unit)}" else "${amount(v.toDouble(), s.unit)} ${pct(v.toDouble(), s.limit)}".trim() },
-        )
+        TrendChart(past, accent, now = now, plan = plan, target = s.limit?.toFloat(), lo = 0f, ticks = ticks, fmt = fmt)
     }
 }

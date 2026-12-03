@@ -1,5 +1,10 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.kit.Field
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.MetaGroup
+import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.SectionTitle
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -27,8 +32,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.HomeRow
-import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.SoftTag
 import com.hengxin.aioa.kit.Text
@@ -37,7 +40,8 @@ import com.hengxin.aioa.kit.pressable
 // 账号列表 (#187, 对照 Web AccountList.tsx): 搜索, 分组 (数量与工作中, 折叠存本机并写回云端), 每行头像, 名字为主邮箱为辅, 实时动态或会话标题, 额度条与刷新提示。
 // 手机上没有悬停菜单: 长按行出账号菜单, 长按分组标题出分组菜单
 private const val LOW_PCT = 20
-private const val ROW_AVATAR = 44
+private const val ROW_AVATAR = 40
+private val BAR_INSET = 68.dp
 private const val RECENT_N = 3
 
 /** 列表页用到的状态, 一次传进来。 */
@@ -51,18 +55,12 @@ internal class CaListState(
 @Composable
 internal fun SearchBox(value: String, hint: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
     val c = Aioa.colors
-    Row(
-        modifier.height(38.dp).clip(RoundedCornerShape(10.dp)).background(c.surfaceAlt).padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Icon("search", c.textSecondary, 16.dp)
-        Box(Modifier.weight(1f)) {
-            if (value.isEmpty()) Text(hint, c.textSecondary, 14)
-            BasicTextField(value, onChange, Modifier.fillMaxWidth(), singleLine = true, textStyle = TextStyle(color = c.text, fontSize = 14.sp), cursorBrush = SolidColor(c.accent))
-        }
-        if (value.isNotEmpty()) Box(Modifier.size(28.dp).clip(CircleShape).pressable { onChange("") }, contentAlignment = Alignment.Center) { Icon("x", c.textSecondary, 14.dp) }
-    }
+    // 搜索井: kit Field, 左放大镜, 有字时右边清除
+    Field(
+        value, onChange, modifier, placeholder = hint,
+        lead = { Icon("search", c.textSecondary, 16.dp) },
+        end = if (value.isNotEmpty()) ({ Box(Modifier.size(28.dp).clip(CircleShape).pressable { onChange("") }, contentAlignment = Alignment.Center) { Icon("x", c.textSecondary, 14.dp) } }) else null,
+    )
 }
 
 @Composable
@@ -89,9 +87,9 @@ internal fun AccountGroups(
             onCollapse(g, !closed)
         }, onMenu = { if (g.id != UNGROUPED) onGroupMenu(g) })
         if (closed) return@forEach
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface)) {
-            if (rows.isEmpty()) Text("空分组", c.textSecondary, 12, Modifier.padding(14.dp))
-            rows.forEach { a -> AccountRow(a, s, a.id == rows.first().id, onPick, onMenu) }
+        MetaGroup {
+            if (rows.isEmpty()) Text("空分组", c.textSecondary, 12, Modifier.padding(16.dp))
+            rows.forEach { a -> AccountRow(a, s, onPick, onMenu) }
         }
     }
 }
@@ -101,20 +99,20 @@ internal fun AccountGroups(
 private fun GroupHeader(g: CaGroup, count: Int, busy: Int, closed: Boolean, onToggle: () -> Unit, onMenu: () -> Unit) {
     val c = Aioa.colors
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).combinedClickable(onLongClick = onMenu, onClick = onToggle).padding(horizontal = 4.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().combinedClickable(onLongClick = onMenu, onClick = onToggle).padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(if (closed) "chevron-right" else "chevron-down", c.textSecondary, 14.dp)
-        Text(g.name, c.textSecondary, 12, Modifier.weight(1f, fill = false), weight = FontWeight.SemiBold)
+        Text(g.name, c.textSecondary, 13, Modifier.weight(1f, fill = false), weight = FontWeight.Medium)
         SoftTag("$count", c.textSecondary)
         if (busy > 0) SoftTag("$busy 工作中", c.accent)
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+/** 一个账号: MetaRow (头像 + 名字 / 实时动态或会话 + 右侧剩余额度 / 时间), 下面一条细额度刻度条, 行间不画线; 长按出账号菜单。 */
 @Composable
-private fun AccountRow(a: CaAccount, s: CaListState, first: Boolean, onPick: (CaAccount) -> Unit, onMenu: (CaAccount) -> Unit) {
+private fun AccountRow(a: CaAccount, s: CaListState, onPick: (CaAccount) -> Unit, onMenu: (CaAccount) -> Unit) {
     val c = Aioa.colors
     val entry = s.quotas[a.id]
     val q = quotaState(entry?.q)
@@ -123,29 +121,35 @@ private fun AccountRow(a: CaAccount, s: CaListState, first: Boolean, onPick: (Ca
     val activity = live?.text ?: a.activity ?: if (working) "正在工作中…" else ""
     val session = live?.sessionTitle ?: a.sessionTitle
     val qErr = entry?.q?.error != null
-    Column(Modifier.fillMaxWidth().combinedClickable(onLongClick = { onMenu(a) }, onClick = { onPick(a) })) {
-        if (!first) Box(Modifier.padding(start = (ROW_AVATAR + 26).dp).fillMaxWidth().height(1.dp).background(c.border.copy(alpha = 0.5f)))
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            AccountAvatar(a.id, ROW_AVATAR.dp, moodOf(a, working, qErr))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (a.pinned) Icon("pin", c.textSecondary, 12.dp)
-                    Text(a.label, c.text, 15, Modifier.weight(1f), weight = FontWeight.Medium)
-                    if (q != null && q.remaining < LOW_PCT) SoftTag(if (q.band == QuotaBand.Unavailable) "不可用" else "${q.remaining}%", if (q.band == QuotaBand.Unavailable) c.textSecondary else c.danger)
-                    if (qErr) SoftTag("额度出错", c.danger)
-                    if (!working && a.lastActivityAt > 0) Text(when0(a.lastActivityAt), c.textSecondary, 11)
-                }
-                if (working) Text(activity, c.accent, 13, weight = FontWeight.Medium)
-                else {
-                    val sub = listOfNotNull(session, a.email.takeIf { it.isNotEmpty() && it != a.label }).joinToString(" · ")
-                    Text(sub.ifEmpty { if (a.status == "offline") "离线" else "空闲" }, c.textSecondary, 13)
-                }
-                Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BandBar(q, Modifier.weight(1f))
-                    if (q != null && q.hint.isNotEmpty()) Text(q.hint, c.textSecondary, 10)
-                }
-            }
-        }
+    val sub = listOfNotNull(session, a.email.takeIf { it.isNotEmpty() && it != a.label }).joinToString(" · ").ifEmpty { if (a.status == "offline") "离线" else "空闲" }
+    val unavailable = q?.band == QuotaBand.Unavailable
+    val value = when {
+        q == null -> ""
+        unavailable -> "不可用"
+        else -> "${q.remaining}%"
+    }
+    val tone = when {
+        q == null || unavailable -> c.textSecondary
+        q.remaining < LOW_PCT -> c.danger
+        else -> c.text
+    }
+    val status = when {
+        qErr -> "额度出错"
+        working -> ""
+        a.lastActivityAt > 0 -> when0(a.lastActivityAt)
+        else -> q?.hint.orEmpty()
+    }
+    Column(Modifier.fillMaxWidth()) {
+        MetaRow(
+            a.label, if (working) activity else sub,
+            value = value, valueColor = tone, status = status, statusColor = if (qErr) c.danger else c.textSecondary,
+            metaColor = if (working) c.accent else c.textSecondary,
+            lead = { AccountAvatar(a.id, ROW_AVATAR.dp, moodOf(a, working, qErr)) },
+            end = if (a.pinned) ({ Icon("pin", c.textSecondary, 12.dp) }) else null,
+            onClick = { onPick(a) }, onLong = { onMenu(a) },
+        )
+        // 额度刻度条与标题左缘对齐 (16 行边距 + 40 头像 + 12 间距)
+        BandBar(q, Modifier.padding(start = BAR_INSET, end = 16.dp, bottom = 10.dp))
     }
 }
 
@@ -156,12 +160,13 @@ internal fun RecentRuns(runs: List<CaRun>, list: CaAccountList, onOpen: (CaRun) 
     val show = recentRuns(runs, RECENT_N)
     if (show.isEmpty()) return
     val live = show.count { it.status == RUN_RUNNING }
-    HomeSection("最近的回复", count = live) {
-        show.forEachIndexed { i, r ->
+    SectionTitle("最近的回复", count = live)
+    MetaGroup {
+        show.forEach { r ->
             val who = list.accounts.firstOrNull { it.id == r.accountId }?.label ?: r.accountId ?: "云端"
-            HomeRow(
-                who, r.text, divider = i > 0,
-                lead = { r.accountId?.let { AccountAvatar(it, 28.dp, runMood(r.status)) } },
+            MetaRow(
+                who, r.text,
+                lead = { r.accountId?.let { AccountAvatar(it, ROW_AVATAR.dp, runMood(r.status)) } ?: GlassGlyph("bot") },
                 end = { SoftTag(RUN_TEXT[r.status] ?: r.status, runColor(r.status)) },
                 onClick = { onOpen(r) },
             )

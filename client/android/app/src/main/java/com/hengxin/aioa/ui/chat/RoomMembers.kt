@@ -1,5 +1,9 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.PAGE_MARGIN
+import com.hengxin.aioa.ui.groupinfo.GiSection
 import com.hengxin.aioa.kit.page
 import com.hengxin.aioa.Constants
 import android.content.Intent
@@ -35,8 +39,6 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.AioaShape
-import com.hengxin.aioa.kit.HomeRow
-import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.kit.HomeSpace
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.LiveDot
@@ -62,7 +64,7 @@ import java.util.Locale
 private const val TAB_MEMBERS = "m"
 private const val TAB_AGENTS = "a"
 private const val SEARCH_DEBOUNCE_MS = 300L
-private const val FACE = 36
+private const val FACE = 40
 private const val MEMBERS = "成员"
 
 fun roleLabel(role: String): String = when (role) {
@@ -127,7 +129,7 @@ fun RoomMembersPage(model: ChatModel, group: String, agentsTab: Boolean, onBack:
         val list = rememberLazyListState()
         val atEnd by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index == list.layoutInfo.totalItemsCount - 1 } }
         LaunchedEffect(atEnd, next, tab) { if (atEnd && tab == TAB_MEMBERS) more() }
-        LazyColumn(Modifier.weight(1f).padding(horizontal = 14.dp), state = list) {
+        LazyColumn(Modifier.weight(1f).padding(horizontal = PAGE_MARGIN), state = list) {
             if (tab == TAB_AGENTS) {
                 // Agent 操作的错误记在群目录上 (#139: 之前这个标签下出错看不到)
                 dir.error?.let { e -> item { GiNote(e, Aioa.colors.danger) } }
@@ -137,7 +139,7 @@ fun RoomMembersPage(model: ChatModel, group: String, agentsTab: Boolean, onBack:
             item { SearchBox(q, "搜索成员") { q = it } }
             error?.let { e -> item { GiNote(e, Aioa.colors.danger) } }
             if (meta?.shared != true) {
-                item { HomeSection(MEMBERS, 1) { GiNote("现在只有你自己。生成邀请链接发给别人, 对方注册或登录后就进群; 消息只存一份, 所有人实时收到。") } }
+                item { GiSection(MEMBERS, 1) { GiNote("现在只有你自己。生成邀请链接发给别人, 对方注册或登录后就进群; 消息只存一份, 所有人实时收到。") } }
             } else {
                 val (heads, rest) = members.partition { it.role == ROLE_OWNER || it.role == ROLE_ADMIN }
                 if (heads.isNotEmpty()) item { MemberGroup("群主 · 管理员", heads, myRole, act, group, api, presence, now) }
@@ -146,8 +148,8 @@ fun RoomMembersPage(model: ChatModel, group: String, agentsTab: Boolean, onBack:
                 if (next != null || loading) item { GiNote("正在加载...") }
             }
             if (manage && !dm) item {
-                HomeSection("邀请") {
-                    HomeRow("邀请链接", "生成一条链接发给对方, 注册或登录后进群", lead = { InviteGlyph() }, onClick = doInvite,
+                GiSection("邀请") {
+                    MetaRow("邀请链接", "生成一条链接发给对方, 注册或登录后进群", lead = { GlassGlyph("user-plus") }, onClick = doInvite,
                         end = { Icon("link", Aioa.colors.textSecondary, 16.dp) })
                 }
             }
@@ -170,7 +172,7 @@ fun KickDialog(name: String, close: () -> Unit, run: () -> Unit) {
 
 @Composable
 private fun MemberGroup(title: String, list: List<RoomMember>, myRole: String, act: (suspend () -> Result<Unit>) -> Unit, group: String, api: RoomApi, presence: MemberPresence, now: Long) {
-    HomeSection(title, list.size) {
+    GiSection(title, list.size) {
         list.forEachIndexed { i, m ->
             MemberRow(m, myRole, i > 0, presence.isOnline(m.id), presence.label(m.id, now), onRole = { role -> act { api.setRole(group, m.id, role) } }, onKick = { act { api.remove(group, m.id) } })
         }
@@ -190,10 +192,10 @@ private fun MemberRow(m: RoomMember, myRole: String, divider: Boolean, live: Boo
     // 在线的头像带绿点, 不在线的行尾写最近在线 (#130); 在线只看 online 帧 (#139)
     val online = isMe || live
     Box {
-        HomeRow(
+        MetaRow(
             // 副标题带入群日期 (#130), 群主没有
             if (isMe) "${m.display} (我)" else m.display, "@${m.name}" + (joinedDay(m.joined)?.let { " · $it 入群" } ?: ""),
-            trail = if (online) "" else seen.orEmpty(), divider = divider,
+            status = if (online) "" else seen.orEmpty(),
             lead = {
                 Box {
                     ChatAvatar(m.display, m.avatar, FACE.dp)
@@ -213,17 +215,6 @@ private fun MemberRow(m: RoomMember, myRole: String, divider: Boolean, live: Boo
     }
     if (kick) KickDialog(m.display, { kick = false }, onKick)
 }
-
-/** 邀请链接行的图标: 和 Agent 一样的圆角方块, 画 user-plus (之前误用了机器人)。 */
-@Composable
-private fun InviteGlyph() {
-    val c = Aioa.colors
-    Box(Modifier.size(INVITE_GLYPH.dp).clip(RoundedCornerShape(AioaShape.control)).background(c.textSecondary.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-        Icon("user-plus", c.textSecondary, (INVITE_GLYPH / 2).dp)
-    }
-}
-
-private const val INVITE_GLYPH = 36
 
 /** 邀请链接: 分享或复制。 */
 @Composable

@@ -20,6 +20,9 @@ import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.Readout
 import com.hengxin.aioa.kit.Readouts
+import com.hengxin.aioa.kit.RankBars
+import com.hengxin.aioa.kit.RankItem
+import com.hengxin.aioa.kit.StackBars
 import com.hengxin.aioa.kit.TickLegend
 import com.hengxin.aioa.kit.TickMeter
 import com.hengxin.aioa.kit.TickPart
@@ -46,6 +49,27 @@ fun DataCardsDemo() {
             FocusBars(listOf(2.1f, 2.6f, 1.8f, 3.0f, 2.9f, 2.4f, 3.2f), it, labels = listOf("10", "", "12", "", "14", "", "16"), target = 2.5f, fmt = { "%.1f".format(it) })
         }
         ActivityDemo()
+        MiscChartsDemo()
+    }
+}
+
+/** 补充形态 (ChartsMisc.kt): 叠层柱 (每小时请求, 柱底浅色是缓存命中) 与排行条 (主机名请求数, 5xx 多的标红)。 */
+@Composable
+fun MiscChartsDemo() {
+    val c = Aioa.colors
+    val pal = hxPalette()
+    DataCard("globe", "example.com", "18.4k", unit = "次", meta = "24 小时 · 次", delta = "缓存 42%", caption = "每小时请求, 柱底浅色为缓存命中", accent = pal.chart2) {
+        StackBars(listOf(420f, 380f, 300f, 520f, 760f, 900f, 640f, 810f), listOf(200f, 150f, 120f, 210f, 330f, 380f, 260f, 350f), it, labels = listOf("00", "", "06", "", "12", "", "18", ""))
+    }
+    Card {
+        RankBars(
+            listOf(
+                RankItem("api.example.com", "12.1k", 1f, "Worker hub"),
+                RankItem("www.example.com", "4.2k", 0.35f, "Pages"),
+                RankItem("old.example.com", "980", 0.08f, "5xx 23%", c.danger),
+            ),
+            pal.chart2,
+        )
     }
 }
 

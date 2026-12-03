@@ -71,6 +71,8 @@ fun MetaRow(
     onClick: (() -> Unit)? = null,
     // 长按 (会话行的动作菜单); 和点按在同一个手势里分辨, 外面再套一层会被点按吃掉
     onLong: (() -> Unit)? = null,
+    // 元信息最多几行: 设置说明这类长一句不该被省略号吃掉
+    metaLines: Int = 1,
 ) {
     val c = Aioa.colors
     val bg = if (selected) Modifier.background(c.surfaceAlt) else Modifier
@@ -83,7 +85,7 @@ fun MetaRow(
         lead?.invoke()
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(title, c.text, META_TITLE_SP)
-            if (meta.isNotEmpty()) Text(meta, metaColor, META_SUB_SP)
+            if (meta.isNotEmpty()) Text(meta, metaColor, META_SUB_SP, maxLines = metaLines)
         }
         if (value.isNotEmpty() || status.isNotEmpty()) {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {

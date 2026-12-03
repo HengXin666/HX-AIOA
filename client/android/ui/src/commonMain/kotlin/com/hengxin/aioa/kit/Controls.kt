@@ -40,7 +40,7 @@ fun Group(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
+fun Chip(label: String, selected: Boolean, icon: String? = null, onClick: () -> Unit) {
     val c = Aioa.colors
     // 选中是文字色实心 (深色白底黑字, 浅色黑底白字), 强调色留给主动作与数据
     val skin = when {
@@ -48,10 +48,15 @@ fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
         Aioa.tokens.dark -> Modifier.aioaSurface(AioaSurface.glass, PILL).clip(PILL)
         else -> Modifier.clip(PILL).background(c.surfaceAlt)
     }
-    Box(
+    val ink = if (selected) c.background else c.text
+    Row(
         Modifier.pressable(onClick).height(CHIP_H).then(skin).padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) { Text(label, if (selected) c.background else c.text, 13, weight = if (selected) FontWeight.SemiBold else FontWeight.Normal) }
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        icon?.let { Icon(it, if (selected) ink else c.textSecondary, 14.dp) }
+        Text(label, ink, 13, weight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+    }
 }
 
 /** 设置页里的一行: 图标, 标题, 右侧说明, 可点。 */

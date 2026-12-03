@@ -1,5 +1,15 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.DataCard
+import com.hengxin.aioa.kit.RankBars
+import com.hengxin.aioa.kit.RankItem
+import com.hengxin.aioa.kit.Readout
+import com.hengxin.aioa.kit.Readouts
+import com.hengxin.aioa.kit.StackBars
+import com.hengxin.aioa.kit.TickLegend
+import com.hengxin.aioa.kit.TickMeter
+import com.hengxin.aioa.kit.TickPart
+import com.hengxin.aioa.kit.chartPalette
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -52,7 +62,7 @@ private const val PCT_SCALE = 100f
 // 单个站点占到每日额度的这个比例就标红
 private const val QUOTA_WARN = 0.5f
 private val STATUS_ORDER = listOf("2xx", "3xx", "4xx", "5xx")
-private val BAR_SHAPE = CircleShape
+private const val STATUS_TICKS = 40
 
 private class Point(val req: Long, val cached: Long, val threats: Long)
 private class Host(val host: String, val req: Long, val err: Long, val bytes: Long, val service: String?)
@@ -157,120 +167,57 @@ fun CfZonesSection() {
 private fun Totals(zones: List<Zone>) {
     val req = zones.sumOf { it.req }
     val items = listOf(
-        "请求" to count(req),
-        "流量" to size(zones.sumOf { it.bytes }),
-        "缓存命中" to pct(zones.sumOf { it.cached }, req),
-        "拦截威胁" to count(zones.sumOf { it.threats }),
+        Readout("请求", count(req)),
+        Readout("流量", size(zones.sumOf { it.bytes })),
+        Readout("缓存命中", pct(zones.sumOf { it.cached }, req)),
+        Readout("拦截威胁", count(zones.sumOf { it.threats })),
     )
-    SettingsGroup("全部域名") {
-        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-            items.forEach { (k, v) ->
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(v, Aioa.colors.text, 17, weight = FontWeight.SemiBold)
-                    Text(k, Aioa.colors.textSecondary, 12)
-                }
-            }
-        }
-    }
+    SettingsGroup("全部域名") { Readouts(items, Modifier.padding(16.dp)) }
 }
 
+/** 一个根域名: 数据卡 (请求数 + 叠层柱, 柱底浅色是缓存命中), 下面一组是状态码刻度条, 点开看主机名与来源国家排行。 */
 @Composable
 private fun ZoneCard(z: Zone, range: String, workerLimit: Long) {
     val c = Aioa.colors
+    val pal = chartPalette()
     var open by remember { mutableStateOf(false) }
-    SettingsGroup(z.name) {
-        Column(Modifier.fillMaxWidth().clickable { open = !open }.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(count(z.req), c.text, 20, weight = FontWeight.SemiBold)
-                Text("  请求 · ${size(z.bytes)} · 缓存 ${pct(z.cached, z.req)} · 威胁 ${count(z.threats)}", c.textSecondary, 12)
+    val share = if (z.workerReq != null && z.workerReq > 0 && workerLimit > 0) z.workerReq.toFloat() / workerLimit else null
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        DataCard(
+            "globe", z.name, count(z.req), unit = "次", meta = if (range == RANGE_DAY) "24 小时 · 每小时" else "7 天 · 每天",
+            delta = "缓存 ${pct(z.cached, z.req)}", caption = "${size(z.bytes)} · 威胁 ${count(z.threats)}", accent = pal.teal, onClick = { open = !open },
+        ) { accent -> StackBars(z.series.map { it.req.toFloat() }, z.series.map { it.cached.toFloat() }, accent, fmt = { count(it.toLong()) }) }
+        SettingsGroup {
+            Column(Modifier.fillMaxWidth().clickable { open = !open }.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                StatusBar(z.status)
+                share?.let {
+                    Text("Worker 请求占每日额度 ${String.format(Locale.US, "%.1f", it * PCT_SCALE)}% (近 24 小时 ${count(z.workerReq ?: 0)} 次)", if (it >= QUOTA_WARN) c.danger else c.textSecondary, 12, maxLines = 2)
+                }
+                Text(if (open) "收起" else "展开看服务 (${z.hosts.size} 个主机名)", c.accent, 13)
             }
-            if (z.workerReq != null && z.workerReq > 0 && workerLimit > 0) {
-                val share = z.workerReq.toFloat() / workerLimit
-                Text("Worker 请求占每日额度 ${String.format(Locale.US, "%.1f", share * PCT_SCALE)}% (近 24 小时 ${count(z.workerReq)} 次)", if (share >= QUOTA_WARN) c.danger else c.textSecondary, 12)
-            }
-            TrafficChart(z.series)
-            Text(if (range == RANGE_DAY) "每小时请求, 浅色为缓存命中" else "每天请求, 浅色为缓存命中", c.textSecondary, 11)
-            StatusBar(z.status)
-            Text(if (open) "收起" else "展开看服务 (${z.hosts.size} 个主机名)", c.accent, 13)
-        }
-        if (open) {
-            RowDivider(indent = false)
-            HostList(z.hosts)
-            if (z.countries.isNotEmpty()) {
-                RowDivider(indent = false)
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (open) {
+                HostList(z.hosts)
+                if (z.countries.isNotEmpty()) Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("来源国家/地区", c.textSecondary, 12)
                     val top = z.countries.first().second.coerceAtLeast(1)
-                    z.countries.forEach { (name, n) -> BarRow(name, n.toFloat() / top, count(n), c.accent) }
+                    RankBars(z.countries.map { (name, n) -> RankItem(name, count(n), n.toFloat() / top) }, pal.teal)
                 }
             }
         }
     }
 }
 
-/** 柱状图: 每根柱子是一个时段, 深色总请求, 浅色其中的缓存命中。 */
-@Composable
-private fun TrafficChart(series: List<Point>) {
-    val c = Aioa.colors
-    val max = (series.maxOfOrNull { it.req } ?: 0L).coerceAtLeast(1L).toFloat()
-    val main = c.accent
-    val light = c.accent.copy(alpha = 0.35f)
-    Canvas(Modifier.fillMaxWidth().height(72.dp)) {
-        if (series.isEmpty()) return@Canvas
-        val slot = size.width / series.size
-        val w = (slot * 0.7f).coerceAtLeast(1f)
-        val r = CornerRadius(w / 4, w / 4)
-        series.forEachIndexed { i, p ->
-            val x = i * slot + (slot - w) / 2
-            val h = size.height * p.req / max
-            drawRoundRect(main, Offset(x, size.height - h), Size(w, h.coerceAtLeast(1f)), r)
-            val ch = size.height * p.cached / max
-            if (ch > 0) drawRoundRect(light, Offset(x, size.height - ch), Size(w, ch), r)
-        }
-    }
-}
-
-/** 状态码占比: 一条分段条 + 图例。 */
+/** 状态码占比: 分段刻度条 + 图例 (色点, 名称, 百分比)。 */
 @Composable
 private fun StatusBar(status: Map<String, Long>) {
-    val c = Aioa.colors
-    val all = status.values.sum().coerceAtLeast(1)
+    val all = status.values.sum().coerceAtLeast(1).toFloat()
     val keys = STATUS_ORDER + status.keys.filter { it !in STATUS_ORDER }
-    Row(Modifier.fillMaxWidth().height(8.dp).clip(BAR_SHAPE)) {
-        keys.forEach { k ->
-            val n = status[k] ?: 0
-            if (n > 0) Box(Modifier.weight(n.toFloat()).fillMaxHeight().background(statusColor(k)))
-        }
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        keys.forEach { k ->
-            val n = status[k] ?: 0
-            if (n > 0) Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(8.dp).height(8.dp).clip(BAR_SHAPE).background(statusColor(k)))
-                Text(" $k ${n * 100 / all}%", c.textSecondary, 11)
-            }
-        }
-    }
+    val parts = keys.mapNotNull { k -> status[k]?.takeIf { it > 0 }?.let { TickPart(it / all, statusColor(k), k) } }
+    TickMeter(parts, ticks = STATUS_TICKS, height = 14.dp)
+    TickLegend(parts)
 }
 
-/** 一行一条 (#138): 名字, 小字说明, 数值, 最右一根短条 (占最大值的比例)。 */
-@Composable
-private fun BarRow(label: String, ratio: Float, value: String, color: Color, sub: String? = null, subColor: Color? = null) {
-    val c = Aioa.colors
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(label, c.text, 13, Modifier.weight(1f))
-        if (sub != null) Text(sub, subColor ?: c.textSecondary, 11, Modifier.widthIn(max = SUB_MAX))
-        Text(value, c.textSecondary, 12)
-        Box(Modifier.width(BAR_W).height(4.dp).clip(BAR_SHAPE).background(c.surfaceAlt)) {
-            Box(Modifier.fillMaxWidth(ratio.coerceIn(0.01f, 1f)).fillMaxHeight().background(color))
-        }
-    }
-}
-
-private val BAR_W = 48.dp
-private val SUB_MAX = 140.dp
-
-/** 主机名排行: 条长是请求数, 标出挂的服务, 5xx 多的标红。 */
+/** 主机名排行: 刻度条长是请求数, 小字标出挂的服务, 5xx 多的标红。 */
 @Composable
 private fun HostList(hosts: List<Host>) {
     val c = Aioa.colors
@@ -280,30 +227,32 @@ private fun HostList(hosts: List<Host>) {
     val known = hosts.any { it.service != null }
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("主机名 (近 24 小时)", c.textSecondary, 12)
-        (if (all) hosts else hosts.take(HOSTS_SHOWN)).forEach { h ->
+        RankBars((if (all) hosts else hosts.take(HOSTS_SHOWN)).map { h ->
             val bad = h.req > 0 && h.err * 10 >= h.req
-            val sub = listOfNotNull(h.service ?: if (known) ORIGIN else null, if (h.err > 0) "5xx ${pct(h.err, h.req)}" else null).joinToString(" · ").ifEmpty { null }
-            BarRow(h.host, h.req.toFloat() / top, count(h.req), if (bad) c.danger else c.accent, sub, if (bad) c.danger else null)
-        }
+            val sub = listOfNotNull(h.service ?: if (known) ORIGIN else null, if (h.err > 0) "5xx ${pct(h.err, h.req)}" else null).joinToString(" · ")
+            RankItem(h.host, count(h.req), h.req.toFloat() / top, sub, if (bad) c.danger else null)
+        }, chartPalette().teal)
         if (hosts.size > HOSTS_SHOWN) Text(if (all) "收起" else "显示全部 ${hosts.size} 个", c.accent, 13, Modifier.clickable { all = !all })
     }
 }
 
-/** Worker: 请求条 + 错误率 + CPU 中位/P99 (毫秒)。 */
+/** Worker: 请求刻度条 + 错误率 + CPU 中位/P99 (毫秒), 下面列出挂的域名。 */
 @Composable
 private fun WorkerGroup(workers: List<Worker>) {
     val c = Aioa.colors
     val top = (workers.maxOfOrNull { it.req } ?: 0L).coerceAtLeast(1L)
     SettingsGroup("Worker", footer = "CPU 为单次请求的 CPU 时间, 中位 / P99。免费计划单次上限 10 ms。") {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             workers.forEach { w ->
                 val sub = buildString {
                     append(String.format(Locale.US, "CPU %.1f / %.1f ms", w.cpuP50 / US_PER_MS, w.cpuP99 / US_PER_MS))
                     if (w.err > 0) append(" · 错误 ${pct(w.err, w.req)}")
                 }
-                BarRow(w.name, w.req.toFloat() / top, count(w.req), if (w.err > 0) c.danger else c.accent, sub, if (w.err > 0) c.danger else null)
-                // 挂的域名列出来 (#139), 一行化后只剩个数看不出是哪几个
-                if (w.hosts.isNotEmpty()) Text(w.hosts.joinToString(", "), c.textSecondary, 11, Modifier.padding(top = 2.dp), maxLines = 3)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    RankBars(listOf(RankItem(w.name, count(w.req), w.req.toFloat() / top, sub, if (w.err > 0) c.danger else null)), chartPalette().teal)
+                    // 挂的域名列出来 (#139), 一行化后只剩个数看不出是哪几个
+                    if (w.hosts.isNotEmpty()) Text(w.hosts.joinToString(", "), c.textSecondary, 11, maxLines = 3)
+                }
             }
         }
     }

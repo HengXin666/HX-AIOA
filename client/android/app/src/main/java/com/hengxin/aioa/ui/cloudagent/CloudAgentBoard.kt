@@ -1,5 +1,8 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.kit.CardState
+import com.hengxin.aioa.kit.StateBody
+import com.hengxin.aioa.kit.TopBarRound
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
@@ -248,10 +251,10 @@ fun CloudAgentBoard(modifier: Modifier = Modifier) {
     } else {
         Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when {
-                off -> Text("云 Agent 网关插件还没启用, 在 \"我的 · 插件\" 里启用后再来。", c.textSecondary, 13, maxLines = 3)
-                gws == null -> Text("加载中", c.textSecondary, 13)
-                gws!!.isEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("还没有接入, 填服务地址与访问令牌新增一条。", c.textSecondary, 13, maxLines = 3)
+                off -> StateBody(CardState.Empty, "云 Agent 网关插件还没启用, 在 \"我的 · 插件\" 里启用后再来。", emptyIcon = "plug") {}
+                gws == null -> StateBody(CardState.Loading) {}
+                gws!!.isEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    StateBody(CardState.Empty, "还没有接入, 填服务地址与访问令牌新增一条。", emptyIcon = "server") {}
                     HxButton("新增接入", { manage = true }, icon = "plus")
                 }
                 else -> {
@@ -260,15 +263,15 @@ fun CloudAgentBoard(modifier: Modifier = Modifier) {
                             if (gws!!.size > 1) gws!!.forEach { g -> Chip(g.name, g.id == gw) { pickGw(g.id); pick(null) } }
                             else Text(current?.name.orEmpty(), c.textSecondary, 13)
                         }
-                        Box(Modifier.size(36.dp).clip(CircleShape).pressable { scope.launch { loadGws(); loadList(); loadRuns() } }, contentAlignment = Alignment.Center) { Icon("refresh-cw", c.textSecondary, 18.dp) }
+                        TopBarRound("refresh-cw", false) { scope.launch { loadGws(); loadList(); loadRuns() } }
                         HxButton("管理接入", { manage = true }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm, icon = "settings")
                     }
                     val l = list
-                    if (l == null) Text("加载中", c.textSecondary, 13)
+                    if (l == null) StateBody(CardState.Loading) {}
                     else {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             SearchBox(query, "搜索 ${l.accounts.size} 个账号", { query = it }, Modifier.weight(1f))
-                            Box(Modifier.size(38.dp).clip(CircleShape).pressable { sheet = BoardSheet.AddGroup }, contentAlignment = Alignment.Center) { Icon("folder", c.textSecondary, 18.dp) }
+                            TopBarRound("folder", false) { sheet = BoardSheet.AddGroup }
                         }
                         if (query.isEmpty()) RecentRuns(runs, l, openRun)
                         AccountGroups(

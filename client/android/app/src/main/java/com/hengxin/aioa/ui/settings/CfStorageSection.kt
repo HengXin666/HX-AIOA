@@ -1,5 +1,8 @@
 package com.hengxin.aioa.ui.settings
 
+import androidx.compose.ui.text.font.FontWeight
+import com.hengxin.aioa.kit.GlassBox
+import com.hengxin.aioa.kit.MetaRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.ProgressBar
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.net.Api
 import kotlinx.coroutines.Dispatchers
@@ -78,10 +80,7 @@ fun CfStorageSection() {
             }
             val stores = b.optJSONArray("stores").objs()
             if (stores.isNotEmpty()) SettingsGroup("桶与数据库") {
-                stores.forEachIndexed { i, s ->
-                    if (i > 0) RowDivider(false)
-                    StoreRow(s)
-                }
+                Column(Modifier.padding(vertical = 4.dp)) { stores.forEach { StoreRow(it) } }
             }
         }
     }
@@ -97,12 +96,9 @@ private fun QuotaRow(q: JSONObject, colorOf: (String) -> Color) {
     val unit = q.optString("unit")
     val ratio = if (limit > 0) used.toFloat() / limit else 0f
     val mod = if (by.isNotEmpty()) Modifier.clickable { open = !open } else Modifier
-    Column(mod.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth()) {
-            Text(q.optString("label"), c.text, 14, Modifier.weight(1f))
-            Text(String.format(Locale.US, "%.1f%%", ratio * 100), if (ratio >= WARN) c.danger else c.textSecondary, 13)
-        }
-        if (by.isNotEmpty()) SegBar(by, limit, colorOf) else ProgressBar(ratio.coerceIn(0f, 1f))
+    Column(mod.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        UsageHead(q.optString("label"), String.format(Locale.US, "%.1f%%", ratio * 100), ratio)
+        if (by.isNotEmpty()) SegBar(by, limit, colorOf) else UsageMeter(ratio)
         Text("${periodText(q.optString("period"))} ${amount(used, unit)} / ${amount(limit, unit)}", c.textSecondary, 12)
         if (open) PartList(by, colorOf) { amount(it, unit) }
     }
@@ -117,12 +113,5 @@ private fun StoreRow(s: JSONObject) {
         if (s.has("objects")) add("${s.optLong("objects")} 个对象")
         add("近期 ${s.optLong("ops")} 次操作")
     }.joinToString(" · ")
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(kind, c.accent, 12, Modifier.padding(end = 10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(s.optString("name"), c.text, 14)
-            Text(detail, c.textSecondary, 11)
-        }
-        Text(bytesText(s.optLong("bytes")), c.textSecondary, 13)
-    }
+    MetaRow(s.optString("name"), detail, value = bytesText(s.optLong("bytes")), lead = { GlassBox { Text(kind, c.text, 12, weight = FontWeight.SemiBold) } })
 }

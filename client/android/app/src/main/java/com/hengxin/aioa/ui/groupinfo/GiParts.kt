@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.groupinfo
 
+import com.hengxin.aioa.kit.BigNumber
 import com.hengxin.aioa.kit.page
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,9 +33,15 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.CountUp
 import com.hengxin.aioa.kit.FlatSwitch
-import com.hengxin.aioa.kit.HomeRow
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.MetaChevron
+import com.hengxin.aioa.kit.MetaGroup
+import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.PAGE_MARGIN
+import com.hengxin.aioa.kit.PageBar
+import com.hengxin.aioa.kit.SectionTitle
+import com.hengxin.aioa.kit.TopBarRound
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.Panel
 import com.hengxin.aioa.kit.Text
@@ -44,6 +51,8 @@ import com.hengxin.aioa.kit.pointerTap
 internal const val ICON_NEXT = "chevron-right"
 internal const val LINE_ALPHA = 0.5f
 private val TILE = 52.dp
+// 头部计数: 细体大数字 (BigNumber), 比数据卡的 32 小一档
+private const val GI_STAT_SP = 28
 
 /** 群聊设置里叠的子页: 成员与 Agent, Agent 设置, 查找记录, 群文件, 精选。 */
 sealed interface GsPage {
@@ -62,68 +71,51 @@ data class GsStack(val pages: List<GsPage> = emptyList()) {
     fun pop(): GsStack = GsStack(pages.dropLast(1))
 }
 
-/** 子页顶栏: 返回, 居中标题与小字, 右边可选圆形菜单钮。 */
+/** 子页顶栏: 与二级页同一套 PageBar (返回方块, 左对齐标题与小字), 右上可选圆钮。 */
 @Composable
 internal fun GiBar(title: String, sub: String, onBack: () -> Unit, right: String = "", onRight: () -> Unit = {}) {
-    val c = Aioa.colors
-    Column {
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).pointerTap(onBack), contentAlignment = Alignment.Center) {
-                Icon("chevron-left", c.text, 24.dp)
-            }
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(title, c.text, 17, weight = FontWeight.SemiBold)
-                if (sub.isNotEmpty()) Text(sub, c.textSecondary, 12)
-            }
-            Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                if (right.isNotEmpty()) {
-                    Box(
-                        Modifier.size(36.dp).clip(CircleShape).background(c.surface).border(1.dp, c.border, CircleShape).pointerTap(onRight),
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(right, c.text, 18.dp) }
-                }
-            }
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(c.border.copy(alpha = 0.6f)))
-    }
+    PageBar(title, onBack, sub = sub, actions = { if (right.isNotEmpty()) TopBarRound(right, false, onRight) })
 }
 
-/** 子页骨架: 顶栏 + 可滚动的一列。 */
+/** 子页骨架: 顶栏 + 可滚动的一列 (页边距同 PageFrame)。 */
 @Composable
 internal fun GiPage(title: String, sub: String, onBack: () -> Unit, right: String = "", onRight: () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize().background(Aioa.colors.page)) {
         GiBar(title, sub, onBack, right, onRight)
-        Column(Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
+        Column(Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = PAGE_MARGIN)) {
             content()
             Spacer(Modifier.height(24.dp))
         }
     }
 }
 
-/** 资料行: 左标题, 右当前值 + 箭头; 不能改时不画箭头。 */
+/** 一组: 小标题 (空串不画) + MetaGroup 板, 行间不画线 (布局 v2)。 */
 @Composable
+internal fun GiSection(title: String, count: Int = 0, action: String = "", onAction: () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+    if (title.isNotEmpty()) SectionTitle(title, count, action = action, onAction = onAction) else Spacer(Modifier.height(16.dp))
+    MetaGroup(content = content)
+}
+
+/** 资料行: 左标题, 右当前值 + 箭头; 不能改时不画箭头。divider 只为旧调用点保留, 行间不再画线。 */
+@Composable
+@Suppress("UNUSED_PARAMETER")
 internal fun GiValue(label: String, value: String, divider: Boolean, onClick: (() -> Unit)?) {
-    val c = Aioa.colors
-    HomeRow(label, divider = divider, onClick = onClick, end = {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (value.isNotEmpty()) Text(value, c.textSecondary, 14, Modifier.padding(start = 24.dp))
-            if (onClick != null) Icon(ICON_NEXT, c.textSecondary, 14.dp)
-        }
-    })
+    MetaRow(label, status = value, end = if (onClick != null) ({ MetaChevron() }) else null, onClick = onClick)
 }
 
 @Composable
+@Suppress("UNUSED_PARAMETER")
 internal fun GiToggle(label: String, on: Boolean, divider: Boolean, sub: String = "", enabled: Boolean = true, set: (Boolean) -> Unit) {
-    HomeRow(label, sub, divider = divider, onClick = { if (enabled) set(!on) }, end = { FlatSwitch(on, enabled, set) })
+    MetaRow(label, sub, metaLines = 2, onClick = { if (enabled) set(!on) }, end = { FlatSwitch(on, enabled, set) })
 }
 
-/** 危险操作行: 红字, 上面一道细线 (第一行不画)。 */
+/** 危险操作行: 红字, 行间不画线。 */
 @Composable
+@Suppress("UNUSED_PARAMETER")
 internal fun GiDanger(label: String, divider: Boolean, onClick: () -> Unit) {
     val c = Aioa.colors
-    Column(Modifier.fillMaxWidth().pointerTap(onClick)) {
-        if (divider) Box(Modifier.padding(start = 14.dp).fillMaxWidth().height(1.dp).background(c.border.copy(alpha = LINE_ALPHA)))
-        Text(label, c.danger, 15, Modifier.padding(14.dp), weight = FontWeight.Medium)
+    Box(Modifier.fillMaxWidth().pointerTap(onClick).padding(horizontal = 16.dp, vertical = 16.dp)) {
+        Text(label, c.danger, 15, weight = FontWeight.Medium)
     }
 }
 
@@ -131,7 +123,7 @@ internal fun GiDanger(label: String, divider: Boolean, onClick: () -> Unit) {
 internal fun GiStat(n: Int, label: String, modifier: Modifier) {
     val c = Aioa.colors
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        CountUp(n, 22, c.text, delayMs = 200)
+        BigNumber("$n", sizeSp = GI_STAT_SP)
         Text(label, c.textSecondary, 12)
     }
 }
@@ -159,9 +151,7 @@ internal fun AgentGlyph(tone: Color, size: Int = 36, sid: String? = null) {
         com.hengxin.aioa.ui.chat.SenderFace(sid, "", size.dp, agent = true)
         return
     }
-    Box(Modifier.size(size.dp).clip(RoundedCornerShape((size * 0.28f).dp)).background(tone.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-        Icon("bot", tone, (size / 2).dp)
-    }
+    GlassGlyph("bot", tone, size.dp)
 }
 
 @Composable
@@ -178,5 +168,5 @@ internal fun Quick(icon: String, label: String, modifier: Modifier, onClick: () 
 /** 空状态或说明的一行小字。 */
 @Composable
 internal fun GiNote(text: String, color: Color = Aioa.colors.textSecondary) {
-    Text(text, color, 13, Modifier.padding(horizontal = 14.dp, vertical = 12.dp), maxLines = 4)
+    Text(text, color, 13, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), maxLines = 4)
 }

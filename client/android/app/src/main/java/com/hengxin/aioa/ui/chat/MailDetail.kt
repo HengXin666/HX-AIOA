@@ -1,5 +1,9 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.MetaGroup
+import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.PageBar
+import com.hengxin.aioa.kit.TopBarRound
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.page
 import androidx.activity.compose.BackHandler
@@ -79,13 +83,10 @@ fun MailDetail(t: MailThread, s: MailState, back: () -> Unit) {
     LaunchedEffect(m.id) { if (trOn && lang != null && lang in trPrefs.auto && tr.phase == PHASE_IDLE) runTr() }
     BackHandler(onBack = back)
     Column(Modifier.fillMaxSize().background(c.page)) {
-        Row(Modifier.fillMaxWidth().background(c.surface).padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(CircleShape).pressable(back), contentAlignment = Alignment.Center) { Icon("chevron-left", c.text, 24.dp) }
-            KitText(if (t.items.size > 1) "${m.vendor} · ${t.items.size} 封" else m.vendor, c.text, 15, Modifier.weight(1f), weight = FontWeight.SemiBold, maxLines = 1)
-            Box(Modifier.size(44.dp).clip(CircleShape).pressable { settings = true }, contentAlignment = Alignment.Center) { Icon("sliders-horizontal", c.textSecondary, 20.dp) }
-        }
+        // 二级页顶栏 (布局 v2 PageBar): 返回方块, 左对齐标题, 右上圆钮是邮件偏好
+        PageBar(m.vendor, back, sub = if (t.items.size > 1) "${t.items.size} 封" else "", actions = { TopBarRound("sliders-horizontal", false) { settings = true } })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            Column(Modifier.fillMaxWidth().background(c.surface).padding(MAIL_PAD.dp)) {
+            Column(Modifier.fillMaxWidth().padding(MAIL_PAD.dp)) {
                 val sub = tr.subject.takeIf { tr.showing }
                 SelectionContainer { Text(sub ?: m.subject, color = c.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, lineHeight = 27.sp) }
                 if (sub != null) Paragraph(m.subject, c.textSecondary, 12, modifier = Modifier.padding(top = 2.dp))
@@ -157,17 +158,10 @@ private fun Others(t: MailThread, cur: String, pick: (String) -> Unit) {
     val c = Aioa.colors
     val context = LocalContext.current
     KitText("同一主题 ${t.items.size} 封", c.textSecondary, 12, Modifier.padding(start = MAIL_PAD.dp, top = 16.dp, bottom = 6.dp), maxLines = Int.MAX_VALUE)
-    Column(Modifier.padding(horizontal = MAIL_PAD.dp).clip(RoundedCornerShape(AioaShape.control)).background(c.surface)) {
-        t.items.forEachIndexed { i, x ->
-            if (i > 0) HorizontalDivider(color = c.border, thickness = 0.5.dp)
-            val on = x.id == cur
-            Row(Modifier.fillMaxWidth().clickable { pick(x.id) }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    KitText(x.name ?: x.from, if (on) c.accent else c.text, 15, weight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
-                    KitText(x.preview.ifEmpty { x.subject }, c.textSecondary, 12, maxLines = 1)
-                }
-                KitText(mailTime(context, x.ts), c.textSecondary, 12, Modifier.padding(start = 8.dp), maxLines = Int.MAX_VALUE)
-            }
+    // 同一主题的几封: MetaGroup + MetaRow, 当前这封铺浅底, 行间不画线
+    MetaGroup(Modifier.padding(horizontal = MAIL_PAD.dp)) {
+        t.items.forEach { x ->
+            MetaRow(x.name ?: x.from, x.preview.ifEmpty { x.subject }, status = mailTime(context, x.ts), selected = x.id == cur, onClick = { pick(x.id) })
         }
     }
 }
@@ -177,8 +171,7 @@ private fun ActionBar(m: MailItem, s: MailState, forward: (Boolean) -> Unit, del
     val c = Aioa.colors
     @Suppress("UNUSED_VARIABLE") val v = s.seen.version
     val unread = s.seen.unread(m)
-    Column(Modifier.fillMaxWidth().background(c.surface)) {
-        HorizontalDivider(color = c.border, thickness = 0.5.dp)
+    Column(Modifier.fillMaxWidth().background(c.page)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             Action(if (unread) "mail-open" else "mail", if (unread) "标为已读" else "标为未读") { s.seen.set(listOf(m), unread) }
             Action("send", "转进群") { forward(false) }
