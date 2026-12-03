@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.hengxin.aioa.kit.Card
-import com.hengxin.aioa.kit.CardHeader
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,7 +26,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.ProgressBar
+import com.hengxin.aioa.kit.DataCard
+import com.hengxin.aioa.kit.RingMeter
+import com.hengxin.aioa.kit.TickPart
+import androidx.compose.ui.text.font.FontWeight
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.net.Api
 import kotlinx.coroutines.Dispatchers
@@ -82,21 +84,22 @@ fun CfUsageCard() {
             Box(Modifier.fillMaxSize().systemBarsPadding()) { CfUsagePage { open = false } }
         }
     }
-    Card(onClick = { open = true }) {
-        CardHeader("gauge", SettingsPage.CF_USAGE.title, "Cloudflare")
-        if (!b.optBoolean("configured")) {
-            Text("还没配置只读 token, 点开看怎么配", c.textSecondary, 13)
-        } else {
-            val top = parse(b).maxByOrNull { it.ratio }
-            top?.let {
-                Row(Modifier.fillMaxWidth()) {
-                    Text("今天最高: ${it.label}", c.text, 13, Modifier.weight(1f))
-                    Text("${(it.ratio * PCT).toInt()}%", if (it.ratio >= WARN) c.danger else c.textSecondary, 13)
-                }
-                ProgressBar(it.ratio.coerceIn(0f, 1f))
-                it.by.firstOrNull()?.let { p -> Text("主要来自 ${p.name}", c.textSecondary, 12) }
-            }
-        }
+    if (!b.optBoolean("configured")) {
+        DataCard("gauge", SettingsPage.CF_USAGE.title, "-", meta = "Cloudflare", caption = "还没配置只读 token, 点开看怎么配", onClick = { open = true })
+        return
+    }
+    val top = parse(b).maxByOrNull { it.ratio } ?: return
+    val warn = top.ratio >= WARN
+    // 数据卡 (布局 v2): 今天用得最多的一项, 大数字是百分比, 右边分段环按 worker 分色
+    val colorOf = workerColors(topWorkers(listOf(top.by to top.limit)))
+    DataCard(
+        "gauge", SettingsPage.CF_USAGE.title, "${(top.ratio * PCT).toInt()}", unit = "%", meta = "今天 · 最高一项",
+        delta = if (warn) "接近额度" else null, deltaTone = c.danger,
+        caption = top.label + (top.by.firstOrNull()?.let { " · 主要来自 ${it.name}" } ?: ""), accent = if (warn) c.danger else c.warning, onClick = { open = true },
+    ) { accent ->
+        val total = top.limit.coerceAtLeast(1).toFloat()
+        val parts = if (top.by.isEmpty()) listOf(TickPart(top.ratio.coerceIn(0f, 1f), accent)) else top.by.map { TickPart(it.used / total, colorOf(it.name)) }
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { RingMeter(parts) { Text("${num(top.used)}", c.text, 12) } }
     }
 }
 
@@ -161,10 +164,10 @@ private fun UsageRow(u: Usage, detail: String? = null, colorOf: ((String) -> Col
     val mod = if (split) Modifier.clickable { open = !open } else Modifier
     Column(mod.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth()) {
-            Text(u.label, c.text, 14, Modifier.weight(1f))
-            Text("${(u.ratio * PCT).toInt()}%", if (u.ratio >= WARN) c.danger else c.textSecondary, 13)
+            Text(u.label, c.text, 15, Modifier.weight(1f))
+            Text("${(u.ratio * PCT).toInt()}%", if (u.ratio >= WARN) c.danger else c.text, 15, weight = FontWeight.Medium)
         }
-        if (split) SegBar(u.by, u.limit, colorOf!!) else ProgressBar(u.ratio.coerceIn(0f, 1f))
+        if (split) SegBar(u.by, u.limit, colorOf!!) else UseMeter(u.ratio, u.ratio >= WARN)
         Text(detail ?: "${num(u.used)} / ${num(u.limit)} ${u.unit}", c.textSecondary, 12)
         if (open) PartList(u.by, colorOf!!) { "${num(it)} ${u.unit}" }
     }

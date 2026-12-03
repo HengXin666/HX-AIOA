@@ -3,24 +3,20 @@ package com.hengxin.aioa.ui
 import com.hengxin.aioa.browser.Browser
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Dot
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.pressable
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.MetaRow
 
 const val ICON_GITHUB = "github"
 const val ICON_PR = "git-pull-request"
@@ -37,8 +33,6 @@ const val GITHUB_TITLE = "GitHub"
 const val GH_WEB_ROOT = "https://github.com/"
 const val GH_META_SP = 12
 const val GH_ROW_SP = 15
-private const val META_ALPHA = 0.8f
-private val META_MAX = 150.dp
 
 /** CI 状态点颜色: 绿成功, 红失败, 黄运行中, 灰其他。 */
 @Composable
@@ -106,28 +100,24 @@ fun IconCount(icon: String, count: Int, label: String) {
     }
 }
 
-/** 列表里的一行 (#121 一行一条): 左图标, 标题单行省略, 说明压到右边; 可点开浏览器。 */
+/** 列表里的一行 (布局 v2 MetaRow): 玻璃图标块, 标题, 灰元信息; 右侧可给数值 / 状态 (语义色只点这两处)。放在 MetaGroup 里, 行间不画线。 */
 @Composable
-fun GhRow(icon: String, title: String, meta: String, tint: Color = Aioa.colors.textSecondary, onClick: (() -> Unit)?) {
-    val c = Aioa.colors
-    Row(
-        Modifier.fillMaxWidth().pressable(onClick).padding(vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(icon, tint, 15.dp)
-        Text(title, c.text, 14, Modifier.weight(1f))
-        if (meta.isNotEmpty()) Text(meta, c.textSecondary.copy(alpha = META_ALPHA), 11, Modifier.widthIn(max = META_MAX))
-    }
-}
-
-/** 汇总里的一格: 大数字 + 小标签。 */
-@Composable
-fun SummaryCell(value: Int, label: String, modifier: Modifier = Modifier, color: Color = Aioa.colors.text) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text("$value", color, 22, weight = FontWeight.SemiBold)
-        Text(label, Aioa.colors.textSecondary, GH_META_SP)
-    }
+fun GhRow(
+    icon: String,
+    title: String,
+    meta: String,
+    tint: Color = Aioa.colors.text,
+    value: String = "",
+    status: String = "",
+    valueColor: Color = Aioa.colors.text,
+    statusColor: Color = Aioa.colors.textSecondary,
+    onLong: (() -> Unit)? = null,
+    onClick: (() -> Unit)?,
+) {
+    MetaRow(
+        title, meta, value = value, status = status, valueColor = valueColor, statusColor = statusColor,
+        lead = { GlassGlyph(icon, tint) }, onClick = onClick, onLong = onLong,
+    )
 }
 
 fun pushLine(p: GhPush?): String? = p?.let {

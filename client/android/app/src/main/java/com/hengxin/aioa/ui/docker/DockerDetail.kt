@@ -1,9 +1,6 @@
 package com.hengxin.aioa.ui.docker
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -25,8 +22,9 @@ import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.ConfirmDialog
 import com.hengxin.aioa.kit.ConfirmTone
 import com.hengxin.aioa.kit.FlatSwitch
-import com.hengxin.aioa.kit.HomeRow
-import com.hengxin.aioa.kit.ListGroup
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.MetaGroup
+import com.hengxin.aioa.kit.MetaRow
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
@@ -45,7 +43,6 @@ import com.hengxin.aioa.ui.term.portText
 
 private val LABEL_WIDTH = 72.dp
 private val ROW_PAD = 16.dp
-private val HAIRLINE = 0.5.dp
 private const val MASK = "••••••"
 private const val ID_SHOWN = 12
 
@@ -129,7 +126,7 @@ private fun Overview(ct: DkContainer, info: DkInspect?) {
         info?.networks?.takeIf { it.isNotEmpty() }?.let { n -> add("网络" to n.joinToString("\n") { (name, ip) -> if (ip != null) "$name ($ip)" else name }) }
         ct.project?.let { add("Compose" to listOfNotNull(it, ct.service).joinToString(" / ")) }
     }
-    ListGroup { facts.forEachIndexed { i, (k, v) -> Fact(k, v, i > 0) } }
+    MetaGroup { facts.forEach { (k, v) -> Fact(k, v) } }
 }
 
 // 值默认遮住 (常有密钥), 打开开关才显示
@@ -140,18 +137,17 @@ private fun Env(env: List<String>?) {
         env == null -> KitQuiet("读取中")
         env.isEmpty() -> KitQuiet("没有环境变量")
         else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ListGroup { HomeRow("显示值", "值常含密钥, 默认遮住", end = { FlatSwitch(show, onChange = { show = it }) }) }
+            MetaGroup { MetaRow("显示值", "值常含密钥, 默认遮住", lead = { GlassGlyph(if (show) "eye" else "eye-off") }, end = { FlatSwitch(show, onChange = { show = it }) }) }
             KitTable(listOf("变量", "值"), env.map { e -> listOf(e.substringBefore('='), if (show) e.substringAfter('=', "") else MASK) })
         }
     }
 }
 
-/** 一项: 左边小字说明, 右边值 (可多行); 组内左右 16, 行间细线。 */
+/** 一项: 左边小字说明, 右边值 (可多行); 组内左右 16, 行间不画线 (布局 v2), 靠留白分开。 */
 @Composable
-private fun Fact(label: String, value: String, divider: Boolean) {
+private fun Fact(label: String, value: String) {
     val c = Aioa.colors
-    if (divider) Box(Modifier.padding(start = ROW_PAD).fillMaxWidth().height(HAIRLINE).background(c.border))
-    Row(Modifier.fillMaxWidth().padding(horizontal = ROW_PAD, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = ROW_PAD, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(label, c.textSecondary, 13, Modifier.width(LABEL_WIDTH))
         Paragraph(value, c.text, 13, modifier = Modifier.weight(1f))
     }

@@ -1,10 +1,6 @@
 package com.hengxin.aioa.ui
 
 import android.content.Context
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -13,17 +9,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.Card
 import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.chartPalette
+import com.hengxin.aioa.kit.MetaGroup
 import com.hengxin.aioa.net.ApiCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -41,8 +34,8 @@ private suspend fun loadTrend(context: Context, onTrend: (GhTrend) -> Unit) = wi
 }
 
 /**
- * GitHub 走势 (#142 #145): 14 天 / 12 周切换; 提交, PR, Issue, 评论一张双轴合一图 (TrendPanel),
- * 可切回拆分小图; 点或拖选中一格, 提示框列出每个系列这一格的数。
+ * GitHub 走势 (#142 #145, 布局 v2): 14 天 / 12 周切换; 提交, PR, Issue, 评论各一张数据卡 (TrendCards),
+ * "详细" 里是原来的双轴合一图 (TrendPanel), 点或拖选中一格看明细。
  */
 @Composable
 fun TrendCard(gh: GithubState) {
@@ -53,32 +46,30 @@ fun TrendCard(gh: GithubState) {
     LaunchedEffect(gh.refreshing) { if (!gh.refreshing) loadTrend(context) { trend = it } }
     val t = trend ?: return
     var weekly by rememberSaveable { mutableStateOf(false) }
-    var picked by rememberSaveable { mutableIntStateOf(-1) }
     val s = if (weekly) t.weeks else t.days
     if (s.points.isEmpty()) return
-    val sel = picked.takeIf { it in s.points.indices } ?: s.points.lastIndex
-    val c = Aioa.colors
-    val pal = chartPalette()
-    val sum = s.total
-    FoldCard(FOLD_TREND, "activity", "走势", "提交 ${sum.commits}", trailing = {
-        Chip("14 天", !weekly) { weekly = false; picked = -1 }
-        Chip("12 周", weekly) { weekly = true; picked = -1 }
-    }) {
-        Row {
-            SummaryCell(sum.commits, "提交", Modifier.weight(1f))
-            SummaryCell(sum.prMerged, "PR 合入", Modifier.weight(1f), pal.success)
-            SummaryCell(sum.issueClosed, "Issue 关闭", Modifier.weight(1f), pal.teal)
-            SummaryCell(sum.comments, "评论", Modifier.weight(1f))
-        }
-        TrendPanel(s.points, weekly, picked, { picked = it }, FOLD_TREND)
-        Paragraph(trendLine(s.points[sel], weekly), c.text, 13)
-        val notes = buildList {
-            if (s.received > 0) add("这段时间新开的 Issue / PR 共收到 ${s.received} 条评论")
-            if (!t.done) add("正在补更早的 Issue / PR 与评论, 早些的格子可能偏少")
-        }
-        if (notes.isNotEmpty()) Text(notes.joinToString("; ") + "。", c.textSecondary, GH_META_SP)
-    }
+    TrendSection(s, weekly, { weekly = it; }, FOLD_TREND, if (t.done) "" else "正在补更早的 Issue / PR 与评论, 早些的格子可能偏少。")
     FootprintCard(t)
+}
+
+/** 走势一段: 小标题 + 范围切换, 数据卡, 可展开的详细图; GitHub 页与单仓库页共用。 */
+@Composable
+fun TrendSection(s: GhTrendSeries, weekly: Boolean, onWeekly: (Boolean) -> Unit, key: String, note: String = "") {
+    val c = Aioa.colors
+    var picked by rememberSaveable(key) { mutableIntStateOf(-1) }
+    var detail by rememberSaveable(key) { mutableStateOf(false) }
+    GhHead("走势") {
+        Chip("14 天", !weekly) { onWeekly(false); picked = -1 }
+        Chip("12 周", weekly) { onWeekly(true); picked = -1 }
+        Chip("详细", detail) { detail = !detail }
+    }
+    if (detail) Card {
+        val sel = picked.takeIf { it in s.points.indices } ?: s.points.lastIndex
+        TrendPanel(s.points, weekly, picked, { picked = it }, key)
+        Paragraph(trendLine(s.points[sel], weekly), c.text, 13)
+    }
+    TrendCards(s.points, weekly, s.received)
+    if (note.isNotEmpty()) Text(note, c.textSecondary, GH_META_SP)
 }
 
 /** 足迹: 我新建的仓库 / 我 star 的仓库, 带时间, 点开 GitHub。 */
@@ -90,18 +81,19 @@ private fun FootprintCard(t: GhTrend) {
     var stars by rememberSaveable { mutableStateOf(t.created.isEmpty()) }
     var all by rememberSaveable { mutableStateOf(false) }
     val list = if (stars) t.starred else t.created
-    FoldCard(FOLD_FOOT, "folder", "足迹", trailing = {
-        Chip("新建仓库 ${t.created.size}", !stars) { stars = false; all = false }
+    GhHead("足迹") {
+        Chip("新建 ${t.created.size}", !stars) { stars = false; all = false }
         Chip("Star ${t.starred.size}", stars) { stars = true; all = false }
-    }) {
-        if (list.isEmpty()) Text(if (stars) "还没有 star 过仓库。" else "还没有新建仓库。", c.textSecondary, 13)
+    }
+    if (list.isEmpty()) return Text(if (stars) "还没有 star 过仓库。" else "还没有新建仓库。", c.textSecondary, 13)
+    MetaGroup {
         for (f in if (all) list else list.take(FOOT_SHOWN)) {
             // 新建仓库区分 fork 与自建 (#144), fork 写上游
             val origin = if (stars) "" else repoOrigin(f.fork, f.parent)
-            val meta = metaOf(origin, if (f.private) "私有" else "", f.stars?.let { "★ $it" }.orEmpty(), footDate(f.at))
+            val meta = metaOf(origin, if (f.private) "私有" else "", f.description.orEmpty())
             val icon = if (stars) ICON_STAR else if (f.fork) ICON_FORK else "folder"
-            OneRow(icon, f.repo, meta, onClick = { openUrl(context, f.url) }, sub = f.description.orEmpty())
+            GhRow(icon, f.repo.substringAfter('/'), meta, value = f.stars?.let { "★ $it" }.orEmpty(), status = footDate(f.at)) { openUrl(context, f.url) }
         }
-        if (!all && list.size > FOOT_SHOWN) Chip("再显示 ${list.size - FOOT_SHOWN} 个", false) { all = true }
     }
+    if (!all && list.size > FOOT_SHOWN) Chip("再显示 ${list.size - FOOT_SHOWN} 个", false) { all = true }
 }

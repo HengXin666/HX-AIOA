@@ -2,11 +2,9 @@ package com.hengxin.aioa.ui
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
@@ -19,15 +17,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Chip
-import com.hengxin.aioa.kit.CountUp
-import com.hengxin.aioa.kit.Heatmap
+import com.hengxin.aioa.kit.BigNumber
+import com.hengxin.aioa.kit.Card
+import com.hengxin.aioa.kit.HeatCells
+import com.hengxin.aioa.kit.HeatScale
+import com.hengxin.aioa.kit.Icon
+import com.hengxin.aioa.kit.SoftTag
 import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.hxPalette
+import com.hengxin.aioa.kit.chartPalette
 import com.hengxin.aioa.net.ApiCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -43,10 +46,8 @@ private const val HEAT_LEVELS = 4
 const val HEAT_PAD = -1
 private const val RECENT = 0
 private const val CACHE_HEATMAP = "gh-heatmap"
-// 按年看时每格 (含间隔) 的宽度, 一年 53 列横向滚动
+// 按年看时每列 (含间隔) 的宽度, 一年 53 列横向滚动
 private val HEAT_STEP = 13.dp
-private val HEAT_GAP = 3.dp
-private val RECENT_H = 110.dp
 
 /** days 按日期从早到晚; years 是有数据的年份 (新的在前); pending 是全部历史还没回填完的仓库数。 */
 data class GhHeatmap(
@@ -139,49 +140,49 @@ fun GithubHeatCard(gh: GithubState) {
     if (map.days.isEmpty() && years.isEmpty()) return
     val c = Aioa.colors
     val total = map.days.values.sum()
-    val pal = com.hengxin.aioa.kit.hxPalette()
+    val accent = chartPalette().green
     val today = LocalDate.now()
     val streak = heatStreak(map, today)
     val best = map.days.maxByOrNull { it.value }?.takeIf { it.value > 0 }
     val active = map.days.count { it.value > 0 }
     val shown = if (year == RECENT) weekCommits(map, today) else total
-    FoldCard(FOLD_HEAT, ICON_GITHUB, "提交热力", if (year == RECENT) "本周 $shown 次" else "$year 年 $total 次") {
-        // 事实数据 (#140): 本周 / 这一年的提交, 连续天数, 最高一天, 点亮天数; 不做自定的里程碑
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Column {
-                CountUp(shown, 26, c.text, delayMs = 100)
-                Text(if (year == RECENT) "本周提交" else "$year 年提交", c.textSecondary, GH_META_SP)
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    CountUp(streak, 28, pal.chart3, delayMs = 200)
-                    Text("天连续提交", c.textSecondary, GH_META_SP, Modifier.padding(bottom = 4.dp))
-                }
-                best?.let { Text("最高一天 ${it.value} 次 · ${it.key.monthValue}月${it.key.dayOfMonth}日", c.text, GH_META_SP) }
-                Text("${if (year == RECENT) "近 $HEAT_DAYS 天" else "这一年"} 亮了 $active 天, 共 $total 次", c.textSecondary, GH_META_SP)
-            }
+    // 数据卡的排法 (refs/grok-cards.png): 头行, 大数字 + 连续天数胶囊, 一行说明, 下面整宽的热力格
+    Card {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon("flame", accent, 15.dp)
+            Text("提交热力", c.text, GH_ROW_SP, Modifier.weight(1f))
+            Text(if (year == RECENT) "近 $HEAT_DAYS 天 · 次" else "$year 年 · 次", c.textSecondary, GH_META_SP)
         }
-        HeatGrid(map, year != RECENT, if (year == RECENT || year == today.year) todayIndex(map, today) else -1)
+        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            BigNumber("$shown", if (year == RECENT) "次 本周" else "次")
+            if (streak > 0) SoftTag("连续 $streak 天", c.success)
+        }
+        // 事实数据 (#140): 本周 / 这一年的提交, 连续天数, 最高一天, 点亮天数; 不做自定的里程碑
+        val bestLine = best?.let { "最高 ${it.key.monthValue}-${it.key.dayOfMonth} · ${it.value} 次 · " }.orEmpty()
+        Text("$bestLine${if (year == RECENT) "近 $HEAT_DAYS 天" else "这一年"} 亮了 $active 天, 共 $total 次", c.textSecondary, GH_META_SP)
+        HeatGrid(map, year != RECENT, if (year == RECENT || year == today.year) todayIndex(map, today) else -1, accent)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(backfillLine(map).orEmpty(), c.textSecondary, 11, Modifier.weight(1f))
+            HeatScale(accent)
+        }
         if (years.size > 1 || years.firstOrNull()?.let { it != LocalDate.now().year } == true) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("近 $HEAT_DAYS 天", year == RECENT) { year = RECENT }
                 years.forEach { y -> Chip("$y", year == y) { year = y } }
             }
         }
-        backfillLine(map)?.let { Text(it, c.textSecondary, GH_META_SP) }
     }
 }
 
 /** 最近 140 天铺满宽度; 一整年按固定格宽横向滚动, 打开时滚到最右 (最近)。 */
 @Composable
-private fun HeatGrid(map: GhHeatmap, wide: Boolean, today: Int) {
+private fun HeatGrid(map: GhHeatmap, wide: Boolean, today: Int, accent: Color) {
     val levels = heatLevels(map)
-    val color = hxPalette().chart2
-    if (!wide) return Heatmap(levels, HEAT_ROWS, color, Modifier.fillMaxWidth().height(RECENT_H), delayMs = 200, highlight = today)
+    if (!wide) return HeatCells(levels, HEAT_ROWS, accent, Modifier.padding(top = 8.dp), highlight = today, delayMs = 200)
     val cols = (levels.size + HEAT_ROWS - 1) / HEAT_ROWS
     val scroll = rememberScrollState()
     LaunchedEffect(cols) { scroll.scrollTo(scroll.maxValue) }
-    Row(Modifier.fillMaxWidth().horizontalScroll(scroll)) {
-        Heatmap(levels, HEAT_ROWS, color, Modifier.width(HEAT_STEP * cols - HEAT_GAP).height(HEAT_STEP * HEAT_ROWS - HEAT_GAP), highlight = today)
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(scroll)) {
+        HeatCells(levels, HEAT_ROWS, accent, Modifier.width(HEAT_STEP * cols), highlight = today)
     }
 }
