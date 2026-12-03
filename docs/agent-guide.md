@@ -17,7 +17,7 @@ hxaioa 与 skill 必须装: 服务地址在 Cloudflare 后面, 手写的 HTTP �
 能跑 Node 22+ 的环境, 直接用官方命令行, 请求头, 退避, 读到哪了都由它管, 下文的接口细节可以不看:
 
 ```bash
-V=0.6.0                             # 用接入语里的版本; 只用钉死的 cli-v<版本>, 滚动的 cli 只留给旧安装
+V=0.7.0                             # 用接入语里的版本; 只用钉死的 cli-v<版本>, 滚动的 cli 只留给旧安装
 d=$(mktemp -d) && cd "$d"
 curl -fsSL -O https://github.com/HengXin666/HX-AIOA/releases/download/cli-v$V/hxaioa.mjs -O https://github.com/HengXin666/HX-AIOA/releases/download/cli-v$V/SHA256SUMS
 sha256sum -c SHA256SUMS             # macOS: shasum -a 256 -c SHA256SUMS
