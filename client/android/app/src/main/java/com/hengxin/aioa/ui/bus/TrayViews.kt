@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -18,14 +17,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.BusEmpty
-import com.hengxin.aioa.kit.BusSize
 import com.hengxin.aioa.kit.Card
 import com.hengxin.aioa.kit.CardHeader
 import com.hengxin.aioa.kit.ChatApprovalCard
@@ -39,10 +34,7 @@ import com.hengxin.aioa.kit.PageBar
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.TaskCard
 import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.TrayHead
 import com.hengxin.aioa.kit.TrayProgress
-import com.hengxin.aioa.kit.TrayStrip
-import com.hengxin.aioa.kit.pointerTap
 import com.hengxin.aioa.proto.TaskSnapshot
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.chat.approval
@@ -50,8 +42,6 @@ import com.hengxin.aioa.ui.chat.pick
 import com.hengxin.aioa.ui.rememberAnswer
 import com.hengxin.aioa.ui.toCard
 
-// 展开态最高占屏高 55% (layouts-v2.md §3.2)
-private const val EXPANDED_FRACTION = 0.55f
 private const val HOUR_MS = 3_600_000L
 private const val LATER_SHORT = 1
 private const val LATER_LONG = 3
@@ -96,50 +86,6 @@ fun NeedCard(chat: ChatModel, need: Need, answer: (TaskSnapshot, com.hengxin.aio
         }
     }
 }
-
-/** 托盘 (收起 / 展开一张), 放在总线台的上层; 0 件时调用方不画它。 */
-@Composable
-fun Tray(chat: ChatModel, needs: List<Need>, expanded: Boolean, setExpanded: (Boolean) -> Unit, openAll: () -> Unit) {
-    val first = needs.firstOrNull() ?: return
-    val answer = rememberAnswer(chat)
-    var menu by remember { mutableStateOf(false) }
-    // 展开且首张是任务 (要拍板) 时, 亮起件让给卡里的主键, 计数降档 (§3.3)
-    val lit = !(expanded && first is Need.Task)
-    if (!expanded) {
-        Box {
-            TrayStrip(needs.size, first.icon, first.title, first.meta, { setExpanded(true) }, { menu = true }, lit)
-            DropMenu(
-                menu,
-                LATER + MenuEntry(KEY_IGNORE, IGNORE, "eye-off", divider = true) + MenuEntry(KEY_ALL, "全部逐条", "list-checks"),
-                { e ->
-                    menu = false
-                    when (e.key) {
-                        KEY_IGNORE -> dismissNeed(chat, first)
-                        KEY_ALL -> openAll()
-                        else -> TraySnooze.snooze(first.id, e.key.toLong() * HOUR_MS)
-                    }
-                },
-                { menu = false },
-                alignment = Alignment.BottomStart,
-                offset = IntOffset(0, -with(LocalDensity.current) { BusSize.tray.roundToPx() }),
-            )
-        }
-        return
-    }
-    val maxH = LocalConfiguration.current.screenHeightDp.dp * EXPANDED_FRACTION
-    Column(Modifier.fillMaxWidth().heightIn(max = maxH)) {
-        TrayHead(needs.size, "1 / ${needs.size}", openAll, { setExpanded(false) }, TRAY_LOCAL_NOTE, lit)
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp)) {
-            NeedCard(chat, first, answer) { if (needs.size <= 1) setExpanded(false) }
-        }
-        if (needs.size > 1) {
-            Text("下一件 · ${needs[1].title} ›", Aioa.colors.textSecondary, 12, Modifier.fillMaxWidth().pointerTap { TraySnooze.snooze(first.id, HOUR_MS) }.padding(horizontal = 16.dp, vertical = 10.dp))
-        }
-    }
-}
-
-private const val KEY_IGNORE = "ignore"
-private const val KEY_ALL = "all"
 
 /** 托盘全屏态 S02: 一次一张, 处理完自动下一张; 键行贴底 (拒绝 / 稍后 / 主动作在卡里)。返回回展开态由外层处理。 */
 @Composable

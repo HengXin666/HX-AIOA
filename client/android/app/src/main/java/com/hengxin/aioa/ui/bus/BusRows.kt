@@ -22,7 +22,7 @@ private const val WAIT_PREFIX = "等你 · "
 private const val AT_PREFIX = "@我 · "
 
 /**
- * 总线会话行 (S01): 复用 kit MetaRow; 头像 + 标题 / 第二行 (Agent 活动顶替预览) + 右侧时间 + 未读 (中性, 不用强调色)。
+ * 首页会话行: 复用 kit MetaRow; 头像 + 标题 / 第二行 (Agent 活动顶替预览) + 右侧时间 + 未读 (中性, 不用强调色); 行间无线, 按下铺主色圆角块。
  * @我 与等人处理只在第二行开头写中性字, 不着色 (需要我的强调色只在托盘)。
  */
 @Composable
@@ -48,10 +48,11 @@ fun BusConvRow(r: GroupRowData, pinned: Boolean, live: String?, waiting: Boolean
         },
         onClick = onOpen,
         onLong = onLong,
+        pressTint = true,
     )
 }
 
-/** 域: 一行收一组群, 未读是域内合计 (免打扰的不算)。 */
+/** 域: 一行收一组群, 未读是域内合计 (免打扰的不算); 点了切到这个域的工作区。 */
 @Composable
 fun BusDomainRow(d: ListEntry.Domain, onOpen: () -> Unit, onLong: () -> Unit, modifier: Modifier = Modifier) {
     val top = d.latest
@@ -69,6 +70,7 @@ fun BusDomainRow(d: ListEntry.Domain, onOpen: () -> Unit, onLong: () -> Unit, mo
         end = { if (d.unread > 0) CountChip(d.unread) },
         onClick = onOpen,
         onLong = onLong,
+        pressTint = true,
     )
 }
 

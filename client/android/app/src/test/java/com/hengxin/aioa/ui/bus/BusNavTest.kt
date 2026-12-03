@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.bus
 
+import com.hengxin.aioa.kit.Island
 import com.hengxin.aioa.ui.GroupRowData
 import com.hengxin.aioa.ui.chat.ChatMeta
 import kotlin.test.Test
@@ -147,5 +148,21 @@ class BusNavTest {
         assertTrue(lensKeep(row("a", atMe = true), Lens.ALL, BusFilter(atMe = true), false, null))
         assertFalse(lensKeep(row("a"), Lens.ALL, BusFilter(tag = "t"), false, setOf("b")))
         assertTrue(BusFilter(tag = "t").active)
+    }
+    @Test
+    fun 岛弹层_至多一个_再点同一个岛关上() {
+        val none: Island? = null
+        assertEquals(Island.Start, none.tap(Island.Start))
+        assertEquals(null, Island.Start.tap(Island.Start))
+        assertEquals(Island.Bell, Island.Start.tap(Island.Bell))
+    }
+
+    @Test
+    fun 快速开始_收口原站键_参与者资源任务都能到() {
+        val pages = Quick.entries.mapNotNull { it.page }
+        assertTrue(BusPage.People in pages)
+        assertTrue(BusPage.Resources in pages)
+        assertTrue(BusPage(BusPage.Kind.AGENTS) in pages)
+        assertEquals(1, path({ it.push(Quick.PEOPLE.page!!) }).stack.size)
     }
 }
