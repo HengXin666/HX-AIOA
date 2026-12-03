@@ -191,9 +191,10 @@ export class ProjectStore extends PlaceStore {
     this.joinWorkspace(NOVICE_WORKSPACE_ID, uid, uid === this.owner() ? ROLE_ADMIN : ROLE_MEMBER, now);
   }
 
-  // 删号时退出所有工作区与项目
+  // 删号时退出所有工作区与项目, 提醒设置一并删
   forget(uid: string): void {
     this.sql.exec("DELETE FROM project_member WHERE member = ?", uid);
     this.sql.exec("DELETE FROM workspace_member WHERE member = ?", uid);
+    this.sql.exec("DELETE FROM notify_pref WHERE uid = ?", uid);
   }
 }

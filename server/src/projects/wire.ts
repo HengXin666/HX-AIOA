@@ -2,12 +2,15 @@ import { DM_PROJECT_ID, NOVICE_WORKSPACE_ID } from "@hx-aioa/protocol";
 import type { Accounts } from "../accounts/service";
 import { joinRoom } from "../api-rooms";
 import type { Core } from "../core";
+import type { Pipeline } from "../pipeline";
 import { ROLE_ADMIN, ROLE_MEMBER } from "./constants";
 import { ProjectFeed, type StarKv } from "./feed";
 import { migrateProjects } from "./migrate";
+import { ownerNotified } from "./push";
 import { ProjectStore } from "./store";
 
-export function projectParts(sql: SqlStorage, kv: StarKv, core: () => Core, owner: () => string): Pick<Core, "projects" | "projectFeed"> {
+export function projectParts(sql: SqlStorage, kv: StarKv, core: () => Core, owner: () => string, pipeline: Pipeline): Pick<Core, "projects" | "projectFeed"> {
+  pipeline.notifies = (ev) => ownerNotified(core(), ev);
   return { projects: new ProjectStore(sql, owner), projectFeed: new ProjectFeed(core, kv) };
 }
 

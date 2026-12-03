@@ -72,6 +72,8 @@ export class Pipeline {
   ext?: PipelineExt;
   // 群名与旧 id 换成群 id, 不认得的名字自动建群 (#201); Hub 挂上, 测试里不挂就按原样
   channelOf?: (name: string) => string;
+  // 推送判定 (#259, 提醒设置与 notifyOf); Hub 挂上, 测试里不挂就照路由推
+  notifies?: (ev: Envelope) => Promise<boolean>;
 
   private fallbackOn(): boolean {
     return hasFallback(this.env) || Boolean(this.webpush?.ready()) || Boolean(this.ext?.hasTransport());
@@ -151,8 +153,12 @@ export class Pipeline {
     if (route.channels.includes("ws")) this.sockets.deliverEv(ev);
     // 兜底推送与聚合都发到主人的设备: 主人看不到的群 (#200 账号自己的通知群, 别人之间的单聊) 不走
     if (this.sockets.ownerHides(groupOf(ev))) return;
-    if (ringing(route) && route.channels.some((c) => FALLBACK.includes(c))) await this.armFallback(ev.seq);
+    if (ringing(route) && route.channels.some((c) => FALLBACK.includes(c)) && (await this.notified(ev))) await this.armFallback(ev.seq);
     if (route.action === "aggregate") await this.bucket(ev, sets);
+  }
+
+  private async notified(ev: Envelope): Promise<boolean> {
+    return this.notifies ? this.notifies(ev) : true;
   }
 
   // 安卓的 ack 只记在内存; 只有等着兜底推送时才落盘, 平时每条消息不必多写一次
@@ -179,7 +185,8 @@ export class Pipeline {
     this.waiting = false;
     await this.storage.delete(KEY_PENDING_SEQ);
     if (pending <= acked) return;
-    const missed = this.store.since(acked, HISTORY_MAX_LIMIT).filter((e) => ringing(e.route) && !this.sockets.ownerHides(groupOf(e)));
+    const missed: Envelope[] = [];
+    for (const e of this.store.since(acked, HISTORY_MAX_LIMIT)) if (ringing(e.route) && !this.sockets.ownerHides(groupOf(e)) && (await this.notified(e))) missed.push(e);
     const last = missed[missed.length - 1];
     if (!last) return;
     const channels = new Set(missed.flatMap((e) => e.route?.channels ?? []));

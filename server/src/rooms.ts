@@ -4,7 +4,7 @@ import { projectTables } from "./projects/schema";
 
 type MemberRow = { grp: string; member: string; role: string; joined: number; prefs: string | null };
 type InviteRow = { hash: string; grp: string; expires: number; uses: number; max: number };
-export type MemberPrefs = Pick<ChatPatch, "pinned" | "muted" | "read">;
+export type MemberPrefs = Pick<ChatPatch, "pinned" | "read">;
 export type Membership = { grp: string; member: string; role: Exclude<RoomRole, "owner">; joined: number; prefs: MemberPrefs };
 export type InviteCheck = { grp: string } | "missing" | "expired";
 
@@ -89,12 +89,11 @@ export class RoomStore {
     this.sql.exec("DELETE FROM chat_pref WHERE uid = ?", uid);
   }
 
-  // 成员自己的置顶, 免打扰, 已读; 已读只前进。只经项目进来的人没有 room_member 行, 落 chat_pref
+  // 成员自己的置顶与已读; 已读只前进, 免打扰在 notify_pref。只经项目进来的人没有 room_member 行, 落 chat_pref
   patchPrefs(grp: string, uid: string, patch: MemberPrefs): MemberPrefs {
     const cur = this.member(grp, uid)?.prefs ?? {};
     const next: MemberPrefs = { ...cur };
     if (patch.pinned !== undefined) next.pinned = patch.pinned;
-    if (patch.muted !== undefined) next.muted = patch.muted;
     if (patch.read !== undefined && patch.read > (cur.read ?? 0)) next.read = patch.read;
     const text = JSON.stringify(next);
     if (this.sql.exec("UPDATE room_member SET prefs = ? WHERE grp = ? AND member = ?", text, grp, uid).rowsWritten) this.sql.exec("DELETE FROM chat_pref WHERE grp = ? AND uid = ?", grp, uid);
@@ -126,6 +125,7 @@ export class RoomStore {
     this.sql.exec("DELETE FROM room_member WHERE grp = ?", grp);
     this.sql.exec("DELETE FROM room_invite WHERE grp = ?", grp);
     this.sql.exec("DELETE FROM chat_pref WHERE grp = ?", grp);
+    this.sql.exec("DELETE FROM notify_pref WHERE target = ?", grp);
     this.sql.exec("DELETE FROM chat_place WHERE channel = ?", grp);
   }
 }

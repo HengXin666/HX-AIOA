@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 const P = await import("@hx-aioa/protocol");
-const { canSee, canCreateProject, createOption, canManageProject, effectiveNotify, notifyOf, notifyModeOf, checkPlace, checkPlaces, checkDomain, projectOfChat, parseProjectStars, domainTarget, DM_PROJECT_ID, NOVICE_WORKSPACE_ID, MAX_PROJECT_STARS } = P;
+const { canSee, canCreateProject, createOption, canManageProject, effectiveNotify, notifyOf, notifyModeOf, parseNotifyPut, checkPlace, checkPlaces, checkDomain, projectOfChat, parseProjectStars, domainTarget, DM_PROJECT_ID, NOVICE_WORKSPACE_ID, MAX_PROJECT_STARS } = P;
 
 // 项目模型 (#259): 可见性, 建项目, 提醒判定, 位置校验
 const proj = (access: "public" | "workspace" | "invite", status: "active" | "pending" = "active") => ({ access, status, createdBy: "a" });
@@ -84,11 +84,28 @@ test("effectiveNotify: 显式 default 盖住上一级, 没设跟上一级", () =
   assert.equal(effectiveNotify("all", undefined, false), "all");
 });
 
-test("notifyOf: 免打扰时只有单独 @ 我才推", () => {
+test("notifyOf: 免打扰时 @ 我与 @全体仍推, 其余不推", () => {
   const muted = { modes: { "1": "mute" as const } };
   assert.equal(notifyOf({ channel: "1", by: "b", mentions: ["me"] }, me, muted), true);
-  assert.equal(notifyOf({ channel: "1", by: "b", mentions: ["all"] }, me, muted), false);
+  assert.equal(notifyOf({ channel: "1", by: "b", mentions: ["all"] }, me, muted), true);
+  assert.equal(notifyOf({ channel: "1", by: "b" }, me, muted), false);
   assert.equal(notifyOf({ channel: "1", src: "src-bot" }, me, muted), false);
+});
+
+test("notifyOf: 单聊算 @ 我, 默认与免打扰都推, 自己发的不推", () => {
+  const dm = "dm:b:me";
+  assert.equal(notifyOf({ channel: dm, by: "b" }, me, none), true);
+  assert.equal(notifyOf({ channel: dm, by: "b" }, me, { modes: { [dm]: "mute" } }), true);
+  assert.equal(notifyOf({ channel: dm, by: "me" }, me, none), false);
+  assert.equal(notifyOf({ channel: dm, by: "me" }, me, { all: true, modes: {} }), false);
+});
+
+test("parseNotifyPut: 群或域, mode 为 null 是清除", () => {
+  assert.deepEqual(parseNotifyPut({ target: "1", mode: "mute" }), { target: "1", mode: "mute" });
+  assert.deepEqual(parseNotifyPut({ target: "d:x", mode: null }), { target: "d:x", mode: null });
+  assert.equal(typeof parseNotifyPut({ target: "1", mode: "loud" }), "string");
+  assert.equal(typeof parseNotifyPut({ target: "d:", mode: "all" }), "string");
+  assert.equal(typeof parseNotifyPut({ mode: "all" }), "string");
 });
 
 const domains: Record<string, { project: string }> = { d1: { project: "p1" }, d2: { project: "p2" } };

@@ -5,6 +5,7 @@ import type { Envelope } from "./event";
 import type { FeedTag } from "./feed-tags";
 import type { ChatView } from "./mail";
 import type { RoomRole } from "./room";
+import type { NotifyMode } from "./projects";
 
 // 群资料: 群的 channel 是服务端分配的数字 id (#201), 永久不变, 群名只是 title; 内置会话 (系统, 邮件, 备忘, 插件, 单聊) 用固定 id
 export const GROUP_ID_RE = /^[1-9]\d{0,14}$/;
@@ -17,6 +18,8 @@ export type ChatMeta = {
   title?: string;
   avatar?: string;
   pinned?: boolean;
+  // 我对本群的提醒 (#259), 没设不写; muted 只给旧端, 等于 notify 为 mute
+  notify?: NotifyMode;
   muted?: boolean;
   read?: number;
   digest?: DigestKind;
