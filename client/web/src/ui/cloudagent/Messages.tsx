@@ -6,6 +6,7 @@ import { Badge } from "@hx/ui/ui/badge";
 import { CheckSquare, Copy, CornerUpLeft, Forward } from "lucide-react";
 import { memo } from "react";
 import { toast } from "sonner";
+import { MEDIA_GONE } from "../../core/hubmedia";
 import { fullTime, useChatTimeAbsolute } from "../../core/plugin-ext";
 import { shortTime } from "../ChatList";
 import { ChatRow, type RowAction } from "../chat-view";
@@ -35,9 +36,9 @@ function Block({ b, id, streaming }: { b: CloudMessageBlock; id: string; streami
   }
 }
 
-// 云端附件: 群聊同款缩略图 / 文件卡 (点开新标签页); 云端没给地址 (内部引用) 时如实说
+// 云端附件: 群聊同款缩略图 / 文件卡 (点开新标签页); 没有地址或代理取不到时如实说
 function Media({ x }: { x: CloudMedia }) {
-  const sub = [x.mime, x.size === undefined ? "" : sizeText(x.size), x.url ? "" : "云端暂未提供下载"].filter(Boolean).join(" · ");
+  const sub = [x.mime, x.size === undefined ? "" : sizeText(x.size), x.url ? "" : MEDIA_GONE].filter(Boolean).join(" · ");
   return <MediaLink image={x.kind === "image"} name={x.name || (x.kind === "image" ? "图片" : "文件")} url={x.url} sub={sub} />;
 }
 

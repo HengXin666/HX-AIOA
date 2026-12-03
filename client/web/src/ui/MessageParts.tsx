@@ -1,8 +1,9 @@
-import { BUNDLE_VIA_DEPTH, type BundleInfo, type FileRef } from "@hx-aioa/protocol";
+import { BUNDLE_VIA_DEPTH, isCloudMediaHubUrl, type BundleInfo, type FileRef } from "@hx-aioa/protocol";
 import { File as FileIcon, Layers } from "lucide-react";
-import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import { fileUrl, openFile } from "../core/files";
+import { MEDIA_GONE, openHubMedia, useMediaSrc } from "../core/hubmedia";
 import { EXTERNAL } from "../core/constants";
 
 const BundleView = lazy(() => import("./chat/BundleView"));
@@ -91,25 +92,28 @@ function FileFace({ name, sub }: { name: string; sub: string }) {
 
 /**
  * 按地址的附件 (云 Agent 对话的 media): 与群聊附件同样的缩略图 / 文件卡, 点开新标签页;
- * 没有地址 (云端内部引用) 时只画卡片, 次行说明 "云端暂未提供下载"。
+ * Hub 代理地址带凭证取成 blob 再显示 / 打开; 没有地址 (云端内部引用) 时只画卡片, 次行说明 "云端暂未提供下载"。
  */
 export function MediaLink({ image, name, url, sub }: { image: boolean; name: string; url?: string; sub: string }) {
-  if (image && url) {
+  const src = useMediaSrc(image ? url : undefined);
+  const hub = url && isCloudMediaHubUrl(url) ? url : null;
+  const onClick = hub ? (e: MouseEvent) => (e.preventDefault(), void openHubMedia(hub).catch((err: Error) => toast.error(err.message))) : undefined;
+  if (image && url && src) {
     return (
-      <a href={url} {...EXTERNAL} className={THUMB_BOX}>
-        <img src={url} alt={name} loading="lazy" className={THUMB_IMG} />
+      <a href={url} {...EXTERNAL} onClick={onClick} className={THUMB_BOX}>
+        <img src={src} alt={name} loading="lazy" className={THUMB_IMG} />
       </a>
     );
   }
-  if (!url) {
+  if (!url || src === false) {
     return (
       <span className={FILE_CARD}>
-        <FileFace name={name} sub={sub} />
+        <FileFace name={name} sub={url ? [sub, MEDIA_GONE].filter(Boolean).join(" · ") : sub} />
       </span>
     );
   }
   return (
-    <a href={url} {...EXTERNAL} className={FILE_CARD}>
+    <a href={url} {...EXTERNAL} onClick={onClick} className={FILE_CARD}>
       <FileFace name={name} sub={sub} />
     </a>
   );

@@ -1,4 +1,4 @@
-# 云 Agent 服务接口需求: 回复完成回调 (Webhook) 与直连事件流
+# 云 Agent 服务接口需求: 回复完成回调 (Webhook), 直连事件流与附件下载
 
 提给云 Agent 服务的需求 (#187)。AIOA 的客户端在页面开着时直接连服务的事件流, 页面关着 (手机锁屏, App 被杀) 时希望由服务在 Agent 回复完成后主动回调 AIOA 服务端, 再由 AIOA 推送到手机。AIOA 不再定时去问 "回完没有"。
 
@@ -86,3 +86,14 @@ AIOA 客户端会直接连这个 SSE。为了浏览器能连, 也为了断线不
 - 回调: `POST /api/v1/cloud-agent/hook/{id}` 不要求 bearer。按 `X-Webhook-Id` 对保存的 webhook id, `X-Webhook-Timestamp` 与当前时间差不超过 300 秒, `X-Webhook-Signature` 按 `sha256=<hex>` 校验 `HMAC-SHA256(secret, timestamp + "." + 原始请求体)`, 支持逗号分隔的多个值。`X-Webhook-Delivery` 写 `cloud_agent_delivery` 去重, 处理成功标 `done`, 失败删除记录等云端重试。
 - 推送: 发送接口在 notify 打开时把 `messageId` 写 `cloud_agent_sent`; 回调按 `replyTo` 找到这条, 用 `messages(id, botId, {accountId, projectId})` 取归一化消息, 取不到用 `preview`。`done` / `error` / `interrupted` 都往 `plugin-hengxin666.cloud-agent` 发一条带推送的消息, 群不存在时 `patchChat` 建群。消息带跳转目标 `data.open = {to: "plugin", plugin: "hengxin666.cloud-agent", path: [接入, accountId, projectId]}` 与 `data.url = /#/plugins/hengxin666.cloud-agent/...`, 点推送或气泡上的 "打开" 直达那个会话 (见 [api/cloud-agent.md](../api/cloud-agent.md) "提醒直达")。同一会话更早还在跑的发送 (运行中插话) 随这条一起落定。
 - 兼容: `?watch=1` 只作为旧客户端兼容, 未开提醒时先自动打开并登记, 不再排 `ctx.timers`; 旧 watcher 路由返回空数组。`CloudAgentGateway.notify` 返回 `{enabled, id?, lastDeliveryAt?, lastStatus?}`, 不返回 secret。
+
+## 8. 附件下载接口 (新增需求, 云端待实现)
+
+消息里的附件 (`media` / `artifacts`) 多是 Hark 的内部引用 (`harkatt://<s3 key>`, `harkfile://...`) 或相对路径, 客户端拿不到文件。请新增:
+
+- `GET /api/v1/accounts/{accountId}/artifacts?ref=<引用>`, `Authorization: Bearer <令牌>` (与其它接口同一令牌)。`ref` 是消息附件里原样给的引用: `harkatt://` / `harkfile://`, 相对路径, 或本服务自己的地址; 只认这个账号能看到的附件, 不去取任意外部地址 (防 SSRF)。
+- 成功: `200`, 流式返回文件字节, 带真实的 `Content-Type` (如 `image/png`), 能给就给 `Content-Length`; 内部可用 `downloadHarkArtifact` (Hark `/files/download` 预签名) 取。也可以 `302` 跳到 https 的预签名地址 (AIOA 跟随时不再带令牌)。
+- 找不到, 已过期或这个账号没有: `404`。AIOA 收到 404 时客户端照旧显示 "云端暂未提供下载", 所以没上这个接口的老版本也兼容。
+- 消息里已经有绝对 https 签名地址 (`signedUrl` / `url` / `download_url` 指向对象存储) 时 AIOA 直接用, 不经这个接口。
+
+AIOA 侧: Hub 代理 `GET /api/v1/cloud-agent/gateways/{接入}/media?accountId=&ref=` (只给接入所属账号本人) 带令牌转到上面的接口, 只回传图片 / 音视频 / pdf / 纯文本 / 压缩包 / Office 类型 (不回传 html / svg / xml), 单个不超过 20 MB, 60 秒超时; 代码在 `server/src/cloud-agent/media.ts`, 引用规则在 `protocol/src/v1/plugin-cloud-agent-media.ts`。

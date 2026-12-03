@@ -23,9 +23,11 @@ class CloudAgentEventTest {
 
     @Test
     fun 逐字带会话与附件_落定带内容() {
-        val d = parseEvent("""{"type":"message_delta","accountId":"a1","sessionId":"p1","messageId":"m1","text":"hi","media":[{"kind":"image","name":"a.png","url":"/f/1"}]}""") as CaEvent.Delta
+        val at = CaMediaAt("gw", "https://c.x/ba")
+        val d = parseEvent("""{"type":"message_delta","accountId":"a1","sessionId":"p1","messageId":"m1","text":"hi","media":[{"kind":"image","name":"a.png","url":"/f/1"}]}""", at) as CaEvent.Delta
         assertEquals("p1", d.projectId)
-        assertEquals(listOf(CaMedia("image", "a.png", "/f/1", null, null)), d.media)
+        assertEquals(listOf(CaMedia("image", "a.png", "/api/v1/cloud-agent/gateways/gw/media?accountId=a1&ref=%2Ff%2F1", null, null)), d.media)
+        assertNull((parseEvent("""{"type":"message_delta","accountId":"a1","messageId":"m1","media":[{"kind":"image","name":"a.png","url":"/f/1"}]}""") as CaEvent.Delta).media.single().url)
         assertNull(d.agentId)
         val m = parseEvent("""{"type":"message","botId":"b1","message":{"id":"m2","accountId":"a1","role":"bot","text":"好了","tools":[{"name":"t","status":"completed"}],"media":[{"kind":"file","name":"r.pdf","size":10}]}}""") as CaEvent.Done
         assertEquals("assistant", m.role)
@@ -38,6 +40,24 @@ class CloudAgentEventTest {
         assertTrue(inSession(null, "p1"))
         assertTrue(inSession("p1", "p1"))
         assertFalse(inSession("p2", "p1"))
+    }
+
+    @Test
+    fun 附件引用_签名直链_内部引用与同base走代理() {
+        val at = CaMediaAt("gw", "https://c.x/ba", "a1")
+        val raw = org.json.JSONArray(
+            """[{"path":"harkatt://k/a.png","mimeType":"image/png","name":"a.png"},{"name":"r.pdf","path":"harkatt://k","signedUrl":"https://s3.x/r?sig=1","sizeBytes":9},""" +
+                """{"name":"b","url":"https://c.x/ba/api/v1/b.png"},{"name":"c","url":"https://o.x/c.png"},{"name":"d","path":"javascript:x"}]""",
+        )
+        val m = upstreamMedia(raw, at)
+        assertEquals("/api/v1/cloud-agent/gateways/gw/media?accountId=a1&ref=harkatt%3A%2F%2Fk%2Fa.png", m[0].url)
+        assertTrue(m[0].image)
+        assertEquals("https://s3.x/r?sig=1", m[1].url)
+        assertEquals(9L, m[1].size)
+        assertTrue(m[2].url!!.startsWith("/api/v1/cloud-agent/gateways/gw/media?accountId=a1&ref=https%3A%2F%2Fc.x%2Fba"))
+        assertEquals("https://o.x/c.png", m[3].url)
+        assertNull(m[4].url)
+        assertNull(upstreamMedia(raw, at.copy(accountId = null))[0].url)
     }
 
     @Test

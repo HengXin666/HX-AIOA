@@ -81,7 +81,7 @@ data class CaQuotaAccount(val id: String, val name: String, val meters: List<CaM
 data class CaChat(val gateway: String, val accountId: String, val projectId: String)
 data class CaSent(val messageId: String?)
 data class CaReply(val pending: Boolean, val reply: CaMessage?)
-data class CaDirect(val events: String, val token: String)
+data class CaDirect(val events: String, val token: String, val base: String? = null)
 
 private fun JSONObject.s(k: String) = optString(k).ifEmpty { null }
 private fun <T> JSONArray?.map(f: (JSONObject) -> T): List<T> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it)?.let(f) }
@@ -168,7 +168,7 @@ internal class CloudAgentApi(private val context: Context) {
     }
     suspend fun health(id: String): String? = call(GET, gw(id, "health")).let { if (it.optBoolean("ok")) it.optString("version").ifEmpty { "在线" } else null }
     /** 直连远端事件流用的地址与令牌 (#187), 只放内存。 */
-    suspend fun direct(id: String): CaDirect = call(GET, gw(id, "direct")).let { CaDirect(it.optString("events"), it.optString("token")) }
+    suspend fun direct(id: String): CaDirect = call(GET, gw(id, "direct")).let { CaDirect(it.optString("events"), it.optString("token"), it.optString("base").ifEmpty { null }) }
 
     suspend fun accounts(id: String) = parseAccounts(call(GET, gw(id, ACCOUNTS)))
     /** 改名 / 移分组 / 置顶, 写回云端。 */

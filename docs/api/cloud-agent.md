@@ -73,7 +73,7 @@ Agent 是 `{id, name, groupId, accountId, sessionId?, sessionTitle?, status?, pi
 
 `html` 只在有工具调用, 状态或错误时出现, 是已经转义的内联样式卡片; 只有文本时客户端按 markdown 渲染 `text`。工具摘要只留前 200 字。
 
-附件 `media?: CloudMedia[]`, `CloudMedia = {kind: "image" | "file", name?, url?, mime?, size?}` (协议 `parseCloudMedia`, 最多 20 个): 服务端从上游消息的 `media` (`{kind, path, name, mimeType}`) 或 `artifacts` (`{name, path, downloadUrl, mimeType, sizeBytes}`) 取, 取不到就不带。`url` 只放能直接打开的 `http(s)` 地址, 云端内部引用 (`harkatt://` 等) 不给 url, 客户端显示 "云端暂未提供下载"。只有附件的消息 `blocks` 为空 (不再塞空文本块), `text` 是摘要 `[图片] a.png [文件] b.pdf` (通知用); 没有正文也没有附件的消息客户端不画气泡。
+附件 `media?: CloudMedia[]`, `CloudMedia = {kind: "image" | "file", name?, url?, mime?, size?}` (协议 `parseCloudMedia`, 最多 20 个): 服务端从上游消息的 `media` (`{kind, path, name, mimeType}`) 或 `artifacts` (`{name, path, downloadUrl, signedUrl, mimeType, sizeBytes}`) 取, 取不到就不带。`url` 两种 (`cloudMediaLink`): 别处的绝对 `http(s)` 地址 (含对象存储签名地址) 原样直链; Hark 内部引用 (`harkatt://` / `harkfile://`), 相对路径与这台云端 (`base` 下) 的地址改写成以 `/` 开头的 Hub 代理地址 `/api/v1/cloud-agent/gateways/{id}/media?accountId=&ref=<原引用>` (`isCloudMediaHubUrl`), 客户端要带 AIOA 自己的登录凭据去取 (Web 取成 blob, 安卓 Bearer 头)。不知道账号或别的协议时不给 url; 没有 url 或代理回 404 时客户端显示 "云端暂未提供下载"。事件流里的 `media` 由客户端按同样规则改写 (`parseCloudAgentStreamEvent(data, {gateway, base})`)。只有附件的消息 `blocks` 为空 (不再塞空文本块), `text` 是摘要 `[图片] a.png [文件] b.pdf` (通知用); 没有正文也没有附件的消息客户端不画气泡。
 
 运行中插话: 客户端输入框有字时是发送键, 空时才是停止键; 以最新发出那条的 `messageId` 为准等回复, 更早的标为被取代。云端回调某条落定时, 同一会话更早还在跑的发送一起落定 (Hark 可能把插话并进同一条回复), 不挂到超时。
 
@@ -96,6 +96,7 @@ Agent 是 `{id, name, groupId, accountId, sessionId?, sessionTitle?, status?, pi
 | 方法 路径 | 说明 |
 | --- | --- |
 | `GET /api/v1/cloud-agent/gateways/{id}/direct` | `{base, events, token}`; 只给接入所属账号本人, 客户端只放内存 |
+| `GET /api/v1/cloud-agent/gateways/{id}/media?accountId=&ref=` | 附件代理, 只给接入所属账号本人: 带接入令牌转 `<base>/api/v1/accounts/{accountId}/artifacts?ref=` (云端接口需求见 [features/cloud-agent-webhook.md](../features/cloud-agent-webhook.md) 第 8 节), 流式回传; `ref` 只收 Hark 内部引用, 相对路径或同 base 的地址 (否则 400), 只回传图片 / 音视频 / pdf / 纯文本 / 压缩包 / Office (否则 415, 不回传 html / svg), 不超过 20 MB (否则 413), 跳转只跟 https 且到别处不带令牌; 云端 404 原样 404 |
 
 Web 直连要远端对 AIOA 的域名放行跨域 (`Access-Control-Allow-Origin` 与 `Authorization` 头); 没放行时 Web 退回轮询, 安卓不受影响。
 

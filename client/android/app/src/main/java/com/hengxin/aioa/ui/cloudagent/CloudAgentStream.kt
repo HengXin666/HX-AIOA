@@ -69,8 +69,8 @@ private fun activity(snapshot: JSONObject?): List<CaActivity> = snapshot?.optJSO
     CaActivity(id, b.t("activeAccountId"), b.optBoolean("activityBusy"), b.t("activityText"), b.t("activeSessionId"), b.t("activeSessionTitle"))
 }.orEmpty()
 
-/** 远端 SSE 的一条 data -> 事件; 认快照, 实时动态, 输入中, 状态, 逐字与落定, 其余 (审批) 忽略。 */
-internal fun parseEvent(data: String): CaEvent? {
+/** 远端 SSE 的一条 data -> 事件; 认快照, 实时动态, 输入中, 状态, 逐字与落定, 其余 (审批) 忽略; 附件经 at 这条接入的 Hub 代理。 */
+internal fun parseEvent(data: String, at: CaMediaAt? = null): CaEvent? {
     val e = runCatching { JSONObject(data) }.getOrNull() ?: return null
     val type = e.optString("type")
     if (type == "snapshot") return CaEvent.Activity(activity(e.optJSONObject("snapshot")))
@@ -78,16 +78,17 @@ internal fun parseEvent(data: String): CaEvent? {
     val agentId = e.t("botId") ?: msg.t("botId")
     val accountId = e.t(K_ACCOUNT) ?: msg.t(K_ACCOUNT)
     if (agentId == null && accountId == null) return null
+    val media = at?.let { it.copy(accountId = accountId ?: it.accountId) }
     return when (type) {
         "activity" -> CaEvent.Busy(agentId, accountId, e.t("conversationId") ?: e.t(K_SESSION) ?: e.t(K_PROJECT), e.optBoolean("busy"), e.t(K_TEXT))
         "typing" -> CaEvent.Busy(agentId, accountId, e.t(K_PROJECT) ?: e.t(K_SESSION), e.optBoolean("isTyping"), null)
         "status" -> CaEvent.Busy(agentId, accountId, null, e.optString("status").lowercase() in BUSY_STATUS, e.t("detail"))
         "message_delta" -> e.t("messageId")?.let {
-            CaEvent.Delta(agentId, accountId, it, e.optString(K_TEXT), tools(e.optJSONArray(K_TOOLS)), e.t(K_PROJECT) ?: e.t(K_SESSION), parseMedia(e.optJSONArray(K_MEDIA)))
+            CaEvent.Delta(agentId, accountId, it, e.optString(K_TEXT), tools(e.optJSONArray(K_TOOLS)), e.t(K_PROJECT) ?: e.t(K_SESSION), upstreamMedia(e.optJSONArray(K_MEDIA), media))
         }
         "message" -> CaEvent.Done(
             agentId, accountId, msg.optString("id"), msg.t("role")?.let { if (it == "bot") "assistant" else it }, msg.t(K_TEXT),
-            tools(msg.optJSONArray(K_TOOLS)), parseMedia(msg.optJSONArray(K_MEDIA)), msg.t(K_PROJECT) ?: e.t(K_PROJECT) ?: msg.t(K_SESSION) ?: e.t(K_SESSION),
+            tools(msg.optJSONArray(K_TOOLS)), upstreamMedia(msg.optJSONArray(K_MEDIA), media), msg.t(K_PROJECT) ?: e.t(K_PROJECT) ?: msg.t(K_SESSION) ?: e.t(K_SESSION),
         )
         else -> null
     }
@@ -106,7 +107,7 @@ internal fun CaEvent.isFor(a: CaAccount): Boolean = when (this) {
 /** 逐字 / 落定是不是当前会话的: 给了会话 id 就要相等, 没给按账号算。 */
 internal fun inSession(projectId: String?, session: String?) = projectId == null || projectId == session
 
-private suspend fun listen(context: Context, url: String, token: String, lastId: String?, onId: (String) -> Unit, onOpen: () -> Unit, on: (CaEvent) -> Unit) = withContext(Dispatchers.IO) {
+private suspend fun listen(context: Context, url: String, token: String, at: CaMediaAt, lastId: String?, onId: (String) -> Unit, onOpen: () -> Unit, on: (CaEvent) -> Unit) = withContext(Dispatchers.IO) {
     val client = Net.client(context).newBuilder().readTimeout(0, TimeUnit.MILLISECONDS).build()
     val req = Request.Builder().url(url).header("Authorization", "Bearer $token").header("Accept", "text/event-stream")
         .apply { lastId?.let { header("Last-Event-ID", it) } }.build()
@@ -118,7 +119,7 @@ private suspend fun listen(context: Context, url: String, token: String, lastId:
             val line = src.readUtf8Line() ?: break
             when {
                 line.startsWith(ID) -> line.removePrefix(ID).trim().takeIf { it.isNotEmpty() }?.let(onId)
-                line.startsWith(DATA) -> parseEvent(line.removePrefix(DATA).trim())?.let { ev -> withContext(Dispatchers.Main) { on(ev) } }
+                line.startsWith(DATA) -> parseEvent(line.removePrefix(DATA).trim(), at)?.let { ev -> withContext(Dispatchers.Main) { on(ev) } }
             }
         }
     }
@@ -142,7 +143,7 @@ internal fun rememberCloudStream(api: CloudAgentApi, gateway: String, visible: B
             if (state != StreamState.Off) state = StreamState.Connecting
             runCatching {
                 val d = api.direct(gateway)
-                listen(context, d.events, d.token, last[0], { last[0] = it }, { fails = 0; state = StreamState.Live }) { cb(it) }
+                listen(context, d.events, d.token, CaMediaAt(gateway, d.base), last[0], { last[0] = it }, { fails = 0; state = StreamState.Live }) { cb(it) }
             }.onFailure { fails++ }
             if (!isActive) break
             if (fails >= GIVE_UP) state = StreamState.Off

@@ -21,6 +21,9 @@ import {
   PATH_CLOUD_AGENT_GROUP,
   PATH_CLOUD_AGENT_GROUPS,
   PATH_CLOUD_AGENT_HEALTH,
+  PATH_CLOUD_AGENT_MEDIA,
+  QUERY_CLOUD_AGENT_MEDIA_ACCOUNT,
+  QUERY_CLOUD_AGENT_MEDIA_REF,
   PATH_CLOUD_AGENT_MESSAGES,
   PATH_CLOUD_AGENT_NOTIFY,
   PATH_CLOUD_AGENT_PROJECTS,
@@ -49,6 +52,7 @@ import { personOf } from "../plugins/who";
 import type { PluginContext } from "../plugins/sdk/types";
 import { accountProxy, accountQuota, createProject, deleteProject, listAccounts, patchAccount, rotateProxy, stopProject, watchAccount } from "./account-ops";
 import type { CloudAgentService, MessageScope } from "./service";
+import { proxyMedia } from "./media";
 import { notifyRunning } from "./notify";
 
 /** 请求方账号自己的接入 (#200 起按账号独享); 启用门控由宿主统一做 (看调用者账号的启用)。 */
@@ -182,6 +186,14 @@ export const cloudAgentRoutes = (_ctx: PluginContext): Route[] => [
   r(DELETE, PATH_CLOUD_AGENT_GATEWAY, (c) => json({ ok: svcOf(c).remove(gw(c)) })),
   r(GET, PATH_CLOUD_AGENT_HEALTH, async (c) => json(await svcOf(c).health(gw(c)))),
   r(GET, PATH_CLOUD_AGENT_DIRECT, async (c) => json(await svcOf(c).direct(gw(c)))),
+  // 消息附件代理: 带这条接入的令牌取上游文件, 客户端带 AIOA 凭据来取
+  r(GET, PATH_CLOUD_AGENT_MEDIA, async (c) => {
+    const id = gw(c);
+    const accountId = query(c, QUERY_CLOUD_AGENT_MEDIA_ACCOUNT);
+    const ref = c.url.searchParams.get(QUERY_CLOUD_AGENT_MEDIA_REF);
+    if (!accountId || !ref) throw bad("要给 accountId 与 ref (消息附件里的地址)");
+    return proxyMedia(svcOf(c), id, accountId, ref);
+  }),
   r(GET, PATH_CLOUD_AGENT_WORKSPACE, async (c) => json(await svcOf(c).workspace(gw(c)))),
   r(PATCH, PATH_CLOUD_AGENT_WORKSPACE, async (c) => {
     const id = gw(c);
