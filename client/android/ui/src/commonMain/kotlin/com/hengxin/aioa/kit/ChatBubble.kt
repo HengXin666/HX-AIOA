@@ -69,12 +69,13 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
-val CHAT_AVATAR = 38.dp
-// 头像与气泡之间: 8 的间距 + 9 的尾巴 (bubbles.css §18 尾巴在气泡外 9px)
-private val AVATAR_GAP = 17.dp
+// bubbles.css 490-496 网格: 头像 32 + 间距 8 + 气泡; 尾巴 (外露 9) 伸进这 8 里
+val CHAT_AVATAR = 32.dp
+private val AVATAR_GAP = 8.dp
 private val BUBBLE_MAX = 264.dp
 private val AGENT_MAX = 300.dp
-private const val BODY_SP = 15
+// bubbles.css 105-110, 970: 正文 14, 行高 1.45
+private const val BODY_SP = 14
 private const val SENDING_ALPHA = .85f
 private const val CURSOR_MS = 1000
 
@@ -115,20 +116,21 @@ fun ChatAvatar(who: Who, size: Dp = CHAT_AVATAR, onClick: (() -> Unit)? = null, 
 }
 
 
-/** 名字行 (bubbles.css §2, markdown.css 名字色): 第三色 12 / 500, 下边距 3; 身份标签 (群主 / Agent) 是同排的小块。 */
+/** 名字行 (bubbles.css §2, markdown.css 名字色): 第三色 12 / 500, 下边距 3; 身份标签 (群主 / 管理员 / Agent) 是同排的小块, 按身份分色。 */
 @Composable
 private fun NameLine(who: Who, lc: LiuliChatColors) {
     Row(Modifier.padding(bottom = LiuliBubble.nameGap), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(who.name, lc.name, LiuliBubble.NAME_SP, weight = FontWeight.Medium)
         who.role?.let { r ->
-            Box(Modifier.height(LiuliBubble.tagHeight).clip(RoundedCornerShape(LiuliBubble.tagRadius)).background(lc.tagBg).padding(horizontal = LiuliBubble.tagPad), contentAlignment = Alignment.Center) {
-                Text(r, lc.tagFg, LiuliBubble.TAG_SP, weight = FontWeight.Medium)
+            val (bg, fg) = lc.tag(r)
+            Box(Modifier.height(LiuliBubble.tagHeight).clip(RoundedCornerShape(LiuliBubble.tagRadius)).background(bg).padding(horizontal = LiuliBubble.tagPad), contentAlignment = Alignment.Center) {
+                Text(r, fg, LiuliBubble.TAG_SP, weight = FontWeight.Medium)
             }
         }
     }
 }
 
-/** 正文字样: 15 / 行高 1.45 (bubbles.css §4 的 1.45, 字号用组件库正文档)。 */
+/** 正文字样: 14 / 行高 1.45 (bubbles.css §4)。 */
 @Composable
 private fun bodyStyle(fg: Color) = TextStyle(color = fg, fontSize = BODY_SP.sp, fontFamily = LocalFonts.current.text, letterSpacing = AppleType.tracking(BODY_SP).em, lineHeight = (BODY_SP * 1.45f).sp)
 
@@ -384,9 +386,20 @@ fun TypingBubble(who: Who) {
     }
 }
 
-/** 时间分隔: 居中小字, 间隔超过 5 分钟才出现。 */
+/** 时间分隔: 居中 surface-high 胶囊 + on-glass-2 字 (liuli.css 342-347 .babble), 间隔超过 5 分钟才出现。 */
 @Composable
 fun TimeDivider(text: String) {
-    Box(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp), contentAlignment = Alignment.Center) { Text(text, Aioa.colors.textSecondary, 11) }
+    Box(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp), contentAlignment = Alignment.Center) { Babble(text, TIME_SP) }
 }
+
+/** 时间分隔与系统提示共用的胶囊 (liuli.css 342-347: surface-high 底 + on-glass-2 字, 不带字影)。 */
+@Composable
+internal fun Babble(text: String, sizeSp: Int) {
+    val c = Aioa.colors
+    Box(Modifier.clip(CircleShape).background(c.surfaceHigh).padding(horizontal = BABBLE_PAD_H, vertical = BABBLE_PAD_V)) { Text(text, c.textSecondary, sizeSp) }
+}
+
+private const val TIME_SP = 11
+private val BABBLE_PAD_H = 8.dp
+private val BABBLE_PAD_V = 2.dp
 

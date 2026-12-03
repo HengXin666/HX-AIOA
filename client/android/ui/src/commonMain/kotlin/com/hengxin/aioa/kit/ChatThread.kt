@@ -182,10 +182,13 @@ private fun PickRow(picked: Boolean?, onPick: () -> Unit, body: @Composable () -
     }
 }
 
-/** 系统提示行 (撤回...): 与时间分隔同一档小字, 居中。 */
+private const val NOTICE_SP = 12
+private const val HEADER_SP = 16
+
+/** 系统提示行 (撤回...): 与时间分隔同一种胶囊 (liuli.css .gray-tip-message__inner.babble), 居中。 */
 @Composable
 private fun NoticeLine(text: String) {
-    Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) { Text(text, Aioa.colors.textSecondary, 12) }
+    Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) { Babble(text, NOTICE_SP) }
 }
 
 /** 正在输入的去抖: 持续 300ms 才显示, 显示后至少留 1000ms; 那人的消息一到立刻换掉。 */
@@ -329,9 +332,10 @@ fun ChatHeader(title: String, count: Int, sub: String, live: Boolean = false, on
             if (badge > 0) CountChip(badge)
         }
         Column(Modifier.weight(1f).then(if (onTitle != null) Modifier.pointerTap(onTitle) else Modifier).padding(start = 2.dp)) {
+            // typography.css 166-172: 16 / 500 on-glass, 人数写成 "(N)" 跟在名字后
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, c.text, 17, weight = FontWeight.SemiBold)
-                if (count > 0) Text(" $count", c.textSecondary, 15)
+                Text(title, c.text, HEADER_SP, Modifier.weight(1f, fill = false), weight = FontWeight.Medium)
+                if (count > 0) Text("($count)", c.text, HEADER_SP, weight = FontWeight.Medium)
             }
             AnimatedContent(sub to live, transitionSpec = { (slideInVertically { it / 2 } + fadeIn(tween(150, 50))) togetherWith (slideOutVertically { -it / 2 } + fadeOut(tween(100))) }) { (s, l) ->
                 Text(s, if (l) c.accent else c.textSecondary, 11)
