@@ -32,6 +32,8 @@ class FeedState(private val send: (String) -> Boolean, private val save: (String
     val tasks = mutableStateMapOf<String, TaskSnapshot>()
     var agents by mutableStateOf<List<AgentStatus>>(emptyList())
         private set
+    /** taskId -> 任务事件所在的会话 (事件带 channel 时): 会话页据此在流里画审批卡与工作轨 (布局 v2 S04)。 */
+    val taskChannel = mutableStateMapOf<String, String>()
     /** taskId -> 已提交还没回执的选项 id。 */
     val pending = mutableStateMapOf<String, String>()
     private val actions = HashMap<String, String>()
@@ -47,6 +49,7 @@ class FeedState(private val send: (String) -> Boolean, private val save: (String
     private fun apply(o: Overview) {
         (layers.keys - o.layers.keys).forEach { layers.remove(it) }
         o.layers.forEach { (k, v) -> if (layers[k] != v) layers[k] = v }
+        o.layers.values.forEach { l -> l.forEach { item -> noteChannel(item.ev) } }
         (tasks.keys - o.tasks.map { it.id }.toSet()).forEach { tasks.remove(it) }
         o.tasks.forEach { if (tasks[it.id] != it) tasks[it.id] = it }
         loaded = true
@@ -106,12 +109,19 @@ class FeedState(private val send: (String) -> Boolean, private val save: (String
     // 同 id 整体替换; 已恢复的事件从 "需要我" 移走; 每层只保留最新的若干条
     private fun merge(ev: Envelope) {
         ev.task?.let { tasks[it.id] = it }
+        noteChannel(ev)
         if (ev.kind == Constants.KIND_METRIC) return
         layers.keys.toList().forEach { key -> layers[key] = layers[key].orEmpty().filter { it.ev.id != ev.id } }
         if (ev.deleted != null) return touch()
         val target = if (ev.resolved && ev.priority == Constants.PRIORITY_NEED_ME) Constants.PRIORITY_HAPPENING else ev.priority
         layers[target] = (listOf(OverviewItem(ev, 1, listOf(ev.id))) + layers[target].orEmpty()).take(LAYER_MAX)
         touch()
+    }
+
+    private fun noteChannel(ev: Envelope) {
+        val t = ev.task ?: return
+        val ch = ev.channel ?: return
+        if (taskChannel[t.id] != ch) taskChannel[t.id] = ch
     }
 
     private fun touch() {

@@ -33,6 +33,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.proto.Bundle
@@ -122,7 +123,7 @@ private fun BundleLineRow(m: ServerFrame.Msg) {
                 Text(DateFormat.getTimeFormat(context).format(m.ts), c.textSecondary, 12)
             }
             val nested = m.bundle
-            Column(Modifier.clip(RoundedCornerShape(12.dp)).background(c.surface).padding(horizontal = 12.dp, vertical = 9.dp)) {
+            Column(Modifier.clip(RoundedCornerShape(AioaShape.control)).background(c.surface).padding(horizontal = 12.dp, vertical = 9.dp)) {
                 // 合并转发里套合并转发只展开一层: 里面那张只显示卡片
                 if (nested != null) BundleCard(nested)
                 else MarkdownText(m.text, MdColors(c.text, c.textSecondary, c.accent, c.text.copy(alpha = 0.1f)))

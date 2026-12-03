@@ -310,10 +310,10 @@ fun BoxScope.ChatToast(text: String?, bottom: Dp) {
 
 /**
  * 标题栏 (群聊), 与首页顶栏同一套: 56dp 高, 左边 44dp 圆角方块按钮, 标题左对齐, 右上一颗描边圆钮 ([TopBarRound])。
- * 副标题是 "谁在做什么", 切换时上下淡入淡出, 有人在输入时用强调色。badge: 返回钮旁的别处未读数; back: 返回钮图标 (多选时 "x")。
+ * 点标题 = 会话资料 (onTitle)。副标题是 "谁在做什么", 切换时上下淡入淡出, 有人在输入时用强调色。badge: 返回钮旁的别处未读数; back: 返回钮图标 (多选时 "x")。
  */
 @Composable
-fun ChatHeader(title: String, count: Int, sub: String, live: Boolean = false, onBack: () -> Unit = {}, onMore: () -> Unit = {}, badge: Int = 0, back: String = "chevron-left") {
+fun ChatHeader(title: String, count: Int, sub: String, live: Boolean = false, onBack: () -> Unit = {}, onMore: () -> Unit = {}, badge: Int = 0, back: String = "chevron-left", onTitle: (() -> Unit)? = null) {
     val c = Aioa.colors
     Row(Modifier.fillMaxWidth().height(BAR_HEIGHT).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.clip(RoundedCornerShape(12.dp)).pressable(onBack).padding(end = if (badge > 0) 6.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -321,7 +321,7 @@ fun ChatHeader(title: String, count: Int, sub: String, live: Boolean = false, on
             // 别处的未读数: 返回钮右边一个小计数, 提示回列表还有消息
             if (badge > 0) CountChip(badge)
         }
-        Column(Modifier.weight(1f).padding(start = 2.dp)) {
+        Column(Modifier.weight(1f).then(if (onTitle != null) Modifier.pointerTap(onTitle) else Modifier).padding(start = 2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, c.text, 17, weight = FontWeight.SemiBold)
                 if (count > 0) Text(" $count", c.textSecondary, 15)

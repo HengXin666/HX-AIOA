@@ -23,7 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.Text
+import com.hengxin.aioa.kit.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.pressable
 import kotlinx.coroutines.delay
@@ -48,7 +49,7 @@ const val MAIL_PAD = 16
 // 停止输入这么久才搜, 避免每个字都请求
 private const val SEARCH_DEBOUNCE_MS = 400L
 private const val SLIDE_MS = 260
-private val PILL = RoundedCornerShape(50)
+private val PILL = RoundedCornerShape(percent = 50)
 
 /** 邮件视图 (仿 QQ 邮箱手机版): 账号切换, 搜索, 分类, 按日期分段的会话列表, 点开进详情。 */
 @Composable
@@ -67,7 +68,7 @@ fun MailView(head: Long?, modifier: Modifier = Modifier) {
             AccountBar(s)
             SearchPill(s)
             FilterChips(s)
-            s.error?.let { Text(it, Modifier.padding(horizontal = MAIL_PAD.dp, vertical = 4.dp), fontSize = 12.sp, color = c.danger) }
+            s.error?.let { Text(it, c.danger, 12, Modifier.padding(horizontal = MAIL_PAD.dp, vertical = 4.dp), maxLines = Int.MAX_VALUE) }
             if (s.vendors && s.vendor == null) VendorList(s.facets.vendors) { s.vendor = it; s.vendors = false }
             else MailList(s, { scope.launch { s.refreshing = true; s.reload() } }) { scope.launch { s.older() } }
         }
@@ -88,7 +89,7 @@ private fun AccountBar(s: MailState) {
     val c = Aioa.colors
     Row(Modifier.fillMaxWidth().padding(start = MAIL_PAD.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.clip(PILL).pressable { s.sheet = true }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(s.title, color = c.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(s.title, c.text, 22, weight = FontWeight.Bold, maxLines = 1)
             Spacer(Modifier.width(4.dp))
             Icon("chevron-down", c.textSecondary, 18.dp)
         }
@@ -101,13 +102,13 @@ private fun AccountBar(s: MailState) {
 private fun SearchPill(s: MailState) {
     val c = Aioa.colors
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = MAIL_PAD.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(c.surfaceAlt).padding(horizontal = 12.dp, vertical = 9.dp),
+        Modifier.fillMaxWidth().padding(horizontal = MAIL_PAD.dp, vertical = 4.dp).clip(RoundedCornerShape(AioaShape.control)).background(c.surfaceAlt).padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon("search", c.textSecondary, 16.dp)
         Spacer(Modifier.width(8.dp))
         Box(Modifier.weight(1f)) {
-            if (s.search.isEmpty()) Text("搜索主题, 发件人", color = c.textSecondary, fontSize = 14.sp)
+            if (s.search.isEmpty()) Text("搜索主题, 发件人", c.textSecondary, 15)
             BasicTextField(s.search, { s.search = it }, Modifier.fillMaxWidth(), singleLine = true, textStyle = TextStyle(color = c.text, fontSize = 14.sp), cursorBrush = SolidColor(c.accent))
         }
         if (s.search.isNotEmpty()) Box(Modifier.clip(PILL).pressable { s.search = "" }.padding(2.dp)) { Icon("x", c.textSecondary, 16.dp) }
@@ -135,8 +136,8 @@ private fun MailChip(label: String, count: Int?, on: Boolean, icon: String? = nu
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         icon?.let { Icon(it, fg, 14.dp) }
-        Text(label, color = fg, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
-        count?.let { Text("$it", color = fg.copy(alpha = COUNT_ALPHA), fontSize = 12.sp) }
+        Text(label, fg, 13, weight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = Int.MAX_VALUE)
+        count?.let { Text("$it", fg.copy(alpha = COUNT_ALPHA), 12) }
         if (close) Icon("x", fg, 14.dp)
     }
 }

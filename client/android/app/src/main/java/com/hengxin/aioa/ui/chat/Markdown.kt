@@ -1,6 +1,7 @@
 package com.hengxin.aioa.ui.chat
 
 import androidx.compose.foundation.background
+import com.hengxin.aioa.kit.AioaShape
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,7 +54,7 @@ private val BULLET = Regex("^\\s*([-*+]|\\d{1,3}[.)])\\s+(.*)$")
 private val RULE = Regex("^\\s*([-*_])(\\s*\\1){2,}\\s*$")
 private val HEADING = Regex("^(#{1,6})\\s+(.*)$")
 private val URL = Regex("https?://[^\\s<>()\\[\\]]+[^\\s<>()\\[\\].,;:!?'\"]")
-private val CODE_SHAPE = RoundedCornerShape(6.dp)
+private val CODE_SHAPE = RoundedCornerShape(AioaShape.tag)
 
 fun parseMarkdown(src: String): List<MdBlock> {
     val out = ArrayList<MdBlock>()

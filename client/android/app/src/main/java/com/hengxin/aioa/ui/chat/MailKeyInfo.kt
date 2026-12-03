@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import com.hengxin.aioa.kit.Text as KitText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -23,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.Icon
 import kotlinx.coroutines.delay
 
@@ -54,13 +56,13 @@ fun MailKeyInfo(m: MailItem, onLink: (String) -> Unit) {
     m.code?.let { code ->
         val expired = exp != null && exp <= now
         val tone = if (expired) c.textSecondary else c.accent
-        Row(Modifier.padding(top = 12.dp).clip(RoundedCornerShape(12.dp)).background(tone.copy(alpha = SOFT)).clickable { copyCode(context, code) }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("验证码", color = tone, fontSize = 13.sp)
+        Row(Modifier.padding(top = 12.dp).clip(RoundedCornerShape(AioaShape.control)).background(tone.copy(alpha = SOFT)).clickable { copyCode(context, code) }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            KitText("验证码", tone, 13)
             Spacer(Modifier.width(10.dp))
             Text(code, color = tone, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
             Spacer(Modifier.width(10.dp))
             Icon("copy", tone, 16.dp)
-            otpNote(exp, now)?.let { Text(it, Modifier.padding(start = 10.dp), color = c.textSecondary, fontSize = 12.sp) }
+            otpNote(exp, now)?.let { KitText(it, c.textSecondary, 12, Modifier.padding(start = 10.dp), maxLines = Int.MAX_VALUE) }
         }
     }
     if (d.facts.isEmpty() && d.links.isEmpty()) return
@@ -70,7 +72,7 @@ fun MailKeyInfo(m: MailItem, onLink: (String) -> Unit) {
         }
         if (d.links.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             d.links.forEach { l ->
-                Text(l.label, Modifier.clip(RoundedCornerShape(16.dp)).background(c.accent.copy(alpha = SOFT)).clickable { onLink(l.url) }.padding(horizontal = 12.dp, vertical = 6.dp), color = c.accent, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                KitText(l.label, c.accent, 13, Modifier.clip(RoundedCornerShape(AioaShape.container)).background(c.accent.copy(alpha = SOFT)).clickable { onLink(l.url) }.padding(horizontal = 12.dp, vertical = 6.dp), weight = FontWeight.Medium, maxLines = Int.MAX_VALUE)
             }
         }
     }

@@ -57,6 +57,8 @@ internal class GroupHandler(
     private val faces: Map<String, String>,
     private val body: @Composable (ServerFrame.Msg, Color) -> Unit,
     private val extras: List<ChatAction>,
+    private val onMoreMenu: () -> Unit = {},
+    private val mention: (() -> Unit)? = null,
 ) : ChatRoomHandler {
     override suspend fun send(msg: ChatMsg): Boolean {
         // 点 ! 重发: 认领过的待发按 cid 重发 (上传的重新上传)
@@ -91,7 +93,10 @@ internal class GroupHandler(
     override fun onAvatar(who: Who) = onFace(who)
     override val onAvatarLong: ((Who) -> Unit) get() = onFaceLong
     override fun onBack() { if (gr.room.picked != null) gr.room.picked = null else g.close() }
-    override fun onMore() { g.page = com.hengxin.aioa.ui.ChatPage.SETTINGS }
+    // ⋯ 是会话菜单 (布局 v2 S03), 点标题 = 资料
+    override fun onMore() = onMoreMenu()
+    override fun onTitle() { if (gr.room.picked == null) g.page = com.hengxin.aioa.ui.ChatPage.SETTINGS }
+    override val onMention: (() -> Unit)? get() = mention
     override fun extras(): List<ChatAction> = extras
     override fun onReachTop() = g.loadOlder()
     override fun onQuote(id: String) { seqOf(id)?.let(g::jumpTo) }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import com.hengxin.aioa.kit.Text as KitText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,6 +32,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.Icon
 
 private const val WAN = 10000.0
@@ -94,7 +96,7 @@ fun TranslateLine(m: MailItem, tr: MailTr, lang: String, run: () -> Unit, cancel
         else -> "${lang}邮件" to "翻译成中文"
     }
     Row(
-        Modifier.padding(top = 10.dp).clip(RoundedCornerShape(6.dp)).combinedClickable(onClick = tap, onLongClick = { sheet = true }).padding(vertical = 4.dp),
+        Modifier.padding(top = 10.dp).clip(RoundedCornerShape(AioaShape.tag)).combinedClickable(onClick = tap, onLongClick = { sheet = true }).padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon("languages", c.textSecondary, 15.dp)
@@ -119,13 +121,13 @@ private fun TranslateSheet(m: MailItem, lang: String, close: () -> Unit) {
     val usage by produceState<Pair<Long, String>?>(null) { value = trUsage(context) }
     Sheet(close) {
         Column(Modifier.padding(bottom = 16.dp)) {
-            Text("翻译", Modifier.padding(horizontal = 20.dp), color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            Text("选择会记住, 换到别的${lang}邮件也生效。", Modifier.padding(horizontal = 20.dp, vertical = 4.dp), color = c.textSecondary, fontSize = 12.sp)
+            KitText("翻译", c.text, 15, Modifier.padding(horizontal = 20.dp), weight = FontWeight.SemiBold)
+            KitText("选择会记住, 换到别的${lang}邮件也生效。", c.textSecondary, 12, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = Int.MAX_VALUE)
             SheetRow("languages", "只在我点的时候翻译", checked = !auto && !muted) { p.setAuto(lang, false); p.setMuted(site, false) }
             SheetRow("check-check", "${lang}邮件总是自动翻译", checked = auto && !muted) { p.setAuto(lang, true); p.setMuted(site, false) }
             SheetRow("eye-off", "这个发件人不再提示", hint = "$site · 可在邮件设置里恢复", checked = muted) { p.setMuted(site, true); close() }
             val foot = usage?.let { (used, name) -> " · 本月已翻译 ${"%.1f".format(used / WAN)} 万字符 · $name" } ?: ""
-            Text("译成简体中文$foot", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = c.textSecondary, fontSize = 12.sp)
+            KitText("译成简体中文$foot", c.textSecondary, 12, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), maxLines = Int.MAX_VALUE)
         }
     }
 }

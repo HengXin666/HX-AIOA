@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.Glyph
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.Text
@@ -47,7 +48,7 @@ private fun SheetRow(a: SheetAction) {
     val c = Aioa.colors
     val tone = if (a.danger) c.danger else c.text
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).pointerTap(a.run).padding(horizontal = 4.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(AioaShape.control)).pointerTap(a.run).padding(horizontal = 4.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

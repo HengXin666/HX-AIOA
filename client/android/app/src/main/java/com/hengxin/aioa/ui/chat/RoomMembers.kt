@@ -34,6 +34,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.HomeRow
 import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.kit.HomeSpace
@@ -217,7 +218,7 @@ private fun MemberRow(m: RoomMember, myRole: String, divider: Boolean, live: Boo
 @Composable
 private fun InviteGlyph() {
     val c = Aioa.colors
-    Box(Modifier.size(INVITE_GLYPH.dp).clip(RoundedCornerShape(10.dp)).background(c.textSecondary.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(INVITE_GLYPH.dp).clip(RoundedCornerShape(AioaShape.control)).background(c.textSecondary.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
         Icon("user-plus", c.textSecondary, (INVITE_GLYPH / 2).dp)
     }
 }
