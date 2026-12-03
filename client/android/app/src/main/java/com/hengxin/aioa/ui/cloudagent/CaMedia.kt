@@ -91,6 +91,11 @@ internal object CaMediaLoader {
         }
     }
 
+    /** 下回来的是不是图片: 响应头是 image 类型, 或头没说清但能解码出尺寸。 */
+    suspend fun isImage(file: File, type: String): Boolean = type.startsWith("image/") || withContext(Dispatchers.IO) {
+        BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { BitmapFactory.decodeFile(file.path, it) }.outWidth > 0
+    }
+
     /** Hub 代理的附件下到本机 (att/ca, 随附件缓存一起清), 返回文件与类型; 取不到为 null。 */
     suspend fun download(context: Context, url: String, name: String?): Pair<File, String>? = withContext(Dispatchers.IO) {
         runCatching {
@@ -122,7 +127,9 @@ internal fun MediaList(media: List<CaMedia>) {
     val scope = rememberCoroutineScope()
     // 代理取不到的 (云端 404 或还没有附件接口), 改成没有地址的说法
     val gone = remember(media) { mutableStateListOf<String>() }
-    val open = { m: CaMedia ->
+    // 点图片先在查看器里看大图, 查看器右上 (system) 再交给系统 / 浏览器
+    var viewing by remember(media) { mutableStateOf<CaMedia?>(null) }
+    val open = { m: CaMedia, system: Boolean ->
         val url = m.url
         when {
             url == null -> Unit
@@ -130,7 +137,12 @@ internal fun MediaList(media: List<CaMedia>) {
             else -> {
                 scope.launch {
                     val got = CaMediaLoader.download(context.applicationContext, url, m.name)
-                    if (got == null) gone.add(url) else FileTransfer.open(context, got.first, m.mime ?: got.second)
+                    // 标成文件但下回来是图片 (响应头 image/* 或能解码) 的, 也进查看器, 不交给别的应用
+                    when {
+                        got == null -> gone.add(url)
+                        !system && CaMediaLoader.isImage(got.first, got.second) -> viewing = m
+                        else -> FileTransfer.open(context, got.first, m.mime ?: got.second)
+                    }
                 }
                 Unit
             }
@@ -138,9 +150,7 @@ internal fun MediaList(media: List<CaMedia>) {
     }
     val images = media.filter { it.image && it.url != null && it.url !in gone }
     val files = media - images.toSet()
-    // 点图片先在查看器里看大图, 查看器右上再交给系统 / 浏览器
-    var viewing by remember(media) { mutableStateOf<CaMedia?>(null) }
-    viewing?.let { v -> CaImageViewer(v.url!!, v.name, { viewing = null }) { viewing = null; open(v) } }
+    viewing?.let { v -> CaImageViewer(v.url!!, v.name, { viewing = null }) { viewing = null; open(v, true) } }
     Column {
         images.forEach { m -> Thumb(m, { viewing = it }) { gone.add(m.url!!) } }
         if (files.isNotEmpty()) ListGroup {
@@ -153,7 +163,7 @@ internal fun MediaList(media: List<CaMedia>) {
                     divider = i > 0,
                     lead = { Icon(if (m.image) "image" else "file", c.textSecondary, 18.dp) },
                     end = url?.let { { Icon("download", c.textSecondary, 16.dp) } },
-                    onClick = url?.let { { open(m) } },
+                    onClick = url?.let { { open(m, false) } },
                 )
             }
         }
