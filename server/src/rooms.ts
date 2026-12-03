@@ -3,10 +3,10 @@ import { randomSecret, sha256 } from "./auth";
 import { projectTables } from "./projects/schema";
 
 type MemberRow = { grp: string; member: string; role: string; joined: number; prefs: string | null };
-type InviteRow = { hash: string; grp: string; expires: number; uses: number; max: number };
+type InviteRow = { hash: string; grp: string; expires: number; uses: number; max: number; workspaces: string | null };
 export type MemberPrefs = Pick<ChatPatch, "pinned" | "read">;
 export type Membership = { grp: string; member: string; role: Exclude<RoomRole, "owner">; joined: number; prefs: MemberPrefs };
-export type InviteCheck = { grp: string } | "missing" | "expired";
+export type InviteCheck = { grp: string; workspaces: string[] } | "missing" | "expired";
 
 // 群成员 = room_member ∪ 群所在项目的 project_member (#259, 不物化); 同一人取较高身份, 母号本来就看全部群, 不算进来
 function merged(roomWhere: string, placeWhere: string): string {
@@ -34,6 +34,7 @@ export class RoomStore {
     );
     sql.exec("CREATE INDEX IF NOT EXISTS room_member_by_user ON room_member (member)");
     sql.exec("CREATE TABLE IF NOT EXISTS room_invite (hash TEXT PRIMARY KEY, grp TEXT NOT NULL, expires INTEGER NOT NULL, uses INTEGER NOT NULL, max INTEGER NOT NULL)");
+    if (!sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('room_invite')").toArray().some((c) => c.name === "workspaces")) sql.exec("ALTER TABLE room_invite ADD COLUMN workspaces TEXT");
   }
 
   members(grp: string): Membership[] {
@@ -101,11 +102,12 @@ export class RoomStore {
     return next;
   }
 
-  async createInvite(grp: string, ttlMs: number, max: number, now = Date.now()): Promise<{ code: string; expires: number }> {
+  // workspaces: 群未归类时新注册账号加入的工作区 (#259)
+  async createInvite(grp: string, ttlMs: number, max: number, workspaces: readonly string[] = [], now = Date.now()): Promise<{ code: string; expires: number }> {
     const code = randomSecret(ROOM_INVITE_PREFIX);
     const expires = now + ttlMs;
     this.sql.exec("DELETE FROM room_invite WHERE expires <= ?", now);
-    this.sql.exec("INSERT INTO room_invite (hash, grp, expires, uses, max) VALUES (?, ?, ?, 0, ?)", await sha256(code), grp, expires, max);
+    this.sql.exec("INSERT INTO room_invite (hash, grp, expires, uses, max, workspaces) VALUES (?, ?, ?, 0, ?, ?)", await sha256(code), grp, expires, max, workspaces.length ? JSON.stringify(workspaces) : null);
     return { code, expires };
   }
 
@@ -113,7 +115,7 @@ export class RoomStore {
     const r = this.sql.exec<InviteRow>("SELECT * FROM room_invite WHERE hash = ?", await sha256(code)).toArray()[0];
     if (!r) return "missing";
     if (r.expires <= now || r.uses >= r.max) return "expired";
-    return { grp: r.grp };
+    return { grp: r.grp, workspaces: r.workspaces ? (JSON.parse(r.workspaces) as string[]) : [] };
   }
 
   // 用满的留到过期再清, 期间打开链接能提示 "已用完" 而不是 "无效"

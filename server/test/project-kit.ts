@@ -3,12 +3,13 @@ import { ApiFail } from "../src/http";
 import { CHAT_ROUTES } from "../src/api-chats";
 import { CHAT_META_ROUTES } from "../src/api-chat-meta";
 import { PROJECTS_ROUTES } from "../src/projects/routes";
+import { ROOM_ROUTES } from "../src/api-rooms";
 import { API_V1 } from "@hx-aioa/protocol";
 import { call, chatCore, memberWho, ownerWho } from "./chat-core";
 
 // 项目接口测试的公共夹具: 工作区 team (u_wa 管理员, u_in u_in2 成员), u_out 只在新手村
 export const TEAM = "w:team";
-const ROUTES: Route[] = [...PROJECTS_ROUTES, ...CHAT_META_ROUTES, ...CHAT_ROUTES];
+const ROUTES: Route[] = [...PROJECTS_ROUTES, ...CHAT_META_ROUTES, ...CHAT_ROUTES, ...ROOM_ROUTES];
 const USERS = ["u_wa", "u_in", "u_in2", "u_out", "u_pa"];
 
 export type Res = { status: number; body: Record<string, unknown> };
