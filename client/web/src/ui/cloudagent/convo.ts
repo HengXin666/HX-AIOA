@@ -25,11 +25,13 @@ const toolBlocks = (tools?: CloudLiveTool[]): CloudMessageBlock[] =>
   (tools ?? []).map((t) => ({ type: "tool", name: t.name, status: t.status, ...(t.summary ? { summary: t.summary } : {}) }));
 
 /** 事件流里落定的一条消息 (带正文时) 先并进列表, 随后再节流重取以服务端为准。 */
+// 自己发的那条由本地气泡顶着, 不按事件插: BotArk 的回显 id 是回复的 id, 会和随后的回复撞成一条
 export function upsertEvent(list: CloudMessage[], e: Extract<CloudAgentStreamEvent, { type: "message" }>): CloudMessage[] {
-  if (!e.messageId || e.text === undefined) return list;
+  if (!e.messageId || e.text === undefined || e.role === "user") return list;
   const blocks: CloudMessageBlock[] = [...(e.text ? [{ type: "markdown" as const, text: e.text }] : []), ...toolBlocks(e.tools)];
   const m: CloudMessage = { id: e.messageId, role: e.role ?? "assistant", text: e.text, blocks, createdAt: e.createdAt ?? Date.now(), ...(e.media ? { media: e.media } : {}) };
   const at = list.findIndex((x) => x.id === m.id);
+  if (at >= 0 && list[at]!.role !== m.role) return list;
   return at >= 0 ? list.map((x, i) => (i === at ? { ...x, ...m } : x)) : [...list, m];
 }
 

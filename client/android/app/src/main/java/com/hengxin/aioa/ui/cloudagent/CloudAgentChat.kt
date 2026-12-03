@@ -290,7 +290,21 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
     val cur = projects?.firstOrNull { it.id == session }
     // 别处发起的回复也算: 直连在线时以实时动态 (快照 / activity / typing / status) 为准, 否则看会话状态; 刚停止的先当空闲
     val liveHere = h.live?.takeIf { h.stream == StreamState.Live && (it.sessionId == null || it.sessionId == session) }
-    val busyHere = !quiet && (wait != null || live != null || (liveHere?.busy ?: (cur?.working() == true || (h.live?.busy == true && projects?.none { it.status != null } != false))))
+    val remoteBusy = liveHere?.busy ?: (cur?.working() == true || (h.live?.busy == true && projects?.none { it.status != null } != false))
+    val busyHere = !quiet && (wait != null || live != null || remoteBusy)
+    // 别处发起的回复上游不发落定事件: 这个会话从忙变闲, 或会话列表里的最近活动时间后移, 就重取一次
+    val mark = SettleMark(chatKey, remoteBusy, cur?.activityAt ?: 0L)
+    val lastMark = remember { arrayOfNulls<SettleMark>(1) }
+    LaunchedEffect(mark) {
+        val was = lastMark[0]
+        lastMark[0] = mark
+        if (settledSince(was, mark)) scope.launch {
+            delay(RELOAD_THROTTLE_MS)
+            val l = load()
+            val w = wait
+            if (w != null && l != null && settled(l, w.messageId)) finish()
+        }
+    }
     val liveText = liveHere?.text ?: h.live?.text ?: account.activity
     val forbidden = isForbidden(loadErr) || isForbidden(projErr)
     val working = if (busyHere) CaWorking(live?.messageId ?: WORKING_ID, live?.text.orEmpty(), live?.tools) else null

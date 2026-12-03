@@ -34,3 +34,21 @@ export function useSafetyRefresh(active: boolean, stream: StreamState, key: stri
     return () => clearInterval(t);
   }, [active, stream === "live", key]);
 }
+
+/**
+ * 别处发起的回复 (Hark 自己的会话, 定时任务, 另一端) 上游不发 message 事件: 看到这个会话从忙变闲,
+ * 或会话列表里它的最近活动时间往后挪了, 就重取一次。key 换了 (换会话) 只记新值不重取。
+ */
+export function useSettleReload(busy: boolean, activityAt: number | undefined, key: string, reload: () => void): void {
+  const ref = useRef(reload);
+  ref.current = reload;
+  const last = useRef({ key, busy, activityAt });
+  useEffect(() => {
+    const was = last.current;
+    last.current = { key, busy, activityAt };
+    if (was.key !== key) return;
+    const settled = was.busy && !busy;
+    const moved = activityAt !== undefined && was.activityAt !== undefined && activityAt > was.activityAt;
+    if (settled || moved) ref.current();
+  }, [key, busy, activityAt]);
+}

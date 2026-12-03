@@ -34,8 +34,8 @@ import type { Live } from "./AccountList";
 import { RUN_TEXT } from "./runs";
 import type { StreamState } from "./stream";
 import { TextDialog } from "./TextDialog";
-import { useCaEvents, useSafetyRefresh, type CaEvents } from "./liveSync";
-import { err } from "./util";
+import { useCaEvents, useSafetyRefresh, useSettleReload, type CaEvents } from "./liveSync";
+import { err, without } from "./util";
 
 const ForwardDialog = lazy(() => import("../chat/ForwardDialog"));
 
@@ -379,6 +379,7 @@ export function Conversation({
   // 别处发起的回复也算: 事件流给的忙闲最新; 否则看当前会话在工作, 或 (云端没给会话状态时) 账号在忙
   const remoteBusy = acct ? acct.busy : Boolean(cur && isWorking(cur)) || Boolean(activity?.busy && !projects?.some((p) => p.status));
   const busyHere = Boolean(wait) || Boolean(live) || (!stopped && remoteBusy);
+  useSettleReload(remoteBusy, cur?.activityAt, key, reloadSoon);
   const liveText = acct?.text || activity?.text || account.activity;
   const forbidden = isForbidden(loadErr) || isForbidden(projErr);
   const shown = mergeLocal(list ?? [], local);
@@ -541,10 +542,4 @@ export function Conversation({
       {creating && <TextDialog title="新建项目对话" placeholder="项目名称" onSubmit={createProject} onClose={() => setCreating(false)} />}
     </div>
   );
-}
-
-function without(s: Set<string>, id: string): Set<string> {
-  const next = new Set(s);
-  next.delete(id);
-  return next;
 }

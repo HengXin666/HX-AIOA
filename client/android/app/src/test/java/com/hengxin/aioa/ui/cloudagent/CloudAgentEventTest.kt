@@ -92,4 +92,22 @@ class CloudAgentEventTest {
         assertEquals(CaLive(false, null, "标题", "s1"), busyLive(prev, CaEvent.Busy(null, "a", null, false, null)))
         assertEquals(CaLive(true, "正在想", "标题", "s2"), busyLive(prev, CaEvent.Busy(null, "a", "s2", true, null)))
     }
+
+    @Test
+    fun 会话从忙变闲或活动时间后移才重取() {
+        val busy = SettleMark("k", true, 100)
+        assertFalse(settledSince(null, busy), "第一次只记")
+        assertTrue(settledSince(busy, SettleMark("k", false, 100)), "忙变闲")
+        assertTrue(settledSince(SettleMark("k", false, 100), SettleMark("k", false, 200)), "活动时间后移")
+        assertFalse(settledSince(SettleMark("k", false, 0), SettleMark("k", false, 200)), "之前没有活动时间不算")
+        assertFalse(settledSince(busy, SettleMark("k2", false, 300)), "换了会话不重取")
+        assertFalse(settledSince(SettleMark("k", false, 100), SettleMark("k", true, 100)), "闲变忙不重取")
+    }
+
+    @Test
+    fun 落定事件认conversationId() {
+        val e = parseEvent("""{"type":"message","message":{"id":"m1","accountId":"a1","conversationId":"c9","role":"bot","text":"好"}}""") as CaEvent.Done
+        assertEquals("c9", e.projectId)
+        assertEquals("assistant", e.role)
+    }
 }
