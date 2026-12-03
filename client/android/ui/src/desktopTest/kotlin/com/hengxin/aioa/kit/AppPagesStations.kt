@@ -142,6 +142,11 @@ fun ParticipantsPageShot() {
     Column(Modifier.fillMaxSize()) {
         PageBar("参与者", {}, actions = { TopBarRound("search", false) {}; TopBarRound("plus", false) {} })
         Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = PAGE_MARGIN, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(Aioa.metrics.gap)) {
+            // 同 App AgentEntries: Agent 任务与云 Agent 两行入口
+            MetaGroup {
+                MetaRow("Agent 任务", "2 个运行中", lead = { GlassGlyph("list-checks") }, end = { MetaChevron() })
+                MetaRow("云 Agent", "云端账号与对话", lead = { GlassGlyph("bot") }, end = { MetaChevron() })
+            }
             MetaGroup {
                 MetaRow("Codex", "群 Agent · 审 PR #231", value = "HX-AIOA 开发", status = "运行中", valueColor = c.textSecondary, statusColor = c.success, lead = { GlassGlyph("bot") })
                 MetaRow("Claude", "群 Agent · 每天 09:00", value = "HX-AIOA 开发", status = "待命", valueColor = c.textSecondary, lead = { GlassGlyph("bot") })

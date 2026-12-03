@@ -34,7 +34,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.TextStyle
@@ -70,7 +69,7 @@ data class DockedAgent(val who: Who, val running: Boolean, val doing: String = "
 fun AgentDock(agents: List<DockedAgent>, selected: String?, onSelect: (String?) -> Unit) {
     val c = Aioa.colors
     val sorted = agents.sortedByDescending { it.running }
-    val bg = if (Aioa.tokens.dark) Color(0xFF111114) else Color(0xFFEEF0F3)
+    val bg = c.background
     AnimatedVisibility(agents.isNotEmpty(), enter = fadeIn(tween(180)) + expandVertically(Springs.smooth()), exit = fadeOut(tween(125)) + shrinkVertically(Springs.smooth())) {
         Row(Modifier.padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             sorted.forEachIndexed { i, a ->
@@ -176,7 +175,6 @@ fun ChatComposer(
 ) {
     val c = Aioa.colors
     val pill = RoundedCornerShape(percent = 50)
-    val send = if (Aioa.tokens.dark) Color(0xFF3F7DF7) else Color(0xFF1C78F2)
     Column(modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 10.dp)) {
         Box(Modifier.padding(bottom = 8.dp)) { AgentDock(agents, dockSelected, onDockSelect) }
         ReplyBar(replyTo, onCancelReply)
@@ -195,7 +193,7 @@ fun ChatComposer(
                     BasicTextField(
                         text, onText, Modifier.fillMaxWidth(), maxLines = 6,
                         textStyle = TextStyle(color = c.text, fontSize = INPUT_SP.sp, fontFamily = LocalFonts.current.text),
-                        cursorBrush = SolidColor(send),
+                        cursorBrush = SolidColor(c.text),
                     )
                 }
                 onMention?.let { m -> Box(Modifier.size(DOCK_KEY).clip(CircleShape).pressable(m), contentAlignment = Alignment.Center) { Icon("at-sign", c.textSecondary, 19.dp) } }
@@ -205,12 +203,13 @@ fun ChatComposer(
                     transitionSpec = { (scaleIn(Springs.snappy(), .6f) + fadeIn(tween(120))) togetherWith (scaleOut(tween(85), .6f) + fadeOut(tween(85))) },
                 ) { k ->
                     when (k) {
-                        END_SEND -> Box(Modifier.size(DOCK_KEY).clip(pill).background(send).pressable(onSend), contentAlignment = Alignment.Center) {
-                            Icon("arrow-up", Color.White, 18.dp)
+                        // 发送是坞里唯一的实心件: 文字色实心圆 (深色白钮) + 底色箭头
+                        END_SEND -> Box(Modifier.size(DOCK_KEY).clip(pill).background(c.text).pressable(onSend), contentAlignment = Alignment.Center) {
+                            Icon("arrow-up", c.background, 18.dp)
                         }
-                        // 停止用前景色实心圆 + 方块, 与蓝色发送钮一眼分开
-                        END_STOP -> Box(Modifier.size(DOCK_KEY).clip(pill).background(c.text).pressable(onStop), contentAlignment = Alignment.Center) {
-                            Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(c.background))
+                        // 停止是凸起灰钮 + 文字色方块, 与实心发送钮一眼分开
+                        END_STOP -> Box(Modifier.size(DOCK_KEY).raisedSkin(pill).pressable(onStop), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(c.text))
                         }
                         else -> Box(Modifier.size(DOCK_KEY).clip(CircleShape).pressable {}, contentAlignment = Alignment.Center) { Icon("mic", c.textSecondary, 19.dp) }
                     }

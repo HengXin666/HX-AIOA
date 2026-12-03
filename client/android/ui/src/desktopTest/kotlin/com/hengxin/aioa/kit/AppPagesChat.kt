@@ -29,6 +29,8 @@ fun GroupChatPage() {
             ).forEach { append(it, animate = false) }
             subtitle = "5 人在线"
             badge = 3
+            // 输入框有字: 截图里能看到发送键 (白实心圆钮)
+            draft = "我也看看"
             docked = listOf(DockedAgent(CODEX, false, "待命"), DockedAgent(CLAUDE, true, "整理 #230 评论"))
         }
     }
