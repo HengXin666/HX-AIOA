@@ -44,9 +44,6 @@ fun AppearancePage(prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit, 
             }
         }
         SettingsGroup("背景", "卡片和栏是半透明玻璃, 壁纸会透出来。") { WallpaperSection(prefs, setPrefs) }
-        SettingsGroup("预览") {
-            SwitchRow("新外壳", prefs.newShell, "侧栏 + 顶部标签, 去掉底栏 (#121); 只在手机宽度生效") { setPrefs(prefs.copy(newShell = it)) }
-        }
     }
 }
 

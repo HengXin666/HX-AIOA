@@ -37,6 +37,7 @@
 | 三态 | `StateBody` (加载 / 空 / 错误 / 过期), `Skeleton` | `States.kt`, `Card.kt` |
 | 图表 | `Sparkline`, `LineChart`, `AreaChart`, `Ring`, `Meter`, `Heatmap`, `MixChart`, `ComboChart` (额度线 `limit`, 悬停读数 `tipLabel` / `tipValue`, 系列 `offset` / `dashed`, #215), `RadialBars`, 配色 `chartPalette()` / `hxPalette()`; 深色荧光画法 `neonStroke` / `neonFill` / `neonDot` / `neonArc` / `neonBar` (`docs/design/ui-spec/android-components.md` 第 5 节) | `Chart.kt`, `HomeCharts.kt`, `GhCharts.kt`, `ComboChart.kt`, `RadialCharts.kt`, `ChartPalette.kt`, `Neon.kt` |
 | 布局 | `Adaptive` / `AdaptiveGrid` (按宽度排列), `AppScaffold`, `HomeShell` | `Adaptive.kt`, `Nav.kt`, `HomeShell.kt` |
+| 手机外壳 (布局 v2 总线根, `docs/design/ui-spec/layouts-v2.md` §3) | `BusTopBar` (44, 只读连接状态), `LensBar` + `BusLens` (镜头条), `BusDesk` + `BusKey` (总线台: 托盘层 + 搜索井 + 站键, 带背景源时 T4 玻璃), `TrayStrip` / `TrayHead` / `TrayProgress` / `NeedCount` (托盘, 唯一的强调色计数), `OfflineStrip`, `BusEmpty`; App 侧在 `app/.../ui/bus/` | `BusDesk.kt` |
 | 页面骨架 | `PageBar` (二级页顶栏, 与首页顶栏同几何: 56 高, `TopBarSquare` 返回, 标题左对齐, 右上 `TopBarRound` 或 `PageAction` 胶囊), `PageFrame` (顶栏 + 一列内容, 页边距 `PAGE_MARGIN`, 限宽 `PAGE_MAX`); App 的 `SettingsPageFrame` / `SubPage` / `FullPage` / `PageColumn` 都套它们, 新页面不再自己画页头 | `PageBar.kt` |
 | 点按 | `Modifier.pressable` (带回弹), `Modifier.pointerTap` (列表行, 不回弹) | `Card.kt`, `HomeSidebar.kt` |
 
