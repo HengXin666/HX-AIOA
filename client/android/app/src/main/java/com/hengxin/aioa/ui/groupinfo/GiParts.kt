@@ -1,12 +1,8 @@
 package com.hengxin.aioa.ui.groupinfo
 
-import com.hengxin.aioa.kit.PageBar
-import com.hengxin.aioa.kit.TopBarRound
 import com.hengxin.aioa.kit.Hairline
-import com.hengxin.aioa.kit.brandOf
-import com.hengxin.aioa.kit.BrandAvatar
-import com.hengxin.aioa.kit.LocalMascot
-import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.LiuliPage
+import com.hengxin.aioa.kit.ListGroup
 import com.hengxin.aioa.kit.page
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,11 +32,15 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.PageAction
+import com.hengxin.aioa.kit.PageBar
+import com.hengxin.aioa.kit.brandOf
+import com.hengxin.aioa.kit.LocalMascot
+import com.hengxin.aioa.kit.BrandAvatar
 import com.hengxin.aioa.kit.CountUp
 import com.hengxin.aioa.kit.FlatSwitch
 import com.hengxin.aioa.kit.HomeRow
 import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.Panel
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.pointerTap
 
@@ -65,23 +65,22 @@ data class GsStack(val pages: List<GsPage> = emptyList()) {
     fun pop(): GsStack = GsStack(pages.dropLast(1))
 }
 
-/** 子页顶栏: Kit 页头 (返回, 标题与小字), 右边可选圆形菜单钮, 下面一道分隔线。 */
+/** 子页顶栏: Kit PageBar (返回方块 + 左对齐标题与小字, 同设置页与首页顶栏), 右边可选圆钮。 */
 @Composable
 internal fun GiBar(title: String, sub: String, onBack: () -> Unit, right: String = "", onRight: () -> Unit = {}) {
-    Column {
-        PageBar(title, onBack, sub = sub) { if (right.isNotEmpty()) TopBarRound(right, false, onRight) }
-        Hairline()
-    }
+    PageBar(title, onBack, sub = sub, action = right.takeIf { it.isNotEmpty() }?.let { PageAction(it, it, onClick = onRight) })
 }
 
 /** 子页骨架: 顶栏 + 可滚动的一列。 */
 @Composable
 internal fun GiPage(title: String, sub: String, onBack: () -> Unit, right: String = "", onRight: () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().background(Aioa.colors.page)) {
-        GiBar(title, sub, onBack, right, onRight)
-        Column(Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
-            content()
-            Spacer(Modifier.height(24.dp))
+    LiuliPage {
+        Column(Modifier.fillMaxSize().background(Aioa.colors.page)) {
+            GiBar(title, sub, onBack, right, onRight)
+            Column(Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
+                content()
+                Spacer(Modifier.height(24.dp))
+            }
         }
     }
 }
@@ -138,29 +137,21 @@ internal fun InviteTile(onClick: () -> Unit) {
     }
 }
 
-/**
- * Agent 的头像: 主人给这个来源 (sid) 设了图片头像 (#121) 就用图片; 否则认得出品牌 (名字里的 claude / codex ...) 用品牌头像,
- * 再不然用吉祥物 (按 sid 固定一张)。不用通用机器人图标。
- */
+/** Agent 的头像: 主人给这个来源 (sid) 设了图片头像 (#121) 就用图片 (圆角方块, Agent 不用正圆); 否则品牌头像 (brandOf), 没有品牌时吉祥物 (LocalMascot), 不用通用机器人图标。 */
 @Composable
-internal fun AgentGlyph(name: String?, size: Int = 36, sid: String? = null) {
+internal fun AgentGlyph(name: String, size: Int = 36, sid: String? = null) {
     if (sid != null && com.hengxin.aioa.ui.chat.Senders.avatarOf(sid) != null) {
         com.hengxin.aioa.ui.chat.SenderFace(sid, "", size.dp, agent = true)
         return
     }
     val brand = brandOf(name, sid)
-    val mascot = LocalMascot.current
-    when {
-        brand != null -> BrandAvatar(brand, size.dp)
-        mascot != null -> mascot(sid ?: name.orEmpty(), size.dp)
-        else -> GlassGlyph("user", Aioa.colors.textSecondary, size.dp)
-    }
+    if (brand != null) BrandAvatar(brand, size.dp) else LocalMascot.current?.invoke(sid ?: name, size.dp)
 }
 
 @Composable
 internal fun Quick(icon: String, label: String, modifier: Modifier, onClick: () -> Unit) {
     val c = Aioa.colors
-    Panel(modifier.pointerTap(onClick)) {
+    ListGroup(modifier.pointerTap(onClick)) {
         Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(icon, c.text, 20.dp)
             Text(label, c.textSecondary, 12)

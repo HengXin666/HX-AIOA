@@ -79,11 +79,10 @@ fun SearchCapsule(hint: String, onClick: () -> Unit, modifier: Modifier = Modifi
     val c = Aioa.colors
     var pressed by remember { mutableStateOf(false) }
     val ring = liuliStateTint(pressed, FOCUS_RING, LiuliMotion.FAST_MS)
-    val edge = liuliStateTint(pressed, FOCUS_EDGE, LiuliMotion.FAST_MS)
     val shape = RoundedCornerShape(AioaShape.control)
     Row(
         modifier.fillMaxWidth().height(AioaSize.field).dropShadow(shape, Shadow(0.dp, ring, spread = RING_W))
-            .liuli(shape, LiuliWeight.Standard, backdrop).border(1.dp, edge, shape).pressState({ pressed = it }, onClick).padding(horizontal = 14.dp),
+            .liuli(shape, LiuliWeight.Standard, backdrop).pressState({ pressed = it }, onClick).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -92,9 +91,8 @@ fun SearchCapsule(hint: String, onClick: () -> Unit, modifier: Modifier = Modifi
     }
 }
 
-// dsh 6.4 聚焦: 边 brand 70%, 光圈 3px brand 12%
+// 按下光圈 3px brand 12% (dsh 6.4); 不描边 (琉璃无描边)
 private const val FOCUS_RING = 0.12f
-private const val FOCUS_EDGE = 0.7f
 private val RING_W = 3.dp
 
 /** 进行中的一条: 头像 (品牌或吉祥物), 标题, 右侧元信息, 进度 (0..1, 没有为 null)。 */

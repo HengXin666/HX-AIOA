@@ -3,6 +3,7 @@ package com.hengxin.aioa.ui.bus
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import com.hengxin.aioa.kit.GlassBackdrop
 import com.hengxin.aioa.kit.Island
 import com.hengxin.aioa.kit.IslandDock
 import com.hengxin.aioa.kit.IslandSpec
@@ -11,7 +12,6 @@ import com.hengxin.aioa.kit.Sheet
 import com.hengxin.aioa.kit.islandOffset
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.ListDialog
-import dev.chrisbanes.haze.HazeState
 
 const val NEW_TITLE = "新建"
 const val SWITCH_TITLE = "切换项目"
@@ -38,7 +38,7 @@ internal fun HomeDock(
     setWorkspace: (String?) -> Unit,
     open: (BusPage) -> Unit,
     dialog: (ListDialog) -> Unit,
-    backdrop: HazeState?,
+    backdrop: GlassBackdrop?,
     modifier: Modifier = Modifier,
 ) {
     IslandDock(

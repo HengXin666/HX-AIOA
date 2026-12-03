@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.term
 
+import com.hengxin.aioa.kit.Field
 import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -12,7 +13,6 @@ import androidx.compose.foundation.verticalScroll
 import com.hengxin.aioa.kit.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import com.hengxin.aioa.kit.TextButton
 import androidx.compose.runtime.Composable
@@ -67,7 +67,7 @@ fun AddHostDialog(onClose: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 val cmd = command
                 if (cmd == null) {
-                    OutlinedTextField(name, { name = it.trim().lowercase() }, Modifier.fillMaxWidth(), label = { Text("名字 (如 nas-01)") }, singleLine = true)
+                    Field(name, { name = it.trim().lowercase() }, Modifier.fillMaxWidth(), label = "名字 (如 nas-01)")
                     Hint("小写字母, 数字和 -, 卡片上显示这个名字。")
                     Row(Modifier.fillMaxWidth().clickable { shell = !shell }.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(shell, { shell = it })
@@ -118,12 +118,11 @@ fun ShellPasswordDialog(subject: String, onClose: () -> Unit, onTicket: (String)
         text = {
             Column {
                 Hint("终端能在这台主机上执行任何命令, 请再输入一次账号密码。")
-                OutlinedTextField(
+                Field(
                     password,
                     { password = it },
                     Modifier.fillMaxWidth().padding(top = 8.dp),
-                    label = { Text("密码") },
-                    singleLine = true,
+                    label = "密码",
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 )

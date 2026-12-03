@@ -1,6 +1,7 @@
 package com.hengxin.aioa.ui.chat
 
-import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.GlassMenuItem
+import com.hengxin.aioa.kit.GlassMenu
 import com.hengxin.aioa.kit.page
 import com.hengxin.aioa.Constants
 import android.content.Intent
@@ -13,8 +14,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import com.hengxin.aioa.kit.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import com.hengxin.aioa.kit.TextButton
@@ -35,6 +34,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.HomeRow
 import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.kit.HomeSpace
@@ -201,22 +201,20 @@ private fun MemberRow(m: RoomMember, myRole: String, divider: Boolean, live: Boo
             end = { if (m.role != ROLE_MEMBER) SoftTag(roleLabel(m.role), if (m.role == ROLE_OWNER) c.warning else pal.chart2) },
             onClick = { if (canRole || canKick) menu = true },
         )
-        DropdownMenu(menu, { menu = false }) {
+        GlassMenu(menu, { menu = false }, alignEnd = true) {
             if (canRole) {
                 val next = if (m.role == ROLE_ADMIN) ROLE_MEMBER else ROLE_ADMIN
-                DropdownMenuItem({ Text(if (next == ROLE_ADMIN) "设为管理员" else "取消管理员") }, { menu = false; onRole(next) })
+                GlassMenuItem(if (next == ROLE_ADMIN) "设为管理员" else "取消管理员", { menu = false; onRole(next) })
             }
-            if (canKick) DropdownMenuItem({ Text("移出群", color = MaterialTheme.colorScheme.error) }, { menu = false; kick = true })
+            if (canKick) GlassMenuItem("移出群", { menu = false; kick = true }, danger = true)
         }
     }
     if (kick) KickDialog(m.display, { kick = false }, onKick)
 }
 
-/** 邀请链接行的图标: Kit 玻璃图标块, 画 user-plus。 */
+/** 邀请链接行的图标: 玻璃图标块画 user-plus。 */
 @Composable
-private fun InviteGlyph() {
-    GlassGlyph("user-plus", Aioa.colors.textSecondary, INVITE_GLYPH.dp)
-}
+private fun InviteGlyph() = GlassGlyph("user-plus", Aioa.colors.textSecondary, INVITE_GLYPH.dp)
 
 private const val INVITE_GLYPH = 36
 

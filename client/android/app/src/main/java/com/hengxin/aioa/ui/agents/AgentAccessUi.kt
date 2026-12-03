@@ -1,8 +1,6 @@
 package com.hengxin.aioa.ui.agents
 
-import com.hengxin.aioa.kit.KitNotice
-import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.AioaShape
+import com.hengxin.aioa.kit.GlassDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -25,9 +22,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.KitNotice
+import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
@@ -37,6 +34,7 @@ import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.chat.Onboard
 
 private val FIX_TEXT = mapOf(AccessFix.PROMPT to "复制接入语", AccessFix.ROTATE to "重新接入", AccessFix.SETTINGS to "去改")
+
 
 /** 接入步骤条: 四步一行, 每步圆点 + 名字 + 时间或说明; 出错的那步标红。 */
 @Composable
@@ -67,7 +65,7 @@ fun AccessStepsRow(steps: List<AccessStep>, now: Long) {
     }
 }
 
-/** 一条中间态: Kit 提示卡 (语义色只在图标与标题), 说明, 可选的处理按钮。 */
+/** 一条中间态: 提示卡 (语义色在图标与标题上), 说明, 可选的处理按钮。 */
 @Composable
 fun AccessIssueCard(issue: AccessIssue, fix: AccessFix?, onFix: (AccessFix) -> Unit) {
     val tone = when (issue.level) {
@@ -76,10 +74,7 @@ fun AccessIssueCard(issue: AccessIssue, fix: AccessFix?, onFix: (AccessFix) -> U
         AccessLevel.INFO -> KitTone.Primary
     }
     val label = FIX_TEXT[fix]
-    KitNotice(
-        issue.detail, tone, Modifier.padding(horizontal = 14.dp, vertical = 6.dp), title = issue.title,
-        action = if (fix == null || label == null) null else ({ HxButton(label, { onFix(fix) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm) }),
-    )
+    KitNotice(issue.detail, tone, Modifier.padding(horizontal = 14.dp, vertical = 6.dp), issue.title, if (label == null) null else ({ HxButton(label, { onFix(fix!!) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm) }))
 }
 
 /**
@@ -89,8 +84,8 @@ fun AccessIssueCard(issue: AccessIssue, fix: AccessFix?, onFix: (AccessFix) -> U
 @Composable
 fun SendDialog(model: ChatModel, group: String, name: String, ob: Onboard, close: () -> Unit) {
     val c = Aioa.colors
-    Dialog(onDismissRequest = {}, properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false, usePlatformDefaultWidth = false)) {
-        Column(Modifier.padding(16.dp).fillMaxWidth().heightIn(max = 640.dp).clip(RoundedCornerShape(AioaShape.dialog)).background(c.popover)) {
+    GlassDialog({}, Modifier.heightIn(max = 640.dp), dismissible = false) {
+        Column {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(18.dp)) {
                 if (ob.agent.rotated != null) Text("旧密钥已作废, 把下面的新接入语发给它才能继续工作。", c.danger, 12, maxLines = 2)
                 SendPane(model, group, name, ob)

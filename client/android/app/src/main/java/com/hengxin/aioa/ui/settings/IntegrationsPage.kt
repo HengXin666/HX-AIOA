@@ -5,6 +5,7 @@ import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.BrandAvatar
 import com.hengxin.aioa.kit.brandOf
 import com.hengxin.aioa.kit.LocalMascot
+import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.kit.page
 import android.content.Context
 import androidx.compose.foundation.background
@@ -31,7 +32,6 @@ import com.hengxin.aioa.Constants
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.net.ApiCache
-import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.ui.RowAction
 import com.hengxin.aioa.ui.SubPage
 import com.hengxin.aioa.ui.ago

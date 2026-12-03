@@ -1,12 +1,12 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.GlassMenuItem
+import com.hengxin.aioa.kit.GlassMenu
 import com.hengxin.aioa.kit.Capsule
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Box
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,12 +27,12 @@ fun LongMenuBox(items: () -> List<LongItem>, content: @Composable (open: () -> U
     var shown by remember { mutableStateOf(false) }
     Box {
         content { shown = true }
-        DropdownMenu(shown, { shown = false }) {
+        GlassMenu(shown, { shown = false }) {
             if (shown) items().forEach { item ->
-                DropdownMenuItem(text = { Text(item.label, if (item.danger) c.danger else c.text, 14) }, onClick = {
+                GlassMenuItem(item.label, {
                     shown = false
                     item.onClick()
-                })
+                }, danger = item.danger)
             }
         }
     }

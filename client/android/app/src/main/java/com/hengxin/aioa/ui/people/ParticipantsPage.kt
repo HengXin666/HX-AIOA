@@ -22,6 +22,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
@@ -203,9 +204,9 @@ private fun Empty(text: String, action: String?, run: () -> Unit) {
 
 /** Agent 头像: 认得出品牌画品牌, 否则吉祥物 (#256 不画通用机器人图标)。 */
 @Composable
-private fun AgentFace(name: String, key: String) {
+internal fun AgentFace(name: String, key: String, size: Dp = META_LEAD) {
     val brand = brandOf(name, key)
-    if (brand != null) BrandAvatar(brand, META_LEAD) else AvatarImage(avatarIndex(key), META_LEAD)
+    if (brand != null) BrandAvatar(brand, size) else AvatarImage(avatarIndex(key), size)
 }
 
 @Composable

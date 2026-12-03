@@ -1,22 +1,25 @@
 package com.hengxin.aioa.ui.agents
 
-import com.hengxin.aioa.kit.KitNotice
-import com.hengxin.aioa.kit.KitTone
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.HomeRow
 import com.hengxin.aioa.kit.ListGroup
@@ -125,7 +128,12 @@ fun TaskHint(prompt: String) {
         TASK_MARK in prompt -> "任务已经写在 \"$TASK_MARK\" 那一段 (两条 === 线中间), 想改就改那一段再发。"
         else -> return
     }
-    // 没写任务时用危险色提示卡 (语义色只在图标与标题), 其余是普通分组卡片
-    if (fill) KitNotice(text, KitTone.Danger, title = "先填任务再发")
-    else ListGroup { Paragraph(text, c.text, TIP_SP, modifier = Modifier.padding(TIP_PAD)) }
+    val body = @Composable {
+        Column(Modifier.padding(TIP_PAD), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (fill) Text("先填任务再发", c.danger, 14, weight = FontWeight.Medium)
+            Paragraph(text, c.text, TIP_SP)
+        }
+    }
+    // 没写任务时危险色只在标题上, 卡片同其余分组卡
+    ListGroup { body() }
 }

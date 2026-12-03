@@ -1,29 +1,34 @@
 package com.hengxin.aioa.ui.cloudagent
 
-import com.hengxin.aioa.kit.Field
-import com.hengxin.aioa.kit.ListGroup
-import com.hengxin.aioa.kit.Hairline
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.Field
+import com.hengxin.aioa.kit.ListGroup
 import com.hengxin.aioa.kit.HomeRow
 import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.kit.Icon
@@ -47,12 +52,7 @@ internal class CaListState(
 
 @Composable
 internal fun SearchBox(value: String, hint: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
-    val c = Aioa.colors
-    Field(
-        value, onChange, modifier, placeholder = hint,
-        lead = { Icon("search", c.textSecondary, 16.dp) },
-        end = if (value.isEmpty()) null else ({ Box(Modifier.size(28.dp).clip(CircleShape).pressable { onChange("") }, contentAlignment = Alignment.Center) { Icon("x", c.textSecondary, 14.dp) } }),
-    )
+    Field(value, onChange, modifier, placeholder = hint)
 }
 
 @Composable
@@ -81,7 +81,7 @@ internal fun AccountGroups(
         if (closed) return@forEach
         ListGroup {
             if (rows.isEmpty()) Text("空分组", c.textSecondary, 12, Modifier.padding(14.dp))
-            rows.forEach { a -> AccountRow(a, s, a.id == rows.first().id, onPick, onMenu) }
+            rows.forEach { a -> AccountRow(a, s, onPick, onMenu) }
         }
     }
 }
@@ -104,7 +104,7 @@ private fun GroupHeader(g: CaGroup, count: Int, busy: Int, closed: Boolean, onTo
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AccountRow(a: CaAccount, s: CaListState, first: Boolean, onPick: (CaAccount) -> Unit, onMenu: (CaAccount) -> Unit) {
+private fun AccountRow(a: CaAccount, s: CaListState, onPick: (CaAccount) -> Unit, onMenu: (CaAccount) -> Unit) {
     val c = Aioa.colors
     val entry = s.quotas[a.id]
     val q = quotaState(entry?.q)
@@ -114,7 +114,6 @@ private fun AccountRow(a: CaAccount, s: CaListState, first: Boolean, onPick: (Ca
     val session = live?.sessionTitle ?: a.sessionTitle
     val qErr = entry?.q?.error != null
     Column(Modifier.fillMaxWidth().combinedClickable(onLongClick = { onMenu(a) }, onClick = { onPick(a) })) {
-        if (!first) Hairline(Modifier.padding(start = (ROW_AVATAR + 26).dp))
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             AccountAvatar(a.id, ROW_AVATAR.dp, moodOf(a, working, qErr))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {

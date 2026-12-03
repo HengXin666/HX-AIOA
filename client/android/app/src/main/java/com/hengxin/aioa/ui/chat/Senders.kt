@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.Sheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,7 +16,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import com.hengxin.aioa.kit.Text as KitText
 import androidx.compose.runtime.Composable
@@ -26,19 +26,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.hengxin.aioa.kit.Icon
+import com.hengxin.aioa.kit.BrandAvatar
+import com.hengxin.aioa.kit.brandOf
+import com.hengxin.aioa.ui.cloudagent.AvatarImage
+import com.hengxin.aioa.ui.cloudagent.avatarIndex
 import com.hengxin.aioa.proto.ServerFrame
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /**
  * 发送者头像 (#123): 主人给来源 (sid) 设的图片头像, 服务端存, chat_sync senders 时重拉;
- * 没设的系统来源 (system:*) 画内置图标, 其余字母头像。
+ * 没设时 Agent 认得出品牌画品牌头像, 其余 (系统来源, 认不出的 Agent, 没照片的人) 画吉祥物。
  */
 /** 一个登记过的系统发送者 (#128); agent 为现有群 Agent, gone 为已移出的 Agent (只为旧消息留头像, 设置页不列) (#139)。 */
 data class SenderInfo(
@@ -53,17 +55,6 @@ object Senders {
     const val PATH = "api/v1/senders"
     const val CACHE = "senders"
     const val TOPIC = "senders"
-    private const val SYSTEM_PREFIX = "system:"
-    // 系统来源的内置图标, 前缀匹配 (system:todo:alarm 也算待办提醒)
-    private val ICONS = listOf(
-        "system:todo" to "alarm-clock",
-        "system:guide" to "refresh-cw",
-        "system:gh-auth" to "key-round",
-        "system:gh" to "github",
-        "system:cf" to "gauge",
-    )
-    private const val SYSTEM_ICON = "bell"
-    private const val TERMINAL = "终端"
 
     /** 最近出现的在前。 */
     fun list(): List<SenderInfo> = metas.values.sortedByDescending { it.last }
@@ -73,14 +64,6 @@ object Senders {
     fun aliasOf(sid: String?): String? = sid?.let { metas[it]?.alias }
 
     fun all(): Set<String> = metas.values.mapNotNull { it.avatar }.toSet()
-
-    fun iconOf(sid: String?): String? = when {
-        sid == null -> null
-        sid == TERMINAL -> "terminal"
-        sid == "system" -> "layers"
-        sid.startsWith(SYSTEM_PREFIX) -> ICONS.firstOrNull { sid.startsWith(it.first) }?.second ?: SYSTEM_ICON
-        else -> null
-    }
 
     fun apply(body: JSONObject?) {
         val arr = body?.optJSONArray("senders") ?: return
@@ -104,35 +87,33 @@ object Senders {
 /** 消息头像统一尺寸 (#127): 气泡, 收藏, 横幅都用它, 主人设的图片在这个尺寸下也看得清。 */
 val MESSAGE_AVATAR = 40.dp
 
-/** 消息里的发送者头像: 主人设的图片 > 系统来源图标 > 群 Agent 的圆角方块 > 字母头像。 */
+/** 消息里的发送者头像: 主人设的图片 > Agent 品牌 > 吉祥物。 */
 @Composable
 fun SenderAvatar(msg: ServerFrame.Msg, size: Dp, modifier: Modifier = Modifier, avatar: String? = null) =
     SenderFace(msg.sid, Names.of(msg), size, modifier, avatar)
 
 /**
  * 发送者头像。avatar 为成员资料里的头像 id (真人), 主人给发送者设的图片优先;
- * agent 为群 Agent: 有图片也用圆角方块, 没设头像时画机器人图标 (只有真人头像是圆的)。
+ * agent 为群 Agent: 有图片用圆角方块 (只有真人照片是圆的), 没图片时认品牌; 都没有画吉祥物 (红线: 不画首字, 机器人等占位)。
  */
 @Composable
 fun SenderFace(sid: String?, name: String, size: Dp, modifier: Modifier = Modifier, avatar: String? = null, agent: Boolean = Names.isAgent(sid)) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val id = Senders.avatarOf(sid) ?: avatar
     val img by androidx.compose.runtime.produceState(id?.let { Avatars.cached(it) }, id) { value = id?.let { Avatars.load(context, it) } }
-    val icon = Senders.iconOf(sid)
     val bmp = img
+    val brand = if (agent) brandOf(name, sid) else null
     when {
         bmp != null -> androidx.compose.foundation.Image(
             bmp, name, modifier.size(size).clip(if (agent) RoundedCornerShape(size * AGENT_RATIO) else CircleShape),
             contentScale = androidx.compose.ui.layout.ContentScale.Crop,
         )
-        icon != null -> Box(modifier.size(size).background(colorOf(sid ?: name), CircleShape), contentAlignment = Alignment.Center) { Icon(icon, Color.White, size * ICON_RATIO) }
-        agent -> AgentFace(colorOf(sid ?: name), size, modifier)
-        else -> LetterAvatar(name, size, modifier)
+        brand != null -> BrandAvatar(brand, size, modifier)
+        else -> Box(modifier) { AvatarImage(avatarIndex(sid ?: name), size) }
     }
 }
 
 private const val AGENT_RATIO = 0.3f
-private const val ICON_RATIO = 0.55f
 
 /** 改系统发送者与 Agent 的名字和头像 (消息里点头像, Agent 资料卡的 "名字与头像", 或系统发送者页点一行)。 */
 @Composable
@@ -163,7 +144,7 @@ fun SenderEditSheet(sid: String, fallbackName: String, dir: ChatDirectory, close
                 KitText("这个发送者还没登记 (不是系统发送者或 Agent), 只能看。", MaterialTheme.colorScheme.outline, 13, maxLines = Int.MAX_VALUE)
             } else {
                 val label = if (info.agent) "名字 (和 Agent 设置里的名字是同一个)" else "名字 (留空用默认名 ${info.name})"
-                OutlinedTextField(name, { name = it.take(NAME_MAX) }, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true)
+                Field(name, { name = it.take(NAME_MAX) }, Modifier.fillMaxWidth(), label = label)
                 SheetRow("保存名字") {
                     scope.launch { error = dir.renameSender(sid, name.trim().ifEmpty { null }, info.agent); if (error == null) close() }
                 }

@@ -1,5 +1,9 @@
 package com.hengxin.aioa.browser
 
+import com.hengxin.aioa.kit.OverlayTier
+import com.hengxin.aioa.kit.liuli
+import com.hengxin.aioa.kit.GlassMenuItem
+import com.hengxin.aioa.kit.GlassMenu
 import com.hengxin.aioa.kit.page
 import android.net.Uri
 import android.view.ViewGroup
@@ -21,8 +25,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -98,7 +100,7 @@ private fun AddressBar(page: PageState, actions: BrowserActions) {
     ) {
         BarIcon("x", c.text, actions.close)
         Box(
-            Modifier.weight(1f).clip(RoundedCornerShape(Aioa.metrics.radius)).background(c.surfaceAlt).padding(horizontal = 12.dp, vertical = 8.dp),
+            Modifier.weight(1f).liuli(RoundedCornerShape(Aioa.metrics.radius), OverlayTier.input).padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
             BasicTextField(
                 value = if (editing) field else TextFieldValue(display(page)),
@@ -139,18 +141,18 @@ private fun BottomBar(web: WebView, page: PageState, actions: BrowserActions) {
         Box {
             var menu by remember { mutableStateOf(false) }
             BarIcon("ellipsis", c.text) { menu = true }
-            DropdownMenu(menu, { menu = false }) {
+            GlassMenu(menu, { menu = false }, alignEnd = true) {
                 val item: @Composable (String, String, () -> Unit) -> Unit = { label, icon, run ->
-                    DropdownMenuItem({ Text(label, c.text, MENU_SP) }, { menu = false; run() }, leadingIcon = { Icon(icon, c.text, MENU_ICON) })
+                    GlassMenuItem(label, { menu = false; run() }, icon)
                 }
                 item("复制链接", "copy", actions.copy)
                 item("用其他应用打开", "external-link", actions.external)
                 if (actions.darkSupported && page.url.isNotEmpty()) {
-                    DropdownMenuItem(
-                        { Text("此站强制深色", c.text, MENU_SP) },
+                    GlassMenuItem(
+                        "此站强制深色",
                         { menu = false; actions.forceDark() },
-                        leadingIcon = { Icon("moon", c.text, MENU_ICON) },
-                        trailingIcon = { Icon(if (page.forceDark) "square-check" else "square", if (page.forceDark) c.accent else c.textSecondary, MENU_ICON) },
+                        "moon",
+                        trailing = { Icon(if (page.forceDark) "square-check" else "square", if (page.forceDark) c.accent else c.textSecondary, MENU_ICON) },
                     )
                 }
                 item(SITES_TITLE, "key-round", actions.sites)

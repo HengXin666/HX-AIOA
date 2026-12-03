@@ -2,19 +2,17 @@ package com.hengxin.aioa.ui.chat
 
 import com.hengxin.aioa.kit.Capsule
 import com.hengxin.aioa.kit.AioaShape
+import com.hengxin.aioa.kit.GlassBox
+import com.hengxin.aioa.kit.liuliWash
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import com.hengxin.aioa.kit.Text as KitText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,7 +33,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.proto.FileRef
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -47,6 +44,7 @@ private val SHAPE = RoundedCornerShape(AioaShape.control)
 private const val AUTO_IMAGE_BYTES = 2L * 1024 * 1024
 private const val THUMB_PX = 720
 private const val PCT_SCALE = 100
+private val EXT_BOX = 36.dp
 
 /** 消息里的附件: 图片显示缩略图, 其他文件显示名字和大小; 点开下载 (只下一次) 并用系统应用打开。 */
 @Composable
@@ -75,10 +73,8 @@ fun FileCard(f: FileRef, fg: Color, modifier: Modifier = Modifier) {
             return
         }
     }
-    Row(modifier.background(fg.copy(alpha = 0.08f), SHAPE).clickable(onClick = click).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(36.dp).background(fg.copy(alpha = 0.12f), SHAPE), contentAlignment = Alignment.Center) {
-            Text(extOf(f.name), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = fg)
-        }
+    Row(modifier.liuliWash(SHAPE).clickable(onClick = click).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        GlassBox(EXT_BOX) { KitText(extOf(f.name), fg, 11, weight = FontWeight.Bold) }
         Column(Modifier.padding(start = 10.dp).widthIn(max = 200.dp)) {
             KitText(f.name, fg, 15, maxLines = 2)
             val state = progress?.let { "下载中 ${(it * PCT_SCALE).toInt()}%" } ?: if (local != null) "点击打开" else "点击下载"

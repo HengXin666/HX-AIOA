@@ -1,7 +1,6 @@
 package com.hengxin.aioa.ui.cloudagent
 
-import com.hengxin.aioa.kit.KitNotice
-import com.hengxin.aioa.kit.KitTone
+import androidx.compose.ui.graphics.Color
 import com.hengxin.aioa.kit.Sheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -11,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -36,6 +36,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.Card
+import com.hengxin.aioa.kit.KitNotice
+import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
@@ -57,15 +60,12 @@ internal fun SessionBar(projects: List<CaProject>?, session: String?, onOpen: ()
     val c = Aioa.colors
     val cur = projects?.firstOrNull { it.id == session }
     val working = projects?.count { it.working() } ?: 0
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, c.border, RoundedCornerShape(10.dp)).pressable(onOpen).padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    Card(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), onClick = onOpen) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (cur?.working() == true) Spinner(16.dp) else Icon(if (cur?.kind == MAIN_KIND) "message-circle" else "folder", c.textSecondary, 16.dp)
         Text(if (projects == null) "加载会话中" else cur?.titleText() ?: "选择会话", c.text, 14, Modifier.weight(1f))
         if (working > 0) SoftTag("$working 工作中", workingTint)
         Icon("chevron-down", c.textSecondary, 16.dp)
-    }
+    } }
 }
 
 @Composable
@@ -109,7 +109,7 @@ internal fun SessionSheet(
 private fun SessionRow(p: CaProject, active: Boolean, liveText: String?, onPick: () -> Unit, onDelete: (() -> Unit)?) {
     val c = Aioa.colors
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (active) c.surfaceAlt else c.popover).pressable(onPick).padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (active) c.surfaceAlt else Color.Transparent).pressable(onPick).padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(if (p.kind == MAIN_KIND) "message-circle" else "folder", if (p.working()) workingTint else c.textSecondary, 18.dp)
@@ -157,10 +157,10 @@ private fun DeleteAsk(p: CaProject, onDismiss: () -> Unit, onConfirm: suspend ()
 /** Hark 403 的提示: 直接给换 IP 与重试。 */
 @Composable
 internal fun ForbiddenNotice(rotating: Boolean, onRotate: () -> Unit, onRetry: () -> Unit, modifier: Modifier = Modifier) {
-    KitNotice("$FORBIDDEN_TEXT, 换一个可用 IP 后重试。", KitTone.Warning, modifier.fillMaxWidth(), action = {
+    KitNotice("$FORBIDDEN_TEXT, 换一个可用 IP 后重试。", KitTone.Warning, modifier) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HxButton(if (rotating) "换 IP 中" else "随机换一个可用 IP", onRotate, size = HxButtonSize.Sm, icon = "repeat", enabled = !rotating)
             HxButton("重试", onRetry, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, icon = "refresh-cw")
         }
-    })
+    }
 }

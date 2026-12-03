@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.ListGroup
 import android.content.Context
 import android.net.Uri
 import android.os.PowerManager
@@ -23,7 +24,6 @@ import com.hengxin.aioa.config.ConfigStore
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.TopBarRound
-import com.hengxin.aioa.kit.ListGroup
 import com.hengxin.aioa.kit.MetaRow
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.ui.chat.SelfAvatar

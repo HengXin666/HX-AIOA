@@ -1,4 +1,4 @@
-// HX-UI: 无对应件。聊天线程里的一行, 琉璃气泡 (形状与配色在 LiuliChat.kt, 正文排版在 LiuliInline.kt): 连发成组, 名字与标签在气泡外 (组首上方), 头像在组尾; Agent 也是气泡, 状态写在气泡里。
+// HX-UI: 无对应件。聊天线程里的一行, 琉璃气泡 (形状与配色在 LiuliChat.kt, 正文排版在 LiuliInline.kt): 连发成组, 头像在组首顶端, 名字与标签在它右边同一行 (气泡外, 组首上方); Agent 也是气泡, 状态写在气泡里。
 package com.hengxin.aioa.kit
 
 import androidx.compose.animation.AnimatedContent
@@ -117,7 +117,7 @@ fun ChatAvatar(who: Who, size: Dp = CHAT_AVATAR, onClick: (() -> Unit)? = null, 
 
 
 /**
- * 名字行, 在气泡外: TIM "名称与标签置于气泡外" (bubbles.css 1139-1150: 单行不换行, 下边距 4), 名字色照 markdown.css 第三色 12 / 500;
+ * 名字行, 在气泡外, 与头像顶端对齐: TIM "名称与标签置于气泡外" (bubbles.css 1139-1150: 单行不换行, 下边距 4), 名字色照 markdown.css 第三色 12 / 500;
  * 身份标签 (群主 / 管理员 / Agent) 是同排的小块, 按身份分色。左缘与气泡左缘对齐, 长名字截断, 标签不被挤掉。
  */
 @Composable
@@ -139,7 +139,7 @@ private fun bodyStyle(fg: Color) = TextStyle(color = fg, fontSize = BODY_SP.sp, 
 
 /**
  * 一条消息 (人或 Agent), 琉璃气泡 (bubbles.css §9 §18): group 是它在连发组里的位置; 名字与身份标签在气泡外, 组首与单条的气泡上方一行 (自己与 names = false 的单聊不显示), 气泡里只有正文,
- * 头像只在组尾与单条, 贴行底, 自己的在右; 组尾与单条在头像一侧接尾巴。enter: 级联入场的序号 (null 不播, [liuliMsgEnter])。
+ * 头像只在组首与单条, 贴行顶 (同 QQ / 微信 / Discord), 自己的在右; 组首与单条在头像一侧顶上接尾巴, 同组后几条缩进到同一列。enter: 级联入场的序号 (null 不播, [liuliMsgEnter])。
  * held = 长按菜单正开在这条上 (气泡微微抬起)。content: 插件自定义的正文 (工具卡片, 附件), 有就代替默认文字。me: 自己的名字 (认 @我)。
  */
 @Composable
@@ -185,7 +185,7 @@ fun ChatMessage(
     Row(
         Modifier.fillMaxWidth().padding(top = if (group.showsName) LiuliBubble.groupGap else LiuliBubble.rowGap).liuliMsgEnter(enter, mine),
         horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
-        verticalAlignment = Alignment.Bottom,
+        verticalAlignment = Alignment.Top,
     ) {
         if (!mine) { avatar(); Spacer(Modifier.width(AVATAR_GAP)) }
         Column(Modifier.weight(1f, fill = false)) {
@@ -195,7 +195,7 @@ fun ChatMessage(
                 Column(
                     Modifier.widthIn(max = max)
                         .onGloballyPositioned(onPlaced)
-                        .graphicsLayer { scaleX = press.value * lift; scaleY = press.value * lift; transformOrigin = if (mine) TransformOrigin(1f, 1f) else TransformOrigin(0f, 1f) }
+                        .graphicsLayer { scaleX = press.value * lift; scaleY = press.value * lift; transformOrigin = if (mine) TransformOrigin(1f, 0f) else TransformOrigin(0f, 0f) }
                         .alpha(if (msg.state == SendState.Sending) SENDING_ALPHA else 1f)
                         .dropShadow(shape, LiuliBubble.shadow)
                         .background(bg, shape)
@@ -232,7 +232,7 @@ fun ChatMessage(
     }
 }
 
-/** 头像位: 组尾与单条画头像, 其余留同宽的空 (气泡不左右跳); 插件给了画法 (照片) 只换画法, 点按与长按仍在这里。 */
+/** 头像位: 组首与单条画头像, 其余留同宽的空 (气泡不左右跳); 插件给了画法 (照片) 只换画法, 点按与长按仍在这里。 */
 @Composable
 private fun FaceSlot(who: Who, show: Boolean, busy: Boolean, face: (@Composable (Dp) -> Unit)?, onAvatar: () -> Unit, onAvatarLong: (() -> Unit)?) {
     if (!show) { Spacer(Modifier.width(CHAT_AVATAR)); return }
@@ -367,7 +367,7 @@ private fun StreamTail(p: String, style: TextStyle, fg: Color) {
     BasicText(buildAnnotatedString { append(p); withStyle(SpanStyle(color = if (on) fg else Color.Transparent)) { append(" ▍") } }, style = style)
 }
 
-/** 对方正在输入: 头像贴底 + 一条单条形状的玻璃气泡, 名字在气泡外上方 (同 [ChatMessage]), 三点错相呼吸。 */
+/** 对方正在输入: 头像贴顶 + 名字在它右边, 下面一条单条形状的玻璃气泡 (同 [ChatMessage]), 三点错相呼吸。 */
 @Composable
 fun TypingBubble(who: Who) {
     val lc = liuliChatColors()
@@ -375,7 +375,7 @@ fun TypingBubble(who: Who) {
     val t = rememberInfiniteTransition()
     val still = LocalChatMotion.current == ChatMotion.Off
     val shape = remember { LiuliBubbleShape(ChatGroup.Single, false) }
-    Row(Modifier.fillMaxWidth().padding(top = LiuliBubble.groupGap).liuliMsgEnter(0, false), verticalAlignment = Alignment.Bottom) {
+    Row(Modifier.fillMaxWidth().padding(top = LiuliBubble.groupGap).liuliMsgEnter(0, false), verticalAlignment = Alignment.Top) {
         ChatAvatar(who)
         Spacer(Modifier.width(AVATAR_GAP))
         Column {
