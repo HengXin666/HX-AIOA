@@ -25,6 +25,8 @@ ICONS = [
     "image", "smile", "camera", "megaphone", "keyboard", "undo-2", "forward", "minus",
     # 终端侧栏的 Docker 页 (#206), 与 Web lucide-react 同名
     "container", "rotate-cw", "scroll-text", "square-terminal", "arrow-down",
+    # v9 工作区 dock (#256)
+    "arrow-left-right", "circle-plus",
 ]
 # Lucide 已移除品牌图标, 这些名字借用相近图标的路径
 ALIASES = {"github": "git-branch"}

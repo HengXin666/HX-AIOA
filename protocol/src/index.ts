@@ -46,6 +46,7 @@ export * from "./v1/ui-kit";
 export * from "./v1/ui-slots";
 export * from "./v1/plugin-cloud-agent";
 export * from "./v1/plugin-cloud-agent-account";
+export * from "./v1/plugin-cloud-agent-media";
 export * from "./v1/plugin-l2a";
 export * from "./v1/plugin-tenancy";
 export * from "./v1/plugin-market";

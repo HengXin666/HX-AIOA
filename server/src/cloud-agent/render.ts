@@ -1,4 +1,4 @@
-import { parseCloudMedia, type CloudMedia, type CloudMessage, type CloudMessageBlock } from "@hx-aioa/protocol";
+import { parseCloudMedia, type CloudMedia, type CloudMediaAt, type CloudMessage, type CloudMessageBlock } from "@hx-aioa/protocol";
 
 type Obj = Record<string, unknown>;
 
@@ -27,8 +27,8 @@ function toolBlock(raw: unknown): CloudMessageBlock | null {
   return { type: "tool", name, status, ...(summary ? { summary } : {}) };
 }
 
-/** 一条远端消息 -> 通用块; 文本保持 markdown, 工具调用 / 状态 / 错误各成一块。 */
-export function normalizeMessage(raw: unknown): CloudMessage {
+/** 一条远端消息 -> 通用块; 文本保持 markdown, 工具调用 / 状态 / 错误各成一块; where 给了附件的相对引用改写成 Hub 代理地址。 */
+export function normalizeMessage(raw: unknown, where?: CloudMediaAt): CloudMessage {
   const m = obj(raw);
   const text = str(m.text) || str(m.content);
   const blocks: CloudMessageBlock[] = [];
@@ -44,7 +44,8 @@ export function normalizeMessage(raw: unknown): CloudMessage {
   const error = str(m.error);
   if (error) blocks.push({ type: "error", text: error });
   // 只有附件的消息不塞空文本块; 上游给了 media / artifacts 就带上 (取不到就没有)
-  const media = parseCloudMedia(m.media) ?? parseCloudMedia(m.artifacts);
+  const at = where && !where.accountId && str(m.accountId) ? { ...where, accountId: str(m.accountId) } : where;
+  const media = parseCloudMedia(m.media, at) ?? parseCloudMedia(m.artifacts, at);
   const html = renderHtml(blocks);
   return {
     id: str(m.id),
@@ -56,6 +57,9 @@ export function normalizeMessage(raw: unknown): CloudMessage {
     ...(media ? { media } : {}),
   };
 }
+
+/** 按接入归一一批消息 (附件走这条接入的代理)。 */
+export const normalizerOf = (gateway: string, base: string, accountId?: string) => (raw: unknown) => normalizeMessage(raw, { gateway, base, ...(accountId ? { accountId } : {}) });
 
 /** 只有附件时的摘要 (通知与群里用): "[图片] a.png [文件] b.pdf"。 */
 function mediaText(media?: CloudMedia[]): string {

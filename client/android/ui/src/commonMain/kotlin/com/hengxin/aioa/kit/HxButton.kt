@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -64,8 +65,13 @@ fun HxButton(
         HxButtonSize.IconSm -> ButtonBox(32.dp, 0.dp, 13, 16.dp, true)
         HxButtonSize.IconLg -> ButtonBox(48.dp, 0.dp, 15, 20.dp, true)
     }
-    val shape = RoundedCornerShape(percent = 50)
+    val liuli = LocalLiuli.current
+    val shape = if (liuli) RoundedCornerShape(Liuli.radiusSm) else RoundedCornerShape(percent = 50)
     val live = enabled && !loading
+    if (liuli) {
+        LiuliButtonBox(text, onClick, modifier, variant, box, shape, icon, enabled, loading)
+        return
+    }
     val backdrop = LocalBackdrop.current
     val raised = dark && (variant == HxButtonVariant.Secondary || variant == HxButtonVariant.Outline)
     var m = modifier.alpha(if (enabled) 1f else DISABLED_ALPHA).pressable(if (live) onClick else null)
@@ -74,6 +80,38 @@ fun HxButton(
         raised -> m.aioaSurface(if (variant == HxButtonVariant.Outline) AioaSurface.ghostRim else AioaSurface.raised, shape).clip(shape)
         else -> m.clip(shape).background(look.bg).let { b -> look.border?.let { b.border(1.dp, it, shape) } ?: b }
     }
+    m = if (box.square) m.size(box.height) else m.heightIn(min = box.height).padding(horizontal = box.padH)
+    Box(m, contentAlignment = Alignment.Center) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (loading) Spinner(box.icon - 2.dp, look.fg) else icon?.let { Icon(it, look.fg, box.icon) }
+            if (text.isNotEmpty() && !box.square) Text(text, look.fg, box.text, weight = FontWeight.SemiBold)
+        }
+    }
+}
+
+// dsh style-guide 6.1: 主按钮品牌底 + onBrand + 品牌微光 (6.1.5), 危险红 16% 底红字 (6.1.6), 工具 / 描边按钮 acrylic 45% + 1px 玻璃边 + 次要字 (6.1.3), 图标 / 幽灵按钮透明 + 次要字 (6.1.1); 圆角 10, 按压 0.9 (motion.css §3)
+private const val LIULI_TOOL_ALPHA = 0.45f
+private const val LIULI_DANGER_ALPHA = 0.16f
+
+@Composable
+private fun LiuliButtonBox(
+    text: String, onClick: () -> Unit, modifier: Modifier, variant: HxButtonVariant, box: ButtonBox,
+    shape: androidx.compose.ui.graphics.Shape, icon: String?, enabled: Boolean, loading: Boolean,
+) {
+    val c = Aioa.colors
+    val live = enabled && !loading
+    val look = when (variant) {
+        HxButtonVariant.Default, HxButtonVariant.Shimmer -> ButtonLook(c.accent, c.onAccent, null)
+        HxButtonVariant.Destructive -> ButtonLook(c.danger.copy(alpha = LIULI_DANGER_ALPHA), c.danger, null)
+        HxButtonVariant.Secondary, HxButtonVariant.Outline -> ButtonLook(c.acrylic.copy(alpha = LIULI_TOOL_ALPHA), c.textSecondary, Liuli.edge)
+        HxButtonVariant.Ghost, HxButtonVariant.Link -> ButtonLook(Color.Transparent, c.textSecondary, null)
+    }
+    var m = modifier.alpha(if (enabled) 1f else DISABLED_ALPHA)
+    if (live) m = m.liuliPress(onClick)
+    if (variant == HxButtonVariant.Default || variant == HxButtonVariant.Shimmer) {
+        m = m.dropShadow(shape, androidx.compose.ui.graphics.shadow.Shadow(Liuli.GLOW_RADIUS, c.accent.copy(alpha = Liuli.GLOW_ALPHA)))
+    }
+    m = m.clip(shape).background(look.bg).let { b -> look.border?.let { b.border(1.dp, it, shape) } ?: b }
     m = if (box.square) m.size(box.height) else m.heightIn(min = box.height).padding(horizontal = box.padH)
     Box(m, contentAlignment = Alignment.Center) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

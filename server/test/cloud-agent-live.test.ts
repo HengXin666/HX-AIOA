@@ -89,6 +89,11 @@ test("事件流: activity / status 变成账号忙闲, delta 带会话与附件,
   assert.deepEqual(m, { type: "message", agentId: "b1", messageId: "r1", accountId: "a1", role: "assistant", text: "完成", tools: [{ id: "t", name: "search", status: "done" }], createdAt: 5 });
   assert.deepEqual(ev({ type: "typing", botId: "b1", isTyping: true }), { type: "typing", agentId: "b1", active: true });
   assert.equal(ev({ type: "message_delta", messageId: "x", text: "无主" }), null);
+  // BotArk 转发的 Hark 实时动态与逐字 (#248): projectId 指会话, 逐字给到目前为止的全文, 最后一帧 done
+  assert.deepEqual(ev({ type: "activity", accountId: "a1", projectId: "p1", conversationId: "p1", busy: true, text: "Searching the web", at: 1 }), { type: "busy", accountId: "a1", projectId: "p1", busy: true, text: "Searching the web" });
+  assert.deepEqual(ev({ type: "activity", accountId: "a1", projectId: "p1", busy: false }), { type: "busy", accountId: "a1", projectId: "p1", busy: false });
+  assert.deepEqual(ev({ type: "message_delta", accountId: "a1", projectId: "p1", messageId: "hark_r2", text: "你好世界", full: true, done: true, seq: 3 }), { type: "delta", agentId: "", messageId: "hark_r2", text: "你好世界", accountId: "a1", projectId: "p1", done: true });
+  assert.equal("done" in ev({ type: "message_delta", accountId: "a1", messageId: "r3", text: "x", done: false })!, false);
 });
 
 test("消息渲染: 只有附件不塞空文本块, 摘要写进 text; 什么都没有时 blocks 为空", () => {

@@ -95,7 +95,16 @@ private fun Modifier.peerSkin(bg: Color, edge: Color?, shape: Shape): Modifier =
 /** 头像: 圆形淡底 + 图标或首字; 点按缩一下弹回。onLongClick: 长按 (群聊里 @TA)。 */
 @Composable
 fun ChatAvatar(who: Who, size: Dp = CHAT_AVATAR, onClick: (() -> Unit)? = null, onLongClick: (() -> Unit)? = null) {
-    if (who.kind == WhoKind.Agent) { OrbitAvatar(who, size, running = false, onClick = onClick, onLongClick = onLongClick); return }
+    if (who.kind == WhoKind.Agent) {
+        // Agent 用品牌头像, 认不出用吉祥物 (#256 不画通用机器人脸); 两样都没有 (画廊) 才回到轨道头像
+        val brand = brandOf(who.name, who.id)
+        val mascot = LocalMascot.current
+        if (brand == null && mascot == null) { OrbitAvatar(who, size, running = false, onClick = onClick, onLongClick = onLongClick); return }
+        Box(Modifier.size(size).pointerInput(onClick, onLongClick) { detectTapGestures(onLongPress = onLongClick?.let { l -> { l() } }) { onClick?.invoke() } }) {
+            if (brand != null) BrandAvatar(brand, size) else mascot?.invoke(who.id, size)
+        }
+        return
+    }
     val scope = rememberCoroutineScope()
     val pop = remember { Animatable(1f) }
     val motion = LocalChatMotion.current

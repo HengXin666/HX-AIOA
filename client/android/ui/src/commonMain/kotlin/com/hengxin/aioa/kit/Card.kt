@@ -59,12 +59,13 @@ sealed interface CardState {
     data class Stale(val lastUpdate: String) : CardState
 }
 
-/** 按下微缩 (0.97, 120ms, 不回弹): 只动 graphicsLayer 的缩放, 不触发重新布局。 */
+/** 按下微缩 (0.96, 120ms, 不回弹; 减少动画时不缩): 只动 graphicsLayer 的缩放, 不触发重新布局。 */
 fun Modifier.pressable(onClick: (() -> Unit)? = null): Modifier = this.then(
     Modifier.composed {
         var pressed by remember { mutableStateOf(false) }
+        val still = LocalReduceMotion.current
         val scale by animateFloatAsState(
-            if (pressed) AioaMotion.PRESS_SCALE else 1f,
+            if (pressed && !still) AioaMotion.PRESS_SCALE else 1f,
             tween(AioaMotion.PRESS_MS, easing = AioaMotion.easeOut),
         )
         graphicsLayer { scaleX = scale; scaleY = scale }
@@ -85,8 +86,10 @@ fun Card(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: 
     val shape = RoundedCornerShape(m.radius)
     val backdrop = LocalBackdrop.current
     val base = modifier.fillMaxWidth().pressable(onClick)
-    // 有壁纸时卡片是玻璃, 否则是实色面
+    // 有壁纸时卡片是玻璃, 否则是实色面; 琉璃首页与岛弹层里是内嵌小卡 (dsh style-guide 6.2.2: 圆角 10, acrylic 50%)
+    val liuli = LocalLiuli.current
     val skin = when {
+        liuli -> base.clip(RoundedCornerShape(Liuli.radiusSm)).background(c.acrylic.copy(alpha = LiuliWeight.Standard.alpha))
         backdrop != null -> base.glass(backdrop, m.radius)
         Aioa.tokens.dark -> base.aioaSurface(AioaSurface.slab, shape).clip(shape)
         else -> base.clip(shape).background(c.surface).border(HAIRLINE, c.border, shape)

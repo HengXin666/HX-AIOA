@@ -20,6 +20,8 @@ import {
   type CloudAgentSent,
   type CloudAgentWorkspace,
   type CloudMessage,
+  type CloudMessagePage,
+  cloudPageOf,
   type CloudQuotaReport,
   type CloudRun,
   type CloudRunStatus,
@@ -31,7 +33,7 @@ import type { Env } from "../env";
 import { seal, unseal } from "../gh/crypto";
 import { ApiFail } from "../http";
 import { normalizeQuotaReport } from "./quota";
-import { matchReply, normalizeMessage, stillRunning } from "./render";
+import { matchReply, normalizerOf, stillRunning } from "./render";
 import { addGroupPatch, applyPatch, findAgent, metaBody, normalizeWorkspace, removeGroupPatch, renameGroupPatch } from "./workspace";
 
 type Row = {
@@ -110,7 +112,7 @@ export class CloudAgentService {
     private readonly env: Env,
     private readonly sql: SqlStorage,
     private readonly table: string,
-    private readonly fetch: typeof globalThis.fetch,
+    readonly fetch: typeof globalThis.fetch,
     sentTable?: string,
     deliveryTable?: string,
     // 按账号独享 (#200): 这个实例只碰 u = uid 的接入; owner 用于把 #200 前的接入归到主人名下
@@ -462,9 +464,9 @@ export class CloudAgentService {
     }));
   }
 
-  async projectMessages(id: string, accountId: string, projectId: string, limit = CLOUD_AGENT_MESSAGE_LIMIT): Promise<CloudMessage[]> {
-    const body = await this.call(id, "GET", `/accounts/${enc(accountId)}/projects/${enc(projectId)}/messages?limit=${limit}`);
-    return arr(body.messages).map(normalizeMessage);
+  async projectMessages(id: string, accountId: string, projectId: string, limit = CLOUD_AGENT_MESSAGE_LIMIT, before?: string): Promise<CloudMessagePage> {
+    const body = await this.call(id, "GET", `/accounts/${enc(accountId)}/projects/${enc(projectId)}/messages?limit=${limit}${before ? `&before=${enc(before)}` : ""}`);
+    return { messages: arr(body.messages).map(normalizerOf(id, this.row(id).base, accountId)), ...cloudPageOf(body) };
   }
 
   async sendToProject(id: string, accountId: string, projectId: string, text: string): Promise<{ accepted: true; projectId: string; messageId?: string }> {
@@ -477,9 +479,9 @@ export class CloudAgentService {
   /** Agent 的消息, 只打一次远端; 调用方知道会话 (发送返回的 accountId / projectId) 时直接取那个会话。 */
   async messages(id: string, agentId: string, scope: MessageScope = {}, limit = CLOUD_AGENT_MESSAGE_LIMIT): Promise<CloudMessage[]> {
     const safe = Math.max(1, Math.min(CLOUD_AGENT_MAX_MESSAGE_LIMIT, Math.floor(limit)));
-    if (scope.accountId && scope.projectId) return this.projectMessages(id, scope.accountId, scope.projectId, safe);
+    if (scope.accountId && scope.projectId) return (await this.projectMessages(id, scope.accountId, scope.projectId, safe)).messages;
     const body = await this.call(id, "GET", `/bots/${enc(agentId)}/messages?limit=${safe}`);
-    return arr(body.messages).map(normalizeMessage);
+    return arr(body.messages).map(normalizerOf(id, this.row(id).base));
   }
 
   /** 只等远端受理就返回; 回复由调用方拿 messageId 轮询 reply。 */

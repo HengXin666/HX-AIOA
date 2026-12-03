@@ -11,7 +11,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -21,13 +20,12 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.AioaShape
-import com.hengxin.aioa.kit.GlassBox
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.Text
+import com.hengxin.aioa.kit.BrandAvatar
+import com.hengxin.aioa.kit.ConvAvatar
+import com.hengxin.aioa.kit.brandOf
+import com.hengxin.aioa.ui.cloudagent.AvatarImage
+import com.hengxin.aioa.ui.cloudagent.avatarIndex
 import com.hengxin.aioa.net.ApiCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -135,8 +133,8 @@ fun ChatAvatar(key: String, avatar: String?, size: Dp, modifier: Modifier = Modi
 }
 
 /**
- * 群, 单聊或来源会话的头像 (#147): 群资料 avatar (单聊由服务端填对方头像) > 同名来源的发送者头像;
- * 都没有时不再按群散列配色, 统一 kit 玻璃块: 系统来源与 Agent 画图标, 其余写首字 (颜色走令牌)。
+ * 群, 单聊或来源会话的头像 (#147, #256): 一律圆形 (群聊也是)。群资料 avatar (单聊由服务端填对方头像) > 同名来源的发送者头像;
+ * 都没有时: Agent 认得出品牌画品牌头像, 认不出的 Agent 与系统来源画吉祥物 (看板娘), 其余写首字; 不画通用机器人 / 齿轮之类的线框图标。
  */
 @Composable
 fun GroupAvatar(key: String, meta: ChatMeta?, size: Dp, modifier: Modifier = Modifier) {
@@ -144,15 +142,14 @@ fun GroupAvatar(key: String, meta: ChatMeta?, size: Dp, modifier: Modifier = Mod
     val context = LocalContext.current
     val img by produceState(id?.let { Avatars.cached(it) }, id) { value = id?.let { Avatars.load(context, it) } }
     val bmp = img
-    val icon = Senders.iconOf(key) ?: AGENT_ICON.takeIf { Names.isAgent(key) || (meta?.isDm == true && Names.isAgent(meta.peer)) }
+    val agent = Names.isAgent(key) || (meta?.isDm == true && Names.isAgent(meta.peer))
+    val brand = if (agent) brandOf(meta?.title, key, meta?.peer) else null
     Box(modifier) {
         when {
-            bmp != null -> Image(bmp, key, Modifier.size(size).clip(RoundedCornerShape(AioaShape.control)), contentScale = ContentScale.Crop)
-            icon != null -> GlassGlyph(icon, Aioa.colors.textSecondary, size)
-            else -> GlassBox(size) { Text(initialOf(meta?.title ?: key), Aioa.colors.text, INITIAL_SP, weight = FontWeight.Medium) }
+            bmp != null -> Image(bmp, key, Modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
+            brand != null -> BrandAvatar(brand, size)
+            agent || Senders.iconOf(key) != null -> AvatarImage(avatarIndex(key), size)
+            else -> ConvAvatar(null, initialOf(meta?.title ?: key), size = size)
         }
     }
 }
-
-private const val AGENT_ICON = "bot"
-private const val INITIAL_SP = 15

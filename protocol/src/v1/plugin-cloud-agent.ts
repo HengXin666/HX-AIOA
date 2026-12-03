@@ -1,4 +1,5 @@
 import { API_V1, MAX_ID_LENGTH } from "./constants";
+import { cloudMediaIsImage, cloudMediaLink, cloudMediaName, cloudMediaProxyUrl, type CloudMediaAt } from "./plugin-cloud-agent-media";
 
 // 云 Agent 网关 (服务端插件): 把多台云 Agent 服务的开放接口收敛成一套通用协议。
 // 一台网关 = 名字 + 服务地址 + 访问令牌 (只存服务端); 上层不感知具体厂商与平台。
@@ -43,6 +44,9 @@ export const PATH_CLOUD_AGENT_GROUPS = `${PATH_CLOUD_AGENT_GATEWAY}/groups`;
 export const PATH_CLOUD_AGENT_GROUP = `${PATH_CLOUD_AGENT_GROUPS}/{groupId}`;
 export const PATH_CLOUD_AGENT_PROJECTS = `${PATH_CLOUD_AGENT_GATEWAY}/accounts/{accountId}/projects`;
 export const PATH_CLOUD_AGENT_PROJECT_MESSAGES = `${PATH_CLOUD_AGENT_PROJECTS}/{projectId}/messages`;
+// 往前翻一页: 带上一页给的 nextBefore (上游不透明游标); 旧云端不给 hasMore, 客户端只显示最新一页
+export const QUERY_CLOUD_AGENT_BEFORE = "before";
+export const isCloudAgentCursor = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{1,512}$/.test(v);
 // 停止一个会话正在跑的回复; 云端还没有这个接口 (404) 时回 { ok: false, unsupported: true }, 客户端只停本地等待
 export const PATH_CLOUD_AGENT_STOP = `${PATH_CLOUD_AGENT_PROJECTS}/{projectId}/stop`;
 export type CloudAgentStopped = { ok: boolean; unsupported?: boolean };
@@ -103,9 +107,20 @@ export type CloudMessageBlock =
   | { type: "status"; state: string; text?: string }
   | { type: "error"; text: string };
 
-// 消息里的图片与文件: url 只放能直接打开的 http(s) 地址, 云端内部引用 (harkatt:// 等) 不给 url
+// 消息里的图片与文件: url 是别处能直接打开的 http(s) 地址 (含签名地址), 或以 "/" 开头的 Hub 代理地址 (Hark 内部引用 /
+// 相对路径 / 同 base 的上游地址, 要带 AIOA 凭据取; 云端没有这个附件时代理回 404); 不知道账号时不给 url
 export type CloudMedia = { kind: "image" | "file"; name?: string; url?: string; mime?: string; size?: number };
 export const CLOUD_AGENT_MAX_MEDIA = 20;
+
+/** 一页会话消息; hasMore / nextBefore 只在上游支持往前翻时有。 */
+export type CloudMessagePage = { messages: CloudMessage[]; hasMore?: boolean; nextBefore?: string | null };
+
+/** 上游一页的翻页字段: 没有 hasMore (旧云端) 就什么都不给, 游标不合法当没有更早的。 */
+export function cloudPageOf(body: Record<string, unknown>): Omit<CloudMessagePage, "messages"> {
+  if (typeof body.hasMore !== "boolean") return {};
+  const next = isCloudAgentCursor(body.nextBefore) ? body.nextBefore : null;
+  return { hasMore: body.hasMore && next !== null, nextBefore: next };
+}
 
 export type CloudMessage = {
   id: string;
@@ -117,16 +132,22 @@ export type CloudMessage = {
   media?: CloudMedia[];
 };
 
-/** 上游的 media (kind/path/name/mimeType) 或 artifacts (name/path/downloadUrl/mimeType/sizeBytes) -> CloudMedia; 没有返回 undefined。 */
-export function parseCloudMedia(v: unknown): CloudMedia[] | undefined {
+/** 上游的 media (kind/path/name/mimeType) 或 artifacts (name/path/downloadUrl/signedUrl/mimeType/sizeBytes) -> CloudMedia; 没有返回 undefined。
+ * where 给了接入与账号时, 内部引用 / 相对路径 / 同 base 的地址改写成 Hub 代理地址; 签名直链原样用。 */
+export function parseCloudMedia(v: unknown, where?: CloudMediaAt): CloudMedia[] | undefined {
   if (!Array.isArray(v)) return undefined;
   const out: CloudMedia[] = [];
   for (const m of v.filter(isObj).slice(0, CLOUD_AGENT_MAX_MEDIA)) {
-    const url = [m.url, m.downloadUrl, m.path].map(text).find((u) => /^https?:\/\//i.test(u));
+    const refs = [m.signedUrl, m.url, m.downloadUrl, m.download_url, m.path].map(text);
+    const links = refs.map((u) => cloudMediaLink(u, where));
+    const direct = links.find((l) => l && "url" in l) as { url: string } | undefined;
+    const proxy = links.find((l) => l && "proxy" in l) as { proxy: string } | undefined;
+    const url = direct?.url ?? (proxy && where?.accountId ? cloudMediaProxyUrl(where.gateway, where.accountId, proxy.proxy) : undefined);
     const mime = text(m.mime) || text(m.mimeType);
-    const name = text(m.name) || text(m.filename);
+    // 名字优先取 Hark 路径 (path) 里的, 签名 / 下载地址的末段常是 download 之类
+    const name = cloudMediaName([text(m.name), text(m.filename)], [refs[4]!, ...refs.slice(0, 4)]);
     const size = typeof m.size === "number" ? m.size : typeof m.sizeBytes === "number" ? m.sizeBytes : undefined;
-    const kind = m.kind === "image" || (m.kind !== "file" && mime.startsWith("image/")) ? "image" : "file";
+    const kind = cloudMediaIsImage(m.kind, mime, [name, ...refs]) ? "image" : "file";
     if (!url && !name) continue;
     out.push({ kind, ...(name ? { name: name.slice(0, LABEL_MAX * 2) } : {}), ...(url ? { url } : {}), ...(mime ? { mime } : {}), ...(size !== undefined && size >= 0 ? { size } : {}) });
   }
@@ -169,11 +190,11 @@ export type CloudAgentWatch = {
 export type CloudAgentSentWatched = CloudAgentSent & { watch?: string };
 export type CloudAgentDirect = { base: string; events: string; token: string };
 
-// 远端事件流里客户端用到的几种: 逐字 (delta, text 是到目前为止的全文), 一条消息落定 (message, 带正文可先并进列表, 再节流重取),
+// 远端事件流里客户端用到的几种: 逐字 (delta, text 是到目前为止的全文; done 为这条回复的最后一帧, 别处发起的回复没有 message 事件, 靠它落定), 一条消息落定 (message, 带正文可先并进列表, 再节流重取),
 // 输入中 (typing), 快照里各项的动态 (activity), 单个账号的忙闲 (busy, 来自上游 activity 与 status 事件); 其余忽略。
 // agentId 是上游 botId, 新版上游的事件可能不带 (只有 accountId), 这时为 ""; projectId 是会话 (上游 projectId / conversationId / sessionId)
 export type CloudAgentStreamEvent =
-  | { type: "delta"; agentId: string; messageId: string; text: string; accountId?: string; projectId?: string; tools?: CloudLiveTool[]; media?: CloudMedia[] }
+  | { type: "delta"; agentId: string; messageId: string; text: string; accountId?: string; projectId?: string; tools?: CloudLiveTool[]; media?: CloudMedia[]; done?: true }
   | { type: "message"; agentId: string; messageId: string; accountId?: string; projectId?: string; role?: "user" | "assistant"; text?: string; tools?: CloudLiveTool[]; media?: CloudMedia[]; createdAt?: number }
   | { type: "typing"; agentId: string; active: boolean; accountId?: string; projectId?: string }
   // 云端快照里每一项的实时动态: 正在工作, 动态文字, 当前会话 (侧栏 "正在工作中" 用)
@@ -200,8 +221,8 @@ function liveActivity(snapshot: unknown): CloudLiveActivity[] {
   })).filter((a) => a.agentId);
 }
 
-/** 解析远端 SSE 的一条 data; 不认识的返回 null。 */
-export function parseCloudAgentStreamEvent(data: string): CloudAgentStreamEvent | null {
+/** 解析远端 SSE 的一条 data; 不认识的返回 null。where 给了附件才改写成代理地址。 */
+export function parseCloudAgentStreamEvent(data: string, where?: CloudMediaAt): CloudAgentStreamEvent | null {
   let e: unknown;
   try {
     e = JSON.parse(data);
@@ -223,15 +244,17 @@ export function parseCloudAgentStreamEvent(data: string): CloudAgentStreamEvent 
   }
   if (!agentId && !accountId) return null;
   const acc = accountId ? { accountId } : {};
+  if (where && accountId) where = { ...where, accountId };
   if (e.type === "message_delta") {
     const tools = liveTools(e.tools);
-    const media = parseCloudMedia(e.media);
-    return text(e.messageId) ? { type: "delta", agentId, messageId: text(e.messageId), text: typeof e.text === "string" ? e.text : "", ...acc, ...proj, ...(tools ? { tools } : {}), ...(media ? { media } : {}) } : null;
+    const media = parseCloudMedia(e.media, where);
+    const done = e.done === true ? { done: true as const } : {};
+    return text(e.messageId) ? { type: "delta", agentId, messageId: text(e.messageId), text: typeof e.text === "string" ? e.text : "", ...acc, ...proj, ...(tools ? { tools } : {}), ...(media ? { media } : {}), ...done } : null;
   }
   if (e.type === "message") {
     const role = msg.role === "user" ? "user" : msg.role === "assistant" || msg.role === "bot" ? "assistant" : undefined;
     const tools = liveTools(msg.tools);
-    const media = parseCloudMedia(msg.media);
+    const media = parseCloudMedia(msg.media, where);
     const at = typeof msg.createdAt === "number" ? { createdAt: msg.createdAt } : {};
     const body = typeof msg.text === "string" ? { text: msg.text } : {};
     return { type: "message", agentId, messageId: text(msg.id), ...acc, ...proj, ...(role ? { role } : {}), ...body, ...(tools ? { tools } : {}), ...(media ? { media } : {}), ...at };

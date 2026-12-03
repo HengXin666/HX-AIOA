@@ -38,3 +38,10 @@ export function statusTone(s?: string): Tone {
   if (/idle|online|ready|空闲|在线|done/.test(v)) return "success";
   return "muted";
 }
+
+/** 去掉一项, 返回新集合 (状态不原地改)。 */
+export function without(s: Set<string>, id: string): Set<string> {
+  const next = new Set(s);
+  next.delete(id);
+  return next;
+}

@@ -21,13 +21,20 @@ import androidx.compose.ui.unit.dp
 private val HOT_PCT = 90f
 private val CF_PCT = listOf(0f, 3f, 7f, 12f, 18f, 22f, 26f, 31f, 35f, 38f, 41f)
 private val CPU_SERIES = listOf(12f, 10f, 9f, 9f, 11f, 18f, 24f, 22f, 19f, 21f, 26f, 30f, 28f, 33f, 36f)
+internal val STATION_HOSTS = listOf(Triple("nas-01", true, listOf(36f, 62f, 82f)), Triple("vps", true, listOf(8f, 41f, 93f)), Triple("gpu-01", false, listOf(0f, 0f, 0f)))
+internal val STATION_PINS = listOf("terminal" to ("nas-01" to "终端 · 在线"), "container" to ("Docker" to "12 个容器"), "terminal" to ("vps" to "终端 · 在线"))
+
+/** 页面里每块砖外面套着长按菜单 (LongMenuBox 是一层 Box), 复刻时同样套一层。 */
+@Composable
+private fun HoldBox(content: @Composable () -> Unit) = Box { content() }
 
 @Composable
 private fun <T> Grid(items: List<T>, cols: Int, tile: @Composable (T, Modifier) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items.chunked(cols).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { tile(it, Modifier.weight(1f)) }
+                // 砖外面还套着长按菜单 (一层 Box), weight 传进去会落空, 第一块吃满整行把同行其余挤成 0 宽
+                row.forEach { Box(Modifier.weight(1f)) { tile(it, Modifier.fillMaxWidth()) } }
                 repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
@@ -56,8 +63,8 @@ fun ResourceStationPage() {
             Column(Modifier.padding(horizontal = PAGE_MARGIN), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column {
                     SectionTitle("钉住")
-                    Grid(listOf("terminal" to ("nas-01" to "终端 · 在线"), "container" to ("Docker" to "12 个容器"), "terminal" to ("vps-1" to "终端 · 在线")), 3) { (icon, t), m ->
-                        Panel(m.height(64.dp)) {
+                    Grid(STATION_PINS, 3) { (icon, t), m ->
+                        HoldBox { Panel(m.height(64.dp)) {
                             Row(Modifier.padding(horizontal = 12.dp).weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Icon(icon, c.text, 20.dp)
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -65,23 +72,22 @@ fun ResourceStationPage() {
                                     Text(t.second, c.textSecondary, 12)
                                 }
                             }
-                        }
+                        } }
                     }
                 }
                 Column {
                     SectionTitle("主机 · 3 台", action = "添加")
-                    val hosts = listOf(Triple("NAS-01", true, listOf(36f, 62f, 82f)), Triple("VPS-1", true, listOf(8f, 41f, 93f)), Triple("GPU-01", false, listOf(0f, 0f, 0f)))
-                    Grid(hosts.withIndex().toList(), 2) { (i, h), m ->
-                        Panel(m.heightIn(min = 120.dp)) {
+                    Grid(STATION_HOSTS.withIndex().toList(), 2) { (i, h), m ->
+                        HoldBox { Panel(m.heightIn(min = 120.dp)) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("%02d %s".format(i + 1, h.first), c.text, 11, Modifier.weight(1f), FontWeight.SemiBold)
+                                    Text("%02d %s".format(i + 1, h.first.uppercase()), c.text, 11, Modifier.weight(1f), FontWeight.SemiBold)
                                     if (h.second) LiveDot(c.success, 6.dp)
                                 }
                                 if (!h.second) Text("离线 · 3 小时前", c.textSecondary, 12)
                                 else { TileMeter("CPU", h.third[0]); TileMeter("内存", h.third[1]); TileMeter("磁盘", h.third[2]) }
                             }
-                        }
+                        } }
                     }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

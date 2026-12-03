@@ -14,7 +14,7 @@ import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.TopBarRound
 import com.hengxin.aioa.ui.bus.BusConvRow
 import com.hengxin.aioa.ui.bus.BusDomainRow
-import com.hengxin.aioa.ui.bus.BusFoldRow
+import com.hengxin.aioa.kit.PinFold
 import com.hengxin.aioa.kit.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -86,9 +86,9 @@ fun GroupList(model: ChatModel) {
                         item(key = e.key) {
                             val mod = Modifier.animateItem().enter(minOf(i, MAX_ENTER))
                             when (e) {
-                                is ListEntry.Conv -> BusConvRow(e.row, e.pinned, live(e.row.key), false, { g.openGroup(e.row.key) }, { dialog = ListDialog.Actions(e.row.key) }, mod)
+                                is ListEntry.Conv -> BusConvRow(e.row, live(e.row.key), false, { g.openGroup(e.row.key) }, { dialog = ListDialog.Actions(e.row.key) }, mod)
                                 is ListEntry.Domain -> BusDomainRow(e, { domain = e.name }, { dialog = ListDialog.DomainActions(e.name) }, mod)
-                                is ListEntry.Fold -> BusFoldRow(e, { pinsOpen = !pinsOpen }, mod)
+                                is ListEntry.Fold -> PinFold(e.hidden, e.open, { pinsOpen = !pinsOpen }, mod)
                             }
                         }
                     }
