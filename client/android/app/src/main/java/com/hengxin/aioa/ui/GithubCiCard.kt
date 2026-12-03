@@ -14,14 +14,14 @@ import com.hengxin.aioa.kit.TickPart
 import com.hengxin.aioa.kit.chartPalette
 
 // CI 成功率 (布局 v2 数据卡): 成功 / 失败 / 运行中 / 其他 四段的分段环, 中间是成功率; GitHub 页按各仓库最新一次, 仓库页按最近几次运行
-private const val PCT = 100
+private const val CI_PCT = 100
 private const val RING_SP = 17
 
 /** 一组 CI 结果里各状态的个数 (按 成功, 失败, 运行中, 其他 的顺序)。 */
 data class CiTally(val ok: Int, val failed: Int, val running: Int, val other: Int) {
     val total get() = ok + failed + running + other
     /** 成功率只算跑完的 (成功 + 失败), 都没跑完时为 null。 */
-    val rate: Int? get() = (ok + failed).takeIf { it > 0 }?.let { (ok * PCT + it / 2) / it }
+    val rate: Int? get() = (ok + failed).takeIf { it > 0 }?.let { (ok * CI_PCT + it / 2) / it }
 }
 
 fun ciTally(statuses: List<CiStatus?>): CiTally = CiTally(

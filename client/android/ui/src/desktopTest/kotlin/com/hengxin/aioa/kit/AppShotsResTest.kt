@@ -45,4 +45,6 @@ class AppShotsResTest {
     @Test fun GitHub_列表上半() = shot("res-01-github-top") { GithubListTopPage() }
     @Test fun GitHub_列表下半() = shot("res-02-github-bottom") { GithubListBottomPage() }
     @Test fun GitHub_仓库详情() = shot("res-03-github-repo") { GithubRepoPageShot() }
+    @Test fun Docker_容器列表() = shot("res-04-docker") { DockerListShot() }
+    @Test fun CF_额度与流量() = shot("res-05-cloudflare") { CfPageShot() }
 }
