@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { DM_PROJECT_ID, NOVICE_WORKSPACE_ID, type ProjectsFrame } from "@hx-aioa/protocol";
 import { OWNER_UID, type FakeWs } from "./chat-core";
 import { TEAM, projectCore } from "./project-kit";
+import { deleteGroup } from "../src/api-chat-delete";
 
 const framesOf = (ws: FakeWs, t: string) => ws.frames.filter((f) => f.t === t);
 const projects = (ws: FakeWs) => framesOf(ws, "projects") as unknown as ProjectsFrame[];
@@ -84,5 +85,22 @@ test("星标: 只回看得到的, 本人其它设备收到 stars 增量", async 
   assert.equal((await t.req("u_in", "PUT", "/stars", { stars: [{ k: "x", id: "1" }] })).status, 400);
   await t.flush();
   assert.deepEqual(projects(t.ws.u_in!)[0]?.stars, [{ k: "project", id: open }]);
+  assert.equal(projects(t.ws.u_out!).length, 0);
+});
+
+test("删群: 群在项目里时, 看得到项目的在线的人收到少了这个群的项目增量", async () => {
+  const t = online();
+  const p = await t.project("u_wa", { access: "workspace" });
+  t.projects.place("g1", p, 0);
+  await t.flush();
+  t.clear();
+  // 夹具没有插件与文件, 删群只关心项目增量
+  Object.assign(t.core, { plugins: { list: () => [] }, l2a: { publish() {} }, files: { dropGroup: async () => {} } });
+  await deleteGroup(t.core, "g1");
+  await t.flush();
+  for (const u of ["u_wa", "u_in"]) {
+    const ps = projects(t.ws[u]!).flatMap((f) => f.upsert?.projects ?? []);
+    assert.deepEqual(ps.map((x) => [x.id, x.chats.length]), [[p, 0]], u);
+  }
   assert.equal(projects(t.ws.u_out!).length, 0);
 });
