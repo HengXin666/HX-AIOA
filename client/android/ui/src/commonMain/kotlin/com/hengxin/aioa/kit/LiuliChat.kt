@@ -27,12 +27,12 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.materialkolor.palettes.CorePalette
 
-/** 一条在连发组里的位置 (bubbles.css §9 data-liuli-g): 名字只在组首与单条, 头像与尾巴只在组尾与单条。 */
+/** 一条在连发组里的位置 (bubbles.css §9 data-liuli-g): 头像在上 (data-liuli-avatar-position='top', 同 QQ / 微信), 名字, 头像与尾巴都只在组首与单条。 */
 enum class ChatGroup {
     Single, First, Mid, Last;
 
     val showsName: Boolean get() = this == Single || this == First
-    val showsAvatar: Boolean get() = this == Single || this == Last
+    val showsAvatar: Boolean get() = this == Single || this == First
 }
 
 /** 时间分隔: 插件给了就照写 ("" 不画), 否则第一条与隔 5 分钟以上的那条出 time。 */
@@ -102,21 +102,20 @@ const val ROLE_ADMIN_LABEL = "管理员"
 
 private val TAIL = androidx.compose.ui.graphics.vector.PathParser().parsePathString("M10 0V17H1Q0 17 .8 16.4C5.3 15.8 8.5 12.1 9 8V0Z")
 
-/** 四角半径, 顺序 左上 右上 右下 左下 (§18 表)。 */
+/** 四角半径, 顺序 左上 右上 右下 左下 (§18 表, 头像在上时 bubbles.css 1104-1115 改写: 组首与单条靠头像的上角 0 接尾巴, 组尾该角 6)。 */
 private fun corners(g: ChatGroup, mine: Boolean): List<Float> {
     val r = LiuliBubble.radius.value
     val j = LiuliBubble.joined.value
     val other = when (g) {
-        ChatGroup.First -> listOf(r, r, r, j)
+        ChatGroup.First, ChatGroup.Single -> listOf(0f, r, r, r)
         ChatGroup.Mid -> listOf(j, r, r, j)
-        ChatGroup.Last -> listOf(j, r, r, 0f)
-        ChatGroup.Single -> listOf(r, r, r, 0f)
+        ChatGroup.Last -> listOf(j, r, r, r)
     }
     // 自己的气泡左右镜像
     return if (mine) listOf(other[1], other[0], other[3], other[2]) else other
 }
 
-/** 气泡外形: 按组位置的圆角, 组尾与单条在底部靠头像一侧接一条 TG 尾巴 (与圆角合成一条路径, 半透明底不会叠出一道线)。 */
+/** 气泡外形: 按组位置的圆角, 组首与单条在顶部靠头像一侧接一条上下翻转的 TG 尾巴 (bubbles.css 1116-1129; 与圆角合成一条路径, 半透明底不会叠出一道线)。 */
 class LiuliBubbleShape(private val group: ChatGroup, private val mine: Boolean) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val k = density.density
@@ -127,13 +126,14 @@ class LiuliBubbleShape(private val group: ChatGroup, private val mine: Boolean) 
         if (!group.showsAvatar) return Outline.Generic(body)
         val tail = TAIL.toPath()
         val m = androidx.compose.ui.graphics.Matrix()
-        val top = size.height - LiuliBubble.TAIL_H * k
+        // 上下翻转 (scale(x, -1)): 尖角朝上贴头像, 平边接气泡顶边
+        val h = LiuliBubble.TAIL_H * k
         if (mine) {
-            m.translate(size.width - 1f * k + LiuliBubble.TAIL_W * k, top)
-            m.scale(-k, k)
+            m.translate(size.width - 1f * k + LiuliBubble.TAIL_W * k, h)
+            m.scale(-k, -k)
         } else {
-            m.translate(-LiuliBubble.TAIL_OUT * k, top)
-            m.scale(k, k)
+            m.translate(-LiuliBubble.TAIL_OUT * k, h)
+            m.scale(k, -k)
         }
         tail.transform(m)
         return Outline.Generic(Path.combine(PathOperation.Union, body, tail))
@@ -221,7 +221,7 @@ object LiuliMsgMotion {
 
 /**
  * 级联入场: index = 从最新一条往上数第几条 (越靠下越先出来), 晚 index x 28ms, 260ms 从下 10px 缩 0.98 浮入;
- * 缩放原点钉在头像那一侧的下角 (对方左下, 自己右下)。index 为 null 时不动 (翻历史出现的行)。
+ * 缩放原点钉在头像那一侧的上角 (对方左上, 自己右上)。index 为 null 时不动 (翻历史出现的行)。
  */
 fun Modifier.liuliMsgEnter(index: Int?, mine: Boolean): Modifier = composed {
     val still = LocalReduceMotion.current || LocalChatMotion.current == ChatMotion.Off
@@ -239,6 +239,6 @@ fun Modifier.liuliMsgEnter(index: Int?, mine: Boolean): Modifier = composed {
         scaleX = s
         scaleY = s
         translationY = (1f - k) * LiuliMsgMotion.DROP.toPx()
-        transformOrigin = if (mine) TransformOrigin(1f, 1f) else TransformOrigin(0f, 1f)
+        transformOrigin = if (mine) TransformOrigin(1f, 0f) else TransformOrigin(0f, 0f)
     }
 }
