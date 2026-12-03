@@ -1,0 +1,141 @@
+import {
+  CTX_DEFAULT_LIMIT,
+  CTX_MAX_LIMIT,
+  CTX_Q,
+  ctxDisplay,
+  renderCtx,
+  type CtxMe,
+  type CtxMsg,
+  type CtxRoom,
+  type CtxThread,
+  type Envelope,
+} from "@hx-aioa/protocol";
+import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND } from "../constants";
+import { ApiFail, clampInt, json } from "../http";
+import { type EventStore, groupOf } from "../store";
+import { ctxRooms } from "./access";
+import { CTX_AROUND_DEFAULT, CTX_AROUND_MAX, CTX_BUNDLE_MAX, CTX_CHAIN_DEPTH, CTX_REPLY_SCAN, ERR_CTX_ANCHOR, ERR_CTX_GONE, ERR_CTX_ROOM, NEWEST } from "./constants";
+import type { CtxReq } from "./route";
+import { CtxReader, outOf, textRes } from "./view";
+
+const MAX_SEQ = Number.MAX_SAFE_INTEGER;
+// 小于它的纯数字是 seq, 大于等于是毫秒时间戳
+const MS_FLOOR = 1e12;
+const SEQ_RE = /^\d+$/;
+
+export const gone = () => new ApiFail(404, CODE_NOT_FOUND, ERR_CTX_GONE);
+export const roomDenied = () => new ApiFail(403, CODE_FORBIDDEN, ERR_CTX_ROOM);
+export const bad = (text: string) => new ApiFail(400, CODE_BAD_REQUEST, text);
+
+const optInt = (raw: string | null, max: number): number | undefined => (raw === null ? undefined : clampInt(raw, 0, max));
+
+/** 时间参数: 毫秒或 ISO 8601; 不合法返回 null。 */
+export function timeOf(raw: string): number | null {
+  if (SEQ_RE.test(raw)) return Number(raw);
+  const t = Date.parse(raw);
+  return Number.isFinite(t) ? t : null;
+}
+
+export function lastOf(store: EventStore, room: string): Envelope | undefined {
+  return store.groupBefore(room, MAX_SEQ, 1)[0];
+}
+
+export function me(c: CtxReq): Response {
+  const g = c.grant;
+  return json({ id: g.id, name: g.name, scope: g.scope, perms: g.perms, triggers: g.triggers, expires: g.expires, head: c.core.store.head() } satisfies CtxMe);
+}
+
+export function rooms(c: CtxReq): Response {
+  const rd = new CtxReader(c.core, c.grant);
+  const list: CtxRoom[] = ctxRooms(c.core, c.grant).map((room) => {
+    const last = lastOf(c.core.store, room);
+    return { room, name: rd.roomName(room), members: c.core.rooms.count(room) + 1, active: last?.ts ?? c.core.chats.chat(room)?.updated ?? 0, head: last?.seq ?? 0 };
+  });
+  list.sort((a, b) => b.active - a.active);
+  if (outOf(c.url).format === "json") return json({ rooms: list });
+  return textRes(list.map((r) => `${r.room} ${r.name} (${r.members} 人, 最近 ${new Date(r.active).toISOString()}, head ${r.head})`).join("\n"));
+}
+
+function anchorSeq(store: EventStore, room: string, raw: string): number | null {
+  if (SEQ_RE.test(raw) && Number(raw) < MS_FLOOR) return Number(raw);
+  const t = timeOf(raw);
+  if (t === null) throw bad(ERR_CTX_ANCHOR);
+  return store.inChannel(room, store.lastBefore(room, t) ?? 0, 1)[0]?.seq ?? null;
+}
+
+export function messages(c: CtxReq): Response {
+  const sp = c.url.searchParams;
+  const room = sp.get(CTX_Q.room) ?? "";
+  const rd = new CtxReader(c.core, c.grant);
+  if (!rd.sees(room)) throw roomDenied();
+  const store = c.core.store;
+  const limit = clampInt(sp.get(CTX_Q.limit), CTX_DEFAULT_LIMIT, CTX_MAX_LIMIT) || CTX_DEFAULT_LIMIT;
+  const before = optInt(sp.get(CTX_Q.before), CTX_MAX_LIMIT);
+  const after = optInt(sp.get(CTX_Q.after), CTX_MAX_LIMIT);
+  const raw = sp.get(CTX_Q.anchor) ?? NEWEST;
+  let evs: Envelope[];
+  if (raw === NEWEST) evs = store.groupBefore(room, MAX_SEQ, before ?? limit);
+  else {
+    const seq = anchorSeq(store, room, raw);
+    const a = seq ? store.bySeq(seq) : null;
+    if (!a || groupOf(a) !== room || !rd.msg(a)) throw gone();
+    const half = Math.floor(limit / 2);
+    const [b, f] = before === undefined && after === undefined ? [half, limit - half - 1] : [before ?? 0, after ?? 0];
+    evs = [...store.groupBefore(room, a.seq, b), a, ...store.inChannel(room, a.seq, f)];
+  }
+  return rd.page(rd.all(evs), outOf(c.url), { room, head: store.head() });
+}
+
+/** 一条可见消息: 不存在, 不可见, 被 drop 一律 404。 */
+function visibleAt(rd: CtxReader, seq: number): { ev: Envelope; msg: CtxMsg; room: string } {
+  const ev = Number.isSafeInteger(seq) && seq > 0 ? rd.core.store.bySeq(seq) : null;
+  const room = ev ? groupOf(ev) : null;
+  const msg = ev && room && rd.sees(room) ? rd.msg(ev) : null;
+  if (!ev || !room || !msg) throw gone();
+  return { ev, msg, room };
+}
+
+/** 引用链往上, 只在同一群里, 遇到不可见的就停。 */
+export function chainOf(rd: CtxReader, ev: Envelope, room: string): CtxMsg[] {
+  const out: CtxMsg[] = [];
+  let cur = ev;
+  for (let i = 0; i < CTX_CHAIN_DEPTH && cur.reply; i++) {
+    const ref = rd.core.store.bySeq(cur.reply.seq);
+    const m = ref && groupOf(ref) === room ? rd.msg(ref) : null;
+    if (!ref || !m) break;
+    out.push(m);
+    cur = ref;
+  }
+  return out;
+}
+
+export function thread(c: CtxReq): Response {
+  const rd = new CtxReader(c.core, c.grant);
+  const { ev, msg, room } = visibleAt(rd, Number(c.params[0]));
+  const store = c.core.store;
+  const out = outOf(c.url);
+  const n = clampInt(c.url.searchParams.get("around"), CTX_AROUND_DEFAULT, CTX_AROUND_MAX);
+  const chain = chainOf(rd, ev, room);
+  const replies = rd.all(store.inChannel(room, ev.seq, CTX_REPLY_SCAN).filter((x) => x.reply?.seq === ev.seq));
+  const around = rd.all([...store.groupBefore(room, ev.seq, n), ...store.inChannel(room, ev.seq, n)]);
+  if (out.format === "text") {
+    const seen = new Map<number, CtxMsg>();
+    for (const m of [...chain, msg, ...replies, ...around]) seen.set(m.seq, m);
+    const r = renderCtx([...seen.values()], { maxChars: out.maxChars, names: rd.names });
+    return textRes(r.text, r.cursor);
+  }
+  const d = (list: CtxMsg[]) => ctxDisplay(list, rd.names);
+  return json({ root: d([msg])[0]!, chain: d(chain), replies: d(replies), around: d(around) } satisfies CtxThread);
+}
+
+export function bundle(c: CtxReq): Response {
+  const rd = new CtxReader(c.core, c.grant);
+  const seq = Number(c.params[0]);
+  const { ev, room } = visibleAt(rd, seq);
+  const refs = ev.kind === "event" ? ev.data.bundle?.refs : undefined;
+  if (!refs) throw gone();
+  // 转发来的原消息可能在范围外的群: 不透露那个群的名字
+  const label = rd.roomName(room);
+  const items = rd.all(c.core.store.bySeqs(refs.slice(0, CTX_BUNDLE_MAX))).map((m) => (rd.sees(m.room) ? m : { ...m, roomName: label }));
+  return rd.page(items, outOf(c.url), { seq, count: items.length });
+}

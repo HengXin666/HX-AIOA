@@ -23,6 +23,8 @@ function stubEnvelope(s: FavStub, seq: number): Envelope {
 type KeyHit = { meta: ChatMeta; agent: ChatAgent };
 
 // 群资料, 收藏 (存引用 + 一句摘要), 头像 (按内容哈希存, 永不变)
+const KEEP_FALSE = "ctx";
+
 export class ChatStore {
   readonly reads: ChatReads;
   // Agent 最近活跃 (#129): 只在内存, 合进主人视图, 最多每 30 分钟落库一次
@@ -102,7 +104,8 @@ export class ChatStore {
     if (Object.keys(patch).length) delete next.deleted;
     for (const [k, v] of Object.entries(patch)) {
       if (k === "read" && typeof v === "number" && v <= (cur.read ?? 0)) continue;
-      if (v === null || v === "" || v === false) delete (next as Record<string, unknown>)[k];
+      // ctx 关掉要留 false (#266), 其余 false 当清除
+      if (v === null || v === "" || (v === false && k !== KEEP_FALSE)) delete (next as Record<string, unknown>)[k];
       else (next as Record<string, unknown>)[k] = v;
     }
     this.write(next);

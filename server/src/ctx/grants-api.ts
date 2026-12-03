@@ -1,0 +1,124 @@
+import {
+  CTX_PERMS,
+  CTX_RULE_ACTIONS,
+  CTX_SCOPE_KINDS,
+  CTX_SETTING_TTL,
+  CTX_TRIGGERS,
+  CTX_TTL_DEFAULT_DAYS,
+  CTX_TTL_MAX_DAYS,
+  PATH_CTX_FILTER,
+  PATH_CTX_FILTERS,
+  PATH_CTX_GRANT,
+  PATH_CTX_GRANTS,
+  type CtxFilter,
+  type CtxGrantCreate,
+  type CtxGrantIssued,
+  type CtxPerm,
+  type CtxScope,
+  type CtxTrigger,
+} from "@hx-aioa/protocol";
+import { baseOf } from "../api-chats";
+import { CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, GET, POST, PUT } from "../constants";
+import { ROOM, type ReqCtx, type Route, route } from "../core";
+import { ApiFail, json } from "../http";
+import { bad, body, idParam, uidOf } from "../projects/access";
+import { issuerSeesScope } from "./access";
+import { CTX_NAME_MAX, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_NAME, ERR_CTX_NAME_TAKEN, ERR_CTX_PERMS, ERR_CTX_SCOPE } from "./constants";
+
+const SCOPE_PREFIX: Record<Exclude<CtxScope["kind"], "room">, string> = { workspace: "w:", project: "j:", domain: "d:" };
+const ID_MAX = 64;
+const conflict = (t: string) => new ApiFail(409, CODE_CONFLICT, t);
+const notFound = (t: string) => new ApiFail(404, CODE_NOT_FOUND, t);
+const isStrList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
+const subset = <T extends string>(v: unknown, all: readonly T[]): v is T[] => isStrList(v) && v.length > 0 && v.every((x) => (all as readonly string[]).includes(x));
+
+function scopeArg(v: unknown): CtxScope {
+  const s = (typeof v === "object" && v !== null ? v : {}) as Record<string, unknown>;
+  const kind = s.kind as CtxScope["kind"];
+  if (!CTX_SCOPE_KINDS.includes(kind)) throw bad(ERR_CTX_SCOPE);
+  if (kind === "room") {
+    if (typeof s.channel !== "string" || !s.channel || s.channel.length > ID_MAX) throw bad(ERR_CTX_SCOPE);
+    return { kind, channel: s.channel };
+  }
+  if (typeof s.id !== "string" || !s.id.startsWith(SCOPE_PREFIX[kind]) || s.id.length > ID_MAX) throw bad(ERR_CTX_SCOPE);
+  return { kind, id: s.id } as CtxScope;
+}
+
+function promptOf(base: string, name: string, token: string): string {
+  return [
+    `你是外接机器人 "${name}", 可以读 HX-AIOA 的聊天上下文, 被 @ 时干活。`,
+    "1. 安装 CLI hxaioa (见仓库 README), 然后登录:",
+    `   hxaioa ctx login ${base} ${token}`,
+    "2. 后台循环 `hxaioa ctx listen`, 每收到一个触发包就按里面的要求干活, 用 `hxaioa ctx send <群> <文字> --reply <seq>` 回帖。",
+    "3. 需要更多上下文时用 `hxaioa ctx read` / `thread` / `search`。令牌只给你一个人, 不要外传。",
+  ].join("\n");
+}
+
+async function issue(c: ReqCtx): Promise<Response> {
+  const uid = uidOf(c);
+  const b = await body(c);
+  const name = typeof b.name === "string" ? b.name.trim() : "";
+  if (!name || [...name].length > CTX_NAME_MAX) throw bad(ERR_CTX_NAME);
+  const scope = scopeArg(b.scope);
+  if (!issuerSeesScope(c.core, uid, scope)) throw new ApiFail(403, CODE_FORBIDDEN, ERR_CTX_SCOPE);
+  if (!subset<CtxPerm>(b.perms, CTX_PERMS)) throw bad(ERR_CTX_PERMS);
+  const triggers = b.triggers === undefined ? undefined : subset<CtxTrigger>(b.triggers, CTX_TRIGGERS) ? b.triggers : null;
+  if (triggers === null) throw bad("triggers 只能是 mention");
+  const filter = typeof b.filter === "string" && b.filter ? b.filter : undefined;
+  if (filter && !c.core.ctx.store.filter(uid, filter)) throw bad(ERR_CTX_FILTER);
+  const now = Date.now();
+  if (c.core.ctx.store.grants(uid).some((g) => g.expires > now && g.name === name)) throw conflict(ERR_CTX_NAME_TAKEN);
+  const setting = Number((await c.core.config.settings())[CTX_SETTING_TTL]);
+  const fallback = Number.isFinite(setting) && setting > 0 ? setting : CTX_TTL_DEFAULT_DAYS;
+  const want = typeof b.ttlDays === "number" && b.ttlDays > 0 ? b.ttlDays : fallback;
+  const ttlDays = Math.min(Math.max(1, Math.floor(want)), CTX_TTL_MAX_DAYS);
+  const req: CtxGrantCreate & { ttlDays: number } = { name, scope, perms: b.perms, ttlDays, ...(triggers ? { triggers } : {}), ...(filter ? { filter } : {}) };
+  const { grant, token } = await c.core.ctx.store.issue(uid, req, now);
+  return json({ grant, token, prompt: promptOf(baseOf(c.url), name, token) } satisfies CtxGrantIssued);
+}
+
+function list(c: ReqCtx): Response {
+  return json({ grants: c.core.ctx.store.grants(uidOf(c)) });
+}
+
+function revoke(c: ReqCtx): Response {
+  const id = idParam(c);
+  if (!c.core.ctx.store.revoke(uidOf(c), id)) throw notFound("外接令牌不存在");
+  c.core.ctx.revoked(id);
+  return json({ ok: true });
+}
+
+function filterArg(v: Record<string, unknown>, id: string): CtxFilter {
+  if (v.id !== id || typeof v.name !== "string" || v.v !== 1 || !Array.isArray(v.rules)) throw bad(ERR_CTX_FILTER_BAD);
+  for (const r of v.rules as Record<string, unknown>[]) {
+    const ok = typeof r === "object" && r !== null && typeof r.when === "object" && r.when !== null && CTX_RULE_ACTIONS.includes(r.do as CtxFilter["rules"][number]["do"]);
+    if (!ok || (r.do === "redact" && typeof r.pattern !== "string") || (r.do === "alias" && typeof r.as !== "string")) throw bad(ERR_CTX_FILTER_BAD);
+  }
+  return v as unknown as CtxFilter;
+}
+
+async function putFilter(c: ReqCtx): Promise<Response> {
+  const uid = uidOf(c);
+  const id = idParam(c);
+  if (!id || id.length > ID_MAX) throw bad(ERR_CTX_FILTER_BAD);
+  const f = filterArg(await body(c), id);
+  c.core.ctx.store.saveFilter(uid, f);
+  return json({ filter: f });
+}
+
+function delFilter(c: ReqCtx): Response {
+  const uid = uidOf(c);
+  const id = idParam(c);
+  if (c.core.ctx.store.grants(uid).some((g) => g.filter === id)) throw conflict(ERR_CTX_FILTER_USED);
+  if (!c.core.ctx.store.deleteFilter(uid, id)) throw notFound(ERR_CTX_FILTER);
+  return json({ ok: true });
+}
+
+export const CTX_GRANT_ROUTES: Route[] = [
+  route(GET, PATH_CTX_GRANTS, ROOM, list),
+  route(POST, PATH_CTX_GRANTS, ROOM, issue),
+  route(DELETE, PATH_CTX_GRANT, ROOM, revoke),
+  route(GET, PATH_CTX_FILTERS, ROOM, (c) => json({ filters: c.core.ctx.store.filters(uidOf(c)) })),
+  route(PUT, PATH_CTX_FILTER, ROOM, putFilter),
+  route(DELETE, PATH_CTX_FILTER, ROOM, delFilter),
+];

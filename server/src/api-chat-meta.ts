@@ -84,7 +84,7 @@ function parsePatch(raw: unknown): ChatPatch | string {
     if (raw.notice !== null && !(typeof raw.notice === "string" && raw.notice.length <= MAX_NOTICE_LENGTH)) return `notice 最多 ${MAX_NOTICE_LENGTH} 字`;
     out.notice = (raw.notice as string | null) ?? "";
   }
-  for (const k of ["pinned", "muted", "hideListening", "hideTyping"] as const) if (k in raw) out[k] = raw[k] === true;
+  for (const k of ["pinned", "muted", "hideListening", "hideTyping", "ctx"] as const) if (k in raw) out[k] = raw[k] === true;
   if ("read" in raw) {
     if (typeof raw.read !== "number") return "read 必须是 seq";
     out.read = raw.read;

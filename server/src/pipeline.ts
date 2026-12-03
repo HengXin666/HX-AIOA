@@ -72,6 +72,8 @@ export class Pipeline {
   ext?: PipelineExt;
   // 群名与旧 id 换成群 id, 不认得的名字自动建群 (#201); Hub 挂上, 测试里不挂就按原样
   channelOf?: (name: string) => string;
+  // 落库后的同步钩子 (外接令牌的 @ 判定, #266)
+  onSaved?: (ev: Envelope) => void;
   // 推送判定 (#259, 提醒设置与 notifyOf); Hub 挂上, 测试里不挂就照路由推
   notifies?: (ev: Envelope) => Promise<boolean>;
 
@@ -134,6 +136,7 @@ export class Pipeline {
     }
     const saved = this.store.put(ev);
     this.ext?.saved(saved);
+    this.onSaved?.(saved);
     await this.files?.track(previous, saved);
     await this.deliver(saved, sets);
     return saved;

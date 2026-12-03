@@ -1,0 +1,77 @@
+import { DOMAIN_TARGET_PREFIX, type CtxGrant, type CtxScope } from "@hx-aioa/protocol";
+import type { Core } from "../core";
+import { ownerSees } from "../room-access";
+
+/** 颁发账号看不看得到这个群: 主人同 ownerSees; 子号是成员, 或按 #259 看得到群所在项目。 */
+export function issuerSees(core: Core, uid: string, channel: string): boolean {
+  if (uid === core.users.ownerId()) return ownerSees(core, channel);
+  return !!core.rooms.member(channel, uid) || core.projects.canSeeChat(uid, channel);
+}
+
+// 范围里的域 id 带 "d:" 前缀, 库里的域 id 不带
+export const domainOf = (scope: Extract<CtxScope, { kind: "domain" }>) => (scope.id.startsWith(DOMAIN_TARGET_PREFIX) ? scope.id.slice(DOMAIN_TARGET_PREFIX.length) : scope.id);
+
+/** 群在不在范围里: 按 chat_place 实时算, 新放进来的群自动算。 */
+export function inScope(core: Core, scope: CtxScope, channel: string): boolean {
+  switch (scope.kind) {
+    case "room":
+      return channel === scope.channel;
+    case "domain":
+      return core.projects.placeOf(channel)?.domain === domainOf(scope);
+    case "project":
+      return core.projects.projectOf(channel) === scope.id;
+    case "workspace": {
+      const p = core.projects.projectOf(channel);
+      return !!p && core.projects.project(p)?.workspace === scope.id;
+    }
+  }
+}
+
+/** 群主关了外接, 或群已删除。 */
+export function ctxClosed(core: Core, channel: string): boolean {
+  const meta = core.chats.chat(channel);
+  return !!meta && (meta.ctx === false || !!meta.deleted);
+}
+
+/** 令牌看得到这个群 = 颁发账号看得到 ∩ 范围 ∩ 群没关外接。 */
+export function ctxSees(core: Core, g: CtxGrant, channel: string): boolean {
+  return !!channel && inScope(core, g.scope, channel) && !ctxClosed(core, channel) && issuerSees(core, g.uid, channel);
+}
+
+function candidates(core: Core, scope: CtxScope): string[] {
+  const places = (projects: string[]) => core.projects.places(projects).map((p) => p.channel);
+  switch (scope.kind) {
+    case "room":
+      return [scope.channel];
+    case "domain": {
+      const d = core.projects.domain(domainOf(scope));
+      return d ? core.projects.places([d.project]).filter((p) => p.domain === d.id).map((p) => p.channel) : [];
+    }
+    case "project":
+      return places([scope.id]);
+    case "workspace":
+      return places(core.projects.projects(scope.id).map((p) => p.id));
+  }
+}
+
+/** 令牌当前看得到的全部群。 */
+export function ctxRooms(core: Core, g: CtxGrant): string[] {
+  return candidates(core, g.scope).filter((ch) => ctxSees(core, g, ch));
+}
+
+/** 颁发时校验: 颁发账号看得到这个工作区 / 项目 / 域 / 群。 */
+export function issuerSeesScope(core: Core, uid: string, scope: CtxScope): boolean {
+  const owner = uid === core.users.ownerId();
+  switch (scope.kind) {
+    case "room":
+      return issuerSees(core, uid, scope.channel);
+    case "domain": {
+      const d = core.projects.domain(domainOf(scope));
+      return !!d && (owner || core.projects.canSee(uid, d.project));
+    }
+    case "project":
+      return !!core.projects.project(scope.id) && (owner || core.projects.canSee(uid, scope.id));
+    case "workspace":
+      return !!core.projects.workspace(scope.id) && (owner || core.projects.isSys(uid) || !!core.projects.workspaceRole(scope.id, uid));
+  }
+}

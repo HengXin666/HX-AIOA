@@ -1,0 +1,57 @@
+import { PATH_CTX, PATH_CTX_BUNDLE, PATH_CTX_FILE, PATH_CTX_LISTEN, PATH_CTX_ME, PATH_CTX_MESSAGES, PATH_CTX_ROOMS, PATH_CTX_SEARCH, PATH_CTX_SEND, PATH_CTX_THREAD, type CtxGrant } from "@hx-aioa/protocol";
+import { credentialOf } from "../auth";
+import { CODE_NOT_FOUND, CODE_RATE_LIMITED, CODE_UNAUTHORIZED, ERR_NOT_FOUND, ERR_RATE, GET, POST } from "../constants";
+import type { Core } from "../core";
+import { ApiFail, fail } from "../http";
+import { ERR_CTX_NOT_IMPL, ERR_CTX_TOKEN } from "./constants";
+import { listen } from "./listen";
+import { bundle, me, messages, rooms, thread } from "./read";
+import { search } from "./search";
+import { send } from "./send";
+
+export type CtxReq = { core: Core; req: Request; url: URL; params: string[]; grant: CtxGrant };
+type CtxRoute = { method: string; re: RegExp; run: (c: CtxReq) => Response | Promise<Response> };
+
+const r = (method: string, path: string, run: CtxRoute["run"]): CtxRoute => ({ method, re: new RegExp(`^${path.replace(/\{[^}]+\}/g, "([^/]+)")}$`), run });
+const notImpl = () => fail(404, ERR_CTX_NOT_IMPL, CODE_NOT_FOUND);
+
+const ROUTES: CtxRoute[] = [
+  r(GET, PATH_CTX_ME, me),
+  r(GET, PATH_CTX_ROOMS, rooms),
+  r(GET, PATH_CTX_MESSAGES, messages),
+  r(GET, PATH_CTX_THREAD, thread),
+  r(GET, PATH_CTX_BUNDLE, bundle),
+  r(GET, PATH_CTX_SEARCH, search),
+  r(GET, PATH_CTX_LISTEN, listen),
+  r(POST, PATH_CTX_SEND, send),
+  r(GET, PATH_CTX_FILE, notImpl),
+];
+
+const CTX_PATH_PREFIX = `${PATH_CTX}/`;
+export const isCtxPath = (path: string) => path.startsWith(CTX_PATH_PREFIX);
+export const isCtxWs = (url: URL) => url.pathname === PATH_CTX_LISTEN;
+
+/** 外接令牌认证: 过期, 吊销, 颁发账号已删都当无效。 */
+export async function grantOf(core: Core, req: Request, url: URL): Promise<CtxGrant | null> {
+  const g = await core.ctx.store.bySecret(credentialOf(req, url), req.headers.get("User-Agent"));
+  return g && core.users.get(g.uid) ? g : null;
+}
+
+/** /api/v1/ctx/* 入口: 只认外接令牌 (hxc_), 不走接入 key 与账号登录。 */
+export async function handleCtx(core: Core, req: Request, url: URL): Promise<Response> {
+  const grant = await grantOf(core, req, url);
+  if (!grant) return fail(401, ERR_CTX_TOKEN, CODE_UNAUTHORIZED);
+  if (!core.ctx.allow(grant.id)) return fail(429, ERR_RATE, CODE_RATE_LIMITED);
+  for (const x of ROUTES) {
+    if (x.method !== req.method) continue;
+    const m = x.re.exec(url.pathname);
+    if (!m) continue;
+    try {
+      return await x.run({ core, req, url, params: m.slice(1), grant });
+    } catch (e) {
+      if (e instanceof ApiFail) return fail(e.status, e.message, e.code);
+      throw e;
+    }
+  }
+  return fail(404, ERR_NOT_FOUND, CODE_NOT_FOUND);
+}
