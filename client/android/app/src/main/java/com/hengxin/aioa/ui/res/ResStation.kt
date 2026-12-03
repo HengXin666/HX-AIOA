@@ -51,6 +51,11 @@ import com.hengxin.aioa.ui.LongItem
 import com.hengxin.aioa.ui.SpacesSection
 import com.hengxin.aioa.ui.drive.DriveGate
 import com.hengxin.aioa.ui.drive.DrivePage
+import com.hengxin.aioa.ui.BOARD_DAILY
+import com.hengxin.aioa.ui.BOARD_SERVERS
+import com.hengxin.aioa.ui.SpaceManageSheet
+import com.hengxin.aioa.ui.cloudagent.CloudAgentBoard
+import com.hengxin.aioa.ui.cloudagent.isCloudAgentSpace
 import com.hengxin.aioa.ui.isTodoSpace
 import com.hengxin.aioa.ui.pluginSpaces
 import com.hengxin.aioa.ui.settings.CfUsagePage
@@ -68,14 +73,19 @@ class ResActions(
     val addSource: () -> Unit = {},
 )
 
-private enum class Part(val label: String) { PINNED("钉住"), HOSTS("主机"), STORAGE("存储"), CODE("代码"), SPACES("空间") }
+/**
+ * 资源站推到外壳的入口 (手机总线外壳给, 平板有总览一级页, 不给就不显示): 云 Agent 整页, 总览看板 (日常 / 服务器), GitHub 里的加来源。
+ */
+class ResNav(val openCloud: (() -> Unit)? = null, val openBoard: ((String) -> Unit)? = null, val addSource: () -> Unit = {})
+
+private enum class Part(val label: String) { PINNED("钉住"), HOSTS("主机"), STORAGE("存储"), CODE("代码"), BOARDS("看板"), SPACES("空间") }
 
 /**
  * 资源站 (S12, layouts-v2-screens-2.md): 钉住的工具, 主机砖, 存储 (网盘, CF 额度数据卡), 代码, 空间; 底部分区芯片点了滚到分区。
  * 子页 (主机详情, CF 额度, 网盘, GitHub, 空间) 在这里切, 返回键逐级退回站根。
  */
 @Composable
-fun ResourceStation(chat: ChatModel, act: ResActions) {
+fun ResourceStation(chat: ChatModel, act: ResActions, nav: ResNav = ResNav()) {
     var route by rememberSaveable { mutableStateOf("") }
     val back: () -> Unit = { route = parentOf(route) }
     BackHandler(enabled = route.isNotEmpty(), onBack = back)
@@ -94,7 +104,7 @@ fun ResourceStation(chat: ChatModel, act: ResActions) {
         route.startsWith(R_GH_REPO) -> GithubRepoPage(chat.github, route.removePrefix(R_GH_REPO), back)
         route == R_GH -> GithubPage(chat.github, back, { route = R_GH_REPO + it }, { route = R_GH_PICK }) { route = ""; act.addSource() }
         route.startsWith(R_SPACE) -> SpacePage(chat, route.removePrefix(R_SPACE), back)
-        else -> StationRoot(chat, act, pins) { route = it }
+        else -> StationRoot(chat, act, pins, nav) { route = it }
     }
 }
 
@@ -105,7 +115,7 @@ internal fun parentOf(route: String): String = when {
 }
 
 @Composable
-private fun StationRoot(chat: ChatModel, act: ResActions, pins: ResPins, go: (String) -> Unit) {
+private fun StationRoot(chat: ChatModel, act: ResActions, pins: ResPins, nav: ResNav, go: (String) -> Unit) {
     val c = Aioa.colors
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
@@ -114,6 +124,8 @@ private fun StationRoot(chat: ChatModel, act: ResActions, pins: ResPins, go: (St
     val tools = pinnedTools(pins, hosts)
     val spaces = pluginSpaces(chat.spaces.spaces)
     val gh = chat.github
+    var managing by rememberSaveable { mutableStateOf(false) }
+    if (managing) SpaceManageSheet(chat.spaces, 0) { managing = false }
     fun mark(p: Part) = Modifier.onGloballyPositioned { at[p] = it.positionInParent().y.toInt() }
     Box(Modifier.fillMaxSize()) {
         Column(
@@ -143,9 +155,14 @@ private fun StationRoot(chat: ChatModel, act: ResActions, pins: ResPins, go: (St
                     HomeRow("GitHub", sub, lead = { Glyph("github") }, end = { Go() }, onClick = { go(R_GH) })
                 }
             }
-            if (spaces.isNotEmpty()) Column(mark(Part.SPACES).enter(4)) {
-                SectionTitle(Part.SPACES.label, count = spaces.size)
-                SpaceTiles(spaces) { go(R_SPACE + it) }
+            nav.openBoard?.let { open -> Column(mark(Part.BOARDS).enter(4)) { Boards(open) } }
+            // 有空间 (含隐藏的) 就显示: "管理" 打开空间管理 (显示 / 隐藏, 排序, 图标); 云 Agent 网关空间推入云 Agent 整页
+            if (chat.spaces.spaces.isNotEmpty()) Column(mark(Part.SPACES).enter(5)) {
+                SectionTitle(Part.SPACES.label, count = spaces.size, action = TXT_MANAGE, onAction = { managing = true })
+                SpaceTiles(spaces) { id ->
+                    val cloud = nav.openCloud?.takeIf { chat.spaces.spaces.any { it.id == id && isCloudAgentSpace(it) } }
+                    if (cloud != null) cloud() else go(R_SPACE + id)
+                }
             }
         }
         val parts = Part.entries.filter { it in at }
@@ -165,6 +182,16 @@ private fun driveSub(): String = when {
     else -> "文件, 传输与预览"
 }
 
+/** 看板: 旧总览的日常 (需要我, 正在发生, 值得一看) 与服务器看板, 推入看板页。 */
+@Composable
+private fun Boards(open: (String) -> Unit) {
+    SectionTitle(Part.BOARDS.label)
+    ListGroup {
+        HomeRow("日常总览", "需要我, 正在发生, 值得一看", lead = { Glyph("gauge") }, end = { Go() }, onClick = { open(BOARD_DAILY) })
+        HomeRow("服务器看板", "设备与 CF 额度一览", divider = true, lead = { Glyph("server") }, end = { Go() }, onClick = { open(BOARD_SERVERS) })
+    }
+}
+
 /** 行尾箭头: 点进去是一页。 */
 @Composable
 internal fun Go() = Icon("chevron-right", Aioa.colors.textSecondary, 16.dp)
@@ -180,5 +207,7 @@ private fun SpacePage(chat: ChatModel, id: String, back: () -> Unit) {
     if (isTodoSpace(s)) return PageFrame(s.title, back, scroll = false) {
         com.hengxin.aioa.ui.todo.TodoBoard(chat.spaces, null, { ch, seq -> chat.groups.openAt(ch, seq) }, Modifier.weight(1f))
     }
+    // 云 Agent 网关空间 (平板, 或没有外壳入口时): 整页就是云 Agent, 它自己管列表 / 对话的滚动和返回
+    if (isCloudAgentSpace(s)) return PageFrame(s.title, back, scroll = false) { CloudAgentBoard(Modifier.weight(1f)) }
     PageFrame(s.title, back) { SpacesSection(chat, s.id) }
 }

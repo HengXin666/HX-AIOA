@@ -2,7 +2,6 @@ package com.hengxin.aioa.ui
 
 import com.hengxin.aioa.kit.DialogBackdrop
 import com.hengxin.aioa.kit.page
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -16,6 +15,15 @@ import androidx.compose.ui.window.DialogProperties
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.enter
 import com.hengxin.aioa.ui.chat.SubBar
+import android.text.format.DateFormat
+import android.text.format.DateUtils
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.platform.LocalContext
+import com.hengxin.aioa.kit.Text
+import com.hengxin.aioa.ui.bus.BusConvRow
+
+private val NOTE_PAD = 16.dp
 
 /** 域里面 (#135): 同样的会话行, 顶栏 "域 · n 个群 · m 条未读"; 盖住外壳, 返回回列表。 */
 @Composable
@@ -28,14 +36,31 @@ internal fun DomainPage(model: ChatModel, name: String, live: (String) -> String
         DialogBackdrop { Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             val unread = if (d.unread > 0) " · ${d.unread} 条未读" else ""
             SubBar(name, "域 · ${d.rows.size} 个群$unread", close, right = null)
-            LazyColumn(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            LazyColumn(Modifier.weight(1f)) {
                 d.rows.forEachIndexed { i, r ->
                     item(key = r.key) {
-                        ConvRow(r, r.pinned, i > 0, live(r.key), { g.openGroup(r.key) }, { onLong(r.key) }, Modifier.animateItem().enter(i))
+                        BusConvRow(r, r.pinned, live(r.key), false, { g.openGroup(r.key) }, { onLong(r.key) }, Modifier.animateItem().enter(i))
                     }
                 }
-                item(key = "note") { ListNote("长按群可移出这个域; 一个群只在一个域里, 标签可以打多个。") }
+                item(key = "note") { ListNote("长按群可移出这个域; 一个群只在一个域里, 标签可以打多个。", Modifier.padding(horizontal = NOTE_PAD)) }
             }
         } }
     }
+}
+
+@Composable
+internal fun listTime(ts: Long): String {
+    val context = LocalContext.current
+    return when {
+        DateUtils.isToday(ts) -> DateFormat.getTimeFormat(context).format(ts)
+        DateUtils.isToday(ts + DateUtils.DAY_IN_MILLIS) -> "昨天"
+        else -> DateUtils.formatDateTime(context, ts, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH)
+    }
+}
+
+/** 列表的空状态与说明文字。 */
+@Composable
+internal fun ListNote(text: String, modifier: Modifier = Modifier) {
+    Spacer(Modifier.height(8.dp))
+    Text(text, Aioa.colors.textSecondary, 13, modifier.padding(vertical = 16.dp), maxLines = 4)
 }

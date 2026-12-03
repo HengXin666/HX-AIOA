@@ -68,6 +68,56 @@ class BusNavTest {
         assertEquals(n, BusNav.saver.restore(saved))
     }
 
+    @Test
+    fun 云Agent_总线行推入_返回回总线() {
+        val n = path({ it.push(BusPage.Cloud) })
+        assertEquals(BusPage.Kind.CLOUD, n.top?.kind)
+        assertTrue(n.pop().atRoot)
+    }
+
+    @Test
+    fun 云Agent_从参与者或资源进_返回回站() {
+        val p = path({ it.push(BusPage.People) }, { it.push(BusPage.Cloud) })
+        assertEquals(BusPage.People, p.pop().top)
+        val r = path({ it.push(BusPage.Resources) }, { it.push(BusPage.Cloud) })
+        assertEquals(BusPage.Resources, r.pop().top)
+    }
+
+    @Test
+    fun Agent任务_从参与者进_返回回参与者() {
+        val n = path({ it.push(BusPage.People) }, { it.push(BusPage(BusPage.Kind.AGENTS)) })
+        assertEquals(BusPage.People, n.pop().top)
+    }
+
+    @Test
+    fun 看板_日常与服务器从资源进_返回回资源() {
+        val n = path({ it.push(BusPage.Resources) }, { it.push(BusPage(BusPage.Kind.BOARD, com.hengxin.aioa.ui.BOARD_DAILY)) })
+        assertEquals(BusPage.Resources, n.pop().top)
+        val s = path({ it.push(BusPage.Resources) }, { it.push(BusPage(BusPage.Kind.BOARD, com.hengxin.aioa.ui.BOARD_SERVERS)) })
+        assertEquals(BusPage.Kind.BOARD, s.top?.kind)
+    }
+
+    @Test
+    fun 提醒去看板_日常回根_云Agent空间进云Agent页_其余进看板() {
+        assertEquals(null, boardPage(com.hengxin.aioa.ui.BOARD_DAILY, false))
+        assertEquals(BusPage.Cloud, boardPage("widgets:hengxin666.cloud-agent", true))
+        assertEquals(BusPage(BusPage.Kind.BOARD, "widgets:todo"), boardPage("widgets:todo", false))
+    }
+
+    @Test
+    fun 云Agent存取往返不变() {
+        val n = path({ it.push(BusPage.People) }, { it.push(BusPage.Cloud) })
+        val saved = with(BusNav.saver) { androidx.compose.runtime.saveable.SaverScope { true }.save(n) }!!
+        assertEquals(n, BusNav.saver.restore(saved))
+    }
+
+    @Test
+    fun 云Agent行第二行_运行中优先_其次最近回复() {
+        assertEquals("2 个运行中", cloudLine(CloudSummary(2, "好的")))
+        assertEquals("好的", cloudLine(CloudSummary(0, "好的\n第二行")))
+        assertEquals("账号与对话", cloudLine(CloudSummary()))
+    }
+
     private fun row(key: String, view: String? = null, unread: Int = 0, atMe: Boolean = false) =
         GroupRowData(key, ChatMeta(key, key, null, false, false, 0, null, emptyList(), 0, view = view), null, unread, atMe)
 

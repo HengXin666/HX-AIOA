@@ -26,7 +26,6 @@ import androidx.compose.ui.platform.LocalContext
 import com.hengxin.aioa.config.AppearancePrefs
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.page
-import com.hengxin.aioa.ui.BOARD_DAILY
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.ChatScreen
 import com.hengxin.aioa.ui.HomeSearchPage
@@ -37,6 +36,7 @@ import com.hengxin.aioa.ui.NavDispatch
 import com.hengxin.aioa.ui.SettingsModel
 import com.hengxin.aioa.ui.SystemActions
 import com.hengxin.aioa.ui.Tab
+import com.hengxin.aioa.ui.cloudagent.isCloudAgentSpace
 import com.hengxin.aioa.ui.drive.DriveGate
 import com.hengxin.aioa.ui.settings.MeDeps
 import com.hengxin.aioa.ui.settings.MeHost
@@ -77,7 +77,10 @@ fun BusShell(chat: ChatModel, settings: () -> SettingsModel, actions: SystemActi
             Tab.AGENT -> push(BusPage(BusPage.Kind.AGENTS))
             Tab.RESOURCES -> push(BusPage.Resources)
             Tab.ME -> push(BusPage.Me)
-            Tab.OVERVIEW -> chat.spaces.board.let { b -> if (b == BOARD_DAILY) nav = nav.root() else push(BusPage(BusPage.Kind.BOARD, b)) }
+            Tab.OVERVIEW -> chat.spaces.board.let { b ->
+                val cloud = chat.spaces.spaces.any { it.id == b && isCloudAgentSpace(it) }
+                boardPage(b, cloud)?.let(push) ?: run { nav = nav.root() }
+            }
         }
     }
     val openMe: (SettingsPage) -> Unit = { p -> push(if (p == SettingsPage.ROOT) BusPage.Me else BusPage(BusPage.Kind.ME, p.name)) }
@@ -132,7 +135,7 @@ private fun Page(chat: ChatModel, page: BusPage, push: (BusPage) -> Unit, back: 
     val openGithub = { push(BusPage(BusPage.Kind.GITHUB)) }
     when (page.kind) {
         BusPage.Kind.PEOPLE -> PeopleStation(chat, push, back)
-        BusPage.Kind.RESOURCES -> ResourcesStation(chat)
+        BusPage.Kind.RESOURCES -> ResourcesStation(chat, push)
         BusPage.Kind.ME -> {
             // 从别处直达某个子页 (数据源, 成员): 子页返回回来源, 不经过我的列表
             val start = page.arg.takeIf { it.isNotEmpty() }?.let { a -> SettingsPage.entries.firstOrNull { it.name == a } } ?: SettingsPage.ROOT
@@ -148,6 +151,7 @@ private fun Page(chat: ChatModel, page: BusPage, push: (BusPage) -> Unit, back: 
             TrayPage(chat, leave)
         }
         BusPage.Kind.SYSTEM -> SystemPage(system, back)
+        BusPage.Kind.CLOUD -> CloudStation(back)
     }
 }
 

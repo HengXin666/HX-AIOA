@@ -3,13 +3,6 @@ package com.hengxin.aioa.ui.settings
 import android.content.Context
 import android.net.Uri
 import android.os.PowerManager
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -17,12 +10,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -36,16 +25,12 @@ import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.TopBarRound
 import com.hengxin.aioa.kit.ListGroup
-import com.hengxin.aioa.kit.pointerTap
-import androidx.compose.ui.graphics.Color
-import com.hengxin.aioa.kit.Text
+import com.hengxin.aioa.kit.MetaRow
+import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.ui.chat.ChatAvatar
 import com.hengxin.aioa.ui.people.roleName
 
-private const val NAME_SP = 17
 private const val DOT = " · "
-private val CARD_H = 72.dp
-private const val SUB_SP = 13
 private val AVATAR = 48.dp
 
 /** 根页摘要只读本机状态, 不碰 SettingsModel, 免得一进 "我的" 就拉起代理内核。 */
@@ -136,27 +121,23 @@ private fun PageRow(page: SettingsPage, value: String, selected: SettingsPage?, 
     NavRow(page.icon, page.title, value, selected == page) { open(page) }
 }
 
-/** 账号卡 (72): 头像 + 名 · 角色 + 服务器与在线; 右侧 ⇄ (44) 是身份 sheet, 卡身点进账号页。 */
+/** 账号卡: kit MetaRow (选中底由 kit 给) + 头像 + 名 · 角色 / 服务器, 右侧在线状态; ⇄ (44) 是身份 sheet, 卡身点进账号页。 */
 @Composable
 private fun AccountCard(who: String?, role: String, host: String, online: Boolean, selected: Boolean, onClick: () -> Unit, onIdentity: () -> Unit) {
     val c = Aioa.colors
-    ListGroup { Row(
-        Modifier.fillMaxWidth().background(if (selected) c.surfaceAlt else Color.Transparent).pointerTap(onClick)
-            .heightIn(min = CARD_H).padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        // 账号头像 (#144): 与侧栏同一来源 (Me.face), 没有或加载失败用昵称首字
-        val face by Me.face.collectAsState()
-        ChatAvatar(who ?: Me.label, face, AVATAR)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("${who ?: Me.name ?: stringResource(R.string.app_name)}$DOT$role", c.text, NAME_SP, weight = FontWeight.SemiBold)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                StatusDot(online)
-                val state = stringResource(if (online) R.string.status_online else R.string.status_offline)
-                Text(if (host.isEmpty()) state else "$host$DOT$state", c.textSecondary, SUB_SP)
-            }
-        }
-        TopBarRound("chevrons-up-down", false, onIdentity)
-    } }
+    // 账号头像 (#144): 与侧栏同一来源 (Me.face), 没有或加载失败用昵称首字
+    val face by Me.face.collectAsState()
+    val state = stringResource(if (online) R.string.status_online else R.string.status_offline)
+    ListGroup {
+        MetaRow(
+            "${who ?: Me.name ?: stringResource(R.string.app_name)}$DOT$role",
+            host,
+            status = state,
+            statusColor = if (online) c.success else c.warning,
+            selected = selected,
+            lead = { ChatAvatar(who ?: Me.label, face, AVATAR) },
+            end = { TopBarRound("chevrons-up-down", false, onIdentity) },
+            onClick = onClick,
+        )
+    }
 }

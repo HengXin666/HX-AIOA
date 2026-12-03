@@ -338,7 +338,7 @@ kit 的玻璃是 Haze (`kit/Glass.kt` 的 `Modifier.glass`, 背景源 `glassBack
 | `ui/chat/ChatMotion.kt` `NewMessagesChip` | 直接 `if` 显示, 实心主色 + 阴影 | 无进出动画, 计数变化不动, 非玻璃; 见 3.10 |
 | `ui/ChatThread.kt` | `animateItem()` 默认参数; 来消息在底部时 `animateScrollToItem(0)`; 本地行状态文字 "发送中" / "上传中 N%" / "发送失败, 点击重发" | 状态立即显示 (没有 200ms 延迟); 状态文字切换无动画; 失败无图标无抖动; 本地行 -> 服务端行 key 同为 `c<cid>` 但 `contentType` 取行的类, 子树重建, 状态行会突然消失; 已贴底时还额外 `animateScrollToItem` |
 | `ui/ChatBubble.kt` 高亮 `animateColorAsState` 默认 | 颜色过渡 | 应走 `color` token |
-| `ui/chat/ChatPresence.kt`, `ChatRoomBar.kt`, `ChatListRows.kt` | "X 正在输入…" 文字替换副标题/预览, 按 `until` 过期 | 无线程内打字气泡; 文字直接替换无 `crossfade`; 没有 300ms 延迟与 1000ms 最短显示 |
+| `ui/chat/ChatPresence.kt`, `ChatRoomBar.kt`, `bus/BusRows.kt` | "X 正在输入…" 文字替换副标题/预览, 按 `until` 过期 | 无线程内打字气泡; 文字直接替换无 `crossfade`; 没有 300ms 延迟与 1000ms 最短显示 |
 | `ui/cloudagent/CaAvatar.kt` | 转圈 900ms 一圈; 环 2600ms; bob 单程 950ms (来回 1.9s); 三点单程 550ms, `tween(delayMillis = i * 150)` | `infiniteRepeatable(tween)` 魔法数字; 转圈与 kit `Spinner` (800ms) 不一致; bob 持续摆动, 列表里多头像同时晃; 三点的延迟写在 tween 里, 每圈都加, 三个点周期不同会逐渐错乱 (应 `StartOffset`); 不受减弱模式控制 |
 | `ui/cloudagent/CaMessages.kt`, `CaChatParts.kt` | 工具卡状态标签 "执行中/完成/出错", "正在工作中…" 文字, `FailedNote` | 全部直接替换无过渡; 无流式光标; 错误条无进场; 状态不是单一胶囊而是散落文字; `CaThread.typing()` 为空 |
 | `kit/Card.kt` 按下 | `tween(AioaMotion.PRESS_MS, easeOut)` scale 0.97 | 应为 `press` 弹簧 |
