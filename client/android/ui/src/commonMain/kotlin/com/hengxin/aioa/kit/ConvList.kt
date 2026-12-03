@@ -1,13 +1,11 @@
-// HX-UI: Item。琉璃会话列表 (#256): 圆形头像, 名称 + 预览 (发送人: 内容), 右列上时间下未读胶囊; 无分隔线, 按下 = 主色实底圆角块。
-// 比例从琉璃视频 f08 / f19 实测 (列表宽 253px: 头像 35.5, 行距 59, 标题 12.6, 预览 11.1, 时间 ~9, 胶囊高 15), 按手机宽 412dp 放大 1.63 倍。
-// 颜色与状态照 qqnt-liuli-theme assets/lists.css (选中块圆角 12, 未读名字加粗 + 左缘主色竖条, 免打扰灰胶囊, 摘要淡到 0.72) 与 details.css (未读胶囊主色底)。
+// HX-UI: Item。琉璃会话列表 (#256): 排法与状态照 qqnt-liuli-theme assets/layout.css .recent-contact-item 与 lists.css (圆角 12, 外边距 0 6, 按下 brand 8%, 未读名字 600 + 左缘主色光条, 免打扰灰胶囊与摘要 0.72, 头像放大 1.06),
+// 置顶组照 pin-groups.css (底板 acrylic 28% + brand 9%, 独立标题, 收起剩 8 高); 尺寸照仓库 MetaRow (头像 40, 上下 12, 左右 16, 间距 12, 标题 15, 预览 12)。
 package com.hengxin.aioa.kit
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,8 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,44 +26,47 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
-
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-/** 会话头像直径 (视频 0.140 x 列表宽)。 */
-val CONV_AVATAR = 58.dp
-private val CONV_ROW = 96.dp
-private val CONV_START = 20.dp
-private val CONV_GAP = 16.dp
-private val CONV_END = 16.dp
-private val PILL_H = 24.dp
-private val PRESS_INSET_H = 8.dp
-private val PRESS_INSET_V = 2.dp
+/** 会话头像直径 (仓库 MetaRow 的 40)。 */
+val CONV_AVATAR = META_LEAD
+// layout.css: 行圆角 12, 左右外边距 6; 内边距补到 MetaRow 的 16
+private val ROW_MARGIN = 6.dp
+private val ROW_PAD_H = 10.dp
+private val ROW_PAD_V = 12.dp
+private val ROW_GAP = 12.dp
+private const val TITLE_SP = 15
+private const val PREVIEW_SP = 12
+private const val TIME_SP = 12
+private const val LETTER_SP = 15
+// lists.css §3: 未读光条 3x22, 圆角 0 3 3 0, 光晕 0 0 10 brand@.85; 免打扰摘要 0.72
 private val UNREAD_BAR_W = 3.dp
-private val UNREAD_BAR_H = 36.dp
-private const val TITLE_SP = 20
-private const val PREVIEW_SP = 18
-private const val TIME_SP = 14
-private const val PILL_SP = 14
+private val UNREAD_BAR_H = 22.dp
+private val UNREAD_GLOW = 10.dp
+private const val UNREAD_GLOW_ALPHA = 0.85f
 private const val MUTED_SUMMARY = 0.72f
-private const val MUTED_PILL = 0.16f
-private const val TIME_FADE = 0.8f
-private const val LETTER_SP = 22
-private const val PILL_MAX = 99
-private val FOLD_H = 40.dp
-private const val FOLD_SP = 14
-private const val FOLD_TURN = 90f
+// pin-groups.css: 底板 acrylic 28% 叠 brand 9%; 收起时剩 8 高; 时间列左侧 11 的图钉
+private const val PIN_SURFACE = 0.28f
+private const val PIN_WASH = 0.09f
+private val PIN_STUB = 8.dp
+private val PIN_ICON = 11.dp
 
 /** 一行会话的数据: 名称, 预览 (已拼好 "发送人: 内容"), 时间, 未读, 免打扰。 */
 data class ConvLine(val title: String, val preview: String, val time: String, val unread: Int = 0, val muted: Boolean = false)
+
+/** 在置顶组里的位置: 决定组底板的哪几个角是圆的 (pin-groups.css data-liuli-pin first / last / single)。 */
+enum class PinPos { First, Middle, Last, Single }
 
 /** 圆形头像: 有图画图 (裁成圆), 没有写首字 (玻璃圆)。群聊也是圆形。 */
 @Composable
@@ -79,80 +80,94 @@ fun ConvAvatar(image: ImageBitmap?, letter: String, modifier: Modifier = Modifie
     }
 }
 
+/** 置顶组底板的颜色 (pin-groups.css --ll-pin-surface + --ll-pin-wash)。 */
+@Composable
+private fun pinPlate() = Aioa.colors.accent.copy(alpha = PIN_WASH).compositeOver(Aioa.colors.acrylic.copy(alpha = PIN_SURFACE))
+
+private fun DrawScope.plate(pos: PinPos, color: androidx.compose.ui.graphics.Color) {
+    val r = CornerRadius(Liuli.radiusRow.toPx())
+    val top = if (pos == PinPos.First || pos == PinPos.Single) r else CornerRadius.Zero
+    val bottom = if (pos == PinPos.Last || pos == PinPos.Single) r else CornerRadius.Zero
+    val inset = ROW_MARGIN.toPx()
+    val path = Path().apply { addRoundRect(RoundRect(inset, 0f, size.width - inset, size.height, top, top, bottom, bottom)) }
+    drawPath(path, color)
+}
+
 /**
- * 会话行: 头像 | 名称 (大) / 预览 (小) | 右列上时间, 下未读胶囊 (与预览行对齐, 绝不和时间同一行)。
- * 行间无线; 按下时铺主色实底圆角块, 字换成主色上的字色。
+ * 会话行: 头像 | 名称 / 预览 | 右列上时间, 下未读数 (与预览行对齐, 绝不和时间同一行)。
+ * 行间无线; 按下 = 桌面 hover 态 (brand 8% 底 160ms, 头像放大 1.06 220ms)。pin 给了就画置顶组底板。
  */
 @Composable
-fun ConvRow(line: ConvLine, lead: @Composable () -> Unit, modifier: Modifier = Modifier, onClick: () -> Unit = {}, onLong: (() -> Unit)? = null) {
+fun ConvRow(line: ConvLine, lead: @Composable () -> Unit, modifier: Modifier = Modifier, onClick: () -> Unit = {}, onLong: (() -> Unit)? = null, pin: PinPos? = null) {
     val c = Aioa.colors
     var pressed by remember { mutableStateOf(false) }
-    val k by animateFloatAsState(if (pressed) 1f else 0f, tween(AioaMotion.PRESS_MS, easing = AioaMotion.standard), label = "press")
+    val tint = liuliStateTint(pressed)
+    val grow by animateFloatAsState(if (pressed) LiuliMotion.AVATAR_SCALE else 1f, liuliSpec(tween(LiuliMotion.DUR_MS, easing = LiuliMotion.ease)), label = "avatar")
     val unread = line.unread > 0
     val lit = unread && !line.muted
-    val ink = lerp(c.text, c.onAccent, k)
-    val soft = lerp(c.textSecondary, c.onAccent, k)
-    Row(
-        modifier.fillMaxWidth().heightIn(min = CONV_ROW)
-            .drawBehind {
-                val r = Liuli.radiusRow.toPx()
-                if (k > 0f) {
-                    val x = PRESS_INSET_H.toPx()
-                    val y = PRESS_INSET_V.toPx()
-                    drawRoundRect(c.accent.copy(alpha = k), Offset(x, y), Size(size.width - x * 2, size.height - y * 2), CornerRadius(r, r))
-                }
-                if (lit && k < 1f) {
+    val plateColor = if (pin != null) pinPlate() else null
+    val bar = c.accent
+    Box(modifier.fillMaxWidth().drawBehind { if (pin != null && plateColor != null) plate(pin, plateColor) }) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = ROW_MARGIN).clip(RoundedCornerShape(Liuli.radiusRow)).background(tint)
+                .drawBehind {
+                    if (!lit) return@drawBehind
                     val h = UNREAD_BAR_H.toPx()
-                    drawRoundRect(c.accent.copy(alpha = 1f - k), Offset(0f, (size.height - h) / 2), Size(UNREAD_BAR_W.toPx(), h), CornerRadius(UNREAD_BAR_W.toPx(), UNREAD_BAR_W.toPx()))
+                    val w = UNREAD_BAR_W.toPx()
+                    val y = (size.height - h) / 2
+                    glowBar(bar, Offset(0f, y), Size(w, h))
                 }
+                .pressState({ pressed = it }, onClick, onLong)
+                .heightIn(min = CONV_AVATAR + ROW_PAD_V * 2).padding(horizontal = ROW_PAD_H, vertical = ROW_PAD_V),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(ROW_GAP),
+        ) {
+            Box(Modifier.graphicsLayer { scaleX = grow; scaleY = grow }) { lead() }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(line.title, c.text, TITLE_SP, weight = if (unread) FontWeight.SemiBold else FontWeight.Medium)
+                Text(line.preview, c.textSecondary.copy(alpha = if (line.muted) MUTED_SUMMARY else 1f), PREVIEW_SP)
             }
-            .pointerInput(onClick, onLong) {
-                detectTapGestures(onPress = { pressed = true; tryAwaitRelease(); pressed = false }, onTap = { onClick() }, onLongPress = onLong?.let { l -> { _: Offset -> l() } })
-            }
-            .padding(start = CONV_START, end = CONV_END),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(CONV_GAP),
-    ) {
-        lead()
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(line.title, ink, TITLE_SP, Modifier.weight(1f), weight = if (unread) FontWeight.SemiBold else FontWeight.Medium)
-                if (line.time.isNotEmpty()) Text(line.time, soft.copy(alpha = TIME_FADE), TIME_SP)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(line.preview, soft.copy(alpha = if (line.muted) MUTED_SUMMARY else 1f), PREVIEW_SP, Modifier.weight(1f))
-                if (unread) UnreadPill(line.unread, line.muted, k)
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    if (pin != null) Icon("pin", c.textSecondary.copy(alpha = Label.TERTIARY / Label.SECONDARY), PIN_ICON)
+                    Text(line.time, c.textSecondary, TIME_SP)
+                }
+                if (unread) LiuliBadge(line.unread, line.muted) else Box(Modifier.height(18.dp))
             }
         }
     }
 }
 
-/** 未读胶囊: 主色底 + 主色上的字; 免打扰是正文色 16% 的灰胶囊。按下时反色 (lists.css 选中徽标)。 */
-@Composable
-fun UnreadPill(n: Int, muted: Boolean, pressed: Float = 0f) {
-    val c = Aioa.colors
-    val bg = if (muted) c.text.copy(alpha = MUTED_PILL) else lerp(c.accent, c.onAccent, pressed)
-    val fg = if (muted) c.textSecondary else lerp(c.onAccent, c.accent, pressed)
-    Box(Modifier.height(PILL_H).widthIn(min = PILL_H).clip(CircleShape).background(bg).padding(horizontal = 7.dp), contentAlignment = Alignment.Center) {
-        Text(if (n > PILL_MAX) "$PILL_MAX+" else "$n", fg, PILL_SP, weight = FontWeight.Medium)
+// lists.css 未读光条: 主色 3 宽, 右侧圆角, 外面一圈主色光
+private fun DrawScope.glowBar(color: androidx.compose.ui.graphics.Color, at: Offset, size: Size) {
+    val r = size.width
+    val glow = UNREAD_GLOW.toPx()
+    for (i in 3 downTo 1) {
+        val g = glow * i / 3
+        drawRoundRect(color.copy(alpha = UNREAD_GLOW_ALPHA * 0.12f), Offset(at.x, at.y - g / 2), Size(size.width + g, size.height + g), CornerRadius(r + g, r + g))
     }
+    val path = Path().apply { addRoundRect(RoundRect(at.x, at.y, at.x + size.width, at.y + size.height, CornerRadius.Zero, CornerRadius(r, r), CornerRadius(r, r), CornerRadius.Zero)) }
+    drawPath(path, color)
 }
 
-/** 置顶组的折叠头: "置顶 N ›", 展开时箭头转下。 */
+/** 置顶组的标题: "置顶 N" + 右侧箭头 (pin-groups.css .liuli-pin-heading); 收起时下面留 8 高的组底板。 */
 @Composable
 fun PinFold(count: Int, open: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
-    val c = Aioa.colors
-    val turn by animateFloatAsState(if (open) FOLD_TURN else 0f, tween(AioaMotion.STATE_MS, easing = AioaMotion.standard), label = "fold")
-    Row(
-        modifier.fillMaxWidth().height(FOLD_H).pointerTap(onToggle).padding(start = CONV_START, end = CONV_END),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Text("置顶 $count", c.textSecondary, FOLD_SP, weight = FontWeight.Medium)
-        Icon("chevron-right", c.textSecondary, 16.dp, Modifier.rotate(turn))
+    val plateColor = pinPlate()
+    val stub by animateFloatAsState(if (open) 0f else 1f, liuliToggle(), label = "stub")
+    Column(modifier.fillMaxWidth()) {
+        LiuliHeading("置顶 $count", open, onToggle, Modifier.padding(horizontal = ROW_MARGIN * 2 + 6.dp))
+        if (stub > 0f) Box(Modifier.fillMaxWidth().height(PIN_STUB * stub).drawBehind { plate(PinPos.Single, plateColor.copy(alpha = plateColor.alpha * stub)) })
     }
 }
 
 /** 预览行: 群里写 "发送人: 内容", 单聊与自己的备忘只写内容。 */
 fun previewOf(sender: String?, text: String): String = if (sender.isNullOrEmpty()) text else "$sender: $text"
 
+/** 置顶组里第 i 行 (共 n 行) 的位置。 */
+fun pinPos(i: Int, n: Int): PinPos = when {
+    n == 1 -> PinPos.Single
+    i == 0 -> PinPos.First
+    i == n - 1 -> PinPos.Last
+    else -> PinPos.Middle
+}

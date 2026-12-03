@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -21,6 +24,9 @@ private const val SCALE = 2f
 private const val SETTLE_MS = 1600L
 private const val FRAME_MS = 100L
 private const val OUT = "build/outputs/roborazzi/app"
+// 动效帧: 每 40ms 一帧, 出到 app/motion/<名字>/
+private const val MOTION_STEP_MS = 40L
+private const val MOTION_OUT = "$OUT/motion"
 // 同 App 壁纸默认压暗 35%
 private const val WALL_DIM = 0.35f
 
@@ -46,31 +52,59 @@ class AppShotsTest {
         }
     }
 
-    /** v9 首页 (#256): 只有深色, 铺内置壁纸, 主色从壁纸取 (同 App MainActivity 的 WallpaperHost + 琉璃取色)。 */
-    private fun liuliShot(name: String, page: @Composable () -> Unit) {
-        val out = File(OUT).apply { mkdirs() }
+    /** v9 首页 (#256) 的场景: 只有深色, 铺内置壁纸, 主色从壁纸取 (同 App MainActivity 的 WallpaperHost + 琉璃取色)。 */
+    private fun liuliScene(page: @Composable () -> Unit): ImageComposeScene {
         val wall = liuliDefaultWallpaper((W * SCALE).toInt(), (H * SCALE).toInt())
         val palette = liuliPalette(liuliSource(wall))
-        val scene = ImageComposeScene((W * SCALE).toInt(), (H * SCALE).toInt(), Density(SCALE)) {
+        return ImageComposeScene((W * SCALE).toInt(), (H * SCALE).toInt(), Density(SCALE)) {
             CompositionLocalProvider(LocalDensity provides Density(SCALE)) {
                 AioaTheme(Appearance(dark = true, liuli = palette)) {
                     WallpaperHost(Wallpaper(wall, WALL_DIM, 0.dp)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { page() } }
                 }
             }
         }
-        var t = 0L
-        while (t < SETTLE_MS) { scene.render(t * 1_000_000); t += FRAME_MS }
-        val image = scene.render(SETTLE_MS * 1_000_000)
-        File(out, "$name-dark.png").writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+    }
+
+    private fun ImageComposeScene.settle(from: Long = 0L): Long {
+        var t = from
+        while (t < from + SETTLE_MS) { render(t * 1_000_000); t += FRAME_MS }
+        return from + SETTLE_MS
+    }
+
+    private fun ImageComposeScene.save(file: File, at: Long) = file.writeBytes(render(at * 1_000_000).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+
+    private fun liuliShot(name: String, page: @Composable () -> Unit) {
+        val out = File(OUT).apply { mkdirs() }
+        val scene = liuliScene(page)
+        scene.save(File(out, "$name-dark.png"), scene.settle())
         scene.close()
-        println("琉璃源色 ${palette.source.hex()} 主色 ${palette.primary.hex()}")
+    }
+
+    /** 动效帧: 先停在 before, 改成 after (同一帧里), 然后每 40ms 截一帧, 截 ms 毫秒。 */
+    private fun motion(name: String, before: HomeState, after: HomeState, ms: Long) {
+        val out = File(MOTION_OUT, name).apply { mkdirs(); listFiles()?.forEach { it.delete() } }
+        val state: MutableState<HomeState> = mutableStateOf(before)
+        val scene = liuliScene { HomePage(state.value) }
+        val start = scene.settle()
+        Snapshot.withMutableSnapshot { state.value = after }
+        var t = 0L
+        while (t <= ms) {
+            scene.save(File(out, "%03d.png".format(t)), start + t)
+            t += MOTION_STEP_MS
+        }
+        scene.close()
     }
 
     @Test fun 首页() = liuliShot("01-home") { HomePage() }
     @Test fun 首页_新建() = liuliShot("02-new-sheet") { HomePage(Island.Start) }
-    @Test fun 首页_切换工作区树() = liuliShot("03-switch-tree") { HomePage(Island.Switch) }
-    @Test fun 首页_铃铛弹层() = liuliShot("04-bell-sheet") { HomePage(Island.Bell) }
-    @Test fun 首页_进行中展开() = liuliShot("05-activity-expanded") { HomePage(activityOpen = true) }
+    @Test fun 首页_切换工作区树() = liuliShot("03-switch-tree") { HomePage(HomeState(Island.Switch)) }
+    @Test fun 首页_星标树() = liuliShot("04-starred-tree") { HomePage(HomeState(Island.Switch, filter = WsFilter.STARRED, expanded = setOf("d:家里", "s:widgets:github"))) }
+    @Test fun 首页_铃铛弹层() = liuliShot("05-bell-sheet") { HomePage(Island.Bell) }
+    @Test fun 首页_进行中展开() = liuliShot("06-activity-expanded") { HomePage(activityOpen = true) }
+    @Test fun 首页_置顶展开() = liuliShot("07-pins-open") { HomePage(HomeState(pinsOpen = true)) }
+    @Test fun 动效_弹层升起() = motion("sheet-open", HomeState(), HomeState(Island.Start), 400)
+    @Test fun 动效_树展开() = motion("tree-expand", HomeState(Island.Switch, expanded = emptySet()), HomeState(Island.Switch, expanded = setOf("d:HX-AIOA")), 520)
+    @Test fun 动效_进行中展开() = motion("activity-expand", HomeState(), HomeState(activityOpen = true), 400)
     @Test fun 群聊() = shot("04-group-chat") { GroupChatPage() }
     @Test fun 资源站() = shot("05-resource-station") { ResourceStationPage() }
     @Test fun 主机详情() = shot("06-host-detail") { HostDetailPage() }

@@ -26,8 +26,9 @@ import com.hengxin.aioa.kit.AgentBrand
 import com.hengxin.aioa.kit.ConvRow
 import com.hengxin.aioa.kit.ConvLine
 import com.hengxin.aioa.kit.ConvAvatar
-import com.hengxin.aioa.kit.WsFolder
-import com.hengxin.aioa.kit.WsConv
+import com.hengxin.aioa.kit.WsNode
+import com.hengxin.aioa.kit.WsKind
+import com.hengxin.aioa.kit.WsLeaf
 import com.hengxin.aioa.kit.WsFilter
 import com.hengxin.aioa.kit.WorkspaceTree
 import com.hengxin.aioa.kit.Aioa
@@ -36,7 +37,7 @@ import com.hengxin.aioa.kit.IslandDock
 import com.hengxin.aioa.kit.IslandSpec
 import com.hengxin.aioa.kit.PAGE_MARGIN
 import com.hengxin.aioa.kit.QuickAction
-import com.hengxin.aioa.kit.QuickGrid
+import com.hengxin.aioa.kit.QuickMenu
 import com.hengxin.aioa.kit.SearchCapsule
 import com.hengxin.aioa.kit.SheetHeader
 import com.hengxin.aioa.kit.SheetSurface
@@ -51,7 +52,7 @@ private val ROWS = listOf(
     Triple("家里", "[新公告] 周末回来吗", 0),
 )
 
-/** v9 工作区首页 (#256 第二轮): 顶栏日期, 细搜索, 进行中折叠条, 圆形头像会话行, 三块分开的灵动岛; 点岛切换下面的弹层面。 */
+/** v9 工作区首页 (#256): 顶栏日期, 搜索框, 进行中折叠条, 圆形头像会话行, 三块分开的灵动岛; 点岛切换下面的弹层面。 */
 @Composable
 fun IslandGallery() {
     var open by remember { mutableStateOf<Island?>(null) }
@@ -69,7 +70,7 @@ fun IslandGallery() {
                 ROWS.forEach { (t, p, n) -> ConvRow(ConvLine(t, p, "12:41", n), { ConvAvatar(null, t) }) }
             }
             IslandDock(
-                IslandSpec("circle-plus", "新建"), IslandSpec("chevrons-up-down", "切换工作区", text = "HX-AIOA"), IslandSpec("bell", "需要我知道的事", 4),
+                IslandSpec("circle-plus", "新建"), IslandSpec("menu", "切换工作区", text = "HX-AIOA"), IslandSpec("bell", "需要我知道的事", 4),
                 open, { open = if (open == it) null else it }, Modifier.align(Alignment.BottomCenter),
             )
         }
@@ -84,16 +85,17 @@ private fun IslandSheetDemo(island: Island) {
     when (island) {
         Island.Start -> {
             SheetHeader("新建")
-            QuickGrid(listOf(QuickAction("g", "message-square-plus", "新建群"), QuickAction("w", "layers", "新建工作区")), {})
+            QuickMenu(listOf(QuickAction("g", "message-square-plus", "新建群"), QuickAction("w", "layers", "新建工作区")), {})
         }
         Island.Switch -> {
             SheetHeader("切换工作区")
             val ws = listOf(
-                WsFolder("", "总线", emptyList(), 24, false, false, true, 0),
-                WsFolder("HX-AIOA", "HX-AIOA", listOf(WsConv("dev", "开发群", "12:41"), WsConv("claude", "Claude", "12:30")), 2, true, true, true, 2),
-                WsFolder("家里", "家里", listOf(WsConv("home", "家里", "昨天")), 1, false, false, false, 1),
+                WsNode("", WsKind.ALL, "总线", emptyList(), 24, false, false, false, 0),
+                WsNode("d:HX-AIOA", WsKind.DOMAIN, "HX-AIOA", listOf(WsLeaf("dev", "开发群", "12:41"), WsLeaf("claude", "Claude", "12:30")), 2, true, true, true, 2),
+                WsNode("d:家里", WsKind.DOMAIN, "家里", listOf(WsLeaf("home", "家里", "昨天")), 1, false, false, false, 1),
+                WsNode("s:widgets:github", WsKind.SPACE, "GitHub", listOf(WsLeaf("graph", "贡献图", "", "git-branch")), 1, false, false, false, 0),
             )
-            WorkspaceTree(ws, WsFilter.ALL, {}, setOf("HX-AIOA"), {}, {}, {}, { _, _ -> }) { c, size -> ConvAvatar(null, c.title, size = size) }
+            WorkspaceTree(ws, WsFilter.ALL, {}, setOf("d:HX-AIOA"), {}, {}, {}, { _, _ -> }) { c, size -> ConvAvatar(null, c.title, size = size) }
         }
         Island.Bell -> {
             SheetHeader("需要我")

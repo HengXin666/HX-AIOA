@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.kit.CONV_AVATAR
+import com.hengxin.aioa.kit.PinPos
 import com.hengxin.aioa.kit.ConvLine
 import com.hengxin.aioa.kit.ConvRow
 import com.hengxin.aioa.kit.previewOf
@@ -21,11 +22,11 @@ private const val WAIT_PREFIX = "等你 · "
 private const val AT_PREFIX = "@我 · "
 
 /**
- * 首页会话行 (#256): kit ConvRow, 圆形头像 + 名称 / 预览 (群里 "发送人: 内容", Agent 活动顶替预览) + 右列上时间下未读胶囊。
+ * 首页会话行 (#256): kit ConvRow (琉璃会话行, 尺寸同 MetaRow), 圆形头像 + 名称 / 预览 (群里 "发送人: 内容", Agent 活动顶替预览) + 右列上时间下未读胶囊。
  * @我 与等人处理只在预览开头写中性字, 不着色。
  */
 @Composable
-fun BusConvRow(r: GroupRowData, live: String?, waiting: Boolean, onOpen: () -> Unit, onLong: () -> Unit, modifier: Modifier = Modifier) {
+fun BusConvRow(r: GroupRowData, live: String?, waiting: Boolean, onOpen: () -> Unit, onLong: () -> Unit, modifier: Modifier = Modifier, pin: PinPos? = null) {
     val meta = r.meta
     val last = r.last
     val sender = if (last == null || r.key == last.src || r.key == MessageDb.MEMO_GROUP || meta?.isDm == true) null else Names.of(last)
@@ -34,7 +35,7 @@ fun BusConvRow(r: GroupRowData, live: String?, waiting: Boolean, onOpen: () -> U
     ConvRow(
         ConvLine(meta?.title ?: r.key, lead + preview, last?.let { listTime(it.ts) }.orEmpty(), r.unread, r.muted),
         { GroupAvatar(r.key, meta, CONV_AVATAR) },
-        modifier, onOpen, onLong,
+        modifier, onOpen, onLong, pin,
     )
 }
 

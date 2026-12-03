@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,10 +41,14 @@ import com.hengxin.aioa.kit.LocalBackdrop
 import com.hengxin.aioa.kit.OfflineStrip
 import com.hengxin.aioa.kit.PAGE_MARGIN
 import com.hengxin.aioa.kit.PinFold
+import com.hengxin.aioa.kit.PinPos
+import com.hengxin.aioa.kit.LocalLiuli
+import com.hengxin.aioa.kit.liuliCascade
+import com.hengxin.aioa.kit.liuliToggle
+import com.hengxin.aioa.kit.pinPos
 import com.hengxin.aioa.kit.SearchCapsule
 import com.hengxin.aioa.kit.Skeleton
 import com.hengxin.aioa.kit.brandOf
-import com.hengxin.aioa.kit.enter
 import com.hengxin.aioa.kit.glassBackdrop
 import com.hengxin.aioa.kit.rememberGlassState
 import com.hengxin.aioa.ui.ChatModel
@@ -101,7 +106,7 @@ private fun NeedFace(n: Need, size: Dp) {
 }
 
 /**
- * 首页 (v9 #256 第二轮): 顶栏 (最新消息的相对日期 | 头像) + 细搜索 + 进行中折叠条 + 置顶组 + 会话列表 + 灵动岛 dock。
+ * 首页 (v9 #256): 顶栏 (最新消息的相对日期 | 头像) + 细搜索 + 进行中折叠条 + 置顶组 + 会话列表 + 灵动岛 dock。
  * 工作区: null 是全部会话, 否则是一个域。返回: 在某个域里先回全部会话; 再交给系统。
  */
 @Composable
@@ -142,10 +147,10 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
             }
         }
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val conv: @Composable (GroupRowData, Int) -> Unit = { r, i ->
-        BusConvRow(r, live(r.key), r.key in waiting, { g.openGroup(r.key) }, { dialog = ListDialog.Actions(r.key) }, Modifier.enter(minOf(i, MAX_ENTER)))
+    val conv: @Composable (GroupRowData, Int, PinPos?) -> Unit = { r, i, pin ->
+        BusConvRow(r, live(r.key), r.key in waiting, { g.openGroup(r.key) }, { dialog = ListDialog.Actions(r.key) }, Modifier.liuliCascade(minOf(i, MAX_ENTER)), pin)
     }
-    Box(Modifier.fillMaxSize()) {
+    CompositionLocalProvider(LocalLiuli provides true) { Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().glassBackdrop(glass)) {
             HomeTopBar(latest?.let { dayLabel(it, clock.value) }.orEmpty(), { open(BusPage.Me) }) { LetterFace(Me.name ?: BUS_TITLE) }
             Box(Modifier.padding(horizontal = PAGE_MARGIN)) { SearchCapsule("搜索会话, 文件, 指令", onSearch) }
@@ -156,7 +161,7 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = IslandSize.reserve + navBottom)) {
                 if (pinned.isNotEmpty()) {
                     item(key = "pins") { PinFold(pinned.size, pinsOpen, { pinsOpen = !pinsOpen }, Modifier.animateItem()) }
-                    if (pinsOpen) pinned.forEachIndexed { i, r -> item(key = r.key) { Box(Modifier.animateItem()) { conv(r, i) } } }
+                    if (pinsOpen) pinned.forEachIndexed { i, r -> item(key = r.key) { Box(Modifier.animateItem(liuliToggle(), liuliToggle(), liuliToggle())) { conv(r, i, pinPos(i, pinned.size)) } } }
                 }
                 // 置顶之后: "系统" 一行, 再是 "云 Agent" 一行 (有云 Agent 空间时), 只在全部会话里
                 if (folder == null) fixedRows(system, cloudOn, cloud, open)
@@ -164,8 +169,8 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
                     item(key = e.key) {
                         val mod = Modifier.animateItem()
                         when (e) {
-                            is ListEntry.Conv -> Box(mod) { conv(e.row, i) }
-                            is ListEntry.Domain -> BusDomainRow(e, { workspace = e.name }, { dialog = ListDialog.DomainActions(e.name) }, mod.enter(minOf(i, MAX_ENTER)))
+                            is ListEntry.Conv -> Box(mod) { conv(e.row, i, null) }
+                            is ListEntry.Domain -> BusDomainRow(e, { workspace = e.name }, { dialog = ListDialog.DomainActions(e.name) }, mod.liuliCascade(minOf(i, MAX_ENTER)))
                             is ListEntry.Fold -> Unit
                         }
                     }
@@ -185,7 +190,7 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
             backdrop = LocalBackdrop.current ?: glass,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
-    }
+    } }
     ListDialogs(g, dialog) { dialog = it }
 }
 

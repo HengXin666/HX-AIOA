@@ -32,7 +32,10 @@ data class AioaColors(
     val tertiary: Color = MatColor.warning,
     // 琉璃亚克力底 (玻璃的暗色调) 与高实一档 (弹层); 有壁纸取色时由主色混进中性色调得来
     val acrylic: Color = Liuli.tint,
-    val acrylicHigh: Color = Liuli.tint,
+    val acrylicHigh: Color = Liuli.tintHigh,
+    // 琉璃选中态 (M3 primaryContainer / onPrimaryContainer): 当前工作区, 分段选中; 没有壁纸取色时用主色 24% (panel.css .liuli-seg__item.is-active 的回退)
+    val primaryContainer: Color = accent.copy(alpha = 0.24f),
+    val onPrimaryContainer: Color = text,
 )
 
 /** 尺寸令牌: 圆角, 间距, 是否紧凑。 */
@@ -82,6 +85,7 @@ private fun AioaColors.with(o: Map<String, Color>): AioaColors {
         warning = c("warning", warning), danger = c("danger", danger),
         sidebar = c("sidebar", sidebar), popover = c("popover", popover), scrim = c("scrim", scrim),
         tertiary = c("tertiary", tertiary), acrylic = acrylic, acrylicHigh = acrylicHigh,
+        primaryContainer = primaryContainer, onPrimaryContainer = onPrimaryContainer,
     )
 }
 
@@ -124,13 +128,14 @@ fun tokensOf(a: Appearance): AioaTokens {
         lp != null -> Minimal.dark.copy(
             accent = lp.primary, onAccent = lp.onPrimary, tertiary = lp.tertiary, text = lp.onGlass, textSecondary = lp.onGlass2,
             acrylic = lp.acrylic, acrylicHigh = lp.acrylicHigh,
+            primaryContainer = lp.primaryContainer, onPrimaryContainer = lp.onPrimaryContainer,
         )
-        dyn != null -> Minimal.dark.copy(accent = dyn.primary, onAccent = contrastOn(dyn.primary), tertiary = dyn.tertiary)
+        dyn != null -> Minimal.dark.copy(accent = dyn.primary, onAccent = contrastOn(dyn.primary), tertiary = dyn.tertiary, primaryContainer = dyn.primary.copy(alpha = 0.24f))
         else -> Minimal.dark
     }
     // 顺序: 默认主题 (深色含壁纸取色, 其次系统取色) -> 主题插件 -> 用户自己选的强调色
     val base = a.theme?.let { default.with(if (a.dark) it.dark else it.light) } ?: default
-    val colors = a.accent?.let { base.copy(accent = it, onAccent = contrastOn(it)) } ?: base
+    val colors = a.accent?.let { base.copy(accent = it, onAccent = contrastOn(it), primaryContainer = if (lp == null) it.copy(alpha = 0.24f) else base.primaryContainer) } ?: base
     val metrics = if (a.compact) {
         AioaMetrics(radius = a.radius, gap = 8.dp, padding = 12.dp)
     } else {

@@ -1,10 +1,12 @@
 package com.hengxin.aioa.ui.bus
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import com.hengxin.aioa.kit.Island
 import com.hengxin.aioa.kit.IslandDock
 import com.hengxin.aioa.kit.IslandSpec
+import com.hengxin.aioa.kit.LocalLiuli
 import com.hengxin.aioa.kit.Sheet
 import com.hengxin.aioa.kit.islandOffset
 import com.hengxin.aioa.ui.ChatModel
@@ -41,7 +43,7 @@ internal fun HomeDock(
 ) {
     IslandDock(
         start = IslandSpec("circle-plus", NEW_TITLE),
-        main = IslandSpec("chevrons-up-down", SWITCH_TITLE, text = workspace ?: BUS_TITLE),
+        main = IslandSpec("menu", SWITCH_TITLE, text = workspace ?: BUS_TITLE),
         end = IslandSpec("bell", "需要我知道的事", needs.size),
         open = sheet,
         onTap = { setSheet(sheet.tap(it)) },
@@ -51,10 +53,12 @@ internal fun HomeDock(
     val island = sheet ?: return
     val close = { setSheet(null) }
     Sheet(close, rise = islandOffset(island)) {
-        when (island) {
-            Island.Start -> NewSheet { q -> close(); dialog(q.dialog) }
-            Island.Switch -> SwitchSheet(chat, workspace, { setWorkspace(it); close() }) { w, key -> setWorkspace(w); close(); chat.groups.openGroup(key) }
-            Island.Bell -> BellSheet(chat, needs, system) { p -> close(); open(p) }
+        CompositionLocalProvider(LocalLiuli provides true) {
+            when (island) {
+                Island.Start -> NewSheet { q -> close(); dialog(q.dialog) }
+                Island.Switch -> SwitchSheet(chat, workspace, { setWorkspace(it); close() }, { w, key -> setWorkspace(w); close(); chat.groups.openGroup(key) }) { p -> close(); open(p) }
+                Island.Bell -> BellSheet(chat, needs, system) { p -> close(); open(p) }
+            }
         }
     }
 }
