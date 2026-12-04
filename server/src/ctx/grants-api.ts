@@ -44,7 +44,7 @@ function scopeArg(v: unknown): CtxScope {
   return { kind, id: s.id } as CtxScope;
 }
 
-function promptOf(base: string, name: string, token: string): string {
+export function promptOf(base: string, name: string, token: string): string {
   return [
     `你是外接机器人 "${name}", 可以读 HX-AIOA 的聊天上下文, 被 @ 时干活。`,
     "1. 安装 CLI hxaioa (见仓库 README), 然后登录:",

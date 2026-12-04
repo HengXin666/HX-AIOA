@@ -132,7 +132,7 @@ export function putAgent(core: Core, channel: string, keyId: string, fn: (a: Cha
 }
 
 // 大版本的群提醒: 开关开着时只说明它会自己更新; 关着时请主人在群里回 "同意更新", 不用回 App (#166)
-function warnText(name: string, m: Missing, auto: boolean, left?: number): string {
+export function warnText(name: string, m: Missing, auto: boolean, left?: number): string {
   const head = left === undefined ? `${name} 有 ${m.version} 大版本可更新${m.source ? ` (来自 ${m.source})` : ""}` : `${name} 还没更新到 ${m.version} 大版本, 兼容期只剩 ${left} 天`;
   const how = auto
     ? `已开大更新自动执行, ${name} 下一轮会自己运行 hxaioa update`
