@@ -23,6 +23,7 @@ import { ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json } from "../http";
 import { bad, body, idParam, uidOf } from "../projects/access";
 import { issuerSeesScope } from "./access";
+import { CTX_MENTION_ROUTES, mentionArg } from "./mention";
 import { CTX_NAME_MAX, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_NAME, ERR_CTX_NAME_TAKEN, ERR_CTX_NO_OWNER, ERR_CTX_PERMS, ERR_CTX_SCOPE } from "./constants";
 
 const SCOPE_PREFIX: Record<Exclude<CtxScope["kind"], "room">, string> = { workspace: "w:", project: "j:", domain: "d:" };
@@ -66,6 +67,7 @@ async function issue(c: ReqCtx): Promise<Response> {
   if (!subset<CtxPerm>(b.perms, CTX_PERMS)) throw bad(ERR_CTX_PERMS);
   const triggers = b.triggers === undefined ? undefined : subset<CtxTrigger>(b.triggers, CTX_TRIGGERS) ? b.triggers : null;
   if (triggers === null) throw bad("triggers 只能是 mention");
+  const mention = b.mention === undefined ? undefined : mentionArg(c.core, b.mention);
   const filter = typeof b.filter === "string" && b.filter ? b.filter : undefined;
   if (filter && !c.core.ctx.store.filter(uid, filter)) throw bad(ERR_CTX_FILTER);
   const now = Date.now();
@@ -74,7 +76,7 @@ async function issue(c: ReqCtx): Promise<Response> {
   const fallback = Number.isFinite(setting) && setting > 0 ? setting : CTX_TTL_DEFAULT_DAYS;
   const want = typeof b.ttlDays === "number" && b.ttlDays > 0 ? b.ttlDays : fallback;
   const ttlDays = Math.min(Math.max(1, Math.floor(want)), CTX_TTL_MAX_DAYS);
-  const req: CtxGrantCreate & { ttlDays: number } = { name, scope, perms: b.perms, ttlDays, ...(triggers ? { triggers } : {}), ...(filter ? { filter } : {}) };
+  const req: CtxGrantCreate & { ttlDays: number } = { name, scope, perms: b.perms, ttlDays, ...(triggers ? { triggers } : {}), ...(filter ? { filter } : {}), ...(mention ? { mention } : {}) };
   const { grant, token } = await c.core.ctx.store.issue(uid, req, now);
   return json({ grant, token, prompt: promptOf(baseOf(c.url), name, token) } satisfies CtxGrantIssued);
 }
@@ -123,4 +125,5 @@ export const CTX_GRANT_ROUTES: Route[] = [
   route(GET, PATH_CTX_FILTERS, ROOM, (c) => json({ filters: c.core.ctx.store.filters(uidOf(c)) })),
   route(PUT, PATH_CTX_FILTER, ROOM, putFilter),
   route(DELETE, PATH_CTX_FILTER, ROOM, delFilter),
+  ...CTX_MENTION_ROUTES,
 ];

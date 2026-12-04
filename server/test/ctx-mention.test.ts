@@ -1,0 +1,156 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { CTX_SETTING_ISSUER_PREFIX, PATH_SETTINGS, ctxBotName, ctxMention, ctxMentionAllows, type CtxChatBot, type CtxMention, type CtxScope, type Envelope, type Project } from "@hx-aioa/protocol";
+import { CONFIG_ROUTES } from "../src/api-config";
+import { allowed, type Principal } from "../src/core";
+import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
+import { handleCtx } from "../src/ctx/route";
+import { CtxService } from "../src/ctx/service";
+import { BASE, OWNER_UID, call, chatCore, memberWho, ownerWho } from "./chat-core";
+
+const WS = "w:team";
+const G1 = "1001";
+const G3 = "1003";
+const ISSUER = "u_in";
+const PEER = "u_two";
+const OTHER = "u_three";
+const OUTSIDER = "u_out";
+const BOT = "Codex";
+const ROUTE_ROOM = { action: "push", channels: ["ws"], reason: "测试" } as const;
+const proj = (id: string, access: Project["access"]): Project => ({ id, workspace: WS, name: id, access, status: "active", createdBy: OWNER_UID, created: 1, ord: 0 });
+
+// 工作区 team: u_in, u_two, u_three 是成员; j:a 工作区可见 (G1), j:b 邀请制 (G3); u_out 不在工作区
+function setup() {
+  const t = chatCore([ISSUER, PEER, OTHER, OUTSIDER]);
+  const ctx = new CtxService(t.sql, null, () => t.core);
+  const settings: Record<string, unknown> = {};
+  Object.assign(t.core, { ctx, config: { settings: async () => settings } });
+  t.core.pipeline.onSaved = (ev) => ctx.onSaved(ev);
+  t.projects.ensureWorkspace({ id: WS, name: "团队", createProject: "anyone", builtin: false, ord: 1 });
+  for (const u of [ISSUER, PEER, OTHER]) t.projects.joinWorkspace(WS, u, "member");
+  t.projects.ensureProject(proj("j:a", "workspace"));
+  t.projects.ensureProject(proj("j:b", "invite"));
+  t.projects.place(G1, "j:a", 0);
+  t.projects.place(G3, "j:b", 0);
+  const at = (id: string, from: string, extra: Partial<Envelope> = {}) =>
+    t.core.pipeline.fromInput({ kind: "event", channel: G1, mentions: [ctxMention(id)], data: { title: "@Codex", severity: "normal" } } as never, { source: { id: `user:${from}`, name: from, type: "user" }, by: from, ...extra } as never, ROUTE_ROOM);
+  const bot = (id: string) =>
+    t.core.pipeline.fromInput({ kind: "event", channel: G1, mentions: [ctxMention(id)], data: { title: "@Codex", severity: "normal" } } as never, { source: { id: "agent:k1", name: "别人的 Agent", type: "agent" } }, ROUTE_ROOM);
+  const ctxReq = async (token: string, method: string, path: string, body?: unknown) => {
+    const url = new URL(BASE + "/api/v1/ctx" + path);
+    const res = await handleCtx(t.core, new Request(url, { method, headers: { Authorization: `Bearer ${token}` }, ...(body ? { body: JSON.stringify(body) } : {}) }), url);
+    const text = await res.text();
+    return { status: res.status, body: (text && (res.headers.get("Content-Type") ?? "").includes("json") ? JSON.parse(text) : null) as Record<string, any> };
+  };
+  const grant = async (scope: CtxScope = { kind: "project", id: "j:a" }, mention?: CtxMention) => {
+    const r = await ctx.store.issue(ISSUER, { name: BOT, scope, perms: ["read", "listen", "send"], ttlDays: 90, ...(mention ? { mention } : {}) });
+    // 每次从 cursor 开始看有没有触发
+    const fired = async (cursor: number) => (await ctxReq(r.token, "GET", `/listen?cursor=${cursor}&wait=0&format=json`)).body?.trigger !== undefined;
+    return { ...r, fired, send: (b: unknown) => ctxReq(r.token, "POST", "/send", b) };
+  };
+  const api = (who: Principal, method: string, path: string, body?: unknown) => call(t.core, CTX_GRANT_ROUTES, who, method, path, body).catch((e) => ({ status: e.status as number, body: {} as Record<string, unknown> }));
+  const bots = async (who: Principal, ch = G1) => {
+    const r = await api(who, "GET", `/api/v1/chats/${ch}/ctx`);
+    return { status: r.status, bots: (r.body.bots ?? []) as CtxChatBot[] };
+  };
+  return { ...t, ctx, settings, at, bot, grant, api, bots };
+}
+
+test("谁能 @: 默认只有颁发者, all 放行看得到本群的人与 Agent, list 只放行名单与颁发者", async () => {
+  const t = setup();
+  const self = await t.grant();
+  let head = t.store.head();
+  await t.at(self.grant.id, PEER);
+  await t.bot(self.grant.id);
+  assert.equal(await self.fired(head), false);
+  await t.at(self.grant.id, ISSUER);
+  assert.equal(await self.fired(head), true);
+
+  const all = await t.grant(undefined, { mode: "all" });
+  head = t.store.head();
+  await t.at(all.grant.id, PEER);
+  assert.equal(await all.fired(head), true);
+  head = t.store.head();
+  await t.bot(all.grant.id);
+  assert.equal(await all.fired(head), true);
+
+  t.ctx.store.revoke(ISSUER, self.grant.id);
+  t.ctx.store.revoke(ISSUER, all.grant.id);
+  const list = await t.grant(undefined, { mode: "list", users: [PEER] });
+  head = t.store.head();
+  await t.at(list.grant.id, OTHER);
+  await t.bot(list.grant.id);
+  assert.equal(await list.fired(head), false);
+  await t.at(list.grant.id, PEER);
+  assert.equal(await list.fired(head), true);
+  head = t.store.head();
+  await t.at(list.grant.id, ISSUER);
+  assert.equal(await list.fired(head), true);
+});
+
+test("颁发与修改 mention: 格式与账号校验, 只有颁发者能改, 改完立刻生效", async () => {
+  const t = setup();
+  const issue = (mention: unknown) => t.api(memberWho(ISSUER), "POST", "/api/v1/ctx-grants", { name: "A", scope: { kind: "project", id: "j:a" }, perms: ["listen"], mention });
+  assert.equal((await issue({ mode: "everyone" })).status, 400);
+  assert.equal((await issue({ mode: "list", users: [] })).status, 400);
+  assert.equal((await issue({ mode: "list", users: ["u_nobody"] })).status, 400);
+  const ok = await issue({ mode: "list", users: [PEER, PEER] });
+  assert.equal(ok.status, 200);
+  const id = (ok.body.grant as { id: string; mention: CtxMention }).id;
+  assert.deepEqual((ok.body.grant as { mention: CtxMention }).mention, { mode: "list", users: [PEER] });
+  assert.equal((await t.api(memberWho(PEER), "PATCH", `/api/v1/ctx-grants/${id}`, { mention: { mode: "all" } })).status, 404);
+  assert.equal((await t.api(memberWho(ISSUER), "PATCH", `/api/v1/ctx-grants/${id}`, { mention: { mode: "x" } })).status, 400);
+  const p = await t.api(memberWho(ISSUER), "PATCH", `/api/v1/ctx-grants/${id}`, { mention: { mode: "self" } });
+  assert.equal(p.status, 200);
+  assert.deepEqual(t.ctx.store.grant(id)!.mention, { mode: "self" });
+});
+
+test("本群在读: 看得到本群的人都能看, 带颁发者与 canMention, 不含范围外, 关外接, 过期的; 读不到的 403", async () => {
+  const t = setup();
+  const g = await t.grant();
+  await t.grant({ kind: "room", channel: G3 });
+  const mine = await t.bots(memberWho(ISSUER));
+  assert.equal(mine.status, 200);
+  assert.deepEqual(mine.bots, [{ id: ctxMention(g.grant.id), name: `${ISSUER}的${BOT}`, issuer: { id: ISSUER, name: ISSUER }, canMention: true }]);
+  const peer = await t.bots(memberWho(PEER));
+  assert.equal(peer.bots.length, 1);
+  assert.equal(peer.bots[0]!.canMention, false);
+  assert.ok(!JSON.stringify(peer.bots).includes("prefix"));
+  assert.equal((await t.bots(ownerWho)).bots.length, 1);
+  assert.equal((await t.bots(memberWho(OUTSIDER))).status, 403);
+  const keyOnly: Principal = { owner: false, key: { id: "k1", scopes: ["events:read"], channels: ["*"] } as never };
+  assert.equal((await t.bots(keyOnly)).status, 403);
+  t.chats.patchChat(G1, { ctx: false });
+  assert.deepEqual((await t.bots(memberWho(PEER))).bots, []);
+  t.chats.patchChat(G1, { ctx: true });
+  t.sql.exec("UPDATE ctx_grant SET body = json_set(body, '$.expires', 1) WHERE id = ?", g.grant.id);
+  assert.deepEqual((await t.bots(memberWho(PEER))).bots, []);
+});
+
+test("显示名: 默认 颁发者的令牌名 (回帖与在读一致); 系统管理员关掉前缀后只显示令牌名", async () => {
+  const t = setup();
+  const g = await t.grant();
+  const r = await g.send({ room: G1, text: "收到" });
+  assert.equal(r.status, 200);
+  assert.equal(t.store.bySeq(r.body.seq as number)!.source.name, `${ISSUER}的${BOT}`);
+  t.settings[CTX_SETTING_ISSUER_PREFIX] = false;
+  const r2 = await g.send({ room: G1, text: "再收到" });
+  assert.equal(t.store.bySeq(r2.body.seq as number)!.source.name, BOT);
+  assert.equal((await t.bots(memberWho(PEER))).bots[0]!.name, BOT);
+});
+
+test("前缀开关是实例设置: 只有系统管理员 (主人) 能改", () => {
+  const patch = CONFIG_ROUTES.find((r) => r.method === "PATCH" && r.path === PATH_SETTINGS)!;
+  assert.equal(allowed(memberWho(PEER), patch.need), false);
+  assert.equal(allowed(ownerWho, patch.need), true);
+});
+
+test("协议纯函数: 没有 mention 按仅自己, 非账号发送者只有 all 放行, 显示名前缀可关", () => {
+  const g = { uid: ISSUER };
+  assert.equal(ctxMentionAllows(g, ISSUER), true);
+  assert.equal(ctxMentionAllows(g, PEER), false);
+  assert.equal(ctxMentionAllows({ ...g, mention: { mode: "list", users: [PEER] } }, undefined), false);
+  assert.equal(ctxMentionAllows({ ...g, mention: { mode: "all" } }, undefined), true);
+  assert.equal(ctxBotName("小明", "助手", true), "小明的助手");
+  assert.equal(ctxBotName("小明", "助手", false), "助手");
+});
