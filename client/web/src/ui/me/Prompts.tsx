@@ -1,39 +1,114 @@
-import { checkPrompt, promptPreview, PROMPT_GROUPS, type PromptItem } from "@hx-aioa/protocol";
-import { CodeBlock } from "@hx/ui/agent";
+import { PROMPT_GROUPS, type PromptItem, type PromptStale } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
-import { Field } from "@hx/ui/ui/field";
 import { Item, ItemContent, ItemGroup, ItemMeta, ItemTitle } from "@hx/ui/ui/item";
-import { Textarea } from "@hx/ui/ui/textarea";
-import { useState } from "react";
+import { ArrowLeft, Workflow } from "lucide-react";
+import type { ReactNode } from "react";
 import { toast } from "sonner";
-import { link } from "../../app/router";
-import { LOCALE, TXT_LOADING } from "../../core/constants";
-import { diffCount, diffText, lineDiff } from "../../core/prompt-diff";
+import { link, useLoc } from "../../app/router";
+import { TXT_LOADING } from "../../core/constants";
 import { prompts, usePrompts } from "../../core/prompts";
-import { KitActions, KitBlock, KitFacts, KitFold, KitQuiet, KitSection, KitTable, KitTree, type KitTreeGroup } from "../kit";
+import { KitBlock, KitNotice, KitQuiet, KitTree, type KitTreeGroup } from "../kit";
 import { errText } from "./parts";
+import { PromptEditor } from "./PromptEditor";
+import { fullSel, PromptFull } from "./PromptFull";
+import { FULL_SEG, PromptMap } from "./PromptMap";
 
-// 提示词 (#313, 仅主账号): 左边按组列出全部提示词, 右边看变量, 改正文, 对比默认, 预览; 选中哪条记在地址 #/me/prompts/<id>
+// 提示词 (#313, 仅主账号): #/me/prompts 是地图, #/me/prompts/<id> 改一份, #/me/prompts/_full/... 看拼好的全文; 都在地址里, 后退回到地图
 const TXT_CHANGED = "已改";
-const MAX_CODE = 360;
 const changedBadge = (n: number) => (n ? [{ text: `${TXT_CHANGED} ${n}`, tone: "warning" as const }] : []);
 
-export default function Prompts({ arg }: { arg?: string }) {
-  const items = usePrompts();
-  if (!items) return <KitQuiet>{TXT_LOADING}</KitQuiet>;
-  const cur = items.find((i) => i.def.id === arg) ?? items[0];
+export default function Prompts() {
+  const seg = useLoc().path.slice(1);
+  const state = usePrompts();
+  if (!state) return <KitQuiet>{TXT_LOADING}</KitQuiet>;
+  const { items, stale } = state;
+  if (!seg[0]) return <Landing items={items} stale={stale} />;
+  if (seg[0] === FULL_SEG)
+    return (
+      <Frame items={items} sel={FULL_SEG}>
+        <PromptFull sel={fullSel(seg.slice(1))} />
+      </Frame>
+    );
+  const cur = items.find((i) => i.def.id === seg[0]);
+  return <Frame items={items} sel={seg[0]}>{cur ? <PromptEditor key={`${cur.def.id}:${cur.override?.at ?? 0}`} item={cur} /> : <KitQuiet>没有这份提示词, 可能已合并或改名; 回地图看看</KitQuiet>}</Frame>;
+}
+
+function Landing({ items, stale }: { items: PromptItem[]; stale: PromptStale[] }) {
+  const changed = items.filter((i) => i.override).length;
   return (
-    <div className="grid grid-cols-[17rem_minmax(0,1fr)] items-start gap-4">
-      <PromptNav items={items} sel={cur?.def.id} />
-      {cur ? <PromptEditor key={`${cur.def.id}:${cur.override?.at ?? 0}`} item={cur} /> : <KitQuiet>没有提示词</KitQuiet>}
+    <>
+      <KitBlock title="提示词地图" icon={<Workflow />} count={items.length} hint={`谁在哪个时刻收到哪份提示词; 点提示词进去改, 后退回到这里。${changed ? `改过 ${changed} 份 (橙点)` : "全部是默认正文"}`}>
+        <PromptMap items={items} />
+      </KitBlock>
+      {!!stale.length && <StaleNotice stale={stale} />}
+      <KitBlock title="全部提示词" count={items.length} hint="按场景分组, 业务说明见 docs/features/prompts.md">
+        <PromptNav items={items} />
+      </KitBlock>
+    </>
+  );
+}
+
+function StaleNotice({ stale }: { stale: PromptStale[] }) {
+  return (
+    <KitNotice tone="warning" title={`已失效的改写 ${stale.length} 条`}>
+      <span className="flex flex-col gap-1">
+        {stale.map((s) => (
+          <span key={s.id} className="flex flex-wrap items-center gap-2">
+            <span className="font-mono text-xs">{s.id}</span>
+            <span className="text-xs">{s.reason}</span>
+            <Button size="sm" variant="outline" onClick={() => prompts.drop(s.id).catch((e) => toast.error(errText(e)))}>
+              清掉
+            </Button>
+          </span>
+        ))}
+      </span>
+    </KitNotice>
+  );
+}
+
+function Frame({ items, sel, children }: { items: PromptItem[]; sel: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-3">
+      <span>
+        <Button size="sm" variant="ghost" asChild>
+          <a href={link("me", "prompts")}>
+            <ArrowLeft />
+            回到地图
+          </a>
+        </Button>
+      </span>
+      <div className="grid grid-cols-[15rem_minmax(0,1fr)] items-start gap-4">
+        <KitBlock title="提示词" count={items.length}>
+          <PromptNav items={items} sel={sel} />
+        </KitBlock>
+        {children}
+      </div>
     </div>
   );
 }
 
+function NavRow({ href, title, active, changed }: { href: string; title: string; active: boolean; changed?: boolean }) {
+  return (
+    <Item asChild size="sm" active={active}>
+      <a href={href}>
+        <ItemContent>
+          <ItemTitle>{title}</ItemTitle>
+        </ItemContent>
+        {changed && (
+          <ItemMeta>
+            <Badge variant="outline" dot="warning">
+              {TXT_CHANGED}
+            </Badge>
+          </ItemMeta>
+        )}
+      </a>
+    </Item>
+  );
+}
+
 function PromptNav({ items, sel }: { items: PromptItem[]; sel?: string }) {
-  const groups: KitTreeGroup[] = PROMPT_GROUPS.map((g) => {
+  const groups: KitTreeGroup[] = PROMPT_GROUPS.map((g, gi) => {
     const list = items.filter((i) => i.def.group === g);
     return {
       id: g,
@@ -43,118 +118,12 @@ function PromptNav({ items, sel }: { items: PromptItem[]; sel?: string }) {
       rows: (
         <ItemGroup>
           {list.map((i) => (
-            <Item key={i.def.id} asChild size="sm" active={i.def.id === sel}>
-              <a href={link("me", "prompts", i.def.id)}>
-                <ItemContent>
-                  <ItemTitle>{i.def.title}</ItemTitle>
-                </ItemContent>
-                {i.override && (
-                  <ItemMeta>
-                    <Badge variant="outline" dot="warning">
-                      {TXT_CHANGED}
-                    </Badge>
-                  </ItemMeta>
-                )}
-              </a>
-            </Item>
+            <NavRow key={i.def.id} href={link("me", "prompts", i.def.id)} title={i.def.title} active={i.def.id === sel} changed={!!i.override} />
           ))}
+          {gi === 0 && <NavRow href={link("me", "prompts", FULL_SEG)} title="拼好的全文" active={sel === FULL_SEG} />}
         </ItemGroup>
       ),
     };
   });
-  const changed = items.filter((i) => i.override).length;
-  return (
-    <KitBlock title="提示词" count={items.length} hint={changed ? `主账号改过 ${changed} 条` : "全部是默认正文"}>
-      <KitTree groups={groups} />
-    </KitBlock>
-  );
-}
-
-function PromptEditor({ item }: { item: PromptItem }) {
-  const { def } = item;
-  const [draft, setDraft] = useState(item.effective);
-  const [busy, setBusy] = useState(false);
-  const error = checkPrompt(draft, def);
-  const dirty = draft !== item.effective;
-  const diff = lineDiff(item.default, draft);
-  const { add, del } = diffCount(diff);
-  const save = async () => {
-    setBusy(true);
-    try {
-      await prompts.save(def.id, draft);
-      toast.success("已保存, 立即生效");
-    } catch (e) {
-      toast.error(errText(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const facts = [
-    { label: "id", value: def.id },
-    { label: "组", value: def.group },
-    ...(item.override ? [{ label: "改于", value: new Date(item.override.at).toLocaleString(LOCALE) }] : []),
-  ];
-  return (
-    <KitBlock
-      title={def.title}
-      hint={def.reader}
-      action={
-        <Badge variant="outline" dot={item.override ? "warning" : "muted"}>
-          {item.override ? TXT_CHANGED : "默认"}
-        </Badge>
-      }
-    >
-      <KitFacts items={facts} />
-      <KitSection title="变量" summary={def.vars.length ? "正文里写 {{变量}}, 发给 Agent 时换成实际值; 必填的删了功能就坏。" : "这条没有变量。"}>
-        {!!def.vars.length && (
-          <KitTable
-            cols={["变量", "说明", "示例"]}
-            rows={def.vars.map((v) => [
-              <span key="n" className="flex items-center gap-1.5 font-mono text-xs">
-                {`{{${v.name}}}`}
-                {v.required && <Badge variant="secondary">必填</Badge>}
-              </span>,
-              v.desc,
-              <span key="s" className="line-clamp-2 font-mono text-xs text-muted-foreground">
-                {v.sample}
-              </span>,
-            ])}
-          />
-        )}
-      </KitSection>
-      <KitSection title="正文">
-        <Field error={error ?? undefined}>
-          <Textarea value={draft} onChange={(e) => setDraft(e.target.value)} className="max-h-[28rem] font-mono" aria-label="正文" />
-        </Field>
-        <KitActions>
-          <Button size="sm" disabled={!dirty || !!error || busy} onClick={() => void save()}>
-            保存
-          </Button>
-          {dirty && (
-            <Button size="sm" variant="ghost" onClick={() => setDraft(item.effective)}>
-              撤销修改
-            </Button>
-          )}
-          <ConfirmDialog
-            trigger={
-              <Button size="sm" variant="outline" disabled={!item.override}>
-                恢复默认
-              </Button>
-            }
-            title="恢复默认?"
-            description="这条提示词回到仓库里的默认正文, 你的改写不再保留。"
-            confirmLabel="恢复默认"
-            tone="destructive"
-            onConfirm={() => prompts.reset(def.id).catch((e) => toast.error(errText(e)))}
-          />
-        </KitActions>
-      </KitSection>
-      <KitFold title="与默认的差异" summary={add || del ? `+${add} -${del} 行` : "与默认一致"}>
-        <CodeBlock code={diffText(diff)} language="diff" theme="auto" wrap maxHeight={MAX_CODE} />
-      </KitFold>
-      <KitFold title="预览" summary="用示例值代入变量" defaultOpen>
-        <CodeBlock code={promptPreview(draft, def)} language="markdown" theme="auto" wrap maxHeight={MAX_CODE} />
-      </KitFold>
-    </KitBlock>
-  );
+  return <KitTree groups={groups} />;
 }
