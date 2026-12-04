@@ -1,9 +1,9 @@
-import { CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_SOURCE_TYPE, ctxDisplay, ctxTriggered, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope } from "@hx-aioa/protocol";
+import { CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_SOURCE_TYPE, CTX_WORKING_TTL_S, ctxDisplay, ctxSourceId, ctxTriggered, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import { sendFrame } from "../sockets";
 import { groupOf } from "../store";
-import { CTX_HOP_MAX, CTX_RATE_PER_MIN, CTX_REVOKED_CODE, CTX_WS_TAG_PREFIX, ERR_CTX_TOKEN } from "./constants";
-import { mentionAllowed } from "./mention";
+import { CTX_HOP_MAX, CTX_RATE_PER_MIN, CTX_REVOKED_CODE, CTX_WS_TAG_PREFIX, ERR_CTX_TOKEN, SECOND_MS } from "./constants";
+import { botName, mentionAllowed } from "./mention";
 import { chainOf } from "./read";
 import { CtxStore } from "./store";
 import { CtxReader } from "./view";
@@ -67,23 +67,39 @@ export class CtxService {
       if (!g || g.expires <= Date.now() || !this.core().users.get(g.uid)) continue;
       const rd = new CtxReader(this.core(), g);
       if (!fires(rd, ev)) continue;
-      this.wake(id, ev);
-      this.push(g, rd, ev);
+      const woke = this.wake(id, ev);
+      if (this.push(g, rd, ev) || woke) this.delivered(g, ev);
     }
   }
 
-  private wake(id: string, ev: Envelope | null): void {
-    const set = this.waiters.get(id);
-    if (!set) return;
-    this.waiters.delete(id);
-    for (const w of set) w(ev);
+  /** 触发包送到了监听者: 该群显示机器人处理中。 */
+  delivered(g: CtxGrant, ev: Envelope): void {
+    const room = groupOf(ev);
+    if (room) void this.working(g, room, true);
   }
 
-  private push(g: CtxGrant, rd: CtxReader, ev: Envelope): void {
+  /** 处理中标记: 走在线状态的 "输入中", ttl 更长, 只在内存。 */
+  async working(g: CtxGrant, room: string, on: boolean): Promise<void> {
+    const core = this.core();
+    const id = ctxSourceId(g.id);
+    if (on) core.presence.typed(room, id, await botName(core, g), Date.now(), CTX_WORKING_TTL_S * SECOND_MS);
+    else core.presence.sent(room, id);
+  }
+
+  private wake(id: string, ev: Envelope | null): boolean {
+    const set = this.waiters.get(id);
+    if (!set) return false;
+    this.waiters.delete(id);
+    for (const w of set) w(ev);
+    return set.size > 0;
+  }
+
+  private push(g: CtxGrant, rd: CtxReader, ev: Envelope): boolean {
     const socks = this.host?.getWebSockets(CTX_WS_TAG_PREFIX + g.id) ?? [];
-    if (!socks.length) return;
+    if (!socks.length) return false;
     const frame: CtxTriggerFrame = { t: "ctx_trigger", packet: packetOf(rd, ev, false) };
     for (const ws of socks) sendFrame(ws, frame);
+    return true;
   }
 
   /** 长轮询挂起: 有触发给那条消息, 超时或吊销给 null。 */

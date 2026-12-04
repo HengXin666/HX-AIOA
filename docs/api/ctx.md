@@ -141,6 +141,17 @@ json: `CtxMessages` = `{room, head, messages, cursor?, omitted?}`。`anchor` 是
 - 自己发的消息不回推给自己的监听, 不会触发自己。
 - 返回 `CtxSendResult` = `{"seq": 4516, "ts": 1764781500000}`。
 
+### `POST /api/v1/ctx/working` (需 `read` 权限, #321)
+
+"处理中" 反馈: 触发包送达监听者 (长轮询返回或 WS 推出) 时, 服务端就在该群把机器人标成处理中, 走在线状态的 "输入中" (`presence` 帧的 `typing`, `id` 为 `ctx:<id>`, 名字同回帖显示名), 群成员都看得到, 群设置 `hideTyping` 时不显示; 只在内存, 不落库。
+
+请求 `CtxWorkingRequest` = `{"room": "g_xxx", "on"?: true}`, 返回 `CtxWorkingResult` = `{"ok": true, "ttl": 120}`。
+
+- `on` 省略或 `true`: 续期, 从现在起 120 秒 (`CTX_WORKING_TTL_S`) 后自动消失; 干活超过 2 分钟时定期调用。
+- `on: false`: 立刻清除, 返回 `ttl: 0`。
+- 机器人在该群回帖 (`send`) 也会清除。
+- 群不可见 403, 没有 `read` 权限 403。
+
 ### `GET /api/v1/ctx/file/{id}`
 
 预留, 未实现 (404)。

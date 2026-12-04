@@ -58,6 +58,7 @@ function listenWs(c: CtxReq, rd: CtxReader): Response {
     const f = findTrigger(rd, cur);
     if (!f.ev) break;
     sendFrame(server, { t: "ctx_trigger", packet: packetOf(rd, f.ev, f.gap) });
+    c.core.ctx.delivered(c.grant, f.ev);
     cur = f.ev.seq;
   }
   return new Response(null, { status: SWITCHING, webSocket: client });
@@ -68,7 +69,10 @@ export async function listen(c: CtxReq): Promise<Response> {
   const rd = new CtxReader(c.core, c.grant);
   if (c.req.headers.get(HEADER_UPGRADE) === UPGRADE_WS) return listenWs(c, rd);
   const found = findTrigger(rd, cursorOf(c));
-  if (found.ev) return packetRes(c, rd, found.ev, found.gap);
+  if (found.ev) {
+    c.core.ctx.delivered(c.grant, found.ev);
+    return packetRes(c, rd, found.ev, found.gap);
+  }
   const wait = clampInt(c.url.searchParams.get(CTX_Q.wait), CTX_DEFAULT_WAIT_S, CTX_MAX_WAIT_S);
   const ev = wait ? await c.core.ctx.wait(c.grant.id, wait * SECOND_MS) : null;
   return ev ? packetRes(c, new CtxReader(c.core, c.grant), ev, found.gap) : idleRes(c, c.core.store.head(), found.gap);

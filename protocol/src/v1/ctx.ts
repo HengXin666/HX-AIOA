@@ -109,6 +109,7 @@ export const PATH_CTX_SEARCH = `${PATH_CTX}/search`;
 export const PATH_CTX_LISTEN = `${PATH_CTX}/listen`;
 export const PATH_CTX_SEND = `${PATH_CTX}/send`;
 export const PATH_CTX_FILE = `${PATH_CTX}/file/{id}`;
+export const PATH_CTX_WORKING = `${PATH_CTX}/working`;
 // 颁发账号自己管理 (账号登录态): 令牌与过滤器
 export const PATH_CTX_GRANTS = `${API_V1}/ctx-grants`;
 export const PATH_CTX_GRANT = `${API_V1}/ctx-grants/{id}`;
@@ -184,6 +185,10 @@ export type CtxAckFrame = { t: "ctx_ack"; cursor: number };
 // mentions 是机器人显式写的 @ (账号 id 或 ctx:<id>), 只有它们能触发别的机器人; 引用回复只自动 @ 被引用的人 (#321)
 export type CtxSendRequest = { room: string; text: string; reply?: number; mentions?: string[] };
 export type CtxSendResult = { seq: number; ts: number };
+// 处理中 (#321): 触发包送达监听即在群里标记机器人在处理, on=false 清除, 机器人在该群回帖也清除; ttl 单位秒, 关掉时为 0
+export const CTX_WORKING_TTL_S = 120;
+export type CtxWorkingRequest = { room: string; on?: boolean };
+export type CtxWorkingResult = { ok: true; ttl: number };
 
 // 颁发 / 列表 / 吊销 (账号登录态)
 export type CtxGrantCreate = { name: string; scope: CtxScope; perms: CtxPerm[]; triggers?: CtxTrigger[]; filter?: string; ttlDays?: number; mention?: CtxMention };

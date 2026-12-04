@@ -1,4 +1,4 @@
-import { PATH_CTX, PATH_CTX_BUNDLE, PATH_CTX_FILE, PATH_CTX_LISTEN, PATH_CTX_ME, PATH_CTX_MESSAGES, PATH_CTX_ROOMS, PATH_CTX_SEARCH, PATH_CTX_SEND, PATH_CTX_THREAD, type CtxGrant } from "@hx-aioa/protocol";
+import { PATH_CTX, PATH_CTX_BUNDLE, PATH_CTX_FILE, PATH_CTX_LISTEN, PATH_CTX_ME, PATH_CTX_MESSAGES, PATH_CTX_ROOMS, PATH_CTX_SEARCH, PATH_CTX_SEND, PATH_CTX_THREAD, PATH_CTX_WORKING, type CtxGrant } from "@hx-aioa/protocol";
 import { bearerOf, credentialOf } from "../auth";
 import { CODE_NOT_FOUND, CODE_RATE_LIMITED, CODE_UNAUTHORIZED, ERR_NOT_FOUND, ERR_RATE, GET, POST } from "../constants";
 import type { Core } from "../core";
@@ -9,6 +9,7 @@ import { listen } from "./listen";
 import { bundle, me, messages, rooms, thread } from "./read";
 import { search } from "./search";
 import { send } from "./send";
+import { working } from "./working";
 
 export type CtxReq = { core: Core; req: Request; url: URL; params: string[]; grant: CtxGrant };
 type CtxRoute = { method: string; re: RegExp; run: (c: CtxReq) => Response | Promise<Response> };
@@ -25,6 +26,7 @@ const ROUTES: CtxRoute[] = [
   r(GET, PATH_CTX_SEARCH, search),
   r(GET, PATH_CTX_LISTEN, listen),
   r(POST, PATH_CTX_SEND, send),
+  r(POST, PATH_CTX_WORKING, working),
   r(GET, PATH_CTX_FILE, notImpl),
 ];
 
