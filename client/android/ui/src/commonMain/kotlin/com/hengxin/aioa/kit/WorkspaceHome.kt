@@ -102,7 +102,7 @@ private val RING_W = 3.dp
 data class ActivityItem(val id: String, val title: String, val meta: String, val progress: Float? = null, val onClick: () -> Unit = {}, val face: @Composable (androidx.compose.ui.unit.Dp) -> Unit)
 
 /**
- * 进行中折叠条: 一块标准琉璃 (圆角 14, card-shadow); 收起时一行 (合计进度 + "N 件进行中" + 箭头), 点了向下展开 (pin-groups.js 180ms 高度 + 透明度), 再点收起。
+ * 进行中折叠条: 一块标准琉璃 (圆角 14, card-shadow); 收起时一行 ("N 件进行中" + 箭头, 有进度数据才画合计进度条), 点了向下展开 (pin-groups.js 180ms 高度 + 透明度), 再点收起。
  * 默认收起; 没有条目时整块不画。
  */
 @Composable
@@ -110,7 +110,7 @@ fun ActivityFold(items: List<ActivityItem>, open: Boolean, onToggle: () -> Unit,
     if (items.isEmpty()) return
     val c = Aioa.colors
     val known = items.mapNotNull { it.progress }
-    val total = if (known.isEmpty()) 0f else known.average().toFloat()
+    val total = known.average().toFloat()
     val turn = liuliTurn(open)
     val shape = RoundedCornerShape(Liuli.radius)
     Column(modifier.fillMaxWidth().liuliShadow(shape).liuli(shape, LiuliWeight.Standard, backdrop)) {
@@ -119,8 +119,10 @@ fun ActivityFold(items: List<ActivityItem>, open: Boolean, onToggle: () -> Unit,
                 Text("${items.size} 件进行中", c.text, META_SP + 1, Modifier.weight(1f), weight = FontWeight.SemiBold)
                 Icon("chevron-down", c.textSecondary, 14.dp, Modifier.rotate(turn))
             }
-            Spacer(Modifier.height(6.dp))
-            Bar(total)
+            if (known.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Bar(total)
+            }
         }
         AnimatedVisibility(open, enter = expandVertically(liuliToggle()) + fadeIn(liuliToggle()), exit = shrinkVertically(liuliToggle()) + fadeOut(liuliToggle())) {
             Column(Modifier.padding(bottom = 4.dp)) { items.forEachIndexed { i, it -> ActivityLine(it, Modifier.liuliCascade(i)) } }

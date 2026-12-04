@@ -11,7 +11,8 @@ const val UNCLASSIFIED_NAME = "未归类"
 private const val OTHER_WORKSPACE = "其它"
 private const val ICON_DM = "message-circle"
 private const val ICON_LOOSE = "inbox"
-private const val ICON_PROJECT = "folder"
+// 文件夹只代表工作区, 项目用 layers
+private const val ICON_PROJECT = "layers"
 
 fun accessLabel(a: ProjectAccess): String = when (a) {
     ProjectAccess.PUBLIC -> "公开"
@@ -64,7 +65,7 @@ fun ProjectsView.switchTree(latest: Map<String, Long>, current: String): WsTree 
     fun row(p: ProjectView) = WsProject(
         p.id, p.name, ICON_PROJECT,
         "${p.chats.size} 个群" + if (p.joined) "" else " · 未加入",
-        tag = accessLabel(p.access),
+        tag = accessLabel(p.access).takeIf { p.access != ProjectAccess.WORKSPACE },
         pending = p.status == ProjectStatus.PENDING,
         joined = p.joined,
         starred = p.id in starred,

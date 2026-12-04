@@ -39,6 +39,7 @@ class ProjectTreeTest {
     fun 项目行_可见性_等审批_未加入_星标() {
         val ps = view.switchTree(latest, "开发组").groups[0].projects.associateBy { it.id }
         assertEquals("公开", ps.getValue("产品组").tag)
+        assertTrue(ps.values.all { it.icon == "layers" && it.tag != "工作区" })
         assertTrue(ps.getValue("产品组").note.endsWith("未加入"))
         assertTrue(ps.getValue("测试组").pending)
         assertTrue(ps.getValue("开发组").starred && ps.getValue("开发组").current)

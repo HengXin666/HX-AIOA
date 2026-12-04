@@ -90,6 +90,8 @@ object Liuli {
     // 状态底: hover / 按下 brand 8% (会话行, 分组头), 菜单项 14% (layout.css 1029)
     const val HOVER_ALPHA = 0.08f
     const val MENU_HOVER_ALPHA = 0.14f
+    // 选中行的主色淡底 (切换弹层当前项目): 比按下深一档, 不用实底
+    const val SELECTED_ALPHA = 0.16f
     // MetaRow 的按下块 (存量页面), 琉璃首页不用它
     const val PRESS_ALPHA = 0.55f
     // index.js 1029-1045 暗色默认: --ll-shadow 0 2 10 黑 0.6 x 0.4, --ll-shadow-float 0 8 28 黑 0.6 x 0.47; layout.css 29 --ll-glow-brand 0 0 10 brand 0.15

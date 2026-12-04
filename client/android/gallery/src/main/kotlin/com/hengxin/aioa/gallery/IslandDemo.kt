@@ -103,8 +103,8 @@ private fun IslandSheetDemo(island: Island) {
                 listOf(WsProject("j:dm", "私聊", "message-circle", "6 个单聊")),
                 listOf(
                     WsGroup("w:hxoa", "HX-AIOA", listOf(
-                        WsProject("j:pd", "产品研发", "folder", "4 个群 · 未加入", tag = "公开", joined = false),
-                        WsProject("j:ai", "AI开发", "folder", "5 个群", tag = "工作区", starred = true, current = true),
+                        WsProject("j:pd", "产品研发", "layers", "4 个群 · 未加入", tag = "公开", joined = false),
+                        WsProject("j:ai", "AI开发", "layers", "5 个群", starred = true, current = true),
                         WsProject("j:qa", "测试组", "folder", "0 个群", tag = "邀请制", pending = true),
                     )),
                     WsGroup("w:home", "家里", listOf(WsProject("j:nas", "家里服务器", "folder", "2 个群", tag = "工作区"))),
