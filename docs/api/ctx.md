@@ -133,7 +133,7 @@ json: `CtxMessages` = `{room, head, messages, cursor?, omitted?}`。`anchor` 是
 
 请求 `CtxSendRequest` = `{"room": "g_xxx", "text": "看过了, 是缓存键写错", "reply"?: 4512}`, 正文最多 8000 字。
 
-- 以机器人身份发: 来源 `ctx:<id>`, 来源类型 `ctx`, 显示名为令牌 `name`。
+- 以机器人身份发: 来源 `ctx:<id>`, 来源类型 `ctx`, 显示名见第 7 节 (默认 `颁发者显示名的令牌名`)。
 - `reply` 是引用的消息 seq, 必须可见且在同一群; 引用会带上被引用人的 @ (`mentions`)。
 - 发到公开或工作区内公开项目的群时, 颁发账号按 #259 自动加入该项目。
 - 自己发的消息不回推给自己的监听, 不会触发自己。
@@ -146,16 +146,22 @@ json: `CtxMessages` = `{room, head, messages, cursor?, omitted?}`。`anchor` 是
 ## 5. 触发规则
 
 1. 消息落库后判断: `mentions` 含 `ctx:<id>` (结构化 @, 不靠正文匹配), 发送者不是这个令牌自己, 也不是颁发账号自己的 Agent。
-2. 引用机器人的消息默认带 `ctx:<id>`, 算触发; `@全体` 和 @ 颁发账号本人不算。
-3. 消息所在群必须对令牌可见 (同第 2 节), 且过滤器没有 `drop` 它。
-4. 只有命中的监听连接被唤醒, 其余消息不唤醒任何外接连接。
+2. 发送者要在令牌的 `mention` 允许范围内 (`CtxMention`, 颁发时设, 可改), 不在的 @ 静默不触发:
+   - `{"mode": "self"}` (默认, 老令牌没有该字段也按它): 只有颁发账号本人。
+   - `{"mode": "all"}`: 看得到本群的所有人, 也包括别人的 Agent 与其它外接机器人。
+   - `{"mode": "list", "users": ["u_xxx"]}`: 名单里的账号 (1 到 100 个, 必须存在) 加颁发账号本人。
+   - 发送者按消息的 `by` (账号 id) 认; 没有 `by` 的 (Agent, 插件, 外接机器人) 只有 `all` 放行。
+3. 引用机器人的消息默认带 `ctx:<id>`, 算触发; `@全体` 和 @ 颁发账号本人不算。
+4. 消息所在群必须对令牌可见 (同第 2 节), 且过滤器没有 `drop` 它。
+5. 只有命中的监听连接被唤醒, 其余消息不唤醒任何外接连接。
 
 ## 6. 令牌管理 (设置页, 账号登录)
 
 | 方法 路径 | 说明 |
 | --- | --- |
 | `GET /api/v1/ctx-grants` | `CtxGrants` = `{"grants": CtxGrant[]}`, 只列自己颁发的 (含已过期, 带 `expires`) |
-| `POST /api/v1/ctx-grants` | `CtxGrantCreate` = `{name, scope, perms, triggers?, filter?, ttlDays?}` → `CtxGrantIssued` = `{grant, token: "hxc_...", prompt}`; `ttlDays` 默认取设置键 `ctxTtlDays` (默认 90, 上限 365) |
+| `POST /api/v1/ctx-grants` | `CtxGrantCreate` = `{name, scope, perms, triggers?, filter?, ttlDays?, mention?}` → `CtxGrantIssued` = `{grant, token: "hxc_...", prompt}`; `ttlDays` 默认取设置键 `ctxTtlDays` (默认 90, 上限 365) |
+| `PATCH /api/v1/ctx-grants/{id}` | `CtxGrantPatch` = `{mention}` 改谁能 @, 立刻生效 → `{"grant"}`; 不是自己的令牌 404 |
 | `DELETE /api/v1/ctx-grants/{id}` | 吊销, 立刻断开它的监听连接 → `{"ok": true}` |
 | `GET /api/v1/ctx-filters` | `CtxFilters` = `{"filters": CtxFilter[]}` 自己的过滤器 |
 | `PUT /api/v1/ctx-filters/{id}` | 整体写入一个过滤器 (`CtxFilter`, `id` 与路径一致) → `{"filter"}` |
@@ -165,3 +171,25 @@ json: `CtxMessages` = `{room, head, messages, cursor?, omitted?}`。`anchor` 是
 - `scope` 必须是颁发账号看得到的工作区 / 项目 / 域 / 群, 否则 403。
 - 颁发 `send` 时设置页要提示: 发到公开项目的群会让颁发账号自动加入该项目。
 - `prompt` 是一段可复制的接入语: 让外部 Agent 安装 `hxaioa`, 设好服务端地址与令牌, 后台循环 `hxaioa ctx listen`。
+- `mention` 不给时是 `{"mode": "self"}`; 格式不对或名单里有不存在的账号 400。设置页颁发表单给 "谁能 @": 仅自己 / 所有人 / 指定成员。
+
+## 7. 群里的外接机器人 (在读提示与 @ 选择器)
+
+### `GET /api/v1/chats/{channel}/ctx`
+
+账号登录态, 看得到这个群的人都能调 (主人按主人可见规则, 子号是成员或按 #259 看得到群所在项目); 读不到的群与只有接入 key 的调用 403。
+
+`CtxChatBots` = `{"bots": CtxChatBot[]}`, 列出范围覆盖本群, 没过期, 颁发账号仍看得到本群, 且群没关外接 (`ctx: false`) 的令牌:
+
+```json
+{ "bots": [{ "id": "ctx:ctx_ab12", "name": "小明的助手", "issuer": { "id": "u_abc", "name": "小明" }, "canMention": true }] }
+```
+
+- `id` 是 @ 目标, 写进消息的 `mentions`。
+- `canMention`: 调用者 @ 它会不会触发 (令牌有 `listen` 权限且调用者在 `mention` 允许内)。@ 选择器可以只列 `canMention` 的, 在读提示列全部。
+- 不返回令牌前缀, 范围, 过滤器, `mention` 名单等颁发者私有设置。
+
+### 显示名
+
+- 机器人在群里的显示名默认是 `{颁发者显示名}的{令牌名}` (连接字 `CTX_NAME_JOIN`), 如 "小明的助手", 防冒充, 一眼看出是谁的 Agent。由服务端给出: 回帖消息的来源名, 本接口的 `name`, 两端直接展示, 不自己拼。
+- 实例设置键 `ctxIssuerPrefix` (`CTX_SETTING_ISSUER_PREFIX`, 布尔, 默认 `true`): 设成 `false` 后只显示令牌名。设置走 `PATCH /api/v1/settings`, 只有系统管理员 (主人) 能改。已发出的消息保留发出时的名字。
