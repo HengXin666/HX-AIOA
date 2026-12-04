@@ -1,0 +1,56 @@
+package com.hengxin.aioa.proto
+
+import org.json.JSONObject
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class ProjectAdminTest {
+    private fun ws(id: String, manage: Boolean, create: CreateOption, mode: CreateProjectMode? = null, ord: Int = 0, builtin: Boolean = false) =
+        WorkspaceView(id, id, builtin, ord, true, manage, create, mode)
+
+    private fun proj(id: String, ws: String, status: ProjectStatus, created: Long = 0) =
+        ProjectView(id, ws, id, ProjectAccess.WORKSPACE, status, "u1", created, 0, manage = false, domains = emptyList(), chats = emptyList())
+
+    private val view = ProjectsView(
+        listOf(
+            ws(NOVICE_WORKSPACE_ID, true, CreateOption.NO, CreateProjectMode.NONE, 0, builtin = true),
+            ws("w:b", false, CreateOption.APPROVAL, ord = 2),
+            ws("w:a", true, CreateOption.DIRECT, CreateProjectMode.APPROVAL, 1),
+            ws("w:c", false, CreateOption.NO, ord = 3),
+        ),
+        listOf(proj("j:2", "w:a", ProjectStatus.PENDING, 2), proj("j:1", "w:a", ProjectStatus.PENDING, 1), proj("j:3", "w:a", ProjectStatus.ACTIVE), proj("j:4", "w:b", ProjectStatus.PENDING)),
+        emptyList(),
+    )
+
+    @Test
+    fun 能建项目的工作区_只看服务端create_按ord() {
+        assertEquals(listOf("w:a", "w:b"), view.creatable().map { it.id })
+    }
+
+    @Test
+    fun 待审批_只数我管理的工作区() {
+        assertEquals(listOf("j:1", "j:2"), view.pending("w:a").map { it.id })
+        assertEquals(2, view.toApprove())
+    }
+
+    @Test
+    fun 新手村不给改谁能新建项目_也不进邀请选项() {
+        assertFalse(view.workspaces.first { it.id == NOVICE_WORKSPACE_ID }.createEditable())
+        assertTrue(view.workspaces.first { it.id == "w:a" }.createEditable())
+        assertFalse(view.workspaces.first { it.id == "w:b" }.createEditable())
+        assertEquals(listOf("w:a"), view.inviteChoices().map { it.id })
+    }
+
+    @Test
+    fun 邀请勾选的工作区() {
+        assertEquals(listOf("w:a", "w:c"), invitedWorkspaces(mapOf("ws:w:c" to true, "ws:w:a" to true, "ws:w:b" to false, "admin" to true)))
+    }
+
+    @Test
+    fun 成员解码_管理员在前_不认识的身份当成员() {
+        val o = JSONObject("""{"members":[{"member":"u2","role":"member"},{"member":"u3","role":"admin"},{"member":"u1","role":"x"},{"role":"admin"}]}""")
+        assertEquals(listOf(ProjectMember("u3", ProjectRole.ADMIN), ProjectMember("u1", ProjectRole.MEMBER), ProjectMember("u2", ProjectRole.MEMBER)), projectMembers(o))
+    }
+}

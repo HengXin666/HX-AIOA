@@ -2,6 +2,7 @@ package com.hengxin.aioa.ui.bus
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
 import com.hengxin.aioa.kit.GlassBackdrop
 import com.hengxin.aioa.kit.Island
@@ -10,6 +11,7 @@ import com.hengxin.aioa.kit.IslandSpec
 import com.hengxin.aioa.kit.LocalLiuli
 import com.hengxin.aioa.kit.Sheet
 import com.hengxin.aioa.kit.islandOffset
+import com.hengxin.aioa.proto.creatable
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.ListDialog
 
@@ -20,10 +22,14 @@ const val BELL_TITLE = "需要我"
 /** 三岛弹层的状态机: 至多一个开着; 点开着的岛 = 关上, 点别的岛 = 换过去。返回由弹层自己关。 */
 fun Island?.tap(island: Island): Island? = if (this == island) null else island
 
-/** ⊕ 新建 (#256 第二轮): 只放新建; 加入群, 收藏, 标签, 参与者, 资源, 任务不是新建。新建项目等建项目流程 (#310) 落地再加。 */
-internal enum class Quick(val icon: String, val label: String, val dialog: ListDialog) {
+/** ⊕ 新建 (#256 第二轮): 只放新建; 加入群, 收藏, 标签, 参与者, 资源, 任务不是新建。新建项目推入页面 (#310), 没有弹窗。 */
+internal enum class Quick(val icon: String, val label: String, val dialog: ListDialog?) {
     NEW_GROUP("message-square-plus", "新建群", ListDialog.NewGroup),
+    NEW_PROJECT("folder", NEW_PROJECT_TITLE, null),
 }
+
+/** 新建弹层的项: 服务端说我在某个工作区能建项目 (create 不是 no) 才有 "新建项目"。 */
+internal fun quickItems(canCreateProject: Boolean): List<Quick> = Quick.entries.filter { it != Quick.NEW_PROJECT || canCreateProject }
 
 /** 首页底部的灵动岛 dock 与它打开的弹层; 弹层从对应的岛升起, 关掉回首页。 */
 @Composable
@@ -55,7 +61,10 @@ internal fun HomeDock(
     Sheet(close, rise = islandOffset(island)) {
         CompositionLocalProvider(LocalLiuli provides true) {
             when (island) {
-                Island.Start -> NewSheet { q -> close(); dialog(q.dialog) }
+                Island.Start -> NewSheet(quickItems(chat.projects.view.collectAsState().value.creatable().isNotEmpty())) { q ->
+                    close()
+                    q.dialog?.let(dialog) ?: open(BusPage(BusPage.Kind.NEW_PROJECT))
+                }
                 Island.Switch -> SwitchSheet(chat, project, { setProject(it); close() }, { p -> close(); open(p) }) { id -> close(); open(BusPage(BusPage.Kind.PROJECT, id)) }
                 Island.Bell -> BellSheet(chat, needs, system) { p -> close(); open(p) }
             }

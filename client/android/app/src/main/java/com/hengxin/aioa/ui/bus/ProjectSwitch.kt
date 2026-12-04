@@ -14,10 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Capsule
-import com.hengxin.aioa.kit.KitQuiet
 import com.hengxin.aioa.kit.KitTab
 import com.hengxin.aioa.kit.KitTabs
-import com.hengxin.aioa.kit.PageFrame
 import com.hengxin.aioa.kit.PluginSpaces
 import com.hengxin.aioa.kit.SheetHeader
 import com.hengxin.aioa.kit.WorkspaceTree
@@ -116,14 +114,5 @@ private fun setNotify(context: Context, scope: CoroutineScope, targets: List<Str
     scope.launch(Dispatchers.IO) {
         val failed = targets.mapNotNull { t -> Api.call(context, PUT, listOf(NOTIFY_PATH), JSONObject().put("target", t).put("mode", mode.wire)).error }
         failed.firstOrNull()?.let { e -> launch(Dispatchers.Main) { toast("提醒没设上: $e") } }
-    }
-}
-
-/** 项目设置 (推入): 入口先占位, 可见性, 成员与邀请, 域与移动群在 D4 填上。 */
-@Composable
-fun ProjectSettingsPage(chat: ChatModel, id: String, back: () -> Unit) {
-    val view by chat.projects.view.collectAsState()
-    PageFrame(PROJECT_SETTINGS_TITLE, back) {
-        KitQuiet("${view.titleOf(id)}: 可见性, 成员与邀请, 域和移动群将在这里管理, 还在做。")
     }
 }

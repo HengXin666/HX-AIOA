@@ -16,6 +16,18 @@ import com.hengxin.aioa.config.Auth
 import com.hengxin.aioa.ui.OneRow
 import com.hengxin.aioa.ui.RowAction
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.KitActions
+import com.hengxin.aioa.kit.KitBlock
+import com.hengxin.aioa.kit.KitButton
+import com.hengxin.aioa.kit.KitField
+import com.hengxin.aioa.kit.KitFieldType
+import com.hengxin.aioa.kit.KitForm
+import com.hengxin.aioa.kit.KitText
+import com.hengxin.aioa.kit.KitTextSize
+import com.hengxin.aioa.kit.KitTone
+import com.hengxin.aioa.proto.WorkspaceView
+import com.hengxin.aioa.proto.inviteWorkspaceFields
+import com.hengxin.aioa.proto.invitedWorkspaces
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.net.Api
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +49,9 @@ private const val STATUS_PENDING = "pending"
 private const val STATUS_DISABLED = "disabled"
 private const val DEFAULT_HOURS = "72"
 private const val MAX_HOURS = 30 * 24
+private const val F_ADMIN = "admin"
+private const val F_APPROVAL = "approval"
+private const val F_HOURS = "hours"
 
 private data class Member(val id: String, val name: String, val display: String, val role: String, val status: String)
 private data class Invite(val id: String, val role: String, val expires: Long, val needsApproval: Boolean)
@@ -69,9 +84,9 @@ private fun clock(ms: Long) = SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).form
 private fun call(context: Context, method: String, segments: List<String>, body: JSONObject? = null) =
     Api.call(context, method, segments, body)
 
-/** 成员与邀请: 管理员看成员数, 审批/停用成员, 生成和撤销邀请码。母号可以邀请管理员。 */
+/** 成员与邀请: 管理员看成员数, 审批/停用成员, 生成和撤销邀请码。母号可以邀请管理员; 邀请可带工作区 (workspaces 是我管理的, 不含新手村)。 */
 @Composable
-fun MembersPage(onBack: (() -> Unit)?) {
+fun MembersPage(workspaces: List<WorkspaceView>, onBack: (() -> Unit)?) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
@@ -79,10 +94,7 @@ fun MembersPage(onBack: (() -> Unit)?) {
     var members by remember { mutableStateOf<List<Member>?>(null) }
     var invites by remember { mutableStateOf<List<Invite>>(emptyList()) }
     var message by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var asAdmin by remember { mutableStateOf(false) }
-    var approval by remember { mutableStateOf(false) }
-    var hours by remember { mutableStateOf(DEFAULT_HOURS) }
+    var form by remember { mutableStateOf(mapOf<String, Any>(F_ADMIN to false, F_APPROVAL to false, F_HOURS to DEFAULT_HOURS)) }
     var code by remember { mutableStateOf("") }
     val c = Aioa.colors
 
@@ -125,22 +137,26 @@ fun MembersPage(onBack: (() -> Unit)?) {
                 }
             }
         }
-        SettingsGroup("邀请同学", "邀请码只能用一次。对方在 App 首次配置页填服务端地址, 邀请码, 自己的用户名和密码即可注册。") {
-            if (isOwner) {
-                SwitchRow("邀请为管理员", asAdmin) { asAdmin = it }
-                RowDivider(false)
+        // 邀请 (#310): Kit 表单; 工作区只列服务端说我管理的, 新手村总在不用选
+        KitBlock("邀请同学", icon = "key-round") {
+            KitText("邀请码只能用一次。对方在 App 首次配置页填服务端地址, 邀请码, 自己的用户名和密码即可注册。", size = KitTextSize.S, color = c.textSecondary)
+            val fields = buildList {
+                if (isOwner) add(KitField(F_ADMIN, "邀请为管理员", KitFieldType.Switch))
+                add(KitField(F_APPROVAL, "注册后需要我审批", KitFieldType.Switch))
+                add(KitField(F_HOURS, "有效期 (小时)", KitFieldType.Number, placeholder = DEFAULT_HOURS))
             }
-            SwitchRow("注册后需要我审批", approval) { approval = it }
-            RowDivider(false)
-            InputRow("有效期 (小时)", hours, DEFAULT_HOURS) { hours = it.filter(Char::isDigit) }
-            RowDivider(false)
-            ActionRow(if (busy) "生成中..." else "生成邀请码", enabled = !busy) {
-                busy = true
-                val ttl = (hours.toIntOrNull() ?: DEFAULT_HOURS.toInt()).coerceIn(1, MAX_HOURS)
-                val body = JSONObject().put("role", if (asAdmin) ROLE_ADMIN else ROLE_MEMBER).put("ttlHours", ttl).put("needsApproval", approval)
+            KitForm(fields, form, { k, v -> form = form + (k to if (k == F_HOURS) v.toString().filter(Char::isDigit) else v) })
+            if (workspaces.isNotEmpty()) KitForm(inviteWorkspaceFields(workspaces), form, { k, v -> form = form + (k to v) }) {
+                KitText("注册后加入勾上的工作区, 新手村总在。", size = KitTextSize.S, color = c.textSecondary)
+            }
+            KitActions(listOf(KitButton("生成邀请码", KitTone.Primary) { done ->
+                val ttl = (form[F_HOURS].toString().toIntOrNull() ?: DEFAULT_HOURS.toInt()).coerceIn(1, MAX_HOURS)
+                val body = JSONObject().put("role", if (form[F_ADMIN] == true) ROLE_ADMIN else ROLE_MEMBER).put("ttlHours", ttl)
+                    .put("needsApproval", form[F_APPROVAL] == true)
+                invitedWorkspaces(form).takeIf { it.isNotEmpty() }?.let { body.put("workspaces", JSONArray(it)) }
                 scope.launch {
                     val r = withContext(Dispatchers.IO) { call(context, POST, listOf(Constants.INVITES_PATH), body) }
-                    busy = false
+                    done()
                     code = r.body?.optString("code").orEmpty()
                     if (code.isNotEmpty()) {
                         clipboard.setText(AnnotatedString(code))
@@ -148,11 +164,10 @@ fun MembersPage(onBack: (() -> Unit)?) {
                         reload()
                     } else message = r.error ?: "生成失败"
                 }
-            }
+            }))
             if (code.isNotEmpty()) {
-                RowDivider(false)
-                NoteRow(code, c.text, mono = true)
-                ActionRow("再复制一次") { clipboard.setText(AnnotatedString(code)); message = "已复制" }
+                KitText(code)
+                KitActions(listOf(KitButton("再复制一次") { done -> clipboard.setText(AnnotatedString(code)); message = "已复制"; done() }), small = true)
             }
         }
         if (invites.isNotEmpty()) {
