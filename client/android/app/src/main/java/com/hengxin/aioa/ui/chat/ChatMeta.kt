@@ -36,6 +36,8 @@ data class ChatMeta(
     /** dm 为真人单聊 (#133), peer 为对方 uid; 空为群。 */
     val kind: String? = null,
     val peer: String? = null,
+    /** 群主关掉外接令牌 (#266): false 时对所有外接令牌不可见; 没写为开。 */
+    val ctx: Boolean = true,
 ) {
     val isDm get() = kind == KIND_DM
     val tags get() = feedTags.ifEmpty { com.hengxin.aioa.ui.feed.DEFAULT_TAGS }
@@ -169,6 +171,7 @@ fun parseChat(o: JSONObject): ChatMeta? {
             notice = o.optStr("notice"),
             kind = o.optStr("kind"),
             peer = o.optStr("peer"),
+            ctx = o.optBoolean("ctx", true),
         )
     }.getOrNull()
 }

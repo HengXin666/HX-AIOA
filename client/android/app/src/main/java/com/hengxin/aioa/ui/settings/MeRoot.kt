@@ -86,6 +86,7 @@ fun MeRoot(summary: MeSummary, selected: SettingsPage?, open: (SettingsPage) -> 
             PageRow(SettingsPage.SOURCES, summary.sources?.let { "$it 个" }.orEmpty(), selected, open)
             PageRow(SettingsPage.INTEGRATIONS, "", selected, open)
             // 待处理的共享邀请数 (#204)
+            PageRow(SettingsPage.CTX, com.hengxin.aioa.ui.ctx.CtxGrants.mine.size.takeIf { it > 0 }?.let { "$it 个" }.orEmpty(), selected, open)
             PageRow(SettingsPage.SHARES, com.hengxin.aioa.ui.share.ShareState.inbox.takeIf { it > 0 }?.let { "$it 条邀请" }.orEmpty(), selected, open)
         }
         SettingsGroup("插件") {
