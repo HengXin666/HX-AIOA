@@ -7,7 +7,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.collectAsState
 import com.hengxin.aioa.data.MessageDb
+import com.hengxin.aioa.proto.DomainView
+import com.hengxin.aioa.proto.NOTIFY_INHERIT_LABEL
+import com.hengxin.aioa.proto.canNotifyDomain
+import com.hengxin.aioa.proto.notifyLabel
+import com.hengxin.aioa.proto.sharedDomain
 import com.hengxin.aioa.ui.chat.ActionSheet
 import com.hengxin.aioa.ui.chat.ROLE_OWNER
 import com.hengxin.aioa.ui.chat.SheetAction
@@ -21,6 +27,8 @@ internal sealed interface ListDialog {
     data object Join : ListDialog
     data class Actions(val group: String) : ListDialog
     data class DomainActions(val name: String) : ListDialog
+    data class Notify(val group: String) : ListDialog
+    data class DomainNotify(val domain: DomainView) : ListDialog
     data class Rename(val group: String) : ListDialog
     data class Delete(val group: String) : ListDialog
     data class Tags(val group: String?) : ListDialog
@@ -29,12 +37,15 @@ internal sealed interface ListDialog {
 }
 
 @Composable
-internal fun ListDialogs(g: ChatGroups, dialog: ListDialog?, set: (ListDialog?) -> Unit) {
+internal fun ListDialogs(model: ChatModel, dialog: ListDialog?, set: (ListDialog?) -> Unit) {
+    val g = model.groups
     val close = { set(null) }
     when (val d = dialog) {
         is ListDialog.Move -> MoveSheet(g, d.group, set)
-        is ListDialog.Actions -> GroupActions(g, d.group, set)
-        is ListDialog.DomainActions -> ActionSheet("域 \"${d.name}\"", listOf(SheetAction("trash-2", "删除域", "群回到列表, 消息不受影响", danger = true) { set(ListDialog.DropFolder(d.name)) }), close)
+        is ListDialog.Actions -> GroupActions(model, d.group, set)
+        is ListDialog.DomainActions -> DomainActions(model, d.name, set)
+        is ListDialog.Notify -> GroupNotifySheet(model, d.group, close)
+        is ListDialog.DomainNotify -> DomainNotifySheet(model, d.domain, close)
         is ListDialog.Rename -> NameDialog("群名称", d.group, close, g.directory.title(d.group)) { g.directory.rename(d.group, it); true }
         is ListDialog.Delete -> DeleteGroupDialog(g, d.group, close)
         is ListDialog.Tags -> TagSheet(g, d.group, set)
@@ -74,10 +85,25 @@ internal fun ListDialogs(g: ChatGroups, dialog: ListDialog?, set: (ListDialog?) 
     }
 }
 
-/** 长按群: 置顶, 免打扰, 标签, 移到域, 改名, 删除 (只有群主能删, 备忘不能删)。 */
+/** 长按域: 提醒 (域下的群都在同一个项目域里, 且我是项目成员时, #259), 删除。 */
 @Composable
-private fun GroupActions(g: ChatGroups, group: String, set: (ListDialog?) -> Unit) {
+private fun DomainActions(model: ChatModel, name: String, set: (ListDialog?) -> Unit) {
+    val view by model.projects.view.collectAsState()
+    val domain = view.sharedDomain(model.groups.folders.firstOrNull { it.name == name }?.groups.orEmpty())?.takeIf { view.canNotifyDomain(it.id) }
+    val list = listOfNotNull(
+        domain?.let { d -> SheetAction(notifyIcon(model.notify.rules.global), "提醒", d.notify?.let(::notifyLabel) ?: NOTIFY_INHERIT_LABEL) { set(ListDialog.DomainNotify(d)) } },
+        SheetAction("trash-2", "删除域", "群回到列表, 消息不受影响", danger = true) { set(ListDialog.DropFolder(name)) },
+    )
+    ActionSheet("域 \"$name\"", list, { set(null) })
+}
+
+/** 长按群: 置顶, 提醒, 标签, 移到域, 改名, 删除 (只有群主能删, 备忘不能删)。 */
+@Composable
+private fun GroupActions(model: ChatModel, group: String, set: (ListDialog?) -> Unit) {
+    val g = model.groups
     val dir = g.directory
+    val notify = canNotifyGroup(model, group)
+    val mode = model.notify.rules.mode(group)
     val meta = dir.metas[group]
     val memo = group == MessageDb.MEMO_GROUP
     val owner = meta?.role == null || meta.role == ROLE_OWNER
@@ -85,7 +111,7 @@ private fun GroupActions(g: ChatGroups, group: String, set: (ListDialog?) -> Uni
     val folder = g.folderOf(group)
     val list = buildList {
         add(SheetAction("pin", if (meta?.pinned == true) "取消置顶" else "置顶") { dir.setPinned(group, meta?.pinned != true); set(null) })
-        add(SheetAction("bell-off", if (meta?.muted == true) "取消免打扰" else "免打扰", "免打扰时 @ 到你仍会提醒") { dir.setMuted(group, meta?.muted != true); set(null) })
+        if (notify) add(SheetAction(notifyIcon(mode), "提醒", notifyLabel(mode) + if (meta?.notify == null) " (跟随上一级)" else "") { set(ListDialog.Notify(group)) })
         add(SheetAction("tag", "标签", tags.joinToString(", ").ifEmpty { "可以打多个, 列表顶部按标签筛选" }) { set(ListDialog.Tags(group)) })
         add(SheetAction("layers", "移到域", folder?.let { "现在在 $it" } ?: "一个群只在一个域里") { set(ListDialog.Move(group)) })
         if ((meta?.canTune ?: true) && !memo && meta?.isDm != true) add(SheetAction("pencil", "重命名") { set(ListDialog.Rename(group)) })

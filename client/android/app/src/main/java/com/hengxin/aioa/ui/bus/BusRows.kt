@@ -33,13 +33,13 @@ fun BusConvRow(r: GroupRowData, live: String?, waiting: Boolean, onOpen: () -> U
     val preview = live ?: last?.let { previewOf(sender, plainPreview(it.text)) } ?: "还没有消息"
     val lead = (if (waiting) WAIT_PREFIX else "") + (if (r.atMe) AT_PREFIX else "")
     ConvRow(
-        ConvLine(meta?.title ?: r.key, lead + preview, last?.let { listTime(it.ts) }.orEmpty(), r.unread, r.muted),
+        ConvLine(meta?.title ?: r.key, lead + preview, last?.let { listTime(it.ts) }.orEmpty(), r.unread, r.alerts == 0),
         { GroupAvatar(r.key, meta, CONV_AVATAR) },
         modifier, onOpen, onLong, pin,
     )
 }
 
-/** 域: 一行收一组群, 头像用最近那个群的, 未读是域内合计 (免打扰的不算); 点了切到这个域的工作区。 */
+/** 域: 一行收一组群, 头像用最近那个群的, 未读是域内合计 (免打扰的不算), 没有要提醒的时角标是灰的; 点了切到这个域的工作区。 */
 @Composable
 fun BusDomainRow(d: ListEntry.Domain, onOpen: () -> Unit, onLong: () -> Unit, modifier: Modifier = Modifier) {
     val top = d.latest
@@ -49,7 +49,7 @@ fun BusDomainRow(d: ListEntry.Domain, onOpen: () -> Unit, onLong: () -> Unit, mo
         else -> previewOf(top.meta?.title ?: top.key, plainPreview(top.last.text))
     }
     ConvRow(
-        ConvLine("${d.name} · ${d.rows.size}", preview, top?.last?.let { listTime(it.ts) }.orEmpty(), d.unread),
+        ConvLine("${d.name} · ${d.rows.size}", preview, top?.last?.let { listTime(it.ts) }.orEmpty(), d.unread, d.alerts == 0),
         { if (top != null) GroupAvatar(top.key, top.meta, CONV_AVATAR) else AvatarImage(avatarIndex(d.name), CONV_AVATAR) },
         modifier, onOpen, onLong,
     )

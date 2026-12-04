@@ -31,9 +31,9 @@ import java.util.UUID
 data class ChatFolder(val name: String, val groups: List<String>)
 
 /** 群列表的一行: 有消息的群与只建了资料还没消息的群合在一起。 */
-data class GroupRowData(val key: String, val meta: ChatMeta?, val last: ServerFrame.Msg?, val unread: Int, val atMe: Boolean = false) {
+/** alerts: 未读里会提醒的条数, muted: 生效的提醒是免打扰 (群 > 域 > 全局, #259)。 */
+data class GroupRowData(val key: String, val meta: ChatMeta?, val last: ServerFrame.Msg?, val unread: Int, val atMe: Boolean = false, val alerts: Int = 0, val muted: Boolean = false) {
     val pinned get() = meta?.pinned == true
-    val muted get() = meta?.muted == true
     val order get() = last?.ts ?: meta?.updated ?: 0L
 }
 
@@ -127,7 +127,7 @@ class ChatGroups(
 
     fun rows(): List<GroupRowData> {
         val metas = directory.metas
-        val fromDb = summaries.map { GroupRowData(it.key, metas[it.key], it.last, it.unread, it.atMe) }
+        val fromDb = summaries.map { GroupRowData(it.key, metas[it.key], it.last, it.unread, it.atMe, it.alerts, it.quiet) }
         val known = fromDb.map { it.key }.toSet()
         // 没消息的群在建过资料或清空过时显示 (清空只删消息, 不删群)
         val empty = metas.values.filter { it.channel !in known && it.deleted == 0L && (it.configured || it.cleared > 0) }.map { GroupRowData(it.channel, it, null, 0) }

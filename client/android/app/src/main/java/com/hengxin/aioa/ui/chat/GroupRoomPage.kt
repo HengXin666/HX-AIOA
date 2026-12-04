@@ -61,6 +61,12 @@ import com.hengxin.aioa.ui.agents.rememberNow
 import com.hengxin.aioa.ui.feed.FeedView
 import com.hengxin.aioa.ui.feed.LocalFeedTags
 import com.hengxin.aioa.ui.targetOf
+import com.hengxin.aioa.ui.GroupNotifySheet
+import com.hengxin.aioa.ui.canNotifyGroup
+import com.hengxin.aioa.ui.notifyIcon
+import com.hengxin.aioa.proto.Mentions
+import com.hengxin.aioa.proto.notifyLabel
+import com.hengxin.aioa.proto.quoteMention
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -71,6 +77,7 @@ import java.io.File
 private const val MENTION_PAGES = 20
 private const val NOTICE_LINES = 8
 private const val ME_ID = "me"
+private const val QUOTE_BOT_SUB = "外接机器人"
 // 待办插件迁移后群里 Agent 的 plugin 是新 id, 没升级的服务端仍是旧 id
 private val TODO_PLUGINS = setOf(com.hengxin.aioa.Constants.TODO_PLUGIN, "todo")
 private val KNOWN_VIEWS = setOf(VIEW_CHAT, VIEW_MAIL, VIEW_FEED)
@@ -142,6 +149,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     // 布局 v2 S04: 可读范围 sheet, ⋯ 会话菜单, 任务工作台 (S05, 状态切整页, 返回退回会话)
     var ctxOpen by remember { mutableStateOf(false) }
     var moreOpen by remember { mutableStateOf(false) }
+    var notifyOpen by remember { mutableStateOf(false) }
     var bench by rememberSaveable(open) { mutableStateOf<String?>(null) }
     BackHandler(enabled = room.picked != null) { room.picked = null }
     BackHandler(enabled = room.extrasOpen) { room.extrasOpen = false }
@@ -159,6 +167,14 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     val agentsHere = meta?.agents.orEmpty()
     val digests = dir.digests().filter { it.channel != open }.map { it.channel to (it.title ?: it.channel) }
 
+    val canNotify = canNotifyGroup(model, open)
+    // 引用即 @ (#259): 回复别人时自动 @ 他 (可删), 外接机器人用 ctx:<id> 让回复触发它; 引用自己的不带, 单聊没有 @
+    LaunchedEffect(room.replyTo?.id) {
+        val m = room.replyTo?.let { gr.source[it.id] } ?: return@LaunchedEffect
+        val agent = meta?.agents?.firstOrNull { it.sourceId == m.sid }
+        val token = quoteMention(m.sid, Me.uid, m.mine, agent?.let { Mentions.agent(it.keyId) }) ?: return@LaunchedEffect
+        if (!dm) mention(targetOf(meta, members, m)?.takeIf { it.token == token } ?: MentionTarget(token, Names.of(m), QUOTE_BOT_SUB, agent = true, sid = m.sid))
+    }
     val handler = GroupHandler(
         g, gr, composer, meta?.canManage == true, digests,
         onForward = { forwarding = it }, onDigest = { digestFor = it }, onRemove = { removing = it },
@@ -281,10 +297,11 @@ fun GroupRoomPage(model: ChatModel, open: String) {
             SheetAction("users", if (dm) "聊天资料" else "群资料") { moreOpen = false; g.page = ChatPage.SETTINGS },
             SheetAction("star", "收藏") { moreOpen = false; g.favoritesOpen = true },
             SheetAction("list-checks", "多选") { moreOpen = false; room.picked = emptySet() },
-            meta?.let { m -> SheetAction(if (m.muted) "bell" else "bell-off", if (m.muted) "取消静音" else "静音") { moreOpen = false; dir.setMuted(open, !m.muted) } },
+            model.notify.rules.mode(open).takeIf { canNotify }?.let { m -> SheetAction(notifyIcon(m), "提醒", notifyLabel(m)) { moreOpen = false; notifyOpen = true } },
         ),
         { moreOpen = false },
     )
+    if (notifyOpen) GroupNotifySheet(model, open) { notifyOpen = false }
     forwarding?.let { m -> ForwardDialog(model, m) { forwarding = null } }
     profile?.let { m -> ProfileSheet(model, open, m, members, ::mention, if (isOwner) ({ profile = null; sender = m }) else null) { profile = null } }
     bundle?.let { m -> m.bundle?.let { b -> BundleView(b, m.seq) { bundle = null } } }

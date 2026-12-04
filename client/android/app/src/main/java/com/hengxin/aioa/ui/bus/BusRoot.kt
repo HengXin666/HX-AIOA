@@ -195,7 +195,7 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
             modifier = Modifier.align(Alignment.BottomCenter),
         )
     } }
-    ListDialogs(g, dialog) { dialog = it }
+    ListDialogs(chat, dialog) { dialog = it }
 }
 
 private fun LazyListScope.fixedRows(system: List<SystemItem>, cloudOn: Boolean, cloud: CloudSummary, open: (BusPage) -> Unit) {

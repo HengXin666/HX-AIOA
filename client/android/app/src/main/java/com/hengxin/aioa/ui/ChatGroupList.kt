@@ -130,7 +130,7 @@ fun GroupList(model: ChatModel) {
     domain?.takeIf { name -> g.folders.any { it.name == name } }?.let { name ->
         DomainPage(model, name, live, { domain = null }) { dialog = ListDialog.Actions(it) }
     }
-    ListDialogs(g, dialog) { dialog = it }
+    ListDialogs(model, dialog) { dialog = it }
 }
 
 /** 平板列表顶部的标签筛选: 全部, 各个标签, 未读 (kit Chip); 右端 "+" 菜单。 */

@@ -92,6 +92,8 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
     var dialog by remember { mutableStateOf<GsDialog?>(null) }
     var busy by remember { mutableStateOf<String?>(null) }
     var invite by remember { mutableStateOf<RoomInvite?>(null) }
+    var notifyOpen by remember { mutableStateOf(false) }
+    val canNotify = canNotifyGroup(model, group)
     // 上传在应用级作用域里跑 (#125): 离开页面继续, 回来接着看进度; 失败留着裁好的图, 点 "重试" 不用重新选图
     val avatarKey = AvatarUploads.groupKey(group)
     val job = AvatarUploads.jobs[avatarKey]
@@ -129,7 +131,8 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
             }
             GiSection("提醒") {
                 GiToggle("置顶", meta?.pinned == true, false) { dir.setPinned(group, it) }
-                GiToggle("免打扰", meta?.muted == true, true, "照常收消息, 只是不响铃不弹通知") { dir.setMuted(group, it) }
+                // 三态 + 跟随上一级 (#259); 项目里没加入的群不显示 (服务端 403)
+                if (canNotify) GiValue("消息提醒", com.hengxin.aioa.proto.notifyLabel(model.notify.rules.mode(group)) + if (meta?.notify == null) " (跟随上一级)" else "", true) { notifyOpen = true }
                 // 实时状态提示: 群主 / 管理员可关, 关了服务端不再推这类帧
                 if (!memo && (meta?.canTune ?: true)) {
                     GiToggle("显示 \"正在输入\"", meta?.hideTyping != true, true) { dir.setHideTyping(group, !it) }
@@ -145,6 +148,7 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
         }
     }
     invite?.let { InviteDialog(it, meta?.title ?: group) { invite = null } }
+    if (notifyOpen) GroupNotifySheet(model, group) { notifyOpen = false }
     GsDialogs(g, group, meta, dialog, { dialog = null }, onClear = {
         busy = "正在清空..."
         g.clearHistory(group) { err -> busy = null; err?.let { dir.error = "清空失败: $it" } }

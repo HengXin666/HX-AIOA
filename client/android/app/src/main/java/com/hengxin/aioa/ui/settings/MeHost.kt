@@ -122,7 +122,7 @@ private fun Detail(p: SettingsPage, deps: MeDeps, onBack: (() -> Unit)?, toRoot:
         SettingsPage.SERVER -> ServerPage(deps.settings(), chat.online, saved, onBack)
         SettingsPage.PROXY -> ProxyPage(deps.settings(), saved, onBack)
         SettingsPage.LINK_LOG -> LinkLogPage(deps.settings(), onBack)
-        SettingsPage.NOTIFY -> NotifyPage(deps.actions, onBack)
+        SettingsPage.NOTIFY -> NotifyPage(deps.actions, deps.chat.notify, onBack)
         SettingsPage.APPEARANCE -> AppearancePage(deps.prefs, deps.setPrefs, onBack)
         SettingsPage.SYSTEM -> SystemPage(deps.actions, onBack)
         SettingsPage.CF_USAGE -> CfUsagePage(onBack)

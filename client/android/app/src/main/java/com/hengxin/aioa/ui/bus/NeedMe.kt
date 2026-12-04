@@ -74,7 +74,7 @@ fun rememberNeeds(chat: ChatModel): List<Need> {
         .filter { it.ev.kind != Constants.KIND_TASK && !chat.seen.has(it.ev.id) }
         .map { Need.Event(it, it.toFeed(now)) }
     val g = chat.groups
-    val mentions = g.rows().filter { it.atMe && it.unread > 0 && !it.muted }.sortedByDescending { it.order }
+    val mentions = g.rows().filter { it.atMe && it.alerts > 0 }.sortedByDescending { it.order }
         .map { Need.AtMe(it, g.directory.title(it.key)) }
     return (tasks + events + mentions).filter { !TraySnooze.hidden(it.id, now) }
 }

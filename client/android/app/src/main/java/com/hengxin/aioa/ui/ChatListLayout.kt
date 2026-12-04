@@ -11,6 +11,7 @@ sealed interface ListEntry {
     data class Domain(val name: String, val rows: List<GroupRowData>) : ListEntry {
         override val key get() = "d:$name"
         val unread get() = rows.sumOf { if (it.muted) 0 else it.unread }
+        val alerts get() = rows.sumOf { it.alerts }
         val latest get() = rows.maxByOrNull { it.order }
         val order get() = latest?.order ?: 0L
     }

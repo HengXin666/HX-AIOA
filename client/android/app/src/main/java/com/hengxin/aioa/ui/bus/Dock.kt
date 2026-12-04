@@ -43,7 +43,7 @@ internal fun HomeDock(
 ) {
     IslandDock(
         start = IslandSpec("circle-plus", NEW_TITLE),
-        main = IslandSpec("menu", SWITCH_TITLE, text = workspace ?: BUS_TITLE),
+        main = IslandSpec("menu", SWITCH_TITLE, chat.groups.rows().sumOf { it.alerts }, workspace ?: BUS_TITLE),
         end = IslandSpec("bell", "需要我知道的事", needs.size),
         open = sheet,
         onTap = { setSheet(sheet.tap(it)) },
