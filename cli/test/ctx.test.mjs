@@ -87,7 +87,7 @@ test("ctx listen: 204 空等推进游标 (头里), 触发后打印触发包并�
   try {
     const l = await run(dir, srv.base, ["ctx", "listen", "--wait", "1"]);
     assert.equal(l.code, 0, l.stderr);
-    const qs = srv.reqs.filter((r) => r.path === `${CTX}/listen`).map((r) => r.query);
+    const qs = srv.reqs.filter((r) => r.method === "GET" && r.path === `${CTX}/listen`).map((r) => r.query);
     assert.deepEqual(qs, [{ cursor: "4500", wait: "1", format: "text" }, { cursor: "4505", wait: "1", format: "text" }]);
     assert.match(l.stderr, /离线期间消息太多/);
     assert.match(l.stdout, /^注意: 离线期间.*\n\n# 后端开发 · 2026-12-04\n#4512 01:02 恒心: @Codex 你来看看\n/);
@@ -97,7 +97,7 @@ test("ctx listen: 204 空等推进游标 (头里), 触发后打印触发包并�
   }
 });
 
-test("ctx listen --json --exec: 触发包 JSON 走 stdin, 退出码跟命令; --timeout 到了退出 2 且游标前进", async () => {
+test("ctx listen --json --exec: 触发包 JSON 走 stdin, 退出码跟命令且失败不推进游标; --timeout 到了退出 2 且游标前进", async () => {
   let fire = true;
   const { srv, dir } = await logged(({ path }) => {
     if (path !== `${CTX}/listen`) return undefined;
@@ -110,14 +110,28 @@ test("ctx listen --json --exec: 触发包 JSON 走 stdin, 退出码跟命令; --
     assert.equal(e.code, 5, e.stderr);
     assert.equal(e.stdout, "got 4512 g1 @Codex 你来看看 true");
     assert.match(e.stderr, /离线期间消息太多/);
-    assert.equal(srv.reqs.at(-1).query.format, "json");
-    assert.equal(readJsonFile(ctxFile(dir)).profiles.default.cursor, 4512);
+    assert.match(e.stderr, /命令退出码 5, 游标不推进/);
+    assert.equal(srv.reqs.filter((r) => r.method === "GET").at(-1).query.format, "json");
+    assert.equal(readJsonFile(ctxFile(dir)).profiles.default.cursor, 4500);
 
     fire = false;
     const t = await run(dir, srv.base, ["ctx", "listen", "--json", "--timeout", "1", "--wait", "1"]);
     assert.equal(t.code, 2, t.stderr);
     assert.equal(t.stdout, "");
     assert.equal(readJsonFile(ctxFile(dir)).profiles.default.cursor, 4514);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("ctx listen --exec (text): 群 id 取 X-Ctx-Room 头给 AIOA_CTX_ROOM, 成功才推进游标", async () => {
+  const { srv, dir } = await logged(({ path }) => (path === `${CTX}/listen` ? textRes(PACKET_TEXT, 4512, { "X-Ctx-Room": "g1" }) : undefined));
+  try {
+    const cmd = `node -e "process.stdout.write(process.env.AIOA_CTX_SEQ+' '+process.env.AIOA_CTX_ROOM)"`;
+    const e = await run(dir, srv.base, ["ctx", "listen", "--exec", cmd]);
+    assert.equal(e.code, 0, e.stderr);
+    assert.equal(e.stdout, "4512 g1");
+    assert.equal(readJsonFile(ctxFile(dir)).profiles.default.cursor, 4512);
   } finally {
     await srv.close();
   }
