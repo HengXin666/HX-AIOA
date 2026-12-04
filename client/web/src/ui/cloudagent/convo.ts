@@ -54,3 +54,11 @@ export function workingBubble(liveText: string | undefined, live: Streaming | nu
   if (live?.text) blocks.push({ type: "markdown", text: live.text });
   return { id: live?.messageId ?? WORKING_ID, role: "assistant", text: live?.text ?? "", blocks, createdAt: Date.now(), ...(live?.media ? { media: live.media } : {}) };
 }
+
+/** 逐字落定后列表里还没有这条: 先当成一条消息留着 (时间排在已有的之后), 等列表有了再换成正式的 */
+export function withLive(list: CloudMessage[], live: Streaming): CloudMessage[] {
+  if (!live.text.trim() || landed(list, live)) return list;
+  const at = Math.max(0, ...list.map((m) => m.createdAt)) + 1;
+  return [...list, { id: live.messageId, role: "assistant", text: live.text, blocks: [{ type: "markdown", text: live.text }, ...toolBlocks(live.tools)], createdAt: at, ...(live.media ? { media: live.media } : {}) }];
+}
+

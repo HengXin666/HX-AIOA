@@ -23,7 +23,13 @@ internal data class CaOlder(val items: List<CaMessage> = emptyList(), val next: 
 
 /** 最新一页到了: 没翻过就换游标; 翻过的游标不动, 只接住被挤出最新一页的。 */
 internal fun seenLatest(o: CaOlder, page: CaPage): CaOlder {
-    if (o.items.isEmpty()) return CaOlder(emptyList(), page.nextBefore, page.hasMore, page.messages)
+    if (o.items.isEmpty()) {
+        // 没翻过也接住被挤出最新一页的 (早于这一页最早一条), 不然新消息一多, 顶上的就没了
+        val from = page.messages.minOfOrNull { it.at } ?: 0L
+        val ids = page.messages.mapTo(HashSet()) { it.id }
+        val out = o.latest.filter { it.id !in ids && it.at < from }
+        return CaOlder(out, page.nextBefore, page.hasMore, page.messages)
+    }
     val now = page.messages.mapTo(HashSet()) { it.id }
     val have = o.items.mapTo(HashSet()) { it.id }
     val out = o.latest.filter { it.id !in now && it.id !in have }
@@ -45,3 +51,17 @@ internal fun withOlder(older: List<CaMessage>, latest: List<CaMessage>): List<Ca
 
 /** 该不该再取上一页: 上游说还有且给了游标。 */
 internal fun CaOlder.canLoad(): Boolean = more == true && next != null
+
+/** 重取的最新一页可能落后于已显示的 (上游还没落库): 比这一页最新一条还新, 这一页里又没有的 (按 id 或同一条回复的正文) 留着, 不让已显示的消息缩回去。 */
+internal fun keepShown(prev: List<CaMessage>, page: List<CaMessage>): List<CaMessage> {
+    val top = page.maxOfOrNull { it.at } ?: return prev
+    val ids = page.mapTo(HashSet()) { it.id.removePrefix("hark_") }
+    val texts = page.filter { !it.mine }.mapTo(HashSet()) { it.text.trim() }
+    val kept = prev.filter { it.at > top && it.id.removePrefix("hark_") !in ids && (it.mine || it.text.trim() !in texts) }
+    return if (kept.isEmpty()) page else page + kept
+}
+
+/** 逐字落定后列表里还没有这条: 先当成一条消息留着 (时间排在已有的之后), 等列表有了再换成正式的。 */
+internal fun withLive(list: List<CaMessage>, messageId: String, text: String): List<CaMessage> =
+    if (text.isBlank() || landed(list, messageId, text)) list
+    else list + CaMessage(messageId, false, text, emptyList(), (list.maxOfOrNull { it.at } ?: 0L) + 1)
