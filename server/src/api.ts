@@ -40,7 +40,7 @@ import { PROJECTS_ROUTES } from "./projects/routes";
 import { CTX_GRANT_ROUTES } from "./ctx/grants-api";
 import { handleCtx, isCtxPath } from "./ctx/route";
 export { ctxParts } from "./ctx/wire";
-export { isCtxWs } from "./ctx/route";
+export { isCtxSocket, isCtxWs } from "./ctx/route";
 import { EVENT_ROUTES, messageInput, originOf, writeEvent } from "./api-events";
 import { credentialOf, isOwnerToken } from "./auth";
 import {

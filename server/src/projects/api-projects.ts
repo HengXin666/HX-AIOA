@@ -2,13 +2,12 @@ import { PROJECT_ACCESS, ROOM_INVITE_MAX_TTL_HOURS, ROOM_INVITE_MAX_USES, ROOM_I
 import { CODE_CONFLICT, CODE_EXPIRED, CODE_NOT_FOUND, DELETE, GET, PATCH, POST } from "../constants";
 import { ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, clampInt, json, readJson } from "../http";
-import { bad, body, forbidden, idParam, isIn, managesWorkspace, mustManageProject, mustSeeProject, mustWorkspace, nameArg, newId, ordArg, uidOf } from "./access";
+import { bad, body, forbidden, idParam, isIn, managesWorkspace, mustManageProject, mustOpenProject, mustSeeProject, mustWorkspace, nameArg, newId, ordArg, pending, uidOf } from "./access";
 import { PATH_PROJECT, PATH_PROJECT_APPROVE, PATH_PROJECT_INVITES, PATH_PROJECT_JOIN, PATH_PROJECTS, PROJECT_ID_PREFIX, ROLE_ADMIN, ROLE_MEMBER, STATUS_ACTIVE } from "./constants";
 import { chatsMoved, memberMoved, membersOf } from "./sync";
 import { partialView, projectsView } from "./view";
 
 const HOUR_MS = 3600_000;
-const ERR_PENDING = "项目还在等审批";
 const ERR_BAD_INVITE = "项目邀请无效";
 
 function accessArg(v: unknown): ProjectAccess | undefined {
@@ -94,7 +93,7 @@ async function join(c: ReqCtx): Promise<Response> {
   const raw = ((await readJson(c.req)) ?? {}) as Record<string, unknown>;
   const code = typeof raw.code === "string" ? raw.code.trim() : "";
   const p = await inviteTarget(c, uid, idParam(c), code);
-  if (p.status !== STATUS_ACTIVE) throw new ApiFail(409, CODE_CONFLICT, ERR_PENDING);
+  if (p.status !== STATUS_ACTIVE) throw pending();
   if (!store.projectRole(p.id, uid)) {
     c.core.projectFeed.change({ projects: [p.id], users: [uid] }, () => store.joinProject(p.id, uid, ROLE_MEMBER));
     if (code) await store.useInvite(code);
@@ -104,8 +103,7 @@ async function join(c: ReqCtx): Promise<Response> {
 }
 
 async function createInvite(c: ReqCtx): Promise<Response> {
-  const p = mustManageProject(c.core.projects, uidOf(c), idParam(c));
-  if (p.status !== STATUS_ACTIVE) throw new ApiFail(409, CODE_CONFLICT, ERR_PENDING);
+  const p = mustOpenProject(c.core.projects, uidOf(c), idParam(c));
   const raw = ((await readJson(c.req)) ?? {}) as Record<string, unknown>;
   const hours = clampInt(String(raw.ttlHours ?? ""), ROOM_INVITE_TTL_HOURS, ROOM_INVITE_MAX_TTL_HOURS);
   const maxUses = clampInt(String(raw.maxUses ?? ""), ROOM_INVITE_MAX_USES, ROOM_INVITE_MAX_USES);

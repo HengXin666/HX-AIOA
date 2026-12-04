@@ -127,7 +127,7 @@ export const CTX_Q = {
 
 // 通用参数
 export type CtxCommonQuery = { format?: CtxFormat; max_chars?: number };
-// 续读: 超出总字数时省略最早的部分, cursor 为保留部分最早一条的 seq, 用 before=cursor (不含) 往前翻
+// 续读: 超出总字数时省略最早的部分, cursor 为保留部分最早一条的 seq, 用 anchor=cursor&before=N 往前翻
 export type CtxPage = { messages: CtxMsg[]; cursor?: number; omitted?: number };
 
 export type CtxMe = { id: string; name: string; scope: CtxScope; perms: CtxPerm[]; triggers: CtxTrigger[]; expires: number; head: number };
@@ -153,7 +153,7 @@ export type CtxTriggerPacket = { trigger: CtxMsg; chain: CtxMsg[]; context: CtxM
 export type CtxListenIdle = { idle: true; cursor: number; gap?: boolean };
 export type CtxListenResult = CtxTriggerPacket | CtxListenIdle;
 export const isCtxIdle = (r: CtxListenResult): r is CtxListenIdle => "idle" in r && r.idle === true;
-// WS listen 帧: 服务端推触发包, 客户端可回 ack 更新游标
+// WS listen 帧: 服务端推触发包; 客户端发来的 ack 服务端忽略, 游标只在客户端存
 export type CtxTriggerFrame = { t: "ctx_trigger"; packet: CtxTriggerPacket };
 export type CtxAckFrame = { t: "ctx_ack"; cursor: number };
 

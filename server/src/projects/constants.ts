@@ -41,3 +41,5 @@ export const ERR_NAME_EMPTY = "名字不能为空";
 export const ERR_NAME_LONG = "名字过长";
 export const ERR_NO_MEMBER = "不是成员";
 export const ERR_NO_ACCOUNT = "没有这个账号";
+export const ERR_PENDING = "项目还在等审批";
+export const ERR_LAST_ADMIN = "项目至少要留一个管理员";

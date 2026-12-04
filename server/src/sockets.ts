@@ -45,6 +45,14 @@ export function trySend(ws: WebSocket, text: string): boolean {
 export const sendFrame = (ws: WebSocket, frame: unknown) => trySend(ws, JSON.stringify(frame));
 export const attOf = (ws: WebSocket) => ws.deserializeAttachment() as Attachment;
 
+export function aidOf(data: string): string | undefined {
+  try {
+    return (JSON.parse(data) as { aid?: string }).aid;
+  } catch {
+    return undefined;
+  }
+}
+
 type Conn = { ws: WebSocket; a: Attachment };
 const OWNER_KEY = "";
 // 人的连接按账号分好: 主人的 (非子号) 与各子号的; 只在连上 / 断开时重建, 推消息不再逐个解 attachment

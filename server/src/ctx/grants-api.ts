@@ -23,7 +23,7 @@ import { ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json } from "../http";
 import { bad, body, idParam, uidOf } from "../projects/access";
 import { issuerSeesScope } from "./access";
-import { CTX_NAME_MAX, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_NAME, ERR_CTX_NAME_TAKEN, ERR_CTX_PERMS, ERR_CTX_SCOPE } from "./constants";
+import { CTX_NAME_MAX, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_NAME, ERR_CTX_NAME_TAKEN, ERR_CTX_NO_OWNER, ERR_CTX_PERMS, ERR_CTX_SCOPE } from "./constants";
 
 const SCOPE_PREFIX: Record<Exclude<CtxScope["kind"], "room">, string> = { workspace: "w:", project: "j:", domain: "d:" };
 const ID_MAX = 64;
@@ -56,6 +56,8 @@ function promptOf(base: string, name: string, token: string): string {
 
 async function issue(c: ReqCtx): Promise<Response> {
   const uid = uidOf(c);
+  // 只有 AUTH_TOKEN 没有主人账号时 uid 是占位, 令牌认证要查账号, 发了必是 401
+  if (!c.core.users.get(uid)) throw conflict(ERR_CTX_NO_OWNER);
   const b = await body(c);
   const name = typeof b.name === "string" ? b.name.trim() : "";
   if (!name || [...name].length > CTX_NAME_MAX) throw bad(ERR_CTX_NAME);

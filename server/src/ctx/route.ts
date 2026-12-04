@@ -3,6 +3,7 @@ import { credentialOf } from "../auth";
 import { CODE_NOT_FOUND, CODE_RATE_LIMITED, CODE_UNAUTHORIZED, ERR_NOT_FOUND, ERR_RATE, GET, POST } from "../constants";
 import type { Core } from "../core";
 import { ApiFail, fail } from "../http";
+import { attOf } from "../sockets";
 import { ERR_CTX_NOT_IMPL, ERR_CTX_TOKEN } from "./constants";
 import { listen } from "./listen";
 import { bundle, me, messages, rooms, thread } from "./read";
@@ -30,6 +31,8 @@ const ROUTES: CtxRoute[] = [
 const CTX_PATH_PREFIX = `${PATH_CTX}/`;
 export const isCtxPath = (path: string) => path.startsWith(CTX_PATH_PREFIX);
 export const isCtxWs = (url: URL) => url.pathname === PATH_CTX_LISTEN;
+// 外接 WS 只往外推, 客户端发来的帧 (如 ctx_ack) 一律忽略
+export const isCtxSocket = (ws: WebSocket) => !!attOf(ws).ctx;
 
 /** 外接令牌认证: 过期, 吊销, 颁发账号已删都当无效。 */
 export async function grantOf(core: Core, req: Request, url: URL): Promise<CtxGrant | null> {
