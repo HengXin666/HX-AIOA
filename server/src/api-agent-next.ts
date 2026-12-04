@@ -28,6 +28,7 @@ import { notePoll, touchAgent } from "./api-presence";
 import { CODE_SKILL_EXPIRED, FLAG_ON, GET, POST, QUERY_BRIEF, QUERY_MEMORY, QUERY_START, QUERY_UPDATE } from "./constants";
 import { type Core, type Principal, type ReqCtx, type Route, route } from "./core";
 import { fail, json, readJson } from "./http";
+import { sayPart } from "./prompts/book";
 import { plan } from "./api-agent-plan";
 
 // 云 Agent 一轮的服务端接口 (docs/design/agent-skill.md 实现契约): next, done, trigger, 以及 POST /messages 的 covers
@@ -50,7 +51,7 @@ async function next(c: ReqCtx): Promise<Response> {
   const q = c.url.searchParams;
   // hxaioa update 过期后也要拿到简报才能自己更新, 但不给待处理消息 (#166)
   const updating = q.get(QUERY_UPDATE) === FLAG_ON;
-  if (dead && !updating) return fail(409, `${dead.version} 大版本的兼容期已在 ${dead.until} 结束, 本群暂停处理: 运行 hxaioa update 更新后继续`, CODE_SKILL_EXPIRED);
+  if (dead && !updating) return fail(409, sayPart(c.core.prompts, "api-errors", "expired", { version: dead.version, until: dead.until }), CODE_SKILL_EXPIRED);
   notePoll(c.core, c.who, channel);
   const cur = cursorOf(c.core, channel, agent);
   const start = q.get(QUERY_START) === FLAG_ON;

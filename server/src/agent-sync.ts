@@ -1,10 +1,11 @@
-import { API_V1, GH_SERVICE, feedTagsOf, HEADER_GUIDE_VERSION, HEADER_SKILL, HEADER_SKILL_WANT, PATH_AGENT_GUIDE, PATH_AGENT_GUIDE_ACK, PATH_AGENT_FEED_TAGS, type ChatAgent, type ChatMeta, type GuideFrame, type RouteInfo } from "@hx-aioa/protocol";
+import { API_V1, GH_SERVICE, feedTagsOf, HEADER_GUIDE_VERSION, HEADER_SKILL, HEADER_SKILL_WANT, PATH_AGENT_GUIDE, PATH_AGENT_GUIDE_ACK, PATH_AGENT_FEED_TAGS, PATH_PROMPTS, type ChatAgent, type ChatMeta, type GuideFrame, type RouteInfo } from "@hx-aioa/protocol";
 import { agentGuide } from "./agent-prompt";
 import { noteSkill } from "./agent-want";
 import { baseOf, saveAgents } from "./api-chats";
 import { messageInput } from "./api-events";
 import { GET } from "./constants";
 import type { Core, Principal } from "./core";
+import { sayPart } from "./prompts/book";
 import { sendFrame } from "./sockets";
 
 // 指令更新通知: 服务端以 "指令更新" 身份发到 Agent 所在的群, 不响铃
@@ -15,15 +16,15 @@ const API_CLIENT = "接口";
 const SWITCHING = 101;
 // 拉指令 / 报到本身不触发 "请更新" 通知
 const QUIET_PATHS = [PATH_AGENT_GUIDE, PATH_AGENT_GUIDE_ACK, PATH_AGENT_FEED_TAGS];
-// 这些接口改的东西会进专属指令 (群资料, Agent, 插件, GitHub 授权)
-const GUIDE_INPUTS = [`${API_V1}/chats/`, `${API_V1}/plugins`, `${API_V1}/plugin-allow`, `${API_V1}/gh/`];
+// 这些接口改的东西会进专属指令 (群资料, Agent, 插件, GitHub 授权, 提示词覆盖)
+const GUIDE_INPUTS = [`${API_V1}/chats/`, `${API_V1}/plugins`, `${API_V1}/plugin-allow`, `${API_V1}/gh/`, PATH_PROMPTS];
 
 /** 专属指令: 插件 Agent 带插件提示词, 信息流群带 feed 格式。 */
 export function guideFor(core: Core, base: string, channel: string, agent: ChatAgent) {
   const meta = core.chats.chat(channel);
   const title = meta?.title || channel;
-  const plugin = agent.plugin ? core.plugins.promptFor(agent.plugin, base, channel, title, core.l2a.grants(core.users.ownerId(), agent.plugin, GH_SERVICE)) : undefined;
-  return agentGuide(base, channel, title, agent, plugin, meta?.view, feedTagsOf(meta).tags);
+  const plugin = agent.plugin ? core.plugins.promptFor(agent.plugin, base, channel, title, core.l2a.grants(core.users.ownerId(), agent.plugin, GH_SERVICE), core.prompts) : undefined;
+  return agentGuide(base, channel, title, agent, plugin, meta?.view, feedTagsOf(meta).tags, core.prompts);
 }
 
 /** 这把 key 对应的群 Agent。 */
@@ -52,7 +53,7 @@ export async function notice(core: Core, channel: string, text: string): Promise
 async function markStale(core: Core, meta: ChatMeta, agent: ChatAgent, version: string): Promise<void> {
   replace(core, meta, { ...agent, notified: version, pending: true });
   for (const ws of core.sockets.chatSockets(agent.keyId)) sendFrame(ws, { t: "guide", channel: meta.channel, version } satisfies GuideFrame);
-  await notice(core, meta.channel, `${agent.name} 的专属指令已更新到 ${version}: 下次干活前先运行 hxaioa guide --ack (直接调接口的: GET ${PATH_AGENT_GUIDE} 再 POST ${PATH_AGENT_GUIDE_ACK}), 用新全文替换旧指令和自己存的模板。`);
+  await notice(core, meta.channel, sayPart(core.prompts, "group-notices", "stale", { name: agent.name, version, guidePath: PATH_AGENT_GUIDE, ackPath: PATH_AGENT_GUIDE_ACK }));
 }
 
 // 仅推送的 Agent (#168) 不读专属指令, 不发 "指令已更新"
@@ -104,5 +105,5 @@ export function notePushed(core: Core, req: Request, keyId: string): void {
 export async function acked(core: Core, req: Request, meta: ChatMeta, agent: ChatAgent, version: string): Promise<void> {
   const client = clientOf(req);
   replace(core, meta, { ...agent, joined: Date.now(), pending: false, version, client, notified: version });
-  if (agent.joined && agent.version !== version) await notice(core, meta.channel, `${agent.name} 已更新到专属指令 ${version} (${client})。`);
+  if (agent.joined && agent.version !== version) await notice(core, meta.channel, sayPart(core.prompts, "group-notices", "acked", { name: agent.name, version, client }));
 }

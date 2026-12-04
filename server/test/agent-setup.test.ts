@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CLI_VERSION, SETUP_TASK_MARK } from "@hx-aioa/protocol";
-import { agentGuide, agentSetup, agentTrigger } from "../src/agent-prompt";
+import { agentGuide, agentSetup } from "../src/agent-prompt";
 
 const BASE = "https://aioa.example.com";
 const PINNED = `https://github.com/HengXin666/HX-AIOA/releases/download/cli-v${CLI_VERSION}`;
@@ -69,8 +69,9 @@ test("接入语: 没写任务时留醒目的占位, 定时内容指回那一段"
 });
 
 test("定时内容: 群名就是 channel 时不重复; 不再带更新授权", () => {
-  assert.equal(agentTrigger("福利羊毛", "福利羊毛"), "用 hx-aioa skill 处理群 \"福利羊毛\" 一轮。");
-  assert.equal(agentTrigger("群", "c1", "看帖"), "用 hx-aioa skill 处理群 \"群\" (c1) 一轮。每轮任务: 看帖");
+  const lines = (o: Parameters<typeof agentSetup>[1]) => agentSetup(BASE, o).split("\n");
+  assert.ok(lines({ title: "福利羊毛", channel: "福利羊毛", setup: 1, key: "k", plugin: { name: "p" } }).includes("用 hx-aioa skill 处理群 \"福利羊毛\" 一轮。"));
+  assert.ok(lines({ title: "群", channel: "c1", setup: 1, key: "k", task: "看帖" }).includes("用 hx-aioa skill 处理群 \"群\" (c1) 一轮。每轮任务: 看帖"));
 });
 
 test("重新设置用的接入语: 不含密钥, 登录与任务段, 保留原来的任务", () => {

@@ -11,6 +11,7 @@
 | [projects.md](api/projects.md) | 工作区与项目 (#259): 层级, 身份, 可见性, 权限表, 接口, projects 帧, 迁移 |
 | [chat.md](api/chat.md) | 群资料, 群消息, 群里的 Agent, 引用转发, 收藏, HTML 卡片 |
 | [ctx.md](api/ctx.md) | 外接令牌 (#266): 外部 Agent 查聊天上下文, 监听 @ 触发, 回帖; 令牌与过滤器管理 |
+| [prompts.md](api/prompts.md) | 提示词 (#313): 注册表, 变量与校验, 仅主账号的覆盖接口, prompts 帧, 怎么生效 |
 | [hxoa.md](api/hxoa.md) | hxoa 管理接口: 内置插件 `hengxin666.hxoa`, 按账号独享 (#97, #104, #200) |
 | [connectors.md](api/connectors.md) | 各来源适配器的字段映射, 去重与分组 |
 | [spaces.md](api/spaces.md) | 工作台布局与组件 |
@@ -39,6 +40,7 @@
 | [terminal.md](features/terminal.md) | 一行安装探针, 经探针中转的终端 |
 | [docker.md](features/docker.md) | Docker 独立页: 按 compose 项目看容器, 详情, 日志, 找到 compose 配置文件 (#206) |
 | [agent-gui.md](features/agent-gui.md) | Agent GUI 本地上手: 要装什么, 探针 --agent, 已装主机开启, 配对, 新会话, 审批 |
+| [prompts.md](features/prompts.md) | 提示词业务地图: 四类 Agent (群, 外接机器人, 云, 工作区) 为什么接, 哪个时刻经哪条路收到哪段提示词, 哪些不需要 (#313) |
 | [../plugins/README.md](../plugins/README.md) | 插件市场格式 |
 
 ## 给 Agent

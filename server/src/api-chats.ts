@@ -36,7 +36,8 @@ import {
 } from "@hx-aioa/protocol";
 import { dropAgentAlias } from "./agent-name";
 import type { SetupPlugin } from "./agent-prompt";
-import { setupFor } from "./agent-push-prompt";
+import { setupFor } from "./agent-prompt";
+import { sayPart } from "./prompts/book";
 import { acked, guideFor } from "./agent-sync";
 import { CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, ERR_NO_RESOURCE, GET, HISTORY_DEFAULT_LIMIT, HISTORY_MAX_LIMIT, PATCH, POST, PUT } from "./constants";
 import { type Core, OWNER, type Principal, ROOM, type ReqCtx, type Route, route } from "./core";
@@ -254,7 +255,7 @@ function setupPrompt(c: ReqCtx, channel: string, agent: ChatAgent, key?: string,
   // 触发语里的群只给人看 (命令行按密钥认群): channel 是建群时的名字, 改名后再写进括号就成了旧名 (#201), 只写当前群名
   const title = meta?.title || channel;
   const o = { title, channel: title, setup: agent.setup ?? 1, auto: agent.autoMajor, mode: agent.mode, view: meta?.view, task, plugin: setupPlugin(c.core, agent.plugin) };
-  return setupFor(baseOf(c.url), { ...o, ...(key ? { key } : {}) });
+  return setupFor(baseOf(c.url), { ...o, ...(key ? { key } : {}) }, c.core.prompts);
 }
 
 // 插件 Agent 的接入语用插件自己的名字与任务, 不留给主人填
@@ -291,7 +292,7 @@ async function agentAck(c: ReqCtx): Promise<Response> {
   const { channel, meta, agent } = agentByKey(c);
   const raw = await readJson(c.req);
   const g = guideFor(c.core, baseOf(c.url), channel, agent);
-  if (!isObj(raw) || raw.version !== g.version) return fail(409, `指令已更新到 ${g.version}, 请重新 GET ${PATH_AGENT_GUIDE}`);
+  if (!isObj(raw) || raw.version !== g.version) return fail(409, sayPart(c.core.prompts, "api-errors", "conflict", { version: g.version, guidePath: PATH_AGENT_GUIDE }));
   await acked(c.core, c.req, meta, agent, g.version);
   return json({ ok: true, version: g.version });
 }

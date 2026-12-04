@@ -6,6 +6,7 @@ export * from "./v1/live";
 export * from "./v1/sense";
 export * from "./v1/feed";
 export * from "./v1/feed-tags";
+export * from "./v1/prompts";
 export * from "./v1/task";
 export * from "./v1/space";
 export * from "./v1/space-layout";

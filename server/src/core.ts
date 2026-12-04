@@ -17,6 +17,7 @@ import type { AgentService } from "./agents";
 import type { AgentGui } from "./agent-gui";
 import type { ChatStore } from "./chat-store";
 import type { Config } from "./config";
+import type { PromptStore } from "./prompts/store";
 import type { Env } from "./env";
 import type { MetricRouter } from "./metrics";
 import type { Pipeline } from "./pipeline";
@@ -43,6 +44,8 @@ export type Core = {
   store: EventStore;
   registry: Registry;
   config: Config;
+  // 主账号覆盖过的提示词 (#313), 读生效正文都经它
+  prompts: PromptStore;
   pipeline: Pipeline;
   agents: AgentService;
   metrics: MetricRouter;

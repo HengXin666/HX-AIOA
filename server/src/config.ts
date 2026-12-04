@@ -3,6 +3,7 @@ import { randomId } from "./auth";
 
 const KV_DRIVE_GRANTS = "drive_grants";
 import { DEFAULT_TZ, KV_RULES, KV_SETTINGS, MAX_SETTING_BYTES, MAX_SETTING_KEYS, MAX_USER_RULES } from "./constants";
+import { PromptStore } from "./prompts/store";
 import { isValidTz } from "./rules/window";
 
 // 用户规则与设置: 各存一个 KV 键, 改一次只写一行; 读多写少, 常驻内存
@@ -10,7 +11,12 @@ export class Config {
   private rulesCache: Rule[] | null = null;
   private settingsCache: Settings | null = null;
 
-  constructor(private readonly storage: DurableObjectStorage) {}
+  // 提示词覆盖 (#313): 自己一个 KV 键, Hub 启动时 load
+  readonly prompts: PromptStore;
+
+  constructor(private readonly storage: DurableObjectStorage) {
+    this.prompts = new PromptStore(storage);
+  }
 
   // 网盘授权 (#188): 一个 KV 键, 人数少, 整张表一起读写
   private grantsCache: DriveGrant[] | null = null;
