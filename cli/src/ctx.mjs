@@ -1,21 +1,16 @@
 // hxaioa ctx: 外接令牌 (#266), 给外部编程 Agent 查过滤后的聊天上下文, 阻塞等 @, 回帖
-import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { ctxPath, loadCtx, saveCtx } from "./config.mjs";
+import { PATH_CTX, PATH_CTX_WORKING, listen } from "./ctx-listen.mjs";
 import { ApiError, call, enc } from "./http.mjs";
 
-const PATH_CTX = "/api/v1/ctx";
 const FORMAT_TEXT = "text";
 const FORMAT_JSON = "json";
-const DEFAULT_WAIT_S = 25;
 const HEADER_CURSOR = "X-Ctx-Cursor";
 // 契约没写 text 格式怎么带 gap; 服务端给了这个头就认, 没给时只有 --json 能看到 gap
 const HEADER_GAP = "X-Ctx-Gap";
 const HEADER_ROOM = "X-Ctx-Room";
 const DEFAULT_PAGE = 50;
-const EXIT_TIMEOUT = 2;
-// 服务端没挂起就回了空 (如 wait=0) 时歇一下, 防止空转刷满限流
-const IDLE_GAP_MS = 1000;
 const NOT_LOGGED = "还没登录: 先运行 hxaioa ctx login <服务地址> <hxc_令牌>";
 
 const USAGE = `用法:
@@ -24,7 +19,8 @@ const USAGE = `用法:
   hxaioa ctx read <群> [--around seq|时间] [--before n] [--after n] [--limit n]
   hxaioa ctx thread <seq> [--around n] | bundle <seq>
   hxaioa ctx search <关键词> [--room 群] [--from 名字] [--has file] [--after 时间] [--before 时间] [--limit n]
-  hxaioa ctx listen [--exec 命令] [--wait 秒] [--timeout 秒]
+  hxaioa ctx listen [--exec 命令] [--timeout 秒] [--poll [--wait 秒]]
+  hxaioa ctx working --room <群> [--off]
   hxaioa ctx send <群> <文字|-> [--reply seq]
   通用: --json 结构化输出, --profile 名字 多个令牌分开存`;
 
@@ -137,59 +133,14 @@ const SUB = {
     if (v.json) return json(r);
     out(`已发送 #${r.seq}${body.reply ? ` (引用 #${body.reply})` : ""}`);
   },
-  listen: (p, v) => listen(p, v),
+  async working(p, v) {
+    const room = need(v.room, " --room 群");
+    const r = await call(ready(p), "POST", PATH_CTX_WORKING, { room, on: !v.off });
+    if (v.json) return json(r);
+    out(v.off ? `已清除 ${room} 的 "处理中"` : `已在 ${room} 显示 "处理中", 约 ${r.ttl ?? "?"} 秒后自动消失, 要续就再跑一次`);
+  },
+  listen: (p, v) => listen(p, v, { get, ready, save: (cursor) => saveProfile(p.name, { cursor }) }),
 };
-
-const GAP_NOTICE = "注意: 离线期间消息太多, 只补了最近一段里的触发, 更早的可能漏了; 需要时用 hxaioa ctx read / search 补看。";
-
-function packetText(r, v, gap) {
-  if (v.json) return JSON.stringify(r.body);
-  return gap ? `${GAP_NOTICE}\n\n${r.body}` : r.body;
-}
-
-function runExec(cmd, pk, input) {
-  const t = pk?.trigger ?? {};
-  const env = { ...process.env, AIOA_CTX_SEQ: String(t.seq ?? pk?.cursor ?? ""), AIOA_CTX_ROOM: t.room ?? pk?.room ?? "" };
-  return new Promise((resolve) => {
-    const c = spawn(cmd, { shell: true, env, stdio: ["pipe", "inherit", "inherit"] });
-    c.on("error", () => resolve(1));
-    c.on("close", (code) => resolve(code ?? 1));
-    c.stdin.on("error", () => {});
-    c.stdin.end(input);
-  });
-}
-
-/** 阻塞到有触发: 打印触发包 (或交给 --exec) 后才把游标记到本地; 退出码 0 有触发, 2 --timeout 到了, 其它为 --exec 的退出码。 */
-async function listen(p, v) {
-  const wait = num(v.wait) ?? DEFAULT_WAIT_S;
-  const deadline = v.timeout ? Date.now() + num(v.timeout) * 1000 : Infinity;
-  let cursor = p.cursor;
-  let gap = false;
-  for (;;) {
-    const left = Math.ceil((deadline - Date.now()) / 1000);
-    if (left <= 0) return EXIT_TIMEOUT;
-    const t0 = Date.now();
-    const r = await get(p, v, "/listen", { cursor, wait: Math.min(wait, left) });
-    if (r.gap && !gap) note(GAP_NOTICE);
-    gap = gap || r.gap;
-    if (r.idle || r.body?.idle || !r.body) {
-      cursor = r.cursor ?? cursor;
-      saveProfile(p.name, { cursor });
-      const spent = Date.now() - t0;
-      if (spent < IDLE_GAP_MS) await new Promise((res) => setTimeout(res, IDLE_GAP_MS - spent));
-      continue;
-    }
-    const input = `${packetText(r, v, gap)}\n`;
-    const code = v.exec ? await runExec(v.exec, v.json ? r.body : { cursor: r.cursor, room: r.room }, input) : (out(input), 0);
-    if (code !== 0) {
-      note(`命令退出码 ${code}, 游标不推进: 下次 listen 还会收到这条触发。`);
-      return code;
-    }
-    // 一次只给一条触发, 积压的下次 listen 立刻拿到
-    saveProfile(p.name, { cursor: r.cursor ?? cursor });
-    return 0;
-  }
-}
 
 export async function ctx(v, [sub, ...args]) {
   if (!sub) return out(USAGE);

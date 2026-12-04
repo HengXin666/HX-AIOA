@@ -1,0 +1,200 @@
+// hxaioa ctx listen (#321): 默认走服务端休眠 WS, 连不上退回长轮询; --exec 期间在群里显示 "处理中"
+import { spawn } from "node:child_process";
+import { ApiError, call, headers } from "./http.mjs";
+
+export const PATH_CTX = "/api/v1/ctx";
+export const PATH_CTX_WORKING = `${PATH_CTX}/working`;
+const PATH_LISTEN = "/listen";
+const DEFAULT_WAIT_S = 25;
+const EXIT_TIMEOUT = 2;
+// 服务端没挂起就回了空 (如 wait=0) 时歇一下, 防止空转刷满限流
+const IDLE_GAP_MS = 1000;
+const PING_MS = 25_000;
+const WORKING_MS = 60_000;
+const QUICK_MS = 5000;
+const BACKOFF_MS = 1000;
+const BACKOFF_MAX_MS = 30_000;
+// 连上过之后再断, 连续这么多次握手失败才退回长轮询
+const WS_FAILS_TO_POLL = 3;
+const CLOSE_REVOKED = 4401;
+const FRAME_TRIGGER = "ctx_trigger";
+export const GAP_NOTICE = "注意: 离线期间消息太多, 只补了最近一段里的触发, 更早的可能漏了; 需要时用 hxaioa ctx read / search 补看。";
+
+const num = (v) => (v === undefined ? undefined : Number.parseInt(String(v), 10));
+const out = (s) => process.stdout.write(s);
+const note = (s) => process.stderr.write(`${s}\n`);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function gapSeen(st, gap) {
+  if (gap && !st.gap) note(GAP_NOTICE);
+  st.gap = st.gap || !!gap;
+}
+
+const textOf = (st, body) => `${st.gap ? `${GAP_NOTICE}\n\n` : ""}${body}\n`;
+
+/** 长轮询: 返回触发 { input, seq, room, cursor }, 到点返回 null。 */
+async function viaPoll(p, v, st, deadline, io) {
+  const wait = num(v.wait) ?? DEFAULT_WAIT_S;
+  for (;;) {
+    const left = Math.ceil((deadline - Date.now()) / 1000);
+    if (left <= 0) return null;
+    const t0 = Date.now();
+    const r = await io.get(p, v, PATH_LISTEN, { cursor: st.cursor, wait: Math.min(wait, left) });
+    gapSeen(st, r.gap);
+    if (r.idle || r.body?.idle || !r.body) {
+      st.cursor = r.cursor ?? st.cursor;
+      io.save(st.cursor);
+      const spent = Date.now() - t0;
+      if (spent < IDLE_GAP_MS) await sleep(IDLE_GAP_MS - spent);
+      continue;
+    }
+    if (v.json) return { input: `${JSON.stringify(r.body)}\n`, seq: r.body.trigger?.seq ?? r.cursor, room: r.body.trigger?.room, cursor: r.cursor ?? st.cursor };
+    return { input: textOf(st, r.body), seq: r.cursor, room: r.room, cursor: r.cursor ?? st.cursor };
+  }
+}
+
+function wsUrl(p, cursor) {
+  const u = new URL(`${PATH_CTX}${PATH_LISTEN}`, p.server.replace(/^http/, "ws"));
+  if (cursor !== undefined) u.searchParams.set("cursor", String(cursor));
+  return u;
+}
+
+/** WS 监听: 返回 { packet } 拿到触发, { fallback } 连不上, { timeout } 到点; 令牌失效时抛错。断线按退避重连。 */
+function viaWs(p, st, deadline) {
+  return new Promise((resolve, reject) => {
+    let ws = null;
+    let ping = null;
+    let fails = 0;
+    let everOpen = false;
+    let settled = false;
+    const end = (r, err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      clearInterval(ping);
+      try {
+        ws?.close();
+      } catch {}
+      if (err) reject(err);
+      else resolve(r);
+    };
+    const timer = Number.isFinite(deadline) ? setTimeout(() => end({ timeout: true }), Math.max(0, deadline - Date.now())) : null;
+    const connect = () => {
+      let open = false;
+      let gone = false;
+      const lost = (code) => {
+        clearInterval(ping);
+        if (gone || settled) return;
+        gone = true;
+        if (code === CLOSE_REVOKED) return end(null, new ApiError(401, "外接令牌无效或已过期, 服务端关闭了监听连接"));
+        if (!open && ++fails >= (everOpen ? WS_FAILS_TO_POLL : 1)) return end({ fallback: true });
+        const delay = Math.min(BACKOFF_MAX_MS, BACKOFF_MS * 2 ** fails);
+        note(`监听连接断开, ${Math.round(delay / 1000)} 秒后重连`);
+        setTimeout(() => !settled && connect(), delay);
+      };
+      try {
+        ws = new WebSocket(wsUrl(p, st.cursor), { headers: headers(p.key) });
+      } catch {
+        return end({ fallback: true });
+      }
+      ws.onopen = () => {
+        open = everOpen = true;
+        fails = 0;
+        ping = setInterval(() => ws.readyState === 1 && ws.send("ping"), PING_MS);
+      };
+      ws.onmessage = (m) => {
+        if (typeof m.data !== "string" || m.data === "pong") return;
+        let f;
+        try {
+          f = JSON.parse(m.data);
+        } catch {
+          return;
+        }
+        const pk = f?.t === FRAME_TRIGGER ? f.packet : null;
+        // 重连后补发的旧触发不再交出
+        if (pk && Number.isInteger(pk.cursor) && pk.cursor > (st.cursor ?? -1)) end({ packet: pk });
+      };
+      ws.onclose = (e) => lost(e.code);
+      // 有的 Node 版本握手失败只发 error 不发 close
+      ws.onerror = () => !open && lost();
+    };
+    connect();
+  });
+}
+
+/** WS 帧总是 JSON; 文本模式用 wait=0 的 HTTP 请求取同一条触发的服务端渲染。 */
+async function wsHit(p, v, st, pk, io) {
+  const hit = { seq: pk.trigger?.seq ?? pk.cursor, room: pk.trigger?.room, cursor: pk.cursor };
+  if (v.json) return { ...hit, input: `${JSON.stringify(pk)}\n` };
+  const r = await io.get(p, v, PATH_LISTEN, { cursor: pk.cursor - 1, wait: 0 }).catch(() => null);
+  const body = r && r.cursor === pk.cursor && r.body ? r.body : JSON.stringify(pk, null, 2);
+  return { ...hit, room: hit.room ?? r?.room, input: textOf(st, body) };
+}
+
+/** 处理中提示失败不影响触发处理, 只提醒一次。 */
+function workingPinger(p, room) {
+  let warned = false;
+  return async (on) => {
+    if (!room) return;
+    try {
+      const res = await fetch(p.server + PATH_CTX_WORKING, {
+        method: "POST",
+        headers: headers(p.key, { "Content-Type": "application/json" }),
+        body: JSON.stringify({ room, on }),
+        signal: AbortSignal.timeout(QUICK_MS),
+      });
+      if (!res.ok) throw new Error(`${res.status}`);
+    } catch (e) {
+      if (!warned) note(`"处理中" 提示没发出去 (${e.message}), 不影响处理`);
+      warned = true;
+    }
+  };
+}
+
+function runExec(p, cmd, hit) {
+  const env = { ...process.env, AIOA_CTX_SEQ: String(hit.seq ?? ""), AIOA_CTX_ROOM: hit.room ?? "" };
+  const working = workingPinger(p, hit.room);
+  return working(true).then(async () => {
+    const timer = setInterval(() => working(true), WORKING_MS);
+    const code = await new Promise((resolve) => {
+      const c = spawn(cmd, { shell: true, env, stdio: ["pipe", "inherit", "inherit"] });
+      c.on("error", () => resolve(1));
+      c.on("close", (n) => resolve(n ?? 1));
+      c.stdin.on("error", () => {});
+      c.stdin.end(hit.input);
+    });
+    clearInterval(timer);
+    await working(false);
+    return code;
+  });
+}
+
+/** 一次只交出一条触发: 打印或 --exec 成功后才记游标。退出码 0 有触发, 2 --timeout 到了, 其它为 --exec 的退出码。 */
+export async function listen(p, v, io) {
+  io.ready(p);
+  const deadline = v.timeout ? Date.now() + num(v.timeout) * 1000 : Infinity;
+  const st = { cursor: p.cursor, gap: false };
+  let hit = null;
+  if (!v.poll) {
+    const r = await viaWs(p, st, deadline);
+    if (r.timeout) return EXIT_TIMEOUT;
+    if (r.packet) {
+      gapSeen(st, r.packet.gap);
+      hit = await wsHit(p, v, st, r.packet, io);
+    } else note("WS 监听连不上, 改用长轮询");
+  }
+  hit ??= await viaPoll(p, v, st, deadline, io);
+  if (!hit) return EXIT_TIMEOUT;
+  if (!v.exec) {
+    out(hit.input);
+    io.save(hit.cursor);
+    return 0;
+  }
+  const code = await runExec(p, v.exec, hit);
+  if (code !== 0) {
+    note(`命令退出码 ${code}, 游标不推进: 下次 listen 还会收到 #${hit.seq} 这条触发。`);
+    return code;
+  }
+  io.save(hit.cursor);
+  return 0;
+}
