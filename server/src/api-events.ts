@@ -53,6 +53,7 @@ import { touchAgent } from "./api-presence";
 import { notePushed } from "./agent-sync";
 import { coversOf, markDone } from "./api-agent-next";
 import { feedGuard } from "./feed-guard";
+import { hopAfter, isBotSource } from "./bots";
 import { refOf } from "./chat";
 import { groupOf } from "./store";
 import { resolveChannel } from "./chat-ids";
@@ -175,16 +176,20 @@ async function postMessage(c: ReqCtx): Promise<Response> {
   if (file && input.kind === "event") input.data = { ...input.data, file };
   // 引用回复: 只能引用自己读得到的群里的消息
   const reply = (body as Record<string, unknown>).reply;
+  let ref: Envelope | null = null;
   if (reply !== undefined) {
-    const r = typeof reply === "number" ? c.core.store.bySeq(reply) : null;
-    const grp = r ? groupOf(r) : null;
-    if (!r || !grp || !canRead(c.core, c.who, grp)) return fail(400, "reply 必须是可读群里的消息 seq");
-    input.reply = refOf(r);
+    ref = typeof reply === "number" ? c.core.store.bySeq(reply) : null;
+    const grp = ref ? groupOf(ref) : null;
+    if (!ref || !grp || !canRead(c.core, c.who, grp)) return fail(400, "reply 必须是可读群里的消息 seq");
+    input.reply = refOf(ref);
   }
   // covers: 这条回复处理完了哪些消息, 发送成功后连同回复本身记为已处理
   const covers = coversOf(c.core, c.who, (body as Record<string, unknown>).covers);
   if (typeof covers === "string") return fail(400, covers);
-  const out = await writeEvent(c.core, c.who, input);
+  // Agent 发的也带接力深度 (#330): 接着引用的与这次处理掉的消息
+  const origin = originOf(c.core, c.who);
+  if (isBotSource(origin.source)) input.hop = hopAfter(ref, ...(covers ? c.core.store.bySeqs(covers.seqs) : []));
+  const out = await writeEvent(c.core, c.who, input, origin);
   const sent = covers ? c.core.store.get(out.id)?.seq : undefined;
   if (covers) markDone(c.core, covers.channel, covers.keyId, sent ? [...covers.seqs, sent] : covers.seqs);
   // Agent 发出回复就不再显示 "正在输入"

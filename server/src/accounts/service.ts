@@ -7,6 +7,7 @@ import { ACCESS_TTL_SEC, ERR_BAD_REFRESH, ERR_TOO_MANY, USER_HUB_PREFIX } from "
 import { signAccess, verifyAccess } from "./crypto";
 import { Directory } from "./directory";
 import { LoginThrottle } from "./throttle";
+import { TrustedIps } from "./trusted";
 
 export type Session = { user: UserPublic; session: string };
 // 断开会话的长连接: 母号的连接在主 Hub, 子号的在各自 DO
@@ -15,6 +16,7 @@ export type Kicker = (user: UserPublic, sessions: string[]) => Promise<void>;
 export class Accounts {
   readonly dir: Directory;
   private readonly fails = new LoginThrottle();
+  private readonly trusted: TrustedIps;
   // 由 Hub 接上: 用群邀请码注册时直接进群, 删号时退出所有群
   joinRoom?: (uid: string, code: string) => Promise<string>;
   onDelete?: (uid: string) => void;
@@ -38,6 +40,7 @@ export class Accounts {
     readonly kick: Kicker,
   ) {
     this.dir = new Directory(sql);
+    this.trusted = new TrustedIps(sql);
   }
 
   setupCode(): string | undefined {
@@ -81,17 +84,25 @@ export class Accounts {
     return { user, session: claims.s };
   }
 
-  // 用户名 + IP 计失败次数 (#321)
-  checkThrottle(name: string, ip: string, now = Date.now()): void {
-    if (this.fails.blocked(name, ip, now)) throw new ApiFail(429, CODE_RATE_LIMITED, ERR_TOO_MANY);
+  // 用户名 + IP 计失败次数 (#321); 只是用户名全局超限时, 30 天内从这个 IP 登录成功过的放行 (#330)
+  async checkThrottle(name: string, ip: string, now = Date.now()): Promise<void> {
+    const hit = this.fails.blocked(name, ip, now);
+    if (hit === "pair" || (hit === "name" && !(await this.trusted.has(name, ip, now)))) throw new ApiFail(429, CODE_RATE_LIMITED, ERR_TOO_MANY);
   }
 
   recordFail(name: string, ip: string, now = Date.now()): void {
     this.fails.fail(name, ip, now);
   }
 
-  clearFails(name: string, ip: string): void {
+  /** 登录成功: 清这一对的失败计数, 记下这个 IP。 */
+  async loggedIn(name: string, ip: string, now = Date.now()): Promise<void> {
     this.fails.clear(name, ip);
+    await this.trusted.note(name, ip, now);
+  }
+
+  /** 每天的清理 cron: 删掉超过 30 天的登录 IP。 */
+  pruneTrusted(now = Date.now()): number {
+    return this.trusted.prune(now);
   }
 
   async revokeAll(user: UserPublic, except?: string): Promise<void> {

@@ -1,7 +1,5 @@
 import {
   CTX_MENTION_MODES,
-  CTX_MENTION_PREFIX,
-  CTX_SOURCE_TYPE,
   CTX_MENTION_USERS_MAX,
   CTX_SETTING_ISSUER_PREFIX,
   PATH_CHAT_CTX,
@@ -17,6 +15,7 @@ import {
   type Envelope,
 } from "@hx-aioa/protocol";
 import { canRead } from "../api-chats";
+import { senderUid } from "../bots";
 import { CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_FORBIDDEN, GET, PATCH } from "../constants";
 import { type Core, ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json } from "../http";
@@ -24,8 +23,6 @@ import { bad, body, idParam, uidOf } from "../projects/access";
 import { authorOf, ownerSees } from "../room-access";
 import { ctxSees } from "./access";
 import { ERR_CTX_MENTION } from "./constants";
-
-const SOURCE_TYPE_USER = "user";
 
 /** 颁发 / 修改时校验谁能 @; list 的账号要存在且非空, 去重。 */
 export function mentionArg(core: Core, v: unknown): CtxMention {
@@ -38,13 +35,7 @@ export function mentionArg(core: Core, v: unknown): CtxMention {
   return { mode, users: users as string[] };
 }
 
-/** 发消息的账号: 人发的带 by; 老的主人设备没有 uid 时算主人; 外接机器人代表它的颁发者 (#321); 其余 (Agent, 插件) 不是账号。 */
-export function senderUid(core: Core, ev: Envelope): string | undefined {
-  if (ev.by) return ev.by;
-  if (ev.source.type === CTX_SOURCE_TYPE && ev.source.id.startsWith(CTX_MENTION_PREFIX)) return core.ctx.store.grant(ev.source.id.slice(CTX_MENTION_PREFIX.length))?.uid;
-  return ev.source.type === SOURCE_TYPE_USER ? core.users.ownerId() : undefined;
-}
-
+// 机器人发言者按机器人身份判断 (bots.ts)
 export const mentionAllowed = (core: Core, g: CtxGrant, ev: Envelope) => ctxMentionAllows(g, senderUid(core, ev));
 
 /** 机器人显示名: 默认带颁发者前缀, 系统管理员可在实例设置里关掉。 */

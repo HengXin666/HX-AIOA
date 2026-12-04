@@ -3,6 +3,7 @@ import { randomId, randomSecret, sha256 } from "../auth";
 import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS, DAY_MS } from "./constants";
 
 type BodyRow = { body: string };
+export type CtxCause = { seq: number; hop: number };
 const EXPIRES = "json_extract(body, '$.expires')";
 
 // 外接令牌只存 hash (同 registry.ts), 过滤器按账号存; 两张表只在颁发, 吊销, 改过滤器时写
@@ -11,6 +12,23 @@ export class CtxStore {
     sql.exec("CREATE TABLE IF NOT EXISTS ctx_grant (id TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, uid TEXT NOT NULL, body TEXT NOT NULL)");
     sql.exec("CREATE INDEX IF NOT EXISTS ctx_grant_uid ON ctx_grant (uid)");
     sql.exec("CREATE TABLE IF NOT EXISTS ctx_filter (uid TEXT NOT NULL, id TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (uid, id))");
+    // 每把令牌在每个群最近一次送达的触发 (#330), 回帖的接力深度从这里接上; 一次送达最多写一行
+    sql.exec("CREATE TABLE IF NOT EXISTS ctx_cause (gid TEXT NOT NULL, room TEXT NOT NULL, seq INTEGER NOT NULL, hop INTEGER NOT NULL, PRIMARY KEY (gid, room)) WITHOUT ROWID");
+  }
+
+  /** 记下送达的触发; 重连补发的旧触发不回写。 */
+  noteCause(gid: string, room: string, c: CtxCause): void {
+    this.sql.exec(
+      "INSERT INTO ctx_cause (gid, room, seq, hop) VALUES (?, ?, ?, ?) ON CONFLICT (gid, room) DO UPDATE SET seq = excluded.seq, hop = excluded.hop WHERE excluded.seq > ctx_cause.seq",
+      gid,
+      room,
+      c.seq,
+      c.hop,
+    );
+  }
+
+  causeOf(gid: string, room: string): CtxCause | null {
+    return this.sql.exec<CtxCause>("SELECT seq, hop FROM ctx_cause WHERE gid = ? AND room = ?", gid, room).toArray()[0] ?? null;
   }
 
   async issue(uid: string, req: CtxGrantCreate & { ttlDays: number }, now = Date.now()): Promise<{ grant: CtxGrant; token: string }> {
@@ -61,9 +79,11 @@ export class CtxStore {
     return this.sql.exec<BodyRow>(`SELECT body FROM ctx_grant WHERE ${EXPIRES} > ? ORDER BY id`, now).toArray().map((r) => JSON.parse(r.body) as CtxGrant);
   }
 
-  /** 每天的清理 cron: 删掉过期的令牌, 返回删了几把。 */
+  /** 每天的清理 cron: 删掉过期的令牌与已不在的令牌的触发记录, 返回删了几把令牌。 */
   prune(now = Date.now()): number {
-    return this.sql.exec(`DELETE FROM ctx_grant WHERE ${EXPIRES} <= ?`, now).rowsWritten;
+    const n = this.sql.exec(`DELETE FROM ctx_grant WHERE ${EXPIRES} <= ?`, now).rowsWritten;
+    this.sql.exec("DELETE FROM ctx_cause WHERE gid NOT IN (SELECT id FROM ctx_grant)");
+    return n;
   }
 
   update(g: CtxGrant): void {
@@ -71,7 +91,9 @@ export class CtxStore {
   }
 
   revoke(uid: string, id: string): boolean {
-    return this.sql.exec("DELETE FROM ctx_grant WHERE id = ? AND uid = ?", id, uid).rowsWritten > 0;
+    const gone = this.sql.exec("DELETE FROM ctx_grant WHERE id = ? AND uid = ?", id, uid).rowsWritten > 0;
+    if (gone) this.sql.exec("DELETE FROM ctx_cause WHERE gid = ?", id);
+    return gone;
   }
 
   filter(uid: string, id: string): CtxFilter | null {

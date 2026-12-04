@@ -6,9 +6,8 @@ export const CTX_NAME_MAX = 32;
 export const CTX_TEXT_MAX = 8000;
 export const CTX_MAX_CHARS_CAP = 8000;
 export const CTX_CHAIN_DEPTH = 10;
-// 机器人之间的接力深度上限 (#321), 深度从最近这么多条里找上一跳
+// 机器人之间的接力深度上限 (#321); 上一跳按送达记录与 cause 接上 (#330)
 export const CTX_HOP_MAX = 4;
-export const CTX_HOP_SCAN = 30;
 export const CTX_AROUND_DEFAULT = 5;
 export const CTX_AROUND_MAX = 30;
 export const CTX_REPLY_SCAN = 2000;
@@ -46,6 +45,7 @@ export const ERR_CTX_FILTER_BAD = "过滤器格式不合法";
 export const ERR_CTX_FILTER_USED = "过滤器还被外接令牌引用";
 export const ERR_CTX_TEXT = `正文需为 1 到 ${CTX_TEXT_MAX} 字`;
 export const ERR_CTX_REPLY = "被引用的消息不存在";
+export const ERR_CTX_CAUSE = "cause 需为触发这条回帖的消息 seq";
 export const ERR_CTX_ANCHOR = "anchor 需为 newest, 消息 seq 或时间";
 export const ERR_CTX_NOT_IMPL = "暂未实现";
 export const ERR_CTX_MENTION = "mention 需为 {mode: self | all} 或 {mode: list, users: 账号 id 列表}";

@@ -37,6 +37,9 @@ test("implicitMentionsAllowed: 人的引用即 @, 机器人的引用不自动 @"
 test("群 Agent 经 POST /messages 发的消息带 hop: 回机器人的消息时接着算, 否则 1", async () => {
   const t = chatCore();
   Object.assign(t.core, { registry: { source: (id: string) => (id === SRC ? { ...AGENT, channel: G } : null) } });
+  // 夹具的管线没有规则配置, 直接给路由
+  const ingest = t.core.pipeline.fromInput.bind(t.core.pipeline);
+  t.core.pipeline.fromInput = (input, origin, route) => ingest(input, origin, route ?? { action: "push", channels: ["ws"], reason: "测试" });
   const who = { owner: false, key: { id: "k1", name: "整理员", sourceId: SRC, scopes: ["messages:send", "events:read"], channels: [G] } } as unknown as Principal;
   const put = (source: SourceRef, hop?: number) => t.store.put({ ...ev(source, hop), id: `m${t.store.head() + 1}`, seq: 0 }).seq;
   const bot = put(CTX_BOT, 3);

@@ -1,4 +1,5 @@
-import { CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_SOURCE_TYPE, CTX_WORKING_TTL_S, ctxDisplay, ctxSourceId, ctxTriggered, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope } from "@hx-aioa/protocol";
+import { CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORKING_TTL_S, ctxDisplay, ctxSourceId, ctxTriggered, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope } from "@hx-aioa/protocol";
+import { hopOf } from "../bots";
 import type { Core } from "../core";
 import { sendFrame } from "../sockets";
 import { groupOf } from "../store";
@@ -19,7 +20,7 @@ export function fires(rd: CtxReader, ev: Envelope): boolean {
   if (ev.deleted || !g.perms.includes("listen") || !g.triggers.includes("mention")) return false;
   if (!ctxTriggered(ev, g.id)) return false;
   const core = rd.core;
-  if (ev.source.type === CTX_SOURCE_TYPE && (ev.hop ?? 1) > CTX_HOP_MAX) return false;
+  if (hopOf(ev) > CTX_HOP_MAX) return false;
   if (!mentionAllowed(core, g, ev)) return false;
   return rd.sees(groupOf(ev) ?? undefined) && rd.msg(ev) !== null;
 }
@@ -69,10 +70,12 @@ export class CtxService {
     }
   }
 
-  /** 触发包送到了监听者: 该群显示机器人处理中。 */
+  /** 触发包送到了监听者: 记下因果 (回帖接着它的深度), 该群显示机器人处理中。 */
   delivered(g: CtxGrant, ev: Envelope): void {
     const room = groupOf(ev);
-    if (room) void this.working(g, room, true);
+    if (!room) return;
+    this.store.noteCause(g.id, room, { seq: ev.seq, hop: hopOf(ev) });
+    void this.working(g, room, true);
   }
 
   /** 处理中标记: 走在线状态的 "输入中", ttl 更长, 只在内存。 */

@@ -15,11 +15,16 @@ export class LoginThrottle {
     ];
   }
 
-  blocked(name: string, ip: string, now: number): boolean {
-    return this.keys(name, ip).some(({ key, limit }) => {
-      const w = this.wins.get(key);
-      return !!w && now - w.since < LOGIN_FAIL_WINDOW_MS && w.count >= limit;
-    });
+  private over({ key, limit }: Key, now: number): boolean {
+    const w = this.wins.get(key);
+    return !!w && now - w.since < LOGIN_FAIL_WINDOW_MS && w.count >= limit;
+  }
+
+  /** 拦不拦: pair (用户名 + IP 或单个 IP 超限, 谁都拦), name (只是用户名全局超限, 信任 IP 可放行), 或 null。 */
+  blocked(name: string, ip: string, now: number): "pair" | "name" | null {
+    const [pair, all, byIp] = this.keys(name, ip);
+    if (this.over(pair!, now) || this.over(byIp!, now)) return "pair";
+    return this.over(all!, now) ? "name" : null;
   }
 
   fail(name: string, ip: string, now: number): void {

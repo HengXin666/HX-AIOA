@@ -18,6 +18,10 @@ export const LOGIN_FAIL_IP_LIMIT = 30;
 export const LOGIN_THROTTLE_MAX = 10_000;
 export const HEADER_CLIENT_IP = "CF-Connecting-IP";
 export const LOGIN_FAIL_WINDOW_MS = 15 * 60_000;
+// 30 天内登录成功过的 IP 不受用户名全局阈值限制 (#330); 一天内重复登录不续期, 省写
+export const LOGIN_TRUST_DAYS = 30;
+export const DAY_MS = 86_400_000;
+export const LOGIN_TRUST_REFRESH_MS = DAY_MS;
 export const KICK_CODE = 4001;
 export const KICK_REASON = "会话已被吊销";
 

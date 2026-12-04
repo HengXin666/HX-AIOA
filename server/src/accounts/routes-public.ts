@@ -53,7 +53,7 @@ export async function setup(a: Accounts, code: string | undefined, b: Body): Pro
 /** ip 是 Worker 透传的 CF-Connecting-IP, 本地开发没有时为空串。 */
 export async function login(a: Accounts, b: Body, ip: string): Promise<Response> {
   const name = str(b.name).toLowerCase();
-  a.checkThrottle(name, ip);
+  await a.checkThrottle(name, ip);
   const row = a.dir.withPass(str(b.name));
   if (!row || !(await verifyPassword(str(b.password), row.pass))) {
     a.recordFail(name, ip);
@@ -61,7 +61,7 @@ export async function login(a: Accounts, b: Body, ip: string): Promise<Response>
   }
   if (row.user.status === "pending") throw new ApiFail(403, CODE_FORBIDDEN, ERR_PENDING);
   if (row.user.status === "disabled") throw new ApiFail(403, CODE_FORBIDDEN, ERR_DISABLED);
-  a.clearFails(name, ip);
+  await a.loggedIn(name, ip);
   return json(await a.issue(row.user, device(b)));
 }
 
