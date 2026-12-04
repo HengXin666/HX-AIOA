@@ -1,4 +1,4 @@
-// HX-UI: 无直接对应件。v9 工作区首页 (#255 §5.1, #256) 与岛弹层里的件: 顶栏 (最新消息的相对日期 | 头像), 搜索框, 进行中折叠条, 弹层头, 新建菜单。
+// HX-UI: 无直接对应件。v9 工作区首页 (#255 §5.1, #256) 与岛弹层里的件: 顶栏 (项目名 | 头像), 搜索框, 进行中折叠条, 弹层头, 新建菜单。
 // 尺寸照仓库 (顶栏 56 / 标题 22, 搜索框 = Field 与搜索井 48 / 图标 18 / 字 15, 进度 4, 行 56); 材质与状态照琉璃 (dsh style-guide 6.4 输入框, pin-groups 折叠, motion.css 错落)。
 package com.hengxin.aioa.kit
 
@@ -53,13 +53,16 @@ private const val META_SP = 12
 private const val TRACK_ALPHA = 0.12f
 
 /**
- * 首页顶栏: 左边只写最新一条消息的相对日期 (今天 / 昨天 / 本周 / 10/26), 右边圆形头像 (点进我)。
+ * 首页顶栏: 左边写当前项目名 (overline 是它上方的小字, 如所在工作区), 右边圆形头像 (点进我)。
  * 头像只收账号头像图 photo; 没有时画吉祥物 (mascotKey 定一张), 不收别的内容, 免得又塞回首字或图标占位。
  */
 @Composable
-fun HomeTopBar(day: String, onAvatar: () -> Unit, photo: ImageBitmap?, mascotKey: String, modifier: Modifier = Modifier) {
+fun HomeTopBar(title: String, onAvatar: () -> Unit, photo: ImageBitmap?, mascotKey: String, modifier: Modifier = Modifier, overline: String? = null) {
     Row(modifier.fillMaxWidth().height(HEAD_H).padding(horizontal = PAGE_MARGIN), verticalAlignment = Alignment.CenterVertically) {
-        Text(day, Aioa.colors.text, DAY_SP, Modifier.weight(1f), weight = FontWeight.SemiBold)
+        Column(Modifier.weight(1f)) {
+            if (overline != null) Text(overline, Aioa.colors.textSecondary, META_SP)
+            Text(title, Aioa.colors.text, DAY_SP, weight = FontWeight.SemiBold)
+        }
         Box(Modifier.testTag(HOME_AVATAR_TAG).size(AVATAR).clip(CircleShape).liuliPress(onAvatar)) {
             if (photo != null) Image(photo, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else LocalMascot.current?.invoke(mascotKey, AVATAR)
@@ -99,7 +102,7 @@ private val RING_W = 3.dp
 data class ActivityItem(val id: String, val title: String, val meta: String, val progress: Float? = null, val onClick: () -> Unit = {}, val face: @Composable (androidx.compose.ui.unit.Dp) -> Unit)
 
 /**
- * 进行中折叠条: 一块标准琉璃 (圆角 14, card-shadow); 收起时一行 (合计进度 + "N 件进行中" + 箭头), 点了向下展开 (pin-groups.js 180ms 高度 + 透明度), 再点收起。
+ * 进行中折叠条: 一块标准琉璃 (圆角 14, card-shadow); 收起时一行 ("N 件进行中" + 箭头, 有进度数据才画合计进度条), 点了向下展开 (pin-groups.js 180ms 高度 + 透明度), 再点收起。
  * 默认收起; 没有条目时整块不画。
  */
 @Composable
@@ -107,7 +110,7 @@ fun ActivityFold(items: List<ActivityItem>, open: Boolean, onToggle: () -> Unit,
     if (items.isEmpty()) return
     val c = Aioa.colors
     val known = items.mapNotNull { it.progress }
-    val total = if (known.isEmpty()) 0f else known.average().toFloat()
+    val total = known.average().toFloat()
     val turn = liuliTurn(open)
     val shape = RoundedCornerShape(Liuli.radius)
     Column(modifier.fillMaxWidth().liuliShadow(shape).liuli(shape, LiuliWeight.Standard, backdrop)) {
@@ -116,8 +119,10 @@ fun ActivityFold(items: List<ActivityItem>, open: Boolean, onToggle: () -> Unit,
                 Text("${items.size} 件进行中", c.text, META_SP + 1, Modifier.weight(1f), weight = FontWeight.SemiBold)
                 Icon("chevron-down", c.textSecondary, 14.dp, Modifier.rotate(turn))
             }
-            Spacer(Modifier.height(6.dp))
-            Bar(total)
+            if (known.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Bar(total)
+            }
         }
         AnimatedVisibility(open, enter = expandVertically(liuliToggle()) + fadeIn(liuliToggle()), exit = shrinkVertically(liuliToggle()) + fadeOut(liuliToggle())) {
             Column(Modifier.padding(bottom = 4.dp)) { items.forEachIndexed { i, it -> ActivityLine(it, Modifier.liuliCascade(i)) } }

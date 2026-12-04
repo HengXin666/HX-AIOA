@@ -26,30 +26,46 @@ import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.proto.DM_PROJECT_ID
+import com.hengxin.aioa.proto.homeChannels
 import com.hengxin.aioa.proto.titleOf
+import com.hengxin.aioa.proto.workspaceOf
 import java.io.File
 
-// 复刻 app/.../ui/bus (BusRoot, BusRows, Dock, DockSheets, ProjectSwitch, ProjectHome) 的排法, 数据是假的
+// 复刻 app/.../ui/bus (BusRoot, BusRows, Dock, DockSheets, ProjectSwitch, ProjectHome) 的排法, 数据是假的; 首页只列所在项目的会话 (#334)
 // 头像: Agent 认品牌 (同 App GroupAvatar), 其余 (人, 系统, 来源, 认不出的 Agent) 用吉祥物 (app 的 ca_avatar_*.webp); 不画首字
 internal enum class Face { BRAND, MASCOT }
 
 internal data class FakeConv(
     val title: String, val sender: String?, val text: String, val time: String,
     val unread: Int = 0, val pinned: Boolean = false, val muted: Boolean = false, val face: Face = Face.MASCOT, val mascot: Int = 0, val group: Boolean = false,
+) {
+    /** 群的 channel 是标题, 单聊是 "dm:" + 标题 (归私聊项目)。 */
+    val channel get() = if (group) title else "dm:$title"
+}
+
+// 每个会话只属于一个项目 (#334): 群在 SHOT_PROJECTS 的某个项目里 (邮件是未归类的来源), 单聊与 Agent 只在私聊
+internal val CONVS = listOf(
+    FakeConv("发布群", "阿杰", "@恒心 v0.9 的 release notes 帮看一眼", "22:41", 3, face = Face.MASCOT, mascot = 2, group = true),
+    FakeConv("Codex", null, "改好了, 等你看 diff", "22:36", pinned = true, face = Face.BRAND),
+    FakeConv("巡检", "nas-01", "磁盘 82%, 比昨天多 1.2 GB", "22:30", face = Face.MASCOT, mascot = 5, group = true),
+    FakeConv("前端群", "小雨", "岛的阴影我按琉璃主题改了", "22:20", 1, face = Face.MASCOT, mascot = 3, group = true),
+    FakeConv("设计讨论组", "林木", "今晚 8 点一起过一遍", "22:12", 2, face = Face.MASCOT, mascot = 8, group = true),
+    FakeConv("Alice", null, "周末那个备份脚本跑通了吗", "21:58", 1, pinned = true, mascot = 6),
+    FakeConv("后端群", "老周", "projects 帧的增量测过了", "21:45", face = Face.MASCOT, mascot = 9, group = true),
+    FakeConv("AI开发 总群", "阿杰", "周五前把 #334 合了", "21:40", face = Face.MASCOT, mascot = 10, group = true),
+    FakeConv("需求评审", "林木", "项目隔离那条需求定了", "21:30", face = Face.MASCOT, mascot = 7, group = true),
+    FakeConv("邮件", "Cloudflare", "本月 Workers 用量报告", "20:15", 12, muted = true, face = Face.MASCOT, mascot = 4, group = true),
+    FakeConv("组件库", "小雨", "KitTabs 加了禁用态", "20:02", face = Face.MASCOT, mascot = 11, group = true),
+    FakeConv("Claude Code", null, "审完了, 3 条建议", "昨天", face = Face.BRAND),
+    FakeConv("产品周会", "林木", "下周一照常", "昨天", face = Face.MASCOT, mascot = 1, group = true),
+    FakeConv("需求池", "阿杰", "加了 3 条", "昨天", face = Face.MASCOT, mascot = 0, group = true),
+    FakeConv("老周", null, "好, 我也进那个群看看", "昨天", mascot = 9),
+    FakeConv("下载", "aria2", "3 个任务完成", "昨天", face = Face.MASCOT, mascot = 6, group = true),
 )
 
-internal val CONVS = listOf(
-    FakeConv("HX-AIOA 开发", "Codex", "PR #240 的截图测试过了", "22:41", 3, pinned = true, face = Face.MASCOT, mascot = 2, group = true),
-    FakeConv("家里服务器", "巡检", "nas-01 磁盘 82%, 比昨天多 1.2 GB", "22:30", pinned = true, face = Face.MASCOT, mascot = 5, group = true),
-    FakeConv("设计讨论组", "林木", "今晚 8 点一起过一遍", "22:12", 2, face = Face.MASCOT, mascot = 8, group = true),
-    FakeConv("Alice", null, "周末那个备份脚本跑通了吗", "21:58", 1, mascot = 6),
-    FakeConv("Codex", null, "改好了, 等你看 diff", "21:40", face = Face.BRAND),
-    FakeConv("系统", null, "电池优化没关", "21:30", 2, face = Face.MASCOT, mascot = 1),
-    FakeConv("邮件", "Cloudflare", "本月 Workers 用量报告", "20:15", 12, muted = true, face = Face.MASCOT, mascot = 4),
-    FakeConv("Claude Code", null, "审完了, 3 条建议", "昨天", face = Face.BRAND),
-    FakeConv("老周", null, "好, 我也进那个群看看", "昨天", mascot = 9),
-    FakeConv("云 Agent", null, "1 个运行中", "昨天", face = Face.MASCOT, mascot = 11),
-)
+// 铃铛弹层底下的 "系统" 会话 (本机, 不属于任何项目)
+private val SYSTEM_CONV = FakeConv("系统", null, "电池优化没关", "21:30", 2, face = Face.MASCOT, mascot = 1)
 
 private val mascots = HashMap<Int, ImageBitmap?>()
 
@@ -71,19 +87,25 @@ private val DEPLOY = ChatApproval(
     once = ApprovalOption("approve", "批准一次"), deny = ApprovalOption("reject", "拒绝"), more = listOf(ApprovalOption("later", "稍后再切")), confirmOnce = true,
 )
 
-private val ACTIVITY = listOf(
-    ActivityItem("r", "Codex · 修邮件翻译", "50%", 0.5f) { BrandAvatar(AgentBrand.CODEX, it) },
-    ActivityItem("c", "Claude · 底栏 demo", "3/4", 0.75f) { BrandAvatar(AgentBrand.CLAUDE, it) },
+// 进行中按项目分 (#334): Agent 任务没有会话, 归私聊; 群里的 @我 归群所在的项目
+private val ACTIVITY = mapOf(
+    DM_PROJECT_ID to listOf(
+        ActivityItem("r", "Codex · 修邮件翻译", "50%", 0.5f) { BrandAvatar(AgentBrand.CODEX, it) },
+        ActivityItem("c", "Claude · 底栏 demo", "3/4", 0.75f) { BrandAvatar(AgentBrand.CLAUDE, it) },
+    ),
+    SHOT_PROJECT to listOf(ActivityItem("m", "发布群 里有人 @我", "v0.9 的 release notes 帮看一眼") { ConvAvatar(mascot(2), "发布群", size = it, group = true) }),
 )
+// 铃铛只数本项目的需要我
+private val BELL = mapOf(DM_PROJECT_ID to 2, SHOT_PROJECT to 1)
 
-/** 首页的可变状态 (截图与动效帧用): 哪个岛开着, 进行中是否展开, 置顶组是否展开, 切换弹层的页签与筛选, 进入的项目 (null 为总线)。 */
+/** 首页的可变状态 (截图与动效帧用): 哪个岛开着, 进行中是否展开, 置顶组是否展开, 切换弹层的页签与筛选, 所在的项目 (默认私聊)。 */
 data class HomeState(
     val sheet: Island? = null,
     val activityOpen: Boolean = false,
     val pinsOpen: Boolean = false,
     val filter: WsFilter = WsFilter.ALL,
     val tab: WsTab = WsTab.PROJECTS,
-    val project: String? = null,
+    val project: String = DM_PROJECT_ID,
 )
 
 /** 首页 (v9 #256): 顶栏日期 + 搜索框 + 进行中折叠条 + 置顶组 + 会话列表 + 三岛 dock; sheet 给岛时画该岛的弹层。 */
@@ -100,32 +122,31 @@ fun HomePage(state: HomeState) {
 
 @Composable
 private fun HomeBody(s: HomeState) {
-    // 同 BusRoot: 列表登记在壁纸的取样源上 (CONTENT_LAYER), 岛透过它看到壁纸 + 列表
+    // 同 BusRoot: 列表登记在壁纸的取样源上 (CONTENT_LAYER), 岛透过它看到壁纸 + 列表; 只列这个项目的会话
     val glass = rememberGlassState()
     val backdrop = LocalBackdrop.current ?: glass
-    val pinned = CONVS.filter { it.pinned }
+    val entered = SHOT_PROJECTS.project(s.project)?.takeIf { it.id != DM_PROJECT_ID }
+    val flat = if (entered == null) shotHome(s.project).map { ch -> CONVS.first { it.channel == ch } } else emptyList()
+    val pinned = flat.filter { it.pinned }
+    val activity = ACTIVITY[s.project].orEmpty()
+    val conv: @Composable (FakeConv, Int) -> Unit = { r, i -> ConvRow(ConvLine(r.title, previewOf(r.sender, r.text), r.time, r.unread, r.muted), { FaceOf(r, CONV_AVATAR) }, Modifier.liuliCascade(i)) }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().glassBackdrop(backdrop, CONTENT_LAYER)) {
-            HomeTopBar("今天", {}, mascot(0), "恒")
+            HomeTopBar(SHOT_PROJECTS.titleOf(s.project), {}, mascot(0), "恒", overline = SHOT_PROJECTS.workspaceOf(s.project))
             Box(Modifier.padding(horizontal = PAGE_MARGIN)) { SearchCapsule("搜索会话, 文件, 指令", {}) }
-            ActivityFold(ACTIVITY, s.activityOpen, {}, Modifier.padding(horizontal = PAGE_MARGIN, vertical = 8.dp))
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = IslandSize.reserve)) {
-                if (s.project != null) projectHome(s.project) { key, i ->
-                    val r = CONVS.first { it.title == key }
-                    ConvRow(ConvLine(r.title, previewOf(r.sender, r.text), r.time, r.unread, r.muted), { FaceOf(r, CONV_AVATAR) }, Modifier.liuliCascade(i))
-                } else {
-                    item(key = "pins") { PinFold(pinned.size, s.pinsOpen, {}) }
+            if (activity.isNotEmpty()) ActivityFold(activity, s.activityOpen, {}, Modifier.padding(horizontal = PAGE_MARGIN, vertical = 8.dp))
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = IslandSize.reserve)) {
+                if (entered != null) projectHome(entered.id) { ch, i -> conv(CONVS.first { it.channel == ch }, i) } else {
+                    if (pinned.isNotEmpty()) item(key = "pins") { PinFold(pinned.size, s.pinsOpen, {}) }
                     if (s.pinsOpen) pinned.forEachIndexed { i, r ->
-                        item(key = "p" + r.title) { ConvRow(ConvLine(r.title, previewOf(r.sender, r.text), r.time, r.unread, r.muted), { FaceOf(r, CONV_AVATAR) }, pin = pinPos(i, pinned.size)) }
+                        item(key = "p" + r.channel) { ConvRow(ConvLine(r.title, previewOf(r.sender, r.text), r.time, r.unread, r.muted), { FaceOf(r, CONV_AVATAR) }, pin = pinPos(i, pinned.size)) }
                     }
-                    CONVS.filter { !it.pinned }.forEachIndexed { i, r ->
-                        item(key = r.title) { ConvRow(ConvLine(r.title, previewOf(r.sender, r.text), r.time, r.unread, r.muted), { FaceOf(r, CONV_AVATAR) }, Modifier.liuliCascade(i)) }
-                    }
+                    flat.filter { !it.pinned }.forEachIndexed { i, r -> item(key = r.channel) { conv(r, i) } }
                 }
             }
         }
         IslandDock(
-            IslandSpec("circle-plus", "新建"), IslandSpec("menu", SWITCH_TITLE, text = SHOT_PROJECTS.titleOf(s.project)), IslandSpec("bell", "需要我知道的事", 3),
+            IslandSpec("circle-plus", "新建"), IslandSpec("menu", SWITCH_TITLE, text = SHOT_PROJECTS.titleOf(s.project)), IslandSpec("bell", "需要我知道的事", BELL[s.project] ?: 0),
             s.sheet, {}, Modifier.align(Alignment.BottomCenter), backdrop,
         )
         val sheet = s.sheet ?: return@Box
@@ -133,6 +154,9 @@ private fun HomeBody(s: HomeState) {
         Box(Modifier.fillMaxSize().glassBackdrop(backdrop, CONTENT_LAYER)) { SheetLayer(sheet, s) }
     }
 }
+
+/** 私聊与未归类的首页: 我有的会话里属于它的, 按最近 (同 App homeChannels)。 */
+internal fun shotHome(project: String): List<String> = SHOT_PROJECTS.homeChannels(project, CONVS.map { it.channel })
 
 @Composable
 private fun BoxScope.SheetLayer(sheet: Island, s: HomeState) {
@@ -178,6 +202,6 @@ private fun ColumnScope.BellSheetBody() {
         }
     }
     SheetLabel("仅本机", Modifier.padding(top = 4.dp))
-    CONVS.first { it.title == "系统" }.let { r -> Box(Modifier.liuliCascade(2)) { ConvRow(ConvLine(r.title, r.text, "", r.unread), { FaceOf(r, CONV_AVATAR) }) } }
+    SYSTEM_CONV.let { r -> Box(Modifier.liuliCascade(2)) { ConvRow(ConvLine(r.title, r.text, "", r.unread), { FaceOf(r, CONV_AVATAR) }) } }
     Box(Modifier.padding(bottom = 16.dp))
 }

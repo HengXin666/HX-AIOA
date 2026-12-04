@@ -1,6 +1,5 @@
 package com.hengxin.aioa.ui.bus
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -29,9 +27,11 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.proto.DM_PROJECT_ID
-import com.hengxin.aioa.proto.UNCLASSIFIED_ID
 import com.hengxin.aioa.proto.canNotifyDomain
 import com.hengxin.aioa.proto.inScope
+import com.hengxin.aioa.proto.landing
+import com.hengxin.aioa.proto.ownsActivity
+import com.hengxin.aioa.proto.workspaceOf
 import com.hengxin.aioa.proto.titleOf
 import com.hengxin.aioa.kit.ActivityFold
 import com.hengxin.aioa.kit.ActivityItem
@@ -63,40 +63,21 @@ import com.hengxin.aioa.ui.GroupRowData
 import com.hengxin.aioa.ui.ListDialog
 import com.hengxin.aioa.ui.ListDialogs
 import com.hengxin.aioa.ui.ListEntry
-import com.hengxin.aioa.ui.ListFilter
 import com.hengxin.aioa.ui.chat.GroupAvatar
 import com.hengxin.aioa.ui.chat.rememberSelfPhoto
 import com.hengxin.aioa.ui.chat.selfMascotKey
 import com.hengxin.aioa.ui.cloudagent.AvatarImage
 import com.hengxin.aioa.ui.cloudagent.avatarIndex
-import com.hengxin.aioa.ui.layoutList
 import com.hengxin.aioa.ui.listTime
 import com.hengxin.aioa.ui.settings.SettingsPage
 import kotlinx.coroutines.delay
-import java.time.DayOfWeek
-import java.time.Instant
-import java.time.ZoneId
-import java.time.temporal.TemporalAdjusters
 
-const val BUS_TITLE = "总线"
 private val LIST_PAD = 14.dp
 private const val TICK_MS = 1000L
 private const val MAX_ENTER = 12
 private const val SKELETONS = 4
 private const val RECONNECT_MS = 5_000L
 private const val PERCENT = 100
-
-/** 顶左的相对日期 (#256): 今天 / 昨天 / 本周 (周一起) / M/d。 */
-fun dayLabel(ts: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
-    val d = Instant.ofEpochMilli(ts).atZone(zone).toLocalDate()
-    val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
-    return when {
-        d == today -> "今天"
-        d == today.minusDays(1) -> "昨天"
-        !d.isBefore(today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))) && d.isBefore(today) -> "本周"
-        else -> "${d.monthValue}/${d.dayOfMonth}"
-    }
-}
 
 /** 进行中一条的头像: @我 用会话头像, 认得出的 Agent 用品牌, 其余用吉祥物。 */
 @Composable
@@ -113,46 +94,39 @@ private fun NeedFace(n: Need, size: Dp) {
 }
 
 /**
- * 首页 (v9 #256): 顶栏 (最新消息的相对日期 | 头像) + 细搜索 + 进行中折叠条 + 置顶组 + 会话列表 + 灵动岛 dock。
- * 项目 (#309): null 是总线 (全部会话); 私聊, 未归类平铺; 普通项目按 域 → 群 分段。返回: 在项目里先回总线; 再交给系统。
+ * 首页 (v9 #256): 顶栏 (项目名, 上方小字工作区 | 头像) + 细搜索 + 进行中折叠条 + 本项目的会话 + 灵动岛 dock。
+ * 项目之间绝对隔离 (#334): 首页永远在一个项目里, 只列它的会话; 私聊与未归类平铺, 普通项目按 域 → 群 分段。
+ * 没有跨项目的 "全部会话", 返回直接交给系统; 打开 App 回上次进入的项目, 没有就是私聊。
  */
 @Composable
 fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet: Island?, setSheet: (Island?) -> Unit, open: (BusPage) -> Unit, onSearch: () -> Unit) {
     val g = chat.groups
     var pinsOpen by rememberSaveable { mutableStateOf(false) }
     var activityOpen by rememberSaveable { mutableStateOf(false) }
-    var project by rememberSaveable { mutableStateOf<String?>(null) }
     var closedDomains by remember { mutableStateOf(emptySet<String>()) }
     var dialog by remember { mutableStateOf<ListDialog?>(null) }
     LaunchedEffect(g.pendingInvite) { if (g.pendingInvite != null) dialog = ListDialog.Join }
     LaunchedEffect(g.pendingNewGroup) { if (g.pendingNewGroup) { g.pendingNewGroup = false; dialog = ListDialog.NewGroup } }
     val view by chat.projects.view.collectAsState()
-    // 项目没了 (被移出, 删掉) 回总线; 视图还没到时不动
-    val known = project.let { it == null || it == DM_PROJECT_ID || it == UNCLASSIFIED_ID || view.project(it) != null }
-    LaunchedEffect(known, view.projects.isEmpty()) { if (!known && view.projects.isNotEmpty()) project = null }
-    BackHandler(enabled = project != null) { project = null }
+    val last by chat.projects.entered.collectAsState()
+    // 上次的项目没了 (被移出, 删掉) 落到私聊
+    val project = view.landing(last)
     val clock = produceState(System.currentTimeMillis()) { while (true) { delay(TICK_MS); value = System.currentTimeMillis() } }
     val live: (String) -> String? = remember(g, chat) { { key -> if (chat.online) g.presence.line(key, clock.value) else null } }
     val rows = g.rows()
-    val scoped = if (project == null) rows else rows.filter { view.inScope(project, it.key) }
-    val entered = project?.takeIf { it != DM_PROJECT_ID }?.let(view::project)
-    val running = chat.feed.tasks.values.filter { it.state == Constants.TASK_RUNNING }.sortedByDescending { it.updated }
+    val scoped = rows.filter { view.inScope(project, it.key) }
+    val entered = view.project(project)?.takeIf { it.id != DM_PROJECT_ID }
     val pinned = if (entered == null) scoped.filter { it.pinned }.sortedByDescending { it.order } else emptyList()
-    // 总线: 置顶另成一组, 其余按最近; 私聊与未归类: 同样平铺; 普通项目: 域 → 群 分段 (projectSections)
-    val rest = when {
-        entered != null -> emptyList()
-        project == null -> layoutList(rows, ListFilter(), true).filter { !(it is ListEntry.Conv && it.pinned) && it !is ListEntry.Fold }
-        else -> scoped.filter { !it.pinned }.map { ListEntry.Conv(it, false) }
-    }
+    val rest = if (entered == null) scoped.filter { !it.pinned }.sortedByDescending { it.order }.map { ListEntry.Conv(it, false) } else emptyList()
+    // 进行中与铃铛只算本项目; 没有会话的 Agent 任务归私聊
+    val mine = needs.filter { view.ownsActivity(project, it.channel) }
+    val running = if (view.ownsActivity(project, null)) chat.feed.tasks.values.filter { it.state == Constants.TASK_RUNNING }.sortedByDescending { it.updated } else emptyList()
     // 有需要我的事件落在这个会话里: 行的第二行开头写 "等你"
-    val waiting = needs.mapNotNull { (it as? Need.Event)?.channel }.toSet()
-    val cloudOn = hasCloudSpace(chat.spaces.spaces)
-    val cloud = rememberCloudSummary(cloudOn && chat.online)
+    val waiting = mine.mapNotNull { it.channel }.toSet()
     // 岛的取样源 = 壁纸 + 列表 (列表登记在壁纸的源上, CONTENT_LAYER); 没有壁纸时只有列表
     val glass = rememberGlassState()
     val backdrop = LocalBackdrop.current ?: glass
-    val latest = scoped.maxOfOrNull { it.order }?.takeIf { it > 0 }
-    val activity = needs.map { n -> ActivityItem(n.id, n.title, n.meta, null, { setSheet(Island.Bell) }) { NeedFace(n, it) } } +
+    val activity = mine.map { n -> ActivityItem(n.id, n.title, n.meta, null, { setSheet(Island.Bell) }) { NeedFace(n, it) } } +
         running.map { t ->
             val brand = brandOf(t.agent, t.title)
             ActivityItem("task:${t.id}", t.title, t.progress?.let { "${(it * PERCENT).toInt()}%" }.orEmpty(), t.progress?.toFloat(), { open(BusPage(BusPage.Kind.AGENTS)) }) { size ->
@@ -165,55 +139,40 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
     }
     CompositionLocalProvider(LocalLiuli provides true) { Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().glassBackdrop(backdrop, CONTENT_LAYER)) {
-            HomeTopBar(latest?.let { dayLabel(it, clock.value) }.orEmpty(), { open(BusPage.Me) }, rememberSelfPhoto(), selfMascotKey)
+            HomeTopBar(view.titleOf(project), { open(BusPage.Me) }, rememberSelfPhoto(), selfMascotKey, overline = view.workspaceOf(project))
             Box(Modifier.padding(horizontal = PAGE_MARGIN)) { SearchCapsule("搜索会话, 文件, 指令", onSearch) }
             if (!chat.online && chat.loaded) Offline(chat)
             val err = g.error ?: g.directory.error ?: g.tags.error
             if (err != null) ErrorNote(err, Modifier.fillMaxWidth().padding(horizontal = LIST_PAD, vertical = 4.dp), onDismiss = { g.clearError() })
-            ActivityFold(activity, activityOpen, { activityOpen = !activityOpen }, Modifier.padding(horizontal = PAGE_MARGIN, vertical = 8.dp))
+            if (activity.isNotEmpty()) ActivityFold(activity, activityOpen, { activityOpen = !activityOpen }, Modifier.padding(horizontal = PAGE_MARGIN, vertical = 8.dp))
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = IslandSize.reserve + navBottom)) {
                 if (pinned.isNotEmpty()) {
                     item(key = "pins") { PinFold(pinned.size, pinsOpen, { pinsOpen = !pinsOpen }, Modifier.animateItem()) }
                     if (pinsOpen) pinned.forEachIndexed { i, r -> item(key = r.key) { Box(Modifier.animateItem(liuliToggle(), liuliToggle(), liuliToggle())) { conv(r, i, pinPos(i, pinned.size)) } } }
                 }
-                // 置顶之后: "系统" 一行, 再是 "云 Agent" 一行 (有云 Agent 空间时), 只在全部会话里
-                if (project == null) fixedRows(system, cloudOn, cloud, open)
                 if (entered != null) {
                     projectSections(entered, rows.associateBy { it.key }, g.directory.metas, closedDomains, { d ->
                         closedDomains = if (d in closedDomains) closedDomains - d else closedDomains + d
                     }, conv) { d -> if (view.canNotifyDomain(d.id)) dialog = ListDialog.DomainNotify(d) }
                 }
-                rest.forEachIndexed { i, e ->
-                    item(key = e.key) {
-                        val mod = Modifier.animateItem()
-                        when (e) {
-                            is ListEntry.Conv -> Box(mod) { conv(e.row, i, null) }
-                            is ListEntry.Fold -> Unit
-                        }
-                    }
-                }
+                rest.forEachIndexed { i, e -> item(key = e.key) { Box(Modifier.animateItem()) { conv(e.row, i, null) } } }
                 when {
                     rest.isNotEmpty() || pinned.isNotEmpty() || entered?.chats?.isNotEmpty() == true -> Unit
                     !chat.loaded -> repeat(SKELETONS) { i -> item(key = "sk$i") { Box(Modifier.padding(horizontal = LIST_PAD, vertical = 8.dp)) { Skeleton() } } }
-                    project == null -> item(key = "empty") {
-                        BusEmpty("0", "总线还没有消息") { HxButton("接入第一个来源", { open(BusPage(BusPage.Kind.ME, SettingsPage.SOURCES.name)) }) }
+                    rows.isEmpty() -> item(key = "empty") {
+                        BusEmpty("0", "还没有消息") { HxButton("接入第一个来源", { open(BusPage(BusPage.Kind.ME, SettingsPage.SOURCES.name)) }) }
                     }
-                    else -> item(key = "empty") { KitQuiet("这里暂时没有会话", Modifier.padding(horizontal = LIST_PAD, vertical = 16.dp)) }
+                    else -> item(key = "empty") { KitQuiet("这个项目暂时没有会话", Modifier.padding(horizontal = LIST_PAD, vertical = 16.dp)) }
                 }
             }
         }
         HomeDock(
-            chat, needs, system, sheet, setSheet, project, view.titleOf(project), { project = it }, open, { dialog = it },
+            chat, mine, system, sheet, setSheet, project, view.titleOf(project), scoped.sumOf { it.alerts }, chat.projects::enter, open, { dialog = it },
             backdrop = backdrop,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
     } }
     ListDialogs(chat, dialog) { dialog = it }
-}
-
-private fun LazyListScope.fixedRows(system: List<SystemItem>, cloudOn: Boolean, cloud: CloudSummary, open: (BusPage) -> Unit) {
-    if (system.isNotEmpty()) item(key = "system") { SystemRow(system) { open(BusPage(BusPage.Kind.SYSTEM)) } }
-    if (cloudOn) item(key = "cloud") { CloudRow(cloud) { open(BusPage.Cloud) } }
 }
 
 /** 离线条: 写明缓存到哪一刻, [重连] 后转圈到连上或 5 秒。 */

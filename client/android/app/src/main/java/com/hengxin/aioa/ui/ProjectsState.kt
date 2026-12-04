@@ -23,6 +23,8 @@ import java.util.concurrent.atomic.AtomicLong
 private const val CACHE_NAME = "projects"
 private const val PUT = "PUT"
 private const val KEY_STARS = "stars"
+private const val PREFS = "projects"
+private const val KEY_LAST = "last"
 
 /** 项目树, 提醒, 管理页共用的 ProjectsView (#259): 先画缓存, 再 GET /projects, 之后跟 projects 帧。 */
 class ProjectsState(private val context: Context, private val scope: CoroutineScope) {
@@ -34,6 +36,16 @@ class ProjectsState(private val context: Context, private val scope: CoroutineSc
     private val starGen = AtomicLong()
     // ApiCache 写同一个临时文件, 写缓存排成一条
     private val cacheIo = Dispatchers.IO.limitedParallelism(1)
+
+    // 首页所在的项目 (#334): 存本机, 打开 App 回上次进入的; 没进过为 null, 由 landing 落到私聊
+    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val last = MutableStateFlow(prefs.getString(KEY_LAST, null))
+    val entered: StateFlow<String?> = last.asStateFlow()
+
+    fun enter(id: String) {
+        last.value = id
+        prefs.edit().putString(KEY_LAST, id).apply()
+    }
 
     /** 首屏与下拉刷新, 同 projects 整份的形状。 */
     fun refresh() = scope.launch(Dispatchers.IO) {
