@@ -37,7 +37,7 @@ class Charts2ShotTest {
                                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { HeatScale(p.green) }
                             }
                             DataCard("git-pull-request", "PR", "9", unit = "合入", meta = "14 天", delta = "新开 12", caption = "绿合入, 蓝新开, 红没合入就关", accent = p.success) {
-                                StackBars(GH_PR_STACKS, listOf(p.success, p.accent, p.danger), labels = List(GH_PR_STACKS.size) { if (it % 6 == 0) "${it + 10}" else "" })
+                                StackBars(GH_PR_STACKS, listOf(p.success, p.accent, p.danger), labels = List(GH_PR_STACKS.size) { if (it % 6 == 0) "${it + 10}" else "" }, legend = listOf("合入", "新开", "关闭"))
                             }
                             DataCard("circle-play", "CI 成功率", "86", unit = "%", meta = "最近 14 次", delta = "2 失败", deltaTone = c.danger, caption = "最新 build · main · 3 分钟前", accent = p.green) {
                                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {

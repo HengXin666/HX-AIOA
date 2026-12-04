@@ -3,6 +3,7 @@ package com.hengxin.aioa.kit
 
 import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -17,6 +18,7 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -173,24 +175,75 @@ private const val FLOOR_SAMPLE = 32
 private const val FLOOR_STEP = 0.01f
 private const val FLOOR_CACHE = 8
 private val floorCache = HashMap<List<Any>, Float>()
+private val backsCache = HashMap<List<Any>, List<Color>>()
+
+// 壁纸缩到 32x32 当模糊后的底, 照 [WallpaperHost] 压暗, 照材质饱和; 按壁纸缓存
+private fun wallBacks(wall: Wallpaper, base: Color): List<Color> {
+    if (backsCache.size > FLOOR_CACHE) backsCache.clear()
+    return backsCache.getOrPut(listOf(wall.image, wall.dim, base)) {
+        val small = ImageBitmap(FLOOR_SAMPLE, FLOOR_SAMPLE)
+        Canvas(small).drawImageRect(wall.image, IntOffset.Zero, IntSize(wall.image.width, wall.image.height), IntOffset.Zero, IntSize(FLOOR_SAMPLE, FLOOR_SAMPLE), Paint().apply { filterQuality = FilterQuality.Low })
+        val px = IntArray(FLOOR_SAMPLE * FLOOR_SAMPLE).also { small.readPixels(it) }
+        px.map { saturated(base.copy(alpha = wall.dim).compositeOver(Color(it)), Liuli.SATURATION) }
+    }
+}
 
 /**
- * 这张壁纸上玻璃至少要多实, 主字才有 [Liuli.TEXT_CONTRAST]: 壁纸缩到 32x32 当模糊后的底, 照 [WallpaperHost] 压暗, 照材质饱和,
- * 找让每一格都够对比度的最小 α。暗壁纸上一般是 0 (用档位自己的 α), 亮壁纸上抬高。按壁纸与配色缓存。
+ * 这张壁纸上玻璃至少要多实, 主字才有 [Liuli.TEXT_CONTRAST]: 在 [wallBacks] 的每一格上找让对比度够的最小 α。
+ * 暗壁纸上一般是 0 (用档位自己的 α), 亮壁纸上抬高。按壁纸与配色缓存。
  */
 fun liuliFloor(wall: Wallpaper?, base: Color, acrylic: Color, text: Color): Float {
     if (wall == null) return 0f
     // 换壁纸时配色过渡 500ms, 每帧一个键; 只留最近几个
     if (floorCache.size > FLOOR_CACHE) floorCache.clear()
     return floorCache.getOrPut(listOf(wall.image, wall.dim, base, acrylic, text)) {
-        val small = ImageBitmap(FLOOR_SAMPLE, FLOOR_SAMPLE)
-        Canvas(small).drawImageRect(wall.image, IntOffset.Zero, IntSize(wall.image.width, wall.image.height), IntOffset.Zero, IntSize(FLOOR_SAMPLE, FLOOR_SAMPLE), Paint().apply { filterQuality = FilterQuality.Low })
-        val px = IntArray(FLOOR_SAMPLE * FLOOR_SAMPLE).also { small.readPixels(it) }
-        val backs = px.map { saturated(base.copy(alpha = wall.dim).compositeOver(Color(it)), Liuli.SATURATION) }
+        val backs = wallBacks(wall, base)
         var a = 0f
         while (a < 1f && backs.any { contrastOf(text, acrylic.copy(alpha = a).compositeOver(it)) < Liuli.TEXT_CONTRAST }) a += FLOOR_STEP
         a.coerceAtMost(1f)
     }
+}
+
+// 图表墨色 (#316, 单一来源): 不在琉璃里沿用旧值; 琉璃下网格, 暗填充, 空轨更实, 否则在玻璃上发灰
+private const val CHART_GRID = 0.10f
+private const val CHART_DIM = 0.38f
+private const val CHART_TRACK = 0.10f
+private const val GLASS_GRID = 0.22f
+private const val GLASS_DIM = 0.6f
+private const val GLASS_TRACK = 0.16f
+// 取最亮的几块玻璃当对比度的底 (浅色图形最不利的底)
+private const val GLASS_SAMPLES = 4
+// 读数是字, 亮壁纸上允许往白混得更多才够 4.5:1 (色相仍在)
+private const val TEXT_MIX = 0.85f
+
+/**
+ * 图表在当前底上的墨色: grid 网格与坐标线, track 空格 / 空轨, dim 非当前柱与次要段的 α;
+ * 在琉璃里 [fix] 把图形色对最亮的玻璃取样补到 [CHART_MIN_CONTRAST], [text] 把读数色补到 [Liuli.TEXT_CONTRAST]。
+ */
+@Immutable
+class ChartInk(val grid: Color, val track: Color, val dim: Float, private val glass: List<Color>) {
+    fun fix(c: Color): Color = if (glass.isEmpty()) c else ensureContrast(c, glass, dark = true)
+    fun muted(c: Color): Color = fix(c).copy(alpha = dim)
+    fun text(c: Color): Color = if (glass.isEmpty()) c else ensureContrast(c, glass, dark = true, min = Liuli.TEXT_CONTRAST, maxMix = TEXT_MIX)
+}
+
+/** 当前底上的图表墨色 (LocalLiuli 下按壁纸与玻璃算)。Kit 的图表都从这里取, 不自己写网格与压暗的 α。 */
+@Composable
+fun chartInk(): ChartInk {
+    val c = Aioa.colors
+    val on = LocalLiuli.current
+    val wall = LocalWallpaper.current
+    return remember(on, wall, c.text, c.acrylic, c.background) {
+        if (!on) ChartInk(c.text.copy(alpha = CHART_GRID), c.text.copy(alpha = CHART_TRACK), CHART_DIM, emptyList())
+        else ChartInk(c.text.copy(alpha = GLASS_GRID), c.text.copy(alpha = GLASS_TRACK), GLASS_DIM, liuliGlass(wall, c.background, c.acrylic, c.text))
+    }
+}
+
+/** 玻璃取样 (最亮的几块): 有壁纸时是模糊后的壁纸叠这张壁纸上标准档的实际 α ([liuliFloor] 抬过的), 没有时是不透明亚克力。 */
+fun liuliGlass(wall: Wallpaper?, base: Color, acrylic: Color, text: Color): List<Color> {
+    if (wall == null) return listOf(Liuli.opaque(LiuliWeight.Standard, acrylic))
+    val a = max(LiuliWeight.Standard.alpha, liuliFloor(wall, base, acrylic, text))
+    return wallBacks(wall, base).sortedByDescending { it.luminance() }.take(GLASS_SAMPLES).map { acrylic.copy(alpha = a).compositeOver(it) }
 }
 
 // ColorMatrix.setToSaturation 对一个颜色的效果

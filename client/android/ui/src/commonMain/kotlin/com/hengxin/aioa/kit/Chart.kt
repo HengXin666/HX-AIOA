@@ -58,7 +58,9 @@ fun LineChart(
     if (points.size < 2) return
     val c = Aioa.colors
     // 线与气泡用图表主色 (#142); ink 皮肤的 accent 是纯黑 / 纯白, 当线色太重
-    val tone = chartPalette().primary
+    val pal = chartPalette()
+    val tone = pal.primary
+    val grid = pal.grid
     val onTone = contrastOn(tone)
     val neon = Aioa.tokens.dark
     val measurer = rememberTextMeasurer()
@@ -99,7 +101,7 @@ fun LineChart(
 
         for (k in 0 until Y_TICKS) {
             val v = minV + span * k / (Y_TICKS - 1)
-            drawLine(c.border, Offset(left, y(v)), Offset(size.width, y(v)), 1f)
+            drawLine(grid, Offset(left, y(v)), Offset(size.width, y(v)), 1f)
             val t = measurer.measure(fmt(v), small)
             drawText(t, topLeft = Offset(left - AXIS_GAP.toPx() - t.size.width, y(v) - t.size.height / 2))
         }
