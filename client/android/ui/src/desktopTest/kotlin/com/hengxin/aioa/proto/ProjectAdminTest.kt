@@ -44,8 +44,9 @@ class ProjectAdminTest {
     }
 
     @Test
-    fun 邀请勾选的工作区() {
-        assertEquals(listOf("w:a", "w:c"), invitedWorkspaces(mapOf("ws:w:c" to true, "ws:w:a" to true, "ws:w:b" to false, "admin" to true)))
+    fun 邀请工作区摘要_新手村总在() {
+        assertEquals("只有新手村", inviteSummary(emptySet(), view.inviteChoices()))
+        assertEquals("新手村 + w:a", inviteSummary(setOf("w:a", "w:x"), view.inviteChoices()))
     }
 
     @Test

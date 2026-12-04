@@ -27,6 +27,7 @@ private const val DELETE = "DELETE"
 private const val MEMBERS = "members"
 private const val ROLE = "role"
 private const val NAME = "name"
+private const val ACTIVE = "active"
 
 /** 工作区与项目的管理接口 (docs/api/projects.md 第 5 节); 结果另随 projects 增量帧回来, 这里只带回报错。 */
 object ProjectApi {
@@ -64,17 +65,27 @@ object ProjectApi {
     suspend fun deleteWorkspace(c: Context, id: String) = call(c, DELETE, listOf(Constants.WORKSPACES_PATH, id))
 }
 
-/** uid -> 名字: 账号列表 (管理员才拿得到) 加上单聊对方; 都没有就显示 uid。 */
+/** 一个账号: id, 显示名, 用户名, 头像 id。 */
+data class UserCard(val id: String, val name: String, val handle: String = "", val avatar: String? = null)
+
+/** 全部账号 (GET /users, 管理员才拿得到; 停用与待审批的不算) 加上单聊对方; 拿不到时只有单聊对方。 */
 @Composable
-fun rememberUserNames(chat: ChatModel): Map<String, String> {
+fun rememberUsers(chat: ChatModel): Map<String, UserCard> {
     val context = LocalContext.current
     val metas = chat.groups.directory.metas
-    val peers = remember(metas) { peopleOf(metas).mapNotNull { p -> p.peer?.let { it to p.name } }.toMap() }
-    var users by remember { mutableStateOf(emptyMap<String, String>()) }
+    val peers = remember(metas) { peopleOf(metas).mapNotNull { p -> p.peer?.let { it to UserCard(it, p.name, avatar = p.avatar) } }.toMap() }
+    var users by remember { mutableStateOf(emptyMap<String, UserCard>()) }
     LaunchedEffect(Unit) {
         val r = withContext(Dispatchers.IO) { Api.call(context, GET, listOf(Constants.USERS_PATH)) }
         val a = r.body?.optJSONArray("users") ?: return@LaunchedEffect
-        users = (0 until a.length()).mapNotNull { i -> a.optJSONObject(i) }.associate { u -> u.optString("id") to u.optString("display").ifEmpty { u.optString(NAME) } }
+        users = (0 until a.length()).mapNotNull { i -> a.optJSONObject(i) }.filter { it.optString("status", ACTIVE) == ACTIVE }.associate { u ->
+            val id = u.optString("id")
+            id to UserCard(id, u.optString("display").ifEmpty { u.optString(NAME) }, u.optString(NAME), u.optString("avatar").ifEmpty { null })
+        }
     }
     return peers + users
 }
+
+/** uid -> 名字; 都没有就由调用方显示 uid。 */
+@Composable
+fun rememberUserNames(chat: ChatModel): Map<String, String> = rememberUsers(chat).mapValues { it.value.name }

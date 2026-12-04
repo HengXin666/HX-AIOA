@@ -69,10 +69,11 @@ fun SettingsPageFrame(title: String, onBack: (() -> Unit)?, action: PageAction? 
 
 /** 一组设置: 可选小标题 (与行首图标块左缘对齐), 琉璃停靠卡里若干行, 卡片下方可选说明小字。 */
 @Composable
-fun SettingsGroup(title: String? = null, footer: String? = null, content: @Composable ColumnScope.() -> Unit) {
+fun SettingsGroup(title: String? = null, footer: String? = null, action: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val c = Aioa.colors
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        title?.let { Box(Modifier.padding(start = EDGE)) { Text(it, c.textSecondary, GROUP_SP, weight = FontWeight.Medium) } }
+    Column(verticalArrangement = Arrangement.spacedBy(if (action != null) 0.dp else 8.dp)) {
+        // 标题右边可放一个 48 触区的图标钮 (如成员的 +)
+        title?.let { Row(Modifier.padding(start = EDGE), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { Text(it, c.textSecondary, GROUP_SP, weight = FontWeight.Medium) }; action?.invoke() } }
         ListGroup(content = content)
         footer?.let { Box(Modifier.padding(horizontal = EDGE)) { Paragraph(it, c.textSecondary, HINT_SP) } }
     }
