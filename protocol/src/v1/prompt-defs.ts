@@ -14,6 +14,7 @@ const NAME = v("name", "Agent 名字", "羊毛助手");
 const VERSION = v("version", "版本号", "9.0");
 const GUIDE_PATH = v("guidePath", "拉专属指令的接口路径", "/api/v1/chat-agent/guide");
 const INSTALL = v("install", "装命令行的整行命令 (钉死版本, 校验 sha256)", 'd=$(mktemp -d) && cd "$d" && curl -fsSL -O ... && install -m 755 hxaioa.mjs ~/.local/bin/hxaioa', true);
+const CLI_VER = v("cliVersion", "钉死的命令行版本", "0.7.0");
 const KEY = v("key", "刚生成的密钥", "hxk_xxx", true);
 const MARK = v("mark", "任务段的标题, 各端按它找到任务段", "要你做的事", true);
 const FILL = v("fill", "主人没写任务时的占位开头, 各端按它提醒主人先填任务", "发出前把这一行换成你的任务", true);
@@ -24,7 +25,7 @@ const PLUGIN_TASK = v("pluginTask", "插件清单里的一句话任务 (去掉�
 const WHERE = v("where", "群: 带引号的群名, 与 id 不同时后面括号写 id", '"福利羊毛" (c_demo)');
 const AUTO = v("auto", "开了大更新自动执行时为 1, 否则为空", "");
 const FEED = v("feed", "信息流群为 1, 否则为空", "1");
-const COMMON = [TITLE, BASE, v("repo", "源码仓库地址", "https://github.com/HengXin666/HX-AIOA"), v("cliVersion", "钉死的命令行版本", "0.7.0"), INSTALL, v("skill", "核心 skill 名", "hx-aioa"), v("setup", "接入版本", "1", true), AUTO];
+const COMMON = [TITLE, BASE, v("repo", "源码仓库地址", "https://github.com/HengXin666/HX-AIOA"), CLI_VER, INSTALL, v("skill", "核心 skill 名", "hx-aioa"), v("setup", "接入版本", "1", true), AUTO];
 const PUSH_DOC = v("pushDoc", "仅推送接法的说明文档地址", "https://github.com/HengXin666/HX-AIOA/blob/main/docs/agent-push.md");
 const sec = (key: string, title: string, reader: string, vars: PromptVar[] = []): PromptSection => ({ key, title, reader, vars });
 const R_GROUP_MSG = "群里的 Agent 与主人, 服务端以系统消息发到群里";
@@ -86,7 +87,7 @@ export const PROMPT_DEFS = [
     vars: [],
     sections: [sec("instructions", "说明", `${R_MCP}, initialize 时`), sec("list", "list_todos", R_MCP), sec("add", "add_todo", R_MCP), sec("update", "update_todo", R_MCP)],
   },
-  { id: "ctx-grant", title: "外接机器人接入语", group: BOT, reader: "外接 @ 机器人: 主人颁发外接令牌后复制给它一次; 之后被 @ 只收触发包 (数据, 不是提示词)", vars: [v("name", "机器人名字", "小助手"), BASE, v("token", "外接令牌", "hxc_xxx", true)] },
+  { id: "ctx-grant", title: "外接机器人接入语", group: BOT, reader: "外接 @ 机器人: 主人颁发外接令牌后复制给它一次; 之后被 @ 只收触发包 (数据, 不是提示词)", vars: [v("name", "机器人名字", "小助手"), BASE, v("token", "外接令牌", "hxc_xxx", true), CLI_VER, v(INSTALL.name, INSTALL.desc, INSTALL.sample), v("listen", "令牌有 listen 权限时为 1, 否则为空", "1"), v("send", "令牌有 send 权限时为 1, 否则为空", "1"), v("read", "令牌有 read 权限时为 1, 否则为空", "1")] },
   {
     id: "group-notices",
     title: "群里的系统消息",

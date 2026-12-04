@@ -38,7 +38,7 @@ export function snapshot(): Record<string, string> {
   for (const [k, o] of Object.entries(SETUPS)) out[`setup:${k}`] = setupFor(BASE, o);
   out["task:plain"] = renderTask("点子待办", PLUGIN_PROMPT, BASE, "c1", "福利羊毛");
   out["task:gh"] = renderTask("点子待办", PLUGIN_PROMPT, BASE, "c1", "福利羊毛", true);
-  out["ctx:grant"] = promptOf(BASE, "小助手", "hxc_tok");
+  out["ctx:grant"] = promptOf(BASE, "小助手", "hxc_tok", ["read", "listen", "send"]);
   out["warn:new"] = warnText("羊毛助手", MISSING, false);
   out["warn:source"] = warnText("羊毛助手", { ...MISSING, source: "a/b (分支 main)" }, true);
   out["warn:remind"] = warnText("羊毛助手", MISSING, false, 3);

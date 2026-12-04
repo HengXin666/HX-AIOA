@@ -32,7 +32,7 @@ class DataCardShotTest {
                                     ticks = listOf(ChartTick(0f, "08"), ChartTick(0.55f, "现在", now = true), ChartTick(1f, "08")),
                                 )
                             }
-                            DataCard("cpu", "nas-01 CPU", "36", unit = "%", meta = "最近 · %", delta = "↑ 57%", deltaTone = c.warning, caption = "高于均值 21", accent = p.teal) {
+                            DataCard("cpu", "nas-01 CPU", "36", unit = "%", meta = "最近 · %", delta = "↑ 57%", tone = DataTone.Ok, caption = "高于均值 21", accent = p.teal) {
                                 TrendChart(listOf(12f, 10f, 9f, 9f, 11f, 18f, 24f, 22f, 19f, 21f, 26f, 30f, 28f, 33f, 36f), it, avg = 21f, band = ChartBand(0f, 0.28f, "空闲"), step = true, lo = 0f, hi = 40f)
                             }
                             DataCard("activity", "DO 请求", "3.2k", unit = "次", meta = "每小时", delta = "↑ 6%", deltaTone = c.success, caption = "这一小时比上一小时多 180 次", accent = p.green) {

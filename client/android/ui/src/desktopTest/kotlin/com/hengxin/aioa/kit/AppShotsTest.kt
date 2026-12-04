@@ -32,6 +32,19 @@ private const val MOTION_OUT = "$OUT/motion"
 // 同 App 壁纸默认压暗 35%
 private const val WALL_DIM = 0.35f
 
+/** v9 首页 (#256) 的场景: 只有深色, 铺内置壁纸, 主色从壁纸取 (同 App MainActivity 的 WallpaperHost + 琉璃取色); 内部页截图也用它。 */
+internal fun appLiuliScene(page: @Composable () -> Unit): ImageComposeScene {
+    val wall = liuliDefaultWallpaper((W * SCALE).toInt(), (H * SCALE).toInt())
+    val palette = liuliPalette(liuliSource(wall))
+    return ImageComposeScene((W * SCALE).toInt(), (H * SCALE).toInt(), Density(SCALE)) {
+        CompositionLocalProvider(LocalDensity provides Density(SCALE)) {
+            AioaTheme(Appearance(dark = true, liuli = palette)) {
+                WallpaperHost(Wallpaper(wall, WALL_DIM, 0.dp)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { page() } }
+            }
+        }
+    }
+}
+
 /**
  * App 主要页面截图 (#230 视觉基线): 假数据, 亮暗两套, 手机宽度。
  * App 页面绑着 ChatModel (AndroidViewModel), 桌面上起不来, 这里用同一批 kit 件按页面代码的排法复刻 (AppPages*.kt),
@@ -54,18 +67,7 @@ class AppShotsTest {
         }
     }
 
-    /** v9 首页 (#256) 的场景: 只有深色, 铺内置壁纸, 主色从壁纸取 (同 App MainActivity 的 WallpaperHost + 琉璃取色)。 */
-    private fun liuliScene(page: @Composable () -> Unit): ImageComposeScene {
-        val wall = liuliDefaultWallpaper((W * SCALE).toInt(), (H * SCALE).toInt())
-        val palette = liuliPalette(liuliSource(wall))
-        return ImageComposeScene((W * SCALE).toInt(), (H * SCALE).toInt(), Density(SCALE)) {
-            CompositionLocalProvider(LocalDensity provides Density(SCALE)) {
-                AioaTheme(Appearance(dark = true, liuli = palette)) {
-                    WallpaperHost(Wallpaper(wall, WALL_DIM, 0.dp)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { page() } }
-                }
-            }
-        }
-    }
+    private fun liuliScene(page: @Composable () -> Unit): ImageComposeScene = appLiuliScene(page)
 
     private fun ImageComposeScene.settle(from: Long = 0L): Long {
         var t = from
@@ -102,13 +104,15 @@ class AppShotsTest {
 
     @Test fun 首页() = liuliShot("01-home") { HomePage() }
     @Test fun 首页_新建() = liuliShot("02-new-sheet") { HomePage(Island.Start) }
-    @Test fun 首页_切换工作区树() = liuliShot("03-switch-tree") { HomePage(HomeState(Island.Switch)) }
-    @Test fun 首页_星标树() = liuliShot("04-starred-tree") { HomePage(HomeState(Island.Switch, filter = WsFilter.STARRED, expanded = setOf("d:家里", "s:widgets:github"))) }
+    @Test fun 首页_切换项目树() = liuliShot("03-switch-tree") { HomePage(HomeState(Island.Switch, project = SHOT_PROJECT)) }
+    @Test fun 首页_切换插件页签() = liuliShot("03-switch-plugins") { HomePage(HomeState(Island.Switch, tab = WsTab.PLUGINS)) }
+    @Test fun 首页_星标树() = liuliShot("04-starred-tree") { HomePage(HomeState(Island.Switch, filter = WsFilter.STARRED)) }
+    @Test fun 首页_进入项目() = liuliShot("09-project-home") { HomePage(HomeState(project = SHOT_PROJECT)) }
     @Test fun 首页_铃铛弹层() = liuliShot("05-bell-sheet") { HomePage(Island.Bell) }
     @Test fun 首页_进行中展开() = liuliShot("06-activity-expanded") { HomePage(activityOpen = true) }
     @Test fun 首页_置顶展开() = liuliShot("07-pins-open") { HomePage(HomeState(pinsOpen = true)) }
     @Test fun 动效_弹层升起() = motion("sheet-open", HomeState(), HomeState(Island.Start), 400)
-    @Test fun 动效_树展开() = motion("tree-expand", HomeState(Island.Switch, expanded = emptySet()), HomeState(Island.Switch, expanded = setOf("d:HX-AIOA")), 520)
+    @Test fun 动效_切换页签() = motion("switch-tab", HomeState(Island.Switch), HomeState(Island.Switch, tab = WsTab.PLUGINS), 400)
     @Test fun 动效_进行中展开() = motion("activity-expand", HomeState(), HomeState(activityOpen = true), 400)
     @Test fun 群聊() = shot("04-group-chat") { GroupChatPage() }
     @Test fun 资源站() = stationShot("05-resource-station") { ResourceStationPage() }
@@ -118,4 +122,7 @@ class AppShotsTest {
     @Test fun 主机详情() = stationShot("06-host-detail") { HostDetailPage() }
     @Test fun 参与者站() = stationShot("07-participants") { ParticipantsPageShot() }
     @Test fun 我_设置根() = liuliShot("08-me-root") { MeRootPage() }
+    @Test fun 项目设置() = stationShot("10-project-settings") { ProjectSettingsShot() }
+    @Test fun 新建项目() = stationShot("11-new-project") { NewProjectShot() }
+    @Test fun 工作区与审批() = stationShot("12-workspaces") { WorkspacesShot() }
 }

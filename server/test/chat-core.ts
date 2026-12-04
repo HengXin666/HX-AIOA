@@ -45,7 +45,7 @@ export function chatCore(ids: string[] = []) {
     sockets,
     pipeline,
     prompts: DEFAULT_BOOK,
-    presence: { sent() {}, polled() {} },
+    presence: { sent() {}, polled() {}, typed() {} },
     users: { get: (id: string) => people.get(id) ?? null, find: (id: string) => people.get(id) ?? null, ownerId: () => OWNER_UID },
   });
   const connect = (att: Partial<Attachment>): FakeWs => {

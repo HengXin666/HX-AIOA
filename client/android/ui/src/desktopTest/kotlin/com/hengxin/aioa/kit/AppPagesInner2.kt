@@ -97,7 +97,7 @@ fun MailDetailShot() {
 fun CfUsageShot() {
     val c = Aioa.colors
     val p = chartPalette()
-    PageFrame("CF 额度", {}, gap = 16.dp) {
+    LiuliPage { PageFrame("CF 额度", {}, gap = 16.dp) {
         val parts = listOf(TickPart(0.22f, c.accent, "hub"), TickPart(0.12f, c.success, "probe"), TickPart(0.07f, c.warning, "其他"))
         MetaGroup {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -115,17 +115,17 @@ fun CfUsageShot() {
             TrendChart(CUM, it, now = 0.62f, plan = PLAN, target = 100f, lo = 0f, ticks = listOf(ChartTick(0f, "08:00"), ChartTick(0.62f, "现在", now = true), ChartTick(1f, "08:00")))
         }
         DataCard("globe", "example.com", "18.4k", unit = "次", meta = "24 小时 · 每小时", delta = "缓存 42%", caption = "6.1 GB · 威胁 12", accent = p.teal, onClick = {}) {
-            StackBars(REQ.zip(HIT) { v, h -> listOf(h, v - h) }, listOf(it, it.copy(alpha = 0.45f)))
+            StackBars(REQ.zip(HIT) { v, h -> listOf(h, v - h) }, listOf(it, p.amber), legend = listOf("缓存", "回源"))
         }
         MetaGroup {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val st = listOf(TickPart(0.82f, c.success, "2xx"), TickPart(0.1f, c.accent, "3xx"), TickPart(0.06f, c.warning, "4xx"), TickPart(0.02f, c.danger, "5xx"))
                 TickMeter(st, ticks = 40, height = 14.dp)
                 TickLegend(st)
-                RankBars(listOf(RankItem("api.example.com", "12.1k", 1f, "Worker hub"), RankItem("old.example.com", "980", 0.08f, "5xx 23%", c.danger)), p.teal)
+                RankBars(listOf(RankItem("api.example.com", "12.1k", 1f, "Worker hub"), RankItem("old.example.com", "980", 0.08f, "5xx 23%", c.danger)), p.teal, unit = "次")
             }
         }
-    }
+    } }
 }
 
 /** 调试页: 请求大读数 + 读数行 + 状态刻度条 + 排行; 本 App 耗电柱 (只亮当前小时); 整机电量走势。 */
@@ -133,7 +133,7 @@ fun CfUsageShot() {
 fun DebugChartsShot() {
     val c = Aioa.colors
     val p = hxPalette()
-    PageFrame("连接与调试", {}, gap = 16.dp) {
+    LiuliPage { PageFrame("连接与调试", {}, gap = 16.dp) {
         MetaGroup {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 BigReadout("请求", "214", unit = "次", note = "3 次失败")
@@ -156,10 +156,10 @@ fun DebugChartsShot() {
         MetaGroup {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 BigReadout("整机电量", "64", unit = "%", note = "亮屏中")
-                TrendChart(List(48) { i -> if (i < 20) 92f - i * 1.2f else if (i < 30) 68f + (i - 20) * 2.5f else 93f - (i - 30) * 1.6f }, p.chart2, lo = 0f, hi = 100f, height = 88.dp, ticks = listOf(ChartTick(0f, "02:10"), ChartTick(1f, "现在", now = true)))
+                TrendChart(List(48) { i -> if (i < 20) 92f - i * 1.2f else if (i < 30) 68f + (i - 20) * 2.5f else 93f - (i - 30) * 1.6f }, p.chart2, lo = 0f, hi = 100f, height = 88.dp, unit = "%", ticks = listOf(ChartTick(0f, "02:10"), ChartTick(1f, "现在", now = true)))
             }
         }
-    }
+    } }
 }
 
 /** 搜索页: 返回方块 + 搜索井 + 分组结果 (MetaRow, 无分隔线)。 */

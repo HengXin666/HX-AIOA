@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.DataCard
+import com.hengxin.aioa.kit.dataToneOf
 import com.hengxin.aioa.kit.RingMeter
 import com.hengxin.aioa.kit.TickPart
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +42,8 @@ import java.util.Locale
 
 private const val PATH = "api/v1/cf/usage"
 private const val WARN = 0.8f
+// 用到一半算留意, 到 WARN 算严重
+private const val CF_HALF = 0.5f
 private const val PCT = 100
 
 private class Usage(val label: String, val used: Long, val limit: Long, val unit: String, val by: List<Part> = emptyList()) {
@@ -96,6 +99,7 @@ fun CfUsageCard() {
         "gauge", SettingsPage.CF_USAGE.title, "${(top.ratio * PCT).toInt()}", unit = "%", meta = "今天 · 最高一项",
         delta = if (warn) "接近额度" else null, deltaTone = c.danger,
         caption = top.label + (top.by.firstOrNull()?.let { " · 主要来自 ${it.name}" } ?: ""), accent = if (warn) c.danger else c.warning, onClick = { open = true },
+        tone = dataToneOf(top.ratio, CF_HALF, WARN),
     ) { accent ->
         val total = top.limit.coerceAtLeast(1).toFloat()
         val parts = if (top.by.isEmpty()) listOf(TickPart(top.ratio.coerceIn(0f, 1f), accent)) else top.by.map { TickPart(it.used / total, colorOf(it.name)) }

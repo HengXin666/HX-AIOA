@@ -134,4 +134,25 @@ class TabNavTest {
         assertEquals(Tab.ME, n.tab)
         assertEquals(TabNav(Tab.RESOURCES), n.back())
     }
+
+    // 我 → 外接令牌 (#311): 颁发 / 过滤器编辑叠一层, 返回退一级; 颁发结果关掉直接回列表, 不回填好的表单
+    @Test
+    fun 外接令牌_颁发结果返回回列表() {
+        val g = com.hengxin.aioa.proto.CtxGrant("ctx_1", "Codex", "u1", com.hengxin.aioa.proto.CtxScope.Room("g1"), emptyList(), emptyList(), prefix = "hxc_ab", created = 0, expires = 1)
+        val n = com.hengxin.aioa.ui.ctx.CtxNav().push(com.hengxin.aioa.ui.ctx.CtxView.Issue)
+        assertTrue(n.canBack)
+        val done = n.issued(com.hengxin.aioa.ui.ctx.CtxView.Issued(com.hengxin.aioa.proto.CtxGrantIssued(g, "hxc_x", "")))
+        assertEquals(1, done.stack.size)
+        assertFalse(done.pop().canBack)
+    }
+
+    @Test
+    fun 外接令牌_过滤器编辑逐级返回_换页签清空() {
+        val n = com.hengxin.aioa.ui.ctx.CtxNav().select(com.hengxin.aioa.ui.ctx.CtxTab.FILTERS).push(com.hengxin.aioa.ui.ctx.CtxView.Filter("f1"))
+        assertEquals(com.hengxin.aioa.ui.ctx.CtxView.Filter("f1"), n.top)
+        assertEquals(n, n.push(com.hengxin.aioa.ui.ctx.CtxView.Filter("f1")))
+        assertFalse(n.pop().canBack)
+        assertEquals(com.hengxin.aioa.ui.ctx.CtxTab.FILTERS, n.pop().tab)
+        assertFalse(n.select(com.hengxin.aioa.ui.ctx.CtxTab.TOKENS).canBack)
+    }
 }

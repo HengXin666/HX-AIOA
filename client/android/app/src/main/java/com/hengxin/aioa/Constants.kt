@@ -144,6 +144,9 @@ object Constants {
     const val SPACES_PATH = "api/v1/spaces"
     const val TASKS_PATH = "api/v1/tasks"
     const val SOURCES_PATH = "api/v1/sources"
+    const val PROJECTS_PATH = "api/v1/projects"
+    const val WORKSPACES_PATH = "api/v1/workspaces"
+    const val STARS_PATH = "api/v1/stars"
     const val SOURCE_TYPES_PATH = "api/v1/source-types"
     const val EVENTS_PATH = "api/v1/events"
     const val KEYS_PATH = "api/v1/keys"
@@ -203,9 +206,7 @@ object Constants {
     const val USERS_PATH = "api/v1/users"
     const val INVITES_PATH = "api/v1/invites"
     const val SETTINGS_PATH = "api/v1/settings"
-    // 消息分组 (群放进组) 存在账号设置里, 多端同步
-    const val SETTING_CHAT_FOLDERS = "chatFolders"
-    // 标签 (#135): { 标签: [channel] }, 同样存账号设置
+    // 标签 (#135): { 标签: [channel] }, 存账号设置, 多端同步
     const val SETTING_CHAT_TAGS = "chatTags"
     // 首页一级页面的顺序与内置页面置顶 (#139): { order: [id], pins: { id: bool } }, 同样存账号设置
     const val SETTING_HOME_TABS = "homeTabs"

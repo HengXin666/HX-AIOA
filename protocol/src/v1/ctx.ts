@@ -22,6 +22,26 @@ export const CTX_PERMS: readonly CtxPerm[] = ["read", "listen", "send"];
 export type CtxTrigger = "mention";
 export const CTX_TRIGGERS: readonly CtxTrigger[] = ["mention"];
 
+// 谁能 @ 这个机器人: 仅颁发者 (默认), 看得到本群的所有人, 或指定账号 (颁发者总在内)
+export type CtxMentionMode = "self" | "all" | "list";
+export const CTX_MENTION_MODES: readonly CtxMentionMode[] = ["self", "all", "list"];
+export type CtxMention = { mode: CtxMentionMode; users?: string[] };
+export const CTX_MENTION_DEFAULT: CtxMention = { mode: "self" };
+export const CTX_MENTION_USERS_MAX = 100;
+
+/** 账号 uid 能不能 @ 触发这把令牌; uid 为空表示发送者不是账号 (Agent, 插件, 其它外接), 只有 all 放行。 */
+export function ctxMentionAllows(g: Pick<CtxGrant, "uid" | "mention">, uid: string | undefined): boolean {
+  const m = g.mention ?? CTX_MENTION_DEFAULT;
+  if (m.mode === "all") return true;
+  if (!uid) return false;
+  return uid === g.uid || (m.mode === "list" && !!m.users?.includes(uid));
+}
+
+// 机器人在群里的显示名默认是 "{颁发者显示名}的{令牌名}", 防冒充; 只有系统管理员能用实例设置关掉前缀
+export const CTX_NAME_JOIN = "的";
+export const CTX_SETTING_ISSUER_PREFIX = "ctxIssuerPrefix";
+export const ctxBotName = (issuer: string, name: string, prefix: boolean): string => (prefix && issuer ? `${issuer}${CTX_NAME_JOIN}${name}` : name);
+
 export type CtxGrant = {
   id: string;
   name: string;
@@ -30,6 +50,8 @@ export type CtxGrant = {
   perms: CtxPerm[];
   triggers: CtxTrigger[];
   filter?: string;
+  // 没有时按 CTX_MENTION_DEFAULT
+  mention?: CtxMention;
   prefix: string;
   created: number;
   expires: number;
@@ -87,11 +109,14 @@ export const PATH_CTX_SEARCH = `${PATH_CTX}/search`;
 export const PATH_CTX_LISTEN = `${PATH_CTX}/listen`;
 export const PATH_CTX_SEND = `${PATH_CTX}/send`;
 export const PATH_CTX_FILE = `${PATH_CTX}/file/{id}`;
+export const PATH_CTX_WORKING = `${PATH_CTX}/working`;
 // 颁发账号自己管理 (账号登录态): 令牌与过滤器
 export const PATH_CTX_GRANTS = `${API_V1}/ctx-grants`;
 export const PATH_CTX_GRANT = `${API_V1}/ctx-grants/{id}`;
 export const PATH_CTX_FILTERS = `${API_V1}/ctx-filters`;
 export const PATH_CTX_FILTER = `${API_V1}/ctx-filters/{id}`;
+// 群成员看本群有哪些外接机器人在读 (在读提示与 @ 选择器), 账号登录态
+export const PATH_CHAT_CTX = `${API_V1}/chats/{channel}/ctx`;
 
 export type CtxFormat = "text" | "json";
 export const CTX_FORMATS: readonly CtxFormat[] = ["text", "json"];
@@ -157,11 +182,21 @@ export const isCtxIdle = (r: CtxListenResult): r is CtxListenIdle => "idle" in r
 export type CtxTriggerFrame = { t: "ctx_trigger"; packet: CtxTriggerPacket };
 export type CtxAckFrame = { t: "ctx_ack"; cursor: number };
 
-export type CtxSendRequest = { room: string; text: string; reply?: number };
+// mentions 是机器人显式写的 @ (账号 id 或 ctx:<id>), 只有它们能触发别的机器人; 引用回复只自动 @ 被引用的人 (#321)
+export type CtxSendRequest = { room: string; text: string; reply?: number; mentions?: string[] };
 export type CtxSendResult = { seq: number; ts: number };
+// 处理中 (#321): 触发包送达监听即在群里标记机器人在处理, on=false 清除, 机器人在该群回帖也清除; ttl 单位秒, 关掉时为 0
+export const CTX_WORKING_TTL_S = 120;
+export type CtxWorkingRequest = { room: string; on?: boolean };
+export type CtxWorkingResult = { ok: true; ttl: number };
 
 // 颁发 / 列表 / 吊销 (账号登录态)
-export type CtxGrantCreate = { name: string; scope: CtxScope; perms: CtxPerm[]; triggers?: CtxTrigger[]; filter?: string; ttlDays?: number };
+export type CtxGrantCreate = { name: string; scope: CtxScope; perms: CtxPerm[]; triggers?: CtxTrigger[]; filter?: string; ttlDays?: number; mention?: CtxMention };
+// PATCH /ctx-grants/{id}: 目前只能改谁能 @
+export type CtxGrantPatch = { mention: CtxMention };
 export type CtxGrantIssued = { grant: CtxGrant; token: string; prompt: string };
 export type CtxGrants = { grants: CtxGrant[] };
 export type CtxFilters = { filters: CtxFilter[] };
+// 本群在读的外接机器人: id 是 @ 目标 ctx:<id>, name 是服务端给的显示名, canMention 是调用者能不能 @ 触发它
+export type CtxChatBot = { id: string; name: string; issuer: { id: string; name: string }; canMention: boolean };
+export type CtxChatBots = { bots: CtxChatBot[] };

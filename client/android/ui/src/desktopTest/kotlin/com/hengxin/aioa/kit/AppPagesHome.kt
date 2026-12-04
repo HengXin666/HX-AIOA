@@ -26,18 +26,19 @@ import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.proto.titleOf
 import java.io.File
 
-// 复刻 app/.../ui/bus (BusRoot, BusRows, Dock, DockSheets) 的排法, 数据是假的
+// 复刻 app/.../ui/bus (BusRoot, BusRows, Dock, DockSheets, ProjectSwitch, ProjectHome) 的排法, 数据是假的
 // 头像: Agent 认品牌 (同 App GroupAvatar), 其余 (人, 系统, 来源, 认不出的 Agent) 用吉祥物 (app 的 ca_avatar_*.webp); 不画首字
-private enum class Face { BRAND, MASCOT }
+internal enum class Face { BRAND, MASCOT }
 
-private data class FakeConv(
+internal data class FakeConv(
     val title: String, val sender: String?, val text: String, val time: String,
     val unread: Int = 0, val pinned: Boolean = false, val muted: Boolean = false, val face: Face = Face.MASCOT, val mascot: Int = 0, val group: Boolean = false,
 )
 
-private val CONVS = listOf(
+internal val CONVS = listOf(
     FakeConv("HX-AIOA 开发", "Codex", "PR #240 的截图测试过了", "22:41", 3, pinned = true, face = Face.MASCOT, mascot = 2, group = true),
     FakeConv("家里服务器", "巡检", "nas-01 磁盘 82%, 比昨天多 1.2 GB", "22:30", pinned = true, face = Face.MASCOT, mascot = 5, group = true),
     FakeConv("设计讨论组", "林木", "今晚 8 点一起过一遍", "22:12", 2, face = Face.MASCOT, mascot = 8, group = true),
@@ -59,7 +60,7 @@ fun mascot(i: Int): ImageBitmap? = mascots.getOrPut(i) {
 }
 
 @Composable
-private fun FaceOf(r: FakeConv, size: Dp) = when (r.face) {
+internal fun FaceOf(r: FakeConv, size: Dp) = when (r.face) {
     Face.BRAND -> BrandAvatar(brandOf(r.title)!!, size)
     Face.MASCOT -> ConvAvatar(mascot(r.mascot), r.title, size = size, group = r.group)
 }
@@ -75,13 +76,14 @@ private val ACTIVITY = listOf(
     ActivityItem("c", "Claude · 底栏 demo", "3/4", 0.75f) { BrandAvatar(AgentBrand.CLAUDE, it) },
 )
 
-/** 首页的可变状态 (截图与动效帧用): 哪个岛开着, 进行中是否展开, 置顶组是否展开, 切换树的筛选与展开项。 */
+/** 首页的可变状态 (截图与动效帧用): 哪个岛开着, 进行中是否展开, 置顶组是否展开, 切换弹层的页签与筛选, 进入的项目 (null 为总线)。 */
 data class HomeState(
     val sheet: Island? = null,
     val activityOpen: Boolean = false,
     val pinsOpen: Boolean = false,
     val filter: WsFilter = WsFilter.ALL,
-    val expanded: Set<String> = setOf("d:HX-AIOA"),
+    val tab: WsTab = WsTab.PROJECTS,
+    val project: String? = null,
 )
 
 /** 首页 (v9 #256): 顶栏日期 + 搜索框 + 进行中折叠条 + 置顶组 + 会话列表 + 三岛 dock; sheet 给岛时画该岛的弹层。 */
@@ -108,17 +110,22 @@ private fun HomeBody(s: HomeState) {
             Box(Modifier.padding(horizontal = PAGE_MARGIN)) { SearchCapsule("搜索会话, 文件, 指令", {}) }
             ActivityFold(ACTIVITY, s.activityOpen, {}, Modifier.padding(horizontal = PAGE_MARGIN, vertical = 8.dp))
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = IslandSize.reserve)) {
-                item(key = "pins") { PinFold(pinned.size, s.pinsOpen, {}) }
-                if (s.pinsOpen) pinned.forEachIndexed { i, r ->
-                    item(key = "p" + r.title) { ConvRow(ConvLine(r.title, previewOf(r.sender, r.text), r.time, r.unread, r.muted), { FaceOf(r, CONV_AVATAR) }, pin = pinPos(i, pinned.size)) }
-                }
-                CONVS.filter { !it.pinned }.forEachIndexed { i, r ->
-                    item(key = r.title) { ConvRow(ConvLine(r.title, previewOf(r.sender, r.text), r.time, r.unread, r.muted), { FaceOf(r, CONV_AVATAR) }, Modifier.liuliCascade(i)) }
+                if (s.project != null) projectHome(s.project) { key, i ->
+                    val r = CONVS.first { it.title == key }
+                    ConvRow(ConvLine(r.title, previewOf(r.sender, r.text), r.time, r.unread, r.muted), { FaceOf(r, CONV_AVATAR) }, Modifier.liuliCascade(i))
+                } else {
+                    item(key = "pins") { PinFold(pinned.size, s.pinsOpen, {}) }
+                    if (s.pinsOpen) pinned.forEachIndexed { i, r ->
+                        item(key = "p" + r.title) { ConvRow(ConvLine(r.title, previewOf(r.sender, r.text), r.time, r.unread, r.muted), { FaceOf(r, CONV_AVATAR) }, pin = pinPos(i, pinned.size)) }
+                    }
+                    CONVS.filter { !it.pinned }.forEachIndexed { i, r ->
+                        item(key = r.title) { ConvRow(ConvLine(r.title, previewOf(r.sender, r.text), r.time, r.unread, r.muted), { FaceOf(r, CONV_AVATAR) }, Modifier.liuliCascade(i)) }
+                    }
                 }
             }
         }
         IslandDock(
-            IslandSpec("circle-plus", "新建"), IslandSpec("menu", SWITCH_TITLE, text = "总线"), IslandSpec("bell", "需要我知道的事", 3),
+            IslandSpec("circle-plus", "新建"), IslandSpec("menu", SWITCH_TITLE, text = SHOT_PROJECTS.titleOf(s.project)), IslandSpec("bell", "需要我知道的事", 3),
             s.sheet, {}, Modifier.align(Alignment.BottomCenter), backdrop,
         )
         val sheet = s.sheet ?: return@Box
@@ -140,38 +147,17 @@ private fun BoxScope.SheetLayer(sheet: Island, s: HomeState) {
     ) {
         when (sheet) {
             Island.Start -> NewSheetBody()
-            Island.Switch -> SwitchSheetBody(s.filter, s.expanded)
+            Island.Switch -> SwitchSheetBody(s.filter, s.tab, s.project)
             Island.Bell -> BellSheetBody()
         }
     }
 }
 
-/** 同 App NewSheet: 只有 新建群 / 新建项目, 琉璃菜单项。 */
+/** 同 App NewSheet: 新建群, 能建项目时还有 新建项目 (假数据能建), 琉璃菜单项。 */
 @Composable
 private fun ColumnScope.NewSheetBody() {
     SheetHeader("新建")
-    QuickMenu(listOf(QuickAction("g", "message-square-plus", "新建群"), QuickAction("w", "layers", "新建项目")), {})
-    Box(Modifier.padding(bottom = 16.dp))
-}
-
-private fun conv(title: String) = CONVS.first { it.title == title }.let { WsLeaf(it.title, it.title, it.time) }
-
-/** 同 App SwitchSheet: 全部会话 + 消息域 (群与单聊) + 插件空间 (面板); 没有文件夹层。 */
-@Composable
-private fun ColumnScope.SwitchSheetBody(filter: WsFilter, expanded: Set<String>) {
-    SheetHeader(SWITCH_TITLE)
-    val nodes = listOf(
-        WsNode("", WsKind.ALL, "总线", emptyList(), 24, false, false, false, 0),
-        WsNode("d:HX-AIOA", WsKind.DOMAIN, "HX-AIOA", listOf(conv("HX-AIOA 开发"), conv("Codex"), conv("Claude Code")), 3, true, true, true, 3),
-        WsNode("d:家里", WsKind.DOMAIN, "家里", listOf(conv("家里服务器"), conv("Alice"), conv("系统")), 3, true, false, false, 2),
-        WsNode("d:设计", WsKind.DOMAIN, "设计", listOf(conv("设计讨论组"), conv("老周")), 2, false, false, true, 1),
-        WsNode(
-            "s:widgets:github", WsKind.SPACE, "GitHub", listOf(WsLeaf("graph", "贡献图", "", "git-branch"), WsLeaf("prs", "待审 PR", "", "git-pull-request")),
-            2, true, false, false, 0,
-        ),
-        WsNode("s:widgets:metro", WsKind.SPACE, "地铁通勤", listOf(WsLeaf("next", "下 3 班", "", "gauge")), 1, false, false, false, 0),
-    )
-    WorkspaceTree(nodes, filter, {}, expanded, {}, {}, {}, { _, _ -> }) { c, size -> FaceOf(CONVS.first { it.title == c.key }, size) }
+    QuickMenu(listOf(QuickAction("g", "message-square-plus", "新建群"), QuickAction("p", "folder", "新建项目")), {})
     Box(Modifier.padding(bottom = 16.dp))
 }
 

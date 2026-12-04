@@ -71,6 +71,8 @@ sealed interface ServerFrame {
     data class Agents(val agents: List<AgentStatus>) : ServerFrame
     /** chat 为变化的那一行群资料 (#129), 旧服务端不带, 收到后照旧重拉。 */
     data class ChatSync(val topic: String, val channel: String?, val chat: JSONObject? = null) : ServerFrame
+    /** 项目模型 (#259); full 为整份帧里 full 那个对象 (ProjectsView 原文), 写缓存用。 */
+    data class Projects(val frame: ProjectsFrame, val full: JSONObject? = null) : ServerFrame
     /** 本人其它设备的已读位置 (#129)。 */
     data class ChatRead(val channel: String, val read: Long) : ServerFrame
     data class AgentActive(val channel: String, val keyId: String, val active: Long) : ServerFrame
@@ -164,6 +166,7 @@ object Frames {
             "space_update" -> ServerFrame.SpaceUpdate(o.optString("id"), o.optBoolean("deleted"), o.toString())
             "settings" -> ServerFrame.Settings(o.optJSONObject("settings")?.toString() ?: "{}")
             "chat_sync" -> ServerFrame.ChatSync(o.optString("topic"), o.optString(KEY_CHANNEL).ifEmpty { null }, o.optJSONObject("chat"))
+            "projects" -> ServerFrame.Projects(ProjectsDecode.frame(o), o.optJSONObject("full"))
             "chat_read" -> ServerFrame.ChatRead(o.optString(KEY_CHANNEL), o.optLong("read"))
             "agent_active" -> ServerFrame.AgentActive(o.optString(KEY_CHANNEL), o.optString("keyId"), o.optLong("active"))
             "sense_sync" -> ServerFrame.SenseSync

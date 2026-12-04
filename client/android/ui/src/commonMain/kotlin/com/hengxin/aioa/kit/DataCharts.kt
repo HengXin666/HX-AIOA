@@ -33,12 +33,15 @@ private val AXIS_W = 30.dp
 private val TICK_ROW = 16.dp
 private const val BAND_FILL = 0.14f
 private const val AREA_FILL = 0.16f
-private const val MUTED_BAR = 0.38f
 private const val LINE_ALPHA = 0.55f
-private const val FAINT_ALPHA = 0.10f
 private const val PAD = 0.12f
 private const val LABEL_SP = 10
 private const val BAR_W = 0.62f
+// 状态格: 格高, 格间缝, 圆角
+val STATUS_H = 18.dp
+/** 状态格与细刻度条的格缝。 */
+val STATUS_GAP = 1.5.dp
+private val CELL_R = 1.5.dp
 
 /** 区间色块: from / to 是横向比例 (0..1), label 写在色块左上。 */
 data class ChartBand(val from: Float, val to: Float, val label: String = "")
@@ -46,12 +49,13 @@ data class ChartBand(val from: Float, val to: Float, val label: String = "")
 /** 横轴刻度: at 是横向比例 (0..1); now 的刻度加粗加亮。 */
 data class ChartTick(val at: Float, val label: String, val now: Boolean = false)
 
-private class Ink(val line: Color, val faint: Color, val text: Color, val strong: Color, val tm: TextMeasurer)
+private class Ink(val line: Color, val faint: Color, val text: Color, val strong: Color, val tm: TextMeasurer, val chart: ChartInk)
 
 @Composable
 private fun ink(): Ink {
     val c = Aioa.colors
-    return Ink(c.textSecondary.copy(alpha = LINE_ALPHA), c.text.copy(alpha = FAINT_ALPHA), c.textSecondary, c.text, rememberTextMeasurer())
+    val ci = chartInk()
+    return Ink(c.textSecondary.copy(alpha = LINE_ALPHA), ci.grid, c.textSecondary, c.text, rememberTextMeasurer(), ci)
 }
 
 private fun DrawScope.label(k: Ink, s: String, x: Float, y: Float, color: Color = k.text, bold: Boolean = false, right: Boolean = false) {
@@ -62,9 +66,9 @@ private fun DrawScope.label(k: Ink, s: String, x: Float, y: Float, color: Color 
 
 private val DASH = PathEffect.dashPathEffect(floatArrayOf(3f, 4f))
 
-/** 轴上的几个标注, 太挤的 (竖向不到一行字高) 只留先给的那个。 */
+/** 轴上的几个标注, 按给的先后排优先级, 太挤的 (竖向不到一行字高加 2dp) 只留先给的那个。 */
 private fun DrawScope.axis(k: Ink, marks: List<Triple<Float, String, Color>>) {
-    val gap = LABEL_SP.sp.toPx()
+    val gap = LABEL_SP.sp.toPx() + 2.dp.toPx()
     val kept = mutableListOf<Float>()
     marks.forEach { (y, s, col) ->
         if (kept.none { abs(it - y) < gap }) {
@@ -80,7 +84,8 @@ private fun DrawScope.drawTicks(k: Ink, ticks: List<ChartTick>, w: Float, y: Flo
 
 /**
  * 走势图: past 画在 [0, now] (现在线左边), plan 画在 [now, 1] 是强调色虚线 (有计划时过去用灰线, 没有时过去用强调色加淡填充);
- * avg 是灰虚线并在轴上写 "avg", target 是右端空心环, band 是区间色块; step 为真画阶梯线 (价格, 档位)。深色用荧光画法。
+ * avg 是灰虚线, "均值" 写在线的左端 (不进右轴), target 是右端空心环, band 是区间色块; step 为真画阶梯线 (价格, 档位)。
+ * 右轴只标 当前值, 上沿 (带 unit), 下沿, 挤了按这个先后留; ticks 一般给起点时间与 "现在"。深色用荧光画法。
  */
 @Composable
 fun TrendChart(
@@ -97,11 +102,13 @@ fun TrendChart(
     hi: Float? = null,
     step: Boolean = false,
     fmt: (Float) -> String = { it.roundToInt().toString() },
+    unit: String = "",
     height: Dp = DATA_CHART_H,
     delayMs: Int = 0,
 ) {
     if (past.isEmpty()) return
     val k = ink()
+    val accent = k.chart.fix(accent)
     val neon = Aioa.tokens.dark
     val p = rememberReveal(delayMs)
     val all = past + plan + listOfNotNull(avg, target)
@@ -121,7 +128,13 @@ fun TrendChart(
             drawRect(accent.copy(alpha = BAND_FILL), Offset(w * b.from, t0), Size(w * (b.to - b.from), h - t0))
             if (b.label.isNotEmpty()) label(k, b.label, w * b.from + 4.dp.toPx(), t0 + 7.dp.toPx(), accent)
         }
-        avg?.let { drawLine(k.line, Offset(0f, y(it)), Offset(w, y(it)), 1f, pathEffect = DASH) }
+        avg?.let {
+            drawLine(k.line, Offset(0f, y(it)), Offset(w, y(it)), 1f, pathEffect = DASH)
+            // 写在线左端上方; 和区间色块的字挤在一起时改到右端线下方
+            val up = y(it) - 7.dp.toPx()
+            val crowded = band?.label?.isNotEmpty() == true && abs(up - (t0 + 7.dp.toPx())) < LABEL_SP.sp.toPx() * 2
+            if (crowded) label(k, AVG_LABEL, w - 2.dp.toPx(), y(it) + 7.dp.toPx(), right = true) else label(k, AVG_LABEL, 0f, up)
+        }
         val dx = if (past.size > 1) nowX / (past.size - 1) else 0f
         val pts = past.mapIndexed { i, v -> Offset(i * dx, y(v)) }
         val line = Path().apply {
@@ -160,11 +173,10 @@ fun TrendChart(
             drawCircle(k.line, 7.dp.toPx(), cur, style = Stroke(1f))
         }
         val marks = buildList {
-            add(Triple(y(past.last()), fmt(past.last()), k.strong))
-            target?.let { add(Triple(y(it), fmt(it), accent)) }
-            avg?.let { add(Triple(y(it), "avg", k.text)) }
-            add(Triple(y(top), fmt(top), k.text))
+            add(Triple(y(past.last()), fmt(past.last()) + unit, k.strong))
+            add(Triple(y(top), fmt(top) + unit, k.text))
             add(Triple(y(bottom), fmt(bottom), k.text))
+            target?.let { add(Triple(y(it), fmt(it), accent)) }
         }
         axis(k, marks)
         if (ticks.isNotEmpty()) drawTicks(k, ticks, w, h + 9.dp.toPx())
@@ -185,11 +197,13 @@ fun FocusBars(
     lo: Float = 0f,
     hi: Float? = null,
     fmt: (Float) -> String = { it.roundToInt().toString() },
+    unit: String = "",
     height: Dp = DATA_CHART_H,
     delayMs: Int = 0,
 ) {
     if (values.isEmpty()) return
     val k = ink()
+    val accent = k.chart.fix(accent)
     val neon = Aioa.tokens.dark
     val p = rememberReveal(delayMs)
     val top = hi ?: (listOfNotNull(values.max(), target).max().takeIf { it > lo } ?: (lo + 1f))
@@ -207,13 +221,61 @@ fun FocusBars(
             val at = Offset(i * slot + (slot - bw) / 2, vy)
             val sz = Size(bw, (h - vy).coerceAtLeast(1f))
             if (i == current && neon) neonBar(at, sz, accent, r)
-            else drawRoundRect(if (i == current) accent else accent.copy(alpha = MUTED_BAR), at, sz, r)
+            else drawRoundRect(if (i == current) accent else accent.copy(alpha = k.chart.dim), at, sz, r)
             labels.getOrNull(i)?.takeIf { it.isNotEmpty() }?.let { s ->
                 label(k, s, i * slot + slot / 2 - 5.dp.toPx(), h + 9.dp.toPx(), if (i == current) k.strong else k.text, bold = i == current)
             }
         }
         target?.let { drawLine(k.line, Offset(0f, y(it)), Offset(w, y(it)), 1f, pathEffect = DASH) }
         values.getOrNull(current)?.let { v -> if (p >= 1f) label(k, fmt(v), current * slot + slot / 2 - 6.dp.toPx(), y(v) - 8.dp.toPx(), k.strong, bold = true) }
-        axis(k, listOfNotNull(target?.let { Triple(y(it), fmt(it), k.text) }, Triple(y(top), fmt(top), k.text), Triple(y(lo), fmt(lo), k.text)))
+        axis(k, listOfNotNull(Triple(y(top), fmt(top) + unit, k.text), Triple(y(lo), fmt(lo), k.text), target?.let { Triple(y(it), fmt(it), k.text) }))
     }
+}
+
+private const val AVG_LABEL = "均值"
+
+/** 状态格的一格: 正常 / 降级 (慢, 部分失败) / 宕机 / 没有数据。 */
+enum class CellStatus(val label: String) { Up("正常"), Degraded("降级"), Down("宕机"), NoData("无数据") }
+
+@Composable
+private fun statusColors(): Map<CellStatus, Color> {
+    val c = Aioa.colors
+    val ci = chartInk()
+    return mapOf(CellStatus.Up to ci.fix(c.success), CellStatus.Degraded to ci.fix(c.warning), CellStatus.Down to ci.fix(c.danger), CellStatus.NoData to ci.track)
+}
+
+/**
+ * 状态格 (可用率, 心跳): 一格一个时段, 细格 + 小缝 + 1.5dp 圆角, 按状态上语义色 (没有数据是暗轨), 一眼看出哪段出过事;
+ * ticks 标在格下 (起点时间, "现在")。放在 [DataCard] 里时配 chartBelow 铺满。
+ */
+@Composable
+fun StatusCells(cells: List<CellStatus>, modifier: Modifier = Modifier, ticks: List<ChartTick> = emptyList(), height: Dp = STATUS_H, delayMs: Int = 0) {
+    if (cells.isEmpty()) return
+    val k = ink()
+    val colors = statusColors()
+    val p = rememberReveal(delayMs, 900)
+    Canvas(modifier.fillMaxWidth().height(height + if (ticks.isEmpty()) 0.dp else TICK_ROW)) {
+        val gap = STATUS_GAP.toPx()
+        val n = cells.size
+        val cw = ((size.width - gap * (n - 1)) / n).coerceAtLeast(1f)
+        val h = height.toPx()
+        val r = CornerRadius(CELL_R.toPx())
+        val shown = (n * p).roundToInt()
+        cells.forEachIndexed { i, s ->
+            drawRoundRect(if (i < shown) colors.getValue(s) else k.chart.track, Offset(i * (cw + gap), 0f), Size(cw, h), r)
+        }
+        if (ticks.isNotEmpty()) drawTicks(k, ticks, size.width, h + 9.dp.toPx())
+    }
+}
+
+/** 状态格的图例: 出现过的状态各一项, 色点 + 名称 + 占比。 */
+@Composable
+fun StatusLegend(cells: List<CellStatus>, modifier: Modifier = Modifier) {
+    if (cells.isEmpty()) return
+    val colors = statusColors()
+    val parts = CellStatus.entries.mapNotNull { s ->
+        val n = cells.count { it == s }
+        if (n == 0) null else TickPart(n.toFloat() / cells.size, colors.getValue(s), s.label)
+    }
+    TickLegend(parts, modifier)
 }

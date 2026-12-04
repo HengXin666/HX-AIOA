@@ -72,3 +72,22 @@ test("@ 提醒: 发出的消息带 mentions, 群里人收到的 ev 里也有 (#1
   assert.equal(t.store.bySeq(ev.seq)?.mentions?.length, 2);
   assert.equal(me.frames.find((f) => f.t === "sent")?.seq, ev.seq);
 });
+
+test("发送超时重发同一个 cid: 不重复落库, 回原来那条的 sent; 别人或别的群同 cid 照常发", async () => {
+  const t = chatCore(["u_a"]);
+  t.rooms.add("g", "u_a", "member");
+  t.rooms.add("h", "u_a", "member");
+  const me = t.connect({ uid: OWNER_UID });
+  const att = { device: "d", proto: PROTO_V1, role: "client", uid: OWNER_UID } as Attachment;
+  const head = t.store.head();
+  await chatSend(t.core, me, att, send({ channel: "g" }), null);
+  await chatSend(t.core, me, att, send({ channel: "g" }), null);
+  const sent = me.frames.filter((f) => f.t === "sent");
+  assert.equal(sent.length, 2);
+  assert.equal(sent[0]!.seq, sent[1]!.seq);
+  assert.equal(t.store.since(head, 10).length, 1);
+  await chatSend(t.core, me, att, send({ channel: "h" }), null);
+  const a = t.connect({ uid: "u_a", member: true });
+  await chatSend(t.core, a, { device: "da", proto: PROTO_V1, role: "client", uid: "u_a", member: true } as Attachment, send({ channel: "g" }), null);
+  assert.equal(t.store.since(head, 10).length, 3);
+});

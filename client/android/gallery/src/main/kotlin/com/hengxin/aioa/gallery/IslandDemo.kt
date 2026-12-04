@@ -25,9 +25,12 @@ import com.hengxin.aioa.kit.AgentBrand
 import com.hengxin.aioa.kit.ConvRow
 import com.hengxin.aioa.kit.ConvLine
 import com.hengxin.aioa.kit.ConvAvatar
-import com.hengxin.aioa.kit.WsNode
-import com.hengxin.aioa.kit.WsKind
-import com.hengxin.aioa.kit.WsLeaf
+import com.hengxin.aioa.kit.WsGroup
+import com.hengxin.aioa.kit.WsProject
+import com.hengxin.aioa.kit.WsTree
+import com.hengxin.aioa.kit.WsTab
+import com.hengxin.aioa.kit.KitTab
+import com.hengxin.aioa.kit.KitTabs
 import com.hengxin.aioa.kit.WsFilter
 import com.hengxin.aioa.kit.WorkspaceTree
 import com.hengxin.aioa.kit.CONTENT_LAYER
@@ -91,17 +94,23 @@ private fun IslandSheetDemo(island: Island) {
     when (island) {
         Island.Start -> {
             SheetHeader("新建")
-            QuickMenu(listOf(QuickAction("g", "message-square-plus", "新建群"), QuickAction("w", "layers", "新建项目")), {})
+            QuickMenu(listOf(QuickAction("g", "message-square-plus", "新建群")), {})
         }
         Island.Switch -> {
             SheetHeader("切换项目")
-            val ws = listOf(
-                WsNode("", WsKind.ALL, "总线", emptyList(), 24, false, false, false, 0),
-                WsNode("d:HX-AIOA", WsKind.DOMAIN, "HX-AIOA", listOf(WsLeaf("dev", "开发群", "12:41"), WsLeaf("claude", "Claude", "12:30")), 2, true, true, true, 2),
-                WsNode("d:家里", WsKind.DOMAIN, "家里", listOf(WsLeaf("home", "家里", "昨天")), 1, false, false, false, 1),
-                WsNode("s:widgets:github", WsKind.SPACE, "GitHub", listOf(WsLeaf("graph", "贡献图", "", "git-branch")), 1, false, false, false, 0),
+            KitTabs(WsTab.entries.map { KitTab(it.name, it.label) }, WsTab.PROJECTS.name, {}, Modifier.padding(horizontal = 20.dp)) {}
+            val tree = WsTree(
+                listOf(WsProject("", "总线", "layers", "24 个会话", starable = false), WsProject("j:dm", "私聊", "message-circle", "6 个单聊")),
+                listOf(
+                    WsGroup("w:hxoa", "HX-OA", listOf(
+                        WsProject("j:pm", "产品组", "folder", "1 个群 · 未加入", tag = "公开", joined = false),
+                        WsProject("j:dev", "开发组", "folder", "4 个群", tag = "工作区", starred = true, current = true),
+                        WsProject("j:qa", "测试组", "folder", "0 个群", tag = "邀请制", pending = true),
+                    )),
+                    WsGroup("w:home", "家里", listOf(WsProject("j:nas", "家里服务器", "folder", "2 个群", tag = "工作区"))),
+                ),
             )
-            WorkspaceTree(ws, WsFilter.ALL, {}, setOf("d:HX-AIOA"), {}, {}, {}, { _, _ -> }) { c, size -> ConvAvatar(galleryMascot(c.title), c.title, size = size) }
+            WorkspaceTree(tree, WsFilter.ALL, {}, {}, {}, {})
         }
         Island.Bell -> {
             SheetHeader("需要我")

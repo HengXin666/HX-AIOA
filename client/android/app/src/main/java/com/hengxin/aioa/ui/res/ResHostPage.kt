@@ -17,6 +17,12 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.BigReadout
 import com.hengxin.aioa.kit.Card
+import com.hengxin.aioa.kit.DATA_VALUE_SP
+import com.hengxin.aioa.kit.DataTone
+import com.hengxin.aioa.kit.STATUS_GAP
+import com.hengxin.aioa.kit.STATUS_H
+import com.hengxin.aioa.kit.color
+import com.hengxin.aioa.kit.dataToneOf
 import com.hengxin.aioa.kit.FlatSwitch
 import com.hengxin.aioa.kit.Glyph
 import com.hengxin.aioa.kit.HomeRow
@@ -52,11 +58,16 @@ private const val FIELD_MEM = "mem"
 private const val FIELD_RX = "rx"
 private const val FIELD_TX = "tx"
 private const val HOT = 90.0
+private const val WARN = 80.0
 private const val BUSY = 60.0
 private const val KIB = 1024.0
 private const val OFF_ALPHA = 0.55f
-private const val CPU_SP = 48
-private const val SMALL_TICKS = 24
+private const val CPU_TICKS = 60
+private const val SMALL_TICKS = 30
+private val SMALL_H = 10.dp
+
+/** CPU / 内存 / 磁盘 占用的语义: 到 80% 留意, 到 90% 严重; 没数据是中性。 */
+private fun usageTone(pct: Double?): DataTone = pct?.let { dataToneOf(it.toFloat(), WARN.toFloat(), HOT.toFloat()) } ?: DataTone.Neutral
 
 /**
  * 主机详情 (S12 L3): 页头 (钉住终端) → 分段 [概览 / 插件]; 概览是活动卡 (refs/activity-card.png: CPU 大数字 + 刻度条,
@@ -102,13 +113,9 @@ private fun rate(kbps: Double?): String = kbps?.let { size(it * KIB) + "/s" } ?:
 
 @Composable
 private fun ActivityCard(chat: ChatModel, h: HostCard, act: ResActions) {
-    val c = Aioa.colors
     val v = hostValues(chat.metrics, h)
     val cpu = v[FIELD_CPU]
-    val tone = when {
-        (cpu ?: 0.0) >= HOT -> c.warning
-        else -> c.accent
-    }
+    val tone = usageTone(cpu)
     val note = listOfNotNull(
         when {
             cpu == null -> null
@@ -120,8 +127,8 @@ private fun ActivityCard(chat: ChatModel, h: HostCard, act: ResActions) {
         v[FIELD_LOAD]?.let { "负载 ${one(it)}" },
     ).joinToString(" · ")
     Card(Modifier.alpha(if (h.online) 1f else OFF_ALPHA)) {
-        BigReadout("CPU", cpu?.let { one(it) } ?: DASH, unit = "%", note = note, sizeSp = CPU_SP)
-        TickMeter(listOf(TickPart(((cpu ?: 0.0) / PCT).toFloat(), tone)))
+        BigReadout("CPU", cpu?.let { one(it) } ?: DASH, unit = "%", note = note, sizeSp = DATA_VALUE_SP, tone = tone)
+        TickMeter(listOf(TickPart(((cpu ?: 0.0) / PCT).toFloat(), tone.color())), ticks = CPU_TICKS, height = STATUS_H, gap = STATUS_GAP)
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
             Small("内存", v[FIELD_MEM], h.memTotal, Modifier.weight(1f))
             Small("磁盘", v[FIELD_DISK], h.diskTotal, Modifier.weight(1f))
@@ -146,14 +153,14 @@ private fun ActivityCard(chat: ChatModel, h: HostCard, act: ResActions) {
 
 @Composable
 private fun Small(label: String, pct: Double?, total: Double?, modifier: Modifier) {
-    val c = Aioa.colors
     val (value, unit) = used(pct, total)
     val free = if (pct != null && total != null && total > 0) {
         val (div, u) = byteScale(total * (PCT - pct) / PCT)
         "还剩 ${one(total * (PCT - pct) / PCT / div)} $u"
     } else ""
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        BigReadout(label, value, unit = unit, note = free)
-        TickMeter(listOf(TickPart(((pct ?: 0.0) / PCT).toFloat(), if ((pct ?: 0.0) >= HOT) c.warning else c.text)), ticks = SMALL_TICKS, height = 14.dp)
+        val tone = usageTone(pct)
+        BigReadout(label, value, unit = unit, note = free, sizeSp = DATA_VALUE_SP, tone = tone)
+        TickMeter(listOf(TickPart(((pct ?: 0.0) / PCT).toFloat(), tone.color())), ticks = SMALL_TICKS, height = SMALL_H, gap = STATUS_GAP)
     }
 }

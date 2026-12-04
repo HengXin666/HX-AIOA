@@ -1,0 +1,80 @@
+package com.hengxin.aioa.ui.bus
+
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import com.hengxin.aioa.Constants
+import com.hengxin.aioa.net.Api
+import com.hengxin.aioa.net.ApiReply
+import com.hengxin.aioa.proto.CreateProjectMode
+import com.hengxin.aioa.proto.ProjectAccess
+import com.hengxin.aioa.proto.ProjectRole
+import com.hengxin.aioa.ui.ChatModel
+import com.hengxin.aioa.ui.people.peopleOf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+private const val GET = "GET"
+private const val POST = "POST"
+private const val PATCH = "PATCH"
+private const val DELETE = "DELETE"
+private const val MEMBERS = "members"
+private const val ROLE = "role"
+private const val NAME = "name"
+
+/** 工作区与项目的管理接口 (docs/api/projects.md 第 5 节); 结果另随 projects 增量帧回来, 这里只带回报错。 */
+object ProjectApi {
+    private suspend fun call(c: Context, method: String, segs: List<String>, body: JSONObject? = null): ApiReply =
+        withContext(Dispatchers.IO) { Api.call(c, method, segs, body) }
+
+    private fun project(id: String, vararg rest: String) = listOf(Constants.PROJECTS_PATH, id) + rest
+
+    suspend fun create(c: Context, workspace: String, name: String, access: ProjectAccess) =
+        call(c, POST, listOf(Constants.PROJECTS_PATH), JSONObject().put("workspace", workspace).put(NAME, name).put("access", access.wire))
+
+    suspend fun update(c: Context, id: String, name: String, access: ProjectAccess) =
+        call(c, PATCH, project(id), JSONObject().put(NAME, name).put("access", access.wire))
+
+    suspend fun delete(c: Context, id: String) = call(c, DELETE, project(id))
+
+    /** 通过或驳回 (驳回 = 删掉待审批项目)。 */
+    suspend fun approve(c: Context, id: String, ok: Boolean) = call(c, if (ok) POST else DELETE, project(id, "approve"))
+
+    suspend fun members(c: Context, id: String) = call(c, GET, project(id, MEMBERS))
+
+    suspend fun addMember(c: Context, id: String, user: String, role: ProjectRole) =
+        call(c, POST, project(id, MEMBERS), JSONObject().put("user", user).put(ROLE, role.wire))
+
+    suspend fun setRole(c: Context, id: String, uid: String, role: ProjectRole) = call(c, PATCH, project(id, MEMBERS, uid), JSONObject().put(ROLE, role.wire))
+
+    suspend fun removeMember(c: Context, id: String, uid: String) = call(c, DELETE, project(id, MEMBERS, uid))
+
+    suspend fun createWorkspace(c: Context, name: String, mode: CreateProjectMode) =
+        call(c, POST, listOf(Constants.WORKSPACES_PATH), JSONObject().put(NAME, name).put("createProject", mode.wire))
+
+    suspend fun setCreateMode(c: Context, id: String, mode: CreateProjectMode) =
+        call(c, PATCH, listOf(Constants.WORKSPACES_PATH, id), JSONObject().put("createProject", mode.wire))
+
+    suspend fun deleteWorkspace(c: Context, id: String) = call(c, DELETE, listOf(Constants.WORKSPACES_PATH, id))
+}
+
+/** uid -> 名字: 账号列表 (管理员才拿得到) 加上单聊对方; 都没有就显示 uid。 */
+@Composable
+fun rememberUserNames(chat: ChatModel): Map<String, String> {
+    val context = LocalContext.current
+    val metas = chat.groups.directory.metas
+    val peers = remember(metas) { peopleOf(metas).mapNotNull { p -> p.peer?.let { it to p.name } }.toMap() }
+    var users by remember { mutableStateOf(emptyMap<String, String>()) }
+    LaunchedEffect(Unit) {
+        val r = withContext(Dispatchers.IO) { Api.call(context, GET, listOf(Constants.USERS_PATH)) }
+        val a = r.body?.optJSONArray("users") ?: return@LaunchedEffect
+        users = (0 until a.length()).mapNotNull { i -> a.optJSONObject(i) }.associate { u -> u.optString("id") to u.optString("display").ifEmpty { u.optString(NAME) } }
+    }
+    return peers + users
+}

@@ -3,6 +3,7 @@ import { randomId, randomSecret, sha256 } from "../auth";
 import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS, DAY_MS } from "./constants";
 
 type BodyRow = { body: string };
+const EXPIRES = "json_extract(body, '$.expires')";
 
 // 外接令牌只存 hash (同 registry.ts), 过滤器按账号存; 两张表只在颁发, 吊销, 改过滤器时写
 export class CtxStore {
@@ -26,6 +27,7 @@ export class CtxStore {
       expires: now + req.ttlDays * DAY_MS,
     };
     if (req.filter) grant.filter = req.filter;
+    if (req.mention) grant.mention = req.mention;
     this.sql.exec("INSERT INTO ctx_grant (id, hash, uid, body) VALUES (?, ?, ?, ?)", grant.id, await sha256(token), uid, JSON.stringify(grant));
     return { grant, token };
   }
@@ -52,6 +54,20 @@ export class CtxStore {
 
   grants(uid: string): CtxGrant[] {
     return this.sql.exec<BodyRow>("SELECT body FROM ctx_grant WHERE uid = ? ORDER BY id", uid).toArray().map((r) => JSON.parse(r.body) as CtxGrant);
+  }
+
+  /** 没过期的; 过期的由每天的清理删掉。 */
+  live(now = Date.now()): CtxGrant[] {
+    return this.sql.exec<BodyRow>(`SELECT body FROM ctx_grant WHERE ${EXPIRES} > ? ORDER BY id`, now).toArray().map((r) => JSON.parse(r.body) as CtxGrant);
+  }
+
+  /** 每天的清理 cron: 删掉过期的令牌, 返回删了几把。 */
+  prune(now = Date.now()): number {
+    return this.sql.exec(`DELETE FROM ctx_grant WHERE ${EXPIRES} <= ?`, now).rowsWritten;
+  }
+
+  update(g: CtxGrant): void {
+    this.sql.exec("UPDATE ctx_grant SET body = ? WHERE id = ?", JSON.stringify(g), g.id);
   }
 
   revoke(uid: string, id: string): boolean {

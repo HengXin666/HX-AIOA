@@ -21,6 +21,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import com.hengxin.aioa.proto.inviteChoices
+import com.hengxin.aioa.proto.managed
+import com.hengxin.aioa.proto.toApprove
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,10 +70,13 @@ fun MeHost(deps: MeDeps, initial: SettingsPage = SettingsPage.ROOT, onLeave: (()
     val entered = onLeave != null && initial != SettingsPage.ROOT
     val back: () -> Unit = { if (entered && page == initial) onLeave?.invoke() else page = SettingsPage.ROOT }
     val chat = deps.chat
+    val projects by chat.projects.view.collectAsState()
     val summary = MeSummary(
         online = chat.online,
         sources = chat.sources.items.size.takeIf { chat.sources.loaded },
         spaces = chat.spaces.spaces.size,
+        manages = projects.managed().size,
+        toApprove = projects.toApprove(),
     )
     // 身份 sheet (S18): 账号卡右侧 ⇄ 打开
     var identity by remember { mutableStateOf(false) }
@@ -117,8 +124,10 @@ private fun Detail(p: SettingsPage, deps: MeDeps, onBack: (() -> Unit)?, toRoot:
         SettingsPage.INTEGRATIONS -> IntegrationsPage(toRoot)
         SettingsPage.PLUGINS -> PluginsPage(onBack, chat::sendTo, chat.views) { chat.groups.openAt(it, 0) }
         SettingsPage.ACCOUNT -> AccountPage(deps.settings(), saved, onBack)
-        SettingsPage.MEMBERS -> MembersPage(onBack)
+        SettingsPage.MEMBERS -> MembersPage(chat.projects.view.collectAsState().value.inviteChoices(), onBack)
+        SettingsPage.WORKSPACES -> WorkspacesPage(chat, onBack)
         SettingsPage.SHARES -> com.hengxin.aioa.ui.share.SharesPage(onBack)
+        SettingsPage.CTX -> com.hengxin.aioa.ui.ctx.CtxPage(chat, onBack)
         SettingsPage.SERVER -> ServerPage(deps.settings(), chat.online, saved, onBack)
         SettingsPage.PROXY -> ProxyPage(deps.settings(), saved, onBack)
         SettingsPage.LINK_LOG -> LinkLogPage(deps.settings(), onBack)

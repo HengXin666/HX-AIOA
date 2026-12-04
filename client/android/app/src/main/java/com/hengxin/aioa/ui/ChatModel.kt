@@ -72,6 +72,7 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
     // 先拉一次来源列表: 聊天里按来源 id 显示最新名字要用
     val sources = SourcesState(app, viewModelScope).also { it.refresh() }
     val github = GithubState(app, viewModelScope)
+    val projects = ProjectsState(app, viewModelScope).also { it.refresh() }
     val groups = ChatGroups(app, viewModelScope, db, socket::send).also { g ->
         g.directory.onMetas = { g.applyReads() }
         g.onSettings = { s ->
@@ -100,7 +101,7 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
             groups.reload()
             groups.refreshOpen()
             if (configured) {
-                groups.loadFolders()
+                groups.loadSettings()
                 groups.directory.load()
                 socket.start()
             }
@@ -171,6 +172,7 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
         views.onFrame(frame)
         if (metrics.onFrame(frame) || spaces.onFrame(frame) || terms.onFrame(frame)) return
         if (frame is ServerFrame.ChatSync) return groups.directory.onSync(frame.topic, frame.chat)
+        if (frame is ServerFrame.Projects) return projects.onFrame(frame.frame, frame.full)
         if (frame is ServerFrame.ShareSync) return com.hengxin.aioa.ui.share.ShareState.refreshAsync(getApplication())
         if (frame is ServerFrame.ChatRead) return groups.directory.applyRead(frame.channel, frame.read)
         if (frame is ServerFrame.AgentActive) return groups.directory.setAgentActive(frame.channel, frame.keyId, frame.active)

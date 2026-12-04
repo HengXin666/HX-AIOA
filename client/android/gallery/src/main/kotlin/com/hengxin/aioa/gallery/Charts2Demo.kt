@@ -14,6 +14,7 @@ import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.BigNumber
 import com.hengxin.aioa.kit.Card
 import com.hengxin.aioa.kit.DataCard
+import com.hengxin.aioa.kit.DataTone
 import com.hengxin.aioa.kit.HeatCells
 import com.hengxin.aioa.kit.HeatScale
 import com.hengxin.aioa.kit.MiniSpark
@@ -37,10 +38,13 @@ fun Charts2Demo() {
             HeatCells(HEAT, 7, p.green, highlight = 120)
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { HeatScale(p.green) }
         }
-        DataCard("git-pull-request", "PR", "9", unit = "合入", meta = "14 天", delta = "新开 12", caption = "绿合入, 蓝新开, 红没合入就关", accent = p.success) {
-            StackBars(List(14) { i -> listOf((i % 3).toFloat(), ((i + 1) % 2).toFloat(), if (i == 5) 1f else 0f) }, listOf(p.success, p.accent, p.danger), labels = List(14) { if (it % 6 == 0) "${it + 10}" else "" })
+        DataCard("git-pull-request", "PR", "9", unit = "合入", meta = "14 天", delta = "新开 12", caption = "没合入就关 1", accent = p.success) {
+            StackBars(
+                List(14) { i -> listOf((i % 3).toFloat(), ((i + 1) % 2).toFloat(), if (i == 5) 1f else 0f) }, listOf(p.success, p.accent, p.danger),
+                labels = List(14) { if (it % 6 == 0) "${it + 10}" else "" }, legend = listOf("合入", "新开", "关闭"),
+            )
         }
-        DataCard("circle-play", "CI 成功率", "86", unit = "%", meta = "最近 14 次", delta = "2 失败", deltaTone = c.danger, caption = "最新 build · main · 3 分钟前", accent = p.green) {
+        DataCard("circle-play", "CI 成功率", "86", unit = "%", meta = "最近 14 次", delta = "2 失败", deltaTone = c.danger, tone = DataTone.Warn, caption = "最新 build · main · 3 分钟前", accent = p.green) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
                 RingMeter(listOf(TickPart(12 / 14f, c.success), TickPart(2 / 14f, c.danger))) { BigNumber("12/14", sizeSp = 17) }
             }

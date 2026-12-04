@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -106,7 +107,11 @@ fun GroupRoomPage(model: ChatModel, open: String) {
             }
         }
     }
-    val candidates = remember(meta, members) { MentionOps.candidates(meta, members, Me.uid) }
+    // 外接令牌 (#266): 本群在读的外接机器人 (服务端按可见, 过期与群开关筛过); 群资料变了重拉
+    val ctxBots by produceState(emptyList<com.hengxin.aioa.proto.CtxChatBot>(), open, meta?.updated, meta?.ctx) {
+        value = if (meta?.ctx == false) emptyList() else com.hengxin.aioa.ui.ctx.CtxApi(context).bots(open).getOrDefault(emptyList())
+    }
+    val candidates = remember(meta, members, ctxBots) { MentionOps.candidates(meta, members, Me.uid) + if (meta?.isDm == true) emptyList() else com.hengxin.aioa.ui.ctx.botTargets(ctxBots) }
     val atNames = remember(candidates) { MentionOps.names(candidates) }
     val roles = remember(members) { members.associate { MentionOps.USER_PREFIX + it.id to MentionOps.roleLabel(it.role) } }
     val faces = remember(members) { members.mapNotNull { m -> m.avatar?.let { MentionOps.USER_PREFIX + m.id to it } }.toMap() }
@@ -116,7 +121,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     val look = GroupLook(roles, agentSids) { colorOf(it) }
     val now = rememberNow()
     LaunchedEffect(gr, roles, agentSids) {
-        snapshotFlow { g.messages.toList() to g.pending.toList() }.collect { (msgs, wait) -> gr.sync(msgs, wait, me, look, System.currentTimeMillis()) }
+        snapshotFlow { g.messages.toList() to g.pendingHere() }.collect { (msgs, wait) -> gr.sync(msgs, wait, me, look, System.currentTimeMillis()) }
     }
     // 引用 / 待办 / 别处定位: ChatGroups 翻到那条后给 seq, 这里滚过去闪一下
     LaunchedEffect(g.jump, room.messages.size) {
@@ -194,13 +199,19 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     val peer = meta?.peer?.takeIf { dm }?.let { PeopleOnline.snapshot().label(it, now) }
     val listening = if (model.online) g.presence.listening(open, now) else emptySet()
     val typingWho = if (model.online) g.presence.typing(open, now) else null
+    // 看得到但没加入的项目里的群 (#309): 发一条就成为成员
+    val outsider = model.projects.view.collectAsState().value.placeOf(open)?.first?.joined == false
     SideEffect {
         val picked = room.picked
         room.subtitle = if (picked != null) "" else live ?: roomSub(meta, model.online, peer)
         room.live = live != null
         // 布局 v2 S03: 返回不带计数
         room.badge = 0
-        room.hint = if (dm) "发消息" else "发消息, 输入 @ 叫人或 Agent"
+        room.hint = when {
+            outsider -> "发言即加入"
+            dm -> "发消息"
+            else -> "发消息, 输入 @ 叫人或 Agent"
+        }
         room.names = !dm
         room.typing = typingWho?.let { t -> Who(t.id, t.name, if (t.id in agentSids) WhoKind.Agent else WhoKind.Person, colorOf(t.id)) }
         // 驻留区: 正在监听本群的 Agent, 头像带光环
@@ -245,6 +256,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
                 val err = g.error ?: dir.error
                 if (err != null) ErrorNote(err, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), onDismiss = { g.clearError() })
                 meta?.notice?.takeIf { it.isNotBlank() && picked == null }?.let { NoticeBar(open, it) }
+                if (picked == null) com.hengxin.aioa.ui.ctx.readersLine(ctxBots)?.let { com.hengxin.aioa.ui.ctx.CtxReadersBar(it) }
                 // 不认识的展示方式 (规范 §11): 先按聊天显示, 提示升级 (#139)
                 unknownView?.let { v -> Text("这个群的展示方式 \"$v\" 需要新版 App 或插件, 先按聊天显示。", c.textSecondary, 12, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), maxLines = 2) }
                 // 装了待办插件的群: 顶上切 聊天 / 待办
