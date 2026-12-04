@@ -41,7 +41,7 @@
 | 外接监听 WS (`/api/v1/ctx/listen` 带 Upgrade) | 连上时补发积压: 最多 2000 (cursor 之后) | 0 |
 | 外接长轮询 (`GET /api/v1/ctx/listen?wait=`) | 每次同上 | 0 |
 | 外接搜索 (`GET /api/v1/ctx/search`) | 凑够 limit 即停, 每次最多 2000 | 0 |
-| 外接回帖 (`POST /api/v1/ctx/send`) | 个位数 (cause 一行, 或送达记录一行, #330) | 同新消息, 约 5 |
+| 外接回帖 (`POST /api/v1/ctx/send`) | 个位数 (cause 一行, 或送达记录一行, #330) + 1 (带 cid 时按索引查重发, #332) | 同新消息, 约 5; 带 cid 约 6 (加 `ev_cid` 索引一行); 重发命中 0 |
 | 外接触发送达 (推出 / 补发 / 长轮询返回) | 0 | 每次送达最多 1 (`ctx_cause` upsert, 补发的旧触发不写, #330) |
 | 外接处理中 (`POST /api/v1/ctx/working`) | 个位数 (令牌与群可见判定) | 0 (只在内存) |
 
