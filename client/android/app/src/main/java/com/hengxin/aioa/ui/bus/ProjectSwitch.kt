@@ -23,7 +23,6 @@ import com.hengxin.aioa.kit.WsFilter
 import com.hengxin.aioa.kit.WsPlugin
 import com.hengxin.aioa.kit.WsTab
 import com.hengxin.aioa.net.Api
-import com.hengxin.aioa.proto.ALL_PROJECT_ID
 import com.hengxin.aioa.proto.DM_PROJECT_ID
 import com.hengxin.aioa.proto.NotifyMode
 import com.hengxin.aioa.proto.ProjectView
@@ -54,7 +53,7 @@ const val PROJECT_SETTINGS_TITLE = "项目设置"
  * 星标只在项目行上, 存服务端; 长按项目: 星标, 免打扰, 项目设置 (能管理时)。插件页签平铺插件空间, 点了推入它的页面或看板。
  */
 @Composable
-fun SwitchSheet(chat: ChatModel, project: String?, onPick: (String?) -> Unit, onSpace: (BusPage) -> Unit, onSettings: (String) -> Unit) {
+fun SwitchSheet(chat: ChatModel, project: String, onPick: (String) -> Unit, onSpace: (BusPage) -> Unit, onSettings: (String) -> Unit) {
     val view by chat.projects.view.collectAsState()
     val rows = chat.groups.rows()
     var tab by rememberSaveable { mutableStateOf(WsTab.PROJECTS) }
@@ -70,7 +69,7 @@ fun SwitchSheet(chat: ChatModel, project: String?, onPick: (String?) -> Unit, on
         when (tab) {
             WsTab.PROJECTS -> WorkspaceTree(
                 tree, filter, { filter = it },
-                onPick = { id -> onPick(id.takeIf { it != ALL_PROJECT_ID }) },
+                onPick = onPick,
                 onStar = { id -> chat.projects.toggleStar(StarRef(StarKind.PROJECT, id), toast) },
                 onLong = { id -> if (view.project(id) != null) menu = id },
             )
@@ -82,7 +81,7 @@ fun SwitchSheet(chat: ChatModel, project: String?, onPick: (String?) -> Unit, on
     menu?.let { id -> ProjectMenu(chat, view, id, { menu = null }, toast, onSettings) }
 }
 
-/** 长按项目: 星标 (总线与未归类没有), 免打扰 (作用于项目里所有域与平铺的群), 项目设置 (服务端说能管理才给)。 */
+/** 长按项目: 星标 (未归类没有), 免打扰 (作用于项目里所有域与平铺的群), 项目设置 (服务端说能管理才给)。 */
 @Composable
 private fun ProjectMenu(chat: ChatModel, view: ProjectsView, id: String, close: () -> Unit, toast: (String) -> Unit, onSettings: (String) -> Unit) {
     val context = LocalContext.current

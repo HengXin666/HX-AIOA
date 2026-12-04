@@ -29,12 +29,15 @@ sealed interface Need {
     val icon: String
     val title: String
     val meta: String
+    /** 所在会话; Agent 任务没有会话, 为 null (归私聊, 见 ownsActivity)。 */
+    val channel: String?
 
     data class Task(val task: TaskSnapshot) : Need {
         override val id get() = "t:${task.id}"
         override val icon get() = "list-checks"
         override val title get() = task.prompt?.question?.takeIf { it.isNotBlank() } ?: task.title
         override val meta get() = task.agent + if (task.prompt?.danger == true) " · 高风险" else ""
+        override val channel: String? get() = null
     }
 
     data class Event(val item: OverviewItem, val feed: FeedItem) : Need {
@@ -42,7 +45,7 @@ sealed interface Need {
         override val icon get() = feed.icon
         override val title get() = feed.title
         override val meta get() = listOfNotNull(feed.source, feed.time).joinToString(" · ")
-        val channel get() = item.ev.toMsg().groupKey()
+        override val channel: String get() = item.ev.toMsg().groupKey()
     }
 
     data class AtMe(val row: GroupRowData, val name: String) : Need {
@@ -50,6 +53,7 @@ sealed interface Need {
         override val icon get() = "at-sign"
         override val title get() = "$name 里有人 @我"
         override val meta get() = row.last?.let { plainPreview(it.text) }.orEmpty()
+        override val channel: String get() = row.key
     }
 }
 

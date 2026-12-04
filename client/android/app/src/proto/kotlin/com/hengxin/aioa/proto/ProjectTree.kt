@@ -5,12 +5,10 @@ import com.hengxin.aioa.kit.WsProject
 import com.hengxin.aioa.kit.WsTree
 
 // 切换弹层的项目树与进入项目后的首页分组 (#309), 只读 ProjectsView, 不推算权限; App 与截图共用
-const val ALL_PROJECT_ID = ""
-const val ALL_PROJECT_NAME = "总线"
+// 项目之间绝对隔离 (#334): 首页永远在一个项目里 (私聊, 未归类或 ProjectsView 的项目), 没有跨项目的全部会话
 const val UNCLASSIFIED_ID = "j:unclassified"
 const val UNCLASSIFIED_NAME = "未归类"
 private const val OTHER_WORKSPACE = "其它"
-private const val ICON_ALL = "layers"
 private const val ICON_DM = "message-circle"
 private const val ICON_LOOSE = "inbox"
 private const val ICON_PROJECT = "folder"
@@ -21,34 +19,47 @@ fun accessLabel(a: ProjectAccess): String = when (a) {
     ProjectAccess.INVITE -> "邀请制"
 }
 
-/** 主岛上写的名字; 不认识的 id 当总线。 */
-fun ProjectsView.titleOf(id: String?): String = when (id) {
-    null, ALL_PROJECT_ID -> ALL_PROJECT_NAME
-    UNCLASSIFIED_ID -> UNCLASSIFIED_NAME
-    DM_PROJECT_ID -> project(id)?.name ?: DM_PROJECT_NAME
-    else -> project(id)?.name ?: ALL_PROJECT_NAME
+/** 打开 App 停在哪: 上次进入的项目还在就回它, 否则私聊; 视图还没到时先信上次的。 */
+fun ProjectsView.landing(last: String?): String = when {
+    last == null -> DM_PROJECT_ID
+    projects.isEmpty() -> last
+    last == DM_PROJECT_ID || last == UNCLASSIFIED_ID || project(last) != null -> last
+    else -> DM_PROJECT_ID
 }
 
-/** 首页按项目筛的口径: 群属不属于这个项目 (总线是全部, 私聊是单聊, 未归类是不在任何项目里的)。 */
-fun ProjectsView.inScope(id: String?, channel: String): Boolean = when (id) {
-    null, ALL_PROJECT_ID -> true
+/** 主岛与顶栏写的名字; 不认识的 id 当私聊 (landing 会把它换掉)。 */
+fun ProjectsView.titleOf(id: String): String = when (id) {
+    UNCLASSIFIED_ID -> UNCLASSIFIED_NAME
+    else -> project(id)?.name ?: DM_PROJECT_NAME
+}
+
+/** 顶栏项目名上方的小字: 普通项目写所在工作区, 私聊与未归类不属于工作区。 */
+fun ProjectsView.workspaceOf(id: String): String? = project(id)?.takeIf { it.id != DM_PROJECT_ID }?.let { p -> workspaces.firstOrNull { it.id == p.workspace }?.name }
+
+/** 会话属不属于这个项目: 私聊只有单聊, 未归类只有不在任何项目里的群, 普通项目只有它 chats 里的群。 */
+fun ProjectsView.inScope(id: String, channel: String): Boolean = when (id) {
     UNCLASSIFIED_ID -> projectOfChat(channel) == null
     else -> projectOfChat(channel) == id
 }
 
+/** 进行中与需要我的一条归不归这个项目: 有会话的按会话; 没有会话的 (Agent 任务) 归私聊, 与 Agent 单聊同处。 */
+fun ProjectsView.ownsActivity(id: String, channel: String?): Boolean = if (channel == null) id == DM_PROJECT_ID else inScope(id, channel)
+
+/** 首页列表里的会话: 普通项目是它的 chats (按 域 → 群 的顺序), 私聊与未归类是我有的会话里属于它的。 */
+fun ProjectsView.homeChannels(id: String, mine: Collection<String>): List<String> =
+    project(id)?.takeIf { it.id != DM_PROJECT_ID }?.sections()?.flatMap { s -> s.chats.map { it.channel } } ?: mine.filter { inScope(id, it) }
+
 /**
- * 切换树: 固定行 总线, 私聊, 未归类 (有才出); 工作区按 ord, 其下项目按 ord, 私聊不进工作区。
- * latest 是我的群 channel -> 最近一条的时间; current 是当前项目 id (null 为总线)。
+ * 切换树: 固定行 私聊, 未归类 (有才出); 工作区按 ord, 其下项目按 ord, 私聊不进工作区。没有跨项目的 "全部会话" 行。
+ * latest 是我的群 channel -> 最近一条的时间; current 是当前项目 id。
  */
-fun ProjectsView.switchTree(latest: Map<String, Long>, current: String?): WsTree {
+fun ProjectsView.switchTree(latest: Map<String, Long>, current: String): WsTree {
     val starred = stars.filter { it.k == StarKind.PROJECT }.map { it.id }.toSet()
-    val cur = current ?: ALL_PROJECT_ID
     val dms = latest.filterKeys { it.startsWith(DM_PREFIX) }
     val loose = unclassified(latest.keys.filter { !it.startsWith(DM_PREFIX) })
     val fixed = buildList {
-        add(WsProject(ALL_PROJECT_ID, ALL_PROJECT_NAME, ICON_ALL, "${latest.size} 个会话", starable = false, current = cur == ALL_PROJECT_ID, latest = latest.values.maxOrNull() ?: 0L))
-        add(WsProject(DM_PROJECT_ID, titleOf(DM_PROJECT_ID), ICON_DM, "${dms.size} 个单聊", starred = DM_PROJECT_ID in starred, current = cur == DM_PROJECT_ID, latest = dms.values.maxOrNull() ?: 0L))
-        if (loose.isNotEmpty()) add(WsProject(UNCLASSIFIED_ID, UNCLASSIFIED_NAME, ICON_LOOSE, "${loose.size} 个群", starable = false, current = cur == UNCLASSIFIED_ID, latest = loose.maxOf { latest[it] ?: 0L }))
+        add(WsProject(DM_PROJECT_ID, titleOf(DM_PROJECT_ID), ICON_DM, "${dms.size} 个单聊", starred = DM_PROJECT_ID in starred, current = current == DM_PROJECT_ID, latest = dms.values.maxOrNull() ?: 0L))
+        if (loose.isNotEmpty()) add(WsProject(UNCLASSIFIED_ID, UNCLASSIFIED_NAME, ICON_LOOSE, "${loose.size} 个群", starable = false, current = current == UNCLASSIFIED_ID, latest = loose.maxOf { latest[it] ?: 0L }))
     }
     fun row(p: ProjectView) = WsProject(
         p.id, p.name, ICON_PROJECT,
@@ -57,7 +68,7 @@ fun ProjectsView.switchTree(latest: Map<String, Long>, current: String?): WsTree
         pending = p.status == ProjectStatus.PENDING,
         joined = p.joined,
         starred = p.id in starred,
-        current = p.id == cur,
+        current = p.id == current,
         latest = p.chats.maxOfOrNull { latest[it.channel] ?: 0L } ?: 0L,
     )
     val byWs = projects.filter { it.id != DM_PROJECT_ID }.sortedBy { it.ord }.groupBy { it.workspace }

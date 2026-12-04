@@ -33,10 +33,10 @@ private val MEMBERS = listOf(ProjectMember("u_me", ProjectRole.ADMIN), ProjectMe
 
 private val ADMIN_WS = listOf(
     WorkspaceView(NOVICE_WORKSPACE_ID, NOVICE_WORKSPACE_NAME, true, 0, true, true, CreateOption.NO, CreateProjectMode.NONE),
-    WorkspaceView("w:hxoa", "HX-OA", false, 1, true, true, CreateOption.DIRECT, CreateProjectMode.APPROVAL),
+    WorkspaceView("w:hxoa", "HX-AIOA", false, 1, true, true, CreateOption.DIRECT, CreateProjectMode.APPROVAL),
 )
 private val CREATE_WS = listOf(
-    WorkspaceView("w:hxoa", "HX-OA", false, 1, true, false, CreateOption.APPROVAL),
+    WorkspaceView("w:hxoa", "HX-AIOA", false, 1, true, false, CreateOption.APPROVAL),
     WorkspaceView("w:home", "家里", false, 2, true, false, CreateOption.DIRECT),
 )
 
@@ -76,7 +76,7 @@ fun NewProjectShot() {
     KitPage("新建项目", onBack = {}) {
         KitBlock(null) {
             KitForm(newProjectFields(CREATE_WS), mapOf(F_WORKSPACE to "w:hxoa", F_NAME to "测试组", F_ACCESS to ProjectAccess.WORKSPACE.wire), { _, _ -> })
-            KitNotice(APPROVAL_NOTE, KitTone.Warning, title = "HX-OA 要审批")
+            KitNotice(APPROVAL_NOTE, KitTone.Warning, title = "HX-AIOA 要审批")
             KitActions(listOf(KitButton("提交审批", KitTone.Primary, icon = "folder") {}))
         }
     }

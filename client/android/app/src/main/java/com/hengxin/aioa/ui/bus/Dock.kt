@@ -31,7 +31,7 @@ internal enum class Quick(val icon: String, val label: String, val dialog: ListD
 /** 新建弹层的项: 服务端说我在某个工作区能建项目 (create 不是 no) 才有 "新建项目"。 */
 internal fun quickItems(canCreateProject: Boolean): List<Quick> = Quick.entries.filter { it != Quick.NEW_PROJECT || canCreateProject }
 
-/** 首页底部的灵动岛 dock 与它打开的弹层; 弹层从对应的岛升起, 关掉回首页。 */
+/** 首页底部的灵动岛 dock 与它打开的弹层; 弹层从对应的岛升起, 关掉回首页。needs 与 alerts 只算当前项目 (#334)。 */
 @Composable
 internal fun HomeDock(
     chat: ChatModel,
@@ -39,9 +39,10 @@ internal fun HomeDock(
     system: List<SystemItem>,
     sheet: Island?,
     setSheet: (Island?) -> Unit,
-    project: String?,
+    project: String,
     title: String,
-    setProject: (String?) -> Unit,
+    alerts: Int,
+    setProject: (String) -> Unit,
     open: (BusPage) -> Unit,
     dialog: (ListDialog) -> Unit,
     backdrop: GlassBackdrop?,
@@ -49,7 +50,7 @@ internal fun HomeDock(
 ) {
     IslandDock(
         start = IslandSpec("circle-plus", NEW_TITLE),
-        main = IslandSpec("menu", SWITCH_TITLE, chat.groups.rows().sumOf { it.alerts }, title),
+        main = IslandSpec("menu", SWITCH_TITLE, alerts, title),
         end = IslandSpec("bell", "需要我知道的事", needs.size),
         open = sheet,
         onTap = { setSheet(sheet.tap(it)) },
