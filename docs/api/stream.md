@@ -123,6 +123,12 @@ wss://<域名>/api/v1/stream?token=<凭证>&role=<client|agent|probe|chat>&devic
 { "t": "settings", "settings": { "appearance": { "theme": "dark" }, "tz": "Asia/Shanghai" } }
 ```
 
+**prompts** 主账号改了某条提示词或恢复默认 (只发给主账号, 见 [prompts.md](prompts.md)):
+
+```json
+{ "t": "prompts", "item": { "def": { "id": "setup-role-task", "title": "角色: 普通群", "group": "接入语", "reader": "...", "vars": [] }, "default": "...", "effective": "...", "preview": "..." } }
+```
+
 **overview** 回应 `overview` 请求, 内容同 `GET /api/v1/overview`:
 
 ```json

@@ -1,0 +1,40 @@
+import { checkPrompt, PATH_PROMPT, PATH_PROMPTS, promptDef, type PromptDef, type PromptList, type PromptsFrame } from "@hx-aioa/protocol";
+import { CODE_NOT_FOUND, DELETE, GET, PUT } from "../constants";
+import { OWNER, type ReqCtx, type Route, route } from "../core";
+import { fail, json, readJson } from "../http";
+
+// 提示词页 (#313) 的接口: 只给主账号; 改动广播 prompts 帧, 专属指令的版本随之变 (agent-sync 的 GUIDE_INPUTS)
+function defOf(c: ReqCtx): PromptDef | Response {
+  const id = decodeURIComponent(c.params[0] ?? "");
+  return promptDef(id) ?? fail(404, `没有提示词 ${id}`, CODE_NOT_FOUND);
+}
+
+function changed(c: ReqCtx, def: PromptDef): Response {
+  const item = c.core.prompts.item(def);
+  c.core.sockets.toV1Clients({ t: "prompts", item } satisfies PromptsFrame);
+  return json({ item });
+}
+
+async function put(c: ReqCtx): Promise<Response> {
+  const def = defOf(c);
+  if (def instanceof Response) return def;
+  const body = (await readJson(c.req)) as { text?: unknown } | undefined;
+  if (typeof body?.text !== "string") return fail(400, "缺少正文 text");
+  const bad = checkPrompt(body.text, def);
+  if (bad) return fail(400, bad);
+  await c.core.prompts.set(def.id, body.text, c.who.owner ? (c.who.user?.id ?? c.core.users.ownerId()) : c.who.key.id);
+  return changed(c, def);
+}
+
+async function reset(c: ReqCtx): Promise<Response> {
+  const def = defOf(c);
+  if (def instanceof Response) return def;
+  await c.core.prompts.reset(def.id);
+  return changed(c, def);
+}
+
+export const PROMPT_ROUTES: Route[] = [
+  route(GET, PATH_PROMPTS, OWNER, (c) => json({ prompts: c.core.prompts.items() } satisfies PromptList)),
+  route(PUT, PATH_PROMPT, OWNER, put),
+  route(DELETE, PATH_PROMPT, OWNER, reset),
+];
