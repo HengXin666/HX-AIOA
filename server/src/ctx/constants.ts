@@ -1,3 +1,4 @@
+import { CTX_CID_MAX } from "@hx-aioa/protocol";
 // 外接令牌 (#266) 服务端常量
 export const CTX_RATE_PER_MIN = 120;
 export const CTX_USED_GAP_MS = 10 * 60_000;
@@ -46,6 +47,7 @@ export const ERR_CTX_FILTER_USED = "过滤器还被外接令牌引用";
 export const ERR_CTX_TEXT = `正文需为 1 到 ${CTX_TEXT_MAX} 字`;
 export const ERR_CTX_REPLY = "被引用的消息不存在";
 export const ERR_CTX_CAUSE = "cause 需为触发这条回帖的消息 seq";
+export const ERR_CTX_CID = `cid 需为 1 到 ${CTX_CID_MAX} 字的字符串`;
 export const ERR_CTX_ANCHOR = "anchor 需为 newest, 消息 seq 或时间";
 export const ERR_CTX_NOT_IMPL = "暂未实现";
 export const ERR_CTX_MENTION = "mention 需为 {mode: self | all} 或 {mode: list, users: 账号 id 列表}";

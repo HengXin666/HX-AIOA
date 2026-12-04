@@ -1,4 +1,5 @@
 // hxaioa ctx: 外接令牌 (#266), 给外部编程 Agent 查过滤后的聊天上下文, 阻塞等 @, 回帖
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { ctxPath, loadCtx, saveCtx } from "./config.mjs";
 import { PATH_CTX, PATH_CTX_WORKING, listen } from "./ctx-listen.mjs";
@@ -13,6 +14,8 @@ const HEADER_ROOM = "X-Ctx-Room";
 const DEFAULT_PAGE = 50;
 const CTX_MENTION = "ctx:";
 const CTX_ID_PREFIX = "ctx_";
+// 与服务端 CTX_CID_MAX 一致 (#332)
+const CID_MAX = 128;
 const NOT_LOGGED = "还没登录: 先运行 hxaioa ctx login <服务地址> <hxc_令牌>";
 
 const USAGE = `用法:
@@ -23,7 +26,7 @@ const USAGE = `用法:
   hxaioa ctx search <关键词> [--room 群] [--from 名字] [--has file] [--after 时间] [--before 时间] [--limit n]
   hxaioa ctx listen [--exec 命令] [--timeout 秒] [--poll [--wait 秒]]
   hxaioa ctx working --room <群> [--off]
-  hxaioa ctx send <群> <文字|-> [--reply seq] [--mention 账号id|ctx:<id>[,...]] [--cause seq]
+  hxaioa ctx send <群> <文字|-> [--reply seq] [--mention 账号id|ctx:<id>[,...]] [--cause seq] [--cid 去重键]
   通用: --json 结构化输出, --profile 名字 多个令牌分开存`;
 
 const num = (v) => (v === undefined ? undefined : Number.parseInt(String(v).replace(/^#/, ""), 10));
@@ -54,6 +57,13 @@ function causeOf(p, v) {
   const env = num(process.env.AIOA_CTX_SEQ);
   if (Number.isInteger(env) && env > 0) return env;
   return Number.isInteger(p.trigger) && p.trigger > 0 ? p.trigger : undefined;
+}
+
+// 去重键 (#332): 每次调用一个, call 的重试沿用同一个请求体; 脚本重跑要幂等就传同一个 --cid
+function cidOf(v) {
+  if (v.cid === undefined) return randomUUID();
+  if (!v.cid || v.cid.length > CID_MAX) throw new ApiError(0, `--cid 要是 1 到 ${CID_MAX} 字`);
+  return v.cid;
 }
 
 /** 当前配置档: 环境变量 AIOA_CTX_SERVER / AIOA_CTX_TOKEN 优先, 其次 ctx.json 里的 profile。 */
@@ -150,6 +160,7 @@ const SUB = {
     if (mentions.length) body.mentions = mentions;
     const cause = causeOf(p, v);
     if (cause) body.cause = cause;
+    body.cid = cidOf(v);
     const r = await call(ready(p), "POST", `${PATH_CTX}/send`, body);
     if (v.json) return json(r);
     out(`已发送 #${r.seq}${body.reply ? ` (引用 #${body.reply})` : ""}${mentions.length ? ` @ ${mentions.join(" ")}` : ""}`);

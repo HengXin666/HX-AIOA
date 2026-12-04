@@ -22,6 +22,9 @@ async function logged(handler) {
   return { srv, dir };
 }
 
+// cid 每次随机 (#332), 见 ctx-cid.test.mjs
+const noCid = ({ cid, ...rest }) => (assert.ok(cid), rest);
+
 test("ctx login: 校验令牌, 按档存服务地址与令牌, 游标从 head 开始, 不碰群 Agent 配置", async () => {
   const { srv, dir } = await logged(() => undefined);
   try {
@@ -147,11 +150,11 @@ test("ctx send: 请求体 {room, text, reply}; 环境变量令牌优先", async 
     const q = srv.reqs[0];
     assert.equal(q.method, "POST");
     assert.equal(q.headers.authorization, "Bearer hxc_env");
-    assert.deepEqual(q.body, { room: "g1", text: "看过了, 是缓存键写错", reply: 4512 });
+    assert.deepEqual(noCid(q.body), { room: "g1", text: "看过了, 是缓存键写错", reply: 4512 });
     const m = await run(home(), srv.base, ["ctx", "send", "g1", "交给你", "--mention", "ctx:ctx_cd34,u_x", "--mention", "ctx_ef56", "--mention", "u_x"], env);
     assert.equal(m.code, 0, m.stderr);
     assert.equal(m.stdout, "已发送 #4516 @ ctx:ctx_cd34 u_x ctx:ctx_ef56\n");
-    assert.deepEqual(srv.reqs[1].body, { room: "g1", text: "交给你", mentions: ["ctx:ctx_cd34", "u_x", "ctx:ctx_ef56"] });
+    assert.deepEqual(noCid(srv.reqs[1].body), { room: "g1", text: "交给你", mentions: ["ctx:ctx_cd34", "u_x", "ctx:ctx_ef56"] });
     const bad = await run(home(), srv.base, ["ctx", "send", "g1", "x", "--mention", "ctx:"], env);
     assert.equal(bad.code, 1);
     assert.equal(srv.reqs.length, 2);
