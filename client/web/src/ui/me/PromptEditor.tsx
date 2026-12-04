@@ -32,8 +32,8 @@ function VarTable({ vars }: { vars: readonly PromptVar[] }) {
           {`{{${v.name}}}`}
           {v.required && <Badge variant="secondary">必填</Badge>}
         </span>,
-        v.desc,
-        <span key="s" className="line-clamp-2 font-mono text-xs text-muted-foreground">
+        <span key="d" className="whitespace-normal">{v.desc}</span>,
+        <span key="s" className="line-clamp-2 max-w-64 font-mono text-xs break-all whitespace-normal text-muted-foreground">
           {v.sample || "(空)"}
         </span>,
       ])}

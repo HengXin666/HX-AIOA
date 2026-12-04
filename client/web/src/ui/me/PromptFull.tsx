@@ -75,7 +75,7 @@ export function PromptFull({ sel }: { sel: AssembleSel }) {
   if (!data) return <KitBlock title="拼好的全文">{error ? <KitNotice tone="danger">{error}</KitNotice> : <KitQuiet>{TXT_LOADING}</KitQuiet>}</KitBlock>;
   const target = sel && !("plugin" in sel) ? data.targets.find((t) => t.channel === sel.channel && t.key === sel.key) : undefined;
   return (
-    <KitBlock title="拼好的全文" hint={`${data.label}; 按已保存的正文现拼, 与 Agent 收到的一字不差`} action={<Picker data={data} sel={sel} />}>
+    <KitBlock title="拼好的全文" hint="按已保存的正文现拼, 与 Agent 收到的一字不差" action={<Picker data={data} sel={sel} />}>
       {target?.skill && <KitNotice tone="primary">这个 Agent 装了 skill, 每轮读 skill, 不拉专属指令; 专属指令只在它退回老接法时用。</KitNotice>}
       <Parts data={data} />
       <KitTabs

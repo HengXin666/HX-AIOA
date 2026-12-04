@@ -19,7 +19,7 @@ export const MAP_LANES: MapLane[] = [
   { id: "group", title: "群 Agent", note: "含插件", y: 104, h: 350 },
   { id: "bot", title: "外接机器人", note: "外接令牌", y: 454, h: 124 },
   { id: "cloud", title: "云 Agent", note: "网关插件", y: 578, h: 116 },
-  { id: "work", title: "工作区 Agent", note: "Agent GUI / hxoa", y: 694, h: 124 },
+  { id: "work", title: "工作区 Agent", note: "GUI / hxoa", y: 694, h: 124 },
 ];
 
 const X = [112, 290, 468, 646, 824];
@@ -33,7 +33,7 @@ export const MAP_NODES: MapNode[] = [
   { id: "g-guide", lane: "group", title: "拉专属指令 (老接法)", via: "每轮 hxaioa guide --ack", x: X[2]!, y: 124, refs: [{ id: "guide" }, { id: "feed-format" }, { id: "plugin-task" }, { full: true }] },
   { id: "g-stale", lane: "group", title: "指令更新", via: "群消息, Agent 重新拉", x: X[3]!, y: 124, refs: [{ id: "group-notices", sec: "stale" }, { id: "group-notices", sec: "acked" }] },
   { id: "g-major", lane: "group", title: "大版本提醒", via: "群系统消息", x: X[4]!, y: 124, refs: [{ id: "group-notices", sec: "major" }] },
-  { id: "g-round", lane: "group", title: "每轮触发", via: "Agent 自己的定时", x: X[0]!, y: 294, none: ["定时内容写在接入语里", "skill 接法每轮读 skill", "服务端不另发文字"] },
+  { id: "g-round", lane: "group", title: "每轮触发", via: "Agent 自己的定时", x: X[0]!, y: 310, none: ["定时内容写在接入语里", "skill 接法每轮读 skill", "服务端不另发文字"] },
   { id: "g-reject", lane: "group", title: "接口报错", via: "接口报错正文", x: X[2]!, y: 316, refs: [{ id: "api-errors", sec: "feed" }, { id: "api-errors", sec: "conflict" }, { id: "api-errors", sec: "expired" }] },
   { id: "g-mcp", lane: "group", title: "连待办 MCP", via: "扩展密钥, tools/list", x: X[4]!, y: 316, refs: [{ id: "todo-mcp" }] },
   { id: "b-grant", lane: "bot", title: "主人颁发令牌, 接入", via: "主人复制给它一次", x: X[0]!, y: 474, refs: [{ id: "ctx-grant" }] },
