@@ -72,7 +72,7 @@ class NotifyState(
     fun setChat(channel: String, mode: NotifyMode?) = directory.setNotify(channel, mode)
 
     /** 设置里的 "所有消息都提醒" (个人设置 notifyAll); 先改本地, 失败退回。 */
-    fun setAll(on: Boolean) {
+    fun saveAll(on: Boolean) {
         val before = all
         all = on
         rebuild()

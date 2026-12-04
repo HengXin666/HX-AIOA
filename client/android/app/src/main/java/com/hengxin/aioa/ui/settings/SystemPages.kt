@@ -36,7 +36,7 @@ fun NotifyPage(actions: SystemActions, notify: NotifyState, onBack: (() -> Unit)
         SettingsGroup(TEXT_STATUS) { InfoRow("通知权限", if (on) TEXT_ON else TEXT_OFF, if (on) c.success else c.danger) }
         // 全局一层 (#259): notifyAll 是个人设置, /settings 现在只有母号能读写, 子号不显示
         if (owner) SettingsGroup("提醒", "默认只提醒 @我 与自己的 Agent, 单聊每条都提醒。群和域自己设的盖住这里, 长按群或域改。") {
-            SwitchRow("所有消息都提醒", notify.all, "群里每条消息都响铃") { notify.setAll(it) }
+            SwitchRow("所有消息都提醒", notify.all, "群里每条消息都响铃") { notify.saveAll(it) }
         }
         SettingsGroup("渠道", stringResource(R.string.notify_hint)) {
             ActionRow(stringResource(R.string.action_notify_settings), "bell", onClick = actions.notificationSettings)
