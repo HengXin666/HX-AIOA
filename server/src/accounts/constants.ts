@@ -11,7 +11,12 @@ export const NAME_RE = /^[A-Za-z0-9_.-]{2,32}$/;
 export const DISPLAY_MAX = 64;
 export const AUDIT_DEFAULT = 100;
 export const AUDIT_MAX = 500;
+// 登录失败限流 (#321): 同一用户名 + IP, 同一用户名所有 IP 合计, 同一 IP 所有用户名合计; 计数表超过上限时清过期项
 export const LOGIN_FAIL_LIMIT = 10;
+export const LOGIN_FAIL_NAME_LIMIT = 100;
+export const LOGIN_FAIL_IP_LIMIT = 30;
+export const LOGIN_THROTTLE_MAX = 10_000;
+export const HEADER_CLIENT_IP = "CF-Connecting-IP";
 export const LOGIN_FAIL_WINDOW_MS = 15 * 60_000;
 export const KICK_CODE = 4001;
 export const KICK_REASON = "会话已被吊销";

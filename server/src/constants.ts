@@ -7,6 +7,8 @@ export const HISTORY_DEFAULT_LIMIT = 100;
 export const HISTORY_MAX_LIMIT = 500;
 export const MAX_TEXT_LENGTH = 8000;
 export const RECENT_SCAN = 300;
+// 发送超时重发沿用原 cid, 这个窗口内同来源同群同 cid 只存一条
+export const CID_DEDUPE_MS = 10 * 60_000;
 export const OVERVIEW_SCAN = 1000;
 export const METRIC_PERSIST_MS = 300_000;
 // 探针自动更新: 同一台主机两次自动更新至少隔这么久 (新版自检不过时不反复重发)

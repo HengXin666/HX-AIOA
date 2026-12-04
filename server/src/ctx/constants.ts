@@ -6,12 +6,19 @@ export const CTX_NAME_MAX = 32;
 export const CTX_TEXT_MAX = 8000;
 export const CTX_MAX_CHARS_CAP = 8000;
 export const CTX_CHAIN_DEPTH = 10;
+// 机器人之间的接力深度上限 (#321), 深度从最近这么多条里找上一跳
+export const CTX_HOP_MAX = 4;
+export const CTX_HOP_SCAN = 30;
 export const CTX_AROUND_DEFAULT = 5;
 export const CTX_AROUND_MAX = 30;
 export const CTX_REPLY_SCAN = 2000;
 export const CTX_BUNDLE_MAX = 100;
 export const CTX_SEARCH_DAYS = 30;
-export const CTX_SEARCH_SCAN = 5000;
+// search 单独限流, 每次最多读这么多行, 各群分页从小到大
+export const CTX_SEARCH_SCAN = 2000;
+export const CTX_SEARCH_PER_MIN = 10;
+export const CTX_SEARCH_PAGE_MIN = 10;
+export const CTX_SEARCH_PAGE_MAX = 200;
 export const CTX_LISTEN_SCAN = 2000;
 export const CTX_WS_BACKLOG = 20;
 export const CTX_WS_TAG_PREFIX = "ctx:";
@@ -21,6 +28,8 @@ export const DAY_MS = 86_400_000;
 export const SECOND_MS = 1000;
 export const NEG = "-";
 export const LIST_SEP = ",";
+export const HEADER_UPGRADE = "Upgrade";
+export const UPGRADE_WS = "websocket";
 export const TEXT_PLAIN = "text/plain; charset=utf-8";
 export const NEWEST = "newest";
 

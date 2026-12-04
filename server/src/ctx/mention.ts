@@ -1,5 +1,7 @@
 import {
   CTX_MENTION_MODES,
+  CTX_MENTION_PREFIX,
+  CTX_SOURCE_TYPE,
   CTX_MENTION_USERS_MAX,
   CTX_SETTING_ISSUER_PREFIX,
   PATH_CHAT_CTX,
@@ -36,9 +38,10 @@ export function mentionArg(core: Core, v: unknown): CtxMention {
   return { mode, users: users as string[] };
 }
 
-/** 发消息的账号: 人发的带 by; 老的主人设备没有 uid 时算主人; 其余 (Agent, 插件, 外接) 不是账号。 */
+/** 发消息的账号: 人发的带 by; 老的主人设备没有 uid 时算主人; 外接机器人代表它的颁发者 (#321); 其余 (Agent, 插件) 不是账号。 */
 export function senderUid(core: Core, ev: Envelope): string | undefined {
   if (ev.by) return ev.by;
+  if (ev.source.type === CTX_SOURCE_TYPE && ev.source.id.startsWith(CTX_MENTION_PREFIX)) return core.ctx.store.grant(ev.source.id.slice(CTX_MENTION_PREFIX.length))?.uid;
   return ev.source.type === SOURCE_TYPE_USER ? core.users.ownerId() : undefined;
 }
 
@@ -63,9 +66,9 @@ async function chatBots(c: ReqCtx): Promise<Response> {
   const uid = readerOf(c, channel);
   const now = Date.now();
   const bots: CtxChatBot[] = [];
-  for (const g of c.core.ctx.store.all()) {
+  for (const g of c.core.ctx.store.live(now)) {
     const u = c.core.users.get(g.uid);
-    if (g.expires <= now || !u || !ctxSees(c.core, g, channel)) continue;
+    if (!u || !ctxSees(c.core, g, channel)) continue;
     const canMention = g.perms.includes("listen") && g.triggers.includes("mention") && ctxMentionAllows(g, uid);
     bots.push({ id: ctxMention(g.id), name: await botName(c.core, g), issuer: { id: u.id, name: u.display || u.name }, canMention });
   }
