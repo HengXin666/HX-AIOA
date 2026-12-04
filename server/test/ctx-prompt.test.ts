@@ -31,5 +31,5 @@ test("接入语: 钉版本的安装命令带 sha256 校验; 没有 send 不提�
   assert.ok(ro.includes(`hxaioa ${CLI_VERSION}`));
   assert.ok(!ro.includes("send"));
   assert.ok(!ro.includes("listen"));
-  assert.ok(ro.includes("hxaioa ctx search"));
+  assert.ok(ro.includes("hxaioa ctx read"));
 });
