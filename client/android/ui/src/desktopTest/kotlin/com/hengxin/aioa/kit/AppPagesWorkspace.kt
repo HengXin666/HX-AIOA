@@ -2,6 +2,7 @@ package com.hengxin.aioa.kit
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.proto.APPROVAL_NOTE
@@ -72,7 +73,7 @@ fun NewProjectShot() = ShotDialog({ HomePage() }) {
     TextDialogBody("新建项目", "测试组", {}, {}, {}, label = "项目名称", placeholder = "例如 AI开发", confirmLabel = "提交审批") {
         MenuRow("工作区", ws.name) {}
         MenuRow("可见性", accessLabel(ProjectAccess.WORKSPACE), meta = accessHint(ProjectAccess.WORKSPACE)) {}
-        KitNotice(APPROVAL_NOTE, KitTone.Warning, Modifier.padding(horizontal = 16.dp), title = "${ws.name} 要审批")
+        CompositionLocalProvider(LocalLiuli provides true) { KitNotice(APPROVAL_NOTE, KitTone.Warning, Modifier.padding(horizontal = 16.dp), title = "${ws.name} 要审批") }
     }
 }
 
@@ -84,7 +85,7 @@ fun WorkspacesShot() {
             ADMIN_VIEW.managed().forEach { w ->
                 val pend = ADMIN_VIEW.pending(w.id).size
                 MetaRow(
-                    w.name, "${ADMIN_VIEW.projectCount(w.id)} 个项目", lead = { GlassGlyph("layers") },
+                    w.name, "${ADMIN_VIEW.projectCount(w.id)} 个项目", lead = { GlassGlyph("folder") },
                     status = if (pend > 0) "$pend 个待审批" else "", statusColor = Aioa.colors.warning, end = { MetaChevron() },
                 )
             }
@@ -109,7 +110,7 @@ fun WorkspaceSettingsShot() {
             pend.forEach { p ->
                 MetaRow(
                     p.name, "${NAMES[p.createdBy]?.name ?: p.createdBy} 发起 · ${accessLabel(p.access)}", status = PENDING_LABEL, statusColor = Aioa.colors.warning,
-                    lead = { GlassGlyph("folder") }, end = { Ellipsis() },
+                    lead = { GlassGlyph("layers") }, end = { Ellipsis() },
                 )
             }
         }

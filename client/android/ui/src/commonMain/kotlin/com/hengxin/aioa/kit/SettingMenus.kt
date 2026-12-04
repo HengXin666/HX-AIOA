@@ -60,8 +60,8 @@ fun MenuRow(
 
 /** 菜单里的单选 / 多选项: 选中的右边打勾 (主色), 没选的留同宽空位, 字不跳。 */
 @Composable
-fun CheckItem(label: String, checked: Boolean, onClick: () -> Unit, hint: String = "", enabled: Boolean = true) =
-    GlassMenuItem(label, onClick, hint = hint, enabled = enabled, trailing = {
+fun CheckItem(label: String, checked: Boolean, onClick: () -> Unit, hint: String = "", enabled: Boolean = true, icon: String? = null) =
+    GlassMenuItem(label, onClick, icon = icon, hint = hint, enabled = enabled, trailing = {
         Box(Modifier.size(MARK)) { if (checked) Icon(CHECK, Aioa.colors.accent, MARK) }
     })
 

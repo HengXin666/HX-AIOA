@@ -2,6 +2,7 @@ package com.hengxin.aioa.ui.bus
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,6 +15,7 @@ import com.hengxin.aioa.kit.Capsule
 import com.hengxin.aioa.kit.CheckItem
 import com.hengxin.aioa.kit.KitNotice
 import com.hengxin.aioa.kit.KitTone
+import com.hengxin.aioa.kit.LocalLiuli
 import com.hengxin.aioa.kit.MenuRow
 import com.hengxin.aioa.kit.TextDialog
 import com.hengxin.aioa.proto.APPROVAL_NOTE
@@ -53,6 +55,9 @@ fun NewProjectDialog(chat: ChatModel, close: () -> Unit) {
         MenuRow("可见性", accessLabel(access), meta = accessHint(access)) { done ->
             ProjectAccess.entries.forEach { a -> CheckItem(accessLabel(a), a == access, { access = a; done() }, hint = accessHint(a)) }
         }
-        if (approval) KitNotice(APPROVAL_NOTE, KitTone.Warning, Modifier.padding(horizontal = 16.dp), title = "${ws.name} $APPROVAL_HINT")
+        // 对话框里不在琉璃页下: 提示卡显式用琉璃薄涂 (liuliWash), 不落回不透明的深色板
+        if (approval) CompositionLocalProvider(LocalLiuli provides true) {
+            KitNotice(APPROVAL_NOTE, KitTone.Warning, Modifier.padding(horizontal = 16.dp), title = "${ws.name} $APPROVAL_HINT")
+        }
     }
 }

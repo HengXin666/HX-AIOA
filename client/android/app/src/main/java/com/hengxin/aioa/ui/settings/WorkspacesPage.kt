@@ -53,7 +53,7 @@ fun WorkspacesPage(chat: ChatModel, onBack: (() -> Unit)?) {
             list.forEach { w ->
                 val pend = view.pending(w.id).size
                 MetaRow(
-                    w.name, "${view.projectCount(w.id)} 个项目", lead = { GlassGlyph("layers") },
+                    w.name, "${view.projectCount(w.id)} 个项目", lead = { GlassGlyph("folder") },
                     status = if (pend > 0) "$pend 个待审批" else "", statusColor = Aioa.colors.warning,
                     end = { MetaChevron() }, onClick = { opened = w.id },
                 )

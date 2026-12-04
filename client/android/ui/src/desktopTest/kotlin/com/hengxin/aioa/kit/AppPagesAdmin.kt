@@ -95,7 +95,7 @@ fun ProjectSettingsShot() {
             MenuRow("可见性", accessLabel(p.access), meta = accessHint(p.access)) {}
         }
         AdminGroup("域 ${p.domains.size}", action = { TopBarSquare("plus", {}) }) {
-            p.domains.forEach { d -> MetaRow(d.name, "${p.chatCount(d.id)} 个群", lead = { GlassGlyph("folder") }, end = { Ellipsis() }) }
+            p.domains.forEach { d -> MetaRow(d.name, "${p.chatCount(d.id)} 个群", lead = { GlassGlyph("tag") }, end = { Ellipsis() }) }
             MetaRow("移动群", "把本项目的群放进另一个域", lead = { GlassGlyph("arrow-left-right") }, end = { MetaChevron() })
         }
         AdminGroup("成员 ${MEMBERS.size}", action = { TopBarSquare("plus", {}) }) {
@@ -129,7 +129,7 @@ fun MoveChatSheetShot() = ShotSheet({ ProjectSettingsShot() }) {
                 end = { Box(Modifier.padding(end = 4.dp)) { if (on) Icon("check", Aioa.colors.accent, 18.dp) } },
             )
         }
-        MenuRow("移到", p.domains.firstOrNull { it.id == "d:be" }?.name ?: FLAT_LABEL) {}
+        MenuRow("移到", p.domains.firstOrNull { it.id == "d:be" }?.name ?: FLAT_LABEL, lead = { GlassGlyph("tag") }) {}
         HxButton("移动", {}, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), size = HxButtonSize.Lg)
     }
 }

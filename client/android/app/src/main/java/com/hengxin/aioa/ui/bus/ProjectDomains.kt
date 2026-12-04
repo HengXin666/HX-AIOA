@@ -48,6 +48,9 @@ import com.hengxin.aioa.ui.settings.SettingsGroup
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+// 域的图标: 工作区是文件夹, 项目是 layers, 域用 tag (Lucide 白名单里没有 hash, 取最接近的)
+internal const val DOMAIN_ICON = "tag"
+
 const val MOVE_CHAT_TITLE = "移动群"
 private val FACE = 40.dp
 private val PICK_MAX = 320.dp
@@ -71,7 +74,7 @@ internal fun ProjectDomainsGroup(chat: ChatModel, p: ProjectView, done: suspend 
             var menu by remember(d.id) { mutableStateOf(false) }
             Box {
                 MetaRow(
-                    d.name, "${p.chatCount(d.id)} 个群", lead = { GlassGlyph("folder") },
+                    d.name, "${p.chatCount(d.id)} 个群", lead = { GlassGlyph(DOMAIN_ICON) },
                     end = if (p.manage) ({ Icon("ellipsis", Aioa.colors.textSecondary, 18.dp) }) else null,
                     onClick = if (p.manage) ({ menu = true }) else null,
                 )
@@ -127,9 +130,9 @@ private fun MoveChatSheet(chat: ChatModel, p: ProjectView, done: suspend () -> U
                     )
                 }
             }
-            MenuRow("移到", domains.firstOrNull { it.id == target }?.name ?: FLAT_LABEL, enabled = picked != null) { shut ->
-                CheckItem(FLAT_LABEL, target == null, { target = null; shut() })
-                domains.forEach { d -> CheckItem(d.name, d.id == target, { target = d.id; shut() }) }
+            MenuRow("移到", domains.firstOrNull { it.id == target }?.name ?: FLAT_LABEL, enabled = picked != null, lead = { GlassGlyph(DOMAIN_ICON) }) { shut ->
+                CheckItem(FLAT_LABEL, target == null, { target = null; shut() }, icon = "minus")
+                domains.forEach { d -> CheckItem(d.name, d.id == target, { target = d.id; shut() }, icon = DOMAIN_ICON) }
             }
             if (error.isNotEmpty()) Paragraph(error, Aioa.colors.danger, 13, modifier = Modifier.padding(horizontal = PAD))
             val from = p.chats.firstOrNull { it.channel == picked }?.domain

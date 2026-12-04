@@ -121,7 +121,7 @@ fun WorkspaceSettingsPage(chat: ChatModel, id: String, owner: Boolean, back: () 
                 Box {
                     MetaRow(
                         p.name, "${nameOf(p.createdBy)} 发起 · ${accessLabel(p.access)}", status = PENDING_LABEL, statusColor = Aioa.colors.warning,
-                        lead = { GlassGlyph("folder") }, end = { Icon("ellipsis", Aioa.colors.textSecondary, 18.dp) }, onClick = { menu = true },
+                        lead = { GlassGlyph("layers") }, end = { Icon("ellipsis", Aioa.colors.textSecondary, 18.dp) }, onClick = { menu = true },
                     )
                     GlassMenu(menu, { menu = false }, alignEnd = true) {
                         GlassMenuItem("通过", { menu = false; act { ProjectApi.approve(context, p.id, true) } }, icon = "check")
