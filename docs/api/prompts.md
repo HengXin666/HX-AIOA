@@ -1,39 +1,58 @@
 # 提示词接口 (#313)
 
-发给 Agent 的提示词 (专属指令, 接入语, 触发语, 插件任务一节, 群通知, 给 Agent 的报错等) 都登记在注册表里, 主账号可以在 Web `#/me/prompts` 改写与 review。注册表与校验在 `protocol/src/v1/prompts.ts` `protocol/src/v1/prompt-defs.ts`, 默认正文在 `server/src/prompts/<id>.md` (改了跑 `npm run gen:prompts` 重新生成 `defaults.ts`), 覆盖与接口在 `server/src/prompts/`。
+发给 Agent 的提示词登记在注册表里, 主账号在 Web `#/me/prompts` 改写与 review。哪类 Agent 在哪个时刻收到哪份, 见 [features/prompts.md](../features/prompts.md)。注册表与校验在 `protocol/src/v1/prompts.ts` `protocol/src/v1/prompt-defs.ts`, 默认正文在 `server/src/prompts/<id>.md` (改了跑 `npm run gen:prompts` 重新生成 `defaults.ts`), 覆盖, 拼装与接口在 `server/src/prompts/`。
 
 ## 1. 鉴权与范围
 
 - 只给主账号 (role owner, 或母号令牌); 子号, 管理员, 接入 key 一律 `403 forbidden`。
-- 只覆盖 Worker 里生成的提示词。插件自带的 `prompt.md` 归插件, 随插件版本走, 这里改不了 (在 `plugin-task` 的 `{{body}}` 里原样代入)。
+- 只覆盖 Worker 里生成的提示词。插件自带的 `prompt.md` 归插件, 随插件版本走, 这里改不了 (在 `plugin-task` 的 `{{body}}` 里原样代入, 拼好的全文里只读显示)。
 - 覆盖存在 Durable Object 的 KV 键 `prompt_overrides`, 每条 `{ text, at, by }`; 删掉即回到默认。
 
-## 2. 变量
+## 2. 文档与写法
 
-- 正文里只认 `{{变量}}` (字母开头, 字母数字下划线)。代入一遍, 代入的值不再扫描。
-- 每条提示词声明自己的变量 (名字, 说明, 预览用的示例值); `required` 的变量删了功能就坏 (如登录命令里的密钥, 任务段的标题), 保存时必须留着。
-- 保存时用 `checkPrompt` 校验: 不能为空, 最多 20000 字, 不能用没声明的变量, 必填变量都要在。不在运行时漏出 `{{x}}`。
+按场景分组 (`群 Agent`, `外接令牌机器人`, `提示与报错`), 每条是一份从头读到尾的完整文档:
+
+| id | 标题 | 场景 |
+| --- | --- | --- |
+| `setup-new` / `setup-again` | 接入语: 新接入 / 重新设置 | 群 Agent |
+| `push-setup-new` / `push-setup-again` | 仅推送接入语: 新接入 / 重新设置 | 群 Agent |
+| `guide` | 专属指令 (老接法) | 群 Agent |
+| `feed-format` | 信息流推送格式 | 群 Agent |
+| `plugin-task` | 插件任务 (含待办接口) | 群 Agent |
+| `todo-mcp` | 待办 MCP 工具说明 (分节) | 群 Agent |
+| `ctx-grant` | 外接机器人接入语 | 外接令牌机器人 |
+| `group-notices` | 群里的系统消息 (分节: stale, acked, major, core-changes, core-missing) | 提示与报错 |
+| `api-errors` | 接口报错 (分节: conflict, expired, feed) | 提示与报错 |
+
+- 变量: `{{变量}}` (字母开头, 字母数字下划线)。代入一遍, 代入的值不再扫描。每份声明自己的变量 (名字, 说明, 示例值); `required` 的删了功能就坏 (如登录命令里的密钥)。
+- 条件: `{{#if 变量}} ... {{/if}}`, 取反写 `{{#if !变量}}`, 空串或没给算没有, 可以嵌套。单独占一行的标记连同换行一起去掉。只在文档里有小差别时用 (如插件群, 自动更新开关), 读者要当成不同文档的 (新接入与重新设置, 仅推送) 分开写。
+- 分节: 群通知, 报错, MCP 说明这类各自单独发出的短句写成一份分节文档, 每节以 `## <key> 标题` 开头, 节名不能改, 各节按自己的变量校验。
+- 保存时用 `checkPrompt` 校验: 不能为空, 最多 20000 字, 条件要成对, 不能用没声明的变量, 必填变量都要在, 分节文档每节都要在。
+- 带 `gate` 的四份接入语, 默认正文 (`.md`) 改了要升核心 skill 大号 (`check:plugins`); 运行时覆盖不经这道门禁。
 
 ## 3. 接口
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/v1/prompts` | 全部提示词 `{ prompts: PromptItem[] }` |
+| GET | `/api/v1/prompts` | `{ prompts: PromptItem[], stale: PromptStale[] }` |
 | PUT | `/api/v1/prompts/{id}` | 保存覆盖, 体 `{ "text": "..." }`; 与默认一字不差时等于恢复默认。返回 `{ item }` |
-| DELETE | `/api/v1/prompts/{id}` | 恢复默认, 返回 `{ item }` |
+| DELETE | `/api/v1/prompts/{id}` | 恢复默认, 返回 `{ item }`; id 已不在注册表时只清掉那条失效的覆盖, 返回 `{ ok: true }` |
+| GET | `/api/v1/prompt-assembled` | 拼好的全文 `AssembledPrompt`; 不带参数是示例信息流群, `?channel=&key=` 是真实的群 Agent, `?plugin=` 是示例群加已装插件 |
 
-`PromptItem`: `{ def, default, override?, effective, preview }`。`def` 是注册表条目 `{ id, title, group, reader, vars }`, `effective` 是生效正文 (覆盖或默认), `preview` 是生效正文代入示例值。
+- `PromptItem`: `{ def, default, override?, effective, preview }`。`def` 是 `{ id, title, group, reader, vars, sections?, gate? }`, `effective` 是生效正文 (覆盖或默认), `preview` 是代入示例值的结果。
+- `PromptStale`: `{ id, override, reason }`。注册表里已没有这个 id, 或覆盖与现在的变量或分节对不上时, 覆盖不生效 (用默认), 在这里列出原因, 不会悄悄消失。
+- `AssembledPrompt`: `{ label, sample, guide, setup, parts, targets, plugins }`。`guide` 是专属指令全文 (含信息流推送格式与插件任务), `setup` 是重新设置用的接入语 (不含密钥), `parts` 是用到的文档与插件自带的 `prompt.md` (`{ kind: "plugin", id, name, source, text }`), `targets` 是可选的真实群 Agent, `plugins` 是带提示词的已装插件。
 
 错误统一为 `{"error": "中文说明", "code": "..."}`:
 
 | 状态 | code | 场景 |
 | --- | --- | --- |
-| 400 | `bad_request` | 缺 `text`, 或校验不过 (如 `未知变量: {{oops}}; 可用: ...`, `缺少必填变量: {{key}}`) |
+| 400 | `bad_request` | 缺 `text`, 或校验不过 (如 `未知变量: {{oops}}; 可用: ...`, `缺少必填变量: {{key}}`, `有 {{#if}} 没有闭合`, `缺少节: acked`) |
 | 403 | `forbidden` | 不是主账号 |
-| 404 | `not_found` | 没有这个提示词 |
+| 404 | `not_found` | 没有这个提示词, 群 Agent 或插件 |
 
 ## 4. 生效
 
 - 改动立刻生效, 不用部署。每次保存或恢复默认都向主账号的 v1 连接广播 `{ "t": "prompts", "item": PromptItem }`。
 - 专属指令的版本是正文的哈希: 覆盖改变了某个群 Agent 的专属指令, 版本就变, 已有的 `guide` 帧, 群里的 "专属指令已更新" 与 `hxaioa guide --ack` 让它重新拉取。接口写成功后服务端马上重算一遍全部 Agent。
-- 接入语与触发语没有版本: 改了之后, 主人重新复制接入语发给 Agent 才用上。默认正文 (`.md`) 的改动仍要升核心 skill 大号 (`check:plugins`); 运行时覆盖不经这道门禁。
+- 接入语没有版本: 改了之后, 主人重新复制接入语发给 Agent 才用上。

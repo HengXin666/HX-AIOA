@@ -67,7 +67,7 @@ api 2 的 `agent.interval` 也不能小于 60 秒, 更快请用长连 (`hxaioa w
 ## 安装后的专属指令
 
 Agent 拉取的专属指令 = 通用接入部分 + "插件任务: <name>" 一节 (提示词模板替换占位符后) + 服务端生成的待办接口说明 (pdata, 见 `docs/api/plugins.md`)。
-安装后给一段接入语, 整段复制给任何 Agent (本地或云端都行): 装命令行, 登录, 装 skill, 建一个只含触发语的定时任务。接入语不写间隔, 多久跑一次由核心 skill 的 `references/schedule.md` 按群里消息的时段与宿主额度自己定; 主人之后指定了定时, Agent 也会按这份 skill 在实时与省额度之间权衡。模板见 `server/src/prompts/chat-agent-setup.md` (由 `server/src/agent-prompt.ts` 的 `agentSetup` 拼装)。
+安装后给一段接入语, 整段复制给任何 Agent (本地或云端都行): 装命令行, 登录, 装 skill, 建一个只含触发语的定时任务。接入语不写间隔, 多久跑一次由核心 skill 的 `references/schedule.md` 按群里消息的时段与宿主额度自己定; 主人之后指定了定时, Agent 也会按这份 skill 在实时与省额度之间权衡。模板见 `server/src/prompts/setup-new.md` (由 `server/src/agent-prompt.ts` 的 `setupFor` 代入, 主账号可在提示词页改)。
 
 密钥另给一份方便单独复制。
 

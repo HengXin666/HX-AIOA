@@ -117,7 +117,7 @@
 - 不给退路 (#201): 以前完整接入语末尾有一句 "宿主不允许被外部系统驱动时改用仅推送, 不装东西用 curl 推", 结果 Agent 总是直接走这条退路, 而手写 curl 又过不了 Cloudflare。现在两种接入语都只写一条路: 装命令行与 skill。
 - 更新: 命令行与 skill 不会自己更新, Agent 也不主动找新版本; 只在 hxaioa 提示 "可用更新" (或主人在群里回 "同意更新") 时运行 `hxaioa update`。
 - 实现: `AgentRequest.mode` 只在新建时定, 存在 `ChatAgent.mode` (不写为完整接入); 新建, 轮换密钥与取接入语都按它生成 (`server/src/agent-prompt.ts` 的 `setupFor`)。仅推送的 Agent 不报到, 第一次推送成功 (轮换或改设置后的第一次也算) 就记 `joined`, 清 `pending`; 不发 "专属指令已更新"。可读的群要开本群, 否则看不到主人的反馈 (接入状态里提示 "读不到本群")。
-- 两种接入语都算接入语模板, 默认正文改动要升核心 skill 大号 (check:plugins 比较 `server/src/prompts/` 里 "接入语" 组的 .md)。主账号在提示词页的运行时覆盖不经这道门禁, 专属指令的版本随正文变, Agent 按 guide 帧重新拉取。
+- 两种接入语都算接入语模板, 默认正文改动要升核心 skill 大号 (check:plugins 比较 `server/src/prompts/` 里标了 `gate` 的四份接入语 .md)。主账号在提示词页的运行时覆盖不经这道门禁, 专属指令的版本随正文变, Agent 按 guide 帧重新拉取。
 
 ### 大更新提醒 (服务端)
 
@@ -169,4 +169,4 @@
 - `skills/hx-aioa/manifest.json` 版本 = `CORE_SKILL_VERSION`; manifest 列的文件都存在, 目录里没有多余文件。
 - `skills/hx-aioa/manifest.json` 的 `cli` = 协议 `CLI_VERSION` = `cli/package.json` 的 version (#166)。
 - 有 `agent.skill` 的插件必须有 `skill/manifest.json` 且版本一致。
-- 设 `BASE` 时: 插件 skill 文件或接入语模板 (`server/src/prompts/` 里 "接入语" 组的默认正文) 改了而对应版本没升, 报错; 接入语或触发语模板改了必须升核心大号。
+- 设 `BASE` 时: 插件 skill 文件或接入语模板 (`server/src/prompts/` 里标了 `gate` 的默认正文) 改了而对应版本没升, 报错; 接入语或触发语模板改了必须升核心大号。
