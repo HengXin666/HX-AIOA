@@ -50,7 +50,8 @@ private val FACE = 40.dp
 internal fun ApiReply.orThrow() { error?.let { throw IllegalStateException(it) } }
 
 /**
- * 项目设置 (#310, 推入): 系统设置式分组行。名称点开对话框改, 可见性是菜单, 成员 + 开找人弹层, 成员行 ⋯ 菜单设身份 / 移出,
+ * 项目设置 (#310, 推入): 系统设置式分组行。名称点开对话框改, 可见性是菜单, 域一组 (ProjectDomains.kt, 含移动群弹层),
+ * 成员 + 开找人弹层, 成员行 ⋯ 菜单设身份 / 移出,
  * 删除是底部一行危险行 + 二次确认。能不能改只看服务端给的 manage; 报错写在页内或框里。
  */
 @Composable
@@ -85,6 +86,7 @@ fun ProjectSettingsPage(chat: ChatModel, id: String, back: () -> Unit) {
                 }
             }
         }
+        ProjectDomainsGroup(chat, p, done)
         val list = members
         SettingsGroup("成员 ${list?.size ?: ""}".trim(), action = if (p.manage) ({ TopBarSquare("plus", { adding = true }) }) else null) {
             if (list == null) KitQuiet("加载中")
@@ -124,7 +126,7 @@ fun ProjectSettingsPage(chat: ChatModel, id: String, back: () -> Unit) {
             deleting, "删除 ${p.name}?", { ProjectApi.delete(context, id).orThrow(); chat.projects.refresh(); back() }, { deleting = false },
             description = "成员, 域与项目邀请码一起删掉, 群回到未归类。不能撤销。", confirmLabel = "删除", tone = ConfirmTone.Destructive,
         )
-        if (adding) AddMemberSheet(users, list.orEmpty().map { it.uid }.toSet(), { picked, role ->
+        if (adding) AddMemberSheet(users, list.orEmpty().map { it.uid }.toSet(), listOf(ProjectRole.MEMBER, ProjectRole.ADMIN), ::roleLabel, { picked, role ->
             picked.forEach { uid -> ProjectApi.addMember(context, id, uid, role).orThrow() }
             done()
         }) { adding = false }

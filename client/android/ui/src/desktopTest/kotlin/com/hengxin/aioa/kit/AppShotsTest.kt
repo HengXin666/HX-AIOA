@@ -125,6 +125,8 @@ class AppShotsTest {
     @Test fun 首页_群提醒三态() = liuliShot("09-notify-menu") { NotifyMenuPage() }
     @Test fun 项目设置() = stationShot("10-project-settings") { ProjectSettingsShot() }
     @Test fun 项目设置_加成员弹层() = stationShot("10-project-add-member") { AddMemberSheetShot() }
-    @Test fun 新建项目() = stationShot("11-new-project") { NewProjectShot() }
-    @Test fun 工作区与审批() = stationShot("12-workspaces") { WorkspacesShot() }
+    @Test fun 项目设置_移动群弹层() = stationShot("10-project-move-chat") { MoveChatSheetShot() }
+    @Test fun 新建项目对话框() = liuliShot("11-new-project") { NewProjectShot() }
+    @Test fun 工作区列表() = stationShot("12-workspaces") { WorkspacesShot() }
+    @Test fun 工作区设置() = stationShot("12-workspace-settings") { WorkspaceSettingsShot() }
 }

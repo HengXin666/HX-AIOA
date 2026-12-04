@@ -81,7 +81,6 @@ fun TextDialog(
     extra: @Composable ColumnScope.() -> Unit = {},
 ) {
     if (!open) return
-    val c = Aioa.colors
     val scope = rememberCoroutineScope()
     var text by remember(initial) { mutableStateOf(initial) }
     var busy by remember { mutableStateOf(false) }
@@ -103,14 +102,32 @@ fun TextDialog(
         }
     }
     GlassDialog({ if (!busy) onDismiss() }, Modifier.widthIn(max = TEXT_CARD), dismissible = !busy) {
-        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(title, c.text, 17, weight = FontWeight.SemiBold)
-            Field(text, { text = it; error = "" }, label = label, placeholder = placeholder, error = error, enabled = !busy)
-            extra()
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HxButton(CANCEL, onDismiss, Modifier.weight(1f), variant = HxButtonVariant.Secondary, enabled = !busy)
-                HxButton(confirmLabel, submit, Modifier.weight(1f), enabled = text.isNotBlank(), loading = busy)
-            }
+        TextDialogBody(title, text, { text = it; error = "" }, onDismiss, submit, label, placeholder, confirmLabel, error, busy, extra)
+    }
+}
+
+/** [TextDialog] 卡里的内容; 截图测试 (Dialog 窗口画不进场景) 直接摆它。 */
+@Composable
+internal fun TextDialogBody(
+    title: String,
+    text: String,
+    onText: (String) -> Unit,
+    onCancel: () -> Unit,
+    onSubmit: () -> Unit,
+    label: String = "",
+    placeholder: String = "",
+    confirmLabel: String = "保存",
+    error: String = "",
+    busy: Boolean = false,
+    extra: @Composable ColumnScope.() -> Unit = {},
+) {
+    Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(title, Aioa.colors.text, 17, weight = FontWeight.SemiBold)
+        Field(text, onText, label = label, placeholder = placeholder, error = error, enabled = !busy)
+        extra()
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HxButton(CANCEL, onCancel, Modifier.weight(1f), variant = HxButtonVariant.Secondary, enabled = !busy)
+            HxButton(confirmLabel, onSubmit, Modifier.weight(1f), enabled = text.isNotBlank(), loading = busy)
         }
     }
 }

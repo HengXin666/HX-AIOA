@@ -18,7 +18,28 @@ fun createModeLabel(m: CreateProjectMode): String = when (m) {
 
 fun roleLabel(r: ProjectRole): String = if (r == ProjectRole.ADMIN) "项目管理员" else "成员"
 
+fun wsRoleLabel(r: WorkspaceRole): String = if (r == WorkspaceRole.ADMIN) "工作区管理员" else "成员"
+
 data class ProjectMember(val uid: String, val role: ProjectRole)
+
+data class WorkspaceMember(val uid: String, val role: WorkspaceRole)
+
+/** GET /workspaces/{id}/members, 同形 { members: [{ member, role }] }; 管理员在前。 */
+fun workspaceMembers(o: JSONObject?): List<WorkspaceMember> = projectMembers(o).map {
+    WorkspaceMember(it.uid, if (it.role == ProjectRole.ADMIN) WorkspaceRole.ADMIN else WorkspaceRole.MEMBER)
+}
+
+/** 工作区里已通过的项目数 (列表行右侧)。 */
+fun ProjectsView.projectCount(workspace: String): Int = projects.count { it.workspace == workspace && it.status == ProjectStatus.ACTIVE }
+
+/** 域里有几个群。 */
+fun ProjectView.chatCount(domain: String): Int = chats.count { it.domain == domain }
+
+/** 群当前的位置写成一句: 域名, 或平铺在项目下。 */
+fun ProjectView.placeLabel(channel: String): String =
+    chats.firstOrNull { it.channel == channel }?.domain?.let { d -> domains.firstOrNull { it.id == d }?.name } ?: FLAT_LABEL
+
+const val FLAT_LABEL = "不放进域"
 
 /** GET /projects/{id}/members 的 { members: [{ member, role }] }。 */
 fun projectMembers(o: JSONObject?): List<ProjectMember> {

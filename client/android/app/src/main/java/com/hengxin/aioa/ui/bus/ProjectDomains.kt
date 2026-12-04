@@ -1,0 +1,149 @@
+package com.hengxin.aioa.ui.bus
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.CheckItem
+import com.hengxin.aioa.kit.ConfirmDialog
+import com.hengxin.aioa.kit.ConfirmTone
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.GlassMenu
+import com.hengxin.aioa.kit.GlassMenuItem
+import com.hengxin.aioa.kit.HxButton
+import com.hengxin.aioa.kit.HxButtonSize
+import com.hengxin.aioa.kit.Icon
+import com.hengxin.aioa.kit.KitQuiet
+import com.hengxin.aioa.kit.MenuRow
+import com.hengxin.aioa.kit.MetaChevron
+import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.Paragraph
+import com.hengxin.aioa.kit.Sheet
+import com.hengxin.aioa.kit.SheetHeader
+import com.hengxin.aioa.kit.SheetLabel
+import com.hengxin.aioa.kit.TextDialog
+import com.hengxin.aioa.kit.TopBarSquare
+import com.hengxin.aioa.proto.DomainView
+import com.hengxin.aioa.proto.FLAT_LABEL
+import com.hengxin.aioa.proto.ProjectView
+import com.hengxin.aioa.proto.chatCount
+import com.hengxin.aioa.proto.placeLabel
+import com.hengxin.aioa.ui.ChatModel
+import com.hengxin.aioa.ui.chat.ChatMeta
+import com.hengxin.aioa.ui.chat.GroupAvatar
+import com.hengxin.aioa.ui.settings.SettingsGroup
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+const val MOVE_CHAT_TITLE = "移动群"
+private val FACE = 40.dp
+private val PICK_MAX = 320.dp
+private val PAD = 20.dp
+
+/**
+ * 项目设置的 "域" 一组 (#310): 只列本项目的域 (一行一个, 次行群数), 标题 + 开新建域对话框, 域行 ⋯ 菜单 重命名 / 删除 (删除二次确认),
+ * 组底 "移动群" 一行开弹层。项目之间不互通, 这里看不到别的项目。done 在每次成功后重取。
+ */
+@Composable
+internal fun ProjectDomainsGroup(chat: ChatModel, p: ProjectView, done: suspend () -> Unit) {
+    val context = LocalContext.current
+    var creating by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf<DomainView?>(null) }
+    var dropping by remember { mutableStateOf<DomainView?>(null) }
+    var moving by remember { mutableStateOf(false) }
+    val domains = p.domains.sortedBy { it.ord }
+    SettingsGroup("域 ${domains.size}", action = if (p.manage) ({ TopBarSquare("plus", { creating = true }) }) else null) {
+        if (domains.isEmpty()) KitQuiet("还没有域, 群都平铺在项目下。")
+        domains.forEach { d ->
+            var menu by remember(d.id) { mutableStateOf(false) }
+            Box {
+                MetaRow(
+                    d.name, "${p.chatCount(d.id)} 个群", lead = { GlassGlyph("folder") },
+                    end = if (p.manage) ({ Icon("ellipsis", Aioa.colors.textSecondary, 18.dp) }) else null,
+                    onClick = if (p.manage) ({ menu = true }) else null,
+                )
+                GlassMenu(menu, { menu = false }, alignEnd = true) {
+                    GlassMenuItem("重命名", { menu = false; renaming = d }, icon = "pencil")
+                    GlassMenuItem("删除域", { menu = false; dropping = d }, icon = "trash-2", danger = true)
+                }
+            }
+        }
+        if (p.manage && p.chats.isNotEmpty()) {
+            MetaRow(MOVE_CHAT_TITLE, "把本项目的群放进另一个域", lead = { GlassGlyph("arrow-left-right") }, end = { MetaChevron() }, onClick = { moving = true })
+        }
+    }
+    TextDialog(creating, "新建域", "", { name -> ProjectApi.createDomain(context, p.id, name).orThrow(); done() }, { creating = false }, placeholder = "例如 前端", confirmLabel = "新建")
+    renaming?.let { d ->
+        TextDialog(true, "域名称", d.name, { name -> ProjectApi.renameDomain(context, p.id, d.id, name).orThrow(); done() }, { renaming = null })
+    }
+    ConfirmDialog(
+        dropping != null, "删除域 ${dropping?.name}?", { dropping?.let { ProjectApi.deleteDomain(context, p.id, it.id).orThrow() }; done() }, { dropping = null },
+        description = "域里的群会平铺到项目下, 消息不受影响。", confirmLabel = "删除", tone = ConfirmTone.Destructive,
+    )
+    if (moving) MoveChatSheet(chat, p, done) { moving = false }
+}
+
+/**
+ * 移动群弹层: 先选本项目的一个群 (单选, 次行是它现在的位置), 再用菜单选目标域 (或不放进域), 一个主键。
+ * 只在同一个项目里挪 (PUT /chats/{channel}/place 带本项目 id); 没挪成留在弹层里写原因。
+ */
+@Composable
+private fun MoveChatSheet(chat: ChatModel, p: ProjectView, done: suspend () -> Unit, close: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val metas = chat.groups.directory.metas
+    var picked by remember { mutableStateOf<String?>(null) }
+    var target by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    val domains = p.domains.sortedBy { it.ord }
+    val chats = p.chats.sortedWith(compareBy({ it.domain != null }, { it.ord }))
+    val metaOf = { channel: String -> metas[channel] ?: p.chats.first { it.channel == channel }.let { ChatMeta(it.channel, it.title, it.avatar, false, false, 0, null, emptyList(), 0) } }
+    Sheet(close) {
+        Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+            SheetHeader(MOVE_CHAT_TITLE)
+            SheetLabel("选群")
+            Column(Modifier.fillMaxWidth().heightIn(max = PICK_MAX).verticalScroll(rememberScrollState())) {
+                chats.forEach { c ->
+                    val m = metaOf(c.channel)
+                    MetaRow(
+                        m.title ?: c.channel, p.placeLabel(c.channel), lead = { GroupAvatar(c.channel, m, FACE) },
+                        end = { Box(Modifier.padding(end = 4.dp)) { if (picked == c.channel) Icon("check", Aioa.colors.accent, 18.dp) } },
+                        selected = picked == c.channel,
+                        onClick = { picked = c.channel; target = c.domain },
+                    )
+                }
+            }
+            MenuRow("移到", domains.firstOrNull { it.id == target }?.name ?: FLAT_LABEL, enabled = picked != null) { shut ->
+                CheckItem(FLAT_LABEL, target == null, { target = null; shut() })
+                domains.forEach { d -> CheckItem(d.name, d.id == target, { target = d.id; shut() }) }
+            }
+            if (error.isNotEmpty()) Paragraph(error, Aioa.colors.danger, 13, modifier = Modifier.padding(horizontal = PAD))
+            val from = p.chats.firstOrNull { it.channel == picked }?.domain
+            HxButton(
+                "移动", {
+                    val ch = picked ?: return@HxButton
+                    busy = true
+                    error = ""
+                    scope.launch {
+                        try { ProjectApi.placeChat(context, ch, p.id, target).orThrow(); done(); close() } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.message.orEmpty() } finally { busy = false }
+                    }
+                },
+                Modifier.fillMaxWidth().padding(horizontal = PAD, vertical = 8.dp), size = HxButtonSize.Lg, enabled = picked != null && target != from, loading = busy,
+            )
+        }
+    }
+}

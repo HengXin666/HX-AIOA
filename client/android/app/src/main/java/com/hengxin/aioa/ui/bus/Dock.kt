@@ -22,10 +22,10 @@ const val BELL_TITLE = "需要我"
 /** 三岛弹层的状态机: 至多一个开着; 点开着的岛 = 关上, 点别的岛 = 换过去。返回由弹层自己关。 */
 fun Island?.tap(island: Island): Island? = if (this == island) null else island
 
-/** ⊕ 新建 (#256 第二轮): 只放新建; 加入群, 收藏, 标签, 参与者, 资源, 任务不是新建。新建项目推入页面 (#310), 没有弹窗。 */
-internal enum class Quick(val icon: String, val label: String, val dialog: ListDialog?) {
+/** ⊕ 新建 (#256 第二轮): 只放新建; 加入群, 收藏, 标签, 参与者, 资源, 任务不是新建。新建项目也是对话框 (#310), 不推入整页。 */
+internal enum class Quick(val icon: String, val label: String, val dialog: ListDialog) {
     NEW_GROUP("message-square-plus", "新建群", ListDialog.NewGroup),
-    NEW_PROJECT("folder", NEW_PROJECT_TITLE, null),
+    NEW_PROJECT("folder", NEW_PROJECT_TITLE, ListDialog.NewProject),
 }
 
 /** 新建弹层的项: 服务端说我在某个工作区能建项目 (create 不是 no) 才有 "新建项目"。 */
@@ -63,7 +63,7 @@ internal fun HomeDock(
             when (island) {
                 Island.Start -> NewSheet(quickItems(chat.projects.view.collectAsState().value.creatable().isNotEmpty())) { q ->
                     close()
-                    q.dialog?.let(dialog) ?: open(BusPage(BusPage.Kind.NEW_PROJECT))
+                    dialog(q.dialog)
                 }
                 Island.Switch -> SwitchSheet(chat, project, { setProject(it); close() }, { p -> close(); open(p) }) { id -> close(); open(BusPage(BusPage.Kind.PROJECT, id)) }
                 Island.Bell -> BellSheet(chat, needs, system) { p -> close(); open(p) }
