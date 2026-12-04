@@ -37,7 +37,9 @@ enum class ChatGroup {
 
 /** 时间分隔: 插件给了就照写 ("" 不画), 否则第一条与隔 5 分钟以上的那条出 time。 */
 fun chatDividers(msgs: List<ChatMsg>): List<String?> = msgs.mapIndexed { i, m ->
-    val auto = i == 0 || minutesOf(m.time) - minutesOf(msgs[i - 1].time) >= TIME_GAP_MIN
+    // 跨过零点时差值为负, 补一天再比
+    val gap = (minutesOf(m.time) - minutesOf(msgs.getOrNull(i - 1)?.time ?: m.time)).let { if (it < 0) it + DAY_MIN else it }
+    val auto = i == 0 || gap >= TIME_GAP_MIN
     m.divider ?: m.time.takeIf { auto }
 }
 
@@ -65,6 +67,7 @@ fun chatGroups(msgs: List<ChatMsg>, dividers: List<String?> = chatDividers(msgs)
 }
 
 private const val TIME_GAP_MIN = 5
+private const val DAY_MIN = 24 * 60
 
 private fun minutesOf(t: String): Int = t.split(":").let { (it.getOrNull(0)?.toIntOrNull() ?: 0) * 60 + (it.getOrNull(1)?.toIntOrNull() ?: 0) }
 

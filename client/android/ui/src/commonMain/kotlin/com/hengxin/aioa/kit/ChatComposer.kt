@@ -2,6 +2,12 @@
 package com.hengxin.aioa.kit
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -53,7 +59,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -269,8 +274,8 @@ fun ChatComposer(
                 if (chipNote.isNotEmpty()) Text(chipNote, c.textSecondary, 12, Modifier.padding(start = 16.dp, top = 6.dp))
                 Row(Modifier.fillMaxWidth().heightIn(min = FIELD_MIN).padding(start = 8.dp, end = 7.dp), verticalAlignment = Alignment.Bottom) {
                     Row(Modifier.padding(vertical = (FIELD_MIN - ROUND_KEY) / 2), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        RoundKey("plus", open, turn = true) { if (extras.isNotEmpty()) onExtras(!extrasOpen) }
-                        onMention?.let { m -> RoundKey("at-sign", false, turn = false, onClick = m) }
+                        RoundKey("plus", "更多", open, turn = true) { if (extras.isNotEmpty()) onExtras(!extrasOpen) }
+                        onMention?.let { m -> RoundKey("at-sign", "提及", false, turn = false, action = m) }
                     }
                     Box(Modifier.weight(1f).padding(start = 10.dp, end = 8.dp, top = 12.dp, bottom = 12.dp)) {
                         if (text.isEmpty()) Text(placeholder, c.textSecondary, INPUT_SP)
@@ -287,7 +292,7 @@ fun ChatComposer(
                         transitionSpec = { (scaleIn(Springs.snappy(), .6f) + fadeIn(tween(120))) togetherWith (scaleOut(tween(85), .6f) + fadeOut(tween(85))) },
                     ) { s ->
                         // 停止是凸起灰钮 + 文字色方块, 与主色发送钮一眼分开
-                        if (s) Box(Modifier.size(SEND_KEY).liuliPress(onStop).raisedSkin(CircleShape), contentAlignment = Alignment.Center) {
+                        if (s) Box(Modifier.size(SEND_KEY).semantics { role = Role.Button; contentDescription = "停止"; onClick { onStop(); true } }.liuliPress(onStop).raisedSkin(CircleShape), contentAlignment = Alignment.Center) {
                             Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(c.text))
                         } else SendKey(onSend)
                     }
@@ -300,13 +305,13 @@ fun ChatComposer(
 
 /** 输入框左边的圆钮 (input-bar.css §4): 28, 玻璃字 10% 底 + 次要色 16 图标; 打开时主色 26% 底 + 主色图标, + 转 45 度 (170ms)。按压回弹同 motion.css §3。 */
 @Composable
-private fun RoundKey(icon: String, open: Boolean, turn: Boolean, onClick: () -> Unit) {
+private fun RoundKey(icon: String, label: String, open: Boolean, turn: Boolean, action: () -> Unit) {
     val c = Aioa.colors
     val spec = liuliSpec(tween<Color>(LiuliMotion.FAST_MS, easing = LiuliMotion.cssEase))
     val bg by animateColorAsState(if (open) c.accent.copy(alpha = OPEN_ALPHA) else c.text.copy(alpha = KEY_ALPHA), spec, label = "key")
     val ink by animateColorAsState(if (open) c.accent else c.textSecondary, spec, label = "ink")
     val deg by animateFloatAsState(if (open && turn) 45f else 0f, liuliSpec(tween(TURN_MS, easing = LiuliMotion.cssEase)), label = "turn")
-    Box(Modifier.size(ROUND_KEY).liuliPress(onClick).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(ROUND_KEY).semantics { role = Role.Button; contentDescription = label; onClick { action(); true } }.liuliPress(action).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
         Icon(icon, ink, 16.dp, Modifier.graphicsLayer { rotationZ = deg })
     }
 }
@@ -320,6 +325,7 @@ private fun SendKey(onSend: () -> Unit) {
     val k by animateFloatAsState(if (pressed) 1f else 0f, liuliSpec(spec), label = "send")
     Box(
         Modifier.size(SEND_KEY)
+            .semantics { role = Role.Button; contentDescription = "发送"; onClick { onSend(); true } }
             .graphicsLayer { val s = 1f - (1f - SEND_SCALE) * k; scaleX = s; scaleY = s; rotationZ = SEND_TURN * k }
             .clip(CircleShape).background(c.accent.copy(alpha = SEND_ALPHA))
             .pointerInput(onSend) { detectTapGestures(onPress = { pressed = true; tryAwaitRelease(); pressed = false }, onTap = { onSend() }) },
