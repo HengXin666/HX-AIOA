@@ -3,15 +3,15 @@ import { CODE_NOT_FOUND, DELETE, GET, PATCH, POST, PUT } from "../constants";
 import { ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json, readJson } from "../http";
 import { rank, roleIn } from "../room-access";
-import { bad, body, forbidden, idParam, mustManageProject, nameArg, newId, ordArg, uidOf } from "./access";
-import { DOMAIN_ID_PREFIX, ERR_NO_DOMAIN, PATH_CHAT_PLACE, PATH_PROJECT_DOMAIN, PATH_PROJECT_DOMAINS, PATH_PROJECT_STARS } from "./constants";
+import { bad, body, forbidden, idParam, mustManageProject, mustOpenProject, nameArg, newId, ordArg, pending, uidOf } from "./access";
+import { DOMAIN_ID_PREFIX, ERR_NO_DOMAIN, PATH_CHAT_PLACE, PATH_PROJECT_DOMAIN, PATH_PROJECT_DOMAINS, PATH_PROJECT_STARS, STATUS_ACTIVE } from "./constants";
 import { chatsMoved, membersOf } from "./sync";
 import { partialView, starsView } from "./view";
 
 const project = (c: ReqCtx, id: string) => partialView(c.core, uidOf(c), [], [id]).projects[0] ?? null;
 
 async function addDomain(c: ReqCtx): Promise<Response> {
-  const p = mustManageProject(c.core.projects, uidOf(c), idParam(c));
+  const p = mustOpenProject(c.core.projects, uidOf(c), idParam(c));
   const name = nameArg((await body(c)).name, true)!;
   const d = c.core.projectFeed.change({ projects: [p.id] }, () => c.core.projects.createDomain({ id: newId(DOMAIN_ID_PREFIX), project: p.id, name }));
   return json({ domain: d, project: project(c, p.id) });
@@ -59,6 +59,7 @@ async function putPlace(c: ReqCtx): Promise<Response> {
   if (raw.project !== null) {
     const pid = typeof raw.project === "string" ? raw.project : "";
     if (!manages(c, uid, pid)) throw forbidden();
+    if (store.project(pid)?.status !== STATUS_ACTIVE) throw pending();
     const domain = typeof raw.domain === "string" && raw.domain ? raw.domain : undefined;
     next = { channel, project: pid, ...(domain ? { domain } : {}), ord: ordArg(raw.ord) ?? (cur?.project === pid ? cur.ord : store.nextPlaceOrd(pid)) };
     const err = selfOwnerOf(channel) ? "个人通知群不能放进项目" : checkPlace(next, (id) => store.domain(id) ?? undefined);
@@ -75,7 +76,7 @@ export function newChatPlace(c: ReqCtx, raw: unknown): Omit<ChatPlace, "channel"
   const b = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
   if (b.project === undefined || b.project === null) return null;
   const pid = typeof b.project === "string" ? b.project : "";
-  mustManageProject(c.core.projects, uidOf(c), pid);
+  mustOpenProject(c.core.projects, uidOf(c), pid);
   const domain = typeof b.domain === "string" && b.domain ? b.domain : undefined;
   const err = checkPlace({ channel: "", project: pid, ...(domain ? { domain } : {}) }, (id) => c.core.projects.domain(id) ?? undefined);
   if (err) throw bad(err);

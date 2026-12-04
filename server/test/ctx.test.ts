@@ -127,7 +127,7 @@ test("渲染: 跨天再写日期头, 单条截断, 总量超出省略最早的�
   assert.ok(r.omitted > 0);
   assert.ok(r.text.length <= 200 + 60);
   assert.equal(r.cursor, r.omitted + 1);
-  assert.ok(r.text.includes(`before=${r.cursor}`));
+  assert.ok(r.text.includes(`续读 anchor=${r.cursor}&before=${r.omitted}`));
   assert.ok(!r.text.includes("#1 "));
 });
 

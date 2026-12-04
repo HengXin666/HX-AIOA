@@ -1,8 +1,8 @@
 import { MAX_TITLE_LENGTH, canManageProject, canSee, type Project, type Workspace } from "@hx-aioa/protocol";
-import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_FORBIDDEN } from "../constants";
+import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_FORBIDDEN } from "../constants";
 import type { ReqCtx } from "../core";
 import { ApiFail, pathParam, readJson } from "../http";
-import { ERR_NAME_EMPTY, ERR_NAME_LONG, ERR_NO_PROJECT, ERR_NOVICE_LOCKED, ERR_NO_WORKSPACE, ROLE_ADMIN, ROLE_MEMBER } from "./constants";
+import { ERR_NAME_EMPTY, ERR_NAME_LONG, ERR_NO_PROJECT, ERR_NOVICE_LOCKED, ERR_NO_WORKSPACE, ERR_PENDING, ROLE_ADMIN, ROLE_MEMBER, STATUS_ACTIVE } from "./constants";
 import type { ProjectStore } from "./store";
 
 export type Body = Record<string, unknown>;
@@ -10,6 +10,7 @@ export type Body = Record<string, unknown>;
 export const forbidden = () => new ApiFail(403, CODE_FORBIDDEN, ERR_FORBIDDEN);
 export const locked = () => new ApiFail(403, CODE_FORBIDDEN, ERR_NOVICE_LOCKED);
 export const bad = (text: string) => new ApiFail(400, CODE_BAD_REQUEST, text);
+export const pending = () => new ApiFail(409, CODE_CONFLICT, ERR_PENDING);
 export const isIn = <T extends string>(list: readonly T[], v: unknown): v is T => (list as readonly unknown[]).includes(v);
 export const roleArg = (v: unknown) => (v === ROLE_ADMIN ? ROLE_ADMIN : ROLE_MEMBER);
 export const newId = (prefix: string) => prefix + crypto.randomUUID().replace(/-/g, "").slice(0, 12);
@@ -60,6 +61,13 @@ export function mustSeeProject(store: ProjectStore, uid: string, id: string): Pr
 export function mustManageProject(store: ProjectStore, uid: string, id: string): Project {
   const p = mustSeeProject(store, uid, id);
   if (!canManageProject(store.viewer(uid, p))) throw forbidden();
+  return p;
+}
+
+/** 管得了且已通过审批: 待审批时连发起人也不能拉人, 建群, 放群, 加域。 */
+export function mustOpenProject(store: ProjectStore, uid: string, id: string): Project {
+  const p = mustManageProject(store, uid, id);
+  if (p.status !== STATUS_ACTIVE) throw pending();
   return p;
 }
 

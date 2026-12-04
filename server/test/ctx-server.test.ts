@@ -4,8 +4,8 @@ import { CTX_HEADER_CURSOR, ctxMention, ctxSourceId, type CtxFilter, type CtxGra
 import { CtxService } from "../src/ctx/service";
 import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
 import { HEADER_CTX_ROOM } from "../src/ctx/listen";
-import { handleCtx } from "../src/ctx/route";
-import { BASE, OWNER_UID, call, chatCore, memberWho } from "./chat-core";
+import { handleCtx, isCtxSocket } from "../src/ctx/route";
+import { BASE, OWNER_UID, call, chatCore, memberWho, ownerWho } from "./chat-core";
 
 const WS = "w:team";
 const G1 = "1001";
@@ -173,4 +173,18 @@ test("send: 机器人身份, 引用带 @, 自己发的不回推给自己, 发言
   const after = await g.get(`/listen?cursor=${q.seq}&wait=0`);
   assert.equal(after.status, 204);
   assert.equal((await g.post("/send", { room: G3, text: "越界" })).status, 403);
+});
+
+test("没有主人账号的部署不发外接令牌: 发出去也是 401", async () => {
+  const t = setup();
+  t.core.users.ownerId = () => "owner";
+  const r = await call(t.core, CTX_GRANT_ROUTES, ownerWho, "POST", "/api/v1/ctx-grants", { name: "A", scope: { kind: "workspace", id: WS }, perms: ["read"] }).catch((e) => ({ status: e.status, body: {} }));
+  assert.equal(r.status, 409);
+  assert.deepEqual(t.ctx.store.grants("owner"), []);
+});
+
+test("WS 监听连接发来的帧 (如 ctx_ack) 一律忽略, 不回错误帧", () => {
+  const ws = (att: object) => ({ deserializeAttachment: () => att }) as unknown as WebSocket;
+  assert.equal(isCtxSocket(ws({ device: "ctx", ctx: "ctx_ab" })), true);
+  assert.equal(isCtxSocket(ws({ device: "d1" })), false);
 });
