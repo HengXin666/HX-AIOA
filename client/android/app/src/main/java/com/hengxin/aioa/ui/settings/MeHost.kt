@@ -119,6 +119,7 @@ private fun Detail(p: SettingsPage, deps: MeDeps, onBack: (() -> Unit)?, toRoot:
         SettingsPage.ACCOUNT -> AccountPage(deps.settings(), saved, onBack)
         SettingsPage.MEMBERS -> MembersPage(onBack)
         SettingsPage.SHARES -> com.hengxin.aioa.ui.share.SharesPage(onBack)
+        SettingsPage.CTX -> com.hengxin.aioa.ui.ctx.CtxPage(chat, onBack)
         SettingsPage.SERVER -> ServerPage(deps.settings(), chat.online, saved, onBack)
         SettingsPage.PROXY -> ProxyPage(deps.settings(), saved, onBack)
         SettingsPage.LINK_LOG -> LinkLogPage(deps.settings(), onBack)

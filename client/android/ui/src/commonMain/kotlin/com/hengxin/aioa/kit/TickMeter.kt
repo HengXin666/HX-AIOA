@@ -35,16 +35,16 @@ data class Readout(val label: String, val value: String)
 
 /**
  * 分段刻度条: 一排细竖格, 按 parts 依次上色 (同一个总量里的几个来源), 剩下的是暗格, 一眼看出还剩多少;
- * 深色时亮格用荧光柱。只有一段时就是带刻度的用量条。
+ * 深色时亮格用荧光柱。只有一段时就是带刻度的用量条; 细格用 gap = [STATUS_GAP], 与状态格同一密度。
  */
 @Composable
-fun TickMeter(parts: List<TickPart>, modifier: Modifier = Modifier, ticks: Int = 48, height: Dp = 22.dp, delayMs: Int = 0) {
+fun TickMeter(parts: List<TickPart>, modifier: Modifier = Modifier, ticks: Int = 48, height: Dp = 22.dp, delayMs: Int = 0, gap: Dp = TICK_GAP) {
     val p = rememberReveal(delayMs, 900)
     val ink = chartInk()
     val empty = ink.track
     val neon = Aioa.tokens.dark
     Canvas(modifier.fillMaxWidth().height(height)) {
-        val gap = TICK_GAP.toPx()
+        val gap = gap.toPx()
         val w = (size.width - gap * (ticks - 1)) / ticks
         val r = CornerRadius(1.dp.toPx())
         // 每格属于哪一段: 按累计比例四舍五入到格, 小于一格的段至少占一格
@@ -80,13 +80,14 @@ fun TickLegend(parts: List<TickPart>, modifier: Modifier = Modifier) {
     }
 }
 
-/** 大读数: 小标签, 大数字 (细体) + 单位, 可接一行说明; 活动卡的 CPU / 内存 那种。 */
+/** 大读数: 小标签, 大数字 (细体) + 单位, 可接一行说明; 活动卡的 CPU / 内存 那种。tone 非空时数字按 [DataTone] 上语义色 (同数据卡)。 */
 @Composable
-fun BigReadout(label: String, value: String, modifier: Modifier = Modifier, unit: String = "", note: String = "", sizeSp: Int = BIG_NUMBER_SP) {
+fun BigReadout(label: String, value: String, modifier: Modifier = Modifier, unit: String = "", note: String = "", sizeSp: Int = BIG_NUMBER_SP, tone: DataTone? = null) {
     val c = Aioa.colors
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, c.textSecondary, 11, weight = FontWeight.Medium)
-        BigNumber(value, unit, sizeSp)
+        if (tone == null) BigNumber(value, unit, sizeSp)
+        else BigNumber(value, unit, sizeSp, color = tone.color(), weight = FontWeight.Normal)
         if (note.isNotEmpty()) Text(note, c.textSecondary, 12)
     }
 }

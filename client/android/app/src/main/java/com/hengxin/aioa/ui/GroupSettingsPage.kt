@@ -138,6 +138,8 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
                     GiToggle("显示 \"正在输入\"", meta?.hideTyping != true, true) { dir.setHideTyping(group, !it) }
                     if (!dm) GiToggle("显示${Constants.CLOUD_AGENT} 正在监听", meta?.hideListening != true, true) { dir.setHideListening(group, !it) }
                 }
+                // 外接令牌 (#266): 只有群主能关, 关了所有外接令牌都读不到也发不进本群
+                if (owner && !memo) GiToggle("允许外接读取", meta?.ctx != false, true, "外部 Agent 凭外接令牌读本群, 被 @ 时回帖") { dir.setCtx(group, it) }
             }
             val leave = meta?.shared == true && meta.role != ROLE_OWNER
             if (owner || leave) GiSection("") {
