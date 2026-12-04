@@ -52,11 +52,23 @@ data class ChartPalette(
     fun fill(c: Color, strong: Boolean = false): Color = c.copy(alpha = if (strong) 0.85f else if (dark) 0.5f else 0.4f)
 }
 
-/** 当前主题下的图表调色板。 */
+/** 当前主题下的图表调色板; 在琉璃里系列色对玻璃补到 3:1, 网格与空轨取 [chartInk]。 */
 @Composable
 fun chartPalette(): ChartPalette {
     val t = Aioa.tokens
-    return remember(t) { chartPaletteOf(t.colors, t.dark) }
+    val ink = chartInk()
+    val liuli = LocalLiuli.current
+    return remember(t, ink, liuli) { chartPaletteOf(t.colors, t.dark).let { if (liuli) it.onGlass(ink) else it } }
+}
+
+/** 琉璃上的一套: 图形色经 [ChartInk.fix], 网格 / 空轨 / 热力格底换成玻璃墨色。 */
+fun ChartPalette.onGlass(ink: ChartInk): ChartPalette {
+    val p = ink.fix(primary)
+    return copy(
+        primary = p, accent = ink.fix(accent), success = ink.fix(success), warning = ink.fix(warning), danger = ink.fix(danger),
+        neutral = ink.fix(neutral), teal = ink.fix(teal), amber = ink.fix(amber), green = ink.fix(green), series = series.map(ink::fix),
+        heat = listOf(ink.track) + (1..HEAT_STOPS.size).map { heatTint(ink.track, p, it) }, grid = ink.grid, track = ink.track,
+    )
 }
 
 /**
@@ -100,11 +112,11 @@ fun contrastOf(a: Color, b: Color): Float {
 }
 
 /** 对比度不够时往远离底色的方向 (浅色变暗, 深色变亮) 一点点混, 色相不变。 */
-fun ensureContrast(x: Color, bgs: List<Color>, dark: Boolean, min: Float = CHART_MIN_CONTRAST): Color {
+fun ensureContrast(x: Color, bgs: List<Color>, dark: Boolean, min: Float = CHART_MIN_CONTRAST, maxMix: Float = FIX_MAX): Color {
     val toward = if (dark) Color.White else Color.Black
     var k = 0f
     var out = x
-    while (bgs.minOf { contrastOf(out, it) } < min && k < FIX_MAX) {
+    while (bgs.minOf { contrastOf(out, it) } < min && k < maxMix) {
         k += FIX_STEP
         out = lerp(x, toward, k)
     }
