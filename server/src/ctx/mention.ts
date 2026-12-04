@@ -63,9 +63,9 @@ async function chatBots(c: ReqCtx): Promise<Response> {
   const uid = readerOf(c, channel);
   const now = Date.now();
   const bots: CtxChatBot[] = [];
-  for (const g of c.core.ctx.store.all()) {
+  for (const g of c.core.ctx.store.live(now)) {
     const u = c.core.users.get(g.uid);
-    if (g.expires <= now || !u || !ctxSees(c.core, g, channel)) continue;
+    if (!u || !ctxSees(c.core, g, channel)) continue;
     const canMention = g.perms.includes("listen") && g.triggers.includes("mention") && ctxMentionAllows(g, uid);
     bots.push({ id: ctxMention(g.id), name: await botName(c.core, g), issuer: { id: u.id, name: u.display || u.name }, canMention });
   }
