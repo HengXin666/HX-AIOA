@@ -104,7 +104,7 @@ fun LinkTimelineVisual(tick: Int) {
         Axis()
         val shown = data.counts.filter { it.second.any { n -> n > 0 } }
         Text("计数按小时 (快照之差)", c.text, 13, Modifier.padding(top = 6.dp), weight = FontWeight.Medium)
-        if (shown.isEmpty()) Text("还没有快照: 后台服务每次看门狗唤醒时记一次, 至少隔 10 分钟", c.textSecondary, 12, maxLines = 2)
+        if (shown.isEmpty()) com.hengxin.aioa.kit.KitQuiet("还没有快照: 后台服务每次看门狗唤醒时记一次, 至少隔 10 分钟")
         shown.forEach { (k, arr) -> TrackRow(k.label, arr.sum()) { HourStrip(arr, pal.chart2, Modifier.weight(1f).height(LANE_H)) } }
         if (shown.isNotEmpty()) Axis()
     }

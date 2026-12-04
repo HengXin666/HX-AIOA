@@ -94,7 +94,7 @@ fun SpaceIconSheet(title: String, current: String, changed: Boolean, onPick: (St
             Text("可传 ${SpaceIconImport.MIMES_HINT}, 会缩成 96px 的 PNG; 只用单色或 currentColor 的 SVG 跟主题变色", c.textSecondary, 12, maxLines = 2)
             err?.let { Text(it, c.danger, 12) }
             Field(query, { query = it }, Modifier.fillMaxWidth(), placeholder = "搜图标, 如 server, 服务器")
-            if (names.isEmpty()) Text("没有匹配的图标", c.textSecondary, 13, Modifier.padding(4.dp))
+            if (names.isEmpty()) com.hengxin.aioa.kit.KitQuiet("没有匹配的图标", Modifier.padding(horizontal = 4.dp), icon = "search")
             LazyVerticalGrid(GridCells.Adaptive(52.dp), Modifier.fillMaxWidth().heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(names, key = { it }) { n ->
                     val on = n == current

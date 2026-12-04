@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,18 +29,10 @@ internal val STATION_PINS = listOf("terminal" to ("nas-01" to "终端 · 在线"
 @Composable
 private fun HoldBox(content: @Composable () -> Unit) = Box { content() }
 
+// 同 App ResTiles.Grid: 按宽度排列数 (每块不窄于 minCell, 至少 2 块), weight 在网格的外层 Box 上
 @Composable
-private fun <T> Grid(items: List<T>, cols: Int, tile: @Composable (T, Modifier) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        items.chunked(cols).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // 砖外面还套着长按菜单 (一层 Box), weight 传进去会落空, 第一块吃满整行把同行其余挤成 0 宽
-                row.forEach { Box(Modifier.weight(1f)) { tile(it, Modifier.fillMaxWidth()) } }
-                repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
-            }
-        }
-    }
-}
+private fun <T> Grid(items: List<T>, minCell: androidx.compose.ui.unit.Dp, tile: @Composable (T, Modifier) -> Unit) =
+    AdaptiveGrid(items, minCell = minCell, gap = 8.dp, minCols = 2) { tile(it, Modifier.fillMaxWidth()) }
 
 @Composable
 private fun TileMeter(label: String, pct: Float) {
@@ -60,10 +53,11 @@ fun ResourceStationPage() {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             PageBar("资源", {})
-            Column(Modifier.padding(horizontal = PAGE_MARGIN), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // 同 App StationRoot: 限宽 PAGE_MAX 居中, 第一块小标题不空出一大截
+            Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = PAGE_MAX).padding(start = PAGE_MARGIN, end = PAGE_MARGIN, top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column {
-                    SectionTitle("钉住")
-                    Grid(STATION_PINS, 3) { (icon, t), m ->
+                    SectionTitle("钉住", top = SECTION_FIRST)
+                    Grid(STATION_PINS, 112.dp) { (icon, t), m ->
                         HoldBox { Panel(m.height(64.dp)) {
                             Row(Modifier.padding(horizontal = 12.dp).weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Icon(icon, c.text, 20.dp)
@@ -77,7 +71,7 @@ fun ResourceStationPage() {
                 }
                 Column {
                     SectionTitle("主机 · 3 台", action = "添加")
-                    Grid(STATION_HOSTS.withIndex().toList(), 2) { (i, h), m ->
+                    Grid(STATION_HOSTS.withIndex().toList(), 156.dp) { (i, h), m ->
                         HoldBox { Panel(m.heightIn(min = 120.dp)) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -100,7 +94,7 @@ fun ResourceStationPage() {
                 }
             }
         }
-        Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = PAGE_MARGIN, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.align(Alignment.BottomCenter).widthIn(max = PAGE_MAX).fillMaxWidth().padding(horizontal = PAGE_MARGIN, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("钉住", "主机", "存储", "代码", "空间").forEachIndexed { i, s -> Chip(s, i == 0) {} }
         }
     }

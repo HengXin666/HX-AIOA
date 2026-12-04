@@ -330,9 +330,9 @@ fun BoxScope.ChatToast(text: String?, bottom: Dp) {
 @Composable
 fun ChatHeader(title: String, count: Int, sub: String, live: Boolean = false, onBack: () -> Unit = {}, onMore: () -> Unit = {}, badge: Int = 0, back: String = "chevron-left", onTitle: (() -> Unit)? = null) {
     val c = Aioa.colors
-    Row(Modifier.fillMaxWidth().height(BAR_HEIGHT).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.clip(RoundedCornerShape(12.dp)).pressable(onBack).padding(end = if (badge > 0) 6.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Icon(back, c.text, 22.dp) }
+    Row(Modifier.fillMaxWidth().height(BAR_HEIGHT).padding(horizontal = BAR_EDGE), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.clip(RoundedCornerShape(AioaShape.control)).pressable(onBack).padding(end = if (badge > 0) 6.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(BAR_BUTTON), contentAlignment = Alignment.Center) { Icon(back, c.text, 22.dp) }
             // 别处的未读数: 返回钮右边一个小计数, 提示回列表还有消息
             if (badge > 0) CountChip(badge)
         }
