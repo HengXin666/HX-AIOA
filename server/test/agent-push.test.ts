@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SETUP_TASK_MARK, type ChatAgent } from "@hx-aioa/protocol";
-import { agentPush, setupFor } from "../src/agent-push-prompt";
-import { agentSetup } from "../src/agent-prompt";
+import { agentPush, agentSetup, setupFor } from "../src/agent-prompt";
 import { notePushed } from "../src/agent-sync";
 import { CHAT_ROUTES } from "../src/api-chats";
 import { ChatStore } from "../src/chat-store";
 import type { Core, Principal } from "../src/core";
 import { memSql } from "./sql";
+import { DEFAULT_BOOK } from "../src/prompts/book";
 
 // 仅推送接法 (#168 #201): 接入语, 完整接入不再有退路, 新建时存接法, 第一次推送算接入
 const BASE = "https://aioa.example.com";
@@ -58,6 +58,7 @@ function setup() {
   let n = 0;
   const core = {
     chats,
+    prompts: DEFAULT_BOOK,
     rooms: { members: () => [] },
     sockets: { toAllClients() {}, toV1Clients() {}, toEach() {}, chatSockets: () => [] },
     registry: {

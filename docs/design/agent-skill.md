@@ -74,7 +74,7 @@
 - 算法: 单次成本 = 两次重算之间总额度涨幅 / 期间触发次数 (14 个样本滑动平均, 没样本按 0.5%); 每天次数 = min(剩余总额度 x 0.9 / c / 距重置天数, 剩余今日额度 x 0.9 / c), 没给额度时保持现有每天次数; 各小时次数 ∝ sqrt(到达率), 单小时不超过 60 / 最短间隔; 历史不足 7 天或少于 10 条时均匀分布。
 - 模型侧怎么做 (读额度, 改定时, 主人指定定时后的权衡) 写在 `skills/hx-aioa/references/schedule.md`。
 
-### 两种提示词 (`server/src/agent-prompt.ts`)
+### 两种提示词 (`server/src/agent-prompt.ts` 拼装, 默认正文在 `server/src/prompts/*.md`, 主账号可在提示词页覆盖, 见 `docs/api/prompts.md`)
 
 - 接入语 (新建或轮换 key 时, 含密钥)。开头先写清是谁的服务, 要做什么, 密钥能干什么, 每一步标注作用与源码目录; 只看到 "下载脚本 + 登录密钥 + 建定时任务" 的宿主会拒绝执行。任务单独一段, 上下空行加分隔线, 没写任务时是醒目的占位, 主人复制后在那里改, 不会加在最后; 对主人不说 "触发语", 只说定时任务的内容 (#165)。
 - 接入语只留装法, 定时内容与授权 (#201): 每轮怎么做 (看反馈, 去重, 推送格式, 定时建议, `me --trigger`) 都在 skill 里, 不在接入语里重复。
@@ -116,8 +116,8 @@
 - 仅推送 (`mode: "push"`): 同样必须装命令行与核心 skill (服务端在 Cloudflare 后面, 手写 curl 过不了人机验证)。用 Agent 自己的定时跑 "要你做的事", 定时内容是 `按 hx-aioa skill 的仅推送接法处理群 "<群名>" 一轮。每轮任务: <任务>`; 接入语只留装法, 授权与信息流群的一句提示, 每轮的做法在 SKILL.md 的 "仅推送接法" 一节: 每轮先 `hxaioa memory` 与 `hxaioa read --new` 看主人的回话, 按反馈调整推送 (说好的多推, 不要的少推, 记进长期记忆), 有新结果用 `hxaioa send` 或 feed 推到本群, 没有新的不推。不逐条回复群消息, 不跑 `next` / `watch`。写法见 [agent-push.md](../agent-push.md) 与 SKILL.md 的 "仅推送接法"。
 - 不给退路 (#201): 以前完整接入语末尾有一句 "宿主不允许被外部系统驱动时改用仅推送, 不装东西用 curl 推", 结果 Agent 总是直接走这条退路, 而手写 curl 又过不了 Cloudflare。现在两种接入语都只写一条路: 装命令行与 skill。
 - 更新: 命令行与 skill 不会自己更新, Agent 也不主动找新版本; 只在 hxaioa 提示 "可用更新" (或主人在群里回 "同意更新") 时运行 `hxaioa update`。
-- 实现: `AgentRequest.mode` 只在新建时定, 存在 `ChatAgent.mode` (不写为完整接入); 新建, 轮换密钥与取接入语都按它生成 (`server/src/agent-push-prompt.ts` 的 `setupFor`)。仅推送的 Agent 不报到, 第一次推送成功 (轮换或改设置后的第一次也算) 就记 `joined`, 清 `pending`; 不发 "专属指令已更新"。可读的群要开本群, 否则看不到主人的反馈 (接入状态里提示 "读不到本群")。
-- 两种接入语都算接入语模板, 改动要升核心 skill 大号 (check:plugins 同时比较 `agent-prompt.ts` 与 `agent-push-prompt.ts`)。
+- 实现: `AgentRequest.mode` 只在新建时定, 存在 `ChatAgent.mode` (不写为完整接入); 新建, 轮换密钥与取接入语都按它生成 (`server/src/agent-prompt.ts` 的 `setupFor`)。仅推送的 Agent 不报到, 第一次推送成功 (轮换或改设置后的第一次也算) 就记 `joined`, 清 `pending`; 不发 "专属指令已更新"。可读的群要开本群, 否则看不到主人的反馈 (接入状态里提示 "读不到本群")。
+- 两种接入语都算接入语模板, 默认正文改动要升核心 skill 大号 (check:plugins 比较 `server/src/prompts/` 里 "接入语" 组的 .md)。主账号在提示词页的运行时覆盖不经这道门禁, 专属指令的版本随正文变, Agent 按 guide 帧重新拉取。
 
 ### 大更新提醒 (服务端)
 
@@ -169,4 +169,4 @@
 - `skills/hx-aioa/manifest.json` 版本 = `CORE_SKILL_VERSION`; manifest 列的文件都存在, 目录里没有多余文件。
 - `skills/hx-aioa/manifest.json` 的 `cli` = 协议 `CLI_VERSION` = `cli/package.json` 的 version (#166)。
 - 有 `agent.skill` 的插件必须有 `skill/manifest.json` 且版本一致。
-- 设 `BASE` 时: 插件 skill 文件或接入语模板 (`agent-prompt.ts` 里的触发语与接入语函数) 改了而对应版本没升, 报错; 接入语或触发语模板改了必须升核心大号。
+- 设 `BASE` 时: 插件 skill 文件或接入语模板 (`server/src/prompts/` 里 "接入语" 组的默认正文) 改了而对应版本没升, 报错; 接入语或触发语模板改了必须升核心大号。

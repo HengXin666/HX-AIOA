@@ -10,6 +10,7 @@ import { RoomStore } from "../src/rooms";
 import { type Attachment, Sockets } from "../src/sockets";
 import { EventStore, groupOf } from "../src/store";
 import { memSql } from "./sql";
+import { DEFAULT_BOOK } from "../src/prompts/book";
 
 // 群聊相关测试的公共夹具: 真的 ChatStore / RoomStore / EventStore / Sockets, 账号与连接是假的
 export const OWNER_UID = "u_owner";
@@ -43,6 +44,7 @@ export function chatCore(ids: string[] = []) {
     projectFeed,
     sockets,
     pipeline,
+    prompts: DEFAULT_BOOK,
     presence: { sent() {}, polled() {} },
     users: { get: (id: string) => people.get(id) ?? null, find: (id: string) => people.get(id) ?? null, ownerId: () => OWNER_UID },
   });

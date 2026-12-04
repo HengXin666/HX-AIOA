@@ -2,17 +2,15 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { CLI_VERSION, CORE_SKILL, CORE_SKILL_VERSION, parseSkillVer, type PluginManifest } from "@hx-aioa/protocol";
+import { CLI_VERSION, CORE_SKILL, CORE_SKILL_VERSION, parseSkillVer, PROMPT_DEFS, type PluginManifest } from "@hx-aioa/protocol";
 
 const MANIFEST = "manifest.json";
 const SKILL_DIR = "skill";
 const CORE_DIR = join("skills", CORE_SKILL);
-const PROMPT_FILE = join("server", "src", "agent-prompt.ts");
-// 仅推送接入语 (#168) 也算接入语模板
-const PUSH_PROMPT_FILE = join("server", "src", "agent-push-prompt.ts");
+// 提示词默认正文 (#313): 接入语与触发语 (含仅推送, #168) 是 "接入语" 组, 外接机器人那条与 skill 无关
+const PROMPT_DIR = join("server", "src", "prompts");
+const SETUP_PROMPTS = PROMPT_DEFS.filter((d) => d.group === "接入语" && d.id !== "ctx-grant-prompt").map((d) => join(PROMPT_DIR, `${d.id}.md`));
 const CLI_PACKAGE = join("cli", "package.json");
-// 旧专属指令 (给没装 skill 的 Agent), 改它不影响接入语与触发语
-const LEGACY_FNS = ["agentGuide", "feedSection"];
 
 type SkillManifest = { name?: unknown; version?: unknown; cli?: unknown; files?: unknown };
 
@@ -73,7 +71,7 @@ export function checkSkills(repo: string, root: string, ms: PluginManifest[], er
   if (existsSync(core)) {
     checkSkillDir(core, CORE_SKILL, CORE_SKILL_VERSION, CORE_DIR, errors);
     checkCliPin(repo, core, errors);
-  } else if (existsSync(join(repo, PROMPT_FILE))) errors.push(`缺少核心 skill 目录 ${CORE_DIR}`);
+  } else if (existsSync(join(repo, PROMPT_DIR))) errors.push(`缺少核心 skill 目录 ${CORE_DIR}`);
   for (const m of ms) {
     const dir = join(root, m.id, SKILL_DIR);
     const ver = m.agent?.skill;
@@ -109,22 +107,6 @@ function versionAt(cwd: string, base: string, path: string, pick: (j: Record<str
   }
 }
 
-/** 接入语与触发语模板: 去掉旧专属指令的函数, 注释和空行后剩下的文本。 */
-export function promptTemplates(src: string): string {
-  const lines = src.split("\n");
-  const out: string[] = [];
-  for (let i = 0; i < lines.length; i++) {
-    const head = /^(?:export\s+)?function\s+(\w+)/.exec(lines[i]!);
-    if (head && LEGACY_FNS.includes(head[1]!)) {
-      while (i < lines.length && lines[i] !== "}") i++;
-      continue;
-    }
-    const t = lines[i]!.trim();
-    if (t && !t.startsWith("//")) out.push(t);
-  }
-  return out.join("\n");
-}
-
 function bumpError(label: string, from: string, to: string, needMajor: boolean): string | null {
   const a = parseSkillVer(from);
   const b = parseSkillVer(to);
@@ -155,15 +137,12 @@ export function checkSkillBumps(base: string, repo: string, root: string, ms: Pl
     const e = bumpError(`${CORE_DIR} 改了, ${MANIFEST} 的 version`, oldCore, now, false);
     if (e) errors.push(e);
   }
-  const before = showAt(repo, base, PROMPT_FILE);
-  const promptPath = join(repo, PROMPT_FILE);
-  if (before === null || !existsSync(promptPath)) return;
-  const pushPath = join(repo, PUSH_PROMPT_FILE);
-  const pushBefore = showAt(repo, base, PUSH_PROMPT_FILE) ?? "";
-  const pushNow = existsSync(pushPath) ? readFileSync(pushPath, "utf8") : "";
-  const promptChanged = promptTemplates(before) !== promptTemplates(readFileSync(promptPath, "utf8")) || promptTemplates(pushBefore) !== promptTemplates(pushNow);
+  // 基线里还没有这些 .md 的 (迁到注册表之前) 不查
+  const before = SETUP_PROMPTS.map((f) => showAt(repo, base, f));
+  if (before.every((t) => t === null)) return;
+  const promptChanged = SETUP_PROMPTS.some((f, i) => (before[i] ?? "") !== (existsSync(join(repo, f)) ? readFileSync(join(repo, f), "utf8") : ""));
   if (promptChanged) {
-    const e = bumpError(`${PROMPT_FILE} 或 ${PUSH_PROMPT_FILE} 的接入语或触发语模板改了, 核心 skill`, oldCore, now, true);
+    const e = bumpError(`${PROMPT_DIR} 的接入语或触发语默认正文改了, 核心 skill`, oldCore, now, true);
     if (e) errors.push(e);
   }
 }

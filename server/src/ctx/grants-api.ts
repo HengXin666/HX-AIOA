@@ -22,6 +22,7 @@ import { CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, GET, POST, PUT }
 import { ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json } from "../http";
 import { bad, body, idParam, uidOf } from "../projects/access";
+import { DEFAULT_BOOK, say, type PromptBook } from "../prompts/book";
 import { issuerSeesScope } from "./access";
 import { CTX_NAME_MAX, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_NAME, ERR_CTX_NAME_TAKEN, ERR_CTX_PERMS, ERR_CTX_SCOPE } from "./constants";
 
@@ -44,14 +45,8 @@ function scopeArg(v: unknown): CtxScope {
   return { kind, id: s.id } as CtxScope;
 }
 
-export function promptOf(base: string, name: string, token: string): string {
-  return [
-    `你是外接机器人 "${name}", 可以读 HX-AIOA 的聊天上下文, 被 @ 时干活。`,
-    "1. 安装 CLI hxaioa (见仓库 README), 然后登录:",
-    `   hxaioa ctx login ${base} ${token}`,
-    "2. 后台循环 `hxaioa ctx listen`, 每收到一个触发包就按里面的要求干活, 用 `hxaioa ctx send <群> <文字> --reply <seq>` 回帖。",
-    "3. 需要更多上下文时用 `hxaioa ctx read` / `thread` / `search`。令牌只给你一个人, 不要外传。",
-  ].join("\n");
+export function promptOf(base: string, name: string, token: string, book: PromptBook = DEFAULT_BOOK): string {
+  return say(book, "ctx-grant-prompt", { name, base, token });
 }
 
 async function issue(c: ReqCtx): Promise<Response> {
@@ -74,7 +69,7 @@ async function issue(c: ReqCtx): Promise<Response> {
   const ttlDays = Math.min(Math.max(1, Math.floor(want)), CTX_TTL_MAX_DAYS);
   const req: CtxGrantCreate & { ttlDays: number } = { name, scope, perms: b.perms, ttlDays, ...(triggers ? { triggers } : {}), ...(filter ? { filter } : {}) };
   const { grant, token } = await c.core.ctx.store.issue(uid, req, now);
-  return json({ grant, token, prompt: promptOf(baseOf(c.url), name, token) } satisfies CtxGrantIssued);
+  return json({ grant, token, prompt: promptOf(baseOf(c.url), name, token, c.core.prompts) } satisfies CtxGrantIssued);
 }
 
 function list(c: ReqCtx): Response {

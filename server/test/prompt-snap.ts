@@ -1,8 +1,7 @@
 // 提示词默认正文的快照用例: 迁到注册表前后用同一组入参渲染, 结果必须一致
 import { writeFileSync } from "node:fs";
 import type { ChatAgent, FeedTag } from "@hx-aioa/protocol";
-import { agentGuide, agentTrigger } from "../src/agent-prompt";
-import { pushTrigger, setupFor } from "../src/agent-push-prompt";
+import { agentGuide, agentTrigger, pushTrigger, setupFor } from "../src/agent-prompt";
 import { warnText } from "../src/agent-want";
 import { promptOf } from "../src/ctx/grants-api";
 import { renderTask } from "../src/plugins/store";

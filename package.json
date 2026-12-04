@@ -13,6 +13,7 @@
     "check:plugins": "node --import tsx tools/check-plugins.ts --all",
     "build:index": "node --import tsx tools/build-index.ts",
     "gen:ui-docs": "node --import tsx tools/gen-ui-docs.ts",
+    "gen:prompts": "node --import tsx tools/gen-prompts.ts",
     "gen:kit-gallery": "node --import tsx tools/gen-kit-gallery.ts",
     "kit:shots": "node --import tsx tools/kit-shots.ts",
     "check:kit": "node --import tsx tools/check-kit.ts && node --import tsx tools/gen-kit-gallery.ts --check && node --import tsx tools/gen-ui-docs.ts --check",

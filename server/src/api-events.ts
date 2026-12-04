@@ -85,7 +85,7 @@ export async function writeEvent(core: Core, who: Principal, input: EventInput, 
   }
   const target = input.channel ?? origin.sourceInfo?.channel;
   if (target && input.kind === "event") {
-    const bad = feedGuard(core.chats.chat(target), input.data as Record<string, unknown> | undefined, who.owner);
+    const bad = feedGuard(core.chats.chat(target), input.data as Record<string, unknown> | undefined, who.owner, core.prompts);
     if (bad) throw new ApiFail(bad.status, bad.code, bad.text);
   }
   const ev = await core.pipeline.fromInput(input, origin);

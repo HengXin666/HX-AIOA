@@ -1,4 +1,5 @@
-import { PLUGIN_VAR_BASE, PLUGIN_VAR_CHANNEL, PLUGIN_VAR_TITLE, type MajorChange, type PluginInstall } from "@hx-aioa/protocol";
+import { renderPrompt, type MajorChange, type PluginInstall } from "@hx-aioa/protocol";
+import { DEFAULT_BOOK, say, type PromptBook } from "../prompts/book";
 import { todoGuide } from "./todo-guide";
 
 type Row = { id: string; body: string };
@@ -68,14 +69,14 @@ export class PluginStore {
 
   /** 专属指令里的 "插件任务" 一节: 模板替换占位符, 再附上待办接口。 */
   // gh: 清单声明了 GitHub issue 服务且主人这里有提供者 (core.l2a.grants), 指令里多一节 issue 接口
-  promptFor(id: string, base: string, channel: string, title: string, gh = false): string | undefined {
+  promptFor(id: string, base: string, channel: string, title: string, gh = false, book: PromptBook = DEFAULT_BOOK): string | undefined {
     const s = this.all().get(id);
-    return s ? renderTask(s.name, s.prompt, base, channel, title, gh) : undefined;
+    return s ? renderTask(s.name, s.prompt, base, channel, title, gh, book) : undefined;
   }
 }
 
-/** 插件模板代入群和地址, 拼上服务端生成的待办接口说明。 */
-export function renderTask(name: string, prompt: string, base: string, channel: string, title: string, gh = false): string {
-  const body = prompt.replaceAll(PLUGIN_VAR_CHANNEL, channel).replaceAll(PLUGIN_VAR_TITLE, title).replaceAll(PLUGIN_VAR_BASE, base).trim();
-  return [`## 插件任务: ${name}`, "", body, "", todoGuide(base, channel, gh)].join("\n");
+/** 插件模板 (插件所有) 代入群和地址, 拼上服务端生成的待办接口说明。 */
+export function renderTask(name: string, prompt: string, base: string, channel: string, title: string, gh = false, book: PromptBook = DEFAULT_BOOK): string {
+  const body = renderPrompt(prompt, { channel, title, base }).trim();
+  return say(book, "plugin-task", { name, body, todo: todoGuide(channel, gh, book) });
 }
