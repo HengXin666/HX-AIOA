@@ -3,6 +3,7 @@ import type { Core } from "../core";
 import { sendFrame } from "../sockets";
 import { groupOf } from "../store";
 import { CTX_RATE_PER_MIN, CTX_REVOKED_CODE, CTX_WS_TAG_PREFIX, ERR_CTX_TOKEN } from "./constants";
+import { mentionAllowed } from "./mention";
 import { chainOf } from "./read";
 import { CtxStore } from "./store";
 import { CtxReader } from "./view";
@@ -13,7 +14,7 @@ type Waiter = (ev: Envelope | null) => void;
 const AGENT_SOURCE_TYPE = "agent";
 const MINUTE_MS = 60_000;
 
-/** 这条消息触发这把令牌吗: 结构化 @ 了它, 不是它自己, 不是颁发账号自己的 Agent / 外接, 群可见且没被过滤掉。 */
+/** 这条消息触发这把令牌吗: 结构化 @ 了它, 不是它自己, 不是颁发账号自己的 Agent / 外接, 发送者在 mention 允许内, 群可见且没被过滤掉。 */
 export function fires(rd: CtxReader, ev: Envelope): boolean {
   const g = rd.grant;
   if (ev.deleted || !g.perms.includes("listen") || !g.triggers.includes("mention")) return false;
@@ -21,6 +22,7 @@ export function fires(rd: CtxReader, ev: Envelope): boolean {
   const core = rd.core;
   if (ev.source.type === AGENT_SOURCE_TYPE && g.uid === core.users.ownerId()) return false;
   if (ev.source.type === CTX_SOURCE_TYPE && ev.source.id.startsWith(CTX_MENTION_PREFIX) && core.ctx.store.grant(ev.source.id.slice(CTX_MENTION_PREFIX.length))?.uid === g.uid) return false;
+  if (!mentionAllowed(core, g, ev)) return false;
   return rd.sees(groupOf(ev) ?? undefined) && rd.msg(ev) !== null;
 }
 

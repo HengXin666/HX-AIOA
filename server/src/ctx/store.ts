@@ -26,6 +26,7 @@ export class CtxStore {
       expires: now + req.ttlDays * DAY_MS,
     };
     if (req.filter) grant.filter = req.filter;
+    if (req.mention) grant.mention = req.mention;
     this.sql.exec("INSERT INTO ctx_grant (id, hash, uid, body) VALUES (?, ?, ?, ?)", grant.id, await sha256(token), uid, JSON.stringify(grant));
     return { grant, token };
   }
@@ -52,6 +53,14 @@ export class CtxStore {
 
   grants(uid: string): CtxGrant[] {
     return this.sql.exec<BodyRow>("SELECT body FROM ctx_grant WHERE uid = ? ORDER BY id", uid).toArray().map((r) => JSON.parse(r.body) as CtxGrant);
+  }
+
+  all(): CtxGrant[] {
+    return this.sql.exec<BodyRow>("SELECT body FROM ctx_grant ORDER BY id").toArray().map((r) => JSON.parse(r.body) as CtxGrant);
+  }
+
+  update(g: CtxGrant): void {
+    this.sql.exec("UPDATE ctx_grant SET body = ? WHERE id = ?", JSON.stringify(g), g.id);
   }
 
   revoke(uid: string, id: string): boolean {

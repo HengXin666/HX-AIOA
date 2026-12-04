@@ -8,6 +8,7 @@ import { groupOf } from "../store";
 import { CTX_TEXT_MAX, ERR_CTX_PERM, ERR_CTX_REPLY, ERR_CTX_TEXT } from "./constants";
 import { bad, gone, roomDenied } from "./read";
 import type { CtxReq } from "./route";
+import { botName } from "./mention";
 import { CtxReader } from "./view";
 
 const ROUTE_ROOM: RouteInfo = { action: "push", channels: ["ws"], reason: "外接回帖" };
@@ -41,7 +42,7 @@ export async function send(c: CtxReq): Promise<Response> {
   const core = c.core;
   if (!core.rooms.member(body.room, g.uid)) joinOnSend(core, body.room, g.uid);
   const shared = core.rooms.shared(body.room);
-  const source = { id: ctxSourceId(g.id), name: g.name, type: CTX_SOURCE_TYPE };
+  const source = { id: ctxSourceId(g.id), name: await botName(core, g), type: CTX_SOURCE_TYPE };
   const ev = await core.pipeline.fromInput(input, { source }, shared ? ROUTE_ROOM : ROUTE_SELF);
   core.presence.sent(body.room, source.id);
   return json({ seq: ev.seq, ts: ev.ts } satisfies CtxSendResult);
