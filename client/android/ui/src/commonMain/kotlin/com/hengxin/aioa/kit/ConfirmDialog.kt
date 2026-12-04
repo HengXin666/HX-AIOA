@@ -20,8 +20,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-private const val CANCEL = "取消"
-private const val FAILED = "操作失败"
+internal const val CANCEL = "取消"
+internal const val FAILED = "操作失败"
 private val CARD_MAX = 360.dp
 
 /** 与 HX-UI ConfirmDialog 的 tone 同名: Destructive 用于停止, 删除这类结束进程或不能撤销的操作, 主按钮变红。 */

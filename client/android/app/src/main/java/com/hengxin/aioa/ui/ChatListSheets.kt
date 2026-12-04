@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.proto.DomainView
 import com.hengxin.aioa.proto.notifyLabel
+import com.hengxin.aioa.ui.bus.NewProjectDialog
 import com.hengxin.aioa.ui.chat.ActionSheet
 import com.hengxin.aioa.ui.chat.ROLE_OWNER
 import com.hengxin.aioa.ui.chat.SheetAction
@@ -18,6 +19,7 @@ import com.hengxin.aioa.ui.chat.SheetAction
 internal sealed interface ListDialog {
     data object NewGroup : ListDialog
     data object Join : ListDialog
+    data object NewProject : ListDialog
     data class Actions(val group: String) : ListDialog
     data class Notify(val group: String) : ListDialog
     data class DomainNotify(val domain: DomainView) : ListDialog
@@ -44,6 +46,7 @@ internal fun ListDialogs(model: ChatModel, dialog: ListDialog?, set: (ListDialog
             if (ok && d.group != null) g.tags.assign(d.group, g.tags.of(d.group).toSet() + name.trim())
             ok
         }
+        ListDialog.NewProject -> NewProjectDialog(model, close)
         ListDialog.NewGroup -> NameDialog("新建群", "例如 新闻", close) { name -> g.directory.createGroup(name) { g.openGroup(it) } }
         ListDialog.Join -> JoinDialog(g.pendingInvite.orEmpty(), { close(); g.pendingInvite = null }) { channel ->
             close()

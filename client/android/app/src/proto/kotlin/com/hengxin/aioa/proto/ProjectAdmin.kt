@@ -1,17 +1,8 @@
 package com.hengxin.aioa.proto
 
-import com.hengxin.aioa.kit.KitField
-import com.hengxin.aioa.kit.KitFieldType
 import org.json.JSONObject
 
 // 管理页 (#310) 的纯逻辑与表单: 只读服务端下发的 create / manage / status, 不推算权限; App 与截图共用
-const val F_NAME = "name"
-const val F_ACCESS = "access"
-const val F_WORKSPACE = "workspace"
-const val F_CREATE = "createProject"
-const val F_USER = "user"
-const val F_ROLE = "role"
-const val INVITE_WS_PREFIX = "ws:"
 const val PENDING_LABEL = "等审批"
 const val APPROVAL_NOTE = "需管理员审批: 通过前只有你和工作区管理员看得到"
 
@@ -27,7 +18,28 @@ fun createModeLabel(m: CreateProjectMode): String = when (m) {
 
 fun roleLabel(r: ProjectRole): String = if (r == ProjectRole.ADMIN) "项目管理员" else "成员"
 
+fun wsRoleLabel(r: WorkspaceRole): String = if (r == WorkspaceRole.ADMIN) "工作区管理员" else "成员"
+
 data class ProjectMember(val uid: String, val role: ProjectRole)
+
+data class WorkspaceMember(val uid: String, val role: WorkspaceRole)
+
+/** GET /workspaces/{id}/members, 同形 { members: [{ member, role }] }; 管理员在前。 */
+fun workspaceMembers(o: JSONObject?): List<WorkspaceMember> = projectMembers(o).map {
+    WorkspaceMember(it.uid, if (it.role == ProjectRole.ADMIN) WorkspaceRole.ADMIN else WorkspaceRole.MEMBER)
+}
+
+/** 工作区里已通过的项目数 (列表行右侧)。 */
+fun ProjectsView.projectCount(workspace: String): Int = projects.count { it.workspace == workspace && it.status == ProjectStatus.ACTIVE }
+
+/** 域里有几个群。 */
+fun ProjectView.chatCount(domain: String): Int = chats.count { it.domain == domain }
+
+/** 群当前的位置写成一句: 域名, 或平铺在项目下。 */
+fun ProjectView.placeLabel(channel: String): String =
+    chats.firstOrNull { it.channel == channel }?.domain?.let { d -> domains.firstOrNull { it.id == d }?.name } ?: FLAT_LABEL
+
+const val FLAT_LABEL = "不放进域"
 
 /** GET /projects/{id}/members 的 { members: [{ member, role }] }。 */
 fun projectMembers(o: JSONObject?): List<ProjectMember> {
@@ -59,32 +71,15 @@ fun WorkspaceView.createEditable(): Boolean =
 /** 账号邀请可选的工作区: 我管理的, 新手村总在不用选。 */
 fun ProjectsView.inviteChoices(): List<WorkspaceView> = managed().filter { it.id != NOVICE_WORKSPACE_ID && !it.builtin }
 
-/** 邀请表单里勾上的工作区 (字段名 ws:<id>)。 */
-fun invitedWorkspaces(values: Map<String, Any>): List<String> =
-    values.filter { (k, v) -> k.startsWith(INVITE_WS_PREFIX) && v == true }.keys.map { it.removePrefix(INVITE_WS_PREFIX) }.sorted()
+/** 邀请加入的工作区摘要: 新手村总在, 后面写勾上的。 */
+fun inviteSummary(picked: Set<String>, choices: List<WorkspaceView>): String {
+    val names = choices.filter { it.id in picked }.map { it.name }
+    return if (names.isEmpty()) "只有$NOVICE_WORKSPACE_NAME" else "$NOVICE_WORKSPACE_NAME + " + names.joinToString(", ")
+}
 
-fun inviteWorkspaceFields(choices: List<WorkspaceView>): List<KitField> =
-    choices.map { KitField(INVITE_WS_PREFIX + it.id, it.name, KitFieldType.Switch) }
-
-private fun accessOptions() = ProjectAccess.entries.map { it.wire to accessLabel(it) }
-
-fun newProjectFields(choices: List<WorkspaceView>): List<KitField> = listOf(
-    KitField(F_WORKSPACE, "工作区", KitFieldType.Select, options = choices.map { it.id to it.name }),
-    KitField(F_NAME, "项目名称", placeholder = "例如 前端"),
-    KitField(F_ACCESS, "可见性", KitFieldType.Select, options = accessOptions(), hint = "公开: 所有账号; 工作区: 本工作区的人; 邀请制: 只有项目成员"),
-)
-
-fun projectFields(): List<KitField> = listOf(
-    KitField(F_NAME, "名称"),
-    KitField(F_ACCESS, "可见性", KitFieldType.Select, options = accessOptions()),
-)
-
-fun addMemberFields(): List<KitField> = listOf(
-    KitField(F_USER, "拉人进项目", placeholder = "用户名"),
-    KitField(F_ROLE, "身份", KitFieldType.Select, options = ProjectRole.entries.map { it.wire to roleLabel(it) }),
-)
-
-fun createModeField(label: String = "谁能新建项目"): KitField =
-    KitField(F_CREATE, label, KitFieldType.Select, options = CREATE_CHOICES.map { it.wire to createModeLabel(it) })
-
-fun newWorkspaceFields(): List<KitField> = listOf(KitField(F_NAME, "工作区名称", placeholder = "例如 HX-OA"), createModeField())
+/** 可见性的一句说明 (菜单行的次行)。 */
+fun accessHint(a: ProjectAccess): String = when (a) {
+    ProjectAccess.PUBLIC -> "所有账号都看得到"
+    ProjectAccess.WORKSPACE -> "本工作区的人看得到"
+    ProjectAccess.INVITE -> "只有项目成员看得到"
+}

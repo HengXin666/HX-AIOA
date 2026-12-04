@@ -90,6 +90,8 @@ fun MetaRow(
     pressTint: Boolean = false,
     // 元信息最多几行: 设置说明这类长一句不该被省略号吃掉
     metaLines: Int = 1,
+    // 标题色: 危险行 (删除, 移出) 给 danger
+    titleColor: Color = Aioa.colors.text,
 ) {
     val c = Aioa.colors
     var pressed by remember { mutableStateOf(false) }
@@ -107,7 +109,7 @@ fun MetaRow(
     ) {
         lead?.invoke()
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, c.text, META_TITLE_SP)
+            Text(title, titleColor, META_TITLE_SP)
             if (meta.isNotEmpty()) Text(meta, metaColor, META_SUB_SP, maxLines = metaLines)
         }
         if (value.isNotEmpty() || status.isNotEmpty()) {

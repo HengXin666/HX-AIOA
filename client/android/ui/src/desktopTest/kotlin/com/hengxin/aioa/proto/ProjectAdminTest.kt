@@ -44,13 +44,28 @@ class ProjectAdminTest {
     }
 
     @Test
-    fun 邀请勾选的工作区() {
-        assertEquals(listOf("w:a", "w:c"), invitedWorkspaces(mapOf("ws:w:c" to true, "ws:w:a" to true, "ws:w:b" to false, "admin" to true)))
+    fun 邀请工作区摘要_新手村总在() {
+        assertEquals("只有新手村", inviteSummary(emptySet(), view.inviteChoices()))
+        assertEquals("新手村 + w:a", inviteSummary(setOf("w:a", "w:x"), view.inviteChoices()))
     }
 
     @Test
     fun 成员解码_管理员在前_不认识的身份当成员() {
         val o = JSONObject("""{"members":[{"member":"u2","role":"member"},{"member":"u3","role":"admin"},{"member":"u1","role":"x"},{"role":"admin"}]}""")
         assertEquals(listOf(ProjectMember("u3", ProjectRole.ADMIN), ProjectMember("u1", ProjectRole.MEMBER), ProjectMember("u2", ProjectRole.MEMBER)), projectMembers(o))
+    }
+
+    @Test
+    fun 工作区成员解码_与项目数_域里群数() {
+        val o = JSONObject("""{"members":[{"member":"u2","role":"member"},{"member":"u1","role":"admin"}]}""")
+        assertEquals(listOf(WorkspaceMember("u1", WorkspaceRole.ADMIN), WorkspaceMember("u2", WorkspaceRole.MEMBER)), workspaceMembers(o))
+        assertEquals(1, view.projectCount("w:a"))
+        val p = ProjectView(
+            "j:x", "w:a", "AI开发", ProjectAccess.WORKSPACE, ProjectStatus.ACTIVE, "u1", 0, 0, manage = true,
+            domains = listOf(DomainView("d:fe", "前端", 0)), chats = listOf(PlaceView("c1", "d:fe", 0), PlaceView("c2", null, 1)),
+        )
+        assertEquals(1, p.chatCount("d:fe"))
+        assertEquals("前端", p.placeLabel("c1"))
+        assertEquals(FLAT_LABEL, p.placeLabel("c2"))
     }
 }

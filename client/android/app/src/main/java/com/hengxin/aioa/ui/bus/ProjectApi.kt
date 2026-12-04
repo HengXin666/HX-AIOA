@@ -14,6 +14,7 @@ import com.hengxin.aioa.net.ApiReply
 import com.hengxin.aioa.proto.CreateProjectMode
 import com.hengxin.aioa.proto.ProjectAccess
 import com.hengxin.aioa.proto.ProjectRole
+import com.hengxin.aioa.proto.WorkspaceRole
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.people.peopleOf
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +28,9 @@ private const val DELETE = "DELETE"
 private const val MEMBERS = "members"
 private const val ROLE = "role"
 private const val NAME = "name"
+private const val ACTIVE = "active"
+private const val PUT = "PUT"
+private const val DOMAINS = "domains"
 
 /** 工作区与项目的管理接口 (docs/api/projects.md 第 5 节); 结果另随 projects 增量帧回来, 这里只带回报错。 */
 object ProjectApi {
@@ -62,19 +66,51 @@ object ProjectApi {
         call(c, PATCH, listOf(Constants.WORKSPACES_PATH, id), JSONObject().put("createProject", mode.wire))
 
     suspend fun deleteWorkspace(c: Context, id: String) = call(c, DELETE, listOf(Constants.WORKSPACES_PATH, id))
+
+    /** 改名只有系统管理员 (母号)。 */
+    suspend fun renameWorkspace(c: Context, id: String, name: String) = call(c, PATCH, listOf(Constants.WORKSPACES_PATH, id), JSONObject().put(NAME, name))
+
+    suspend fun wsMembers(c: Context, id: String) = call(c, GET, listOf(Constants.WORKSPACES_PATH, id, MEMBERS))
+
+    /** 加人或改身份 (同一个 PUT)。 */
+    suspend fun putWsMember(c: Context, id: String, user: String, role: WorkspaceRole) =
+        call(c, PUT, listOf(Constants.WORKSPACES_PATH, id, MEMBERS), JSONObject().put("user", user).put(ROLE, role.wire))
+
+    suspend fun removeWsMember(c: Context, id: String, uid: String) = call(c, DELETE, listOf(Constants.WORKSPACES_PATH, id, MEMBERS, uid))
+
+    suspend fun createDomain(c: Context, id: String, name: String) = call(c, POST, project(id, DOMAINS), JSONObject().put(NAME, name))
+
+    suspend fun renameDomain(c: Context, id: String, domain: String, name: String) = call(c, PATCH, project(id, DOMAINS, domain), JSONObject().put(NAME, name))
+
+    /** 域里的群平铺到项目下 (服务端做)。 */
+    suspend fun deleteDomain(c: Context, id: String, domain: String) = call(c, DELETE, project(id, DOMAINS, domain))
+
+    /** 群放到本项目的某个域, domain 为 null 时平铺在项目下; 只在同一个项目里挪。 */
+    suspend fun placeChat(c: Context, channel: String, project: String, domain: String?) =
+        call(c, PUT, listOf(Constants.CHATS_API, channel, "place"), JSONObject().put("project", project).apply { if (domain != null) put("domain", domain) })
 }
 
-/** uid -> 名字: 账号列表 (管理员才拿得到) 加上单聊对方; 都没有就显示 uid。 */
+/** 一个账号: id, 显示名, 用户名, 头像 id。 */
+data class UserCard(val id: String, val name: String, val handle: String = "", val avatar: String? = null)
+
+/** 全部账号 (GET /users, 管理员才拿得到; 停用与待审批的不算) 加上单聊对方; 拿不到时只有单聊对方。 */
 @Composable
-fun rememberUserNames(chat: ChatModel): Map<String, String> {
+fun rememberUsers(chat: ChatModel): Map<String, UserCard> {
     val context = LocalContext.current
     val metas = chat.groups.directory.metas
-    val peers = remember(metas) { peopleOf(metas).mapNotNull { p -> p.peer?.let { it to p.name } }.toMap() }
-    var users by remember { mutableStateOf(emptyMap<String, String>()) }
+    val peers = remember(metas) { peopleOf(metas).mapNotNull { p -> p.peer?.let { it to UserCard(it, p.name, avatar = p.avatar) } }.toMap() }
+    var users by remember { mutableStateOf(emptyMap<String, UserCard>()) }
     LaunchedEffect(Unit) {
         val r = withContext(Dispatchers.IO) { Api.call(context, GET, listOf(Constants.USERS_PATH)) }
         val a = r.body?.optJSONArray("users") ?: return@LaunchedEffect
-        users = (0 until a.length()).mapNotNull { i -> a.optJSONObject(i) }.associate { u -> u.optString("id") to u.optString("display").ifEmpty { u.optString(NAME) } }
+        users = (0 until a.length()).mapNotNull { i -> a.optJSONObject(i) }.filter { it.optString("status", ACTIVE) == ACTIVE }.associate { u ->
+            val id = u.optString("id")
+            id to UserCard(id, u.optString("display").ifEmpty { u.optString(NAME) }, u.optString(NAME), u.optString("avatar").ifEmpty { null })
+        }
     }
     return peers + users
 }
+
+/** uid -> 名字; 都没有就由调用方显示 uid。 */
+@Composable
+fun rememberUserNames(chat: ChatModel): Map<String, String> = rememberUsers(chat).mapValues { it.value.name }

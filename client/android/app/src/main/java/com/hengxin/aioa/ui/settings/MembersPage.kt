@@ -26,8 +26,9 @@ import com.hengxin.aioa.kit.KitText
 import com.hengxin.aioa.kit.KitTextSize
 import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.proto.WorkspaceView
-import com.hengxin.aioa.proto.inviteWorkspaceFields
-import com.hengxin.aioa.proto.invitedWorkspaces
+import com.hengxin.aioa.proto.inviteSummary
+import com.hengxin.aioa.kit.CheckItem
+import com.hengxin.aioa.kit.MenuRow
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.net.Api
 import kotlinx.coroutines.Dispatchers
@@ -96,6 +97,7 @@ fun MembersPage(workspaces: List<WorkspaceView>, onBack: (() -> Unit)?) {
     var message by remember { mutableStateOf("") }
     var form by remember { mutableStateOf(mapOf<String, Any>(F_ADMIN to false, F_APPROVAL to false, F_HOURS to DEFAULT_HOURS)) }
     var code by remember { mutableStateOf("") }
+    var wsPicked by remember { mutableStateOf(emptySet<String>()) }
     val c = Aioa.colors
 
     val reload: () -> Unit = {
@@ -146,14 +148,14 @@ fun MembersPage(workspaces: List<WorkspaceView>, onBack: (() -> Unit)?) {
                 add(KitField(F_HOURS, "有效期 (小时)", KitFieldType.Number, placeholder = DEFAULT_HOURS))
             }
             KitForm(fields, form, { k, v -> form = form + (k to if (k == F_HOURS) v.toString().filter(Char::isDigit) else v) })
-            if (workspaces.isNotEmpty()) KitForm(inviteWorkspaceFields(workspaces), form, { k, v -> form = form + (k to v) }) {
-                KitText("注册后加入勾上的工作区, 新手村总在。", size = KitTextSize.S, color = c.textSecondary)
+            if (workspaces.isNotEmpty()) MenuRow("加入工作区", inviteSummary(wsPicked, workspaces)) { _ ->
+                workspaces.forEach { w -> CheckItem(w.name, w.id in wsPicked, { wsPicked = if (w.id in wsPicked) wsPicked - w.id else wsPicked + w.id }) }
             }
             KitActions(listOf(KitButton("生成邀请码", KitTone.Primary) { done ->
                 val ttl = (form[F_HOURS].toString().toIntOrNull() ?: DEFAULT_HOURS.toInt()).coerceIn(1, MAX_HOURS)
                 val body = JSONObject().put("role", if (form[F_ADMIN] == true) ROLE_ADMIN else ROLE_MEMBER).put("ttlHours", ttl)
                     .put("needsApproval", form[F_APPROVAL] == true)
-                invitedWorkspaces(form).takeIf { it.isNotEmpty() }?.let { body.put("workspaces", JSONArray(it)) }
+                wsPicked.sorted().takeIf { it.isNotEmpty() }?.let { body.put("workspaces", JSONArray(it)) }
                 scope.launch {
                     val r = withContext(Dispatchers.IO) { call(context, POST, listOf(Constants.INVITES_PATH), body) }
                     done()
