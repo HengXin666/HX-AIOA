@@ -111,16 +111,16 @@ fun HostDetailPage() {
     PageFrame("nas-01", {}, sub = "在线 · 192.168.1.10 · Debian 13 · 探针 v42", action = PageAction("钉住终端", "pin") {}) {
         Tabs(listOf(TabItem("ov", "概览"), TabItem("plug", "插件")), "ov", {}, Modifier.fillMaxWidth())
         Card {
-            BigReadout("CPU", "36.4", unit = "%", note = "空闲 · 4 核 · 负载 1.42", sizeSp = 48)
-            TickMeter(listOf(TickPart(0.364f, c.accent)))
+            BigReadout("CPU", "36.4", unit = "%", note = "空闲 · 4 核 · 负载 1.42", sizeSp = DATA_VALUE_SP, tone = DataTone.Ok)
+            TickMeter(listOf(TickPart(0.364f, DataTone.Ok.color())), ticks = 60, height = STATUS_H, gap = STATUS_GAP)
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BigReadout("内存", "9.9", unit = "/ 16 GB", note = "还剩 6.1 GB")
-                    TickMeter(listOf(TickPart(0.62f, c.text)), ticks = 24, height = 14.dp)
+                    BigReadout("内存", "9.9", unit = "/ 16 GB", note = "还剩 6.1 GB", sizeSp = DATA_VALUE_SP, tone = DataTone.Ok)
+                    TickMeter(listOf(TickPart(0.62f, DataTone.Ok.color())), ticks = 30, height = 10.dp, gap = STATUS_GAP)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BigReadout("磁盘", "3.3", unit = "/ 4 TB", note = "还剩 0.7 TB")
-                    TickMeter(listOf(TickPart(0.82f, c.text)), ticks = 24, height = 14.dp)
+                    BigReadout("磁盘", "3.3", unit = "/ 4 TB", note = "还剩 0.7 TB", sizeSp = DATA_VALUE_SP, tone = DataTone.Warn)
+                    TickMeter(listOf(TickPart(0.82f, DataTone.Warn.color())), ticks = 30, height = 10.dp, gap = STATUS_GAP)
                 }
             }
             Readouts(listOf(Readout("下行", "104 KB/s"), Readout("上行", "44 KB/s"), Readout("在线率", "99.8%"), Readout("已运行", "12 天")), Modifier.padding(top = 8.dp))
