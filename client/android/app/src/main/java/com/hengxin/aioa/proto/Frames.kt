@@ -71,7 +71,7 @@ sealed interface ServerFrame {
     data class Agents(val agents: List<AgentStatus>) : ServerFrame
     /** chat 为变化的那一行群资料 (#129), 旧服务端不带, 收到后照旧重拉。 */
     data class ChatSync(val topic: String, val channel: String?, val chat: JSONObject? = null) : ServerFrame
-    /** 项目模型 (#259); full 为整份帧的原文, 写缓存用。 */
+    /** 项目模型 (#259); full 为整份帧里 full 那个对象 (ProjectsView 原文), 写缓存用。 */
     data class Projects(val frame: ProjectsFrame, val full: JSONObject? = null) : ServerFrame
     /** 本人其它设备的已读位置 (#129)。 */
     data class ChatRead(val channel: String, val read: Long) : ServerFrame
