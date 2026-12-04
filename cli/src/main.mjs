@@ -49,8 +49,9 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA 群 Agent 命令行
 
 外接令牌 (Codex / Claude Code 等, hxc_ 令牌, 不用群 Agent 密钥)
   hxaioa ctx login <服务地址> <hxc_令牌>    之后 ctx me | rooms | read <群> | thread <seq> | bundle <seq> | search <词>
-  hxaioa ctx listen [--exec 命令] [--wait 秒] [--timeout 秒]   阻塞到被 @, 打印触发包后退出 (0 触发, 2 超时)
-  hxaioa ctx send <群> <文字|-> [--reply seq]   不带子命令看完整用法
+  hxaioa ctx listen [--exec 命令] [--timeout 秒] [--poll]   阻塞到被 @ (默认 WS, --poll 长轮询), 打印触发包后退出 (0 触发, 2 超时)
+  hxaioa ctx working --room <群> [--off]   在群里显示 / 清除 "处理中" (--exec 期间自动)
+  hxaioa ctx send <群> <文字|-> [--reply seq] [--mention id,...]   不带子命令看完整用法
 
   不写 -c 就是本群。文字写 - 表示从标准输入读。环境变量 AIOA_SERVER / AIOA_KEY 可代替 login。
   watch 默认只等人发的消息, --any 时别的 Agent 和系统消息也算; 消息打印 (或 --exec) 之后才记为读到。
@@ -64,7 +65,8 @@ const OPTIONS = {
   channel: { ...STR, short: "c" },
   ...Object.fromEntries(["reply", "title", "html", "priority", "since", "before", "limit", "timeout", "exec", "interval", "window", "add", "set", "summary", "file", "dedupe"].map((k) => [k, STR])),
   ...Object.fromEntries(["wait", "setup", "dir", "covers", "trigger", "prio", "repo", "issue", "parent", "note", "src", "state", "id", "area", "due", "remind", "every", "pool-used", "pool-reset", "daily-used", "min-interval", "around", "after", "from", "has", "room", "profile"].map((k) => [k, STR])),
-  ...Object.fromEntries(["new", "json", "all", "once", "mine", "any", "ack", "star", "alarm", "check", "major"].map((k) => [k, BOOL])),
+  ...Object.fromEntries(["new", "json", "all", "once", "mine", "any", "ack", "star", "alarm", "check", "major", "off", "poll"].map((k) => [k, BOOL])),
+  mention: { ...STR, multiple: true },
   help: { ...BOOL, short: "h" },
 };
 
@@ -204,7 +206,8 @@ const COMMANDS = {
 async function main() {
   const { values, positionals } = parseArgs({ options: OPTIONS, allowPositionals: true, strict: true });
   const [cmd, ...rest] = positionals;
-  if (!cmd || values.help || !COMMANDS[cmd]) return out(HELP);
+  if (!cmd || cmd === "help" || values.help) return out(HELP);
+  if (!COMMANDS[cmd]) throw new ApiError(0, `未知命令: ${cmd}。可能是 hxaioa 版本太旧, 先运行 hxaioa update 再试; hxaioa help 看全部命令。`);
   const cfg = loadConfig();
   const code = await COMMANDS[cmd](cfg, values, rest);
   if (typeof code === "number") process.exitCode = code;

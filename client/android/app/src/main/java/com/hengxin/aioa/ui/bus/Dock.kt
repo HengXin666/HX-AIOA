@@ -20,10 +20,9 @@ const val BELL_TITLE = "需要我"
 /** 三岛弹层的状态机: 至多一个开着; 点开着的岛 = 关上, 点别的岛 = 换过去。返回由弹层自己关。 */
 fun Island?.tap(island: Island): Island? = if (this == island) null else island
 
-/** ⊕ 新建 (#256 第二轮): 只有两个入口, 都是新建; 加入群, 收藏, 标签, 参与者, 资源, 任务不是新建, 不放这里。 */
+/** ⊕ 新建 (#256 第二轮): 只放新建; 加入群, 收藏, 标签, 参与者, 资源, 任务不是新建。新建项目等建项目流程 (#310) 落地再加。 */
 internal enum class Quick(val icon: String, val label: String, val dialog: ListDialog) {
     NEW_GROUP("message-square-plus", "新建群", ListDialog.NewGroup),
-    NEW_FOLDER("layers", "新建项目", ListDialog.NewFolder),
 }
 
 /** 首页底部的灵动岛 dock 与它打开的弹层; 弹层从对应的岛升起, 关掉回首页。 */
@@ -34,8 +33,9 @@ internal fun HomeDock(
     system: List<SystemItem>,
     sheet: Island?,
     setSheet: (Island?) -> Unit,
-    workspace: String?,
-    setWorkspace: (String?) -> Unit,
+    project: String?,
+    title: String,
+    setProject: (String?) -> Unit,
     open: (BusPage) -> Unit,
     dialog: (ListDialog) -> Unit,
     backdrop: GlassBackdrop?,
@@ -43,7 +43,7 @@ internal fun HomeDock(
 ) {
     IslandDock(
         start = IslandSpec("circle-plus", NEW_TITLE),
-        main = IslandSpec("menu", SWITCH_TITLE, chat.groups.rows().sumOf { it.alerts }, workspace ?: BUS_TITLE),
+        main = IslandSpec("menu", SWITCH_TITLE, chat.groups.rows().sumOf { it.alerts }, title),
         end = IslandSpec("bell", "需要我知道的事", needs.size),
         open = sheet,
         onTap = { setSheet(sheet.tap(it)) },
@@ -56,7 +56,7 @@ internal fun HomeDock(
         CompositionLocalProvider(LocalLiuli provides true) {
             when (island) {
                 Island.Start -> NewSheet { q -> close(); dialog(q.dialog) }
-                Island.Switch -> SwitchSheet(chat, workspace, { setWorkspace(it); close() }, { w, key -> setWorkspace(w); close(); chat.groups.openGroup(key) }) { p -> close(); open(p) }
+                Island.Switch -> SwitchSheet(chat, project, { setProject(it); close() }, { p -> close(); open(p) }) { id -> close(); open(BusPage(BusPage.Kind.PROJECT, id)) }
                 Island.Bell -> BellSheet(chat, needs, system) { p -> close(); open(p) }
             }
         }

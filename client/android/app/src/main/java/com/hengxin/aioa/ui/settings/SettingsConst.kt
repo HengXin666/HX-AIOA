@@ -24,6 +24,7 @@ enum class SettingsPage(val title: String, val icon: String) {
     INTEGRATIONS("接入总览", "plug"),
     PLUGINS("插件市场", "puzzle"),
     SHARES("共享", "users"),
+    CTX(com.hengxin.aioa.ui.ctx.CTX_TITLE, com.hengxin.aioa.ui.ctx.CTX_ICON),
     SERVER("服务端", "server"),
     PROXY("代理", "globe"),
     LINK_LOG("调试模式", "file-text"),

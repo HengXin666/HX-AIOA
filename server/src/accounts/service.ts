@@ -3,9 +3,10 @@ import { randomSecret } from "../auth";
 import { CODE_NOT_CONFIGURED, CODE_RATE_LIMITED, CODE_UNAUTHORIZED, ERR_NEED_SECRET } from "../constants";
 import type { Env } from "../env";
 import { ApiFail } from "../http";
-import { ACCESS_TTL_SEC, ERR_BAD_REFRESH, ERR_TOO_MANY, LOGIN_FAIL_LIMIT, LOGIN_FAIL_WINDOW_MS, USER_HUB_PREFIX } from "./constants";
+import { ACCESS_TTL_SEC, ERR_BAD_REFRESH, ERR_TOO_MANY, USER_HUB_PREFIX } from "./constants";
 import { signAccess, verifyAccess } from "./crypto";
 import { Directory } from "./directory";
+import { LoginThrottle } from "./throttle";
 
 export type Session = { user: UserPublic; session: string };
 // 断开会话的长连接: 母号的连接在主 Hub, 子号的在各自 DO
@@ -13,7 +14,7 @@ export type Kicker = (user: UserPublic, sessions: string[]) => Promise<void>;
 
 export class Accounts {
   readonly dir: Directory;
-  private readonly fails = new Map<string, { since: number; count: number }>();
+  private readonly fails = new LoginThrottle();
   // 由 Hub 接上: 用群邀请码注册时直接进群, 删号时退出所有群
   joinRoom?: (uid: string, code: string) => Promise<string>;
   onDelete?: (uid: string) => void;
@@ -80,20 +81,17 @@ export class Accounts {
     return { user, session: claims.s };
   }
 
-  // 按用户名计失败次数, 内存计数, 休眠后清零可以接受
-  checkThrottle(name: string, now = Date.now()): void {
-    const f = this.fails.get(name);
-    if (f && now - f.since < LOGIN_FAIL_WINDOW_MS && f.count >= LOGIN_FAIL_LIMIT) throw new ApiFail(429, CODE_RATE_LIMITED, ERR_TOO_MANY);
+  // 用户名 + IP 计失败次数 (#321)
+  checkThrottle(name: string, ip: string, now = Date.now()): void {
+    if (this.fails.blocked(name, ip, now)) throw new ApiFail(429, CODE_RATE_LIMITED, ERR_TOO_MANY);
   }
 
-  recordFail(name: string, now = Date.now()): void {
-    const f = this.fails.get(name);
-    if (!f || now - f.since >= LOGIN_FAIL_WINDOW_MS) this.fails.set(name, { since: now, count: 1 });
-    else f.count += 1;
+  recordFail(name: string, ip: string, now = Date.now()): void {
+    this.fails.fail(name, ip, now);
   }
 
-  clearFails(name: string): void {
-    this.fails.delete(name);
+  clearFails(name: string, ip: string): void {
+    this.fails.clear(name, ip);
   }
 
   async revokeAll(user: UserPublic, except?: string): Promise<void> {

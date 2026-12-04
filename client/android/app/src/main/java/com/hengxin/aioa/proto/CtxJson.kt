@@ -1,0 +1,132 @@
+package com.hengxin.aioa.proto
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+private const val K_ID = "id"
+private const val K_NAME = "name"
+private const val K_KIND = "kind"
+private const val K_WITH = "with"
+private const val K_WHEN = "when"
+private const val K_FILTER = "filter"
+private const val K_SCOPE = "scope"
+private const val K_PERMS = "perms"
+private const val K_TRIGGERS = "triggers"
+private const val K_MENTION = "mention"
+
+// 外接令牌的 JSON 两头: 只读认识的字段, 缺必需字段的整项丢掉
+object CtxJson {
+    private fun JSONObject.str(k: String): String? = if (isNull(k)) null else optString(k).ifEmpty { null }
+    private fun JSONObject.long(k: String): Long? = if (has(k) && !isNull(k)) optLong(k) else null
+    private fun strings(a: JSONArray?): List<String> = (0 until (a?.length() ?: 0)).mapNotNull { a?.optString(it)?.ifEmpty { null } }
+    private fun objects(a: JSONArray?): List<JSONObject> = (0 until (a?.length() ?: 0)).mapNotNull { a?.optJSONObject(it) }
+
+    fun scope(o: JSONObject?): CtxScope? {
+        val kind = CtxScopeKind.of(o?.str(K_KIND)) ?: return null
+        val target = (if (kind == CtxScopeKind.ROOM) o?.str("channel") else o?.str(K_ID)) ?: return null
+        return CtxScope.of(kind, target)
+    }
+
+    fun scopeJson(s: CtxScope): JSONObject = JSONObject().put(K_KIND, s.kind.wire).apply {
+        if (s is CtxScope.Room) put("channel", s.channel) else put(K_ID, s.target)
+    }
+
+    fun grant(o: JSONObject): CtxGrant? {
+        val id = o.str(K_ID) ?: return null
+        val scope = scope(o.optJSONObject(K_SCOPE)) ?: return null
+        return CtxGrant(
+            id = id,
+            name = o.str(K_NAME) ?: id,
+            uid = o.optString("uid"),
+            scope = scope,
+            perms = strings(o.optJSONArray(K_PERMS)).mapNotNull { CtxPerm.of(it) },
+            triggers = strings(o.optJSONArray(K_TRIGGERS)),
+            filter = o.str(K_FILTER),
+            mention = o.optJSONObject(K_MENTION)?.let(::mention),
+            prefix = o.optString("prefix"),
+            created = o.optLong("created"),
+            expires = o.optLong("expires"),
+            used = o.long("used"),
+            client = o.str("client"),
+        )
+    }
+
+    fun grants(body: JSONObject?): List<CtxGrant> = objects(body?.optJSONArray("grants")).mapNotNull(::grant)
+
+    fun issued(body: JSONObject?): CtxGrantIssued? {
+        val b = body ?: return null
+        val g = b.optJSONObject("grant")?.let(::grant) ?: return null
+        val token = b.str("token") ?: return null
+        return CtxGrantIssued(g, token, b.optString("prompt"))
+    }
+
+    fun createJson(c: CtxGrantCreate): JSONObject = JSONObject()
+        .put(K_NAME, c.name)
+        .put(K_SCOPE, scopeJson(c.scope))
+        .put(K_PERMS, JSONArray(c.perms.map { it.wire }))
+        .apply {
+            c.triggers?.let { put(K_TRIGGERS, JSONArray(it)) }
+            c.filter?.let { put(K_FILTER, it) }
+            c.ttlDays?.let { put("ttlDays", it) }
+            c.mention?.let { put(K_MENTION, mentionJson(it)) }
+        }
+
+    fun mention(o: JSONObject): CtxMention? =
+        CtxMentionMode.of(o.str("mode"))?.let { CtxMention(it, o.optJSONArray("users")?.let(::strings)) }
+
+    fun mentionJson(m: CtxMention): JSONObject = JSONObject().put("mode", m.mode.wire).apply {
+        if (m.mode == CtxMentionMode.LIST) put("users", JSONArray(m.users.orEmpty()))
+    }
+
+    fun patchJson(m: CtxMention): JSONObject = JSONObject().put(K_MENTION, mentionJson(m))
+
+    fun bots(body: JSONObject?): List<CtxChatBot> = objects(body?.optJSONArray("bots")).mapNotNull { o ->
+        val id = o.str(K_ID) ?: return@mapNotNull null
+        val issuer = o.optJSONObject("issuer")
+        CtxChatBot(id, o.str(K_NAME) ?: id, CtxIssuer(issuer?.optString(K_ID).orEmpty(), issuer?.optString(K_NAME).orEmpty()), o.optBoolean("canMention"))
+    }
+
+    fun match(o: JSONObject?): CtxMatch = CtxMatch(
+        from = o?.optJSONArray("from")?.let(::strings),
+        rooms = o?.optJSONArray("rooms")?.let(::strings),
+        kinds = o?.optJSONArray("kinds")?.let { a -> strings(a).mapNotNull { CtxMatchKind.of(it) } },
+        text = o?.takeIf { it.has("text") && !it.isNull("text") }?.optString("text"),
+    )
+
+    fun matchJson(m: CtxMatch): JSONObject = JSONObject().apply {
+        m.from?.let { put("from", JSONArray(it)) }
+        m.rooms?.let { put("rooms", JSONArray(it)) }
+        m.kinds?.let { k -> put("kinds", JSONArray(k.map { it.wire })) }
+        m.text?.let { put("text", it) }
+    }
+
+    fun rule(o: JSONObject): CtxRule? {
+        val w = match(o.optJSONObject(K_WHEN))
+        return when (CtxRuleAction.of(o.str("do"))) {
+            CtxRuleAction.DROP -> CtxRule.Drop(w)
+            CtxRuleAction.MASK -> CtxRule.Mask(w, o.str(K_WITH))
+            CtxRuleAction.REDACT -> o.str("pattern")?.let { CtxRule.Redact(w, it, o.str(K_WITH)) }
+            CtxRuleAction.ALIAS -> o.str("as")?.let { CtxRule.Alias(w, it) }
+            null -> null
+        }
+    }
+
+    fun ruleJson(r: CtxRule): JSONObject = JSONObject().put(K_WHEN, matchJson(r.`when`)).put("do", r.action.wire).apply {
+        when (r) {
+            is CtxRule.Drop -> Unit
+            is CtxRule.Mask -> r.with?.let { put(K_WITH, it) }
+            is CtxRule.Redact -> { put("pattern", r.pattern); r.with?.let { put(K_WITH, it) } }
+            is CtxRule.Alias -> put("as", r.`as`)
+        }
+    }
+
+    fun filter(o: JSONObject): CtxFilter? {
+        val id = o.str(K_ID) ?: return null
+        return CtxFilter(id, o.str(K_NAME) ?: id, objects(o.optJSONArray("rules")).mapNotNull(::rule), o.optInt("v", 1))
+    }
+
+    fun filters(body: JSONObject?): List<CtxFilter> = objects(body?.optJSONArray("filters")).mapNotNull { filter(it) }
+
+    fun filterJson(f: CtxFilter): JSONObject =
+        JSONObject().put(K_ID, f.id).put(K_NAME, f.name).put("v", f.v).put("rules", JSONArray(f.rules.map(::ruleJson)))
+}

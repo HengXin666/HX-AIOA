@@ -1,4 +1,5 @@
 import {
+  CLI_VERSION,
   CTX_PERMS,
   CTX_RULE_ACTIONS,
   CTX_SCOPE_KINDS,
@@ -17,6 +18,7 @@ import {
   type CtxScope,
   type CtxTrigger,
 } from "@hx-aioa/protocol";
+import { CLI_INSTALL, VERIFIED } from "../agent-prompt";
 import { baseOf } from "../api-chats";
 import { CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, GET, POST, PUT } from "../constants";
 import { ROOM, type ReqCtx, type Route, route } from "../core";
@@ -45,14 +47,16 @@ function scopeArg(v: unknown): CtxScope {
   return { kind, id: s.id } as CtxScope;
 }
 
-function promptOf(base: string, name: string, token: string): string {
-  return [
-    `你是外接机器人 "${name}", 可以读 HX-AIOA 的聊天上下文, 被 @ 时干活。`,
-    "1. 安装 CLI hxaioa (见仓库 README), 然后登录:",
-    `   hxaioa ctx login ${base} ${token}`,
-    "2. 后台循环 `hxaioa ctx listen`, 每收到一个触发包就按里面的要求干活, 用 `hxaioa ctx send <群> <文字> --reply <seq>` 回帖。",
-    "3. 需要更多上下文时用 `hxaioa ctx read` / `thread` / `search`。令牌只给你一个人, 不要外传。",
-  ].join("\n");
+function promptOf(base: string, name: string, token: string, perms: CtxPerm[]): string {
+  const can = (p: CtxPerm) => perms.includes(p);
+  const steps = [
+    `装命令行 hxaioa ${CLI_VERSION} (单文件 Node 脚本, 源码在仓库 cli/; ${VERIFIED}, macOS 把 sha256sum -c 换成 shasum -a 256 -c): ${CLI_INSTALL}`,
+    `登录: hxaioa ctx login ${base} ${token}`,
+    ...(can("listen") ? [`后台循环 \`hxaioa ctx listen\`, 每收到一个触发包就按里面的要求干活; 干活超过 2 分钟时用 \`hxaioa ctx working <群>\` 续上 "处理中"。`] : []),
+    ...(can("send") ? ["用 `hxaioa ctx send <群> <文字> --reply <seq>` 回帖; 引用机器人不会 @ 它, 要交给别的机器人得显式 @。"] : []),
+    ...(can("read") ? ["需要更多上下文时用 `hxaioa ctx read` / `thread` / `search`。"] : []),
+  ];
+  return [`你是外接机器人 "${name}", 可以读 HX-AIOA 的聊天上下文${can("listen") ? ", 被 @ 时干活" : ""}。`, ...steps.map((x, i) => `${i + 1}. ${x}`), "令牌只给你一个人, 不要外传。"].join("\n");
 }
 
 async function issue(c: ReqCtx): Promise<Response> {
@@ -78,7 +82,7 @@ async function issue(c: ReqCtx): Promise<Response> {
   const ttlDays = Math.min(Math.max(1, Math.floor(want)), CTX_TTL_MAX_DAYS);
   const req: CtxGrantCreate & { ttlDays: number } = { name, scope, perms: b.perms, ttlDays, ...(triggers ? { triggers } : {}), ...(filter ? { filter } : {}), ...(mention ? { mention } : {}) };
   const { grant, token } = await c.core.ctx.store.issue(uid, req, now);
-  return json({ grant, token, prompt: promptOf(baseOf(c.url), name, token) } satisfies CtxGrantIssued);
+  return json({ grant, token, prompt: promptOf(baseOf(c.url), name, token, b.perms) } satisfies CtxGrantIssued);
 }
 
 function list(c: ReqCtx): Response {

@@ -31,13 +31,13 @@ export class Presence {
     if (!old || old.until - now < LISTEN_TTL_MS / 2) this.push(channel, now);
   }
 
-  /** 有人在输入; 同一个人 TTL 内重复上报不再推。 */
-  typed(channel: string, id: string, name: string, now = Date.now()): void {
+  /** 有人在输入 (外接机器人 "处理中" 用更长的 ttl); 同一个人 TTL 内重复上报不再推。 */
+  typed(channel: string, id: string, name: string, now = Date.now(), ttl = TYPING_TTL_MS): void {
     if (this.chats.chat(channel)?.hideTyping) return;
     const map = this.slot(this.typing, channel);
     const old = map.get(id);
-    map.set(id, { name, until: now + TYPING_TTL_MS });
-    if (!old || old.until - now < TYPING_TTL_MS / 2) this.push(channel, now);
+    map.set(id, { name, until: now + ttl });
+    if (!old || old.until - now < ttl / 2) this.push(channel, now);
   }
 
   /** 发出消息就不算在输入了。 */

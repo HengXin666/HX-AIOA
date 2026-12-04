@@ -15,7 +15,7 @@ export const TRIGGER_TZ_MAX = 64;
 export const PATH_MESSAGES = `${API}/messages`;
 export const SKILL_GIT_BASE = "https://raw.githubusercontent.com";
 // 官方 release (#166): 只从 GitHub 下载, 校验和也只从 GitHub 拿
-export const CLI_VERSION = "0.7.0";
+export const CLI_VERSION = "0.7.1";
 export const SKILL_REPO = "HengXin666/HX-AIOA";
 export const GITHUB_BASE = "https://github.com";
 export const GITHUB_API = "https://api.github.com";

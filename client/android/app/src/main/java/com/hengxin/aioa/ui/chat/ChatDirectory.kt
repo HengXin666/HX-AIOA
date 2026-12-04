@@ -212,6 +212,7 @@ class ChatDirectory(private val context: Context, private val scope: CoroutineSc
     /** 群主 / 管理员: 关掉 "正在监听" 或 "正在输入" 提示, 服务端就不再推, 省额度。 */
     fun setHideListening(channel: String, on: Boolean) = patch(channel, JSONObject().put("hideListening", on)) { it.copy(hideListening = on) }
 
+    fun setCtx(channel: String, on: Boolean) = patch(channel, JSONObject().put("ctx", on)) { it.copy(ctx = on) }
     fun setHideTyping(channel: String, on: Boolean) = patch(channel, JSONObject().put("hideTyping", on)) { it.copy(hideTyping = on) }
     fun setFeed(channel: String, on: Boolean) = (if (on) VIEW_FEED else VIEW_CHAT).let { v -> patch(channel, JSONObject().put("view", v)) { it.copy(view = v) } }
 

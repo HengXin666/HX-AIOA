@@ -39,7 +39,8 @@ private const val LABEL_SP = 10
 private const val BAR_W = 0.62f
 // 状态格: 格高, 格间缝, 圆角
 val STATUS_H = 18.dp
-private val CELL_GAP = 1.5.dp
+/** 状态格与细刻度条的格缝。 */
+val STATUS_GAP = 1.5.dp
 private val CELL_R = 1.5.dp
 
 /** 区间色块: from / to 是横向比例 (0..1), label 写在色块左上。 */
@@ -254,7 +255,7 @@ fun StatusCells(cells: List<CellStatus>, modifier: Modifier = Modifier, ticks: L
     val colors = statusColors()
     val p = rememberReveal(delayMs, 900)
     Canvas(modifier.fillMaxWidth().height(height + if (ticks.isEmpty()) 0.dp else TICK_ROW)) {
-        val gap = CELL_GAP.toPx()
+        val gap = STATUS_GAP.toPx()
         val n = cells.size
         val cw = ((size.width - gap * (n - 1)) / n).coerceAtLeast(1f)
         val h = height.toPx()

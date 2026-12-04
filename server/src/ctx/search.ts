@@ -1,13 +1,13 @@
 import { CTX_DEFAULT_LIMIT, CTX_MAX_LIMIT, CTX_Q, type CtxMsg, type CtxMsgKind, type Envelope } from "@hx-aioa/protocol";
-import { clampInt } from "../http";
+import { CODE_RATE_LIMITED, ERR_RATE } from "../constants";
+import { ApiFail, clampInt } from "../http";
 import { ctxRooms } from "./access";
-import { CTX_SEARCH_DAYS, CTX_SEARCH_SCAN, DAY_MS, LIST_SEP, NEG } from "./constants";
+import { CTX_SEARCH_DAYS, CTX_SEARCH_PAGE_MAX, CTX_SEARCH_PAGE_MIN, CTX_SEARCH_PER_MIN, CTX_SEARCH_SCAN, DAY_MS, LIST_SEP, NEG } from "./constants";
 import { bad, timeOf } from "./read";
 import type { CtxReq } from "./route";
 import { CtxReader, outOf } from "./view";
 
-// DO 的 SQLite 每条语句最多绑 100 个参数
-const SQL_BIND_CHUNK = 90;
+const RATE_KEY = "search:";
 const ERR_TIME = "after / before 需为毫秒或 ISO 8601 时间";
 const WS_RE = /\s+/;
 
@@ -42,14 +42,40 @@ function timeArg(raw: string | null): number | undefined {
   return t;
 }
 
-function recentIn(c: CtxReq, rooms: string[]): Envelope[] {
-  const out: Envelope[] = [];
-  for (let i = 0; i < rooms.length; i += SQL_BIND_CHUNK) out.push(...c.core.store.recentIn(rooms.slice(i, i + SQL_BIND_CHUNK), CTX_SEARCH_SCAN));
-  return out.sort((a, b) => a.seq - b.seq).slice(-CTX_SEARCH_SCAN);
+type Lane = { room: string; buf: Envelope[]; before: number; page: number; done: boolean };
+
+/** 各群按 seq 从新往旧归并, 每群按 (grp, seq) 索引分页读, 页从小翻倍; 读满 CTX_SEARCH_SCAN 行或早于 floor 就停。 */
+function* newest(c: CtxReq, rooms: string[], floor: number): Generator<Envelope> {
+  const lanes: Lane[] = rooms.map((room) => ({ room, buf: [], before: Number.MAX_SAFE_INTEGER, page: CTX_SEARCH_PAGE_MIN, done: false }));
+  let read = 0;
+  for (;;) {
+    for (const l of lanes) {
+      if (l.buf.length || l.done) continue;
+      const want = Math.min(l.page, CTX_SEARCH_SCAN - read);
+      // 读行预算用完时还有群没读完, 再往下就不是严格从新到旧了
+      if (want <= 0) return;
+      l.buf = c.core.store.groupBefore(l.room, l.before, want);
+      read += l.buf.length;
+      l.done = l.buf.length < want;
+      l.before = l.buf[0]?.seq ?? 0;
+      l.page = Math.min(l.page * 2, CTX_SEARCH_PAGE_MAX);
+    }
+    let top: Lane | undefined;
+    for (const l of lanes) if (l.buf.length && (!top || l.buf.at(-1)!.seq > top.buf.at(-1)!.seq)) top = l;
+    if (!top) return;
+    const ev = top.buf.pop()!;
+    if (ev.ts < floor) {
+      top.buf = [];
+      top.done = true;
+      continue;
+    }
+    yield ev;
+  }
 }
 
-/** 最近 30 天扫描: 先过滤器, 再按 narrow 条件匹配, 取最新 limit 条。 */
+/** 最近 30 天从新往旧扫: 先过滤器, 再按 narrow 条件匹配, 凑够最新 limit 条就停。 */
 export function search(c: CtxReq, now = Date.now()): Response {
+  if (!c.core.ctx.allow(RATE_KEY + c.grant.id, now, CTX_SEARCH_PER_MIN)) throw new ApiFail(429, CODE_RATE_LIMITED, ERR_RATE);
   const sp = c.url.searchParams;
   const rd = new CtxReader(c.core, c.grant);
   const q = narrow(sp.get(CTX_Q.q)?.toLowerCase() ?? null, WS_RE);
@@ -61,11 +87,15 @@ export function search(c: CtxReq, now = Date.now()): Response {
   const limit = clampInt(sp.get(CTX_Q.limit), CTX_DEFAULT_LIMIT, CTX_MAX_LIMIT) || CTX_DEFAULT_LIMIT;
   const floor = Math.max(now - CTX_SEARCH_DAYS * DAY_MS, after ?? 0);
   const rooms = ctxRooms(c.core, c.grant).filter((r) => pass(room, (v) => v === r));
-  const evs = recentIn(c, rooms).filter((ev) => ev.ts >= floor && (before === undefined || ev.ts < before));
-  const hits = rd.all(evs).filter((m) => {
+  const hits: CtxMsg[] = [];
+  for (const ev of newest(c, rooms, floor)) {
+    if (before !== undefined && ev.ts >= before) continue;
+    const m = rd.msg(ev);
+    if (!m) continue;
     const h = hay(m);
-    return pass(q, (t) => h.includes(t)) && (!q.pos.length || q.pos.every((t) => h.includes(t))) && pass(from, (v) => v === m.from || v === m.name) && pass(has, (v) => HAS[v]?.(m) ?? false);
-  });
+    const ok = pass(q, (t) => h.includes(t)) && (!q.pos.length || q.pos.every((t) => h.includes(t))) && pass(from, (v) => v === m.from || v === m.name) && pass(has, (v) => HAS[v]?.(m) ?? false);
+    if (ok && hits.push(m) >= limit) break;
+  }
   const text = sp.get(CTX_Q.q);
-  return rd.page(hits.slice(-limit), outOf(c.url), text ? { q: text } : {});
+  return rd.page(hits.reverse(), outOf(c.url), text ? { q: text } : {});
 }

@@ -1,0 +1,109 @@
+// hxaioa ctx listen 走 WS (#321): 重连, 去重, 吊销, 超时, --poll, 处理中
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fakeServer, home, readJsonFile, run } from "./helpers.mjs";
+
+const CTX = "/api/v1/ctx";
+const TOKEN = "hxc_test";
+const ME = { id: "ctx_ab12", name: "Codex", scope: { kind: "room", id: "g1" }, perms: ["read", "listen", "send"], triggers: ["mention"], expires: 1_800_000_000_000, head: 4500 };
+const PACKET_TEXT = "cursor=4512\n## 触发\n#4512 01:02 恒心: @Codex 你来看看";
+const msg = (seq, text) => ({ seq, ts: 1, room: "g1", from: "u:1", name: "恒心", kind: "text", text });
+const PACKET = { trigger: msg(4512, "@Codex 你来看看"), chain: [], context: [], cursor: 4512 };
+const trigger = (packet) => ({ t: "ctx_trigger", packet });
+// 关闭帧: 状态码两字节
+const closeFrame = (code) => Buffer.from([0x88, 2, code >> 8, code & 0xff]);
+const cursorOf = (dir) => readJsonFile(join(dir, "ctx.json")).profiles.default.cursor;
+const wsReqs = (srv) => srv.reqs.filter((r) => r.method === "WS");
+
+async function setup(handler, onWs) {
+  const srv = await fakeServer((r) => (r.path === `${CTX}/me` ? { json: ME } : handler(r)), { ws: true });
+  let n = 0;
+  srv.srv.on("ws", (socket) => onWs(socket, ++n, srv));
+  const dir = home();
+  const l = await run(dir, srv.base, ["ctx", "login", srv.base, TOKEN]);
+  assert.equal(l.code, 0, l.stderr);
+  return { srv, dir };
+}
+
+test("ctx listen 默认走 WS: 带令牌头与游标, 文本模式取同一条触发的渲染, 打印后记游标", async () => {
+  const { srv, dir } = await setup(
+    ({ path, query }) => (path === `${CTX}/listen` && query.wait === "0" && query.cursor === "4511" ? { text: PACKET_TEXT, headers: { "X-Ctx-Cursor": "4512", "X-Ctx-Room": "g1" } } : undefined),
+    (_s, _n, s) => s.push(trigger(PACKET)),
+  );
+  try {
+    const l = await run(dir, srv.base, ["ctx", "listen"]);
+    assert.equal(l.code, 0, l.stderr);
+    assert.equal(l.stdout, `${PACKET_TEXT}\n`);
+    const [w] = wsReqs(srv);
+    assert.deepEqual(w.query, { cursor: "4500" });
+    assert.equal(w.headers.authorization, `Bearer ${TOKEN}`);
+    assert.equal(srv.reqs.filter((r) => r.method === "GET" && r.path === `${CTX}/listen`).length, 1);
+    assert.equal(cursorOf(dir), 4512);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("ctx listen --exec: 断线退避重连, 旧触发不重复交出, 子进程期间报处理中, 结束清除", async () => {
+  const { srv, dir } = await setup(
+    ({ path }) => (path === `${CTX}/working` ? { json: { ok: true, ttl: 90 } } : undefined),
+    (socket, n, s) => {
+      if (n === 1) return socket.end(closeFrame(1001));
+      s.push(trigger({ ...PACKET, cursor: 4400, trigger: msg(4400, "旧的") }));
+      s.push(trigger(PACKET));
+    },
+  );
+  try {
+    const cmd = `node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>process.stdout.write(process.env.AIOA_CTX_SEQ+' '+process.env.AIOA_CTX_ROOM+' '+JSON.parse(s).trigger.text))"`;
+    const l = await run(dir, srv.base, ["ctx", "listen", "--json", "--exec", cmd]);
+    assert.equal(l.code, 0, l.stderr);
+    assert.equal(l.stdout, "4512 g1 @Codex 你来看看");
+    assert.match(l.stderr, /监听连接断开, 1 秒后重连/);
+    assert.deepEqual(wsReqs(srv).map((r) => r.query.cursor), ["4500", "4500"]);
+    const work = srv.reqs.filter((r) => r.path === `${CTX}/working`);
+    assert.deepEqual(work.map((r) => r.body), [{ room: "g1", on: true }, { room: "g1", on: false }]);
+    assert.equal(cursorOf(dir), 4512);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("ctx listen: 令牌吊销 (4401) 退出 1; --timeout 到了退出 2, 游标推到服务端 head; --poll 不连 WS", async () => {
+  let revoke = true;
+  const { srv, dir } = await setup(
+    ({ path }) => (path === `${CTX}/listen` ? { status: 204, text: "", headers: { "X-Ctx-Cursor": "4501" } } : undefined),
+    (socket) => revoke && socket.end(closeFrame(4401)),
+  );
+  try {
+    const r = await run(dir, srv.base, ["ctx", "listen"]);
+    assert.equal(r.code, 1);
+    assert.match(r.stderr, /外接令牌无效或已过期/);
+    revoke = false;
+    const t = await run(dir, srv.base, ["ctx", "listen", "--timeout", "1"]);
+    assert.equal(t.code, 2, t.stderr);
+    assert.equal(cursorOf(dir), 4501);
+    const before = wsReqs(srv).length;
+    const p = await run(dir, srv.base, ["ctx", "listen", "--poll", "--timeout", "1", "--wait", "1"]);
+    assert.equal(p.code, 2, p.stderr);
+    assert.equal(wsReqs(srv).length, before);
+    assert.equal(cursorOf(dir), 4501);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("ctx working: POST {room, on}, --off 清除, 缺 --room 报错", async () => {
+  const { srv, dir } = await setup(({ path }) => (path === `${CTX}/working` ? { json: { ok: true, ttl: 90 } } : undefined), () => {});
+  try {
+    const on = await run(dir, srv.base, ["ctx", "working", "--room", "g1"]);
+    assert.equal(on.code, 0, on.stderr);
+    assert.match(on.stdout, /g1 显示 "处理中", 约 90 秒/);
+    const off = await run(dir, srv.base, ["ctx", "working", "--room", "g1", "--off"]);
+    assert.match(off.stdout, /已清除 g1/);
+    assert.deepEqual(srv.reqs.filter((r) => r.path === `${CTX}/working`).map((r) => r.body), [{ room: "g1", on: true }, { room: "g1", on: false }]);
+    assert.equal((await run(dir, srv.base, ["ctx", "working"])).code, 1);
+  } finally {
+    await srv.close();
+  }
+});

@@ -40,6 +40,8 @@ data class ChatMeta(
     val peer: String? = null,
     /** 我对本群的提醒 (#259), 没设为 null (跟域与全局); muted 只是旧字段兼容。 */
     val notify: NotifyMode? = null,
+    /** 群主关掉外接令牌 (#266): false 时对所有外接令牌不可见; 没写为开。 */
+    val ctx: Boolean = true,
 ) {
     val isDm get() = kind == KIND_DM
     val tags get() = feedTags.ifEmpty { com.hengxin.aioa.ui.feed.DEFAULT_TAGS }
@@ -174,6 +176,7 @@ fun parseChat(o: JSONObject): ChatMeta? {
             kind = o.optStr("kind"),
             peer = o.optStr("peer"),
             notify = wireOf<NotifyMode>(o.optStr("notify")),
+            ctx = o.optBoolean("ctx", true),
         )
     }.getOrNull()
 }

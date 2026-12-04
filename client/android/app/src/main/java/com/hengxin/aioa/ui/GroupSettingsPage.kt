@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,6 +23,8 @@ import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.kit.enter
 import com.hengxin.aioa.net.ErrKind
+import com.hengxin.aioa.proto.UNCLASSIFIED_NAME
+import com.hengxin.aioa.proto.placeLabel
 import com.hengxin.aioa.ui.agents.AgentSettingsPage
 import com.hengxin.aioa.ui.agents.AgentsSection
 import com.hengxin.aioa.ui.chat.AvatarUploads
@@ -123,7 +126,7 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
             GiSection("资料") {
                 GiValue(if (dm) "备注名" else "群名称", meta?.title ?: group, false, if (manage) { { dialog = GsDialog.Rename } } else null)
                 if (!dm && !memo) GiValue("群公告", meta?.notice?.lineSequence()?.firstOrNull().orEmpty().ifEmpty { "未设置" }, true) { dialog = GsDialog.Notice(manage) }
-                if (!memo) GiValue("所属域", g.folderOf(group) ?: "不在域里", true) { dialog = GsDialog.Folder }
+                if (!memo && !dm) GiValue("所属项目", model.projects.view.collectAsState().value.placeLabel(group) ?: UNCLASSIFIED_NAME, true, null)
                 if (owner && !dm) GiValue("群类型", digestLabel(meta?.digest) ?: "普通", true) { dialog = GsDialog.Digest }
                 val canView = owner && meta?.isMail != true && !memo && !dm
                 GiValue("展示方式", viewLabel(meta), true, if (canView) { { dialog = GsDialog.View } } else null)
@@ -138,6 +141,8 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
                     GiToggle("显示 \"正在输入\"", meta?.hideTyping != true, true) { dir.setHideTyping(group, !it) }
                     if (!dm) GiToggle("显示${Constants.CLOUD_AGENT} 正在监听", meta?.hideListening != true, true) { dir.setHideListening(group, !it) }
                 }
+                // 外接令牌 (#266): 只有群主能关, 关了所有外接令牌都读不到也发不进本群
+                if (owner && !memo) GiToggle("允许外接读取", meta?.ctx != false, true, "外部 Agent 凭外接令牌读本群, 被 @ 时回帖") { dir.setCtx(group, it) }
             }
             val leave = meta?.shared == true && meta.role != ROLE_OWNER
             if (owner || leave) GiSection("") {

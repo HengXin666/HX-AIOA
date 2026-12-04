@@ -12,8 +12,8 @@ data class BusPage(val kind: Kind, val arg: String = "") {
     enum class Kind {
         // 台上的三个站键
         PEOPLE, RESOURCES, ME,
-        // 参与者里的 Agent 任务, 资源里的看板与 GitHub, 托盘全屏逐条, 系统会话, 云 Agent 整页 (总线行 / 参与者 / 资源空间进)
-        AGENTS, BOARD, GITHUB, TRAY, SYSTEM, CLOUD,
+        // 参与者里的 Agent 任务, 资源里的看板与 GitHub, 托盘全屏逐条, 系统会话, 云 Agent 整页 (总线行 / 参与者 / 资源空间进), 项目设置 (arg 是项目 id)
+        AGENTS, BOARD, GITHUB, TRAY, SYSTEM, CLOUD, PROJECT,
     }
 
     companion object {

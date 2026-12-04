@@ -7,7 +7,7 @@
 只从 GitHub 官方 release 拿, 钉死版本并校验 sha256 (#166)。工作流 "CLI 发版" 在 cli/ 变动时发布不可变的 `cli-v<版本>` (带 `SHA256SUMS`), 滚动的 `cli` 只留给旧安装:
 
 ```bash
-V=0.7.0
+V=0.7.1
 d=$(mktemp -d) && cd "$d"
 curl -fsSL -O https://github.com/HengXin666/HX-AIOA/releases/download/cli-v$V/hxaioa.mjs -O https://github.com/HengXin666/HX-AIOA/releases/download/cli-v$V/SHA256SUMS
 sha256sum -c SHA256SUMS   # macOS: shasum -a 256 -c SHA256SUMS
@@ -115,11 +115,12 @@ hxaioa watch --exec ./on-message.sh
 | `hxaioa ctx thread <seq> [--around n]` | 引用链往上, 回复它的往下, 前后各 n 条 |
 | `hxaioa ctx bundle <seq>` | 展开合并转发 |
 | `hxaioa ctx search <关键词>` | 关键词全部命中, `-词` 取反 (整个查询加引号, 如 `"CI -挂了"`); `--room g1,-g2`, `--from 名字`, `--has file,image,card,bundle,quote`, `--after` / `--before` 时间, `--limit n`; 只扫最近 30 天 |
-| `hxaioa ctx listen` | 阻塞到被 @ (或有人回复它的消息): 打印一个触发包 (群头 + 该群前 30 条 + 引用链 + 触发消息) 后退出 0, 积压的下次立刻拿到; `--exec 命令` 改为把触发包从 stdin 交给命令 (环境变量 `AIOA_CTX_SEQ`, `--json` 时另有 `AIOA_CTX_ROOM`), 退出码跟命令; `--wait 秒` 每次长轮询挂多久 (默认 25, 上限 55), `--timeout 秒` 总共最多等多久, 到了退出 2 |
-| `hxaioa ctx send <群> <文字\|-> [--reply seq]` | 以机器人身份回帖, `--reply` 引用触发消息; `-` 从标准输入读 |
+| `hxaioa ctx listen` | 阻塞到被 @ (或有人回复它的消息): 打印一个触发包 (群头 + 该群前 30 条 + 引用链 + 触发消息) 后退出 0, 积压的下次立刻拿到。默认连休眠 WS (空闲不占服务端时长), 25 秒心跳, 断线按 1 秒起翻倍 (上限 30 秒) 重连; 握手失败退回长轮询, `--poll` 直接长轮询 (`--wait 秒` 每次挂多久, 默认 25, 上限 55)。`--exec 命令` 改为把触发包从 stdin 交给命令 (环境变量 `AIOA_CTX_SEQ`, `AIOA_CTX_ROOM`), 期间在群里显示 "处理中", 退出码跟命令, 非 0 不推进游标; `--timeout 秒` 总共最多等多久, 到了退出 2 (WS 时顺手用一次 `wait=0` 把游标推到服务端 head, 这时恰好有触发就不推); 令牌失效退出 1 |
+| `hxaioa ctx working --room <群> [--off]` | 在群里显示 "处理中" (服务端给的 TTL 后自动消失, 要续就再跑), `--off` 清除; `--exec` 期间自动每 60 秒续一次, 结束清除 |
+| `hxaioa ctx send <群> <文字\|-> [--reply seq] [--mention id,...]` | 以机器人身份回帖, `--reply` 引用触发消息; `--mention` (可重复或逗号分隔) 写进请求的 `mentions`, 收账号 id 或 `ctx:<令牌 id>` (`ctx_xxx` 自动补 `ctx:`), 是机器人把事交给另一个机器人的唯一办法, 引用不会 @ 机器人; `-` 从标准输入读 |
 
 - 默认打印服务端渲染好的纯文本 (一行一条, `#seq` 开头, 可 `grep "^#4512"`); `--json` 改要结构化字段并原样打印。
-- 游标只存在本地 `ctx.json`, 触发包打印 (或交给 `--exec`) 之后才前进; 离线太久服务端只补最近一段, 这时 stderr 与触发包前多一行 "注意: 离线期间消息太多...", 需要时用 `read` / `search` 补看。
+- 游标只存在本地 `ctx.json`, 触发包打印 (或 `--exec` 退出 0) 之后才前进, 命令失败时下次 listen 还会收到同一条; 离线太久服务端只补最近一段, 这时 stderr 与触发包前多一行 "注意: 离线期间消息太多...", 需要时用 `read` / `search` 补看。
 
 接入语 (复制给 Codex / Claude Code, 把地址和令牌换成颁发时给的):
 
@@ -143,4 +144,4 @@ hxaioa watch --exec ./on-message.sh
 cd cli && npm test
 ```
 
-用本地假服务端与假 GitHub 覆盖: `next` 的可用更新提示与策略, `update --check` / `update` / `--major`, sha256 对不上不装, 第三方按提交安装, `next` 的首轮参数与退出码, `send --covers`, 待办写冲突, `skill install` 原子替换, 命令行只装校验过的 `cli-v<版本>`, `watch` 不提前推进读到的位置, `ctx` 的查询参数, 监听游标, gap 提醒与 `--exec`。
+用本地假服务端与假 GitHub 覆盖: `next` 的可用更新提示与策略, `update --check` / `update` / `--major`, sha256 对不上不装, 第三方按提交安装, `next` 的首轮参数与退出码, `send --covers`, 待办写冲突, `skill install` 原子替换, 命令行只装校验过的 `cli-v<版本>`, `watch` 不提前推进读到的位置, `ctx` 的查询参数, 监听游标, gap 提醒与 `--exec`, listen 走 WS (重连, 去重, 吊销, 超时, `--poll`) 与 `working`。

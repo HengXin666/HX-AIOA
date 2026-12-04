@@ -110,6 +110,8 @@ type Common = {
   by?: string;
   // 被 @ 的: 账号 id, "agent:<keyId>", "all" (#131)
   mentions?: string[];
+  // 机器人连续接力的深度 (#321): 外接机器人发的消息才有, 人发的算 0, 超过上限不再触发机器人
+  hop?: number;
 };
 export type MetricEnvelope = Common & { kind: "metric"; data: MetricData };
 export type EventEnvelope = Common & { kind: "event"; data: EventData };
@@ -134,6 +136,7 @@ export type EventInput = {
   reply?: MsgRef;
   fwd?: FwdInfo;
   mentions?: string[];
+  hop?: number;
   data: MetricData | EventData | ReportData;
 };
 
