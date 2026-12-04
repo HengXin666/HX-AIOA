@@ -20,7 +20,7 @@ function setup() {
   const t = chatCore([BOT_A_ISSUER, BOT_B_ISSUER, HUMAN]);
   const socks = new Map<string, Fake[]>();
   const host = { acceptWebSocket() {}, getWebSockets: (tag?: string) => (socks.get(tag ?? "") ?? []) as unknown as WebSocket[] };
-  const ctx = new CtxService(t.sql, host, () => t.core);
+  let ctx = new CtxService(t.sql, host, () => t.core);
   const working: string[] = [];
   Object.assign(t.core, { ctx, config: { settings: async () => ({}) }, presence: { sent() {}, polled() {}, typed: (_ch: string, id: string) => working.push(id) } });
   t.core.pipeline.onSaved = (ev) => ctx.onSaved(ev);
@@ -48,7 +48,13 @@ function setup() {
   };
   const human = (mentions: string[]) =>
     t.core.pipeline.fromInput({ kind: "event", channel: G1, mentions, data: { title: "@机器人", severity: "normal" } } as never, { source: { id: `user:${HUMAN}`, name: HUMAN, type: "user" }, by: HUMAN } as never, ROUTE_ROOM);
-  return { ...t, ctx, bot, human, working };
+  // 模拟 DO 卸载: 内存态全丢, 只剩 SQLite
+  const reload = () => {
+    ctx = new CtxService(t.sql, host, () => t.core);
+    Object.assign(t.core, { ctx });
+    t.core.pipeline.onSaved = (ev) => ctx.onSaved(ev);
+  };
+  return { ...t, ctx, bot, human, working, reload };
 }
 
 test("自引用不触发: 显式 @ 自己, 引用自己的消息都不触发自己", async () => {
@@ -148,4 +154,60 @@ test("别人的机器人不算颁发者本人: 仅自己可 @ 的机器人不被
   const other = await t.bot(BOT_B_ISSUER, "乙");
   await other.send({ mentions: [mine.at] });
   assert.equal(mine.ws.frames.length, 0);
+});
+
+// #330 深度按因果记录: 送达时记下 (令牌, 群) 的触发, 不再扫最近 30 条
+const hopAt = (t: { store: { bySeq(s: number): Envelope | null } }, s: number) => (t.store.bySeq(s) as Envelope & { hop?: number }).hop;
+const filler = async (t: ReturnType<typeof setup>, n: number) => {
+  for (let i = 0; i < n; i++) await t.human([]);
+};
+
+test("隔 30 条以上不引用地回帖, 深度仍接着触发它的那条 (#330)", async () => {
+  const t = setup();
+  const a = await t.bot(BOT_A_ISSUER, "甲");
+  const b = await t.bot(BOT_B_ISSUER, "乙");
+  await t.human([a.at]);
+  await a.send({ mentions: [b.at] });
+  await b.send({ mentions: [a.at] });
+  await filler(t, 35);
+  const late = await a.send({ mentions: [b.at] });
+  assert.equal(hopAt(t, late), 3);
+});
+
+test("DO 卸载 (服务重建) 后深度记录仍在 (#330)", async () => {
+  const t = setup();
+  const a = await t.bot(BOT_A_ISSUER, "甲");
+  const b = await t.bot(BOT_B_ISSUER, "乙");
+  await t.human([a.at]);
+  await a.send({ mentions: [b.at] });
+  t.reload();
+  await filler(t, 35);
+  const s = await b.send({ mentions: [a.at] });
+  assert.equal(hopAt(t, s), 2);
+});
+
+test("cause 指明回的是哪条触发: 深度按那条算, 不受同群更晚的触发影响 (#330)", async () => {
+  const t = setup();
+  const a = await t.bot(BOT_A_ISSUER, "甲");
+  const b = await t.bot(BOT_B_ISSUER, "乙");
+  await t.human([b.at]);
+  const fromB = await b.send({ mentions: [a.at] });
+  await t.human([a.at]);
+  const plain = await a.send({});
+  const caused = await a.send({ cause: fromB, mentions: [b.at] });
+  assert.deepEqual([hopAt(t, fromB), hopAt(t, plain), hopAt(t, caused)], [1, 1, 2]);
+  // 不是触发它的消息当 cause 无效, 回到最近一次触发
+  const bogus = await a.send({ cause: plain });
+  assert.equal(hopAt(t, bogus), 1);
+});
+
+test("群 Agent 发的消息同样受深度上限: 超限的不触发外接机器人 (#330)", async () => {
+  const t = setup();
+  const a = await t.bot(BOT_A_ISSUER, "甲");
+  const agent = (hop?: number) =>
+    t.core.pipeline.fromInput({ kind: "event", channel: G1, mentions: [a.at], ...(hop ? { hop } : {}), data: { title: "@甲", severity: "normal" } } as never, { source: { id: "s_agent", name: "整理员", type: "agent" } } as never, ROUTE_ROOM);
+  await agent(5);
+  assert.equal(a.ws.frames.length, 0);
+  await agent(2);
+  assert.equal(a.ws.frames.length, 1);
 });

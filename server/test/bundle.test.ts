@@ -5,6 +5,8 @@ import { BUNDLE_ROUTES } from "../src/api-bundle";
 import { chatInput } from "../src/chat";
 import { chatSend } from "../src/chat-send";
 import { PROTO_V1 } from "../src/constants";
+import { EventStore } from "../src/store";
+import { memSql } from "./sql";
 import type { Attachment } from "../src/sockets";
 import { OWNER_UID, call, chatCore, memberWho, ownerWho, said } from "./chat-core";
 
@@ -90,4 +92,30 @@ test("发送超时重发同一个 cid: 不重复落库, 回原来那条的 sent;
   const a = t.connect({ uid: "u_a", member: true });
   await chatSend(t.core, a, { device: "da", proto: PROTO_V1, role: "client", uid: "u_a", member: true } as Attachment, send({ channel: "g" }), null);
   assert.equal(t.store.since(head, 10).length, 3);
+});
+
+test("cid 去重落库 (#330): 中间隔了 300 条以上, 同 cid 重发仍回原来那条", async () => {
+  const t = chatCore();
+  const me = t.connect({ uid: OWNER_UID });
+  const att = { device: "d", proto: PROTO_V1, role: "client", uid: OWNER_UID } as Attachment;
+  const head = t.store.head();
+  await chatSend(t.core, me, att, send({ channel: "g" }), null);
+  for (let i = 0; i < 310; i++) said(t.store, "h", `填充 ${i}`);
+  await chatSend(t.core, me, att, send({ channel: "g" }), null);
+  const sent = me.frames.filter((f) => f.t === "sent");
+  assert.equal(sent[0]!.seq, sent[1]!.seq);
+  assert.equal(t.store.since(head, 1000).filter((ev) => ev.channel === "g").length, 1);
+});
+
+test("cid 列迁移 (#330): 旧库补列与索引, 最近的消息回填 cid, DO 重建后按 cid 一次查到", () => {
+  const sql = memSql();
+  sql.exec("CREATE TABLE ev (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, ts INTEGER NOT NULL, kind TEXT NOT NULL, dedupe TEXT, body TEXT NOT NULL, grp TEXT, gone INTEGER)");
+  const body = JSON.stringify({ id: "m1", ts: 5, kind: "event", source: { id: "user:u", name: "u" }, channel: "g", cid: "c-old", priority: "happening", data: { title: "旧" } });
+  sql.exec("INSERT INTO ev (id, ts, kind, body, grp) VALUES ('m1', 5, 'event', ?, 'g')", body);
+  const store = new EventStore(sql, (fn) => fn());
+  assert.deepEqual(store.byCid("c-old", 0).map((ev) => ev.id), ["m1"]);
+  store.put({ id: "m2", seq: 0, ts: 9, kind: "event", source: { id: "user:u", name: "u" }, channel: "g", cid: "c-new", priority: "happening", data: { title: "新", severity: "normal" } } as Envelope);
+  const again = new EventStore(sql, (fn) => fn());
+  assert.deepEqual(again.byCid("c-new", 0).map((ev) => ev.id), ["m2"]);
+  assert.deepEqual(again.byCid("c-new", 10), []);
 });
