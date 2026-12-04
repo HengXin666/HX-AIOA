@@ -14,7 +14,11 @@ export const CTX_AROUND_MAX = 30;
 export const CTX_REPLY_SCAN = 2000;
 export const CTX_BUNDLE_MAX = 100;
 export const CTX_SEARCH_DAYS = 30;
-export const CTX_SEARCH_SCAN = 5000;
+// search 单独限流, 每次最多读这么多行, 各群分页从小到大
+export const CTX_SEARCH_SCAN = 2000;
+export const CTX_SEARCH_PER_MIN = 10;
+export const CTX_SEARCH_PAGE_MIN = 10;
+export const CTX_SEARCH_PAGE_MAX = 200;
 export const CTX_LISTEN_SCAN = 2000;
 export const CTX_WS_BACKLOG = 20;
 export const CTX_WS_TAG_PREFIX = "ctx:";

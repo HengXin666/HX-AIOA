@@ -47,15 +47,16 @@ export class CtxService {
     this.store = new CtxStore(sql);
   }
 
-  allow(id: string, now = Date.now()): boolean {
+  /** 按分钟计数; key 是令牌 id, 单独定额的接口加前缀 (如 search)。 */
+  allow(key: string, now = Date.now(), max = CTX_RATE_PER_MIN): boolean {
     const minute = Math.floor(now / MINUTE_MS);
-    const cur = this.rate.get(id);
+    const cur = this.rate.get(key);
     if (!cur || cur.minute !== minute) {
-      this.rate.set(id, { minute, count: 1 });
+      this.rate.set(key, { minute, count: 1 });
       return true;
     }
     cur.count += 1;
-    return cur.count <= CTX_RATE_PER_MIN;
+    return cur.count <= max;
   }
 
   /** 落库后调用: 只看 mentions 里的 ctx:<id>, 其余消息直接返回。 */

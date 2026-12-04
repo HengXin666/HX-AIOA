@@ -94,7 +94,7 @@ json: `CtxMessages` = `{room, head, messages, cursor?, omitted?}`。`anchor` 是
 
 ### `GET /api/v1/ctx/search?q=&room=&from=&has=&after=&before=&limit=`
 
-扫描最近 30 天 (最多 5000 条), 不建索引。条件仿 Zulip narrow, 前缀 `-` 取反, 逗号分隔多个:
+扫描最近 30 天, 不建索引: 各群按 seq 从新往旧分页读, 凑够 `limit` 条命中就停, 每次最多读 2000 行。单独限流: 每个令牌每分钟最多 10 次 (超了 429, 同时也占总额度)。条件仿 Zulip narrow, 前缀 `-` 取反, 逗号分隔多个:
 
 | 参数 | 说明 |
 | --- | --- |
