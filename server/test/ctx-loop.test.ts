@@ -11,6 +11,7 @@ const G1 = "1001";
 const BOT_A_ISSUER = "u_a";
 const BOT_B_ISSUER = "u_b";
 const HUMAN = "u_h";
+const CID = "c-332";
 const ROUTE_ROOM = { action: "push", channels: ["ws"], reason: "测试" } as const;
 const proj = (id: string): Project => ({ id, workspace: WS, name: id, access: "workspace", status: "active", createdBy: OWNER_UID, created: 1, ord: 0 });
 
@@ -216,7 +217,7 @@ test("外接回帖带 cid (#332): 超时重发同 cid 回原来那条, 只落一
   const t = setup();
   const a = await t.bot(BOT_A_ISSUER, "甲");
   const b = await t.bot(BOT_B_ISSUER, "乙");
-  const msg = { room: G1, text: "交给你", mentions: [b.at], cid: "c-332" };
+  const msg = { room: G1, text: "交给你", mentions: [b.at], cid: CID };
   const first = await a.req("POST", "/send", msg);
   assert.equal(first.status, 200, JSON.stringify(first.body));
   t.reload();
@@ -224,12 +225,12 @@ test("外接回帖带 cid (#332): 超时重发同 cid 回原来那条, 只落一
   assert.equal(again.status, 200, JSON.stringify(again.body));
   assert.deepEqual(again.body, first.body);
   assert.equal(t.store.head(), first.body.seq);
-  assert.equal(t.store.bySeq(first.body.seq)?.cid, "c-332");
+  assert.equal(t.store.bySeq(first.body.seq)?.cid, CID);
   assert.equal(b.ws.frames.length, 1);
   // 别的机器人或别的 cid 照常发
-  const other = await b.req("POST", "/send", { room: G1, text: "收到", cid: "c-332" });
+  const other = await b.req("POST", "/send", { room: G1, text: "收到", cid: CID });
   assert.notEqual(other.body.seq, first.body.seq);
-  const next = await a.req("POST", "/send", { ...msg, cid: "c-333" });
+  const next = await a.req("POST", "/send", { ...msg, cid: CID + "b" });
   assert.notEqual(next.body.seq, first.body.seq);
 });
 

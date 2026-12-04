@@ -1,12 +1,13 @@
-import { CTX_SOURCE_TYPE, MENTION_ALL, ctxSourceId, ctxTriggered, parseMentions, type CtxSendRequest, type CtxSendResult, type Envelope, type RouteInfo, type SourceRef } from "@hx-aioa/protocol";
+import { CTX_CID_MAX, CTX_SOURCE_TYPE, MENTION_ALL, ctxSourceId, ctxTriggered, parseMentions, type CtxSendRequest, type CtxSendResult, type Envelope, type RouteInfo, type SourceRef } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import { hopAfter, hopOf, implicitMentionsAllowed, isBotSource } from "../bots";
 import { refOf } from "../chat";
+import { resent } from "../cid";
 import { CODE_FORBIDDEN } from "../constants";
 import { ApiFail, json, readJson } from "../http";
 import { joinOnSend } from "../projects/sync";
 import { groupOf } from "../store";
-import { CTX_TEXT_MAX, ERR_CTX_CAUSE, ERR_CTX_PERM, ERR_CTX_REPLY, ERR_CTX_TEXT } from "./constants";
+import { CTX_TEXT_MAX, ERR_CTX_CAUSE, ERR_CTX_CID, ERR_CTX_PERM, ERR_CTX_REPLY, ERR_CTX_TEXT } from "./constants";
 import { bad, gone, roomDenied } from "./read";
 import type { CtxReq } from "./route";
 import { botName } from "./mention";
@@ -25,9 +26,10 @@ function parse(raw: unknown): CtxSendRequest {
   if (b.reply !== undefined && !seqOk(b.reply)) throw bad(ERR_CTX_REPLY);
   if (b.cause !== undefined && !seqOk(b.cause)) throw bad(ERR_CTX_CAUSE);
   if (b.mentions !== undefined && !Array.isArray(b.mentions)) throw bad(ERR_MENTIONS);
+  if (b.cid !== undefined && !(typeof b.cid === "string" && b.cid && b.cid.length <= CTX_CID_MAX)) throw bad(ERR_CTX_CID);
   // 机器人不能 @全体
   const mentions = parseMentions(b.mentions)?.filter((m) => m !== MENTION_ALL);
-  return { room: b.room, text: b.text, ...(seqOk(b.reply) ? { reply: b.reply } : {}), ...(seqOk(b.cause) ? { cause: b.cause } : {}), ...(mentions?.length ? { mentions } : {}) };
+  return { room: b.room, text: b.text, ...(seqOk(b.reply) ? { reply: b.reply } : {}), ...(seqOk(b.cause) ? { cause: b.cause } : {}), ...(mentions?.length ? { mentions } : {}), ...(typeof b.cid === "string" ? { cid: b.cid } : {}) };
 }
 
 /**
@@ -55,6 +57,9 @@ export async function send(c: CtxReq): Promise<Response> {
   const body = parse(await readJson(c.req));
   const rd = new CtxReader(c.core, g);
   if (!rd.sees(body.room)) throw roomDenied();
+  // 超时重发: 原样回原来那条, 不再落库, 触发与接力深度都不动
+  const dup = body.cid ? resent(c.core, body.room, ctxSourceId(g.id), body.cid) : undefined;
+  if (dup) return json({ seq: dup.seq, ts: dup.ts } satisfies CtxSendResult);
   const input = messageInput({ text: body.text });
   if (typeof input === "string") throw bad(input);
   input.channel = body.room;
@@ -74,7 +79,7 @@ export async function send(c: CtxReq): Promise<Response> {
   input.hop = hopFor(c, body.room, body.cause, ref);
   if (!core.rooms.member(body.room, g.uid)) joinOnSend(core, body.room, g.uid);
   const shared = core.rooms.shared(body.room);
-  const ev = await core.pipeline.fromInput(input, { source }, shared ? ROUTE_ROOM : ROUTE_SELF);
+  const ev = await core.pipeline.fromInput(input, { source, ...(body.cid ? { cid: body.cid } : {}) }, shared ? ROUTE_ROOM : ROUTE_SELF);
   core.presence.sent(body.room, source.id);
   return json({ seq: ev.seq, ts: ev.ts } satisfies CtxSendResult);
 }

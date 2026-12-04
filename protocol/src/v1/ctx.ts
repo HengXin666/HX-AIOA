@@ -184,7 +184,9 @@ export type CtxAckFrame = { t: "ctx_ack"; cursor: number };
 
 // mentions 是机器人显式写的 @ (账号 id 或 ctx:<id>), 只有它们能触发别的机器人; 引用回复只自动 @ 被引用的人 (#321)
 // cause: 这条回帖回应的触发 seq (#330), 接力深度按它算; 不给时按本令牌在本群最近一次送达的触发
-export type CtxSendRequest = { room: string; text: string; reply?: number; cause?: number; mentions?: string[] };
+// cid: 超时重发的去重键 (#332), 同一机器人同一群窗口内同 cid 只落一条, 重复的回原来那条
+export type CtxSendRequest = { room: string; text: string; reply?: number; cause?: number; mentions?: string[]; cid?: string };
+export const CTX_CID_MAX = 128;
 export type CtxSendResult = { seq: number; ts: number };
 // 处理中 (#321): 触发包送达监听即在群里标记机器人在处理, on=false 清除, 机器人在该群回帖也清除; ttl 单位秒, 关掉时为 0
 export const CTX_WORKING_TTL_S = 120;
