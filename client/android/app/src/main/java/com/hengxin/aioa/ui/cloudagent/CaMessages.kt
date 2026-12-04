@@ -48,6 +48,9 @@ internal fun replyBlocks(m: CaMessage): List<CaBlock> {
     return m.blocks.ifEmpty { listOf(CaBlock.Md(m.text)) }.filter { it !is CaBlock.Md || it.text.isNotBlank() }
 }
 
+
+// 旧服务端还会把正常完成的状态当成一块下发: 不画
+private val DONE_STATE = Regex("^(completed?|done|succeeded|success|finished|ok)$", RegexOption.IGNORE_CASE)
 @Composable
 private fun Block(b: CaBlock, fg: Color, md: MdColors) {
     val c = Aioa.colors
@@ -55,7 +58,7 @@ private fun Block(b: CaBlock, fg: Color, md: MdColors) {
         is CaBlock.Md -> MarkdownText(b.text, md)
         is CaBlock.Tool -> ChatToolCard(b.name, toolState(b.status), fg, b.summary)
         is CaBlock.Status -> if (b.state == "working") Text(b.text ?: "正在工作中…", c.accent, 13, weight = FontWeight.Medium)
-        else SoftTag(b.text?.let { "${b.state} · $it" } ?: b.state, fg.copy(alpha = MUTED_ALPHA))
+        else if (!DONE_STATE.matches(b.state)) SoftTag(b.text ?: b.state, fg.copy(alpha = MUTED_ALPHA))
         is CaBlock.Err -> ChatNote(b.text, c.danger)
     }
 }
