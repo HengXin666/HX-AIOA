@@ -11,17 +11,14 @@ import { CtxReader } from "./view";
 export type WsHost = Pick<DurableObjectState, "acceptWebSocket" | "getWebSockets">;
 type Waiter = (ev: Envelope | null) => void;
 
-const AGENT_SOURCE_TYPE = "agent";
 const MINUTE_MS = 60_000;
 
-/** 这条消息触发这把令牌吗: 结构化 @ 了它, 不是它自己, 不是颁发账号自己的 Agent / 外接, 机器人接力没超深度, 发送者在 mention 允许内, 群可见且没被过滤掉。 */
+/** 这条消息触发这把令牌吗: 结构化 @ 了它, 不是它自己 (同一颁发者的机器人之间可以显式 @ 交接), 机器人接力没超深度, 发送者在 mention 允许内, 群可见且没被过滤掉。 */
 export function fires(rd: CtxReader, ev: Envelope): boolean {
   const g = rd.grant;
   if (ev.deleted || !g.perms.includes("listen") || !g.triggers.includes("mention")) return false;
   if (!ctxTriggered(ev, g.id)) return false;
   const core = rd.core;
-  if (ev.source.type === AGENT_SOURCE_TYPE && g.uid === core.users.ownerId()) return false;
-  if (ev.source.type === CTX_SOURCE_TYPE && ev.source.id.startsWith(CTX_MENTION_PREFIX) && core.ctx.store.grant(ev.source.id.slice(CTX_MENTION_PREFIX.length))?.uid === g.uid) return false;
   if (ev.source.type === CTX_SOURCE_TYPE && (ev.hop ?? 1) > CTX_HOP_MAX) return false;
   if (!mentionAllowed(core, g, ev)) return false;
   return rd.sees(groupOf(ev) ?? undefined) && rd.msg(ev) !== null;

@@ -79,6 +79,7 @@
 
 `{ t: "send", cid, body: { kind: "text", text }, reply?: seq, fwd?: seq, channel?: 群, file?: 文件 id, mentions?: [..], bundle?: { from, seqs } }`
 
+- `cid`: 发送超时重发沿用原 `cid` (#321): 同一来源同一群 10 分钟内 (`CID_DEDUPE_MS`) 已落库的同 `cid` 不再存, 直接回原消息的 `sent`; 只查最近 300 条内存缓存, 不多读库。
 - `reply`: 新消息带 `reply: { seq, id, src, text }` 快照 (摘要 200 字)。
 - `fwd`: 正文取原消息全文, 带 `fwd: { src, ts, channel? }`。
 - `channel`: 发到哪个群, 不写为备忘。

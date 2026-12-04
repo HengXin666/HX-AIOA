@@ -34,8 +34,8 @@ function setup() {
     const text = await res.text();
     return { status: res.status, body: (text && (res.headers.get("Content-Type") ?? "").includes("json") ? JSON.parse(text) : null) as Record<string, any> };
   };
-  const bot = async (uid: string, name: string) => {
-    const r = await ctx.store.issue(uid, { name, scope: { kind: "project", id: "j:a" }, perms: ["read", "listen", "send"], ttlDays: 90, mention: { mode: "all" } });
+  const bot = async (uid: string, name: string, mode: "all" | "self" = "all") => {
+    const r = await ctx.store.issue(uid, { name, scope: { kind: "project", id: "j:a" }, perms: ["read", "listen", "send"], ttlDays: 90, mention: { mode } });
     const ws: Fake = { frames: [], send(s: string) { ws.frames.push(JSON.parse(s)); } };
     socks.set("ctx:" + r.grant.id, [ws]);
     const fired = async (cursor: number) => (await ctxReq(r.token, "GET", `/listen?cursor=${cursor}&wait=0&format=json`)).body?.trigger !== undefined;
@@ -120,4 +120,32 @@ test("引用链也传递深度: 机器人回帖引用机器人消息, 深度 = �
   const s3 = await a.send({ reply: s2 });
   const hop = (s: number) => (t.store.bySeq(s) as Envelope & { hop?: number }).hop;
   assert.deepEqual([hop(s1), hop(s2), hop(s3)], [1, 2, 3]);
+});
+
+test("同一颁发者的两个机器人: 显式 @ 能交接 (仅自己可 @ 也算), @ 自己不触发, 互 @ 在上限处停", async () => {
+  const t = setup();
+  const a = await t.bot(BOT_A_ISSUER, "甲", "self");
+  const b = await t.bot(BOT_A_ISSUER, "乙", "self");
+  const head = t.store.head();
+  await a.send({ mentions: [a.at] });
+  assert.equal(await a.fired(head), false);
+  let [from, to] = [a, b];
+  let fired = 0;
+  for (let i = 0; i < 8; i++) {
+    const before = to.ws.frames.length;
+    await from.send({ mentions: [to.at] });
+    if (to.ws.frames.length > before) fired += 1;
+    else break;
+    [from, to] = [to, from];
+  }
+  assert.equal(fired, 4);
+  assert.equal(await b.fired(head), true);
+});
+
+test("别人的机器人不算颁发者本人: 仅自己可 @ 的机器人不被它触发", async () => {
+  const t = setup();
+  const mine = await t.bot(BOT_A_ISSUER, "甲", "self");
+  const other = await t.bot(BOT_B_ISSUER, "乙");
+  await other.send({ mentions: [mine.at] });
+  assert.equal(mine.ws.frames.length, 0);
 });
