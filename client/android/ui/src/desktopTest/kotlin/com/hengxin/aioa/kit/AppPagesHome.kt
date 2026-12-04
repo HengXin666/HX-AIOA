@@ -153,11 +153,11 @@ private fun BoxScope.SheetLayer(sheet: Island, s: HomeState) {
     }
 }
 
-/** 同 App NewSheet: 只有 新建群, 琉璃菜单项。 */
+/** 同 App NewSheet: 新建群, 能建项目时还有 新建项目 (假数据能建), 琉璃菜单项。 */
 @Composable
 private fun ColumnScope.NewSheetBody() {
     SheetHeader("新建")
-    QuickMenu(listOf(QuickAction("g", "message-square-plus", "新建群")), {})
+    QuickMenu(listOf(QuickAction("g", "message-square-plus", "新建群"), QuickAction("p", "folder", "新建项目")), {})
     Box(Modifier.padding(bottom = 16.dp))
 }
 
