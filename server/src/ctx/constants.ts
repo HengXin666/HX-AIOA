@@ -6,6 +6,9 @@ export const CTX_NAME_MAX = 32;
 export const CTX_TEXT_MAX = 8000;
 export const CTX_MAX_CHARS_CAP = 8000;
 export const CTX_CHAIN_DEPTH = 10;
+// 机器人之间的接力深度上限 (#321), 深度从最近这么多条里找上一跳
+export const CTX_HOP_MAX = 4;
+export const CTX_HOP_SCAN = 30;
 export const CTX_AROUND_DEFAULT = 5;
 export const CTX_AROUND_MAX = 30;
 export const CTX_REPLY_SCAN = 2000;

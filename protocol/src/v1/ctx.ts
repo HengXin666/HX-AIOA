@@ -181,7 +181,8 @@ export const isCtxIdle = (r: CtxListenResult): r is CtxListenIdle => "idle" in r
 export type CtxTriggerFrame = { t: "ctx_trigger"; packet: CtxTriggerPacket };
 export type CtxAckFrame = { t: "ctx_ack"; cursor: number };
 
-export type CtxSendRequest = { room: string; text: string; reply?: number };
+// mentions 是机器人显式写的 @ (账号 id 或 ctx:<id>), 只有它们能触发别的机器人; 引用回复只自动 @ 被引用的人 (#321)
+export type CtxSendRequest = { room: string; text: string; reply?: number; mentions?: string[] };
 export type CtxSendResult = { seq: number; ts: number };
 
 // 颁发 / 列表 / 吊销 (账号登录态)
