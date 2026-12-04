@@ -86,7 +86,7 @@ fun BusDemo(expanded: Boolean = false, offline: Boolean = false) {
                 if (open) {
                     TrayHead(3, "1 / 3", {}, { open = false }, "仅本机", lit = false)
                     Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { TaskCard(APPROVAL, onOption = {}) }
-                } else TrayStrip(3, "bot", "DSH 请求执行", "高风险", { open = true })
+                } else TrayStrip(3, "sparkles", "DSH 请求执行", "高风险", { open = true })
             })
         }
     }

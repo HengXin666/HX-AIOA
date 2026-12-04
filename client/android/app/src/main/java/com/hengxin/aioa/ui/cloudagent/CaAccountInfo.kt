@@ -1,5 +1,9 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.kit.Card
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.TopBarRound
+import com.hengxin.aioa.kit.pointerTap
 import com.hengxin.aioa.kit.Capsule
 import com.hengxin.aioa.kit.Sheet
 import androidx.compose.foundation.background
@@ -55,9 +59,9 @@ internal suspend fun rotateIp(api: CloudAgentApi, gateway: String, accountId: St
 @Composable
 private fun InfoCard(title: String, action: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val c = Aioa.colors
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Card {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, c.textSecondary, 12, Modifier.weight(1f), weight = FontWeight.SemiBold)
+            Text(title, c.textSecondary, 13, Modifier.weight(1f), weight = FontWeight.Medium)
             action?.invoke()
         }
         content()
@@ -83,29 +87,31 @@ internal fun AccountInfoSheet(
     val current = CaAvatars.index(context, account.id)
     Sheet(onClose) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Card {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.clip(CircleShape).pressable { picking = !picking }) { AvatarImage(current, 64.dp) }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(account.name.ifEmpty { account.label }, c.text, 16, Modifier.weight(1f, fill = false), weight = FontWeight.SemiBold)
+                            Text(account.name.ifEmpty { account.label }, c.text, 17, Modifier.weight(1f, fill = false), weight = FontWeight.SemiBold)
                             if (account.status.isNotEmpty()) SoftTag(account.status, statusColor(account.status))
                         }
                         account.sessionTitle?.let { Text("当前会话: $it", c.textSecondary, 12) }
-                        Text("ID ${account.id}", c.textSecondary, 11)
+                        Text("ID ${account.id}", c.textSecondary, 12)
                     }
                 }
                 if (account.email.isNotEmpty()) Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.surfaceAlt).pressable { copyTo(context, clip, account.email, "邮箱") }.padding(horizontal = 10.dp, vertical = 8.dp),
+                    Modifier.fillMaxWidth().pointerTap { copyTo(context, clip, account.email, "邮箱") }.padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text(account.email, c.text, 13, Modifier.weight(1f))
+                    GlassGlyph("at-sign")
+                    Text(account.email, c.text, 15, Modifier.weight(1f))
                     Icon("copy", c.textSecondary, 16.dp)
                 }
                 if (picking) AvatarPicker(current) { i -> CaAvatars.set(context, account.id, i); picking = false }
             }
             InfoCard("套餐与额度", action = {
-                Box(Modifier.size(32.dp).clip(CircleShape).pressable(onRefreshQuota), contentAlignment = Alignment.Center) { Icon("refresh-cw", c.textSecondary, 16.dp) }
+                TopBarRound("refresh-cw", false, onRefreshQuota)
             }) { AccountQuota(quota != null, quota?.q) }
             InfoCard("出口 IP") {
                 Text(proxy?.let(::proxyText) ?: if (proxyErr) "取不到当前代理" else "加载中", c.text, 13)
@@ -122,10 +128,10 @@ internal fun AccountInfoSheet(
             val mine = runs.filter { it.accountId == account.id }.take(MINE_N)
             if (mine.isNotEmpty()) InfoCard("最近的回复") {
                 mine.forEach { r ->
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).pressable { onOpenRun(r) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(r.text, c.text, 13)
-                            Text(when0(r.at) + (r.error?.let { " · $it" } ?: ""), c.textSecondary, 11)
+                    Row(Modifier.fillMaxWidth().pointerTap { onOpenRun(r) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(r.text, c.text, 15)
+                            Text(when0(r.at) + (r.error?.let { " · $it" } ?: ""), c.textSecondary, 12)
                         }
                         SoftTag(RUN_TEXT[r.status] ?: r.status, runColor(r.status))
                     }
@@ -138,7 +144,7 @@ internal fun AccountInfoSheet(
 @Composable
 private fun AvatarPicker(current: Int, onPick: (Int) -> Unit) {
     val c = Aioa.colors
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.surfaceAlt).padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         (0 until AVATAR_COUNT).chunked(PICK_COLS).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 row.forEach { i -> Box(Modifier.clip(CircleShape).pressable { onPick(i) }) { AvatarImage(i, 52.dp, selected = i == current) } }

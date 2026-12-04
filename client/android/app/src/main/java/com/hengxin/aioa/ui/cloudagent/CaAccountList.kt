@@ -1,5 +1,11 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.kit.Field
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.MetaGroup
+import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.LocalMascot
+import com.hengxin.aioa.kit.SectionTitle
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -28,7 +34,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.AioaShape
-import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.ListGroup
 import com.hengxin.aioa.kit.HomeRow
 import com.hengxin.aioa.kit.HomeSection
@@ -40,7 +45,8 @@ import com.hengxin.aioa.kit.pressable
 // 账号列表 (#187, 对照 Web AccountList.tsx): 搜索, 分组 (数量与工作中, 折叠存本机并写回云端), 每行头像, 名字为主邮箱为辅, 实时动态或会话标题, 额度条与刷新提示。
 // 手机上没有悬停菜单: 长按行出账号菜单, 长按分组标题出分组菜单
 private const val LOW_PCT = 20
-private const val ROW_AVATAR = 44
+private const val ROW_AVATAR = 40
+private val BAR_INSET = 68.dp
 private const val RECENT_N = 3
 
 /** 列表页用到的状态, 一次传进来。 */
@@ -97,12 +103,13 @@ private fun GroupHeader(g: CaGroup, count: Int, busy: Int, closed: Boolean, onTo
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(if (closed) "chevron-right" else "chevron-down", c.textSecondary, 14.dp)
-        Text(g.name, c.textSecondary, 12, Modifier.weight(1f, fill = false), weight = FontWeight.SemiBold)
+        Text(g.name, c.textSecondary, 13, Modifier.weight(1f, fill = false), weight = FontWeight.Medium)
         SoftTag("$count", c.textSecondary)
         if (busy > 0) SoftTag("$busy 工作中", c.accent)
     }
 }
 
+/** 一个账号: MetaRow (头像 + 名字 / 实时动态或会话 + 右侧剩余额度 / 时间), 下面一条细额度刻度条, 行间不画线; 长按出账号菜单。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AccountRow(a: CaAccount, s: CaListState, onPick: (CaAccount) -> Unit, onMenu: (CaAccount) -> Unit) {
@@ -146,12 +153,13 @@ internal fun RecentRuns(runs: List<CaRun>, list: CaAccountList, onOpen: (CaRun) 
     val show = recentRuns(runs, RECENT_N)
     if (show.isEmpty()) return
     val live = show.count { it.status == RUN_RUNNING }
-    HomeSection("最近的回复", count = live) {
-        show.forEachIndexed { i, r ->
+    SectionTitle("最近的回复", count = live)
+    MetaGroup {
+        show.forEach { r ->
             val who = list.accounts.firstOrNull { it.id == r.accountId }?.label ?: r.accountId ?: "云端"
-            HomeRow(
-                who, r.text, divider = i > 0,
-                lead = { r.accountId?.let { AccountAvatar(it, 28.dp, runMood(r.status)) } },
+            MetaRow(
+                who, r.text,
+                lead = { r.accountId?.let { AccountAvatar(it, ROW_AVATAR.dp, runMood(r.status)) } ?: LocalMascot.current?.invoke(who, ROW_AVATAR.dp) },
                 end = { SoftTag(RUN_TEXT[r.status] ?: r.status, runColor(r.status)) },
                 onClick = { onOpen(r) },
             )

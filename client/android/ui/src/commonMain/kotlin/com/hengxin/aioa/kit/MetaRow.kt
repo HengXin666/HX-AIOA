@@ -88,6 +88,8 @@ fun MetaRow(
     onLong: (() -> Unit)? = null,
     // 按下时铺主色圆角块 (琉璃会话列表, #255 §5.1)
     pressTint: Boolean = false,
+    // 元信息最多几行: 设置说明这类长一句不该被省略号吃掉
+    metaLines: Int = 1,
 ) {
     val c = Aioa.colors
     var pressed by remember { mutableStateOf(false) }
@@ -106,7 +108,7 @@ fun MetaRow(
         lead?.invoke()
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(title, c.text, META_TITLE_SP)
-            if (meta.isNotEmpty()) Text(meta, metaColor, META_SUB_SP)
+            if (meta.isNotEmpty()) Text(meta, metaColor, META_SUB_SP, maxLines = metaLines)
         }
         if (value.isNotEmpty() || status.isNotEmpty()) {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {

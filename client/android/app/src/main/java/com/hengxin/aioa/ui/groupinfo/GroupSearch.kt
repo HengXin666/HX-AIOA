@@ -1,5 +1,10 @@
 package com.hengxin.aioa.ui.groupinfo
 
+import com.hengxin.aioa.kit.META_LEAD
+import com.hengxin.aioa.kit.Field
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.MetaChevron
+import com.hengxin.aioa.kit.MetaRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -24,10 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.Glyph
-import com.hengxin.aioa.kit.HomeRow
-import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.pointerTap
@@ -45,8 +47,8 @@ import java.util.Locale
 private const val SCAN = 3000
 private const val SHOWN = 200
 private const val KB = 1024L
-// 和 HomeRow 行首图标一样大
-private val FACE = 36.dp
+// 和 MetaRow 行首图标块一样大
+private val FACE = META_LEAD
 private val TIME = SimpleDateFormat("MM-dd HH:mm", Locale.CHINA)
 
 /** 搜索框: 圆角矩形, 放大镜 + 输入。 */
@@ -82,14 +84,13 @@ internal fun GroupSearchPage(model: ChatModel, group: String, files: Boolean, on
             GiNote("输入关键字, 在本机已有的本群消息里查找")
             return@GiPage
         }
-        HomeSection(if (files) "文件" else "结果", hits.size) {
+        GiSection(if (files) "文件" else "结果", hits.size) {
             if (all == null) GiNote("正在读取...")
             else if (hits.isEmpty()) GiNote(if (files) "本机还没有这个群的文件" else "没找到, 更早的消息在群里上翻加载后再搜")
             hits.forEachIndexed { i, m ->
                 val f = m.file
-                if (f != null) HomeRow(f.name, divider = i > 0, trail = TIME.format(Date(m.ts)), lead = { Glyph("file", c.textSecondary) }, onClick = { open(model, group, m) },
-                    end = { Text(sizeText(f.size), c.textSecondary, 11) })
-                else HomeRow(plainPreview(m.text), divider = i > 0, trail = TIME.format(Date(m.ts)), lead = { com.hengxin.aioa.ui.chat.SenderAvatar(m, FACE) }, onClick = { open(model, group, m) })
+                if (f != null) MetaRow(f.name, TIME.format(Date(m.ts)), value = sizeText(f.size), valueColor = c.textSecondary, lead = { GlassGlyph("file", c.textSecondary) }, onClick = { open(model, group, m) })
+                else MetaRow(plainPreview(m.text), TIME.format(Date(m.ts)), lead = { com.hengxin.aioa.ui.chat.SenderAvatar(m, FACE) }, onClick = { open(model, group, m) })
             }
         }
     }
@@ -102,11 +103,11 @@ internal fun GroupPicksPage(model: ChatModel, group: String, onBack: () -> Unit)
     val g = model.groups
     val digests = g.directory.digests()
     GiPage("精选", g.directory.title(group), onBack) {
-        HomeSection("日报 / 周报群", digests.size) {
+        GiSection("日报 / 周报群", digests.size) {
             if (digests.isEmpty()) GiNote("还没有日报 / 周报群。在某个群的设置里把群类型标成日报或周报, 这里的消息长按就能收录过去。")
             digests.forEachIndexed { i, m ->
-                HomeRow(m.title ?: m.channel, com.hengxin.aioa.ui.chat.digestLabel(m.digest).orEmpty(), divider = i > 0, lead = { com.hengxin.aioa.ui.chat.GroupAvatar(m.channel, m, FACE) },
-                    onClick = { g.page = ChatPage.CHAT; g.openGroup(m.channel) }, end = { Icon(ICON_NEXT, c.textSecondary, 14.dp) })
+                MetaRow(m.title ?: m.channel, com.hengxin.aioa.ui.chat.digestLabel(m.digest).orEmpty(), lead = { com.hengxin.aioa.ui.chat.GroupAvatar(m.channel, m, FACE) },
+                    onClick = { g.page = ChatPage.CHAT; g.openGroup(m.channel) }, end = { MetaChevron() })
             }
         }
         GiNote("在群里长按一条消息, 选 \"精选\" 收录到上面的群。")

@@ -2,6 +2,10 @@ package com.hengxin.aioa.ui.agents
 
 import com.hengxin.aioa.kit.ListGroup
 import com.hengxin.aioa.kit.HomeSection
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.MetaChevron
+import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.ui.groupinfo.GiSection
 import com.hengxin.aioa.Constants
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -116,7 +120,7 @@ fun AgentSettingsPage(model: ChatModel, group: String, keyId: String, onBack: ()
         }
         dir.error?.let { e -> com.hengxin.aioa.ui.ErrorNote(e, Modifier.padding(top = 8.dp), onDismiss = { dir.error = null }) }
         // 接入 (#201): 步骤, 中间态, 接入语, 重新接入放最上面, 出问题一眼能看到
-        HomeSection("接入") {
+        GiSection("接入") {
             AccessStepsRow(access.steps, now)
             access.issues.forEach { i ->
                 val fix = if (i.key == ISSUE_REVOKED && fresh == null) AccessFix.ROTATE else i.fix?.takeIf { it != AccessFix.PROMPT || fresh == null }
@@ -129,16 +133,16 @@ fun AgentSettingsPage(model: ChatModel, group: String, keyId: String, onBack: ()
                     }
                 }
             }
-            if (access.issues.isEmpty()) HomeRow("接入正常", if (listening) "它正在监听本群" else "密钥, 报到与运行都对得上", end = { Icon("circle-check", c.success, 16.dp) })
-            fresh?.let { ob -> HomeRow("新接入语 (含密钥)", "只在本次打开 App 期间保留, 发给它后自动清掉", divider = true, end = { Icon("key-round", c.danger, 16.dp) }, onClick = { layer = Layer.Send(ob) }) }
-            HomeRow(if (copied) "已复制接入语" else "复制接入语 (不含密钥)", "给已经拿着当前密钥的 Agent; 它没有密钥就只能重新接入", divider = true, end = { Icon("copy", c.textSecondary, 16.dp) }, onClick = { copyPrompt() })
-            HomeRow("查看指令", "按段展示当前接入语", divider = true, end = { Icon("file-text", c.textSecondary, 16.dp) }, onClick = {
+            if (access.issues.isEmpty()) MetaRow("接入正常", if (listening) "它正在监听本群" else "密钥, 报到与运行都对得上", lead = { GlassGlyph("circle-check", c.success) })
+            fresh?.let { ob -> MetaRow("新接入语 (含密钥)", "只在本次打开 App 期间保留, 发给它后自动清掉", metaLines = 2, lead = { GlassGlyph("key-round", c.danger) }, end = { MetaChevron() }, onClick = { layer = Layer.Send(ob) }) }
+            MetaRow(if (copied) "已复制接入语" else "复制接入语 (不含密钥)", "给已经拿着当前密钥的 Agent; 它没有密钥就只能重新接入", metaLines = 2, lead = { GlassGlyph("copy") }, onClick = { copyPrompt() })
+            MetaRow("查看指令", "按段展示当前接入语", lead = { GlassGlyph("file-text") }, end = { MetaChevron() }, onClick = {
                 scope.launch { dir.savedPrompt(group, a.keyId).onSuccess { layer = Layer.Guide(it) }.onFailure(fail) }
             })
             // 会作废旧密钥, 先确认 (#139)
-            HomeRow("重新接入", a.rotated?.let { "作废旧密钥, 换一份新的接入语 · 上次 ${ago(it, now)}" } ?: "作废旧密钥, 换一份新的接入语", divider = true, end = { Icon("refresh-cw", hxPalette().chart3, 16.dp) }, onClick = { layer = Layer.Rotate })
+            MetaRow("重新接入", a.rotated?.let { "作废旧密钥, 换一份新的接入语 · 上次 ${ago(it, now)}" } ?: "作废旧密钥, 换一份新的接入语", metaLines = 2, lead = { GlassGlyph("refresh-cw", hxPalette().chart3) }, onClick = { layer = Layer.Rotate })
         }
-        HomeSection("基本") {
+        GiSection("基本") {
             // 名字只有一处 (#139): 这里改的就是发言时的名字, 头像单独一行; 改动实时保存 (#201)
             GiValue("名字", shown, false) { layer = Layer.Edit }
             a.sourceId?.let { sid -> GiValue("头像", if (Senders.avatarOf(sid) != null) "已设置" else "默认", true) { layer = Layer.Sender(sid) } }
@@ -147,7 +151,7 @@ fun AgentSettingsPage(model: ChatModel, group: String, keyId: String, onBack: ()
         AgentRunSection(group, a, now)
         AgentVersionSection(group, a, now) { layer = Layer.Auto(it) }
         AgentRecordSection(model, group, a, now)
-        HomeSection("") { GiDanger("移出本群", false) { layer = Layer.Remove } }
+        GiSection("") { GiDanger("移出本群", false) { layer = Layer.Remove } }
     }
     val rotate: () -> Unit = { scope.launch { dir.rotate(group, a.keyId).onSuccess { OneTimePrompts.put(it); layer = Layer.Send(it) }.onFailure(fail) } }
     AgentLayers(model, group, a, layer, rotate, { layer = null }) { copied = false }

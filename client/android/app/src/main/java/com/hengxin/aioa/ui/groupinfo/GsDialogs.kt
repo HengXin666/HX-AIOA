@@ -1,6 +1,7 @@
 package com.hengxin.aioa.ui.groupinfo
 
 import com.hengxin.aioa.kit.Field
+import com.hengxin.aioa.kit.MetaRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -20,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.HomeRow
 import com.hengxin.aioa.ui.ChatGroups
 import com.hengxin.aioa.ui.chat.ChatMeta
 import com.hengxin.aioa.ui.chat.DIGEST_DAILY
@@ -99,7 +99,7 @@ internal fun PickDialog(title: String, options: List<Pair<String, String>>, sele
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 if (hint.isNotEmpty()) Text(hint, Modifier.padding(bottom = 8.dp), color = c.textSecondary, style = MaterialTheme.typography.bodySmall)
                 options.forEachIndexed { i, (k, label) ->
-                    HomeRow(label, divider = i > 0, onClick = { close(); pick(k) }, end = { if (k == selected) Icon("check", c.accent, 16.dp) })
+                    MetaRow(label, onClick = { close(); pick(k) }, end = { if (k == selected) Icon("check", c.accent, 16.dp) })
                 }
             }
         },
