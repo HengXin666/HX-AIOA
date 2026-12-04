@@ -163,6 +163,11 @@
         {"id": "me-shares", "t": "page", "label": "共享", "sub": "收到的邀请 (接受 / 拒绝) · 共享给我的 (退出) · 我共享出去的 (管理 / 撤销) (#204)", "rt": "near", "kids": [
           {"id": "me-shares-sheet", "t": "sheet", "label": "共享面板", "sub": "管理: 改角色 · 撤销", "rt": "near"}
         ]},
+        {"id": "me-ctx", "t": "page", "label": "外接令牌", "sub": "令牌 / 过滤器页签: 列表 · 吊销 · 谁能 @ (#311)", "rt": "near", "kids": [
+          {"id": "me-ctx-issue", "t": "page", "label": "颁发令牌", "sub": "名称 · 范围 (工作区 / 项目 / 域 / 单群) · 权限 · 谁能 @ · 过滤器 · 有效期", "rt": "near"},
+          {"id": "me-ctx-issued", "t": "page", "label": "颁发结果", "sub": "明文令牌与接入语只显示一次, 复制", "rt": "near"},
+          {"id": "me-ctx-filter", "t": "page", "label": "过滤器编辑", "sub": "规则 drop / mask / redact / alias · 用本机消息预览", "rt": "near"}
+        ]},
         {"id": "me-go-space", "t": "go", "to": "resources", "label": "工作台与组件", "sub": "返回回我的"},
         {"id": "me-storage", "t": "page", "label": "存储", "sub": "用量 · 路由 · 迁移 · TG 直连 · 缓存", "rt": "near"}
       ]},

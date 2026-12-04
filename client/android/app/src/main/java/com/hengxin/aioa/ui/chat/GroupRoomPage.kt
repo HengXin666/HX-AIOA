@@ -106,7 +106,11 @@ fun GroupRoomPage(model: ChatModel, open: String) {
             }
         }
     }
-    val candidates = remember(meta, members) { MentionOps.candidates(meta, members, Me.uid) }
+    // 外接令牌 (#266): 本群在读的外接机器人 (服务端按可见, 过期与群开关筛过); 群资料变了重拉
+    val ctxBots by produceState(emptyList<com.hengxin.aioa.proto.CtxChatBot>(), open, meta?.updated, meta?.ctx) {
+        value = if (meta?.ctx == false) emptyList() else com.hengxin.aioa.ui.ctx.CtxApi(context).bots(open).getOrDefault(emptyList())
+    }
+    val candidates = remember(meta, members, ctxBots) { MentionOps.candidates(meta, members, Me.uid) + if (meta?.isDm == true) emptyList() else com.hengxin.aioa.ui.ctx.botTargets(ctxBots) }
     val atNames = remember(candidates) { MentionOps.names(candidates) }
     val roles = remember(members) { members.associate { MentionOps.USER_PREFIX + it.id to MentionOps.roleLabel(it.role) } }
     val faces = remember(members) { members.mapNotNull { m -> m.avatar?.let { MentionOps.USER_PREFIX + m.id to it } }.toMap() }
@@ -245,6 +249,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
                 val err = g.error ?: dir.error
                 if (err != null) ErrorNote(err, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), onDismiss = { g.clearError() })
                 meta?.notice?.takeIf { it.isNotBlank() && picked == null }?.let { NoticeBar(open, it) }
+                if (picked == null) com.hengxin.aioa.ui.ctx.readersLine(ctxBots)?.let { com.hengxin.aioa.ui.ctx.CtxReadersBar(it) }
                 // 不认识的展示方式 (规范 §11): 先按聊天显示, 提示升级 (#139)
                 unknownView?.let { v -> Text("这个群的展示方式 \"$v\" 需要新版 App 或插件, 先按聊天显示。", c.textSecondary, 12, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), maxLines = 2) }
                 // 装了待办插件的群: 顶上切 聊天 / 待办

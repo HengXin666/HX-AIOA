@@ -24,7 +24,7 @@ fun MeRootPage() {
                 end = { TopBarRound("chevrons-up-down", false) {} },
             )
         }
-        MeGroup("总线", listOf("bell" to ("通知" to "已开"), "activity" to ("来源" to "6 个"), "plug" to ("集成" to ""), "link" to ("共享" to "1 条邀请")))
+        MeGroup("总线", listOf("bell" to ("通知" to "已开"), "activity" to ("来源" to "6 个"), "plug" to ("集成" to ""), "key-round" to ("外接令牌" to "2 个"), "link" to ("共享" to "1 条邀请")))
         MeGroup("插件", listOf("puzzle" to ("插件" to "已装 · 市场"), "layout-dashboard" to ("工作区" to "4 个")))
         MeGroup("设备与服务器", listOf("server" to ("服务器" to "aioa.example.com"), "globe" to ("代理" to "直连"), "hard-drive" to ("存储" to "用量与路由"), "monitor" to ("系统" to "待设置")))
         MeGroup("外观与关于", listOf("palette" to ("外观" to "壁纸与样式"), "download" to ("更新" to "0.1.512"), "circle-dot" to ("关于" to "")))
