@@ -20,6 +20,7 @@ enum class SettingsPage(val title: String, val icon: String) {
     ROOT("我", "user"),
     ACCOUNT("账号", "user"),
     MEMBERS("成员与邀请", "user"),
+    WORKSPACES("工作区", "folder"),
     SOURCES("数据源", "send"),
     INTEGRATIONS("接入总览", "plug"),
     PLUGINS("插件市场", "puzzle"),

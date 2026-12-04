@@ -37,6 +37,9 @@ class MeSummary(
     val online: Boolean,
     val sources: Int?,
     val spaces: Int,
+    // 我管理的工作区数与其中待审批的项目数 (服务端 manage / status, #310)
+    val manages: Int = 0,
+    val toApprove: Int = 0,
 )
 
 /** 每次回到前台加一, 用来重读系统权限等外部状态 (用户可能刚从系统设置页回来)。 */
@@ -102,10 +105,11 @@ fun MeRoot(summary: MeSummary, selected: SettingsPage?, open: (SettingsPage) -> 
             PageRow(SettingsPage.SYSTEM, if (battery) "已加白名单" else "待设置", selected, open)
             PageRow(SettingsPage.LINK_LOG, "", selected, open)
         }
-        if (admin) {
+        if (admin || summary.manages > 0) {
             SettingsGroup("管理") {
-                PageRow(SettingsPage.MEMBERS, "", selected, open)
-                PageRow(SettingsPage.CF_USAGE, "", selected, open)
+                if (admin) PageRow(SettingsPage.MEMBERS, "", selected, open)
+                if (summary.manages > 0) PageRow(SettingsPage.WORKSPACES, summary.toApprove.takeIf { it > 0 }?.let { "$it 个待审批" }.orEmpty(), selected, open)
+                if (admin) PageRow(SettingsPage.CF_USAGE, "", selected, open)
                 if (account?.role == ROLE_OWNER) PageRow(SettingsPage.SENDERS, "", selected, open)
             }
         }

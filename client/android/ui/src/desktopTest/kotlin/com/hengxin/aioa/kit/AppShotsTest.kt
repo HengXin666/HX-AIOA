@@ -123,4 +123,7 @@ class AppShotsTest {
     @Test fun 参与者站() = stationShot("07-participants") { ParticipantsPageShot() }
     @Test fun 我_设置根() = liuliShot("08-me-root") { MeRootPage() }
     @Test fun 首页_群提醒三态() = liuliShot("09-notify-menu") { NotifyMenuPage() }
+    @Test fun 项目设置() = stationShot("10-project-settings") { ProjectSettingsShot() }
+    @Test fun 新建项目() = stationShot("11-new-project") { NewProjectShot() }
+    @Test fun 工作区与审批() = stationShot("12-workspaces") { WorkspacesShot() }
 }

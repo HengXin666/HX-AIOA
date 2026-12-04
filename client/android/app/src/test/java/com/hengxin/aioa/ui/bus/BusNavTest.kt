@@ -125,8 +125,19 @@ class BusNavTest {
     }
 
     @Test
-    fun 新建只有新建群_新建项目等建项目流程() {
-        assertEquals(listOf("新建群"), Quick.entries.map { it.label })
+    fun 新建_服务端说能建项目才有新建项目() {
+        assertEquals(listOf("新建群"), quickItems(false).map { it.label })
+        assertEquals(listOf("新建群", "新建项目"), quickItems(true).map { it.label })
+        assertEquals(null, Quick.NEW_PROJECT.dialog)
+    }
+
+    @Test
+    fun 新建项目_推入_返回回首页() {
+        val n = path({ it.push(BusPage(BusPage.Kind.NEW_PROJECT)) })
+        assertEquals(BusPage.Kind.NEW_PROJECT, n.top?.kind)
+        assertTrue(n.pop().atRoot)
+        val saved = with(BusNav.saver) { androidx.compose.runtime.saveable.SaverScope { true }.save(n) }!!
+        assertEquals(n, BusNav.saver.restore(saved))
     }
 
     @Test

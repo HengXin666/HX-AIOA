@@ -35,12 +35,12 @@ internal fun SheetBody(content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().heightIn(max = maxH).verticalScroll(rememberScrollState()).padding(bottom = 16.dp), content = content)
 }
 
-/** ⊕ 新建 (#256): 标题 "新建", 琉璃菜单项逐项弹出。 */
+/** ⊕ 新建 (#256): 标题 "新建", 琉璃菜单项逐项弹出; 项由 quickItems 按服务端下发给。 */
 @Composable
-internal fun NewSheet(onPick: (Quick) -> Unit) {
+internal fun NewSheet(items: List<Quick>, onPick: (Quick) -> Unit) {
     SheetBody {
         SheetHeader(NEW_TITLE)
-        QuickMenu(Quick.entries.map { QuickAction(it.name, it.icon, it.label) }, { a -> onPick(Quick.valueOf(a.id)) })
+        QuickMenu(items.map { QuickAction(it.name, it.icon, it.label) }, { a -> onPick(Quick.valueOf(a.id)) })
     }
 }
 

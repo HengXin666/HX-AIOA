@@ -14,6 +14,7 @@ import com.hengxin.aioa.data.replacedBy
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.proto.Frames
 import com.hengxin.aioa.proto.MsgRef
+import com.hengxin.aioa.proto.SendAck
 import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.ui.chat.ChatDirectory
 import com.hengxin.aioa.ui.chat.ChatHistory
@@ -21,6 +22,7 @@ import com.hengxin.aioa.ui.chat.ChatMeta
 import com.hengxin.aioa.ui.chat.plainPreview
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -32,20 +34,6 @@ data class GroupRowData(val key: String, val meta: ChatMeta?, val last: ServerFr
     val pinned get() = meta?.pinned == true
     val order get() = last?.ts ?: meta?.updated ?: 0L
 }
-
-/** 还没被服务端确认的消息, 先显示在本地 (乐观上屏)。 */
-/** 还没回执的本机消息; upload 非空表示带附件, progress 为上传进度, error 为上传失败原因。 */
-data class Pending(
-    val cid: String,
-    val text: String,
-    val ts: Long,
-    val reply: MsgRef?,
-    val failed: Boolean = false,
-    val upload: android.net.Uri? = null,
-    val progress: Float? = null,
-    val error: String? = null,
-    val mentions: List<String> = emptyList(),
-)
 
 private const val PROGRESS_STEP = 0.02f
 // 只发文件时的正文, 通知和列表预览用它; 气泡里有文件卡时不再重复显示
@@ -88,7 +76,9 @@ class ChatGroups(
     var sendTick by mutableStateOf(0)
         private set
     val messages = mutableStateListOf<ServerFrame.Msg>()
+    // 各群的待发都在这里, 离开群不清, 回显或超时才变
     val pending = mutableStateListOf<Pending>()
+    fun pendingHere(): List<Pending> = open?.let { k -> pending.filter { it.group == k } }.orEmpty()
     var replyTo by mutableStateOf<ServerFrame.Msg?>(null)
     var hasMore by mutableStateOf(false)
         private set
@@ -204,7 +194,6 @@ class ChatGroups(
         page = ChatPage.CHAT
         replyTo = null
         messages.clear()
-        pending.clear()
         hasMore = false
         cloudEnd = false
         fromDb(key, first = true)
@@ -319,7 +308,6 @@ class ChatGroups(
         page = ChatPage.CHAT
         replyTo = null
         messages.clear()
-        pending.clear()
         reload()
     }
 
@@ -346,7 +334,9 @@ class ChatGroups(
         val ref = reply?.let { MsgRef(it.seq, it.src, plainPreview(it.text).take(REPLY_EXCERPT)) }
         val ok = socketSend(Frames.send(cid, body, channelOf(key), reply?.seq, mentions = mentions))
         typedAt = 0L
-        pending.add(Pending(cid, body, System.currentTimeMillis(), ref, failed = !ok, mentions = mentions))
+        val now = System.currentTimeMillis()
+        pending.add(Pending(cid, key, body, now, ref, failed = !ok, mentions = mentions, sentAt = if (ok) now else 0L))
+        if (ok) watchAck()
         sendTick += 1
         if (ok) replyTo = null
         return ok
@@ -354,11 +344,11 @@ class ChatGroups(
 
     /** 发文件: 先上传 (显示进度), 传完再发一条带附件的消息; caption 为空时正文写 "[文件] 名字"。 */
     fun sendFile(uri: android.net.Uri, caption: String, retryOf: Pending? = null) {
-        val key = open ?: return
+        val key = retryOf?.group ?: open ?: return
         val name = runCatching { com.hengxin.aioa.ui.chat.FileTransfer.describe(context, uri).first }.getOrDefault("文件")
         val text = caption.trim().ifEmpty { "$FILE_TEXT_PREFIX$name" }
         val reply = retryOf?.reply ?: replyTo?.let { MsgRef(it.seq, it.src, plainPreview(it.text).take(REPLY_EXCERPT)) }
-        val p0 = Pending(retryOf?.cid ?: UUID.randomUUID().toString(), text, System.currentTimeMillis(), reply, upload = uri, progress = 0f)
+        val p0 = Pending(retryOf?.cid ?: UUID.randomUUID().toString(), key, text, System.currentTimeMillis(), reply, upload = uri, progress = 0f)
         retryOf?.let { pending.remove(it) }
         pending.add(p0)
         sendTick += 1
@@ -375,18 +365,24 @@ class ChatGroups(
             }
             r.onSuccess { ref ->
                 val ok = socketSend(Frames.send(p0.cid, text, channelOf(key), reply?.seq, file = ref.id))
-                update(p0.copy(progress = null, failed = !ok))
+                update(p0.copy(progress = null, failed = !ok, sentAt = if (ok) System.currentTimeMillis() else 0L))
+                if (ok) watchAck()
             }.onFailure { update(p0.copy(progress = null, failed = true, error = it.message)) }
         }
     }
 
     fun retry(p: Pending) {
-        val key = open ?: return
+        val key = p.group
         if (p.upload != null) return sendFile(p.upload, if (p.text.startsWith(FILE_TEXT_PREFIX)) "" else p.text, p)
         pending.remove(p)
         val ok = socketSend(Frames.send(p.cid, p.text, channelOf(key), p.reply?.seq, mentions = p.mentions))
-        pending.add(p.copy(failed = !ok, ts = System.currentTimeMillis()))
+        val now = System.currentTimeMillis()
+        pending.add(p.copy(failed = !ok, ts = now, sentAt = if (ok) now else 0L))
+        if (ok) watchAck()
     }
+
+    // socketSend 成功只表示进了发送队列, 超时没回显就标失败
+    private fun watchAck() = scope.launch { delay(SendAck.TIMEOUT_MS); pending.expire(System.currentTimeMillis()) }
 
     fun forward(msg: ServerFrame.Msg, target: String): Boolean =
         socketSend(Frames.send(UUID.randomUUID().toString(), msg.text, channelOf(target), fwd = msg.seq))
@@ -397,7 +393,9 @@ class ChatGroups(
         val text = BUNDLE_TEXT + from
         val ok = socketSend(Frames.send(cid, text, channelOf(target), bundle = com.hengxin.aioa.proto.BundleSend(from, seqs.sorted().take(Constants.BUNDLE_MAX))))
         if (ok && target == open) {
-            pending.add(Pending(cid, text, System.currentTimeMillis(), null))
+            val now = System.currentTimeMillis()
+            pending.add(Pending(cid, target, text, now, null, sentAt = now))
+            watchAck()
             sendTick += 1
         }
         return ok
