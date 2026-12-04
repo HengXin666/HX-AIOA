@@ -188,9 +188,10 @@ export class Hub extends DurableObject<Env> {
     return (await mailIn(this.core, input, "cf")).id;
   }
 
-  // RPC (每天的清理 cron): 提交热力图累计, 大更新提醒, 删掉过期的外接令牌, 删掉消息已不在的邮件索引
+  // RPC (每天的清理 cron): 提交热力图累计, 大更新提醒, 删掉过期的外接令牌与过期的登录 IP, 删掉消息已不在的邮件索引
   async mailPrune(): Promise<number> {
     this.core.ctx.store.prune();
+    this.acct().pruneTrusted();
     await heatmapDaily(this.core, this.meter.store).catch((e) => console.error("提交热力图累计失败:", e));
     return majorRemind(this.core).catch((e) => console.error("大更新提醒失败:", e)).then(() => this.core.mail.prune());
   }

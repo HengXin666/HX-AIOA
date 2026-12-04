@@ -1,5 +1,5 @@
 import type { Envelope, Kind } from "@hx-aioa/protocol";
-import { DEVICE_PREFIX, MEMO_GROUP, USER_SOURCE_PREFIX } from "./constants";
+import { CID_BACKFILL, DEVICE_PREFIX, MEMO_GROUP, USER_SOURCE_PREFIX } from "./constants";
 import { legacyBodyText, textToEventData } from "./legacy";
 
 type Row = { seq: number; body: string };
@@ -44,6 +44,12 @@ export class EventStore {
       this.sql.exec("ALTER TABLE ev ADD COLUMN gone INTEGER");
       this.sql.exec(`UPDATE ev SET grp = CASE WHEN kind = 'metric' THEN NULL ELSE ${GROUP_KEY} END, gone = json_extract(body, '$.deleted.at')`);
     }
+    // cid: 发送超时重发的去重键 (#330), 只有人发的聊天消息有; 旧库补列时回填最近 CID_BACKFILL 条, 窗口外的不再会被重发
+    if (!cols.includes("cid")) {
+      this.sql.exec("ALTER TABLE ev ADD COLUMN cid TEXT");
+      this.sql.exec("UPDATE ev SET cid = json_extract(body, '$.cid') WHERE seq > (SELECT COALESCE(MAX(seq), 0) FROM ev) - ? AND json_extract(body, '$.cid') IS NOT NULL", CID_BACKFILL);
+    }
+    this.sql.exec("CREATE INDEX IF NOT EXISTS ev_cid ON ev (cid) WHERE cid IS NOT NULL");
     this.sql.exec("CREATE INDEX IF NOT EXISTS ev_grp ON ev (grp, seq) WHERE grp IS NOT NULL");
     this.sql.exec("CREATE INDEX IF NOT EXISTS ev_gone ON ev (gone) WHERE gone IS NOT NULL");
     this.sql.exec("CREATE INDEX IF NOT EXISTS ev_kind ON ev (kind, seq)");
@@ -76,7 +82,7 @@ export class EventStore {
     this.sql.exec("DELETE FROM ev WHERE id = ?", ev.id);
     const row = this.sql
       .exec<{ seq: number }>(
-        "INSERT INTO ev (id, ts, kind, dedupe, body, grp, gone) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING seq",
+        "INSERT INTO ev (id, ts, kind, dedupe, body, grp, gone, cid) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING seq",
         ev.id,
         ev.ts,
         ev.kind,
@@ -84,6 +90,7 @@ export class EventStore {
         strip(ev),
         groupOf(ev),
         ev.deleted?.at ?? null,
+        ev.cid ?? null,
       )
       .one();
     const saved = { ...ev, seq: row.seq };
@@ -155,6 +162,11 @@ export class EventStore {
     if (!seqs.length) return [];
     const marks = seqs.map(() => "?").join(", ");
     return this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE seq IN (${marks}) ORDER BY seq`, ...seqs).toArray().map(parse);
+  }
+
+  /** 按 cid 找 ts 不早于 since 的消息 (走 ev_cid 索引, 通常 0 或 1 行), 发送重发去重用。 */
+  byCid(cid: string, since: number): Envelope[] {
+    return this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE cid = ? AND ts >= ?`, cid, since).toArray().map(parse);
   }
 
   byDedupe(key: string): Envelope | null {

@@ -1,6 +1,6 @@
 import { SOURCE_TYPE_USER, USER_SOURCE_PREFIX, type Envelope, type RouteInfo, type SendFrame } from "@hx-aioa/protocol";
 import { chatInput } from "./chat";
-import { CID_DEDUPE_MS, CODE_BAD_REQUEST, CODE_FORBIDDEN, ERR_FORBIDDEN, OWNER_NAME, RECENT_SCAN } from "./constants";
+import { CID_DEDUPE_MS, CODE_BAD_REQUEST, CODE_FORBIDDEN, ERR_FORBIDDEN, OWNER_NAME } from "./constants";
 import type { Core, Principal } from "./core";
 import { attachFile } from "./files/api";
 import { ApiFail } from "./http";
@@ -11,10 +11,9 @@ import { joinOnSend } from "./projects/sync";
 const ROUTE_SELF: RouteInfo = { action: "silent", channels: ["ws"], reason: "本人发送" };
 const ROUTE_ROOM: RouteInfo = { action: "push", channels: ["ws"], reason: "群聊" };
 
-/** 超时重发同一个 cid (#321): 同一来源同一群近期已落库的那条; 只看管线已在内存的最近事件, 不多读库。 */
+/** 超时重发同一个 cid (#321): 同一来源同一群近期已落库的那条; 按 cid 索引查一次, DO 休眠后也认得 (#330)。 */
 function resent(core: Core, grp: string, src: string, cid: string): Envelope | undefined {
-  const since = Date.now() - CID_DEDUPE_MS;
-  return core.store.recent(RECENT_SCAN).find((ev) => ev.cid === cid && ev.source.id === src && ev.ts >= since && (groupOf(ev) ?? "") === grp);
+  return core.store.byCid(cid, Date.now() - CID_DEDUPE_MS).find((ev) => ev.source.id === src && (groupOf(ev) ?? "") === grp);
 }
 
 /** 长连接上的 send 帧: 人发消息 (子号只能发到自己所在的群, 也只能引用 / 转发 / 合并自己看得到的消息)。 */

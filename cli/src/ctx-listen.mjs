@@ -194,7 +194,7 @@ export async function listen(p, v, io) {
   if (!hit) return EXIT_TIMEOUT;
   if (!v.exec) {
     out(hit.input);
-    io.save(hit.cursor);
+    io.save(hit.cursor, hit.seq);
     return 0;
   }
   const code = await runExec(p, v.exec, hit);
@@ -202,6 +202,6 @@ export async function listen(p, v, io) {
     note(`命令退出码 ${code}, 游标不推进: 下次 listen 还会收到 #${hit.seq} 这条触发。`);
     return code;
   }
-  io.save(hit.cursor);
+  io.save(hit.cursor, hit.seq);
   return 0;
 }

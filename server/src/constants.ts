@@ -9,6 +9,8 @@ export const MAX_TEXT_LENGTH = 8000;
 export const RECENT_SCAN = 300;
 // 发送超时重发沿用原 cid, 这个窗口内同来源同群同 cid 只存一条
 export const CID_DEDUPE_MS = 10 * 60_000;
+// ev 表补 cid 列时回填的最近条数 (#330)
+export const CID_BACKFILL = 1000;
 export const OVERVIEW_SCAN = 1000;
 export const METRIC_PERSIST_MS = 300_000;
 // 探针自动更新: 同一台主机两次自动更新至少隔这么久 (新版自检不过时不反复重发)
