@@ -7,7 +7,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** 切换树 (#309): 只到项目一层, 私聊与未归类固定在上, 星标只在项目上。 */
+/** 切换树 (#309): 只到项目一层, 私聊与未归类固定在上, 星标只在项目上; 没有跨项目的总线 (#334)。 */
 class ProjectTreeTest {
     private fun ws(id: String, name: String, ord: Int) = WorkspaceView(id, name, false, ord, true, false, CreateOption.NO)
     private fun proj(id: String, ws: String, ord: Int, chats: List<PlaceView> = emptyList(), role: ProjectRole? = ProjectRole.MEMBER, access: ProjectAccess = ProjectAccess.WORKSPACE, status: ProjectStatus = ProjectStatus.ACTIVE, domains: List<DomainView> = emptyList()) =
@@ -28,8 +28,8 @@ class ProjectTreeTest {
 
     @Test
     fun 两层_工作区按序_项目按序_私聊不进工作区() {
-        val t = view.switchTree(latest, null)
-        assertEquals(listOf(ALL_PROJECT_ID, DM_PROJECT_ID, UNCLASSIFIED_ID), t.fixed.map { it.id })
+        val t = view.switchTree(latest, DM_PROJECT_ID)
+        assertEquals(listOf(DM_PROJECT_ID, UNCLASSIFIED_ID), t.fixed.map { it.id })
         assertEquals(listOf("HX-OA", "家里"), t.groups.map { it.name })
         assertEquals(listOf("产品组", "开发组", "测试组"), t.groups[0].projects.map { it.id })
         assertTrue(t.fixed[0].current)
@@ -39,6 +39,7 @@ class ProjectTreeTest {
     fun 项目行_可见性_等审批_未加入_星标() {
         val ps = view.switchTree(latest, "开发组").groups[0].projects.associateBy { it.id }
         assertEquals("公开", ps.getValue("产品组").tag)
+        assertTrue(ps.values.all { it.icon == "layers" && it.tag != "工作区" })
         assertTrue(ps.getValue("产品组").note.endsWith("未加入"))
         assertTrue(ps.getValue("测试组").pending)
         assertTrue(ps.getValue("开发组").starred && ps.getValue("开发组").current)
@@ -46,15 +47,14 @@ class ProjectTreeTest {
     }
 
     @Test
-    fun 未归类只在有时出现_总线与未归类不能星标() {
-        val t = view.switchTree(latest - "loose", null)
-        assertFalse(t.fixed.any { it.id == UNCLASSIFIED_ID })
-        assertFalse(t.fixed.first().starable)
+    fun 未归类只在有时出现_不能星标() {
+        assertFalse(view.switchTree(latest - "loose", DM_PROJECT_ID).fixed.any { it.id == UNCLASSIFIED_ID })
+        assertFalse(view.switchTree(latest, DM_PROJECT_ID).fixed.first { it.id == UNCLASSIFIED_ID }.starable)
     }
 
     @Test
     fun 筛选_我参与的去掉未加入_星标只留星标() {
-        val t = view.switchTree(latest, null)
+        val t = view.switchTree(latest, DM_PROJECT_ID)
         assertEquals(listOf("开发组", "测试组"), wsVisible(t, WsFilter.MINE).groups[0].projects.map { it.id })
         val s = wsVisible(t, WsFilter.STARRED)
         assertEquals(listOf("开发组"), s.groups.flatMap { it.projects }.map { it.id })
@@ -71,6 +71,36 @@ class ProjectTreeTest {
         assertEquals(listOf("c2"), secs[0].chats.map { it.channel })
         assertEquals(listOf("c1"), secs[2].chats.map { it.channel })
         assertEquals("开发组", view.titleOf("开发组"))
-        assertEquals(ALL_PROJECT_NAME, view.titleOf("gone"))
+        assertEquals(DM_PROJECT_NAME, view.titleOf("gone"))
+    }
+
+    @Test
+    fun 项目之间隔离_私聊只有单聊_未归类只有散群_项目只有自己的群() {
+        val mine = latest.keys
+        assertEquals(listOf("dm:x"), view.homeChannels(DM_PROJECT_ID, mine))
+        assertEquals(listOf("loose"), view.homeChannels(UNCLASSIFIED_ID, mine))
+        assertEquals(listOf("c2", "c1"), view.homeChannels("开发组", mine))
+        assertEquals(listOf("c3"), view.homeChannels("NAS", mine))
+        assertFalse(view.inScope(DM_PROJECT_ID, "c1"))
+        assertFalse(view.inScope(UNCLASSIFIED_ID, "dm:x"))
+    }
+
+    @Test
+    fun 进行中归属_有会话按会话_Agent任务归私聊() {
+        assertTrue(view.ownsActivity(DM_PROJECT_ID, null))
+        assertFalse(view.ownsActivity("开发组", null))
+        assertTrue(view.ownsActivity("开发组", "c1"))
+        assertFalse(view.ownsActivity("NAS", "c1"))
+    }
+
+    @Test
+    fun 打开App_回上次的项目_没了落私聊_顶栏小字是工作区() {
+        assertEquals(DM_PROJECT_ID, view.landing(null))
+        assertEquals("开发组", view.landing("开发组"))
+        assertEquals(UNCLASSIFIED_ID, view.landing(UNCLASSIFIED_ID))
+        assertEquals(DM_PROJECT_ID, view.landing("gone"))
+        assertEquals("开发组", ProjectsView.EMPTY.landing("开发组"))
+        assertEquals("HX-OA", view.workspaceOf("开发组"))
+        assertEquals(null, view.workspaceOf(DM_PROJECT_ID))
     }
 }

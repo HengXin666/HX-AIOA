@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,6 +37,8 @@ import com.hengxin.aioa.kit.TaskCard
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.TrayProgress
 import com.hengxin.aioa.proto.TaskSnapshot
+import com.hengxin.aioa.proto.landing
+import com.hengxin.aioa.proto.ownsActivity
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.chat.approval
 import com.hengxin.aioa.ui.chat.pick
@@ -91,7 +94,10 @@ fun NeedCard(chat: ChatModel, need: Need, answer: (TaskSnapshot, com.hengxin.aio
 @Composable
 fun TrayPage(chat: ChatModel, onBack: () -> Unit) {
     val c = Aioa.colors
-    val needs = rememberNeeds(chat)
+    // 只逐条处理当前项目的 (#334), 同首页铃铛
+    val view by chat.projects.view.collectAsState()
+    val last by chat.projects.entered.collectAsState()
+    val needs = rememberNeeds(chat).filter { view.ownsActivity(view.landing(last), it.channel) }
     val answer = rememberAnswer(chat)
     // 开始时的总数, 用来画进度; 处理掉的件从列表里消失, 当前永远是第一件
     val seen = remember { IntArray(1) }
@@ -103,7 +109,7 @@ fun TrayPage(chat: ChatModel, onBack: () -> Unit) {
         PageBar("需要我", onBack, sub = if (needs.isEmpty()) "" else "${index + 1} / $total · $TRAY_LOCAL_NOTE")
         val first = needs.firstOrNull()
         if (first == null) {
-            BusEmpty("0", "都处理了") { HxButton("回总线", onBack, variant = HxButtonVariant.Secondary) }
+            BusEmpty("0", "都处理了") { HxButton("回首页", onBack, variant = HxButtonVariant.Secondary) }
             return@Column
         }
         TrayProgress(total, index, Modifier.padding(horizontal = PAGE_MARGIN))

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { ctxPath, loadCtx, saveCtx } from "./config.mjs";
 import { PATH_CTX, PATH_CTX_WORKING, listen } from "./ctx-listen.mjs";
-import { ApiError, call, enc } from "./http.mjs";
+import { ApiError, call, enc, longPollTimeout } from "./http.mjs";
 
 const FORMAT_TEXT = "text";
 const FORMAT_JSON = "json";
@@ -97,11 +97,13 @@ const json = (r) => out(JSON.stringify(r, null, 2));
 async function get(p, v, path, params = {}) {
   ready(p);
   const url = `${PATH_CTX}${path}${query({ ...params, format: v.json ? FORMAT_JSON : FORMAT_TEXT })}`;
+  // 带 wait 的是长轮询, 超时按服务端挂起时长加余量
+  const opt = params.wait === undefined ? {} : { timeoutMs: longPollTimeout(params.wait) };
   if (v.json) {
-    const body = await call(p, "GET", url);
+    const body = await call(p, "GET", url, undefined, opt);
     return { body, cursor: body.cursor, gap: !!body.gap };
   }
-  const res = await call(p, "GET", url, undefined, { raw: true });
+  const res = await call(p, "GET", url, undefined, { raw: true, ...opt });
   const c = num(res.headers.get(HEADER_CURSOR) ?? undefined);
   return { body: await res.text(), cursor: Number.isInteger(c) ? c : undefined, gap: !!res.headers.get(HEADER_GAP), room: res.headers.get(HEADER_ROOM) || undefined, idle: res.status === 204 };
 }

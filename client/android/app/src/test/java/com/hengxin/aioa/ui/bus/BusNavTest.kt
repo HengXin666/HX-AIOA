@@ -11,12 +11,12 @@ class BusNavTest {
     private fun path(vararg steps: (BusNav) -> BusNav): BusNav = steps.fold(BusNav()) { n, s -> s(n) }
 
     @Test
-    fun 启动在总线根_返回交给系统() {
+    fun 启动在首页根_返回交给系统() {
         assertTrue(BusNav().atRoot)
     }
 
     @Test
-    fun 点站键_返回回总线() {
+    fun 点站键_返回回首页() {
         val n = path({ it.push(BusPage.Resources) })
         assertEquals(BusPage.Resources, n.top)
         assertTrue(n.pop().atRoot)
@@ -47,7 +47,7 @@ class BusNavTest {
     }
 
     @Test
-    fun 邀请链接_回到总线根() {
+    fun 邀请链接_回到首页根() {
         val n = path({ it.push(BusPage.Resources) }, { it.push(BusPage(BusPage.Kind.GITHUB)) }).root()
         assertTrue(n.atRoot)
     }
@@ -68,7 +68,7 @@ class BusNavTest {
     }
 
     @Test
-    fun 云Agent_总线行推入_返回回总线() {
+    fun 云Agent_推入_返回回首页() {
         val n = path({ it.push(BusPage.Cloud) })
         assertEquals(BusPage.Kind.CLOUD, n.top?.kind)
         assertTrue(n.pop().atRoot)
@@ -111,13 +111,6 @@ class BusNavTest {
     }
 
     @Test
-    fun 云Agent行第二行_运行中优先_其次最近回复() {
-        assertEquals("2 个运行中", cloudLine(CloudSummary(2, "好的")))
-        assertEquals("好的", cloudLine(CloudSummary(0, "好的\n第二行")))
-        assertEquals("账号与对话", cloudLine(CloudSummary()))
-    }
-
-    @Test
     fun 岛弹层_至多一个_再点同一个岛关上() {
         val none: Island? = null
         assertEquals(Island.Start, none.tap(Island.Start))
@@ -145,18 +138,5 @@ class BusNavTest {
         val n = path({ it.push(BusPage(BusPage.Kind.PROJECT, "j:dev")) })
         val saved = with(BusNav.saver) { androidx.compose.runtime.saveable.SaverScope { true }.save(n) }!!
         assertEquals(n, BusNav.saver.restore(saved))
-    }
-
-    @Test
-    fun 顶左日期_今天_昨天_本周_更早写月日() {
-        val zone = java.time.ZoneId.of("Asia/Shanghai")
-        // 2026-12-03 是星期四
-        val now = java.time.ZonedDateTime.of(2026, 12, 3, 23, 0, 0, 0, zone).toInstant().toEpochMilli()
-        fun at(m: Int, d: Int) = java.time.ZonedDateTime.of(2026, m, d, 9, 0, 0, 0, zone).toInstant().toEpochMilli()
-        assertEquals("今天", dayLabel(at(12, 3), now, zone))
-        assertEquals("昨天", dayLabel(at(12, 2), now, zone))
-        assertEquals("本周", dayLabel(at(11, 30), now, zone))
-        assertEquals("11/29", dayLabel(at(11, 29), now, zone))
-        assertEquals("10/26", dayLabel(at(10, 26), now, zone))
     }
 }

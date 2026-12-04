@@ -66,9 +66,9 @@ private val WS_MEMBERS = listOf(
     WorkspaceMember("u_lin", WorkspaceRole.MEMBER), WorkspaceMember("u_wang", WorkspaceRole.MEMBER),
 )
 
-/** 同 App NewProjectDialog: ⊕ 直接开的对话框, 名称一个输入, 工作区与可见性两个菜单行, 要审批时提示, 一个主键。 */
+/** 同 App NewProjectDialog: 在 AI开发 项目首页上 ⊕ 直接开的对话框, 名称一个输入, 工作区与可见性两个菜单行, 要审批时提示, 一个主键。 */
 @Composable
-fun NewProjectShot() = ShotDialog({ HomePage() }) {
+fun NewProjectShot() = ShotDialog({ HomePage(HomeState(project = SHOT_PROJECT)) }) {
     val ws = ADMIN_VIEW.workspaces.first { it.id == ADMIN_WS }
     TextDialogBody("新建项目", "测试组", {}, {}, {}, label = "项目名称", placeholder = "例如 AI开发", confirmLabel = "提交审批") {
         MenuRow("工作区", ws.name) {}

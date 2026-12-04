@@ -1,13 +1,18 @@
 // HTTP: 统一带密钥与 UA (默认 UA 会被防火墙拦), 429 / 5xx 指数退避
 import { HEADER_SKILL, HEADER_SKILL_WANT, formatSkillHeader } from "./proto.mjs";
 
-export const VERSION = "0.7.3";
+export const VERSION = "0.7.4";
 // 本命令行按哪个协议大版本写的; 握手时带上, 服务端据此给出兼容档位
 export const PROTOCOL = 2;
 export const USER_AGENT = `hx-aioa-agent/1 hxaioa-cli/${VERSION}`;
 const RETRIES = 5;
 const BASE_DELAY_MS = 1000;
 const RAW_TIMEOUT_MS = 30_000;
+// 单次请求超时: 连接卡住也会断开, 按断网走重试 (ctx send 沿用 cid, 重发安全); HXAIOA_TIMEOUT_MS 可改
+const DEFAULT_TIMEOUT_MS = 15_000;
+export const REQUEST_TIMEOUT_MS = Number(process.env.HXAIOA_TIMEOUT_MS) > 0 ? Number(process.env.HXAIOA_TIMEOUT_MS) : DEFAULT_TIMEOUT_MS;
+/** 长轮询 (服务端挂 waitS 秒) 的超时: 挂满再加一份普通超时当余量, 不提前掐断。 */
+export const longPollTimeout = (waitS) => Math.max(0, Number(waitS) || 0) * 1000 + REQUEST_TIMEOUT_MS;
 
 export class ApiError extends Error {
   constructor(status, message, data) {
@@ -47,8 +52,8 @@ function skillHeader(cfg) {
   return s?.skills ? { [HEADER_SKILL]: formatSkillHeader({ setup: s.setup ?? 0, skills: s.skills }) } : {};
 }
 
-/** 调接口; 返回 JSON (或 raw=true 时返回 Response)。 */
-export async function call(cfg, method, path, body, { raw = false } = {}) {
+/** 调接口; 返回 JSON (或 raw=true 时返回 Response)。timeoutMs 是单次请求超时, 长轮询传 longPollTimeout(wait)。 */
+export async function call(cfg, method, path, body, { raw = false, timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
   if (!cfg.server || !cfg.key) throw new ApiError(0, "还没登录: 先运行 hxaioa login <服务地址> <密钥>");
   const extra = { ...skillHeader(cfg), ...(body === undefined ? {} : { "Content-Type": "application/json" }) };
   const init = { method, headers: headers(cfg.key, extra) };
@@ -56,7 +61,7 @@ export async function call(cfg, method, path, body, { raw = false } = {}) {
   for (let i = 0; ; i++) {
     let res;
     try {
-      res = await fetch(cfg.server + path, init);
+      res = await fetch(cfg.server + path, { ...init, signal: AbortSignal.timeout(timeoutMs) });
     } catch (e) {
       if (i >= RETRIES) throw new ApiError(0, `连不上服务端: ${e.message}`);
       await sleep(BASE_DELAY_MS * 2 ** i);

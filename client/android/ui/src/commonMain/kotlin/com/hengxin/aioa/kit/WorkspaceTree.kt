@@ -1,6 +1,6 @@
 // HX-UI: Tree。切换项目弹层 (#309): 只列两层, 工作区 (文件夹, 只做分组) → 项目; 域和群在进项目后的首页里。
 // 树顶固定行 (总线, 私聊, 未归类) 与项目行同形; 星标只在项目行上, 工作区没有星标。
-// 排法照 qqnt-liuli-theme 联系人分组头 (layout.css 480-497: 圆角 10, 外边距 0 6, 按下 brand 8%) 与 dsh treeitem (选中底 + 左 3x18 条 + 光); 行高 56 / 前导 36 / 字 15 与 12 照仓库 HomeRow。
+// 排法照 qqnt-liuli-theme 联系人分组头 (layout.css 480-497: 圆角 10, 外边距 0 6, 按下 brand 8%); 选中 = 主色淡底 + ✓ + 品牌微光, 无光条; 行高 56 / 前导 36 / 字 15 与 12 照仓库 HomeRow。
 package com.hengxin.aioa.kit
 
 import androidx.compose.foundation.background
@@ -21,18 +21,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 private val PAD = 20.dp
 private val ROW_MARGIN = 6.dp
 private val LEAD = 36.dp
-private val BAR_W = 3.dp
-private val BAR_H = 18.dp
 private const val ROW_SP = 15
 private const val META_SP = 12
 
@@ -121,13 +115,13 @@ fun PluginSpaces(items: List<WsPlugin>, onOpen: (String) -> Unit) {
     }
 }
 
-/** 项目行: 图标 | 名字 + 次行 | 等审批 | 可见性 | 当前 ✓ | 星标。当前的是选中态 (primaryContainer + 左 3x18 条 + card-shadow)。 */
+/** 项目行: 图标 | 名字 + 次行 | 等审批 | 可见性 | 当前 ✓ | 星标。当前的是选中态 (主色淡底 + ✓ + 品牌微光, 不画光条)。 */
 @Composable
 private fun WsRow(p: WsProject, onPick: () -> Unit, onStar: () -> Unit, onLong: () -> Unit) {
     WsLine(p.icon, p.name, p.note, p.current, onPick, onLong) { ink ->
         if (p.pending) SoftTag("等审批", Aioa.colors.warning)
         p.tag?.let { SoftTag(it, ink.copy(alpha = Label.SECONDARY)) }
-        if (p.current) Icon("check", ink, 18.dp)
+        if (p.current) Icon("check", Aioa.colors.accent, 18.dp)
         if (p.starable) LiuliStar(p.starred, onStar) else Spacer(Modifier.width(8.dp))
     }
 }
@@ -145,11 +139,8 @@ private fun WsLine(
     val c = Aioa.colors
     var pressed by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(Liuli.radiusSm)
-    val ink = if (current) c.onPrimaryContainer else c.text
-    val selected = if (current) Modifier.liuliShadow(shape).clip(shape).background(c.primaryContainer).drawBehind {
-        val h = BAR_H.toPx()
-        drawRoundRect(c.onPrimaryContainer, Offset(0f, (size.height - h) / 2), Size(BAR_W.toPx(), h), CornerRadius(BAR_W.toPx()))
-    } else Modifier.clip(shape)
+    val ink = c.text
+    val selected = if (current) Modifier.liuliShadow(shape).clip(shape).background(c.accent.copy(alpha = Liuli.SELECTED_ALPHA)) else Modifier.clip(shape)
     Row(
         Modifier.liuliRise().fillMaxWidth().padding(horizontal = ROW_MARGIN).then(selected).background(liuliStateTint(pressed, ms = LiuliMotion.FAST_MS))
             .pressState({ pressed = it }, onClick, onLong).height(AioaSize.row).padding(start = 14.dp, end = 4.dp),

@@ -23,8 +23,9 @@ import com.hengxin.aioa.proto.WorkspaceView
 import com.hengxin.aioa.proto.sections
 import com.hengxin.aioa.proto.switchTree
 
-// 复刻 app/.../ui/bus/ProjectSwitch.kt 与 ProjectHome.kt 的排法 (#309), 数据是假的 ProjectsView; 群的 channel 就是 CONVS 的标题
-const val SHOT_PROJECT = "j:dev"
+// 复刻 app/.../ui/bus/ProjectSwitch.kt 与 ProjectHome.kt 的排法 (#309), 数据是假的 ProjectsView; 群的 channel 就是 CONVS 的标题, 单聊是 "dm:" + 标题
+// 项目之间绝对隔离 (#334): 每个群只在一个项目里, Agent 只在私聊
+const val SHOT_PROJECT = "j:ai"
 
 private fun ws(id: String, name: String, ord: Int) = WorkspaceView(id, name, false, ord, true, false, CreateOption.DIRECT)
 
@@ -34,25 +35,32 @@ private fun proj(
 ) = ProjectView(id, ws, name, access, status, "u_me", 0, ord, role = role, manage = role == ProjectRole.ADMIN, domains = domains, chats = chats)
 
 val SHOT_PROJECTS = ProjectsView(
-    listOf(ws("w:hxoa", "HX-OA", 1), ws("w:home", "家里", 2)),
+    listOf(ws("w:hxoa", "HX-AIOA", 1), ws("w:home", "家里", 2)),
     listOf(
         ProjectView(DM_PROJECT_ID, "", DM_PROJECT_NAME, ProjectAccess.INVITE, ProjectStatus.ACTIVE, "", 0, 0, "dm", ProjectRole.MEMBER, false, emptyList(), emptyList()),
-        proj("j:pm", "w:hxoa", "产品组", 1, listOf(PlaceView("需求池", null, 0, "需求池")), role = null, access = ProjectAccess.PUBLIC),
         proj(
-            SHOT_PROJECT, "w:hxoa", "开发组", 2,
-            listOf(PlaceView("HX-AIOA 开发", null, 0), PlaceView("Codex", "d:fe", 0), PlaceView("Claude Code", "d:fe", 1), PlaceView("设计讨论组", "d:ops", 0)),
-            listOf(DomainView("d:fe", "前端", 0), DomainView("d:ops", "发布", 1)),
+            "j:pd", "w:hxoa", "产品研发", 1,
+            listOf(PlaceView("产品周会", null, 0), PlaceView("需求评审", "d:req", 0), PlaceView("需求池", "d:req", 1), PlaceView("设计讨论组", "d:design", 0)),
+            listOf(DomainView("d:req", "需求", 0), DomainView("d:design", "设计", 1)),
+            access = ProjectAccess.PUBLIC,
+        ),
+        proj(
+            SHOT_PROJECT, "w:hxoa", "AI开发", 2,
+            listOf(
+                PlaceView("AI开发 总群", null, 0), PlaceView("前端群", "d:fe", 0), PlaceView("组件库", "d:fe", 1),
+                PlaceView("后端群", "d:be", 0), PlaceView("发布群", "d:rel", 0),
+            ),
+            listOf(DomainView("d:fe", "前端", 0), DomainView("d:be", "后端", 1), DomainView("d:rel", "发布", 2)),
             role = ProjectRole.ADMIN,
         ),
         proj("j:qa", "w:hxoa", "测试组", 3, status = ProjectStatus.PENDING, role = ProjectRole.ADMIN, access = ProjectAccess.INVITE),
-        proj("j:nas", "w:home", "家里服务器", 1, listOf(PlaceView("家里服务器", null, 0), PlaceView("系统", null, 1))),
+        proj("j:nas", "w:home", "家里服务器", 1, listOf(PlaceView("巡检", null, 0), PlaceView("下载", null, 1))),
     ),
     listOf(StarRef(StarKind.PROJECT, SHOT_PROJECT), StarRef(StarKind.PROJECT, "j:nas")),
 )
 
-private val PROJECT_CHATS = setOf("Codex", "Claude Code", "系统")
-// 我的会话最近时间: 越靠前越新; 单聊与未归类各留几条
-private val LATEST = CONVS.mapIndexed { i, c -> (if (c.group || c.title in PROJECT_CHATS) c.title else "dm:${c.title}") to (100L - i) }.toMap() + ("邮件" to 50L)
+// 我的会话最近时间: 越靠前越新
+private val LATEST = CONVS.mapIndexed { i, c -> c.channel to (100L - i) }.toMap()
 
 private val PLUGINS = listOf(
     WsPlugin("widgets:github", "GitHub", "git-branch", "2 个面板"),
@@ -62,7 +70,7 @@ private val PLUGINS = listOf(
 
 /** 同 App SwitchSheet: 顶部 KitTabs 项目 | 插件; 项目页签 工作区 → 项目 两层。 */
 @Composable
-fun ColumnScope.SwitchSheetBody(filter: WsFilter, tab: WsTab, current: String?) {
+fun ColumnScope.SwitchSheetBody(filter: WsFilter, tab: WsTab, current: String) {
     SheetHeader(SWITCH_TITLE)
     KitTabs(WsTab.entries.map { KitTab(it.name, it.label) }, tab.name, {}, Modifier.padding(horizontal = 20.dp)) {}
     when (tab) {
@@ -72,10 +80,10 @@ fun ColumnScope.SwitchSheetBody(filter: WsFilter, tab: WsTab, current: String?) 
     Box(Modifier.padding(bottom = 16.dp))
 }
 
-/** 同 App projectSections: 先平铺的群, 再每个域一段。 */
+/** 同 App projectSections: 先平铺的群, 再每个域一段; 只有这个项目的 chats。 */
 fun LazyListScope.projectHome(id: String, row: @Composable (String, Int) -> Unit) {
     var i = 0
-    SHOT_PROJECTS.project(id)?.sections()?.forEach { s ->
+    SHOT_PROJECTS.project(id)!!.sections().forEach { s ->
         val d = s.domain
         if (d != null) item(key = "dom:${d.id}") { LiuliHeading("${d.name} · ${s.chats.size}", true, {}, Modifier.padding(horizontal = PAGE_MARGIN)) }
         s.chats.forEach { p -> val n = i++; item(key = "c:${p.channel}") { row(p.channel, n) } }

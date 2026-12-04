@@ -67,7 +67,7 @@ fun IslandGallery() {
         // 同 BusRoot: 列表登记在手机壁纸的取样源上 (CONTENT_LAYER), 岛透过它看到壁纸 + 列表
         LiuliPhone(Modifier.size(PHONE_W, PHONE_H)) { g ->
             Column(Modifier.fillMaxSize().glassBackdrop(g, CONTENT_LAYER)) {
-                HomeTopBar("今天", {}, null, "恒")
+                HomeTopBar("AI开发", {}, null, "恒", overline = "HX-AIOA")
                 Box(Modifier.padding(horizontal = PAGE_MARGIN)) { SearchCapsule("搜索会话, 文件, 指令", {}) }
                 ActivityFold(
                     listOf(ActivityItem("a", "Claude · 底栏 demo", "3/4", 0.75f) { BrandAvatar(AgentBrand.CLAUDE, it) }, ActivityItem("b", "DSH 请求重启 nginx", "1 分钟前") { BrandAvatar(AgentBrand.DEEPSEEK, it) }),
@@ -100,11 +100,11 @@ private fun IslandSheetDemo(island: Island) {
             SheetHeader("切换项目")
             KitTabs(WsTab.entries.map { KitTab(it.name, it.label) }, WsTab.PROJECTS.name, {}, Modifier.padding(horizontal = 20.dp)) {}
             val tree = WsTree(
-                listOf(WsProject("", "总线", "layers", "24 个会话", starable = false), WsProject("j:dm", "私聊", "message-circle", "6 个单聊")),
+                listOf(WsProject("j:dm", "私聊", "message-circle", "6 个单聊")),
                 listOf(
-                    WsGroup("w:hxoa", "HX-OA", listOf(
-                        WsProject("j:pm", "产品组", "folder", "1 个群 · 未加入", tag = "公开", joined = false),
-                        WsProject("j:dev", "开发组", "folder", "4 个群", tag = "工作区", starred = true, current = true),
+                    WsGroup("w:hxoa", "HX-AIOA", listOf(
+                        WsProject("j:pd", "产品研发", "layers", "4 个群 · 未加入", tag = "公开", joined = false),
+                        WsProject("j:ai", "AI开发", "layers", "5 个群", starred = true, current = true),
                         WsProject("j:qa", "测试组", "folder", "0 个群", tag = "邀请制", pending = true),
                     )),
                     WsGroup("w:home", "家里", listOf(WsProject("j:nas", "家里服务器", "folder", "2 个群", tag = "工作区"))),

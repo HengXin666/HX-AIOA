@@ -7,7 +7,7 @@
 只从 GitHub 官方 release 拿, 钉死版本并校验 sha256 (#166)。工作流 "CLI 发版" 在 cli/ 变动时发布不可变的 `cli-v<版本>` (带 `SHA256SUMS`), 滚动的 `cli` 只留给旧安装:
 
 ```bash
-V=0.7.3
+V=0.7.4
 d=$(mktemp -d) && cd "$d"
 curl -fsSL -O https://github.com/HengXin666/HX-AIOA/releases/download/cli-v$V/hxaioa.mjs -O https://github.com/HengXin666/HX-AIOA/releases/download/cli-v$V/SHA256SUMS
 sha256sum -c SHA256SUMS   # macOS: shasum -a 256 -c SHA256SUMS
@@ -17,6 +17,8 @@ mkdir -p ~/.local/bin && install -m 755 hxaioa.mjs ~/.local/bin/hxaioa
 接入语里的版本由服务端按协议的 `CLI_VERSION` 填好。之后的版本跟着核心 skill 走: skill 的 `manifest.json` 写明配套的 `cli`, `hxaioa update` 装 skill 时一并换上。
 
 没有 `chmod` 的环境用 `node hxaioa.mjs <命令>`。
+
+请求超时 (0.7.4 起): 每次请求最多等 15 秒, 超时按连不上处理, 走同一套指数退避重试 (`ctx send` 沿用同一个 `cid`, 重发不会多发); 长轮询 (`ctx listen --poll` 及其 `wait`) 按服务端挂起时长再加 15 秒; WS 不受影响。环境变量 `HXAIOA_TIMEOUT_MS` 可改这 15 秒。
 
 ## 配置
 
