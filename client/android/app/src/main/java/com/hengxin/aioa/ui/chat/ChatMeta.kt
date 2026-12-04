@@ -1,8 +1,10 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.proto.NotifyMode
 import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.proto.V1Decode
 import com.hengxin.aioa.proto.toMsg
+import com.hengxin.aioa.proto.wireOf
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -36,6 +38,8 @@ data class ChatMeta(
     /** dm 为真人单聊 (#133), peer 为对方 uid; 空为群。 */
     val kind: String? = null,
     val peer: String? = null,
+    /** 我对本群的提醒 (#259), 没设为 null (跟域与全局); muted 只是旧字段兼容。 */
+    val notify: NotifyMode? = null,
 ) {
     val isDm get() = kind == KIND_DM
     val tags get() = feedTags.ifEmpty { com.hengxin.aioa.ui.feed.DEFAULT_TAGS }
@@ -169,6 +173,7 @@ fun parseChat(o: JSONObject): ChatMeta? {
             notice = o.optStr("notice"),
             kind = o.optStr("kind"),
             peer = o.optStr("peer"),
+            notify = wireOf<NotifyMode>(o.optStr("notify")),
         )
     }.getOrNull()
 }

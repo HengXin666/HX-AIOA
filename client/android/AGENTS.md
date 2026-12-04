@@ -7,6 +7,7 @@
 - `ui/`: 组件库 (Compose Multiplatform, 安卓与桌面共用), 包名 `com.hengxin.aioa.kit`, 下文路径都相对 `ui/src/commonMain/kotlin/com/hengxin/aioa/kit/`。
 - `gallery/`: 桌面预览画廊 (`docs/client/android/ui-gallery.md`)。
 - `app/`: 安卓 App; 页面在 `app/src/main/java/com/hengxin/aioa/ui/`。
+- `app/src/proto/kotlin/`: 不依赖安卓的协议代码 (包 `com.hengxin.aioa.proto`: 项目模型 `Projects.kt` 与解码 `ProjectsDecode.kt`, 提醒判定 `notifyOf`, `Mentions`), App 与 `:ui` 桌面单测共编, 单测在 `ui/src/desktopTest/kotlin/com/hengxin/aioa/proto/`。项目状态 `ui/ProjectsState.kt` (`ChatModel.projects`)。
 - 插件界面 (plugin-view, #209) 的通用渲染在组件库 `PluginView*.kt` (只做节点 -> Kit 件映射), App 只负责取数与动作 (`app/.../ui/pview/`)。插件专属界面不写在安卓里, 缺组件就在协议 `protocol/src/v1/plugin-view.ts` 加通用组件, 两端一起加。
 - 插槽宿主 (#214, `protocol/src/v1/ui-slots.ts`) 在 `app/.../ui/pview/PluginSlot.kt`, 宿主画外框, 插件只给内容树。两个接口分开用: 挂载清单 `GET plugin-contrib/mounts` (只有声明, 不渲染界面; `PluginMounts.cache`, 随 `PluginContrib` 加载 / 刷新 / 清掉, 读用 `rememberMounts(slot)`) 用来列入口与选卡片; 要画的界面走批量接口 `GET plugin-slot/{slot}` (`rememberSlot`, 带 ETag, `plugin=` 只要一个插件, `only=` 只要这几项挂载, 插件更新时重取, 页面不可见不取)。每处只留一层轮询。
   - `app.page`: 我的 → 插件 顶上 "插件页面" 一组从挂载清单来, 点进 `KitPage` 子页 (`PluginSlotPage`, 没给图标是品牌字标) 才单取那一个界面 `plugin-view/{插件}/{界面}?slot=app.page&ctx={"path":子路径}` (子路径空时不带 ctx); 子页状态 (挂载, 插件, 子路径) 在 `PluginsPage` 里 + `BackHandler`。深链 / 通知用 `PluginPageNav.open(挂载, 子路径, 插件)` 或 `PluginPageNav.parse("plugins/<插件>/<挂载>/<子路径>")`, 切到插件页由调用方负责。

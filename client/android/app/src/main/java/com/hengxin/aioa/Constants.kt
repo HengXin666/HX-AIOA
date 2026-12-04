@@ -144,6 +144,8 @@ object Constants {
     const val SPACES_PATH = "api/v1/spaces"
     const val TASKS_PATH = "api/v1/tasks"
     const val SOURCES_PATH = "api/v1/sources"
+    const val PROJECTS_PATH = "api/v1/projects"
+    const val STARS_PATH = "api/v1/stars"
     const val SOURCE_TYPES_PATH = "api/v1/source-types"
     const val EVENTS_PATH = "api/v1/events"
     const val KEYS_PATH = "api/v1/keys"
