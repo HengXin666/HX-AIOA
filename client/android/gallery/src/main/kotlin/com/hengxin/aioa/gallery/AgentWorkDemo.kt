@@ -65,7 +65,7 @@ fun AgentThreadDemo() {
         room.append(ChatMsg("m3", me, "先别重启, 等我看下连接池", "11:04"), animate = false)
         room.append(ChatMsg("m4", agent, "好, 重启申请已发出, 等你批准。", "11:05"), animate = false)
         room.subtitle = "5 人 · 2 Agent"
-        room.chips = listOf(ComposerChip("to", "DSH", "bot") {}, ComposerChip("ref", "引用 12 条") {})
+        room.chips = listOf(ComposerChip("to", "DSH", "sparkles") {}, ComposerChip("ref", "引用 12 条") {})
         room.chipNote = "DSH 仍读全群; 这 12 条作为重点"
     }
     ChatRoom(

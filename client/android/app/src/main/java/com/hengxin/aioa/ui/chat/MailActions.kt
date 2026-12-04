@@ -99,7 +99,7 @@ fun ForwardSheet(m: MailItem, s: MailState, agent: Boolean, close: () -> Unit) {
                 list.isEmpty() -> KitText(if (agent) "还没有接入群 Agent 的群" else "还没有群", c.textSecondary, 13, Modifier.padding(SHEET_PAD.dp), maxLines = Int.MAX_VALUE)
                 else -> list.forEach { g ->
                     val hint = g.agents.joinToString(" / ") { it.name }.ifEmpty { null }
-                    SheetRow(if (g.agents.isEmpty()) "message-circle" else "bot", g.title ?: g.channel, hint, checked = pick == g.channel) { pick = g.channel }
+                    SheetRow(if (g.agents.isEmpty()) "message-circle" else "sparkles", g.title ?: g.channel, hint, checked = pick == g.channel) { pick = g.channel }
                 }
             }
             SwitchRow("以后自动转", save, "同类邮件到达时服务端直接转, 手机不用在线") { save = it }
