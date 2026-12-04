@@ -1,7 +1,9 @@
-import { checkPrompt, PATH_PROMPT, PATH_PROMPTS, promptDef, type PromptDef, type PromptList, type PromptsFrame } from "@hx-aioa/protocol";
+import { checkPrompt, PATH_PROMPT, PATH_PROMPT_ASSEMBLED, PATH_PROMPTS, promptDef, type PromptDef, type PromptList, type PromptsFrame } from "@hx-aioa/protocol";
+import { baseOf } from "../api-chats";
 import { CODE_NOT_FOUND, DELETE, GET, PUT } from "../constants";
 import { OWNER, type ReqCtx, type Route, route } from "../core";
 import { fail, json, readJson } from "../http";
+import { assemble } from "./assemble";
 
 // 提示词页 (#313) 的接口: 只给主账号; 改动广播 prompts 帧, 专属指令的版本随之变 (agent-sync 的 GUIDE_INPUTS)
 const idOf = (c: ReqCtx) => decodeURIComponent(c.params[0] ?? "");
@@ -39,8 +41,15 @@ async function reset(c: ReqCtx): Promise<Response> {
   return (await c.core.prompts.reset(id)) ? json({ ok: true }) : fail(404, `没有提示词 ${id}`, CODE_NOT_FOUND);
 }
 
+function assembled(c: ReqCtx): Response {
+  const q = c.url.searchParams;
+  const out = assemble(c.core, baseOf(c.url), { channel: q.get("channel") ?? undefined, key: q.get("key") ?? undefined, plugin: q.get("plugin") ?? undefined });
+  return typeof out === "string" ? fail(404, out, CODE_NOT_FOUND) : json(out);
+}
+
 export const PROMPT_ROUTES: Route[] = [
   route(GET, PATH_PROMPTS, OWNER, (c) => json({ prompts: c.core.prompts.items(), stale: c.core.prompts.stale() } satisfies PromptList)),
+  route(GET, PATH_PROMPT_ASSEMBLED, OWNER, assembled),
   route(PUT, PATH_PROMPT, OWNER, put),
   route(DELETE, PATH_PROMPT, OWNER, reset),
 ];

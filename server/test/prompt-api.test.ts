@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PATH_PROMPTS, type PromptItem, type PromptList } from "@hx-aioa/protocol";
+import { PATH_PROMPT_ASSEMBLED, PATH_PROMPTS, type AssembledPrompt, type ChatMeta, type PromptItem, type PromptList } from "@hx-aioa/protocol";
+import { guideFor } from "../src/agent-sync";
+import { PluginStore } from "../src/plugins/store";
 import { handleHttp } from "../src/api";
 import { ChatStore } from "../src/chat-store";
 import type { Core, Principal } from "../src/core";
@@ -18,7 +20,8 @@ function hub(m = new Map<string, unknown>()) {
   const core = {
     prompts,
     chats: new ChatStore(memSql()),
-    l2a: { routes: () => [] },
+    plugins: new PluginStore(memSql()),
+    l2a: { routes: () => [], grants: () => false },
     registry: { allow: () => true },
     sockets: { toV1Clients: (f: unknown) => void frames.push(f) },
     users: { ownerId: () => OWNER_UID },
@@ -39,6 +42,7 @@ test("提示词接口只给主账号: 子号与接入密钥一律 403", async ()
     assert.equal((await call(who, "GET", PATH_PROMPTS)).status, 403);
     assert.equal((await call(who, "PUT", `${PATH_PROMPTS}/${ID}`, { text: "x" })).status, 403);
     assert.equal((await call(who, "DELETE", `${PATH_PROMPTS}/${ID}`)).status, 403);
+    assert.equal((await call(who, "GET", PATH_PROMPT_ASSEMBLED)).status, 403);
   }
 });
 
@@ -71,4 +75,36 @@ test("提示词接口: 失效的覆盖在列表里标出, 能按 id 清掉", asy
   assert.equal((await h.call(OWNER, "DELETE", `${PATH_PROMPTS}/setup-role-task`)).status, 200);
   assert.deepEqual(((await h.call(OWNER, "GET", PATH_PROMPTS)).body as unknown as PromptList).stale, []);
   assert.equal((await h.call(OWNER, "DELETE", `${PATH_PROMPTS}/nope`)).status, 404);
+});
+
+const AGENT = { keyId: "k1", sourceId: "s1", name: "羊毛助手", reads: ["c1"], created: 1, setup: 2 };
+const TODO_PROMPT = "你是 {{title}} 的待办整理员。";
+
+test("拼好的全文: 示例群, 真实群 Agent, 示例群加已装插件, 各自标出用到的文档", async () => {
+  const { core, call } = hub();
+  core.chats.replaceChat({ channel: "c1", title: "福利羊毛", view: "feed", agents: [AGENT] } as unknown as ChatMeta);
+  core.plugins.save({ id: "hengxin666.todo", name: "点子待办", version: "2.2.0" } as never, "点子待办", TODO_PROMPT, { task: "把新想法整理成待办。" });
+
+  const sample = (await call(OWNER, "GET", PATH_PROMPT_ASSEMBLED)).body as unknown as AssembledPrompt;
+  assert.equal(sample.sample, true);
+  assert.match(sample.guide, /## 推送格式: 信息流/);
+  assert.match(sample.setup, /帮我重新设置 HX-AIOA 群 "福利羊毛" 的接入/);
+  assert.deepEqual(sample.parts.map((p) => p.id), ["guide", "feed-format", "setup-again"]);
+  assert.deepEqual(sample.targets.map((t) => [t.channel, t.key, t.skill]), [["c1", "k1", true]]);
+  assert.deepEqual(sample.plugins, [{ id: "hengxin666.todo", name: "点子待办" }]);
+
+  const real = (await call(OWNER, "GET", `${PATH_PROMPT_ASSEMBLED}?channel=c1&key=k1`)).body as unknown as AssembledPrompt;
+  assert.equal(real.sample, false);
+  assert.equal(real.guide, guideFor(core, BASE, "c1", AGENT).text);
+  assert.equal(real.label, "福利羊毛 · 羊毛助手");
+
+  const withPlugin = (await call(OWNER, "GET", `${PATH_PROMPT_ASSEMBLED}?plugin=hengxin666.todo`)).body as unknown as AssembledPrompt;
+  assert.match(withPlugin.guide, /## 插件任务: 点子待办\n\n你是 点子待办 的待办整理员。\n\n### 待办/);
+  assert.match(withPlugin.setup, /这个群归插件 "点子待办", 你负责: 把新想法整理成待办。/);
+  const own = withPlugin.parts.find((p) => p.kind === "plugin");
+  assert.equal(own?.kind === "plugin" && own.text, TODO_PROMPT, "插件自带的 prompt.md 原文, 只读");
+  assert.match(own?.kind === "plugin" ? own.source : "", /归插件维护/);
+
+  assert.equal((await call(OWNER, "GET", `${PATH_PROMPT_ASSEMBLED}?channel=c1&key=nope`)).status, 404);
+  assert.equal((await call(OWNER, "GET", `${PATH_PROMPT_ASSEMBLED}?plugin=nope`)).status, 404);
 });

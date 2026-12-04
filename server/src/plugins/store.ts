@@ -63,6 +63,12 @@ export class PluginStore {
     return [...this.all().values()].filter((s) => !s.install.base);
   }
 
+  /** 插件自带的提示词模板 (装插件时取的 prompt.md) 与插件名, 提示词页拼全文时只读显示。 */
+  template(id: string): { name: string; prompt: string } | undefined {
+    const s = this.all().get(id);
+    return s?.prompt ? { name: s.name, prompt: s.prompt } : undefined;
+  }
+
   job(id: string): PluginJob | undefined {
     return this.all().get(id)?.job;
   }
