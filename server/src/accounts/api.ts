@@ -18,7 +18,7 @@ import {
 import { credentialOf, isOwnerToken } from "../auth";
 import { CODE_UNAUTHORIZED, DELETE, ERR_UNAUTHORIZED, GET, PATCH, POST } from "../constants";
 import { ApiFail, fail, json, readJson } from "../http";
-import { ACTOR_LEGACY } from "./constants";
+import { ACTOR_LEGACY, HEADER_CLIENT_IP } from "./constants";
 import * as admin from "./routes-admin";
 import { type Body, join, login, setup } from "./routes-public";
 import type { Accounts } from "./service";
@@ -31,7 +31,7 @@ const r = (method: string, path: string, run: AcctRoute["run"]): AcctRoute => ({
 const ROUTES: AcctRoute[] = [
   r(GET, PATH_SETUP, (c) => json({ done: Boolean(c.a.dir.owner()) })),
   r(POST, PATH_SETUP, async (c) => setup(c.a, c.a.setupCode(), await c.body())),
-  r(POST, PATH_AUTH_LOGIN, async (c) => login(c.a, await c.body())),
+  r(POST, PATH_AUTH_LOGIN, async (c) => login(c.a, await c.body(), c.req.headers.get(HEADER_CLIENT_IP) ?? "")),
   r(POST, PATH_AUTH_REFRESH, async (c) => json(await c.a.refresh(String((await c.body()).refresh ?? "")))),
   r(POST, PATH_JOIN, async (c) => join(c.a, await c.body())),
   r(POST, PATH_AUTH_LOGOUT, async (c) => admin.logout(c.a, await c.who())),
