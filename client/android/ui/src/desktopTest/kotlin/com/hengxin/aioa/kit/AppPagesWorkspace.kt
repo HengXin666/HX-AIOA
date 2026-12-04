@@ -1,6 +1,9 @@
 package com.hengxin.aioa.kit
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.proto.APPROVAL_NOTE
 import com.hengxin.aioa.proto.CreateOption
 import com.hengxin.aioa.proto.CreateProjectMode
@@ -69,7 +72,7 @@ fun NewProjectShot() = ShotDialog({ HomePage() }) {
     TextDialogBody("新建项目", "测试组", {}, {}, {}, label = "项目名称", placeholder = "例如 AI开发", confirmLabel = "提交审批") {
         MenuRow("工作区", ws.name) {}
         MenuRow("可见性", accessLabel(ProjectAccess.WORKSPACE), meta = accessHint(ProjectAccess.WORKSPACE)) {}
-        KitNotice(APPROVAL_NOTE, KitTone.Warning, title = "${ws.name} 要审批")
+        KitNotice(APPROVAL_NOTE, KitTone.Warning, Modifier.padding(horizontal = 16.dp), title = "${ws.name} 要审批")
     }
 }
 

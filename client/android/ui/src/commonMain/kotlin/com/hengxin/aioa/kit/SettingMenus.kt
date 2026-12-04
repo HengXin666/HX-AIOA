@@ -31,6 +31,7 @@ private const val CHECK = "check"
 private val MARK = 16.dp
 private val TEXT_CARD = 360.dp
 private val PICK_LIST_MAX = 360.dp
+private val DIALOG_PAD = 20.dp
 
 /**
  * 菜单行: 设置行 (标题, 右侧当前值, ⇅ 标记), 点了在行下右对齐弹出 [GlassMenu]; menu 里调 close 收起。
@@ -121,11 +122,13 @@ internal fun TextDialogBody(
     busy: Boolean = false,
     extra: @Composable ColumnScope.() -> Unit = {},
 ) {
-    Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(title, Aioa.colors.text, 17, weight = FontWeight.SemiBold)
-        Field(text, onText, label = label, placeholder = placeholder, error = error, enabled = !busy)
-        extra()
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // 附加行多是 MetaRow (自带 16 边距), 只再缩 4 与输入框左缘对齐; 附加的非行内容自己补 16
+    val edge = Modifier.padding(horizontal = DIALOG_PAD)
+    Column(Modifier.fillMaxWidth().padding(vertical = DIALOG_PAD), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(title, Aioa.colors.text, 17, edge, weight = FontWeight.SemiBold)
+        Field(text, onText, edge, label = label, placeholder = placeholder, error = error, enabled = !busy)
+        Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) { extra() }
+        Row(edge.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HxButton(CANCEL, onCancel, Modifier.weight(1f), variant = HxButtonVariant.Secondary, enabled = !busy)
             HxButton(confirmLabel, onSubmit, Modifier.weight(1f), enabled = text.isNotBlank(), loading = busy)
         }

@@ -1,12 +1,15 @@
 package com.hengxin.aioa.ui.bus
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Capsule
 import com.hengxin.aioa.kit.CheckItem
 import com.hengxin.aioa.kit.KitNotice
@@ -50,6 +53,6 @@ fun NewProjectDialog(chat: ChatModel, close: () -> Unit) {
         MenuRow("可见性", accessLabel(access), meta = accessHint(access)) { done ->
             ProjectAccess.entries.forEach { a -> CheckItem(accessLabel(a), a == access, { access = a; done() }, hint = accessHint(a)) }
         }
-        if (approval) KitNotice(APPROVAL_NOTE, KitTone.Warning, title = "${ws.name} $APPROVAL_HINT")
+        if (approval) KitNotice(APPROVAL_NOTE, KitTone.Warning, Modifier.padding(horizontal = 16.dp), title = "${ws.name} $APPROVAL_HINT")
     }
 }
