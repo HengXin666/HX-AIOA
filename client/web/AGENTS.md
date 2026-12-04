@@ -6,7 +6,7 @@
 
 - 只做电脑宽度。手机宽度由 `src/ui/AppGate.tsx` 拦成安卓下载页, 不写手机布局, 不截手机图。例外: 终端页 (`src/term` 数据层, `src/ui/term` 界面) 与 Docker 页 (`src/ui/docker` 界面, `src/term/docker.ts` `src/term/dk-hosts.ts` 数据层, #206) 窄屏也能用 (`App.tsx` 的 `termOnly` 只渲染这两页), 改它们要截 1440 与 390 两种宽度的暗色图; 设计与帧见 `docs/features/terminal.md` 与 `docs/features/docker.md`。
 - 界面只用 HX-UI 2 (`@hx/ui`), 缺组件去 HX-UI 提 PR, 不手写替代品。
-- 提示词页 (#313, 仅主账号): `#/me/prompts` 是 SVG 地图 (数据表 `src/ui/me/prompt-map.ts`, 画法 `PromptMap.tsx`, 颜色只用令牌类), `#/me/prompts/<id>` 改一份 (`PromptEditor.tsx`), `#/me/prompts/_full/<群>/<key>` 或 `_full/plugin/<插件>` 看拼好的全文 (`PromptFull.tsx`); 入口 `Prompts.tsx`, 数据 `src/core/prompts.ts` (按 prompts 帧逐条换), 与默认的差异 `src/core/prompt-diff.ts` (自测 `prompt-diff.check.ts`); 截图自检 `/?prmock` (用仓库里的默认正文, 拼好的全文在浏览器里用示例值拼)。HX-UI 2 还没有 VSCode 式编辑框 (旧版 HX-UI 的 CodeEditor 没移过来), 正文先用 `Textarea`。
+- 提示词页 (#313, 仅主账号): `#/me/prompts` 是 SVG 地图 (数据表 `src/ui/me/prompt-map.ts`, 画法 `PromptMap.tsx`, 颜色只用令牌类), `#/me/prompts/<id>` 改一份 (`PromptEditor.tsx`), `#/me/prompts/_full/<群>/<key>` 或 `_full/plugin/<插件>` 看拼好的全文 (`PromptFull.tsx`); 入口 `Prompts.tsx`, 数据 `src/core/prompts.ts` (按 prompts 帧逐条换); 正文用 HX-UI `CodeEditor` (markdown + `TEMPLATE_DECORATIONS` 标出 `{{变量}}` 与 `{{#if}}`), 与默认的差异用它的对比形态 (`original`), 预览, 拼好的全文与插件 prompt.md 用只读形态加复制 (`PromptText.tsx`); 截图自检 `/?prmock` (用仓库里的默认正文, 拼好的全文在浏览器里用示例值拼)。
 - 所有界面文字是中文。Agent 或第三方原样公布的英文名 (权限模式, 配置项名) 先查常量里的中文表 (如 `src/agentgui/constants.ts` 的 `MODE_ZH`), 查不到才显示原名。
 
 ## Agent GUI (`src/agentgui` 数据层, `src/ui/agent/gui` 界面)
@@ -60,6 +60,7 @@
 | 数字与指标 | `KitStat` / `KitStats` (数字在上说明在下), `KitFacts` (横排小事实); 总览专用 `Ring`, `Meter`; 走势 `Sparkline` 及 `@hx/ui/data` 图表; 柱 + 线 + 额度线且要改写悬停读数时用 `KitCombo` (`src/ui/kit/chart.tsx`, 对齐安卓 `ComboChart` 的 `limit` / `ticks` / `tipValue`, #215: 线与额度线在左主轴, 柱在右次轴, 两轴各 4 格网格对齐, 刻度在格子边上, `axisWidth` 固定轴宽让多列图对齐; 一组图用 `legend={false}` 加一份 `KitComboLegend`) | `src/ui/kit`, `src/ui/overview/parts.tsx`, `@hx/ui/data` |
 | 提示与空态 | 区块里的提示条 `KitNotice`, 卡片内空态 `KitQuiet`, 第 i / n 项进度 `KitSteps`; 原子件 `Alert` `Empty`, 加载 `Skeleton` / `Spin`, 进度条 `Progress`, 消息 `toast` (sonner) | `src/ui/kit`, `@hx/ui/ui/<名字>` |
 | 弹层 | `Dialog` `Sheet` `Popover` `DropdownMenu` `ContextMenu` `HoverCard` `Command` | `@hx/ui/ui/<名字>` |
+| 代码 / 模板文字的编辑框 (高亮, 行号, `{{变量}}` 装饰, 与原文对比, 只读) | `CodeEditor` (`language` `decorations={TEMPLATE_DECORATIONS}` `wrap` `minLines` `maxLines` `readOnly` `original` `diff`), 如提示词页正文 | `@hx/ui/ui/code-editor` |
 | 代码块 (只读, 带高亮与复制) | `CodeBlock` (`language` `title` `filename` `theme="auto"` `maxHeight`), 如 Docker 页的 compose 文件 | `@hx/ui/agent` |
 | 表格 / 树 / 长列表 | `Table`, `DataTable` (`@hx/ui/data`), `Tree`, `VirtualList`, `ScrollArea` | `@hx/ui/ui/<名字>` |
 | 应用自己的件 | AIOA Kit (`Kit*`, 见上), 分栏 `Panes`, 右键菜单 `PointMenu` | `src/ui/kit/` |

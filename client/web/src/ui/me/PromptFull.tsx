@@ -1,5 +1,4 @@
 import type { AssembledPrompt } from "@hx-aioa/protocol";
-import { CodeBlock } from "@hx/ui/agent";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
@@ -8,11 +7,12 @@ import { TXT_LOADING } from "../../core/constants";
 import { useAssembled, type AssembleSel } from "../../core/prompts";
 import { KitBlock, KitFold, KitNotice, KitQuiet, KitSection, KitTabs } from "../kit";
 import { FULL_SEG } from "./PromptMap";
+import { PromptText } from "./PromptText";
 
 // 拼好的全文 (#313): 群 Agent 真正收到的专属指令与重新设置用的接入语; 选哪个群记在地址 #/me/prompts/_full/<群>/<key> 或 _full/plugin/<插件>
 const PLUGIN_SEG = "plugin";
 const SAMPLE = "sample";
-const MAX_CODE = 520;
+const MAX_LINES = 24;
 
 export function fullSel(seg: string[]): AssembleSel {
   if (seg[0] === PLUGIN_SEG && seg[1]) return { plugin: seg[1] };
@@ -62,7 +62,7 @@ function Parts({ data }: { data: AssembledPrompt }) {
       {data.parts.map((p) =>
         p.kind === "plugin" ? (
           <KitFold key={p.id} title={`插件 ${p.name} 自带的 prompt.md (只读)`} summary={p.source}>
-            <CodeBlock code={p.text} language="markdown" theme="auto" wrap maxHeight={MAX_CODE} />
+            <PromptText text={p.text} label={`${p.name} 的 prompt.md`} maxLines={MAX_LINES} />
           </KitFold>
         ) : null,
       )}
@@ -80,8 +80,8 @@ export function PromptFull({ sel }: { sel: AssembleSel }) {
       <Parts data={data} />
       <KitTabs
         items={[
-          { id: "guide", title: "专属指令", content: <CodeBlock code={data.guide} language="markdown" theme="auto" wrap maxHeight={MAX_CODE} /> },
-          { id: "setup", title: "接入语 (重新设置)", content: <CodeBlock code={data.setup} language="markdown" theme="auto" wrap maxHeight={MAX_CODE} /> },
+          { id: "guide", title: "专属指令", content: <PromptText text={data.guide} label="专属指令" maxLines={MAX_LINES} /> },
+          { id: "setup", title: "接入语 (重新设置)", content: <PromptText text={data.setup} label="接入语" maxLines={MAX_LINES} /> },
         ]}
       />
     </KitBlock>

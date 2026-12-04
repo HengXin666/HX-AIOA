@@ -1,23 +1,24 @@
 import { checkPrompt, promptPreview, type PromptItem, type PromptVar } from "@hx-aioa/protocol";
-import { CodeBlock } from "@hx/ui/agent";
+import { countDiff, diffLines } from "@hx/ui/agent";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
+import { CodeEditor } from "@hx/ui/ui/code-editor";
 import { Field } from "@hx/ui/ui/field";
-import { Textarea } from "@hx/ui/ui/textarea";
 import { useState } from "react";
 import { toast } from "sonner";
 import { link } from "../../app/router";
 import { LOCALE, TXT_LOADING } from "../../core/constants";
-import { diffCount, diffText, lineDiff } from "../../core/prompt-diff";
 import { prompts, useAssembled } from "../../core/prompts";
 import { KitActions, KitBlock, KitFacts, KitFold, KitQuiet, KitSection, KitTable } from "../kit";
 import { errText } from "./parts";
 import { FULL_SEG } from "./PromptMap";
+import { PROMPT_DECOR, PROMPT_LANG, PromptText } from "./PromptText";
 
 // 一份提示词: 变量 (分节文档按节列), 正文, 与默认的差异, 示例值预览; 拼进专属指令的几份再给拼好的全文
 const TXT_CHANGED = "已改";
-const MAX_CODE = 360;
+const BODY_LINES = { min: 10, max: 30 };
+const DIFF_CONTEXT = 3;
 const IN_GUIDE = new Set(["guide", "feed-format", "plugin-task"]);
 const SYNTAX = "正文里写 {{变量}}, 发出时换成实际值; 小差别用 {{#if 变量}} ... {{/if}} (取反写 {{#if !变量}}), 空值算没有; 必填的删了功能就坏。";
 
@@ -58,7 +59,7 @@ function Assembled() {
   const { data, error } = useAssembled(null);
   return (
     <KitFold title="拼好的专属指令 (示例群, 按已保存的正文)" summary={<a href={link("me", "prompts", FULL_SEG)}>换真实的群或插件看</a>}>
-      {data ? <CodeBlock code={data.guide} language="markdown" theme="auto" wrap maxHeight={MAX_CODE} /> : <KitQuiet>{error || TXT_LOADING}</KitQuiet>}
+      {data ? <PromptText text={data.guide} label="拼好的专属指令" /> : <KitQuiet>{error || TXT_LOADING}</KitQuiet>}
     </KitFold>
   );
 }
@@ -69,8 +70,7 @@ export function PromptEditor({ item }: { item: PromptItem }) {
   const [busy, setBusy] = useState(false);
   const error = checkPrompt(draft, def);
   const dirty = draft !== item.effective;
-  const diff = lineDiff(item.default, draft);
-  const { add, del } = diffCount(diff);
+  const { added, removed } = countDiff(diffLines(item.default, draft));
   const save = async () => {
     setBusy(true);
     try {
@@ -104,7 +104,7 @@ export function PromptEditor({ item }: { item: PromptItem }) {
       </KitSection>
       <KitSection title="正文" summary={def.sections ? "每节以 \"## <key> 标题\" 开头, 节名不能改, 各节分开发出" : undefined}>
         <Field error={error ?? undefined}>
-          <Textarea value={draft} onChange={(e) => setDraft(e.target.value)} className="max-h-[32rem] font-mono text-xs" aria-label="正文" spellCheck={false} />
+          <CodeEditor value={draft} onValueChange={setDraft} language={PROMPT_LANG} decorations={PROMPT_DECOR} wrap minLines={BODY_LINES.min} maxLines={BODY_LINES.max} aria-label="正文" />
         </Field>
         <KitActions>
           <Button size="sm" disabled={!dirty || !!error || busy} onClick={() => void save()}>
@@ -129,11 +129,11 @@ export function PromptEditor({ item }: { item: PromptItem }) {
           />
         </KitActions>
       </KitSection>
-      <KitFold title="与默认的差异" summary={add || del ? `+${add} -${del} 行` : "与默认一致"}>
-        <CodeBlock code={diffText(diff)} language="diff" theme="auto" wrap maxHeight={MAX_CODE} />
+      <KitFold title="与默认的差异" summary={added || removed ? `+${added} -${removed} 行` : "与默认一致"}>
+        <CodeEditor original={item.default} value={draft} language={PROMPT_LANG} decorations={PROMPT_DECOR} wrap diffContext={DIFF_CONTEXT} diffEmptyText="与默认一致" maxLines={BODY_LINES.max} aria-label="与默认的差异" />
       </KitFold>
       <KitFold title="预览" summary="用示例值代入变量与条件" defaultOpen>
-        <CodeBlock code={promptPreview(draft, def)} language="markdown" theme="auto" wrap maxHeight={MAX_CODE} />
+        <PromptText text={promptPreview(draft, def)} label="预览" />
       </KitFold>
       {IN_GUIDE.has(def.id) && <Assembled />}
     </KitBlock>
