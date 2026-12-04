@@ -121,7 +121,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     val look = GroupLook(roles, agentSids) { colorOf(it) }
     val now = rememberNow()
     LaunchedEffect(gr, roles, agentSids) {
-        snapshotFlow { g.messages.toList() to g.pending.toList() }.collect { (msgs, wait) -> gr.sync(msgs, wait, me, look, System.currentTimeMillis()) }
+        snapshotFlow { g.messages.toList() to g.pendingHere() }.collect { (msgs, wait) -> gr.sync(msgs, wait, me, look, System.currentTimeMillis()) }
     }
     // 引用 / 待办 / 别处定位: ChatGroups 翻到那条后给 seq, 这里滚过去闪一下
     LaunchedEffect(g.jump, room.messages.size) {
