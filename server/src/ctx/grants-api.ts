@@ -46,7 +46,7 @@ function scopeArg(v: unknown): CtxScope {
 }
 
 export function promptOf(base: string, name: string, token: string, book: PromptBook = DEFAULT_BOOK): string {
-  return say(book, "ctx-grant-prompt", { name, base, token });
+  return say(book, "ctx-grant", { name, base, token });
 }
 
 async function issue(c: ReqCtx): Promise<Response> {

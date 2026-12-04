@@ -4,8 +4,10 @@ import { OWNER, type ReqCtx, type Route, route } from "../core";
 import { fail, json, readJson } from "../http";
 
 // 提示词页 (#313) 的接口: 只给主账号; 改动广播 prompts 帧, 专属指令的版本随之变 (agent-sync 的 GUIDE_INPUTS)
+const idOf = (c: ReqCtx) => decodeURIComponent(c.params[0] ?? "");
+
 function defOf(c: ReqCtx): PromptDef | Response {
-  const id = decodeURIComponent(c.params[0] ?? "");
+  const id = idOf(c);
   return promptDef(id) ?? fail(404, `没有提示词 ${id}`, CODE_NOT_FOUND);
 }
 
@@ -26,15 +28,19 @@ async function put(c: ReqCtx): Promise<Response> {
   return changed(c, def);
 }
 
+// 恢复默认; 注册表里已没有的 id 只清掉那条失效的覆盖
 async function reset(c: ReqCtx): Promise<Response> {
-  const def = defOf(c);
-  if (def instanceof Response) return def;
-  await c.core.prompts.reset(def.id);
-  return changed(c, def);
+  const id = idOf(c);
+  const def = promptDef(id);
+  if (def) {
+    await c.core.prompts.reset(def.id);
+    return changed(c, def);
+  }
+  return (await c.core.prompts.reset(id)) ? json({ ok: true }) : fail(404, `没有提示词 ${id}`, CODE_NOT_FOUND);
 }
 
 export const PROMPT_ROUTES: Route[] = [
-  route(GET, PATH_PROMPTS, OWNER, (c) => json({ prompts: c.core.prompts.items() } satisfies PromptList)),
+  route(GET, PATH_PROMPTS, OWNER, (c) => json({ prompts: c.core.prompts.items(), stale: c.core.prompts.stale() } satisfies PromptList)),
   route(PUT, PATH_PROMPT, OWNER, put),
   route(DELETE, PATH_PROMPT, OWNER, reset),
 ];

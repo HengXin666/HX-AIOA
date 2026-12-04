@@ -37,7 +37,7 @@ import {
 import { dropAgentAlias } from "./agent-name";
 import type { SetupPlugin } from "./agent-prompt";
 import { setupFor } from "./agent-prompt";
-import { say } from "./prompts/book";
+import { sayPart } from "./prompts/book";
 import { acked, guideFor } from "./agent-sync";
 import { CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, ERR_NO_RESOURCE, GET, HISTORY_DEFAULT_LIMIT, HISTORY_MAX_LIMIT, PATCH, POST, PUT } from "./constants";
 import { type Core, OWNER, type Principal, ROOM, type ReqCtx, type Route, route } from "./core";
@@ -292,7 +292,7 @@ async function agentAck(c: ReqCtx): Promise<Response> {
   const { channel, meta, agent } = agentByKey(c);
   const raw = await readJson(c.req);
   const g = guideFor(c.core, baseOf(c.url), channel, agent);
-  if (!isObj(raw) || raw.version !== g.version) return fail(409, say(c.core.prompts, "guide-version-conflict", { version: g.version, guidePath: PATH_AGENT_GUIDE }));
+  if (!isObj(raw) || raw.version !== g.version) return fail(409, sayPart(c.core.prompts, "api-errors", "conflict", { version: g.version, guidePath: PATH_AGENT_GUIDE }));
   await acked(c.core, c.req, meta, agent, g.version);
   return json({ ok: true, version: g.version });
 }

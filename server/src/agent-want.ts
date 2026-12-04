@@ -24,7 +24,7 @@ import { fnv } from "./agent-prompt";
 import { notice } from "./agent-sync";
 import { saveAgents } from "./api-chats";
 import { DAY_MS } from "./constants";
-import { DEFAULT_BOOK, say, type PromptBook } from "./prompts/book";
+import { DEFAULT_BOOK, sayPart, type PromptBook } from "./prompts/book";
 import type { Core } from "./core";
 
 // 应有版本, 简报, 大更新提醒: 全部现算, 只在 Agent 资料真的变了时写一次
@@ -88,7 +88,7 @@ export function missingOf(core: Core, agent: ChatAgent, have: SkillReport | null
     const key = `${id}@${want.major}`;
     const until = ch?.until ?? dayOf(core.plugins.majorSince(key, now) + MAJOR_COMPAT_DAYS * DAY_MS);
     const source = id === CORE_SKILL ? undefined : sourceOf(pluginSkill(core, id)?.url);
-    out.push({ key, version: v, changes: ch?.changes ?? say(core.prompts, "skill-core-changes"), missing: ch?.missing ?? say(core.prompts, "skill-core-missing"), until, ...(source ? { source } : {}) });
+    out.push({ key, version: v, changes: ch?.changes ?? sayPart(core.prompts, "group-notices", "core-changes"), missing: ch?.missing ?? sayPart(core.prompts, "group-notices", "core-missing"), until, ...(source ? { source } : {}) });
   }
   return out;
 }
@@ -130,10 +130,8 @@ export function putAgent(core: Core, channel: string, keyId: string, fn: (a: Cha
 
 // 大版本的群提醒: 开关开着时只说明它会自己更新; 关着时请主人在群里回 "同意更新", 不用回 App (#166)
 export function warnText(name: string, m: Missing, auto: boolean, left?: number, book: PromptBook = DEFAULT_BOOK): string {
-  const who = { name, version: m.version };
-  const head = left !== undefined ? say(book, "skill-major-remind", { ...who, left: String(left) }) : m.source ? say(book, "skill-major-new-source", { ...who, source: m.source }) : say(book, "skill-major-new", who);
-  const how = say(book, auto ? "skill-major-auto" : "skill-major-ask", { name });
-  return say(book, "skill-major-warn", { head, changes: m.changes, missing: m.missing, until: m.until, how });
+  const vars = { name, version: m.version, source: m.source ?? "", left: left === undefined ? "" : String(left), changes: m.changes, missing: m.missing, until: m.until, auto: auto ? "1" : "" };
+  return sayPart(book, "group-notices", "major", vars);
 }
 
 /**

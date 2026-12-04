@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SETUP_TASK_MARK, type ChatAgent } from "@hx-aioa/protocol";
-import { agentPush, agentSetup, setupFor } from "../src/agent-prompt";
+import { agentSetup, setupFor, type SetupOpts } from "../src/agent-prompt";
+
+const agentPush = (base: string, o: SetupOpts) => setupFor(base, { ...o, mode: "push" });
 import { notePushed } from "../src/agent-sync";
 import { CHAT_ROUTES } from "../src/api-chats";
 import { ChatStore } from "../src/chat-store";

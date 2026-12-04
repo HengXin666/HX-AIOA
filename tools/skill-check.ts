@@ -7,9 +7,9 @@ import { CLI_VERSION, CORE_SKILL, CORE_SKILL_VERSION, parseSkillVer, PROMPT_DEFS
 const MANIFEST = "manifest.json";
 const SKILL_DIR = "skill";
 const CORE_DIR = join("skills", CORE_SKILL);
-// 提示词默认正文 (#313): 接入语与触发语 (含仅推送, #168) 是 "接入语" 组, 外接机器人那条与 skill 无关
+// 提示词默认正文 (#313): 接入语 (含定时内容与仅推送, #168) 标了 gate, 外接机器人那条与 skill 无关
 const PROMPT_DIR = join("server", "src", "prompts");
-const SETUP_PROMPTS = PROMPT_DEFS.filter((d) => d.group === "接入语" && d.id !== "ctx-grant-prompt").map((d) => join(PROMPT_DIR, `${d.id}.md`));
+const SETUP_PROMPTS = PROMPT_DEFS.filter((d) => "gate" in d && d.gate).map((d) => join(PROMPT_DIR, `${d.id}.md`));
 const CLI_PACKAGE = join("cli", "package.json");
 
 type SkillManifest = { name?: unknown; version?: unknown; cli?: unknown; files?: unknown };

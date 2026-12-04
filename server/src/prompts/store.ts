@@ -1,33 +1,59 @@
-import { promptPreview, PROMPT_DEFS, type PromptDef, type PromptId, type PromptItem, type PromptOverride } from "@hx-aioa/protocol";
+import { checkPrompt, promptDef, promptPreview, PROMPT_DEFS, type PromptDef, type PromptId, type PromptItem, type PromptOverride, type PromptStale } from "@hx-aioa/protocol";
 import type { PromptBook } from "./book";
 import { PROMPT_DEFAULTS } from "./defaults";
 
 const KV_PROMPT_OVERRIDES = "prompt_overrides";
-type Overrides = Partial<Record<PromptId, PromptOverride>>;
+const GONE = "注册表里已经没有这条 (提示词合并或改名了), 正文不再生效";
+type Overrides = Record<string, PromptOverride>;
 type Kv = Pick<DurableObjectStorage, "get" | "put">;
 
-// 主账号改过的提示词: 一个 KV 键, 整张表一起读写; Hub 启动时先 load, 之后同步读
+// 覆盖不再生效的原因: 条目没了, 或与现在的变量与分节对不上; 生效的为 null
+function staleReason(id: string, o: PromptOverride): string | null {
+  const def = promptDef(id);
+  if (!def) return GONE;
+  const bad = checkPrompt(o.text, def);
+  return bad ? `与现在的写法对不上 (${bad}), 正文不再生效, 用的是默认` : null;
+}
+
+// 主账号改过的提示词: 一个 KV 键, 整张表一起读写; Hub 启动时先 load, 之后同步读。失效的覆盖原样留着, 列表里标出来
 export class PromptStore implements PromptBook {
   private cache: Overrides = {};
+  private bad = new Map<string, string>();
 
   constructor(private readonly storage: Kv) {}
 
   async load(): Promise<void> {
-    this.cache = (await this.storage.get<Overrides>(KV_PROMPT_OVERRIDES)) ?? {};
+    this.use((await this.storage.get<Overrides>(KV_PROMPT_OVERRIDES)) ?? {});
+  }
+
+  private use(next: Overrides): void {
+    this.cache = next;
+    this.bad = new Map(Object.entries(next).flatMap(([id, o]) => {
+      const reason = staleReason(id, o);
+      return reason ? [[id, reason] as const] : [];
+    }));
+  }
+
+  private live(id: PromptId): PromptOverride | undefined {
+    return this.bad.has(id) ? undefined : this.cache[id];
   }
 
   text(id: PromptId): string {
-    return this.cache[id]?.text ?? PROMPT_DEFAULTS[id];
+    return this.live(id)?.text ?? PROMPT_DEFAULTS[id];
   }
 
   item(def: PromptDef): PromptItem {
-    const override = this.cache[def.id];
+    const override = this.live(def.id);
     const effective = this.text(def.id);
     return { def, default: PROMPT_DEFAULTS[def.id], ...(override ? { override } : {}), effective, preview: promptPreview(effective, def) };
   }
 
   items(): PromptItem[] {
     return (PROMPT_DEFS as readonly PromptDef[]).map((d) => this.item(d));
+  }
+
+  stale(): PromptStale[] {
+    return [...this.bad].map(([id, reason]) => ({ id, override: this.cache[id]!, reason }));
   }
 
   /** 保存覆盖; 与默认一字不差时等于恢复默认。 */
@@ -38,8 +64,8 @@ export class PromptStore implements PromptBook {
     await this.save(next);
   }
 
-  /** 恢复默认; 本来就没改过返回 false。 */
-  async reset(id: PromptId): Promise<boolean> {
+  /** 删掉覆盖 (恢复默认, 或清掉已失效的); 本来就没有返回 false。 */
+  async reset(id: string): Promise<boolean> {
     if (!this.cache[id]) return false;
     const next: Overrides = { ...this.cache };
     delete next[id];
@@ -48,7 +74,7 @@ export class PromptStore implements PromptBook {
   }
 
   private async save(next: Overrides): Promise<void> {
-    this.cache = next;
+    this.use(next);
     await this.storage.put(KV_PROMPT_OVERRIDES, next);
   }
 }

@@ -1,8 +1,8 @@
-import { MAX_TODOS, TODO_STATES, parseTodoInput, type PromptId, type TodoItem, type TodoState } from "@hx-aioa/protocol";
+import { MAX_TODOS, TODO_STATES, parseTodoInput, type TodoItem, type TodoState } from "@hx-aioa/protocol";
 import { CODE_FORBIDDEN, ERR_FORBIDDEN } from "../constants";
 import type { ReqCtx } from "../core";
 import { fail, json, readJson } from "../http";
-import { say } from "../prompts/book";
+import { sayPart } from "../prompts/book";
 import { syncTodos } from "./api-todos";
 import { extChannel, extWritable } from "./ext";
 import { dayOf, todosMarkdown } from "./todo-md";
@@ -13,8 +13,8 @@ const PROTOCOL = "2025-06-18";
 const SERVER = { name: "hx-aioa-todo", version: "1.0.0" };
 const ACTIVE = "active";
 type Rpc = { jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, unknown> };
-// 工具说明是提示词 (#313), 列工具时取生效正文
-type Tool = { name: string; description: PromptId; inputSchema: Record<string, unknown>; write?: boolean };
+// 工具说明是提示词 (#313, todo-mcp 的一节), 列工具时取生效正文
+type Tool = { name: string; description: string; inputSchema: Record<string, unknown>; write?: boolean };
 
 const STATE_HINT = "open 待进行, hold 挂起, doing 进行中, done 已完成";
 const TODO_FIELDS = {
@@ -36,7 +36,7 @@ const TODO_FIELDS = {
 const TOOLS: Tool[] = [
   {
     name: "list_todos",
-    description: "todo-mcp-list",
+    description: "list",
     inputSchema: {
       type: "object",
       properties: {
@@ -46,10 +46,10 @@ const TOOLS: Tool[] = [
       },
     },
   },
-  { name: "add_todo", description: "todo-mcp-add", write: true, inputSchema: { type: "object", properties: TODO_FIELDS, required: ["title"] } },
+  { name: "add_todo", description: "add", write: true, inputSchema: { type: "object", properties: TODO_FIELDS, required: ["title"] } },
   {
     name: "update_todo",
-    description: "todo-mcp-update",
+    description: "update",
     write: true,
     inputSchema: { type: "object", properties: { id: { type: "string" }, ...TODO_FIELDS }, required: ["id"] },
   },
@@ -92,11 +92,11 @@ export async function mcp(c: ReqCtx): Promise<Response> {
   const writable = extWritable(c.who);
   switch (rpc.method) {
     case "initialize":
-      return ok(rpc.id, { protocolVersion: String(rpc.params?.protocolVersion ?? PROTOCOL), capabilities: { tools: {} }, serverInfo: SERVER, instructions: say(c.core.prompts, "todo-mcp-instructions") });
+      return ok(rpc.id, { protocolVersion: String(rpc.params?.protocolVersion ?? PROTOCOL), capabilities: { tools: {} }, serverInfo: SERVER, instructions: sayPart(c.core.prompts, "todo-mcp", "instructions") });
     case "ping":
       return ok(rpc.id, {});
     case "tools/list":
-      return ok(rpc.id, { tools: TOOLS.filter((t) => writable || !t.write).map(({ write: _w, ...t }) => ({ ...t, description: say(c.core.prompts, t.description) })) });
+      return ok(rpc.id, { tools: TOOLS.filter((t) => writable || !t.write).map(({ write: _w, ...t }) => ({ ...t, description: sayPart(c.core.prompts, "todo-mcp", t.description) })) });
     case "tools/call": {
       const name = String(rpc.params?.name ?? "");
       const args = (rpc.params?.arguments ?? {}) as Record<string, unknown>;

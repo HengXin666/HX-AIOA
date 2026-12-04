@@ -1,7 +1,7 @@
-// 提示词默认正文的快照用例: 迁到注册表前后用同一组入参渲染, 结果必须一致
+// 提示词默认正文的快照用例: 迁到注册表前后用同一组入参渲染, 结果必须一致; 定时内容只在接入语里, 由 setup:* 覆盖
 import { writeFileSync } from "node:fs";
 import type { ChatAgent, FeedTag } from "@hx-aioa/protocol";
-import { agentGuide, agentTrigger, pushTrigger, setupFor } from "../src/agent-prompt";
+import { agentGuide, setupFor } from "../src/agent-prompt";
 import { warnText } from "../src/agent-want";
 import { promptOf } from "../src/ctx/grants-api";
 import { renderTask } from "../src/plugins/store";
@@ -36,10 +36,6 @@ export function snapshot(): Record<string, string> {
   out["guide:plugin"] = agentGuide(BASE, "c1", "福利羊毛", AGENT, renderTask("点子待办", PLUGIN_PROMPT, BASE, "c1", "福利羊毛")).text;
   out["guide:all"] = agentGuide(BASE, "c1", "福利羊毛", { ...AGENT, reads: ["c2"] }, "插件段", "feed", TAGS).text;
   for (const [k, o] of Object.entries(SETUPS)) out[`setup:${k}`] = setupFor(BASE, o);
-  out["trigger:same"] = agentTrigger("福利羊毛", "福利羊毛");
-  out["trigger:task"] = agentTrigger("群", "c1", "看帖");
-  out["push-trigger:bare"] = pushTrigger("福利羊毛");
-  out["push-trigger:task"] = pushTrigger("福利羊毛", "推送");
   out["task:plain"] = renderTask("点子待办", PLUGIN_PROMPT, BASE, "c1", "福利羊毛");
   out["task:gh"] = renderTask("点子待办", PLUGIN_PROMPT, BASE, "c1", "福利羊毛", true);
   out["ctx:grant"] = promptOf(BASE, "小助手", "hxc_tok");

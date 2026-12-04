@@ -5,7 +5,7 @@ import { baseOf, saveAgents } from "./api-chats";
 import { messageInput } from "./api-events";
 import { GET } from "./constants";
 import type { Core, Principal } from "./core";
-import { say } from "./prompts/book";
+import { sayPart } from "./prompts/book";
 import { sendFrame } from "./sockets";
 
 // 指令更新通知: 服务端以 "指令更新" 身份发到 Agent 所在的群, 不响铃
@@ -53,7 +53,7 @@ export async function notice(core: Core, channel: string, text: string): Promise
 async function markStale(core: Core, meta: ChatMeta, agent: ChatAgent, version: string): Promise<void> {
   replace(core, meta, { ...agent, notified: version, pending: true });
   for (const ws of core.sockets.chatSockets(agent.keyId)) sendFrame(ws, { t: "guide", channel: meta.channel, version } satisfies GuideFrame);
-  await notice(core, meta.channel, say(core.prompts, "guide-stale-notice", { name: agent.name, version, guidePath: PATH_AGENT_GUIDE, ackPath: PATH_AGENT_GUIDE_ACK }));
+  await notice(core, meta.channel, sayPart(core.prompts, "group-notices", "stale", { name: agent.name, version, guidePath: PATH_AGENT_GUIDE, ackPath: PATH_AGENT_GUIDE_ACK }));
 }
 
 // 仅推送的 Agent (#168) 不读专属指令, 不发 "指令已更新"
@@ -105,5 +105,5 @@ export function notePushed(core: Core, req: Request, keyId: string): void {
 export async function acked(core: Core, req: Request, meta: ChatMeta, agent: ChatAgent, version: string): Promise<void> {
   const client = clientOf(req);
   replace(core, meta, { ...agent, joined: Date.now(), pending: false, version, client, notified: version });
-  if (agent.joined && agent.version !== version) await notice(core, meta.channel, say(core.prompts, "guide-acked-notice", { name: agent.name, version, client }));
+  if (agent.joined && agent.version !== version) await notice(core, meta.channel, sayPart(core.prompts, "group-notices", "acked", { name: agent.name, version, client }));
 }

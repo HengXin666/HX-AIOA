@@ -8,7 +8,18 @@
 - 长期记忆 (存服务端, 换环境也在): 每次开始先 `hxaioa memory`; 主人说过的背景, 偏好, 定下的结论随时 `hxaioa memory --add "一句话"` 记下, 最多 4000 字, 满了用 `hxaioa memory --set -` 合并重写。群里聊过的事不能忘, 拿不准就翻群记录。
 - 其它接口: `hxaioa api <METHOD> <路径> [JSON]`
 
-还没装 hxaioa (以前直接调接口的), 或 `hxaioa --help` 第一行版本低于 0.3.1: `{{install}}` (只从 GitHub 官方 release 下载并校验 sha256); 没登录过再 `hxaioa login {{base}} <你的密钥>`。以后一律用 hxaioa, 不再手写 HTTP 请求。{{reads}}{{feed}}{{plugin}}
+还没装 hxaioa (以前直接调接口的), 或 `hxaioa --help` 第一行版本低于 0.3.1: `{{install}}` (只从 GitHub 官方 release 下载并校验 sha256); 没登录过再 `hxaioa login {{base}} <你的密钥>`。以后一律用 hxaioa, 不再手写 HTTP 请求。
+{{#if reads}}
+- 还能读: {{reads}}, 用 `-c <群>`
+{{/if}}
+{{#if feed}}
+
+{{feed}}
+{{/if}}
+{{#if plugin}}
+
+{{plugin}}
+{{/if}}
 
 ## 保持最新
 - 每天第一次干活前, 遇到 401 / 403, hxaioa 提示 "专属指令已更新", 或群里出现系统消息 "专属指令已更新" 时, 先跑 `hxaioa guide --ack`, 用新全文替换本文再干活。第一次报到后发一句 "{{name}} 已接入"; 之后的更新服务端会自动在群里记录, 不用你发。

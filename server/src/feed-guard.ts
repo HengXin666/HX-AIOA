@@ -1,6 +1,6 @@
 import { checkFeedKinds, feedTagsOf, PATH_AGENT_GUIDE, type ChatMeta, type FeedData } from "@hx-aioa/protocol";
 import { feedFormat } from "./agent-prompt";
-import { DEFAULT_BOOK, say, type PromptBook } from "./prompts/book";
+import { DEFAULT_BOOK, sayPart, type PromptBook } from "./prompts/book";
 
 export const CODE_FEED_REQUIRED = "feed_required";
 const CODE_BAD_KIND = "bad_request";
@@ -22,6 +22,6 @@ export function feedGuard(meta: ChatMeta | null | undefined, data: Record<string
     return bad ? { status: BAD_REQUEST, code: CODE_BAD_KIND, text: bad } : null;
   }
   if (owner || !data?.html) return null;
-  const text = say(book, "feed-required-reject", { title: meta.title || meta.channel, guidePath: PATH_AGENT_GUIDE, format: feedFormat(tags, book) });
+  const text = sayPart(book, "api-errors", "feed", { title: meta.title || meta.channel, guidePath: PATH_AGENT_GUIDE, format: feedFormat(tags, book) });
   return { status: UNPROCESSABLE, code: CODE_FEED_REQUIRED, text };
 }
