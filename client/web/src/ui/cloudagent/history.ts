@@ -9,7 +9,13 @@ export const NO_OLDER: Older = { items: [], next: null };
 
 /** 最新一页到了: 没翻过就换游标; 翻过的游标不动, 只接住被挤出最新一页的 */
 export function seenLatest(o: Older, page: CloudMessagePage): Older {
-  if (!o.items.length) return { items: [], next: page.nextBefore ?? null, ...(page.hasMore !== undefined ? { more: page.hasMore } : {}), latest: page.messages };
+  if (!o.items.length) {
+    // 没翻过也接住被挤出最新一页的 (早于这一页最早一条), 不然新消息一多, 顶上的就没了
+    const from = Math.min(...page.messages.map((m) => m.createdAt));
+    const ids = new Set(page.messages.map((m) => m.id));
+    const out = (o.latest ?? []).filter((m) => !ids.has(m.id) && m.createdAt < from);
+    return { items: out, next: page.nextBefore ?? null, ...(page.hasMore !== undefined ? { more: page.hasMore } : {}), latest: page.messages };
+  }
   const now = new Set(page.messages.map((m) => m.id));
   const have = new Set(o.items.map((m) => m.id));
   const out = (o.latest ?? []).filter((m) => !now.has(m.id) && !have.has(m.id));
@@ -57,3 +63,15 @@ export function useOlder(key: string) {
     reset: () => setOlder(NO_OLDER),
   };
 }
+
+const bare = (id: string) => id.replace(/^hark_/, "");
+/** 重取的最新一页可能落后于已显示的 (上游还没落库): 比这一页最新一条还新, 这一页里又没有的 (按 id 或同一条回复的正文) 留着, 不让已显示的消息缩回去 */
+export function keepShown(prev: CloudMessage[] | null, page: CloudMessage[]): CloudMessage[] {
+  if (!prev?.length || !page.length) return page.length ? page : (prev ?? []);
+  const top = Math.max(...page.map((m) => m.createdAt));
+  const ids = new Set(page.map((m) => bare(m.id)));
+  const texts = new Set(page.filter((m) => m.role !== "user").map((m) => m.text.trim()));
+  const kept = prev.filter((m) => m.createdAt > top && !ids.has(bare(m.id)) && (m.role === "user" || !texts.has(m.text.trim())));
+  return kept.length ? [...page, ...kept] : page;
+}
+

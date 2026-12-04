@@ -1,6 +1,6 @@
 // 云 Agent 往上翻历史自测: node --import tsx client/web/src/ui/cloudagent/history.check.ts (不进应用包)
 import type { CloudMessage } from "@hx-aioa/protocol";
-import { addOlder, NO_OLDER, seenLatest, withOlder } from "./history";
+import { addOlder, keepShown, NO_OLDER, seenLatest, withOlder } from "./history";
 
 let n = 0;
 function eq(got: unknown, want: unknown, what: string): void {
@@ -25,4 +25,12 @@ eq([ids(o3.items), o3.more], [["z", "a", "b"], false], "去重, 到头");
 eq(ids(withOlder(o3.items, [m("b"), m("c")])), ["z", "a", "b", "c"], "显示时与最新一页去重");
 eq(ids(withOlder([], [m("c")])), ["c"], "没翻过就是最新一页");
 
+const t = (id: string, at: number, text = id): CloudMessage => ({ id, role: "assistant", text, blocks: [], createdAt: at });
+eq(ids(keepShown([t("a", 1), t("b", 2), t("c", 3)], [t("a", 1), t("b", 2)])), ["a", "b", "c"], "上游还没落库的留着");
+eq(ids(keepShown([t("hark_x", 3)], [t("a", 1), t("x", 3)])), ["a", "x"], "落库后按 id 去重");
+eq(ids(keepShown([t("tmp", 9, "好的")], [t("a", 1), t("y", 4, "好的")])), ["a", "y"], "落库后按正文去重");
+eq(ids(keepShown([t("c", 3)], [t("d", 4)])), ["d"], "页里更新的到了, 旧的不留");
+const p1 = seenLatest(NO_OLDER, { messages: [t("a", 1), t("b", 2)], hasMore: true, nextBefore: "x" });
+const p2 = seenLatest(p1, { messages: [t("b", 2), t("c", 3)], hasMore: true, nextBefore: "y" });
+eq([ids(p2.items), p2.next], [["a"], "y"], "没翻过也接住被挤出的");
 console.log(`history.check: ${n} 项通过`);
