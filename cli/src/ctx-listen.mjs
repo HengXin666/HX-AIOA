@@ -169,6 +169,13 @@ function runExec(p, cmd, hit) {
   });
 }
 
+/** WS 到点: 用一次 wait=0 把游标推到服务端 head, 免得游标越落越远; 这时恰好来了触发就不推, 下次 listen 拿。 */
+async function wsTimeout(p, v, st, io) {
+  const r = await io.get(p, v, PATH_LISTEN, { cursor: st.cursor, wait: 0 }).catch(() => null);
+  if (r && (r.idle || r.body?.idle || !r.body) && Number.isInteger(r.cursor)) io.save(r.cursor);
+  return EXIT_TIMEOUT;
+}
+
 /** 一次只交出一条触发: 打印或 --exec 成功后才记游标。退出码 0 有触发, 2 --timeout 到了, 其它为 --exec 的退出码。 */
 export async function listen(p, v, io) {
   io.ready(p);
@@ -177,7 +184,7 @@ export async function listen(p, v, io) {
   let hit = null;
   if (!v.poll) {
     const r = await viaWs(p, st, deadline);
-    if (r.timeout) return EXIT_TIMEOUT;
+    if (r.timeout) return wsTimeout(p, v, st, io);
     if (r.packet) {
       gapSeen(st, r.packet.gap);
       hit = await wsHit(p, v, st, r.packet, io);

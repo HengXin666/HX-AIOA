@@ -69,7 +69,7 @@ test("ctx listen --exec: 断线退避重连, 旧触发不重复交出, 子进程
   }
 });
 
-test("ctx listen: 令牌吊销 (4401) 退出 1; --timeout 到了退出 2 不动游标; --poll 不连 WS", async () => {
+test("ctx listen: 令牌吊销 (4401) 退出 1; --timeout 到了退出 2, 游标推到服务端 head; --poll 不连 WS", async () => {
   let revoke = true;
   const { srv, dir } = await setup(
     ({ path }) => (path === `${CTX}/listen` ? { status: 204, text: "", headers: { "X-Ctx-Cursor": "4501" } } : undefined),
@@ -82,7 +82,7 @@ test("ctx listen: 令牌吊销 (4401) 退出 1; --timeout 到了退出 2 不动�
     revoke = false;
     const t = await run(dir, srv.base, ["ctx", "listen", "--timeout", "1"]);
     assert.equal(t.code, 2, t.stderr);
-    assert.equal(cursorOf(dir), 4500);
+    assert.equal(cursorOf(dir), 4501);
     const before = wsReqs(srv).length;
     const p = await run(dir, srv.base, ["ctx", "listen", "--poll", "--timeout", "1", "--wait", "1"]);
     assert.equal(p.code, 2, p.stderr);

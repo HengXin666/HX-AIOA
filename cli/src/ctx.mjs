@@ -11,6 +11,8 @@ const HEADER_CURSOR = "X-Ctx-Cursor";
 const HEADER_GAP = "X-Ctx-Gap";
 const HEADER_ROOM = "X-Ctx-Room";
 const DEFAULT_PAGE = 50;
+const CTX_MENTION = "ctx:";
+const CTX_ID_PREFIX = "ctx_";
 const NOT_LOGGED = "还没登录: 先运行 hxaioa ctx login <服务地址> <hxc_令牌>";
 
 const USAGE = `用法:
@@ -21,7 +23,7 @@ const USAGE = `用法:
   hxaioa ctx search <关键词> [--room 群] [--from 名字] [--has file] [--after 时间] [--before 时间] [--limit n]
   hxaioa ctx listen [--exec 命令] [--timeout 秒] [--poll [--wait 秒]]
   hxaioa ctx working --room <群> [--off]
-  hxaioa ctx send <群> <文字|-> [--reply seq]
+  hxaioa ctx send <群> <文字|-> [--reply seq] [--mention 账号id|ctx:<id>[,...]]
   通用: --json 结构化输出, --profile 名字 多个令牌分开存`;
 
 const num = (v) => (v === undefined ? undefined : Number.parseInt(String(v).replace(/^#/, ""), 10));
@@ -31,6 +33,13 @@ const note = (s) => process.stderr.write(`${s}\n`);
 function need(v, what) {
   if (v === undefined || v === "") throw new ApiError(0, `缺少${what}\n${USAGE}`);
   return v;
+}
+
+// 机器人交接只认显式 --mention; 令牌 id (ctx_xxx) 自动补成 ctx:ctx_xxx
+function mentionsArg(list) {
+  const all = [...new Set((list ?? []).flatMap((s) => String(s).split(/[,\s]+/)).filter(Boolean).map((m) => (m.startsWith(CTX_ID_PREFIX) ? CTX_MENTION + m : m)))];
+  if (all.some((m) => m === CTX_MENTION)) throw new ApiError(0, "--mention 要写账号 id 或 ctx:<令牌 id>");
+  return all;
 }
 
 function seqArg(v) {
@@ -129,9 +138,11 @@ const SUB = {
     need(room, "群");
     const body = { room, text: text === "-" || text === undefined ? readFileSync(0, "utf8") : text };
     if (v.reply) body.reply = seqArg(v.reply);
+    const mentions = mentionsArg(v.mention);
+    if (mentions.length) body.mentions = mentions;
     const r = await call(ready(p), "POST", `${PATH_CTX}/send`, body);
     if (v.json) return json(r);
-    out(`已发送 #${r.seq}${body.reply ? ` (引用 #${body.reply})` : ""}`);
+    out(`已发送 #${r.seq}${body.reply ? ` (引用 #${body.reply})` : ""}${mentions.length ? ` @ ${mentions.join(" ")}` : ""}`);
   },
   async working(p, v) {
     const room = need(v.room, " --room 群");

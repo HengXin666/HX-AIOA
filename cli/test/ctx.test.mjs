@@ -148,6 +148,13 @@ test("ctx send: 请求体 {room, text, reply}; 环境变量令牌优先", async 
     assert.equal(q.method, "POST");
     assert.equal(q.headers.authorization, "Bearer hxc_env");
     assert.deepEqual(q.body, { room: "g1", text: "看过了, 是缓存键写错", reply: 4512 });
+    const m = await run(home(), srv.base, ["ctx", "send", "g1", "交给你", "--mention", "ctx:ctx_cd34,u_x", "--mention", "ctx_ef56", "--mention", "u_x"], env);
+    assert.equal(m.code, 0, m.stderr);
+    assert.equal(m.stdout, "已发送 #4516 @ ctx:ctx_cd34 u_x ctx:ctx_ef56\n");
+    assert.deepEqual(srv.reqs[1].body, { room: "g1", text: "交给你", mentions: ["ctx:ctx_cd34", "u_x", "ctx:ctx_ef56"] });
+    const bad = await run(home(), srv.base, ["ctx", "send", "g1", "x", "--mention", "ctx:"], env);
+    assert.equal(bad.code, 1);
+    assert.equal(srv.reqs.length, 2);
   } finally {
     await srv.close();
   }
