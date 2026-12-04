@@ -8,7 +8,7 @@
 
 | 接口组 | 凭证 |
 | --- | --- |
-| `/api/v1/ctx/*` (给外部 Agent) | `Authorization: Bearer hxc_...` (外接令牌); WS 也可用 `?token=hxc_...` |
+| `/api/v1/ctx/*` (给外部 Agent) | `Authorization: Bearer hxc_...` (外接令牌); 只有 WS 握手 (`/ctx/listen` 带 `Upgrade: websocket`) 可用 `?token=hxc_...`, 其余接口带查询串令牌一律 401 |
 | `/api/v1/ctx-grants`, `/api/v1/ctx-filters` (设置页) | 账号登录的访问令牌 `hxa_...` (主人或子号, 各管各的); 外接令牌与接入 key 一律 403 |
 
 - 令牌只存 sha256, 明文只在颁发时返回一次。前 `prefix` 位用于列表展示。

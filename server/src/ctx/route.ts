@@ -1,10 +1,10 @@
 import { PATH_CTX, PATH_CTX_BUNDLE, PATH_CTX_FILE, PATH_CTX_LISTEN, PATH_CTX_ME, PATH_CTX_MESSAGES, PATH_CTX_ROOMS, PATH_CTX_SEARCH, PATH_CTX_SEND, PATH_CTX_THREAD, type CtxGrant } from "@hx-aioa/protocol";
-import { credentialOf } from "../auth";
+import { bearerOf, credentialOf } from "../auth";
 import { CODE_NOT_FOUND, CODE_RATE_LIMITED, CODE_UNAUTHORIZED, ERR_NOT_FOUND, ERR_RATE, GET, POST } from "../constants";
 import type { Core } from "../core";
 import { ApiFail, fail } from "../http";
 import { attOf } from "../sockets";
-import { ERR_CTX_NOT_IMPL, ERR_CTX_TOKEN } from "./constants";
+import { ERR_CTX_NOT_IMPL, ERR_CTX_TOKEN, HEADER_UPGRADE, UPGRADE_WS } from "./constants";
 import { listen } from "./listen";
 import { bundle, me, messages, rooms, thread } from "./read";
 import { search } from "./search";
@@ -34,9 +34,15 @@ export const isCtxWs = (url: URL) => url.pathname === PATH_CTX_LISTEN;
 // 外接 WS 只往外推, 客户端发来的帧 (如 ctx_ack) 一律忽略
 export const isCtxSocket = (ws: WebSocket) => !!attOf(ws).ctx;
 
+// ?token= 只给 WS 握手 (浏览器 WS 带不了头), 其余接口只认 Authorization 头, 免得令牌进访问日志
+function ctxCredential(req: Request, url: URL): string {
+  const ws = isCtxWs(url) && req.headers.get(HEADER_UPGRADE) === UPGRADE_WS;
+  return ws ? credentialOf(req, url) : bearerOf(req);
+}
+
 /** 外接令牌认证: 过期, 吊销, 颁发账号已删都当无效。 */
 export async function grantOf(core: Core, req: Request, url: URL): Promise<CtxGrant | null> {
-  const g = await core.ctx.store.bySecret(credentialOf(req, url), req.headers.get("User-Agent"));
+  const g = await core.ctx.store.bySecret(ctxCredential(req, url), req.headers.get("User-Agent"));
   return g && core.users.get(g.uid) ? g : null;
 }
 

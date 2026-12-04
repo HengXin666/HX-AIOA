@@ -28,6 +28,8 @@ export const DAY_MS = 86_400_000;
 export const SECOND_MS = 1000;
 export const NEG = "-";
 export const LIST_SEP = ",";
+export const HEADER_UPGRADE = "Upgrade";
+export const UPGRADE_WS = "websocket";
 export const TEXT_PLAIN = "text/plain; charset=utf-8";
 export const NEWEST = "newest";
 

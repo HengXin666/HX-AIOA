@@ -11,10 +11,13 @@ export function safeEqual(a: string, b: string): boolean {
 }
 
 // 浏览器的 WebSocket 无法自定义请求头, 所以同时接受 query 中的 token / key
-export function credentialOf(req: Request, url: URL): string {
+export function bearerOf(req: Request): string {
   const header = req.headers.get(HEADER_AUTH) ?? "";
-  if (header.startsWith(BEARER_PREFIX)) return header.slice(BEARER_PREFIX.length);
-  return url.searchParams.get(QUERY_TOKEN) ?? url.searchParams.get(QUERY_KEY) ?? "";
+  return header.startsWith(BEARER_PREFIX) ? header.slice(BEARER_PREFIX.length) : "";
+}
+
+export function credentialOf(req: Request, url: URL): string {
+  return bearerOf(req) || (url.searchParams.get(QUERY_TOKEN) ?? url.searchParams.get(QUERY_KEY) ?? "");
 }
 
 export function isOwnerToken(cred: string, expected: string): boolean {

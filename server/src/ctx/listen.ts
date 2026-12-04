@@ -3,7 +3,7 @@ import { CODE_BAD_REQUEST, CODE_FORBIDDEN, PROTO_V1 } from "../constants";
 import { ApiFail, clampInt, json } from "../http";
 import { type Attachment, sendFrame } from "../sockets";
 import { groupOf } from "../store";
-import { CTX_LISTEN_SCAN, CTX_WS_BACKLOG, CTX_WS_DEVICE, CTX_WS_TAG_PREFIX, ERR_CTX_PERM, SECOND_MS, TEXT_PLAIN } from "./constants";
+import { CTX_LISTEN_SCAN, CTX_WS_BACKLOG, CTX_WS_DEVICE, CTX_WS_TAG_PREFIX, ERR_CTX_PERM, HEADER_UPGRADE, SECOND_MS, TEXT_PLAIN, UPGRADE_WS } from "./constants";
 import type { CtxReq } from "./route";
 import { fires, packetOf } from "./service";
 import { CtxReader, outOf } from "./view";
@@ -66,7 +66,7 @@ function listenWs(c: CtxReq, rd: CtxReader): Response {
 export async function listen(c: CtxReq): Promise<Response> {
   if (!c.grant.perms.includes("listen")) throw new ApiFail(403, CODE_FORBIDDEN, ERR_CTX_PERM);
   const rd = new CtxReader(c.core, c.grant);
-  if (c.req.headers.get("Upgrade") === "websocket") return listenWs(c, rd);
+  if (c.req.headers.get(HEADER_UPGRADE) === UPGRADE_WS) return listenWs(c, rd);
   const found = findTrigger(rd, cursorOf(c));
   if (found.ev) return packetRes(c, rd, found.ev, found.gap);
   const wait = clampInt(c.url.searchParams.get(CTX_Q.wait), CTX_DEFAULT_WAIT_S, CTX_MAX_WAIT_S);
