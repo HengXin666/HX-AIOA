@@ -1,11 +1,13 @@
 package com.hengxin.aioa.ui.feed
 
+import com.hengxin.aioa.kit.Card
+import androidx.compose.foundation.layout.ColumnScope
 import com.hengxin.aioa.kit.AioaShape
+import com.hengxin.aioa.kit.liuliWash
 import com.hengxin.aioa.kit.Text as KText
 import com.hengxin.aioa.kit.Paragraph
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,21 +47,18 @@ import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.ui.chat.MailAvatar
 
-private const val SOFT = 0.12f
 private const val USED_ALPHA = 0.55f
 private const val COLLAPSED = 3
-private val CARD = RoundedCornerShape(AioaShape.container)
-private val TAG = RoundedCornerShape(5.dp)
+private val TAG = RoundedCornerShape(AioaShape.tag)
 
 @Composable
 fun statusColor(st: String): Color = Aioa.colors.let { c ->
     when (st) { ST_OK -> c.success; ST_GO -> c.accent; ST_DOUBT -> c.warning; else -> c.textSecondary }
 }
 
+// 状态标签用 Kit 的 SoftTag (语义色淡底由 Kit 定)
 @Composable
-fun SoftTag(text: String, color: Color) {
-    KText(text, color, 11, Modifier.clip(TAG).background(color.copy(alpha = SOFT)).padding(horizontal = 6.dp, vertical = 1.dp), weight = FontWeight.SemiBold)
-}
+fun SoftTag(text: String, color: Color) = com.hengxin.aioa.kit.SoftTag(text, color)
 
 /** 一条推送: 站点, 类别, 状态, 收藏, 标题, 摘要, 要做什么, 热度 / 截止 / 链接; 用过了的变淡。点哪里都先出过渡层 (FeedPeek)。 */
 @OptIn(ExperimentalLayoutApi::class)
@@ -71,7 +70,6 @@ fun FeedItemCard(it: FeedItem, marks: FeedMarks, modifier: Modifier = Modifier, 
     val star = marks.has(FeedMarks.STAR, it.key)
     val st = marks.status(it)
     val dead = st == ST_DEAD
-    val base = if (flat) modifier else modifier.clip(CARD).background(c.surface).border(1.dp, c.border, CARD)
     // 点卡片 (或卡片上的链接) 先出过渡层, 不直接进浏览器; 旧格式 HTML 条目仍看原卡片
     var peek by remember { mutableStateOf(false) }
     var focus by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -80,7 +78,8 @@ fun FeedItemCard(it: FeedItem, marks: FeedMarks, modifier: Modifier = Modifier, 
         val close = { peek = false; focus = null }
         if (html != null) FeedHtmlSheet(it.summary ?: it.title, html, close) else FeedPeek(it, marks, focus, close)
     }
-    Column(base.clickable { peek = true }.padding(12.dp).alpha(if (used || dead) USED_ALPHA else 1f)) {
+    val fade = if (used || dead) USED_ALPHA else 1f
+    val body: @Composable ColumnScope.() -> Unit = {
         // 左边站点和标签占满剩余宽度, 收藏固定在最右; 行高不变, 热区 36dp 溢出这一行并右移贴齐卡片边
         Row(Modifier.fillMaxWidth().height(22.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -98,7 +97,7 @@ fun FeedItemCard(it: FeedItem, marks: FeedMarks, modifier: Modifier = Modifier, 
         FeedTitle(it.title, CARD_TITLE_SP, dead, Modifier.padding(top = 6.dp), maxLines = 3)
         it.summary?.let { s -> Paragraph(s, c.textSecondary, 13, maxLines = 4, modifier = Modifier.padding(top = 4.dp)) }
         it.todo?.let { s ->
-            Row(Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(AioaShape.tag)).background(c.surfaceAlt).padding(horizontal = 10.dp, vertical = 7.dp)) {
+            Row(Modifier.padding(top = 8.dp).fillMaxWidth().liuliWash(TAG).padding(horizontal = 10.dp, vertical = 7.dp)) {
                 Icon("list-checks", c.accent, 15.dp, Modifier.padding(top = 1.dp))
                 Spacer(Modifier.width(6.dp))
                 Paragraph(s, c.text, 13)
@@ -115,6 +114,8 @@ fun FeedItemCard(it: FeedItem, marks: FeedMarks, modifier: Modifier = Modifier, 
             }
         }
     }
+    if (flat) Column(modifier.clickable { peek = true }.padding(12.dp).alpha(fade), content = body)
+    else Card(modifier.alpha(fade), onClick = { peek = true }, content = body)
 }
 
 @Composable

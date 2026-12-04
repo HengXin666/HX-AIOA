@@ -4,14 +4,10 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,20 +17,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.BrandAvatar
+import com.hengxin.aioa.kit.LocalMascot
+import com.hengxin.aioa.kit.brandOf
+import com.hengxin.aioa.kit.liuli
 import com.hengxin.aioa.net.ApiCache
+import com.hengxin.aioa.ui.Mascot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import kotlin.math.abs
 
 /** 发件方网站图标: 服务端按主域名代理; 本地内存 + 磁盘缓存, 没有图标的也记下 (1 天后再试)。 */
 object MailIcons {
@@ -67,34 +63,29 @@ object MailIcons {
     }
 }
 
-// 首字母头像的底色, 按名字散列, 同一个发件人每次一样
-private val LETTER_COLORS = listOf(0xFF2F6BFF, 0xFF7C3AED, 0xFF0EA5E9, 0xFF10A37F, 0xFFEA580C, 0xFFE11D48, 0xFF64748B).map { Color(it) }
-
-/** 圆形头像: 有网站图标用图标 (白底细边), 没有用首字母。 */
+/**
+ * 发件人头像, 不画首字或通用图标占位: 有网站图标画图标 (琉璃底), 认得出 Agent 品牌画品牌头像, 都没有画吉祥物 (按地址固定一张)。
+ * fill: 图标铺满圆角方块 (信息流卡片用, 小尺寸下底边很显眼)。
+ */
 @Composable
 fun MailAvatar(addr: String, label: String, size: Dp, modifier: Modifier = Modifier, fill: Boolean = false) {
     val context = LocalContext.current
     val site = remember(addr) { MailAddr.site(addr) }
     var img by remember(site) { mutableStateOf(MailIcons.cached(site)) }
     LaunchedEffect(site) { if (img == null) img = MailIcons.load(context.applicationContext, site) }
-    val c = Aioa.colors
-    // fill: 图标铺满圆角方块, 不加白底和描边 (信息流卡片用, 小尺寸下白边很显眼)
     val shape = if (fill) RoundedCornerShape(size * FILL_RADIUS) else CircleShape
     val icon = img
-    if (icon != null && fill) {
-        Image(icon, null, modifier.size(size).clip(shape), contentScale = ContentScale.Crop)
-    } else if (icon != null) {
-        Box(modifier.size(size).clip(shape).background(Color.White).border(1.dp, c.border, shape), contentAlignment = Alignment.Center) {
-            Image(icon, null, Modifier.size(size * ICON_RATIO))
-        }
-    } else {
-        val ch = label.trim().firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "?"
-        Box(modifier.size(size).clip(shape).background(LETTER_COLORS[abs(label.hashCode()) % LETTER_COLORS.size]), contentAlignment = Alignment.Center) {
-            Text(ch, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = (size.value * LETTER_RATIO).sp)
+    val brand = remember(label, addr) { brandOf(label, addr) }
+    val mascot = LocalMascot.current ?: Mascot
+    Box(modifier) {
+        when {
+            icon != null && fill -> Image(icon, label, Modifier.size(size).clip(shape), contentScale = ContentScale.Crop)
+            icon != null -> Box(Modifier.size(size).liuli(shape), contentAlignment = Alignment.Center) { Image(icon, label, Modifier.size(size * ICON_RATIO)) }
+            brand != null -> BrandAvatar(brand, size)
+            else -> mascot(addr.ifEmpty { label }, size)
         }
     }
 }
 
 private const val ICON_RATIO = 0.62f
 private const val FILL_RADIUS = 0.22f
-private const val LETTER_RATIO = 0.42f

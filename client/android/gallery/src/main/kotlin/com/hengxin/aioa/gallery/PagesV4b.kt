@@ -18,6 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.kit.page
+import com.hengxin.aioa.kit.slab
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.ButtonStyle
@@ -48,7 +50,7 @@ import com.hengxin.aioa.kit.hxPalette
 @Composable
 fun PgAgent() {
     val c = Aioa.colors
-    Column(Modifier.fillMaxSize().background(c.background)) {
+    Column(Modifier.fillMaxSize().background(c.page)) {
         HomeTopBar("Agent", false, {}, {}, false, {}, dot = false)
         SpaceTabs(TABS, "AGENT", {})
         Column(
@@ -109,8 +111,7 @@ fun PgReport() {
             listOf(listOf(Triple("群", 9, "3 个有 Agent"), Triple("数据源", 4, "GitHub 2")), listOf(Triple("插件", 7, "2 个有界面"), Triple("主机", 2, "都在线"))).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEachIndexed { k, (label, n, note) ->
-                        val tone = if (k == 0) pal.chart2 else pal.chart4
-                        Column(Modifier.weight(1f).clip(RoundedCornerShape(AioaShape.container)).background(tone.copy(alpha = 0.08f)).padding(12.dp)) {
+                        Column(Modifier.weight(1f).slab(RoundedCornerShape(AioaShape.container)).padding(12.dp)) {
                             CountUp(n, 24, c.text)
                             Text(label, c.text, 13)
                             Text(note, c.textSecondary, 11)

@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.Glyph
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.Text
@@ -54,13 +55,7 @@ private val TIME = SimpleDateFormat("MM-dd HH:mm", Locale.CHINA)
 /** 搜索框: 圆角矩形, 放大镜 + 输入。 */
 @Composable
 internal fun SearchBox(value: String, hint: String, onChange: (String) -> Unit) {
-    val c = Aioa.colors
-    // 搜索井: kit Field (48 浅底井), 左放大镜, 有字时右边清除
-    Field(
-        value, onChange, Modifier.padding(top = 12.dp).fillMaxWidth(), placeholder = hint,
-        lead = { Icon("search", c.textSecondary, 17.dp) },
-        end = if (value.isNotEmpty()) ({ Icon("x", c.textSecondary, 16.dp, Modifier.pointerTap { onChange("") }) }) else null,
-    )
+    Field(value, onChange, Modifier.padding(top = 14.dp).fillMaxWidth(), placeholder = hint)
 }
 
 private fun open(model: ChatModel, group: String, m: ServerFrame.Msg) {

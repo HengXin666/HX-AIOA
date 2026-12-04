@@ -1,8 +1,7 @@
 package com.hengxin.aioa.ui
 
-import com.hengxin.aioa.kit.AlertDialog
-import androidx.compose.material3.Text
-import com.hengxin.aioa.kit.TextButton
+import com.hengxin.aioa.kit.ConfirmTone
+import com.hengxin.aioa.kit.ConfirmDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,19 +52,23 @@ internal fun ListDialogs(g: ChatGroups, dialog: ListDialog?, set: (ListDialog?) 
             g.openGroup(channel)
         }
         // 删标签先确认 (#139), 删完回到管理标签
-        is ListDialog.DropTag -> AlertDialog(
-            onDismissRequest = { set(ListDialog.Tags(null)) },
-            title = { Text("删除标签 \"${d.name}\"?") },
-            text = { Text("${g.tags.tags[d.name]?.size ?: 0} 个会话会去掉这个标签, 会话本身不受影响; 其它设备同步。") },
-            confirmButton = { TextButton({ g.tags.drop(d.name); set(ListDialog.Tags(null)) }) { Text("删除") } },
-            dismissButton = { TextButton({ set(ListDialog.Tags(null)) }) { Text("取消") } },
+        is ListDialog.DropTag -> ConfirmDialog(
+            true,
+            "删除标签 \"${d.name}\"?",
+            { g.tags.drop(d.name) },
+            { set(ListDialog.Tags(null)) },
+            description = "${g.tags.tags[d.name]?.size ?: 0} 个会话会去掉这个标签, 会话本身不受影响; 其它设备同步。",
+            confirmLabel = "删除",
+            tone = ConfirmTone.Destructive,
         )
-        is ListDialog.DropFolder -> AlertDialog(
-            onDismissRequest = close,
-            title = { Text("删除域 \"${d.name}\"?") },
-            text = { Text("域里的群会回到列表, 消息不受影响。") },
-            confirmButton = { TextButton({ g.removeFolder(d.name); close() }) { Text("删除") } },
-            dismissButton = { TextButton(close) { Text("取消") } },
+        is ListDialog.DropFolder -> ConfirmDialog(
+            true,
+            "删除域 \"${d.name}\"?",
+            { g.removeFolder(d.name) },
+            close,
+            description = "域里的群会回到列表, 消息不受影响。",
+            confirmLabel = "删除",
+            tone = ConfirmTone.Destructive,
         )
         null -> Unit
     }

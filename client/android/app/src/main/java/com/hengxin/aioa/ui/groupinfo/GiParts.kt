@@ -1,5 +1,8 @@
 package com.hengxin.aioa.ui.groupinfo
 
+import com.hengxin.aioa.kit.Hairline
+import com.hengxin.aioa.kit.LiuliPage
+import com.hengxin.aioa.kit.ListGroup
 import com.hengxin.aioa.kit.BigNumber
 import com.hengxin.aioa.kit.page
 import androidx.compose.foundation.background
@@ -18,13 +21,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
@@ -33,6 +33,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.PageAction
+import com.hengxin.aioa.kit.PageBar
+import com.hengxin.aioa.kit.brandOf
+import com.hengxin.aioa.kit.LocalMascot
+import com.hengxin.aioa.kit.BrandAvatar
+import com.hengxin.aioa.kit.CountUp
 import com.hengxin.aioa.kit.FlatSwitch
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.MetaChevron
@@ -43,13 +49,11 @@ import com.hengxin.aioa.kit.PageBar
 import com.hengxin.aioa.kit.SectionTitle
 import com.hengxin.aioa.kit.TopBarRound
 import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.Panel
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.pointerTap
 
 // 群聊设置 / 成员 / Agent 设置共用的小件, 照画廊 GroupInfoDemo 搬过来
 internal const val ICON_NEXT = "chevron-right"
-internal const val LINE_ALPHA = 0.5f
 private val TILE = 52.dp
 // 头部计数: 细体大数字 (BigNumber), 比数据卡的 32 小一档
 private const val GI_STAT_SP = 28
@@ -71,20 +75,22 @@ data class GsStack(val pages: List<GsPage> = emptyList()) {
     fun pop(): GsStack = GsStack(pages.dropLast(1))
 }
 
-/** 子页顶栏: 与二级页同一套 PageBar (返回方块, 左对齐标题与小字), 右上可选圆钮。 */
+/** 子页顶栏: Kit PageBar (返回方块 + 左对齐标题与小字, 同设置页与首页顶栏), 右边可选圆钮。 */
 @Composable
 internal fun GiBar(title: String, sub: String, onBack: () -> Unit, right: String = "", onRight: () -> Unit = {}) {
-    PageBar(title, onBack, sub = sub, actions = { if (right.isNotEmpty()) TopBarRound(right, false, onRight) })
+    PageBar(title, onBack, sub = sub, action = right.takeIf { it.isNotEmpty() }?.let { PageAction(it, it, onClick = onRight) })
 }
 
 /** 子页骨架: 顶栏 + 可滚动的一列 (页边距同 PageFrame)。 */
 @Composable
 internal fun GiPage(title: String, sub: String, onBack: () -> Unit, right: String = "", onRight: () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().background(Aioa.colors.page)) {
-        GiBar(title, sub, onBack, right, onRight)
-        Column(Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = PAGE_MARGIN)) {
-            content()
-            Spacer(Modifier.height(24.dp))
+    LiuliPage {
+        Column(Modifier.fillMaxSize().background(Aioa.colors.page)) {
+            GiBar(title, sub, onBack, right, onRight)
+            Column(Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
+                content()
+                Spacer(Modifier.height(24.dp))
+            }
         }
     }
 }
@@ -114,8 +120,9 @@ internal fun GiToggle(label: String, on: Boolean, divider: Boolean, sub: String 
 @Suppress("UNUSED_PARAMETER")
 internal fun GiDanger(label: String, divider: Boolean, onClick: () -> Unit) {
     val c = Aioa.colors
-    Box(Modifier.fillMaxWidth().pointerTap(onClick).padding(horizontal = 16.dp, vertical = 16.dp)) {
-        Text(label, c.danger, 15, weight = FontWeight.Medium)
+    Column(Modifier.fillMaxWidth().pointerTap(onClick)) {
+        if (divider) Hairline(Modifier.padding(start = 14.dp))
+        Text(label, c.danger, 15, Modifier.padding(14.dp), weight = FontWeight.Medium)
     }
 }
 
@@ -144,20 +151,21 @@ internal fun InviteTile(onClick: () -> Unit) {
     }
 }
 
-/** Agent 的头像: 圆角方块 + bot 图标 (Agent 不用正圆); 主人给这个来源 (sid) 设了图片头像 (#121) 就用图片, 同样圆角方块。 */
+/** Agent 的头像: 主人给这个来源 (sid) 设了图片头像 (#121) 就用图片 (圆角方块, Agent 不用正圆); 否则品牌头像 (brandOf), 没有品牌时吉祥物 (LocalMascot), 不用通用机器人图标。 */
 @Composable
-internal fun AgentGlyph(tone: Color, size: Int = 36, sid: String? = null) {
+internal fun AgentGlyph(name: String, size: Int = 36, sid: String? = null) {
     if (sid != null && com.hengxin.aioa.ui.chat.Senders.avatarOf(sid) != null) {
         com.hengxin.aioa.ui.chat.SenderFace(sid, "", size.dp, agent = true)
         return
     }
-    GlassGlyph("bot", tone, size.dp)
+    val brand = brandOf(name, sid)
+    if (brand != null) BrandAvatar(brand, size.dp) else LocalMascot.current?.invoke(sid ?: name, size.dp)
 }
 
 @Composable
 internal fun Quick(icon: String, label: String, modifier: Modifier, onClick: () -> Unit) {
     val c = Aioa.colors
-    Panel(modifier.pointerTap(onClick)) {
+    ListGroup(modifier.pointerTap(onClick)) {
         Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(icon, c.text, 20.dp)
             Text(label, c.textSecondary, 12)

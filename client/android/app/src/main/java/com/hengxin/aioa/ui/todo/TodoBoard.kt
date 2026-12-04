@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.todo
 
+import com.hengxin.aioa.kit.HxButton
+import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.TickMeter
 import com.hengxin.aioa.kit.TickPart
@@ -14,7 +16,6 @@ import com.hengxin.aioa.kit.Text as KText
 import com.hengxin.aioa.kit.page
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -25,7 +26,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,24 +46,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.TodoRow
-import com.hengxin.aioa.kit.pressable
 import com.hengxin.aioa.ui.ALL_TODOS
 import com.hengxin.aioa.ui.SpacesState
 
 // 左右与页边距同为 16 (#230)
 private const val PAD = 16
 private val CARD = RoundedCornerShape(AioaShape.container)
-private val PILL = CircleShape
+private const val TAB_CHAT = "chat"
+private const val TAB_TODO = "todo"
+private val CHAT_TODO = listOf(TabItem(TAB_CHAT, "聊天", "message-circle"), TabItem(TAB_TODO, "待办", "list-checks"))
 private val SWATCH = RoundedCornerShape(AioaShape.tag / 3)
 private const val PROGRESS_TICKS = 40
 
@@ -144,10 +141,7 @@ fun TodoBoard(spaces: SpacesState, channel: String?, onJump: (String, Long) -> U
 
 @Composable
 private fun AddButton(modifier: Modifier, onClick: () -> Unit) {
-    val c = Aioa.colors
-    Box(modifier.size(52.dp).clip(RoundedCornerShape(AioaShape.container)).background(c.accent).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon("plus", c.onAccent, 24.dp)
-    }
+    HxButton(onClick = onClick, modifier = modifier, size = HxButtonSize.IconLg, icon = "plus")
 }
 
 /** 群里的看板顶上: 本群 / 全部。 */
@@ -217,9 +211,9 @@ private fun FilterBar(f: TodoFilter, openSheet: () -> Unit, toggleStar: () -> Un
 
 /** 筛选芯片: kit Chip (选中是文字色实心), 带图标。 */
 @Composable
-private fun BarChip(icon: String, label: String, on: Boolean, onClick: () -> Unit) = Chip(label, on, icon, onClick)
+private fun BarChip(icon: String, label: String, on: Boolean, onClick: () -> Unit) = Chip(label, on, icon, onClick = onClick)
 
-/** 进度刻度条 (活动卡读法): 已完成 / 进行中 / 搁置 按色占格, 剩下的暗格是还没动的; 右边等宽 "完成 x / y"。 */
+/** 进度刻度条 (活动卡读法): 已完成 / 进行中 / 搁置 按色占格, 剩下的暗格是还没动的; 右边等宽 完成 x / y。 */
 @Composable
 private fun Progress(rows: List<TodoRow>) {
     val c = Aioa.colors
@@ -245,10 +239,5 @@ private fun Empty(text: String, loading: Boolean = false) {
 /** 待办群顶上的 聊天 / 待办 切换。 */
 @Composable
 fun ChatTodoTabs(todo: Boolean, set: (Boolean) -> Unit) {
-    val c = Aioa.colors
-    Row(Modifier.fillMaxWidth().padding(horizontal = PAD.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for ((on, label, icon) in listOf(Triple(false, "聊天", "message-circle"), Triple(true, "待办", "list-checks"))) {
-            Chip(label, on == todo, icon) { set(on) }
-        }
-    }
+    Tabs(CHAT_TODO, if (todo) TAB_TODO else TAB_CHAT, { set(it == TAB_TODO) }, Modifier.fillMaxWidth().padding(horizontal = PAD.dp, vertical = 6.dp))
 }

@@ -46,6 +46,7 @@ export async function setup(a: Accounts, code: string | undefined, b: Body): Pro
   const { name, password } = checkCredentials(b);
   const user = a.dir.createUser(name, display(b, name), "owner", "active", await hashPassword(password));
   a.dir.audit(user.id, "setup", user.id);
+  await a.onSetup?.(user.id);
   return json(await a.issue(user, device(b)));
 }
 
@@ -111,6 +112,7 @@ export async function join(a: Accounts, b: Body): Promise<Response> {
   }
   a.dir.audit(user.id, "join", user.id, invite.id);
   created(a, user.id);
+  a.onJoinWorkspaces?.(user.id, invite.workspaces ?? []);
   if (status === "pending") return json({ pending: true, user } satisfies JoinResult);
   return json(await a.issue(user, device(b)));
 }

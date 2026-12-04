@@ -30,3 +30,5 @@ export const CA_HIDDEN_STATUS = [403, 404];
 export const CA_QUOTA_WARN = 30;
 export const CA_QUOTA_CRIT = 10;
 export const PERCENT_MAX = 100;
+// 往上翻到头 (上游说没有更早的了)
+export const TXT_CA_NO_OLDER = "没有更早的消息";

@@ -28,8 +28,8 @@ class ChartsMiscShotTest {
                         Column(Modifier.fillMaxSize().background(c.background).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             DataCard("globe", "example.com", "18.4k", unit = "次", meta = "24 小时 · 次", delta = "缓存 42%", caption = "每小时请求, 柱底浅色为缓存命中", accent = p.teal) {
                                 StackBars(
-                                    listOf(420f, 380f, 300f, 520f, 760f, 900f, 640f, 810f), listOf(200f, 150f, 120f, 210f, 330f, 380f, 260f, 350f), it,
-                                    labels = listOf("00", "", "06", "", "12", "", "18", ""),
+                                    listOf(420f, 380f, 300f, 520f, 760f, 900f, 640f, 810f).zip(listOf(200f, 150f, 120f, 210f, 330f, 380f, 260f, 350f)) { v, h -> listOf(h, v - h) },
+                                    listOf(it, it.copy(alpha = 0.45f)), labels = listOf("00", "", "06", "", "12", "", "18", ""),
                                 )
                             }
                             Card {

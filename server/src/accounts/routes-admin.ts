@@ -1,6 +1,6 @@
-import { INVITE_PREFIX, type InviteCreated, type Me, type Role, type UserPublic } from "@hx-aioa/protocol";
+import { INVITE_PREFIX, NOVICE_WORKSPACE_ID, type InviteCreated, type Me, type Role, type UserPublic } from "@hx-aioa/protocol";
 import { randomSecret } from "../auth";
-import { CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_FORBIDDEN } from "../constants";
+import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_FORBIDDEN } from "../constants";
 import { ApiFail, clampInt, json } from "../http";
 import {
   AUDIT_DEFAULT,
@@ -23,6 +23,7 @@ import type { Accounts } from "./service";
 // 账号接口的调用者: 母号旧凭证 AUTH_TOKEN 没有会话, user 可能为空
 export type AcctWho = { user: UserPublic | null; role: Role; session?: string; actor: string };
 
+const ROLE_MEMBER: Role = "member";
 const forbidden = () => new ApiFail(403, CODE_FORBIDDEN, ERR_FORBIDDEN);
 const noUser = () => new ApiFail(404, CODE_NOT_FOUND, ERR_NO_USER);
 const needAdmin = (w: AcctWho) => {
@@ -82,17 +83,27 @@ export async function dropDevice(a: Accounts, w: AcctWho, id: string): Promise<R
   return json({ ok: true });
 }
 
+// 工作区 (#259): 系统管理员可选全部, 工作区管理员只能选自己管理的, 新手村总在; 只管工作区的人只能邀请普通成员
+function inviteWorkspaces(a: Accounts, w: AcctWho, b: Body): string[] {
+  const allowed = a.inviteWorkspaces?.(w.user?.id ?? null, w.role === "owner") ?? [];
+  if (!isAdmin(w.role) && !allowed.length) throw forbidden();
+  const picked = [...new Set((Array.isArray(b.workspaces) ? b.workspaces : []).map(String))].filter((x) => x !== NOVICE_WORKSPACE_ID);
+  if (picked.some((x) => !allowed.includes(x))) throw new ApiFail(400, CODE_BAD_REQUEST, "工作区不存在或无权选择");
+  return picked;
+}
+
 export async function createInvite(a: Accounts, w: AcctWho, b: Body): Promise<Response> {
-  needAdmin(w);
-  const role = (str(b.role) || "member") as Role;
-  if (!canInvite(w.role, role)) throw forbidden();
+  const workspaces = inviteWorkspaces(a, w, b);
+  const role = (str(b.role) || ROLE_MEMBER) as Role;
+  if (isAdmin(w.role) ? !canInvite(w.role, role) : role !== ROLE_MEMBER) throw forbidden();
   const groups = (Array.isArray(b.groups) ? b.groups : []).map((g) => a.dir.group(String(g))?.id);
+  if (groups.length && !isAdmin(w.role)) throw forbidden();
   if (groups.some((g) => !g)) throw new ApiFail(400, "bad_request", ERR_NO_GROUP);
   const hours = Math.min(typeof b.ttlHours === "number" && b.ttlHours > 0 ? b.ttlHours : INVITE_DEFAULT_HOURS, INVITE_MAX_HOURS);
   const code = randomSecret(INVITE_PREFIX);
   const now = Date.now();
   const info = await a.dir.createInvite(
-    { role, groups: groups as string[], expires: now + hours * 3600_000, needsApproval: b.needsApproval === true, created: now, createdBy: w.user?.id ?? w.actor },
+    { role, groups: groups as string[], workspaces, expires: now + hours * 3600_000, needsApproval: b.needsApproval === true, created: now, createdBy: w.user?.id ?? w.actor },
     code,
   );
   a.dir.audit(w.actor, "invite", info.id, role);

@@ -7,6 +7,7 @@ import java.io.File
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.security.SecureRandom
+import java.util.concurrent.TimeUnit
 
 // 内置 mihomo 内核: 解析 App 下载好的订阅文件 (Clash YAML, base64 分享链接等) 并承载所有节点协议
 // 二进制随 APK 以 libmihomo.so 的名字放在 nativeLibraryDir, 由 :link 进程以子进程方式拉起
@@ -25,8 +26,8 @@ class ProxyCore(private val context: Context) {
         File(home, PROVIDERS_DIR).mkdirs()
         val configFile = File(home, CONFIG_FILE)
         configFile.writeText(buildConfig(secret(context)))
-        // 上次进程被杀后残留的内核还占着端口: 直接让它重载新配置
-        if (listening()) return ProxyController(context).reload(configFile.absolutePath)
+        // 上次 :link 被杀后残留的内核先结束再起新的: 热重载不关旧的上游会话, 会同时占两个
+        if (listening() && !killOrphans()) return false
         process = runCatching {
             // 经 sh 包一层记下 pid 再 exec, 进程被杀后下一个 :link 还能找到并停掉它
             ProcessBuilder(SHELL, "-c", PID_SCRIPT, File(home, PID_FILE).absolutePath, executable.absolutePath, "-d", home.absolutePath, "-f", configFile.absolutePath)
@@ -47,26 +48,31 @@ class ProxyCore(private val context: Context) {
         val own = process ?: return false
         process = null
         own.destroy()
+        // 等旧内核真正退出再往下走, 新旧内核不会同时连着上游
+        own.waitFor(Constants.PROXY_READY_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         File(home, PID_FILE).delete()
         return true
     }
 
     val running: Boolean get() = process?.isAlive == true || listening()
 
-    // pid 文件由启动包装脚本写入; 只在端口仍被占用时才结束, 避免误伤已复用的 pid
-    private fun killOrphans() {
-        val pid = runCatching { File(home, PID_FILE).readText().trim().toInt() }.getOrNull() ?: return
+    // pid 文件由启动包装脚本写入; 只在端口仍被占用时才结束, 避免误伤已复用的 pid; 端口放开才算结束
+    private fun killOrphans(): Boolean {
+        val pid = runCatching { File(home, PID_FILE).readText().trim().toInt() }.getOrNull() ?: return false
         android.os.Process.killProcess(pid)
         File(home, PID_FILE).delete()
+        return waitUntil { !listening() }
     }
 
-    private fun waitReady(): Boolean {
+    private fun waitReady(): Boolean = waitUntil { listening() }
+
+    private fun waitUntil(done: () -> Boolean): Boolean {
         val deadline = System.currentTimeMillis() + Constants.PROXY_READY_TIMEOUT_MS
         while (System.currentTimeMillis() < deadline) {
-            if (listening()) return true
+            if (done()) return true
             Thread.sleep(READY_POLL_MS)
         }
-        return false
+        return done()
     }
 
     private fun buildConfig(secret: String): String = """

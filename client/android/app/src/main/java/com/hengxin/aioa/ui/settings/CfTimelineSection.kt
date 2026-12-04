@@ -19,6 +19,11 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.AdaptiveGrid
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Chip
+import com.hengxin.aioa.kit.ChartTick
+import com.hengxin.aioa.kit.DataCard
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.TrendChart
 import com.hengxin.aioa.kit.ComboKind
 import com.hengxin.aioa.kit.ComboSeries
 import com.hengxin.aioa.kit.Text
@@ -29,7 +34,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-// CF 额度按时段 (#215): 每个产品一组, 点开看每项的 柱 (每段增量) + 线 (累计, 预计) + 额度线; 与 Web CfTimelinePanel 同名同义。
+// CF 额度按时段 (#215, 布局 v2 数据卡): 每个产品一行摘要, 点开每项一张数据卡 (累计到现在 + 预计虚线 + 额度空心环); 与 Web CfTimelinePanel 同名同义。
 private const val PATH = "api/v1/cf/usage"
 private const val BUCKET_HOUR = "1h"
 private const val BUCKET_HALF = "30m"
@@ -37,11 +42,6 @@ private const val PCT = 100.0
 private const val WARN = 0.8
 private const val BYTES = "B"
 private const val TICKS = 4
-private const val KILO = 1e3
-private const val MEGA = 1e6
-// "现在" 刻度离两端太近时不画, 免得与起止时刻叠在一起
-private const val NOW_TICK_MIN = 0.15f
-private const val NOW_TICK_MAX = 0.85f
 private val PRODUCTS = listOf("do" to "Durable Objects", "d1" to "D1", "worker" to "Workers")
 
 private class CfTlSeries(
@@ -126,57 +126,52 @@ fun CfTimelineSection() {
     }
 }
 
+/** 一个产品: 一行摘要 (MetaRow, 点开 / 收起), 展开后每项一张数据卡。 */
 @Composable
 private fun ProductGroup(label: String, list: List<CfTlSeries>, tl: CfTimelineData, open0: Boolean, footer: String?) {
-    val c = Aioa.colors
     var open by rememberSaveable(label) { mutableStateOf(open0) }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SettingsGroup(label, footer = footer) {
-            Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(16.dp)) {
-                Text(summaryOf(list), c.textSecondary, 13, Modifier.weight(1f))
-                Text(if (open) "收起" else "展开", c.accent, 13)
-            }
-        }
-        // 每项一张数据卡 (布局 v2): 大数字是累计, 现在线左边是已用, 右边虚线是按当前速度的预计, 右端空心环是额度
-        if (open) AdaptiveGrid(list, minCell = 320.dp, maxCols = 2) { SeriesCard(it, tl) }
+    SettingsGroup(label, footer = footer) {
+        MetaRow(
+            summaryOf(list), "${list.size} 项 · 按时段", status = if (open) "收起" else "展开", statusColor = Aioa.colors.accent,
+            lead = { GlassGlyph("gauge") }, onClick = { open = !open },
+        )
+    }
+    if (open) Column(verticalArrangement = Arrangement.spacedBy(Aioa.metrics.gap)) {
+        AdaptiveGrid(list, minCell = 320.dp, maxCols = 2) { SeriesCard(it, tl) }
     }
 }
 
-/** 数字缩写: 1.2k / 3.4M; 字节走 bytes()。 */
-private fun compact(v: Double): String = when {
-    v >= MEGA -> String.format(Locale.US, "%.1fM", v / MEGA).replace(".0M", "M")
-    v >= KILO -> String.format(Locale.US, "%.1fk", v / KILO).replace(".0k", "k")
-    v % 1.0 == 0.0 -> String.format(Locale.US, "%.0f", v)
-    else -> String.format(Locale.US, "%.1f", v)
-}
-
-/** 大数字与单位分开: "1.2 GB" -> ("1.2", "GB")。 */
-private fun bigOf(v: Double, unit: String): Pair<String, String> =
-    if (unit == BYTES) bytes(v.toLong()).split(' ').let { it[0] to it.getOrElse(1) { "" } } else compact(v) to unit
-
+/**
+ * 一项 (数据卡, refs/grok-cards.png): 大数字是已用比例 (没有额度时是总量), 右边走势图:
+ * 累计画到现在, 预计是强调色虚线, 额度是右端空心环; 存量类只画存量线。
+ */
 @Composable
 private fun SeriesCard(s: CfTlSeries, tl: CfTimelineData) {
     val c = Aioa.colors
     val pal = chartPalette()
     val (text, danger) = projectionText(s)
-    val (value, unit) = bigOf(s.total, s.unit)
-    val ratio = s.limit?.takeIf { it > 0 }?.let { s.total / it }
-    val fmt = { v: Float -> if (s.unit == BYTES) bytes(v.toLong()) else compact(v.toDouble()) }
+    // 取不到的项 total 是默认 0, 大数字写 "-" 而不是假的 0.0 %
+    val ratio = s.limit?.takeIf { it > 0 && s.unavailable == null }?.let { s.total / it }
+    val value = if (s.unavailable != null) "-" else ratio?.let { String.format(Locale.US, "%.1f", it * PCT) } ?: amount(s.total, s.unit)
+    val accent = if (danger) c.danger else pal.teal
     DataCard(
-        "activity", s.label, if (s.unavailable != null) "-" else value, unit = unit, meta = if (s.level) "存量" else "今天累计",
-        delta = ratio?.let { pct(s.total, s.limit) }, deltaTone = if (ratio != null && ratio >= WARN) c.danger else c.textSecondary,
-        caption = text, accent = if (danger) pal.amber else pal.teal,
-    ) { accent ->
-        if (s.unavailable != null) return@DataCard
+        "gauge", s.label, value, unit = if (ratio != null) "%" else "", meta = if (s.level) "当前" else "今天",
+        delta = if (danger) "注意" else null, deltaTone = c.danger, caption = text, accent = accent,
+    ) { tint ->
+        if (s.unavailable != null || s.points.isEmpty()) return@DataCard
         val cur = (s.points.size - 1).coerceAtLeast(0)
         val now = if (tl.count > 1) cur.toFloat() / (tl.count - 1) else 1f
-        val past = if (s.level) s.points else s.cumulative.take(cur + 1)
-        val plan = if (s.level) emptyList() else s.projected.drop(cur + 1).filterNotNull()
-        val ticks = listOfNotNull(
-            ChartTick(0f, hm(tl.start)),
-            ChartTick(now, "现在", now = true).takeIf { now in NOW_TICK_MIN..NOW_TICK_MAX },
-            ChartTick(1f, hm(tl.start + tl.count * tl.bucketMs)),
+        val ticks = listOf(ChartTick(0f, hm(tl.start)), ChartTick(now, "现在", now = true), ChartTick(1f, hm(tl.resetAt)))
+        if (s.level) TrendChart(s.points, tint, lo = 0f, target = s.limit?.toFloat(), ticks = ticks, fmt = ::short)
+        else TrendChart(
+            s.cumulative.take(cur + 1), tint, now = now, plan = s.projected.drop(cur + 1).map { it ?: 0f }.takeIf { p -> p.isNotEmpty() && p.any { it > 0f } }.orEmpty(),
+            target = s.limit?.toFloat(), lo = 0f, ticks = ticks, fmt = ::short,
         )
         TrendChart(past, accent, now = now, plan = plan, target = s.limit?.toFloat(), lo = 0f, ticks = ticks, fmt = fmt)
     }
 }
+
+private const val K = 1000f
+
+/** 轴上的数: 大于一千写 "12k"。 */
+private fun short(v: Float): String = if (v >= K) "${(v / K).toInt()}k" else v.toInt().toString()

@@ -39,7 +39,7 @@ internal fun DomainPage(model: ChatModel, name: String, live: (String) -> String
             LazyColumn(Modifier.weight(1f)) {
                 d.rows.forEachIndexed { i, r ->
                     item(key = r.key) {
-                        BusConvRow(r, r.pinned, live(r.key), false, { g.openGroup(r.key) }, { onLong(r.key) }, Modifier.animateItem().enter(i))
+                        BusConvRow(r, live(r.key), false, { g.openGroup(r.key) }, { onLong(r.key) }, Modifier.animateItem().enter(i))
                     }
                 }
                 item(key = "note") { ListNote("长按群可移出这个域; 一个群只在一个域里, 标签可以打多个。", Modifier.padding(horizontal = NOTE_PAD)) }
@@ -49,8 +49,10 @@ internal fun DomainPage(model: ChatModel, name: String, live: (String) -> String
 }
 
 @Composable
-internal fun listTime(ts: Long): String {
-    val context = LocalContext.current
+internal fun listTime(ts: Long): String = listTime(LocalContext.current, ts)
+
+/** 列表时间: 今天写时刻, 昨天写 "昨天", 更早写日期。 */
+internal fun listTime(context: android.content.Context, ts: Long): String {
     return when {
         DateUtils.isToday(ts) -> DateFormat.getTimeFormat(context).format(ts)
         DateUtils.isToday(ts + DateUtils.DAY_IN_MILLIS) -> "昨天"

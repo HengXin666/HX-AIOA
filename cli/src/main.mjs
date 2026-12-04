@@ -2,6 +2,7 @@
 // hxaioa: HX-AIOA 群 Agent 命令行。配置一次 (login), 之后直接收发消息, 长连监听; 装了 skill 的 Agent 一轮用 next / send --covers / done
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { ctx } from "./ctx.mjs";
 import { configPath, loadConfig, loadState, saveConfig, saveHead } from "./config.mjs";
 import { print } from "./format.mjs";
 import { ApiError, VERSION, call, enc } from "./http.mjs";
@@ -46,6 +47,11 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA 群 Agent 命令行
   hxaioa report --title 标题 [--summary 摘要] [--file 正文.md] [--dedupe key]
   hxaioa api <METHOD> <路径> [JSON|-]
 
+外接令牌 (Codex / Claude Code 等, hxc_ 令牌, 不用群 Agent 密钥)
+  hxaioa ctx login <服务地址> <hxc_令牌>    之后 ctx me | rooms | read <群> | thread <seq> | bundle <seq> | search <词>
+  hxaioa ctx listen [--exec 命令] [--wait 秒] [--timeout 秒]   阻塞到被 @, 打印触发包后退出 (0 触发, 2 超时)
+  hxaioa ctx send <群> <文字|-> [--reply seq]   不带子命令看完整用法
+
   不写 -c 就是本群。文字写 - 表示从标准输入读。环境变量 AIOA_SERVER / AIOA_KEY 可代替 login。
   watch 默认只等人发的消息, --any 时别的 Agent 和系统消息也算; 消息打印 (或 --exec) 之后才记为读到。
   watch --once 退出码: 0 来了一条; 2 等满了没人说话; 3 专属指令更新了 (先 guide --ack);
@@ -57,7 +63,7 @@ const BOOL = { type: "boolean" };
 const OPTIONS = {
   channel: { ...STR, short: "c" },
   ...Object.fromEntries(["reply", "title", "html", "priority", "since", "before", "limit", "timeout", "exec", "interval", "window", "add", "set", "summary", "file", "dedupe"].map((k) => [k, STR])),
-  ...Object.fromEntries(["wait", "setup", "dir", "covers", "trigger", "prio", "repo", "issue", "parent", "note", "src", "state", "id", "area", "due", "remind", "every", "pool-used", "pool-reset", "daily-used", "min-interval"].map((k) => [k, STR])),
+  ...Object.fromEntries(["wait", "setup", "dir", "covers", "trigger", "prio", "repo", "issue", "parent", "note", "src", "state", "id", "area", "due", "remind", "every", "pool-used", "pool-reset", "daily-used", "min-interval", "around", "after", "from", "has", "room", "profile"].map((k) => [k, STR])),
   ...Object.fromEntries(["new", "json", "all", "once", "mine", "any", "ack", "star", "alarm", "check", "major"].map((k) => [k, BOOL])),
   help: { ...BOOL, short: "h" },
 };
@@ -191,6 +197,7 @@ const COMMANDS = {
     if (!method || !path) throw new ApiError(0, "用法: hxaioa api <METHOD> <路径> [JSON|-]");
     out(await call(cfg, method.toUpperCase(), path, body === "-" ? stdin() : body));
   },
+  ctx: (cfg, v, rest) => ctx(v, rest),
   version: async () => out(VERSION),
 };
 

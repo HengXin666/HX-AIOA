@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.agents
 
+import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.kit.MetaRow
 import com.hengxin.aioa.ui.groupinfo.GiSection
 import com.hengxin.aioa.Constants
@@ -74,19 +75,18 @@ private fun AgentLine(group: String, a: ChatAgent, listening: Boolean, i: Int, n
     val c = Aioa.colors
     val state = stateOf(a, listening)
     val bad = agentAccess(a, now, listening, group).issues.firstOrNull { it.level == AccessLevel.ERROR }
-    // 布局 v2: 40 玻璃图标块 + 名字 / 状态一行, 右侧读范围, skill 标记与状态标签, 行间不画线
-    MetaRow(
-        com.hengxin.aioa.ui.chat.MentionOps.agentName(a), bad?.title ?: stateLine(a, state, now),
-        metaColor = if (bad != null) c.danger else c.textSecondary,
-        lead = { AgentGlyph(agentTone(i), GLYPH, a.sourceId) },
-        end = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (a.reads.isNotEmpty()) {
-                    Icon("eye", c.textSecondary, 12.dp)
-                    Text("${a.reads.size}", c.textSecondary, 11)
-                }
-                SkillMarks(group, a, now)
-                AgentStateTag(a, state, bad != null)
+    Column(Modifier.fillMaxWidth().pressable(onClick)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AgentGlyph(com.hengxin.aioa.ui.chat.MentionOps.agentName(a), GLYPH, a.sourceId)
+            Text(com.hengxin.aioa.ui.chat.MentionOps.agentName(a), c.text, 15, Modifier.padding(start = 4.dp), weight = FontWeight.Medium)
+            Text(bad?.title ?: stateLine(a, state, now), if (bad != null) c.danger else c.textSecondary, 12, Modifier.weight(1f))
+            if (a.reads.isNotEmpty()) {
+                Icon("eye", c.textSecondary, 12.dp)
+                Text("${a.reads.size}", c.textSecondary, 11)
             }
         },
         onClick = onClick,

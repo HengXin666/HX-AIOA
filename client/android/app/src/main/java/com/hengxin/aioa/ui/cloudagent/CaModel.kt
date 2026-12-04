@@ -144,6 +144,13 @@ internal fun settled(list: List<CaMessage>, messageId: String): Boolean {
 /** 逐字: 远端给的可能是全文也可能是增量。 */
 internal fun appendDelta(prev: String, next: String) = if (next.startsWith(prev)) next else prev + next
 
+/** 逐字收尾后重取的列表里有没有这条回复: 只看最后一条自己发的之后的回复, id 相同 (上游逐字 id 带 hark_ 前缀, 列表里可能不带) 或正文相同 (对照 Web convo.ts landed)。 */
+internal fun landed(list: List<CaMessage>, messageId: String, text: String): Boolean {
+    val bare = messageId.removePrefix("hark_")
+    val body = text.trim()
+    return list.drop(list.indexOfLast { it.mine } + 1).any { !it.mine && (it.id == messageId || it.id == bare || (body.isNotEmpty() && it.text.trim() == body)) }
+}
+
 /** 最近的回复: 进行中的全列, 再补落定的到总共 [n] 条。 */
 internal fun recentRuns(runs: List<CaRun>, n: Int): List<CaRun> {
     val live = runs.filter { it.status == RUN_RUNNING }
@@ -178,3 +185,17 @@ internal fun caNavOf(path: List<String>): CaNav? =
 /** 单条忙闲事件并进账号的实时动态: 空闲时清掉动态文字, 没给会话时沿用上一份的。 */
 internal fun busyLive(prev: CaLive?, e: CaEvent.Busy): CaLive =
     CaLive(e.busy, e.text ?: if (e.busy) prev?.text else null, prev?.sessionTitle, e.projectId ?: prev?.sessionId)
+
+/** 回复落定后的实时动态: 不忙, 去掉动态文字, 会话保留。 */
+internal fun idleLive(prev: CaLive): CaLive = prev.copy(busy = false, text = null)
+
+/** 这个事件是不是某账号一条回复落定 (Agent 的 message 事件, 或逐字的最后一帧); 是就给账号 id。用户自己那条落定不算。 */
+internal fun settledAccount(e: CaEvent, accounts: List<CaAccount>): String? {
+    val (accountId, agentId) = when (e) {
+        is CaEvent.Done -> if (e.role == "user") return null else e.accountId to e.agentId
+        is CaEvent.Delta -> if (!e.done) return null else e.accountId to e.agentId
+        else -> return null
+    }
+    return accountId ?: accounts.firstOrNull { it.botId != null && it.botId == agentId }?.id
+}
+

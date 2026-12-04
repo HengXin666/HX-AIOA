@@ -40,7 +40,11 @@ fun Group(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-fun Chip(label: String, selected: Boolean, icon: String? = null, onClick: () -> Unit) {
+fun Chip(label: String, selected: Boolean, onClick: () -> Unit) = Chip(label, selected, null, onClick = onClick)
+
+/** 带图标的筛选 / 选择 (图标在字前, 与字同色); icon 为 null 时同上。 */
+@Composable
+fun Chip(label: String, selected: Boolean, icon: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = Aioa.colors
     // 选中是文字色实心 (深色白底黑字, 浅色黑底白字), 强调色留给主动作与数据
     val skin = when {
@@ -48,14 +52,14 @@ fun Chip(label: String, selected: Boolean, icon: String? = null, onClick: () -> 
         Aioa.tokens.dark -> Modifier.aioaSurface(AioaSurface.glass, PILL).clip(PILL)
         else -> Modifier.clip(PILL).background(c.surfaceAlt)
     }
-    val ink = if (selected) c.background else c.text
+    val fg = if (selected) c.background else c.text
     Row(
-        Modifier.pressable(onClick).height(CHIP_H).then(skin).padding(horizontal = 14.dp),
+        modifier.pressable(onClick).height(CHIP_H).then(skin).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        icon?.let { Icon(it, if (selected) ink else c.textSecondary, 14.dp) }
-        Text(label, ink, 13, weight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+        icon?.let { Icon(it, fg, 14.dp) }
+        Text(label, fg, 13, weight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
     }
 }
 

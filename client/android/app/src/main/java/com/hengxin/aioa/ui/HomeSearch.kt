@@ -10,8 +10,6 @@ import com.hengxin.aioa.kit.SectionTitle
 import com.hengxin.aioa.kit.StateBody
 import com.hengxin.aioa.kit.TopBarSquare
 import com.hengxin.aioa.kit.DialogBackdrop
-import com.hengxin.aioa.kit.page
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,11 +18,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -33,7 +30,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -41,9 +37,13 @@ import androidx.compose.ui.window.DialogProperties
 import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.data.groupKey
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.Glyph
+import com.hengxin.aioa.kit.HomeRow
+import com.hengxin.aioa.kit.HomeSection
+import com.hengxin.aioa.kit.LocalLiuli
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.pointerTap
+import com.hengxin.aioa.kit.TopBarSquare
 import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.ui.chat.GroupAvatar
 import com.hengxin.aioa.ui.chat.SenderAvatar
@@ -101,9 +101,9 @@ fun HomeSearchPage(chat: ChatModel, onOpenGroup: (String) -> Unit, onOpenAt: (St
     val commands by PluginCommands.cache.flow.collectAsState()
     val cHits = remember(q, commands) { q.trim().let { k -> if (k.isEmpty()) emptyList() else commands.filter { it.title.contains(k, ignoreCase = true) }.take(GROUPS_SHOWN) } }
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        DialogBackdrop { Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 14.dp)) {
+        DialogBackdrop { CompositionLocalProvider(LocalLiuli provides true) { Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TopBarSquare("chevron-left", onClose, Modifier.padding(top = 12.dp))
+                TopBarSquare("chevron-left", onClose, Modifier.padding(top = 14.dp))
                 Box(Modifier.weight(1f)) { SearchBox(q, "搜索群, 会话, 消息与插件命令") { q = it } }
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
@@ -136,6 +136,6 @@ fun HomeSearchPage(chat: ChatModel, onOpenGroup: (String) -> Unit, onOpenAt: (St
                     }
                 }
             }
-        } }
+        } } }
     }
 }

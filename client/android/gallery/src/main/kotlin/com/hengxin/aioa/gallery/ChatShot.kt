@@ -4,8 +4,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
-import com.hengxin.aioa.kit.AioaTheme
-import com.hengxin.aioa.kit.Appearance
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
 
@@ -20,9 +18,9 @@ private const val CHAT_EVERY = 2
 fun main(args: Array<String>) {
     val out = File(args.firstOrNull() ?: "build/chat").apply { mkdirs() }
     val frames = File(out, "frames").apply { deleteRecursively(); mkdirs() }
-    for (dark in listOf(true, false)) {
+    for (dark in listOf(true)) {
         val scene = ImageComposeScene((CHAT_W * CHAT_SCALE).toInt(), (CHAT_H * CHAT_SCALE).toInt(), Density(CHAT_SCALE)) {
-            CompositionLocalProvider(LocalDensity provides Density(CHAT_SCALE)) { AioaTheme(Appearance(dark = dark)) { ChatDemo() } }
+            CompositionLocalProvider(LocalDensity provides Density(CHAT_SCALE)) { LiuliStage { ChatDemo() } }
         }
         val keys = mapOf(1_400L to "typing", 5_200L to "agent-read", 7_000L to "agent-tool", 9_000L to "agent-writing", 11_000L to "menu", 12_000L to "toast", 13_600L to "dock", 16_000L to "end")
         var t = 0L

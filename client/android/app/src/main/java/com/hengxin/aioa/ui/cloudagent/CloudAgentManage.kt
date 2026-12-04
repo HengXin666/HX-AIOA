@@ -1,7 +1,7 @@
 package com.hengxin.aioa.ui.cloudagent
 
-import com.hengxin.aioa.kit.CardState
 import com.hengxin.aioa.kit.Field
+import com.hengxin.aioa.kit.CardState
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.StateBody
 import com.hengxin.aioa.kit.Capsule
@@ -87,7 +87,7 @@ internal fun GatewaysDialog(api: CloudAgentApi, onDismiss: () -> Unit, onChanged
         AlertDialog(
             onDismissRequest = { renaming = null },
             title = { Text("改名", c.text, 18) },
-            text = { Field(name, { if (it.length <= NAME_MAX) name = it }, Modifier.fillMaxWidth()) },
+            text = { Field(name, { if (it.length <= NAME_MAX) name = it }) },
             confirmButton = {
                 TextButton({ scope.launch { runCatching { api.rename(g.id, name.trim()) }.onSuccess { renaming = null; changed() }.onFailure { toast(it.message ?: "") } } }, enabled = name.isNotBlank()) { Text("保存", c.accent, 14) }
             },

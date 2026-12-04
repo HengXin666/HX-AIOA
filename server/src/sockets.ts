@@ -26,6 +26,8 @@ export type Attachment = {
   // role=chat (CLI 长连): 能读的群 (通配) 与显示名
   reads?: string[];
   name?: string;
+  // 外接令牌的 WS 监听 (#266): 令牌 id
+  ctx?: string;
   // 握手时带的端与构建号 (#156), 插件界面按它过滤; 老客户端不带
   client?: ClientKind;
   cb?: number;
@@ -102,6 +104,11 @@ export class Sockets {
     if (owner.some((x) => !x.a.bg)) out.add(ownerId);
     for (const [uid, conns] of byUid) if (conns.some((x) => !x.a.bg)) out.add(uid);
     return out;
+  }
+
+  /** 有连接的子号 (含安卓后台连接); 主人另算。 */
+  uids(): string[] {
+    return [...this.idx().byUid.keys()];
   }
 
   /** 这个账号的前台连接最近一次断开的时间, 没记过返回 0。 */

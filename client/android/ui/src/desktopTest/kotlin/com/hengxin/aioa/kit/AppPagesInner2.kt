@@ -115,7 +115,7 @@ fun CfUsageShot() {
             TrendChart(CUM, it, now = 0.62f, plan = PLAN, target = 100f, lo = 0f, ticks = listOf(ChartTick(0f, "08:00"), ChartTick(0.62f, "现在", now = true), ChartTick(1f, "08:00")))
         }
         DataCard("globe", "example.com", "18.4k", unit = "次", meta = "24 小时 · 每小时", delta = "缓存 42%", caption = "6.1 GB · 威胁 12", accent = p.teal, onClick = {}) {
-            StackBars(REQ, HIT, it)
+            StackBars(REQ.zip(HIT) { v, h -> listOf(h, v - h) }, listOf(it, it.copy(alpha = 0.45f)))
         }
         MetaGroup {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

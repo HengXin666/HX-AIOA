@@ -1,30 +1,20 @@
 package com.hengxin.aioa.ui.agents
 
-import androidx.compose.foundation.background
+import com.hengxin.aioa.kit.CodeBlock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.HomeRow
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
@@ -35,10 +25,6 @@ import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.chat.Onboard
 
-private val BOX = RoundedCornerShape(AioaShape.control)
-// 命令块: 等宽 12, 行高 17, 自动换行 (接入语多是长句)
-private const val CODE_SP = 12
-private const val CODE_LINE = 17
 private const val HINT_SP = 12
 private const val KEY_SHOWN = 8
 private const val COMMAND_MARK = "hxaioa"
@@ -99,12 +85,6 @@ fun SendPane(model: ChatModel, group: String, name: String, ob: Onboard) {
     }
 }
 
+// 命令块: Kit 代码块, 不要行号, 自动换行 (接入语多是长句)
 @Composable
-private fun Code(text: String) {
-    val c = Aioa.colors
-    BasicText(
-        text,
-        Modifier.fillMaxWidth().clip(BOX).background(c.surfaceAlt).padding(12.dp),
-        style = TextStyle(color = c.text, fontFamily = FontFamily.Monospace, fontSize = CODE_SP.sp, lineHeight = CODE_LINE.sp),
-    )
-}
+private fun Code(text: String) = CodeBlock(text, lineNumbers = false, wrap = true)

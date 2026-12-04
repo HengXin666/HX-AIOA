@@ -2,12 +2,10 @@ package com.hengxin.aioa.gallery
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -17,6 +15,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.kit.Hairline
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CountChip
 import com.hengxin.aioa.kit.Icon
@@ -74,7 +73,7 @@ private fun ChatRow(ch: Chat, divider: Boolean, modifier: Modifier) {
     val pal = hxPalette()
     val tone: Color = listOf(pal.chart1, pal.chart2, pal.chart3, pal.chart4, pal.chart5).getOrElse(ch.tone - 1) { pal.chart2 }
     Column(modifier.fillMaxWidth().pointerTap {}) {
-        if (divider) Box(Modifier.padding(start = 64.dp).fillMaxWidth().height(1.dp).background(c.border.copy(alpha = 0.5f)))
+        if (divider) Hairline(Modifier.padding(start = 64.dp))
         Row(Modifier.padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Initial(ch.initial, 52, tone)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {

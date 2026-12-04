@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.agents
 
+import com.hengxin.aioa.kit.ListGroup
+import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.MetaChevron
 import com.hengxin.aioa.kit.MetaRow
@@ -29,8 +31,8 @@ import com.hengxin.aioa.kit.ConfirmDialog
 import com.hengxin.aioa.kit.ConfirmTone
 import com.hengxin.aioa.ui.DialogAction
 import com.hengxin.aioa.ui.DialogTitle
+import com.hengxin.aioa.kit.HomeRow
 import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.Panel
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.hxPalette
 import com.hengxin.aioa.ui.ChatModel
@@ -106,9 +108,9 @@ fun AgentSettingsPage(model: ChatModel, group: String, keyId: String, onBack: ()
     // 主人起的显示名 (发送者别名) 优先 (#121)
     val shown = MentionOps.agentName(a)
     GiPage("${Constants.CLOUD_AGENT} 设置", "$shown · ${meta.title ?: group}", onBack) {
-        Panel(Modifier.padding(top = 14.dp).fillMaxWidth()) {
+        ListGroup(Modifier.padding(top = 14.dp)) {
             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                AgentGlyph(agentTone(index), 56, a.sourceId)
+                AgentGlyph(shown, 56, a.sourceId)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(shown, c.text, 20, weight = FontWeight.SemiBold)
                     Text(stateLine(a, state, now) + if (a.pending) " · 指令待更新" else if (a.joined != null) " · 指令已同步" else "", c.textSecondary, 13)

@@ -200,7 +200,7 @@ private fun Label(text: String) = KText(text, Aioa.colors.textSecondary, HINT_SP
 @Composable
 private fun SheetChip(label: String, on: Boolean, dot: Color, onClick: () -> Unit) {
     val c = Aioa.colors
-    Row(Modifier.clip(CircleShape).background(if (on) c.accent.copy(alpha = CHIP_ALPHA) else c.surfaceAlt).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.clip(CircleShape).background(if (on) c.secondaryContainer else c.surfaceAlt).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.padding(end = 6.dp).size(8.dp).clip(RoundedCornerShape(AioaShape.tag / 3)).background(dot))
         KText(label, if (on) c.accent else c.text, 13, weight = if (on) FontWeight.SemiBold else FontWeight.Normal)
         if (on) Icon("check", c.accent, 14.dp, Modifier.padding(start = 4.dp))

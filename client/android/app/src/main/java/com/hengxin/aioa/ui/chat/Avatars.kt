@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.LocalMascot
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -11,8 +12,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
@@ -21,13 +22,13 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.AioaShape
-import com.hengxin.aioa.kit.GlassBox
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.Text
+import com.hengxin.aioa.kit.BrandAvatar
+import com.hengxin.aioa.kit.brandOf
+import com.hengxin.aioa.kit.convAvatarShape
+import com.hengxin.aioa.ui.cloudagent.AvatarImage
+import com.hengxin.aioa.ui.cloudagent.avatarIndex
+import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.net.ApiCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -119,7 +120,7 @@ object Avatars {
     }
 }
 
-/** 群或人的头像: 有图片用图片, 没有 (或还在加载) 用字母头像。 */
+/** 群或人的头像: 有图片用图片, 没有 (或还在加载) 用吉祥物。 */
 @Composable
 fun ChatAvatar(key: String, avatar: String?, size: Dp, modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -130,13 +131,15 @@ fun ChatAvatar(key: String, avatar: String?, size: Dp, modifier: Modifier = Modi
     if (bmp != null) {
         Image(bmp, key, modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
     } else {
-        LetterAvatar(key, size, modifier)
+        // 没传头像: 吉祥物 (App 根提供), 不画字母占位
+        val mascot = LocalMascot.current
+        if (mascot != null) Box(modifier) { mascot(key, size) } else LetterAvatar(key, size, modifier)
     }
 }
 
 /**
- * 群, 单聊或来源会话的头像 (#147): 群资料 avatar (单聊由服务端填对方头像) > 同名来源的发送者头像;
- * 都没有时不再按群散列配色, 统一 kit 玻璃块: 系统来源与 Agent 画图标, 其余写首字 (颜色走令牌)。
+ * 群, 单聊或来源会话的头像 (#147, #256): 群聊圆角方形, 单聊圆形 (琉璃 lists.css §2)。群资料 avatar (单聊由服务端填对方头像) > 同名来源的发送者头像;
+ * 都没有时: Agent 认得出品牌画品牌头像, 其余 (认不出的 Agent, 系统来源, 没照片的群与人) 画吉祥物 (看板娘); 不写首字, 不画通用机器人 / 齿轮之类的线框图标。
  */
 @Composable
 fun GroupAvatar(key: String, meta: ChatMeta?, size: Dp, modifier: Modifier = Modifier) {
@@ -144,15 +147,34 @@ fun GroupAvatar(key: String, meta: ChatMeta?, size: Dp, modifier: Modifier = Mod
     val context = LocalContext.current
     val img by produceState(id?.let { Avatars.cached(it) }, id) { value = id?.let { Avatars.load(context, it) } }
     val bmp = img
-    val icon = Senders.iconOf(key) ?: AGENT_ICON.takeIf { Names.isAgent(key) || (meta?.isDm == true && Names.isAgent(meta.peer)) }
+    val agent = Names.isAgent(key) || (meta?.isDm == true && Names.isAgent(meta.peer))
+    val brand = if (agent) brandOf(meta?.title, key, meta?.peer) else null
+    val group = meta != null && !meta.isDm
     Box(modifier) {
         when {
-            bmp != null -> Image(bmp, key, Modifier.size(size).clip(RoundedCornerShape(AioaShape.control)), contentScale = ContentScale.Crop)
-            icon != null -> GlassGlyph(icon, Aioa.colors.textSecondary, size)
-            else -> GlassBox(size) { Text(initialOf(meta?.title ?: key), Aioa.colors.text, INITIAL_SP, weight = FontWeight.Medium) }
+            bmp != null -> Image(bmp, key, Modifier.size(size).clip(convAvatarShape(group)), contentScale = ContentScale.Crop)
+            brand != null -> BrandAvatar(brand, size)
+            else -> AvatarImage(avatarIndex(key), size)
         }
     }
 }
 
-private const val AGENT_ICON = "bot"
-private const val INITIAL_SP = 15
+/** 自己的头像图: 账号上的 (#139), 没有用旧设置里的 (#142); 都没有或还没拉到时为 null。 */
+@Composable
+fun rememberSelfPhoto(): ImageBitmap? {
+    val face by Me.face.collectAsState()
+    val context = LocalContext.current
+    val img by produceState(face?.let { Avatars.cached(it) }, face) { value = face?.let { Avatars.load(context, it) } }
+    return img
+}
+
+/** 没有账号头像时给自己固定的那张吉祥物。 */
+val selfMascotKey: String get() = Me.uid ?: Me.label
+
+/** 自己的头像 (首页顶栏, 我, 账号页, 身份同一份): 账号头像, 没有时画吉祥物, 不写首字。 */
+@Composable
+fun SelfAvatar(size: Dp, modifier: Modifier = Modifier) {
+    val bmp = rememberSelfPhoto()
+    if (bmp != null) Image(bmp, Me.label, modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
+    else Box(modifier) { AvatarImage(avatarIndex(selfMascotKey), size) }
+}

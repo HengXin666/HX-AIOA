@@ -29,6 +29,12 @@ export function syncSelf(core: Core, channel: string, uid: string): void {
   core.sockets.toUser(uid, core.users.ownerId(), { t: "chat_sync", topic: TOPIC, channel, ...(chat ? { chat } : {}) } satisfies ChatSyncFrame);
 }
 
+/** 只改了某人自己的设置 (提醒): 母号收主人视图, 子号只推给他自己。 */
+export function syncMine(core: Core, channel: string, uid: string): void {
+  if (uid === core.users.ownerId()) syncChat(core, channel, { ownerOnly: true });
+  else syncSelf(core, channel, uid);
+}
+
 /** 已读只推给本人的设备, 不改群资料也不让别人重拉。 */
 export function pushRead(core: Core, uid: string, channel: string, read: number): void {
   core.sockets.toUser(uid, core.users.ownerId(), { t: "chat_read", channel, read } satisfies ChatReadFrame);

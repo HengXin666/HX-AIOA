@@ -216,7 +216,7 @@ private fun ChatView(item: SpaceItem, source: SpaceSource, handler: SpaceHandler
         BasicTextField(
             draft,
             { draft = it },
-            Modifier.weight(1f).clip(BUBBLE_SHAPE).background(c.surfaceAlt).padding(horizontal = 12.dp, vertical = 8.dp),
+            Modifier.weight(1f).liuli(BUBBLE_SHAPE, OverlayTier.input).padding(horizontal = 12.dp, vertical = 8.dp),
             textStyle = TextStyle(color = c.text, fontSize = 14.sp),
             cursorBrush = SolidColor(c.accent),
             singleLine = true,

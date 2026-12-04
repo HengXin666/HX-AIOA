@@ -30,6 +30,7 @@ npm run dev
 | `src/core/presence.ts` | `presence` 帧 (在听 / 在输入), 按 `until` 本地过期 |
 | `src/core/resources.ts` | `probes` / `hosts` / `metric` 帧, 每个主体一个 `SeriesBuffer`, `watch` 整体替换 |
 | `src/core/files.ts` | 附件: 换带票据的下载地址, 新标签打开 (先开空白页再导到 blob) |
+| `src/core/hubmedia.ts` | 云 Agent 附件的 Hub 代理地址: 带凭证取成 blob 显示 / 新标签打开, 取不到显示 "云端暂未提供下载" |
 | `src/charts/` | 图表层: `palette.ts` (令牌取色 + 对比度补正, 移植自安卓 `ChartPalette.kt`), `source.ts` (时序缓冲), `timechart.ts` (Canvas 时序图), `TimeSeries.tsx` (图例与悬停提示), `svg.tsx` (迷你图, 环, 热力格) |
 | `src/app/` | hash 路由 (`router.ts`) 与 hooks (`useSyncExternalStore` 订阅 core) |
 | `src/ui/` | 页面与组件: `Shell` (三档布局, 快捷键), `ChatList`, `Conversation` + `Composer` + `MessageItem` / `MessageParts`, `Inspector` (群资料), `CommandPalette`, `Overview`, `Settings`, `resources/` (主机, CF 额度, GitHub) |

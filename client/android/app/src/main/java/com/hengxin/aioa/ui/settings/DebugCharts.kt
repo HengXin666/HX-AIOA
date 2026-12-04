@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.Card
 import com.hengxin.aioa.kit.BigReadout
 import com.hengxin.aioa.kit.ChartTick
 import com.hengxin.aioa.kit.RankBars
@@ -22,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
@@ -38,7 +38,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CountUp
-import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.hxPalette
 import com.hengxin.aioa.link.BatteryLog
@@ -90,7 +89,16 @@ fun HttpVisual(lines: List<String>) {
     }
 }
 
-/** 排行条: 前 5 个, 刻度条长按最大值。 */
+@Composable
+private fun Kpi(n: Int, label: String, tone: Color, modifier: Modifier) {
+    // 琉璃内嵌小卡 (Kit Card 在 LocalLiuli 下), 语义色只留在数字上
+    Card(modifier) {
+        CountUp(n, 17, tone)
+        Text(label, Aioa.colors.textSecondary, 11)
+    }
+}
+
+/** 横条排行: 前 5 个, 条长按最大值。 */
 @Composable
 private fun Bars(title: String, data: Map<String, Long>, unit: String, color: Color) {
     val c = Aioa.colors

@@ -1,11 +1,12 @@
-import type { CloudMedia, CloudMessageBlock } from "@hx-aioa/protocol";
+import { type CloudMedia, type CloudMessageBlock, cloudMediaIsImage, isCloudMediaHubUrl } from "@hx-aioa/protocol";
 import { Markdown, StatusPill, ToolCall, WorkingIndicator } from "@hx/ui/agent";
 import type { ToolStatus } from "@hx/ui/agent";
 import { Alert, AlertDescription } from "@hx/ui/ui/alert";
 import { Badge } from "@hx/ui/ui/badge";
 import { CheckSquare, Copy, CornerUpLeft, Forward } from "lucide-react";
-import { memo } from "react";
+import { type MouseEvent, memo, useState } from "react";
 import { toast } from "sonner";
+import { hubBlob, MEDIA_GONE } from "../../core/hubmedia";
 import { fullTime, useChatTimeAbsolute } from "../../core/plugin-ext";
 import { shortTime } from "../ChatList";
 import { ChatRow, type RowAction } from "../chat-view";
@@ -13,6 +14,7 @@ import { MediaLink, richText, sizeText } from "../MessageParts";
 import { UserAvatar } from "../UserAvatar";
 import { AccountAvatar } from "./Avatar";
 import type { CaRow } from "./chatRows";
+import { ImageViewer } from "./ImageViewer";
 
 const TOOL_STATUS: Record<"running" | "done" | "error", ToolStatus> = { running: "running", done: "success", error: "error" };
 
@@ -35,10 +37,46 @@ function Block({ b, id, streaming }: { b: CloudMessageBlock; id: string; streami
   }
 }
 
-// 云端附件: 群聊同款缩略图 / 文件卡 (点开新标签页); 云端没给地址 (内部引用) 时如实说
+// 没说清类型的 Hub 附件: 先取回看响应类型, 是图片就进查看器, 否则存到本机 (已不在点击当下, 不能再开新标签)
+const UNKNOWN_TYPE = /^(application\/octet-stream)?$/i;
+const bareType = (mime?: string) => (mime ?? "").split(";")[0]!.trim();
+
+async function probeHub(url: string, name: string, view: () => void): Promise<void> {
+  const blob = await hubBlob(url);
+  if (!blob) throw new Error(MEDIA_GONE);
+  const type = (await (await fetch(blob)).blob()).type;
+  if (type.startsWith("image/")) return view();
+  const a = document.createElement("a");
+  a.href = blob;
+  a.download = name;
+  a.click();
+}
+
+// 云端附件: 群聊同款缩略图 / 文件卡; 图片 (kind, 类型或扩展名任一认出) 点开进查看器 (缩放平移, 右上可新标签打开),
+// 文件点开新标签页, 类型不明的 Hub 附件按响应类型决定; 没有地址或代理取不到时如实说
 function Media({ x }: { x: CloudMedia }) {
-  const sub = [x.mime, x.size === undefined ? "" : sizeText(x.size), x.url ? "" : "云端暂未提供下载"].filter(Boolean).join(" · ");
-  return <MediaLink image={x.kind === "image"} name={x.name || (x.kind === "image" ? "图片" : "文件")} url={x.url} sub={sub} />;
+  const [view, setView] = useState(false);
+  const image = cloudMediaIsImage(x.kind, x.mime ?? "", [x.name ?? ""]);
+  const sub = [x.mime, x.size === undefined ? "" : sizeText(x.size), x.url ? "" : MEDIA_GONE].filter(Boolean).join(" · ");
+  const name = x.name || (image ? "图片" : "文件");
+  const link = <MediaLink image={image} name={name} url={x.url} sub={sub} />;
+  const probe = !image && x.url && isCloudMediaHubUrl(x.url) && UNKNOWN_TYPE.test(bareType(x.mime)) ? x.url : null;
+  if (!x.url || (!image && !probe)) return link;
+  const onClick = (e: MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (probe) void probeHub(probe, name, () => setView(true)).catch((err: Error) => toast.error(err.message));
+    else setView(true);
+  };
+  // 查看器放在拦截外面: 弹层经 portal 但 React 事件仍按组件树冒泡, 放里面会被这里吞掉点击
+  return (
+    <>
+      <span className="contents" onClickCapture={onClick}>
+        {link}
+      </span>
+      {view && <ImageViewer url={x.url} name={name} onClose={() => setView(false)} />}
+    </>
+  );
 }
 
 export type CaRowActions = {

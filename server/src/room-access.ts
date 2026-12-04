@@ -51,22 +51,28 @@ export function closedRoom(channel: string): string | null {
   return selfOwnerOf(channel) ? ERR_SELF_ROOM : null;
 }
 
+// 我对本群的提醒; muted 只给还没改读 notify 的旧端
+function notifyView(core: Core, uid: string, channel: string): Pick<ChatMeta, "notify" | "muted"> {
+  const notify = core.projects.notifyMode(uid, channel);
+  return notify ? { notify, ...(notify === "mute" ? { muted: true } : {}) } : {};
+}
+
 const withRead = (view: ChatMeta, read: number): ChatMeta => (read > (view.read ?? 0) ? { ...view, read } : view);
 
-// 子号看到的群资料: 共享的标题头像 + 自己的置顶免打扰已读; Agent 等主人私有字段不给
+// 子号看到的群资料: 共享的标题头像 + 自己的置顶, 提醒与已读; Agent 等主人私有字段不给
 export function memberView(core: Core, grp: string, uid: string): ChatMeta | null {
   const m = core.rooms.member(grp, uid);
   if (!m) return null;
   const meta = core.chats.chat(grp) ?? { channel: grp, updated: m.joined };
   const { agents: _a, pinned: _p, muted: _m, read: _r, digest: _d, ...shared } = meta;
-  const view = { ...shared, ...m.prefs, role: m.role, members: core.rooms.count(grp) + 1, updated: Math.max(meta.updated, m.joined) };
+  const view = { ...shared, ...m.prefs, ...notifyView(core, uid, grp), role: m.role, members: core.rooms.count(grp) + 1, updated: Math.max(meta.updated, m.joined) };
   return dmView(core, withRead(view, core.chats.reads.get(uid, grp)), uid);
 }
 
 // 主人看到的群资料: 多人群补上身份与人数, 已读取 chat_read, Agent 活跃合进内存里较新的
 export function ownerView(core: Core, meta: ChatMeta, reads?: Map<string, number>): ChatMeta {
   const owner = core.users.ownerId();
-  let view = withRead(meta, reads ? (reads.get(meta.channel) ?? 0) : core.chats.reads.get(owner, meta.channel));
+  let view = withRead({ ...meta, ...notifyView(core, owner, meta.channel) }, reads ? (reads.get(meta.channel) ?? 0) : core.chats.reads.get(owner, meta.channel));
   const live = (a: ChatAgent) => core.chats.active.get(a.keyId) ?? 0;
   const agents = view.agents ?? [];
   if (agents.some((a) => live(a) > (a.active ?? 0))) view = { ...view, agents: agents.map((a) => (live(a) > (a.active ?? 0) ? { ...a, active: live(a) } : a)) };

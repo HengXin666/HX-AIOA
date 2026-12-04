@@ -1,0 +1,39 @@
+import { DM_PROJECT_ID, NOTIFY_ALL_SETTING, SOURCE_TYPE_USER, domainTarget, notifyOf, type Envelope, type NotifyMode } from "@hx-aioa/protocol";
+import type { Core } from "../core";
+import { ownerSees } from "../room-access";
+import { groupOf } from "../store";
+
+const SOURCE_TYPE_AGENT = "agent";
+// 按提醒设置判定的只有人与 Agent 在群里说的话; 告警与数据照规则推 (以后走铃铛, #270)
+const CHAT_SOURCES: ReadonlySet<string> = new Set([SOURCE_TYPE_USER, SOURCE_TYPE_AGENT]);
+
+/** 群成员才收推送与能设提醒: 母号看得到全部群, 但群在项目里时要是项目成员。 */
+export function notifyMember(core: Core, grp: string, uid: string): boolean {
+  if (uid !== core.users.ownerId()) return !!core.rooms.member(grp, uid);
+  if (!ownerSees(core, grp)) return false;
+  const project = core.projects.projectOf(grp);
+  return !project || project === DM_PROJECT_ID || !!core.projects.projectRole(project, uid);
+}
+
+/** 推送判定 (#259) 只在这里; all 为个人设置 "所有消息都提醒"。 */
+export function notifies(core: Core, ev: Envelope, uid: string, all: boolean): boolean {
+  const grp = groupOf(ev);
+  if (!grp || !CHAT_SOURCES.has(ev.source.type ?? "")) return true;
+  if (!notifyMember(core, grp, uid)) return false;
+  const domain = core.projects.placeOf(grp)?.domain;
+  const modes: Record<string, NotifyMode> = {};
+  for (const target of [grp, ...(domain ? [domainTarget(domain)] : [])]) {
+    const mode = core.projects.notifyMode(uid, target);
+    if (mode) modes[target] = mode;
+  }
+  // 只有母号能接入 Agent, 所以 Agent 的消息都算母号自己的
+  const agents = new Set(uid === core.users.ownerId() && ev.source.type === SOURCE_TYPE_AGENT ? [ev.source.id] : []);
+  const msg = { channel: grp, src: ev.source.id, ...(domain ? { domain } : {}), ...(ev.by ? { by: ev.by } : {}), ...(ev.mentions ? { mentions: ev.mentions } : {}) };
+  return notifyOf(msg, { uid, agents }, { all, modes });
+}
+
+/** 兜底推送只到母号的设备: 按母号的提醒设置判定。 */
+export async function ownerNotified(core: Core, ev: Envelope): Promise<boolean> {
+  const all = (await core.config.settings())[NOTIFY_ALL_SETTING] === true;
+  return notifies(core, ev, core.users.ownerId(), all);
+}

@@ -17,9 +17,8 @@ import com.hengxin.aioa.ui.ErrorNote
 import com.hengxin.aioa.ui.chat.AvatarUploads
 import com.hengxin.aioa.ui.chat.UploadingAvatar
 import com.hengxin.aioa.ui.chat.rememberAvatarPicker
-import com.hengxin.aioa.ui.chat.ChatAvatar
+import com.hengxin.aioa.ui.chat.SelfAvatar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -73,8 +72,6 @@ fun AccountPage(model: SettingsModel, onChanged: () -> Unit, onBack: (() -> Unit
     var oldPw by remember { mutableStateOf("") }
     var newPw by remember { mutableStateOf("") }
     val c = Aioa.colors
-    // 账号头像与侧栏, 我的页账号卡同一来源 (#144): 账号上的 user.avatar, 没有用旧设置里的
-    val avatar by com.hengxin.aioa.data.Me.face.collectAsState()
     // 上传在应用级作用域里跑 (#125): 离开页面继续, 回来接着看进度与结果
     val job = AvatarUploads.jobs[AvatarUploads.ME]
     val upload = { bytes: ByteArray ->
@@ -157,7 +154,7 @@ fun AccountPage(model: SettingsModel, onChanged: () -> Unit, onBack: (() -> Unit
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     UploadingAvatar(job, ACCOUNT_AVATAR, Modifier.clickable(enabled = job?.running != true) { pickAvatar() }) {
-                        ChatAvatar(session.name, avatar, ACCOUNT_AVATAR)
+                        SelfAvatar(ACCOUNT_AVATAR)
                     }
                     com.hengxin.aioa.kit.Text("点头像更换", c.textSecondary, 12, Modifier.padding(top = 4.dp))
                     job?.error?.let { e ->

@@ -89,6 +89,11 @@ test("事件流: activity / status 变成账号忙闲, delta 带会话与附件,
   assert.deepEqual(m, { type: "message", agentId: "b1", messageId: "r1", accountId: "a1", role: "assistant", text: "完成", tools: [{ id: "t", name: "search", status: "done" }], createdAt: 5 });
   assert.deepEqual(ev({ type: "typing", botId: "b1", isTyping: true }), { type: "typing", agentId: "b1", active: true });
   assert.equal(ev({ type: "message_delta", messageId: "x", text: "无主" }), null);
+  // BotArk 转发的 Hark 实时动态与逐字 (#248): projectId 指会话, 逐字给到目前为止的全文, 最后一帧 done
+  assert.deepEqual(ev({ type: "activity", accountId: "a1", projectId: "p1", conversationId: "p1", busy: true, text: "Searching the web", at: 1 }), { type: "busy", accountId: "a1", projectId: "p1", busy: true, text: "Searching the web" });
+  assert.deepEqual(ev({ type: "activity", accountId: "a1", projectId: "p1", busy: false }), { type: "busy", accountId: "a1", projectId: "p1", busy: false });
+  assert.deepEqual(ev({ type: "message_delta", accountId: "a1", projectId: "p1", messageId: "hark_r2", text: "你好世界", full: true, done: true, seq: 3 }), { type: "delta", agentId: "", messageId: "hark_r2", text: "你好世界", accountId: "a1", projectId: "p1", done: true });
+  assert.equal("done" in ev({ type: "message_delta", accountId: "a1", messageId: "r3", text: "x", done: false })!, false);
 });
 
 test("消息渲染: 只有附件不塞空文本块, 摘要写进 text; 什么都没有时 blocks 为空", () => {
@@ -148,4 +153,18 @@ test("通知带 open: data.open 与 data.url = navHref; plugin 目标只能指�
   const ag = pushOf({ agent: "Codex", host: "h 1", sid: "s1", rid: "r", cwd: "/a/b", tool: { title: "跑命令", kind: "exec" } } as never);
   assert.deepEqual(ag.open, { to: "agent-gui", host: "h 1", session: "s1" });
   assert.equal(ag.url, "/#/agent/gui/h%201/s1");
+});
+
+test("回调没到的运行: 最新一页已有完整回复就算完成, 还在跑的与别的会话不动", async () => {
+  const { repliedRuns } = await import("../src/cloud-agent/render");
+  const run = (messageId: string, projectId: string, status = "running") => ({ messageId, accountId: "a1", projectId, text: "t", at: 1, status }) as never;
+  const msgs = [
+    { id: "u1", role: "user", text: "q", blocks: [], createdAt: 1 },
+    { id: "r1", role: "assistant", text: "好", blocks: [{ type: "markdown", text: "好" }], createdAt: 2 },
+    { id: "u2", role: "user", text: "q2", blocks: [], createdAt: 3 },
+    { id: "r2", role: "assistant", text: "", blocks: [{ type: "status", state: "working" }], createdAt: 4 },
+  ] as never[];
+  const runs = [run("u1", "p1"), run("u2", "p1"), run("u1", "p2"), run("u0", "p1", "done")];
+  assert.deepEqual(repliedRuns(runs, msgs, "a1", "p1"), [{ messageId: "u1", replyId: "r1" }]);
+  assert.deepEqual(repliedRuns(runs, msgs, "a2", "p1"), []);
 });

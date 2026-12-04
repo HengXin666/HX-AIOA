@@ -4,6 +4,7 @@ import com.hengxin.aioa.kit.Capsule
 import com.hengxin.aioa.ui.settings.rememberWallpaper
 import com.hengxin.aioa.kit.page
 import com.hengxin.aioa.kit.WallpaperHost
+import com.hengxin.aioa.kit.LocalMascot
 import androidx.compose.runtime.CompositionLocalProvider
 import android.Manifest
 import android.annotation.SuppressLint
@@ -22,8 +23,10 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -40,6 +43,7 @@ import com.hengxin.aioa.R
 import com.hengxin.aioa.config.AppearanceStore
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.AioaTheme
+import com.hengxin.aioa.kit.LocalReduceMotion
 import com.hengxin.aioa.update.AutoUpdate
 import com.hengxin.aioa.update.ReleaseNote
 import com.hengxin.aioa.update.ReleaseNotes
@@ -88,12 +92,13 @@ class MainActivity : ComponentActivity() {
             val theme by PluginTheme.flow.collectAsState()
             val pluginRev by PluginEvents.rev.collectAsState()
             LaunchedEffect(pluginRev, chat.online) { if (chat.configured && chat.online) PluginContrib.refresh(this@MainActivity) }
-            val appearance = prefs.resolve().copy(theme = theme)
-            AioaTheme(appearance) { WallpaperHost(rememberWallpaper(prefs)) {
+            val wall = rememberWallpaper(prefs)
+            val appearance = prefs.resolve().copy(theme = theme, dynamic = rememberMonet(), liuli = rememberLiuli(wall))
+            AioaTheme(appearance) { CompositionLocalProvider(LocalReduceMotion provides rememberReduceMotion(), LocalMascot provides Mascot) { WallpaperHost(wall) {
                 SystemBars(appearance.dark)
                 AioaMaterial(appearance.dark) {
                     // 文本里的链接 (Markdown 等) 也进内置浏览器
-                    CompositionLocalProvider(LocalUriHandler provides uriHandler) { Surface(color = Aioa.colors.page) {
+                    CompositionLocalProvider(LocalUriHandler provides uriHandler) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) {
                         if (!chat.configured) {
                             // 首次配置保存后进入主界面; 之后的修改都在 "我的" 里
                             SettingsScreen(settings, joinCode) {
@@ -103,7 +108,7 @@ class MainActivity : ComponentActivity() {
                         } else {
                             Shell(chat, { settings }, actions, prefs, { next ->
                                 prefs = next
-                                AppearanceStore.save(this, next)
+                                AppearanceStore.save(this@MainActivity, next)
                             }, ::showHistory)
                         }
                         val ready by AutoUpdate.ready.collectAsState()
@@ -112,7 +117,7 @@ class MainActivity : ComponentActivity() {
                         }
                     } }
                 }
-            } }
+            } } }
         }
     }
 

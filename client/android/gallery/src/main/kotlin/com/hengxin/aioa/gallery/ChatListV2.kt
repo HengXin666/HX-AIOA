@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,6 +21,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.kit.page
+import com.hengxin.aioa.kit.liuliWash
+import com.hengxin.aioa.kit.Hairline
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CountChip
 import com.hengxin.aioa.kit.HomeTopBar
@@ -73,7 +75,7 @@ internal fun toneOf(i: Int): Color {
 @Composable
 fun ChatListV2() {
     val c = Aioa.colors
-    Column(Modifier.fillMaxSize().background(c.background)) {
+    Column(Modifier.fillMaxSize().background(c.page)) {
         HomeDemoBars("chat")
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
             Row(Modifier.padding(top = 12.dp, bottom = 4.dp).enter(0), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -101,7 +103,7 @@ fun ChatListV2() {
 @Composable
 fun DomainDemo() {
     val c = Aioa.colors
-    Column(Modifier.fillMaxSize().background(c.background)) {
+    Column(Modifier.fillMaxSize().background(c.page)) {
         SubBar("开发", "域 · 5 个群 · 3 条未读")
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
             listOf(
@@ -120,7 +122,7 @@ fun DomainDemo() {
 private fun DomainAvatar(tone: Color) {
     val c = Aioa.colors
     Box(Modifier.size(52.dp)) {
-        Box(Modifier.size(40.dp).offset(10.dp, 0.dp).clip(RoundedCornerShape(11.dp)).background(tone.copy(alpha = 0.12f)))
+        Box(Modifier.size(40.dp).offset(10.dp, 0.dp).liuliWash(RoundedCornerShape(11.dp)))
         Box(Modifier.size(44.dp).offset(0.dp, 8.dp).clip(RoundedCornerShape(12.dp)).background(c.surfaceAlt), contentAlignment = Alignment.Center) {
             Icon("layers", tone, 20.dp)
         }
@@ -132,7 +134,7 @@ internal fun ConvRow(r: Row2, pinned: Boolean, divider: Boolean, modifier: Modif
     val c = Aioa.colors
     val tone = toneOf(r.tone)
     Column(modifier.fillMaxWidth().pointerTap {}) {
-        if (divider) Box(Modifier.padding(start = 64.dp).fillMaxWidth().height(1.dp).background(c.border.copy(alpha = 0.5f)))
+        if (divider) Hairline(Modifier.padding(start = 64.dp))
         Row(Modifier.padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (r.domain > 0) DomainAvatar(tone) else Initial(r.initial, 52, tone)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
