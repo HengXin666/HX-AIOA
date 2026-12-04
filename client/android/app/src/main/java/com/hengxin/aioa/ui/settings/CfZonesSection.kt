@@ -1,18 +1,5 @@
 package com.hengxin.aioa.ui.settings
 
-import com.hengxin.aioa.kit.DataCard
-import com.hengxin.aioa.kit.RankBars
-import com.hengxin.aioa.kit.RankItem
-import com.hengxin.aioa.kit.Readout
-import com.hengxin.aioa.kit.Readouts
-import com.hengxin.aioa.kit.StackBars
-import com.hengxin.aioa.kit.TickLegend
-import com.hengxin.aioa.kit.TickMeter
-import com.hengxin.aioa.kit.TickPart
-import com.hengxin.aioa.kit.chartPalette
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row

@@ -1,8 +1,5 @@
 package com.hengxin.aioa.ui.settings
 
-import com.hengxin.aioa.kit.ChartTick
-import com.hengxin.aioa.kit.DataCard
-import com.hengxin.aioa.kit.TrendChart
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -24,8 +21,6 @@ import com.hengxin.aioa.kit.DataCard
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.MetaRow
 import com.hengxin.aioa.kit.TrendChart
-import com.hengxin.aioa.kit.ComboKind
-import com.hengxin.aioa.kit.ComboSeries
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.chartPalette
 import org.json.JSONArray
@@ -167,7 +162,6 @@ private fun SeriesCard(s: CfTlSeries, tl: CfTimelineData) {
             s.cumulative.take(cur + 1), tint, now = now, plan = s.projected.drop(cur + 1).map { it ?: 0f }.takeIf { p -> p.isNotEmpty() && p.any { it > 0f } }.orEmpty(),
             target = s.limit?.toFloat(), lo = 0f, ticks = ticks, fmt = ::short,
         )
-        TrendChart(past, accent, now = now, plan = plan, target = s.limit?.toFloat(), lo = 0f, ticks = ticks, fmt = fmt)
     }
 }
 

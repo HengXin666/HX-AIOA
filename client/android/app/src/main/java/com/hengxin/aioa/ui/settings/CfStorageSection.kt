@@ -1,8 +1,5 @@
 package com.hengxin.aioa.ui.settings
 
-import androidx.compose.ui.text.font.FontWeight
-import com.hengxin.aioa.kit.GlassBox
-import com.hengxin.aioa.kit.MetaRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -84,7 +81,10 @@ fun CfStorageSection() {
             }
             val stores = b.optJSONArray("stores").objs()
             if (stores.isNotEmpty()) SettingsGroup("桶与数据库") {
-                Column(Modifier.padding(vertical = 4.dp)) { stores.forEach { StoreRow(it) } }
+                stores.forEachIndexed { i, s ->
+                    if (i > 0) RowDivider(false)
+                    StoreRow(s)
+                }
             }
         }
     }

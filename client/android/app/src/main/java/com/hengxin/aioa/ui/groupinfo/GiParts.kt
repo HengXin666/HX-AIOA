@@ -45,7 +45,6 @@ import com.hengxin.aioa.kit.MetaChevron
 import com.hengxin.aioa.kit.MetaGroup
 import com.hengxin.aioa.kit.MetaRow
 import com.hengxin.aioa.kit.PAGE_MARGIN
-import com.hengxin.aioa.kit.PageBar
 import com.hengxin.aioa.kit.SectionTitle
 import com.hengxin.aioa.kit.TopBarRound
 import com.hengxin.aioa.kit.Icon

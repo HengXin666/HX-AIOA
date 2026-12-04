@@ -43,7 +43,6 @@ import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.kit.LocalLiuli
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.TopBarSquare
 import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.ui.chat.GroupAvatar
 import com.hengxin.aioa.ui.chat.SenderAvatar

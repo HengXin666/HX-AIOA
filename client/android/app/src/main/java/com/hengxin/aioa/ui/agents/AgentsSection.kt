@@ -1,8 +1,6 @@
 package com.hengxin.aioa.ui.agents
 
 import com.hengxin.aioa.kit.HomeSection
-import com.hengxin.aioa.kit.MetaRow
-import com.hengxin.aioa.ui.groupinfo.GiSection
 import com.hengxin.aioa.Constants
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -33,7 +31,7 @@ import com.hengxin.aioa.ui.chat.ChatAgent
 import com.hengxin.aioa.ui.groupinfo.AgentGlyph
 import com.hengxin.aioa.ui.groupinfo.GiNote
 
-private const val GLYPH = 40
+private const val GLYPH = 28
 
 /** Agent 的颜色: 按在群里的顺序轮换图表色。 */
 @Composable
@@ -63,7 +61,7 @@ fun AgentsSection(model: ChatModel, group: String, agents: List<ChatAgent>, open
     val now = rememberNow()
     val listening = model.groups.presence.listening(group, now)
     var wizard by remember { mutableStateOf(false) }
-    GiSection(Constants.CLOUD_AGENT, agents.size, action = "接入", onAction = { wizard = true }) {
+    HomeSection(Constants.CLOUD_AGENT, agents.size, action = "接入", onAction = { wizard = true }) {
         if (agents.isEmpty()) GiNote("群 Agent 是你自己的 AI (本地的或云端定时跑的都行): 接入后它在这个群里收你的话, 干活, 引用回复结果。点 \"接入\", 写一句任务, 把生成的接入语发给它就好。")
         agents.forEachIndexed { i, a -> AgentLine(group, a, a.keyId in listening, i, now) { openAgent(a.keyId) } }
     }
@@ -88,7 +86,8 @@ private fun AgentLine(group: String, a: ChatAgent, listening: Boolean, i: Int, n
                 Icon("eye", c.textSecondary, 12.dp)
                 Text("${a.reads.size}", c.textSecondary, 11)
             }
-        },
-        onClick = onClick,
-    )
+            SkillMarks(group, a, now)
+            AgentStateTag(a, state, bad != null)
+        }
+    }
 }

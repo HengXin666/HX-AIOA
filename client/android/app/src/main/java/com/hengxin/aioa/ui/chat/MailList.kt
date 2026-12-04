@@ -1,10 +1,5 @@
 package com.hengxin.aioa.ui.chat
 
-import com.hengxin.aioa.kit.CardState
-import com.hengxin.aioa.kit.CountChip
-import com.hengxin.aioa.kit.SoftTag
-import com.hengxin.aioa.kit.StateBody
-import com.hengxin.aioa.kit.Paragraph
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,8 +17,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Text
-import com.hengxin.aioa.kit.Text as KitText
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -88,7 +81,11 @@ fun MailList(s: MailState, refresh: () -> Unit, loadMore: () -> Unit) {
 @Composable
 private fun EmptyMail(text: String) {
     val c = Aioa.colors
-    Box(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 80.dp)) { StateBody(CardState.Empty, text) {} }
+    Column(Modifier.fillMaxWidth().padding(top = 80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon("inbox", c.textSecondary, 40.dp)
+        Spacer(Modifier.height(10.dp))
+        KitText(text, c.textSecondary, 15, maxLines = Int.MAX_VALUE)
+    }
 }
 
 @Composable
@@ -200,8 +197,7 @@ private fun otpLeft(ts: Long, until: Long?, now: Long): String {
 
 private const val OTP_FRESH_MS = 15 * 60_000L
 private const val OTP_TICK_MS = 1_000L
-private const val OTP_AVATAR = 40
-private const val OTP_SP = 28
+private const val OTP_AVATAR = 36
 private const val MINUTE_MS = 60_000L
 private const val OTP_SP = 28
 private const val GITHUB = "GitHub"

@@ -1,9 +1,5 @@
 package com.hengxin.aioa.ui.settings
 
-import androidx.compose.ui.text.font.FontWeight
-import com.hengxin.aioa.kit.TickMeter
-import com.hengxin.aioa.kit.TickPart
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
