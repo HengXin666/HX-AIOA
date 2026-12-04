@@ -18,8 +18,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
-import com.hengxin.aioa.kit.AioaTheme
-import com.hengxin.aioa.kit.Appearance
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
 
@@ -64,14 +62,14 @@ private val HAIRLINE_W = 1.dp
 
 fun main(args: Array<String>) {
     val out = File(args.firstOrNull() ?: "build/pages").apply { mkdirs() }
-    for (dark in listOf(true, false)) for ((name, page) in PAGE_SCREENS) {
+    for ((name, page) in PAGE_SCREENS) {
         val scene = ImageComposeScene((P_W * P_SCALE).toInt(), (P_H * P_SCALE).toInt(), Density(P_SCALE)) {
-            CompositionLocalProvider(LocalDensity provides Density(P_SCALE)) { AioaTheme(Appearance(dark = dark)) { page() } }
+            CompositionLocalProvider(LocalDensity provides Density(P_SCALE)) { LiuliStage { page() } }
         }
         var t = 0L
         while (t < P_SETTLE_MS) { scene.render(t * 1_000_000); t += P_FRAME_MS }
         val image = scene.render(P_SETTLE_MS * 1_000_000)
-        File(out, "$name-${if (dark) "dark" else "light"}.png").writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+        File(out, "$name-dark.png").writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
         scene.close()
     }
     println("输出到 ${out.path}")

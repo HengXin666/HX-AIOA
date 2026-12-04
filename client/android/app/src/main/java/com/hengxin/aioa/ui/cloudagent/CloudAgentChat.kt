@@ -135,7 +135,7 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
             val server = page.messages
             if (curChat != at) return null
             loadErr = ""
-            list = server
+            list = keepShown(list.orEmpty(), server)
             older = seenLatest(older, page)
             server
         } catch (e: CancellationException) {
@@ -212,7 +212,7 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
                     delay(DONE_RETRY_MS)
                     load()
                 }
-                if (live?.messageId?.let { it in settling } == true) live = null
+                live?.takeIf { it.messageId in settling }?.let { s -> list = list?.let { withLive(it, s.messageId, s.text) }; live = null }
             }
             settling = emptySet()
         }
@@ -362,6 +362,7 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
         room.subtitle = if (busyHere) liveText ?: WORKING_TEXT else headline(h.stream, h.quota?.q, account)
         room.live = busyHere
         room.running = busyHere && session != null
+        room.names = false
         room.hint = if (session == null) "先选一个会话" else if (busyHere) "运行中, 发送会插话给 Agent" else "发给 ${account.label}"
         room.docked = listOf(DockedAgent(agent, busyHere, if (busyHere) liveText ?: WORKING_TEXT else cur?.titleText().orEmpty()))
     }

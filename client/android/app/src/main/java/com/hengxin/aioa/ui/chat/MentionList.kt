@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.Liuli
+import com.hengxin.aioa.kit.overlayGlass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -18,9 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.AioaShape
@@ -31,16 +31,14 @@ import com.hengxin.aioa.kit.pointerTap
 
 private val LIST_MAX = 280.dp
 private val FACE = 32.dp
-private const val CARD_R = 16
 
 /** 输入 "@" 弹出的选择卡: 全体成员, Agent, 真人。 */
 @Composable
 fun MentionList(list: List<MentionTarget>, onPick: (MentionTarget) -> Unit) {
     val c = Aioa.colors
-    val shape = RoundedCornerShape(CARD_R.dp)
+    val shape = RoundedCornerShape(Liuli.radius)
     Column(
-        Modifier.padding(horizontal = 10.dp, vertical = 6.dp).fillMaxWidth().shadow(16.dp, shape).clip(shape).background(c.popover)
-            .border(1.dp, c.border.copy(alpha = 0.6f), shape).heightIn(max = LIST_MAX).verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
+        Modifier.padding(horizontal = 10.dp, vertical = 6.dp).fillMaxWidth().overlayGlass(shape).heightIn(max = LIST_MAX).verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
     ) {
         Text(if (list.isEmpty()) "没有匹配的人或群 Agent" else "选择要 @ 的人", c.textSecondary, 12, Modifier.padding(start = 14.dp, top = 4.dp, bottom = 4.dp))
         list.forEach { t ->
@@ -63,15 +61,3 @@ fun MentionList(list: List<MentionTarget>, onPick: (MentionTarget) -> Unit) {
         }
     }
 }
-
-/** Agent 头像: 圆角方块 + 机器人图标 (只有真人头像是圆的)。 */
-@Composable
-fun AgentFace(tone: Color, size: Dp, modifier: Modifier = Modifier) {
-    Box(modifier.size(size).clip(RoundedCornerShape(size * AGENT_R)).background(tone.copy(alpha = AGENT_BG)), contentAlignment = Alignment.Center) {
-        Icon("bot", tone, size * AGENT_ICON)
-    }
-}
-
-private const val AGENT_R = 0.3f
-private const val AGENT_BG = 0.18f
-private const val AGENT_ICON = 0.5f

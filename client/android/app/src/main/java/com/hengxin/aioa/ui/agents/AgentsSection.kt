@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.agents
 
+import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.Constants
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +21,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.SoftTag
 import com.hengxin.aioa.kit.Text
@@ -30,7 +30,6 @@ import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.chat.ChatAgent
 import com.hengxin.aioa.ui.groupinfo.AgentGlyph
 import com.hengxin.aioa.ui.groupinfo.GiNote
-import com.hengxin.aioa.ui.groupinfo.LINE_ALPHA
 
 private const val GLYPH = 28
 
@@ -75,13 +74,12 @@ private fun AgentLine(group: String, a: ChatAgent, listening: Boolean, i: Int, n
     val state = stateOf(a, listening)
     val bad = agentAccess(a, now, listening, group).issues.firstOrNull { it.level == AccessLevel.ERROR }
     Column(Modifier.fillMaxWidth().pressable(onClick)) {
-        if (i > 0) Box(Modifier.padding(start = 54.dp).fillMaxWidth().height(1.dp).background(c.border.copy(alpha = LINE_ALPHA)))
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            AgentGlyph(agentTone(i), GLYPH, a.sourceId)
+            AgentGlyph(com.hengxin.aioa.ui.chat.MentionOps.agentName(a), GLYPH, a.sourceId)
             Text(com.hengxin.aioa.ui.chat.MentionOps.agentName(a), c.text, 15, Modifier.padding(start = 4.dp), weight = FontWeight.Medium)
             Text(bad?.title ?: stateLine(a, state, now), if (bad != null) c.danger else c.textSecondary, 12, Modifier.weight(1f))
             if (a.reads.isNotEmpty()) {

@@ -1,0 +1,123 @@
+import { DOMAIN_TARGET_PREFIX, checkPlace, projectOfChat, selfOwnerOf, type ChatPlace, type Domain, type NotifyMode } from "@hx-aioa/protocol";
+import { randomSecret, sha256 } from "../auth";
+import { PROJECT_INVITE_PREFIX } from "./constants";
+import { projectTables } from "./schema";
+
+type PlaceRow = { channel: string; project: string; domain: string | null; ord: number };
+type InviteRow = { project: string; expires: number; uses: number; max: number };
+export type ProjectInviteCheck = { project: string } | "missing" | "expired";
+
+const toPlace = (r: PlaceRow): ChatPlace => ({ channel: r.channel, project: r.project, ...(r.domain ? { domain: r.domain } : {}), ord: r.ord });
+const marks = (n: number) => Array.from({ length: n }, () => "?").join(", ");
+
+// 域, 群位置与项目邀请 (#259)
+export class PlaceStore {
+  constructor(protected readonly sql: SqlStorage) {
+    projectTables(sql);
+  }
+
+  /** 群放进项目 (不带域); 单聊与账号自己的通知群不收, 已有位置的不动。 */
+  place(channel: string, project: string, ord: number): boolean {
+    if (selfOwnerOf(channel) || checkPlace({ channel, project }, () => undefined)) return false;
+    return this.sql.exec("INSERT INTO chat_place (channel, project, domain, ord) VALUES (?, ?, NULL, ?) ON CONFLICT DO NOTHING", channel, project, ord).rowsWritten > 0;
+  }
+
+  /** 群所在项目: 单聊归私聊项目, 没有位置的是未归类 (null)。 */
+  projectOf(channel: string): string | null {
+    return projectOfChat(channel, this.placeOf(channel) ?? undefined);
+  }
+
+  placeOf(channel: string): ChatPlace | null {
+    const r = this.sql.exec<PlaceRow>("SELECT * FROM chat_place WHERE channel = ?", channel).toArray()[0];
+    return r ? toPlace(r) : null;
+  }
+
+  places(projects: readonly string[]): ChatPlace[] {
+    if (!projects.length) return [];
+    return this.sql.exec<PlaceRow>(`SELECT * FROM chat_place WHERE project IN (${marks(projects.length)}) ORDER BY ord, channel`, ...projects).toArray().map(toPlace);
+  }
+
+  /** 放到某处 (已有位置就挪过去); 校验由调用方先做。 */
+  setPlace(p: ChatPlace): void {
+    this.sql.exec("INSERT INTO chat_place (channel, project, domain, ord) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET project = excluded.project, domain = excluded.domain, ord = excluded.ord", p.channel, p.project, p.domain ?? null, p.ord);
+  }
+
+  unplace(channel: string): boolean {
+    return this.sql.exec("DELETE FROM chat_place WHERE channel = ?", channel).rowsWritten > 0;
+  }
+
+  nextPlaceOrd(project: string): number {
+    return (this.sql.exec<{ n: number | null }>("SELECT MAX(ord) AS n FROM chat_place WHERE project = ?", project).one().n ?? -1) + 1;
+  }
+
+  domain(id: string): Domain | null {
+    return this.sql.exec<Domain>("SELECT id, project, name, ord FROM domain WHERE id = ?", id).toArray()[0] ?? null;
+  }
+
+  domains(projects: readonly string[]): Domain[] {
+    if (!projects.length) return [];
+    return this.sql.exec<Domain>(`SELECT id, project, name, ord FROM domain WHERE project IN (${marks(projects.length)}) ORDER BY ord, id`, ...projects).toArray();
+  }
+
+  createDomain(d: Omit<Domain, "ord">): Domain {
+    const ord = (this.sql.exec<{ n: number | null }>("SELECT MAX(ord) AS n FROM domain WHERE project = ?", d.project).one().n ?? -1) + 1;
+    this.sql.exec("INSERT INTO domain (id, project, name, ord) VALUES (?, ?, ?, ?)", d.id, d.project, d.name, ord);
+    return { ...d, ord };
+  }
+
+  patchDomain(id: string, p: Partial<Pick<Domain, "name" | "ord">>): void {
+    const cur = this.domain(id);
+    if (cur) this.sql.exec("UPDATE domain SET name = ?, ord = ? WHERE id = ?", p.name ?? cur.name, p.ord ?? cur.ord, id);
+  }
+
+  /** 删域: 它的群平铺到项目下, 域的提醒设置一并删。 */
+  deleteDomain(id: string): void {
+    this.sql.exec("UPDATE chat_place SET domain = NULL WHERE domain = ?", id);
+    this.sql.exec("DELETE FROM notify_pref WHERE target = ?", DOMAIN_TARGET_PREFIX + id);
+    this.sql.exec("DELETE FROM domain WHERE id = ?", id);
+  }
+
+  /** 删项目时: 域, 邀请与位置全清, 返回原来在里面的群。 */
+  protected dropPlaces(project: string): string[] {
+    const chats = this.places([project]).map((p) => p.channel);
+    for (const d of this.domains([project])) this.deleteDomain(d.id);
+    this.sql.exec("DELETE FROM chat_place WHERE project = ?", project);
+    this.sql.exec("DELETE FROM project_invite WHERE project = ?", project);
+    return chats;
+  }
+
+  notifyMode(uid: string, target: string): NotifyMode | undefined {
+    return this.sql.exec<{ mode: NotifyMode }>("SELECT mode FROM notify_pref WHERE uid = ? AND target = ?", uid, target).toArray()[0]?.mode;
+  }
+
+  /** 设提醒, mode 为 null 时删掉跟上一级; 返回有没有变。 */
+  setNotify(uid: string, target: string, mode: NotifyMode | null): boolean {
+    if (this.notifyMode(uid, target) === (mode ?? undefined)) return false;
+    if (mode) this.sql.exec("INSERT INTO notify_pref (uid, target, mode) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET mode = excluded.mode", uid, target, mode);
+    else this.sql.exec("DELETE FROM notify_pref WHERE uid = ? AND target = ?", uid, target);
+    return true;
+  }
+
+  /** 我的全部提醒设置拼成一串, 进 GET /chats 的 ETag。 */
+  notifyTag(uid: string): string {
+    return this.sql.exec<{ target: string; mode: string }>("SELECT target, mode FROM notify_pref WHERE uid = ? ORDER BY target", uid).toArray().map((r) => `${r.target}=${r.mode}`).join(",");
+  }
+
+  async createInvite(project: string, ttlMs: number, max: number, now = Date.now()): Promise<{ code: string; expires: number }> {
+    const code = randomSecret(PROJECT_INVITE_PREFIX);
+    const expires = now + ttlMs;
+    this.sql.exec("DELETE FROM project_invite WHERE expires <= ?", now);
+    this.sql.exec("INSERT INTO project_invite (hash, project, expires, uses, max) VALUES (?, ?, ?, 0, ?)", await sha256(code), project, expires, max);
+    return { code, expires };
+  }
+
+  async checkInvite(code: string, now = Date.now()): Promise<ProjectInviteCheck> {
+    const r = this.sql.exec<InviteRow>("SELECT project, expires, uses, max FROM project_invite WHERE hash = ?", await sha256(code)).toArray()[0];
+    if (!r) return "missing";
+    return r.expires <= now || r.uses >= r.max ? "expired" : { project: r.project };
+  }
+
+  async useInvite(code: string): Promise<void> {
+    this.sql.exec("UPDATE project_invite SET uses = uses + 1 WHERE hash = ?", await sha256(code));
+  }
+}

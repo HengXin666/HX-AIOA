@@ -12,7 +12,7 @@ import { convoEmpty } from "./ConvoEmpty";
 import { Copy, Info } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { landed, mergeLocal, settled, upsertEvent, workingBubble, type Acct, type Failed, type Stopped, type Streaming, type Waiting } from "./convo";
+import { landed, mergeLocal, settled, upsertEvent, withLive, workingBubble, type Acct, type Failed, type Stopped, type Streaming, type Waiting } from "./convo";
 import { useMyFace, useUser, useVisible } from "../../app/hooks";
 import { forwardText } from "../../core/msg-actions";
 import { ChatScroll, ChatStatusLine, PendingBubble, useChatScroll } from "../chat-view";
@@ -33,7 +33,7 @@ import type { Live } from "./AccountList";
 import { RUN_TEXT } from "./runs";
 import type { StreamState } from "./stream";
 import { TextDialog } from "./TextDialog";
-import { useOlder, withOlder } from "./history";
+import { keepShown, useOlder, withOlder } from "./history";
 import { useCaEvents, useReplyPoll, useSafetyRefresh, useSettleReload, type CaEvents } from "./liveSync";
 import { err, without } from "./util";
 
@@ -168,7 +168,7 @@ export function Conversation({
       const server = page.messages;
       if (keyRef.current !== at) return null;
       setLoadErr("");
-      setList(server);
+      setList((l) => keepShown(l, server));
       hist.seen(page);
       setLocal((l) => l.filter((m) => !server.some((s) => s.role === "user" && s.text.trim() === m.text.trim())));
       return server;
@@ -237,7 +237,7 @@ export function Conversation({
       const s = liveRef.current;
       if (keyRef.current !== at || !s || s.messageId !== id) return;
       if (!pause && !(l && landed(l, s))) continue;
-      setLive((x) => (x?.messageId === id ? null : x));
+      setLive((x) => (x?.messageId === id ? null : x)), setList((x) => (x ? withLive(x, s) : x));
       const w = waitRef.current;
       if (w && l && settled(l, w.messageId)) void finish();
       return;

@@ -1,7 +1,5 @@
 package com.hengxin.aioa.ui.chat
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -10,25 +8,26 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
-import com.hengxin.aioa.kit.Text as KitText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.AioaShape
+import com.hengxin.aioa.kit.HxButton
+import com.hengxin.aioa.kit.HxButtonSize
+import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.Icon
+import com.hengxin.aioa.kit.ListGroup
+import com.hengxin.aioa.kit.SoftTag
+import com.hengxin.aioa.kit.Text as KitText
+import com.hengxin.aioa.kit.pointerTap
 import kotlinx.coroutines.delay
 
-private const val SOFT = 0.1f
+private const val CODE_SP = 22
 private const val TICK_MS = 30_000L
 private const val MINUTE_MS = 60_000L
 
@@ -56,23 +55,25 @@ fun MailKeyInfo(m: MailItem, onLink: (String) -> Unit) {
     m.code?.let { code ->
         val expired = exp != null && exp <= now
         val tone = if (expired) c.textSecondary else c.accent
-        Row(Modifier.padding(top = 12.dp).clip(RoundedCornerShape(AioaShape.control)).background(tone.copy(alpha = SOFT)).clickable { copyCode(context, code) }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            KitText("验证码", tone, 13)
-            Spacer(Modifier.width(10.dp))
-            Text(code, color = tone, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-            Spacer(Modifier.width(10.dp))
-            Icon("copy", tone, 16.dp)
-            otpNote(exp, now)?.let { KitText(it, c.textSecondary, 12, Modifier.padding(start = 10.dp), maxLines = Int.MAX_VALUE) }
+        ListGroup(Modifier.padding(top = 4.dp)) {
+            Row(Modifier.pointerTap { copyCode(context, code) }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                KitText("验证码", tone, 13)
+                Spacer(Modifier.width(10.dp))
+                KitText(code, tone, CODE_SP, weight = FontWeight.Bold)
+                Spacer(Modifier.width(10.dp))
+                Icon("copy", tone, 16.dp)
+                otpNote(exp, now)?.let { KitText(it, c.textSecondary, 12, Modifier.padding(start = 10.dp), maxLines = Int.MAX_VALUE) }
+            }
         }
     }
     if (d.facts.isEmpty() && d.links.isEmpty()) return
     Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (d.facts.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            d.facts.forEach { f -> Tag("${f.label} ${f.value}", c.textSecondary) }
+            d.facts.forEach { f -> SoftTag("${f.label} ${f.value}", c.textSecondary) }
         }
         if (d.links.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             d.links.forEach { l ->
-                KitText(l.label, c.accent, 13, Modifier.clip(RoundedCornerShape(AioaShape.container)).background(c.accent.copy(alpha = SOFT)).clickable { onLink(l.url) }.padding(horizontal = 12.dp, vertical = 6.dp), weight = FontWeight.Medium, maxLines = Int.MAX_VALUE)
+                HxButton(l.label, { onLink(l.url) }, variant = HxButtonVariant.Secondary, size = HxButtonSize.Sm)
             }
         }
     }

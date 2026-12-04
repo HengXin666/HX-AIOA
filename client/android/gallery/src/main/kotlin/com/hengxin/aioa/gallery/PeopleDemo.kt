@@ -44,8 +44,8 @@ fun PeopleDemo() {
                 MetaRow("妈妈", "单聊${SEP}昨天", lead = { Initial("妈", FACE) }, end = { MetaChevron() })
             }
             "agent" -> MetaGroup {
-                MetaRow("oa_1", "读 3 个群${SEP}指令 v7${SEP}最近活跃 2 分钟前", value = "HX-AIOA 开发", status = "活跃", valueColor = c.textSecondary, statusColor = c.success, lead = { GlassGlyph("bot") })
-                MetaRow("PR 助手", "读 1 个群${SEP}指令 v3${SEP}最近活跃 3 小时前", value = "GitHub", status = "指令待更新", valueColor = c.textSecondary, statusColor = c.warning, lead = { GlassGlyph("bot") })
+                MetaRow("oa_1", "读 3 个群${SEP}指令 v7${SEP}最近活跃 2 分钟前", value = "HX-AIOA 开发", status = "活跃", valueColor = c.textSecondary, statusColor = c.success, lead = { AgentFace("oa_1") })
+                MetaRow("PR 助手", "读 1 个群${SEP}指令 v3${SEP}最近活跃 3 小时前", value = "GitHub", status = "指令待更新", valueColor = c.textSecondary, statusColor = c.warning, lead = { AgentFace("PR 助手") })
             }
             else -> MetaGroup {
                 MetaRow("nas-probe", "探针${SEP}主体 nas-01", lead = { GlassGlyph("server") }, end = { MetaChevron() })

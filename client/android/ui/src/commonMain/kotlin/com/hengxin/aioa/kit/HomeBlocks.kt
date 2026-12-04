@@ -79,17 +79,24 @@ fun Modifier.raisedSkin(shape: Shape): Modifier =
     if (Aioa.tokens.dark) aioaSurface(AioaSurface.raised, shape).clip(shape)
     else clip(shape).background(Aioa.colors.surfaceAlt)
 
-/** 浮层底 (菜单, 回到底部): 深色是 T4 玻璃石墨, 浅色是弹层底加细边。 */
+/** 浮层底 (菜单, 回到底部): 琉璃里是琉璃浮层, 深色是 T4 玻璃石墨, 浅色是弹层底加细边。 */
 @Composable
-fun Modifier.overlaySkin(shape: Shape, radius: androidx.compose.ui.unit.Dp): Modifier =
-    if (Aioa.tokens.dark) aioaOverlay(shape, null, radius).clip(shape)
-    else clip(shape).background(Aioa.colors.popover).border(1.dp, Aioa.colors.border, shape)
+fun Modifier.overlaySkin(shape: Shape, radius: androidx.compose.ui.unit.Dp): Modifier = when {
+    LocalLiuli.current -> liuliShadow(shape, float = true).liuli(shape)
+    Aioa.tokens.dark -> aioaOverlay(shape, null, radius).clip(shape)
+    else -> clip(shape).background(Aioa.colors.popover).border(1.dp, Aioa.colors.border, shape)
+}
 
-/** 容器底: 深色是石墨板 (T1, 自带顶亮底暗的亮边), 浅色是浅底加 0.5 极细描边 (对应深色的亮边, 白底上卡片才有边界)。 */
+/**
+ * 容器底 (ListGroup, MetaGroup, KitBlock, StatTile, DataCard 都经它): 琉璃里是琉璃薄涂 (同 Card),
+ * 深色是石墨板 (T1, 自带顶亮底暗的亮边), 浅色是浅底加 0.5 极细描边。
+ */
 @Composable
-fun Modifier.slab(shape: Shape): Modifier =
-    if (Aioa.tokens.dark) aioaSurface(AioaSurface.slab, shape).clip(shape)
-    else clip(shape).background(Aioa.colors.surface).border(HAIRLINE, Aioa.colors.border, shape)
+fun Modifier.slab(shape: Shape): Modifier = when {
+    LocalLiuli.current -> liuliWash(shape)
+    Aioa.tokens.dark -> aioaSurface(AioaSurface.slab, shape).clip(shape)
+    else -> clip(shape).background(Aioa.colors.surface).border(HAIRLINE, Aioa.colors.border, shape)
+}
 
 /** 分组小标题: 标题, 数字, 右边 "全部 >" 这类动作。 */
 @Composable
@@ -138,6 +145,10 @@ fun ListGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.()
     )
 }
 
+/** 分隔线 (0.5, 边框色): 行间, 菜单段间, 页内分段; 缩进用 modifier 的 padding, 页面不再自己画 1dp 半透明条。 */
+@Composable
+fun Hairline(modifier: Modifier = Modifier) = Box(modifier.fillMaxWidth().height(HAIRLINE).background(Aioa.colors.border))
+
 /** 组里的一行: 左图标或头像, 标题与说明, 右边时间与附件; extra 放在文字下面 (按钮, 进度, 走势)。 */
 @Composable
 fun HomeRow(
@@ -158,7 +169,7 @@ fun HomeRow(
     val c = Aioa.colors
     Column(Modifier.fillMaxWidth().pointerTap { onClick?.invoke() }) {
         if (divider) {
-            Box(Modifier.padding(start = if (lead != null) LEAD_INSET else ROW_PAD.dp).fillMaxWidth().height(HAIRLINE).background(c.border))
+            Hairline(Modifier.padding(start = if (lead != null) LEAD_INSET else ROW_PAD.dp))
         }
         Row(
             Modifier.fillMaxWidth().heightIn(min = AioaSize.row).padding(horizontal = ROW_PAD.dp, vertical = 10.dp),

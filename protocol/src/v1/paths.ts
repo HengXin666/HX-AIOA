@@ -75,6 +75,8 @@ export const PATH_AUTH_LOGOUT = `${API_V1}/auth/logout`;
 export const PATH_JOIN = `${API_V1}/join`;
 export const PATH_ME = `${API_V1}/me`;
 export const PATH_ME_PASSWORD = `${API_V1}/me/password`;
+// 群或域的提醒 (#259): body 为 NotifyPut
+export const PATH_ME_NOTIFY = `${API_V1}/me/notify`;
 export const PATH_ME_DEVICE = `${API_V1}/me/devices/{id}`;
 export const PATH_INVITES = `${API_V1}/invites`;
 export const PATH_USERS = `${API_V1}/users`;

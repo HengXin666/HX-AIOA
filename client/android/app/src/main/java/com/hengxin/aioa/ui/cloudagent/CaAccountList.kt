@@ -27,6 +27,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.AioaShape
+import com.hengxin.aioa.kit.Field
+import com.hengxin.aioa.kit.ListGroup
 import com.hengxin.aioa.kit.HomeRow
 import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.kit.Icon
@@ -50,19 +53,7 @@ internal class CaListState(
 
 @Composable
 internal fun SearchBox(value: String, hint: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
-    val c = Aioa.colors
-    Row(
-        modifier.height(38.dp).clip(RoundedCornerShape(10.dp)).background(c.surfaceAlt).padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Icon("search", c.textSecondary, 16.dp)
-        Box(Modifier.weight(1f)) {
-            if (value.isEmpty()) Text(hint, c.textSecondary, 14)
-            BasicTextField(value, onChange, Modifier.fillMaxWidth(), singleLine = true, textStyle = TextStyle(color = c.text, fontSize = 14.sp), cursorBrush = SolidColor(c.accent))
-        }
-        if (value.isNotEmpty()) Box(Modifier.size(28.dp).clip(CircleShape).pressable { onChange("") }, contentAlignment = Alignment.Center) { Icon("x", c.textSecondary, 14.dp) }
-    }
+    Field(value, onChange, modifier, placeholder = hint)
 }
 
 @Composable
@@ -89,9 +80,9 @@ internal fun AccountGroups(
             onCollapse(g, !closed)
         }, onMenu = { if (g.id != UNGROUPED) onGroupMenu(g) })
         if (closed) return@forEach
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface)) {
+        ListGroup {
             if (rows.isEmpty()) Text("空分组", c.textSecondary, 12, Modifier.padding(14.dp))
-            rows.forEach { a -> AccountRow(a, s, a.id == rows.first().id, onPick, onMenu) }
+            rows.forEach { a -> AccountRow(a, s, onPick, onMenu) }
         }
     }
 }
@@ -101,7 +92,7 @@ internal fun AccountGroups(
 private fun GroupHeader(g: CaGroup, count: Int, busy: Int, closed: Boolean, onToggle: () -> Unit, onMenu: () -> Unit) {
     val c = Aioa.colors
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).combinedClickable(onLongClick = onMenu, onClick = onToggle).padding(horizontal = 4.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(AioaShape.tag)).combinedClickable(onLongClick = onMenu, onClick = onToggle).padding(horizontal = 4.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -114,7 +105,7 @@ private fun GroupHeader(g: CaGroup, count: Int, busy: Int, closed: Boolean, onTo
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AccountRow(a: CaAccount, s: CaListState, first: Boolean, onPick: (CaAccount) -> Unit, onMenu: (CaAccount) -> Unit) {
+private fun AccountRow(a: CaAccount, s: CaListState, onPick: (CaAccount) -> Unit, onMenu: (CaAccount) -> Unit) {
     val c = Aioa.colors
     val entry = s.quotas[a.id]
     val q = quotaState(entry?.q)
@@ -124,7 +115,6 @@ private fun AccountRow(a: CaAccount, s: CaListState, first: Boolean, onPick: (Ca
     val session = live?.sessionTitle ?: a.sessionTitle
     val qErr = entry?.q?.error != null
     Column(Modifier.fillMaxWidth().combinedClickable(onLongClick = { onMenu(a) }, onClick = { onPick(a) })) {
-        if (!first) Box(Modifier.padding(start = (ROW_AVATAR + 26).dp).fillMaxWidth().height(1.dp).background(c.border.copy(alpha = 0.5f)))
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             AccountAvatar(a.id, ROW_AVATAR.dp, moodOf(a, working, qErr))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -142,7 +132,7 @@ private fun AccountRow(a: CaAccount, s: CaListState, first: Boolean, onPick: (Ca
                 }
                 Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BandBar(q, Modifier.weight(1f))
-                    if (q != null && q.hint.isNotEmpty()) Text(q.hint, c.textSecondary, 10)
+                    if (q != null && q.hint.isNotEmpty()) Text(q.hint, c.textSecondary, 11)
                 }
             }
         }

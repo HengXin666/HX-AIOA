@@ -7,6 +7,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -57,6 +65,8 @@ class ChatRoomState(val me: Who, private val clock: () -> String = { "" }) {
     var running by mutableStateOf(false)
     /** 输入框占位文字, 插件按情境改 ("运行中, 发送会插话")。 */
     var hint by mutableStateOf("发消息")
+    /** 气泡里写发言人名字; 单聊设 false (只有两个人, 不用认)。 */
+    var names by mutableStateOf(true)
     /** + 号托盘是否展开 ([ChatRoomHandler.extras])。 */
     var extrasOpen by mutableStateOf(false)
     /** 多选: null = 不在多选; 否则是勾上的消息 id。多选中点一条是勾选, 输入栏一般换成操作条 (ChatRoom 的 bottom)。 */
@@ -180,7 +190,9 @@ fun ChatRoom(
         deliver(m)
     }
 
-    Box(modifier.fillMaxSize().chatBackdrop()) {
+    var selecting by remember { mutableStateOf<ChatMsg?>(null) }
+    // 有壁纸时壁纸就是底 (琉璃: 每一层都是压在壁纸上的玻璃), 不再铺聊天底色
+    Box(modifier.fillMaxSize().then(if (LocalWallpaper.current == null) Modifier.chatBackdrop() else Modifier)) {
         Column(Modifier.fillMaxSize()) {
             ChatHeader(title, count, state.subtitle, state.live, onBack = handler::onBack, onMore = handler::onMore, badge = state.badge, back = if (state.picked != null) "x" else "chevron-left", onTitle = handler::onTitle)
             banner()
@@ -194,6 +206,7 @@ fun ChatRoom(
                     actions = { m ->
                         listOf(
                             ChatAction("copy", "复制") { clip.setText(AnnotatedString(m.text)); state.toast("已复制") },
+                            ChatAction("file-text", "选择文本") { selecting = m },
                             ChatAction("corner-up-left", "回复") { state.replyTo = m },
                         ) + handler.actions(m)
                     },
@@ -205,6 +218,8 @@ fun ChatRoom(
                     onPick = { state.pick(it.id) },
                     onAvatarLong = handler.onAvatarLong,
                     avatar = handler::avatar,
+                    me = state.me.name,
+                    names = state.names,
                 )
                 // 画在线程之上: 空状态里的按钮 (重试) 要能点到
                 if (state.messages.isEmpty()) empty()
@@ -221,5 +236,19 @@ fun ChatRoom(
                 chips = state.chips, chipNote = state.chipNote, onMention = handler.onMention,
             )
         }
+        selecting?.let { m -> TextPicker(m.text) { selecting = null } }
     }
 }
+
+/** 选择文本: 气泡的长按已经给了菜单, 范围选择放进弹层, 里面的字可以拖选, 用系统的复制。 */
+@Composable
+private fun TextPicker(text: String, onDismiss: () -> Unit) {
+    Sheet(onDismiss) {
+        SheetHeader("选择文本")
+        SelectionContainer(Modifier.padding(horizontal = 20.dp, vertical = 8.dp).heightIn(max = PICKER_MAX).verticalScroll(rememberScrollState())) {
+            BasicText(text, style = TextStyle(color = Aioa.colors.text, fontSize = 16.sp, lineHeight = 24.sp, fontFamily = LocalFonts.current.text))
+        }
+    }
+}
+
+private val PICKER_MAX = 420.dp

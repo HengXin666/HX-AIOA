@@ -1,5 +1,5 @@
 // HX-UI: 无直接对应件。v9 工作区 dock (#255 §2, #256): 灵动岛式三块分开的琉璃岛, 中间宽的主岛 (左边菜单图标 + 当前工作区名, 点开切换工作区), 左右两个圆形小岛 (⊕ 新建, 🔔 需要我知道的事)。
-// 材质照 qqnt-liuli-theme layout.css 顶部两颗胶囊 (pill 透明度 + --ll-shadow), 按压照 motion.css §3 (0.9, 80ms 按下 / 180ms spring 松开)。
+// 材质照 qqnt-liuli-theme layout.css 顶部两颗胶囊 (pill 透明度 + --ll-shadow, 不带品牌微光), 按压照 motion.css §3 (0.9, 80ms 按下 / 180ms spring 松开)。
 package com.hengxin.aioa.kit
 
 import androidx.compose.animation.core.animateFloatAsState
@@ -93,7 +93,7 @@ private fun Modifier.island(spec: IslandSpec, open: Boolean, onTap: () -> Unit):
 @Composable
 private fun SideIsland(spec: IslandSpec, open: Boolean, backdrop: HazeState?, onTap: () -> Unit) {
     Box(Modifier.size(IslandSize.side).island(spec, open, onTap)) {
-        Box(Modifier.fillMaxSize().liuliShadow(CircleShape).liuli(CircleShape, LiuliWeight.Pill, backdrop), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().liuliShadow(CircleShape, glow = false).liuli(CircleShape, LiuliWeight.Pill, backdrop), contentAlignment = Alignment.Center) {
             Icon(spec.icon, Aioa.colors.text, IslandSize.icon)
         }
         if (spec.badge > 0) LiuliBadge(spec.badge, modifier = Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp))
@@ -104,7 +104,7 @@ private fun SideIsland(spec: IslandSpec, open: Boolean, backdrop: HazeState?, on
 private fun MainIsland(spec: IslandSpec, open: Boolean, backdrop: HazeState?, onTap: () -> Unit) {
     val c = Aioa.colors
     Row(
-        Modifier.size(IslandSize.main, IslandSize.side).island(spec, open, onTap).liuliShadow(SquircleShape(CAPSULE)).liuli(SquircleShape(CAPSULE), LiuliWeight.Pill, backdrop).padding(horizontal = 18.dp),
+        Modifier.size(IslandSize.main, IslandSize.side).island(spec, open, onTap).liuliShadow(SquircleShape(CAPSULE), glow = false).liuli(SquircleShape(CAPSULE), LiuliWeight.Pill, backdrop).padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
     ) {

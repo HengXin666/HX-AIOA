@@ -83,10 +83,10 @@ private fun commentAt(s: String): Int {
 
 /**
  * 只读代码块: 上面一条标题栏 (标题, 右侧语言名), 下面左行号右代码, 不自动换行 (长行横滑)。
- * language 为 yaml 时着色, 其余原样; 放进可纵向滚动的页面里时整块随页面滚。
+ * language 为 yaml 时着色, 其余原样; 放进可纵向滚动的页面里时整块随页面滚。wrap 为 true 时长行自动换行 (接入语这类长句), 不横滑。
  */
 @Composable
-fun CodeBlock(code: String, modifier: Modifier = Modifier, title: String? = null, language: String? = null, lineNumbers: Boolean = true) {
+fun CodeBlock(code: String, modifier: Modifier = Modifier, title: String? = null, language: String? = null, lineNumbers: Boolean = true, wrap: Boolean = false) {
     val c = Aioa.colors
     val shape = RoundedCornerShape(HxUi.Radius.md)
     val colors = CodeColors(c.accent, c.success, c.warning, c.textSecondary)
@@ -106,7 +106,8 @@ fun CodeBlock(code: String, modifier: Modifier = Modifier, title: String? = null
         }
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (lineNumbers) BasicText((1..lines.size).joinToString("\n"), Modifier.padding(start = 12.dp), style = style.copy(color = c.textSecondary))
-            BasicText(body, Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(start = if (lineNumbers) 0.dp else 12.dp, end = 12.dp), style = style, softWrap = false)
+            val scroll = if (wrap) Modifier else Modifier.horizontalScroll(rememberScrollState())
+            BasicText(body, Modifier.weight(1f).then(scroll).padding(start = if (lineNumbers) 0.dp else 12.dp, end = 12.dp), style = style, softWrap = wrap)
         }
     }
 }

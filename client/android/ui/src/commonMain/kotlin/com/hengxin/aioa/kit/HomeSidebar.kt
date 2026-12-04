@@ -249,9 +249,11 @@ private fun RecentRow(r: SideRecent, on: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** 头像占位: 首字, 圆形 (头像是唯一用正圆的地方)。 */
+/** 头像: 根上提供了吉祥物 ([LocalMascot]) 就画吉祥物 (按 text 选图), 否则首字; 圆形 (头像是唯一用正圆的地方)。 */
 @Composable
 fun Initial(text: String, sizeDp: Int, tint: androidx.compose.ui.graphics.Color? = null) {
+    val mascot = LocalMascot.current
+    if (mascot != null) return mascot(text, sizeDp.dp)
     val c = Aioa.colors
     val bg = tint?.copy(alpha = 0.18f) ?: c.surfaceAlt
     Box(Modifier.size(sizeDp.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {

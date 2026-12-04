@@ -9,8 +9,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,7 +41,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.browser.Browser
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.Icon
+import com.hengxin.aioa.kit.liuliWash
 import com.hengxin.aioa.ui.chat.MailAvatar
 import kotlinx.coroutines.launch
 
@@ -84,7 +85,7 @@ fun FeedPeek(it: FeedItem, marks: FeedMarks, focus: Pair<String, String>? = null
                     FeedTitle(it.title, PEEK_TITLE_SP, st == ST_DEAD, Modifier.padding(top = 10.dp))
                     it.summary?.let { s -> Paragraph(s, c.text, 15, modifier = Modifier.padding(top = 8.dp)) }
                     it.todo?.let { s ->
-                        Row(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(AioaShape.control)).background(c.surfaceAlt).padding(12.dp)) {
+                        Row(Modifier.padding(top = 12.dp).fillMaxWidth().liuliWash(BOX).padding(12.dp)) {
                             Icon("list-checks", c.accent, 16.dp, Modifier.padding(top = 2.dp))
                             Spacer(Modifier.width(8.dp))
                             Paragraph(s, c.text, 14)
@@ -102,16 +103,7 @@ fun FeedPeek(it: FeedItem, marks: FeedMarks, focus: Pair<String, String>? = null
             Row(Modifier.padding(top = 16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SquareButton("star", if (star) c.warning else c.text) { marks.toggle(FeedMarks.STAR, it.key) }
                 SquareButton("square-check", if (used) c.success else c.text) { marks.toggle(FeedMarks.USED, it.key) }
-                if (target != null) {
-                    Row(
-                        Modifier.weight(1f).height(BTN_DP.dp).clip(BOX).background(c.accent).clickable { go(target) },
-                        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon("external-link", c.onAccent, 17.dp)
-                        Spacer(Modifier.width(6.dp))
-                        KText("打开链接", c.onAccent, 15, weight = FontWeight.SemiBold)
-                    }
-                }
+                if (target != null) HxButton("打开链接", { go(target) }, Modifier.weight(1f), icon = "external-link")
             }
         }
     }
@@ -124,10 +116,10 @@ private fun UrlBox(url: String, label: String?, onCopy: () -> Unit) {
     val host = uri?.host ?: url
     val rest = uri?.let { u -> (u.encodedPath.orEmpty() + (u.encodedQuery?.let { q -> "?$q" } ?: "")).let(Uri::decode) }.orEmpty()
     Row(
-        Modifier.padding(top = 14.dp).fillMaxWidth().clip(BOX).background(c.background).border(1.dp, c.border, BOX).padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
+        Modifier.padding(top = 14.dp).fillMaxWidth().liuliWash(BOX).padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(30.dp).clip(RoundedCornerShape(AioaShape.tag)).background(c.surfaceAlt), contentAlignment = Alignment.Center) { Icon("globe", c.textSecondary, 15.dp) }
+        GlassGlyph("globe", c.textSecondary, 30.dp)
         Column(Modifier.padding(start = 10.dp).weight(1f)) {
             KText(if (label != null) "$label · $host" else host, c.text, 13, weight = FontWeight.SemiBold)
             if (rest.isNotBlank() && rest != "/") KText(rest, c.textSecondary, 12, maxLines = 2)
@@ -151,7 +143,7 @@ private fun LinkRow(label: String, url: String, onClick: () -> Unit) {
 @Composable
 private fun SquareButton(icon: String, tint: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
     val c = Aioa.colors
-    Box(Modifier.size(BTN_DP.dp).clip(BOX).background(c.surfaceAlt).clickable(onClick = onClick), contentAlignment = Alignment.Center) { Icon(icon, tint, 19.dp) }
+    Box(Modifier.size(BTN_DP.dp).liuliWash(BOX).clickable(onClick = onClick), contentAlignment = Alignment.Center) { Icon(icon, tint, 19.dp) }
 }
 
 private fun copyLink(context: Context, url: String) {

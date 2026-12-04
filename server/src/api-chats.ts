@@ -67,7 +67,8 @@ function syncFavorites(core: Core): void {
 
 export function canRead(core: Core, who: Principal, channel: string): boolean {
   if (who.owner) return true;
-  if (who.member) return roleIn(core, who, channel) !== null;
+  // 看得到项目就能读它的群, 不必先加入 (#259)
+  if (who.member) return roleIn(core, who, channel) !== null || core.projects.canSeeChat(who.member.user.id, channel);
   return who.key.scopes.includes(READ_SCOPE) && who.key.channels.some((p) => globMatch(p, channel));
 }
 

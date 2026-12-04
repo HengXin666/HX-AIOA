@@ -36,7 +36,6 @@ import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.Island
 import com.hengxin.aioa.kit.IslandSize
 import com.hengxin.aioa.kit.KitQuiet
-import com.hengxin.aioa.kit.LetterFace
 import com.hengxin.aioa.kit.LocalBackdrop
 import com.hengxin.aioa.kit.OfflineStrip
 import com.hengxin.aioa.kit.PAGE_MARGIN
@@ -49,6 +48,7 @@ import com.hengxin.aioa.kit.pinPos
 import com.hengxin.aioa.kit.SearchCapsule
 import com.hengxin.aioa.kit.Skeleton
 import com.hengxin.aioa.kit.brandOf
+import com.hengxin.aioa.kit.CONTENT_LAYER
 import com.hengxin.aioa.kit.glassBackdrop
 import com.hengxin.aioa.kit.rememberGlassState
 import com.hengxin.aioa.ui.ChatModel
@@ -59,6 +59,8 @@ import com.hengxin.aioa.ui.ListDialogs
 import com.hengxin.aioa.ui.ListEntry
 import com.hengxin.aioa.ui.ListFilter
 import com.hengxin.aioa.ui.chat.GroupAvatar
+import com.hengxin.aioa.ui.chat.rememberSelfPhoto
+import com.hengxin.aioa.ui.chat.selfMascotKey
 import com.hengxin.aioa.ui.cloudagent.AvatarImage
 import com.hengxin.aioa.ui.cloudagent.avatarIndex
 import com.hengxin.aioa.ui.domainRows
@@ -137,7 +139,9 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
     val waiting = needs.mapNotNull { (it as? Need.Event)?.channel }.toSet()
     val cloudOn = hasCloudSpace(chat.spaces.spaces)
     val cloud = rememberCloudSummary(cloudOn && chat.online)
+    // 岛的取样源 = 壁纸 + 列表 (列表登记在壁纸的源上, CONTENT_LAYER); 没有壁纸时只有列表
     val glass = rememberGlassState()
+    val backdrop = LocalBackdrop.current ?: glass
     val latest = scoped.maxOfOrNull { it.order }?.takeIf { it > 0 }
     val activity = needs.map { n -> ActivityItem(n.id, n.title, n.meta, null, { setSheet(Island.Bell) }) { NeedFace(n, it) } } +
         running.map { t ->
@@ -151,8 +155,8 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
         BusConvRow(r, live(r.key), r.key in waiting, { g.openGroup(r.key) }, { dialog = ListDialog.Actions(r.key) }, Modifier.liuliCascade(minOf(i, MAX_ENTER)), pin)
     }
     CompositionLocalProvider(LocalLiuli provides true) { Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().glassBackdrop(glass)) {
-            HomeTopBar(latest?.let { dayLabel(it, clock.value) }.orEmpty(), { open(BusPage.Me) }) { LetterFace(Me.name ?: BUS_TITLE) }
+        Column(Modifier.fillMaxSize().glassBackdrop(backdrop, CONTENT_LAYER)) {
+            HomeTopBar(latest?.let { dayLabel(it, clock.value) }.orEmpty(), { open(BusPage.Me) }, rememberSelfPhoto(), selfMascotKey)
             Box(Modifier.padding(horizontal = PAGE_MARGIN)) { SearchCapsule("搜索会话, 文件, 指令", onSearch) }
             if (!chat.online && chat.loaded) Offline(chat)
             val err = g.error ?: g.directory.error ?: g.tags.error
@@ -187,7 +191,7 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
         }
         HomeDock(
             chat, needs, system, sheet, setSheet, workspace, { workspace = it }, open, { dialog = it },
-            backdrop = LocalBackdrop.current ?: glass,
+            backdrop = backdrop,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
     } }

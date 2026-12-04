@@ -1,4 +1,4 @@
-// HX-UI: 无对应件。聊天线程里的一行 (群聊): 同一人连发成组, 组首带头像与名字; 我方在右不带头像; Agent 也是气泡, 状态写在气泡里。
+// HX-UI: 无对应件。聊天线程里的一行, 琉璃气泡 (形状与配色在 LiuliChat.kt, 正文排版在 LiuliInline.kt): 连发成组, 头像在组首顶端, 名字与标签在它右边同一行 (气泡外, 组首上方); Agent 也是气泡, 状态写在气泡里。
 package com.hengxin.aioa.kit
 
 import androidx.compose.animation.AnimatedContent
@@ -19,7 +19,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +26,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -45,13 +45,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -68,29 +69,17 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
-val CHAT_AVATAR = 38.dp
-private val GAP = 8.dp
-private val BUBBLE_R = 18.dp
-// 组首气泡朝头像那一角收小, 指向说话人, 代替尾巴
-private val BUBBLE_TIP = 6.dp
+// bubbles.css 490-496 网格: 头像 32 + 间距 8 + 气泡; 尾巴 (外露 9) 伸进这 8 里
+val CHAT_AVATAR = 32.dp
+private val AVATAR_GAP = 8.dp
 private val BUBBLE_MAX = 264.dp
 private val AGENT_MAX = 300.dp
-private const val BODY_SP = 15
+// bubbles.css 105-110, 970: 正文 14, 行高 1.45
+private const val BODY_SP = 14
 private const val SENDING_ALPHA = .85f
 private const val CURSOR_MS = 1000
 
 val Who.isMe: Boolean get() = kind == WhoKind.Me
-
-/** 我方气泡 (布局 v2 S03): 文字色实底 + 底色字 (深色浅底深字, 浅色反之), 与选中 Chip, 发送钮同一种实心件; 无边无光。 */
-@Composable
-private fun mineBubble(): Pair<Color, Color> = Aioa.colors.let { it.text to it.background }
-
-/** 对方气泡: 深色 card 灰 (surface) 实底无边; 浅色同浅色卡片, 底色实底 + border 细边 (浅灰底在浅色页上看不出气泡)。 */
-@Composable
-private fun peerBubble(): Pair<Color, Color?> = Aioa.colors.let { if (Aioa.tokens.dark) it.surface to null else it.background to it.border }
-
-private fun Modifier.peerSkin(bg: Color, edge: Color?, shape: Shape): Modifier =
-    background(bg).then(if (edge != null) Modifier.border(1.dp, edge, shape) else Modifier)
 
 /** 头像: 圆形淡底 + 图标或首字; 点按缩一下弹回。onLongClick: 长按 (群聊里 @TA)。 */
 @Composable
@@ -108,6 +97,8 @@ fun ChatAvatar(who: Who, size: Dp = CHAT_AVATAR, onClick: (() -> Unit)? = null, 
     val scope = rememberCoroutineScope()
     val pop = remember { Animatable(1f) }
     val motion = LocalChatMotion.current
+    // 真人没给照片时用吉祥物图 (红线: 不画首字圈); 只有画廊里没有吉祥物时才回到首字
+    val mascot = LocalMascot.current
     Box(
         Modifier.size(size).graphicsLayer { scaleX = pop.value; scaleY = pop.value }.clip(CircleShape).background(who.tint.copy(alpha = .22f))
             .pointerInput(onClick, onLongClick) {
@@ -118,65 +109,48 @@ fun ChatAvatar(who: Who, size: Dp = CHAT_AVATAR, onClick: (() -> Unit)? = null, 
             },
         contentAlignment = Alignment.Center,
     ) {
-        if (who.icon != null) Icon(who.icon, who.tint, size * .52f)
+        if (mascot != null) mascot(who.id, size)
+        else if (who.icon != null) Icon(who.icon, who.tint, size * .52f)
         else Text(who.name.take(1), who.tint, (size.value * .42f).toInt(), weight = FontWeight.SemiBold)
     }
 }
 
+
 /**
- * 入场, 按动效档位: 弹性 = 我方自下升起 24dp 加缩放 (起点右下), 对方从左下弹出; 柔和 = 淡入加 6dp 上移, 不缩放; 关 = 不动。
- * fresh = 刚发出 / 刚收到; 翻历史出现的行不播。
+ * 名字行, 在气泡外, 与头像顶端对齐: TIM "名称与标签置于气泡外" (bubbles.css 1139-1150: 单行不换行, 下边距 4), 名字色照 markdown.css 第三色 12 / 500;
+ * 身份标签 (群主 / 管理员 / Agent) 是同排的小块, 按身份分色。左缘与气泡左缘对齐, 长名字截断, 标签不被挤掉。
  */
 @Composable
-fun Modifier.chatEntrance(fresh: Boolean, mine: Boolean): Modifier {
-    val motion = LocalChatMotion.current
-    val play = fresh && motion != ChatMotion.Off
-    val p = remember { Animatable(if (play) 0f else 1f) }
-    val a = remember { Animatable(if (play) 0f else 1f) }
-    LaunchedEffect(Unit) {
-        if (!play) return@LaunchedEffect
-        launch { a.animateTo(1f, tween(if (motion == ChatMotion.Spring) 120 else 180, easing = AioaMotion.easeOut)) }
-        if (motion == ChatMotion.Spring) p.animateTo(1f, Springs.snappy()) else p.animateTo(1f, tween(220, easing = AioaMotion.easeOut))
-    }
-    val spring = motion == ChatMotion.Spring
-    val dy = if (!spring) 6.dp else if (mine) 24.dp else 8.dp
-    val from = if (!spring) 1f else if (mine) .9f else .92f
-    return graphicsLayer {
-        val k = p.value
-        translationY = (1f - k) * dy.toPx()
-        scaleX = from + (1f - from) * k
-        scaleY = scaleX
-        alpha = a.value
-        transformOrigin = if (mine) TransformOrigin(1f, 1f) else TransformOrigin(0f, 1f)
-    }
-}
-
-/** 名字行: 名字 + 角色小标签 (群主 / Agent)。 */
-@Composable
-private fun NameLine(who: Who) {
-    val c = Aioa.colors
-    Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(who.name, c.textSecondary, 12)
+private fun NameLine(who: Who, lc: LiuliChatColors, max: Dp) {
+    Row(Modifier.widthIn(max = max).padding(bottom = LiuliBubble.nameGap), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text(who.name, lc.name, LiuliBubble.NAME_SP, Modifier.weight(1f, fill = false), weight = FontWeight.Medium)
         who.role?.let { r ->
-            val agent = who.kind == WhoKind.Agent
-            Box(Modifier.clip(RoundedCornerShape(4.dp)).background((if (agent) who.tint else c.textSecondary).copy(alpha = .16f)).padding(horizontal = 4.dp, vertical = 1.dp)) {
-                Text(r, if (agent) who.tint else c.textSecondary, 10, weight = FontWeight.Medium)
+            val (bg, fg) = lc.tag(r)
+            Box(Modifier.height(LiuliBubble.tagHeight).clip(RoundedCornerShape(LiuliBubble.tagRadius)).background(bg).padding(horizontal = LiuliBubble.tagPad), contentAlignment = Alignment.Center) {
+                Text(r, fg, LiuliBubble.TAG_SP, weight = FontWeight.Medium)
             }
         }
     }
 }
 
+/** 正文字样: 14 / 行高 1.45 (bubbles.css §4)。 */
+@Composable
+private fun bodyStyle(fg: Color) = TextStyle(color = fg, fontSize = BODY_SP.sp, fontFamily = LocalFonts.current.text, letterSpacing = AppleType.tracking(BODY_SP).em, lineHeight = (BODY_SP * 1.45f).sp)
+
 /**
- * 一条消息 (人或 Agent)。held = 长按菜单正开在这条上 (气泡微微抬起, 其余被压暗)。first = 同一人连发的组首, 只有组首带头像与名字。
- * 我方不画头像 (自己不用认自己), 气泡贴右缘。content: 插件自定义的正文 (工具卡片, Markdown, 附件), 有就代替默认文字。
+ * 一条消息 (人或 Agent), 琉璃气泡 (bubbles.css §9 §18): group 是它在连发组里的位置; 名字与身份标签在气泡外, 组首与单条的气泡上方一行 (自己与 names = false 的单聊不显示), 气泡里只有正文,
+ * 头像只在组首与单条, 贴行顶 (同 QQ / 微信 / Discord), 自己的在右; 组首与单条在头像一侧顶上接尾巴, 同组后几条缩进到同一列。enter: 级联入场的序号 (null 不播, [liuliMsgEnter])。
+ * held = 长按菜单正开在这条上 (气泡微微抬起)。content: 插件自定义的正文 (工具卡片, 附件), 有就代替默认文字。me: 自己的名字 (认 @我)。
  */
 @Composable
 fun ChatMessage(
     msg: ChatMsg,
-    fresh: Boolean,
+    group: ChatGroup = ChatGroup.Single,
+    enter: Int? = null,
+    names: Boolean = true,
+    me: String? = null,
     quote: ChatMsg? = null,
     status: AgentStatus? = null,
-    first: Boolean = true,
     flash: Int = 0,
     held: Boolean = false,
     onLongPress: () -> Unit = {},
@@ -189,55 +163,43 @@ fun ChatMessage(
     face: (@Composable (Dp) -> Unit)? = null,
 ) {
     val c = Aioa.colors
+    val lc = liuliChatColors()
     val mine = msg.who.isMe
     val agent = msg.who.kind == WhoKind.Agent
-    val tapFace by rememberUpdatedState(onAvatar)
-    val longFace by rememberUpdatedState(onAvatarLong)
     val motion = LocalChatMotion.current
     val scope = rememberCoroutineScope()
     val press = remember { Animatable(1f) }
-    val glow = remember { Animatable(0f) }
-    // 定位到这条 (点了引用跳过来): 强调色描一圈, 900ms 淡掉
-    LaunchedEffect(flash) { if (flash > 0) { glow.snapTo(1f); glow.animateTo(0f, tween(900, easing = AioaMotion.easeOut)) } }
+    // 定位到这条 (点了引用跳过来): 气泡轻轻弹一下 (不描光圈)
+    LaunchedEffect(flash) { if (flash > 0 && motion != ChatMotion.Off) { press.animateTo(1.04f, Springs.press()); press.animateTo(1f, Springs.bouncy()) } }
     val phase = status?.phase ?: AgentPhase.Done
     val busy = agent && msg.streaming && phase !is AgentPhase.Done && phase !is AgentPhase.Failed
-    val (mineBg, mineFg) = mineBubble()
-    val (peerBg, peerEdge) = peerBubble()
     val lift by animateFloatAsState(if (held && motion != ChatMotion.Off) 1.03f else 1f, Springs.snappy())
-    val tip = if (first) BUBBLE_TIP else BUBBLE_R
-    val shape = if (mine) RoundedCornerShape(BUBBLE_R, tip, BUBBLE_R, BUBBLE_R) else RoundedCornerShape(tip, BUBBLE_R, BUBBLE_R, BUBBLE_R)
-    val fg = if (mine) mineFg else c.text
-    val accent = c.accent
+    val shape = remember(group, mine) { LiuliBubbleShape(group, mine) }
+    val inner = remember(group, mine) { LiuliBubbleClip(group, mine) }
+    val mat = liuliBubbleMaterial(mine)
+    val bg = mat.bg
+    val fg = mat.fg
+    val link = mat.link
+    val max = if (agent) AGENT_MAX else BUBBLE_MAX
+    val avatar: @Composable () -> Unit = { FaceSlot(msg.who, group.showsAvatar, busy, face, onAvatar, onAvatarLong) }
     Row(
-        Modifier.fillMaxWidth().padding(top = if (first) 10.dp else 2.dp).chatEntrance(fresh, mine),
+        Modifier.fillMaxWidth().padding(top = if (group.showsName) LiuliBubble.groupGap else LiuliBubble.rowGap).liuliMsgEnter(enter, mine),
         horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
+        verticalAlignment = Alignment.Top,
     ) {
-        if (!mine) {
-            if (!first) Spacer(Modifier.width(CHAT_AVATAR))
-            // 插件给了头像 (照片): 只换画法, 点按与长按仍在这里
-            else if (face != null) Box(Modifier.size(CHAT_AVATAR).pointerInput(msg.id) { detectTapGestures(onLongPress = { longFace?.invoke() }) { tapFace() } }) { face(CHAT_AVATAR) }
-            else if (agent) OrbitAvatar(msg.who, CHAT_AVATAR, busy, onAvatar, onLongClick = onAvatarLong)
-            else ChatAvatar(msg.who, onClick = onAvatar, onLongClick = onAvatarLong)
-            Spacer(Modifier.width(GAP))
-        }
-        Column(Modifier.weight(1f, fill = false), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
-            if (!mine && first) NameLine(msg.who)
+        if (!mine) { avatar(); Spacer(Modifier.width(AVATAR_GAP)) }
+        Column(Modifier.weight(1f, fill = false)) {
+            if (!mine && names && group.showsName) NameLine(msg.who, lc, max)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (mine && msg.state == SendState.Failed) { FailMark(onRetry); Spacer(Modifier.width(8.dp)) }
                 Column(
-                    Modifier.widthIn(max = if (agent) AGENT_MAX else BUBBLE_MAX)
+                    Modifier.widthIn(max = max)
                         .onGloballyPositioned(onPlaced)
-                        .graphicsLayer { scaleX = press.value * lift; scaleY = press.value * lift; transformOrigin = if (mine) TransformOrigin(1f, .5f) else TransformOrigin(0f, .5f) }
+                        .graphicsLayer { scaleX = press.value * lift; scaleY = press.value * lift; transformOrigin = if (mine) TransformOrigin(1f, 0f) else TransformOrigin(0f, 0f) }
                         .alpha(if (msg.state == SendState.Sending) SENDING_ALPHA else 1f)
-                        .drawWithContent {
-                            val g = glow.value
-                            if (g > 0f) {
-                                val o = 3.dp.toPx()
-                                drawRoundRect(accent.copy(alpha = .5f * g), Offset(-o, -o), Size(size.width + o * 2, size.height + o * 2), CornerRadius(BUBBLE_R.toPx() + o))
-                            }
-                            drawContent()
-                        }
-                        .clip(shape).then(if (mine) Modifier.background(mineBg) else Modifier.peerSkin(peerBg, peerEdge, shape))
+                        .dropShadow(shape, LiuliBubble.shadow)
+                        .background(bg, shape)
+                        .clip(inner)
                         .pointerInput(msg.id) {
                             detectTapGestures(
                                 onPress = {
@@ -248,30 +210,53 @@ fun ChatMessage(
                                 onLongPress = { onLongPress() },
                             )
                         }
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                        .padding(horizontal = LiuliBubble.padH, vertical = LiuliBubble.padV),
                 ) {
-                    quote?.let { QuoteLine(it, fg, onQuote) }
-                    val body = content != null || msg.text.isNotEmpty()
-                    if (agent && !body && status != null) AgentStatusLine(phase, status.batch, fg)
-                    if (content != null) content(fg) else if (msg.text.isNotEmpty()) StreamText(msg.text, fg, busy && phase is AgentPhase.Writing)
-                    // 写到一半又去读文件 / 跑工具: 状态挂在正文下面, 不把正文挤走
-                    if (agent && body && busy && phase !is AgentPhase.Writing && status != null) AgentStatusLine(phase, status.batch, fg)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        quote?.let { QuoteLine(it, fg, mine, onQuote) }
+                        val body = content != null || msg.text.isNotEmpty()
+                        if (agent && !body && status != null) AgentStatusLine(phase, status.batch, fg)
+                        when {
+                            content != null -> content(fg)
+                            msg.text.isEmpty() -> Unit
+                            busy && phase is AgentPhase.Writing -> StreamText(msg.text, fg, true)
+                            else -> LiuliText(msg.text, bodyStyle(fg), fg, link, mat.tint, me, max - LiuliBubble.padH * 2)
+                        }
+                        // 写到一半又去读文件 / 跑工具: 状态挂在正文下面, 不把正文挤走
+                        if (agent && body && busy && phase !is AgentPhase.Writing && status != null) AgentStatusLine(phase, status.batch, fg)
+                    }
                 }
             }
         }
+        if (mine) { Spacer(Modifier.width(AVATAR_GAP)); avatar() }
     }
 }
 
-/** 气泡里的引用: 一道竖线 + 被回复人 + 一行原文; 点按跳回原消息。 */
+/** 头像位: 组首与单条画头像, 其余留同宽的空 (气泡不左右跳); 插件给了画法 (照片) 只换画法, 点按与长按仍在这里。 */
 @Composable
-private fun QuoteLine(q: ChatMsg, fg: Color, onClick: () -> Unit) {
-    Row(
-        Modifier.clip(RoundedCornerShape(6.dp)).background(fg.copy(alpha = .08f)).pointerInput(q.id) { detectTapGestures { onClick() } }.padding(horizontal = 8.dp, vertical = 5.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+private fun FaceSlot(who: Who, show: Boolean, busy: Boolean, face: (@Composable (Dp) -> Unit)?, onAvatar: () -> Unit, onAvatarLong: (() -> Unit)?) {
+    if (!show) { Spacer(Modifier.width(CHAT_AVATAR)); return }
+    val tap by rememberUpdatedState(onAvatar)
+    val long by rememberUpdatedState(onAvatarLong)
+    when {
+        face != null -> Box(Modifier.size(CHAT_AVATAR).clip(CircleShape).pointerInput(who.id) { detectTapGestures(onLongPress = { long?.invoke() }) { tap() } }) { face(CHAT_AVATAR) }
+        who.kind == WhoKind.Agent && brandOf(who.name, who.id) == null && LocalMascot.current == null -> OrbitAvatar(who, CHAT_AVATAR, busy, onAvatar, onLongClick = onAvatarLong)
+        else -> ChatAvatar(who, onClick = onAvatar, onLongClick = onAvatarLong)
+    }
+}
+
+/** 气泡里的引用 (bubbles.css §5): 左边一条 3 宽主色 72% 竖线 + 主色 9% 淡底, 名字主色 12, 摘要次要色 12 单行; 自己的浅底气泡里线, 底, 字都改用气泡文字色。点按跳回原消息。 */
+@Composable
+private fun QuoteLine(q: ChatMsg, fg: Color, mine: Boolean, onClick: () -> Unit) {
+    val c = Aioa.colors
+    val brand = if (mine) fg else c.accent
+    Column(
+        Modifier.clip(RoundedCornerShape(0.dp, 6.dp, 6.dp, 0.dp)).background(brand.copy(alpha = .09f))
+            .drawBehind { drawRect(brand.copy(alpha = .72f), size = Size(3.dp.toPx(), size.height)) }
+            .pointerInput(q.id) { detectTapGestures { onClick() } }.padding(start = 13.dp, end = 9.dp, top = 5.dp, bottom = 5.dp),
     ) {
-        Text(q.who.name + ":", fg.copy(alpha = .7f), 12, weight = FontWeight.Medium)
-        Text(q.text, fg.copy(alpha = .6f), 12)
+        Text(q.who.name, brand, 12)
+        Text(q.text, if (mine) fg else c.textSecondary, 12)
     }
 }
 
@@ -382,33 +367,46 @@ private fun StreamTail(p: String, style: TextStyle, fg: Color) {
     BasicText(buildAnnotatedString { append(p); withStyle(SpanStyle(color = if (on) fg else Color.Transparent)) { append(" ▍") } }, style = style)
 }
 
-/** 对方正在输入: 头像 + 名字 + 一个小气泡里三点错相呼吸。 */
+/** 对方正在输入: 头像贴顶 + 名字在它右边, 下面一条单条形状的玻璃气泡 (同 [ChatMessage]), 三点错相呼吸。 */
 @Composable
-fun TypingBubble(who: Who) {
-    val c = Aioa.colors
+fun TypingBubble(who: Who, names: Boolean = true) {
+    val lc = liuliChatColors()
+    val mat = liuliBubbleMaterial(false)
     val t = rememberInfiniteTransition()
     val still = LocalChatMotion.current == ChatMotion.Off
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp).chatEntrance(true, false)) {
+    val shape = remember { LiuliBubbleShape(ChatGroup.Single, false) }
+    Row(Modifier.fillMaxWidth().padding(top = LiuliBubble.groupGap).liuliMsgEnter(0, false), verticalAlignment = Alignment.Top) {
         ChatAvatar(who)
-        Spacer(Modifier.width(GAP))
+        Spacer(Modifier.width(AVATAR_GAP))
         Column {
-            NameLine(who)
-            val ts = RoundedCornerShape(BUBBLE_TIP, BUBBLE_R, BUBBLE_R, BUBBLE_R)
-            val (pb, pe) = peerBubble()
-            Row(Modifier.clip(ts).peerSkin(pb, pe, ts).padding(horizontal = 14.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                repeat(3) { i ->
-                    val k by t.animateFloat(.35f, 1f, infiniteRepeatable(tween(600, easing = AioaMotion.easeOut), RepeatMode.Reverse, StartOffset(i * 200, StartOffsetType.FastForward)))
-                    val v = if (still) .6f else k
-                    Box(Modifier.offset(y = (-2).dp * (v - .35f) / .65f).size(6.dp).alpha(v).clip(CircleShape).background(c.textSecondary))
+            if (names) NameLine(who, lc, BUBBLE_MAX)
+            Column(Modifier.dropShadow(shape, LiuliBubble.shadow).background(mat.bg, shape).padding(horizontal = LiuliBubble.padH, vertical = LiuliBubble.padV)) {
+                Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    repeat(3) { i ->
+                        val k by t.animateFloat(.35f, 1f, infiniteRepeatable(tween(600, easing = AioaMotion.easeOut), RepeatMode.Reverse, StartOffset(i * 200, StartOffsetType.FastForward)))
+                        val v = if (still) .6f else k
+                        Box(Modifier.offset(y = (-2).dp * (v - .35f) / .65f).size(6.dp).alpha(v).clip(CircleShape).background(mat.fg.copy(alpha = .7f)))
+                    }
                 }
             }
         }
     }
 }
 
-/** 时间分隔: 居中小字, 间隔超过 5 分钟才出现。 */
+/** 时间分隔: 居中 surface-high 胶囊 + on-glass-2 字 (liuli.css 342-347 .babble), 间隔超过 5 分钟才出现。 */
 @Composable
 fun TimeDivider(text: String) {
-    Box(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp), contentAlignment = Alignment.Center) { Text(text, Aioa.colors.textSecondary, 11) }
+    Box(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp), contentAlignment = Alignment.Center) { Babble(text, TIME_SP) }
 }
+
+/** 时间分隔与系统提示共用的胶囊 (liuli.css 342-347: surface-high 底 + on-glass-2 字, 不带字影)。 */
+@Composable
+internal fun Babble(text: String, sizeSp: Int) {
+    val c = Aioa.colors
+    Box(Modifier.clip(CircleShape).background(c.surfaceHigh).padding(horizontal = BABBLE_PAD_H, vertical = BABBLE_PAD_V)) { Text(text, c.textSecondary, sizeSp) }
+}
+
+private const val TIME_SP = 11
+private val BABBLE_PAD_H = 8.dp
+private val BABBLE_PAD_V = 2.dp
 

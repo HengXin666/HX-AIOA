@@ -1,0 +1,66 @@
+import { MAX_TITLE_LENGTH, canManageProject, canSee, type Project, type Workspace } from "@hx-aioa/protocol";
+import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_FORBIDDEN } from "../constants";
+import type { ReqCtx } from "../core";
+import { ApiFail, pathParam, readJson } from "../http";
+import { ERR_NAME_EMPTY, ERR_NAME_LONG, ERR_NO_PROJECT, ERR_NOVICE_LOCKED, ERR_NO_WORKSPACE, ROLE_ADMIN, ROLE_MEMBER } from "./constants";
+import type { ProjectStore } from "./store";
+
+export type Body = Record<string, unknown>;
+
+export const forbidden = () => new ApiFail(403, CODE_FORBIDDEN, ERR_FORBIDDEN);
+export const locked = () => new ApiFail(403, CODE_FORBIDDEN, ERR_NOVICE_LOCKED);
+export const bad = (text: string) => new ApiFail(400, CODE_BAD_REQUEST, text);
+export const isIn = <T extends string>(list: readonly T[], v: unknown): v is T => (list as readonly unknown[]).includes(v);
+export const roleArg = (v: unknown) => (v === ROLE_ADMIN ? ROLE_ADMIN : ROLE_MEMBER);
+export const newId = (prefix: string) => prefix + crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+
+/** 请求者的账号 id: 主人或子号; 接入 key 不能碰项目。 */
+export function uidOf(c: ReqCtx): string {
+  if (c.who.owner) return c.who.user?.id ?? c.core.users.ownerId();
+  const uid = c.who.member?.user.id;
+  if (!uid) throw forbidden();
+  return uid;
+}
+
+export async function body(c: ReqCtx): Promise<Body> {
+  const b = await readJson(c.req);
+  if (typeof b !== "object" || b === null || Array.isArray(b)) throw bad("请求体必须是 JSON 对象");
+  return b as Body;
+}
+
+/** 名字: 必填时缺了报错, 选填时没给返回 undefined。 */
+export function nameArg(v: unknown, required: boolean): string | undefined {
+  if (v === undefined && !required) return undefined;
+  const name = typeof v === "string" ? v.trim() : "";
+  if (!name) throw bad(ERR_NAME_EMPTY);
+  if (name.length > MAX_TITLE_LENGTH) throw bad(ERR_NAME_LONG);
+  return name;
+}
+
+export const ordArg = (v: unknown) => (typeof v === "number" && Number.isInteger(v) ? v : undefined);
+
+export function mustWorkspace(store: ProjectStore, id: string): Workspace {
+  const w = store.workspace(id);
+  if (!w) throw new ApiFail(404, CODE_NOT_FOUND, ERR_NO_WORKSPACE);
+  return w;
+}
+
+/** 系统管理员或本工作区管理员。 */
+export function managesWorkspace(store: ProjectStore, uid: string, ws: string): boolean {
+  return store.isSys(uid) || store.workspaceRole(ws, uid) === ROLE_ADMIN;
+}
+
+/** 看不到的项目按不存在处理, 不泄露邀请制项目。 */
+export function mustSeeProject(store: ProjectStore, uid: string, id: string): Project {
+  const p = store.project(id);
+  if (!p || !canSee(p, store.viewer(uid, p))) throw new ApiFail(404, CODE_NOT_FOUND, ERR_NO_PROJECT);
+  return p;
+}
+
+export function mustManageProject(store: ProjectStore, uid: string, id: string): Project {
+  const p = mustSeeProject(store, uid, id);
+  if (!canManageProject(store.viewer(uid, p))) throw forbidden();
+  return p;
+}
+
+export const idParam = (c: ReqCtx, i = 0) => pathParam(c.params, i);

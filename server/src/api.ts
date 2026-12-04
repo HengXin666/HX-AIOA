@@ -36,6 +36,11 @@ import { RELAY_ROUTES } from "./api-relay";
 import { SPACE_ROUTES } from "./api-spaces";
 import { WEBPUSH_ROUTES } from "./webpush/api";
 import { PROFILE_ROUTES } from "./profile";
+import { PROJECTS_ROUTES } from "./projects/routes";
+import { CTX_GRANT_ROUTES } from "./ctx/grants-api";
+import { handleCtx, isCtxPath } from "./ctx/route";
+export { ctxParts } from "./ctx/wire";
+export { isCtxWs } from "./ctx/route";
 import { EVENT_ROUTES, messageInput, originOf, writeEvent } from "./api-events";
 import { credentialOf, isOwnerToken } from "./auth";
 import {
@@ -62,7 +67,7 @@ import { handleCloudAgentHook } from "./cloud-agent/webhook";
 import { ApiFail, clampInt, fail, json, readJson } from "./http";
 import { toMsgFrame } from "./legacy";
 
-const ROUTES: Route[] = [...EVENT_ROUTES, ...CONFIG_ROUTES, ...AGENT_ROUTES, ...SPACE_ROUTES, ...CHAT_ROUTES, ...CHAT_META_ROUTES, ...BUNDLE_ROUTES, ...SENDER_ROUTES, ...FEED_TAG_ROUTES, ...PRESENCE_ROUTES, ...MEMORY_ROUTES, ...AGENT_NEXT_ROUTES, ...CHAT_DELETE_ROUTES, ...ROOM_ROUTES, ...FILE_ROUTES, ...DRIVE_ROUTES, ...PLUGIN_ROUTES, ...ALLOW_ROUTES, ...SOURCE_ROUTES, ...DEV_ROUTES, ...COMPAT_ROUTES, ...PDATA_ROUTES, ...SHARE_ROUTES, ...MAIL_RULE_ROUTES, ...MAIL_ROUTES, ...TRANSLATE_ROUTES, ...RECALL_ROUTES, ...INTEGRATION_ROUTES, ...RELAY_ROUTES, ...PROBE_ROUTES, ...CF_ROUTES, ...CF_BUDGET_ROUTES, ...CF_ZONE_ROUTES, ...CF_STORAGE_ROUTES, ...WEBPUSH_ROUTES, ...AGENT_GUI_ROUTES, ...PROFILE_ROUTES];
+const ROUTES: Route[] = [...EVENT_ROUTES, ...CONFIG_ROUTES, ...AGENT_ROUTES, ...SPACE_ROUTES, ...CHAT_ROUTES, ...CHAT_META_ROUTES, ...BUNDLE_ROUTES, ...SENDER_ROUTES, ...FEED_TAG_ROUTES, ...PRESENCE_ROUTES, ...MEMORY_ROUTES, ...AGENT_NEXT_ROUTES, ...CHAT_DELETE_ROUTES, ...ROOM_ROUTES, ...FILE_ROUTES, ...DRIVE_ROUTES, ...PLUGIN_ROUTES, ...ALLOW_ROUTES, ...SOURCE_ROUTES, ...DEV_ROUTES, ...COMPAT_ROUTES, ...PDATA_ROUTES, ...SHARE_ROUTES, ...MAIL_RULE_ROUTES, ...MAIL_ROUTES, ...TRANSLATE_ROUTES, ...RECALL_ROUTES, ...INTEGRATION_ROUTES, ...RELAY_ROUTES, ...PROBE_ROUTES, ...CF_ROUTES, ...CF_BUDGET_ROUTES, ...CF_ZONE_ROUTES, ...CF_STORAGE_ROUTES, ...WEBPUSH_ROUTES, ...AGENT_GUI_ROUTES, ...PROFILE_ROUTES, ...PROJECTS_ROUTES, ...CTX_GRANT_ROUTES];
 // 内核路由 + 服务端插件的路由 (门控已由插件宿主包好); 每个 Hub 算一次
 const routesOf = new WeakMap<Core, Route[]>();
 function routes(core: Core): Route[] {
@@ -115,6 +120,7 @@ export async function handleHttp(core: Core, req: Request, pre?: Principal): Pro
     if (hook && req.method === POST) return await handleHook(core, req, url, hook[1] ?? "", hook[2] ?? "");
     const cloudHook = CLOUD_AGENT_HOOK_RE.exec(url.pathname);
     if (cloudHook && req.method === POST) return await handleCloudAgentHook(core, req, cloudHook[1] ?? "");
+    if (isCtxPath(url.pathname)) return await handleCtx(core, req, url);
     const who = pre ?? (await principalOf(core, req, url));
     if (!who) return await early(req, fail(401, ERR_UNAUTHORIZED, CODE_UNAUTHORIZED));
     if (!who.owner && !core.registry.allow(who.key)) return await early(req, fail(429, ERR_RATE, CODE_RATE_LIMITED));

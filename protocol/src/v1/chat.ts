@@ -5,6 +5,7 @@ import type { Envelope } from "./event";
 import type { FeedTag } from "./feed-tags";
 import type { ChatView } from "./mail";
 import type { RoomRole } from "./room";
+import type { NotifyMode } from "./projects";
 
 // 群资料: 群的 channel 是服务端分配的数字 id (#201), 永久不变, 群名只是 title; 内置会话 (系统, 邮件, 备忘, 插件, 单聊) 用固定 id
 export const GROUP_ID_RE = /^[1-9]\d{0,14}$/;
@@ -17,6 +18,8 @@ export type ChatMeta = {
   title?: string;
   avatar?: string;
   pinned?: boolean;
+  // 我对本群的提醒 (#259), 没设不写; muted 只给旧端, 等于 notify 为 mute
+  notify?: NotifyMode;
   muted?: boolean;
   read?: number;
   digest?: DigestKind;
@@ -34,6 +37,8 @@ export type ChatMeta = {
   // 群主 / 管理员关掉 "正在监听" 与 "正在输入" 提示 (省额度); 不写为开
   hideListening?: boolean;
   hideTyping?: boolean;
+  // 群主关掉外接令牌 (#266): false 时该群对所有外接令牌不可见, 不可发
+  ctx?: boolean;
   // 群被删除的时间: 只留这一行墓碑让各端删本地记录并隐藏; 之后再有消息进来群会重新出现
   deleted?: number;
   // 群公告 (#133), 群主与管理员可改
@@ -88,7 +93,7 @@ export type AgentMode = "full" | "push";
 export const AGENT_MODES: readonly AgentMode[] = ["full", "push"];
 // 接入时可选带上定时与任务, 只写进这次的接入语, 不存
 export type AgentJob = { interval?: number; task?: string };
-export type ChatPatch = Partial<Pick<ChatMeta, "title" | "avatar" | "pinned" | "muted" | "read" | "digest" | "hideListening" | "hideTyping" | "view" | "feedTags" | "notice">>;
+export type ChatPatch = Partial<Pick<ChatMeta, "title" | "avatar" | "pinned" | "muted" | "read" | "digest" | "hideListening" | "hideTyping" | "ctx" | "view" | "feedTags" | "notice">>;
 export type AgentRequest = { name: string; reads?: string[]; mode?: AgentMode } & AgentJob;
 export const AGENT_ACTIVE_STEP_MS = 120_000;
 export const MAX_AGENT_TASK = 2000;

@@ -109,7 +109,6 @@ object AioaSurface {
     // 玻璃件 (visual-principles §8): 白 7% 底 + 白 10% 细边, 图标块与圆钮用它, 放在卡上和纯黑底上都成立
     val glass = SurfaceTier(MatColor.light, 0f, 0f, rim = Rim(.14f, .10f, .07f), inner = null, drop = null, glow = null, fillAlpha = .07f)
     val ghostRim = SurfaceTier(Color.Transparent, 0f, .04f, specularFrac = .4f, rim = Rim(.30f, .14f, .10f), inner = null, drop = null, glow = null, fillAlpha = 0f)
-    val overlay = SurfaceTier(Graphite.g2, 0f, .05f, specularFrac = .5f, rim = rimSlab, inner = null, drop = overlayDrop, glow = null, fillAlpha = .70f)
 }
 
 /** 焦点环几何 (Spec 待加): 宽 2dp, 外移 2dp; 外光暖白 6%, 半径 12dp。 */
@@ -255,13 +254,11 @@ fun StatusTag(text: String, tone: Color, glow: Boolean = true) {
 }
 
 /**
- * T4 浮层玻璃: 外投影 -> Haze 模糊 (有背景源时) -> g2 @ 70% 洗色 + 镜面 + 渐变边。
- * 没有背景源时退回 T1 + T4 的投影 (3.4)。
+ * T4 浮层: 有背景源时是琉璃浮层 (材质 + 微光 + --ll-shadow-float, layout.css 775-838);
+ * 没有背景源时退回 T1 + T4 的投影 (3.4)。radius 保留给老调用方, 形状由 shape 定。
  */
 @Composable
-fun Modifier.aioaOverlay(shape: Shape, backdrop: HazeState?, radius: Dp): Modifier {
-    val base = dropShadow(shape, AioaSurface.overlayDrop)
-    val blurred = if (backdrop != null) base.glass(backdrop, radius, GlassWeight.Thick) else base
-    val tier = if (backdrop != null) AioaSurface.overlay.copy(drop = null) else AioaSurface.slab
-    return blurred.aioaSurface(tier, shape)
-}
+@Suppress("UNUSED_PARAMETER")
+fun Modifier.aioaOverlay(shape: Shape, backdrop: HazeState?, radius: Dp): Modifier =
+    if (backdrop != null) liuliShadow(shape, float = true).liuli(shape, LiuliWeight.Standard, backdrop)
+    else dropShadow(shape, AioaSurface.overlayDrop).aioaSurface(AioaSurface.slab, shape)

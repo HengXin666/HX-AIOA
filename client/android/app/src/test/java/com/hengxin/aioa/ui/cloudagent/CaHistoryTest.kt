@@ -58,4 +58,31 @@ class CaHistoryTest {
         assertTrue(ca.room.messages.first().notice)
         assertEquals(TXT_CA_NO_OLDER, ca.room.messages.first().text)
     }
+
+    private fun at(id: String, t: Long, text: String = id, mine: Boolean = false) = CaMessage(id, mine, text, emptyList(), t)
+
+    @Test fun stalePageKeepsShown() {
+        val prev = listOf(at("a", 1), at("b", 2), at("c", 3))
+        // 上游还没落库 c: 留着
+        assertEquals(listOf("a", "b", "c"), ids(keepShown(prev, listOf(at("a", 1), at("b", 2)))))
+        // 落库了 (hark_ 前缀或同正文也算): 不重复
+        assertEquals(listOf("a", "b", "x"), ids(keepShown(listOf(at("hark_x", 3)), listOf(at("a", 1), at("b", 2), at("x", 3)))))
+        assertEquals(listOf("a", "y"), ids(keepShown(listOf(at("tmp", 9, "好的")), listOf(at("a", 1), at("y", 4, "好的")))))
+        // 页里更新的到了, 旧的没在页里就不留
+        assertEquals(listOf("d"), ids(keepShown(listOf(at("c", 3)), listOf(at("d", 4)))))
+    }
+
+    @Test fun liveStaysUntilListed() {
+        val l = listOf(at("u", 1, "问", mine = true), at("a", 2))
+        val w = withLive(l, "hark_r", "答")
+        assertEquals(listOf("u", "a", "hark_r"), ids(w))
+        assertEquals(l, withLive(l + at("r", 3, "答"), "hark_r", "答").dropLast(1))
+    }
+
+    @Test fun pushedOutKeptWithoutScrolling() {
+        val o1 = seenLatest(CaOlder(), CaPage(listOf(at("a", 1), at("b", 2)), true, "x"))
+        val o2 = seenLatest(o1, CaPage(listOf(at("b", 2), at("c", 3)), true, "y"))
+        assertEquals(listOf("a"), ids(o2.items))
+        assertEquals("y", o2.next)
+    }
 }

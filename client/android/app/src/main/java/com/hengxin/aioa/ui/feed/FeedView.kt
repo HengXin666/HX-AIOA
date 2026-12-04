@@ -1,6 +1,9 @@
 package com.hengxin.aioa.ui.feed
 
-import androidx.compose.foundation.shape.CircleShape
+import com.hengxin.aioa.kit.Tabs
+import com.hengxin.aioa.kit.TabItem
+import com.hengxin.aioa.kit.Chip
+import com.hengxin.aioa.kit.Card
 import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.Text as KText
 import com.hengxin.aioa.kit.Paragraph
@@ -16,9 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -36,10 +37,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.pressable
 import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.ui.chat.RevealAction
 import com.hengxin.aioa.ui.chat.SwipeQuick
@@ -47,12 +46,10 @@ import com.hengxin.aioa.ui.chat.SwipeReveal
 import java.util.Calendar
 
 private const val PAD = 16
-private val PILL = CircleShape
-private val TABS = listOf("今天", "全部", "收藏", "用过")
+private val TAB_ITEMS = listOf("今天", "全部", "收藏", "用过").mapIndexed { i, t -> TabItem("$i", t) }
 private const val TAB_TODAY = 0
 private const val TAB_STAR = 2
 private const val TAB_USED = 3
-private const val CHIP_ALPHA = 0.12f
 // 今天卡片一行最多几格, 多了挤
 private const val MAX_STATS = 4
 
@@ -82,22 +79,14 @@ fun FeedView(messages: List<ServerFrame.Msg>, modifier: Modifier = Modifier) {
     val kinds = remember(all, tags) { tags.map { it.id } + all.map { it.kind }.distinct().filter { k -> tags.none { it.id == k } } }
     val shown = inTab.filter { (kind == null || it.kind == kind) && (!live || marks.status(it).let { s -> s == ST_OK || s == ST_GO }) }
     Column(modifier.background(c.page)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = PAD.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-            TABS.forEachIndexed { i, t ->
-                // 指示条固定宽度; 用 fillMaxWidth 会让第一个标签吃掉整行, 后面的被挤成竖排
-                Column(Modifier.pressable { tab = i }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    KText(t, if (tab == i) c.text else c.textSecondary, 15, weight = if (tab == i) FontWeight.SemiBold else FontWeight.Normal)
-                    Box(Modifier.padding(top = 4.dp).height(3.dp).width(16.dp).clip(PILL).background(if (tab == i) c.accent else Color.Transparent))
-                }
-            }
-        }
+        Tabs(TAB_ITEMS, "$tab", { tab = it.toInt() }, Modifier.fillMaxWidth().padding(horizontal = PAD.dp, vertical = 8.dp))
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = PAD.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Chip("全部", inTab.size, kind == null) { kind = null }
+            FilterChip("全部", inTab.size, kind == null) { kind = null }
             kinds.forEach { k ->
                 val n = inTab.count { it.kind == k }
-                if (n > 0) Chip(tags.labelOf(k), n, kind == k) { kind = if (kind == k) null else k }
+                if (n > 0) FilterChip(tags.labelOf(k), n, kind == k) { kind = if (kind == k) null else k }
             }
-            if (all.any { it.status != null }) Chip("只看有效", null, live, icon = "circle-check") { live = !live }
+            if (all.any { it.status != null }) FilterChip("只看有效", null, live, icon = "circle-check") { live = !live }
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = PAD.dp, end = PAD.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (tab == TAB_TODAY && inTab.isNotEmpty()) item(key = "today") { TodayCard(inTab, kinds, marks) }
@@ -109,16 +98,10 @@ fun FeedView(messages: List<ServerFrame.Msg>, modifier: Modifier = Modifier) {
 
 private fun startOfDay(): Long = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
 
+// 类别筛选: Kit Chip, 条数跟在字后面
 @Composable
-private fun Chip(label: String, count: Int?, on: Boolean, icon: String? = null, onClick: () -> Unit) {
-    val c = Aioa.colors
-    val fg = if (on) c.accent else c.textSecondary
-    Row(Modifier.clip(PILL).background(if (on) c.accent.copy(alpha = CHIP_ALPHA) else c.surfaceAlt).pressable(onClick).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        icon?.let { Icon(it, fg, 14.dp) }
-        KText(label, fg, 13, weight = if (on) FontWeight.SemiBold else FontWeight.Normal)
-        count?.let { Paragraph("$it", fg, 12) }
-    }
-}
+private fun FilterChip(label: String, count: Int?, on: Boolean, icon: String? = null, onClick: () -> Unit) =
+    Chip(count?.let { "$label $it" } ?: label, on, icon, onClick = onClick)
 
 /** 今天概览: 只列实际出现的类别; 有状态的福利才显示 "有效"; 全是普通消息时提示还没用信息流格式。 */
 @Composable
@@ -131,8 +114,7 @@ private fun TodayCard(items: List<FeedItem>, order: List<String>, marks: FeedMar
     // "有效" 统计所有带状态的条目, 不再只认某一个标签
     val rated = items.filter { it.status != null }
     val ok = rated.count { marks.status(it).let { s -> s == ST_OK || s == ST_GO } }
-    val shape = RoundedCornerShape(AioaShape.container)
-    Column(Modifier.fillMaxWidth().clip(shape).background(c.surface).padding(14.dp)) {
+    Card {
         Row(verticalAlignment = Alignment.CenterVertically) {
             KText("今天 · ${DateFormat.format("M-d", now)}", c.text, 15, weight = FontWeight.SemiBold)
             Spacer(Modifier.weight(1f))
@@ -140,7 +122,7 @@ private fun TodayCard(items: List<FeedItem>, order: List<String>, marks: FeedMar
         }
         if (kinds.all { it.first == TAG_OTHER }) {
             Paragraph("今天 ${items.size} 条都是普通消息, 推送方切到信息流格式后会按类别统计", c.textSecondary, 12, modifier = Modifier.padding(top = 8.dp))
-            return@Column
+            return@Card
         }
         Row(Modifier.padding(top = 12.dp).fillMaxWidth()) {
             kinds.forEach { (k, n) -> Stat(tags.labelOf(k), n, kindColor(k)) }

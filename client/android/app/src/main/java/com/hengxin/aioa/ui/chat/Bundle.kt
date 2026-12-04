@@ -15,7 +15,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -33,6 +32,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.Hairline
 import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.net.Api
@@ -54,7 +54,7 @@ fun BundleCard(b: Bundle) {
     Column(Modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("${b.from.ifEmpty { "群" }} 的聊天记录", c.text, 15, weight = FontWeight.SemiBold)
         b.head.take(HEAD_LINES).forEach { Text("${it.src}: ${plainPreview(it.text)}", c.textSecondary, 13) }
-        Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(c.border.copy(alpha = 0.6f)))
+        Hairline(Modifier.padding(vertical = 4.dp))
         Text("聊天记录 · ${b.count} 条", c.textSecondary, 12)
     }
 }

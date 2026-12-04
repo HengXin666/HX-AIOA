@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.agents
 
+import com.hengxin.aioa.kit.GlassDialog
 import com.hengxin.aioa.Constants
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -24,8 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.AioaShape
@@ -88,10 +87,9 @@ fun AgentWizard(model: ChatModel, group: String, close: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var done by remember { mutableStateOf<Onboard?>(null) }
     // 居中弹窗, 点外面和返回键都不关 (#201): 第三步的密钥只显示这一次, 误触就丢了
-    Dialog(onDismissRequest = {}, properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false, usePlatformDefaultWidth = false)) {
+    GlassDialog({}, Modifier.heightIn(max = WIZARD_MAX), dismissible = false) {
         Column(
-            Modifier.padding(16.dp).fillMaxWidth().heightIn(max = WIZARD_MAX).clip(RoundedCornerShape(AioaShape.dialog)).background(c.popover)
-                .verticalScroll(rememberScrollState()).padding(20.dp),
+            Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text("接入${Constants.CLOUD_AGENT} · 第 $step / $STEPS 步", c.textSecondary, LABEL_SP)

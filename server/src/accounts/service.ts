@@ -25,6 +25,11 @@ export class Accounts {
   onForget?: (uid: string) => Promise<unknown>;
   // 新账号注册成功: 给它补上主人设了默认启用的插件
   onCreate?: (uid: string) => unknown;
+  // 母号建好后 (项目模型迁移要等它)
+  onSetup?: (uid: string) => unknown;
+  // 账号邀请可选的工作区 (#259, 不含新手村); 注册成功后加进邀请里的工作区
+  inviteWorkspaces?: (uid: string | null, sys: boolean) => string[];
+  onJoinWorkspaces?: (uid: string, workspaces: string[]) => void;
 
   constructor(
     sql: SqlStorage,

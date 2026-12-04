@@ -31,7 +31,6 @@ import com.hengxin.aioa.kit.Text
 private val TIP_PAD = 16.dp
 private const val TIP_SP = 13
 private const val SMALL_SP = 12
-private const val DANGER_WASH = 0.1f
 
 /** 任务模板: 名字与一句话任务, 都按 "什么时候算有事, 做什么, 结果什么样, 没事怎么办" 写。 */
 data class TaskTemplate(val label: String, val task: String)
@@ -135,7 +134,6 @@ fun TaskHint(prompt: String) {
             Paragraph(text, c.text, TIP_SP)
         }
     }
-    // 没写任务时用危险色淡底醒目提示, 其余是普通分组卡片
-    if (fill) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(AioaShape.container)).background(c.danger.copy(alpha = DANGER_WASH))) { body() }
-    else ListGroup { body() }
+    // 没写任务时危险色只在标题上, 卡片同其余分组卡
+    ListGroup { body() }
 }

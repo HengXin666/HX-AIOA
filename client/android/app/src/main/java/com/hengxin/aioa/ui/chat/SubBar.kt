@@ -4,6 +4,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import com.hengxin.aioa.kit.pointerTap
 import com.hengxin.aioa.kit.PageAction
 import com.hengxin.aioa.kit.PageBar
 

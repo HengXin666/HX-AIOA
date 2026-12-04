@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.Glyph
 import com.hengxin.aioa.kit.HomeRow
 import com.hengxin.aioa.kit.HomeSection
@@ -51,19 +52,7 @@ private val TIME = SimpleDateFormat("MM-dd HH:mm", Locale.CHINA)
 /** 搜索框: 圆角矩形, 放大镜 + 输入。 */
 @Composable
 internal fun SearchBox(value: String, hint: String, onChange: (String) -> Unit) {
-    val c = Aioa.colors
-    Row(
-        Modifier.padding(top = 14.dp).fillMaxWidth().height(40.dp).clip(RoundedCornerShape(12.dp)).background(c.surface).padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Icon("search", c.textSecondary, 17.dp)
-        androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
-            if (value.isEmpty()) Text(hint, c.textSecondary, 14)
-            BasicTextField(value, onChange, Modifier.fillMaxWidth(), singleLine = true, textStyle = TextStyle(color = c.text, fontSize = 14.sp), cursorBrush = SolidColor(c.accent))
-        }
-        if (value.isNotEmpty()) Icon("x", c.textSecondary, 16.dp, Modifier.clip(RoundedCornerShape(6.dp)).pointerTap { onChange("") })
-    }
+    Field(value, onChange, Modifier.padding(top = 14.dp).fillMaxWidth(), placeholder = hint)
 }
 
 private fun open(model: ChatModel, group: String, m: ServerFrame.Msg) {

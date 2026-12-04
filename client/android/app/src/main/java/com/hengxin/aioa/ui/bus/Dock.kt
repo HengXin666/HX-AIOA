@@ -3,6 +3,7 @@ package com.hengxin.aioa.ui.bus
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import com.hengxin.aioa.kit.GlassBackdrop
 import com.hengxin.aioa.kit.Island
 import com.hengxin.aioa.kit.IslandDock
 import com.hengxin.aioa.kit.IslandSpec
@@ -11,10 +12,9 @@ import com.hengxin.aioa.kit.Sheet
 import com.hengxin.aioa.kit.islandOffset
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.ListDialog
-import dev.chrisbanes.haze.HazeState
 
 const val NEW_TITLE = "新建"
-const val SWITCH_TITLE = "切换工作区"
+const val SWITCH_TITLE = "切换项目"
 const val BELL_TITLE = "需要我"
 
 /** 三岛弹层的状态机: 至多一个开着; 点开着的岛 = 关上, 点别的岛 = 换过去。返回由弹层自己关。 */
@@ -23,7 +23,7 @@ fun Island?.tap(island: Island): Island? = if (this == island) null else island
 /** ⊕ 新建 (#256 第二轮): 只有两个入口, 都是新建; 加入群, 收藏, 标签, 参与者, 资源, 任务不是新建, 不放这里。 */
 internal enum class Quick(val icon: String, val label: String, val dialog: ListDialog) {
     NEW_GROUP("message-square-plus", "新建群", ListDialog.NewGroup),
-    NEW_FOLDER("layers", "新建工作区", ListDialog.NewFolder),
+    NEW_FOLDER("layers", "新建项目", ListDialog.NewFolder),
 }
 
 /** 首页底部的灵动岛 dock 与它打开的弹层; 弹层从对应的岛升起, 关掉回首页。 */
@@ -38,7 +38,7 @@ internal fun HomeDock(
     setWorkspace: (String?) -> Unit,
     open: (BusPage) -> Unit,
     dialog: (ListDialog) -> Unit,
-    backdrop: HazeState?,
+    backdrop: GlassBackdrop?,
     modifier: Modifier = Modifier,
 ) {
     IslandDock(

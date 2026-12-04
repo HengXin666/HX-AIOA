@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.todo
 
+import com.hengxin.aioa.kit.ListGroup
 import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.Text as KText
 import androidx.compose.foundation.background
@@ -71,7 +72,7 @@ private fun KanbanColumn(
     tick: (TodoRow) -> Unit,
 ) {
     val c = Aioa.colors
-    Column(modifier.padding(top = 4.dp, bottom = 12.dp).clip(COL_SHAPE).background(c.surface)) {
+    ListGroup(modifier.padding(top = 4.dp, bottom = 12.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(9.dp).clip(RoundedCornerShape(AioaShape.tag / 3)).background(columnTint(col.state)))
             KText(stateLabel(col.state), c.text, 14, Modifier.padding(start = 8.dp).weight(1f), weight = FontWeight.SemiBold)

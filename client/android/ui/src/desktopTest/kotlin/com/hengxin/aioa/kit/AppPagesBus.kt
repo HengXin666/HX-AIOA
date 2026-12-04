@@ -13,12 +13,14 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun MeRootPage() {
     val c = Aioa.colors
+    // 同 App MeHost: 琉璃页根
+    LiuliPage {
     PageFrame("我", {}, gap = 24.dp) {
-        // 同 App AccountCard: kit MetaRow, 在线状态在右侧状态位 (语义色)
+        // 同 App AccountCard: kit MetaRow + 账号头像 (SelfAvatar, 这里用吉祥物图代替), 在线状态在右侧状态位 (语义色)
         ListGroup {
             MetaRow(
                 "恒心 · 主人", "aioa.example.com", status = "在线", statusColor = c.success,
-                lead = { GlassBox(48.dp) { Text("恒", c.text, 17, weight = FontWeight.Medium) } },
+                lead = { ConvAvatar(mascot(0), "恒", size = 48.dp) },
                 end = { TopBarRound("chevrons-up-down", false) {} },
             )
         }
@@ -27,11 +29,12 @@ fun MeRootPage() {
         MeGroup("设备与服务器", listOf("server" to ("服务器" to "aioa.example.com"), "globe" to ("代理" to "直连"), "hard-drive" to ("存储" to "用量与路由"), "monitor" to ("系统" to "待设置")))
         MeGroup("外观与关于", listOf("palette" to ("外观" to "壁纸与样式"), "download" to ("更新" to "0.1.512"), "circle-dot" to ("关于" to "")))
     }
+    }
 }
 
 @Composable
 private fun MeGroup(title: String, rows: List<Pair<String, Pair<String, String>>>) {
-    // 同 App SettingsGroup: 小标题 13 次要色在外, 行 = NavRow (MetaRow 状态位放当前值)
+    // 同 App SettingsGroup: 小标题 13 次要色在外, 琉璃停靠卡里行 = NavRow (MetaRow 状态位放当前值)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.padding(start = 16.dp)) { Text(title, Aioa.colors.textSecondary, 13, weight = FontWeight.Medium) }
         ListGroup { rows.forEach { (icon, tv) -> MetaRow(tv.first, status = tv.second, lead = { GlassGlyph(icon) }, end = { MetaChevron() }) } }

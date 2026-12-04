@@ -89,7 +89,7 @@ fun Card(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: 
     // 有壁纸时卡片是玻璃, 否则是实色面; 琉璃首页与岛弹层里是内嵌小卡 (dsh style-guide 6.2.2: 圆角 10, acrylic 50%)
     val liuli = LocalLiuli.current
     val skin = when {
-        liuli -> base.clip(RoundedCornerShape(Liuli.radiusSm)).background(c.acrylic.copy(alpha = LiuliWeight.Standard.alpha))
+        liuli -> base.liuliWash(RoundedCornerShape(Liuli.radiusSm))
         backdrop != null -> base.glass(backdrop, m.radius)
         Aioa.tokens.dark -> base.aioaSurface(AioaSurface.slab, shape).clip(shape)
         else -> base.clip(shape).background(c.surface).border(HAIRLINE, c.border, shape)

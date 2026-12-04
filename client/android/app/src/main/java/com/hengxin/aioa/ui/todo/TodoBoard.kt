@@ -1,6 +1,8 @@
 package com.hengxin.aioa.ui.todo
 
-import androidx.compose.foundation.shape.CircleShape
+import com.hengxin.aioa.kit.HxButton
+import com.hengxin.aioa.kit.HxButtonSize
+import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.slab
 import com.hengxin.aioa.kit.Tabs
 import com.hengxin.aioa.kit.TabItem
@@ -11,7 +13,6 @@ import com.hengxin.aioa.kit.Text as KText
 import com.hengxin.aioa.kit.page
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -22,7 +23,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,24 +43,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.TodoRow
-import com.hengxin.aioa.kit.pressable
 import com.hengxin.aioa.ui.ALL_TODOS
 import com.hengxin.aioa.ui.SpacesState
 
 // 左右与页边距同为 16 (#230)
 private const val PAD = 16
 private val CARD = RoundedCornerShape(AioaShape.container)
-private val PILL = CircleShape
+private const val TAB_CHAT = "chat"
+private const val TAB_TODO = "todo"
+private val CHAT_TODO = listOf(TabItem(TAB_CHAT, "聊天", "message-circle"), TabItem(TAB_TODO, "待办", "list-checks"))
 private val SWATCH = RoundedCornerShape(AioaShape.tag / 3)
 
 /**
@@ -139,10 +136,7 @@ fun TodoBoard(spaces: SpacesState, channel: String?, onJump: (String, Long) -> U
 
 @Composable
 private fun AddButton(modifier: Modifier, onClick: () -> Unit) {
-    val c = Aioa.colors
-    Box(modifier.size(52.dp).clip(RoundedCornerShape(AioaShape.container)).background(c.accent).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon("plus", c.onAccent, 24.dp)
-    }
+    HxButton(onClick = onClick, modifier = modifier, size = HxButtonSize.IconLg, icon = "plus")
 }
 
 /** 群里的看板顶上: 本群 / 全部。 */
@@ -211,16 +205,7 @@ private fun FilterBar(f: TodoFilter, openSheet: () -> Unit, toggleStar: () -> Un
 }
 
 @Composable
-private fun BarChip(icon: String, label: String, on: Boolean, onClick: () -> Unit) {
-    val c = Aioa.colors
-    Row(
-        Modifier.clip(PILL).background(if (on) c.accent.copy(alpha = CHIP_ALPHA) else c.surface).border(0.5.dp, c.border, PILL).clickable(onClick = onClick).padding(horizontal = 11.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, if (on) c.accent else c.textSecondary, 14.dp)
-        KText(label, if (on) c.accent else c.text, 13, Modifier.padding(start = 5.dp))
-    }
-}
+private fun BarChip(icon: String, label: String, on: Boolean, onClick: () -> Unit) = Chip(label, on, icon, onClick = onClick)
 
 /** 加载 / 空: 统一状态外壳, 左缘与卡片里的字对齐。 */
 @Composable
@@ -231,17 +216,5 @@ private fun Empty(text: String, loading: Boolean = false) {
 /** 待办群顶上的 聊天 / 待办 切换。 */
 @Composable
 fun ChatTodoTabs(todo: Boolean, set: (Boolean) -> Unit) {
-    val c = Aioa.colors
-    Row(Modifier.fillMaxWidth().padding(horizontal = PAD.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for ((on, label, icon) in listOf(Triple(false, "聊天", "message-circle"), Triple(true, "待办", "list-checks"))) {
-            val sel = on == todo
-            Row(
-                Modifier.clip(PILL).background(if (sel) c.accent else c.surfaceAlt).clickable { set(on) }.padding(horizontal = 14.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(icon, if (sel) c.onAccent else c.textSecondary, 14.dp)
-                KText(label, if (sel) c.onAccent else c.text, 13, Modifier.padding(start = 5.dp), weight = if (sel) FontWeight.SemiBold else FontWeight.Normal)
-            }
-        }
-    }
+    Tabs(CHAT_TODO, if (todo) TAB_TODO else TAB_CHAT, { set(it == TAB_TODO) }, Modifier.fillMaxWidth().padding(horizontal = PAD.dp, vertical = 6.dp))
 }

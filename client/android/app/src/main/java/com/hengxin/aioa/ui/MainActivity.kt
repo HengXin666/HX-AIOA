@@ -23,8 +23,10 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -96,7 +98,7 @@ class MainActivity : ComponentActivity() {
                 SystemBars(appearance.dark)
                 AioaMaterial(appearance.dark) {
                     // 文本里的链接 (Markdown 等) 也进内置浏览器
-                    CompositionLocalProvider(LocalUriHandler provides uriHandler) { Surface(color = Aioa.colors.page) {
+                    CompositionLocalProvider(LocalUriHandler provides uriHandler) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) {
                         if (!chat.configured) {
                             // 首次配置保存后进入主界面; 之后的修改都在 "我的" 里
                             SettingsScreen(settings, joinCode) {
@@ -106,7 +108,7 @@ class MainActivity : ComponentActivity() {
                         } else {
                             Shell(chat, { settings }, actions, prefs, { next ->
                                 prefs = next
-                                AppearanceStore.save(this, next)
+                                AppearanceStore.save(this@MainActivity, next)
                             }, ::showHistory)
                         }
                         val ready by AutoUpdate.ready.collectAsState()

@@ -1,7 +1,9 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.Sheet
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -17,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import com.hengxin.aioa.kit.Text as KitText
 import androidx.compose.runtime.Composable
@@ -107,7 +108,7 @@ fun ForwardSheet(m: MailItem, s: MailState, agent: Boolean, close: () -> Unit) {
                     Choice("这个发件人", !byDomain) { byDomain = false }
                     Choice("整个 ${MailAddr.site(m.from)}", byDomain) { byDomain = true }
                 }
-                OutlinedTextField(subject, { subject = it }, Modifier.padding(SHEET_PAD.dp, 4.dp).fillMaxWidth(), singleLine = true, label = { Text("标题含 (可空)") })
+                Field(subject, { subject = it }, Modifier.padding(SHEET_PAD.dp, 4.dp).fillMaxWidth(), label = "标题含 (可空)")
                 SwitchRow("同时在邮件列表里保留", keep) { keep = it }
             }
             val target = pick
@@ -138,10 +139,7 @@ fun ForwardSheet(m: MailItem, s: MailState, agent: Boolean, close: () -> Unit) {
 }
 
 @Composable
-private fun Choice(label: String, on: Boolean, onClick: () -> Unit) {
-    val c = Aioa.colors
-    KitText(label, if (on) c.accent else c.textSecondary, 13, Modifier.clip(RoundedCornerShape(AioaShape.menu)).background(if (on) c.accent.copy(alpha = 0.12f) else c.surfaceAlt).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp), maxLines = 1)
-}
+private fun Choice(label: String, on: Boolean, onClick: () -> Unit) = Chip(label, on, onClick)
 
 @Composable
 fun SheetRow(icon: String, title: String, hint: String? = null, checked: Boolean = false, tint: androidx.compose.ui.graphics.Color? = null, onClick: () -> Unit) {

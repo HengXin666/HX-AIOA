@@ -7,6 +7,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -31,7 +32,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -48,17 +52,23 @@ private const val ROW_SP = 15
 private const val META_SP = 12
 private const val TRACK_ALPHA = 0.12f
 
-/** 首页顶栏: 左边只写最新一条消息的相对日期 (今天 / 昨天 / 本周 / 10/26), 右边圆形头像 (点进我)。 */
+/**
+ * 首页顶栏: 左边只写最新一条消息的相对日期 (今天 / 昨天 / 本周 / 10/26), 右边圆形头像 (点进我)。
+ * 头像只收账号头像图 photo; 没有时画吉祥物 (mascotKey 定一张), 不收别的内容, 免得又塞回首字或图标占位。
+ */
 @Composable
-fun HomeTopBar(day: String, onAvatar: () -> Unit, modifier: Modifier = Modifier, avatar: @Composable () -> Unit) {
+fun HomeTopBar(day: String, onAvatar: () -> Unit, photo: ImageBitmap?, mascotKey: String, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth().height(HEAD_H).padding(horizontal = PAGE_MARGIN), verticalAlignment = Alignment.CenterVertically) {
         Text(day, Aioa.colors.text, DAY_SP, Modifier.weight(1f), weight = FontWeight.SemiBold)
-        Box(Modifier.size(AVATAR).clip(CircleShape).liuliPress(onAvatar)) { avatar() }
+        Box(Modifier.testTag(HOME_AVATAR_TAG).size(AVATAR).clip(CircleShape).liuliPress(onAvatar)) {
+            if (photo != null) Image(photo, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else LocalMascot.current?.invoke(mascotKey, AVATAR)
+        }
     }
 }
 
-/** 顶栏头像的尺寸, 给调用方画图或首字。 */
-val HOME_AVATAR = AVATAR
+/** 顶栏头像的测试标记。 */
+const val HOME_AVATAR_TAG = "home-avatar"
 
 /**
  * 搜索框 (点开搜索): 高 48, 圆角 = 控件 10 (Field / 搜索井), 图标 18 + 提示 15; 面照 dsh 输入框 (标准琉璃 + 1px 玻璃边),
@@ -69,11 +79,10 @@ fun SearchCapsule(hint: String, onClick: () -> Unit, modifier: Modifier = Modifi
     val c = Aioa.colors
     var pressed by remember { mutableStateOf(false) }
     val ring = liuliStateTint(pressed, FOCUS_RING, LiuliMotion.FAST_MS)
-    val edge = liuliStateTint(pressed, FOCUS_EDGE, LiuliMotion.FAST_MS)
     val shape = RoundedCornerShape(AioaShape.control)
     Row(
         modifier.fillMaxWidth().height(AioaSize.field).dropShadow(shape, Shadow(0.dp, ring, spread = RING_W))
-            .liuli(shape, LiuliWeight.Standard, backdrop).border(1.dp, edge, shape).pressState({ pressed = it }, onClick).padding(horizontal = 14.dp),
+            .liuli(shape, LiuliWeight.Standard, backdrop).pressState({ pressed = it }, onClick).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -82,9 +91,8 @@ fun SearchCapsule(hint: String, onClick: () -> Unit, modifier: Modifier = Modifi
     }
 }
 
-// dsh 6.4 聚焦: 边 brand 70%, 光圈 3px brand 12%
+// 按下光圈 3px brand 12% (dsh 6.4); 不描边 (琉璃无描边)
 private const val FOCUS_RING = 0.12f
-private const val FOCUS_EDGE = 0.7f
 private val RING_W = 3.dp
 
 /** 进行中的一条: 头像 (品牌或吉祥物), 标题, 右侧元信息, 进度 (0..1, 没有为 null)。 */
@@ -170,10 +178,4 @@ fun QuickMenu(actions: List<QuickAction>, onPick: (QuickAction) -> Unit, modifie
     Column(modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
         actions.forEachIndexed { i, a -> LiuliMenuItem(a.icon, a.label, { onPick(a) }, Modifier.liuliToolIn(i)) }
     }
-}
-
-/** 顶栏头像没有图时的首字圆。 */
-@Composable
-fun LetterFace(text: String) {
-    Box(Modifier.fillMaxSize().liuli(CircleShape), contentAlignment = Alignment.Center) { Text(text.take(1).uppercase(), Aioa.colors.text, ROW_SP, weight = FontWeight.Medium) }
 }

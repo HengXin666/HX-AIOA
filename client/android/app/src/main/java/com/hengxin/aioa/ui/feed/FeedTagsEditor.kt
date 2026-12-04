@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.feed
 
+import com.hengxin.aioa.kit.GlassDialog
 import com.hengxin.aioa.ui.DialogTitle
 import com.hengxin.aioa.ui.DialogAction
 import com.hengxin.aioa.kit.HxButtonVariant
@@ -40,12 +41,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Icon
 
-private val SHAPE = RoundedCornerShape(AioaShape.container)
 private const val NEW = -1
 
 /**
@@ -57,8 +55,8 @@ fun FeedTagsDialog(current: List<FeedTag>, onDismiss: () -> Unit, onSave: (List<
     val c = Aioa.colors
     var tags by remember { mutableStateOf(current) }
     var editing by remember { mutableStateOf<Int?>(null) }
-    Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxWidth(0.92f).clip(SHAPE).background(c.popover).padding(20.dp)) {
+    GlassDialog(onDismiss) {
+        Column(Modifier.padding(20.dp)) {
             KText("信息流标签", c.text, 17, weight = FontWeight.SemiBold)
             Paragraph("Agent 只能用这里的标签, 拿不准时取排在前面的; 定义写清楚, 同一类东西才不会被分到不同标签。", c.textSecondary, 12, modifier = Modifier.padding(top = 4.dp))
             Column(Modifier.padding(top = 10.dp).heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {

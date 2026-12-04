@@ -1,6 +1,5 @@
 package com.hengxin.aioa.gallery
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,11 +12,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -42,7 +41,7 @@ import com.hengxin.aioa.kit.TrayHead
 import com.hengxin.aioa.kit.TrayStrip
 import com.hengxin.aioa.kit.glassBackdrop
 import com.hengxin.aioa.kit.hxPalette
-import com.hengxin.aioa.kit.rememberGlassState
+import com.hengxin.aioa.kit.CONTENT_LAYER
 
 // 布局 v2 S01 总线根 (layouts-v2-screens.md): 会话列表 + 镜头条 + 总线台; 托盘收起 / 展开两态, 离线一态。
 
@@ -71,10 +70,9 @@ fun BusDemo(expanded: Boolean = false, offline: Boolean = false) {
     val c = Aioa.colors
     var open by remember { mutableStateOf(expanded) }
     var lens by remember { mutableStateOf("ALL") }
-    val glass = rememberGlassState()
     val keys = listOf(BusKey("PEOPLE", "参与者", "users", {}), BusKey("RESOURCES", "资源", "server", {}), BusKey("ME", "我", "user", {}))
-    Box(Modifier.size(390.dp, 844.dp).background(c.background)) {
-        Column(Modifier.fillMaxSize().glassBackdrop(glass)) {
+    LiuliPhone(Modifier.size(390.dp, 844.dp)) { glass ->
+        Column(Modifier.fillMaxSize().glassBackdrop(glass, CONTENT_LAYER)) {
             BusTopBar("总线", if (offline) "离线" else "在线", !offline, onSearch = {})
             if (offline) OfflineStrip("离线 · 已缓存到 22:41", {})
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {

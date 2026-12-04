@@ -25,14 +25,15 @@ import androidx.compose.ui.Alignment
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CardState
 import com.hengxin.aioa.kit.Field
-import com.hengxin.aioa.kit.ListGroup
+import com.hengxin.aioa.kit.MetaGroup
+import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.PAGE_MARGIN
 import com.hengxin.aioa.ui.DialogAction
 import com.hengxin.aioa.ui.DialogBody
 import com.hengxin.aioa.ui.DialogTitle
 import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.Glyph
-import com.hengxin.aioa.kit.HomeRow
 import com.hengxin.aioa.kit.SoftTag
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.ui.ErrorNote
@@ -62,8 +63,8 @@ internal fun MovePicker(api: DriveApi, start: String, n: DriveNode, close: () ->
                 Crumbs(at, "网盘") { at = it }
                 err?.let { Text(it, Aioa.colors.danger, 12, maxLines = 3) }
                 LazyColumn(Modifier.heightIn(max = 320.dp)) {
-                    itemsIndexed(sortNodes(dirs, DriveSort()).filter { it.id != n.id }, key = { _, d -> d.id }) { i, d ->
-                        HomeRow(d.name, divider = i > 0, lead = { Glyph("folder") }, onClick = { at = DrivePaths.join(at, d.name) })
+                    itemsIndexed(sortNodes(dirs, DriveSort()).filter { it.id != n.id }, key = { _, d -> d.id }) { _, d ->
+                        MetaRow(d.name, lead = { GlassGlyph("folder") }, onClick = { at = DrivePaths.join(at, d.name) })
                     }
                 }
             }
@@ -143,9 +144,9 @@ internal fun TrashPage(api: DriveApi, modifier: Modifier, back: () -> Unit) {
             if (items.isNullOrEmpty()) StatePad(if (items == null) CardState.Loading else CardState.Empty, "回收站是空的", "trash-2")
             else LazyColumn(Modifier.fillMaxSize(), contentPadding = LIST_PAD) {
                 item {
-                    ListGroup {
-                        items.forEachIndexed { i, n ->
-                            HomeRow(n.name, listOf(if (n.dir) "文件夹" else sizeText(n.size), "删除于 ${timeText(n.deletedAt)}").joinToString(" · "), divider = i > 0, lead = { Glyph(iconOf(n)) }, end = {
+                    MetaGroup {
+                        items.forEach { n ->
+                            MetaRow(n.name, listOf(if (n.dir) "文件夹" else sizeText(n.size), "删除于 ${timeText(n.deletedAt)}").joinToString(" · "), lead = { GlassGlyph(iconOf(n)) }, end = {
                                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                     ToolIcon("undo-2") { act { api.restore(n.id) } }
                                     ToolIcon("x") { act { api.purge(n.id) } }
@@ -184,11 +185,11 @@ internal fun SharesPage(api: DriveApi, modifier: Modifier, back: () -> Unit) {
             if (items.isNullOrEmpty()) StatePad(if (items == null) CardState.Loading else CardState.Empty, "还没有分享", "link")
             else LazyColumn(Modifier.fillMaxSize(), contentPadding = LIST_PAD) {
                 item {
-                    ListGroup {
-                        items.forEachIndexed { i, s ->
+                    MetaGroup {
+                        items.forEach { s ->
                             val exp = s.expiresAt
                             val sub = if (exp == null) "永久有效" else if (exp < now) "已过期" else "${timeText(exp)} 到期"
-                            HomeRow(s.name, sub, divider = i > 0, lead = { Glyph("link") }, end = {
+                            MetaRow(s.name, sub, lead = { GlassGlyph("link") }, end = {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                     if (s.hasPassword) SoftTag("密码", c.warning)
                                     ToolIcon("copy") { copyText(context, s.url); toast(context, "链接已复制") }

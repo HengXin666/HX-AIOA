@@ -12,15 +12,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
+import com.hengxin.aioa.kit.keyTint
 
-// 名字散列到固定配色, 同一个群或来源在哪都是同一种颜色
-private val PALETTE = listOf(
-    Color(0xFFE17076), Color(0xFFFAA774), Color(0xFFA695E7), Color(0xFF7BC862),
-    Color(0xFF6EC9CB), Color(0xFF65AADD), Color(0xFFEE7AAE), Color(0xFFD4A04C),
-)
 private const val FONT_RATIO = 0.42f
 
-fun colorOf(key: String): Color = PALETTE[Math.floorMod(key.hashCode(), PALETTE.size)]
+fun colorOf(key: String): Color = keyTint(key)
 
 fun initialOf(key: String): String {
     val name = key.substringAfterLast('/').trim()

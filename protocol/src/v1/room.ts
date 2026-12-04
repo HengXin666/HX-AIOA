@@ -12,9 +12,10 @@ export const MEMBERS_DEFAULT_LIMIT = 50;
 export const MEMBERS_MAX_LIMIT = 200;
 export const QUERY_CURSOR = "cursor";
 export const QUERY_Q = "q";
-export type RoomInviteRequest = { ttlHours?: number; maxUses?: number };
+// workspaces: 群未归类时, 用码注册的新账号加入哪些工作区 (#259), 新手村总在
+export type RoomInviteRequest = { ttlHours?: number; maxUses?: number; workspaces?: string[] };
 // link 给浏览器打开 (说明页), appLink 由 App 直接接住
-export type RoomInviteCreated = { code: string; link: string; appLink: string; expires: number; maxUses: number };
+export type RoomInviteCreated = { code: string; link: string; appLink: string; expires: number; maxUses: number; workspaces?: string[] };
 export type RoomJoinRequest = { code: string };
 export type RoomJoined = { chat: ChatMeta };
 

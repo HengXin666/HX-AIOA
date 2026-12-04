@@ -201,6 +201,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         // 布局 v2 S03: 返回不带计数
         room.badge = 0
         room.hint = if (dm) "发消息" else "发消息, 输入 @ 叫人或 Agent"
+        room.names = !dm
         room.typing = typingWho?.let { t -> Who(t.id, t.name, if (t.id in agentSids) WhoKind.Agent else WhoKind.Person, colorOf(t.id)) }
         // 驻留区: 正在监听本群的 Agent, 头像带光环
         room.docked = meta?.agents.orEmpty().filter { it.keyId in listening }.map { a ->
@@ -211,7 +212,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         val named = composer.picked.filter { it.agent }
         // 芯片带回调, 每次新建都不相等: 只在点名变了时换, 免得 SideEffect 写状态引起无限重组
         if (room.chips.map { it.id } != named.map { it.token }) {
-            room.chips = named.map { t -> ComposerChip(t.token, t.label, "bot") { composer.picked.remove(t); room.draft = room.draft.replace("@${t.label} ", "") } }
+            room.chips = named.map { t -> ComposerChip(t.token, t.label, "at-sign") { composer.picked.remove(t); room.draft = room.draft.replace("@${t.label} ", "") } }
         }
         room.chipNote = agentsHere.filter { a -> named.any { it.label == MentionOps.agentName(a) } && open in a.reads }
             .joinToString("、") { MentionOps.agentName(it) }.let { if (it.isEmpty()) "" else "$it 仍读全群, 点名只是让它先看这条" }

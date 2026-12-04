@@ -90,7 +90,7 @@ private fun KitInput(f: KitField, v: Any, set: (Any) -> Unit) {
         else -> BasicTextField(
             v.toString(),
             { set(it) },
-            Modifier.widthIn(min = 120.dp, max = if (area) AREA_MAX else FIELD_MAX).clip(FIELD_SHAPE).background(c.surfaceAlt).padding(horizontal = 12.dp, vertical = 8.dp),
+            Modifier.widthIn(min = 120.dp, max = if (area) AREA_MAX else FIELD_MAX).liuli(FIELD_SHAPE, OverlayTier.input).padding(horizontal = 12.dp, vertical = 8.dp),
             textStyle = TextStyle(color = c.text, fontSize = INPUT_SP.sp),
             cursorBrush = SolidColor(c.accent),
             singleLine = !area,

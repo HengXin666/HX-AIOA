@@ -1,0 +1,167 @@
+# 外接令牌接口 (ctx, #266)
+
+以账号为颗粒度把聊天记录暴露给外部编程 Agent (Codex, Claude Code 等)。外部 Agent 用 CLI `hxaioa ctx ...` 拿临时令牌查上下文, 阻塞监听, 被 @ 时开工, 回帖。
+
+令牌看到的 = 颁发账号能看到的 ∩ 范围 ∩ 过滤器 ∩ 群没关外接。类型, 过滤器引擎与文本渲染在 `protocol/src/v1/ctx.ts`, 服务端代码在 `server/src/ctx/`。
+
+## 1. 鉴权
+
+| 接口组 | 凭证 |
+| --- | --- |
+| `/api/v1/ctx/*` (给外部 Agent) | `Authorization: Bearer hxc_...` (外接令牌); WS 也可用 `?token=hxc_...` |
+| `/api/v1/ctx-grants`, `/api/v1/ctx-filters` (设置页) | 账号登录的访问令牌 `hxa_...` (主人或子号, 各管各的); 外接令牌与接入 key 一律 403 |
+
+- 令牌只存 sha256, 明文只在颁发时返回一次。前 `prefix` 位用于列表展示。
+- 过期, 吊销, 颁发账号被删: 一律 `401 {"error":"外接令牌无效或已过期","code":"unauthorized"}`。
+- 最近使用 `used` 与 `client` (请求的 `User-Agent`) 最多 10 分钟写一次库。
+
+错误统一为 `{"error": "中文说明", "code": "..."}`:
+
+| 状态 | code | 场景 |
+| --- | --- | --- |
+| 400 | `bad_request` | 参数不合法 |
+| 401 | `unauthorized` | 令牌无效, 过期, 已吊销 |
+| 403 | `forbidden` | 没有对应权限 (`listen` / `send`), 群不在范围内或看不到, 群关了外接 |
+| 404 | `not_found` | 消息不存在, 被过滤器 `drop`, 或不在可见范围 (三者不区分, 防止反推) |
+| 429 | `rate_limited` | 每个令牌每分钟最多 120 次 |
+
+## 2. 可见性
+
+- 颁发账号能看到: 主人看得到的群 (别人之间的单聊与别人的通知群除外); 子号是自己所在的群, 加上按 #259 看得到的项目里的群。每次请求实时判定, 退群或失去项目可见权限立刻生效。
+- 范围 `scope`: `workspace` (`w:` 工作区下看得到的全部项目), `project` (`j:` 项目内全部群, 含域), `domain` (`d:` 一个域), `room` (单群, 含单聊)。按 `chat_place` 实时展开, 新加的群自动在范围内。
+- 群主在群资料设 `ctx: false` (`PATCH /api/v1/chats/{channel}`, 只有群主) 后, 该群对所有令牌不可见, 不可发。
+- 过滤器 (颁发账号在设置里声明, 令牌按 id 引用) 在每个出口执行: 消息, 引用摘要, 合并转发展开, 搜索 (先过滤再匹配), 触发包。被 `drop` 的消息像没发过, 以它为锚点或目标时返回 404。
+- 撤回 / 删除的消息不出现。
+
+## 3. 通用参数
+
+类型以 `protocol/src/v1/ctx.ts` 为准 (`CtxMsg`, `CtxPage`, `CtxTriggerPacket` 等), 查询参数名见 `CTX_Q`。
+
+| 参数 | 说明 |
+| --- | --- |
+| `format` | `text` (默认): 响应体是渲染好的纯文本 (`text/plain`), 续读游标放响应头 `X-Ctx-Cursor`; `json`: 结构化 JSON |
+| `max_chars` | 单条正文截断, 默认 500 (`CTX_DEFAULT_MAX_CHARS`), 上限 8000 |
+
+每个响应的渲染文本总长上限 24000 字 (`CTX_BUDGET_CHARS`); 超了从最早的消息开始省略, `CtxPage.cursor` (或 `X-Ctx-Cursor`) 是保留部分最早一条的 seq, 用 `anchor=<cursor>&before=N` 往前翻; `omitted` 是省略条数。
+
+`format=text` 的响应头: `X-Ctx-Cursor` (游标), `X-Ctx-Gap: 1` (积压太多, 只看了最近的), `X-Ctx-Room: <群 id>` (listen 触发包所在群)。
+
+`format=json` 时的消息 `CtxMsg` (已过滤, `name` 是显示名, `from` 是来源 id):
+
+```json
+{ "seq": 4512, "ts": 1764781320000, "room": "g_xxx", "from": "u:abc", "name": "恒心",
+  "kind": "text", "text": "@Codex 你来看看", "mentions": ["ctx:ctx_ab12"],
+  "quote": { "seq": 4510, "from": "u:def", "name": "小明", "text": "帮我看下 #230…" } }
+```
+
+`kind`: `text` `image` `file` `card` `feed` `mail` `bundle`; 附件在 `attach` (`{type, summary, handle}`), 合并转发在 `bundle` (`{count, head}`)。`masked: true` 表示正文已被 `mask`, `bot: true` 是系统 / Agent / 外接机器人。同名发送人加后缀 (`小明#2`), 一次响应内稳定。
+
+## 4. 接口 (外接令牌)
+
+### `GET /api/v1/ctx/me`
+
+`CtxMe`:
+
+```json
+{ "id": "ctx_ab12", "name": "Codex", "scope": { "kind": "project", "id": "j:xxx" },
+  "perms": ["read", "listen", "send"], "triggers": ["mention"], "expires": 1772557200000, "head": 4515 }
+```
+
+`head`: 当前全局消息 seq, 首次 `listen` 可用它当 `cursor`。`format` 对本接口无效, 总是 JSON。
+
+### `GET /api/v1/ctx/rooms`
+
+`CtxRooms`: `{"rooms": [{"room": "g_xxx", "name": "后端开发", "members": 5, "active": 1764781320000, "head": 4515}]}`, 按最近活跃倒序。`format=text` 时一行一个群: `g_xxx 后端开发 (5 人, 最近 2026-12-04 01:02, head 4515)`。
+
+### `GET /api/v1/ctx/messages?room=&anchor=&before=&after=&limit=`
+
+| 参数 | 说明 |
+| --- | --- |
+| `room` | 必填, 群 id (来自 `rooms`) |
+| `anchor` | `newest` (默认), 消息 `seq`, 或时间 (毫秒时间戳 / ISO 8601, 取该时刻之后的第一条) |
+| `before` / `after` | 锚点前 / 后各取几条 (不含锚点); `newest` 时只看 `before` |
+| `limit` | 没给 `before`/`after` 时: `newest` 取最新 `limit` 条, 其它锚点前后各 `limit/2`; 默认 50, 上限 200 |
+
+json: `CtxMessages` = `{room, head, messages, cursor?, omitted?}`。`anchor` 是 seq 或时间时锚点本身包含在结果里; 锚点被过滤或不存在时 404。
+
+### `GET /api/v1/ctx/thread/{seq}?around=5`
+
+`CtxThread`: `root` (这条), `chain` (引用链往上, 最多 10 层, 由近到远), `replies` (本群最近 2000 条里引用它的), `around` (前后各 `around` 条, 默认 5, 上限 30)。text 格式按时间排成一段。
+
+### `GET /api/v1/ctx/bundle/{seq}`
+
+`CtxBundle`: `{seq, count, messages, cursor?, omitted?}`, 展开合并转发卡片 (最多 100 条, 不递归; 里面的卡片再调本接口)。卡片本身要可见; 展开的每条按原消息所在群同样过滤。
+
+### `GET /api/v1/ctx/search?q=&room=&from=&has=&after=&before=&limit=`
+
+扫描最近 30 天 (最多 5000 条), 不建索引。条件仿 Zulip narrow, 前缀 `-` 取反, 逗号分隔多个:
+
+| 参数 | 说明 |
+| --- | --- |
+| `q` | 空格分隔的关键词, 全部命中 (不区分大小写); `-词` 表示不能含 |
+| `room` | 限定群; `-g_xxx` 排除 |
+| `from` | 来源 id 或显示名 (过滤器 `alias` 之后的名字); `-名字` 排除 |
+| `has` | `file` `image` `card` `bundle` `quote`; `-file` 排除 |
+| `after` / `before` | 时间 (毫秒 / ISO 8601) |
+| `limit` | 默认 50, 上限 200, 取最新的, 结果按时间升序 |
+
+先过滤再匹配: 被 `mask` 的正文只匹配占位文本, 被 `redact` 的部分搜不到, 被 `drop` 的消息不存在。json: `CtxSearch` = `{q?, messages, cursor?, omitted?}`。
+
+### `GET /api/v1/ctx/listen?cursor=&wait=25` (长轮询, 需 `listen` 权限)
+
+- `cursor`: 上次拿到的游标 (全局消息 seq), 首次用 `me.head`; 不给时等于当前 head (只等新的)。
+- `wait`: 最长挂起秒数, 0 到 55 (`CTX_MAX_WAIT_S`), 默认 25。
+- 先找 `cursor` 之后最早的一条触发, 有就立刻返回; 没有就挂起到有新触发或超时。
+- 有触发: `CtxTriggerPacket` = `{trigger, chain, context, cursor, gap?}`, `cursor` 等于触发消息的 seq, 下一次用它继续 (一次只给一条, 循环调用拿完积压)。`chain` 是引用链, `context` 是该群触发前 30 条 (过滤后)。
+- 超时: `CtxListenIdle` = `{idle: true, cursor}`, `cursor` 推进到当前 head。
+- `cursor` 之后的消息超过 2000 条: 只看最近 2000 条, 结果带 `gap: true`。
+- `format=text` 时触发包渲染成一段文本 (`cursor=` 行, `## 触发` / `## 引用链` / `## 前文`), 头里带 `X-Ctx-Cursor`, `X-Ctx-Room`, 断档时 `X-Ctx-Gap: 1`; 超时返回 204, 头里带 `X-Ctx-Cursor` (与 `X-Ctx-Gap`)。
+- 游标只在客户端存, 服务端不为它写库。
+
+### WS `GET /api/v1/ctx/listen?cursor=` (需 `listen` 权限)
+
+> 待做: 服务端已接上, 还没有端到端验证; CLI 先用长轮询。
+
+同一路径带 `Upgrade: websocket`。服务端用休眠 API, 空闲不计时长。
+
+- 连上先补发 `cursor` 之后的触发 (最多 20 条, 超了最后一条带 `gap`), 之后实时推。
+- 触发: `CtxTriggerFrame` = `{"t":"ctx_trigger","packet":{...}}`, 总是 JSON 形状; 客户端处理完把 `packet.cursor` 记为新游标。服务端不处理客户端发来的帧 (`ping` 除外), 不要回 `ctx_ack`。
+- 心跳: 发文本 `ping` 回 `pong`, 不唤醒服务端。
+- 令牌吊销: 服务端关闭连接 (code 4401)。
+
+### `POST /api/v1/ctx/send` (需 `send` 权限)
+
+请求 `CtxSendRequest` = `{"room": "g_xxx", "text": "看过了, 是缓存键写错", "reply"?: 4512}`, 正文最多 8000 字。
+
+- 以机器人身份发: 来源 `ctx:<id>`, 来源类型 `ctx`, 显示名为令牌 `name`。
+- `reply` 是引用的消息 seq, 必须可见且在同一群; 引用会带上被引用人的 @ (`mentions`)。
+- 发到公开或工作区内公开项目的群时, 颁发账号按 #259 自动加入该项目。
+- 自己发的消息不回推给自己的监听, 不会触发自己。
+- 返回 `CtxSendResult` = `{"seq": 4516, "ts": 1764781500000}`。
+
+### `GET /api/v1/ctx/file/{id}`
+
+预留, 未实现 (404)。
+
+## 5. 触发规则
+
+1. 消息落库后判断: `mentions` 含 `ctx:<id>` (结构化 @, 不靠正文匹配), 发送者不是这个令牌自己, 也不是颁发账号自己的 Agent。
+2. 引用机器人的消息默认带 `ctx:<id>`, 算触发; `@全体` 和 @ 颁发账号本人不算。
+3. 消息所在群必须对令牌可见 (同第 2 节), 且过滤器没有 `drop` 它。
+4. 只有命中的监听连接被唤醒, 其余消息不唤醒任何外接连接。
+
+## 6. 令牌管理 (设置页, 账号登录)
+
+| 方法 路径 | 说明 |
+| --- | --- |
+| `GET /api/v1/ctx-grants` | `CtxGrants` = `{"grants": CtxGrant[]}`, 只列自己颁发的 (含已过期, 带 `expires`) |
+| `POST /api/v1/ctx-grants` | `CtxGrantCreate` = `{name, scope, perms, triggers?, filter?, ttlDays?}` → `CtxGrantIssued` = `{grant, token: "hxc_...", prompt}`; `ttlDays` 默认取设置键 `ctxTtlDays` (默认 90, 上限 365) |
+| `DELETE /api/v1/ctx-grants/{id}` | 吊销, 立刻断开它的监听连接 → `{"ok": true}` |
+| `GET /api/v1/ctx-filters` | `CtxFilters` = `{"filters": CtxFilter[]}` 自己的过滤器 |
+| `PUT /api/v1/ctx-filters/{id}` | 整体写入一个过滤器 (`CtxFilter`, `id` 与路径一致) → `{"filter"}` |
+| `DELETE /api/v1/ctx-filters/{id}` | 删除; 还被令牌引用时 409 |
+
+- `name` 1 到 32 字, 在同一账号的有效令牌里唯一 (重名 409)。
+- `scope` 必须是颁发账号看得到的工作区 / 项目 / 域 / 群, 否则 403。
+- 颁发 `send` 时设置页要提示: 发到公开项目的群会让颁发账号自动加入该项目。
+- `prompt` 是一段可复制的接入语: 让外部 Agent 安装 `hxaioa`, 设好服务端地址与令牌, 后台循环 `hxaioa ctx listen`。

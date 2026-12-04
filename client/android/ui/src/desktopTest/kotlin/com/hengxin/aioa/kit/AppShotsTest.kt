@@ -82,6 +82,9 @@ class AppShotsTest {
         scene.close()
     }
 
+    /** 推入页 (#281): 与首页同一张壁纸, 同 App BusShell 给推入页的 LocalLiuli。 */
+    private fun stationShot(name: String, page: @Composable () -> Unit) = liuliShot(name) { CompositionLocalProvider(LocalLiuli provides true) { page() } }
+
     /** 动效帧: 先停在 before, 改成 after (同一帧里), 然后每 40ms 截一帧, 截 ms 毫秒。 */
     private fun motion(name: String, before: HomeState, after: HomeState, ms: Long) {
         val out = File(MOTION_OUT, name).apply { mkdirs(); listFiles()?.forEach { it.delete() } }
@@ -108,11 +111,11 @@ class AppShotsTest {
     @Test fun 动效_树展开() = motion("tree-expand", HomeState(Island.Switch, expanded = emptySet()), HomeState(Island.Switch, expanded = setOf("d:HX-AIOA")), 520)
     @Test fun 动效_进行中展开() = motion("activity-expand", HomeState(), HomeState(activityOpen = true), 400)
     @Test fun 群聊() = shot("04-group-chat") { GroupChatPage() }
-    @Test fun 资源站() = shot("05-resource-station") { ResourceStationPage() }
+    @Test fun 资源站() = stationShot("05-resource-station") { ResourceStationPage() }
     // 窄屏 (360) 与横屏 / 折叠屏宽度 (720): 砖网格按宽度换列数, 不挤字也不拉成两块大砖
     @Test fun 资源站_窄屏() = shot("05-resource-station-360", NARROW_W) { ResourceStationPage() }
     @Test fun 资源站_宽屏() = shot("05-resource-station-720", WIDE_W) { ResourceStationPage() }
-    @Test fun 主机详情() = shot("06-host-detail") { HostDetailPage() }
-    @Test fun 参与者站() = shot("07-participants") { ParticipantsPageShot() }
-    @Test fun 我_设置根() = shot("08-me-root") { MeRootPage() }
+    @Test fun 主机详情() = stationShot("06-host-detail") { HostDetailPage() }
+    @Test fun 参与者站() = stationShot("07-participants") { ParticipantsPageShot() }
+    @Test fun 我_设置根() = liuliShot("08-me-root") { MeRootPage() }
 }
