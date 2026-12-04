@@ -73,7 +73,7 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
     val sources = SourcesState(app, viewModelScope).also { it.refresh() }
     val github = GithubState(app, viewModelScope)
     val projects = ProjectsState(app, viewModelScope).also { it.refresh() }
-    val groups = ChatGroups(app, viewModelScope, db, socket::send).also { g ->
+    val groups: ChatGroups = ChatGroups(app, viewModelScope, db, socket::send).also { g ->
         g.directory.onMetas = { g.applyReads(); notify.rebuild() }
         g.onSettings = { s ->
             spaces.tabs.apply(s)
@@ -84,7 +84,7 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
         g.onCleared = { key, upTo -> messages.removeAll { it.seq <= upTo && it.groupKey() == key } }
     }
     /** 提醒 (#259): 拼好判定输入写给 :link, 变了重算列表角标; 群资料第一次回调时才建 (要用 groups)。 */
-    val notify by lazy { NotifyState(app, viewModelScope, projects, groups.directory) { groups.reload() } }
+    val notify: NotifyState by lazy { NotifyState(app, viewModelScope, projects, groups.directory) { groups.reload() } }
 
     fun resume() {
         stopJob?.cancel()
