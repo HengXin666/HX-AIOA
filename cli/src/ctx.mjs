@@ -23,7 +23,7 @@ const USAGE = `用法:
   hxaioa ctx search <关键词> [--room 群] [--from 名字] [--has file] [--after 时间] [--before 时间] [--limit n]
   hxaioa ctx listen [--exec 命令] [--timeout 秒] [--poll [--wait 秒]]
   hxaioa ctx working --room <群> [--off]
-  hxaioa ctx send <群> <文字|-> [--reply seq] [--mention 账号id|ctx:<id>[,...]]
+  hxaioa ctx send <群> <文字|-> [--reply seq] [--mention 账号id|ctx:<id>[,...]] [--cause seq]
   通用: --json 结构化输出, --profile 名字 多个令牌分开存`;
 
 const num = (v) => (v === undefined ? undefined : Number.parseInt(String(v).replace(/^#/, ""), 10));
@@ -48,12 +48,20 @@ function seqArg(v) {
   return n;
 }
 
+// 回帖回应的触发 (#330), 服务端按它接上机器人接力深度: --cause, 其次 --exec 里的 AIOA_CTX_SEQ, 再其次上一次 listen 交出的那条
+function causeOf(p, v) {
+  if (v.cause !== undefined) return seqArg(v.cause);
+  const env = num(process.env.AIOA_CTX_SEQ);
+  if (Number.isInteger(env) && env > 0) return env;
+  return Number.isInteger(p.trigger) && p.trigger > 0 ? p.trigger : undefined;
+}
+
 /** 当前配置档: 环境变量 AIOA_CTX_SERVER / AIOA_CTX_TOKEN 优先, 其次 ctx.json 里的 profile。 */
 export function ctxProfile(v) {
   const name = v.profile || process.env.HXAIOA_CTX_PROFILE || "default";
   const p = loadCtx().profiles?.[name] ?? {};
   const server = (process.env.AIOA_CTX_SERVER || p.server || "").replace(/\/+$/, "");
-  return { name, server, key: process.env.AIOA_CTX_TOKEN || p.token || "", cursor: p.cursor };
+  return { name, server, key: process.env.AIOA_CTX_TOKEN || p.token || "", cursor: p.cursor, trigger: p.trigger };
 }
 
 function saveProfile(name, patch) {
@@ -140,6 +148,8 @@ const SUB = {
     if (v.reply) body.reply = seqArg(v.reply);
     const mentions = mentionsArg(v.mention);
     if (mentions.length) body.mentions = mentions;
+    const cause = causeOf(p, v);
+    if (cause) body.cause = cause;
     const r = await call(ready(p), "POST", `${PATH_CTX}/send`, body);
     if (v.json) return json(r);
     out(`已发送 #${r.seq}${body.reply ? ` (引用 #${body.reply})` : ""}${mentions.length ? ` @ ${mentions.join(" ")}` : ""}`);
@@ -150,7 +160,7 @@ const SUB = {
     if (v.json) return json(r);
     out(v.off ? `已清除 ${room} 的 "处理中"` : `已在 ${room} 显示 "处理中", 约 ${r.ttl ?? "?"} 秒后自动消失, 要续就再跑一次`);
   },
-  listen: (p, v) => listen(p, v, { get, ready, save: (cursor) => saveProfile(p.name, { cursor }) }),
+  listen: (p, v) => listen(p, v, { get, ready, save: (cursor, trigger) => saveProfile(p.name, { cursor, ...(trigger ? { trigger } : {}) }) }),
 };
 
 export async function ctx(v, [sub, ...args]) {
