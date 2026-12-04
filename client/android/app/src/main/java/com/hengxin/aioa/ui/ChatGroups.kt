@@ -23,12 +23,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
-
-/** 组: 把几个群收在一起, 只影响显示。 */
-data class ChatFolder(val name: String, val groups: List<String>)
 
 /** 群列表的一行: 有消息的群与只建了资料还没消息的群合在一起。 */
 data class GroupRowData(val key: String, val meta: ChatMeta?, val last: ServerFrame.Msg?, val unread: Int, val atMe: Boolean = false) {
@@ -58,7 +54,7 @@ const val FILE_TEXT_PREFIX = "[文件] "
 /** 消息栏当前在看什么。 */
 enum class ChatPage { CHAT, SETTINGS }
 
-// 群来自消息自带的 channel (推送方决定), 组由用户在客户端整理, 存进账号设置多端同步
+// 群来自消息自带的 channel (推送方决定); 归哪个项目与域看服务端的 ProjectsView (#259)
 class ChatGroups(
     private val context: Context,
     private val scope: CoroutineScope,
@@ -70,8 +66,6 @@ class ChatGroups(
     val tags = com.hengxin.aioa.ui.chat.ChatTags(context, scope)
     private var typedAt = 0L
     var summaries by mutableStateOf<List<GroupSummary>>(emptyList())
-        private set
-    var folders by mutableStateOf<List<ChatFolder>>(emptyList())
         private set
     var open by mutableStateOf<String?>(null)
         private set
@@ -112,14 +106,14 @@ class ChatGroups(
     var onCleared: ((String, Long) -> Unit)? = null // 某个群被清空到 seq 时通知外层 (总览的今日消息等内存列表一起删)
     var onSettings: (JSONObject) -> Unit = {} // 账号设置下发时交给外层 (首页标签, #139)
 
-    /** 下拉同步: 群资料, 收藏, 分组都重新拉一次。 */
+    /** 下拉同步: 群资料, 收藏, 标签都重新拉一次。 */
     fun syncNow() {
         if (syncing) return
         syncing = true
         scope.launch {
-            val folders = loadFolders()
+            val settings = loadSettings()
             directory.syncNow()
-            folders.join()
+            settings.join()
             reload()
             syncing = false
         }
@@ -138,18 +132,13 @@ class ChatGroups(
         scope.launch { summaries = withContext(Dispatchers.IO) { db.groups(Me.uid) } }
     }
 
-    fun loadFolders() = scope.launch(Dispatchers.IO) {
+    fun loadSettings() = scope.launch(Dispatchers.IO) {
         val r = Api.call(context, GET, listOf(Constants.SETTINGS_PATH))
         withContext(Dispatchers.Main) { r.body?.optJSONObject("settings")?.let(::applySettings) }
     }
 
-    /** 设置变化 (本机或其它设备改了组) 时直接套用。 */
+    /** 设置变化 (本机或其它设备改了标签) 时直接套用。 */
     fun applySettings(settings: JSONObject) {
-        val arr = settings.optJSONArray(Constants.SETTING_CHAT_FOLDERS) ?: JSONArray()
-        folders = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.map { o ->
-            val g = o.optJSONArray("groups")
-            ChatFolder(o.optString("name"), (0 until (g?.length() ?: 0)).map { g!!.optString(it) })
-        }.filter { it.name.isNotEmpty() }
         tags.apply(settings).also { onSettings(settings) }
     }
 
@@ -188,7 +177,7 @@ class ChatGroups(
         }
     }
 
-    /** 删除群: 服务端连 Agent 与成员一起删, 本地删记录, 移出分组, 正在看就退出。 */
+    /** 删除群: 服务端连 Agent 与成员一起删, 本地删记录, 正在看就退出。 */
     fun deleteGroup(key: String, done: (String?) -> Unit) {
         scope.launch {
             val r = withContext(Dispatchers.IO) { directory.deleteGroup(key) }
@@ -196,7 +185,6 @@ class ChatGroups(
                 withContext(Dispatchers.IO) { db.clearGroup(key, upTo) }
                 onCleared?.invoke(key, upTo)
                 if (open == key) close()
-                if (folders.any { key in it.groups }) save(folders.map { it.copy(groups = it.groups - key) })
                 tags.forget(key)
                 directory.refreshChats()
                 reload()
@@ -204,24 +192,6 @@ class ChatGroups(
             done(r.exceptionOrNull()?.message)
         }
     }
-
-    fun folderOf(group: String): String? = folders.firstOrNull { group in it.groups }?.name
-
-    /** 把群移到某个组; folder 为空表示移出所有组。 */
-    fun moveTo(group: String, folder: String?) = save(folders.map { f ->
-        val rest = f.groups - group
-        if (f.name == folder) f.copy(groups = rest + group) else f.copy(groups = rest)
-    })
-
-    fun addFolder(name: String): Boolean {
-        val n = name.trim()
-        if (n.isEmpty() || folders.any { it.name == n }) return false
-        save(folders + ChatFolder(n, emptyList()))
-        return true
-    }
-
-    /** 删组不删群, 群回到未分组。 */
-    fun removeFolder(name: String) = save(folders.filter { it.name != name })
 
     // 第几次打开群: 消息列表的保存状态按次区分, 重新进群从最新一条开始
     var visit = 0
@@ -473,15 +443,6 @@ class ChatGroups(
         }
     }
 
-    private fun save(next: List<ChatFolder>) {
-        folders = next
-        val arr = JSONArray(next.map { JSONObject().put("name", it.name).put("groups", JSONArray(it.groups)) })
-        scope.launch(Dispatchers.IO) {
-            val r = Api.call(context, PATCH, listOf(Constants.SETTINGS_PATH), JSONObject().put(Constants.SETTING_CHAT_FOLDERS, arr))
-            withContext(Dispatchers.Main) { error = r.error?.let { "域没有保存到服务端: $it" } }
-        }
-    }
-
     fun clearError() {
         error = null
         directory.error = null
@@ -490,7 +451,6 @@ class ChatGroups(
 
     private companion object {
         const val GET = "GET"
-        const val PATCH = "PATCH"
         const val REPLY_EXCERPT = 200
         const val BUNDLE_TEXT = "[聊天记录] "
         const val MAX_JUMP_PAGES = 5

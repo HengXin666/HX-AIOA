@@ -31,13 +31,11 @@ import org.json.JSONObject
 
 // 群公告上限, 与服务端 ChatMeta.notice 一致 (#133)
 const val NOTICE_MAX = 500
-private const val NO_FOLDER = "#none"
 private const val CANCEL = "取消"
 
 sealed interface GsDialog {
     data object Rename : GsDialog
     data class Notice(val edit: Boolean) : GsDialog
-    data object Folder : GsDialog
     data object Digest : GsDialog
     data object View : GsDialog
     data object Tags : GsDialog
@@ -55,9 +53,6 @@ internal fun GsDialogs(g: ChatGroups, group: String, meta: ChatMeta?, dialog: Gs
         is GsDialog.Notice -> NoticeDialog(meta?.notice.orEmpty(), dialog.edit, close) { text ->
             val v = text.trim().take(NOTICE_MAX).ifEmpty { null }
             dir.patch(group, JSONObject().put("notice", v ?: JSONObject.NULL)) { it.copy(notice = v) }
-        }
-        GsDialog.Folder -> PickDialog("所属域", listOf(NO_FOLDER to "不放进域") + g.folders.map { it.name to it.name }, g.folderOf(group) ?: NO_FOLDER, close) {
-            g.moveTo(group, it.takeIf { k -> k != NO_FOLDER })
         }
         GsDialog.Digest -> PickDialog("群类型", listOf("" to "普通", DIGEST_DAILY to "日报", DIGEST_WEEKLY to "周报"), meta?.digest.orEmpty(), close,
             hint = "标成日报 / 周报后, 其它群的消息长按可以 \"收录\" 到这里, 精选 Agent 也可以直接往这里发报告。") {

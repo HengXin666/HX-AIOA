@@ -102,13 +102,15 @@ class AppShotsTest {
 
     @Test fun 首页() = liuliShot("01-home") { HomePage() }
     @Test fun 首页_新建() = liuliShot("02-new-sheet") { HomePage(Island.Start) }
-    @Test fun 首页_切换工作区树() = liuliShot("03-switch-tree") { HomePage(HomeState(Island.Switch)) }
-    @Test fun 首页_星标树() = liuliShot("04-starred-tree") { HomePage(HomeState(Island.Switch, filter = WsFilter.STARRED, expanded = setOf("d:家里", "s:widgets:github"))) }
+    @Test fun 首页_切换项目树() = liuliShot("03-switch-tree") { HomePage(HomeState(Island.Switch, project = SHOT_PROJECT)) }
+    @Test fun 首页_切换插件页签() = liuliShot("03-switch-plugins") { HomePage(HomeState(Island.Switch, tab = WsTab.PLUGINS)) }
+    @Test fun 首页_星标树() = liuliShot("04-starred-tree") { HomePage(HomeState(Island.Switch, filter = WsFilter.STARRED)) }
+    @Test fun 首页_进入项目() = liuliShot("09-project-home") { HomePage(HomeState(project = SHOT_PROJECT)) }
     @Test fun 首页_铃铛弹层() = liuliShot("05-bell-sheet") { HomePage(Island.Bell) }
     @Test fun 首页_进行中展开() = liuliShot("06-activity-expanded") { HomePage(activityOpen = true) }
     @Test fun 首页_置顶展开() = liuliShot("07-pins-open") { HomePage(HomeState(pinsOpen = true)) }
     @Test fun 动效_弹层升起() = motion("sheet-open", HomeState(), HomeState(Island.Start), 400)
-    @Test fun 动效_树展开() = motion("tree-expand", HomeState(Island.Switch, expanded = emptySet()), HomeState(Island.Switch, expanded = setOf("d:HX-AIOA")), 520)
+    @Test fun 动效_切换页签() = motion("switch-tab", HomeState(Island.Switch), HomeState(Island.Switch, tab = WsTab.PLUGINS), 400)
     @Test fun 动效_进行中展开() = motion("activity-expand", HomeState(), HomeState(activityOpen = true), 400)
     @Test fun 群聊() = shot("04-group-chat") { GroupChatPage() }
     @Test fun 资源站() = stationShot("05-resource-station") { ResourceStationPage() }

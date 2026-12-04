@@ -101,7 +101,7 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
             groups.reload()
             groups.refreshOpen()
             if (configured) {
-                groups.loadFolders()
+                groups.loadSettings()
                 groups.directory.load()
                 socket.start()
             }

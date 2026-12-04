@@ -14,7 +14,6 @@ import androidx.compose.ui.Alignment
 import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.TopBarRound
 import com.hengxin.aioa.ui.bus.BusConvRow
-import com.hengxin.aioa.ui.bus.BusDomainRow
 import com.hengxin.aioa.kit.PinFold
 import com.hengxin.aioa.kit.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,12 +44,11 @@ private const val MENU_DROP = 150
 private const val TICK_MS = 1000L
 private const val MAX_ENTER = 12
 private const val K_NEW_GROUP = "new-group"
-private const val K_NEW_FOLDER = "new-folder"
 private const val K_JOIN = "join"
 private const val K_FAV = "fav"
 private const val K_TAGS = "tags"
 
-/** 消息列表 v2 (#135): 一列; 置顶超过 3 个折叠; 域是一行, 点进去是一组群; 顶部按标签筛选。 */
+/** 消息列表 v2 (#135): 一列; 置顶超过 3 个折叠; 顶部按标签筛选。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GroupList(model: ChatModel) {
@@ -60,15 +58,13 @@ fun GroupList(model: ChatModel) {
     var tag by rememberSaveable { mutableStateOf<String?>(null) }
     var unreadOnly by rememberSaveable { mutableStateOf(false) }
     var pinsOpen by rememberSaveable { mutableStateOf(false) }
-    // 打开的域: 存成可保存状态, 从域里进群再退出时回到域里 (像 QQ 群助手)
-    var domain by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(g.pendingInvite) { if (g.pendingInvite != null) dialog = ListDialog.Join }
     LaunchedEffect(g.pendingNewGroup) { if (g.pendingNewGroup) { g.pendingNewGroup = false; dialog = ListDialog.NewGroup } }
     val tags = g.tags.tags
     LaunchedEffect(tags.keys) { if (tag != null && tag !in tags) tag = null }
     val rows = g.rows()
     val filter = ListFilter(tag?.let { tags[it]?.toSet() }, unreadOnly)
-    val entries = remember(rows, g.folders, filter, pinsOpen) { layoutList(rows, g.folders, filter, pinsOpen) }
+    val entries = remember(rows, filter, pinsOpen) { layoutList(rows, filter, pinsOpen) }
     // 每秒的时钟只在行里读 (#139): 读 State 的是调用 live 的那一行, 不再每秒整表重组
     val clock = produceState(System.currentTimeMillis()) { while (true) { delay(TICK_MS); value = System.currentTimeMillis() } }
     val live: (String) -> String? = remember(g, model) { { key -> if (model.online) g.presence.line(key, clock.value) else null } }
@@ -87,7 +83,6 @@ fun GroupList(model: ChatModel) {
                             val mod = Modifier.animateItem().enter(minOf(i, MAX_ENTER))
                             when (e) {
                                 is ListEntry.Conv -> BusConvRow(e.row, live(e.row.key), false, { g.openGroup(e.row.key) }, { dialog = ListDialog.Actions(e.row.key) }, mod)
-                                is ListEntry.Domain -> BusDomainRow(e, { domain = e.name }, { dialog = ListDialog.DomainActions(e.name) }, mod)
                                 is ListEntry.Fold -> PinFold(e.hidden, e.open, { pinsOpen = !pinsOpen }, mod)
                             }
                         }
@@ -106,7 +101,6 @@ fun GroupList(model: ChatModel) {
             menu,
             listOf(
                 MenuEntry(K_NEW_GROUP, "新建群", "message-square-plus"),
-                MenuEntry(K_NEW_FOLDER, "新建域", "layers", "把几个群收成一行"),
                 MenuEntry(K_JOIN, "加入群", "scan-line"),
                 MenuEntry(K_FAV, "收藏", "star", divider = true),
                 MenuEntry(K_TAGS, "管理标签", "tag"),
@@ -115,7 +109,6 @@ fun GroupList(model: ChatModel) {
                 menu = false
                 when (e.key) {
                     K_NEW_GROUP -> dialog = ListDialog.NewGroup
-                    K_NEW_FOLDER -> dialog = ListDialog.NewFolder
                     K_JOIN -> dialog = ListDialog.Join
                     K_FAV -> g.favoritesOpen = true
                     K_TAGS -> dialog = ListDialog.Tags(null)
@@ -124,11 +117,6 @@ fun GroupList(model: ChatModel) {
             { menu = false },
             offset = IntOffset(0, MENU_DROP),
         )
-    }
-    // 域被删了就退出来; 放在副作用里改, 不在组合阶段改状态 (#139)
-    LaunchedEffect(domain, g.folders) { if (domain != null && g.folders.none { it.name == domain }) domain = null }
-    domain?.takeIf { name -> g.folders.any { it.name == name } }?.let { name ->
-        DomainPage(model, name, live, { domain = null }) { dialog = ListDialog.Actions(it) }
     }
     ListDialogs(g, dialog) { dialog = it }
 }
