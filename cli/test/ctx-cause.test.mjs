@@ -14,7 +14,8 @@ function server() {
     if (path === `${CTX}/send`) return { json: { seq: 4520, ts: 1 } };
   });
 }
-const sends = (srv) => srv.reqs.filter((r) => r.path === `${CTX}/send`).map((r) => r.body);
+// cid 每次随机 (#332), 这里只比其余字段
+const sends = (srv) => srv.reqs.filter((r) => r.path === `${CTX}/send`).map(({ body: { cid, ...rest } }) => rest);
 
 test("ctx send: --exec 里自动带 AIOA_CTX_SEQ 作 cause, --cause 显式优先", async () => {
   const srv = await server();
