@@ -84,7 +84,7 @@ fun GithubListTopPage() {
             FocusBars(GH_COMMITS, it, labels = GH_TICKS, target = 5.9f)
         }
         DataCard("git-pull-request", "PR", "13", unit = "合入", meta = "14 天", delta = "新开 7", caption = "绿是合入, 蓝是新开, 红是没合入就关 (1)", accent = p.success) {
-            StackBars(GH_PR_STACKS, listOf(p.success, p.accent, p.danger), labels = GH_TICKS)
+            StackBars(GH_PR_STACKS, listOf(p.success, p.accent, p.danger), labels = GH_TICKS, legend = listOf("合入", "新开", "关闭"))
         }
     }
 }
@@ -96,7 +96,7 @@ fun GithubListBottomPage() {
     val p = chartPalette()
     PageFrame("GitHub", {}, action = PageAction("同步", "refresh-cw") {}) {
         DataCard("circle-dot", "Issue", "8", unit = "关闭", meta = "14 天", delta = "新开 7", caption = "青是关闭完成, 黄是新开, 灰是未完成就关 (1)", accent = p.teal) {
-            StackBars(GH_ISSUE_STACKS, listOf(p.teal, p.amber, p.neutral), labels = GH_TICKS)
+            StackBars(GH_ISSUE_STACKS, listOf(p.teal, p.amber, p.neutral), labels = GH_TICKS, legend = listOf("完成", "新开", "未完成"))
         }
         DataCard("message-square", "评论", "43", unit = "条", meta = "14 天 · 条", delta = "评审 5", caption = "新开的 Issue / PR 收到 12 条评论", accent = p.amber) {
             TrendChart(GH_COMMENTS, it, avg = 3.1f, lo = 0f)

@@ -87,7 +87,7 @@ fun ResourceStationPage() {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SectionTitle("存储")
                     ListGroup { HomeRow("网盘", "文件, 传输与预览", lead = { Glyph("hard-drive") }, end = { Icon("chevron-right", c.textSecondary, 16.dp) }) }
-                    DataCard("gauge", "CF 额度", "41", unit = "%", meta = "今天 · %", delta = "预计 78%", deltaTone = c.textSecondary, caption = "DO 请求 · 08:00 重置", accent = p.amber, onClick = {}) {
+                    DataCard("gauge", "CF 额度", "41", unit = "%", meta = "今天", delta = "预计 78%", tone = DataTone.Ok, caption = "DO 请求 · 08:00 重置", accent = p.amber, onClick = {}) {
                         TrendChart(CF_PCT, it, now = 0.55f, plan = listOf(50f, 59f, 68f, 78f), target = 100f, lo = 0f, hi = 100f,
                             ticks = listOf(ChartTick(0f, "08"), ChartTick(0.55f, "现在", now = true), ChartTick(1f, "08")))
                     }
@@ -101,6 +101,9 @@ fun ResourceStationPage() {
 }
 
 /** S12 L3 主机详情: 页头 + 分段 + 活动卡 + 数据卡 + 设置行。 */
+// 24 小时心跳, 每格 24 分钟 (同 App ResHostTrends): 开头没数据, 两格延迟大, 一格失联
+private val HOST_UPTIME = List(60) { i -> when { i < 6 -> CellStatus.NoData; i == 21 || i == 22 -> CellStatus.Degraded; i == 40 -> CellStatus.Down; else -> CellStatus.Up } }
+
 @Composable
 fun HostDetailPage() {
     val c = Aioa.colors
@@ -126,11 +129,14 @@ fun HostDetailPage() {
                 HxButton("打开终端", {}, Modifier.weight(1f), icon = "terminal")
             }
         }
-        DataCard("cpu", "CPU", "36", unit = "%", meta = "最近 · %", delta = "↑ 57%", deltaTone = c.warning, caption = "均值 21 · 峰值 36", accent = p.teal) {
-            TrendChart(CPU_SERIES, it, avg = 21f, band = ChartBand(0f, 0.28f, "空闲"), step = true, lo = 0f, hi = 40f)
+        DataCard("cpu", "CPU", "36", unit = "%", meta = "最近", delta = "↑ 57%", tone = DataTone.Ok, caption = "均值 21 · 峰值 36", accent = p.teal) {
+            TrendChart(CPU_SERIES, it, avg = 21f, band = ChartBand(0f, 0.28f, "空闲"), step = true, lo = 0f, hi = 40f, unit = "%", ticks = listOf(ChartTick(0f, "14:02"), ChartTick(1f, "现在", now = true)))
         }
-        DataCard("activity", "在线", "99.8", unit = "%", meta = "24 小时 · %", caption = "现在在线 · 每柱 3 小时", accent = p.green) {
-            FocusBars(listOf(100f, 100f, 97f, 100f, 100f, 92f, 100f, 100f), it, labels = listOf("00", "", "06", "", "12", "", "18", ""), target = 99f)
+        DataCard("activity", "在线", "98.3", unit = "%", meta = "24 小时", tone = DataTone.Warn, caption = "现在在线 · 每格 24 分钟", accent = p.green, chartBelow = true) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatusCells(HOST_UPTIME, ticks = listOf(ChartTick(0f, "昨天 16:00"), ChartTick(1f, "现在", now = true)))
+                StatusLegend(HOST_UPTIME)
+            }
         }
     }
 }

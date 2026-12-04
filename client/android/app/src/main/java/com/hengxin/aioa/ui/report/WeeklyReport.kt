@@ -50,6 +50,7 @@ import com.hengxin.aioa.kit.enter
 import com.hengxin.aioa.kit.hxPalette
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.kit.PageFrame
+import com.hengxin.aioa.kit.StackBars
 import com.hengxin.aioa.ui.chat.Names
 import com.hengxin.aioa.ui.chat.Senders
 import kotlinx.coroutines.Dispatchers
@@ -190,7 +191,10 @@ private fun Messages(r: WeekReport, modifier: Modifier) {
             }
         }
         Legend(listOf("我发出 ${m.mine}" to colors[0], "Agent 发来 ${m.agent}" to colors[1], "真人发来 ${m.human}" to colors[2]))
-        StackBars(m.perDay, colors, List(r.days) { d -> viewedOf(m.perDay[d], m.viewed, incoming) }, DAYS.map { "周$it" }, c.text, Modifier.fillMaxWidth().height(150.dp))
+        StackBars(
+            m.perDay.map { d -> d.map(Int::toFloat) }, colors, current = -1, labels = DAYS.map { "周$it" },
+            line = List(r.days) { d -> viewedOf(m.perDay[d], m.viewed, incoming).toFloat() }, height = WEEK_BARS_H,
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Stat("$incoming → ${m.viewed}", "别人发来 → 我看过" + if (incoming > 0) " (${m.viewed * PCT / incoming}%)" else "", Modifier.weight(1.4f))
             Stat(if (m.total > 0) "${m.agent * PCT / m.total}%" else "-", "由 Agent 发出", Modifier.weight(1f))

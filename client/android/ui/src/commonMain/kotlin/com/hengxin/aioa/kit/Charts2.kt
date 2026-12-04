@@ -4,6 +4,7 @@ package com.hengxin.aioa.kit
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,9 +37,6 @@ import kotlin.math.roundToInt
 // 热力格四档的不透明度 (0 档是暗格), 格间距占格宽的比例
 private val HEAT_ALPHA = listOf(0.28f, 0.5f, 0.75f, 1f)
 private const val HEAT_GAP = 0.24f
-private const val HEAT_EMPTY = 0.07f
-private const val DIM = 0.38f
-private const val FAINT = 0.10f
 private const val AREA = 0.16f
 private const val RING_GAP_DEG = 3f
 private const val FULL_DEG = 360f
@@ -47,6 +45,7 @@ private const val LABEL_SP = 10
 private const val BAR_W = 0.62f
 private val AXIS_W = 30.dp
 private val TICK_ROW = 16.dp
+const val EMPTY_TEXT = "暂无数据"
 
 private fun DrawScope.chartLabel(tm: TextMeasurer, s: String, x: Float, y: Float, color: Color, bold: Boolean = false, right: Boolean = false) {
     val r = tm.measure(s, TextStyle(fontSize = LABEL_SP.sp, color = color, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal, fontFeatureSettings = "tnum"))
@@ -63,7 +62,9 @@ fun HeatCells(levels: List<Int>, rows: Int, accent: Color, modifier: Modifier = 
     if (levels.isEmpty() || rows <= 0) return
     val cols = (levels.size + rows - 1) / rows
     val c = Aioa.colors
-    val empty = c.text.copy(alpha = HEAT_EMPTY)
+    val ink = chartInk()
+    val accent = ink.fix(accent)
+    val empty = ink.track
     val ring = c.text
     val neon = Aioa.tokens.dark
     val p = rememberReveal(delayMs, 900)
@@ -93,9 +94,10 @@ fun HeatCells(levels: List<Int>, rows: Int, accent: Color, modifier: Modifier = 
 @Composable
 fun HeatScale(accent: Color, modifier: Modifier = Modifier, low: String = "少", high: String = "多") {
     val c = Aioa.colors
+    val ink = chartInk()
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(low, c.textSecondary, 11)
-        (listOf(c.text.copy(alpha = HEAT_EMPTY)) + HEAT_ALPHA.map { accent.copy(alpha = it) }).forEach { col ->
+        (listOf(ink.track) + HEAT_ALPHA.map { ink.fix(accent).copy(alpha = it) }).forEach { col ->
             Canvas(Modifier.size(10.dp)) { drawRoundRect(col, cornerRadius = CornerRadius(2.dp.toPx())) }
         }
         Text(high, c.textSecondary, 11)
@@ -103,8 +105,9 @@ fun HeatScale(accent: Color, modifier: Modifier = Modifier, low: String = "少",
 }
 
 /**
- * 堆叠柱: 每根柱是几段 (stacks[i][k] 用 colors[k]), 其余柱压暗, 只亮 current 那根并在头上标合计;
- * labels 与柱一一对应, 空串不画。合并 / 新开 / 关闭这种同一天几类事用它, 比几条线叠在一起好读。
+ * 堆叠柱: 每根柱是几段 (stacks[i][k] 用 colors[k]), 其余柱压暗, 只亮 current 那根并在头上标合计 (current < 0 时全亮, 周报那种);
+ * 左边无轴, 右轴标 上沿 (带 unit) / 一半 / 0 三条网格; labels 与柱一一对应, 空串不画; legend 与 colors 对应, 给了就在图下出图例 (名称 + 占比);
+ * line 是叠在上面的折线 (同一刻度, 如 "我看过的")。全是 0 时画 [empty] 占位, 高度不变。合并 / 新开 / 关闭这种同一天几类事用它。
  */
 @Composable
 fun StackBars(
@@ -113,49 +116,75 @@ fun StackBars(
     modifier: Modifier = Modifier,
     current: Int = stacks.lastIndex,
     labels: List<String> = emptyList(),
+    legend: List<String> = emptyList(),
+    line: List<Float> = emptyList(),
+    lineColor: Color = Aioa.colors.text,
+    unit: String = "",
+    empty: String = EMPTY_TEXT,
     fmt: (Float) -> String = { it.roundToInt().toString() },
     height: Dp = DATA_CHART_H,
     delayMs: Int = 0,
 ) {
-    if (stacks.isEmpty() || colors.isEmpty()) return
+    if (colors.isEmpty()) return
     val c = Aioa.colors
+    val ink = chartInk()
     val tm = rememberTextMeasurer()
     val neon = Aioa.tokens.dark
     val p = rememberReveal(delayMs)
+    val cols = colors.map(ink::fix)
     val totals = stacks.map { it.sum() }
-    val top = totals.max().takeIf { it > 0f } ?: 1f
-    val faint = c.text.copy(alpha = FAINT)
-    Canvas(modifier.fillMaxWidth().height(height + if (labels.isEmpty()) 0.dp else TICK_ROW)) {
-        val w = size.width - AXIS_W.toPx()
-        val h = height.toPx()
-        val t0 = 12.dp.toPx()
-        val unit = (h - t0) / top * p
-        listOf(t0, h).forEach { drawLine(faint, Offset(0f, it), Offset(w, it), 1f) }
-        val slot = w / stacks.size
-        val bw = slot * BAR_W
-        val r = CornerRadius(2.dp.toPx())
-        stacks.forEachIndexed { i, parts ->
-            var y = h
-            val x = i * slot + (slot - bw) / 2
-            parts.forEachIndexed { k, v ->
-                if (v <= 0f) return@forEachIndexed
-                val bh = (v * unit).coerceAtLeast(1f)
-                y -= bh
-                val col = colors[k % colors.size]
-                val at = Offset(x, y)
-                val sz = Size(bw, bh - if (y > t0) 1f else 0f)
-                if (i == current && neon) neonBar(at, sz, col, r)
-                else drawRoundRect(if (i == current) col else col.copy(alpha = DIM), at, sz, r)
+    val top = (totals + line).maxOrNull()?.takeIf { it > 0f }
+    val box = modifier.fillMaxWidth().height(height + if (labels.isEmpty()) 0.dp else TICK_ROW)
+    if (top == null) {
+        Box(box, contentAlignment = Alignment.Center) { Text(empty, c.textSecondary, 12) }
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Canvas(box) {
+            val w = size.width - AXIS_W.toPx()
+            val h = height.toPx()
+            val t0 = 12.dp.toPx()
+            val unitH = (h - t0) / top * p
+            val mid = (t0 + h) / 2
+            listOf(t0, mid, h).forEach { drawLine(ink.grid, Offset(0f, it), Offset(w, it), 1f) }
+            val slot = w / stacks.size
+            val bw = slot * BAR_W
+            val r = CornerRadius(2.dp.toPx())
+            stacks.forEachIndexed { i, parts ->
+                var y = h
+                val x = i * slot + (slot - bw) / 2
+                val lit = current < 0 || i == current
+                parts.forEachIndexed { k, v ->
+                    if (v <= 0f) return@forEachIndexed
+                    val bh = (v * unitH).coerceAtLeast(1f)
+                    y -= bh
+                    val col = cols[k % cols.size]
+                    val at = Offset(x, y)
+                    val sz = Size(bw, bh - if (y > t0) 1f else 0f)
+                    if (i == current && neon) neonBar(at, sz, col, r)
+                    else drawRoundRect(if (lit) col else col.copy(alpha = ink.dim), at, sz, r)
+                }
+                labels.getOrNull(i)?.takeIf { it.isNotEmpty() }?.let { s ->
+                    chartLabel(tm, s, x + bw / 2 - 5.dp.toPx(), h + 9.dp.toPx(), if (i == current) c.text else c.textSecondary, bold = i == current)
+                }
             }
-            labels.getOrNull(i)?.takeIf { it.isNotEmpty() }?.let { s ->
-                chartLabel(tm, s, x + bw / 2 - 5.dp.toPx(), h + 9.dp.toPx(), if (i == current) c.text else c.textSecondary, bold = i == current)
+            if (line.isNotEmpty()) {
+                val pts = line.mapIndexed { i, v -> Offset(i * slot + slot / 2, h - v * unitH) }
+                pts.zipWithNext { a, b -> drawLine(lineColor, a, b, 2.dp.toPx(), StrokeCap.Round) }
+                pts.forEach { drawCircle(lineColor, 3.dp.toPx(), it) }
             }
+            if (p >= 1f && current >= 0) totals.getOrNull(current)?.let { v ->
+                chartLabel(tm, fmt(v), current * slot + slot / 2 - 6.dp.toPx(), h - v * unitH - 8.dp.toPx(), c.text, bold = true)
+            }
+            chartLabel(tm, fmt(top) + unit, size.width, t0, c.textSecondary, right = true)
+            chartLabel(tm, fmt(top / 2), size.width, mid, c.textSecondary, right = true)
+            chartLabel(tm, "0", size.width, h, c.textSecondary, right = true)
         }
-        if (p >= 1f) totals.getOrNull(current)?.let { v ->
-            chartLabel(tm, fmt(v), current * slot + slot / 2 - 6.dp.toPx(), h - v * unit - 8.dp.toPx(), c.text, bold = true)
+        if (legend.isNotEmpty()) {
+            val sums = cols.indices.map { k -> stacks.sumOf { it.getOrElse(k) { 0f }.toDouble() }.toFloat() }
+            val all = sums.sum().takeIf { it > 0f } ?: 1f
+            TickLegend(legend.mapIndexed { k, name -> TickPart(sums.getOrElse(k) { 0f } / all, cols[k % cols.size], name) })
         }
-        chartLabel(tm, fmt(top), size.width, t0, c.textSecondary, right = true)
-        chartLabel(tm, "0", size.width, h, c.textSecondary, right = true)
     }
 }
 
@@ -165,7 +194,8 @@ fun StackBars(
  */
 @Composable
 fun RingMeter(parts: List<TickPart>, modifier: Modifier = Modifier, size: Dp = 72.dp, stroke: Dp = 6.dp, delayMs: Int = 0, content: @Composable () -> Unit = {}) {
-    val track = Aioa.colors.text.copy(alpha = FAINT)
+    val ink = chartInk()
+    val track = ink.track
     val neon = Aioa.tokens.dark
     val p = rememberReveal(delayMs, 900)
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
@@ -179,8 +209,9 @@ fun RingMeter(parts: List<TickPart>, modifier: Modifier = Modifier, size: Dp = 7
             var at = TOP_DEG
             shown.forEach { part ->
                 val sweep = (part.fraction.coerceIn(0f, 1f) * FULL_DEG * p - gap).coerceAtLeast(0.5f)
-                if (neon) neonArc(part.color, at, sweep, tl, sz, sw)
-                else drawArc(part.color, at, sweep, false, tl, sz, style = Stroke(sw, cap = StrokeCap.Butt))
+                val col = ink.fix(part.color)
+                if (neon) neonArc(col, at, sweep, tl, sz, sw)
+                else drawArc(col, at, sweep, false, tl, sz, style = Stroke(sw, cap = StrokeCap.Butt))
                 at += sweep + gap
             }
         }
@@ -192,6 +223,7 @@ fun RingMeter(parts: List<TickPart>, modifier: Modifier = Modifier, size: Dp = 7
 @Composable
 fun MiniSpark(values: List<Float>, accent: Color, modifier: Modifier = Modifier, height: Dp = 28.dp, delayMs: Int = 0) {
     if (values.size < 2) return
+    val accent = chartInk().fix(accent)
     val neon = Aioa.tokens.dark
     val p = rememberReveal(delayMs)
     val lo = values.min()

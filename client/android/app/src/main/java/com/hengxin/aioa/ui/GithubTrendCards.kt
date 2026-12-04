@@ -55,12 +55,12 @@ fun TrendCards(points: List<GhTrendPoint>, weekly: Boolean, received: Int = 0) {
         ) { FocusBars(commits.map { it.toFloat() }, it, labels = ticks, target = avg.takeIf { a -> a > 0f }, fmt = ::oneDecimalInt) }
         if (sum.prOpened + sum.prMerged + sum.prClosed > 0) DataCard(
             ICON_PR, "PR", "${sum.prMerged}", unit = "合入", meta = range,
-            delta = "新开 ${sum.prOpened}", caption = "绿是合入, 蓝是新开, 红是没合入就关 (${sum.prClosed})", accent = pal.success,
-        ) { StackBars(points.map { listOf(it.prMerged.toFloat(), it.prOpened.toFloat(), it.prClosed.toFloat()) }, listOf(pal.success, pal.accent, pal.danger), labels = ticks) }
+            delta = "新开 ${sum.prOpened}", caption = "没合入就关 ${sum.prClosed}", accent = pal.success,
+        ) { StackBars(points.map { listOf(it.prMerged.toFloat(), it.prOpened.toFloat(), it.prClosed.toFloat()) }, listOf(pal.success, pal.accent, pal.danger), labels = ticks, legend = listOf("合入", "新开", "关闭")) }
         if (sum.issueOpened + sum.issueClosed + sum.issueDropped > 0) DataCard(
             ICON_ISSUE, LABEL_ISSUE, "${sum.issueClosed}", unit = "关闭", meta = range,
-            delta = "新开 ${sum.issueOpened}", caption = "青是关闭完成, 黄是新开, 灰是未完成就关 (${sum.issueDropped})", accent = pal.teal,
-        ) { StackBars(points.map { listOf(it.issueClosed.toFloat(), it.issueOpened.toFloat(), it.issueDropped.toFloat()) }, listOf(pal.teal, pal.amber, pal.neutral), labels = ticks) }
+            delta = "新开 ${sum.issueOpened}", caption = "未完成就关 ${sum.issueDropped}", accent = pal.teal,
+        ) { StackBars(points.map { listOf(it.issueClosed.toFloat(), it.issueOpened.toFloat(), it.issueDropped.toFloat()) }, listOf(pal.teal, pal.amber, pal.neutral), labels = ticks, legend = listOf("完成", "新开", "未完成")) }
         if (sum.comments + sum.reviews > 0) {
             val cm = points.map { it.comments.toFloat() }
             DataCard(
