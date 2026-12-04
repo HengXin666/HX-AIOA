@@ -32,7 +32,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
-import com.hengxin.aioa.data.MutedGroups
+import com.hengxin.aioa.data.NotifyRulesStore
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 
@@ -73,15 +73,18 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
     val sources = SourcesState(app, viewModelScope).also { it.refresh() }
     val github = GithubState(app, viewModelScope)
     val projects = ProjectsState(app, viewModelScope).also { it.refresh() }
-    val groups = ChatGroups(app, viewModelScope, db, socket::send).also { g ->
-        g.directory.onMetas = { g.applyReads() }
+    val groups: ChatGroups = ChatGroups(app, viewModelScope, db, socket::send).also { g ->
+        g.directory.onMetas = { g.applyReads(); notify.rebuild() }
         g.onSettings = { s ->
             spaces.tabs.apply(s)
+            notify.onSettings(s)
             // 旧版头像只存在设置里 (#142): 账号上没头像时侧栏用它兜底
             Me.setSettingsAvatar(getApplication(), s.optString("avatar").ifEmpty { null })
         }
         g.onCleared = { key, upTo -> messages.removeAll { it.seq <= upTo && it.groupKey() == key } }
     }
+    /** 提醒 (#259): 拼好判定输入写给 :link, 变了重算列表角标; 群资料第一次回调时才建 (要用 groups)。 */
+    val notify: NotifyState by lazy { NotifyState(app, viewModelScope, projects, groups.directory) { groups.reload() } }
 
     fun resume() {
         stopJob?.cancel()
@@ -208,7 +211,7 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
     private fun maybeBanner(frame: ServerFrame.Msg) {
         val key = frame.groupKey()
         if (isMine(frame) || groups.open == key || System.currentTimeMillis() - frame.ts > BANNER_FRESH_MS) return
-        if (MutedGroups.contains(getApplication(), key) && !com.hengxin.aioa.proto.Mentions.hits(frame.mentions, Me.uid)) return
+        if (!NotifyRulesStore.get(getApplication()).notifies(frame.group, null, frame.sid, frame.mentions)) return
         banner = frame
         bannerJob?.cancel()
         bannerJob = viewModelScope.launch {

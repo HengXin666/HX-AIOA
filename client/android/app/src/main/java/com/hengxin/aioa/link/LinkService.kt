@@ -14,14 +14,12 @@ import com.hengxin.aioa.AioaApp
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.data.MessageDb
-import com.hengxin.aioa.data.MutedGroups
-import com.hengxin.aioa.data.groupKey
+import com.hengxin.aioa.data.NotifyRulesStore
 import com.hengxin.aioa.net.NodePicker
 import com.hengxin.aioa.proto.Envelope
 import com.hengxin.aioa.proto.Frames
 import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.proto.shouldNotify
-import com.hengxin.aioa.proto.Mentions
 import com.hengxin.aioa.proto.toMsg
 import java.io.FileDescriptor
 import java.io.PrintWriter
@@ -142,12 +140,12 @@ class LinkService : Service(), LinkSocket.Listener {
             if (!LinkPolicy.notifyReplay(replaySince, replayResync, ev.ts, System.currentTimeMillis(), replayNotified)) return
             replayNotified++
         }
-        notifier.event(ev, msg, loud = ev.shouldNotify() && !quiet(msg) && !AioaApp.uiForeground(application))
+        notifier.event(ev, msg, loud = ev.shouldNotify() && !quiet(msg, ev.source.type, ev.by) && !AioaApp.uiForeground(application))
     }
 
-    // 免打扰的群不响, 但 @ 到我或 @全体 的照样提醒 (#131)
-    private fun quiet(msg: ServerFrame.Msg): Boolean =
-        MutedGroups.contains(this, msg.groupKey()) && !Mentions.hits(msg.mentions, Me.uid)
+    // 按提醒设置不响 (#259): 群 > 域 > 全局, 只有人与 Agent 说的话按设置, 告警与数据照响
+    private fun quiet(msg: ServerFrame.Msg, type: String? = Constants.SOURCE_TYPE_USER, by: String? = null): Boolean =
+        !NotifyRulesStore.get(this).notifies(msg.group, by, msg.sid, msg.mentions, type in Constants.CHAT_SOURCE_TYPES)
 
     // 入库并确认; 返回是否是别处发来的新消息
     private fun store(msg: ServerFrame.Msg): Boolean {

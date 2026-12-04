@@ -13,6 +13,7 @@ class ChatListLayoutTest {
         ChatMeta(key, key, null, pinned, muted, 0, null, emptyList(), 0),
         ServerFrame.Msg(ts, ts, "x", "hi", null, key),
         unread,
+        muted = muted,
     )
 
     @Test

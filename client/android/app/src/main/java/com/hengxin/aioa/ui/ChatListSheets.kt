@@ -8,6 +8,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.hengxin.aioa.data.MessageDb
+import com.hengxin.aioa.proto.DomainView
+import com.hengxin.aioa.proto.notifyLabel
 import com.hengxin.aioa.ui.chat.ActionSheet
 import com.hengxin.aioa.ui.chat.ROLE_OWNER
 import com.hengxin.aioa.ui.chat.SheetAction
@@ -17,6 +19,8 @@ internal sealed interface ListDialog {
     data object NewGroup : ListDialog
     data object Join : ListDialog
     data class Actions(val group: String) : ListDialog
+    data class Notify(val group: String) : ListDialog
+    data class DomainNotify(val domain: DomainView) : ListDialog
     data class Rename(val group: String) : ListDialog
     data class Delete(val group: String) : ListDialog
     data class Tags(val group: String?) : ListDialog
@@ -25,10 +29,13 @@ internal sealed interface ListDialog {
 }
 
 @Composable
-internal fun ListDialogs(g: ChatGroups, dialog: ListDialog?, set: (ListDialog?) -> Unit) {
+internal fun ListDialogs(model: ChatModel, dialog: ListDialog?, set: (ListDialog?) -> Unit) {
+    val g = model.groups
     val close = { set(null) }
     when (val d = dialog) {
-        is ListDialog.Actions -> GroupActions(g, d.group, set)
+        is ListDialog.Actions -> GroupActions(model, d.group, set)
+        is ListDialog.Notify -> GroupNotifySheet(model, d.group, close)
+        is ListDialog.DomainNotify -> DomainNotifySheet(model, d.domain, close)
         is ListDialog.Rename -> NameDialog("群名称", d.group, close, g.directory.title(d.group)) { g.directory.rename(d.group, it); true }
         is ListDialog.Delete -> DeleteGroupDialog(g, d.group, close)
         is ListDialog.Tags -> TagSheet(g, d.group, set)
@@ -58,17 +65,20 @@ internal fun ListDialogs(g: ChatGroups, dialog: ListDialog?, set: (ListDialog?) 
     }
 }
 
-/** 长按群: 置顶, 免打扰, 标签, 改名, 删除 (只有群主能删, 备忘不能删)。 */
+/** 长按群: 置顶, 提醒, 标签, 改名, 删除 (只有群主能删, 备忘不能删)。 */
 @Composable
-private fun GroupActions(g: ChatGroups, group: String, set: (ListDialog?) -> Unit) {
+private fun GroupActions(model: ChatModel, group: String, set: (ListDialog?) -> Unit) {
+    val g = model.groups
     val dir = g.directory
+    val notify = canNotifyGroup(model, group)
+    val mode = model.notify.rules.mode(group)
     val meta = dir.metas[group]
     val memo = group == MessageDb.MEMO_GROUP
     val owner = meta?.role == null || meta.role == ROLE_OWNER
     val tags = g.tags.of(group)
     val list = buildList {
         add(SheetAction("pin", if (meta?.pinned == true) "取消置顶" else "置顶") { dir.setPinned(group, meta?.pinned != true); set(null) })
-        add(SheetAction("bell-off", if (meta?.muted == true) "取消免打扰" else "免打扰", "免打扰时 @ 到你仍会提醒") { dir.setMuted(group, meta?.muted != true); set(null) })
+        if (notify) add(SheetAction(notifyIcon(mode), "提醒", notifyLabel(mode) + if (meta?.notify == null) " (跟随上一级)" else "") { set(ListDialog.Notify(group)) })
         add(SheetAction("tag", "标签", tags.joinToString(", ").ifEmpty { "可以打多个, 列表顶部按标签筛选" }) { set(ListDialog.Tags(group)) })
         if ((meta?.canTune ?: true) && !memo && meta?.isDm != true) add(SheetAction("pencil", "重命名") { set(ListDialog.Rename(group)) })
         if (owner && !memo) add(SheetAction("trash-2", "删除群", danger = true) { set(ListDialog.Delete(group)) })

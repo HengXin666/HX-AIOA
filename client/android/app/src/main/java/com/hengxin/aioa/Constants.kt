@@ -24,6 +24,8 @@ object Constants {
     const val EXTRA_OPEN = "open"
     // 人发的消息的来源类型 (与 protocol SOURCE_TYPE_USER 一致)
     const val SOURCE_TYPE_USER = "user"
+    // 按提醒设置判定的来源类型 (#259, 同 server/src/projects/push.ts), 其余 (告警, 数据, 外接) 照响
+    val CHAT_SOURCE_TYPES = setOf(SOURCE_TYPE_USER, "agent")
     const val DEVICE_LINK = "link"
     const val DEVICE_UI = "ui"
 
@@ -147,6 +149,7 @@ object Constants {
     const val PROJECTS_PATH = "api/v1/projects"
     const val WORKSPACES_PATH = "api/v1/workspaces"
     const val STARS_PATH = "api/v1/stars"
+    const val ME_NOTIFY_PATH = "api/v1/me/notify"
     const val SOURCE_TYPES_PATH = "api/v1/source-types"
     const val EVENTS_PATH = "api/v1/events"
     const val KEYS_PATH = "api/v1/keys"
