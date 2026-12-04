@@ -13,12 +13,19 @@ object Ctx {
     const val TTL_MAX_DAYS = 365
     const val SETTING_TTL = "ctxTtlDays"
     const val NAME_MAX = 32
+    const val MENTION_USERS_MAX = 100
+    // 机器人显示名 "{颁发者}的{令牌名}" 由服务端给出, 两端直接展示
+    const val NAME_JOIN = "的"
+    const val SETTING_ISSUER_PREFIX = "ctxIssuerPrefix"
     const val QUOTE_CHARS = 20
 
     const val PATH_GRANTS = "api/v1/ctx-grants"
     const val PATH_FILTERS = "api/v1/ctx-filters"
     const val SEG_GRANTS = "ctx-grants"
     const val SEG_FILTERS = "ctx-filters"
+    // 群成员看本群在读的外接机器人: api/v1/chats/{channel}/ctx
+    const val SEG_CHATS = "chats"
+    const val SEG_CHAT_CTX = "ctx"
 
     fun mention(id: String) = MENTION_PREFIX + id
 
@@ -74,6 +81,29 @@ enum class CtxPerm(val wire: String) {
 
 const val CTX_TRIGGER_MENTION = "mention"
 
+/** 谁能 @ 这个机器人: 仅颁发者 (默认), 看得到本群的所有人, 或指定账号 (颁发者总在内)。 */
+enum class CtxMentionMode(val wire: String) {
+    SELF("self"), ALL("all"), LIST("list");
+
+    companion object {
+        fun of(wire: String?): CtxMentionMode? = entries.firstOrNull { it.wire == wire }
+    }
+}
+
+data class CtxMention(val mode: CtxMentionMode, val users: List<String>? = null) {
+    companion object {
+        val DEFAULT = CtxMention(CtxMentionMode.SELF)
+    }
+}
+
+/** 账号 uid 能不能 @ 触发这把令牌; uid 为空表示发送者不是账号, 只有 all 放行。 */
+fun ctxMentionAllows(g: CtxGrant, uid: String?): Boolean {
+    val m = g.mention ?: CtxMention.DEFAULT
+    if (m.mode == CtxMentionMode.ALL) return true
+    if (uid == null) return false
+    return uid == g.uid || (m.mode == CtxMentionMode.LIST && m.users?.contains(uid) == true)
+}
+
 data class CtxGrant(
     val id: String,
     val name: String,
@@ -82,6 +112,8 @@ data class CtxGrant(
     val perms: List<CtxPerm>,
     val triggers: List<String>,
     val filter: String? = null,
+    /** 没有时按 CtxMention.DEFAULT。 */
+    val mention: CtxMention? = null,
     val prefix: String,
     val created: Long,
     val expires: Long,
@@ -89,17 +121,6 @@ data class CtxGrant(
     val client: String? = null,
 ) {
     fun expired(now: Long) = expires <= now
-}
-
-/** 一个群在 #259 层级里的位置; 域给原始 id (不带 d:)。 */
-data class CtxPlace(val channel: String, val workspace: String? = null, val project: String? = null, val domain: String? = null)
-
-/** 令牌范围是否盖住这个群 (服务端实时展开, 这里只给本地展示与 @ 候选用)。 */
-fun CtxScope.covers(place: CtxPlace): Boolean = when (this) {
-    is CtxScope.Room -> channel == place.channel
-    is CtxScope.Workspace -> place.workspace != null && id == place.workspace
-    is CtxScope.Project -> place.project != null && id == place.project
-    is CtxScope.Domain -> place.domain != null && id == CtxScopeKind.DOMAIN.prefix + place.domain
 }
 
 // 过滤器: 账号在设置里声明, 令牌引用, Agent 看不到; drop / mask 命中即停, redact / alias 可叠加
@@ -179,6 +200,11 @@ data class CtxGrantCreate(
     val triggers: List<String>? = null,
     val filter: String? = null,
     val ttlDays: Int? = null,
+    val mention: CtxMention? = null,
 )
 
 data class CtxGrantIssued(val grant: CtxGrant, val token: String, val prompt: String)
+
+/** 本群在读的外接机器人: id 是 @ 目标 ctx:<id>, name 是服务端给的显示名, canMention 是我能不能 @ 触发它。 */
+data class CtxChatBot(val id: String, val name: String, val issuer: CtxIssuer, val canMention: Boolean)
+data class CtxIssuer(val id: String, val name: String)

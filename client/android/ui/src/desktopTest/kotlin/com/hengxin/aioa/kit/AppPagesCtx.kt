@@ -21,8 +21,15 @@ fun CtxTokensShot() {
                     KitFacts(
                         listOf(
                             KitFact("过滤器", "不给外人看的"), KitFact("颁发", "2026-12-05"), KitFact("最近使用", "00:41"),
-                            KitFact("客户端", "hxaioa-ctx 0.7.0"), KitFact("令牌", "hxc_7Qm2..."),
+                            KitFact("客户端", "hxaioa-ctx 0.7.0"), KitFact("令牌", "hxc_7Qm2..."), KitFact("谁能 @", "指定成员 2 人"),
                         ),
+                    )
+                    KitForm(
+                        listOf(
+                            KitField("mention", "谁能 @", KitFieldType.Select, options = listOf("self" to "仅自己", "all" to "所有人", "list" to "指定成员"), hint = "别人 @ 它不在允许内时不触发"),
+                            KitField("users", "指定成员", placeholder = "账号 id, 逗号分隔", hint = "你自己总能 @"),
+                        ),
+                        mapOf("mention" to "list", "users" to "u_li4, u_wang5"), { _, _ -> },
                     )
                     KitActions(listOf(KitButton("吊销", KitTone.Danger, confirm = "吊销后它的 CLI 立刻失效 (401), 不能恢复。", icon = "trash-2") { it() }), small = true)
                 }
@@ -62,6 +69,10 @@ fun CtxIssueShot() {
                 KitField("ttl", "有效期 (天)", KitFieldType.Number, placeholder = "90", hint = "留空按默认 90 天, 最长 365"),
             ),
             mapOf("read" to true, "listen" to true, "send" to true, "filter" to "f1", "ttl" to ""), { _, _ -> },
+        )
+        KitForm(
+            listOf(KitField("mention", "谁能 @", KitFieldType.Select, options = listOf("self" to "仅自己", "all" to "所有人", "list" to "指定成员"), hint = "别人 @ 它不在允许内时不触发")),
+            mapOf("mention" to "self"), { _, _ -> },
         )
         KitNotice("发到公开项目的群会让你自动加入该项目。", KitTone.Warning, title = "回帖")
         KitActions(listOf(KitButton("颁发", KitTone.Primary, icon = ICON) { it() }))

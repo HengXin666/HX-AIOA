@@ -25,12 +25,14 @@ import com.hengxin.aioa.kit.KitPage
 import com.hengxin.aioa.kit.KitQuiet
 import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.KitRowGroup
+import com.hengxin.aioa.kit.KitText
 import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.proto.CTX_TRIGGER_MENTION
 import com.hengxin.aioa.proto.Ctx
 import com.hengxin.aioa.proto.CtxFilter
 import com.hengxin.aioa.proto.CtxGrantCreate
 import com.hengxin.aioa.proto.CtxGrantIssued
+import com.hengxin.aioa.proto.CtxMention
 import com.hengxin.aioa.proto.CtxPerm
 import com.hengxin.aioa.proto.CtxScope
 import com.hengxin.aioa.proto.CtxScopeKind
@@ -51,6 +53,7 @@ data class CtxIssueDraft(
     val perms: Set<CtxPerm> = setOf(CtxPerm.READ, CtxPerm.LISTEN, CtxPerm.SEND),
     val filter: String = NO_FILTER,
     val ttl: String = "",
+    val mention: CtxMention = CtxMention.DEFAULT,
 ) {
     fun problem(): String? {
         val n = name.trim()
@@ -59,6 +62,7 @@ data class CtxIssueDraft(
             n.isEmpty() || n.length > Ctx.NAME_MAX -> "名称 1 到 ${Ctx.NAME_MAX} 字"
             target == null -> "选一个范围"
             perms.isEmpty() -> "至少给一个权限"
+            mentionProblem(mention) != null -> mentionProblem(mention)
             ttl.isNotBlank() && (days == null || days !in 1..Ctx.TTL_MAX_DAYS) -> "有效期 1 到 ${Ctx.TTL_MAX_DAYS} 天"
             else -> null
         }
@@ -66,13 +70,13 @@ data class CtxIssueDraft(
 
     fun request(): CtxGrantCreate? = if (problem() != null) null else CtxGrantCreate(
         name.trim(), CtxScope.of(kind, target!!), CtxPerm.entries.filter { it in perms }, listOf(CTX_TRIGGER_MENTION),
-        filter.ifEmpty { null }, ttl.trim().toIntOrNull(),
+        filter.ifEmpty { null }, ttl.trim().toIntOrNull(), mention.takeIf { CtxPerm.LISTEN in perms },
     )
 }
 
 /** 颁发: 名称, 范围 (四档), 权限, 过滤器, 有效期; 成功后换成只显示一次的结果页。 */
 @Composable
-fun CtxIssuePage(api: CtxApi, options: List<CtxScopeOption>, filters: List<CtxFilter>, onIssued: (CtxGrantIssued) -> Unit, onBack: () -> Unit) {
+fun CtxIssuePage(api: CtxApi, options: List<CtxScopeOption>, filters: List<CtxFilter>?, onIssued: (CtxGrantIssued) -> Unit, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var d by remember { mutableStateOf(CtxIssueDraft()) }
     var err by remember { mutableStateOf<String?>(null) }
@@ -92,7 +96,7 @@ fun CtxIssuePage(api: CtxApi, options: List<CtxScopeOption>, filters: List<CtxFi
         ScopeChooser(options.filter { it.scope.kind == d.kind }, d.target) { d = d.copy(target = it) }
         KitForm(
             CtxPerm.entries.map { KitField(it.wire, permLabel(it), KitFieldType.Switch) } + listOf(
-                KitField(F_FILTER, TEXT_FILTER, KitFieldType.Select, options = listOf(NO_FILTER to TEXT_NO_FILTER) + filters.map { it.id to it.name }),
+                KitField(F_FILTER, TEXT_FILTER, KitFieldType.Select, options = listOf(NO_FILTER to TEXT_NO_FILTER) + filters.orEmpty().map { it.id to it.name }),
                 KitField(F_TTL, "有效期 (天)", KitFieldType.Number, placeholder = "${Ctx.TTL_DEFAULT_DAYS}", hint = "留空按默认 ${Ctx.TTL_DEFAULT_DAYS} 天, 最长 ${Ctx.TTL_MAX_DAYS}"),
             ),
             CtxPerm.entries.associate { it.wire to (it in d.perms) as Any } + mapOf(F_FILTER to d.filter, F_TTL to d.ttl),
@@ -105,6 +109,8 @@ fun CtxIssuePage(api: CtxApi, options: List<CtxScopeOption>, filters: List<CtxFi
                 }
             },
         )
+        if (CtxPerm.LISTEN in d.perms) MentionForm(d.mention) { d = d.copy(mention = it) }
+        if (filters == null) KitNotice("过滤器列表还没拉到, 颁发前请先确认要不要选过滤器。", KitTone.Warning)
         if (CtxPerm.SEND in d.perms) KitNotice(CTX_SEND_NOTE, KitTone.Warning, title = "回帖")
         err?.let { KitNotice(it, KitTone.Danger, title = "没有颁发") }
         KitActions(
@@ -121,15 +127,17 @@ fun CtxIssuePage(api: CtxApi, options: List<CtxScopeOption>, filters: List<CtxFi
     }
 }
 
-/** 范围的具体对象: 一列可点的行, 选中的标 "已选"; 单群多时只列最近的。 */
+/** 范围的具体对象: 一列可点的行, 选中的标 "已选"; 单群多时只列最近活跃的, 更早的群用项目或域的范围。 */
 @Composable
 private fun ScopeChooser(options: List<CtxScopeOption>, picked: String?, pick: (String) -> Unit) {
     if (options.isEmpty()) {
         KitQuiet("这一档还没有可选的对象", icon = "folder")
         return
     }
+    if (options.first().scope is CtxScope.Room && options.size > ROOM_LIMIT) KitText("只列最近活跃的 $ROOM_LIMIT 个群", size = com.hengxin.aioa.kit.KitTextSize.S)
     KitRowGroup {
-        options.take(ROOM_LIMIT).forEachIndexed { i, o ->
+        val rooms = options.firstOrNull()?.scope is CtxScope.Room
+        options.let { if (rooms) it.take(ROOM_LIMIT) else it }.forEachIndexed { i, o ->
             val on = o.scope.target == picked
             KitRow(o.title, o.sub, divider = i > 0, value = if (on) "已选" else null, valueTone = KitTone.Primary, onClick = { pick(o.scope.target) })
         }

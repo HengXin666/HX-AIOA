@@ -50,6 +50,7 @@ class CtxFilterTest {
         assertEquals(filter, CtxJson.filter(CtxJson.filterJson(filter)))
         val scope = CtxScope.Domain("d:x")
         assertEquals(scope, CtxJson.scope(CtxJson.scopeJson(scope)))
-        assertTrue(scope.covers(CtxPlace("g1", domain = "x")))
+        val g = CtxJson.grant(org.json.JSONObject("""{"id":"ctx_1","name":"a","uid":"u1","scope":{"kind":"room","channel":"g1"},"perms":["listen"],"mention":{"mode":"list","users":["u2"]}}"""))!!
+        assertTrue(ctxMentionAllows(g, "u2") && ctxMentionAllows(g, "u1") && !ctxMentionAllows(g, "u3") && !ctxMentionAllows(g, null))
     }
 }

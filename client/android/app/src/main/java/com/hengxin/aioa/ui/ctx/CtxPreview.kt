@@ -39,7 +39,9 @@ fun ctxOf(m: ServerFrame.Msg, room: String, roomName: String?, name: String): Ct
         b != null -> base.copy(kind = CtxMsgKind.BUNDLE, text = "", bundle = CtxBundleCard(b.count, b.head.map { CtxBundleItem(strip(it.src), it.src, it.text) }, b.from))
         f != null -> {
             val image = f.mime.startsWith(IMAGE_MIME)
-            base.copy(kind = if (image) CtxMsgKind.IMAGE else CtxMsgKind.FILE, text = "", attach = CtxAttach(if (image) "图片" else "文件", f.name, "file:${f.id}"))
+            // 文件的说明 (data.summary) 留作正文, 本机占位 "[文件] 名字" 不算
+            val caption = m.text.takeUnless { it.startsWith(com.hengxin.aioa.ui.FILE_TEXT_PREFIX) }.orEmpty()
+            base.copy(kind = if (image) CtxMsgKind.IMAGE else CtxMsgKind.FILE, text = caption, attach = CtxAttach(if (image) "图片" else "文件", f.name, "file:${f.id}"))
         }
         m.feed != null -> base.copy(kind = CtxMsgKind.FEED, text = "", attach = CtxAttach("推送", m.text.lineSequence().firstOrNull().orEmpty(), "feed:${m.seq}"))
         m.html != null -> base.copy(kind = CtxMsgKind.CARD, text = "", attach = CtxAttach("卡片", m.text.lineSequence().firstOrNull().orEmpty(), "card:${m.seq}"))
@@ -47,7 +49,8 @@ fun ctxOf(m: ServerFrame.Msg, room: String, roomName: String?, name: String): Ct
     }
 }
 
-private fun clip(s: String, max: Int) = if (s.codePointCount(0, s.length) > max) s.take(max) + CLIP else s
+// 按码点截, 同 ctxClip, 不把 emoji 截成半个
+private fun clip(s: String, max: Int) = if (s.codePointCount(0, s.length) > max) s.substring(0, s.offsetByCodePoints(0, max)) + CLIP else s
 
 /** 一行, 与 CLI 读到的同形: "#seq HH:MM 名字 [bot] ↩#q「摘要」: 正文"。 */
 fun ctxLine(m: CtxMsg): String {

@@ -7,7 +7,10 @@ import androidx.compose.runtime.setValue
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.net.ApiReply
 import com.hengxin.aioa.proto.Ctx
+import com.hengxin.aioa.data.Me
+import com.hengxin.aioa.proto.CtxChatBot
 import com.hengxin.aioa.proto.CtxFilter
+import com.hengxin.aioa.proto.CtxMention
 import com.hengxin.aioa.proto.CtxGrant
 import com.hengxin.aioa.proto.CtxGrantCreate
 import com.hengxin.aioa.proto.CtxGrantIssued
@@ -36,6 +39,13 @@ class CtxApi(private val context: Context) {
     suspend fun issue(req: CtxGrantCreate): Result<CtxGrantIssued> =
         call("POST", listOf(Ctx.SEG_GRANTS), CtxJson.createJson(req)).toResult(NAME_TAKEN) { CtxJson.issued(it) ?: error(BAD_REPLY) }
 
+    suspend fun patchMention(id: String, m: CtxMention): Result<CtxGrant> =
+        call("PATCH", listOf(Ctx.SEG_GRANTS, id), CtxJson.patchJson(m)).toResult { b -> b.optJSONObject("grant")?.let(CtxJson::grant) ?: error(BAD_REPLY) }
+
+    /** 本群在读的外接机器人 (所有人颁发的, 服务端已按可见与群开关筛过)。 */
+    suspend fun bots(channel: String): Result<List<CtxChatBot>> =
+        call(GET, listOf(Ctx.SEG_CHATS, channel, Ctx.SEG_CHAT_CTX)).toResult { CtxJson.bots(it) }
+
     suspend fun revoke(id: String): Result<Unit> = call(DELETE, listOf(Ctx.SEG_GRANTS, id)).toResult { }
 
     suspend fun filters(): Result<List<CtxFilter>> = call(GET, listOf(Ctx.SEG_FILTERS)).toResult { CtxJson.filters(it) }
@@ -52,19 +62,20 @@ class CtxApi(private val context: Context) {
     }
 }
 
-/** 我颁发的令牌, 群里的 @ 候选与 "在读" 提示共用; 设置页改动后刷新。 */
+/** 我颁发的令牌: 设置页与 "我" 根页的计数共用; 按账号记, 换号后重拉。 */
 object CtxGrants {
-    var mine by mutableStateOf<List<CtxGrant>>(emptyList())
+    var mine by mutableStateOf<List<CtxGrant>?>(null)
         private set
-    private var loaded = false
+    private var owner: String? = null
 
     fun set(list: List<CtxGrant>) {
+        owner = Me.uid
         mine = list
-        loaded = true
     }
 
     suspend fun ensure(context: Context) {
-        if (loaded) return
-        CtxApi(context.applicationContext).grants().onSuccess(::set)
+        if (owner == Me.uid && mine != null) return
+        if (owner != Me.uid) mine = null
+        CtxApi(context.applicationContext).grants().onSuccess { set(it) }
     }
 }

@@ -49,10 +49,10 @@ fun CtxPage(chat: ChatModel, onBack: (() -> Unit)?) {
     val reload: () -> Unit = { tick++ }
     when (val top = nav.top) {
         null -> CtxRoot(api, nav.tab, CtxGrants.mine, filters, options, err, onBack, { nav = nav.select(it) }, { nav = nav.push(it) }, reload)
-        CtxView.Issue -> CtxIssuePage(api, options, filters.orEmpty(), { nav = nav.issued(CtxView.Issued(it)); reload() }) { nav = nav.pop() }
+        CtxView.Issue -> CtxIssuePage(api, options, filters, { nav = nav.issued(CtxView.Issued(it)); reload() }) { nav = nav.pop() }
         is CtxView.Issued -> CtxIssuedPage(top.issued) { nav = nav.pop() }
         is CtxView.Filter -> CtxFilterEditor(
-            api, filters.orEmpty().firstOrNull { it.id == top.id }, CtxGrants.mine.count { it.filter == top.id && top.id != null },
+            api, filters.orEmpty().firstOrNull { it.id == top.id }, CtxGrants.mine.orEmpty().count { it.filter == top.id && top.id != null },
             options.filter { it.scope is com.hengxin.aioa.proto.CtxScope.Room }, { nav = nav.pop(); reload() },
         ) { nav = nav.pop() }
     }
@@ -62,7 +62,7 @@ fun CtxPage(chat: ChatModel, onBack: (() -> Unit)?) {
 private fun CtxRoot(
     api: CtxApi,
     tab: CtxTab,
-    grants: List<CtxGrant>,
+    grants: List<CtxGrant>?,
     filters: List<CtxFilter>?,
     options: List<CtxScopeOption>,
     err: String?,
@@ -81,17 +81,19 @@ private fun CtxRoot(
         err?.let { KitNotice(it, KitTone.Danger, title = "没有拉到") }
         KitTabs(CtxTab.entries.map { KitTab(it.id, it.title) }, tab.id, { id -> CtxTab.entries.firstOrNull { it.id == id }?.let(select) }) { id ->
             if (id == CtxTab.TOKENS.id) GrantList(api, grants, filters.orEmpty(), options, reload)
-            else FilterList(filters, grants) { push(CtxView.Filter(it)) }
+            else FilterList(filters, grants.orEmpty()) { push(CtxView.Filter(it)) }
         }
     }
 }
 
 @Composable
-private fun GrantList(api: CtxApi, grants: List<CtxGrant>, filters: List<CtxFilter>, options: List<CtxScopeOption>, reload: () -> Unit) {
+private fun GrantList(api: CtxApi, grants: List<CtxGrant>?, filters: List<CtxFilter>, options: List<CtxScopeOption>, reload: () -> Unit) {
     val scope = rememberCoroutineScope()
     val now = System.currentTimeMillis()
     var open by remember { mutableStateOf<String?>(null) }
     var err by remember { mutableStateOf<String?>(null) }
+    // 还没拉到 (或失败, 页顶有错误条) 时什么都不画, 免得误报 "还没有"
+    if (grants == null) return
     if (grants.isEmpty()) {
         KitQuiet("还没有颁发过令牌。颁发一个给 Codex, Claude Code 等外部 Agent, 它就能按范围读群聊, 被 @ 时开工。", icon = CTX_ICON)
         return
@@ -113,8 +115,10 @@ private fun GrantList(api: CtxApi, grants: List<CtxGrant>, filters: List<CtxFilt
                         KitFact("最近使用", ctxWhen(g.used, now)),
                         KitFact("客户端", g.client ?: "-"),
                         KitFact(TEXT_TOKEN, "${g.prefix}..."),
+                        KitFact("谁能 @", mentionLabel(g.mention)),
                     ),
                 )
+                if (!expired) MentionEditor(api, g, reload)
                 KitActions(
                     listOf(
                         KitButton("吊销", KitTone.Danger, confirm = "吊销后它的 CLI 立刻失效 (401), 不能恢复。", icon = "trash-2") { done ->

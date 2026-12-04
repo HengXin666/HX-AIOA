@@ -12,6 +12,7 @@ private const val K_FILTER = "filter"
 private const val K_SCOPE = "scope"
 private const val K_PERMS = "perms"
 private const val K_TRIGGERS = "triggers"
+private const val K_MENTION = "mention"
 
 // 外接令牌的 JSON 两头: 只读认识的字段, 缺必需字段的整项丢掉
 object CtxJson {
@@ -41,6 +42,7 @@ object CtxJson {
             perms = strings(o.optJSONArray(K_PERMS)).mapNotNull { CtxPerm.of(it) },
             triggers = strings(o.optJSONArray(K_TRIGGERS)),
             filter = o.str(K_FILTER),
+            mention = o.optJSONObject(K_MENTION)?.let(::mention),
             prefix = o.optString("prefix"),
             created = o.optLong("created"),
             expires = o.optLong("expires"),
@@ -66,7 +68,23 @@ object CtxJson {
             c.triggers?.let { put(K_TRIGGERS, JSONArray(it)) }
             c.filter?.let { put(K_FILTER, it) }
             c.ttlDays?.let { put("ttlDays", it) }
+            c.mention?.let { put(K_MENTION, mentionJson(it)) }
         }
+
+    fun mention(o: JSONObject): CtxMention? =
+        CtxMentionMode.of(o.str("mode"))?.let { CtxMention(it, o.optJSONArray("users")?.let(::strings)) }
+
+    fun mentionJson(m: CtxMention): JSONObject = JSONObject().put("mode", m.mode.wire).apply {
+        if (m.mode == CtxMentionMode.LIST) put("users", JSONArray(m.users.orEmpty()))
+    }
+
+    fun patchJson(m: CtxMention): JSONObject = JSONObject().put(K_MENTION, mentionJson(m))
+
+    fun bots(body: JSONObject?): List<CtxChatBot> = objects(body?.optJSONArray("bots")).mapNotNull { o ->
+        val id = o.str(K_ID) ?: return@mapNotNull null
+        val issuer = o.optJSONObject("issuer")
+        CtxChatBot(id, o.str(K_NAME) ?: id, CtxIssuer(issuer?.optString(K_ID).orEmpty(), issuer?.optString(K_NAME).orEmpty()), o.optBoolean("canMention"))
+    }
 
     fun match(o: JSONObject?): CtxMatch = CtxMatch(
         from = o?.optJSONArray("from")?.let(::strings),

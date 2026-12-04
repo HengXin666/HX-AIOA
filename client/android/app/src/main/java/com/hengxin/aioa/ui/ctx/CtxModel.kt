@@ -1,12 +1,12 @@
 package com.hengxin.aioa.ui.ctx
 
-import com.hengxin.aioa.proto.Ctx
+import com.hengxin.aioa.proto.CtxChatBot
 import com.hengxin.aioa.proto.CtxGrant
+import com.hengxin.aioa.proto.CtxMention
+import com.hengxin.aioa.proto.CtxMentionMode
 import com.hengxin.aioa.proto.CtxPerm
-import com.hengxin.aioa.proto.CtxPlace
 import com.hengxin.aioa.proto.CtxScope
 import com.hengxin.aioa.proto.CtxScopeKind
-import com.hengxin.aioa.proto.covers
 import com.hengxin.aioa.ui.chat.MentionTarget
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -82,17 +82,21 @@ fun ctxWhen(ms: Long?, now: Long): String = when {
 fun expiresLabel(g: CtxGrant, now: Long): String =
     if (g.expired(now)) "已过期 ${ctxDay(g.expires)}" else "${ctxDay(g.expires)} 到期"
 
-/** 群里: 我颁发的, 范围盖住本群且没过期的令牌。 */
-fun grantsHere(grants: List<CtxGrant>, place: CtxPlace, now: Long): List<CtxGrant> =
-    grants.filter { !it.expired(now) && it.scope.covers(place) }
+fun mentionModeLabel(m: CtxMentionMode): String = when (m) {
+    CtxMentionMode.SELF -> "仅自己"
+    CtxMentionMode.ALL -> "所有人"
+    CtxMentionMode.LIST -> "指定成员"
+}
 
-/** @ 候选: 能监听的才有意义, 记号 ctx:<id>, 显示名是令牌名。 */
-fun ctxTargets(grants: List<CtxGrant>): List<MentionTarget> =
-    grants.filter { CtxPerm.LISTEN in it.perms }.map { MentionTarget(Ctx.mention(it.id), it.name, "$CTX_TAG · 我颁发", agent = true, sid = Ctx.sourceId(it.id)) }
+fun mentionLabel(m: CtxMention?): String {
+    val v = m ?: CtxMention.DEFAULT
+    return if (v.mode == CtxMentionMode.LIST) "${mentionModeLabel(v.mode)} ${v.users.orEmpty().size} 人" else mentionModeLabel(v.mode)
+}
 
-/** 群顶的一行: "X (外接, 我颁发) 在读"。 */
-fun readersLine(grants: List<CtxGrant>): String? =
-    grants.takeIf { it.isNotEmpty() }?.joinToString("、") { it.name }?.let { "$it ($CTX_TAG, 我颁发) 在读" }
+/** @ 候选: 服务端说我能触发的, 记号就是 bot.id (ctx:<id>), 名字是服务端给的显示名。 */
+fun botTargets(bots: List<CtxChatBot>): List<MentionTarget> =
+    bots.filter { it.canMention }.map { MentionTarget(it.id, it.name, "$CTX_TAG · ${it.issuer.name}颁发", agent = true, sid = it.id) }
 
-/** 群里外接机器人的显示名。 */
-fun ctxSenderName(name: String): String = if (name.endsWith("($CTX_TAG)")) name else "$name ($CTX_TAG)"
+/** 群顶的一行: "小明的助手, Codex (外接) 在读"; 列全部, 不只我能 @ 的。 */
+fun readersLine(bots: List<CtxChatBot>): String? =
+    bots.takeIf { it.isNotEmpty() }?.joinToString(", ") { it.name }?.let { "$it ($CTX_TAG) 在读" }
