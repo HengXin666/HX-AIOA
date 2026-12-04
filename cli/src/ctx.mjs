@@ -11,6 +11,7 @@ const DEFAULT_WAIT_S = 25;
 const HEADER_CURSOR = "X-Ctx-Cursor";
 // 契约没写 text 格式怎么带 gap; 服务端给了这个头就认, 没给时只有 --json 能看到 gap
 const HEADER_GAP = "X-Ctx-Gap";
+const HEADER_ROOM = "X-Ctx-Room";
 const DEFAULT_PAGE = 50;
 const EXIT_TIMEOUT = 2;
 // 服务端没挂起就回了空 (如 wait=0) 时歇一下, 防止空转刷满限流
@@ -79,7 +80,7 @@ async function get(p, v, path, params = {}) {
   }
   const res = await call(p, "GET", url, undefined, { raw: true });
   const c = num(res.headers.get(HEADER_CURSOR) ?? undefined);
-  return { body: await res.text(), cursor: Number.isInteger(c) ? c : undefined, gap: !!res.headers.get(HEADER_GAP), idle: res.status === 204 };
+  return { body: await res.text(), cursor: Number.isInteger(c) ? c : undefined, gap: !!res.headers.get(HEADER_GAP), room: res.headers.get(HEADER_ROOM) || undefined, idle: res.status === 204 };
 }
 
 function show(r, v) {
@@ -148,7 +149,7 @@ function packetText(r, v, gap) {
 
 function runExec(cmd, pk, input) {
   const t = pk?.trigger ?? {};
-  const env = { ...process.env, AIOA_CTX_SEQ: String(t.seq ?? pk?.cursor ?? ""), AIOA_CTX_ROOM: t.room ?? "" };
+  const env = { ...process.env, AIOA_CTX_SEQ: String(t.seq ?? pk?.cursor ?? ""), AIOA_CTX_ROOM: t.room ?? pk?.room ?? "" };
   return new Promise((resolve) => {
     const c = spawn(cmd, { shell: true, env, stdio: ["pipe", "inherit", "inherit"] });
     c.on("error", () => resolve(1));
@@ -179,14 +180,19 @@ async function listen(p, v) {
       continue;
     }
     const input = `${packetText(r, v, gap)}\n`;
-    const code = v.exec ? await runExec(v.exec, v.json ? r.body : { cursor: r.cursor }, input) : (out(input), 0);
+    const code = v.exec ? await runExec(v.exec, v.json ? r.body : { cursor: r.cursor, room: r.room }, input) : (out(input), 0);
+    if (code !== 0) {
+      note(`命令退出码 ${code}, 游标不推进: 下次 listen 还会收到这条触发。`);
+      return code;
+    }
     // 一次只给一条触发, 积压的下次 listen 立刻拿到
     saveProfile(p.name, { cursor: r.cursor ?? cursor });
-    return code;
+    return 0;
   }
 }
 
 export async function ctx(v, [sub, ...args]) {
-  if (!sub || !SUB[sub]) return out(USAGE);
+  if (!sub) return out(USAGE);
+  if (!SUB[sub]) throw new ApiError(0, `未知子命令: ctx ${sub}。可能是 hxaioa 版本太旧, 先运行 hxaioa update 再试。\n${USAGE}`);
   return SUB[sub](ctxProfile(v), v, args);
 }
