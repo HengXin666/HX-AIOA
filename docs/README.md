@@ -40,6 +40,7 @@
 | [terminal.md](features/terminal.md) | 一行安装探针, 经探针中转的终端 |
 | [docker.md](features/docker.md) | Docker 独立页: 按 compose 项目看容器, 详情, 日志, 找到 compose 配置文件 (#206) |
 | [agent-gui.md](features/agent-gui.md) | Agent GUI 本地上手: 要装什么, 探针 --agent, 已装主机开启, 配对, 新会话, 审批 |
+| [prompts.md](features/prompts.md) | 提示词业务地图: 四类 Agent (群, 外接机器人, 云, 工作区) 为什么接, 哪个时刻经哪条路收到哪段提示词, 哪些不需要 (#313) |
 | [../plugins/README.md](../plugins/README.md) | 插件市场格式 |
 
 ## 给 Agent

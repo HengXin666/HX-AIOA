@@ -1,0 +1,43 @@
+# 提示词业务地图 (#313)
+
+主账号在 Web `#/me/prompts` 改写与 review 发给 Agent 的提示词。本文先讲清楚: 哪些 Agent 会来接, 为什么接, 在这里做什么, 在哪个时刻经哪条路收到哪段文字; 哪些 Agent 根本不需要提示词。注册表与接口见 [api/prompts.md](../api/prompts.md)。
+
+## 1. 四类 Agent
+
+| Agent | 是谁, 为什么接 | 在这里做什么 | 提示词 |
+| --- | --- | --- | --- |
+| 群 Agent | 主人自己的云端或本机 Agent (Codex, Claude Code 等), 按定时被叫醒。接进来是为了替主人盯一个群: 抓信息推到群里, 回群里的消息, 插件群里按插件规则干活 (如待办) | 用 `hxaioa` 命令行取新消息, 回复, 推送, 读写插件数据 | 有, 本页大头 |
+| 外接令牌机器人 | 主人在设置里为某个外部编程 Agent 颁发的临时令牌 (`hxc_`, #266)。接进来是为了让它在群里被 @ 时能看上下文并回帖 | 后台 `hxaioa ctx listen`, 被 @ 时收到触发包, 用 `ctx read / send` 干活 | 只有颁发时的一段接入语 |
+| 云 Agent | 主人在远端云 Agent 服务上的 Agent, 经网关插件 `hengxin666.cloud-agent` 接进 App 当聊天对象 | 主人在 App 里和它一问一答 | 没有: 服务端把主人打的字原样转发 (`server/src/cloud-agent/service.ts` 的 `send`), 引用也只是在主人原文前加一段 `>`, 不加任何我们写的话 |
+| 工作区 Agent | 主人本机工作区里的编程 Agent, 经 Agent GUI 探针或 hxoa 在网页里驱动 | 主人直接和它对话, 改代码 | 不需要: 它的规矩来自工作区自己的 `AGENTS.md` 与主人当场说的话; 探针只加编排用的机器文字 (派子会话, 换 Agent 时的交接头, `tools/probe-agent-*.mjs`), 不是主人要写的提示词 |
+
+## 2. 群 Agent 的两种接法
+
+- skill 接法 (现在的默认): 接入语里让 Agent 装 `hxaioa` 与核心 skill (`skills/hx-aioa/`), 每轮的做法都在 skill 里, 从 GitHub release 装, 不经服务端。服务端只给一次性的接入语。
+- 仅推送 (`mode: push`, #168): 同样装命令行与 skill, 只用自己的定时把结果推到群里, 不处理回复。接入语单独一份。
+- 老接法 (没装 skill): 每轮先 `hxaioa guide --ack` 拉专属指令, 服务端现拼一份全文给它: 指令正文 + 信息流群的推送格式 + 插件群的插件任务 (插件自带的 `prompt.md` + 服务端生成的待办接口说明)。专属指令有版本 (正文的哈希), 正文一变 Agent 就要重新拉。
+
+插件群的规则归插件: skill 接法里是 `plugins/<id>/skill/handle.md` (随 skill 装上), 老接法里是插件的 `prompt.md` (拼进专属指令)。这两份插件自己维护, 提示词页只读显示并标出来源; 页面上的 "拼好的全文" 就是某个群 Agent 真正收到的样子。
+
+## 3. 时刻与文字
+
+| 时刻 | 谁收到 | 经哪条路 | 提示词 |
+| --- | --- | --- | --- |
+| 接入 (新建 Agent, 轮换密钥, 装插件) | 群 Agent | 主人在 App 里复制, 粘给 Agent | `setup-new` 接入语: 新接入 / `push-setup-new` 仅推送接入语: 新接入 |
+| 重新设置 (App 的 "复制接入语", 不换密钥) | 群 Agent | 同上 | `setup-again` / `push-setup-again` |
+| 每轮触发 | 群 Agent | Agent 自己的定时 (内容写在接入语最后一步) | 定时内容在接入语里; skill 接法每轮不再收服务端的文字 |
+| 拉专属指令 (老接法) | 群 Agent | `GET /api/v1/chat-agent/guide` | `guide` 专属指令, 拼上 `feed-format` 与 `plugin-task` |
+| 指令更新 | 群 Agent 与主人 | 群里的系统消息 "指令更新", 在线长连收 `guide` 帧 | `group-notices` 的 `stale` 与 `acked` |
+| 推送被拒 (信息流群发了 HTML) | 群 Agent | `422` 报错正文 | `api-errors` 的 `feed`, 附 `feed-format` |
+| 报到版本不对 | 群 Agent | `409` 报错 | `api-errors` 的 `conflict` |
+| 大版本提醒 (出现时, 兼容期剩 3 天) | 群 Agent 与主人 | 群里的系统消息 | `group-notices` 的 `major` (改了什么与不更新会少什么的默认是 `core-changes` `core-missing`) |
+| 兼容期已过 | 群 Agent | `409` 报错 | `api-errors` 的 `expired` |
+| 用扩展密钥连待办 MCP | MCP 客户端 | MCP `initialize` 与 `tools/list` | `todo-mcp` |
+| 颁发外接令牌 | 外接机器人 | 主人复制颁发结果里的接入语 | `ctx-grant` |
+| 被 @ | 外接机器人 | `ctx listen` 触发包 | 不是提示词: 触发包只有 "触发 / 引用链 / 前文" 三段数据 (`protocol/src/v1/ctx-render.ts`) |
+
+## 4. 不在提示词页的
+
+- skill 与插件 skill 的文字 (`skills/`, `plugins/*/skill/`), 接入文档 (`docs/agent-guide.md`, `docs/agent-push.md`): 从 GitHub 拉, 改它们走仓库与版本门禁。
+- 插件的 `prompt.md`: 插件所有, 页面只读。
+- 客户端写的任务模板与给主人看的说明, 探针的编排文字: 见 #313 的清单。
