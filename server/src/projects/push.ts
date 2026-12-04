@@ -2,10 +2,10 @@ import { DM_PROJECT_ID, NOTIFY_ALL_SETTING, SOURCE_TYPE_USER, domainTarget, noti
 import type { Core } from "../core";
 import { ownerSees } from "../room-access";
 import { groupOf } from "../store";
+import { AGENT_SOURCE_TYPE } from "../bots";
 
-const SOURCE_TYPE_AGENT = "agent";
 // 按提醒设置判定的只有人与 Agent 在群里说的话; 告警与数据照规则推 (以后走铃铛, #270)
-const CHAT_SOURCES: ReadonlySet<string> = new Set([SOURCE_TYPE_USER, SOURCE_TYPE_AGENT]);
+const CHAT_SOURCES: ReadonlySet<string> = new Set([SOURCE_TYPE_USER, AGENT_SOURCE_TYPE]);
 
 /** 群成员才收推送与能设提醒: 母号看得到全部群, 但群在项目里时要是项目成员。 */
 export function notifyMember(core: Core, grp: string, uid: string): boolean {
@@ -27,7 +27,7 @@ export function notifies(core: Core, ev: Envelope, uid: string, all: boolean): b
     if (mode) modes[target] = mode;
   }
   // 只有母号能接入 Agent, 所以 Agent 的消息都算母号自己的
-  const agents = new Set(uid === core.users.ownerId() && ev.source.type === SOURCE_TYPE_AGENT ? [ev.source.id] : []);
+  const agents = new Set(uid === core.users.ownerId() && ev.source.type === AGENT_SOURCE_TYPE ? [ev.source.id] : []);
   const msg = { channel: grp, src: ev.source.id, ...(domain ? { domain } : {}), ...(ev.by ? { by: ev.by } : {}), ...(ev.mentions ? { mentions: ev.mentions } : {}) };
   return notifyOf(msg, { uid, agents }, { all, modes });
 }

@@ -35,6 +35,7 @@
 - `PATCH /api/v1/chats/{channel}` (母号) `{ title, avatar, notice, pinned, muted, read, digest }`; 群不存在时即新建。值为 `null` / 空串 / `false` 表示清除。`notice` 为群公告, 最多 500 字 (群主与管理员可改)。返回 `{ chat }` (本人视图)。`muted` 只为旧端保留, 实际写 `notify_pref`, 见上面的 "提醒"。
 - 已读 (#129): `read` 只前进, 存在每人每群一行的已读表里, 不改群资料也不改 `updated`, 不触发 `chat_sync`; 只给本人的设备推 `{ t: "chat_read", channel, read }`。主人与子号都一样, 旧数据 (群资料里的 `read`, 成员表里的 `read`) 读取时取较大者。`digest` 为 `daily` / `weekly`, 标记日报 / 周报群。`hideListening` / `hideTyping` 为 true 时不再推 "正在监听" / "正在输入" (群主, 多人群管理员可改), 见 [stream.md](stream.md) 的 `presence`。
 - `DELETE /api/v1/chats/{channel}` (母号) 删除群: 消息, 文件, 接入的 Agent (key 作废), 插件安装与工作台, 待办, 多人群成员与邀请, 群位置, 成员的提醒设置全删, 返回 `{ deleted, cleared }`。群在项目里时, 看得到该项目的在线的人收到该项目的 `projects` 增量 (少了这个群)。群资料只留墓碑 `{ channel, cleared, deleted: <时间> }`, 各端据此删本地记录并隐藏; 之后再有消息进来群会重新出现, 再 `PATCH` 同名群即复活为新群。
+- 群 Agent (与其它 Agent 来源) 经 `POST /api/v1/messages` 发的消息带 `hop` (机器人接力深度, #330): 引用的与 `covers` 里处理掉的消息取最深的 + 1, 人发的算 0; 机器人规则见 [ctx.md](ctx.md) 第 5 节。
 - `POST /api/v1/chats/{channel}/typing` (群 Agent 的 key) 报 "正在输入"; 人走长连接的 `typing` 帧。`GET /api/v1/chat-agent/me` (群 Agent 的 key) 返回 `{ me: { keyId, name, channel, sourceId, reads } }`。命令行见 [cli.md](../client/cli.md)。
 - 群资料变化后推 `{ t: "chat_sync", topic: "chats", channel, chat }`, `chat` 是收帧人视图下的整份资料 (主人含 Agent, 子号是成员视图), 客户端直接替换, 不必重拉 `/chats`。只发给该群成员与主人; 只改了主人私有字段 (置顶, 免打扰, 日报, Agent) 时只发主人; 子号改自己的置顶 / 免打扰只发他自己。被移出群或群被删时, 相关的人收到不带 `chat` 的帧, 应重拉列表。
 - Agent 活跃 (#129): 内存记录, 同一个 Agent 每 2 分钟最多推一帧 `{ t: "agent_active", channel, keyId, active }` 给主人; 库里的值比现在早 30 分钟以上才写一次, 每 30 分钟的 cron 再把内存里较新的落库。`GET /chats` 里主人视图的 `agents[].active` 已合并内存值。
@@ -79,7 +80,7 @@
 
 `{ t: "send", cid, body: { kind: "text", text }, reply?: seq, fwd?: seq, channel?: 群, file?: 文件 id, mentions?: [..], bundle?: { from, seqs } }`
 
-- `cid`: 发送超时重发沿用原 `cid` (#321): 同一来源同一群 10 分钟内 (`CID_DEDUPE_MS`) 已落库的同 `cid` 不再存, 直接回原消息的 `sent`; 只查最近 300 条内存缓存, 不多读库。
+- `cid`: 发送超时重发沿用原 `cid` (#321): 同一来源同一群 10 分钟内 (`CID_DEDUPE_MS`) 已落库的同 `cid` 不再存, 直接回原消息的 `sent`。`cid` 随消息存在 `ev.cid` 列 (部分索引 `ev_cid`, 只有带 cid 的行进索引), 去重是一次索引查询, DO 休眠后也认得 (#330); 旧库补列时回填最近 1000 条 (`CID_BACKFILL`)。
 - `reply`: 新消息带 `reply: { seq, id, src, text }` 快照 (摘要 200 字)。
 - `fwd`: 正文取原消息全文, 带 `fwd: { src, ts, channel? }`。
 - `channel`: 发到哪个群, 不写为备忘。

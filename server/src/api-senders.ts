@@ -7,15 +7,15 @@ import { GET, PATCH, PUT } from "./constants";
 import { type Core, OWNER, ROOM, type ReqCtx, type Route, route } from "./core";
 import { fail, json, pathParam, readJson } from "./http";
 import { isSystemSender, type SenderStore } from "./senders";
+import { AGENT_SOURCE_TYPE } from "./bots";
 
 // 头像 id 是内容哈希的前 24 位十六进制 (见 api-chats putAvatar)
 const AVATAR_RE = /^[0-9a-f]{24}$/;
 
 // 群 Agent 等 Agent 来源 (#121): 和系统发送者一样登记, 主人能改名换头像
-const AGENT_TYPE = "agent";
 
 function syncAgents(c: ReqCtx, s: SenderStore): void {
-  s.syncAgents(c.core.registry.sources().filter((x) => x.type === AGENT_TYPE).map((x) => ({ id: x.id, name: x.name, created: x.created })));
+  s.syncAgents(c.core.registry.sources().filter((x) => x.type === AGENT_SOURCE_TYPE).map((x) => ({ id: x.id, name: x.name, created: x.created })));
 }
 
 /**
@@ -28,7 +28,7 @@ export function markSenders(core: Core, list: SenderMeta[]): SenderMeta[] {
     if (isSystemSender(m.sid)) return m;
     const type = sources.get(m.sid);
     if (type === undefined) return { ...m, gone: true };
-    return type === AGENT_TYPE ? { ...m, agent: true } : m;
+    return type === AGENT_SOURCE_TYPE ? { ...m, agent: true } : m;
   });
 }
 
@@ -61,7 +61,7 @@ const NAME_MAX = 32;
 /** 给群 Agent 改名 (#139): 改的是 Agent 本身的名字 (和 Agent 设置里的 "名字" 同一处), 不另存别名。 */
 function renameAgent(c: ReqCtx, sid: string, name: string): string | null {
   const src = c.core.registry.source(sid);
-  if (src?.type !== AGENT_TYPE || !src.channel) return null;
+  if (src?.type !== AGENT_SOURCE_TYPE || !src.channel) return null;
   if (name.length > NAME_MAX) return `名字最多 ${NAME_MAX} 字`;
   const meta = c.core.chats.chat(src.channel);
   const old = meta?.agents?.find((a) => a.sourceId === sid);

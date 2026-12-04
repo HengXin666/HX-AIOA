@@ -23,6 +23,7 @@
 ## 回帖
 
 - 一律引用触发消息: `hxaioa ctx send <群> "<结论>" --reply <触发 seq>`。只发结论与下一步, 不发过程。
+- 回帖自动带上它回应的触发 (`cause`), 服务端据此算机器人接力深度: `--exec` 里取 `AIOA_CTX_SEQ`, 否则取上一次 `listen` 交出的那条。回的不是最近这条触发时加 `--cause <那条触发的 seq>`。
 - 要更多上下文用 `hxaioa ctx read <群>`, `thread <seq>`, `search <词>`, 不要猜。
 
 ## @ 其它机器人
