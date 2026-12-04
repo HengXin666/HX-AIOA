@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import com.hengxin.aioa.proto.placeLabel
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,7 +71,6 @@ internal fun GroupHead(
 ) {
     val c = Aioa.colors
     val pal = hxPalette()
-    val g = model.groups
     val dm = meta?.isDm == true
     val today = rememberToday(group, model.messages.size)
     ListGroup(modifier) {
@@ -80,7 +81,7 @@ internal fun GroupHead(
                 Text(if (canAvatar) "$group · 点头像更换" else group, c.textSecondary, 13)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (dm) SoftTag("单聊", pal.chart3)
-                    g.folderOf(group)?.let { SoftTag("$it 域", pal.chart2) }
+                    if (!dm) model.projects.view.collectAsState().value.placeLabel(group)?.let { SoftTag(it, pal.chart2) }
                     digestLabel(meta?.digest)?.let { SoftTag(it, pal.chart3) }
                     if (meta?.isFeed == true || meta?.isMail == true) SoftTag(viewLabel(meta), pal.chart4)
                 }

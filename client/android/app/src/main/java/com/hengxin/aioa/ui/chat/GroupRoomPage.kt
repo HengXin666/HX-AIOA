@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -198,13 +199,19 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     val peer = meta?.peer?.takeIf { dm }?.let { PeopleOnline.snapshot().label(it, now) }
     val listening = if (model.online) g.presence.listening(open, now) else emptySet()
     val typingWho = if (model.online) g.presence.typing(open, now) else null
+    // 看得到但没加入的项目里的群 (#309): 发一条就成为成员
+    val outsider = model.projects.view.collectAsState().value.placeOf(open)?.first?.joined == false
     SideEffect {
         val picked = room.picked
         room.subtitle = if (picked != null) "" else live ?: roomSub(meta, model.online, peer)
         room.live = live != null
         // 布局 v2 S03: 返回不带计数
         room.badge = 0
-        room.hint = if (dm) "发消息" else "发消息, 输入 @ 叫人或 Agent"
+        room.hint = when {
+            outsider -> "发言即加入"
+            dm -> "发消息"
+            else -> "发消息, 输入 @ 叫人或 Agent"
+        }
         room.names = !dm
         room.typing = typingWho?.let { t -> Who(t.id, t.name, if (t.id in agentSids) WhoKind.Agent else WhoKind.Person, colorOf(t.id)) }
         // 驻留区: 正在监听本群的 Agent, 头像带光环

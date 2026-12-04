@@ -1,0 +1,44 @@
+package com.hengxin.aioa.ui.bus
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import com.hengxin.aioa.kit.LiuliHeading
+import com.hengxin.aioa.kit.PAGE_MARGIN
+import com.hengxin.aioa.kit.PinPos
+import com.hengxin.aioa.proto.PlaceView
+import com.hengxin.aioa.proto.ProjectView
+import com.hengxin.aioa.proto.sections
+import com.hengxin.aioa.ui.GroupRowData
+import com.hengxin.aioa.ui.chat.ChatMeta
+
+/** 我还没有资料的群 (未加入的项目里): 用 PlaceView 下发的名字与头像画一行。 */
+private fun placeRow(p: PlaceView, meta: ChatMeta?): GroupRowData =
+    GroupRowData(p.channel, meta ?: ChatMeta(p.channel, p.title, p.avatar, false, false, 0, null, emptyList(), 0), null, 0)
+
+/**
+ * 进入项目后的首页 (#309): 先是平铺在项目下的群, 再每个域一段 (标题可收起) 列它的群。
+ * rows 是我有的会话 (有消息与未读), metas 是群资料; 都没有时用 PlaceView 的名字。
+ */
+internal fun LazyListScope.projectSections(
+    p: ProjectView,
+    rows: Map<String, GroupRowData>,
+    metas: Map<String, ChatMeta>,
+    closed: Set<String>,
+    onToggle: (String) -> Unit,
+    conv: @Composable (GroupRowData, Int, PinPos?) -> Unit,
+) {
+    var i = 0
+    p.sections().forEach { s ->
+        val d = s.domain
+        if (d != null) item(key = "dom:${d.id}") {
+            LiuliHeading("${d.name} · ${s.chats.size}", d.id !in closed, { onToggle(d.id) }, Modifier.animateItem().padding(horizontal = PAGE_MARGIN))
+        }
+        if (d == null || d.id !in closed) s.chats.forEach { place ->
+            val n = i++
+            item(key = "c:${place.channel}") { Box(Modifier.animateItem()) { conv(rows[place.channel] ?: placeRow(place, metas[place.channel]), n, null) } }
+        }
+    }
+}

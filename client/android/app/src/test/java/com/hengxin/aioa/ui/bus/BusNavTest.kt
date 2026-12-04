@@ -125,8 +125,23 @@ class BusNavTest {
     }
 
     @Test
-    fun 新建只有新建群与新建工作区() {
-        assertEquals(listOf("新建群", "新建项目"), Quick.entries.map { it.label })
+    fun 新建只有新建群_新建项目等建项目流程() {
+        assertEquals(listOf("新建群"), Quick.entries.map { it.label })
+    }
+
+    @Test
+    fun 项目设置_从切换弹层长按进_返回回首页() {
+        val n = path({ it.push(BusPage(BusPage.Kind.PROJECT, "j:dev")) })
+        assertEquals(BusPage.Kind.PROJECT, n.top?.kind)
+        assertEquals("j:dev", n.top?.arg)
+        assertTrue(n.pop().atRoot)
+    }
+
+    @Test
+    fun 项目设置存取往返不变() {
+        val n = path({ it.push(BusPage(BusPage.Kind.PROJECT, "j:dev")) })
+        val saved = with(BusNav.saver) { androidx.compose.runtime.saveable.SaverScope { true }.save(n) }!!
+        assertEquals(n, BusNav.saver.restore(saved))
     }
 
     @Test
