@@ -1,5 +1,14 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.BigReadout
+import com.hengxin.aioa.kit.Card
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.MetaGroup
+import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.Readout
+import com.hengxin.aioa.kit.Readouts
+import com.hengxin.aioa.kit.TickMeter
+import com.hengxin.aioa.kit.TickPart
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,19 +30,14 @@ import com.hengxin.aioa.kit.CardState
 import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.ConfirmDialog
 import com.hengxin.aioa.kit.ConfirmTone
-import com.hengxin.aioa.kit.Glyph
-import com.hengxin.aioa.kit.HomeRow
-import com.hengxin.aioa.kit.ListGroup
-import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.SectionTitle
-import com.hengxin.aioa.kit.SoftTag
-import com.hengxin.aioa.kit.StatTile
 import com.hengxin.aioa.kit.StateBody
 import com.hengxin.aioa.kit.TaskCard
 import com.hengxin.aioa.kit.TaskOption
 import com.hengxin.aioa.proto.TaskSnapshot
 
 private val ACTIVE = setOf(Constants.TASK_WAITING, Constants.TASK_RUNNING)
+private const val NOTICE_LINES = 4
 
 /**
  * Agent 页 (一级栏 "Agent", 即 agent harness, #139 #144): 电脑上 Codex, Claude Code 这类交互式 CLI 的任务,
@@ -49,41 +53,50 @@ fun AgentPage(chat: ChatModel) {
     val c = Aioa.colors
     PageColumn(Tab.AGENT.label) {
         feed.notice?.let { text ->
-            ListGroup {
-                HomeRow("提示", lead = { Glyph("bell", c.warning) }, end = { Chip("知道了", false) { feed.dismissNotice() } }) { Paragraph(text, c.text, 14) }
+            MetaGroup {
+                MetaRow("提示", text, metaLines = NOTICE_LINES, lead = { GlassGlyph("bell", c.warning) }, end = { Chip("知道了", false) { feed.dismissNotice() } })
             }
         }
         if (!feed.v1 && feed.loaded) {
-            ListGroup { Box(Modifier.padding(16.dp)) { StateBody(CardState.Empty, "服务端还没有升级到 v1 协议, 暂时看不到 ${Constants.HARNESS} 任务", emptyIcon = "server") {} } }
+            MetaGroup { Box(Modifier.padding(16.dp)) { StateBody(CardState.Empty, "服务端还没有升级到 v1 协议, 暂时看不到 ${Constants.HARNESS} 任务", emptyIcon = "server") {} } }
             return@PageColumn
         }
         val active = all.filter { it.state in ACTIVE }
         val ended = all.filter { it.state !in ACTIVE }
-        // 概况三格 (#230): 等我确认 (有就用警告色圆点), 运行中, 已结束
+        // 概况 (布局 v2 活动卡): 大数字是总数, 刻度条按 等我确认 / 运行中 / 已结束 分色, 下面等宽读数
         val waiting = active.count { it.state == Constants.TASK_WAITING }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatTile("bell", "$waiting", "等我确认", Modifier.weight(1f), dot = if (waiting > 0) c.warning else null)
-            StatTile("activity", "${active.size - waiting}", "运行中", Modifier.weight(1f))
-            StatTile("circle-check", "${ended.size}", "已结束", Modifier.weight(1f))
-        }
+        TaskSummary(waiting, active.size - waiting, ended.size)
         // 接入的电脑: 一行一台, 右边在线状态
         if (feed.agents.isNotEmpty()) {
             Column {
                 SectionTitle("电脑", feed.agents.count { it.online })
-                ListGroup {
-                    feed.agents.forEachIndexed { i, a ->
-                        HomeRow(a.name, divider = i > 0, lead = { Glyph("monitor") }, end = { SoftTag(if (a.online) "在线" else "离线", if (a.online) c.success else c.textSecondary) })
+                MetaGroup {
+                    feed.agents.forEach { a ->
+                        MetaRow(a.name, status = if (a.online) "在线" else "离线", statusColor = if (a.online) c.success else c.textSecondary, lead = { GlassGlyph("monitor") })
                     }
                 }
             }
         }
         SectionTitle("进行中", active.size, strong = waiting > 0)
         if (active.isEmpty() || state != CardState.Ready) {
-            ListGroup { Box(Modifier.padding(16.dp)) { StateBody(if (state == CardState.Ready) CardState.Empty else state, "没有进行中的任务") {} } }
+            MetaGroup { Box(Modifier.padding(16.dp)) { StateBody(if (state == CardState.Ready) CardState.Empty else state, "没有进行中的任务") {} } }
         }
         AnimatedItems(active, { it.id }) { task -> TaskCard(task.toCard(feed.pending[task.id]), stateOf(state), onOption = { answer(task, it) }) }
         if (ended.isNotEmpty()) SectionTitle("已结束", ended.size)
         AnimatedItems(ended, { it.id }) { task -> TaskCard(task.toCard(null), stateOf(state)) }
+    }
+}
+
+/** 任务概况: 总数大读数 + 分色刻度条 + 三格等宽读数; 没有任务时刻度条全暗。 */
+@Composable
+private fun TaskSummary(waiting: Int, running: Int, ended: Int) {
+    val c = Aioa.colors
+    val total = waiting + running + ended
+    val of = { n: Int -> if (total > 0) n.toFloat() / total else 0f }
+    Card {
+        BigReadout("任务", "$total", unit = "个", note = if (waiting > 0) "$waiting 个等你确认" else "没有等你确认的")
+        TickMeter(listOf(TickPart(of(waiting), c.warning, "等我确认"), TickPart(of(running), c.accent, "运行中"), TickPart(of(ended), c.textSecondary, "已结束")))
+        Readouts(listOf(Readout("等我确认", "$waiting"), Readout("运行中", "$running"), Readout("已结束", "$ended")), Modifier.padding(top = 4.dp))
     }
 }
 

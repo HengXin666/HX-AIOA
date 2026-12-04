@@ -1,5 +1,9 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.HxButton
+import com.hengxin.aioa.kit.HxButtonVariant
+import com.hengxin.aioa.kit.PAGE_MARGIN
+import com.hengxin.aioa.kit.PageBar
 import com.hengxin.aioa.kit.DialogBackdrop
 import com.hengxin.aioa.kit.page
 import com.hengxin.aioa.browser.Browser
@@ -14,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import com.hengxin.aioa.kit.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +35,7 @@ import com.hengxin.aioa.ui.chat.MarkdownText
 import com.hengxin.aioa.ui.chat.MdColors
 
 private const val HTML_MAX_DP = 4000
+private const val TITLE_LINES = 3
 
 /** 点开总览里的一条 (邮件以外): 完整渲染 Markdown 或 HTML 卡片, 可去所在的群定位到它, 或打开链接。 */
 @Composable
@@ -41,15 +45,13 @@ fun EventSheet(ev: Envelope, onClose: () -> Unit, toChat: () -> Unit) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         BackHandler(onBack = onClose)
         DialogBackdrop { Column(Modifier.fillMaxSize().systemBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${ev.source.name} · ${ago(ev.ts)}", c.textSecondary, 12, Modifier.weight(1f))
-                TextButton(onClose) { Text("关闭", c.accent, 14) }
-            }
+            // 二级页顶栏 (布局 v2 PageBar): 返回即关闭, 标题是来源, 小字是多久前
+            PageBar(ev.source.name, onClose, sub = ago(ev.ts))
             Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = PAGE_MARGIN),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(ev.title, c.text, 18, weight = FontWeight.SemiBold)
+                Text(ev.title, c.text, 22, weight = FontWeight.SemiBold, maxLines = TITLE_LINES)
                 val html = ev.html
                 if (html != null) {
                     HtmlCard(html, maxHeight = HTML_MAX_DP.dp)
@@ -59,11 +61,10 @@ fun EventSheet(ev: Envelope, onClose: () -> Unit, toChat: () -> Unit) {
                     MarkdownText(text, MdColors(c.text, c.textSecondary, c.accent, c.surfaceAlt))
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.End) {
-                ev.url?.let { url ->
-                    TextButton({ Browser.open(context, url) }) { Text("打开链接", c.accent, 14) }
-                }
-                TextButton(toChat) { Text("去消息里看", c.accent, 14) }
+            // 底部动作: 次要 "打开链接" + 主键 "去消息里看" (每屏一个 Default)
+            Row(Modifier.fillMaxWidth().padding(horizontal = PAGE_MARGIN, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ev.url?.let { url -> HxButton("打开链接", { Browser.open(context, url) }, Modifier.weight(1f), HxButtonVariant.Secondary, icon = "external-link") }
+                HxButton("去消息里看", toChat, Modifier.weight(1f), icon = "message-circle")
             }
         } }
     }

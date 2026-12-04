@@ -1,6 +1,9 @@
 package com.hengxin.aioa.ui.cloudagent
 
 import com.hengxin.aioa.kit.Field
+import com.hengxin.aioa.kit.CardState
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.StateBody
 import com.hengxin.aioa.kit.Capsule
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,7 +31,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Dot
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
@@ -40,6 +42,7 @@ import kotlinx.coroutines.launch
 // 接入管理 (新增先验证健康与令牌, 改名, 删除, 健康检查) 与 hxoa 联动 (生成本机工作区连接提示); 对照 Web Gateways.tsx, HxoaLink.tsx
 private const val NAME_MAX = 40
 private const val LIST_MAX_DP = 360
+private val GW_GLYPH = 36.dp
 
 @Composable
 internal fun GatewaysDialog(api: CloudAgentApi, onDismiss: () -> Unit, onChanged: () -> Unit) {
@@ -60,13 +63,13 @@ internal fun GatewaysDialog(api: CloudAgentApi, onDismiss: () -> Unit, onChanged
         text = {
             Column(Modifier.heightIn(max = LIST_MAX_DP.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("每条接入是一台云 Agent 服务的地址与访问令牌, 令牌加密存服务端, 不会再显示。", c.textSecondary, 12, maxLines = 3)
-                if (list == null) Text("检查中", c.textSecondary, 13)
+                if (list == null) StateBody(CardState.Loading) {}
                 list?.forEach { g ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Dot(if (g.ok) c.success else c.danger)
-                        Column(Modifier.weight(1f)) {
-                            Text(g.name, c.text, 14)
-                            Text(g.error ?: g.version ?: g.base, if (g.ok) c.textSecondary else c.danger, 11, maxLines = 2)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        GlassGlyph("server", if (g.ok) c.success else c.danger, GW_GLYPH)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(g.name, c.text, 15)
+                            Text(g.error ?: g.version ?: g.base, if (g.ok) c.textSecondary else c.danger, 12, maxLines = 2)
                         }
                         IconAction("activity") { scope.launch { runCatching { api.health(g.id) }.onSuccess { v -> toast(if (v != null) "${g.name} 连通 · $v" else "${g.name} 连不上") }.onFailure { toast(it.message ?: "") } } }
                         IconAction("pencil") { renaming = g }

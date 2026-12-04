@@ -3,6 +3,9 @@ package com.hengxin.aioa.ui.todo
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.Chip
+import com.hengxin.aioa.kit.TickMeter
+import com.hengxin.aioa.kit.TickPart
+import androidx.compose.foundation.shape.CircleShape
 import com.hengxin.aioa.kit.slab
 import com.hengxin.aioa.kit.Tabs
 import com.hengxin.aioa.kit.TabItem
@@ -59,6 +62,7 @@ private const val TAB_CHAT = "chat"
 private const val TAB_TODO = "todo"
 private val CHAT_TODO = listOf(TabItem(TAB_CHAT, "聊天", "message-circle"), TabItem(TAB_TODO, "待办", "list-checks"))
 private val SWATCH = RoundedCornerShape(AioaShape.tag / 3)
+private const val PROGRESS_TICKS = 40
 
 /**
  * 待办看板 (点子待办空间整页, 群里的 "待办" 页, 总览全屏看板同一个, #152): 看板 (按状态分列) 与 分区 / 截止 / 日期 / 仓库 四种列表,
@@ -97,6 +101,7 @@ fun TodoBoard(spaces: SpacesState, channel: String?, onJump: (String, Long) -> U
             if (channel != null) ScopeSwitch(everywhere) { everywhere = it }
             AxisSwitch(axis) { axis = it }
             FilterBar(filter, { sheet = true }, { filter = filter.copy(onlyStar = !filter.onlyStar) }) { filter = filter.copy(showDone = !filter.showDone) }
+            rows?.takeIf { it.isNotEmpty() }?.let { Progress(it) }
             // 共享 (#204): 只在整页看板 (全部群) 出现
             if (channel == null) SharedStrip()
             PullToRefreshBox(refreshing, { refreshing = true; spaces.syncTodos(channel ?: rows?.firstOrNull()?.channel ?: DEFAULT_TODO_GROUP) { refreshing = false } }, Modifier.fillMaxSize()) {
@@ -204,8 +209,26 @@ private fun FilterBar(f: TodoFilter, openSheet: () -> Unit, toggleStar: () -> Un
     }
 }
 
+/** 筛选芯片: kit Chip (选中是文字色实心), 带图标。 */
 @Composable
 private fun BarChip(icon: String, label: String, on: Boolean, onClick: () -> Unit) = Chip(label, on, icon, onClick = onClick)
+
+/** 进度刻度条 (活动卡读法): 已完成 / 进行中 / 搁置 按色占格, 剩下的暗格是还没动的; 右边等宽 完成 x / y。 */
+@Composable
+private fun Progress(rows: List<TodoRow>) {
+    val c = Aioa.colors
+    val n = rows.size.toFloat()
+    val done = rows.count { it.finished }
+    val doing = rows.count { it.state == TodoRow.STATE_DOING }
+    val hold = rows.count { it.state == TodoRow.STATE_HOLD }
+    Row(Modifier.fillMaxWidth().padding(horizontal = PAD.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        TickMeter(
+            listOf(TickPart(done / n, c.success, "完成"), TickPart(doing / n, c.accent, "进行中"), TickPart(hold / n, c.warning, "搁置")),
+            Modifier.weight(1f), ticks = PROGRESS_TICKS, height = 10.dp,
+        )
+        KText("完成 $done / ${rows.size}", c.textSecondary, 12)
+    }
+}
 
 /** 加载 / 空: 统一状态外壳, 左缘与卡片里的字对齐。 */
 @Composable

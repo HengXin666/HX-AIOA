@@ -20,6 +20,9 @@ import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.Readout
 import com.hengxin.aioa.kit.Readouts
+import com.hengxin.aioa.kit.RankBars
+import com.hengxin.aioa.kit.RankItem
+import com.hengxin.aioa.kit.StackBars
 import com.hengxin.aioa.kit.TickLegend
 import com.hengxin.aioa.kit.TickMeter
 import com.hengxin.aioa.kit.TickPart

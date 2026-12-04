@@ -1,6 +1,14 @@
 package com.hengxin.aioa.ui.agents
 
 import com.hengxin.aioa.kit.HomeSection
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.ui.groupinfo.GiSection
 import com.hengxin.aioa.Constants
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,15 +57,15 @@ private fun leftToday(upcoming: List<Long>, now: Long): Int {
 @Composable
 fun AgentRunSection(group: String, a: ChatAgent, now: Long) {
     val c = Aioa.colors
-    HomeSection("运行 (${Constants.CLOUD_AGENT} 上报)") {
+    GiSection("运行 (${Constants.CLOUD_AGENT} 上报)") {
         if (!isSkillAgent(a)) {
             GiNote("还没装 skill, 仍用旧的专属指令; 重新接入后改用 skill。")
-            return@HomeSection
+            return@GiSection
         }
         val run = runInfo(a, now)
         val t = a.trigger
         val tz = t?.tz?.let { " · $it" }.orEmpty()
-        HomeRow("触发方式", t?.let { it.expr + tz } ?: "还没上报", end = {
+        MetaRow("触发方式", t?.let { it.expr + tz } ?: "还没上报", lead = { GlassGlyph("alarm-clock") }, end = {
             when {
                 run == null -> Unit
                 run.late -> SoftTag("未按时运行", c.danger)
@@ -69,14 +77,14 @@ fun AgentRunSection(group: String, a: ChatAgent, now: Long) {
             !run.parsed -> "无法推算 (${t?.expr})"
             else -> run.next?.let { "${CLOCK.format(Date(it))} (${until(it, now)}) · 今天还有 ${leftToday(run.upcoming, now)} 次" } ?: "无法推算"
         }
-        HomeRow("下次触发", next, divider = true)
+        MetaRow("下次触发", next, metaLines = 2, lead = { GlassGlyph("clock") })
         // 接下来的触发 (#139, 旧版有): 今明两天推算出的全部时刻
         run?.upcoming?.drop(1)?.takeIf { run.parsed && it.isNotEmpty() }?.let { rest ->
-            HomeRow("接下来", rest.joinToString(" · ") { upcomingText(it, now) }, divider = true)
+            MetaRow("接下来", rest.joinToString(" · ") { upcomingText(it, now) }, metaLines = 3, lead = { GlassGlyph("calendar-days") })
         }
-        if (run?.late == true) run.expected?.let { HomeRow("应在", "${CLOCK.format(Date(it))} 触发, 还没运行", divider = true) }
+        if (run?.late == true) run.expected?.let { MetaRow("应在", "${CLOCK.format(Date(it))} 触发, 还没运行", metaColor = c.danger, lead = { GlassGlyph("alert-triangle", c.danger) }) }
         val pending = rememberPending(group, a, now)
-        HomeRow("上次运行", clock(a.lastRun, now) + (pending?.let { " · 待处理 $it" } ?: ""), divider = true)
+        MetaRow("上次运行", clock(a.lastRun, now) + (pending?.let { " · 待处理 $it" } ?: ""), lead = { GlassGlyph("circle-play") })
     }
 }
 
@@ -87,7 +95,7 @@ fun AgentVersionSection(group: String, a: ChatAgent, now: Long, setAuto: (Boolea
     val context = LocalContext.current
     val s = rememberSkill(a, now)
     val want = remember(a) { wantOf(a, PluginSkills.get(context, a.plugin)).skills }
-    HomeSection("版本") {
+    GiSection("版本") {
         var first = true
         if (isSkillAgent(a)) want.forEach { (id, w) ->
             val have = a.skills?.skills?.get(id)
@@ -104,21 +112,21 @@ fun AgentVersionSection(group: String, a: ChatAgent, now: Long, setAuto: (Boolea
                 else -> "$have · 应有 $w (小更新, Agent 下一轮运行 hxaioa update)"
             }
             val m = miss?.takeIf { it.changes.isNotEmpty() }
-            HomeRow(id, sub, divider = !first, end = { SoftTag(gap, if (miss != null) c.danger else if (have == w) c.success else pal.chart2) }, extra = if (m == null) null else {
-                {
-                    m.changes.forEach { ch ->
-                        Text("${ch.version}: ${ch.changes}", c.textSecondary, 12, maxLines = 3)
-                        if (ch.missing.isNotBlank()) Text("不升级会少: ${ch.missing}", c.danger, 12, maxLines = 3)
-                    }
+            MetaRow(id, sub, metaLines = 2, lead = { GlassGlyph("puzzle") }, end = { SoftTag(gap, if (miss != null) c.danger else if (have == w) c.success else pal.chart2) })
+            // 大版本缺的功能列在行下, 与标题左缘对齐 (40 图标块 + 12 间距 + 16 行边距)
+            if (m != null) Column(Modifier.padding(start = 68.dp, end = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                m.changes.forEach { ch ->
+                    Text("${ch.version}: ${ch.changes}", c.textSecondary, 12, maxLines = 3)
+                    if (ch.missing.isNotBlank()) Text("不升级会少: ${ch.missing}", c.danger, 12, maxLines = 3)
                 }
-            })
+            }
             first = false
         }
         if (s.setupHave != null && s.setupHave != s.setupWant) {
-            HomeRow("接入版本", "${s.setupHave} -> ${s.setupWant}", divider = !first, end = { SoftTag(RELINK, c.danger) })
+            MetaRow("接入版本", "${s.setupHave} -> ${s.setupWant}", lead = { GlassGlyph("git-branch") }, end = { SoftTag(RELINK, c.danger) })
             first = false
         }
-        HomeRow("命令行", (a.client ?: a.skills?.client) ?: "还没上报", divider = !first)
+        MetaRow("命令行", (a.client ?: a.skills?.client) ?: "还没上报", lead = { GlassGlyph("terminal") })
         GiToggle("大更新自动执行", a.autoMajor, true, if (a.autoMajor) "大版本也由 Agent 自己更新, 不用重发接入语" else "关着时大版本等你在群里回 \"同意更新\"") { setAuto(it) }
     }
 }
@@ -146,16 +154,16 @@ fun AgentRecordSection(model: ChatModel, group: String, a: ChatAgent, now: Long)
         val sid = a.sourceId ?: return@LaunchedEffect
         recent = withContext(Dispatchers.IO) { MessageDb.get(context).bySource(sid, RECENT) }
     }
-    HomeSection("记录") {
-        HomeRow("接入", trail = clock(a.created, now))
-        a.rotated?.let { HomeRow("重新接入", trail = clock(it, now), divider = true) }
-        HomeRow("报到", trail = clock(a.joined, now), divider = true)
-        HomeRow("最近活跃", trail = clock(a.active, now), divider = true)
+    GiSection("记录") {
+        MetaRow("接入", status = clock(a.created, now))
+        a.rotated?.let { MetaRow("重新接入", status = clock(it, now)) }
+        MetaRow("报到", status = clock(a.joined, now))
+        MetaRow("最近活跃", status = clock(a.active, now))
     }
-    HomeSection("最近发言", recent.size) {
+    GiSection("最近发言", recent.size) {
         if (recent.isEmpty()) GiNote("本机还没有它的发言")
         recent.forEachIndexed { i, m ->
-            HomeRow(plainPreview(m.text), trail = ago(m.ts, now), divider = i > 0, onClick = {
+            MetaRow(plainPreview(m.text), status = ago(m.ts, now), onClick = {
                 model.groups.page = ChatPage.CHAT
                 model.groups.openAt(group, m.seq)
             })
