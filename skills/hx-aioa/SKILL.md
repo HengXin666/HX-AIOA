@@ -90,6 +90,7 @@ metadata:
 
 - `references/schedule.md`: 建定时, 主人指定了定时, 或 `next` 退出码 11 (定时建议) 时读。
 - `references/cli.md`: 要查某条命令的参数或完整退出码时读。
+- `references/ctx.md`: 用外接令牌 (`hxaioa ctx`, `hxc_`) 监听, 回帖, 或要 @ 别的机器人时读。
 - `references/pdata.md`: 契约要求读写插件数据, 或 `hxaioa todo` 报冲突时读。
 - `references/feed.md`: 简报里展示方式是信息流 (feed), 要推送一批条目时读。
 - `references/github.md`: 要建, 看, 评论或关闭 GitHub issue 时读。

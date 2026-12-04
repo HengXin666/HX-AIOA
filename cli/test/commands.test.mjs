@@ -115,6 +115,21 @@ test("todo add/set: 分区, 截止 (东八区), 提醒, 周期, 星标; 空串�
   }
 });
 
+test("未知命令退出 1 并提示 hxaioa update; 不带参数与 help 退出 0", async () => {
+  const dir = home();
+  const u = await run(dir, "http://127.0.0.1:9", ["nosuch"]);
+  assert.equal(u.code, 1);
+  assert.match(u.stderr, /未知命令: nosuch.*hxaioa update/);
+  const c = await run(dir, "http://127.0.0.1:9", ["ctx", "nosuch"]);
+  assert.equal(c.code, 1);
+  assert.match(c.stderr, /hxaioa update/);
+  for (const args of [[], ["help"], ["--help"]]) {
+    const h = await run(dir, "http://127.0.0.1:9", args);
+    assert.equal(h.code, 0, args.join(" "));
+    assert.match(h.stdout, /HX-AIOA 群 Agent 命令行/);
+  }
+});
+
 test("命令行常量与协议真源一致", () => {
   const ts = readFileSync(fileURLToPath(new URL("../../protocol/src/v1/agent-skill.ts", import.meta.url)), "utf8");
   for (const s of ['"X-Aioa-Skill"', '"X-Aioa-Want"', '"hx-aioa"', '"https://raw.githubusercontent.com"', "chat-agent/next", "chat-agent/done", "chat-agent/trigger"]) assert.ok(ts.includes(s), s);

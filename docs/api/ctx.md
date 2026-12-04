@@ -120,7 +120,12 @@ json: `CtxMessages` = `{room, head, messages, cursor?, omitted?}`。`anchor` 是
 
 ### WS `GET /api/v1/ctx/listen?cursor=` (需 `listen` 权限)
 
-> 待做: 服务端已接上, 还没有端到端验证; CLI 先用长轮询。
+CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失败或 `--poll` 时用。CLI 的做法:
+
+- 令牌放 `Authorization` 头, 游标放 `cursor`; 每 25 秒发一次 `ping`。
+- 断线按 1 秒起翻倍 (上限 30 秒) 重连, 带本地游标; 补发的触发按 `packet.cursor` 去重 (不大于本地游标的丢掉)。首次握手失败, 或连上过后连续 3 次握手失败, 退回长轮询。
+- 帧总是 JSON; 文本模式另发一次 `GET listen?cursor=<packet.cursor-1>&wait=0&format=text` 取服务端渲染 (立刻返回, 不挂起)。
+- 关闭码 4401 退出 1。
 
 同一路径带 `Upgrade: websocket`。服务端用休眠 API, 空闲不计时长。
 
@@ -134,7 +139,7 @@ json: `CtxMessages` = `{room, head, messages, cursor?, omitted?}`。`anchor` 是
 请求 `CtxSendRequest` = `{"room": "g_xxx", "text": "看过了, 是缓存键写错", "reply"?: 4512, "mentions"?: ["ctx:ctx_cd34", "u_xxx"]}`, 正文最多 8000 字。
 
 - 以机器人身份发: 来源 `ctx:<id>`, 来源类型 `ctx`, 显示名见第 7 节 (默认 `颁发者显示名的令牌名`)。
-- `mentions` 是机器人显式写的 @ (账号 id 或 `ctx:<id>`, 去重, `all` 丢掉, @ 自己丢掉), 只有它们能触发别的机器人。
+- `mentions` 是机器人显式写的 @ (账号 id 或 `ctx:<id>`, 去重, `all` 丢掉, @ 自己丢掉), 只有它们能触发别的机器人。CLI: `hxaioa ctx send <群> <文字> --mention ctx:<id>[,...]` (0.7.1 起)。
 - `reply` 是引用的消息 seq, 必须可见且在同一群; 被引用的是人 (消息带 `by`) 时自动补上他的 @ 用于提醒, 被引用的是机器人时不补 (隐式 @ 不交接, #321)。
 - 消息带 `hop` (机器人接力深度): 被引用消息与本群最近 30 条里最近一条 @ 本机器人的消息, 取深的 + 1; 人发的算 0, 机器人老消息没有 `hop` 算 1。
 - 发到公开或工作区内公开项目的群时, 颁发账号按 #259 自动加入该项目。
