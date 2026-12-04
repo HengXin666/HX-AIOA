@@ -81,7 +81,7 @@ data class ChatAction(val icon: String, val label: String, val danger: Boolean =
  */
 @Composable
 fun ChatThread(
-    msgs: List<ChatMsg>,
+    source: List<ChatMsg>,
     state: LazyListState,
     modifier: Modifier = Modifier,
     fresh: Set<String> = emptySet(),
@@ -103,7 +103,9 @@ fun ChatThread(
     me: String? = null,
     names: Boolean = true,
 ) {
-    // 不按 msgs 记忆: 调用方常传同一个可变列表, 记忆键不变会拿到旧表
+    // 调用方常传同一个可变列表 (SnapshotStateList): 先拍一份快照, 分组 / 时间分隔 / 列表项都按它, 不然列表在组合与测量之间变了 (发出, 收到) 下标就对不上而崩溃;
+    // 同一 id 只留最后一条, LazyColumn 的 key 重复也会崩
+    val msgs = source.toList().asReversed().distinctBy { it.id }.asReversed()
     val byId = msgs.associateBy { it.id }
     val lastMine = msgs.lastOrNull()?.takeIf { it.who.isMe }
     val shownTyping = rememberTyping(typing, msgs.lastOrNull())
@@ -128,9 +130,10 @@ fun ChatThread(
             if (shownTyping != null) item(key = "typing") {
                 Box(Modifier.animateItem(fadeInSpec = null, placementSpec = place, fadeOutSpec = out).padding(horizontal = 12.dp)) { TypingBubble(shownTyping) }
             }
-            items(msgs.asReversed(), key = { it.id }) { m ->
-                val i = msgs.indexOf(m)
-                val divider = dividers[i]
+            val rows = msgs.indices.reversed().toList()
+            items(rows, key = { msgs[it].id }) { i ->
+                val m = msgs[i]
+                val divider = dividers.getOrNull(i)
                 val enter = (opened.indexOf(m.id).takeIf { it >= 0 } ?: freshOrder.indexOf(m.id).takeIf { it >= 0 && atTail })?.takeIf { m.id !in played }
                 SideEffect { played += m.id }
                 Column(Modifier.animateItem(fadeInSpec = null, placementSpec = place, fadeOutSpec = out).padding(horizontal = 12.dp)) {
@@ -140,7 +143,7 @@ fun ChatThread(
                     if (m.notice) NoticeLine(m.text)
                     else PickRow(picked?.let { m.id in it }, { onPick(m) }) {
                         ChatMessage(
-                            m, groups[i], enter, names, me,
+                            m, groups.getOrElse(i) { ChatGroup.Single }, enter, names, me,
                             quote = quote,
                             status = agents[m.id],
                             flash = flash?.takeIf { it.first == m.id }?.second ?: 0,

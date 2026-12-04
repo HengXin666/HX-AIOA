@@ -109,6 +109,10 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
       }
       return;
     }
+    // 一条回复落定 (Agent 的 message 或逐字最后一帧): 上游常不再补 "空闲", 这里收起该账号的忙, 不然一直显示工作中
+    const done = (e.type === "message" && e.role !== "user") || (e.type === "delta" && e.done);
+    const owner = done ? e.accountId || list?.accounts.find((a) => a.botId && a.botId === e.agentId)?.id : undefined;
+    if (owner) setLive((m) => (m[owner]?.busy ? { ...m, [owner]: { ...m[owner]!, busy: false, text: undefined } } : m));
     events.emit(e);
     if (e.type === "message") loadRuns();
   });

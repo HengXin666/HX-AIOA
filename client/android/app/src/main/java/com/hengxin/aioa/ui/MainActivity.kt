@@ -108,7 +108,7 @@ class MainActivity : ComponentActivity() {
                         } else {
                             Shell(chat, { settings }, actions, prefs, { next ->
                                 prefs = next
-                                AppearanceStore.save(this, next)
+                                AppearanceStore.save(this@MainActivity, next)
                             }, ::showHistory)
                         }
                         val ready by AutoUpdate.ready.collectAsState()

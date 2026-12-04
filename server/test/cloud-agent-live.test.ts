@@ -154,3 +154,17 @@ test("通知带 open: data.open 与 data.url = navHref; plugin 目标只能指�
   assert.deepEqual(ag.open, { to: "agent-gui", host: "h 1", session: "s1" });
   assert.equal(ag.url, "/#/agent/gui/h%201/s1");
 });
+
+test("回调没到的运行: 最新一页已有完整回复就算完成, 还在跑的与别的会话不动", async () => {
+  const { repliedRuns } = await import("../src/cloud-agent/render");
+  const run = (messageId: string, projectId: string, status = "running") => ({ messageId, accountId: "a1", projectId, text: "t", at: 1, status }) as never;
+  const msgs = [
+    { id: "u1", role: "user", text: "q", blocks: [], createdAt: 1 },
+    { id: "r1", role: "assistant", text: "好", blocks: [{ type: "markdown", text: "好" }], createdAt: 2 },
+    { id: "u2", role: "user", text: "q2", blocks: [], createdAt: 3 },
+    { id: "r2", role: "assistant", text: "", blocks: [{ type: "status", state: "working" }], createdAt: 4 },
+  ] as never[];
+  const runs = [run("u1", "p1"), run("u2", "p1"), run("u1", "p2"), run("u0", "p1", "done")];
+  assert.deepEqual(repliedRuns(runs, msgs, "a1", "p1"), [{ messageId: "u1", replyId: "r1" }]);
+  assert.deepEqual(repliedRuns(runs, msgs, "a2", "p1"), []);
+});

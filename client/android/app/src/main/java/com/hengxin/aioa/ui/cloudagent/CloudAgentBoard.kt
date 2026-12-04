@@ -152,6 +152,8 @@ fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {
             val id = e.accountId ?: list?.accounts?.firstOrNull { it.botId != null && it.botId == e.agentId }?.id ?: return@rememberCloudStream
             live = live + (id to busyLive(live[id], e))
         }
+        // 一条回复落定 (message 事件或逐字最后一帧): 上游常不再补一个 "空闲" 状态, 这里收起该账号的忙, 否则列表与对话一直显示工作中
+        settledAccount(e, list?.accounts.orEmpty())?.let { id -> live[id]?.takeIf { it.busy }?.let { l -> live = live + (id to idleLive(l)) } }
         events.tryEmit(e)
         if (e is CaEvent.Done) scope.launch { loadRuns() }
     }

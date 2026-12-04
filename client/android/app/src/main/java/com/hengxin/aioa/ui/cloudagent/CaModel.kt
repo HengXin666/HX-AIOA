@@ -185,3 +185,17 @@ internal fun caNavOf(path: List<String>): CaNav? =
 /** 单条忙闲事件并进账号的实时动态: 空闲时清掉动态文字, 没给会话时沿用上一份的。 */
 internal fun busyLive(prev: CaLive?, e: CaEvent.Busy): CaLive =
     CaLive(e.busy, e.text ?: if (e.busy) prev?.text else null, prev?.sessionTitle, e.projectId ?: prev?.sessionId)
+
+/** 回复落定后的实时动态: 不忙, 去掉动态文字, 会话保留。 */
+internal fun idleLive(prev: CaLive): CaLive = prev.copy(busy = false, text = null)
+
+/** 这个事件是不是某账号一条回复落定 (Agent 的 message 事件, 或逐字的最后一帧); 是就给账号 id。用户自己那条落定不算。 */
+internal fun settledAccount(e: CaEvent, accounts: List<CaAccount>): String? {
+    val (accountId, agentId) = when (e) {
+        is CaEvent.Done -> if (e.role == "user") return null else e.accountId to e.agentId
+        is CaEvent.Delta -> if (!e.done) return null else e.accountId to e.agentId
+        else -> return null
+    }
+    return accountId ?: accounts.firstOrNull { it.botId != null && it.botId == agentId }?.id
+}
+
