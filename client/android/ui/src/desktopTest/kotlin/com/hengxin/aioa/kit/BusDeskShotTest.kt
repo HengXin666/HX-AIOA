@@ -36,7 +36,7 @@ class BusDeskShotTest {
                                 BusDesk(
                                     listOf(BusKey("p", "参与者", "users", {}), BusKey("r", "资源", "server", {}), BusKey("m", "我", "user", {})),
                                     {},
-                                    tray = { TrayStrip(3, "bot", "DSH 请求执行", "高风险", {}) },
+                                    tray = { TrayStrip(3, "sparkles", "DSH 请求执行", "高风险", {}) },
                                 )
                             }
                         }

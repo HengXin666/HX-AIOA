@@ -1,16 +1,16 @@
 # 琉璃审计: 材质之外拼出来的玻璃 / 半透明 / 表面 (#281)
 
-琉璃 = 一种材质 (acrylic tint 0.5, blur 18, saturate 1.6, 不描边), 各档只调 α 与模糊, 数字只在 `client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit/Liuli.kt`。页面只经 Kit 件取材质。本表列出 2026-12-04 时 `hxoa/oa_1-liuli-port` 上不经材质自己拼外观的地方, 以及应换成的 Kit 件; `npm run check:kit` 的琉璃守卫报的就是 app / gallery 这几类。
+琉璃 = 一种材质 (acrylic tint 0.34, blur 18, saturate 1.8, 不描边; 比主题通透, 偏离见 liuli.md 第 5 节), 各档只调 α 与模糊, 数字只在 `client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit/Liuli.kt`。页面只经 Kit 件取材质。弹出物用哪一档只在 `OverlayTier` (`Overlay.kt`)。本文记材质收口到 `Liuli.kt` 的经过与守卫现状 (`npm run check:kit` 的琉璃守卫)。
 
 ## 材质与档位 (唯一来源)
 
 | 档 `LiuliWeight` | α | 模糊 (CSS px) | 用途 (主题规则) |
 | --- | --- | --- | --- |
-| `Standard` | 0.5 | 18 | 停靠卡, 浮层, 内嵌卡 (liuli.css 8-15, layout.css 770-838) |
-| `Pill` | 0.5 + 0.32 | 18 | 顶部胶囊 / 岛 (layout.css 24) |
-| `Heavy` | 0.5 | 40 | 输入卡, 展开菜单, 抽屉 (layout.css 1308-1344) |
-| `Dialog` | 0.9 | 18 | 对话框卡 (layout.css 1853) |
-| `Search` | 0.92 | 28 | 搜索结果 (layout.css 873) |
+| `Standard` | 0.34 | 18 | 停靠卡, 浮层, 内嵌卡 (liuli.css 8-15, layout.css 770-838) |
+| `Pill` | 0.34 + 0.16 | 18 | 顶部胶囊 / 岛 (layout.css 24) |
+| `Heavy` | 0.34 | 40 | 输入卡, 展开菜单, 抽屉 (layout.css 1308-1344) |
+| `Dialog` | 0.74 | 18 | 对话框卡 (layout.css 1853) |
+| `Search` | 0.78 | 28 | 搜索结果 (layout.css 873) |
 
 入口: `Modifier.liuli(shape, weight)` (有取样源模糊, 没有退化不透明), `Modifier.liuliWash(shape, weight)` (不模糊的薄涂, 玻璃上的内嵌件), `Modifier.liuliShadow(shape, float, glow)`, 常量 `Liuli.*` (遮罩, 薄涂 `TOOL_WASH` / `PIN_WASH`, 壁纸面 `WALL_*`, 着色玻璃 `TINTED`)。取样源类型 `GlassBackdrop`, 分隔线 `Hairline`。
 
@@ -36,183 +36,21 @@ Kit 里留下的, 不算材质:
 
 守卫 (`tools/check-kit.ts`): Kit 里 Haze 模糊 API 只在 `Liuli.kt` `Glass.kt` `Wallpaper.kt` `WindowGlass.kt` `LiuliInline.kt`; `acrylic.copy(...)` 只能取 `Liuli.*` / `weight.*` (气泡与剧透文件除外)。
 
-## 页面与画廊 (待迁)
+## 页面与画廊 (已迁完)
 
+2026-12-04 `main` 上 `npm run check:kit` 的琉璃守卫在 app (`client/android/app/src/main/java`) 与画廊 (`client/android/gallery/src`) 报 0 处, Kit 里的模糊 / acrylic 守卫也是 0 处; 守卫是硬错误, 新代码不能再引入这四类 (Haze 直用, `background(色.copy(alpha))`, material3 容器, `Color(0x…)`)。原先的 69 (app) + 97 (画廊) 处已全部换成 Kit 件, 逐行表删掉, 历史见 #281 的 PR。
 
-### App 页面 (`client/android/app`): 69 处 (Haze 直用 1, background + 写死透明度 42, material3 容器 12, 写死颜色 14)
+`BusRoot.kt` / 画廊里的 `rememberGlassState` + `glassBackdrop` 是登记取样源, 允许。
 
-| 位置 | 类别 | 换成 |
-| --- | --- | --- |
-| `app/src/main/java/com/hengxin/aioa/browser/BrowserScreen.kt:24` | material3 容器 | `QuickMenu` + `QuickAction` / `LiuliMenuItem` |
-| `app/src/main/java/com/hengxin/aioa/browser/BrowserScreen.kt:25` | material3 容器 | `LiuliMenuItem` |
-| `app/src/main/java/com/hengxin/aioa/browser/BrowserSitesScreen.kt:20` | material3 容器 | `QuickMenu` + `QuickAction` / `LiuliMenuItem` |
-| `app/src/main/java/com/hengxin/aioa/browser/BrowserSitesScreen.kt:21` | material3 容器 | `LiuliMenuItem` |
-| `app/src/main/java/com/hengxin/aioa/ui/ErrorNote.kt:39` | background + 写死透明度 | Kit 件 (Card / ListGroup / GlassGlyph / SoftTag) |
-| `app/src/main/java/com/hengxin/aioa/ui/LongMenu.kt:8` | material3 容器 | `QuickMenu` + `QuickAction` / `LiuliMenuItem` |
-| `app/src/main/java/com/hengxin/aioa/ui/LongMenu.kt:9` | material3 容器 | `LiuliMenuItem` |
-| `app/src/main/java/com/hengxin/aioa/ui/MainActivity.kt:27` | material3 容器 | 根上 `WallpaperHost` + `Aioa.colors.page`, 不要 Surface |
-| `app/src/main/java/com/hengxin/aioa/ui/OverviewPulse.kt:116` | background + 写死透明度 | `KitNotice` / `Card` / `ListGroup` (琉璃里自动是 liuliWash) |
-| `app/src/main/java/com/hengxin/aioa/ui/agents/AgentAccessUi.kt:63` | background + 写死透明度 | `GlassGlyph(icon, tint)` / `GlassBox` |
-| `app/src/main/java/com/hengxin/aioa/ui/agents/AgentAccessUi.kt:82` | background + 写死透明度 | `KitNotice` / `Card` / `ListGroup` (琉璃里自动是 liuliWash) |
-| `app/src/main/java/com/hengxin/aioa/ui/agents/AgentsSection.kt:78` | background + 写死透明度 | `Hairline` (缩进用 padding) 或 `HomeRow(divider = true)` |
-| `app/src/main/java/com/hengxin/aioa/ui/agents/TaskGuide.kt:139` | background + 写死透明度 | `KitNotice` / `Card` / `ListGroup` (琉璃里自动是 liuliWash) |
-| `app/src/main/java/com/hengxin/aioa/ui/bus/Dock.kt:14` | Haze 直用 | 取样源类型用 `GlassBackdrop`, 材质用 `Modifier.liuli(shape, LiuliWeight.*)` |
-| `app/src/main/java/com/hengxin/aioa/ui/chat/Avatar.kt:18` | 写死颜色 | `Aioa.colors` 令牌 (语义色 success / warning / danger) |
-| `app/src/main/java/com/hengxin/aioa/ui/chat/Avatar.kt:19` | 写死颜色 | `Aioa.colors` 令牌 (语义色 success / warning / danger) |
-| `app/src/main/java/com/hengxin/aioa/ui/chat/AvatarUploads.kt:111` | background + 写死透明度 | `Sheet` / `ConfirmDialog` 自带遮罩 (Liuli.SCRIM) |
-| `app/src/main/java/com/hengxin/aioa/ui/chat/Bundle.kt:57` | background + 写死透明度 | `Hairline` (缩进用 padding) 或 `HomeRow(divider = true)` |
-| `app/src/main/java/com/hengxin/aioa/ui/chat/FileCard.kt:78` | background + 写死透明度 | `KitNotice` / `Card` / `ListGroup` (琉璃里自动是 liuliWash) |
-| `app/src/main/java/com/hengxin/aioa/ui/chat/FileCard.kt:79` | background + 写死透明度 | `GlassGlyph(icon, tint)` / `GlassBox` |
-| `app/src/main/java/com/hengxin/aioa/ui/chat/MailActions.kt:143` | background + 写死透明度 | `SoftTag` / `Chip` |
-| `app/src/main/java/com/hengxin/aioa/ui/chat/MailBody.kt:101` | background + 写死透明度 | `SoftTag` / `Chip` |
-| `app/src/main/java/com/hengxin/aioa/ui/chat/MailKeyInfo.kt:59` | background + 写死透明度 | `KitNotice` / `Card` / `ListGroup` (琉璃里自动是 liuliWash) |
-| `app/src/main/java/com/hengxin/aioa/ui/chat/MailKeyInfo.kt:75` | background + 写死透明度 | `SoftTag` / `Chip` |
-| `app/src/main/java/com/hengxin/aioa/ui/chat/MailList.kt:155` | background + 写死透明度 | `KitNotice` / `Card` / `ListGroup` (琉璃里自动是 liuliWash) |
-| `app/src/main/java/com/hengxin/aioa/ui/chat/MailList.kt:168` | background + 写死透明度 | `SoftTag` / `Chip` |
-| `app/src/main/java/com/hengxin/aioa/ui/chat/MailList.kt:194` | background + 写死透明度 | Kit 件 (Card / ListGroup / GlassGlyph / SoftTag) |
-| `app/src/main/java/com/hengxin/aioa/ui/chat/MailView.kt:135` | background + 写死透明度 | Kit 件 (Card / ListGroup / GlassGlyph / SoftTag) |
-| `app/src/main/java/com/hengxin/aioa/ui/chat/Markdown.kt:197` | background + 写死透明度 | Kit 件 (Card / ListGroup / GlassGlyph / SoftTag) |
-| `app/src/main/java/com/hengxin/aioa/ui/chat/Markdown.kt:213` | background + 写死透明度 | `Hairline` (缩进用 padding) 或 `HomeRow(divider = true)` |
-| `app/src/main/java/com/hengxin/aioa/ui/chat/MentionList.kt:70` | background + 写死透明度 | Kit 件 (Card / ListGroup / GlassGlyph / SoftTag) |
-| `app/src/main/java/com/hengxin/aioa/ui/chat/RoomMembers.kt:15` | material3 容器 | `QuickMenu` + `QuickAction` / `LiuliMenuItem` |
-| `app/src/main/java/com/hengxin/aioa/ui/chat/RoomMembers.kt:16` | material3 容器 | `LiuliMenuItem` |
-| `app/src/main/java/com/hengxin/aioa/ui/chat/RoomMembers.kt:221` | background + 写死透明度 | `GlassGlyph(icon, tint)` / `GlassBox` |
-| `app/src/main/java/com/hengxin/aioa/ui/chat/SubBar.kt:70` | background + 写死透明度 | `Hairline` (缩进用 padding) 或 `HomeRow(divider = true)` |
-| `app/src/main/java/com/hengxin/aioa/ui/cloudagent/CaAccountList.kt:127` | background + 写死透明度 | `Hairline` (缩进用 padding) 或 `HomeRow(divider = true)` |
-| `app/src/main/java/com/hengxin/aioa/ui/cloudagent/CaAvatar.kt:60` | 写死颜色 | `Aioa.colors` 令牌 (语义色 success / warning / danger) |
-| `app/src/main/java/com/hengxin/aioa/ui/cloudagent/CaAvatar.kt:62` | 写死颜色 | `Aioa.colors` 令牌 (语义色 success / warning / danger) |
-| `app/src/main/java/com/hengxin/aioa/ui/cloudagent/CaAvatar.kt:130` | background + 写死透明度 | `GlassGlyph(icon, tint)` / `GlassBox` |
-| `app/src/main/java/com/hengxin/aioa/ui/cloudagent/CaHxoa.kt:204` | background + 写死透明度 | `GlassGlyph(icon, tint)` / `GlassBox` |
-| `app/src/main/java/com/hengxin/aioa/ui/cloudagent/CaSessions.kt:161` | background + 写死透明度 | Kit 件 (Card / ListGroup / GlassGlyph / SoftTag) |
-| `app/src/main/java/com/hengxin/aioa/ui/feed/FeedCard.kt:61` | background + 写死透明度 | `SoftTag` / `Chip` |
-| `app/src/main/java/com/hengxin/aioa/ui/feed/FeedTags.kt:49` | 写死颜色 | `Aioa.colors` 令牌 (语义色 success / warning / danger) |
-| `app/src/main/java/com/hengxin/aioa/ui/feed/FeedTags.kt:50` | 写死颜色 | `Aioa.colors` 令牌 (语义色 success / warning / danger) |
-| `app/src/main/java/com/hengxin/aioa/ui/feed/FeedTags.kt:51` | 写死颜色 | `Aioa.colors` 令牌 (语义色 success / warning / danger) |
-| `app/src/main/java/com/hengxin/aioa/ui/feed/FeedView.kt:116` | background + 写死透明度 | `KitNotice` / `Card` / `ListGroup` (琉璃里自动是 liuliWash) |
-| `app/src/main/java/com/hengxin/aioa/ui/groupinfo/GiParts.kt:87` | background + 写死透明度 | `Hairline` (缩进用 padding) 或 `HomeRow(divider = true)` |
-| `app/src/main/java/com/hengxin/aioa/ui/groupinfo/GiParts.kt:125` | background + 写死透明度 | `Hairline` (缩进用 padding) 或 `HomeRow(divider = true)` |
-| `app/src/main/java/com/hengxin/aioa/ui/groupinfo/GiParts.kt:162` | background + 写死透明度 | `GlassGlyph(icon, tint)` / `GlassBox` |
-| `app/src/main/java/com/hengxin/aioa/ui/groupinfo/GroupHead.kt:91` | background + 写死透明度 | `Hairline` (缩进用 padding) 或 `HomeRow(divider = true)` |
-| `app/src/main/java/com/hengxin/aioa/ui/report/WeeklyReport.kt:245` | background + 写死透明度 | `KitNotice` / `Card` / `ListGroup` (琉璃里自动是 liuliWash) |
-| `app/src/main/java/com/hengxin/aioa/ui/report/WeeklyReport.kt:308` | background + 写死透明度 | Kit 件 (Card / ListGroup / GlassGlyph / SoftTag) |
-| `app/src/main/java/com/hengxin/aioa/ui/settings/DebugCharts.kt:95` | background + 写死透明度 | `KitNotice` / `Card` / `ListGroup` (琉璃里自动是 liuliWash) |
-| `app/src/main/java/com/hengxin/aioa/ui/settings/PluginAssets.kt:84` | background + 写死透明度 | `GlassGlyph(icon, tint)` / `GlassBox` |
-| `app/src/main/java/com/hengxin/aioa/ui/term/TermFiles.kt:18` | material3 容器 | `QuickMenu` + `QuickAction` / `LiuliMenuItem` |
-| `app/src/main/java/com/hengxin/aioa/ui/term/TermFiles.kt:19` | material3 容器 | `LiuliMenuItem` |
-| `app/src/main/java/com/hengxin/aioa/ui/term/TerminalDialog.kt:50` | 写死颜色 | `Aioa.colors` 令牌 (语义色 success / warning / danger) |
-| `app/src/main/java/com/hengxin/aioa/ui/term/TerminalDialog.kt:51` | 写死颜色 | `Aioa.colors` 令牌 (语义色 success / warning / danger) |
-| `app/src/main/java/com/hengxin/aioa/ui/term/TerminalDialog.kt:52` | 写死颜色 | `Aioa.colors` 令牌 (语义色 success / warning / danger) |
-| `app/src/main/java/com/hengxin/aioa/ui/term/TerminalDialog.kt:53` | 写死颜色 | `Aioa.colors` 令牌 (语义色 success / warning / danger) |
-| `app/src/main/java/com/hengxin/aioa/ui/term/TerminalDialog.kt:54` | 写死颜色 | `Aioa.colors` 令牌 (语义色 success / warning / danger) |
-| `app/src/main/java/com/hengxin/aioa/ui/term/TerminalDialog.kt:55` | 写死颜色 | `Aioa.colors` 令牌 (语义色 success / warning / danger) |
-| `app/src/main/java/com/hengxin/aioa/ui/term/TerminalDialog.kt:56` | 写死颜色 | `Aioa.colors` 令牌 (语义色 success / warning / danger) |
-| `app/src/main/java/com/hengxin/aioa/ui/todo/TodoBoard.kt:217` | background + 写死透明度 | Kit 件 (Card / ListGroup / GlassGlyph / SoftTag) |
-| `app/src/main/java/com/hengxin/aioa/ui/todo/TodoCompact.kt:154` | background + 写死透明度 | `KitNotice` / `Card` / `ListGroup` (琉璃里自动是 liuliWash) |
-| `app/src/main/java/com/hengxin/aioa/ui/todo/TodoEdit.kt:42` | material3 容器 | Kit 缺日期选择 (待加), 外层先用 `Sheet` |
-| `app/src/main/java/com/hengxin/aioa/ui/todo/TodoEdit.kt:206` | background + 写死透明度 | `KitNotice` / `Card` / `ListGroup` (琉璃里自动是 liuliWash) |
-| `app/src/main/java/com/hengxin/aioa/ui/todo/TodoEdit.kt:260` | background + 写死透明度 | `KitNotice` / `Card` / `ListGroup` (琉璃里自动是 liuliWash) |
-| `app/src/main/java/com/hengxin/aioa/ui/todo/TodoSheet.kt:203` | background + 写死透明度 | `KitNotice` / `Card` / `ListGroup` (琉璃里自动是 liuliWash) |
+另一把棘轮 (页面写死颜色 / 字号 / 数字圆角, `design/ui-debt.json`) 照旧只减不增: 本次全仓 486 处, 其中安卓页面 25 处。
 
-### 画廊 (`client/android/gallery`): 97 处 (Haze 直用 1, background + 写死透明度 38, material3 容器 5, 写死颜色 17, 旧玻璃 / 表面 API 35, 私有玻璃件 1)
+## 收尾 (#281)
 
-| 位置 | 类别 | 换成 |
-| --- | --- | --- |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/ChatDemo.kt:40` | 写死颜色 | `Aioa.colors` 令牌 (语义色 success / warning / danger) |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/ChatDemo.kt:41` | 写死颜色 | `Aioa.colors` 令牌 (语义色 success / warning / danger) |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/ChatDemo.kt:42` | 写死颜色 | `Aioa.colors` 令牌 (语义色 success / warning / danger) |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/ChatDemo.kt:43` | 写死颜色 | `Aioa.colors` 令牌 (语义色 success / warning / danger) |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/ChatDemo.kt:44` | 写死颜色 | `Aioa.colors` 令牌 (语义色 success / warning / danger) |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/ChatDemo.kt:45` | 写死颜色 | `Aioa.colors` 令牌 (语义色 success / warning / danger) |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/ChatListV2.kt:123` | background + 写死透明度 | `GlassGlyph(icon, tint)` / `GlassBox` |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/ChatListV2.kt:135` | background + 写死透明度 | `Hairline` (缩进用 padding) 或 `HomeRow(divider = true)` |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/ChatRoomDemo.kt:67` | background + 写死透明度 | `Hairline` (缩进用 padding) 或 `HomeRow(divider = true)` |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/ChatRoomDemo.kt:79` | background + 写死透明度 | Kit 件 (Card / ListGroup / GlassGlyph / SoftTag) |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/ChatRoomDemo.kt:181` | background + 写死透明度 | `GlassGlyph(icon, tint)` / `GlassBox` |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/ChatRoomDemo.kt:201` | background + 写死透明度 | Kit 件 (Card / ListGroup / GlassGlyph / SoftTag) |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/ChatRoomDemo.kt:215` | background + 写死透明度 | `Hairline` (缩进用 padding) 或 `HomeRow(divider = true)` |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/GlassScreens.kt:49` | Haze 直用 | 取样源类型用 `GlassBackdrop`, 材质用 `Modifier.liuli(shape, LiuliWeight.*)` |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/GlassScreens.kt:60` | 写死颜色 | `Aioa.colors` 令牌 (语义色 success / warning / danger) |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/GlassScreens.kt:61` | 写死颜色 | `Aioa.colors` 令牌 (语义色 success / warning / danger) |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/GlassScreens.kt:62` | 写死颜色 | `Aioa.colors` 令牌 (语义色 success / warning / danger) |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/GlassScreens.kt:109` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/GlassScreens.kt:116` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/GlassScreens.kt:125` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/GlassScreens.kt:133` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/GlassScreens.kt:134` | 写死颜色 | `Aioa.colors` 令牌 (语义色 success / warning / danger) |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/GlassScreens.kt:151` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/GlassScreens.kt:158` | background + 写死透明度 | Kit 件 (Card / ListGroup / GlassGlyph / SoftTag) |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/GlassScreens.kt:192` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/GlassScreens.kt:196` | background + 写死透明度 | `KitNotice` / `Card` / `ListGroup` (琉璃里自动是 liuliWash) |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/GlassScreens.kt:202` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/GlassScreens.kt:211` | 写死颜色 | `Aioa.colors` 令牌 (语义色 success / warning / danger) |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/GlassScreens.kt:212` | 写死颜色 | `Aioa.colors` 令牌 (语义色 success / warning / danger) |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/GlassScreens.kt:213` | 写死颜色 | `Aioa.colors` 令牌 (语义色 success / warning / danger) |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/GlassScreens.kt:214` | 写死颜色 | `Aioa.colors` 令牌 (语义色 success / warning / danger) |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/GlassScreens.kt:215` | 写死颜色 | `Aioa.colors` 令牌 (语义色 success / warning / danger) |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/GlassScreens.kt:224` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/GlassScreens.kt:227` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/GlassScreens.kt:230` | background + 写死透明度 | `SoftTag` / `Chip` |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/GlassScreens.kt:235` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/GlassScreens.kt:243` | background + 写死透明度 | `Hairline` (缩进用 padding) 或 `HomeRow(divider = true)` |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/GroupInfoDemo.kt:80` | background + 写死透明度 | `Hairline` (缩进用 padding) 或 `HomeRow(divider = true)` |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/GroupInfoDemo.kt:161` | background + 写死透明度 | `GlassGlyph(icon, tint)` / `GlassBox` |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/GroupInfoDemo.kt:207` | background + 写死透明度 | `Hairline` (缩进用 padding) 或 `HomeRow(divider = true)` |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/HomeChat.kt:77` | background + 写死透明度 | `Hairline` (缩进用 padding) 或 `HomeRow(divider = true)` |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/HomeOverview.kt:96` | background + 写死透明度 | `Hairline` (缩进用 padding) 或 `HomeRow(divider = true)` |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/HomeOverview.kt:235` | background + 写死透明度 | `GlassGlyph(icon, tint)` / `GlassBox` |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/HomeSpaces.kt:52` | background + 写死透明度 | `Hairline` (缩进用 padding) 或 `HomeRow(divider = true)` |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/InventoryM3.kt:7` | material3 容器 | Kit `AlertDialog` / `ConfirmDialog` |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/InventoryM3.kt:13` | material3 容器 | Kit 缺日期选择 (待加), 外层先用 `Sheet` |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/InventoryM3.kt:14` | material3 容器 | `QuickMenu` + `QuickAction` / `LiuliMenuItem` |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/InventoryM3.kt:15` | material3 容器 | `LiuliMenuItem` |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/InventoryM3.kt:21` | material3 容器 | `Sheet` + `SheetHeader` |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/LiquidDemo.kt:72` | background + 写死透明度 | `KitNotice` / `Card` / `ListGroup` (琉璃里自动是 liuliWash) |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/LiquidDemo.kt:74` | background + 写死透明度 | `GlassGlyph(icon, tint)` / `GlassBox` |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/LiquidDemo.kt:82` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/LiquidDemo.kt:84` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/LiquidDemo.kt:87` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/LiquidDemo.kt:90` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/LiquidDemo.kt:97` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/LiquidDemo.kt:101` | background + 写死透明度 | `KitNotice` / `Card` / `ListGroup` (琉璃里自动是 liuliWash) |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/LiquidDemo.kt:118` | background + 写死透明度 | `GlassGlyph(icon, tint)` / `GlassBox` |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/LiquidDemo.kt:123` | 写死颜色 | `Aioa.colors` 令牌 (语义色 success / warning / danger) |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/LiquidDemo.kt:124` | 写死颜色 | `Aioa.colors` 令牌 (语义色 success / warning / danger) |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/MaterialDemo.kt:82` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/MaterialDemo.kt:99` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/MaterialDemo.kt:119` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/MaterialDemo.kt:131` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/MaterialDemo.kt:140` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/MaterialDemo.kt:147` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/MaterialDemo.kt:157` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/MaterialDemo.kt:172` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/MaterialDemo.kt:183` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/MaterialDemo.kt:189` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/MaterialDemo.kt:199` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/MaterialDemo.kt:208` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/PagesV4b.kt:113` | background + 写死透明度 | `KitNotice` / `Card` / `ListGroup` (琉璃里自动是 liuliWash) |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/ProfileDemo.kt:49` | background + 写死透明度 | `Sheet` / `ConfirmDialog` 自带遮罩 (Liuli.SCRIM) |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/RefKit.kt:51` | background + 写死透明度 | Kit 件 (Card / ListGroup / GlassGlyph / SoftTag) |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/RefKit.kt:51` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/RefKit.kt:51` | 私有玻璃件 | `Modifier.liuli(shape, LiuliWeight.*)` |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/RefKit.kt:60` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/RefKit.kt:62` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/RefKit.kt:71` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/RefKit.kt:74` | background + 写死透明度 | Kit 件 (Card / ListGroup / GlassGlyph / SoftTag) |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/RefKit.kt:74` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/RefKit.kt:81` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/RefKit.kt:86` | background + 写死透明度 | `GlassGlyph(icon, tint)` / `GlassBox` |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/RefKit.kt:88` | background + 写死透明度 | `KitNotice` / `Card` / `ListGroup` (琉璃里自动是 liuliWash) |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/RefKit.kt:94` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/RefKit.kt:97` | background + 写死透明度 | `KitNotice` / `Card` / `ListGroup` (琉璃里自动是 liuliWash) |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/RefKit.kt:120` | 旧玻璃 / 表面 API | 已改为经 Liuli 取材质; 新代码直接 `Modifier.liuli` / Kit 件 |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/RefKit.kt:152` | background + 写死透明度 | `KitNotice` / `Card` / `ListGroup` (琉璃里自动是 liuliWash) |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/RefKit.kt:159` | background + 写死透明度 | Kit 件 (Card / ListGroup / GlassGlyph / SoftTag) |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/RoomV2Demo.kt:109` | background + 写死透明度 | `GlassGlyph(icon, tint)` / `GlassBox` |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/RoomV2Demo.kt:123` | background + 写死透明度 | `Sheet` / `ConfirmDialog` 自带遮罩 (Liuli.SCRIM) |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/RoomV2Demo.kt:147` | background + 写死透明度 | `GlassGlyph(icon, tint)` / `GlassBox` |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/RoomV2Demo.kt:164` | background + 写死透明度 | Kit 件 (Card / ListGroup / GlassGlyph / SoftTag) |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/RoomV2Demo.kt:194` | background + 写死透明度 | `Hairline` (缩进用 padding) 或 `HomeRow(divider = true)` |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/RoomV2Demo.kt:220` | background + 写死透明度 | `Hairline` (缩进用 padding) 或 `HomeRow(divider = true)` |
-| `gallery/src/main/kotlin/com/hengxin/aioa/gallery/TodoTreeDemo.kt:94` | background + 写死透明度 | `KitNotice` / `Card` / `ListGroup` (琉璃里自动是 liuliWash) |
+- `GlyphBox` (`HomeBlocks.kt`) 与 `GlassBox` 一致: `LocalLiuli` 里是 `liuliWash`, 深色玻璃, 浅色浅底; `Glyph` 跟着变。
+- 不用机器人图标当头像 (红线): 邮件转发选群 (`MailActions.kt`) 有 Agent 的群用 `sparkles`; 画廊与截图测试里代表 Agent 的芯片 / 托盘 / 行首图标同样换成 `sparkles`。导航, 菜单, 状态格里的 `bot` 不代表人, 保留; 空间图标选择器里 `bot` 是用户可选项, 保留。
+- `ChatThread` 只按一份快照 (`source.toList()` 去重) 按下标排, 分组与时间分隔取 `getOrElse` / `getOrNull`, 不再用 `indexOf` (#300 已改, 本次复核)。
 
-`BusRoot.kt` / 画廊里的 `rememberGlassState` + `glassBackdrop` 是登记取样源, 允许, 不在表里。
+## 还没做
+
+- `GlassGlyph` / `Tabs` 轨 / `Chip` 在非琉璃页面的白 7% 底, 主题里没有对应规则。
+- `Field.kt` 输入框是否换 `Heavy` 材质待定。
