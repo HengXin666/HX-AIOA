@@ -30,7 +30,7 @@ fun BusConvRow(r: GroupRowData, live: String?, waiting: Boolean, onOpen: () -> U
     val preview = live ?: last?.let { previewOf(sender, plainPreview(it.text)) } ?: "还没有消息"
     val lead = (if (waiting) WAIT_PREFIX else "") + (if (r.atMe) AT_PREFIX else "")
     ConvRow(
-        ConvLine(meta?.title ?: r.key, lead + preview, last?.let { listTime(it.ts) }.orEmpty(), r.unread, r.muted),
+        ConvLine(meta?.title ?: r.key, lead + preview, last?.let { listTime(it.ts) }.orEmpty(), r.unread, r.alerts == 0),
         { GroupAvatar(r.key, meta, CONV_AVATAR) },
         modifier, onOpen, onLong, pin,
     )

@@ -118,7 +118,7 @@ fun GroupList(model: ChatModel) {
             offset = IntOffset(0, MENU_DROP),
         )
     }
-    ListDialogs(g, dialog) { dialog = it }
+    ListDialogs(model, dialog) { dialog = it }
 }
 
 /** 平板列表顶部的标签筛选: 全部, 各个标签, 未读 (kit Chip); 右端 "+" 菜单。 */

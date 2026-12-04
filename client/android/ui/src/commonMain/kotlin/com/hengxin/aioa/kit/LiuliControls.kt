@@ -133,11 +133,11 @@ fun LiuliBadge(n: Int, muted: Boolean = false, modifier: Modifier = Modifier, gl
 
 /** 折叠组的标题 (pin-groups.css .liuli-pin-heading): 28 高, 12 号 600 次要色, 箭头 14 靠右, 收起时转 -90°。 */
 @Composable
-fun LiuliHeading(text: String, open: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier, lead: (@Composable () -> Unit)? = null) {
+fun LiuliHeading(text: String, open: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier, lead: (@Composable () -> Unit)? = null, onLong: (() -> Unit)? = null) {
     val c = Aioa.colors
     val turn = liuliTurn(open)
     Row(
-        modifier.fillMaxWidth().height(HEAD_H).pressState({}, onToggle),
+        modifier.fillMaxWidth().height(HEAD_H).pressState({}, onToggle, onLong),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {

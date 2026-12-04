@@ -6,11 +6,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.hengxin.aioa.data.AvatarIndex
 import com.hengxin.aioa.data.GroupTitles
-import com.hengxin.aioa.data.MutedGroups
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.net.ApiCache
 import com.hengxin.aioa.net.ApiReply
+import com.hengxin.aioa.proto.NotifyMode
 import com.hengxin.aioa.proto.ServerFrame
+import com.hengxin.aioa.proto.notifyPutBody
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -151,11 +152,9 @@ class ChatDirectory(private val context: Context, private val scope: CoroutineSc
         metas = next
         onMetas?.invoke()
         Names.agents(next.values.filter { it.deleted == 0L }.flatMap { it.agents }.mapNotNull { a -> a.sourceId?.let { it to a.name } }.toMap())
-        val muted = next.values.filter { it.muted }.map { it.channel }.toSet()
         val titles = next.values.mapNotNull { m -> m.title?.let { m.channel to it } }.toMap()
         val avatars = next.values.mapNotNull { m -> m.avatar?.let { m.channel to it } }.toMap()
         scope.launch(Dispatchers.IO) {
-            MutedGroups.write(context, muted)
             GroupTitles.write(context, titles)
             AvatarIndex.writeGroups(context, avatars)
         }
@@ -198,7 +197,17 @@ class ChatDirectory(private val context: Context, private val scope: CoroutineSc
     fun rename(channel: String, title: String) =
         patch(channel, JSONObject().put("title", title.trim().ifEmpty { JSONObject.NULL })) { it.copy(title = title.trim().ifEmpty { null }) }
 
-    fun setMuted(channel: String, on: Boolean) = patch(channel, JSONObject().put("muted", on)) { it.copy(muted = on) }
+    /** 本群的提醒 (#259): PUT /me/notify, null 跟上一级; 先改本地, 失败重拉。 */
+    fun setNotify(channel: String, mode: NotifyMode?) {
+        metas[channel]?.let { applyMetas(metas + (channel to it.copy(notify = mode, muted = mode == NotifyMode.MUTE))) }
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { Api.call(context, PUT, listOf(com.hengxin.aioa.Constants.ME_NOTIFY_PATH), notifyPutBody(channel, mode)) }
+            if (r.error != null) {
+                error = "提醒没有保存: ${r.error}"
+                refreshChats()
+            }
+        }
+    }
 
     /** 群主 / 管理员: 关掉 "正在监听" 或 "正在输入" 提示, 服务端就不再推, 省额度。 */
     fun setHideListening(channel: String, on: Boolean) = patch(channel, JSONObject().put("hideListening", on)) { it.copy(hideListening = on) }

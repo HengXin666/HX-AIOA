@@ -110,6 +110,8 @@ private fun MainIsland(spec: IslandSpec, open: Boolean, backdrop: HazeState?, on
     ) {
         Icon(spec.icon, c.text, MAIN_ICON)
         if (spec.text.isNotEmpty()) Text(spec.text, c.text, MAIN_SP, Modifier.weight(1f, fill = false), weight = FontWeight.SemiBold)
+        // 主岛角标: 其它会话里要提醒的未读 (#259), 跟在名字后面
+        if (spec.badge > 0) LiuliBadge(spec.badge)
     }
 }
 

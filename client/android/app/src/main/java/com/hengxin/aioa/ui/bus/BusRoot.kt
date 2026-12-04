@@ -30,6 +30,7 @@ import com.hengxin.aioa.Constants
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.proto.DM_PROJECT_ID
 import com.hengxin.aioa.proto.UNCLASSIFIED_ID
+import com.hengxin.aioa.proto.canNotifyDomain
 import com.hengxin.aioa.proto.inScope
 import com.hengxin.aioa.proto.titleOf
 import com.hengxin.aioa.kit.ActivityFold
@@ -180,7 +181,7 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
                 if (entered != null) {
                     projectSections(entered, rows.associateBy { it.key }, g.directory.metas, closedDomains, { d ->
                         closedDomains = if (d in closedDomains) closedDomains - d else closedDomains + d
-                    }, conv)
+                    }, conv) { d -> if (view.canNotifyDomain(d.id)) dialog = ListDialog.DomainNotify(d) }
                 }
                 rest.forEachIndexed { i, e ->
                     item(key = e.key) {
@@ -207,7 +208,7 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
             modifier = Modifier.align(Alignment.BottomCenter),
         )
     } }
-    ListDialogs(g, dialog) { dialog = it }
+    ListDialogs(chat, dialog) { dialog = it }
 }
 
 private fun LazyListScope.fixedRows(system: List<SystemItem>, cloudOn: Boolean, cloud: CloudSummary, open: (BusPage) -> Unit) {

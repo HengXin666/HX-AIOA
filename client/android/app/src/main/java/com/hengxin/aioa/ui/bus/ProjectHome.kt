@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import com.hengxin.aioa.kit.LiuliHeading
 import com.hengxin.aioa.kit.PAGE_MARGIN
 import com.hengxin.aioa.kit.PinPos
+import com.hengxin.aioa.proto.DomainView
 import com.hengxin.aioa.proto.PlaceView
 import com.hengxin.aioa.proto.ProjectView
 import com.hengxin.aioa.proto.sections
@@ -29,12 +30,13 @@ internal fun LazyListScope.projectSections(
     closed: Set<String>,
     onToggle: (String) -> Unit,
     conv: @Composable (GroupRowData, Int, PinPos?) -> Unit,
+    onDomainLong: ((DomainView) -> Unit)? = null,
 ) {
     var i = 0
     p.sections().forEach { s ->
         val d = s.domain
         if (d != null) item(key = "dom:${d.id}") {
-            LiuliHeading("${d.name} · ${s.chats.size}", d.id !in closed, { onToggle(d.id) }, Modifier.animateItem().padding(horizontal = PAGE_MARGIN))
+            LiuliHeading("${d.name} · ${s.chats.size}", d.id !in closed, { onToggle(d.id) }, Modifier.animateItem().padding(horizontal = PAGE_MARGIN), onLong = onDomainLong?.let { l -> { l(d) } })
         }
         if (d == null || d.id !in closed) s.chats.forEach { place ->
             val n = i++
