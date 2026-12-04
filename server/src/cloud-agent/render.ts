@@ -8,6 +8,12 @@ const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v)
 // 工具摘要可能是整段输出, 只留开头, 免得每次取消息都搬大段文本
 const SUMMARY_MAX = 200;
 const RUNNING = /^(running|pending|active|started|working|queued|waiting_for_input|awaiting_input)$/i;
+const DONE_STATE = /^(completed?|done|succeeded|success|finished|ok)$/i;
+const STATE_ZH: Record<string, string> = {
+  running: "进行中", pending: "排队中", queued: "排队中", active: "进行中", started: "进行中", working: "进行中",
+  waiting_for_input: "等待输入", awaiting_input: "等待输入", failed: "失败", error: "出错", errored: "出错",
+  cancelled: "已取消", canceled: "已取消", stopped: "已停止", interrupted: "被中断", timeout: "超时", timed_out: "超时",
+};
 
 function escapeHtml(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -39,8 +45,9 @@ export function normalizeMessage(raw: unknown, where?: CloudMediaAt): CloudMessa
       if (block) blocks.push(block);
     }
   }
+  // 正常完成的状态不成块 (否则气泡里多一行 completed); 其余给中文说明, 认不出的原样
   const jobStatus = str(m.jobStatus);
-  if (jobStatus) blocks.push({ type: "status", state: jobStatus });
+  if (jobStatus && !DONE_STATE.test(jobStatus)) blocks.push({ type: "status", state: jobStatus, ...(STATE_ZH[jobStatus.toLowerCase()] ? { text: STATE_ZH[jobStatus.toLowerCase()] } : {}) });
   const error = str(m.error);
   if (error) blocks.push({ type: "error", text: error });
   // 只有附件的消息不塞空文本块; 上游给了 media / artifacts 就带上 (取不到就没有)
