@@ -21,6 +21,7 @@ import com.hengxin.aioa.net.ProxyController
 import com.hengxin.aioa.net.ProxyCore
 import com.hengxin.aioa.net.ProxyDemand
 import com.hengxin.aioa.net.Subscription
+import com.hengxin.aioa.proto.ServerUrl
 import com.hengxin.aioa.update.AutoDownload
 import com.hengxin.aioa.update.ReleaseNote
 import com.hengxin.aioa.update.ReleaseNotes
@@ -95,12 +96,16 @@ class SettingsModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun save(): Boolean {
-        if (proxyBusy) return false
-        val config = AppConfig(server.trim(), subscription.trim(), proxyLink)
-        if (!config.valid) {
-            proxyMessage = "服务端地址不能为空"
+        if (proxyBusy) {
+            proxyMessage = "代理正在应用, 稍等再试"
             return false
         }
+        val url = ServerUrl.normalize(server) ?: run {
+            proxyMessage = if (server.isBlank()) "服务端地址不能为空" else ServerUrl.INVALID
+            return false
+        }
+        server = url
+        val config = AppConfig(url, subscription.trim(), proxyLink)
         val old = ConfigStore.read(app)
         ConfigStore.save(app, config)
         // 没改任何东西且内核状态正常, 不重启也不重新解析订阅

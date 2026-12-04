@@ -44,6 +44,8 @@ import com.hengxin.aioa.kit.PAGE_MARGIN
 import com.hengxin.aioa.kit.PAGE_MAX
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.Text
+import com.hengxin.aioa.net.ProxyCore
+import com.hengxin.aioa.net.ProxyDemand
 import com.hengxin.aioa.ui.chat.RoomApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -82,16 +84,25 @@ fun SettingsScreen(model: SettingsModel, presetInvite: String = "", onSaved: () 
             message = "请填写服务器, 用户名和密码"
             return@connect
         }
+        // 登录请求经 Net 读已保存的配置: 先保存, 填了订阅等代理起来再登录
+        if (model.dirty() && !model.save()) {
+            message = model.proxyMessage.ifEmpty { "保存失败" }
+            return@connect
+        }
         busy = true
         message = ""
         scope.launch {
             val r = withContext(Dispatchers.IO) {
+                if (model.subscription.isNotBlank() && ProxyCore(context).available && !ProxyDemand.ensure(context)) return@withContext null
                 if (invite.isBlank()) Auth.login(context, model.server, name, password)
                 else Auth.join(context, model.server, RoomApi.codeOf(invite) ?: invite, name, password)
             }
             busy = false
-            if (r.session == null) message = r.error ?: "登录失败"
-            else if (model.save()) onSaved()
+            when {
+                r == null -> message = "代理没有启动成功, 检查订阅链接后再试"
+                r.session == null -> message = r.error ?: "登录失败"
+                else -> onSaved()
+            }
         }
     }
     Box(Modifier.fillMaxSize().background(c.page).safeDrawingPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
@@ -124,7 +135,7 @@ fun SettingsScreen(model: SettingsModel, presetInvite: String = "", onSaved: () 
             Field(invite, { invite = it }, Modifier.fillMaxWidth(), label = "邀请码 (新账号)", placeholder = "已有账号留空", hint = "填了就用邀请码注册新账号, 有的需要管理员审批。")
             KitFold("代理 (可选)", if (model.subscription.isBlank()) "直连" else "已填订阅") {
                 Column(Modifier.padding(start = GAP, end = GAP, bottom = GAP)) {
-                    Field(model.subscription, { model.subscription = it }, Modifier.fillMaxWidth(), label = "订阅链接", placeholder = "留空则直连", hint = "保存后在后台启动代理内核并拉取订阅。")
+                    Field(model.subscription, { model.subscription = it }, Modifier.fillMaxWidth(), label = "订阅链接", placeholder = "留空则直连", hint = "连接时先启动代理内核并拉取订阅, 登录也走代理。")
                 }
             }
             if (message.isNotEmpty()) Paragraph(message, c.danger, NOTE_SP)
