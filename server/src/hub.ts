@@ -44,7 +44,7 @@ import { Accounts, type Session } from "./accounts/service";
 import { verifyPassword } from "./accounts/crypto";
 import { credentialOf } from "./auth";
 import { AgentService } from "./agents";
-import { ctxParts, handleHttp, isCtxWs, principalOf } from "./api";
+import { ctxParts, handleHttp, isCtxSocket, isCtxWs, principalOf } from "./api";
 import { blocked, compatFor } from "./compat";
 import { Config } from "./config";
 import {
@@ -83,7 +83,7 @@ import { probeFrame } from "./probe-frames";
 import { Pipeline } from "./pipeline";
 import { Registry } from "./registry";
 import { SenderStore } from "./senders";
-import { type Attachment, Sockets, attOf, foregroundOn, sendFrame } from "./sockets";
+import { type Attachment, Sockets, aidOf, attOf, foregroundOn, sendFrame } from "./sockets";
 import { EventStore, groupOf } from "./store";
 import { RoomStore } from "./rooms";
 import { profileChanged } from "./api-rooms";
@@ -359,6 +359,7 @@ export class Hub extends DurableObject<Env> {
   }
 
   override async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer): Promise<void> {
+    if (isCtxSocket(ws)) return;
     if (typeof data !== "string") return void this.err(ws, CODE_BAD_REQUEST, ERR_BAD_FRAME);
     const att = attOf(ws);
     try {
@@ -377,13 +378,7 @@ export class Hub extends DurableObject<Env> {
       if (!frame) return void this.err(ws, CODE_BAD_REQUEST, ERR_BAD_FRAME);
       await this.handleLegacy(ws, att, frame);
     } catch (e) {
-      const aid = (() => {
-        try {
-          return (JSON.parse(data) as { aid?: string }).aid;
-        } catch {
-          return undefined;
-        }
-      })();
+      const aid = aidOf(data);
       if (e instanceof ApiFail) this.err(ws, e.code, e.message, aid);
       else this.err(ws, "internal", String(e), aid);
     }

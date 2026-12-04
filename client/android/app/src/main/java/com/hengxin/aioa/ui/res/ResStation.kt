@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -35,6 +36,9 @@ import com.hengxin.aioa.kit.HomeRow
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.ListGroup
 import com.hengxin.aioa.kit.PAGE_MARGIN
+import com.hengxin.aioa.kit.PAGE_MAX
+import com.hengxin.aioa.kit.SECTION_FIRST
+import com.hengxin.aioa.kit.SECTION_TOP
 import com.hengxin.aioa.kit.PageBar
 import com.hengxin.aioa.kit.PageFrame
 import com.hengxin.aioa.kit.page
@@ -128,17 +132,18 @@ private fun StationRoot(chat: ChatModel, act: ResActions, pins: ResPins, nav: Re
     if (managing) SpaceManageSheet(chat.spaces, 0) { managing = false }
     fun mark(p: Part) = Modifier.onGloballyPositioned { at[p] = it.positionInParent().y.toInt() }
     Box(Modifier.fillMaxSize()) {
+        // 平板与横屏限宽居中 (与 PageFrame 同一个 PAGE_MAX), 砖网格再按这个宽度排列数
         Column(
-            Modifier.fillMaxSize().verticalScroll(scroll).padding(start = PAGE_MARGIN, end = PAGE_MARGIN, top = 8.dp, bottom = CHIPS_PAD),
+            Modifier.align(Alignment.TopCenter).widthIn(max = PAGE_MAX).fillMaxSize().verticalScroll(scroll).padding(start = PAGE_MARGIN, end = PAGE_MARGIN, top = 8.dp, bottom = CHIPS_PAD),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (!LocalShellBar.current) Text(TXT_TITLE, c.text, TITLE_SP, Modifier.padding(top = 8.dp), weight = FontWeight.SemiBold)
             if (tools.isNotEmpty()) Column(mark(Part.PINNED).enter(0)) {
-                SectionTitle(Part.PINNED.label)
+                SectionTitle(Part.PINNED.label, top = SECTION_FIRST)
                 PinnedRow(tools, onOpen = { t -> if (t.key == PIN_DOCKER) act.openDocker() else act.openTerm(t.key.removePrefix(PIN_TERM)) }, onUnpin = { pins.toggle(it.key, hosts) })
             }
             Column(mark(Part.HOSTS).enter(1)) {
-                SectionTitle("${Part.HOSTS.label} · ${hosts.size} 台", action = TXT_ADD, onAction = act.addHost)
+                SectionTitle("${Part.HOSTS.label} · ${hosts.size} 台", action = TXT_ADD, onAction = act.addHost, top = if (tools.isEmpty()) SECTION_FIRST else SECTION_TOP)
                 if (hosts.isEmpty()) ListGroup { HomeRow(TXT_ADD_HOST, TXT_ADD_HOST_SUB, lead = { Glyph("server") }, end = { Go() }, onClick = act.addHost) }
                 else HostTiles(chat.metrics, hosts, act.hostMenu) { go(R_HOST + it) }
                 LegacyProbes(chat.metrics, hosts)
@@ -167,7 +172,7 @@ private fun StationRoot(chat: ChatModel, act: ResActions, pins: ResPins, nav: Re
         }
         val parts = Part.entries.filter { it in at }
         if (parts.size > 1) Row(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = PAGE_MARGIN, vertical = 8.dp),
+            Modifier.align(Alignment.BottomCenter).widthIn(max = PAGE_MAX).fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = PAGE_MARGIN, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             val cur = parts.lastOrNull { (at[it] ?: 0) <= scroll.value + CHIP_SLACK } ?: parts.first()

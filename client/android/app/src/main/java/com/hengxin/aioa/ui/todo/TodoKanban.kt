@@ -78,7 +78,7 @@ private fun KanbanColumn(
             KText(stateLabel(col.state), c.text, 14, Modifier.padding(start = 8.dp).weight(1f), weight = FontWeight.SemiBold)
             KText("${col.count}", c.textSecondary, 12)
         }
-        if (col.nodes.isEmpty()) KText("没有${stateLabel(col.state)}的待办", c.textSecondary, 12, Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+        if (col.nodes.isEmpty()) com.hengxin.aioa.kit.KitQuiet("没有${stateLabel(col.state)}的待办", Modifier.padding(horizontal = 12.dp), icon = "list-checks")
         LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = FAB_ROOM.dp)) {
             items(col.nodes, key = { "${col.state}|${it.row.uid()}" }) { n ->
                 NodeRows(n, 0, closed, toggle, open, showRepo = showRepo, showArea = true, tick = tick)

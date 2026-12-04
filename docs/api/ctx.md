@@ -125,7 +125,7 @@ json: `CtxMessages` = `{room, head, messages, cursor?, omitted?}`。`anchor` 是
 同一路径带 `Upgrade: websocket`。服务端用休眠 API, 空闲不计时长。
 
 - 连上先补发 `cursor` 之后的触发 (最多 20 条, 超了最后一条带 `gap`), 之后实时推。
-- 触发: `CtxTriggerFrame` = `{"t":"ctx_trigger","packet":{...}}`, 总是 JSON 形状; 客户端处理完把 `packet.cursor` 记为新游标。服务端不处理客户端发来的帧 (`ping` 除外), 不要回 `ctx_ack`。
+- 触发: `CtxTriggerFrame` = `{"t":"ctx_trigger","packet":{...}}`, 总是 JSON 形状; 客户端处理完把 `packet.cursor` 记为新游标。服务端不处理客户端发来的帧 (`ping` 除外): `ctx_ack` 等帧直接忽略, 不回错误帧, 游标只在客户端存。
 - 心跳: 发文本 `ping` 回 `pong`, 不唤醒服务端。
 - 令牌吊销: 服务端关闭连接 (code 4401)。
 

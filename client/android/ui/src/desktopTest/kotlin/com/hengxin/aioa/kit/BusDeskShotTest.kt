@@ -28,15 +28,14 @@ class BusDeskShotTest {
                     AioaTheme(Appearance(dark = dark)) {
                         Box(Modifier.fillMaxSize().background(Aioa.colors.background)) {
                             Column(Modifier.fillMaxWidth()) {
-                                BusTopBar("总线", "离线", online = false)
+                                BusTopBar("总线", "离线", online = false, onSearch = {})
                                 OfflineStrip("离线 · 已缓存到 22:41", {})
                             }
                             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
                                 LensBar(listOf(BusLens("a", "全部"), BusLens("t", "对话"), BusLens("r", "运行中", 2), BusLens("s", "来源")), "a", {}, {})
                                 BusDesk(
                                     listOf(BusKey("p", "参与者", "users", {}), BusKey("r", "资源", "server", {}), BusKey("m", "我", "user", {})),
-                                    {},
-                                    tray = { TrayStrip(3, "bot", "DSH 请求执行", "高风险", {}) },
+                                    tray = { TrayStrip(3, "sparkles", "DSH 请求执行", "高风险", {}) },
                                 )
                             }
                         }

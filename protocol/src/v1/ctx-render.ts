@@ -105,7 +105,7 @@ export function renderCtx(msgs: CtxMsg[], opts: CtxRenderOpts = {}): CtxRendered
   const kept = byAge.slice(start);
   if (!start) return { text, omitted: 0, shown: kept };
   const cursor = Math.min(...kept.map((m) => m.seq));
-  const tail = `${CTX_ELLIPSIS} 省略更早的 ${start} 条, 续读 before=${cursor}`;
+  const tail = `${CTX_ELLIPSIS} 省略更早的 ${start} 条, 续读 anchor=${cursor}&before=${start}`;
   return { text: `${tail}\n${text}`, cursor, omitted: start, shown: kept };
 }
 

@@ -35,18 +35,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** 玻璃图标块的边长; 行高 = 它 + 上下 12。 */
+/** 玻璃图标块的边长; 行高 = 它 + 上下 8 = 56 (规范的列表行高)。 */
 val META_LEAD = 40.dp
 private val META_PAD_H = 16.dp
-private val META_PAD_V = 12.dp
+private val META_PAD_V = 8.dp
 private val META_GAP = 12.dp
 private val META_ICON = 18.dp
 private val META_PRESS_INSET = 8.dp
 private const val META_TITLE_SP = 15
 private const val META_SUB_SP = 12
 private const val META_DIM = 0.45f
-// 元信息比次要色再淡一档 (参考图的灰字), 只用于第二行
-private const val META_FADE = 0.8f
+// 元信息就用次要色, 不再淡一档: 再淡在浅色卡上只剩 2.6:1, 低于 4.5:1 的正文对比度
+private const val META_FADE = 1f
 
 /** 40 玻璃图标块: 琉璃页 (LocalLiuli) 里是琉璃薄涂, 否则深色是玻璃, 浅色是浅底; tint 给语义色或插件色, 默认正文色。 */
 @Composable
@@ -88,6 +88,8 @@ fun MetaRow(
     onLong: (() -> Unit)? = null,
     // 按下时铺主色圆角块 (琉璃会话列表, #255 §5.1)
     pressTint: Boolean = false,
+    // 元信息最多几行: 设置说明这类长一句不该被省略号吃掉
+    metaLines: Int = 1,
 ) {
     val c = Aioa.colors
     var pressed by remember { mutableStateOf(false) }
@@ -106,7 +108,7 @@ fun MetaRow(
         lead?.invoke()
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(title, c.text, META_TITLE_SP)
-            if (meta.isNotEmpty()) Text(meta, metaColor, META_SUB_SP)
+            if (meta.isNotEmpty()) Text(meta, metaColor, META_SUB_SP, maxLines = metaLines)
         }
         if (value.isNotEmpty() || status.isNotEmpty()) {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {

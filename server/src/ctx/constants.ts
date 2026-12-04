@@ -39,3 +39,4 @@ export const ERR_CTX_TEXT = `正文需为 1 到 ${CTX_TEXT_MAX} 字`;
 export const ERR_CTX_REPLY = "被引用的消息不存在";
 export const ERR_CTX_ANCHOR = "anchor 需为 newest, 消息 seq 或时间";
 export const ERR_CTX_NOT_IMPL = "暂未实现";
+export const ERR_CTX_NO_OWNER = "还没有主人账号, 发出的外接令牌用不了。先注册主人账号再颁发";

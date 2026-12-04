@@ -36,18 +36,22 @@ fun Adaptive(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     }
 }
 
-/** 自适应网格: 每格不小于 minCell, 列数随宽度变化但不超过 maxCols; span 让一项占多列 (如图表)。 */
+/**
+ * 自适应网格: 每格不小于 minCell, 列数随宽度变化但在 minCols..maxCols 之内; span 让一项占多列 (如图表)。
+ * 每格外面由网格套一层带 weight 的 Box, 格子里的件只管 fillMaxWidth: weight 交给件自己, 件外再包一层 (长按菜单) 就会落空 (#230 资源站砖)。
+ */
 @Composable
 fun <T> AdaptiveGrid(
     items: List<T>,
     minCell: Dp = if (LocalWidthClass.current == WidthClass.Compact) 150.dp else 210.dp,
     span: (T) -> Int = { 1 },
     maxCols: Int = Int.MAX_VALUE,
+    gap: Dp = Aioa.metrics.gap,
+    minCols: Int = 1,
     content: @Composable (T) -> Unit,
 ) {
-    val gap = Aioa.metrics.gap
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val cols = ((maxWidth + gap) / (minCell + gap)).toInt().coerceIn(1, maxCols)
+        val cols = ((maxWidth + gap) / (minCell + gap)).toInt().coerceIn(minCols.coerceAtMost(maxCols), maxCols)
         val rows = mutableListOf<MutableList<T>>()
         var used = cols
         for (it in items) {
@@ -58,7 +62,7 @@ fun <T> AdaptiveGrid(
         }
         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
             rows.forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                     var filled = 0
                     row.forEach { item ->
                         val s = span(item).coerceIn(1, cols)

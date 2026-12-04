@@ -116,7 +116,8 @@ val DEFAULT_RADIUS = 16.dp
 
 /** 默认主题: 浅色取锁定版本 HX-UI 的皮肤 (HxUi.SKIN), 深色是石墨灰阶 + 琉璃底与取色 (#255 §4), 由表面档位出层次。 */
 object Minimal {
-    val light = HxUi.light.toAioa()
+    // HX-UI 的 muted-foreground (#838286) 在白底只有 3.8:1, 浅灰卡上 3.5:1; 手机上次要字更小, 压到 #6B6B70 (白底 5.3:1, 卡上 >= 4.5:1)
+    val light = HxUi.light.toAioa().copy(textSecondary = Color(0xFF6B6B70))
     val dark = AioaColors(
         background = Liuli.base, surface = Graphite.g2, surfaceAlt = Graphite.g3, border = Graphite.line,
         text = Graphite.ink, textSecondary = Graphite.inkSoft,

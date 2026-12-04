@@ -1,0 +1,57 @@
+package com.hengxin.aioa.kit
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import org.jetbrains.skia.EncodedImageFormat
+import java.io.File
+import kotlin.test.Test
+
+// 与 AppShotsTest 同一套出图参数: 手机 412x915 dp, 2 倍, 动画走完再截
+private const val W = 412
+private const val H = 915
+private const val SCALE = 2f
+private const val SETTLE_MS = 1600L
+private const val FRAME_MS = 100L
+private const val OUT = "build/outputs/roborazzi/app"
+
+/**
+ * 非资源类内部页截图 (#230 布局 v2): Agent, 云 Agent, 待办, 邮件, 群设置, CF 额度与调试图表, 搜索, 系统事件。
+ * 同 AppShotsTest, 用 kit 件按页面代码的排法复刻 (AppPagesInner*.kt), 页面结构改了要同步; 文件名前缀 2x 与主要页面的 0x 分开。
+ */
+class AppShotsInnerTest {
+    private fun shot(name: String, page: @Composable () -> Unit) {
+        val out = File(OUT).apply { mkdirs() }
+        for (dark in listOf(false, true)) {
+            val scene = ImageComposeScene((W * SCALE).toInt(), (H * SCALE).toInt(), Density(SCALE)) {
+                CompositionLocalProvider(LocalDensity provides Density(SCALE)) {
+                    AioaTheme(Appearance(dark = dark)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { page() } }
+                }
+            }
+            var t = 0L
+            while (t < SETTLE_MS) { scene.render(t * 1_000_000); t += FRAME_MS }
+            val image = scene.render(SETTLE_MS * 1_000_000)
+            File(out, "$name-${if (dark) "dark" else "light"}.png").writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+            scene.close()
+        }
+    }
+
+    @Test fun agent页() = shot("21-agent-tasks") { AgentTasksShot() }
+    @Test fun 云agent列表() = shot("22-cloud-board") { CloudBoardShot() }
+    @Test fun 云agent额度() = shot("23-cloud-quota") { CloudQuotaShot() }
+    @Test fun 待办看板() = shot("24-todo-board") { TodoBoardShot() }
+    @Test fun 邮件列表() = shot("25-mail-list") { MailListShot() }
+    @Test fun 邮件详情() = shot("26-mail-detail") { MailDetailShot() }
+    @Test fun 群设置() = shot("27-group-settings") { GroupSettingsShot() }
+    @Test fun 群成员() = shot("28-group-members") { GroupMembersShot() }
+    @Test fun cf额度() = shot("29-cf-usage") { CfUsageShot() }
+    @Test fun 调试图表() = shot("30-debug-charts") { DebugChartsShot() }
+    @Test fun 搜索() = shot("31-search") { HomeSearchShot() }
+    @Test fun 系统事件() = shot("32-event-sheet") { EventSheetShot() }
+}
