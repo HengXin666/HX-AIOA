@@ -42,13 +42,13 @@ Kit 里留下的, 不算材质:
 
 `BusRoot.kt` / 画廊里的 `rememberGlassState` + `glassBackdrop` 是登记取样源, 允许。
 
-另一把棘轮 (页面写死颜色 / 字号 / 数字圆角, `design/ui-debt.json`) 照旧只减不增: 本次全仓 486 处, 其中安卓页面 25 处。
+另一把棘轮 (页面写死颜色 / 字号 / 数字圆角, `design/ui-debt.json`) 照旧按文件只减不增: 2026-12-04 `check:kit` 报两端存量 486 处。
 
 ## 收尾 (#281)
 
 - `GlyphBox` (`HomeBlocks.kt`) 与 `GlassBox` 一致: `LocalLiuli` 里是 `liuliWash`, 深色玻璃, 浅色浅底; `Glyph` 跟着变。
 - 不用机器人图标当头像 (红线): 邮件转发选群 (`MailActions.kt`) 有 Agent 的群用 `sparkles`; 画廊与截图测试里代表 Agent 的芯片 / 托盘 / 行首图标同样换成 `sparkles`。导航, 菜单, 状态格里的 `bot` 不代表人, 保留; 空间图标选择器里 `bot` 是用户可选项, 保留。
-- `ChatThread` 只按一份快照 (`source.toList()` 去重) 按下标排, 分组与时间分隔取 `getOrElse` / `getOrNull`, 不再用 `indexOf` (#300 已改, 本次复核)。
+- `ChatThread` 只按一份快照 (`source.toList()` 去重) 按下标排, 分组与时间分隔取 `getOrElse` / `getOrNull`, 不再拿 `msgs.indexOf(m)` 取下标 (#300 已改, 本次复核; 余下的 `indexOf` 只算入场动画顺序, 取不到是 -1 就不播)。
 
 ## 还没做
 

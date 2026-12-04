@@ -189,12 +189,16 @@ fun HomeRow(
 @Composable
 fun Glyph(icon: String, tint: Color = Aioa.colors.text) = GlyphBox { Icon(icon, tint, 18.dp) }
 
-/** 行首图标块的底座: 内容不是 lucide 图标时用 (如 KitPage 没给图标时的品牌字标)。 */
+/** 行首图标块的底座: 内容不是 lucide 图标时用 (如 KitPage 没给图标时的品牌字标); 琉璃页 (LocalLiuli) 里是琉璃薄涂, 同 [GlassBox]。 */
 @Composable
 fun GlyphBox(content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(AioaShape.control - 2.dp)
     val base = Modifier.size(LEAD.dp)
-    val skin = if (Aioa.tokens.dark) base.aioaSurface(AioaSurface.glass, shape).clip(shape) else base.clip(shape).background(Aioa.colors.surfaceAlt)
+    val skin = when {
+        LocalLiuli.current -> base.liuliWash(shape)
+        Aioa.tokens.dark -> base.aioaSurface(AioaSurface.glass, shape).clip(shape)
+        else -> base.clip(shape).background(Aioa.colors.surfaceAlt)
+    }
     Box(skin, contentAlignment = Alignment.Center) {
         content()
     }
