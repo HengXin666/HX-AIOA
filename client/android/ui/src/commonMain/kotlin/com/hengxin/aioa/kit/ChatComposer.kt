@@ -140,7 +140,7 @@ fun AgentDock(agents: List<DockedAgent>, selected: String?, onSelect: (String?) 
                 transitionSpec = { (fadeIn(tween(150, 50)) + slideInHorizontally(Springs.snappy()) { -it / 6 }) togetherWith fadeOut(tween(100)) },
             ) { p ->
                 if (p != null) Row(
-                    Modifier.raisedSkin(RoundedCornerShape(percent = 50)).padding(start = 10.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+                    Modifier.liuli(RoundedCornerShape(percent = 50), LiuliWeight.Pill).padding(start = 10.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
