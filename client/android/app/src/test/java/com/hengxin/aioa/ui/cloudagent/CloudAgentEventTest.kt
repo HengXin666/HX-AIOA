@@ -125,4 +125,15 @@ class CloudAgentEventTest {
         assertEquals("c9", e.projectId)
         assertEquals("assistant", e.role)
     }
+
+    @Test
+    fun 回复落定收起账号的忙() {
+        val accounts = listOf(acc("a1", "b1"))
+        assertEquals("a1", settledAccount(CaEvent.Done(null, "a1", "m1", role = "assistant"), accounts))
+        assertEquals("a1", settledAccount(CaEvent.Delta("b1", null, "m1", "好", null, done = true), accounts))
+        assertNull(settledAccount(CaEvent.Delta(null, "a1", "m1", "好", null), accounts))
+        assertNull(settledAccount(CaEvent.Done(null, "a1", "u1", role = "user"), accounts))
+        assertEquals(CaLive(false, null, "t", "p1"), idleLive(CaLive(true, "正在写", "t", "p1")))
+    }
 }
+

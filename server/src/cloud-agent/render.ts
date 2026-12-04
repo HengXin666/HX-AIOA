@@ -1,4 +1,4 @@
-import { parseCloudMedia, type CloudMedia, type CloudMediaAt, type CloudMessage, type CloudMessageBlock } from "@hx-aioa/protocol";
+import { parseCloudMedia, type CloudMedia, type CloudMediaAt, type CloudMessage, type CloudMessageBlock, type CloudRun } from "@hx-aioa/protocol";
 
 type Obj = Record<string, unknown>;
 
@@ -96,4 +96,14 @@ export function matchReply(list: CloudMessage[], messageId: string): CloudMessag
   if (sorted[at]!.role === "assistant") return sorted[at];
   const next = sorted[at + 1];
   return next?.role === "assistant" ? next : undefined;
+}
+
+/** 还标着进行中, 但这批消息里已有完整回复的运行 (限定账号 / 会话时只看对得上的)。 */
+export function repliedRuns(runs: CloudRun[], list: CloudMessage[], accountId?: string, projectId?: string): { messageId: string; replyId?: string }[] {
+  const mine = (want: string | undefined, have: string | undefined) => !want || !have || want === have;
+  return runs.flatMap((r) => {
+    if (r.status !== "running" || !mine(accountId, r.accountId) || !mine(projectId, r.projectId)) return [];
+    const reply = matchReply(list, r.messageId);
+    return reply && !stillRunning(reply) ? [{ messageId: r.messageId, ...(reply.id ? { replyId: reply.id } : {}) }] : [];
+  });
 }
