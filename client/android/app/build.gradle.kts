@@ -15,6 +15,8 @@ android {
     compileSdk = 37
     // 插件界面 JSON 解析 (PvJson) 单放一个目录: :ui 的桌面截图测试 (组件库截图, #219) 也编它, 两边解析同一份代码
     sourceSets["main"].java.srcDir("src/pvjson/kotlin")
+    // 纯协议代码 (项目模型, 提醒判定, #259) 单放一个目录: :ui 的桌面单测也编它
+    sourceSets["main"].java.srcDir("src/proto/kotlin")
 
     defaultConfig {
         applicationId = "com.hengxin.aioa"
