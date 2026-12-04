@@ -32,6 +32,19 @@ private const val MOTION_OUT = "$OUT/motion"
 // 同 App 壁纸默认压暗 35%
 private const val WALL_DIM = 0.35f
 
+/** v9 首页 (#256) 的场景: 只有深色, 铺内置壁纸, 主色从壁纸取 (同 App MainActivity 的 WallpaperHost + 琉璃取色); 内部页截图也用它。 */
+internal fun appLiuliScene(page: @Composable () -> Unit): ImageComposeScene {
+    val wall = liuliDefaultWallpaper((W * SCALE).toInt(), (H * SCALE).toInt())
+    val palette = liuliPalette(liuliSource(wall))
+    return ImageComposeScene((W * SCALE).toInt(), (H * SCALE).toInt(), Density(SCALE)) {
+        CompositionLocalProvider(LocalDensity provides Density(SCALE)) {
+            AioaTheme(Appearance(dark = true, liuli = palette)) {
+                WallpaperHost(Wallpaper(wall, WALL_DIM, 0.dp)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { page() } }
+            }
+        }
+    }
+}
+
 /**
  * App 主要页面截图 (#230 视觉基线): 假数据, 亮暗两套, 手机宽度。
  * App 页面绑着 ChatModel (AndroidViewModel), 桌面上起不来, 这里用同一批 kit 件按页面代码的排法复刻 (AppPages*.kt),
@@ -54,18 +67,7 @@ class AppShotsTest {
         }
     }
 
-    /** v9 首页 (#256) 的场景: 只有深色, 铺内置壁纸, 主色从壁纸取 (同 App MainActivity 的 WallpaperHost + 琉璃取色)。 */
-    private fun liuliScene(page: @Composable () -> Unit): ImageComposeScene {
-        val wall = liuliDefaultWallpaper((W * SCALE).toInt(), (H * SCALE).toInt())
-        val palette = liuliPalette(liuliSource(wall))
-        return ImageComposeScene((W * SCALE).toInt(), (H * SCALE).toInt(), Density(SCALE)) {
-            CompositionLocalProvider(LocalDensity provides Density(SCALE)) {
-                AioaTheme(Appearance(dark = true, liuli = palette)) {
-                    WallpaperHost(Wallpaper(wall, WALL_DIM, 0.dp)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { page() } }
-                }
-            }
-        }
-    }
+    private fun liuliScene(page: @Composable () -> Unit): ImageComposeScene = appLiuliScene(page)
 
     private fun ImageComposeScene.settle(from: Long = 0L): Long {
         var t = from

@@ -17,6 +17,7 @@ private const val GRID = 24
 private const val MIN_TEXT = 4.5f
 private const val MIN_TEXT2 = 3f
 private const val OUT = "build/outputs/liuli-contrast.txt"
+private const val TOLERANCE = 0.01f
 
 class LiuliContrastTest {
     // 模糊后的壁纸: 按块取平均, 块宽约 34px, 比 blur(18px) 的 2 倍图还窄, 留下的亮处只会更亮
@@ -67,5 +68,29 @@ class LiuliContrastTest {
         File(OUT).apply { parentFile.mkdirs() }.writeText(lines.joinToString("\n") + "\n")
         println(lines.joinToString("\n"))
         assertTrue(fails.isEmpty(), "玻璃字对比度不够: $fails")
+    }
+
+    // 图表色 (#316): 琉璃里的调色板 (chartPalette 在 LocalLiuli 下的 onGlass) 每个图形色对标准档玻璃最不利的一块 >= 3 (WCAG 非文字图形), 语义读数色 >= 4.5
+    @Test fun 玻璃上的图表色对比度() {
+        val walls = mapOf("default" to liuliDefaultWallpaper(W, H), "warm" to warmWallpaper(W, H))
+        val fails = mutableListOf<String>()
+        walls.forEach { (name, img) ->
+            val p = liuliPalette(liuliSource(img))
+            val colors = tokensOf(Appearance(dark = true, liuli = p)).colors
+            val wall = Wallpaper(img, DIM, 0.dp)
+            val ink = ChartInk(colors.text, colors.text, 1f, liuliGlass(wall, Liuli.base, p.acrylic, p.onGlass))
+            val pal = chartPaletteOf(colors, true).onGlass(ink)
+            val alpha = maxOf(LiuliWeight.Standard.alpha, liuliFloor(wall, Liuli.base, p.acrylic, p.onGlass))
+            val bgs = blurred(img).map { p.acrylic.copy(alpha = alpha).compositeOver(saturate(Liuli.base.copy(alpha = DIM).compositeOver(it), Liuli.SATURATION)) }
+            (pal.series + listOf(pal.success, pal.warning, pal.danger, pal.teal, pal.amber, pal.green)).forEach { col ->
+                val k = bgs.minOf { contrastOf(col, it) }
+                if (k < CHART_MIN_CONTRAST - TOLERANCE) fails += "$name 图形 $col ${"%.2f".format(k)}"
+            }
+            listOf(colors.success, colors.warning, colors.danger).map(ink::text).forEach { col ->
+                val k = bgs.minOf { contrastOf(col, it) }
+                if (k < MIN_TEXT - TOLERANCE) fails += "$name 读数 $col ${"%.2f".format(k)}"
+            }
+        }
+        assertTrue(fails.isEmpty(), "玻璃上图表色对比度不够: $fails")
     }
 }

@@ -9,6 +9,8 @@ import androidx.compose.ui.graphics.Color
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.BigNumber
 import com.hengxin.aioa.kit.DataCard
+import com.hengxin.aioa.kit.DataTone
+import com.hengxin.aioa.kit.dataToneOf
 import com.hengxin.aioa.kit.RingMeter
 import com.hengxin.aioa.kit.TickPart
 import com.hengxin.aioa.kit.chartPalette
@@ -43,6 +45,10 @@ private fun ringParts(t: CiTally): List<TickPart> {
     )
 }
 
+// 成功率低于这里算留意 / 严重
+private const val CI_WARN = 90f
+private const val CI_CRIT = 70f
+
 /**
  * CI 数据卡: 大数字是成功率, 变化胶囊写失败个数 (红), 说明行给 caption; 右边分段环。
  * scope 写在右上 ("各仓库最新" / "最近 20 次")。没有任何结果时不显示。
@@ -66,6 +72,7 @@ fun CiRateCard(statuses: List<CiStatus?>, scope: String, caption: String, onClic
             else -> "全部通过"
         },
         deltaTone = tone, caption = caption, accent = chartPalette().green, onClick = onClick,
+        tone = rate?.let { dataToneOf(it.toFloat(), CI_WARN, CI_CRIT, lowerIsWorse = true) } ?: DataTone.Neutral,
     ) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
             RingMeter(ringParts(t)) { BigNumber("${t.ok}/${t.total}", sizeSp = RING_SP) }

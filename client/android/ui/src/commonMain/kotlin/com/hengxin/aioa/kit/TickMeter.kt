@@ -23,7 +23,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
-private const val EMPTY_ALPHA = 0.12f
 private const val PCT = 100
 private val TICK_GAP = 2.dp
 private val LEGEND_DOT = 7.dp
@@ -41,7 +40,8 @@ data class Readout(val label: String, val value: String)
 @Composable
 fun TickMeter(parts: List<TickPart>, modifier: Modifier = Modifier, ticks: Int = 48, height: Dp = 22.dp, delayMs: Int = 0) {
     val p = rememberReveal(delayMs, 900)
-    val empty = Aioa.colors.text.copy(alpha = EMPTY_ALPHA)
+    val ink = chartInk()
+    val empty = ink.track
     val neon = Aioa.tokens.dark
     Canvas(modifier.fillMaxWidth().height(height)) {
         val gap = TICK_GAP.toPx()
@@ -52,7 +52,8 @@ fun TickMeter(parts: List<TickPart>, modifier: Modifier = Modifier, ticks: Int =
         var at = 0
         parts.forEach { part ->
             val n = (part.fraction.coerceIn(0f, 1f) * ticks).roundToInt().let { if (it == 0 && part.fraction > 0f) 1 else it }
-            repeat(n) { if (at < ticks) owner[at++] = part.color }
+            val col = ink.fix(part.color)
+            repeat(n) { if (at < ticks) owner[at++] = col }
         }
         val shown = (ticks * p).toInt()
         for (i in 0 until ticks) {

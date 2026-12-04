@@ -50,8 +50,17 @@ class AppShotsInnerTest {
     @Test fun 邮件详情() = shot("26-mail-detail") { MailDetailShot() }
     @Test fun 群设置() = shot("27-group-settings") { GroupSettingsShot() }
     @Test fun 群成员() = shot("28-group-members") { GroupMembersShot() }
-    @Test fun cf额度() = shot("29-cf-usage") { CfUsageShot() }
-    @Test fun 调试图表() = shot("30-debug-charts") { DebugChartsShot() }
+    // 设置子页在 App 里套着 LiuliPage (SettingsPageFrame), 只出深色琉璃一张 (#316)
+    private fun liuliShot(name: String, page: @Composable () -> Unit) {
+        val scene = appLiuliScene(page)
+        var t = 0L
+        while (t < SETTLE_MS) { scene.render(t * 1_000_000); t += FRAME_MS }
+        File(File(OUT).apply { mkdirs() }, "$name-dark.png").writeBytes(scene.render(SETTLE_MS * 1_000_000).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+        scene.close()
+    }
+
+    @Test fun cf额度() = liuliShot("29-cf-usage") { CfUsageShot() }
+    @Test fun 调试图表() = liuliShot("30-debug-charts") { DebugChartsShot() }
     @Test fun 搜索() = shot("31-search") { HomeSearchShot() }
     @Test fun 系统事件() = shot("32-event-sheet") { EventSheetShot() }
 }

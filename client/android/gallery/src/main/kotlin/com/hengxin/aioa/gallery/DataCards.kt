@@ -23,11 +23,18 @@ import com.hengxin.aioa.kit.Readouts
 import com.hengxin.aioa.kit.RankBars
 import com.hengxin.aioa.kit.RankItem
 import com.hengxin.aioa.kit.StackBars
+import com.hengxin.aioa.kit.StatusCells
+import com.hengxin.aioa.kit.StatusLegend
+import com.hengxin.aioa.kit.CellStatus
+import com.hengxin.aioa.kit.DataTone
 import com.hengxin.aioa.kit.TickLegend
 import com.hengxin.aioa.kit.TickMeter
 import com.hengxin.aioa.kit.TickPart
 import com.hengxin.aioa.kit.TrendChart
 import com.hengxin.aioa.kit.hxPalette
+
+// 24 小时心跳, 每格 24 分钟: 开头没数据, 中间两格延迟大, 一格失联
+internal val UPTIME = List(60) { i -> when { i < 6 -> CellStatus.NoData; i == 21 || i == 22 -> CellStatus.Degraded; i == 40 -> CellStatus.Down; else -> CellStatus.Up } }
 
 // 数据卡与活动卡样张 (refs/grok-cards.png, refs/activity-card.png): 件已搬进 ui/ (DataCard, TrendChart, FocusBars, TickMeter), 这里只喂假数据
 
@@ -36,15 +43,26 @@ fun DataCardsDemo() {
     val c = Aioa.colors
     val pal = hxPalette()
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        DataCard("gauge", "CF 额度", "41", unit = "%", meta = "今天 · %", delta = "预计 78%", deltaTone = c.warning, caption = "DO 请求 · 按当前速度 08:00 前不会超额", accent = pal.chart3, onClick = {}) {
+        DataCard("gauge", "CF 额度", "41", unit = "%", meta = "今天", delta = "预计 78%", deltaTone = c.warning, tone = DataTone.Ok, caption = "DO 请求 · 按当前速度 08:00 前不会超额", accent = pal.chart3, onClick = {}) {
             TrendChart(
                 listOf(0f, 3f, 7f, 12f, 18f, 22f, 26f, 31f, 35f, 38f, 41f), it, now = 0.55f, plan = listOf(50f, 59f, 68f, 78f), target = 100f, lo = 0f, hi = 100f,
                 ticks = listOf(ChartTick(0f, "08"), ChartTick(0.55f, "现在", now = true), ChartTick(1f, "08")),
             )
         }
-        DataCard("cpu", "nas-01 CPU", "36", unit = "%", meta = "最近 · %", delta = "↑ 57%", deltaTone = c.warning, caption = "高于均值 21 · 前段空闲", accent = pal.chart2, onClick = {}) {
-            TrendChart(listOf(12f, 10f, 9f, 9f, 11f, 18f, 24f, 22f, 19f, 21f, 26f, 30f, 28f, 33f, 36f), it, avg = 21f, band = ChartBand(0f, 0.28f, "空闲"), step = true, lo = 0f, hi = 40f)
+        DataCard("cpu", "nas-01 CPU", "36", unit = "%", meta = "最近", delta = "↑ 57%", tone = DataTone.Ok, caption = "高于均值 21 · 前段空闲", accent = pal.chart2, onClick = {}) {
+            TrendChart(
+                listOf(12f, 10f, 9f, 9f, 11f, 18f, 24f, 22f, 19f, 21f, 26f, 30f, 28f, 33f, 36f), it, avg = 21f, band = ChartBand(0f, 0.28f, "空闲"), step = true, lo = 0f, hi = 40f,
+                unit = "%", ticks = listOf(ChartTick(0f, "14:02"), ChartTick(1f, "现在", now = true)),
+            )
         }
+        DataCard("activity", "在线", "98.3", unit = "%", meta = "24 小时", tone = DataTone.Warn, caption = "现在在线 · 每格 24 分钟", accent = pal.chart5, chartBelow = true) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatusCells(UPTIME, ticks = listOf(ChartTick(0f, "昨天 16:00"), ChartTick(1f, "现在", now = true)))
+                StatusLegend(UPTIME)
+            }
+        }
+        DataCard("memory-stick", "内存", "", meta = "最近", loading = true) {}
+        DataCard("hard-drive", "磁盘", "", meta = "最近", empty = "探针还没上报磁盘") {}
         DataCard("activity", "DO 请求", "3.2k", unit = "次", meta = "每小时 · 次", delta = "↑ 6%", deltaTone = c.success, caption = "这一小时比上一小时多 180 次", accent = pal.chart5) {
             FocusBars(listOf(2.1f, 2.6f, 1.8f, 3.0f, 2.9f, 2.4f, 3.2f), it, labels = listOf("10", "", "12", "", "14", "", "16"), target = 2.5f, fmt = { "%.1f".format(it) })
         }
