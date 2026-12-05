@@ -6,9 +6,10 @@ import { link, nav } from "../../app/router";
 import { EmptyState, PageHeader, TwoPane } from "../kit/Panes";
 import type { AreaProps } from "../Shell";
 import { UserAvatar } from "../UserAvatar";
+import { PROJECT_ICON, useManagesWorkspace, WORKSPACES_ICON } from "../project/me-pages";
 
-// hidden: 不进列表, 只能从链接进 (个人信息页 #/me/profile/<账号>), arg 为路径第二段; wide: 内容区放宽 (插件市场的卡片网格)
-type Page = { id: string; label: string; icon: ReactNode; group: string; admin?: boolean; owner?: boolean; hidden?: boolean; wide?: boolean; load: ComponentType<{ owner: boolean; arg?: string }> };
+// ws: 管理任一工作区才有; hidden: 不进列表, 只能从链接进 (个人信息页 #/me/profile/<账号>), arg 为路径第二段; wide: 内容区放宽 (插件市场的卡片网格)
+type Page = { id: string; label: string; icon: ReactNode; group: string; admin?: boolean; owner?: boolean; ws?: boolean; hidden?: boolean; wide?: boolean; load: ComponentType<{ owner: boolean; arg?: string }> };
 // 对照安卓 "我的" (docs/client/settings-map.md): 代理, 保活, 系统权限, APK 更新在 Web 端去掉
 const PAGES: Page[] = [
   { id: "account", label: "账号", icon: <UserRound />, group: "账号", load: lazy(() => import("./Account")) },
@@ -21,6 +22,8 @@ const PAGES: Page[] = [
   { id: "shares", label: "共享", icon: <Share2 />, group: "数据", load: lazy(() => import("./Shares")) },
   { id: "storage", label: "存储", icon: <HardDrive />, group: "数据", load: lazy(() => import("./Storage")) },
   { id: "members", label: "成员与邀请", icon: <Users />, group: "管理", admin: true, load: lazy(() => import("./Members")) },
+  { id: "workspaces", label: "工作区", icon: WORKSPACES_ICON, group: "管理", ws: true, load: lazy(() => import("./Workspaces")) },
+  { id: "project", label: "项目设置", icon: PROJECT_ICON, group: "管理", hidden: true, load: lazy(() => import("../project/ProjectSettings")) },
   { id: "prompts", label: "提示词", icon: <ScrollText />, group: "管理", owner: true, wide: true, load: lazy(() => import("./Prompts")) },
   { id: "keys", label: "快捷键", icon: <Keyboard />, group: "系统", load: lazy(() => import("./About").then((m) => ({ default: m.Keys }))) },
   { id: "about", label: "关于", icon: <Info />, group: "系统", load: lazy(() => import("./About")) },
@@ -32,7 +35,8 @@ export default function MeArea({ loc, layout }: AreaProps) {
   const face = useMyFace();
   const admin = user?.role === "owner" || user?.role === "admin";
   const owner = user?.role === "owner";
-  const pages = PAGES.filter((p) => (!p.admin || admin) && (!p.owner || owner));
+  const ws = useManagesWorkspace();
+  const pages = PAGES.filter((p) => (!p.admin || admin) && (!p.owner || owner) && (!p.ws || ws));
   const current = pages.find((p) => p.id === loc.path[0]) ?? (layout === "narrow" ? null : pages[0]!);
   const listed = pages.filter((p) => !p.hidden);
   const groups = [...new Set(listed.map((p) => p.group))];

@@ -65,7 +65,9 @@ export const patchUser = (id: string, p: Partial<Pick<UserPublic, "role" | "stat
 export const approveUser = (id: string) => api(fill(PATH_USER_APPROVE, id), { method: "POST" });
 export const deleteUser = (id: string) => api(fill(PATH_USER, id), { method: "DELETE" });
 export const listInvites = async (): Promise<InviteInfo[]> => (await api<{ invites: InviteInfo[] }>(PATH_INVITES)).invites ?? [];
-export const createInvite = (r: InviteRequest) => api<InviteCreated>(PATH_INVITES, { method: "POST", body: JSON.stringify(r) });
+// 注册后加入的工作区 (#259, docs/api/projects.md 5.7): 服务端已收, 协议 InviteRequest 还没写这个字段; 新手村总在不用传
+export type InviteInput = InviteRequest & { workspaces?: string[] };
+export const createInvite = (r: InviteInput) => api<InviteCreated>(PATH_INVITES, { method: "POST", body: JSON.stringify(r) });
 export const dropInvite = (id: string) => api(`${PATH_INVITES}/${encodeURIComponent(id)}`, { method: "DELETE" });
 
 // #189: 我的 GitHub 令牌 (服务端加密存库, 不回显) 与个人信息页
