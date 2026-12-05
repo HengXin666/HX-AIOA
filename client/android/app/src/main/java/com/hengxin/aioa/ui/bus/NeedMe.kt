@@ -29,15 +29,14 @@ sealed interface Need {
     val icon: String
     val title: String
     val meta: String
-    /** 所在会话; Agent 任务没有会话, 为 null (归私聊, 见 ownsActivity)。 */
+    /** 所在会话; 不在会话里的 Agent 任务为 null (铃铛归私聊, 不进折叠条, 见 ownsActivity / inFold)。 */
     val channel: String?
 
-    data class Task(val task: TaskSnapshot) : Need {
+    data class Task(val task: TaskSnapshot, override val channel: String? = null) : Need {
         override val id get() = "t:${task.id}"
         override val icon get() = "list-checks"
         override val title get() = task.prompt?.question?.takeIf { it.isNotBlank() } ?: task.title
         override val meta get() = task.agent + if (task.prompt?.danger == true) " · 高风险" else ""
-        override val channel: String? get() = null
     }
 
     data class Event(val item: OverviewItem, val feed: FeedItem) : Need {
@@ -73,7 +72,7 @@ object TraySnooze {
 fun rememberNeeds(chat: ChatModel): List<Need> {
     val now by produceState(System.currentTimeMillis()) { while (true) { delay(SNOOZE_TICK_MS); value = System.currentTimeMillis() } }
     val feed = chat.feed
-    val tasks = feed.tasks.values.filter { it.state == Constants.TASK_WAITING }.sortedByDescending { it.updated }.map { Need.Task(it) }
+    val tasks = feed.tasks.values.filter { it.state == Constants.TASK_WAITING }.sortedByDescending { it.updated }.map { Need.Task(it, feed.taskChannel[it.id]) }
     val events = feed.layers[Constants.PRIORITY_NEED_ME].orEmpty()
         .filter { it.ev.kind != Constants.KIND_TASK && !chat.seen.has(it.ev.id) }
         .map { Need.Event(it, it.toFeed(now)) }

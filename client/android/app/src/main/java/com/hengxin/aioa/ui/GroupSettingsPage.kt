@@ -134,7 +134,7 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
             GiSection("提醒") {
                 GiToggle("置顶", meta?.pinned == true, false) { dir.setPinned(group, it) }
                 // 三态 + 跟随上一级 (#259); 项目里没加入的群不显示 (服务端 403)
-                if (canNotify) GiValue("消息提醒", com.hengxin.aioa.proto.notifyLabel(model.notify.rules.mode(group)) + if (meta?.notify == null) " (跟随上一级)" else "", true) { notifyOpen = true }
+                if (canNotify) GiValue("提醒", com.hengxin.aioa.proto.notifyLabel(model.notify.rules.mode(group)) + if (meta?.notify == null) " (${com.hengxin.aioa.proto.NOTIFY_INHERIT_LABEL})" else "", true) { notifyOpen = true }
                 // 实时状态提示: 群主 / 管理员可关, 关了服务端不再推这类帧
                 if (!memo && (meta?.canTune ?: true)) {
                     GiToggle("显示 \"正在输入\"", meta?.hideTyping != true, true) { dir.setHideTyping(group, !it) }
