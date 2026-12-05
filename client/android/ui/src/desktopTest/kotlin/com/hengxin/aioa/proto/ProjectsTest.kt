@@ -34,7 +34,7 @@ class ProjectsTest {
         assertEquals(DM_PROJECT_ID, v.projectOfChat("dm:u_a:u_me"))
         assertEquals("j:p", v.projectOfChat("1002"))
         assertEquals("d1", v.domainOf("1001"))
-        assertEquals(listOf("9"), v.unclassified(listOf("1001", "9", "dm:a:b")))
+        assertEquals(null, v.projectOfChat("9"))
     }
 
     @Test
