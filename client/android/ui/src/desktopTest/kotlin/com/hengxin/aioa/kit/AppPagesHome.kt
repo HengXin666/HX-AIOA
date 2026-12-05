@@ -200,13 +200,13 @@ private fun ColumnScope.NewSheetBody() {
     Box(Modifier.padding(bottom = 16.dp))
 }
 
-/** 同 App BellSheet (#270): KitTabs 协作 | 数据; 协作是需要我的卡 (审批卡, @我) 与系统会话, 数据按来源分组一条一张 DataCard, 严重的置顶。 */
+/** 同 App BellSheet (#270, #431): KitTabs 协作 | 数据; 协作是需要我的卡 (审批卡, @我) 与系统会话, 数据是来源小看板 + 未处理事件。 */
 @Composable
 private fun ColumnScope.BellSheetBody(tab: String) {
     val c = Aioa.colors
     SheetHeader("需要我") { if (tab == BELL_COLLAB) HxButton("全部逐条", {}, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm) }
-    KitTabs(listOf(KitTab(BELL_COLLAB, "协作", "2"), KitTab(BELL_DATA, "数据", "6")), tab, {}, Modifier.padding(horizontal = 12.dp)) { cur ->
-        if (cur == BELL_DATA) { BellData(); return@KitTabs }
+    KitTabs(listOf(KitTab(BELL_COLLAB, "协作", "2"), KitTab(BELL_DATA, "数据", com.hengxin.aioa.proto.stripBadge(bellRows(false)).toString())), tab, {}, Modifier.padding(horizontal = 12.dp)) { cur ->
+        if (cur == BELL_DATA) { BellDataLane(false); return@KitTabs }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.liuliCascade(0)) { ChatApprovalCard(DEPLOY, {}) }
             Box(Modifier.liuliCascade(1)) {
@@ -224,22 +224,3 @@ private fun ColumnScope.BellSheetBody(tab: String) {
     Box(Modifier.padding(bottom = 16.dp))
 }
 
-// 数据道假数据照需求例子: 主机告警, CI, 指标最新值; 同 App DataLane
-private val BELL_GROUPS = listOf(
-    "Uptime Kuma" to listOf(Triple("nas-01 的 SMB 掉线", "严重", DataTone.Critical)),
-    "GitHub" to listOf(Triple("CI 失败: android.yml #812", "警告", DataTone.Warn), Triple("PR #403 已合并", "正常", DataTone.Neutral)),
-    "nas-01" to listOf(Triple("CPU", "12", DataTone.Neutral), Triple("磁盘", "82", DataTone.Neutral)),
-)
-
-@Composable
-private fun BellData() {
-    BELL_GROUPS.forEach { (group, items) ->
-        Text(group, Aioa.colors.textSecondary, 12, Modifier.padding(start = 8.dp, top = 4.dp), weight = FontWeight.Medium)
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items.forEach { (title, value, tone) ->
-                val metric = value.first().isDigit()
-                DataCard(if (metric) "gauge" else "activity", title, value, unit = if (metric) "%" else "", meta = "3 分钟前", tone = tone, onClick = if (metric) null else ({}))
-            }
-        }
-    }
-}

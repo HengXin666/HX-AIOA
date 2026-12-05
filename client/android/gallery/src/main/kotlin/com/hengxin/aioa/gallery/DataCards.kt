@@ -20,6 +20,9 @@ import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.Readout
 import com.hengxin.aioa.kit.Readouts
+import com.hengxin.aioa.kit.MetaGroup
+import com.hengxin.aioa.kit.SourceFig
+import com.hengxin.aioa.kit.SourceLine
 import com.hengxin.aioa.kit.RankBars
 import com.hengxin.aioa.kit.RankItem
 import com.hengxin.aioa.kit.StackBars
@@ -66,8 +69,20 @@ fun DataCardsDemo() {
         DataCard("activity", "DO 请求", "3.2k", unit = "次", meta = "每小时 · 次", delta = "↑ 6%", deltaTone = c.success, caption = "这一小时比上一小时多 180 次", accent = pal.chart5) {
             FocusBars(listOf(2.1f, 2.6f, 1.8f, 3.0f, 2.9f, 2.4f, 3.2f), it, labels = listOf("10", "", "12", "", "14", "", "16"), target = 2.5f, fmt = { "%.1f".format(it) })
         }
+        SourceLinesDemo()
         ActivityDemo()
         Charts2Demo()
+    }
+}
+
+/** 来源小看板 (铃铛数据道 #431): 有告警的置顶, 推断的告警标 "推断", 没数据的写未上报。 */
+@Composable
+private fun SourceLinesDemo() {
+    MetaGroup {
+        SourceLine("vps", "40 分钟前", "server", DataTone.Critical, listOf(SourceFig("4%", "CPU"), SourceFig("41%", "内存")), alerts = 1, critical = true, note = "离线", onClick = {})
+        SourceLine("服务器", "20 分钟前", "layout-dashboard", DataTone.Warn, listOf(SourceFig("34%", "CPU"), SourceFig("88%", "磁盘", DataTone.Warn)), spark = listOf(20f, 28f, 25f, 31f, 34f), note = "20 分钟没更新", derived = true, onClick = {})
+        SourceLine("地铁", "2 分钟前", "clock", DataTone.Ok, listOf(SourceFig("4 分钟", "下一班", delta = "准点", deltaTone = DataTone.Ok), SourceFig("中", "拥挤")), onClick = {})
+        SourceLine("云 Agent", "未上报 · 3 小时前看到", "layout-dashboard", DataTone.Neutral, emptyList(), onClick = {})
     }
 }
 

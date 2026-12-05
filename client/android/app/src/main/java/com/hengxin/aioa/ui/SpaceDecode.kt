@@ -29,6 +29,8 @@ object SpaceDecode {
         panels = list(o.optJSONArray("panels"), ::panel),
         layout = o.optJSONObject("state")?.let(::layout) ?: SpaceLayout(),
         tab = opt(o, "tab"),
+        kpi = strings(o.optJSONArray("kpi")),
+        updated = o.optLong("updated").takeIf { it > 0 },
     )
 
     fun layout(o: JSONObject): SpaceLayout {
