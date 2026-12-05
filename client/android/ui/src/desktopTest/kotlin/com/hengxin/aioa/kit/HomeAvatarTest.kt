@@ -60,6 +60,12 @@ class HomeAvatarTest {
     }
 
     @Test
+    fun 两端同一个哈希选吉祥物() {
+        // 与 Web client/web/src/ui/kit/avatar.check.tsx 的 PARITY 同一组种子与结果
+        assertEquals(listOf(3, 2, 0, 0, 10), listOf("u1", "开发群", "codex", "小明", "p1").map(::mascotIndex))
+    }
+
+    @Test
     fun 顶栏截图_真实头像() = runDesktopComposeUiTest(W, H) {
         setContent { AioaTheme(Appearance(dark = true)) { HomeTopBar("今天", {}, null, KEY) } }
         onNodeWithTag(HOME_AVATAR_TAG).captureRoboImage("build/outputs/roborazzi/home_avatar_mascot.png")

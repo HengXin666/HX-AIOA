@@ -51,7 +51,7 @@
 
 禁止 (有上面的组件时):
 
-- 头像 (硬性, #394): 人, 群, Agent 一律 kit `KitAvatar` (真头像 > 品牌 > 组件库自带吉祥物, 圆形), 画廊与截图测试同样; 不写首字, 不画人形 / 机器人 / 齿轮 / 文件夹图标, 没有可空的吉祥物开关。`npm run check:kit` 的头像核对 (`tools/check-avatars.ts`, CI `头像核对`) 守着, `HomeAvatarTest` 断言没图时画的是吉祥物。
+- 头像 (硬性, #394): 人, 群, Agent 一律 kit `KitAvatar` (真头像 > 品牌 > 组件库自带吉祥物, 圆形), 画廊与截图测试同样; 不写首字, 不画人形 / 机器人 / 齿轮 / 文件夹图标, 没有可空的吉祥物开关。`npm run check:kit` 的头像核对 (`tools/check-avatars.ts`, CI `头像核对` 与 `安卓构建`) 守着, `HomeAvatarTest` 断言没图时画的是吉祥物, 且与 Web 同一个哈希选图。
 
 - 页面与插件渲染里自己画容器: `Modifier.border(...)` / `background(...)` + `RoundedCornerShape(数字.dp)` 拼出来的卡片, 行, 标签, 按钮。要列表用 `ListGroup` + `HomeRow`, 要卡片用 `Card`。
 - 写死颜色 `Color(0x...)` 与字号 `fontSize = 数字.sp`; 颜色一律取 `Aioa.colors` 的令牌名 (语义色 `success` / `warning` / `danger`), 字号走 `Text` 的 `sizeSp` 档位 (11 / 12 / 13 / 15 / 17 / 22 / 28)。
