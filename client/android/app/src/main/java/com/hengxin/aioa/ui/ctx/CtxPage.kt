@@ -72,7 +72,7 @@ private fun CtxRoot(
     reload: () -> Unit,
 ) {
     val tokens = tab == CtxTab.TOKENS
-    KitPage(CTX_TITLE, subtitle = "给外部 Agent 读群聊上下文, 被 @ 时开工", icon = CTX_ICON, onBack = onBack, actions = {
+    KitPage(CTX_TITLE, subtitle = "让 Codex, Claude Code 等${CTX_TAG} 读群聊上下文, 被 @ 时开工并回帖", icon = CTX_ICON, onBack = onBack, actions = {
         HxButton(
             if (tokens) TEXT_ISSUE else "新建", { push(if (tokens) CtxView.Issue else CtxView.Filter(null)) },
             variant = HxButtonVariant.Secondary, size = HxButtonSize.Sm, icon = "plus",
@@ -95,7 +95,7 @@ private fun GrantList(api: CtxApi, grants: List<CtxGrant>?, filters: List<CtxFil
     // 还没拉到 (或失败, 页顶有错误条) 时什么都不画, 免得误报 "还没有"
     if (grants == null) return
     if (grants.isEmpty()) {
-        KitQuiet("还没有颁发过令牌。颁发一个给 Codex, Claude Code 等外部 Agent, 它就能按范围读群聊, 被 @ 时开工。", icon = CTX_ICON)
+        KitQuiet("还没有颁发过令牌。颁发一个给 Codex, Claude Code 等${CTX_TAG}, 它就能按范围读群聊, 被 @ 时开工。", icon = CTX_ICON)
         return
     }
     err?.let { KitNotice(it, KitTone.Danger, title = "吊销失败") }
@@ -139,7 +139,7 @@ private fun GrantList(api: CtxApi, grants: List<CtxGrant>?, filters: List<CtxFil
 private fun FilterList(filters: List<CtxFilter>?, grants: List<CtxGrant>, open: (String) -> Unit) {
     when {
         filters == null -> Unit
-        filters.isEmpty() -> KitQuiet("过滤器决定外部 Agent 看到什么: 去掉某人的消息, 打码手机号, 换成别名。颁发令牌时选用, Agent 看不到规则。", icon = FILTER_ICON)
+        filters.isEmpty() -> KitQuiet("过滤器决定${CTX_TAG} 看到什么: 去掉某人的消息, 打码手机号, 换成别名。颁发令牌时选用, Agent 看不到规则。", icon = FILTER_ICON)
         else -> KitRowGroup {
             filters.forEachIndexed { i, f ->
                 val used = grants.count { it.filter == f.id }

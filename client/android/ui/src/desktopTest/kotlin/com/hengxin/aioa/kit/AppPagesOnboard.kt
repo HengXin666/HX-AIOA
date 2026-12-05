@@ -36,10 +36,10 @@ private fun texts(): ClientPrompts = ClientPromptsDecode.decode(JSONObject(CLIEN
 fun AgentOnboardShot() {
     val c = Aioa.colors
     val tasks = texts().tasks
-    PageFrame("接入群 Agent", {}) {
+    PageFrame("接入云 Agent", {}) {
         Card {
             Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("接入群 Agent · 第 2 / 3 步", c.textSecondary, 13)
+                Text("接入云 Agent · 第 2 / 3 步", c.textSecondary, 13)
                 Text("让它做什么", c.text, 18, weight = FontWeight.SemiBold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     tasks.forEachIndexed { i, t -> Chip(t.label, i == 0) {} }

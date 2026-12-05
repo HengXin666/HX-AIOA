@@ -149,7 +149,7 @@ private fun ScopeChooser(options: List<CtxScopeOption>, picked: String?, pick: (
 fun CtxIssuedPage(issued: CtxGrantIssued, onDone: () -> Unit) {
     val context = LocalContext.current
     KitPage("令牌已颁发", subtitle = issued.grant.name, onBack = onDone) {
-        KitNotice("明文令牌只显示这一次, 关掉后不能再看。复制接入语交给外部 Agent, 它会装好 CLI 并在后台监听。", KitTone.Warning, title = "只显示一次")
+        KitNotice("明文令牌只显示这一次, 关掉后不能再看。复制接入语交给${CTX_TAG}, 它会装好 CLI 并在后台监听。", KitTone.Warning, title = "只显示一次")
         KitBlock("接入语", icon = "terminal") {
             CodeBlock(issued.prompt, lineNumbers = false, wrap = true)
             KitActions(listOf(KitButton("复制接入语", KitTone.Primary, icon = "copy") { done -> copySecret(context, issued.prompt); done() }), small = true)

@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.proto.MentionKind
 import com.hengxin.aioa.proto.Mentions
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -18,6 +19,15 @@ class MentionOpsTest {
     fun 群里先全体再Agent再真人_不含自己() {
         val list = MentionOps.candidates(meta(), members, "me")
         assertEquals(listOf(Mentions.ALL, "agent:k1", "u2"), list.map { it.token })
+        assertEquals(listOf(MentionKind.All, MentionKind.Cloud, MentionKind.Member), list.map { it.kind })
+        assertEquals("群主接入", list[1].sub)
+    }
+
+    @Test
+    fun 引用候选外的Agent按记号认种类() {
+        assertEquals(MentionKind.Local, quoteTarget("ctx:g1", "小明的助手", "ctx:g1").kind)
+        assertEquals(MentionKind.Cloud, quoteTarget("agent:k9", "oa_9", "src9").kind)
+        assertTrue(quoteTarget("ctx:g1", "小明的助手", "ctx:g1").agent)
     }
 
     @Test

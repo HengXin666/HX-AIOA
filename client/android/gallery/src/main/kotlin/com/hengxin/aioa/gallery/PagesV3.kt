@@ -97,7 +97,7 @@ fun PgOverview() {
             Text("2 件事等你决定", c.text, 22, weight = FontWeight.SemiBold)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 LiveDot(c.success, 7.dp)
-                Text("已连接 · 3 个群 Agent · 1 个任务在跑", c.textSecondary, 13)
+                Text("已连接 · 3 个云 Agent · 1 个任务在跑", c.textSecondary, 13)
             }
         }
         HomeSection("需要我", count = 2, strong = true) {

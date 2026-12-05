@@ -90,13 +90,13 @@ fun ForwardSheet(m: MailItem, s: MailState, agent: Boolean, close: () -> Unit) {
     LaunchedEffect(Unit) { s.api.chats().onSuccess { list -> chats = if (agent) list.filter { it.agents.isNotEmpty() } else list } }
     Sheet(close) {
         Column(Modifier.heightIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
-            KitText(if (agent) "交给群 Agent" else "转进群", c.text, 15, Modifier.padding(horizontal = SHEET_PAD.dp), weight = FontWeight.SemiBold, maxLines = Int.MAX_VALUE)
-            Paragraph(if (agent) "以你的名义把标题, 发件人, 纯文本正文发到群 Agent 所在的群, 原文作附件, 群 Agent 照群里的指令处理。" else "以你的名义转进群, 原文作附件。",
+            KitText(if (agent) "交给${com.hengxin.aioa.Constants.CLOUD_AGENT}" else "转进群", c.text, 15, Modifier.padding(horizontal = SHEET_PAD.dp), weight = FontWeight.SemiBold, maxLines = Int.MAX_VALUE)
+            Paragraph(if (agent) "以你的名义把标题, 发件人, 纯文本正文发到${com.hengxin.aioa.Constants.CLOUD_AGENT} 所在的群, 原文作附件, ${com.hengxin.aioa.Constants.CLOUD_AGENT} 照群里的指令处理。" else "以你的名义转进群, 原文作附件。",
                 c.textSecondary, 12, modifier = Modifier.padding(SHEET_PAD.dp, 4.dp))
             val list = chats
             when {
                 list == null -> androidx.compose.foundation.layout.Box(Modifier.padding(SHEET_PAD.dp)) { com.hengxin.aioa.kit.Skeleton() }
-                list.isEmpty() -> com.hengxin.aioa.kit.KitQuiet(if (agent) "还没有接入群 Agent 的群" else "还没有群", Modifier.padding(horizontal = SHEET_PAD.dp))
+                list.isEmpty() -> com.hengxin.aioa.kit.KitQuiet(if (agent) "还没有接入${com.hengxin.aioa.Constants.CLOUD_AGENT} 的群" else "还没有群", Modifier.padding(horizontal = SHEET_PAD.dp))
                 else -> list.forEach { g ->
                     val hint = g.agents.joinToString(" / ") { it.name }.ifEmpty { null }
                     SheetRow(if (g.agents.isEmpty()) "message-circle" else "sparkles", g.title ?: g.channel, hint, checked = pick == g.channel) { pick = g.channel }

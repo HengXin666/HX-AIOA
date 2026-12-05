@@ -2,8 +2,6 @@ package com.hengxin.aioa.ui.chat
 
 import com.hengxin.aioa.kit.Liuli
 import com.hengxin.aioa.kit.overlayGlass
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -19,20 +16,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.AioaShape
-import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.SoftTag
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.pointerTap
+import com.hengxin.aioa.proto.AgentKinds
 
 private val LIST_MAX = 280.dp
 private val FACE = 32.dp
 
-/** 输入 "@" 弹出的选择卡: 全体成员, Agent, 真人。 */
+/** 输入 "@" 弹出的选择卡, 分组同 Web (#399): 全体 (无组头), 云 Agent, 本地 Agent, 成员。 */
 @Composable
 fun MentionList(list: List<MentionTarget>, onPick: (MentionTarget) -> Unit) {
     val c = Aioa.colors
@@ -40,24 +35,28 @@ fun MentionList(list: List<MentionTarget>, onPick: (MentionTarget) -> Unit) {
     Column(
         Modifier.padding(horizontal = 10.dp, vertical = 6.dp).fillMaxWidth().overlayGlass(shape).heightIn(max = LIST_MAX).verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
     ) {
-        Text(if (list.isEmpty()) "没有匹配的人或群 Agent" else "选择要 @ 的人", c.textSecondary, 12, Modifier.padding(start = 14.dp, top = 4.dp, bottom = 4.dp))
-        list.forEach { t ->
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 6.dp).clip(RoundedCornerShape(AioaShape.control)).pointerTap { onPick(t) }.padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                when {
-                    t.agent -> SenderFace(t.sid, t.label, FACE, agent = true)
-                    t.token == com.hengxin.aioa.proto.Mentions.ALL -> com.hengxin.aioa.kit.MascotAvatar(t.token, FACE)
-                    else -> SenderFace(t.sid, t.label, FACE, avatar = t.avatar)
-                }
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.weight(1f, fill = false)) { Text(t.label, c.text, 15, weight = FontWeight.Medium) }
-                    if (t.agent) SoftTag(com.hengxin.aioa.Constants.CLOUD_AGENT, colorOf(t.sid ?: t.token))
-                }
-                Text(t.sub, c.textSecondary, 12)
-            }
+        if (list.isEmpty()) Text("没有匹配的人或 Agent", c.textSecondary, 12, Modifier.padding(start = 14.dp, top = 4.dp, bottom = 4.dp))
+        AgentKinds.groups(list) { it.kind }.forEach { (kind, items) ->
+            AgentKinds.label(kind).takeIf { it.isNotEmpty() }?.let { Text(it, c.textSecondary, 12, Modifier.padding(start = 14.dp, top = 8.dp, bottom = 2.dp)) }
+            items.forEach { MentionItem(it, onPick) }
         }
+    }
+}
+
+@Composable
+private fun MentionItem(t: MentionTarget, onPick: (MentionTarget) -> Unit) {
+    val c = Aioa.colors
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 6.dp).clip(RoundedCornerShape(AioaShape.control)).pointerTap { onPick(t) }.padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        when {
+            t.agent -> SenderFace(t.sid, t.label, FACE, agent = true)
+            t.token == com.hengxin.aioa.proto.Mentions.ALL -> com.hengxin.aioa.kit.MascotAvatar(t.token, FACE)
+            else -> SenderFace(t.sid, t.label, FACE, avatar = t.avatar)
+        }
+        Box(Modifier.weight(1f)) { Text(t.label, c.text, 15, weight = FontWeight.Medium) }
+        Text(t.sub, c.textSecondary, 12)
     }
 }

@@ -11,7 +11,7 @@ private fun AddButton(label: String) = HxButton(label, {}, variant = HxButtonVar
 
 @Composable
 fun CtxTokensShot() {
-    KitPage("外接令牌", subtitle = "给外部 Agent 读群聊上下文, 被 @ 时开工", icon = ICON, onBack = {}, actions = { AddButton("颁发") }) {
+    KitPage("外接令牌", subtitle = "让 Codex, Claude Code 等本地 Agent 读群聊上下文, 被 @ 时开工并回帖", icon = ICON, onBack = {}, actions = { AddButton("颁发") }) {
         KitTabs(TABS, "tokens", {}) {
             KitRowGroup {
                 KitRow(
@@ -82,7 +82,7 @@ fun CtxIssueShot() {
 @Composable
 fun CtxIssuedShot() {
     KitPage("令牌已颁发", subtitle = "Codex", onBack = {}) {
-        KitNotice("明文令牌只显示这一次, 关掉后不能再看。复制接入语交给外部 Agent, 它会装好 CLI 并在后台监听。", KitTone.Warning, title = "只显示一次")
+        KitNotice("明文令牌只显示这一次, 关掉后不能再看。复制接入语交给本地 Agent, 它会装好 CLI 并在后台监听。", KitTone.Warning, title = "只显示一次")
         KitBlock("接入语", icon = "terminal") {
             CodeBlock(
                 "安装 hxaioa (npm i -g hxaioa), 然后:\nhxaioa ctx login --server https://oa.example.com --token hxc_7Qm2xxxxxxxxxxxxxxxxxxxx\n后台循环 hxaioa ctx listen, 被 @ 时按触发包干活, 用 hxaioa ctx send 回帖。",

@@ -14,7 +14,7 @@ import java.util.Locale
 
 const val CTX_TITLE = "外接令牌"
 const val CTX_ICON = "key-round"
-const val CTX_TAG = "外接"
+const val CTX_TAG = com.hengxin.aioa.proto.AgentKinds.LOCAL
 const val FILTER_ICON = "sliders-horizontal"
 const val TEXT_ISSUE = "颁发"
 const val TEXT_FILTER = "过滤器"
@@ -93,10 +93,9 @@ fun mentionLabel(m: CtxMention?): String {
     return if (v.mode == CtxMentionMode.LIST) "${mentionModeLabel(v.mode)} ${v.users.orEmpty().size} 人" else mentionModeLabel(v.mode)
 }
 
-/** @ 候选: 服务端说我能触发的, 记号就是 bot.id (ctx:<id>), 名字是服务端给的显示名。 */
+/** @ 候选: 服务端说我能触发的, 记号就是 bot.id (ctx:<id>), 名字是服务端给的显示名; 组头已写本地 Agent, 备注只写谁颁发。 */
 fun botTargets(bots: List<CtxChatBot>): List<MentionTarget> =
-    bots.filter { it.canMention }.map { MentionTarget(it.id, it.name, "$CTX_TAG · ${it.issuer.name}颁发", agent = true, sid = it.id) }
+    bots.filter { it.canMention }.map { MentionTarget(it.id, it.name, com.hengxin.aioa.proto.AgentKinds.issuedBy(it.issuer.name), com.hengxin.aioa.proto.MentionKind.Local, sid = it.id) }
 
-/** 群顶的一行: "小明的助手, Codex (外接) 在读"; 列全部, 不只我能 @ 的。 */
-fun readersLine(bots: List<CtxChatBot>): String? =
-    bots.takeIf { it.isNotEmpty() }?.joinToString(", ") { it.name }?.let { "$it ($CTX_TAG) 在读" }
+/** 群顶的一行, 列全部, 不只我能 @ 的 (同 Web bot-presence.ts)。 */
+fun readersLine(bots: List<CtxChatBot>): String? = com.hengxin.aioa.proto.AgentKinds.readersLine(bots.map { it.name to it.issuer.name })

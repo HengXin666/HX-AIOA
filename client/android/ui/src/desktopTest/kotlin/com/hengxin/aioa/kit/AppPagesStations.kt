@@ -161,10 +161,10 @@ fun ParticipantsPageShot() {
                 MetaRow("云 Agent", "云端账号与对话", lead = { AgentFace("云 Agent", 11) }, end = { MetaChevron() })
             }
             MetaGroup {
-                MetaRow("Codex", "群 Agent · 审 PR #231", value = "HX-AIOA 开发", status = "运行中", valueColor = c.textSecondary, statusColor = c.success, lead = { AgentFace("Codex", 0) })
-                MetaRow("Claude", "群 Agent · 每天 09:00", value = "HX-AIOA 开发", status = "待命", valueColor = c.textSecondary, lead = { AgentFace("Claude", 0) })
+                MetaRow("Codex", "云 Agent · 审 PR #231", value = "HX-AIOA 开发", status = "运行中", valueColor = c.textSecondary, statusColor = c.success, lead = { AgentFace("Codex", 0) })
+                MetaRow("Claude", "云 Agent · 每天 09:00", value = "HX-AIOA 开发", status = "待命", valueColor = c.textSecondary, lead = { AgentFace("Claude", 0) })
                 MetaRow("巡检", "插件 Agent · 每小时", value = "家里服务器", status = "约 12 分钟后", valueColor = c.textSecondary, lead = { AgentFace("巡检", 5) })
-                MetaRow("DSH", "群 Agent · 等它重新接入", value = "运维", status = "掉线", valueColor = c.textSecondary, statusColor = c.warning, lead = { AgentFace("DSH", 0) })
+                MetaRow("DSH", "云 Agent · 等它重新接入", value = "运维", status = "掉线", valueColor = c.textSecondary, statusColor = c.warning, lead = { AgentFace("DSH", 0) })
                 MetaRow("价格监控", "插件 Agent · 每 6 小时", value = "价格监控", status = "待命", valueColor = c.textSecondary, lead = { AgentFace("价格监控", 7) })
             }
         }
