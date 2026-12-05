@@ -16,7 +16,7 @@ type Props = {
   avatar: ReactNode;
   // 头部那行: "名字 · 时间"
   meta: ReactNode;
-  // 气泡上方的引用行
+  // 引用块, 画在气泡里正文上方 (同安卓)
   quote?: ReactNode;
   // 气泡内容
   children: ReactNode;
@@ -40,11 +40,12 @@ type Props = {
 };
 
 // 触屏没有悬停: 操作按钮常显
-const HOVER_REVEAL = "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100";
+// 藏起来时不接点击: 快捷条盖在上一条消息的下沿
+const HOVER_REVEAL = "pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100";
 
 /**
- * 聊天消息行 (仿 QQ 电脑版): 头像, 名字与时间, 引用, 气泡, 悬停快捷条, 右键与 ⋯ 同一个菜单, 多选勾选框。
- * 群聊 (MessageItem) 与云 Agent 对话 (cloudagent/Messages) 共用, 各自只给内容与操作。
+ * 聊天消息行 (照安卓琉璃气泡 LiuliChat.kt): 头像贴顶, 名字与时间在气泡上方, 组首气泡靠头像一角接顶部尾巴 (index.css .aioa-msg-bubble),
+ * 悬停快捷条, 右键与 ⋯ 同一个菜单, 多选勾选框。群聊 (MessageItem) 与云 Agent 对话 (cloudagent/Messages) 共用, 各自只给内容与操作。
  */
 export function ChatRow({ id, mine, head, avatar, meta, quote, children, hit, plain = true, bare, badge, after, quick, menu, selecting, selected, onToggle }: Props) {
   // 菜单从 ⋯ 打开时贴着按钮, 右键打开时出在鼠标处 (仿 QQ)
@@ -69,40 +70,39 @@ export function ChatRow({ id, mine, head, avatar, meta, quote, children, hit, pl
   );
   const at = open && open !== "btn" ? open : null;
   const body = (
-    <div id={id} onContextMenu={onContext} className={`aioa-rise aioa-msg group relative flex min-w-0 flex-1 gap-2 ${mine ? "flex-row-reverse" : ""} ${head ? "aioa-msg-head mt-2" : ""}`}>
+    <div id={id} onContextMenu={onContext} className={`aioa-rise aioa-msg group relative flex min-w-0 flex-1 gap-2.5 ${mine ? "flex-row-reverse" : ""} ${head ? "aioa-msg-head mt-3" : "mt-0.5"}`}>
       <DropdownMenu open={at !== null} onOpenChange={(o) => !o && setOpen(null)}>
         <DropdownMenuTrigger asChild>
           <span aria-hidden className="pointer-events-none absolute size-px" style={{ left: at?.x ?? 0, top: at?.y ?? 0 }} />
         </DropdownMenuTrigger>
         {at && items}
       </DropdownMenu>
-      <div className="aioa-msg-av w-8 shrink-0">{head && avatar}</div>
-      <div className={`flex min-w-0 flex-1 flex-col gap-1 ${mine ? "items-end" : "items-start"}`}>
-        {head && <span className="text-xs text-muted-foreground">{meta}</span>}
-        {quote}
-        <div className={`flex max-w-[85%] items-end gap-1 ${mine ? "flex-row-reverse" : ""}`}>
+      <div className="aioa-msg-av flex w-9 shrink-0 items-start justify-center self-start">{head && avatar}</div>
+      <div className={`flex min-w-0 flex-1 flex-col ${mine ? "items-end" : "items-start"}`}>
+        {head && <span className="aioa-msg-meta mb-1 flex items-center gap-1 px-0.5 text-xs text-muted-foreground">{meta}</span>}
+        {bare && quote}
+        <div className={`relative flex max-w-[78%] items-end gap-1.5 ${mine ? "flex-row-reverse" : ""}`}>
           {bare ? (
             <div className={`flex min-w-0 flex-col gap-1 ${mine ? "items-end" : "items-start"}`}>{children}</div>
           ) : (
-          <div
-            className={`aioa-msg-bubble min-w-0 ${plain ? "whitespace-pre-wrap" : ""} break-words rounded-2xl px-3 py-2 text-sm ${mine ? "bg-primary text-primary-foreground" : "bg-muted text-foreground"} ${hit ? "ring-2 ring-brand" : ""}`}
-          >
-            {children}
-          </div>
+            <div data-mine={mine || undefined} data-tail={head || undefined} data-hit={hit || undefined} className={`aioa-msg-bubble relative min-w-0 ${plain ? "whitespace-pre-wrap" : ""} break-words px-3.5 py-2 text-sm leading-relaxed`}>
+              {quote && <div className="aioa-msg-quote mb-1.5 min-w-0 whitespace-normal">{quote}</div>}
+              {children}
+            </div>
           )}
           {badge}
-          {/* 悬停快捷条 (仿 QQ 电脑版) */}
+          {/* 悬停快捷条 (仿飞书电脑版): 浮在气泡上沿远离头像的一角, 不占气泡的宽, 不盖名字 */}
           <div
-            className={`flex shrink-0 items-center gap-0.5 rounded-lg border border-border/60 bg-popover/90 p-0.5 shadow-xs backdrop-blur transition-opacity ${mine ? "flex-row-reverse" : ""} ${selecting ? "invisible" : open === "btn" ? "opacity-100" : HOVER_REVEAL}`}
+            className={`absolute top-0 z-10 flex -translate-y-[70%] items-center gap-0.5 rounded-full border border-border/60 bg-popover/95 p-0.5 shadow-sm backdrop-blur transition-opacity ${mine ? "left-2 flex-row-reverse" : "right-2"} ${selecting ? "invisible" : open === "btn" ? "opacity-100" : HOVER_REVEAL}`}
           >
             {quick.map((a) => (
-              <Button key={a.id} size="icon-xs" variant="ghost" aria-label={a.label} title={a.label} onClick={a.run} className="transition-transform active:scale-90">
+              <Button key={a.id} size="icon-xs" variant="ghost" aria-label={a.label} title={a.label} onClick={a.run} className="rounded-full transition-transform active:scale-90">
                 {a.icon}
               </Button>
             ))}
             <DropdownMenu open={open === "btn"} onOpenChange={(o) => setOpen(o ? "btn" : null)}>
               <DropdownMenuTrigger asChild>
-                <Button size="icon-xs" variant="ghost" aria-label="更多操作" title="更多">
+                <Button size="icon-xs" variant="ghost" aria-label="更多操作" title="更多" className="rounded-full">
                   <Ellipsis />
                 </Button>
               </DropdownMenuTrigger>
@@ -117,7 +117,7 @@ export function ChatRow({ id, mine, head, avatar, meta, quote, children, hit, pl
   if (!selecting) return body;
   return (
     <div className="flex items-start gap-2" onClick={onToggle}>
-      <Checkbox className={head ? "mt-8" : "mt-2"} checked={selected} aria-label="选中" onClick={(e) => e.stopPropagation()} onCheckedChange={onToggle} />
+      <Checkbox className={head ? "mt-9" : "mt-2.5"} checked={selected} aria-label="选中" onClick={(e) => e.stopPropagation()} onCheckedChange={onToggle} />
       {body}
     </div>
   );

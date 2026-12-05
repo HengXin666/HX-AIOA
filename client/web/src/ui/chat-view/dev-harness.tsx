@@ -113,9 +113,9 @@ function incoming(): void {
 export default function ChatHarness() {
   const [ready, setReady] = useState(false);
   const { setMode, setAccent } = useTheme();
-  // 截图默认暗色 ink (与 ?mock= 入口一致)
+  // 截图默认暗色 ink, &theme=light 看浅色 (与 ?mock= 入口一致)
   useEffect(() => {
-    setMode("dark");
+    setMode(Q.get("theme") === "light" ? "light" : "dark");
     setAccent("ink");
     // 同 ui/dev/harness.tsx: setMode / setAccent 每次换状态都是新函数, 放进依赖会无限重设主题
   }, []); // eslint-disable-line react-hooks/exhaustive-deps

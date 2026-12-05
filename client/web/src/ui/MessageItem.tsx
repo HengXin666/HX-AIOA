@@ -83,21 +83,21 @@ export const MessageItem = memo(function MessageItem({ m, mine, owner, act, sele
       avatar={<SenderAvatar m={m} mine={mine} face={face} name={name} />}
       meta={
         <>
-          {mine ? "" : name}
+          {!mine && <span className="aioa-msg-name">{name}</span>}
           {/* 两种 Agent 各标各的 (#399): 云 Agent / 本地 Agent · 谁的 (本地 Agent 的名字是服务端给的 "颁发者的令牌名") */}
           {tag && (
-            <Badge variant="secondary" className="ml-1 align-middle">
+            <Badge variant="secondary">
               {tag}
             </Badge>
           )}
-          {mine ? "" : " · "}
-          {absolute ? fullTime(m.ts) : shortTime(m.ts)}
+          <span>{absolute ? fullTime(m.ts) : shortTime(m.ts)}</span>
         </>
       }
       quote={
         m.reply && (
-          <button type="button" onClick={() => jump(m.reply!.seq)} className="max-w-[85%] truncate border-l-2 border-border pl-2 text-left text-xs text-muted-foreground hover:text-foreground">
-            {m.reply.src}: {m.reply.text}
+          <button type="button" onClick={() => jump(m.reply!.seq)} className="flex w-full min-w-0 flex-col text-left opacity-90 hover:opacity-100">
+            <span className="truncate font-medium">{m.reply.src}</span>
+            <span className="line-clamp-2 opacity-80">{m.reply.text}</span>
           </button>
         )
       }

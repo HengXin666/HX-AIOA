@@ -3,4 +3,4 @@ export { ChatRow, type RowAction } from "./ChatRow";
 export { ChatScroll, ChatStatusLine, JumpPill, UnreadLine, useChatScroll } from "./ChatScroll";
 export { useUnreadJump } from "./useUnreadJump";
 export { ChatInput, PendingBubble, useDraft } from "./ChatInput";
-export { GROUP_GAP_MS, NEAR_BOTTOM_PX, startsRun, TXT_TO_LATEST, UNREAD_MAX_PAGES, type RunKey } from "./model";
+export { CHAT_AVATAR_PX, GROUP_GAP_MS, NEAR_BOTTOM_PX, startsRun, TXT_TO_LATEST, UNREAD_MAX_PAGES, type RunKey } from "./model";

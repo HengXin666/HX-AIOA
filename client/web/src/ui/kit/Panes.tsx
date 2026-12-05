@@ -1,15 +1,47 @@
 import { Button } from "@hx/ui/ui/button";
 import { ArrowLeft } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type PointerEvent, type ReactNode } from "react";
 import type { Layout } from "../../app/hooks";
 
+// 可拖宽的列表: 没拖过时宽度随窗口夹在 css 里, 拖过后记本机的像素值, 双击复原
+export type PaneResize = { key: string; css: string; min: number; max: number };
+
+function useListWidth(resize?: PaneResize): [string | number | undefined, (e: PointerEvent<HTMLDivElement>) => void, () => void] {
+  const [px, setPx] = useState(() => (resize ? Number(localStorage.getItem(resize.key)) || 0 : 0));
+  const set = (v: number) => {
+    setPx(v);
+    if (!resize) return;
+    if (v) localStorage.setItem(resize.key, String(v));
+    else localStorage.removeItem(resize.key);
+  };
+  const drag = (e: PointerEvent<HTMLDivElement>) => {
+    if (!resize || e.button !== 0) return;
+    const pane = e.currentTarget.parentElement;
+    if (!pane) return;
+    e.preventDefault();
+    const left = pane.getBoundingClientRect().left;
+    const move = (ev: globalThis.PointerEvent) => set(Math.round(Math.min(resize.max, Math.max(resize.min, ev.clientX - left))));
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      document.body.style.removeProperty("cursor");
+    };
+    document.body.style.cursor = "col-resize";
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+  return [px || resize?.css, drag, () => set(0)];
+}
+
 // 栏内版式: 电脑左列表右详情 (宽屏可再加检查栏), 手机只显示其一; 对应安卓 "栏根页 + 子页推入"
-export function TwoPane({ layout, list, detail, aside, showDetail, listWidth = 340 }: { layout: Layout; list: ReactNode; detail: ReactNode; aside?: ReactNode; showDetail: boolean; listWidth?: number }) {
+export function TwoPane({ layout, list, detail, aside, showDetail, listWidth = 340, resize }: { layout: Layout; list: ReactNode; detail: ReactNode; aside?: ReactNode; showDetail: boolean; listWidth?: number; resize?: PaneResize }) {
+  const [width, drag, reset] = useListWidth(resize);
   if (layout === "narrow") return <div className="flex h-full min-h-0 w-full flex-col">{showDetail ? detail : list}</div>;
   return (
     <div className="flex h-full min-h-0 w-full">
-      <section style={{ width: listWidth }} className="flex shrink-0 flex-col border-r border-border">
+      <section style={{ width: width ?? listWidth }} className="relative flex shrink-0 flex-col border-r border-border">
         {list}
+        {resize && <div role="separator" aria-orientation="vertical" aria-label="拖动调整列表宽度, 双击复原" title="拖动调整宽度, 双击复原" onPointerDown={drag} onDoubleClick={reset} className="absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize transition-colors hover:bg-border" />}
       </section>
       <div className="flex min-w-0 flex-1 flex-col">{detail}</div>
       {aside}

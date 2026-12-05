@@ -3,10 +3,10 @@ import { setPane, useChats, usePane } from "../../app/hooks";
 import { nav } from "../../app/router";
 import { chats } from "../../core/chats";
 import { agentBus } from "../../core/agent-bus";
-import { TXT_PICK_CHAT } from "../../core/constants";
+import { CHAT_LIST_CSS, STORAGE_CHAT_LIST_W, TXT_PICK_CHAT } from "../../core/constants";
 import { ChatList } from "../ChatList";
 import { Conversation } from "../Conversation";
-import { EmptyState, TwoPane } from "../kit/Panes";
+import { EmptyState, TwoPane, type PaneResize } from "../kit/Panes";
 import type { AreaProps } from "../Shell";
 import type { AgentTab } from "./AgentPage";
 import { SETTINGS_SEGS } from "../project/routes";
@@ -18,6 +18,9 @@ const MailView = lazy(() => import("./mail/MailView"));
 const InspectorPane = lazy(() => import("../Inspector").then((m) => ({ default: m.InspectorPane })));
 const SettingsPane = lazy(() => import("../project/SettingsPane"));
 const InspectorSheet = lazy(() => import("../Inspector").then((m) => ({ default: m.InspectorSheet })));
+
+// 会话列表宽: 随窗口夹在 260-320 (飞书 / 企业微信电脑版的列表宽), 可拖到 240-420, 记本机
+const LIST_RESIZE: PaneResize = { key: STORAGE_CHAT_LIST_W, css: CHAT_LIST_CSS, min: 240, max: 420 };
 
 // 消息栏: #/chat (列表) · #/chat/<群> (会话) · #/chat/<群>/todo (本群待办看板) · #/chat/_project/<id> 与 #/chat/_ws/<id> (项目 / 工作区设置, #393)
 export default function ChatArea({ loc, layout }: AreaProps) {
@@ -56,7 +59,7 @@ export default function ChatArea({ loc, layout }: AreaProps) {
         <MailView key={channel} channel={channel} layout={layout === "wide" ? "wide" : "narrow"} />
       </Suspense>
     );
-    return <TwoPane layout={layout} showDetail list={<ChatList active={channel} />} detail={mail} />;
+    return <TwoPane layout={layout} showDetail list={<ChatList active={channel} />} detail={mail} resize={LIST_RESIZE} />;
   }
   const feedView = channel && view === "feed" && (
     <Suspense fallback={null}>
@@ -82,7 +85,7 @@ export default function ChatArea({ loc, layout }: AreaProps) {
     ) : undefined;
   return (
     <>
-      <TwoPane layout={layout} showDetail={Boolean(channel || settings)} list={<ChatList active={channel} />} detail={detail} aside={aside} />
+      <TwoPane layout={layout} showDetail={Boolean(channel || settings)} list={<ChatList active={channel} />} detail={detail} aside={aside} resize={LIST_RESIZE} />
       <Suspense fallback={null}>
         {agent && <AgentPage key={agent.sourceId} channel={agent.channel} sourceId={agent.sourceId} tab={agent.tab} onClose={closeAgent} />}
         {channel && layout !== "wide" && drawer && <InspectorSheet channel={channel} open={drawer} side={layout === "mid" ? "right" : "bottom"} onClose={() => setDrawer(false)} />}
