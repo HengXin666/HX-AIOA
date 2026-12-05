@@ -6,17 +6,16 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { nav } from "../../app/router";
 import { chats, titleOf } from "../../core/chats";
-import { addFolder, addTag, createGroup, deleteGroup, dropTag, joinGroup, moveTo, removeFolder, useChatOrg } from "../../core/chat-org";
+import { addTag, createGroup, deleteGroup, dropTag, joinGroup, useChatOrg } from "../../core/chat-org";
+import { findProject, projects } from "../../core/projects";
 
-// 消息列表上弹出的对话框 (对照安卓 ChatListSheets.kt): 新建群 / 域 / 标签, 加入群, 重命名, 删除群 / 域, 管理标签
+// 消息列表上弹出的对话框 (对照安卓 ChatListSheets.kt): 新建群 (建在当前项目, 可带域) / 标签, 加入群, 重命名, 删除群, 管理标签; 域在项目设置里管
 export type ListDialog =
-  | { kind: "newGroup" }
-  | { kind: "newFolder"; move?: string }
+  | { kind: "newGroup"; domain?: string }
   | { kind: "newTag"; channel?: string }
   | { kind: "join" }
   | { kind: "rename"; channel: string }
   | { kind: "delete"; channel: string }
-  | { kind: "dropFolder"; name: string }
   | { kind: "tags" };
 
 const err = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
@@ -24,34 +23,24 @@ const err = (e: unknown) => toast.error(e instanceof Error ? e.message : String(
 export function ListDialogs({ d, close }: { d: ListDialog | null; close: () => void }) {
   if (!d) return null;
   switch (d.kind) {
-    case "newGroup":
+    case "newGroup": {
+      const { view, current } = projects.snapshot();
+      const p = findProject(view, current);
+      const where = [p?.name, p?.domains.find((x) => x.id === d.domain)?.name].filter(Boolean).join(" / ");
       return (
         <NameDialog
-          title="新建群"
+          title={`新建群${where ? ` · ${where}` : ""}`}
           hint="例如 新闻"
-          desc="建好后在群资料里接入 Agent; 群号由服务端分配, 改名不影响; 推送时 channel 写群号或群名都会进这个群。"
+          desc="群建在当前项目里, 项目成员都能看到; 建好后在群资料里接入 Agent, 群号由服务端分配, 改名不影响。"
           close={close}
           ok={async (n) => {
-            const ch = await createGroup(n);
+            const ch = await createGroup(n, { project: current, ...(d.domain ? { domain: d.domain } : {}) });
             if (ch) nav("chat", ch);
             return Boolean(ch);
           }}
         />
       );
-    case "newFolder":
-      return (
-        <NameDialog
-          title={d.move ? "新建域并移入" : "新建域"}
-          hint="例如 开发"
-          desc="域把几个群收成一行, 点开再看; 只影响显示, 其它设备同步。"
-          close={close}
-          ok={(n) => {
-            const ok = addFolder(n);
-            if (ok && d.move) moveTo(d.move, n.trim());
-            return ok;
-          }}
-        />
-      );
+    }
     case "newTag":
       return <NameDialog title="新建标签" hint="例如 工作" desc="一个会话可以打多个标签, 列表顶部按标签筛选。" close={close} ok={(n) => addTag(n, d.channel)} />;
     case "rename": {
@@ -81,8 +70,6 @@ export function ListDialogs({ d, close }: { d: ListDialog | null; close: () => v
           run={() => deleteGroup(d.channel)}
         />
       );
-    case "dropFolder":
-      return <Confirm title={`删除域 "${d.name}"?`} desc="域里的群会回到列表, 消息不受影响。" action="删除" close={close} run={async () => removeFolder(d.name)} />;
     case "tags":
       return <TagManager close={close} />;
   }
@@ -216,7 +203,7 @@ function TagManager({ close }: { close: () => void }) {
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>管理标签</DialogTitle>
-          <DialogDescription>右键会话可以打标签, 也可以把会话拖到顶部的标签上。</DialogDescription>
+          <DialogDescription>右键会话可以打标签; 列表顶部按标签筛选, 只筛当前项目。</DialogDescription>
         </DialogHeader>
         <ul className="flex max-h-72 flex-col gap-1 overflow-y-auto">
           {Object.entries(tags).map(([t, cs]) => (

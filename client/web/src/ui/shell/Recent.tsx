@@ -13,14 +13,18 @@ import {
   CollapsibleTrigger,
 } from "@hx/ui/ui/collapsible";
 import type { ChatMeta } from "@hx-aioa/protocol";
-import { BellOff, ChevronDown, ChevronRight, Pin } from "lucide-react";
+import { ChevronDown, ChevronRight, Pin } from "lucide-react";
 import { DropdownMenu, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { useMemo, useState, type MouseEvent } from "react";
 import { ListDialogs, type ListDialog } from "../chat-list/dialogs";
-import { RowMenu } from "../chat-list/rows";
+import { scopeOf } from "../chat-list/layout";
+import { NotifyIcon } from "../chat-list/notify-menu";
+import { RowMenu, type RowCtx } from "../chat-list/rows";
 import { useChats, useUser } from "../../app/hooks";
 import { href, useLoc } from "../../app/router";
 import { chats, textOf, titleOf, type Message } from "../../core/chats";
+import { useNotifyView } from "../../core/notify";
+import { useProjects } from "../../core/projects";
 import { shortTime } from "../ChatList";
 import { UserAvatar } from "../UserAvatar";
 
@@ -34,14 +38,22 @@ const flag = (k: string, d: boolean) => {
   return v === null ? d : v === "1";
 };
 
-// 最近会话 (#167): 群头像 + 名字 + 时间, 第二行最后一条消息; 组可折叠, 可展开到 20 个; 侧栏收成图标栏时只剩头像 (悬停看群名)
+// 最近会话 (#167): 只列当前项目里我加入的群 (#347 隔离); 群头像 + 名字 + 时间, 第二行最后一条消息; 组可折叠, 可展开到 20 个; 侧栏收成图标栏时只剩头像 (悬停看群名)
 export function Recent() {
-  const { last, version } = useChats();
+  const { last, version, chats: metas } = useChats();
+  const { view, current } = useProjects();
+  const nv = useNotifyView();
+  const owner = useUser()?.role === "owner";
   const loc = useLoc();
   const [open, setOpen] = useState(() => flag(KEY_OPEN, true));
   const [more, setMore] = useState(() => flag(KEY_MORE, false));
   const [dialog, setDialog] = useState<ListDialog | null>(null);
-  const all = useMemo(() => chats.ordered(), [version]);
+  const scope = useMemo(() => scopeOf(view, current, metas), [view, current, metas]);
+  const all = useMemo(() => {
+    const mine = new Set(scope.rows.map((c) => c.channel));
+    return chats.ordered().filter((c) => mine.has(c.channel));
+  }, [version, scope]);
+  const ctx: RowCtx = { owner, joined: scope.joined, manage: scope.manage, nv, onDialog: setDialog };
   const list = all.slice(0, more ? MANY : FEW);
   if (!list.length) return null;
   const active = loc.area === "chat" ? loc.path[0] : undefined;
@@ -71,7 +83,7 @@ export function Recent() {
                   c={c}
                   last={last[c.channel]}
                   active={c.channel === active}
-                  onDialog={setDialog}
+                  ctx={ctx}
                 />
               ))}
             </SidebarMenu>
@@ -93,15 +105,15 @@ export function Recent() {
         </CollapsibleContent>
         <SidebarGroupAction
           asChild
-          title="全部会话"
+          title="打开本项目的消息列表"
           className="group-data-[collapsible=icon]:hidden"
         >
           <a
             href={href({ name: "chats" })}
-            aria-label="全部会话"
+            aria-label="打开本项目的消息列表"
             className="text-[10px]"
           >
-            全部
+            列表
           </a>
         </SidebarGroupAction>
         <ListDialogs d={dialog} close={() => setDialog(null)} />
@@ -110,19 +122,18 @@ export function Recent() {
   );
 }
 
-// 右键出和消息列表同一份会话菜单 (#175): 置顶, 免打扰, 标签, 移到域, 重命名, 删除
+// 右键出和消息列表同一份会话菜单 (#175): 置顶, 提醒三态, 标签, 重命名, 删除
 function Row({
   c,
   last,
   active,
-  onDialog,
+  ctx,
 }: {
   c: ChatMeta;
   last?: Message;
   active: boolean;
-  onDialog: (d: ListDialog) => void;
+  ctx: RowCtx;
 }) {
-  const owner = useUser()?.role === "owner";
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const onContext = (e: MouseEvent<HTMLAnchorElement>) => {
     e.preventDefault();
@@ -130,7 +141,9 @@ function Row({
     setMenu({ x: e.clientX - box.left, y: e.clientY - box.top });
   };
   const title = titleOf(c);
-  const unread = c.muted ? 0 : chats.unread(c);
+  const mode = ctx.nv.modeOf(c.channel);
+  const muted = mode === "mute";
+  const unread = muted ? 0 : chats.unread(c);
   const preview = last ? textOf(last).split("\n")[0] : "";
   return (
     <SidebarMenuItem>
@@ -157,9 +170,7 @@ function Row({
               {c.pinned && (
                 <Pin className="size-3! shrink-0 text-muted-foreground" />
               )}
-              {c.muted && (
-                <BellOff className="size-3! shrink-0 text-muted-foreground" />
-              )}
+              <NotifyIcon mode={mode} className="size-3! shrink-0 text-muted-foreground" />
               {last && (
                 <span className="ml-auto shrink-0 text-[10px] text-muted-foreground tabular-nums">
                   {shortTime(last.ts)}
@@ -172,7 +183,7 @@ function Row({
               </span>
               <Unread
                 n={unread}
-                muted={Boolean(c.muted) && chats.unread(c) !== 0}
+                muted={muted && chats.unread(c) !== 0}
               />
             </span>
           </span>
@@ -182,7 +193,7 @@ function Row({
         <DropdownMenuTrigger asChild>
           <span aria-hidden className="pointer-events-none absolute size-px" style={{ left: menu?.x ?? 0, top: menu?.y ?? 0 }} />
         </DropdownMenuTrigger>
-        {menu && <RowMenu c={c} unread={chats.unread(c)} owner={owner} onDialog={onDialog} />}
+        {menu && <RowMenu c={c} unread={chats.unread(c)} ctx={ctx} />}
       </DropdownMenu>
     </SidebarMenuItem>
   );
