@@ -21,6 +21,7 @@ import { installUploadMock, mockFileCreate } from "./upload-mock";
 // 场景 (#351): 外接机器人回帖 (外接标记), 人引用机器人, 页头 "在听" 与 "在读", 状态行 "处理中"; 加 &join 时本群在未加入的项目里 (输入框 "发言即加入")
 // 群信息 (#412): &rail 右栏 (成员, 群公告, 群文件), &info 群信息页, &info=<子页> 子页 (settings, files, members ...)
 // 附件 (#416): &upload 时上传与发送走假服务端 (upload-mock.ts), 文件名带 slow 卡在中途, 带 fail 传到一半失败
+// 大图与卡片 (#416): &media 再来一张图和一张 HTML 卡片, 查看大图可左右翻; &picks 多一个日报群, 消息菜单有 "精选"
 // 未读 (#399): &unread=<n> 后面再聊 n 条且都没读 (停在 "以下为新消息"), n 超过一页 (50) 时停在底部给 "n+ 条未读"; &incoming=<n> 打开后往上翻, 再来 n 条新消息
 const NOW = Date.now();
 const MIN = 60_000;
@@ -69,6 +70,13 @@ if (new URLSearchParams(location.search).has("md")) {
   );
 }
 const Q = new URLSearchParams(location.search);
+const CARD_HTML = "<div style='padding:12px'><h3>构建 #259 周报</h3><p>通过 41 次, 失败 3 次, 平均 2 分 05 秒。</p><ol>" + Array.from({ length: 14 }, (_, i) => `<li>第 ${i + 1} 项: 回归用例全部通过</li>`).join("") + "</ol></div>";
+if (Q.has("media")) {
+  MESSAGES.push(
+    ev(xm, "", 2, { data: { title: "发版页截图", severity: "info", file: { id: "f5", name: "发版页-1440.png", size: 201_004, mime: "image/png" } } }),
+    ev(bot, "构建周报", 1, { data: { title: "构建周报", severity: "info", html: CARD_HTML } }),
+  );
+}
 const UNREAD = Number(Q.get("unread")) || 0;
 const INCOMING = Number(Q.get("incoming")) || 0;
 const LINES = ["缓存键改完了, 构建回到两分钟", "云 Agent 页的引用条也对齐了吗", "对齐了, 截图在 PR 里", "安卓那边下周跟", "侧栏树的更多展开再看一眼", "今晚合吧", "我先跑一遍 e2e", "e2e 过了", "好"];
@@ -134,10 +142,11 @@ function mockTasks(): void {
   link.frames.emit({ t: "overview", overview: { generatedAt: NOW, tasks: MOCK_TASKS.map(([t]) => t), layers: { need_me: MOCK_TASKS.map((x) => ({ ev: taskEv(x), count: 1, ids: [`task:${x[0].id}`] })) } } });
 }
 
-function route(url: URL): unknown {
+function route(url: URL, init?: RequestInit): unknown {
   const path = url.pathname;
   if (path.endsWith("/auth/refresh")) return { access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user: ME };
-  if (path.endsWith("/chats")) return { chats: [{ channel: CH, title: "AIOA 开发群", members: 5, role: AS_MEMBER ? "member" : "owner", notice: NOTICE, read: READ, updated: NOW, agents: [{ keyId: "k1", sourceId: "agent:k1", name: "构建机器人", reads: [CH], created: NOW - 3 * 86_400_000, joined: NOW - 3 * 86_400_000, active: NOW - 5 * MIN }] }] };
+  if (path.endsWith("/chats")) return { chats: [...(Q.has("picks") ? [{ channel: "dev-daily", title: "AIOA 日报", members: 1, role: "owner", digest: "daily", updated: NOW - 60 * MIN }] : []), { channel: CH, title: "AIOA 开发群", members: 5, role: AS_MEMBER ? "member" : "owner", notice: NOTICE, read: READ, updated: NOW, agents: [{ keyId: "k1", sourceId: "agent:k1", name: "构建机器人", reads: [CH], created: NOW - 3 * 86_400_000, joined: NOW - 3 * 86_400_000, active: NOW - 5 * MIN }] }] };
+  if (path.endsWith(`/chats/${CH}`) && init?.method === "PATCH") return { chat: { channel: CH, title: "AIOA 开发群", members: 5, role: "owner", updated: NOW, ...JSON.parse(String(init.body)) } };
   if (path.endsWith(`/chats/${CH}/ctx`)) return { bots: MOCK_BOTS };
   if (path.includes("/messages")) {
     const before = Number(url.searchParams.get(QUERY_BEFORE)) || Number.MAX_SAFE_INTEGER;
@@ -151,6 +160,7 @@ function route(url: URL): unknown {
   if (path.endsWith("/senders")) return { senders: [] };
   if (path.endsWith("/projects")) return VIEW;
   if (path.endsWith("/files/f2/link")) return { url: SHOT_SVG, expires: Date.now() + 3600_000 };
+  if (path.endsWith("/files/f5/link")) return { url: SHOT_SVG.replace(/%234a6cf7/g, "%23e0a33a"), expires: Date.now() + 3600_000 };
   throw Object.assign(new Error("not mocked"), { status: 404 });
 }
 
@@ -160,7 +170,7 @@ window.fetch = async (input, init) => {
   if (!url.includes("/api/")) return real(input, init);
   if (UPLOAD && init?.method === "POST" && url.endsWith("/api/v1/files")) return Response.json(mockFileCreate(JSON.parse(String(init.body))));
   try {
-    return Response.json(route(new URL(url, location.href)));
+    return Response.json(route(new URL(url, location.href), init));
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: (e as { status?: number }).status ?? 503 });
   }

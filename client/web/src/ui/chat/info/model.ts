@@ -84,10 +84,12 @@ export const ROW_PAGE: Record<InfoRow, InfoPage | null> = {
 /** 子页能不能打开: 有一行通向它才行 (直接打开别人看不到的子页时回群信息页)。 */
 export const pageAllowed = (w: InfoWho, page: InfoPage): boolean => infoRows(w).some((r) => ROW_PAGE[r] === page);
 
-export type SettingItem = "pinned" | "notify" | "listening" | "typing" | "feed" | "ctx";
+export type SettingItem = "pinned" | "notify" | "digest" | "listening" | "typing" | "feed" | "ctx";
 const SETTINGS: Record<SettingItem, (w: InfoWho) => boolean> = {
   pinned: () => true,
   notify: (w) => w.canNotify,
+  // 群类型 (日报 / 周报) 按账号存, 同安卓只给主人
+  digest: (w) => w.accountOwner && !w.dm && !w.memo,
   listening: (w) => admin(w) && w.room,
   typing: (w) => admin(w) && w.room,
   feed: (w) => w.accountOwner && !w.mail,

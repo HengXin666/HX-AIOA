@@ -17,6 +17,7 @@ import { railOf, tasksIn, waitingOf } from "./chat/chat-tasks";
 import { ChatApprovals, ChatWorkRail } from "./chat/ChatTasks";
 import { useAnswer } from "./agent/useAnswer";
 import { MessageItem, PendingItem, type MessageActions } from "./MessageItem";
+import { ChatImages, isImage } from "./MessageParts";
 import { DEFAULT_TODO_GROUP } from "../core/todos";
 import { useTodoDetail, useTodosIf } from "./todo/actions";
 import { TodoChips, todosBySrc } from "./todo/TodoChips";
@@ -99,6 +100,11 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
     }),
     [],
   );
+  // 精选: 收录到别的日报 / 周报群 (#416)
+  const all = chats.snapshot().chats;
+  const picks = useMemo(() => all.filter((c) => c.digest && c.channel !== channel).map((c) => ({ channel: c.channel, title: titleOf(c) })), [all, channel]);
+  // 查看大图时左右翻的范围: 本会话已加载的图片 (#416)
+  const images = useMemo(() => (thread?.items ?? []).flatMap((m) => (m.kind === "event" && !m.deleted && m.data.file && isImage(m.data.file) ? [m.data.file] : [])), [thread?.items]);
   const picked = (thread?.items ?? []).filter((m) => selected?.has(m.seq) && !m.deleted);
   const myId = me ? `user:${me.id}` : "";
   const typing = pres.typing.filter((t) => t.id !== myId);
@@ -151,6 +157,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
         </Button>
       </header>
       {!selected && <ChatWorkRail rail={rail} onPick={toCard} />}
+      <ChatImages.Provider value={images}>
       <ChatScroll
         box={box}
         onScroll={onScroll}
@@ -183,6 +190,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
                   face={faces.of(m)}
                   name={faces.name(m)}
                   tag={agentTag(m.source, meta?.agents, listeningNames, bots)}
+                  picks={picks}
                 />
                 {made && !m.deleted && <TodoChips rows={made} all={allTodos} mine={mine} open={openTodo} />}
               </Fragment>
@@ -192,6 +200,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
             <PendingItem key={p.cid} p={p} onRetry={() => chats.outbox.retry(p.cid)} onDiscard={() => chats.outbox.discard(p.cid)} />
           ))}
       </ChatScroll>
+      </ChatImages.Provider>
       <ChatStatusLine>{typingLine(typing)}</ChatStatusLine>
       {!selected && <ChatApprovals tasks={waiting} pending={snap.pending} notice={snap.notice} onOption={answer} />}
       {selected ? (

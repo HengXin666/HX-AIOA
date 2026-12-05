@@ -1,7 +1,7 @@
-import { NOVICE_WORKSPACE_ID, PATH_CHAT, PATH_CHAT_INVITES, PATH_CHAT_MEMBER, PATH_CHAT_MESSAGES, type ChatMeta, type ChatPatch, type RoomInviteCreated, type RoomInviteRequest } from "@hx-aioa/protocol";
+import { DIGEST_KINDS, NOVICE_WORKSPACE_ID, PATH_CHAT, PATH_CHAT_INVITES, PATH_CHAT_MEMBER, PATH_CHAT_MESSAGES, type ChatMeta, type ChatPatch, type RoomInviteCreated, type RoomInviteRequest } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
-import { DropdownMenuCheckboxItem, DropdownMenuLabel } from "@hx/ui/ui/dropdown-menu";
+import { DropdownMenuCheckboxItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@hx/ui/ui/dropdown-menu";
 import { Input } from "@hx/ui/ui/input";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@hx/ui/ui/item";
 import { Switch } from "@hx/ui/ui/switch";
@@ -40,6 +40,25 @@ function ToggleRow({ title, sub, on, set }: { title: string; sub?: string; on: b
   );
 }
 
+const DIGEST_LABEL: Record<(typeof DIGEST_KINDS)[number] | "", string> = { "": "普通", daily: "日报", weekly: "周报" };
+const isDigest = (v: string): v is (typeof DIGEST_KINDS)[number] => (DIGEST_KINDS as readonly string[]).includes(v);
+
+// 群类型 (对照安卓 GsDialog.Digest): 标成日报 / 周报后, 别的群的消息可以 "精选" 收录到这里
+function DigestRow({ meta }: { meta: ChatMeta }) {
+  const cur = meta.digest ?? "";
+  return (
+    <MenuRow title="群类型" sub={`标成日报 / 周报后, 别的群的消息菜单里 "精选" 可以收录到这里`} value={DIGEST_LABEL[cur]} inset={false} mark="digest">
+      <DropdownMenuRadioGroup value={cur} onValueChange={(v) => void patch(meta.channel, { digest: isDigest(v) ? v : null })}>
+        {(["", ...DIGEST_KINDS] as const).map((k) => (
+          <DropdownMenuRadioItem key={k} value={k}>
+            {DIGEST_LABEL[k]}
+          </DropdownMenuRadioItem>
+        ))}
+      </DropdownMenuRadioGroup>
+    </MenuRow>
+  );
+}
+
 const MANAGE: readonly SettingItem[] = ["listening", "typing", "feed", "ctx"];
 
 /** 子页 settings: 消息 (置顶, 提醒) 与群管理 (显示开关, 展示方式, 本地 Agent 读取)。 */
@@ -49,6 +68,7 @@ export function SettingsPage({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
   const rows: Record<SettingItem, ReactNode> = {
     pinned: <ToggleRow key="pinned" title="置顶聊天" sub="在消息列表里排在最前" on={Boolean(meta.pinned)} set={(v) => patch(ch, { pinned: v })} />,
     notify: <NotifyRow key="notify" channel={ch} inset={false} />,
+    digest: <DigestRow key="digest" meta={meta} />,
     listening: <ToggleRow key="listening" title={`显示 "正在监听"`} sub="页头显示哪些 Agent 在听本群" on={!meta.hideListening} set={(v) => patch(ch, { hideListening: !v })} />,
     typing: <ToggleRow key="typing" title={`显示 "正在输入"`} sub="输入框上方显示谁在输入" on={!meta.hideTyping} set={(v) => patch(ch, { hideTyping: !v })} />,
     feed: <ToggleRow key="feed" title="信息流展示" sub="按卡片流展示推送, 不按聊天气泡" on={meta.view === "feed"} set={(v) => patch(ch, { view: v ? "feed" : "chat" })} />,
@@ -58,7 +78,7 @@ export function SettingsPage({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
   return (
     <>
       <KitBlock title="消息" icon={<BellRing />}>
-        <ItemGroup className="-mx-2">{(["pinned", "notify"] as const).filter((s) => items.has(s)).map((s) => rows[s])}</ItemGroup>
+        <ItemGroup className="-mx-2">{(["pinned", "notify", "digest"] as const).filter((s) => items.has(s)).map((s) => rows[s])}</ItemGroup>
       </KitBlock>
       {manage.length > 0 && (
         <KitBlock title="群管理" icon={<ShieldCheck />} hint="群主与管理员可改, 对所有成员生效">
