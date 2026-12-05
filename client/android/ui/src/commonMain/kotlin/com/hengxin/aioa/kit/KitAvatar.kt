@@ -1,0 +1,76 @@
+// HX-UI: Avatar (只有图, 没有首字 Fallback)。头像件 (#394, 与 Web src/ui/kit/avatar.tsx 同名): 真头像 > Agent 品牌 > 仓库吉祥物图, 一律圆形。
+// 吉祥物是看板娘 12 张 (composeResources/drawable/ca_avatar_01..12, 与 Web ui/kit/mascot 同一份), 组件库自带, 画廊与截图测试也能画;
+// 没有首字, 人形, 机器人, 灰圆分支, 也不留开关 (npm run check:kit 的头像核对守着)。
+package com.hengxin.aioa.kit
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
+import com.hengxin.aioa.kit.res.Res
+import com.hengxin.aioa.kit.res.ca_avatar_01
+import com.hengxin.aioa.kit.res.ca_avatar_02
+import com.hengxin.aioa.kit.res.ca_avatar_03
+import com.hengxin.aioa.kit.res.ca_avatar_04
+import com.hengxin.aioa.kit.res.ca_avatar_05
+import com.hengxin.aioa.kit.res.ca_avatar_06
+import com.hengxin.aioa.kit.res.ca_avatar_07
+import com.hengxin.aioa.kit.res.ca_avatar_08
+import com.hengxin.aioa.kit.res.ca_avatar_09
+import com.hengxin.aioa.kit.res.ca_avatar_10
+import com.hengxin.aioa.kit.res.ca_avatar_11
+import com.hengxin.aioa.kit.res.ca_avatar_12
+import org.jetbrains.compose.resources.painterResource
+
+private val MASCOTS = listOf(
+    Res.drawable.ca_avatar_01, Res.drawable.ca_avatar_02, Res.drawable.ca_avatar_03, Res.drawable.ca_avatar_04,
+    Res.drawable.ca_avatar_05, Res.drawable.ca_avatar_06, Res.drawable.ca_avatar_07, Res.drawable.ca_avatar_08,
+    Res.drawable.ca_avatar_09, Res.drawable.ca_avatar_10, Res.drawable.ca_avatar_11, Res.drawable.ca_avatar_12,
+)
+
+/** 吉祥物张数。 */
+val MASCOT_COUNT: Int = MASCOTS.size
+
+/** 吉祥物图在安卓包 assets 里的路径 (通知等不能用 Compose 的地方按字节读), 序号 0 起。 */
+fun mascotAsset(index: Int): String = "composeResources/com.hengxin.aioa.kit.res/drawable/ca_avatar_%02d.webp".format(index.mod(MASCOT_COUNT) + 1)
+
+/** 吉祥物头像的测试标记。 */
+const val MASCOT_TAG = "kit-mascot"
+
+private const val FNV_OFFSET = 0x811C9DC5.toInt()
+private const val FNV_PRIME = 16777619
+private const val U32 = 0xFFFFFFFFL
+
+/** 种子 (账号 id, 群号, 名字) 固定选一张吉祥物, 与 Web mascotIndex 同一个哈希。 */
+fun mascotIndex(seed: String): Int {
+    var h = FNV_OFFSET
+    for (ch in seed) h = (h xor ch.code) * FNV_PRIME
+    return ((h.toLong() and U32) % MASCOT_COUNT).toInt()
+}
+
+/** 第 index 张吉祥物图。 */
+@Composable
+fun mascotPainter(index: Int): Painter = painterResource(MASCOTS[index.mod(MASCOT_COUNT)])
+
+/** 吉祥物头像 (圆形): seed 决定用哪一张。 */
+@Composable
+fun MascotAvatar(seed: String, size: Dp, modifier: Modifier = Modifier) {
+    Image(mascotPainter(mascotIndex(seed)), seed, modifier.testTag(MASCOT_TAG).size(size).clip(CircleShape), contentScale = ContentScale.Crop)
+}
+
+/** 头像: 有图画图, 是认得出的 Agent 画品牌, 其余画吉祥物 (seed 定一张); 一律圆形。 */
+@Composable
+fun KitAvatar(seed: String, size: Dp, modifier: Modifier = Modifier, image: ImageBitmap? = null, brand: AgentBrand? = null) {
+    when {
+        image != null -> Image(image, seed, modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
+        brand != null -> BrandAvatar(brand, size, modifier)
+        else -> MascotAvatar(seed, size, modifier)
+    }
+}

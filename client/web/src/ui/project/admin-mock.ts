@@ -82,7 +82,7 @@ export function installAdminMock(): void {
     if (path === PATH_INVITES) return { invites: INVITES };
     if (path.startsWith(AVATAR_BASE)) {
       const id = decodeURIComponent(path.slice(AVATAR_BASE.length));
-      return mockAvatar(id, MOCK_USERS.find((u) => u.avatar === id)?.display.slice(-1) ?? "?");
+      return mockAvatar(id);
     }
     return undefined;
   });

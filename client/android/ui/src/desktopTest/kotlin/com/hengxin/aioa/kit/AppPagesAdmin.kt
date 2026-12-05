@@ -39,7 +39,7 @@ private const val MOVE_PICK = "前端群"
 internal fun AdminFace(id: String) = ConvAvatar(mascot(PEOPLE.indexOfFirst { it.id == id } + 3), id, size = 40.dp)
 
 @Composable
-private fun ChatFace(channel: String) = ConvAvatar(mascot(channel.length + 1), channel, size = 40.dp, group = true)
+private fun ChatFace(channel: String) = ConvAvatar(mascot(channel.length + 1), channel, size = 40.dp)
 
 /** 同 App SettingsPageFrame: 琉璃页根 + 页框, 组距 24。 */
 @Composable

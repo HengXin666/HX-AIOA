@@ -13,7 +13,7 @@ import {
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@hx/ui/ui/sheet";
-import { Bot, MessageCircle, X } from "lucide-react";
+import { MessageCircle, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useChats, usePresence, useUser } from "../app/hooks";
 import { api, fill } from "../core/auth";
@@ -25,7 +25,7 @@ import { openDm } from "./chat/SenderCard";
 import { GroupActions } from "./chat/GroupActions";
 import { CtxBots, FavEntry, PROFILE_GROUP, useProfileTitle, usePlaceLine } from "./chat/ProfileParts";
 import { shortTime } from "./ChatList";
-import { UserAvatar } from "./UserAvatar";
+import { KitAvatar } from "./kit";
 import { AgentOnboard } from "./agent/AgentOnboard";
 import { TXT_AGENT_INTRO } from "./agent/onboard-text";
 
@@ -81,7 +81,7 @@ function Inspector({ channel }: { channel: string }) {
   return (
     <div className="flex flex-col gap-5 p-4">
       <div className="flex flex-col items-center gap-2 pt-2 text-center">
-        <UserAvatar id={meta.avatar} name={titleOf(meta)} size="lg" />
+        <KitAvatar id={meta.avatar} name={titleOf(meta)} size="lg" />
         <div className="min-w-0 max-w-full">
           <p className="truncate text-base font-semibold text-foreground">{titleOf(meta)}</p>
           <p className="truncate text-xs text-muted-foreground">
@@ -164,7 +164,7 @@ function Agents({ meta, listening, names, canAdd }: { meta: ChatMeta; listening:
         {!list.length &&
           names.map((n) => (
             <li key={n} className="flex items-center gap-2 text-sm">
-              <Bot className="size-4 shrink-0 text-muted-foreground" />
+              <KitAvatar name={n} seed={n} agent size="xs" />
               <span className="flex-1 truncate text-foreground">{n}</span>
               <Badge variant="outline" dot="success">
                 在听
@@ -222,7 +222,7 @@ function Members({ channel }: { channel: string }) {
         <div className="grid grid-cols-5 gap-y-2">
           {items.slice(0, STRIP).map((m) => (
             <button key={m.id} type="button" onClick={() => setAll(true)} className="flex min-w-0 flex-col items-center gap-1" title={m.display || m.name}>
-              <UserAvatar id={m.avatar} name={m.display || m.name} online={online ? on.has(m.id) : undefined} />
+              <KitAvatar id={m.avatar} name={m.display || m.name} online={online ? on.has(m.id) : undefined} />
               <span className="w-full truncate text-center text-[11px] text-muted-foreground">{m.display || m.name}</span>
             </button>
           ))}
@@ -231,7 +231,7 @@ function Members({ channel }: { channel: string }) {
       {all && <ul className="flex flex-col gap-1">
         {items.map((m) => (
           <li key={m.id} className="group flex items-center gap-2 rounded-md px-1 py-1 hover:bg-muted/60">
-            <UserAvatar id={m.avatar} name={m.display || m.name} size="sm" online={online ? on.has(m.id) : undefined} />
+            <KitAvatar id={m.avatar} name={m.display || m.name} size="sm" online={online ? on.has(m.id) : undefined} />
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm text-foreground">{m.display || m.name}</p>
               <p className="truncate text-xs text-muted-foreground">

@@ -16,8 +16,6 @@ import com.hengxin.aioa.kit.Wallpaper
 import com.hengxin.aioa.kit.animateLiuli
 import com.hengxin.aioa.kit.liuliPalette
 import com.hengxin.aioa.kit.liuliSource
-import com.hengxin.aioa.ui.cloudagent.AvatarImage
-import com.hengxin.aioa.ui.cloudagent.avatarIndex
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -38,9 +36,6 @@ fun rememberLiuli(wall: Wallpaper?): LiuliPalette? {
     val p by produceState<LiuliPalette?>(null, img) { value = img?.let { withContext(Dispatchers.Default) { liuliPalette(liuliSource(it)) } } }
     return animateLiuli(p)
 }
-
-/** 吉祥物头像 (看板娘, 按 key 固定一张), 给 kit 的 LocalMascot。 */
-val Mascot: @Composable (String, Dp) -> Unit = { key, size -> AvatarImage(avatarIndex(key), size) }
 
 /** 系统 "减少动画": 开发者选项里动画缩放为 0 时只留淡入淡出。 */
 @Composable

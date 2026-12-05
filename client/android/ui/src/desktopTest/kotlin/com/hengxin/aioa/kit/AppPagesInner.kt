@@ -20,9 +20,9 @@ import androidx.compose.ui.unit.dp
 // 复刻 app/.../ui 的非资源类内部页 (AgentPage, cloudagent/CaAccountList + CaAccountInfo, todo/TodoBoard, groupinfo/*) 的排法, 假数据
 private val ROW_INSET = 68.dp
 
-/** 首字头像: App 里是图片头像, 截图用玻璃底座 + 首字代替。 */
+/** 成员 / 群头像: 同 App 的 ChatAvatar, 没图时 kit 吉祥物 (名字定一张)。 */
 @Composable
-internal fun Face(name: String) = GlassBox { Text(name.take(1), Aioa.colors.text, 15, weight = FontWeight.SemiBold) }
+internal fun Face(name: String) = MascotAvatar(name, META_LEAD)
 
 /** 小标题 + MetaGroup (App 里的 GiSection / 搜索结果分组)。 */
 @Composable
@@ -197,8 +197,8 @@ fun GroupSettingsShot() {
                 }
             }
             ShotSection("Agent", 2, action = "接入") {
-                MetaRow("Codex", "监听中 · 读 3 个群", lead = { GlassGlyph("bot", chartPalette().teal) }, end = { SoftTag("监听中", c.success) })
-                MetaRow("Claude", "每天 09:00", lead = { GlassGlyph("bot", chartPalette().amber) }, end = { SoftTag("运行中", chartPalette().teal) })
+                MetaRow("Codex", "监听中 · 读 3 个群", lead = { KitAvatar("codex", META_LEAD, brand = AgentBrand.CODEX) }, end = { SoftTag("监听中", c.success) })
+                MetaRow("Claude", "每天 09:00", lead = { KitAvatar("claude", META_LEAD, brand = AgentBrand.CLAUDE) }, end = { SoftTag("运行中", chartPalette().teal) })
             }
             ShotSection("资料") {
                 MetaRow("群名称", status = "HX-AIOA 开发", end = { MetaChevron() })

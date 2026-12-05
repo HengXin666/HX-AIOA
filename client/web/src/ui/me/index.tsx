@@ -6,7 +6,7 @@ import { link, nav } from "../../app/router";
 import { EmptyState, PageHeader, TwoPane } from "../kit/Panes";
 import type { AreaProps } from "../Shell";
 import { KeyRound } from "lucide-react";
-import { UserAvatar } from "../UserAvatar";
+import { KitAvatar } from "../kit";
 import { PROJECT_ICON, useManagesWorkspace, WORKSPACES_ICON } from "../project/me-pages";
 
 // ws: 管理任一工作区才有; hidden: 不进列表, 只能从链接进 (个人信息页 #/me/profile/<账号>), arg 为路径第二段; wide: 内容区放宽 (插件市场的卡片网格)
@@ -47,7 +47,7 @@ export default function MeArea({ loc, layout }: AreaProps) {
     <div className="flex h-full flex-col overflow-y-auto">
       <PageHeader title="我的" />
       <a href={link("me", "profile")} className="mx-3 mt-3 flex items-center gap-3 rounded-xl border border-border bg-card p-3 hover:bg-muted">
-        <UserAvatar id={face} name={user?.display ?? ""} size="lg" />
+        <KitAvatar id={face} name={user?.display ?? ""} size="lg" />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium text-foreground">{user?.display}</span>
           <span className="block truncate text-xs text-muted-foreground">

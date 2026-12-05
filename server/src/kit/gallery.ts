@@ -39,6 +39,7 @@ function sampleRow(now: number, id: string, title: string, value: string, on: bo
 export const KIT_SAMPLES: Record<string, (now: number) => ViewNode[]> = {
   KitPage: () => [ui.text(HOST_ONLY, { tone: "muted", size: "s" })],
   KitBackdrop: () => [ui.text(`${HOST_ONLY} (页头的点阵)`, { tone: "muted", size: "s" })],
+  KitAvatar: () => [ui.text(`${HOST_ONLY} (人, 群, Agent 的头像; 没图是吉祥物)`, { tone: "muted", size: "s" })],
   KitBrandMark: () => [ui.text(`${HOST_ONLY} (页头与空页的 HX 字标)`, { tone: "muted", size: "s" })],
   KitBlock: () => [ui.section("一块区域", [ui.text("区域里的内容")])],
   KitFold: () => [ui.section("账号", [ui.kv([ui.cell("账号", "a1 133***4653"), ui.cell("今日", "12 / 100")])], { summary: "a1 在用 · 今日 12 / 100", fold: true })],

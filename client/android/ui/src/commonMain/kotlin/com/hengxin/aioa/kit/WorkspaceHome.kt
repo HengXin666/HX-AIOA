@@ -65,7 +65,7 @@ fun HomeTopBar(title: String, onAvatar: () -> Unit, photo: ImageBitmap?, mascotK
         }
         Box(Modifier.testTag(HOME_AVATAR_TAG).size(AVATAR).clip(CircleShape).liuliPress(onAvatar)) {
             if (photo != null) Image(photo, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            else LocalMascot.current?.invoke(mascotKey, AVATAR)
+            else MascotAvatar(mascotKey, AVATAR)
         }
     }
 }

@@ -1,5 +1,5 @@
 // HX-UI: 无对应件。Agent 品牌头像 (#256): 与 Web client/web/src/agentgui/brands.ts 同一份 24x24 路径 (Simple Icons 16.39, CC0-1.0; GitHub Copilot 标注 MIT), 只作标识用。
-// 圆形: 有品牌色的铺品牌色 + 白字形, 没有的铺白 + 黑字形; 认不出品牌时调用方用吉祥物图, 不画通用机器人图标。
+// 圆形: 有品牌色的铺品牌色 + 白字形, 没有的铺白 + 黑字形; 认不出品牌时用 KitAvatar 的吉祥物图, 不画通用机器人图标。
 package com.hengxin.aioa.kit
 
 import androidx.compose.foundation.Canvas
@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,9 +61,6 @@ private val KEY_TINTS = listOf(
 
 /** 按名字或 id 取固定配色 (标签, 图例, 发言人色)。 */
 fun keyTint(key: String): Color = KEY_TINTS[key.hashCode().mod(KEY_TINTS.size)]
-
-/** 吉祥物头像 (看板娘图在 App 资源里, 由 App 根提供): key 决定用哪一张, 画成圆形; 没提供时为 null。 */
-val LocalMascot = staticCompositionLocalOf<(@Composable (String, Dp) -> Unit)?> { null }
 
 /** 圆形品牌头像。 */
 @Composable

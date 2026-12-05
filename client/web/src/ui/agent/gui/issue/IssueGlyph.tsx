@@ -1,6 +1,6 @@
-import { Avatar, AvatarFallback, AvatarGroup, AvatarGroupCount } from "@hx/ui/ui/avatar";
 import { AnimatePresence, m } from "motion/react";
 import { spring } from "@hx/ui/motion";
+import { KitAvatarStack } from "../../../kit";
 import { KIND_TONE, KIND_ZH, labelStyle, type IssueKind, type IssueLabel } from "../../../../agentgui/issue";
 
 const VIEW = "0 0 16 16";
@@ -58,19 +58,10 @@ export function LabelChip({ label, onClick }: { label: IssueLabel; onClick?: () 
 }
 
 const MAX_FACES = 3;
-/** 头像组: 取名字首字母, 超过三人显示 +n */
+const GH_FACE = (login: string) => `https://github.com/${encodeURIComponent(login)}.png?size=48`;
+/** 头像组: GitHub 头像 (拉不到是吉祥物), 超过三人显示 +n */
 export function People({ names, size = "sm" }: { names: string[]; size?: "sm" | "default" }) {
-  if (!names.length) return null;
-  return (
-    <AvatarGroup title={names.join(", ")}>
-      {names.slice(0, MAX_FACES).map((n) => (
-        <Avatar key={n} size={size}>
-          <AvatarFallback className="text-[10px] font-medium">{n.slice(0, 2).toUpperCase()}</AvatarFallback>
-        </Avatar>
-      ))}
-      {names.length > MAX_FACES && <AvatarGroupCount className="text-[10px]">+{names.length - MAX_FACES}</AvatarGroupCount>}
-    </AvatarGroup>
-  );
+  return <KitAvatarStack people={names.map((n) => ({ name: n, seed: n, src: GH_FACE(n) }))} max={MAX_FACES} size={size} />;
 }
 
 /** 评论数: 小气泡 SVG + 数字 */
