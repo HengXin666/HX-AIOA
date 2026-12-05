@@ -1,4 +1,4 @@
-import { CTX_MENTION_PREFIX, PATH_EVENT_BY_SEQ, QUERY_MODE } from "@hx-aioa/protocol";
+import { CTX_SOURCE_TYPE, PATH_EVENT_BY_SEQ, QUERY_MODE } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Bot, CheckSquare, Copy, HardDrive, CornerUpLeft, Forward, ArrowUpRight, Star, Trash2, Undo2 } from "lucide-react";
@@ -56,7 +56,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, owner, act, sele
   const d = m.kind === "event" ? m.data : undefined;
   const html = d?.html ?? (m.kind === "report" ? m.data.html : undefined);
   const hit = !mine && mentionsMe(m);
-  const bot = m.source.id.startsWith(CTX_MENTION_PREFIX);
+  const bot = m.source.type === CTX_SOURCE_TYPE;
   const text = textOf(m);
   const copy = () => void navigator.clipboard.writeText(text).then(() => toast.success("已复制"));
   // 操作: 快捷条 (回复, 复制, 转发, 收藏) 与菜单 (复制, 转发, 存到网盘, 收藏, 回复, 多选, 撤回, 删除) 的顺序与安卓一致
