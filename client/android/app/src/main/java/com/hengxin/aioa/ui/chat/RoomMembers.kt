@@ -233,7 +233,7 @@ fun InviteDialog(inv: RoomInvite, title: String, close: () -> Unit) {
         title = { Text("邀请链接") },
         text = {
             Column {
-                Text("发给要邀请的人: 浏览器打开能拉起 App, 没装的按页面提示下载后用邀请码注册。${expiry(inv.expires)}", color = c.textSecondary)
+                Text("发给要邀请的人: 浏览器打开能拉起 App, 没装的按页面提示下载后用邀请码注册。${expiry(inv.expires, inv.maxUses)}", color = c.textSecondary)
                 SelectionContainer(Modifier.padding(top = 8.dp)) { Text(inv.link) }
             }
         },
@@ -248,4 +248,5 @@ fun InviteDialog(inv: RoomInvite, title: String, close: () -> Unit) {
     )
 }
 
-private fun expiry(ts: Long): String = if (ts <= 0) "" else " ${SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(Date(ts))} 前有效。"
+private fun expiry(ts: Long, uses: Int): String = (if (ts <= 0) "" else " ${SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(Date(ts))} 前有效") +
+    (if (uses > 0) ", 最多 $uses 人使用。" else if (ts > 0) "。" else "")

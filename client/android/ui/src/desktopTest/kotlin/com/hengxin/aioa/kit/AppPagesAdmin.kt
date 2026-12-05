@@ -96,10 +96,14 @@ fun ProjectSettingsShot() {
         }
         AdminGroup("域 ${p.domains.size}", action = { TopBarSquare("plus", {}) }) {
             p.domains.forEach { d -> MetaRow(d.name, "${p.chatCount(d.id)} 个群", lead = { GlassGlyph("tag") }, end = { Ellipsis() }) }
+            MetaRow("新建群", "在本项目里建群, 可直接放进域", lead = { GlassGlyph("message-square-plus") }, end = { MetaChevron() })
             MetaRow("移动群", "把本项目的群放进另一个域", lead = { GlassGlyph("arrow-left-right") }, end = { MetaChevron() })
         }
         AdminGroup("成员 ${MEMBERS.size}", action = { TopBarSquare("plus", {}) }) {
             MEMBERS.forEach { m -> MetaRow(NAMES[m.uid]!!.name, NAMES[m.uid]!!.handle, status = roleLabel(m.role), lead = { AdminFace(m.uid) }, end = { Ellipsis() }) }
+        }
+        AdminGroup("邀请") {
+            MetaRow("项目邀请码", "生成码发给要加入的人, 邀请制只能凭码进", lead = { GlassGlyph("key-round") }, end = { MetaChevron() })
         }
         AdminGroup { DangerRow("删除项目") }
     }
