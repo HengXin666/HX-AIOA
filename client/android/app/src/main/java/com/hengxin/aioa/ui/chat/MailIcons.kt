@@ -27,7 +27,6 @@ import com.hengxin.aioa.kit.MascotAvatar
 import com.hengxin.aioa.kit.brandOf
 import com.hengxin.aioa.kit.liuli
 import com.hengxin.aioa.net.ApiCache
-import com.hengxin.aioa.ui.Mascot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
