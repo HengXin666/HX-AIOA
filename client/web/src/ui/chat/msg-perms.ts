@@ -15,7 +15,7 @@ export type MsgPermsInput = {
   hasFile: boolean;
   // 我在这个群的身份 (群资料 role); 没加入或私聊为空
   role?: RoomRole;
-  // 主账号: 服务端把主人当所有群的管理员, 收藏与存网盘的接口也只收主账号
+  // 主账号: 服务端把主人当所有群的管理员
   accountOwner: boolean;
   now: number;
 };
@@ -37,8 +37,9 @@ export const deleteKind = (role: RoomRole | undefined, accountOwner: boolean): D
 
 export function msgPerms(p: MsgPermsInput): MsgPerms {
   return {
-    favorite: p.accountOwner,
-    drive: p.accountOwner && p.hasFile,
+    // 收藏按账号存, 人人都能收藏; 存网盘时子号存进主人授权的文件夹, 没有可写授权由服务端回 403 说明
+    favorite: true,
+    drive: p.hasFile,
     recall: canRecall(p),
     delete: deleteKind(p.role, p.accountOwner),
   };

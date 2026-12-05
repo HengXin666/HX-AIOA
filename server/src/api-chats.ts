@@ -30,7 +30,6 @@ import {
   type ChatCleared,
   type ChatMeta,
   type Envelope,
-  type ChatSyncFrame,
   type OnboardResult,
   type Scope,
 } from "@hx-aioa/protocol";
@@ -41,11 +40,12 @@ import { sayPart } from "./prompts/book";
 import { acked, guideFor } from "./agent-sync";
 import { CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, ERR_NO_RESOURCE, GET, HISTORY_DEFAULT_LIMIT, HISTORY_MAX_LIMIT, PATCH, POST, PUT } from "./constants";
 import { type Core, OWNER, type Principal, ROOM, type ReqCtx, type Route, route } from "./core";
-import { closedRoom, roleIn } from "./room-access";
+import { authorOf, closedRoom, roleIn } from "./room-access";
 import { autoUpgrade } from "./plugins/update";
 import { notePoll, touchAgent } from "./api-presence";
 import { ApiFail, clampInt, etagged, fail, json, readJson } from "./http";
-import { syncChat } from "./chat-sync";
+import { syncChat, syncFavorites } from "./chat-sync";
+import { groupOf } from "./store";
 
 const AGENT_SCOPES: Scope[] = ["messages:send", "events:write"];
 const READ_SCOPE: Scope = "events:read";
@@ -60,11 +60,6 @@ export const baseOf = (u: URL) => (LOCAL_HOSTS.includes(u.hostname) ? u.origin :
 const param = (c: ReqCtx, i: number) => decodeURIComponent(c.params[i] ?? "");
 const notFound = () => fail(404, ERR_NO_RESOURCE, CODE_NOT_FOUND);
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-
-// 收藏只是主人的
-function syncFavorites(core: Core): void {
-  core.sockets.toV1Clients({ t: "chat_sync", topic: "favorites" } satisfies ChatSyncFrame);
-}
 
 export function canRead(core: Core, who: Principal, channel: string): boolean {
   if (who.owner) return true;
@@ -303,17 +298,41 @@ function seqParam(c: ReqCtx): number {
   return n;
 }
 
+// 收藏按账号存: 主人与子号各有各的, Agent key 不收藏
+const favAccount = (c: ReqCtx): string | undefined => (c.who.owner || c.who.member ? authorOf(c.core, c.who) : undefined);
+const forbidden = () => fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
+
+function listFavorites(c: ReqCtx): Response {
+  const account = favAccount(c);
+  if (!account) return forbidden();
+  return etagged(c.req, c.core.chats.favoritesTag(account, c.core.store.head()), () => ({
+    favorites: c.core.chats.favorites(account, (id, seq, channel) => {
+      const ev = c.core.store.get(id) ?? c.core.store.bySeq(seq);
+      const grp = ev ? groupOf(ev) : (channel ?? null);
+      // 退出了的群, 收藏也看不到
+      if (!c.who.owner && (!grp || !canRead(c.core, c.who, grp))) return undefined;
+      return ev;
+    }),
+  }));
+}
+
 function putFavorite(c: ReqCtx): Response {
+  const account = favAccount(c);
+  if (!account) return forbidden();
   const ev = c.core.store.bySeq(seqParam(c));
   if (!ev) return notFound();
-  const fav = c.core.chats.addFavorite(ev);
-  syncFavorites(c.core);
+  const grp = groupOf(ev);
+  if (!c.who.owner && (!grp || !canRead(c.core, c.who, grp))) return forbidden();
+  const fav = c.core.chats.addFavorite(account, ev);
+  syncFavorites(c.core, [account]);
   return json({ favorite: fav });
 }
 
 function deleteFavorite(c: ReqCtx): Response {
-  const ok = c.core.chats.removeFavorite(seqParam(c));
-  if (ok) syncFavorites(c.core);
+  const account = favAccount(c);
+  if (!account) return forbidden();
+  const ok = c.core.chats.removeFavorite(account, seqParam(c));
+  if (ok) syncFavorites(c.core, [account]);
   return json({ ok });
 }
 
@@ -352,11 +371,9 @@ export const CHAT_ROUTES: Route[] = [
   route(GET, PATH_CHAT_AGENT_PROMPT, OWNER, agentPromptOf),
   route(GET, PATH_AGENT_GUIDE, SEND_SCOPE, agentGuideOf),
   route(POST, PATH_AGENT_GUIDE_ACK, SEND_SCOPE, agentAck),
-  route(GET, PATH_FAVORITES, OWNER, (c) =>
-    etagged(c.req, c.core.chats.favoritesTag(c.core.store.head()), () => ({ favorites: c.core.chats.favorites((id, seq) => c.core.store.get(id) ?? c.core.store.bySeq(seq)) })),
-  ),
-  route(PUT, PATH_FAVORITE, OWNER, putFavorite),
-  route(DELETE, PATH_FAVORITE, OWNER, deleteFavorite),
+  route(GET, PATH_FAVORITES, ROOM, listFavorites),
+  route(PUT, PATH_FAVORITE, ROOM, putFavorite),
+  route(DELETE, PATH_FAVORITE, ROOM, deleteFavorite),
   route(PUT, PATH_AVATARS, ROOM, putAvatar),
   route(GET, PATH_AVATAR, ROOM, getAvatar),
   route(GET, PATH_EVENT_BY_SEQ, OWNER, (c) => {

@@ -97,7 +97,7 @@ export type AgentRequest = { name: string; reads?: string[]; mode?: AgentMode } 
 export const AGENT_ACTIVE_STEP_MS = 120_000;
 export const MAX_AGENT_TASK = 2000;
 export type AgentAck = { version: string };
-// 收藏按引用: ev 是原消息的当前版本; gone 表示原消息已撤回 / 删除 / 清空, ev 只剩收藏时的摘要
+// 收藏按账号存, 按引用: ev 是原消息的当前版本; gone 表示原消息已撤回 / 删除 / 清空, ev 只剩收藏时的摘要
 export type Favorite = { seq: number; saved: number; ev: Envelope; gone?: boolean };
 // 接入 / 重新接入结果, 只给这一次: prompt 一段接入语 (文档链接, 任务, 密钥), key 另给一份方便单独复制
 export type OnboardResult = { agent: ChatAgent; prompt: string; key: string };

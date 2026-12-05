@@ -22,7 +22,7 @@ import { parseInfo } from "../chat/info/model";
 const NOW = Date.now();
 const MIN = 60_000;
 const CH = "dev-room";
-// &as=member: 我是子号且只是群成员 (消息菜单没有收藏 / 存网盘, 删除只删本机, 撤回只限自己 2 分钟内)
+// &as=member: 我是子号且只是群成员 (删除只删本机, 撤回只限自己 2 分钟内)
 const AS_MEMBER = new URLSearchParams(location.search).get("as") === "member";
 const ME = { id: "u1", name: "hx", display: "HX", role: AS_MEMBER ? "member" : "owner" };
 const JOIN = new URLSearchParams(location.search).has("join");
