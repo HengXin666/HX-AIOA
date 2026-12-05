@@ -6,7 +6,7 @@ const { TODO_COLL, TODO_PLUGIN, checkTodoBody, parseTodoInput } = await import("
 const { addEvery, nextDue, fireAt } = await import("../src/plugins/todo-plan");
 const { normTodo, TodoStore } = await import("../src/plugins/todos");
 const { PDataStore } = await import("../src/plugins/pdata");
-const { TodoRemind } = await import("../src/plugins/todo-remind");
+const { TodoRemind, TODO_AT } = await import("../src/plugins/todo-remind");
 const { Timers } = await import("../src/timers");
 const { ahead, localTime, remindKey } = await import("../src/plugins/todo-notice");
 
@@ -89,7 +89,7 @@ test("旧接口 upsert: 计划字段可写可清, 缺截止的提醒被拒", () 
 
 test("提醒: 只发 (上次, 现在] 之间的, 完成的和停用账号的不发, 发完排下一个", async () => {
   const sql = memSql();
-  const pdata = new PDataStore(sql);
+  const pdata = new PDataStore(sql, { [TODO_PLUGIN]: TODO_AT });
   const storage = fakeStorage();
   const timers = new Timers(storage);
   const sent: string[] = [];
@@ -152,7 +152,7 @@ test("GitHub 同步: 关联了已关闭 issue 的周期待办不跟着完成推�
 
 test("提醒: 写入时提醒时刻已过的不补发", async () => {
   const sql = memSql();
-  const pdata = new PDataStore(sql);
+  const pdata = new PDataStore(sql, { [TODO_PLUGIN]: TODO_AT });
   const storage = fakeStorage();
   const sent: string[] = [];
   const remind = new TodoRemind(pdata, new Timers(storage), storage, async (d) => void sent.push(d.id), () => true);

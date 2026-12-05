@@ -8,7 +8,7 @@
 - 通用插件数据 `pdata` 是一张所有账号, 所有插件共用的表; 服务端插件 (L2a) 可以另建自己的表, 表名加 `p_<插件>_` 前缀。
 - CF 按读行, 写行, 存储量计费, 不按表数。读行等于扫描行数, 与整表多大无关; 写一行时每个涉及的索引各多算一行 ([D1 计费](https://developers.cloudflare.com/d1/platform/pricing/), DO SQLite 的行读写口径与它相同, 见 [DO 计费](https://developers.cloudflare.com/durable-objects/platform/pricing/))。
 - 所以分不分表本身不改变额度: 同样走主键前缀的查询, 共用表和分表读写行一样。改变额度的是每次查询扫多少行, 以及每次写更新几个索引。
-- `pdata` 现在真正的开销在两条按 (账号, 插件) 的统计: 每次写都要扫这个插件在这个账号下的全部行 (见第 4 节)。行数接近上限时, 读行额度比写行额度先耗尽。
+- `pdata` 每次写只按主键与索引读几行, 与这个插件在这个账号下有多少行无关 (#379, 见第 4 节); 改之前每次写要扫这个 (账号, 插件) 的全部行, 行数接近上限时读行额度比写行额度先耗尽。
 - 高频追加的数据 (价格历史, 指标点, 日志) 不放 `pdata`, 自建表, 主键按 (主体, 时间) 排。
 
 ## 2. 数据放在哪
@@ -30,9 +30,11 @@ DO 的 KV 方法存在一张隐藏的 SQLite 表里, `get` / `put` / `delete` / 
 
 | 表 | 主键 | 一行是什么 | 代码 |
 |---|---|---|---|
-| `pdata` | `(acct, plugin, coll, id)`; 另有索引 `pdata_coll_rev (acct, plugin, coll, rev)` | 集合里的一条数据, `body` 是 JSON 文本; 删除留墓碑 (`deleted = 1`, `body = NULL`) | `server/src/plugins/pdata.ts` 第 36-39 行 |
-| `pdata_seq` | `(acct, plugin)` | 清除数据时记下的 rev 下限, 平时不写 | 同上第 41 行, `purge` |
-| `pdata_gc` | `(acct, plugin)` | 被回收墓碑的最大 rev, `since` 比它小的增量要整份重拉 | 同上第 43 行, `recycle` / `purge` |
+| `pdata` | `(acct, plugin, coll, id)`; 另有索引 `pdata_coll_rev (acct, plugin, coll, rev)` 与只收墓碑的部分索引 `pdata_tomb (acct, plugin, rev) WHERE deleted = 1` | 集合里的一条数据, `body` 是 JSON 文本; 删除留墓碑 (`deleted = 1`, `body = NULL`) | `server/src/plugins/pdata.ts` 第 46-51 行 |
+| `pdata_seq` | `(acct, plugin)` | `rev` 是清除时记下的 rev 下限; `n` 是行数 (含墓碑), 只在新建, 回收墓碑, 清除时写 | 同上第 53-57 行, `put` / `importRow` / `purge`; 旧库升级时按现有行补 `n` |
+| `pdata_gc` | `(acct, plugin)` | 被回收墓碑的最大 rev, `since` 比它小的增量要整份重拉 | 同上第 59 行, `recycle` / `purge` |
+| `pdata_at` | `(acct, plugin, coll, id)`, `WITHOUT ROWID`; 索引 `pdata_at_at (plugin, coll, at)` | 声明了 `pdata.at` 的服务端插件 (现在只有待办) 一行的到点时刻, 写入时同步 | 同上第 60-61 行, `keyAt` / `due` |
+| `pdata_at_v` | `plugin` | 到点规则的版本, 变了 (含第一次) 就整份重算这个插件的 `pdata_at` | 同上第 62 行, `rebuildAt` |
 | `plugin_setting` | `(acct, plugin, k)` | settings 扩展点上一个设置值, 只在改设置时写 | `server/src/plugins/settings.ts` |
 | `plugin_sense` | `(acct, plugin)` | 手机感知要求 | `server/src/plugins/sense-store.ts` |
 | `plugin_enable` 等 | 见代码 | 启用, 改选, 白名单, 信任, 共享 | `server/src/plugins/allow-store.ts`, `trust-store.ts`, `share-store.ts` |
@@ -60,27 +62,32 @@ DO 的 KV 方法存在一张隐藏的 SQLite 表里, `get` / `put` / `delete` / 
 
 ## 4. 每种写法花多少行
 
-按 `pdata.ts` 的语句与 SQLite 查询计划估算, `N` 是这个账号在这个插件下的 `pdata` 行数 (含墓碑, 不超过 2000)。查询计划见本 PR 的评论, 用 `EXPLAIN QUERY PLAN` 在同样的表结构上跑出。
+按 `pdata.ts` 的语句与 SQLite 查询计划估算, `N` 是这个账号在这个插件下的 `pdata` 行数 (含墓碑, 不超过 2000), `c` 是这个插件在这个账号下用到的集合数 (一般 1 到 3)。`server/test/pdata-cost.test.ts` 记下每种写法执行的语句, 用 `EXPLAIN QUERY PLAN` 断言没有一步随 N 变多 (扫表, 或只按 `(acct, plugin)` 前缀走索引却既没有 `LIMIT` 也不是取索引下一列的 `MIN` / `MAX`), 并断言 N 从 10 到上限每种写法的语句数一样。
 
 | 操作 | 读行 | 写行 | 为什么 |
 |---|---|---|---|
 | 读一行 `get` | 1 | 0 | 主键精确查找 |
 | 增量列表 `list(since)` | 返回行数 + 1 (再加 `pdata_gc` 1 行) | 0 | 走 `pdata_coll_rev` 的 `(acct, plugin, coll, rev > ?)` 范围 |
 | 待办按群 `withPrefix` | 该前缀下的行数 | 0 | 主键范围 `id >= ? AND id < ?` |
-| 新建一行 `put` | 约 2N + 3 | 3 | `count` 的 `COUNT(*)` 与 `maxRev` 的 `MAX(rev)` 都只能按 `(acct, plugin)` 扫覆盖索引, 跨集合求 `MAX(rev)` 不能一步定位; 写表 1 行, 主键索引 1 行, `pdata_coll_rev` 1 行 |
-| 改已有一行 `put` | 约 N + 3 | 2 | 只有 `maxRev` 扫 N 行; `rev` 变了, 写表 1 行加 `pdata_coll_rev` 1 行, 主键列没变 |
-| 内容没变的 `put` | 1 | 0 | 先比较 `body`, 一样就不写 (`pdata.ts` 第 100 行) |
-| 删除 (写墓碑) `remove` | 约 N + 3 | 2 | 同改一行 |
-| 满了新建 (回收墓碑) | 约 3N + 5 | 约 7 | 多一次按 `(acct, plugin)` 找最早墓碑 (还要临时排序), 删墓碑 3 行, `pdata_gc` upsert 1 行 |
-| 清除 `purge` | 约 2N + 2 | 约被删行数 x 3, 加 `pdata_seq` / `pdata_gc` 各一两行 | `maxRev` 扫一遍, `DELETE` 再扫一遍; 每删一行连两个索引各算一行 |
+| 新建一行 `put` | 约 2c + 5 | 4 | 行数从 `pdata_seq.n` 取 1 行; 最大 rev 按集合逐个跳着取 (`MAX_REV_SQL`, 每步走 `pdata_coll_rev` 一步定位); 写表 1 行, 主键索引 1 行, `pdata_coll_rev` 1 行, `pdata_seq` 1 行 (这个插件在这个账号下第一次写是 2 行) |
+| 改已有一行 `put` | 约 2c + 5 | 2 | 同上取最大 rev; `rev` 变了, 写表 1 行加 `pdata_coll_rev` 1 行, 行数没变不写 `pdata_seq` |
+| 内容没变的 `put` | 1 | 0 | 先比较 `body`, 一样就不写 |
+| 删除 (写墓碑) `remove` | 约 2c + 5 | 3 | 同改一行, 多 `pdata_tomb` 1 行; 复活墓碑同样是 3 行 |
+| 满了新建 (回收墓碑) | 约 2c + 8 | 约 9 | 最早的墓碑走 `pdata_tomb` 一步定位; 删墓碑 4 行 (表, 主键, 两个索引), `pdata_gc` upsert 1 行, 再加新建的 4 行 |
+| 清除 `purge` | 约 N + 2c + 3 | 约被删行数 x 3 (墓碑 x 4), 加 `pdata_seq` / `pdata_gc` 各一两行 | `DELETE` 扫一遍要删的行; 每删一行连各个索引各算一行 |
+| 带到点时刻的集合 (待办) | 每次写再加 1 | 时刻没变 0, 变了 2 (`pdata_at` 与它的索引) | `keyAt` 先按主键读旧时刻, 一样就不写 |
 | 设置改一个值 | 0 到 1 | 1 到 2 | `ON CONFLICT DO UPDATE` 一行, 主键索引视是否新键 (`settings.ts`) |
 | DO KV `get` / `put` | 每个键 1 | 每个键 1 | 隐藏表, 见第 2 节 |
 
-N 取 2000 时, 新建一行约读 4000 行, 改一行约读 2000 行。
+一个集合 (c = 1) 时每次写约读 7 行, N 取 2000 也一样; 改之前 N 取 2000 时新建一行约读 4000 行, 改一行约读 2000 行。代价是新建多写 1 行 (`pdata_seq.n`), 删除与复活多写 1 行 (`pdata_tomb`), 改已有行不变。
 
-### 4.1 和整表大小有关的那一条
+### 4.1 待办提醒
 
-待办提醒排程 `TodoRemind.plan` 调 `PDataStore.allWith` (`server/src/plugins/todo-remind.ts` 的 `rows`, `pdata.ts` 的 `allWith`): `WHERE plugin = ? AND coll = ?` 不以 `acct` 开头, 用不上主键与索引, 查询计划是 `SCAN pdata`, 读行等于整张 `pdata` 表的行数 (所有账号, 所有插件)。`json_extract` 的筛选在扫描之后做, 不省读行。每次待办写入都会经 `core.pdata.changed` 触发一次 (`server/src/plugins/todo-plugin.ts`, 同一轮里多次变动合成一次), 闹钟到点再扫两次 (`fire` 取到点的行, 再 `plan` 排下一个)。这是目前唯一一处共用表变大会直接变贵的地方; 自建表不受它影响。
+待办提醒排程 `TodoRemind.plan` 与到点 `fire` 不读 `pdata`, 读 `pdata_at` (`server/src/plugins/todo-remind.ts` 的 `rows`, `pdata.ts` 的 `due`): `WHERE plugin = ? AND coll = ? AND at > ?` 走 `pdata_at_at`, 按时刻排, 排程取到第一个启用着的账号的行就停, 读行约等于跳过的停用账号行数 + 1; 到点读 (上次, 现在] 里的行, 每行再按主键取一次 `body`。到点时刻由待办插件声明 (`todo-plugin.ts` 的 `pdata.at`, 即 `TODO_AT`: 有截止, 有提醒, 没完成, 且写入时还没过), 内核在每次写, 删, 清除, 删号时同步。
+
+改之前排程走 `PDataStore.allWith`, `WHERE plugin = ? AND coll = ?` 不以 `acct` 开头, 查询计划是 `SCAN pdata`, 每次待办变动与每次到点都读整张 `pdata` 表 (所有账号, 所有插件)。`allWith` 现在只剩一次性迁移在用 (`server/src/chat-ids-migrate.ts`)。
+
+升级时 `pdata_at_v` 里没有待办的版本, 第一次唤醒按现有待办整份算一遍 (扫一次表), 之后只在 `TODO_AT.v` (即 `PLAN_VERSION`) 改了时重算。
 
 ## 5. 对照免费额度
 
@@ -88,20 +95,20 @@ N 取 2000 时, 新建一行约读 4000 行, 改一行约读 2000 行。
 
 | 场景 | 每天次数 | 读行 / 天 | 写行 / 天 | 占目标 (读 25 万 / 写 5 千) |
 |---|---|---|---|---|
-| 小集合 (N = 100) 每天改 500 次 | 500 | 约 5 万 | 1000 | 读 20%, 写 20% |
-| 大集合 (N = 2000) 每天改 500 次 | 500 | 约 100 万 | 1000 | 读 400% (过红线), 写 20% |
-| 大集合 (N = 2000) 每天新建 100 行 | 100 | 约 40 万 | 300 | 读 160%, 写 6% |
+| 小集合 (N = 100) 每天改 500 次 | 500 | 约 3500 | 1000 | 读 1.4%, 写 20% |
+| 大集合 (N = 2000) 每天改 500 次 | 500 | 约 3500 | 1000 | 读 1.4%, 写 20% |
+| 大集合 (N = 2000) 每天新建 100 行 | 100 | 约 700 | 400 | 读 0.3%, 写 8% |
 | 自建时序表, 主键 `(主体, ts)`, 每 5 分钟每个主体一个点, 20 个主体 | 5760 | 个位数 / 次 | 5760 (WITHOUT ROWID) 到 11520 | 写 115% 到 230% |
 | 同上, 改成每 30 分钟一个点 | 960 | 个位数 / 次 | 960 (WITHOUT ROWID) | 写 19%; 省额度靠降频率, 不靠分表 |
 
-读法: 大集合上的 `pdata` 写入先撞读行额度, 不是写行额度。存储一般不是瓶颈: 一个 (账号, 插件) 的 `pdata` 最多 2000 x 16000 字, 约 32 MB (按 ASCII 计, 中文按 UTF-8 约 3 倍)。
+读法: `pdata` 写入的读行与集合大小无关, 先撞的是写行额度; 改之前 (#379 前) 大集合每天改 500 次约读 100 万行, 新建 100 行约读 40 万行, 都过红线。存储一般不是瓶颈: 一个 (账号, 插件) 的 `pdata` 最多 2000 x 16000 字, 约 32 MB (按 ASCII 计, 中文按 UTF-8 约 3 倍)。
 
 ## 6. 该用哪一种
 
 | 数据 | 用 | 理由 |
 |---|---|---|
 | 用户编辑的条目 (待办, 清单, 笔记, 看板卡片), 要多端增量同步, 要乐观锁, 要按资源共享 | `pdata` | 现成的 `ver` 乐观锁, 墓碑, `since` 增量, `pdata_sync` 推送, 共享与权限; 不用写服务端代码 |
-| 行数会长到几百上千且常改的集合 | 控制行数 (清掉不用的旧行), 或改自建表 | `pdata` 每次写的读行随 N 线性增长 (第 4 节), 自建表按主键写只读 1 行 |
+| 行数会长到几百上千且常改的集合 | 仍可用 `pdata`, 但行数到不了 2000 上限以上; 超过上限或要按别的列查就改自建表 | `pdata` 每次写的读行与行数无关 (第 4 节), 但每行连索引写 2 到 4 行, 且有 2000 行上限 |
 | 高频追加的时序数据 (价格历史, 指标点), 要按时间范围查或汇总 | 自建表, 主键 `(主体, ts)`, 优先 `WITHOUT ROWID`, 不另加索引 | 写一行只算 1 到 2 行, 按时间范围查走主键前缀 |
 | 每个账号一份的少量状态 (进行中的行程, 上次位置) | 自建表一行一账号 (如地铁的 `trip` / `fix`) | 一次读写 1 行 |
 | 整个插件一个的单值 (游标, 版本标记) | `ctx.storage` KV | 1 行读写, 不用建表 |
@@ -116,10 +123,11 @@ N 取 2000 时, 新建一行约读 4000 行, 改一行约读 2000 行。
 - 每个索引都让每次写入多算一行; 查询都能走主键前缀就不加索引。
 - 每条查询都以账号列开头, 否则就是全表扫。
 
-## 7. 可以做的优化 (未做)
+## 7. 已做的优化与取舍 (#379)
 
-- 计数与最大 rev 存进 `pdata_seq`, 每次写入顺手更新: 每次写多 1 行写入, 省掉 N 到 2N 行读; 代价是 `pdata_seq` 从 "只在清除时写" 变成每次都写 (`pdata.ts` 第 63 行注释写的正是当初为了省写入没这么做)。
-- 加索引 `(acct, plugin, rev)`: `MAX(rev)` 变成一步定位, 但 `COUNT(*)` 仍要扫 N 行, 且每次新建与改动多 1 行写入。
-- 待办提醒的全表扫描: 给 `allWith` 一个能用上的索引 (如 `(plugin, coll)` 开头), 或把下一次提醒时刻记在待办插件自己的表里。
+- 最大 rev 不存, 按集合逐个跳着取 (每步一步定位, 读行只和集合数有关): 改已有行不用多写一行; 只有行数 `n` 存进 `pdata_seq`, 在新建, 回收, 清除时顺手写。没选 "最大 rev 也存进 `pdata_seq`", 因为那样每次改动都多 1 行写入, 而写行才是先撞的额度。
+- 没加 `(acct, plugin, rev)` 索引: 它只能让 `MAX(rev)` 一步定位, `COUNT(*)` 仍要扫 N 行, 且每次新建与改动都多 1 行写入。
+- 回收墓碑用只收墓碑的部分索引 `pdata_tomb`: 改活行不碰它, 删除与复活多 1 行写入, 换来满了以后每次新建不再读 N 行。
+- 待办提醒用内核维护的 `pdata_at`, 不给 `allWith` 加 `(plugin, coll)` 索引: 后者每次仍要读全部账号的全部待办; 到点时刻由插件经 `pdata.at` 声明, 内核不点名待办。
 
-改之前先用 `GET /api/v1/cf/sql` 量一下现在的 `pdata` 入口到底花了多少行, 再决定。
+上线后用 `GET /api/v1/cf/sql` 按 "入口 + 语句" 核对上面的估算。

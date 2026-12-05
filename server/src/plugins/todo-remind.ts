@@ -1,11 +1,11 @@
-import { TODO_COLL, TODO_PLUGIN, type TodoBody } from "@hx-aioa/protocol";
+import { TODO_COLL, TODO_PLUGIN, type PDataItem, type TodoBody } from "@hx-aioa/protocol";
 import type { Timers } from "../timers";
-import type { PDataStore } from "./pdata";
+import type { PDataAt, PDataDue, PDataStore } from "./pdata";
 import { fireAt } from "./todo-plan";
 
 export const TIMER_TODO = "todo_remind";
 const KEY_LAST = "todo_remind_last";
-// 排程规则的版本: 规则 (fireAt 等) 改了就加一, 部署后第一次唤醒重排一次; 平时唤醒不再扫待办 (#169)
+// 排程规则的版本: 规则 (fireAt 等) 改了就加一, 部署后第一次唤醒重算到点时刻并重排一次 (#169)
 const KEY_PLANNED = "todo_remind_planned";
 const PLAN_VERSION = 1;
 // 停机或休眠太久错过的提醒: 超过 6 小时就不补发了, 免得一次冒出一堆过时的
@@ -13,13 +13,24 @@ const STALE_MS = 6 * 3_600_000;
 // 写入时提醒时刻已经过去的不发 (留一分钟给 "马上到点" 的); 发送失败 5 分钟后重试
 const EDIT_GRACE_MS = 60_000;
 const RETRY_MS = 5 * 60_000;
-const PLAN_FIELDS = ["due", "remind"];
+// 按到点时刻一页取多少行: 只有停用账号的行会被跳过, 一般第一行就是
+const PAGE = 16;
+const END = Number.MAX_SAFE_INTEGER;
+
+/** 待办行的到点时刻, 内核记进 pdata_at (#379): 有提醒时刻且写入时还没过 (新建时就过了的不补)。 */
+export const TODO_AT: PDataAt = {
+  v: PLAN_VERSION,
+  of: (coll: string, item: PDataItem) => {
+    const at = coll === TODO_COLL ? fireAt(item.body as TodoBody) : null;
+    return at !== null && at > item.updated - EDIT_GRACE_MS ? at : null;
+  },
+};
 
 export type Due = { acct: string; id: string; body: TodoBody; at: number; updated: number };
 export type RemindPost = (d: Due) => Promise<void>;
 
 /**
- * 待办到点提醒 (#105): 所有账号的待办里取最早一个还没提醒过的时刻, 挂在 DO 共用的闹钟上;
+ * 待办到点提醒 (#105): 所有账号的待办里取最早一个还没提醒过的时刻 (按 pdata_at 索引取, 不扫整表), 挂在 DO 共用的闹钟上;
  * 到点把 (上次, 现在] 之间该提醒的逐条发成系统消息, 再排下一个。只记一个 "上次提醒到哪" 的时间戳, 不逐条落库。
  */
 export class TodoRemind {
@@ -59,21 +70,23 @@ export class TodoRemind {
     return now;
   }
 
-  // 该提醒的行: 有提醒时刻, 晚于上次提醒到的位置, 且写入时还没过 (新建时就过了的不补), 账号启用着
-  private rows(last: number): Due[] {
-    return this.pdata.allWith(TODO_PLUGIN, TODO_COLL, PLAN_FIELDS).flatMap(({ acct, item }) => {
-      const body = item.body as TodoBody;
-      const at = fireAt(body);
-      if (at === null || at <= Math.max(last, item.updated - EDIT_GRACE_MS) || !this.enabled(acct)) return [];
-      return [{ acct, id: item.id, body, at, updated: item.updated }];
-    });
+  // 到点时刻在 (after, until] 里且账号启用着的行, 按时刻排; first 为真时找到一条就停
+  private rows(after: number, until: number, first: boolean): PDataDue[] {
+    const out: PDataDue[] = [];
+    for (let off = 0; ; off += PAGE) {
+      const page = this.pdata.due(TODO_PLUGIN, TODO_COLL, after, until, PAGE, off);
+      for (const d of page) {
+        if (!this.enabled(d.acct)) continue;
+        out.push(d);
+        if (first) return out;
+      }
+      if (page.length < PAGE) return out;
+    }
   }
 
   async plan(): Promise<number | null> {
     const last = await this.last();
-    let next = Infinity;
-    for (const d of this.rows(last)) if (d.at < next) next = d.at;
-    const want = Number.isFinite(next) ? next : undefined;
+    const want = this.rows(last, END, true)[0]?.at;
     // 和已挂的一样就不写, 冷启动也不多一次写入
     if ((await this.timers.get(TIMER_TODO)) === want) return want ?? null;
     if (want === undefined) await this.timers.clear(TIMER_TODO);
@@ -84,11 +97,13 @@ export class TodoRemind {
   /** 闹钟到了: 发 (上次, 现在] 之间的提醒; 返回发了几条。 */
   async fire(now = Date.now()): Promise<number> {
     const last = await this.last();
-    const due = this.rows(last).filter((d) => d.at <= now);
     let sent = 0;
     let failedAt: number | null = null;
-    for (const d of due.sort((a, b) => a.at - b.at)) {
-      if (now - d.at > STALE_MS) continue;
+    for (const r of this.rows(last, now, false)) {
+      if (now - r.at > STALE_MS) continue;
+      const item = this.pdata.get(r.acct, TODO_PLUGIN, TODO_COLL, r.id);
+      if (!item || item.deleted) continue;
+      const d: Due = { ...r, body: item.body as TodoBody, updated: item.updated };
       try {
         await this.post(d);
         sent++;
