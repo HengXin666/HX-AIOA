@@ -152,6 +152,7 @@ function route(url: URL): unknown {
   const ws = /\/workspaces\/([^/]+)\/members$/.exec(path);
   if (ws) return { members: (WS_MEMBERS[decodeURIComponent(ws[1]!)] ?? []).map((member) => ({ member, role: "member", joined: NOW })) };
   if (path.includes("/members")) return { members: MEMBERS };
+  if (/\/users\/[^/]+\/rooms$/.test(path)) return { channels: [CH, "dev-other"] };
   if (path.endsWith("/presence")) return { online: ["u2", "u_xm"], seen: { u_xh: NOW - 90 * MIN } };
   if (path.endsWith("/senders")) return { senders: [] };
   if (path.endsWith("/projects")) return VIEW;
