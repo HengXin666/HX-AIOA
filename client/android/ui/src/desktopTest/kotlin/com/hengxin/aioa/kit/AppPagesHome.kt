@@ -44,7 +44,7 @@ internal data class FakeConv(
     val channel get() = if (group) title else "dm:$title"
 }
 
-// 每个会话只属于一个项目 (#334): 群在 SHOT_PROJECTS 的某个项目里 (邮件是未归类的来源), 单聊与 Agent 只在私聊
+// 每个会话只属于一个项目 (#334): 群在 SHOT_PROJECTS 的某个项目里 (邮件在我的项目), 单聊与 Agent 只在私聊
 internal val CONVS = listOf(
     FakeConv("发布群", "阿杰", "@恒心 v0.9 的 release notes 帮看一眼", "22:41", 3, face = Face.MASCOT, mascot = 2, group = true),
     FakeConv("Codex", null, "改好了, 等你看 diff", "22:36", pinned = true, face = Face.BRAND),
@@ -155,7 +155,7 @@ private fun HomeBody(s: HomeState) {
     }
 }
 
-/** 私聊与未归类的首页: 我有的会话里属于它的, 按最近 (同 App homeChannels)。 */
+/** 私聊的首页: 我有的单聊, 按最近 (同 App homeChannels)。 */
 internal fun shotHome(project: String): List<String> = SHOT_PROJECTS.homeChannels(project, CONVS.map { it.channel })
 
 @Composable

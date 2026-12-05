@@ -7,7 +7,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** 切换树 (#309): 只到项目一层, 私聊与未归类固定在上, 星标只在项目上; 没有跨项目的总线 (#334)。 */
+/** 切换树 (#309): 只到项目一层, 私聊固定在上, 星标只在项目上; 没有跨项目的总线 (#334), 没有未归类 (#354)。 */
 class ProjectTreeTest {
     private fun ws(id: String, name: String, ord: Int) = WorkspaceView(id, name, false, ord, true, false, CreateOption.NO)
     private fun proj(id: String, ws: String, ord: Int, chats: List<PlaceView> = emptyList(), role: ProjectRole? = ProjectRole.MEMBER, access: ProjectAccess = ProjectAccess.WORKSPACE, status: ProjectStatus = ProjectStatus.ACTIVE, domains: List<DomainView> = emptyList()) =
@@ -29,7 +29,7 @@ class ProjectTreeTest {
     @Test
     fun 两层_工作区按序_项目按序_私聊不进工作区() {
         val t = view.switchTree(latest, DM_PROJECT_ID)
-        assertEquals(listOf(DM_PROJECT_ID, UNCLASSIFIED_ID), t.fixed.map { it.id })
+        assertEquals(listOf(DM_PROJECT_ID), t.fixed.map { it.id })
         assertEquals(listOf("HX-OA", "家里"), t.groups.map { it.name })
         assertEquals(listOf("产品组", "开发组", "测试组"), t.groups[0].projects.map { it.id })
         assertTrue(t.fixed[0].current)
@@ -47,9 +47,20 @@ class ProjectTreeTest {
     }
 
     @Test
-    fun 未归类只在有时出现_不能星标() {
-        assertFalse(view.switchTree(latest - "loose", DM_PROJECT_ID).fixed.any { it.id == UNCLASSIFIED_ID })
-        assertFalse(view.switchTree(latest, DM_PROJECT_ID).fixed.first { it.id == UNCLASSIFIED_ID }.starable)
+    fun 没有未归类_不在项目里的群不单成一组() {
+        // 用户 2026-12-05: "现在不应该有任何"未分组"或"未归类"的内容存在"
+        val t = view.switchTree(latest, DM_PROJECT_ID)
+        assertEquals(listOf(DM_PROJECT_ID), t.fixed.map { it.id })
+        assertTrue(t.groups.flatMap { it.projects }.none { it.name == "未归类" || it.name == "未分组" })
+        assertTrue(view.projects.none { "loose" in view.homeChannels(it.id, latest.keys) })
+        assertEquals(DM_PROJECT_ID, view.landing("j:unclassified"))
+    }
+
+    @Test
+    fun 在项目里新建群带上这个项目_私聊里建的不带() {
+        assertEquals("开发组", view.newGroupProject("开发组"))
+        assertEquals(null, view.newGroupProject(DM_PROJECT_ID))
+        assertEquals(null, view.newGroupProject("gone"))
     }
 
     @Test
@@ -64,7 +75,6 @@ class ProjectTreeTest {
     @Test
     fun 首页范围与分段_先平铺再按域序() {
         assertTrue(view.inScope(DM_PROJECT_ID, "dm:x"))
-        assertTrue(view.inScope(UNCLASSIFIED_ID, "loose"))
         assertFalse(view.inScope("NAS", "c1"))
         val secs = view.project("开发组")!!.sections()
         assertEquals(listOf(null, "后端", "前端"), secs.map { it.domain?.name })
@@ -75,14 +85,13 @@ class ProjectTreeTest {
     }
 
     @Test
-    fun 项目之间隔离_私聊只有单聊_未归类只有散群_项目只有自己的群() {
+    fun 项目之间隔离_私聊只有单聊_项目只有自己的群() {
         val mine = latest.keys
         assertEquals(listOf("dm:x"), view.homeChannels(DM_PROJECT_ID, mine))
-        assertEquals(listOf("loose"), view.homeChannels(UNCLASSIFIED_ID, mine))
         assertEquals(listOf("c2", "c1"), view.homeChannels("开发组", mine))
         assertEquals(listOf("c3"), view.homeChannels("NAS", mine))
         assertFalse(view.inScope(DM_PROJECT_ID, "c1"))
-        assertFalse(view.inScope(UNCLASSIFIED_ID, "dm:x"))
+        assertFalse(view.inScope(DM_PROJECT_ID, "loose"))
     }
 
     @Test
@@ -97,7 +106,6 @@ class ProjectTreeTest {
     fun 打开App_回上次的项目_没了落私聊_顶栏小字是工作区() {
         assertEquals(DM_PROJECT_ID, view.landing(null))
         assertEquals("开发组", view.landing("开发组"))
-        assertEquals(UNCLASSIFIED_ID, view.landing(UNCLASSIFIED_ID))
         assertEquals(DM_PROJECT_ID, view.landing("gone"))
         assertEquals("开发组", ProjectsView.EMPTY.landing("开发组"))
         assertEquals("HX-OA", view.workspaceOf("开发组"))

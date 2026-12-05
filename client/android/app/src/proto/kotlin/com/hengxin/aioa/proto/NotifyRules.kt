@@ -106,7 +106,7 @@ fun ProjectsView.sharedDomain(channels: Collection<String>): DomainView? {
     return projects.firstNotNullOfOrNull { p -> p.domains.firstOrNull { it.id == id } }
 }
 
-/** 能设提醒: 群在项目里要已加入 (单聊与未归类的群收得到就能设), 域要是所在项目的成员; 否则服务端 403, 不显示菜单。 */
+/** 能设提醒: 群在项目里要已加入 (单聊与视图里还没有的群收得到就能设), 域要是所在项目的成员; 否则服务端 403, 不显示菜单。 */
 fun ProjectsView.canNotifyChat(channel: String): Boolean = notifyMember(channel)
 
 fun ProjectsView.canNotifyDomain(domain: String): Boolean = projects.any { p -> p.joined && p.domains.any { it.id == domain } }

@@ -81,7 +81,7 @@ fun SwitchSheet(chat: ChatModel, project: String, onPick: (String) -> Unit, onSp
     menu?.let { id -> ProjectMenu(chat, view, id, { menu = null }, toast, onSettings) }
 }
 
-/** 长按项目: 星标 (未归类没有), 免打扰 (作用于项目里所有域与平铺的群), 项目设置 (服务端说能管理才给)。 */
+/** 长按项目: 星标, 免打扰 (作用于项目里所有域与平铺的群), 项目设置 (服务端说能管理才给)。 */
 @Composable
 private fun ProjectMenu(chat: ChatModel, view: ProjectsView, id: String, close: () -> Unit, toast: (String) -> Unit, onSettings: (String) -> Unit) {
     val context = LocalContext.current
