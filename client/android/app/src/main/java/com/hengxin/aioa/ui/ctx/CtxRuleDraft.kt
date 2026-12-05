@@ -35,6 +35,9 @@ fun matchKindLabel(k: CtxMatchKind): String = when (k) {
 
 private fun regexOk(src: String) = runCatching { Regex(src) }.isSuccess
 
+// 能匹配空串的正则等于不限: 当条件不算数, 当打码会在每个字之间插替换文字
+private fun hitsEmpty(src: String) = runCatching { Regex(src).containsMatchIn("") }.getOrDefault(false)
+
 /** 一条规则的表单值; 字段跟着动作变, 列表用逗号或空格分隔, 空为不限。 */
 data class RuleDraft(
     val action: CtxRuleAction = CtxRuleAction.MASK,
@@ -58,11 +61,16 @@ data class RuleDraft(
         CtxRuleAction.ALIAS -> CtxRule.Alias(match(), alias.trim())
     }
 
+    private fun hasMatch(): Boolean = match().let { m -> m.from != null || m.rooms != null || m.kinds != null || (m.text != null && !hitsEmpty(m.text)) }
+
+    /** 与服务端 ctxRuleProblem 同一套: 去掉 / 屏蔽 / 换别名没有条件会改掉每一条消息 (#398)。 */
     fun problem(): String? = when {
         text.isNotEmpty() && !regexOk(text) -> "正文匹配不是合法的正则"
         action == CtxRuleAction.REDACT && pattern.isEmpty() -> "打码要写要遮住的内容 (正则)"
         action == CtxRuleAction.REDACT && !regexOk(pattern) -> "打码的内容不是合法的正则"
+        action == CtxRuleAction.REDACT && hitsEmpty(pattern) -> "打码的正则不能匹配空内容"
         action == CtxRuleAction.ALIAS && alias.isBlank() -> "换别名要写别名"
+        action != CtxRuleAction.REDACT && !hasMatch() -> "至少要一个命中条件, 不然每条消息都会被改"
         else -> null
     }
 

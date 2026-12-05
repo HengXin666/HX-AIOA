@@ -9,6 +9,7 @@ import {
   type CtxMsgKind,
   type CtxQuote,
   type CtxRule,
+  type CtxRuleDraft,
 } from "./ctx";
 
 export const CTX_ALIAS_PREFIX = "alias:";
@@ -51,6 +52,26 @@ export function ctxMatches(when: CtxMatch, m: Subject): boolean {
   }
   return true;
 }
+
+export const CTX_ERR_NO_MATCH = "至少要一个命中条件, 不然每条消息都会被改";
+export const CTX_ERR_REDACT_EMPTY = "打码要写匹配的片段";
+export const CTX_ERR_REDACT_BLANK = "打码的正则不能匹配空内容";
+export const CTX_ERR_ALIAS_EMPTY = "换名字要写新名字";
+export const ctxErrRegex = (src: string) => `正则写错了: ${src}`;
+
+// 能匹配空串的正文条件等于不限
+const hitsEmpty = (src: string) => re(src, "u")?.test("") ?? false;
+const hasMatch = (w: CtxMatch) => !!(w.from?.length || w.rooms?.length || w.kinds?.length || (w.text !== undefined && !hitsEmpty(w.text)));
+
+/** 规则存不进去的原因, 空串表示可以存; 没有条件的丢弃 / 屏蔽 / 换名字, 或匹配空串的打码, 会改掉每一条消息。 */
+export function ctxRuleProblem(r: CtxRuleDraft): string {
+  for (const src of [r.when.text, r.do === "redact" ? r.pattern : undefined]) if (src && !re(src, "u")) return ctxErrRegex(src);
+  if (r.do === "redact") return !r.pattern ? CTX_ERR_REDACT_EMPTY : hitsEmpty(r.pattern) ? CTX_ERR_REDACT_BLANK : "";
+  if (r.do === "alias" && !r.as.trim()) return CTX_ERR_ALIAS_EMPTY;
+  return hasMatch(r.when) ? "" : CTX_ERR_NO_MATCH;
+}
+
+export const isCtxRule = (r: CtxRuleDraft): r is CtxRule => !ctxRuleProblem(r);
 
 const redact = (text: string, rule: Extract<CtxRule, { do: "redact" }>): string => {
   const r = re(rule.pattern, "gu");

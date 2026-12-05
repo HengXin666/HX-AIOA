@@ -1,7 +1,7 @@
 // 外接令牌页纯逻辑自测: node --import tsx client/web/src/ui/me/ctx/ctx.check.ts (不进应用包)
 import { CTX_MASK_TEXT, type CtxFilter, type CtxGrant, type CtxMsg } from "@hx-aioa/protocol";
 import { MOCK_CHATS, MOCK_PROJECTS } from "../../../core/projects-mock";
-import { EMPTY_DRAFT, checkIssue, withAction, filterUsers, mentionLabel, previewRows, ruleError, ruleSummary, scopeLabel, scopeOptions, sortGrants } from "./ctx-model";
+import { EMPTY_DRAFT, NEW_RULE, checkIssue, withAction, filterUsers, mentionLabel, previewRows, ruleError, ruleSummary, scopeLabel, scopeOptions, sortGrants } from "./ctx-model";
 
 let n = 0;
 function ok(cond: unknown, what: string): void {
@@ -44,7 +44,8 @@ ok(filterUsers("f1", [g("a", NOW, "f1"), g("b", NOW)]).map((x) => x.id).join() =
 const roomOf = (c: string) => MOCK_CHATS.find((x) => x.channel === c)?.title ?? c;
 ok(ruleSummary({ when: { from: ["u_xm"], rooms: ["1001"] }, do: "mask" }, nameOf, roomOf) === "来自 小明 在 需求评审 · 屏蔽正文", "规则一句话");
 ok(ruleSummary({ when: {}, do: "redact", pattern: "\\d{11}" }, nameOf, roomOf) === "全部消息 · 打码片段 /\\d{11}/", "没有条件是全部消息");
-ok(ruleError({ when: {}, do: "alias", as: " " }) !== "" && ruleError({ when: { text: "(" }, do: "drop" }).startsWith("正则写错了") && ruleError({ when: {}, do: "drop" }) === "", "规则必填与正则校验");
+ok(ruleError({ when: {}, do: "alias", as: " " }) !== "" && ruleError({ when: { text: "(" }, do: "drop" }).startsWith("正则写错了") && ruleError({ when: { rooms: ["1001"] }, do: "drop" }) === "", "规则必填与正则校验");
+ok(ruleError(NEW_RULE) !== "" && ruleError({ when: { text: ".*" }, do: "mask" }) !== "" && ruleError({ when: {}, do: "redact", pattern: "x*" }) !== "", "没有条件的新规则存不了 (#398)");
 
 const red = withAction({ when: { rooms: ["1001"] }, do: "mask", with: "[略]" }, "redact");
 ok(red.do === "redact" && red.pattern === "" && red.with === "[略]" && red.when.rooms?.[0] === "1001", "换成打码保留条件与替换文字");

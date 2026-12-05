@@ -1,4 +1,4 @@
-import { CTX_MASK_TEXT, CTX_MATCH_KINDS, CTX_REDACT_TEXT, CTX_RULE_ACTIONS, type CtxMatch, type CtxMatchKind, type CtxRule, type CtxRuleAction } from "@hx-aioa/protocol";
+import { CTX_MASK_TEXT, CTX_MATCH_KINDS, CTX_REDACT_TEXT, CTX_RULE_ACTIONS, type CtxMatch, type CtxMatchKind, type CtxRuleAction, type CtxRuleDraft } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Checkbox } from "@hx/ui/ui/checkbox";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
@@ -18,20 +18,20 @@ const ANY = "不限";
 const short = (names: string[]) => (names.length ? `${names.slice(0, LIST_SHOWN).join(", ")}${names.length > LIST_SHOWN ? ` 等 ${names.length} 个` : ""}` : ANY);
 
 // 条件里空数组与空串都等于 "不限", 存之前去掉
-function setWhen(r: CtxRule, p: Partial<CtxMatch>): CtxRule {
+function setWhen(r: CtxRuleDraft, p: Partial<CtxMatch>): CtxRuleDraft {
   const w: CtxMatch = { ...r.when, ...p };
   for (const k of ["from", "rooms", "kinds"] as const) if (!w[k]?.length) delete w[k];
   if (w.text === "") delete w.text;
   return { ...r, when: w };
 }
 
-function setWith(r: Extract<CtxRule, { do: "mask" | "redact" }>, v: string): CtxRule {
+function setWith(r: Extract<CtxRuleDraft, { do: "mask" | "redact" }>, v: string): CtxRuleDraft {
   const { with: _old, ...rest } = r;
-  return (v ? { ...rest, with: v } : rest) as CtxRule;
+  return (v ? { ...rest, with: v } : rest) as CtxRuleDraft;
 }
 
-/** 一条规则: 先写命中条件 (都不填 = 全部消息), 再选动作与它的参数。 */
-export function CtxRuleEdit({ rule, index, onChange, onRemove }: { rule: CtxRule; index: number; onChange: (r: CtxRule) => void; onRemove: () => void }) {
+/** 一条规则: 先写命中条件 (只有打码可以都不填, 即全部消息), 再选动作与它的参数。 */
+export function CtxRuleEdit({ rule, index, onChange, onRemove }: { rule: CtxRuleDraft; index: number; onChange: (r: CtxRuleDraft) => void; onRemove: () => void }) {
   const { people, scope } = usePeople();
   const nameOf = useNameOf();
   const snap = useSyncExternalStore((fn) => chats.changed.on(fn), chats.snapshot);
