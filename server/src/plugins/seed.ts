@@ -4,8 +4,9 @@ import { ShareStore } from "./share-store";
 import { AllowStore, type AllowRow } from "./allow-store";
 import { SEED_BY, seedBuiltins } from "./builtins";
 import { PluginKernel } from "./kernel";
-import { PDataStore } from "./pdata";
+import { PDataStore, type PDataAt } from "./pdata";
 import { PluginSettings } from "./settings";
+import { SERVER_PLUGINS } from "./registry";
 import { PluginStore } from "./store";
 import { OLD_TABLE, asTodoV2 } from "./todo-migrate";
 
@@ -31,6 +32,9 @@ export function legacySeed(store: PluginStore, uid: string): { rows: AllowRow[];
   return { rows, uid };
 }
 
+// 服务端插件声明的 pdata 到点时刻 (#379)
+const pdataAts = (): Record<string, PDataAt> => Object.fromEntries(Object.entries(SERVER_PLUGINS as Record<string, { pdata?: { at?: PDataAt } }>).flatMap(([id, d]) => (d.pdata?.at ? [[id, d.pdata.at]] : [])));
+
 // 迁移前的旧表或迁移后的 pdata 里有待办; 只在一次性迁移时读
 function hasTodos(sql: SqlStorage): boolean {
   const tables = new Set(sql.exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'").toArray().map((r) => r.name));
@@ -43,7 +47,7 @@ export function pluginParts(sql: SqlStorage, ownerId: () => string): { plugins: 
   const plugins = new PluginStore(sql);
   const allow = new AllowStore(sql);
   const kernel = new PluginKernel(allow, () => legacySeed(plugins, ownerId()), () => seedBuiltins(allow, ownerId(), Date.now(), { has: (id) => !!plugins.get(id), remove: (id) => plugins.remove(id), hasTodos: () => hasTodos(sql) }));
-  return { plugins, kernel, pdata: new PDataStore(sql), psettings: new PluginSettings(sql), trust: new TrustStore(sql), shares: new ShareStore(sql) };
+  return { plugins, kernel, pdata: new PDataStore(sql, pdataAts()), psettings: new PluginSettings(sql), trust: new TrustStore(sql), shares: new ShareStore(sql) };
 }
 
 // Hub 建待办到点提醒用 (#105)
