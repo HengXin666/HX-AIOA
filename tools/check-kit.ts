@@ -9,9 +9,9 @@ const ANDROID_KIT = "client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/ki
 const ANDROID_ICONS = `${ANDROID_KIT}/LucideIcons.kt`;
 const WEB_SRC = "client/web/src/ui";
 const DEBT = "design/ui-debt.json";
-// 原生控件与写死颜色: kit 目录本身与终端 (xterm 自绘) 不算
+// 原生控件与写死颜色: kit 目录本身, 终端 (xterm 自绘), dev 截图入口与自测不算
 const RAW = /<(button|input|select|textarea)\b|#[0-9a-fA-F]{6}\b|#(?=[0-9a-fA-F]{0,2}[a-fA-F])[0-9a-fA-F]{3}\b|\b(rgba?|hsla?)\(|\b(bg|text|border)-(zinc|slate|neutral|gray|stone)-\d/g;
-const SKIP = [/\/kit\//, /\/term\//, /dev-harness/, /\.check\.tsx?$/];
+const SKIP = [/\/kit\//, /\/term\//, /dev-harness/, /\/ui\/dev\//, /\.harness\.tsx$/, /\.check\.tsx?$/];
 // 安卓页面: 写死颜色, 字号与手拼圆角容器 (组件库 kit 包本身不算)
 const ANDROID_PAGES = "client/android/app/src/main/java/com/hengxin/aioa/ui";
 const RAW_KT = /Color\(0x|fontSize\s*=\s*\d+(\.\d+)?\.sp|RoundedCornerShape\(\d/g;
