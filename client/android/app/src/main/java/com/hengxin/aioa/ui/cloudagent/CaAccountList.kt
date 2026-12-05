@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -73,22 +74,23 @@ internal fun AccountGroups(
     val shut = remember(gw) { mutableStateMapOf<String, Boolean>().apply { putAll(shutFromJson(prefs.getString(shutKey(gw), null))) } }
     if (s.list.accounts.isEmpty()) return Text("这条接入下还没有账号", c.textSecondary, 13)
     val q = query.trim()
+    // 循环体里不能 return@forEach 再接 composable lambda: 只重组本函数 (点分组头) 时槽表错位而崩溃 (#444), 跳过一律用 if, 每组按 id 记
     s.list.groups.forEach { g ->
         val all = rowsOf(s.list, g.id)
         val rows = all.filter { matches(it, q) }
-        if (all.isEmpty() && g.id == UNGROUPED) return@forEach
-        if (q.isNotEmpty() && rows.isEmpty()) return@forEach
-        val closed = q.isEmpty() && (shut[g.id] ?: g.collapsed)
-        val busy = rows.count { isWorking(it, s.live[it.id], s.runs) }
-        GroupHeader(g, all.size, busy, closed, onToggle = {
-            shut[g.id] = !closed
-            prefs.edit().putString(shutKey(gw), shutToJson(shut.toMap())).apply()
-            onCollapse(g, !closed)
-        }, onMenu = { if (g.id != UNGROUPED) onGroupMenu(g) })
-        if (closed) return@forEach
-        ListGroup {
-            if (rows.isEmpty()) Text("空分组", c.textSecondary, 12, Modifier.padding(14.dp))
-            rows.forEach { a -> AccountRow(a, s, onPick, onMenu) }
+        val hidden = (all.isEmpty() && g.id == UNGROUPED) || (q.isNotEmpty() && rows.isEmpty())
+        if (!hidden) key(g.id) {
+            val closed = q.isEmpty() && (shut[g.id] ?: g.collapsed)
+            val busy = rows.count { isWorking(it, s.live[it.id], s.runs) }
+            GroupHeader(g, all.size, busy, closed, onToggle = {
+                shut[g.id] = !closed
+                prefs.edit().putString(shutKey(gw), shutToJson(shut.toMap())).apply()
+                onCollapse(g, !closed)
+            }, onMenu = { if (g.id != UNGROUPED) onGroupMenu(g) })
+            if (!closed) ListGroup {
+                if (rows.isEmpty()) Text("空分组", c.textSecondary, 12, Modifier.padding(14.dp))
+                rows.forEach { a -> key(a.id) { AccountRow(a, s, onPick, onMenu) } }
+            }
         }
     }
 }

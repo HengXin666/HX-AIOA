@@ -131,12 +131,14 @@ fun WorkspaceTree(
         shown.groups.forEach { g ->
             val open = g.id !in shut
             WsHead(g, open, { shut = if (open) shut + g.id else shut - g.id }) { onWorkspace(g.id) }
-            if (!open) return@forEach
-            val fold = if (filter == WsFilter.ALL) wsFold(g.projects) else WsFold(g.projects, emptyList())
-            val all = g.id in more
-            val rows = if (all) g.projects else fold.shown
-            rows.forEach { p -> ProjectRow(p, { onPick(p.id) }, { onStar(p.id) }) { onLong(p.id) } }
-            if (fold.hidden.isNotEmpty()) MoreRow(if (all) "收起" else "更多 ${fold.hidden.size} 个", all) { more = if (all) more - g.id else more + g.id }
+            // 组合循环里不用 return@forEach 跳过后面的件, 会让槽表错位 (#444)
+            if (open) {
+                val fold = if (filter == WsFilter.ALL) wsFold(g.projects) else WsFold(g.projects, emptyList())
+                val all = g.id in more
+                val rows = if (all) g.projects else fold.shown
+                rows.forEach { p -> ProjectRow(p, { onPick(p.id) }, { onStar(p.id) }) { onLong(p.id) } }
+                if (fold.hidden.isNotEmpty()) MoreRow(if (all) "收起" else "更多 ${fold.hidden.size} 个", all) { more = if (all) more - g.id else more + g.id }
+            }
         }
     }
 }

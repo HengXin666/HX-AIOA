@@ -3,6 +3,7 @@ package com.hengxin.aioa.kit
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -30,13 +31,14 @@ private fun LoopGroups(groups: List<LoopGroup>) {
     val shut = remember { mutableStateMapOf<String, Boolean>() }
     if (groups.isEmpty()) return Text("没有分组", c.text, 13)
     groups.forEach { g ->
-        if (g.rows.isEmpty() && g.id == "u") return@forEach
-        val closed = shut[g.id] ?: g.collapsed
-        Text("分组 ${g.id}", c.text, 13, Modifier.clickable { shut[g.id] = !closed })
-        if (closed) return@forEach
-        ListGroup {
-            if (g.rows.isEmpty()) Text("空分组", c.textSecondary, 12)
-            g.rows.forEach { r -> Text(r, c.text, 13) }
+        val hidden = g.rows.isEmpty() && g.id == "u"
+        if (!hidden) key(g.id) {
+            val closed = shut[g.id] ?: g.collapsed
+            Text("分组 ${g.id}", c.text, 13, Modifier.clickable { shut[g.id] = !closed })
+            if (!closed) ListGroup {
+                if (g.rows.isEmpty()) Text("空分组", c.textSecondary, 12)
+                g.rows.forEach { r -> key(r) { Text(r, c.text, 13) } }
+            }
         }
     }
 }
