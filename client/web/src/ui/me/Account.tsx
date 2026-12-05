@@ -10,7 +10,7 @@ import { logout } from "../../core/auth";
 import { changePassword, dropDevice, loadMe, patchMe, uploadAvatar } from "../../core/account";
 import { LOCALE, TXT_LOADING } from "../../core/constants";
 import { shortTime } from "../ChatList";
-import { UserAvatar } from "../UserAvatar";
+import { KitAvatar } from "../kit";
 import { errText, Group, Row } from "./parts";
 
 const MIN_PASSWORD = 8;
@@ -84,7 +84,7 @@ function Profile() {
     <Group title="资料">
       <div className="flex items-center gap-3">
         <button type="button" disabled={busy} onClick={() => file.current?.click()} className="group relative rounded-full" aria-label="换头像">
-          <UserAvatar id={face} name={user.display} size="lg" />
+          <KitAvatar id={face} name={user.display} size="lg" />
           <span className="absolute inset-0 flex items-center justify-center rounded-full bg-black/40 text-white opacity-0 group-hover:opacity-100 [&_svg]:size-4">
             <Camera />
           </span>

@@ -29,7 +29,7 @@ import com.hengxin.aioa.kit.CountChip
 import com.hengxin.aioa.kit.HomeTopBar
 import com.hengxin.aioa.kit.SpaceTabs
 import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.Initial
+import com.hengxin.aioa.kit.MascotAvatar
 import com.hengxin.aioa.kit.SoftTag
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.enter
@@ -119,24 +119,13 @@ fun DomainDemo() {
 }
 
 @Composable
-private fun DomainAvatar(tone: Color) {
-    val c = Aioa.colors
-    Box(Modifier.size(52.dp)) {
-        Box(Modifier.size(40.dp).offset(10.dp, 0.dp).liuliWash(RoundedCornerShape(11.dp)))
-        Box(Modifier.size(44.dp).offset(0.dp, 8.dp).clip(RoundedCornerShape(12.dp)).background(c.surfaceAlt), contentAlignment = Alignment.Center) {
-            Icon("layers", tone, 20.dp)
-        }
-    }
-}
-
-@Composable
 internal fun ConvRow(r: Row2, pinned: Boolean, divider: Boolean, modifier: Modifier = Modifier) {
     val c = Aioa.colors
     val tone = toneOf(r.tone)
     Column(modifier.fillMaxWidth().pointerTap {}) {
         if (divider) Hairline(Modifier.padding(start = 64.dp))
         Row(Modifier.padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (r.domain > 0) DomainAvatar(tone) else Initial(r.initial, 52, tone)
+            MascotAvatar(r.initial, 52.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(r.name, c.text, 16, weight = FontWeight.SemiBold)

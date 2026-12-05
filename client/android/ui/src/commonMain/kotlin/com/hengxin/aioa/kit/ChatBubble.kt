@@ -81,38 +81,22 @@ private const val CURSOR_MS = 1000
 
 val Who.isMe: Boolean get() = kind == WhoKind.Me
 
-/** 头像: 圆形淡底 + 图标或首字; 点按缩一下弹回。onLongClick: 长按 (群聊里 @TA)。 */
+/** 头像: 圆形, Agent 认品牌, 其余 (人, 认不出的 Agent) 画吉祥物 (who.id 定一张); 点按缩一下弹回。onLongClick: 长按 (群聊里 @TA)。 */
 @Composable
 fun ChatAvatar(who: Who, size: Dp = CHAT_AVATAR, onClick: (() -> Unit)? = null, onLongClick: (() -> Unit)? = null) {
-    if (who.kind == WhoKind.Agent) {
-        // Agent 用品牌头像, 认不出用吉祥物 (#256 不画通用机器人脸); 两样都没有 (画廊) 才回到轨道头像
-        val brand = brandOf(who.name, who.id)
-        val mascot = LocalMascot.current
-        if (brand == null && mascot == null) { OrbitAvatar(who, size, running = false, onClick = onClick, onLongClick = onLongClick); return }
-        Box(Modifier.size(size).pointerInput(onClick, onLongClick) { detectTapGestures(onLongPress = onLongClick?.let { l -> { l() } }) { onClick?.invoke() } }) {
-            if (brand != null) BrandAvatar(brand, size) else mascot?.invoke(who.id, size)
-        }
-        return
-    }
     val scope = rememberCoroutineScope()
     val pop = remember { Animatable(1f) }
     val motion = LocalChatMotion.current
-    // 真人没给照片时用吉祥物图 (红线: 不画首字圈); 只有画廊里没有吉祥物时才回到首字
-    val mascot = LocalMascot.current
+    val brand = if (who.kind == WhoKind.Agent) brandOf(who.name, who.id) else null
     Box(
-        Modifier.size(size).graphicsLayer { scaleX = pop.value; scaleY = pop.value }.clip(CircleShape).background(who.tint.copy(alpha = .22f))
+        Modifier.size(size).graphicsLayer { scaleX = pop.value; scaleY = pop.value }.clip(CircleShape)
             .pointerInput(onClick, onLongClick) {
                 detectTapGestures(onLongPress = onLongClick?.let { l -> { l() } }) {
                     if (motion != ChatMotion.Off) scope.launch { pop.animateTo(.86f, Springs.press()); pop.animateTo(1f, Springs.bouncy()) }
                     onClick?.invoke()
                 }
             },
-        contentAlignment = Alignment.Center,
-    ) {
-        if (mascot != null) mascot(who.id, size)
-        else if (who.icon != null) Icon(who.icon, who.tint, size * .52f)
-        else Text(who.name.take(1), who.tint, (size.value * .42f).toInt(), weight = FontWeight.SemiBold)
-    }
+    ) { KitAvatar(who.id, size, brand = brand) }
 }
 
 
@@ -240,7 +224,6 @@ private fun FaceSlot(who: Who, show: Boolean, busy: Boolean, face: (@Composable 
     val long by rememberUpdatedState(onAvatarLong)
     when {
         face != null -> Box(Modifier.size(CHAT_AVATAR).clip(CircleShape).pointerInput(who.id) { detectTapGestures(onLongPress = { long?.invoke() }) { tap() } }) { face(CHAT_AVATAR) }
-        who.kind == WhoKind.Agent && brandOf(who.name, who.id) == null && LocalMascot.current == null -> OrbitAvatar(who, CHAT_AVATAR, busy, onAvatar, onLongClick = onAvatarLong)
         else -> ChatAvatar(who, onClick = onAvatar, onLongClick = onAvatarLong)
     }
 }

@@ -1,21 +1,14 @@
 import { useSyncExternalStore } from "react";
+import { MASCOTS, mascotIndex } from "../kit";
 
-// 账号头像 (#187): 看板娘 (HXLoLi 的白大褂少女) 的 12 张 Q 版头像, 按 hx-project-cover 的参考图生成
+// 账号头像 (#187): 看板娘 (HXLoLi 的白大褂少女) 的 12 张 Q 版头像, 图在 ui/kit/mascot (与 KitAvatar 的兜底同一份)
 // 每个账号按 id 固定一张; 用户在信息栏里换的只记在本机 (界面偏好, 不算业务数据)
 // 状态叠在图上: 工作中是动图 (光环转, 人物晃, 三点跳), 出错右下红点, 离线变灰
 export type AvatarMood = "idle" | "working" | "error" | "offline";
 
-const FILES = import.meta.glob("./avatars/*.webp", { eager: true, query: "?url", import: "default" }) as Record<string, string>;
-export const AVATARS: string[] = Object.keys(FILES)
-  .sort()
-  .map((k) => FILES[k]!);
+export const AVATARS: string[] = MASCOTS;
 const STORAGE = "aioa.cloudAgent.avatar.";
 
-function hash(s: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
-  return h >>> 0;
-}
 
 // 本机选过的头像 (存序号), 多个地方同时显示要一起变
 const listeners = new Set<() => void>();
@@ -23,13 +16,13 @@ const subscribe = (fn: () => void) => (listeners.add(fn), () => void listeners.d
 const read = (accountId: string): number => {
   const raw = localStorage.getItem(STORAGE + accountId);
   const v = raw === null ? NaN : Number(raw);
-  return Number.isInteger(v) && v >= 0 && v < AVATARS.length ? v : hash(accountId) % AVATARS.length;
+  return Number.isInteger(v) && v >= 0 && v < AVATARS.length ? v : mascotIndex(accountId);
 };
 export function useAvatarIndex(accountId: string): number {
   return useSyncExternalStore(subscribe, () => read(accountId));
 }
 export function setAvatarIndex(accountId: string, index: number): void {
-  if (index === hash(accountId) % AVATARS.length) localStorage.removeItem(STORAGE + accountId);
+  if (index === mascotIndex(accountId)) localStorage.removeItem(STORAGE + accountId);
   else localStorage.setItem(STORAGE + accountId, String(index));
   for (const fn of listeners) fn();
 }

@@ -53,10 +53,10 @@ internal val DEMO_SPACES = listOf(
     HomeSpace("hxoa", "hxoa 工作区", "terminal", "3 个工作区", plugin = "hengxin666.hxoa", pinned = false),
 )
 internal val DEMO_RECENTS = listOf(
-    SideRecent("g1", "点子待办", "イデア: 已建 issue #121", "点", 2),
-    SideRecent("g2", "GitHub 动态", "HX-AIOA: 61a9db9 已部署", "G"),
-    SideRecent("g3", "DSH", "镜像已推送, 等你确认", "D", 1),
-    SideRecent("g4", "福利", "Steam 冬促清单", "福"),
+    SideRecent("g1", "点子待办", "イデア: 已建 issue #121", 2),
+    SideRecent("g2", "GitHub 动态", "HX-AIOA: 61a9db9 已部署"),
+    SideRecent("g3", "DSH", "镜像已推送, 等你确认", 1),
+    SideRecent("g4", "福利", "Steam 冬促清单"),
 )
 internal val DEMO_MENU = listOf(
     MenuEntry("new-group", "新建群聊", "message-square-plus"),

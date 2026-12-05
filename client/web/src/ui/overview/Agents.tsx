@@ -9,7 +9,7 @@ import { CLOUD_AGENT_LABEL } from "../../core/constants";
 import { shortTime } from "../ChatList";
 import { KitBlock, TONE } from "../kit";
 import { faces } from "../../core/faces";
-import { UserAvatar } from "../UserAvatar";
+import { KitAvatar } from "../kit";
 
 const SHOWN = 8;
 const MINUTE = 60_000;
@@ -68,7 +68,7 @@ function Row({ meta, a, s }: { meta: ChatMeta; a: ChatAgent; s: Status }) {
   return (
     <button type="button" onClick={() => nav("chat", meta.channel)} className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-muted/70">
       <span className="relative shrink-0">
-        <UserAvatar id={faces.sender(a.sourceId)?.avatar} name={faces.sender(a.sourceId)?.alias ?? a.name} />
+        <KitAvatar id={faces.sender(a.sourceId)?.avatar} name={faces.sender(a.sourceId)?.alias ?? a.name} />
         <span aria-hidden className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-card" style={{ background: s.color }} />
       </span>
       <span className="min-w-0 flex-1">

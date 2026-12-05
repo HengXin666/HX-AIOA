@@ -74,7 +74,7 @@ fun IslandGallery() {
                     fold, { fold = !fold },
                     Modifier.padding(horizontal = PAGE_MARGIN, vertical = 8.dp),
                 )
-                ROWS.forEach { (t, p, n) -> ConvRow(ConvLine(t, p, "12:41", n), { ConvAvatar(galleryMascot(t), t) }) }
+                ROWS.forEach { (t, p, n) -> ConvRow(ConvLine(t, p, "12:41", n), { ConvAvatar(null, t) }) }
             }
             IslandDock(
                 IslandSpec("circle-plus", "新建"), IslandSpec("menu", "切换项目", text = "HX-AIOA"), IslandSpec("bell", "需要我知道的事", 4),
@@ -114,7 +114,7 @@ private fun IslandSheetDemo(island: Island) {
         }
         Island.Bell -> {
             SheetHeader("需要我")
-            ConvRow(ConvLine("开发群", "DSH: PR #255 帮忙看下", "12:41", 1), { ConvAvatar(galleryMascot("开发群"), "开发群") })
+            ConvRow(ConvLine("开发群", "DSH: PR #255 帮忙看下", "12:41", 1), { ConvAvatar(null, "开发群") })
         }
     }
     Box(Modifier.padding(bottom = 16.dp))

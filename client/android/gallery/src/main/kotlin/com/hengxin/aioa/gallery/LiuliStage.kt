@@ -20,7 +20,6 @@ import com.hengxin.aioa.kit.GlassBackdrop
 import com.hengxin.aioa.kit.LocalBackdrop
 import com.hengxin.aioa.kit.ConvAvatar
 import com.hengxin.aioa.kit.LocalLiuli
-import com.hengxin.aioa.kit.LocalMascot
 import com.hengxin.aioa.kit.Liuli
 import com.hengxin.aioa.kit.Wallpaper
 import com.hengxin.aioa.kit.WallpaperFill
@@ -37,19 +36,6 @@ import com.hengxin.aioa.kit.rememberGlassState
 private const val WALL_DIM = 0.35f
 private const val WALL_W = 780
 private const val WALL_H = 1688
-// App 的看板娘头像 drawable-nodpi/ca_avatar_01..12, 路径相对 gallery 模块目录 (run / screenshots 的工作目录)
-private const val MASCOTS = 12
-private val mascots = HashMap<Int, ImageBitmap?>()
-
-/** 看板娘头像: key (名字) 决定用哪一张, 同 App 的 LocalMascot; 找不到图时为 null (ConvAvatar 退成首字)。 */
-fun galleryMascot(key: String): ImageBitmap? {
-    val i = key.hashCode().mod(MASCOTS) + 1
-    return mascots.getOrPut(i) {
-        val f = java.io.File("../app/src/main/res/drawable-nodpi/ca_avatar_%02d.webp".format(i))
-        if (f.exists()) org.jetbrains.skia.Image.makeFromEncoded(f.readBytes()).toComposeImageBitmap() else null
-    }
-}
-
 /** 画廊可选的壁纸: 内置抽象渐变 (App 默认) 与 resources/wall 下的两张照片。 */
 enum class Wall(val title: String, val file: String?) {
     LIULI("内置", null),
@@ -67,7 +53,7 @@ private fun wallImage(wall: Wall): ImageBitmap {
 private fun rememberWall(wall: Wall): ImageBitmap = remember(wall) { wallImage(wall) }
 
 /**
- * 琉璃舞台: 暗色主题 + 按壁纸取色, 壁纸登记为取样源 (LocalBackdrop), LocalLiuli 打开, 下面的 Kit 件都按琉璃画; 头像用看板娘 (LocalMascot), 同 App 根。
+ * 琉璃舞台: 暗色主题 + 按壁纸取色, 壁纸登记为取样源 (LocalBackdrop), LocalLiuli 打开, 下面的 Kit 件都按琉璃画; 头像由 kit KitAvatar 自带的看板娘兜底, 同 App。
  * 画廊整屏与各截图入口都套它, 演示里不再自己拼玻璃。
  */
 @Composable
@@ -76,7 +62,7 @@ fun LiuliStage(appearance: Appearance = Appearance(), wall: Wall = Wall.LIULI, m
     val palette = remember(image) { liuliPalette(liuliSource(image)) }
     AioaTheme(appearance.copy(dark = true, liuli = palette)) {
         WallpaperHost(Wallpaper(image, WALL_DIM, 0.dp)) {
-            CompositionLocalProvider(LocalLiuli provides true, LocalMascot provides { k, s -> ConvAvatar(galleryMascot(k), k, size = s) }) { Box(modifier.background(Aioa.colors.page), content = content) }
+            CompositionLocalProvider(LocalLiuli provides true) { Box(modifier.background(Aioa.colors.page), content = content) }
         }
     }
 }
