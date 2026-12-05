@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.proto.DM_PROJECT_ID
 import com.hengxin.aioa.proto.homeChannels
+import com.hengxin.aioa.proto.inFold
 import com.hengxin.aioa.proto.titleOf
 import com.hengxin.aioa.proto.workspaceOf
 import java.io.File
@@ -87,14 +88,16 @@ private val DEPLOY = ChatApproval(
     once = ApprovalOption("approve", "批准一次"), deny = ApprovalOption("reject", "拒绝"), more = listOf(ApprovalOption("later", "稍后再切")), confirmOnce = true,
 )
 
-// 进行中按项目分 (#334): Agent 任务没有会话, 归私聊; 群里的 @我 归群所在的项目
-private val ACTIVITY = mapOf(
-    DM_PROJECT_ID to listOf(
-        ActivityItem("r", "Codex · 修邮件翻译", "50%", 0.5f) { BrandAvatar(AgentBrand.CODEX, it) },
-        ActivityItem("c", "Claude · 底栏 demo", "3/4", 0.75f) { BrandAvatar(AgentBrand.CLAUDE, it) },
-    ),
-    SHOT_PROJECT to listOf(ActivityItem("m", "发布群 里有人 @我", "v0.9 的 release notes 帮看一眼") { ConvAvatar(mascot(2), "发布群", size = it) }),
+// 进行中 (#334): 同 BusRoot 用 inFold 过滤, 只放会话在本项目里的; 不在会话里的任务与别的项目的条目哪都不出现
+private val ACTIVITY = listOf(
+    "dm:Codex" to ActivityItem("r", "Codex · 修邮件翻译", "50%", 0.5f) { BrandAvatar(AgentBrand.CODEX, it) },
+    null to ActivityItem("n", "Claude · 夜间巡检", "1/3", 0.33f) { BrandAvatar(AgentBrand.CLAUDE, it) },
+    "组件库" to ActivityItem("c", "Claude · 底栏 demo", "3/4", 0.75f) { BrandAvatar(AgentBrand.CLAUDE, it) },
+    "发布群" to ActivityItem("m", "发布群 里有人 @我", "v0.9 的 release notes 帮看一眼") { ConvAvatar(mascot(2), "发布群", size = it) },
+    "需求评审" to ActivityItem("q", "Codex · 整理需求池", "20%", 0.2f) { BrandAvatar(AgentBrand.CODEX, it) },
 )
+
+internal fun activityOf(project: String): List<ActivityItem> = ACTIVITY.filter { SHOT_PROJECTS.inFold(project, it.first) }.map { it.second }
 // 铃铛只数本项目的需要我
 private val BELL = mapOf(DM_PROJECT_ID to 2, SHOT_PROJECT to 1)
 
@@ -128,7 +131,7 @@ private fun HomeBody(s: HomeState) {
     val entered = SHOT_PROJECTS.project(s.project)?.takeIf { it.id != DM_PROJECT_ID }
     val flat = if (entered == null) shotHome(s.project).map { ch -> CONVS.first { it.channel == ch } } else emptyList()
     val pinned = flat.filter { it.pinned }
-    val activity = ACTIVITY[s.project].orEmpty()
+    val activity = activityOf(s.project)
     val conv: @Composable (FakeConv, Int) -> Unit = { r, i ->
         SwipeReveal(r.channel == s.swiped, {}, shotReveal(r), null) { ConvRow(ConvLine(r.title, previewOf(r.sender, r.text), r.time, r.unread, r.muted), { FaceOf(r, CONV_AVATAR) }, Modifier.liuliCascade(i)) }
     }

@@ -10,7 +10,6 @@ import {
   defaultWorkspace,
   domainCounts,
   inviteWorkspaces,
-  managesAnyWorkspace,
   memberActions,
   moveTargets,
   NO_DOMAIN_LABEL,
@@ -41,7 +40,6 @@ ok(creatableWorkspaces({ ...VIEW, workspaces: [ws("w:x", { create: "no" })] }).l
 const sum = workspaceSummaries(VIEW);
 ok(sum.map((s) => s.workspace.id).join() === "w:hxoa", "工作区列表只列我管理的");
 ok(sum[0]?.projects === 3 && sum[0]?.pending === 1, "项目数不含待审批, 待审批单独数");
-ok(managesAnyWorkspace(VIEW) && !managesAnyWorkspace({ ...VIEW, workspaces: [DESIGN] }), "管理任一工作区才有工作区页");
 ok(pendingProjects(VIEW, "w:hxoa").map((p) => p.id).join() === "j:ops", "待审批项目");
 ok(inviteWorkspaces({ ...VIEW, workspaces: [{ ...VIEW.workspaces[0]!, manage: true }, ...VIEW.workspaces.slice(1)] }).map((w) => w.id).join() === "w:hxoa", "邀请可选: 我管理的, 新手村不列");
 

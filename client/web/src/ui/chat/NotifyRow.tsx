@@ -5,13 +5,8 @@ import { MEMO_GROUP } from "../../core/constants";
 import { setNotify, useNotifyAll, useNotifyView } from "../../core/notify";
 import { domainOfChat, findProject, projectKeyOf, useProjects } from "../../core/projects";
 import { MenuRow } from "./MenuRow";
+import { NOTIFY_HINT, NOTIFY_INHERIT as INHERIT, NOTIFY_INHERIT_LABEL as INHERIT_LABEL, NOTIFY_LABEL, NOTIFY_MODES as MODES } from "./notify-labels";
 
-// 提醒三态 + 跟随上一级 (#259), 文案与安卓 NotifyRules.kt / NotifySheet.kt 同
-export const NOTIFY_LABEL: Record<NotifyMode, string> = { all: "全部提醒", default: "默认", mute: "免打扰" };
-const NOTIFY_HINT: Record<NotifyMode, string> = { all: "每条消息都提醒", default: "只提醒 @我 与自己的 Agent", mute: "只提醒 @我 与 @全体" };
-const MODES: NotifyMode[] = ["all", "default", "mute"];
-const INHERIT = "inherit";
-const INHERIT_LABEL = "跟随上一级";
 
 type Upper = { mode: NotifyMode; from: string };
 

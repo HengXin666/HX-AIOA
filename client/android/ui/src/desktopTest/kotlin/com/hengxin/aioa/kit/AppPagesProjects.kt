@@ -42,7 +42,7 @@ val SHOT_PROJECTS = ProjectsView(
             "j:pd", "w:hxoa", "产品研发", 1,
             listOf(PlaceView("产品周会", null, 0), PlaceView("需求评审", "d:req", 0), PlaceView("需求池", "d:req", 1), PlaceView("设计讨论组", "d:design", 0)),
             listOf(DomainView("d:req", "需求", 0), DomainView("d:design", "设计", 1)),
-            access = ProjectAccess.PUBLIC,
+            role = null, access = ProjectAccess.PUBLIC,
         ),
         proj(
             SHOT_PROJECT, "w:hxoa", "AI开发", 2,
@@ -53,6 +53,7 @@ val SHOT_PROJECTS = ProjectsView(
             listOf(DomainView("d:fe", "前端", 0), DomainView("d:be", "后端", 1), DomainView("d:rel", "发布", 2)),
             role = ProjectRole.ADMIN,
         ),
+        // 邀请制只有成员看得到 (服务端 canSee): 测试组是我提交待审批的, 我是它的管理员; 公开的产品研发我没加入, 次行写 "未加入"
         proj("j:qa", "w:hxoa", "测试组", 3, status = ProjectStatus.PENDING, role = ProjectRole.ADMIN, access = ProjectAccess.INVITE),
         proj("j:nas", "w:home", "家里服务器", 1, listOf(PlaceView("巡检", null, 0), PlaceView("下载", null, 1))),
     ),

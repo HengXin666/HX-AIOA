@@ -46,7 +46,7 @@
 | Agent `agent` | 无 (任务卡; `#/agent/gui` 编程工作台 `web/ui/agent/gui`) | 等你确认条数 (红) |
 | 资源 `res` | 主机, CF 额度, GitHub, 网盘, 终端, Docker, hxoa | 无 |
 | 插件 `plugins` | 插件空间 (运行时填入), 独立页面 `#/plugins/_page/<挂载>` (`web/ui/space/PluginRoute.tsx`) | 无 |
-| 我的 `me` | 账号, GitHub 绑定, 通知, 外观 (含浅色 / 深色, `web/ui/me/Look.tsx`), 数据源与接入, 插件, 共享, 存储, 成员与邀请, 快捷键, 关于 (`web/ui/me/index.tsx`) | 无 |
+| 我的 `me` | 账号, GitHub 绑定, 通知, 外观 (含浅色 / 深色, `web/ui/me/Look.tsx`), 数据源与接入, 插件, 共享, 存储, 外接令牌, 成员与邀请, 提示词, 快捷键, 关于 (`web/ui/me/index.tsx`); 只放账号与整个应用的设置, 项目设置与工作区设置从消息栏的切换器打开, 画在消息栏详情区 (#393) | 无 |
 
 手机宽度的 Web 直接换成下载页 (`web/ui/AppGate.tsx`), 所以 Web 只需要电脑布局。问题与安卓相同: 六个平级栏, "需要我" 在总览和 Agent 各算一份红点。
 

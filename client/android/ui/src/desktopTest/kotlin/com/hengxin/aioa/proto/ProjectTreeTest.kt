@@ -104,6 +104,16 @@ class ProjectTreeTest {
     }
 
     @Test
+    fun 进行中折叠条_只放本项目会话里的_没有会话的哪都不进() {
+        assertFalse(view.inFold(DM_PROJECT_ID, null))
+        assertFalse(view.inFold("开发组", null))
+        assertTrue(view.inFold("开发组", "c1"))
+        assertFalse(view.inFold(DM_PROJECT_ID, "c1"))
+        assertFalse(view.inFold("NAS", "c1"))
+        assertTrue(view.inFold(DM_PROJECT_ID, "dm:x"))
+    }
+
+    @Test
     fun 打开App_回上次的项目_没了落私聊_顶栏小字是工作区() {
         assertEquals(DM_PROJECT_ID, view.landing(null))
         assertEquals("开发组", view.landing("开发组"))

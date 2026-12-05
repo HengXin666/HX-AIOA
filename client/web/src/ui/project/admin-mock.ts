@@ -1,7 +1,7 @@
 import { NOVICE_WORKSPACE_ID, PATH_AVATAR, PATH_CHATS, PATH_INVITES, PATH_USERS, type InviteInfo, type ProjectView, type ProjectsView, type WorkspaceView } from "@hx-aioa/protocol";
 import { MOCK_CHATS, MOCK_ME, MOCK_NOW, MOCK_PROJECTS, MOCK_USERS } from "../../core/projects-mock";
 import { PATH_PROJECTS, PATH_WORKSPACES } from "../../core/projects-const";
-import { mockApi, mockAvatar } from "../dev/harness";
+import { mockApi, mockAvatar, type MockRoute } from "../dev/harness";
 import type { Member } from "./admin-model";
 
 // ?mock=admin 的假服务端 (只被 admin.harness.tsx 引, 生产包里没有): 主人账号, 照 #259 例子; 写操作改内存里的视图并原样返回
@@ -56,34 +56,37 @@ function onProject(view: ProjectsView, id: string, rest: string[], init?: Reques
   return { project: { ...p, ...b } };
 }
 
-/** 装上假服务端: 读接口给 ADMIN_VIEW, 写接口按请求改一份返回 (本地收进项目状态)。 */
-export function installAdminMock(): void {
+/** 项目, 工作区, 账号, 邀请与头像的假接口: 读接口给 ADMIN_VIEW, 写接口按请求改一份返回 (本地收进项目状态); 别的路径给 undefined。 */
+export const adminRoute: MockRoute = (path, init) => {
   const view = ADMIN_VIEW;
-  mockApi(MOCK_USERS[0]!, (path, init) => {
-    if (path === PATH_PROJECTS && init?.method === "POST") {
-      const b = bodyOf(init);
-      const ws = view.workspaces.find((w) => w.id === b.workspace);
-      return { project: { ...draft, id: `j:${Date.now()}`, name: String(b.name), workspace: String(b.workspace), createdBy: MOCK_ME, status: ws?.create === "approval" ? "pending" : "active", role: "admin", manage: true } };
-    }
-    if (path === PATH_PROJECTS) return view;
-    if (path.startsWith(`${PATH_PROJECTS}/`)) {
-      const [id = "", ...rest] = seg(path, PATH_PROJECTS);
-      return onProject(view, id, rest, init);
-    }
-    if (path.startsWith(`${PATH_WORKSPACES}/`)) {
-      const [id = "", ...rest] = seg(path, PATH_WORKSPACES);
-      if (rest[0] === "members") return onMembers(id, rest.slice(1), init);
-      return { workspace: view.workspaces.find((w) => w.id === id) };
-    }
-    if (path.endsWith("/place")) return { place: null };
-    if (path === PATH_USERS) return { users: MOCK_USERS };
-    if (path === PATH_CHATS) return { chats: MOCK_CHATS };
-    if (path === PATH_INVITES && init?.method === "POST") return { ...INVITES[0], id: "inv3", code: "hxi_mock" };
-    if (path === PATH_INVITES) return { invites: INVITES };
-    if (path.startsWith(AVATAR_BASE)) {
-      const id = decodeURIComponent(path.slice(AVATAR_BASE.length));
-      return mockAvatar(id);
-    }
-    return undefined;
-  });
+  if (path === PATH_PROJECTS && init?.method === "POST") {
+    const b = bodyOf(init);
+    const ws = view.workspaces.find((w) => w.id === b.workspace);
+    return { project: { ...draft, id: `j:${Date.now()}`, name: String(b.name), workspace: String(b.workspace), createdBy: MOCK_ME, status: ws?.create === "approval" ? "pending" : "active", role: "admin", manage: true } };
+  }
+  if (path === PATH_PROJECTS) return view;
+  if (path.startsWith(`${PATH_PROJECTS}/`)) {
+    const [id = "", ...rest] = seg(path, PATH_PROJECTS);
+    return onProject(view, id, rest, init);
+  }
+  if (path.startsWith(`${PATH_WORKSPACES}/`)) {
+    const [id = "", ...rest] = seg(path, PATH_WORKSPACES);
+    if (rest[0] === "members") return onMembers(id, rest.slice(1), init);
+    return { workspace: view.workspaces.find((w) => w.id === id) };
+  }
+  if (path.endsWith("/place")) return { place: null };
+  if (path === PATH_USERS) return { users: MOCK_USERS };
+  if (path === PATH_CHATS) return { chats: MOCK_CHATS };
+  if (path === PATH_INVITES && init?.method === "POST") return { ...INVITES[0], id: "inv3", code: "hxi_mock" };
+  if (path === PATH_INVITES) return { invites: INVITES };
+  if (path.startsWith(AVATAR_BASE)) {
+    const id = decodeURIComponent(path.slice(AVATAR_BASE.length));
+    return mockAvatar(id);
+  }
+  return undefined;
+};
+
+/** 装上假服务端 (主人账号)。 */
+export function installAdminMock(): void {
+  mockApi(MOCK_USERS[0]!, adminRoute);
 }
