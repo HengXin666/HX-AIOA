@@ -2,7 +2,7 @@ import { QUERY_BEFORE, QUERY_LIMIT, QUERY_UNREAD_AFTER, type ProjectsView, type 
 import { useTheme } from "@hx/ui/theme";
 import { Toaster } from "@hx/ui/ui/sonner";
 import { TooltipProvider } from "@hx/ui/ui/tooltip";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { refresh } from "../../core/auth";
 import { chats } from "../../core/chats";
 import { feed } from "../../core/feed";
@@ -22,7 +22,9 @@ import { installUploadMock, mockFileCreate } from "./upload-mock";
 // 群信息 (#412): &rail 右栏 (成员, 群公告, 群文件), &info 群信息页, &info=<子页> 子页 (settings, files, members ...)
 // 附件 (#416): &upload 时上传与发送走假服务端 (upload-mock.ts), 文件名带 slow 卡在中途, 带 fail 传到一半失败
 // 大图与卡片 (#416): &media 再来一张图和一张 HTML 卡片, 查看大图可左右翻; &picks 多一个日报群, 消息菜单有 "精选"
+// 搜索 (#416): &palette 打开 Ctrl+K 面板 (消息组搜已加载的消息), &info=search 群内查找记录
 // 未读 (#399): &unread=<n> 后面再聊 n 条且都没读 (停在 "以下为新消息"), n 超过一页 (50) 时停在底部给 "n+ 条未读"; &incoming=<n> 打开后往上翻, 再来 n 条新消息
+const CommandPalette = lazy(() => import("../CommandPalette"));
 const NOW = Date.now();
 const MIN = 60_000;
 const CH = "dev-room";
@@ -233,6 +235,11 @@ export default function ChatHarness() {
     <div className="flex h-dvh w-full">
       <div className="flex min-w-0 flex-1 flex-col">{ready && (INFO ? <InfoPage channel={CH} page={INFO.page} /> : <Conversation channel={CH} narrow={false} pane={RAIL} onPane={() => undefined} />)}</div>
       {ready && RAIL && !INFO && <InspectorPane channel={CH} onClose={() => undefined} />}
+      {ready && Q.has("palette") && (
+        <Suspense fallback={null}>
+          <CommandPalette open onOpenChange={() => undefined} />
+        </Suspense>
+      )}
       <Toaster />
     </div>
     </TooltipProvider>

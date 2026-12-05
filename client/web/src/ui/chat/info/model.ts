@@ -1,7 +1,7 @@
 // 群聊右栏与 "更多" 群信息页 (#412) 的纯逻辑: 地址, 按身份的可见性, 群文件, 旧右栏每一项的新位置; 不碰浏览器, 自测 model.check.ts
 
 export const INFO_SEG = "info";
-export const INFO_PAGES = ["members", "profile", "agents", "ext", "settings", "invite", "files"] as const;
+export const INFO_PAGES = ["members", "profile", "agents", "ext", "settings", "invite", "files", "search"] as const;
 export type InfoPage = (typeof INFO_PAGES)[number];
 export const INFO_TITLE: Record<InfoPage, string> = {
   members: "群成员",
@@ -11,6 +11,7 @@ export const INFO_TITLE: Record<InfoPage, string> = {
   settings: "聊天设置",
   invite: "邀请成员",
   files: "群文件",
+  search: "查找记录",
 };
 export const INFO_ROOT_TITLE = "群信息";
 export const INFO_DM_TITLE = "聊天信息";
@@ -56,12 +57,13 @@ export const canEditProfile = (w: InfoWho): boolean => admin(w) && !w.dm;
 /** 群主 (母号) 在这里接入与管理云 Agent; 其余人只看在听的。 */
 export const canManageAgents = (w: InfoWho): boolean => w.accountOwner && !w.dm && !w.mail;
 
-export type InfoRow = "profile" | "notice" | "members" | "invite" | "files" | "favorites" | "agents" | "ext" | "settings";
+export type InfoRow = "profile" | "notice" | "members" | "invite" | "search" | "files" | "favorites" | "agents" | "ext" | "settings";
 const ROWS: Record<InfoRow, (w: InfoWho) => boolean> = {
   profile: (w) => !w.dm,
   notice: (w) => !w.dm,
   members: (w) => w.room,
   invite: (w) => (w.room || w.accountOwner) && !w.dm && !w.memo,
+  search: () => true,
   files: () => true,
   favorites: () => true,
   agents: (w) => canManageAgents(w) || w.hasAgents,
@@ -75,6 +77,7 @@ export const ROW_PAGE: Record<InfoRow, InfoPage | null> = {
   notice: "profile",
   members: "members",
   invite: "invite",
+  search: "search",
   files: "files",
   favorites: null,
   agents: "agents",
@@ -83,6 +86,19 @@ export const ROW_PAGE: Record<InfoRow, InfoPage | null> = {
 };
 /** 子页能不能打开: 有一行通向它才行 (直接打开别人看不到的子页时回群信息页)。 */
 export const pageAllowed = (w: InfoWho, page: InfoPage): boolean => infoRows(w).some((r) => ROW_PAGE[r] === page);
+
+/** 成员行菜单 (对照安卓 ChatProfile 群主 / 管理员对成员): 群主设 / 取消管理员, 身份比对方高才能移出; 对自己没有。 */
+export type MemberAct = "admin" | "unadmin" | "kick";
+const RANK: Record<ChatRole, number> = { member: 0, admin: 1, owner: 2 };
+export function memberActs(me: Pick<InfoWho, "accountOwner" | "role" | "dm">, target: { role: ChatRole; self: boolean }): MemberAct[] {
+  if (me.dm || target.self || target.role === "owner") return [];
+  const mine = me.accountOwner ? "owner" : me.role;
+  if (!mine) return [];
+  const out: MemberAct[] = [];
+  if (mine === "owner") out.push(target.role === "admin" ? "unadmin" : "admin");
+  if (RANK[mine] > RANK[target.role]) out.push("kick");
+  return out;
+}
 
 export type SettingItem = "pinned" | "notify" | "digest" | "listening" | "typing" | "feed" | "ctx";
 const SETTINGS: Record<SettingItem, (w: InfoWho) => boolean> = {

@@ -15,9 +15,11 @@ import { LOCAL_AGENT } from "../agent-kinds";
 import { NOTIFY_LABEL } from "../notify-labels";
 import { usePlaceLine } from "../ProfileParts";
 import { AgentsPage, ExtPage } from "./agents";
+import { GroupAvatar } from "./avatar";
 import { FilesPage, useGroupFiles } from "./files";
+import { SearchPage } from "./search";
 import { MembersPage, useMembers } from "./members";
-import { dangerItems, infoBack, infoRows, INFO_DM_TITLE, INFO_ROOT_TITLE, INFO_TITLE, noticeSummary, pageAllowed, type InfoPage as Page, type InfoWho } from "./model";
+import { canEditProfile, dangerItems, infoBack, infoRows, INFO_DM_TITLE, INFO_ROOT_TITLE, INFO_TITLE, noticeSummary, pageAllowed, type InfoPage as Page, type InfoWho } from "./model";
 import { DangerZone, InvitePage, ProfilePage, SettingsPage } from "./settings";
 import { openInfo, useInfoWho } from "./who";
 
@@ -30,7 +32,7 @@ function todayCount(channel: string): number {
   return (chats.thread(channel)?.items ?? []).filter((m) => !m.deleted && m.ts >= start).length;
 }
 
-/** 顶部: 头像, 名字, 群号与位置, 计数 (对标企业微信聊天信息顶部)。 */
+/** 顶部: 头像 (群主与管理员点了更换), 名字, 群号与位置, 计数 (对标企业微信聊天信息顶部)。 */
 function Hero({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
   const place = usePlaceLine(meta.channel);
   const ch = meta.channel;
@@ -39,7 +41,9 @@ function Hero({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
   return (
     <Card className="py-5">
       <CardContent className="flex items-center gap-4 px-5">
-        <KitAvatar id={meta.avatar} name={titleOf(meta)} size="lg" />
+        <GroupAvatar channel={ch} edit={canEditProfile(who) && who.room}>
+          <KitAvatar id={meta.avatar} name={titleOf(meta)} size="lg" />
+        </GroupAvatar>
         <div className="min-w-0 flex-1">
           <p className="truncate text-lg font-semibold text-foreground">{titleOf(meta)}</p>
           <p className="truncate text-xs text-muted-foreground">{line}</p>
@@ -119,6 +123,7 @@ function Root({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
         rows.has("notice") && <SettingRow key="notice" title="群公告" sub={notice || "未设置"} onOpen={go("profile")} />,
       ])}
       {group("文件与收藏", <FolderOpen />, [
+        rows.has("search") && <SettingRow key="search" title={INFO_TITLE.search} sub="按关键词找本群的消息与文件" onOpen={go("search")} />,
         rows.has("files") && <SettingRow key="files" title="群文件" value={<span className="text-sm text-muted-foreground tabular-nums">{files.length}</span>} onOpen={go("files")} />,
         rows.has("favorites") && <SettingRow key="fav" title="收藏的消息" onOpen={() => setFav(true)} />,
         rows.has("invite") && !rows.has("members") && <SettingRow key="invite" title="邀请成员" onOpen={go("invite")} />,
@@ -141,7 +146,7 @@ function Root({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
 function Sub({ page, meta, who }: { page: Page; meta: ChatMeta; who: InfoWho }) {
   switch (page) {
     case "members":
-      return <MembersPage channel={meta.channel} count={meta.members ?? 0} />;
+      return <MembersPage channel={meta.channel} count={meta.members ?? 0} who={who} />;
     case "profile":
       return <ProfilePage meta={meta} who={who} />;
     case "agents":
@@ -154,6 +159,8 @@ function Sub({ page, meta, who }: { page: Page; meta: ChatMeta; who: InfoWho }) 
       return <InvitePage channel={meta.channel} />;
     case "files":
       return <FilesPage channel={meta.channel} />;
+    case "search":
+      return <SearchPage channel={meta.channel} />;
   }
 }
 

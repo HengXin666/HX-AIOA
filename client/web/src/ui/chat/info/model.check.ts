@@ -1,5 +1,5 @@
 // 群聊右栏与群信息页自测: node --import tsx client/web/src/ui/chat/info/model.check.ts (不进应用包)
-import { LEGACY, dangerItems, filesOf, infoBack, infoPath, infoRows, noticeSummary, pageAllowed, parseInfo, placeVisible, railSlots, settingItems, type ChatRole, type InfoWho } from "./model";
+import { LEGACY, dangerItems, memberActs, filesOf, infoBack, infoPath, infoRows, noticeSummary, pageAllowed, parseInfo, placeVisible, railSlots, settingItems, type ChatRole, type InfoWho } from "./model";
 
 let n = 0;
 function ok(cond: unknown, what: string): void {
@@ -45,6 +45,15 @@ ok(settingItems(owner).join() === "pinned,notify,digest,listening,typing,feed,ct
 ok(!settingItems(memo).includes("ctx") && !settingItems(memo).includes("notify"), "备忘没有提醒与本地 Agent 读取");
 ok(dangerItems(owner).join() === "clear,delete" && dangerItems(memo).join() === "clear", "主人清空与删群, 备忘只能清空");
 ok(dangerItems(member).join() === "leave" && dangerItems(dm).length === 0, "成员退群, 单聊没有危险操作");
+
+// 成员管理: 群主设 / 取消管理员并能移出所有人, 管理员只能移出普通成员, 成员什么都没有
+const t = (role: ChatRole, self = false) => ({ role, self });
+ok(memberActs(owner, t("member")).join() === "admin,kick" && memberActs(owner, t("admin")).join() === "unadmin,kick", "群主: 设 / 取消管理员, 移出");
+ok(memberActs({ ...base, accountOwner: true }, t("member")).join() === "admin,kick", "主账号算群主");
+ok(memberActs(admin, t("member")).join() === "kick" && memberActs(admin, t("admin")).length === 0, "管理员只能移出成员");
+ok(memberActs(member, t("member")).length === 0, "成员没有菜单");
+ok(memberActs(owner, t("owner")).length === 0 && memberActs(owner, t("admin", true)).length === 0, "群主与自己都不能动");
+ok(memberActs(dm, t("member")).length === 0, "单聊没有成员管理");
 
 // 旧右栏的每一项, 旧代码给谁看, 新位置就还给谁看
 const roles: (ChatRole | undefined)[] = [undefined, "member", "admin", "owner"];
