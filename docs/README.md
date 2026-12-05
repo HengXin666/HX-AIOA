@@ -127,6 +127,7 @@
 | [probe-cross-platform.md](design/probe-cross-platform.md) | 探针跨平台: 对照 t3code 的平台层 (#126) |
 | [plugin-market-v2.md](design/plugin-market-v2.md) | 插件市场 v2: 信任, 展示, 标签, 共享与邀请 (#202 到 #205) |
 | [plugin-arch.md](design/plugin-arch.md) | 插件体系定稿 v1 (D 方案): 结论, 清单 v2, 运行时, 数据, 权限, 请求预算, 实施顺序 (#99) |
+| [plugin-storage.md](design/plugin-storage.md) | 插件数据在 CF 上的存储模型: 全在 Hub DO 的 SQLite, pdata 共用表与自建表, 隔离, 每种写法的读写行, 对照免费额度, 该用哪一种 (#199) |
 | [weekly-report/prototype.html](design/weekly-report/prototype.html) | 周报原型: 单文件无外链, 平台使用 (前台时长, 打开次数, 活跃时段), 消息, 人际, 配置计数, 本机记录 (传输, 终端, 请求, 电量, 通知), GitHub 一角; 模拟数据 (#140) |
 
 ## 新增文档

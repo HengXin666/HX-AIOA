@@ -115,7 +115,7 @@
 
 - 一张表 `pdata(acct, plugin, coll, id, ver, updated, deleted, body)`, 主键 `(acct, plugin, coll, id)`。
 - 写入带读到的 `ver`, 不匹配返回 409; 删除写墓碑; 客户端按 `since` 增量同步。
-- 只持久化真正的数据, 每次写入算 1 行写入, 计入每天 10 万行预算; 配额按 (账号, 插件) 计。
+- 只持久化真正的数据; 配额按 (账号, 插件) 计。实际表结构 (另有 `rev` 列与索引 `pdata_coll_rev`), 每次写入的读写行与额度对照见 [plugin-storage.md](plugin-storage.md)。
 - 现有 `todo` 表一次性迁移成 `hengxin666.todo` 的 `items` 集合 (#101): 账号 = 主人, id = `<群>:<待办 id>`, 保留原 `updated`; 和改 id 一起在 `transactionSync` 里做, 做完删表并打标记, 重复跑不重复写。
 
 ## 6. 权限
