@@ -108,7 +108,7 @@ class DriveModelTest {
 
     @Test
     fun 发到群与转发只列能发消息的会话() {
-        fun meta(view: String? = null, deleted: Long = 0) = com.hengxin.aioa.ui.chat.ChatMeta("g", "群", null, false, false, 0, null, emptyList(), 0, view = view, deleted = deleted)
+        fun meta(view: String? = null, deleted: Long = 0) = com.hengxin.aioa.ui.chat.ChatMeta("g", "群", null, false, 0, null, emptyList(), 0, view = view, deleted = deleted)
         assertTrue(com.hengxin.aioa.ui.chat.canPostTo("g", null))
         assertTrue(com.hengxin.aioa.ui.chat.canPostTo("g", meta()))
         assertTrue(com.hengxin.aioa.ui.chat.canPostTo("g", meta(com.hengxin.aioa.ui.chat.VIEW_CHAT)))

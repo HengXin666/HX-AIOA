@@ -1,6 +1,7 @@
 package com.hengxin.aioa.ui.settings
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -8,10 +9,24 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.CheckItem
+import com.hengxin.aioa.kit.ConfirmDialog
+import com.hengxin.aioa.kit.ConfirmTone
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.GlassMenu
+import com.hengxin.aioa.kit.GlassMenuItem
+import com.hengxin.aioa.kit.Icon
+import com.hengxin.aioa.kit.KitQuiet
+import com.hengxin.aioa.kit.MenuRow
+import com.hengxin.aioa.kit.MetaRow
 import com.hengxin.aioa.kit.Paragraph
+import com.hengxin.aioa.kit.TopBarSquare
 import com.hengxin.aioa.net.Api
+import com.hengxin.aioa.net.ApiReply
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -20,9 +35,14 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private const val PATH = "api/v1/plugin-sources"
+internal const val PATH_SOURCES = "api/v1/plugin-sources"
+internal const val PATH_IMPORTS = "api/v1/plugin-imports"
 private const val PATH_REFRESH = "api/v1/plugin-sources-refresh"
 private const val BODY_SP = 13
+private const val REMOVE = "移除"
+
+/** 管理员导入的单个插件 (#118): 本地导入源里一行一个, 只留当前版本。 */
+data class ImportedPlugin(val id: String, val name: String, val version: String, val at: Long, val link: String)
 
 data class MarketSource(
     val id: String, val name: String, val link: String, val official: Boolean,
@@ -32,7 +52,17 @@ data class MarketSource(
     // 整源信任 (#203, 只下发给主人): 开着, 含大版本
     val trust: Boolean = false,
     val trustMajor: Boolean = false,
+    // 本地导入源 (#118): 不能整源移除, 内容是 imports
+    val local: Boolean = false,
+    val imports: List<ImportedPlugin> = emptyList(),
 )
+
+private fun parseImports(o: JSONObject): List<ImportedPlugin> {
+    val arr = o.optJSONArray("imports") ?: return emptyList()
+    return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.map { p ->
+        ImportedPlugin(p.optString("id"), p.optString("name"), p.optString("version"), p.optLong("at"), p.optString("link"))
+    }
+}
 
 private fun parse(b: JSONObject?): List<MarketSource> {
     val arr = b?.optJSONArray("sources") ?: return emptyList()
@@ -45,6 +75,8 @@ private fun parse(b: JSONObject?): List<MarketSource> {
             o.optBoolean("private"),
             o.optJSONObject("trust") != null,
             o.optJSONObject("trust")?.optBoolean("major") == true,
+            o.optBoolean("local"),
+            parseImports(o),
         )
     }
 }
@@ -52,9 +84,27 @@ private fun parse(b: JSONObject?): List<MarketSource> {
 private suspend fun call(context: Context, method: String, path: List<String>, body: JSONObject? = null) =
     withContext(Dispatchers.IO) { Api.call(context, method, path, body) }
 
-private fun time(ts: Long) = SimpleDateFormat("MM-dd HH:mm", Locale.ROOT).format(Date(ts))
+private fun time(ts: Long): String = SimpleDateFormat("MM-dd HH:mm", Locale.ROOT).format(Date(ts))
 
-/** 市场源 (管理员): 官方源固定在最前, 可以加别的 GitHub 仓库, 移除, 手动刷新。 */
+private fun stateOf(s: MarketSource) = when {
+    s.error != null -> "拉取失败: ${s.error}"
+    s.at > 0 -> "${s.count} 个插件 · ${time(s.at)} 拉取" + if (s.skipped.isEmpty()) "" else " · 跳过 ${s.skipped.joinToString("; ")}"
+    else -> "还没拉取"
+}
+
+private enum class Trust(val label: String, val hint: String) {
+    OFF("不信任", "新版逐个手动放行"),
+    ON("信任, 不含大版本", "已放行插件的新版自动放行, 提权照样拦下"),
+    MAJOR("信任, 含大版本", "主版本号变了也自动放行"),
+}
+
+private sealed interface Drop {
+    val title: String
+    data class Source(val s: MarketSource) : Drop { override val title get() = "移除市场源 ${s.name}?" }
+    data class Import(val p: ImportedPlugin) : Drop { override val title get() = "移除导入的 ${p.name}?" }
+}
+
+/** 市场源 (管理员): 官方源在最前; 组标题的 + 开一个对话框, 菜单选加市场源或导入单个插件 (#118); 行上 ⋯ 移除, 带确认。 */
 @Composable
 fun MarketSourcesPage(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -62,67 +112,97 @@ fun MarketSourcesPage(onBack: () -> Unit) {
     val c = Aioa.colors
     var list by remember { mutableStateOf<List<MarketSource>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    var link by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    fun run(block: suspend () -> com.hengxin.aioa.net.ApiReply) {
+    var adding by remember { mutableStateOf<AddKind?>(null) }
+    var dropping by remember { mutableStateOf<Drop?>(null) }
+    suspend fun reload() { call(context, "GET", listOf(PATH_SOURCES)).body?.let { list = parse(it) } }
+    fun run(block: suspend () -> ApiReply) {
         busy = true
         error = null
         scope.launch {
             val r = block()
             if (r.error != null) error = r.error
-            call(context, "GET", listOf(PATH)).body?.let { list = parse(it) }
+            reload()
             busy = false
         }
     }
-    LaunchedEffect(Unit) { val r = call(context, "GET", listOf(PATH)); list = parse(r.body); error = r.error }
+    LaunchedEffect(Unit) { val r = call(context, "GET", listOf(PATH_SOURCES)); list = parse(r.body); error = r.error }
+    val sources = list.orEmpty().filter { !it.local }
+    val imports = list.orEmpty().firstOrNull { it.local }?.imports.orEmpty()
     SettingsPageFrame("市场源", onBack) {
-        Paragraph("填 GitHub 仓库首页或目录链接 (仓库根目录或 plugins/ 下有 index.json)。私有仓库由主人添加, 用主人的 GitHub 授权读取; 里面的插件主人放行后, 每个账号自己启用, 自己配置, 数据归自己。索引每 30 分钟最多拉一次, 介绍与提示词按版本缓存, 不常用时几乎不产生请求。", c.textSecondary, BODY_SP)
+        Paragraph("市场源填 GitHub 仓库首页或目录链接 (根目录或 plugins/ 下有 index.json), 私有仓库由主人添加。不想建源时可以导入单个插件: 给插件目录链接, 或粘贴 plugin.json 与提示词。第三方与导入的插件都要逐个放行, 不能用官方命名空间, 不能带服务端代码。", c.textSecondary, BODY_SP)
         error?.let { SettingsGroup { NoteRow(it, c.danger) } }
-        SettingsGroup("添加") {
-            InputRow("链接", link, "https://github.com/用户/仓库") { link = it }
-            RowDivider(false)
-            ActionRow(if (busy) "处理中..." else "添加", "plus", enabled = !busy && link.isNotBlank()) {
-                run { call(context, "POST", listOf(PATH), JSONObject().put("link", link.trim())).also { if (it.error == null) link = "" } }
-            }
-        }
-        list?.forEach { s ->
-            val state = when {
-                s.error != null -> "拉取失败: ${s.error}"
-                s.at > 0 -> "${s.count} 个插件 · ${time(s.at)} 拉取"
-                else -> "还没拉取"
-            }
-            val tag = when { s.official -> " (官方)"; s.private -> " (私有)"; else -> "" }
-            SettingsGroup(s.name + tag, s.skipped.takeIf { it.isNotEmpty() }?.let { "跳过: ${it.joinToString("; ")}" }) {
-                NoteRow(s.link, c.textSecondary)
-                RowDivider(false)
-                NoteRow(state, if (s.error != null) c.danger else null)
-                if (s.private) SourceTrustRows(s, !busy) { on, major ->
-                    busy = true
-                    scope.launch {
-                        PluginApi(context).setSourceTrust(s.id, on, major).onFailure { error = it.message }
-                        call(context, "GET", listOf(PATH)).body?.let { list = parse(it) }
-                        busy = false
+        SettingsGroup("市场源", action = { TopBarSquare("plus", { adding = AddKind.SOURCE }) }) {
+            sources.forEach { s ->
+                val tag = when { s.official -> "官方"; s.private -> "私有"; else -> "" }
+                RowWithMenu(
+                    s.name, stateOf(s), tag, if (s.official) "shield-check" else "globe",
+                    metaColor = if (s.error != null) c.danger else null, enabled = !s.official && !busy,
+                ) { close -> GlassMenuItem(REMOVE, { close(); dropping = Drop.Source(s) }, icon = "trash-2", danger = true) }
+                if (s.private) {
+                    val cur = when { !s.trust -> Trust.OFF; s.trustMajor -> Trust.MAJOR; else -> Trust.ON }
+                    MenuRow("信任此源全部插件", cur.label, meta = "出新版时自动放行; 要新权限, 新服务, 新 Agent 时照样拦下通知你", enabled = !busy) { close ->
+                        Trust.entries.forEach { t ->
+                            CheckItem(t.label, t == cur, {
+                                close()
+                                if (t != cur) {
+                                    busy = true
+                                    scope.launch {
+                                        PluginApi(context).setSourceTrust(s.id, t != Trust.OFF, t == Trust.MAJOR).onFailure { error = it.message }
+                                        reload()
+                                        busy = false
+                                    }
+                                }
+                            }, hint = t.hint)
+                        }
                     }
                 }
-                if (!s.official) {
-                    RowDivider(false)
-                    ActionRow("移除", "trash-2", danger = true, enabled = !busy) { run { call(context, "DELETE", listOf(PATH, s.id)) } }
+            }
+        }
+        SettingsGroup("本地导入", action = { TopBarSquare("plus", { adding = AddKind.LINK }) }) {
+            if (imports.isEmpty()) KitQuiet("还没有导入的插件", icon = "puzzle")
+            imports.forEach { p ->
+                RowWithMenu(p.name, "${p.id} · ${time(p.at)} 导入", p.version, "puzzle", enabled = !busy) { close ->
+                    GlassMenuItem(REMOVE, { close(); dropping = Drop.Import(p) }, icon = "trash-2", danger = true)
                 }
             }
         }
         SettingsGroup {
             ActionRow("立即刷新全部", "refresh-cw", enabled = !busy) { run { call(context, "POST", listOf(PATH_REFRESH), JSONObject()) } }
         }
+        adding?.let { kind -> MarketAddDialog(kind, { adding = null }) { scope.launch { reload() } } }
+        ConfirmDialog(
+            dropping != null, dropping?.title.orEmpty(),
+            onConfirm = {
+                val r = when (val d = dropping) {
+                    is Drop.Source -> call(context, "DELETE", listOf(PATH_SOURCES, d.s.id))
+                    is Drop.Import -> call(context, "DELETE", listOf(PATH_IMPORTS, d.p.id))
+                    null -> null
+                }
+                r?.error?.let { throw IllegalStateException(it) }
+                reload()
+            },
+            onDismiss = { dropping = null },
+            description = "它的插件从市场里消失; 已放行的保留放行时的快照, 可以撤销或卸载。",
+            confirmLabel = REMOVE, tone = ConfirmTone.Destructive,
+        )
     }
 }
 
-/** 整源信任 (#203, 只有主人, 只给私有源): 该源已放行的插件都按始终信任处理, 护栏与单个插件完全一样。 */
+/** 一行 (玻璃图标, 名称, 次行状态, 右侧标签) + 行尾 ⋯ 菜单; enabled 为假时不可点, 不画 ⋯。 */
 @Composable
-private fun SourceTrustRows(s: MarketSource, enabled: Boolean, onSet: (Boolean, Boolean) -> Unit) {
-    RowDivider(false)
-    SwitchRow("信任此源全部插件", s.trust, "这个源里已放行的插件出新版时自动放行。新版要新权限, 新依赖服务, 新监听事件, 新接管扩展点, 或新带服务端代码 / Agent 时照样拦下并通知; 新上架的插件第一次仍要手动放行。") { on -> if (enabled) onSet(on, s.trustMajor) }
-    if (s.trust) {
-        RowDivider(false)
-        SwitchRow("含大版本", s.trustMajor, "主版本号变了也自动放行。") { on -> if (enabled) onSet(true, on) }
+private fun RowWithMenu(
+    title: String, meta: String, status: String, icon: String,
+    metaColor: Color? = null, enabled: Boolean = true,
+    menu: @Composable (close: () -> Unit) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    val end: (@Composable () -> Unit)? = if (enabled) ({ Icon("ellipsis", Aioa.colors.textSecondary, 18.dp) }) else null
+    val click: (() -> Unit)? = if (enabled) ({ open = true }) else null
+    Box {
+        // 拉取失败时次行用危险色, 平时用 MetaRow 默认的淡色
+        if (metaColor != null) MetaRow(title, meta, status = status, metaColor = metaColor, lead = { GlassGlyph(icon) }, end = end, onClick = click)
+        else MetaRow(title, meta, status = status, lead = { GlassGlyph(icon) }, end = end, onClick = click)
+        GlassMenu(open, { open = false }, alignEnd = true) { menu { open = false } }
     }
 }

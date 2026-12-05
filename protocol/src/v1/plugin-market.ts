@@ -1,4 +1,5 @@
 import { API_V1 } from "./constants";
+import { PLUGIN_MANIFEST_FILE } from "./plugin";
 import type { SourceTrust } from "./plugin-trust";
 
 // 多个市场源: 官方源固定第一个, 管理员在 App 里加别的 GitHub 仓库 (或任意放着 index.json 的目录)。
@@ -32,8 +33,23 @@ export type MarketSource = {
   skipped?: string[];
   // 整源信任 (#203): 只有私有源能开, 只下发给主人
   trust?: SourceTrust;
+  // 本地导入源 (#118): 不拉网络, 内容是管理员导入的单个插件, 不能整源移除
+  local?: true;
+  imports?: ImportedPlugin[];
 };
 export type MarketSourceList = { sources: MarketSource[] };
+
+// 导入单个插件 (#118 第 3 步): 管理员粘贴清单 + 提示词或给一个插件目录链接, 存成 "本地导入" 源里的正式版本, 照常逐个放行; 更新要升版本重新导入
+export const PATH_PLUGIN_IMPORTS = `${API_V1}/plugin-imports`;
+export const PATH_PLUGIN_IMPORT = `${API_V1}/plugin-imports/{id}`;
+export const LOCAL_SOURCE = "local";
+export const LOCAL_SOURCE_NAME = "本地导入";
+export const MAX_IMPORTS = 50;
+// link 与 manifest 二选一; link 指向插件目录或其中的 plugin.json, 提示词与介绍按清单里的文件名从同一目录读
+export type PluginImportInput = { link?: string; manifest?: unknown; prompt?: string; readme?: string };
+export type ImportedPlugin = { id: string; name: string; version: string; at: number; by: string; link?: string };
+// previous: 这次是更新时, 原来导入的版本
+export type PluginImportResult = { plugin: ImportedPlugin; previous?: string };
 
 const GH = "https://github.com/";
 const RAW = "https://raw.githubusercontent.com/";
@@ -67,6 +83,22 @@ export function parseMarketLink(raw: string, allowLocal = false): { id: string; 
   const u = (() => { try { return new URL(link); } catch { return null; } })();
   if (!u) return "链接格式不对";
   return { id: idOf(u.host, u.pathname), name: u.host + u.pathname, candidates: [link] };
+}
+
+/** 插件链接 → plugin.json 地址与插件目录; 认 GitHub 的 tree / blob 链接与 raw 地址, 别的 https 地址原样用。 */
+export function parsePluginLink(raw: string, allowLocal = false): { manifest: string; base: string } | string {
+  const link = raw.trim().replace(/\/+$/, "");
+  if (!/^https:\/\//.test(link) && !(allowLocal && /^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(link))) return "只支持 https 链接";
+  let url = link;
+  if (link.startsWith(GH)) {
+    const seg = link.slice(GH.length).split("/");
+    const [owner, repo, kind, ...rest] = seg;
+    if (!owner || !repo || (kind !== "tree" && kind !== "blob") || rest.length < 2) return "填插件目录 (tree) 或 plugin.json (blob) 的链接";
+    if ([owner, repo, ...rest].some((s) => !SEG_RE.test(s))) return "链接里有不支持的字符";
+    url = `${RAW}${owner}/${repo}/${rest.join("/")}`;
+  } else if (!(() => { try { return !!new URL(link); } catch { return false; } })()) return "链接格式不对";
+  const file = `/${PLUGIN_MANIFEST_FILE}`;
+  return url.endsWith(file) ? { manifest: url, base: url.slice(0, -file.length) } : { manifest: url + file, base: url };
 }
 
 /** 官方命名空间只能由官方源使用。 */

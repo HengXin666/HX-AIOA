@@ -12,7 +12,7 @@ class MentionOpsTest {
     private val agent = ChatAgent("k1", "oa_1", emptyList(), 0, null, 1, false, sourceId = "agent:src")
     private val members = listOf(RoomMember("me", "me", "我", ROLE_OWNER), RoomMember("u2", "xm", "小明", ROLE_MEMBER))
 
-    private fun meta(kind: String? = null) = ChatMeta("c", "群", null, false, false, 0, null, listOf(agent), 0, role = ROLE_OWNER, members = 2, kind = kind)
+    private fun meta(kind: String? = null) = ChatMeta("c", "群", null, false, 0, null, listOf(agent), 0, role = ROLE_OWNER, members = 2, kind = kind)
 
     @Test
     fun 群里先全体再Agent再真人_不含自己() {

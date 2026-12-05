@@ -17,7 +17,7 @@ import com.hengxin.aioa.ui.chat.ChatMeta
 
 /** 我还没有资料的群 (未加入的项目里): 用 PlaceView 下发的名字与头像画一行。 */
 private fun placeRow(p: PlaceView, meta: ChatMeta?): GroupRowData =
-    GroupRowData(p.channel, meta ?: ChatMeta(p.channel, p.title, p.avatar, false, false, 0, null, emptyList(), 0), null, 0)
+    GroupRowData(p.channel, meta ?: ChatMeta(p.channel, p.title, p.avatar, false, 0, null, emptyList(), 0), null, 0)
 
 /**
  * 进入项目后的首页 (#309): 先是平铺在项目下的群, 再每个域一段 (标题可收起) 列它的群。
