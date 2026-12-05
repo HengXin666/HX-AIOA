@@ -1,12 +1,12 @@
 import type { RoomRole } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { CheckSquare, Copy, HardDrive, CornerUpLeft, Forward, ArrowUpRight, Star, Trash2, Undo2 } from "lucide-react";
+import { CheckSquare, Copy, HardDrive, CornerUpLeft, Forward, ArrowUpRight, Sparkles, Star, Trash2, Undo2 } from "lucide-react";
 import { memo } from "react";
 import { toast } from "sonner";
 import { mentionsMe, textOf, type Message } from "../core/chats";
 import { saveFile } from "../core/drive";
-import { favorite, removeOnServer } from "../core/msg-actions";
+import { favorite, forward, removeOnServer } from "../core/msg-actions";
 import { fullTime, useChatTimeAbsolute } from "../core/plugin-ext";
 import { EXTERNAL, FILE_TEXT_PREFIX } from "../core/constants";
 import { openTarget } from "../core/nav";
@@ -30,7 +30,9 @@ export type MessageActions = {
 };
 // head: 同一发送者连续几条里的第一条, 才画头像与名字; face: 发送者头像 id; tag: Agent 身份标 (agent-kinds.agentTag)
 // role: 我在本群的身份; owner: 主账号。能做哪些操作由 chat/msg-perms.ts 算
-type Props = { m: Message; mine: boolean; role?: RoomRole; owner: boolean; act: MessageActions; selecting: boolean; selected: boolean; head: boolean; face?: string; name: string; tag?: string };
+// picks: 可以收录到的日报 / 周报群 (精选, 对照安卓 GroupHandler.actions)
+export type PickTarget = { channel: string; title: string };
+type Props = { m: Message; mine: boolean; role?: RoomRole; owner: boolean; act: MessageActions; selecting: boolean; selected: boolean; head: boolean; face?: string; name: string; tag?: string; picks: readonly PickTarget[] };
 
 const recall = (m: Message) => void removeOnServer(m, "recall").catch((e: Error) => toast.error(e.message));
 
@@ -39,13 +41,15 @@ const star = (m: Message) =>
     .then(() => toast.success("已收藏"))
     .catch((e: Error) => toast.error(e.message));
 
+const pick = (m: Message, t: PickTarget) => (forward([m], t.channel) ? toast.success(`已收录到 ${t.title}`) : toast.error("没连上, 稍后再试"));
+
 function jump(seq: number): void {
   const el = document.getElementById(`m-${seq}`);
   if (!el) return void toast("原消息不在已加载的记录里");
   el.scrollIntoView({ block: "center" });
 }
 
-export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act, selecting, selected, head, face, name, tag }: Props) {
+export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act, selecting, selected, head, face, name, tag, picks }: Props) {
   // 聊天呈现插件 (core.chat.renderer) 的绝对时间开关
   const absolute = useChatTimeAbsolute();
   if (m.deleted) {
@@ -59,14 +63,16 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
   // 只有附件 (正文是 "[文件] 名字", 同安卓 GroupBody): 不画气泡, 直接放图片或文件卡
   const fileOnly = Boolean(d?.file) && text.startsWith(FILE_TEXT_PREFIX) && !m.fwd;
   const copy = () => void navigator.clipboard.writeText(text).then(() => toast.success("已复制"));
-  // 操作: 快捷条 (回复, 复制, 转发, 收藏) 与菜单 (复制, 转发, 存到网盘, 收藏, 回复, 多选, 撤回, 删除) 的顺序与安卓一致
+  // 操作: 快捷条 (回复, 复制, 转发, 收藏) 与菜单 (复制, 转发, 精选, 存到网盘, 收藏, 回复, 多选, 撤回, 删除) 的顺序与安卓一致
   const reply: RowAction = { id: "reply", label: "回复", icon: <CornerUpLeft />, run: () => act.onReply(m) };
   const copyA: RowAction = { id: "copy", label: "复制", icon: <Copy />, run: copy };
   const fwd: RowAction = { id: "fwd", label: "转发", icon: <Forward />, run: () => act.onForward(m) };
   const starA: RowAction = { id: "star", label: "收藏", icon: <Star />, run: () => star(m) };
+  const picksA: RowAction[] = picks.map((t) => ({ id: `pick:${t.channel}`, label: picks.length === 1 ? "精选" : `精选到 ${t.title}`, icon: <Sparkles />, run: () => pick(m, t) }));
   const menu: RowAction[] = [
     copyA,
     fwd,
+    ...picksA,
     ...(can.drive && d?.file
       ? [{ id: "drive", label: "存到网盘", icon: <HardDrive />, run: () => void saveFile(d.file!).then((dir) => toast.success(`已存到网盘 ${dir}`), (e: Error) => toast.error(e.message)) }]
       : []),

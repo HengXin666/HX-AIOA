@@ -41,7 +41,7 @@ ok(pageAllowed(member, "settings"), "人人都有聊天设置");
 // 聊天设置按旧右栏的权限
 ok(settingItems(member).join() === "pinned,notify", "成员: 置顶与提醒");
 ok(settingItems(admin).join() === "pinned,notify,listening,typing", "管理员多两项显示开关");
-ok(settingItems(owner).join() === "pinned,notify,listening,typing,feed,ctx", "主人全部");
+ok(settingItems(owner).join() === "pinned,notify,digest,listening,typing,feed,ctx", "主人全部");
 ok(!settingItems(memo).includes("ctx") && !settingItems(memo).includes("notify"), "备忘没有提醒与本地 Agent 读取");
 ok(dangerItems(owner).join() === "clear,delete" && dangerItems(memo).join() === "clear", "主人清空与删群, 备忘只能清空");
 ok(dangerItems(member).join() === "leave" && dangerItems(dm).length === 0, "成员退群, 单聊没有危险操作");

@@ -1,6 +1,8 @@
 import { BUNDLE_VIA_DEPTH, isCloudMediaHubUrl, type BundleInfo, type FileRef } from "@hx-aioa/protocol";
-import { File as FileIcon, Layers } from "lucide-react";
-import { lazy, Suspense, useEffect, useState, type MouseEvent, type ReactNode } from "react";
+import { Button } from "@hx/ui/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@hx/ui/ui/dialog";
+import { File as FileIcon, Layers, Maximize2 } from "lucide-react";
+import { createContext, lazy, Suspense, useContext, useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import { fileUrl, openFile } from "../core/files";
 import { MEDIA_GONE, openHubMedia, useMediaSrc } from "../core/hubmedia";
@@ -33,10 +35,52 @@ export function richText(text: string): ReactNode[] {
   );
 }
 
-// HTML 卡片: 沙箱 iframe, 不给脚本; 链接从新标签页打开
+const HTML_SANDBOX = "allow-popups allow-popups-to-escape-sandbox";
+const HTML_FRAME = "w-full rounded-lg border border-border bg-background";
+
+// HTML 卡片: 沙箱 iframe, 不给脚本; 链接从新标签页打开; 右上 "全屏" 在弹层里看完整内容 (对照安卓 HtmlCard)
 export function HtmlCard({ html }: { html: string }) {
+  const [full, setFull] = useState(false);
   const doc = `<!doctype html><meta charset="utf-8"><base target="_blank"><style>body{margin:0;font:14px system-ui;color-scheme:light dark}img{max-width:100%}</style>${html}`;
-  return <iframe title="卡片" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={doc} className="h-64 w-full max-w-xl rounded-lg border border-border bg-background" loading="lazy" />;
+  return (
+    <div className="relative w-full max-w-xl">
+      <iframe title="卡片" sandbox={HTML_SANDBOX} srcDoc={doc} className={`h-64 ${HTML_FRAME}`} loading="lazy" />
+      <Button size="icon-sm" variant="secondary" aria-label="全屏查看" title="全屏查看" className="absolute top-1.5 right-1.5" onClick={() => setFull(true)}>
+        <Maximize2 />
+      </Button>
+      {full && (
+        <Dialog open onOpenChange={(o) => !o && setFull(false)}>
+          <DialogContent className="flex h-[90vh] w-[92vw] max-w-[92vw] flex-col gap-2 p-3 sm:max-w-[92vw]">
+            <DialogTitle className="pr-8 text-sm">卡片</DialogTitle>
+            <DialogDescription className="sr-only">卡片完整内容, 链接从新标签页打开</DialogDescription>
+            <iframe title="卡片全屏" sandbox={HTML_SANDBOX} srcDoc={doc} className={`min-h-0 flex-1 ${HTML_FRAME}`} />
+          </DialogContent>
+        </Dialog>
+      )}
+    </div>
+  );
+}
+
+// 同一会话里的图片 (按消息顺序), 查看器据此左右翻; 会话外 (转发记录等) 没有时只看这一张
+export const ChatImages = createContext<FileRef[]>([]);
+
+export const isImage = (f: FileRef) => f.mime.startsWith("image/");
+
+function GalleryViewer({ start, onClose }: { start: FileRef; onClose: () => void }) {
+  const list = useContext(ChatImages);
+  const all = list.some((f) => f.id === start.id) ? list : [start];
+  const [at, setAt] = useState(() => all.findIndex((f) => f.id === start.id));
+  const cur = all[Math.min(at, all.length - 1)]!;
+  const [url, setUrl] = useState<{ id: string; url: string } | null>(null);
+  useEffect(() => {
+    let live = true;
+    void fileUrl(cur.id).then((u) => live && u && setUrl({ id: cur.id, url: u }));
+    return () => {
+      live = false;
+    };
+  }, [cur.id]);
+  const go = (step: -1 | 1) => setAt((i) => Math.max(0, Math.min(all.length - 1, i + step)));
+  return <ImageViewer url={url?.id === cur.id ? url.url : undefined} name={cur.name} onClose={onClose} pager={{ index: at, total: all.length, go }} />;
 }
 
 export function sizeText(n: number): string {
@@ -48,9 +92,9 @@ export function sizeText(n: number): string {
 
 const open = (f: FileRef) => void openFile(f.id, f.name).catch((e: Error) => toast.error(e.message));
 
-// 附件: 图片显示缩略图 (下载地址带票据, img 直接用), 点开在页内看大图; 其他文件一张卡片, 点开在新标签页
+// 附件: 图片显示缩略图 (下载地址带票据, img 直接用), 点开在页内看大图, 可左右翻本会话的图片; 其他文件一张卡片, 点开在新标签页
 export function FileView({ file }: { file: FileRef }) {
-  const image = file.mime.startsWith("image/");
+  const image = isImage(file);
   const [src, setSrc] = useState<string | null>(null);
   const [big, setBig] = useState(false);
   useEffect(() => {
@@ -69,7 +113,7 @@ export function FileView({ file }: { file: FileRef }) {
         </button>
         {big && (
           <Suspense fallback={null}>
-            <ImageViewer url={src} name={file.name} onClose={() => setBig(false)} />
+            <GalleryViewer start={file} onClose={() => setBig(false)} />
           </Suspense>
         )}
       </>

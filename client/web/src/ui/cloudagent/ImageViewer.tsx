@@ -1,16 +1,18 @@
 import { isCloudMediaHubUrl } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@hx/ui/ui/dialog";
-import { ExternalLink, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
-import { type PointerEvent, type WheelEvent, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, ExternalLink, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
+import { type KeyboardEvent, type PointerEvent, type WheelEvent, useRef, useState } from "react";
 import { toast } from "sonner";
 import { MEDIA_GONE, openHubMedia, useMediaSrc } from "../../core/hubmedia";
 import { doubleTap, FIT, type View, ZOOM_STEP, zoomTo } from "./zoom";
 
-// 云 Agent 图片查看器 (对照安卓 CaImageViewer): 滚轮 / 按钮缩放, 双击放大或复原, 放大后拖动平移, Esc 或点外面关闭。
-// HX-UI 与 Kit 里没有通用查看器, 先放插件内
+// 图片查看器 (对照安卓 CaImageViewer): 滚轮 / 按钮缩放, 双击放大或复原, 放大后拖动平移, Esc 或点外面关闭。
+// 给了 pager 时左右键或两侧按钮翻同一会话的图片; url 还没取到时显示加载中
 
-export function ImageViewer({ url, name, onClose }: { url: string; name: string; onClose: () => void }) {
+export type Pager = { index: number; total: number; go: (step: -1 | 1) => void };
+
+export function ImageViewer({ url, name, onClose, pager }: { url?: string; name: string; onClose: () => void; pager?: Pager }) {
   const src = useMediaSrc(url);
   const [v, setV] = useState<View>(FIT);
   const box = useRef<HTMLDivElement>(null);
@@ -32,13 +34,27 @@ export function ImageViewer({ url, name, onClose }: { url: string; name: string;
     drag.current = { x: e.clientX, y: e.clientY };
     setV((p) => ({ ...p, x: p.x + e.clientX - d.x, y: p.y + e.clientY - d.y }));
   };
-  const open = () => (isCloudMediaHubUrl(url) ? void openHubMedia(url).catch((err: Error) => toast.error(err.message)) : void window.open(url, "_blank", "noopener"));
+  const open = () => url && (isCloudMediaHubUrl(url) ? void openHubMedia(url).catch((err: Error) => toast.error(err.message)) : void window.open(url, "_blank", "noopener"));
+  const flip = (step: -1 | 1) => {
+    if (!pager) return;
+    setV(FIT);
+    pager.go(step);
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "ArrowLeft" && pager && pager.index > 0) flip(-1);
+    else if (e.key === "ArrowRight" && pager && pager.index < pager.total - 1) flip(1);
+  };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex h-[90vh] w-[92vw] max-w-[92vw] flex-col gap-2 p-3 sm:max-w-[92vw]">
+      <DialogContent className="flex h-[90vh] w-[92vw] max-w-[92vw] flex-col gap-2 p-3 sm:max-w-[92vw]" onKeyDown={onKey}>
         <div className="flex items-center gap-1 pr-8">
           <DialogTitle className="min-w-0 flex-1 truncate text-sm">{name}</DialogTitle>
-          <DialogDescription className="sr-only">滚轮或双击缩放, 放大后拖动查看</DialogDescription>
+          {pager && pager.total > 1 && (
+            <span className="px-2 text-xs tabular-nums text-muted-foreground">
+              {pager.index + 1} / {pager.total}
+            </span>
+          )}
+          <DialogDescription className="sr-only">滚轮或双击缩放, 放大后拖动查看, 左右键翻页</DialogDescription>
           <Button variant="ghost" size="icon-sm" aria-label="缩小" onClick={() => setV((p) => zoomTo(p, p.s / ZOOM_STEP))}>
             <ZoomOut />
           </Button>
@@ -49,7 +65,7 @@ export function ImageViewer({ url, name, onClose }: { url: string; name: string;
           <Button variant="ghost" size="icon-sm" aria-label="复原" onClick={() => setV(FIT)}>
             <RotateCcw />
           </Button>
-          <Button variant="ghost" size="icon-sm" aria-label="新标签页打开" onClick={open}>
+          <Button variant="ghost" size="icon-sm" aria-label="新标签页打开" disabled={!url} onClick={open}>
             <ExternalLink />
           </Button>
         </div>
@@ -73,6 +89,16 @@ export function ImageViewer({ url, name, onClose }: { url: string; name: string;
             />
           ) : (
             <p className="absolute inset-0 m-auto h-fit text-center text-sm text-muted-foreground">{src === false ? MEDIA_GONE : "加载中…"}</p>
+          )}
+          {pager && pager.index > 0 && (
+            <Button variant="secondary" size="icon" aria-label="上一张" className="absolute top-1/2 left-2 -translate-y-1/2 rounded-full" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onClick={() => flip(-1)}>
+              <ChevronLeft />
+            </Button>
+          )}
+          {pager && pager.index < pager.total - 1 && (
+            <Button variant="secondary" size="icon" aria-label="下一张" className="absolute top-1/2 right-2 -translate-y-1/2 rounded-full" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onClick={() => flip(1)}>
+              <ChevronRight />
+            </Button>
           )}
         </div>
       </DialogContent>
