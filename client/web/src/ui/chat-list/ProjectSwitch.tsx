@@ -3,11 +3,15 @@ import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@hx/ui/ui/collapsible";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMeta, ItemTitle, ItemTrigger } from "@hx/ui/ui/item";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
-import { Check, ChevronRight, ChevronsUpDown, Star } from "lucide-react";
+import { Check, ChevronRight, ChevronsUpDown, Ellipsis, Plus, Star } from "lucide-react";
 import { useState } from "react";
 import { useProjectBadges } from "../../core/notify";
 import { findProject, NO_BADGE, projects, starredProjects, useProjects, workspaceTree, type ProjectBadge } from "../../core/projects";
+import { nav } from "../../app/router";
+import { creatableWorkspaces } from "../project/admin-model";
+import { NewProject } from "../project/NewProject";
 import { FilterChips } from "./filter-chips";
 
 // 项目切换 (#347, 对照安卓 D3 #309): 只列两层 工作区 → 项目, 点项目 = 进入; 弹层里不展开域和群, 星标只打在项目上, 工作区只做分组
@@ -29,34 +33,43 @@ export function ProjectSwitch({ defaultOpen = false }: { defaultOpen?: boolean }
   const { view, current } = useProjects();
   const badges = useProjectBadges();
   const [open, setOpen] = useState(defaultOpen);
+  const [creating, setCreating] = useState(false);
   const cur = current === DM_PROJECT_ID ? undefined : findProject(view, current);
   const ws = cur && view.workspaces.find((w) => w.id === cur.workspace);
   const elsewhere = [...badges].some(([id, b]) => id !== current && b.alerts > 0);
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button variant="ghost" className="h-auto min-w-0 justify-start gap-1.5 px-2 py-1" aria-label="切换项目" title="切换项目">
-          <span className="flex min-w-0 flex-col items-start leading-tight">
-            <span className="max-w-44 truncate text-base font-semibold text-foreground">{cur?.name ?? DM_PROJECT_NAME}</span>
-            <span className="max-w-44 truncate text-[11px] font-normal text-muted-foreground">{ws?.name ?? "单聊"}</span>
-          </span>
-          <ChevronsUpDown className="text-muted-foreground" />
-          {elsewhere && <span className="size-2 shrink-0 rounded-full bg-brand" aria-label="别的项目有提醒" />}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-80 p-2">
-        <SwitchBody
-          enter={(id) => {
-            projects.enter(id);
-            setOpen(false);
-          }}
-        />
-      </PopoverContent>
-    </Popover>
+    <>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button variant="ghost" className="h-auto min-w-0 justify-start gap-1.5 px-2 py-1" aria-label="切换项目" title="切换项目">
+            <span className="flex min-w-0 flex-col items-start leading-tight">
+              <span className="max-w-44 truncate text-base font-semibold text-foreground">{cur?.name ?? DM_PROJECT_NAME}</span>
+              <span className="max-w-44 truncate text-[11px] font-normal text-muted-foreground">{ws?.name ?? "单聊"}</span>
+            </span>
+            <ChevronsUpDown className="text-muted-foreground" />
+            {elsewhere && <span className="size-2 shrink-0 rounded-full bg-brand" aria-label="别的项目有提醒" />}
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-80 p-2">
+          <SwitchBody
+            enter={(id) => {
+              projects.enter(id);
+              setOpen(false);
+            }}
+            leave={() => setOpen(false)}
+            create={() => {
+              setOpen(false);
+              setCreating(true);
+            }}
+          />
+        </PopoverContent>
+      </Popover>
+      <NewProject open={creating} onOpenChange={setCreating} workspace={cur?.workspace} />
+    </>
   );
 }
 
-function SwitchBody({ enter }: { enter: (id: string) => void }) {
+function SwitchBody({ enter, leave, create }: { enter: (id: string) => void; leave: () => void; create: () => void }) {
   const { view, current } = useProjects();
   const badges = useProjectBadges();
   const [filter, setFilter] = useState<string | null>(null);
@@ -72,7 +85,7 @@ function SwitchBody({ enter }: { enter: (id: string) => void }) {
   const groups = workspaceTree(view)
     .map((n) => ({ ...n, projects: starOnly ? n.projects.filter((p) => stars.has(p.id)) : n.projects }))
     .filter((n) => !starOnly || n.projects.length);
-  const row = (p: ProjectView) => <ProjectRow key={p.id} p={p} current={p.id === current} starred={stars.has(p.id)} badge={badges.get(p.id) ?? NO_BADGE} enter={enter} />;
+  const row = (p: ProjectView) => <ProjectRow key={p.id} p={p} current={p.id === current} starred={stars.has(p.id)} badge={badges.get(p.id) ?? NO_BADGE} enter={enter} leave={leave} />;
   const dm = findProject(view, DM_PROJECT_ID);
   return (
     <div className="flex max-h-[70vh] flex-col gap-1 overflow-y-auto">
@@ -95,12 +108,17 @@ function SwitchBody({ enter }: { enter: (id: string) => void }) {
         </Collapsible>
       ))}
       {starOnly && !groups.length && <p className="px-2 py-3 text-center text-xs text-muted-foreground">还没有星标项目, 在项目行上点星标加上</p>}
-      {/* 弹层底部的项目入口 (新建项目, 项目设置) 由 W2 #348 加在这里 */}
+      {creatableWorkspaces(view).length > 0 && (
+        <Button variant="ghost" size="sm" className="justify-start text-muted-foreground" onClick={create}>
+          <Plus />
+          新建项目
+        </Button>
+      )}
     </div>
   );
 }
 
-function ProjectRow({ p, current, starred, badge, enter }: { p: ProjectView; current: boolean; starred: boolean; badge: ProjectBadge; enter: (id: string) => void }) {
+function ProjectRow({ p, current, starred, badge, enter, leave }: { p: ProjectView; current: boolean; starred: boolean; badge: ProjectBadge; enter: (id: string) => void; leave: () => void }) {
   const dm = p.id === DM_PROJECT_ID;
   const tags = [ACCESS_LABEL[p.access], p.status === "pending" ? "等审批" : undefined, p.role === undefined ? "未加入" : undefined].filter((t): t is string => Boolean(t));
   const n = badge.alerts || badge.unread;
@@ -130,6 +148,25 @@ function ProjectRow({ p, current, starred, badge, enter }: { p: ProjectView; cur
           <Button size="icon-xs" variant="ghost" aria-label={starred ? "取消星标" : "星标"} aria-pressed={starred} onClick={() => void projects.toggleStar(p.id)}>
             <Star className={starred ? "fill-current text-warning" : ""} />
           </Button>
+          {p.manage && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="icon-xs" variant="ghost" aria-label="项目菜单" data-project-menu={p.id}>
+                  <Ellipsis />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  onSelect={() => {
+                    leave();
+                    nav("me", "project", p.id);
+                  }}
+                >
+                  项目设置
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </ItemActions>
       )}
     </Item>
