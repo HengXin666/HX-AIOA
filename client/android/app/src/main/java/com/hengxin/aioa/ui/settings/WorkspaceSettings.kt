@@ -28,6 +28,7 @@ import com.hengxin.aioa.kit.MetaChevron
 import com.hengxin.aioa.kit.MetaRow
 import com.hengxin.aioa.kit.TextDialog
 import com.hengxin.aioa.kit.TopBarSquare
+import com.hengxin.aioa.kit.WsFace
 import com.hengxin.aioa.net.ApiReply
 import com.hengxin.aioa.proto.CREATE_CHOICES
 import com.hengxin.aioa.proto.CreateProjectMode
@@ -44,6 +45,7 @@ import com.hengxin.aioa.proto.wsRoleLabel
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.bus.AddMemberSheet
 import com.hengxin.aioa.ui.bus.ProjectApi
+import com.hengxin.aioa.ui.bus.WorkspaceIconSheet
 import com.hengxin.aioa.ui.bus.orThrow
 import com.hengxin.aioa.ui.bus.rememberUsers
 import com.hengxin.aioa.ui.chat.ChatAvatar
@@ -71,6 +73,7 @@ fun WorkspaceSettingsPage(chat: ChatModel, id: String, owner: Boolean, back: () 
     var removing by remember { mutableStateOf<String?>(null) }
     var rejecting by remember { mutableStateOf<ProjectView?>(null) }
     var dropping by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf(false) }
     val reload: suspend () -> Unit = { val r = ProjectApi.wsMembers(context, id); if (r.error == null) members = workspaceMembers(r.body) else error = r.error }
     val done: suspend () -> Unit = { chat.projects.refresh(); reload() }
     val act: (suspend () -> ApiReply) -> Unit = { call -> scope.launch { val r = call(); error = r.error; if (r.error == null) done() } }
@@ -82,6 +85,8 @@ fun WorkspaceSettingsPage(chat: ChatModel, id: String, owner: Boolean, back: () 
         error?.let { KitNotice(it, KitTone.Danger, title = "没做成") }
         val editable = !w.builtin
         SettingsGroup("基本") {
+            // 图标 (#399): 能管理就能换, 点开换图标弹层
+            MetaRow("图标", status = if (w.icon == null) "默认" else "自选", lead = { WsFace(w.icon.orEmpty(), w.name, FACE) }, end = if (w.manage) ({ MetaChevron() }) else null, onClick = if (w.manage) ({ picking = true }) else null)
             MetaRow("名称", status = w.name, end = if (owner && editable) ({ MetaChevron() }) else null, onClick = if (owner && editable) ({ renaming = true }) else null)
             val cur = w.createProject ?: CreateProjectMode.NONE
             MenuRow(CREATE_TITLE, createModeLabel(cur), enabled = w.createEditable()) { close ->
@@ -146,6 +151,7 @@ fun WorkspaceSettingsPage(chat: ChatModel, id: String, owner: Boolean, back: () 
             dropping, "删除 ${w.name}?", { ProjectApi.deleteWorkspace(context, id).orThrow(); chat.projects.refresh(); back() }, { dropping = false },
             description = "里面还有项目时删不掉, 先把项目删掉或移走。不能撤销。", confirmLabel = "删除", tone = ConfirmTone.Destructive,
         )
+        if (picking) WorkspaceIconSheet(chat, id) { picking = false }
         if (adding) AddMemberSheet(users, list.orEmpty().map { it.uid }.toSet(), WS_ROLES, ::wsRoleLabel, { picked, role ->
             picked.forEach { uid -> ProjectApi.putWsMember(context, id, uid, role).orThrow() }
             done()

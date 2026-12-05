@@ -70,6 +70,10 @@ object ProjectApi {
     /** 改名只有系统管理员 (母号)。 */
     suspend fun renameWorkspace(c: Context, id: String, name: String) = call(c, PATCH, listOf(Constants.WORKSPACES_PATH, id), JSONObject().put(NAME, name))
 
+    /** 工作区图标 (#399): 图标引用, null = 恢复默认 (吉祥物)。 */
+    suspend fun setWorkspaceIcon(c: Context, id: String, icon: String?) =
+        call(c, PATCH, listOf(Constants.WORKSPACES_PATH, id), JSONObject().put("icon", icon ?: JSONObject.NULL))
+
     suspend fun wsMembers(c: Context, id: String) = call(c, GET, listOf(Constants.WORKSPACES_PATH, id, MEMBERS))
 
     /** 加人或改身份 (同一个 PUT)。 */

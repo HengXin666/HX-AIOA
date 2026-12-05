@@ -40,11 +40,21 @@ object SpaceIconImport {
             val (bmp, mono) = if (svg) SvgRaster.render(bytes, SIDE) else fit(bytes) to false
             val data = encode(bmp)
             require(data.size <= MAX_UPLOAD) { "图标压缩后还是太大" }
-            val r = ApiCache.upload(context, listOf(PATH), data, if (data.isWebp()) "image/webp" else PNG)
-            val id = r.body?.optString("id")?.ifEmpty { null } ?: error(r.error ?: "上传失败")
-            Avatars.put(context, id, data)
-            (if (mono) IconRef.MONO else IconRef.IMG) + id
+            (if (mono) IconRef.MONO else IconRef.IMG) + uploadBytes(context, data)
         }
+    }
+
+    /** 已经处理好的图 (PNG / WebP, 不超过上限) 直接上传, 返回头像 id; 仓库头像 (吉祥物) 当工作区图标时用 (#399)。 */
+    suspend fun upload(context: Context, data: ByteArray): Result<String> = withContext(Dispatchers.IO) {
+        runCatching { IconRef.IMG + uploadBytes(context, data) }
+    }
+
+    private fun uploadBytes(context: Context, data: ByteArray): String {
+        require(data.size <= MAX_UPLOAD) { "图标压缩后还是太大" }
+        val r = ApiCache.upload(context, listOf(PATH), data, if (data.isWebp()) "image/webp" else PNG)
+        val id = r.body?.optString("id")?.ifEmpty { null } ?: error(r.error ?: "上传失败")
+        Avatars.put(context, id, data)
+        return id
     }
 
     /** 位图缩进 SIDE x SIDE 的透明方块, 保持比例居中。 */
