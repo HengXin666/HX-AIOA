@@ -90,7 +90,8 @@ export default function ChatHarness() {
   useEffect(() => {
     setMode("dark");
     setAccent("ink");
-  }, [setMode, setAccent]);
+    // 同 ui/dev/harness.tsx: setMode / setAccent 每次换状态都是新函数, 放进依赖会无限重设主题
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const off = presence.attach();
     void refresh()

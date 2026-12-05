@@ -45,16 +45,25 @@
 - 群内 Agent 协作 (#351): 引用即 @ (`ui/chat/quote-mention.ts`, 与安卓 `quoteMention` 同规则: 自己不带, 人带账号 id, 外接机器人带 `ctx:<id>`, 群 Agent 带 `agent:<keyId>`; 插进输入框可删, 换引用或取消引用时换掉), @ 选择器 (`ui/chat/mention-groups.ts`: 全体与群 Agent, `canMention` 的外接机器人, 成员按工作区分组, 一人多工作区各出现一次), 状态行 `ctx:` 写 "处理中", 页头 "在读" (`ui/chat/bot-presence.ts`); 自测 `collab.check.ts`。
 - 截图自检: 群聊 `/?chatmock` (`ui/chat-view/dev-harness.tsx`, 默认暗色 ink; 外接机器人回帖, 处理中, 在读, 引用机器人; `&join` 看 "发言即加入"), 云 Agent `/?camock`。
 
-## 项目与提醒 (#259 #266, W0 #346)
+## 项目与提醒 (#259 #266 #345)
 
+- 模型 (`docs/api/projects.md`): 工作区只是分组 (文件夹), 下面是项目, 项目里有域与群; 私聊是项目节点 `DM_PROJECT_ID`, 新手村 `NOVICE_WORKSPACE_ID` 里的 "我的项目" 收没有项目的群。项目之间绝对不互通 (#343): 进了项目, 列表, 侧栏 "最近", 搜索只出本项目的域与群, 不出私聊, 别的项目和跨项目汇总行。星标只打在项目上。
 - 数据层只认服务端: 项目视图 `ProjectsView` 与外接令牌类型都从 `@hx-aioa/protocol` 引, 入口只看下发的 `manage` / `create` / `role` / `canMention`, 不自己推算权限; 机器人显示名用服务端给的。接口路径在 `core/projects-const.ts` (与服务端 `server/src/projects/constants.ts` 同值)。
+- 提醒: 未读与提醒角标一律经 `core/notify` (`useNotifyView` 的 `modeOf` / `badge`, `useProjectBadges`), 判定只调协议 `notifyOf` / `effectiveNotify`, 默认只提醒 @ 我与自己的 Agent, 群 > 域 > 全局 "所有消息都提醒" (`notifyAll`, 只有主人能写); 不读 `ChatMeta.muted`, 不再有 `chatFolders`。侧栏 "消息" 角标计全部项目的提醒数 (`ui/shell/nav.tsx`), 总览 "未读消息" 不计生效为免打扰的群。
+- 界面: 切换器 `ui/chat-list/ProjectSwitch.tsx` (两层 工作区 → 项目, 点项目 = 进入), 项目内列表 `ui/ChatList.tsx` + `chat-list/layout.ts` (自测 `layout.check.ts`), 群 / 域的提醒三态子菜单 `chat-list/notify-menu.tsx`, 群设置 `ui/chat/GroupActions.tsx` (提醒 `NotifyRow.tsx`, 群主的 "允许外接读取", 未归类群发码选工作区), 我 → 通知 `ui/me/Notify.tsx`; 建项目, 项目设置, 移动群在 `ui/project/*` (纯逻辑 `admin-model.ts`, 自测 `admin.check.ts`), 工作区 `ui/me/Workspaces.tsx` `WorkspaceSettings.tsx`; 设置页一律 "分组行显示当前值, 加号或点行开弹层, 选项用菜单" (`ui/project/parts.tsx`, #344)。未加入项目的群输入框提示 "发言即加入" (`ui/Composer.tsx`)。筛选标签一排用 `chat-list/filter-chips.tsx` (HX-UI `ChipGroup`, 单选, 再点回到 "全部")。
 - `core/projects.ts`: (纯逻辑在 `projects-model.ts`, 这里重新导出, 一律从 `core/projects` 引) `projects` 状态 (`attach` 在 `App.tsx`, `useProjects()` 给 `{ view, loaded, current, version }`)。帧经 `parseProjectsFrame` 解析后 `applyProjects` (full 整份, upsert 按 id 整条换, remove 删, stars 整份), 整份写本机缓存离线先画; 首屏 `GET /projects`。派生: `projectKeyOf` (群 → 项目节点, `dm:` 归 `DM_PROJECT_ID`, 不在任何项目 = `UNSORTED_PROJECT`), `domainOfChat`, `placeIndex`, `findProject`, `joinedProject`, `workspaceTree` (切换器两层, 不含私聊), `starredProjects`, `projectBadges`; 写: `projects.enter(id)` (进入项目, 存本机, 没了退回私聊), `projects.setStarred` / `toggleStar` (`PUT /stars`, 只收项目)。
 - `core/notify.ts`: (纯逻辑 `notifyView` 在 `notify-model.ts`, 重新导出) 判定只调协议 `effectiveNotify` / `notifyOf`。`useNotifyView()` 给 `explicitOf` (三态菜单当前值), `modeOf` (群 > 域 > 全局), `alerts(channel, msg)`, `badge(chat, msgs)`; `useProjectBadges()` 给每个项目节点 `{ unread, alerts }`; 写 `setNotify(target, mode | null)` (`PUT /me/notify`, 域用 `domainTarget`), `notifyAll.set` / `useNotifyAll()` (设置键 `notifyAll`)。不再读 `ChatMeta.muted`。
 - `core/ctx.ts`: `ctx` 状态, 令牌 `loadGrants` / `issue` (明文与接入语只在返回值里) / `patchGrant` / `revoke`, 过滤器 `loadFilters` / `putFilter` / `dropFilter`; 钩子 `useCtxGrants()` `useCtxFilters()` `useChatBots(channel)` (按群缓存, 该群 `chat_sync` 失效)。
 - 外接令牌页 `ui/me/ctx/` (#350, 我 → 外接令牌): 纯逻辑 `ctx-model.ts` (范围四档只从 `ProjectsView` 与我的会话取, 颁发校验, 规则文案, 预览直接调协议 `applyCtxFilterAll`), 自测 `node --import tsx src/ui/me/ctx/ctx.check.ts`; 明文令牌与接入语只在颁发弹层里显示一次, 不进状态; 名字前缀开关 `ctxIssuerPrefix` 只给主人。
 - 找人弹层 `ui/people/PeoplePicker.tsx`: `usePeople()` (管理员 `GET /users`, 普通账号只有单聊对象) + `<PeoplePicker people roles onDone ...>` (搜索, 真头像, 多选, 身份菜单), 纯函数 `filterPeople`。
-- 自测 (只引 `*-model.ts`, 不碰浏览器): `node --import tsx src/core/projects.check.ts`, `node --import tsx src/core/notify.check.ts` (与 `server/test/notify.test.ts` 同输入同结果)。
-- 截图入口: dev 下 `/?mock=<名>` 自动加载 `src/ui/**/<名>.harness.tsx` 的默认导出 (`ui/dev/harness.tsx`, 默认暗色 ink, `&theme=light` 看浅色), 生产包剔除; 新入口只加 harness 文件, 不改 `main.tsx`。harness 里用 `mockApi(user, route)` 假服务端, `mockAvatar` 假头像, `mockSignIn()` 登录; 假数据统一用 `core/projects-mock.ts` (`MOCK_PROJECTS` `MOCK_CHATS` `MOCK_USERS` `MOCK_BOTS`)。现有: `?mock=people` (找人弹层), `?mock=ctx` (外接令牌页)。
+- 自测 (只引 `*-model.ts`, 不碰浏览器): `node --import tsx src/core/projects.check.ts`, `node --import tsx src/core/notify.check.ts` (与 `server/test/notify.test.ts` 同输入同结果), `src/ui/chat-list/layout.check.ts`, `src/ui/project/admin.check.ts`, `src/ui/chat/collab.check.ts`, `src/ui/me/ctx/ctx.check.ts`。
+- 截图入口: dev 下 `/?mock=<名>` 自动加载 `src/ui/**/<名>.harness.tsx` 的默认导出 (`ui/dev/harness.tsx`, 默认暗色 ink, `&theme=light` 看浅色), 生产包剔除; 新入口只加 harness 文件, 不改 `main.tsx`。harness 里用 `mockApi(user, route)` 假服务端, `mockAvatar` 假头像, `mockSignIn()` 登录; 假数据统一用 `core/projects-mock.ts` (`MOCK_PROJECTS` `MOCK_CHATS` `MOCK_USERS` `MOCK_BOTS`, 照需求例子: HX-OA → 产品组 / 开发组 / 测试组, 新手村 → 我的项目, 私聊)。HX-UI `useTheme` 的 `setMode` / `setAccent` 每次换状态都是新函数, harness 设主题的 effect 不把它们放进依赖, 否则无限重渲染 (报错常落在 `ChipGroup` 上, 并非它的问题)。现有:
+  - `?mock=people`: 找人弹层。
+  - `?mock=projects`: 切换器与项目内列表; `&enter=<项目 id>` (默认 `j:product`), `&open=switch` 开切换弹层, `&menu=<群号>` 或 `&menu=d:<域 id>` 开右键菜单, `&sub=1` 再展开 "提醒"。
+  - `?mock=notify`: 会话 + 右栏群设置的提醒三态; `&ch=<群>`, `&open=notify|invite`, `&as=member` 用子号, `&page=me` 看 我 → 通知。
+  - `?mock=admin&scene=<名>`: 建项目, 项目设置, 工作区, 邀请; 场景 `new` `new-ws-menu` `project` `project-access` `project-people` `project-member-menu` `project-domain-drop` `project-move` `project-delete` `workspaces` `ws-hxoa` `ws-mode` `ws-novice` `invite`。
+  - `?mock=ctx`: 外接令牌页。
+  - `?chatmock` (群内 Agent 协作, 见上一节, `&join` 看 "发言即加入")。
 
 ## 界面只用这些组件 (硬性)
 
@@ -68,7 +77,7 @@
 | 折叠 | `Collapsible` / `CollapsibleTrigger` / `CollapsibleContent`; 多段同级折叠用 `Accordion` | `@hx/ui/ui/collapsible`, `@hx/ui/ui/accordion` |
 | 按钮 | `Button` (variant / size 按 HX-UI), 危险操作配 `ConfirmDialog` | `@hx/ui/ui/button`, `@hx/ui/ui/confirm-dialog` |
 | 表单 | `Field` 包控件; `Input` `Textarea` `Select*` `Switch` `Checkbox` `RadioGroup` `Slider` `DatePicker` | `@hx/ui/ui/<名字>` |
-| 标签与状态 | `Badge` (dot / live), `Kbd`, `Tooltip` | `@hx/ui/ui/badge` 等 |
+| 标签与状态 | `Badge` (dot / live), `Kbd`, `Tooltip`; 一排筛选标签 `ChipGroup` + `Chip` | `@hx/ui/ui/badge`, `@hx/ui/ui/chip-group` 等 |
 | 数字与指标 | `KitStat` / `KitStats` (数字在上说明在下), `KitFacts` (横排小事实); 总览专用 `Ring`, `Meter`; 走势 `Sparkline` 及 `@hx/ui/data` 图表; 柱 + 线 + 额度线且要改写悬停读数时用 `KitCombo` (`src/ui/kit/chart.tsx`, 对齐安卓 `ComboChart` 的 `limit` / `ticks` / `tipValue`, #215: 线与额度线在左主轴, 柱在右次轴, 两轴各 4 格网格对齐, 刻度在格子边上, `axisWidth` 固定轴宽让多列图对齐; 一组图用 `legend={false}` 加一份 `KitComboLegend`) | `src/ui/kit`, `src/ui/overview/parts.tsx`, `@hx/ui/data` |
 | 提示与空态 | 区块里的提示条 `KitNotice`, 卡片内空态 `KitQuiet`, 第 i / n 项进度 `KitSteps`; 原子件 `Alert` `Empty`, 加载 `Skeleton` / `Spin`, 进度条 `Progress`, 消息 `toast` (sonner) | `src/ui/kit`, `@hx/ui/ui/<名字>` |
 | 弹层 | `Dialog` `Sheet` `Popover` `DropdownMenu` `ContextMenu` `HoverCard` `Command` | `@hx/ui/ui/<名字>` |
@@ -100,7 +109,7 @@
 npm run typecheck
 cd client/web && for f in src/agentgui/*.check.ts; do node --import tsx "$f"; done
 cd client/web && node --import tsx src/core/pview.check.ts && node --import tsx src/ui/pview/render.check.tsx  # 插件界面 (#209)
-cd client/web && node --import tsx src/core/projects.check.ts && node --import tsx src/core/notify.check.ts  # 项目与提醒 (#346)
+cd client/web && for f in src/core/projects.check.ts src/core/notify.check.ts src/ui/chat-list/layout.check.ts src/ui/project/admin.check.ts src/ui/chat/collab.check.ts src/ui/me/ctx/ctx.check.ts; do node --import tsx "$f"; done  # 项目与提醒 (#345)
 cd client/web && node --import tsx src/ui/chat/collab.check.ts  # 引用即 @, @ 分组, 处理中与在读 (#351)
 npm run build -w client/web
 ```
