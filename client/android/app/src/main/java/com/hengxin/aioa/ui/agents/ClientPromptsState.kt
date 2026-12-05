@@ -14,18 +14,18 @@ import com.hengxin.aioa.proto.ClientPromptsDecode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** 服务端下发的默认任务与任务段标记 (#313 P2): 进程里拉一次, 拉不到时记下原因, 下次打开接入向导再拉。 */
+/** 服务端下发的默认任务与任务段标记 (#313 P2), 拉不到时记下原因。 */
 object ClientPromptsState {
     var value by mutableStateOf<ClientPrompts?>(null)
         private set
     var error by mutableStateOf<String?>(null)
         private set
 
+    // 每次打开向导都重拉, 主人在提示词页改了下次打开就生效; 拉不到时先用上次那份
     suspend fun load(c: Context) {
-        if (value != null) return
         val r = withContext(Dispatchers.IO) { Api.call(c, "GET", listOf(Constants.CLIENT_PROMPTS_PATH)) }
         val v = r.body?.let { ClientPromptsDecode.decode(it) }
-        value = v
+        if (v != null) value = v
         error = if (v == null) r.error ?: "服务端返回的格式不对" else null
     }
 }
