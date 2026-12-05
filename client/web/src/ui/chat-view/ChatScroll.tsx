@@ -2,7 +2,7 @@ import { Button } from "@hx/ui/ui/button";
 import { Separator } from "@hx/ui/ui/separator";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { NEAR_BOTTOM_PX, TXT_NEW_BELOW, UNREAD_LINE_ID } from "./model";
+import { CHAT_COLUMN, NEAR_BOTTOM_PX, TXT_NEW_BELOW, UNREAD_LINE_ID } from "./model";
 
 /**
  * 消息列表的滚动: 新消息到达时只有本来就在底部才跟着滚, 往上翻历史时不打扰; 滚到顶加载更早的一页并保持位置。
@@ -59,9 +59,9 @@ export function useChatScroll(count: number, older?: () => Promise<unknown> | un
 export function ChatScroll({ box, onScroll, lead, float, children }: { box: RefObject<HTMLDivElement | null>; onScroll: () => void; lead?: ReactNode; float?: ReactNode; children: ReactNode }) {
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <div ref={box} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+      <div ref={box} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto px-5 py-3">
         {lead}
-        <div className="mx-auto flex max-w-3xl flex-col gap-1">{children}</div>
+        <div className={`flex flex-col ${CHAT_COLUMN}`}>{children}</div>
       </div>
       {float}
     </div>
@@ -92,7 +92,7 @@ export function UnreadLine() {
 /** 列表下方那一行: 群聊里 "某某 正在输入", 云 Agent 里忙闲与实时动态。 */
 export function ChatStatusLine({ children }: { children?: ReactNode }) {
   return (
-    <p className="h-5 px-4 text-xs text-muted-foreground" aria-live="polite">
+    <p className={`h-5 truncate px-5 text-xs text-muted-foreground ${CHAT_COLUMN}`} aria-live="polite">
       {children}
     </p>
   );

@@ -98,6 +98,93 @@ body {
     animation: none;
   }
 }
+/* 聊天气泡与输入卡 (照安卓琉璃 LiuliChat.kt / ChatComposer.kt, #417): 圆角 16, 连发组内靠头像一角 6, 组首该角 0 接顶部尾巴 (10x17);
+   对方是比底亮一档的面, 自己是主色容器色; ink 皮肤主色是黑白, 改用 info 蓝 (同图表第一系列) */
+:root {
+  --chat-accent: var(--brand);
+  --chat-shadow: oklch(0 0 0 / 0.1);
+}
+.dark {
+  --chat-shadow: oklch(0 0 0 / 0.32);
+}
+[data-theme="ink"] {
+  --chat-accent: var(--info);
+}
+.aioa-msg-bubble {
+  --chat-bg: var(--muted);
+  border-radius: 1rem;
+  background: var(--chat-bg);
+  color: var(--foreground);
+  box-shadow: 0 1px 2px var(--chat-shadow);
+}
+.aioa-msg-bubble[data-mine] {
+  --chat-bg: color-mix(in oklab, var(--chat-accent) 16%, var(--background));
+}
+.dark .aioa-msg-bubble[data-mine] {
+  --chat-bg: color-mix(in oklab, var(--chat-accent) 34%, var(--background));
+  color: color-mix(in oklab, var(--chat-accent) 22%, var(--foreground));
+}
+.aioa-msg-bubble[data-hit] {
+  background: color-mix(in oklab, var(--warning) 16%, var(--chat-bg));
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--warning) 45%, transparent), 0 1px 2px var(--chat-shadow);
+}
+.aioa-msg-bubble:not([data-mine]) {
+  border-top-left-radius: 6px;
+}
+.aioa-msg-bubble[data-mine] {
+  border-top-right-radius: 6px;
+}
+.aioa-msg-bubble[data-tail]:not([data-mine]) {
+  border-top-left-radius: 0;
+}
+.aioa-msg-bubble[data-tail][data-mine] {
+  border-top-right-radius: 0;
+}
+.aioa-msg-bubble[data-tail]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -9px;
+  width: 10px;
+  height: 17px;
+  background: inherit;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 17'%3E%3Cpath d='M10 17V0H1Q0 0 .8 .6C5.3 1.2 8.5 4.9 9 9V17Z'/%3E%3C/svg%3E") no-repeat;
+}
+.aioa-msg-bubble[data-tail][data-mine]::before {
+  left: auto;
+  right: -9px;
+  transform: scaleX(-1);
+}
+.aioa-msg-bubble .text-brand {
+  color: color-mix(in oklab, var(--chat-accent) 80%, var(--foreground));
+}
+.aioa-msg-name {
+  font-weight: 500;
+  color: color-mix(in oklab, var(--warning) 70%, var(--foreground));
+}
+.aioa-msg-quote {
+  border-radius: 0.5rem;
+  border-left: 2px solid var(--chat-accent);
+  background: color-mix(in oklab, currentColor 7%, transparent);
+  padding: 0.25rem 0.5rem;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+}
+.aioa-composer {
+  box-shadow: 0 0 0 1px var(--border), 0 6px 24px -8px var(--chat-shadow);
+  transition: box-shadow 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.aioa-composer:focus-within {
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--chat-accent) 40%, transparent), 0 0 18px color-mix(in oklab, var(--chat-accent) 16%, transparent), 0 6px 24px -8px var(--chat-shadow);
+}
+.aioa-send {
+  background: var(--chat-accent);
+  color: var(--background);
+}
+.aioa-send:disabled {
+  background: color-mix(in oklab, var(--foreground) 10%, transparent);
+  color: var(--muted-foreground);
+}
 /* 聊天呈现插件 (core.chat.renderer, #176): 由 PluginExtHost 在 <html> 上设属性, 没装插件时不生效 */
 [data-chat-density="compact"] .aioa-msg.aioa-msg-head {
   margin-top: 0.25rem;
@@ -110,4 +197,7 @@ body {
 }
 [data-chat-bubble="flat"] .aioa-msg-bubble {
   border-radius: 0.375rem;
+}
+[data-chat-bubble="flat"] .aioa-msg-bubble::before {
+  display: none;
 }

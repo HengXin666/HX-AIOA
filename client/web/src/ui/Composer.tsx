@@ -9,11 +9,12 @@ import { MEMO_GROUP } from "../core/constants";
 import { link } from "../core/link";
 import { composeBus } from "../core/compose-bus";
 import { findProject, joinedProject, projectKeyOf, useProjects } from "../core/projects";
-import { ChatInput, useDraft } from "./chat-view";
+import { ChatInput, useDraft, type RowAction } from "./chat-view";
 
 const DRAFT = "aioa.draft.";
 
-type Props = { channel: string; meta: ChatMeta | undefined; reply: Message | null; onClearReply: () => void };
+// extras: + 弹出的竖排菜单 (多选, 群资料)
+type Props = { channel: string; meta: ChatMeta | undefined; reply: Message | null; onClearReply: () => void; extras?: RowAction[] };
 
 // 未加入项目的群 (服务端 role 为空): 输入框提示发言即加入
 function useJoinHint(channel: string): string | undefined {
@@ -24,7 +25,7 @@ function useJoinHint(channel: string): string | undefined {
 }
 
 // 输入框 (外观与按键在 chat-view/ChatInput, 与云 Agent 对话共用): 草稿存本地 (刷新, 版本更新不丢); 输入时最多每 4 秒报一次 "正在输入"; @ 候选; 引用即 @
-export function Composer({ channel, meta, reply, onClearReply }: Props) {
+export function Composer({ channel, meta, reply, onClearReply, extras }: Props) {
   const [text, setDraft] = useDraft(DRAFT + channel);
   const lastTyping = useRef(0);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -91,6 +92,22 @@ export function Composer({ channel, meta, reply, onClearReply }: Props) {
     [channel],
   );
 
+  // @ 键: 在光标处插一个 "@" 并弹出候选
+  const mention = () => {
+    const el = box.current;
+    if (!el) return;
+    const pos = el.selectionStart ?? text.length;
+    const pre = text.slice(0, pos);
+    const ins = `${pre && !/\s$/.test(pre) ? " " : ""}@`;
+    change(pre + ins + text.slice(pos));
+    setAt("");
+    setIndex(0);
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(pos + ins.length, pos + ins.length);
+    });
+  };
+
   const change = (v: string) => {
     setDraft(v);
     const now = Date.now();
@@ -148,6 +165,8 @@ export function Composer({ channel, meta, reply, onClearReply }: Props) {
       onKeyDown={onKey}
       onBlur={() => setAt(null)}
       overlay={showAt && <MentionList groups={groups} index={index} onPick={pick} />}
+      extras={extras}
+      onMention={meta?.members ? mention : undefined}
     />
   );
 }

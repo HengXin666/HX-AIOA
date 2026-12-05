@@ -1,5 +1,5 @@
 import { Button } from "@hx/ui/ui/button";
-import { ArrowLeft, ListChecks, PanelRight } from "lucide-react";
+import { ArrowLeft, CheckSquare, ListChecks, PanelRight } from "lucide-react";
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useChats, useFaces, usePresence, useUser, useVisible } from "../app/hooks";
@@ -178,7 +178,17 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
       {selected ? (
         <SelectBar channel={channel} items={picked} can={{ favorite: owner, delete: deleteKind(role, owner) }} onForward={(mode) => setFwd({ items: picked, mode })} onDone={() => setSelected(null)} />
       ) : (
-        <Composer key={channel} channel={channel} meta={meta} reply={reply} onClearReply={() => setReply(null)} />
+        <Composer
+          key={channel}
+          channel={channel}
+          meta={meta}
+          reply={reply}
+          onClearReply={() => setReply(null)}
+          extras={[
+            { id: "select", label: "多选", icon: <CheckSquare />, run: () => setSelected(new Set()) },
+            { id: "profile", label: meta?.kind === "dm" ? PROFILE_DM : PROFILE_GROUP, icon: <PanelRight />, run: onPane },
+          ]}
+        />
       )}
       {todoDetail}
       {removing && <DeleteConfirm open channel={channel} items={[removing]} kind={deleteKind(role, owner)} onDone={() => setRemoving(null)} />}
