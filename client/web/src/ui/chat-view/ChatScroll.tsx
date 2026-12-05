@@ -1,34 +1,90 @@
-import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
-import { NEAR_BOTTOM_PX } from "./model";
+import { Button } from "@hx/ui/ui/button";
+import { Separator } from "@hx/ui/ui/separator";
+import { ArrowDown, ArrowUp } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { NEAR_BOTTOM_PX, TXT_NEW_BELOW, UNREAD_LINE_ID } from "./model";
 
 /**
  * 消息列表的滚动: 新消息到达时只有本来就在底部才跟着滚, 往上翻历史时不打扰; 滚到顶加载更早的一页并保持位置。
- * count 变化 (新消息) 与 tick 变化 (正在逐字的那条变长) 都会触发贴底。
+ * count 变化 (新消息) 与 tick 变化 (正在逐字的那条变长) 都会触发贴底。away: 离开了底部, 给 "回到最新" 浮条用。
  */
 export function useChatScroll(count: number, older?: () => Promise<unknown> | undefined, tick?: unknown) {
   const box = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  const [away, setAway] = useState(false);
   useLayoutEffect(() => {
     const el = box.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [count, tick]);
-  const onScroll = () => {
+  // 图片晚到, 输入框变高: 内容或滚动区尺寸变了也贴底 (只在本来就在底部时); 滚动区可能晚于本钩子挂上 (云 Agent 先给空态)
+  const watched = useRef<{ el: HTMLElement; ro: ResizeObserver } | null>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || watched.current?.el === el) return;
+    watched.current?.ro.disconnect();
+    const ro = new ResizeObserver(() => {
+      if (stick.current) el.scrollTop = el.scrollHeight;
+    });
+    ro.observe(el);
+    for (const c of el.children) ro.observe(c);
+    watched.current = { el, ro };
+  });
+  useEffect(() => () => watched.current?.ro.disconnect(), []);
+  // 程序滚动后也要调: 内容没超出一屏时不会有 scroll 事件
+  const measure = useCallback(() => {
     const el = box.current;
     if (!el) return;
     stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX;
+    setAway(!stick.current);
+  }, []);
+  const toBottom = useCallback(() => {
+    const el = box.current;
+    if (!el) return;
+    stick.current = true;
+    setAway(false);
+    el.scrollTop = el.scrollHeight;
+  }, []);
+  const onScroll = () => {
+    const el = box.current;
+    if (!el) return;
+    measure();
     if (el.scrollTop !== 0) return;
     const h = el.scrollHeight;
     void older?.()?.then(() => requestAnimationFrame(() => (el.scrollTop = el.scrollHeight - h)));
   };
-  return { box, stick, onScroll };
+  return { box, stick, onScroll, away, measure, toBottom };
 }
 
-/** 消息列表的滚动区与居中的列; lead 放在列外 (加载中之类的提示)。群聊与云 Agent 对话共用。 */
-export function ChatScroll({ box, onScroll, lead, children }: { box: RefObject<HTMLDivElement | null>; onScroll: () => void; lead?: ReactNode; children: ReactNode }) {
+/** 消息列表的滚动区与居中的列; lead 放在列外 (加载中之类的提示), float 是浮在列表上的条 (JumpPill)。群聊与云 Agent 对话共用。 */
+export function ChatScroll({ box, onScroll, lead, float, children }: { box: RefObject<HTMLDivElement | null>; onScroll: () => void; lead?: ReactNode; float?: ReactNode; children: ReactNode }) {
   return (
-    <div ref={box} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-      {lead}
-      <div className="mx-auto flex max-w-3xl flex-col gap-1">{children}</div>
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <div ref={box} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+        {lead}
+        <div className="mx-auto flex max-w-3xl flex-col gap-1">{children}</div>
+      </div>
+      {float}
+    </div>
+  );
+}
+
+/** 浮在列表右上 (跳到第一条未读) 或右下 (n 条新消息 / 回到最新) 的一颗按钮。 */
+export function JumpPill({ up, label, onClick }: { up?: boolean; label: string; onClick: () => void }) {
+  return (
+    <Button size="sm" variant="secondary" className={`absolute right-6 rounded-full shadow-md ${up ? "top-3" : "bottom-3"}`} onClick={onClick} data-jump={up ? "unread" : "latest"}>
+      {up ? <ArrowUp /> : <ArrowDown />}
+      {label}
+    </Button>
+  );
+}
+
+/** 打开会话时第一条未读前的分隔线。 */
+export function UnreadLine() {
+  return (
+    <div id={UNREAD_LINE_ID} className="my-2 flex scroll-mt-3 items-center gap-3 text-xs text-primary">
+      <Separator className="flex-1" />
+      {TXT_NEW_BELOW}
+      <Separator className="flex-1" />
     </div>
   );
 }
