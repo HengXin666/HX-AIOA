@@ -15,6 +15,7 @@ private const val KEY_URL = "url"
 private const val KEY_SUBJECT = "subject"
 private const val KEY_STATE = "state"
 private const val KEY_NAME = "name"
+private const val KEY_CHANNEL = "channel"
 private const val KEY_HTML = "html"
 private val HTML_SHAPE = Regex("^<(!doctype|html|div|section|article|table|p|h[1-6]|style|body|main|span|ul|ol)[\\s>]", RegexOption.IGNORE_CASE)
 private val HTML_DROP = Regex("<(style|script)[\\s\\S]*?</\\1>", RegexOption.IGNORE_CASE)
@@ -46,7 +47,7 @@ internal object V1Decode {
             kind = kind,
             source = SourceRef(src.optString(KEY_ID), src.optString(KEY_NAME).ifEmpty { src.optString(KEY_ID) }, opt(src, "icon"), opt(src, "type")),
             subject = opt(o, KEY_SUBJECT),
-            channel = opt(o, "channel"),
+            channel = opt(o, KEY_CHANNEL),
             priority = o.optString("priority", Constants.PRIORITY_HAPPENING),
             groupKey = opt(o, "groupKey"),
             actions = list(o.optJSONArray("actions")) { EventAction(it.getString(KEY_ID), it.optString(KEY_LABEL), opt(it, KEY_STYLE), opt(it, KEY_URL), it.optJSONObject("act")?.let(::act)) },
@@ -111,6 +112,7 @@ internal object V1Decode {
         error = opt(o, "error"),
         created = o.optLong("created"),
         updated = o.optLong("updated"),
+        channel = opt(o, KEY_CHANNEL),
     )
 
     fun overview(o: JSONObject): Overview {

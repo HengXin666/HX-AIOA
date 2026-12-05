@@ -80,7 +80,7 @@ internal fun ChatModel.pick(task: TaskSnapshot, o: ApprovalOption) {
     answer(task, opt, confirm = task.prompt?.danger == true)
 }
 
-/** 归到这个会话的任务 (事件带 channel 的), 等你批准的在前。任务进会话需 G11, 之前多半为空。 */
+/** 归到这个会话的任务 (快照或事件带 channel 的), 等你批准的在前。 */
 internal fun ChatModel.tasksIn(channel: String): List<TaskSnapshot> =
     feed.tasks.values.filter { it.state in ACTIVE && feed.taskChannel[it.id] == channel }
         .sortedWith(compareBy<TaskSnapshot>({ if (it.state == Constants.TASK_WAITING) 0 else 1 }, { -it.updated }))

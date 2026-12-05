@@ -32,7 +32,7 @@ class FeedState(private val send: (String) -> Boolean, private val save: (String
     val tasks = mutableStateMapOf<String, TaskSnapshot>()
     var agents by mutableStateOf<List<AgentStatus>>(emptyList())
         private set
-    /** taskId -> 任务事件所在的会话 (事件带 channel 时): 会话页据此在流里画审批卡与工作轨 (布局 v2 S04)。 */
+    /** taskId -> 任务所在的会话 (任务快照或事件带 channel 时, G11): 会话页据此在流里画审批卡与工作轨 (布局 v2 S04)。 */
     val taskChannel = mutableStateMapOf<String, String>()
     /** taskId -> 已提交还没回执的选项 id。 */
     val pending = mutableStateMapOf<String, String>()
@@ -51,7 +51,10 @@ class FeedState(private val send: (String) -> Boolean, private val save: (String
         o.layers.forEach { (k, v) -> if (layers[k] != v) layers[k] = v }
         o.layers.values.forEach { l -> l.forEach { item -> noteChannel(item.ev) } }
         (tasks.keys - o.tasks.map { it.id }.toSet()).forEach { tasks.remove(it) }
-        o.tasks.forEach { if (tasks[it.id] != it) tasks[it.id] = it }
+        o.tasks.forEach {
+            if (tasks[it.id] != it) tasks[it.id] = it
+            noteChannel(it, it.channel)
+        }
         loaded = true
         touch()
     }
@@ -70,6 +73,7 @@ class FeedState(private val send: (String) -> Boolean, private val save: (String
             is ServerFrame.Ev -> merge(frame.ev)
             is ServerFrame.Task -> {
                 tasks[frame.task.id] = frame.task
+                noteChannel(frame.task, frame.task.channel)
                 touch()
             }
             is ServerFrame.Agents -> agents = frame.agents
@@ -120,8 +124,11 @@ class FeedState(private val send: (String) -> Boolean, private val save: (String
 
     private fun noteChannel(ev: Envelope) {
         val t = ev.task ?: return
-        val ch = ev.channel ?: return
-        if (taskChannel[t.id] != ch) taskChannel[t.id] = ch
+        noteChannel(t, t.channel ?: ev.channel)
+    }
+
+    private fun noteChannel(t: TaskSnapshot, ch: String?) {
+        if (ch != null && taskChannel[t.id] != ch) taskChannel[t.id] = ch
     }
 
     private fun touch() {

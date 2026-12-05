@@ -279,7 +279,7 @@
 | G8 | Agent 已读 | Agent 处理游标 `handled` 只在服务端 | `done` / `covers` 推进游标时推帧 `{ t: "agent_read", channel, keyId, handled }` 给群成员, 会话显示 "Agent 已看到"; 人与人的已读见 D4 | 4.2 |
 | G9 | 从消息打开插件界面带不了上下文 | `NavTarget` `to: plugin` 只有 `path`; 插槽没有 "消息详情" | 新插槽 `message.detail` (frame `page`, ctx `channel` `seq`), 或 `NavTarget` 加 `ctx` | 4.6 |
 | G10 | 插件类别 | 清单没有 "看 / 输出 / 自动化" 字段; 输出插件写哪些群, 频率没有声明 | 清单 `kinds: ["view", "output", "automation"]`, 输出类声明目标群与优先级上限, 安装页据此展示 | 4.5 |
-| G11 | 交互 Agent 任务与云 Agent 会话不在总线 | agent harness 的 `task` 信封没有 `channel` (`server/src/agents.ts`); 云 Agent 网关的会话在插件自己的存储与事件流里, 只把回调通知带 `open` 发进通知群 | 每个交互 Agent 一个 channel (如 `agent-<id>`), 任务信封带上它, 进度与结果是这个群里的消息; 每个云 Agent 会话映射一个 channel (消息镜像进 channel), 收件箱与分诊统一处理 | 3.1, 4.2 |
+| G11 | 交互 Agent 任务与云 Agent 会话不在总线 | agent harness 的 `task` 信封没有 `channel` (`server/src/agents.ts`); 云 Agent 网关的会话在插件自己的存储与事件流里, 只把回调通知带 `open` 发进通知群 | 交互 Agent 的任务已归群: 任务快照与信封带 `channel`, 即任务事件落进的群 (目前是该 Agent 自己的群), 进度与结果是这个群里的消息; 待做: 由群里的消息触发的任务归回那个群 (TaskOp 带群); 每个云 Agent 会话映射一个 channel (消息镜像进 channel), 收件箱与分诊统一处理 | 3.1, 4.2 |
 | G12 | 流式回复 | 群消息只有整条; 云 Agent 有自己的流 | 最小做法: Agent 先发一条带 `streaming: true` 的消息, 之后用同 id 新 seq 覆盖正文, 结束时去掉标记; 中间态不触发提醒, 不进分诊, `since` 补发只给最新版 | 4.2 |
 | G13 | 明暗与主题 | `core.theme.base` 要求 `light` / `dark` 两套 (`protocol/src/v1/plugin-v2.ts`); Web 外观有浅色 / 深色 | 去掉 `light` (旧清单里的 `light` 忽略), 主题插件只覆盖强调色; Web 删明暗设置 | 3.5 |
 | G14 | 首页布局设置 | `homeTabs`, 空间 `pinned` / `hidden` 用于导航 | 一级入口固定后废弃导航用途; 空间状态只用于资源页内排序 | 3.1 |
