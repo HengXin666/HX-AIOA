@@ -12,7 +12,7 @@ import {
   SidebarMenuItem,
   SidebarMenuSub,
 } from "@hx/ui/ui/sidebar";
-import { Building2, ChevronDown, ChevronRight, Ellipsis, MessageCircle, Palette, Plus, Settings, Star, StarOff } from "lucide-react";
+import { Building2, ChevronDown, ChevronRight, Ellipsis, KeyRound, MessageCircle, Palette, Plus, Settings, Star, StarOff } from "lucide-react";
 import { useMemo, useState, type MouseEvent } from "react";
 import { useChats, useUser } from "../../app/hooks";
 import { nav } from "../../app/router";
@@ -23,6 +23,7 @@ import { creatableWorkspaces, pendingProjects } from "../project/admin-model";
 import { createWorkspace } from "../project/api";
 import { NewProject } from "../project/NewProject";
 import { NameDialog } from "../project/parts";
+import { JOIN_PROJECT_TITLE, JoinProjectDialog } from "../project/ProjectInvite";
 import { openProjectSettings, openWorkspaceSettings } from "../project/routes";
 import { projectActivity, TOP_PROJECTS, treeSections } from "./project-tree";
 import { PlaceIconPicker, ProjectFace, projectTarget, WorkspaceFace, workspaceTarget, type PlaceTarget } from "./PlaceFace";
@@ -63,6 +64,7 @@ export function ProjectTree() {
   const [more, setMore] = useState(() => loadSet(MORE_KEY));
   const [creating, setCreating] = useState<string | undefined | null>(null);
   const [addingWs, setAddingWs] = useState(false);
+  const [joining, setJoining] = useState(false);
   const [faceOf, setFaceOf] = useState<PlaceTarget | null>(null);
   const stars = starredProjects(view);
   const activity = useMemo(() => projectActivity(metas, (c) => projectKeyOf(view, c.channel), (c) => last[c.channel]?.ts ?? c.updated), [metas, version, view]);
@@ -98,6 +100,9 @@ export function ProjectTree() {
           <Plus />
         </SidebarGroupAction>
       )}
+      <SidebarGroupAction title={JOIN_PROJECT_TITLE} aria-label={JOIN_PROJECT_TITLE} className={canCreate || owner ? "right-9" : undefined} onClick={() => setJoining(true)}>
+        <KeyRound />
+      </SidebarGroupAction>
       <SidebarGroupContent>
         <SidebarMenu className="gap-0.5">
           {dm && <ProjectItem p={dm} label={DM_PROJECT_NAME} dm current={current === dm.id} starred={false} badge={badges.get(dm.id) ?? NO_BADGE} />}
@@ -146,6 +151,7 @@ export function ProjectTree() {
       {faceOf && (
         <PlaceIconPicker target={faceOf} onClose={() => setFaceOf(null)} />
       )}
+      <JoinProjectDialog open={joining} onOpenChange={setJoining} />
       <NewProject open={creating !== null} onOpenChange={(o) => !o && setCreating(null)} workspace={creating ?? undefined} />
       <NameDialog
         open={addingWs}

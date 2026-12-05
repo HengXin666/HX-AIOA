@@ -10,7 +10,7 @@ import MeArea from "../me";
 import { ADMIN_VIEW, installAdminMock } from "./admin-mock";
 import { NewProject } from "./NewProject";
 
-// ?mock=admin&scene=<名>: 建项目, 项目设置, 工作区设置, 邀请 (#348 验收截图); 项目与工作区设置在消息栏详情区 (#393); 场景按真实点击打开弹层与菜单; project-icon 开项目换图标 (#411)
+// ?mock=admin&scene=<名>: 建项目, 项目设置, 工作区设置, 邀请 (#348 验收截图); 项目与工作区设置在消息栏详情区 (#393); 场景按真实点击打开弹层与菜单; project-icon 开项目换图标 (#411); project-invite 生成项目邀请码 (#416)
 type Step = () => void;
 type Scene = { hash: string; steps?: Step[]; newProject?: string };
 
@@ -43,6 +43,7 @@ const SCENES: Record<string, Scene> = {
     steps: [() => click(byText("[data-slot=item-title] button", "移动群")), () => click(document.querySelectorAll("[cmdk-item]")[0]),
       () => click(document.querySelectorAll("[cmdk-item]")[3]), () => pointer(document.querySelector("[data-move-target]"))],
   },
+  "project-invite": { hash: PROJECT, steps: [() => click(byText("[data-slot=item-title] button", "项目邀请码"))] },
   "project-delete": { hash: PROJECT, steps: [() => click(byText("[data-slot=item-title] button", "删除项目"))] },
   "ws-hxoa": { hash: HXOA, steps: [() => pointer(moreOf("运营组"))] },
   "ws-mode": { hash: HXOA, steps: [() => pointer(document.querySelector("[data-menu-row=谁能新建项目]"))] },
