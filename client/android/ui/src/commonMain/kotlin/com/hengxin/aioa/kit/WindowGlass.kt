@@ -10,7 +10,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 
@@ -27,7 +29,11 @@ internal fun WindowGlass(bounds: Rect, shape: Shape, weight: LiuliWeight = Liuli
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier.fillMaxSize()
-                .drawWithContent { clipRect(bounds.left, bounds.top, bounds.right, bounds.bottom) { this@drawWithContent.drawContent() } }
+                .drawWithContent {
+                    // 取样源照样整块记录, 屏幕上只露出卡的形状: 按外接矩形裁会在圆角外露出一块直角壁纸
+                    val cut = Path().apply { addOutline(shape.createOutline(bounds.size, layoutDirection, this@drawWithContent)); translate(bounds.topLeft) }
+                    clipPath(cut) { this@drawWithContent.drawContent() }
+                }
                 .glassBackdrop(state),
         ) { WallpaperFill() }
         Box(

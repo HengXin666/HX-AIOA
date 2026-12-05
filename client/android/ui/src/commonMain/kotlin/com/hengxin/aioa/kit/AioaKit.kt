@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -89,13 +90,23 @@ fun KitFold(title: String, summary: String? = null, modifier: Modifier = Modifie
     }
 }
 
-/** 页内标签页: 一排选择片 (可横滑), 下面画选中页; 选中哪页由调用方记。 */
+/** 页内标签页: 一排选择片 (可横滑), 下面画选中页; 选中哪页由调用方记。trailing 与选择片同一行靠右 (如筛选)。 */
 @Composable
-fun KitTabs(tabs: List<KitTab>, selected: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.(String) -> Unit) {
+fun KitTabs(
+    tabs: List<KitTab>,
+    selected: String,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    trailing: (@Composable RowScope.() -> Unit)? = null,
+    content: @Composable ColumnScope.(String) -> Unit,
+) {
     val cur = tabs.firstOrNull { it.id == selected }?.id ?: tabs.firstOrNull()?.id ?: return
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            tabs.forEach { t -> Chip(listOfNotNull(t.title, t.badge).joinToString(" "), t.id == cur) { onSelect(t.id) } }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                tabs.forEach { t -> Chip(listOfNotNull(t.title, t.badge).joinToString(" "), t.id == cur) { onSelect(t.id) } }
+            }
+            trailing?.invoke(this)
         }
         content(cur)
     }

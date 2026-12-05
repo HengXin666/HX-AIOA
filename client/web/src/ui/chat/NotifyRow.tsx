@@ -29,7 +29,7 @@ export function useCanNotify(channel: string): boolean {
   return !p || p.role !== undefined;
 }
 
-export function NotifyRow({ channel }: { channel: string }) {
+export function NotifyRow({ channel, inset = true }: { channel: string; inset?: boolean }) {
   const nv = useNotifyView();
   const upper = useUpper(channel);
   const explicit = nv.explicitOf(channel);
@@ -40,7 +40,7 @@ export function NotifyRow({ channel }: { channel: string }) {
     setNotify(channel, mode).catch((e: unknown) => toast.error(e instanceof Error ? e.message : String(e)));
   };
   return (
-    <MenuRow title="提醒" sub={sub} value={NOTIFY_LABEL[nv.modeOf(channel)]} mark="notify-menu">
+    <MenuRow title="提醒" sub={sub} inset={inset} value={NOTIFY_LABEL[nv.modeOf(channel)]} mark="notify-menu">
       <DropdownMenuLabel>本群的提醒</DropdownMenuLabel>
       <DropdownMenuRadioGroup value={explicit ?? INHERIT} onValueChange={pick}>
         {MODES.map((m) => (

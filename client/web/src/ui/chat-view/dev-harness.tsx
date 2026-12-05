@@ -1,6 +1,7 @@
 import { QUERY_BEFORE, QUERY_LIMIT, type ProjectsView } from "@hx-aioa/protocol";
 import { useTheme } from "@hx/ui/theme";
 import { Toaster } from "@hx/ui/ui/sonner";
+import { TooltipProvider } from "@hx/ui/ui/tooltip";
 import { useEffect, useState } from "react";
 import { refresh } from "../../core/auth";
 import { chats } from "../../core/chats";
@@ -10,9 +11,13 @@ import { presence } from "../../core/presence";
 import { projects } from "../../core/projects";
 import { MOCK_BOTS, MOCK_PROJECTS } from "../../core/projects-mock";
 import { Conversation } from "../Conversation";
+import { InspectorPane } from "../Inspector";
+import InfoPage from "../chat/info/InfoPage";
+import { parseInfo } from "../chat/info/model";
 
 // 只在 vite dev 且地址带 ?chatmock 时由 main.tsx 加载: 不登录, 用内存假数据看群聊页 (截图自检, 与 ?camock 的云 Agent 对话对照), 生产包里剔除
 // 场景 (#351): 外接机器人回帖 (外接标记), 人引用机器人, 页头 "在听" 与 "在读", 状态行 "处理中"; 加 &join 时本群在未加入的项目里 (输入框 "发言即加入")
+// 群信息 (#412): &rail 右栏 (成员, 群公告, 群文件), &info 群信息页, &info=<子页> 子页 (settings, files, members ...)
 // 未读 (#399): &unread=<n> 后面再聊 n 条且都没读 (停在 "以下为新消息"), n 超过一页 (50) 时停在底部给 "n+ 条未读"; &incoming=<n> 打开后往上翻, 再来 n 条新消息
 const NOW = Date.now();
 const MIN = 60_000;
@@ -37,6 +42,7 @@ const ev = (who: { id: string; name: string }, title: string, at: number, extra:
 const me = src("user:u1", "HX");
 const lin = src("user:u2", "林");
 const bot = src("agent:k1", "构建机器人");
+const xm = src("user:u_xm", "小明");
 const helper = src(MOCK_BOTS[0]!.id, MOCK_BOTS[0]!.name, "ctx");
 const MESSAGES = [
   ev(lin, "今晚把云 Agent 页对齐群聊吧", 40),
@@ -46,11 +52,13 @@ const MESSAGES = [
   ev(helper, "看过了: 依赖缓存键带了时间戳, 每次都没命中。改成按 lockfile 算就好。", 10, { reply: { seq: 104, id: "e104", src: "林", text: "@小明的助手 帮忙看下构建为什么慢了一分钟" } }),
   ev(me, "@小明的助手 那顺手提个 PR", 8, { mentions: [MOCK_BOTS[0]!.id], reply: { seq: 105, id: "e105", src: "小明的助手", text: "看过了: 依赖缓存键带了时间戳" } }),
   ev(lin, "@HX 截图发群里看看", 6, { mentions: ["u1"] }),
+  ev(lin, "", 5, { data: { title: "构建日志贴这了", severity: "info", file: { id: "f1", name: "build-258.log", size: 48_213, mime: "text/plain" } } }),
+  ev(me, "", 4, { data: { title: "右栏截图", severity: "info", file: { id: "f2", name: "群聊右栏-1440.png", size: 312_480, mime: "image/png" } } }),
+  ev(xm, "", 3, { data: { title: "回归清单, 发版前跑一遍", severity: "info", file: { id: "f3", name: "发版回归清单.pdf", size: 1_204_224, mime: "application/pdf" } } }),
 ];
 const Q = new URLSearchParams(location.search);
 const UNREAD = Number(Q.get("unread")) || 0;
 const INCOMING = Number(Q.get("incoming")) || 0;
-const xm = src("user:u_xm", "小明");
 const LINES = ["缓存键改完了, 构建回到两分钟", "云 Agent 页的引用条也对齐了吗", "对齐了, 截图在 PR 里", "安卓那边下周跟", "侧栏树的更多展开再看一眼", "今晚合吧", "我先跑一遍 e2e", "e2e 过了", "好"];
 const chatter = (n: number, at: number) => Array.from({ length: n }, (_, i) => ev([lin, xm, me][i % 3]!, LINES[i % LINES.length]!, at - (i * at) / Math.max(n, 1)));
 const EXTRA = UNREAD || INCOMING ? chatter(Math.max(UNREAD, 0) + 12, 5) : [];
@@ -58,11 +66,15 @@ MESSAGES.push(...EXTRA);
 // 打开前读到倒数第 UNREAD 条之前
 const READ = UNREAD ? MESSAGES[MESSAGES.length - 1 - UNREAD]!.seq : 999;
 const MEMBERS = [
+  ["u1", "HX"],
   ["u2", "林"],
   ["u_xm", "小明"],
   ["u_xh", "小红"],
   ["u_zy", "张宇"],
-].map(([id, display]) => ({ id, name: id, display, role: "member", joined: NOW }));
+].map(([id, display], i) => ({ id, name: id, display, role: i === 0 ? "owner" : "member", joined: NOW }));
+const NOTICE = "周五 20:00 发版, 发版前把 PR 合进 main。\n回归清单在群文件里, 跑完在群里回一句。\n有阻塞直接 @HX。";
+const RAIL = Q.has("rail");
+const INFO = Q.has("info") ? parseInfo([CH, "info", Q.get("info") ?? ""]) : null;
 const WS_MEMBERS: Record<string, string[]> = { "w:novice": ["u1", "u2", "u_xm", "u_xh"], "w:hxoa": ["u1", "u2", "u_xm"] };
 // &join: 本群放进 "测试组" (我没加入, 服务端不给 role)
 const VIEW: ProjectsView = JOIN
@@ -72,7 +84,7 @@ const VIEW: ProjectsView = JOIN
 function route(url: URL): unknown {
   const path = url.pathname;
   if (path.endsWith("/auth/refresh")) return { access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user: ME };
-  if (path.endsWith("/chats")) return { chats: [{ channel: CH, title: "AIOA 开发群", members: 5, read: READ, updated: NOW, agents: [{ keyId: "k1", sourceId: "agent:k1", name: "构建机器人" }] }] };
+  if (path.endsWith("/chats")) return { chats: [{ channel: CH, title: "AIOA 开发群", members: 5, role: "owner", notice: NOTICE, read: READ, updated: NOW, agents: [{ keyId: "k1", sourceId: "agent:k1", name: "构建机器人", reads: [CH], created: NOW - 3 * 86_400_000, joined: NOW - 3 * 86_400_000, active: NOW - 5 * MIN }] }] };
   if (path.endsWith(`/chats/${CH}/ctx`)) return { bots: MOCK_BOTS };
   if (path.includes("/messages")) {
     const before = Number(url.searchParams.get(QUERY_BEFORE)) || Number.MAX_SAFE_INTEGER;
@@ -82,6 +94,7 @@ function route(url: URL): unknown {
   const ws = /\/workspaces\/([^/]+)\/members$/.exec(path);
   if (ws) return { members: (WS_MEMBERS[decodeURIComponent(ws[1]!)] ?? []).map((member) => ({ member, role: "member", joined: NOW })) };
   if (path.includes("/members")) return { members: MEMBERS };
+  if (path.endsWith("/presence")) return { online: ["u2", "u_xm"], seen: { u_xh: NOW - 90 * MIN } };
   if (path.endsWith("/senders")) return { senders: [] };
   if (path.endsWith("/projects")) return VIEW;
   throw Object.assign(new Error("not mocked"), { status: 404 });
@@ -113,7 +126,7 @@ function incoming(): void {
 export default function ChatHarness() {
   const [ready, setReady] = useState(false);
   const { setMode, setAccent } = useTheme();
-  // 截图默认暗色 ink, &theme=light 看浅色 (与 ?mock= 入口一致)
+  // 截图默认暗色 ink (与 ?mock= 入口一致), &theme=light 看浅色
   useEffect(() => {
     setMode(Q.get("theme") === "light" ? "light" : "dark");
     setAccent("ink");
@@ -142,9 +155,12 @@ export default function ChatHarness() {
     };
   }, []);
   return (
+    <TooltipProvider>
     <div className="flex h-dvh w-full">
-      <div className="min-w-0 flex-1">{ready && <Conversation channel={CH} narrow={false} pane={false} onPane={() => undefined} />}</div>
+      <div className="flex min-w-0 flex-1 flex-col">{ready && (INFO ? <InfoPage channel={CH} page={INFO.page} /> : <Conversation channel={CH} narrow={false} pane={RAIL} onPane={() => undefined} />)}</div>
+      {ready && RAIL && !INFO && <InspectorPane channel={CH} onClose={() => undefined} />}
       <Toaster />
     </div>
+    </TooltipProvider>
   );
 }

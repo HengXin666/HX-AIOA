@@ -10,6 +10,7 @@ import { EmptyState, TwoPane, type PaneResize } from "../kit/Panes";
 import type { AreaProps } from "../Shell";
 import type { AgentTab } from "./AgentPage";
 import { SETTINGS_SEGS } from "../project/routes";
+import { parseInfo } from "./info/model";
 
 const FeedView = lazy(() => import("./feed/FeedView"));
 const GroupTodo = lazy(() => import("../todo/GroupTodo"));
@@ -17,12 +18,13 @@ const AgentPage = lazy(() => import("./AgentPage").then((m) => ({ default: m.Age
 const MailView = lazy(() => import("./mail/MailView"));
 const InspectorPane = lazy(() => import("../Inspector").then((m) => ({ default: m.InspectorPane })));
 const SettingsPane = lazy(() => import("../project/SettingsPane"));
+const InfoPage = lazy(() => import("./info/InfoPage"));
 const InspectorSheet = lazy(() => import("../Inspector").then((m) => ({ default: m.InspectorSheet })));
 
 // 会话列表宽: 随窗口夹在 260-320 (飞书 / 企业微信电脑版的列表宽), 可拖到 240-420, 记本机
 const LIST_RESIZE: PaneResize = { key: STORAGE_CHAT_LIST_W, css: CHAT_LIST_CSS, min: 240, max: 420 };
 
-// 消息栏: #/chat (列表) · #/chat/<群> (会话) · #/chat/<群>/todo (本群待办看板) · #/chat/_project/<id> 与 #/chat/_ws/<id> (项目 / 工作区设置, #393)
+// 消息栏: #/chat (列表) · #/chat/<群> (会话) · #/chat/<群>/todo (本群待办看板) · #/chat/<群>/info[/<子页>] (群信息页, #412) · #/chat/_project/<id> 与 #/chat/_ws/<id> (项目 / 工作区设置, #393)
 export default function ChatArea({ loc, layout }: AreaProps) {
   const head = loc.path[0] ?? null;
   const settings = head && SETTINGS_SEGS.includes(head) && loc.path[1] ? { seg: head, id: loc.path[1] } : null;
@@ -71,14 +73,20 @@ export default function ChatArea({ loc, layout }: AreaProps) {
       <GroupTodo key={channel} channel={channel} />
     </Suspense>
   );
+  const info = channel ? parseInfo(loc.path) : null;
+  const infoView = info && (
+    <Suspense fallback={null}>
+      <InfoPage key={info.channel} channel={info.channel} page={info.page} />
+    </Suspense>
+  );
   const settingsView = settings && (
     <Suspense fallback={null}>
       <SettingsPane key={settings.id} seg={settings.seg} id={settings.id} />
     </Suspense>
   );
-  const detail = settingsView ? settingsView : todoView ? todoView : feedView ? feedView : channel ? <Conversation key={channel} channel={channel} focus={Number(loc.path[1]) || undefined} narrow={layout === "narrow"} pane={paneOpen} onPane={togglePane} /> : <EmptyState>{TXT_PICK_CHAT}</EmptyState>;
+  const detail = settingsView ? settingsView : infoView ? infoView : todoView ? todoView : feedView ? feedView : channel ? <Conversation key={channel} channel={channel} focus={Number(loc.path[1]) || undefined} narrow={layout === "narrow"} pane={paneOpen} onPane={togglePane} /> : <EmptyState>{TXT_PICK_CHAT}</EmptyState>;
   const aside =
-    channel && layout === "wide" && pane ? (
+    channel && !info && layout === "wide" && pane ? (
       <Suspense fallback={null}>
         <InspectorPane channel={channel} onClose={() => setPane(false)} />
       </Suspense>
