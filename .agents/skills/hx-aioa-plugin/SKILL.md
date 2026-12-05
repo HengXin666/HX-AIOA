@@ -3,7 +3,7 @@ name: hx-aioa-plugin
 description: "HX-AIOA 插件开发的接口总览与流程: 选层 (L0 声明, L1 客户端渲染的扩展点, L2a 服务端代码 defineServerPlugin, L3 群 Agent 加 pdata), 清单 plugin.json 字段与校验, 十个扩展点的契约, 服务端插件 SDK (路由门控, cron, webhook, 服务, 事件, pipeline, 推送通道, 出网权限), 依赖与事件总线, 按资源共享 (清单 shares, ctx.access, 内核共享面板), 权限, 免费额度与性能约束, 按端兼容能力表, 本地验证, 市场 CI, 版本与 index.json, 官方源与私有源上架, 部署顺序, 审查清单。用于为 HX-AIOA 写新插件或改插件, 给插件加扩展点贡献 (命令, 组件, 设置, 集合, 主题, 聊天呈现, 推送路由, 消息改写, 推送通道), 写或迁移服务端插件, 把插件上架到官方源或私有源, 审查插件 PR, 有人问某个功能该做成内置还是插件, 该用哪一层, 或插件架构链路 (protocol 的清单与扩展点, server/src/plugins/sdk) 改了要同步本 skill 时。"
 metadata:
   author: HengXin666
-  version: "1.9"
+  version: "1.10"
 ---
 
 # hx-aioa-plugin
@@ -92,15 +92,15 @@ HX-AIOA 插件的对外接口总览。写, 改, 审插件都从这里进。一�
 
 ## 产物规范
 
-本 skill 自身与它产出的文本 (插件的 README, prompt.md, 文档, 本目录的文件) 受两组门禁约束, 规则正文在 hx-make-skill 里, 不在这里复制。
+本 skill 自身与它产出的文本 (插件的 README, prompt.md, 文档, 本目录的文件) 受两组门禁约束, 规则正文在 hx-make-skill 里, 不在这里复制。hx-make-skill 的唯一来源是 HX-Home 的 `.agents/skills/hx-make-skill` (见 HX-Home 的 `AGENTS.md`), 本仓库不带副本。
 
-- 文本门禁 (硬约定三): 用英文半角标点, 中文句号 `。` 例外; 标点后接内容补一个空格; 正文行末只允许 `?` 或 `。`; 不把一句话折成两行。判据见 hx-make-skill 的 `references/prose-rules.md`。
-- 代码质量 (硬约定四): 一个目录不超过 6 个文件, 单文件不超过 300 行, 源码只用 `.ts`, 一段注释不超过 10 行且只说做什么。判据见 hx-make-skill 的 `references/code-quality.md`。仓库代码另守 `AGENTS.md` 第 4 节 (文件不超过 500 行, 同一字面量 3 次以上提常量, 不写绝对路径)。
+- 文本门禁 (硬约定三): 用英文半角标点, 中文句号 `。` 例外; 标点后接内容补一个空格; 正文行末只允许 `?` 或 `。`; 不把一句话折成两行。判据见 `hx-make-skill/references/prose-rules.md`。
+- 代码质量 (硬约定四): 一个目录不超过 6 个文件, 单文件不超过 300 行, 源码只用 `.ts`, 一段注释不超过 10 行且只说做什么。判据见 `hx-make-skill/references/code-quality.md`。仓库代码另守 `AGENTS.md` 第 4 节 (文件不超过 500 行, 同一字面量 3 次以上提常量, 不写绝对路径)。
 
 改完本 skill 跑三道门禁, 全部退出码 0 才算过。
 
 ```bash
-cd <hx-make-skill 目录>
+cd <HX-Home>/.agents/skills/hx-make-skill
 uv run scripts/validate_skill.py <仓库>/.agents/skills/hx-aioa-plugin --strict
 uv run scripts/prose_rules.py --check <仓库>/.agents/skills/hx-aioa-plugin
 uv run scripts/check_layout.py <仓库>/.agents/skills/hx-aioa-plugin
