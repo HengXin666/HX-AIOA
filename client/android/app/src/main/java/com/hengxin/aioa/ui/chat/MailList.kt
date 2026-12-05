@@ -40,7 +40,10 @@ import com.hengxin.aioa.kit.Dot
 import com.hengxin.aioa.kit.Hairline
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.Paragraph
+import com.hengxin.aioa.kit.RevealAction
 import com.hengxin.aioa.kit.SoftTag
+import com.hengxin.aioa.kit.SwipeQuick
+import com.hengxin.aioa.kit.SwipeReveal
 import com.hengxin.aioa.kit.Text as KitText
 import com.hengxin.aioa.kit.liuli
 import com.hengxin.aioa.kit.pointerTap

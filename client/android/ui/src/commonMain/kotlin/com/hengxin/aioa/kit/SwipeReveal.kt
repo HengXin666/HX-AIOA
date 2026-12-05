@@ -1,4 +1,5 @@
-package com.hengxin.aioa.ui.chat
+// 对齐 HX-UI 无对应件; 列表行左滑操作 (QQ 会话列表), 颜色由调用方给令牌色, 字与图标用 onAccent
+package com.hengxin.aioa.kit
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import com.hengxin.aioa.kit.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -26,8 +26,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.hengxin.aioa.kit.Icon
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -57,7 +55,7 @@ fun SwipeReveal(open: Boolean, onOpen: (Boolean) -> Unit, actions: List<RevealAc
     Box {
         Box(Modifier.matchParentSize()) {
             if (quick != null && x.value > 0f) {
-                Box(Modifier.fillMaxSize().background(quick.color).padding(start = 24.dp), contentAlignment = Alignment.CenterStart) { Icon(quick.icon, Color.White, 22.dp) }
+                Box(Modifier.fillMaxSize().background(quick.color).padding(start = 24.dp), contentAlignment = Alignment.CenterStart) { Icon(quick.icon, Aioa.colors.onAccent, 22.dp) }
             }
             if (x.value < 0f) {
                 Row(Modifier.fillMaxHeight().align(Alignment.CenterEnd)) {
@@ -66,8 +64,8 @@ fun SwipeReveal(open: Boolean, onOpen: (Boolean) -> Unit, actions: List<RevealAc
                             Modifier.fillMaxHeight().width(ACTION_WIDTH).background(a.color).clickable { onOpen(false); a.run() },
                             verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Icon(a.icon, Color.White, 20.dp)
-                            Text(a.label, Color.White, 12, Modifier.padding(top = 4.dp), maxLines = Int.MAX_VALUE)
+                            Icon(a.icon, Aioa.colors.onAccent, 20.dp)
+                            Text(a.label, Aioa.colors.onAccent, 12, Modifier.padding(top = 4.dp), maxLines = Int.MAX_VALUE)
                         }
                     }
                 }

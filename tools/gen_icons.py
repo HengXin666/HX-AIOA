@@ -27,6 +27,8 @@ ICONS = [
     "container", "rotate-cw", "scroll-text", "square-terminal", "arrow-down",
     # v9 工作区 dock (#256)
     "arrow-left-right", "circle-plus",
+    # 会话行左滑与长按 (#359)
+    "log-out", "bell-ring", "pin-off",
 ]
 # Lucide 已移除品牌图标, 这些名字借用相近图标的路径
 ALIASES = {"github": "git-branch"}

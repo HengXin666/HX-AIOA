@@ -7,15 +7,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.proto.DomainView
 import com.hengxin.aioa.proto.landing
 import com.hengxin.aioa.proto.newGroupProject
 import com.hengxin.aioa.proto.notifyLabel
 import com.hengxin.aioa.ui.bus.NewProjectDialog
 import com.hengxin.aioa.ui.chat.ActionSheet
-import com.hengxin.aioa.ui.chat.ROLE_OWNER
 import com.hengxin.aioa.ui.chat.SheetAction
+import com.hengxin.aioa.proto.RowAct
+import com.hengxin.aioa.proto.menu
+import com.hengxin.aioa.ui.bus.copier
+import com.hengxin.aioa.ui.bus.domainFacts
+import com.hengxin.aioa.ui.bus.groupFacts
+import com.hengxin.aioa.ui.bus.runDomainAct
+import com.hengxin.aioa.ui.bus.runGroupAct
+import com.hengxin.aioa.ui.bus.sheetOf
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.platform.LocalContext
+import com.hengxin.aioa.data.Me
+import com.hengxin.aioa.ui.chat.RoomApi
 
 // 列表上弹出的东西: 长按群的操作, 打标签, 新建 / 加入 / 删除
 internal sealed interface ListDialog {
@@ -27,13 +37,15 @@ internal sealed interface ListDialog {
     data class DomainNotify(val domain: DomainView) : ListDialog
     data class Rename(val group: String) : ListDialog
     data class Delete(val group: String) : ListDialog
+    data class Leave(val group: String) : ListDialog
+    data class DomainActions(val domain: DomainView, val project: String, val chats: List<String>, val unread: Int) : ListDialog
     data class Tags(val group: String?) : ListDialog
     data class NewTag(val group: String?) : ListDialog
     data class DropTag(val name: String) : ListDialog
 }
 
 @Composable
-internal fun ListDialogs(model: ChatModel, dialog: ListDialog?, set: (ListDialog?) -> Unit) {
+internal fun ListDialogs(model: ChatModel, dialog: ListDialog?, set: (ListDialog?) -> Unit, openProject: (String) -> Unit = {}) {
     val g = model.groups
     val close = { set(null) }
     when (val d = dialog) {
@@ -42,6 +54,14 @@ internal fun ListDialogs(model: ChatModel, dialog: ListDialog?, set: (ListDialog
         is ListDialog.DomainNotify -> DomainNotifySheet(model, d.domain, close)
         is ListDialog.Rename -> NameDialog("群名称", d.group, close, g.directory.title(d.group)) { g.directory.rename(d.group, it); true }
         is ListDialog.Delete -> DeleteGroupDialog(g, d.group, close)
+        is ListDialog.Leave -> LeaveGroupDialog(g, d.group, close)
+        is ListDialog.DomainActions -> {
+            val facts = domainFacts(model, d.domain, d.unread, model.projects.view.collectAsState().value.project(d.project)?.manage == true)
+            val mode = d.domain.notify ?: model.notify.rules.global
+            ActionSheet(d.domain.name, sheetOf(facts.menu(), { if (it == RowAct.NOTIFY) notifyLabel(mode) else "" }) { act ->
+                runDomainAct(model, d.domain, d.chats, act, set) { set(null); openProject(d.project) }
+            }, close)
+        }
         is ListDialog.Tags -> TagSheet(g, d.group, set)
         is ListDialog.NewTag -> NameDialog("新建标签", "例如 工作", { set(ListDialog.Tags(d.group)) }) { name ->
             val ok = g.tags.add(name)
@@ -73,25 +93,23 @@ internal fun ListDialogs(model: ChatModel, dialog: ListDialog?, set: (ListDialog
     }
 }
 
-/** 长按群: 置顶, 提醒, 标签, 改名, 删除 (只有群主能删, 备忘不能删)。 */
+/** 长按群: 操作由 proto/RowActions.kt 按身份算 (#359), 危险项在最后并二次确认。 */
 @Composable
 private fun GroupActions(model: ChatModel, group: String, set: (ListDialog?) -> Unit) {
     val g = model.groups
-    val dir = g.directory
-    val notify = canNotifyGroup(model, group)
+    val facts = groupFacts(model, group, g.rows().firstOrNull { it.key == group }?.unread ?: 0)
     val mode = model.notify.rules.mode(group)
-    val meta = dir.metas[group]
-    val memo = group == MessageDb.MEMO_GROUP
-    val owner = meta?.role == null || meta.role == ROLE_OWNER
+    val follow = g.directory.metas[group]?.notify == null
     val tags = g.tags.of(group)
-    val list = buildList {
-        add(SheetAction("pin", if (meta?.pinned == true) "取消置顶" else "置顶") { dir.setPinned(group, meta?.pinned != true); set(null) })
-        if (notify) add(SheetAction(notifyIcon(mode), "提醒", notifyLabel(mode) + if (meta?.notify == null) " (跟随上一级)" else "") { set(ListDialog.Notify(group)) })
-        add(SheetAction("tag", "标签", tags.joinToString(", ").ifEmpty { "可以打多个, 列表顶部按标签筛选" }) { set(ListDialog.Tags(group)) })
-        if ((meta?.canTune ?: true) && !memo && meta?.isDm != true) add(SheetAction("pencil", "重命名") { set(ListDialog.Rename(group)) })
-        if (owner && !memo) add(SheetAction("trash-2", "删除群", danger = true) { set(ListDialog.Delete(group)) })
+    val copy = copier(model)
+    val hint: (RowAct) -> String = { a ->
+        when (a) {
+            RowAct.NOTIFY -> notifyLabel(mode) + if (follow) " (跟随上一级)" else ""
+            RowAct.TAGS -> tags.joinToString(", ").ifEmpty { "可以打多个, 列表顶部按标签筛选" }
+            else -> ""
+        }
     }
-    ActionSheet(dir.title(group), list, { set(null) })
+    ActionSheet(g.directory.title(group), sheetOf(facts.menu(), hint) { runGroupAct(model, group, it, set, copy) }, { set(null) })
 }
 
 /** 打标签 (group 非空) 或管理标签 (group 为空, 点一项删除)。 */
@@ -105,4 +123,24 @@ private fun TagSheet(g: ChatGroups, group: String?, set: (ListDialog?) -> Unit) 
         } else SheetAction("trash-2", "删除 \"$t\"", "${all[t]?.size ?: 0} 个会话, 会话本身不受影响", danger = true) { set(ListDialog.DropTag(t)) }
     } + SheetAction("plus", "新建标签") { set(ListDialog.NewTag(group)) }
     ActionSheet(group?.let { "给 \"${g.directory.title(it)}\" 打标签" } ?: "管理标签", list, { set(null) })
+}
+
+/** 退出群 / 删除单聊 (左滑, 长按, #359): 同群设置里的退出, 移出自己; 失败留在框里。 */
+@Composable
+private fun LeaveGroupDialog(g: ChatGroups, group: String, close: () -> Unit) {
+    val context = LocalContext.current.applicationContext
+    val dm = g.directory.metas[group]?.isDm == true
+    ConfirmDialog(
+        true,
+        if (dm) "删除这个单聊?" else "退出 \"${g.directory.title(group)}\"?",
+        {
+            val me = Me.uid ?: error("还没登录")
+            RoomApi(context).remove(group, me).getOrThrow()
+            g.directory.refreshChats()
+        },
+        close,
+        description = if (dm) "单聊从列表消失, 收不到这里的新消息; 你或对方在资料卡上点 \"发消息\" 会重新打开。" else "退出后收不到这个群的消息, 需要重新被邀请才能回来。",
+        confirmLabel = if (dm) "删除" else "退出",
+        tone = ConfirmTone.Destructive,
+    )
 }

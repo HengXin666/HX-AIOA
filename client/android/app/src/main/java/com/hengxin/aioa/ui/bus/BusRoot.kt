@@ -53,6 +53,8 @@ import com.hengxin.aioa.kit.liuliToggle
 import com.hengxin.aioa.kit.pinPos
 import com.hengxin.aioa.kit.SearchCapsule
 import com.hengxin.aioa.kit.Skeleton
+import com.hengxin.aioa.kit.SwipeReveal
+import com.hengxin.aioa.proto.swipe
 import com.hengxin.aioa.kit.brandOf
 import com.hengxin.aioa.kit.CONTENT_LAYER
 import com.hengxin.aioa.kit.glassBackdrop
@@ -134,8 +136,14 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
             }
         }
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // 左滑 (#359): 同一时间只开一行; 按钮来自 proto/RowActions.kt
+    var swiped by remember { mutableStateOf<String?>(null) }
+    val copy = copier(chat)
     val conv: @Composable (GroupRowData, Int, PinPos?) -> Unit = { r, i, pin ->
-        BusConvRow(r, live(r.key), r.key in waiting, { g.openGroup(r.key) }, { dialog = ListDialog.Actions(r.key) }, Modifier.liuliCascade(minOf(i, MAX_ENTER)), pin)
+        val acts = revealOf(groupFacts(chat, r.key, r.unread).swipe()) { a -> runGroupAct(chat, r.key, a, { dialog = it }, copy) }
+        SwipeReveal(swiped == r.key, { o -> swiped = if (o) r.key else if (swiped == r.key) null else swiped }, acts, null) {
+            BusConvRow(r, live(r.key), r.key in waiting, { g.openGroup(r.key) }, { dialog = ListDialog.Actions(r.key) }, Modifier.liuliCascade(minOf(i, MAX_ENTER)), pin)
+        }
     }
     CompositionLocalProvider(LocalLiuli provides true) { Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().glassBackdrop(backdrop, CONTENT_LAYER)) {
@@ -153,7 +161,11 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
                 if (entered != null) {
                     projectSections(entered, rows.associateBy { it.key }, g.directory.metas, closedDomains, { d ->
                         closedDomains = if (d in closedDomains) closedDomains - d else closedDomains + d
-                    }, conv) { d -> if (view.canNotifyDomain(d.id)) dialog = ListDialog.DomainNotify(d) }
+                    }, conv) { d ->
+                        val chats = entered.chats.filter { it.domain == d.id }.map { it.channel }
+                        val unread = chats.sumOf { c -> rows.firstOrNull { it.key == c }?.unread ?: 0 }
+                        if (unread > 0 || entered.manage || view.canNotifyDomain(d.id)) dialog = ListDialog.DomainActions(d, entered.id, chats, unread)
+                    }
                 }
                 rest.forEachIndexed { i, e -> item(key = e.key) { Box(Modifier.animateItem()) { conv(e.row, i, null) } } }
                 when {
@@ -172,7 +184,7 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
             modifier = Modifier.align(Alignment.BottomCenter),
         )
     } }
-    ListDialogs(chat, dialog) { dialog = it }
+    ListDialogs(chat, dialog, { dialog = it }) { id -> open(BusPage(BusPage.Kind.PROJECT, id)) }
 }
 
 /** 离线条: 写明缓存到哪一刻, [重连] 后转圈到连上或 5 秒。 */
