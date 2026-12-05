@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 export const DEFS_DIR = [".hxoa", "workflows"];
-const EXT = ".json";
+export const EXT = ".json";
 const UTF8 = "utf8";
 const NAME_RE = /^[\w.-]{1,40}$/;
 const STEP_RE = /^[\w-]{1,40}$/;
@@ -25,7 +25,7 @@ const CHOICES_MAX = 10;
 const LABELS_MAX = 10;
 const TEXT_MAX = 20_000;
 const FILES_MAX = 100;
-const FILE_BYTES = 256 * 1024;
+export const FILE_BYTES = 256 * 1024;
 const RESULT = "result";
 const STEPS = "steps";
 const INPUT = "input";
@@ -99,6 +99,7 @@ function parseLine(text, msg) {
   const ln = /line (\d+)/.exec(msg);
   if (ln) return Number(ln[1]);
   const pos = /position (\d+)/.exec(msg);
+  if (!pos && /end of JSON/.test(msg)) return text.trimEnd().split("\n").length;
   return pos ? text.slice(0, Number(pos[1])).split("\n").length : undefined;
 }
 
@@ -221,6 +222,22 @@ function validate(obj, add) {
   return def;
 }
 
+/** 校验一份定义原文: { def?, lines?, problems: [{line?, message}] }; 没问题才给 def */
+export function parseDef(text) {
+  const problems = [];
+  const bad = (message, line) => problems.push({ ...(line ? { line } : {}), message });
+  let obj;
+  try {
+    obj = JSON.parse(text);
+  } catch (e) {
+    bad(`JSON 写错了: ${e.message}`, parseLine(text, e.message));
+    return { problems };
+  }
+  const lines = lineMap(text);
+  const def = validate(obj, (p, m) => bad(m, lineOf(lines, p)));
+  return def && !problems.length ? { def, lines, problems } : { problems };
+}
+
 /** 读项目的全部定义: { defs, problems: [{file, line?, message}] }; 有问题的定义不进 defs */
 export function readDefs(cwd) {
   const dir = path.join(cwd, ...DEFS_DIR);
@@ -246,22 +263,12 @@ export function readDefs(cwd) {
       bad(`读不了: ${e.message}`);
       continue;
     }
-    let obj;
-    try {
-      obj = JSON.parse(text);
-    } catch (e) {
-      bad(`JSON 写错了: ${e.message}`, parseLine(text, e.message));
-      continue;
-    }
-    const lines = lineMap(text);
-    let n = 0;
-    const def = validate(obj, (p, m) => {
-      n += 1;
-      bad(m, lineOf(lines, p));
-    });
-    if (!def || n) continue;
+    const r = parseDef(text);
+    for (const x of r.problems) out.problems.push({ file, ...x });
+    const def = r.def;
+    if (!def) continue;
     if (names.has(def.name)) {
-      bad(`工作流名重复: ${def.name} (已在 ${names.get(def.name)})`, lineOf(lines, "name"));
+      bad(`工作流名重复: ${def.name} (已在 ${names.get(def.name)})`, lineOf(r.lines, "name"));
       continue;
     }
     names.set(def.name, file);

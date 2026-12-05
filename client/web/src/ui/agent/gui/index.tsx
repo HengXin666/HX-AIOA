@@ -18,6 +18,7 @@ import { SidebarButton, useWide } from "./layout";
 import { Inbox } from "./Inbox";
 import { NewSession } from "./NewSession";
 import { GuidePage } from "./Guide";
+import { EDIT_SEG } from "../../../agentgui/workflow-edit";
 import { GUIDE, guiLink, guiMode, INBOX, ISSUES, SETTINGS, sessionLink, USAGE, WORKFLOWS } from "./parts";
 import { RightPane } from "./RightPane";
 import { SessionView } from "./Session";
@@ -92,10 +93,10 @@ export default function AgentGui({ loc }: AreaProps) {
 
   if (!ok) return null;
   if (page === "inbox") return <Inbox />;
-  return <Workbench page={page} sub={path[1]} routeHost={page === "session" ? path[0] : undefined} sid={page === "session" ? path[1] : undefined} />;
+  return <Workbench page={page} sub={path[1]} sub2={path[2]} routeHost={page === "session" ? path[0] : undefined} sid={page === "session" ? path[1] : undefined} />;
 }
 
-function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "guide" | "usage" | "issues" | "workflows" | "session"; sub?: string; routeHost?: string; sid?: string }) {
+function Workbench({ page, sub, sub2, routeHost, sid }: { page: "new" | "settings" | "guide" | "usage" | "issues" | "workflows" | "session"; sub?: string; sub2?: string; routeHost?: string; sid?: string }) {
   usePairs();
   const prefs = useAgPrefs();
   const [palette, setPalette] = useState(false);
@@ -248,7 +249,7 @@ function Workbench({ page, sub, routeHost, sid }: { page: "new" | "settings" | "
                 <HostPicker host={host} onHost={onHost} />
                 <h2 className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{page === "settings" ? "设置" : page === "guide" ? "使用指引" : page === "usage" ? "用量" : page === "issues" ? "Issue" : page === "workflows" ? "工作流" : "新会话"}</h2>
               </TopSlot>
-              {page === "settings" ? <SettingsPage host={host} focus={sub} /> : page === "guide" ? <GuidePage host={host} /> : page === "usage" ? <UsagePage host={host} /> : page === "issues" ? <IssuesPage host={host} focus={sub} /> : page === "workflows" ? <WorkflowsPage host={host} focus={sub} /> : <NewSession host={host} />}
+              {page === "settings" ? <SettingsPage host={host} focus={sub} /> : page === "guide" ? <GuidePage host={host} /> : page === "usage" ? <UsagePage host={host} /> : page === "issues" ? <IssuesPage host={host} focus={sub} /> : page === "workflows" ? <WorkflowsPage host={host} focus={sub} edit={sub === EDIT_SEG ? (sub2 ?? "") : undefined} /> : <NewSession host={host} />}
             </>
           )}
         </main>

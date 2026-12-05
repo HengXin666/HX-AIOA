@@ -35,7 +35,7 @@ export type JsonRpc = {
 export type LogItem = { seq: number; m: JsonRpc; at?: number };
 export type ProbeFrame =
   | { t: "challenge"; nonce: string; host: string; pub: JsonWebKey }
-  | { t: "ready"; device: string; host: string; sessions: SessionInfo[]; instances: Instance[]; settings: Settings; caps?: { git?: boolean; term?: boolean; termAttach?: boolean; worktree?: boolean; scripts?: boolean; pr?: boolean; issue?: boolean; workflow?: boolean; load?: boolean; preview?: boolean } }
+  | { t: "ready"; device: string; host: string; sessions: SessionInfo[]; instances: Instance[]; settings: Settings; caps?: { git?: boolean; term?: boolean; termAttach?: boolean; worktree?: boolean; scripts?: boolean; pr?: boolean; issue?: boolean; workflow?: boolean; workflowEdit?: boolean; load?: boolean; preview?: boolean } }
   | { t: "term"; tid: string; d: string }
   | { t: "term_exit"; tid: string; reason: string }
   | { t: "term_frame"; f: TermFrame }
