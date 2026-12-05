@@ -1,6 +1,7 @@
-import { PATH_EVENT_BY_SEQ, QUERY_MODE } from "@hx-aioa/protocol";
+import { CTX_SOURCE_TYPE, PATH_EVENT_BY_SEQ, QUERY_MODE } from "@hx-aioa/protocol";
+import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { CheckSquare, Copy, HardDrive, CornerUpLeft, Forward, ArrowUpRight, Star, Trash2, Undo2 } from "lucide-react";
+import { Bot, CheckSquare, Copy, HardDrive, CornerUpLeft, Forward, ArrowUpRight, Star, Trash2, Undo2 } from "lucide-react";
 import { memo } from "react";
 import { toast } from "sonner";
 import { api, fill } from "../core/auth";
@@ -12,6 +13,7 @@ import { EXTERNAL } from "../core/constants";
 import { openTarget } from "../core/nav";
 import type { Pending } from "../core/outbox";
 import { shortTime } from "./ChatList";
+import { CTX_TAG } from "./chat/bot-presence";
 import { NoticeActs } from "./chat/NoticeActs";
 import { SenderAvatar } from "./chat/SenderCard";
 import { BundleCard, FileView, HtmlCard, richText } from "./MessageParts";
@@ -54,6 +56,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, owner, act, sele
   const d = m.kind === "event" ? m.data : undefined;
   const html = d?.html ?? (m.kind === "report" ? m.data.html : undefined);
   const hit = !mine && mentionsMe(m);
+  const bot = m.source.type === CTX_SOURCE_TYPE;
   const text = textOf(m);
   const copy = () => void navigator.clipboard.writeText(text).then(() => toast.success("已复制"));
   // 操作: 快捷条 (回复, 复制, 转发, 收藏) 与菜单 (复制, 转发, 存到网盘, 收藏, 回复, 多选, 撤回, 删除) 的顺序与安卓一致
@@ -82,7 +85,15 @@ export const MessageItem = memo(function MessageItem({ m, mine, owner, act, sele
       avatar={<SenderAvatar m={m} mine={mine} face={face} name={name} />}
       meta={
         <>
-          {mine ? "" : `${name} · `}
+          {mine ? "" : name}
+          {/* 外接机器人 (#266) 的回帖: 名字是服务端给的 "颁发者的令牌名", 后面标一个外接 */}
+          {bot && (
+            <Badge variant="secondary" className="ml-1 align-middle">
+              <Bot />
+              {CTX_TAG}
+            </Badge>
+          )}
+          {mine ? "" : " · "}
           {absolute ? fullTime(m.ts) : shortTime(m.ts)}
         </>
       }

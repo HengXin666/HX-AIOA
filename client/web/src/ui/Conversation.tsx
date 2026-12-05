@@ -15,6 +15,8 @@ import { DEFAULT_TODO_GROUP } from "../core/todos";
 import { useTodoDetail, useTodosIf } from "./todo/actions";
 import { TodoChips, todosBySrc } from "./todo/TodoChips";
 import { ChatScroll, ChatStatusLine, startsRun, useChatScroll } from "./chat-view";
+import { readersLine, typingLine } from "./chat/bot-presence";
+import { useChatBots } from "../core/ctx";
 
 const ForwardDialog = lazy(() => import("./chat/ForwardDialog"));
 type Fwd = { items: Message[]; mode: ForwardMode };
@@ -76,6 +78,9 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   const picked = (thread?.items ?? []).filter((m) => selected?.has(m.seq) && !m.deleted);
   const myId = me ? `user:${me.id}` : "";
   const typing = pres.typing.filter((t) => t.id !== myId);
+  // 页头次行: 人数, 群 Agent 在听, 外接机器人在读 (#351)
+  const bots = useChatBots(channel);
+  const subline = [meta?.members ? `${meta.members} 人` : "", pres.listening.length ? `${pres.listening.map((l) => l.name).join(", ")} 在听` : "", readersLine(bots)].filter(Boolean).join(" · ");
   const owner = me?.role === "owner";
   // 待办 (点子待办插件): 消息下挂它生出来的待办, 顶栏进本群看板; 按账号独享 (#200), 各看各的, 没启用时接口 404 就是空表
   const allTodos = useTodosIf(true);
@@ -93,11 +98,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
         )}
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-base font-semibold text-foreground">{meta ? titleOf(meta) : channel}</h2>
-          <p className="truncate text-xs text-muted-foreground">
-            {meta?.members ? `${meta.members} 人` : ""}
-            {meta?.members && pres.listening.length ? " · " : ""}
-            {pres.listening.length ? `${pres.listening.map((l) => l.name).join(", ")} 在听` : ""}
-          </p>
+          <p className="truncate text-xs text-muted-foreground" title={subline}>{subline}</p>
         </div>
         {hasTodo && (
           <Button size="sm" variant="ghost" onClick={() => nav("chat", channel, "todo")}>
@@ -137,7 +138,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
             <PendingItem key={p.cid} p={p} onRetry={() => chats.outbox.retry(p.cid)} onDiscard={() => chats.outbox.discard(p.cid)} />
           ))}
       </ChatScroll>
-      <ChatStatusLine>{typing.length ? `${typing.map((t) => t.name).join(", ")} 正在输入` : ""}</ChatStatusLine>
+      <ChatStatusLine>{typingLine(typing)}</ChatStatusLine>
       {selected ? (
         <SelectBar items={picked} owner={owner} onForward={(mode) => setFwd({ items: picked, mode })} onDone={() => setSelected(null)} />
       ) : (

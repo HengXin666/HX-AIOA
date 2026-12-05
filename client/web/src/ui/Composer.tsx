@@ -1,17 +1,29 @@
 import { TYPING_THROTTLE_MS, type ChatMeta } from "@hx-aioa/protocol";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { filterCandidates, MentionList, queryAt, useCandidates, type Candidate } from "./chat/Mentions";
+import { MentionList, queryAt, useCandidates, type Candidate } from "./chat/Mentions";
+import { flatten, groupCandidates } from "./chat/mention-groups";
+import { quoteMention, sentMentions, swapQuoteTag, tagOf } from "./chat/quote-mention";
+import { currentUser } from "../core/auth";
 import { chats, textOf, type Message } from "../core/chats";
 import { MEMO_GROUP } from "../core/constants";
 import { link } from "../core/link";
 import { composeBus } from "../core/compose-bus";
+import { findProject, joinedProject, projectKeyOf, useProjects } from "../core/projects";
 import { ChatInput, useDraft } from "./chat-view";
 
 const DRAFT = "aioa.draft.";
 
 type Props = { channel: string; meta: ChatMeta | undefined; reply: Message | null; onClearReply: () => void };
 
-// 输入框 (外观与按键在 chat-view/ChatInput, 与云 Agent 对话共用): 草稿存本地 (刷新, 版本更新不丢); 输入时最多每 4 秒报一次 "正在输入"; @ 候选
+// 未加入项目的群 (服务端 role 为空): 输入框提示发言即加入
+function useJoinHint(channel: string): string | undefined {
+  const { view } = useProjects();
+  const key = projectKeyOf(view, channel);
+  const p = findProject(view, key);
+  return p && !joinedProject(view, key) ? `发言即加入项目 "${p.name}"` : undefined;
+}
+
+// 输入框 (外观与按键在 chat-view/ChatInput, 与云 Agent 对话共用): 草稿存本地 (刷新, 版本更新不丢); 输入时最多每 4 秒报一次 "正在输入"; @ 候选; 引用即 @
 export function Composer({ channel, meta, reply, onClearReply }: Props) {
   const [text, setDraft] = useDraft(DRAFT + channel);
   const lastTyping = useRef(0);
@@ -20,8 +32,22 @@ export function Composer({ channel, meta, reply, onClearReply }: Props) {
   const [at, setAt] = useState<string | null>(null);
   const [index, setIndex] = useState(0);
   const picked = useRef(new Map<string, string>());
-  const candidates = filterCandidates(useCandidates(channel, meta, at !== null), at ?? "");
-  const showAt = at !== null && candidates.length > 0;
+  // 引用时自动带上的 "@名字": 换引用或取消引用时换掉 (用户改过就不动)
+  const quoteTag = useRef<string | null>(null);
+  const groups = groupCandidates(useCandidates(channel, meta, at !== null), at ?? "");
+  const flat = flatten(groups);
+  const showAt = at !== null && flat.length > 0;
+  const joinHint = useJoinHint(channel);
+
+  useEffect(() => {
+    const target = reply && meta?.kind !== "dm" ? quoteMention(reply, currentUser()?.id, meta?.agents) : null;
+    if (target) picked.current.set(target.tag, target.id);
+    const next = swapQuoteTag(box.current?.value ?? text, quoteTag.current, target?.tag ?? null);
+    quoteTag.current = target?.tag ?? null;
+    setDraft(next);
+    if (target) requestAnimationFrame(() => box.current?.focus());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reply?.seq]);
 
   const caret = (v: string) => {
     const el = box.current;
@@ -35,9 +61,9 @@ export function Composer({ channel, meta, reply, onClearReply }: Props) {
     if (!el) return;
     const end = el.selectionStart ?? text.length;
     const start = text.slice(0, end).lastIndexOf("@");
-    const tag = `@${c.name} `;
+    const tag = `${tagOf(c.name)} `;
     const next = text.slice(0, start) + tag + text.slice(end);
-    picked.current.set(`@${c.name}`, c.id);
+    picked.current.set(tagOf(c.name), c.id);
     change(next);
     setAt(null);
     requestAnimationFrame(() => el.setSelectionRange(start + tag.length, start + tag.length));
@@ -51,10 +77,10 @@ export function Composer({ channel, meta, reply, onClearReply }: Props) {
         const el = box.current;
         const cur = el?.value ?? "";
         const pos = el?.selectionStart ?? cur.length;
-        const tag = `@${x.name} `;
+        const tag = `${tagOf(x.name)} `;
         const pre = cur.slice(0, pos);
         const next = pre + (pre && !/\s$/.test(pre) ? " " : "") + tag + cur.slice(pos);
-        picked.current.set(`@${x.name}`, x.id);
+        picked.current.set(tagOf(x.name), x.id);
         change(next);
         requestAnimationFrame(() => {
           el?.focus();
@@ -77,9 +103,9 @@ export function Composer({ channel, meta, reply, onClearReply }: Props) {
   const send = () => {
     const t = text.trim();
     if (!t) return;
-    const mentions = [...picked.current].filter(([tag]) => t.includes(tag)).map(([, id]) => id);
-    chats.send(channel, t, { reply: reply ?? undefined, mentions });
+    chats.send(channel, t, { reply: reply ?? undefined, mentions: sentMentions(t, picked.current) });
     picked.current.clear();
+    quoteTag.current = null;
     lastTyping.current = 0;
     change("");
     onClearReply();
@@ -91,12 +117,12 @@ export function Composer({ channel, meta, reply, onClearReply }: Props) {
     if (!showAt || e.nativeEvent.isComposing) return false;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      setIndex((i) => (i + (e.key === "ArrowDown" ? 1 : -1) + candidates.length) % candidates.length);
+      setIndex((i) => (i + (e.key === "ArrowDown" ? 1 : -1) + flat.length) % flat.length);
       return true;
     }
     if (e.key === "Enter" || e.key === "Tab") {
       e.preventDefault();
-      pick(candidates[index] ?? candidates[0]!);
+      pick((flat[index] ?? flat[0]!).c);
       return true;
     }
     if (e.key === "Escape") {
@@ -117,10 +143,11 @@ export function Composer({ channel, meta, reply, onClearReply }: Props) {
       onSend={send}
       quote={reply && `引用 ${reply.source.name}: ${textOf(reply).split("\n")[0]}`}
       onClearQuote={onClearReply}
+      placeholder={joinHint && `${joinHint} (Enter 发送, Shift+Enter 换行)`}
       inputRef={box}
       onKeyDown={onKey}
       onBlur={() => setAt(null)}
-      overlay={showAt && <MentionList items={candidates} index={index} onPick={pick} />}
+      overlay={showAt && <MentionList groups={groups} index={index} onPick={pick} />}
     />
   );
 }

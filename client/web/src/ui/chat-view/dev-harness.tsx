@@ -1,16 +1,25 @@
+import type { ProjectsView } from "@hx-aioa/protocol";
+import { useTheme } from "@hx/ui/theme";
 import { Toaster } from "@hx/ui/ui/sonner";
 import { useEffect, useState } from "react";
 import { refresh } from "../../core/auth";
 import { chats } from "../../core/chats";
 import { STORAGE_REFRESH } from "../../core/constants";
+import { link } from "../../core/link";
+import { presence } from "../../core/presence";
+import { projects } from "../../core/projects";
+import { MOCK_BOTS, MOCK_PROJECTS } from "../../core/projects-mock";
 import { Conversation } from "../Conversation";
 
 // 只在 vite dev 且地址带 ?chatmock 时由 main.tsx 加载: 不登录, 用内存假数据看群聊页 (截图自检, 与 ?camock 的云 Agent 对话对照), 生产包里剔除
+// 场景 (#351): 外接机器人回帖 (外接标记), 人引用机器人, 页头 "在听" 与 "在读", 状态行 "处理中"; 加 &join 时本群在未加入的项目里 (输入框 "发言即加入")
 const NOW = Date.now();
 const MIN = 60_000;
 const CH = "dev-room";
 const ME = { id: "u1", name: "hx", display: "HX", role: "owner" };
-const src = (id: string, name: string) => ({ id, name });
+const JOIN = new URLSearchParams(location.search).has("join");
+const src = (id: string, name: string, type?: string) => ({ id, name, ...(type ? { type } : {}) });
+const byOf = (id: string) => (id.startsWith("user:") ? { by: id.slice(5) } : {});
 let seq = 100;
 const ev = (who: { id: string; name: string }, title: string, at: number, extra: Record<string, unknown> = {}) => ({
   id: `e${++seq}`,
@@ -20,29 +29,45 @@ const ev = (who: { id: string; name: string }, title: string, at: number, extra:
   channel: CH,
   priority: "happening",
   source: who,
-  ...(who.id === "user:u1" ? { by: "u1" } : who.id === "user:u2" ? { by: "u2" } : {}),
+  ...byOf(who.id),
   data: { title, severity: "info" },
   ...extra,
 });
 const me = src("user:u1", "HX");
 const lin = src("user:u2", "林");
 const bot = src("agent:k1", "构建机器人");
+const helper = src(MOCK_BOTS[0]!.id, MOCK_BOTS[0]!.name, "ctx");
 const MESSAGES = [
   ev(lin, "今晚把云 Agent 页对齐群聊吧", 40),
-  ev(lin, "交互照群聊来, 引用 / 多选 / 转发都要有", 39),
   ev(me, "好, 我先把消息行和输入框抽成公共组件", 30),
   ev(bot, "构建 #258 通过 · 用时 3 分 12 秒\nhttps://github.com/HengXin666/HX-AIOA/actions", 20),
-  ev(lin, "@HX 截图发群里看看", 8, { mentions: ["u1"] }),
-  ev(me, "收到, 暗色 1440 宽各一张", 6, { reply: { seq: 105, id: "e105", src: "林", text: "@HX 截图发群里看看" } }),
-  ev(me, "转发一下构建结果", 5, { fwd: { src: "构建机器人", ts: NOW - 20 * MIN } }),
+  ev(lin, "@小明的助手 帮忙看下构建为什么慢了一分钟", 12, { mentions: [MOCK_BOTS[0]!.id] }),
+  ev(helper, "看过了: 依赖缓存键带了时间戳, 每次都没命中。改成按 lockfile 算就好。", 10, { reply: { seq: 104, id: "e104", src: "林", text: "@小明的助手 帮忙看下构建为什么慢了一分钟" } }),
+  ev(me, "@小明的助手 那顺手提个 PR", 8, { mentions: [MOCK_BOTS[0]!.id], reply: { seq: 105, id: "e105", src: "小明的助手", text: "看过了: 依赖缓存键带了时间戳" } }),
+  ev(lin, "@HX 截图发群里看看", 6, { mentions: ["u1"] }),
 ];
+const MEMBERS = [
+  ["u2", "林"],
+  ["u_xm", "小明"],
+  ["u_xh", "小红"],
+  ["u_zy", "张宇"],
+].map(([id, display]) => ({ id, name: id, display, role: "member", joined: NOW }));
+const WS_MEMBERS: Record<string, string[]> = { "w:novice": ["u1", "u2", "u_xm", "u_xh"], "w:hxoa": ["u1", "u2", "u_xm"] };
+// &join: 本群放进 "测试组" (我没加入, 服务端不给 role)
+const VIEW: ProjectsView = JOIN
+  ? { ...MOCK_PROJECTS, projects: MOCK_PROJECTS.projects.map((p) => (p.id === "j:qa" ? { ...p, chats: [...p.chats, { channel: CH, ord: 9 }] } : p)) }
+  : { ...MOCK_PROJECTS, projects: MOCK_PROJECTS.projects.map((p) => (p.id === "j:dev" ? { ...p, chats: [...p.chats, { channel: CH, ord: 9 }] } : p)) };
 
 function route(path: string): unknown {
   if (path.endsWith("/auth/refresh")) return { access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user: ME };
-  if (path.endsWith("/chats")) return { chats: [{ channel: CH, title: "AIOA 开发群", members: 3, read: 999, updated: NOW, agents: [{ keyId: "k1", sourceId: "agent:k1", name: "构建机器人" }] }] };
+  if (path.endsWith("/chats")) return { chats: [{ channel: CH, title: "AIOA 开发群", members: 5, read: 999, updated: NOW, agents: [{ keyId: "k1", sourceId: "agent:k1", name: "构建机器人" }] }] };
+  if (path.endsWith(`/chats/${CH}/ctx`)) return { bots: MOCK_BOTS };
   if (path.includes("/messages")) return { messages: MESSAGES, head: seq };
-  if (path.includes("/members")) return { members: [] };
+  const ws = /\/workspaces\/([^/]+)\/members$/.exec(path);
+  if (ws) return { members: (WS_MEMBERS[decodeURIComponent(ws[1]!)] ?? []).map((member) => ({ member, role: "member", joined: NOW })) };
+  if (path.includes("/members")) return { members: MEMBERS };
   if (path.endsWith("/senders")) return { senders: [] };
+  if (path.endsWith("/projects")) return VIEW;
   throw Object.assign(new Error("not mocked"), { status: 404 });
 }
 
@@ -60,10 +85,24 @@ localStorage.setItem(STORAGE_REFRESH, "mock");
 
 export default function ChatHarness() {
   const [ready, setReady] = useState(false);
+  const { setMode, setAccent } = useTheme();
+  // 截图默认暗色 ink (与 ?mock= 入口一致)
   useEffect(() => {
+    setMode("dark");
+    setAccent("ink");
+  }, [setMode, setAccent]);
+  useEffect(() => {
+    const off = presence.attach();
     void refresh()
       .then(() => chats.loadChats())
-      .then(() => setReady(true));
+      .then(() => {
+        projects.receive({ t: "projects", full: VIEW });
+        projects.enter(JOIN ? "j:qa" : "j:dev");
+        // 群 Agent 在听, 小明的助手被 @ 后处理中 (服务端 /ctx/working 走 typing, 120 秒后自己消失)
+        link.frames.emit({ t: "presence", channel: CH, listening: [{ id: "agent:k1", name: "构建机器人" }], typing: [{ id: MOCK_BOTS[0]!.id, name: MOCK_BOTS[0]!.name, until: Date.now() + 120_000 }] });
+        setReady(true);
+      });
+    return off;
   }, []);
   return (
     <div className="flex h-dvh w-full">
