@@ -6,7 +6,7 @@ import { TODO_ROUTES, legacyTodoSync } from "./api-todos";
 import { EXT_ROUTES } from "./ext";
 import { defineServerPlugin } from "./sdk/types";
 import { newRemind } from "./todo-notice";
-import { TIMER_TODO } from "./todo-remind";
+import { TIMER_TODO, TODO_AT } from "./todo-remind";
 import { TodoStore, normTodo } from "./todos";
 import { todoShareWrite } from "./todo-share";
 import type { TodoSvc } from "./todo-svc";
@@ -50,6 +50,7 @@ export const todoPlugin = defineServerPlugin({
     // 共享 (#204): 按分区共享, 成员读写所有者那份由内核按 ctx.access 判, 只读的写不进
     shareOf: (body) => ({ type: TODO_SHARE_AREA, rid: todoAreaOf(body as Partial<TodoBody> | null) }),
     shareWrite: todoShareWrite,
+    at: TODO_AT,
   },
   // 可共享的资源是分区: 列出所有者有待办的分区; 分区是自由文字, 标题就是名字 (没有待办也能共享, 先建好再加)
   shares: {

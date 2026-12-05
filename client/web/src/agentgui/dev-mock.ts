@@ -159,7 +159,7 @@ class MockProbe implements Sock {
     const sid = String(f.sid ?? "");
     switch (f.t) {
       case "hello":
-        return this.emit({ t: "ready", device: f.device, host: MOCK_HOST, sessions: this.sessions, instances: this.instances, settings: this.settings, caps: { git: true, term: true, termAttach: true, worktree: true, scripts: true, pr: true, issue: true, workflow: true, load: true, preview: true } });
+        return this.emit({ t: "ready", device: f.device, host: MOCK_HOST, sessions: this.sessions, instances: this.instances, settings: this.settings, caps: { git: true, term: true, termAttach: true, worktree: true, scripts: true, pr: true, issue: true, workflow: true, workflowEdit: true, load: true, preview: true } });
       case "attach": {
         const all = this.logs[sid] ?? [];
         const since = typeof f.since === "number" ? f.since : 0;

@@ -2,6 +2,7 @@ import type { SenseSpec, HookAdapter, PluginChange, PluginView, ShareAccess, Sha
 import type { Core, Route } from "../../core";
 import type { Env } from "../../env";
 import type { Timers } from "../../timers";
+import type { PDataAt } from "../pdata";
 import type { PluginNotice } from "./notify";
 
 /**
@@ -87,6 +88,8 @@ export type PDataHooks = {
   shareOf?: (body: unknown) => { type: string; rid: string } | null;
   /** 成员写所有者那份时的附加规则 (如待办: 不能改到所有者别的群); 返回错误文字, 没问题返回 null。 */
   shareWrite?: (core: Core, owner: string, prev: unknown, next: unknown) => string | null;
+  /** 行的到点时刻 (如待办提醒): 内核写入时记进 pdata_at, 插件用 core.pdata.due 按时刻取, 不扫整表。 */
+  at?: PDataAt;
 };
 
 /** 插件界面 (#209): 渲染与动作都只碰 uid 这个账号自己的数据; act 不回 view 时宿主重取 render。出错抛 ApiFail, 客户端原样提示。 */

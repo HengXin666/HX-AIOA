@@ -1,5 +1,5 @@
 import { Button } from "@hx/ui/ui/button";
-import { RefreshCw, X } from "lucide-react";
+import { Plus, RefreshCw, X } from "lucide-react";
 import { AnimatePresence, LayoutGroup, m } from "motion/react";
 import { spring } from "@hx/ui/motion";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -11,6 +11,8 @@ import { BP_MID } from "../../../../core/constants";
 import { ProjectMenu } from "../issue/IssuesPage";
 import { useWide } from "../layout";
 import { guiLink, WORKFLOWS } from "../parts";
+import { EDIT_SEG, fileName } from "../../../../agentgui/workflow-edit";
+import { DefEditor } from "./DefEditor";
 import { RunDetail } from "./RunDetail";
 import { DefRow, DefsEmpty, ProblemList, RunItem, RunsEmpty, WfError, WfSkeleton } from "./WorkflowParts";
 
@@ -24,11 +26,13 @@ function summary(r: WfRun): WfRun {
 }
 
 // 照 t3code 工作流页: 选项目, 上面是项目里的工作流定义 (运行 / 点一下筛选), 下面是运行列表 (进行中 / 已结束 / 全部);
-// 宽屏左列表右详情。探针推 workflow 帧, 列表与详情实时更新
-export function WorkflowsPage({ host, focus }: { host: string; focus?: string }) {
+// 宽屏左列表右详情。探针推 workflow 帧, 列表与详情实时更新。edit: undefined 不在编辑, "" 新建, 否则是定义文件名
+export function WorkflowsPage({ host, focus, edit }: { host: string; focus?: string; edit?: string }) {
   const c = useConn(host);
   const wide = useWide(BP_MID);
   const on = c.state === "ready" && Boolean(c.caps?.workflow);
+  const canEdit = Boolean(c.caps?.workflowEdit);
+  const editing = canEdit && edit !== undefined;
   const [dirs, setDirs] = useState<string[]>([]);
   const [cwd, setCwd] = useState(() => localStorage.getItem(STORAGE_ISSUE_CWD) ?? "");
   const [defs, setDefs] = useState<WfDef[] | null>(null);
@@ -41,7 +45,7 @@ export function WorkflowsPage({ host, focus }: { host: string; focus?: string })
   const [only, setOnly] = useState("");
   const [detail, setDetail] = useState<WfRun | null>(null);
   const [detailErr, setDetailErr] = useState("");
-  const open = focus || null;
+  const open = focus && focus !== EDIT_SEG ? focus : null;
 
   useEffect(() => {
     if (!on) return;
@@ -80,6 +84,7 @@ export function WorkflowsPage({ host, focus }: { host: string; focus?: string })
   );
 
   const go = (id: string | null) => (location.hash = id ? guiLink(WORKFLOWS, id) : guiLink(WORKFLOWS));
+  const goEdit = (file?: string) => (location.hash = file ? guiLink(WORKFLOWS, EDIT_SEG, fileName(file)) : guiLink(WORKFLOWS, EDIT_SEG));
   const pick = (d: string) => {
     localStorage.setItem(STORAGE_ISSUE_CWD, d);
     setCwd(d);
@@ -110,7 +115,17 @@ export function WorkflowsPage({ host, focus }: { host: string; focus?: string })
   if (!on) return <p className="p-6 text-sm text-muted-foreground">{c.state === "ready" ? "探针版本旧, 在主机页重装或更新探针后可用工作流" : "正在连接主机"}</p>;
   if (!here) return <WfError title="还没有项目目录" err="这台主机上还没有会话用过的目录, 先开一个会话" onRetry={() => (location.hash = guiLink())} />;
 
-  const detailPane = open !== null && <RunDetail key={open} host={host} run={detail} err={detailErr} onRetry={loadDetail} act={act} onBack={wide ? undefined : () => go(null)} />;
+  const editor = editing && (
+    <DefEditor
+      key={`${here}/${edit}`}
+      file={edit || undefined}
+      call={call}
+      onSaved={(f) => (load(), location.replace(guiLink(WORKFLOWS, EDIT_SEG, fileName(f))))}
+      onDeleted={() => (load(), go(null))}
+      onClose={() => go(null)}
+    />
+  );
+  const detailPane = editor || (open !== null && <RunDetail key={open} host={host} run={detail} err={detailErr} onRetry={loadDetail} act={act} onBack={wide ? undefined : () => go(null)} />);
   const onlyDef = defs?.find((d) => d.name === only);
   const listPane = (
     <div className="flex min-h-0 flex-col">
@@ -125,16 +140,24 @@ export function WorkflowsPage({ host, focus }: { host: string; focus?: string })
       ) : (
         <>
           <section className="flex flex-col gap-2 border-b p-3" aria-label="工作流">
-            <h4 className="text-xs font-medium text-muted-foreground">工作流</h4>
-            <ProblemList problems={problems} />
+            <div className="flex items-center">
+              <h4 className="text-xs font-medium text-muted-foreground">工作流</h4>
+              {canEdit && (
+                <Button size="xs" variant="ghost" className="ml-auto" aria-current={editing && !edit ? "page" : undefined} onClick={() => goEdit()}>
+                  <Plus />
+                  新建
+                </Button>
+              )}
+            </div>
+            <ProblemList problems={problems} onEdit={canEdit ? goEdit : undefined} />
             {!defs ? (
               <WfSkeleton rows={2} />
             ) : defs.length === 0 ? (
-              !problems.length && <DefsEmpty />
+              !problems.length && <DefsEmpty onNew={canEdit ? () => goEdit() : undefined} />
             ) : (
               <ul className="flex flex-col gap-1.5">
                 {defs.map((d) => (
-                  <DefRow key={d.name} def={d} busy={starting === d.name} active={only === d.name} onRun={() => void start(d)} onFilter={() => setOnly(only === d.name ? "" : d.name)} />
+                  <DefRow key={d.name} def={d} busy={starting === d.name} active={only === d.name} editing={editing && Boolean(d.file) && fileName(d.file ?? "") === edit} onRun={() => void start(d)} onFilter={() => setOnly(only === d.name ? "" : d.name)} onEdit={canEdit && d.file ? () => goEdit(d.file) : undefined} />
                 ))}
               </ul>
             )}
@@ -187,7 +210,7 @@ export function WorkflowsPage({ host, focus }: { host: string; focus?: string })
 
   return (
     <div className="flex min-h-0 flex-1">
-      {wide ? (
+      {wide && !editor ? (
         <>
           <div className="w-[26rem] shrink-0 overflow-y-auto border-r">{listPane}</div>
           <div className="min-w-0 flex-1 overflow-y-auto">{detailPane || <NoPick />}</div>

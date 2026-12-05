@@ -71,7 +71,7 @@ private val PLUGINS = listOf(
 /** 同 App SwitchSheet: 顶部 KitTabs 项目 | 插件; 项目页签 工作区 → 项目 两层。 */
 @Composable
 fun ColumnScope.SwitchSheetBody(filter: WsFilter, tab: WsTab, current: String) {
-    SheetHeader(SWITCH_TITLE)
+    SheetHeader(SWITCH_TITLE, action = if (tab == WsTab.PROJECTS) ({ TopBarSquare("key-round", {}) }) else null)
     KitTabs(WsTab.entries.map { KitTab(it.name, it.label) }, tab.name, {}, Modifier.padding(horizontal = 20.dp)) {}
     when (tab) {
         WsTab.PROJECTS -> WorkspaceTree(SHOT_PROJECTS.switchTree(LATEST, current), filter, {}, {}, {}, {})
