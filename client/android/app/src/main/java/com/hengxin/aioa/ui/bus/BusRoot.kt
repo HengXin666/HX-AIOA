@@ -28,6 +28,7 @@ import com.hengxin.aioa.Constants
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.proto.DM_PROJECT_ID
 import com.hengxin.aioa.proto.canNotifyDomain
+import com.hengxin.aioa.proto.inFold
 import com.hengxin.aioa.proto.inScope
 import com.hengxin.aioa.proto.landing
 import com.hengxin.aioa.proto.ownsActivity
@@ -120,15 +121,15 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
     val entered = view.project(project)?.takeIf { it.id != DM_PROJECT_ID }
     val pinned = if (entered == null) scoped.filter { it.pinned }.sortedByDescending { it.order } else emptyList()
     val rest = if (entered == null) scoped.filter { !it.pinned }.sortedByDescending { it.order }.map { ListEntry.Conv(it, false) } else emptyList()
-    // 进行中与铃铛只算本项目; 没有会话的 Agent 任务归私聊
+    // 铃铛只算本项目 (不在会话里的 Agent 任务归私聊); 进行中折叠条只放会话在本项目里的, 任务的会话来自 taskChannel
     val mine = needs.filter { view.ownsActivity(project, it.channel) }
-    val running = if (view.ownsActivity(project, null)) chat.feed.tasks.values.filter { it.state == Constants.TASK_RUNNING }.sortedByDescending { it.updated } else emptyList()
+    val running = chat.feed.tasks.values.filter { it.state == Constants.TASK_RUNNING && view.inFold(project, chat.feed.taskChannel[it.id]) }.sortedByDescending { it.updated }
     // 有需要我的事件落在这个会话里: 行的第二行开头写 "等你"
     val waiting = mine.mapNotNull { it.channel }.toSet()
     // 岛的取样源 = 壁纸 + 列表 (列表登记在壁纸的源上, CONTENT_LAYER); 没有壁纸时只有列表
     val glass = rememberGlassState()
     val backdrop = LocalBackdrop.current ?: glass
-    val activity = mine.map { n -> ActivityItem(n.id, n.title, n.meta, null, { setSheet(Island.Bell) }) { NeedFace(n, it) } } +
+    val activity = mine.filter { view.inFold(project, it.channel) }.map { n -> ActivityItem(n.id, n.title, n.meta, null, { setSheet(Island.Bell) }) { NeedFace(n, it) } } +
         running.map { t ->
             val brand = brandOf(t.agent, t.title)
             ActivityItem("task:${t.id}", t.title, t.progress?.let { "${(it * PERCENT).toInt()}%" }.orEmpty(), t.progress?.toFloat(), { open(BusPage(BusPage.Kind.AGENTS)) }) { size ->

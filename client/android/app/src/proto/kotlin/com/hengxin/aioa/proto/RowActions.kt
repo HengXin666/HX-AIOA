@@ -7,7 +7,7 @@ enum class RowAct(val icon: String, val label: String, val danger: Boolean = fal
     READ("check-check", "标为已读"),
     MUTE("bell-off", "免打扰"),
     UNMUTE("bell", "取消免打扰"),
-    NOTIFY("bell-ring", "提醒设置"),
+    NOTIFY("bell-ring", "提醒"),
     TAGS("tag", "标签"),
     RENAME("pencil", "重命名"),
     COPY_ID("copy", "复制群号"),

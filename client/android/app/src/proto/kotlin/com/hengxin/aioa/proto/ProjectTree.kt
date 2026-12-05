@@ -38,8 +38,11 @@ fun ProjectsView.inScope(id: String, channel: String): Boolean = projectOfChat(c
 /** 在这个项目的首页新建群: 服务端给了 manage 才带上项目 id (#354, 带 project 要能管理该项目); 私聊里或不能管理时不带, 服务端收进我的项目。 */
 fun ProjectsView.newGroupProject(current: String): String? = project(current)?.takeIf { it.manage && it.id != DM_PROJECT_ID }?.id
 
-/** 进行中与需要我的一条归不归这个项目: 有会话的按会话; 没有会话的 (Agent 任务) 归私聊, 与 Agent 单聊同处。 */
+/** 铃铛 (需要我) 的一条归不归这个项目: 有会话的按会话; 没有会话的 Agent 任务归私聊, 要我回答的事不能丢。 */
 fun ProjectsView.ownsActivity(id: String, channel: String?): Boolean = if (channel == null) id == DM_PROJECT_ID else inScope(id, channel)
+
+/** 进行中折叠条的一条 (#334): 只放会话属于本项目的; 没有会话的 Agent 任务不进任何项目, 在 Agent 任务页看。 */
+fun ProjectsView.inFold(id: String, channel: String?): Boolean = channel != null && inScope(id, channel)
 
 /** 首页列表里的会话: 普通项目是它的 chats (按 域 → 群 的顺序), 私聊是我有的单聊。 */
 fun ProjectsView.homeChannels(id: String, mine: Collection<String>): List<String> =
