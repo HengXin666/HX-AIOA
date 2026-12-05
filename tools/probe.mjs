@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // 与 protocol 的 PROBE_VERSION 同步; 改了探针行为就加一
-const PROBE_VERSION = 17;
+const PROBE_VERSION = 18;
 const HERE = dirname(fileURLToPath(import.meta.url));
 const UPDATER = "probe-update.mjs";
 // 与 probe-update.mjs 的同名常量一致 (开机保护不能依赖它, 它可能还没下载)
@@ -473,7 +473,7 @@ async function optional(name, load) {
 if (SHELL_ON || AGENT_ON) await optional("补齐探针文件", async () => (await loadUpdater()).heal(updaterOpts()));
 const term = SHELL_ON ? await optional("终端", async () => (await import("./probe-term.mjs")).createTerminals(send)) : null;
 if (term) console.log("终端已开启 (AIOA_SHELL=1)");
-const agent = AGENT_ON ? await optional("Agent GUI", async () => (await import("./probe-agent.mjs")).createAgent({ send, subject })) : null;
+const agent = AGENT_ON ? await optional("Agent GUI", async () => (await import("./probe-agent.mjs")).createAgent({ send, subject, hub: { server, token, ua: AGENT_UA } })) : null;
 // Agent 子进程是独立进程组, 探针退出时一并结束
 if (agent) for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => (agent.close(), process.exit(0)));
 // 接上重启前的历史: 在线率, 心跳条, 指标走势不因远程更新或重启清零; 模块缺了只是不接

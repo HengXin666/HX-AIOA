@@ -14,6 +14,7 @@ import { handleHx, queueAttach } from "./probe-agent-api.mjs";
 import { createAgentTerms } from "./probe-agent-term.mjs";
 import { createOpts } from "./probe-agent-opts.mjs";
 import { createOrch } from "./probe-agent-orch.mjs";
+import { loadPrompts } from "./probe-agent-prompts.mjs";
 import { wireWorkflow } from "./probe-agent-workflow-wire.mjs";
 import { createIndex } from "./probe-agent-index.mjs";
 import { worktreeCreate, worktreeRemove } from "./probe-agent-worktree.mjs";
@@ -42,7 +43,8 @@ function lanIp() {
   return Object.values(os.networkInterfaces()).flat().find((i) => i && !i.internal && i.family === "IPv4")?.address;
 }
 
-export async function createAgent({ send, subject, listen = process.env.AIOA_AGENT_LISTEN || DEFAULT_LISTEN, home, deflate = process.env.AIOA_AGENT_DEFLATE !== "0", indexMergeMs = INDEX_MERGE_MS, shell = process.env.AIOA_SHELL === "1", cancelMs }) {
+// hub: { server, token, ua }, 连上 Hub 时据此取提示词; 不连 Hub (单测) 时不给
+export async function createAgent({ send, subject, hub, listen = process.env.AIOA_AGENT_LISTEN || DEFAULT_LISTEN, home, deflate = process.env.AIOA_AGENT_DEFLATE !== "0", indexMergeMs = INDEX_MERGE_MS, shell = process.env.AIOA_SHELL === "1", cancelMs }) {
   const store = openStore(home);
   const terms = createAgentTerms({ enabled: shell, cwdOf: (asid) => sess(asid).info.cwd });
   const opts = createOpts(store.home);
@@ -451,10 +453,11 @@ export async function createAgent({ send, subject, listen = process.env.AIOA_AGE
       // Hub 休眠醒来索引丢了: 立刻重报
       if (f.t === "ag_reindex") return sendIndex();
     },
-    // 探针连上 Hub (含重连): 重报索引与所有未答的请求
+    // 探针连上 Hub (含重连): 重报索引与所有未答的请求, 重取提示词
     onConnect() {
       sendIndex();
       for (const s of sessions.values()) for (const perm of s.perms.values()) hubReq(s, perm);
+      if (hub) return loadPrompts(hub);
     },
     close() {
       // 还没触发的延迟保存 / 索引上报 / 用量帧: 下面同步落盘, 不让它们在退出后 (数据目录可能已删) 再跑
