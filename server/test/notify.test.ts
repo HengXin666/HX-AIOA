@@ -138,33 +138,15 @@ test("PUT /me/notify: 项目成员能设群与域, 非成员 403; null 清除; �
   assert.equal((await put("u_in", G1, "all")).status, 200);
   const chat = async () => ((await t.req("u_in", "GET", "/chats")).body.chats as ChatMeta[]).find((c) => c.channel === G1);
   assert.equal((await chat())?.notify, "all");
-  assert.equal((await chat())?.muted, undefined);
-});
-
-test("旧端 PATCH muted: 开记 mute, 关只删 mute, 视图带 notify 与派生的 muted", async () => {
-  const t = projectCore();
-  t.projects.ensureProject(proj("j:p"));
-  t.projects.joinProject("j:p", "u_in", "member");
-  t.projects.setPlace({ channel: G1, project: "j:p", ord: 0 });
-  const patch = async (muted: boolean) => (await t.req("u_in", "PATCH", `/chats/${G1}`, { muted })).body.chat as ChatMeta;
-  const on = await patch(true);
-  assert.equal(on.notify, "mute");
-  assert.equal(on.muted, true);
-  assert.equal(t.projects.notifyMode("u_in", G1), "mute");
-  assert.equal((await patch(false)).notify, undefined);
-  t.projects.setNotify("u_in", G1, "all");
-  assert.equal((await patch(false)).notify, "all");
-  const owner = (await t.req("owner", "PATCH", `/chats/${G2}`, { muted: true })).body.chat as ChatMeta;
-  assert.equal(owner.notify, "mute");
-  assert.equal(t.chats.chat(G2)?.muted, undefined);
 });
 
 test("迁移旧免打扰: 成员行, chat_pref 与母号群资料里的 muted 迁成 mute, 字段删掉, 只跑一次", () => {
   const t = setup();
+  const legacyMuted = (g: string) => (t.chats.chat(g) as { muted?: boolean } | null | undefined)?.muted;
   t.sql.exec("INSERT INTO room_member (grp, member, role, joined, prefs) VALUES (?, 'u_a', 'member', 1, ?)", G1, JSON.stringify({ muted: true, pinned: true }));
   t.sql.exec("INSERT INTO chat_pref (grp, uid, prefs) VALUES (?, 'u_b', ?)", G2, JSON.stringify({ muted: true }));
   t.sql.exec("INSERT INTO chat_pref (grp, uid, prefs) VALUES (?, 'u_c', ?)", G2, JSON.stringify({ muted: false, pinned: true }));
-  t.chats.patchChat(G3, { muted: true });
+  t.chats.replaceChat({ channel: G3, updated: 1, muted: true } as ChatMeta);
   t.chats.patchChat("plain", { title: "x" });
   assert.equal(migrateMuted(t.chats, t.sql, (fn) => fn(), ME), 3);
   assert.equal(t.projects.notifyMode("u_a", G1), "mute");
@@ -174,8 +156,8 @@ test("迁移旧免打扰: 成员行, chat_pref 与母号群资料里的 muted �
   assert.deepEqual(t.rooms.member(G1, "u_a")?.prefs, { pinned: true });
   const prefs = t.sql.exec<{ uid: string; prefs: string }>("SELECT uid, prefs FROM chat_pref ORDER BY uid").toArray();
   assert.deepEqual(prefs.map((r) => JSON.parse(r.prefs)), [{}, { pinned: true }]);
-  assert.equal(t.chats.chat(G3)?.muted, undefined);
-  t.chats.patchChat(G1, { muted: true });
+  assert.equal(legacyMuted(G3), undefined);
+  t.chats.replaceChat({ channel: G1, updated: 1, muted: true } as ChatMeta);
   assert.equal(migrateMuted(t.chats, t.sql, (fn) => fn(), ME), 0);
-  assert.equal(t.chats.chat(G1)?.muted, true);
+  assert.equal(legacyMuted(G1), true);
 });

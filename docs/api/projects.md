@@ -202,9 +202,9 @@ type ProjectView = { id; workspace; name; access; status; createdBy; created; or
 服务端启动时跑, 各用 `ev_meta` 的键守着只跑一次; 还没有母号时不跑, 母号初始化后补跑。
 
 - `projects_v1`: 建新手村, 现有全部账号加入, 母号为管理员; 建邀请制项目 "我的项目" (`j:mine`) 放进新手村, 成员只有母号 (管理员); 旧 `chatFolders` 里的群按出现顺序平铺进去 (单聊与 `self:*` 跳过)。
-- 两端已改读 `projects` 帧: `projects_v1` 跑过后, 启动时删掉设置里残留的 `chatFolders` (守卫键不变)。
+- `projects_v1` 跑过后, 启动时删掉设置里残留的 `chatFolders` (守卫键不变)。
 - `room_member` 不动, 迁移后每个人看得到的群不变。
-- `notify_v1`: 子号成员行与 `chat_pref` 的 `prefs.muted`, 母号群资料里的 `muted`, 为 `true` 的迁成 `notify_pref` 的 `mute`, 三处的 `muted` 字段都删掉。旧端兼容见 [chat.md](chat.md) 的 "提醒"。
+- `notify_v1`: 子号成员行与 `chat_pref` 的 `prefs.muted`, 母号群资料里的 `muted`, 为 `true` 的迁成 `notify_pref` 的 `mute`, 三处的 `muted` 字段都删掉。群资料与 `PATCH /chats` 不再有 `muted`。
 - 只经项目进群的人没有 `room_member` 行, 他们的置顶落 `chat_pref (grp, uid, prefs)`; 已读照旧在已读表。
 
 ## 8. 还没定或没做
