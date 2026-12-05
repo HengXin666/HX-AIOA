@@ -242,6 +242,11 @@ class MessageDb private constructor(private val app: Context) :
         if (seq > groupRead(key)) putKv(K_GROUP_READ + key, seq)
     }
 
+    /** 一个群到 upTo 为止逐条标看过: 通知里标已读后, 总未读数与之后的通知都不再算它们 (#322)。 */
+    fun markGroupSeen(key: String, upTo: Long) {
+        writableDatabase.execSQL("UPDATE $T_MSG SET $C_SEEN = 1 WHERE $C_GRP = ? AND $C_SEQ <= ?", arrayOf<Any>(key, upTo))
+    }
+
     // 未读: 序号大于已读位置, 且不是自己发的
     fun unread(limit: Int): List<ServerFrame.Msg> = query(
         "SELECT * FROM (SELECT * FROM $T_MSG WHERE $C_SEQ > ? AND $C_MINE = 0 AND $C_SEEN = 0 AND $LIVE ORDER BY $C_SEQ DESC LIMIT ?) ORDER BY $C_SEQ",

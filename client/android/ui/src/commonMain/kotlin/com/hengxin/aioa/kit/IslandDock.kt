@@ -19,10 +19,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -87,7 +83,8 @@ fun IslandDock(
 @Composable
 private fun Modifier.island(spec: IslandSpec, open: Boolean, onTap: () -> Unit): Modifier {
     val fade by animateFloatAsState(if (open) 0f else 1f, liuliSpec(tween(LiuliMotion.POP_MS, easing = LiuliMotion.ease)))
-    return alpha(fade).semantics { contentDescription = spec.label; role = Role.Button }.liuliPress(onTap)
+    val said = listOfNotNull(spec.label, spec.text.ifEmpty { null }, spec.badge.takeIf { it > 0 }?.let { "$it 条" }).joinToString(", ")
+    return alpha(fade).iconButton(said, onTap).liuliPress(onTap)
 }
 
 @Composable

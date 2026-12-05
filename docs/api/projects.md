@@ -97,7 +97,7 @@
 | --- | --- | --- |
 | `GET /workspaces` | 任何账号 | → `{ workspaces: [WorkspaceView] }` |
 | `POST /workspaces` `{ name, createProject? }` | 系统管理员 | → `{ workspace: Workspace }`; 建的人是该工作区管理员; `createProject` 默认 `anyone` |
-| `PATCH /workspaces/{id}` `{ name?, ord?, createProject? }` | `name` / `ord` 只有系统管理员; `createProject` 系统管理员或本工作区管理员 | → `{ workspace }`; 新手村改 `createProject` 返回 403 |
+| `PATCH /workspaces/{id}` `{ name?, ord?, createProject?, icon? }` | `name` / `ord` 只有系统管理员; `createProject` 与 `icon` 系统管理员或本工作区管理员 | → `{ workspace }`; 新手村改 `createProject` 返回 403; `icon` (#399) 与空间图标同格式 (组件库图标名, 或 `img:` / `svg:` 加 `PUT /avatars` 得到的 id, 协议 `isIconRef`), 格式不对 400, `null` 清掉 |
 | `DELETE /workspaces/{id}` | 系统管理员 | 新手村 403, 里面还有项目 409; → `{ ok: true }` |
 | `GET /workspaces/{id}/members` | 任何账号 | → `{ members: [{ member, role, joined }] }`, 用于按工作区给人分组 |
 | `PUT /workspaces/{id}/members` `{ user, role? }` | 系统管理员或本工作区管理员 | 加人或改身份, `user` 为用户名或 id; 任命, 降级管理员只有系统管理员; → `{ members }` |
@@ -181,6 +181,7 @@
 ```ts
 type ProjectsView = { workspaces: WorkspaceView[]; projects: ProjectView[]; stars: StarRef[] };
 type WorkspaceView = { id; name; builtin; ord;
+  icon?: string;                         // 自选图标 (#399), 没设不写, 客户端画默认头像 (mascot), 不画首字母
   member: boolean;                       // 我属于本工作区
   manage: boolean;                       // 系统管理员 ∨ 本工作区管理员
   create: "direct" | "approval" | "no";  // 我点 "新建项目" 会怎样

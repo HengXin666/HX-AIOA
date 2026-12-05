@@ -43,6 +43,7 @@ import com.hengxin.aioa.config.AppearanceStore
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.AioaTheme
 import com.hengxin.aioa.kit.LocalReduceMotion
+import com.hengxin.aioa.kit.PushGuideState
 import com.hengxin.aioa.update.AutoUpdate
 import com.hengxin.aioa.update.ReleaseNote
 import com.hengxin.aioa.update.ReleaseNotes
@@ -62,7 +63,13 @@ class MainActivity : ComponentActivity() {
     // 还没配置时从邀请链接带来的邀请码, 预填进注册页
     private var joinCode by mutableStateOf("")
 
-    private val notifyPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    // 推送引导 (#322): 首次连上服务端时弹一次, 完成 / 跳过后只从 我 → 系统 打开
+    private var guide by mutableStateOf(PushGuideState(seen = true))
+
+    // 系统框不再弹 (拒绝过两次) 时结果直接是拒绝, 这时改进通知设置页
+    private val notifyPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (!ok && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) openNotificationSettings()
+    }
 
     // 手机感知 (#223): 通知里点了 "允许" 后先要前台定位, 再要后台定位 (安卓 11 起会转到系统设置页); 完了让 :link 进程重新注册围栏
     private val senseBackground = registerForActivityResult(ActivityResultContracts.RequestPermission()) { senseApplied() }
@@ -76,13 +83,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
+        guide = PushGuideStore.load(this)
         if (chat.configured) LinkService.start(this)
         handleLink(intent)
         announce()
-        val actions = SystemActions(::requestBatteryWhitelist, ::openAppSettings, ::openNotificationSettings)
+        val actions = SystemActions(::requestBatteryWhitelist, ::openAppSettings, ::openNotificationSettings, ::requestNotifications) { guide = guide.reopen() }
         val uriHandler = BrowserUriHandler(this)
         setContent {
             var prefs by remember { mutableStateOf(AppearanceStore.load(this)) }
@@ -110,6 +115,8 @@ class MainActivity : ComponentActivity() {
                                 AppearanceStore.save(this@MainActivity, next)
                             }, ::showHistory)
                         }
+                        LaunchedEffect(chat.configured, chat.online) { if (chat.configured && chat.online) guide = guide.onOnline() }
+                        if (guide.open && chat.configured && notes == null) PushGuideHost(actions, ::closeGuide)
                         val ready by AutoUpdate.ready.collectAsState()
                         notes?.let { NotesSheet(it, ::closeNotes) } ?: ready?.let { r ->
                             ReadySheet(r, { AutoUpdate.install(this@MainActivity) }, AutoUpdate::dismiss)
@@ -173,6 +180,17 @@ class MainActivity : ComponentActivity() {
             val note = runCatching { Updater(context).announcement() }.getOrNull() ?: return@Thread
             runOnUiThread { notes = listOf(note) }
         }.start()
+    }
+
+    private fun closeGuide() {
+        guide = guide.close()
+        PushGuideStore.markSeen(this)
+    }
+
+    // 安卓 13 起要运行时权限; 更早的系统通知默认开, 被关了只能去设置页
+    private fun requestNotifications() {
+        if (notificationsOn(this)) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS) else openNotificationSettings()
     }
 
     private fun showHistory() {

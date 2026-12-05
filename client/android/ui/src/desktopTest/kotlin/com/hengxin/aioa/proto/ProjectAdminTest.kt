@@ -50,6 +50,13 @@ class ProjectAdminTest {
     }
 
     @Test
+    fun 邀请有效期_菜单只给服务端上限内的整天() {
+        assertEquals(listOf("1 天", "3 天", "7 天", "30 天"), INVITE_TTL_HOURS.map(::ttlLabel))
+        assertEquals("5 小时", ttlLabel(5))
+        assertTrue(INVITE_TTL_DEFAULT in INVITE_TTL_HOURS)
+    }
+
+    @Test
     fun 成员解码_管理员在前_不认识的身份当成员() {
         val o = JSONObject("""{"members":[{"member":"u2","role":"member"},{"member":"u3","role":"admin"},{"member":"u1","role":"x"},{"role":"admin"}]}""")
         assertEquals(listOf(ProjectMember("u3", ProjectRole.ADMIN), ProjectMember("u1", ProjectRole.MEMBER), ProjectMember("u2", ProjectRole.MEMBER)), projectMembers(o))

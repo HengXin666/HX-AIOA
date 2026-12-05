@@ -134,4 +134,6 @@ class AppShotsTest {
     @Test fun 首页_会话行左滑() = liuliShot("13-row-swipe") { HomePage(HomeState(project = SHOT_PROJECT, swiped = "发布群")) }
     @Test fun 首页_会话行长按() = liuliShot("13-row-menu") { RowMenuPage() }
     @Test fun 工作区设置() = stationShot("12-workspace-settings") { WorkspaceSettingsShot() }
+    @Test fun 成员与邀请() = stationShot("14-members-invite") { MembersInviteShot() }
+    @Test fun 成员与邀请_邀请码() = stationShot("14-members-invite-code") { MembersInviteCodeShot() }
 }

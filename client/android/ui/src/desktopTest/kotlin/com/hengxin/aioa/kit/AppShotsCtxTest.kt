@@ -46,4 +46,5 @@ class AppShotsCtxTest {
     @Test fun 外接令牌颁发() = shot("41-ctx-issue") { CtxIssueShot() }
     @Test fun 外接令牌结果() = shot("42-ctx-issued") { CtxIssuedShot() }
     @Test fun 外接过滤器() = shot("43-ctx-filter") { CtxFilterShot() }
+    @Test fun 外接过滤器规则弹层() = shot("44-ctx-rule-sheet") { CtxRuleSheetShot() }
 }

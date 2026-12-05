@@ -28,7 +28,7 @@ class HomeAvatarTest {
     @Test
     fun 有账号头像时画账号头像() = runDesktopComposeUiTest(W, H) {
         setContent { AioaTheme(Appearance(dark = true)) { HomeTopBar("今天", {}, solid(Color.Red), KEY) } }
-        onNodeWithTag(MASCOT_TAG).assertDoesNotExist()
+        onNodeWithTag(MASCOT_TAG, useUnmergedTree = true).assertDoesNotExist()
         val px = onNodeWithTag(HOME_AVATAR_TAG).captureToImage().toPixelMap()
         assertEquals(Color.Red, px[px.width / 2, px.height / 2])
     }

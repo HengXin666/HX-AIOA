@@ -13,6 +13,8 @@ import com.hengxin.aioa.Constants
 import com.hengxin.aioa.R
 import com.hengxin.aioa.link.NotifyKit
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.PUSH_GUIDE_TITLE
+import com.hengxin.aioa.ui.notificationsOn
 import com.hengxin.aioa.ui.NotifyState
 import com.hengxin.aioa.ui.SettingsModel
 import com.hengxin.aioa.ui.SystemActions
@@ -72,8 +74,11 @@ fun SystemPage(actions: SystemActions, onBack: (() -> Unit)?) {
     val battery = remember(tick) { batteryWhitelisted(context) }
     val install = remember(tick) { context.packageManager.canRequestPackageInstalls() }
     val located = remember(tick) { com.hengxin.aioa.link.Sense.granted(context) }
+    val notify = remember(tick) { notificationsOn(context) }
     SettingsPageFrame(SettingsPage.SYSTEM.title, onBack) {
         SettingsGroup("后台保活", "红米等系统会在后台限制应用。加入电池优化白名单 (省电策略选 \"无限制\") 并允许自启动, 消息才能及时到达。") {
+            ActionRow(PUSH_GUIDE_TITLE, "bell", if (notify && battery) "已完成" else "待设置", onClick = actions.pushGuide)
+            RowDivider()
             ActionRow(stringResource(R.string.action_battery), "shield-check", if (battery) "已加入" else "未加入", onClick = actions.battery)
             RowDivider()
             ActionRow(stringResource(R.string.action_app_settings), "settings", onClick = actions.appSettings)

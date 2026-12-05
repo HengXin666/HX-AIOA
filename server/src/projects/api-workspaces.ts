@@ -1,4 +1,4 @@
-import { CREATE_PROJECT_MODES, NOVICE_WORKSPACE_ID, type CreateProjectMode } from "@hx-aioa/protocol";
+import { CREATE_PROJECT_MODES, NOVICE_WORKSPACE_ID, isIconRef, type CreateProjectMode } from "@hx-aioa/protocol";
 import { CODE_CONFLICT, CODE_NOT_FOUND, DELETE, GET, PATCH, POST, PUT } from "../constants";
 import { ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json } from "../http";
@@ -12,6 +12,13 @@ const MODES = CREATE_PROJECT_MODES.filter((m) => m !== "none");
 function modeArg(v: unknown): CreateProjectMode | undefined {
   if (v === undefined) return undefined;
   if (!isIn(MODES, v)) throw bad(`createProject 只能是 ${MODES.join(" / ")}`);
+  return v;
+}
+
+// null 清掉回到默认头像
+function iconArg(v: unknown): string | null | undefined {
+  if (v === undefined || v === null) return v;
+  if (!isIconRef(v)) throw bad("icon 必须是图标名, 或 img: / svg: 加上传得到的 id");
   return v;
 }
 
@@ -36,15 +43,15 @@ async function create(c: ReqCtx): Promise<Response> {
   return json({ workspace: w });
 }
 
-// 名字与排序只有系统管理员改; createProject 工作区管理员也能改, 新手村谁都不能改
+// 名字与排序只有系统管理员改; createProject 与 icon 工作区管理员也能改, 新手村的 createProject 谁都不能改
 async function patch(c: ReqCtx): Promise<Response> {
   const uid = uidOf(c);
   const store = c.core.projects;
   const w = mustWorkspace(store, idParam(c));
   const b = await body(c);
-  const p = { name: nameArg(b.name, false), ord: ordArg(b.ord), createProject: modeArg(b.createProject) };
+  const p = { name: nameArg(b.name, false), ord: ordArg(b.ord), createProject: modeArg(b.createProject), icon: iconArg(b.icon) };
   if ((p.name !== undefined || p.ord !== undefined) && !store.isSys(uid)) throw forbidden();
-  if (p.createProject !== undefined && !managesWorkspace(store, uid, w.id)) throw forbidden();
+  if ((p.createProject !== undefined || p.icon !== undefined) && !managesWorkspace(store, uid, w.id)) throw forbidden();
   if (p.createProject !== undefined && w.id === NOVICE_WORKSPACE_ID) throw locked();
   c.core.projectFeed.change({ workspaces: [w.id] }, () => store.patchWorkspace(w.id, p));
   return json({ workspace: store.workspace(w.id) });

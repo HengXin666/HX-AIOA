@@ -25,7 +25,7 @@ function ctxOf(core: Core, uid: string): Ctx {
 function workspaceView(x: Ctx, w: Workspace): WorkspaceView {
   const role = x.wsRoles.get(w.id);
   const manage = x.sys || role === ROLE_ADMIN;
-  return { id: w.id, name: w.name, builtin: w.builtin, ord: w.ord, member: role !== undefined, manage, create: createOption(w, role, x.sys), ...(manage ? { createProject: w.createProject } : {}) };
+  return { id: w.id, name: w.name, builtin: w.builtin, ord: w.ord, ...(w.icon ? { icon: w.icon } : {}), member: role !== undefined, manage, create: createOption(w, role, x.sys), ...(manage ? { createProject: w.createProject } : {}) };
 }
 
 const viewerOf = (x: Ctx, p: Project) => ({ uid: x.uid, sys: x.sys, ws: x.wsRoles.get(p.workspace), role: x.roles.get(p.id) });

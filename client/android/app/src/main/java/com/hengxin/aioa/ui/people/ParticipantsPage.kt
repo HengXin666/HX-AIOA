@@ -113,7 +113,7 @@ fun ParticipantsPage(
     Column(Modifier.fillMaxSize().background(Aioa.colors.page).imePadding()) {
         PageBar(TITLE, onBack, actions = {
             TopBarRound("search", searching) { searching = !searching; if (!searching) query = "" }
-            TopBarRound("plus", false) {
+            TopBarRound("plus", false, "添加") {
                 when (seg) {
                     Segment.PEOPLE -> onInvite()
                     Segment.AGENTS -> onAddAgent()

@@ -18,4 +18,6 @@ const TABLES = [
 
 export function projectTables(sql: SqlStorage): void {
   for (const q of TABLES) sql.exec(q);
+  // 工作区图标 (#399) 后加的列, 老库补上
+  if (!sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('workspace')").toArray().some((c) => c.name === "icon")) sql.exec("ALTER TABLE workspace ADD COLUMN icon TEXT");
 }
