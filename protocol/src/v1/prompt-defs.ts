@@ -37,6 +37,18 @@ const R_PROBE = "Agent GUI 探针替主人发给本机编程 Agent; 探针连上
 const FROM = v("from", "之前的 Agent", "Codex");
 const KIND = v("kind", "附件种类: 图片, 音频或文件", "图片");
 const FILE_NAME = v("name", "附件名", "截图.png");
+const R_CTX = "外接 @ 机器人: 主人颁发外接令牌时先选产品, 复制给它一次; 之后被 @ 只收触发包 (数据, 不是提示词)";
+const CTX_VARS = [
+  v("name", "机器人名字", "小助手"),
+  BASE,
+  v("token", "外接令牌", "hxc_xxx", true),
+  CLI_VER,
+  v(INSTALL.name, INSTALL.desc, INSTALL.sample),
+  v("listen", "令牌有 listen 权限时为 1, 否则为空", "1"),
+  v("send", "令牌有 send 权限时为 1, 否则为空", "1"),
+  v("read", "令牌有 read 权限时为 1, 否则为空", "1"),
+  v("scope", "令牌范围的中文说明", "项目 \"产品组\""),
+];
 
 export const PROMPT_DEFS = [
   { id: "setup-new", title: "接入语: 新接入", group: GROUP, reader: `新建群 Agent, 轮换密钥, 装插件时; ${R_COPY}`, gate: true, vars: [...COMMON, KEY, MARK, FILL, TASK, PLUGIN, PLUGIN_TASK, WHERE] },
@@ -94,7 +106,12 @@ export const PROMPT_DEFS = [
     vars: [],
     sections: [sec("instructions", "说明", `${R_MCP}, initialize 时`), sec("list", "list_todos", R_MCP), sec("add", "add_todo", R_MCP), sec("update", "update_todo", R_MCP)],
   },
-  { id: "ctx-grant", title: "外接机器人接入语", group: BOT, reader: "外接 @ 机器人: 主人颁发外接令牌后复制给它一次; 之后被 @ 只收触发包 (数据, 不是提示词)", vars: [v("name", "机器人名字", "小助手"), BASE, v("token", "外接令牌", "hxc_xxx", true), CLI_VER, v(INSTALL.name, INSTALL.desc, INSTALL.sample), v("listen", "令牌有 listen 权限时为 1, 否则为空", "1"), v("send", "令牌有 send 权限时为 1, 否则为空", "1"), v("read", "令牌有 read 权限时为 1, 否则为空", "1")] },
+  { id: "ctx-grant", title: "外部 Agent 接入语: 其他 Agent", group: BOT, reader: `${R_CTX}; 选 "其他 Agent" 或旧客户端不传产品时`, vars: CTX_VARS },
+  { id: "ctx-connect-claude", title: "外部 Agent 接入语: Claude Code", group: BOT, reader: `${R_CTX}; 选 Claude Code 时`, vars: CTX_VARS },
+  { id: "ctx-connect-codex", title: "外部 Agent 接入语: Codex", group: BOT, reader: `${R_CTX}; 选 Codex 时`, vars: CTX_VARS },
+  { id: "ctx-connect-dsh", title: "外部 Agent 接入语: DSH", group: BOT, reader: `${R_CTX}; 选 DSH 时`, vars: CTX_VARS },
+  { id: "ctx-connect-omp", title: "外部 Agent 接入语: OMP", group: BOT, reader: `${R_CTX}; 选 OMP 时`, vars: CTX_VARS },
+  { id: "ctx-connect-hark", title: "外部 Agent 接入语: Hark", group: BOT, reader: `${R_CTX}; 选 Hark 时`, vars: CTX_VARS },
   {
     id: "group-notices",
     title: "群里的系统消息",

@@ -1,4 +1,5 @@
 import {
+  CTX_SCOPE_KIND_LABEL,
   CTX_TTL_MAX_DAYS,
   applyCtxFilterAll,
   ctxRuleProblem,
@@ -23,7 +24,7 @@ import {
 export const NAME_MAX = 32;
 export const PERM_LABEL: Record<CtxPerm, string> = { read: "读取", listen: "监听", send: "回帖" };
 export const PERM_HINT: Record<CtxPerm, string> = { read: "查上下文, 搜索", listen: "被 @ 时唤醒", send: "以机器人身份回帖" };
-export const SCOPE_KIND_LABEL: Record<CtxScopeKind, string> = { workspace: "工作区", project: "项目", domain: "域", room: "群" };
+export const SCOPE_KIND_LABEL = CTX_SCOPE_KIND_LABEL;
 export const MENTION_LABEL: Record<CtxMentionMode, string> = { self: "仅自己", all: "所有人", list: "指定成员" };
 export const MENTION_HINT: Record<CtxMentionMode, string> = { self: "只有我 @ 它才触发", all: "看得到群的人都能 @", list: "名单里的人与我" };
 export const ACTION_LABEL: Record<CtxRuleAction, string> = { drop: "丢弃", mask: "屏蔽正文", redact: "打码片段", alias: "换名字" };
