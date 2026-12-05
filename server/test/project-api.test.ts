@@ -7,6 +7,7 @@ import type { Accounts } from "../src/accounts/service";
 import { inviteWorkspaces, joinWorkspaces, wireProjects } from "../src/projects/wire";
 import { OWNER_UID, user } from "./chat-core";
 import { TEAM, projectCore } from "./project-kit";
+import { projectTables } from "../src/projects/schema";
 import { memSql } from "./sql";
 
 test("createProject 三档: anyone 直接建, approval 建成待审批, admin 成员 403; 新手村谁都不能建也不能改", async () => {
@@ -153,4 +154,22 @@ test("未归类群的邀请码带工作区: 权限同账号邀请, 注册后进�
   assert.equal(t.projects.workspaceRole(TEAM, "u_out"), "member");
   t.projects.place("g2", await t.project("u_wa", {}), 0);
   assert.equal((await make("owner", "g2", [TEAM])).status, 400);
+});
+
+test("工作区图标 (#399): 工作区管理员可设可清, 成员 403, 格式不对 400, 随 GET /workspaces 下发; 老库补列", async () => {
+  const t = projectCore();
+  const icons = async (uid: string) => ((await t.req(uid, "GET", "/workspaces")).body as { workspaces: { id: string; icon?: string }[] }).workspaces.find((w) => w.id === TEAM)?.icon;
+  assert.equal((await t.req("u_in", "PATCH", `/workspaces/${TEAM}`, { icon: "img:0123abcd" })).status, 403);
+  assert.equal((await t.req("u_wa", "PATCH", `/workspaces/${TEAM}`, { icon: "../x" })).status, 400);
+  assert.equal((await t.req("u_wa", "PATCH", `/workspaces/${TEAM}`, { icon: "img:0123abcd" })).status, 200);
+  assert.equal(await icons("u_in"), "img:0123abcd");
+  assert.equal((await t.req("u_wa", "PATCH", `/workspaces/${TEAM}`, { createProject: "admin" })).status, 200);
+  assert.equal(await icons("u_out"), "img:0123abcd", "改别的字段不动图标");
+  assert.equal((await t.req("owner", "PATCH", `/workspaces/${NOVICE_WORKSPACE_ID}`, { icon: "server" })).status, 200);
+  assert.equal((await t.req("u_wa", "PATCH", `/workspaces/${TEAM}`, { icon: null })).status, 200);
+  assert.equal(await icons("u_in"), undefined);
+  const sql = memSql();
+  sql.exec("CREATE TABLE workspace (id TEXT PRIMARY KEY, name TEXT NOT NULL, create_project TEXT NOT NULL, builtin INTEGER NOT NULL, created INTEGER NOT NULL, ord INTEGER NOT NULL)");
+  projectTables(sql);
+  assert.ok(sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('workspace')").toArray().some((c) => c.name === "icon"));
 });
