@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { agentBus } from "../../core/agent-bus";
 import { api, fill } from "../../core/auth";
 import { useClientPrompts } from "../../core/client-prompts";
+import { CLOUD_AGENT_LABEL } from "../../core/constants";
 import { oneTime } from "../../core/onboard-cache";
 import { AccessSteps } from "../chat/access/AccessSteps";
 import { MODE_CHOICES, TASK_CUSTOM, TASK_EXAMPLE, TASK_TIPS, TXT_AGENT_INTRO, TXT_MODE_HINT, TXT_SCHEDULE } from "./onboard-text";
@@ -66,7 +67,7 @@ export function AgentOnboard({ channel, open, onClose }: { channel: string; open
     <Dialog open={open} onOpenChange={(v) => !v && !busy && onClose()}>
       <DialogContent onInteractOutside={keep} onPointerDownOutside={keep} onEscapeKeyDown={keep} className="flex max-h-[90dvh] flex-col sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>接入群 Agent</DialogTitle>
+          <DialogTitle>接入{CLOUD_AGENT_LABEL}</DialogTitle>
           <DialogDescription>{TXT_AGENT_INTRO}</DialogDescription>
         </DialogHeader>
         <AccessSteps steps={PLAN} now={Date.now()} />

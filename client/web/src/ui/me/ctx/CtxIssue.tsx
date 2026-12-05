@@ -24,7 +24,8 @@ const CONFLICT = 409;
 type FieldKey = Extract<IssueCheck, { ok: false }>["field"];
 
 /** 颁发弹层: 表单 → 成功后只显示一次明文令牌与接入语; 关掉即丢, 再打开是新表单。 */
-export function CtxIssue({ open, onOpenChange, ttlDefault }: { open: boolean; onOpenChange: (o: boolean) => void; ttlDefault?: number }) {
+// room: 预填范围为这个群 (群资料的一键颁发)
+export function CtxIssue({ open, onOpenChange, ttlDefault, room }: { open: boolean; onOpenChange: (o: boolean) => void; ttlDefault?: number; room?: string | null }) {
   const filters = useCtxFilters();
   const [d, setD] = useState<IssueDraft>(EMPTY_DRAFT);
   const [bad, setBad] = useState<{ field?: FieldKey; text: string }>({ text: "" });
@@ -32,10 +33,10 @@ export function CtxIssue({ open, onOpenChange, ttlDefault }: { open: boolean; on
   const [issued, setIssued] = useState<CtxGrantIssued | null>(null);
   useEffect(() => {
     if (!open) return;
-    setD(EMPTY_DRAFT);
+    setD(room ? { ...EMPTY_DRAFT, scope: { kind: "room", channel: room } } : EMPTY_DRAFT);
     setBad({ text: "" });
     setIssued(null);
-  }, [open]);
+  }, [open, room]);
   const set = (p: Partial<IssueDraft>) => setD((x) => ({ ...x, ...p }));
   const flip = (p: CtxPerm, on: boolean) => set({ perms: CTX_PERMS.filter((x) => (x === p ? on : d.perms.includes(x))) });
   const err = (f: FieldKey) => (bad.field === f ? bad.text : undefined);
@@ -62,7 +63,7 @@ export function CtxIssue({ open, onOpenChange, ttlDefault }: { open: boolean; on
           <>
             <DialogHeader>
               <DialogTitle>已颁发 {issued.grant.name}</DialogTitle>
-              <DialogDescription>把接入语原样发给外部 Agent, 它会装好 hxaioa 并开始监听。</DialogDescription>
+              <DialogDescription>把接入语原样发给本地 Agent, 它会装好 hxaioa 并开始监听。</DialogDescription>
             </DialogHeader>
             <KitNotice tone="warning">明文令牌只显示这一次, 关掉弹层后再也看不到; 丢了就吊销重发。</KitNotice>
             <CopyField label="接入语 (含令牌)" value={issued.prompt} multiline maxHeight={PROMPT_MAX_H} onCopy={() => toast.success("接入语已复制")} data-ctx-prompt="" />
@@ -75,7 +76,7 @@ export function CtxIssue({ open, onOpenChange, ttlDefault }: { open: boolean; on
           <>
             <DialogHeader>
               <DialogTitle>颁发外接令牌</DialogTitle>
-              <DialogDescription>令牌看到的 = 我看得到的 ∩ 范围 ∩ 过滤器; 群里显示的机器人名字由服务端给出。</DialogDescription>
+              <DialogDescription>令牌看到的 = 我看得到的 ∩ 范围 ∩ 过滤器; 群里显示的本地 Agent 名字由服务端给出。</DialogDescription>
             </DialogHeader>
             <div className="flex flex-col gap-4">
               <Field label="名称" aside={`${[...d.name.trim()].length}/${NAME_MAX}`} error={err("name")}>

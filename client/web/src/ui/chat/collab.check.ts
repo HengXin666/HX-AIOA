@@ -38,26 +38,27 @@ ok(sentMentions("@小明 @小明的助手", picked).length === 2, "两个都在�
 // 处理中与在读
 ok(typingLine([{ id: "ctx:ctx_xm01", name: "小明的助手" }, { id: "user:u_xh", name: "小红" }]) === "小明的助手 处理中 · 小红 正在输入", "机器人写处理中, 人写正在输入");
 ok(typingLine([]) === "", "没人时为空");
-ok(readersLine(MOCK_BOTS) === "小明的助手 (外接, 小明 颁发), 小红的 Codex (外接, 小红 颁发) 在读", "在读列全部机器人, 带颁发者");
+ok(readersLine(MOCK_BOTS) === "小明的助手 (本地 Agent, 小明 颁发), 小红的 Codex (本地 Agent, 小红 颁发) 在读", "在读列全部本地 Agent, 带颁发者");
 ok(readersLine([]) === "" && readersLine(undefined) === "", "没有机器人不写");
 
 // @ 选择器分组
 const u = (id: string, name: string): Candidate => ({ id, name, kind: "user" });
 const users = [u("u_xm", "小明"), u("u_xh", "小红"), u("u_zy", "张宇")];
-const head: Candidate[] = [{ id: "all", name: "全体", kind: "all" }];
+const head: Candidate[] = [{ id: "all", name: "全体", kind: "all" }, { id: "agent:k1", name: "构建机器人", kind: "agent" }];
 const bots: Candidate[] = MOCK_BOTS.filter((b) => b.canMention).map((b) => ({ id: b.id, name: b.name, kind: "bot" }));
 const workspaces = [
   { id: "w:novice", name: "新手村", members: new Set(["u_xm", "u_xh"]) },
   { id: "w:hxoa", name: "HX-OA", members: new Set(["u_xm"]) },
 ];
 const g = groupCandidates({ head, bots, users, workspaces }, "");
-ok(g.map((x) => x.label).join() === `,外接机器人,新手村,HX-OA,${OTHERS_LABEL}`, "组顺序: 全体, 外接机器人, 各工作区, 其他");
-ok(g[1]!.items.length === 1 && g[1]!.items[0]!.name === "小明的助手", "外接机器人一组只有可 @ 的");
+ok(g.map((x) => x.label).join() === `,云 Agent,本地 Agent,新手村,HX-OA,${OTHERS_LABEL}`, "组顺序: 全体, 云 Agent, 本地 Agent, 各工作区, 其他");
+ok(g[0]!.items.map((c) => c.id).join() === "all", "全体单独在最上面, 不和云 Agent 混");
+ok(g[2]!.items.length === 1 && g[2]!.items[0]!.name === "小明的助手", "本地 Agent 一组只有可 @ 的");
 ok(flatten(g).filter((x) => x.c.id === "u_xm").length === 2, "一人多工作区各出现一次");
 ok(new Set(flatten(g).map((x) => x.key)).size === flatten(g).length, "键唯一");
 ok(g.at(-1)!.items.map((c) => c.id).join() === "u_zy", "不在任何工作区的进其他成员");
 const q = groupCandidates({ head, bots, users, workspaces }, "小明");
-ok(q.map((x) => x.label).join() === "外接机器人,新手村,HX-OA", "过滤后空组去掉");
-ok(groupCandidates({ head, bots, users, workspaces: null }, "").map((x) => x.label).join() === ",外接机器人,成员", "工作区没读到时成员一组");
+ok(q.map((x) => x.label).join() === "本地 Agent,新手村,HX-OA", "过滤后空组去掉");
+ok(groupCandidates({ head, bots, users, workspaces: null }, "").map((x) => x.label).join() === ",云 Agent,本地 Agent,成员", "工作区没读到时成员一组");
 
 console.log(`collab.check: ${n} 条通过`);

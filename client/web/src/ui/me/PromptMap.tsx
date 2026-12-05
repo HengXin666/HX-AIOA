@@ -26,7 +26,7 @@ function route(a: Box, b: Box): { d: string; mx: number; my: number } {
 }
 
 function refLabel(ref: MapRef, items: PromptItem[]): { href: string; text: string; tip: string; changed: boolean } {
-  if ("full" in ref) return { href: link("me", "prompts", FULL_SEG), text: "拼好的全文", tip: "群 Agent 真正收到的专属指令与接入语", changed: false };
+  if ("full" in ref) return { href: link("me", "prompts", FULL_SEG), text: "拼好的全文", tip: "云 Agent 真正收到的专属指令与接入语", changed: false };
   const item = items.find((i) => i.def.id === ref.id);
   const sec = ref.sec ? item?.def.sections?.find((s) => s.key === ref.sec) : undefined;
   const title = item?.def.title ?? ref.id;

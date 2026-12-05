@@ -5,6 +5,7 @@ import { useState } from "react";
 import { agentBus } from "../../core/agent-bus";
 import { AgentOnboard } from "../agent/AgentOnboard";
 import { AgentRow } from "./AgentRow";
+import { CLOUD_AGENT_LABEL } from "../../core/constants";
 
 /**
  * 群资料里的群 Agent 列表 (主人可见, #185 #201): 点一行打开居中的 Agent 窗口 (接入步骤, 接入语, 重新接入, 设置, 数据);
@@ -19,7 +20,7 @@ export function AgentSettings({ meta, listening }: { meta: ChatMeta; listening: 
   return (
     <section className="flex flex-col gap-2">
       <h3 className="flex items-center justify-between text-xs font-medium text-muted-foreground">
-        群 Agent ({list.length})
+        {CLOUD_AGENT_LABEL} ({list.length})
         <Button size="xs" variant="ghost" onClick={() => setAdding(true)}>
           <Plus />
           接入

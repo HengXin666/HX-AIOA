@@ -5,13 +5,12 @@ import { useChatBots } from "../../core/ctx";
 import { useProjects } from "../../core/projects";
 import { PATH_WORKSPACE_MEMBERS } from "../../core/projects-const";
 import { KitAvatar } from "../kit";
-import { CTX_TAG } from "./bot-presence";
 import { flatten, type Candidate, type CandidateGroup, type CandidateInput, type WorkspaceMembers } from "./mention-groups";
 
 export type { Candidate } from "./mention-groups";
 // 输入框里光标前的 "@词": 只在行首或空白后才算
 const AT_RE = /(?:^|\s)@([^\s@]*)$/;
-const KIND_NOTE: Record<Candidate["kind"], string> = { all: "所有人", agent: "Agent", bot: "", user: "" };
+const KIND_NOTE: Record<Candidate["kind"], string> = { all: "所有人", agent: "群主接入", bot: "", user: "" };
 
 export const queryAt = (before: string): string | null => AT_RE.exec(before)?.[1] ?? null;
 
@@ -45,7 +44,7 @@ function useWorkspaces(active: boolean): WorkspaceMembers[] | null {
   return got;
 }
 
-// @ 候选 (对照安卓 ch-mention, #131 #351): 全体, 群 Agent, 可 @ 的外接机器人 (服务端 canMention), 真人按工作区; 成员只在第一次弹出时取一页
+// @ 候选 (对照安卓 ch-mention, #131 #351): 全体, 云 Agent, 可 @ 的本地 Agent (服务端 canMention, 组头已写种类, 备注只写谁颁发), 真人按工作区; 成员只在第一次弹出时取一页
 export function useCandidates(channel: string, meta: ChatMeta | undefined, active: boolean): CandidateInput {
   const [users, setUsers] = useState<Candidate[] | null>(null);
   const room = Boolean(meta?.members);
@@ -60,7 +59,7 @@ export function useCandidates(channel: string, meta: ChatMeta | undefined, activ
   }, [active, users, room, channel]);
   const agents: Candidate[] = (meta?.agents ?? []).map((a) => ({ id: MENTION_AGENT_PREFIX + a.keyId, name: a.name, kind: "agent" }));
   const all: Candidate[] = room || agents.length ? [{ id: MENTION_ALL, name: "全体", kind: "all", avatar: meta?.avatar }] : [];
-  const mentionable: Candidate[] = (bots ?? []).filter((b) => b.canMention).map((b) => ({ id: b.id, name: b.name, kind: "bot", note: `${CTX_TAG} · ${b.issuer.name} 颁发` }));
+  const mentionable: Candidate[] = (bots ?? []).filter((b) => b.canMention).map((b) => ({ id: b.id, name: b.name, kind: "bot", note: `${b.issuer.name} 颁发` }));
   return { head: [...all, ...agents], bots: mentionable, users: users ?? [], workspaces };
 }
 

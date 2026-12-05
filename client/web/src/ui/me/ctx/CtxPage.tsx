@@ -9,9 +9,11 @@ import { Switch } from "@hx/ui/ui/switch";
 import { AtSign, BotMessageSquare, Ellipsis, KeyRound, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { nav } from "../../../app/router";
 import { api } from "../../../core/auth";
 import { LOCALE, TXT_LOADING } from "../../../core/constants";
 import { ctx, useCtxGrants } from "../../../core/ctx";
+import { issueChannel } from "../../chat/agent-kinds";
 import { KitBlock, KitFacts, KitQuiet, type KitCell } from "../../kit";
 import { errText } from "../parts";
 import { CtxFilters } from "./CtxFilters";
@@ -104,10 +106,16 @@ function GrantRow({ g, now, onMention, onRevoke }: { g: CtxGrant; now: number; o
 }
 
 // 我 → 外接令牌 (#350): 令牌列表与颁发, 过滤器, 主人的名字前缀开关
-export default function CtxPage({ owner }: { owner: boolean }) {
+// arg = issue:<群>: 从群资料 "我的本地 Agent" 来, 打开颁发并预填这个群; 关掉弹层回到 #/me/ctx
+export default function CtxPage({ owner, arg }: { owner: boolean; arg?: string }) {
   const grants = useCtxGrants();
   const [inst, setPrefix] = useInstance(owner);
+  const preset = issueChannel(arg);
   const [issuing, setIssuing] = useState(false);
+  const setIssue = (o: boolean) => {
+    setIssuing(o);
+    if (!o && preset) nav("me", "ctx");
+  };
   const [editing, setEditing] = useState<CtxGrant | null>(null);
   const [revoking, setRevoking] = useState<CtxGrant | null>(null);
   const now = Date.now();
@@ -120,7 +128,7 @@ export default function CtxPage({ owner }: { owner: boolean }) {
         title="外接令牌"
         icon={<KeyRound />}
         count={live}
-        hint="让 Codex, Claude Code 等外部 Agent 读群聊上下文, 被 @ 时开工并回帖"
+        hint="让 Codex, Claude Code 等本地 Agent 读群聊上下文, 被 @ 时开工并回帖"
         action={
           <Button size="sm" onClick={() => setIssuing(true)} data-ctx-issue="">
             <Plus />
@@ -142,19 +150,19 @@ export default function CtxPage({ owner }: { owner: boolean }) {
       </KitBlock>
       <CtxFilters grants={grants ?? []} />
       {owner && (
-        <KitBlock title="机器人名字" icon={<BotMessageSquare />} hint="对本实例所有外接令牌生效, 已发出的消息保留原名">
-          <Field label="外接机器人名字带颁发者前缀" description='开: "小明的助手"; 关: 只显示 "助手", 别人更难看出是谁的 Agent' orientation="horizontal">
+        <KitBlock title="本地 Agent 名字" icon={<BotMessageSquare />} hint="对本实例所有外接令牌生效, 已发出的消息保留原名">
+          <Field label="本地 Agent 名字带颁发者前缀" description='开: "小明的助手"; 关: 只显示 "助手", 别人更难看出是谁的 Agent' orientation="horizontal">
             <Switch checked={inst?.prefix ?? true} disabled={!inst} onCheckedChange={setPrefix} data-ctx-prefix="" />
           </Field>
         </KitBlock>
       )}
-      <CtxIssue open={issuing} onOpenChange={setIssuing} ttlDefault={inst?.ttl} />
+      <CtxIssue open={issuing || preset !== null} onOpenChange={setIssue} ttlDefault={inst?.ttl} room={preset} />
       <MentionDialog grant={editing} onClose={() => setEditing(null)} />
       <ConfirmDialog
         open={revoking !== null}
         onOpenChange={(o) => !o && setRevoking(null)}
         title={revoking && isExpired(revoking, now) ? `删除 ${revoking.name}?` : `吊销 ${revoking?.name ?? ""}?`}
-        description="立刻失效并断开它的监听, 外部 Agent 再用这个令牌会收到 401; 不能恢复, 要用就重新颁发。"
+        description="立刻失效并断开它的监听, 本地 Agent 再用这个令牌会收到 401; 不能恢复, 要用就重新颁发。"
         confirmLabel={revoking && isExpired(revoking, now) ? "删除" : "吊销"}
         tone="destructive"
         onConfirm={async () => {

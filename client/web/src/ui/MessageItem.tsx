@@ -1,7 +1,7 @@
-import { CTX_SOURCE_TYPE, PATH_EVENT_BY_SEQ, QUERY_MODE } from "@hx-aioa/protocol";
+import { PATH_EVENT_BY_SEQ, QUERY_MODE } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { Bot, CheckSquare, Copy, HardDrive, CornerUpLeft, Forward, ArrowUpRight, Star, Trash2, Undo2 } from "lucide-react";
+import { CheckSquare, Copy, HardDrive, CornerUpLeft, Forward, ArrowUpRight, Star, Trash2, Undo2 } from "lucide-react";
 import { memo } from "react";
 import { toast } from "sonner";
 import { api, fill } from "../core/auth";
@@ -13,7 +13,6 @@ import { EXTERNAL } from "../core/constants";
 import { openTarget } from "../core/nav";
 import type { Pending } from "../core/outbox";
 import { shortTime } from "./ChatList";
-import { CTX_TAG } from "./chat/bot-presence";
 import { NoticeActs } from "./chat/NoticeActs";
 import { SenderAvatar } from "./chat/SenderCard";
 import { BundleCard, FileView, HtmlCard, richText } from "./MessageParts";
@@ -25,8 +24,8 @@ export type MessageActions = {
   // 进入多选并选中这一条; 多选中点消息切换选中
   onSelect: (m: Message) => void;
 };
-// head: 同一发送者连续几条里的第一条, 才画头像与名字; face: 发送者头像 id
-type Props = { m: Message; mine: boolean; owner: boolean; act: MessageActions; selecting: boolean; selected: boolean; head: boolean; face?: string; name: string };
+// head: 同一发送者连续几条里的第一条, 才画头像与名字; face: 发送者头像 id; tag: Agent 身份标 (agent-kinds.agentTag)
+type Props = { m: Message; mine: boolean; owner: boolean; act: MessageActions; selecting: boolean; selected: boolean; head: boolean; face?: string; name: string; tag?: string };
 
 async function remove(m: Message, mode: "recall" | "delete"): Promise<void> {
   try {
@@ -47,7 +46,7 @@ function jump(seq: number): void {
   el.scrollIntoView({ block: "center" });
 }
 
-export const MessageItem = memo(function MessageItem({ m, mine, owner, act, selecting, selected, head, face, name }: Props) {
+export const MessageItem = memo(function MessageItem({ m, mine, owner, act, selecting, selected, head, face, name, tag }: Props) {
   // 聊天呈现插件 (core.chat.renderer) 的绝对时间开关
   const absolute = useChatTimeAbsolute();
   if (m.deleted) {
@@ -56,7 +55,6 @@ export const MessageItem = memo(function MessageItem({ m, mine, owner, act, sele
   const d = m.kind === "event" ? m.data : undefined;
   const html = d?.html ?? (m.kind === "report" ? m.data.html : undefined);
   const hit = !mine && mentionsMe(m);
-  const bot = m.source.type === CTX_SOURCE_TYPE;
   const text = textOf(m);
   const copy = () => void navigator.clipboard.writeText(text).then(() => toast.success("已复制"));
   // 操作: 快捷条 (回复, 复制, 转发, 收藏) 与菜单 (复制, 转发, 存到网盘, 收藏, 回复, 多选, 撤回, 删除) 的顺序与安卓一致
@@ -86,11 +84,10 @@ export const MessageItem = memo(function MessageItem({ m, mine, owner, act, sele
       meta={
         <>
           {mine ? "" : name}
-          {/* 外接机器人 (#266) 的回帖: 名字是服务端给的 "颁发者的令牌名", 后面标一个外接 */}
-          {bot && (
+          {/* 两种 Agent 各标各的 (#399): 云 Agent / 本地 Agent · 谁的 (本地 Agent 的名字是服务端给的 "颁发者的令牌名") */}
+          {tag && (
             <Badge variant="secondary" className="ml-1 align-middle">
-              <Bot />
-              {CTX_TAG}
+              {tag}
             </Badge>
           )}
           {mine ? "" : " · "}
