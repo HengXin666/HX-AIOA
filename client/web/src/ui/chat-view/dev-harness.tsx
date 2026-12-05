@@ -15,10 +15,12 @@ import { Conversation } from "../Conversation";
 import { InspectorPane } from "../Inspector";
 import InfoPage from "../chat/info/InfoPage";
 import { parseInfo } from "../chat/info/model";
+import { installUploadMock, mockFileCreate } from "./upload-mock";
 
 // 只在 vite dev 且地址带 ?chatmock 时由 main.tsx 加载: 不登录, 用内存假数据看群聊页 (截图自检, 与 ?camock 的云 Agent 对话对照), 生产包里剔除
 // 场景 (#351): 外接机器人回帖 (外接标记), 人引用机器人, 页头 "在听" 与 "在读", 状态行 "处理中"; 加 &join 时本群在未加入的项目里 (输入框 "发言即加入")
 // 群信息 (#412): &rail 右栏 (成员, 群公告, 群文件), &info 群信息页, &info=<子页> 子页 (settings, files, members ...)
+// 附件 (#416): &upload 时上传与发送走假服务端 (upload-mock.ts), 文件名带 slow 卡在中途, 带 fail 传到一半失败
 // 未读 (#399): &unread=<n> 后面再聊 n 条且都没读 (停在 "以下为新消息"), n 超过一页 (50) 时停在底部给 "n+ 条未读"; &incoming=<n> 打开后往上翻, 再来 n 条新消息
 const NOW = Date.now();
 const MIN = 60_000;
@@ -75,6 +77,13 @@ const EXTRA = UNREAD || INCOMING ? chatter(Math.max(UNREAD, 0) + 12, 5) : [];
 MESSAGES.push(...EXTRA);
 // 打开前读到倒数第 UNREAD 条之前
 const READ = UNREAD ? MESSAGES[MESSAGES.length - 1 - UNREAD]!.seq : 999;
+const UPLOAD = Q.has("upload");
+// 群聊右栏截图那张图: 假的下载地址给一张 SVG
+const SHOT_SVG = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300"><rect width="480" height="300" fill="#1e2433"/><rect x="24" y="24" width="120" height="252" rx="10" fill="#2b3245"/><rect x="164" y="24" width="292" height="40" rx="10" fill="#36405a"/><rect x="164" y="80" width="220" height="28" rx="8" fill="#4a6cf7"/><rect x="164" y="120" width="260" height="28" rx="8" fill="#36405a"/></svg>')}`;
+if (UPLOAD) {
+  MESSAGES.push(ev(lin, "[文件] 接口说明.pdf", 2, { data: { title: "[文件] 接口说明.pdf", severity: "info", file: { id: "f4", name: "接口说明.pdf", size: 734_003, mime: "application/pdf" } } }));
+  installUploadMock((f, file) => ev(me, f.body.kind === "text" ? f.body.text : "", 0, { cid: f.cid, data: { title: f.body.kind === "text" ? f.body.text : "", severity: "info", ...(file ? { file } : {}) } }));
+}
 const MEMBERS = [
   ["u1", "HX"],
   ["u2", "林"],
@@ -141,6 +150,7 @@ function route(url: URL): unknown {
   if (path.endsWith("/presence")) return { online: ["u2", "u_xm"], seen: { u_xh: NOW - 90 * MIN } };
   if (path.endsWith("/senders")) return { senders: [] };
   if (path.endsWith("/projects")) return VIEW;
+  if (path.endsWith("/files/f2/link")) return { url: SHOT_SVG, expires: Date.now() + 3600_000 };
   throw Object.assign(new Error("not mocked"), { status: 404 });
 }
 
@@ -148,6 +158,7 @@ const real = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   if (!url.includes("/api/")) return real(input, init);
+  if (UPLOAD && init?.method === "POST" && url.endsWith("/api/v1/files")) return Response.json(mockFileCreate(JSON.parse(String(init.body))));
   try {
     return Response.json(route(new URL(url, location.href)));
   } catch (e) {

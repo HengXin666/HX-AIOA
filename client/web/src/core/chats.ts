@@ -17,6 +17,7 @@ import { cacheGet, cachePut } from "./cache";
 import { CACHE_KEEP, CACHE_WRITE_DELAY_MS, DEVICE_PREFIX, MEMO_GROUP, PAGE_SIZE, READ_DELAY_MS, RECENT_SIZE } from "./constants";
 import { Emitter } from "./emitter";
 import { link, type Frame } from "./link";
+import { upload } from "./files";
 import { Outbox } from "./outbox";
 
 export type Message = Exclude<Envelope, { kind: "metric" }>;
@@ -49,7 +50,7 @@ export const mentionsMe = (m: Message): boolean => {
 
 class ChatStore {
   readonly changed = new Emitter<void>();
-  readonly outbox = new Outbox(() => this.bump());
+  readonly outbox = new Outbox(() => this.bump(), { send: (f) => link.send(f), upload });
   private snap: Snapshot = { chats: [], last: {}, version: 0 };
   private threads = new Map<string, Thread>();
   private etag: string | null = null;
@@ -167,6 +168,10 @@ class ChatStore {
 
   send(channel: string, text: string, extra: { reply?: Message; mentions?: string[] } = {}): void {
     this.outbox.send(channel, text, extra);
+  }
+
+  sendFiles(channel: string, files: File[], extra: { reply?: Message } = {}): void {
+    for (const f of files) this.outbox.sendFile(channel, f, extra);
   }
 
   // 首次连上拉最近一批事件, 给列表补每个会话的最后一条; 只有主人能读全量事件

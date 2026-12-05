@@ -8,6 +8,7 @@ import { chats, titleOf, type Message } from "../core/chats";
 import { HARNESS, TXT_LOADING } from "../core/constants";
 import { faces } from "../core/faces";
 import { Composer } from "./Composer";
+import { useAttach } from "./chat/Attach";
 import type { ForwardMode } from "./chat/ForwardDialog";
 import { PROFILE_DM, PROFILE_GROUP } from "./chat/ProfileParts";
 import { DeleteConfirm, SelectBar } from "./chat/SelectBar";
@@ -120,9 +121,15 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   const waiting = useMemo(() => waitingOf(tasks), [tasks]);
   const rail = useMemo(() => railOf(tasks, HARNESS), [tasks]);
   const toCard = (id: string) => document.querySelector(`[data-slot="chat-approvals"] [data-task="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" });
+  // 附件 (#416): 拖入, 粘贴, "+" 菜单的 图片 / 文件; 有引用时一并带上
+  const attach = useAttach((files) => {
+    chats.sendFiles(channel, files, { reply: reply ?? undefined });
+    setReply(null);
+    toBottom();
+  });
 
-  return (
-    <div className="flex h-full min-h-0 flex-col">
+  return attach.wrap(
+    <>
       <header className="flex items-center gap-2 border-b border-border px-3 py-2">
         {narrow && (
           <Button size="icon-sm" variant="ghost" aria-label="返回" onClick={() => go({ name: "chats" })}>
@@ -197,6 +204,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
           reply={reply}
           onClearReply={() => setReply(null)}
           extras={[
+            ...attach.extras,
             { id: "select", label: "多选", icon: <CheckSquare />, run: () => setSelected(new Set()) },
             { id: "profile", label: meta?.kind === "dm" ? PROFILE_DM : PROFILE_GROUP, icon: <PanelRight />, run: onPane },
           ]}
@@ -218,6 +226,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
           />
         </Suspense>
       )}
-    </div>
+    </>,
+    "flex h-full min-h-0 flex-col",
   );
 }
