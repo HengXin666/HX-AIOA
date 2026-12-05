@@ -8,10 +8,13 @@
 |---|---|---|
 | Worker 请求 | 每天 10 万 | 每个 HTTP 请求 1 次 |
 | DO 请求 | 每天 10 万 | 每个 HTTP 请求 1 次; WebSocket 入站消息, cron, RPC 也算 |
+| SQLite 行读取 | 每天 500 万 | 按扫描行数算; pdata 每次写都要扫这个账号在本插件下的全部行, 新建一行约读 2N 行, 改一行约读 N 行 (N 不超过 2000) |
 | SQLite 行写入 | 每天 10 万 | pdata 新建一行约 3 行写入, 改一行约 2 行; 设置每个值一行 |
 | CPU | 每个请求约 10ms | 所有账号的插件共享 Hub DO 一个线程 |
 
 额度在 UTC 0 点重置, 是整个部署共享的, 不是每个插件一份。
+
+数据放 pdata 还是自建表, 每种写法花多少读写行, 怎么隔离, 见 `docs/design/plugin-storage.md`。分不分表本身不改变额度, 高频追加的时序数据自建表, 主键按 (主体, 时间)。
 
 ## 硬约束
 
@@ -21,7 +24,7 @@
 - 只持久化真正的数据; 在线状态, 输入中这类瞬时状态不落库。内容没变不写库也不推送。
 - 插件 Agent 默认用长连 (`hxaioa watch`); `agent.interval` 只作退路, 不小于 60 秒 (20 秒一次一天就是 4320 次)。
 - `create` 里建表用 `CREATE TABLE IF NOT EXISTS`, 第一次用到才建; 没启用的插件不该有任何开销。
-- `ctx.settings(uid)` 每次查一次库, `message.beforeSend` 每条消息都跑, 二者都不要放在每条消息或每个请求都走的路径上, 需要时在服务实例里缓存并在 `changed` 里失效。
+- `ctx.settings(uid)` 按 (账号, 插件) 缓存在内存, 每次唤醒后第一次读查一次库, 改设置时失效 (`server/src/plugins/settings.ts`); `message.beforeSend` 每条消息都跑, 不要在里面查库。
 
 ## 预算字段 budget
 
