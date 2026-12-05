@@ -170,7 +170,7 @@ function ProjectRow({ p, current, starred, badge, enter, leave }: { p: ProjectVi
   const tags = [ACCESS_LABEL[p.access], p.status === "pending" ? "等审批" : undefined, p.role === undefined ? "未加入" : undefined].filter((t): t is string => Boolean(t));
   const n = badge.alerts || badge.unread;
   return (
-    <Item active={current} size="sm" data-project={p.id}>
+    <Item active={current} size="sm" data-project={p.id} className={current ? "aioa-current" : undefined}>
       <ItemMedia>{dm ? <MessageCircle className="size-4 text-muted-foreground" /> : <ProjectFace p={p} className="size-6 shrink-0" />}</ItemMedia>
       <ItemContent>
         <ItemTitle>
@@ -189,7 +189,7 @@ function ProjectRow({ p, current, starred, badge, enter, leave }: { p: ProjectVi
       </ItemContent>
       <ItemMeta className="flex-row items-center gap-1.5">
         {n > 0 && <span className={`min-w-5 rounded-full px-1.5 text-center text-[11px] leading-5 font-medium ${badge.alerts ? "bg-brand text-brand-foreground" : "bg-muted text-muted-foreground"}`}>{n > MAX_BADGE ? `${MAX_BADGE}+` : n}</span>}
-        {current && <Check className="size-4 text-foreground" aria-label="当前项目" />}
+        {current && <Check className="aioa-current-mark size-4" aria-label="当前项目" />}
       </ItemMeta>
       {!dm && (
         <ItemActions reveal={starred ? "always" : "hover"}>
