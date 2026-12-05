@@ -103,7 +103,8 @@ export const PROBE_DEVICE_PREFIX = "probe";
 export const USER_SOURCE_PREFIX = "user:";
 export const SOURCE_TYPE_USER = "user";
 
-export const METRIC_LIVE_INTERVAL_MS = 2000;
+// 有人在看时探针推点的间隔; 每帧算一次 DO 请求
+export const METRIC_LIVE_INTERVAL_MS = 5000;
 export const MAX_SUBJECTS = 64;
 export const MAX_METRIC_POINTS = 1440;
 // 主机卡片快照间隔: 探针连上时发一次, 之后每 10 分钟一次
