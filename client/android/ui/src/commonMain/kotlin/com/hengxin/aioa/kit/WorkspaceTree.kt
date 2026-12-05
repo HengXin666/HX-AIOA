@@ -1,5 +1,5 @@
 // HX-UI: Tree。切换项目弹层 (#309): 只列两层, 工作区 (文件夹, 只做分组) → 项目; 域和群在进项目后的首页里。
-// 树顶固定行 (总线, 私聊, 未归类) 与项目行同形; 星标只在项目行上, 工作区没有星标。
+// 树顶固定行 (总线, 私聊) 与项目行同形; 星标只在项目行上, 工作区没有星标。
 // 排法照 qqnt-liuli-theme 联系人分组头 (layout.css 480-497: 圆角 10, 外边距 0 6, 按下 brand 8%); 选中 = 主色淡底 + ✓ + 品牌微光, 无光条; 行高 56 / 前导 36 / 字 15 与 12 照仓库 HomeRow。
 package com.hengxin.aioa.kit
 
@@ -38,7 +38,7 @@ enum class WsTab(val label: String) { PROJECTS("项目"), PLUGINS("插件") }
 
 /**
  * 一个项目行 (树顶固定行也是它)。note 是次行 (群数, 未加入); tag 是可见性标签; pending 显示 "等审批";
- * starable 为假时不画星 (总线, 未归类); latest 给 "最近" 排序。
+ * starable 为假时不画星 (总线); latest 给 "最近" 排序。
  */
 data class WsProject(
     val id: String,

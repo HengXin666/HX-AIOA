@@ -72,22 +72,19 @@ data class ProjectView(
 data class ProjectsView(val workspaces: List<WorkspaceView>, val projects: List<ProjectView>, val stars: List<StarRef>) {
     fun project(id: String): ProjectView? = projects.firstOrNull { it.id == id }
 
-    /** 群所在的项目与位置; 单聊归私聊项目 (位置为 null), 未归类为 null。 */
+    /** 群所在的项目与位置; 单聊归私聊项目 (位置为 null), 视图里还没有的群为 null。 */
     fun placeOf(channel: String): Pair<ProjectView, PlaceView?>? {
         if (channel.startsWith(DM_PREFIX)) return project(DM_PROJECT_ID)?.let { it to null }
         for (p in projects) p.chats.firstOrNull { it.channel == channel }?.let { return p to it }
         return null
     }
 
-    /** 群在哪个项目, 同协议 projectOfChat: 单聊为 j:dm, 未归类为 null。 */
+    /** 群在哪个项目, 同协议 projectOfChat: 单聊为 j:dm, 视图里还没有的群为 null。 */
     fun projectOfChat(channel: String): String? = if (channel.startsWith(DM_PREFIX)) DM_PROJECT_ID else placeOf(channel)?.first?.id
 
     fun domainOf(channel: String): String? = placeOf(channel)?.second?.domain
 
-    /** 不在任何项目 chats 里的群 (单聊除外) 是未归类。 */
-    fun unclassified(channels: Collection<String>): List<String> = channels.filter { projectOfChat(it) == null }
-
-    /** 成员才收提醒: 群在项目里要已加入, 单聊与未归类的群看群成员 (收得到就是)。 */
+    /** 成员才收提醒: 群在项目里要已加入, 单聊与视图里还没有的群看群成员 (收得到就是)。 */
     fun notifyMember(channel: String): Boolean = placeOf(channel)?.first?.let { it.id == DM_PROJECT_ID || it.joined } ?: true
 
     /** 按群的 ChatMeta.notify 与本视图的域设置拼出 notifyOf 的偏好。 */

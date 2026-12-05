@@ -124,7 +124,7 @@ fun ProjectSettingsPage(chat: ChatModel, id: String, back: () -> Unit) {
         )
         ConfirmDialog(
             deleting, "删除 ${p.name}?", { ProjectApi.delete(context, id).orThrow(); chat.projects.refresh(); back() }, { deleting = false },
-            description = "成员, 域与项目邀请码一起删掉, 群回到未归类。不能撤销。", confirmLabel = "删除", tone = ConfirmTone.Destructive,
+            description = "成员, 域与项目邀请码一起删掉, 群回到我的项目。不能撤销。", confirmLabel = "删除", tone = ConfirmTone.Destructive,
         )
         if (adding) AddMemberSheet(users, list.orEmpty().map { it.uid }.toSet(), listOf(ProjectRole.MEMBER, ProjectRole.ADMIN), ::roleLabel, { picked, role ->
             picked.forEach { uid -> ProjectApi.addMember(context, id, uid, role).orThrow() }

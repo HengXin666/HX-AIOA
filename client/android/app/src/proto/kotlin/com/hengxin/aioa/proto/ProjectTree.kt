@@ -5,12 +5,10 @@ import com.hengxin.aioa.kit.WsProject
 import com.hengxin.aioa.kit.WsTree
 
 // 切换弹层的项目树与进入项目后的首页分组 (#309), 只读 ProjectsView, 不推算权限; App 与截图共用
-// 项目之间绝对隔离 (#334): 首页永远在一个项目里 (私聊, 未归类或 ProjectsView 的项目), 没有跨项目的全部会话
-const val UNCLASSIFIED_ID = "j:unclassified"
-const val UNCLASSIFIED_NAME = "未归类"
+// 项目之间绝对隔离 (#334): 首页永远在一个项目里 (私聊或 ProjectsView 的项目), 没有跨项目的全部会话
+// 没有未归类 (#354): 服务端把没位置的群收进我的项目, 客户端不再单列
 private const val OTHER_WORKSPACE = "其它"
 private const val ICON_DM = "message-circle"
-private const val ICON_LOOSE = "inbox"
 // 文件夹只代表工作区, 项目用 layers
 private const val ICON_PROJECT = "layers"
 
@@ -24,44 +22,37 @@ fun accessLabel(a: ProjectAccess): String = when (a) {
 fun ProjectsView.landing(last: String?): String = when {
     last == null -> DM_PROJECT_ID
     projects.isEmpty() -> last
-    last == DM_PROJECT_ID || last == UNCLASSIFIED_ID || project(last) != null -> last
+    last == DM_PROJECT_ID || project(last) != null -> last
     else -> DM_PROJECT_ID
 }
 
 /** 主岛与顶栏写的名字; 不认识的 id 当私聊 (landing 会把它换掉)。 */
-fun ProjectsView.titleOf(id: String): String = when (id) {
-    UNCLASSIFIED_ID -> UNCLASSIFIED_NAME
-    else -> project(id)?.name ?: DM_PROJECT_NAME
-}
+fun ProjectsView.titleOf(id: String): String = project(id)?.name ?: DM_PROJECT_NAME
 
-/** 顶栏项目名上方的小字: 普通项目写所在工作区, 私聊与未归类不属于工作区。 */
+/** 顶栏项目名上方的小字: 普通项目写所在工作区, 私聊不属于工作区。 */
 fun ProjectsView.workspaceOf(id: String): String? = project(id)?.takeIf { it.id != DM_PROJECT_ID }?.let { p -> workspaces.firstOrNull { it.id == p.workspace }?.name }
 
-/** 会话属不属于这个项目: 私聊只有单聊, 未归类只有不在任何项目里的群, 普通项目只有它 chats 里的群。 */
-fun ProjectsView.inScope(id: String, channel: String): Boolean = when (id) {
-    UNCLASSIFIED_ID -> projectOfChat(channel) == null
-    else -> projectOfChat(channel) == id
-}
+/** 会话属不属于这个项目: 私聊只有单聊, 普通项目只有它 chats 里的群。 */
+fun ProjectsView.inScope(id: String, channel: String): Boolean = projectOfChat(channel) == id
+
+/** 在这个项目的首页新建群: 带上项目 id (#354); 私聊里建的不带, 服务端收进我的项目。 */
+fun ProjectsView.newGroupProject(current: String): String? = project(current)?.id?.takeIf { it != DM_PROJECT_ID }
 
 /** 进行中与需要我的一条归不归这个项目: 有会话的按会话; 没有会话的 (Agent 任务) 归私聊, 与 Agent 单聊同处。 */
 fun ProjectsView.ownsActivity(id: String, channel: String?): Boolean = if (channel == null) id == DM_PROJECT_ID else inScope(id, channel)
 
-/** 首页列表里的会话: 普通项目是它的 chats (按 域 → 群 的顺序), 私聊与未归类是我有的会话里属于它的。 */
+/** 首页列表里的会话: 普通项目是它的 chats (按 域 → 群 的顺序), 私聊是我有的单聊。 */
 fun ProjectsView.homeChannels(id: String, mine: Collection<String>): List<String> =
     project(id)?.takeIf { it.id != DM_PROJECT_ID }?.sections()?.flatMap { s -> s.chats.map { it.channel } } ?: mine.filter { inScope(id, it) }
 
 /**
- * 切换树: 固定行 私聊, 未归类 (有才出); 工作区按 ord, 其下项目按 ord, 私聊不进工作区。没有跨项目的 "全部会话" 行。
+ * 切换树: 固定行 私聊; 工作区按 ord, 其下项目按 ord, 私聊不进工作区。没有跨项目的 "全部会话" 行。
  * latest 是我的群 channel -> 最近一条的时间; current 是当前项目 id。
  */
 fun ProjectsView.switchTree(latest: Map<String, Long>, current: String): WsTree {
     val starred = stars.filter { it.k == StarKind.PROJECT }.map { it.id }.toSet()
     val dms = latest.filterKeys { it.startsWith(DM_PREFIX) }
-    val loose = unclassified(latest.keys.filter { !it.startsWith(DM_PREFIX) })
-    val fixed = buildList {
-        add(WsProject(DM_PROJECT_ID, titleOf(DM_PROJECT_ID), ICON_DM, "${dms.size} 个单聊", starred = DM_PROJECT_ID in starred, current = current == DM_PROJECT_ID, latest = dms.values.maxOrNull() ?: 0L))
-        if (loose.isNotEmpty()) add(WsProject(UNCLASSIFIED_ID, UNCLASSIFIED_NAME, ICON_LOOSE, "${loose.size} 个群", starable = false, current = current == UNCLASSIFIED_ID, latest = loose.maxOf { latest[it] ?: 0L }))
-    }
+    val fixed = listOf(WsProject(DM_PROJECT_ID, titleOf(DM_PROJECT_ID), ICON_DM, "${dms.size} 个单聊", starred = DM_PROJECT_ID in starred, current = current == DM_PROJECT_ID, latest = dms.values.maxOrNull() ?: 0L))
     fun row(p: ProjectView) = WsProject(
         p.id, p.name, ICON_PROJECT,
         "${p.chats.size} 个群" + if (p.joined) "" else " · 未加入",
@@ -90,7 +81,7 @@ fun ProjectView.sections(): List<ProjectSection> {
     return listOfNotNull(loose.takeIf { it.isNotEmpty() }?.let { ProjectSection(null, it) }) + inDomains
 }
 
-/** 群在哪: "项目 · 域" (不在域里只写项目); 未归类为 null。 */
+/** 群在哪: "项目 · 域" (不在域里只写项目); 视图里还没有这个群时为 null。 */
 fun ProjectsView.placeLabel(channel: String): String? {
     val (p, place) = placeOf(channel) ?: return null
     val domain = place?.domain?.let { id -> p.domains.firstOrNull { it.id == id }?.name }
