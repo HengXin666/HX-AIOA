@@ -140,11 +140,11 @@ class ChatStore {
     if (r?.chat) this.upsert(r.chat);
   }
 
-  // 打开会话与看到新消息时上报已读, 合并一小段时间内的多次; 只前进
-  markRead(channel: string): void {
+  // 打开会话与看到新消息时上报已读, 合并一小段时间内的多次; 只前进。upTo: 通知上点 "标为已读" 时那条的 seq (本地可能还没收到)
+  markRead(channel: string, upTo = 0): void {
     const c = this.meta(channel);
     const t = this.threads.get(channel);
-    const top = Math.max(t?.items[t.items.length - 1]?.seq ?? 0, this.snap.last[channel]?.seq ?? 0);
+    const top = Math.max(t?.items[t.items.length - 1]?.seq ?? 0, this.snap.last[channel]?.seq ?? 0, upTo);
     if (!c || top <= (c.read ?? 0)) return;
     this.upsert({ ...c, read: top }, false);
     const key = `read:${channel}`;
