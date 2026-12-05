@@ -10,8 +10,9 @@ import { MemberGroup, type MemberApi } from "./ProjectMembers";
 import { MoveChats } from "./MoveChats";
 import { errText, MenuRow, MoreMenu, NameDialog, PageError, SettingRow, SettingsGroup } from "./parts";
 import { closeSettings } from "./routes";
+import { PlaceIconPicker, ProjectFace, projectTarget } from "../shell/PlaceFace";
 
-// 项目设置 (#348, #393 起在消息栏详情区 #/chat/_project/<id>, 从切换器的项目行打开): 名称 / 可见性是行, 成员与域各一组加号, 移动群一个弹层, 底部删除项目; 入口只看 ProjectView.manage
+// 项目设置 (#348, #393 起在消息栏详情区 #/chat/_project/<id>, 从切换器的项目行打开): 名称 / 图标 (#411) / 可见性是行, 成员与域各一组加号, 移动群一个弹层, 底部删除项目; 入口只看 ProjectView.manage
 type Domain = ProjectView["domains"][number];
 type Ask = { kind: "rename"; domain: Domain } | { kind: "drop"; domain: Domain } | { kind: "new" } | null;
 
@@ -27,6 +28,7 @@ function Settings({ p, wsName }: { p: ProjectView; wsName: string }) {
   const [err, setErr] = useState("");
   const [renaming, setRenaming] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [dropping, setDropping] = useState(false);
   const [ask, setAsk] = useState<Ask>(null);
   const run = (task: Promise<unknown>) =>
@@ -52,6 +54,7 @@ function Settings({ p, wsName }: { p: ProjectView; wsName: string }) {
       {p.status === "pending" && <KitNotice tone="warning">等工作区管理员审批, 通过后别人才看得到</KitNotice>}
       <SettingsGroup title={p.name} icon={<Settings2 />} hint={`工作区 ${wsName}`}>
         <SettingRow title="名称" value={<span className="text-sm text-muted-foreground">{p.name}</span>} onOpen={() => setRenaming(true)} />
+        <SettingRow title="图标" sub={p.icon ? undefined : "没设时用默认头像"} value={<ProjectFace p={p} />} onOpen={() => setPicking(true)} />
         <MenuRow title="可见性" value={p.access} choices={ACCESS_CHOICES} onPick={(access: ProjectAccess) => run(patchProject(p.id, { access }))} />
       </SettingsGroup>
       <MemberGroup title="成员" roles={PROJECT_ROLES} api={memberApi} removable pickerTitle={`添加成员到 ${p.name}`} removeNote="移出后看不到项目下的群 (公开或工作区内的项目仍能看)。" onError={setErr} />
@@ -93,6 +96,7 @@ function Settings({ p, wsName }: { p: ProjectView; wsName: string }) {
         onConfirm={() => (ask?.kind === "drop" ? deleteDomain(p.id, ask.domain.id) : undefined)}
       />
       <MoveChats project={p} open={moving} onOpenChange={setMoving} />
+      {picking && <PlaceIconPicker target={projectTarget(p)} onClose={() => setPicking(false)} />}
       <ConfirmDialog
         open={dropping}
         onOpenChange={setDropping}

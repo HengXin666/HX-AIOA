@@ -1,13 +1,12 @@
-import { PATH_EVENT_BY_SEQ, QUERY_MODE } from "@hx-aioa/protocol";
+import type { RoomRole } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { CheckSquare, Copy, HardDrive, CornerUpLeft, Forward, ArrowUpRight, Star, Trash2, Undo2 } from "lucide-react";
 import { memo } from "react";
 import { toast } from "sonner";
-import { api, fill } from "../core/auth";
 import { mentionsMe, textOf, type Message } from "../core/chats";
 import { saveFile } from "../core/drive";
-import { favorite } from "../core/msg-actions";
+import { favorite, removeOnServer } from "../core/msg-actions";
 import { fullTime, useChatTimeAbsolute } from "../core/plugin-ext";
 import { EXTERNAL } from "../core/constants";
 import { openTarget } from "../core/nav";
@@ -15,7 +14,9 @@ import type { Pending } from "../core/outbox";
 import { shortTime } from "./ChatList";
 import { NoticeActs } from "./chat/NoticeActs";
 import { SenderAvatar } from "./chat/SenderCard";
-import { BundleCard, FileView, HtmlCard, richText } from "./MessageParts";
+import { MessageText } from "./chat/MessageText";
+import { msgPerms } from "./chat/msg-perms";
+import { BundleCard, FileView, HtmlCard } from "./MessageParts";
 import { ChatRow, PendingBubble, type RowAction } from "./chat-view";
 
 export type MessageActions = {
@@ -23,17 +24,14 @@ export type MessageActions = {
   onForward: (m: Message) => void;
   // 进入多选并选中这一条; 多选中点消息切换选中
   onSelect: (m: Message) => void;
+  // 删除先确认 (管理员删所有人的, 其他人只删本机)
+  onDelete: (m: Message) => void;
 };
 // head: 同一发送者连续几条里的第一条, 才画头像与名字; face: 发送者头像 id; tag: Agent 身份标 (agent-kinds.agentTag)
-type Props = { m: Message; mine: boolean; owner: boolean; act: MessageActions; selecting: boolean; selected: boolean; head: boolean; face?: string; name: string; tag?: string };
+// role: 我在本群的身份; owner: 主账号。能做哪些操作由 chat/msg-perms.ts 算
+type Props = { m: Message; mine: boolean; role?: RoomRole; owner: boolean; act: MessageActions; selecting: boolean; selected: boolean; head: boolean; face?: string; name: string; tag?: string };
 
-async function remove(m: Message, mode: "recall" | "delete"): Promise<void> {
-  try {
-    await api(`${fill(PATH_EVENT_BY_SEQ, String(m.seq))}?${QUERY_MODE}=${mode}`, { method: "DELETE" });
-  } catch (e) {
-    toast.error(e instanceof Error ? e.message : String(e));
-  }
-}
+const recall = (m: Message) => void removeOnServer(m, "recall").catch((e: Error) => toast.error(e.message));
 
 const star = (m: Message) =>
   void favorite(m.seq)
@@ -46,7 +44,7 @@ function jump(seq: number): void {
   el.scrollIntoView({ block: "center" });
 }
 
-export const MessageItem = memo(function MessageItem({ m, mine, owner, act, selecting, selected, head, face, name, tag }: Props) {
+export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act, selecting, selected, head, face, name, tag }: Props) {
   // 聊天呈现插件 (core.chat.renderer) 的绝对时间开关
   const absolute = useChatTimeAbsolute();
   if (m.deleted) {
@@ -55,6 +53,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, owner, act, sele
   const d = m.kind === "event" ? m.data : undefined;
   const html = d?.html ?? (m.kind === "report" ? m.data.html : undefined);
   const hit = !mine && mentionsMe(m);
+  const can = msgPerms({ seq: m.seq, ts: m.ts, mine, hasFile: Boolean(d?.file), role, accountOwner: owner, now: Date.now() });
   const text = textOf(m);
   const copy = () => void navigator.clipboard.writeText(text).then(() => toast.success("已复制"));
   // 操作: 快捷条 (回复, 复制, 转发, 收藏) 与菜单 (复制, 转发, 存到网盘, 收藏, 回复, 多选, 撤回, 删除) 的顺序与安卓一致
@@ -65,16 +64,16 @@ export const MessageItem = memo(function MessageItem({ m, mine, owner, act, sele
   const menu: RowAction[] = [
     copyA,
     fwd,
-    ...(owner && d?.file
+    ...(can.drive && d?.file
       ? [{ id: "drive", label: "存到网盘", icon: <HardDrive />, run: () => void saveFile(d.file!).then((dir) => toast.success(`已存到网盘 ${dir}`), (e: Error) => toast.error(e.message)) }]
       : []),
-    ...(owner ? [starA] : []),
+    ...(can.favorite ? [starA] : []),
     reply,
     { id: "select", label: "多选", icon: <CheckSquare />, run: () => act.onSelect(m) },
-    ...(mine ? [{ id: "recall", label: "撤回", icon: <Undo2 />, run: () => void remove(m, "recall") }] : []),
-    ...(owner ? [{ id: "delete", label: "删除", icon: <Trash2 />, run: () => void remove(m, "delete"), destructive: true }] : []),
+    ...(can.recall ? [{ id: "recall", label: "撤回", icon: <Undo2 />, run: () => recall(m) }] : []),
+    { id: "delete", label: "删除", icon: <Trash2 />, run: () => act.onDelete(m), destructive: true },
   ];
-  const quick = [reply, copyA, fwd, ...(owner ? [starA] : [])];
+  const quick = [reply, copyA, fwd, ...(can.favorite ? [starA] : [])];
   return (
     <ChatRow
       id={`m-${m.seq}`}
@@ -111,6 +110,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, owner, act, sele
       }
       quick={quick}
       menu={menu}
+      plain={false}
       selecting={selecting}
       selected={selected}
       onToggle={() => act.onSelect(m)}
@@ -121,7 +121,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, owner, act, sele
           转发自 {m.fwd.src}
         </span>
       )}
-      {richText(text)}
+      <MessageText text={text} />
       {d?.url && !d.open && (
         <a href={d.url} {...EXTERNAL} className="mt-1 block truncate text-xs underline">
           {d.url}

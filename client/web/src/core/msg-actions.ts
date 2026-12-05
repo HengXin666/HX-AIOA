@@ -1,6 +1,6 @@
-import { BUNDLE_TEXT_PREFIX, MAX_BUNDLE, PATH_EVENTS_BY_SEQS, PATH_FAVORITE, PATH_FAVORITES, QUERY_SEQS, QUERY_VIA, type Envelope, type EventsBySeqs, type Favorite } from "@hx-aioa/protocol";
+import { BUNDLE_TEXT_PREFIX, MAX_BUNDLE, PATH_EVENT_BY_SEQ, PATH_EVENTS_BY_SEQS, PATH_FAVORITE, PATH_FAVORITES, QUERY_MODE, QUERY_SEQS, QUERY_VIA, type DeleteMode, type Envelope, type EventsBySeqs, type Favorite } from "@hx-aioa/protocol";
 import { api, fill } from "./auth";
-import { textOf, type Message } from "./chats";
+import { chats, textOf, type Message } from "./chats";
 import { MEMO_GROUP } from "./constants";
 import { link } from "./link";
 
@@ -26,6 +26,21 @@ export function forwardText(items: { from: string; text: string }[], channel: st
 export function forwardBundle(items: Message[], from: string, channel: string): boolean {
   const seqs = items.map((m) => m.seq).sort((a, b) => a - b).slice(0, MAX_BUNDLE);
   return link.send({ body: { kind: "text", text: `${BUNDLE_TEXT_PREFIX} ${from}` }, channel: target(channel), bundle: { from, seqs } }) !== null;
+}
+
+// 撤回或从所有人的记录里删 (服务端校验身份), 墓碑由推送同步各端
+export async function removeOnServer(m: Message, mode: DeleteMode): Promise<void> {
+  await api(`${fill(PATH_EVENT_BY_SEQ, String(m.seq))}?${QUERY_MODE}=${mode}`, { method: "DELETE" });
+}
+
+// 删除: 群管理员删所有人的; 其他人只删本机 (对照安卓 ChatGroups.remove 的 LOCAL_MODE); 返回没删掉的条数
+export async function removeMessages(channel: string, items: Message[], kind: "server" | "local"): Promise<number> {
+  if (kind === "local") {
+    chats.hideLocal(channel, items.map((m) => m.seq));
+    return 0;
+  }
+  const results = await Promise.allSettled(items.map((m) => removeOnServer(m, "delete")));
+  return results.filter((r) => r.status === "rejected").length;
 }
 
 export async function favorite(seq: number): Promise<void> {

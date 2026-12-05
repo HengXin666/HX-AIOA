@@ -16,6 +16,15 @@ class ProjectsTest {
     private val admin = ""","role":"admin""""
     private val full = """{"t":"projects","full":{"workspaces":[{"id":"w:novice","name":"新手村","builtin":true,"ord":0,"member":true,"manage":false,"create":"no"},{"id":"w:t","name":"团队","builtin":false,"ord":1,"member":true,"manage":true,"create":"direct","createProject":"approval"}],"projects":[$dm,${proj("j:p", admin)}],"stars":[{"k":"project","id":"j:p"},{"k":"bad","id":"x"}]}}"""
 
+    @Test
+    fun 项目图标_有就解出_没有或null为空() {
+        val v = start().apply(decode("""{"t":"projects","upsert":{"projects":[${proj("j:p").dropLast(1)},"icon":"img:abc"}]}}"""))
+        assertEquals("img:abc", v.project("j:p")?.icon)
+        assertEquals(null, start().project("j:p")?.icon)
+        val cleared = v.apply(decode("""{"t":"projects","upsert":{"projects":[${proj("j:p").dropLast(1)},"icon":null}]}}"""))
+        assertEquals(null, cleared.project("j:p")?.icon)
+    }
+
     private fun decode(raw: String) = ProjectsDecode.frame(JSONObject(raw))
     private fun start() = ProjectsView.EMPTY.apply(decode(full))
 
