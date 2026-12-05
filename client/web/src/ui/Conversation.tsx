@@ -1,6 +1,6 @@
 import { Button } from "@hx/ui/ui/button";
 import { ArrowLeft, ListChecks, PanelRight } from "lucide-react";
-import { Fragment, lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useChats, useFaces, usePresence, useUser, useVisible } from "../app/hooks";
 import { go, nav } from "../app/router";
@@ -15,7 +15,7 @@ import { MessageItem, PendingItem, type MessageActions } from "./MessageItem";
 import { DEFAULT_TODO_GROUP } from "../core/todos";
 import { useTodoDetail, useTodosIf } from "./todo/actions";
 import { TodoChips, todosBySrc } from "./todo/TodoChips";
-import { ChatScroll, ChatStatusLine, startsRun, useChatScroll } from "./chat-view";
+import { ChatScroll, ChatStatusLine, JumpPill, startsRun, UNREAD_MAX_PAGES, UnreadLine, useChatScroll, useUnreadJump } from "./chat-view";
 import { readersLine, typingLine } from "./chat/bot-presence";
 import { useChatBots } from "../core/ctx";
 
@@ -46,7 +46,22 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
 
   // 新消息到达时, 只有本来就在底部才跟着滚, 往上翻历史时不打扰; 滚到顶取更早的一页
   const count = (thread?.items.length ?? 0) + pending.length;
-  const { box, stick, onScroll } = useChatScroll(count, () => (thread?.more && thread.synced ? chats.loadThread(channel) : undefined));
+  const { box, stick, onScroll, away, measure, toBottom } = useChatScroll(count, () => (thread?.more && thread.synced ? chats.loadThread(channel) : undefined));
+  const myUid = me?.id;
+  const seenItems = useMemo(() => (thread?.items ?? []).map((m) => ({ seq: m.seq, mine: Boolean(myUid && m.by === myUid), gone: m.deleted !== undefined })), [thread?.items, myUid]);
+  // 往前取页直到打开前的已读位置到本地, 给 "n 条未读" 跳过去
+  const reach = useCallback(
+    async (read: number) => {
+      for (let i = 0; i < UNREAD_MAX_PAGES; i++) {
+        const t = chats.thread(channel);
+        if (!t?.more || (t.items[0]?.seq ?? 0) <= read) return;
+        stick.current = false;
+        await chats.loadThread(channel);
+      }
+    },
+    [channel, stick],
+  );
+  const jump = useUnreadJump({ items: seenItems, read: meta ? (meta.read ?? 0) : undefined, more: Boolean(thread?.more), synced: Boolean(thread?.synced), skip: Boolean(focus), reach, box, away, measure, toBottom });
 
   // 看得见才算读过: 页面在前台时上报, 切回来再补
   const top = thread?.items[thread.items.length - 1]?.seq ?? 0;
@@ -111,7 +126,17 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
           <PanelRight />
         </Button>
       </header>
-      <ChatScroll box={box} onScroll={onScroll} lead={!thread && <p className="text-center text-sm text-muted-foreground">{TXT_LOADING}</p>}>
+      <ChatScroll
+        box={box}
+        onScroll={onScroll}
+        lead={!thread && <p className="text-center text-sm text-muted-foreground">{TXT_LOADING}</p>}
+        float={
+          <>
+            {jump.above && <JumpPill up {...jump.above} />}
+            {jump.below && <JumpPill {...jump.below} />}
+          </>
+        }
+      >
           {thread?.items.map((m, i) => {
             const prev = thread.items[i - 1];
             // 同一发送者 5 分钟内连发只在第一条画头像与名字
@@ -120,6 +145,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
             const mine = Boolean(me && m.by === me.id);
             return (
               <Fragment key={m.id}>
+                {m.seq === jump.line && <UnreadLine />}
                 <MessageItem
                   m={m}
                   mine={mine}

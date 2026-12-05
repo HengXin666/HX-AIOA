@@ -1,4 +1,4 @@
-import type { ProjectsView } from "@hx-aioa/protocol";
+import { QUERY_BEFORE, QUERY_LIMIT, type ProjectsView } from "@hx-aioa/protocol";
 import { useTheme } from "@hx/ui/theme";
 import { Toaster } from "@hx/ui/ui/sonner";
 import { useEffect, useState } from "react";
@@ -13,6 +13,7 @@ import { Conversation } from "../Conversation";
 
 // 只在 vite dev 且地址带 ?chatmock 时由 main.tsx 加载: 不登录, 用内存假数据看群聊页 (截图自检, 与 ?camock 的云 Agent 对话对照), 生产包里剔除
 // 场景 (#351): 外接机器人回帖 (外接标记), 人引用机器人, 页头 "在听" 与 "在读", 状态行 "处理中"; 加 &join 时本群在未加入的项目里 (输入框 "发言即加入")
+// 未读 (#399): &unread=<n> 后面再聊 n 条且都没读 (停在 "以下为新消息"), n 超过一页 (50) 时停在底部给 "n+ 条未读"; &incoming=<n> 打开后往上翻, 再来 n 条新消息
 const NOW = Date.now();
 const MIN = 60_000;
 const CH = "dev-room";
@@ -46,6 +47,16 @@ const MESSAGES = [
   ev(me, "@小明的助手 那顺手提个 PR", 8, { mentions: [MOCK_BOTS[0]!.id], reply: { seq: 105, id: "e105", src: "小明的助手", text: "看过了: 依赖缓存键带了时间戳" } }),
   ev(lin, "@HX 截图发群里看看", 6, { mentions: ["u1"] }),
 ];
+const Q = new URLSearchParams(location.search);
+const UNREAD = Number(Q.get("unread")) || 0;
+const INCOMING = Number(Q.get("incoming")) || 0;
+const xm = src("user:u_xm", "小明");
+const LINES = ["缓存键改完了, 构建回到两分钟", "云 Agent 页的引用条也对齐了吗", "对齐了, 截图在 PR 里", "安卓那边下周跟", "侧栏树的更多展开再看一眼", "今晚合吧", "我先跑一遍 e2e", "e2e 过了", "好"];
+const chatter = (n: number, at: number) => Array.from({ length: n }, (_, i) => ev([lin, xm, me][i % 3]!, LINES[i % LINES.length]!, at - (i * at) / Math.max(n, 1)));
+const EXTRA = UNREAD || INCOMING ? chatter(Math.max(UNREAD, 0) + 12, 5) : [];
+MESSAGES.push(...EXTRA);
+// 打开前读到倒数第 UNREAD 条之前
+const READ = UNREAD ? MESSAGES[MESSAGES.length - 1 - UNREAD]!.seq : 999;
 const MEMBERS = [
   ["u2", "林"],
   ["u_xm", "小明"],
@@ -58,11 +69,16 @@ const VIEW: ProjectsView = JOIN
   ? { ...MOCK_PROJECTS, projects: MOCK_PROJECTS.projects.map((p) => (p.id === "j:qa" ? { ...p, chats: [...p.chats, { channel: CH, ord: 9 }] } : p)) }
   : { ...MOCK_PROJECTS, projects: MOCK_PROJECTS.projects.map((p) => (p.id === "j:dev" ? { ...p, chats: [...p.chats, { channel: CH, ord: 9 }] } : p)) };
 
-function route(path: string): unknown {
+function route(url: URL): unknown {
+  const path = url.pathname;
   if (path.endsWith("/auth/refresh")) return { access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user: ME };
-  if (path.endsWith("/chats")) return { chats: [{ channel: CH, title: "AIOA 开发群", members: 5, read: 999, updated: NOW, agents: [{ keyId: "k1", sourceId: "agent:k1", name: "构建机器人" }] }] };
+  if (path.endsWith("/chats")) return { chats: [{ channel: CH, title: "AIOA 开发群", members: 5, read: READ, updated: NOW, agents: [{ keyId: "k1", sourceId: "agent:k1", name: "构建机器人" }] }] };
   if (path.endsWith(`/chats/${CH}/ctx`)) return { bots: MOCK_BOTS };
-  if (path.includes("/messages")) return { messages: MESSAGES, head: seq };
+  if (path.includes("/messages")) {
+    const before = Number(url.searchParams.get(QUERY_BEFORE)) || Number.MAX_SAFE_INTEGER;
+    const older = MESSAGES.filter((m) => m.seq < before);
+    return { messages: older.slice(-(Number(url.searchParams.get(QUERY_LIMIT)) || older.length)), head: seq };
+  }
   const ws = /\/workspaces\/([^/]+)\/members$/.exec(path);
   if (ws) return { members: (WS_MEMBERS[decodeURIComponent(ws[1]!)] ?? []).map((member) => ({ member, role: "member", joined: NOW })) };
   if (path.includes("/members")) return { members: MEMBERS };
@@ -76,12 +92,23 @@ window.fetch = async (input, init) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   if (!url.includes("/api/")) return real(input, init);
   try {
-    return Response.json(route(new URL(url, location.href).pathname));
+    return Response.json(route(new URL(url, location.href)));
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: (e as { status?: number }).status ?? 503 });
   }
 };
 localStorage.setItem(STORAGE_REFRESH, "mock");
+
+// 往上翻到中段再来几条: 右下出 "n 条新消息"; 开发模式下效果会跑两遍, 只来一次
+let came = false;
+function incoming(): void {
+  if (came) return;
+  came = true;
+  document.getElementById(`m-${MESSAGES[4]!.seq}`)?.scrollIntoView({ block: "center" });
+  setTimeout(() => {
+    for (let i = 0; i < INCOMING; i++) link.frames.emit({ t: "ev", ev: ev(lin, `新消息 ${i + 1}`, 0) });
+  }, 300);
+}
 
 export default function ChatHarness() {
   const [ready, setReady] = useState(false);
@@ -94,16 +121,25 @@ export default function ChatHarness() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const off = presence.attach();
+    let offChats = () => undefined as void;
     void refresh()
-      .then(() => chats.loadChats())
+      .then(() => {
+        // 收 ev 帧 (&incoming 的新消息走真实的推送路径)
+        offChats = chats.attach();
+        return chats.loadChats();
+      })
       .then(() => {
         projects.receive({ t: "projects", full: VIEW });
         projects.enter(JOIN ? "j:qa" : "j:dev");
         // 群 Agent 在听, 小明的助手被 @ 后处理中 (服务端 /ctx/working 走 typing, 120 秒后自己消失)
         link.frames.emit({ t: "presence", channel: CH, listening: [{ id: "agent:k1", name: "构建机器人" }], typing: [{ id: MOCK_BOTS[0]!.id, name: MOCK_BOTS[0]!.name, until: Date.now() + 120_000 }] });
         setReady(true);
+        if (INCOMING) setTimeout(incoming, 800);
       });
-    return off;
+    return () => {
+      off();
+      offChats();
+    };
   }, []);
   return (
     <div className="flex h-dvh w-full">

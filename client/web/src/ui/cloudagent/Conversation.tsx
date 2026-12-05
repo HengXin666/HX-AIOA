@@ -15,7 +15,7 @@ import { toast } from "sonner";
 import { landed, mergeLocal, settled, upsertEvent, withLive, workingBubble, type Acct, type Failed, type Stopped, type Streaming, type Waiting } from "./convo";
 import { useMyFace, useUser, useVisible } from "../../app/hooks";
 import { forwardText } from "../../core/msg-actions";
-import { ChatScroll, ChatStatusLine, PendingBubble, useChatScroll } from "../chat-view";
+import { ChatScroll, ChatStatusLine, JumpPill, PendingBubble, TXT_TO_LATEST, useChatScroll } from "../chat-view";
 import { SelectionBar } from "../chat/SelectBar";
 import type { ForwardMode } from "../chat/ForwardDialog";
 import { CaComposer } from "./CaComposer";
@@ -386,7 +386,7 @@ export function Conversation({
   const count = rows.length + pendings.length + (tempRow ? 1 : 0);
   // 逐字变长也贴底 (只在本来就在底部时)
   const tick = `${live?.text.length ?? 0}|${live?.tools?.length ?? 0}`;
-  const { box, stick, onScroll } = useChatScroll(count, older, tick);
+  const { box, stick, onScroll, away, toBottom } = useChatScroll(count, older, tick);
   const myName = me?.display || me?.name || "我";
   const act = useMemo<CaRowActions>(
     () => ({
@@ -461,7 +461,7 @@ export function Conversation({
       ) : empty ? (
         <div className="min-h-0 flex-1 overflow-y-auto">{empty}</div>
       ) : (
-        <ChatScroll box={box} onScroll={onScroll} lead={hist.older.more === false && count > 0 ? <ChatStatusLine>{TXT_CA_NO_OLDER}</ChatStatusLine> : undefined}>
+        <ChatScroll box={box} onScroll={onScroll} float={away && <JumpPill label={TXT_TO_LATEST} onClick={toBottom} />} lead={hist.older.more === false && count > 0 ? <ChatStatusLine>{TXT_CA_NO_OLDER}</ChatStatusLine> : undefined}>
           {rows.map((r) => row(r))}
           {pendings.map((m) => {
             const q = splitQuote(m.text);

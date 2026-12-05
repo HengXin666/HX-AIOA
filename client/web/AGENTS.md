@@ -41,11 +41,11 @@
 
 ## 群聊与云 Agent 对话共用聊天视图 (`src/ui/chat-view`)
 
-- 消息行 `ChatRow` (头像, 名字 · 时间, 引用行, 气泡, 悬停快捷条, 右键与 ⋯ 同一菜单, 多选勾选框), 滚动 `useChatScroll` + `ChatScroll` (只在底部时贴底, 滚到顶取更早), 状态行 `ChatStatusLine`, 输入框 `ChatInput` (引用条, Enter 发送, Shift+Enter 换行, Esc 取消引用) 与 `useDraft`, 本地消息 `PendingBubble`, 分组规则 `startsRun` (同一发送者 5 分钟内不重画头像)。
+- 消息行 `ChatRow` (头像, 名字 · 时间, 引用行, 气泡, 悬停快捷条, 右键与 ⋯ 同一菜单, 多选勾选框), 滚动 `useChatScroll` + `ChatScroll` (只在底部时贴底, 内容变高也贴底, 滚到顶取更早; 离开底部时右下 `JumpPill` 报 "n 条新消息" 或 "回到最新"), 群聊打开停在第一条未读 (`useUnreadJump`: "以下为新消息" 分隔线 `UnreadLine`, 未读开头不在本地时右上 "n 条未读" 往前取页再跳; 纯逻辑 `unread.ts`, 自测 `unread.check.ts`), 状态行 `ChatStatusLine`, 输入框 `ChatInput` (引用条, Enter 发送, Shift+Enter 换行, Esc 取消引用) 与 `useDraft`, 本地消息 `PendingBubble`, 分组规则 `startsRun` (同一发送者 5 分钟内不重画头像)。
 - 群聊 (`ui/Conversation.tsx`, `MessageItem.tsx`, `Composer.tsx`) 与云 Agent 对话 (`ui/cloudagent/Conversation.tsx`, `Messages.tsx`, `CaComposer.tsx`) 都只给内容与操作; 改聊天交互改这里, 两边一起变。云 Agent 的适配层 `ui/cloudagent/chatRows.ts` (自测 `chatRows.check.ts`)。
 - 云 Agent 的引用降级格式 (与安卓同): 正文 = `"> " + 被引用原文前 80 字 (合并成一行, 按字形截, 不加省略号) + "\n\n" + 正文`; 附件上传键置灰, 点了提示 "云端暂不支持上传"。
 - 群内 Agent 协作 (#351): 引用即 @ (`ui/chat/quote-mention.ts`, 与安卓 `quoteMention` 同规则: 自己不带, 人带账号 id, 外接机器人带 `ctx:<id>`, 群 Agent 带 `agent:<keyId>`; 插进输入框可删, 换引用或取消引用时换掉), @ 选择器 (`ui/chat/mention-groups.ts`: 全体与群 Agent, `canMention` 的外接机器人, 成员按工作区分组, 一人多工作区各出现一次), 状态行 `ctx:` 写 "处理中", 页头 "在读" (`ui/chat/bot-presence.ts`); 自测 `collab.check.ts`。
-- 截图自检: 群聊 `/?chatmock` (`ui/chat-view/dev-harness.tsx`, 默认暗色 ink; 外接机器人回帖, 处理中, 在读, 引用机器人; `&join` 看 "发言即加入"), 云 Agent `/?camock`。
+- 截图自检: 群聊 `/?chatmock` (`ui/chat-view/dev-harness.tsx`, 默认暗色 ink; 外接机器人回帖, 处理中, 在读, 引用机器人; `&join` 看 "发言即加入"; 未读 `&unread=8`, 未读超过一页 `&unread=70`, 往上翻时来新消息 `&incoming=3`), 云 Agent `/?camock`。
 
 ## 项目与提醒 (#259 #266 #345)
 
