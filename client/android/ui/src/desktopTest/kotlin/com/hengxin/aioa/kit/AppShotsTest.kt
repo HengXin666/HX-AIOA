@@ -126,6 +126,9 @@ class AppShotsTest {
     @Test fun 项目设置() = stationShot("10-project-settings") { ProjectSettingsShot() }
     @Test fun 项目设置_加成员弹层() = stationShot("10-project-add-member") { AddMemberSheetShot() }
     @Test fun 项目设置_移动群弹层() = stationShot("10-project-move-chat") { MoveChatSheetShot() }
+    @Test fun 项目设置_邀请码() = stationShot("10-project-invite") { ProjectInviteShot() }
+    @Test fun 项目设置_新建群() = stationShot("10-project-new-chat") { NewChatShot() }
+    @Test fun 切换项目_凭码加入() = liuliShot("03-join-project") { JoinProjectShot() }
     @Test fun 新建项目对话框() = liuliShot("11-new-project") { NewProjectShot() }
     @Test fun 工作区列表() = stationShot("12-workspaces") { WorkspacesShot() }
     @Test fun 首页_会话行左滑() = liuliShot("13-row-swipe") { HomePage(HomeState(project = SHOT_PROJECT, swiped = "发布群")) }

@@ -86,6 +86,16 @@ object ProjectApi {
     suspend fun deleteDomain(c: Context, id: String, domain: String) = call(c, DELETE, project(id, DOMAINS, domain))
 
     /** 群放到本项目的某个域, domain 为 null 时平铺在项目下; 只在同一个项目里挪。 */
+    /** 项目邀请码 (hxp_), 要能管理且项目 active; 返回见 ProjectInvite。 */
+    suspend fun createInvite(c: Context, id: String) = call(c, POST, project(id, "invites"), JSONObject())
+
+    /** 加入项目; 带码时凭 hxp_ 码 (邀请制只能这样)。 */
+    suspend fun join(c: Context, id: String, code: String?) = call(c, POST, project(id, "join"), JSONObject().apply { code?.let { put("code", it) } })
+
+    /** 在项目 (可带域) 里建群, 要能管理该项目。 */
+    suspend fun createChat(c: Context, title: String, project: String, domain: String?) =
+        call(c, POST, listOf(Constants.CHATS_API), JSONObject().put("title", title).put("project", project).apply { domain?.let { put("domain", it) } })
+
     suspend fun placeChat(c: Context, channel: String, project: String, domain: String?) =
         call(c, PUT, listOf(Constants.CHATS_API, channel, "place"), JSONObject().put("project", project).apply { if (domain != null) put("domain", domain) })
 }

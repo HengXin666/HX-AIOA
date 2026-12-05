@@ -51,7 +51,7 @@ internal fun ApiReply.orThrow() { error?.let { throw IllegalStateException(it) }
 
 /**
  * 项目设置 (#310, 推入): 系统设置式分组行。名称点开对话框改, 可见性是菜单, 域一组 (ProjectDomains.kt, 含移动群弹层),
- * 成员 + 开找人弹层, 成员行 ⋯ 菜单设身份 / 移出,
+ * 成员 + 开找人弹层, 成员行 ⋯ 菜单设身份 / 移出, 邀请一行生成项目邀请码 (ProjectInvite.kt),
  * 删除是底部一行危险行 + 二次确认。能不能改只看服务端给的 manage; 报错写在页内或框里。
  */
 @Composable
@@ -113,6 +113,7 @@ fun ProjectSettingsPage(chat: ChatModel, id: String, back: () -> Unit) {
                 }
             }
         }
+        if (p.manage && p.status == ProjectStatus.ACTIVE) ProjectInviteGroup(p) { error = it }
         if (p.manage) SettingsGroup {
             MetaRow("删除项目", titleColor = Aioa.colors.danger, lead = { GlassGlyph("trash-2", Aioa.colors.danger) }, onClick = { deleting = true })
         }

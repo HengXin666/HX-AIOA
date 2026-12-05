@@ -18,6 +18,7 @@ import com.hengxin.aioa.kit.KitTab
 import com.hengxin.aioa.kit.KitTabs
 import com.hengxin.aioa.kit.PluginSpaces
 import com.hengxin.aioa.kit.SheetHeader
+import com.hengxin.aioa.kit.TopBarSquare
 import com.hengxin.aioa.kit.WorkspaceTree
 import com.hengxin.aioa.kit.WsFilter
 import com.hengxin.aioa.kit.WsPlugin
@@ -59,12 +60,14 @@ fun SwitchSheet(chat: ChatModel, project: String, onPick: (String) -> Unit, onSp
     var tab by rememberSaveable { mutableStateOf(WsTab.PROJECTS) }
     var filter by rememberSaveable { mutableStateOf(WsFilter.ALL) }
     var menu by remember { mutableStateOf<String?>(null) }
+    var joining by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val toast: (String) -> Unit = { e -> scope.launch { Capsule.show(e) } }
     val tree = remember(view, rows, project) { view.switchTree(rows.associate { it.key to it.order }, project) }
     val spaces = chat.spaces.spaces.filter { !it.layout.hidden }
     SheetBody {
-        SheetHeader(SWITCH_TITLE)
+        // 右上钥匙: 凭项目邀请码加入 (#366), 只在项目页签
+        SheetHeader(SWITCH_TITLE, action = if (tab == WsTab.PROJECTS) ({ TopBarSquare(INVITE_ICON, { joining = true }) }) else null)
         KitTabs(WsTab.entries.map { KitTab(it.name, it.label) }, tab.name, { tab = WsTab.valueOf(it) }, Modifier.padding(horizontal = TAB_PAD)) {}
         when (tab) {
             WsTab.PROJECTS -> WorkspaceTree(
@@ -79,6 +82,7 @@ fun SwitchSheet(chat: ChatModel, project: String, onPick: (String) -> Unit, onSp
         }
     }
     menu?.let { id -> ProjectMenu(chat, view, id, { menu = null }, toast, onSettings) }
+    JoinProjectDialog(chat, joining, { joining = false }, onPick)
 }
 
 /** 长按项目: 星标, 免打扰 (作用于项目里所有域与平铺的群), 项目设置 (服务端说能管理才给)。 */
