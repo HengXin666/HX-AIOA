@@ -22,6 +22,7 @@ class ProjectsFrameTest {
     @Test
     fun 群资料的notify() {
         assertEquals(NotifyMode.ALL, parseChat(JSONObject("""{"channel":"1001","notify":"all"}"""))?.notify)
-        assertNull(parseChat(JSONObject("""{"channel":"1001","muted":true}"""))?.notify)
+        assertEquals(NotifyMode.MUTE, parseChat(JSONObject("""{"channel":"1001","notify":"mute"}"""))?.notify)
+        assertNull(parseChat(JSONObject("""{"channel":"1001"}"""))?.notify)
     }
 }

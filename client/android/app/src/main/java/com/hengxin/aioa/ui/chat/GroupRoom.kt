@@ -3,6 +3,7 @@ package com.hengxin.aioa.ui.chat
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.graphics.Color
 import com.hengxin.aioa.Constants
+import com.hengxin.aioa.proto.NotifyMode
 import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.ui.Pending
 import com.hengxin.aioa.kit.ChatMsg
@@ -72,7 +73,7 @@ internal fun roomSub(meta: ChatMeta?, online: Boolean, peer: String? = null): St
         meta?.shared == true -> "${meta.members} 人 · $agents 个${Constants.CLOUD_AGENT}"
         else -> listOfNotNull(
             digestLabel(meta?.digest),
-            if (meta?.muted == true) "免打扰" else null,
+            if (meta?.notify == NotifyMode.MUTE) "免打扰" else null,
             agents.takeIf { it > 0 }?.let { "$it 个${Constants.CLOUD_AGENT}" },
         ).joinToString(" · ")
     }
