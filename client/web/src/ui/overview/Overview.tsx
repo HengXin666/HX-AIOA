@@ -20,6 +20,7 @@ import {
 import { link } from "../../app/router";
 import { chats } from "../../core/chats";
 import { CLOUD_AGENT_LABEL, LOCALE } from "../../core/constants";
+import { useNotifyView } from "../../core/notify";
 import { Agents } from "./Agents";
 import { Hosts } from "./Hosts";
 import { Sources } from "./Insights";
@@ -96,11 +97,12 @@ function Stats() {
   const snap = useFeed();
   const { hosts, probes } = useResources();
   useChats();
+  const nv = useNotifyView();
   const tasks = Object.values(snap.tasks);
   const running = tasks.filter((t) => t.state === "running").length;
   const metas = chats.ordered();
   const unread = metas.reduce(
-    (n, c) => n + (c.muted ? 0 : Math.max(0, chats.unread(c))),
+    (n, c) => n + (nv.modeOf(c.channel) === "mute" ? 0 : Math.max(0, chats.unread(c))),
     0,
   );
   const agents = metas.reduce((n, c) => n + (c.agents?.length ?? 0), 0);
