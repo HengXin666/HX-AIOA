@@ -1,37 +1,27 @@
 import type { CreateProjectMode, ProjectView, WorkspaceView } from "@hx-aioa/protocol";
-import { Button } from "@hx/ui/ui/button";
 import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
-import { ArrowLeft, Building2, ClipboardCheck, TriangleAlert } from "lucide-react";
+import { Building2, ClipboardCheck, TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
-import { nav } from "../../app/router";
+import { useUser } from "../../app/hooks";
 import { useProjects } from "../../core/projects";
 import { KitNotice, KitQuiet } from "../kit";
-import { ACCESS_CHOICES, CREATE_MODE_MENU, createModeEditable, createModeLabel, labelOf, pendingProjects, WORKSPACE_ROLES } from "../project/admin-model";
-import { approveProject, deleteWorkspace, patchWorkspace, putWorkspaceMember, rejectProject, removeWorkspaceMember, workspaceMembers } from "../project/api";
-import { usePeopleIndex } from "../project/names";
-import { errText, MenuRow, MoreMenu, NameDialog, PageError, SettingRow, SettingsGroup } from "../project/parts";
-import { MemberGroup, type MemberApi } from "../project/ProjectMembers";
+import { ACCESS_CHOICES, CREATE_MODE_MENU, createModeEditable, createModeLabel, labelOf, pendingProjects, WORKSPACE_ROLES } from "./admin-model";
+import { approveProject, deleteWorkspace, patchWorkspace, putWorkspaceMember, rejectProject, removeWorkspaceMember, workspaceMembers } from "./api";
+import { usePeopleIndex } from "./names";
+import { errText, MenuRow, MoreMenu, NameDialog, PageError, SettingRow, SettingsGroup } from "./parts";
+import { MemberGroup, type MemberApi } from "./ProjectMembers";
+import { closeSettings } from "./routes";
 
-// 工作区设置 (#348): 名称 (主人), 谁能新建项目 (新手村不给改), 成员, 待审批项目 (通过 / 驳回), 底部删除工作区 (主人); 入口只看 WorkspaceView.manage
+// 工作区设置 (#348, #393 起在消息栏详情区 #/chat/_ws/<id>, 从切换器的工作区头打开): 名称 (主人), 谁能新建项目 (新手村不给改), 成员, 待审批项目 (通过 / 驳回), 底部删除工作区 (主人); 入口只看 WorkspaceView.manage
 const NOVICE_NOTE = "新手村谁都不能新建项目, 不能改";
 
-export default function WorkspaceSettings({ id, owner }: { id: string; owner: boolean }) {
+export default function WorkspaceSettings({ id }: { id: string }) {
   const { view, loaded } = useProjects();
+  const owner = useUser()?.role === "owner";
   const ws = view.workspaces.find((w) => w.id === id);
-  const back = (
-    <Button size="sm" variant="ghost" className="self-start" onClick={() => nav("me", "workspaces")}>
-      <ArrowLeft />
-      工作区
-    </Button>
-  );
-  if (!ws) return <>{back}<KitQuiet icon={<Building2 />}>{loaded ? "工作区不存在" : "加载中"}</KitQuiet></>;
-  if (!ws.manage) return <>{back}<KitNotice tone="muted">只有工作区管理员能改设置</KitNotice></>;
-  return (
-    <>
-      {back}
-      <Settings key={ws.id} ws={ws} owner={owner} pending={pendingProjects(view, ws.id)} />
-    </>
-  );
+  if (!ws) return <KitQuiet icon={<Building2 />}>{loaded ? "工作区不存在" : "加载中"}</KitQuiet>;
+  if (!ws.manage) return <KitNotice tone="muted">只有工作区管理员能改设置</KitNotice>;
+  return <Settings key={ws.id} ws={ws} owner={owner} pending={pendingProjects(view, ws.id)} />;
 }
 
 function Settings({ ws, owner, pending }: { ws: WorkspaceView; owner: boolean; pending: ProjectView[] }) {
@@ -109,7 +99,7 @@ function Settings({ ws, owner, pending }: { ws: WorkspaceView; owner: boolean; p
         tone="destructive"
         onConfirm={async () => {
           await deleteWorkspace(ws.id);
-          nav("me", "workspaces");
+          closeSettings();
         }}
       />
     </>

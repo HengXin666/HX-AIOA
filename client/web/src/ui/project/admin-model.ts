@@ -63,8 +63,6 @@ export function workspaceSummaries(view: ProjectsView): WorkspaceSummary[] {
     });
 }
 
-export const managesAnyWorkspace = (view: ProjectsView): boolean => view.workspaces.some((w) => w.manage);
-
 export const pendingProjects = (view: ProjectsView, workspace: string): ProjectView[] =>
   view.projects.filter((p) => p.workspace === workspace && p.status === "pending").sort(byOrd);
 
