@@ -5,6 +5,7 @@ import com.hengxin.aioa.kit.PvAction
 import com.hengxin.aioa.kit.PvBadge
 import com.hengxin.aioa.kit.PvCell
 import com.hengxin.aioa.kit.PvField
+import com.hengxin.aioa.kit.PvKpi
 import com.hengxin.aioa.kit.PvLink
 import com.hengxin.aioa.kit.PvNode
 import com.hengxin.aioa.kit.PvOption
@@ -35,7 +36,15 @@ private const val K_ACTIONS = "actions"
 object PvJson {
     fun view(o: JSONObject): PluginView {
         val r = o.optJSONObject("refresh")
-        return PluginView(o.str(K_TITLE), nodes(o.optJSONArray(K_NODES)), r?.optBoolean("data") == true, r?.optInt("everySec")?.takeIf { it > 0 })
+        return PluginView(o.str(K_TITLE), nodes(o.optJSONArray(K_NODES)), r?.optBoolean("data") == true, r?.optInt("everySec")?.takeIf { it > 0 }, o.optJSONArray("kpi").map(::kpi))
+    }
+
+    private fun kpi(o: JSONObject): PvKpi {
+        val spark = o.optJSONArray("spark")
+        return PvKpi(
+            o.optString(K_LABEL), o.str(K_VALUE), time(o.optJSONObject(K_TIME)), o.str(K_TONE), o.optJSONObject("delta")?.let(::badge),
+            if (spark == null) emptyList() else (0 until spark.length()).map { spark.optDouble(it).toFloat() },
+        )
     }
 
     private fun JSONObject.str(k: String): String? = if (has(k) && !isNull(k)) optString(k) else null

@@ -67,7 +67,10 @@ sealed interface PvNode {
     data class Tabs(val items: List<PvTab>) : PvNode
 }
 
-data class PluginView(val title: String?, val nodes: List<PvNode>, val refreshData: Boolean = false, val everySec: Int? = null)
+/** 1.2: 界面最重点的几个数字, 铃铛数据道的单行小看板读它 (#431)。 */
+data class PvKpi(val label: String, val value: String? = null, val time: PvTime? = null, val tone: String? = null, val delta: PvBadge? = null, val spark: List<Float> = emptyList())
+
+data class PluginView(val title: String?, val nodes: List<PvNode>, val refreshData: Boolean = false, val everySec: Int? = null, val kpi: List<PvKpi> = emptyList())
 
 /** 渲染器要宿主给的: 现在时刻, 本地时间格式 (clock / date / datetime), 执行动作 (回调是否成功), 打开链接。 */
 interface PvHost {

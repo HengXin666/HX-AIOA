@@ -219,12 +219,12 @@ fun RingMeter(parts: List<TickPart>, modifier: Modifier = Modifier, size: Dp = 7
     }
 }
 
-/** 迷你火花线: 只有一条线 + 末端点 + 淡填充, 不画轴; 行尾或大读数旁边看个走向。深色用荧光线。 */
+/** 迷你火花线: 只有一条线 + 末端点 + 淡填充, 不画轴; 行尾或大读数旁边看个走向。深色用荧光线; plain 只画实线与末端点 (琉璃行里不加光晕与渐变)。 */
 @Composable
-fun MiniSpark(values: List<Float>, accent: Color, modifier: Modifier = Modifier, height: Dp = 28.dp, delayMs: Int = 0) {
+fun MiniSpark(values: List<Float>, accent: Color, modifier: Modifier = Modifier, height: Dp = 28.dp, delayMs: Int = 0, plain: Boolean = false) {
     if (values.size < 2) return
     val accent = chartInk().fix(accent)
-    val neon = Aioa.tokens.dark
+    val neon = Aioa.tokens.dark && !plain
     val p = rememberReveal(delayMs)
     val lo = values.min()
     val span = (values.max() - lo).takeIf { it > 0f } ?: 1f
@@ -236,7 +236,7 @@ fun MiniSpark(values: List<Float>, accent: Color, modifier: Modifier = Modifier,
         val line = Path().apply { moveTo(pts[0].x, pts[0].y); pts.drop(1).forEach { lineTo(it.x, it.y) } }
         val area = Path().apply { addPath(line); lineTo(pts.last().x, size.height); lineTo(0f, size.height); close() }
         clipRect(right = size.width * p) {
-            drawPath(area, Brush.verticalGradient(listOf(accent.copy(alpha = AREA), Color.Transparent)))
+            if (!plain) drawPath(area, Brush.verticalGradient(listOf(accent.copy(alpha = AREA), Color.Transparent)))
             if (neon) neonStroke(line, accent, 1.5f.dp.toPx())
             else drawPath(line, accent, style = Stroke(1.5f.dp.toPx(), cap = StrokeCap.Round))
         }
