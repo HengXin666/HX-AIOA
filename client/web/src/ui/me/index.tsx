@@ -1,4 +1,4 @@
-import { Bell, ChevronRight, Database, GitBranch, HardDrive, Info, Keyboard, Palette, Puzzle, ScrollText, Share2, UserRound, Users } from "lucide-react";
+import { Bell, ChevronRight, Database, GitBranch, HardDrive, Info, Keyboard, Megaphone, Palette, Puzzle, ScrollText, Share2, UserRound, Users } from "lucide-react";
 import { useShares } from "../../core/shares";
 import { lazy, Suspense, type ComponentType, type ReactNode } from "react";
 import { useLinkState, useMyFace, useUser } from "../../app/hooks";
@@ -19,6 +19,7 @@ const PAGES: Page[] = [
   { id: "notify", label: "通知", icon: <Bell />, group: "常用", load: lazy(() => import("./Notify")) },
   { id: "look", label: "外观", icon: <Palette />, group: "常用", load: lazy(() => import("./Look")) },
   { id: "sources", label: "数据源与接入", icon: <Database />, group: "数据", owner: true, load: lazy(() => import("./Sources")) },
+  { id: "senders", label: "系统发送者", icon: <Megaphone />, group: "数据", owner: true, load: lazy(() => import("./Senders")) },
   { id: "plugins", label: "插件", icon: <Puzzle />, group: "数据", wide: true, load: lazy(() => import("./Plugins")) },
   { id: "shares", label: "共享", icon: <Share2 />, group: "数据", load: lazy(() => import("./Shares")) },
   { id: "ctx", label: "外接令牌", icon: <KeyRound />, group: "数据", load: lazy(() => import("./ctx/CtxPage")) },

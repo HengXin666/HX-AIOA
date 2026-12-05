@@ -2,7 +2,7 @@ import { MENTION_AGENT_PREFIX } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
-import { AtSign, Copy, MessageCircle, Settings2 } from "lucide-react";
+import { AtSign, Copy, MessageCircle, PenLine, Settings2 } from "lucide-react";
 import { PATH_DMS, type DmCreated } from "@hx-aioa/protocol";
 import { api } from "../../core/auth";
 import { nav } from "../../app/router";
@@ -17,6 +17,9 @@ import { CHAT_AVATAR_PX } from "../chat-view/model";
 import { AgentFace } from "./AgentFace";
 import { agentStatus } from "./agent-status";
 import { SenderFacts } from "./SenderFacts";
+import { SenderEditDialog } from "./SenderEdit";
+import { faces } from "../../core/faces";
+import { useUser } from "../../app/hooks";
 
 const USER_PREFIX = "user:";
 
@@ -53,6 +56,9 @@ function whoOf(m: Message, mine: boolean): Who {
  */
 export function SenderAvatar({ m, mine, face, name }: { m: Message; mine: boolean; face?: string; name: string }) {
   const [menu, setMenu] = useState(false);
+  const [editing, setEditing] = useState(false);
+  // 主人改系统发送者与群 Agent 的名字与头像 (对照安卓 ChatProfile "名字与头像")
+  const canEdit = useUser()?.role === "owner" && Boolean(faces.sender(m.source.id));
   const who = whoOf(m, mine);
   const ch = groupOf(m) ?? "";
   const at = () => who.mention && composeBus.emit({ channel: ch, name, id: who.mention });
@@ -126,12 +132,19 @@ export function SenderAvatar({ m, mine, face, name }: { m: Message; mine: boolea
               Agent 设置
             </Button>
           )}
+          {canEdit && (
+            <Button size="sm" variant="outline" className="flex-1" onClick={() => setEditing(true)}>
+              <PenLine />
+              名字与头像
+            </Button>
+          )}
           <Button size="sm" variant="outline" className="flex-1" onClick={copy}>
             <Copy />
             复制名字
           </Button>
         </div>
       </PopoverContent>
+      {canEdit && <SenderEditDialog sid={editing ? m.source.id : null} onClose={() => setEditing(false)} />}
     </Popover>
   );
 }

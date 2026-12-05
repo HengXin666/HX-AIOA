@@ -1,4 +1,4 @@
-import { MEMBERS_DEFAULT_LIMIT, PATH_CHAT_MEMBERS, PATH_SENDERS, PATH_SETTINGS, QUERY_LIMIT, type RoomMembers, type SenderMeta } from "@hx-aioa/protocol";
+import { MEMBERS_DEFAULT_LIMIT, PATH_CHAT_MEMBERS, PATH_SENDER, PATH_SENDERS, PATH_SETTINGS, QUERY_LIMIT, type RoomMembers, type SenderMeta, type SenderPatch } from "@hx-aioa/protocol";
 import { api, authChanged, currentUser, fill } from "./auth";
 import type { Message } from "./chats";
 import { Emitter } from "./emitter";
@@ -41,6 +41,21 @@ class Faces {
 
   sender(sid: string): SenderMeta | undefined {
     return this.senders.get(sid);
+  }
+
+  // 登记过的系统发送者与群 Agent (#128 #139), 已移出的 Agent 不列
+  list(): SenderMeta[] {
+    return [...this.senders.values()].filter((s) => !s.gone);
+  }
+
+  /** 主人改发送者的名字与头像 (所有群一起换, 别的设备经 chat_sync 跟上); null 恢复默认。 */
+  async patchSender(sid: string, p: SenderPatch): Promise<void> {
+    await api(fill(PATH_SENDER, sid), { method: "PATCH", body: JSON.stringify(p) });
+    await this.loadSenders();
+  }
+
+  refresh(): Promise<void> {
+    return this.loadSenders();
   }
 
   // 一条消息的发送者头像 id
