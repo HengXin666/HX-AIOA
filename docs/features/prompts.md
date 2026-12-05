@@ -34,10 +34,12 @@
 | 兼容期已过 | 群 Agent | `409` 报错 | `api-errors` 的 `expired` |
 | 用扩展密钥连待办 MCP | MCP 客户端 | MCP `initialize` 与 `tools/list` | `todo-mcp` |
 | 颁发外接令牌 | 外接机器人 | 主人复制颁发结果里的接入语 | `ctx-grant` |
+| 接入向导选默认任务 | 群 Agent (经主人) | Web 与安卓的接入向导从 `GET /api/v1/client-prompts` 取, 主人点一条填进任务框, 成了接入语里的每轮任务 | `task-templates` (一节一个按钮) |
+| 从 issue 开会话 | 工作区 Agent | Agent GUI 的 issue 详情 "交给 Agent 做", 同一接口取模板, 网页代入 issue 后预填第一条消息 | `issue-session` |
 | 被 @ | 外接机器人 | `ctx listen` 触发包 | 不是提示词: 触发包只有 "触发 / 引用链 / 前文" 三段数据 (`protocol/src/v1/ctx-render.ts`) |
 
 ## 4. 不在提示词页的
 
 - skill 与插件 skill 的文字 (`skills/`, `plugins/*/skill/`), 接入文档 (`docs/agent-guide.md`, `docs/agent-push.md`): 从 GitHub 拉, 改它们走仓库与版本门禁。
 - 插件的 `prompt.md`: 插件所有, 页面只读。
-- 客户端写的任务模板与给主人看的说明, 探针的编排文字: 见 #313 的清单。
+- 客户端给主人看的说明 (`client/web/src/ui/agent/onboard-text.ts`, 安卓 `ui/agents/TaskGuide.kt`), 探针的编排文字: 见 #313 的清单。

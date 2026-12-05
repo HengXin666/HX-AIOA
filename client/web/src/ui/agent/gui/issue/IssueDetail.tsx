@@ -10,6 +10,7 @@ import { useCallback, useEffect, useState, type ComponentProps, type ReactNode }
 import { toast } from "sonner";
 import { issuePrompt, kindOf, sessionsOf, STORAGE_NEW_ISSUE, STORAGE_NEW_TEXT, type IssueDetail, type IssueLabel } from "../../../../agentgui/issue";
 import { useConn } from "../../../../agentgui/hooks";
+import { clientPrompts } from "../../../../core/client-prompts";
 import { STORAGE_NEW_CWD } from "../NewSession";
 import { ago, guiLink, sessionLink } from "../parts";
 import { IssueGlyph, IssueStatePill, LabelChip, People } from "./IssueGlyph";
@@ -50,10 +51,17 @@ export function IssueDetailView({ host, cwd, repo, number, call, labels, onBack,
       setBusy("");
     }
   };
-  const toAgent = () => {
+  const toAgent = async () => {
     if (!it) return;
+    let template: string;
+    try {
+      template = (await clientPrompts.load()).issue;
+    } catch (e) {
+      toast.error(`取会话模板失败: ${(e as Error).message}`);
+      return;
+    }
     localStorage.setItem(STORAGE_NEW_CWD, cwd);
-    localStorage.setItem(STORAGE_NEW_TEXT, issuePrompt(it));
+    localStorage.setItem(STORAGE_NEW_TEXT, issuePrompt(template, it));
     localStorage.setItem(STORAGE_NEW_ISSUE, JSON.stringify({ repo, number: it.number, title: it.title, url: it.url }));
     location.hash = guiLink();
   };
@@ -143,7 +151,7 @@ export function IssueDetailView({ host, cwd, repo, number, call, labels, onBack,
                 {s.title}
               </a>
             ))}
-            <Button size="xs" variant={linked.length ? "ghost" : "default"} onClick={toAgent} disabled={!it.open}>
+            <Button size="xs" variant={linked.length ? "ghost" : "default"} onClick={() => void toAgent()} disabled={!it.open}>
               <Bot />
               交给 Agent 做
             </Button>

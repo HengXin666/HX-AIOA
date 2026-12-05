@@ -3,7 +3,7 @@ import { API_V1 } from "./constants";
 import { PROMPT_DEFS } from "./prompt-defs";
 
 // 提示词注册表 (#313): 按业务场景分组, 每条是一份从头读到尾的完整文档; 默认正文在 server/src/prompts/<id>.md, 主账号可在 #/me/prompts 覆盖
-export const PROMPT_GROUPS = ["群 Agent", "外接令牌机器人", "提示与报错"] as const;
+export const PROMPT_GROUPS = ["群 Agent", "外接令牌机器人", "提示与报错", "客户端"] as const;
 export type PromptGroup = (typeof PROMPT_GROUPS)[number];
 // required: 正文里必须留着, 删了功能就坏 (如登录命令里的密钥)
 export type PromptVar = { name: string; desc: string; sample: string; required?: boolean };
@@ -35,6 +35,13 @@ export type AssembleTarget = { channel: string; title: string; key: string; name
 export type AssemblePlugin = { id: string; name: string };
 export type AssembledPart = { kind: "prompt"; id: PromptId; title: string } | { kind: "plugin"; id: string; name: string; source: string; text: string };
 export type AssembledPrompt = { label: string; sample: boolean; guide: string; setup: string; parts: AssembledPart[]; targets: AssembleTarget[]; plugins: AssemblePlugin[] };
+
+// 客户端替主人发给 Agent 的文字 (P2): 两端按服务端给的画, 不各存一份; issue 是未代入的模板, 由 Web 用 renderPrompt 代入
+export const PATH_CLIENT_PROMPTS = `${API_V1}/client-prompts`;
+export type TaskTemplate = { key: string; label: string; task: string };
+// 接入语任务段的标题与两种占位, 客户端据此给复制前的提示 (#165)
+export type SetupMarks = { mark: string; fill: string; keep: string };
+export type ClientPrompts = { tasks: TaskTemplate[]; issue: string; marks: SetupMarks };
 
 const NAME = "[A-Za-z][A-Za-z0-9_]*";
 const VAR_RE = new RegExp(`\\{\\{(${NAME})\\}\\}`, "g");
@@ -83,6 +90,16 @@ export function promptSections(text: string): PromptPart[] | string {
     const body = text.slice(m.index + m[0].length, end).replace(/^\n+|\n+$/g, "");
     return { key: m[1]!, head: m[0], body };
   });
+}
+
+const HEAD_KEY = /^## [a-z][a-z0-9-]*[ \t]*/;
+
+/** 默认任务: 每节一条, 按钮名取节标题 (没写用注册表的), 任务是节的正文。 */
+export function taskTemplates(text: string): TaskTemplate[] {
+  const parts = promptSections(text);
+  const secs = promptDef("task-templates")?.sections ?? [];
+  if (typeof parts === "string") return [];
+  return parts.map((p) => ({ key: p.key, label: p.head.replace(HEAD_KEY, "").trim() || (secs.find((s) => s.key === p.key)?.title ?? p.key), task: renderPrompt(p.body, {}) }));
 }
 
 /** 取分节文档里的一节并渲染; 节不在时为空串 (保存时已校验, 只有默认正文出错才会这样)。 */

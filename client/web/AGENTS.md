@@ -6,7 +6,7 @@
 
 - 只做电脑宽度。手机宽度由 `src/ui/AppGate.tsx` 拦成安卓下载页, 不写手机布局, 不截手机图。例外: 终端页 (`src/term` 数据层, `src/ui/term` 界面) 与 Docker 页 (`src/ui/docker` 界面, `src/term/docker.ts` `src/term/dk-hosts.ts` 数据层, #206) 窄屏也能用 (`App.tsx` 的 `termOnly` 只渲染这两页), 改它们要截 1440 与 390 两种宽度的暗色图; 设计与帧见 `docs/features/terminal.md` 与 `docs/features/docker.md`。
 - 界面只用 HX-UI 2 (`@hx/ui`), 缺组件去 HX-UI 提 PR, 不手写替代品。
-- 提示词页 (#313, 仅主账号): `#/me/prompts` 是 SVG 地图 (数据表 `src/ui/me/prompt-map.ts`, 画法 `PromptMap.tsx`, 颜色只用令牌类), `#/me/prompts/<id>` 改一份 (`PromptEditor.tsx`), `#/me/prompts/_full/<群>/<key>` 或 `_full/plugin/<插件>` 看拼好的全文 (`PromptFull.tsx`); 入口 `Prompts.tsx`, 数据 `src/core/prompts.ts` (按 prompts 帧逐条换); 正文用 HX-UI `CodeEditor` (markdown + `TEMPLATE_DECORATIONS` 标出 `{{变量}}` 与 `{{#if}}`), 与默认的差异用它的对比形态 (`original`), 预览, 拼好的全文与插件 prompt.md 用只读形态加复制 (`PromptText.tsx`); 截图自检 `/?prmock` (用仓库里的默认正文, 拼好的全文在浏览器里用示例值拼)。
+- 提示词页 (#313, 仅主账号): `#/me/prompts` 是 SVG 地图 (数据表 `src/ui/me/prompt-map.ts`, 画法 `PromptMap.tsx`, 颜色只用令牌类), `#/me/prompts/<id>` 改一份 (`PromptEditor.tsx`), `#/me/prompts/_full/<群>/<key>` 或 `_full/plugin/<插件>` 看拼好的全文 (`PromptFull.tsx`); 入口 `Prompts.tsx`, 数据 `src/core/prompts.ts` (按 prompts 帧逐条换); 正文用 HX-UI `CodeEditor` (markdown + `TEMPLATE_DECORATIONS` 标出 `{{变量}}` 与 `{{#if}}`), 与默认的差异用它的对比形态 (`original`), 预览, 拼好的全文与插件 prompt.md 用只读形态加复制 (`PromptText.tsx`); 截图自检 `/?prmock` (用仓库里的默认正文, 拼好的全文在浏览器里用示例值拼)。接入向导的默认任务与 issue 开会话的模板由服务端 `GET /api/v1/client-prompts` 下发 (`src/core/client-prompts.ts`, prompts 帧改到这两条就重拉), Web 不存副本; 截图自检 `/?mock=onboard`。
 - 所有界面文字是中文。Agent 或第三方原样公布的英文名 (权限模式, 配置项名) 先查常量里的中文表 (如 `src/agentgui/constants.ts` 的 `MODE_ZH`), 查不到才显示原名。
 
 ## Agent GUI (`src/agentgui` 数据层, `src/ui/agent/gui` 界面)

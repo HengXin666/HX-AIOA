@@ -5,12 +5,12 @@
 ## 1. 鉴权与范围
 
 - 只给主账号 (role owner, 或母号令牌); 子号, 管理员, 接入 key 一律 `403 forbidden`。
-- 只覆盖 Worker 里生成的提示词。插件自带的 `prompt.md` 归插件, 随插件版本走, 这里改不了 (在 `plugin-task` 的 `{{body}}` 里原样代入, 拼好的全文里只读显示)。
+- 只覆盖 Worker 里生成的提示词, 以及客户端替主人发给 Agent 的文字 (默认任务, 从 issue 开会话; 由服务端下发, 两端不存副本)。插件自带的 `prompt.md` 归插件, 随插件版本走, 这里改不了 (在 `plugin-task` 的 `{{body}}` 里原样代入, 拼好的全文里只读显示)。
 - 覆盖存在 Durable Object 的 KV 键 `prompt_overrides`, 每条 `{ text, at, by }`; 删掉即回到默认。
 
 ## 2. 文档与写法
 
-按场景分组 (`群 Agent`, `外接令牌机器人`, `提示与报错`), 每条是一份从头读到尾的完整文档:
+按场景分组 (`群 Agent`, `外接令牌机器人`, `提示与报错`, `客户端`), 每条是一份从头读到尾的完整文档:
 
 | id | 标题 | 场景 |
 | --- | --- | --- |
@@ -23,6 +23,8 @@
 | `ctx-grant` | 外接机器人接入语 | 外接令牌机器人 |
 | `group-notices` | 群里的系统消息 (分节: stale, acked, major, core-changes, core-missing) | 提示与报错 |
 | `api-errors` | 接口报错 (分节: conflict, expired, feed) | 提示与报错 |
+| `task-templates` | 接入向导: 默认任务 (分节: answer, todo, digest, watch; 节标题是按钮名) | 客户端 |
+| `issue-session` | 从 issue 开会话 (变量 number, title, url, body) | 客户端 |
 
 - 变量: `{{变量}}` (字母开头, 字母数字下划线)。代入一遍, 代入的值不再扫描。每份声明自己的变量 (名字, 说明, 示例值); `required` 的删了功能就坏 (如登录命令里的密钥)。
 - 条件: `{{#if 变量}} ... {{/if}}`, 取反写 `{{#if !变量}}`, 空串或没给算没有, 可以嵌套。单独占一行的标记连同换行一起去掉。只在文档里有小差别时用 (如插件群, 自动更新开关), 读者要当成不同文档的 (新接入与重新设置, 仅推送) 分开写。
@@ -37,6 +39,7 @@
 | GET | `/api/v1/prompts` | `{ prompts: PromptItem[], stale: PromptStale[] }` |
 | PUT | `/api/v1/prompts/{id}` | 保存覆盖, 体 `{ "text": "..." }`; 与默认一字不差时等于恢复默认。返回 `{ item }` |
 | DELETE | `/api/v1/prompts/{id}` | 恢复默认, 返回 `{ item }`; id 已不在注册表时只清掉那条失效的覆盖, 返回 `{ ok: true }` |
+| GET | `/api/v1/client-prompts` | `ClientPrompts`: `{ tasks: [{ key, label, task }], issue, marks: { mark, fill, keep } }`。`tasks` 是 `task-templates` 生效正文逐节拆开, `issue` 是 `issue-session` 未代入的生效正文 (Web 用 `renderPrompt` 代入), `marks` 是接入语任务段的标题与两种占位 (客户端据此给复制前的提示) |
 | GET | `/api/v1/prompt-assembled` | 拼好的全文 `AssembledPrompt`; 不带参数是示例信息流群, `?channel=&key=` 是真实的群 Agent, `?plugin=` 是示例群加已装插件 |
 
 - `PromptItem`: `{ def, default, override?, effective, preview }`。`def` 是 `{ id, title, group, reader, vars, sections?, gate? }`, `effective` 是生效正文 (覆盖或默认), `preview` 是代入示例值的结果。

@@ -27,6 +27,7 @@ const X = [112, 290, 468, 646, 824];
 export const MAP_NODES: MapNode[] = [
   { id: "o-new", lane: "owner", title: "新建 / 换密钥 / 装插件", via: "App 里操作", x: X[0]!, y: 20 },
   { id: "o-copy", lane: "owner", title: "复制接入语", via: "Agent 卡片", x: X[1]!, y: 20 },
+  { id: "o-task", lane: "owner", title: "接入向导选默认任务", via: "Web 与安卓", x: X[2]!, y: 20, refs: [{ id: "task-templates" }] },
   { id: "o-edit", lane: "owner", title: "在本页改提示词", via: "保存即生效", x: X[3]!, y: 20 },
   { id: "g-setup", lane: "group", title: "接入", via: "主人粘给 Agent 一次", x: X[0]!, y: 124, refs: [{ id: "setup-new" }, { id: "push-setup-new" }] },
   { id: "g-again", lane: "group", title: "重新设置", via: "主人粘给 Agent 一次", x: X[1]!, y: 124, refs: [{ id: "setup-again" }, { id: "push-setup-again" }] },
@@ -40,10 +41,12 @@ export const MAP_NODES: MapNode[] = [
   { id: "b-at", lane: "bot", title: "被 @", via: "ctx listen 触发包", x: X[1]!, y: 474, none: ["触发包是数据", "触发, 引用链, 前文"] },
   { id: "c-chat", lane: "cloud", title: "主人打字, 一问一答", via: "网关转发", x: X[0]!, y: 594, none: ["原样转发主人的话", "不登记提示词"] },
   { id: "w-run", lane: "work", title: "不需要提示词", via: "主人直接对话", x: X[0]!, y: 712, none: ["读工作区的 AGENTS.md", "探针只加编排用的文字"] },
+  { id: "w-issue", lane: "work", title: "从 issue 开会话", via: "预填第一条消息", x: X[1]!, y: 712, refs: [{ id: "issue-session" }] },
 ];
 
 export const MAP_EDGES: MapEdge[] = [
   { from: "o-new", to: "g-setup" },
+  { from: "o-task", to: "g-setup" },
   { from: "o-copy", to: "g-again" },
   { from: "g-setup", to: "g-round", label: "抄进定时" },
   { from: "g-again", to: "g-round" },
