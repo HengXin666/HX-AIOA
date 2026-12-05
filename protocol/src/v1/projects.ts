@@ -31,7 +31,8 @@ export type StarKind = (typeof STAR_KINDS)[number];
 export const CREATE_OPTIONS = ["direct", "approval", "no"] as const;
 export type CreateOption = (typeof CREATE_OPTIONS)[number];
 
-export type Workspace = { id: string; name: string; createProject: CreateProjectMode; builtin: boolean; ord: number };
+// icon: 与空间图标同格式 (home-tabs.ts isIconRef), 没设不写, 客户端画默认头像
+export type Workspace = { id: string; name: string; createProject: CreateProjectMode; builtin: boolean; ord: number; icon?: string };
 export type Project = {
   id: string;
   workspace: string;
@@ -49,7 +50,7 @@ export type ChatPlace = { channel: string; project: string; domain?: string; ord
 
 // projects 帧与 GET /projects 同形: 按收帧人计算, 权限布尔都由服务端算
 export type StarRef = { k: StarKind; id: string };
-export type WorkspaceView = Pick<Workspace, "id" | "name" | "builtin" | "ord"> & {
+export type WorkspaceView = Pick<Workspace, "id" | "name" | "builtin" | "ord" | "icon"> & {
   member: boolean;
   manage: boolean;
   create: CreateOption;

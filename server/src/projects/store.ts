@@ -16,13 +16,13 @@ import { PlaceStore } from "./places";
 type PlaceRole = ProjectRole;
 
 export type Member = { member: string; role: PlaceRole; joined: number };
-type WorkspaceRow = { id: string; name: string; create_project: string; builtin: number; created: number; ord: number };
+type WorkspaceRow = { id: string; name: string; create_project: string; builtin: number; created: number; ord: number; icon: string | null };
 type ProjectRow = { id: string; workspace: string; name: string; access: string; status: string; created_by: string; created: number; ord: number };
 
 export const NOVICE: Workspace = { id: NOVICE_WORKSPACE_ID, name: NOVICE_WORKSPACE_NAME, createProject: "none", builtin: true, ord: 0 };
 
 const roleOf = (r: { role: string } | undefined): PlaceRole | undefined => (r ? (r.role === ROLE_ADMIN ? ROLE_ADMIN : ROLE_MEMBER) : undefined);
-const toWorkspace = (r: WorkspaceRow): Workspace => ({ id: r.id, name: r.name, createProject: r.create_project as Workspace["createProject"], builtin: !!r.builtin, ord: r.ord });
+const toWorkspace = (r: WorkspaceRow): Workspace => ({ id: r.id, name: r.name, createProject: r.create_project as Workspace["createProject"], builtin: !!r.builtin, ord: r.ord, ...(r.icon ? { icon: r.icon } : {}) });
 const toProject = (r: ProjectRow): Project => ({ id: r.id, workspace: r.workspace, name: r.name, access: r.access as Project["access"], status: r.status as Project["status"], createdBy: r.created_by, created: r.created, ord: r.ord });
 const roleMap = (rows: { k: string; role: string }[]) => new Map(rows.map((r) => [r.k, roleOf(r)!]));
 
@@ -62,9 +62,11 @@ export class ProjectStore extends PlaceStore {
     return this.sql.exec<{ n: number | null }>(`SELECT MAX(ord) AS n FROM ${table} WHERE ${where}`, ...binds).one().n ?? -1;
   }
 
-  patchWorkspace(id: string, p: Partial<Pick<Workspace, "name" | "createProject" | "ord">>): void {
+  // icon: undefined 不动, null 清掉
+  patchWorkspace(id: string, p: Partial<Pick<Workspace, "name" | "createProject" | "ord">> & { icon?: string | null }): void {
     const cur = this.workspace(id);
-    if (cur) this.sql.exec("UPDATE workspace SET name = ?, create_project = ?, ord = ? WHERE id = ?", p.name ?? cur.name, p.createProject ?? cur.createProject, p.ord ?? cur.ord, id);
+    const icon = p.icon === undefined ? (cur?.icon ?? null) : p.icon;
+    if (cur) this.sql.exec("UPDATE workspace SET name = ?, create_project = ?, ord = ?, icon = ? WHERE id = ?", p.name ?? cur.name, p.createProject ?? cur.createProject, p.ord ?? cur.ord, icon, id);
   }
 
   deleteWorkspace(id: string): void {
