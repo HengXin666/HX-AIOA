@@ -18,9 +18,8 @@ export type ChatMeta = {
   title?: string;
   avatar?: string;
   pinned?: boolean;
-  // 我对本群的提醒 (#259), 没设不写; muted 只给旧端, 等于 notify 为 mute
+  // 我对本群的提醒 (#259), 没设不写
   notify?: NotifyMode;
-  muted?: boolean;
   read?: number;
   digest?: DigestKind;
   agents?: ChatAgent[];
@@ -93,7 +92,7 @@ export type AgentMode = "full" | "push";
 export const AGENT_MODES: readonly AgentMode[] = ["full", "push"];
 // 接入时可选带上定时与任务, 只写进这次的接入语, 不存
 export type AgentJob = { interval?: number; task?: string };
-export type ChatPatch = Partial<Pick<ChatMeta, "title" | "avatar" | "pinned" | "muted" | "read" | "digest" | "hideListening" | "hideTyping" | "ctx" | "view" | "feedTags" | "notice">>;
+export type ChatPatch = Partial<Pick<ChatMeta, "title" | "avatar" | "pinned" | "read" | "digest" | "hideListening" | "hideTyping" | "ctx" | "view" | "feedTags" | "notice">>;
 export type AgentRequest = { name: string; reads?: string[]; mode?: AgentMode } & AgentJob;
 export const AGENT_ACTIVE_STEP_MS = 120_000;
 export const MAX_AGENT_TASK = 2000;

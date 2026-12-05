@@ -31,7 +31,7 @@ notify_pref       (uid, target, mode TEXT 'mute'|'all'|'default', PRIMARY KEY (u
 - 全局 "所有消息都提醒" 是个人设置键 `notifyAll`; 星标是个人的, 放每人 KV `projectStars:<userId>`。
 - 不物化成员: 加入项目不往 `room_member` 写行, `RoomStore.members` / `roomsOf` 用一条 `UNION ALL ... GROUP BY` 合并 `room_member` 与项目成员, 推送扇出等调用点不用改。加入, 退出项目各只写一行, 不随群数放大写入。
 - 下发: `projects` 帧按人计算, 前台连接在 `welcome` 后推整份, 之后按项目推 upsert / remove 增量, 同一人约 400ms 内的变化合并一帧, 只推给受影响且在线的人。
-- 迁移: `chatFolders` 里的群平铺进系统建的邀请制项目 "我的项目", `chatFolders` 等两端改读 `projects` 帧后再删; 旧 `muted` 迁入 `notify_pref`, 群资料改给 `notify`, 旧端仍收到派生的 `muted`。
+- 迁移: `chatFolders` 里的群平铺进系统建的邀请制项目 "我的项目", 迁移跑过后删掉 `chatFolders`; 旧 `muted` 迁入 `notify_pref`, 群资料只给 `notify`。
 
 ### 为什么不用一个 KV 存整棵树
 

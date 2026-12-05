@@ -15,7 +15,7 @@ import {
   type DmCreated,
 } from "@hx-aioa/protocol";
 import { canRead } from "./api-chats";
-import { pushRead, syncChat, syncMine, syncSelf } from "./chat-sync";
+import { pushRead, syncChat, syncSelf } from "./chat-sync";
 import { createGroup } from "./chat-ids";
 import { CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_BAD_CHANNEL, ERR_DM, ERR_FORBIDDEN, GET, PATCH, POST } from "./constants";
 import { type Core, ROOM, type ReqCtx, type Route, route } from "./core";
@@ -84,7 +84,7 @@ function parsePatch(raw: unknown): ChatPatch | string {
     if (raw.notice !== null && !(typeof raw.notice === "string" && raw.notice.length <= MAX_NOTICE_LENGTH)) return `notice 最多 ${MAX_NOTICE_LENGTH} 字`;
     out.notice = (raw.notice as string | null) ?? "";
   }
-  for (const k of ["pinned", "muted", "hideListening", "hideTyping", "ctx"] as const) if (k in raw) out[k] = raw[k] === true;
+  for (const k of ["pinned", "hideListening", "hideTyping", "ctx"] as const) if (k in raw) out[k] = raw[k] === true;
   if ("read" in raw) {
     if (typeof raw.read !== "number") return "read 必须是 seq";
     out.read = raw.read;
@@ -110,22 +110,15 @@ function parsePatch(raw: unknown): ChatPatch | string {
 
 const pick = (p: ChatPatch, keys: readonly string[]) => Object.fromEntries(Object.entries(p).filter(([k, v]) => keys.includes(k) && v !== undefined));
 
-// 旧端的免打扰开关 (#259 之前): 开 = notify_pref 记 mute, 关 = 只删掉 mute; 返回有没有变
-function muteCompat(core: Core, uid: string, channel: string, muted: boolean | undefined): boolean {
-  if (muted === undefined) return false;
-  if (muted) return core.projects.setNotify(uid, channel, "mute");
-  return core.projects.notifyMode(uid, channel) === "mute" && core.projects.setNotify(uid, channel, null);
-}
-
 /** 子号改群: 置顶是自己的; 管理员还能改共享的标题, 头像, 公告与提示开关。 */
-function memberPatch(core: Core, channel: string, uid: string, admin: boolean, p: ChatPatch, muteChanged: boolean): Response {
+function memberPatch(core: Core, channel: string, uid: string, admin: boolean, p: ChatPatch): Response {
   const { pinned } = p;
   if (pinned !== undefined) core.rooms.patchPrefs(channel, uid, { pinned });
   const shared = pick(p, SHARED);
   if (admin && Object.keys(shared).length) {
     core.chats.patchChat(channel, shared as ChatPatch);
     syncChat(core, channel);
-  } else if (pinned !== undefined || muteChanged) syncSelf(core, channel, uid);
+  } else if (pinned !== undefined) syncSelf(core, channel, uid);
   return json({ chat: memberView(core, channel, uid) });
 }
 
@@ -138,19 +131,15 @@ async function patchChat(c: ReqCtx): Promise<Response> {
   const role = roleIn(core, c.who, channel);
   const uid = uidOf(c);
   if (!role || !uid) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
-  const { read, muted, ...rest } = p;
+  const { read, ...rest } = p;
   // 群 id 是数字 (#201), 去掉群名就只剩一串号码
   if (rest.title === "" && isGroupId(channel)) return fail(400, ERR_TITLE_EMPTY);
   // 已读单独存, 只推给本人的其它设备 (#129)
   if (read !== undefined && core.chats.reads.mark(uid, channel, read)) pushRead(core, uid, channel, read);
   const dm = dmPeers(channel) !== null;
   if (dm && Object.keys(rest).some((k) => !PERSONAL.includes(k))) return fail(400, `${ERR_DM}改群资料`);
-  const muteChanged = muteCompat(core, uid, channel, muted);
-  if (role !== "owner") return memberPatch(core, channel, uid, role === "admin" && !dm, rest, muteChanged);
-  if (!Object.keys(rest).length) {
-    if (muteChanged) syncMine(core, channel, uid);
-    return json({ chat: ownerView(core, core.chats.chat(channel) ?? { channel, updated: Date.now() }) });
-  }
+  if (role !== "owner") return memberPatch(core, channel, uid, role === "admin" && !dm, rest);
+  if (!Object.keys(rest).length) return json({ chat: ownerView(core, core.chats.chat(channel) ?? { channel, updated: Date.now() }) });
   if (rest.view && core.chats.chat(channel)?.view === "mail") return fail(400, "邮件群不能切换展示方式");
   // 改标签表时 rev 加一, Agent 的专属指令跟着变, 会收到更新通知
   const rev = "feedTags" in rest ? { feedRev: (core.chats.chat(channel)?.feedRev ?? 0) + 1 } : {};

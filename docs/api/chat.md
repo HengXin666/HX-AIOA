@@ -24,7 +24,7 @@
 - 优先级 群 > 域 > 全局: 生效的 mode = 群 ?? 域 ?? (`notifyAll` ? `all` : `default`)。显式设成 `default` 的群或域也盖住上一级; 没设 (或用 `null` 清掉) 才跟上一级。
 - `mute`: 只有 @ 我与 @全体 仍提醒, 其余 (含自己 Agent 的消息) 不提醒; 单聊同样, 免打扰的单聊只有显式 @ 我或 @全体 提醒。`all`: 群里每条都提醒。自己发的永远不提醒。
 - 设置接口 `PUT /api/v1/me/notify` `{ target, mode | null }`, 只有群成员 (域为项目成员) 能设, 见 [projects.md](projects.md) 5.6。
-- 群资料带 `notify` (我对本群的 mode, 没设不写)。旧端兼容: `notify` 为 `mute` 时同时给 `muted: true`; `PATCH {muted: true}` 记成 `mute`, `PATCH {muted: false}` 只在当前是 `mute` 时删掉这一层。两端改读 `notify` 后去掉。`GET /chats` 的 ETag 含本人的提醒设置。
+- 群资料带 `notify` (我对本群的 mode, 没设不写)。`GET /chats` 的 ETag 含本人的提醒设置。
 - 判定在服务端只有一处 (`server/src/projects/push.ts`), 用协议导出的纯函数 `notifyOf` / `effectiveNotify`; 只管人, Agent 与外接机器人 (来源类型 `ctx`) 在群里发的消息, 告警与数据照规则路由; 外接机器人不算 "自己的 Agent", @ 我才按默认提醒 (以后走铃铛, #270)。只有群成员收推送: 母号看得到全部群, 但群在项目里时要是项目成员才推; 系统管理员与工作区管理员不是成员时不收推送。
 - 送达: 长连接照旧把群消息发给所有在线成员, 客户端用 `notifyOf` 决定是否响铃, 列表的未读与提醒角标也由客户端在本地已收消息上算, 服务端不维护计数。离线兜底推送 (小米推送, WxPusher, Web Push) 目前只到母号的设备, 按母号的提醒设置与 `notifyAll` 判定; 子号只有长连接。
 - `notifyAll` 存在设置里, 而 `/api/v1/settings` 目前只有母号能读写, 所以全局一层现在只对母号生效。
@@ -32,7 +32,7 @@
 ## 群资料
 
 - `GET /api/v1/chats` → `{ chats: [ChatMeta] }`, 带 `ETag`, 没变时 304。带 `events:read` 的 key 只看到白名单内的群, 且不含 `agents`。ETag 由群资料版本号 (任何一行群资料写入 +1, 存在行里) 与本人已读, 提醒设置算出, 304 时不读全表; Agent 活跃时间不进 ETag (靠 `agent_active` 帧更新)。别人之间的单聊不出现在主人的列表里。
-- `PATCH /api/v1/chats/{channel}` (母号) `{ title, avatar, notice, pinned, muted, read, digest }`; 群不存在时即新建。值为 `null` / 空串 / `false` 表示清除。`notice` 为群公告, 最多 500 字 (群主与管理员可改)。返回 `{ chat }` (本人视图)。`muted` 只为旧端保留, 实际写 `notify_pref`, 见上面的 "提醒"。
+- `PATCH /api/v1/chats/{channel}` (母号) `{ title, avatar, notice, pinned, read, digest }`; 群不存在时即新建。值为 `null` / 空串 / `false` 表示清除。`notice` 为群公告, 最多 500 字 (群主与管理员可改)。返回 `{ chat }` (本人视图)。提醒改用 `PUT /me/notify`, 见上面的 "提醒"。
 - 已读 (#129): `read` 只前进, 存在每人每群一行的已读表里, 不改群资料也不改 `updated`, 不触发 `chat_sync`; 只给本人的设备推 `{ t: "chat_read", channel, read }`。主人与子号都一样, 旧数据 (群资料里的 `read`, 成员表里的 `read`) 读取时取较大者。`digest` 为 `daily` / `weekly`, 标记日报 / 周报群。`hideListening` / `hideTyping` 为 true 时不再推 "正在监听" / "正在输入" (群主, 多人群管理员可改), 见 [stream.md](stream.md) 的 `presence`。
 - `DELETE /api/v1/chats/{channel}` (母号) 删除群: 消息, 文件, 接入的 Agent (key 作废), 插件安装与工作台, 待办, 多人群成员与邀请, 群位置, 成员的提醒设置全删, 返回 `{ deleted, cleared }`。群在项目里时, 看得到该项目的在线的人收到该项目的 `projects` 增量 (少了这个群)。群资料只留墓碑 `{ channel, cleared, deleted: <时间> }`, 各端据此删本地记录并隐藏; 之后再有消息进来群会重新出现, 再 `PATCH` 同名群即复活为新群。
 - 群 Agent (与其它 Agent 来源) 经 `POST /api/v1/messages` 发的消息带 `hop` (机器人接力深度, #330): 引用的与 `covers` 里处理掉的消息取最深的 + 1, 人发的算 0; 机器人规则见 [ctx.md](ctx.md) 第 5 节。
