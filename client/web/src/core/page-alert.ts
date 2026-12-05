@@ -12,7 +12,15 @@ import {
 import { Emitter } from "./emitter";
 import { link } from "./link";
 import { notifyAll, notifyView } from "./notify";
-import { alertKind, alertText, claimPush } from "./page-alert-model";
+import {
+  ACT_READ,
+  CHAT_ACTIONS,
+  alertKind,
+  alertText,
+  claimPush,
+  pushAction,
+  type PushAction,
+} from "./page-alert-model";
 import { projectKeyOf, projects } from "./projects";
 
 // 页面开着时的新消息提醒 (#416): 前台在别的会话出横幅, 后台弹系统通知; 判定在 page-alert-model.ts
@@ -131,7 +139,26 @@ class PageAlert {
         body,
         ...(meta?.avatar ? { avatar: meta.avatar } : {}),
       });
-    // 与 SW 推送同 tag: 同一会话只留最新一条
+    void this.system(channel, title, body, ev.seq);
+  }
+
+  // 与 SW 推送同 tag: 同一会话只留最新一条; 有 SW 时由它弹, 才能带 回复 / 标为已读 键
+  private async system(
+    channel: string,
+    title: string,
+    body: string,
+    seq: number,
+  ): Promise<void> {
+    const reg = await navigator.serviceWorker
+      ?.getRegistration()
+      .catch(() => undefined);
+    if (reg)
+      return reg.showNotification(title, {
+        body,
+        tag: channel,
+        data: { url: `/${hashOf("chat", channel)}`, seq, channel },
+        actions: CHAT_ACTIONS,
+      } as NotificationOptions);
     const n = new Notification(title, { body, tag: channel });
     n.onclick = () => {
       n.close();
@@ -146,9 +173,29 @@ class PageAlert {
         this.attached > 0 &&
           claimPush(d, { system: this.systemOn(), seen: this.seen }),
       );
-    // SW 不能 navigate 不受它控制的窗口时, 由页面自己跳
-    if (d?.t === OPEN && typeof d.url === "string")
-      location.hash = new URL(d.url, location.origin).hash;
+    const act = pushAction(d);
+    if (act) return void this.onPushAction(act);
+    // 点通知: 群消息先进群所在的项目; 别的 (SW 不能 navigate 不受它控制的窗口) 由页面自己跳
+    if (d?.t === OPEN && typeof d.url === "string") {
+      const hash = new URL(d.url, location.origin).hash;
+      const loc = parseLoc(hash);
+      if (loc.area === "chat" && loc.path[0]) return this.open(loc.path[0]);
+      location.hash = hash;
+    }
+  }
+
+  // 通知上的 回复 / 标为已读 (#416): SW 没有登录态, 交给开着的页面做; 刚打开的页面等连上再发
+  private async onPushAction(a: PushAction): Promise<void> {
+    if (a.act === ACT_READ) return chats.markRead(a.channel, a.seq);
+    if (link.state !== "online")
+      await new Promise<void>((done) => {
+        const off = link.states.on((s) => {
+          if (s !== "online") return;
+          off();
+          done();
+        });
+      });
+    chats.send(a.channel, a.text);
   }
 }
 

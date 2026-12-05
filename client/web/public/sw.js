@@ -2,6 +2,14 @@
 const HOME = "/";
 const CHAT_HASH = "/#/c/";
 const DEFAULT_TITLE = "HX-AIOA";
+// 通知按钮 (#416, 对照安卓 MessageActions): 回复与标为已读交给页面做 (SW 没有登录态), 常量同 core/page-alert-model.ts
+const PUSH_ACTION = "push-action";
+const ACT_REPLY = "reply";
+const ACT_READ = "read";
+const CHAT_ACTIONS = [
+  { action: ACT_REPLY, type: "text", title: "回复", placeholder: "回复..." },
+  { action: ACT_READ, title: "标为已读" },
+];
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) =>
@@ -62,8 +70,26 @@ async function onPush(event) {
     tag: p.tag || DEFAULT_TITLE,
     renotify: Boolean(p.tag) && !silent,
     silent,
-    data: { url, seq: p.seq },
+    data: { url, seq: p.seq, channel: p.channel },
+    // 群消息才有按钮; 带 url 的 (Agent GUI 审批, 跳转目标) 只能点开
+    ...(p.channel && !p.url ? { actions: CHAT_ACTIONS } : {}),
   });
+}
+
+// 点了 回复 (浏览器支持就地输入时带正文) 或 标为已读: 给页面的消息; 不支持就地输入的回复键当作点开
+function actionOf(event) {
+  const d = event.notification.data || {};
+  const text = typeof event.reply === "string" ? event.reply.trim() : "";
+  if (!d.channel) return null;
+  if (event.action === ACT_READ || (event.action === ACT_REPLY && text))
+    return {
+      t: PUSH_ACTION,
+      act: event.action,
+      channel: d.channel,
+      seq: d.seq,
+      text,
+    };
+  return null;
 }
 
 async function onClick(event) {
@@ -72,10 +98,20 @@ async function onClick(event) {
     (event.notification.data && event.notification.data.url) || HOME,
     self.location.origin,
   ).href;
+  const act = actionOf(event);
   const list = await windows();
   const win = list.find((c) => new URL(c.url).origin === self.location.origin);
-  if (!win) return void (await self.clients.openWindow(url));
+  // 有页面开着就让它在后台做, 不抢焦点; 没有就打开那个会话再交给它
+  if (act && win) return void win.postMessage(act);
+  if (!win) {
+    const opened = await self.clients.openWindow(url);
+    if (act && opened) opened.postMessage(act);
+    return;
+  }
   await win.focus();
+  // 群消息交给页面打开: 它会先进群所在的项目
+  if (event.notification.data && event.notification.data.channel)
+    return void win.postMessage({ t: "open", url });
   try {
     await win.navigate(url);
   } catch {

@@ -82,3 +82,27 @@ export function claimPush(
     return false;
   return typeof p.seq === "number" && p.seq > 0 && page.seen >= p.seq;
 }
+
+export const PUSH_ACTION = "push-action";
+export const ACT_REPLY = "reply";
+export const ACT_READ = "read";
+// 同 public/sw.js 的 CHAT_ACTIONS: 页面在后台时自己弹的通知也带这两个键, 点了经 SW 回到页面
+export const CHAT_ACTIONS = [
+  { action: ACT_REPLY, type: "text", title: "回复", placeholder: "回复..." },
+  { action: ACT_READ, title: "标为已读" },
+];
+export type PushAction =
+  | { act: typeof ACT_READ; channel: string; seq: number }
+  | { act: typeof ACT_REPLY; channel: string; seq: number; text: string };
+/** SW 转来的通知按钮 (public/sw.js): 回复带正文, 标为已读带这条的 seq; 缺字段或空回复不认。 */
+export function pushAction(d: unknown): PushAction | null {
+  const o = (d ?? {}) as Record<string, unknown>;
+  if (o.t !== PUSH_ACTION || typeof o.channel !== "string" || !o.channel)
+    return null;
+  const seq = typeof o.seq === "number" && o.seq > 0 ? o.seq : 0;
+  if (o.act === ACT_READ) return seq ? { act: ACT_READ, channel: o.channel, seq } : null;
+  const text = typeof o.text === "string" ? o.text.trim() : "";
+  if (o.act === ACT_REPLY && text)
+    return { act: ACT_REPLY, channel: o.channel, seq, text };
+  return null;
+}
