@@ -54,7 +54,8 @@ export default function Harness() {
   useEffect(() => {
     setMode(mode);
     setAccent(SKIN);
-  }, [mode, setMode, setAccent]);
+    // setMode / setAccent 每次换状态都是新函数, 放进依赖会一直重设主题, 弹层定位跟着死循环
+  }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <>

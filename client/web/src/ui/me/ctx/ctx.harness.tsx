@@ -1,0 +1,127 @@
+import {
+  PATH_AVATAR,
+  PATH_CHATS,
+  PATH_CTX_FILTERS,
+  PATH_CTX_GRANTS,
+  PATH_SETTINGS,
+  PATH_USERS,
+  type CtxFilter,
+  type CtxGrant,
+  type CtxGrantCreate,
+  type CtxGrantPatch,
+  type EventEnvelope,
+} from "@hx-aioa/protocol";
+import { useEffect, useState } from "react";
+import { PATH_PROJECTS, PROJECTS_FRAME } from "../../../core/projects-const";
+import { projects } from "../../../core/projects";
+import { chats } from "../../../core/chats";
+import { MOCK_CHATS, MOCK_ME, MOCK_NOW, MOCK_PROJECTS, MOCK_USERS } from "../../../core/projects-mock";
+import { mockApi, mockAvatar, mockSignIn } from "../../dev/harness";
+import CtxPage from "./CtxPage";
+
+// ?mock=ctx: 外接令牌页 (#350 验收截图), 主人视角; 两个令牌 (一个已过期), 一个过滤器 (mask 规则), 需求评审群有最近消息可预览
+const DAY = 86_400_000;
+const AVATAR_BASE = PATH_AVATAR.replace("{id}", "");
+const GRANT_BASE = `${PATH_CTX_GRANTS}/`;
+const FILTER_BASE = `${PATH_CTX_FILTERS}/`;
+const MSG_RE = /\/chats\/([^/]+)\/messages$/;
+const json = (status: number, error: string, code: string) => Response.json({ error, code }, { status });
+
+let grants: CtxGrant[] = [
+  { id: "ctx_cx01", name: "Codex", uid: MOCK_ME, scope: { kind: "project", id: "j:dev" }, perms: ["read", "listen", "send"], triggers: ["mention"], mention: { mode: "list", users: ["u_xm", "u_xh", "u_xy"] }, filter: "f_out", prefix: "hxc_7f3a", created: MOCK_NOW - 9 * DAY, expires: MOCK_NOW + 81 * DAY, used: MOCK_NOW - 12 * 60_000, client: "hxaioa/0.7.4 node/22.12.0" },
+  { id: "ctx_cc01", name: "Claude", uid: MOCK_ME, scope: { kind: "domain", id: "d:d_req" }, perms: ["read"], triggers: ["mention"], prefix: "hxc_19be", created: MOCK_NOW - 40 * DAY, expires: MOCK_NOW - 2 * DAY, used: MOCK_NOW - 5 * DAY, client: "hxaioa/0.7.2 node/20.11.1" },
+];
+let filters: CtxFilter[] = [
+  { id: "f_out", name: "不给外人看的", v: 1, rules: [{ when: { text: "密码|token" }, do: "mask" }, { when: { from: ["u_xh"] }, do: "alias", as: "同事 A" }, { when: { rooms: ["1004"] }, do: "drop" }] },
+];
+
+const say = (seq: number, by: string, title: string): EventEnvelope => {
+  const u = MOCK_USERS.find((x) => x.id === by)!;
+  return { id: `m${seq}`, seq, ts: MOCK_NOW - (40 - seq) * 60_000, kind: "event", channel: "1001", priority: "happening", by, source: { type: "user", id: `user:${by}`, name: u.display }, data: { title, severity: "info" } };
+};
+const MESSAGES = [
+  say(31, "u_xm", "@Codex 帮忙看下 #230 的缓存键"),
+  say(32, "u_xh", "我这边复现了, 日志贴群文件了"),
+  say(33, MOCK_ME, "测试环境密码是 hx-2026, 别外传"),
+  say(34, "u_xy", "需求评审改到周四下午三点"),
+  say(35, "u_xh", "token 我已经轮换过了"),
+  say(36, "u_xm", "好, 我周四前把方案写完"),
+];
+
+const PROMPT = (name: string, token: string) =>
+  [
+    `你是 HX-AIOA 的外接机器人 "${name}"。按下面步骤接入:`,
+    "1. 安装 CLI 0.7.4 (假数据, 真接入语由服务端给)",
+    `2. hxaioa ctx login --base https://oa.example.com --token ${token}`,
+    "3. 后台循环: hxaioa ctx listen --exec ./on-mention.sh",
+    "4. 被 @ 后读上下文 (hxaioa ctx messages / thread), 用 hxaioa ctx send 引用回帖。",
+  ].join("\n");
+
+mockApi(MOCK_USERS[0]!, (path, init) => {
+  const method = init?.method ?? "GET";
+  const body = () => JSON.parse(String(init?.body ?? "{}")) as unknown;
+  if (path === PATH_USERS) return { users: MOCK_USERS };
+  if (path.startsWith(AVATAR_BASE)) {
+    const id = decodeURIComponent(path.slice(AVATAR_BASE.length));
+    return mockAvatar(id, MOCK_USERS.find((u) => u.avatar === id)?.display.slice(-1) ?? "?");
+  }
+  if (path === PATH_CHATS) return { chats: MOCK_CHATS };
+  if (path === PATH_PROJECTS) return MOCK_PROJECTS;
+  if (path === PATH_SETTINGS) return method === "GET" ? { settings: { ctxIssuerPrefix: true, ctxTtlDays: 90 } } : { settings: body() };
+  const msg = MSG_RE.exec(path);
+  if (msg) return { messages: msg[1] === "1001" ? MESSAGES : [], head: 40 };
+  if (path === PATH_CTX_GRANTS && method === "GET") return { grants };
+  if (path === PATH_CTX_GRANTS && method === "POST") {
+    const b = body() as CtxGrantCreate;
+    if (grants.some((g) => g.name === b.name && g.expires > MOCK_NOW)) return json(409, "同名的外接令牌已存在", "conflict");
+    const grant: CtxGrant = { id: `ctx_n${grants.length}`, uid: MOCK_ME, triggers: ["mention"], prefix: "hxc_c41d", created: MOCK_NOW, expires: MOCK_NOW + (b.ttlDays ?? 90) * DAY, ...b };
+    grants = [...grants, grant];
+    const token = `hxc_${"0".repeat(32)}`;
+    return { grant, token, prompt: PROMPT(b.name, token) };
+  }
+  if (path.startsWith(GRANT_BASE)) {
+    const id = path.slice(GRANT_BASE.length);
+    if (method === "DELETE") {
+      grants = grants.filter((g) => g.id !== id);
+      return { ok: true };
+    }
+    const p = body() as CtxGrantPatch;
+    grants = grants.map((g) => (g.id === id ? { ...g, mention: p.mention } : g));
+    return { grant: grants.find((g) => g.id === id) };
+  }
+  if (path === PATH_CTX_FILTERS) return { filters };
+  if (path.startsWith(FILTER_BASE)) {
+    const id = path.slice(FILTER_BASE.length);
+    if (method === "DELETE") {
+      if (grants.some((g) => g.filter === id)) return json(409, "过滤器还被外接令牌引用, 先改掉那些令牌", "conflict");
+      filters = filters.filter((f) => f.id !== id);
+      return { ok: true };
+    }
+    const f = body() as CtxFilter;
+    filters = [...filters.filter((x) => x.id !== id), f];
+    return { filter: f };
+  }
+  return undefined;
+});
+
+export default function CtxHarness() {
+  const [ready, setReady] = useState(false);
+  useEffect(
+    () =>
+      void mockSignIn().then(async (ok) => {
+        projects.receive({ t: PROJECTS_FRAME, full: MOCK_PROJECTS });
+        await chats.loadChats();
+        setReady(ok);
+      }),
+    [],
+  );
+  return (
+    <div className="min-h-screen w-full bg-background">
+      {ready && (
+        <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 p-6">
+          <CtxPage owner />
+        </div>
+      )}
+    </div>
+  );
+}

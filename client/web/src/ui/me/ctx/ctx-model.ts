@@ -31,6 +31,9 @@ export const SEND_JOIN_HINT = "发到公开项目的群会让你自动加入该�
 export type ScopeOption = { key: string; kind: CtxScopeKind; label: string; hint?: string; scope: CtxScope };
 export type ChatRef = { channel: string; title?: string };
 
+/** 群名: 会话里有就用标题, 没有给 channel。 */
+export const roomTitle = (list: readonly ChatRef[], channel: string): string => list.find((c) => c.channel === channel)?.title || channel;
+
 export const scopeKey = (s: CtxScope): string => (s.kind === "room" ? `room:${s.channel}` : `${s.kind}:${s.id}`);
 
 /** 范围菜单的四档: 只列下发视图里看得到的工作区 / 项目 / 域与我的会话; 内置私聊项目与待审批的不列。 */
@@ -105,6 +108,18 @@ export function ruleSummary(r: CtxRule, nameOf: (id: string) => string, roomOf: 
   ].filter(Boolean);
   const what = r.do === "redact" ? `${ACTION_LABEL.redact} /${r.pattern}/` : r.do === "alias" ? `${ACTION_LABEL.alias}为 ${r.as}` : ACTION_LABEL[r.do];
   return `${parts.length ? parts.join(" ") : "全部消息"} · ${what}`;
+}
+
+export const NEW_RULE: CtxRule = { when: {}, do: "mask" };
+
+/** 换动作: 条件不变, 带上新动作的必填参数 (沿用旧值能沿用的)。 */
+export function withAction(r: CtxRule, action: CtxRuleAction): CtxRule {
+  const keep = r.do === "mask" || r.do === "redact" ? r.with : undefined;
+  const w = keep !== undefined ? { with: keep } : {};
+  if (action === "drop") return { when: r.when, do: "drop" };
+  if (action === "mask") return { when: r.when, do: "mask", ...w };
+  if (action === "redact") return { when: r.when, do: "redact", pattern: r.do === "redact" ? r.pattern : "", ...w };
+  return { when: r.when, do: "alias", as: r.do === "alias" ? r.as : "" };
 }
 
 /** 规则缺了它这档必填的参数就不能存。 */
