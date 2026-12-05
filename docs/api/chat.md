@@ -92,8 +92,9 @@
 
 ## 收藏
 
-- `GET /api/v1/favorites` → `{ favorites: [{ seq, saved, ev, gone? }] }`, 带 `ETag`。收藏按引用存 (原消息 id + 一句摘要), 读取时取原消息的当前版本, HTML, 附件, 转发都和聊天里一致; 原消息被清空等找不到时 `gone: true`, `ev` 只剩摘要。原消息被撤回或删除时收藏一并移除。
-- `PUT /api/v1/favorites/{seq}` / `DELETE /api/v1/favorites/{seq}`; 变化后广播 `{ t: "chat_sync", topic: "favorites" }`。
+- 收藏按账号存 (#427): 主人与每个子号各有一份, 只看得到, 只删得掉自己的; Agent key 一律 403。迁移时旧的共用收藏全部归主人。
+- `GET /api/v1/favorites` → `{ favorites: [{ seq, saved, ev, gone? }] }`, 带 `ETag`, 只列调用者自己的, 子号读不到的群 (已退群) 里的不列。收藏按引用存 (原消息 id + 一句摘要), 读取时取原消息的当前版本, HTML, 附件, 转发都和聊天里一致; 原消息被清空等找不到时 `gone: true`, `ev` 只剩摘要。原消息被撤回或删除时所有账号的这条收藏一并移除。
+- `PUT /api/v1/favorites/{seq}` / `DELETE /api/v1/favorites/{seq}`; 子号只能收藏自己读得到的群里的消息, 否则 403。变化后只给收藏变了的账号自己的设备发 `{ t: "chat_sync", topic: "favorites" }`。
 
 ## 头像
 

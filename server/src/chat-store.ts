@@ -1,11 +1,14 @@
 import type { AgentMemory, ChatAgent, ChatMeta, ChatPatch, Envelope, Favorite } from "@hx-aioa/protocol";
 import { ChatReads } from "./chat-read";
+import { OWNER_ID } from "./constants";
 
 type MetaRow = { channel: string; body: string };
 type FavRow = { seq: number; saved: number; body: string };
 type AvatarRow = { mime: string; data: ArrayBuffer };
 
 const MAX_FAVORITES = 2000;
+// 旧的全服务端一张收藏表, 第一次用收藏时整表归主账号
+const LEGACY_FAV = "fav";
 const STUB_TEXT = 200;
 // 收藏只存引用和一句摘要, 原消息没了时显示
 type FavStub = { id: string; ts: number; src: string; text: string; channel?: string };
@@ -36,11 +39,16 @@ export class ChatStore {
   // 新建了群 (#259 每个群都要有项目), 由项目模块接上
   onNewGroup?: (channel: string) => void;
 
-  constructor(private readonly sql: SqlStorage) {
+  private favMigrated = false;
+
+  constructor(
+    private readonly sql: SqlStorage,
+    private readonly ownerId: () => string = () => OWNER_ID,
+  ) {
     sql.exec("CREATE TABLE IF NOT EXISTS chat_meta (channel TEXT PRIMARY KEY, body TEXT NOT NULL)");
     if (!sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('chat_meta')").toArray().some((c) => c.name === "rev")) sql.exec("ALTER TABLE chat_meta ADD COLUMN rev INTEGER NOT NULL DEFAULT 0");
     this.reads = new ChatReads(sql);
-    sql.exec("CREATE TABLE IF NOT EXISTS fav (seq INTEGER PRIMARY KEY, saved INTEGER NOT NULL, body TEXT NOT NULL)");
+    sql.exec("CREATE TABLE IF NOT EXISTS favorite (account TEXT NOT NULL, seq INTEGER NOT NULL, saved INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, seq))");
     sql.exec("CREATE TABLE IF NOT EXISTS avatar (id TEXT PRIMARY KEY, mime TEXT NOT NULL, data BLOB NOT NULL, created INTEGER NOT NULL)");
     sql.exec("CREATE TABLE IF NOT EXISTS agent_memory (who TEXT PRIMARY KEY, text TEXT NOT NULL, updated INTEGER NOT NULL)");
   }
@@ -125,36 +133,56 @@ export class ChatStore {
     this.keys = null;
   }
 
+  // 主账号 id 要等账号目录就绪才拿得到, 所以迁移放到第一次用收藏时; 重跑只多一次查表
+  private favs(): SqlStorage {
+    if (this.favMigrated) return this.sql;
+    if (this.sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", LEGACY_FAV).toArray().length) {
+      this.sql.exec(`INSERT OR IGNORE INTO favorite (account, seq, saved, body) SELECT ?, seq, saved, body FROM ${LEGACY_FAV}`, this.ownerId());
+      this.sql.exec(`DROP TABLE ${LEGACY_FAV}`);
+    }
+    this.favMigrated = true;
+    return this.sql;
+  }
+
   /**
-   * 收藏按引用: 每次读时按 id 取原消息的当前版本 (更新过的显示新内容, HTML / 附件原样);
-   * 原消息被撤回, 删除或清空时 gone=true, 用收藏时留的小摘要兜底。旧数据存的是整条快照, 照样能当兜底。
+   * 账号自己的收藏, 按引用: 每次读时按 id 取原消息的当前版本 (更新过的显示新内容, HTML / 附件原样);
+   * 原消息被清空时 gone=true, 用收藏时留的小摘要兜底。旧数据存的是整条快照, 照样能当兜底。resolve 返回 undefined 的 (读不到的群) 不列。
    */
-  favorites(resolve: (id: string, seq: number) => Envelope | null): Favorite[] {
-    return this.sql
-      .exec<FavRow>("SELECT seq, saved, body FROM fav ORDER BY saved DESC LIMIT ?", MAX_FAVORITES)
-      .toArray()
-      .map((r) => {
-        const ref = JSON.parse(r.body) as Envelope | FavStub;
-        const live = resolve(ref.id, r.seq);
-        if (live && !live.deleted) return { seq: r.seq, saved: r.saved, ev: live };
-        return { seq: r.seq, saved: r.saved, ev: "kind" in ref ? ref : stubEnvelope(ref, r.seq), gone: true };
-      });
+  favorites(account: string, resolve: (id: string, seq: number, channel?: string) => Envelope | null | undefined): Favorite[] {
+    const out: Favorite[] = [];
+    for (const r of this.favs().exec<FavRow>("SELECT seq, saved, body FROM favorite WHERE account = ? ORDER BY saved DESC LIMIT ?", account, MAX_FAVORITES).toArray()) {
+      const ref = JSON.parse(r.body) as Envelope | FavStub;
+      const live = resolve(ref.id, r.seq, ref.channel);
+      if (live === undefined) continue;
+      if (live && !live.deleted) out.push({ seq: r.seq, saved: r.saved, ev: live });
+      else out.push({ seq: r.seq, saved: r.saved, ev: "kind" in ref ? ref : stubEnvelope(ref, r.seq), gone: true });
+    }
+    return out;
   }
 
   // 收藏的版本号: 条数, 最后修改时间, 以及消息库的头 (原消息变了也要让缓存失效)
-  favoritesTag(head: number): string {
-    const r = this.sql.exec<{ n: number; m: number | null }>("SELECT COUNT(*) AS n, MAX(saved) AS m FROM fav").one();
+  favoritesTag(account: string, head: number): string {
+    const r = this.favs().exec<{ n: number; m: number | null }>("SELECT COUNT(*) AS n, MAX(saved) AS m FROM favorite WHERE account = ?", account).one();
     return `${r.n}-${r.m ?? 0}-${head}`;
   }
 
-  addFavorite(ev: Envelope, now = Date.now()): Favorite {
+  addFavorite(account: string, ev: Envelope, now = Date.now()): Favorite {
     const stub: FavStub = { id: ev.id, ts: ev.ts, src: ev.source.name || ev.source.id, text: stubText(ev), ...(ev.channel ? { channel: ev.channel } : {}) };
-    this.sql.exec("INSERT OR REPLACE INTO fav (seq, saved, body) VALUES (?, ?, ?)", ev.seq, now, JSON.stringify(stub));
+    this.favs().exec("INSERT OR REPLACE INTO favorite (account, seq, saved, body) VALUES (?, ?, ?, ?)", account, ev.seq, now, JSON.stringify(stub));
     return { seq: ev.seq, saved: now, ev };
   }
 
-  removeFavorite(seq: number): boolean {
-    return this.sql.exec("DELETE FROM fav WHERE seq = ?", seq).rowsWritten > 0;
+  removeFavorite(account: string, seq: number): boolean {
+    return this.favs().exec("DELETE FROM favorite WHERE account = ? AND seq = ?", account, seq).rowsWritten > 0;
+  }
+
+  /** 原消息撤回或删除: 所有账号的这条收藏一起删, 返回收藏过它的账号。 */
+  dropFavorite(seq: number): string[] {
+    return this.favs().exec<{ account: string }>("DELETE FROM favorite WHERE seq = ? RETURNING account", seq).toArray().map((r) => r.account);
+  }
+
+  forgetFavorites(account: string): void {
+    this.favs().exec("DELETE FROM favorite WHERE account = ?", account);
   }
 
   putAvatar(id: string, mime: string, data: ArrayBuffer, now = Date.now()): void {

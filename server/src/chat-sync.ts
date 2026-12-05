@@ -23,6 +23,12 @@ export function syncChat(core: Core, channel: string, opt: { also?: string[]; ow
   });
 }
 
+/** 收藏变了: 只通知这几个账号自己的设备 (收藏按账号存)。 */
+export function syncFavorites(core: Core, accounts: Iterable<string>): void {
+  const frame = { t: "chat_sync", topic: "favorites" } satisfies ChatSyncFrame;
+  for (const uid of new Set(accounts)) core.sockets.toUser(uid, core.users.ownerId(), frame);
+}
+
 /** 子号只改了自己的置顶 / 免打扰: 只推给他自己的设备。 */
 export function syncSelf(core: Core, channel: string, uid: string): void {
   const chat = memberView(core, channel, uid);

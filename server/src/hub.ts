@@ -147,7 +147,7 @@ export class Hub extends DurableObject<Env> {
       ownerId: () => (this.owner ??= this.acct().dir.owner()?.id) ?? OWNER_ID,
       seen: (id: string) => this.acct().dir.lastSeen(id), list: () => this.acct().dir.users(),
     };
-    const chats = new ChatStore(sql);
+    const chats = new ChatStore(sql, () => users.ownerId());
     const presence = new Presence(sockets, chats, rooms);
     const parts = pluginParts(sql, () => users.ownerId());
     // Web Push 只发给没有前台长连接的浏览器设备
@@ -203,7 +203,7 @@ export class Hub extends DurableObject<Env> {
     if (!this.accounts) {
       this.accounts = new Accounts(this.meter.store.sql, this.env, (u, ids) => this.kickUser(u, ids));
       wireProjects(this.accounts, this.core, this.meter.store.sql, (fn) => this.meter.store.transactionSync(fn));
-      this.accounts.onDelete = (uid) => (this.core.rooms.forget(uid), this.core.projects.forget(uid), this.core.chats.reads.forget(uid), this.core.webpush.store.forget(uid));
+      this.accounts.onDelete = (uid) => (this.core.rooms.forget(uid), this.core.projects.forget(uid), this.core.chats.reads.forget(uid), this.core.chats.forgetFavorites(uid), this.core.webpush.store.forget(uid));
       this.accounts.onProfile = (uid) => profileChanged(this.core, uid);
       this.accounts.onRetire = (uid) => retireDev(this.core, uid);
       this.accounts.onForget = (uid) => forgetAccount(this.core, uid);
