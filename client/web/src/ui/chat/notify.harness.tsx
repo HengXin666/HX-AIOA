@@ -6,9 +6,10 @@ import { projects } from "../../core/projects";
 import { MOCK_BOTS, MOCK_CHATS, MOCK_NOW, MOCK_PROJECTS, MOCK_USERS } from "../../core/projects-mock";
 import { Conversation } from "../Conversation";
 import { InspectorPane } from "../Inspector";
+import InfoPage from "./info/InfoPage";
 import { mockApi, mockAvatar, mockSignIn } from "../dev/harness";
 
-// ?mock=notify (#349 验收截图): 会话 + 右栏资料。参数 ch=<群> (默认 1105, 跟随免打扰的域 "发布"), open=notify|invite 打开对应菜单,
+// ?mock=notify (#349 验收截图): 会话 + 右栏。参数 ch=<群> (默认 1105, 跟随免打扰的域 "发布"), open=notify|invite 换成群信息页的聊天设置 / 邀请子页并打开对应菜单,
 // as=member 用子号看, page=me 看 我 → 通知。
 const Notify = lazy(() => import("../me/Notify"));
 const q = new URLSearchParams(location.search);
@@ -72,7 +73,7 @@ function Page() {
   return (
     <div className="flex h-screen">
       <div className="min-w-0 flex-1">
-        <Conversation channel={CH} narrow={false} pane onPane={() => undefined} />
+        {OPEN ? <InfoPage channel={CH} page={OPEN === "invite" ? "invite" : "settings"} /> : <Conversation channel={CH} narrow={false} pane onPane={() => undefined} />}
       </div>
       <InspectorPane channel={CH} onClose={() => undefined} />
     </div>
