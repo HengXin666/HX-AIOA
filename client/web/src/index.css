@@ -98,17 +98,29 @@ body {
     animation: none;
   }
 }
-/* 聊天气泡与输入卡 (照安卓琉璃 LiuliChat.kt / ChatComposer.kt, #417): 圆角 16, 连发组内靠头像一角 6, 组首该角 0 接顶部尾巴 (10x17);
-   对方是比底亮一档的面, 自己是主色容器色; ink 皮肤主色是黑白, 改用 info 蓝 (同图表第一系列) */
+/* 琉璃主色 (安卓 Aioa.colors.accent): 选中行, 自己的气泡; ink 皮肤主色是黑白, 改用 info 蓝 (同图表第一系列) */
 :root {
-  --chat-accent: var(--brand);
+  --aioa-accent: var(--brand);
+}
+[data-theme="ink"] {
+  --aioa-accent: var(--info);
+}
+/* 切换弹层的当前项目 (照安卓 WorkspaceTree 的 TreeLine, #437): 主色 16% 淡底 (Liuli.SELECTED_ALPHA), 不描边不发光, ✓ 用主色 */
+.aioa-current {
+  background: color-mix(in oklab, var(--aioa-accent) 16%, transparent);
+  box-shadow: none;
+}
+.aioa-current-mark {
+  color: var(--aioa-accent);
+}
+/* 聊天气泡与输入卡 (照安卓琉璃 LiuliChat.kt / ChatComposer.kt, #417): 圆角 16, 连发组内靠头像一角 6, 组首该角 0 接顶部尾巴 (10x17);
+   对方是比底亮一档的面, 自己是主色容器色 */
+:root {
+  --chat-accent: var(--aioa-accent);
   --chat-shadow: oklch(0 0 0 / 0.1);
 }
 .dark {
   --chat-shadow: oklch(0 0 0 / 0.32);
-}
-[data-theme="ink"] {
-  --chat-accent: var(--info);
 }
 .aioa-msg-bubble {
   --chat-bg: var(--muted);
