@@ -67,6 +67,12 @@
   - `?mock=ctx`: 外接令牌页。
   - `?mock=settings`: 整个外壳 (应用侧栏 + 栏), 主人账号, 默认 `#/me/prompts` (#393); `&hash=%23/chat/_ws/w:hxoa` 看别的页, `&open=switch` 开切换器, `&menu=<工作区 id>` 再开工作区菜单; 头像用仓库里的真头像图。设置页的导航宽 208px (与 Agent GUI 设置导航同), 内容区占满剩下的宽度, 宽页 (提示词, 插件) 不限宽; 截 1280 与 1920。
   - `?chatmock` (群内 Agent 协作, 见上一节, `&join` 看 "发言即加入")。
+  - `?mock=bell&bell=collab|data`: 顶栏铃铛弹层 (#270)。
+
+## 铃铛 (#270)
+
+- 顶栏右上 `ui/bell/Bell.tsx`, 弹层 `KitTabs` 两道 协作 | 数据, 开着哪一道记在查询串 `?bell=` (`ui/bell/use-bell.ts`)。分道只调协议 `laneOf`, 分组置顶与角标只调 `dataGroups` / `bellCount`; 纯逻辑 `core/bell-model.ts`, 自测 `core/bell-model.check.ts`, 假数据 `core/bell-mock.ts`。
+- 协作: 等我回答的任务, 成员发的 need_me 事件, 有人 @我 的会话; 数据: 总览各层里推送源发的事件与报告 (按来源分组, critical / warning 置顶, 点开可确认), 主人还有每个指标的最新值 (`GET metrics/latest` 不带 subjects, 一格一个指标)。
 
 ## 界面只用这些组件 (硬性)
 
@@ -114,6 +120,7 @@ cd client/web && for f in src/agentgui/*.check.ts; do node --import tsx "$f"; do
 cd client/web && node --import tsx src/core/pview.check.ts && node --import tsx src/ui/pview/render.check.tsx  # 插件界面 (#209)
 cd client/web && for f in src/core/projects.check.ts src/core/notify.check.ts src/ui/chat-list/layout.check.ts src/ui/project/admin.check.ts src/ui/chat/collab.check.ts src/ui/me/ctx/ctx.check.ts src/ui/shell/project-tree.check.ts; do node --import tsx "$f"; done  # 项目与提醒 (#345), 侧栏项目树 (#399)
 cd client/web && node --import tsx src/ui/chat/collab.check.ts  # 引用即 @, @ 分组, 处理中与在读 (#351)
+cd client/web && node --import tsx src/core/bell-model.check.ts  # 铃铛两道 (#270)
 npm run build -w client/web
 ```
 
