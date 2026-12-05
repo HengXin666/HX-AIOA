@@ -10,17 +10,23 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.hengxin.aioa.data.MessageDb
+import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.CheckItem
 import com.hengxin.aioa.kit.CodeBlock
-import com.hengxin.aioa.kit.KitActions
+import com.hengxin.aioa.kit.ConfirmDialog
+import com.hengxin.aioa.kit.ConfirmTone
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.HxButton
+import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.KitBlock
-import com.hengxin.aioa.kit.KitButton
-import com.hengxin.aioa.kit.KitField
-import com.hengxin.aioa.kit.KitFieldType
-import com.hengxin.aioa.kit.KitForm
 import com.hengxin.aioa.kit.KitNotice
 import com.hengxin.aioa.kit.KitPage
 import com.hengxin.aioa.kit.KitQuiet
 import com.hengxin.aioa.kit.KitTone
+import com.hengxin.aioa.kit.MenuRow
+import com.hengxin.aioa.kit.MetaChevron
+import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.TextDialog
 import com.hengxin.aioa.proto.CtxFilter
 import com.hengxin.aioa.proto.CtxFilterEngine
 import com.hengxin.aioa.proto.CtxMsg
@@ -29,12 +35,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val F_NAME = "name"
-private const val F_ROOM = "room"
 private const val PREVIEW_COUNT = 20
 private const val PREVIEW_ROOMS = 8
+private const val NAME_LABEL = "名称"
 
-/** 过滤器编辑: 名称, 规则 (按顺序执行), 用所选群的最近消息预览过滤后 Agent 读到的样子。 */
+private sealed interface FilterDialog {
+    data object Rename : FilterDialog
+    data class Rule(val index: Int) : FilterDialog
+    data object Delete : FilterDialog
+}
+
+/** 过滤器编辑 (#387): 名称与每条规则一行只显示当前值, 点开用对话框 / 弹层改; 预览用所选群的最近消息; 页头一个保存。 */
 @Composable
 fun CtxFilterEditor(
     api: CtxApi,
@@ -49,41 +60,57 @@ fun CtxFilterEditor(
     var name by remember(filter) { mutableStateOf(filter?.name.orEmpty()) }
     val rules = remember(filter) { mutableStateListOf<RuleDraft>().apply { addAll(filter?.rules.orEmpty().map { RuleDraft.of(it) }) } }
     var err by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    var dialog by remember { mutableStateOf<FilterDialog?>(null) }
     val draft = CtxFilter(id, name.trim(), rules.mapNotNull { it.rule() })
-    KitPage(filter?.name ?: "新建过滤器", subtitle = "过滤器 · 规则按顺序执行, 去掉 / 屏蔽命中即停", onBack = onBack) {
-        KitForm(listOf(KitField(F_NAME, "名称", placeholder = "如 不给外人看的")), mapOf(F_NAME to name), { _, v -> name = v.toString() })
-        if (rules.isEmpty()) KitQuiet("还没有规则, 什么都不过滤", icon = FILTER_ICON)
-        rules.forEachIndexed { i, r ->
-            KitBlock("规则 ${i + 1} · ${actionLabel(r.action)}", icon = FILTER_ICON, action = "删除", onAction = { rules.removeAt(i) }) {
-                KitForm(r.fields(), r.values(), { k, v -> rules[i] = r.set(k, v) })
-                r.problem()?.let { KitNotice(it, KitTone.Warning) }
+    val save: () -> Unit = {
+        val bad = rules.firstNotNullOfOrNull { it.problem() }
+        when {
+            draft.name.isEmpty() -> err = "给过滤器起个名字"
+            bad != null -> err = bad
+            else -> {
+                saving = true
+                scope.launch {
+                    api.saveFilter(draft).onSuccess { err = null; onSaved() }.onFailure { err = it.message }
+                    saving = false
+                }
             }
         }
-        KitActions(listOf(KitButton("添加规则", icon = "plus") { done -> rules.add(RuleDraft()); done() }), small = true)
-        Preview(draft, rooms)
+    }
+    KitPage(filter?.name ?: "新建过滤器", subtitle = "过滤器 · 规则按顺序执行, 去掉 / 屏蔽命中即停", onBack = onBack, actions = {
+        HxButton("保存", save, size = HxButtonSize.Sm, icon = "check", loading = saving)
+    }) {
         err?.let { KitNotice(it, KitTone.Danger, title = "没有保存") }
-        val buttons = listOfNotNull(
-            KitButton("保存", KitTone.Primary, icon = "check") { done ->
-                val bad = rules.firstNotNullOfOrNull { it.problem() }
-                when {
-                    draft.name.isEmpty() -> { err = "给过滤器起个名字"; done() }
-                    bad != null -> { err = bad; done() }
-                    else -> scope.launch {
-                        api.saveFilter(draft).onSuccess { err = null; onSaved() }.onFailure { err = it.message }
-                        done()
-                    }
-                }
-            },
-            filter?.let {
-                KitButton("删除", KitTone.Danger, confirm = if (usedBy > 0) "$usedBy 个令牌在用它, 服务端会拒绝删除。" else "删除这个过滤器?", icon = "trash-2") { done ->
-                    scope.launch {
-                        api.deleteFilter(it.id).onSuccess { err = null; onSaved() }.onFailure { e -> err = e.message }
-                        done()
-                    }
-                }
-            },
-        )
-        KitActions(buttons)
+        KitBlock(null) {
+            MetaRow(NAME_LABEL, status = name.ifEmpty { "未命名" }, lead = { GlassGlyph(FILTER_ICON) }, end = { MetaChevron() }, onClick = { dialog = FilterDialog.Rename })
+        }
+        KitBlock("规则", icon = FILTER_ICON, count = rules.size, action = "添加", onAction = { rules.add(RuleDraft()); dialog = FilterDialog.Rule(rules.lastIndex) }) {
+            if (rules.isEmpty()) KitQuiet("还没有规则, 什么都不过滤", icon = FILTER_ICON)
+            rules.forEachIndexed { i, r ->
+                MetaRow(
+                    "${i + 1} · ${actionLabel(r.action)}", r.summary(), status = if (r.problem() != null) "没填完" else "",
+                    statusColor = Aioa.colors.warning, end = { MetaChevron() }, onClick = { dialog = FilterDialog.Rule(i) },
+                )
+            }
+        }
+        Preview(draft, rooms)
+        if (filter != null) KitBlock(null) {
+            MetaRow("删除过滤器", titleColor = Aioa.colors.danger, lead = { GlassGlyph("trash-2", Aioa.colors.danger) }, onClick = { dialog = FilterDialog.Delete })
+        }
+    }
+    when (val d = dialog) {
+        FilterDialog.Rename -> TextDialog(true, NAME_LABEL, name, { name = it.trim() }, { dialog = null }, label = NAME_LABEL, placeholder = "如 不给外人看的")
+        is FilterDialog.Rule -> rules.getOrNull(d.index)?.let { r ->
+            RuleSheet(d.index + 1, r, { rules[d.index] = it }, { rules.removeAt(d.index); dialog = null }) { dialog = null }
+        }
+        FilterDialog.Delete -> filter?.let { f ->
+            ConfirmDialog(
+                true, "删除过滤器", { api.deleteFilter(f.id).onSuccess { err = null; onSaved() }.getOrThrow() }, { dialog = null },
+                description = if (usedBy > 0) "$usedBy 个令牌在用它, 服务端会拒绝删除。" else "删除 \"${f.name}\"? 不能恢复。",
+                confirmLabel = "删除", tone = ConfirmTone.Destructive,
+            )
+        }
+        null -> Unit
     }
 }
 
@@ -105,7 +132,9 @@ private fun Preview(filter: CtxFilter, rooms: List<CtxScopeOption>) {
             KitQuiet("本机还没有群消息可预览", icon = "inbox")
             return@KitBlock
         }
-        KitForm(listOf(KitField(F_ROOM, "群", KitFieldType.Select, options = picks.map { it.scope.target to it.title })), mapOf(F_ROOM to room), { _, v -> room = v.toString() })
+        MenuRow("群", picks.firstOrNull { it.scope.target == room }?.title.orEmpty()) { shut ->
+            picks.forEach { p -> CheckItem(p.title, p.scope.target == room, { room = p.scope.target; shut() }) }
+        }
         val shown = CtxFilterEngine.applyAll(raw, filter)
         if (shown.isEmpty()) KitQuiet(if (raw.isEmpty()) "这个群本机没有消息" else "全部被去掉了", icon = "eye-off")
         else CodeBlock(shown.joinToString("\n") { ctxLine(it) }, title = "过滤后 ${shown.size} / ${raw.size} 条", lineNumbers = false, wrap = true)
