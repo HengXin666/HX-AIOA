@@ -35,10 +35,13 @@ export function canRecall(p: Pick<MsgPermsInput, "seq" | "ts" | "mine" | "role" 
 
 export const deleteKind = (role: RoomRole | undefined, accountOwner: boolean): DeleteKind => (isGroupAdmin(role, accountOwner) ? "server" : "local");
 
+// 收藏按账号存 (服务端 #429), 人人都能收藏; 多选底栏与单条菜单同一个口径
+export const canFavorite = (): boolean => true;
+
 export function msgPerms(p: MsgPermsInput): MsgPerms {
   return {
-    // 收藏按账号存, 人人都能收藏; 存网盘时子号存进主人授权的文件夹, 没有可写授权由服务端回 403 说明
-    favorite: true,
+    // 存网盘时子号存进主人授权的文件夹, 没有可写授权由服务端回 403 说明
+    favorite: canFavorite(),
     drive: p.hasFile,
     recall: canRecall(p),
     delete: deleteKind(p.role, p.accountOwner),

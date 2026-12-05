@@ -1,10 +1,11 @@
-import { QUERY_BEFORE, QUERY_LIMIT, type ProjectsView } from "@hx-aioa/protocol";
+import { QUERY_BEFORE, QUERY_LIMIT, type ProjectsView, type TaskSnapshot } from "@hx-aioa/protocol";
 import { useTheme } from "@hx/ui/theme";
 import { Toaster } from "@hx/ui/ui/sonner";
 import { TooltipProvider } from "@hx/ui/ui/tooltip";
 import { useEffect, useState } from "react";
 import { refresh } from "../../core/auth";
 import { chats } from "../../core/chats";
+import { feed } from "../../core/feed";
 import { STORAGE_REFRESH } from "../../core/constants";
 import { link } from "../../core/link";
 import { presence } from "../../core/presence";
@@ -90,6 +91,40 @@ const VIEW: ProjectsView = JOIN
   ? { ...MOCK_PROJECTS, projects: MOCK_PROJECTS.projects.map((p) => (p.id === "j:qa" ? { ...p, chats: [...p.chats, { channel: CH, ord: 9 }] } : p)) }
   : { ...MOCK_PROJECTS, projects: MOCK_PROJECTS.projects.map((p) => (p.id === "j:dev" ? { ...p, chats: [...p.chats, { channel: CH, ord: 9 }] } : p)) };
 
+// &tasks=<n> (#416 P0-5): 本群 n 个等你确认的任务 (0 = 只有运行中的), 一个运行中, 一个在别的群 (不该出现); 点键的帧记在 window.__acts, 0.4 秒后回执并把任务记为完成
+const TASKS = Q.has("tasks") ? Math.max(0, Number(Q.get("tasks")) || 0) : -1;
+const task = (id: string, p: Partial<TaskSnapshot>): TaskSnapshot => ({ id, agent: "构建机器人", title: id, state: "waiting", created: NOW - 9 * MIN, updated: NOW - MIN, ...p });
+const WAITING: TaskSnapshot[] = [
+  task("t-rm", { title: "清理旧构建产物", summary: "磁盘只剩 2 GB, 删掉 30 天前的构建目录", subject: "build-server", prompt: { id: "p", question: "rm -rf /srv/builds/2026-10-*", options: [{ id: "once", label: "批准一次", style: "primary" }, { id: "reject", label: "拒绝" }, { id: "session", label: "本会话都允许" }, { id: "always", label: "一直允许", style: "danger" }], danger: true }, updated: NOW - 2 * MIN }),
+  task("t-pr", { agent: MOCK_BOTS[0]!.name, title: "提交 PR: 缓存键改按 lockfile", prompt: { id: "p", question: "推送分支 fix/cache-key 并开 PR?", options: [] }, updated: NOW - 4 * MIN }),
+  task("t-dep", { title: "升级依赖", prompt: { id: "p", question: "把 vite 从 6.0 升到 6.2?", options: [{ id: "approve", label: "升级" }, { id: "reject", label: "先不" }] }, updated: NOW - 6 * MIN }),
+  task("t-old", { title: "发版通知", prompt: { id: "p", question: "群发发版通知?", options: [], expired: true }, updated: NOW - 8 * MIN }),
+];
+const MOCK_TASKS: [TaskSnapshot, string][] = TASKS < 0 ? [] : [
+  ...WAITING.slice(0, TASKS).map((t): [TaskSnapshot, string] => [t, CH]),
+  [task("t-run", { state: "running", title: "跑回归测试", step: "e2e 3/5: 群聊页", progress: 0.6 }), CH],
+  [task("t-else", { title: "别的群的任务", prompt: { id: "p", question: "不该出现", options: [] } }), "other-room"],
+];
+const taskEv = ([t, channel]: [TaskSnapshot, string]) => ({ id: `task:${t.id}`, seq: 0, ts: t.updated, kind: "task", channel, priority: t.state === "waiting" ? "need_me" : "happening", source: src(`agent:${t.agent}`, t.agent, "agent"), data: t });
+function mockTasks(): void {
+  if (TASKS < 0) return;
+  const w = window as unknown as { __acts: unknown[] };
+  w.__acts = [];
+  const write = link.write.bind(link);
+  link.write = (frame: object) => {
+    const f = frame as { t?: string; aid?: string; taskId?: string; kind?: string };
+    if (f.t !== "act") return write(frame);
+    w.__acts.push(frame);
+    setTimeout(() => {
+      link.frames.emit({ t: "act_ok", aid: f.aid, state: "ok" });
+      const t = MOCK_TASKS.find(([x]) => x.id === f.taskId)?.[0];
+      if (t) link.frames.emit({ t: "task", task: { ...t, state: f.kind === "reject" ? "cancelled" : "done", updated: Date.now() } });
+    }, 400);
+    return true;
+  };
+  link.frames.emit({ t: "overview", overview: { generatedAt: NOW, tasks: MOCK_TASKS.map(([t]) => t), layers: { need_me: MOCK_TASKS.map((x) => ({ ev: taskEv(x), count: 1, ids: [`task:${x[0].id}`] })) } } });
+}
+
 function route(url: URL): unknown {
   const path = url.pathname;
   if (path.endsWith("/auth/refresh")) return { access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user: ME };
@@ -143,6 +178,7 @@ export default function ChatHarness() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const off = presence.attach();
+    const offFeed = feed.attach();
     let offChats = () => undefined as void;
     void refresh()
       .then(() => {
@@ -155,11 +191,13 @@ export default function ChatHarness() {
         projects.enter(JOIN ? "j:qa" : "j:dev");
         // 群 Agent 在听, 小明的助手被 @ 后处理中 (服务端 /ctx/working 走 typing, 120 秒后自己消失)
         link.frames.emit({ t: "presence", channel: CH, listening: [{ id: "agent:k1", name: "构建机器人" }], typing: [{ id: MOCK_BOTS[0]!.id, name: MOCK_BOTS[0]!.name, until: Date.now() + 120_000 }] });
+        mockTasks();
         setReady(true);
         if (INCOMING) setTimeout(incoming, 800);
       });
     return () => {
       off();
+      offFeed();
       offChats();
     };
   }, []);
