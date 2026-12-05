@@ -41,7 +41,7 @@ private fun adminProj(id: String, ws: String, name: String, ord: Int, chats: Lis
 val ADMIN_VIEW = ProjectsView(
     listOf(
         WorkspaceView(NOVICE_WORKSPACE_ID, NOVICE_WORKSPACE_NAME, true, 0, true, true, CreateOption.NO, CreateProjectMode.NONE),
-        WorkspaceView(ADMIN_WS, "HX-AIOA", false, 1, true, true, CreateOption.APPROVAL, CreateProjectMode.APPROVAL),
+        WorkspaceView(ADMIN_WS, "HX-AIOA", false, 1, true, true, CreateOption.APPROVAL, CreateProjectMode.APPROVAL, icon = SHOT_WS_ICON),
         WorkspaceView("w:home", "家里", false, 2, true, true, CreateOption.DIRECT, CreateProjectMode.ANYONE),
     ),
     listOf(
@@ -80,25 +80,34 @@ fun NewProjectShot() = ShotDialog({ HomePage(HomeState(project = SHOT_PROJECT)) 
 /** 同 App WorkspacesPage (母号视角): 右上 + 新建, 一行一个工作区 (次行项目数, 右侧待审批数), 点进工作区设置。 */
 @Composable
 fun WorkspacesShot() {
-    AdminFrame("工作区", PageAction("新建", "plus") {}) {
+    ShotFaces { AdminFrame("工作区", PageAction("新建", "plus") {}) {
         AdminGroup {
             ADMIN_VIEW.managed().forEach { w ->
                 val pend = ADMIN_VIEW.pending(w.id).size
                 MetaRow(
-                    w.name, "${ADMIN_VIEW.projectCount(w.id)} 个项目", lead = { GlassGlyph("folder") },
+                    w.name, "${ADMIN_VIEW.projectCount(w.id)} 个项目", lead = { WsFace(w.icon.orEmpty(), w.name, META_LEAD) },
                     status = if (pend > 0) "$pend 个待审批" else "", statusColor = Aioa.colors.warning, end = { MetaChevron() },
                 )
             }
         }
-    }
+    } }
 }
 
-/** 同 App WorkspaceSettingsPage: 基本 (名称, 谁能新建项目菜单), 成员 (+, 行 ⋯), 待审批项目 (行 ⋯), 最底删除工作区。 */
+/** 工作区图标要的吉祥物与自选图, 同首页截图。 */
+@Composable
+private fun ShotFaces(content: @Composable () -> Unit) = CompositionLocalProvider(
+    LocalMascot provides { key, size -> ConvAvatar(mascot(key.hashCode() and 0xFF), key, size = size) },
+    LocalIconImage provides shotIconImage,
+    content = content,
+)
+
+/** 同 App WorkspaceSettingsPage: 基本 (图标, 名称, 谁能新建项目菜单), 成员 (+, 行 ⋯), 待审批项目 (行 ⋯), 最底删除工作区。 */
 @Composable
 fun WorkspaceSettingsShot() {
     val w = ADMIN_VIEW.workspaces.first { it.id == ADMIN_WS }
-    AdminFrame("工作区设置") {
+    ShotFaces { AdminFrame("工作区设置") {
         AdminGroup("基本") {
+            MetaRow("图标", status = if (w.icon == null) "默认" else "自选", lead = { WsFace(w.icon.orEmpty(), w.name, META_LEAD) }, end = { MetaChevron() })
             MetaRow("名称", status = w.name, end = { MetaChevron() })
             MenuRow("谁能新建项目", createModeLabel(w.createProject ?: CreateProjectMode.NONE), enabled = w.createEditable()) {}
         }
@@ -115,5 +124,5 @@ fun WorkspaceSettingsShot() {
             }
         }
         AdminGroup { DangerRow("删除工作区") }
-    }
+    } }
 }

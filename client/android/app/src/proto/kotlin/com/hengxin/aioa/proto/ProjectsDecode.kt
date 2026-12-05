@@ -51,6 +51,7 @@ object ProjectsDecode {
             manage = o.optBoolean("manage"),
             create = create,
             createProject = wireOf<CreateProjectMode>(o.optString("createProject")),
+            icon = o.str("icon"),
         )
     }
 

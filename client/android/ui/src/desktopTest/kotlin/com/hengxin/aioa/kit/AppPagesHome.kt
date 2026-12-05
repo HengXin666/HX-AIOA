@@ -106,7 +106,10 @@ data class HomeState(
     val sheet: Island? = null,
     val activityOpen: Boolean = false,
     val pinsOpen: Boolean = false,
-    val filter: WsFilter = WsFilter.ALL,
+    val closed: Set<String> = emptySet(),
+    val expanded: Set<String> = emptySet(),
+    // 换图标弹层开着的工作区 (盖在切换弹层的位置)
+    val picker: String? = null,
     val tab: WsTab = WsTab.PROJECTS,
     val project: String = DM_PROJECT_ID,
     val swiped: String? = null,
@@ -121,6 +124,7 @@ fun HomePage(state: HomeState) {
     CompositionLocalProvider(
         LocalMascot provides { key, size -> ConvAvatar(mascot(key.hashCode() and 0xFF), key, size = size) },
         LocalLiuli provides true,
+        LocalIconImage provides shotIconImage,
     ) { HomeBody(state) }
 }
 
@@ -177,7 +181,7 @@ private fun BoxScope.SheetLayer(sheet: Island, s: HomeState) {
     ) {
         when (sheet) {
             Island.Start -> NewSheetBody()
-            Island.Switch -> SwitchSheetBody(s.filter, s.tab, s.project)
+            Island.Switch -> s.picker?.let { IconPickerBody(it) } ?: SwitchSheetBody(s.tab, s.project, s.closed, s.expanded)
             Island.Bell -> BellSheetBody()
         }
     }

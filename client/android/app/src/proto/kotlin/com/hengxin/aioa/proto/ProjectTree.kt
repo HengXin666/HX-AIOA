@@ -8,9 +8,8 @@ import com.hengxin.aioa.kit.WsTree
 // 项目之间绝对隔离 (#334): 首页永远在一个项目里 (私聊或 ProjectsView 的项目), 没有跨项目的全部会话
 // 没有未归类 (#354): 服务端把没位置的群收进我的项目, 客户端不再单列
 private const val OTHER_WORKSPACE = "其它"
-private const val ICON_DM = "message-circle"
-// 文件夹只代表工作区, 项目用 layers
-private const val ICON_PROJECT = "layers"
+// 项目没有自选图标, 行上画吉祥物 (空引用); 工作区用协议里的 icon (#399)
+private const val NO_ICON = ""
 
 fun accessLabel(a: ProjectAccess): String = when (a) {
     ProjectAccess.PUBLIC -> "公开"
@@ -50,14 +49,14 @@ fun ProjectsView.homeChannels(id: String, mine: Collection<String>): List<String
 
 /**
  * 切换树: 固定行 私聊; 工作区按 ord, 其下项目按 ord, 私聊不进工作区。没有跨项目的 "全部会话" 行。
- * latest 是我的群 channel -> 最近一条的时间; current 是当前项目 id。
+ * latest 是我的群 channel -> 最近一条的时间; unread 是 channel -> 未读数 (项目里合计); current 是当前项目 id。
  */
-fun ProjectsView.switchTree(latest: Map<String, Long>, current: String): WsTree {
+fun ProjectsView.switchTree(latest: Map<String, Long>, current: String, unread: Map<String, Int> = emptyMap()): WsTree {
     val starred = stars.filter { it.k == StarKind.PROJECT }.map { it.id }.toSet()
     val dms = latest.filterKeys { it.startsWith(DM_PREFIX) }
-    val fixed = listOf(WsProject(DM_PROJECT_ID, titleOf(DM_PROJECT_ID), ICON_DM, "${dms.size} 个单聊", starred = DM_PROJECT_ID in starred, current = current == DM_PROJECT_ID, latest = dms.values.maxOrNull() ?: 0L))
+    val fixed = listOf(WsProject(DM_PROJECT_ID, titleOf(DM_PROJECT_ID), NO_ICON, "${dms.size} 个单聊", starred = DM_PROJECT_ID in starred, current = current == DM_PROJECT_ID, latest = dms.values.maxOrNull() ?: 0L, unread = dms.keys.sumOf { unread[it] ?: 0 }))
     fun row(p: ProjectView) = WsProject(
-        p.id, p.name, ICON_PROJECT,
+        p.id, p.name, NO_ICON,
         "${p.chats.size} 个群" + if (p.joined) "" else " · 未加入",
         tag = accessLabel(p.access).takeIf { p.access != ProjectAccess.WORKSPACE },
         pending = p.status == ProjectStatus.PENDING,
@@ -65,9 +64,10 @@ fun ProjectsView.switchTree(latest: Map<String, Long>, current: String): WsTree 
         starred = p.id in starred,
         current = p.id == current,
         latest = p.chats.maxOfOrNull { latest[it.channel] ?: 0L } ?: 0L,
+        unread = p.chats.sumOf { unread[it.channel] ?: 0 },
     )
     val byWs = projects.filter { it.id != DM_PROJECT_ID }.sortedBy { it.ord }.groupBy { it.workspace }
-    val known = workspaces.sortedBy { it.ord }.mapNotNull { w -> byWs[w.id]?.let { WsGroup(w.id, w.name, it.map(::row)) } }
+    val known = workspaces.sortedBy { it.ord }.mapNotNull { w -> byWs[w.id]?.let { WsGroup(w.id, w.name, it.map(::row), w.icon.orEmpty(), w.manage) } }
     val have = workspaces.map { it.id }.toSet()
     val orphans = byWs.filterKeys { it !in have }.values.flatten()
     val groups = if (orphans.isEmpty()) known else known + WsGroup(OTHER_WORKSPACE, OTHER_WORKSPACE, orphans.map(::row))
