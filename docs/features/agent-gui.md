@@ -77,7 +77,7 @@ curl -fsSL -A hx-aioa-agent/1 https://你的域名/install.sh | sh -s -- --serve
 
 ## 7. 和 t3code 的区别
 
-t3code 要在本机另起一个本地服务 (它的 server), 再用浏览器或桌面端连。这里不用: 探针就是本地后端, 和资源监控, 终端是同一个进程, 同一套安装与 key; Hub 只负责配对与转发审批, 工作模式浏览器直连探针。
+t3code 要在本机另起一个本地服务 (它的 server), 再用浏览器或桌面端连。这里不用: 探针就是本地后端, 和资源监控, 终端是同一个进程, 同一套安装与 key; Hub 只负责配对与转发审批, 工作模式浏览器直连探针。各客户端怎么接 (t3code 的驱动 vs 我们的 ACP 探针, 如何新增一个) 见 [agent-clients.md](../design/agent-clients.md)。
 
 ## 8. 跨平台 CI (录制回放)
 

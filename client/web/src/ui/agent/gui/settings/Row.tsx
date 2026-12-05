@@ -4,12 +4,15 @@ import { RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
 
 // 设置分区卡片 (同 t3code SettingsSection)
-export function Section({ title, children, sub }: { title: string; sub?: string; children: ReactNode }) {
+export function Section({ title, children, sub, action }: { title: string; sub?: string; action?: ReactNode; children: ReactNode }) {
   return (
     <Card className="flex flex-col gap-3 p-4">
-      <div>
-        <h3 className="text-base font-semibold text-foreground">{title}</h3>
-        {sub && <p className="text-xs text-muted-foreground">{sub}</p>}
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <h3 className="text-base font-semibold text-foreground">{title}</h3>
+          {sub && <p className="text-xs text-muted-foreground">{sub}</p>}
+        </div>
+        {action}
       </div>
       {children}
     </Card>
