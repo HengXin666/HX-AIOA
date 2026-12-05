@@ -4,10 +4,10 @@ import { ChevronDown } from "lucide-react";
 import type { ReactNode } from "react";
 
 /** 设置行: 左边名称与次行, 右边当前值; 点整行弹菜单改 (#344 "分组行显示当前值, 点开改")。 */
-export function MenuRow({ title, sub, value, mark, children }: { title: string; sub?: ReactNode; value: ReactNode; mark?: string; children: ReactNode }) {
+export function MenuRow({ title, sub, value, mark, inset = true, children }: { title: string; sub?: ReactNode; value: ReactNode; mark?: string; inset?: boolean; children: ReactNode }) {
   return (
     <DropdownMenu>
-      <Item size="sm" className="-mx-2">
+      <Item size="sm" className={inset ? "-mx-2" : undefined}>
         <ItemContent>
           <ItemTitle>
             <DropdownMenuTrigger asChild>
