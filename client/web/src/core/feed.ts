@@ -2,6 +2,7 @@ import type { AgentStatus, Envelope, Overview, OverviewItem, Priority, TaskSnaps
 import { ACT_QUEUED, AID_LENGTH, LAYER_MAX, TXT_ACT_FAILED, TXT_ACT_OFFLINE, TXT_ACT_QUEUED } from "./constants";
 import { Emitter } from "./emitter";
 import { link } from "./link";
+import { noteChannels, placedEv, placedTask, taskOf } from "./task-channel";
 
 type Layers = Partial<Record<Priority, OverviewItem[]>>;
 export type FeedSnapshot = {
@@ -12,26 +13,11 @@ export type FeedSnapshot = {
   agents: AgentStatus[];
   // taskId -> 已提交还没回执的选项
   pending: Record<string, string>;
-  // taskId -> 任务事件所在的会话 (事件带 channel 时): 群聊页据此挂审批卡与工作轨 (#416, 对照安卓 FeedState.taskChannel)
+  // taskId -> 任务所在的会话 (任务快照或事件带 channel 时, G11): 群聊页据此挂审批卡与工作轨 (#416, 对照安卓 FeedState.taskChannel)
   taskChannel: Record<string, string>;
   notice: string | null;
   version: number;
 };
-
-// 任务事件的任务在 data 里 (kind task); 旧帧放在 task 字段
-const taskOf = (ev: Envelope): TaskSnapshot | undefined => (ev.kind === "task" ? ev.data : (ev as { task?: TaskSnapshot }).task);
-
-// 记下任务所在的会话; 没变就返回原表, 免得白白重绘
-function noteChannels(map: Record<string, string>, evs: readonly Envelope[]): Record<string, string> {
-  let next = map;
-  for (const ev of evs) {
-    const t = taskOf(ev);
-    if (!t || !ev.channel || next[t.id] === ev.channel) continue;
-    if (next === map) next = { ...map };
-    next[t.id] = ev.channel;
-  }
-  return next;
-}
 
 const EMPTY: FeedSnapshot = { loaded: false, generatedAt: 0, layers: {}, tasks: {}, agents: [], pending: {}, taskChannel: {}, notice: null, version: 0 };
 
@@ -95,19 +81,19 @@ class FeedStore {
   private apply(o: Overview): void {
     const tasks: Record<string, TaskSnapshot> = {};
     for (const t of o.tasks) tasks[t.id] = t;
-    const evs = Object.values(o.layers).flatMap((l) => (l ?? []).map((it) => it.ev));
-    this.set({ loaded: true, generatedAt: o.generatedAt, layers: o.layers, tasks, taskChannel: noteChannels(this.snap.taskChannel, evs) });
+    const evs = Object.values(o.layers).flatMap((l) => (l ?? []).map((it) => placedEv(it.ev)));
+    this.set({ loaded: true, generatedAt: o.generatedAt, layers: o.layers, tasks, taskChannel: noteChannels(this.snap.taskChannel, [...evs, ...o.tasks.map(placedTask)]) });
   }
 
   private putTask(t: TaskSnapshot): void {
-    this.set({ tasks: { ...this.snap.tasks, [t.id]: t } });
+    this.set({ tasks: { ...this.snap.tasks, [t.id]: t }, taskChannel: noteChannels(this.snap.taskChannel, [placedTask(t)]) });
   }
 
   // 同 id 整体替换; 已恢复的 "需要我" 移到 "正在发生"; 每层只留最新若干条
   private merge(ev: Envelope): void {
     const task = taskOf(ev);
     const tasks = task ? { ...this.snap.tasks, [task.id]: task } : this.snap.tasks;
-    const taskChannel = noteChannels(this.snap.taskChannel, [ev]);
+    const taskChannel = noteChannels(this.snap.taskChannel, [placedEv(ev)]);
     if (ev.kind === "metric") return task ? this.set({ tasks, taskChannel }) : undefined;
     const layers: Layers = {};
     for (const [k, v] of Object.entries(this.snap.layers) as [Priority, OverviewItem[]][]) layers[k] = v.filter((it) => it.ev.id !== ev.id);

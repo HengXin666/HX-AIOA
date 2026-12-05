@@ -39,6 +39,8 @@ data class TaskSnapshot(
     val error: String?,
     val created: Long,
     val updated: Long,
+    /** 任务所在的群 (G11): 任务事件落进的群, 只由服务端填写。 */
+    val channel: String? = null,
 )
 
 /** 统一事件信封。data 按 kind 拆开: event/report 用 title 等, metric 用 values, task 用 task。 */

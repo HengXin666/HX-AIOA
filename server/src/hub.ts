@@ -136,7 +136,7 @@ export class Hub extends DurableObject<Env> {
     const files = new FileStore(sql, env.FILES, Drive.from(env));
     const pipeline = new Pipeline(env, storage, store, config, metrics, sockets, this.timers, files, new SenderStore(sql));
     const spaces = new Spaces(storage);
-    const agents = new AgentService(new TaskStore(sql), sockets, pipeline, this.timers, spaces);
+    const agents = new AgentService(new TaskStore(sql), sockets, pipeline, this.timers, spaces, (id) => store.get(id)?.channel);
     const registry = new Registry(sql);
     const terms = new Terminals(all, () => env.TOKEN_SECRET || env.AUTH_TOKEN, (text, loud) => termAudit(this.core, text, loud));
     const checkPassword = async (id: string, pw: string) => verifyPassword(pw, this.acct().dir.passOf(id) ?? "");

@@ -34,6 +34,8 @@ export type TaskSnapshot = {
   prompt?: Prompt;
   result?: string;
   error?: string;
+  // 任务所在的群 (G11): 任务事件落进的群, 只由服务端填写; 两端据此在群里挂任务卡
+  channel?: string;
   created: number;
   updated: number;
 };
