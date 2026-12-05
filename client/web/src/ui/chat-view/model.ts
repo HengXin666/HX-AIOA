@@ -12,3 +12,10 @@ export type RunKey = { sender: string; ts: number; broken?: boolean };
 export function startsRun(prev: RunKey | undefined, cur: RunKey): boolean {
   return !prev || Boolean(prev.broken) || prev.sender !== cur.sender || cur.ts - prev.ts > GROUP_GAP_MS;
 }
+
+// 往上翻时的浮条与打开会话时的未读分隔线 (#399)
+export const TXT_TO_LATEST = "回到最新";
+export const TXT_NEW_BELOW = "以下为新消息";
+export const UNREAD_LINE_ID = "chat-unread-line";
+// 跳到第一条未读时最多往前取几页, 再多就停在能取到的最早处
+export const UNREAD_MAX_PAGES = 10;
