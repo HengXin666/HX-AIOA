@@ -12,11 +12,11 @@ import { groupOf, type Message } from "../../core/chats";
 import { chats } from "../../core/chats";
 import { composeBus } from "../../core/compose-bus";
 import { agentBus } from "../../core/agent-bus";
-import { shortTime } from "../ChatList";
 import { KitAvatar } from "../kit";
 import { CHAT_AVATAR_PX } from "../chat-view/model";
 import { AgentFace } from "./AgentFace";
 import { agentStatus } from "./agent-status";
+import { SenderFacts } from "./SenderFacts";
 
 const USER_PREFIX = "user:";
 
@@ -48,7 +48,7 @@ function whoOf(m: Message, mine: boolean): Who {
 }
 
 /**
- * 消息左边的头像 (仿 QQ): 点一下出资料卡 (头像, 名字, 身份, 最近发言, @TA / 复制名字 / Agent 设置);
+ * 消息左边的头像 (仿 QQ): 点一下出资料卡 (头像, 名字, 身份, 本群发言与共同群, Agent 的可读群与下次触发, @TA / 复制名字 / Agent 设置);
  * 右键出头像自己的菜单, 不会被当成右键消息。
  */
 export function SenderAvatar({ m, mine, face, name }: { m: Message; mine: boolean; face?: string; name: string }) {
@@ -106,12 +106,7 @@ export function SenderAvatar({ m, mine, face, name }: { m: Message; mine: boolea
             <p className="truncate text-xs text-muted-foreground">{who.sub}</p>
           </div>
         </div>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 px-4 py-3 text-xs">
-          <dt className="text-muted-foreground">来源</dt>
-          <dd className="truncate text-foreground">{m.source.id}</dd>
-          <dt className="text-muted-foreground">这条</dt>
-          <dd className="text-foreground">{shortTime(m.ts)}</dd>
-        </dl>
+        <SenderFacts m={m} channel={ch} uid={who.kind === "user" ? who.mention : undefined} agentIndex={who.agentIndex} />
         <div className="flex flex-wrap gap-2 px-4 pb-4">
           {who.mention && !mine && (
             <Button size="sm" className="flex-1" onClick={at}>
