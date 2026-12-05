@@ -17,6 +17,7 @@ import com.hengxin.aioa.proto.RowAct
 import com.hengxin.aioa.proto.canNotifyDomain
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.ChatPage
+import com.hengxin.aioa.ui.ListDialog
 import com.hengxin.aioa.ui.canNotifyGroup
 import com.hengxin.aioa.ui.chat.ROLE_ADMIN
 import com.hengxin.aioa.ui.chat.ROLE_OWNER

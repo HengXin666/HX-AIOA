@@ -184,7 +184,7 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
             modifier = Modifier.align(Alignment.BottomCenter),
         )
     } }
-    ListDialogs(chat, dialog, { dialog = it }) { id -> open(BusPage(BusPage.Kind.PROJECT, id)) }
+    ListDialogs(chat, dialog, { id -> open(BusPage(BusPage.Kind.PROJECT, id)) }) { dialog = it }
 }
 
 /** 离线条: 写明缓存到哪一刻, [重连] 后转圈到连上或 5 秒。 */

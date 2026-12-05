@@ -45,7 +45,8 @@ internal sealed interface ListDialog {
 }
 
 @Composable
-internal fun ListDialogs(model: ChatModel, dialog: ListDialog?, set: (ListDialog?) -> Unit, openProject: (String) -> Unit = {}) {
+// openProject: 域长按里的 "域设置" 推入项目设置, 只有首页给
+internal fun ListDialogs(model: ChatModel, dialog: ListDialog?, openProject: (String) -> Unit = {}, set: (ListDialog?) -> Unit) {
     val g = model.groups
     val close = { set(null) }
     when (val d = dialog) {
