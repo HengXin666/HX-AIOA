@@ -24,6 +24,7 @@ export * from "./v1/chat";
 export * from "./v1/chat-ext";
 export * from "./v1/room";
 export * from "./v1/projects";
+export * from "./v1/lane";
 export * from "./v1/files";
 export * from "./v1/drive";
 export * from "./v1/plugin";
