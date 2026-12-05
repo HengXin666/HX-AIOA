@@ -1,7 +1,7 @@
 // 群聊右栏与 "更多" 群信息页 (#412) 的纯逻辑: 地址, 按身份的可见性, 群文件, 旧右栏每一项的新位置; 不碰浏览器, 自测 model.check.ts
 
 export const INFO_SEG = "info";
-export const INFO_PAGES = ["members", "profile", "agents", "ext", "settings", "invite", "files", "search"] as const;
+export const INFO_PAGES = ["members", "profile", "agents", "ext", "settings", "invite", "files", "search", "mail"] as const;
 export type InfoPage = (typeof INFO_PAGES)[number];
 export const INFO_TITLE: Record<InfoPage, string> = {
   members: "群成员",
@@ -12,6 +12,7 @@ export const INFO_TITLE: Record<InfoPage, string> = {
   invite: "邀请成员",
   files: "群文件",
   search: "查找记录",
+  mail: "邮件设置",
 };
 export const INFO_ROOT_TITLE = "群信息";
 export const INFO_DM_TITLE = "聊天信息";
@@ -57,7 +58,7 @@ export const canEditProfile = (w: InfoWho): boolean => admin(w) && !w.dm;
 /** 群主 (母号) 在这里接入与管理云 Agent; 其余人只看在听的。 */
 export const canManageAgents = (w: InfoWho): boolean => w.accountOwner && !w.dm && !w.mail;
 
-export type InfoRow = "profile" | "notice" | "members" | "invite" | "search" | "files" | "favorites" | "agents" | "ext" | "settings";
+export type InfoRow = "profile" | "notice" | "members" | "invite" | "search" | "files" | "favorites" | "agents" | "ext" | "settings" | "mail";
 const ROWS: Record<InfoRow, (w: InfoWho) => boolean> = {
   profile: (w) => !w.dm,
   notice: (w) => !w.dm,
@@ -69,6 +70,7 @@ const ROWS: Record<InfoRow, (w: InfoWho) => boolean> = {
   agents: (w) => canManageAgents(w) || w.hasAgents,
   ext: (w) => !w.dm,
   settings: () => true,
+  mail: (w) => w.mail && w.accountOwner,
 };
 /** 群信息页的行 (按身份); 每行点开对应子页, 收藏打开原弹层。 */
 export const infoRows = (w: InfoWho): InfoRow[] => (Object.keys(ROWS) as InfoRow[]).filter((r) => ROWS[r](w));
@@ -83,6 +85,7 @@ export const ROW_PAGE: Record<InfoRow, InfoPage | null> = {
   agents: "agents",
   ext: "ext",
   settings: "settings",
+  mail: "mail",
 };
 /** 子页能不能打开: 有一行通向它才行 (直接打开别人看不到的子页时回群信息页)。 */
 export const pageAllowed = (w: InfoWho, page: InfoPage): boolean => infoRows(w).some((r) => ROW_PAGE[r] === page);
@@ -177,6 +180,7 @@ export const LEGACY: { item: string; was: (w: InfoWho) => boolean; at: Place }[]
   { item: "信息流展示", was: (w) => w.accountOwner && !w.mail, at: { page: "settings", row: "settings", setting: "feed" } },
   { item: "允许本地 Agent 读取", was: (w) => chatOwner(w) && !w.dm && !w.memo, at: { page: "settings", row: "settings", setting: "ctx" } },
   { item: "邀请链接与新账号加入工作区", was: (w) => (w.room || w.accountOwner) && !w.dm && !w.memo, at: { page: "invite", row: "invite" } },
+  { item: "邮件显示偏好与自动转发规则", was: (w) => w.mail && w.accountOwner, at: { page: "mail", row: "mail" } },
   { item: "清空聊天记录", was: (w) => w.accountOwner, at: { page: "root", danger: "clear" } },
   { item: "删除群", was: (w) => w.accountOwner && !w.memo && !w.mail, at: { page: "root", danger: "delete" } },
   { item: "退出群", was: (w) => !w.accountOwner && w.signedIn && w.room && !w.dm, at: { page: "root", danger: "leave" } },

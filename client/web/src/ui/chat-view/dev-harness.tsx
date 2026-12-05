@@ -25,9 +25,11 @@ import { sendersRoute } from "../chat/senders-mock";
 // 附件 (#416): &upload 时上传与发送走假服务端 (upload-mock.ts), 文件名带 slow 卡在中途, 带 fail 传到一半失败
 // 大图与卡片 (#416): &media 再来一张图和一张 HTML 卡片, 查看大图可左右翻; &picks 多一个日报群, 消息菜单有 "精选"
 // 搜索 (#416): &palette 打开 Ctrl+K 面板 (消息组搜已加载的消息), &info=search 群内查找记录
+// 邮件设置 (#416): &mail 本群当邮件会话, &info=mail 看显示偏好与自动转发规则
 // 未读 (#399): &unread=<n> 后面再聊 n 条且都没读 (停在 "以下为新消息"), n 超过一页 (50) 时停在底部给 "n+ 条未读"; &incoming=<n> 打开后往上翻, 再来 n 条新消息
 const CommandPalette = lazy(() => import("../CommandPalette"));
 const NOW = Date.now();
+const MAIL_RULES = [{ id: "r1", on: true, domain: "github.com", subject: "CI", channel: "dev-room", keep: true }, { id: "r2", on: false, from: "billing@example.com", channel: "dev-room", keep: false }];
 const MIN = 60_000;
 const CH = "dev-room";
 // &as=member: 我是子号且只是群成员 (删除只删本机, 撤回只限自己 2 分钟内)
@@ -149,7 +151,7 @@ function mockTasks(): void {
 function route(url: URL, init?: RequestInit): unknown {
   const path = url.pathname;
   if (path.endsWith("/auth/refresh")) return { access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user: ME };
-  if (path.endsWith("/chats")) return { chats: [...(Q.has("picks") ? [{ channel: "dev-daily", title: "AIOA 日报", members: 1, role: "owner", digest: "daily", updated: NOW - 60 * MIN }] : []), { channel: CH, title: "AIOA 开发群", members: 5, role: AS_MEMBER ? "member" : "owner", notice: NOTICE, read: READ, updated: NOW, agents: [{ keyId: "k1", sourceId: "agent:k1", name: "构建机器人", reads: [CH], created: NOW - 3 * 86_400_000, joined: NOW - 3 * 86_400_000, active: NOW - 5 * MIN }] }] };
+  if (path.endsWith("/chats")) return { chats: [...(Q.has("picks") ? [{ channel: "dev-daily", title: "AIOA 日报", members: 1, role: "owner", digest: "daily", updated: NOW - 60 * MIN }] : []), { channel: CH, title: "AIOA 开发群", members: 5, role: AS_MEMBER ? "member" : "owner", notice: NOTICE, read: READ, updated: NOW, ...(Q.has("mail") ? { view: "mail" } : {}), agents: [{ keyId: "k1", sourceId: "agent:k1", name: "构建机器人", reads: [CH], created: NOW - 3 * 86_400_000, joined: NOW - 3 * 86_400_000, active: NOW - 5 * MIN }] }] };
   if (path.endsWith(`/chats/${CH}`) && init?.method === "PATCH") return { chat: { channel: CH, title: "AIOA 开发群", members: 5, role: "owner", updated: NOW, ...JSON.parse(String(init.body)) } };
   if (path.endsWith(`/chats/${CH}/ctx`)) return { bots: MOCK_BOTS };
   if (path.includes("/messages")) {
@@ -167,6 +169,8 @@ function route(url: URL, init?: RequestInit): unknown {
   if (path.includes("/members")) return { members: MEMBERS };
   if (/\/users\/[^/]+\/rooms$/.test(path)) return { channels: [CH, "dev-other"] };
   if (path.endsWith("/presence")) return { online: ["u2", "u_xm"], seen: { u_xh: NOW - 90 * MIN } };
+  if (path.endsWith("/mail/prefs")) return { images: "known", known: ["github.com", "google.com", "apple.com"], senders: { "noreply@github.com": { images: "show" }, "news.example.com": { images: "block", style: "text" } } };
+  if (path.endsWith("/mail/rules")) return { rules: init?.method === "PUT" ? JSON.parse(String(init.body)).rules : MAIL_RULES };
   const sender = sendersRoute(path, init);
   if (sender !== undefined) return sender;
   if (path.endsWith("/projects")) return VIEW;
