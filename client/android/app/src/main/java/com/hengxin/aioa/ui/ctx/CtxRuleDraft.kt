@@ -66,6 +66,20 @@ data class RuleDraft(
         else -> null
     }
 
+    /** 规则行的次行: 只写填了的条件与动作参数, 都没填是 "所有消息"。 */
+    fun summary(): String = listOfNotNull(
+        from.takeIf { it.isNotEmpty() }?.let { "发送人 $it" },
+        rooms.takeIf { it.isNotEmpty() }?.let { "群 $it" },
+        kinds.takeIf { it.isNotEmpty() }?.let { k -> CtxMatchKind.entries.filter { it in k }.joinToString("/") { matchKindLabel(it) } },
+        text.takeIf { it.isNotEmpty() }?.let { "正文 /$it/" },
+        when (action) {
+            CtxRuleAction.MASK -> "换成 ${with.ifEmpty { Ctx.MASK_TEXT }}"
+            CtxRuleAction.REDACT -> pattern.takeIf { it.isNotEmpty() }?.let { "遮住 /$it/" }
+            CtxRuleAction.ALIAS -> alias.takeIf { it.isNotBlank() }?.let { "叫 $it" }
+            CtxRuleAction.DROP -> null
+        },
+    ).joinToString(" · ").ifEmpty { "所有消息" }
+
     fun fields(): List<KitField> = buildList {
         add(KitField(F_DO, "动作", KitFieldType.Select, options = CtxRuleAction.entries.map { it.wire to actionLabel(it) }))
         add(KitField(F_FROM, "发送人", placeholder = "账号 id, 空为任何人"))

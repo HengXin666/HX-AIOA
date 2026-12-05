@@ -77,6 +77,13 @@ fun inviteSummary(picked: Set<String>, choices: List<WorkspaceView>): String {
     return if (names.isEmpty()) "只有$NOVICE_WORKSPACE_NAME" else "$NOVICE_WORKSPACE_NAME + " + names.joinToString(", ")
 }
 
+// 账号邀请码的有效期选项 (小时), 服务端上限 30 天; 菜单行只显示当前值
+val INVITE_TTL_HOURS = listOf(24, 72, 168, 720)
+const val INVITE_TTL_DEFAULT = 72
+private const val HOURS_PER_DAY = 24
+
+fun ttlLabel(hours: Int): String = if (hours % HOURS_PER_DAY == 0) "${hours / HOURS_PER_DAY} 天" else "$hours 小时"
+
 /** 可见性的一句说明 (菜单行的次行)。 */
 fun accessHint(a: ProjectAccess): String = when (a) {
     ProjectAccess.PUBLIC -> "所有账号都看得到"

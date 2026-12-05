@@ -98,32 +98,25 @@ fun CtxIssuedShot() {
     }
 }
 
+/** 同 App CtxFilterEditor (#387): 名称一行, 规则一行一条 (次行写条件与参数), 点开弹层改; 预览的群是菜单行; 页头保存, 底部删除。 */
 @Composable
 fun CtxFilterShot() {
-    KitPage("不给外人看的", subtitle = "过滤器 · 规则按顺序执行, 去掉 / 屏蔽命中即停", onBack = {}) {
-        KitForm(listOf(KitField("name", "名称")), mapOf("name" to "不给外人看的"), { _, _ -> })
-        KitBlock("规则 1 · 打码", icon = "sliders-horizontal", action = "删除") {
-            KitForm(
-                listOf(
-                    KitField("do", "动作", KitFieldType.Select, options = listOf("drop" to "去掉", "mask" to "屏蔽正文", "redact" to "打码", "alias" to "换别名")),
-                    KitField("from", "发送人", placeholder = "账号 id, 空为任何人"),
-                    KitField("pattern", "要遮住的"), KitField("with", "换成", placeholder = "***"),
-                ),
-                mapOf("do" to "redact", "from" to "", "pattern" to "1\\d{10}", "with" to ""), { _, _ -> },
-            )
-        }
-        KitBlock("规则 2 · 换别名", icon = "sliders-horizontal", action = "删除") {
-            KitForm(
-                listOf(KitField("do", "动作", KitFieldType.Select, options = listOf("drop" to "去掉", "mask" to "屏蔽正文", "redact" to "打码", "alias" to "换别名")), KitField("from", "发送人"), KitField("as", "别名")),
-                mapOf("do" to "alias", "from" to "u_li4", "as" to "同事A"), { _, _ -> },
-            )
+    val c = Aioa.colors
+    KitPage("不给外人看的", subtitle = "过滤器 · 规则按顺序执行, 去掉 / 屏蔽命中即停", onBack = {}, actions = {
+        HxButton("保存", {}, size = HxButtonSize.Sm, icon = "check")
+    }) {
+        KitBlock(null) { MetaRow("名称", status = "不给外人看的", lead = { GlassGlyph("sliders-horizontal") }, end = { MetaChevron() }) }
+        KitBlock("规则", icon = "sliders-horizontal", count = 2, action = "添加") {
+            MetaRow("1 · 打码", "遮住 /1\\d{10}/", end = { MetaChevron() })
+            MetaRow("2 · 换别名", "发送人 u_li4 · 叫 同事A", end = { MetaChevron() })
         }
         KitBlock("预览", icon = "eye") {
+            MetaRow("群", status = "HX-AIOA 开发", end = { MetaChevron() })
             CodeBlock(
                 "#4510 00:59 小明: 帮我看下 #230 的 CI 为什么挂了\n#4512 01:02 恒心 ↩#4510「帮我看下 #230 的 CI 为什么挂了」: @Codex 你来看看\n#4513 01:03 同事A: 我手机 ***, 有事打我\n#4515 01:04 Codex [bot]: 看过了, 是缓存键写错",
                 title = "过滤后 4 / 5 条", lineNumbers = false, wrap = true,
             )
         }
-        KitActions(listOf(KitButton("保存", KitTone.Primary, icon = "check") { it() }, KitButton("删除", KitTone.Danger, icon = "trash-2") { it() }))
+        KitBlock(null) { MetaRow("删除过滤器", titleColor = c.danger, lead = { GlassGlyph("trash-2", c.danger) }) }
     }
 }
