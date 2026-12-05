@@ -57,6 +57,7 @@ import { PAGE_SEG } from "../pview/Slot";
 import { ProjectTree } from "./ProjectTree";
 import { Recent } from "./Recent";
 import { CountBadge, NAV, useNavCounts, useNavKeys, type NavItem } from "./nav";
+import { Bell } from "../bell/Bell";
 
 const LINK_TEXT: Record<string, string> = {
   idle: "准备连接",
@@ -393,6 +394,7 @@ export function TopBar({
       <div ref={slot} className="flex min-w-0 flex-1 items-center gap-2">
         {extra}
       </div>
+      <Bell />
       <Button
         variant="outline"
         size="sm"

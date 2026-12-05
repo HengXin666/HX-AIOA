@@ -10,6 +10,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
@@ -17,17 +21,24 @@ import com.hengxin.aioa.kit.BusEmpty
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
+import com.hengxin.aioa.kit.KitTab
+import com.hengxin.aioa.kit.KitTabs
+import com.hengxin.aioa.kit.TaskOption
 import com.hengxin.aioa.kit.QuickAction
 import com.hengxin.aioa.kit.QuickMenu
 import com.hengxin.aioa.kit.SheetHeader
 import com.hengxin.aioa.kit.SheetLabel
 import com.hengxin.aioa.kit.liuliCascade
+import com.hengxin.aioa.proto.TaskSnapshot
+import com.hengxin.aioa.proto.dataGroups
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.rememberAnswer
 
 // 弹层最高占屏高 80%, 内容多了在里面滚
 private const val SHEET_FRACTION = 0.8f
 private val SHEET_PAD = 20.dp
+private const val TAB_COLLAB = "collab"
+private const val TAB_DATA = "data"
 
 @Composable
 internal fun SheetBody(content: @Composable ColumnScope.() -> Unit) {
@@ -44,19 +55,33 @@ internal fun NewSheet(items: List<Quick>, onPick: (Quick) -> Unit) {
     }
 }
 
-/** 🔔 需要我知道的事: 需要我的卡 (审批, @我, 事件) 一张张排开 (级联入场), 底下是系统会话; 右上 "全部逐条" 进逐条页。 */
+/**
+ * 🔔 铃铛两道 (#270), 顶部 KitTabs 协作 | 数据。协作: 需要我的卡 (审批, @我, 成员的事件) 一张张排开, 底下是系统会话, 右上 "全部逐条";
+ * 数据: 推送源的事件与报告, metrics 为真时 (私聊, 不属于任何项目) 还有每个指标的最新值, 按来源分组, 严重的置顶。
+ */
 @Composable
-fun BellSheet(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, open: (BusPage) -> Unit) {
+fun BellSheet(chat: ChatModel, needs: List<Need>, data: List<BellData>, metrics: Boolean, system: List<SystemItem>, open: (BusPage) -> Unit) {
     val answer = rememberAnswer(chat)
+    var tab by rememberSaveable { mutableStateOf(TAB_COLLAB) }
+    val latest by rememberBellMetrics(metrics && tab == TAB_DATA)
+    val groups = dataGroups(data + latest)
+    val tabs = listOf(KitTab(TAB_COLLAB, "协作", needs.size.takeIf { it > 0 }?.toString()), KitTab(TAB_DATA, "数据", groups.sumOf { it.items.size }.takeIf { it > 0 }?.toString()))
     SheetBody {
         SheetHeader(BELL_TITLE) {
-            if (needs.isNotEmpty()) HxButton("全部逐条", { open(BusPage(BusPage.Kind.TRAY)) }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm)
+            if (tab == TAB_COLLAB && needs.isNotEmpty()) HxButton("全部逐条", { open(BusPage(BusPage.Kind.TRAY)) }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm)
         }
-        if (needs.isEmpty()) BusEmpty("0", "都处理了")
-        Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            needs.forEachIndexed { i, n -> Box(Modifier.liuliCascade(i)) { NeedCard(chat, n, answer) {} } }
+        KitTabs(tabs, tab, { tab = it }, Modifier.padding(horizontal = 12.dp)) { cur ->
+            if (cur == TAB_DATA) DataLane(chat, groups) {} else CollabLane(chat, needs, system, answer, open)
         }
-        if (needs.isNotEmpty()) SheetLabel(TRAY_LOCAL_NOTE, Modifier.padding(top = 4.dp))
-        if (system.isNotEmpty()) Box(Modifier.padding(top = 8.dp).liuliCascade(needs.size)) { SystemRow(system) { open(BusPage(BusPage.Kind.SYSTEM)) } }
     }
+}
+
+@Composable
+private fun CollabLane(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, answer: (TaskSnapshot, TaskOption) -> Unit, open: (BusPage) -> Unit) {
+    if (needs.isEmpty()) BusEmpty("0", "都处理了")
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        needs.forEachIndexed { i, n -> Box(Modifier.liuliCascade(i)) { NeedCard(chat, n, answer) {} } }
+    }
+    if (needs.isNotEmpty()) SheetLabel(TRAY_LOCAL_NOTE, Modifier.padding(top = 4.dp))
+    if (system.isNotEmpty()) Box(Modifier.padding(top = 8.dp).liuliCascade(needs.size)) { SystemRow(system) { open(BusPage(BusPage.Kind.SYSTEM)) } }
 }
