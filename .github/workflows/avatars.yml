@@ -1,0 +1,28 @@
+name: 头像核对
+
+# 两端头像只走 KitAvatar, 兜底只有仓库吉祥物图 (#394): 首字, 通用人形 / 机器人图标不许回来; 守卫先自测再扫全仓
+on:
+  pull_request:
+    paths: ["client/web/src/**", "client/android/**", "tools/check-avatars.ts", ".github/workflows/avatars.yml"]
+  push:
+    branches: [main]
+    paths: ["client/web/src/**", "client/android/**", "tools/check-avatars.ts", ".github/workflows/avatars.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: node --experimental-strip-types tools/check-avatars.ts --self-test
+      - run: node --experimental-strip-types tools/check-avatars.ts
+      # Web 头像件: 没图时是吉祥物图, 不写字, 与安卓同一个哈希
+      - run: npm ci
+      - run: node --import tsx src/ui/kit/avatar.check.tsx
+        working-directory: client/web

@@ -10,7 +10,7 @@ import { EXTERNAL, LOCALE, TXT_LOADING } from "../../../core/constants";
 import { mailBody, mailForward } from "../../../core/mail";
 import { translateHtml, trLangOf } from "../../../core/mail-translate";
 import { PageHeader } from "../../kit/Panes";
-import { UserAvatar } from "../../UserAvatar";
+import { KitAvatar } from "../../kit";
 import { MailAvatar } from "./MailAvatar";
 
 const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
@@ -145,7 +145,7 @@ export function PickChat({ onPick, onClose }: { onPick: (channel: string) => voi
                   onPick(c.channel);
                 }}
               >
-                <UserAvatar id={c.avatar} name={titleOf(c)} size="sm" />
+                <KitAvatar id={c.avatar} name={titleOf(c)} size="sm" />
                 {titleOf(c)}
               </CommandItem>
             ))}

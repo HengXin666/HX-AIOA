@@ -4,7 +4,6 @@ import com.hengxin.aioa.kit.Capsule
 import com.hengxin.aioa.ui.settings.rememberWallpaper
 import com.hengxin.aioa.kit.page
 import com.hengxin.aioa.kit.WallpaperHost
-import com.hengxin.aioa.kit.LocalMascot
 import androidx.compose.runtime.CompositionLocalProvider
 import android.Manifest
 import android.annotation.SuppressLint
@@ -99,7 +98,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(pluginRev, chat.online) { if (chat.configured && chat.online) PluginContrib.refresh(this@MainActivity) }
             val wall = rememberWallpaper(prefs)
             val appearance = prefs.resolve().copy(theme = theme, dynamic = rememberMonet(), liuli = rememberLiuli(wall))
-            AioaTheme(appearance) { CompositionLocalProvider(LocalReduceMotion provides rememberReduceMotion(), LocalMascot provides Mascot) { WallpaperHost(wall) {
+            AioaTheme(appearance) { CompositionLocalProvider(LocalReduceMotion provides rememberReduceMotion()) { WallpaperHost(wall) {
                 SystemBars(appearance.dark)
                 AioaMaterial(appearance.dark) {
                     // 文本里的链接 (Markdown 等) 也进内置浏览器

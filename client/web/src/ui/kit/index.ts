@@ -6,5 +6,6 @@ export { KitBlock, KitChevron, KitFold, KitSection, KitTabs, type KitTab } from 
 export { KitFacts, KitLink, KitMedia, KitNotice, KitQuiet, KitStat, KitStats, KitSteps, KitTable, KitText, type KitCell } from "./data";
 export { KitRow, KitRowGroup, KitTree, type KitBadge, type KitTreeGroup } from "./rows";
 export { KitActions, KitForm } from "./actions";
+export { KitAvatar, KitAvatarStack, KIT_AVATAR_PX, MASCOTS, mascotIndex, mascotOf, type KitAvatarSize } from "./avatar";
 export { KitCombo, KitComboLegend, niceTicks, type KitComboSeries } from "./chart";
 export { KIT_TEXT, SERIES, seriesOf, tint, TONE, type KitTone, type Tone } from "./tone";

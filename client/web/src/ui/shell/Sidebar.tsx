@@ -48,7 +48,7 @@ import { useLinkState, useMyFace, useUser } from "../../app/hooks";
 import { topBar, useTopBar } from "../../core/topbar";
 import { link, useLoc, type AreaId } from "../../app/router";
 import { setSpaceState, spaceIcon, useSpaces } from "../../core/spaces";
-import { UserAvatar } from "../UserAvatar";
+import { KitAvatar } from "../kit";
 import { useNavIcons } from "../../core/home-tabs";
 import { IconPicker } from "./IconPicker";
 import { NavIcon } from "./NavIcon";
@@ -57,6 +57,7 @@ import { PAGE_SEG } from "../pview/Slot";
 import { ProjectTree } from "./ProjectTree";
 import { Recent } from "./Recent";
 import { CountBadge, NAV, useNavCounts, useNavKeys, type NavItem } from "./nav";
+import { Bell } from "../bell/Bell";
 
 const LINK_TEXT: Record<string, string> = {
   idle: "准备连接",
@@ -317,7 +318,7 @@ function Me() {
         <SidebarMenuItem>
           <SidebarMenuButton asChild size="lg" tooltip={user?.display}>
             <a href={link("me")}>
-              <UserAvatar id={face} name={user?.display ?? ""} size="sm" />
+              <KitAvatar id={face} name={user?.display ?? ""} size="sm" />
               <span className="min-w-0 leading-tight">
                 <span className="block truncate text-sm font-medium">
                   {user?.display}
@@ -393,6 +394,7 @@ export function TopBar({
       <div ref={slot} className="flex min-w-0 flex-1 items-center gap-2">
         {extra}
       </div>
+      <Bell />
       <Button
         variant="outline"
         size="sm"

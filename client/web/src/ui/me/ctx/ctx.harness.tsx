@@ -63,7 +63,7 @@ mockApi(MOCK_USERS[0]!, (path, init) => {
   if (path === PATH_USERS) return { users: MOCK_USERS };
   if (path.startsWith(AVATAR_BASE)) {
     const id = decodeURIComponent(path.slice(AVATAR_BASE.length));
-    return mockAvatar(id, MOCK_USERS.find((u) => u.avatar === id)?.display.slice(-1) ?? "?");
+    return mockAvatar(id);
   }
   if (path === PATH_CHATS) return { chats: MOCK_CHATS };
   if (path === PATH_PROJECTS) return MOCK_PROJECTS;

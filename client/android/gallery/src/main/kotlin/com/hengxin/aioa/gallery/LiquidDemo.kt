@@ -84,7 +84,7 @@ fun LiquidDemo() {
             }
             // 顶栏: 胶囊圆钮 (Pill 档)
             Row(Modifier.fillMaxWidth().padding(horizontal = PAD, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(44.dp).liuliShadow(CircleShape, glow = false).liuli(CircleShape, LiuliWeight.Pill, g), contentAlignment = Alignment.Center) { Icon("user", c.text, 20.dp) }
+                Box(Modifier.size(44.dp).liuliShadow(CircleShape, glow = false).liuli(CircleShape, LiuliWeight.Pill, g), contentAlignment = Alignment.Center) { com.hengxin.aioa.kit.MascotAvatar("恒心", 40.dp) }
                 Spacer(Modifier.weight(1f)); Text("AIOA", c.text, AppleType.HEADLINE, weight = FontWeight.SemiBold); Spacer(Modifier.weight(1f))
                 Row(Modifier.liuliShadow(CircleShape, glow = false).liuli(CircleShape, LiuliWeight.Pill, g).padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     Icon("scan-line", c.text, 20.dp); Icon("bell", c.text, 20.dp)
