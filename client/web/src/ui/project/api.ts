@@ -34,7 +34,7 @@ const project = async (r: Promise<{ project?: ProjectView }>) => upsert((await r
 const members = async (r: Promise<unknown>): Promise<Member[]> => parseMembers(await r);
 
 export const createProject = (workspace: string, name: string, access: ProjectAccess) => project(send(PATH_PROJECTS, POST, { workspace, name, access }));
-export const patchProject = (id: string, p: { name?: string; access?: ProjectAccess }) => project(send(fill(PATH_PROJECT, id), PATCH, p));
+export const patchProject = (id: string, p: { name?: string; access?: ProjectAccess; icon?: string | null }) => project(send(fill(PATH_PROJECT, id), PATCH, p));
 export async function deleteProject(id: string): Promise<void> {
   await send(fill(PATH_PROJECT, id), DELETE);
   dropProject(id);

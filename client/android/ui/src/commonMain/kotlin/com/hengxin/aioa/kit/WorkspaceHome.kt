@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -43,6 +44,10 @@ import dev.chrisbanes.haze.HazeState
 
 private val HEAD_H = 56.dp
 private val AVATAR = 40.dp
+private val LEAD_GAP = 10.dp
+
+/** 顶栏项目名左边的项目图标尺寸 (#411)。 */
+val TOP_FACE = 32.dp
 private val SEARCH_ICON = 18.dp
 private val FOLD_ROW = 48.dp
 private val BAR_H = 4.dp
@@ -54,11 +59,15 @@ private const val TRACK_ALPHA = 0.12f
 
 /**
  * 首页顶栏: 左边写当前项目名 (overline 是它上方的小字, 如所在工作区), 右边圆形头像 (点进我)。
- * 头像只收账号头像图 photo; 没有时画吉祥物 (mascotKey 定一张), 不收别的内容, 免得又塞回首字或图标占位。
+ * 头像只收账号头像图 photo; 没有时画吉祥物 (mascotKey 定一张), 不收别的内容, 免得又塞回首字或图标占位。lead 是项目名左边的项目图标 (#411, 私聊不给)。
  */
 @Composable
-fun HomeTopBar(title: String, onAvatar: () -> Unit, photo: ImageBitmap?, mascotKey: String, modifier: Modifier = Modifier, overline: String? = null) {
+fun HomeTopBar(title: String, onAvatar: () -> Unit, photo: ImageBitmap?, mascotKey: String, modifier: Modifier = Modifier, overline: String? = null, lead: (@Composable () -> Unit)? = null) {
     Row(modifier.fillMaxWidth().height(HEAD_H).padding(horizontal = PAGE_MARGIN), verticalAlignment = Alignment.CenterVertically) {
+        if (lead != null) {
+            lead()
+            Spacer(Modifier.width(LEAD_GAP))
+        }
         Column(Modifier.weight(1f)) {
             if (overline != null) Text(overline, Aioa.colors.textSecondary, META_SP)
             Text(title, Aioa.colors.text, DAY_SP, weight = FontWeight.SemiBold)

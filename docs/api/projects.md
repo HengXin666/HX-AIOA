@@ -111,7 +111,7 @@
 | --- | --- | --- |
 | `GET /projects` | 任何账号 | → `ProjectsView` (与 `projects` 整份帧同形, 见第 6 节) |
 | `POST /projects` `{ workspace, name, access? }` | 按 `createProject` (第 3 节) | 建成 `active` 或 `pending`, 不能建 403; 建的人是项目管理员; → `{ project: ProjectView }` |
-| `PATCH /projects/{id}` `{ name?, access?, ord? }` | 能管理项目 | → `{ project }` |
+| `PATCH /projects/{id}` `{ name?, access?, ord?, icon? }` | 能管理项目 | → `{ project }`; `icon` (#411) 与工作区图标同格式 (协议 `isIconRef`), 格式不对 400, `null` 清掉 |
 | `DELETE /projects/{id}` | 能管理项目 | 连同成员, 域, 域的提醒设置与项目邀请一起删, 群回到未归类; → `{ ok: true }` |
 | `POST /projects/{id}/approve` | 系统管理员或本工作区管理员 | 通过待审批项目; 不在待审批 409; → `{ project }` |
 | `DELETE /projects/{id}/approve` | 系统管理员或本工作区管理员 | 驳回, 等于删掉这个待审批项目; → `{ ok: true }` |
@@ -187,6 +187,7 @@ type WorkspaceView = { id; name; builtin; ord;
   create: "direct" | "approval" | "no";  // 我点 "新建项目" 会怎样
   createProject?: CreateProjectMode };   // 只在 manage 时给
 type ProjectView = { id; workspace; name; access; status; createdBy; created; ord;
+  icon?: string;                         // 自选图标 (#411), 同工作区图标, 没设不写, 客户端画默认头像 (mascot)
   builtin?: "dm"; role?: "admin" | "member";  // 没有 role = 未加入
   manage: boolean;
   domains: { id; name; ord; notify?: NotifyMode }[];  // notify 没设不写 (跟上一级); 显式 default 也给

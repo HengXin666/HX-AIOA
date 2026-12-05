@@ -32,9 +32,14 @@ const UNREAD: Record<string, { n: number; text: string; from: string; at?: boole
   [dmChannel(MOCK_ME, "u_xm")]: { n: 1, text: "晚上一起吃饭?", from: "u_xm", at: true },
 };
 const READ_TEXT: Record<string, string> = { "1003": "首页视觉稿 v3 已更新", "1301": "买牛奶", "1302": "第 3 章读完", "1401": "临时讨论一下", [dmChannel(MOCK_ME, "u_xh")]: "好的, 明天见" };
-// &wsicon=<图标名> 给能管理的工作区一个自选图标, 看自选与默认头像两种
+// &wsicon=<图标名> / &picon=<图标名> 给能管理的工作区 / 项目一个自选图标, 看自选与默认头像两种
 const WS_ICON = params.get("wsicon");
-const VIEW = WS_ICON ? { ...MOCK_PROJECTS, workspaces: MOCK_PROJECTS.workspaces.map((w) => (w.manage ? { ...w, icon: WS_ICON } : w)) } : MOCK_PROJECTS;
+const P_ICON = params.get("picon");
+const VIEW = {
+  ...MOCK_PROJECTS,
+  workspaces: MOCK_PROJECTS.workspaces.map((w) => (WS_ICON && w.manage ? { ...w, icon: WS_ICON } : w)),
+  projects: MOCK_PROJECTS.projects.map((p) => (P_ICON && p.manage ? { ...p, icon: P_ICON } : p)),
+};
 const nameOf = (id: string) => MOCK_USERS.find((u) => u.id === id)?.display ?? id;
 
 let seq = 0;

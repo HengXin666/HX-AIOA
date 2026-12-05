@@ -1,8 +1,8 @@
-import { CREATE_PROJECT_MODES, NOVICE_WORKSPACE_ID, isIconRef, type CreateProjectMode } from "@hx-aioa/protocol";
+import { CREATE_PROJECT_MODES, NOVICE_WORKSPACE_ID, type CreateProjectMode } from "@hx-aioa/protocol";
 import { CODE_CONFLICT, CODE_NOT_FOUND, DELETE, GET, PATCH, POST, PUT } from "../constants";
 import { ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json } from "../http";
-import { bad, body, forbidden, locked, idParam, isIn, managesWorkspace, mustWorkspace, nameArg, newId, ordArg, roleArg, uidOf } from "./access";
+import { bad, body, forbidden, iconArg, locked, idParam, isIn, managesWorkspace, mustWorkspace, nameArg, newId, ordArg, roleArg, uidOf } from "./access";
 import { ERR_NO_ACCOUNT, ERR_NO_MEMBER, PATH_WORKSPACE, PATH_WORKSPACE_MEMBER, PATH_WORKSPACE_MEMBERS, PATH_WORKSPACES, ROLE_ADMIN, WORKSPACE_ID_PREFIX } from "./constants";
 import { workspaceViews } from "./view";
 
@@ -12,13 +12,6 @@ const MODES = CREATE_PROJECT_MODES.filter((m) => m !== "none");
 function modeArg(v: unknown): CreateProjectMode | undefined {
   if (v === undefined) return undefined;
   if (!isIn(MODES, v)) throw bad(`createProject 只能是 ${MODES.join(" / ")}`);
-  return v;
-}
-
-// null 清掉回到默认头像
-function iconArg(v: unknown): string | null | undefined {
-  if (v === undefined || v === null) return v;
-  if (!isIconRef(v)) throw bad("icon 必须是图标名, 或 img: / svg: 加上传得到的 id");
   return v;
 }
 

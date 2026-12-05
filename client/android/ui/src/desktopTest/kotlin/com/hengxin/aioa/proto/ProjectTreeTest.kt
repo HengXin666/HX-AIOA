@@ -70,6 +70,9 @@ class ProjectTreeTest {
         val icons = view.copy(workspaces = view.workspaces.map { if (it.id == "w:a") it.copy(icon = "img:abc") else it })
         val t = icons.switchTree(latest, DM_PROJECT_ID, mapOf("c1" to 2, "c2" to 1, "dm:x" to 4))
         assertEquals(listOf("img:abc", ""), t.groups.map { it.icon })
+        val picon = view.copy(projects = view.projects.map { if (it.id == "开发组") it.copy(icon = "img:p1") else it }).switchTree(latest, DM_PROJECT_ID)
+        assertEquals("img:p1", picon.groups.flatMap { it.projects }.first { it.id == "开发组" }.icon)
+        assertEquals("", picon.fixed[0].icon)
         assertEquals(3, t.groups[0].projects.first { it.id == "开发组" }.unread)
         assertEquals(4, t.fixed[0].unread)
     }

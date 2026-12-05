@@ -8,7 +8,7 @@ import com.hengxin.aioa.kit.WsTree
 // 项目之间绝对隔离 (#334): 首页永远在一个项目里 (私聊或 ProjectsView 的项目), 没有跨项目的全部会话
 // 没有未归类 (#354): 服务端把没位置的群收进我的项目, 客户端不再单列
 private const val OTHER_WORKSPACE = "其它"
-// 项目没有自选图标, 行上画吉祥物 (空引用); 工作区用协议里的 icon (#399)
+// 工作区 (#399) 与项目 (#411) 都用协议里的 icon, 没设是空引用, 行上画吉祥物; 私聊行没有图标
 private const val NO_ICON = ""
 
 fun accessLabel(a: ProjectAccess): String = when (a) {
@@ -56,7 +56,7 @@ fun ProjectsView.switchTree(latest: Map<String, Long>, current: String, unread: 
     val dms = latest.filterKeys { it.startsWith(DM_PREFIX) }
     val fixed = listOf(WsProject(DM_PROJECT_ID, titleOf(DM_PROJECT_ID), NO_ICON, "${dms.size} 个单聊", starred = DM_PROJECT_ID in starred, current = current == DM_PROJECT_ID, latest = dms.values.maxOrNull() ?: 0L, unread = dms.keys.sumOf { unread[it] ?: 0 }))
     fun row(p: ProjectView) = WsProject(
-        p.id, p.name, NO_ICON,
+        p.id, p.name, p.icon.orEmpty(),
         "${p.chats.size} 个群" + if (p.joined) "" else " · 未加入",
         tag = accessLabel(p.access).takeIf { p.access != ProjectAccess.WORKSPACE },
         pending = p.status == ProjectStatus.PENDING,

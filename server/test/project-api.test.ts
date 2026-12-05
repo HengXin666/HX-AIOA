@@ -173,3 +173,26 @@ test("工作区图标 (#399): 工作区管理员可设可清, 成员 403, 格式
   projectTables(sql);
   assert.ok(sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('workspace')").toArray().some((c) => c.name === "icon"));
 });
+
+test("项目图标 (#411): 能管理项目的人可设可清, 成员 403, 格式不对 400, 随 GET /projects 与帧增量下发; 老库补列", async () => {
+  const t = projectCore();
+  const id = await t.project("u_wa", {});
+  assert.equal((await t.req("u_wa", "POST", `/projects/${id}/join`)).status, 200);
+  assert.equal((await t.req("u_in", "POST", `/projects/${id}/join`)).status, 200);
+  const icon = async (uid: string) => ((await t.req(uid, "GET", "/projects")).body as { projects: { id: string; icon?: string }[] }).projects.find((p) => p.id === id)?.icon;
+  assert.equal((await t.req("u_in", "PATCH", `/projects/${id}`, { icon: "img:0123abcd" })).status, 403);
+  assert.equal((await t.req("u_wa", "PATCH", `/projects/${id}`, { icon: "../x" })).status, 400);
+  const r = await t.req("u_wa", "PATCH", `/projects/${id}`, { icon: "img:0123abcd" });
+  assert.equal(r.status, 200);
+  assert.equal((r.body as { project: { icon?: string } }).project.icon, "img:0123abcd");
+  assert.equal(await icon("u_in"), "img:0123abcd");
+  assert.equal((await t.req("u_wa", "PATCH", `/projects/${id}`, { name: "改名" })).status, 200);
+  assert.equal(await icon("u_in"), "img:0123abcd", "改别的字段不动图标");
+  assert.equal((await t.req("u_wa", "PATCH", `/projects/${id}`, { icon: null })).status, 200);
+  assert.equal(await icon("u_in"), undefined);
+  const sql = memSql();
+  sql.exec("CREATE TABLE project (id TEXT PRIMARY KEY, workspace TEXT NOT NULL, name TEXT NOT NULL, access TEXT NOT NULL, status TEXT NOT NULL, created_by TEXT NOT NULL, created INTEGER NOT NULL, ord INTEGER NOT NULL)");
+  projectTables(sql);
+  projectTables(sql);
+  assert.ok(sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('project')").toArray().some((c) => c.name === "icon"));
+});

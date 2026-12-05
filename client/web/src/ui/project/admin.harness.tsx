@@ -1,3 +1,4 @@
+import { SidebarProvider } from "@hx/ui/ui/sidebar";
 import { useEffect, useState } from "react";
 import { parseLoc, type Loc } from "../../app/router";
 import { chats } from "../../core/chats";
@@ -9,7 +10,7 @@ import MeArea from "../me";
 import { ADMIN_VIEW, installAdminMock } from "./admin-mock";
 import { NewProject } from "./NewProject";
 
-// ?mock=admin&scene=<名>: 建项目, 项目设置, 工作区设置, 邀请 (#348 验收截图); 项目与工作区设置在消息栏详情区 (#393); 场景按真实点击打开弹层与菜单
+// ?mock=admin&scene=<名>: 建项目, 项目设置, 工作区设置, 邀请 (#348 验收截图); 项目与工作区设置在消息栏详情区 (#393); 场景按真实点击打开弹层与菜单; project-icon 开项目换图标 (#411)
 type Step = () => void;
 type Scene = { hash: string; steps?: Step[]; newProject?: string };
 
@@ -33,6 +34,7 @@ const SCENES: Record<string, Scene> = {
   "new-ws-menu": { hash: "#/chat", newProject: "w:design", steps: [() => typeInto("[role=dialog] input", "品牌升级"), () => pointer(document.querySelector("[role=dialog] [data-menu-row=工作区]"))] },
   project: { hash: PROJECT },
   "project-access": { hash: PROJECT, steps: [() => pointer(document.querySelector("[data-menu-row=可见性]"))] },
+  "project-icon": { hash: PROJECT, steps: [() => click(byText("[data-slot=item-title] button", "图标"))] },
   "project-people": { hash: PROJECT, steps: [() => click(document.querySelector("[aria-label=添加成员]")), () => pointer(document.querySelector("[data-people-role]"))] },
   "project-member-menu": { hash: PROJECT, steps: [() => pointer(moreOf("小明"))] },
   "project-domain-drop": { hash: PROJECT, steps: [() => pointer(moreOf("需求")), () => click(byText("[role=menuitem]", "删除"))] },
@@ -71,10 +73,10 @@ function Admin() {
     return () => timers.forEach(clearTimeout);
   }, []);
   return (
-    <div className="h-screen w-full bg-background">
+    <SidebarProvider className="h-screen w-full bg-background">
       {loc.area === "chat" ? <ChatArea loc={loc} layout="wide" /> : <MeArea loc={loc} layout="wide" />}
       {scene.newProject && <NewProject open={newOpen} onOpenChange={setNewOpen} workspace={scene.newProject} />}
-    </div>
+    </SidebarProvider>
   );
 }
 

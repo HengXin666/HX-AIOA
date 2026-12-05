@@ -16,8 +16,16 @@ const TABLES = [
   "CREATE TABLE IF NOT EXISTS notify_pref (uid TEXT NOT NULL, target TEXT NOT NULL, mode TEXT NOT NULL, PRIMARY KEY (uid, target)) WITHOUT ROWID",
 ];
 
+// 后加的列, 老库补上: 工作区图标 (#399), 项目图标 (#411)
+const ADDED_COLUMNS = [
+  ["workspace", "icon TEXT"],
+  ["project", "icon TEXT"],
+] as const;
+
 export function projectTables(sql: SqlStorage): void {
   for (const q of TABLES) sql.exec(q);
-  // 工作区图标 (#399) 后加的列, 老库补上
-  if (!sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('workspace')").toArray().some((c) => c.name === "icon")) sql.exec("ALTER TABLE workspace ADD COLUMN icon TEXT");
+  for (const [table, col] of ADDED_COLUMNS) {
+    const name = col.split(" ")[0];
+    if (!sql.exec<{ name: string }>(`SELECT name FROM pragma_table_info('${table}')`).toArray().some((c) => c.name === name)) sql.exec(`ALTER TABLE ${table} ADD COLUMN ${col}`);
+  }
 }
