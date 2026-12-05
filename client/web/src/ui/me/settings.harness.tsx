@@ -7,6 +7,7 @@ import { mockApi, mockAvatar, mockSignIn } from "../dev/harness";
 import { adminRoute } from "../project/admin-mock";
 import { Shell } from "../Shell";
 import { promptsRoute } from "./prompts-mock";
+import { sendersRoute } from "../chat/senders-mock";
 
 // ?mock=settings: 整个外壳 (应用侧栏 + 栏), 主人账号, 默认 #/me/prompts (#393 验收截图)。
 // &hash=<地址> 看别的页 (如 %23/chat/_ws/w:hxoa), &open=switch 打开项目切换, &menu=<工作区 id> 再开该工作区头的菜单
@@ -18,7 +19,7 @@ const AVATAR_BASE = PATH_AVATAR.replace("{id}", "");
 mockApi(MOCK_USERS[0]!, (path, init, url) => {
   if (path.startsWith(AVATAR_BASE)) return mockAvatar(decodeURIComponent(path.slice(AVATAR_BASE.length)));
   if (path === PATH_SETTINGS) return { settings: {} };
-  const r = promptsRoute(path, init, url) ?? adminRoute(path, init, url);
+  const r = promptsRoute(path, init, url) ?? sendersRoute(path, init) ?? adminRoute(path, init, url);
   if (r === undefined && (init?.method === "PUT" || init?.method === "PATCH")) return {};
   return r;
 });

@@ -16,6 +16,7 @@ import { InspectorPane } from "../Inspector";
 import InfoPage from "../chat/info/InfoPage";
 import { parseInfo } from "../chat/info/model";
 import { installUploadMock, mockFileCreate } from "./upload-mock";
+import { sendersRoute } from "../chat/senders-mock";
 
 // 只在 vite dev 且地址带 ?chatmock 时由 main.tsx 加载: 不登录, 用内存假数据看群聊页 (截图自检, 与 ?camock 的云 Agent 对话对照), 生产包里剔除
 // 场景 (#351): 外接机器人回帖 (外接标记), 人引用机器人, 页头 "在听" 与 "在读", 状态行 "处理中"; 加 &join 时本群在未加入的项目里 (输入框 "发言即加入")
@@ -165,7 +166,8 @@ function route(url: URL, init?: RequestInit): unknown {
   if (path.includes("/members")) return { members: MEMBERS };
   if (/\/users\/[^/]+\/rooms$/.test(path)) return { channels: [CH, "dev-other"] };
   if (path.endsWith("/presence")) return { online: ["u2", "u_xm"], seen: { u_xh: NOW - 90 * MIN } };
-  if (path.endsWith("/senders")) return { senders: [] };
+  const sender = sendersRoute(path, init);
+  if (sender !== undefined) return sender;
   if (path.endsWith("/projects")) return VIEW;
   if (path.endsWith("/files/f2/link")) return { url: SHOT_SVG, expires: Date.now() + 3600_000 };
   if (path.endsWith("/files/f5/link")) return { url: SHOT_SVG.replace(/%234a6cf7/g, "%23e0a33a"), expires: Date.now() + 3600_000 };
