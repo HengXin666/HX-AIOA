@@ -16,10 +16,12 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Capsule
 import com.hengxin.aioa.kit.KitTab
 import com.hengxin.aioa.kit.KitTabs
+import com.hengxin.aioa.kit.LiuliSeg
 import com.hengxin.aioa.kit.PluginSpaces
 import com.hengxin.aioa.kit.SheetHeader
 import com.hengxin.aioa.kit.TopBarSquare
 import com.hengxin.aioa.kit.WorkspaceTree
+import com.hengxin.aioa.kit.WsFilter
 import com.hengxin.aioa.kit.WsPlugin
 import com.hengxin.aioa.kit.WsTab
 import com.hengxin.aioa.net.Api
@@ -49,9 +51,9 @@ private const val PUT = "PUT"
 const val PROJECT_SETTINGS_TITLE = "项目设置"
 
 /**
- * 主岛 切换项目 (#309): 顶部页签 项目 | 插件。项目页签是 工作区 → 项目 的树 (主人 2026-12-05: 树形, 工作区比项目大, 只露星标 / 当前 / 最近 3 个 + 更多),
+ * 主岛 切换项目 (#309): 顶部一行 左 页签 项目 | 插件, 右 项目树筛选 全部 / 星标 / 最近 (只在项目页签)。项目页签是 工作区 → 项目 的树 (主人 2026-12-05: 树形, 工作区比项目大, 只露星标 / 当前 / 最近 3 个 + 更多),
  * 点工作区展开收起, 点项目 = 进入 (首页换成它的 域 → 群); 星标只在项目行上, 存服务端; 长按项目: 星标, 免打扰, 项目设置 (能管理时);
- * 工作区 ⋯ / 长按: 换图标, 工作区设置 (能管理时)。插件页签平铺插件空间, 点了推入它的页面或看板。
+ * 工作区 ⋯ / 长按: 换图标, 工作区设置 (能管理时)。插件页签平铺插件空间, 点了推入它的页面或看板; 推不进页面的空间 (日报板) 不列。
  */
 @Composable
 fun SwitchSheet(
@@ -60,6 +62,7 @@ fun SwitchSheet(
     val view by chat.projects.view.collectAsState()
     val rows = chat.groups.rows()
     var tab by rememberSaveable { mutableStateOf(WsTab.PROJECTS) }
+    var filter by rememberSaveable { mutableStateOf(WsFilter.ALL) }
     var menu by remember { mutableStateOf<String?>(null) }
     var wsMenu by remember { mutableStateOf<String?>(null) }
     var icon by remember { mutableStateOf<String?>(null) }
@@ -67,11 +70,14 @@ fun SwitchSheet(
     val scope = rememberCoroutineScope()
     val toast: (String) -> Unit = { e -> scope.launch { Capsule.show(e) } }
     val tree = remember(view, rows, project) { view.switchTree(rows.associate { it.key to it.order }, project, rows.associate { it.key to if (it.muted) 0 else it.unread }) }
-    val spaces = chat.spaces.spaces.filter { !it.layout.hidden }
+    val spaces = chat.spaces.spaces.filter { !it.layout.hidden && boardPage(it.id, isCloudAgentSpace(it)) != null }
     SheetBody {
         // 右上钥匙: 凭项目邀请码加入 (#366), 只在项目页签
         SheetHeader(SWITCH_TITLE, action = if (tab == WsTab.PROJECTS) ({ TopBarSquare(INVITE_ICON, { joining = true }) }) else null)
-        KitTabs(WsTab.entries.map { KitTab(it.name, it.label) }, tab.name, { tab = WsTab.valueOf(it) }, Modifier.padding(horizontal = TAB_PAD)) {}
+        KitTabs(
+            WsTab.entries.map { KitTab(it.name, it.label) }, tab.name, { tab = WsTab.valueOf(it) }, Modifier.padding(horizontal = TAB_PAD),
+            trailing = { if (tab == WsTab.PROJECTS) LiuliSeg(WsFilter.entries, filter, { it.label }, { filter = it }) },
+        ) {}
         when (tab) {
             WsTab.PROJECTS -> WorkspaceTree(
                 tree,
@@ -79,6 +85,7 @@ fun SwitchSheet(
                 onStar = { id -> chat.projects.toggleStar(StarRef(StarKind.PROJECT, id), toast) },
                 onLong = { id -> if (view.project(id) != null) menu = id },
                 onWorkspace = { id -> wsMenu = id },
+                filter = filter,
             )
             WsTab.PLUGINS -> PluginSpaces(spaces.map { WsPlugin(it.id, it.title, it.icon ?: PLUGIN_ICON, "${it.panels.size} 个面板") }) { id ->
                 spaces.firstOrNull { it.id == id }?.let { s -> boardPage(s.id, isCloudAgentSpace(s))?.let(onSpace) }

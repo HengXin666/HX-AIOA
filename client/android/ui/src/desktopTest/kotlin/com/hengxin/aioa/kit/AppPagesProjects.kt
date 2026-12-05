@@ -85,17 +85,34 @@ private val PLUGINS = listOf(
     WsPlugin("widgets:todo", "点子待办", "list-checks", "3 个面板"),
 )
 
-/** 同 App SwitchSheet: 顶部 KitTabs 项目 | 插件; 项目页签 工作区 → 项目 的树 (closed 收起的工作区, expanded 点开了更多的)。 */
+/**
+ * 同 App SwitchSheet: 顶部一行 左 KitTabs 项目 | 插件, 右 筛选 (项目页签); 项目页签 工作区 → 项目 的树 (closed 收起的工作区, expanded 点开了更多的);
+ * long 把名字换成超长的, 看截断。
+ */
 @Composable
-fun ColumnScope.SwitchSheetBody(tab: WsTab, current: String, closed: Set<String> = emptySet(), expanded: Set<String> = emptySet()) {
+fun ColumnScope.SwitchSheetBody(
+    tab: WsTab, current: String, closed: Set<String> = emptySet(), expanded: Set<String> = emptySet(), filter: WsFilter = WsFilter.ALL, long: Boolean = false,
+) {
     SheetHeader(SWITCH_TITLE, action = if (tab == WsTab.PROJECTS) ({ TopBarSquare("key-round", {}) }) else null)
-    KitTabs(WsTab.entries.map { KitTab(it.name, it.label) }, tab.name, {}, Modifier.padding(horizontal = 20.dp)) {}
+    KitTabs(
+        WsTab.entries.map { KitTab(it.name, it.label) }, tab.name, {}, Modifier.padding(horizontal = 20.dp),
+        trailing = { if (tab == WsTab.PROJECTS) LiuliSeg(WsFilter.entries, filter, { it.label }, {}) },
+    ) {}
+    val tree = SHOT_PROJECTS.switchTree(LATEST, current, UNREAD).let { if (long) it.longNames() else it }
     when (tab) {
-        WsTab.PROJECTS -> WorkspaceTree(SHOT_PROJECTS.switchTree(LATEST, current, UNREAD), {}, {}, {}, {}, closed, expanded)
+        WsTab.PROJECTS -> WorkspaceTree(tree, {}, {}, {}, {}, closed, expanded, filter)
         WsTab.PLUGINS -> PluginSpaces(PLUGINS) {}
     }
     Box(Modifier.padding(bottom = 16.dp))
 }
+
+private const val LONG_TAIL = "这个名字特别特别长一直写到行尾都放不下"
+
+/** 截断截图: 工作区与项目名都接一段长尾巴。 */
+private fun WsTree.longNames() = WsTree(
+    fixed,
+    groups.map { g -> g.copy(name = g.name + LONG_TAIL, projects = g.projects.map { it.copy(name = it.name + LONG_TAIL) }) },
+)
 
 /** 同 App WorkspaceIconSheet: 仓库头像 12 张 + 上传 / 恢复默认 (设过图标才有)。 */
 @Composable
