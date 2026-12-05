@@ -16,10 +16,11 @@ const TABLES = [
   "CREATE TABLE IF NOT EXISTS notify_pref (uid TEXT NOT NULL, target TEXT NOT NULL, mode TEXT NOT NULL, PRIMARY KEY (uid, target)) WITHOUT ROWID",
 ];
 
-// 后加的列, 老库补上: 工作区图标 (#399), 项目图标 (#411)
+// 后加的列, 老库补上: 工作区图标 (#399), 项目图标 (#411), 域头像 (#457)
 const ADDED_COLUMNS = [
   ["workspace", "icon TEXT"],
   ["project", "icon TEXT"],
+  ["domain", "icon TEXT"],
 ] as const;
 
 export function projectTables(sql: SqlStorage): void {

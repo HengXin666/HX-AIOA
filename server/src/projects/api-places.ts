@@ -3,7 +3,7 @@ import { CODE_NOT_FOUND, DELETE, GET, PATCH, POST, PUT } from "../constants";
 import { ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json, readJson } from "../http";
 import { rank, roleIn } from "../room-access";
-import { bad, body, forbidden, idParam, mustManageProject, mustOpenProject, nameArg, newId, ordArg, pending, uidOf } from "./access";
+import { bad, body, forbidden, iconArg, idParam, mustManageProject, mustOpenProject, nameArg, newId, ordArg, pending, uidOf } from "./access";
 import { DOMAIN_ID_PREFIX, ERR_NO_DOMAIN, MY_PROJECT_ID, PATH_CHAT_PLACE, PATH_PROJECT_DOMAIN, PATH_PROJECT_DOMAINS, PATH_PROJECT_STARS, STATUS_ACTIVE } from "./constants";
 import { chatsMoved, membersOf } from "./sync";
 import { partialView, starsView } from "./view";
@@ -27,7 +27,7 @@ function mustDomain(c: ReqCtx): { project: string; domain: string } {
 async function patchDomain(c: ReqCtx): Promise<Response> {
   const { project: pid, domain } = mustDomain(c);
   const b = await body(c);
-  const next = { name: nameArg(b.name, false), ord: ordArg(b.ord) };
+  const next = { name: nameArg(b.name, false), ord: ordArg(b.ord), icon: iconArg(b.icon) };
   c.core.projectFeed.change({ projects: [pid] }, () => c.core.projects.patchDomain(domain, next));
   return json({ project: project(c, pid) });
 }

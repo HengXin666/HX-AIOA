@@ -3,10 +3,12 @@ import { randomSecret, sha256 } from "../auth";
 import { PROJECT_INVITE_PREFIX } from "./constants";
 import { projectTables } from "./schema";
 
+type DomainRow = { id: string; project: string; name: string; ord: number; icon: string | null };
 type PlaceRow = { channel: string; project: string; domain: string | null; ord: number };
 type InviteRow = { project: string; expires: number; uses: number; max: number };
 export type ProjectInviteCheck = { project: string } | "missing" | "expired";
 
+const toDomain = (r: DomainRow): Domain => ({ id: r.id, project: r.project, name: r.name, ord: r.ord, ...(r.icon ? { icon: r.icon } : {}) });
 const toPlace = (r: PlaceRow): ChatPlace => ({ channel: r.channel, project: r.project, ...(r.domain ? { domain: r.domain } : {}), ord: r.ord });
 const marks = (n: number) => Array.from({ length: n }, () => "?").join(", ");
 
@@ -51,23 +53,26 @@ export class PlaceStore {
   }
 
   domain(id: string): Domain | null {
-    return this.sql.exec<Domain>("SELECT id, project, name, ord FROM domain WHERE id = ?", id).toArray()[0] ?? null;
+    const r = this.sql.exec<DomainRow>("SELECT id, project, name, ord, icon FROM domain WHERE id = ?", id).toArray()[0];
+    return r ? toDomain(r) : null;
   }
 
   domains(projects: readonly string[]): Domain[] {
     if (!projects.length) return [];
-    return this.sql.exec<Domain>(`SELECT id, project, name, ord FROM domain WHERE project IN (${marks(projects.length)}) ORDER BY ord, id`, ...projects).toArray();
+    return this.sql.exec<DomainRow>(`SELECT id, project, name, ord, icon FROM domain WHERE project IN (${marks(projects.length)}) ORDER BY ord, id`, ...projects).toArray().map(toDomain);
   }
 
-  createDomain(d: Omit<Domain, "ord">): Domain {
+  createDomain(d: Omit<Domain, "ord" | "icon">): Domain {
     const ord = (this.sql.exec<{ n: number | null }>("SELECT MAX(ord) AS n FROM domain WHERE project = ?", d.project).one().n ?? -1) + 1;
     this.sql.exec("INSERT INTO domain (id, project, name, ord) VALUES (?, ?, ?, ?)", d.id, d.project, d.name, ord);
     return { ...d, ord };
   }
 
-  patchDomain(id: string, p: Partial<Pick<Domain, "name" | "ord">>): void {
+  // icon: undefined 不动, null 清掉
+  patchDomain(id: string, p: Partial<Pick<Domain, "name" | "ord">> & { icon?: string | null }): void {
     const cur = this.domain(id);
-    if (cur) this.sql.exec("UPDATE domain SET name = ?, ord = ? WHERE id = ?", p.name ?? cur.name, p.ord ?? cur.ord, id);
+    const icon = p.icon === undefined ? (cur?.icon ?? null) : p.icon;
+    if (cur) this.sql.exec("UPDATE domain SET name = ?, ord = ?, icon = ? WHERE id = ?", p.name ?? cur.name, p.ord ?? cur.ord, icon, id);
   }
 
   /** 删域: 它的群平铺到项目下, 域的提醒设置一并删。 */
