@@ -45,6 +45,9 @@ object ProjectApi {
     suspend fun update(c: Context, id: String, name: String, access: ProjectAccess) =
         call(c, PATCH, project(id), JSONObject().put(NAME, name).put("access", access.wire))
 
+    /** 项目图标 (#411): 图标引用, null = 恢复默认 (吉祥物); 能管理项目才行。 */
+    suspend fun setProjectIcon(c: Context, id: String, icon: String?) = call(c, PATCH, project(id), JSONObject().put("icon", icon ?: JSONObject.NULL))
+
     suspend fun delete(c: Context, id: String) = call(c, DELETE, project(id))
 
     /** 通过或驳回 (驳回 = 删掉待审批项目)。 */

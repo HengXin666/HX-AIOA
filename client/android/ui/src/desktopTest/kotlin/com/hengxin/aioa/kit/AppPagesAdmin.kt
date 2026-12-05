@@ -85,13 +85,14 @@ internal fun ShotDialog(page: @Composable () -> Unit, content: @Composable Colum
     }
 }
 
-/** 同 App ProjectSettingsPage: 基本 (名称 → 对话框, 可见性菜单), 域 (+ 新建, 行 ⋯ 菜单, 移动群一行), 成员 (+ 开弹层, 行 ⋯ 菜单), 删除危险行。 */
+/** 同 App ProjectSettingsPage: 基本 (名称 → 对话框, 图标 → 换图标弹层, 可见性菜单), 域 (+ 新建, 行 ⋯ 菜单, 移动群一行), 成员 (+ 开弹层, 行 ⋯ 菜单), 删除危险行。 */
 @Composable
 fun ProjectSettingsShot() {
     val p = ADMIN_VIEW.project(ADMIN_PROJECT)!!
     AdminFrame("项目设置") {
         AdminGroup("基本") {
             MetaRow("名称", status = p.name, end = { MetaChevron() })
+            MetaRow("图标", status = if (p.icon == null) "默认" else "自选", lead = { WsFace(p.icon.orEmpty(), p.name, META_LEAD) }, end = { MetaChevron() })
             MenuRow("可见性", accessLabel(p.access), meta = accessHint(p.access)) {}
         }
         AdminGroup("域 ${p.domains.size}", action = { TopBarSquare("plus", {}) }) {

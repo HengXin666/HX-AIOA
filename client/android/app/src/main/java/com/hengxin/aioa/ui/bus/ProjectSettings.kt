@@ -28,6 +28,7 @@ import com.hengxin.aioa.kit.MetaChevron
 import com.hengxin.aioa.kit.MetaRow
 import com.hengxin.aioa.kit.TextDialog
 import com.hengxin.aioa.kit.TopBarSquare
+import com.hengxin.aioa.kit.WsFace
 import com.hengxin.aioa.net.ApiReply
 import com.hengxin.aioa.proto.PENDING_LABEL
 import com.hengxin.aioa.proto.ProjectAccess
@@ -50,7 +51,7 @@ private val FACE = 40.dp
 internal fun ApiReply.orThrow() { error?.let { throw IllegalStateException(it) } }
 
 /**
- * 项目设置 (#310, 推入): 系统设置式分组行。名称点开对话框改, 可见性是菜单, 域一组 (ProjectDomains.kt, 含移动群弹层),
+ * 项目设置 (#310, 推入): 系统设置式分组行。名称点开对话框改, 图标点开换图标弹层 (#411, 与工作区同一个), 可见性是菜单, 域一组 (ProjectDomains.kt, 含移动群弹层),
  * 成员 + 开找人弹层, 成员行 ⋯ 菜单设身份 / 移出, 邀请一行生成项目邀请码 (ProjectInvite.kt),
  * 删除是底部一行危险行 + 二次确认。能不能改只看服务端给的 manage; 报错写在页内或框里。
  */
@@ -64,6 +65,7 @@ fun ProjectSettingsPage(chat: ChatModel, id: String, back: () -> Unit) {
     var members by remember(id) { mutableStateOf<List<ProjectMember>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var renaming by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<String?>(null) }
@@ -80,6 +82,7 @@ fun ProjectSettingsPage(chat: ChatModel, id: String, back: () -> Unit) {
         if (p.status == ProjectStatus.PENDING) KitNotice("工作区管理员通过后, 项目才对其他人可见。", KitTone.Warning, title = PENDING_LABEL)
         SettingsGroup("基本") {
             MetaRow("名称", status = p.name, end = if (p.manage) ({ MetaChevron() }) else null, onClick = if (p.manage) ({ renaming = true }) else null)
+            MetaRow("图标", status = if (p.icon == null) "默认" else "自选", lead = { WsFace(p.icon.orEmpty(), p.name, FACE) }, end = if (p.manage) ({ MetaChevron() }) else null, onClick = if (p.manage) ({ picking = true }) else null)
             MenuRow("可见性", accessLabel(p.access), meta = accessHint(p.access), enabled = p.manage) { close ->
                 ProjectAccess.entries.forEach { a ->
                     CheckItem(accessLabel(a), a == p.access, { close(); if (a != p.access) act { ProjectApi.update(context, id, p.name, a) } }, hint = accessHint(a))
@@ -127,6 +130,7 @@ fun ProjectSettingsPage(chat: ChatModel, id: String, back: () -> Unit) {
             deleting, "删除 ${p.name}?", { ProjectApi.delete(context, id).orThrow(); chat.projects.refresh(); back() }, { deleting = false },
             description = "成员, 域与项目邀请码一起删掉, 群回到我的项目。不能撤销。", confirmLabel = "删除", tone = ConfirmTone.Destructive,
         )
+        if (picking) ProjectIconSheet(chat, id) { picking = false }
         if (adding) AddMemberSheet(users, list.orEmpty().map { it.uid }.toSet(), listOf(ProjectRole.MEMBER, ProjectRole.ADMIN), ::roleLabel, { picked, role ->
             picked.forEach { uid -> ProjectApi.addMember(context, id, uid, role).orThrow() }
             done()

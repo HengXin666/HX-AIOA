@@ -39,6 +39,8 @@ import com.hengxin.aioa.kit.ActivityItem
 import com.hengxin.aioa.kit.BrandAvatar
 import com.hengxin.aioa.kit.BusEmpty
 import com.hengxin.aioa.kit.HomeTopBar
+import com.hengxin.aioa.kit.TOP_FACE
+import com.hengxin.aioa.kit.WsFace
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.Island
 import com.hengxin.aioa.kit.IslandSize
@@ -148,7 +150,7 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
     }
     CompositionLocalProvider(LocalLiuli provides true) { Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().glassBackdrop(backdrop, CONTENT_LAYER)) {
-            HomeTopBar(view.titleOf(project), { open(BusPage.Me) }, rememberSelfPhoto(), selfMascotKey, overline = view.workspaceOf(project))
+            HomeTopBar(view.titleOf(project), { open(BusPage.Me) }, rememberSelfPhoto(), selfMascotKey, overline = view.workspaceOf(project), lead = entered?.let { p -> { WsFace(p.icon.orEmpty(), p.name, TOP_FACE) } })
             Box(Modifier.padding(horizontal = PAGE_MARGIN)) { SearchCapsule("搜索会话, 文件, 指令", onSearch) }
             if (!chat.online && chat.loaded) Offline(chat)
             val err = g.error ?: g.directory.error ?: g.tags.error
