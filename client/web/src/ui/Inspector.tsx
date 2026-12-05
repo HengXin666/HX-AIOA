@@ -23,6 +23,7 @@ import { AgentSettings } from "./chat/AgentSettings";
 import { AgentRow } from "./chat/AgentRow";
 import { openDm } from "./chat/SenderCard";
 import { GroupActions } from "./chat/GroupActions";
+import { CtxBots, FavEntry, PROFILE_GROUP, useProfileTitle, usePlaceLine } from "./chat/ProfileParts";
 import { shortTime } from "./ChatList";
 import { UserAvatar } from "./UserAvatar";
 import { AgentOnboard } from "./agent/AgentOnboard";
@@ -31,12 +32,13 @@ import { TXT_AGENT_INTRO } from "./agent/onboard-text";
 const STRIP = 10;
 const ROLE_TEXT = { owner: "群主", admin: "管理员", member: "" } as const;
 
-// 宽屏右侧一栏
+// 宽屏右侧一栏: 页头的资料键直接打开它 (群资料 / 单聊的联系人资料), 不经菜单
 export function InspectorPane({ channel, onClose }: { channel: string; onClose: () => void }) {
+  const title = useProfileTitle(channel);
   return (
     <aside className="flex w-[320px] shrink-0 flex-col border-l border-border">
       <header className="flex items-center justify-between border-b border-border px-3 py-2">
-        <h2 className="text-base font-semibold text-foreground">群资料</h2>
+        <h2 className="text-base font-semibold text-foreground">{title}</h2>
         <Button size="icon-sm" variant="ghost" aria-label="关闭" onClick={onClose}>
           <X />
         </Button>
@@ -50,12 +52,13 @@ export function InspectorPane({ channel, onClose }: { channel: string; onClose: 
 
 // 中屏右抽屉 / 手机底部抽屉 (HX-UI sheet), Esc 与点遮罩关闭
 export function InspectorSheet({ channel, open, side, onClose }: { channel: string; open: boolean; side: "right" | "bottom"; onClose: () => void }) {
+  const title = useProfileTitle(channel);
   return (
     <Sheet open={open} onOpenChange={(v) => !v && onClose()}>
       <SheetContent side={side} className={side === "bottom" ? "max-h-[85vh]" : "w-[320px] sm:max-w-[320px]"}>
         <SheetHeader>
-          <SheetTitle>群资料</SheetTitle>
-          <SheetDescription className="sr-only">群公告, 成员与 Agent</SheetDescription>
+          <SheetTitle>{title}</SheetTitle>
+          <SheetDescription className="sr-only">{title === PROFILE_GROUP ? "群公告, 成员, Agent 与设置" : "单聊的提醒, 收藏与设置"}</SheetDescription>
         </SheetHeader>
         <div className="min-h-0 flex-1 overflow-y-auto">{open && <Inspector channel={channel} />}</div>
       </SheetContent>
@@ -68,8 +71,10 @@ function Inspector({ channel }: { channel: string }) {
   const meta = chats.meta(channel);
   const pres = usePresence(channel);
   const me = useUser();
+  const place = usePlaceLine(channel);
   if (!meta) return <p className="p-4 text-sm text-muted-foreground">{TXT_LOADING}</p>;
-  const room = meta.members !== undefined || meta.kind === "dm";
+  const dm = meta.kind === "dm";
+  const room = meta.members !== undefined && !dm;
   const listening = new Set(pres.listening.map((l) => l.id));
   const agents = meta.agents?.length ?? pres.listening.length;
   const today = todayCount(channel);
@@ -80,11 +85,10 @@ function Inspector({ channel }: { channel: string }) {
         <div className="min-w-0 max-w-full">
           <p className="truncate text-base font-semibold text-foreground">{titleOf(meta)}</p>
           <p className="truncate text-xs text-muted-foreground">
-            {meta.kind === "dm" ? "单聊" : isGroupId(channel) ? `群号 ${channel}` : channel}
-            {meta.muted ? " · 免打扰" : ""}
+            {[dm ? "单聊" : isGroupId(channel) ? `群号 ${channel}` : channel, place].filter(Boolean).join(" · ")}
           </p>
         </div>
-        {meta.kind !== "dm" && (
+        {!dm && (
           <div className="grid w-full grid-cols-3 divide-x divide-border rounded-xl bg-muted/50 py-2">
             <Count n={meta.members ?? 1} label="成员" />
             <Count n={agents} label="Agent" />
@@ -92,15 +96,19 @@ function Inspector({ channel }: { channel: string }) {
           </div>
         )}
       </div>
-      {!(me?.role === "owner" || meta.role === "owner" || meta.role === "admin") && <Section title="群公告">
+      {!dm && !(me?.role === "owner" || meta.role === "owner" || meta.role === "admin") && <Section title="群公告">
         <p className="whitespace-pre-wrap break-words text-sm text-foreground">{meta.notice || <span className="text-muted-foreground">暂无公告</span>}</p>
       </Section>}
       {room && <Members key={channel} channel={channel} />}
-      {me?.role === "owner" && meta.kind !== "dm" && meta.view !== "mail" ? (
+      {me?.role === "owner" && !dm && meta.view !== "mail" ? (
         <AgentSettings meta={meta} listening={listening} />
       ) : (
         <Agents meta={meta} listening={listening} names={pres.listening.map((l) => l.name)} canAdd={false} />
       )}
+      {!dm && <CtxBots channel={channel} off={meta.ctx === false} Frame={Section} />}
+      <div className="flex flex-wrap gap-2">
+        <FavEntry channel={channel} />
+      </div>
       <GroupActions meta={meta} />
     </div>
   );

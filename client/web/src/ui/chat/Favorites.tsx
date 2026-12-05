@@ -11,9 +11,10 @@ import { link } from "../../core/link";
 import { favorites, unfavorite } from "../../core/msg-actions";
 import { shortTime } from "../ChatList";
 
-// 收藏 (对照安卓 ch-fav): 按引用存, 点一条回原群定位; 别的设备改了收到 chat_sync 再拉
-export default function Favorites({ side, onClose }: { side: "right" | "bottom"; onClose: () => void }) {
-  const [items, setItems] = useState<Favorite[] | null>(null);
+// 收藏 (对照安卓 ch-fav): 按引用存, 点一条回原群定位; 别的设备改了收到 chat_sync 再拉; channel 给了只列这个会话的 (群资料里的入口)
+export default function Favorites({ side, channel, onClose }: { side: "right" | "bottom"; channel?: string; onClose: () => void }) {
+  const [all, setItems] = useState<Favorite[] | null>(null);
+  const items = channel ? (all?.filter((f) => groupOf(f.ev) === channel) ?? null) : all;
   useEffect(() => {
     const load = () =>
       void favorites()
@@ -38,7 +39,7 @@ export default function Favorites({ side, onClose }: { side: "right" | "bottom";
     <Sheet open onOpenChange={(o) => !o && onClose()}>
       <SheetContent side={side} className="flex flex-col gap-0 p-0">
         <SheetHeader className="border-b border-border">
-          <SheetTitle>收藏</SheetTitle>
+          <SheetTitle>{channel ? "本会话的收藏" : "收藏"}</SheetTitle>
           <SheetDescription>{items ? `${items.length} 条` : TXT_LOADING}</SheetDescription>
         </SheetHeader>
         <ul className="min-h-0 flex-1 overflow-y-auto p-2">

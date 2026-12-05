@@ -1,7 +1,8 @@
 import { Label } from "@hx/ui/ui/label";
-import { PATH_CHAT, PATH_CHAT_INVITES, PATH_CHAT_MEMBER, PATH_CHAT_MESSAGES, type ChatMeta, type ChatPatch, type RoomInviteCreated } from "@hx-aioa/protocol";
+import { NOVICE_WORKSPACE_ID, PATH_CHAT, PATH_CHAT_INVITES, PATH_CHAT_MEMBER, PATH_CHAT_MESSAGES, type ChatMeta, type ChatPatch, type RoomInviteCreated, type RoomInviteRequest } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
+import { DropdownMenuCheckboxItem, DropdownMenuLabel } from "@hx/ui/ui/dropdown-menu";
 import { Input } from "@hx/ui/ui/input";
 import { Switch } from "@hx/ui/ui/switch";
 import { Textarea } from "@hx/ui/ui/textarea";
@@ -13,11 +14,15 @@ import { nav } from "../../app/router";
 import { api, fill } from "../../core/auth";
 import { chats, titleOf } from "../../core/chats";
 import { MEMO_GROUP } from "../../core/constants";
+import { projectKeyOf, useProjects } from "../../core/projects";
+import { UNSORTED_PROJECT } from "../../core/projects-const";
+import { MenuRow } from "./MenuRow";
+import { NotifyRow, useCanNotify } from "./NotifyRow";
 
 const err = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 const patch = (channel: string, p: ChatPatch) => chats.patch(channel, p).catch(err);
 
-// 群设置里能改的部分 (对照安卓 GroupSettingsPage / ch-notice / ch-clear): 资料, 提醒, 展示方式, 邀请, 危险操作
+// 群设置里能改的部分 (对照安卓 GroupSettingsPage / ch-notice / ch-clear): 资料, 提醒, 展示方式, 外接读取, 邀请, 危险操作
 export function GroupActions({ meta }: { meta: ChatMeta }) {
   const me = useUser();
   const owner = me?.role === "owner";
@@ -25,16 +30,20 @@ export function GroupActions({ meta }: { meta: ChatMeta }) {
   const room = meta.members !== undefined;
   const dm = meta.kind === "dm";
   const ch = meta.channel;
+  const canNotify = useCanNotify(ch);
   return (
     <div className="flex flex-col gap-4">
       {admin && !dm && <Editable label="群名" value={titleOf(meta)} onSave={(v) => patch(ch, { title: v })} />}
       {admin && !dm && <Editable label="群公告" value={meta.notice ?? ""} multiline onSave={(v) => patch(ch, { notice: v })} />}
       <div className="flex flex-col gap-2">
         <Toggle label="置顶" on={Boolean(meta.pinned)} set={(v) => patch(ch, { pinned: v })} />
-        <Toggle label="免打扰" on={Boolean(meta.muted)} set={(v) => patch(ch, { muted: v })} />
+        {canNotify && <NotifyRow channel={ch} />}
         {admin && room && <Toggle label={`显示 "正在监听"`} on={!meta.hideListening} set={(v) => patch(ch, { hideListening: !v })} />}
         {admin && room && <Toggle label={`显示 "正在输入"`} on={!meta.hideTyping} set={(v) => patch(ch, { hideTyping: !v })} />}
         {owner && meta.view !== "mail" && <Toggle label="信息流展示" on={meta.view === "feed"} set={(v) => patch(ch, { view: v ? "feed" : "chat" })} />}
+        {(owner || meta.role === "owner") && !dm && ch !== MEMO_GROUP && (
+          <Toggle label="允许外接读取" hint="关掉后外接机器人看不到也发不了这个群" on={meta.ctx !== false} set={(v) => patch(ch, { ctx: v })} />
+        )}
       </div>
       {(room || owner) && !dm && ch !== MEMO_GROUP && <Invite channel={ch} />}
       <Danger meta={meta} owner={owner} uid={me?.id} />
@@ -42,10 +51,13 @@ export function GroupActions({ meta }: { meta: ChatMeta }) {
   );
 }
 
-function Toggle({ label, on, set }: { label: string; on: boolean; set: (v: boolean) => void }) {
+function Toggle({ label, hint, on, set }: { label: string; hint?: string; on: boolean; set: (v: boolean) => void }) {
   return (
     <Label className="flex items-center justify-between gap-2 text-sm text-foreground">
-      {label}
+      <span className="flex min-w-0 flex-col gap-0.5">
+        {label}
+        {hint && <span className="text-xs font-normal text-muted-foreground">{hint}</span>}
+      </span>
       <Switch size="sm" checked={on} onCheckedChange={set} />
     </Label>
   );
@@ -93,13 +105,31 @@ function Editable({ label, value, multiline, onSave }: { label: string; value: s
   );
 }
 
+// 不在任何项目里的群: 发码前选新账号加入哪些工作区 (只列我管理的, 新手村总在不列); 群在项目里时新账号跟项目走
+function useInviteSpaces(channel: string) {
+  const { view } = useProjects();
+  if (projectKeyOf(view, channel) !== UNSORTED_PROJECT) return [];
+  return view.workspaces.filter((w) => w.manage && w.id !== NOVICE_WORKSPACE_ID);
+}
+
 // 邀请链接: 默认有效期与次数由服务端定, 生成后直接复制
 function Invite({ channel }: { channel: string }) {
   const [busy, setBusy] = useState(false);
+  const spaces = useInviteSpaces(channel);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const chosen = spaces.filter((w) => picked.has(w.id));
+  const flip = (id: string, on: boolean) =>
+    setPicked((old) => {
+      const next = new Set(old);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
   const make = async () => {
     setBusy(true);
     try {
-      const r = await api<RoomInviteCreated>(fill(PATH_CHAT_INVITES, channel), { method: "POST", body: "{}" });
+      const body: RoomInviteRequest = chosen.length ? { workspaces: chosen.map((w) => w.id) } : {};
+      const r = await api<RoomInviteCreated>(fill(PATH_CHAT_INVITES, channel), { method: "POST", body: JSON.stringify(body) });
       await navigator.clipboard.writeText(r.link);
       toast.success("邀请链接已复制");
     } catch (e) {
@@ -109,10 +139,22 @@ function Invite({ channel }: { channel: string }) {
     }
   };
   return (
-    <Button size="sm" variant="outline" disabled={busy} onClick={() => void make()}>
-      <Link2 />
-      复制邀请链接
-    </Button>
+    <div className="flex flex-col gap-2">
+      {spaces.length > 0 && (
+        <MenuRow title="新账号加入工作区" sub="用这个码注册的新账号进哪些工作区" value={chosen.length ? chosen.map((w) => w.name).join(", ") : "只进新手村"} mark="invite-spaces">
+          <DropdownMenuLabel>加入工作区 (可多选)</DropdownMenuLabel>
+          {spaces.map((w) => (
+            <DropdownMenuCheckboxItem key={w.id} checked={picked.has(w.id)} onCheckedChange={(v) => flip(w.id, v === true)} onSelect={(e) => e.preventDefault()}>
+              {w.name}
+            </DropdownMenuCheckboxItem>
+          ))}
+        </MenuRow>
+      )}
+      <Button size="sm" variant="outline" disabled={busy} onClick={() => void make()}>
+        <Link2 />
+        复制邀请链接
+      </Button>
+    </div>
   );
 }
 
