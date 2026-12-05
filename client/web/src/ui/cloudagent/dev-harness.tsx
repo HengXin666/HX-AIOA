@@ -1,5 +1,7 @@
 import type { SpaceWithState } from "@hx-aioa/protocol";
+import { useTheme } from "@hx/ui/theme";
 import { Toaster } from "@hx/ui/ui/sonner";
+import { useEffect } from "react";
 import { STORAGE_REFRESH } from "../../core/constants";
 import { STORAGE_CA_ACCOUNT } from "./constants";
 import { CloudAgentSpace } from "./CloudAgentSpace";
@@ -151,7 +153,16 @@ localStorage.setItem(STORAGE_CA_ACCOUNT, ACCOUNTS[0]!.id);
 
 const SPACE = { id: "s1", title: "云 Agent", panels: [{ items: [{ type: "cloud_agent" }] }] } as unknown as SpaceWithState;
 
+// 默认暗色 ink, &theme=light 看浅色 (同 ?mock= 入口)
+const THEME = new URLSearchParams(location.search).get("theme") === "light" ? "light" : "dark";
+
 export default function CloudAgentHarness() {
+  const { setMode, setAccent } = useTheme();
+  useEffect(() => {
+    setMode(THEME);
+    setAccent("ink");
+    // setMode / setAccent 每次换状态都是新函数, 放进依赖会无限重设主题
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="flex h-dvh w-full">
       <CloudAgentSpace space={SPACE} />

@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { hubBlob, MEDIA_GONE } from "../../core/hubmedia";
 import { fullTime, useChatTimeAbsolute } from "../../core/plugin-ext";
 import { shortTime } from "../ChatList";
-import { ChatRow, type RowAction } from "../chat-view";
+import { CHAT_AVATAR_PX, ChatRow, type RowAction } from "../chat-view";
 import { MediaLink, richText, sizeText } from "../MessageParts";
 import { KitAvatar } from "../kit";
 import { AccountAvatar } from "./Avatar";
@@ -122,14 +122,14 @@ export const CaMessageRow = memo(function CaMessageRow({ r, agent, accountId, my
       id={`ca-${r.id}`}
       mine={r.mine}
       head={r.head}
-      avatar={r.mine ? <KitAvatar id={myFace} name={myName} size="sm" /> : <AccountAvatar accountId={accountId} mood={r.temp ? "working" : "idle"} size={32} />}
+      avatar={r.mine ? <KitAvatar id={myFace} name={myName} size={CHAT_AVATAR_PX} /> : <AccountAvatar accountId={accountId} mood={r.temp ? "working" : "idle"} size={CHAT_AVATAR_PX} />}
       meta={
         <>
-          {r.mine ? "" : `${agent} · `}
-          {absolute ? fullTime(r.ts) : shortTime(r.ts)}
+          {!r.mine && <span className="aioa-msg-name">{agent}</span>}
+          <span>{absolute ? fullTime(r.ts) : shortTime(r.ts)}</span>
         </>
       }
-      quote={r.quote && <span className="max-w-[85%] truncate border-l-2 border-border pl-2 text-left text-xs text-muted-foreground">{r.quote}</span>}
+      quote={r.quote && <span className="line-clamp-2 opacity-80">{r.quote}</span>}
       plain={r.mine}
       badge={
         r.temp && (

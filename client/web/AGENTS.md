@@ -41,14 +41,15 @@
 
 ## 群聊与云 Agent 对话共用聊天视图 (`src/ui/chat-view`)
 
-- 消息行 `ChatRow` (头像, 名字 · 时间, 引用行, 气泡, 悬停快捷条, 右键与 ⋯ 同一菜单, 多选勾选框), 滚动 `useChatScroll` + `ChatScroll` (只在底部时贴底, 内容变高也贴底, 滚到顶取更早; 离开底部时右下 `JumpPill` 报 "n 条新消息" 或 "回到最新"), 群聊打开停在第一条未读 (`useUnreadJump`: "以下为新消息" 分隔线 `UnreadLine`, 未读开头不在本地时右上 "n 条未读" 往前取页再跳; 纯逻辑 `unread.ts`, 自测 `unread.check.ts`), 状态行 `ChatStatusLine`, 输入框 `ChatInput` (引用条, Enter 发送, Shift+Enter 换行, Esc 取消引用) 与 `useDraft`, 本地消息 `PendingBubble`, 分组规则 `startsRun` (同一发送者 5 分钟内不重画头像)。
+- 外观照安卓琉璃 (#417, `LiuliChat.kt` / `ChatComposer.kt`): 气泡圆角 16, 连发组内靠头像一角 6, 组首该角 0 接顶部尾巴, 自己的气泡是主色容器色 (ink 皮肤用 info 蓝), 头像 36 贴顶, 名字与身份标签在气泡上方, 引用块在气泡里; 输入区是浮动输入卡 (聚焦主色微光, 圆形 + 向上弹出竖排 "更多" 菜单 `extras`, 群聊有 @ 键 `onMention`, 圆形发送键); 颜色与尾巴只在 `index.css` 的 `.aioa-msg-bubble` / `.aioa-composer` / `.aioa-send` (令牌 `--chat-accent`), 消息列, 状态行与输入卡同宽 `CHAT_COLUMN`。消息栏会话列表宽 `CHAT_LIST_CSS` (随窗口 260-320), 可拖右缘调宽 (240-420, 存本机 `STORAGE_CHAT_LIST_W`, 双击复原, `kit/Panes.tsx` 的 `TwoPane resize`)。
+- 消息行 `ChatRow` (头像, 名字 · 时间, 气泡 (引用块在内), 悬停快捷条 (浮在气泡上沿), 右键与 ⋯ 同一菜单, 多选勾选框), 滚动 `useChatScroll` + `ChatScroll` (只在底部时贴底, 内容变高也贴底, 滚到顶取更早; 离开底部时右下 `JumpPill` 报 "n 条新消息" 或 "回到最新"), 群聊打开停在第一条未读 (`useUnreadJump`: "以下为新消息" 分隔线 `UnreadLine`, 未读开头不在本地时右上 "n 条未读" 往前取页再跳; 纯逻辑 `unread.ts`, 自测 `unread.check.ts`), 状态行 `ChatStatusLine`, 输入框 `ChatInput` (引用条, Enter 发送, Shift+Enter 换行, Esc 取消引用) 与 `useDraft`, 本地消息 `PendingBubble`, 分组规则 `startsRun` (同一发送者 5 分钟内不重画头像)。
 - 群聊 (`ui/Conversation.tsx`, `MessageItem.tsx`, `Composer.tsx`) 与云 Agent 对话 (`ui/cloudagent/Conversation.tsx`, `Messages.tsx`, `CaComposer.tsx`) 都只给内容与操作; 改聊天交互改这里, 两边一起变。云 Agent 的适配层 `ui/cloudagent/chatRows.ts` (自测 `chatRows.check.ts`)。
-- 云 Agent 的引用降级格式 (与安卓同): 正文 = `"> " + 被引用原文前 80 字 (合并成一行, 按字形截, 不加省略号) + "\n\n" + 正文`; 附件上传键置灰, 点了提示 "云端暂不支持上传"。
+- 云 Agent 的引用降级格式 (与安卓同): 正文 = `"> " + 被引用原文前 80 字 (合并成一行, 按字形截, 不加省略号) + "\n\n" + 正文`; 输入卡 + 菜单里的 "上传附件" 点了提示 "云端暂不支持上传"。
 - 两种 Agent (#399, 主人 2026-12-05 定名): 云 Agent 是 Agent 助理模式, 群主用群密钥接入 (长期 key, `chat-agent/next`); 本地 Agent 是成员在自己电脑上跑的 Codex, Claude Code 等, 用自己颁发的外接令牌 (临时令牌, `hxaioa ctx listen`)。用词与消息上的身份标 ("云 Agent" / "本地 Agent · 谁的") 在 `ui/chat/agent-kinds.ts` (云 Agent 一词即 `core/constants.ts` 的 `CLOUD_AGENT_LABEL`, 总览与群资料同用; 自测 `agent-kinds.check.ts`), 令牌页仍叫 "外接令牌", 插件页的 "群 Agent" 未改。@ 选择器按这里分组 (下一条 #351 的分组说法以此为准): 全体, 云 Agent (备注 群主接入), 本地 Agent (备注只写谁颁发), 成员按工作区; 群资料本地 Agent 段常驻, 首行 "我的本地 Agent" (`chat/MyLocalAgent.tsx`) 一键去 `#/me/ctx/issue:<群>` 颁发并预填本群。
 - 群内 Agent 协作 (#351): 引用即 @ (`ui/chat/quote-mention.ts`, 与安卓 `quoteMention` 同规则: 自己不带, 人带账号 id, 外接机器人带 `ctx:<id>`, 群 Agent 带 `agent:<keyId>`; 插进输入框可删, 换引用或取消引用时换掉), @ 选择器 (`ui/chat/mention-groups.ts`: 全体与群 Agent, `canMention` 的外接机器人, 成员按工作区分组, 一人多工作区各出现一次), 状态行 `ctx:` 写 "处理中", 页头 "在读" (`ui/chat/bot-presence.ts`); 自测 `collab.check.ts`。
 - 群聊右栏与群信息页 (#412, 对标企业微信; 主人 2026-12-05: 右栏不放设置, 放人数, 群公告, 群文件): 右栏 `ui/Inspector.tsx` 是插槽, 从上到下按 `ui/chat/info/model.ts` 的 `railSlots` 登记 (群成员: 人数 + 紧凑列表分页; 群公告: 摘要, 点开到 `profile` 子页看全文; 群文件: 最近几个, "全部" 到 `files` 子页; 单聊只有对方一行与文件), 以后加内容登记一条, 不改外框; 页头 "更多" 进群信息页 `#/chat/<群>/info` (`ui/chat/info/InfoPage.tsx`, 画在消息栏详情区, 打开时不显示右栏), 子页 `#/chat/<群>/info/<members|profile|agents|ext|settings|invite|files>`, 返回逐级退, 右上关掉回会话。行与子页按身份的可见性, 聊天设置里的开关, 底部危险操作, 旧右栏每一项的新位置 (`LEGACY`) 都是 `model.ts` 的纯函数, 自测 `model.check.ts` 核对旧右栏的每一项对同样的人仍能找到。群文件没有服务端接口: 取本群已加载消息里带 `data.file` 的 (与安卓群文件同源), 子页可往前取更早的消息。
 - 群消息正文 (#416): `ui/chat/MessageText.tsx` 用 HX-UI `Markdown` (对照安卓 `chat/Markdown.kt`), @ 提及由 remark 插件包成 span 着色 (代码与链接里的不算; HX-UI 白名单去掉 class, 样式在 span 组件上补), 自测 `message-text.check.tsx`。消息操作 (菜单, 快捷条, 多选条) 按群身份 `meta.role` 走 `ui/chat/msg-perms.ts` (对照安卓 `canRecall` / `GroupHandler.actions`): 撤回 = 自己 2 分钟内或群管理员 / 主账号随时; 删除 = 管理员删所有人的, 其他人只删本机 (`chats.hideLocal`, 存本机缓存); 收藏与存网盘的接口 (`PATH_FAVORITE` `PATH_DRIVE_SAVE`) 服务端只收主账号, 子号先不给; 自测 `msg-perms.check.ts`。
-- 截图自检: 群聊 `/?chatmock` (`ui/chat-view/dev-harness.tsx`, 默认暗色 ink; `&md` 加 Markdown 消息, `&as=member` 我是子号且只是群成员; 外接机器人回帖, 处理中, 在读, 引用机器人; `&rail` 带右栏, `&info` 群信息页, `&info=<子页>` 子页, `&theme=light` 浅色; `&join` 看 "发言即加入"; 未读 `&unread=8`, 未读超过一页 `&unread=70`, 往上翻时来新消息 `&incoming=3`), 云 Agent `/?camock`。
+- 截图自检: 群聊 `/?chatmock` (`ui/chat-view/dev-harness.tsx`, 默认暗色 ink; `&md` 加 Markdown 消息, `&as=member` 我是子号且只是群成员; 外接机器人回帖, 处理中, 在读, 引用机器人; `&rail` 带右栏, `&info` 群信息页, `&info=<子页>` 子页, `&theme=light` 浅色; `&join` 看 "发言即加入"; 未读 `&unread=8`, 未读超过一页 `&unread=70`, 往上翻时来新消息 `&incoming=3`), 云 Agent `/?camock` (同样认 `&theme=light`)。
 
 ## 项目与提醒 (#259 #266 #345)
 
@@ -71,6 +72,7 @@
   - `?mock=ctx`: 外接令牌页。
   - `?mock=settings`: 整个外壳 (应用侧栏 + 栏), 主人账号, 默认 `#/me/prompts` (#393); `&hash=%23/chat/_ws/w:hxoa` 看别的页, `&open=switch` 开切换器, `&menu=<工作区 id>` 再开工作区菜单; 头像用仓库里的真头像图。设置页的导航宽 208px (与 Agent GUI 设置导航同), 内容区占满剩下的宽度, 宽页 (提示词, 插件) 不限宽; 截 1280 与 1920。
   - `?chatmock` (群内 Agent 协作, 见上一节, `&join` 看 "发言即加入")。
+  - `?mock=chatshell`: 整个外壳打开一个群, 看会话列表与消息区的比例 (#417); `&pane=1` 打开右栏群资料; 截 1280 / 1440 / 1920。
   - `?mock=bell&bell=collab|data`: 顶栏铃铛弹层 (#270); `&quiet` 是一条告警都没有时的数据道 (#426)。
   - `?mock=page-alert`: 正在看 1101 时私聊, 1102 @我, 1103 没 @ 我先后到达, 顶部横幅与标题 (2) (#416)。
 

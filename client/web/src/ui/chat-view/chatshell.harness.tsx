@@ -1,0 +1,68 @@
+import { PATH_AVATAR, PATH_SETTINGS } from "@hx-aioa/protocol";
+import { useEffect, useState } from "react";
+import { setPane } from "../../app/hooks";
+import { chats } from "../../core/chats";
+import { projects } from "../../core/projects";
+import { MOCK_ME, MOCK_NOW, MOCK_USERS } from "../../core/projects-mock";
+import { mockApi, mockAvatar, mockSignIn } from "../dev/harness";
+import { adminRoute } from "../project/admin-mock";
+import { Shell } from "../Shell";
+
+// ?mock=chatshell: 整个外壳打开一个群 (#417 看列表与消息区的比例); &pane=1 打开右栏群资料
+const params = new URLSearchParams(location.search);
+const CH = "1001";
+const MIN = 60_000;
+const AVATAR_BASE = PATH_AVATAR.replace("{id}", "");
+const who = (id: string) => MOCK_USERS.find((u) => u.id === id)!;
+let seq = 200;
+const ev = (uid: string, title: string, at: number, extra: Record<string, unknown> = {}) => ({
+  id: `e${++seq}`,
+  seq,
+  ts: MOCK_NOW - at * MIN,
+  kind: "event",
+  channel: CH,
+  priority: "happening",
+  source: { id: `user:${uid}`, name: who(uid).display },
+  by: uid,
+  data: { title, severity: "info" },
+  ...extra,
+});
+const MESSAGES = [
+  ev("u_lw", "下周评审的需求清单我放到群公告了, 大家先过一遍", 42),
+  ev("u_xm", "收到, 我把登录改版那条拆成两期", 38),
+  ev("u_xm", "第一期只做扫码登录, 第二期再接企业微信", 37),
+  ev(MOCK_ME, "可以, 两期都写上验收标准, 评审时逐条过", 30),
+  ev("u_xh", "交互稿今晚更新, 列表页的比例按电脑宽度重新排了", 12, { reply: { seq: 202, id: "e202", src: "小明", text: "收到, 我把登录改版那条拆成两期" } }),
+  ev(MOCK_ME, "好, 截图发群里看看", 6),
+];
+
+mockApi(MOCK_USERS[0]!, (path, init, url) => {
+  if (path.startsWith(AVATAR_BASE)) return mockAvatar(decodeURIComponent(path.slice(AVATAR_BASE.length)));
+  if (path === PATH_SETTINGS) return { settings: {} };
+  if (path.includes(`/chats/${CH}/messages`)) return { messages: MESSAGES, head: seq };
+  if (path.includes(`/chats/${CH}/members`)) return { members: MOCK_USERS.slice(0, 5).map((u) => ({ id: u.id, name: u.name, display: u.display, role: "member", joined: MOCK_NOW })) };
+  const r = adminRoute(path, init, url);
+  if (r === undefined && (init?.method === "PUT" || init?.method === "PATCH")) return {};
+  return r;
+});
+
+async function boot(): Promise<void> {
+  setPane(params.get("pane") === "1");
+  await mockSignIn();
+  chats.attach();
+  projects.attach();
+  await projects.reload();
+  projects.enter("j:product");
+  await chats.loadChats().catch(() => undefined);
+  location.hash = `#/chat/${CH}`;
+}
+
+export default function ChatShellHarness() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => void boot().then(() => setReady(true)), []);
+  return ready ? (
+    <div className="h-screen w-full bg-background">
+      <Shell />
+    </div>
+  ) : null;
+}

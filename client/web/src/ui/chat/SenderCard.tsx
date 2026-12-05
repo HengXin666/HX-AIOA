@@ -14,6 +14,7 @@ import { composeBus } from "../../core/compose-bus";
 import { agentBus } from "../../core/agent-bus";
 import { shortTime } from "../ChatList";
 import { KitAvatar } from "../kit";
+import { CHAT_AVATAR_PX } from "../chat-view/model";
 import { AgentFace } from "./AgentFace";
 import { agentStatus } from "./agent-status";
 
@@ -57,7 +58,7 @@ export function SenderAvatar({ m, mine, face, name }: { m: Message; mine: boolea
   const at = () => who.mention && composeBus.emit({ channel: ch, name, id: who.mention });
   const copy = () => void navigator.clipboard.writeText(name).then(() => toast.success("已复制名字"));
   const dm = who.kind === "user" && who.mention ? () => void openDm(who.mention!) : undefined;
-  const face0 = who.kind === "agent" ? <AgentFace sourceId={m.source.id} name={name} size="sm" /> : <KitAvatar id={face} name={name} size="sm" />;
+  const face0 = who.kind === "agent" ? <AgentFace sourceId={m.source.id} name={name} size={CHAT_AVATAR_PX} /> : <KitAvatar id={face} name={name} size={CHAT_AVATAR_PX} />;
   const onContext = (e: MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();

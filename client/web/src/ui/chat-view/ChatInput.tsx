@@ -1,7 +1,10 @@
 import { Button } from "@hx/ui/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Textarea } from "@hx/ui/ui/textarea";
-import { RotateCcw, SendHorizontal, X } from "lucide-react";
+import { AtSign, Plus, RotateCcw, SendHorizontal, X } from "lucide-react";
 import { useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import type { RowAction } from "./ChatRow";
+import { CHAT_COLUMN } from "./model";
 
 /** 草稿存本地 (刷新, 版本更新不丢), key 为空串时只在内存。 */
 export function useDraft(key: string): [string, (v: string) => void] {
@@ -19,7 +22,7 @@ type Props = {
   value: string;
   onValueChange: (v: string) => void;
   onSend: () => void;
-  // 引用条: 有内容时显示在输入框上方, 带取消
+  // 引用条: 有内容时显示在输入卡顶部, 带取消
   quote?: ReactNode;
   onClearQuote?: () => void;
   placeholder?: string;
@@ -27,16 +30,26 @@ type Props = {
   // 先于默认按键处理 (回车发送, Esc 取消引用); 返回 true 表示已处理 (如 @ 候选的上下键)
   onKeyDown?: (e: KeyboardEvent<HTMLTextAreaElement>) => boolean | void;
   onBlur?: () => void;
-  // 浮在输入框上方的层 (@ 候选)
+  // 浮在输入卡上方的层 (@ 候选)
   overlay?: ReactNode;
   // 替换发送键 (云 Agent 运行中输入框空时的停止键)
   action?: ReactNode;
-  // 输入框下方的一排 (云 Agent 的本机工作区)
+  // 输入卡底部的一排 (云 Agent 的本机工作区)
   toolbar?: ReactNode;
+  // + 向上弹出的竖排 "更多" 菜单 (同安卓 ChatComposer extras); 空时不画 +
+  extras?: RowAction[];
+  // 有值时画 @ 键 (群聊)
+  onMention?: () => void;
 };
 
-/** 聊天输入框: 引用条, 多行输入 (Enter 发送, Shift+Enter 换行, Esc 取消引用), 发送键。群聊与云 Agent 对话共用。 */
-export function ChatInput({ value, onValueChange, onSend, quote, onClearQuote, placeholder, inputRef, onKeyDown, onBlur, overlay, action, toolbar }: Props) {
+const ROUND_KEY = "size-8 rounded-full bg-foreground/8 text-muted-foreground hover:bg-foreground/14 hover:text-foreground";
+
+/**
+ * 聊天输入区 (照安卓 ChatComposer.kt 的琉璃浮动输入卡): 圆角卡片浮在消息区底部, 聚焦时主色微光; 左边圆形 + (弹出竖排更多菜单) 与 @,
+ * 中间多行输入 (Enter 发送, Shift+Enter 换行, Esc 取消引用), 右边圆形发送键; 引用条在卡内顶部。群聊与云 Agent 对话共用。
+ */
+export function ChatInput({ value, onValueChange, onSend, quote, onClearQuote, placeholder, inputRef, onKeyDown, onBlur, overlay, action, toolbar, extras, onMention }: Props) {
+  const [more, setMore] = useState(false);
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (onKeyDown?.(e)) return;
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -49,35 +62,60 @@ export function ChatInput({ value, onValueChange, onSend, quote, onClearQuote, p
     }
   };
   return (
-    <div className="safe-bottom border-t border-border p-3">
-      <div className="mx-auto flex max-w-3xl flex-col gap-2">
-        {quote && (
-          <div className="flex items-center gap-2 rounded-lg bg-muted px-3 py-1.5 text-xs text-muted-foreground">
-            <span className="min-w-0 flex-1 truncate">{quote}</span>
-            <Button size="icon-xs" variant="ghost" aria-label="取消引用" onClick={onClearQuote}>
-              <X />
-            </Button>
-          </div>
-        )}
-        <div className="relative flex items-end gap-2">
-          {overlay}
-          <Textarea
-            ref={inputRef}
-            rows={1}
-            className="max-h-40 min-h-10 resize-none"
-            placeholder={placeholder ?? "发消息 (Enter 发送, Shift+Enter 换行)"}
-            value={value}
-            onChange={(e) => onValueChange(e.target.value)}
-            onBlur={onBlur}
-            onKeyDown={onKey}
-          />
-          {action ?? (
-            <Button size="icon" aria-label="发送" disabled={!value.trim()} onClick={onSend}>
-              <SendHorizontal />
-            </Button>
+    <div className="px-5 pb-4 pt-1">
+      <div className={`relative ${CHAT_COLUMN}`}>
+        {overlay}
+        <div className="aioa-composer flex flex-col rounded-2xl bg-card/85 backdrop-blur-xl">
+          {quote && (
+            <div className="mx-3 mt-2.5 flex items-center gap-2 text-xs text-muted-foreground">
+              <span aria-hidden className="h-7 w-0.5 shrink-0 rounded-full bg-[var(--chat-accent)]" />
+              <span className="min-w-0 flex-1 truncate">{quote}</span>
+              <Button size="icon-xs" variant="ghost" className="rounded-full" aria-label="取消引用" onClick={onClearQuote}>
+                <X />
+              </Button>
+            </div>
           )}
+          <div className="flex items-end gap-1 py-1.5 pl-2 pr-2">
+            {extras && extras.length > 0 && (
+              <DropdownMenu open={more} onOpenChange={setMore}>
+                <DropdownMenuTrigger asChild>
+                  <Button size="icon" variant="ghost" aria-label="更多" title="更多" className={`${ROUND_KEY} mb-0.5 shrink-0 ${more ? "bg-foreground/16 text-foreground" : ""}`}>
+                    <Plus className={`transition-transform duration-200 ${more ? "rotate-45" : ""}`} />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent side="top" align="start" sideOffset={10} className="min-w-44 rounded-xl p-1.5">
+                  {extras.map((a) => (
+                    <DropdownMenuItem key={a.id} variant={a.destructive ? "destructive" : undefined} onSelect={a.run} className="gap-2.5 rounded-lg py-2">
+                      {a.icon}
+                      {a.label}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+            {onMention && (
+              <Button size="icon" variant="ghost" aria-label="提及" title="@ 提及" className={`${ROUND_KEY} mb-0.5 shrink-0`} onClick={onMention}>
+                <AtSign />
+              </Button>
+            )}
+            <Textarea
+              ref={inputRef}
+              rows={1}
+              className="max-h-48 min-h-9 flex-1 resize-none border-0 bg-transparent px-2 py-2 shadow-none focus-visible:ring-0 dark:bg-transparent"
+              placeholder={placeholder ?? "发消息 (Enter 发送, Shift+Enter 换行)"}
+              value={value}
+              onChange={(e) => onValueChange(e.target.value)}
+              onBlur={onBlur}
+              onKeyDown={onKey}
+            />
+            {action ?? (
+              <Button size="icon" aria-label="发送" title="发送 (Enter)" disabled={!value.trim()} onClick={onSend} className="aioa-send mb-0.5 size-8 shrink-0 rounded-full transition-transform active:scale-[0.86] active:-rotate-12 disabled:opacity-100">
+                <SendHorizontal />
+              </Button>
+            )}
+          </div>
+          {toolbar && <div className="flex items-center gap-1 border-t border-border/60 px-2 py-1 empty:hidden">{toolbar}</div>}
         </div>
-        {toolbar}
       </div>
     </div>
   );
@@ -86,9 +124,11 @@ export function ChatInput({ value, onValueChange, onSend, quote, onClearQuote, p
 /** 本地还没确认的消息: 发送中淡显, 失败时给重试与放弃。群聊发件箱与云 Agent 本地消息共用。 */
 export function PendingBubble({ text, quote, failed, onRetry, onDiscard }: { text: string; quote?: string; failed: boolean; onRetry: () => void; onDiscard: () => void }) {
   return (
-    <div className="flex flex-col items-end gap-1 pr-10">
-      {quote && <span className="max-w-[85%] truncate border-l-2 border-border pl-2 text-xs text-muted-foreground">{quote}</span>}
-      <div className={`max-w-[85%] whitespace-pre-wrap break-words rounded-2xl bg-primary px-3 py-2 text-sm text-primary-foreground ${failed ? "" : "opacity-60"}`}>{text}</div>
+    <div className="mt-0.5 flex flex-col items-end gap-1 pr-[2.875rem]">
+      <div data-mine className={`aioa-msg-bubble max-w-[78%] whitespace-pre-wrap break-words px-3.5 py-2 text-sm leading-relaxed ${failed ? "" : "opacity-60"}`}>
+        {quote && <div className="aioa-msg-quote mb-1.5 truncate">{quote}</div>}
+        {text}
+      </div>
       {failed ? (
         <span className="flex items-center gap-2 text-xs text-destructive">
           发送失败
