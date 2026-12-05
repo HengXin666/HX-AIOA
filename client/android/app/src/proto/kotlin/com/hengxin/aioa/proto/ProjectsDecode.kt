@@ -68,7 +68,7 @@ object ProjectsDecode {
         role = wireOf<ProjectRole>(o.optString("role")),
         manage = o.optBoolean("manage"),
         domains = objects(o.optJSONArray("domains")) { d ->
-            d.str(KEY_ID)?.let { DomainView(it, d.optString(KEY_NAME), d.optInt(KEY_ORD), wireOf<NotifyMode>(d.optString("notify"))) }
+            d.str(KEY_ID)?.let { DomainView(it, d.optString(KEY_NAME), d.optInt(KEY_ORD), wireOf<NotifyMode>(d.optString("notify")), d.str("icon")) }
         },
         chats = objects(o.optJSONArray("chats")) { c ->
             c.str("channel")?.let { PlaceView(it, c.str("domain"), c.optInt(KEY_ORD), c.str("title"), c.str("avatar")) }

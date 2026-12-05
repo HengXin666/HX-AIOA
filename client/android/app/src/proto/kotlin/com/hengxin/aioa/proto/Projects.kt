@@ -45,7 +45,7 @@ data class WorkspaceView(
 )
 
 /** notify 没设为 null (跟上一级); 显式 default 也给。 */
-data class DomainView(val id: String, val name: String, val ord: Int, val notify: NotifyMode? = null)
+data class DomainView(val id: String, val name: String, val ord: Int, val notify: NotifyMode? = null, val icon: String? = null)
 
 /** title / avatar 只在我未加入时给。 */
 data class PlaceView(val channel: String, val domain: String? = null, val ord: Int, val title: String? = null, val avatar: String? = null)

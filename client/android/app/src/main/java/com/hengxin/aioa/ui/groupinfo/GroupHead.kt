@@ -75,7 +75,7 @@ internal fun GroupHead(
     val today = rememberToday(group, model.messages.size)
     ListGroup(modifier) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            UploadingAvatar(job, BIG, Modifier.pointerTap { if (canAvatar) pickAvatar() }) { ChatAvatar(group, job?.done ?: meta?.avatar, BIG) }
+            UploadingAvatar(job, BIG, Modifier.pointerTap { if (canAvatar) pickAvatar() }) { ChatAvatar(group, job?.done ?: meta?.avatar, BIG, place = com.hengxin.aioa.ui.chat.groupPlace(group)) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(meta?.title ?: group, c.text, 20, weight = FontWeight.SemiBold)
                 Text(if (canAvatar) "$group · 点头像更换" else group, c.textSecondary, 13)

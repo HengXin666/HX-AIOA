@@ -119,19 +119,23 @@ object Avatars {
     }
 }
 
-/** 群或人的头像: 有图片用图片, 没有 (或还在加载) 用吉祥物。 */
+// 服务端分配的数字群号 (协议 isGroupId): 这类会话是群, 没设头像画群图形 (#457)
+private val GROUP_ID = Regex("^[1-9]\\d{0,14}$")
+fun groupPlace(key: String): com.hengxin.aioa.kit.PlaceKind? = if (GROUP_ID.matches(key)) com.hengxin.aioa.kit.PlaceKind.GROUP else null
+
+/** 群或人的头像: 有图片用图片, 没有 (或还在加载) 时群画群图形, 人用吉祥物。 */
 @Composable
-fun ChatAvatar(key: String, avatar: String?, size: Dp, modifier: Modifier = Modifier) {
+fun ChatAvatar(key: String, avatar: String?, size: Dp, modifier: Modifier = Modifier, place: com.hengxin.aioa.kit.PlaceKind? = null) {
     val context = LocalContext.current
     val img by produceState(avatar?.let { Avatars.cached(it) }, avatar) {
         value = avatar?.let { Avatars.load(context, it) }
     }
-    KitAvatar(key, size, modifier, img)
+    KitAvatar(key, size, modifier, img, place = place)
 }
 
 /**
  * 群, 单聊或来源会话的头像 (#147, #256, #394): 一律圆形。群资料 avatar (单聊由服务端填对方头像) > 同名来源的发送者头像;
- * 都没有时: Agent 认得出品牌画品牌头像, 其余 (认不出的 Agent, 系统来源, 没照片的群与人) 画吉祥物 (看板娘); 不写首字, 不画通用机器人 / 齿轮之类的线框图标。
+ * 都没有时: Agent 认得出品牌画品牌头像, 群 (数字群号) 画群图形, 其余 (认不出的 Agent, 系统来源, 没照片的人) 画吉祥物; 不写首字, 不画通用机器人 / 齿轮之类的线框图标。
  */
 @Composable
 fun GroupAvatar(key: String, meta: ChatMeta?, size: Dp, modifier: Modifier = Modifier) {
@@ -141,7 +145,7 @@ fun GroupAvatar(key: String, meta: ChatMeta?, size: Dp, modifier: Modifier = Mod
     val bmp = img
     val agent = Names.isAgent(key) || (meta?.isDm == true && Names.isAgent(meta.peer))
     val brand = if (agent) brandOf(meta?.title, key, meta?.peer) else null
-    KitAvatar(key, size, modifier, bmp, brand)
+    KitAvatar(key, size, modifier, bmp, brand, groupPlace(key))
 }
 
 /** 自己的头像图: 账号上的 (#139), 没有用旧设置里的 (#142); 都没有或还没拉到时为 null。 */

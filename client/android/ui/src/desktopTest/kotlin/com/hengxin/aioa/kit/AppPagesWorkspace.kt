@@ -85,7 +85,7 @@ fun WorkspacesShot() {
             ADMIN_VIEW.managed().forEach { w ->
                 val pend = ADMIN_VIEW.pending(w.id).size
                 MetaRow(
-                    w.name, "${ADMIN_VIEW.projectCount(w.id)} 个项目", lead = { WsFace(w.icon.orEmpty(), w.name, META_LEAD) },
+                    w.name, "${ADMIN_VIEW.projectCount(w.id)} 个项目", lead = { WsFace(w.icon.orEmpty(), w.name, META_LEAD, PlaceKind.WORKSPACE) },
                     status = if (pend > 0) "$pend 个待审批" else "", statusColor = Aioa.colors.warning, end = { MetaChevron() },
                 )
             }
@@ -106,7 +106,7 @@ fun WorkspaceSettingsShot() {
     val w = ADMIN_VIEW.workspaces.first { it.id == ADMIN_WS }
     ShotFaces { AdminFrame("工作区设置") {
         AdminGroup("基本") {
-            MetaRow("图标", status = if (w.icon == null) "默认" else "自选", lead = { WsFace(w.icon.orEmpty(), w.name, META_LEAD) }, end = { MetaChevron() })
+            MetaRow("图标", status = if (w.icon == null) "默认" else "自选", lead = { WsFace(w.icon.orEmpty(), w.name, META_LEAD, PlaceKind.WORKSPACE) }, end = { MetaChevron() })
             MetaRow("名称", status = w.name, end = { MetaChevron() })
             MenuRow("谁能新建项目", createModeLabel(w.createProject ?: CreateProjectMode.NONE), enabled = w.createEditable()) {}
         }

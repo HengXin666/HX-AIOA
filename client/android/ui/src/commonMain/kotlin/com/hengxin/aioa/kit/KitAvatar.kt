@@ -4,9 +4,11 @@
 package com.hengxin.aioa.kit
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
@@ -65,12 +67,25 @@ fun MascotAvatar(seed: String, size: Dp, modifier: Modifier = Modifier) {
     Image(mascotPainter(mascotIndex(seed)), seed, modifier.testTag(MASCOT_TAG).size(size).clip(CircleShape), contentScale = ContentScale.Crop)
 }
 
-/** 头像: 有图画图, 是认得出的 Agent 画品牌, 其余画吉祥物 (seed 定一张); 一律圆形。 */
+/** 群与工作区 / 项目 / 域没设头像时的中性图形 (#457), 与协议 ui-kit.ts PLACE_GLYPH 同值; 不按哈希配吉祥物。 */
+enum class PlaceKind(val glyph: String) { WORKSPACE("building-2"), PROJECT("layers"), DOMAIN("hash"), GROUP("messages-square") }
+
+private const val GLYPH_RATIO = 0.5f
+
+/** 琉璃圆里画该类的图形; glyph 是早先自选的图标库名字, 本端没有这个图标时退回该类图形。 */
 @Composable
-fun KitAvatar(seed: String, size: Dp, modifier: Modifier = Modifier, image: ImageBitmap? = null, brand: AgentBrand? = null) {
+fun PlaceGlyph(kind: PlaceKind, size: Dp, glyph: String? = null, modifier: Modifier = Modifier) {
+    val name = glyph?.takeIf { it in Icons.names } ?: kind.glyph
+    Box(modifier.size(size).liuliWash(CircleShape), contentAlignment = Alignment.Center) { Icon(name, Aioa.colors.text, size * GLYPH_RATIO) }
+}
+
+/** 头像: 有图画图, 是认得出的 Agent 画品牌, 群与工作区 / 项目 / 域 (place) 画该类图形, 其余 (人) 画吉祥物 (seed 定一张); 一律圆形。 */
+@Composable
+fun KitAvatar(seed: String, size: Dp, modifier: Modifier = Modifier, image: ImageBitmap? = null, brand: AgentBrand? = null, place: PlaceKind? = null) {
     when {
         image != null -> Image(image, seed, modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
         brand != null -> BrandAvatar(brand, size, modifier)
+        place != null -> PlaceGlyph(place, size, modifier = modifier)
         else -> MascotAvatar(seed, size, modifier)
     }
 }
