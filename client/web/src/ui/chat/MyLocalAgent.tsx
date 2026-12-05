@@ -4,15 +4,15 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@hx/
 import { KeyRound } from "lucide-react";
 import { useUser } from "../../app/hooks";
 import { nav } from "../../app/router";
-import { MY_EXT_AGENT, issueArg, myExtLine } from "./agent-kinds";
+import { MY_LOCAL_AGENT, issueArg, myExtLine } from "./agent-kinds";
 
-/** 群资料外部 Agent 段的第一行: 我的外部 Agent 在不在读这个群, 一键去颁发 (范围预填本群)。 */
-export function MyExtAgent({ channel, bots }: { channel: string; bots: readonly CtxChatBot[] | undefined }) {
+/** 群资料本地 Agent 段的第一行: 我的本地 Agent 在不在读这个群, 一键去颁发 (范围预填本群)。 */
+export function MyLocalAgent({ channel, bots }: { channel: string; bots: readonly CtxChatBot[] | undefined }) {
   const me = useUser();
   return (
     <Item size="sm" variant="muted" className="-mx-2" data-my-ext="">
       <ItemContent>
-        <ItemTitle>{MY_EXT_AGENT}</ItemTitle>
+        <ItemTitle>{MY_LOCAL_AGENT}</ItemTitle>
         <ItemDescription lines={2}>{myExtLine(bots, me?.id)}</ItemDescription>
       </ItemContent>
       <ItemActions reveal="always">

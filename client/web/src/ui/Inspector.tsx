@@ -18,7 +18,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useChats, usePresence, useUser } from "../app/hooks";
 import { api, fill } from "../core/auth";
 import { chats, titleOf } from "../core/chats";
-import { TXT_LOAD_MORE, TXT_LOADING } from "../core/constants";
+import { CLOUD_AGENT_LABEL, TXT_LOAD_MORE, TXT_LOADING } from "../core/constants";
 import { AgentSettings } from "./chat/AgentSettings";
 import { AgentRow } from "./chat/AgentRow";
 import { openDm } from "./chat/SenderCard";
@@ -152,7 +152,7 @@ function Agents({ meta, listening, names, canAdd }: { meta: ChatMeta; listening:
     </Button>
   );
   return (
-    <Section title={`群 Agent (${list.length || names.length})`} extra={add}>
+    <Section title={`${CLOUD_AGENT_LABEL} (${list.length || names.length})`} extra={add}>
       {canAdd && <AgentOnboard channel={meta.channel} open={adding} onClose={() => setAdding(false)} />}
       {!list.length && !names.length && <p className="text-sm text-muted-foreground">{TXT_AGENT_INTRO}</p>}
       <ul className="flex flex-col">

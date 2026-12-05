@@ -10,10 +10,10 @@ function ok(cond: unknown, what: string): void {
 const agents = [{ sourceId: "src_build" }];
 const xm = { id: MOCK_BOTS[0]!.id, name: MOCK_BOTS[0]!.name, type: "ctx" };
 
-ok(agentTag(xm, agents, [], MOCK_BOTS) === "外部 Agent · 小明的", "外部 Agent 标颁发人");
-ok(agentTag({ ...xm, id: "ctx:gone" }, agents, [], MOCK_BOTS) === "外部 Agent", "令牌没了也认得出是外部 Agent");
-ok(agentTag({ id: "src_build", name: "构建机器人" }, agents, [], MOCK_BOTS) === "群 Agent", "群 Agent 按来源 id 认");
-ok(agentTag({ id: "src_x", name: "构建机器人" }, undefined, ["构建机器人"], MOCK_BOTS) === "群 Agent", "子号没有群 Agent 资料时按在听的名字认");
+ok(agentTag(xm, agents, [], MOCK_BOTS) === "本地 Agent · 小明的", "本地 Agent 标颁发人");
+ok(agentTag({ ...xm, id: "ctx:gone" }, agents, [], MOCK_BOTS) === "本地 Agent", "令牌没了也认得出是本地 Agent");
+ok(agentTag({ id: "src_build", name: "构建机器人" }, agents, [], MOCK_BOTS) === "云 Agent", "云 Agent 按来源 id 认");
+ok(agentTag({ id: "src_x", name: "构建机器人" }, undefined, ["构建机器人"], MOCK_BOTS) === "云 Agent", "子号没有云 Agent 资料时按在听的名字认");
 ok(agentTag({ id: "src_x", name: "构建机器人" }, agents, ["构建机器人"], MOCK_BOTS) === undefined, "有资料时只认来源 id, 同名的不算");
 ok(agentTag({ id: "user:u2", name: "林", type: "user" }, agents, [], MOCK_BOTS) === undefined, "人不标");
 

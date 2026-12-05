@@ -63,7 +63,7 @@ export function CtxIssue({ open, onOpenChange, ttlDefault, room }: { open: boole
           <>
             <DialogHeader>
               <DialogTitle>已颁发 {issued.grant.name}</DialogTitle>
-              <DialogDescription>把接入语原样发给外部 Agent, 它会装好 hxaioa 并开始监听。</DialogDescription>
+              <DialogDescription>把接入语原样发给本地 Agent, 它会装好 hxaioa 并开始监听。</DialogDescription>
             </DialogHeader>
             <KitNotice tone="warning">明文令牌只显示这一次, 关掉弹层后再也看不到; 丢了就吊销重发。</KitNotice>
             <CopyField label="接入语 (含令牌)" value={issued.prompt} multiline maxHeight={PROMPT_MAX_H} onCopy={() => toast.success("接入语已复制")} data-ctx-prompt="" />
@@ -76,7 +76,7 @@ export function CtxIssue({ open, onOpenChange, ttlDefault, room }: { open: boole
           <>
             <DialogHeader>
               <DialogTitle>颁发外接令牌</DialogTitle>
-              <DialogDescription>令牌看到的 = 我看得到的 ∩ 范围 ∩ 过滤器; 群里显示的外部 Agent 名字由服务端给出。</DialogDescription>
+              <DialogDescription>令牌看到的 = 我看得到的 ∩ 范围 ∩ 过滤器; 群里显示的本地 Agent 名字由服务端给出。</DialogDescription>
             </DialogHeader>
             <div className="flex flex-col gap-4">
               <Field label="名称" aside={`${[...d.name.trim()].length}/${NAME_MAX}`} error={err("name")}>

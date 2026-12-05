@@ -106,7 +106,7 @@ function GrantRow({ g, now, onMention, onRevoke }: { g: CtxGrant; now: number; o
 }
 
 // 我 → 外接令牌 (#350): 令牌列表与颁发, 过滤器, 主人的名字前缀开关
-// arg = issue:<群>: 从群资料 "我的外部 Agent" 来, 打开颁发并预填这个群; 关掉弹层回到 #/me/ctx
+// arg = issue:<群>: 从群资料 "我的本地 Agent" 来, 打开颁发并预填这个群; 关掉弹层回到 #/me/ctx
 export default function CtxPage({ owner, arg }: { owner: boolean; arg?: string }) {
   const grants = useCtxGrants();
   const [inst, setPrefix] = useInstance(owner);
@@ -128,7 +128,7 @@ export default function CtxPage({ owner, arg }: { owner: boolean; arg?: string }
         title="外接令牌"
         icon={<KeyRound />}
         count={live}
-        hint="让 Codex, Claude Code 等外部 Agent 读群聊上下文, 被 @ 时开工并回帖"
+        hint="让 Codex, Claude Code 等本地 Agent 读群聊上下文, 被 @ 时开工并回帖"
         action={
           <Button size="sm" onClick={() => setIssuing(true)} data-ctx-issue="">
             <Plus />
@@ -150,8 +150,8 @@ export default function CtxPage({ owner, arg }: { owner: boolean; arg?: string }
       </KitBlock>
       <CtxFilters grants={grants ?? []} />
       {owner && (
-        <KitBlock title="外部 Agent 名字" icon={<BotMessageSquare />} hint="对本实例所有外接令牌生效, 已发出的消息保留原名">
-          <Field label="外部 Agent 名字带颁发者前缀" description='开: "小明的助手"; 关: 只显示 "助手", 别人更难看出是谁的 Agent' orientation="horizontal">
+        <KitBlock title="本地 Agent 名字" icon={<BotMessageSquare />} hint="对本实例所有外接令牌生效, 已发出的消息保留原名">
+          <Field label="本地 Agent 名字带颁发者前缀" description='开: "小明的助手"; 关: 只显示 "助手", 别人更难看出是谁的 Agent' orientation="horizontal">
             <Switch checked={inst?.prefix ?? true} disabled={!inst} onCheckedChange={setPrefix} data-ctx-prefix="" />
           </Field>
         </KitBlock>
@@ -162,7 +162,7 @@ export default function CtxPage({ owner, arg }: { owner: boolean; arg?: string }
         open={revoking !== null}
         onOpenChange={(o) => !o && setRevoking(null)}
         title={revoking && isExpired(revoking, now) ? `删除 ${revoking.name}?` : `吊销 ${revoking?.name ?? ""}?`}
-        description="立刻失效并断开它的监听, 外部 Agent 再用这个令牌会收到 401; 不能恢复, 要用就重新颁发。"
+        description="立刻失效并断开它的监听, 本地 Agent 再用这个令牌会收到 401; 不能恢复, 要用就重新颁发。"
         confirmLabel={revoking && isExpired(revoking, now) ? "删除" : "吊销"}
         tone="destructive"
         onConfirm={async () => {

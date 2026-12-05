@@ -105,7 +105,7 @@ mockApi(MOCK_USERS[0]!, (path, init) => {
   return undefined;
 });
 
-// 地址带 #/me/ctx/issue:<群> 时与正式页一样打开颁发并预填这个群 (群资料 "我的外部 Agent" 的一键颁发)
+// 地址带 #/me/ctx/issue:<群> 时与正式页一样打开颁发并预填这个群 (群资料 "我的本地 Agent" 的一键颁发)
 export default function CtxHarness() {
   const loc = useLoc();
   const [ready, setReady] = useState(false);

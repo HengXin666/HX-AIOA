@@ -84,7 +84,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, owner, act, sele
       meta={
         <>
           {mine ? "" : name}
-          {/* 两种 Agent 各标各的 (#399): 群 Agent / 外部 Agent · 谁的 (外部 Agent 的名字是服务端给的 "颁发者的令牌名") */}
+          {/* 两种 Agent 各标各的 (#399): 云 Agent / 本地 Agent · 谁的 (本地 Agent 的名字是服务端给的 "颁发者的令牌名") */}
           {tag && (
             <Badge variant="secondary" className="ml-1 align-middle">
               {tag}

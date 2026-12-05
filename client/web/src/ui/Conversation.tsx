@@ -80,7 +80,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   const picked = (thread?.items ?? []).filter((m) => selected?.has(m.seq) && !m.deleted);
   const myId = me ? `user:${me.id}` : "";
   const typing = pres.typing.filter((t) => t.id !== myId);
-  // 页头次行: 人数, 群 Agent 在听, 外部 Agent 在读 (#351)
+  // 页头次行: 人数, 云 Agent 在听, 本地 Agent 在读 (#351)
   const bots = useChatBots(channel);
   const listeningNames = pres.listening.map((l) => l.name);
   const subline = [meta?.members ? `${meta.members} 人` : "", pres.listening.length ? `${pres.listening.map((l) => l.name).join(", ")} 在听` : "", readersLine(bots)].filter(Boolean).join(" · ");
