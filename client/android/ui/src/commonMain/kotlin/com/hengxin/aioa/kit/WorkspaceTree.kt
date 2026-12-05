@@ -53,6 +53,9 @@ const val WS_TOP = 3
 /** 弹层顶部页签。 */
 enum class WsTab(val label: String) { PROJECTS("项目"), PLUGINS("插件") }
 
+/** 项目树的筛选, 与页签同一行靠右: 全部 = 树原样; 星标只留星标的项目; 最近只留有消息的, 按最近活跃倒序。 */
+enum class WsFilter(val label: String) { ALL("全部"), STARRED("星标"), RECENT("最近") }
+
 /**
  * 一个项目行 (树顶固定行也是它)。icon 是自选图标引用, 空就画吉祥物; note 是次行 (群数, 未加入); tag 是可见性标签; pending 显示 "等审批";
  * starable 为假时不画星; latest 给 "最近活跃" 排序; unread 是项目里我的未读合计。
@@ -84,6 +87,20 @@ data class WsPlugin(val id: String, val title: String, val icon: String, val not
 /** 一个工作区收起时的两段: shown 是 星标 + 当前 + 其余里最近活跃的前 top 个, hidden 进 "更多"; 两段都保持原顺序, 项目不会跳位。 */
 data class WsFold(val shown: List<WsProject>, val hidden: List<WsProject>)
 
+/** 按筛选取树: 全部原样; 其余每层只留符合的, 没剩项目的工作区不画。 */
+fun wsVisible(tree: WsTree, filter: WsFilter): WsTree {
+    if (filter == WsFilter.ALL) return tree
+    fun keep(p: WsProject) = if (filter == WsFilter.STARRED) p.starred else p.latest > 0L
+    fun pick(ps: List<WsProject>) = ps.filter(::keep).let { if (filter == WsFilter.RECENT) it.sortedByDescending { p -> p.latest } else it }
+    return WsTree(pick(tree.fixed), tree.groups.map { it.copy(projects = pick(it.projects)) }.filter { it.projects.isNotEmpty() })
+}
+
+private fun emptyNote(filter: WsFilter) = when (filter) {
+    WsFilter.ALL -> "还没有项目"
+    WsFilter.STARRED -> "还没有星标的项目, 点行尾的星收藏"
+    WsFilter.RECENT -> "最近没有活跃的项目"
+}
+
 fun wsFold(projects: List<WsProject>, top: Int = WS_TOP): WsFold {
     val recent = projects.filter { !it.starred && !it.current }.sortedByDescending { it.latest }.take(top).map { it.id }.toSet()
     val (shown, hidden) = projects.partition { it.starred || it.current || it.id in recent }
@@ -92,7 +109,7 @@ fun wsFold(projects: List<WsProject>, top: Int = WS_TOP): WsFold {
 
 /**
  * 项目页签的树: 固定行 + 每个工作区 (点行展开 / 收起, 长按或 ⋯ = 工作区菜单) + 它的项目 (点 = 进入, 长按 = 项目菜单, 星 = 星标)。
- * closed / expanded 是开始时收起的工作区与已点开 "更多" 的工作区 (截图用), 之后由树自己记。
+ * closed / expanded 是开始时收起的工作区与已点开 "更多" 的工作区 (截图用), 之后由树自己记。filter 不是全部时列出全部符合的, 不折叠。
  */
 @Composable
 fun WorkspaceTree(
@@ -103,17 +120,19 @@ fun WorkspaceTree(
     onWorkspace: (String) -> Unit,
     closed: Set<String> = emptySet(),
     expanded: Set<String> = emptySet(),
+    filter: WsFilter = WsFilter.ALL,
 ) {
     var shut by remember { mutableStateOf(closed) }
     var more by remember { mutableStateOf(expanded) }
-    if (tree.fixed.isEmpty() && tree.groups.isEmpty()) KitQuiet("还没有项目", Modifier.padding(horizontal = PAD, vertical = 12.dp))
+    val shown = wsVisible(tree, filter)
+    if (shown.fixed.isEmpty() && shown.groups.isEmpty()) KitQuiet(emptyNote(filter), Modifier.padding(horizontal = PAD, vertical = 12.dp))
     Column(Modifier.padding(top = 4.dp)) {
-        tree.fixed.forEach { p -> TopProject(p, { onPick(p.id) }, { onStar(p.id) }) { onLong(p.id) } }
-        tree.groups.forEach { g ->
+        shown.fixed.forEach { p -> TopProject(p, { onPick(p.id) }, { onStar(p.id) }) { onLong(p.id) } }
+        shown.groups.forEach { g ->
             val open = g.id !in shut
             WsHead(g, open, { shut = if (open) shut + g.id else shut - g.id }) { onWorkspace(g.id) }
             if (!open) return@forEach
-            val fold = wsFold(g.projects)
+            val fold = if (filter == WsFilter.ALL) wsFold(g.projects) else WsFold(g.projects, emptyList())
             val all = g.id in more
             val rows = if (all) g.projects else fold.shown
             rows.forEach { p -> ProjectRow(p, { onPick(p.id) }, { onStar(p.id) }) { onLong(p.id) } }
@@ -151,7 +170,7 @@ fun WsFace(icon: String, key: String, size: Dp) {
     }
 }
 
-/** 工作区行: 大图标 | 名字 17 + "N 个项目" | 收起箭头 | ⋯ (工作区菜单, 能管理才有, 长按同它)。点行展开 / 收起。 */
+/** 工作区行: 大图标 | 名字 17 + "N 个项目" (收起且当前项目在里面时加 "· 当前 名字") | 收起箭头 | ⋯ (工作区菜单, 能管理才有, 长按同它)。点行展开 / 收起。 */
 @Composable
 private fun WsHead(g: WsGroup, open: Boolean, onToggle: () -> Unit, onMenu: () -> Unit) {
     val c = Aioa.colors
@@ -159,7 +178,8 @@ private fun WsHead(g: WsGroup, open: Boolean, onToggle: () -> Unit, onMenu: () -
     val unread = g.projects.sumOf { it.unread }
     TreeLine(false, onToggle, onMenu.takeIf { g.manage }, AioaSize.row, ROW_PAD, Modifier.padding(top = 4.dp)) {
         WsFace(g.icon, g.name, WS_FACE)
-        Titles(g.name, "${g.projects.size} 个项目", AppleType.HEADLINE, if (unread > 0) FontWeight.Bold else FontWeight.SemiBold, Modifier.weight(1f))
+        val here = g.projects.firstOrNull { it.current }?.takeIf { !open }
+        Titles(g.name, "${g.projects.size} 个项目" + (here?.let { " · 当前 ${it.name}" } ?: ""), AppleType.HEADLINE, if (unread > 0) FontWeight.Bold else FontWeight.SemiBold, Modifier.weight(1f))
         if (unread > 0 && !open) LiuliBadge(unread, glow = false)
         Icon("chevron-down", c.textSecondary, 18.dp, Modifier.rotate(turn))
         if (g.manage) Box(Modifier.size(TAIL).clip(CircleShape).iconButton("${g.name} 工作区菜单", onMenu).pressState({}, onMenu), contentAlignment = Alignment.Center) {
