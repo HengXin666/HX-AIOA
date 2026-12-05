@@ -13,6 +13,7 @@ type Rule = [RegExp, string];
 const WEB_ANYWHERE: Rule[] = [
   [/\bAvatarFallback\b/, "HX-UI AvatarFallback 会写首字, 头像用 KitAvatar (兜底吉祥物)"],
   [/from\s+"@hx\/ui\/ui\/avatar"/, "直接用 HX-UI Avatar, 改用 src/ui/kit 的 KitAvatar"],
+  [/<svg[^`]*<text\b/, "拼 SVG 写字当图 (假头像), 截图假头像用 mockAvatar (吉祥物图)"],
 ];
 const KT_ANYWHERE: Rule[] = [
   [/\bLetterAvatar\b|\binitialOf\b/, "文字头像, 改用 KitAvatar / MascotAvatar"],
@@ -75,6 +76,7 @@ const BAD: [string, string, boolean][] = [
   ["x/Mail.tsx", `export function MailAvatar({ label }) {\n  const ch = [...label.trim()].find((c) => /[\\p{L}]/u.test(c))?.toUpperCase();\n  return <span>{ch}</span>;\n}`, false],
   ["x/Face.tsx", `export function AgentFace() {\n  return <span><Bot /></span>;\n}`, false],
   ["x/a.tsx", `import { Avatar } from "@hx/ui/ui/avatar";`, false],
+  ["x/m.harness.tsx", "const svg = `<svg xmlns=\"http://www.w3.org/2000/svg\"><rect/><text x=\"32\">${label.slice(0, 1)}</text></svg>`;", false],
   ["x/A.kt", `@Composable\nfun ConvAvatar(letter: String) {\n    Text(letter.take(1).uppercase(), c.text, 14)\n}`, true],
   ["x/B.kt", `fun Initial(text: String, sizeDp: Int) {}`, true],
   ["x/C.kt", `    lead = { Initial("小", FACE) }`, true],
