@@ -168,7 +168,7 @@
 
 ### 5.7 邀请账号
 
-- `POST /invites` 加 `workspaces: string[]`: 新账号注册后加入哪些工作区 (`InviteInfo.workspaces`), 新手村总在, 不用传, 传了也忽略。
+- `POST /invites` 加 `workspaces: string[]` (`InviteRequest.workspaces`): 新账号注册后加入哪些工作区 (`InviteInfo.workspaces`), 新手村总在, 不用传, 传了也忽略。
 - 可选的工作区: 系统管理员可选全部; 工作区管理员只能选自己管理的。只管工作区的普通账号也能发账号邀请, 但只能邀 `member`, 不能带 `groups`; 既不是账号管理员也不管任何工作区的 403。选了不存在或无权的工作区 400。
 - 群邀请码 `hxr_` 注册新账号时, 归入该群所在项目的工作区; 群在新手村的项目里时只在新手村。
 - 群未归类时由发码人指定: `POST /chats/{channel}/invites` 可带 `workspaces: string[]`, 可选范围同账号邀请 (系统管理员全部, 工作区管理员只能选自己管理的, 其余只能是新手村), 新手村传了也忽略; 无权或不存在 400, 群已在项目里还带工作区 400。返回带上 `workspaces` (非空时)。用这个码注册的新账号加入这些工作区; 已有账号用码进群不变。
@@ -202,7 +202,7 @@ type ProjectView = { id; workspace; name; access; status; createdBy; created; or
 服务端启动时跑, 各用 `ev_meta` 的键守着只跑一次; 还没有母号时不跑, 母号初始化后补跑。
 
 - `projects_v1`: 建新手村, 现有全部账号加入, 母号为管理员; 建邀请制项目 "我的项目" (`j:mine`) 放进新手村, 成员只有母号 (管理员); 旧 `chatFolders` 里的群按出现顺序平铺进去 (单聊与 `self:*` 跳过)。
-- `chatFolders` 先保留: 两端 (#259 的 D, E) 还在读它, 改读 `projects` 帧后再删。
+- 两端已改读 `projects` 帧: `projects_v1` 跑过后, 启动时删掉设置里残留的 `chatFolders` (守卫键不变)。
 - `room_member` 不动, 迁移后每个人看得到的群不变。
 - `notify_v1`: 子号成员行与 `chat_pref` 的 `prefs.muted`, 母号群资料里的 `muted`, 为 `true` 的迁成 `notify_pref` 的 `mute`, 三处的 `muted` 字段都删掉。旧端兼容见 [chat.md](chat.md) 的 "提醒"。
 - 只经项目进群的人没有 `room_member` 行, 他们的置顶落 `chat_pref (grp, uid, prefs)`; 已读照旧在已读表。

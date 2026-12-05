@@ -43,13 +43,19 @@ export function migrateMuted(chats: Core["chats"], sql: SqlStorage, tx: <T>(fn: 
   return n;
 }
 
-/** 项目模型迁移 (#259): 建新手村, 全部账号加入 (母号为管理员), 建邀请制 "我的项目" 收旧域里的群。chatFolders 先留着, 客户端还在读。没有母号 (子号 DO, 还没初始化) 时不做。 */
+// 迁移读完旧域后删掉设置里的 chatFolders, 两端已改读 projects 帧
+async function dropFolders(config: Core["config"]): Promise<void> {
+  if (SETTING_CHAT_FOLDERS in (await config.settings())) await config.patchSettings({ [SETTING_CHAT_FOLDERS]: null });
+}
+
+/** 项目模型迁移 (#259): 建新手村, 全部账号加入 (母号为管理员), 建邀请制 "我的项目" 收旧域里的群, 再删掉旧域设置。没有母号 (子号 DO, 还没初始化) 时不做。 */
 export async function migrateProjects(core: Pick<Core, "projects" | "config" | "chats">, sql: SqlStorage, tx: <T>(fn: () => T) => T, accounts: () => Account[], now = Date.now()): Promise<boolean> {
   const users = accounts();
   const owner = users.find((u) => u.role === "owner");
   if (!owner) return false;
   migrateMuted(core.chats, sql, tx, owner.id, now);
   if (done(sql, PROJECTS_DONE_KEY)) {
+    await dropFolders(core.config);
     homeOrphans(core);
     return false;
   }
@@ -64,6 +70,7 @@ export async function migrateProjects(core: Pick<Core, "projects" | "config" | "
   });
   sql.exec("INSERT INTO ev_meta (k, v) VALUES (?, ?) ON CONFLICT DO NOTHING", PROJECTS_DONE_KEY, now);
   if (placed) console.log("项目迁移: 我的项目收了", placed, "个群");
+  await dropFolders(core.config);
   homeOrphans(core);
   return true;
 }

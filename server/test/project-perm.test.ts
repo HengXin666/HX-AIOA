@@ -105,7 +105,7 @@ test("新账号进新手村: 母号是管理员, 别人是成员, 重复加入�
   assert.equal(t.projects.workspaceRole(NOVICE_WORKSPACE_ID, "u_new"), "member");
 });
 
-test("迁移: 旧域的群平铺进我的项目, chatFolders 保留, 每个账号看到的群不变, 可重跑", async () => {
+test("迁移: 旧域的群平铺进我的项目, 之后删掉 chatFolders, 每个账号看到的群不变, 可重跑", async () => {
   const ids = ["u_a", "u_b"];
   const t = chatCore(ids);
   t.rooms.add("g1", "u_a", "member");
@@ -127,6 +127,8 @@ test("迁移: 旧域的群平铺进我的项目, chatFolders 保留, 每个账�
   assert.equal(t.projects.canSee("u_a", MY_PROJECT_ID), false);
   assert.equal(t.projects.workspaceRole(NOVICE_WORKSPACE_ID, OWNER_UID), "admin");
   assert.equal(t.projects.workspaceRole(NOVICE_WORKSPACE_ID, "u_b"), "member");
-  assert.deepEqual(Object.keys(settings).sort(), [SETTING_CHAT_FOLDERS, "tz"]);
+  assert.deepEqual(Object.keys(settings), ["tz"]);
+  settings = { ...settings, [SETTING_CHAT_FOLDERS]: [{ name: "旧端写回", groups: ["g2"] }] };
   assert.equal(await run(users), false);
+  assert.deepEqual(Object.keys(settings), ["tz"]);
 });
