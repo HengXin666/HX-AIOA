@@ -8,7 +8,6 @@ import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Shader
-import android.graphics.Typeface
 import android.util.LruCache
 import androidx.core.graphics.drawable.IconCompat
 import com.hengxin.aioa.data.AvatarIndex
@@ -16,21 +15,23 @@ import java.io.File
 
 /**
  * 通知里的圆形头像 (#151), 运行在 :link 进程: 头像 id 查 [AvatarIndex], 图片读界面进程的磁盘缓存;
- * 本地没有就画文字头像, 不为通知联网。配色与首字规则和 ui/chat/Avatar.kt 一致 (那边依赖 Compose, 这里不能引用)。
+ * 本地没有就用组件库自带的吉祥物图 (按字节从 assets 读, 不碰 Compose; 与 KitAvatar 同一张), 不画首字, 不为通知联网。
  */
 object NotifyFaces {
     // 与 ui/chat/Avatars 的磁盘目录一致
     private const val DIR = "avatars"
     private const val SIDE = 128
     private const val MEM_ITEMS = 32
-    private const val FONT_RATIO = 0.42f
-    private const val NO_INITIAL = "#"
-    private const val LETTER_PREFIX = "letter:"
-    private const val SEP = "\u0000"
-    private val PALETTE = longArrayOf(0xFFE17076, 0xFFFAA774, 0xFFA695E7, 0xFF7BC862, 0xFF6EC9CB, 0xFF65AADD, 0xFFEE7AAE, 0xFFD4A04C)
+    private const val MASCOT_PREFIX = "mascot:"
+    // 与 kit mascotAsset / mascotIndex 同值 (那边依赖 Compose, :link 进程不能引用)
+    private const val MASCOT_ASSET = "composeResources/com.hengxin.aioa.kit.res/drawable/ca_avatar_%02d.webp"
+    private const val MASCOT_COUNT = 12
+    private const val FNV_OFFSET = 0x811C9DC5.toInt()
+    private const val FNV_PRIME = 16777619
+    private const val U32 = 0xFFFFFFFFL
     private val mem = LruCache<String, Bitmap>(MEM_ITEMS)
 
-    /** 群或单聊会话的头像: 群资料头像 > 同名来源的发送者头像 > 文字头像。 */
+    /** 群或单聊会话的头像: 群资料头像 > 同名来源的发送者头像 > 吉祥物。 */
     fun group(context: Context, key: String, title: String): IconCompat =
         IconCompat.createWithBitmap(bitmap(context, AvatarIndex.group(context, key) ?: AvatarIndex.sender(context, key), key, title))
 
@@ -42,8 +43,9 @@ object NotifyFaces {
 
     private fun bitmap(context: Context, id: String?, colorKey: String, label: String): Bitmap {
         id?.let { i -> (mem.get(i) ?: decode(context, i)?.also { mem.put(i, it) })?.let { return it } }
-        val k = LETTER_PREFIX + colorKey + SEP + label
-        return mem.get(k) ?: letter(colorKey, label).also { mem.put(k, it) }
+        val i = mascotIndex(colorKey)
+        val k = MASCOT_PREFIX + i
+        return mem.get(k) ?: mascot(context, i).also { mem.put(k, it) }
     }
 
     private fun decode(context: Context, id: String): Bitmap? = runCatching {
@@ -70,22 +72,13 @@ object NotifyFaces {
         return out
     }
 
-    private fun letter(colorKey: String, label: String): Bitmap {
-        val out = Bitmap.createBitmap(SIDE, SIDE, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(out)
-        val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = PALETTE[Math.floorMod(colorKey.hashCode(), PALETTE.size)].toInt() }
-        canvas.drawCircle(SIDE / 2f, SIDE / 2f, SIDE / 2f, bg)
-        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.WHITE
-            textSize = SIDE * FONT_RATIO
-            textAlign = Paint.Align.CENTER
-            typeface = Typeface.DEFAULT_BOLD
-        }
-        canvas.drawText(initial(label), SIDE / 2f, SIDE / 2f - (text.ascent() + text.descent()) / 2f, text)
-        return out
+    private fun mascotIndex(seed: String): Int {
+        var h = FNV_OFFSET
+        for (ch in seed) h = (h xor ch.code) * FNV_PRIME
+        return ((h.toLong() and U32) % MASCOT_COUNT).toInt()
     }
 
-    private fun initial(key: String): String =
-        key.substringAfterLast('/').trim().firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: NO_INITIAL
+    private fun mascot(context: Context, index: Int): Bitmap =
+        context.assets.open(MASCOT_ASSET.format(index + 1)).use { BitmapFactory.decodeStream(it) }.let(::circle)
 
 }

@@ -33,21 +33,15 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.R
+import com.hengxin.aioa.kit.mascotPainter
 import com.hengxin.aioa.kit.Aioa
 
 // 账号头像 (#187, 对照 Web Avatar.tsx): 看板娘的 12 张 Q 版头像, 每个账号按 id 固定一张 (与 Web 同一个哈希);
 // 用户在信息页换的只记在本机 (界面偏好)。状态叠在图上: 工作中是动图 (外圈彩色光环转, 人物轻晃, 右上三点跳), 出错红点, 离线变灰
 enum class AvatarMood { Idle, Working, Error, Offline }
 
-private val AVATARS = intArrayOf(
-    R.drawable.ca_avatar_01, R.drawable.ca_avatar_02, R.drawable.ca_avatar_03, R.drawable.ca_avatar_04,
-    R.drawable.ca_avatar_05, R.drawable.ca_avatar_06, R.drawable.ca_avatar_07, R.drawable.ca_avatar_08,
-    R.drawable.ca_avatar_09, R.drawable.ca_avatar_10, R.drawable.ca_avatar_11, R.drawable.ca_avatar_12,
-)
 private const val PREFS = "cloud-agent"
 private const val KEY = "avatar."
 private const val OFFLINE_ALPHA = 0.5f
@@ -116,7 +110,7 @@ internal fun AvatarImage(index: Int, size: Dp, mood: AvatarMood = AvatarMood.Idl
     Box(Modifier.size(size)) {
         if (working) Box(Modifier.size(size).rotate(spin).border(3.dp, Brush.sweepGradient(ringColors()), CircleShape))
         Image(
-            painterResource(AVATARS[index.coerceIn(0, AVATARS.size - 1)]), null,
+            mascotPainter(index), null,
             Modifier.size(size).graphicsLayer {
                 if (working) {
                     rotationZ = bob * BOB_DEG

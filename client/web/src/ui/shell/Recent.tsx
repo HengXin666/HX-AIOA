@@ -26,7 +26,7 @@ import { chats, textOf, titleOf, type Message } from "../../core/chats";
 import { useNotifyView } from "../../core/notify";
 import { useProjects } from "../../core/projects";
 import { shortTime } from "../ChatList";
-import { UserAvatar } from "../UserAvatar";
+import { KitAvatar } from "../kit";
 
 const FEW = 6;
 const MANY = 20;
@@ -155,7 +155,7 @@ function Row({
       >
         <a href={href({ name: "chat", channel: c.channel })} onContextMenu={onContext}>
           <span className="relative shrink-0">
-            <UserAvatar id={c.avatar} name={title} size="sm" />
+            <KitAvatar id={c.avatar} name={title} size="sm" />
             {unread !== 0 && (
               <span className="absolute -top-0.5 -right-0.5 hidden size-2 rounded-full bg-brand ring-2 ring-sidebar group-data-[collapsible=icon]:block" />
             )}

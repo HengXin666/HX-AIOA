@@ -89,6 +89,7 @@
 | 表格 / 树 / 长列表 | `Table`, `DataTable` (`@hx/ui/data`), `Tree`, `VirtualList`, `ScrollArea` | `@hx/ui/ui/<名字>` |
 | 应用自己的件 | AIOA Kit (`Kit*`, 见上), 分栏 `Panes`, 右键菜单 `PointMenu` | `src/ui/kit/` |
 
+- 头像 (硬性, #394): 人, 群, Agent, 机器人, 发件人一律 `KitAvatar` (`src/ui/kit/avatar.tsx`: 真头像 > Agent 品牌 > 吉祥物图 `ui/kit/mascot`, 圆形), 不写首字, 不用人形 / 机器人 / 齿轮 / 文件夹图标或 HX-UI `Avatar`; `npm run check:kit` 的头像核对 (`tools/check-avatars.ts`, CI `头像核对`) 守着, 自测 `src/ui/kit/avatar.check.tsx` 断言没图时是吉祥物图且与安卓同一个哈希; harness 的 `mockAvatar` 也给吉祥物图。
 - 禁止: 有上面组件时手写 `<button>` `<input>` `<select>` 或用 div 拼卡片 / 列表行 / 标签; 写死颜色 (`#xxx`, `rgb()`, `bg-black`, `text-white`, tailwind 调色板如 `bg-zinc-900`); 为某个插件或页面写死字号行高 (用组件自带的 size, 正文 `text-sm`, 次要 `text-xs`)。
 - 缺组件: 先看 HX-UI (`node_modules/@hx/ui/llms.txt`) 有没有; 只在本应用复用的小件 (两处以上) 放 `src/ui/kit/` 或对应区块的 `parts.tsx`, 内部也只拼上面的组件; 通用的去 HX-UI 提 PR, 升版本后再用, 同一个提交更新本表。
 
@@ -114,6 +115,7 @@ cd client/web && for f in src/agentgui/*.check.ts; do node --import tsx "$f"; do
 cd client/web && node --import tsx src/core/pview.check.ts && node --import tsx src/ui/pview/render.check.tsx  # 插件界面 (#209)
 cd client/web && for f in src/core/projects.check.ts src/core/notify.check.ts src/ui/chat-list/layout.check.ts src/ui/project/admin.check.ts src/ui/chat/collab.check.ts src/ui/me/ctx/ctx.check.ts src/ui/shell/project-tree.check.ts; do node --import tsx "$f"; done  # 项目与提醒 (#345), 侧栏项目树 (#399)
 cd client/web && node --import tsx src/ui/chat/collab.check.ts  # 引用即 @, @ 分组, 处理中与在读 (#351)
+cd client/web && node --import tsx src/ui/kit/avatar.check.tsx  # 头像兜底只有吉祥物图 (#394)
 npm run build -w client/web
 ```
 

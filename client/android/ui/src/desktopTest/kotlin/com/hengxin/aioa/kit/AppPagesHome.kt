@@ -34,7 +34,7 @@ import com.hengxin.aioa.proto.workspaceOf
 import java.io.File
 
 // 复刻 app/.../ui/bus (BusRoot, BusRows, Dock, DockSheets, ProjectSwitch, ProjectHome) 的排法, 数据是假的; 首页只列所在项目的会话 (#334)
-// 头像: Agent 认品牌 (同 App GroupAvatar), 其余 (人, 系统, 来源, 认不出的 Agent) 用吉祥物 (app 的 ca_avatar_*.webp); 不画首字
+// 头像: Agent 认品牌 (同 App GroupAvatar), 其余 (人, 系统, 来源, 认不出的 Agent) 用吉祥物 (kit 自带的 ca_avatar_*.webp); 不画首字
 internal enum class Face { BRAND, MASCOT }
 
 internal data class FakeConv(
@@ -70,16 +70,16 @@ private val SYSTEM_CONV = FakeConv("系统", null, "电池优化没关", "21:30"
 
 private val mascots = HashMap<Int, ImageBitmap?>()
 
-/** 吉祥物图: 读 app 资源里的看板娘头像 (相对 ui 模块目录)。 */
+/** 吉祥物图: 读组件库资源里的看板娘头像 (相对 ui 模块目录), 指定第几张。 */
 fun mascot(i: Int): ImageBitmap? = mascots.getOrPut(i) {
-    val f = File("../app/src/main/res/drawable-nodpi/ca_avatar_%02d.webp".format(i % 12 + 1))
+    val f = File("src/commonMain/composeResources/drawable/ca_avatar_%02d.webp".format(i % 12 + 1))
     if (f.exists()) org.jetbrains.skia.Image.makeFromEncoded(f.readBytes()).toComposeImageBitmap() else null
 }
 
 @Composable
 internal fun FaceOf(r: FakeConv, size: Dp) = when (r.face) {
     Face.BRAND -> BrandAvatar(brandOf(r.title)!!, size)
-    Face.MASCOT -> ConvAvatar(mascot(r.mascot), r.title, size = size, group = r.group)
+    Face.MASCOT -> ConvAvatar(mascot(r.mascot), r.title, size = size)
 }
 
 private val DEPLOY = ChatApproval(
@@ -93,7 +93,7 @@ private val ACTIVITY = listOf(
     "dm:Codex" to ActivityItem("r", "Codex · 修邮件翻译", "50%", 0.5f) { BrandAvatar(AgentBrand.CODEX, it) },
     null to ActivityItem("n", "Claude · 夜间巡检", "1/3", 0.33f) { BrandAvatar(AgentBrand.CLAUDE, it) },
     "组件库" to ActivityItem("c", "Claude · 底栏 demo", "3/4", 0.75f) { BrandAvatar(AgentBrand.CLAUDE, it) },
-    "发布群" to ActivityItem("m", "发布群 里有人 @我", "v0.9 的 release notes 帮看一眼") { ConvAvatar(mascot(2), "发布群", size = it, group = true) },
+    "发布群" to ActivityItem("m", "发布群 里有人 @我", "v0.9 的 release notes 帮看一眼") { ConvAvatar(mascot(2), "发布群", size = it) },
     "需求评审" to ActivityItem("q", "Codex · 整理需求池", "20%", 0.2f) { BrandAvatar(AgentBrand.CODEX, it) },
 )
 
@@ -119,7 +119,6 @@ fun HomePage(sheet: Island? = null, activityOpen: Boolean = false) = HomePage(Ho
 @Composable
 fun HomePage(state: HomeState) {
     CompositionLocalProvider(
-        LocalMascot provides { key, size -> ConvAvatar(mascot(key.hashCode() and 0xFF), key, size = size) },
         LocalLiuli provides true,
     ) { HomeBody(state) }
 }

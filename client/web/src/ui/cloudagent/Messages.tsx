@@ -11,7 +11,7 @@ import { fullTime, useChatTimeAbsolute } from "../../core/plugin-ext";
 import { shortTime } from "../ChatList";
 import { ChatRow, type RowAction } from "../chat-view";
 import { MediaLink, richText, sizeText } from "../MessageParts";
-import { UserAvatar } from "../UserAvatar";
+import { KitAvatar } from "../kit";
 import { AccountAvatar } from "./Avatar";
 import type { CaRow } from "./chatRows";
 import { ImageViewer } from "./ImageViewer";
@@ -122,7 +122,7 @@ export const CaMessageRow = memo(function CaMessageRow({ r, agent, accountId, my
       id={`ca-${r.id}`}
       mine={r.mine}
       head={r.head}
-      avatar={r.mine ? <UserAvatar id={myFace} name={myName} size="sm" /> : <AccountAvatar accountId={accountId} mood={r.temp ? "working" : "idle"} size={32} />}
+      avatar={r.mine ? <KitAvatar id={myFace} name={myName} size="sm" /> : <AccountAvatar accountId={accountId} mood={r.temp ? "working" : "idle"} size={32} />}
       meta={
         <>
           {r.mine ? "" : `${agent} · `}

@@ -56,14 +56,14 @@ data class HomeSpace(
 /** 侧栏里的固定入口 (消息, Agent, 资源...) 或底部工具钮。 */
 data class SideLink(val key: String, val title: String, val icon: String, val badge: Int = 0)
 
-/** 侧栏 "最近" 里的一个群或会话; avatar 为真实头像 (#147), 为空时用首字。 */
+/** 侧栏 "最近" 里的一个群或会话; avatar 为真实头像 (#147), 为空时画吉祥物 (按 key 定一张)。 */
 data class SideRecent(
-    val key: String, val title: String, val sub: String, val initial: String, val unread: Int = 0,
+    val key: String, val title: String, val sub: String, val unread: Int = 0,
     val avatar: (@Composable () -> Unit)? = null,
 )
 
 /** 侧栏头部的账号: 名字, 连的服务端, 是否在线。 */
-/** 侧栏账号头 (#139): 我的头像与昵称, 下面一行连接状态与服务器; avatar 为空时用昵称首字。 */
+/** 侧栏账号头 (#139): 我的头像与昵称, 下面一行连接状态与服务器; avatar 为空时画吉祥物。 */
 data class SideAccount(val name: String, val server: String, val online: Boolean, val avatar: (@Composable () -> Unit)? = null)
 
 /** 点按, 不带缩放动效 (列表行用; 卡片才用 pressable)。 */
@@ -147,7 +147,7 @@ private fun AccountHead(a: SideAccount, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        a.avatar?.invoke() ?: Initial(a.name.take(1), 40)
+        a.avatar?.invoke() ?: MascotAvatar(a.name, 40.dp)
         Column(Modifier.weight(1f)) {
             Text(a.name, c.text, 16, weight = FontWeight.SemiBold)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -240,24 +240,12 @@ private fun RecentRow(r: SideRecent, on: Boolean, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(11.dp),
     ) {
-        r.avatar?.invoke() ?: Initial(r.initial, RECENT_AVATAR)
+        r.avatar?.invoke() ?: MascotAvatar(r.key, RECENT_AVATAR.dp)
         Column(Modifier.weight(1f)) {
             Text(r.title, c.text, 14)
             Text(r.sub, c.textSecondary, 12)
         }
         if (r.unread > 0) CountChip(r.unread)
-    }
-}
-
-/** 头像: 根上提供了吉祥物 ([LocalMascot]) 就画吉祥物 (按 text 选图), 否则首字; 圆形 (头像是唯一用正圆的地方)。 */
-@Composable
-fun Initial(text: String, sizeDp: Int, tint: androidx.compose.ui.graphics.Color? = null) {
-    val mascot = LocalMascot.current
-    if (mascot != null) return mascot(text, sizeDp.dp)
-    val c = Aioa.colors
-    val bg = tint?.copy(alpha = 0.18f) ?: c.surfaceAlt
-    Box(Modifier.size(sizeDp.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
-        Text(text, tint ?: c.text, (sizeDp * 0.45f).toInt(), weight = FontWeight.Medium)
     }
 }
 

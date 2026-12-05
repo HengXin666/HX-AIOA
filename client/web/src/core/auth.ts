@@ -123,10 +123,12 @@ export function signOutLocal(): void {
   authChanged.emit(null);
 }
 
-// 别的标签退出登录: 这里也回登录页
-window.addEventListener("storage", (e) => {
-  if (e.key === STORAGE_REFRESH && e.newValue === null && session) signOutLocal();
-});
+// 别的标签退出登录: 这里也回登录页 (插件界面在 node 里做静态渲染时没有 window)
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (e) => {
+    if (e.key === STORAGE_REFRESH && e.newValue === null && session) signOutLocal();
+  });
+}
 
 export async function logout(): Promise<void> {
   await api(PATH_AUTH_LOGOUT, { method: "POST" }).catch(() => undefined);

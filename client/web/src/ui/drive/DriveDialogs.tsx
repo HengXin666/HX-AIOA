@@ -28,7 +28,7 @@ import { LOCALE, TXT_LOADING } from "../../core/constants";
 import * as drive from "../../core/drive";
 import { link } from "../../core/link";
 import { sizeText } from "../MessageParts";
-import { UserAvatar } from "../UserAvatar";
+import { KitAvatar } from "../kit";
 
 export const err = (e: unknown) =>
   toast.error(e instanceof Error ? e.message : String(e));
@@ -347,7 +347,7 @@ export function SendToChat({
                 value={`${titleOf(c)} ${c.channel}`}
                 onSelect={() => void pick(c.channel)}
               >
-                <UserAvatar id={c.avatar} name={titleOf(c)} size="sm" />
+                <KitAvatar id={c.avatar} name={titleOf(c)} size="sm" />
                 {titleOf(c)}
               </CommandItem>
             ))}

@@ -48,7 +48,7 @@ import { useLinkState, useMyFace, useUser } from "../../app/hooks";
 import { topBar, useTopBar } from "../../core/topbar";
 import { link, useLoc, type AreaId } from "../../app/router";
 import { setSpaceState, spaceIcon, useSpaces } from "../../core/spaces";
-import { UserAvatar } from "../UserAvatar";
+import { KitAvatar } from "../kit";
 import { useNavIcons } from "../../core/home-tabs";
 import { IconPicker } from "./IconPicker";
 import { NavIcon } from "./NavIcon";
@@ -317,7 +317,7 @@ function Me() {
         <SidebarMenuItem>
           <SidebarMenuButton asChild size="lg" tooltip={user?.display}>
             <a href={link("me")}>
-              <UserAvatar id={face} name={user?.display ?? ""} size="sm" />
+              <KitAvatar id={face} name={user?.display ?? ""} size="sm" />
               <span className="min-w-0 leading-tight">
                 <span className="block truncate text-sm font-medium">
                   {user?.display}

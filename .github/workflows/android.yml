@@ -54,6 +54,16 @@ jobs:
       - name: 核对 HX-UI 令牌
         run: node tools/hx-ui-gen.mjs --check
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # 头像只走 KitAvatar, 兜底只有仓库吉祥物图 (#394); 守卫先自测再扫全仓
+      - name: 头像核对
+        run: |
+          node --experimental-strip-types tools/check-avatars.ts --self-test
+          node --experimental-strip-types tools/check-avatars.ts
+
       - name: 下载代理内核
         run: |
           dir=client/android/app/src/main/jniLibs/arm64-v8a

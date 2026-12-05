@@ -1,7 +1,8 @@
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemMeta, ItemTitle } from "@hx/ui/ui/item";
-import { Bot, Star } from "lucide-react";
+import { Star } from "lucide-react";
+import { KitAvatar } from "../kit";
 import { lazy, Suspense, useState, type ComponentType, type ReactNode } from "react";
 import { useChats } from "../../app/hooks";
 import { chats } from "../../core/chats";
@@ -45,8 +46,8 @@ export function CtxBots({ channel, off, Frame }: { channel: string; off: boolean
       <ItemGroup className="-mx-2">
         {bots.map((b) => (
           <Item key={b.id} size="sm">
-            <ItemMedia variant="icon">
-              <Bot />
+            <ItemMedia>
+              <KitAvatar name={b.name} seed={b.id} size="sm" />
             </ItemMedia>
             <ItemContent>
               <ItemTitle>{b.name}</ItemTitle>
