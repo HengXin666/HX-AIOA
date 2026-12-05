@@ -1,15 +1,19 @@
 import {
+  AG_SCOPE,
   checkPrompt,
   PATH_CLIENT_PROMPTS,
   PATH_PROMPT,
   PATH_PROMPT_ASSEMBLED,
   PATH_PROMPTS,
+  PATH_PROBE_PROMPTS,
+  probePrompts,
   promptDef,
   SETUP_TASK_FILL,
   SETUP_TASK_KEEP,
   SETUP_TASK_MARK,
   taskTemplates,
   type ClientPrompts,
+  type ProbePrompts,
   type PromptDef,
   type PromptList,
   type PromptsFrame,
@@ -68,6 +72,8 @@ const clientPrompts = (c: ReqCtx): Response =>
 
 export const PROMPT_ROUTES: Route[] = [
   route(GET, PATH_CLIENT_PROMPTS, OWNER, clientPrompts),
+  // 探针连上 Hub 时取, 用它自己的 key (带 probe:agent)
+  route(GET, PATH_PROBE_PROMPTS, AG_SCOPE, (c) => json(probePrompts((id) => c.core.prompts.text(id)) satisfies ProbePrompts)),
   route(GET, PATH_PROMPTS, OWNER, (c) => json({ prompts: c.core.prompts.items(), stale: c.core.prompts.stale() } satisfies PromptList)),
   route(GET, PATH_PROMPT_ASSEMBLED, OWNER, assembled),
   route(PUT, PATH_PROMPT, OWNER, put),

@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { checkPrompt, PROMPT_DEFS, type PromptId } from "@hx-aioa/protocol";
 import { DEFAULT_BOOK, sayPart } from "../src/prompts/book";
 import { PROMPT_DEFAULTS } from "../src/prompts/defaults";
-import { renderDefaults } from "../../tools/gen-prompts";
+import { renderDefaults, renderProbeDefaults } from "../../tools/gen-prompts";
 import { snapshot } from "./prompt-snap";
 
 const SNAP = JSON.parse(readFileSync(new URL("./prompt-defaults.json", import.meta.url), "utf8")) as Record<string, string>;
@@ -31,7 +31,9 @@ test("提示与报错: 默认渲染与迁移前的写法一致", () => {
   for (const [id, key, vars, want] of cases) assert.equal(sayPart(DEFAULT_BOOK, id, key, vars), want, `${id}#${key}`);
 });
 
-test("注册表: 每条都有默认正文, 默认正文过 checkPrompt, defaults.ts 与 .md 同步", () => {
+test("注册表: 每条都有默认正文, 默认正文过 checkPrompt, defaults.ts 与探针自带的默认都与 .md 同步", () => {
   for (const def of PROMPT_DEFS) assert.equal(checkPrompt(PROMPT_DEFAULTS[def.id], def), null, def.id);
-  assert.equal(readFileSync(new URL("../src/prompts/defaults.ts", import.meta.url), "utf8"), renderDefaults(fileURLToPath(new URL("../src/prompts", import.meta.url))));
+  const dir = fileURLToPath(new URL("../src/prompts", import.meta.url));
+  assert.equal(readFileSync(new URL("../src/prompts/defaults.ts", import.meta.url), "utf8"), renderDefaults(dir));
+  assert.equal(readFileSync(new URL("../../tools/probe-agent-prompts-default.mjs", import.meta.url), "utf8"), renderProbeDefaults(dir));
 });

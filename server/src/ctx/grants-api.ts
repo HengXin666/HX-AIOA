@@ -1,5 +1,6 @@
 import {
   CLI_VERSION,
+  CTX_MATCH_KINDS,
   CTX_PERMS,
   CTX_RULE_ACTIONS,
   CTX_SCOPE_KINDS,
@@ -11,10 +12,12 @@ import {
   PATH_CTX_FILTERS,
   PATH_CTX_GRANT,
   PATH_CTX_GRANTS,
+  ctxRuleProblem,
   type CtxFilter,
   type CtxGrantCreate,
   type CtxGrantIssued,
   type CtxPerm,
+  type CtxRuleDraft,
   type CtxScope,
   type CtxTrigger,
 } from "@hx-aioa/protocol";
@@ -90,12 +93,26 @@ function revoke(c: ReqCtx): Response {
   return json({ ok: true });
 }
 
+const optStr = (v: unknown) => v === undefined || typeof v === "string";
+const optList = (v: unknown, all?: readonly string[]) => v === undefined || (isStrList(v) && (!all || v.every((x) => all.includes(x))));
+
+function ruleShaped(r: unknown): r is CtxRuleDraft {
+  if (typeof r !== "object" || r === null) return false;
+  const o = r as Record<string, unknown>;
+  const w = o.when as Record<string, unknown> | null;
+  if (typeof w !== "object" || w === null || !optList(w.from) || !optList(w.rooms) || !optList(w.kinds, CTX_MATCH_KINDS) || !optStr(w.text)) return false;
+  if (!CTX_RULE_ACTIONS.includes(o.do as CtxRuleDraft["do"]) || !optStr(o.with)) return false;
+  return (o.do !== "redact" || typeof o.pattern === "string") && (o.do !== "alias" || typeof o.as === "string");
+}
+
+// 没有命中条件的规则会改掉每一条消息, 写入时就拒绝 (#398)
 function filterArg(v: Record<string, unknown>, id: string): CtxFilter {
   if (v.id !== id || typeof v.name !== "string" || v.v !== 1 || !Array.isArray(v.rules)) throw bad(ERR_CTX_FILTER_BAD);
-  for (const r of v.rules as Record<string, unknown>[]) {
-    const ok = typeof r === "object" && r !== null && typeof r.when === "object" && r.when !== null && CTX_RULE_ACTIONS.includes(r.do as CtxFilter["rules"][number]["do"]);
-    if (!ok || (r.do === "redact" && typeof r.pattern !== "string") || (r.do === "alias" && typeof r.as !== "string")) throw bad(ERR_CTX_FILTER_BAD);
-  }
+  v.rules.forEach((r: unknown, i) => {
+    if (!ruleShaped(r)) throw bad(ERR_CTX_FILTER_BAD);
+    const p = ctxRuleProblem(r);
+    if (p) throw bad(`${ERR_CTX_FILTER_BAD}: 规则 ${i + 1} ${p}`);
+  });
   return v as unknown as CtxFilter;
 }
 

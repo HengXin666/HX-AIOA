@@ -66,7 +66,7 @@ export async function createWorkspace(name: string): Promise<Workspace | undefin
   await reloadProjects();
   return r.workspace;
 }
-export async function patchWorkspace(id: string, p: { name?: string; createProject?: CreateProjectMode }): Promise<void> {
+export async function patchWorkspace(id: string, p: { name?: string; createProject?: CreateProjectMode; icon?: string | null }): Promise<void> {
   await send(fill(PATH_WORKSPACE, id), PATCH, p);
   await reloadProjects();
 }

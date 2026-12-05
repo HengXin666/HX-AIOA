@@ -5,6 +5,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@hx/ui/ui/c
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMeta, ItemTitle, ItemTrigger } from "@hx/ui/ui/item";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
+import { useSidebar } from "@hx/ui/ui/sidebar";
 import { Building2, Check, ChevronRight, ChevronsUpDown, Ellipsis, Plus, Star } from "lucide-react";
 import { useState } from "react";
 import { useProjectBadges } from "../../core/notify";
@@ -19,6 +20,7 @@ import { FilterChips } from "./filter-chips";
 
 // 项目切换 (#347, 对照安卓 D3 #309): 只列两层 工作区 → 项目, 点项目 = 进入; 弹层里不展开域和群, 星标只打在项目上, 工作区只做分组。
 // 项目与工作区的设置从这里打开 (#393): 项目行 ⋯ → 项目设置, 工作区头 ⋯ → 工作区设置 (头上标待审批数), 主人底部 "新建工作区"
+// 侧栏展开时项目树 (shell/ProjectTree) 就在左边, 这里只是标题; 侧栏收成图标栏时才是切换弹层
 const SHUT_KEY = "aioa.projectSwitch.shut";
 const STARRED = "star";
 const ACCESS_LABEL: Partial<Record<ProjectView["access"], string>> = { invite: "邀请制", public: "公开" };
@@ -32,9 +34,10 @@ const loadShut = (): Set<string> => {
   }
 };
 
-/** 消息列表页头: 当前项目名, 次行工作区; 点开是切换弹层。 */
+/** 消息列表页头: 当前项目名, 次行工作区; 侧栏收起时点开是切换弹层。 */
 export function ProjectSwitch({ defaultOpen = false }: { defaultOpen?: boolean }) {
   const { view, current } = useProjects();
+  const tree = useSidebar().state === "expanded";
   const badges = useProjectBadges();
   const [open, setOpen] = useState(defaultOpen);
   const [creating, setCreating] = useState(false);
@@ -42,6 +45,13 @@ export function ProjectSwitch({ defaultOpen = false }: { defaultOpen?: boolean }
   const cur = current === DM_PROJECT_ID ? undefined : findProject(view, current);
   const ws = cur && view.workspaces.find((w) => w.id === cur.workspace);
   const elsewhere = [...badges].some(([id, b]) => id !== current && b.alerts > 0);
+  if (tree && !open)
+    return (
+      <span className="flex min-w-0 flex-col items-start px-2 py-1 leading-tight" data-project-title>
+        <span className="max-w-52 truncate text-base font-semibold text-foreground">{cur?.name ?? DM_PROJECT_NAME}</span>
+        <span className="max-w-52 truncate text-[11px] text-muted-foreground">{ws?.name ?? "单聊"}</span>
+      </span>
+    );
   return (
     <>
       <Popover open={open} onOpenChange={setOpen}>

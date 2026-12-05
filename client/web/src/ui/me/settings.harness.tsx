@@ -33,11 +33,19 @@ async function boot(): Promise<void> {
   location.hash = params.get("hash") ?? "#/me/prompts";
 }
 
+// 侧栏展开时没有切换弹层, 工作区菜单在侧栏项目树的工作区行上 (点 ⋯ 出菜单)
 function openForShot(): void {
   if (params.get("open") !== "switch") return;
   document.querySelector<HTMLElement>("[aria-label='切换项目']")?.click();
   const ws = params.get("menu");
-  if (ws) setTimeout(() => document.querySelector(`[data-ws-menu='${ws}']`)?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" })), OPEN_DELAY_MS / 2);
+  if (!ws) return;
+  setTimeout(() => {
+    const el = document.querySelector<HTMLElement>(`[data-ws-menu='${ws}']`);
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" }));
+    if (el.closest("[data-sidebar=content]")) el.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: r.left, clientY: r.bottom }));
+  }, OPEN_DELAY_MS / 2);
 }
 
 export default function SettingsHarness() {

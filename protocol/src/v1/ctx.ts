@@ -63,12 +63,17 @@ export type CtxGrant = {
 export type CtxMatchKind = "text" | "file" | "card" | "bundle";
 export const CTX_MATCH_KINDS: readonly CtxMatchKind[] = ["text", "file", "card", "bundle"];
 export type CtxMatch = { from?: string[]; rooms?: string[]; kinds?: CtxMatchKind[]; text?: string };
+type NonEmpty<T> = [T, ...T[]];
+// 丢弃 / 屏蔽 / 换名字至少要一个条件, 否则作用于每一条消息; 打码的 pattern 本身就是条件
+export type CtxMatchSome = CtxMatch & ({ from: NonEmpty<string> } | { rooms: NonEmpty<string> } | { kinds: NonEmpty<CtxMatchKind> } | { text: string });
 export type CtxRule =
-  | { when: CtxMatch; do: "drop" }
-  | { when: CtxMatch; do: "mask"; with?: string }
+  | { when: CtxMatchSome; do: "drop" }
+  | { when: CtxMatchSome; do: "mask"; with?: string }
   | { when: CtxMatch; do: "redact"; pattern: string; with?: string }
-  | { when: CtxMatch; do: "alias"; as: string };
+  | { when: CtxMatchSome; do: "alias"; as: string };
 export type CtxRuleAction = CtxRule["do"];
+// 编辑中的规则: 条件可以还没填, 过了 ctxRuleProblem 才是 CtxRule
+export type CtxRuleDraft = { [A in CtxRuleAction]: Omit<Extract<CtxRule, { do: A }>, "when"> & { when: CtxMatch } }[CtxRuleAction];
 export const CTX_RULE_ACTIONS: readonly CtxRuleAction[] = ["drop", "mask", "redact", "alias"];
 export type CtxFilter = { id: string; name: string; v: 1; rules: CtxRule[] };
 export const CTX_MASK_TEXT = "[已屏蔽]";

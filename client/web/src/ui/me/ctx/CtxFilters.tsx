@@ -17,16 +17,16 @@ import { errText } from "../parts";
 import { useNameOf } from "./CtxMention";
 import { CtxPreview } from "./CtxPreview";
 import { CtxRuleEdit } from "./CtxRule";
-import { NEW_RULE, filterUsers, roomTitle, ruleError, ruleSummary } from "./ctx-model";
+import { NEW_RULE, filterUsers, readyFilter, roomTitle, ruleError, ruleSummary, type CtxFilterDraft } from "./ctx-model";
 
 const ID_LEN = 8;
 const SUMMARY_SHOWN = 2;
 const newId = () => `f_${crypto.randomUUID().replace(/-/g, "").slice(0, ID_LEN)}`;
-const blank = (): CtxFilter => ({ id: newId(), name: "", v: 1, rules: [NEW_RULE] });
+const blank = (): CtxFilterDraft => ({ id: newId(), name: "", v: 1, rules: [NEW_RULE] });
 
 /** 编辑一个过滤器: 左边规则, 右边拿群里最近的消息实时预览; 整体写入 (PUT)。 */
-function FilterEdit({ filter, onClose }: { filter: CtxFilter | null; onClose: () => void }) {
-  const [d, setD] = useState<CtxFilter>(blank);
+function FilterEdit({ filter, onClose }: { filter: CtxFilterDraft | null; onClose: () => void }) {
+  const [d, setD] = useState<CtxFilterDraft>(blank);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -34,14 +34,14 @@ function FilterEdit({ filter, onClose }: { filter: CtxFilter | null; onClose: ()
     setD(filter);
     setErr("");
   }, [filter]);
-  const setRule = (i: number, r: CtxFilter["rules"][number] | null) => setD((x) => ({ ...x, rules: r ? x.rules.map((y, j) => (j === i ? r : y)) : x.rules.filter((_, j) => j !== i) }));
+  const unready = d.rules.map(ruleError).find(Boolean);
+  const setRule = (i: number, r: CtxFilterDraft["rules"][number] | null) => setD((x) => ({ ...x, rules: r ? x.rules.map((y, j) => (j === i ? r : y)) : x.rules.filter((_, j) => j !== i) }));
   const save = async () => {
     if (!d.name.trim()) return setErr("给过滤器起个名字");
-    const bad = d.rules.map(ruleError).find(Boolean);
-    if (bad) return setErr(bad);
+    if (unready) return setErr(unready);
     setBusy(true);
     try {
-      await ctx.putFilter({ ...d, name: d.name.trim() });
+      await ctx.putFilter({ ...readyFilter(d), name: d.name.trim() });
       onClose();
     } catch (e) {
       setErr(errText(e));
@@ -69,14 +69,14 @@ function FilterEdit({ filter, onClose }: { filter: CtxFilter | null; onClose: ()
               加一条规则
             </Button>
           </div>
-          <CtxPreview filter={d} />
+          <CtxPreview filter={readyFilter(d)} />
         </div>
         {err && <p className="text-xs text-destructive">{err}</p>}
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>
             取消
           </Button>
-          <Button disabled={busy} onClick={() => void save()}>
+          <Button disabled={busy || !!unready} onClick={() => void save()}>
             保存
           </Button>
         </DialogFooter>
@@ -91,7 +91,7 @@ export function CtxFilters({ grants }: { grants: readonly CtxGrant[] }) {
   const nameOf = useNameOf();
   const snap = useSyncExternalStore((fn) => chats.changed.on(fn), chats.snapshot);
   const roomOf = (c: string) => roomTitle(snap.chats, c);
-  const [editing, setEditing] = useState<CtxFilter | null>(null);
+  const [editing, setEditing] = useState<CtxFilterDraft | null>(null);
   const [dropping, setDropping] = useState<CtxFilter | null>(null);
   const [rowErr, setRowErr] = useState<Record<string, string>>({});
 

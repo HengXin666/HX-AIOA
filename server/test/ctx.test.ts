@@ -48,7 +48,7 @@ test("drop 与 mask 命中即停, redact 与 alias 叠加且按顺序", () => {
   assert.equal(both?.name, "路人");
   assert.equal(both?.text, "密码是 **");
   assert.ok(!JSON.stringify(both).includes("u2"));
-  const early = applyCtxFilter(msg(4, { from: "u4" }), filter([{ when: { from: ["u4"] }, do: "mask" }, { when: {}, do: "drop" }]));
+  const early = applyCtxFilter(msg(4, { from: "u4" }), filter([{ when: { from: ["u4"] }, do: "mask" }, { when: { kinds: ["text"] }, do: "drop" }]));
   assert.equal(early?.text, CTX_MASK_TEXT);
 });
 

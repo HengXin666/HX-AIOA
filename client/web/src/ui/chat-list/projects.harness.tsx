@@ -8,10 +8,11 @@ import { MOCK_CHATS, MOCK_ME, MOCK_NOW, MOCK_PROJECTS, MOCK_USERS } from "../../
 import { projects } from "../../core/projects";
 import { ChatList } from "../ChatList";
 import { mockApi, mockAvatar, mockSignIn } from "../dev/harness";
+import { ProjectTree } from "../shell/ProjectTree";
 import { Recent } from "../shell/Recent";
 
 // ?mock=projects: 项目切换与项目内列表 (#347 验收截图)。&enter=<项目 id> 进入哪个项目 (默认产品组), &open=switch 打开切换弹层,
-// &menu=<群号> 或 &menu=d:<域 id> 打开右键菜单, &sub=1 再展开其中的 "提醒" 子菜单
+// &menu=<群号> 或 &menu=d:<域 id> / &menu=p:<项目 id> 打开右键菜单, &sub=1 再展开其中的 "提醒" 子菜单; &side=icon 侧栏收成图标栏 (页头变回切换弹层), &more=1 展开每个工作区的 "更多"
 const params = new URLSearchParams(location.search);
 const ENTER = params.get("enter") ?? "j:product";
 const OPEN_DELAY_MS = 600;
@@ -31,6 +32,9 @@ const UNREAD: Record<string, { n: number; text: string; from: string; at?: boole
   [dmChannel(MOCK_ME, "u_xm")]: { n: 1, text: "晚上一起吃饭?", from: "u_xm", at: true },
 };
 const READ_TEXT: Record<string, string> = { "1003": "首页视觉稿 v3 已更新", "1301": "买牛奶", "1302": "第 3 章读完", "1401": "临时讨论一下", [dmChannel(MOCK_ME, "u_xh")]: "好的, 明天见" };
+// &wsicon=<图标名> 给能管理的工作区一个自选图标, 看自选与默认头像两种
+const WS_ICON = params.get("wsicon");
+const VIEW = WS_ICON ? { ...MOCK_PROJECTS, workspaces: MOCK_PROJECTS.workspaces.map((w) => (w.manage ? { ...w, icon: WS_ICON } : w)) } : MOCK_PROJECTS;
 const nameOf = (id: string) => MOCK_USERS.find((u) => u.id === id)?.display ?? id;
 
 let seq = 0;
@@ -57,7 +61,7 @@ const READ = new Map(MOCK_CHATS.map((c) => [c.channel, THREADS.get(c.channel)![0
 const CHATS: ChatMeta[] = MOCK_CHATS.map((c) => ({ ...c, read: READ.get(c.channel) }));
 
 mockApi(MOCK_USERS[0]!, (path, init) => {
-  if (path === PATH_PROJECTS) return MOCK_PROJECTS;
+  if (path === PATH_PROJECTS) return VIEW;
   if (path === PATH_CHATS) return { chats: CHATS };
   if (path === PATH_SETTINGS) return { settings: { chatTags: { 重要: ["1001", "1101", "1104"] } } };
   if (path === PATH_STARS) return { stars: JSON.parse(String(init?.body ?? "{}")).stars ?? [] };
@@ -79,6 +83,7 @@ async function boot(): Promise<void> {
   await projects.reload();
   projects.enter(ENTER);
   localStorage.setItem("aioa.chatList.open", JSON.stringify(MOCK_PROJECTS.projects.flatMap((p) => p.domains.map((d) => d.id))));
+  localStorage.setItem("aioa.nav.ws.more", JSON.stringify(params.get("more") ? MOCK_PROJECTS.workspaces.map((w) => w.id) : []));
   await chats.loadChats();
   await Promise.all(CHATS.map((c) => chats.loadThread(c.channel)));
   for (const items of THREADS.values()) link.frames.emit({ t: "ev", ev: items[items.length - 1] });
@@ -89,7 +94,7 @@ function openForShot(): void {
   const menu = params.get("menu");
   if (params.get("open") === "switch") document.querySelector<HTMLElement>("[aria-label='切换项目']")?.click();
   if (!menu) return;
-  const el = document.querySelector<HTMLElement>(menu.startsWith("d:") ? `[data-domain='${menu.slice(2)}'] button` : `[data-chat='${menu}'] a`);
+  const el = document.querySelector<HTMLElement>(menu.startsWith("p:") ? `[data-project='${menu.slice(2)}'] button` : menu.startsWith("d:") ? `[data-domain='${menu.slice(2)}'] button` : `[data-chat='${menu}'] a`);
   const r = el?.getBoundingClientRect();
   if (!el || !r) return;
   el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: r.left + 60, clientY: r.top + r.height / 2 }));
@@ -111,9 +116,10 @@ export default function ProjectsHarness() {
   }, [ready]);
   if (!ready) return null;
   return (
-    <SidebarProvider className="h-dvh min-h-0">
-      <Sidebar>
+    <SidebarProvider className="h-dvh min-h-0" defaultOpen={params.get("side") !== "icon"}>
+      <Sidebar collapsible="icon">
         <SidebarContent>
+          <ProjectTree />
           <Recent />
         </SidebarContent>
       </Sidebar>
