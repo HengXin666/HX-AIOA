@@ -17,7 +17,9 @@ import { Conversation } from "../Conversation";
 const NOW = Date.now();
 const MIN = 60_000;
 const CH = "dev-room";
-const ME = { id: "u1", name: "hx", display: "HX", role: "owner" };
+// &as=member: 我是子号且只是群成员 (消息菜单没有收藏 / 存网盘, 删除只删本机, 撤回只限自己 2 分钟内)
+const AS_MEMBER = new URLSearchParams(location.search).get("as") === "member";
+const ME = { id: "u1", name: "hx", display: "HX", role: AS_MEMBER ? "member" : "owner" };
 const JOIN = new URLSearchParams(location.search).has("join");
 const src = (id: string, name: string, type?: string) => ({ id, name, ...(type ? { type } : {}) });
 const byOf = (id: string) => (id.startsWith("user:") ? { by: id.slice(5) } : {});
@@ -47,6 +49,13 @@ const MESSAGES = [
   ev(me, "@小明的助手 那顺手提个 PR", 8, { mentions: [MOCK_BOTS[0]!.id], reply: { seq: 105, id: "e105", src: "小明的助手", text: "看过了: 依赖缓存键带了时间戳" } }),
   ev(lin, "@HX 截图发群里看看", 6, { mentions: ["u1"] }),
 ];
+// &md: Agent 发的 Markdown (#416), 我刚发的一条在撤回窗口内
+if (new URLSearchParams(location.search).has("md")) {
+  MESSAGES.push(
+    ev(helper, "## 构建变慢\n原因: **缓存键**带了时间戳, ~~每次~~都没命中。\n\n1. 改成按 `package-lock.json` 算\n2. 去掉 `--no-cache`\n\n```ts\nconst key = hash(lockfile);\n```\n\n> 详见 [PR #258](https://github.com/HengXin666/HX-AIOA/pull/258) @HX", 3),
+    ev(me, "- 好\n- 我来合 @林", 0.5),
+  );
+}
 const Q = new URLSearchParams(location.search);
 const UNREAD = Number(Q.get("unread")) || 0;
 const INCOMING = Number(Q.get("incoming")) || 0;
@@ -72,7 +81,7 @@ const VIEW: ProjectsView = JOIN
 function route(url: URL): unknown {
   const path = url.pathname;
   if (path.endsWith("/auth/refresh")) return { access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user: ME };
-  if (path.endsWith("/chats")) return { chats: [{ channel: CH, title: "AIOA 开发群", members: 5, read: READ, updated: NOW, agents: [{ keyId: "k1", sourceId: "agent:k1", name: "构建机器人" }] }] };
+  if (path.endsWith("/chats")) return { chats: [{ channel: CH, title: "AIOA 开发群", members: 5, role: AS_MEMBER ? "member" : "owner", read: READ, updated: NOW, agents: [{ keyId: "k1", sourceId: "agent:k1", name: "构建机器人" }] }] };
   if (path.endsWith(`/chats/${CH}/ctx`)) return { bots: MOCK_BOTS };
   if (path.includes("/messages")) {
     const before = Number(url.searchParams.get(QUERY_BEFORE)) || Number.MAX_SAFE_INTEGER;
