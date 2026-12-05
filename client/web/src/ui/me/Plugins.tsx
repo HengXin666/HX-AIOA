@@ -50,11 +50,11 @@ export default function Plugins() {
       {market && items.length > 0 && <MarketGrid items={items} admin={Boolean(market.admin)} owner={market.owner !== false} onOpen={setOpen} onMenu={menu.open} />}
       {menu.node}
       {market?.admin && (
-        <Group title="市场源">
-          <p className="text-xs text-muted-foreground">加别的 GitHub 仓库作为市场。第三方插件同样要逐个放行, 不能用官方命名空间, 不能带服务端代码。私有源可以整源信任。</p>
+        <Group title="市场源与导入">
+          <p className="text-xs text-muted-foreground">加别的 GitHub 仓库作为市场, 或导入单个插件 (链接或粘贴清单)。第三方与导入的插件同样要逐个放行, 不能用官方命名空间, 不能带服务端代码。私有源可以整源信任。</p>
           <Button size="sm" variant="outline" className="self-start" onClick={() => setSources(true)}>
             <Globe />
-            管理市场源
+            管理市场源与导入
           </Button>
         </Group>
       )}

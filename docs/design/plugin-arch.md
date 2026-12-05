@@ -17,7 +17,7 @@
 | 安卓 "改一切" 的边界 | 主题 token + 服务端驱动 UI (工作台 schema) + WebView 插槽; WebView 插槽要单独权限 `ui.webview` |
 | `single` 扩展点冲突 | 不搞 "后装覆盖": 放进白名单时 CI 报冲突, 管理员指定默认提供者; 账号可在白名单里的提供者之间改选 |
 | 插件 id | `<GitHub 登录名小写>.<名字>`, 例 `hengxin666.notes`; 市场 PR 作者必须等于该登录名, CI 校验 (维护者除外); 现有 `todo` 已迁为 `hengxin666.todo` (#101), 旧 id 只作路径别名 |
-| 信任模型 | 官方市场 (仓库 PR + CI + 管理员放行) 之外, 管理员可在运行时加第三方源, 主人可加私有源 (#118, 见下文 "实现状态 (市场源)"); 每个插件仍要管理员逐个放行; 本地开发插件只能在管理员自己的账号开 "开发模式", 只允许 L0 / L1 / L3; 导入单个插件 (#118 第 3 步) 未做 |
+| 信任模型 | 官方市场 (仓库 PR + CI + 管理员放行) 之外, 管理员可在运行时加第三方源, 主人可加私有源 (#118, 见下文 "实现状态 (市场源)"); 每个插件仍要管理员逐个放行; 本地开发插件只能在管理员自己的账号开 "开发模式", 只允许 L0 / L1 / L3; 管理员也可以不建源导入单个插件 (#118 第 3 步), 存进 "本地导入" 源, 同样逐个放行 |
 | 事件总线 | 只在 Hub 内存分发, 至多一次, 不落库; 要可靠就由插件自己写 `pdata` |
 | 版本支持窗口 | 最近 2 个协议大版本 |
 | 版本兼容 | 启动不等更新; 握手三档 (兼容 / 建议更新 / 低于底线), 低于底线只灰掉新功能; 只有安全漏洞才完全拒绝 |
@@ -67,14 +67,14 @@
 
 ### 实现状态 (市场源)
 
-#118 的第 1, 2 步已实现, 第 3 步 (导入单个插件) 未做。接口见 `docs/api/plugins.md` 的 "市场源" 一节。
+#118 的三步都已实现。接口见 `docs/api/plugins.md` 的 "市场源" 与 "导入单个插件" 两节。
 
 | 项 | 实现 | 代码 |
 | --- | --- | --- |
 | 第三方源 | 管理员经 `POST /api/v1/plugin-sources` 贴仓库链接添加 (不是部署配置, 最多 10 个); 官方源在前, 同 id 以先出现的源为准; 第三方 id 要写成 `<作者>.<名字>`, 不能用 `hengxin666.*`, 旧 id 别名或已部署的服务端插件 id, 清单不能写 `"server": true` (放行时 400); 放行核对 `digest`, 记下来源; 模板 `templates/plugin-index` | `server/src/plugins/market.ts` (`addSource`, `entryBad`, `check`), `server/src/plugins/api-sources.ts` |
 | 主人私有源 | 公开读 404 时用主人的 GitHub 授权再读, 记为 `private: true`, 只有主人能加, 放行, 撤销, 移除; 可接手官方命名空间与已部署的服务端插件 (#124 换源迁移); 放行后按账号独享 (#200); 服务端代码构建时编入部署 (#207, `docs/design/private-plugins.md`); 主人的私有源是 `HengXin666/aioa-private-plugins` | `market.ts`, `server/src/plugins/allow-apply.ts`, `tools/private-plugins.ts` |
 | 始终信任 | 主人可信任单个插件 (#202) 或整个源 (#203): 已放行过的插件出新版且不提权时自动放行 | `server/src/plugins/trust.ts` |
-| 导入单个插件 | 未做; 只有开发模式 `/api/v1/plugin-dev` (只对开发者本人, 不能带服务端代码) | `server/src/plugins/api-dev.ts` |
+| 导入单个插件 | 管理员经 `POST /api/v1/plugin-imports` 粘贴清单 + 提示词或给插件目录链接, 存成 "本地导入" 源 (`local: true`, 排在最后) 的正式版本; 约束同第三方源, 不占别的源与开发插件的 id; 同 id 升版本再导入即更新; 与开发模式的区别: 开发模式只对开发者本人, 改了立刻生效 | `server/src/plugins/market-import.ts`, `import-store.ts`, `market.ts` (`local`, `localFile`) |
 
 ### 实现状态 (#176)
 
