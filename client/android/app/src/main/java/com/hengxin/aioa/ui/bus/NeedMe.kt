@@ -7,8 +7,10 @@ import androidx.compose.runtime.produceState
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.data.groupKey
 import com.hengxin.aioa.kit.FeedItem
+import com.hengxin.aioa.proto.Lane
 import com.hengxin.aioa.proto.OverviewItem
 import com.hengxin.aioa.proto.TaskSnapshot
+import com.hengxin.aioa.proto.laneOf
 import com.hengxin.aioa.proto.toMsg
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.GroupRowData
@@ -21,7 +23,7 @@ import kotlinx.coroutines.delay
 private const val SNOOZE_TICK_MS = 60_000L
 
 /**
- * 需要我的一件 (layouts-v2.md §3.2 "收什么"): 等待回答的任务, `need_me` 且没处理的事件, @我 且未读的会话。
+ * 需要我的一件, 即铃铛协作道 (#270): 等待回答的任务, 成员发的 `need_me` 且没处理的事件, @我 且未读的会话。推送源的事件走数据道 (BellData.kt)。
  * 来源报错, Agent 掉线, 白名单, 新版本不在这里, 进 "系统" 会话。
  */
 sealed interface Need {
@@ -74,7 +76,7 @@ fun rememberNeeds(chat: ChatModel): List<Need> {
     val feed = chat.feed
     val tasks = feed.tasks.values.filter { it.state == Constants.TASK_WAITING }.sortedByDescending { it.updated }.map { Need.Task(it, feed.taskChannel[it.id]) }
     val events = feed.layers[Constants.PRIORITY_NEED_ME].orEmpty()
-        .filter { it.ev.kind != Constants.KIND_TASK && !chat.seen.has(it.ev.id) }
+        .filter { it.ev.kind != Constants.KIND_TASK && laneOf(it.ev.kind, it.ev.by) == Lane.Collab && !chat.seen.has(it.ev.id) }
         .map { Need.Event(it, it.toFeed(now)) }
     val g = chat.groups
     val mentions = g.rows().filter { it.atMe && it.alerts > 0 }.sortedByDescending { it.order }

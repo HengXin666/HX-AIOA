@@ -13,10 +13,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import com.hengxin.aioa.R
+import com.hengxin.aioa.kit.MASCOT_COUNT
 import com.hengxin.aioa.kit.Sheet
 import com.hengxin.aioa.kit.WsIconChoice
 import com.hengxin.aioa.kit.WsIconPicker
+import com.hengxin.aioa.kit.mascotAsset
 import com.hengxin.aioa.proto.ProjectsView
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.SpaceIconImport
@@ -28,15 +29,10 @@ import kotlinx.coroutines.launch
 // 工作区图标 (#399, 主人 2026-12-05 "工作区自己要有图标, 并且图标是可以设置的"): 字段在协议 WorkspaceView.icon, PATCH /workspaces/{id} 改;
 // 候选是仓库头像 (看板娘 12 张, 选了按内容哈希上传成 img:<id>, 重复选不多存) 或自己上传的图; 恢复默认 = 清掉字段, 行上回到吉祥物。
 
-private val MASCOTS = intArrayOf(
-    R.drawable.ca_avatar_01, R.drawable.ca_avatar_02, R.drawable.ca_avatar_03, R.drawable.ca_avatar_04,
-    R.drawable.ca_avatar_05, R.drawable.ca_avatar_06, R.drawable.ca_avatar_07, R.drawable.ca_avatar_08,
-    R.drawable.ca_avatar_09, R.drawable.ca_avatar_10, R.drawable.ca_avatar_11, R.drawable.ca_avatar_12,
-)
 private const val UPLOAD_KEY = "#upload"
 private const val RESET_KEY = "#reset"
 
-private fun mascotBytes(context: Context, i: Int): ByteArray = context.resources.openRawResource(MASCOTS[i]).use { it.readBytes() }
+private fun mascotBytes(context: Context, i: Int): ByteArray = context.assets.open(mascotAsset(i)).use { it.readBytes() }
 
 /** 工作区行的 ⋯ / 长按: 换图标, 工作区设置 (服务端给了 manage 才有这一行)。 */
 @Composable
@@ -59,7 +55,7 @@ fun WorkspaceIconSheet(chat: ChatModel, id: String, close: () -> Unit) {
     var busy by remember { mutableStateOf<String?>(null) }
     var err by remember { mutableStateOf<String?>(null) }
     val choices = remember {
-        MASCOTS.indices.map { i -> WsIconChoice("$i", BitmapFactory.decodeResource(context.resources, MASCOTS[i])?.asImageBitmap()) }
+        (0 until MASCOT_COUNT).map { i -> mascotBytes(context, i).let { b -> WsIconChoice("$i", BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap()) } }
     }
     val apply: (String, suspend () -> Result<String?>) -> Unit = { key, ref ->
         busy = key

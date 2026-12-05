@@ -14,7 +14,7 @@ export function AgentRow({ a, index, listening }: { a: ChatAgent; index: number;
   const next = run?.parsed && run.next ? `下次 ${new Date(run.next).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false })}` : "";
   return (
     <div className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1 py-1.5">
-      <AgentFace sourceId={a.sourceId} index={index} />
+      <AgentFace sourceId={a.sourceId} name={a.name} />
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-1.5 truncate text-sm font-medium text-foreground">
           {a.name}

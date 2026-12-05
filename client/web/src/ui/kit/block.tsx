@@ -90,12 +90,13 @@ export function KitSection({ title, summary, children }: { title?: ReactNode; su
 
 export type KitTab = { id: string; title: ReactNode; badge?: ReactNode; content: ReactNode };
 
-/** 页内标签页 (页内导航只用它); 选中哪页记在本组件。 */
-export function KitTabs({ items }: { items: KitTab[] }) {
-  const [cur, setCur] = useState(items[0]?.id ?? "");
+/** 页内标签页 (页内导航只用它); 选中哪页默认记在本组件, 给了 value 由调用方管 (如记进 URL)。 */
+export function KitTabs({ items, value, onChange }: { items: KitTab[]; value?: string; onChange?: (id: string) => void }) {
+  const [own, setOwn] = useState(items[0]?.id ?? "");
+  const cur = value ?? own;
   const on = items.some((t) => t.id === cur) ? cur : (items[0]?.id ?? "");
   return (
-    <Tabs value={on} onValueChange={setCur} className="min-w-0">
+    <Tabs value={on} onValueChange={onChange ?? setOwn} className="min-w-0">
       <TabsList variant="line" className="max-w-full justify-start overflow-x-auto">
         {items.map((t) => (
           <TabsTrigger key={t.id} value={t.id} className="gap-1.5">

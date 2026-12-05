@@ -55,7 +55,7 @@ export function AgentPage({ channel, sourceId, tab: initial = "access", onClose 
         <DialogHeader className="border-b border-border p-4 pr-12">
           <div className="flex items-center gap-3">
             <span className="scale-125 pl-1">
-              <AgentFace sourceId={a.sourceId} index={index} />
+              <AgentFace sourceId={a.sourceId} name={a.name} />
             </span>
             <div className="min-w-0 flex-1 pl-2 text-left">
               <DialogTitle className="truncate">{a.name}</DialogTitle>

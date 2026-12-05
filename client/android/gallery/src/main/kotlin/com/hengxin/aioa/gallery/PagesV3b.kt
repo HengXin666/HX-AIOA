@@ -27,7 +27,7 @@ import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.kit.Heatmap
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.Initial
+import com.hengxin.aioa.kit.MascotAvatar
 import com.hengxin.aioa.kit.KitFact
 import com.hengxin.aioa.kit.KitPage
 import com.hengxin.aioa.kit.KitRow
@@ -70,7 +70,7 @@ fun PgMe() {
     PageFrame("我的", {}, gap = 24.dp) {
         ListGroup {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Initial("衡", 56)
+                MascotAvatar("衡", 56.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("HengXin", c.text, 17, weight = FontWeight.SemiBold)
                     Text("在线 · aioa.example.com", c.textSecondary, 13)

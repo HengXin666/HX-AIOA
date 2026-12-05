@@ -83,21 +83,9 @@ data class ConvLine(val title: String, val preview: String, val time: String, va
 /** 在置顶组里的位置: 决定组底板的哪几个角是圆的 (pin-groups.css data-liuli-pin first / last / single)。 */
 enum class PinPos { First, Middle, Last, Single }
 
-/** 会话头像的形状 (lists.css §2): 群聊圆角 12 的方, 好友圆形。 */
-fun convAvatarShape(group: Boolean): Shape = if (group) RoundedCornerShape(Liuli.radiusRow) else CircleShape
-
-/** 会话头像: 有图画图, 没有写首字 (玻璃底); 群聊圆角方形, 好友圆形。 */
+/** 会话头像: 有图画图, 没有画吉祥物 (key 定一张); 群与人一律圆形 (#394)。 */
 @Composable
-fun ConvAvatar(image: ImageBitmap?, letter: String, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = CONV_AVATAR, group: Boolean = false) {
-    val shape = convAvatarShape(group)
-    if (image != null) {
-        Image(image, letter, modifier.size(size).clip(shape), contentScale = ContentScale.Crop)
-    } else {
-        Box(modifier.size(size).liuli(shape), contentAlignment = Alignment.Center) {
-            Text(letter.take(1).uppercase(), Aioa.colors.text, (LETTER_SP * size.value / CONV_AVATAR.value).toInt(), weight = FontWeight.Medium)
-        }
-    }
-}
+fun ConvAvatar(image: ImageBitmap?, key: String, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = CONV_AVATAR) = KitAvatar(key, size, modifier, image)
 
 /** 置顶组底板的颜色 (pin-groups.css --ll-pin-surface + --ll-pin-wash)。 */
 @Composable

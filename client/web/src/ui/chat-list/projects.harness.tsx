@@ -70,7 +70,7 @@ mockApi(MOCK_USERS[0]!, (path, init) => {
   if (path.startsWith(AVATAR_BASE)) {
     const id = decodeURIComponent(path.slice(AVATAR_BASE.length));
     const c = MOCK_CHATS.find((x) => x.avatar === id);
-    return mockAvatar(id, c?.title ?? MOCK_USERS.find((u) => u.avatar === id)?.display.slice(-1) ?? "?");
+    return mockAvatar(id);
   }
   if (init?.method === "PUT" || init?.method === "PATCH") return {};
   return undefined;

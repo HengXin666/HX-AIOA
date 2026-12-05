@@ -7,18 +7,11 @@ import kotlin.math.roundToInt
 
 // 按账号组织的纯逻辑 (#187), 与 Web ui/cloudagent 的 AccountList.tsx, Quota.tsx, Avatar.tsx, Conversation.tsx 同一套规则, 单测覆盖
 
-// 账号头像张数 (res/drawable-nodpi/ca_avatar_01..12), 与 Web avatars/01..12.webp 一一对应
-internal const val AVATAR_COUNT = 12
-private const val FNV_OFFSET = 0x811C9DC5.toInt()
-private const val FNV_PRIME = 16777619
-private const val U32 = 0xFFFFFFFFL
+// 账号头像张数: 组件库的吉祥物 (kit composeResources ca_avatar_01..12), 与 Web ui/kit/mascot 一一对应
+internal val AVATAR_COUNT = com.hengxin.aioa.kit.MASCOT_COUNT
 
 /** 账号默认头像序号: FNV-1a (按 UTF-16 码元) 取模, 与 Web hash(accountId) % 12 一致, 两端同一个账号同一张。 */
-internal fun avatarIndex(accountId: String, count: Int = AVATAR_COUNT): Int {
-    var h = FNV_OFFSET
-    for (ch in accountId) h = (h xor ch.code) * FNV_PRIME
-    return ((h.toLong() and U32) % count).toInt()
-}
+internal fun avatarIndex(accountId: String): Int = com.hengxin.aioa.kit.mascotIndex(accountId)
 
 /** 置顶在前, 再按最近活动倒序。 */
 internal val byPin: Comparator<CaAccount> = compareByDescending<CaAccount> { it.pinned }.thenByDescending { it.lastActivityAt }

@@ -93,10 +93,9 @@ fun WorkspacesShot() {
     } }
 }
 
-/** 工作区图标要的吉祥物与自选图, 同首页截图。 */
+/** 工作区图标要的自选图, 同首页截图。 */
 @Composable
 private fun ShotFaces(content: @Composable () -> Unit) = CompositionLocalProvider(
-    LocalMascot provides { key, size -> ConvAvatar(mascot(key.hashCode() and 0xFF), key, size = size) },
     LocalIconImage provides shotIconImage,
     content = content,
 )

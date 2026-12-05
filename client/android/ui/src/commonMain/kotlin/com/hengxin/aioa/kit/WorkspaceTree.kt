@@ -1,7 +1,7 @@
 // HX-UI: Tree。切换弹层的项目树 (#309, 主人 2026-12-05 "要以那种树形的方式呈现"): 工作区 → 项目两层, 展开 / 收起; 域和群在进项目后的首页里。
 // 主次靠大小分: 工作区行 56 高, 圆形图标 40, 标题 17 半粗; 项目行缩进, 48 高, 圆形图标 28, 标题 15。树顶固定行 (私聊) 与工作区同级同大小。
 // 每个工作区收起时只露 星标 + 当前 + 最近活跃前 3 个 (同 Web 侧栏 #399), 其余在 "更多" 行后面, 点开全部。
-// 图标只用真图: 工作区自选图片 (img: / svg:, 宿主经 LocalIconImage 给), 没有或是图标库名字时画吉祥物 (LocalMascot); 全圆, 不画首字和通用图标。
+// 图标只用真图: 工作区自选图片 (img: / svg:, 宿主经 LocalIconImage 给), 没有或是图标库名字时画吉祥物 (MascotAvatar); 全圆, 不画首字和通用图标。
 // 排法照 qqnt-liuli-theme 联系人分组头 (layout.css 480-497: 圆角 10, 外边距 0 6, 按下 brand 8%); 选中 = 主色淡底 + ✓ + 品牌微光, 无光条; 未读 = 名字加粗 + 未读数 (不带光圈)。
 package com.hengxin.aioa.kit
 
@@ -137,20 +137,17 @@ fun PluginSpaces(items: List<WsPlugin>, onOpen: (String) -> Unit) {
 }
 
 /**
- * 工作区或项目的圆形图标: 自选图片 (img: 原色铺满, svg: 单色按字色着色放在薄涂圆里) 加载好了就画它, 否则画按 key 选的吉祥物;
- * 根上没提供吉祥物时只画薄涂圆, 不画首字。
+ * 工作区或项目的圆形图标: 自选图片 (img: 原色铺满, svg: 单色按字色着色放在薄涂圆里) 加载好了就画它, 否则画按 key 选的吉祥物。
  */
 @Composable
 fun WsFace(icon: String, key: String, size: Dp) {
     val img = if (IconRef.isCustom(icon)) LocalIconImage.current(icon) else null
-    val mascot = LocalMascot.current
     when {
         img != null && icon.startsWith(IconRef.MONO) -> Box(Modifier.size(size).liuliWash(CircleShape), contentAlignment = Alignment.Center) {
             Image(img, null, Modifier.size(size - MONO_INSET * 2), colorFilter = ColorFilter.tint(Aioa.colors.text))
         }
         img != null -> Image(img, null, Modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
-        mascot != null -> mascot(key, size)
-        else -> Box(Modifier.size(size).liuliWash(CircleShape))
+        else -> MascotAvatar(key, size)
     }
 }
 

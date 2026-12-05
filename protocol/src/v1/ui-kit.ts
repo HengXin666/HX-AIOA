@@ -15,6 +15,7 @@ export type KitEntry = {
 export const UI_KIT: readonly KitEntry[] = [
   { name: "KitPage", use: "整页: 页头 (标题, 说明, 右上动作) 下面放内容; app.page 插槽的外框", avoid: "页面里自己写大标题和背景", nodes: [] },
   { name: "KitBackdrop", use: "特色背景: 单色点阵, 只在页头, 边缘淡出", avoid: "卡片, 列表, 弹层里用; 换成彩色或发光", nodes: [] },
+  { name: "KitAvatar", use: "人, 群, Agent 的头像: 真头像 > Agent 品牌 > 仓库吉祥物图, 一律圆形", avoid: "首字, 人形 / 机器人 / 齿轮 / 文件夹图标, 灰圆当头像", nodes: [] },
   { name: "KitBrandMark", use: "品牌徽章 (HX 单色字标), 页头与空页", avoid: "插件界面里画自己的 logo 冒充", nodes: [] },
   { name: "KitBlock", use: "一块区域卡片: 标题, 图标, 计数, 右上动作", avoid: "div 加边框拼卡片; 卡片套卡片", nodes: ["section"] },
   { name: "KitFold", use: "次要信息折叠段: 一行标题加摘要, 点开看全部 (账号, 额度, 进度)", avoid: "次要信息常驻展开", nodes: ["section"] },

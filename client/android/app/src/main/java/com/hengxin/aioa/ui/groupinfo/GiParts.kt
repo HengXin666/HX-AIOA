@@ -36,7 +36,7 @@ import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.PageAction
 import com.hengxin.aioa.kit.PageBar
 import com.hengxin.aioa.kit.brandOf
-import com.hengxin.aioa.kit.LocalMascot
+import com.hengxin.aioa.kit.MascotAvatar
 import com.hengxin.aioa.kit.BrandAvatar
 import com.hengxin.aioa.kit.CountUp
 import com.hengxin.aioa.kit.FlatSwitch
@@ -150,7 +150,7 @@ internal fun InviteTile(onClick: () -> Unit) {
     }
 }
 
-/** Agent 的头像: 主人给这个来源 (sid) 设了图片头像 (#121) 就用图片 (圆角方块, Agent 不用正圆); 否则品牌头像 (brandOf), 没有品牌时吉祥物 (LocalMascot), 不用通用机器人图标。 */
+/** Agent 的头像: 主人给这个来源 (sid) 设了图片头像 (#121) 就用图片; 否则品牌头像 (brandOf), 没有品牌时吉祥物; 一律圆形, 不用通用机器人图标。 */
 @Composable
 internal fun AgentGlyph(name: String, size: Int = 36, sid: String? = null) {
     if (sid != null && com.hengxin.aioa.ui.chat.Senders.avatarOf(sid) != null) {
@@ -158,7 +158,7 @@ internal fun AgentGlyph(name: String, size: Int = 36, sid: String? = null) {
         return
     }
     val brand = brandOf(name, sid)
-    if (brand != null) BrandAvatar(brand, size.dp) else LocalMascot.current?.invoke(sid ?: name, size.dp)
+    if (brand != null) BrandAvatar(brand, size.dp) else MascotAvatar(sid ?: name, size.dp)
 }
 
 @Composable

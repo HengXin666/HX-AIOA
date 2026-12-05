@@ -9,7 +9,7 @@ import { runCommand, useContrib, type ContribItem } from "../core/plugin-ext";
 import { spaceIcon, useSpaces } from "../core/spaces";
 import { NAV } from "./shell/nav";
 import { NavIcon } from "./shell/NavIcon";
-import { UserAvatar } from "./UserAvatar";
+import { KitAvatar } from "./kit";
 
 // Ctrl+K: 搜会话, 跳页面与插件空间; 页面表与侧栏同一份 (NAV), 懒加载, 首屏不带 cmdk
 export default function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
@@ -45,7 +45,7 @@ export default function CommandPalette({ open, onOpenChange }: { open: boolean; 
         <CommandGroup heading="会话">
           {chats.ordered().map((c) => (
             <CommandItem key={c.channel} value={`chat ${titleOf(c)} ${c.channel}`} onSelect={() => go(href({ name: "chat", channel: c.channel }))}>
-              <UserAvatar id={c.avatar} name={titleOf(c)} size="sm" />
+              <KitAvatar id={c.avatar} name={titleOf(c)} size="sm" />
               {titleOf(c)}
             </CommandItem>
           ))}

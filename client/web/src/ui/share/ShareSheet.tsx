@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { TXT_LOADING } from "../../core/constants";
 import { shares, type ShareTarget } from "../../core/shares";
-import { UserAvatar } from "../UserAvatar";
+import { KitAvatar } from "../kit";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -94,7 +94,7 @@ function ShareDialog({ target, onClose }: { target: ShareTarget; onClose: () => 
             <div className="flex max-h-48 flex-col gap-0.5 overflow-y-auto">
               {people.map((p) => (
                 <button key={p.id} type="button" className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted" onClick={() => toggle(p.id)}>
-                  <UserAvatar id={p.avatar} name={p.display} size="sm" />
+                  <KitAvatar id={p.avatar} name={p.display} size="sm" />
                   <span className="flex-1">{p.display}</span>
                   {picked.includes(p.id) && <Check className="size-4 text-primary" />}
                 </button>

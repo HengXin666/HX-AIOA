@@ -3,6 +3,7 @@ package com.hengxin.aioa.ui.bus
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import com.hengxin.aioa.kit.GlassBackdrop
 import com.hengxin.aioa.kit.Island
@@ -11,7 +12,9 @@ import com.hengxin.aioa.kit.IslandSpec
 import com.hengxin.aioa.kit.LocalLiuli
 import com.hengxin.aioa.kit.Sheet
 import com.hengxin.aioa.kit.islandOffset
+import com.hengxin.aioa.proto.bellCount
 import com.hengxin.aioa.proto.creatable
+import com.hengxin.aioa.proto.ownsActivity
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.ListDialog
 
@@ -48,10 +51,13 @@ internal fun HomeDock(
     backdrop: GlassBackdrop?,
     modifier: Modifier = Modifier,
 ) {
+    // 数据道只算本项目的 (#334), 角标只加没确认的 critical (#270)
+    val view by chat.projects.view.collectAsState()
+    val data = bellData(chat).filter { view.ownsActivity(project, it.channel) }
     IslandDock(
         start = IslandSpec("circle-plus", NEW_TITLE),
         main = IslandSpec("menu", SWITCH_TITLE, alerts, title),
-        end = IslandSpec("bell", "需要我知道的事", needs.size),
+        end = IslandSpec("bell", "需要我知道的事", bellCount(needs.size, data.map { it.severity to false })),
         open = sheet,
         onTap = { setSheet(sheet.tap(it)) },
         modifier = modifier,
@@ -67,7 +73,7 @@ internal fun HomeDock(
                     dialog(q.dialog)
                 }
                 Island.Switch -> SwitchSheet(chat, project, { setProject(it); close() }, { p -> close(); open(p) }, { id -> close(); open(BusPage(BusPage.Kind.PROJECT, id)) }) { id -> close(); open(BusPage(BusPage.Kind.WORKSPACE, id)) }
-                Island.Bell -> BellSheet(chat, needs, system) { p -> close(); open(p) }
+                Island.Bell -> BellSheet(chat, needs, data, view.ownsActivity(project, null), system) { p -> close(); open(p) }
             }
         }
     }

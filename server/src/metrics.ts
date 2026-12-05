@@ -187,6 +187,12 @@ export class MetricRouter {
     return out;
   }
 
+  // 铃铛数据道 (#270): 所有主体的最新值, 内存与落库的并集
+  latestAll(): Record<string, MetricLatest> {
+    const stored = this.sql.exec<{ subject: string }>("SELECT subject FROM metric_latest").toArray().map((r) => r.subject);
+    return this.latestOf([...new Set([...this.latest.keys(), ...stored])]);
+  }
+
   primeWatcher(ws: WebSocket, subjects: string[]): void {
     for (const s of subjects) {
       const f = this.latest.get(s);

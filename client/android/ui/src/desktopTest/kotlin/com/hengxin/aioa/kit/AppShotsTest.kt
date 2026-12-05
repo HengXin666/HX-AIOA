@@ -118,6 +118,7 @@ class AppShotsTest {
     @Test fun 首页_换工作区图标_暖色壁纸() = liuliShot("04-ws-icon-warm", warm = true) { HomePage(HomeState(Island.Switch, project = SHOT_PROJECT, picker = "w:home")) }
     @Test fun 首页_进入项目() = liuliShot("09-project-home") { HomePage(HomeState(project = SHOT_PROJECT)) }
     @Test fun 首页_铃铛弹层() = liuliShot("05-bell-sheet") { HomePage(Island.Bell) }
+    @Test fun 首页_铃铛数据道() = liuliShot("05-bell-data") { HomePage(HomeState(Island.Bell, bell = BELL_DATA)) }
     @Test fun 首页_进行中展开() = liuliShot("06-activity-expanded") { HomePage(activityOpen = true) }
     @Test fun 首页_置顶展开() = liuliShot("07-pins-open") { HomePage(HomeState(pinsOpen = true)) }
     @Test fun 动效_弹层升起() = motion("sheet-open", HomeState(), HomeState(Island.Start), 400)
