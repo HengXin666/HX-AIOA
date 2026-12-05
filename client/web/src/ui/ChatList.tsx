@@ -2,7 +2,7 @@ import type { ChatMeta } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Input } from "@hx/ui/ui/input";
-import { ChevronDown, ChevronRight, CircleDot, LogIn, MessageSquarePlus, Pin, Plus, Search, Star, Tag, Tags } from "lucide-react";
+import { CheckCheck, ChevronDown, ChevronRight, CircleDot, LogIn, MessageSquarePlus, Pin, Plus, Search, Star, Tag, Tags } from "lucide-react";
 import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
 import { useChats, useLinkState, useUser } from "../app/hooks";
 import { chats, textOf, titleOf } from "../core/chats";
@@ -31,7 +31,7 @@ const loadOpen = (): string[] => {
 
 /**
  * 消息列表 (#347, 对照安卓 D3 #309 与隔离 #343): 页头是项目切换, 只列当前项目的群; 置顶超过 3 个折叠, 没有域的群平铺在前, 域是一行点开就地展开。
- * 顶部 全部 / 未读 / 标签 筛选 (只筛当前项目); 右上 + 新建群 (当前项目能管理时) / 加入群 / 管理标签; 右键会话或域出菜单。
+ * 顶部 全部 / 未读 / 标签 筛选 (只筛当前项目); 右上 + 新建群 (当前项目能管理时) / 加入群 / 全部标为已读 / 管理标签; 右键会话或域出菜单。
  */
 export function ChatList({ active }: { active: string | null }) {
   const { last, version, chats: metas } = useChats();
@@ -60,6 +60,9 @@ export function ChatList({ active }: { active: string | null }) {
   }, [last, version, q, org, curTag, unreadOnly, pinsOpen, scope, nv]);
   const unreadTotal = scope.rows.reduce((n, c) => n + (counts(c) ? Math.max(1, chats.unread(c)) : 0), 0);
   const inScope = (t: string) => org.tags[t]!.filter((ch) => scope.rows.some((c) => c.channel === ch)).length;
+  // 全部标为已读: 只管当前项目里有未读的会话 (对照安卓 ChatListSheets)
+  const unreadRows = scope.rows.filter((c) => chats.unread(c) !== 0);
+  const readAll = () => unreadRows.forEach((c) => chats.markRead(c.channel));
   const ctx: RowCtx = { owner, joined: scope.joined, manage: scope.manage, nv, onDialog: setDialog };
 
   const toggleOpen = (id: string) => {
@@ -101,6 +104,10 @@ export function ChatList({ active }: { active: string | null }) {
               加入群
             </DropdownMenuItem>
             <DropdownMenuSeparator />
+            <DropdownMenuItem disabled={!unreadRows.length} onSelect={readAll}>
+              <CheckCheck />
+              全部标为已读
+            </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setDialog({ kind: "tags" })}>
               <Tags />
               管理标签
@@ -138,7 +145,7 @@ export function ChatList({ active }: { active: string | null }) {
           <EntryView key={keyOf(e)} e={e} expanded={e.kind === "domain" && open.includes(e.domain.id)} toggle={toggleOpen} pinsToggle={() => setPinsOpen(!pinsOpen)} row={row} ctx={ctx} />
         ))}
       </ul>
-      <ListDialogs d={dialog} close={() => setDialog(null)} />
+      <ListDialogs d={dialog} active={active} close={() => setDialog(null)} />
     </div>
   );
 }

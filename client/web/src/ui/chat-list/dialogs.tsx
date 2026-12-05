@@ -1,26 +1,35 @@
 import { Button } from "@hx/ui/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { Input } from "@hx/ui/ui/input";
-import { Plus, Tag, Trash2 } from "lucide-react";
+import { Pencil, Plus, Tag, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useUser } from "../../app/hooks";
 import { nav } from "../../app/router";
 import { chats, titleOf } from "../../core/chats";
-import { addTag, createGroup, deleteGroup, dropTag, joinGroup, useChatOrg } from "../../core/chat-org";
+import { addTag, createGroup, deleteGroup, dropTag, joinGroup, leaveGroup, renameTag, useChatOrg } from "../../core/chat-org";
 import { findProject, projects } from "../../core/projects";
 
-// 消息列表上弹出的对话框 (对照安卓 ChatListSheets.kt): 新建群 (建在当前项目, 可带域) / 标签, 加入群, 重命名, 删除群, 管理标签; 域在项目设置里管
+// 消息列表上弹出的对话框 (对照安卓 ChatListSheets.kt): 新建群 (建在当前项目, 可带域) / 标签, 加入群, 重命名, 删除群, 退出群, 管理标签; 域在项目设置里管
 export type ListDialog =
   | { kind: "newGroup"; domain?: string }
   | { kind: "newTag"; channel?: string }
   | { kind: "join" }
   | { kind: "rename"; channel: string }
   | { kind: "delete"; channel: string }
+  | { kind: "leave"; channel: string }
   | { kind: "tags" };
 
 const err = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 
-export function ListDialogs({ d, close }: { d: ListDialog | null; close: () => void }) {
+const nameOf = (channel: string) => {
+  const c = chats.meta(channel);
+  return c ? titleOf(c) : channel;
+};
+
+// active: 当前打开的会话, 退出的正是它时回到列表
+export function ListDialogs({ d, active, close }: { d: ListDialog | null; active?: string | null; close: () => void }) {
+  const me = useUser()?.id;
   if (!d) return null;
   switch (d.kind) {
     case "newGroup": {
@@ -63,11 +72,25 @@ export function ListDialogs({ d, close }: { d: ListDialog | null; close: () => v
     case "delete":
       return (
         <Confirm
-          title={`删除群 "${chats.meta(d.channel) ? titleOf(chats.meta(d.channel)!) : d.channel}"?`}
+          title={`删除群 "${nameOf(d.channel)}"?`}
           desc="聊天记录, 文件, 接入的 Agent (密钥作废), 插件与待办, 群成员都会删掉, 所有设备同步, 不能恢复。之后再有推送进这个群, 它会重新出现。"
           action="删除"
           close={close}
           run={() => deleteGroup(d.channel)}
+        />
+      );
+    case "leave":
+      return (
+        <Confirm
+          title={`退出群 "${nameOf(d.channel)}"?`}
+          desc="退出后收不到这个群的消息, 需要重新被邀请才能回来。"
+          action="退出"
+          close={close}
+          run={async () => {
+            if (!me) return;
+            await leaveGroup(d.channel, me);
+            if (active === d.channel) nav("chat");
+          }}
         />
       );
     case "tags":
@@ -193,11 +216,13 @@ function Confirm({ title, desc, action, close, run }: { title: string; desc: str
   );
 }
 
-// 管理标签: 看每个标签有几个会话, 删除 (会话本身不受影响), 新建
+// 管理标签: 看每个标签有几个会话, 改名, 删除 (会话本身不受影响), 新建
 function TagManager({ close }: { close: () => void }) {
   const { tags } = useChatOrg();
   const [adding, setAdding] = useState(false);
+  const [renaming, setRenaming] = useState<string | null>(null);
   if (adding) return <NameDialog title="新建标签" hint="例如 工作" close={() => setAdding(false)} ok={(n) => addTag(n)} />;
+  if (renaming) return <NameDialog title="标签改名" hint={renaming} initial={renaming} close={() => setRenaming(null)} ok={(n) => renameTag(renaming, n)} />;
   return (
     <Dialog open onOpenChange={(o) => !o && close()}>
       <DialogContent className="sm:max-w-sm">
@@ -211,6 +236,9 @@ function TagManager({ close }: { close: () => void }) {
               <Tag className="size-4 text-muted-foreground" />
               <span className="flex-1 truncate">{t}</span>
               <span className="text-xs text-muted-foreground">{cs.length} 个会话</span>
+              <Button size="icon-xs" variant="ghost" aria-label={`改名 ${t}`} onClick={() => setRenaming(t)}>
+                <Pencil />
+              </Button>
               <Button size="icon-xs" variant="ghost" aria-label={`删除 ${t}`} onClick={() => dropTag(t)}>
                 <Trash2 />
               </Button>
