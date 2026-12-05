@@ -1,7 +1,9 @@
 import {
   CTX_TTL_MAX_DAYS,
   applyCtxFilterAll,
+  ctxRuleProblem,
   domainTarget,
+  isCtxRule,
   type CtxFilter,
   type CtxGrant,
   type CtxGrantCreate,
@@ -10,8 +12,8 @@ import {
   type CtxMentionMode,
   type CtxMsg,
   type CtxPerm,
-  type CtxRule,
   type CtxRuleAction,
+  type CtxRuleDraft,
   type CtxScope,
   type CtxScopeKind,
   type ProjectsView,
@@ -98,7 +100,7 @@ export function checkIssue(d: IssueDraft): IssueCheck {
 }
 
 /** 一条规则的一句话: "小明 在 需求评审 · 屏蔽正文"。 */
-export function ruleSummary(r: CtxRule, nameOf: (id: string) => string, roomOf: (channel: string) => string): string {
+export function ruleSummary(r: CtxRuleDraft, nameOf: (id: string) => string, roomOf: (channel: string) => string): string {
   const w = r.when;
   const parts = [
     w.from?.length ? `来自 ${w.from.map(nameOf).join(", ")}` : "",
@@ -110,10 +112,17 @@ export function ruleSummary(r: CtxRule, nameOf: (id: string) => string, roomOf: 
   return `${parts.length ? parts.join(" ") : "全部消息"} · ${what}`;
 }
 
-export const NEW_RULE: CtxRule = { when: {}, do: "mask" };
+// 新规则还没有条件, 填好之前存不了 (#398)
+export const NEW_RULE: CtxRuleDraft = { when: {}, do: "mask" };
+
+/** 编辑中的过滤器: 规则可以还没填完。 */
+export type CtxFilterDraft = Omit<CtxFilter, "rules"> & { rules: CtxRuleDraft[] };
+
+/** 只留填完的规则, 预览用; 保存前先过 ruleError。 */
+export const readyFilter = (d: CtxFilterDraft): CtxFilter => ({ ...d, rules: d.rules.filter(isCtxRule) });
 
 /** 换动作: 条件不变, 带上新动作的必填参数 (沿用旧值能沿用的)。 */
-export function withAction(r: CtxRule, action: CtxRuleAction): CtxRule {
+export function withAction(r: CtxRuleDraft, action: CtxRuleAction): CtxRuleDraft {
   const keep = r.do === "mask" || r.do === "redact" ? r.with : undefined;
   const w = keep !== undefined ? { with: keep } : {};
   if (action === "drop") return { when: r.when, do: "drop" };
@@ -122,20 +131,8 @@ export function withAction(r: CtxRule, action: CtxRuleAction): CtxRule {
   return { when: r.when, do: "alias", as: r.do === "alias" ? r.as : "" };
 }
 
-/** 规则缺了它这档必填的参数就不能存。 */
-export function ruleError(r: CtxRule): string {
-  if (r.do === "redact" && !r.pattern) return "打码要写匹配的片段";
-  if (r.do === "alias" && !r.as.trim()) return "换名字要写新名字";
-  for (const src of [r.when.text, r.do === "redact" ? r.pattern : undefined]) {
-    if (!src) continue;
-    try {
-      new RegExp(src, "u");
-    } catch {
-      return `正则写错了: ${src}`;
-    }
-  }
-  return "";
-}
+/** 规则没条件, 缺必填参数或正则写错就不能存, 与服务端同一套校验。 */
+export const ruleError = (r: CtxRuleDraft): string => ctxRuleProblem(r);
 
 export type PreviewRow = { before: CtxMsg; after: CtxMsg | null };
 

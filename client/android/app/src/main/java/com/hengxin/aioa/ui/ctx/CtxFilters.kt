@@ -63,8 +63,8 @@ fun CtxFilterEditor(
     var saving by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<FilterDialog?>(null) }
     val draft = CtxFilter(id, name.trim(), rules.mapNotNull { it.rule() })
+    val bad = rules.firstNotNullOfOrNull { it.problem() }
     val save: () -> Unit = {
-        val bad = rules.firstNotNullOfOrNull { it.problem() }
         when {
             draft.name.isEmpty() -> err = "给过滤器起个名字"
             bad != null -> err = bad
@@ -78,7 +78,7 @@ fun CtxFilterEditor(
         }
     }
     KitPage(filter?.name ?: "新建过滤器", subtitle = "过滤器 · 规则按顺序执行, 去掉 / 屏蔽命中即停", onBack = onBack, actions = {
-        HxButton("保存", save, size = HxButtonSize.Sm, icon = "check", loading = saving)
+        HxButton("保存", save, size = HxButtonSize.Sm, icon = "check", enabled = bad == null, loading = saving)
     }) {
         err?.let { KitNotice(it, KitTone.Danger, title = "没有保存") }
         KitBlock(null) {
