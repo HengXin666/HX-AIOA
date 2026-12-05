@@ -1,26 +1,16 @@
 import { Badge } from "@hx/ui/ui/badge";
-import { Button } from "@hx/ui/ui/button";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemMeta, ItemTitle } from "@hx/ui/ui/item";
-import { Star } from "lucide-react";
 import { KitAvatar } from "../kit";
-import { lazy, Suspense, useState, type ComponentType, type ReactNode } from "react";
-import { useChats } from "../../app/hooks";
-import { chats } from "../../core/chats";
+import type { ComponentType, ReactNode } from "react";
 import { useChatBots } from "../../core/ctx";
 import { useNotifyView } from "../../core/notify";
 import { domainOfChat, findProject, projectKeyOf, useProjects } from "../../core/projects";
 import { LOCAL_AGENT } from "./agent-kinds";
 import { MyLocalAgent } from "./MyLocalAgent";
 
-const Favorites = lazy(() => import("./Favorites"));
-export const PROFILE_GROUP = "群资料";
-export const PROFILE_DM = "联系人资料";
-
-/** 右栏标题: 单聊是联系人资料, 其余是群资料。 */
-export function useProfileTitle(channel: string): string {
-  useChats();
-  return chats.meta(channel)?.kind === "dm" ? PROFILE_DM : PROFILE_GROUP;
-}
+// 页头资料键的名字 (#412): 右栏标题与它同名
+export const PROFILE_GROUP = "群信息";
+export const PROFILE_DM = "聊天信息";
 
 /** 页头次行: 群在哪个项目哪个域, 免打扰; 不在项目里不写位置。 */
 export function usePlaceLine(channel: string): string {
@@ -70,23 +60,5 @@ export function CtxBots({ channel, off, Frame }: { channel: string; off: boolean
         ))}
       </ItemGroup>
     </Frame>
-  );
-}
-
-/** 收藏入口: 打开收藏, 只列这个会话里的。 */
-export function FavEntry({ channel }: { channel: string }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Button size="sm" variant="outline" onClick={() => setOpen(true)} data-fav-entry="">
-        <Star />
-        收藏的消息
-      </Button>
-      {open && (
-        <Suspense fallback={null}>
-          <Favorites side="right" channel={channel} onClose={() => setOpen(false)} />
-        </Suspense>
-      )}
-    </>
   );
 }
