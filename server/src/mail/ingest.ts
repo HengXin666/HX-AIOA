@@ -107,5 +107,6 @@ function ensureMailChat(core: Core): void {
   if (cur?.view === "mail") return;
   const now = Date.now();
   core.chats.replaceChat({ ...(cur ?? { channel: MAIL_CHANNEL }), title: cur?.title ?? MAIL_TITLE, view: "mail", updated: now });
+  if (!cur) core.chats.onNewGroup?.(MAIL_CHANNEL);
   syncChat(core, MAIL_CHANNEL);
 }
