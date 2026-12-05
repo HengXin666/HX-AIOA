@@ -1,6 +1,8 @@
 import { Switch } from "@hx/ui/ui/switch";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { useUser } from "../../app/hooks";
+import { notifyAll, useNotifyAll } from "../../core/notify";
 import { Group } from "./parts";
 
 type PushState = "unsupported" | "denied" | "off" | "on" | string;
@@ -14,7 +16,32 @@ type PushModule = {
 const pushModules = import.meta.glob<PushModule>("../../core/push.ts");
 const loadPush = pushModules["../../core/push.ts"];
 
+// 设置现在只有主人能写 (#259), 子号不显示; 群 > 域 > 这一项
+function NotifyAllRow() {
+  const on = useNotifyAll();
+  const set = (v: boolean) => notifyAll.set(v).catch((e: unknown) => toast.error(e instanceof Error ? e.message : String(e)));
+  return (
+    <Group title="提醒">
+      <div className="flex items-center justify-between gap-3 text-sm" data-notify-all="">
+        <span className="text-foreground">所有消息都提醒</span>
+        <Switch checked={on} onCheckedChange={(v) => void set(v)} />
+      </div>
+      <p className="text-xs text-muted-foreground">关着时只提醒 @我, 自己的 Agent 与单聊; 群或域单独设的提醒排在这一项前面。</p>
+    </Group>
+  );
+}
+
 export default function Notify() {
+  const owner = useUser()?.role === "owner";
+  return (
+    <div className="flex flex-col gap-3">
+      {owner && <NotifyAllRow />}
+      <PushGroup />
+    </div>
+  );
+}
+
+function PushGroup() {
   const [mod, setMod] = useState<PushModule | null>(null);
   const [state, setState] = useState<PushState>("off");
   const [busy, setBusy] = useState(false);

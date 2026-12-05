@@ -9,6 +9,7 @@ import { TXT_LOADING } from "../core/constants";
 import { faces } from "../core/faces";
 import { Composer } from "./Composer";
 import type { ForwardMode } from "./chat/ForwardDialog";
+import { PROFILE_DM, PROFILE_GROUP } from "./chat/ProfileParts";
 import { SelectBar } from "./chat/SelectBar";
 import { MessageItem, PendingItem, type MessageActions } from "./MessageItem";
 import { DEFAULT_TODO_GROUP } from "../core/todos";
@@ -105,7 +106,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
             待办
           </Button>
         )}
-        <Button size="icon-sm" variant={pane ? "secondary" : "ghost"} aria-label="群资料" aria-pressed={pane} onClick={onPane}>
+        <Button size="icon-sm" variant={pane ? "secondary" : "ghost"} aria-label={meta?.kind === "dm" ? PROFILE_DM : PROFILE_GROUP} title={meta?.kind === "dm" ? PROFILE_DM : PROFILE_GROUP} aria-pressed={pane} onClick={onPane} data-profile-toggle="">
           <PanelRight />
         </Button>
       </header>

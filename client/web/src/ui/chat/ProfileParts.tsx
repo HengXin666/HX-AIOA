@@ -1,0 +1,83 @@
+import { Badge } from "@hx/ui/ui/badge";
+import { Button } from "@hx/ui/ui/button";
+import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemMeta, ItemTitle } from "@hx/ui/ui/item";
+import { Bot, Star } from "lucide-react";
+import { lazy, Suspense, useState, type ComponentType, type ReactNode } from "react";
+import { useChats } from "../../app/hooks";
+import { chats } from "../../core/chats";
+import { useChatBots } from "../../core/ctx";
+import { useNotifyView } from "../../core/notify";
+import { domainOfChat, findProject, projectKeyOf, useProjects } from "../../core/projects";
+
+const Favorites = lazy(() => import("./Favorites"));
+export const PROFILE_GROUP = "群资料";
+export const PROFILE_DM = "联系人资料";
+
+/** 右栏标题: 单聊是联系人资料, 其余是群资料。 */
+export function useProfileTitle(channel: string): string {
+  useChats();
+  return chats.meta(channel)?.kind === "dm" ? PROFILE_DM : PROFILE_GROUP;
+}
+
+/** 页头次行: 群在哪个项目哪个域, 免打扰; 不在项目里不写位置。 */
+export function usePlaceLine(channel: string): string {
+  const { view } = useProjects();
+  const nv = useNotifyView();
+  const p = findProject(view, projectKeyOf(view, channel));
+  const domain = domainOfChat(view, channel);
+  const dname = domain ? p?.domains.find((d) => d.id === domain)?.name : undefined;
+  const place = p && !p.builtin ? [p.name, dname].filter(Boolean).join(" / ") : "";
+  return [place, nv.modeOf(channel) === "mute" ? "免打扰" : ""].filter(Boolean).join(" · ");
+}
+
+/** 本群在读的外接机器人 (#266): 名字与颁发人都用服务端给的。 */
+export function CtxBots({ channel, off, Frame }: { channel: string; off: boolean; Frame: ComponentType<{ title: string; children: ReactNode }> }) {
+  const bots = useChatBots(channel);
+  if (off)
+    return (
+      <Frame title="外接机器人">
+        <p className="text-xs text-muted-foreground">群主关了外接读取, 外接机器人看不到这个群。</p>
+      </Frame>
+    );
+  if (!bots?.length) return null;
+  return (
+    <Frame title={`外接机器人 (${bots.length})`}>
+      <ItemGroup className="-mx-2">
+        {bots.map((b) => (
+          <Item key={b.id} size="sm">
+            <ItemMedia variant="icon">
+              <Bot />
+            </ItemMedia>
+            <ItemContent>
+              <ItemTitle>{b.name}</ItemTitle>
+              <ItemDescription>{b.issuer.name} 颁发</ItemDescription>
+            </ItemContent>
+            <ItemMeta>
+              <Badge variant="outline" dot={b.canMention ? "success" : undefined}>
+                {b.canMention ? "可 @" : "只读"}
+              </Badge>
+            </ItemMeta>
+          </Item>
+        ))}
+      </ItemGroup>
+    </Frame>
+  );
+}
+
+/** 收藏入口: 打开收藏, 只列这个会话里的。 */
+export function FavEntry({ channel }: { channel: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button size="sm" variant="outline" onClick={() => setOpen(true)} data-fav-entry="">
+        <Star />
+        收藏的消息
+      </Button>
+      {open && (
+        <Suspense fallback={null}>
+          <Favorites side="right" channel={channel} onClose={() => setOpen(false)} />
+        </Suspense>
+      )}
+    </>
+  );
+}
