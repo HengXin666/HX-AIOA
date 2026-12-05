@@ -44,10 +44,11 @@ import kotlinx.coroutines.launch
 private const val RELOAD_THROTTLE_MS = 1_500L
 // 逐字最后一帧后重取还没见到这条回复时, 隔多久再取一次
 private const val DONE_RETRY_MS = 3_000L
-// 会话列表 (含每个会话是否在工作) 页面开着时多久重取一次
-private const val PROJECTS_REFRESH_MS = 20_000L
-private const val SAFETY_LIVE_MS = 30_000L
-private const val SAFETY_OFF_MS = 8_000L
+// 会话列表 (含每个会话是否在工作) 页面开着且在前台时多久重取一次; 忙闲另由事件流实时给
+private const val PROJECTS_REFRESH_MS = 60_000L
+// 兜底重取: 每次都打 Hub 再打上游
+private const val SAFETY_LIVE_MS = 120_000L
+private const val SAFETY_OFF_MS = 30_000L
 private const val ME_ID = "me"
 private const val WORKING_TEXT = "正在工作中…"
 
@@ -127,7 +128,7 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
         projects = l
         return l
     }
-    suspend fun load(): List<CaMessage>? {
+    suspend fun fetchPage(): List<CaMessage>? {
         val t = target ?: return null
         val at = chatKey
         return try {
@@ -146,6 +147,9 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
             null
         }
     }
+    // 事件, 兜底, 落定, 发送等都从这里重取: 同一会话合流, 一阵事件也只取一两次
+    val gate = remember(chatKey) { CaLoadGate<List<CaMessage>?>(RELOAD_THROTTLE_MS) }
+    suspend fun load(): List<CaMessage>? = gate.run { fetchPage() }
     suspend fun finish(fail: String? = null) {
         wait = null
         live = null
@@ -159,7 +163,10 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
         val l = loadProjects() ?: return@LaunchedEffect
         // 正在工作且最新的优先, 其次上次看的, 再次最近更新的; 指定了会话 (跳转目标) 且还在就不动
         if (!(h.keep && session != null && l.any { it.id == session })) sessionFor(accountKey, curAccount, l, session)?.let(onSession)
-        // 会话的工作状态会变: 开着时定时重取
+    }
+    // 会话的工作状态会变: 开着且在前台时定时重取, 退到后台不打
+    LaunchedEffect(accountKey, h.visible) {
+        if (!h.visible) return@LaunchedEffect
         while (true) {
             delay(PROJECTS_REFRESH_MS)
             loadProjects()
