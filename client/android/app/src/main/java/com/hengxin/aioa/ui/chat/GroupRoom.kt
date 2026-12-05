@@ -79,8 +79,8 @@ internal fun roomSub(meta: ChatMeta?, online: Boolean, peer: String? = null): St
     }
 }
 
-/** 发送者的样子: 群里的身份 (群主 / 管理员, 成员不标), 是不是 Agent, 头像底色。 */
-internal class GroupLook(val roles: Map<String, String>, val agents: Set<String>, val tint: (String) -> Color)
+/** 发送者的样子: 群里的身份 (群主 / 管理员, 成员不标), 是不是 Agent, 本地 Agent 的颁发人 (ctx:<id> -> 名字), 头像底色。 */
+internal class GroupLook(val roles: Map<String, String>, val agents: Set<String>, val owners: Map<String, String>, val tint: (String) -> Color)
 
 /**
  * 一个群的 ChatRoomState 与 ChatGroups 的消息 / 待发对齐。
@@ -138,13 +138,13 @@ internal class GroupRoom(val room: ChatRoomState) {
         val name = Names.of(m)
         if (m.deleted != null) return ChatMsg(id, SYSTEM, "${if (m.mine) "你" else name} 撤回了一条消息", hhmm(m.ts), divider = divider, notice = true)
         val sid = m.sid ?: m.src
-        // 外接令牌的机器人 (#266): 来源 ctx:<id>, 名字用服务端给的 (带颁发者), 身份标 "外接"
+        // 本地 Agent (#266 #399): 来源 ctx:<id>, 名字用服务端给的 (带颁发者), 身份标 "本地 Agent · 谁的"
         val ext = com.hengxin.aioa.proto.Ctx.isCtxSource(m.sid)
         val agent = ext || sid in look.agents || Names.isAgent(m.sid)
         val who = if (m.mine) me else Who(
             sid, name, if (agent) WhoKind.Agent else WhoKind.Person, look.tint(sid),
             role = when {
-                ext -> com.hengxin.aioa.ui.ctx.CTX_TAG
+                ext -> com.hengxin.aioa.proto.AgentKinds.localTag(look.owners[m.sid])
                 agent -> Constants.CLOUD_AGENT
                 else -> look.roles[m.sid]?.takeIf { it != ROLE_MEMBER_LABEL }
             },

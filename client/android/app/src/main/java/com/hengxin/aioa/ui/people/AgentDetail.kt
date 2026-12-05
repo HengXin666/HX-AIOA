@@ -47,7 +47,7 @@ fun AgentDetail(e: AgentEntry, metas: Map<String, ChatMeta>, onBack: () -> Unit,
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(a.name, c.text, NAME_SP, weight = FontWeight.SemiBold)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SoftTag(if (a.mode == MODE_PUSH) "仅推送" else "群 Agent", c.textSecondary)
+                    SoftTag(if (a.mode == MODE_PUSH) "仅推送" else com.hengxin.aioa.Constants.CLOUD_AGENT, c.textSecondary)
                     SoftTag(state, toneColor(tone))
                 }
                 Text("在 ${e.groupTitle}", c.textSecondary, SUB_SP)

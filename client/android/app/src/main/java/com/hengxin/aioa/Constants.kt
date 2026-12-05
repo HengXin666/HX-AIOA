@@ -172,8 +172,8 @@ object Constants {
     const val TODO_SHARE_AREA = "area"
     const val QUERY_OWNER = "owner"
     const val TODO_PLUGIN = "hengxin666.todo"
-    // 两种 Agent (#121): 群里接入的叫 "群 Agent"; 电脑上交互式的 CLI (Codex, Claude Code) 叫 "agent harness"
-    const val CLOUD_AGENT = "群 Agent"
+    // 两种 Agent (#399 主人定名): 群主用群密钥接入的叫 "云 Agent"; 成员颁发外接令牌的 Codex, Claude Code 叫 "本地 Agent" (ui/ctx/CtxModel.kt 的 CTX_TAG)
+    const val CLOUD_AGENT = com.hengxin.aioa.proto.AgentKinds.CLOUD
     const val HARNESS = "agent harness"
     const val TODO_COLL = "items"
     // 插件扩展点 (#176): 生效贡献与插件设置; 与 protocol plugin.ts / plugin-todo.ts 一致

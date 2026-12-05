@@ -78,7 +78,6 @@ import java.io.File
 private const val MENTION_PAGES = 20
 private const val NOTICE_LINES = 8
 private const val ME_ID = "me"
-private const val QUOTE_BOT_SUB = "外接机器人"
 // 待办插件迁移后群里 Agent 的 plugin 是新 id, 没升级的服务端仍是旧 id
 private val TODO_PLUGINS = setOf(com.hengxin.aioa.Constants.TODO_PLUGIN, "todo")
 private val KNOWN_VIEWS = setOf(VIEW_CHAT, VIEW_MAIL, VIEW_FEED)
@@ -125,9 +124,10 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     // 通知头像索引 (#151): 群成员头像记下来, :link 进程发通知时用
     LaunchedEffect(faces) { if (faces.isNotEmpty()) withContext(Dispatchers.IO) { AvatarIndex.addMembers(context, faces) } }
     val agentSids = meta?.agents?.mapNotNull { it.sourceId }?.toSet().orEmpty()
-    val look = GroupLook(roles, agentSids) { colorOf(it) }
+    val owners = remember(ctxBots) { ctxBots.associate { it.id to it.issuer.name } }
+    val look = GroupLook(roles, agentSids, owners) { colorOf(it) }
     val now = rememberNow()
-    LaunchedEffect(gr, roles, agentSids) {
+    LaunchedEffect(gr, roles, agentSids, owners) {
         snapshotFlow { g.messages.toList() to g.pendingHere() }.collect { (msgs, wait) -> gr.sync(msgs, wait, me, look, System.currentTimeMillis()) }
     }
     // 引用 / 待办 / 别处定位: ChatGroups 翻到那条后给 seq, 这里滚过去闪一下
@@ -178,7 +178,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         val m = room.replyTo?.let { gr.source[it.id] } ?: return@LaunchedEffect
         val agent = meta?.agents?.firstOrNull { it.sourceId == m.sid }
         val token = quoteMention(m.sid, Me.uid, m.mine, agent?.let { Mentions.agent(it.keyId) }) ?: return@LaunchedEffect
-        if (!dm) mention(targetOf(meta, members, m)?.takeIf { it.token == token } ?: MentionTarget(token, Names.of(m), QUOTE_BOT_SUB, agent = true, sid = m.sid))
+        if (!dm) mention(targetOf(meta, members, m)?.takeIf { it.token == token } ?: quoteTarget(token, Names.of(m), m.sid))
     }
     val handler = GroupHandler(
         g, gr, composer, meta?.canManage == true, digests,
