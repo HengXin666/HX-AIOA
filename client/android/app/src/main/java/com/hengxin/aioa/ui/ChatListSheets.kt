@@ -9,6 +9,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.proto.DomainView
+import com.hengxin.aioa.proto.landing
+import com.hengxin.aioa.proto.newGroupProject
 import com.hengxin.aioa.proto.notifyLabel
 import com.hengxin.aioa.ui.bus.NewProjectDialog
 import com.hengxin.aioa.ui.chat.ActionSheet
@@ -47,7 +49,10 @@ internal fun ListDialogs(model: ChatModel, dialog: ListDialog?, set: (ListDialog
             ok
         }
         ListDialog.NewProject -> NewProjectDialog(model, close)
-        ListDialog.NewGroup -> NameDialog("新建群", "例如 新闻", close) { name -> g.directory.createGroup(name) { g.openGroup(it) } }
+        ListDialog.NewGroup -> NameDialog("新建群", "例如 新闻", close) { name ->
+            val view = model.projects.view.value
+            g.directory.createGroup(name, view.newGroupProject(view.landing(model.projects.entered.value))) { g.openGroup(it) }
+        }
         ListDialog.Join -> JoinDialog(g.pendingInvite.orEmpty(), { close(); g.pendingInvite = null }) { channel ->
             close()
             g.pendingInvite = null
