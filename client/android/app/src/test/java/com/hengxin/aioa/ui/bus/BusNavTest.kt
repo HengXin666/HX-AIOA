@@ -126,10 +126,10 @@ class BusNavTest {
     }
 
     @Test
-    fun 项目设置_从切换弹层长按进_返回回首页() {
+    fun 项目设置_切换弹层长按与域设置都推入同一页_返回回首页() {
+        // #359: 首页长按域标题的 "域设置" 与切换弹层长按项目进的是同一页
         val n = path({ it.push(BusPage(BusPage.Kind.PROJECT, "j:dev")) })
-        assertEquals(BusPage.Kind.PROJECT, n.top?.kind)
-        assertEquals("j:dev", n.top?.arg)
+        assertEquals(BusPage(BusPage.Kind.PROJECT, "j:dev"), n.top)
         assertTrue(n.pop().atRoot)
     }
 

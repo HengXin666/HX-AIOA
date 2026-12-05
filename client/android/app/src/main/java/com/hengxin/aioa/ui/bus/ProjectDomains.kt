@@ -58,7 +58,7 @@ private val PAD = 20.dp
 
 /**
  * 项目设置的 "域" 一组 (#310): 只列本项目的域 (一行一个, 次行群数), 标题 + 开新建域对话框, 域行 ⋯ 菜单 重命名 / 删除 (删除二次确认),
- * 组底 "新建群" (可选域, 域菜单里 "在这里建群" 预选该域) 与 "移动群" 两行。项目之间不互通, 这里看不到别的项目。done 在每次成功后重取。
+ * 组底 "新建群" (可选域, 域菜单里 "在这里建群" 预选该域) 与 "移动群" 两行, 都只在服务端给 manage 时出现。项目之间不互通, 这里看不到别的项目。done 在每次成功后重取。
  */
 @Composable
 internal fun ProjectDomainsGroup(chat: ChatModel, p: ProjectView, done: suspend () -> Unit) {
@@ -80,7 +80,7 @@ internal fun ProjectDomainsGroup(chat: ChatModel, p: ProjectView, done: suspend 
                     end = if (p.manage) ({ Icon("ellipsis", Aioa.colors.textSecondary, 18.dp) }) else null,
                     onClick = if (p.manage) ({ menu = true }) else null,
                 )
-                GlassMenu(menu, { menu = false }, alignEnd = true) {
+                if (p.manage) GlassMenu(menu, { menu = false }, alignEnd = true) {
                     GlassMenuItem("在这里建群", { menu = false; newChatIn = d.id; newChat = true }, icon = NEW_CHAT_ICON)
                     GlassMenuItem("重命名", { menu = false; renaming = d }, icon = "pencil")
                     GlassMenuItem("删除域", { menu = false; dropping = d }, icon = "trash-2", danger = true)
