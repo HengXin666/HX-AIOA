@@ -18,6 +18,7 @@ import { AgentsPage, ExtPage } from "./agents";
 import { GroupAvatar } from "./avatar";
 import { FilesPage, useGroupFiles } from "./files";
 import { SearchPage } from "./search";
+import { MailPrefsPage } from "../mail/MailPrefsPage";
 import { MembersPage, useMembers } from "./members";
 import { canEditProfile, dangerItems, infoBack, infoRows, INFO_DM_TITLE, INFO_ROOT_TITLE, INFO_TITLE, noticeSummary, pageAllowed, type InfoPage as Page, type InfoWho } from "./model";
 import { DangerZone, InvitePage, ProfilePage, SettingsPage } from "./settings";
@@ -132,7 +133,10 @@ function Root({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
         rows.has("agents") && <SettingRow key="agents" title={CLOUD_AGENT_LABEL} sub="群主用群密钥接入" value={<span className="text-sm text-muted-foreground tabular-nums">{meta.agents?.length ?? 0}</span>} onOpen={go("agents")} />,
         rows.has("ext") && <SettingRow key="ext" title={LOCAL_AGENT} sub="成员电脑上的 Codex, Claude Code" value={<span className="text-sm text-muted-foreground tabular-nums">{meta.ctx === false ? "已关闭" : (bots?.length ?? 0)}</span>} onOpen={go("ext")} />,
       ])}
-      {group("设置", <Settings2 />, [rows.has("settings") && <SettingRow key="settings" title={INFO_TITLE.settings} sub={settingsSub} onOpen={go("settings")} />])}
+      {group("设置", <Settings2 />, [
+        rows.has("settings") && <SettingRow key="settings" title={INFO_TITLE.settings} sub={settingsSub} onOpen={go("settings")} />,
+        rows.has("mail") && <SettingRow key="mail" title={INFO_TITLE.mail} sub="远程图片, 按发件人的偏好, 自动转发规则" onOpen={go("mail")} />,
+      ])}
       <DangerZone meta={meta} items={dangerItems(who)} />
       {fav && (
         <Suspense fallback={null}>
@@ -161,6 +165,8 @@ function Sub({ page, meta, who }: { page: Page; meta: ChatMeta; who: InfoWho }) 
       return <FilesPage channel={meta.channel} />;
     case "search":
       return <SearchPage channel={meta.channel} />;
+    case "mail":
+      return <MailPrefsPage />;
   }
 }
 

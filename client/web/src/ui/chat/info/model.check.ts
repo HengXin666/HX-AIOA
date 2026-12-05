@@ -35,6 +35,7 @@ ok(infoRows({ ...member, hasAgents: true }).includes("agents"), "有云 Agent �
 ok(infoRows(owner).includes("agents"), "主人总能接入云 Agent");
 ok(!infoRows(dm).includes("ext") && !infoRows(dm).includes("profile"), "单聊没有本地 Agent 与群资料");
 ok(!infoRows(memo).includes("invite"), "备忘不能邀请");
+ok(infoRows({ ...owner, mail: true }).includes("mail") && !infoRows(owner).includes("mail") && !infoRows({ ...member, mail: true }).includes("mail"), "邮件设置只在邮件会话, 只给主人");
 ok(!pageAllowed(member, "agents"), "成员直接打开 agents 子页回群信息页");
 ok(pageAllowed(member, "settings"), "人人都有聊天设置");
 
