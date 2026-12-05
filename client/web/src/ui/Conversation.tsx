@@ -7,6 +7,7 @@ import { go, nav } from "../app/router";
 import { chats, titleOf, type Message } from "../core/chats";
 import { HARNESS, TXT_LOADING } from "../core/constants";
 import { faces } from "../core/faces";
+import { seenOf } from "../core/unread";
 import { Composer } from "./Composer";
 import { useAttach } from "./chat/Attach";
 import type { ForwardMode } from "./chat/ForwardDialog";
@@ -55,7 +56,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   const count = (thread?.items.length ?? 0) + pending.length;
   const { box, stick, onScroll, away, measure, toBottom } = useChatScroll(count, () => (thread?.more && thread.synced ? chats.loadThread(channel) : undefined));
   const myUid = me?.id;
-  const seenItems = useMemo(() => (thread?.items ?? []).map((m) => ({ seq: m.seq, mine: Boolean(myUid && m.by === myUid), gone: m.deleted !== undefined })), [thread?.items, myUid]);
+  const seenItems = useMemo(() => (thread?.items ?? []).map((m) => seenOf(m, myUid)), [thread?.items, myUid]);
   // 往前取页直到打开前的已读位置到本地, 给 "n 条未读" 跳过去
   const reach = useCallback(
     async (read: number) => {
@@ -68,7 +69,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
     },
     [channel, stick],
   );
-  const jump = useUnreadJump({ items: seenItems, read: meta ? (meta.read ?? 0) : undefined, more: Boolean(thread?.more), synced: Boolean(thread?.synced), skip: Boolean(focus), reach, box, away, measure, toBottom });
+  const jump = useUnreadJump({ items: seenItems, read: meta ? (meta.read ?? 0) : undefined, more: Boolean(thread?.more), gap: thread?.gap, synced: Boolean(thread?.synced), skip: Boolean(focus), reach, box, away, measure, toBottom });
 
   // 看得见才算读过: 页面在前台时上报, 切回来再补
   const top = thread?.items[thread.items.length - 1]?.seq ?? 0;

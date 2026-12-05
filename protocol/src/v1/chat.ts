@@ -50,6 +50,9 @@ export type ChatMeta = {
   // 群资料改动时间; 已读与 Agent 活跃不改它
   updated: number;
 };
+// 群消息一页 (升序); 带 unreadAfter 时 unreadBefore = 已读位置之后, 这一页之前, 别人发的未撤回消息条数, 最多数到 UNREAD_COUNT_MAX
+export type ChatPage = { messages: Envelope[]; head: number; unreadBefore?: number };
+export const UNREAD_COUNT_MAX = 1000;
 // 群里接入的 Agent: 一个来源 + 一把 key; 主人只定名字和可读的群, 指令由服务端下发
 // joined 为最近一次报到时间, pending 表示指令变了但它还没重新报到; brief 只是旧数据
 export type ChatAgent = {

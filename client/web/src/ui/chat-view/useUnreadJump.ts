@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { TXT_TO_LATEST, UNREAD_LINE_ID } from "./model";
-import { aboveLabel, belowLabel, newSince, unreadState, type SeenItem } from "./unread";
+import { unreadState, type SeenItem, type UnreadGap } from "../../core/unread";
+import { aboveLabel, belowLabel, newSince } from "./unread";
 
 type Opts = {
   items: SeenItem[];
@@ -8,6 +9,8 @@ type Opts = {
   read: number | undefined;
   // 服务端还有更早的页
   more: boolean;
+  // 服务端报的页前未读
+  gap: UnreadGap | undefined;
   // 已和服务端最新一页对过: 这之后还取不到未读开头就不再自动定位
   synced: boolean;
   // 打开时要定位到别的消息 (深链接), 不停在未读
@@ -31,11 +34,11 @@ const lineInView = (box: HTMLElement | null): boolean => {
  * 打开会话停在第一条未读 (仿飞书): 分隔线 "以下为新消息", 未读开头不在本地或滚过了头时右上给 "n 条未读";
  * 离开底部时右下给 "n 条新消息" (没有新的就是 "回到最新")。会话按 channel 重新挂载, 所以已读位置只取第一次拿到的。
  */
-export function useUnreadJump({ items, read, more, synced, skip, reach, box, away, measure, toBottom }: Opts) {
+export function useUnreadJump({ items, read, more, gap, synced, skip, reach, box, away, measure, toBottom }: Opts) {
   const anchor = useRef<number | undefined>(undefined);
   if (anchor.current === undefined && read !== undefined) anchor.current = read;
   const at = anchor.current;
-  const st = at === undefined ? undefined : unreadState(items, at, more);
+  const st = at === undefined ? undefined : unreadState(items, at, more, gap);
   // 打开时的定位做完了 (停在未读, 或确定停在底部)
   const [landed, setLanded] = useState(false);
   const [reached, setReached] = useState(false);
