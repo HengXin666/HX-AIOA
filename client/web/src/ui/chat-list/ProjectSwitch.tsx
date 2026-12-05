@@ -6,7 +6,7 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
 import { useSidebar } from "@hx/ui/ui/sidebar";
-import { Building2, Check, ChevronRight, ChevronsUpDown, Ellipsis, MessageCircle, Plus, Star } from "lucide-react";
+import { Building2, Check, ChevronRight, ChevronsUpDown, Ellipsis, KeyRound, MessageCircle, Plus, Star } from "lucide-react";
 import { useState } from "react";
 import { useProjectBadges } from "../../core/notify";
 import { findProject, NO_BADGE, projects, starredProjects, useProjects, workspaceTree, type ProjectBadge } from "../../core/projects";
@@ -15,6 +15,7 @@ import { creatableWorkspaces, pendingProjects } from "../project/admin-model";
 import { createWorkspace } from "../project/api";
 import { NewProject } from "../project/NewProject";
 import { NameDialog } from "../project/parts";
+import { JOIN_PROJECT_TITLE, JoinProjectDialog } from "../project/ProjectInvite";
 import { openProjectSettings, openWorkspaceSettings } from "../project/routes";
 import { FilterChips } from "./filter-chips";
 import { ProjectFace } from "../shell/PlaceFace";
@@ -43,6 +44,7 @@ export function ProjectSwitch({ defaultOpen = false }: { defaultOpen?: boolean }
   const [open, setOpen] = useState(defaultOpen);
   const [creating, setCreating] = useState(false);
   const [addingWs, setAddingWs] = useState(false);
+  const [joining, setJoining] = useState(false);
   const cur = current === DM_PROJECT_ID ? undefined : findProject(view, current);
   const ws = cur && view.workspaces.find((w) => w.id === cur.workspace);
   const elsewhere = [...badges].some(([id, b]) => id !== current && b.alerts > 0);
@@ -86,10 +88,15 @@ export function ProjectSwitch({ defaultOpen = false }: { defaultOpen?: boolean }
               setOpen(false);
               setAddingWs(true);
             }}
+            join={() => {
+              setOpen(false);
+              setJoining(true);
+            }}
           />
         </PopoverContent>
       </Popover>
       <NewProject open={creating} onOpenChange={setCreating} workspace={cur?.workspace} />
+      <JoinProjectDialog open={joining} onOpenChange={setJoining} />
       <NameDialog
         open={addingWs}
         onOpenChange={setAddingWs}
@@ -106,7 +113,7 @@ export function ProjectSwitch({ defaultOpen = false }: { defaultOpen?: boolean }
   );
 }
 
-function SwitchBody({ enter, leave, create, newWorkspace }: { enter: (id: string) => void; leave: () => void; create: () => void; newWorkspace: () => void }) {
+function SwitchBody({ enter, leave, create, newWorkspace, join }: { enter: (id: string) => void; leave: () => void; create: () => void; newWorkspace: () => void; join: () => void }) {
   const { view, current } = useProjects();
   const owner = useUser()?.role === "owner";
   const badges = useProjectBadges();
@@ -161,6 +168,10 @@ function SwitchBody({ enter, leave, create, newWorkspace }: { enter: (id: string
           新建工作区
         </Button>
       )}
+      <Button variant="ghost" size="sm" className="justify-start text-muted-foreground" onClick={join}>
+        <KeyRound />
+        {JOIN_PROJECT_TITLE}
+      </Button>
     </div>
   );
 }

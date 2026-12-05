@@ -51,6 +51,8 @@ function onProject(view: ProjectsView, id: string, rest: string[], init?: Reques
   if (rest[0] === "members") return onMembers(id, rest.slice(1), init);
   const b = bodyOf(init);
   if (rest[0] === "domains") return { project: rest[1] ? { ...p, domains: p.domains.filter((d) => d.id !== rest[1] || init?.method !== "DELETE") } : { ...p, domains: [...p.domains, { id: `d_${Date.now()}`, name: String(b.name), ord: p.domains.length }] } };
+  if (rest[0] === "invites") return { code: "hxp_8Kq2mZ7rTx", project: id, expires: MOCK_NOW + 3 * 86_400_000, maxUses: 20 };
+  if (rest[0] === "join") return { project: { ...p, role: "member" } };
   if (rest[0] === "approve") return init?.method === "DELETE" ? { ok: true } : { project: { ...p, status: "active" } };
   if (init?.method === "DELETE") return { ok: true };
   return { project: { ...p, ...b } };

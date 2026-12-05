@@ -6,6 +6,8 @@ import {
   PATH_PROJECT_APPROVE,
   PATH_PROJECT_DOMAIN,
   PATH_PROJECT_DOMAINS,
+  PATH_PROJECT_INVITES,
+  PATH_PROJECT_JOIN,
   PATH_PROJECT_MEMBER,
   PATH_PROJECT_MEMBERS,
   PATH_PROJECTS,
@@ -16,6 +18,7 @@ import {
   PROJECTS_FRAME,
 } from "../../core/projects-const";
 import { projects } from "../../core/projects";
+import { inviteOf, type ProjectInvite } from "../../core/project-invite";
 import { parseMembers, type Member } from "./admin-model";
 
 // 建项目, 审批, 项目设置, 工作区管理 (#348) 的接口; 返回的项目先收进本地, 之后的 projects 帧同样整条替换
@@ -44,6 +47,14 @@ export async function rejectProject(id: string): Promise<void> {
   await send(fill(PATH_PROJECT_APPROVE, id), DELETE);
   dropProject(id);
 }
+
+/** 生成项目邀请码 (码只返回这一次, 库里只存哈希); 凭码加入后项目收进本地。 */
+export async function createProjectInvite(id: string): Promise<ProjectInvite> {
+  const inv = inviteOf(await send(fill(PATH_PROJECT_INVITES, id), POST));
+  if (!inv) throw new Error("邀请码没生成");
+  return inv;
+}
+export const joinProject = (id: string, code: string) => project(send(fill(PATH_PROJECT_JOIN, id), POST, { code }));
 
 export const projectMembers = (id: string) => members(api(fill(PATH_PROJECT_MEMBERS, id)));
 export const addProjectMember = (id: string, user: string, role: ProjectRole) => members(send(fill(PATH_PROJECT_MEMBERS, id), POST, { user, role }));
