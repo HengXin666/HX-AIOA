@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { CLIENT_CAPS, LINT_RULES, SLOTS, UI_ICONS, UI_KIT, VIEW_FIELD_TYPES, VIEW_TIME_FMTS, VIEW_TONES, type SlotDef } from "@hx-aioa/protocol";
+import { CLIENT_CAPS, LINT_RULES, MAX_VIEW_KPI, SLOTS, UI_ICONS, UI_KIT, VIEW_FIELD_TYPES, VIEW_TIME_FMTS, VIEW_TONES, type SlotDef } from "@hx-aioa/protocol";
 
 // 由组件目录生成插件界面文档 (#214): docs/api/plugin-ui.md 给人, skill 的 impl/ui.md 给 Agent, 两份同源;
 // npm run gen:ui-docs 生成, --check 只核对 (CI 用), 不一致退出码 1。
@@ -115,6 +115,11 @@ export function render(): string {
     `- 时刻 fmt: ${VIEW_TIME_FMTS.map((t) => `\`${t}\``).join(" ")} (ago 多久前, in 多久后, 两端每秒走)。`,
     `- 表单字段 type: ${VIEW_FIELD_TYPES.map((t) => `\`${t}\``).join(" ")}。`,
     `- 清单 \`clients\` 写 \`["android", "web"]\`, \`engines\` 写 \`{ "aioa": "^2", "android": ">=N", "web": ">=M" }\`, N 与 M 不低于用到的插槽在能力表 (\`CLIENT_CAPS.<端>.slots\`) 登记的构建号; 目前已发布的最大构建号是 安卓 ${CLIENT_CAPS.android.known}, Web ${CLIENT_CAPS.web.known}。`,
+    "",
+    "## 重点数字 kpi (铃铛数据道)",
+    "",
+    `- 铃铛的 数据 道给每个数据来源一行小看板, 没有告警也显示。界面可以在 \`ui.view(nodes, { kpi })\` 写至多 ${MAX_VIEW_KPI} 格重点数字 \`[{ label, value | time, tone?, delta?, spark? }]\` (如 \`{ label: "最低价", value: "¥1999", delta: ui.badge("↓ ¥100", "success") }\`); 不写时客户端取第一组 stats, 再补前几行带 value 的列表行。`,
+    "- 界面里 tone 为 warning / danger 的 banner 会作为这个来源的告警显示在小看板上 (采集登录失效, 出错); 不需要另写上报接口。",
     "",
     "## 写法示例",
     "",

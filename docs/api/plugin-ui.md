@@ -86,6 +86,11 @@ export default defineServerPlugin({
 - 表单字段 type: `text` `number` `select` `switch` `phone` `code` `textarea`。
 - 清单 `clients` 写 `["android", "web"]`, `engines` 写 `{ "aioa": "^2", "android": ">=N", "web": ">=M" }`, N 与 M 不低于用到的插槽在能力表 (`CLIENT_CAPS.<端>.slots`) 登记的构建号; 目前已发布的最大构建号是 安卓 217, Web 283。
 
+## 重点数字 kpi (铃铛数据道)
+
+- 铃铛的 数据 道给每个数据来源一行小看板, 没有告警也显示。界面可以在 `ui.view(nodes, { kpi })` 写至多 4 格重点数字 `[{ label, value | time, tone?, delta?, spark? }]` (如 `{ label: "最低价", value: "¥1999", delta: ui.badge("↓ ¥100", "success") }`); 不写时客户端取第一组 stats, 再补前几行带 value 的列表行。
+- 界面里 tone 为 warning / danger 的 banner 会作为这个来源的告警显示在小看板上 (采集登录失效, 出错); 不需要另写上报接口。
+
 ## 写法示例
 
 - `section`: `ui.section("账号", [ui.kv([ui.cell("在用", "a1")])], { fold: true, summary: "a1 在用" })`。
