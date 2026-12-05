@@ -1,7 +1,7 @@
 import { domainTarget, effectiveNotify, type ChatMeta, type DomainView } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
-import { CheckCheck, ChevronDown, ChevronRight, Ellipsis, Layers, MessageSquarePlus, Pencil, Pin, PinOff, Plus, Tag, Trash2 } from "lucide-react";
+import { CheckCheck, ChevronDown, ChevronRight, Copy, Ellipsis, Layers, LogOut, MessageSquarePlus, Pencil, Pin, PinOff, Plus, Tag, Trash2 } from "lucide-react";
 import { useState, type MouseEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import { href } from "../../app/router";
@@ -74,12 +74,17 @@ export function ConvRow({ c, last, active, pinned, ctx }: { c: ChatMeta; last?: 
   );
 }
 
-/** 右键菜单 (对照安卓长按群): 置顶, 提醒三态 (已加入才有), 标为已读, 标签, 重命名, 删除群。 */
+const copyId = (channel: string) => void navigator.clipboard.writeText(channel).then(() => toast.success("群号已复制"), () => toast.error("复制失败"));
+
+/** 右键菜单 (对照安卓长按群): 置顶, 提醒三态 (已加入才有), 标为已读, 标签, 复制群号, 重命名, 删除群 / 退出群。 */
 export function RowMenu({ c, unread, ctx }: { c: ChatMeta; unread: number; ctx: RowCtx }) {
   const org = useChatOrg();
   const mine = tagsOf(c.channel);
   const isOwner = ctx.owner && (!c.role || c.role === "owner");
   const canRename = ctx.joined && c.kind !== "dm" && (!c.role || c.role === "owner" || c.role === "admin");
+  // 群主删群, 其余成员退群 (对照安卓 GsDialog.Leave); 单聊没有群号与退群
+  const room = c.kind !== "dm";
+  const canLeave = ctx.joined && room && !isOwner && (c.role === "member" || c.role === "admin");
   const patchPin = () => void chats.patch(c.channel, { pinned: !c.pinned }).catch((e: Error) => toast.error(e.message));
   return (
     <DropdownMenuContent align="start" className="w-52">
@@ -117,7 +122,13 @@ export function RowMenu({ c, unread, ctx }: { c: ChatMeta; unread: number; ctx: 
           </DropdownMenuItem>
         </DropdownMenuSubContent>
       </DropdownMenuSub>
-      {(canRename || isOwner) && <DropdownMenuSeparator />}
+      {room && (
+        <DropdownMenuItem onSelect={() => copyId(c.channel)}>
+          <Copy />
+          复制群号
+        </DropdownMenuItem>
+      )}
+      {(canRename || isOwner || canLeave) && <DropdownMenuSeparator />}
       {canRename && (
         <DropdownMenuItem onSelect={() => ctx.onDialog({ kind: "rename", channel: c.channel })}>
           <Pencil />
@@ -128,6 +139,12 @@ export function RowMenu({ c, unread, ctx }: { c: ChatMeta; unread: number; ctx: 
         <DropdownMenuItem variant="destructive" onSelect={() => ctx.onDialog({ kind: "delete", channel: c.channel })}>
           <Trash2 />
           删除群
+        </DropdownMenuItem>
+      )}
+      {canLeave && (
+        <DropdownMenuItem variant="destructive" onSelect={() => ctx.onDialog({ kind: "leave", channel: c.channel })}>
+          <LogOut />
+          退出群
         </DropdownMenuItem>
       )}
     </DropdownMenuContent>

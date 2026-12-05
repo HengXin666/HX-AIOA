@@ -1,4 +1,4 @@
-import { PATH_CHAT, PATH_CHATS, PATH_ROOM_JOIN, PATH_SETTINGS, type ChatCreate, type ChatMeta } from "@hx-aioa/protocol";
+import { PATH_CHAT, PATH_CHAT_MEMBER, PATH_CHATS, PATH_ROOM_JOIN, PATH_SETTINGS, type ChatCreate, type ChatMeta } from "@hx-aioa/protocol";
 import { useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { api, fill } from "./auth";
@@ -88,6 +88,15 @@ export const dropTag = (name: string) => {
   void save({ tags: rest });
 };
 
+/** 标签改名, 打过的会话跟着走; 重名或为空返回 false。 */
+export function renameTag(from: string, name: string): boolean {
+  const n = name.trim().slice(0, MAX_NAME);
+  if (n === from) return true;
+  if (!n || n in org.tags || !(from in org.tags)) return false;
+  void save({ tags: Object.fromEntries(Object.entries(org.tags).map(([t, cs]) => [t === from ? n : t, cs])) });
+  return true;
+}
+
 /** 给会话打上 / 去掉一个标签。 */
 export function toggleTag(channel: string, tag: string, on?: boolean): void {
   const cur = org.tags[tag] ?? [];
@@ -119,6 +128,13 @@ export async function joinGroup(input: string): Promise<string> {
   if (!ch) throw new Error("加入失败");
   await chats.loadChats().catch(() => undefined);
   return ch;
+}
+
+/** 退出群 (群成员与管理员): 删自己的成员身份; 顺手从标签里去掉。 */
+export async function leaveGroup(channel: string, me: string): Promise<void> {
+  await api(fill(PATH_CHAT_MEMBER, channel, me), { method: "DELETE" });
+  for (const t of tagsOf(channel)) toggleTag(channel, t, false);
+  await chats.loadChats().catch(() => undefined);
 }
 
 /** 删除群 (只有群主): 记录, 文件, Agent, 成员都删; 顺手从标签里去掉。 */
