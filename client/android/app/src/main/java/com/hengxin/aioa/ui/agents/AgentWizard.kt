@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.data.MessageDb
+import com.hengxin.aioa.proto.TaskTemplate
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.Chip
@@ -86,6 +87,7 @@ fun AgentWizard(model: ChatModel, group: String, close: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var done by remember { mutableStateOf<Onboard?>(null) }
+    val templates = rememberClientPrompts()?.tasks.orEmpty() + TASK_CUSTOM
     // 居中弹窗, 点外面和返回键都不关 (#201): 第三步的密钥只显示这一次, 误触就丢了
     GlassDialog({}, Modifier.heightIn(max = WIZARD_MAX), dismissible = false) {
         Column(
@@ -101,13 +103,14 @@ fun AgentWizard(model: ChatModel, group: String, close: () -> Unit) {
                 2 -> {
                     Text("让它做什么", c.text, STEP_SP, weight = FontWeight.SemiBold)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        TASK_TEMPLATES.forEach { t ->
+                        templates.forEach { t ->
                             Chip(t.label, template == t) {
                                 template = t
                                 task = t.task
                             }
                         }
                     }
+                    ClientPromptsState.error?.let { Paragraph("默认任务没有取到: $it", c.danger, HINT_SP) }
                     Field(task, { task = it }, Modifier.fillMaxWidth(), label = "任务 (可以留空, 之后在群里跟它说)", singleLine = false, minLines = 3)
                     TaskGuide(mode == MODE_FULL)
                     ModePicker(mode) { mode = it }

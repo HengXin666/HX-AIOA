@@ -25,6 +25,9 @@ import com.hengxin.aioa.kit.HomeRow
 import com.hengxin.aioa.kit.ListGroup
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.Text
+import com.hengxin.aioa.proto.ClientPromptsDecode
+import com.hengxin.aioa.proto.TaskHintKind
+import com.hengxin.aioa.proto.TaskTemplate
 
 // 接入向导第二步与接入后的引导 (#161): 任务怎么写, 定时不用选, 之后怎么继续布置
 // 说明块: 与分组同一种底 (ListGroup), 组内左右 16; 醒目提示用危险色淡底
@@ -32,16 +35,8 @@ private val TIP_PAD = 16.dp
 private const val TIP_SP = 13
 private const val SMALL_SP = 12
 
-/** 任务模板: 名字与一句话任务, 都按 "什么时候算有事, 做什么, 结果什么样, 没事怎么办" 写。 */
-data class TaskTemplate(val label: String, val task: String)
-
-val TASK_TEMPLATES = listOf(
-    TaskTemplate("回答提问", "我在群里问你的问题或让你做的事, 读完上下文后做完, 引用那条回复结论; 做不到就说原因和我能做的下一步。别人之间的闲聊不用回。"),
-    TaskTemplate("整理待办", "我在群里说的要做的事整理成待办, 每条引用回复一句确认; 我说做完了就标完成。没有新的事就不出声。"),
-    TaskTemplate("定时汇总", "每天把群里上次汇总之后的新消息总结成一条简报 (结论, 待我决定的事, 链接) 发到本群; 没有新消息就不发。"),
-    TaskTemplate("盯一个来源", "盯着 <网址或仓库>, 出现 <什么情况> 时在群里发一条: 一句结论加链接, 要我马上处理的标成需要我; 没变化就不出声。"),
-    TaskTemplate("自定义", ""),
-)
+/** 默认任务 (服务端下发, ClientPromptsState) 之后的 "自定义": 清空任务框自己写。 */
+val TASK_CUSTOM = TaskTemplate("custom", "自定义", "")
 
 private val TIPS = listOf(
     "什么时候算有事: 我在群里说话, 某个网页或仓库有变化, 每天固定时刻。",
@@ -112,21 +107,17 @@ fun NextSteps(name: String, push: Boolean = false) {
     }
 }
 
-// 接入语里的任务段 (#165), 与 protocol SETUP_TASK_MARK / SETUP_TASK_FILL / SETUP_TASK_KEEP 一致
-private const val TASK_MARK = "要你做的事"
-private const val TASK_FILL = "发出前把这一行换成你的任务"
-private const val TASK_KEEP = "原来定时任务里写的任务, 原样保留"
-
-/** 复制接入语前的提示: 没写任务时醒目地指到 "要你做的事" 那一段, 与 Web 的 TaskHint 一致。 */
+/** 复制接入语前的提示: 没写任务时醒目地指到任务段, 与 Web 的 TaskHint 一致; 任务段的标题与占位由服务端下发 (#165)。 */
 @Composable
 fun TaskHint(prompt: String) {
     val c = Aioa.colors
-    val fill = TASK_FILL in prompt
-    val text = when {
-        fill -> "复制后先找到 \"$TASK_MARK\" 那一段 (两条 === 线中间), 把尖括号那一行换成你的任务再发。别加在最后, 不然它会当成一句普通的话。"
-        TASK_KEEP in prompt -> "它会保留原来定时任务里写的任务, 不用重写; 想换任务就在群里跟它说。"
-        TASK_MARK in prompt -> "任务已经写在 \"$TASK_MARK\" 那一段 (两条 === 线中间), 想改就改那一段再发。"
-        else -> return
+    val marks = rememberClientPrompts()?.marks ?: return
+    val kind = ClientPromptsDecode.hintOf(prompt, marks) ?: return
+    val fill = kind == TaskHintKind.FILL
+    val text = when (kind) {
+        TaskHintKind.FILL -> "复制后先找到 \"${marks.mark}\" 那一段 (两条 === 线中间), 把尖括号那一行换成你的任务再发。别加在最后, 不然它会当成一句普通的话。"
+        TaskHintKind.KEEP -> "它会保留原来定时任务里写的任务, 不用重写; 想换任务就在群里跟它说。"
+        TaskHintKind.SET -> "任务已经写在 \"${marks.mark}\" 那一段 (两条 === 线中间), 想改就改那一段再发。"
     }
     val body = @Composable {
         Column(Modifier.padding(TIP_PAD), verticalArrangement = Arrangement.spacedBy(4.dp)) {

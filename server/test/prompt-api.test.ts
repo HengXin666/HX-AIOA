@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PATH_PROMPT_ASSEMBLED, PATH_PROMPTS, type AssembledPrompt, type ChatMeta, type PromptItem, type PromptList } from "@hx-aioa/protocol";
+import { PATH_CLIENT_PROMPTS, PATH_PROMPT_ASSEMBLED, PATH_PROMPTS, SETUP_TASK_MARK, type AssembledPrompt, type ClientPrompts, type ChatMeta, type PromptItem, type PromptList } from "@hx-aioa/protocol";
 import { guideFor } from "../src/agent-sync";
 import { PluginStore } from "../src/plugins/store";
 import { handleHttp } from "../src/api";
@@ -43,6 +43,7 @@ test("提示词接口只给主账号: 子号与接入密钥一律 403", async ()
     assert.equal((await call(who, "PUT", `${PATH_PROMPTS}/${ID}`, { text: "x" })).status, 403);
     assert.equal((await call(who, "DELETE", `${PATH_PROMPTS}/${ID}`)).status, 403);
     assert.equal((await call(who, "GET", PATH_PROMPT_ASSEMBLED)).status, 403);
+    assert.equal((await call(who, "GET", PATH_CLIENT_PROMPTS)).status, 403);
   }
 });
 
@@ -65,6 +66,22 @@ test("提示词接口: 列表, 保存覆盖 (校验变量, 中文报错), 广播
   const back = await call(OWNER, "DELETE", `${PATH_PROMPTS}/${ID}`);
   assert.equal((back.body.item as PromptItem).effective, PROMPT_DEFAULTS[ID]);
   assert.equal(frames.length, 2);
+});
+
+test("客户端文字: 默认任务按节给, issue 模板原样给, 覆盖后跟着变", async () => {
+  const { call } = hub();
+  const def = (await call(OWNER, "GET", PATH_CLIENT_PROMPTS)).body as unknown as ClientPrompts;
+  assert.deepEqual(def.tasks.map((t) => t.label), ["回答提问", "整理待办", "定时汇总", "盯一个来源"]);
+  assert.ok(def.tasks.every((t) => t.task && !t.task.includes("##")));
+  assert.equal(def.issue, PROMPT_DEFAULTS["issue-session"]);
+  assert.equal(def.marks.mark, SETUP_TASK_MARK);
+  const text = "## answer 答疑\n回答我的问题。\n\n## todo 待办\n整理待办。\n\n## digest 汇总\n每天汇总。\n\n## watch 盯梢\n盯着来源。";
+  assert.equal((await call(OWNER, "PUT", `${PATH_PROMPTS}/task-templates`, { text })).status, 200);
+  assert.equal((await call(OWNER, "PUT", `${PATH_PROMPTS}/issue-session`, { text: "做 #{{number}}" })).status, 200);
+  const now = (await call(OWNER, "GET", PATH_CLIENT_PROMPTS)).body as unknown as ClientPrompts;
+  assert.deepEqual(now.tasks[0], { key: "answer", label: "答疑", task: "回答我的问题。" });
+  assert.equal(now.issue, "做 #{{number}}");
+  assert.equal((await call(OWNER, "PUT", `${PATH_PROMPTS}/task-templates`, { text: "## answer 答疑\n只有一节" })).status, 400);
 });
 
 test("提示词接口: 失效的覆盖在列表里标出, 能按 id 清掉", async () => {

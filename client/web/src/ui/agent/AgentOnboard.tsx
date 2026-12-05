@@ -7,9 +7,10 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { agentBus } from "../../core/agent-bus";
 import { api, fill } from "../../core/auth";
+import { useClientPrompts } from "../../core/client-prompts";
 import { oneTime } from "../../core/onboard-cache";
 import { AccessSteps } from "../chat/access/AccessSteps";
-import { MODE_CHOICES, TASK_EXAMPLE, TASK_TEMPLATES, TASK_TIPS, TXT_AGENT_INTRO, TXT_MODE_HINT, TXT_SCHEDULE } from "./onboard-text";
+import { MODE_CHOICES, TASK_CUSTOM, TASK_EXAMPLE, TASK_TIPS, TXT_AGENT_INTRO, TXT_MODE_HINT, TXT_SCHEDULE } from "./onboard-text";
 
 // 接入群 Agent (#161 #201): 居中弹窗, 只能点按钮关; 填的内容随手存进本标签页, 误关再开还在。
 // 生成后 Agent 就存在服务端了, 直接转到它的设置窗口 "接入" 页: 步骤, 接入语, 等它报到都在那里。
@@ -34,6 +35,8 @@ const PLAN: AccessStep[] = (Object.keys(ACCESS_STEP_LABELS) as AccessStep["key"]
 export function AgentOnboard({ channel, open, onClose }: { channel: string; open: boolean; onClose: () => void }) {
   const [d, setD] = useState<Draft>(() => loadDraft(channel));
   const [busy, setBusy] = useState(false);
+  const texts = useClientPrompts();
+  const templates = [...(texts.state?.tasks ?? []), TASK_CUSTOM];
   useEffect(() => {
     if (open) setD(loadDraft(channel));
   }, [open, channel]);
@@ -75,12 +78,13 @@ export function AgentOnboard({ channel, open, onClose }: { channel: string; open
           <div className="flex flex-col gap-1">
             <span className="text-sm font-medium">让它做什么</span>
             <div className="flex flex-wrap gap-1.5">
-              {TASK_TEMPLATES.map((t) => (
-                <Button key={t.label} size="sm" variant={d.task === t.task && t.task ? "default" : "outline"} onClick={() => set({ task: t.task })}>
+              {templates.map((t) => (
+                <Button key={t.key} size="sm" variant={d.task === t.task && t.task ? "default" : "outline"} onClick={() => set({ task: t.task })}>
                   {t.label}
                 </Button>
               ))}
             </div>
+            {texts.error && <p className="text-xs text-destructive">默认任务没有取到: {texts.error}</p>}
             <Textarea value={d.task} maxLength={MAX_AGENT_TASK} rows={3} placeholder="可以留空, 之后在群里跟它说" onChange={(e) => set({ task: e.target.value })} />
           </div>
           <details className={SOFT_BOX}>

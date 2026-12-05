@@ -1,4 +1,19 @@
-import { checkPrompt, PATH_PROMPT, PATH_PROMPT_ASSEMBLED, PATH_PROMPTS, promptDef, type PromptDef, type PromptList, type PromptsFrame } from "@hx-aioa/protocol";
+import {
+  checkPrompt,
+  PATH_CLIENT_PROMPTS,
+  PATH_PROMPT,
+  PATH_PROMPT_ASSEMBLED,
+  PATH_PROMPTS,
+  promptDef,
+  SETUP_TASK_FILL,
+  SETUP_TASK_KEEP,
+  SETUP_TASK_MARK,
+  taskTemplates,
+  type ClientPrompts,
+  type PromptDef,
+  type PromptList,
+  type PromptsFrame,
+} from "@hx-aioa/protocol";
 import { baseOf } from "../api-chats";
 import { CODE_NOT_FOUND, DELETE, GET, PUT } from "../constants";
 import { OWNER, type ReqCtx, type Route, route } from "../core";
@@ -47,7 +62,12 @@ function assembled(c: ReqCtx): Response {
   return typeof out === "string" ? fail(404, out, CODE_NOT_FOUND) : json(out);
 }
 
+// 接入向导与 Agent GUI 用的生效正文; 同接入 Agent 的接口一样只给主账号
+const clientPrompts = (c: ReqCtx): Response =>
+  json({ tasks: taskTemplates(c.core.prompts.text("task-templates")), issue: c.core.prompts.text("issue-session"), marks: { mark: SETUP_TASK_MARK, fill: SETUP_TASK_FILL, keep: SETUP_TASK_KEEP } } satisfies ClientPrompts);
+
 export const PROMPT_ROUTES: Route[] = [
+  route(GET, PATH_CLIENT_PROMPTS, OWNER, clientPrompts),
   route(GET, PATH_PROMPTS, OWNER, (c) => json({ prompts: c.core.prompts.items(), stale: c.core.prompts.stale() } satisfies PromptList)),
   route(GET, PATH_PROMPT_ASSEMBLED, OWNER, assembled),
   route(PUT, PATH_PROMPT, OWNER, put),

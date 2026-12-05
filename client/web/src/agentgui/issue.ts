@@ -1,4 +1,6 @@
 // Issue 页的数据形状 (探针 issue/list, issue/view), 筛选, 存的视图, issue 与会话的关联
+import { renderPrompt } from "@hx-aioa/protocol";
+
 export type IssueLabel = { name: string; color: string; desc: string };
 export type IssueRow = { number: number; title: string; author: string; open: boolean; reason: string; labels: IssueLabel[]; assignees: string[]; comments: number; updated: number; created: number; url: string };
 export type IssueComment = { author: string; body: string; at: number };
@@ -119,8 +121,9 @@ export function sessionsOf(host: string, repo: string, number: number): string[]
 export const STORAGE_NEW_TEXT = "aioa.ag.newText";
 export const STORAGE_NEW_ISSUE = "aioa.ag.newIssue";
 const BODY_IN_PROMPT = 1500;
-export function issuePrompt(i: IssueDetail): string {
+/** 用服务端下发的 issue-session 模板 (#313) 代入这个 issue; 正文只取前 BODY_IN_PROMPT 字。 */
+export function issuePrompt(template: string, i: IssueDetail): string {
   const body = i.body.trim();
   const cut = body.length > BODY_IN_PROMPT ? `${body.slice(0, BODY_IN_PROMPT)}…` : body;
-  return [`处理 issue #${i.number}: ${i.title}`, i.url, ...(cut ? ["", cut] : [])].join("\n");
+  return renderPrompt(template, { number: String(i.number), title: i.title, url: i.url, body: cut });
 }

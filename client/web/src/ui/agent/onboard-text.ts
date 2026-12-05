@@ -1,15 +1,8 @@
-// 接入群 Agent 的引导文案 (#161), 与安卓 ui/agents/TaskGuide.kt 一致
-import type { AgentMode } from "@hx-aioa/protocol";
+// 接入群 Agent 时给主人看的引导文案 (#161), 与安卓 ui/agents/TaskGuide.kt 一致; 默认任务由服务端下发 (core/client-prompts)
+import type { AgentMode, TaskTemplate } from "@hx-aioa/protocol";
 
-export type TaskTemplate = { label: string; task: string };
-
-export const TASK_TEMPLATES: TaskTemplate[] = [
-  { label: "回答提问", task: "我在群里问你的问题或让你做的事, 读完上下文后做完, 引用那条回复结论; 做不到就说原因和我能做的下一步。别人之间的闲聊不用回。" },
-  { label: "整理待办", task: "我在群里说的要做的事整理成待办, 每条引用回复一句确认; 我说做完了就标完成。没有新的事就不出声。" },
-  { label: "定时汇总", task: "每天把群里上次汇总之后的新消息总结成一条简报 (结论, 待我决定的事, 链接) 发到本群; 没有新消息就不发。" },
-  { label: "盯一个来源", task: "盯着 <网址或仓库>, 出现 <什么情况> 时在群里发一条: 一句结论加链接, 要我马上处理的标成需要我; 没变化就不出声。" },
-  { label: "自定义", task: "" },
-];
+// 默认任务之后的 "自定义": 清空任务框自己写
+export const TASK_CUSTOM: TaskTemplate = { key: "custom", label: "自定义", task: "" };
 
 export const TASK_TIPS = [
   "什么时候算有事: 我在群里说话, 某个网页或仓库有变化, 每天固定时刻。",
