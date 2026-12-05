@@ -2,7 +2,7 @@ import { PROJECT_ACCESS, ROOM_INVITE_MAX_TTL_HOURS, ROOM_INVITE_MAX_USES, ROOM_I
 import { CODE_CONFLICT, CODE_EXPIRED, CODE_NOT_FOUND, DELETE, GET, PATCH, POST } from "../constants";
 import { ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, clampInt, json, readJson } from "../http";
-import { bad, body, forbidden, idParam, isIn, managesWorkspace, mustManageProject, mustOpenProject, mustSeeProject, mustWorkspace, nameArg, newId, ordArg, pending, uidOf } from "./access";
+import { bad, body, forbidden, iconArg, idParam, isIn, managesWorkspace, mustManageProject, mustOpenProject, mustSeeProject, mustWorkspace, nameArg, newId, ordArg, pending, uidOf } from "./access";
 import { PATH_PROJECT, PATH_PROJECT_APPROVE, PATH_PROJECT_INVITES, PATH_PROJECT_JOIN, PATH_PROJECTS, MY_PROJECT_ID, PROJECT_ID_PREFIX, ROLE_ADMIN, ROLE_MEMBER, STATUS_ACTIVE } from "./constants";
 import { homeChats } from "./home";
 import { chatsMoved, memberMoved, membersOf } from "./sync";
@@ -45,7 +45,7 @@ async function patch(c: ReqCtx): Promise<Response> {
   const store = c.core.projects;
   const p = mustManageProject(store, uid, idParam(c));
   const b = await body(c);
-  const next = { name: nameArg(b.name, false), access: accessArg(b.access), ord: ordArg(b.ord) };
+  const next = { name: nameArg(b.name, false), access: accessArg(b.access), ord: ordArg(b.ord), icon: iconArg(b.icon) };
   c.core.projectFeed.change({ projects: [p.id] }, () => store.patchProject(p.id, next));
   return json({ project: viewOf(c, uid, p.id) });
 }

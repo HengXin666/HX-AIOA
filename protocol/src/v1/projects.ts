@@ -31,7 +31,7 @@ export type StarKind = (typeof STAR_KINDS)[number];
 export const CREATE_OPTIONS = ["direct", "approval", "no"] as const;
 export type CreateOption = (typeof CREATE_OPTIONS)[number];
 
-// icon: 与空间图标同格式 (home-tabs.ts isIconRef), 没设不写, 客户端画默认头像
+// icon (工作区 #399, 项目 #411): 与空间图标同格式 (home-tabs.ts isIconRef), 没设不写, 客户端画默认头像
 export type Workspace = { id: string; name: string; createProject: CreateProjectMode; builtin: boolean; ord: number; icon?: string };
 export type Project = {
   id: string;
@@ -42,6 +42,7 @@ export type Project = {
   createdBy: string;
   created: number;
   ord: number;
+  icon?: string;
 };
 // 域不能嵌套, 只挂在项目下
 export type Domain = { id: string; project: string; name: string; ord: number };

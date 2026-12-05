@@ -104,3 +104,18 @@ test("删群: 群在项目里时, 看得到项目的在线的人收到少了这�
   }
   assert.equal(projects(t.ws.u_out!).length, 0);
 });
+
+test("项目图标 (#411): 改了推增量给看得到的在线的人, 整份也带上", async () => {
+  const t = online();
+  const p = await t.project("u_wa", {});
+  await t.flush();
+  t.clear();
+  await t.req("u_wa", "PATCH", `/projects/${p}`, { icon: "svg:0123abcd" });
+  await t.flush();
+  const icon = (u: string) => projects(t.ws[u]!).flatMap((f) => f.upsert?.projects ?? []).find((x) => x.id === p)?.icon;
+  assert.equal(icon("u_in"), "svg:0123abcd");
+  assert.equal(icon("u_wa"), "svg:0123abcd");
+  assert.equal(projects(t.ws.u_out!).length, 0);
+  await t.core.projectFeed.sendFull(t.ws.u_in!, "u_in");
+  assert.equal(projects(t.ws.u_in!).find((f) => f.full)!.full!.projects.find((x) => x.id === p)?.icon, "svg:0123abcd");
+});

@@ -1,4 +1,4 @@
-import { MAX_TITLE_LENGTH, canManageProject, canSee, type Project, type Workspace } from "@hx-aioa/protocol";
+import { MAX_TITLE_LENGTH, canManageProject, isIconRef, canSee, type Project, type Workspace } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_FORBIDDEN } from "../constants";
 import type { ReqCtx } from "../core";
 import { ApiFail, pathParam, readJson } from "../http";
@@ -27,6 +27,13 @@ export async function body(c: ReqCtx): Promise<Body> {
   const b = await readJson(c.req);
   if (typeof b !== "object" || b === null || Array.isArray(b)) throw bad("请求体必须是 JSON 对象");
   return b as Body;
+}
+
+// 工作区与项目图标: undefined 不动, null 清掉回到默认头像
+export function iconArg(v: unknown): string | null | undefined {
+  if (v === undefined || v === null) return v;
+  if (!isIconRef(v)) throw bad("icon 必须是图标名, 或 img: / svg: 加上传得到的 id");
+  return v;
 }
 
 /** 名字: 必填时缺了报错, 选填时没给返回 undefined。 */

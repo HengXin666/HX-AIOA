@@ -73,6 +73,7 @@ object ProjectsDecode {
         chats = objects(o.optJSONArray("chats")) { c ->
             c.str("channel")?.let { PlaceView(it, c.str("domain"), c.optInt(KEY_ORD), c.str("title"), c.str("avatar")) }
         },
+        icon = o.str("icon"),
     )
 
     private fun JSONObject.str(k: String): String? = if (isNull(k)) null else optString(k).ifEmpty { null }

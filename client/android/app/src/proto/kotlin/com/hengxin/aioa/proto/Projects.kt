@@ -50,7 +50,7 @@ data class DomainView(val id: String, val name: String, val ord: Int, val notify
 /** title / avatar 只在我未加入时给。 */
 data class PlaceView(val channel: String, val domain: String? = null, val ord: Int, val title: String? = null, val avatar: String? = null)
 
-/** role 为 null = 未加入; builtin 只有私聊项目是 "dm"。 */
+/** role 为 null = 未加入; builtin 只有私聊项目是 "dm"; icon 同工作区图标 (#411), 没设为 null。 */
 data class ProjectView(
     val id: String,
     val workspace: String,
@@ -65,6 +65,7 @@ data class ProjectView(
     val manage: Boolean,
     val domains: List<DomainView>,
     val chats: List<PlaceView>,
+    val icon: String? = null,
 ) {
     val joined get() = role != null
 }

@@ -147,7 +147,7 @@ private fun HomeBody(s: HomeState) {
     }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().glassBackdrop(backdrop, CONTENT_LAYER)) {
-            HomeTopBar(SHOT_PROJECTS.titleOf(s.project), {}, mascot(0), "恒", overline = SHOT_PROJECTS.workspaceOf(s.project))
+            HomeTopBar(SHOT_PROJECTS.titleOf(s.project), {}, mascot(0), "恒", overline = SHOT_PROJECTS.workspaceOf(s.project), lead = entered?.let { p -> { WsFace(p.icon.orEmpty(), p.name, TOP_FACE) } })
             Box(Modifier.padding(horizontal = PAGE_MARGIN)) { SearchCapsule("搜索会话, 文件, 指令", {}) }
             if (activity.isNotEmpty()) ActivityFold(activity, s.activityOpen, {}, Modifier.padding(horizontal = PAGE_MARGIN, vertical = 8.dp))
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = IslandSize.reserve)) {

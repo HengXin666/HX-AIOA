@@ -18,6 +18,7 @@ import com.hengxin.aioa.kit.Sheet
 import com.hengxin.aioa.kit.WsIconChoice
 import com.hengxin.aioa.kit.WsIconPicker
 import com.hengxin.aioa.kit.mascotAsset
+import com.hengxin.aioa.net.ApiReply
 import com.hengxin.aioa.proto.ProjectsView
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.SpaceIconImport
@@ -26,7 +27,7 @@ import com.hengxin.aioa.ui.chat.SheetAction
 import com.hengxin.aioa.ui.settings.WORKSPACE_SETTINGS_TITLE
 import kotlinx.coroutines.launch
 
-// 工作区图标 (#399, 主人 2026-12-05 "工作区自己要有图标, 并且图标是可以设置的"): 字段在协议 WorkspaceView.icon, PATCH /workspaces/{id} 改;
+// 工作区图标 (#399, 主人 2026-12-05 "工作区自己要有图标, 并且图标是可以设置的") 与项目图标 (#411) 共用一个弹层: 字段在协议 WorkspaceView.icon / ProjectView.icon, PATCH /workspaces/{id} 或 /projects/{id} 改;
 // 候选是仓库头像 (看板娘 12 张, 选了按内容哈希上传成 img:<id>, 重复选不多存) 或自己上传的图; 恢复默认 = 清掉字段, 行上回到吉祥物。
 
 private const val UPLOAD_KEY = "#upload"
@@ -45,13 +46,28 @@ fun WorkspaceMenu(view: ProjectsView, id: String, close: () -> Unit, onIcon: () 
     ActionSheet(w.name, actions, close)
 }
 
-/** 换图标弹层: 点候选或上传后立即写服务端, 成功就关; 失败写在弹层里。 */
+/** 工作区换图标弹层。 */
 @Composable
 fun WorkspaceIconSheet(chat: ChatModel, id: String, close: () -> Unit) {
+    val view by chat.projects.view.collectAsState()
+    val w = view.workspaces.firstOrNull { it.id == id } ?: return
+    IconSheet(chat, w.name, w.icon, { c, icon -> ProjectApi.setWorkspaceIcon(c, id, icon) }, close)
+}
+
+/** 项目换图标弹层 (#411), 与工作区同一个选择器。 */
+@Composable
+fun ProjectIconSheet(chat: ChatModel, id: String, close: () -> Unit) {
+    val view by chat.projects.view.collectAsState()
+    val p = view.project(id) ?: return
+    IconSheet(chat, p.name, p.icon, { c, icon -> ProjectApi.setProjectIcon(c, id, icon) }, close)
+}
+
+/** 换图标弹层: 点候选或上传后立即写服务端, 成功就关; 失败写在弹层里。 */
+@Composable
+private fun IconSheet(chat: ChatModel, name: String, icon: String?, save: suspend (Context, String?) -> ApiReply, close: () -> Unit) {
     val context = LocalContext.current
     val app = context.applicationContext
     val scope = rememberCoroutineScope()
-    val view by chat.projects.view.collectAsState()
     var busy by remember { mutableStateOf<String?>(null) }
     var err by remember { mutableStateOf<String?>(null) }
     val choices = remember {
@@ -61,7 +77,7 @@ fun WorkspaceIconSheet(chat: ChatModel, id: String, close: () -> Unit) {
         busy = key
         err = null
         scope.launch {
-            ref().mapCatching { ProjectApi.setWorkspaceIcon(app, id, it).orThrow() }
+            ref().mapCatching { save(app, it).orThrow() }
                 .onSuccess { chat.projects.refresh(); close() }
                 .onFailure { err = "没换成: ${it.message ?: "上传失败"}" }
             busy = null
@@ -70,13 +86,12 @@ fun WorkspaceIconSheet(chat: ChatModel, id: String, close: () -> Unit) {
     val upload = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) apply(UPLOAD_KEY) { SpaceIconImport.import(app, uri) }
     }
-    val w = view.workspaces.firstOrNull { it.id == id } ?: return
     Sheet(close) {
         WsIconPicker(
-            w.name, w.icon.orEmpty(), choices, busy, err,
+            name, icon.orEmpty(), choices, busy, err,
             onChoice = { k -> apply(k) { SpaceIconImport.upload(app, mascotBytes(app, k.toInt())) } },
             onUpload = { upload.launch(SpaceIconImport.MIMES) },
-            onReset = if (w.icon != null) ({ apply(RESET_KEY) { Result.success(null) } }) else null,
+            onReset = if (icon != null) ({ apply(RESET_KEY) { Result.success(null) } }) else null,
         )
     }
 }
