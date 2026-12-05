@@ -4,10 +4,21 @@ import { useAvatar } from "../../core/avatars";
 
 // 头像件 (#394, 与安卓 kit KitAvatar 同名): 真头像 > Agent 品牌 > 仓库吉祥物图 (看板娘 12 张, 与安卓 ca_avatar_01..12 同一份); 一律圆形。
 // 没有首字, 人形, 机器人, 灰圆分支, 也不留开关 (npm run check:kit 的头像核对守着)。
-const FILES = import.meta.glob("./mascot/*.webp", { eager: true, query: "?url", import: "default" }) as Record<string, string>;
-export const MASCOTS: string[] = Object.keys(FILES)
-  .sort()
-  .map((k) => FILES[k]!);
+// 写成静态 new URL: Vite 照样打包成资源地址, 插件界面在 node 里静态渲染 (render.check) 也能加载这个模块
+export const MASCOTS: string[] = [
+  new URL("./mascot/01.webp", import.meta.url).href,
+  new URL("./mascot/02.webp", import.meta.url).href,
+  new URL("./mascot/03.webp", import.meta.url).href,
+  new URL("./mascot/04.webp", import.meta.url).href,
+  new URL("./mascot/05.webp", import.meta.url).href,
+  new URL("./mascot/06.webp", import.meta.url).href,
+  new URL("./mascot/07.webp", import.meta.url).href,
+  new URL("./mascot/08.webp", import.meta.url).href,
+  new URL("./mascot/09.webp", import.meta.url).href,
+  new URL("./mascot/10.webp", import.meta.url).href,
+  new URL("./mascot/11.webp", import.meta.url).href,
+  new URL("./mascot/12.webp", import.meta.url).href,
+];
 
 const FNV_OFFSET = 2166136261;
 const FNV_PRIME = 16777619;
