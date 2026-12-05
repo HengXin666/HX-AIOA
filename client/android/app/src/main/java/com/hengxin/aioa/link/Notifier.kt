@@ -93,7 +93,7 @@ class Notifier(private val context: Context, private val db: MessageDb) {
      * 普通消息: 同一个群合并为一条会话样式通知 (群名与群头像, 每条带发送者与头像), 挂会话快捷方式进 "对话" 区;
      * 每条新消息都重新提醒一次。锁屏跟随系统 "显示敏感内容": 隐藏时只显示 "N 条新消息"。
      */
-    fun message(msg: ServerFrame.Msg, quiet: Boolean = false, mail: String? = null) {
+    fun message(msg: ServerFrame.Msg, quiet: Boolean = false, mail: String? = null, note: String? = null) {
         if (!NotifyKit.granted(context)) return
         if (mail != null) msg.id?.let { mailTexts.put(it, mail) }
         val key = msg.groupKey()
@@ -113,6 +113,8 @@ class Notifier(private val context: Context, private val db: MessageDb) {
         val card = context.getString(R.string.notify_card)
         val style = NotificationCompat.MessagingStyle(me).setConversationTitle(title).setGroupConversation(isGroup)
         history.forEach { m -> style.addMessage(text(m).ifEmpty { card }, m.ts, person(m)) }
+        // 回复没发出去时以 "我" 的一行接在后面, 系统也就收起回复框的转圈
+        note?.let { style.addMessage(it, System.currentTimeMillis(), null as Person?) }
         val total = db.unreadCount()
         val preview = NotifyText.cut(text(msg).replace('\n', ' '), NotifyText.MAX_LINE).ifEmpty { card }
         val line = if (msg.src == title) preview else "${msg.src}: $preview"
@@ -135,6 +137,8 @@ class Notifier(private val context: Context, private val db: MessageDb) {
             .setDefaults(NotificationCompat.DEFAULT_SOUND or NotificationCompat.DEFAULT_LIGHTS)
             .setVibrate(Constants.VIBRATE_PATTERN)
             .setSilent(quiet)
+            .addAction(MessageActions.reply(context, key, history.maxOf { it.seq }))
+            .addAction(MessageActions.read(context, key, history.maxOf { it.seq }))
         if (shortcut) builder.setShortcutId(Conversations.id(key)).setLocusId(Conversations.locus(key))
         // 先撤掉旧的再发, 系统把它当作新通知, 每条都会重新弹横幅
         val tag = MESSAGE_TAG + key
@@ -151,6 +155,12 @@ class Notifier(private val context: Context, private val db: MessageDb) {
         )
     }
 
+    /** 通知里回复没发出去 (离线): 这个会话的通知重发一次, 不响, 末尾写明哪句没发出去。 */
+    fun replyFailed(key: String, text: String) {
+        val left = db.unread(HISTORY_SCAN).lastOrNull { it.groupKey() == key } ?: return
+        message(left, quiet = true, note = context.getString(R.string.notify_reply_failed, text))
+    }
+
     // 锁屏隐藏敏感内容时显示的版本: 不带群名, 发送者与正文
     private fun publicVersion(n: Int): Notification =
         NotifyKit.builder(context, Constants.CHANNEL_MESSAGE, R.drawable.ic_stat_message)
@@ -160,16 +170,24 @@ class Notifier(private val context: Context, private val db: MessageDb) {
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .build()
 
-    private companion object {
-        const val MESSAGE_TAG = "msg:"
+    companion object {
+        private const val MESSAGE_TAG = "msg:"
         // 从全部未读里挑出同一来源, 多扫一些以免被别的来源挤掉
-        const val HISTORY_SCAN = 200
-        const val MAIL_MEMO = 64
-        const val SIGN_SEP = "\u0000"
+        private const val HISTORY_SCAN = 200
+        private const val MAIL_MEMO = 64
+        private const val SIGN_SEP = "\u0000"
         // data.mail 里的字段, 与 protocol/src/v1/mail.ts 的 MailInfo 一致
-        const val KEY_OTP = "otp"
-        const val KEY_CODE = "code"
-        const val KEY_BRIEF = "brief"
+        private const val KEY_OTP = "otp"
+        private const val KEY_CODE = "code"
+        private const val KEY_BRIEF = "brief"
+
+        /** 撤掉一个会话的消息通知 (标为已读, 回复发出后), 组摘要按剩下的刷新。 */
+        fun cancelConversation(context: Context, key: String) {
+            val tag = MESSAGE_TAG + key
+            NotifyKit.cancel(context, tag, Constants.NOTIFY_ID_MESSAGE)
+            val title = context.getString(R.string.unread_title, MessageDb.get(context).unreadCount())
+            NotifyKit.summary(context, Constants.CHANNEL_MESSAGE, R.drawable.ic_stat_message, Constants.GROUP_MESSAGE, Constants.NOTIFY_ID_MESSAGE, title, atLeast = 0, except = tag)
+        }
     }
 }
 

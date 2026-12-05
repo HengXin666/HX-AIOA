@@ -88,7 +88,7 @@ fun ProjectSettingsPage(chat: ChatModel, id: String, back: () -> Unit) {
         }
         ProjectDomainsGroup(chat, p, done)
         val list = members
-        SettingsGroup("成员 ${list?.size ?: ""}".trim(), action = if (p.manage) ({ TopBarSquare("plus", { adding = true }) }) else null) {
+        SettingsGroup("成员 ${list?.size ?: ""}".trim(), action = if (p.manage) ({ TopBarSquare("plus", { adding = true }, label = "加成员") }) else null) {
             if (list == null) KitQuiet("加载中")
             list?.forEach { m ->
                 var menu by remember(m.uid) { mutableStateOf(false) }

@@ -132,7 +132,7 @@ fun MarketSourcesPage(onBack: () -> Unit) {
     SettingsPageFrame("市场源", onBack) {
         Paragraph("市场源填 GitHub 仓库首页或目录链接 (根目录或 plugins/ 下有 index.json), 私有仓库由主人添加。不想建源时可以导入单个插件: 给插件目录链接, 或粘贴 plugin.json 与提示词。第三方与导入的插件都要逐个放行, 不能用官方命名空间, 不能带服务端代码。", c.textSecondary, BODY_SP)
         error?.let { SettingsGroup { NoteRow(it, c.danger) } }
-        SettingsGroup("市场源", action = { TopBarSquare("plus", { adding = AddKind.SOURCE }) }) {
+        SettingsGroup("市场源", action = { TopBarSquare("plus", { adding = AddKind.SOURCE }, label = "添加市场源") }) {
             sources.forEach { s ->
                 val tag = when { s.official -> "官方"; s.private -> "私有"; else -> "" }
                 RowWithMenu(
@@ -159,7 +159,7 @@ fun MarketSourcesPage(onBack: () -> Unit) {
                 }
             }
         }
-        SettingsGroup("本地导入", action = { TopBarSquare("plus", { adding = AddKind.LINK }) }) {
+        SettingsGroup("本地导入", action = { TopBarSquare("plus", { adding = AddKind.LINK }, label = "导入插件") }) {
             if (imports.isEmpty()) KitQuiet("还没有导入的插件", icon = "puzzle")
             imports.forEach { p ->
                 RowWithMenu(p.name, "${p.id} · ${time(p.at)} 导入", p.version, "puzzle", enabled = !busy) { close ->

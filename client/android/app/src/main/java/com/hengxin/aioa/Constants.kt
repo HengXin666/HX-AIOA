@@ -102,6 +102,8 @@ object Constants {
     // 与 protocol TYPING_THROTTLE_MS 一致: 输入期间最多每 4 秒报一次 "正在输入"
     const val TYPING_THROTTLE_MS = 4000L
     const val NOTIFY_MAX_LINES = 6
+    // 通知里回复后等服务端回执的时长, 过了就在通知里写明没发出去 (#322)
+    const val NOTIFY_REPLY_WAIT_MS = 15_000L
     const val TIME_GAP_MS = 5 * 60_000L
 
     const val PROXY_PORT = 17890
@@ -238,6 +240,10 @@ object Constants {
     const val ACTION_AGENT_ACT = "com.hengxin.aioa.AGENT_ACT"
     const val ACTION_NOTICE_ACT = "com.hengxin.aioa.NOTICE_ACT"
     const val ACTION_NOTICE_ALARM = "com.hengxin.aioa.NOTICE_ALARM"
+    // 消息通知上的回复与标为已读 (#322); 回复输入框的字段名
+    const val ACTION_MSG_REPLY = "com.hengxin.aioa.MSG_REPLY"
+    const val ACTION_MSG_READ = "com.hengxin.aioa.MSG_READ"
+    const val MSG_REPLY_FIELD = "reply"
     // 手机感知 (#223): 进出围栏, 通知里不允许, 允许后重新注册; GET sense 取要求; 通知 "允许" 带插件 id 打开 App
     const val ACTION_SENSE_FENCE = "com.hengxin.aioa.SENSE_FENCE"
     const val ACTION_SENSE_DENY = "com.hengxin.aioa.SENSE_DENY"

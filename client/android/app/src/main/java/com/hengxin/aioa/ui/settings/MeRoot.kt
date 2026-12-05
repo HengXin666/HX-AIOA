@@ -139,7 +139,7 @@ private fun AccountCard(who: String?, role: String, host: String, online: Boolea
             statusColor = if (online) c.success else c.warning,
             selected = selected,
             lead = { SelfAvatar(AVATAR) },
-            end = { TopBarRound("chevrons-up-down", false, onIdentity) },
+            end = { TopBarRound("chevrons-up-down", false, "切换身份", onIdentity) },
             onClick = onClick,
         )
     }

@@ -198,20 +198,20 @@ fun HomeTopBar(
             Icon("chevron-down", c.textSecondary, 18.dp, Modifier.graphicsLayer { rotationZ = turn })
         }
         Spacer(Modifier.weight(1f))
-        TopBarRound("ellipsis", menuOpen, onMore)
+        TopBarRound("ellipsis", menuOpen, onClick = onMore)
     }
 }
 
 /** 顶栏右上的圆钮 (首页菜单, 聊天页更多): 48dp 触区里 36dp 的圆; 深色是玻璃圆钮, 浅色描边; active 时描边变实。各页顶栏只这一颗是圆的。 */
 @Composable
-fun TopBarRound(icon: String, active: Boolean, onClick: () -> Unit) {
+fun TopBarRound(icon: String, active: Boolean, label: String = iconLabel(icon), onClick: () -> Unit) {
     val c = Aioa.colors
     val skin = when {
         active -> Modifier.clip(CircleShape).border(1.dp, c.text, CircleShape).background(c.surface)
         Aioa.tokens.dark -> Modifier.aioaSurface(AioaSurface.glass, CircleShape).clip(CircleShape)
         else -> Modifier.clip(CircleShape).border(1.dp, c.border, CircleShape).background(c.surface)
     }
-    Box(Modifier.size(BAR_BUTTON).pointerTap(onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(BAR_BUTTON).iconButton(label, onClick).pointerTap(onClick), contentAlignment = Alignment.Center) {
         Box(
             Modifier.size(36.dp).then(skin),
             contentAlignment = Alignment.Center,
