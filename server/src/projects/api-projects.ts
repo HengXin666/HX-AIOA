@@ -3,7 +3,8 @@ import { CODE_CONFLICT, CODE_EXPIRED, CODE_NOT_FOUND, DELETE, GET, PATCH, POST }
 import { ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, clampInt, json, readJson } from "../http";
 import { bad, body, forbidden, idParam, isIn, managesWorkspace, mustManageProject, mustOpenProject, mustSeeProject, mustWorkspace, nameArg, newId, ordArg, pending, uidOf } from "./access";
-import { PATH_PROJECT, PATH_PROJECT_APPROVE, PATH_PROJECT_INVITES, PATH_PROJECT_JOIN, PATH_PROJECTS, PROJECT_ID_PREFIX, ROLE_ADMIN, ROLE_MEMBER, STATUS_ACTIVE } from "./constants";
+import { PATH_PROJECT, PATH_PROJECT_APPROVE, PATH_PROJECT_INVITES, PATH_PROJECT_JOIN, PATH_PROJECTS, MY_PROJECT_ID, PROJECT_ID_PREFIX, ROLE_ADMIN, ROLE_MEMBER, STATUS_ACTIVE } from "./constants";
+import { homeChats } from "./home";
 import { chatsMoved, memberMoved, membersOf } from "./sync";
 import { partialView, projectsView } from "./view";
 
@@ -49,11 +50,13 @@ async function patch(c: ReqCtx): Promise<Response> {
   return json({ project: viewOf(c, uid, p.id) });
 }
 
-/** 删项目或驳回申请: 群回到未归类, 只经项目进群的人失去这些群。 */
+/** 删项目或驳回申请: 群回到我的项目, 只经项目进群的人失去这些群; 我的项目收着没归属的群, 不能删。 */
 function dropProject(c: ReqCtx, p: Project): Response {
+  if (p.id === MY_PROJECT_ID) throw bad("我的项目收着没归属的群, 不能删");
   const store = c.core.projects;
   const before = membersOf(c.core, store.places([p.id]).map((x) => x.channel));
-  c.core.projectFeed.change({ projects: [p.id] }, () => store.deleteProject(p.id));
+  const chats = c.core.projectFeed.change({ projects: [p.id] }, () => store.deleteProject(p.id));
+  homeChats(c.core, chats);
   chatsMoved(c.core, before);
   return json({ ok: true });
 }

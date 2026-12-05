@@ -4,7 +4,7 @@ import { ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json, readJson } from "../http";
 import { rank, roleIn } from "../room-access";
 import { bad, body, forbidden, idParam, mustManageProject, mustOpenProject, nameArg, newId, ordArg, pending, uidOf } from "./access";
-import { DOMAIN_ID_PREFIX, ERR_NO_DOMAIN, PATH_CHAT_PLACE, PATH_PROJECT_DOMAIN, PATH_PROJECT_DOMAINS, PATH_PROJECT_STARS, STATUS_ACTIVE } from "./constants";
+import { DOMAIN_ID_PREFIX, ERR_NO_DOMAIN, MY_PROJECT_ID, PATH_CHAT_PLACE, PATH_PROJECT_DOMAIN, PATH_PROJECT_DOMAINS, PATH_PROJECT_STARS, STATUS_ACTIVE } from "./constants";
 import { chatsMoved, membersOf } from "./sync";
 import { partialView, starsView } from "./view";
 
@@ -44,7 +44,7 @@ const manages = (c: ReqCtx, uid: string, id: string) => {
   return !!p && canManageProject(c.core.projects.viewer(uid, p));
 };
 
-// 放群: 要管得了目标项目; 从别的项目挪过来还要管得了原项目; 未归类的群要群主或群管理员才能放; project 为 null 即移出
+// 放群: 要管得了目标项目; 从别的项目挪过来还要管得了原项目; 没位置的群要群主或群管理员才能放; project 为 null 即移回我的项目 (群总要有项目)
 async function putPlace(c: ReqCtx): Promise<Response> {
   const uid = uidOf(c);
   const store = c.core.projects;
@@ -56,11 +56,12 @@ async function putPlace(c: ReqCtx): Promise<Response> {
   if (cur && !manages(c, uid, cur.project)) throw forbidden();
   if (!cur && !store.isSys(uid) && rank(roleIn(c.core, c.who, channel) ?? "member") < rank("admin")) throw forbidden();
   let next: ChatPlace | null = null;
-  if (raw.project !== null) {
-    const pid = typeof raw.project === "string" ? raw.project : "";
-    if (!manages(c, uid, pid)) throw forbidden();
+  const back = raw.project === null;
+  if (!back || store.project(MY_PROJECT_ID)) {
+    const pid = back ? MY_PROJECT_ID : typeof raw.project === "string" ? raw.project : "";
+    if (!back && !manages(c, uid, pid)) throw forbidden();
     if (store.project(pid)?.status !== STATUS_ACTIVE) throw pending();
-    const domain = typeof raw.domain === "string" && raw.domain ? raw.domain : undefined;
+    const domain = !back && typeof raw.domain === "string" && raw.domain ? raw.domain : undefined;
     next = { channel, project: pid, ...(domain ? { domain } : {}), ord: ordArg(raw.ord) ?? (cur?.project === pid ? cur.ord : store.nextPlaceOrd(pid)) };
     const err = selfOwnerOf(channel) ? "个人通知群不能放进项目" : checkPlace(next, (id) => store.domain(id) ?? undefined);
     if (err) throw bad(err);

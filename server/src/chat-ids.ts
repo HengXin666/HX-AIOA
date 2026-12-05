@@ -48,6 +48,7 @@ export function nextGroupId(chats: ChatStore): string {
 export function createGroup(chats: ChatStore, title: string, alias?: string, now = Date.now()): ChatMeta {
   const meta: ChatMeta = { channel: nextGroupId(chats), title, updated: now, ...(alias ? { aliases: [alias] } : {}) };
   chats.replaceChat(meta);
+  chats.onNewGroup?.(meta.channel);
   return meta;
 }
 

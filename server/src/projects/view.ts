@@ -30,13 +30,17 @@ function workspaceView(x: Ctx, w: Workspace): WorkspaceView {
 
 const viewerOf = (x: Ctx, p: Project) => ({ uid: x.uid, sys: x.sys, ws: x.wsRoles.get(p.workspace), role: x.roles.get(p.id) });
 
+// 看不到的项目里有我在的群 (如我的项目里拉了我的群): 项目照样出现, 只列这些群, 群总有项目可归
 function projectViews(x: Ctx, list: Project[]): ProjectView[] {
-  const seen = list.filter((p) => canSee(p, viewerOf(x, p)));
-  const ids = seen.map((p) => p.id);
   const store = x.core.projects;
+  const open = new Set(list.filter((p) => canSee(p, viewerOf(x, p))).map((p) => p.id));
+  const rooms = x.sys ? new Set<string>() : new Set(x.core.rooms.roomsOf(x.uid).map((m) => m.grp));
+  const shown = (c: { project: string; channel: string }) => open.has(c.project) || rooms.has(c.channel);
+  const places = store.places(list.map((p) => p.id)).filter(shown);
+  const seen = list.filter((p) => open.has(p.id) || places.some((c) => c.project === p.id));
+  const ids = seen.map((p) => p.id);
   const modes = store.domainModes(x.uid);
-  const domains = store.domains(ids);
-  const places = store.places(ids);
+  const domains = store.domains(ids).filter((d) => open.has(d.project) || places.some((c) => c.domain === d.id));
   return seen.map((p) => {
     const role = x.roles.get(p.id);
     const chats = places.filter((c) => c.project === p.id).map(({ project: _p, ...c }) => {
@@ -48,7 +52,7 @@ function projectViews(x: Ctx, list: Project[]): ProjectView[] {
       const notify = modes.get(d.id);
       return notify ? { ...d, notify } : d;
     });
-    return { ...p, ...(role ? { role } : {}), manage: canManageProject(viewerOf(x, p)), domains: doms, chats };
+    return { ...p, ...(role ? { role } : {}), manage: open.has(p.id) && canManageProject(viewerOf(x, p)), domains: doms, chats };
   });
 }
 
