@@ -49,6 +49,8 @@ export function IconPicker({
   fallback,
   onClose,
   save,
+  presets,
+  note = "和手机用同一份配置, 改了两边都换。",
 }: {
   id: string;
   title: string;
@@ -57,6 +59,10 @@ export function IconPicker({
   onClose: () => void;
   /** 存到哪里: 缺省存账号设置 homeTabs.icons; 插件空间存它自己的 state.icon */
   save?: (icon: string | null) => Promise<void>;
+  /** 仓库自带的头像图 (如看板娘), 点了上传成原色图标 */
+  presets?: readonly string[];
+  /** 说明行, 缺省说和手机同步 */
+  note?: string;
 }) {
   const [q, setQ] = useState("");
   const [mono, setMono] = useState(true);
@@ -75,17 +81,21 @@ export function IconPicker({
     void (save ?? ((v: string | null) => setNavIcon(id, v)))(icon).then(
       onClose,
     );
-  const upload = async (f?: File) => {
+  const upload = async (f?: File, color = !mono) => {
     if (!f) return;
     setBusy(true);
     try {
       const hash = await uploadAvatar(f);
-      pick((mono ? ICON_MONO_PREFIX : ICON_IMG_PREFIX) + hash);
+      pick((color ? ICON_IMG_PREFIX : ICON_MONO_PREFIX) + hash);
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
       setBusy(false);
     }
+  };
+  const preset = async (url: string) => {
+    const blob = await (await fetch(url)).blob();
+    await upload(new File([blob], "preset", { type: blob.type }), true);
   };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -95,10 +105,17 @@ export function IconPicker({
             <NavIcon icon={current} fallback={fallback} className="size-5" />
             {title} 的图标
           </DialogTitle>
-          <DialogDescription>
-            和手机用同一份配置, 改了两边都换。
-          </DialogDescription>
+          <DialogDescription>{note}</DialogDescription>
         </DialogHeader>
+        {presets?.length ? (
+          <div className="flex flex-wrap gap-1" aria-label="仓库头像">
+            {presets.map((url) => (
+              <Button key={url} variant="ghost" size="icon" className="size-10 p-1" disabled={busy} onClick={() => void preset(url)}>
+                <img src={url} alt="" className="size-8 rounded-md object-cover" />
+              </Button>
+            ))}
+          </div>
+        ) : null}
         <Input
           placeholder="搜图标, 如 server, cloud, github"
           value={q}
