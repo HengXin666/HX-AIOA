@@ -2,7 +2,6 @@ import type { ProjectAccess, ProjectView } from "@hx-aioa/protocol";
 import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { FolderTree, MessagesSquare, Settings2, TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
-import { nav } from "../../app/router";
 import { findProject, useProjects } from "../../core/projects";
 import { KitNotice, KitQuiet } from "../kit";
 import { ACCESS_CHOICES, domainCounts, PROJECT_ROLES, projectDomains, workspaceName } from "./admin-model";
@@ -10,14 +9,15 @@ import { addDomain, addProjectMember, deleteDomain, deleteProject, patchProject,
 import { MemberGroup, type MemberApi } from "./ProjectMembers";
 import { MoveChats } from "./MoveChats";
 import { errText, MenuRow, MoreMenu, NameDialog, PageError, SettingRow, SettingsGroup } from "./parts";
+import { closeSettings } from "./routes";
 
-// 项目设置 (#348, 隐藏页 #/me/project/<id>): 名称 / 可见性是行, 成员与域各一组加号, 移动群一个弹层, 底部删除项目; 入口只看 ProjectView.manage
+// 项目设置 (#348, #393 起在消息栏详情区 #/chat/_project/<id>, 从切换器的项目行打开): 名称 / 可见性是行, 成员与域各一组加号, 移动群一个弹层, 底部删除项目; 入口只看 ProjectView.manage
 type Domain = ProjectView["domains"][number];
 type Ask = { kind: "rename"; domain: Domain } | { kind: "drop"; domain: Domain } | { kind: "new" } | null;
 
-export default function ProjectSettings({ arg }: { owner: boolean; arg?: string }) {
+export default function ProjectSettings({ id }: { id: string }) {
   const { view, loaded } = useProjects();
-  const p = arg ? findProject(view, arg) : undefined;
+  const p = findProject(view, id);
   if (!p) return <KitQuiet icon={<FolderTree />}>{loaded ? "项目不存在或看不到" : "加载中"}</KitQuiet>;
   if (!p.manage || p.builtin) return <KitNotice tone="muted">只有能管理这个项目的人能改设置</KitNotice>;
   return <Settings key={p.id} p={p} wsName={workspaceName(view, p.workspace)} />;
@@ -103,7 +103,7 @@ function Settings({ p, wsName }: { p: ProjectView; wsName: string }) {
         tone="destructive"
         onConfirm={async () => {
           await deleteProject(p.id);
-          nav("me");
+          closeSettings();
         }}
       />
     </>

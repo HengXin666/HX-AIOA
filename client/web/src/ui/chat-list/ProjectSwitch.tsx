@@ -1,20 +1,24 @@
-import { DM_PROJECT_ID, DM_PROJECT_NAME, type ProjectView } from "@hx-aioa/protocol";
+import { DM_PROJECT_ID, DM_PROJECT_NAME, type ProjectView, type WorkspaceView } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@hx/ui/ui/collapsible";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMeta, ItemTitle, ItemTrigger } from "@hx/ui/ui/item";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
-import { Check, ChevronRight, ChevronsUpDown, Ellipsis, Plus, Star } from "lucide-react";
+import { Building2, Check, ChevronRight, ChevronsUpDown, Ellipsis, Plus, Star } from "lucide-react";
 import { useState } from "react";
 import { useProjectBadges } from "../../core/notify";
 import { findProject, NO_BADGE, projects, starredProjects, useProjects, workspaceTree, type ProjectBadge } from "../../core/projects";
-import { nav } from "../../app/router";
-import { creatableWorkspaces } from "../project/admin-model";
+import { useUser } from "../../app/hooks";
+import { creatableWorkspaces, pendingProjects } from "../project/admin-model";
+import { createWorkspace } from "../project/api";
 import { NewProject } from "../project/NewProject";
+import { NameDialog } from "../project/parts";
+import { openProjectSettings, openWorkspaceSettings } from "../project/routes";
 import { FilterChips } from "./filter-chips";
 
-// 项目切换 (#347, 对照安卓 D3 #309): 只列两层 工作区 → 项目, 点项目 = 进入; 弹层里不展开域和群, 星标只打在项目上, 工作区只做分组
+// 项目切换 (#347, 对照安卓 D3 #309): 只列两层 工作区 → 项目, 点项目 = 进入; 弹层里不展开域和群, 星标只打在项目上, 工作区只做分组。
+// 项目与工作区的设置从这里打开 (#393): 项目行 ⋯ → 项目设置, 工作区头 ⋯ → 工作区设置 (头上标待审批数), 主人底部 "新建工作区"
 const SHUT_KEY = "aioa.projectSwitch.shut";
 const STARRED = "star";
 const ACCESS_LABEL: Partial<Record<ProjectView["access"], string>> = { invite: "邀请制", public: "公开" };
@@ -34,6 +38,7 @@ export function ProjectSwitch({ defaultOpen = false }: { defaultOpen?: boolean }
   const badges = useProjectBadges();
   const [open, setOpen] = useState(defaultOpen);
   const [creating, setCreating] = useState(false);
+  const [addingWs, setAddingWs] = useState(false);
   const cur = current === DM_PROJECT_ID ? undefined : findProject(view, current);
   const ws = cur && view.workspaces.find((w) => w.id === cur.workspace);
   const elsewhere = [...badges].some(([id, b]) => id !== current && b.alerts > 0);
@@ -61,16 +66,33 @@ export function ProjectSwitch({ defaultOpen = false }: { defaultOpen?: boolean }
               setOpen(false);
               setCreating(true);
             }}
+            newWorkspace={() => {
+              setOpen(false);
+              setAddingWs(true);
+            }}
           />
         </PopoverContent>
       </Popover>
       <NewProject open={creating} onOpenChange={setCreating} workspace={cur?.workspace} />
+      <NameDialog
+        open={addingWs}
+        onOpenChange={setAddingWs}
+        title="新建工作区"
+        description="你是新工作区的管理员, 之后可以加人, 设谁能新建项目"
+        placeholder="工作区名称, 如 HX-OA"
+        confirm="新建"
+        onSubmit={async (name) => {
+          const w = await createWorkspace(name);
+          if (w) openWorkspaceSettings(w.id);
+        }}
+      />
     </>
   );
 }
 
-function SwitchBody({ enter, leave, create }: { enter: (id: string) => void; leave: () => void; create: () => void }) {
+function SwitchBody({ enter, leave, create, newWorkspace }: { enter: (id: string) => void; leave: () => void; create: () => void; newWorkspace: () => void }) {
   const { view, current } = useProjects();
+  const owner = useUser()?.role === "owner";
   const badges = useProjectBadges();
   const [filter, setFilter] = useState<string | null>(null);
   const [shut, setShut] = useState(loadShut);
@@ -93,13 +115,16 @@ function SwitchBody({ enter, leave, create }: { enter: (id: string) => void; lea
       {!starOnly && dm && <ItemGroup size="sm">{[row(dm)]}</ItemGroup>}
       {groups.map((n) => (
         <Collapsible key={n.workspace.id} open={!shut.has(n.workspace.id)} onOpenChange={() => flip(n.workspace.id)}>
-          <CollapsibleTrigger asChild>
-            <Button variant="ghost" size="sm" className="group/ws h-7 w-full justify-start gap-1 px-2 text-xs font-normal text-muted-foreground">
-              <ChevronRight className="transition-transform group-data-[state=open]/ws:rotate-90" />
-              {n.workspace.name}
-              <span className="tabular-nums opacity-70">{n.projects.length}</span>
-            </Button>
-          </CollapsibleTrigger>
+          <div className="flex items-center gap-1">
+            <CollapsibleTrigger asChild>
+              <Button variant="ghost" size="sm" className="group/ws h-7 min-w-0 flex-1 justify-start gap-1 px-2 text-xs font-normal text-muted-foreground">
+                <ChevronRight className="transition-transform group-data-[state=open]/ws:rotate-90" />
+                <span className="truncate">{n.workspace.name}</span>
+                <span className="tabular-nums opacity-70">{n.projects.length}</span>
+              </Button>
+            </CollapsibleTrigger>
+            {n.workspace.manage && <WorkspaceMenu ws={n.workspace} pending={pendingProjects(view, n.workspace.id).length} leave={leave} />}
+          </div>
           <CollapsibleContent>
             <ItemGroup size="sm" className="pl-3">
               {n.projects.length ? n.projects.map(row) : [<p key="none" className="px-2 py-1 text-xs text-muted-foreground">还没有项目</p>]}
@@ -112,6 +137,12 @@ function SwitchBody({ enter, leave, create }: { enter: (id: string) => void; lea
         <Button variant="ghost" size="sm" className="justify-start text-muted-foreground" onClick={create}>
           <Plus />
           新建项目
+        </Button>
+      )}
+      {owner && (
+        <Button variant="ghost" size="sm" className="justify-start text-muted-foreground" onClick={newWorkspace}>
+          <Building2 />
+          新建工作区
         </Button>
       )}
     </div>
@@ -159,7 +190,7 @@ function ProjectRow({ p, current, starred, badge, enter, leave }: { p: ProjectVi
                 <DropdownMenuItem
                   onSelect={() => {
                     leave();
-                    nav("me", "project", p.id);
+                    openProjectSettings(p.id);
                   }}
                 >
                   项目设置
@@ -170,5 +201,35 @@ function ProjectRow({ p, current, starred, badge, enter, leave }: { p: ProjectVi
         </ItemActions>
       )}
     </Item>
+  );
+}
+
+// 工作区头右侧: 待审批数 + ⋯ 菜单 (只给管理员, 看服务端下发的 manage)
+function WorkspaceMenu({ ws, pending, leave }: { ws: WorkspaceView; pending: number; leave: () => void }) {
+  return (
+    <>
+      {pending > 0 && (
+        <Badge variant="outline" className="h-4 shrink-0 px-1 text-[10px] font-normal">
+          {pending} 个待审批
+        </Badge>
+      )}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button size="icon-xs" variant="ghost" aria-label="工作区菜单" data-ws-menu={ws.id}>
+            <Ellipsis />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem
+            onSelect={() => {
+              leave();
+              openWorkspaceSettings(ws.id);
+            }}
+          >
+            工作区设置
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </>
   );
 }

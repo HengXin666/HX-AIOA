@@ -4,11 +4,12 @@ import { chats } from "../../core/chats";
 import { PROJECTS_FRAME } from "../../core/projects-const";
 import { projects } from "../../core/projects";
 import { mockSignIn } from "../dev/harness";
+import ChatArea from "../chat";
 import MeArea from "../me";
 import { ADMIN_VIEW, installAdminMock } from "./admin-mock";
 import { NewProject } from "./NewProject";
 
-// ?mock=admin&scene=<名>: 建项目, 项目设置, 工作区, 邀请 (#348 验收截图); 场景按真实点击打开弹层与菜单
+// ?mock=admin&scene=<名>: 建项目, 项目设置, 工作区设置, 邀请 (#348 验收截图); 项目与工作区设置在消息栏详情区 (#393); 场景按真实点击打开弹层与菜单
 type Step = () => void;
 type Scene = { hash: string; steps?: Step[]; newProject?: string };
 
@@ -25,10 +26,11 @@ const typeInto = (sel: string, text: string) => {
   el.dispatchEvent(new Event("input", { bubbles: true }));
 };
 
-const PROJECT = "#/me/project/j:product";
+const PROJECT = "#/chat/_project/j:product";
+const HXOA = "#/chat/_ws/w:hxoa";
 const SCENES: Record<string, Scene> = {
-  new: { hash: "#/me/workspaces", newProject: "w:design", steps: [() => typeInto("[role=dialog] input", "品牌升级")] },
-  "new-ws-menu": { hash: "#/me/workspaces", newProject: "w:design", steps: [() => typeInto("[role=dialog] input", "品牌升级"), () => pointer(document.querySelector("[role=dialog] [data-menu-row=工作区]"))] },
+  new: { hash: "#/chat", newProject: "w:design", steps: [() => typeInto("[role=dialog] input", "品牌升级")] },
+  "new-ws-menu": { hash: "#/chat", newProject: "w:design", steps: [() => typeInto("[role=dialog] input", "品牌升级"), () => pointer(document.querySelector("[role=dialog] [data-menu-row=工作区]"))] },
   project: { hash: PROJECT },
   "project-access": { hash: PROJECT, steps: [() => pointer(document.querySelector("[data-menu-row=可见性]"))] },
   "project-people": { hash: PROJECT, steps: [() => click(document.querySelector("[aria-label=添加成员]")), () => pointer(document.querySelector("[data-people-role]"))] },
@@ -40,10 +42,9 @@ const SCENES: Record<string, Scene> = {
       () => click(document.querySelectorAll("[cmdk-item]")[3]), () => pointer(document.querySelector("[data-move-target]"))],
   },
   "project-delete": { hash: PROJECT, steps: [() => click(byText("[data-slot=item-title] button", "删除项目"))] },
-  workspaces: { hash: "#/me/workspaces" },
-  "ws-hxoa": { hash: "#/me/workspaces/w:hxoa", steps: [() => pointer(moreOf("运营组"))] },
-  "ws-mode": { hash: "#/me/workspaces/w:hxoa", steps: [() => pointer(document.querySelector("[data-menu-row=谁能新建项目]"))] },
-  "ws-novice": { hash: "#/me/workspaces/w:novice" },
+  "ws-hxoa": { hash: HXOA, steps: [() => pointer(moreOf("运营组"))] },
+  "ws-mode": { hash: HXOA, steps: [() => pointer(document.querySelector("[data-menu-row=谁能新建项目]"))] },
+  "ws-novice": { hash: "#/chat/_ws/w:novice" },
   invite: { hash: "#/me/members", steps: [() => pointer(document.querySelector("[data-invite-ws]"))] },
 };
 
@@ -71,7 +72,7 @@ function Admin() {
   }, []);
   return (
     <div className="h-screen w-full bg-background">
-      <MeArea loc={loc} layout="wide" />
+      {loc.area === "chat" ? <ChatArea loc={loc} layout="wide" /> : <MeArea loc={loc} layout="wide" />}
       {scene.newProject && <NewProject open={newOpen} onOpenChange={setNewOpen} workspace={scene.newProject} />}
     </div>
   );
