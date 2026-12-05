@@ -54,6 +54,7 @@ import { IconPicker } from "./IconPicker";
 import { NavIcon } from "./NavIcon";
 import { useMounts } from "../../core/slots";
 import { PAGE_SEG } from "../pview/Slot";
+import { ProjectTree } from "./ProjectTree";
 import { Recent } from "./Recent";
 import { CountBadge, NAV, useNavCounts, useNavKeys, type NavItem } from "./nav";
 
@@ -185,6 +186,7 @@ export function AppSidebar({ area }: { area: AreaId }) {
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
+        <ProjectTree />
         <Recent />
       </SidebarContent>
       {edit && (
