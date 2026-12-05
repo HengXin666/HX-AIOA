@@ -29,6 +29,8 @@ ICONS = [
     "arrow-left-right", "circle-plus",
     # 会话行左滑与长按 (#359)
     "log-out", "bell-ring", "pin-off",
+    # 工作区 / 项目 / 域 / 群没设头像时的中性图形 (#457, protocol ui-kit.ts PLACE_GLYPH)
+    "building-2", "hash", "messages-square",
 ]
 # Lucide 已移除品牌图标, 这些名字借用相近图标的路径
 ALIASES = {"github": "git-branch"}

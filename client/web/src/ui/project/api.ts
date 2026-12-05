@@ -64,7 +64,8 @@ export const removeProjectMember = (id: string, uid: string) => members(send(fil
 export async function addDomain(id: string, name: string): Promise<void> {
   await project(send(fill(PATH_PROJECT_DOMAINS, id), POST, { name }));
 }
-export const renameDomain = (id: string, domain: string, name: string) => project(send(fill(PATH_PROJECT_DOMAIN, id, domain), PATCH, { name }));
+export const patchDomain = (id: string, domain: string, p: { name?: string; icon?: string | null }) => project(send(fill(PATH_PROJECT_DOMAIN, id, domain), PATCH, p));
+export const renameDomain = (id: string, domain: string, name: string) => patchDomain(id, domain, { name });
 export const deleteDomain = (id: string, domain: string) => project(send(fill(PATH_PROJECT_DOMAIN, id, domain), DELETE));
 
 /** 只在本项目里挪: domain 为空 = 直接放在项目下; 新位置随 projects 帧回来。 */

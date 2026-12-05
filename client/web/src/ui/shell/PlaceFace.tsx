@@ -1,43 +1,50 @@
-import type { ProjectView, WorkspaceView } from "@hx-aioa/protocol";
-import { Building2, Layers, type LucideIcon } from "lucide-react";
+import type { DomainView, ProjectView, WorkspaceView } from "@hx-aioa/protocol";
+import { Image } from "lucide-react";
 import { AVATARS } from "../cloudagent/Avatar";
-import { mascotOf } from "../kit";
-import { patchProject, patchWorkspace } from "../project/api";
+import { KitAvatar } from "../kit";
+import { patchDomain, patchProject, patchWorkspace } from "../project/api";
 import { IconPicker } from "./IconPicker";
-import { NavIcon } from "./NavIcon";
 
-// 工作区 (#399) 与项目 (#411) 的图标: 自选的 (图标名 / 上传图片) 优先, 没设按 id 固定一张看板娘头像, 不画首字母; 看板娘头像与别处头像一样是圆形
-const FACE = "size-5 shrink-0";
+// 工作区 (#399), 项目 (#411), 域 (#457) 的头像: 只画用户设的那张 (上传图片, 或早先选的图标库名字), 没设两端同一个中性图形 (协议 PLACE_GLYPH), 不按 id 配看板娘
+const FACE = 20;
 
-function PlaceFace({ id, icon, fallback, className }: { id: string; icon?: string; fallback: LucideIcon; className: string }) {
-  if (icon) return <NavIcon icon={icon} fallback={fallback} className={`${className} rounded-md`} />;
-  return <img src={mascotOf(id)} alt="" draggable={false} className={`${className} rounded-full object-cover`} />;
+export function WorkspaceFace({ ws, size = FACE }: { ws: Pick<WorkspaceView, "name" | "icon">; size?: number }) {
+  return <KitAvatar icon={ws.icon} place="workspace" name={ws.name} size={size} />;
 }
 
-export function WorkspaceFace({ ws, className = FACE }: { ws: Pick<WorkspaceView, "id" | "icon">; className?: string }) {
-  return <PlaceFace id={ws.id} icon={ws.icon} fallback={Building2} className={className} />;
+export function ProjectFace({ p, size = FACE }: { p: Pick<ProjectView, "name" | "icon">; size?: number }) {
+  return <KitAvatar icon={p.icon} place="project" name={p.name} size={size} />;
 }
 
-export function ProjectFace({ p, className = FACE }: { p: Pick<ProjectView, "id" | "icon">; className?: string }) {
-  return <PlaceFace id={p.id} icon={p.icon} fallback={Layers} className={className} />;
+export function DomainFace({ d, size = FACE }: { d: Pick<DomainView, "name" | "icon">; size?: number }) {
+  return <KitAvatar icon={d.icon} place="domain" name={d.name} size={size} />;
 }
 
-// 换图标弹层的对象: 工作区或项目共用一个 IconPicker, 存到服务端, 随 projects 帧同步到手机
-export type PlaceTarget = { id: string; name: string; icon?: string; fallback: LucideIcon; note: string; save: (icon: string | null) => Promise<void> };
+// 换头像弹层的对象: 工作区, 项目, 域共用一个 IconPicker (只收图片), 存到服务端, 随 projects 帧同步到手机
+export type PlaceTarget = { id: string; name: string; icon?: string; note: string; save: (icon: string | null) => Promise<void> };
 
-export const workspaceTarget = (w: WorkspaceView): PlaceTarget => ({ id: w.id, name: w.name, icon: w.icon, fallback: Building2, note: "工作区里的人都看得到, 手机同步。", save: (icon) => patchWorkspace(w.id, { icon }) });
+export const workspaceTarget = (w: WorkspaceView): PlaceTarget => ({ id: w.id, name: w.name, icon: w.icon, note: "工作区里的人都看得到, 手机同步。", save: (icon) => patchWorkspace(w.id, { icon }) });
 
 export const projectTarget = (p: ProjectView): PlaceTarget => ({
   id: p.id,
   name: p.name,
   icon: p.icon,
-  fallback: Layers,
   note: "看得到这个项目的人都看得到, 手机同步。",
   save: async (icon) => {
     await patchProject(p.id, { icon });
   },
 });
 
+export const domainFaceTarget = (p: Pick<ProjectView, "id">, d: DomainView): PlaceTarget => ({
+  id: d.id,
+  name: d.name,
+  icon: d.icon,
+  note: "项目里的人都看得到, 手机同步。",
+  save: async (icon) => {
+    await patchDomain(p.id, d.id, { icon });
+  },
+});
+
 export function PlaceIconPicker({ target, onClose }: { target: PlaceTarget; onClose: () => void }) {
-  return <IconPicker id={target.id} title={target.name} current={target.icon} fallback={target.fallback} presets={AVATARS} note={target.note} save={target.save} onClose={onClose} />;
+  return <IconPicker id={target.id} title={target.name} current={target.icon} fallback={Image} presets={AVATARS} glyphs={false} note={target.note} save={target.save} onClose={onClose} />;
 }

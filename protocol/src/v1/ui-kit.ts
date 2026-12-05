@@ -15,7 +15,7 @@ export type KitEntry = {
 export const UI_KIT: readonly KitEntry[] = [
   { name: "KitPage", use: "整页: 页头 (标题, 说明, 右上动作) 下面放内容; app.page 插槽的外框", avoid: "页面里自己写大标题和背景", nodes: [] },
   { name: "KitBackdrop", use: "特色背景: 单色点阵, 只在页头, 边缘淡出", avoid: "卡片, 列表, 弹层里用; 换成彩色或发光", nodes: [] },
-  { name: "KitAvatar", use: "人, 群, Agent 的头像: 真头像 > Agent 品牌 > 仓库吉祥物图, 一律圆形", avoid: "首字, 人形 / 机器人 / 齿轮 / 文件夹图标, 灰圆当头像", nodes: [] },
+  { name: "KitAvatar", use: "人, Agent, 群, 工作区 / 项目 / 域的头像: 真头像 > Agent 品牌 > 人与 Agent 用仓库吉祥物图, 群与工作区 / 项目 / 域只画设的那张, 没设画中性图形 (PLACE_GLYPH); 一律圆形", avoid: "首字, 人形 / 机器人 / 齿轮 / 文件夹图标, 灰圆当头像; 给群与工作区 / 项目 / 域按哈希配吉祥物图", nodes: [] },
   { name: "KitBrandMark", use: "品牌徽章 (HX 单色字标), 页头与空页", avoid: "插件界面里画自己的 logo 冒充", nodes: [] },
   { name: "KitBlock", use: "一块区域卡片: 标题, 图标, 计数, 右上动作", avoid: "div 加边框拼卡片; 卡片套卡片", nodes: ["section"] },
   { name: "KitFold", use: "次要信息折叠段: 一行标题加摘要, 点开看全部 (账号, 额度, 进度)", avoid: "次要信息常驻展开", nodes: ["section"] },
@@ -37,6 +37,11 @@ export const UI_KIT: readonly KitEntry[] = [
 ];
 
 export const KIT_NAMES: readonly string[] = UI_KIT.map((k) => k.name);
+
+// 群与工作区 / 项目 / 域没设头像时的中性图形 (#457): 两端同一个 lucide 名, 画在琉璃圆里; 不配图, 不写首字。安卓 KitAvatar.kt PlaceKind 同值, check:kit 核对
+export const PLACE_KINDS = ["workspace", "project", "domain", "group"] as const;
+export type PlaceKind = (typeof PLACE_KINDS)[number];
+export const PLACE_GLYPH: Record<PlaceKind, string> = { workspace: "building-2", project: "layers", domain: "hash", group: "messages-square" };
 
 /** 每种插件界面节点都要有对应的 Kit 件; 返回缺了的节点 (协议单测里查)。 */
 export function kitGaps(nodeTypes: readonly ViewNodeType[]): ViewNodeType[] {
