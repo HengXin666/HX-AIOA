@@ -3,14 +3,14 @@ import { API_V1 } from "./constants";
 import { PROMPT_DEFS } from "./prompt-defs";
 
 // 提示词注册表 (#313): 按业务场景分组, 每条是一份从头读到尾的完整文档; 默认正文在 server/src/prompts/<id>.md, 主账号可在 #/me/prompts 覆盖
-export const PROMPT_GROUPS = ["群 Agent", "外接令牌机器人", "提示与报错", "客户端"] as const;
+export const PROMPT_GROUPS = ["群 Agent", "外接令牌机器人", "提示与报错", "客户端", "探针"] as const;
 export type PromptGroup = (typeof PROMPT_GROUPS)[number];
 // required: 正文里必须留着, 删了功能就坏 (如登录命令里的密钥)
 export type PromptVar = { name: string; desc: string; sample: string; required?: boolean };
 // 一份文档里的一节: 正文用 "## <key> 标题" 分节, 各节单独发出 (如群通知, 报错)
 export type PromptSection = { key: string; title: string; reader: string; vars: readonly PromptVar[] };
-// gate: 默认正文改了要升核心 skill 大号 (check:plugins), 只给接入语
-export type PromptDefIn = { id: string; title: string; group: PromptGroup; reader: string; vars: readonly PromptVar[]; sections?: readonly PromptSection[]; gate?: boolean };
+// gate: 默认正文改了要升核心 skill 大号 (check:plugins), 只给接入语; plain: 只认 {{变量}} 不认条件 (探针那边只做代入)
+export type PromptDefIn = { id: string; title: string; group: PromptGroup; reader: string; vars: readonly PromptVar[]; sections?: readonly PromptSection[]; gate?: boolean; plain?: boolean };
 export type PromptId = (typeof PROMPT_DEFS)[number]["id"];
 export type PromptDef = PromptDefIn & { id: PromptId };
 export { PROMPT_DEFS };
@@ -42,6 +42,11 @@ export type TaskTemplate = { key: string; label: string; task: string };
 // 接入语任务段的标题与两种占位, 客户端据此给复制前的提示 (#165)
 export type SetupMarks = { mark: string; fill: string; keep: string };
 export type ClientPrompts = { tasks: TaskTemplate[]; issue: string; marks: SetupMarks };
+
+// 探针发给 Agent 的文字 (P3): 探针连上 Hub 时取, key 要带 probe:agent; 提示词 id -> 节名 -> 未代入的生效正文, 探针只代入 {{变量}}
+export const PATH_PROBE_PROMPTS = `${API_V1}/probe-prompts`;
+export const PROBE_GROUP: PromptGroup = "探针";
+export type ProbePrompts = Record<string, Record<string, string>>;
 
 const NAME = "[A-Za-z][A-Za-z0-9_]*";
 const VAR_RE = new RegExp(`\\{\\{(${NAME})\\}\\}`, "g");
@@ -109,6 +114,15 @@ export function renderSection(text: string, key: string, vars: Record<string, st
   return part ? renderPrompt(part.body, vars) : "";
 }
 
+/** 探针用的全部提示词: 每份分节文档拆成 节名 -> 未代入的正文。 */
+export function probePrompts(text: (id: PromptId) => string): ProbePrompts {
+  const defs = (PROMPT_DEFS as readonly PromptDef[]).filter((d) => d.group === PROBE_GROUP);
+  return Object.fromEntries(defs.map((d) => {
+    const parts = promptSections(text(d.id));
+    return [d.id, typeof parts === "string" ? {} : Object.fromEntries(parts.map((p) => [p.key, p.body]))];
+  }));
+}
+
 // 条件标记要成对, 只认 {{#if 变量}} {{#if !变量}} {{/if}}
 function checkTags(text: string): string | null {
   const loose = (text.match(LOOSE_TAG) ?? []).length;
@@ -157,6 +171,7 @@ function checkSections(text: string, sections: readonly PromptSection[]): string
 export function checkPrompt(text: string, def: PromptDefIn): string | null {
   if (!text.trim()) return "正文不能为空";
   if (text.length > MAX_PROMPT_CHARS) return `正文最多 ${MAX_PROMPT_CHARS} 字`;
+  if (def.plain && text.match(LOOSE_TAG)) return "这份只认 {{变量}}, 不能写 {{#if}} 条件";
   return def.sections ? checkSections(text, def.sections) : checkBody(text, def.vars);
 }
 

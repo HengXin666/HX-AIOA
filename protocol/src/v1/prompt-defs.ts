@@ -5,6 +5,7 @@ const GROUP = "群 Agent";
 const BOT = "外接令牌机器人";
 const NOTE = "提示与报错";
 const CLIENT = "客户端";
+const PROBE = "探针";
 const R_COPY = "主人在 App 里复制, 粘给 Agent 一次";
 
 const v = (name: string, desc: string, sample: string, required?: boolean): PromptVar => ({ name, desc, sample, ...(required ? { required } : {}) });
@@ -32,6 +33,10 @@ const sec = (key: string, title: string, reader: string, vars: PromptVar[] = [])
 const R_GROUP_MSG = "群里的 Agent 与主人, 服务端以系统消息发到群里";
 const R_MCP = "用扩展密钥连待办 MCP 的客户端";
 const R_TASK = "主人在接入向导 \"让它做什么\" 点这一条, 填进任务框, 成了接入语里的每轮任务 (Web 与安卓)";
+const R_PROBE = "Agent GUI 探针替主人发给本机编程 Agent; 探针连上 Hub 时取一次";
+const FROM = v("from", "之前的 Agent", "Codex");
+const KIND = v("kind", "附件种类: 图片, 音频或文件", "图片");
+const FILE_NAME = v("name", "附件名", "截图.png");
 
 export const PROMPT_DEFS = [
   { id: "setup-new", title: "接入语: 新接入", group: GROUP, reader: `新建群 Agent, 轮换密钥, 装插件时; ${R_COPY}`, gate: true, vars: [...COMMON, KEY, MARK, FILL, TASK, PLUGIN, PLUGIN_TASK, WHERE] },
@@ -139,5 +144,46 @@ export const PROMPT_DEFS = [
     group: CLIENT,
     reader: "Agent GUI 的 issue 详情点 \"交给 Agent 做\", 预填新会话的第一条消息 (只有 Web)",
     vars: [v("number", "issue 号", "7"), v("title", "issue 标题", "安卓头像上传"), v("url", "issue 链接", "https://github.com/HengXin666/HX-AIOA/issues/7"), v("body", "issue 正文前 1500 字, 超出以 … 结尾; 没有正文时为空", "上传后头像不刷新")],
+  },
+  {
+    id: "probe-orch",
+    title: "编排说明",
+    group: PROBE,
+    reader: `${R_PROBE}: 主 Agent 派子 Agent (编排 MCP hx-orch) 时`,
+    plain: true,
+    vars: [],
+    sections: [
+      sec("instructions", "编排说明 (initialize)", "主会话的 Agent, 编排 MCP initialize 时", [v("waitMax", "wait_agent 单次最多等几秒", "50")]),
+      sec("child", "子任务开场", "子 Agent 的第一条消息, 在任务原文前面, 时间线不显示", [v("parent", "派它的 Agent", "Codex")]),
+      sec("wake", "子 Agent 完成", "主 Agent 空闲时, 没人等的子 Agent 结果以这条消息交回", [v("results", "各子 Agent 的结果, 一个一段", "- Claude Code 子会话 s1 (改文档) [done]\n已改好 README.md", true)]),
+    ],
+  },
+  {
+    id: "probe-handoff",
+    title: "交接头",
+    group: PROBE,
+    reader: `${R_PROBE}: 会话中途换 Agent 或原会话没能恢复后, 新 Agent 收到的第一条消息前面带上之前的对话记录`,
+    plain: true,
+    vars: [],
+    sections: [
+      sec("switch", "换了 Agent", "会话中途换 Agent 后的新 Agent", [FROM]),
+      sec("resume", "原会话没能恢复", "原会话恢复失败, 开了新会话的 Agent", [FROM]),
+      sec("intro", "怎么读记录", "同上, 接在第一行后面"),
+      sec("omitted", "省略了较早的记录", "记录太长丢了最早的几条时", [v("count", "省略了几条", "3")]),
+      sec("end", "记录结束", "对话记录后面, 用户这次的新消息前面"),
+    ],
+  },
+  {
+    id: "probe-attachments",
+    title: "附件降级",
+    group: PROBE,
+    reader: `${R_PROBE}: Agent 不收图片, 音频或内嵌文件时, 附件换成这几句`,
+    plain: true,
+    vars: [],
+    sections: [
+      sec("saved", "存成文件", "附件存到探针目录, 给 Agent 路径让它自己读", [KIND, FILE_NAME, v("file", "存到的路径", "~/.hx-aioa/agent/attachments/s1/a.png", true)]),
+      sec("failed", "没能存下", "附件落盘失败", [KIND, FILE_NAME, v("err", "失败原因", "磁盘已满")]),
+      sec("inline", "文本文件展开", "Agent 不收内嵌资源时, 文本附件直接展开成文字", [FILE_NAME, v("text", "文件内容", "你好", true)]),
+    ],
   },
 ] as const satisfies readonly PromptDefIn[];

@@ -4,13 +4,13 @@
 
 ## 1. 鉴权与范围
 
-- 只给主账号 (role owner, 或母号令牌); 子号, 管理员, 接入 key 一律 `403 forbidden`。
-- 只覆盖 Worker 里生成的提示词, 以及客户端替主人发给 Agent 的文字 (默认任务, 从 issue 开会话; 由服务端下发, 两端不存副本)。插件自带的 `prompt.md` 归插件, 随插件版本走, 这里改不了 (在 `plugin-task` 的 `{{body}}` 里原样代入, 拼好的全文里只读显示)。
+- 只给主账号 (role owner, 或母号令牌); 子号, 管理员, 接入 key 一律 `403 forbidden`。例外: `GET /api/v1/probe-prompts` 也给带 `probe:agent` 的探针 key。
+- 只覆盖 Worker 里生成的提示词, 客户端替主人发给 Agent 的文字 (默认任务, 从 issue 开会话; 由服务端下发, 两端不存副本), 以及 Agent GUI 探针发给本机 Agent 的文字 (编排说明, 交接头, 附件降级)。插件自带的 `prompt.md` 归插件, 随插件版本走, 这里改不了 (在 `plugin-task` 的 `{{body}}` 里原样代入, 拼好的全文里只读显示)。
 - 覆盖存在 Durable Object 的 KV 键 `prompt_overrides`, 每条 `{ text, at, by }`; 删掉即回到默认。
 
 ## 2. 文档与写法
 
-按场景分组 (`群 Agent`, `外接令牌机器人`, `提示与报错`, `客户端`), 每条是一份从头读到尾的完整文档:
+按场景分组 (`群 Agent`, `外接令牌机器人`, `提示与报错`, `客户端`, `探针`), 每条是一份从头读到尾的完整文档:
 
 | id | 标题 | 场景 |
 | --- | --- | --- |
@@ -25,11 +25,15 @@
 | `api-errors` | 接口报错 (分节: conflict, expired, feed) | 提示与报错 |
 | `task-templates` | 接入向导: 默认任务 (分节: answer, todo, digest, watch; 节标题是按钮名) | 客户端 |
 | `issue-session` | 从 issue 开会话 (变量 number, title, url, body) | 客户端 |
+| `probe-orch` | 编排说明 (分节: instructions, child, wake) | 探针 |
+| `probe-handoff` | 交接头 (分节: switch, resume, intro, omitted, end) | 探针 |
+| `probe-attachments` | 附件降级 (分节: saved, failed, inline) | 探针 |
 
 - 变量: `{{变量}}` (字母开头, 字母数字下划线)。代入一遍, 代入的值不再扫描。每份声明自己的变量 (名字, 说明, 示例值); `required` 的删了功能就坏 (如登录命令里的密钥)。
 - 条件: `{{#if 变量}} ... {{/if}}`, 取反写 `{{#if !变量}}`, 空串或没给算没有, 可以嵌套。单独占一行的标记连同换行一起去掉。只在文档里有小差别时用 (如插件群, 自动更新开关), 读者要当成不同文档的 (新接入与重新设置, 仅推送) 分开写。
 - 分节: 群通知, 报错, MCP 说明这类各自单独发出的短句写成一份分节文档, 每节以 `## <key> 标题` 开头, 节名不能改, 各节按自己的变量校验。
 - 保存时用 `checkPrompt` 校验: 不能为空, 最多 20000 字, 条件要成对, 不能用没声明的变量, 必填变量都要在, 分节文档每节都要在。
+- 探针组 (`plain`) 只认 `{{变量}}`, 写条件保存时报 `这份只认 {{变量}}, 不能写 {{#if}} 条件`: 探针那边只做代入。
 - 带 `gate` 的四份接入语, 默认正文 (`.md`) 改了要升核心 skill 大号 (`check:plugins`); 运行时覆盖不经这道门禁。
 
 ## 3. 接口
@@ -40,6 +44,7 @@
 | PUT | `/api/v1/prompts/{id}` | 保存覆盖, 体 `{ "text": "..." }`; 与默认一字不差时等于恢复默认。返回 `{ item }` |
 | DELETE | `/api/v1/prompts/{id}` | 恢复默认, 返回 `{ item }`; id 已不在注册表时只清掉那条失效的覆盖, 返回 `{ ok: true }` |
 | GET | `/api/v1/client-prompts` | `ClientPrompts`: `{ tasks: [{ key, label, task }], issue, marks: { mark, fill, keep } }`。`tasks` 是 `task-templates` 生效正文逐节拆开, `issue` 是 `issue-session` 未代入的生效正文 (Web 用 `renderPrompt` 代入), `marks` 是接入语任务段的标题与两种占位 (客户端据此给复制前的提示) |
+| GET | `/api/v1/probe-prompts` | `ProbePrompts`: `{ [提示词 id]: { [节名]: 未代入的生效正文 } }`, 只有探针组。给主账号与带 `probe:agent` 的探针 key; 探针每次连上 Hub 时用自己的 key (`AIOA_TOKEN`) 取一次, 代入 `{{变量}}` 后发给 Agent |
 | GET | `/api/v1/prompt-assembled` | 拼好的全文 `AssembledPrompt`; 不带参数是示例信息流群, `?channel=&key=` 是真实的群 Agent, `?plugin=` 是示例群加已装插件 |
 
 - `PromptItem`: `{ def, default, override?, effective, preview }`。`def` 是 `{ id, title, group, reader, vars, sections?, gate? }`, `effective` 是生效正文 (覆盖或默认), `preview` 是代入示例值的结果。
@@ -59,3 +64,4 @@
 - 改动立刻生效, 不用部署。每次保存或恢复默认都向主账号的 v1 连接广播 `{ "t": "prompts", "item": PromptItem }`。
 - 专属指令的版本是正文的哈希: 覆盖改变了某个群 Agent 的专属指令, 版本就变, 已有的 `guide` 帧, 群里的 "专属指令已更新" 与 `hxaioa guide --ack` 让它重新拉取。接口写成功后服务端马上重算一遍全部 Agent。
 - 接入语没有版本: 改了之后, 主人重新复制接入语发给 Agent 才用上。
+- 探针组: 探针下次连上 Hub (启动, 断线重连, 远程更新) 时取到。探针自带一份默认 (`tools/probe-agent-prompts-default.mjs`, `npm run gen:prompts` 从同一批 `.md` 生成), 连不上 Hub 或取不到 (旧服务端 404, key 缺 `probe:agent`) 时用手上的 (上次取到的或自带的)。

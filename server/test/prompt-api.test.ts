@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PATH_CLIENT_PROMPTS, PATH_PROMPT_ASSEMBLED, PATH_PROMPTS, SETUP_TASK_MARK, type AssembledPrompt, type ClientPrompts, type ChatMeta, type PromptItem, type PromptList } from "@hx-aioa/protocol";
+import { PATH_CLIENT_PROMPTS, PATH_PROBE_PROMPTS, PATH_PROMPT_ASSEMBLED, PATH_PROMPTS, SETUP_TASK_MARK, type AssembledPrompt, type ClientPrompts, type ChatMeta, type ProbePrompts, type PromptItem, type PromptList } from "@hx-aioa/protocol";
 import { guideFor } from "../src/agent-sync";
 import { PluginStore } from "../src/plugins/store";
 import { handleHttp } from "../src/api";
@@ -82,6 +82,25 @@ test("客户端文字: 默认任务按节给, issue 模板原样给, 覆盖后�
   assert.deepEqual(now.tasks[0], { key: "answer", label: "答疑", task: "回答我的问题。" });
   assert.equal(now.issue, "做 #{{number}}");
   assert.equal((await call(OWNER, "PUT", `${PATH_PROMPTS}/task-templates`, { text: "## answer 答疑\n只有一节" })).status, 400);
+});
+
+test("探针文字: 带 probe:agent 的探针 key 按节取未代入的生效正文, 覆盖后跟着变; 别的 key 403, 探针组不收条件", async () => {
+  const { call } = hub();
+  const probe = (scopes: string[]): Principal => ({ owner: false, key: { id: "kp", scopes, channels: [] } as never });
+  for (const who of [memberWho("u_bob"), KEY, probe(["probe"])]) assert.equal((await call(who, "GET", PATH_PROBE_PROMPTS)).status, 403);
+  const agent = probe(["probe", "probe:agent"]);
+  const def = await call(agent, "GET", PATH_PROBE_PROMPTS);
+  assert.equal(def.status, 200);
+  const p = def.body as unknown as ProbePrompts;
+  assert.deepEqual(Object.keys(p), ["probe-orch", "probe-handoff", "probe-attachments"]);
+  assert.equal(p["probe-attachments"]!.saved, '[附带的{{kind}} "{{name}}" 已存到: {{file}}]');
+  assert.match(p["probe-handoff"]!.switch!, /\{\{from\}\}/);
+  const text = PROMPT_DEFAULTS["probe-attachments"].replace("已存到", "放在");
+  assert.equal((await call(OWNER, "PUT", `${PATH_PROMPTS}/probe-attachments`, { text })).status, 200);
+  assert.equal(((await call(agent, "GET", PATH_PROBE_PROMPTS)).body as unknown as ProbePrompts)["probe-attachments"]!.saved, '[附带的{{kind}} "{{name}}" 放在: {{file}}]');
+  const cond = await call(OWNER, "PUT", `${PATH_PROMPTS}/probe-attachments`, { text: text.replace("{{file}}]", "{{#if file}}{{file}}{{/if}}]") });
+  assert.equal(cond.status, 400);
+  assert.match(String(cond.body.error), /不能写 \{\{#if\}\} 条件/);
 });
 
 test("提示词接口: 失效的覆盖在列表里标出, 能按 id 清掉", async () => {
