@@ -72,7 +72,7 @@ export function MentionList({ groups, index, onPick }: { groups: CandidateGroup[
   if (!flat.length) return null;
   const at = flat[index]?.key;
   return (
-    <ul role="listbox" aria-label="@ 选择" className="absolute bottom-full left-0 z-20 mb-2 max-h-80 w-72 max-w-full overflow-y-auto rounded-lg border border-border bg-popover p-1 shadow-md">
+    <ul role="listbox" aria-label="@ 选择" className="absolute bottom-full left-0 z-20 mb-2 max-h-96 w-72 max-w-full overflow-y-auto rounded-lg border border-border bg-popover p-1 shadow-md">
       {groups.map((g) => (
         <Fragment key={g.key}>
           {g.label && (

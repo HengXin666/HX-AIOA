@@ -22,7 +22,7 @@ export function richText(text: string): ReactNode[] {
         ]
       : part.split(MENTION_RE).map((s, j) =>
           j % 2 === 1 ? (
-            <span key={`${i}-${j}`} className="font-medium text-brand">
+            <span key={`${i}-${j}`} className="font-medium text-brand [.bg-primary_&]:text-current [.bg-primary_&]:underline">
               {s}
             </span>
           ) : (

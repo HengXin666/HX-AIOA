@@ -1,4 +1,5 @@
 import type { ProjectsView } from "@hx-aioa/protocol";
+import { useTheme } from "@hx/ui/theme";
 import { Toaster } from "@hx/ui/ui/sonner";
 import { useEffect, useState } from "react";
 import { refresh } from "../../core/auth";
@@ -84,6 +85,12 @@ localStorage.setItem(STORAGE_REFRESH, "mock");
 
 export default function ChatHarness() {
   const [ready, setReady] = useState(false);
+  const { setMode, setAccent } = useTheme();
+  // 截图默认暗色 ink (与 ?mock= 入口一致)
+  useEffect(() => {
+    setMode("dark");
+    setAccent("ink");
+  }, [setMode, setAccent]);
   useEffect(() => {
     const off = presence.attach();
     void refresh()
