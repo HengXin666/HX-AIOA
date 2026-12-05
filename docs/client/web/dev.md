@@ -33,7 +33,7 @@ npm run dev
 | `src/core/hubmedia.ts` | 云 Agent 附件的 Hub 代理地址: 带凭证取成 blob 显示 / 新标签打开, 取不到显示 "云端暂未提供下载" |
 | `src/charts/` | 图表层: `palette.ts` (令牌取色 + 对比度补正, 移植自安卓 `ChartPalette.kt`), `source.ts` (时序缓冲), `timechart.ts` (Canvas 时序图), `TimeSeries.tsx` (图例与悬停提示), `svg.tsx` (迷你图, 环, 热力格) |
 | `src/app/` | hash 路由 (`router.ts`) 与 hooks (`useSyncExternalStore` 订阅 core) |
-| `src/ui/` | 页面与组件: `Shell` (三档布局, 快捷键), `ChatList`, `Conversation` + `Composer` + `MessageItem` / `MessageParts`, `Inspector` (群资料), `CommandPalette`, `Overview`, `Settings`, `resources/` (主机, CF 额度, GitHub) |
+| `src/ui/` | 页面与组件: `Shell` (三档布局, 快捷键), `ChatList`, `Conversation` + `Composer` + `MessageItem` / `MessageParts`, `Inspector` (群聊右栏: 成员, 群公告, 群文件; 设置在 `chat/info/` 群信息页), `CommandPalette`, `Overview`, `Settings`, `resources/` (主机, CF 额度, GitHub) |
 | `public/` | `_headers` 缓存头, `manifest.webmanifest` 与图标 (PWA) |
 
 ## 路由
@@ -47,8 +47,8 @@ npm run dev
 - 链接一律 `target="_blank" rel="noopener noreferrer"`; HTML 卡片放沙箱 iframe, 不给脚本。
 - 不引 `@hx/ui` 根入口和 `effects` `text` `backgrounds` `stage`; 这些目录在 `index.css` 里也排除了扫描。`Spin` 用 `mode="fixed"`。
 - 颜色只用令牌类; 画布颜色从 `charts/palette.ts` 取 (读 `--chart-1..5` 等 CSS 变量)。悬停才出现的按钮加 `[@media(hover:none)]:opacity-100`, 触屏常显。
-- 布局三档: `>=1280px` 侧栏 + 列表 + 详情 (+ 320px 群资料栏), `720-1279px` 图标栏 + 右抽屉, `<720px` 单栏 + 底栏 + 底部抽屉。
-- 快捷键: `Ctrl/⌘+K` 命令面板, `Alt+↑/↓` 切会话, `Esc` 关群资料。
+- 布局三档: `>=1280px` 侧栏 + 列表 + 详情 (+ 320px 群信息右栏), `720-1279px` 图标栏 + 右抽屉, `<720px` 单栏 + 底栏 + 底部抽屉。
+- 快捷键: `Ctrl/⌘+K` 命令面板, `Alt+↑/↓` 切会话, `Esc` 关群信息右栏。
 - Web Push 与 Service Worker 在 `src/core/push.ts` 与 `public/sw.js` (W3); `main.tsx` 与设置页用 `import.meta.glob` 按需加载, 文件不在时不显示 "通知" 一组。
 
 ## 部署

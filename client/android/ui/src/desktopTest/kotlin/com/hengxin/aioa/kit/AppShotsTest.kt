@@ -107,6 +107,11 @@ class AppShotsTest {
     @Test fun 首页_新建() = liuliShot("02-new-sheet") { HomePage(Island.Start) }
     @Test fun 首页_切换项目树() = liuliShot("03-switch-tree") { HomePage(HomeState(Island.Switch, project = SHOT_PROJECT)) }
     @Test fun 首页_切换插件页签() = liuliShot("03-switch-plugins") { HomePage(HomeState(Island.Switch, tab = WsTab.PLUGINS)) }
+    // 页签右侧的筛选 (#415): 星标, 最近, 超长名字截断
+    @Test fun 首页_切换_星标() = liuliShot("03-switch-starred") { HomePage(HomeState(Island.Switch, project = SHOT_PROJECT, filter = WsFilter.STARRED)) }
+    @Test fun 首页_切换_最近() = liuliShot("03-switch-recent") { HomePage(HomeState(Island.Switch, project = SHOT_PROJECT, filter = WsFilter.RECENT)) }
+    @Test fun 首页_切换_长名字() = liuliShot("03-switch-long") { HomePage(HomeState(Island.Switch, project = SHOT_PROJECT, long = true)) }
+    @Test fun 首页_切换_当前在收起的工作区里() = liuliShot("03-switch-collapsed-current") { HomePage(HomeState(Island.Switch, project = SHOT_PROJECT, closed = setOf("w:hxoa"))) }
     // 项目树 (#399): 工作区收起, 点开更多, 每个项目各选中一次, 换图标弹层, 暖色壁纸对照
     @Test fun 首页_项目树_工作区都收起() = liuliShot("04-tree-collapsed") { HomePage(HomeState(Island.Switch, project = SHOT_PROJECT, closed = TREE_WORKSPACES)) }
     @Test fun 首页_项目树_展开更多() = liuliShot("04-tree-more") { HomePage(HomeState(Island.Switch, project = SHOT_PROJECT, expanded = TREE_WORKSPACES)) }

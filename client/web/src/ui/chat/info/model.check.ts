@@ -1,0 +1,78 @@
+// 群聊右栏与群信息页自测: node --import tsx client/web/src/ui/chat/info/model.check.ts (不进应用包)
+import { LEGACY, dangerItems, filesOf, infoBack, infoPath, infoRows, noticeSummary, pageAllowed, parseInfo, placeVisible, railSlots, settingItems, type ChatRole, type InfoWho } from "./model";
+
+let n = 0;
+function ok(cond: unknown, what: string): void {
+  n++;
+  if (!cond) throw new Error(`失败: ${what}`);
+}
+
+const base: InfoWho = { accountOwner: false, dm: false, room: true, mail: false, memo: false, canNotify: true, hasAgents: false, signedIn: true };
+const owner: InfoWho = { ...base, accountOwner: true, role: "owner" };
+const admin: InfoWho = { ...base, role: "admin" };
+const member: InfoWho = { ...base, role: "member" };
+const dm: InfoWho = { ...base, dm: true, room: false };
+const memo: InfoWho = { ...owner, room: false, memo: true, canNotify: false };
+
+// 地址
+ok(parseInfo(["1105"]) === null, "会话本身不是群信息页");
+ok(parseInfo(["1105", "todo"]) === null, "待办不是群信息页");
+ok(parseInfo(["1105", "info"])?.page === null, "群信息页");
+ok(parseInfo(["1105", "info", "settings"])?.page === "settings", "子页");
+ok(parseInfo(["1105", "info", "nope"])?.page === null, "认不得的子页回群信息页");
+ok(infoPath("1105", "files").join("/") === "1105/info/files", "子页路径");
+ok(infoBack("1105", "files").join("/") === "1105/info", "子页返回群信息页");
+ok(infoBack("1105", null).join("/") === "1105", "群信息页返回会话");
+
+// 右栏只放成员用得到的, 不放设置
+ok(railSlots(member).join() === "members,notice,files", "群聊右栏: 成员, 群公告, 群文件");
+ok(railSlots(owner).join() === "members,notice,files", "群主看到的右栏也没有设置");
+ok(railSlots(dm).join() === "peer,files", "单聊右栏: 对方一行与文件");
+
+// 行与子页的可见性
+ok(!infoRows(member).includes("agents"), "没有云 Agent 的群, 成员看不到云 Agent 行");
+ok(infoRows({ ...member, hasAgents: true }).includes("agents"), "有云 Agent 在听时成员能看列表");
+ok(infoRows(owner).includes("agents"), "主人总能接入云 Agent");
+ok(!infoRows(dm).includes("ext") && !infoRows(dm).includes("profile"), "单聊没有本地 Agent 与群资料");
+ok(!infoRows(memo).includes("invite"), "备忘不能邀请");
+ok(!pageAllowed(member, "agents"), "成员直接打开 agents 子页回群信息页");
+ok(pageAllowed(member, "settings"), "人人都有聊天设置");
+
+// 聊天设置按旧右栏的权限
+ok(settingItems(member).join() === "pinned,notify", "成员: 置顶与提醒");
+ok(settingItems(admin).join() === "pinned,notify,listening,typing", "管理员多两项显示开关");
+ok(settingItems(owner).join() === "pinned,notify,listening,typing,feed,ctx", "主人全部");
+ok(!settingItems(memo).includes("ctx") && !settingItems(memo).includes("notify"), "备忘没有提醒与本地 Agent 读取");
+ok(dangerItems(owner).join() === "clear,delete" && dangerItems(memo).join() === "clear", "主人清空与删群, 备忘只能清空");
+ok(dangerItems(member).join() === "leave" && dangerItems(dm).length === 0, "成员退群, 单聊没有危险操作");
+
+// 旧右栏的每一项, 旧代码给谁看, 新位置就还给谁看
+const roles: (ChatRole | undefined)[] = [undefined, "member", "admin", "owner"];
+const flags = [true, false];
+let combos = 0;
+for (const role of roles)
+  for (const accountOwner of flags)
+    for (const dmFlag of flags)
+      for (const mail of flags)
+        for (const memoFlag of flags)
+          for (const canNotify of flags)
+            for (const hasAgents of flags)
+              for (const signedIn of flags) {
+                const w: InfoWho = { accountOwner, role, dm: dmFlag, room: !dmFlag && !memoFlag, mail, memo: memoFlag, canNotify, hasAgents, signedIn };
+                combos++;
+                for (const l of LEGACY) if (l.was(w)) ok(placeVisible(w, l.at), `${l.item} 对 ${JSON.stringify(w)} 仍能找到`);
+              }
+ok(combos === 512, "身份组合全部跑过");
+
+// 群公告摘要
+ok(noticeSummary("  周五 发版\n\n记得 回归 ") === "周五 发版 记得 回归", "合成一行");
+ok(noticeSummary("一二三四五", 3) === "一二三…", "按字形截断");
+ok(noticeSummary(undefined) === "", "没有公告");
+
+// 群文件: 已加载消息里带附件的, 新的在前, 撤回的不算, 同一文件只留最新
+const f = (id: string) => ({ id, name: `${id}.log`, size: 10, mime: "text/plain" });
+const msg = (seq: number, file?: ReturnType<typeof f>, extra: Record<string, unknown> = {}) => ({ seq, ts: seq * 1000, kind: "event", source: { name: "林" }, data: { title: "", ...(file ? { file } : {}) }, ...extra });
+const got = filesOf([msg(1, f("a")), msg(2), msg(3, f("b")), msg(4, f("a")), msg(5, f("c"), { deleted: { mode: "recall" } }), { ...msg(6, f("d")), kind: "metric" }]);
+ok(got.map((g) => `${g.file.id}@${g.seq}`).join() === "a@4,b@3", "群文件按新到旧, 去重, 不含撤回与指标");
+
+console.log(`群信息页自测通过 ${n} 项`);

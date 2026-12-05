@@ -1,11 +1,20 @@
 import { Button } from "@hx/ui/ui/button";
 import { Spin } from "@hx/ui/ui/spin";
-import { lazy, Suspense, useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from "react";
 import { useLayout, type Layout } from "../app/hooks";
 import { useLoc, type AreaId, type Loc } from "../app/router";
 import { SHELL_INSET } from "../core/constants";
 import { newVersion, reloadFresh } from "../core/version";
 import { SidebarInset, SidebarProvider } from "@hx/ui/ui/sidebar";
+import { PageAlerts } from "./shell/PageAlerts";
 import { AppSidebar, TopBar } from "./shell/Sidebar";
 
 export type AreaProps = { loc: Loc; layout: Layout };
@@ -31,27 +40,42 @@ export function Shell() {
   // Agent 工作台自带会话栏 (同 t3code 只有一列侧栏): 进 Agent 栏时外壳侧栏收成图标条, 离开时恢复用户在别处的开关
   const [open, setOpen] = useState(layout === "wide");
   const keep = useRef(open);
-  useEffect(() => setOpen(loc.area === "agent" ? false : keep.current), [loc.area]);
+  useEffect(
+    () => setOpen(loc.area === "agent" ? false : keep.current),
+    [loc.area],
+  );
   const onOpen = (v: boolean) => {
     setOpen(v);
     if (loc.area !== "agent") keep.current = v;
   };
   return (
-    <SidebarProvider open={open} onOpenChange={onOpen} className="h-full min-h-0">
+    <SidebarProvider
+      open={open}
+      onOpenChange={onOpen}
+      className="h-full min-h-0"
+    >
       <AppSidebar area={loc.area} />
-      <SidebarInset className={`min-h-0 min-w-0 overflow-hidden ${SHELL_INSET}`}>
+      <SidebarInset
+        className={`min-h-0 min-w-0 overflow-hidden ${SHELL_INSET}`}
+      >
         <UpdateBar />
         <TopBar area={loc.area} onSearch={() => setPalette(true)} />
         <div className="flex min-h-0 flex-1">
           <Lazy>
             {/* 切栏淡入 (#175) */}
-            <div key={loc.area} className="aioa-fade flex min-h-0 min-w-0 flex-1">
+            <div
+              key={loc.area}
+              className="aioa-fade flex min-h-0 min-w-0 flex-1"
+            >
               <Page loc={loc} layout={layout} />
             </div>
           </Lazy>
         </div>
       </SidebarInset>
-      <Suspense fallback={null}>{palette && <CommandPalette open={palette} onOpenChange={setPalette} />}</Suspense>
+      <PageAlerts />
+      <Suspense fallback={null}>
+        {palette && <CommandPalette open={palette} onOpenChange={setPalette} />}
+      </Suspense>
     </SidebarProvider>
   );
 }
@@ -59,7 +83,11 @@ export function Shell() {
 function usePaletteKey(open: () => void): void {
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") {
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        !e.altKey &&
+        e.key.toLowerCase() === "k"
+      ) {
         e.preventDefault();
         open();
       }

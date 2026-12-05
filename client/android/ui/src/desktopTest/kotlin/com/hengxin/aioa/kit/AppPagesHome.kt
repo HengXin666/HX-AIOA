@@ -111,6 +111,8 @@ data class HomeState(
     // 换图标弹层开着的工作区 (盖在切换弹层的位置)
     val picker: String? = null,
     val tab: WsTab = WsTab.PROJECTS,
+    val filter: WsFilter = WsFilter.ALL,
+    val long: Boolean = false,
     val project: String = DM_PROJECT_ID,
     val swiped: String? = null,
     val bell: String = BELL_COLLAB,
@@ -184,7 +186,7 @@ private fun BoxScope.SheetLayer(sheet: Island, s: HomeState) {
     ) {
         when (sheet) {
             Island.Start -> NewSheetBody()
-            Island.Switch -> s.picker?.let { IconPickerBody(it) } ?: SwitchSheetBody(s.tab, s.project, s.closed, s.expanded)
+            Island.Switch -> s.picker?.let { IconPickerBody(it) } ?: SwitchSheetBody(s.tab, s.project, s.closed, s.expanded, s.filter, s.long)
             Island.Bell -> BellSheetBody(s.bell)
         }
     }
