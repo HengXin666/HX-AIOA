@@ -105,9 +105,8 @@ export function joinedProject(view: ProjectsView, key: string): boolean {
   return findProject(view, key)?.role !== undefined;
 }
 
-/** 本机记的项目还在就用它, 没了退回私聊。 */
-export const resolveCurrent = (view: ProjectsView, wanted: string | null): string =>
-  wanted && (wanted === UNSORTED_PROJECT || findProject(view, wanted)) ? wanted : DM_PROJECT_ID;
+/** 本机记的项目还在就用它, 没了退回私聊; 未归类不是能进入的项目 (#347: 不出现 "未归类")。 */
+export const resolveCurrent = (view: ProjectsView, wanted: string | null): string => (wanted && findProject(view, wanted) ? wanted : DM_PROJECT_ID);
 
 const byOrd = <T extends { ord: number; name: string }>(a: T, b: T) => a.ord - b.ord || a.name.localeCompare(b.name);
 export type WorkspaceNode = { workspace: WorkspaceView; projects: ProjectView[] };

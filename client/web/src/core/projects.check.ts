@@ -43,7 +43,7 @@ const dropped = applyProjects(full, frame({ upsert: { projects: [{ ...dev, chats
 ok(projectKeyOf(dropped, "1105") === UNSORTED_PROJECT && projectKeyOf(full, "1105") === "j:dev", "删群后项目重发, 群从状态消失");
 
 ok(resolveCurrent(full, "j:dev") === "j:dev" && resolveCurrent(rm, "j:qa") === DM_PROJECT_ID && resolveCurrent(full, null) === DM_PROJECT_ID, "当前项目没了退回私聊");
-ok(resolveCurrent(full, UNSORTED_PROJECT) === UNSORTED_PROJECT, "未归类也能进入");
+ok(resolveCurrent(full, UNSORTED_PROJECT) === DM_PROJECT_ID, "未归类不能进入, 退回私聊");
 const tree = workspaceTree(full);
 ok(tree.map((t) => t.workspace.name).join() === "新手村,HX-OA" && tree[1]?.projects.map((p) => p.name).join() === "产品组,开发组,测试组,运营组", "工作区 → 项目按 ord, 私聊不在树里");
 
