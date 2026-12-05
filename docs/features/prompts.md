@@ -33,7 +33,7 @@
 | 大版本提醒 (出现时, 兼容期剩 3 天) | 群 Agent 与主人 | 群里的系统消息 | `group-notices` 的 `major` (改了什么与不更新会少什么的默认是 `core-changes` `core-missing`) |
 | 兼容期已过 | 群 Agent | `409` 报错 | `api-errors` 的 `expired` |
 | 用扩展密钥连待办 MCP | MCP 客户端 | MCP `initialize` 与 `tools/list` | `todo-mcp` |
-| 颁发外接令牌 | 外接机器人 | 主人复制颁发结果里的接入语 | `ctx-grant` |
+| 颁发外接令牌 (#413, 先选产品) | 外接机器人 | 主人在颁发弹层第一步选产品, 第二步复制这个产品的接入语; 产品 → 提示词的表是协议 `CTX_PRODUCT_PROMPT` | `ctx-connect-claude` / `ctx-connect-codex` / `ctx-connect-dsh` / `ctx-connect-omp` / `ctx-connect-hark`; "其他 Agent" 与不传产品的旧客户端用 `ctx-grant` |
 | 接入向导选默认任务 | 群 Agent (经主人) | Web 与安卓的接入向导从 `GET /api/v1/client-prompts` 取, 主人点一条填进任务框, 成了接入语里的每轮任务 | `task-templates` (一节一个按钮) |
 | 从 issue 开会话 | 工作区 Agent | Agent GUI 的 issue 详情 "交给 Agent 做", 同一接口取模板, 网页代入 issue 后预填第一条消息 | `issue-session` |
 | 派子 Agent (编排 MCP `hx-orch`) | 工作区 Agent | MCP `initialize` 的说明, 子 Agent 的开场, 子 Agent 完成后交回主 Agent 的消息; 探针连上 Hub 时从 `GET /api/v1/probe-prompts` 取 | `probe-orch` |

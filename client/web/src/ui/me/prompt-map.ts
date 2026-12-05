@@ -1,4 +1,4 @@
-import type { PromptId } from "@hx-aioa/protocol";
+import { CTX_PRODUCT_PROMPT, CTX_PRODUCTS, type PromptId } from "@hx-aioa/protocol";
 
 // 提示词地图的数据 (#313, docs/features/prompts.md): 泳道是谁, 节点是哪个时刻, 节点里列这个时刻发出的提示词; 画法在 PromptMap.tsx
 export type MapRef = { id: PromptId; sec?: string } | { full: true };
@@ -17,9 +17,9 @@ export const CHIP_H = 24;
 export const MAP_LANES: MapLane[] = [
   { id: "owner", title: "主人", note: "发起", y: 0, h: 104 },
   { id: "group", title: "云 Agent", note: "群密钥, 含插件", y: 104, h: 350 },
-  { id: "bot", title: "本地 Agent", note: "外接令牌", y: 454, h: 124 },
-  { id: "cloud", title: "云 Agent", note: "网关插件", y: 578, h: 116 },
-  { id: "work", title: "工作区 Agent", note: "GUI / hxoa", y: 694, h: 124 },
+  { id: "bot", title: "本地 Agent", note: "外接令牌", y: 454, h: 232 },
+  { id: "cloud", title: "云 Agent", note: "网关插件", y: 686, h: 116 },
+  { id: "work", title: "工作区 Agent", note: "GUI / hxoa", y: 802, h: 124 },
 ];
 
 const X = [112, 290, 468, 646, 824];
@@ -37,11 +37,11 @@ export const MAP_NODES: MapNode[] = [
   { id: "g-round", lane: "group", title: "每轮触发", via: "Agent 自己的定时", x: X[0]!, y: 310, none: ["定时内容写在接入语里", "skill 接法每轮读 skill", "服务端不另发文字"] },
   { id: "g-reject", lane: "group", title: "接口报错", via: "接口报错正文", x: X[2]!, y: 316, refs: [{ id: "api-errors", sec: "feed" }, { id: "api-errors", sec: "conflict" }, { id: "api-errors", sec: "expired" }] },
   { id: "g-mcp", lane: "group", title: "连待办 MCP", via: "扩展密钥, tools/list", x: X[4]!, y: 316, refs: [{ id: "todo-mcp" }] },
-  { id: "b-grant", lane: "bot", title: "主人颁发令牌, 接入", via: "主人复制给它一次", x: X[0]!, y: 474, refs: [{ id: "ctx-grant" }] },
+  { id: "b-grant", lane: "bot", title: "主人选产品, 颁发令牌", via: "主人复制给它一次", x: X[0]!, y: 474, refs: CTX_PRODUCTS.map((p) => ({ id: CTX_PRODUCT_PROMPT[p] })) },
   { id: "b-at", lane: "bot", title: "被 @", via: "ctx listen 触发包", x: X[1]!, y: 474, none: ["触发包是数据", "触发, 引用链, 前文"] },
-  { id: "c-chat", lane: "cloud", title: "主人打字, 一问一答", via: "网关转发", x: X[0]!, y: 594, none: ["原样转发主人的话", "不登记提示词"] },
-  { id: "w-run", lane: "work", title: "不需要提示词", via: "主人直接对话", x: X[0]!, y: 712, none: ["读工作区的 AGENTS.md", "探针只加编排用的文字"] },
-  { id: "w-issue", lane: "work", title: "从 issue 开会话", via: "预填第一条消息", x: X[1]!, y: 712, refs: [{ id: "issue-session" }] },
+  { id: "c-chat", lane: "cloud", title: "主人打字, 一问一答", via: "网关转发", x: X[0]!, y: 702, none: ["原样转发主人的话", "不登记提示词"] },
+  { id: "w-run", lane: "work", title: "不需要提示词", via: "主人直接对话", x: X[0]!, y: 820, none: ["读工作区的 AGENTS.md", "探针只加编排用的文字"] },
+  { id: "w-issue", lane: "work", title: "从 issue 开会话", via: "预填第一条消息", x: X[1]!, y: 820, refs: [{ id: "issue-session" }] },
 ];
 
 export const MAP_EDGES: MapEdge[] = [
