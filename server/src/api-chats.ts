@@ -21,6 +21,8 @@ import {
   QUERY_SLIM,
   QUERY_LIMIT,
   QUERY_SINCE,
+  QUERY_UNREAD_AFTER,
+  UNREAD_COUNT_MAX,
   globMatch,
   AGENT_MODES,
   type AgentJob,
@@ -29,6 +31,7 @@ import {
   type ChatAgent,
   type ChatCleared,
   type ChatMeta,
+  type ChatPage,
   type Envelope,
   type OnboardResult,
   type Scope,
@@ -85,8 +88,12 @@ function chatMessages(c: ReqCtx): Response {
   // before: 向前翻页, 群键与客户端一致 (没写 channel 的按来源名, 本机发出的归备忘)
   const before = c.url.searchParams.get(QUERY_BEFORE);
   if (before !== null) {
-    const messages = c.core.store.groupBefore(channel, clampInt(before, 1, Number.MAX_SAFE_INTEGER), limit);
-    return json({ messages: out(messages), head: c.core.store.head() });
+    const bound = clampInt(before, 1, Number.MAX_SAFE_INTEGER);
+    const messages = c.core.store.groupBefore(channel, bound, limit);
+    const page: ChatPage = { messages: out(messages), head: c.core.store.head() };
+    const after = c.url.searchParams.get(QUERY_UNREAD_AFTER);
+    if (after !== null) page.unreadBefore = c.core.store.unreadBetween(channel, clampInt(after, 0, Number.MAX_SAFE_INTEGER), messages[0]?.seq ?? bound, authorOf(c.core, c.who) ?? "", UNREAD_COUNT_MAX);
+    return json(page);
   }
   const since = clampInt(c.url.searchParams.get(QUERY_SINCE), 0, Number.MAX_SAFE_INTEGER);
   notePoll(c.core, c.who, channel);

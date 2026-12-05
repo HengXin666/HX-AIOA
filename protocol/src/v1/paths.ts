@@ -55,6 +55,8 @@ export const PATH_FILE_COMMIT = `${API_V1}/files/{id}/commit`;
 
 export const QUERY_KIND = "kind";
 export const QUERY_BEFORE = "before";
+// unreadAfter=<已读 seq>: 群消息翻页时一并报这一页之前的未读条数 (ChatPage.unreadBefore)
+export const QUERY_UNREAD_AFTER = "unreadAfter";
 // slim=1: 去掉 data.html (换成 htmlBytes), 给只看文字的 Agent 省流量
 export const QUERY_SLIM = "slim";
 export const QUERY_STATE = "state";

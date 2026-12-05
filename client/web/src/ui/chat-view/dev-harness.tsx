@@ -1,4 +1,4 @@
-import { QUERY_BEFORE, QUERY_LIMIT, type ProjectsView, type TaskSnapshot } from "@hx-aioa/protocol";
+import { QUERY_BEFORE, QUERY_LIMIT, QUERY_UNREAD_AFTER, type ProjectsView, type TaskSnapshot } from "@hx-aioa/protocol";
 import { useTheme } from "@hx/ui/theme";
 import { Toaster } from "@hx/ui/ui/sonner";
 import { TooltipProvider } from "@hx/ui/ui/tooltip";
@@ -142,7 +142,12 @@ function route(url: URL): unknown {
   if (path.includes("/messages")) {
     const before = Number(url.searchParams.get(QUERY_BEFORE)) || Number.MAX_SAFE_INTEGER;
     const older = MESSAGES.filter((m) => m.seq < before);
-    return { messages: older.slice(-(Number(url.searchParams.get(QUERY_LIMIT)) || older.length)), head: seq };
+    const page = older.slice(-(Number(url.searchParams.get(QUERY_LIMIT)) || older.length));
+    const after = url.searchParams.get(QUERY_UNREAD_AFTER);
+    if (after === null) return { messages: page, head: seq };
+    const bound = page[0]?.seq ?? before;
+    const unreadBefore = MESSAGES.filter((m: { seq: number; by?: string; deleted?: unknown }) => m.seq > Number(after) && m.seq < bound && m.by !== ME.id && !m.deleted).length;
+    return { messages: page, head: seq, unreadBefore };
   }
   const ws = /\/workspaces\/([^/]+)\/members$/.exec(path);
   if (ws) return { members: (WS_MEMBERS[decodeURIComponent(ws[1]!)] ?? []).map((member) => ({ member, role: "member", joined: NOW })) };

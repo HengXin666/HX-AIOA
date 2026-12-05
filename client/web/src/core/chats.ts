@@ -7,8 +7,10 @@ import {
   QUERY_KIND,
   QUERY_LIMIT,
   QUERY_SINCE,
+  QUERY_UNREAD_AFTER,
   USER_SOURCE_PREFIX,
   type ChatMeta,
+  type ChatPage,
   type ChatPatch,
   type Envelope,
 } from "@hx-aioa/protocol";
@@ -19,10 +21,11 @@ import { Emitter } from "./emitter";
 import { link, type Frame } from "./link";
 import { upload } from "./files";
 import { Outbox } from "./outbox";
+import { seenOf, unreadState, type UnreadGap } from "./unread";
 
 export type Message = Exclude<Envelope, { kind: "metric" }>;
-// synced: 已和服务端最新一页对过; 之前显示的是本地缓存
-export type Thread = { items: Message[]; loaded: boolean; more: boolean; synced: boolean };
+// synced: 已和服务端最新一页对过; 之前显示的是本地缓存; gap: 服务端报的本地最早一条之前的未读
+export type Thread = { items: Message[]; loaded: boolean; more: boolean; synced: boolean; gap?: UnreadGap };
 type Snapshot = { chats: ChatMeta[]; last: Record<string, Message | undefined>; version: number };
 type CachedList = { chats: ChatMeta[]; etag: string | null; last: Record<string, Message | undefined> };
 
@@ -86,12 +89,12 @@ class ChatStore {
     return this.head;
   }
 
-  // 未读条数: 本地有的消息里数; 数不出来 (没缓存) 但有新消息时返回 -1 只显示圆点
+  // 未读条数, 与会话内浮条同一算法; 没缓存但有新消息时返回 -1 只显示圆点
   unread(c: ChatMeta): number {
     const read = c.read ?? 0;
     const t = this.threads.get(c.channel);
     const me = currentUser()?.id;
-    if (t?.items.length) return t.items.filter((m) => m.seq > read && !m.deleted && m.by !== me).length;
+    if (t?.items.length) return unreadState(t.items.map((m) => seenOf(m, me)), read, t.more, t.gap).count;
     const last = this.snap.last[c.channel];
     return last && last.seq > read && last.by !== me ? -1 : 0;
   }
@@ -106,13 +109,16 @@ class ChatStore {
   }
 
   async loadThread(channel: string): Promise<void> {
+    // 页前未读按打开那一刻的已读位置数: 打开会话随即把已读推到最新, 所以在等缓存之前取; 往前翻页沿用第一页的
+    const early = this.threads.get(channel)?.gap?.after ?? this.readOf(channel);
     await this.ready;
+    const after = early ?? this.readOf(channel);
     const t = this.threads.get(channel);
     if (t?.synced && !t.more) return;
     const older = Boolean(t?.synced && t.items.length);
     const before = older ? posOf(t!.items[0]!) : Number.MAX_SAFE_INTEGER;
-    const url = `${fill(PATH_CHAT_MESSAGES, channel)}?${QUERY_BEFORE}=${before}&${QUERY_LIMIT}=${PAGE_SIZE}`;
-    const r = await apiRaw<{ messages: Envelope[]; head: number }>(url);
+    const unreadQ = after === undefined ? "" : `&${QUERY_UNREAD_AFTER}=${after}`;
+    const r = await apiRaw<ChatPage>(`${fill(PATH_CHAT_MESSAGES, channel)}?${QUERY_BEFORE}=${before}&${QUERY_LIMIT}=${PAGE_SIZE}${unreadQ}`);
     const got = (r.data?.messages ?? []).filter((m): m is Message => m.kind !== "metric" && m.deleted?.mode !== "delete" && !this.isHidden(m));
     const full = got.length >= PAGE_SIZE;
     const have = this.threads.get(channel)?.items ?? [];
@@ -123,7 +129,8 @@ class ChatStore {
       const lastSeq = got[got.length - 1]!.seq;
       keep = full ? have.filter((m) => m.seq >= first) : have.filter((m) => m.seq > lastSeq);
     }
-    this.threads.set(channel, { items: mergeSeq(got, keep), loaded: true, more: full, synced: true });
+    const n = r.data?.unreadBefore;
+    this.threads.set(channel, { items: mergeSeq(got, keep), loaded: true, more: full, synced: true, ...(after !== undefined && n !== undefined ? { gap: { after, n } } : {}) });
     this.saveThread(channel);
     this.bump();
   }
@@ -269,6 +276,10 @@ class ChatStore {
   }
 
   private key = (k: string) => `u:${this.uid}:${k}`;
+  private readOf = (channel: string): number | undefined => {
+    const c = this.meta(channel);
+    return c ? (c.read ?? 0) : undefined;
+  };
   private isHidden = (m: Envelope): boolean => this.hidden.has(posOf(m as Message));
 
   // 先把上次的列表与每个群最近的消息读出来, 首屏不等网络
