@@ -9,7 +9,7 @@ import { EXTERNAL } from "../core/constants";
 const BundleView = lazy(() => import("./chat/BundleView"));
 
 const URL_RE = /(https?:\/\/[^\s<>"']+)/g;
-const MENTION_RE = /(@[^\s@,.!?，。!?]+)/g;
+export const MENTION_RE = /(@[^\s@,.!?，。!?]+)/g;
 
 // 站内一律新标签页打开, 不内嵌浏览器 (见 docs/design/web-arch.md 第 5 节); @ 提及加粗着色
 export function richText(text: string): ReactNode[] {

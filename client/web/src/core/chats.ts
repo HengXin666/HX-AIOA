@@ -57,6 +57,8 @@ class ChatStore {
   private ready: Promise<void> = Promise.resolve();
   private uid = "";
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
+  // 只在本机删掉的消息位置 (安卓 hideLocal): 翻页, 补拉, 推送都不再显示
+  private hidden = new Set<number>();
 
   snapshot = (): Snapshot => this.snap;
   thread = (channel: string): Thread | undefined => this.threads.get(channel);
@@ -110,7 +112,7 @@ class ChatStore {
     const before = older ? posOf(t!.items[0]!) : Number.MAX_SAFE_INTEGER;
     const url = `${fill(PATH_CHAT_MESSAGES, channel)}?${QUERY_BEFORE}=${before}&${QUERY_LIMIT}=${PAGE_SIZE}`;
     const r = await apiRaw<{ messages: Envelope[]; head: number }>(url);
-    const got = (r.data?.messages ?? []).filter((m): m is Message => m.kind !== "metric" && m.deleted?.mode !== "delete");
+    const got = (r.data?.messages ?? []).filter((m): m is Message => m.kind !== "metric" && m.deleted?.mode !== "delete" && !this.isHidden(m));
     const full = got.length >= PAGE_SIZE;
     const have = this.threads.get(channel)?.items ?? [];
     let keep = have;
@@ -148,6 +150,21 @@ class ChatStore {
     );
   }
 
+  // 非管理员删除 = 只从本机删 (#416): 不发服务端, 群里别人照样能看到
+  hideLocal(channel: string, seqs: number[]): void {
+    for (const s of seqs) this.hidden.add(s);
+    const t = this.threads.get(channel);
+    if (t) {
+      this.threads.set(channel, { ...t, items: t.items.filter((m) => !this.isHidden(m)) });
+      this.saveThread(channel);
+    }
+    const last = this.snap.last[channel];
+    if (last && this.isHidden(last)) this.snap = { ...this.snap, last: { ...this.snap.last, [channel]: this.threads.get(channel)?.items.at(-1) } };
+    if (this.uid) void cachePut(this.key("hidden"), [...this.hidden]);
+    this.saveList();
+    this.bump();
+  }
+
   send(channel: string, text: string, extra: { reply?: Message; mentions?: string[] } = {}): void {
     this.outbox.send(channel, text, extra);
   }
@@ -160,7 +177,7 @@ class ChatStore {
     const last = { ...this.snap.last };
     for (const ev of r.data?.events ?? []) {
       const g = groupOf(ev);
-      if (g && ev.kind !== "metric" && !ev.deleted && (last[g]?.seq ?? 0) < ev.seq) last[g] = ev;
+      if (g && ev.kind !== "metric" && !ev.deleted && !this.isHidden(ev) && (last[g]?.seq ?? 0) < ev.seq) last[g] = ev;
     }
     this.snap = { ...this.snap, last, version: this.snap.version + 1 };
     this.saveList();
@@ -204,7 +221,7 @@ class ChatStore {
   private onEvent(ev: Envelope): void {
     if (ev.seq > this.head) this.head = ev.seq;
     const g = groupOf(ev);
-    if (!g || ev.kind === "metric") return;
+    if (!g || ev.kind === "metric" || this.isHidden(ev)) return;
     if (ev.cid) this.outbox.arrived(ev.cid);
     const t = this.threads.get(g);
     if (t) {
@@ -247,17 +264,19 @@ class ChatStore {
   }
 
   private key = (k: string) => `u:${this.uid}:${k}`;
+  private isHidden = (m: Envelope): boolean => this.hidden.has(posOf(m as Message));
 
   // 先把上次的列表与每个群最近的消息读出来, 首屏不等网络
   private async restore(): Promise<void> {
     if (!this.uid) return;
+    for (const s of (await cacheGet<number[]>(this.key("hidden"))) ?? []) this.hidden.add(s);
     const list = await cacheGet<CachedList>(this.key("chats"));
     if (!list) return;
     this.etag = list.etag;
     const last = { ...list.last };
     await Promise.all(
       list.chats.map(async (c) => {
-        const items = await cacheGet<Message[]>(this.key(`t:${c.channel}`));
+        const items = (await cacheGet<Message[]>(this.key(`t:${c.channel}`)))?.filter((m) => !this.isHidden(m));
         if (!items?.length || this.threads.has(c.channel)) return;
         this.threads.set(c.channel, { items, loaded: false, more: true, synced: false });
         const end = items[items.length - 1]!;
@@ -302,6 +321,7 @@ class ChatStore {
     for (const t of this.timers.values()) clearTimeout(t);
     this.timers.clear();
     this.threads.clear();
+    this.hidden.clear();
     this.outbox.clear();
     this.snap = { chats: [], last: {}, version: this.snap.version + 1 };
     this.etag = null;

@@ -47,7 +47,8 @@
 - 两种 Agent (#399, 主人 2026-12-05 定名): 云 Agent 是 Agent 助理模式, 群主用群密钥接入 (长期 key, `chat-agent/next`); 本地 Agent 是成员在自己电脑上跑的 Codex, Claude Code 等, 用自己颁发的外接令牌 (临时令牌, `hxaioa ctx listen`)。用词与消息上的身份标 ("云 Agent" / "本地 Agent · 谁的") 在 `ui/chat/agent-kinds.ts` (云 Agent 一词即 `core/constants.ts` 的 `CLOUD_AGENT_LABEL`, 总览与群资料同用; 自测 `agent-kinds.check.ts`), 令牌页仍叫 "外接令牌", 插件页的 "群 Agent" 未改。@ 选择器按这里分组 (下一条 #351 的分组说法以此为准): 全体, 云 Agent (备注 群主接入), 本地 Agent (备注只写谁颁发), 成员按工作区; 群资料本地 Agent 段常驻, 首行 "我的本地 Agent" (`chat/MyLocalAgent.tsx`) 一键去 `#/me/ctx/issue:<群>` 颁发并预填本群。
 - 群内 Agent 协作 (#351): 引用即 @ (`ui/chat/quote-mention.ts`, 与安卓 `quoteMention` 同规则: 自己不带, 人带账号 id, 外接机器人带 `ctx:<id>`, 群 Agent 带 `agent:<keyId>`; 插进输入框可删, 换引用或取消引用时换掉), @ 选择器 (`ui/chat/mention-groups.ts`: 全体与群 Agent, `canMention` 的外接机器人, 成员按工作区分组, 一人多工作区各出现一次), 状态行 `ctx:` 写 "处理中", 页头 "在读" (`ui/chat/bot-presence.ts`); 自测 `collab.check.ts`。
 - 群聊右栏与群信息页 (#412, 对标企业微信; 主人 2026-12-05: 右栏不放设置, 放人数, 群公告, 群文件): 右栏 `ui/Inspector.tsx` 是插槽, 从上到下按 `ui/chat/info/model.ts` 的 `railSlots` 登记 (群成员: 人数 + 紧凑列表分页; 群公告: 摘要, 点开到 `profile` 子页看全文; 群文件: 最近几个, "全部" 到 `files` 子页; 单聊只有对方一行与文件), 以后加内容登记一条, 不改外框; 页头 "更多" 进群信息页 `#/chat/<群>/info` (`ui/chat/info/InfoPage.tsx`, 画在消息栏详情区, 打开时不显示右栏), 子页 `#/chat/<群>/info/<members|profile|agents|ext|settings|invite|files>`, 返回逐级退, 右上关掉回会话。行与子页按身份的可见性, 聊天设置里的开关, 底部危险操作, 旧右栏每一项的新位置 (`LEGACY`) 都是 `model.ts` 的纯函数, 自测 `model.check.ts` 核对旧右栏的每一项对同样的人仍能找到。群文件没有服务端接口: 取本群已加载消息里带 `data.file` 的 (与安卓群文件同源), 子页可往前取更早的消息。
-- 截图自检: 群聊 `/?chatmock` (`ui/chat-view/dev-harness.tsx`, 默认暗色 ink; 外接机器人回帖, 处理中, 在读, 引用机器人; `&rail` 带右栏, `&info` 群信息页, `&info=<子页>` 子页, `&theme=light` 浅色; `&join` 看 "发言即加入"; 未读 `&unread=8`, 未读超过一页 `&unread=70`, 往上翻时来新消息 `&incoming=3`), 云 Agent `/?camock`。
+- 群消息正文 (#416): `ui/chat/MessageText.tsx` 用 HX-UI `Markdown` (对照安卓 `chat/Markdown.kt`), @ 提及由 remark 插件包成 span 着色 (代码与链接里的不算; HX-UI 白名单去掉 class, 样式在 span 组件上补), 自测 `message-text.check.tsx`。消息操作 (菜单, 快捷条, 多选条) 按群身份 `meta.role` 走 `ui/chat/msg-perms.ts` (对照安卓 `canRecall` / `GroupHandler.actions`): 撤回 = 自己 2 分钟内或群管理员 / 主账号随时; 删除 = 管理员删所有人的, 其他人只删本机 (`chats.hideLocal`, 存本机缓存); 收藏与存网盘的接口 (`PATH_FAVORITE` `PATH_DRIVE_SAVE`) 服务端只收主账号, 子号先不给; 自测 `msg-perms.check.ts`。
+- 截图自检: 群聊 `/?chatmock` (`ui/chat-view/dev-harness.tsx`, 默认暗色 ink; `&md` 加 Markdown 消息, `&as=member` 我是子号且只是群成员; 外接机器人回帖, 处理中, 在读, 引用机器人; `&rail` 带右栏, `&info` 群信息页, `&info=<子页>` 子页, `&theme=light` 浅色; `&join` 看 "发言即加入"; 未读 `&unread=8`, 未读超过一页 `&unread=70`, 往上翻时来新消息 `&incoming=3`), 云 Agent `/?camock`。
 
 ## 项目与提醒 (#259 #266 #345)
 
@@ -127,6 +128,7 @@ cd client/web && for f in src/core/projects.check.ts src/core/notify.check.ts sr
 cd client/web && node --import tsx src/ui/chat/collab.check.ts  # 引用即 @, @ 分组, 处理中与在读 (#351)
 cd client/web && node --import tsx src/core/bell-model.check.ts  # 铃铛两道 (#270)
 cd client/web && node --import tsx src/ui/kit/avatar.check.tsx  # 头像兜底只有吉祥物图 (#394)
+cd client/web && node --import tsx src/ui/chat/msg-perms.check.ts && node --import tsx src/ui/chat/message-text.check.tsx  # 消息操作权限与 Markdown 正文 (#416)
 npm run build -w client/web
 ```
 

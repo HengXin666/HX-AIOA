@@ -10,7 +10,8 @@ import { faces } from "../core/faces";
 import { Composer } from "./Composer";
 import type { ForwardMode } from "./chat/ForwardDialog";
 import { PROFILE_DM, PROFILE_GROUP } from "./chat/ProfileParts";
-import { SelectBar } from "./chat/SelectBar";
+import { DeleteConfirm, SelectBar } from "./chat/SelectBar";
+import { deleteKind } from "./chat/msg-perms";
 import { MessageItem, PendingItem, type MessageActions } from "./MessageItem";
 import { DEFAULT_TODO_GROUP } from "../core/todos";
 import { useTodoDetail, useTodosIf } from "./todo/actions";
@@ -35,6 +36,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   const [reply, setReply] = useState<Message | null>(null);
   const [selected, setSelected] = useState<Set<number> | null>(null);
   const [fwd, setFwd] = useState<Fwd | null>(null);
+  const [removing, setRemoving] = useState<Message | null>(null);
 
   useFaces();
   useEffect(() => {
@@ -89,6 +91,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
           else next.add(m.seq);
           return next;
         }),
+      onDelete: (m) => setRemoving(m),
     }),
     [],
   );
@@ -99,7 +102,9 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   const bots = useChatBots(channel);
   const listeningNames = pres.listening.map((l) => l.name);
   const subline = [meta?.members ? `${meta.members} 人` : "", pres.listening.length ? `${pres.listening.map((l) => l.name).join(", ")} 在听` : "", readersLine(bots)].filter(Boolean).join(" · ");
+  // 操作权限按群身份 (#416, 对照安卓 GroupHandler.actions); 主账号在服务端也算所有群的管理员
   const owner = me?.role === "owner";
+  const role = meta?.role;
   // 待办 (点子待办插件): 消息下挂它生出来的待办, 顶栏进本群看板; 按账号独享 (#200), 各看各的, 没启用时接口 404 就是空表
   const allTodos = useTodosIf(true);
   const bySrc = useMemo(() => todosBySrc(allTodos, channel), [allTodos, channel]);
@@ -151,6 +156,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
                 <MessageItem
                   m={m}
                   mine={mine}
+                  role={role}
                   owner={owner}
                   act={act}
                   selecting={selected !== null}
@@ -170,11 +176,12 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
       </ChatScroll>
       <ChatStatusLine>{typingLine(typing)}</ChatStatusLine>
       {selected ? (
-        <SelectBar items={picked} owner={owner} onForward={(mode) => setFwd({ items: picked, mode })} onDone={() => setSelected(null)} />
+        <SelectBar channel={channel} items={picked} can={{ favorite: owner, delete: deleteKind(role, owner) }} onForward={(mode) => setFwd({ items: picked, mode })} onDone={() => setSelected(null)} />
       ) : (
         <Composer key={channel} channel={channel} meta={meta} reply={reply} onClearReply={() => setReply(null)} />
       )}
       {todoDetail}
+      {removing && <DeleteConfirm open channel={channel} items={[removing]} kind={deleteKind(role, owner)} onDone={() => setRemoving(null)} />}
       {fwd && (
         <Suspense fallback={null}>
           <ForwardDialog
