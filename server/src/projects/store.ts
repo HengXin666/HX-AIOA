@@ -17,13 +17,13 @@ type PlaceRole = ProjectRole;
 
 export type Member = { member: string; role: PlaceRole; joined: number };
 type WorkspaceRow = { id: string; name: string; create_project: string; builtin: number; created: number; ord: number; icon: string | null };
-type ProjectRow = { id: string; workspace: string; name: string; access: string; status: string; created_by: string; created: number; ord: number };
+type ProjectRow = { id: string; workspace: string; name: string; access: string; status: string; created_by: string; created: number; ord: number; icon: string | null };
 
 export const NOVICE: Workspace = { id: NOVICE_WORKSPACE_ID, name: NOVICE_WORKSPACE_NAME, createProject: "none", builtin: true, ord: 0 };
 
 const roleOf = (r: { role: string } | undefined): PlaceRole | undefined => (r ? (r.role === ROLE_ADMIN ? ROLE_ADMIN : ROLE_MEMBER) : undefined);
 const toWorkspace = (r: WorkspaceRow): Workspace => ({ id: r.id, name: r.name, createProject: r.create_project as Workspace["createProject"], builtin: !!r.builtin, ord: r.ord, ...(r.icon ? { icon: r.icon } : {}) });
-const toProject = (r: ProjectRow): Project => ({ id: r.id, workspace: r.workspace, name: r.name, access: r.access as Project["access"], status: r.status as Project["status"], createdBy: r.created_by, created: r.created, ord: r.ord });
+const toProject = (r: ProjectRow): Project => ({ id: r.id, workspace: r.workspace, name: r.name, access: r.access as Project["access"], status: r.status as Project["status"], createdBy: r.created_by, created: r.created, ord: r.ord, ...(r.icon ? { icon: r.icon } : {}) });
 const roleMap = (rows: { k: string; role: string }[]) => new Map(rows.map((r) => [r.k, roleOf(r)!]));
 
 // 工作区, 项目与成员 (#259); 域, 群位置与项目邀请在 PlaceStore, 群成员的合并在 RoomStore
@@ -74,9 +74,11 @@ export class ProjectStore extends PlaceStore {
     this.sql.exec("DELETE FROM workspace WHERE id = ?", id);
   }
 
-  patchProject(id: string, p: Partial<Pick<Project, "name" | "access" | "status" | "ord">>): void {
+  // icon: undefined 不动, null 清掉
+  patchProject(id: string, p: Partial<Pick<Project, "name" | "access" | "status" | "ord">> & { icon?: string | null }): void {
     const cur = this.project(id);
-    if (cur) this.sql.exec("UPDATE project SET name = ?, access = ?, status = ?, ord = ? WHERE id = ?", p.name ?? cur.name, p.access ?? cur.access, p.status ?? cur.status, p.ord ?? cur.ord, id);
+    const icon = p.icon === undefined ? (cur?.icon ?? null) : p.icon;
+    if (cur) this.sql.exec("UPDATE project SET name = ?, access = ?, status = ?, ord = ?, icon = ? WHERE id = ?", p.name ?? cur.name, p.access ?? cur.access, p.status ?? cur.status, p.ord ?? cur.ord, icon, id);
   }
 
   /** 删项目连同成员, 邀请, 域与其提醒; 群回到未归类, 返回这些群。 */
