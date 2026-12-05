@@ -32,6 +32,7 @@ import { QuotaBadge } from "./Quota";
 import type { Live } from "./AccountList";
 import { RUN_TEXT } from "./runs";
 import type { StreamState } from "./stream";
+import { NotifyToggle } from "./NotifyToggle";
 import { TextDialog } from "./TextDialog";
 import { useGated } from "./gate";
 import { keepShown, useOlder, withOlder } from "./history";
@@ -445,6 +446,7 @@ export function Conversation({
         }
         actions={
           <>
+            <NotifyToggle gateway={gateway} />
             <SessionPicker projects={projects} session={session} liveText={liveText} onSession={onSession} onDelete={remove} onNew={() => setCreating(true)} />
             {onInfo && (
               <Button size="icon-sm" variant="ghost" aria-label="账号信息" onClick={onInfo}>

@@ -99,6 +99,9 @@ const RUNS = [
   { messageId: "m7", accountId: "acc_2", projectId: "p_2", text: "写本周周报", at: NOW - 40 * MIN, status: "done", doneAt: NOW - 38 * MIN },
 ];
 
+// 后台提醒开关 (#416): POST /notify 来回切
+const NOTIFY = { on: true };
+
 function route(path: string, method: string): unknown {
   if (path.endsWith("/auth/refresh")) return { access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user: { id: "u1", name: "hx", display: "HX" } };
   if (path.includes("/hxoa")) {
@@ -116,7 +119,8 @@ function route(path: string, method: string): unknown {
   const p = path.replace(/^.*\/cloud-agent/, "");
   // lab 账号模拟 Hark 的 403 (出口 IP 被拦)
   if (p.includes("/accounts/acc_3/projects")) throw Object.assign(new Error("Hark API error 403"), { status: 403 });
-  if (p === "/gateways") return { gateways: [{ id: GW, name: "VPS", base: "https://botark.example.com", at: NOW, notify: { enabled: true, id: "wh_1" } }] };
+  if (p === "/gateways") return { gateways: [{ id: GW, name: "VPS", base: "https://botark.example.com", at: NOW, notify: { enabled: NOTIFY.on, id: "wh_1" } }] };
+  if (p.endsWith("/notify") && method === "POST") return { enabled: (NOTIFY.on = !NOTIFY.on), id: "wh_1" };
   if (p.endsWith("/accounts"))
     return {
       groups: [
