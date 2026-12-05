@@ -33,8 +33,9 @@ private const val MOTION_OUT = "$OUT/motion"
 private const val WALL_DIM = 0.35f
 
 /** v9 首页 (#256) 的场景: 只有深色, 铺内置壁纸, 主色从壁纸取 (同 App MainActivity 的 WallpaperHost + 琉璃取色); 内部页截图也用它。 */
-internal fun appLiuliScene(page: @Composable () -> Unit): ImageComposeScene {
-    val wall = liuliDefaultWallpaper((W * SCALE).toInt(), (H * SCALE).toInt())
+internal fun appLiuliScene(warm: Boolean = false, page: @Composable () -> Unit): ImageComposeScene {
+    // warm: 换一张差异很大的暖色亮壁纸, 看琉璃控件是否跟着背景变 (#399 验收)
+    val wall = if (warm) warmWallpaper((W * SCALE).toInt(), (H * SCALE).toInt()) else liuliDefaultWallpaper((W * SCALE).toInt(), (H * SCALE).toInt())
     val palette = liuliPalette(liuliSource(wall))
     return ImageComposeScene((W * SCALE).toInt(), (H * SCALE).toInt(), Density(SCALE)) {
         CompositionLocalProvider(LocalDensity provides Density(SCALE)) {
@@ -67,7 +68,7 @@ class AppShotsTest {
         }
     }
 
-    private fun liuliScene(page: @Composable () -> Unit): ImageComposeScene = appLiuliScene(page)
+    private fun liuliScene(page: @Composable () -> Unit): ImageComposeScene = appLiuliScene(page = page)
 
     private fun ImageComposeScene.settle(from: Long = 0L): Long {
         var t = from
@@ -77,9 +78,9 @@ class AppShotsTest {
 
     private fun ImageComposeScene.save(file: File, at: Long) = file.writeBytes(render(at * 1_000_000).encodeToData(EncodedImageFormat.PNG)!!.bytes)
 
-    private fun liuliShot(name: String, page: @Composable () -> Unit) {
+    private fun liuliShot(name: String, warm: Boolean = false, page: @Composable () -> Unit) {
         val out = File(OUT).apply { mkdirs() }
-        val scene = liuliScene(page)
+        val scene = appLiuliScene(warm, page)
         scene.save(File(out, "$name-dark.png"), scene.settle())
         scene.close()
     }
@@ -106,7 +107,15 @@ class AppShotsTest {
     @Test fun 首页_新建() = liuliShot("02-new-sheet") { HomePage(Island.Start) }
     @Test fun 首页_切换项目树() = liuliShot("03-switch-tree") { HomePage(HomeState(Island.Switch, project = SHOT_PROJECT)) }
     @Test fun 首页_切换插件页签() = liuliShot("03-switch-plugins") { HomePage(HomeState(Island.Switch, tab = WsTab.PLUGINS)) }
-    @Test fun 首页_星标树() = liuliShot("04-starred-tree") { HomePage(HomeState(Island.Switch, filter = WsFilter.STARRED)) }
+    // 项目树 (#399): 工作区收起, 点开更多, 每个项目各选中一次, 换图标弹层, 暖色壁纸对照
+    @Test fun 首页_项目树_工作区都收起() = liuliShot("04-tree-collapsed") { HomePage(HomeState(Island.Switch, project = SHOT_PROJECT, closed = TREE_WORKSPACES)) }
+    @Test fun 首页_项目树_展开更多() = liuliShot("04-tree-more") { HomePage(HomeState(Island.Switch, project = SHOT_PROJECT, expanded = TREE_WORKSPACES)) }
+    @Test fun 首页_项目树_每个项目选中一次() = SHOT_PROJECTS.projects.forEach { p ->
+        liuliShot("04-tree-sel-${p.id.replace(':', '-')}") { HomePage(HomeState(Island.Switch, project = p.id, expanded = TREE_WORKSPACES)) }
+    }
+    @Test fun 首页_项目树_暖色壁纸() = liuliShot("04-tree-warm", warm = true) { HomePage(HomeState(Island.Switch, project = SHOT_PROJECT)) }
+    @Test fun 首页_换工作区图标() = liuliShot("04-ws-icon") { HomePage(HomeState(Island.Switch, project = SHOT_PROJECT, picker = "w:hxoa")) }
+    @Test fun 首页_换工作区图标_暖色壁纸() = liuliShot("04-ws-icon-warm", warm = true) { HomePage(HomeState(Island.Switch, project = SHOT_PROJECT, picker = "w:home")) }
     @Test fun 首页_进入项目() = liuliShot("09-project-home") { HomePage(HomeState(project = SHOT_PROJECT)) }
     @Test fun 首页_铃铛弹层() = liuliShot("05-bell-sheet") { HomePage(Island.Bell) }
     @Test fun 首页_铃铛数据道() = liuliShot("05-bell-data") { HomePage(HomeState(Island.Bell, bell = BELL_DATA)) }

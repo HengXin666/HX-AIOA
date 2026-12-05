@@ -1,7 +1,7 @@
 package com.hengxin.aioa.proto
 
-import com.hengxin.aioa.kit.WsFilter
-import com.hengxin.aioa.kit.wsVisible
+import com.hengxin.aioa.kit.WsProject
+import com.hengxin.aioa.kit.wsFold
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -39,7 +39,8 @@ class ProjectTreeTest {
     fun 项目行_可见性_等审批_未加入_星标() {
         val ps = view.switchTree(latest, "开发组").groups[0].projects.associateBy { it.id }
         assertEquals("公开", ps.getValue("产品组").tag)
-        assertTrue(ps.values.all { it.icon == "layers" && it.tag != "工作区" })
+        // 项目没有自选图标: 空引用, 行上画吉祥物, 不用通用图标
+        assertTrue(ps.values.all { it.icon.isEmpty() && it.tag != "工作区" })
         assertTrue(ps.getValue("产品组").note.endsWith("未加入"))
         assertTrue(ps.getValue("测试组").pending)
         assertTrue(ps.getValue("开发组").starred && ps.getValue("开发组").current)
@@ -65,12 +66,24 @@ class ProjectTreeTest {
     }
 
     @Test
-    fun 筛选_我参与的去掉未加入_星标只留星标() {
-        val t = view.switchTree(latest, DM_PROJECT_ID)
-        assertEquals(listOf("开发组", "测试组"), wsVisible(t, WsFilter.MINE).groups[0].projects.map { it.id })
-        val s = wsVisible(t, WsFilter.STARRED)
-        assertEquals(listOf("开发组"), s.groups.flatMap { it.projects }.map { it.id })
-        assertTrue(s.fixed.isEmpty())
+    fun 工作区图标与未读_来自协议与我的会话() {
+        val icons = view.copy(workspaces = view.workspaces.map { if (it.id == "w:a") it.copy(icon = "img:abc") else it })
+        val t = icons.switchTree(latest, DM_PROJECT_ID, mapOf("c1" to 2, "c2" to 1, "dm:x" to 4))
+        assertEquals(listOf("img:abc", ""), t.groups.map { it.icon })
+        assertEquals(3, t.groups[0].projects.first { it.id == "开发组" }.unread)
+        assertEquals(4, t.fixed[0].unread)
+    }
+
+    private fun p(id: String, latest: Long, starred: Boolean = false, current: Boolean = false) = WsProject(id, id, "", "", starred = starred, current = current, latest = latest)
+
+    @Test
+    fun 收起时只露星标_当前_最近三个_其余进更多_都保持原顺序() {
+        // 主人 2026-12-05: "可能只显示星标或者 Top 几个, 点击 更多 后再显示全部内容"
+        val ps = listOf(p("a", 1), p("b", 9, starred = true), p("c", 5), p("d", 2, current = true), p("e", 8), p("f", 7), p("g", 6))
+        val f = wsFold(ps)
+        assertEquals(listOf("b", "d", "e", "f", "g"), f.shown.map { it.id })
+        assertEquals(listOf("a", "c"), f.hidden.map { it.id })
+        assertTrue(wsFold(ps.take(3)).hidden.isEmpty())
     }
 
     @Test

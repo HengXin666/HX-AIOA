@@ -18,12 +18,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.hengxin.aioa.config.AppearancePrefs
+import com.hengxin.aioa.config.Auth
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Island
 import com.hengxin.aioa.kit.LocalLiuli
@@ -42,7 +44,9 @@ import com.hengxin.aioa.ui.cloudagent.isCloudAgentSpace
 import com.hengxin.aioa.ui.drive.DriveGate
 import com.hengxin.aioa.ui.settings.MeDeps
 import com.hengxin.aioa.ui.settings.MeHost
+import com.hengxin.aioa.ui.settings.ROLE_OWNER
 import com.hengxin.aioa.ui.settings.SettingsPage
+import com.hengxin.aioa.ui.settings.WorkspaceSettingsPage
 
 private const val SLIDE_MS = 240
 private const val FADE_MS = 160
@@ -154,6 +158,11 @@ private fun Page(chat: ChatModel, page: BusPage, push: (BusPage) -> Unit, back: 
         BusPage.Kind.SYSTEM -> SystemPage(system, back)
         BusPage.Kind.CLOUD -> CloudStation(back)
         BusPage.Kind.PROJECT -> ProjectSettingsPage(chat, page.arg, back)
+        BusPage.Kind.WORKSPACE -> {
+            val context = LocalContext.current
+            val owner = remember { Auth.load(context)?.role == ROLE_OWNER }
+            WorkspaceSettingsPage(chat, page.arg, owner, back)
+        }
     }
 }
 

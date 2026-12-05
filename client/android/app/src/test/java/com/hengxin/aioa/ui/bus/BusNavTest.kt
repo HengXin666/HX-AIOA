@@ -134,6 +134,16 @@ class BusNavTest {
     }
 
     @Test
+    fun 工作区设置_切换弹层工作区菜单推入_返回回首页_存取往返不变() {
+        // #404: 工作区行 ⋯ / 长按 → 工作区设置, 与 我 → 管理 → 工作区 里是同一页
+        val n = path({ it.push(BusPage(BusPage.Kind.WORKSPACE, "w:hxoa")) })
+        assertEquals(BusPage(BusPage.Kind.WORKSPACE, "w:hxoa"), n.top)
+        assertTrue(n.pop().atRoot)
+        val saved = with(BusNav.saver) { androidx.compose.runtime.saveable.SaverScope { true }.save(n) }!!
+        assertEquals(n, BusNav.saver.restore(saved))
+    }
+
+    @Test
     fun 项目设置存取往返不变() {
         val n = path({ it.push(BusPage(BusPage.Kind.PROJECT, "j:dev")) })
         val saved = with(BusNav.saver) { androidx.compose.runtime.saveable.SaverScope { true }.save(n) }!!

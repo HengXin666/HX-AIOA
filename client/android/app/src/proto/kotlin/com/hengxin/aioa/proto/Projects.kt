@@ -31,7 +31,7 @@ enum class CreateOption(override val wire: String) : Wire { DIRECT("direct"), AP
 
 data class StarRef(val k: StarKind, val id: String)
 
-/** createProject 只在 manage 时给。 */
+/** createProject 只在 manage 时给; icon 是自选图标引用 (#399, 图标库名字 / img:<头像 id> / svg:<头像 id>), 没设为 null。 */
 data class WorkspaceView(
     val id: String,
     val name: String,
@@ -41,6 +41,7 @@ data class WorkspaceView(
     val manage: Boolean,
     val create: CreateOption,
     val createProject: CreateProjectMode? = null,
+    val icon: String? = null,
 )
 
 /** notify 没设为 null (跟上一级); 显式 default 也给。 */

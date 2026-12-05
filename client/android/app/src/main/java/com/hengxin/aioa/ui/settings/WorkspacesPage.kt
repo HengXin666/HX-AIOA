@@ -12,13 +12,14 @@ import androidx.compose.ui.platform.LocalContext
 import com.hengxin.aioa.config.Auth
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CheckItem
-import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.KitQuiet
+import com.hengxin.aioa.kit.META_LEAD
 import com.hengxin.aioa.kit.MenuRow
 import com.hengxin.aioa.kit.MetaChevron
 import com.hengxin.aioa.kit.MetaRow
 import com.hengxin.aioa.kit.PageAction
 import com.hengxin.aioa.kit.TextDialog
+import com.hengxin.aioa.kit.WsFace
 import com.hengxin.aioa.proto.CREATE_CHOICES
 import com.hengxin.aioa.proto.CreateProjectMode
 import com.hengxin.aioa.proto.createModeLabel
@@ -53,7 +54,7 @@ fun WorkspacesPage(chat: ChatModel, onBack: (() -> Unit)?) {
             list.forEach { w ->
                 val pend = view.pending(w.id).size
                 MetaRow(
-                    w.name, "${view.projectCount(w.id)} 个项目", lead = { GlassGlyph("folder") },
+                    w.name, "${view.projectCount(w.id)} 个项目", lead = { WsFace(w.icon.orEmpty(), w.name, META_LEAD) },
                     status = if (pend > 0) "$pend 个待审批" else "", statusColor = Aioa.colors.warning,
                     end = { MetaChevron() }, onClick = { opened = w.id },
                 )

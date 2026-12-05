@@ -52,7 +52,7 @@ class AppShotsInnerTest {
     @Test fun 群成员() = shot("28-group-members") { GroupMembersShot() }
     // 设置子页在 App 里套着 LiuliPage (SettingsPageFrame), 只出深色琉璃一张 (#316)
     private fun liuliShot(name: String, page: @Composable () -> Unit) {
-        val scene = appLiuliScene(page)
+        val scene = appLiuliScene(page = page)
         var t = 0L
         while (t < SETTLE_MS) { scene.render(t * 1_000_000); t += FRAME_MS }
         File(File(OUT).apply { mkdirs() }, "$name-dark.png").writeBytes(scene.render(SETTLE_MS * 1_000_000).encodeToData(EncodedImageFormat.PNG)!!.bytes)

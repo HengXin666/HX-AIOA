@@ -72,7 +72,7 @@ internal fun HomeDock(
                     close()
                     dialog(q.dialog)
                 }
-                Island.Switch -> SwitchSheet(chat, project, { setProject(it); close() }, { p -> close(); open(p) }) { id -> close(); open(BusPage(BusPage.Kind.PROJECT, id)) }
+                Island.Switch -> SwitchSheet(chat, project, { setProject(it); close() }, { p -> close(); open(p) }, { id -> close(); open(BusPage(BusPage.Kind.PROJECT, id)) }) { id -> close(); open(BusPage(BusPage.Kind.WORKSPACE, id)) }
                 Island.Bell -> BellSheet(chat, needs, data, view.ownsActivity(project, null), system) { p -> close(); open(p) }
             }
         }

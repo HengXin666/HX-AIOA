@@ -31,7 +31,6 @@ import com.hengxin.aioa.kit.WsTree
 import com.hengxin.aioa.kit.WsTab
 import com.hengxin.aioa.kit.KitTab
 import com.hengxin.aioa.kit.KitTabs
-import com.hengxin.aioa.kit.WsFilter
 import com.hengxin.aioa.kit.WorkspaceTree
 import com.hengxin.aioa.kit.CONTENT_LAYER
 import com.hengxin.aioa.kit.Liuli
@@ -100,17 +99,19 @@ private fun IslandSheetDemo(island: Island) {
             SheetHeader("切换项目")
             KitTabs(WsTab.entries.map { KitTab(it.name, it.label) }, WsTab.PROJECTS.name, {}, Modifier.padding(horizontal = 20.dp)) {}
             val tree = WsTree(
-                listOf(WsProject("j:dm", "私聊", "message-circle", "6 个单聊")),
+                listOf(WsProject("j:dm", "私聊", "", "6 个单聊", unread = 3)),
                 listOf(
                     WsGroup("w:hxoa", "HX-AIOA", listOf(
-                        WsProject("j:pd", "产品研发", "layers", "4 个群 · 未加入", tag = "公开", joined = false),
-                        WsProject("j:ai", "AI开发", "layers", "5 个群", starred = true, current = true),
-                        WsProject("j:qa", "测试组", "folder", "0 个群", tag = "邀请制", pending = true),
-                    )),
-                    WsGroup("w:home", "家里", listOf(WsProject("j:nas", "家里服务器", "folder", "2 个群", tag = "工作区"))),
+                        WsProject("j:pd", "产品研发", "", "4 个群 · 未加入", tag = "公开", joined = false, latest = 3),
+                        WsProject("j:ai", "AI开发", "", "5 个群", starred = true, current = true, unread = 2),
+                        WsProject("j:qa", "测试组", "", "0 个群", tag = "邀请制", pending = true, latest = 2),
+                        WsProject("j:doc", "文档组", "", "1 个群", latest = 1),
+                        WsProject("j:ops", "运维组", "", "0 个群"),
+                    ), manage = true),
+                    WsGroup("w:home", "家里", listOf(WsProject("j:nas", "家里服务器", "", "2 个群")), manage = true),
                 ),
             )
-            WorkspaceTree(tree, WsFilter.ALL, {}, {}, {}, {})
+            WorkspaceTree(tree, {}, {}, {}, {})
         }
         Island.Bell -> {
             SheetHeader("需要我")
