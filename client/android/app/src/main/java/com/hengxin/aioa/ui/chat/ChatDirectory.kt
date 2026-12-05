@@ -166,7 +166,7 @@ class ChatDirectory(private val context: Context, private val scope: CoroutineSc
 
     /** 改群资料: 本地先改 (界面立即生效), 再发服务端; 失败时提示并以服务端为准。 */
     fun patch(channel: String, body: JSONObject, local: (ChatMeta) -> ChatMeta) {
-        val cur = metas[channel] ?: ChatMeta(channel, null, null, false, false, 0, null, emptyList(), System.currentTimeMillis())
+        val cur = metas[channel] ?: ChatMeta(channel, null, null, false, 0, null, emptyList(), System.currentTimeMillis())
         applyMetas(metas + (channel to local(cur)))
         scope.launch {
             val r = withContext(Dispatchers.IO) { Api.call(context, PATCH, listOf(CHATS, channel), body) }
@@ -199,7 +199,7 @@ class ChatDirectory(private val context: Context, private val scope: CoroutineSc
 
     /** 本群的提醒 (#259): PUT /me/notify, null 跟上一级; 先改本地, 失败重拉。 */
     fun setNotify(channel: String, mode: NotifyMode?) {
-        metas[channel]?.let { applyMetas(metas + (channel to it.copy(notify = mode, muted = mode == NotifyMode.MUTE))) }
+        metas[channel]?.let { applyMetas(metas + (channel to it.copy(notify = mode))) }
         scope.launch {
             val r = withContext(Dispatchers.IO) { Api.call(context, PUT, listOf(com.hengxin.aioa.Constants.ME_NOTIFY_PATH), notifyPutBody(channel, mode)) }
             if (r.error != null) {

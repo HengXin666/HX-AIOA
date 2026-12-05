@@ -10,7 +10,7 @@ import kotlin.test.assertTrue
 class ChatListLayoutTest {
     private fun row(key: String, ts: Long, pinned: Boolean = false, unread: Int = 0, muted: Boolean = false) = GroupRowData(
         key,
-        ChatMeta(key, key, null, pinned, muted, 0, null, emptyList(), 0),
+        ChatMeta(key, key, null, pinned, 0, null, emptyList(), 0),
         ServerFrame.Msg(ts, ts, "x", "hi", null, key),
         unread,
         muted = muted,

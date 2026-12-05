@@ -14,7 +14,6 @@ data class ChatMeta(
     val title: String?,
     val avatar: String?,
     val pinned: Boolean,
-    val muted: Boolean,
     val read: Long,
     val digest: String?,
     val agents: List<ChatAgent>,
@@ -38,7 +37,7 @@ data class ChatMeta(
     /** dm 为真人单聊 (#133), peer 为对方 uid; 空为群。 */
     val kind: String? = null,
     val peer: String? = null,
-    /** 我对本群的提醒 (#259), 没设为 null (跟域与全局); muted 只是旧字段兼容。 */
+    /** 我对本群的提醒 (#259), 没设为 null (跟域与全局)。 */
     val notify: NotifyMode? = null,
     /** 群主关掉外接令牌 (#266): false 时对所有外接令牌不可见; 没写为开。 */
     val ctx: Boolean = true,
@@ -159,7 +158,6 @@ fun parseChat(o: JSONObject): ChatMeta? {
             title = o.optStr("title"),
             avatar = o.optStr("avatar"),
             pinned = o.optBoolean("pinned"),
-            muted = o.optBoolean("muted"),
             read = o.optLong("read"),
             digest = o.optStr("digest"),
             agents = (0 until (agents?.length() ?: 0)).mapNotNull { j -> agents?.optJSONObject(j)?.let { runCatching { parseAgent(it) }.getOrNull() } },

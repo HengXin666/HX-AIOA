@@ -119,7 +119,7 @@ private fun MoveChatSheet(chat: ChatModel, p: ProjectView, done: suspend () -> U
     var error by remember { mutableStateOf("") }
     val domains = p.domains.sortedBy { it.ord }
     val chats = p.chats.sortedWith(compareBy({ it.domain != null }, { it.ord }))
-    val metaOf = { channel: String -> metas[channel] ?: p.chats.first { it.channel == channel }.let { ChatMeta(it.channel, it.title, it.avatar, false, false, 0, null, emptyList(), 0) } }
+    val metaOf = { channel: String -> metas[channel] ?: p.chats.first { it.channel == channel }.let { ChatMeta(it.channel, it.title, it.avatar, false, 0, null, emptyList(), 0) } }
     Sheet(close) {
         Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
             SheetHeader(MOVE_CHAT_TITLE)
