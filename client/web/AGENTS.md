@@ -68,6 +68,12 @@
   - `?mock=ctx`: 外接令牌页。
   - `?mock=settings`: 整个外壳 (应用侧栏 + 栏), 主人账号, 默认 `#/me/prompts` (#393); `&hash=%23/chat/_ws/w:hxoa` 看别的页, `&open=switch` 开切换器, `&menu=<工作区 id>` 再开工作区菜单; 头像用仓库里的真头像图。设置页的导航宽 208px (与 Agent GUI 设置导航同), 内容区占满剩下的宽度, 宽页 (提示词, 插件) 不限宽; 截 1280 与 1920。
   - `?chatmock` (群内 Agent 协作, 见上一节, `&join` 看 "发言即加入")。
+  - `?mock=bell&bell=collab|data`: 顶栏铃铛弹层 (#270)。
+
+## 铃铛 (#270)
+
+- 顶栏右上 `ui/bell/Bell.tsx`, 弹层 `KitTabs` 两道 协作 | 数据, 开着哪一道记在查询串 `?bell=` (`ui/bell/use-bell.ts`)。分道只调协议 `laneOf`, 分组置顶与角标只调 `dataGroups` / `bellCount`; 纯逻辑 `core/bell-model.ts`, 自测 `core/bell-model.check.ts`, 假数据 `core/bell-mock.ts`。
+- 协作: 等我回答的任务, 成员发的 need_me 事件, 有人 @我 的会话; 数据: 总览各层里推送源发的事件与报告 (按来源分组, critical / warning 置顶, 点开可确认), 主人还有每个指标的最新值 (`GET metrics/latest` 不带 subjects, 一格一个指标)。
 
 ## 界面只用这些组件 (硬性)
 
@@ -90,6 +96,7 @@
 | 表格 / 树 / 长列表 | `Table`, `DataTable` (`@hx/ui/data`), `Tree`, `VirtualList`, `ScrollArea` | `@hx/ui/ui/<名字>` |
 | 应用自己的件 | AIOA Kit (`Kit*`, 见上), 分栏 `Panes`, 右键菜单 `PointMenu` | `src/ui/kit/` |
 
+- 头像 (硬性, #394): 人, 群, Agent, 机器人, 发件人一律 `KitAvatar` (`src/ui/kit/avatar.tsx`: 真头像 > Agent 品牌 > 吉祥物图 `ui/kit/mascot`, 圆形), 不写首字, 不用人形 / 机器人 / 齿轮 / 文件夹图标或 HX-UI `Avatar`; `npm run check:kit` 的头像核对 (`tools/check-avatars.ts`, CI `头像核对`) 守着, 自测 `src/ui/kit/avatar.check.tsx` 断言没图时是吉祥物图且与安卓同一个哈希; harness 的 `mockAvatar` 也给吉祥物图。
 - 禁止: 有上面组件时手写 `<button>` `<input>` `<select>` 或用 div 拼卡片 / 列表行 / 标签; 写死颜色 (`#xxx`, `rgb()`, `bg-black`, `text-white`, tailwind 调色板如 `bg-zinc-900`); 为某个插件或页面写死字号行高 (用组件自带的 size, 正文 `text-sm`, 次要 `text-xs`)。
 - 缺组件: 先看 HX-UI (`node_modules/@hx/ui/llms.txt`) 有没有; 只在本应用复用的小件 (两处以上) 放 `src/ui/kit/` 或对应区块的 `parts.tsx`, 内部也只拼上面的组件; 通用的去 HX-UI 提 PR, 升版本后再用, 同一个提交更新本表。
 
@@ -115,6 +122,8 @@ cd client/web && for f in src/agentgui/*.check.ts; do node --import tsx "$f"; do
 cd client/web && node --import tsx src/core/pview.check.ts && node --import tsx src/ui/pview/render.check.tsx  # 插件界面 (#209)
 cd client/web && for f in src/core/projects.check.ts src/core/notify.check.ts src/ui/chat-list/layout.check.ts src/ui/project/admin.check.ts src/ui/chat/collab.check.ts src/ui/me/ctx/ctx.check.ts src/ui/shell/project-tree.check.ts; do node --import tsx "$f"; done  # 项目与提醒 (#345), 侧栏项目树 (#399)
 cd client/web && node --import tsx src/ui/chat/collab.check.ts  # 引用即 @, @ 分组, 处理中与在读 (#351)
+cd client/web && node --import tsx src/core/bell-model.check.ts  # 铃铛两道 (#270)
+cd client/web && node --import tsx src/ui/kit/avatar.check.tsx  # 头像兜底只有吉祥物图 (#394)
 npm run build -w client/web
 ```
 

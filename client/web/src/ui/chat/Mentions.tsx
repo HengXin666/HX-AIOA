@@ -1,11 +1,10 @@
 import { MENTION_AGENT_PREFIX, MENTION_ALL, MEMBERS_DEFAULT_LIMIT, PATH_CHAT_MEMBERS, QUERY_LIMIT, type ChatMeta, type RoomMembers } from "@hx-aioa/protocol";
-import { Bot, Plug, Users } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
 import { api, currentUser, fill } from "../../core/auth";
 import { useChatBots } from "../../core/ctx";
 import { useProjects } from "../../core/projects";
 import { PATH_WORKSPACE_MEMBERS } from "../../core/projects-const";
-import { UserAvatar } from "../UserAvatar";
+import { KitAvatar } from "../kit";
 import { CTX_TAG } from "./bot-presence";
 import { flatten, type Candidate, type CandidateGroup, type CandidateInput, type WorkspaceMembers } from "./mention-groups";
 
@@ -60,12 +59,13 @@ export function useCandidates(channel: string, meta: ChatMeta | undefined, activ
       .catch(() => setUsers([]));
   }, [active, users, room, channel]);
   const agents: Candidate[] = (meta?.agents ?? []).map((a) => ({ id: MENTION_AGENT_PREFIX + a.keyId, name: a.name, kind: "agent" }));
-  const all: Candidate[] = room || agents.length ? [{ id: MENTION_ALL, name: "全体", kind: "all" }] : [];
+  const all: Candidate[] = room || agents.length ? [{ id: MENTION_ALL, name: "全体", kind: "all", avatar: meta?.avatar }] : [];
   const mentionable: Candidate[] = (bots ?? []).filter((b) => b.canMention).map((b) => ({ id: b.id, name: b.name, kind: "bot", note: `${CTX_TAG} · ${b.issuer.name} 颁发` }));
   return { head: [...all, ...agents], bots: mentionable, users: users ?? [], workspaces };
 }
 
-const icon = (c: Candidate) => (c.kind === "user" ? <UserAvatar id={c.avatar} name={c.name} size="sm" /> : c.kind === "agent" ? <Bot /> : c.kind === "bot" ? <Plug /> : <Users />);
+// 人 = 其头像, 群 Agent = 品牌或吉祥物, 外接机器人 = 吉祥物, 全体 = 群头像或吉祥物; 不画通用图标
+const icon = (c: Candidate) => <KitAvatar id={c.avatar} name={c.name} seed={c.id} agent={c.kind === "agent"} size="sm" />;
 
 export function MentionList({ groups, index, onPick }: { groups: CandidateGroup[]; index: number; onPick: (c: Candidate) => void }) {
   const flat = flatten(groups);

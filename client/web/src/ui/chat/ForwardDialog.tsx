@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { useChats } from "../../app/hooks";
 import { chats, titleOf, type Message } from "../../core/chats";
 import { forward, forwardBundle } from "../../core/msg-actions";
-import { UserAvatar } from "../UserAvatar";
+import { KitAvatar } from "../kit";
 
 export type ForwardMode = "each" | "bundle";
 // send: 自定义投递 (云 Agent 的消息不在群里, 没有 seq, 按正文转发); 不给时按群消息逐条 / 合并转发
@@ -31,7 +31,7 @@ export default function ForwardDialog({ items, mode, from, onClose, send, count 
             .filter((c) => c.view !== "mail")
             .map((c) => (
               <CommandItem key={c.channel} value={`${titleOf(c)} ${c.channel}`} onSelect={() => pick(c.channel)}>
-                <UserAvatar id={c.avatar} name={titleOf(c)} size="sm" />
+                <KitAvatar id={c.avatar} name={titleOf(c)} size="sm" />
                 {titleOf(c)}
               </CommandItem>
             ))}

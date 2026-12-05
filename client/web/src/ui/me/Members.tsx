@@ -14,7 +14,7 @@ import { approveUser, createInvite, deleteUser, dropInvite, listInvites, listUse
 import { LOCALE, TXT_LOADING } from "../../core/constants";
 import { useProjects } from "../../core/projects";
 import { inviteWorkspaces, workspaceName } from "../project/admin-model";
-import { UserAvatar } from "../UserAvatar";
+import { KitAvatar } from "../kit";
 import { errText, Group } from "./parts";
 
 const ROLE = { owner: "主人", admin: "管理员", member: "成员" } as const;
@@ -54,7 +54,7 @@ export default function Members() {
         {!users && <p className="text-sm text-muted-foreground">{TXT_LOADING}</p>}
         {users?.map((u) => (
           <div key={u.id} className="flex items-center gap-2">
-            <UserAvatar id={u.avatar} name={u.display} size="sm" />
+            <KitAvatar id={u.avatar} name={u.display} size="sm" />
             <a href={link("me", "profile", u.id)} className="min-w-0 flex-1 hover:opacity-80" title="查看资料">
               <p className="truncate text-sm text-foreground">{u.display}</p>
               <p className="truncate text-xs text-muted-foreground">@{u.name}</p>

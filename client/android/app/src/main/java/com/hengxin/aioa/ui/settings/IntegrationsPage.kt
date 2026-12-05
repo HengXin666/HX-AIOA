@@ -4,7 +4,7 @@ import com.hengxin.aioa.kit.MetaRow
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.BrandAvatar
 import com.hengxin.aioa.kit.brandOf
-import com.hengxin.aioa.kit.LocalMascot
+import com.hengxin.aioa.kit.MascotAvatar
 import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.kit.page
 import android.content.Context
@@ -184,12 +184,10 @@ private fun IntegrationRow(it: Integration, onRevoke: (Integration) -> Unit) {
 /** 行首头像: 交互式 Agent 认得出品牌用品牌头像, 否则吉祥物 (按 key 固定一张); 推送接入是插头图标块。不用机器人图标。 */
 @Composable
 private fun IntegrationFace(it: Integration) {
-    val mascot = LocalMascot.current
     val brand = brandOf(it.name, it.sourceType, *it.agents.map { a -> a.first }.toTypedArray())
     when {
         it.kind != KIND_INTERACTIVE -> GlassGlyph("plug", Aioa.colors.textSecondary)
         brand != null -> BrandAvatar(brand, FACE)
-        mascot != null -> mascot(it.keyId, FACE)
-        else -> GlassGlyph("plug", Aioa.colors.textSecondary)
+        else -> MascotAvatar(it.keyId, FACE)
     }
 }

@@ -49,7 +49,7 @@ fun MentionList(list: List<MentionTarget>, onPick: (MentionTarget) -> Unit) {
             ) {
                 when {
                     t.agent -> SenderFace(t.sid, t.label, FACE, agent = true)
-                    t.token == com.hengxin.aioa.proto.Mentions.ALL -> Box(Modifier.size(FACE).clip(RoundedCornerShape(AioaShape.control)).background(c.surfaceAlt), contentAlignment = Alignment.Center) { Icon("users", c.text, 16.dp) }
+                    t.token == com.hengxin.aioa.proto.Mentions.ALL -> com.hengxin.aioa.kit.MascotAvatar(t.token, FACE)
                     else -> SenderFace(t.sid, t.label, FACE, avatar = t.avatar)
                 }
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

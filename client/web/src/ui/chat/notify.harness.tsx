@@ -35,7 +35,7 @@ mockApi(ME, (path, init) => {
   if (path === PATH_ME_NOTIFY) return JSON.parse(String(init?.body ?? "{}"));
   if (path.startsWith(AVATAR_BASE)) {
     const id = decodeURIComponent(path.slice(AVATAR_BASE.length));
-    return mockAvatar(id, MOCK_USERS.find((u) => u.avatar === id)?.display.slice(-1) ?? "群");
+    return mockAvatar(id);
   }
   const at = path.indexOf(CHAT_SEG);
   if (at < 0) return undefined;

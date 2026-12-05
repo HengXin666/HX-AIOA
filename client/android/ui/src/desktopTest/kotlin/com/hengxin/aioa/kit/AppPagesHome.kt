@@ -34,7 +34,7 @@ import com.hengxin.aioa.proto.workspaceOf
 import java.io.File
 
 // 复刻 app/.../ui/bus (BusRoot, BusRows, Dock, DockSheets, ProjectSwitch, ProjectHome) 的排法, 数据是假的; 首页只列所在项目的会话 (#334)
-// 头像: Agent 认品牌 (同 App GroupAvatar), 其余 (人, 系统, 来源, 认不出的 Agent) 用吉祥物 (app 的 ca_avatar_*.webp); 不画首字
+// 头像: Agent 认品牌 (同 App GroupAvatar), 其余 (人, 系统, 来源, 认不出的 Agent) 用吉祥物 (kit 自带的 ca_avatar_*.webp); 不画首字
 internal enum class Face { BRAND, MASCOT }
 
 internal data class FakeConv(
@@ -70,16 +70,16 @@ private val SYSTEM_CONV = FakeConv("系统", null, "电池优化没关", "21:30"
 
 private val mascots = HashMap<Int, ImageBitmap?>()
 
-/** 吉祥物图: 读 app 资源里的看板娘头像 (相对 ui 模块目录)。 */
+/** 吉祥物图: 读组件库资源里的看板娘头像 (相对 ui 模块目录), 指定第几张。 */
 fun mascot(i: Int): ImageBitmap? = mascots.getOrPut(i) {
-    val f = File("../app/src/main/res/drawable-nodpi/ca_avatar_%02d.webp".format(i % 12 + 1))
+    val f = File("src/commonMain/composeResources/drawable/ca_avatar_%02d.webp".format(i % 12 + 1))
     if (f.exists()) org.jetbrains.skia.Image.makeFromEncoded(f.readBytes()).toComposeImageBitmap() else null
 }
 
 @Composable
 internal fun FaceOf(r: FakeConv, size: Dp) = when (r.face) {
     Face.BRAND -> BrandAvatar(brandOf(r.title)!!, size)
-    Face.MASCOT -> ConvAvatar(mascot(r.mascot), r.title, size = size, group = r.group)
+    Face.MASCOT -> ConvAvatar(mascot(r.mascot), r.title, size = size)
 }
 
 private val DEPLOY = ChatApproval(
@@ -93,7 +93,7 @@ private val ACTIVITY = listOf(
     "dm:Codex" to ActivityItem("r", "Codex · 修邮件翻译", "50%", 0.5f) { BrandAvatar(AgentBrand.CODEX, it) },
     null to ActivityItem("n", "Claude · 夜间巡检", "1/3", 0.33f) { BrandAvatar(AgentBrand.CLAUDE, it) },
     "组件库" to ActivityItem("c", "Claude · 底栏 demo", "3/4", 0.75f) { BrandAvatar(AgentBrand.CLAUDE, it) },
-    "发布群" to ActivityItem("m", "发布群 里有人 @我", "v0.9 的 release notes 帮看一眼") { ConvAvatar(mascot(2), "发布群", size = it, group = true) },
+    "发布群" to ActivityItem("m", "发布群 里有人 @我", "v0.9 的 release notes 帮看一眼") { ConvAvatar(mascot(2), "发布群", size = it) },
     "需求评审" to ActivityItem("q", "Codex · 整理需求池", "20%", 0.2f) { BrandAvatar(AgentBrand.CODEX, it) },
 )
 
@@ -110,7 +110,11 @@ data class HomeState(
     val tab: WsTab = WsTab.PROJECTS,
     val project: String = DM_PROJECT_ID,
     val swiped: String? = null,
+    val bell: String = BELL_COLLAB,
 )
+
+internal const val BELL_COLLAB = "collab"
+internal const val BELL_DATA = "data"
 
 /** 首页 (v9 #256): 顶栏日期 + 搜索框 + 进行中折叠条 + 置顶组 + 会话列表 + 三岛 dock; sheet 给岛时画该岛的弹层。 */
 @Composable
@@ -119,7 +123,6 @@ fun HomePage(sheet: Island? = null, activityOpen: Boolean = false) = HomePage(Ho
 @Composable
 fun HomePage(state: HomeState) {
     CompositionLocalProvider(
-        LocalMascot provides { key, size -> ConvAvatar(mascot(key.hashCode() and 0xFF), key, size = size) },
         LocalLiuli provides true,
     ) { HomeBody(state) }
 }
@@ -178,7 +181,7 @@ private fun BoxScope.SheetLayer(sheet: Island, s: HomeState) {
         when (sheet) {
             Island.Start -> NewSheetBody()
             Island.Switch -> SwitchSheetBody(s.filter, s.tab, s.project)
-            Island.Bell -> BellSheetBody()
+            Island.Bell -> BellSheetBody(s.bell)
         }
     }
 }
@@ -191,23 +194,46 @@ private fun ColumnScope.NewSheetBody() {
     Box(Modifier.padding(bottom = 16.dp))
 }
 
-/** 同 App BellSheet: 需要我的卡一张张排开 (审批卡, @我), 底下系统会话。 */
+/** 同 App BellSheet (#270): KitTabs 协作 | 数据; 协作是需要我的卡 (审批卡, @我) 与系统会话, 数据按来源分组一条一张 DataCard, 严重的置顶。 */
 @Composable
-private fun ColumnScope.BellSheetBody() {
+private fun ColumnScope.BellSheetBody(tab: String) {
     val c = Aioa.colors
-    SheetHeader("需要我") { HxButton("全部逐条", {}, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm) }
-    Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.liuliCascade(0)) { ChatApprovalCard(DEPLOY, {}) }
-        Box(Modifier.liuliCascade(1)) {
-            Card {
-                CardHeader("at-sign", "Alice", "21:58")
-                Text("Alice 里有人 @我", c.text, 15, weight = FontWeight.SemiBold)
-                Paragraph("周末那个备份脚本跑通了吗", c.textSecondary, 13, maxLines = 3)
-                HxButton("看会话", {}, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm)
+    SheetHeader("需要我") { if (tab == BELL_COLLAB) HxButton("全部逐条", {}, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm) }
+    KitTabs(listOf(KitTab(BELL_COLLAB, "协作", "2"), KitTab(BELL_DATA, "数据", "6")), tab, {}, Modifier.padding(horizontal = 12.dp)) { cur ->
+        if (cur == BELL_DATA) { BellData(); return@KitTabs }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.liuliCascade(0)) { ChatApprovalCard(DEPLOY, {}) }
+            Box(Modifier.liuliCascade(1)) {
+                Card {
+                    CardHeader("at-sign", "Alice", "21:58")
+                    Text("Alice 里有人 @我", c.text, 15, weight = FontWeight.SemiBold)
+                    Paragraph("周末那个备份脚本跑通了吗", c.textSecondary, 13, maxLines = 3)
+                    HxButton("看会话", {}, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm)
+                }
+            }
+        }
+        SheetLabel("仅本机", Modifier.padding(top = 4.dp))
+        SYSTEM_CONV.let { r -> Box(Modifier.liuliCascade(2)) { ConvRow(ConvLine(r.title, r.text, "", r.unread), { FaceOf(r, CONV_AVATAR) }) } }
+    }
+    Box(Modifier.padding(bottom = 16.dp))
+}
+
+// 数据道假数据照需求例子: 主机告警, CI, 指标最新值; 同 App DataLane
+private val BELL_GROUPS = listOf(
+    "Uptime Kuma" to listOf(Triple("nas-01 的 SMB 掉线", "严重", DataTone.Critical)),
+    "GitHub" to listOf(Triple("CI 失败: android.yml #812", "警告", DataTone.Warn), Triple("PR #403 已合并", "正常", DataTone.Neutral)),
+    "nas-01" to listOf(Triple("CPU", "12", DataTone.Neutral), Triple("磁盘", "82", DataTone.Neutral)),
+)
+
+@Composable
+private fun BellData() {
+    BELL_GROUPS.forEach { (group, items) ->
+        Text(group, Aioa.colors.textSecondary, 12, Modifier.padding(start = 8.dp, top = 4.dp), weight = FontWeight.Medium)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items.forEach { (title, value, tone) ->
+                val metric = value.first().isDigit()
+                DataCard(if (metric) "gauge" else "activity", title, value, unit = if (metric) "%" else "", meta = "3 分钟前", tone = tone, onClick = if (metric) null else ({}))
             }
         }
     }
-    SheetLabel("仅本机", Modifier.padding(top = 4.dp))
-    SYSTEM_CONV.let { r -> Box(Modifier.liuliCascade(2)) { ConvRow(ConvLine(r.title, r.text, "", r.unread), { FaceOf(r, CONV_AVATAR) }) } }
-    Box(Modifier.padding(bottom = 16.dp))
 }

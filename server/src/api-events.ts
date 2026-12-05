@@ -270,7 +270,7 @@ export const EVENT_ROUTES: Route[] = [
   route(GET, PATH_OVERVIEW, OWNER, (c) => json(buildOverview(c.core.store.recent(OVERVIEW_SCAN), c.core.agents.list(null, HISTORY_DEFAULT_LIMIT), Date.now()))),
   route(GET, PATH_METRICS_LATEST, OWNER, (c) => {
     const subjects = (c.url.searchParams.get(QUERY_SUBJECTS) ?? "").split(",").filter(Boolean);
-    return json({ metrics: c.core.metrics.latestOf(subjects) });
+    return json({ metrics: subjects.length ? c.core.metrics.latestOf(subjects) : c.core.metrics.latestAll() });
   }),
   route(GET, PATH_REPORTS, OWNER, reports),
   route(GET, `${PATH_REPORTS}/{id}`, OWNER, report),

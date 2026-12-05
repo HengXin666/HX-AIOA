@@ -78,6 +78,36 @@
               },
               {
                 "t": "section",
+                "title": "KitAvatar",
+                "nodes": [
+                  {
+                    "t": "text",
+                    "text": "宿主外框用, 插件界面里碰不到: 挂到 app.page 时宿主自动套上, 这一页本身就是 (人, 群, Agent 的头像; 没图是吉祥物)",
+                    "tone": "muted",
+                    "size": "s"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "人, 群, Agent 的头像: 真头像 > Agent 品牌 > 仓库吉祥物图, 一律圆形"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "首字, 人形 / 机器人 / 齿轮 / 文件夹图标, 灰圆当头像",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "只给宿主用"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
                 "title": "KitBrandMark",
                 "nodes": [
                   {
@@ -1350,7 +1380,7 @@
                 ]
               }
             ],
-            "badge": "20"
+            "badge": "21"
           },
           {
             "id": "slots",
