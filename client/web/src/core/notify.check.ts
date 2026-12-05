@@ -22,11 +22,11 @@ const DM = dmChannel(ME, "u_a");
 const metas = (modes: Record<string, NotifyMode>): ChatMeta[] => [G1, G2, G3, DM].map((channel) => ({ channel, updated: 1, ...(modes[channel] ? { notify: modes[channel] } : {}) }));
 const nv = (o: { modes?: Record<string, NotifyMode>; domain?: NotifyMode; all?: boolean } = {}) => notifyView({ view: view(o.domain), chats: metas(o.modes ?? {}), all: o.all ?? false, me: { uid: ME, owner: true } });
 
-type Msg = { mentions?: string[]; agent?: boolean; by?: string; system?: boolean };
+type Msg = { mentions?: string[]; agent?: boolean; ctx?: boolean; by?: string; system?: boolean };
 let seq = 0;
 const ev = (m: Msg = {}): Message => {
-  const source = m.system ? { id: "system:x", name: "x" } : m.agent ? { id: "s_bot", name: "bot", type: "agent" } : { id: "user:u_a", name: "a", type: "user" };
-  const by = m.agent || m.system ? {} : { by: m.by ?? "u_a" };
+  const source = m.system ? { id: "system:x", name: "x" } : m.ctx ? { id: "ctx:ctx_ab", name: "Codex", type: "ctx" } : m.agent ? { id: "s_bot", name: "bot", type: "agent" } : { id: "user:u_a", name: "a", type: "user" };
+  const by = m.agent || m.ctx || m.system ? {} : { by: m.by ?? "u_a" };
   return { id: `e${++seq}`, seq, ts: 1, kind: "event", source, priority: "happening", data: { title: "hi", severity: "normal" }, ...by, ...(m.mentions ? { mentions: m.mentions } : {}) } as Message;
 };
 
@@ -58,6 +58,12 @@ const ev = (m: Msg = {}): Message => {
   ok(!all.alerts(G1, ev()) && !all.alerts(G2, ev()), "全局全部提醒排在域与群显式之后");
   const cleared = nv({ modes, all: true });
   ok(cleared.alerts(G1, ev()) && cleared.modeOf(G1) === "all", "清掉域设置后全局全部提醒生效");
+}
+{
+  ok(!nv().alerts(G1, ev({ ctx: true })) && nv().alerts(G1, ev({ ctx: true, mentions: [ME] })), "外接机器人: 默认只提醒 @ 我");
+  const mute = nv({ modes: { [G1]: "mute" } });
+  ok(!mute.alerts(G1, ev({ ctx: true })) && mute.alerts(G1, ev({ ctx: true, mentions: [MENTION_ALL] })), "外接机器人: 免打扰只提醒 @");
+  ok(nv({ modes: { [G1]: "all" } }).alerts(G1, ev({ ctx: true })) && !nv().alerts(G3, ev({ ctx: true, mentions: [ME] })), "外接机器人: 全部提醒都提醒, 非成员不提醒");
 }
 ok(!nv({ all: true }).alerts(G3, ev({ mentions: [ME] })), "看得到但不是项目成员不提醒, @ 了也不");
 {

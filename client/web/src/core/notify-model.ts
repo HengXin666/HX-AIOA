@@ -1,10 +1,10 @@
-import { domainTarget, effectiveNotify, notifyOf, SOURCE_TYPE_USER, type ChatMeta, type Envelope, type NotifyMode, type ProjectsView } from "@hx-aioa/protocol";
+import { CTX_SOURCE_TYPE, domainTarget, effectiveNotify, notifyOf, SOURCE_TYPE_USER, type ChatMeta, type Envelope, type NotifyMode, type ProjectsView } from "@hx-aioa/protocol";
 import { domainOfChat, findProject, NO_BADGE, projectKeyOf, type ProjectBadge } from "./projects-model";
 
 // 提醒 (#259) 的纯逻辑: 判定只用协议的 effectiveNotify / notifyOf, 这里只把群资料与项目视图接上去; 自测 notify.check.ts
 const AGENT_SOURCE_TYPE = "agent";
-// 与服务端 projects/push.ts 同: 只有人与 Agent 在群里说的话按提醒设置判定, 其余 (告警, 数据) 照旧提醒
-const CHAT_SOURCES: ReadonlySet<string> = new Set([SOURCE_TYPE_USER, AGENT_SOURCE_TYPE]);
+// 与服务端 projects/push.ts 同: 只有人, Agent 与外接机器人在群里说的话按提醒设置判定, 其余 (告警, 数据) 照旧提醒
+const CHAT_SOURCES: ReadonlySet<string> = new Set([SOURCE_TYPE_USER, AGENT_SOURCE_TYPE, CTX_SOURCE_TYPE]);
 
 // 群里的一条消息 (同 core/chats.ts 的 Message)
 export type Message = Exclude<Envelope, { kind: "metric" }>;
