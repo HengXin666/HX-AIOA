@@ -196,7 +196,7 @@ Agent 处理后回 `act_ack`; 没有 ack 的动作在下次连上时会重发 (2
 | 服务端 → 探针 | `{ "t": "welcome", "v": 2, "head": 0, "now": ..., "role": "probe" }` | |
 | 服务端 → 探针 | `{ "t": "probe_config", "subject": "nas-01", "config": { "idleSampleMs": 60000, "liveIntervalMs": 2000, "alerts": { "cpu": 90 } } }` | 连上时 (若有配置) 与配置变更时 |
 | 探针 → 服务端 | `{ "t": "offer", "subjects": ["nas-01"] }` | 能提供的主体 |
-| 服务端 → 探针 | `{ "t": "demand", "subjects": ["nas-01"], "intervalMs": 2000 }` | 有人在看, 开始推; `[]` 表示停 |
+| 服务端 → 探针 | `{ "t": "demand", "subjects": ["nas-01"], "intervalMs": 5000 }` | 有人在看, 开始推; `[]` 表示停 |
 | 探针 → 服务端 | `{ "t": "metric", "subject": "nas-01", "points": [ { "ts": ..., "values": { "cpu": 12.5 } } ], "history": true }` | 指标点 |
 
 告警在探针本地判断, 通过 `POST /api/v1/events` 发送 (`dedupeKey: "alert:<subject>:<指标>"`, 恢复时 `status: "resolved"` 覆盖同一条)。

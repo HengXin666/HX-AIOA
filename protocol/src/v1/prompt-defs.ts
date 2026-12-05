@@ -4,6 +4,7 @@ import type { PromptDefIn, PromptSection, PromptVar } from "./prompts";
 const GROUP = "群 Agent";
 const BOT = "外接令牌机器人";
 const NOTE = "提示与报错";
+const CLIENT = "客户端";
 const R_COPY = "主人在 App 里复制, 粘给 Agent 一次";
 
 const v = (name: string, desc: string, sample: string, required?: boolean): PromptVar => ({ name, desc, sample, ...(required ? { required } : {}) });
@@ -30,6 +31,7 @@ const PUSH_DOC = v("pushDoc", "仅推送接法的说明文档地址", "https://g
 const sec = (key: string, title: string, reader: string, vars: PromptVar[] = []): PromptSection => ({ key, title, reader, vars });
 const R_GROUP_MSG = "群里的 Agent 与主人, 服务端以系统消息发到群里";
 const R_MCP = "用扩展密钥连待办 MCP 的客户端";
+const R_TASK = "主人在接入向导 \"让它做什么\" 点这一条, 填进任务框, 成了接入语里的每轮任务 (Web 与安卓)";
 
 export const PROMPT_DEFS = [
   { id: "setup-new", title: "接入语: 新接入", group: GROUP, reader: `新建群 Agent, 轮换密钥, 装插件时; ${R_COPY}`, gate: true, vars: [...COMMON, KEY, MARK, FILL, TASK, PLUGIN, PLUGIN_TASK, WHERE] },
@@ -122,5 +124,20 @@ export const PROMPT_DEFS = [
       sec("expired", "大版本兼容期已过 (409)", "skill 版 Agent, 兼容期过后取消息", [VERSION, v("until", "兼容截止日", "2026-12-31")]),
       sec("feed", "信息流群拒收 HTML (422)", "信息流群的 Agent 发了 HTML 卡片", [TITLE, GUIDE_PATH, v("format", "信息流推送格式全文", "## 推送格式: 信息流", true)]),
     ],
+  },
+  {
+    id: "task-templates",
+    title: "接入向导: 默认任务",
+    group: CLIENT,
+    reader: `${R_TASK}; 每节一个按钮, 按钮名是节标题`,
+    vars: [],
+    sections: [sec("answer", "回答提问", R_TASK), sec("todo", "整理待办", R_TASK), sec("digest", "定时汇总", R_TASK), sec("watch", "盯一个来源", R_TASK)],
+  },
+  {
+    id: "issue-session",
+    title: "从 issue 开会话",
+    group: CLIENT,
+    reader: "Agent GUI 的 issue 详情点 \"交给 Agent 做\", 预填新会话的第一条消息 (只有 Web)",
+    vars: [v("number", "issue 号", "7"), v("title", "issue 标题", "安卓头像上传"), v("url", "issue 链接", "https://github.com/HengXin666/HX-AIOA/issues/7"), v("body", "issue 正文前 1500 字, 超出以 … 结尾; 没有正文时为空", "上传后头像不刷新")],
   },
 ] as const satisfies readonly PromptDefIn[];

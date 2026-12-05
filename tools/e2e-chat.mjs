@@ -56,8 +56,8 @@ const enc = encodeURIComponent;
 const client = stream({ token, device: `android-ui-${RUN}` });
 await client.open;
 
-const made = await api(PATCH, `${V1}/chats/${enc(GROUP)}`, { title: "新闻", muted: true });
-check("新建群", made.status === 200 && made.data.chat.title === "新闻" && made.data.chat.muted === true, made.data);
+const made = await api(PATCH, `${V1}/chats/${enc(GROUP)}`, { title: "新闻" });
+check("新建群", made.status === 200 && made.data.chat.title === "新闻", made.data);
 check("资料变化广播", Boolean(await client.next((f) => f.t === "chat_sync" && f.channel === GROUP)));
 await api(PATCH, `${V1}/chats/${enc(DIGEST)}`, { title: "日报", digest: "daily" });
 

@@ -1,4 +1,4 @@
-import { NOVICE_WORKSPACE_ID } from "@hx-aioa/protocol";
+import { NOVICE_WORKSPACE_ID, type ChatMeta } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import { MY_PROJECT_ID, MY_PROJECT_NAME, NOTIFY_DONE_KEY, PROJECTS_DONE_KEY, ROLE_ADMIN, ROLE_MEMBER, SETTING_CHAT_FOLDERS } from "./constants";
 import { homeOrphans } from "./home";
@@ -13,6 +13,8 @@ function folderGroups(raw: unknown): string[] {
 
 type Account = { id: string; role: string };
 type PrefRow = { grp: string; uid: string; prefs: string };
+// notify_v1 之前母号群资料里存的免打扰
+type LegacyMeta = ChatMeta & { muted?: boolean };
 const PREF_TABLES = [
   { select: "SELECT grp, member AS uid, prefs FROM room_member WHERE prefs LIKE '%\"muted\"%'", update: "UPDATE room_member SET prefs = ? WHERE grp = ? AND member = ?" },
   { select: "SELECT grp, uid, prefs FROM chat_pref WHERE prefs LIKE '%\"muted\"%'", update: "UPDATE chat_pref SET prefs = ? WHERE grp = ? AND uid = ?" },
@@ -32,7 +34,7 @@ export function migrateMuted(chats: Core["chats"], sql: SqlStorage, tx: <T>(fn: 
         sql.exec(t.update, JSON.stringify(rest), r.grp, r.uid);
       }
     }
-    for (const { muted, ...meta } of chats.chats().filter((m) => m.muted !== undefined)) {
+    for (const { muted, ...meta } of (chats.chats() as LegacyMeta[]).filter((m) => m.muted !== undefined)) {
       if (muted === true) moved += mute(owner, meta.channel);
       chats.replaceChat(meta);
     }
@@ -43,7 +45,7 @@ export function migrateMuted(chats: Core["chats"], sql: SqlStorage, tx: <T>(fn: 
   return n;
 }
 
-// 迁移读完旧域后删掉设置里的 chatFolders, 两端已改读 projects 帧
+// 迁移读完旧域后删掉设置里的 chatFolders
 async function dropFolders(config: Core["config"]): Promise<void> {
   if (SETTING_CHAT_FOLDERS in (await config.settings())) await config.patchSettings({ [SETTING_CHAT_FOLDERS]: null });
 }

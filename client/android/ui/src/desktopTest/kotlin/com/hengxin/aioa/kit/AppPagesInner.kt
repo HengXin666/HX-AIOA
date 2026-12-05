@@ -16,6 +16,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.proto.NOTIFY_INHERIT_LABEL
+import com.hengxin.aioa.proto.NotifyMode
+import com.hengxin.aioa.proto.notifyLabel
 
 // 复刻 app/.../ui 的非资源类内部页 (AgentPage, cloudagent/CaAccountList + CaAccountInfo, todo/TodoBoard, groupinfo/*) 的排法, 假数据
 private val ROW_INSET = 68.dp
@@ -207,7 +210,8 @@ fun GroupSettingsShot() {
             }
             ShotSection("提醒") {
                 MetaRow("置顶", end = { FlatSwitch(true) })
-                MetaRow("免打扰", "照常收消息, 只是不响铃不弹通知", end = { FlatSwitch(false) })
+                // 同 App GroupSettingsPage: 提醒三态 + 跟随上一级, 文案与长按菜单, Web 同 (notifyLabel)
+                MetaRow("提醒", status = notifyLabel(NotifyMode.DEFAULT) + " ($NOTIFY_INHERIT_LABEL)", end = { MetaChevron() })
             }
         }
     }

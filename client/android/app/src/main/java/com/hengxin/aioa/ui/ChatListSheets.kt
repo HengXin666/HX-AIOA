@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import com.hengxin.aioa.proto.DomainView
 import com.hengxin.aioa.proto.landing
 import com.hengxin.aioa.proto.newGroupProject
+import com.hengxin.aioa.proto.NOTIFY_INHERIT_LABEL
 import com.hengxin.aioa.proto.notifyLabel
 import com.hengxin.aioa.ui.bus.NewProjectDialog
 import com.hengxin.aioa.ui.chat.ActionSheet
@@ -105,7 +106,7 @@ private fun GroupActions(model: ChatModel, group: String, set: (ListDialog?) -> 
     val copy = copier(model)
     val hint: (RowAct) -> String = { a ->
         when (a) {
-            RowAct.NOTIFY -> notifyLabel(mode) + if (follow) " (跟随上一级)" else ""
+            RowAct.NOTIFY -> notifyLabel(mode) + if (follow) " ($NOTIFY_INHERIT_LABEL)" else ""
             RowAct.TAGS -> tags.joinToString(", ").ifEmpty { "可以打多个, 列表顶部按标签筛选" }
             else -> ""
         }

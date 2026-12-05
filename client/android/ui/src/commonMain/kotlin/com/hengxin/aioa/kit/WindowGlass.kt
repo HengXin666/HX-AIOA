@@ -23,15 +23,18 @@ internal fun WindowGlass(bounds: Rect, shape: Shape, weight: LiuliWeight = Liuli
     if (LocalWallpaper.current == null || bounds.isEmpty) return
     val state = rememberGlassState()
     val density = LocalDensity.current
-    Box(
-        Modifier.fillMaxSize()
-            .drawWithContent { clipRect(bounds.left, bounds.top, bounds.right, bounds.bottom) { this@drawWithContent.drawContent() } }
-            .glassBackdrop(state),
-    ) { WallpaperFill() }
-    Box(
-        Modifier.offset { IntOffset(bounds.left.toInt(), bounds.top.toInt()) }
-            .size(with(density) { bounds.width.toDp() }, with(density) { bounds.height.toDp() })
-            .liuliShadow(shape, float = true)
-            .liuli(shape, weight, state),
-    )
+    // 自带左上角对齐的一层: 调用方的 Box 居中或贴底时, offset 不能再叠在它的对齐之上
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier.fillMaxSize()
+                .drawWithContent { clipRect(bounds.left, bounds.top, bounds.right, bounds.bottom) { this@drawWithContent.drawContent() } }
+                .glassBackdrop(state),
+        ) { WallpaperFill() }
+        Box(
+            Modifier.offset { IntOffset(bounds.left.toInt(), bounds.top.toInt()) }
+                .size(with(density) { bounds.width.toDp() }, with(density) { bounds.height.toDp() })
+                .liuliShadow(shape, float = true)
+                .liuli(shape, weight, state),
+        )
+    }
 }
