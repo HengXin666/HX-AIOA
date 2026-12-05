@@ -1,11 +1,11 @@
-import { DM_PROJECT_ID, NOTIFY_ALL_SETTING, SOURCE_TYPE_USER, domainTarget, notifyOf, type Envelope, type NotifyMode } from "@hx-aioa/protocol";
+import { CTX_SOURCE_TYPE, DM_PROJECT_ID, NOTIFY_ALL_SETTING, SOURCE_TYPE_USER, domainTarget, notifyOf, type Envelope, type NotifyMode } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import { ownerSees } from "../room-access";
 import { groupOf } from "../store";
 import { AGENT_SOURCE_TYPE } from "../bots";
 
-// 按提醒设置判定的只有人与 Agent 在群里说的话; 告警与数据照规则推 (以后走铃铛, #270)
-const CHAT_SOURCES: ReadonlySet<string> = new Set([SOURCE_TYPE_USER, AGENT_SOURCE_TYPE]);
+// 按提醒设置判定的只有人, Agent 与外接机器人在群里说的话; 告警与数据照规则推 (以后走铃铛, #270)
+const CHAT_SOURCES: ReadonlySet<string> = new Set([SOURCE_TYPE_USER, AGENT_SOURCE_TYPE, CTX_SOURCE_TYPE]);
 
 /** 群成员才收推送与能设提醒: 母号看得到全部群, 但群在项目里时要是项目成员。 */
 export function notifyMember(core: Core, grp: string, uid: string): boolean {
