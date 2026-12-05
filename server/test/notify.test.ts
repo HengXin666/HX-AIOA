@@ -26,10 +26,11 @@ function setup() {
   return t;
 }
 
-type Msg = { channel: string; mentions?: string[]; agent?: boolean; by?: string; system?: boolean; reply?: boolean };
+type Msg = { channel: string; mentions?: string[]; agent?: boolean; ctx?: boolean; by?: string; system?: boolean; reply?: boolean };
+const CTX_BOT = { id: "ctx:ctx_ab", name: "Codex", type: "ctx" };
 const ev = (m: Msg): Envelope => {
-  const source = m.system ? { id: "system:x", name: "x" } : m.agent ? { id: "s_bot", name: "bot", type: "agent" } : { id: "user:u_a", name: "a", type: "user" };
-  const by = m.agent || m.system ? {} : { by: m.by ?? "u_a" };
+  const source = m.system ? { id: "system:x", name: "x" } : m.ctx ? CTX_BOT : m.agent ? { id: "s_bot", name: "bot", type: "agent" } : { id: "user:u_a", name: "a", type: "user" };
+  const by = m.agent || m.ctx || m.system ? {} : { by: m.by ?? "u_a" };
   return { id: "e", seq: 0, ts: 1, kind: "event", source, channel: m.channel, priority: "happening", data: { title: "hi", severity: "normal" }, ...by, ...(m.mentions ? { mentions: m.mentions } : {}), ...(m.reply ? { reply: { seq: 1 } } : {}) } as Envelope;
 };
 
@@ -79,6 +80,19 @@ test("域免打扰管到域下的群; 群显式 default 盖住域; 全局全部�
   assert.equal(push({ channel: G2 }, true), false);
   t.projects.setNotify(ME, domainTarget("d1"), null);
   assert.equal(push({ channel: G1 }, true), true);
+});
+
+test("外接机器人 (来源 ctx) 的话按提醒设置: 默认只推 @ 我, 免打扰只推 @, 全部提醒都推, 非成员不推", () => {
+  const t = setup();
+  const push = (m: Msg) => notifies(t.core, ev(m), ME, false);
+  assert.equal(push({ channel: G1, ctx: true }), false);
+  assert.equal(push({ channel: G1, ctx: true, mentions: [ME] }), true);
+  t.projects.setNotify(ME, G1, "mute");
+  assert.equal(push({ channel: G1, ctx: true }), false);
+  assert.equal(push({ channel: G1, ctx: true, mentions: [MENTION_ALL] }), true);
+  t.projects.setNotify(ME, G1, "all");
+  assert.equal(push({ channel: G1, ctx: true }), true);
+  assert.equal(push({ channel: G3, ctx: true, mentions: [ME] }), false);
 });
 
 test("看得到但不是项目成员 (系统管理员) 不推, @ 了也不推", () => {
