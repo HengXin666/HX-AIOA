@@ -1,7 +1,7 @@
 // 外接令牌页纯逻辑自测: node --import tsx client/web/src/ui/me/ctx/ctx.check.ts (不进应用包)
 import { CTX_MASK_TEXT, type CtxFilter, type CtxGrant, type CtxMsg } from "@hx-aioa/protocol";
 import { MOCK_CHATS, MOCK_PROJECTS } from "../../../core/projects-mock";
-import { EMPTY_DRAFT, checkIssue, filterUsers, mentionLabel, previewRows, ruleError, ruleSummary, scopeLabel, scopeOptions, sortGrants } from "./ctx-model";
+import { EMPTY_DRAFT, checkIssue, withAction, filterUsers, mentionLabel, previewRows, ruleError, ruleSummary, scopeLabel, scopeOptions, sortGrants } from "./ctx-model";
 
 let n = 0;
 function ok(cond: unknown, what: string): void {
@@ -45,6 +45,11 @@ const roomOf = (c: string) => MOCK_CHATS.find((x) => x.channel === c)?.title ?? 
 ok(ruleSummary({ when: { from: ["u_xm"], rooms: ["1001"] }, do: "mask" }, nameOf, roomOf) === "来自 小明 在 需求评审 · 屏蔽正文", "规则一句话");
 ok(ruleSummary({ when: {}, do: "redact", pattern: "\\d{11}" }, nameOf, roomOf) === "全部消息 · 打码片段 /\\d{11}/", "没有条件是全部消息");
 ok(ruleError({ when: {}, do: "alias", as: " " }) !== "" && ruleError({ when: { text: "(" }, do: "drop" }).startsWith("正则写错了") && ruleError({ when: {}, do: "drop" }) === "", "规则必填与正则校验");
+
+const red = withAction({ when: { rooms: ["1001"] }, do: "mask", with: "[略]" }, "redact");
+ok(red.do === "redact" && red.pattern === "" && red.with === "[略]" && red.when.rooms?.[0] === "1001", "换成打码保留条件与替换文字");
+const al = withAction(red, "alias");
+ok(al.do === "alias" && al.as === "" && !("with" in al) && withAction(al, "drop").do === "drop", "换成换名字丢掉替换文字");
 
 const msg = (seq: number, from: string, text: string): CtxMsg => ({ seq, ts: seq, room: "1001", from, name: nameOf(from), kind: "text", text });
 const filter: CtxFilter = { id: "f1", name: "示例", v: 1, rules: [{ when: { from: ["u_xh"] }, do: "drop" }, { when: { text: "密码" }, do: "mask" }, { when: { from: ["u_xm"] }, do: "alias", as: "同事 A" }] };
