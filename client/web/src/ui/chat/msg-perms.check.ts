@@ -40,11 +40,13 @@ ok(msgPerms({ ...base, role: "owner" }).delete === "server", "群主删除所有
 ok(msgPerms({ ...base, accountOwner: true, role: "member" }).delete === "server", "主账号删除所有人的");
 ok(DELETE_NOTE.local.includes("本机") && DELETE_NOTE.server.includes("所有人"), "确认说明与安卓同文");
 
-// 收藏与存网盘: 服务端接口只收主账号 (PATH_FAVORITE, PATH_DRIVE_SAVE 是 OWNER 路由)
+// 收藏与存网盘: 所有账号都有 (收藏按账号存, 子号存进主人授权的文件夹), 与安卓 GroupHandler.actions 一致
 ok(msgPerms({ ...base, accountOwner: true }).favorite, "主账号能收藏");
-ok(!msgPerms({ ...base, role: "admin" }).favorite, "子号收藏要等服务端按账号存收藏");
+ok(msgPerms({ ...base, role: "member" }).favorite, "子号能收藏");
+ok(msgPerms({ ...base }).favorite, "没有群身份也能收藏");
 ok(msgPerms({ ...base, accountOwner: true, hasFile: true }).drive, "主账号的附件能存网盘");
+ok(msgPerms({ ...base, role: "member", hasFile: true }).drive, "子号的附件能存网盘");
 ok(!msgPerms({ ...base, accountOwner: true }).drive, "没有附件不给存网盘");
-ok(!msgPerms({ ...base, role: "owner", hasFile: true }).drive, "子号存网盘要等服务端放开");
+ok(!msgPerms({ ...base, role: "member" }).drive, "子号没有附件也不给存网盘");
 
 console.log(`msg-perms.check: ${n} 项通过`);

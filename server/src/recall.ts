@@ -3,11 +3,11 @@ import {
   PATH_EVENT_BY_SEQ,
   QUERY_MODE,
   TOMBSTONE_KEEP_MS,
-  type ChatSyncFrame,
   type DeleteMode,
   type Envelope,
 } from "@hx-aioa/protocol";
 import { originOf } from "./api-events";
+import { syncFavorites } from "./chat-sync";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_NO_RESOURCE } from "./constants";
 import { type Core, type Principal, ROOM, type ReqCtx, type Route, route } from "./core";
 import { authorOf, rank, roleIn } from "./room-access";
@@ -81,9 +81,7 @@ export async function removeMessage(core: Core, who: Principal, seq: number, mod
   const saved = core.store.put(tombstoneOf(ev, mode, now));
   await core.files.track(ev, saved);
   core.store.pruneTombstones(now - TOMBSTONE_KEEP_MS);
-  if (core.chats.removeFavorite(saved.deleted?.seq ?? seq)) {
-    core.sockets.toV1Clients({ t: "chat_sync", topic: "favorites" } satisfies ChatSyncFrame);
-  }
+  syncFavorites(core, core.chats.dropFavorite(saved.deleted?.seq ?? seq));
   core.sockets.deliverEv(saved);
   return saved;
 }

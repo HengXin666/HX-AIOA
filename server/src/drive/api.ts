@@ -3,6 +3,7 @@ import { HEADER_INTERNAL_USER } from "../accounts/constants";
 import { CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, GET, MEMO_GROUP, POST, PUT } from "../constants";
 import { OWNER, ROOM, type ReqCtx, type Route, route } from "../core";
 import { type FileRow, type FileStore, driveName } from "../files/store";
+import { canRead } from "../api-chats";
 import { fail, json, readJson } from "../http";
 import { authorOf } from "../room-access";
 import { DriveCache } from "./cache";
@@ -22,8 +23,11 @@ function realOwner(c: ReqCtx): boolean {
   return !c.who.user || c.who.user.role === "owner";
 }
 
-async function guarded(c: ReqCtx, run: (fs: DriveFs, b: Record<string, unknown>) => Promise<Response>): Promise<Response> {
-  if (!realOwner(c)) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
+type DriveRun = (fs: DriveFs, b: Record<string, unknown>) => Promise<Response>;
+
+const guarded = (c: ReqCtx, run: DriveRun): Promise<Response> => (realOwner(c) ? withDrive(c, run) : Promise.resolve(fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN)));
+
+async function withDrive(c: ReqCtx, run: DriveRun): Promise<Response> {
   const fs = DriveFs.from(c.core.env);
   if (!fs) return fail(503, "服务端还没接入 HX-CF-Drive", CODE_UNAVAILABLE);
   const b = ((await readJson(c.req)) ?? {}) as Record<string, unknown>;
@@ -89,23 +93,39 @@ async function fromR2(files: FileStore, fs: DriveFs, row: FileRow, dir: string):
   throw new DriveFail(409, "目标文件夹里已有同名文件");
 }
 
+/** 存网盘的落点 (网盘内路径): 主人是整个网盘; 成员 (#188) 只能存进可写授权的文件夹, 请求里的路径相对授权根。 */
+async function saveRoot(c: ReqCtx): Promise<string | Response> {
+  if (realOwner(c)) return "/";
+  const uid = !c.who.owner ? c.who.member?.user.id : undefined;
+  if (!uid) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
+  const g = (await c.core.config.driveGrants()).find((x) => x.user === uid);
+  if (!g) return fail(403, "主人还没把网盘授权给你", CODE_FORBIDDEN);
+  if (g.mode !== "write") return fail(403, "只读授权, 不能存到网盘", CODE_FORBIDDEN);
+  return g.path;
+}
+
 /** 聊天文件存到网盘: 在 Drive 上的用 Drive 复制 (0 字节); 在 R2 上的服务端转存; 令牌看不到的回 409, 客户端改为自己上传。 */
-const save = (c: ReqCtx) =>
-  guarded(c, async (fs, b) => {
+async function save(c: ReqCtx): Promise<Response> {
+  const root = await saveRoot(c);
+  if (root instanceof Response) return root;
+  return withDrive(c, async (fs, b) => {
     const row = typeof b.file === "string" ? c.core.files.row(b.file) : null;
     if (!row?.done) return fail(404, "文件不存在或还没传完", CODE_NOT_FOUND);
-    const dir = normalizeDrivePath(b.path ?? DRIVE_SAVE_DIR);
-    if (!dir) return fail(400, "路径不合法");
+    if (!c.who.owner && !canRead(c.core, c.who, row.grp)) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
+    const shown = normalizeDrivePath(b.path ?? DRIVE_SAVE_DIR);
+    const dir = shown && normalizeDrivePath(`${root}${shown}`);
+    if (!shown || !dir) return fail(400, "路径不合法");
     if (row.store !== "cfd" || !row.ext) {
       const node = row.store === "r2" ? await fromR2(c.core.files, fs, row, dir) : null;
       if (node) await DriveCache.bumpFor(fs);
-      return node ? json({ node, path: dir }) : needUpload("文件不在服务端存储里, 需要从手机上传");
+      return node ? json({ node, path: shown }) : needUpload("文件不在服务端存储里, 需要从手机上传");
     }
     // 附件节点在网盘根外, 要用令牌根视角复制, 目标换算成令牌根下的网盘路径
     const node = await copyInto(fs.unscoped(), row.ext, tokenPath(dir), row.name);
     if (node) await DriveCache.bumpFor(fs);
-    return node ? json({ node, path: dir }) : needUpload("网盘令牌看不到这个文件, 需要从手机上传");
+    return node ? json({ node, path: shown }) : needUpload("网盘令牌看不到这个文件, 需要从手机上传");
   });
+}
 
 /** 网盘文件发到群: 复制进附件目录, 登记成已传完的 cfd 文件, 客户端再带 file 发消息。 */
 const attach = (c: ReqCtx) =>
@@ -163,7 +183,7 @@ async function dropGrant(c: ReqCtx): Promise<Response> {
 
 export const DRIVE_ROUTES: Route[] = [
   route(POST, PATH_DRIVE_PASS, ROOM, pass),
-  route(POST, PATH_DRIVE_SAVE, OWNER, save),
+  route(POST, PATH_DRIVE_SAVE, ROOM, save),
   route(POST, PATH_DRIVE_ATTACH, OWNER, attach),
   route(GET, PATH_DRIVE_GRANTS, OWNER, grants),
   route(PUT, PATH_DRIVE_GRANTS, OWNER, setGrant),
