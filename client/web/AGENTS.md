@@ -71,13 +71,14 @@
   - `?mock=ctx`: 外接令牌页。
   - `?mock=settings`: 整个外壳 (应用侧栏 + 栏), 主人账号, 默认 `#/me/prompts` (#393); `&hash=%23/chat/_ws/w:hxoa` 看别的页, `&open=switch` 开切换器, `&menu=<工作区 id>` 再开工作区菜单; 头像用仓库里的真头像图。设置页的导航宽 208px (与 Agent GUI 设置导航同), 内容区占满剩下的宽度, 宽页 (提示词, 插件) 不限宽; 截 1280 与 1920。
   - `?chatmock` (群内 Agent 协作, 见上一节, `&join` 看 "发言即加入")。
-  - `?mock=bell&bell=collab|data`: 顶栏铃铛弹层 (#270)。
+  - `?mock=bell&bell=collab|data`: 顶栏铃铛弹层 (#270); `&quiet` 是一条告警都没有时的数据道 (#426)。
   - `?mock=page-alert`: 正在看 1101 时私聊, 1102 @我, 1103 没 @ 我先后到达, 顶部横幅与标题 (2) (#416)。
 
 ## 铃铛 (#270)
 
 - 顶栏右上 `ui/bell/Bell.tsx`, 弹层 `KitTabs` 两道 协作 | 数据, 开着哪一道记在查询串 `?bell=` (`ui/bell/use-bell.ts`)。分道只调协议 `laneOf`, 分组置顶与角标只调 `dataGroups` / `bellCount`; 纯逻辑 `core/bell-model.ts`, 自测 `core/bell-model.check.ts`, 假数据 `core/bell-mock.ts`。
-- 协作: 等我回答的任务, 成员发的 need_me 事件, 有人 @我 的会话; 数据: 总览各层里推送源发的事件与报告 (按来源分组, critical / warning 置顶, 点开可确认), 主人还有每个指标的最新值 (`GET metrics/latest` 不带 subjects, 一格一个指标)。
+- 协作: 等我回答的任务, 成员发的 need_me 事件, 有人 @我 的会话; 数据: 先是 "来源" 小看板, 再是 "未处理事件" (推送源发的事件与报告, critical / warning 置顶, 点开可确认)。
+- 数据道的来源小看板 (#426, 主人: 没警告也要展示, 只做了可视化没有上报接口的也要有): 每个数据来源一行 (`ui/bell/DataStrip.tsx`), 状态点, 图标, 名字, 至多 3 个重点数字 (界面声明的 kpi 至多 4 个), 走势, 有告警才出告警数; 有告警的行置顶, 没数据的排最后写 "未上报 · 多久前看到", 点一行进它的页面。来源只用已有接口, 弹层打开时各取一次 (`ui/bell/use-data-strip.ts`): hosts 帧的主机, `metrics/latest` 里不是主机的主体 (主人), CF 用量 (主人), GitHub 每日 (没启用插件不出行), 每个没隐藏的插件空间 (`/spaces/{id}/data`), 每个 `app.page` 挂载的插件界面。重点数字: 工作台 `kpi` (组件 id) / 界面 `kpi` 优先, 否则按启发式 (工作台按面板顺序的指标组件, 界面的第一组 stats 再补带 value 的列表行); 推断的告警标 "推断": 主机在线却 5 倍间隔没新指标, 磁盘 90% 以上, CF 额度八成 / 九成五, 工作台过了组件 warn / crit 线或超过 2 倍刷新周期没新值; 来源自己说的: 主机离线, 界面里 warning / danger 的 banner, 接口取不到。推送事件按 `subject` / 来源 id 挂到所属行, 认不出的按来源单独成行。纯逻辑 `core/data-strip-model.ts` `data-strip-derive.ts` `data-strip.ts`, 自测 `core/data-strip.check.ts`, 假数据 `core/data-strip-mock.ts`。
 
 ## 界面只用这些组件 (硬性)
 

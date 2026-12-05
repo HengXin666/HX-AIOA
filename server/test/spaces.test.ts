@@ -120,3 +120,10 @@ test("服务端按绑定解析当前值与最近事件", () => {
   assert.deepEqual(data.values, [{ subject: NAS, field: CPU, value: 42, ts: 5, unit: "%" }]);
   assert.deepEqual(data.events.map((e) => e.seq), [3, 1]);
 });
+
+test("kpi 只能引用本工作台的组件, 至多 4 个 (#426)", () => {
+  assert.deepEqual(validateSpace({ ...space(), kpi: ["cpu"] }), []);
+  const errs = validateSpace({ ...space(), kpi: ["cpu", "nope"] });
+  assert.ok(errs.some((e) => e.includes("kpi[1]")), errs.join(" | "));
+  assert.ok(validateSpace({ ...space(), kpi: ["cpu", "cpu", "cpu", "cpu", "cpu"] }).some((e) => e.includes("kpi 是 1 到 4")));
+});

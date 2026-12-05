@@ -32,6 +32,7 @@ export const MAX_VIEW_SPARK = 240;
 export const MAX_VIEW_TREE_DEPTH = 6;
 export const MAX_VIEW_TABS = 8;
 export const MAX_VIEW_FACTS = 6;
+export const MAX_VIEW_KPI = 4;
 
 export type ViewScalar = string | number | boolean;
 export type ViewTime = { at: number; fmt: ViewTimeFmt };
@@ -97,7 +98,9 @@ export type ViewNodeType = ViewNode["t"];
 export const VIEW_NODE_TYPES: readonly ViewNodeType[] = ["section", "text", "stats", "kv", "list", "tree", "progress", "table", "image", "link", "actions", "form", "banner", "empty", "tabs"];
 /** data: 本插件的数据 (pdata) 变了就重取; everySec: 定时重取。 */
 export type ViewRefresh = { data?: boolean; everySec?: number };
-export type PluginView = { v: typeof VIEW_VERSION; title?: string; nodes: ViewNode[]; refresh?: ViewRefresh };
+/** 1.2: 这个界面最重点的几个数字, 铃铛数据道的单行小看板读它 (#426); 不写就由客户端从 stats / list 里挑。 */
+export type ViewKpi = ViewCell & { delta?: ViewBadge; spark?: number[] };
+export type PluginView = { v: typeof VIEW_VERSION; title?: string; nodes: ViewNode[]; refresh?: ViewRefresh; kpi?: ViewKpi[] };
 /** 动作的回包: 新界面 (不给就由宿主重取当前界面) 与一句提示。 */
 // copy: 客户端放进剪贴板 (如新建令牌的连接提示, 只给这一次), 两端随后照常给 toast (#216)
 export type ViewReply = { view?: PluginView; toast?: string; copy?: string };
@@ -128,6 +131,16 @@ function cells(c: Ctx, at: string, v: unknown): void {
   if (!Array.isArray(v) || v.length > MAX_VIEW_LIST) return fail(c, at, "items 必须是数组");
   v.forEach((x, i) => {
     if (!isObj(x) || !text(x.label) || !text(x.value, true) || !text(x.hint, true) || !tone(x.tone) || !time(x.time)) fail(c, `${at}[${i}]`, "格子要有 label, value / time / tone / hint 格式要对");
+  });
+}
+
+function kpi(c: Ctx, v: unknown): void {
+  if (!Array.isArray(v) || !v.length || v.length > MAX_VIEW_KPI) return fail(c, "kpi", `kpi 是 1 到 ${MAX_VIEW_KPI} 格`);
+  cells(c, "kpi", v);
+  v.forEach((x, i) => {
+    if (!isObj(x)) return;
+    if (x.delta !== undefined && !badge(x.delta)) fail(c, `kpi[${i}]`, "delta 要是 {text, tone?}");
+    if (x.spark !== undefined && !(Array.isArray(x.spark) && x.spark.length <= MAX_VIEW_SPARK && x.spark.every((n) => typeof n === "number" && Number.isFinite(n)))) fail(c, `kpi[${i}]`, `spark 是至多 ${MAX_VIEW_SPARK} 个数`);
   });
 }
 
@@ -251,6 +264,7 @@ export function checkPluginView(v: unknown): string[] {
   if (!text(v.title, true)) c.errs.push("title 太长");
   const r = v.refresh;
   if (r !== undefined && !(isObj(r) && (r.data === undefined || typeof r.data === "boolean") && (r.everySec === undefined || (Number.isInteger(r.everySec) && (r.everySec as number) >= MIN_VIEW_POLL_S)))) c.errs.push(`refresh 只能是 {data?: 布尔, everySec?: 不小于 ${MIN_VIEW_POLL_S} 的整数}`);
+  if (v.kpi !== undefined) kpi(c, v.kpi);
   nodes(c, "nodes", v.nodes, 1);
   if (c.n > MAX_VIEW_NODES) c.errs.push(`节点超过 ${MAX_VIEW_NODES} 个`);
   return c.errs;
