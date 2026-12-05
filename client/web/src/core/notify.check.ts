@@ -1,0 +1,70 @@
+// 提醒判定自测, 与 server/test/notify.test.ts 同输入同结果: node --import tsx client/web/src/core/notify.check.ts (不进应用包)
+import { MENTION_ALL, dmChannel, type ChatMeta, type NotifyMode, type ProjectView, type ProjectsView } from "@hx-aioa/protocol";
+import { notifyView, type Message } from "./notify-model";
+
+let n = 0;
+function ok(cond: unknown, what: string): void {
+  n++;
+  if (!cond) throw new Error(`失败: ${what}`);
+}
+const G1 = "1001";
+const G2 = "1002";
+const G3 = "1003";
+const ME = "owner";
+const base = { workspace: "w:t", access: "public", status: "active", createdBy: ME, created: 1, ord: 0, manage: false } as const;
+// 我是 j:p 成员: G1 G2 在域 d1; G3 在 j:q (只看得到, 不是成员)
+function view(domainMode?: NotifyMode): ProjectsView {
+  const p: ProjectView = { ...base, id: "j:p", name: "p", role: "member", domains: [{ id: "d1", name: "域", ord: 0, ...(domainMode ? { notify: domainMode } : {}) }], chats: [{ channel: G1, domain: "d1", ord: 0 }, { channel: G2, domain: "d1", ord: 1 }] };
+  const q: ProjectView = { ...base, id: "j:q", name: "q", domains: [], chats: [{ channel: G3, ord: 0 }] };
+  return { workspaces: [], projects: [p, q], stars: [] };
+}
+const DM = dmChannel(ME, "u_a");
+const metas = (modes: Record<string, NotifyMode>): ChatMeta[] => [G1, G2, G3, DM].map((channel) => ({ channel, updated: 1, ...(modes[channel] ? { notify: modes[channel] } : {}) }));
+const nv = (o: { modes?: Record<string, NotifyMode>; domain?: NotifyMode; all?: boolean } = {}) => notifyView({ view: view(o.domain), chats: metas(o.modes ?? {}), all: o.all ?? false, me: { uid: ME, owner: true } });
+
+type Msg = { mentions?: string[]; agent?: boolean; by?: string; system?: boolean };
+let seq = 0;
+const ev = (m: Msg = {}): Message => {
+  const source = m.system ? { id: "system:x", name: "x" } : m.agent ? { id: "s_bot", name: "bot", type: "agent" } : { id: "user:u_a", name: "a", type: "user" };
+  const by = m.agent || m.system ? {} : { by: m.by ?? "u_a" };
+  return { id: `e${++seq}`, seq, ts: 1, kind: "event", source, priority: "happening", data: { title: "hi", severity: "normal" }, ...by, ...(m.mentions ? { mentions: m.mentions } : {}) } as Message;
+};
+
+{
+  const v = nv();
+  ok(!v.alerts(G1, ev()), "默认: 普通消息不提醒");
+  ok(v.alerts(G1, ev({ mentions: [ME] })) && v.alerts(G1, ev({ mentions: [MENTION_ALL] })), "默认: @ 我与 @全体提醒");
+  ok(v.alerts(G1, ev({ agent: true })), "默认: 自己的 Agent 提醒");
+  ok(!v.alerts(G1, ev({ by: ME, mentions: [ME] })), "自己发的不提醒");
+  ok(v.alerts(G1, ev({ system: true })), "告警照旧提醒");
+  ok(v.modeOf(G1) === "default" && v.explicitOf(G1) === undefined, "没设: 生效 default, 显式为空");
+}
+{
+  ok(nv().alerts(DM, ev()) && !nv().alerts(DM, ev({ by: ME })), "单聊没免打扰每条都提醒, 自己发的不提醒");
+  const v = nv({ modes: { [DM]: "mute" } });
+  ok(!v.alerts(DM, ev()) && v.alerts(DM, ev({ mentions: [ME] })) && v.alerts(DM, ev({ mentions: [MENTION_ALL] })), "单聊免打扰只提醒 @ 我与 @全体");
+}
+{
+  const v = nv({ modes: { [G1]: "mute" } });
+  ok(v.alerts(G1, ev({ mentions: [ME] })) && v.alerts(G1, ev({ mentions: [MENTION_ALL] })), "群免打扰: @ 我与 @全体仍提醒");
+  ok(!v.alerts(G1, ev()) && !v.alerts(G1, ev({ agent: true })), "群免打扰: 其余 (含自己的 Agent) 不提醒");
+}
+{
+  const modes = { [G2]: "default" as const };
+  const v = nv({ modes, domain: "mute" });
+  ok(!v.alerts(G1, ev({ agent: true })) && v.alerts(G1, ev({ mentions: [MENTION_ALL] })), "域免打扰管到域下的群");
+  ok(v.alerts(G2, ev({ agent: true })) && v.modeOf(G2) === "default" && v.modeOf(G1) === "mute", "群显式 default 盖住域");
+  const all = nv({ modes, domain: "mute", all: true });
+  ok(!all.alerts(G1, ev()) && !all.alerts(G2, ev()), "全局全部提醒排在域与群显式之后");
+  const cleared = nv({ modes, all: true });
+  ok(cleared.alerts(G1, ev()) && cleared.modeOf(G1) === "all", "清掉域设置后全局全部提醒生效");
+}
+ok(!nv({ all: true }).alerts(G3, ev({ mentions: [ME] })), "看得到但不是项目成员不提醒, @ 了也不");
+{
+  const v = nv({ modes: { [G1]: "mute" } });
+  const c: ChatMeta = { channel: G1, updated: 1, read: 0, notify: "mute" };
+  const b = v.badge(c, [ev(), ev({ mentions: [ME] }), ev({ by: ME })]);
+  ok(b.unread === 0 && b.alerts === 1, "免打扰群: 不计未读, @ 我仍计提醒, 自己发的不算");
+  ok(nv().badge({ channel: G2, updated: 1, read: seq }, [ev()]).unread === 1 && nv().badge({ channel: G2, updated: 1, read: seq }, []).unread === 0, "已读之后的才算");
+}
+console.log(`notify.check: ${n} 项通过`);

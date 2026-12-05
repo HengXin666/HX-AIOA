@@ -1,0 +1,78 @@
+import type { UserPublic } from "@hx-aioa/protocol";
+import { useTheme, type ThemeMode } from "@hx/ui/theme";
+import { Toaster } from "@hx/ui/ui/sonner";
+import { lazy, Suspense, useEffect, useMemo, type ComponentType } from "react";
+import { refresh } from "../../core/auth";
+import { STORAGE_REFRESH } from "../../core/constants";
+
+// 只在 vite dev 由 main.tsx 加载: ?mock=<名> 打开 ui/**/<名>.harness.tsx 的默认导出 (不登录, 假数据, 截图自检), 生产包里剔除。
+// 加截图入口只加 harness 文件, 不改 main.tsx; &theme=light 看浅色, 默认暗色 ink。
+export const MOCK_PARAM = "mock";
+const THEME_PARAM = "theme";
+const SKIN = "ink";
+const SUFFIX = ".harness.tsx";
+const HARNESSES = import.meta.glob<{ default: ComponentType }>("../**/*.harness.tsx");
+
+const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1, -SUFFIX.length);
+const LOADERS = new Map(Object.entries(HARNESSES).map(([path, load]) => [nameOf(path), load]));
+
+export type MockRoute = (path: string, init: RequestInit | undefined, url: URL) => unknown;
+
+/** 假头像: 按 id 定色的渐变圆加一个字, 走真的头像接口与 <img>。 */
+export function mockAvatar(id: string, label: string): Response {
+  let h = 0;
+  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${h} 70% 62%)"/><stop offset="1" stop-color="hsl(${(h + 40) % 360} 65% 42%)"/></linearGradient></defs><rect width="64" height="64" fill="url(#g)"/><text x="32" y="42" font-size="28" text-anchor="middle" fill="hsl(0 0% 100%)" font-family="sans-serif">${label.slice(0, 1)}</text></svg>`;
+  return new Response(svg, { headers: { "content-type": "image/svg+xml" } });
+}
+
+/** 假服务端: 登录态直接给 user, 其余 /api/ 请求交给 route; route 返回 Response 原样给, undefined 为 404。 */
+export function mockApi(user: UserPublic, route: MockRoute): void {
+  const real = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, location.href);
+    if (!url.pathname.includes("/api/")) return real(input, init);
+    if (url.pathname.endsWith("/auth/refresh")) return Response.json({ access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user });
+    const r = route(url.pathname, init, url);
+    if (r instanceof Response) return r;
+    return r === undefined ? Response.json({ error: "假数据没有这个接口" }, { status: 404 }) : Response.json(r);
+  };
+  localStorage.setItem(STORAGE_REFRESH, "mock");
+}
+
+/** 用 mockApi 给的 user 登录 (换一次假令牌)。 */
+export const mockSignIn = (): Promise<boolean> => refresh();
+
+export default function Harness() {
+  const params = new URLSearchParams(location.search);
+  const name = params.get(MOCK_PARAM) ?? "";
+  const mode = (params.get(THEME_PARAM) ?? "dark") as ThemeMode;
+  const { setMode, setAccent } = useTheme();
+  const load = LOADERS.get(name);
+  const Page = useMemo(() => (load ? lazy(load) : null), [load]);
+
+  useEffect(() => {
+    setMode(mode);
+    setAccent(SKIN);
+  }, [mode, setMode, setAccent]);
+
+  return (
+    <>
+      {Page ? (
+        <Suspense fallback={null}>
+          <Page />
+        </Suspense>
+      ) : (
+        <div className="flex flex-col gap-2 p-6 text-sm">
+          <p className="text-muted-foreground">没有 {name || "(空)"} 这个截图入口, 现有:</p>
+          {[...LOADERS.keys()].sort().map((n) => (
+            <a key={n} className="text-info underline" href={`?${MOCK_PARAM}=${n}`}>
+              {n}
+            </a>
+          ))}
+        </div>
+      )}
+      <Toaster />
+    </>
+  );
+}

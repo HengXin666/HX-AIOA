@@ -44,6 +44,16 @@
 - 云 Agent 的引用降级格式 (与安卓同): 正文 = `"> " + 被引用原文前 80 字 (合并成一行, 按字形截, 不加省略号) + "\n\n" + 正文`; 附件上传键置灰, 点了提示 "云端暂不支持上传"。
 - 截图自检: 群聊 `/?chatmock` (`ui/chat-view/dev-harness.tsx`), 云 Agent `/?camock`。
 
+## 项目与提醒 (#259 #266, W0 #346)
+
+- 数据层只认服务端: 项目视图 `ProjectsView` 与外接令牌类型都从 `@hx-aioa/protocol` 引, 入口只看下发的 `manage` / `create` / `role` / `canMention`, 不自己推算权限; 机器人显示名用服务端给的。接口路径在 `core/projects-const.ts` (与服务端 `server/src/projects/constants.ts` 同值)。
+- `core/projects.ts`: (纯逻辑在 `projects-model.ts`, 这里重新导出, 一律从 `core/projects` 引) `projects` 状态 (`attach` 在 `App.tsx`, `useProjects()` 给 `{ view, loaded, current, version }`)。帧经 `parseProjectsFrame` 解析后 `applyProjects` (full 整份, upsert 按 id 整条换, remove 删, stars 整份), 整份写本机缓存离线先画; 首屏 `GET /projects`。派生: `projectKeyOf` (群 → 项目节点, `dm:` 归 `DM_PROJECT_ID`, 不在任何项目 = `UNSORTED_PROJECT`), `domainOfChat`, `placeIndex`, `findProject`, `joinedProject`, `workspaceTree` (切换器两层, 不含私聊), `starredProjects`, `projectBadges`; 写: `projects.enter(id)` (进入项目, 存本机, 没了退回私聊), `projects.setStarred` / `toggleStar` (`PUT /stars`, 只收项目)。
+- `core/notify.ts`: (纯逻辑 `notifyView` 在 `notify-model.ts`, 重新导出) 判定只调协议 `effectiveNotify` / `notifyOf`。`useNotifyView()` 给 `explicitOf` (三态菜单当前值), `modeOf` (群 > 域 > 全局), `alerts(channel, msg)`, `badge(chat, msgs)`; `useProjectBadges()` 给每个项目节点 `{ unread, alerts }`; 写 `setNotify(target, mode | null)` (`PUT /me/notify`, 域用 `domainTarget`), `notifyAll.set` / `useNotifyAll()` (设置键 `notifyAll`)。不再读 `ChatMeta.muted`。
+- `core/ctx.ts`: `ctx` 状态, 令牌 `loadGrants` / `issue` (明文与接入语只在返回值里) / `patchGrant` / `revoke`, 过滤器 `loadFilters` / `putFilter` / `dropFilter`; 钩子 `useCtxGrants()` `useCtxFilters()` `useChatBots(channel)` (按群缓存, 该群 `chat_sync` 失效)。
+- 找人弹层 `ui/people/PeoplePicker.tsx`: `usePeople()` (管理员 `GET /users`, 普通账号只有单聊对象) + `<PeoplePicker people roles onDone ...>` (搜索, 真头像, 多选, 身份菜单), 纯函数 `filterPeople`。
+- 自测 (只引 `*-model.ts`, 不碰浏览器): `node --import tsx src/core/projects.check.ts`, `node --import tsx src/core/notify.check.ts` (与 `server/test/notify.test.ts` 同输入同结果)。
+- 截图入口: dev 下 `/?mock=<名>` 自动加载 `src/ui/**/<名>.harness.tsx` 的默认导出 (`ui/dev/harness.tsx`, 默认暗色 ink, `&theme=light` 看浅色), 生产包剔除; 新入口只加 harness 文件, 不改 `main.tsx`。harness 里用 `mockApi(user, route)` 假服务端, `mockAvatar` 假头像, `mockSignIn()` 登录; 假数据统一用 `core/projects-mock.ts` (`MOCK_PROJECTS` `MOCK_CHATS` `MOCK_USERS` `MOCK_BOTS`)。现有: `?mock=people` (找人弹层)。
+
 ## 界面只用这些组件 (硬性)
 
 先用 AIOA Kit (`src/ui/kit`, #214): 与安卓 kit 包同名的品牌件, 目录与用途在 `protocol/src/v1/ui-kit.ts` (生成的说明见 `docs/api/plugin-ui.md`)。页面级与区块级的东西 (整页页头与特色背景 `KitPage`, 区块卡片 `KitBlock`, 折叠段 `KitFold`, 标签页 `KitTabs`, 数字格 `KitStats`, 小事实 `KitFacts`, 列表行 `KitRow` / `KitRowGroup`, 分组树 `KitTree`, 提示条 `KitNotice`, 空态 `KitQuiet`, 进度 `KitSteps`, 按钮排 `KitActions`, 表单排法 `KitForm`) 一律用它; 原子控件 (按钮, 输入框, 徽标, 弹层) 仍按下表直接用 HX-UI。旧名字 `Section` `Panel` `Quiet` `Feat` 已删; 配色 `TONE` `SERIES` `tint` 也从 `src/ui/kit` 引, `overview/parts.tsx` 只剩总览专用的 `Ring` `Meter` 等。`npm run check:kit` 核对两端齐全, 页面里的原生控件与写死颜色按 `design/ui-debt.json` 只减不增。
@@ -88,6 +98,7 @@
 npm run typecheck
 cd client/web && for f in src/agentgui/*.check.ts; do node --import tsx "$f"; done
 cd client/web && node --import tsx src/core/pview.check.ts && node --import tsx src/ui/pview/render.check.tsx  # 插件界面 (#209)
+cd client/web && node --import tsx src/core/projects.check.ts && node --import tsx src/core/notify.check.ts  # 项目与提醒 (#346)
 npm run build -w client/web
 ```
 

@@ -1,0 +1,156 @@
+import {
+  PATH_CHAT_CTX,
+  PATH_CTX_FILTER,
+  PATH_CTX_FILTERS,
+  PATH_CTX_GRANT,
+  PATH_CTX_GRANTS,
+  type CtxChatBot,
+  type CtxChatBots,
+  type CtxFilter,
+  type CtxFilters,
+  type CtxGrant,
+  type CtxGrantCreate,
+  type CtxGrantIssued,
+  type CtxGrantPatch,
+  type CtxGrants,
+} from "@hx-aioa/protocol";
+import { useEffect, useSyncExternalStore } from "react";
+import { api, authChanged, fill } from "./auth";
+import { Emitter } from "./emitter";
+import { link } from "./link";
+
+// 外接令牌 (#266) 的账号侧接口: 令牌与过滤器归颁发账号自己管, 群里在读的机器人按群缓存; 类型全用协议的
+const DELETE = { method: "DELETE" } as const;
+const body = (method: "POST" | "PATCH" | "PUT", v: unknown): RequestInit => ({ method, body: JSON.stringify(v) });
+
+// null = 还没读过
+export type CtxSnapshot = { grants: CtxGrant[] | null; filters: CtxFilter[] | null; version: number };
+
+class CtxStore {
+  readonly changed = new Emitter<void>();
+  private snap: CtxSnapshot = { grants: null, filters: null, version: 0 };
+  private bots = new Map<string, CtxChatBot[]>();
+  private loading = new Set<string>();
+  private started = false;
+
+  snapshot = (): CtxSnapshot => this.snap;
+
+  async loadGrants(): Promise<CtxGrant[]> {
+    const grants = (await api<CtxGrants>(PATH_CTX_GRANTS)).grants ?? [];
+    this.set({ grants });
+    return grants;
+  }
+
+  /** 颁发: 明文令牌与接入语只在返回值里出现一次, 不进状态。 */
+  async issue(req: CtxGrantCreate): Promise<CtxGrantIssued> {
+    const r = await api<CtxGrantIssued>(PATH_CTX_GRANTS, body("POST", req));
+    this.set({ grants: [...(this.snap.grants ?? []), r.grant] });
+    return r;
+  }
+
+  async patchGrant(id: string, p: CtxGrantPatch): Promise<CtxGrant> {
+    const { grant } = await api<{ grant: CtxGrant }>(fill(PATH_CTX_GRANT, id), body("PATCH", p));
+    this.set({ grants: (this.snap.grants ?? []).map((g) => (g.id === id ? grant : g)) });
+    return grant;
+  }
+
+  async revoke(id: string): Promise<void> {
+    await api(fill(PATH_CTX_GRANT, id), DELETE);
+    this.set({ grants: (this.snap.grants ?? []).filter((g) => g.id !== id) });
+  }
+
+  async loadFilters(): Promise<CtxFilter[]> {
+    const filters = (await api<CtxFilters>(PATH_CTX_FILTERS)).filters ?? [];
+    this.set({ filters });
+    return filters;
+  }
+
+  /** 整体写入 (新建与修改同一个接口)。 */
+  async putFilter(f: CtxFilter): Promise<CtxFilter> {
+    const { filter } = await api<{ filter: CtxFilter }>(fill(PATH_CTX_FILTER, f.id), body("PUT", f));
+    const rest = (this.snap.filters ?? []).filter((x) => x.id !== f.id);
+    this.set({ filters: [...rest, filter] });
+    return filter;
+  }
+
+  /** 还被令牌引用时服务端 409, 错误原样抛出。 */
+  async dropFilter(id: string): Promise<void> {
+    await api(fill(PATH_CTX_FILTER, id), DELETE);
+    this.set({ filters: (this.snap.filters ?? []).filter((x) => x.id !== id) });
+  }
+
+  /** 本群在读的外接机器人; undefined = 正在读, 读完发 changed。 */
+  chatBots(channel: string): CtxChatBot[] | undefined {
+    this.start();
+    const have = this.bots.get(channel);
+    if (!have && !this.loading.has(channel)) void this.loadBots(channel);
+    return have;
+  }
+
+  /** 假数据与测试直接塞一份。 */
+  seedBots(channel: string, bots: CtxChatBot[]): void {
+    this.bots.set(channel, bots);
+    this.set({});
+  }
+
+  private async loadBots(channel: string): Promise<void> {
+    this.loading.add(channel);
+    try {
+      const r = await api<CtxChatBots>(fill(PATH_CHAT_CTX, channel));
+      this.bots.set(channel, r?.bots ?? []);
+    } catch {
+      this.bots.set(channel, []);
+    } finally {
+      this.loading.delete(channel);
+      this.set({});
+    }
+  }
+
+  // 群资料变了 (成员, 群外接开关, 移出) 就丢掉这个群的缓存; 不带 channel 的帧全丢
+  private start(): void {
+    if (this.started) return;
+    this.started = true;
+    link.frames.on((f) => {
+      if (f.t !== "chat_sync" || f.topic !== "chats") return;
+      if (typeof f.channel === "string") this.bots.delete(f.channel);
+      else this.bots.clear();
+      this.set({});
+    });
+    authChanged.on(() => {
+      this.bots.clear();
+      this.snap = { grants: null, filters: null, version: this.snap.version + 1 };
+      this.changed.emit();
+    });
+  }
+
+  private set(p: Partial<Omit<CtxSnapshot, "version">>): void {
+    this.snap = { ...this.snap, ...p, version: this.snap.version + 1 };
+    this.changed.emit();
+  }
+}
+
+export const ctx = new CtxStore();
+const useCtxSnap = () => useSyncExternalStore((fn) => ctx.changed.on(fn), ctx.snapshot);
+
+/** 自己颁发的令牌 (含已过期); 首次用时读一次。 */
+export function useCtxGrants(): CtxGrant[] | null {
+  const { grants } = useCtxSnap();
+  useEffect(() => {
+    if (grants === null) void ctx.loadGrants().catch(() => undefined);
+  }, [grants]);
+  return grants;
+}
+
+export function useCtxFilters(): CtxFilter[] | null {
+  const { filters } = useCtxSnap();
+  useEffect(() => {
+    if (filters === null) void ctx.loadFilters().catch(() => undefined);
+  }, [filters]);
+  return filters;
+}
+
+/** 本群在读的外接机器人 (在读提示列全部, @ 选择器只列 canMention)。 */
+export function useChatBots(channel: string): CtxChatBot[] | undefined {
+  useCtxSnap();
+  return ctx.chatBots(channel);
+}
