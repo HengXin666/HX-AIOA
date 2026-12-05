@@ -1,6 +1,6 @@
 // 工作流 (#221 第二部分, 照 t3code workflows): 定义在项目仓库 .hxoa/workflows/*.json, 运行落在探针 store home
 // 触发: 手动, 定时 (分钟粒度的计时器), 新 issue / PR (每 5 分钟问一次 gh, 每个工作流记着看到的最大号)
-// 用法: startWorkflowEngine(deps) 启动 (接着跑重启前没完的运行), workflowHx(deps, m, p) 处理 hx 方法 workflow/*
+// 用法: startWorkflowEngine(deps) 启动 (接着跑重启前没完的运行), workflowHx(deps, m, p) 处理 hx 方法 workflow/* (编辑定义在 probe-agent-workflow-edit.mjs)
 //   deps: { home, createSession(p) -> {sid}, prompt(sid, text) -> Promise<最后一条回复>, cancel?(sid),
 //           onRun?(run), now?() -> 毫秒, gh?(cwd, args) -> Promise<JSON>, cwds?() -> 项目目录列表, tickMs? }
 import fs from "node:fs";
@@ -9,6 +9,7 @@ import { ghRun } from "./probe-agent-git.mjs";
 import { issueCwd } from "./probe-agent-issue.mjs";
 import { readJson, writeJson } from "./probe-agent-store.mjs";
 import { TRIGGER, defView, everyMs, readDefs } from "./probe-agent-workflow-def.mjs";
+import { editHx } from "./probe-agent-workflow-edit.mjs";
 import { OPEN, RUN, WF_DIR, publicRun, runStore, runSummary, runner } from "./probe-agent-workflow-run.mjs";
 
 export { RUN, STEP } from "./probe-agent-workflow-run.mjs";
@@ -244,8 +245,13 @@ function makeEngine(deps) {
         rn.cancel(run);
         return publicRun(run);
       }
-      default:
-        throw new Error(`未知方法: ${m}`);
+      default: {
+        const cwd = issueCwd(p);
+        const r = editHx(cwd, m, p);
+        if (r === undefined) throw new Error(`未知方法: ${m}`);
+        remember(cwd);
+        return r;
+      }
     }
   }
 
@@ -269,7 +275,7 @@ function engineOf(deps) {
   return e;
 }
 
-/** hx 方法 workflow/defs, runs, run, start, answer, resume, cancel */
+/** hx 方法 workflow/defs, runs, run, start, answer, resume, cancel; 编辑定义 source, check, save, delete */
 export function workflowHx(deps, m, p = {}) {
   return engineOf(deps).hx(m, p ?? {});
 }

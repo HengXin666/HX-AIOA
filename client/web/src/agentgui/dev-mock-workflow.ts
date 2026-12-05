@@ -1,6 +1,7 @@
-// 模拟工作流 (工作流页): 三个定义 (一个写错), 四次运行覆盖 运行中 / 等你回答 / 已暂停 / 完成;
+// 模拟工作流 (工作流页): 三个定义 (一个写错), 四次运行覆盖 运行中 / 等你回答 / 已暂停 / 完成; 编辑定义在 dev-mock-workflow-edit.ts
 // 运行 / 回答 / 继续 / 取消只改内存, 用 workflow 帧推给页面; 运行中的每 1.5 秒走一步
 import type { WfDef, WfProblem, WfRun, WfStep, WfStepKind } from "./workflow";
+import { mockWorkflowEdit } from "./dev-mock-workflow-edit";
 
 const CWD = "~/code/HX-AIOA";
 const MIN = 60_000;
@@ -26,7 +27,7 @@ const defs: WfDef[] = [
   { name: "triage-bug", title: "新 bug 分诊", triggers: ["手动", "新 issue (标签 bug)"], manual: true, steps: TRIAGE.length, file: ".hxoa/workflows/triage-bug.json" },
   { name: "nightly", title: "每晚跑测试", triggers: ["手动", "每天 02:00"], manual: true, steps: NIGHTLY.length, file: ".hxoa/workflows/nightly.json" },
 ];
-const problems: WfProblem[] = [{ file: ".hxoa/workflows/deploy.json", line: 9, message: "命令里不能写模板 {{…}}, 用环境变量 HXOA_STEP_<名字>" }];
+const problems: WfProblem[] = [{ file: ".hxoa/workflows/deploy.json", line: 18, message: "命令里不能写模板, 用环境变量 WF_ISSUE_TITLE, WF_STEP_<名字>_RESULT 等" }];
 
 const done = (name: string, kind: WfStepKind, at: number, result: string, sec = 40, extra: Partial<WfStep> = {}): WfStep => ({ name, kind, status: "completed", attempts: 1, startedAt: at, endedAt: at + sec * 1000, result, ...extra });
 const ANALYSIS = "原因: 弱网下重连时 seq 没带上, 探针从头补帧, 列表闪一下。\n方案: HostConn.reconnect 带上 lastSeq; 探针 since 超窗时回 reset。";
@@ -122,7 +123,10 @@ export function mockWorkflow(m: string, p: Record<string, unknown>, emit: Emit):
       Object.assign(r, { status: "cancelled", detail: "已取消", question: null, endedAt: Date.now(), updatedAt: Date.now() });
       return { ...r };
     }
-    default:
-      throw new Error(`未知方法: ${m}`);
+    default: {
+      const r = mockWorkflowEdit(m, p, defs, problems);
+      if (r === undefined) throw new Error(`未知方法: ${m}`);
+      return r;
+    }
   }
 }

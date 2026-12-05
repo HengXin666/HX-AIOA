@@ -1,7 +1,7 @@
 import { Button } from "@hx/ui/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyMedia, EmptyTitle } from "@hx/ui/ui/empty";
 import { Skeleton } from "@hx/ui/ui/skeleton";
-import { CalendarClock, CircleDot, FileWarning, GitPullRequest, Hand, Play, RefreshCw, TriangleAlert, Workflow } from "lucide-react";
+import { CalendarClock, CircleDot, FilePen, FileWarning, GitPullRequest, Hand, Play, Plus, RefreshCw, TriangleAlert, Workflow } from "lucide-react";
 import { m } from "motion/react";
 import { spring } from "@hx/ui/motion";
 import type { ReactNode } from "react";
@@ -20,10 +20,10 @@ function triggerIcon(t: string): ReactNode {
   return <CalendarClock />;
 }
 
-/** 工作流定义一行: 名字, 触发器小药丸, 步数; 能手动跑的有 运行 按钮 */
-export function DefRow({ def, busy, active, onRun, onFilter }: { def: WfDef; busy: boolean; active: boolean; onRun: () => void; onFilter: () => void }) {
+/** 工作流定义一行: 名字, 触发器小药丸, 步数; 能手动跑的有 运行 按钮, 探针能改定义时有 编辑 */
+export function DefRow({ def, busy, active, editing, onRun, onFilter, onEdit }: { def: WfDef; busy: boolean; active: boolean; editing?: boolean; onRun: () => void; onFilter: () => void; onEdit?: () => void }) {
   return (
-    <m.li layout="position" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={spring.smooth} className={`group flex items-center gap-2 rounded-lg border px-2.5 py-2 transition-colors ${active ? "border-primary/50 bg-primary/5" : "hover:bg-accent/50"}`}>
+    <m.li layout="position" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={spring.smooth} className={`group flex items-center gap-2 rounded-lg border px-2.5 py-2 transition-colors ${active || editing ? "border-primary/50 bg-primary/5" : "hover:bg-accent/50"}`}>
       <Workflow className="size-4 shrink-0 text-primary" aria-hidden />
       <div role="button" tabIndex={0} onClick={onFilter} onKeyDown={(e) => e.key === "Enter" && onFilter()} className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1 outline-none" aria-pressed={active} aria-label={`只看 ${def.title ?? def.name} 的运行`} title="点一下只看它的运行">
         <span className="truncate text-sm font-medium">{def.title ?? def.name}</span>
@@ -37,6 +37,11 @@ export function DefRow({ def, busy, active, onRun, onFilter }: { def: WfDef; bus
           <span className="num">· {def.steps} 步</span>
         </span>
       </div>
+      {onEdit && (
+        <Button size="icon-xs" variant="ghost" aria-label={`编辑 ${def.title ?? def.name}`} aria-current={editing ? "page" : undefined} title="编辑定义" onClick={onEdit}>
+          <FilePen />
+        </Button>
+      )}
       {def.manual !== false && (
         <Button size="xs" variant="outline" disabled={busy} onClick={onRun} aria-label={`运行 ${def.title ?? def.name}`}>
           <Play className={busy ? "animate-pulse" : undefined} />
@@ -47,8 +52,8 @@ export function DefRow({ def, busy, active, onRun, onFilter }: { def: WfDef; bus
   );
 }
 
-/** 写错的定义: 文件:行 + 原因, 修好之前不能运行 */
-export function ProblemList({ problems }: { problems: WfProblem[] }) {
+/** 写错的定义: 文件:行 + 原因, 修好之前不能运行; 能改定义时每条带 去改 */
+export function ProblemList({ problems, onEdit }: { problems: WfProblem[]; onEdit?: (file: string) => void }) {
   if (!problems.length) return null;
   return (
     <m.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} className="overflow-hidden rounded-lg border border-warning/40 bg-warning/10 p-2 text-xs" role="alert">
@@ -56,12 +61,19 @@ export function ProblemList({ problems }: { problems: WfProblem[] }) {
         <FileWarning className="size-3.5" />
         {problems.length} 处定义写错了, 修好前这些工作流不能运行
       </p>
-      <ul className="flex flex-col gap-0.5">
+      <ul className="flex flex-col gap-1.5">
         {problems.map((p, i) => (
-          <li key={i} className="flex min-w-0 gap-1.5">
-            <span className="shrink-0 font-mono text-muted-foreground">
-              {p.file}
-              {p.line ? `:${p.line}` : ""}
+          <li key={i} className="flex min-w-0 flex-col">
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span className="min-w-0 truncate font-mono text-muted-foreground">
+                {p.file}
+                {p.line ? `:${p.line}` : ""}
+              </span>
+              {onEdit && p.file.endsWith(".json") && (
+                <Button size="xs" variant="link" className="ml-auto h-auto shrink-0 p-0" onClick={() => onEdit(p.file)}>
+                  去改
+                </Button>
+              )}
             </span>
             <span className="min-w-0 break-words">{p.message}</span>
           </li>
@@ -129,8 +141,8 @@ const EXAMPLE = `{
   ]
 }`;
 
-/** 项目里还没有工作流: 说清放哪, 给一个能直接抄的例子 */
-export function DefsEmpty() {
+/** 项目里还没有工作流: 说清放哪, 给一个能直接抄的例子; 能改定义时直接新建 */
+export function DefsEmpty({ onNew }: { onNew?: () => void }) {
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
       <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
@@ -141,6 +153,12 @@ export function DefsEmpty() {
         在项目里建 <code className="rounded bg-muted px-1 font-mono">{WF_DIR_HINT}</code>, 每个文件一个工作流。步骤有 command (命令), agent (交给 Agent), ask (问你), sleep (等一会)。
       </p>
       <pre className="overflow-x-auto rounded-md bg-muted p-2 font-mono text-[11px] leading-4 text-foreground">{EXAMPLE}</pre>
+      {onNew && (
+        <Button size="sm" variant="outline" className="w-fit" onClick={onNew}>
+          <Plus />
+          在这里新建一个
+        </Button>
+      )}
     </div>
   );
 }

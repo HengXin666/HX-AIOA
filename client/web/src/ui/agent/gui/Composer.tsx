@@ -15,6 +15,9 @@ import { SEND_KEY } from "../../../agentgui/send-key";
 import type { View } from "../../../agentgui/reduce";
 import type { ContentBlock, SessionInfo } from "../../../agentgui/types";
 import { useGui } from "./ctx";
+import { useConn } from "../../../agentgui/hooks";
+import { issueQuery } from "../../../agentgui/issue-mention";
+import { useIssueMentions } from "./issue/IssueMention";
 import { AddDel } from "./Diff";
 import { toLinks } from "./Mentions";
 import { ModelMenu } from "./ModelPanel";
@@ -56,6 +59,9 @@ export function Composer(p: Props) {
   const [text, setText] = useState(() => agDrafts.get(k));
   const [modelOpen, setModelOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  // @#号 引用 issue (#221): 探针有 issue 能力才开
+  const caps = useConn(host).caps;
+  const issues = useIssueMentions(conn, sid, Boolean(caps?.issue));
   // 设置里的发送键 (回车 / 多行时 Ctrl+回车 / 总是 Ctrl+回车): 该换行时拦下回车
   const sendKeyCapture = useSendKeyCapture();
   // 运行中按 mod+回车 (发送键不是 mod+回车时): 这条直接插话
@@ -67,8 +73,13 @@ export function Composer(p: Props) {
       e.stopPropagation();
       const long = promptTooLong(text.trim());
       if (long) return void toast.error(long);
-      p.onSteer([{ type: "text", text: text.trim() }, ...toLinks(text.trim(), info?.cwd)]);
+      const t = text.trim();
+      const steer = p.onSteer;
       edit("");
+      void issues
+        .blocks(t)
+        .then((refs) => steer([{ type: "text", text: t }, ...toLinks(t, info?.cwd), ...refs]))
+        .catch((err: Error) => (toast.error(err.message), edit(t)));
       return;
     }
     sendKeyCapture(e);
@@ -155,7 +166,14 @@ export function Composer(p: Props) {
   );
 
   // @ 文件: 一层一层走探针的 fs/tree, 只在会话工作目录内
+  // @# 开头找 issue; @ 后还没打字时文件后面带几个最近的 issue
   const mentions = async (q: string): Promise<PromptSuggestion[]> => {
+    const iq = issueQuery(q);
+    if (iq !== null) return issues.suggest(iq);
+    const [found, peek] = await Promise.all([fileMentions(q), q ? [] : issues.suggest("", true)]);
+    return [...found, ...peek];
+  };
+  const fileMentions = async (q: string): Promise<PromptSuggestion[]> => {
     const cut = q.lastIndexOf("/");
     const dir = cut < 0 ? "" : q.slice(0, cut);
     const name = (cut < 0 ? q : q.slice(cut + 1)).toLowerCase();
@@ -181,12 +199,13 @@ export function Composer(p: Props) {
     }
     const long = promptTooLong(t);
     if (long) return void toast.error(long);
-    void Promise.all(files.map(fileBlock))
-      .then((blocks) => {
-        onSend([...(t ? [{ type: "text", text: t } as ContentBlock] : []), ...blocks, ...toLinks(t, info?.cwd)]);
+    void Promise.all([Promise.all(files.map(fileBlock)), issues.blocks(t)])
+      .then(([blocks, refs]) => {
+        onSend([...(t ? [{ type: "text", text: t } as ContentBlock] : []), ...blocks, ...toLinks(t, info?.cwd), ...refs]);
         edit("");
       })
-      .catch((e: Error) => toast.error(e.message));
+      // 输入框已清空, 发不出去就把字放回去
+      .catch((e: Error) => (toast.error(e.message), edit(raw)));
   };
 
   const modes = mode?.choices.map((c) => ({ value: c.value, label: modeZh(c.value, c.name)?.name ?? c.name, description: modeZh(c.value, c.name)?.description ?? c.description, icon: <ShieldCheck /> })) ?? [];
@@ -217,7 +236,7 @@ export function Composer(p: Props) {
         collapsible={narrow}
         commands={commands}
         mentions={mentions}
-        placeholder={disabled ?? (rejecting ? TXT_WAIT_PLACEHOLDER : "说点什么, / 看命令, @ 引用文件")}
+        placeholder={disabled ?? (rejecting ? TXT_WAIT_PLACEHOLDER : "说点什么, / 看命令, @ 引用文件, @# 引用 issue")}
         busyPlaceholder={rejecting ? TXT_WAIT_PLACEHOLDER : "运行中, 回车会排在这一轮之后"}
         toolbar={
           narrow ? (

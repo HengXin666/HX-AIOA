@@ -1,3 +1,4 @@
+import { isIssueToken } from "../../../agentgui/issue-mention";
 import type { ContentBlock } from "../../../agentgui/types";
 
 const TOKEN_RE = /(?:^|\s)@([^\s@]+[^\s@/])(?=\s|$)/g;
@@ -9,7 +10,7 @@ export function toLinks(text: string, cwd?: string): ContentBlock[] {
   const out: ContentBlock[] = [];
   for (const m of text.matchAll(TOKEN_RE)) {
     const p = m[1] as string;
-    if (seen.has(p)) continue;
+    if (seen.has(p) || isIssueToken(p)) continue;
     seen.add(p);
     out.push({ type: "resource_link", uri: `file://${cwd.replace(/\/$/, "")}/${p}`, name: p.split("/").pop() ?? p });
   }
