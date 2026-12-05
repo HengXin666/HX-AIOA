@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -17,6 +18,7 @@ import com.hengxin.aioa.proto.DM_PROJECT_NAME
 import com.hengxin.aioa.proto.switchTree
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 // 切换弹层的项目树 (#404): 点开工作区与更多后, 树里每个项目点一下都切进它, 当前项目跟着换
 @OptIn(ExperimentalTestApi::class)
@@ -65,6 +67,38 @@ class WorkspaceTreeTest {
         onNodeWithText("家里服务器").assertExists()
         onNodeWithText("HX-AIOA").performClick()
         onNodeWithText("AI开发").assertExists()
+    }
+
+    @Test
+    fun 页签与筛选在同一行_页签靠左筛选靠右() = runDesktopComposeUiTest(412, 400) {
+        setContent {
+            AioaTheme(Appearance(dark = true)) {
+                KitTabs(WsTab.entries.map { KitTab(it.name, it.label) }, WsTab.PROJECTS.name, {}, trailing = { LiuliSeg(WsFilter.entries, WsFilter.ALL, { it.label }, {}) }) {}
+            }
+        }
+        val tab = onNodeWithText("插件").getUnclippedBoundsInRoot()
+        val seg = onNodeWithText("最近").getUnclippedBoundsInRoot()
+        assertTrue(tab.top < seg.bottom && seg.top < tab.bottom, "页签 $tab 与筛选 $seg 不在同一行")
+        assertTrue(tab.right < seg.left, "筛选应在页签右侧")
+    }
+
+    @Test
+    fun 星标与最近筛选只留符合的_空了给空态() = runDesktopComposeUiTest(412, 1600) {
+        var filter by mutableStateOf(WsFilter.STARRED)
+        var tree by mutableStateOf(SHOT_PROJECTS.switchTree(mapOf("AI开发 总群" to 5L, "巡检" to 9L), SHOT_PROJECT))
+        setContent { AioaTheme(Appearance(dark = true)) { Column { WorkspaceTree(tree, {}, {}, {}, {}, filter = filter) } } }
+        listOf("AI开发", "家里服务器").forEach { onNodeWithText(it).assertExists() }
+        listOf("产品研发", "测试组", "更多 2 个", DM_PROJECT_NAME).forEach { onNodeWithText(it).assertDoesNotExist() }
+        filter = WsFilter.RECENT
+        waitForIdle()
+        listOf("AI开发", "家里服务器").forEach { onNodeWithText(it).assertExists() }
+        onNodeWithText("文档组").assertDoesNotExist()
+        tree = WsTree(emptyList(), emptyList())
+        waitForIdle()
+        onNodeWithText("最近没有活跃的项目").assertExists()
+        filter = WsFilter.STARRED
+        waitForIdle()
+        onNodeWithText("还没有星标的项目, 点行尾的星收藏").assertExists()
     }
 
     @Test
