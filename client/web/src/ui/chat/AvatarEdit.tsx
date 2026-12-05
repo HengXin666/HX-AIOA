@@ -12,7 +12,8 @@ const OUT_PX = 256;
 const OUT_QUALITY = 0.9;
 
 // 点头像换图 (对照安卓 AvatarCropper): 选图, 圆形裁剪, 上传得到头像 id 交给 onSaved; 上传中不能再点
-export function AvatarEdit({ label, desc, onSaved, children }: { label: string; desc: string; onSaved: (id: string) => Promise<unknown>; children: ReactNode }) {
+// hint: 还没有头像时一直露出相机, 不等悬停
+export function AvatarEdit({ label, desc, hint, onSaved, children }: { label: string; desc: string; hint?: boolean; onSaved: (id: string) => Promise<unknown>; children: ReactNode }) {
   const pick = useRef<DropzoneHandle>(null);
   const cropper = useRef<ImageCropperHandle>(null);
   const [src, setSrc] = useState<File | null>(null);
@@ -34,7 +35,7 @@ export function AvatarEdit({ label, desc, onSaved, children }: { label: string; 
     <>
       <Button variant="ghost" className="group/avatar relative size-auto rounded-full p-0" aria-label={label} title={label} disabled={busy} onClick={() => pick.current?.open()}>
         {children}
-        <span className="absolute inset-0 flex items-center justify-center rounded-full bg-background/60 text-foreground opacity-0 transition-opacity group-hover/avatar:opacity-100 group-focus-visible/avatar:opacity-100">
+        <span className={`absolute inset-0 flex items-center justify-center rounded-full text-foreground transition-opacity ${hint ? "text-muted-foreground" : "bg-background/60 opacity-0 group-hover/avatar:opacity-100 group-focus-visible/avatar:opacity-100"}`}>
           <Camera />
         </span>
       </Button>

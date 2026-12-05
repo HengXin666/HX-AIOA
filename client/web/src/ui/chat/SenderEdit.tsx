@@ -6,8 +6,8 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useFaces } from "../../app/hooks";
 import { faces } from "../../core/faces";
+import { brandOf } from "../../agentgui/brands";
 import { KitAvatar } from "../kit";
-import { AgentFace } from "./AgentFace";
 import { AvatarEdit } from "./AvatarEdit";
 
 // 主人改发送者的名字与头像 (#416, 对照安卓 Senders.kt SenderEditSheet): 群 Agent 只有一个名字 (#139), 直接改; 系统发送者改的是别名, 留空用默认名
@@ -17,8 +17,13 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export const senderName = (s: SenderMeta) => s.alias ?? s.name;
 
+// 只画设过的头像, Agent 没设时认品牌; 都没有返回 null, 不分配吉祥物
+export const hasFace = (s: SenderMeta) => Boolean(s.avatar) || (Boolean(s.agent) && brandOf(agentKey(s)) !== null);
+const agentKey = (s: SenderMeta) => `${senderName(s)} ${s.name} ${s.sid}`;
+
 export function SenderFace({ s, size }: { s: SenderMeta; size: number }) {
-  return s.agent ? <AgentFace sourceId={s.sid} name={senderName(s)} size={size} /> : <KitAvatar id={s.avatar} name={senderName(s)} seed={s.sid} size={size} />;
+  if (!hasFace(s)) return null;
+  return <KitAvatar id={s.avatar} name={senderName(s)} agent={s.agent ? agentKey(s) : undefined} size={size} />;
 }
 
 export function SenderEditDialog({ sid, onClose }: { sid: string | null; onClose: () => void }) {
@@ -66,8 +71,8 @@ export function SenderEditDialog({ sid, onClose }: { sid: string | null; onClose
         ) : (
           <div className="flex flex-col gap-3">
             <div className="flex items-center gap-3">
-              <AvatarEdit label="换头像" desc="拖动与缩放选好范围, 所有群里这个发送者都换成新头像。" onSaved={(id) => run(faces.patchSender(s.sid, { avatar: id }), "头像已更新")}>
-                <SenderFace s={s} size={FACE_PX} />
+              <AvatarEdit label={hasFace(s) ? "换头像" : "设置头像"} hint={!hasFace(s)} desc="拖动与缩放选好范围, 所有群里这个发送者都换成新头像。" onSaved={(id) => run(faces.patchSender(s.sid, { avatar: id }), "头像已更新")}>
+                {hasFace(s) ? <SenderFace s={s} size={FACE_PX} /> : <span className="block size-12 rounded-full border border-dashed border-border" />}
               </AvatarEdit>
               <div className="min-w-0">
                 <p className="truncate text-base font-semibold text-foreground">{senderName(s)}</p>

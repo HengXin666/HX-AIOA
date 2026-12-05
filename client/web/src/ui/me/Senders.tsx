@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { useFaces } from "../../app/hooks";
 import { faces } from "../../core/faces";
 import { ago } from "../chat/agent-status";
-import { SenderEditDialog, SenderFace, senderName } from "../chat/SenderEdit";
+import { hasFace, SenderEditDialog, SenderFace, senderName } from "../chat/SenderEdit";
 import { Group } from "./parts";
 
 const FACE_PX = 32;
@@ -39,13 +39,17 @@ export default function Senders() {
 }
 
 function Rows({ list, open }: { list: SenderMeta[]; open: (sid: string) => void }) {
+  // 没设头像的行留同宽空位, 名字仍对齐; 整组都没有就不留
+  const lead = list.some(hasFace);
   return (
     <ItemGroup className="-mx-2">
       {list.map((s) => (
         <Item key={s.sid} size="sm">
-          <ItemMedia>
-            <SenderFace s={s} size={FACE_PX} />
-          </ItemMedia>
+          {lead && (
+            <ItemMedia className="w-8">
+              <SenderFace s={s} size={FACE_PX} />
+            </ItemMedia>
+          )}
           <ItemContent>
             <ItemTitle>
               <ItemTrigger onClick={() => open(s.sid)}>{senderName(s)}</ItemTrigger>

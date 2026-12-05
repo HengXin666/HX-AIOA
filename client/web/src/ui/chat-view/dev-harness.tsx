@@ -5,6 +5,7 @@ import { TooltipProvider } from "@hx/ui/ui/tooltip";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { refresh } from "../../core/auth";
 import { chats } from "../../core/chats";
+import { faces } from "../../core/faces";
 import { feed } from "../../core/feed";
 import { STORAGE_REFRESH } from "../../core/constants";
 import { link } from "../../core/link";
@@ -210,6 +211,7 @@ export default function ChatHarness() {
   useEffect(() => {
     const off = presence.attach();
     const offFeed = feed.attach();
+    const offFaces = faces.attach();
     let offChats = () => undefined as void;
     void refresh()
       .then(() => {
@@ -229,6 +231,7 @@ export default function ChatHarness() {
     return () => {
       off();
       offFeed();
+      offFaces();
       offChats();
     };
   }, []);
