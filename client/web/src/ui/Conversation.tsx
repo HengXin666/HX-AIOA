@@ -2,17 +2,20 @@ import { Button } from "@hx/ui/ui/button";
 import { ArrowLeft, CheckSquare, ListChecks, PanelRight } from "lucide-react";
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { useChats, useFaces, usePresence, useUser, useVisible } from "../app/hooks";
+import { useChats, useFaces, useFeed, usePresence, useUser, useVisible } from "../app/hooks";
 import { go, nav } from "../app/router";
 import { chats, titleOf, type Message } from "../core/chats";
-import { TXT_LOADING } from "../core/constants";
+import { HARNESS, TXT_LOADING } from "../core/constants";
 import { faces } from "../core/faces";
 import { Composer } from "./Composer";
 import { useAttach } from "./chat/Attach";
 import type { ForwardMode } from "./chat/ForwardDialog";
 import { PROFILE_DM, PROFILE_GROUP } from "./chat/ProfileParts";
 import { DeleteConfirm, SelectBar } from "./chat/SelectBar";
-import { deleteKind } from "./chat/msg-perms";
+import { canFavorite, deleteKind } from "./chat/msg-perms";
+import { railOf, tasksIn, waitingOf } from "./chat/chat-tasks";
+import { ChatApprovals, ChatWorkRail } from "./chat/ChatTasks";
+import { useAnswer } from "./agent/useAnswer";
 import { MessageItem, PendingItem, type MessageActions } from "./MessageItem";
 import { DEFAULT_TODO_GROUP } from "../core/todos";
 import { useTodoDetail, useTodosIf } from "./todo/actions";
@@ -111,6 +114,13 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   const bySrc = useMemo(() => todosBySrc(allTodos, channel), [allTodos, channel]);
   const hasTodo = channel === DEFAULT_TODO_GROUP || allTodos.some((t) => t.channel === channel);
   const [openTodo, , todoDetail] = useTodoDetail((ch, seq) => nav("chat", ch, String(seq)));
+  // 本群的 Agent 任务 (#416 P0-5, 对照安卓 ChatWorkRail / TaskApproval): 页头工作轨, 输入框上方等你确认的卡
+  const snap = useFeed();
+  const [answer, answerDialog] = useAnswer();
+  const tasks = useMemo(() => tasksIn(snap, channel), [snap, channel]);
+  const waiting = useMemo(() => waitingOf(tasks), [tasks]);
+  const rail = useMemo(() => railOf(tasks, HARNESS), [tasks]);
+  const toCard = (id: string) => document.querySelector(`[data-slot="chat-approvals"] [data-task="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" });
   // 附件 (#416): 拖入, 粘贴, "+" 菜单的 图片 / 文件; 有引用时一并带上
   const attach = useAttach((files) => {
     chats.sendFiles(channel, files, { reply: reply ?? undefined });
@@ -140,6 +150,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
           <PanelRight />
         </Button>
       </header>
+      {!selected && <ChatWorkRail rail={rail} onPick={toCard} />}
       <ChatScroll
         box={box}
         onScroll={onScroll}
@@ -182,8 +193,9 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
           ))}
       </ChatScroll>
       <ChatStatusLine>{typingLine(typing)}</ChatStatusLine>
+      {!selected && <ChatApprovals tasks={waiting} pending={snap.pending} notice={snap.notice} onOption={answer} />}
       {selected ? (
-        <SelectBar channel={channel} items={picked} can={{ favorite: owner, delete: deleteKind(role, owner) }} onForward={(mode) => setFwd({ items: picked, mode })} onDone={() => setSelected(null)} />
+        <SelectBar channel={channel} items={picked} can={{ favorite: canFavorite(), delete: deleteKind(role, owner) }} onForward={(mode) => setFwd({ items: picked, mode })} onDone={() => setSelected(null)} />
       ) : (
         <Composer
           key={channel}
@@ -199,6 +211,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
         />
       )}
       {todoDetail}
+      {answerDialog}
       {removing && <DeleteConfirm open channel={channel} items={[removing]} kind={deleteKind(role, owner)} onDone={() => setRemoving(null)} />}
       {fwd && (
         <Suspense fallback={null}>

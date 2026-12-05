@@ -12,11 +12,28 @@ export type FeedSnapshot = {
   agents: AgentStatus[];
   // taskId -> 已提交还没回执的选项
   pending: Record<string, string>;
+  // taskId -> 任务事件所在的会话 (事件带 channel 时): 群聊页据此挂审批卡与工作轨 (#416, 对照安卓 FeedState.taskChannel)
+  taskChannel: Record<string, string>;
   notice: string | null;
   version: number;
 };
 
-const EMPTY: FeedSnapshot = { loaded: false, generatedAt: 0, layers: {}, tasks: {}, agents: [], pending: {}, notice: null, version: 0 };
+// 任务事件的任务在 data 里 (kind task); 旧帧放在 task 字段
+const taskOf = (ev: Envelope): TaskSnapshot | undefined => (ev.kind === "task" ? ev.data : (ev as { task?: TaskSnapshot }).task);
+
+// 记下任务所在的会话; 没变就返回原表, 免得白白重绘
+function noteChannels(map: Record<string, string>, evs: readonly Envelope[]): Record<string, string> {
+  let next = map;
+  for (const ev of evs) {
+    const t = taskOf(ev);
+    if (!t || !ev.channel || next[t.id] === ev.channel) continue;
+    if (next === map) next = { ...map };
+    next[t.id] = ev.channel;
+  }
+  return next;
+}
+
+const EMPTY: FeedSnapshot = { loaded: false, generatedAt: 0, layers: {}, tasks: {}, agents: [], pending: {}, taskChannel: {}, notice: null, version: 0 };
 
 // 总览与 Agent 栏共用: overview 快照打底, 之后 ev / task / agents 帧实时合并 (对照安卓 FeedState.kt)
 class FeedStore {
@@ -78,7 +95,8 @@ class FeedStore {
   private apply(o: Overview): void {
     const tasks: Record<string, TaskSnapshot> = {};
     for (const t of o.tasks) tasks[t.id] = t;
-    this.set({ loaded: true, generatedAt: o.generatedAt, layers: o.layers, tasks });
+    const evs = Object.values(o.layers).flatMap((l) => (l ?? []).map((it) => it.ev));
+    this.set({ loaded: true, generatedAt: o.generatedAt, layers: o.layers, tasks, taskChannel: noteChannels(this.snap.taskChannel, evs) });
   }
 
   private putTask(t: TaskSnapshot): void {
@@ -87,16 +105,17 @@ class FeedStore {
 
   // 同 id 整体替换; 已恢复的 "需要我" 移到 "正在发生"; 每层只留最新若干条
   private merge(ev: Envelope): void {
-    const task = (ev as { task?: TaskSnapshot }).task;
+    const task = taskOf(ev);
     const tasks = task ? { ...this.snap.tasks, [task.id]: task } : this.snap.tasks;
-    if (ev.kind === "metric") return task ? this.set({ tasks }) : undefined;
+    const taskChannel = noteChannels(this.snap.taskChannel, [ev]);
+    if (ev.kind === "metric") return task ? this.set({ tasks, taskChannel }) : undefined;
     const layers: Layers = {};
     for (const [k, v] of Object.entries(this.snap.layers) as [Priority, OverviewItem[]][]) layers[k] = v.filter((it) => it.ev.id !== ev.id);
     if (!ev.deleted) {
       const target: Priority = ev.resolved && ev.priority === "need_me" ? "happening" : ev.priority;
       layers[target] = [{ ev, count: 1, ids: [ev.id] } as OverviewItem, ...(layers[target] ?? [])].slice(0, LAYER_MAX);
     }
-    this.set({ layers, tasks });
+    this.set({ layers, tasks, taskChannel });
   }
 
   private settle(aid: string, notice: string | null): void {

@@ -49,6 +49,7 @@
 - 群内 Agent 协作 (#351): 引用即 @ (`ui/chat/quote-mention.ts`, 与安卓 `quoteMention` 同规则: 自己不带, 人带账号 id, 外接机器人带 `ctx:<id>`, 群 Agent 带 `agent:<keyId>`; 插进输入框可删, 换引用或取消引用时换掉), @ 选择器 (`ui/chat/mention-groups.ts`: 全体与群 Agent, `canMention` 的外接机器人, 成员按工作区分组, 一人多工作区各出现一次), 状态行 `ctx:` 写 "处理中", 页头 "在读" (`ui/chat/bot-presence.ts`); 自测 `collab.check.ts`。
 - 群聊右栏与群信息页 (#412, 对标企业微信; 主人 2026-12-05: 右栏不放设置, 放人数, 群公告, 群文件): 右栏 `ui/Inspector.tsx` 是插槽, 从上到下按 `ui/chat/info/model.ts` 的 `railSlots` 登记 (群成员: 人数 + 紧凑列表分页; 群公告: 摘要, 点开到 `profile` 子页看全文; 群文件: 最近几个, "全部" 到 `files` 子页; 单聊只有对方一行与文件), 以后加内容登记一条, 不改外框; 页头 "更多" 进群信息页 `#/chat/<群>/info` (`ui/chat/info/InfoPage.tsx`, 画在消息栏详情区, 打开时不显示右栏), 子页 `#/chat/<群>/info/<members|profile|agents|ext|settings|invite|files>`, 返回逐级退, 右上关掉回会话。行与子页按身份的可见性, 聊天设置里的开关, 底部危险操作, 旧右栏每一项的新位置 (`LEGACY`) 都是 `model.ts` 的纯函数, 自测 `model.check.ts` 核对旧右栏的每一项对同样的人仍能找到。群文件没有服务端接口: 取本群已加载消息里带 `data.file` 的 (与安卓群文件同源), 子页可往前取更早的消息。
 - 群消息正文 (#416): `ui/chat/MessageText.tsx` 用 HX-UI `Markdown` (对照安卓 `chat/Markdown.kt`), @ 提及由 remark 插件包成 span 着色 (代码与链接里的不算; HX-UI 白名单去掉 class, 样式在 span 组件上补), 自测 `message-text.check.tsx`。消息操作 (菜单, 快捷条, 多选条) 按群身份 `meta.role` 走 `ui/chat/msg-perms.ts` (对照安卓 `canRecall` / `GroupHandler.actions`): 撤回 = 自己 2 分钟内或群管理员 / 主账号随时; 删除 = 管理员删所有人的, 其他人只删本机 (`chats.hideLocal`, 存本机缓存); 收藏与存网盘的接口 (`PATH_FAVORITE` `PATH_DRIVE_SAVE`) 服务端只收主账号, 子号先不给; 自测 `msg-perms.check.ts`。
+- 群里的 Agent 任务 (#416 P0-5, 对照安卓 `ChatWorkRail` / `TaskApproval`): 任务归哪个群看任务事件的 channel (`core/feed.ts` 的 `taskChannel`), 纯逻辑 `ui/chat/chat-tasks.ts` (自测 `chat-tasks.check.ts`), 界面 `ui/chat/ChatTasks.tsx`: 页头下工作轨 (谁在做什么, 进度), 消息区与输入框之间是等你确认的 `TaskCard approval` (批准一次 / 拒绝 / 更多, 更多里的选项二次确认), 多张时只露最新一张; 回答一律经 `agent/useAnswer`。截图自检 `/?chatmock&tasks=<n>` (n 个等待, 0 = 只有运行中的)。
 - 发图片与文件 (#416, 对照安卓 `chat/FileTransfer.kt` 与 `ChatGroups.sendFile`): 入口在 `ui/chat/Attach.tsx` (HX-UI `Dropzone` 包住整个会话: 拖入, 输入框里粘贴截图, "+" 菜单的 图片 / 文件 用它的 `open()` 打开选择框); 上传 `core/files.ts` 的 `upload` (`POST /files` 带 channel 换地址, XHR PUT 报进度, 服务端给 `chunks` 时逐片传再 commit; 大小上限由服务端按存储设置在登记时拒, 原因原样显示), 传完的文件用本机副本显示不再下载; 发件箱 `core/outbox.ts` 的 `sendFile` 先占一条本地消息 (`ui/chat/PendingFile.tsx`: 图片预览或文件卡 + 进度, 可取消; 失败显示原因, 重试重新上传), 传完带 `file` 发, 正文 `FILE_TEXT_PREFIX + 名字`; 只有附件的消息不画气泡 (`MessageItem` 的 `bare`), 图片点开是页内大图 (`cloudagent/ImageViewer.tsx`); 自测 `src/core/outbox.check.ts`。
 - 截图自检: 群聊 `/?chatmock` (`ui/chat-view/dev-harness.tsx`, 默认暗色 ink; `&md` 加 Markdown 消息, `&as=member` 我是子号且只是群成员; 外接机器人回帖, 处理中, 在读, 引用机器人; `&rail` 带右栏, `&info` 群信息页, `&info=<子页>` 子页, `&theme=light` 浅色; `&join` 看 "发言即加入"; `&upload` 附件走假服务端 (`chat-view/upload-mock.ts`, 文件名带 slow 卡在中途, 带 fail 传到一半失败); 未读 `&unread=8`, 未读超过一页 `&unread=70`, 往上翻时来新消息 `&incoming=3`), 云 Agent `/?camock` (同样认 `&theme=light`)。
 
@@ -74,13 +75,14 @@
   - `?mock=settings`: 整个外壳 (应用侧栏 + 栏), 主人账号, 默认 `#/me/prompts` (#393); `&hash=%23/chat/_ws/w:hxoa` 看别的页, `&open=switch` 开切换器, `&menu=<工作区 id>` 再开工作区菜单; 头像用仓库里的真头像图。设置页的导航宽 208px (与 Agent GUI 设置导航同), 内容区占满剩下的宽度, 宽页 (提示词, 插件) 不限宽; 截 1280 与 1920。
   - `?chatmock` (群内 Agent 协作, 见上一节, `&join` 看 "发言即加入")。
   - `?mock=chatshell`: 整个外壳打开一个群, 看会话列表与消息区的比例 (#417); `&pane=1` 打开右栏群资料; 截 1280 / 1440 / 1920。
-  - `?mock=bell&bell=collab|data`: 顶栏铃铛弹层 (#270)。
+  - `?mock=bell&bell=collab|data`: 顶栏铃铛弹层 (#270); `&quiet` 是一条告警都没有时的数据道 (#426)。
   - `?mock=page-alert`: 正在看 1101 时私聊, 1102 @我, 1103 没 @ 我先后到达, 顶部横幅与标题 (2) (#416)。
 
 ## 铃铛 (#270)
 
 - 顶栏右上 `ui/bell/Bell.tsx`, 弹层 `KitTabs` 两道 协作 | 数据, 开着哪一道记在查询串 `?bell=` (`ui/bell/use-bell.ts`)。分道只调协议 `laneOf`, 分组置顶与角标只调 `dataGroups` / `bellCount`; 纯逻辑 `core/bell-model.ts`, 自测 `core/bell-model.check.ts`, 假数据 `core/bell-mock.ts`。
-- 协作: 等我回答的任务, 成员发的 need_me 事件, 有人 @我 的会话; 数据: 总览各层里推送源发的事件与报告 (按来源分组, critical / warning 置顶, 点开可确认), 主人还有每个指标的最新值 (`GET metrics/latest` 不带 subjects, 一格一个指标)。
+- 协作: 等我回答的任务, 成员发的 need_me 事件, 有人 @我 的会话; 数据: 先是 "来源" 小看板, 再是 "未处理事件" (推送源发的事件与报告, critical / warning 置顶, 点开可确认)。
+- 数据道的来源小看板 (#426, 主人: 没警告也要展示, 只做了可视化没有上报接口的也要有): 每个数据来源一行 (`ui/bell/DataStrip.tsx`), 状态点, 图标, 名字, 至多 3 个重点数字 (界面声明的 kpi 至多 4 个), 走势, 有告警才出告警数; 有告警的行置顶, 没数据的排最后写 "未上报 · 多久前看到", 点一行进它的页面。来源只用已有接口, 弹层打开时各取一次 (`ui/bell/use-data-strip.ts`): hosts 帧的主机, `metrics/latest` 里不是主机的主体 (主人), CF 用量 (主人), GitHub 每日 (没启用插件不出行), 每个没隐藏的插件空间 (`/spaces/{id}/data`), 每个 `app.page` 挂载的插件界面。重点数字: 工作台 `kpi` (组件 id) / 界面 `kpi` 优先, 否则按启发式 (工作台按面板顺序的指标组件, 界面的第一组 stats 再补带 value 的列表行); 推断的告警标 "推断": 主机在线却 5 倍间隔没新指标, 磁盘 90% 以上, CF 额度八成 / 九成五, 工作台过了组件 warn / crit 线或超过 2 倍刷新周期没新值; 来源自己说的: 主机离线, 界面里 warning / danger 的 banner, 接口取不到。推送事件按 `subject` / 来源 id 挂到所属行, 认不出的按来源单独成行。纯逻辑 `core/data-strip-model.ts` `data-strip-derive.ts` `data-strip.ts`, 自测 `core/data-strip.check.ts`, 假数据 `core/data-strip-mock.ts`。
 
 ## 界面只用这些组件 (硬性)
 
