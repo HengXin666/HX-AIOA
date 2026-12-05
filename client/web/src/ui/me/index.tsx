@@ -5,6 +5,7 @@ import { useLinkState, useMyFace, useUser } from "../../app/hooks";
 import { link, nav } from "../../app/router";
 import { EmptyState, PageHeader, TwoPane } from "../kit/Panes";
 import type { AreaProps } from "../Shell";
+import { KeyRound } from "lucide-react";
 import { UserAvatar } from "../UserAvatar";
 import { PROJECT_ICON, useManagesWorkspace, WORKSPACES_ICON } from "../project/me-pages";
 
@@ -20,6 +21,7 @@ const PAGES: Page[] = [
   { id: "sources", label: "数据源与接入", icon: <Database />, group: "数据", owner: true, load: lazy(() => import("./Sources")) },
   { id: "plugins", label: "插件", icon: <Puzzle />, group: "数据", wide: true, load: lazy(() => import("./Plugins")) },
   { id: "shares", label: "共享", icon: <Share2 />, group: "数据", load: lazy(() => import("./Shares")) },
+  { id: "ctx", label: "外接令牌", icon: <KeyRound />, group: "数据", load: lazy(() => import("./ctx/CtxPage")) },
   { id: "storage", label: "存储", icon: <HardDrive />, group: "数据", load: lazy(() => import("./Storage")) },
   { id: "members", label: "成员与邀请", icon: <Users />, group: "管理", admin: true, load: lazy(() => import("./Members")) },
   { id: "workspaces", label: "工作区", icon: WORKSPACES_ICON, group: "管理", ws: true, load: lazy(() => import("./Workspaces")) },

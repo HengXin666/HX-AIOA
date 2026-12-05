@@ -1,0 +1,149 @@
+import {
+  CTX_TTL_MAX_DAYS,
+  applyCtxFilterAll,
+  domainTarget,
+  type CtxFilter,
+  type CtxGrant,
+  type CtxGrantCreate,
+  type CtxMatchKind,
+  type CtxMention,
+  type CtxMentionMode,
+  type CtxMsg,
+  type CtxPerm,
+  type CtxRule,
+  type CtxRuleAction,
+  type CtxScope,
+  type CtxScopeKind,
+  type ProjectsView,
+} from "@hx-aioa/protocol";
+
+// 外接令牌页 (#350) 的纯逻辑: 范围选项, 颁发草稿校验, 谁能 @ 与过滤器规则的文案, 过滤预览; 不碰浏览器
+export const NAME_MAX = 32;
+export const PERM_LABEL: Record<CtxPerm, string> = { read: "读取", listen: "监听", send: "回帖" };
+export const PERM_HINT: Record<CtxPerm, string> = { read: "查上下文, 搜索", listen: "被 @ 时唤醒", send: "以机器人身份回帖" };
+export const SCOPE_KIND_LABEL: Record<CtxScopeKind, string> = { workspace: "工作区", project: "项目", domain: "域", room: "群" };
+export const MENTION_LABEL: Record<CtxMentionMode, string> = { self: "仅自己", all: "所有人", list: "指定成员" };
+export const MENTION_HINT: Record<CtxMentionMode, string> = { self: "只有我 @ 它才触发", all: "看得到群的人都能 @", list: "名单里的人与我" };
+export const ACTION_LABEL: Record<CtxRuleAction, string> = { drop: "丢弃", mask: "屏蔽正文", redact: "打码片段", alias: "换名字" };
+export const KIND_LABEL: Record<CtxMatchKind, string> = { text: "文字", file: "图片与文件", card: "卡片", bundle: "合并转发" };
+export const SEND_JOIN_HINT = "发到公开项目的群会让你自动加入该项目。";
+
+export type ScopeOption = { key: string; kind: CtxScopeKind; label: string; hint?: string; scope: CtxScope };
+export type ChatRef = { channel: string; title?: string };
+
+/** 群名: 会话里有就用标题, 没有给 channel。 */
+export const roomTitle = (list: readonly ChatRef[], channel: string): string => list.find((c) => c.channel === channel)?.title || channel;
+
+export const scopeKey = (s: CtxScope): string => (s.kind === "room" ? `room:${s.channel}` : `${s.kind}:${s.id}`);
+
+/** 范围菜单的四档: 只列下发视图里看得到的工作区 / 项目 / 域与我的会话; 内置私聊项目与待审批的不列。 */
+export function scopeOptions(view: ProjectsView, chats: readonly ChatRef[]): Record<CtxScopeKind, ScopeOption[]> {
+  const wsName = new Map(view.workspaces.map((w) => [w.id, w.name]));
+  const live = view.projects.filter((p) => !p.builtin && p.status === "active");
+  const projOf = new Map<string, string>();
+  for (const p of view.projects) for (const c of p.chats) projOf.set(c.channel, p.builtin ? "私聊" : p.name);
+  const opt = (kind: CtxScopeKind, scope: CtxScope, label: string, hint?: string): ScopeOption => ({ key: scopeKey(scope), kind, label, scope, ...(hint ? { hint } : {}) });
+  return {
+    workspace: view.workspaces.filter((w) => w.member).map((w) => opt("workspace", { kind: "workspace", id: w.id as `w:${string}` }, w.name)),
+    project: live.map((p) => opt("project", { kind: "project", id: p.id as `j:${string}` }, p.name, wsName.get(p.workspace))),
+    domain: live.flatMap((p) => p.domains.map((d) => opt("domain", { kind: "domain", id: domainTarget(d.id) as `d:${string}` }, d.name, p.name))),
+    room: chats.map((c) => opt("room", { kind: "room", channel: c.channel }, c.title || c.channel, projOf.get(c.channel))),
+  };
+}
+
+/** 令牌行上的范围: "项目 产品组"; 现在看不到的给原 id。 */
+export function scopeLabel(scope: CtxScope, options: Record<CtxScopeKind, ScopeOption[]>): string {
+  const hit = options[scope.kind].find((o) => o.key === scopeKey(scope));
+  const name = hit ? (hit.hint && scope.kind === "domain" ? `${hit.hint} / ${hit.label}` : hit.label) : scope.kind === "room" ? scope.channel : scope.id;
+  return `${SCOPE_KIND_LABEL[scope.kind]} ${name}`;
+}
+
+const NAMES_SHOWN = 2;
+/** 谁能 @ 的一句话: 指定成员列前两个名字。 */
+export function mentionLabel(m: CtxMention | undefined, nameOf: (uid: string) => string): string {
+  const mode = m?.mode ?? "self";
+  if (mode !== "list") return MENTION_LABEL[mode];
+  const users = m?.users ?? [];
+  const names = users.slice(0, NAMES_SHOWN).map(nameOf).join(", ");
+  return `${MENTION_LABEL.list} ${names}${users.length > NAMES_SHOWN ? ` 等 ${users.length} 人` : ""}`;
+}
+
+export const mentionOf = (mode: CtxMentionMode, users: readonly string[]): CtxMention => (mode === "list" ? { mode, users: [...users] } : { mode });
+
+export const isExpired = (g: Pick<CtxGrant, "expires">, now: number): boolean => g.expires <= now;
+
+/** 有效的在前 (按到期先后), 过期的垫底。 */
+export function sortGrants(grants: readonly CtxGrant[], now: number): CtxGrant[] {
+  return [...grants].sort((a, b) => Number(isExpired(a, now)) - Number(isExpired(b, now)) || a.expires - b.expires);
+}
+
+export type IssueDraft = { name: string; scope: CtxScope | null; perms: readonly CtxPerm[]; mode: CtxMentionMode; users: readonly string[]; filter: string; ttl: string };
+export const EMPTY_DRAFT: IssueDraft = { name: "", scope: null, perms: ["read", "listen", "send"], mode: "self", users: [], filter: "", ttl: "" };
+export type IssueCheck = { ok: true; req: CtxGrantCreate } | { ok: false; field: "name" | "scope" | "perms" | "mention" | "ttl"; error: string };
+
+/** 颁发前在页内拦住服务端必拒的输入; 有效期留空用服务端默认。 */
+export function checkIssue(d: IssueDraft): IssueCheck {
+  const name = d.name.trim();
+  if (!name || [...name].length > NAME_MAX) return { ok: false, field: "name", error: `名称 1 到 ${NAME_MAX} 个字` };
+  if (!d.scope) return { ok: false, field: "scope", error: "选一个范围" };
+  if (!d.perms.length) return { ok: false, field: "perms", error: "至少选一项权限" };
+  if (d.mode === "list" && !d.users.length) return { ok: false, field: "mention", error: "指定成员至少选一个人" };
+  const ttl = d.ttl.trim();
+  const days = Number(ttl);
+  if (ttl && !(Number.isInteger(days) && days >= 1 && days <= CTX_TTL_MAX_DAYS)) return { ok: false, field: "ttl", error: `有效期 1 到 ${CTX_TTL_MAX_DAYS} 天` };
+  const req: CtxGrantCreate = { name, scope: d.scope, perms: [...d.perms], triggers: ["mention"], mention: mentionOf(d.mode, d.users) };
+  if (d.filter) req.filter = d.filter;
+  if (ttl) req.ttlDays = days;
+  return { ok: true, req };
+}
+
+/** 一条规则的一句话: "小明 在 需求评审 · 屏蔽正文"。 */
+export function ruleSummary(r: CtxRule, nameOf: (id: string) => string, roomOf: (channel: string) => string): string {
+  const w = r.when;
+  const parts = [
+    w.from?.length ? `来自 ${w.from.map(nameOf).join(", ")}` : "",
+    w.rooms?.length ? `在 ${w.rooms.map(roomOf).join(", ")}` : "",
+    w.kinds?.length ? `类型 ${w.kinds.map((k) => KIND_LABEL[k]).join(", ")}` : "",
+    w.text !== undefined && w.text !== "" ? `正文匹配 /${w.text}/` : "",
+  ].filter(Boolean);
+  const what = r.do === "redact" ? `${ACTION_LABEL.redact} /${r.pattern}/` : r.do === "alias" ? `${ACTION_LABEL.alias}为 ${r.as}` : ACTION_LABEL[r.do];
+  return `${parts.length ? parts.join(" ") : "全部消息"} · ${what}`;
+}
+
+export const NEW_RULE: CtxRule = { when: {}, do: "mask" };
+
+/** 换动作: 条件不变, 带上新动作的必填参数 (沿用旧值能沿用的)。 */
+export function withAction(r: CtxRule, action: CtxRuleAction): CtxRule {
+  const keep = r.do === "mask" || r.do === "redact" ? r.with : undefined;
+  const w = keep !== undefined ? { with: keep } : {};
+  if (action === "drop") return { when: r.when, do: "drop" };
+  if (action === "mask") return { when: r.when, do: "mask", ...w };
+  if (action === "redact") return { when: r.when, do: "redact", pattern: r.do === "redact" ? r.pattern : "", ...w };
+  return { when: r.when, do: "alias", as: r.do === "alias" ? r.as : "" };
+}
+
+/** 规则缺了它这档必填的参数就不能存。 */
+export function ruleError(r: CtxRule): string {
+  if (r.do === "redact" && !r.pattern) return "打码要写匹配的片段";
+  if (r.do === "alias" && !r.as.trim()) return "换名字要写新名字";
+  for (const src of [r.when.text, r.do === "redact" ? r.pattern : undefined]) {
+    if (!src) continue;
+    try {
+      new RegExp(src, "u");
+    } catch {
+      return `正则写错了: ${src}`;
+    }
+  }
+  return "";
+}
+
+export type PreviewRow = { before: CtxMsg; after: CtxMsg | null };
+
+/** 预览: 同一批消息过协议的过滤器, 被 drop 的 after 为 null。 */
+export function previewRows(msgs: readonly CtxMsg[], filter: CtxFilter | null): PreviewRow[] {
+  const kept = new Map(applyCtxFilterAll([...msgs], filter).map((m) => [m.seq, m]));
+  return msgs.map((m) => ({ before: m, after: kept.get(m.seq) ?? null }));
+}
+
+/** 过滤器还被哪些令牌引用 (删除前提示)。 */
+export const filterUsers = (filterId: string, grants: readonly CtxGrant[]): CtxGrant[] => grants.filter((g) => g.filter === filterId);
