@@ -1,4 +1,4 @@
-import { DOMAIN_TARGET_PREFIX, type CtxGrant, type CtxScope } from "@hx-aioa/protocol";
+import { CTX_SCOPE_KIND_LABEL, DOMAIN_TARGET_PREFIX, type CtxGrant, type CtxScope } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import { ownerSees } from "../room-access";
 
@@ -10,6 +10,25 @@ export function issuerSees(core: Core, uid: string, channel: string): boolean {
 
 // 范围里的域 id 带 "d:" 前缀, 库里的域 id 不带
 export const domainOf = (scope: Extract<CtxScope, { kind: "domain" }>) => (scope.id.startsWith(DOMAIN_TARGET_PREFIX) ? scope.id.slice(DOMAIN_TARGET_PREFIX.length) : scope.id);
+
+/** 范围的中文说明, 填进接入语: 项目 "产品组"; 名字找不到时给 id。 */
+export function scopeText(core: Core, scope: CtxScope): string {
+  const name = (() => {
+    switch (scope.kind) {
+      case "room":
+        return core.chats.chat(scope.channel)?.title || scope.channel;
+      case "domain": {
+        const d = core.projects.domain(domainOf(scope));
+        return d ? `${core.projects.project(d.project)?.name ?? d.project} / ${d.name}` : scope.id;
+      }
+      case "project":
+        return core.projects.project(scope.id)?.name ?? scope.id;
+      case "workspace":
+        return core.projects.workspace(scope.id)?.name ?? scope.id;
+    }
+  })();
+  return `${CTX_SCOPE_KIND_LABEL[scope.kind]} "${name}"`;
+}
 
 /** 群在不在范围里: 按 chat_place 实时算, 新放进来的群自动算。 */
 export function inScope(core: Core, scope: CtxScope, channel: string): boolean {

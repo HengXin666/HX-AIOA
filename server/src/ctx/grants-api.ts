@@ -2,6 +2,9 @@ import {
   CLI_VERSION,
   CTX_MATCH_KINDS,
   CTX_PERMS,
+  CTX_PRODUCT_DEFAULT,
+  CTX_PRODUCT_PROMPT,
+  CTX_PRODUCTS,
   CTX_RULE_ACTIONS,
   CTX_SCOPE_KINDS,
   CTX_SETTING_TTL,
@@ -17,6 +20,7 @@ import {
   type CtxGrantCreate,
   type CtxGrantIssued,
   type CtxPerm,
+  type CtxProduct,
   type CtxRuleDraft,
   type CtxScope,
   type CtxTrigger,
@@ -28,9 +32,9 @@ import { ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json } from "../http";
 import { bad, body, idParam, uidOf } from "../projects/access";
 import { DEFAULT_BOOK, say, type PromptBook } from "../prompts/book";
-import { issuerSeesScope } from "./access";
+import { issuerSeesScope, scopeText } from "./access";
 import { CTX_MENTION_ROUTES, mentionArg } from "./mention";
-import { CTX_NAME_MAX, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_NAME, ERR_CTX_NAME_TAKEN, ERR_CTX_NO_OWNER, ERR_CTX_PERMS, ERR_CTX_SCOPE } from "./constants";
+import { CTX_NAME_MAX, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_NAME, ERR_CTX_NAME_TAKEN, ERR_CTX_NO_OWNER, ERR_CTX_PERMS, ERR_CTX_PRODUCT, ERR_CTX_SCOPE } from "./constants";
 
 const SCOPE_PREFIX: Record<Exclude<CtxScope["kind"], "room">, string> = { workspace: "w:", project: "j:", domain: "d:" };
 const ID_MAX = 64;
@@ -51,9 +55,18 @@ function scopeArg(v: unknown): CtxScope {
   return { kind, id: s.id } as CtxScope;
 }
 
-export function promptOf(base: string, name: string, token: string, perms: readonly CtxPerm[], book: PromptBook = DEFAULT_BOOK): string {
+export type PromptArgs = { base: string; name: string; token: string; perms: readonly CtxPerm[]; scope: string; product?: CtxProduct };
+
+/** 接入语: 按产品取注册表里的那一条 (#413), 不传产品用 "其他 Agent" 的 ctx-grant。 */
+export function promptOf({ base, name, token, perms, scope, product = CTX_PRODUCT_DEFAULT }: PromptArgs, book: PromptBook = DEFAULT_BOOK): string {
   const on = (p: CtxPerm) => (perms.includes(p) ? "1" : "");
-  return say(book, "ctx-grant", { name, base, token, cliVersion: CLI_VERSION, install: CLI_INSTALL, listen: on("listen"), send: on("send"), read: on("read") });
+  return say(book, CTX_PRODUCT_PROMPT[product], { name, base, token, scope, cliVersion: CLI_VERSION, install: CLI_INSTALL, listen: on("listen"), send: on("send"), read: on("read") });
+}
+
+function productArg(v: unknown): CtxProduct | undefined {
+  if (v === undefined) return undefined;
+  if (!CTX_PRODUCTS.includes(v as CtxProduct)) throw bad(ERR_CTX_PRODUCT);
+  return v as CtxProduct;
 }
 
 async function issue(c: ReqCtx): Promise<Response> {
@@ -69,6 +82,7 @@ async function issue(c: ReqCtx): Promise<Response> {
   const triggers = b.triggers === undefined ? undefined : subset<CtxTrigger>(b.triggers, CTX_TRIGGERS) ? b.triggers : null;
   if (triggers === null) throw bad("triggers 只能是 mention");
   const mention = b.mention === undefined ? undefined : mentionArg(c.core, b.mention);
+  const product = productArg(b.product);
   const filter = typeof b.filter === "string" && b.filter ? b.filter : undefined;
   if (filter && !c.core.ctx.store.filter(uid, filter)) throw bad(ERR_CTX_FILTER);
   const now = Date.now();
@@ -79,7 +93,8 @@ async function issue(c: ReqCtx): Promise<Response> {
   const ttlDays = Math.min(Math.max(1, Math.floor(want)), CTX_TTL_MAX_DAYS);
   const req: CtxGrantCreate & { ttlDays: number } = { name, scope, perms: b.perms, ttlDays, ...(triggers ? { triggers } : {}), ...(filter ? { filter } : {}), ...(mention ? { mention } : {}) };
   const { grant, token } = await c.core.ctx.store.issue(uid, req, now);
-  return json({ grant, token, prompt: promptOf(baseOf(c.url), name, token, b.perms, c.core.prompts) } satisfies CtxGrantIssued);
+  const prompt = promptOf({ base: baseOf(c.url), name, token, perms: b.perms, scope: scopeText(c.core, scope), ...(product ? { product } : {}) }, c.core.prompts);
+  return json({ grant, token, prompt } satisfies CtxGrantIssued);
 }
 
 function list(c: ReqCtx): Response {

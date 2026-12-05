@@ -20,7 +20,8 @@
 | `feed-format` | 信息流推送格式 | 群 Agent |
 | `plugin-task` | 插件任务 (含待办接口) | 群 Agent |
 | `todo-mcp` | 待办 MCP 工具说明 (分节) | 群 Agent |
-| `ctx-grant` | 外接机器人接入语 | 外接令牌机器人 |
+| `ctx-grant` | 其他 Agent 接入语 (不传产品时也用它) | 外接令牌机器人 |
+| `ctx-connect-claude` / `ctx-connect-codex` / `ctx-connect-dsh` / `ctx-connect-omp` / `ctx-connect-hark` | Claude Code / Codex / DSH / OMP / Hark 接入语: 按颁发时选的产品 (#413); 变量与 `ctx-grant` 同, 另有 scope (范围的中文说明) | 外接令牌机器人 |
 | `group-notices` | 群里的系统消息 (分节: stale, acked, major, core-changes, core-missing) | 提示与报错 |
 | `api-errors` | 接口报错 (分节: conflict, expired, feed) | 提示与报错 |
 | `task-templates` | 接入向导: 默认任务 (分节: answer, todo, digest, watch; 节标题是按钮名) | 客户端 |

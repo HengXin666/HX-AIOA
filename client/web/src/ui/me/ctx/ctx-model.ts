@@ -1,4 +1,5 @@
 import {
+  CTX_SCOPE_KIND_LABEL,
   CTX_TTL_MAX_DAYS,
   applyCtxFilterAll,
   ctxRuleProblem,
@@ -12,6 +13,7 @@ import {
   type CtxMentionMode,
   type CtxMsg,
   type CtxPerm,
+  type CtxProduct,
   type CtxRuleAction,
   type CtxRuleDraft,
   type CtxScope,
@@ -23,7 +25,7 @@ import {
 export const NAME_MAX = 32;
 export const PERM_LABEL: Record<CtxPerm, string> = { read: "读取", listen: "监听", send: "回帖" };
 export const PERM_HINT: Record<CtxPerm, string> = { read: "查上下文, 搜索", listen: "被 @ 时唤醒", send: "以机器人身份回帖" };
-export const SCOPE_KIND_LABEL: Record<CtxScopeKind, string> = { workspace: "工作区", project: "项目", domain: "域", room: "群" };
+export const SCOPE_KIND_LABEL = CTX_SCOPE_KIND_LABEL;
 export const MENTION_LABEL: Record<CtxMentionMode, string> = { self: "仅自己", all: "所有人", list: "指定成员" };
 export const MENTION_HINT: Record<CtxMentionMode, string> = { self: "只有我 @ 它才触发", all: "看得到群的人都能 @", list: "名单里的人与我" };
 export const ACTION_LABEL: Record<CtxRuleAction, string> = { drop: "丢弃", mask: "屏蔽正文", redact: "打码片段", alias: "换名字" };
@@ -79,12 +81,33 @@ export function sortGrants(grants: readonly CtxGrant[], now: number): CtxGrant[]
   return [...grants].sort((a, b) => Number(isExpired(a, now)) - Number(isExpired(b, now)) || a.expires - b.expires);
 }
 
-export type IssueDraft = { name: string; scope: CtxScope | null; perms: readonly CtxPerm[]; mode: CtxMentionMode; users: readonly string[]; filter: string; ttl: string };
-export const EMPTY_DRAFT: IssueDraft = { name: "", scope: null, perms: ["read", "listen", "send"], mode: "self", users: [], filter: "", ttl: "" };
-export type IssueCheck = { ok: true; req: CtxGrantCreate } | { ok: false; field: "name" | "scope" | "perms" | "mention" | "ttl"; error: string };
+// 颁发第一步的产品卡片 (#413): 名字也用来认品牌头像, 其他 Agent 认不出就是吉祥物
+export const PRODUCT_INFO: Record<CtxProduct, { title: string; hint: string }> = {
+  claude: { title: "Claude Code", hint: "Anthropic 的命令行编程 Agent" },
+  codex: { title: "Codex", hint: "OpenAI 的命令行编程 Agent" },
+  dsh: { title: "DSH", hint: "DeepSeek Harness" },
+  omp: { title: "OMP", hint: "oh-my-pi, pi 的分支" },
+  hark: { title: "Hark", hint: "云端助理, 按定时查有没有人 @" },
+  other: { title: "其他 Agent", hint: "能跑命令行的任意 Agent" },
+};
+
+export type IssueDraft = { product: CtxProduct | null; name: string; scope: CtxScope | null; perms: readonly CtxPerm[]; mode: CtxMentionMode; users: readonly string[]; filter: string; ttl: string };
+export const EMPTY_DRAFT: IssueDraft = { product: null, name: "", scope: null, perms: ["read", "listen", "send"], mode: "self", users: [], filter: "", ttl: "" };
+export type IssueCheck = { ok: true; req: CtxGrantCreate } | { ok: false; field: "product" | "name" | "scope" | "perms" | "mention" | "ttl"; error: string };
+// 收在 "更多选项" 里的字段, 出错时要展开
+export type IssueField = Extract<IssueCheck, { ok: false }>["field"];
+export const FOLDED_FIELDS: readonly IssueField[] = ["mention", "ttl"];
+
+/** 选产品: 名称还空着或还是上一个产品的名字时跟着换成产品名, 主人自己改过的不动。 */
+export function pickProduct(d: IssueDraft, product: CtxProduct): IssueDraft {
+  const name = d.name.trim();
+  const auto = !name || (d.product !== null && name === PRODUCT_INFO[d.product].title);
+  return { ...d, product, name: auto && product !== "other" ? PRODUCT_INFO[product].title : auto ? "" : d.name };
+}
 
 /** 颁发前在页内拦住服务端必拒的输入; 有效期留空用服务端默认。 */
 export function checkIssue(d: IssueDraft): IssueCheck {
+  if (!d.product) return { ok: false, field: "product", error: "选一个要接入的产品" };
   const name = d.name.trim();
   if (!name || [...name].length > NAME_MAX) return { ok: false, field: "name", error: `名称 1 到 ${NAME_MAX} 个字` };
   if (!d.scope) return { ok: false, field: "scope", error: "选一个范围" };
@@ -93,7 +116,7 @@ export function checkIssue(d: IssueDraft): IssueCheck {
   const ttl = d.ttl.trim();
   const days = Number(ttl);
   if (ttl && !(Number.isInteger(days) && days >= 1 && days <= CTX_TTL_MAX_DAYS)) return { ok: false, field: "ttl", error: `有效期 1 到 ${CTX_TTL_MAX_DAYS} 天` };
-  const req: CtxGrantCreate = { name, scope: d.scope, perms: [...d.perms], triggers: ["mention"], mention: mentionOf(d.mode, d.users) };
+  const req: CtxGrantCreate = { name, scope: d.scope, perms: [...d.perms], triggers: ["mention"], mention: mentionOf(d.mode, d.users), product: d.product };
   if (d.filter) req.filter = d.filter;
   if (ttl) req.ttlDays = days;
   return { ok: true, req };

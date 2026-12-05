@@ -49,9 +49,9 @@ const MESSAGES = [
   say(36, "u_xm", "好, 我周四前把方案写完"),
 ];
 
-const PROMPT = (name: string, token: string) =>
+const PROMPT = (name: string, token: string, product = "other") =>
   [
-    `你是 HX-AIOA 的外接机器人 "${name}"。按下面步骤接入:`,
+    `帮我在 ${product} 里接入 HX-AIOA, 你是外接机器人 "${name}"。按下面步骤接入:`,
     "1. 安装 CLI 0.7.4 (假数据, 真接入语由服务端给)",
     `2. hxaioa ctx login --base https://oa.example.com --token ${token}`,
     "3. 后台循环: hxaioa ctx listen --exec ./on-mention.sh",
@@ -73,12 +73,12 @@ mockApi(MOCK_USERS[0]!, (path, init) => {
   if (msg) return { messages: msg[1] === "1001" ? MESSAGES : [], head: 40 };
   if (path === PATH_CTX_GRANTS && method === "GET") return { grants };
   if (path === PATH_CTX_GRANTS && method === "POST") {
-    const b = body() as CtxGrantCreate;
+    const { product, ...b } = body() as CtxGrantCreate;
     if (grants.some((g) => g.name === b.name && g.expires > MOCK_NOW)) return json(409, "同名的外接令牌已存在", "conflict");
     const grant: CtxGrant = { id: `ctx_n${grants.length}`, uid: MOCK_ME, triggers: ["mention"], prefix: "hxc_c41d", created: MOCK_NOW, expires: MOCK_NOW + (b.ttlDays ?? 90) * DAY, ...b };
     grants = [...grants, grant];
     const token = `hxc_${"0".repeat(32)}`;
-    return { grant, token, prompt: PROMPT(b.name, token) };
+    return { grant, token, prompt: PROMPT(b.name, token, product) };
   }
   if (path.startsWith(GRANT_BASE)) {
     const id = path.slice(GRANT_BASE.length);

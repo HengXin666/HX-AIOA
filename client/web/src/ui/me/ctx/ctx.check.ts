@@ -1,7 +1,7 @@
 // 外接令牌页纯逻辑自测: node --import tsx client/web/src/ui/me/ctx/ctx.check.ts (不进应用包)
 import { CTX_MASK_TEXT, type CtxFilter, type CtxGrant, type CtxMsg } from "@hx-aioa/protocol";
 import { MOCK_CHATS, MOCK_PROJECTS } from "../../../core/projects-mock";
-import { EMPTY_DRAFT, NEW_RULE, checkIssue, withAction, filterUsers, mentionLabel, previewRows, ruleError, ruleSummary, scopeLabel, scopeOptions, sortGrants } from "./ctx-model";
+import { EMPTY_DRAFT, NEW_RULE, PRODUCT_INFO, checkIssue, pickProduct, withAction, filterUsers, mentionLabel, previewRows, ruleError, ruleSummary, scopeLabel, scopeOptions, sortGrants } from "./ctx-model";
 
 let n = 0;
 function ok(cond: unknown, what: string): void {
@@ -23,8 +23,15 @@ const nameOf = (id: string) => names[id] ?? id;
 ok(mentionLabel(undefined, nameOf) === "仅自己" && mentionLabel({ mode: "all" }, nameOf) === "所有人", "老令牌没有 mention 按仅自己");
 ok(mentionLabel({ mode: "list", users: ["u_xm", "u_xh", "u_xy"] }, nameOf) === "指定成员 小明, 小红 等 3 人", "指定成员列前两个名字");
 
-const draft = { ...EMPTY_DRAFT, name: "  Codex ", scope: req!.scope };
+const draft = { ...EMPTY_DRAFT, product: "codex" as const, name: "  Codex ", scope: req!.scope };
 const good = checkIssue(draft);
+const noProduct = checkIssue({ ...draft, product: null });
+ok(!noProduct.ok && noProduct.field === "product", "没选产品拦住 (#413)");
+ok(good.ok && good.req.product === "codex", "颁发请求带上产品");
+ok(pickProduct(EMPTY_DRAFT, "claude").name === PRODUCT_INFO.claude.title, "名称空着时用产品名");
+ok(pickProduct(pickProduct(EMPTY_DRAFT, "claude"), "hark").name === "Hark", "名称还是上一个产品名时跟着换");
+ok(pickProduct(pickProduct(EMPTY_DRAFT, "claude"), "other").name === "", "换成其他 Agent 清掉自动填的名字");
+ok(pickProduct({ ...EMPTY_DRAFT, product: "claude", name: "我的助手" }, "codex").name === "我的助手", "主人改过的名称不动");
 ok(good.ok && good.req.name === "Codex" && good.req.mention?.mode === "self" && good.req.ttlDays === undefined && good.req.filter === undefined, "名称去空白, 有效期留空不传");
 ok(!checkIssue({ ...draft, name: "字".repeat(33) }).ok && checkIssue({ ...draft, name: "字".repeat(32) }).ok, "名称上限 32 字");
 const noScope = checkIssue({ ...draft, scope: null });

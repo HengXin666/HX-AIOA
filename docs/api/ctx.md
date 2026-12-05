@@ -184,7 +184,7 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
 | 方法 路径 | 说明 |
 | --- | --- |
 | `GET /api/v1/ctx-grants` | `CtxGrants` = `{"grants": CtxGrant[]}`, 只列自己颁发的 (含已过期, 带 `expires`) |
-| `POST /api/v1/ctx-grants` | `CtxGrantCreate` = `{name, scope, perms, triggers?, filter?, ttlDays?, mention?}` → `CtxGrantIssued` = `{grant, token: "hxc_...", prompt}`; `ttlDays` 默认取设置键 `ctxTtlDays` (默认 90, 上限 365) |
+| `POST /api/v1/ctx-grants` | `CtxGrantCreate` = `{name, scope, perms, triggers?, filter?, ttlDays?, mention?, product?}` → `CtxGrantIssued` = `{grant, token: "hxc_...", prompt}`; `ttlDays` 默认取设置键 `ctxTtlDays` (默认 90, 上限 365); `product` 是 `claude` / `codex` / `dsh` / `omp` / `hark` / `other` (#413), 只决定 `prompt` 用哪条提示词 (`CTX_PRODUCT_PROMPT`), 不存进令牌, 不传按 `other` (`ctx-grant`), 别的值 400 |
 | `PATCH /api/v1/ctx-grants/{id}` | `CtxGrantPatch` = `{mention}` 改谁能 @, 立刻生效 → `{"grant"}`; 不是自己的令牌 404 |
 | `DELETE /api/v1/ctx-grants/{id}` | 吊销, 立刻断开它的监听连接 → `{"ok": true}` |
 | `GET /api/v1/ctx-filters` | `CtxFilters` = `{"filters": CtxFilter[]}` 自己的过滤器 |

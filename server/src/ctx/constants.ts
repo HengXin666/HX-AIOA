@@ -41,6 +41,7 @@ export const ERR_CTX_NAME = `名称需为 1 到 ${CTX_NAME_MAX} 字`;
 export const ERR_CTX_NAME_TAKEN = "已有同名的外接令牌";
 export const ERR_CTX_SCOPE = "范围不合法或看不到";
 export const ERR_CTX_PERMS = "权限需为 read / listen / send 的非空组合";
+export const ERR_CTX_PRODUCT = "产品需为 claude / codex / dsh / omp / hark / other 之一";
 export const ERR_CTX_FILTER = "过滤器不存在";
 export const ERR_CTX_FILTER_BAD = "过滤器格式不合法";
 export const ERR_CTX_FILTER_USED = "过滤器还被外接令牌引用";

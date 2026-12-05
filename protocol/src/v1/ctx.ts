@@ -1,4 +1,5 @@
 import { API_V1 } from "./constants";
+import type { PromptId } from "./prompts";
 
 // 外接令牌 (#266): 按账号对外暴露过滤后的聊天上下文, 被 @ 时触发外部 Agent
 export const CTX_TOKEN_PREFIX = "hxc_";
@@ -17,6 +18,7 @@ export type CtxScope =
   | { kind: "room"; channel: string };
 export type CtxScopeKind = CtxScope["kind"];
 export const CTX_SCOPE_KINDS: readonly CtxScopeKind[] = ["workspace", "project", "domain", "room"];
+export const CTX_SCOPE_KIND_LABEL: Record<CtxScopeKind, string> = { workspace: "工作区", project: "项目", domain: "域", room: "群" };
 export type CtxPerm = "read" | "listen" | "send";
 export const CTX_PERMS: readonly CtxPerm[] = ["read", "listen", "send"];
 export type CtxTrigger = "mention";
@@ -199,7 +201,19 @@ export type CtxWorkingRequest = { room: string; on?: boolean };
 export type CtxWorkingResult = { ok: true; ttl: number };
 
 // 颁发 / 列表 / 吊销 (账号登录态)
-export type CtxGrantCreate = { name: string; scope: CtxScope; perms: CtxPerm[]; triggers?: CtxTrigger[]; filter?: string; ttlDays?: number; mention?: CtxMention };
+export type CtxGrantCreate = { name: string; scope: CtxScope; perms: CtxPerm[]; triggers?: CtxTrigger[]; filter?: string; ttlDays?: number; mention?: CtxMention; product?: CtxProduct };
+// 接入的是哪个产品 (#413): 只决定接入语用哪条提示词, 不存进令牌; 不传按 other
+export type CtxProduct = "claude" | "codex" | "dsh" | "omp" | "hark" | "other";
+export const CTX_PRODUCTS: readonly CtxProduct[] = ["claude", "codex", "dsh", "omp", "hark", "other"];
+export const CTX_PRODUCT_DEFAULT: CtxProduct = "other";
+export const CTX_PRODUCT_PROMPT = {
+  claude: "ctx-connect-claude",
+  codex: "ctx-connect-codex",
+  dsh: "ctx-connect-dsh",
+  omp: "ctx-connect-omp",
+  hark: "ctx-connect-hark",
+  other: "ctx-grant",
+} as const satisfies Record<CtxProduct, PromptId>;
 // PATCH /ctx-grants/{id}: 目前只能改谁能 @
 export type CtxGrantPatch = { mention: CtxMention };
 export type CtxGrantIssued = { grant: CtxGrant; token: string; prompt: string };
