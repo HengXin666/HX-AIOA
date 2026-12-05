@@ -22,7 +22,7 @@ import { NotifyRow, useCanNotify } from "./NotifyRow";
 const err = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 const patch = (channel: string, p: ChatPatch) => chats.patch(channel, p).catch(err);
 
-// 群设置里能改的部分 (对照安卓 GroupSettingsPage / ch-notice / ch-clear): 资料, 提醒, 展示方式, 外接读取, 邀请, 危险操作
+// 群设置里能改的部分 (对照安卓 GroupSettingsPage / ch-notice / ch-clear): 资料, 提醒, 展示方式, 外部 Agent 读取, 邀请, 危险操作
 export function GroupActions({ meta }: { meta: ChatMeta }) {
   const me = useUser();
   const owner = me?.role === "owner";
@@ -42,7 +42,7 @@ export function GroupActions({ meta }: { meta: ChatMeta }) {
         {admin && room && <Toggle label={`显示 "正在输入"`} on={!meta.hideTyping} set={(v) => patch(ch, { hideTyping: !v })} />}
         {owner && meta.view !== "mail" && <Toggle label="信息流展示" on={meta.view === "feed"} set={(v) => patch(ch, { view: v ? "feed" : "chat" })} />}
         {(owner || meta.role === "owner") && !dm && ch !== MEMO_GROUP && (
-          <Toggle label="允许外接读取" hint="关掉后外接机器人看不到也发不了这个群" on={meta.ctx !== false} set={(v) => patch(ch, { ctx: v })} />
+          <Toggle label="允许外部 Agent 读取" hint="关掉后成员的外部 Agent 看不到也发不了这个群" on={meta.ctx !== false} set={(v) => patch(ch, { ctx: v })} />
         )}
       </div>
       {(room || owner) && !dm && ch !== MEMO_GROUP && <Invite channel={ch} />}

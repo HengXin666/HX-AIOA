@@ -1,12 +1,15 @@
-// @ 选择器的候选与分组 (#351): 全体与群 Agent, 可 @ 的外接机器人, 成员按工作区分组 (一人多工作区各出现一次)
+import { EXT_AGENT, GROUP_AGENT } from "./agent-kinds";
+
+// @ 选择器的候选与分组 (#351, #399): 全体在最上面不带组头, 然后 群 Agent, 可 @ 的外部 Agent (注明谁颁发), 成员按工作区分组 (一人多工作区各出现一次)
 export type CandidateKind = "all" | "agent" | "bot" | "user";
 export type Candidate = { id: string; name: string; kind: CandidateKind; avatar?: string; note?: string };
 export type WorkspaceMembers = { id: string; name: string; members: ReadonlySet<string> };
-// label 为空的组不画组头 (全体, 群 Agent)
+// label 为空的组不画组头 (全体)
 export type CandidateGroup = { key: string; label: string; items: Candidate[] };
 export type CandidateInput = { head: readonly Candidate[]; bots: readonly Candidate[]; users: readonly Candidate[]; workspaces: readonly WorkspaceMembers[] | null };
 
-export const BOTS_LABEL = "外接机器人";
+export const AGENTS_LABEL = GROUP_AGENT;
+export const BOTS_LABEL = EXT_AGENT;
 export const MEMBERS_LABEL = "成员";
 export const OTHERS_LABEL = "其他成员";
 const PER_GROUP = 6;
@@ -21,7 +24,8 @@ export function groupCandidates({ head, bots, users, workspaces }: CandidateInpu
   const hit = match(q);
   const people = users.filter(hit);
   const groups: CandidateGroup[] = [
-    { key: "head", label: "", items: head.filter(hit) },
+    { key: "head", label: "", items: head.filter((c) => c.kind !== "agent" && hit(c)) },
+    { key: "agents", label: AGENTS_LABEL, items: head.filter((c) => c.kind === "agent" && hit(c)) },
     { key: "bots", label: BOTS_LABEL, items: bots.filter(hit) },
   ];
   if (!workspaces?.length) groups.push({ key: "users", label: MEMBERS_LABEL, items: people });

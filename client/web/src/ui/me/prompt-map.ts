@@ -17,7 +17,7 @@ export const CHIP_H = 24;
 export const MAP_LANES: MapLane[] = [
   { id: "owner", title: "主人", note: "发起", y: 0, h: 104 },
   { id: "group", title: "群 Agent", note: "含插件", y: 104, h: 350 },
-  { id: "bot", title: "外接机器人", note: "外接令牌", y: 454, h: 124 },
+  { id: "bot", title: "外部 Agent", note: "外接令牌", y: 454, h: 124 },
   { id: "cloud", title: "云 Agent", note: "网关插件", y: 578, h: 116 },
   { id: "work", title: "工作区 Agent", note: "GUI / hxoa", y: 694, h: 124 },
 ];

@@ -17,6 +17,7 @@ import { useTodoDetail, useTodosIf } from "./todo/actions";
 import { TodoChips, todosBySrc } from "./todo/TodoChips";
 import { ChatScroll, ChatStatusLine, startsRun, useChatScroll } from "./chat-view";
 import { readersLine, typingLine } from "./chat/bot-presence";
+import { agentTag } from "./chat/agent-kinds";
 import { useChatBots } from "../core/ctx";
 
 const ForwardDialog = lazy(() => import("./chat/ForwardDialog"));
@@ -79,8 +80,9 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   const picked = (thread?.items ?? []).filter((m) => selected?.has(m.seq) && !m.deleted);
   const myId = me ? `user:${me.id}` : "";
   const typing = pres.typing.filter((t) => t.id !== myId);
-  // 页头次行: 人数, 群 Agent 在听, 外接机器人在读 (#351)
+  // 页头次行: 人数, 群 Agent 在听, 外部 Agent 在读 (#351)
   const bots = useChatBots(channel);
+  const listeningNames = pres.listening.map((l) => l.name);
   const subline = [meta?.members ? `${meta.members} 人` : "", pres.listening.length ? `${pres.listening.map((l) => l.name).join(", ")} 在听` : "", readersLine(bots)].filter(Boolean).join(" · ");
   const owner = me?.role === "owner";
   // 待办 (点子待办插件): 消息下挂它生出来的待办, 顶栏进本群看板; 按账号独享 (#200), 各看各的, 没启用时接口 404 就是空表
@@ -130,6 +132,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
                   head={head}
                   face={faces.of(m)}
                   name={faces.name(m)}
+                  tag={agentTag(m.source, meta?.agents, listeningNames, bots)}
                 />
                 {made && !m.deleted && <TodoChips rows={made} all={allTodos} mine={mine} open={openTodo} />}
               </Fragment>

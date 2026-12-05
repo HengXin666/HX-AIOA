@@ -8,6 +8,8 @@ import { chats } from "../../core/chats";
 import { useChatBots } from "../../core/ctx";
 import { useNotifyView } from "../../core/notify";
 import { domainOfChat, findProject, projectKeyOf, useProjects } from "../../core/projects";
+import { EXT_AGENT } from "./agent-kinds";
+import { MyExtAgent } from "./MyExtAgent";
 
 const Favorites = lazy(() => import("./Favorites"));
 export const PROFILE_GROUP = "群资料";
@@ -30,18 +32,24 @@ export function usePlaceLine(channel: string): string {
   return [place, nv.modeOf(channel) === "mute" ? "免打扰" : ""].filter(Boolean).join(" · ");
 }
 
-/** 本群在读的外接机器人 (#266): 名字与颁发人都用服务端给的。 */
+/** 本群在读的外部 Agent (#266, #399): 常驻, 先是 "我的外部 Agent" 与一键颁发, 再列谁的在读; 名字与颁发人都用服务端给的。 */
 export function CtxBots({ channel, off, Frame }: { channel: string; off: boolean; Frame: ComponentType<{ title: string; children: ReactNode }> }) {
   const bots = useChatBots(channel);
   if (off)
     return (
-      <Frame title="外接机器人">
-        <p className="text-xs text-muted-foreground">群主关了外接读取, 外接机器人看不到这个群。</p>
+      <Frame title={EXT_AGENT}>
+        <p className="text-xs text-muted-foreground">群主关了外部 Agent 读取, 外部 Agent 看不到这个群。</p>
       </Frame>
     );
-  if (!bots?.length) return null;
+  if (!bots?.length)
+    return (
+      <Frame title={EXT_AGENT}>
+        <MyExtAgent channel={channel} bots={bots} />
+      </Frame>
+    );
   return (
-    <Frame title={`外接机器人 (${bots.length})`}>
+    <Frame title={`${EXT_AGENT} (${bots.length})`}>
+      <MyExtAgent channel={channel} bots={bots} />
       <ItemGroup className="-mx-2">
         {bots.map((b) => (
           <Item key={b.id} size="sm">

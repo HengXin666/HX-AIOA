@@ -12,7 +12,7 @@ import { flatten, type Candidate, type CandidateGroup, type CandidateInput, type
 export type { Candidate } from "./mention-groups";
 // 输入框里光标前的 "@词": 只在行首或空白后才算
 const AT_RE = /(?:^|\s)@([^\s@]*)$/;
-const KIND_NOTE: Record<Candidate["kind"], string> = { all: "所有人", agent: "Agent", bot: "", user: "" };
+const KIND_NOTE: Record<Candidate["kind"], string> = { all: "所有人", agent: "群主接入", bot: "", user: "" };
 
 export const queryAt = (before: string): string | null => AT_RE.exec(before)?.[1] ?? null;
 

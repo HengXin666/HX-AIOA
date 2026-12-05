@@ -18,6 +18,7 @@ import { chats } from "../../../core/chats";
 import { MOCK_CHATS, MOCK_ME, MOCK_NOW, MOCK_PROJECTS, MOCK_USERS } from "../../../core/projects-mock";
 import { mockApi, mockAvatar, mockSignIn } from "../../dev/harness";
 import CtxPage from "./CtxPage";
+import { useLoc } from "../../../app/router";
 
 // ?mock=ctx: 外接令牌页 (#350 验收截图), 主人视角; 两个令牌 (一个已过期), 一个过滤器 (mask 规则), 需求评审群有最近消息可预览
 const DAY = 86_400_000;
@@ -104,7 +105,9 @@ mockApi(MOCK_USERS[0]!, (path, init) => {
   return undefined;
 });
 
+// 地址带 #/me/ctx/issue:<群> 时与正式页一样打开颁发并预填这个群 (群资料 "我的外部 Agent" 的一键颁发)
 export default function CtxHarness() {
+  const loc = useLoc();
   const [ready, setReady] = useState(false);
   useEffect(
     () =>
@@ -119,7 +122,7 @@ export default function CtxHarness() {
     <div className="min-h-screen w-full bg-background">
       {ready && (
         <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 p-6">
-          <CtxPage owner />
+          <CtxPage owner arg={loc.path[1]} />
         </div>
       )}
     </div>
