@@ -8,7 +8,7 @@ import { chats, titleOf } from "../../../core/chats";
 import { CLOUD_AGENT_LABEL, TXT_LOADING } from "../../../core/constants";
 import { useChatBots } from "../../../core/ctx";
 import { useNotifyView } from "../../../core/notify";
-import { KitAvatar, KitBlock, KitStats } from "../../kit";
+import { chatPlace, KitAvatar, KitBlock, KitStats } from "../../kit";
 import { PageHeader } from "../../kit/Panes";
 import { SettingRow, SettingsGroup } from "../../project/parts";
 import { LOCAL_AGENT } from "../agent-kinds";
@@ -43,7 +43,7 @@ function Hero({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
     <Card className="py-5">
       <CardContent className="flex items-center gap-4 px-5">
         <GroupAvatar channel={ch} edit={canEditProfile(who) && who.room}>
-          <KitAvatar id={meta.avatar} name={titleOf(meta)} size="lg" />
+          <KitAvatar id={meta.avatar} place={chatPlace(meta.channel)} name={titleOf(meta)} size="lg" />
         </GroupAvatar>
         <div className="min-w-0 flex-1">
           <p className="truncate text-lg font-semibold text-foreground">{titleOf(meta)}</p>

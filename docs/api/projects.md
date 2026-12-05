@@ -136,7 +136,7 @@
 | 接口 | 权限 | 说明 |
 | --- | --- | --- |
 | `POST /projects/{id}/domains` `{ name }` | 能管理项目 | → `{ domain, project }`, 新域排在最后 |
-| `PATCH /projects/{id}/domains/{domain}` `{ name?, ord? }` | 能管理项目 | 域不属于该项目 404; → `{ project }` |
+| `PATCH /projects/{id}/domains/{domain}` `{ name?, ord?, icon? }` | 能管理项目 | 域不属于该项目 404; → `{ project }`; `icon` (#457) 与项目图标同格式 (协议 `isIconRef`), 格式不对 400, `null` 清掉 |
 | `DELETE /projects/{id}/domains/{domain}` | 能管理项目 | 域里的群平铺到项目下, 域的提醒设置一并删; → `{ project }` |
 | `PUT /chats/{channel}/place` `{ project, domain?, ord? }` | 见下 | → `{ place: ChatPlace \| null }` |
 
@@ -181,16 +181,16 @@
 ```ts
 type ProjectsView = { workspaces: WorkspaceView[]; projects: ProjectView[]; stars: StarRef[] };
 type WorkspaceView = { id; name; builtin; ord;
-  icon?: string;                         // 自选图标 (#399), 没设不写, 客户端画默认头像 (mascot), 不画首字母
+  icon?: string;                         // 自选图标 (#399), 只有用户设了才写; 没设时两端画同一个中性图形 (ui-kit.ts PLACE_GLYPH), 不配图, 不画首字母
   member: boolean;                       // 我属于本工作区
   manage: boolean;                       // 系统管理员 ∨ 本工作区管理员
   create: "direct" | "approval" | "no";  // 我点 "新建项目" 会怎样
   createProject?: CreateProjectMode };   // 只在 manage 时给
 type ProjectView = { id; workspace; name; access; status; createdBy; created; ord;
-  icon?: string;                         // 自选图标 (#411), 同工作区图标, 没设不写, 客户端画默认头像 (mascot)
+  icon?: string;                         // 自选图标 (#411), 同工作区图标
   builtin?: "dm"; role?: "admin" | "member";  // 没有 role = 未加入
   manage: boolean;
-  domains: { id; name; ord; notify?: NotifyMode }[];  // notify 没设不写 (跟上一级); 显式 default 也给
+  domains: { id; name; ord; icon?; notify?: NotifyMode }[];  // icon (#457) 同工作区图标; notify 没设不写 (跟上一级); 显式 default 也给
   chats: { channel; domain?; ord; title?; avatar? }[] };  // title/avatar 只在我未加入时给
 ```
 

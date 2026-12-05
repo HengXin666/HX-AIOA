@@ -86,7 +86,7 @@ fun WorkspaceSettingsPage(chat: ChatModel, id: String, owner: Boolean, back: () 
         val editable = !w.builtin
         SettingsGroup("基本") {
             // 图标 (#399): 能管理就能换, 点开换图标弹层
-            MetaRow("图标", status = if (w.icon == null) "默认" else "自选", lead = { WsFace(w.icon.orEmpty(), w.name, FACE) }, end = if (w.manage) ({ MetaChevron() }) else null, onClick = if (w.manage) ({ picking = true }) else null)
+            MetaRow("图标", status = if (w.icon == null) "默认" else "自选", lead = { WsFace(w.icon.orEmpty(), w.name, FACE, com.hengxin.aioa.kit.PlaceKind.WORKSPACE) }, end = if (w.manage) ({ MetaChevron() }) else null, onClick = if (w.manage) ({ picking = true }) else null)
             MetaRow("名称", status = w.name, end = if (owner && editable) ({ MetaChevron() }) else null, onClick = if (owner && editable) ({ renaming = true }) else null)
             val cur = w.createProject ?: CreateProjectMode.NONE
             MenuRow(CREATE_TITLE, createModeLabel(cur), enabled = w.createEditable()) { close ->

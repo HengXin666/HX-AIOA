@@ -1,7 +1,7 @@
 // HX-UI: Tree。切换弹层的项目树 (#309, 主人 2026-12-05 "要以那种树形的方式呈现"): 工作区 → 项目两层, 展开 / 收起; 域和群在进项目后的首页里。
 // 主次靠大小分: 工作区行 56 高, 圆形图标 40, 标题 17 半粗; 项目行缩进, 48 高, 圆形图标 28, 标题 15。树顶固定行 (私聊) 与工作区同级同大小。
 // 每个工作区收起时只露 星标 + 当前 + 最近活跃前 3 个 (同 Web 侧栏 #399), 其余在 "更多" 行后面, 点开全部。
-// 图标只用真图: 工作区自选图片 (img: / svg:, 宿主经 LocalIconImage 给), 没有或是图标库名字时画吉祥物 (MascotAvatar); 全圆, 不画首字和通用图标。
+// 头像只画设的那张: 自选图片 (img: / svg:, 宿主经 LocalIconImage 给) 或早先选的图标库名字, 没设画该类中性图形 (PlaceGlyph, 与 Web 同值, #457); 全圆, 不配吉祥物, 不画首字。
 // 排法照 qqnt-liuli-theme 联系人分组头 (layout.css 480-497: 圆角 10, 外边距 0 6, 按下 brand 8%); 选中 = 主色淡底 + ✓ + 品牌微光, 无光条; 未读 = 名字加粗 + 未读数 (不带光圈)。
 package com.hengxin.aioa.kit
 
@@ -158,17 +158,17 @@ fun PluginSpaces(items: List<WsPlugin>, onOpen: (String) -> Unit) {
 }
 
 /**
- * 工作区或项目的圆形图标: 自选图片 (img: 原色铺满, svg: 单色按字色着色放在薄涂圆里) 加载好了就画它, 否则画按 key 选的吉祥物。
+ * 工作区或项目的圆形头像: 自选图片 (img: 原色铺满, svg: 单色按字色着色放在薄涂圆里) 加载好了就画它, 否则画 kind 的图形 (选了图标库名字画那个名字)。
  */
 @Composable
-fun WsFace(icon: String, key: String, size: Dp) {
+fun WsFace(icon: String, key: String, size: Dp, kind: PlaceKind = PlaceKind.PROJECT) {
     val img = if (IconRef.isCustom(icon)) LocalIconImage.current(icon) else null
     when {
         img != null && icon.startsWith(IconRef.MONO) -> Box(Modifier.size(size).liuliWash(CircleShape), contentAlignment = Alignment.Center) {
             Image(img, null, Modifier.size(size - MONO_INSET * 2), colorFilter = ColorFilter.tint(Aioa.colors.text))
         }
         img != null -> Image(img, null, Modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
-        else -> MascotAvatar(key, size)
+        else -> PlaceGlyph(kind, size, icon.takeIf { it.isNotEmpty() && !IconRef.isCustom(it) })
     }
 }
 
@@ -179,7 +179,7 @@ private fun WsHead(g: WsGroup, open: Boolean, onToggle: () -> Unit, onMenu: () -
     val turn = liuliTurn(open)
     val unread = g.projects.sumOf { it.unread }
     TreeLine(false, onToggle, onMenu.takeIf { g.manage }, AioaSize.row, ROW_PAD, Modifier.padding(top = 4.dp)) {
-        WsFace(g.icon, g.name, WS_FACE)
+        WsFace(g.icon, g.name, WS_FACE, PlaceKind.WORKSPACE)
         val here = g.projects.firstOrNull { it.current }?.takeIf { !open }
         Titles(g.name, "${g.projects.size} 个项目" + (here?.let { " · 当前 ${it.name}" } ?: ""), AppleType.HEADLINE, if (unread > 0) FontWeight.Bold else FontWeight.SemiBold, Modifier.weight(1f))
         if (unread > 0 && !open) LiuliBadge(unread, glow = false)

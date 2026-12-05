@@ -196,3 +196,25 @@ test("项目图标 (#411): 能管理项目的人可设可清, 成员 403, 格式
   projectTables(sql);
   assert.ok(sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('project')").toArray().some((c) => c.name === "icon"));
 });
+
+test("域头像 (#457): 能管理项目的人可设可清, 成员 403, 格式不对 400, 随 GET /projects 下发, 改名不动它; 老库补列", async () => {
+  const t = projectCore();
+  const id = await t.project("u_wa", {});
+  assert.equal((await t.req("u_in", "POST", `/projects/${id}/join`)).status, 200);
+  const dom = (await t.req("u_wa", "POST", `/projects/${id}/domains`, { name: "前端" })).body.domain as { id: string };
+  const path = `/projects/${id}/domains/${dom.id}`;
+  const icon = async () => ((await t.req("u_in", "GET", "/projects")).body as { projects: { id: string; domains: { id: string; icon?: string }[] }[] }).projects.find((p) => p.id === id)?.domains.find((d) => d.id === dom.id)?.icon;
+  assert.equal(await icon(), undefined, "没设不写, 不自动分配");
+  assert.equal((await t.req("u_in", "PATCH", path, { icon: "img:0123abcd" })).status, 403);
+  assert.equal((await t.req("u_wa", "PATCH", path, { icon: "../x" })).status, 400);
+  assert.equal((await t.req("u_wa", "PATCH", path, { icon: "img:0123abcd" })).status, 200);
+  assert.equal(await icon(), "img:0123abcd");
+  assert.equal((await t.req("u_wa", "PATCH", path, { name: "后端" })).status, 200);
+  assert.equal(await icon(), "img:0123abcd", "改名不动头像");
+  assert.equal((await t.req("u_wa", "PATCH", path, { icon: null })).status, 200);
+  assert.equal(await icon(), undefined);
+  const sql = memSql();
+  sql.exec("CREATE TABLE domain (id TEXT PRIMARY KEY, project TEXT NOT NULL, name TEXT NOT NULL, ord INTEGER NOT NULL)");
+  projectTables(sql);
+  assert.ok(sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('domain')").toArray().some((c) => c.name === "icon"));
+});

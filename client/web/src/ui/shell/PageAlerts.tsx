@@ -19,7 +19,7 @@ import {
   type Banner,
 } from "../../core/page-alert";
 import { setTitleCount } from "../../core/title";
-import { KitAvatar } from "../kit";
+import { chatPlace, KitAvatar } from "../kit";
 
 const TITLE_KEY = "chat";
 
@@ -32,7 +32,7 @@ export function MessageBanner({ b }: { b: Banner }) {
       data-page-banner={b.channel}
     >
       <ItemMedia>
-        <KitAvatar id={b.avatar} name={b.title} />
+        <KitAvatar id={b.avatar} place={chatPlace(b.channel)} name={b.title} />
       </ItemMedia>
       <ItemContent>
         <ItemTitle>

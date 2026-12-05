@@ -50,6 +50,7 @@ export function IconPicker({
   onClose,
   save,
   presets,
+  glyphs = true,
   note = "和手机用同一份配置, 改了两边都换。",
 }: {
   id: string;
@@ -61,6 +62,8 @@ export function IconPicker({
   save?: (icon: string | null) => Promise<void>;
   /** 仓库自带的头像图 (如看板娘), 点了上传成原色图标 */
   presets?: readonly string[];
+  /** 给不给图标库搜索; 头像 (工作区, 项目, 域) 只收图片, 手机才画得一样 */
+  glyphs?: boolean;
   /** 说明行, 缺省说和手机同步 */
   note?: string;
 }) {
@@ -116,25 +119,29 @@ export function IconPicker({
             ))}
           </div>
         ) : null}
-        <Input
-          placeholder="搜图标, 如 server, cloud, github"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          autoFocus
-        />
-        <div className="grid max-h-72 grid-cols-8 gap-1 overflow-y-auto">
-          {list.map((n) => (
-            <button
-              key={n}
-              type="button"
-              title={n}
-              onClick={() => pick(n)}
-              className={`grid aspect-square place-items-center rounded-lg hover:bg-muted ${current === n ? "bg-accent ring-1 ring-ring" : ""}`}
-            >
-              <DynamicIcon name={n} className="size-5" />
-            </button>
-          ))}
-        </div>
+        {glyphs && (
+          <>
+            <Input
+              placeholder="搜图标, 如 server, cloud, github"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              autoFocus
+            />
+            <div className="grid max-h-72 grid-cols-8 gap-1 overflow-y-auto">
+              {list.map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  title={n}
+                  onClick={() => pick(n)}
+                  className={`grid aspect-square place-items-center rounded-lg hover:bg-muted ${current === n ? "bg-accent ring-1 ring-ring" : ""}`}
+                >
+                  <DynamicIcon name={n} className="size-5" />
+                </button>
+              ))}
+            </div>
+          </>
+        )}
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-2 text-sm">
           <span className="text-muted-foreground">上传图片</span>
           <label className="flex items-center gap-1.5 text-xs">

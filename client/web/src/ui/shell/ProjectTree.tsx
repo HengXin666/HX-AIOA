@@ -183,7 +183,7 @@ function ProjectItem({ p, label, dm, current, starred, badge, onMenu }: { p: Pro
   return (
     <SidebarMenuItem data-project={p.id}>
       <SidebarMenuButton size={dm ? "default" : "sm"} isActive={current} aria-current={current ? "true" : undefined} onClick={() => enter(p.id)} onContextMenu={onMenu}>
-        {dm ? <MessageCircle /> : <ProjectFace p={p} className="size-4 shrink-0" />}
+        {dm ? <MessageCircle /> : <ProjectFace p={p} size={16} />}
         <span className={`truncate ${badge.unread ? "font-medium" : ""}`}>{label ?? p.name}</span>
         {starred && <Star className="size-3! shrink-0 fill-current text-warning" aria-label="已星标" />}
         {tag && <span className="shrink-0 text-[10px] text-muted-foreground">{tag}</span>}

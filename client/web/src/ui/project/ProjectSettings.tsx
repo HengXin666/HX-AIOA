@@ -11,11 +11,11 @@ import { MoveChats } from "./MoveChats";
 import { InviteGroup } from "./ProjectInvite";
 import { errText, MenuRow, MoreMenu, NameDialog, PageError, SettingRow, SettingsGroup } from "./parts";
 import { closeSettings } from "./routes";
-import { PlaceIconPicker, ProjectFace, projectTarget } from "../shell/PlaceFace";
+import { DomainFace, domainFaceTarget, PlaceIconPicker, ProjectFace, projectTarget } from "../shell/PlaceFace";
 
-// 项目设置 (#348, #393 起在消息栏详情区 #/chat/_project/<id>, 从切换器的项目行打开): 名称 / 图标 (#411) / 可见性是行, 成员与域各一组加号, 邀请码一行 (#416), 移动群一个弹层, 底部删除项目; 入口只看 ProjectView.manage
+// 项目设置 (#348, #393 起在消息栏详情区 #/chat/_project/<id>, 从切换器的项目行打开): 名称 / 头像 (#411) / 可见性是行, 成员与域 (头像 #457) 各一组加号, 邀请码一行 (#416), 移动群一个弹层, 底部删除项目; 入口只看 ProjectView.manage
 type Domain = ProjectView["domains"][number];
-type Ask = { kind: "rename"; domain: Domain } | { kind: "drop"; domain: Domain } | { kind: "new" } | null;
+type Ask = { kind: "rename"; domain: Domain } | { kind: "drop"; domain: Domain } | { kind: "face"; domain: Domain } | { kind: "new" } | null;
 
 export default function ProjectSettings({ id }: { id: string }) {
   const { view, loaded } = useProjects();
@@ -55,7 +55,7 @@ function Settings({ p, wsName }: { p: ProjectView; wsName: string }) {
       {p.status === "pending" && <KitNotice tone="warning">等工作区管理员审批, 通过后别人才看得到</KitNotice>}
       <SettingsGroup title={p.name} icon={<Settings2 />} hint={`工作区 ${wsName}`}>
         <SettingRow title="名称" value={<span className="text-sm text-muted-foreground">{p.name}</span>} onOpen={() => setRenaming(true)} />
-        <SettingRow title="图标" sub={p.icon ? undefined : "没设时用默认头像"} value={<ProjectFace p={p} />} onOpen={() => setPicking(true)} />
+        <SettingRow title="头像" sub={p.icon ? undefined : "还没设"} value={<ProjectFace p={p} />} onOpen={() => setPicking(true)} />
         <MenuRow title="可见性" value={p.access} choices={ACCESS_CHOICES} onPick={(access: ProjectAccess) => run(patchProject(p.id, { access }))} />
       </SettingsGroup>
       <MemberGroup title="成员" roles={PROJECT_ROLES} api={memberApi} removable pickerTitle={`添加成员到 ${p.name}`} removeNote="移出后看不到项目下的群 (公开或工作区内的项目仍能看)。" onError={setErr} />
@@ -65,12 +65,14 @@ function Settings({ p, wsName }: { p: ProjectView; wsName: string }) {
         {domains.map((d) => (
           <SettingRow
             key={d.id}
+            media={<DomainFace d={d} />}
             title={d.name}
             sub={`${counts.get(d.id) ?? 0} 个群`}
             actions={
               <MoreMenu
                 items={[
                   { label: "重命名", onSelect: () => setAsk({ kind: "rename", domain: d }) },
+                  { label: "换头像", onSelect: () => setAsk({ kind: "face", domain: d }) },
                   { label: "删除", danger: true, onSelect: () => setAsk({ kind: "drop", domain: d }) },
                 ]}
               />
@@ -99,6 +101,7 @@ function Settings({ p, wsName }: { p: ProjectView; wsName: string }) {
       />
       <MoveChats project={p} open={moving} onOpenChange={setMoving} />
       {picking && <PlaceIconPicker target={projectTarget(p)} onClose={() => setPicking(false)} />}
+      {ask?.kind === "face" && <PlaceIconPicker target={domainFaceTarget(p, ask.domain)} onClose={() => setAsk(null)} />}
       <ConfirmDialog
         open={dropping}
         onOpenChange={setDropping}

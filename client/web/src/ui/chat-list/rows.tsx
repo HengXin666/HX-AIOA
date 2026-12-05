@@ -1,7 +1,7 @@
 import { domainTarget, effectiveNotify, type ChatMeta, type DomainView } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
-import { CheckCheck, ChevronDown, ChevronRight, Copy, Ellipsis, Layers, LogOut, MessageSquarePlus, Pencil, Pin, PinOff, Plus, Tag, Trash2 } from "lucide-react";
+import { CheckCheck, ChevronDown, ChevronRight, Copy, Ellipsis, ImagePlus, LogOut, MessageSquarePlus, Pencil, Pin, PinOff, Plus, Tag, Trash2 } from "lucide-react";
 import { useState, type MouseEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import { href } from "../../app/router";
@@ -9,7 +9,8 @@ import { chats, textOf, titleOf, type Message } from "../../core/chats";
 import { tagsOf, toggleTag, useChatOrg } from "../../core/chat-org";
 import { useNotifyAll, type NotifyView } from "../../core/notify";
 import { shortTime } from "../ChatList";
-import { KitAvatar } from "../kit";
+import { chatPlace, KitAvatar } from "../kit";
+import { DomainFace } from "../shell/PlaceFace";
 import type { ListDialog } from "./dialogs";
 import { NotifyIcon, NotifySub } from "./notify-menu";
 
@@ -42,7 +43,7 @@ export function ConvRow({ c, last, active, pinned, ctx }: { c: ChatMeta; last?: 
         }}
         className={`flex items-center gap-3 rounded-lg px-2 py-2 pr-9 transition-colors ${active ? "bg-accent" : pinned ? "bg-muted/40 hover:bg-muted" : "hover:bg-muted"}`}
       >
-        <KitAvatar id={c.avatar} name={title} />
+        <KitAvatar id={c.avatar} place={chatPlace(c.channel)} name={title} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1">
             <span className="truncate text-sm font-medium text-foreground">{title}</span>
@@ -185,7 +186,7 @@ export function DomainRow({ domain, rows, expanded, toggle, children, ctx }: { d
         title="点开看域里的群; 右键设置提醒"
       >
         {expanded ? <ChevronDown className="text-muted-foreground" /> : <ChevronRight className="text-muted-foreground" />}
-        <Layers className="text-muted-foreground" />
+        <DomainFace d={domain} size={16} />
         <span className="truncate text-sm font-medium text-foreground">{domain.name}</span>
         <span className="text-xs text-muted-foreground">{rows.length}</span>
         {ctx.joined && <NotifyIcon mode={mode} className="size-3 text-muted-foreground" />}
@@ -208,6 +209,12 @@ export function DomainRow({ domain, rows, expanded, toggle, children, ctx }: { d
               <DropdownMenuItem onSelect={() => ctx.onDialog({ kind: "newGroup", domain: domain.id })}>
                 <MessageSquarePlus />
                 在此域新建群
+              </DropdownMenuItem>
+            )}
+            {ctx.manage && (
+              <DropdownMenuItem onSelect={() => ctx.onDialog({ kind: "domainFace", domain })}>
+                <ImagePlus />
+                换头像
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>

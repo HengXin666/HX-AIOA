@@ -31,7 +31,7 @@ export type StarKind = (typeof STAR_KINDS)[number];
 export const CREATE_OPTIONS = ["direct", "approval", "no"] as const;
 export type CreateOption = (typeof CREATE_OPTIONS)[number];
 
-// icon (工作区 #399, 项目 #411): 与空间图标同格式 (home-tabs.ts isIconRef), 没设不写, 客户端画默认头像
+// icon (工作区 #399, 项目 #411, 域 #457): 与空间图标同格式 (home-tabs.ts isIconRef), 只有用户设了才写; 没设时两端画同一个中性图形 (ui-kit.ts PLACE_GLYPH), 不配图
 export type Workspace = { id: string; name: string; createProject: CreateProjectMode; builtin: boolean; ord: number; icon?: string };
 export type Project = {
   id: string;
@@ -45,7 +45,7 @@ export type Project = {
   icon?: string;
 };
 // 域不能嵌套, 只挂在项目下
-export type Domain = { id: string; project: string; name: string; ord: number };
+export type Domain = { id: string; project: string; name: string; ord: number; icon?: string };
 // 一个群只在一处; 没有位置 = 未归类
 export type ChatPlace = { channel: string; project: string; domain?: string; ord: number };
 

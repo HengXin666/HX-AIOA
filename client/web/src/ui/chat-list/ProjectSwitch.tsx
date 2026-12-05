@@ -48,7 +48,7 @@ export function ProjectSwitch({ defaultOpen = false }: { defaultOpen?: boolean }
   const cur = current === DM_PROJECT_ID ? undefined : findProject(view, current);
   const ws = cur && view.workspaces.find((w) => w.id === cur.workspace);
   const elsewhere = [...badges].some(([id, b]) => id !== current && b.alerts > 0);
-  const face = cur ? <ProjectFace p={cur} className="size-7 shrink-0" /> : <MessageCircle className="size-5 shrink-0 text-muted-foreground" />;
+  const face = cur ? <ProjectFace p={cur} size={28} /> : <MessageCircle className="size-5 shrink-0 text-muted-foreground" />;
   if (tree && !open)
     return (
       <span className="flex min-w-0 items-center gap-2 px-2 py-1" data-project-title>
@@ -182,7 +182,7 @@ function ProjectRow({ p, current, starred, badge, enter, leave }: { p: ProjectVi
   const n = badge.alerts || badge.unread;
   return (
     <Item active={current} size="sm" data-project={p.id} className={current ? "aioa-current" : undefined}>
-      <ItemMedia>{dm ? <MessageCircle className="size-4 text-muted-foreground" /> : <ProjectFace p={p} className="size-6 shrink-0" />}</ItemMedia>
+      <ItemMedia>{dm ? <MessageCircle className="size-4 text-muted-foreground" /> : <ProjectFace p={p} size={24} />}</ItemMedia>
       <ItemContent>
         <ItemTitle>
           <ItemTrigger onClick={() => enter(p.id)}>{dm ? DM_PROJECT_NAME : p.name}</ItemTrigger>
