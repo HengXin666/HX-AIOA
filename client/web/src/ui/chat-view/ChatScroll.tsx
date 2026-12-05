@@ -12,9 +12,15 @@ export function useChatScroll(count: number, older?: () => Promise<unknown> | un
   const box = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const [away, setAway] = useState(false);
+  // 上一次看到的滚动位置: 程序贴底时一并记下, scroll 事件里比它小才算用户往上滚
+  const lastTop = useRef(0);
+  const pin = (el: HTMLElement) => {
+    el.scrollTop = el.scrollHeight;
+    lastTop.current = el.scrollTop;
+  };
   useLayoutEffect(() => {
     const el = box.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
+    if (el && stick.current) pin(el);
   }, [count, tick]);
   // 图片晚到, 输入框变高: 内容或滚动区尺寸变了也贴底 (只在本来就在底部时); 滚动区可能晚于本钩子挂上 (云 Agent 先给空态)
   const watched = useRef<{ el: HTMLElement; ro: ResizeObserver } | null>(null);
@@ -23,18 +29,28 @@ export function useChatScroll(count: number, older?: () => Promise<unknown> | un
     if (!el || watched.current?.el === el) return;
     watched.current?.ro.disconnect();
     const ro = new ResizeObserver(() => {
-      if (stick.current) el.scrollTop = el.scrollHeight;
+      if (stick.current) pin(el);
     });
     ro.observe(el);
     for (const c of el.children) ro.observe(c);
     watched.current = { el, ro };
   });
-  useEffect(() => () => watched.current?.ro.disconnect(), []);
+  // 卸载时清掉记录: 开发模式 StrictMode 会先卸再装, 不清的话重装时以为还在监听, 图片晚到就不贴底了
+  useEffect(
+    () => () => {
+      watched.current?.ro.disconnect();
+      watched.current = null;
+    },
+    [],
+  );
   // 程序滚动后也要调: 内容没超出一屏时不会有 scroll 事件
   const measure = useCallback(() => {
     const el = box.current;
     if (!el) return;
-    stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX;
+    // 只有往上滚才算离开底部: scroll 事件晚到一帧, 期间内容先缩 (本地图片换成真消息) 再被图片撑高, 不能因此误判成离开
+    const up = el.scrollTop < lastTop.current;
+    lastTop.current = el.scrollTop;
+    stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX || (stick.current && !up);
     setAway(!stick.current);
   }, []);
   const toBottom = useCallback(() => {
@@ -42,7 +58,7 @@ export function useChatScroll(count: number, older?: () => Promise<unknown> | un
     if (!el) return;
     stick.current = true;
     setAway(false);
-    el.scrollTop = el.scrollHeight;
+    pin(el);
   }, []);
   const onScroll = () => {
     const el = box.current;

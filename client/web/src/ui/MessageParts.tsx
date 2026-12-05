@@ -7,6 +7,7 @@ import { MEDIA_GONE, openHubMedia, useMediaSrc } from "../core/hubmedia";
 import { EXTERNAL } from "../core/constants";
 
 const BundleView = lazy(() => import("./chat/BundleView"));
+const ImageViewer = lazy(() => import("./cloudagent/ImageViewer").then((m) => ({ default: m.ImageViewer })));
 
 const URL_RE = /(https?:\/\/[^\s<>"']+)/g;
 export const MENTION_RE = /(@[^\s@,.!?，。!?]+)/g;
@@ -47,10 +48,11 @@ export function sizeText(n: number): string {
 
 const open = (f: FileRef) => void openFile(f.id, f.name).catch((e: Error) => toast.error(e.message));
 
-// 附件: 图片显示缩略图 (下载地址带票据, img 直接用), 其他文件一张卡片; 点开都在新标签页
+// 附件: 图片显示缩略图 (下载地址带票据, img 直接用), 点开在页内看大图; 其他文件一张卡片, 点开在新标签页
 export function FileView({ file }: { file: FileRef }) {
   const image = file.mime.startsWith("image/");
   const [src, setSrc] = useState<string | null>(null);
+  const [big, setBig] = useState(false);
   useEffect(() => {
     if (!image) return;
     let live = true;
@@ -61,9 +63,16 @@ export function FileView({ file }: { file: FileRef }) {
   }, [file.id, image]);
   if (image && src) {
     return (
-      <button type="button" onClick={() => open(file)} className={THUMB_BOX}>
-        <img src={src} alt={file.name} loading="lazy" className={THUMB_IMG} />
-      </button>
+      <>
+        <button type="button" onClick={() => setBig(true)} className={THUMB_BOX} aria-label={`查看 ${file.name}`}>
+          <img src={src} alt={file.name} loading="lazy" className={THUMB_IMG} />
+        </button>
+        {big && (
+          <Suspense fallback={null}>
+            <ImageViewer url={src} name={file.name} onClose={() => setBig(false)} />
+          </Suspense>
+        )}
+      </>
     );
   }
   return (
@@ -74,11 +83,11 @@ export function FileView({ file }: { file: FileRef }) {
 }
 
 // 附件的外观 (群聊 FileView 与按地址的 MediaLink 共用)
-const THUMB_BOX = "block overflow-hidden rounded-lg border border-border";
-const THUMB_IMG = "max-h-64 max-w-[16rem] object-cover";
-const FILE_CARD = "flex w-64 max-w-full items-center gap-3 rounded-lg border border-border bg-card p-2 text-left hover:bg-muted";
+export const THUMB_BOX = "block overflow-hidden rounded-lg border border-border";
+export const THUMB_IMG = "max-h-64 max-w-[16rem] object-cover";
+export const FILE_CARD = "flex w-64 max-w-full items-center gap-3 rounded-lg border border-border bg-card p-2 text-left hover:bg-muted";
 
-function FileFace({ name, sub }: { name: string; sub: string }) {
+export function FileFace({ name, sub }: { name: string; sub: string }) {
   return (
     <>
       <FileIcon className="size-8 shrink-0 text-muted-foreground" />

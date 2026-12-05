@@ -8,13 +8,14 @@ import { mentionsMe, textOf, type Message } from "../core/chats";
 import { saveFile } from "../core/drive";
 import { favorite, removeOnServer } from "../core/msg-actions";
 import { fullTime, useChatTimeAbsolute } from "../core/plugin-ext";
-import { EXTERNAL } from "../core/constants";
+import { EXTERNAL, FILE_TEXT_PREFIX } from "../core/constants";
 import { openTarget } from "../core/nav";
 import type { Pending } from "../core/outbox";
 import { shortTime } from "./ChatList";
 import { NoticeActs } from "./chat/NoticeActs";
 import { SenderAvatar } from "./chat/SenderCard";
 import { MessageText } from "./chat/MessageText";
+import { PendingFile } from "./chat/PendingFile";
 import { msgPerms } from "./chat/msg-perms";
 import { BundleCard, FileView, HtmlCard } from "./MessageParts";
 import { ChatRow, PendingBubble, type RowAction } from "./chat-view";
@@ -55,6 +56,8 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
   const hit = !mine && mentionsMe(m);
   const can = msgPerms({ seq: m.seq, ts: m.ts, mine, hasFile: Boolean(d?.file), role, accountOwner: owner, now: Date.now() });
   const text = textOf(m);
+  // 只有附件 (正文是 "[文件] 名字", 同安卓 GroupBody): 不画气泡, 直接放图片或文件卡
+  const fileOnly = Boolean(d?.file) && text.startsWith(FILE_TEXT_PREFIX) && !m.fwd;
   const copy = () => void navigator.clipboard.writeText(text).then(() => toast.success("已复制"));
   // 操作: 快捷条 (回复, 复制, 转发, 收藏) 与菜单 (复制, 转发, 存到网盘, 收藏, 回复, 多选, 撤回, 删除) 的顺序与安卓一致
   const reply: RowAction = { id: "reply", label: "回复", icon: <CornerUpLeft />, run: () => act.onReply(m) };
@@ -101,9 +104,10 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
         )
       }
       hit={hit}
+      bare={fileOnly}
       after={
         <>
-          {d?.file && <FileView file={d.file} />}
+          {d?.file && !fileOnly && <FileView file={d.file} />}
           {d?.bundle && <BundleCard b={d.bundle} via={[m.seq]} />}
           {html && <HtmlCard html={html} />}
         </>
@@ -115,13 +119,14 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
       selected={selected}
       onToggle={() => act.onSelect(m)}
     >
+      {fileOnly && d?.file && <FileView file={d.file} />}
       {m.fwd && (
         <span className="mb-1 flex items-center gap-1 text-xs opacity-70">
           <Forward className="size-3" />
           转发自 {m.fwd.src}
         </span>
       )}
-      <MessageText text={text} />
+      {!fileOnly && <MessageText text={text} />}
       {d?.url && !d.open && (
         <a href={d.url} {...EXTERNAL} className="mt-1 block truncate text-xs underline">
           {d.url}
@@ -139,7 +144,8 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
   );
 });
 
-// 本地还没确认的消息: 发送中淡显, 失败时给重试与放弃
+// 本地还没确认的消息: 发送中淡显, 失败时给重试与放弃; 带附件的显示上传进度, 可取消
 export function PendingItem({ p, onRetry, onDiscard }: { p: Pending; onRetry: () => void; onDiscard: () => void }) {
+  if (p.upload) return <PendingFile p={p} onRetry={onRetry} onDiscard={onDiscard} />;
   return <PendingBubble text={p.text} quote={p.reply ? textOf(p.reply).split("\n")[0] : undefined} failed={p.failed} onRetry={onRetry} onDiscard={onDiscard} />;
 }

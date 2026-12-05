@@ -24,7 +24,7 @@ import { Copy, Folder, Trash2, Undo2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { chats, titleOf } from "../../core/chats";
-import { LOCALE, TXT_LOADING } from "../../core/constants";
+import { FILE_TEXT_PREFIX, LOCALE, TXT_LOADING } from "../../core/constants";
 import * as drive from "../../core/drive";
 import { link } from "../../core/link";
 import { sizeText } from "../MessageParts";
@@ -41,7 +41,6 @@ const TTLS = [
   { v: String(7 * DAY_SEC), label: "7 天" },
   { v: String(30 * DAY_SEC), label: "30 天" },
 ];
-const FILE_TEXT_PREFIX = "[文件] ";
 export const joinPath = (dir: string, name: string) =>
   dir === "/" ? `/${name}` : `${dir}/${name}`;
 

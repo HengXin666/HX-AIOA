@@ -1,0 +1,96 @@
+// 发件箱附件状态自测 (#416): node --import tsx client/web/src/core/outbox.check.ts (不进应用包)
+import type { FileRef, SendFrame } from "@hx-aioa/protocol";
+import { FILE_TEXT_PREFIX } from "./constants";
+import { Outbox, phaseOf, type OutboxDeps } from "./outbox";
+
+let n = 0;
+function ok(cond: unknown, what: string): void {
+  n++;
+  if (!cond) throw new Error(`失败: ${what}`);
+}
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+type Call = { file: File; channel?: string; progress: (d: number) => void; signal: AbortSignal; ok: (r: FileRef) => void; no: (e: Error) => void };
+function rig(online = true) {
+  const calls: Call[] = [];
+  const sent: Omit<SendFrame, "t" | "cid">[] = [];
+  let k = 0;
+  const deps: OutboxDeps = {
+    send: (f) => (online ? (sent.push(f), `w${++k}`) : null),
+    upload: (file, channel, progress, signal) => new Promise((ok, no) => calls.push({ file, channel, progress, signal, ok, no })),
+  };
+  const box = new Outbox(() => undefined, deps);
+  return { box, calls, sent };
+}
+const pic = new File([new Uint8Array(1000)], "截图.png", { type: "image/png" });
+const ref = (id: string): FileRef => ({ id, name: pic.name, size: pic.size, mime: pic.type });
+
+{
+  const { box, calls, sent } = rig();
+  box.sendFile("g1", pic);
+  const [p] = box.of("g1");
+  ok(p && p.text === FILE_TEXT_PREFIX + "截图.png", "占一条本地消息, 正文 [文件] 名字");
+  ok(phaseOf(p!).s === "uploading" && calls[0]!.channel === "g1", "先上传, 带 channel");
+  calls[0]!.progress(500);
+  const mid = phaseOf(box.of("g1")[0]!);
+  ok(mid.s === "uploading" && mid.ratio === 0.5, "进度按字节算");
+  calls[0]!.progress(1000);
+  ok(phaseOf(box.of("g1")[0]!).s === "uploading", "字节传完但还没拿到引用: 仍是上传中");
+  calls[0]!.ok(ref("f_1"));
+  await tick();
+  ok(sent.length === 1 && sent[0]!.file === "f_1" && sent[0]!.channel === "g1", "传完带文件 id 发消息");
+  const after = box.of("g1")[0]!;
+  ok(after.cid === "w1" && phaseOf(after).s === "sending", "换成连接的 cid, 等回显");
+  box.arrived("w1");
+  ok(box.of("g1").length === 0, "回显到了就移除");
+  box.clear();
+}
+
+{
+  const { box, calls, sent } = rig();
+  box.sendFile("g1", pic);
+  calls[0]!.no(new Error("超过 95 MB 的文件只能分片传到 Drive"));
+  await tick();
+  const p = box.of("g1")[0]!;
+  const ph = phaseOf(p);
+  ok(ph.s === "failed" && ph.error?.includes("95 MB"), "失败显示服务端给的原因");
+  box.retry(p.cid);
+  ok(calls.length === 2 && calls[1]!.file === pic, "重试重新上传同一个文件");
+  ok(box.of("g1").length === 1 && phaseOf(box.of("g1")[0]!).s === "uploading", "重试后只剩一条, 回到上传中");
+  calls[1]!.ok(ref("f_2"));
+  await tick();
+  ok(sent.length === 1 && sent[0]!.file === "f_2", "重传成功后才发一次");
+  box.clear();
+}
+
+{
+  const { box, calls, sent } = rig();
+  box.sendFile("g1", pic);
+  const p = box.of("g1")[0]!;
+  box.discard(p.cid);
+  ok(calls[0]!.signal.aborted, "取消会中止上传");
+  ok(box.of("g1").length === 0, "取消后消息不见");
+  calls[0]!.ok(ref("f_3"));
+  await tick();
+  ok(sent.length === 0, "取消后即使传完也不发");
+  box.clear();
+}
+
+{
+  const { box, calls } = rig(false);
+  box.sendFile("memo", pic);
+  calls[0]!.ok(ref("f_4"));
+  await tick();
+  const ph = phaseOf(box.of("memo")[0]!);
+  ok(ph.s === "failed" && ph.error?.includes("连接"), "传完但连接断了: 标失败, 可重试");
+  box.clear();
+}
+
+{
+  const { box, sent } = rig();
+  box.send("g1", "你好", {});
+  ok(sent[0]!.file === undefined && phaseOf(box.of("g1")[0]!).s === "sending", "文字消息照旧");
+  box.clear();
+}
+
+console.log(`outbox.check: ${n} 项通过`);

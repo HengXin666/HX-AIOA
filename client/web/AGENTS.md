@@ -49,7 +49,8 @@
 - 群内 Agent 协作 (#351): 引用即 @ (`ui/chat/quote-mention.ts`, 与安卓 `quoteMention` 同规则: 自己不带, 人带账号 id, 外接机器人带 `ctx:<id>`, 群 Agent 带 `agent:<keyId>`; 插进输入框可删, 换引用或取消引用时换掉), @ 选择器 (`ui/chat/mention-groups.ts`: 全体与群 Agent, `canMention` 的外接机器人, 成员按工作区分组, 一人多工作区各出现一次), 状态行 `ctx:` 写 "处理中", 页头 "在读" (`ui/chat/bot-presence.ts`); 自测 `collab.check.ts`。
 - 群聊右栏与群信息页 (#412, 对标企业微信; 主人 2026-12-05: 右栏不放设置, 放人数, 群公告, 群文件): 右栏 `ui/Inspector.tsx` 是插槽, 从上到下按 `ui/chat/info/model.ts` 的 `railSlots` 登记 (群成员: 人数 + 紧凑列表分页; 群公告: 摘要, 点开到 `profile` 子页看全文; 群文件: 最近几个, "全部" 到 `files` 子页; 单聊只有对方一行与文件), 以后加内容登记一条, 不改外框; 页头 "更多" 进群信息页 `#/chat/<群>/info` (`ui/chat/info/InfoPage.tsx`, 画在消息栏详情区, 打开时不显示右栏), 子页 `#/chat/<群>/info/<members|profile|agents|ext|settings|invite|files>`, 返回逐级退, 右上关掉回会话。行与子页按身份的可见性, 聊天设置里的开关, 底部危险操作, 旧右栏每一项的新位置 (`LEGACY`) 都是 `model.ts` 的纯函数, 自测 `model.check.ts` 核对旧右栏的每一项对同样的人仍能找到。群文件没有服务端接口: 取本群已加载消息里带 `data.file` 的 (与安卓群文件同源), 子页可往前取更早的消息。
 - 群消息正文 (#416): `ui/chat/MessageText.tsx` 用 HX-UI `Markdown` (对照安卓 `chat/Markdown.kt`), @ 提及由 remark 插件包成 span 着色 (代码与链接里的不算; HX-UI 白名单去掉 class, 样式在 span 组件上补), 自测 `message-text.check.tsx`。消息操作 (菜单, 快捷条, 多选条) 按群身份 `meta.role` 走 `ui/chat/msg-perms.ts` (对照安卓 `canRecall` / `GroupHandler.actions`): 撤回 = 自己 2 分钟内或群管理员 / 主账号随时; 删除 = 管理员删所有人的, 其他人只删本机 (`chats.hideLocal`, 存本机缓存); 收藏与存网盘的接口 (`PATH_FAVORITE` `PATH_DRIVE_SAVE`) 服务端只收主账号, 子号先不给; 自测 `msg-perms.check.ts`。
-- 截图自检: 群聊 `/?chatmock` (`ui/chat-view/dev-harness.tsx`, 默认暗色 ink; `&md` 加 Markdown 消息, `&as=member` 我是子号且只是群成员; 外接机器人回帖, 处理中, 在读, 引用机器人; `&rail` 带右栏, `&info` 群信息页, `&info=<子页>` 子页, `&theme=light` 浅色; `&join` 看 "发言即加入"; 未读 `&unread=8`, 未读超过一页 `&unread=70`, 往上翻时来新消息 `&incoming=3`), 云 Agent `/?camock` (同样认 `&theme=light`)。
+- 发图片与文件 (#416, 对照安卓 `chat/FileTransfer.kt` 与 `ChatGroups.sendFile`): 入口在 `ui/chat/Attach.tsx` (HX-UI `Dropzone` 包住整个会话: 拖入, 输入框里粘贴截图, "+" 菜单的 图片 / 文件 用它的 `open()` 打开选择框); 上传 `core/files.ts` 的 `upload` (`POST /files` 带 channel 换地址, XHR PUT 报进度, 服务端给 `chunks` 时逐片传再 commit; 大小上限由服务端按存储设置在登记时拒, 原因原样显示), 传完的文件用本机副本显示不再下载; 发件箱 `core/outbox.ts` 的 `sendFile` 先占一条本地消息 (`ui/chat/PendingFile.tsx`: 图片预览或文件卡 + 进度, 可取消; 失败显示原因, 重试重新上传), 传完带 `file` 发, 正文 `FILE_TEXT_PREFIX + 名字`; 只有附件的消息不画气泡 (`MessageItem` 的 `bare`), 图片点开是页内大图 (`cloudagent/ImageViewer.tsx`); 自测 `src/core/outbox.check.ts`。
+- 截图自检: 群聊 `/?chatmock` (`ui/chat-view/dev-harness.tsx`, 默认暗色 ink; `&md` 加 Markdown 消息, `&as=member` 我是子号且只是群成员; 外接机器人回帖, 处理中, 在读, 引用机器人; `&rail` 带右栏, `&info` 群信息页, `&info=<子页>` 子页, `&theme=light` 浅色; `&join` 看 "发言即加入"; `&upload` 附件走假服务端 (`chat-view/upload-mock.ts`, 文件名带 slow 卡在中途, 带 fail 传到一半失败); 未读 `&unread=8`, 未读超过一页 `&unread=70`, 往上翻时来新消息 `&incoming=3`), 云 Agent `/?camock` (同样认 `&theme=light`)。
 
 ## 项目与提醒 (#259 #266 #345)
 
@@ -131,6 +132,7 @@ cd client/web && node --import tsx src/ui/chat/collab.check.ts  # 引用即 @, @
 cd client/web && node --import tsx src/core/bell-model.check.ts  # 铃铛两道 (#270)
 cd client/web && node --import tsx src/ui/kit/avatar.check.tsx  # 头像兜底只有吉祥物图 (#394)
 cd client/web && node --import tsx src/ui/chat/msg-perms.check.ts && node --import tsx src/ui/chat/message-text.check.tsx  # 消息操作权限与 Markdown 正文 (#416)
+cd client/web && node --import tsx src/core/outbox.check.ts  # 发件箱的附件上传, 取消, 重试 (#416)
 npm run build -w client/web
 ```
 
