@@ -346,6 +346,6 @@ fun ChatHeader(title: String, count: Int, sub: String, live: Boolean = false, on
                 Text(s, if (l) c.accent else c.textSecondary, 11)
             }
         }
-        TopBarRound("ellipsis", false, onMore)
+        TopBarRound("ellipsis", false, "会话设置", onMore)
     }
 }

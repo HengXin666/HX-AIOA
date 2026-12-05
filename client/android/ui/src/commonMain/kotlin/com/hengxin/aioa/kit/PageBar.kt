@@ -53,9 +53,9 @@ data class PageAction(
 
 /** 顶栏左边的方块按钮 (开侧栏, 返回): 48dp 触区, 控件圆角; dot 为有未读。 */
 @Composable
-fun TopBarSquare(icon: String, onClick: () -> Unit, modifier: Modifier = Modifier, dot: Boolean = false) {
+fun TopBarSquare(icon: String, onClick: () -> Unit, modifier: Modifier = Modifier, dot: Boolean = false, label: String = iconLabel(icon)) {
     val c = Aioa.colors
-    Box(modifier.size(BAR_BUTTON).clip(RoundedCornerShape(AioaShape.control)).pressable(onClick), contentAlignment = Alignment.Center) {
+    Box(modifier.size(BAR_BUTTON).clip(RoundedCornerShape(AioaShape.control)).iconButton(if (dot) "$label, 有未读" else label, onClick).pressable(onClick), contentAlignment = Alignment.Center) {
         Icon(icon, c.text, 22.dp)
         if (dot) {
             Box(
@@ -88,7 +88,7 @@ fun PageBar(
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), content = actions)
         action?.let { a ->
-            if (a.icon != null) TopBarRound(a.icon, a.active) { if (a.enabled) a.onClick() }
+            if (a.icon != null) TopBarRound(a.icon, a.active, a.label) { if (a.enabled) a.onClick() }
             // 胶囊右缘与圆钮的圆对齐 (圆在 48 触区里各缩 6)
             else HxButton(a.label, a.onClick, Modifier.padding(end = 6.dp), HxButtonVariant.Secondary, HxButtonSize.Sm, enabled = a.enabled, loading = a.loading)
         }

@@ -38,7 +38,7 @@ class HomeAvatarTest {
                 }
             }
         }
-        onNodeWithTag(MASCOT_TAG).assertDoesNotExist()
+        onNodeWithTag(MASCOT_TAG, useUnmergedTree = true).assertDoesNotExist()
         val px = onNodeWithTag(HOME_AVATAR_TAG).captureToImage().toPixelMap()
         assertEquals(Color.Red, px[px.width / 2, px.height / 2])
     }
@@ -52,7 +52,7 @@ class HomeAvatarTest {
                 }
             }
         }
-        onNodeWithTag(MASCOT_TAG).assertExists()
+        onNodeWithTag(MASCOT_TAG, useUnmergedTree = true).assertExists()
     }
 
     @Test

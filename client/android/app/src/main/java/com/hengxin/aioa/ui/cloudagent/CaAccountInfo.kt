@@ -111,7 +111,7 @@ internal fun AccountInfoSheet(
                 if (picking) AvatarPicker(current) { i -> CaAvatars.set(context, account.id, i); picking = false }
             }
             InfoCard("套餐与额度", action = {
-                TopBarRound("refresh-cw", false, onRefreshQuota)
+                TopBarRound("refresh-cw", false, "刷新额度", onRefreshQuota)
             }) { AccountQuota(quota != null, quota?.q) }
             InfoCard("出口 IP") {
                 Text(proxy?.let(::proxyText) ?: if (proxyErr) "取不到当前代理" else "加载中", c.text, 13)

@@ -63,11 +63,14 @@ class SystemActions(
     val battery: () -> Unit,
     val appSettings: () -> Unit,
     val notificationSettings: () -> Unit,
+    // 要通知权限 (安卓 13 起弹系统框, 拒绝过或更早的系统进通知设置); 再打开推送引导 (#322)
+    val notifyPermission: () -> Unit,
+    val pushGuide: () -> Unit,
 )
 
 /**
  * S15 首次连接: 品牌 + 一句定位 → 服务器 → [粘贴邀请链接] → 账号 → [连接] (本屏唯一的实心件)。
- * 扫码要相机与解码库, 还没接, 先只给粘贴; 代理订阅收在折叠段里。通知, 电池白名单等之后在 "我" 里设。
+ * 扫码要相机与解码库, 还没接, 先只给粘贴; 代理订阅收在折叠段里。连上后弹一次推送引导 (通知与电池白名单, #322), 之后在 "我" → 系统 里设。
  */
 @Composable
 fun SettingsScreen(model: SettingsModel, presetInvite: String = "", onSaved: () -> Unit) {

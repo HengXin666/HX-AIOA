@@ -130,7 +130,7 @@ private fun TagFilter(tags: List<String>, selected: String?, unreadOnly: Boolean
             tags.forEach { t -> item(key = "t:$t") { Chip(t, selected == t) { onPick(t) } } }
             item(key = "unread") { Chip(if (unread > 0) "未读 $unread" else "未读", unreadOnly, onUnread) }
         }
-        TopBarRound("plus", false, onMenu)
+        TopBarRound("plus", false, onClick = onMenu)
     }
 }
 

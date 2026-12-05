@@ -276,7 +276,7 @@ fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {
                     else {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             SearchBox(query, "搜索 ${l.accounts.size} 个账号", { query = it }, Modifier.weight(1f))
-                            TopBarRound("folder", false) { sheet = BoardSheet.AddGroup }
+                            TopBarRound("folder", false, "新建分组") { sheet = BoardSheet.AddGroup }
                         }
                         if (query.isEmpty()) RecentRuns(runs, l, openRun)
                         AccountGroups(

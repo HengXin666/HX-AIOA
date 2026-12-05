@@ -63,7 +63,7 @@ fun HomeTopBar(title: String, onAvatar: () -> Unit, photo: ImageBitmap?, mascotK
             if (overline != null) Text(overline, Aioa.colors.textSecondary, META_SP)
             Text(title, Aioa.colors.text, DAY_SP, weight = FontWeight.SemiBold)
         }
-        Box(Modifier.testTag(HOME_AVATAR_TAG).size(AVATAR).clip(CircleShape).liuliPress(onAvatar)) {
+        Box(Modifier.testTag(HOME_AVATAR_TAG).size(AVATAR).clip(CircleShape).iconButton("我", onAvatar, keepChildren = true).liuliPress(onAvatar)) {
             if (photo != null) Image(photo, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else LocalMascot.current?.invoke(mascotKey, AVATAR)
         }

@@ -155,4 +155,21 @@ class TabNavTest {
         assertEquals(com.hengxin.aioa.ui.ctx.CtxTab.FILTERS, n.pop().tab)
         assertFalse(n.select(com.hengxin.aioa.ui.ctx.CtxTab.TOKENS).canBack)
     }
+
+    // 推送引导 (#322): 首次连上弹一次, 返回 = 跳过, 记为看过; 我 → 系统 再开, 返回只关弹层
+    @Test
+    fun 推送引导_首连弹出_返回后不再弹() {
+        val shown = com.hengxin.aioa.kit.PushGuideState(seen = false).onOnline()
+        assertTrue(shown.open)
+        val back = shown.close()
+        assertFalse(back.open)
+        assertFalse(back.onOnline().open)
+    }
+
+    @Test
+    fun 推送引导_从我再开_返回回系统页() {
+        val again = com.hengxin.aioa.kit.PushGuideState(seen = true).reopen()
+        assertTrue(again.open)
+        assertEquals(com.hengxin.aioa.kit.PushGuideState(seen = true), again.close())
+    }
 }

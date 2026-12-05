@@ -70,7 +70,7 @@ internal fun ProjectDomainsGroup(chat: ChatModel, p: ProjectView, done: suspend 
     var newChat by remember { mutableStateOf(false) }
     var newChatIn by remember { mutableStateOf<String?>(null) }
     val domains = p.domains.sortedBy { it.ord }
-    SettingsGroup("域 ${domains.size}", action = if (p.manage) ({ TopBarSquare("plus", { creating = true }) }) else null) {
+    SettingsGroup("域 ${domains.size}", action = if (p.manage) ({ TopBarSquare("plus", { creating = true }, label = "新建域") }) else null) {
         if (domains.isEmpty()) KitQuiet("还没有域, 群都平铺在项目下。")
         domains.forEach { d ->
             var menu by remember(d.id) { mutableStateOf(false) }
