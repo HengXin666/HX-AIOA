@@ -106,6 +106,7 @@ data class HomeState(
     val filter: WsFilter = WsFilter.ALL,
     val tab: WsTab = WsTab.PROJECTS,
     val project: String = DM_PROJECT_ID,
+    val swiped: String? = null,
 )
 
 /** 首页 (v9 #256): 顶栏日期 + 搜索框 + 进行中折叠条 + 置顶组 + 会话列表 + 三岛 dock; sheet 给岛时画该岛的弹层。 */
@@ -129,7 +130,9 @@ private fun HomeBody(s: HomeState) {
     val flat = if (entered == null) shotHome(s.project).map { ch -> CONVS.first { it.channel == ch } } else emptyList()
     val pinned = flat.filter { it.pinned }
     val activity = ACTIVITY[s.project].orEmpty()
-    val conv: @Composable (FakeConv, Int) -> Unit = { r, i -> ConvRow(ConvLine(r.title, previewOf(r.sender, r.text), r.time, r.unread, r.muted), { FaceOf(r, CONV_AVATAR) }, Modifier.liuliCascade(i)) }
+    val conv: @Composable (FakeConv, Int) -> Unit = { r, i ->
+        SwipeReveal(r.channel == s.swiped, {}, shotReveal(r), null) { ConvRow(ConvLine(r.title, previewOf(r.sender, r.text), r.time, r.unread, r.muted), { FaceOf(r, CONV_AVATAR) }, Modifier.liuliCascade(i)) }
+    }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().glassBackdrop(backdrop, CONTENT_LAYER)) {
             HomeTopBar(SHOT_PROJECTS.titleOf(s.project), {}, mascot(0), "恒", overline = SHOT_PROJECTS.workspaceOf(s.project))

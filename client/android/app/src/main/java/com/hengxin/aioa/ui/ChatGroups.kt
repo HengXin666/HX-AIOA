@@ -433,6 +433,18 @@ class ChatGroups(
         }
     }
 
+    /** 整群标已读 (左滑, 域长按): 已读位置推到最后一条并同步到其它设备。 */
+    fun readAll(keys: Collection<String>) {
+        if (keys.isEmpty()) return
+        scope.launch {
+            val done = withContext(Dispatchers.IO) {
+                keys.mapNotNull { key -> db.groupState(key).second.takeIf { it > 0 }?.let { db.markGroupRead(key, it); key to it } }
+            }
+            done.forEach { (key, last) -> channelOf(key)?.let { directory.reportRead(it, last) } }
+            reload()
+        }
+    }
+
     // 写完已读位置再重算群列表, 未读角标立刻消失
     private fun markRead(key: String, seq: Long) {
         scope.launch {

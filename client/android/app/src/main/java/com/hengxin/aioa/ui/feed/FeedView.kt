@@ -40,9 +40,9 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.proto.ServerFrame
-import com.hengxin.aioa.ui.chat.RevealAction
-import com.hengxin.aioa.ui.chat.SwipeQuick
-import com.hengxin.aioa.ui.chat.SwipeReveal
+import com.hengxin.aioa.kit.RevealAction
+import com.hengxin.aioa.kit.SwipeQuick
+import com.hengxin.aioa.kit.SwipeReveal
 import java.util.Calendar
 
 private const val PAD = 16
