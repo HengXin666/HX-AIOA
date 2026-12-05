@@ -17,6 +17,7 @@ import { AccountInfo } from "./AccountInfo";
 import { type AccountActions, AccountList, type Live, RunList, sidebarOrder } from "./AccountList";
 import { CA_HIDDEN_STATUS, CA_RUNS_POLL_MS, STORAGE_CA_ACCOUNT, STORAGE_CA_GATEWAY, TXT_CA_ADD, TXT_CA_EMPTY, TXT_CA_MANAGE, TXT_CA_PICK } from "./constants";
 import { Conversation } from "./Conversation";
+import { useGated } from "./gate";
 import { Gateways } from "./Gateways";
 import { useQuotaQueue } from "./quotaQueue";
 import { useCloudStream } from "./stream";
@@ -32,6 +33,7 @@ const ASIDE_WIDTH = 300;
 // 同一账号多久最多请云端盯一次, 一次最多几个
 const WATCH_EVERY_MS = 120_000;
 const WATCH_BATCH = 6;
+const RUNS_GAP_MS = 3_000;
 
 export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?: () => void }) {
   const layout = useLayout();
@@ -53,7 +55,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
   const prevRuns = useRef<CloudRun[]>([]);
   const liveSig = useRef("");
   const account = list?.accounts.find((a) => a.id === picked) ?? null;
-  // 账号列表先出; 额度按侧栏顺序逐个补, 缓存 5 分钟
+  // 账号列表先出; 额度按侧栏顺序逐个补, 缓存 15 分钟
   const { quotas, refresh: loadQuota } = useQuotaQueue(gw, list ? sidebarOrder(list) : [], picked, visible);
 
   const pickGw = (id: string) => {
@@ -74,7 +76,9 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
       (e) => (e instanceof ApiError && CA_HIDDEN_STATUS.includes(e.status) ? setOff(true) : (setGws([]), err(e))),
     );
   const loadList = () => void (gw && ca.caAccounts(gw).then(setList, (e) => (setList({ groups: [], accounts: [] }), err(e))));
-  const loadRuns = () => void (gw && ca.caRuns(gw).then(setRuns, () => undefined));
+  // 一阵 message 事件只重取一两次进行中
+  const runsNow = useGated(() => (gw ? ca.caRuns(gw).then(setRuns, () => undefined) : Promise.resolve()), RUNS_GAP_MS, gw);
+  const loadRuns = () => void runsNow();
 
   // 直连事件流: 快照里每个账号的 "正在工作中" 与当前会话实时更新侧栏; 一条消息落定就重取进行中
   const stream = useCloudStream(gw, (e) => {

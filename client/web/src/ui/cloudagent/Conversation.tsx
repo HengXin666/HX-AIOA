@@ -33,15 +33,16 @@ import type { Live } from "./AccountList";
 import { RUN_TEXT } from "./runs";
 import type { StreamState } from "./stream";
 import { TextDialog } from "./TextDialog";
+import { useGated } from "./gate";
 import { keepShown, useOlder, withOlder } from "./history";
 import { useCaEvents, useReplyPoll, useSafetyRefresh, useSettleReload, type CaEvents } from "./liveSync";
 import { err, without } from "./util";
 
 const ForwardDialog = lazy(() => import("../chat/ForwardDialog"));
 
-// 会话列表 (含每个会话是否在工作) 页面开着时多久重取一次
-const PROJECTS_REFRESH_MS = 20_000;
-// 事件流的 message 先本地合并, 这么久内只重取一次
+// 会话列表 (含每个会话是否在工作) 页面开着时多久重取一次; 忙闲另由事件流实时给
+const PROJECTS_REFRESH_MS = 60_000;
+// 事件流的 message 先本地合并, 这么久内只重取一次; 所有触发合起来也不超过这个频率
 const RELOAD_THROTTLE_MS = 1_500;
 // 逐字最后一帧后重取还没见到这条回复时, 隔多久再取一次
 const DONE_RETRY_MS = 3_000;
@@ -160,7 +161,7 @@ export function Conversation({
     if (session) void ca.caWatch(gateway, account.id, session).catch(() => undefined);
   }, [gateway, account.id, session]);
 
-  const load = async (): Promise<CloudMessage[] | null> => {
+  const fetchPage = async (): Promise<CloudMessage[] | null> => {
     if (!session) return null;
     const at = key;
     try {
@@ -178,6 +179,8 @@ export function Conversation({
       return null;
     }
   };
+  // 事件, 兜底, 落定, 发送等都从这里重取: 同一会话合流, 一阵事件也只取一两次
+  const load = useGated(fetchPage, RELOAD_THROTTLE_MS, key);
 
   // 换会话: 清掉旧的; 这个会话有还在回复的 (云端回调没到) 就接着等
   useEffect(() => {

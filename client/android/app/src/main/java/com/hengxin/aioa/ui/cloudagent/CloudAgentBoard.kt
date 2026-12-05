@@ -59,8 +59,9 @@ import kotlinx.coroutines.launch
 private const val EVENT_BUFFER = 64
 // 上次选中的接入 (总线 "云 Agent" 行也按它取进行中)
 internal const val KEY_GATEWAY = "gateway"
-// 进行中列表只读 AIOA 本地, 可以勤一点
-private const val RUNS_POLL_MS = 10_000L
+// 进行中另由事件流的落定与发送触发重取, 定时只是兜底; 每次都算一次 Worker 请求 + DO 请求
+private const val RUNS_POLL_MS = 30_000L
+private const val RUNS_GAP_MS = 3_000L
 private val HIDDEN = setOf(403, 404)
 // 分组折叠写回云端的防抖 (每次写回要取一次工作区再整份提交)
 private const val COLLAPSE_DEBOUNCE_MS = 1_500L
@@ -133,7 +134,7 @@ fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {
         if (gw.isEmpty()) return
         runCatching { api.accounts(gw) }.onSuccess { list = it }.onFailure { list = list ?: CaAccountList(emptyList(), emptyList()); toastOf(context, it.message) }
     }
-    suspend fun loadRuns() {
+    suspend fun fetchRuns() {
         if (gw.isEmpty()) return
         val before = runs.associate { it.messageId to it.status }
         val next = runCatching { api.runs(gw) }.getOrNull() ?: return
@@ -142,6 +143,9 @@ fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {
         next.filter { it.accountId != null && before[it.messageId] == RUN_RUNNING && it.status != RUN_RUNNING }.mapNotNull { it.accountId }.toSet()
             .forEach { id -> scope.launch { queue.fetchOne(id) } }
     }
+    // 一阵落定事件只重取一两次进行中
+    val runsGate = remember(gw) { CaLoadGate<Unit>(RUNS_GAP_MS) }
+    suspend fun loadRuns() = runsGate.run { fetchRuns() }
 
     // 直连事件流: 快照里每个账号的 "正在工作中" 与当前会话实时更新列表; 一条消息落定就重取进行中
     val stream = rememberCloudStream(api, gw, visible) { e ->
@@ -212,7 +216,7 @@ fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {
             delay(RUNS_POLL_MS)
         }
     }
-    // 账号列表先出; 额度按列表顺序逐个补, 5 分钟内不重取
+    // 账号列表先出; 额度按列表顺序逐个补, 15 分钟内不重取
     val order = list?.let(::sidebarOrder).orEmpty()
     LaunchedEffect(gw, order.isNotEmpty(), visible) {
         if (gw.isEmpty() || order.isEmpty() || !visible) return@LaunchedEffect
@@ -221,7 +225,7 @@ fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {
             delay(CA_QUOTA_TTL_MS)
         }
     }
-    // 选中的账号: 马上取一次, 之后每分钟
+    // 选中的账号: 马上取一次, 之后每 5 分钟
     LaunchedEffect(gw, picked, visible) {
         val id = picked ?: return@LaunchedEffect
         if (!visible) return@LaunchedEffect

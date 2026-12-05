@@ -10,9 +10,9 @@ import type { StreamState } from "./stream";
 export type CaEvents = Emitter<CloudAgentStreamEvent>;
 export const caEvents = (): CaEvents => new Emitter<CloudAgentStreamEvent>();
 
-// 事件流通着时的兜底间隔 (上游漏发也能跟上), 断着时更勤
-const SAFETY_LIVE_MS = 30_000;
-const SAFETY_OFF_MS = 8_000;
+// 事件流通着时的兜底间隔 (上游漏发也能跟上), 断着时更勤; 每次都打 Hub 再打上游
+const SAFETY_LIVE_MS = 120_000;
+const SAFETY_OFF_MS = 30_000;
 
 /** 订阅事件; handler 每次渲染换新也不重订 */
 export function useCaEvents(events: CaEvents, handler: (e: CloudAgentStreamEvent) => void): void {
