@@ -124,6 +124,7 @@
 | [web-arch.md](design/web-arch.md) | Web 端架构: 同源 CF 静态资源部署, HX-UI 2 电脑三栏布局, 额度规则, Web Push, 图表重做, 插件按端兼容声明与 CI 校验; 桌面客户端候选 (#155) |
 | [agent-gui-impl.md](design/agent-gui-impl.md) | Agent GUI 实现契约: 探针, 服务端 + 协议, Web 三路的接口, 改契约先改它 (#126) |
 | [agent-gui-t3code-features.md](design/agent-gui-t3code-features.md) | Agent GUI 与 t3code 的功能对等表, 每项的入口与验收 (#126) |
+| [agent-clients.md](design/agent-clients.md) | Agent 客户端接入说明: t3code 每客户端一个驱动 vs 我们只走 ACP 的探针, 各客户端怎么拉起, 能力差异, 如何新增一个; 网页 Agent 设置 → Agent 实例 → 接入说明 打开 (#182) |
 | [probe-cross-platform.md](design/probe-cross-platform.md) | 探针跨平台: 对照 t3code 的平台层 (#126) |
 | [plugin-market-v2.md](design/plugin-market-v2.md) | 插件市场 v2: 信任, 展示, 标签, 共享与邀请 (#202 到 #205) |
 | [plugin-arch.md](design/plugin-arch.md) | 插件体系定稿 v1 (D 方案): 结论, 清单 v2, 运行时, 数据, 权限, 请求预算, 实施顺序 (#99) |

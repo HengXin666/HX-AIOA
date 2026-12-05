@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { conn } from "../../../../agentgui/conns";
 import type { Instance } from "../../../../agentgui/types";
 import { ClientIcon } from "../ClientIcon";
+import { ClientGuide } from "./ClientGuide";
 import { Section } from "./Row";
 
 // 预设: 首次启动探针也会写入, 这里方便再加一个同类实例
@@ -43,7 +44,7 @@ export function Instances({ host, list }: { host: string; list: Instance[] }) {
       .then((l) => c.setInstances(l))
       .catch((e: Error) => toast.error(e.message));
   return (
-    <Section title="Agent 实例" sub="ACP 启动命令 + 参数 + 环境变量; 同一种 Agent 可建多个实例">
+    <Section title="Agent 实例" sub="ACP 启动命令 + 参数 + 环境变量; 同一种 Agent 可建多个实例" action={<ClientGuide />}>
       {list.map((it) => (
         <div key={it.id} className="flex items-center gap-2 text-sm">
           <ClientIcon of={it} className="size-5" />
