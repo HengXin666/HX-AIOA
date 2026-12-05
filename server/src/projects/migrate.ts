@@ -1,6 +1,7 @@
 import { NOVICE_WORKSPACE_ID } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import { MY_PROJECT_ID, MY_PROJECT_NAME, NOTIFY_DONE_KEY, PROJECTS_DONE_KEY, ROLE_ADMIN, ROLE_MEMBER, SETTING_CHAT_FOLDERS } from "./constants";
+import { homeOrphans } from "./home";
 import { NOVICE } from "./store";
 
 // 旧 chatFolders: [{ name, groups }]; 只取群 id, 按出现顺序去重
@@ -48,7 +49,10 @@ export async function migrateProjects(core: Pick<Core, "projects" | "config" | "
   const owner = users.find((u) => u.role === "owner");
   if (!owner) return false;
   migrateMuted(core.chats, sql, tx, owner.id, now);
-  if (done(sql, PROJECTS_DONE_KEY)) return false;
+  if (done(sql, PROJECTS_DONE_KEY)) {
+    homeOrphans(core);
+    return false;
+  }
   const d = { projects: core.projects, config: core.config };
   const groups = folderGroups((await d.config.settings())[SETTING_CHAT_FOLDERS]);
   const placed = tx(() => {
@@ -60,5 +64,6 @@ export async function migrateProjects(core: Pick<Core, "projects" | "config" | "
   });
   sql.exec("INSERT INTO ev_meta (k, v) VALUES (?, ?) ON CONFLICT DO NOTHING", PROJECTS_DONE_KEY, now);
   if (placed) console.log("项目迁移: 我的项目收了", placed, "个群");
+  homeOrphans(core);
   return true;
 }

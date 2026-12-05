@@ -33,6 +33,8 @@ export class ChatStore {
   private keys: Map<string, string> | null = null;
   // 群资料版本 (每行写入时取最大 rev + 1), GET /chats 的 ETag 用它; 不建索引 (索引会让每次写入多算一行), 每次唤醒扫一次
   private revCache: number | null = null;
+  // 新建了群 (#259 每个群都要有项目), 由项目模块接上
+  onNewGroup?: (channel: string) => void;
 
   constructor(private readonly sql: SqlStorage) {
     sql.exec("CREATE TABLE IF NOT EXISTS chat_meta (channel TEXT PRIMARY KEY, body TEXT NOT NULL)");
