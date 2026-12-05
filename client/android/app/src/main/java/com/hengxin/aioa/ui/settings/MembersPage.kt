@@ -15,10 +15,13 @@ import com.hengxin.aioa.Constants
 import com.hengxin.aioa.config.Auth
 import com.hengxin.aioa.ui.OneRow
 import com.hengxin.aioa.ui.RowAction
+import com.hengxin.aioa.ui.chat.ChatAvatar
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CheckItem
 import com.hengxin.aioa.kit.ConfirmDialog
+import com.hengxin.aioa.kit.FlatSwitch
 import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.META_LEAD
 import com.hengxin.aioa.kit.MenuRow
 import com.hengxin.aioa.kit.MetaChevron
 import com.hengxin.aioa.kit.MetaRow
@@ -47,13 +50,13 @@ private const val STATUS_ACTIVE = "active"
 private const val STATUS_PENDING = "pending"
 private const val STATUS_DISABLED = "disabled"
 
-private data class Member(val id: String, val name: String, val display: String, val role: String, val status: String)
+private data class Member(val id: String, val name: String, val display: String, val role: String, val status: String, val avatar: String?)
 private data class Invite(val id: String, val role: String, val expires: Long, val needsApproval: Boolean)
 
 private fun objects(a: JSONArray?) = (0 until (a?.length() ?: 0)).mapNotNull { a?.optJSONObject(it) }
 
 private fun parseMembers(body: JSONObject?) = objects(body?.optJSONArray("users")).map {
-    Member(it.optString("id"), it.optString("name"), it.optString("display"), it.optString("role"), it.optString("status"))
+    Member(it.optString("id"), it.optString("name"), it.optString("display"), it.optString("role"), it.optString("status"), it.optString("avatar").ifEmpty { null })
 }
 
 private fun parseInvites(body: JSONObject?) = objects(body?.optJSONArray("invites"))
@@ -121,18 +124,17 @@ fun MembersPage(workspaces: List<WorkspaceView>, onBack: (() -> Unit)?) {
             if (list == null) NoteRow("加载中...", c.textSecondary)
             list?.forEachIndexed { i, m ->
                 if (i > 0) RowDivider()
-                // 一行一条 (#138): 图标, 名字, 账号与身份压到右边, 最右操作
-                val icon = if (m.role == ROLE_MEMBER) "user" else "shield-check"
+                // 一行一条 (#138 #387): 真实圆形头像 (没传是吉祥物, 不画人形图标), 名字, 次行账号与身份, 最右操作
                 val meta = "${m.name} · ${roleText(m.role)}"
                 val path = listOf(Constants.USERS_PATH, m.id)
-                OneRow(icon, m.display.ifEmpty { m.name }, meta, pad = 16) {
+                MetaRow(m.display.ifEmpty { m.name }, meta, lead = { ChatAvatar(m.name, m.avatar, META_LEAD) }, end = {
                     when {
                         m.role == ROLE_OWNER -> Text(statusText(m.status), c.textSecondary, 12)
                         m.status == STATUS_PENDING -> RowAction("通过审批") { act(path + "approve", POST, null, "已通过 ${m.name}") }
                         m.status == STATUS_DISABLED -> RowAction("已停用 · 启用") { act(path, PATCH, JSONObject().put("status", STATUS_ACTIVE), "已启用 ${m.name}") }
                         else -> RowAction("停用", danger = true) { act(path, PATCH, JSONObject().put("status", STATUS_DISABLED), "已停用 ${m.name}, 其设备已下线") }
                     }
-                }
+                })
             }
         }
         // 邀请 (#310 #387): 行只显示当前值, 菜单改; 一行生成, 码在确认框里复制; 工作区只列服务端说我管理的, 新手村总在不用选
@@ -140,11 +142,11 @@ fun MembersPage(workspaces: List<WorkspaceView>, onBack: (() -> Unit)?) {
             if (isOwner) MenuRow("身份", roleText(if (asAdmin) ROLE_ADMIN else ROLE_MEMBER), lead = { GlassGlyph("shield-check") }) { shut ->
                 listOf(false, true).forEach { a -> CheckItem(roleText(if (a) ROLE_ADMIN else ROLE_MEMBER), asAdmin == a, { asAdmin = a; shut() }) }
             }
-            SwitchRow("注册后需要我审批", approval) { approval = it }
+            MetaRow("注册后需要我审批", lead = { GlassGlyph("circle-check") }, end = { FlatSwitch(approval) { approval = it } }, onClick = { approval = !approval })
             MenuRow("有效期", ttlLabel(hours), lead = { GlassGlyph("clock") }) { shut ->
                 INVITE_TTL_HOURS.forEach { h -> CheckItem(ttlLabel(h), h == hours, { hours = h; shut() }) }
             }
-            if (workspaces.isNotEmpty()) MenuRow("加入工作区", inviteSummary(wsPicked, workspaces), lead = { GlassGlyph("folder") }) { _ ->
+            if (workspaces.isNotEmpty()) MenuRow("加入工作区", inviteSummary(wsPicked, workspaces), lead = { GlassGlyph("layers") }) { _ ->
                 workspaces.forEach { w -> CheckItem(w.name, w.id in wsPicked, { wsPicked = if (w.id in wsPicked) wsPicked - w.id else wsPicked + w.id }) }
             }
             MetaRow("生成邀请码", if (busy) "正在生成..." else "生成后复制发给同学", lead = { GlassGlyph("key-round") }, end = { MetaChevron() }, onClick = {

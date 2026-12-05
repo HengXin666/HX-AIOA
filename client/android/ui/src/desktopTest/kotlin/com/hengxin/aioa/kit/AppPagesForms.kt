@@ -15,15 +15,16 @@ private const val INVITE_NOTE = "邀请码只能用一次。对方在 App 首次
 @Composable
 fun MembersInviteShot() = AdminFrame("成员与邀请") {
     AdminGroup("成员") {
-        MetaRow("恒心", "hx · 母号", lead = { GlassGlyph("shield-check") }, status = "正常")
-        MetaRow("小雨", "xiaoyu · 成员", lead = { GlassGlyph("user") }, status = "停用", statusColor = Aioa.colors.danger)
-        MetaRow("阿杰", "ajie · 成员 · 待审批", lead = { GlassGlyph("user") }, status = "通过审批", statusColor = Aioa.colors.accent)
+        // 同 App ChatAvatar: 账号头像, 没传是吉祥物图, 圆形; 不画人形图标
+        MetaRow("恒心", "hx · 母号", lead = { ConvAvatar(mascot(0), "恒心", size = META_LEAD) }, status = "正常")
+        MetaRow("小雨", "xiaoyu · 成员", lead = { ConvAvatar(mascot(4), "小雨", size = META_LEAD) }, status = "停用", statusColor = Aioa.colors.danger)
+        MetaRow("阿杰", "ajie · 成员 · 待审批", lead = { ConvAvatar(mascot(5), "阿杰", size = META_LEAD) }, status = "通过审批", statusColor = Aioa.colors.accent)
     }
     AdminGroup("邀请同学") {
         MetaRow("身份", lead = { GlassGlyph("shield-check") }, status = "成员", end = { MetaChevron() })
-        MetaRow("注册后需要我审批", end = { FlatSwitch(true) })
+        MetaRow("注册后需要我审批", lead = { GlassGlyph("circle-check") }, end = { FlatSwitch(true) })
         MetaRow("有效期", lead = { GlassGlyph("clock") }, status = ttlLabel(INVITE_TTL_DEFAULT), end = { MetaChevron() })
-        MetaRow("加入工作区", lead = { GlassGlyph("folder") }, status = "新手村 + HX-AIOA", end = { MetaChevron() })
+        MetaRow("加入工作区", lead = { GlassGlyph("layers") }, status = "新手村 + HX-AIOA", end = { MetaChevron() })
         MetaRow("生成邀请码", "生成后复制发给同学", lead = { GlassGlyph("key-round") }, end = { MetaChevron() })
     }
     Paragraph(INVITE_NOTE, Aioa.colors.textSecondary, 12, modifier = Modifier.padding(horizontal = 16.dp))
@@ -48,6 +49,6 @@ fun CtxRuleSheetShot() = ShotSheet({ CtxFilterShot() }) {
         MetaRow("正文匹配", status = "正则, 空为不限", statusColor = c.textTertiary, end = { MetaChevron() })
         MetaRow("要遮住的", status = "1\\d{10}", end = { MetaChevron() })
         MetaRow("换成", status = "***", statusColor = c.textTertiary, end = { MetaChevron() })
-        MetaRow("删除这条规则", titleColor = c.danger)
+        MetaRow("删除这条规则", titleColor = c.danger, lead = { GlassGlyph("trash-2", c.danger) })
     }
 }
