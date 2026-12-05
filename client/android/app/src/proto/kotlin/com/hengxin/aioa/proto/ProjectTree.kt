@@ -35,8 +35,8 @@ fun ProjectsView.workspaceOf(id: String): String? = project(id)?.takeIf { it.id 
 /** 会话属不属于这个项目: 私聊只有单聊, 普通项目只有它 chats 里的群。 */
 fun ProjectsView.inScope(id: String, channel: String): Boolean = projectOfChat(channel) == id
 
-/** 在这个项目的首页新建群: 带上项目 id (#354); 私聊里建的不带, 服务端收进我的项目。 */
-fun ProjectsView.newGroupProject(current: String): String? = project(current)?.id?.takeIf { it != DM_PROJECT_ID }
+/** 在这个项目的首页新建群: 服务端给了 manage 才带上项目 id (#354, 带 project 要能管理该项目); 私聊里或不能管理时不带, 服务端收进我的项目。 */
+fun ProjectsView.newGroupProject(current: String): String? = project(current)?.takeIf { it.manage && it.id != DM_PROJECT_ID }?.id
 
 /** 进行中与需要我的一条归不归这个项目: 有会话的按会话; 没有会话的 (Agent 任务) 归私聊, 与 Agent 单聊同处。 */
 fun ProjectsView.ownsActivity(id: String, channel: String?): Boolean = if (channel == null) id == DM_PROJECT_ID else inScope(id, channel)

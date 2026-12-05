@@ -10,14 +10,14 @@ import kotlin.test.assertTrue
 /** 切换树 (#309): 只到项目一层, 私聊固定在上, 星标只在项目上; 没有跨项目的总线 (#334), 没有未归类 (#354)。 */
 class ProjectTreeTest {
     private fun ws(id: String, name: String, ord: Int) = WorkspaceView(id, name, false, ord, true, false, CreateOption.NO)
-    private fun proj(id: String, ws: String, ord: Int, chats: List<PlaceView> = emptyList(), role: ProjectRole? = ProjectRole.MEMBER, access: ProjectAccess = ProjectAccess.WORKSPACE, status: ProjectStatus = ProjectStatus.ACTIVE, domains: List<DomainView> = emptyList()) =
-        ProjectView(id, ws, id, access, status, "u", 0, ord, role = role, manage = false, domains = domains, chats = chats)
+    private fun proj(id: String, ws: String, ord: Int, chats: List<PlaceView> = emptyList(), role: ProjectRole? = ProjectRole.MEMBER, access: ProjectAccess = ProjectAccess.WORKSPACE, status: ProjectStatus = ProjectStatus.ACTIVE, domains: List<DomainView> = emptyList(), manage: Boolean = false) =
+        ProjectView(id, ws, id, access, status, "u", 0, ord, role = role, manage = manage, domains = domains, chats = chats)
 
     private val view = ProjectsView(
         listOf(ws("w:b", "家里", 2), ws("w:a", "HX-OA", 1)),
         listOf(
             ProjectView(DM_PROJECT_ID, "", DM_PROJECT_NAME, ProjectAccess.INVITE, ProjectStatus.ACTIVE, "", 0, 0, "dm", ProjectRole.MEMBER, false, emptyList(), emptyList()),
-            proj("开发组", "w:a", 2, listOf(PlaceView("c1", "d1", 1), PlaceView("c2", null, 0)), domains = listOf(DomainView("d1", "前端", 1), DomainView("d0", "后端", 0))),
+            proj("开发组", "w:a", 2, listOf(PlaceView("c1", "d1", 1), PlaceView("c2", null, 0)), domains = listOf(DomainView("d1", "前端", 1), DomainView("d0", "后端", 0)), manage = true),
             proj("产品组", "w:a", 1, role = null, access = ProjectAccess.PUBLIC),
             proj("测试组", "w:a", 3, status = ProjectStatus.PENDING),
             proj("NAS", "w:b", 1, listOf(PlaceView("c3", null, 0))),
@@ -57,8 +57,9 @@ class ProjectTreeTest {
     }
 
     @Test
-    fun 在项目里新建群带上这个项目_私聊里建的不带() {
+    fun 在能管理的项目里新建群带上这个项目_私聊与不能管理的不带() {
         assertEquals("开发组", view.newGroupProject("开发组"))
+        assertEquals(null, view.newGroupProject("NAS"))
         assertEquals(null, view.newGroupProject(DM_PROJECT_ID))
         assertEquals(null, view.newGroupProject("gone"))
     }
