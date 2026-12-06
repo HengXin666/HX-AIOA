@@ -69,7 +69,7 @@ export default defineServerPlugin({
 | `note` | 次行的一句话说明 (不要拼数字, 数字放 facts) |
 | `facts` | 次行的一排小事实 `[{ label, value, tone? }]`, 如史低, 目标价, 字数, 更新时间 (time) |
 | `value / tone` | 右侧当前值与它的语义色 |
-| `badges` | 右侧标签 `[{ text, tone? }]`, 如 置顶, 到价, 已停用 |
+| `badges` | 右侧标签 `[{ text, tone?, live? }]`, 如 置顶, 到价, 已停用; `live` 圆点跳动, 表示正在进行 (如 Agent 在干活) |
 | `dim` | 整行变淡 (停用的项) |
 | `delta` | 变化 `{ text, tone? }`, 点开后显示 |
 | `time` | 时刻 `{ at, fmt, label? }`, 点开后显示 |
@@ -145,6 +145,7 @@ type NavTarget = { to: "chat"; channel: string; seq?: number } | { to: "plugin";
 
 - 发: 服务端插件用 `ctx.notify(uid, { text, title?, open?, route?, key?, live?, actions?, at? })` 往这个账号的本插件通知群发一条 (主人是插件群, 子号是自己的 `self:` 群), 推送走宿主。
 - 例: `await ctx.notify(uid, { text: "回复好了", open: { to: "plugin", plugin: ctx.id, path: [gatewayId, accountId] } })`。
+- 插件挂了多个 `app.page` 时, `path` 第一段写挂载 id 就直达那一页, 余下的段交给那一页。
 - 宿主校验: `plugin` 目标只能是插件自己 (`ctx.id`), 否则抛错; `path` 至多 8 段, 每段至多 256 字; `url` 只收 https。
 - 落地: 消息写 `data.open` 与 `data.url = navHref(open)` (旧客户端只认 url); Web Push payload 带 `open` 与 `url`; 小米推送 `payload` 是 JSON `{text, open, url}`; WxPusher 只有文字。
 - Web 地址: chat `/#/c/<群>[/<seq>]`, plugin `/#/plugins/<插件 id>/<段...>` (各段 encodeURIComponent), agent-gui `/#/agent/gui/<主机>/<会话>`, url 原样; `parseNavHref` 反解。

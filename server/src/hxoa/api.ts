@@ -1,6 +1,7 @@
 import {
   HXOA_PLUGIN,
   PATH_HXOA,
+  PATH_HXOA_ACTIVITY,
   PATH_HXOA_BROWSE,
   PATH_HXOA_MKDIR,
   PATH_HXOA_ONE,
@@ -63,6 +64,8 @@ export const HXOA_ROUTES: Route[] = [
   }),
   r(DELETE, PATH_HXOA_ONE, async (c) => json({ ok: hxoaOf(c).remove(idOf(c)) })),
   r(GET, PATH_HXOA_STATE, async (c) => json(await hxoaOf(c).state(idOf(c)))),
+  // 实时活动 (#438): hxoa 2.14.0 以下回 404, code 为 hxoa_old
+  r(GET, PATH_HXOA_ACTIVITY, async (c) => json(await hxoaOf(c).activity(idOf(c)))),
   r(GET, PATH_HXOA_BROWSE, async (c) => json(await hxoaOf(c).browse(idOf(c), c.url.searchParams.get("path") ?? ""))),
   r(POST, PATH_HXOA_MKDIR, async (c) => {
     const input = parseHxoaMkdir(await readJson(c.req));

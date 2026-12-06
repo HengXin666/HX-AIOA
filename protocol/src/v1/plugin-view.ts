@@ -27,7 +27,8 @@ export const MAX_VIEW_TEXT = 500;
 export const MAX_VIEW_BYTES = 256_000;
 export const MAX_VIEW_LIST = 200;
 export const MAX_VIEW_ARGS = 20;
-export const MIN_VIEW_POLL_S = 10;
+// 活动类界面要几秒一刷; 客户端只在页面可见时轮询
+export const MIN_VIEW_POLL_S = 5;
 export const MAX_VIEW_SPARK = 240;
 export const MAX_VIEW_TREE_DEPTH = 6;
 export const MAX_VIEW_TABS = 8;
@@ -39,7 +40,8 @@ export type ViewTime = { at: number; fmt: ViewTimeFmt };
 /** 动作: call 是插件自己定义的动作名; args 原样带回; confirm 给了先让用户确认。 */
 export type ViewAction = { call: string; label: string; args?: Record<string, ViewScalar>; confirm?: string; tone?: ViewTone; icon?: string };
 export type ViewLink = { label: string; url: string };
-export type ViewBadge = { text: string; tone?: ViewTone };
+// live: 圆点跳动, 表示 "正在进行" (如 Agent 正在干活); 不认识它的老客户端画成普通标签
+export type ViewBadge = { text: string; tone?: ViewTone; live?: boolean };
 /** 一格数据: 标签 + 值 (或一个时刻, 按 fmt 显示); stats 排成卡片, kv 排成一行行。 */
 export type ViewCell = { label: string; value?: string; time?: ViewTime; tone?: ViewTone; hint?: string };
 export type ViewField = {
@@ -119,7 +121,7 @@ const tone = (v: unknown) => v === undefined || has(VIEW_TONES, v);
 const scalar = (v: unknown) => typeof v === "string" || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v));
 const args = (v: unknown) => v === undefined || (isObj(v) && Object.keys(v).length <= MAX_VIEW_ARGS && Object.values(v).every(scalar));
 const time = (v: unknown) => v === undefined || (isObj(v) && typeof v.at === "number" && Number.isFinite(v.at) && has(VIEW_TIME_FMTS, v.fmt));
-const badge = (v: unknown) => isObj(v) && text(v.text) && tone(v.tone);
+const badge = (v: unknown) => isObj(v) && text(v.text) && tone(v.tone) && (v.live === undefined || typeof v.live === "boolean");
 
 function action(c: Ctx, at: string, a: unknown): void {
   if (!isObj(a) || typeof a.call !== "string" || !NAME_RE.test(a.call)) return fail(c, at, "动作要有 call (字母开头的名字)");
