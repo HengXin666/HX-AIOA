@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.kit.brandOf
+import com.hengxin.aioa.kit.Face
 import com.hengxin.aioa.kit.KitAvatar
 import com.hengxin.aioa.data.AvatarIndex
 import com.hengxin.aioa.data.Me
@@ -94,22 +95,45 @@ fun SenderAvatar(msg: ServerFrame.Msg, size: Dp, modifier: Modifier = Modifier, 
     SenderFace(msg.sid, Names.of(msg), size, modifier, avatar)
 
 /**
- * 发送者头像 (#462, 两端同源): 主人给发送者设的图 > 账号上的头像 (avatar 由调用方给; 没给时自己读 [Me.face], 别人读打开群时记下的成员头像 [AvatarIndex], 没记下的按批问服务端 [UserFaces]) > Agent 品牌 > 中性人形。
- * agent 为群 Agent: 有图片用圆角方块 (只有真人照片是圆的); 红线: 不画首字, 机器人等占位, 不按哈希配吉祥物。
+ * 画一个人的唯一入口 (#469): 只给 uid, 头像按账号取: 调用方手上的 (成员页) > 自己读 [Me.face], 别人读打开群时记下的 [AvatarIndex], 没记下的按批问服务端 [UserFaces] > 中性人形。
+ * 主人给这个发送者设过图时先用它 (同 #462); 红线: 不画首字, 不按哈希配吉祥物。
+ */
+@Composable
+fun PersonFace(uid: String, name: String, size: Dp, modifier: Modifier = Modifier, avatar: String? = null) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val self by Me.face.collectAsState()
+    val sid = MentionOps.USER_PREFIX + uid
+    val mine = uid == Me.uid
+    val known = Senders.avatarOf(sid) ?: avatar ?: self.takeIf { mine }
+    val img by androidx.compose.runtime.produceState(known?.let { Avatars.cached(it) }, known, sid) {
+        val id = known ?: sid.takeIf { !mine }?.let { withContext(Dispatchers.IO) { AvatarIndex.sender(context, it) ?: UserFaces.of(context, it) } }
+        value = id?.let { Avatars.load(context, it) }
+    }
+    KitAvatar(name, size, Face.Person(img), modifier)
+}
+
+/**
+ * 发送者头像 (#462, 两端同源): 真人 (user:<uid>) 交给 [PersonFace]; Agent 与系统来源是主人设的图 > 调用方给的 > Agent 品牌 > 中性人形。
+ * agent 为群 Agent: 有图片用圆角方块 (只有真人照片是圆的)。
  */
 @Composable
 fun SenderFace(sid: String?, name: String, size: Dp, modifier: Modifier = Modifier, avatar: String? = null, agent: Boolean = Names.isAgent(sid)) {
+    val uid = sid?.takeIf { !agent && it.startsWith(MentionOps.USER_PREFIX) }?.removePrefix(MentionOps.USER_PREFIX)
+    if (uid != null) PersonFace(uid, name, size, modifier, avatar)
+    else SourceFace(sid, name, size, modifier, avatar, agent)
+}
+
+@Composable
+private fun SourceFace(sid: String?, name: String, size: Dp, modifier: Modifier, avatar: String?, agent: Boolean) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val self by Me.face.collectAsState()
-    val mine = sid != null && Me.uid?.let { MentionOps.USER_PREFIX + it } == sid
-    val known = Senders.avatarOf(sid) ?: avatar ?: self.takeIf { mine }
+    val known = Senders.avatarOf(sid) ?: avatar
     val img by androidx.compose.runtime.produceState(known?.let { Avatars.cached(it) }, known, sid) {
-        val id = known ?: sid?.takeIf { !agent && !mine }?.let { withContext(Dispatchers.IO) { AvatarIndex.sender(context, it) ?: UserFaces.of(context, it) } }
+        val id = known ?: sid?.takeIf { !agent }?.let { withContext(Dispatchers.IO) { AvatarIndex.sender(context, it) } }
         value = id?.let { Avatars.load(context, it) }
     }
     val bmp = img
     if (bmp != null && agent) androidx.compose.foundation.Image(bmp, name, modifier.size(size).clip(RoundedCornerShape(size * AGENT_RATIO)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-    else KitAvatar(sid ?: name, size, modifier, bmp, if (agent) brandOf(name, sid) else null)
+    else KitAvatar(sid ?: name, size, if (agent) Face.Agent(brandOf(name, sid), bmp) else Face.Other(bmp), modifier)
 }
 
 private const val AGENT_RATIO = 0.3f

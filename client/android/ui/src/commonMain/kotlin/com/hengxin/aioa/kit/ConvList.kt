@@ -83,10 +83,6 @@ data class ConvLine(val title: String, val preview: String, val time: String, va
 /** 在置顶组里的位置: 决定组底板的哪几个角是圆的 (pin-groups.css data-liuli-pin first / last / single)。 */
 enum class PinPos { First, Middle, Last, Single }
 
-/** 会话头像: 有图画图, 没有画中性人形; 群与人一律圆形 (#394)。 */
-@Composable
-fun ConvAvatar(image: ImageBitmap?, key: String, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = CONV_AVATAR) = KitAvatar(key, size, modifier, image)
-
 /** 置顶组底板的颜色 (pin-groups.css --ll-pin-surface + --ll-pin-wash)。 */
 @Composable
 private fun pinPlate() = Aioa.colors.accent.copy(alpha = PIN_WASH).compositeOver(Aioa.colors.acrylic.copy(alpha = Liuli.PIN_WASH))

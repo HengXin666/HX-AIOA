@@ -4,7 +4,6 @@ import { Toaster } from "@hx/ui/ui/sonner";
 import { lazy, Suspense, useEffect, useMemo, type ComponentType } from "react";
 import { refresh } from "../../core/auth";
 import { STORAGE_REFRESH } from "../../core/constants";
-import { mascotOf } from "../kit";
 
 // 只在 vite dev 由 main.tsx 加载: ?mock=<名> 打开 ui/**/<名>.harness.tsx 的默认导出 (不登录, 假数据, 截图自检), 生产包里剔除。
 // 加截图入口只加 harness 文件, 不改 main.tsx; &theme=light 看浅色, 默认暗色 ink。
@@ -19,10 +18,14 @@ const LOADERS = new Map(Object.entries(HARNESSES).map(([path, load]) => [nameOf(
 
 export type MockRoute = (path: string, init: RequestInit | undefined, url: URL) => unknown;
 
-/** 假头像: 按 id 固定一张仓库吉祥物图 (与真头像同走头像接口与 <img>), 截图里不出现首字或占位。 */
+const HUES = 12;
+/** 假头像 (#469): 按 id 固定一张程序画的色块 + 圆 (与真头像同走头像接口与 <img>), 一眼看得出是照片位, 不是吉祥物, 人形或首字。 */
 export async function mockAvatar(id: string): Promise<Response> {
-  const res = await fetch(mascotOf(id));
-  return new Response(await res.blob(), { headers: { "content-type": "image/webp" } });
+  let h = 0;
+  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const hue = (h % HUES) * (360 / HUES);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="hsl(${hue} 55% 62%)"/><rect y="38" width="64" height="26" fill="hsl(${(hue + 150) % 360} 45% 42%)"/><circle cx="32" cy="27" r="${11 + (h % 3) * 2}" fill="hsl(${(hue + 60) % 360} 70% 92%)"/></svg>`;
+  return new Response(svg, { headers: { "content-type": "image/svg+xml" } });
 }
 
 /** 假服务端: 登录态直接给 user, 其余 /api/ 请求交给 route; route 返回 Response 原样给, undefined 为 404。 */

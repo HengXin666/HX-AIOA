@@ -36,7 +36,10 @@ import com.hengxin.aioa.kit.hxPalette
 import com.hengxin.aioa.kit.pointerTap
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.chat.AvatarJob
-import com.hengxin.aioa.ui.chat.ChatAvatar
+import com.hengxin.aioa.ui.chat.GroupAvatar
+import com.hengxin.aioa.ui.chat.PersonFace
+import com.hengxin.aioa.ui.chat.PlaceAvatar
+import com.hengxin.aioa.ui.chat.groupPlace
 import com.hengxin.aioa.ui.chat.ChatMeta
 import com.hengxin.aioa.ui.chat.RoomApi
 import com.hengxin.aioa.ui.chat.RoomMember
@@ -75,7 +78,7 @@ internal fun GroupHead(
     val today = rememberToday(group, model.messages.size)
     ListGroup(modifier) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            UploadingAvatar(job, BIG, Modifier.pointerTap { if (canAvatar) pickAvatar() }) { ChatAvatar(group, job?.done ?: meta?.avatar, BIG, place = com.hengxin.aioa.ui.chat.groupPlace(group)) }
+            UploadingAvatar(job, BIG, Modifier.pointerTap { if (canAvatar) pickAvatar() }) { groupPlace(group)?.let { PlaceAvatar(it, group, job?.done ?: meta?.avatar, BIG) } ?: GroupAvatar(group, meta, BIG) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(meta?.title ?: group, c.text, 20, weight = FontWeight.SemiBold)
                 Text(if (canAvatar) "$group · 点头像更换" else group, c.textSecondary, 13)
@@ -130,7 +133,7 @@ internal fun MemberStrip(group: String, meta: ChatMeta?, canInvite: Boolean, onA
             shown.forEach { m ->
                 Column(Modifier.width(60.dp).pointerTap(onAll), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box {
-                        ChatAvatar(m.display, m.avatar, FACE)
+                        PersonFace(m.id, m.display, FACE, avatar = m.avatar)
                         if (m.id == Me.uid || presence.isOnline(m.id)) Box(Modifier.align(Alignment.BottomEnd)) { LiveDot(c.success, 8.dp) }
                     }
                     Text(if (m.id == Me.uid) "我" else m.display, c.text, 12)
