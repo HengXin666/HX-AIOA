@@ -49,4 +49,15 @@ class RowActionsTest {
         assertEquals(RowAct.DOMAIN_SETTINGS, d.copy(manage = true).menu().last())
         assertEquals(emptyList(), DomainFacts(0, false, false, false).swipe())
     }
+
+    @Test
+    fun 域像群的文件夹_管理员能在里面建群与移入群_群能移到域() {
+        // #461: 域相当于一个群的文件夹
+        val d = DomainFacts(unread = 0, canNotify = true, muted = false, manage = true).menu()
+        assertTrue(d.containsAll(listOf(RowAct.NEW_CHAT_HERE, RowAct.MOVE_IN)))
+        assertTrue(DomainFacts(0, true, false, false).menu().none { it == RowAct.NEW_CHAT_HERE || it == RowAct.MOVE_IN })
+        assertTrue(RowAct.MOVE in base.copy(canMove = true).menu())
+        assertTrue(RowAct.MOVE !in base.menu())
+        assertTrue(base.copy(canMove = true).swipe().none { it == RowAct.MOVE })
+    }
 }

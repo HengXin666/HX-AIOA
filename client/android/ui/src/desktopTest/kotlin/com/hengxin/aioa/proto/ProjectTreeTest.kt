@@ -66,6 +66,16 @@ class ProjectTreeTest {
     }
 
     @Test
+    fun 能管理且已通过的项目首页才能建域与挪群_私聊与等审批的不行() {
+        // #461 主人: "对于一个项目, 它的目录下面是可以存在多个群和多个域的, 域相当于一个群的文件夹。"
+        assertEquals("开发组", view.manageHere("开发组")?.id)
+        assertEquals(null, view.manageHere("NAS"))
+        assertEquals(null, view.manageHere(DM_PROJECT_ID))
+        assertEquals(null, view.copy(projects = view.projects.map { if (it.id == "测试组") it.copy(manage = true) else it }).manageHere("测试组"))
+        assertEquals(null, view.manageHere("gone"))
+    }
+
+    @Test
     fun 工作区图标与未读_来自协议与我的会话() {
         val icons = view.copy(workspaces = view.workspaces.map { if (it.id == "w:a") it.copy(icon = "img:abc") else it })
         val t = icons.switchTree(latest, DM_PROJECT_ID, mapOf("c1" to 2, "c2" to 1, "dm:x" to 4))
