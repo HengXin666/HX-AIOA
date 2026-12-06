@@ -45,7 +45,7 @@ export function CtxBots({ channel, off, Frame }: { channel: string; off: boolean
         {bots.map((b) => (
           <Item key={b.id} size="sm">
             <ItemMedia>
-              <KitAvatar name={b.name} size="sm" />
+              <KitAvatar face={{ kind: "agent", brand: b.name }} name={b.name} size="sm" />
             </ItemMedia>
             <ItemContent>
               <ItemTitle>{b.name}</ItemTitle>

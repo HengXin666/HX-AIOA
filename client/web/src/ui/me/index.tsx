@@ -1,12 +1,12 @@
 import { Bell, ChevronRight, Database, GitBranch, HardDrive, Info, Keyboard, Megaphone, Palette, Puzzle, ScrollText, Share2, UserRound, Users } from "lucide-react";
 import { useShares } from "../../core/shares";
 import { lazy, Suspense, type ComponentType, type ReactNode } from "react";
-import { useLinkState, useMyFace, useUser } from "../../app/hooks";
+import { useLinkState, useUser } from "../../app/hooks";
 import { link, nav } from "../../app/router";
 import { EmptyState, PageHeader, TwoPane } from "../kit/Panes";
 import type { AreaProps } from "../Shell";
 import { KeyRound } from "lucide-react";
-import { KitAvatar } from "../kit";
+import { PersonAvatar } from "../people/PersonAvatar";
 
 // hidden: 不进列表, 只能从链接进 (个人信息页 #/me/profile/<账号>), arg 为路径第二段; wide: 内容区放宽 (插件市场的卡片网格)
 type Page = { id: string; label: string; icon: ReactNode; group: string; admin?: boolean; owner?: boolean; hidden?: boolean; wide?: boolean; load: ComponentType<{ owner: boolean; arg?: string }> };
@@ -36,7 +36,6 @@ const NAV_WIDTH = 208;
 // 我的栏: 左列表右详情 (#/me/<页>); 手机进子页
 export default function MeArea({ loc, layout }: AreaProps) {
   const user = useUser();
-  const face = useMyFace();
   const admin = user?.role === "owner" || user?.role === "admin";
   const owner = user?.role === "owner";
   const pages = PAGES.filter((p) => (!p.admin || admin) && (!p.owner || owner));
@@ -48,7 +47,7 @@ export default function MeArea({ loc, layout }: AreaProps) {
     <div className="flex h-full flex-col overflow-y-auto">
       <PageHeader title="我的" />
       <a href={link("me", "profile")} className={`mx-2 mt-2 flex items-center gap-2.5 rounded-lg px-2 py-2 ${current?.id === "profile" ? "bg-accent" : "hover:bg-muted"}`}>
-        <KitAvatar id={face} name={user?.display ?? ""} size="default" />
+        {user && <PersonAvatar uid={user.id} name={user.display} size="default" />}
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium text-foreground">{user?.display}</span>
           <span className="block truncate text-xs text-muted-foreground">

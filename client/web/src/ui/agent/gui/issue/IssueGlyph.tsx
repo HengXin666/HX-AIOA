@@ -61,7 +61,7 @@ const MAX_FACES = 3;
 const GH_FACE = (login: string) => `https://github.com/${encodeURIComponent(login)}.png?size=48`;
 /** 头像组: GitHub 头像 (拉不到是中性人形), 超过三人显示 +n */
 export function People({ names, size = "sm" }: { names: string[]; size?: "sm" | "default" }) {
-  return <KitAvatarStack people={names.map((n) => ({ name: n, src: GH_FACE(n) }))} max={MAX_FACES} size={size} />;
+  return <KitAvatarStack people={names.map((n) => ({ name: n, face: { kind: "other", src: GH_FACE(n) } }))} max={MAX_FACES} size={size} />;
 }
 
 /** 评论数: 小气泡 SVG + 数字 */

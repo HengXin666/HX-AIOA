@@ -1,4 +1,4 @@
-import { MEMBERS_MAX_LIMIT, PATH_CHAT_MEMBERS, PATH_SENDER, PATH_SENDERS, QUERY_CURSOR, QUERY_LIMIT, USER_SOURCE_PREFIX, type RoomMembers, type SenderMeta, type SenderPatch } from "@hx-aioa/protocol";
+import { MEMBERS_MAX_LIMIT, PATH_CHAT_MEMBERS, PATH_SENDER, PATH_SENDERS, PATH_USER_FACES, QUERY_CURSOR, QUERY_IDS, QUERY_LIMIT, USER_FACES_MAX, USER_SOURCE_PREFIX, type RoomMembers, type SenderMeta, type SenderPatch, type UserFaces } from "@hx-aioa/protocol";
 import { api, authChanged, currentUser, fill } from "./auth";
 import type { Message } from "./chats";
 import { Emitter } from "./emitter";
@@ -6,8 +6,10 @@ import { link } from "./link";
 
 // 一个群最多翻几页成员 (与安卓 GroupRoomPage MENTION_PAGES 同量级), 再大的群只认前面这些人的头像
 const ROOM_PAGES = 20;
+// 同一屏的头像差不多同时要, 等这么久凑成一批问 users/faces (与安卓 UserFaces 同)
+const GATHER_MS = 60;
 
-// 头像来源 (对照安卓 Senders.kt / Avatars.kt, #462): 主人给发送者设的图 > 账号上的头像 (自己是 currentUser, 别人从群成员页记下) > KitAvatar 的中性人形
+// 头像来源 (对照安卓 Senders.kt / UserFaces.kt, #462 #469): 主人给发送者设的图 > 账号上的头像 (自己是 currentUser, 别人从群成员页记下, 都没有按批问服务端) > KitAvatar 的中性人形
 class Faces {
   readonly changed = new Emitter<void>();
   version = 0;
@@ -15,6 +17,10 @@ class Faces {
   private members = new Map<string, string>();
   // 群 -> 记下成员头像时的群资料版本; 有人进群或改头像版本会变, 再取一遍
   private loadedRooms = new Map<string, number>();
+  // 问过 users/faces 的 uid (没头像的人不反复问), 与等着凑批的
+  private asked = new Set<string>();
+  private queue = new Set<string>();
+  private timer: ReturnType<typeof setTimeout> | undefined;
   private started = false;
 
   attach(): () => void {
@@ -37,9 +43,17 @@ class Faces {
     return currentUser()?.avatar;
   }
 
-  /** 一个人的头像 id: 自己读账号, 别人读记下的群成员资料。 */
+  /** 一个人的头像 id: 自己读账号, 别人读记下的群成员资料; 都没记下就排进下一批问服务端, 回来后 changed 通知重画。画人一律经 PersonAvatar。 */
   person(uid: string): string | undefined {
-    return uid === currentUser()?.id ? this.me() : this.members.get(uid);
+    if (uid === currentUser()?.id) return this.me();
+    const known = this.members.get(uid);
+    if (known === undefined && !this.asked.has(uid)) this.want(uid);
+    return known;
+  }
+
+  /** 一条消息的发送者账号 uid; 系统发送者与 Agent 没有。 */
+  uidOf(m: Message): string | undefined {
+    return m.by ?? (m.source.id.startsWith(USER_SOURCE_PREFIX) ? m.source.id.slice(USER_SOURCE_PREFIX.length) : undefined);
   }
 
   sender(sid: string): SenderMeta | undefined {
@@ -59,14 +73,6 @@ class Faces {
 
   refresh(): Promise<void> {
     return this.loadSenders();
-  }
-
-  // 一条消息的发送者头像 id
-  of(m: Message): string | undefined {
-    const s = this.senders.get(m.source.id);
-    if (s?.avatar) return s.avatar;
-    const uid = m.by ?? (m.source.id.startsWith(USER_SOURCE_PREFIX) ? m.source.id.slice(USER_SOURCE_PREFIX.length) : undefined);
-    return uid ? this.person(uid) : undefined;
   }
 
   name(m: Message): string {
@@ -95,6 +101,27 @@ class Faces {
     }
   }
 
+  private want(uid: string): void {
+    this.asked.add(uid);
+    this.queue.add(uid);
+    this.timer ??= setTimeout(() => void this.ask(), GATHER_MS);
+  }
+
+  private async ask(): Promise<void> {
+    this.timer = undefined;
+    const batch = [...this.queue].slice(0, USER_FACES_MAX);
+    for (const u of batch) this.queue.delete(u);
+    if (this.queue.size) this.timer = setTimeout(() => void this.ask(), GATHER_MS);
+    const q = batch.map(encodeURIComponent).join(",");
+    const r = await api<UserFaces>(`${PATH_USER_FACES}?${QUERY_IDS}=${q}`).catch(() => null);
+    if (!r) {
+      for (const u of batch) this.asked.delete(u);
+      return;
+    }
+    for (const [u, a] of Object.entries(r.faces)) this.members.set(u, a);
+    this.bump();
+  }
+
   private start(): void {
     if (this.started) return;
     this.started = true;
@@ -118,6 +145,8 @@ class Faces {
     this.senders.clear();
     this.members.clear();
     this.loadedRooms.clear();
+    this.asked.clear();
+    this.queue.clear();
     this.bump();
   }
 }

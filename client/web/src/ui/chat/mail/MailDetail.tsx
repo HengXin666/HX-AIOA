@@ -145,7 +145,7 @@ export function PickChat({ onPick, onClose }: { onPick: (channel: string) => voi
                   onPick(c.channel);
                 }}
               >
-                <KitAvatar id={c.avatar} name={titleOf(c)} size="sm" />
+                <KitAvatar face={{ kind: "chat", channel: c.channel, photo: c.avatar }} name={titleOf(c)} size="sm" />
                 {titleOf(c)}
               </CommandItem>
             ))}

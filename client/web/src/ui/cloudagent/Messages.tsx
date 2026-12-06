@@ -11,7 +11,7 @@ import { fullTime, useChatTimeAbsolute } from "../../core/plugin-ext";
 import { shortTime } from "../ChatList";
 import { CHAT_AVATAR_PX, ChatRow, type RowAction } from "../chat-view";
 import { MediaLink, richText, sizeText } from "../MessageParts";
-import { KitAvatar } from "../kit";
+import { PersonAvatar } from "../people/PersonAvatar";
 import { AccountAvatar } from "./Avatar";
 import type { CaRow } from "./chatRows";
 import { ImageViewer } from "./ImageViewer";
@@ -89,7 +89,7 @@ type Props = {
   r: CaRow;
   agent: string;
   accountId: string;
-  myFace?: string;
+  myId: string;
   myName: string;
   act: CaRowActions;
   selecting: boolean;
@@ -100,7 +100,7 @@ type Props = {
  * 云 Agent 对话的一行: 群聊同款消息行 (chat-view/ChatRow), 操作是群聊的子集 (回复, 复制, 转发, 多选; 上游没有撤回 / 删除 / 收藏)。
  * 用户的按纯文本画 (链接可点, 同群聊); Agent 的按块画 (markdown, 工具卡, 状态, 错误); 临时气泡只给复制, 带 "生成中"。
  */
-export const CaMessageRow = memo(function CaMessageRow({ r, agent, accountId, myFace, myName, act, selecting, selected }: Props) {
+export const CaMessageRow = memo(function CaMessageRow({ r, agent, accountId, myId, myName, act, selecting, selected }: Props) {
   const absolute = useChatTimeAbsolute();
   const copy = () => void navigator.clipboard.writeText(r.text).then(() => toast.success("已复制"));
   const copyA: RowAction = { id: "copy", label: "复制", icon: <Copy />, run: copy };
@@ -122,7 +122,7 @@ export const CaMessageRow = memo(function CaMessageRow({ r, agent, accountId, my
       id={`ca-${r.id}`}
       mine={r.mine}
       head={r.head}
-      avatar={r.mine ? <KitAvatar id={myFace} name={myName} size={CHAT_AVATAR_PX} /> : <AccountAvatar accountId={accountId} mood={r.temp ? "working" : "idle"} size={CHAT_AVATAR_PX} />}
+      avatar={r.mine ? <PersonAvatar uid={myId} name={myName} size={CHAT_AVATAR_PX} /> : <AccountAvatar accountId={accountId} mood={r.temp ? "working" : "idle"} size={CHAT_AVATAR_PX} />}
       meta={
         <>
           {!r.mine && <span className="aioa-msg-name">{agent}</span>}

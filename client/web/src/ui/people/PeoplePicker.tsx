@@ -9,7 +9,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { listUsers } from "../../core/account";
 import { currentUser } from "../../core/auth";
 import { chats } from "../../core/chats";
-import { KitAvatar } from "../kit";
+import { PersonAvatar } from "./PersonAvatar";
 
 // 找人弹层 (#346): 全员名称搜索, 真头像, 多选, 选完给身份菜单; 项目成员 (W2) 与外接令牌 "指定成员" (W4) 共用
 export type Person = { id: string; name: string; handle?: string; avatar?: string };
@@ -124,7 +124,7 @@ export function PeoplePicker<R extends string>({ open, onOpenChange, title, peop
               {shown.map((p) => (
                 <CommandItem key={p.id} value={p.id} onSelect={() => toggle(p.id)} className="gap-3">
                   <Checkbox checked={picked.has(p.id)} tabIndex={-1} aria-hidden />
-                  <KitAvatar id={p.avatar} name={p.name} size="sm" />
+                  <PersonAvatar uid={p.id} avatar={p.avatar} name={p.name} size="sm" />
                   <span className="truncate">{p.name}</span>
                   {p.handle && <span className="ml-auto truncate text-xs text-muted-foreground">@{p.handle}</span>}
                 </CommandItem>

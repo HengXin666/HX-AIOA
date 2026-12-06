@@ -9,15 +9,15 @@ import { IconPicker } from "./IconPicker";
 const FACE = 20;
 
 export function WorkspaceFace({ ws, size = FACE }: { ws: Pick<WorkspaceView, "name" | "icon">; size?: number }) {
-  return <KitAvatar icon={ws.icon} place="workspace" name={ws.name} size={size} />;
+  return <KitAvatar face={{ kind: "place", place: "workspace", icon: ws.icon }} name={ws.name} size={size} />;
 }
 
 export function ProjectFace({ p, size = FACE }: { p: Pick<ProjectView, "name" | "icon">; size?: number }) {
-  return <KitAvatar icon={p.icon} place="project" name={p.name} size={size} />;
+  return <KitAvatar face={{ kind: "place", place: "project", icon: p.icon }} name={p.name} size={size} />;
 }
 
 export function DomainFace({ d, size = FACE }: { d: Pick<DomainView, "name" | "icon">; size?: number }) {
-  return <KitAvatar icon={d.icon} place="domain" name={d.name} size={size} />;
+  return <KitAvatar face={{ kind: "place", place: "domain", icon: d.icon }} name={d.name} size={size} />;
 }
 
 // 换头像弹层的对象: 工作区, 项目, 域共用一个 IconPicker (只收图片), 存到服务端, 随 projects 帧同步到手机
