@@ -31,7 +31,7 @@ import com.hengxin.aioa.kit.liuliWash
 import com.hengxin.aioa.kit.Hairline
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.MascotAvatar
+import com.hengxin.aioa.kit.KitAvatar
 import com.hengxin.aioa.kit.LiveDot
 import com.hengxin.aioa.kit.ProgressLine
 import com.hengxin.aioa.kit.SoftTag
@@ -171,7 +171,7 @@ private fun bubbleShape(mine: Boolean) =
 internal fun Msg(name: String, role: String, tone: Color, text: String, modifier: Modifier) {
     val c = Aioa.colors
     Row(modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        MascotAvatar(name, 40.dp)
+        KitAvatar(name, 40.dp)
         Column {
             Who(name, role, tone, false)
             Text(text, c.text, 15, Modifier.widthIn(max = BUBBLE_MAX).clip(bubbleShape(false)).background(c.surface).padding(horizontal = 12.dp, vertical = 9.dp), maxLines = LONG)
@@ -206,7 +206,7 @@ internal fun Mine(text: String, quote: String, modifier: Modifier) {
             }
             Text(text, c.onAccent, 15, maxLines = LONG)
         }
-        MascotAvatar("H", 40.dp)
+        KitAvatar("H", 40.dp)
     }
 }
 

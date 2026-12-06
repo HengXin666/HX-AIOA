@@ -22,7 +22,7 @@ function iconOf(site: string): Promise<string | null> {
 
 const SIZE = { sm: 36, md: 40 } as const;
 
-/** 圆形头像: 有网站图标用图标 (白底细边), 没有用吉祥物 (按地址固定一张), 不写首字母。 */
+/** 圆形头像: 有网站图标用图标 (白底细边), 没有画中性人形, 不写首字母。 */
 export function MailAvatar({ addr, label, size = "md" }: { addr: string; label: string; size?: keyof typeof SIZE }) {
   const site = siteOf(addr);
   const [url, setUrl] = useState<string | null>(null);
@@ -40,5 +40,5 @@ export function MailAvatar({ addr, label, size = "md" }: { addr: string; label: 
         <img src={url} alt={label} className="size-[62%] object-contain" />
       </span>
     );
-  return <KitAvatar name={label} seed={addr || label} agent={label} size={SIZE[size]} />;
+  return <KitAvatar name={label} agent={label} size={SIZE[size]} />;
 }

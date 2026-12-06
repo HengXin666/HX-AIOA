@@ -23,7 +23,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import com.hengxin.aioa.kit.BrandAvatar
-import com.hengxin.aioa.kit.MascotAvatar
+import com.hengxin.aioa.kit.KitAvatar
 import com.hengxin.aioa.kit.brandOf
 import com.hengxin.aioa.kit.liuli
 import com.hengxin.aioa.net.ApiCache
@@ -80,7 +80,7 @@ fun MailAvatar(addr: String, label: String, size: Dp, modifier: Modifier = Modif
             icon != null && fill -> Image(icon, label, Modifier.size(size).clip(shape), contentScale = ContentScale.Crop)
             icon != null -> Box(Modifier.size(size).liuli(shape), contentAlignment = Alignment.Center) { Image(icon, label, Modifier.size(size * ICON_RATIO)) }
             brand != null -> BrandAvatar(brand, size)
-            else -> MascotAvatar(addr.ifEmpty { label }, size)
+            else -> KitAvatar(addr.ifEmpty { label }, size)
         }
     }
 }

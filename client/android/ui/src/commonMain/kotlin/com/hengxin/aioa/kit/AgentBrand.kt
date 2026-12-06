@@ -1,5 +1,5 @@
 // HX-UI: 无对应件。Agent 品牌头像 (#256): 与 Web client/web/src/agentgui/brands.ts 同一份 24x24 路径 (Simple Icons 16.39, CC0-1.0; GitHub Copilot 标注 MIT), 只作标识用。
-// 圆形: 有品牌色的铺品牌色 + 白字形, 没有的铺白 + 黑字形; 认不出品牌时用 KitAvatar 的吉祥物图, 不画通用机器人图标。
+// 圆形: 有品牌色的铺品牌色 + 白字形, 没有的铺白 + 黑字形; 认不出品牌时用 KitAvatar 的中性人形, 不画通用机器人图标。
 package com.hengxin.aioa.kit
 
 import androidx.compose.foundation.Canvas

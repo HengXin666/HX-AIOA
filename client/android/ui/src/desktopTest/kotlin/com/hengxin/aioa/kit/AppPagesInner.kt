@@ -23,9 +23,9 @@ import com.hengxin.aioa.proto.notifyLabel
 // 复刻 app/.../ui 的非资源类内部页 (AgentPage, cloudagent/CaAccountList + CaAccountInfo, todo/TodoBoard, groupinfo/*) 的排法, 假数据
 private val ROW_INSET = 68.dp
 
-/** 成员 / 群头像: 同 App 的 ChatAvatar, 没图时 kit 吉祥物 (名字定一张)。 */
+/** 成员头像: 同 App 的 ChatAvatar, 没图时 kit 的中性人形。 */
 @Composable
-internal fun Face(name: String) = MascotAvatar(name, META_LEAD)
+internal fun Face(name: String) = KitAvatar(name, META_LEAD)
 
 /** 小标题 + MetaGroup (App 里的 GiSection / 搜索结果分组)。 */
 @Composable

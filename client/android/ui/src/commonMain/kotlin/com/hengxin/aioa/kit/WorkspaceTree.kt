@@ -57,7 +57,7 @@ enum class WsTab(val label: String) { PROJECTS("项目"), PLUGINS("插件") }
 enum class WsFilter(val label: String) { ALL("全部"), STARRED("星标"), RECENT("最近") }
 
 /**
- * 一个项目行 (树顶固定行也是它)。icon 是自选图标引用, 空就画吉祥物; note 是次行 (群数, 未加入); tag 是可见性标签; pending 显示 "等审批";
+ * 一个项目行 (树顶固定行也是它)。icon 是自选图标引用, 空就画项目图形; note 是次行 (群数, 未加入); tag 是可见性标签; pending 显示 "等审批";
  * starable 为假时不画星; latest 给 "最近活跃" 排序; unread 是项目里我的未读合计。
  */
 data class WsProject(
@@ -75,7 +75,7 @@ data class WsProject(
     val unread: Int = 0,
 )
 
-/** 一个工作区: icon 是自选图标引用 (协议 WorkspaceView.icon), 空就画吉祥物; manage 为真才有 ⋯ 菜单 (换图标, 工作区设置); 没有星标。 */
+/** 一个工作区: icon 是自选图标引用 (协议 WorkspaceView.icon), 空就画工作区图形; manage 为真才有 ⋯ 菜单 (换图标, 工作区设置); 没有星标。 */
 data class WsGroup(val id: String, val name: String, val projects: List<WsProject>, val icon: String = "", val manage: Boolean = false)
 
 /** 整棵树: 固定行在上, 再是各工作区。 */

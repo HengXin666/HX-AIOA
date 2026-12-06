@@ -8,25 +8,16 @@ import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
 import android.util.LruCache
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
-import com.hengxin.aioa.kit.BrandAvatar
 import com.hengxin.aioa.kit.brandOf
-import com.hengxin.aioa.ui.cloudagent.AvatarImage
-import com.hengxin.aioa.ui.cloudagent.avatarIndex
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.net.ApiCache
 import kotlinx.coroutines.Dispatchers
@@ -123,7 +114,7 @@ object Avatars {
 private val GROUP_ID = Regex("^[1-9]\\d{0,14}$")
 fun groupPlace(key: String): com.hengxin.aioa.kit.PlaceKind? = if (GROUP_ID.matches(key)) com.hengxin.aioa.kit.PlaceKind.GROUP else null
 
-/** 群或人的头像: 有图片用图片, 没有 (或还在加载) 时群画群图形, 人用吉祥物。 */
+/** 群或人的头像: 有图片用图片, 没有 (或还在加载) 时群画群图形, 人画中性人形。 */
 @Composable
 fun ChatAvatar(key: String, avatar: String?, size: Dp, modifier: Modifier = Modifier, place: com.hengxin.aioa.kit.PlaceKind? = null) {
     val context = LocalContext.current
@@ -135,7 +126,7 @@ fun ChatAvatar(key: String, avatar: String?, size: Dp, modifier: Modifier = Modi
 
 /**
  * 群, 单聊或来源会话的头像 (#147, #256, #394): 一律圆形。群资料 avatar (单聊由服务端填对方头像) > 同名来源的发送者头像;
- * 都没有时: Agent 认得出品牌画品牌头像, 群 (数字群号) 画群图形, 其余 (认不出的 Agent, 系统来源, 没照片的人) 画吉祥物; 不写首字, 不画通用机器人 / 齿轮之类的线框图标。
+ * 都没有时: Agent 认得出品牌画品牌头像, 群 (数字群号) 画群图形, 其余 (认不出的 Agent, 系统来源, 没照片的人) 画中性人形 (#462); 不写首字, 不按哈希配吉祥物。
  */
 @Composable
 fun GroupAvatar(key: String, meta: ChatMeta?, size: Dp, modifier: Modifier = Modifier) {
@@ -148,7 +139,7 @@ fun GroupAvatar(key: String, meta: ChatMeta?, size: Dp, modifier: Modifier = Mod
     KitAvatar(key, size, modifier, bmp, brand, groupPlace(key))
 }
 
-/** 自己的头像图: 账号上的 (#139), 没有用旧设置里的 (#142); 都没有或还没拉到时为 null。 */
+/** 自己的头像图: 账号上的 (#139, #462); 没有或还没拉到时为 null。 */
 @Composable
 fun rememberSelfPhoto(): ImageBitmap? {
     val face by Me.face.collectAsState()
@@ -157,13 +148,6 @@ fun rememberSelfPhoto(): ImageBitmap? {
     return img
 }
 
-/** 没有账号头像时给自己固定的那张吉祥物。 */
-val selfMascotKey: String get() = Me.uid ?: Me.label
-
-/** 自己的头像 (首页顶栏, 我, 账号页, 身份同一份): 账号头像, 没有时画吉祥物, 不写首字。 */
+/** 自己的头像 (首页顶栏, 我, 账号页, 身份, 群聊里自己的气泡同一份): 账号头像, 没有时画中性人形, 不写首字。 */
 @Composable
-fun SelfAvatar(size: Dp, modifier: Modifier = Modifier) {
-    val bmp = rememberSelfPhoto()
-    if (bmp != null) Image(bmp, Me.label, modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
-    else Box(modifier) { AvatarImage(avatarIndex(selfMascotKey), size) }
-}
+fun SelfAvatar(size: Dp, modifier: Modifier = Modifier) = KitAvatar(Me.label, size, modifier, rememberSelfPhoto())

@@ -81,7 +81,7 @@ private const val CURSOR_MS = 1000
 
 val Who.isMe: Boolean get() = kind == WhoKind.Me
 
-/** 头像: 圆形, Agent 认品牌, 其余 (人, 认不出的 Agent) 画吉祥物 (who.id 定一张); 点按缩一下弹回。onLongClick: 长按 (群聊里 @TA)。 */
+/** 头像: 圆形, Agent 认品牌, 其余 (人, 认不出的 Agent) 画中性人形; 有照片由 ChatRoomHandler.avatar 换画法。点按缩一下弹回。onLongClick: 长按 (群聊里 @TA)。 */
 @Composable
 fun ChatAvatar(who: Who, size: Dp = CHAT_AVATAR, onClick: (() -> Unit)? = null, onLongClick: (() -> Unit)? = null) {
     val scope = rememberCoroutineScope()

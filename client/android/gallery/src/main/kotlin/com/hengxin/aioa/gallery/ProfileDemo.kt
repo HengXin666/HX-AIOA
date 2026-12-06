@@ -31,7 +31,7 @@ import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.MascotAvatar
+import com.hengxin.aioa.kit.KitAvatar
 import com.hengxin.aioa.kit.LiveDot
 import com.hengxin.aioa.kit.SoftTag
 import com.hengxin.aioa.kit.Text
@@ -75,7 +75,7 @@ fun PersonSheetDemo() {
     Sheet {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box {
-                MascotAvatar("小", 64.dp)
+                KitAvatar("小", 64.dp)
                 Box(Modifier.align(Alignment.BottomEnd)) { LiveDot(c.success, 8.dp) }
             }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

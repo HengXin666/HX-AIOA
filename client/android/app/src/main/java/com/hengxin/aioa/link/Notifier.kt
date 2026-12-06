@@ -101,12 +101,12 @@ class Notifier(private val context: Context, private val db: MessageDb) {
         val history = db.unread(HISTORY_SCAN).filter { it.groupKey() == key }
             .takeLast(Constants.NOTIFY_MAX_LINES).ifEmpty { listOf(msg) }
         val isGroup = history.any { it.src != title }
-        val groupIcon = NotifyFaces.group(context, key, title)
+        val groupIcon = NotifyFaces.group(context, key)
         val people = HashMap<String, Person>()
         // 单聊 (发送者就是会话名) 用会话头像: 服务端给单聊填的就是对方头像 (#147)
         val person = { m: ServerFrame.Msg ->
             people.getOrPut(m.sid ?: m.src) {
-                val icon = if (m.src == title) groupIcon else NotifyFaces.sender(context, m.sid, m.src)
+                val icon = if (m.src == title) groupIcon else NotifyFaces.sender(context, m.sid)
                 Person.Builder().setName(m.src).setKey(m.sid ?: m.src).setIcon(icon).build()
             }
         }

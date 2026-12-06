@@ -78,8 +78,6 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
         g.onSettings = { s ->
             spaces.tabs.apply(s)
             notify.onSettings(s)
-            // 旧版头像只存在设置里 (#142): 账号上没头像时侧栏用它兜底
-            Me.setSettingsAvatar(getApplication(), s.optString("avatar").ifEmpty { null })
         }
         g.onCleared = { key, upTo -> messages.removeAll { it.seq <= upTo && it.groupKey() == key } }
     }

@@ -15,7 +15,7 @@ export type KitEntry = {
 export const UI_KIT: readonly KitEntry[] = [
   { name: "KitPage", use: "整页: 页头 (标题, 说明, 右上动作) 下面放内容; app.page 插槽的外框", avoid: "页面里自己写大标题和背景", nodes: [] },
   { name: "KitBackdrop", use: "特色背景: 单色点阵, 只在页头, 边缘淡出", avoid: "卡片, 列表, 弹层里用; 换成彩色或发光", nodes: [] },
-  { name: "KitAvatar", use: "人, Agent, 群, 工作区 / 项目 / 域的头像: 真头像 > Agent 品牌 > 人与 Agent 用仓库吉祥物图, 群与工作区 / 项目 / 域只画设的那张, 没设画中性图形 (PLACE_GLYPH); 一律圆形", avoid: "首字, 人形 / 机器人 / 齿轮 / 文件夹图标, 灰圆当头像; 给群与工作区 / 项目 / 域按哈希配吉祥物图", nodes: [] },
+  { name: "KitAvatar", use: "人, Agent, 群, 工作区 / 项目 / 域的头像: 真头像 > Agent 品牌 > 中性图形 (人与 Agent 是 FACE_GLYPH, 群与工作区 / 项目 / 域是 PLACE_GLYPH), 画在琉璃圆里; 一律圆形", avoid: "首字, 别的人形 / 机器人 / 齿轮 / 文件夹图标, 灰圆当头像; 按哈希随机配吉祥物图", nodes: [] },
   { name: "KitBrandMark", use: "品牌徽章 (HX 单色字标), 页头与空页", avoid: "插件界面里画自己的 logo 冒充", nodes: [] },
   { name: "KitBlock", use: "一块区域卡片: 标题, 图标, 计数, 右上动作", avoid: "div 加边框拼卡片; 卡片套卡片", nodes: ["section"] },
   { name: "KitFold", use: "次要信息折叠段: 一行标题加摘要, 点开看全部 (账号, 额度, 进度)", avoid: "次要信息常驻展开", nodes: ["section"] },
@@ -42,6 +42,8 @@ export const KIT_NAMES: readonly string[] = UI_KIT.map((k) => k.name);
 export const PLACE_KINDS = ["workspace", "project", "domain", "group"] as const;
 export type PlaceKind = (typeof PLACE_KINDS)[number];
 export const PLACE_GLYPH: Record<PlaceKind, string> = { workspace: "building-2", project: "layers", domain: "hash", group: "messages-square" };
+// 人与认不出品牌的 Agent 没设头像时的唯一兜底 (#462): 琉璃圆 + 这个人形; 不按哈希配吉祥物, 两端同值 (安卓 KitAvatar.kt FACE_GLYPH)
+export const FACE_GLYPH = "user";
 
 /** 每种插件界面节点都要有对应的 Kit 件; 返回缺了的节点 (协议单测里查)。 */
 export function kitGaps(nodeTypes: readonly ViewNodeType[]): ViewNodeType[] {

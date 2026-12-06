@@ -9,6 +9,8 @@ export const PASSWORD_MAX = 256;
 // 用户名保留大小写, 唯一性与登录都不区分大小写
 export const NAME_RE = /^[A-Za-z0-9_.-]{2,32}$/;
 export const DISPLAY_MAX = 64;
+// 头像 id: PUT /avatars 给的内容哈希
+export const AVATAR_ID = /^[0-9a-f]{8,64}$/;
 export const AUDIT_DEFAULT = 100;
 export const AUDIT_MAX = 500;
 // 登录失败限流 (#321): 同一用户名 + IP, 同一用户名所有 IP 合计, 同一 IP 所有用户名合计; 计数表超过上限时清过期项

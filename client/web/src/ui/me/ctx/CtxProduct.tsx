@@ -3,9 +3,9 @@ import { RadioGroup, RadioGroupCard } from "@hx/ui/ui/radio-group";
 import { KitAvatar } from "../../kit";
 import { PRODUCT_INFO } from "./ctx-model";
 
-/** 产品头像: 认得的画品牌字形, 其他 Agent 是吉祥物。 */
+/** 产品头像: 认得的画品牌字形, 其他 Agent 是中性人形。 */
 export function ProductFace({ product, size = "sm" }: { product: CtxProduct; size?: "sm" | "lg" }) {
-  return <KitAvatar name={PRODUCT_INFO[product].title} agent={PRODUCT_INFO[product].title} seed={product} size={size} />;
+  return <KitAvatar name={PRODUCT_INFO[product].title} agent={PRODUCT_INFO[product].title} size={size} />;
 }
 
 /** 颁发第一步: 接入什么 (#413), 一张卡一个产品。 */

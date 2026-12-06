@@ -33,7 +33,6 @@ import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.KitQuiet
-import com.hengxin.aioa.kit.BrandAvatar
 import com.hengxin.aioa.kit.META_LEAD
 import com.hengxin.aioa.kit.brandOf
 import com.hengxin.aioa.kit.MetaChevron
@@ -50,8 +49,6 @@ import com.hengxin.aioa.ui.SourceItem
 import com.hengxin.aioa.ui.SourcesPage
 import com.hengxin.aioa.ui.SourcesScreen
 import com.hengxin.aioa.Constants
-import com.hengxin.aioa.ui.cloudagent.AvatarImage
-import com.hengxin.aioa.ui.cloudagent.avatarIndex
 import com.hengxin.aioa.ui.bus.CLOUD_TITLE
 import com.hengxin.aioa.ui.bus.hasCloudSpace
 import com.hengxin.aioa.ui.chat.ChatAvatar
@@ -179,7 +176,7 @@ private fun AgentEntries(chat: ChatModel, onTasks: (() -> Unit)?, onCloud: (() -
     val running = chat.feed.tasks.values.count { it.state == Constants.TASK_RUNNING }
     MetaGroup {
         onTasks?.let { MetaRow(TASKS_TITLE, if (running > 0) "$running 个运行中" else "任务, 定时与待回答", lead = { GlassGlyph("list-checks") }, end = { MetaChevron() }, onClick = it) }
-        cloud?.let { MetaRow(CLOUD_TITLE, "云端账号与对话", lead = { AvatarImage(avatarIndex(CLOUD_TITLE), META_LEAD) }, end = { MetaChevron() }, onClick = it) }
+        cloud?.let { MetaRow(CLOUD_TITLE, "云端账号与对话", lead = { com.hengxin.aioa.kit.KitAvatar(CLOUD_TITLE, META_LEAD) }, end = { MetaChevron() }, onClick = it) }
     }
 }
 
@@ -202,11 +199,11 @@ private fun Empty(text: String, action: String?, run: () -> Unit) {
     }
 }
 
-/** Agent 头像: 认得出品牌画品牌, 否则吉祥物 (#256 不画通用机器人图标)。 */
+/** Agent 头像: 认得出品牌画品牌, 否则中性人形 (#256 #462, KitAvatar)。 */
 @Composable
 internal fun AgentFace(name: String, key: String, size: Dp = META_LEAD) {
     val brand = brandOf(name, key)
-    if (brand != null) BrandAvatar(brand, size) else AvatarImage(avatarIndex(key), size)
+    com.hengxin.aioa.kit.KitAvatar(key, size, brand = brandOf(name, key))
 }
 
 @Composable

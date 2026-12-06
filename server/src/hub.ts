@@ -87,6 +87,7 @@ import { type Attachment, Sockets, aidOf, attOf, foregroundOn, sendFrame } from 
 import { EventStore, groupOf } from "./store";
 import { RoomStore } from "./rooms";
 import { profileChanged } from "./api-rooms";
+import { adoptSettingsAvatar } from "./accounts/legacy-avatar";
 import { chatBacklog, chatConnected, mayListen, typingFrom } from "./api-presence";
 import { Presence } from "./presence";
 import { memberKey } from "./member";
@@ -158,7 +159,7 @@ export class Hub extends DurableObject<Env> {
     this.core = { env, store, presence, registry, config, prompts: config.prompts, pipeline, agents, metrics, sockets, spaces, chats, rooms, ...projectParts(sql, storage, () => this.core, () => users.ownerId(), pipeline), ...ctxParts(sql, ctx, () => this.core, pipeline), webpush, files, migrator: new Migrator(storage, files, this.timers), ...parts, mail: new MailStore(sql), tr: new TranslateStore(sql), l2a: attachPlugins(pipeline, env, sql, storage, this.timers, () => this.core), market: new Market(env.PLUGIN_MARKET, sql, () => marketToken(this.core)), users, terms, agentGui, checkPassword, dbSize: () => sql.databaseSize, meter: this.meter };
     wireHomes(this.core);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING_TEXT, PONG_TEXT));
-    void ctx.blockConcurrencyWhile(() => migrateGroupIds(this.core, sql, (fn) => storage.transactionSync(fn)).then(() => migrateProjects(this.core, sql, (fn) => storage.transactionSync(fn), () => this.acct().dir.users())).then(() => this.core.prompts.load()));
+    void ctx.blockConcurrencyWhile(() => migrateGroupIds(this.core, sql, (fn) => storage.transactionSync(fn)).then(() => migrateProjects(this.core, sql, (fn) => storage.transactionSync(fn), () => this.acct().dir.users())).then(() => this.core.prompts.load()).then(() => adoptSettingsAvatar(this.acct(), () => this.core.config.settings())));
   }
 
   // 长连接上的人: 主人或子号; 子号查不到账号时当成没有任何群的成员

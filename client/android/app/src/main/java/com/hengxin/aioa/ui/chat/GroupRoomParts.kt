@@ -101,13 +101,10 @@ internal class GroupHandler(
     override fun onReachTop() = g.loadOlder()
     override fun onQuote(id: String) { seqOf(id)?.let(g::jumpTo) }
 
-    // 主人给发送者设的图片或成员头像: 有就用 App 的头像件, 否则组件库默认 (Agent 品牌 / 吉祥物)
-    override fun avatar(who: Who): (@Composable (Dp) -> Unit)? {
-        if (who.isMe) return null
-        val face = Senders.avatarOf(who.id) ?: faces[who.id]
-        if (face == null) return null
-        return { size: Dp -> SenderFace(who.id, who.name, size, avatar = face) }
-    }
+    // 每条都由 App 画 (#462): 自己是账号头像, 别人是主人设的图 > 成员头像 > 品牌 > 中性人形; 不落回组件库只认 id 的默认
+    override fun avatar(who: Who): (@Composable (Dp) -> Unit) =
+        if (who.isMe) { size: Dp -> SelfAvatar(size) }
+        else { size: Dp -> SenderFace(who.id, who.name, size, avatar = faces[who.id], agent = who.kind == com.hengxin.aioa.kit.WhoKind.Agent) }
 
     override fun content(msg: ChatMsg): (@Composable (Color) -> Unit)? {
         gr.pendingOf[msg.id]?.let { p ->

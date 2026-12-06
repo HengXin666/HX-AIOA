@@ -4,7 +4,7 @@ import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.MetaGroup
 import com.hengxin.aioa.kit.MetaRow
-import com.hengxin.aioa.kit.MascotAvatar
+import com.hengxin.aioa.kit.KitAvatar
 import com.hengxin.aioa.kit.SectionTitle
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -161,7 +161,7 @@ internal fun RecentRuns(runs: List<CaRun>, list: CaAccountList, onOpen: (CaRun) 
             val who = list.accounts.firstOrNull { it.id == r.accountId }?.label ?: r.accountId ?: "云端"
             MetaRow(
                 who, r.text,
-                lead = { r.accountId?.let { AccountAvatar(it, ROW_AVATAR.dp, runMood(r.status)) } ?: MascotAvatar(who, ROW_AVATAR.dp) },
+                lead = { r.accountId?.let { AccountAvatar(it, ROW_AVATAR.dp, runMood(r.status)) } ?: KitAvatar(who, ROW_AVATAR.dp) },
                 end = { SoftTag(RUN_TEXT[r.status] ?: r.status, runColor(r.status)) },
                 onClick = { onOpen(r) },
             )
