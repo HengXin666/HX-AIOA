@@ -157,6 +157,7 @@ export function render(): string {
     "",
     "- 发: 服务端插件用 `ctx.notify(uid, { text, title?, open?, route?, key?, live?, actions?, at? })` 往这个账号的本插件通知群发一条 (主人是插件群, 子号是自己的 `self:` 群), 推送走宿主。",
     '- 例: `await ctx.notify(uid, { text: "回复好了", open: { to: "plugin", plugin: ctx.id, path: [gatewayId, accountId] } })`。',
+    "- 插件挂了多个 `app.page` 时, `path` 第一段写挂载 id 就直达那一页, 余下的段交给那一页。",
     "- 宿主校验: `plugin` 目标只能是插件自己 (`ctx.id`), 否则抛错; `path` 至多 8 段, 每段至多 256 字; `url` 只收 https。",
     "- 落地: 消息写 `data.open` 与 `data.url = navHref(open)` (旧客户端只认 url); Web Push payload 带 `open` 与 `url`; 小米推送 `payload` 是 JSON `{text, open, url}`; WxPusher 只有文字。",
     "- Web 地址: chat `/#/c/<群>[/<seq>]`, plugin `/#/plugins/<插件 id>/<段...>` (各段 encodeURIComponent), agent-gui `/#/agent/gui/<主机>/<会话>`, url 原样; `parseNavHref` 反解。",
