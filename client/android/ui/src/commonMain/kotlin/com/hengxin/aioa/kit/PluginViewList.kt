@@ -41,7 +41,7 @@ private fun PvRowItem(r: PvRow, divider: Boolean, indent: Int = 0) {
     val openable = canOpen(r)
     KitRow(
         r.title, r.note ?: r.subtitle.orEmpty(), divider = divider, indent = indent, dim = r.dim,
-        value = r.value ?: NO_VALUE, valueTone = kitTone(r.tone), tags = r.badges.map { KitTag(it.text, kitTone(it.tone).takeIf { t -> t != KitTone.Default } ?: KitTone.Muted) },
+        value = r.value ?: NO_VALUE, valueTone = kitTone(r.tone), tags = r.badges.map { KitTag(it.text, kitTone(it.tone).takeIf { t -> t != KitTone.Default } ?: KitTone.Muted, it.live) },
         facts = facts(r.facts), open = if (openable) open else null, onClick = if (openable) ({ open = !open }) else null,
     ) { PvRowOpen(r) }
 }

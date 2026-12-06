@@ -8,9 +8,13 @@ import { PluginPage } from "../pview/Slot";
 import { SpaceBoard } from "./SpaceBoard";
 
 // #/plugins/<插件 id>/<段...> (跳转目标 plugin, core/nav.ts): 先找插件挂到 app.page 的页面, 再找它的组件空间 widgets:<插件 id>;
-// 余下的段交给插件界面 (onNavPath)。空间用完就把段从地址去掉, 页面的段留着当插槽 ctx.path
-export function PluginRoute({ plugin, rest, list, ready }: { plugin: string; rest: string[]; list: SpaceWithState[]; ready: boolean }) {
-  const page = useMounts("app.page").find((m) => m.plugin === plugin);
+// 余下的段交给插件界面 (onNavPath)。空间用完就把段从地址去掉, 页面的段留着当插槽 ctx.path;
+// 插件挂了多个页面时, 第一段是其中一个挂载 id 就打开那一页 (如通知直达活动页)
+export function PluginRoute({ plugin, rest: all, list, ready }: { plugin: string; rest: string[]; list: SpaceWithState[]; ready: boolean }) {
+  const pages = useMounts("app.page").filter((m) => m.plugin === plugin);
+  const named = pages.find((m) => m.id === all[0]);
+  const page = named ?? pages[0];
+  const rest = named ? all.slice(1) : all;
   const space = list.find((s) => s.id === WIDGETS_SPACE + plugin);
   const key = rest.join("/");
   useEffect(() => {

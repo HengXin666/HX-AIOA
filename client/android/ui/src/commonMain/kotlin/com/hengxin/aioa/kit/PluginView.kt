@@ -4,7 +4,7 @@ package com.hengxin.aioa.kit
 data class PvTime(val at: Long, val fmt: String, val label: String? = null)
 data class PvAction(val call: String, val label: String, val args: Map<String, Any> = emptyMap(), val confirm: String? = null, val tone: String? = null, val icon: String? = null)
 data class PvCell(val label: String, val value: String? = null, val time: PvTime? = null, val tone: String? = null)
-data class PvBadge(val text: String, val tone: String? = null)
+data class PvBadge(val text: String, val tone: String? = null, val live: Boolean = false)
 data class PvLink(val label: String, val url: String)
 data class PvOption(val value: String, val label: String)
 data class PvField(

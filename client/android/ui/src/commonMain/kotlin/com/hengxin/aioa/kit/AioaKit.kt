@@ -172,7 +172,7 @@ fun KitRow(
                     value?.let { Text(it, valueTone.color(), 15, weight = FontWeight.SemiBold) }
                     open?.let { Chevron(it) }
                 }
-                if (tags.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { tags.forEach { SoftTag(it.text, it.tone.color(c.textSecondary)) } }
+                if (tags.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { tags.forEach { t -> KitTagChip(t, t.tone.color(c.textSecondary)) } }
             },
             subContent = if (facts.isNotEmpty()) ({ KitFacts(facts) }) else null,
             extra = if (open == true && detail != null) detail else null,
@@ -242,5 +242,15 @@ fun KitSteps(i: Int, n: Int, modifier: Modifier = Modifier, label: String? = nul
             label?.let { Spacer(Modifier.width(8.dp)); Text(it, c.textSecondary, BODY_SP, Modifier.weight(1f)) }
         }
         ProgressBar(if (n > 0) i.toFloat() / n else 0f)
+    }
+}
+
+/** 一个标签; live 时前面一个跳动的圆点。 */
+@Composable
+fun KitTagChip(t: KitTag, color: Color) {
+    if (!t.live) return SoftTag(t.text, color)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        LiveDot(color, 6.dp)
+        SoftTag(t.text, color)
     }
 }

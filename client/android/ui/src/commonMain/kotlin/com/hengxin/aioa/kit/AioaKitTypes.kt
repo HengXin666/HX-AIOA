@@ -32,7 +32,8 @@ data class KitStat(val value: String, val label: String, val tone: KitTone = Kit
 
 /** 行尾小标签。 */
 @Immutable
-data class KitTag(val text: String, val tone: KitTone = KitTone.Muted)
+// live: 圆点跳动, 表示正在进行
+data class KitTag(val text: String, val tone: KitTone = KitTone.Muted, val live: Boolean = false)
 
 /** 一个标签页。 */
 @Immutable

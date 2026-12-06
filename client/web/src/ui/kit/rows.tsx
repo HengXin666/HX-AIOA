@@ -11,11 +11,11 @@ const MUTED = "text-xs text-muted-foreground";
 // 次行是拿来比较的一行 (史低 / 目标), 两行内不截断
 const SUB_LINES = 2;
 
-export type KitBadge = { text: string; tone?: KitTone };
+export type KitBadge = { text: string; tone?: KitTone; live?: boolean };
 
 function Badges({ items }: { items?: KitBadge[] }) {
   return items?.map((b, i) => (
-    <Badge key={`${b.text}-${i}`} variant="outline" dot={KIT_BADGE[b.tone ?? "muted"]}>
+    <Badge key={`${b.text}-${i}`} variant="outline" dot={KIT_BADGE[b.tone ?? "muted"]} live={b.live}>
       {b.text}
     </Badge>
   ));

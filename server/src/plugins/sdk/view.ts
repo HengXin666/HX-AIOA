@@ -25,7 +25,7 @@ type Node<K extends ViewNode["t"]> = Extract<ViewNode, { t: K }>;
  * 整页先看 recipes (列表页, 分组看板, 状态段), 单测用 "@hx-aioa/server/testing" 的 expectView。
  */
 export const ui = {
-  /** 整个界面; refresh.data: 本插件 pdata 变了就重取, everySec: 定时重取 (不小于 10, 总览卡片不小于 60); kpi: 铃铛数据道小看板的重点数字, 至多 4 格。 */
+  /** 整个界面; refresh.data: 本插件 pdata 变了就重取, everySec: 定时重取 (不小于 5, 总览卡片不小于 60); kpi: 铃铛数据道小看板的重点数字, 至多 4 格。 */
   view: (nodes: ViewNode[], opt: { title?: string; refresh?: ViewRefresh; kpi?: ViewKpi[] } = {}): PluginView => ({ v: VIEW_VERSION, nodes, ...opt }),
   /** 一块区域 (KitBlock); fold: 次要信息默认收起 (KitFold), 只露标题与 summary 一行 (账号, 额度, 进度都该 fold)。 */
   section: (title: string | undefined, nodes: ViewNode[], opt: Opt<Pick<Node<"section">, "summary" | "fold">> = {}): Node<"section"> => ({ t: "section", ...(title ? { title } : {}), ...opt, nodes }),
@@ -58,7 +58,8 @@ export const ui = {
   empty: (text: string, tone?: ViewTone): Node<"empty"> => ({ t: "empty", text, ...(tone ? { tone } : {}) }),
   /** 动作: call 回到本插件 views 的 act; icon 只用 UI_ICONS 里的名字。 */
   action: (call: string, label: string, opt: Opt<ViewAction> = {}): ViewAction => ({ call, label, ...opt }),
-  badge: (text: string, tone?: ViewTone): ViewBadge => ({ text, ...(tone ? { tone } : {}) }),
+  /** 标签; live: 圆点跳动 (正在进行)。 */
+  badge: (text: string, tone?: ViewTone, live?: boolean): ViewBadge => ({ text, ...(tone ? { tone } : {}), ...(live ? { live } : {}) }),
   /** 一格数据 (stats / kv / 行的 facts 共用)。 */
   cell: (label: string, value: string, tone?: ViewTone): ViewCell => ({ label, value, ...(tone ? { tone } : {}) }),
   time: (at: number, fmt: ViewTimeFmt): ViewTime => ({ at, fmt }),
