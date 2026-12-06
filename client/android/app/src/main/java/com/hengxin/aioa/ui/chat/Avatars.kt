@@ -18,17 +18,15 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import com.hengxin.aioa.kit.brandOf
+import com.hengxin.aioa.data.AvatarFiles
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.net.ApiCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
-import java.io.File
 
-// 头像按内容哈希命名, 永不变: 内存 LRU + 磁盘文件, 只在本地没有时下载一次
+// 头像按内容哈希命名, 永不变: 内存 LRU + 磁盘文件 (AvatarFiles), 只在本地没有时下载一次
 object Avatars {
-    private const val DIR = "avatars"
-    private const val PATH = "api/v1/avatars"
     private const val MEM_ITEMS = 64
     private const val SIDE = 256
     private const val MAX_DECODE = 2048
@@ -46,18 +44,16 @@ object Avatars {
     /** 换掉的旧头像: 没人引用且一个月没用过的文件删掉。 */
     fun prune(context: Context, keep: Set<String>) {
         val cutoff = System.currentTimeMillis() - PRUNE_AGE_MS
-        File(context.filesDir, DIR).listFiles()?.forEach { if (it.name !in keep && it.lastModified() < cutoff) it.delete() }
+        AvatarFiles.dir(context).listFiles()?.forEach { if (it.name !in keep && it.lastModified() < cutoff) it.delete() }
     }
 
     suspend fun load(context: Context, id: String): ImageBitmap? = mem.get(id) ?: withContext(Dispatchers.IO) {
-        val f = File(File(context.filesDir, DIR).apply { mkdirs() }, id)
-        val bytes = if (f.exists()) f.readBytes() else ApiCache.bytes(context, listOf(PATH, id))?.also { f.writeBytes(it) }
-        bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap()?.also { mem.put(id, it) }
+        AvatarFiles.bytes(context, id)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap()?.also { mem.put(id, it) }
     }
 
     /** 自己刚传上去的图 (#142 自选图标): 直接存进本地, 显示时不用再下载一次。 */
     fun put(context: Context, id: String, bytes: ByteArray) {
-        File(File(context.filesDir, DIR).apply { mkdirs() }, id).writeBytes(bytes)
+        AvatarFiles.file(context, id).writeBytes(bytes)
     }
 
     /** 读入选中的图片: 按 EXIF 摆正, 长边先降到 2048px 以内, 免得大图撑爆内存。 */
@@ -105,7 +101,7 @@ object Avatars {
 
     /** 进度与后台续传见 [AvatarUploads], 页面不直接调这里。 */
     suspend fun upload(context: Context, data: ByteArray, onProgress: ((Long, Long) -> Unit)? = null): Result<String> = withContext(Dispatchers.IO) {
-        val r = ApiCache.upload(context, listOf(PATH), data, MIME, onProgress)
+        val r = ApiCache.upload(context, listOf(AvatarFiles.PATH), data, MIME, onProgress)
         r.body?.optString("id")?.ifEmpty { null }?.let { Result.success(it) } ?: Result.failure(com.hengxin.aioa.net.ApiFailure(r.error ?: "上传失败", r.kind ?: com.hengxin.aioa.net.ErrKind.OTHER))
     }
 }
