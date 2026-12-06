@@ -94,7 +94,7 @@ fun SenderAvatar(msg: ServerFrame.Msg, size: Dp, modifier: Modifier = Modifier, 
     SenderFace(msg.sid, Names.of(msg), size, modifier, avatar)
 
 /**
- * 发送者头像 (#462, 两端同源): 主人给发送者设的图 > 账号上的头像 (avatar 由调用方给; 没给时自己读 [Me.face], 别人读打开群时记下的成员头像 [AvatarIndex]) > Agent 品牌 > 中性人形。
+ * 发送者头像 (#462, 两端同源): 主人给发送者设的图 > 账号上的头像 (avatar 由调用方给; 没给时自己读 [Me.face], 别人读打开群时记下的成员头像 [AvatarIndex], 没记下的按批问服务端 [UserFaces]) > Agent 品牌 > 中性人形。
  * agent 为群 Agent: 有图片用圆角方块 (只有真人照片是圆的); 红线: 不画首字, 机器人等占位, 不按哈希配吉祥物。
  */
 @Composable
@@ -104,7 +104,7 @@ fun SenderFace(sid: String?, name: String, size: Dp, modifier: Modifier = Modifi
     val mine = sid != null && Me.uid?.let { MentionOps.USER_PREFIX + it } == sid
     val known = Senders.avatarOf(sid) ?: avatar ?: self.takeIf { mine }
     val img by androidx.compose.runtime.produceState(known?.let { Avatars.cached(it) }, known, sid) {
-        val id = known ?: sid?.takeIf { !agent && !mine }?.let { withContext(Dispatchers.IO) { AvatarIndex.sender(context, it) } }
+        val id = known ?: sid?.takeIf { !agent && !mine }?.let { withContext(Dispatchers.IO) { AvatarIndex.sender(context, it) ?: UserFaces.of(context, it) } }
         value = id?.let { Avatars.load(context, it) }
     }
     val bmp = img

@@ -13,7 +13,7 @@ object AvatarIndex {
     private const val GROUP = "g"
     private const val SENDER = "s"
     private const val MEMBER = "u"
-    // 群成员头像只在打开某个群时拉到, 只增不减, 超过上限丢最早记下的
+    // 群成员头像在打开某个群时拉到, 没记下的人由 UserFaces 按批问服务端 (#465); 只增不减, 超过上限丢最早记下的
     private const val MEMBER_MAX = 500
     private val lock = Any()
 
