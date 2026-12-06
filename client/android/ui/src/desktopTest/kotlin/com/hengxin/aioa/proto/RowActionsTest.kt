@@ -51,7 +51,7 @@ class RowActionsTest {
     }
 
     @Test
-    fun 域像群的文件夹_管理员能在里面建群与移入群_群能移到域() {
+    fun 域像群的文件夹_管理员能在里面建群与移入群_群能挪到域里() {
         // #461: 域相当于一个群的文件夹
         val d = DomainFacts(unread = 0, canNotify = true, muted = false, manage = true).menu()
         assertTrue(d.containsAll(listOf(RowAct.NEW_CHAT_HERE, RowAct.MOVE_IN)))
