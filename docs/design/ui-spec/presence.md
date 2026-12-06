@@ -372,7 +372,7 @@ d) 插件视图 (`plugin-view.ts`):
 - `section` 增加可选 `id` (现在行, 树节点, 标签, 表单有 id, section 没有); 没有 id 的节点刷新时只做 `U.fade` / `U.instant`, 不做出现与消失。
 - `PluginView` 增加 `quiet?: true` (整页刷新一律瞬时, 适合高频轮询)。
 - `ViewReply` 增加 `focus?: string` (动作完成后定位到新加的那行) 与 `flash?: string[]` (最多 3 个 id)。
-- 刷新对比规则 (客户端): 按 id 对比前后两版, 新 id `A.insert`, 没了的 id Remote `X.fade`, 同 id 的 `value` 数字变化 `U.roll`, 其它字段变化 `U.fade`, `tone` 变化 `U.tint`; 首次渲染不对比。`refresh.everySec` 下限本就是 `MIN_VIEW_POLL_S` (10)。
+- 刷新对比规则 (客户端): 按 id 对比前后两版, 新 id `A.insert`, 没了的 id Remote `X.fade`, 同 id 的 `value` 数字变化 `U.roll`, 其它字段变化 `U.fade`, `tone` 变化 `U.tint`; 首次渲染不对比。`refresh.everySec` 下限本就是 `MIN_VIEW_POLL_S` (5)。
 
 e) 群 Agent 执行状态 (`presence.ts`, 即 `ia.md` G7): 不另起推送帧, 在现有 `PresenceFrame` 上加一组 `working`, 让 §2.2 的状态胶囊不只服务云 Agent; 群关了 "正在输入" (`hideTyping`) 时一并不推。
 

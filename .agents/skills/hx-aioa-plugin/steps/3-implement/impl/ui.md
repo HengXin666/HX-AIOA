@@ -69,7 +69,7 @@ export default defineServerPlugin({
 | `note` | 次行的一句话说明 (不要拼数字, 数字放 facts) |
 | `facts` | 次行的一排小事实 `[{ label, value, tone? }]`, 如史低, 目标价, 字数, 更新时间 (time) |
 | `value / tone` | 右侧当前值与它的语义色 |
-| `badges` | 右侧标签 `[{ text, tone? }]`, 如 置顶, 到价, 已停用 |
+| `badges` | 右侧标签 `[{ text, tone?, live? }]`, 如 置顶, 到价, 已停用; `live` 圆点跳动, 表示正在进行 (如 Agent 在干活) |
 | `dim` | 整行变淡 (停用的项) |
 | `delta` | 变化 `{ text, tone? }`, 点开后显示 |
 | `time` | 时刻 `{ at, fmt, label? }`, 点开后显示 |
