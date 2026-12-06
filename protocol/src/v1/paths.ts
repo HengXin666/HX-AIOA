@@ -42,6 +42,11 @@ export const PATH_GITHUB_HISTORY = `${API_V1}/github/repos/{owner}/{name}/histor
 export const PATH_ME_GITHUB = `${API_V1}/me/github`;
 // #189: 个人信息页, 主人和成员都能看任一账号
 export const PATH_USER_PROFILE = `${API_V1}/users/{id}/profile`;
+// #465: 一批账号的头像 (?ids=a,b), 只回有头像的, 可见范围同个人信息页; 没打开过的群里的人也画得出真头像
+export const PATH_USER_FACES = `${API_V1}/users/faces`;
+export const QUERY_IDS = "ids";
+export const USER_FACES_MAX = 100;
+export type UserFaces = { faces: Record<string, string> };
 export const PATH_FILES = `${API_V1}/files`;
 // 迁移任务 (主人): GET 状态, POST { to } 开始, DELETE 停止
 export const PATH_FILES_MIGRATE = `${API_V1}/files/migrate`;
