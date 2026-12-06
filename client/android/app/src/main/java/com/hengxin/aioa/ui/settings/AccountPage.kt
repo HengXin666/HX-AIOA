@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.net.ApiCache
 import com.hengxin.aioa.net.ErrKind
 import com.hengxin.aioa.ui.ErrorNote
 import com.hengxin.aioa.ui.chat.AvatarUploads
@@ -102,13 +101,6 @@ fun AccountPage(model: SettingsModel, onChanged: () -> Unit, onBack: (() -> Unit
 
     LaunchedEffect(session?.session) {
         if (session == null) return@LaunchedEffect
-        withContext(Dispatchers.IO) {
-            ApiCache.get(context, "settings", listOf(Constants.SETTINGS_PATH)) { body, _ ->
-                val s = body.optJSONObject("settings")
-                val id = s?.optString(SETTING_AVATAR)?.takeIf { !s.isNull(SETTING_AVATAR) && it.isNotEmpty() }
-                withContext(Dispatchers.Main) { com.hengxin.aioa.data.Me.setSettingsAvatar(app, id) }
-            }
-        }
         val r = withContext(Dispatchers.IO) { Api.call(context, GET, listOf(Constants.ME_PATH)) }
         r.body?.optJSONObject("user")?.let { u -> com.hengxin.aioa.data.Me.setAvatar(app, u.optString(SETTING_AVATAR).takeIf { !u.isNull(SETTING_AVATAR) && it.isNotEmpty() }) }
         val arr = r.body?.optJSONArray("devices")

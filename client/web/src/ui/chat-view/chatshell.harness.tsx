@@ -27,12 +27,15 @@ const ev = (uid: string, title: string, at: number, extra: Record<string, unknow
   data: { title, severity: "info" },
   ...extra,
 });
+const NO_FACE = "u_xy";
+const MEMBERS = MOCK_USERS.filter((u) => [MOCK_ME, "u_xm", "u_xh", NO_FACE, "u_lw"].includes(u.id));
 const MESSAGES = [
   ev("u_lw", "下周评审的需求清单我放到群公告了, 大家先过一遍", 42),
   ev("u_xm", "收到, 我把登录改版那条拆成两期", 38),
   ev("u_xm", "第一期只做扫码登录, 第二期再接企业微信", 37),
   ev(MOCK_ME, "可以, 两期都写上验收标准, 评审时逐条过", 30),
   ev("u_xh", "交互稿今晚更新, 列表页的比例按电脑宽度重新排了", 12, { reply: { seq: 202, id: "e202", src: "小明", text: "收到, 我把登录改版那条拆成两期" } }),
+  ev(NO_FACE, "我还没设头像", 8),
   ev(MOCK_ME, "好, 截图发群里看看", 6),
 ];
 
@@ -40,7 +43,8 @@ mockApi(MOCK_USERS[0]!, (path, init, url) => {
   if (path.startsWith(AVATAR_BASE)) return mockAvatar(decodeURIComponent(path.slice(AVATAR_BASE.length)));
   if (path === PATH_SETTINGS) return { settings: {} };
   if (path.includes(`/chats/${CH}/messages`)) return { messages: MESSAGES, head: seq };
-  if (path.includes(`/chats/${CH}/members`)) return { members: MOCK_USERS.slice(0, 5).map((u) => ({ id: u.id, name: u.name, display: u.display, role: "member", joined: MOCK_NOW })) };
+  // 与服务端 brief 同形: 设了头像才带 avatar; 小雨没设头像 (#462 看中性人形)
+  if (path.includes(`/chats/${CH}/members`)) return { members: MEMBERS.map((u) => ({ id: u.id, name: u.name, display: u.display, role: "member", joined: MOCK_NOW, ...(u.id === NO_FACE ? {} : { avatar: u.avatar }) })) };
   const r = adminRoute(path, init, url);
   if (r === undefined && (init?.method === "PUT" || init?.method === "PATCH")) return {};
   return r;

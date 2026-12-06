@@ -18,7 +18,7 @@ object MentionOps {
     /** 先全体, 再 Agent, 再真人; 单聊没有全体与 Agent (#133), 自己不在里面。 */
     fun candidates(meta: ChatMeta?, members: List<RoomMember>, me: String?): List<MentionTarget> {
         val dm = meta?.isDm == true
-        val all = if (dm || meta == null || !meta.shared) emptyList() else listOf(MentionTarget(Mentions.ALL, ALL_LABEL, "${meta.members} 人", MentionKind.All))
+        val all = if (dm || meta == null || !meta.shared) emptyList() else listOf(MentionTarget(Mentions.ALL, ALL_LABEL, "${meta.members} 人", MentionKind.All, avatar = meta.avatar))
         val agents = if (dm) emptyList() else meta?.agents.orEmpty().map(::agentTarget)
         val people = members.filter { it.id != me }.map { MentionTarget(it.id, it.display.ifEmpty { it.name }, roleLabel(it.role), sid = USER_PREFIX + it.id, avatar = it.avatar) }
         return all + agents + people

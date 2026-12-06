@@ -37,7 +37,7 @@ fun iconLabel(icon: String): String = ICON_LABELS[icon] ?: FALLBACK
 
 /**
  * 把一块图标按钮在无障碍树里收成一个按钮: 读 label, 双击执行 onClick; 里面的图标不再单独被读。
- * keepChildren: 里面的节点只并进来不清掉 (头像: 测试要认出画的是账号头像还是吉祥物), 里面不能有会被读的字。
+ * keepChildren: 里面的节点只并进来不清掉 (头像: 测试要认出画的是账号头像还是兜底图形), 里面不能有会被读的字。
  */
 fun Modifier.iconButton(label: String, onClick: () -> Unit, keepChildren: Boolean = false): Modifier {
     val set: SemanticsPropertyReceiver.() -> Unit = { role = Role.Button; contentDescription = label; onClick { onClick(); true } }

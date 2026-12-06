@@ -70,9 +70,6 @@ import com.hengxin.aioa.ui.ListDialogs
 import com.hengxin.aioa.ui.ListEntry
 import com.hengxin.aioa.ui.chat.GroupAvatar
 import com.hengxin.aioa.ui.chat.rememberSelfPhoto
-import com.hengxin.aioa.ui.chat.selfMascotKey
-import com.hengxin.aioa.ui.cloudagent.AvatarImage
-import com.hengxin.aioa.ui.cloudagent.avatarIndex
 import com.hengxin.aioa.ui.listTime
 import com.hengxin.aioa.ui.settings.SettingsPage
 import kotlinx.coroutines.delay
@@ -94,7 +91,7 @@ private fun NeedFace(n: Need, size: Dp) {
     when {
         n is Need.AtMe -> GroupAvatar(n.row.key, n.row.meta, size)
         brand != null -> BrandAvatar(brand, size)
-        else -> AvatarImage(avatarIndex(n.id), size)
+        else -> com.hengxin.aioa.kit.KitAvatar(n.id, size, brand = brand)
     }
 }
 
@@ -135,7 +132,7 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
         running.map { t ->
             val brand = brandOf(t.agent, t.title)
             ActivityItem("task:${t.id}", t.title, t.progress?.let { "${(it * PERCENT).toInt()}%" }.orEmpty(), t.progress?.toFloat(), { open(BusPage(BusPage.Kind.AGENTS)) }) { size ->
-                if (brand != null) BrandAvatar(brand, size) else AvatarImage(avatarIndex(t.agent), size)
+                com.hengxin.aioa.kit.KitAvatar(t.agent, size, brand = brand)
             }
         }
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -150,7 +147,7 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
     }
     CompositionLocalProvider(LocalLiuli provides true) { Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().glassBackdrop(backdrop, CONTENT_LAYER)) {
-            HomeTopBar(view.titleOf(project), { open(BusPage.Me) }, rememberSelfPhoto(), selfMascotKey, overline = view.workspaceOf(project), lead = entered?.let { p -> { WsFace(p.icon.orEmpty(), p.name, TOP_FACE) } })
+            HomeTopBar(view.titleOf(project), { open(BusPage.Me) }, rememberSelfPhoto(), Me.label, overline = view.workspaceOf(project), lead = entered?.let { p -> { WsFace(p.icon.orEmpty(), p.name, TOP_FACE) } })
             Box(Modifier.padding(horizontal = PAGE_MARGIN)) { SearchCapsule("搜索会话, 文件, 指令", onSearch) }
             if (!chat.online && chat.loaded) Offline(chat)
             val err = g.error ?: g.directory.error ?: g.tags.error

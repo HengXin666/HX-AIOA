@@ -1,4 +1,4 @@
-// HX-UI: 无对应件。Agent 头像: 品牌或吉祥物 (KitAvatar); 在跑时套一道贴身的行星光环。
+// HX-UI: 无对应件。Agent 头像: 品牌或中性人形 (KitAvatar); 在跑时套一道贴身的行星光环。
 package com.hengxin.aioa.kit
 
 import androidx.compose.animation.core.Animatable
@@ -47,7 +47,7 @@ private const val RX = .56f   // 环的横半径 / 头像直径: 只比头像宽
 private const val RY = .15f
 
 /**
- * Agent 头像 (#394): 品牌头像, 认不出时吉祥物 (KitAvatar), 圆形, 不画通用机器人脸。running: 套一道贴身的行星光环; 否则静止, 不带环。
+ * Agent 头像 (#394): 品牌头像, 认不出时中性人形 (KitAvatar), 圆形, 不画通用机器人脸。running: 套一道贴身的行星光环; 否则静止, 不带环。
  * 光环只比头像宽出约 6%, 后半圈藏在头像后面, 前半圈压在脸上, 靠遮挡出层次。
  */
 @Composable

@@ -9,43 +9,51 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Shader
 import android.util.LruCache
+import androidx.core.graphics.PathParser
 import androidx.core.graphics.drawable.IconCompat
 import com.hengxin.aioa.data.AvatarIndex
 import java.io.File
 
 /**
  * 通知里的圆形头像 (#151), 运行在 :link 进程: 头像 id 查 [AvatarIndex], 图片读界面进程的磁盘缓存;
- * 本地没有就用组件库自带的吉祥物图 (按字节从 assets 读, 不碰 Compose; 与 KitAvatar 同一张), 不画首字, 不为通知联网。
+ * 本地没有就画与 KitAvatar 同一个中性图形 (#462: 群号画群图形, 其余画人形; 用 Canvas 画, 不碰 Compose), 不配吉祥物, 不画首字, 不为通知联网。
  */
 object NotifyFaces {
     // 与 ui/chat/Avatars 的磁盘目录一致
     private const val DIR = "avatars"
     private const val SIDE = 128
     private const val MEM_ITEMS = 32
-    private const val MASCOT_PREFIX = "mascot:"
-    // 与 kit mascotAsset / mascotIndex 同值 (那边依赖 Compose, :link 进程不能引用)
-    private const val MASCOT_ASSET = "composeResources/com.hengxin.aioa.kit.res/drawable/ca_avatar_%02d.webp"
-    private const val MASCOT_COUNT = 12
-    private const val FNV_OFFSET = 0x811C9DC5.toInt()
-    private const val FNV_PRIME = 16777619
-    private const val U32 = 0xFFFFFFFFL
+    private const val GLYPH_PREFIX = "glyph:"
+    // 与 kit KitAvatar 的 FACE_GLYPH ("user") / PlaceKind.GROUP ("messages-square") 同形, lucide 24 格线稿 (LucideIcons.kt)
+    private val FACE_PATHS = listOf("M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2", "M8.0 7.0a4.0 4.0 0 1 0 8.0 0a4.0 4.0 0 1 0 -8.0 0")
+    private val GROUP_PATHS = listOf(
+        "M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z",
+        "M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1",
+    )
+    private const val VIEWPORT = 24f
+    private const val GLYPH_RATIO = 0.5f
+    private const val STROKE = 2f
+    // 通知栏里没有壁纸可透: 琉璃圆取深色底 + 主字色, 与暗色主题的薄涂观感一致
+    private const val GLYPH_BG = 0xFF2A2D35.toInt()
+    private const val GLYPH_INK = 0xFFE8EAF0.toInt()
+    // 服务端分配的数字群号 (协议 isGroupId, 与 ui/chat/Avatars.kt groupPlace 同)
+    private val GROUP_ID = Regex("^[1-9]\\d{0,14}$")
     private val mem = LruCache<String, Bitmap>(MEM_ITEMS)
 
-    /** 群或单聊会话的头像: 群资料头像 > 同名来源的发送者头像 > 吉祥物。 */
-    fun group(context: Context, key: String, title: String): IconCompat =
-        IconCompat.createWithBitmap(bitmap(context, AvatarIndex.group(context, key) ?: AvatarIndex.sender(context, key), key, title))
+    /** 群或单聊会话的头像: 群资料头像 > 同名来源的发送者头像 > 群图形 / 人形。 */
+    fun group(context: Context, key: String): IconCompat =
+        IconCompat.createWithBitmap(bitmap(context, AvatarIndex.group(context, key) ?: AvatarIndex.sender(context, key), GROUP_ID.matches(key)))
 
-    fun sender(context: Context, sid: String?, name: String): IconCompat =
-        IconCompat.createWithBitmap(bitmap(context, sid?.let { AvatarIndex.sender(context, it) }, name, name))
+    fun sender(context: Context, sid: String?): IconCompat =
+        IconCompat.createWithBitmap(bitmap(context, sid?.let { AvatarIndex.sender(context, it) }, false))
 
     /** 头像 id 用来判断会话快捷方式要不要重推。 */
     fun groupAvatarId(context: Context, key: String): String? = AvatarIndex.group(context, key) ?: AvatarIndex.sender(context, key)
 
-    private fun bitmap(context: Context, id: String?, colorKey: String, label: String): Bitmap {
+    private fun bitmap(context: Context, id: String?, group: Boolean): Bitmap {
         id?.let { i -> (mem.get(i) ?: decode(context, i)?.also { mem.put(i, it) })?.let { return it } }
-        val i = mascotIndex(colorKey)
-        val k = MASCOT_PREFIX + i
-        return mem.get(k) ?: mascot(context, i).also { mem.put(k, it) }
+        val k = GLYPH_PREFIX + group
+        return mem.get(k) ?: glyph(group).also { mem.put(k, it) }
     }
 
     private fun decode(context: Context, id: String): Bitmap? = runCatching {
@@ -72,13 +80,23 @@ object NotifyFaces {
         return out
     }
 
-    private fun mascotIndex(seed: String): Int {
-        var h = FNV_OFFSET
-        for (ch in seed) h = (h xor ch.code) * FNV_PRIME
-        return ((h.toLong() and U32) % MASCOT_COUNT).toInt()
+    // 圆底 + 居中线稿, 占边长一半 (同 KitAvatar GLYPH_RATIO)
+    private fun glyph(group: Boolean): Bitmap {
+        val out = Bitmap.createBitmap(SIDE, SIDE, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        canvas.drawCircle(SIDE / 2f, SIDE / 2f, SIDE / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = GLYPH_BG })
+        val off = SIDE * (1 - GLYPH_RATIO) / 2f
+        canvas.translate(off, off)
+        canvas.scale(SIDE * GLYPH_RATIO / VIEWPORT, SIDE * GLYPH_RATIO / VIEWPORT)
+        val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            color = GLYPH_INK
+        }
+        (if (group) GROUP_PATHS else FACE_PATHS).forEach { canvas.drawPath(PathParser.createPathFromPathData(it), ink) }
+        return out
     }
-
-    private fun mascot(context: Context, index: Int): Bitmap =
-        context.assets.open(MASCOT_ASSET.format(index + 1)).use { BitmapFactory.decodeStream(it) }.let(::circle)
 
 }

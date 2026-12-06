@@ -5,14 +5,12 @@ import com.hengxin.aioa.kit.Sheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.MaterialTheme
@@ -30,17 +28,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.hengxin.aioa.kit.BrandAvatar
 import com.hengxin.aioa.kit.brandOf
-import com.hengxin.aioa.ui.cloudagent.AvatarImage
-import com.hengxin.aioa.ui.cloudagent.avatarIndex
+import com.hengxin.aioa.kit.KitAvatar
+import com.hengxin.aioa.data.AvatarIndex
+import com.hengxin.aioa.data.Me
+import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.hengxin.aioa.proto.ServerFrame
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /**
  * 发送者头像 (#123): 主人给来源 (sid) 设的图片头像, 服务端存, chat_sync senders 时重拉;
- * 没设时 Agent 认得出品牌画品牌头像, 其余 (系统来源, 认不出的 Agent, 没照片的人) 画吉祥物。
+ * 没设时 Agent 认得出品牌画品牌头像, 其余 (系统来源, 认不出的 Agent, 没照片的人) 画中性人形 (#462)。
  */
 /** 一个登记过的系统发送者 (#128); agent 为现有群 Agent, gone 为已移出的 Agent (只为旧消息留头像, 设置页不列) (#139)。 */
 data class SenderInfo(
@@ -87,30 +88,28 @@ object Senders {
 /** 消息头像统一尺寸 (#127): 气泡, 收藏, 横幅都用它, 主人设的图片在这个尺寸下也看得清。 */
 val MESSAGE_AVATAR = 40.dp
 
-/** 消息里的发送者头像: 主人设的图片 > Agent 品牌 > 吉祥物。 */
+/** 消息里的发送者头像: 主人设的图片 > 账号头像 > Agent 品牌 > 中性人形。 */
 @Composable
 fun SenderAvatar(msg: ServerFrame.Msg, size: Dp, modifier: Modifier = Modifier, avatar: String? = null) =
     SenderFace(msg.sid, Names.of(msg), size, modifier, avatar)
 
 /**
- * 发送者头像。avatar 为成员资料里的头像 id (真人), 主人给发送者设的图片优先;
- * agent 为群 Agent: 有图片用圆角方块 (只有真人照片是圆的), 没图片时认品牌; 都没有画吉祥物 (红线: 不画首字, 机器人等占位)。
+ * 发送者头像 (#462, 两端同源): 主人给发送者设的图 > 账号上的头像 (avatar 由调用方给; 没给时自己读 [Me.face], 别人读打开群时记下的成员头像 [AvatarIndex]) > Agent 品牌 > 中性人形。
+ * agent 为群 Agent: 有图片用圆角方块 (只有真人照片是圆的); 红线: 不画首字, 机器人等占位, 不按哈希配吉祥物。
  */
 @Composable
 fun SenderFace(sid: String?, name: String, size: Dp, modifier: Modifier = Modifier, avatar: String? = null, agent: Boolean = Names.isAgent(sid)) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val id = Senders.avatarOf(sid) ?: avatar
-    val img by androidx.compose.runtime.produceState(id?.let { Avatars.cached(it) }, id) { value = id?.let { Avatars.load(context, it) } }
-    val bmp = img
-    val brand = if (agent) brandOf(name, sid) else null
-    when {
-        bmp != null -> androidx.compose.foundation.Image(
-            bmp, name, modifier.size(size).clip(if (agent) RoundedCornerShape(size * AGENT_RATIO) else CircleShape),
-            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-        )
-        brand != null -> BrandAvatar(brand, size, modifier)
-        else -> Box(modifier) { AvatarImage(avatarIndex(sid ?: name), size) }
+    val self by Me.face.collectAsState()
+    val mine = sid != null && Me.uid?.let { MentionOps.USER_PREFIX + it } == sid
+    val known = Senders.avatarOf(sid) ?: avatar ?: self.takeIf { mine }
+    val img by androidx.compose.runtime.produceState(known?.let { Avatars.cached(it) }, known, sid) {
+        val id = known ?: sid?.takeIf { !agent && !mine }?.let { withContext(Dispatchers.IO) { AvatarIndex.sender(context, it) } }
+        value = id?.let { Avatars.load(context, it) }
     }
+    val bmp = img
+    if (bmp != null && agent) androidx.compose.foundation.Image(bmp, name, modifier.size(size).clip(RoundedCornerShape(size * AGENT_RATIO)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+    else KitAvatar(sid ?: name, size, modifier, bmp, if (agent) brandOf(name, sid) else null)
 }
 
 private const val AGENT_RATIO = 0.3f

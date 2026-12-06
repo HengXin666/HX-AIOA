@@ -1,13 +1,14 @@
-import { ICON_IMG_PREFIX, ICON_MONO_PREFIX, PLACE_GLYPH, isGroupId, type PlaceKind } from "@hx-aioa/protocol";
-import { Building2, Hash, Layers, MessagesSquare, type LucideIcon } from "lucide-react";
+import { FACE_GLYPH, ICON_IMG_PREFIX, ICON_MONO_PREFIX, PLACE_GLYPH, isGroupId, type PlaceKind } from "@hx-aioa/protocol";
+import { Building2, Hash, Layers, MessagesSquare, User, type LucideIcon } from "lucide-react";
 import { DynamicIcon, type IconName } from "lucide-react/dynamic";
 import { useEffect, useState } from "react";
 import { BRANDS, brandOf, type BrandId, type ClientLike } from "../../agentgui/brands";
 import { useAvatar } from "../../core/avatars";
 
-// 头像件 (#394, 与安卓 kit KitAvatar 同名): 真头像 > Agent 品牌 > 仓库吉祥物图 (看板娘 12 张, 与安卓 ca_avatar_01..12 同一份); 一律圆形。
-// 群与工作区 / 项目 / 域 (place) 只画设的那张, 没设画 PLACE_GLYPH 的中性图形 (#457), 不按哈希配吉祥物。
-// 没有首字, 人形, 机器人, 灰圆分支, 也不留开关 (npm run check:kit 的头像核对守着)。
+// 头像件 (#394, 与安卓 kit KitAvatar 同名): 真头像 > Agent 品牌 > 琉璃圆里的中性图形; 一律圆形。
+// 人与认不出的 Agent 没图画 FACE_GLYPH (#462), 群与工作区 / 项目 / 域没设画 PLACE_GLYPH (#457); 不按哈希配吉祥物, 两端画得一样。
+// 没有首字, 别的人形 / 机器人, 灰圆分支, 也不留开关 (npm run check:kit 的头像核对守着)。
+// 看板娘 12 张 (与安卓 ca_avatar_01..12 同一份) 只给云 Agent 账号形象 (#187) 与截图假头像用
 // 写成静态 new URL: Vite 照样打包成资源地址, 插件界面在 node 里静态渲染 (render.check) 也能加载这个模块
 export const MASCOTS: string[] = [
   new URL("./mascot/01.webp", import.meta.url).href,
@@ -26,7 +27,7 @@ export const MASCOTS: string[] = [
 
 const FNV_OFFSET = 2166136261;
 const FNV_PRIME = 16777619;
-/** 种子 (账号 id, 名字) 固定选一张吉祥物, 与安卓 mascotIndex 同一个哈希; 只给人与 Agent 用。 */
+/** 云 Agent 账号的默认形象: 账号 id 固定选一张, 与安卓 mascotIndex 同一个哈希; 不当人与 Agent 的头像兜底。 */
 export function mascotIndex(seed: string): number {
   let h = FNV_OFFSET;
   for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), FNV_PRIME);
@@ -45,7 +46,7 @@ const PLACE_ICONS: Record<PlaceKind, LucideIcon> = { workspace: Building2, proje
 const GLASS = "grid size-full place-items-center rounded-full bg-foreground/[0.07] text-foreground/75 ring-1 ring-inset ring-foreground/10";
 
 type Props = {
-  /** 头像图 id (走 /api/v1/avatars, 带凭证); 没有或拉不到时退到品牌 / 吉祥物 / 中性图形 */
+  /** 头像图 id (走 /api/v1/avatars, 带凭证); 没有或拉不到时退到品牌 / 中性图形 */
   id?: string | null;
   /** 现成的图片地址 (网站图标, GitHub 头像); 加载失败同样退回 */
   src?: string | null;
@@ -55,8 +56,6 @@ type Props = {
   place?: PlaceKind;
   /** 名字: 图片的 alt; agent 时也用来认品牌 */
   name: string;
-  /** 选哪张吉祥物, 默认用 name */
-  seed?: string;
   /** Agent: 没有图时先认品牌 (Claude, Codex ...) */
   agent?: ClientLike | string | boolean;
   size?: KitAvatarSize;
@@ -103,6 +102,15 @@ function PlaceGlyph({ place, glyph, px }: { place: PlaceKind; glyph?: string; px
   );
 }
 
+/** 人与认不出的 Agent 没图: 琉璃圆里的人形, 撑满外层 (KitAvatar, Agent 客户端图标共用)。 */
+export function FaceGlyph() {
+  return (
+    <span data-avatar="face" data-glyph={FACE_GLYPH} className={GLASS}>
+      <User className="size-1/2" />
+    </span>
+  );
+}
+
 /** 单色上传图 (svg:): 琉璃圆里按前景色着色。 */
 function MonoFace({ url, px }: { url: string; px: number }) {
   const s = Math.round(px * MONO_RATIO);
@@ -114,7 +122,7 @@ function MonoFace({ url, px }: { url: string; px: number }) {
   );
 }
 
-export function KitAvatar({ id, src, icon, place, name, seed, agent, size = "default", online, className = "" }: Props) {
+export function KitAvatar({ id, src, icon, place, name, agent, size = "default", online, className = "" }: Props) {
   const px = typeof size === "number" ? size : KIT_AVATAR_PX[size];
   const parts = partsOf(icon);
   const fetched = useAvatar((id ?? parts.id) || undefined);
@@ -134,7 +142,7 @@ export function KitAvatar({ id, src, icon, place, name, seed, agent, size = "def
   ) : brand ? (
     <BrandFace id={brand} px={px} />
   ) : (
-    <img data-avatar="mascot" src={mascotOf(seed || name)} alt={name} draggable={false} loading="lazy" decoding="async" className="size-full rounded-full object-cover" />
+    <FaceGlyph />
   );
   return (
     <span data-slot="kit-avatar" className={`relative inline-block shrink-0 rounded-full ${className}`} style={{ width: px, height: px }}>
@@ -149,13 +157,13 @@ export function KitAvatarStack({ people, max = 3, size = "sm" }: { people: Props
   if (!people.length) return null;
   return (
     <span className="flex items-center -space-x-1.5" title={people.map((p) => p.name).join(", ")}>
-      {people.slice(0, max).map((p) => (
-        <KitAvatar key={p.seed ?? p.name} {...p} size={size} className="ring-2 ring-background" />
+      {people.slice(0, max).map((p, i) => (
+        <KitAvatar key={`${i}:${p.name}`} {...p} size={size} className="ring-2 ring-background" />
       ))}
       {people.length > max && <span className="pl-2.5 text-[10px] text-muted-foreground">+{people.length - max}</span>}
     </span>
   );
 }
 
-/** 会话头像的 place: 群 (服务端分配的数字群号) 没设头像画群图形; 单聊, 系统与来源会话照旧 (对方头像 / 品牌 / 吉祥物)。 */
+/** 会话头像的 place: 群 (服务端分配的数字群号) 没设头像画群图形; 单聊, 系统与来源会话照旧 (对方头像 / 品牌 / 人形)。 */
 export const chatPlace = (channel: string): PlaceKind | undefined => (isGroupId(channel) ? "group" : undefined);

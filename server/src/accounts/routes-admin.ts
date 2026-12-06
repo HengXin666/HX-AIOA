@@ -5,6 +5,7 @@ import { ApiFail, clampInt, json } from "../http";
 import {
   AUDIT_DEFAULT,
   AUDIT_MAX,
+  AVATAR_ID,
   ERR_GROUP_TAKEN,
   ERR_NEED_USER,
   ERR_NO_GROUP,
@@ -39,8 +40,6 @@ export function me(a: Accounts, w: AcctWho): Response {
   const groups = a.dir.groups().filter((g) => g.members.includes(user.id));
   return json({ user, groups, devices: a.dir.sessions(user.id, w.session) } satisfies Me);
 }
-
-const AVATAR_ID = /^[0-9a-f]{8,64}$/;
 
 /** PATCH /me: 改自己的昵称与头像 (头像先 PUT /avatars 拿 id); 没变就不写。 */
 export function patchMe(a: Accounts, w: AcctWho, b: Body): Response {

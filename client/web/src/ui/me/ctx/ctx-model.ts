@@ -81,7 +81,7 @@ export function sortGrants(grants: readonly CtxGrant[], now: number): CtxGrant[]
   return [...grants].sort((a, b) => Number(isExpired(a, now)) - Number(isExpired(b, now)) || a.expires - b.expires);
 }
 
-// 颁发第一步的产品卡片 (#413): 名字也用来认品牌头像, 其他 Agent 认不出就是吉祥物
+// 颁发第一步的产品卡片 (#413): 名字也用来认品牌头像, 其他 Agent 认不出就是中性人形
 export const PRODUCT_INFO: Record<CtxProduct, { title: string; hint: string }> = {
   claude: { title: "Claude Code", hint: "Anthropic 的命令行编程 Agent" },
   codex: { title: "Codex", hint: "OpenAI 的命令行编程 Agent" },

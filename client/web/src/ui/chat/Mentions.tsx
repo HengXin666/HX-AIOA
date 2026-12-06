@@ -2,6 +2,7 @@ import { MENTION_AGENT_PREFIX, MENTION_ALL, MEMBERS_DEFAULT_LIMIT, PATH_CHAT_MEM
 import { Fragment, useEffect, useState } from "react";
 import { api, currentUser, fill } from "../../core/auth";
 import { useChatBots } from "../../core/ctx";
+import { faces } from "../../core/faces";
 import { useProjects } from "../../core/projects";
 import { PATH_WORKSPACE_MEMBERS } from "../../core/projects-const";
 import { KitAvatar } from "../kit";
@@ -57,14 +58,14 @@ export function useCandidates(channel: string, meta: ChatMeta | undefined, activ
       .then((r) => setUsers((r?.members ?? []).filter((m) => m.id !== me).map((m) => ({ id: m.id, name: m.display || m.name, kind: "user", avatar: m.avatar }))))
       .catch(() => setUsers([]));
   }, [active, users, room, channel]);
-  const agents: Candidate[] = (meta?.agents ?? []).map((a) => ({ id: MENTION_AGENT_PREFIX + a.keyId, name: a.name, kind: "agent" }));
+  const agents: Candidate[] = (meta?.agents ?? []).map((a) => ({ id: MENTION_AGENT_PREFIX + a.keyId, name: a.name, kind: "agent", avatar: faces.sender(a.sourceId)?.avatar }));
   const all: Candidate[] = room || agents.length ? [{ id: MENTION_ALL, name: "全体", kind: "all", avatar: meta?.avatar }] : [];
   const mentionable: Candidate[] = (bots ?? []).filter((b) => b.canMention).map((b) => ({ id: b.id, name: b.name, kind: "bot", note: `${b.issuer.name} 颁发` }));
   return { head: [...all, ...agents], bots: mentionable, users: users ?? [], workspaces };
 }
 
-// 人 = 其头像, 群 Agent = 品牌或吉祥物, 外接机器人 = 吉祥物, 全体 = 群头像或吉祥物; 不画通用图标
-const icon = (c: Candidate) => <KitAvatar id={c.avatar} name={c.name} seed={c.id} agent={c.kind === "agent"} size="sm" />;
+// 人 = 其头像, 群 Agent = 主人设的头像或品牌, 全体 = 群头像或群图形, 其余没图是中性人形 (与安卓 MentionList 同)
+const icon = (c: Candidate) => <KitAvatar id={c.avatar} name={c.name} place={c.kind === "all" ? "group" : undefined} agent={c.kind === "agent"} size="sm" />;
 
 export function MentionList({ groups, index, onPick }: { groups: CandidateGroup[]; index: number; onPick: (c: Candidate) => void }) {
   const flat = flatten(groups);

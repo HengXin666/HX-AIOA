@@ -29,7 +29,7 @@ import com.hengxin.aioa.kit.BusSize
 import com.hengxin.aioa.kit.BusTopBar
 import com.hengxin.aioa.kit.ButtonStyle
 import com.hengxin.aioa.kit.CountChip
-import com.hengxin.aioa.kit.MascotAvatar
+import com.hengxin.aioa.kit.KitAvatar
 import com.hengxin.aioa.kit.LensBar
 import com.hengxin.aioa.kit.OfflineStrip
 import com.hengxin.aioa.kit.TaskCard
@@ -98,7 +98,7 @@ private fun BusRow(r: Row1, i: Int) {
     val pal = hxPalette()
     val tone = listOf(pal.chart1, pal.chart2, pal.chart3, pal.chart4, pal.chart5)[i % 5]
     Row(Modifier.fillMaxWidth().height(72.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        MascotAvatar(r.name, 44.dp)
+        KitAvatar(r.name, 44.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(r.name, c.text, 15, Modifier.weight(1f), weight = FontWeight.SemiBold)

@@ -1,12 +1,17 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-// 头像核对 (#394): 两端头像只走 KitAvatar, 兜底只有仓库吉祥物图; 首字, 人形 / 机器人 / 齿轮 / 文件夹图标, 灰圆都不许回来。
+// 头像核对 (#394, #462): 两端头像只走 KitAvatar, 兜底只有协议定的中性图形 (FACE_GLYPH / PLACE_GLYPH); 首字, 别的人形 / 机器人 / 齿轮 / 文件夹图标, 灰圆, 按哈希配吉祥物都不许回来。
 // 由 npm run check:kit 调用; node --import tsx tools/check-avatars.ts --self-test 用埋好的反例自测守卫本身。
 export const WEB_SCOPE = "client/web/src";
 export const ANDROID_SCOPES = ["client/android/ui/src", "client/android/app/src", "client/android/gallery/src"];
 // 唯一允许画头像的件
 export const WEB_KIT_AVATAR = "client/web/src/ui/kit/avatar.tsx";
+export const KT_KIT_AVATAR = "client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit/KitAvatar.kt";
+const PROTOCOL_UI_KIT = "protocol/src/v1/ui-kit.ts";
+// 看板娘只给云 Agent 账号形象 (#187, 用户可自选) 与截图假头像用, 这些路径以外不许按哈希配吉祥物
+const MASCOT_OK = [WEB_KIT_AVATAR, KT_KIT_AVATAR, "client/web/src/ui/kit/avatar.check.tsx", "/cloudagent/", "client/web/src/ui/dev/harness.tsx"];
+const MASCOT_PICK: Rule = [/\bmascotOf\(|\bmascotIndex\(|\bMascotAvatar\(|\bavatarIndex\(|\bmascotPainter\(/, "按哈希给人 / Agent 配吉祥物 (#462), 没图用 KitAvatar 的中性人形"];
 
 type Rule = [RegExp, string];
 // 任何地方都不许出现的写法
@@ -46,7 +51,8 @@ export function scanSource(file: string, text: string, kt: boolean): Hit[] {
     if (/^\s*(\/\/|\*|\/\*)/.test(line)) return;
     const at = (why: string) => hits.push({ file, line: i + 1, why });
     for (const [re, why] of anywhere) if (re.test(line) && !(file === WEB_KIT_AVATAR && re === WEB_ANYWHERE[1]![0])) at(why);
-    if (!AVATAR_FN.test(decl) || file === WEB_KIT_AVATAR) return;
+    if (MASCOT_PICK[0].test(line) && !MASCOT_OK.some((p) => file.replaceAll("\\", "/").includes(p))) at(MASCOT_PICK[1]);
+    if (!AVATAR_FN.test(decl) || file === WEB_KIT_AVATAR || file === KT_KIT_AVATAR) return;
     if (FIRST_CHAR.test(line)) at(`头像 ${decl} 里取名字首字, 没图时用 KitAvatar 的吉祥物兜底`);
     const inMenu = lines.slice(Math.max(0, i - 2), i + 1).some((l) => MENU.test(l));
     if ((kt ? KT_GENERIC : WEB_GENERIC).test(line) && !inMenu) at(`头像 ${decl} 里用了通用人形 / 机器人 / 齿轮 / 文件夹图标`);
@@ -65,9 +71,20 @@ function walk(dir: string, ext: RegExp, out: string[] = []): string[] {
   return out;
 }
 
+/** 兜底图形两端同值: 协议 FACE_GLYPH / PLACE_GLYPH 与安卓 KitAvatar.kt 的 FACE_GLYPH / PlaceKind 逐个对上。 */
+export function glyphParity(protocol: string, kt: string): Hit[] {
+  const face = (re: RegExp, s: string) => re.exec(s)?.[1];
+  const places = (s: string, re: RegExp) => [...s.matchAll(re)].map((m) => m[1]).join(",");
+  const out: Hit[] = [];
+  if (face(/FACE_GLYPH = "([^"]+)"/, protocol) !== face(/const val FACE_GLYPH = "([^"]+)"/, kt)) out.push({ file: KT_KIT_AVATAR, line: 0, why: "FACE_GLYPH 与协议 ui-kit.ts 不同" });
+  const proto = /PLACE_GLYPH[^=]*= \{([^}]*)\}/.exec(protocol)?.[1] ?? "";
+  if (places(proto, /:\s*"([^"]+)"/g) !== places(kt.slice(kt.indexOf("enum class PlaceKind")), /[A-Z]+\("([^"]+)"\)/g)) out.push({ file: KT_KIT_AVATAR, line: 0, why: "PlaceKind 图形与协议 PLACE_GLYPH 不同" });
+  return out;
+}
+
 export function scanRepo(): Hit[] {
   const files = [...walk(WEB_SCOPE, /\.tsx?$/).map((f) => [f, false] as const), ...ANDROID_SCOPES.flatMap((d) => walk(d, /\.kt$/).map((f) => [f, true] as const))];
-  return files.flatMap(([f, kt]) => scanSource(f, readFileSync(f, "utf8"), kt));
+  return [...files.flatMap(([f, kt]) => scanSource(f, readFileSync(f, "utf8"), kt)), ...glyphParity(readFileSync(PROTOCOL_UI_KIT, "utf8"), readFileSync(KT_KIT_AVATAR, "utf8"))];
 }
 
 // 守卫自测: 每条反例都必须被抓到, 每条正例都不能误报
@@ -84,11 +101,14 @@ const BAD: [string, string, boolean][] = [
   ["x/E.kt", `fun MentionAvatar() {\n    Icon("users", c.text, 16.dp)\n}`, true],
   ["x/F.kt", `    MetaRow("Codex", lead = { GlassGlyph("bot", tone) })`, true],
   ["x/Inner.kt", `internal fun Face(name: String) = GlassBox { Text(name.take(1), c.text, 15) }`, true],
+  ["x/Face.kt", `fun SelfAvatar(size: Dp) {\n    MascotAvatar(key, size)\n}`, true],
+  ["x/Senders.kt", `        else -> Box(modifier) { AvatarImage(avatarIndex(sid ?: name), size) }`, true],
+  ["x/Mentions.tsx", `const icon = (c) => <img src={mascotOf(c.id)} />;`, false],
 ];
 const GOOD: [string, string, boolean][] = [
   ["x/Row.tsx", `export function Row({ tags }) {\n  return tags.slice(0, 2).map((t) => <b>{t}</b>);\n}`, false],
   ["x/Rows.kt", `fun OverviewBoards() {\n    val head = all.take(1)\n}`, true],
-  ["x/Face.kt", `fun SelfAvatar(size: Dp) {\n    MascotAvatar(key, size)\n}`, true],
+  ["x/cloudagent/CaAvatar.kt", `fun AccountAvatar(id: String) = AvatarImage(avatarIndex(id), size)`, true],
   ["x/Card.tsx", `export function SenderAvatar() {\n  return (\n    <DropdownMenuItem onSelect={go}>\n      <Settings2 />\n    </DropdownMenuItem>\n  );\n}`, false],
   ["x/W.kt", `private fun People(r: WeekReport) {\n    val mx = peers.first().count\n}`, true],
 ];
@@ -97,6 +117,9 @@ if (process.argv[1]?.endsWith("check-avatars.ts")) {
   if (process.argv.includes("--self-test")) {
     const missed = BAD.filter(([f, t, kt]) => scanSource(f, t, kt).length === 0).map(([f]) => f);
     const wrong = GOOD.filter(([f, t, kt]) => scanSource(f, t, kt).length > 0).map(([f]) => f);
+    const P = `export const PLACE_GLYPH: Record<PlaceKind, string> = { workspace: "building-2", group: "messages-square" };\nexport const FACE_GLYPH = "user";`;
+    const K = `const val FACE_GLYPH = "user"\nenum class PlaceKind(val glyph: String) { WORKSPACE("building-2"), GROUP("messages-square") }`;
+    if (glyphParity(P, K).length || glyphParity(P, K.replace("\"user\"", "\"bot\"")).length !== 1 || glyphParity(P, K.replace("hash", "x").replace("messages-square", "hash")).length !== 1) wrong.push("glyphParity");
     if (missed.length || wrong.length) {
       console.error(`头像守卫自测失败: 漏报 ${missed.join(", ") || "无"}; 误报 ${wrong.join(", ") || "无"}`);
       process.exit(1);
@@ -105,9 +128,9 @@ if (process.argv[1]?.endsWith("check-avatars.ts")) {
   } else {
     const hits = scanRepo();
     if (hits.length) {
-      console.error(`头像核对失败 (${hits.length} 处), 头像一律 KitAvatar, 兜底只有仓库吉祥物图 (#394):\n- ${hits.map((h) => `${h.file}:${h.line}: ${h.why}`).join("\n- ")}`);
+      console.error(`头像核对失败 (${hits.length} 处), 头像一律 KitAvatar, 兜底只有中性图形 (#394 #462):\n- ${hits.map((h) => `${h.file}:${h.line}: ${h.why}`).join("\n- ")}`);
       process.exit(1);
     }
-    console.log("头像核对通过: 两端没有首字 / 通用图标头像");
+    console.log("头像核对通过: 两端没有首字 / 通用图标 / 哈希吉祥物头像, 兜底图形两端同值");
   }
 }

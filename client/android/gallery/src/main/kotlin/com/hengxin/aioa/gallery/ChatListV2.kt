@@ -29,7 +29,7 @@ import com.hengxin.aioa.kit.CountChip
 import com.hengxin.aioa.kit.HomeTopBar
 import com.hengxin.aioa.kit.SpaceTabs
 import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.MascotAvatar
+import com.hengxin.aioa.kit.KitAvatar
 import com.hengxin.aioa.kit.SoftTag
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.enter
@@ -125,7 +125,7 @@ internal fun ConvRow(r: Row2, pinned: Boolean, divider: Boolean, modifier: Modif
     Column(modifier.fillMaxWidth().pointerTap {}) {
         if (divider) Hairline(Modifier.padding(start = 64.dp))
         Row(Modifier.padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MascotAvatar(r.initial, 52.dp)
+            KitAvatar(r.initial, 52.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(r.name, c.text, 16, weight = FontWeight.SemiBold)

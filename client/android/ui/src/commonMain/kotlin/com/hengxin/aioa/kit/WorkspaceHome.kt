@@ -59,10 +59,10 @@ private const val TRACK_ALPHA = 0.12f
 
 /**
  * 首页顶栏: 左边写当前项目名 (overline 是它上方的小字, 如所在工作区), 右边圆形头像 (点进我)。
- * 头像只收账号头像图 photo; 没有时画吉祥物 (mascotKey 定一张), 不收别的内容, 免得又塞回首字或图标占位。lead 是项目名左边的项目图标 (#411, 私聊不给)。
+ * 头像只收账号头像图 photo; 没有时画中性人形 (#462), 不收别的内容, 免得又塞回首字或图标占位。lead 是项目名左边的项目图标 (#411, 私聊不给)。
  */
 @Composable
-fun HomeTopBar(title: String, onAvatar: () -> Unit, photo: ImageBitmap?, mascotKey: String, modifier: Modifier = Modifier, overline: String? = null, lead: (@Composable () -> Unit)? = null) {
+fun HomeTopBar(title: String, onAvatar: () -> Unit, photo: ImageBitmap?, name: String, modifier: Modifier = Modifier, overline: String? = null, lead: (@Composable () -> Unit)? = null) {
     Row(modifier.fillMaxWidth().height(HEAD_H).padding(horizontal = PAGE_MARGIN), verticalAlignment = Alignment.CenterVertically) {
         if (lead != null) {
             lead()
@@ -73,8 +73,8 @@ fun HomeTopBar(title: String, onAvatar: () -> Unit, photo: ImageBitmap?, mascotK
             Text(title, Aioa.colors.text, DAY_SP, weight = FontWeight.SemiBold)
         }
         Box(Modifier.testTag(HOME_AVATAR_TAG).size(AVATAR).clip(CircleShape).iconButton("我", onAvatar, keepChildren = true).liuliPress(onAvatar)) {
-            if (photo != null) Image(photo, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            else MascotAvatar(mascotKey, AVATAR)
+            if (photo != null) Image(photo, name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else FaceGlyph(AVATAR)
         }
     }
 }
@@ -107,7 +107,7 @@ fun SearchCapsule(hint: String, onClick: () -> Unit, modifier: Modifier = Modifi
 private const val FOCUS_RING = 0.12f
 private val RING_W = 3.dp
 
-/** 进行中的一条: 头像 (品牌或吉祥物), 标题, 右侧元信息, 进度 (0..1, 没有为 null)。 */
+/** 进行中的一条: 头像 (品牌或中性人形), 标题, 右侧元信息, 进度 (0..1, 没有为 null)。 */
 data class ActivityItem(val id: String, val title: String, val meta: String, val progress: Float? = null, val onClick: () -> Unit = {}, val face: @Composable (androidx.compose.ui.unit.Dp) -> Unit)
 
 /**

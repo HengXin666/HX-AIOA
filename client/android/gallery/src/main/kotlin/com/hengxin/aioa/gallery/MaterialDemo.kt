@@ -130,7 +130,7 @@ private fun Floating() {
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) { Icon("scan-line", c.text, 20.dp); Icon("bell", c.text, 20.dp) }
         Box(Modifier.align(Alignment.TopStart).padding(12.dp).size(44.dp).liuliShadow(CircleShape, glow = false).liuli(CircleShape, LiuliWeight.Pill, g), contentAlignment = Alignment.Center) {
-            com.hengxin.aioa.kit.MascotAvatar("恒心", 40.dp)
+            com.hengxin.aioa.kit.KitAvatar("恒心", 40.dp)
         }
         IslandDock(
             IslandSpec("circle-plus", "新建"), IslandSpec("menu", "切换项目", text = "HX-AIOA"), IslandSpec("bell", "需要我知道的事", 2),

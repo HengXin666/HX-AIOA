@@ -50,8 +50,8 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   }, [channel]);
   const room = Boolean(meta?.members);
   useEffect(() => {
-    if (room) faces.room(channel);
-  }, [channel, room]);
+    if (room) faces.room(channel, meta?.updated);
+  }, [channel, room, meta?.updated]);
 
   // 新消息到达时, 只有本来就在底部才跟着滚, 往上翻历史时不打扰; 滚到顶取更早的一页
   const count = (thread?.items.length ?? 0) + pending.length;

@@ -19,7 +19,7 @@ import com.hengxin.aioa.kit.Hairline
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CountChip
 import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.MascotAvatar
+import com.hengxin.aioa.kit.KitAvatar
 import com.hengxin.aioa.kit.SoftTag
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.enter
@@ -75,7 +75,7 @@ private fun ChatRow(ch: Chat, divider: Boolean, modifier: Modifier) {
     Column(modifier.fillMaxWidth().pointerTap {}) {
         if (divider) Hairline(Modifier.padding(start = 64.dp))
         Row(Modifier.padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MascotAvatar(ch.initial, 52.dp)
+            KitAvatar(ch.initial, 52.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(ch.name, c.text, 16, weight = FontWeight.SemiBold)

@@ -1,6 +1,7 @@
-// HX-UI: Avatar (只有图, 没有首字 Fallback)。头像件 (#394, 与 Web src/ui/kit/avatar.tsx 同名): 真头像 > Agent 品牌 > 仓库吉祥物图, 一律圆形。
-// 吉祥物是看板娘 12 张 (composeResources/drawable/ca_avatar_01..12, 与 Web ui/kit/mascot 同一份), 组件库自带, 画廊与截图测试也能画;
-// 没有首字, 人形, 机器人, 灰圆分支, 也不留开关 (npm run check:kit 的头像核对守着)。
+// HX-UI: Avatar (只有图, 没有首字 Fallback)。头像件 (#394, 与 Web src/ui/kit/avatar.tsx 同名): 真头像 > Agent 品牌 > 琉璃圆里的中性图形, 一律圆形。
+// 人与认不出的 Agent 没图画 FACE_GLYPH (#462), 群与工作区 / 项目 / 域没设画 PlaceKind 的图形 (#457); 不按哈希配吉祥物, 与 Web 画得一样。
+// 看板娘 12 张 (composeResources/drawable/ca_avatar_01..12, 与 Web ui/kit/mascot 同一份) 只给云 Agent 账号形象 (#187) 与截图假头像用;
+// 没有首字, 别的人形 / 机器人, 灰圆分支, 也不留开关 (npm run check:kit 的头像核对守着)。
 package com.hengxin.aioa.kit
 
 import androidx.compose.foundation.Image
@@ -50,7 +51,7 @@ private const val FNV_OFFSET = 0x811C9DC5.toInt()
 private const val FNV_PRIME = 16777619
 private const val U32 = 0xFFFFFFFFL
 
-/** 种子 (账号 id, 群号, 名字) 固定选一张吉祥物, 与 Web mascotIndex 同一个哈希。 */
+/** 云 Agent 账号的默认形象: 账号 id 固定选一张, 与 Web mascotIndex 同一个哈希; 不当人与 Agent 的头像兜底。 */
 fun mascotIndex(seed: String): Int {
     var h = FNV_OFFSET
     for (ch in seed) h = (h xor ch.code) * FNV_PRIME
@@ -61,7 +62,7 @@ fun mascotIndex(seed: String): Int {
 @Composable
 fun mascotPainter(index: Int): Painter = painterResource(MASCOTS[index.mod(MASCOT_COUNT)])
 
-/** 吉祥物头像 (圆形): seed 决定用哪一张。 */
+/** 吉祥物头像 (圆形): seed 决定用哪一张; 只给云 Agent 账号形象与画廊示意用, 人与 Agent 的头像走 [KitAvatar]。 */
 @Composable
 fun MascotAvatar(seed: String, size: Dp, modifier: Modifier = Modifier) {
     Image(mascotPainter(mascotIndex(seed)), seed, modifier.testTag(MASCOT_TAG).size(size).clip(CircleShape), contentScale = ContentScale.Crop)
@@ -72,6 +73,18 @@ enum class PlaceKind(val glyph: String) { WORKSPACE("building-2"), PROJECT("laye
 
 private const val GLYPH_RATIO = 0.5f
 
+/** 人与认不出的 Agent 没图时的唯一兜底图形 (#462), 与协议 ui-kit.ts FACE_GLYPH 同值。 */
+const val FACE_GLYPH = "user"
+
+/** 中性人形的测试标记。 */
+const val FACE_TAG = "kit-face"
+
+/** 人与认不出的 Agent 没图: 琉璃圆里的人形, 不分人, 两端一样。 */
+@Composable
+fun FaceGlyph(size: Dp, modifier: Modifier = Modifier) {
+    Box(modifier.testTag(FACE_TAG).size(size).liuliWash(CircleShape), contentAlignment = Alignment.Center) { Icon(FACE_GLYPH, Aioa.colors.text, size * GLYPH_RATIO) }
+}
+
 /** 琉璃圆里画该类的图形; glyph 是早先自选的图标库名字, 本端没有这个图标时退回该类图形。 */
 @Composable
 fun PlaceGlyph(kind: PlaceKind, size: Dp, glyph: String? = null, modifier: Modifier = Modifier) {
@@ -79,13 +92,13 @@ fun PlaceGlyph(kind: PlaceKind, size: Dp, glyph: String? = null, modifier: Modif
     Box(modifier.size(size).liuliWash(CircleShape), contentAlignment = Alignment.Center) { Icon(name, Aioa.colors.text, size * GLYPH_RATIO) }
 }
 
-/** 头像: 有图画图, 是认得出的 Agent 画品牌, 群与工作区 / 项目 / 域 (place) 画该类图形, 其余 (人) 画吉祥物 (seed 定一张); 一律圆形。 */
+/** 头像: 有图画图, 是认得出的 Agent 画品牌, 群与工作区 / 项目 / 域 (place) 画该类图形, 其余 (人, 认不出的 Agent) 画中性人形; seed 只当图片说明; 一律圆形。 */
 @Composable
 fun KitAvatar(seed: String, size: Dp, modifier: Modifier = Modifier, image: ImageBitmap? = null, brand: AgentBrand? = null, place: PlaceKind? = null) {
     when {
         image != null -> Image(image, seed, modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
         brand != null -> BrandAvatar(brand, size, modifier)
         place != null -> PlaceGlyph(place, size, modifier = modifier)
-        else -> MascotAvatar(seed, size, modifier)
+        else -> FaceGlyph(size, modifier)
     }
 }

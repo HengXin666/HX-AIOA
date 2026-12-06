@@ -31,7 +31,7 @@ import com.hengxin.aioa.kit.Hairline
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CheckBox
 import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.MascotAvatar
+import com.hengxin.aioa.kit.KitAvatar
 import com.hengxin.aioa.kit.LiveDot
 import com.hengxin.aioa.kit.Meter
 import com.hengxin.aioa.kit.SoftTag
@@ -81,11 +81,11 @@ fun MentionDemo() {
                     .border(1.dp, c.border.copy(alpha = 0.6f), RoundedCornerShape(16.dp)).padding(vertical = 6.dp),
             ) {
                 Text("选择要 @ 的人", c.textSecondary, 12, Modifier.padding(start = 14.dp, top = 4.dp, bottom = 4.dp))
-                MentionRow({ MascotAvatar("全体成员", 32.dp) }, "全体成员", "4 人", null)
+                MentionRow({ KitAvatar("全体成员", 32.dp) }, "全体成员", "4 人", null)
                 MentionRow({ AgentFace("oa_1", 32.dp) }, "oa_1", "Agent · 运行中", pal.chart2, true)
                 MentionRow({ AgentFace("oa_3", 32.dp) }, "oa_3", "Agent · 待报到", pal.chart3)
-                MentionRow({ MascotAvatar("小", 32.dp) }, "小明", "成员 · 在线", null)
-                MentionRow({ MascotAvatar("阿", 32.dp) }, "阿杰", "管理员", null)
+                MentionRow({ KitAvatar("小", 32.dp) }, "小明", "成员 · 在线", null)
+                MentionRow({ KitAvatar("阿", 32.dp) }, "阿杰", "管理员", null)
             }
         }
         Composer("", text = "@o")
@@ -220,7 +220,7 @@ fun ForwardDemo() {
                     Hairline(Modifier.padding(vertical = 4.dp))
                     Text("聊天记录 · 6 条", c.textSecondary, 12)
                 }
-                MascotAvatar("H", 40.dp)
+                KitAvatar("H", 40.dp)
             }
             AgentMsg("nas 助手", pal.chart5, Modifier) {
                 Text("收到 6 条聊天记录, 已按引用展开读完。要我把 \"侧栏接进 App\" 记成待办吗?", c.text, 15, maxLines = LONG)

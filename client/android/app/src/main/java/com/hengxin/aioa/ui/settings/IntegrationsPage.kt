@@ -4,7 +4,7 @@ import com.hengxin.aioa.kit.MetaRow
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.BrandAvatar
 import com.hengxin.aioa.kit.brandOf
-import com.hengxin.aioa.kit.MascotAvatar
+import com.hengxin.aioa.kit.KitAvatar
 import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.kit.page
 import android.content.Context
@@ -188,6 +188,6 @@ private fun IntegrationFace(it: Integration) {
     when {
         it.kind != KIND_INTERACTIVE -> GlassGlyph("plug", Aioa.colors.textSecondary)
         brand != null -> BrandAvatar(brand, FACE)
-        else -> MascotAvatar(it.keyId, FACE)
+        else -> KitAvatar(it.keyId, FACE)
     }
 }
