@@ -40,6 +40,7 @@ export * from "./v1/plugin-show";
 export * from "./v1/plugin-share";
 export * from "./v1/plugin-todo";
 export * from "./v1/plugin-hxoa";
+export * from "./v1/plugin-hxoa-activity";
 export * from "./v1/plugin-kit";
 export * from "./v1/plugin-metro";
 export * from "./v1/plugin-page-dedupe";

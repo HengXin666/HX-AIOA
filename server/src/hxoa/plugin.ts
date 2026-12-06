@@ -1,22 +1,37 @@
-import { HXOA_PLUGIN } from "@hx-aioa/protocol";
+import { HXOA_ACTIVITY_MOUNT, HXOA_ACTIVITY_VIEW, HXOA_PLUGIN } from "@hx-aioa/protocol";
 import type { Env } from "../env";
-import { defineServerPlugin } from "../plugins/sdk/types";
+import { defineServerPlugin, type PluginContext } from "../plugins/sdk/types";
+import { renderActivity } from "./activity-view";
 import { HXOA_ROUTES } from "./api";
-import { HxoaService, setupHxoa } from "./service";
+import { HxoaDown, HxoaService, setupHxoa } from "./service";
 import { HXOA_MOUNT, HXOA_VIEW, renderHxoa } from "./view";
 import { actHxoa } from "./view-act";
+import { HxoaWatch, WATCH_EVERY_MS, WATCH_TIMER, watchedConns } from "./watch";
 
 /** 每个账号一份 HxoaService (#200), 第一次用到才建; 建表与迁移只跑一次。 */
 export class HxoaHub {
   private readonly accts = new Map<string, HxoaService>();
+  readonly watch: HxoaWatch;
 
   constructor(
     private readonly env: Env,
     private readonly sql: SqlStorage,
     owner: string,
     private readonly net?: typeof fetch,
+    private readonly ctx?: PluginContext,
   ) {
     setupHxoa(sql, owner);
+    const svc = (c: { u: string; id: string }) => this.of(c.u);
+    this.watch = new HxoaWatch({
+      conns: () => watchedConns(sql),
+      enabled: (uid) => ctx?.core().kernel.isEnabled(uid, HXOA_PLUGIN) ?? true,
+      activity: (uid, conn) => this.of(uid).activity(conn),
+      notify: (uid, n) => ctx?.notify(uid, n) ?? Promise.resolve(),
+      isDown: (e) => e instanceof HxoaDown,
+      down: (c, now) => svc(c).markDown(c.id, now),
+      downSent: (c) => svc(c).markDownSent(c.id),
+      up: (c) => svc(c).markUp(c.id),
+    });
   }
 
   of(uid: string): HxoaService {
@@ -24,20 +39,44 @@ export class HxoaHub {
     if (!s) this.accts.set(uid, (s = new HxoaService(this.env, this.sql, uid, this.net)));
     return s;
   }
+
+  /** 有开着提醒的接入就排下一轮 (已排了更早的不推迟)。 */
+  async arm(): Promise<void> {
+    if (this.ctx && watchedConns(this.sql).length) await this.ctx.timers.set(WATCH_TIMER, Date.now() + WATCH_EVERY_MS, true);
+  }
+
+  async fire(): Promise<void> {
+    if ((await this.watch.tick()) && this.ctx) await this.ctx.timers.set(WATCH_TIMER, Date.now() + WATCH_EVERY_MS);
+  }
 }
 
 /** hxoa 接入: 远程工作区的管理令牌只存服务端, 每个账号经这里转发自己的管理接口 (#200 起按账号独享)。清单在私有源, 不随部署打包。 */
 export const hxoaPlugin = defineServerPlugin({
   id: HXOA_PLUGIN,
   // 清单在私有源, 不随部署打包; 代码要连账号自己配置的任意 hxoa 地址, 随代码一起声明出网权限
-  manifest: { permissions: ["net:*"], contributes: { views: [{ id: HXOA_VIEW }], mounts: [{ id: HXOA_MOUNT }] } },
-  create: (ctx) => new HxoaHub(ctx.env, ctx.sql, ctx.core().users.ownerId(), ctx.fetch),
+  manifest: { permissions: ["net:*"], contributes: { views: [{ id: HXOA_VIEW }, { id: HXOA_ACTIVITY_VIEW }], mounts: [{ id: HXOA_MOUNT }, { id: HXOA_ACTIVITY_MOUNT }] } },
+  create: (ctx) => new HxoaHub(ctx.env, ctx.sql, ctx.core().users.ownerId(), ctx.fetch, ctx),
   routes: () => HXOA_ROUTES,
-  // 管理界面 (#216): 服务端拼 plugin-view, 挂 app.page; 两端不再手写 hxoa 分组
+  // 关键节点与断线提醒 (#438): 约 30 秒一轮, 没有开着提醒的接入就停
+  boot: (hub) => void hub.arm(),
+  timer: { names: [WATCH_TIMER], fire: (hub) => hub.fire() },
+  // 管理界面 (#216) 与活动页 (#438): 服务端拼 plugin-view, 挂 app.page; 两端不手写 hxoa 界面
   views: {
     [HXOA_VIEW]: {
       render: (hub, uid) => renderHxoa(hub.of(uid)),
-      act: (hub, uid, call, args) => actHxoa(hub.of(uid), call, args),
+      act: async (hub, uid, call, args) => {
+        const r = await actHxoa(hub.of(uid), call, args);
+        await hub.arm();
+        return r;
+      },
+    },
+    [HXOA_ACTIVITY_VIEW]: {
+      render: (hub, uid) => renderActivity(hub.of(uid)),
+      act: async (hub, uid, call, args) => {
+        const r = await actHxoa(hub.of(uid), call, args);
+        await hub.arm();
+        return r;
+      },
     },
   },
   purge: (hub, uid) => hub.of(uid).purge(),
