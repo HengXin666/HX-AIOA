@@ -9,6 +9,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.hengxin.aioa.proto.DomainView
 import com.hengxin.aioa.proto.landing
+import com.hengxin.aioa.proto.manageHere
+import com.hengxin.aioa.ui.bus.MoveChatSheet
+import com.hengxin.aioa.ui.bus.NewChatDialog
+import com.hengxin.aioa.ui.bus.NewDomainDialog
 import com.hengxin.aioa.proto.newGroupProject
 import com.hengxin.aioa.proto.NOTIFY_INHERIT_LABEL
 import com.hengxin.aioa.proto.notifyLabel
@@ -33,6 +37,10 @@ internal sealed interface ListDialog {
     data object NewGroup : ListDialog
     data object Join : ListDialog
     data object NewProject : ListDialog
+    // 域是群的文件夹 (#461): 新建域, 在域里建群, 挪群 (pick 预选群, into 预选目标域)
+    data object NewDomain : ListDialog
+    data class NewChatIn(val project: String, val domain: String) : ListDialog
+    data class Move(val project: String, val pick: String? = null, val into: String? = null) : ListDialog
     data class Actions(val group: String) : ListDialog
     data class Notify(val group: String) : ListDialog
     data class DomainNotify(val domain: DomainView) : ListDialog
@@ -61,7 +69,7 @@ internal fun ListDialogs(model: ChatModel, dialog: ListDialog?, openProject: (St
             val facts = domainFacts(model, d.domain, d.unread, model.projects.view.collectAsState().value.project(d.project)?.manage == true)
             val mode = d.domain.notify ?: model.notify.rules.global
             ActionSheet(d.domain.name, sheetOf(facts.menu(), { if (it == RowAct.NOTIFY) notifyLabel(mode) else "" }) { act ->
-                runDomainAct(model, d.domain, d.chats, act, set) { set(null); openProject(d.project) }
+                runDomainAct(model, d.project, d.domain, d.chats, act, set) { set(null); openProject(d.project) }
             }, close)
         }
         is ListDialog.Tags -> TagSheet(g, d.group, set)
@@ -71,6 +79,10 @@ internal fun ListDialogs(model: ChatModel, dialog: ListDialog?, openProject: (St
             ok
         }
         ListDialog.NewProject -> NewProjectDialog(model, close)
+        ListDialog.NewDomain -> model.projects.view.collectAsState().value.let { v -> v.manageHere(v.landing(model.projects.entered.value)) }
+            ?.let { p -> NewDomainDialog(true, p, close) { model.projects.refresh() } }
+        is ListDialog.NewChatIn -> model.projects.view.collectAsState().value.project(d.project)?.let { p -> NewChatDialog(model, p, d.domain, close) { model.projects.refresh() } }
+        is ListDialog.Move -> model.projects.view.collectAsState().value.project(d.project)?.let { p -> MoveChatSheet(model, p, { model.projects.refresh() }, close, d.pick, d.into) }
         ListDialog.NewGroup -> NameDialog("新建群", "例如 新闻", close) { name ->
             val view = model.projects.view.value
             g.directory.createGroup(name, view.newGroupProject(view.landing(model.projects.entered.value))) { g.openGroup(it) }

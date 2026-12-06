@@ -15,6 +15,7 @@ import com.hengxin.aioa.proto.GroupRole
 import com.hengxin.aioa.proto.NotifyMode
 import com.hengxin.aioa.proto.RowAct
 import com.hengxin.aioa.proto.canNotifyDomain
+import com.hengxin.aioa.proto.manageHere
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.ChatPage
 import com.hengxin.aioa.ui.ListDialog
@@ -33,6 +34,9 @@ private fun roleOf(role: String?): GroupRole? = when (role) {
 @Composable
 internal fun groupFacts(model: ChatModel, group: String, unread: Int): GroupFacts {
     val meta = model.groups.directory.metas[group]
+    val view by model.projects.view.collectAsState()
+    // 能挪: 群所在的项目我能管理且已有域 (#461); 只在同一个项目里挪
+    val home = view.projectOfChat(group)?.let { view.manageHere(it) }
     return GroupFacts(
         pinned = meta?.pinned == true,
         unread = unread,
@@ -44,6 +48,7 @@ internal fun groupFacts(model: ChatModel, group: String, unread: Int): GroupFact
         memo = group == MessageDb.MEMO_GROUP,
         shared = meta?.shared == true,
         canTune = meta?.canTune ?: true,
+        canMove = home?.domains?.isNotEmpty() == true,
     )
 }
 
@@ -69,18 +74,21 @@ internal fun runGroupAct(model: ChatModel, group: String, act: RowAct, set: (Lis
         RowAct.SETTINGS -> { g.openGroup(group); g.page = ChatPage.SETTINGS }
         RowAct.LEAVE, RowAct.DELETE_DM -> return set(ListDialog.Leave(group))
         RowAct.DELETE -> return set(ListDialog.Delete(group))
+        RowAct.MOVE -> model.projects.view.value.projectOfChat(group)?.let { return set(ListDialog.Move(it, pick = group)) }
         else -> Unit
     }
     set(null)
 }
 
-internal fun runDomainAct(model: ChatModel, d: DomainView, chats: List<String>, act: RowAct, set: (ListDialog?) -> Unit, openSettings: () -> Unit) {
+internal fun runDomainAct(model: ChatModel, project: String, d: DomainView, chats: List<String>, act: RowAct, set: (ListDialog?) -> Unit, openSettings: () -> Unit) {
     when (act) {
         RowAct.READ_ALL -> model.groups.readAll(chats)
         RowAct.MUTE -> model.notify.setDomain(d.id, NotifyMode.MUTE)
         RowAct.UNMUTE -> model.notify.setDomain(d.id, null)
         RowAct.NOTIFY -> return set(ListDialog.DomainNotify(d))
         RowAct.DOMAIN_SETTINGS -> openSettings()
+        RowAct.NEW_CHAT_HERE -> return set(ListDialog.NewChatIn(project, d.id))
+        RowAct.MOVE_IN -> return set(ListDialog.Move(project, into = d.id))
         else -> Unit
     }
     set(null)

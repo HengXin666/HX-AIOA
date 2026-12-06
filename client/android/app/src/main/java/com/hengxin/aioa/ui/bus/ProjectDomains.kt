@@ -52,6 +52,7 @@ import kotlinx.coroutines.launch
 internal const val DOMAIN_ICON = "tag"
 
 const val MOVE_CHAT_TITLE = "移动群"
+const val NEW_DOMAIN_TITLE = "新建域"
 private val FACE = 40.dp
 private val PICK_MAX = 320.dp
 private val PAD = 20.dp
@@ -70,7 +71,7 @@ internal fun ProjectDomainsGroup(chat: ChatModel, p: ProjectView, done: suspend 
     var newChat by remember { mutableStateOf(false) }
     var newChatIn by remember { mutableStateOf<String?>(null) }
     val domains = p.domains.sortedBy { it.ord }
-    SettingsGroup("域 ${domains.size}", action = if (p.manage) ({ TopBarSquare("plus", { creating = true }, label = "新建域") }) else null) {
+    SettingsGroup("域 ${domains.size}", action = if (p.manage) ({ TopBarSquare("plus", { creating = true }, label = NEW_DOMAIN_TITLE) }) else null) {
         if (domains.isEmpty()) KitQuiet("还没有域, 群都平铺在项目下。")
         domains.forEach { d ->
             var menu by remember(d.id) { mutableStateOf(false) }
@@ -92,7 +93,7 @@ internal fun ProjectDomainsGroup(chat: ChatModel, p: ProjectView, done: suspend 
             MetaRow(MOVE_CHAT_TITLE, "把本项目的群放进另一个域", lead = { GlassGlyph("arrow-left-right") }, end = { MetaChevron() }, onClick = { moving = true })
         }
     }
-    TextDialog(creating, "新建域", "", { name -> ProjectApi.createDomain(context, p.id, name).orThrow(); done() }, { creating = false }, placeholder = "例如 前端", confirmLabel = "新建")
+    NewDomainDialog(creating, p, { creating = false }, done)
     renaming?.let { d ->
         TextDialog(true, "域名称", d.name, { name -> ProjectApi.renameDomain(context, p.id, d.id, name).orThrow(); done() }, { renaming = null })
     }
@@ -100,21 +101,29 @@ internal fun ProjectDomainsGroup(chat: ChatModel, p: ProjectView, done: suspend 
         dropping != null, "删除域 ${dropping?.name}?", { dropping?.let { ProjectApi.deleteDomain(context, p.id, it.id).orThrow() }; done() }, { dropping = null },
         description = "域里的群会平铺到项目下, 消息不受影响。", confirmLabel = "删除", tone = ConfirmTone.Destructive,
     )
-    if (moving) MoveChatSheet(chat, p, done) { moving = false }
+    if (moving) MoveChatSheet(chat, p, done, { moving = false })
     if (newChat) NewChatDialog(chat, p, newChatIn, { newChat = false }, done)
+}
+
+/** 新建域 (POST /projects/{id}/domains): 项目设置与首页 ⊕ 新建 共用 (#461); 能不能建看服务端的 manage。 */
+@Composable
+internal fun NewDomainDialog(open: Boolean, p: ProjectView, close: () -> Unit, done: suspend () -> Unit) {
+    val context = LocalContext.current
+    TextDialog(open, NEW_DOMAIN_TITLE, "", { name -> ProjectApi.createDomain(context, p.id, name).orThrow(); done() }, close, placeholder = "例如 前端", confirmLabel = "新建")
 }
 
 /**
  * 移动群弹层: 先选本项目的一个群 (单选, 次行是它现在的位置), 再用菜单选目标域 (或不放进域), 一个主键。
  * 只在同一个项目里挪 (PUT /chats/{channel}/place 带本项目 id); 没挪成留在弹层里写原因。
+ * 首页 (#461): 群长按 "移动群" 预选 pick, 域长按 "移入群" 预选目标 into。
  */
 @Composable
-private fun MoveChatSheet(chat: ChatModel, p: ProjectView, done: suspend () -> Unit, close: () -> Unit) {
+internal fun MoveChatSheet(chat: ChatModel, p: ProjectView, done: suspend () -> Unit, close: () -> Unit, pick: String? = null, into: String? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val metas = chat.groups.directory.metas
-    var picked by remember { mutableStateOf<String?>(null) }
-    var target by remember { mutableStateOf<String?>(null) }
+    var picked by remember { mutableStateOf(pick) }
+    var target by remember { mutableStateOf(into ?: p.chats.firstOrNull { it.channel == pick }?.domain) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     val domains = p.domains.sortedBy { it.ord }
@@ -131,7 +140,7 @@ private fun MoveChatSheet(chat: ChatModel, p: ProjectView, done: suspend () -> U
                         m.title ?: c.channel, p.placeLabel(c.channel), lead = { GroupAvatar(c.channel, m, FACE) },
                         end = { Box(Modifier.padding(end = 4.dp)) { if (picked == c.channel) Icon("check", Aioa.colors.accent, 18.dp) } },
                         selected = picked == c.channel,
-                        onClick = { picked = c.channel; target = c.domain },
+                        onClick = { picked = c.channel; target = into ?: c.domain },
                     )
                 }
             }

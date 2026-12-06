@@ -17,6 +17,10 @@ enum class RowAct(val icon: String, val label: String, val danger: Boolean = fal
     DELETE("trash-2", "删除群", true),
     READ_ALL("check-check", "全部标为已读"),
     DOMAIN_SETTINGS("settings", "域设置"),
+    // 域是群的文件夹 (#461)
+    MOVE("arrow-left-right", "移动群"),
+    NEW_CHAT_HERE("message-square-plus", "在这里建群"),
+    MOVE_IN("arrow-left-right", "移入群"),
 }
 
 /** 群在我这边的身份; null = 只经项目可见, 还不是群成员。 */
@@ -33,9 +37,10 @@ data class GroupFacts(
     val memo: Boolean = false,
     val shared: Boolean = false,
     val canTune: Boolean = true,
+    val canMove: Boolean = false,
 )
 
-/** 域行的事实: canNotify 来自 canNotifyDomain, manage 是项目的 manage。 */
+/** 域行的事实: canNotify 来自 canNotifyDomain, manage 是项目的 manage (#461 建群与移入群也看它)。 */
 data class DomainFacts(val unread: Int, val canNotify: Boolean, val muted: Boolean, val manage: Boolean)
 
 private fun GroupFacts.pin() = if (pinned) RowAct.UNPIN else RowAct.PIN
@@ -62,6 +67,7 @@ fun GroupFacts.menu(): List<RowAct> = listOfNotNull(
     RowAct.RENAME.takeIf { canTune && !memo && !dm },
     RowAct.COPY_ID.takeIf { !memo && !dm },
     RowAct.SETTINGS.takeIf { !memo },
+    RowAct.MOVE.takeIf { canMove },
     away(),
 )
 
@@ -70,4 +76,5 @@ fun DomainFacts.swipe(): List<RowAct> = listOfNotNull(
     (if (muted) RowAct.UNMUTE else RowAct.MUTE).takeIf { canNotify },
 )
 
-fun DomainFacts.menu(): List<RowAct> = swipe() + listOfNotNull(RowAct.NOTIFY.takeIf { canNotify }, RowAct.DOMAIN_SETTINGS.takeIf { manage })
+fun DomainFacts.menu(): List<RowAct> = swipe() + listOfNotNull(RowAct.NOTIFY.takeIf { canNotify }) +
+    (if (manage) listOf(RowAct.NEW_CHAT_HERE, RowAct.MOVE_IN, RowAct.DOMAIN_SETTINGS) else emptyList())
