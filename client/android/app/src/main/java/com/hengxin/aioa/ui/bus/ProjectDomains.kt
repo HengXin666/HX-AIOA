@@ -101,7 +101,7 @@ internal fun ProjectDomainsGroup(chat: ChatModel, p: ProjectView, done: suspend 
         dropping != null, "删除域 ${dropping?.name}?", { dropping?.let { ProjectApi.deleteDomain(context, p.id, it.id).orThrow() }; done() }, { dropping = null },
         description = "域里的群会平铺到项目下, 消息不受影响。", confirmLabel = "删除", tone = ConfirmTone.Destructive,
     )
-    if (moving) MoveChatSheet(chat, p, done) { moving = false }
+    if (moving) MoveChatSheet(chat, p, done, { moving = false })
     if (newChat) NewChatDialog(chat, p, newChatIn, { newChat = false }, done)
 }
 
