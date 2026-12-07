@@ -101,6 +101,8 @@ sealed interface ServerFrame {
     data class PluginUpdate(val id: String, val change: String) : ServerFrame
     /** 探针一键更新的阶段 (#206), 只发给在看这台主机的客户端; done / total 是已下载的文件数。 */
     data class ProbeUpdate(val subject: String, val stage: String, val done: Int?, val total: Int?, val err: String?) : ServerFrame
+    /** 某条提示词被改或恢复默认 (#313), 只有主账号的提示词页用。 */
+    data class Prompts(val item: PromptItem) : ServerFrame
 }
 
 data class PresenceEntry(val id: String, val name: String, val until: Long)
@@ -194,6 +196,7 @@ object Frames {
             "term_detach" -> ServerFrame.TermDetach(o.getString(KEY_SID), o.optString("reason").ifEmpty { null })
             "term_close" -> ServerFrame.TermClose(o.getString(KEY_SID), o.optString("reason").ifEmpty { null })
             "plugin_update" -> ServerFrame.PluginUpdate(o.optString("id"), o.optString("change"))
+            "prompts" -> o.optJSONObject("item")?.let(PromptsDecode::item)?.let { ServerFrame.Prompts(it) }
             "probe_update_status" -> ServerFrame.ProbeUpdate(
                 o.getString("subject"), o.getString("stage"),
                 if (o.has("done")) o.optInt("done") else null, if (o.has("total")) o.optInt("total") else null, o.optString("err").ifEmpty { null },
