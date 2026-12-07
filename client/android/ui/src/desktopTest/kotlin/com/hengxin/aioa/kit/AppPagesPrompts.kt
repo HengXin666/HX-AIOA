@@ -13,7 +13,7 @@ import com.hengxin.aioa.proto.PromptsDecode
 import org.json.JSONArray
 import org.json.JSONObject
 
-// 复刻 app/.../ui/settings/PromptsPage.kt (#489); 数据走 App 同一份解码与分组, 组名照服务端给的 (含 Web 新加的组)
+// 复刻 app/.../ui/settings/PromptsPage.kt (#489); 数据走 App 同一份解码与分组, 组名照服务端给的
 private fun def(id: String, title: String, group: String, reader: String, changed: Boolean = false, sections: String = "[]", vars: String = "[]") =
     """{"def":{"id":"$id","title":"$title","group":"$group","reader":"$reader","vars":$vars,"sections":$sections},
     "default":"","effective":"","preview":""${if (changed) ""","override":{"text":"","at":1765000000000,"by":"u_me"}""" else ""}}"""
@@ -38,7 +38,6 @@ private val SAMPLE: PromptList = PromptsDecode.list(
                 def("api-errors", "接口报错", "提示与报错", "接口出错时回给调用方"),
                 def("task-templates", "接入向导: 默认任务", "客户端", "接入向导的任务按钮"),
                 def("probe-orch", "编排说明", "探针", "探针跑本机 Agent 时"),
-                def("skill-core", "核心 skill", "Skill 与文档", "Agent 安装 skill 时读到"),
             ).map { JSONObject(it) },
         ),
     ).put("stale", JSONArray().put(JSONObject("""{"id":"old-hello","override":{"at":5},"reason":"注册表里没有这条了"}"""))),
