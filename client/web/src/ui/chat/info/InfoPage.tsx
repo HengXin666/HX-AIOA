@@ -1,7 +1,7 @@
 import { isGroupId, type ChatMeta } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Card, CardContent } from "@hx/ui/ui/card";
-import { BellRing, Bot, ChevronRight, Info, MessageSquareText, UserPlus, Users, X } from "lucide-react";
+import { BellRing, ChevronRight, Info, MessageSquareText, Plug, UserPlus, Users, X } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 import { nav } from "../../../app/router";
 import { chats, titleOf } from "../../../core/chats";
@@ -108,7 +108,7 @@ function Root({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
         rows.has("files") && <SettingRow key="files" title="群文件" value={<span className="text-sm text-muted-foreground tabular-nums">{files.length}</span>} onOpen={go("files")} />,
         rows.has("invite") && !rows.has("members") && <SettingRow key="invite" title="邀请成员" onOpen={go("invite")} />,
       ])}
-      {group("Agent", <Bot />, [
+      {group("Agent", <Plug />, [
         rows.has("agents") && <SettingRow key="agents" title={CLOUD_AGENT_LABEL} sub="群主用群密钥接入" value={<span className="text-sm text-muted-foreground tabular-nums">{meta.agents?.length ?? 0}</span>} onOpen={go("agents")} />,
         rows.has("ext") && <SettingRow key="ext" title={LOCAL_AGENT} sub="成员电脑上的 Codex, Claude Code" value={<span className="text-sm text-muted-foreground tabular-nums">{meta.ctx === false ? "已关闭" : (bots?.length ?? 0)}</span>} onOpen={go("ext")} />,
       ])}
