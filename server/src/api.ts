@@ -5,6 +5,7 @@ import { CF_BUDGET_ROUTES } from "./cf-budget";
 import { CF_ZONE_ROUTES } from "./api-cf-zones";
 import { CF_STORAGE_ROUTES } from "./api-cf-storage";
 import { CHAT_ROUTES } from "./api-chats";
+import { ownerPage } from "./room-access";
 import { CHAT_META_ROUTES } from "./api-chat-meta";
 import { BUNDLE_ROUTES } from "./api-bundle";
 import { SENDER_ROUTES } from "./api-senders";
@@ -103,7 +104,7 @@ async function legacy(core: Core, req: Request, url: URL, who: Principal): Promi
     if (!who.owner) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
     const since = clampInt(url.searchParams.get(QUERY_SINCE), 0, Number.MAX_SAFE_INTEGER);
     const limit = clampInt(url.searchParams.get(QUERY_LIMIT), HISTORY_DEFAULT_LIMIT, HISTORY_MAX_LIMIT);
-    return json(core.store.since(since, limit).map(toMsgFrame));
+    return json(ownerPage(core, limit, since, (from) => core.store.since(from, limit)).map(toMsgFrame));
   }
   return null;
 }
