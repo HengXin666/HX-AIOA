@@ -74,7 +74,6 @@ export function validate(theme, ctx) {
   }
   const ap = theme.appearance;
   for (const c of ap.accents) if (!HEX.test(c)) errs.push(`appearance.accents: ${c} 不是 #RRGGBB`);
-  for (const ref of ap.onAccent) if (!paletteHex(theme, ref)) errs.push(`appearance.onAccent: ${ref} 不在 android.palette 里`);
   sameKeys("android.fields", entries(theme.android.fields).map(([k]) => k), tokens, errs);
   for (const [t, f] of entries(theme.android.fields)) if (!ctx.aioaFields.has(f)) errs.push(`android.fields.${t}: AioaColors 没有字段 ${f}`);
   for (const [group, colors] of Object.entries(theme.android.palette)) for (const [k, v] of entries(colors)) if (!HEX.test(v)) errs.push(`android.palette.${group}.${k}: ${v} 不是 #RRGGBB`);
@@ -91,11 +90,6 @@ export function validate(theme, ctx) {
     }
   }
   return errs;
-}
-
-function paletteHex(theme, ref) {
-  const [group, key] = ref.split(".");
-  return key && !key.startsWith("$") ? theme.android.palette[group]?.[key] : undefined;
 }
 
 function ktValue(mode, v) {
@@ -197,7 +191,6 @@ function webTs(theme) {
     `/** ${ap.$comment}。 */`,
     "export const APPEARANCE = {",
     `  accents: ${tsList(ap.accents)},`,
-    `  onAccent: ${tsList(ap.onAccent.map((r) => paletteHex(theme, r)))},`,
     `  radius: [${ap.radius.join(", ")}],`,
     `  compactSpacing: "${ap.compactSpacing}",`,
     "} as const;",

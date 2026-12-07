@@ -13,7 +13,7 @@ function useDark(): boolean {
   return dark;
 }
 
-/** 主题合成的唯一写入处 (#230): 主题插件与用户外观按 themeVars 的顺序写到根元素, 皮肤与 AIOA 覆盖在 theme.gen.css。 */
+/** 主题合成的唯一写入处 (#230): 主题插件与用户外观经协议 composeTheme 合成后写到根元素, 皮肤与 AIOA 覆盖在 theme.gen.css。 */
 export function ThemeHost() {
   const plugin = usePluginTheme();
   const user = useAppearance();
@@ -21,7 +21,7 @@ export function ThemeHost() {
 
   useEffect(() => {
     const style = document.documentElement.style;
-    const vars = themeVars(dark ? plugin?.dark : plugin?.light, user);
+    const vars = themeVars(plugin, dark, user);
     vars.forEach((value, name) => style.setProperty(name, value));
     return () => vars.forEach((_, name) => style.removeProperty(name));
   }, [plugin, dark, user]);

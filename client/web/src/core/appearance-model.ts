@@ -1,15 +1,16 @@
-import { THEME_LEGACY, type ThemeLegacyToken, type ThemeToken } from "@hx-aioa/protocol";
+import { composeTheme, type ThemeToken } from "@hx-aioa/protocol";
 import { APPEARANCE, THEME_VARS } from "./theme.gen";
 
 /** 用户外观 (#230), 字段与安卓 AppearancePrefs 同名, 只存相对默认的覆盖: null / false = 用皮肤自己的。 */
 export type Appearance = { accent: string | null; radius: number | null; compact: boolean };
 export const APPEARANCE_DEFAULT: Appearance = { accent: null, radius: null, compact: false };
-/** 主题插件 (core.theme.base) 一种明暗下的颜色: 契约 1.0 令牌名 -> 颜色。 */
-export type ThemePalette = Partial<Record<string, string>>;
-export type ThemePlugin = { light?: ThemePalette; dark?: ThemePalette };
+/** 生效的主题插件 (core.theme.base): 亮暗各一份, 契约 1.0 令牌名 -> 颜色。 */
+export type ThemePlugin = { light?: Partial<Record<string, string>>; dark?: Partial<Record<string, string>> };
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const RADIUS: readonly number[] = APPEARANCE.radius;
+// 基底 (HX-UI 皮肤 + AIOA 覆盖) 在 theme.gen.css 里, 合成只算其上的覆盖
+const NO_BASE = { light: {}, dark: {} };
 
 /** 本机存的外观来自 localStorage, 认不出的字段按默认。 */
 export function parseAppearance(raw: unknown): Appearance {
@@ -21,37 +22,14 @@ export function parseAppearance(raw: unknown): Appearance {
   };
 }
 
-function luminance(hex: string): number {
-  const ch = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
-  const [r, g, b] = ch.map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)) as [number, number, number];
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-const contrast = (a: string, b: string) => {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
-  return (hi + 0.05) / (lo + 0.05);
-};
-
-/** 强调色上的字: 近黑与白里对比度更高的那个, 同安卓 contrastOn。 */
-export function onAccentOf(accent: string): string {
-  const [ink, white] = APPEARANCE.onAccent;
-  return contrast(accent, ink) >= contrast(accent, white) ? ink : white;
-}
-
 /**
- * #230 合成顺序: HX-UI 皮肤 -> AIOA 覆盖 (这两层在 theme.gen.css) -> 主题插件 -> 用户。
- * 返回写在根元素上的变量, 后一层盖前一层; 全是默认时为空, 画面与不装主题插件一致。
+ * 写在根元素上的变量: 颜色按协议 composeTheme (与安卓同一个合成顺序与字色规则), 再加圆角与紧凑。
+ * 全是默认时为空, 画面与改动前一致。
  */
-export function themeVars(plugin: ThemePalette | undefined, user: Appearance): Map<string, string> {
+export function themeVars(plugin: ThemePlugin | undefined, dark: boolean, user: Appearance): Map<string, string> {
   const out = new Map<string, string>();
-  const put = (sem: ThemeToken, value: string) => THEME_VARS[sem].forEach((v) => out.set(v, value));
-  for (const [token, color] of Object.entries(plugin ?? {})) {
-    if (color) for (const sem of THEME_LEGACY[token as ThemeLegacyToken] ?? []) put(sem, color);
-  }
-  if (user.accent) {
-    put("accent", user.accent);
-    put("onAccent", onAccentOf(user.accent));
-  }
+  const colors = composeTheme({ dark, base: NO_BASE, plugin, accent: user.accent ?? undefined });
+  for (const [token, color] of Object.entries(colors)) if (color) THEME_VARS[token as ThemeToken].forEach((v) => out.set(v, color));
   if (user.radius !== null) out.set("--radius", `${user.radius}px`);
   if (user.compact) out.set("--spacing", APPEARANCE.compactSpacing);
   return out;
