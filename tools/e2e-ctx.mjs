@@ -17,7 +17,8 @@ const BOT = "Codex";
 const WAIT_MS = 5000;
 const QUIET_MS = 2500;
 const LISTEN_S = 60;
-const REVOKE_WAIT_MS = 20_000;
+// 收到 4401 关闭帧即退出 (#482), 不等 TCP 关闭
+const REVOKE_WAIT_MS = 3000;
 const PHONE = "13800001111";
 const SECRET_WORD = "工资";
 const CLI = new URL("../cli/src/main.mjs", import.meta.url).pathname;
@@ -103,6 +104,8 @@ function stream(token, device) {
   const ws = new WebSocket(`${SERVER.replace(/^http/, "ws")}${V1}/stream?${new URLSearchParams({ token, device })}`);
   const frames = [];
   ws.onmessage = (e) => frames.push(JSON.parse(String(e.data)));
+  // 推送连接中途断了, 后面的 next 只会超时; 打出来好查
+  ws.onclose = (e) => console.log(`推送连接关闭 ${device}: code=${e.code}${e.reason ? ` ${e.reason}` : ""}`);
   const next = async (test, wait = WAIT_MS) => {
     const end = Date.now() + wait;
     while (Date.now() < end) {
@@ -122,9 +125,14 @@ process.on("exit", () => rmSync(HOME, { recursive: true, force: true }));
 const env = { ...process.env, HXAIOA_HOME: HOME, AIOA_CTX_SERVER: "", AIOA_CTX_TOKEN: "", HXAIOA_NO_SELF_UPDATE: "1" };
 const cli = (...args) => run("node", [CLI, "ctx", ...args], { env, timeout: 30_000 }).then((r) => ({ code: 0, out: r.stdout, err: r.stderr }), (e) => ({ code: e.code, out: e.stdout ?? "", err: e.stderr ?? "" }));
 
-// 后台 listen: 记下输出与退出码, 不阻塞脚本
+// 后台 listen: 记下输出与退出码, 不阻塞脚本; 脚本结束时还在跑的一律收掉
+// 不用等订阅建立: listen 从本地游标起补发, 开始监听前落库的消息照样会送达或被判为不触发
+const listeners = [];
+const killListeners = () => listeners.forEach((c) => c.exitCode === null && c.signalCode === null && c.kill("SIGTERM"));
+process.on("exit", killListeners);
 function listen(...extra) {
   const child = spawn("node", [CLI, "ctx", "listen", "--timeout", String(LISTEN_S), ...extra], { env, stdio: ["ignore", "pipe", "pipe"] });
+  listeners.push(child);
   const st = { out: "", err: "", code: null };
   child.stdout.on("data", (d) => (st.out += d));
   child.stderr.on("data", (d) => (st.err += d));
@@ -161,6 +169,8 @@ try {
     const cid = `b${(n += 1)}-${RUN}`;
     bs.send({ t: "send", cid, body: { kind: "text", text }, channel: ROOM, ...extra });
     const f = await os.next((x) => x.t === "ev" && x.ev.cid === cid);
+    // 没回显说明消息没落库, 依赖它的 "不触发" 检查不能算通过
+    if (!f) check(`消息落库并推回 (${text})`, false, { member: bs.frames.slice(-3), owner: os.frames.slice(-3) });
     return f?.ev;
   };
   const m1 = await say("今天发布 v2, 缓存键要改");
@@ -210,11 +220,10 @@ try {
 
   // 5. 监听: 没 @ 的, 机器人自己发的, 都不触发
   const l1 = listen();
-  await sleep(1500);
-  await say("这条没有 @ 机器人");
+  const quiet1 = await say("这条没有 @ 机器人");
   c = await cli("send", ROOM, "我自己 @ 自己", "--mention", BOT_ID);
   check("机器人发帖 (显式 @ 自己)", c.code === 0 && /#\d+/.test(c.out), c);
-  check("没 @ 的消息与机器人自己的消息不触发", (await l1.exited(QUIET_MS)) === null, l1.st);
+  check("没 @ 的消息与机器人自己的消息不触发", !!quiet1 && (await l1.exited(QUIET_MS)) === null, l1.st);
 
   // 6. 成员 @ 机器人: 引用 m4 (m4 又引用 m1), 触发包有触发, 引用链, 前文, 过滤器生效
   const trig = await say("@Codex 帮我看下发布要注意什么", { reply: m4?.seq, mentions: [BOT_ID] });
@@ -267,7 +276,6 @@ try {
   // 10. 不在 mention 名单的人 @ 不触发: 主人不在名单里但是颁发人, 也能触发 (名单 + 颁发人)
   // --exec: 触发包走 stdin, AIOA_CTX_SEQ / AIOA_CTX_ROOM 是触发消息与群
   const l2 = listen("--exec", 'cat; echo "SEQ=$AIOA_CTX_SEQ ROOM=$AIOA_CTX_ROOM"');
-  await sleep(1500);
   const ocid = `o1-${RUN}`;
   os.send({ t: "send", cid: ocid, body: { kind: "text", text: "@Codex 主人也叫你" }, channel: ROOM, mentions: [BOT_ID] });
   const oev = (await os.next((f) => f.t === "ev" && f.ev.cid === ocid))?.ev;
@@ -277,14 +285,13 @@ try {
   r = await api(GET, `${V1}/chats/${enc(ROOM)}/ctx`, B);
   check("成员的 canMention 变成 false", r.data?.bots?.find((b) => b.id === BOT_ID)?.canMention === false, r.data);
   const l3 = listen();
-  await sleep(1500);
-  await say("@Codex 成员再叫一次", { mentions: [BOT_ID] });
-  check("不在允许范围的 @ 不触发", (await l3.exited(QUIET_MS)) === null, l3.st);
+  const quiet3 = await say("@Codex 成员再叫一次", { mentions: [BOT_ID] });
+  check("不在允许范围的 @ 不触发", quiet3?.mentions?.includes(BOT_ID) && (await l3.exited(QUIET_MS)) === null, l3.st);
 
   // 11. 吊销: 正在跑的 listen 退出 1, 之后 read / listen 都 401
   r = await api(DELETE, `${V1}/ctx-grants/${gid}`, O);
   check("吊销", r.status === 200 && r.data?.ok === true, r);
-  // 服务端立刻发 4401 关闭帧, 但本地 workerd 不收 TCP, Node 的 WebSocket 约 10 秒后才触发 close
+  // 服务端立刻发 4401 关闭帧; 本地 workerd 不收 TCP, CLI 见到关闭帧就退出, 不等 close (#482)
   const t3 = Date.now();
   const code3 = await l3.exited(REVOKE_WAIT_MS);
   check(`吊销后正在跑的 listen 退出 1 (${Date.now() - t3} ms)`, code3 === 1 && l3.st.err.includes("外接令牌无效"), l3.st);
@@ -301,6 +308,7 @@ try {
 } catch (e) {
   check("脚本异常", false, String(e?.stack ?? e));
 } finally {
+  killListeners();
   rmSync(HOME, { recursive: true, force: true });
   local?.stop();
 }
