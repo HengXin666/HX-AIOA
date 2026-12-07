@@ -43,7 +43,7 @@ import { sayPart } from "./prompts/book";
 import { acked, guideFor } from "./agent-sync";
 import { CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, ERR_NO_RESOURCE, GET, HISTORY_DEFAULT_LIMIT, HISTORY_MAX_LIMIT, PATCH, POST, PUT } from "./constants";
 import { type Core, OWNER, type Principal, ROOM, type ReqCtx, type Route, route } from "./core";
-import { authorOf, closedRoom, ownerSees, ownerSeesEv, roleIn } from "./room-access";
+import { authorOf, closedRoom, ownerSees, roleIn } from "./room-access";
 import { autoUpgrade } from "./plugins/update";
 import { notePoll, touchAgent } from "./api-presence";
 import { ApiFail, clampInt, etagged, fail, json, readJson } from "./http";
@@ -71,6 +71,12 @@ export function canRead(core: Core, who: Principal, channel: string): boolean {
   if (who.member) return roleIn(core, who, channel) !== null || core.projects.canSeeChat(who.member.user.id, channel);
   return who.key.scopes.includes(READ_SCOPE) && who.key.channels.some((p) => globMatch(p, channel));
 }
+
+/** 读不读得到归在 grp 的事件; null 是不归群的 (指标等), 只有主人读得到。 */
+export const canReadIn = (core: Core, who: Principal, grp: string | null): boolean => (who.owner ? ownerSees(core, grp ?? "") : !!grp && canRead(core, who, grp));
+
+/** 按 seq / id 拿到的事件读不读得到: 每个按 seq / id 取事件的入口都先过它, 读不到的当不存在 (#485)。 */
+export const canReadEv = (core: Core, who: Principal, ev: Envelope): boolean => canReadIn(core, who, groupOf(ev));
 
 // 去掉 HTML 卡片, 只留长度, 其余原样
 function slimmed(ev: Envelope): Envelope {
@@ -316,10 +322,8 @@ function listFavorites(c: ReqCtx): Response {
   return etagged(c.req, c.core.chats.favoritesTag(account, c.core.store.head()), () => ({
     favorites: c.core.chats.favorites(account, (id, seq, channel) => {
       const ev = c.core.store.get(id) ?? c.core.store.bySeq(seq);
-      const grp = ev ? groupOf(ev) : (channel ?? null);
-      // 退出了的群, 收藏也看不到
-      if (!c.who.owner && (!grp || !canRead(c.core, c.who, grp))) return undefined;
-      return ev;
+      // 退出了的群, 母号看不到的群, 收藏也看不到
+      return canReadIn(c.core, c.who, ev ? groupOf(ev) : (channel ?? null)) ? ev : undefined;
     }),
   }));
 }
@@ -329,8 +333,8 @@ function putFavorite(c: ReqCtx): Response {
   if (!account) return forbidden();
   const ev = c.core.store.bySeq(seqParam(c));
   if (!ev) return notFound();
-  const grp = groupOf(ev);
-  if (!c.who.owner && (!grp || !canRead(c.core, c.who, grp))) return forbidden();
+  // 母号看不到的当不存在 (#485), 子号读不到的群 403
+  if (!canReadEv(c.core, c.who, ev)) return c.who.owner ? notFound() : forbidden();
   const fav = c.core.chats.addFavorite(account, ev);
   syncFavorites(c.core, [account]);
   return json({ favorite: fav });
@@ -386,6 +390,6 @@ export const CHAT_ROUTES: Route[] = [
   route(GET, PATH_AVATAR, ROOM, getAvatar),
   route(GET, PATH_EVENT_BY_SEQ, OWNER, (c) => {
     const ev = c.core.store.bySeq(seqParam(c));
-    return ev && ownerSeesEv(c.core, ev) ? json(ev) : notFound();
+    return ev && canReadEv(c.core, c.who, ev) ? json(ev) : notFound();
   }),
 ];

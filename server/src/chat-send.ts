@@ -1,4 +1,5 @@
-import { SOURCE_TYPE_USER, USER_SOURCE_PREFIX, type RouteInfo, type SendFrame } from "@hx-aioa/protocol";
+import { SOURCE_TYPE_USER, USER_SOURCE_PREFIX, type Envelope, type RouteInfo, type SendFrame } from "@hx-aioa/protocol";
+import { canReadEv } from "./api-chats";
 import { chatInput } from "./chat";
 import { resent } from "./cid";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, ERR_FORBIDDEN, OWNER_NAME } from "./constants";
@@ -11,11 +12,13 @@ import { joinOnSend } from "./projects/sync";
 
 const ROUTE_SELF: RouteInfo = { action: "silent", channels: ["ws"], reason: "本人发送" };
 const ROUTE_ROOM: RouteInfo = { action: "push", channels: ["ws"], reason: "群聊" };
+const OWNER_WHO: Principal = { owner: true };
 
 /** 长连接上的 send 帧: 人发消息 (子号只能发到自己所在的群, 也只能引用 / 转发 / 合并自己看得到的消息)。 */
 export async function chatSend(core: Core, ws: WebSocket, att: Attachment, frame: SendFrame, who: Principal | null): Promise<void> {
   const member = att.member ? att.uid : undefined;
-  const canSee = member === undefined ? () => true : (ev: Parameters<typeof groupOf>[0]) => !!member && !!core.rooms.member(groupOf(ev) ?? "", member);
+  // 母号只能引用 / 转发 / 合并它群列表看得到的消息 (#485)
+  const canSee = member === undefined ? (ev: Envelope) => canReadEv(core, OWNER_WHO, ev) : (ev: Envelope) => !!member && !!core.rooms.member(groupOf(ev) ?? "", member);
   const input = chatInput(core.store, frame, canSee);
   if (typeof input === "string") throw new ApiFail(400, CODE_BAD_REQUEST, input);
   if (frame.file && !who) throw new ApiFail(403, CODE_FORBIDDEN, ERR_FORBIDDEN);
