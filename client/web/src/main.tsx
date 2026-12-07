@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./app/App";
 import { watchVersion } from "./core/version";
 import "./index.css";
+import { ThemeHost } from "./ui/ThemeHost";
 
 watchVersion();
 // Service Worker 与 Web Push 由 core/push.ts 提供 (W3); 该文件不存在时这里什么都不做
@@ -39,6 +40,7 @@ if (root) {
       <ThemeProvider defaultMode="system">
         {/* HX-UI 的动效组件 (图表, 骨架, 弹层) 一律用 m.*, 要根部的 MotionProvider 加载特性, 否则停在初始态 */}
         <MotionProvider>
+          <ThemeHost />
           {MockHarness ? (
             <Suspense fallback={null}>
               <MockHarness />

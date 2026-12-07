@@ -4,6 +4,7 @@ export const STORAGE_DEVICE = "aioa.device";
 export const STORAGE_HINT_APK = "aioa.hint.apk";
 export const STORAGE_PANE = "aioa.pane";
 export const STORAGE_CHAT_LIST_W = "aioa.chatListW";
+export const STORAGE_APPEARANCE = "aioa.appearance";
 // 会话列表没拖过时的宽: 1280 宽约 270, 1440 约 300, 1600 以上 320
 export const CHAT_LIST_CSS = "clamp(260px, calc(18vw + 40px), 320px)";
 
