@@ -25,6 +25,13 @@ data class AioaColors(
     val success: Color,
     val warning: Color,
     val danger: Color,
+    val info: Color,
+    // 图表系列 1-5, 由 chartPalette 按语义挑色与补对比度
+    val chart1: Color,
+    val chart2: Color,
+    val chart3: Color,
+    val chart4: Color,
+    val chart5: Color,
     // 侧栏底, 浮层 (菜单) 底, 遮罩; 主题插件没给时按明暗取默认
     val sidebar: Color = background,
     val popover: Color = surface,
@@ -93,6 +100,7 @@ private fun AioaColors.with(o: Map<String, Color>): AioaColors {
         border = c("border", border), text = c("text", text), textSecondary = c("textSecondary", textSecondary),
         accent = accent, onAccent = onAccent, success = c("success", success),
         warning = c("warning", warning), danger = c("danger", danger),
+        info = info, chart1 = chart1, chart2 = chart2, chart3 = chart3, chart4 = chart4, chart5 = chart5,
         sidebar = c("sidebar", sidebar), popover = c("popover", popover), scrim = c("scrim", scrim),
         tertiary = c("tertiary", tertiary), acrylic = acrylic,
         primaryContainer = primaryContainer, onPrimaryContainer = onPrimaryContainer,
