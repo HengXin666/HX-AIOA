@@ -71,6 +71,9 @@ async function localServer() {
     }
     rmSync(dir, { recursive: true, force: true });
   };
+  // 脚本被中断或崩了也要收掉服务端与临时目录
+  process.on("exit", stop);
+  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => process.exit(130));
   if (!(await fetch(`${server}${V1}/setup`).then((r) => r.ok, () => false))) {
     stop();
     console.error(`本地服务端没起来:\n${log}`);
@@ -115,6 +118,7 @@ function stream(token, device) {
 
 // 真 CLI: 独立 HXAIOA_HOME, 不读用户自己的配置
 const HOME = mkdtempSync(join(tmpdir(), "hxaioa-ctx-"));
+process.on("exit", () => rmSync(HOME, { recursive: true, force: true }));
 const env = { ...process.env, HXAIOA_HOME: HOME, AIOA_CTX_SERVER: "", AIOA_CTX_TOKEN: "", HXAIOA_NO_SELF_UPDATE: "1" };
 const cli = (...args) => run("node", [CLI, "ctx", ...args], { env, timeout: 30_000 }).then((r) => ({ code: 0, out: r.stdout, err: r.stderr }), (e) => ({ code: e.code, out: e.stdout ?? "", err: e.stderr ?? "" }));
 
