@@ -1,4 +1,4 @@
-import { CTX_SETTING_ISSUER_PREFIX, type DriveGrant, NOTIFY_ALL_SETTING, SETTING_AG_TREE_PREFIX, SETTING_HOME_TABS, parseAgTree, parseHomeTabs, parseRule, parseWindow, type Rule, type Settings } from "@hx-aioa/protocol";
+import { CTX_SETTING_ISSUER_PREFIX, CTX_SETTING_TTL, CTX_TTL_MAX_DAYS, ctxTtlValid, type DriveGrant, NOTIFY_ALL_SETTING, SETTING_AG_TREE_PREFIX, SETTING_HOME_TABS, parseAgTree, parseHomeTabs, parseRule, parseWindow, type Rule, type Settings } from "@hx-aioa/protocol";
 import { randomId } from "./auth";
 
 const KV_DRIVE_GRANTS = "drive_grants";
@@ -105,6 +105,7 @@ export class Config {
       }
       if (k === "wxpusherUid" && typeof v !== "string") return "wxpusherUid 必须是字符串";
       if (k === CTX_SETTING_ISSUER_PREFIX && typeof v !== "boolean") return `${CTX_SETTING_ISSUER_PREFIX} 必须是 true 或 false`;
+      if (k === CTX_SETTING_TTL && !ctxTtlValid(v)) return `${CTX_SETTING_TTL} 必须是 1 到 ${CTX_TTL_MAX_DAYS} 的整数`;
       if (k === NOTIFY_ALL_SETTING && typeof v !== "boolean") return `${NOTIFY_ALL_SETTING} 必须是 true 或 false`;
       // 首页标签的顺序与置顶 (#139): 只存规整后的值
       if (k === SETTING_HOME_TABS) {

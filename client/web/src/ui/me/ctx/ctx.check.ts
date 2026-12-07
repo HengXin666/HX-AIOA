@@ -1,7 +1,7 @@
 // 外接令牌页纯逻辑自测: node --import tsx client/web/src/ui/me/ctx/ctx.check.ts (不进应用包)
 import { CTX_MASK_TEXT, type CtxFilter, type CtxGrant, type CtxMsg } from "@hx-aioa/protocol";
 import { MOCK_CHATS, MOCK_PROJECTS } from "../../../core/projects-mock";
-import { EMPTY_DRAFT, NEW_RULE, PRODUCT_INFO, checkIssue, pickProduct, withAction, filterUsers, mentionLabel, previewRows, ruleError, ruleSummary, scopeLabel, scopeOptions, sortGrants } from "./ctx-model";
+import { EMPTY_DRAFT, NEW_RULE, PRODUCT_INFO, checkIssue, parseTtl, pickProduct, withAction, filterUsers, mentionLabel, previewRows, ruleError, ruleSummary, scopeLabel, scopeOptions, sortGrants } from "./ctx-model";
 
 let n = 0;
 function ok(cond: unknown, what: string): void {
@@ -42,6 +42,8 @@ ok(!list.ok && list.field === "mention", "指定成员不能空");
 const listed = checkIssue({ ...draft, mode: "list", users: ["u_xm"], filter: "f1", ttl: "30" });
 ok(listed.ok && listed.req.mention?.users?.join() === "u_xm" && listed.req.filter === "f1" && listed.req.ttlDays === 30, "名单, 过滤器, 有效期带上");
 ok(!checkIssue({ ...draft, ttl: "366" }).ok && !checkIssue({ ...draft, ttl: "1.5" }).ok && checkIssue({ ...draft, ttl: "365" }).ok, "有效期 1 到 365 的整数");
+ok(parseTtl(" 30 ") === 30 && parseTtl("1") === 1 && parseTtl("365") === 365, "默认有效期: 1 到 365 的整数可存");
+ok(["", "0", "366", "1.5", "-3", "abc"].every((s) => parseTtl(s) === null), "默认有效期: 空, 0, 超上限, 小数, 负数, 非数字都拒");
 
 const NOW = 1_000_000;
 const g = (id: string, expires: number, filter?: string): CtxGrant => ({ id, name: id, uid: "u_hx", scope: { kind: "room", channel: "1001" }, perms: ["read"], triggers: ["mention"], prefix: "hxc_ab", created: 0, expires, ...(filter ? { filter } : {}) });
