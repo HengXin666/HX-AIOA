@@ -24,6 +24,28 @@
   --sem-chart-4: var(--chart-4);
   --sem-chart-5: var(--chart-5);
 }
+/* Tailwind 颜色 sem-*: Kit 只用这些类 (text-sem-text-muted, bg-sem-card) */
+@theme inline {
+  --color-sem-background: var(--sem-background);
+  --color-sem-card: var(--sem-card);
+  --color-sem-popover: var(--sem-popover);
+  --color-sem-sidebar: var(--sem-sidebar);
+  --color-sem-muted: var(--sem-muted);
+  --color-sem-border: var(--sem-border);
+  --color-sem-text: var(--sem-text);
+  --color-sem-text-muted: var(--sem-text-muted);
+  --color-sem-accent: var(--sem-accent);
+  --color-sem-on-accent: var(--sem-on-accent);
+  --color-sem-success: var(--sem-success);
+  --color-sem-warning: var(--sem-warning);
+  --color-sem-danger: var(--sem-danger);
+  --color-sem-info: var(--sem-info);
+  --color-sem-chart-1: var(--sem-chart-1);
+  --color-sem-chart-2: var(--sem-chart-2);
+  --color-sem-chart-3: var(--sem-chart-3);
+  --color-sem-chart-4: var(--sem-chart-4);
+  --color-sem-chart-5: var(--sem-chart-5);
+}
 /* AIOA 自己的变量 (--aioa-*) 的默认值; 琉璃主色同安卓 Aioa.colors.accent */
 :root {
   --aioa-accent: var(--brand);

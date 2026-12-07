@@ -8,7 +8,7 @@ import { Fragment, type ReactNode } from "react";
 import { KIT_ALERT, KIT_BADGE, KIT_BAR, KIT_DOT, KIT_TEXT, type KitTone } from "./tone";
 
 // 数据与提示件 (#214): 数字格, 小事实, 进度, 表格, 图片, 链接, 文字, 空态, 提示条
-const MUTED = "text-xs text-muted-foreground";
+const MUTED = "text-xs text-sem-text-muted";
 const PERCENT = 100;
 const TEXT_SIZE = { s: "text-xs", m: "text-sm", l: "text-base font-semibold" } as const;
 const SEP = " · ";
@@ -21,8 +21,8 @@ export function KitStat({ value, label, color }: { value: ReactNode; label: stri
   return (
     <div className="flex flex-col gap-0.5">
       <span className="text-lg font-semibold tabular-nums">{value ?? "-"}</span>
-      <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <span aria-hidden className="size-1.5 rounded-full" style={{ background: color ?? "var(--muted-foreground)" }} />
+      <span className="flex items-center gap-1.5 text-xs text-sem-text-muted">
+        <span aria-hidden className="size-1.5 rounded-full" style={{ background: color ?? "var(--sem-text-muted)" }} />
         {label}
       </span>
     </div>
@@ -74,7 +74,7 @@ export function KitSteps({ i, n, label, tone = "primary", live }: { i: number; n
         <Badge variant="outline" dot={KIT_BADGE[tone]} live={live}>
           第 {i} / {n} 项
         </Badge>
-        {label && <span className="min-w-0 flex-1 truncate text-muted-foreground">{label}</span>}
+        {label && <span className="min-w-0 flex-1 truncate text-sem-text-muted">{label}</span>}
       </div>
       <Progress value={n ? (i / n) * PERCENT : 0} size="sm" tone={KIT_BAR[tone]} />
     </div>
@@ -110,7 +110,7 @@ export function KitMedia({ url, alt, height }: { url: string; alt?: string; heig
 
 export function KitLink({ label, url }: { label: ReactNode; url: string }) {
   return (
-    <a href={url} {...EXTERNAL} className="inline-flex items-center gap-1 text-sm text-info hover:underline">
+    <a href={url} {...EXTERNAL} className="inline-flex items-center gap-1 text-sm text-sem-info hover:underline">
       {label}
       <ExternalLink className="size-3.5" />
     </a>
@@ -128,7 +128,7 @@ export function KitQuiet({ icon, children, tone = "muted" }: { icon?: ReactNode;
       <EmptyMedia variant="icon" tone={tone}>
         {icon}
       </EmptyMedia>
-      <EmptyTitle as="p" className="text-sm font-normal text-muted-foreground">
+      <EmptyTitle as="p" className="text-sm font-normal text-sem-text-muted">
         {children}
       </EmptyTitle>
     </Empty>

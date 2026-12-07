@@ -43,7 +43,7 @@ const MONO_RATIO = 0.6;
 // 与协议 PLACE_GLYPH 同名 (avatar.check 核对)
 const PLACE_ICONS: Record<PlaceKind, LucideIcon> = { workspace: Building2, project: Layers, domain: Hash, group: MessagesSquare };
 // 琉璃圆: 白 7% 底 + 白 10% 细边, 图形取前景色
-const GLASS = "grid size-full place-items-center rounded-full bg-foreground/[0.07] text-foreground/75 ring-1 ring-inset ring-foreground/10";
+const GLASS = "grid size-full place-items-center rounded-full bg-sem-text/[0.07] text-sem-text/75 ring-1 ring-inset ring-sem-text/10";
 
 /**
  * 头像画什么 (#469): 调用方必须说明对象是什么, 没有默认值, 漏传编译不过。
@@ -157,7 +157,7 @@ export function KitAvatar({ face: who, name, size = "default", online, className
   return (
     <span data-slot="kit-avatar" data-photo={id} className={`relative inline-block shrink-0 rounded-full ${className}`} style={{ width: px, height: px }}>
       {face}
-      {online !== undefined && <span aria-hidden className={`absolute bottom-0 right-0 size-2.5 rounded-full ring-2 ring-background ${online ? "bg-success" : "bg-muted-foreground"}`} />}
+      {online !== undefined && <span aria-hidden className={`absolute bottom-0 right-0 size-2.5 rounded-full ring-2 ring-sem-background ${online ? "bg-sem-success" : "bg-sem-text-muted"}`} />}
     </span>
   );
 }
@@ -168,9 +168,9 @@ export function KitAvatarStack({ people, max = 3, size = "sm" }: { people: { fac
   return (
     <span className="flex items-center -space-x-1.5" title={people.map((p) => p.name).join(", ")}>
       {people.slice(0, max).map((p, i) => (
-        <KitAvatar key={`${i}:${p.name}`} face={p.face} name={p.name} size={size} className="ring-2 ring-background" />
+        <KitAvatar key={`${i}:${p.name}`} face={p.face} name={p.name} size={size} className="ring-2 ring-sem-background" />
       ))}
-      {people.length > max && <span className="pl-2.5 text-[10px] text-muted-foreground">+{people.length - max}</span>}
+      {people.length > max && <span className="pl-2.5 text-[10px] text-sem-text-muted">+{people.length - max}</span>}
     </span>
   );
 }
