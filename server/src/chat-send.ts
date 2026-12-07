@@ -9,6 +9,7 @@ import { ApiFail } from "./http";
 import { type Attachment, sendFrame } from "./sockets";
 import { groupOf } from "./store";
 import { joinOnSend } from "./projects/sync";
+import { mustSee } from "./room-access";
 
 const ROUTE_SELF: RouteInfo = { action: "silent", channels: ["ws"], reason: "本人发送" };
 const ROUTE_ROOM: RouteInfo = { action: "push", channels: ["ws"], reason: "群聊" };
@@ -23,6 +24,8 @@ export async function chatSend(core: Core, ws: WebSocket, att: Attachment, frame
   if (typeof input === "string") throw new ApiFail(400, CODE_BAD_REQUEST, input);
   if (frame.file && !who) throw new ApiFail(403, CODE_FORBIDDEN, ERR_FORBIDDEN);
   const grp = input.channel ?? "";
+  // 母号发到它看不到的群 (#487) 与读一致, 当群不存在
+  if (!att.member) mustSee(core, OWNER_WHO, grp);
   // 来源是人 (账号), 不是设备: 同一个人多台设备同一个来源, 名字取账号昵称
   const user = att.uid ? core.users.get(att.uid) : undefined;
   const source = att.uid

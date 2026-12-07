@@ -128,9 +128,8 @@ test("子号的通知群: 只有它自己看得到, 主人的群列表与推送�
   assert.ok(!(all.body.chats as ChatMeta[]).some((c) => c.channel === ch), "主人的群列表里没有");
   const routes = [...CHAT_ROUTES, ...ROOM_ROUTES];
   for (const [path, body] of [[`/api/v1/chats/${encodeURIComponent(ch)}/agents`, { name: "x" }], [`/api/v1/chats/${encodeURIComponent(ch)}/invites`, {}], [`/api/v1/chats/${encodeURIComponent(ch)}/members`, { user: IDLE }]] as const) {
-    const r = await call(w.core, routes, ownerWho, "POST", path, body);
-    assert.equal(r.status, 400, path);
-    assert.match(r.body.error as string, /^个人通知群不能/);
+    // 母号看不到这个群, 写入当群不存在 (#487)
+    await assert.rejects(call(w.core, routes, ownerWho, "POST", path, body), { status: 404 }, path);
   }
   await notifyPluginGroup(w.core, OWNER_UID, "主人的");
   const again = (await call(w.core, CHAT_META_ROUTES, ownerWho, "GET", "/api/v1/chats")).body.chats as ChatMeta[];

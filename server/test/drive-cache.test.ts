@@ -108,7 +108,7 @@ test("主 Hub 存到网盘后也让列表缓存失效", async () => {
   const env = envOf(calls, ["a"], "https://c4.example");
   await call(env, "GET", "/api/v1/drive/list?path=/聊天文件");
   const owner = { owner: true, user: { id: "u_owner", role: "owner" } };
-  const files = { row: () => ({ id: "f_1", done: true, store: "cfd", ext: "n_att", name: "a.txt" }) };
+  const files = { row: () => ({ id: "f_1", grp: "team", done: true, store: "cfd", ext: "n_att", name: "a.txt" }) };
   const save = DRIVE_ROUTES.find((r) => r.re.test("/api/v1/drive/save"))!;
   const fake = (env as unknown as { DRIVE: { fetch: (r: Request) => Promise<Response> } }).DRIVE;
   const orig = fake.fetch.bind(fake);

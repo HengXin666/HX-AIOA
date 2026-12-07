@@ -130,7 +130,8 @@ test("放群: 要管得了目标项目, 跨项目挪还要管得了原项目; �
   assert.equal(t.projects.placeOf(g.channel)?.domain, dom.id);
   const dm = dmChannel("u_in", "u_out");
   t.chats.replaceChat({ channel: dm, kind: "dm", updated: 1 });
-  assert.equal((await t.req("owner", "PUT", `/chats/${encodeURIComponent(dm)}/place`, { project: a })).status, 400);
+  // 别人之间的单聊母号看不到, 当群不存在 (#487)
+  assert.equal((await t.req("owner", "PUT", `/chats/${encodeURIComponent(dm)}/place`, { project: a })).status, 404);
   assert.equal((await t.req("u_in2", "DELETE", `/projects/${b}/domains/${dom.id}`)).status, 200);
   assert.deepEqual(t.projects.placeOf(g.channel), { channel: g.channel, project: b, ord: 0 });
   t.chats.replaceChat({ channel: "loose", updated: 1 });
