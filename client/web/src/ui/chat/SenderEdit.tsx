@@ -23,7 +23,7 @@ const agentKey = (s: SenderMeta) => `${senderName(s)} ${s.name} ${s.sid}`;
 
 export function SenderFace({ s, size }: { s: SenderMeta; size: number }) {
   if (!hasFace(s)) return null;
-  return <KitAvatar id={s.avatar} name={senderName(s)} agent={s.agent ? agentKey(s) : undefined} size={size} />;
+  return <KitAvatar face={s.agent ? { kind: "agent", brand: agentKey(s), photo: s.avatar } : { kind: "other", photo: s.avatar }} name={senderName(s)} size={size} />;
 }
 
 export function SenderEditDialog({ sid, onClose }: { sid: string | null; onClose: () => void }) {

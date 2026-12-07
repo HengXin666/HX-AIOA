@@ -75,7 +75,7 @@ fun PersonSheetDemo() {
     Sheet {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box {
-                KitAvatar("小", 64.dp)
+                KitAvatar("小", 64.dp, com.hengxin.aioa.kit.Face.Person(null))
                 Box(Modifier.align(Alignment.BottomEnd)) { LiveDot(c.success, 8.dp) }
             }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

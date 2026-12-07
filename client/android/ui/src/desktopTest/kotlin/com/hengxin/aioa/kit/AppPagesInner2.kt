@@ -27,7 +27,7 @@ fun MailListShot() {
         PageBar("邮件", {}, actions = { TopBarRound("search", false) {} })
         Card(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Face("G")
+                PersonLead("G")
                 Column(Modifier.weight(1f)) {
                     Text("GitHub 的验证码", c.textSecondary, 12)
                     Text("482913", c.accent, 28, weight = FontWeight.Light)
@@ -50,7 +50,7 @@ private fun Mail(from: String, subject: String, preview: String, time: String, u
     val c = Aioa.colors
     Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 16.dp, top = 12.dp, bottom = 12.dp)) {
         Box(Modifier.padding(top = 18.dp, end = 4.dp), contentAlignment = Alignment.Center) { if (unread) Dot(c.accent) else Box(Modifier.padding(4.dp)) }
-        Face(from)
+        PersonLead(from)
         Column(Modifier.padding(start = 12.dp).weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(from, c.text, 15, Modifier.weight(1f, fill = false), weight = if (unread) FontWeight.Bold else FontWeight.Normal)
@@ -75,7 +75,7 @@ fun MailDetailShot() {
             Paragraph("[HX-AIOA] PR #244 安卓内部页换新 kit", c.text, 22)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { SoftTag("通知", c.textSecondary) }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Face("G")
+                PersonLead("G")
                 Column {
                     Text("GitHub", c.text, 15, weight = FontWeight.SemiBold)
                     Text("notifications@github.com · 10:42", c.textSecondary, 12)
@@ -171,10 +171,10 @@ fun HomeSearchShot() {
             TopBarSquare("chevron-left", {}, Modifier.padding(top = 12.dp))
             Field("PR", {}, Modifier.weight(1f).padding(top = 12.dp), lead = { Icon("search", c.textSecondary, 17.dp) }, end = { Icon("x", c.textSecondary, 16.dp) })
         }
-        ShotSection("群与会话", 1) { MetaRow("运维群", "ops", lead = { Face("运") }, end = { MetaChevron() }) }
+        ShotSection("群与会话", 1) { MetaRow("运维群", "ops", lead = { PersonLead("运") }, end = { MetaChevron() }) }
         ShotSection("消息 · 本机缓存", 3) {
-            MetaRow("那个连接池的 PR 我晚上看", "运维群", status = "11-24 21:10", lead = { Face("王") })
-            MetaRow("PR #412 好了, 你看下", "小王", status = "11-25 10:02", lead = { Face("王") })
+            MetaRow("那个连接池的 PR 我晚上看", "运维群", status = "11-24 21:10", lead = { PersonLead("王") })
+            MetaRow("PR #412 好了, 你看下", "小王", status = "11-25 10:02", lead = { PersonLead("王") })
             MetaRow("pr-412.diff", "运维群", status = "11-26 09:40", lead = { GlassGlyph("file", c.textSecondary) })
         }
     }

@@ -1,5 +1,5 @@
 // HX-UI: Avatar (只有图, 没有首字 Fallback)。头像件 (#394, 与 Web src/ui/kit/avatar.tsx 同名): 真头像 > Agent 品牌 > 琉璃圆里的中性图形, 一律圆形。
-// 人与认不出的 Agent 没图画 FACE_GLYPH (#462), 群与工作区 / 项目 / 域没设画 PlaceKind 的图形 (#457); 不按哈希配吉祥物, 与 Web 画得一样。
+// 人与认不出的 Agent 没图画 FACE_GLYPH (#462), 群与工作区 / 项目 / 域没设画 PlaceKind 的图形 (#457); 不按哈希配吉祥物, 与 Web 画得一样; 画什么由必填的 Face 定 (#469)。
 // 看板娘 12 张 (composeResources/drawable/ca_avatar_01..12, 与 Web ui/kit/mascot 同一份) 只给云 Agent 账号形象 (#187) 与截图假头像用;
 // 没有首字, 别的人形 / 机器人, 灰圆分支, 也不留开关 (npm run check:kit 的头像核对守着)。
 package com.hengxin.aioa.kit
@@ -92,13 +92,37 @@ fun PlaceGlyph(kind: PlaceKind, size: Dp, glyph: String? = null, modifier: Modif
     Box(modifier.size(size).liuliWash(CircleShape), contentAlignment = Alignment.Center) { Icon(name, Aioa.colors.text, size * GLYPH_RATIO) }
 }
 
-/** 头像: 有图画图, 是认得出的 Agent 画品牌, 群与工作区 / 项目 / 域 (place) 画该类图形, 其余 (人, 认不出的 Agent) 画中性人形; seed 只当图片说明; 一律圆形。 */
+/**
+ * 头像画什么 (#469): 调用方必须说明对象是什么, 没有默认值, 漏传编译不过。
+ * App 里的人只经 PersonFace(uid) / SelfAvatar 造 (按 uid 取账号头像), 别处写 Face.Person 头像核对会报。
+ */
+sealed interface Face {
+    val photo: ImageBitmap?
+
+    /** 本站账号的人: photo 是账号头像图, 没设或还在加载时 null, 画人形。 */
+    data class Person(override val photo: ImageBitmap?) : Face
+
+    /** Agent: 有图画图, 认得品牌画品牌, 否则人形。 */
+    data class Agent(val brand: AgentBrand?, override val photo: ImageBitmap? = null) : Face
+
+    /** 群与工作区 / 项目 / 域: 有图画图, 没设画该类图形。 */
+    data class Place(val kind: PlaceKind, override val photo: ImageBitmap? = null) : Face
+
+    /** 不是本站账号 (系统, 邮件发件人, 云端入口, 主人给系统发送者设的图): 有图画图, 没有画人形。 */
+    data class Other(override val photo: ImageBitmap? = null) : Face
+}
+
+/** 聊天室没给头像画法时 (画廊, 截图): Agent 认品牌, 人只能画人形; App 的聊天室由 ChatRoomHandler.avatar 全部接管。 */
+fun fallbackFace(who: Who): Face = if (who.kind == WhoKind.Agent) Face.Agent(brandOf(who.name, who.id)) else Face.Person(null)
+
+/** 头像: 有图画图, 认得出的 Agent 画品牌, 群与工作区 / 项目 / 域画该类图形, 其余 (人, 认不出的 Agent, 非账号来源) 画中性人形; seed 只当图片说明; 一律圆形。 */
 @Composable
-fun KitAvatar(seed: String, size: Dp, modifier: Modifier = Modifier, image: ImageBitmap? = null, brand: AgentBrand? = null, place: PlaceKind? = null) {
+fun KitAvatar(seed: String, size: Dp, face: Face, modifier: Modifier = Modifier) {
+    val photo = face.photo
     when {
-        image != null -> Image(image, seed, modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
-        brand != null -> BrandAvatar(brand, size, modifier)
-        place != null -> PlaceGlyph(place, size, modifier = modifier)
+        photo != null -> Image(photo, seed, modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
+        face is Face.Agent && face.brand != null -> BrandAvatar(face.brand, size, modifier)
+        face is Face.Place -> PlaceGlyph(face.kind, size, modifier = modifier)
         else -> FaceGlyph(size, modifier)
     }
 }

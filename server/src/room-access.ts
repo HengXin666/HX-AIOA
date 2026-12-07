@@ -1,4 +1,4 @@
-import { dmPeers, selfOwnerOf, type ChatAgent, type ChatMeta, type RoomRole } from "@hx-aioa/protocol";
+import { dmPeers, selfOwnerOf, type ChatAgent, type ChatMeta, type Envelope, type RoomRole } from "@hx-aioa/protocol";
 import { CODE_FORBIDDEN, ERR_DM, ERR_FORBIDDEN, ERR_SELF_ROOM } from "./constants";
 import type { Core, Principal } from "./core";
 import { ApiFail } from "./http";
@@ -44,6 +44,9 @@ export function ownerSees(core: Core, channel: string): boolean {
   const self = selfOwnerOf(channel);
   return !self || self === core.users.ownerId();
 }
+
+/** 母号的总览只含它看得到的群, 不含别的账号自己的通知群与别人之间的单聊。 */
+export const ownerFeed = (core: Core, evs: Envelope[]): Envelope[] => evs.filter((e) => !e.channel || ownerSees(core, e.channel));
 
 /** 不能加人, 邀请, 设管理员, 接入 Agent 的群 (单聊, 账号自己的通知群): 返回错误前缀, 其余为 null。 */
 export function closedRoom(channel: string): string | null {

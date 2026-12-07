@@ -188,6 +188,6 @@ private fun IntegrationFace(it: Integration) {
     when {
         it.kind != KIND_INTERACTIVE -> GlassGlyph("plug", Aioa.colors.textSecondary)
         brand != null -> BrandAvatar(brand, FACE)
-        else -> KitAvatar(it.keyId, FACE)
+        else -> KitAvatar(it.keyId, FACE, com.hengxin.aioa.kit.Face.Agent(null))
     }
 }

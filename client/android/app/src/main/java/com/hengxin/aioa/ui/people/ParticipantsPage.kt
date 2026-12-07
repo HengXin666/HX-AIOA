@@ -51,7 +51,8 @@ import com.hengxin.aioa.ui.SourcesScreen
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.ui.bus.CLOUD_TITLE
 import com.hengxin.aioa.ui.bus.hasCloudSpace
-import com.hengxin.aioa.ui.chat.ChatAvatar
+import com.hengxin.aioa.ui.chat.GroupAvatar
+import com.hengxin.aioa.ui.chat.PersonFace
 
 private const val TITLE = "参与者"
 const val TASKS_TITLE = "Agent 任务"
@@ -149,7 +150,7 @@ private fun ColumnScope.People(list: List<PersonEntry>, open: (String) -> Unit, 
     if (list.isEmpty()) return Empty("还没有单聊的人", "邀请人", invite)
     MetaGroup {
         list.forEach { p ->
-            MetaRow(p.name, "单聊$SEP${ago(p.updated)}", lead = { ChatAvatar(p.name, p.avatar, META_LEAD) }, end = { MetaChevron() }, onClick = { open(p.channel) })
+            MetaRow(p.name, "单聊$SEP${ago(p.updated)}", lead = { p.peer?.let { PersonFace(it, p.name, META_LEAD, avatar = p.avatar) } ?: GroupAvatar(p.channel, null, META_LEAD) }, end = { MetaChevron() }, onClick = { open(p.channel) })
         }
     }
 }
@@ -176,7 +177,7 @@ private fun AgentEntries(chat: ChatModel, onTasks: (() -> Unit)?, onCloud: (() -
     val running = chat.feed.tasks.values.count { it.state == Constants.TASK_RUNNING }
     MetaGroup {
         onTasks?.let { MetaRow(TASKS_TITLE, if (running > 0) "$running 个运行中" else "任务, 定时与待回答", lead = { GlassGlyph("list-checks") }, end = { MetaChevron() }, onClick = it) }
-        cloud?.let { MetaRow(CLOUD_TITLE, "云端账号与对话", lead = { com.hengxin.aioa.kit.KitAvatar(CLOUD_TITLE, META_LEAD) }, end = { MetaChevron() }, onClick = it) }
+        cloud?.let { MetaRow(CLOUD_TITLE, "云端账号与对话", lead = { com.hengxin.aioa.kit.KitAvatar(CLOUD_TITLE, META_LEAD, com.hengxin.aioa.kit.Face.Other()) }, end = { MetaChevron() }, onClick = it) }
     }
 }
 
@@ -203,7 +204,7 @@ private fun Empty(text: String, action: String?, run: () -> Unit) {
 @Composable
 internal fun AgentFace(name: String, key: String, size: Dp = META_LEAD) {
     val brand = brandOf(name, key)
-    com.hengxin.aioa.kit.KitAvatar(key, size, brand = brandOf(name, key))
+    com.hengxin.aioa.kit.KitAvatar(key, size, com.hengxin.aioa.kit.Face.Agent(brandOf(name, key)))
 }
 
 @Composable

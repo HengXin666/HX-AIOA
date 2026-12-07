@@ -7,5 +7,5 @@ const SIZE = { sm: "default", md: "lg" } as const;
 export function AgentFace({ sourceId, name, size = "md" }: { sourceId: string; name?: string; size?: keyof typeof SIZE | number }) {
   const s = faces.sender(sourceId);
   const label = s?.alias ?? name ?? s?.name ?? sourceId;
-  return <KitAvatar id={s?.avatar} name={label} agent={`${label} ${s?.name ?? ""} ${sourceId}`} size={typeof size === "number" ? size : SIZE[size]} />;
+  return <KitAvatar face={{ kind: "agent", brand: `${label} ${s?.name ?? ""} ${sourceId}`, photo: s?.avatar }} name={label} size={typeof size === "number" ? size : SIZE[size]} />;
 }

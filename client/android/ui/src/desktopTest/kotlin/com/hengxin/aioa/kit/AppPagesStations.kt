@@ -141,11 +141,11 @@ fun HostDetailPage() {
     }
 }
 
-/** 同 App AgentFace: 认得出品牌画品牌, 否则吉祥物 (不画通用机器人图标)。 */
+/** 同 App AgentFace: 认得出品牌画品牌, 否则主人设的图 (截图里用程序画的色块, 不画通用机器人图标)。 */
 @Composable
-private fun AgentFace(name: String, mascotIndex: Int) {
+private fun AgentFace(name: String, photo: Int) {
     val brand = brandOf(name)
-    if (brand != null) BrandAvatar(brand, META_LEAD) else ConvAvatar(mascot(mascotIndex), name, size = META_LEAD)
+    if (brand != null) BrandAvatar(brand, META_LEAD) else KitAvatar(name, META_LEAD, Face.Agent(null, samplePhoto(photo)))
 }
 
 /** S13 参与者站 (Agent 分段): MetaGroup 名录 + 分段贴底。 */

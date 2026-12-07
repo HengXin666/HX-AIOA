@@ -81,11 +81,11 @@ fun MentionDemo() {
                     .border(1.dp, c.border.copy(alpha = 0.6f), RoundedCornerShape(16.dp)).padding(vertical = 6.dp),
             ) {
                 Text("选择要 @ 的人", c.textSecondary, 12, Modifier.padding(start = 14.dp, top = 4.dp, bottom = 4.dp))
-                MentionRow({ KitAvatar("全体成员", 32.dp) }, "全体成员", "4 人", null)
+                MentionRow({ KitAvatar("全体成员", 32.dp, com.hengxin.aioa.kit.Face.Place(com.hengxin.aioa.kit.PlaceKind.GROUP)) }, "全体成员", "4 人", null)
                 MentionRow({ AgentFace("oa_1", 32.dp) }, "oa_1", "Agent · 运行中", pal.chart2, true)
                 MentionRow({ AgentFace("oa_3", 32.dp) }, "oa_3", "Agent · 待报到", pal.chart3)
-                MentionRow({ KitAvatar("小", 32.dp) }, "小明", "成员 · 在线", null)
-                MentionRow({ KitAvatar("阿", 32.dp) }, "阿杰", "管理员", null)
+                MentionRow({ KitAvatar("小", 32.dp, com.hengxin.aioa.kit.Face.Person(null)) }, "小明", "成员 · 在线", null)
+                MentionRow({ KitAvatar("阿", 32.dp, com.hengxin.aioa.kit.Face.Person(null)) }, "阿杰", "管理员", null)
             }
         }
         Composer("", text = "@o")
@@ -112,7 +112,7 @@ private fun MentionRow(face: @Composable () -> Unit, name: String, sub: String, 
 @Composable
 internal fun AgentFace(name: String, size: androidx.compose.ui.unit.Dp = com.hengxin.aioa.kit.META_LEAD) {
     val brand = com.hengxin.aioa.kit.brandOf(name)
-    if (brand != null) com.hengxin.aioa.kit.BrandAvatar(brand, size) else com.hengxin.aioa.kit.ConvAvatar(null, name, size = size)
+    if (brand != null) com.hengxin.aioa.kit.BrandAvatar(brand, size) else com.hengxin.aioa.kit.KitAvatar(name, size, com.hengxin.aioa.kit.Face.Other())
 }
 
 /** 按住说话 (微信式): 底栏切成 "按住 说话", 按下后浮出录音面板, 上滑取消, 右滑转文字。 */
@@ -220,7 +220,7 @@ fun ForwardDemo() {
                     Hairline(Modifier.padding(vertical = 4.dp))
                     Text("聊天记录 · 6 条", c.textSecondary, 12)
                 }
-                KitAvatar("H", 40.dp)
+                KitAvatar("H", 40.dp, com.hengxin.aioa.kit.Face.Person(null))
             }
             AgentMsg("nas 助手", pal.chart5, Modifier) {
                 Text("收到 6 条聊天记录, 已按引用展开读完。要我把 \"侧栏接进 App\" 记成待办吗?", c.text, 15, maxLines = LONG)

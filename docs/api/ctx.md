@@ -186,7 +186,7 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
 | 方法 路径 | 说明 |
 | --- | --- |
 | `GET /api/v1/ctx-grants` | `CtxGrants` = `{"grants": CtxGrant[]}`, 只列自己颁发的 (含已过期, 带 `expires`) |
-| `POST /api/v1/ctx-grants` | `CtxGrantCreate` = `{name, scope, perms, triggers?, filter?, ttlDays?, mention?, product?}` → `CtxGrantIssued` = `{grant, token: "hxc_...", prompt}`; `ttlDays` 默认取设置键 `ctxTtlDays` (默认 90, 上限 365); `product` 是 `claude` / `codex` / `dsh` / `omp` / `hark` / `other` (#413), 只决定 `prompt` 用哪条提示词 (`CTX_PRODUCT_PROMPT`), 不存进令牌, 不传按 `other` (`ctx-grant`), 别的值 400 |
+| `POST /api/v1/ctx-grants` | `CtxGrantCreate` = `{name, scope, perms, triggers?, filter?, ttlDays?, mention?, product?}` → `CtxGrantIssued` = `{grant, token: "hxc_...", prompt}`; `ttlDays` 默认取设置键 `ctxTtlDays` (默认 90, 上限 365, 见下); `product` 是 `claude` / `codex` / `dsh` / `omp` / `hark` / `other` (#413), 只决定 `prompt` 用哪条提示词 (`CTX_PRODUCT_PROMPT`), 不存进令牌, 不传按 `other` (`ctx-grant`), 别的值 400 |
 | `PATCH /api/v1/ctx-grants/{id}` | `CtxGrantPatch` = `{mention}` 改谁能 @, 立刻生效 → `{"grant"}`; 不是自己的令牌 404 |
 | `DELETE /api/v1/ctx-grants/{id}` | 吊销, 立刻断开它的监听连接 → `{"ok": true}` |
 | `GET /api/v1/ctx-filters` | `CtxFilters` = `{"filters": CtxFilter[]}` 自己的过滤器 |
@@ -198,6 +198,7 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
 - 颁发 `send` 时设置页要提示: 发到公开项目的群会让颁发账号自动加入该项目。
 - `prompt` 是一段可复制的接入语: 让外部 Agent 安装 `hxaioa`, 设好服务端地址与令牌, 后台循环 `hxaioa ctx listen`。
 - `mention` 不给时是 `{"mode": "self"}`; 格式不对或名单里有不存在的账号 400。设置页颁发表单给 "谁能 @": 仅自己 / 所有人 / 指定成员。
+- 实例设置键 `ctxTtlDays` (`CTX_SETTING_TTL`): 颁发不带 `ttlDays` 时的有效期天数, 不设是 90 (`CTX_TTL_DEFAULT_DAYS`)。走 `PATCH /api/v1/settings`, 只有系统管理员 (主人) 能改, 必须是 1 到 365 的整数 (协议 `ctxTtlValid`), 否则 400, `null` 删除恢复默认; 只影响之后颁发的令牌。Web 在 我 → 外接令牌 的 "实例设置" 区块改。
 
 ## 7. 群里的外接机器人 (在读提示与 @ 选择器)
 

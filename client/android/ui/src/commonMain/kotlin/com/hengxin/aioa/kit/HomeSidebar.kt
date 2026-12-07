@@ -147,7 +147,7 @@ private fun AccountHead(a: SideAccount, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        a.avatar?.invoke() ?: KitAvatar(a.name, 40.dp)
+        a.avatar?.invoke() ?: KitAvatar(a.name, 40.dp, Face.Person(null))
         Column(Modifier.weight(1f)) {
             Text(a.name, c.text, 16, weight = FontWeight.SemiBold)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -240,7 +240,7 @@ private fun RecentRow(r: SideRecent, on: Boolean, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(11.dp),
     ) {
-        r.avatar?.invoke() ?: KitAvatar(r.key, RECENT_AVATAR.dp)
+        r.avatar?.invoke() ?: KitAvatar(r.key, RECENT_AVATAR.dp, Face.Other())
         Column(Modifier.weight(1f)) {
             Text(r.title, c.text, 14)
             Text(r.sub, c.textSecondary, 12)

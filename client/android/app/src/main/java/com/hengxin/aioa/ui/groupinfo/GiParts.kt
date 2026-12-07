@@ -157,7 +157,7 @@ internal fun AgentGlyph(name: String, size: Int = 36, sid: String? = null) {
         return
     }
     val brand = brandOf(name, sid)
-    KitAvatar(sid ?: name, size.dp, brand = brand)
+    KitAvatar(sid ?: name, size.dp, com.hengxin.aioa.kit.Face.Agent(brand))
 }
 
 @Composable

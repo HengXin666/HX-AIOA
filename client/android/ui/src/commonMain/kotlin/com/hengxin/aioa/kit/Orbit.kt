@@ -68,7 +68,7 @@ fun OrbitAvatar(who: Who, size: Dp, running: Boolean, onClick: (() -> Unit)? = n
         },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(size).clip(CircleShape).then(tap)) { KitAvatar(who.id, size, brand = brandOf(who.name, who.id)) }
+        Box(Modifier.size(size).clip(CircleShape).then(tap)) { KitAvatar(who.id, size, Face.Agent(brandOf(who.name, who.id))) }
     }
 }
 
