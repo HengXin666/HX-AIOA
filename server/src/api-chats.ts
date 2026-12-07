@@ -43,7 +43,7 @@ import { sayPart } from "./prompts/book";
 import { acked, guideFor } from "./agent-sync";
 import { CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, ERR_NO_RESOURCE, GET, HISTORY_DEFAULT_LIMIT, HISTORY_MAX_LIMIT, PATCH, POST, PUT } from "./constants";
 import { type Core, OWNER, type Principal, ROOM, type ReqCtx, type Route, route } from "./core";
-import { authorOf, closedRoom, roleIn } from "./room-access";
+import { authorOf, closedRoom, ownerSees, ownerSeesEv, roleIn } from "./room-access";
 import { autoUpgrade } from "./plugins/update";
 import { notePoll, touchAgent } from "./api-presence";
 import { ApiFail, clampInt, etagged, fail, json, readJson } from "./http";
@@ -65,7 +65,8 @@ const notFound = () => fail(404, ERR_NO_RESOURCE, CODE_NOT_FOUND);
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 export function canRead(core: Core, who: Principal, channel: string): boolean {
-  if (who.owner) return true;
+  // 主人读得到的就是它群列表里的群: 别的账号自己的通知群与别人之间的单聊不给 (#481)
+  if (who.owner) return ownerSees(core, channel);
   // 看得到项目就能读它的群, 不必先加入 (#259)
   if (who.member) return roleIn(core, who, channel) !== null || core.projects.canSeeChat(who.member.user.id, channel);
   return who.key.scopes.includes(READ_SCOPE) && who.key.channels.some((p) => globMatch(p, channel));
@@ -385,6 +386,6 @@ export const CHAT_ROUTES: Route[] = [
   route(GET, PATH_AVATAR, ROOM, getAvatar),
   route(GET, PATH_EVENT_BY_SEQ, OWNER, (c) => {
     const ev = c.core.store.bySeq(seqParam(c));
-    return ev ? json(ev) : notFound();
+    return ev && ownerSeesEv(c.core, ev) ? json(ev) : notFound();
   }),
 ];
