@@ -128,7 +128,7 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
 - 令牌放 `Authorization` 头, 游标放 `cursor`; 每 25 秒发一次 `ping`。
 - 断线按 1 秒起翻倍 (上限 30 秒) 重连, 带本地游标; 补发的触发按 `packet.cursor` 去重 (不大于本地游标的丢掉)。首次握手失败, 或连上过后连续 3 次握手失败, 退回长轮询。
 - 帧总是 JSON; 文本模式另发一次 `GET listen?cursor=<packet.cursor-1>&wait=0&format=text` 取服务端渲染 (立刻返回, 不挂起)。
-- 关闭码 4401 退出 1。
+- 关闭码 4401 退出 1。收到服务端的关闭帧就当连接已断 (0.7.5 起, #482): Node 自带 WebSocket 要等对端关 TCP 才发 `close`, CLI 见到 readyState 变 CLOSING 就拆掉底层连接, 立刻按关闭码处理 (4401 退出 1, 其它照常重连), 不等 TCP。
 
 同一路径带 `Upgrade: websocket`。服务端用休眠 API, 空闲不计时长。
 
