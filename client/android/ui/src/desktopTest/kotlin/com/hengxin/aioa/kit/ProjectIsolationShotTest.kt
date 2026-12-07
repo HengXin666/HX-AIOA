@@ -26,7 +26,7 @@ class ProjectIsolationShotTest {
         val all = SHOT_PROJECTS.projects.flatMap { p -> p.chats.map { it.channel } }
         assertEquals(all.size, all.toSet().size)
         assertTrue(all.none { it.startsWith(DM_PREFIX) })
-        CONVS.filter { it.face == Face.BRAND }.forEach { assertEquals(DM_PROJECT_ID, SHOT_PROJECTS.projectOfChat(it.channel)) }
+        CONVS.filter { it.face == ShotFace.BRAND }.forEach { assertEquals(DM_PROJECT_ID, SHOT_PROJECTS.projectOfChat(it.channel)) }
         CONVS.filter { it.group && it.title != "邮件" }.forEach { assertTrue(SHOT_PROJECTS.projectOfChat(it.channel) != null, "${it.title} 不在任何项目里") }
     }
 }

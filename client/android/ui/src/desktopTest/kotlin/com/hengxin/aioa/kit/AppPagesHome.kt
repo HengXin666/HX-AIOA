@@ -35,11 +35,11 @@ import java.io.File
 
 // 复刻 app/.../ui/bus (BusRoot, BusRows, Dock, DockSheets, ProjectSwitch, ProjectHome) 的排法, 数据是假的; 首页只列所在项目的会话 (#334)
 // 头像: Agent 认品牌 (同 App GroupAvatar), 其余 (人, 系统, 来源, 认不出的 Agent) 用吉祥物 (kit 自带的 ca_avatar_*.webp); 不画首字
-internal enum class Face { BRAND, MASCOT }
+internal enum class ShotFace { BRAND, PHOTO, SOURCE }
 
 internal data class FakeConv(
     val title: String, val sender: String?, val text: String, val time: String,
-    val unread: Int = 0, val pinned: Boolean = false, val muted: Boolean = false, val face: Face = Face.MASCOT, val mascot: Int = 0, val group: Boolean = false,
+    val unread: Int = 0, val pinned: Boolean = false, val muted: Boolean = false, val face: ShotFace = ShotFace.PHOTO, val photo: Int = 0, val group: Boolean = false,
 ) {
     /** 群的 channel 是标题, 单聊是 "dm:" + 标题 (归私聊项目)。 */
     val channel get() = if (group) title else "dm:$title"
@@ -47,39 +47,32 @@ internal data class FakeConv(
 
 // 每个会话只属于一个项目 (#334): 群在 SHOT_PROJECTS 的某个项目里 (邮件在我的项目), 单聊与 Agent 只在私聊
 internal val CONVS = listOf(
-    FakeConv("发布群", "阿杰", "@恒心 v0.9 的 release notes 帮看一眼", "22:41", 3, face = Face.MASCOT, mascot = 2, group = true),
-    FakeConv("Codex", null, "改好了, 等你看 diff", "22:36", pinned = true, face = Face.BRAND),
-    FakeConv("巡检", "nas-01", "磁盘 82%, 比昨天多 1.2 GB", "22:30", face = Face.MASCOT, mascot = 5, group = true),
-    FakeConv("前端群", "小雨", "岛的阴影我按琉璃主题改了", "22:20", 1, face = Face.MASCOT, mascot = 3, group = true),
-    FakeConv("设计讨论组", "林木", "今晚 8 点一起过一遍", "22:12", 2, face = Face.MASCOT, mascot = 8, group = true),
-    FakeConv("Alice", null, "周末那个备份脚本跑通了吗", "21:58", 1, pinned = true, mascot = 6),
-    FakeConv("后端群", "老周", "projects 帧的增量测过了", "21:45", face = Face.MASCOT, mascot = 9, group = true),
-    FakeConv("AI开发 总群", "阿杰", "周五前把 #334 合了", "21:40", face = Face.MASCOT, mascot = 10, group = true),
-    FakeConv("需求评审", "林木", "项目隔离那条需求定了", "21:30", face = Face.MASCOT, mascot = 7, group = true),
-    FakeConv("邮件", "Cloudflare", "本月 Workers 用量报告", "20:15", 12, muted = true, face = Face.MASCOT, mascot = 4, group = true),
-    FakeConv("组件库", "小雨", "KitTabs 加了禁用态", "20:02", face = Face.MASCOT, mascot = 11, group = true),
-    FakeConv("Claude Code", null, "审完了, 3 条建议", "昨天", face = Face.BRAND),
-    FakeConv("产品周会", "林木", "下周一照常", "昨天", face = Face.MASCOT, mascot = 1, group = true),
-    FakeConv("需求池", "阿杰", "加了 3 条", "昨天", face = Face.MASCOT, mascot = 0, group = true),
-    FakeConv("老周", null, "好, 我也进那个群看看", "昨天", mascot = 9),
-    FakeConv("下载", "aria2", "3 个任务完成", "昨天", face = Face.MASCOT, mascot = 6, group = true),
+    FakeConv("发布群", "阿杰", "@恒心 v0.9 的 release notes 帮看一眼", "22:41", 3, face = ShotFace.PHOTO, photo = 2, group = true),
+    FakeConv("Codex", null, "改好了, 等你看 diff", "22:36", pinned = true, face = ShotFace.BRAND),
+    FakeConv("巡检", "nas-01", "磁盘 82%, 比昨天多 1.2 GB", "22:30", face = ShotFace.PHOTO, photo = 5, group = true),
+    FakeConv("前端群", "小雨", "岛的阴影我按琉璃主题改了", "22:20", 1, face = ShotFace.PHOTO, photo = 3, group = true),
+    FakeConv("设计讨论组", "林木", "今晚 8 点一起过一遍", "22:12", 2, face = ShotFace.PHOTO, photo = 8, group = true),
+    FakeConv("Alice", null, "周末那个备份脚本跑通了吗", "21:58", 1, pinned = true, photo = 6),
+    FakeConv("后端群", "老周", "projects 帧的增量测过了", "21:45", face = ShotFace.PHOTO, photo = 9, group = true),
+    FakeConv("AI开发 总群", "阿杰", "周五前把 #334 合了", "21:40", face = ShotFace.PHOTO, photo = 10, group = true),
+    FakeConv("需求评审", "林木", "项目隔离那条需求定了", "21:30", face = ShotFace.PHOTO, photo = 7, group = true),
+    FakeConv("邮件", "Cloudflare", "本月 Workers 用量报告", "20:15", 12, muted = true, face = ShotFace.PHOTO, photo = 4, group = true),
+    FakeConv("组件库", "小雨", "KitTabs 加了禁用态", "20:02", face = ShotFace.PHOTO, photo = 11, group = true),
+    FakeConv("Claude Code", null, "审完了, 3 条建议", "昨天", face = ShotFace.BRAND),
+    FakeConv("产品周会", "林木", "下周一照常", "昨天", face = ShotFace.PHOTO, photo = 1, group = true),
+    FakeConv("需求池", "阿杰", "加了 3 条", "昨天", face = ShotFace.PHOTO, photo = 0, group = true),
+    FakeConv("老周", null, "好, 我也进那个群看看", "昨天", photo = 9),
+    FakeConv("下载", "aria2", "3 个任务完成", "昨天", face = ShotFace.PHOTO, photo = 6, group = true),
 )
 
 // 铃铛弹层底下的 "系统" 会话 (本机, 不属于任何项目)
-private val SYSTEM_CONV = FakeConv("系统", null, "电池优化没关", "21:30", 2, face = Face.MASCOT, mascot = 1)
-
-private val mascots = HashMap<Int, ImageBitmap?>()
-
-/** 吉祥物图: 读组件库资源里的看板娘头像 (相对 ui 模块目录), 指定第几张。 */
-fun mascot(i: Int): ImageBitmap? = mascots.getOrPut(i) {
-    val f = File("src/commonMain/composeResources/drawable/ca_avatar_%02d.webp".format(i % 12 + 1))
-    if (f.exists()) org.jetbrains.skia.Image.makeFromEncoded(f.readBytes()).toComposeImageBitmap() else null
-}
+private val SYSTEM_CONV = FakeConv("系统", null, "电池优化没关", "21:30", 2, face = ShotFace.SOURCE)
 
 @Composable
 internal fun FaceOf(r: FakeConv, size: Dp) = when (r.face) {
-    Face.BRAND -> BrandAvatar(brandOf(r.title)!!, size)
-    Face.MASCOT -> ConvAvatar(mascot(r.mascot), r.title, size = size)
+    ShotFace.BRAND -> BrandAvatar(brandOf(r.title)!!, size)
+    ShotFace.PHOTO -> KitAvatar(r.title, size, if (r.group) Face.Place(PlaceKind.GROUP, samplePhoto(r.photo)) else Face.Person(samplePhoto(r.photo)))
+    ShotFace.SOURCE -> KitAvatar(r.title, size, Face.Other())
 }
 
 private val DEPLOY = ChatApproval(
@@ -93,7 +86,7 @@ private val ACTIVITY = listOf(
     "dm:Codex" to ActivityItem("r", "Codex · 修邮件翻译", "50%", 0.5f) { BrandAvatar(AgentBrand.CODEX, it) },
     null to ActivityItem("n", "Claude · 夜间巡检", "1/3", 0.33f) { BrandAvatar(AgentBrand.CLAUDE, it) },
     "组件库" to ActivityItem("c", "Claude · 底栏 demo", "3/4", 0.75f) { BrandAvatar(AgentBrand.CLAUDE, it) },
-    "发布群" to ActivityItem("m", "发布群 里有人 @我", "v0.9 的 release notes 帮看一眼") { ConvAvatar(mascot(2), "发布群", size = it) },
+    "发布群" to ActivityItem("m", "发布群 里有人 @我", "v0.9 的 release notes 帮看一眼") { KitAvatar("发布群", it, Face.Place(PlaceKind.GROUP, samplePhoto(2))) },
     "需求评审" to ActivityItem("q", "Codex · 整理需求池", "20%", 0.2f) { BrandAvatar(AgentBrand.CODEX, it) },
 )
 
@@ -147,7 +140,7 @@ private fun HomeBody(s: HomeState) {
     }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().glassBackdrop(backdrop, CONTENT_LAYER)) {
-            HomeTopBar(SHOT_PROJECTS.titleOf(s.project), {}, mascot(0), "恒", overline = SHOT_PROJECTS.workspaceOf(s.project), lead = entered?.let { p -> { WsFace(p.icon.orEmpty(), p.name, TOP_FACE) } })
+            HomeTopBar(SHOT_PROJECTS.titleOf(s.project), {}, samplePhoto(0), "恒", overline = SHOT_PROJECTS.workspaceOf(s.project), lead = entered?.let { p -> { WsFace(p.icon.orEmpty(), p.name, TOP_FACE) } })
             Box(Modifier.padding(horizontal = PAGE_MARGIN)) { SearchCapsule("搜索会话, 文件, 指令", {}) }
             if (activity.isNotEmpty()) ActivityFold(activity, s.activityOpen, {}, Modifier.padding(horizontal = PAGE_MARGIN, vertical = 8.dp))
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = IslandSize.reserve)) {

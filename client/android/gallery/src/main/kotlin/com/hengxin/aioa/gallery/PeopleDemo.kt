@@ -40,8 +40,8 @@ fun PeopleDemo() {
         Text("参与者", c.text, 22)
         when (seg) {
             "people" -> MetaGroup {
-                MetaRow("小明", "单聊${SEP}2 分钟前", lead = { KitAvatar("小", FACE.dp) }, end = { MetaChevron() })
-                MetaRow("妈妈", "单聊${SEP}昨天", lead = { KitAvatar("妈", FACE.dp) }, end = { MetaChevron() })
+                MetaRow("小明", "单聊${SEP}2 分钟前", lead = { KitAvatar("小", FACE.dp, com.hengxin.aioa.kit.Face.Person(null)) }, end = { MetaChevron() })
+                MetaRow("妈妈", "单聊${SEP}昨天", lead = { KitAvatar("妈", FACE.dp, com.hengxin.aioa.kit.Face.Person(null)) }, end = { MetaChevron() })
             }
             "agent" -> MetaGroup {
                 MetaRow("oa_1", "读 3 个群${SEP}指令 v7${SEP}最近活跃 2 分钟前", value = "HX-AIOA 开发", status = "活跃", valueColor = c.textSecondary, statusColor = c.success, lead = { AgentFace("oa_1") })
@@ -63,7 +63,7 @@ fun PeopleDemo() {
         MetaGroup { MetaRow("等待第一条消息…", "跑一下上面那行", lead = { GlassBox { Spinner(18.dp) } }) }
         SectionTitle("身份")
         MetaGroup {
-            MetaRow("HengXin${SEP}主人", "oa.example.com${SEP}在线${SEP}未读 12", selected = true, lead = { KitAvatar("衡", FACE.dp) }, end = { Icon("check", c.text, 18.dp) })
+            MetaRow("HengXin${SEP}主人", "oa.example.com${SEP}在线${SEP}未读 12", selected = true, lead = { KitAvatar("衡", FACE.dp, com.hengxin.aioa.kit.Face.Person(null)) }, end = { Icon("check", c.text, 18.dp) })
             MetaRow("添加服务器或账号", "今天只能放一个档案: 会先退出当前账号", lead = { GlassGlyph("plus") })
         }
     }

@@ -70,7 +70,7 @@ fun PgMe() {
     PageFrame("我的", {}, gap = 24.dp) {
         ListGroup {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                KitAvatar("衡", 56.dp)
+                KitAvatar("衡", 56.dp, com.hengxin.aioa.kit.Face.Person(null))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("HengXin", c.text, 17, weight = FontWeight.SemiBold)
                     Text("在线 · aioa.example.com", c.textSecondary, 13)

@@ -6,7 +6,7 @@ import { useUser } from "../../app/hooks";
 import { link } from "../../app/router";
 import { loadProfile } from "../../core/account";
 import { LOCALE, TXT_LOADING } from "../../core/constants";
-import { KitAvatar } from "../kit";
+import { PersonAvatar } from "../people/PersonAvatar";
 import { errText, Group, Row } from "./parts";
 
 const ROLE: Record<string, string> = { owner: "主人", admin: "管理员", member: "成员" };
@@ -29,7 +29,7 @@ export default function Profile({ arg }: { owner: boolean; arg?: string }) {
     <>
       <Group title="资料">
         <div className="flex items-center gap-3">
-          <KitAvatar id={p.user.avatar} name={p.user.display} size="lg" />
+          <PersonAvatar uid={p.user.id} avatar={p.user.avatar} name={p.user.display} size="lg" />
           <div className="min-w-0 flex-1">
             <p className="truncate font-medium text-foreground">{p.user.display}</p>
             <p className="truncate text-xs text-muted-foreground">@{p.user.name}</p>

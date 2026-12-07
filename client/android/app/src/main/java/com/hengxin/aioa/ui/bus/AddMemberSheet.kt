@@ -19,7 +19,7 @@ import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.PeoplePicker
 import com.hengxin.aioa.kit.PickPerson
 import com.hengxin.aioa.kit.Sheet
-import com.hengxin.aioa.ui.chat.ChatAvatar
+import com.hengxin.aioa.ui.chat.PersonFace
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -50,7 +50,7 @@ fun <R> AddMemberSheet(
     Sheet(close) {
         PeoplePicker(
             "添加成员", people, query, { query = it }, picked, { id -> picked = if (id in picked) picked - id else picked + id },
-            face = { p -> ChatAvatar(p.id, users[p.id]?.avatar, 40.dp) },
+            face = { p -> PersonFace(p.id, p.name, 40.dp, avatar = users[p.id]?.avatar) },
         ) {
             MenuRow("身份", label(role)) { done -> roles.forEach { r -> CheckItem(label(r), r == role, { role = r; done() }) } }
             if (error.isNotEmpty()) Paragraph(error, Aioa.colors.danger, 13, modifier = Modifier.padding(horizontal = PAD))

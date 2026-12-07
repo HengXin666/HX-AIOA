@@ -28,11 +28,11 @@ export type MessageActions = {
   // 删除先确认 (管理员删所有人的, 其他人只删本机)
   onDelete: (m: Message) => void;
 };
-// head: 同一发送者连续几条里的第一条, 才画头像与名字; face: 发送者头像 id; tag: Agent 身份标 (agent-kinds.agentTag)
+// head: 同一发送者连续几条里的第一条, 才画头像与名字; tag: Agent 身份标 (agent-kinds.agentTag)
 // role: 我在本群的身份; owner: 主账号。能做哪些操作由 chat/msg-perms.ts 算
 // picks: 可以收录到的日报 / 周报群 (精选, 对照安卓 GroupHandler.actions)
 export type PickTarget = { channel: string; title: string };
-type Props = { m: Message; mine: boolean; role?: RoomRole; owner: boolean; act: MessageActions; selecting: boolean; selected: boolean; head: boolean; face?: string; name: string; tag?: string; picks: readonly PickTarget[] };
+type Props = { m: Message; mine: boolean; role?: RoomRole; owner: boolean; act: MessageActions; selecting: boolean; selected: boolean; head: boolean; name: string; tag?: string; picks: readonly PickTarget[] };
 
 const recall = (m: Message) => void removeOnServer(m, "recall").catch((e: Error) => toast.error(e.message));
 
@@ -49,7 +49,7 @@ function jump(seq: number): void {
   el.scrollIntoView({ block: "center" });
 }
 
-export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act, selecting, selected, head, face, name, tag, picks }: Props) {
+export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act, selecting, selected, head, name, tag, picks }: Props) {
   // 聊天呈现插件 (core.chat.renderer) 的绝对时间开关
   const absolute = useChatTimeAbsolute();
   if (m.deleted) {
@@ -88,7 +88,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
       id={`m-${m.seq}`}
       mine={mine}
       head={head}
-      avatar={<SenderAvatar m={m} mine={mine} face={face} name={name} />}
+      avatar={<SenderAvatar m={m} mine={mine} name={name} />}
       meta={
         <>
           {!mine && <span className="aioa-msg-name">{name}</span>}

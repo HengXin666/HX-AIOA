@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { BRANDS, brandOf, type BrandId, type ClientLike } from "../../agentgui/brands";
 import { useAvatar } from "../../core/avatars";
 
-// 头像件 (#394, 与安卓 kit KitAvatar 同名): 真头像 > Agent 品牌 > 琉璃圆里的中性图形; 一律圆形。
+// 头像件 (#394, 与安卓 kit KitAvatar 同名): 真头像 > Agent 品牌 > 琉璃圆里的中性图形; 一律圆形。画什么由必填的 face 定 (#469)。
 // 人与认不出的 Agent 没图画 FACE_GLYPH (#462), 群与工作区 / 项目 / 域没设画 PLACE_GLYPH (#457); 不按哈希配吉祥物, 两端画得一样。
 // 没有首字, 别的人形 / 机器人, 灰圆分支, 也不留开关 (npm run check:kit 的头像核对守着)。
 // 看板娘 12 张 (与安卓 ca_avatar_01..12 同一份) 只给云 Agent 账号形象 (#187) 与截图假头像用
@@ -45,19 +45,26 @@ const PLACE_ICONS: Record<PlaceKind, LucideIcon> = { workspace: Building2, proje
 // 琉璃圆: 白 7% 底 + 白 10% 细边, 图形取前景色
 const GLASS = "grid size-full place-items-center rounded-full bg-foreground/[0.07] text-foreground/75 ring-1 ring-inset ring-foreground/10";
 
+/**
+ * 头像画什么 (#469): 调用方必须说明对象是什么, 没有默认值, 漏传编译不过。
+ * 人只经 PersonAvatar (src/ui/people/PersonAvatar.tsx, 按 uid 取账号头像) 造, 别处写 kind: "person" 头像核对会报。
+ */
+export type Face =
+  /** 本站账号的人: photo 是账号头像 id, 没设画人形 */
+  | { kind: "person"; photo: string | undefined }
+  /** Agent / 外接机器人: 有图画图, 认得品牌画品牌, 否则人形 */
+  | { kind: "agent"; brand: ClientLike | string | true; photo?: string | null }
+  /** 工作区 / 项目 / 域 / 群: 有图画图 (icon 是自选图标引用, 协议 isIconRef), 没设画该类图形 */
+  | { kind: "place"; place: PlaceKind; photo?: string | null; icon?: string | null }
+  /** 会话: 数字群号按群, 其余 (单聊是服务端填的对方头像, 来源会话) 用会话资料上的头像, 没有画人形 */
+  | { kind: "chat"; channel: string; photo: string | null | undefined }
+  /** 不是本站账号: 外站图片 src (GitHub 头像, 网站图标) 或主人给系统发送者设的图 photo; 没有画人形 */
+  | { kind: "other"; photo?: string | null; src?: string | null };
+
 type Props = {
-  /** 头像图 id (走 /api/v1/avatars, 带凭证); 没有或拉不到时退到品牌 / 中性图形 */
-  id?: string | null;
-  /** 现成的图片地址 (网站图标, GitHub 头像); 加载失败同样退回 */
-  src?: string | null;
-  /** 自选图标引用 (协议 isIconRef): img: / svg: 加头像 id, 或图标库名字; 工作区 / 项目 / 域用 */
-  icon?: string | null;
-  /** 群与工作区 / 项目 / 域: 没设头像时画该类的中性图形, 不配吉祥物 */
-  place?: PlaceKind;
-  /** 名字: 图片的 alt; agent 时也用来认品牌 */
+  face: Face;
+  /** 名字: 图片的 alt; Agent 时也用来认品牌 */
   name: string;
-  /** Agent: 没有图时先认品牌 (Claude, Codex ...) */
-  agent?: ClientLike | string | boolean;
   size?: KitAvatarSize;
   online?: boolean;
   className?: string;
@@ -71,10 +78,11 @@ function partsOf(icon?: string | null): IconParts {
   return { glyph: icon };
 }
 
-function brandFor(agent: Props["agent"], name: string): BrandId | null {
-  if (!agent) return null;
+function brandFor(agent: ClientLike | string | true, name: string): BrandId | null {
   return brandOf(agent === true ? name : agent) ?? (agent === true ? null : brandOf(name));
 }
+
+const placeOf = (face: Face): PlaceKind | undefined => (face.kind === "place" ? face.place : face.kind === "chat" && isGroupId(face.channel) ? "group" : undefined);
 
 /** 圆形品牌头像: 有品牌色铺品牌色 + 白字形, 没有的铺白 + 黑字形 (同安卓 BrandAvatar)。 */
 function BrandFace({ id, px }: { id: BrandId; px: number }) {
@@ -122,15 +130,17 @@ function MonoFace({ url, px }: { url: string; px: number }) {
   );
 }
 
-export function KitAvatar({ id, src, icon, place, name, agent, size = "default", online, className = "" }: Props) {
+export function KitAvatar({ face: who, name, size = "default", online, className = "" }: Props) {
   const px = typeof size === "number" ? size : KIT_AVATAR_PX[size];
-  const parts = partsOf(icon);
-  const fetched = useAvatar((id ?? parts.id) || undefined);
-  const real = fetched ?? src ?? null;
+  const parts = partsOf(who.kind === "place" ? who.icon : null);
+  const id = ("photo" in who ? who.photo : null) || parts.id || undefined;
+  const fetched = useAvatar(id);
+  const real = fetched ?? (who.kind === "other" ? who.src : null) ?? null;
+  const place = placeOf(who);
   const [broken, setBroken] = useState<string | null>(null);
   useEffect(() => setBroken(null), [real]);
   const photo = real && broken !== real ? real : null;
-  const brand = photo || place ? null : brandFor(agent, name);
+  const brand = photo || place || who.kind !== "agent" ? null : brandFor(who.brand, name);
   const face = photo ? (
     parts.mono ? (
       <MonoFace url={photo} px={px} />
@@ -145,7 +155,7 @@ export function KitAvatar({ id, src, icon, place, name, agent, size = "default",
     <FaceGlyph />
   );
   return (
-    <span data-slot="kit-avatar" className={`relative inline-block shrink-0 rounded-full ${className}`} style={{ width: px, height: px }}>
+    <span data-slot="kit-avatar" data-photo={id} className={`relative inline-block shrink-0 rounded-full ${className}`} style={{ width: px, height: px }}>
       {face}
       {online !== undefined && <span aria-hidden className={`absolute bottom-0 right-0 size-2.5 rounded-full ring-2 ring-background ${online ? "bg-success" : "bg-muted-foreground"}`} />}
     </span>
@@ -153,17 +163,14 @@ export function KitAvatar({ id, src, icon, place, name, agent, size = "default",
 }
 
 /** 一排叠放的头像 (Issue 指派人等), 超过 max 显示 +n。 */
-export function KitAvatarStack({ people, max = 3, size = "sm" }: { people: Props[]; max?: number; size?: KitAvatarSize }) {
+export function KitAvatarStack({ people, max = 3, size = "sm" }: { people: { face: Face; name: string }[]; max?: number; size?: KitAvatarSize }) {
   if (!people.length) return null;
   return (
     <span className="flex items-center -space-x-1.5" title={people.map((p) => p.name).join(", ")}>
       {people.slice(0, max).map((p, i) => (
-        <KitAvatar key={`${i}:${p.name}`} {...p} size={size} className="ring-2 ring-background" />
+        <KitAvatar key={`${i}:${p.name}`} face={p.face} name={p.name} size={size} className="ring-2 ring-background" />
       ))}
       {people.length > max && <span className="pl-2.5 text-[10px] text-muted-foreground">+{people.length - max}</span>}
     </span>
   );
 }
-
-/** 会话头像的 place: 群 (服务端分配的数字群号) 没设头像画群图形; 单聊, 系统与来源会话照旧 (对方头像 / 品牌 / 人形)。 */
-export const chatPlace = (channel: string): PlaceKind | undefined => (isGroupId(channel) ? "group" : undefined);

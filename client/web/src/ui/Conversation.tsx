@@ -188,7 +188,6 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
                   selecting={selected !== null}
                   selected={Boolean(selected?.has(m.seq))}
                   head={head}
-                  face={faces.of(m)}
                   name={faces.name(m)}
                   tag={agentTag(m.source, meta?.agents, listeningNames, bots)}
                   picks={picks}

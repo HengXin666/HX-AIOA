@@ -53,7 +53,7 @@ private fun MentionItem(t: MentionTarget, onPick: (MentionTarget) -> Unit) {
     ) {
         when {
             t.agent -> SenderFace(t.sid, t.label, FACE, agent = true)
-            t.token == com.hengxin.aioa.proto.Mentions.ALL -> ChatAvatar(t.token, t.avatar, FACE, place = com.hengxin.aioa.kit.PlaceKind.GROUP)
+            t.token == com.hengxin.aioa.proto.Mentions.ALL -> PlaceAvatar(com.hengxin.aioa.kit.PlaceKind.GROUP, t.token, t.avatar, FACE)
             else -> SenderFace(t.sid, t.label, FACE, avatar = t.avatar)
         }
         Box(Modifier.weight(1f)) { Text(t.label, c.text, 15, weight = FontWeight.Medium) }

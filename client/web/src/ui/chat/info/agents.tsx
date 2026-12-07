@@ -68,7 +68,7 @@ function Listening({ meta, listening, names }: { meta: ChatMeta; listening: Set<
           names.map((n) => (
             <Item key={n} size="sm">
               <ItemMedia>
-                <KitAvatar name={n} agent size="sm" />
+                <KitAvatar face={{ kind: "agent", brand: true }} name={n} size="sm" />
               </ItemMedia>
               <ItemContent>
                 <ItemTitle>{n}</ItemTitle>

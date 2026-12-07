@@ -8,7 +8,8 @@ import { chats, titleOf } from "../../../core/chats";
 import { CLOUD_AGENT_LABEL, TXT_LOADING } from "../../../core/constants";
 import { useChatBots } from "../../../core/ctx";
 import { useNotifyView } from "../../../core/notify";
-import { chatPlace, KitAvatar, KitBlock, KitStats } from "../../kit";
+import { KitAvatar, KitBlock, KitStats } from "../../kit";
+import { PersonAvatar } from "../../people/PersonAvatar";
 import { PageHeader } from "../../kit/Panes";
 import { SettingRow, SettingsGroup } from "../../project/parts";
 import { LOCAL_AGENT } from "../agent-kinds";
@@ -43,7 +44,7 @@ function Hero({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
     <Card className="py-5">
       <CardContent className="flex items-center gap-4 px-5">
         <GroupAvatar channel={ch} edit={canEditProfile(who) && who.room}>
-          <KitAvatar id={meta.avatar} place={chatPlace(meta.channel)} name={titleOf(meta)} size="lg" />
+          <KitAvatar face={{ kind: "chat", channel: meta.channel, photo: meta.avatar }} name={titleOf(meta)} size="lg" />
         </GroupAvatar>
         <div className="min-w-0 flex-1">
           <p className="truncate text-lg font-semibold text-foreground">{titleOf(meta)}</p>
@@ -86,7 +87,7 @@ function MemberGrid({ channel, count, invite }: { channel: string; count: number
       <div className="grid grid-cols-5 gap-x-2 gap-y-3">
         {ms.items.slice(0, GRID).map((m) => (
           <div key={m.id} className="flex min-w-0 flex-col items-center gap-1.5" title={m.display || m.name}>
-            <KitAvatar id={m.avatar} name={m.display || m.name} size="lg" online={ms.online ? on.has(m.id) : undefined} />
+            <PersonAvatar uid={m.id} avatar={m.avatar} name={m.display || m.name} size="lg" online={ms.online ? on.has(m.id) : undefined} />
             <span className="w-full truncate text-center text-xs text-muted-foreground">{m.display || m.name}</span>
           </div>
         ))}

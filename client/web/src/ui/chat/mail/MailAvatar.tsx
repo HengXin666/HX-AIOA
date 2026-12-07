@@ -40,5 +40,5 @@ export function MailAvatar({ addr, label, size = "md" }: { addr: string; label: 
         <img src={url} alt={label} className="size-[62%] object-contain" />
       </span>
     );
-  return <KitAvatar name={label} agent={label} size={SIZE[size]} />;
+  return <KitAvatar face={{ kind: "agent", brand: label }} name={label} size={SIZE[size]} />;
 }

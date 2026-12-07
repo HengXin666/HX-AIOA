@@ -85,6 +85,8 @@ fun ChatDemo(script: Boolean = true, motion: ChatMotion = ChatMotion.Soft) = Com
     val handler = remember {
         object : ChatRoomHandler {
             override suspend fun send(msg: ChatMsg): Boolean { frameDelay(600); return true }
+            // 画廊没有账号: 人画人形, Agent 认品牌
+            override fun avatar(who: com.hengxin.aioa.kit.Who): @androidx.compose.runtime.Composable (androidx.compose.ui.unit.Dp) -> Unit = { size -> com.hengxin.aioa.kit.KitAvatar(who.name, size, com.hengxin.aioa.kit.fallbackFace(who)) }
             // 翻到顶: 插件取上一页, prepend 进来 (这里只有一页昨天的)
             override fun onReachTop() {
                 if (room.messages.any { it.id == "h1" }) return

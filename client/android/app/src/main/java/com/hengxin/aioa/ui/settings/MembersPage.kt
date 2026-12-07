@@ -15,7 +15,7 @@ import com.hengxin.aioa.Constants
 import com.hengxin.aioa.config.Auth
 import com.hengxin.aioa.ui.OneRow
 import com.hengxin.aioa.ui.RowAction
-import com.hengxin.aioa.ui.chat.ChatAvatar
+import com.hengxin.aioa.ui.chat.PersonFace
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CheckItem
 import com.hengxin.aioa.kit.ConfirmDialog
@@ -124,10 +124,10 @@ fun MembersPage(workspaces: List<WorkspaceView>, onBack: (() -> Unit)?) {
             if (list == null) NoteRow("加载中...", c.textSecondary)
             list?.forEachIndexed { i, m ->
                 if (i > 0) RowDivider()
-                // 一行一条 (#138 #387): 真实圆形头像 (没传是吉祥物, 不画人形图标), 名字, 次行账号与身份, 最右操作
+                // 一行一条 (#138 #387): 真实圆形头像 (按 uid 取, 没设画中性人形), 名字, 次行账号与身份, 最右操作
                 val meta = "${m.name} · ${roleText(m.role)}"
                 val path = listOf(Constants.USERS_PATH, m.id)
-                MetaRow(m.display.ifEmpty { m.name }, meta, lead = { ChatAvatar(m.name, m.avatar, META_LEAD) }, end = {
+                MetaRow(m.display.ifEmpty { m.name }, meta, lead = { PersonFace(m.id, m.display.ifEmpty { m.name }, META_LEAD, avatar = m.avatar) }, end = {
                     when {
                         m.role == ROLE_OWNER -> Text(statusText(m.status), c.textSecondary, 12)
                         m.status == STATUS_PENDING -> RowAction("通过审批") { act(path + "approve", POST, null, "已通过 ${m.name}") }

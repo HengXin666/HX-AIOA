@@ -13,7 +13,7 @@ import { CheckSquare, Copy, Info } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { landed, mergeLocal, settled, upsertEvent, withLive, workingBubble, type Acct, type Failed, type Stopped, type Streaming, type Waiting } from "./convo";
-import { useMyFace, useUser, useVisible } from "../../app/hooks";
+import { useUser, useVisible } from "../../app/hooks";
 import { forwardText } from "../../core/msg-actions";
 import { ChatScroll, ChatStatusLine, JumpPill, PendingBubble, TXT_TO_LATEST, useChatScroll } from "../chat-view";
 import { SelectionBar } from "../chat/SelectBar";
@@ -95,7 +95,6 @@ export function Conversation({
   const [selected, setSelected] = useState<Set<string> | null>(null);
   const [fwd, setFwd] = useState<CaRow[] | null>(null);
   const me = useUser();
-  const myFace = useMyFace();
   const [wait, setWait] = useState<Waiting | null>(null);
   const [live, setLive] = useState<Streaming | null>(null);
   const [failed, setFailed] = useState<Failed | null>(null);
@@ -415,7 +414,7 @@ export function Conversation({
       r={head === r.head ? r : { ...r, head }}
       agent={account.name}
       accountId={account.id}
-      myFace={myFace}
+      myId={me?.id ?? ""}
       myName={myName}
       act={act}
       selecting={selected !== null}
