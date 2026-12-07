@@ -11,7 +11,8 @@ import { useUser } from "../../../app/hooks";
 import { api, fill } from "../../../core/auth";
 import { TXT_LOAD_MORE, TXT_LOADING } from "../../../core/constants";
 import { shortTime } from "../../ChatList";
-import { KitAvatar, KitBlock } from "../../kit";
+import { KitBlock } from "../../kit";
+import { PersonAvatar } from "../../people/PersonAvatar";
 import { openDm } from "../SenderCard";
 import { memberActs, type InfoWho } from "./model";
 
@@ -114,7 +115,7 @@ export function MemberRow({ m, ms, detail, manage }: { m: RoomMember; ms: Member
   return (
     <Item size="sm">
       <ItemMedia>
-        <KitAvatar id={m.avatar} name={name} size={detail ? "default" : "sm"} online={ms.online ? on.has(m.id) : undefined} />
+        <PersonAvatar uid={m.id} avatar={m.avatar} name={name} size={detail ? "default" : "sm"} online={ms.online ? on.has(m.id) : undefined} />
       </ItemMedia>
       <ItemContent>
         <ItemTitle>{name}</ItemTitle>

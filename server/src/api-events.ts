@@ -56,6 +56,7 @@ import { feedGuard } from "./feed-guard";
 import { hopAfter, isBotSource } from "./bots";
 import { refOf } from "./chat";
 import { groupOf } from "./store";
+import { ownerFeed } from "./room-access";
 import { resolveChannel } from "./chat-ids";
 
 const REPORT_LIST_LIMIT = 20;
@@ -267,7 +268,7 @@ export const EVENT_ROUTES: Route[] = [
   }),
   route(POST, PATH_EVENT_ACTIONS, OWNER, eventAction),
   route(GET, PATH_EVENT_GROUPS, OWNER, (c) => json({ groups: buildGroups(c.core.store.recent(OVERVIEW_SCAN)) })),
-  route(GET, PATH_OVERVIEW, OWNER, (c) => json(buildOverview(c.core.store.recent(OVERVIEW_SCAN), c.core.agents.list(null, HISTORY_DEFAULT_LIMIT), Date.now()))),
+  route(GET, PATH_OVERVIEW, OWNER, (c) => json(buildOverview(ownerFeed(c.core, c.core.store.recent(OVERVIEW_SCAN)), c.core.agents.list(null, HISTORY_DEFAULT_LIMIT), Date.now()))),
   route(GET, PATH_METRICS_LATEST, OWNER, (c) => {
     const subjects = (c.url.searchParams.get(QUERY_SUBJECTS) ?? "").split(",").filter(Boolean);
     return json({ metrics: subjects.length ? c.core.metrics.latestOf(subjects) : c.core.metrics.latestAll() });

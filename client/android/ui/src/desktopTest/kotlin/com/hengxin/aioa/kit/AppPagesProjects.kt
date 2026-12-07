@@ -118,7 +118,7 @@ private fun WsTree.longNames() = WsTree(
 @Composable
 fun IconPickerBody(workspace: String) {
     val w = SHOT_PROJECTS.workspaces.first { it.id == workspace }
-    WsIconPicker(w.name, w.icon.orEmpty(), (0 until 12).map { WsIconChoice("$it", mascot(it)) }, null, null, {}, {}, if (w.icon != null) ({}) else null)
+    WsIconPicker(w.name, w.icon.orEmpty(), (0 until 12).map { WsIconChoice("$it", samplePhoto(it)) }, null, null, {}, {}, if (w.icon != null) ({}) else null)
 }
 
 /** 同 App projectSections: 先平铺的群, 再每个域一段; 只有这个项目的 chats。 */

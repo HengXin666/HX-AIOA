@@ -1,6 +1,8 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.Face
 import com.hengxin.aioa.kit.KitAvatar
+import com.hengxin.aioa.kit.PlaceKind
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -108,16 +110,16 @@ object Avatars {
 
 // 服务端分配的数字群号 (协议 isGroupId): 这类会话是群, 没设头像画群图形 (#457)
 private val GROUP_ID = Regex("^[1-9]\\d{0,14}$")
-fun groupPlace(key: String): com.hengxin.aioa.kit.PlaceKind? = if (GROUP_ID.matches(key)) com.hengxin.aioa.kit.PlaceKind.GROUP else null
+fun groupPlace(key: String): PlaceKind? = if (GROUP_ID.matches(key)) PlaceKind.GROUP else null
 
-/** 群或人的头像: 有图片用图片, 没有 (或还在加载) 时群画群图形, 人画中性人形。 */
+/** 群与工作区 / 项目 / 域的头像: 有图片用图片, 没有 (或还在加载) 时画该类图形; 人用 [PersonFace]。 */
 @Composable
-fun ChatAvatar(key: String, avatar: String?, size: Dp, modifier: Modifier = Modifier, place: com.hengxin.aioa.kit.PlaceKind? = null) {
+fun PlaceAvatar(kind: PlaceKind, key: String, avatar: String?, size: Dp, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val img by produceState(avatar?.let { Avatars.cached(it) }, avatar) {
         value = avatar?.let { Avatars.load(context, it) }
     }
-    KitAvatar(key, size, modifier, img, place = place)
+    KitAvatar(key, size, Face.Place(kind, img), modifier)
 }
 
 /**
@@ -131,8 +133,15 @@ fun GroupAvatar(key: String, meta: ChatMeta?, size: Dp, modifier: Modifier = Mod
     val img by produceState(id?.let { Avatars.cached(it) }, id) { value = id?.let { Avatars.load(context, it) } }
     val bmp = img
     val agent = Names.isAgent(key) || (meta?.isDm == true && Names.isAgent(meta.peer))
-    val brand = if (agent) brandOf(meta?.title, key, meta?.peer) else null
-    KitAvatar(key, size, modifier, bmp, brand, groupPlace(key))
+    val place = groupPlace(key)
+    val face = when {
+        place != null -> Face.Place(place, bmp)
+        agent -> Face.Agent(brandOf(meta?.title, key, meta?.peer), bmp)
+        // 单聊的会话头像是服务端填的对方账号头像
+        meta?.isDm == true -> Face.Person(bmp)
+        else -> Face.Other(bmp)
+    }
+    KitAvatar(key, size, face, modifier)
 }
 
 /** 自己的头像图: 账号上的 (#139, #462); 没有或还没拉到时为 null。 */
@@ -146,4 +155,4 @@ fun rememberSelfPhoto(): ImageBitmap? {
 
 /** 自己的头像 (首页顶栏, 我, 账号页, 身份, 群聊里自己的气泡同一份): 账号头像, 没有时画中性人形, 不写首字。 */
 @Composable
-fun SelfAvatar(size: Dp, modifier: Modifier = Modifier) = KitAvatar(Me.label, size, modifier, rememberSelfPhoto())
+fun SelfAvatar(size: Dp, modifier: Modifier = Modifier) = KitAvatar(Me.label, size, Face.Person(rememberSelfPhoto()), modifier)

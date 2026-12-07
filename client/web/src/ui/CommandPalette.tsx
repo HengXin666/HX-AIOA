@@ -11,7 +11,7 @@ import { runCommand, useContrib, type ContribItem } from "../core/plugin-ext";
 import { spaceIcon, useSpaces } from "../core/spaces";
 import { NAV } from "./shell/nav";
 import { NavIcon } from "./shell/NavIcon";
-import { chatPlace, KitAvatar } from "./kit";
+import { KitAvatar } from "./kit";
 
 // Ctrl+K: 搜会话, 消息 (本地已加载的, #416), 跳页面与插件空间; 页面表与侧栏同一份 (NAV), 懒加载, 首屏不带 cmdk
 export default function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
@@ -53,7 +53,7 @@ export default function CommandPalette({ open, onOpenChange }: { open: boolean; 
         <CommandGroup heading="会话">
           {chats.ordered().map((c) => (
             <CommandItem key={c.channel} value={`chat ${titleOf(c)} ${c.channel}`} onSelect={() => go(href({ name: "chat", channel: c.channel }))}>
-              <KitAvatar id={c.avatar} place={chatPlace(c.channel)} name={titleOf(c)} size="sm" />
+              <KitAvatar face={{ kind: "chat", channel: c.channel, photo: c.avatar }} name={titleOf(c)} size="sm" />
               {titleOf(c)}
             </CommandItem>
           ))}
@@ -64,7 +64,7 @@ export default function CommandPalette({ open, onOpenChange }: { open: boolean; 
               const c = chats.meta(h.channel);
               return (
                 <CommandItem key={`${h.channel}:${h.seq}`} value={`msg ${q} ${h.channel} ${h.seq}`} onSelect={() => go(link("chat", h.channel, String(h.seq)))}>
-                  <KitAvatar id={c?.avatar} place={chatPlace(h.channel)} name={c ? titleOf(c) : h.channel} size="sm" />
+                  <KitAvatar face={{ kind: "chat", channel: h.channel, photo: c?.avatar }} name={c ? titleOf(c) : h.channel} size="sm" />
                   <span className="min-w-0 flex-1 truncate">{h.snippet}</span>
                   <span className="shrink-0 text-xs text-muted-foreground">{`${c ? titleOf(c) : h.channel} · ${h.from}`}</span>
                 </CommandItem>

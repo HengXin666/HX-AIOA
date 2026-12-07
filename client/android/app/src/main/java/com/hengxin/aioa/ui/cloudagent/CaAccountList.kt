@@ -161,7 +161,7 @@ internal fun RecentRuns(runs: List<CaRun>, list: CaAccountList, onOpen: (CaRun) 
             val who = list.accounts.firstOrNull { it.id == r.accountId }?.label ?: r.accountId ?: "云端"
             MetaRow(
                 who, r.text,
-                lead = { r.accountId?.let { AccountAvatar(it, ROW_AVATAR.dp, runMood(r.status)) } ?: KitAvatar(who, ROW_AVATAR.dp) },
+                lead = { r.accountId?.let { AccountAvatar(it, ROW_AVATAR.dp, runMood(r.status)) } ?: KitAvatar(who, ROW_AVATAR.dp, com.hengxin.aioa.kit.Face.Other()) },
                 end = { SoftTag(RUN_TEXT[r.status] ?: r.status, runColor(r.status)) },
                 onClick = { onOpen(r) },
             )

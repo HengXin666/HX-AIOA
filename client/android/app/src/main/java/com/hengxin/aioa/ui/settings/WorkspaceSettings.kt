@@ -48,7 +48,7 @@ import com.hengxin.aioa.ui.bus.ProjectApi
 import com.hengxin.aioa.ui.bus.WorkspaceIconSheet
 import com.hengxin.aioa.ui.bus.orThrow
 import com.hengxin.aioa.ui.bus.rememberUsers
-import com.hengxin.aioa.ui.chat.ChatAvatar
+import com.hengxin.aioa.ui.chat.PersonFace
 import kotlinx.coroutines.launch
 
 const val WORKSPACE_SETTINGS_TITLE = "工作区设置"
@@ -101,7 +101,7 @@ fun WorkspaceSettingsPage(chat: ChatModel, id: String, owner: Boolean, back: () 
                 val u = users[m.uid]
                 Box {
                     MetaRow(
-                        nameOf(m.uid), u?.handle.orEmpty(), status = wsRoleLabel(m.role), lead = { ChatAvatar(m.uid, u?.avatar, FACE) },
+                        nameOf(m.uid), u?.handle.orEmpty(), status = wsRoleLabel(m.role), lead = { PersonFace(m.uid, nameOf(m.uid), FACE, avatar = u?.avatar) },
                         end = if (editable) ({ Icon("ellipsis", Aioa.colors.textSecondary, 18.dp) }) else null,
                         onClick = if (editable) ({ menu = true }) else null,
                     )

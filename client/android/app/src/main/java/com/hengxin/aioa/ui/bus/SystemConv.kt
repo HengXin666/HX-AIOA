@@ -59,7 +59,7 @@ private fun ignoresBattery(context: Context): Boolean =
 /** 总线里的 "系统" 一行: 与会话行同一种 ConvRow, 头像是吉祥物 (#256 不画齿轮), 条数是未读胶囊。 */
 @Composable
 fun SystemRow(items: List<SystemItem>, onOpen: () -> Unit) {
-    ConvRow(ConvLine(SYSTEM_TITLE, items.firstOrNull()?.title.orEmpty(), "", items.size), { com.hengxin.aioa.kit.KitAvatar(SYSTEM_TITLE, CONV_AVATAR) }, onClick = onOpen)
+    ConvRow(ConvLine(SYSTEM_TITLE, items.firstOrNull()?.title.orEmpty(), "", items.size), { com.hengxin.aioa.kit.KitAvatar(SYSTEM_TITLE, CONV_AVATAR, com.hengxin.aioa.kit.Face.Other()) }, onClick = onOpen)
 }
 
 /** 系统会话页: 每条一张中性卡, 语义色只在图标与标题上。 */

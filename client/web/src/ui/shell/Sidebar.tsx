@@ -44,11 +44,11 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
-import { useLinkState, useMyFace, useUser } from "../../app/hooks";
+import { useLinkState, useUser } from "../../app/hooks";
 import { topBar, useTopBar } from "../../core/topbar";
 import { link, useLoc, type AreaId } from "../../app/router";
 import { setSpaceState, spaceIcon, useSpaces } from "../../core/spaces";
-import { KitAvatar } from "../kit";
+import { PersonAvatar } from "../people/PersonAvatar";
 import { useNavIcons } from "../../core/home-tabs";
 import { IconPicker } from "./IconPicker";
 import { NavIcon } from "./NavIcon";
@@ -311,14 +311,13 @@ function Brand() {
 
 function Me() {
   const user = useUser();
-  const face = useMyFace();
   return (
     <div className="flex items-center gap-1 group-data-[collapsible=icon]:flex-col">
       <SidebarMenu className="min-w-0 flex-1">
         <SidebarMenuItem>
           <SidebarMenuButton asChild size="lg" tooltip={user?.display}>
             <a href={link("me")}>
-              <KitAvatar id={face} name={user?.display ?? ""} size="sm" />
+              {user && <PersonAvatar uid={user.id} name={user.display} size="sm" />}
               <span className="min-w-0 leading-tight">
                 <span className="block truncate text-sm font-medium">
                   {user?.display}

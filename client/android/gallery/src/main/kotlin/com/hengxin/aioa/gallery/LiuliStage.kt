@@ -18,7 +18,6 @@ import com.hengxin.aioa.kit.AioaTheme
 import com.hengxin.aioa.kit.Appearance
 import com.hengxin.aioa.kit.GlassBackdrop
 import com.hengxin.aioa.kit.LocalBackdrop
-import com.hengxin.aioa.kit.ConvAvatar
 import com.hengxin.aioa.kit.LocalLiuli
 import com.hengxin.aioa.kit.Liuli
 import com.hengxin.aioa.kit.Wallpaper

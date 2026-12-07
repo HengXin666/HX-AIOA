@@ -3,6 +3,8 @@ package com.hengxin.aioa.ui.cloudagent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import com.hengxin.aioa.ui.chat.SelfAvatar
 import com.hengxin.aioa.kit.AgentPhase
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.ChatAction
@@ -180,6 +182,8 @@ internal class CaHandler(
     }
     override fun onStop() = stop()
     override fun onAvatar(who: Who) = info()
+    // 自己是账号头像, 对面是云 Agent 账号形象 (同 Web cloudagent/Messages)
+    override fun avatar(who: Who): @Composable (Dp) -> Unit = if (who.isMe) { size: Dp -> SelfAvatar(size) } else { size: Dp -> AccountAvatar(who.id, size) }
     override fun onMore() = info()
     override fun onBack() = back()
     override fun extras(): List<ChatAction> = tray

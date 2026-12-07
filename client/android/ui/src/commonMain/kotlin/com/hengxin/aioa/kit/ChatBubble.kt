@@ -87,7 +87,6 @@ fun ChatAvatar(who: Who, size: Dp = CHAT_AVATAR, onClick: (() -> Unit)? = null, 
     val scope = rememberCoroutineScope()
     val pop = remember { Animatable(1f) }
     val motion = LocalChatMotion.current
-    val brand = if (who.kind == WhoKind.Agent) brandOf(who.name, who.id) else null
     Box(
         Modifier.size(size).graphicsLayer { scaleX = pop.value; scaleY = pop.value }.clip(CircleShape)
             .pointerInput(onClick, onLongClick) {
@@ -96,7 +95,7 @@ fun ChatAvatar(who: Who, size: Dp = CHAT_AVATAR, onClick: (() -> Unit)? = null, 
                     onClick?.invoke()
                 }
             },
-    ) { KitAvatar(who.id, size, brand = brand) }
+    ) { KitAvatar(who.id, size, fallbackFace(who)) }
 }
 
 
