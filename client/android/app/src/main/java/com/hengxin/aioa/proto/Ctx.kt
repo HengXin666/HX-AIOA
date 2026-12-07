@@ -4,19 +4,19 @@ package com.hengxin.aioa.proto
 object Ctx {
     const val TOKEN_PREFIX = "hxc_"
     const val ID_PREFIX = "ctx_"
-    const val MENTION_PREFIX = "ctx:"
+    const val MENTION_PREFIX = CtxKeys.MENTION_PREFIX
     const val SOURCE_TYPE = "ctx"
     const val MASK_TEXT = "[已屏蔽]"
     const val REDACT_TEXT = "***"
     const val ALIAS_PREFIX = "alias:"
-    const val TTL_DEFAULT_DAYS = 90
-    const val TTL_MAX_DAYS = 365
-    const val SETTING_TTL = "ctxTtlDays"
+    const val TTL_DEFAULT_DAYS = CtxKeys.TTL_DEFAULT_DAYS
+    const val TTL_MAX_DAYS = CtxKeys.TTL_MAX_DAYS
+    const val SETTING_TTL = CtxKeys.SETTING_TTL
     const val NAME_MAX = 32
     const val MENTION_USERS_MAX = 100
     // 机器人显示名 "{颁发者}的{令牌名}" 由服务端给出, 两端直接展示
     const val NAME_JOIN = "的"
-    const val SETTING_ISSUER_PREFIX = "ctxIssuerPrefix"
+    const val SETTING_ISSUER_PREFIX = CtxKeys.SETTING_ISSUER_PREFIX
     const val QUOTE_CHARS = 20
 
     const val PATH_GRANTS = "api/v1/ctx-grants"

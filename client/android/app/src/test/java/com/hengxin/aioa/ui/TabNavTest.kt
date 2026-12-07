@@ -10,6 +10,7 @@ import kotlin.test.assertTrue
 /** 返回路径的约定; 新加一处跨栏跳转时, 在这里补一条它的 "进去 → 返回" 用例。 */
 class TabNavTest {
     private fun path(vararg steps: (TabNav) -> TabNav): TabNav = steps.fold(TabNav()) { n, s -> s(n) }
+    private val GRANT = com.hengxin.aioa.proto.CtxGrant("ctx_1", "Codex", "u1", com.hengxin.aioa.proto.CtxScope.Room("c1"), emptyList(), emptyList(), prefix = "hxc_ab", created = 0, expires = 1)
 
     @Test
     fun 启动在总览_返回交给系统() {
@@ -95,6 +96,14 @@ class TabNavTest {
         assertEquals(GsPage.Agent("k1"), s.top)
         assertEquals(GsPage.Members(), s.pop().top)
         assertFalse(s.pop().pop().canBack)
+    }
+
+    // 群资料 "我的本地 Agent" (#474): 颁发成功换成结果页, 关掉结果回群聊设置, 不回填好的表单
+    @Test
+    fun 群设置颁发结果_返回回群设置() {
+        val s = GsStack().push(GsPage.CtxIssue).issued(GsPage.CtxIssued(com.hengxin.aioa.proto.CtxGrantIssued(GRANT, "hxc_x", "")))
+        assertTrue(s.top is GsPage.CtxIssued)
+        assertFalse(s.pop().canBack)
     }
 
     @Test

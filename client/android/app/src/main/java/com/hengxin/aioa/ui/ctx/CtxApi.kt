@@ -14,7 +14,9 @@ import com.hengxin.aioa.proto.CtxMention
 import com.hengxin.aioa.proto.CtxGrant
 import com.hengxin.aioa.proto.CtxGrantCreate
 import com.hengxin.aioa.proto.CtxGrantIssued
+import com.hengxin.aioa.proto.CtxInstance
 import com.hengxin.aioa.proto.CtxJson
+import com.hengxin.aioa.proto.CtxKeys
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -22,6 +24,7 @@ private const val API = "api/v1"
 private const val HTTP_CONFLICT = 409
 private const val GET = "GET"
 private const val DELETE = "DELETE"
+private const val SEG_SETTINGS = "settings"
 
 /** 设置页的外接令牌与过滤器接口 (账号登录态, 主人与子号各管各的); 明文令牌只在 issue 的返回里, 不落盘不打日志。 */
 class CtxApi(private val context: Context) {
@@ -54,6 +57,16 @@ class CtxApi(private val context: Context) {
         call("PUT", listOf(Ctx.SEG_FILTERS, f.id), CtxJson.filterJson(f)).toResult { b -> b.optJSONObject("filter")?.let { CtxJson.filter(it) } ?: f }
 
     suspend fun deleteFilter(id: String): Result<Unit> = call(DELETE, listOf(Ctx.SEG_FILTERS, id)).toResult(FILTER_IN_USE) { }
+
+    /** 实例设置 (只有主人能读写 /settings): 名字前缀与默认有效期。 */
+    suspend fun instance(): Result<CtxInstance> = call(GET, listOf(SEG_SETTINGS)).toResult { b ->
+        val s = b.optJSONObject(SEG_SETTINGS)
+        CtxInstance.of(s?.opt(CtxKeys.SETTING_ISSUER_PREFIX), s?.opt(CtxKeys.SETTING_TTL))
+    }
+
+    /** 只改一个键, 别的设置不动 (服务端逐键合并)。 */
+    suspend fun patchInstance(key: String, value: Any): Result<Unit> =
+        call("PATCH", listOf(SEG_SETTINGS), org.json.JSONObject().put(key, value)).toResult { }
 
     companion object {
         const val NAME_TAKEN = "这个名字已有令牌在用, 换一个"

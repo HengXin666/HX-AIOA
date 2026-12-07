@@ -12,6 +12,7 @@ object AgentKinds {
     const val LOCAL = "本地 Agent"
     const val MEMBERS = "成员"
     const val CLOUD_NOTE = "群主接入"
+    const val MY_LOCAL = "我的$LOCAL"
 
     /** @ 选择的组头: 全体不画组头 (空串)。 */
     fun label(kind: MentionKind): String = when (kind) {
@@ -34,4 +35,10 @@ object AgentKinds {
     /** 群顶的一行: "小明的助手 (本地 Agent, 小明 颁发), 小红的 Codex (本地 Agent, 小红 颁发) 在读"; 没有就是 null。 */
     fun readersLine(bots: List<Pair<String, String>>): String? =
         bots.takeIf { it.isNotEmpty() }?.joinToString(", ") { (name, issuer) -> "$name ($LOCAL, ${issuedBy(issuer)})" }?.let { "$it 在读" }
+
+    /** 群资料 "我的本地 Agent" 一行的说明 (同 Web myExtLine): 我颁发的在读这个群就列名字; bots 是 (显示名, 颁发者 uid)。 */
+    fun myLine(bots: List<Pair<String, String>>, me: String?): String {
+        val mine = bots.filter { me != null && it.second == me }.map { it.first }
+        return if (mine.isNotEmpty()) "${mine.joinToString(", ")} 在读这个群" else "颁发外接令牌, 让 Codex, Claude Code 读这个群, 被 @ 时回帖"
+    }
 }
