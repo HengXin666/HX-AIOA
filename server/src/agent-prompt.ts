@@ -59,7 +59,7 @@ export function agentGuide(base: string, channel: string, title: string, agent: 
   return { text: fillVars(body, { version, name: agent.name }), version };
 }
 
-// 以下为 skill 版 Agent 的接入语 (docs/design/agent-skill.md), 默认正文改动必须升核心大号 (check:plugins 校验)
+// 以下为 skill 版 Agent 的接入语 (docs/design/agent-skill.md): 默认正文 (.md) 改了升核心大号, 提示词页的运行时覆盖不用, 规则见 protocol PROMPT_VERSION_RULE
 
 // key 有值: 新建或轮换 key 时的接入语; 没有: 重新设置用的接入语 (不含密钥)
 // task: 接入向导里主人写的任务; 没写时文档里给醒目的占位, 主人复制后在那里改 (#165)
