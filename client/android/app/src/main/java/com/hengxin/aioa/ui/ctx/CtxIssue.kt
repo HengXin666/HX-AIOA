@@ -74,11 +74,20 @@ data class CtxIssueDraft(
     )
 }
 
-/** 颁发: 名称, 范围 (四档), 权限, 过滤器, 有效期; 成功后换成只显示一次的结果页。 */
+/** 颁发: 名称, 范围 (四档), 权限, 过滤器, 有效期; 成功后换成只显示一次的结果页。room 是群资料一键颁发预填的群, ttlDefault 是实例默认有效期 (主人才知道)。 */
 @Composable
-fun CtxIssuePage(api: CtxApi, options: List<CtxScopeOption>, filters: List<CtxFilter>?, onIssued: (CtxGrantIssued) -> Unit, onBack: () -> Unit) {
+fun CtxIssuePage(
+    api: CtxApi,
+    options: List<CtxScopeOption>,
+    filters: List<CtxFilter>?,
+    onIssued: (CtxGrantIssued) -> Unit,
+    room: String? = null,
+    ttlDefault: Int? = null,
+    onBack: () -> Unit,
+) {
     val scope = rememberCoroutineScope()
-    var d by remember { mutableStateOf(CtxIssueDraft()) }
+    var d by remember { mutableStateOf(CtxIssueDraft(target = room)) }
+    val ttlHint = ttlDefault ?: Ctx.TTL_DEFAULT_DAYS
     var err by remember { mutableStateOf<String?>(null) }
     val kinds = CtxScopeKind.entries.filter { k -> options.any { it.scope.kind == k } }
     val fields = listOf(
@@ -97,7 +106,7 @@ fun CtxIssuePage(api: CtxApi, options: List<CtxScopeOption>, filters: List<CtxFi
         KitForm(
             CtxPerm.entries.map { KitField(it.wire, permLabel(it), KitFieldType.Switch) } + listOf(
                 KitField(F_FILTER, TEXT_FILTER, KitFieldType.Select, options = listOf(NO_FILTER to TEXT_NO_FILTER) + filters.orEmpty().map { it.id to it.name }),
-                KitField(F_TTL, "有效期 (天)", KitFieldType.Number, placeholder = "${Ctx.TTL_DEFAULT_DAYS}", hint = "留空按默认 ${Ctx.TTL_DEFAULT_DAYS} 天, 最长 ${Ctx.TTL_MAX_DAYS}"),
+                KitField(F_TTL, "有效期 (天)", KitFieldType.Number, placeholder = "$ttlHint", hint = "留空按默认 $ttlHint 天, 最长 ${Ctx.TTL_MAX_DAYS}"),
             ),
             CtxPerm.entries.associate { it.wire to (it in d.perms) as Any } + mapOf(F_FILTER to d.filter, F_TTL to d.ttl),
             { k, v ->
@@ -137,7 +146,9 @@ private fun ScopeChooser(options: List<CtxScopeOption>, picked: String?, pick: (
     if (options.first().scope is CtxScope.Room && options.size > ROOM_LIMIT) KitText("只列最近活跃的 $ROOM_LIMIT 个群", size = com.hengxin.aioa.kit.KitTextSize.S)
     KitRowGroup {
         val rooms = options.firstOrNull()?.scope is CtxScope.Room
-        options.let { if (rooms) it.take(ROOM_LIMIT) else it }.forEachIndexed { i, o ->
+        // 预填的群不在最近活跃里也要列出来, 否则看不出已选
+        val shown = if (rooms) (options.take(ROOM_LIMIT) + options.filter { it.scope.target == picked }).distinct() else options
+        shown.forEachIndexed { i, o ->
             val on = o.scope.target == picked
             KitRow(o.title, o.sub, divider = i > 0, value = if (on) "已选" else null, valueTone = KitTone.Primary, onClick = { pick(o.scope.target) })
         }

@@ -25,4 +25,13 @@ class AgentKindsTest {
         assertEquals("小明的助手 (本地 Agent, 小明 颁发), 小红的 Codex (本地 Agent, 小红 颁发) 在读", AgentKinds.readersLine(listOf("小明的助手" to "小明", "小红的 Codex" to "小红")))
         assertNull(AgentKinds.readersLine(emptyList()))
     }
+
+    @Test
+    fun 我的本地Agent说明_只列我颁发的() {
+        val bots = listOf("小明的助手" to "u_xm", "小红的 Codex" to "u_xh")
+        assertEquals("我的本地 Agent", AgentKinds.MY_LOCAL)
+        assertEquals("小明的助手 在读这个群", AgentKinds.myLine(bots, "u_xm"))
+        assertEquals("颁发外接令牌, 让 Codex, Claude Code 读这个群, 被 @ 时回帖", AgentKinds.myLine(bots, "u_other"))
+        assertEquals("颁发外接令牌, 让 Codex, Claude Code 读这个群, 被 @ 时回帖", AgentKinds.myLine(bots, null))
+    }
 }

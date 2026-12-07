@@ -28,10 +28,11 @@ import com.hengxin.aioa.kit.KitTag
 import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.proto.CtxFilter
 import com.hengxin.aioa.proto.CtxGrant
+import com.hengxin.aioa.proto.CtxInstance
 import com.hengxin.aioa.ui.ChatModel
 import kotlinx.coroutines.launch
 
-/** 我 → 外接令牌 (#266 #311): 令牌 (颁发, 列表, 吊销) 与过滤器两个页签, 颁发和过滤器编辑在页内叠一层。 */
+/** 我 → 外接令牌 (#266 #311): 令牌 (颁发, 列表, 吊销) 与过滤器两个页签, 颁发和过滤器编辑在页内叠一层; 主人在令牌页签底部多一组实例设置。 */
 @Composable
 fun CtxPage(chat: ChatModel, onBack: (() -> Unit)?) {
     val context = LocalContext.current
@@ -45,11 +46,16 @@ fun CtxPage(chat: ChatModel, onBack: (() -> Unit)?) {
         api.grants().onSuccess { CtxGrants.set(it); err = null }.onFailure { err = it.message }
         api.filters().onSuccess { filters = it }.onFailure { err = it.message }
     }
+    val owner = rememberCtxOwner()
+    var inst by remember { mutableStateOf<CtxInstance?>(null) }
+    LaunchedEffect(owner) { if (owner) inst = api.instance().getOrNull() }
     val options = rememberScopeOptions(chat)
     val reload: () -> Unit = { tick++ }
     when (val top = nav.top) {
-        null -> CtxRoot(api, nav.tab, CtxGrants.mine, filters, options, err, onBack, { nav = nav.select(it) }, { nav = nav.push(it) }, reload)
-        CtxView.Issue -> CtxIssuePage(api, options, filters, { nav = nav.issued(CtxView.Issued(it)); reload() }) { nav = nav.pop() }
+        null -> CtxRoot(api, nav.tab, CtxGrants.mine, filters, options, err, onBack, { nav = nav.select(it) }, { nav = nav.push(it) }, reload) {
+            inst?.let { i -> CtxInstanceBlock(api, i) { inst = it } }
+        }
+        CtxView.Issue -> CtxIssuePage(api, options, filters, { nav = nav.issued(CtxView.Issued(it)); reload() }, ttlDefault = inst?.ttlDays) { nav = nav.pop() }
         is CtxView.Issued -> CtxIssuedPage(top.issued) { nav = nav.pop() }
         is CtxView.Filter -> CtxFilterEditor(
             api, filters.orEmpty().firstOrNull { it.id == top.id }, CtxGrants.mine.orEmpty().count { it.filter == top.id && top.id != null },
@@ -70,6 +76,7 @@ private fun CtxRoot(
     select: (CtxTab) -> Unit,
     push: (CtxView) -> Unit,
     reload: () -> Unit,
+    instance: @Composable () -> Unit,
 ) {
     val tokens = tab == CtxTab.TOKENS
     KitPage(CTX_TITLE, subtitle = "让 Codex, Claude Code 等${CTX_TAG} 读群聊上下文, 被 @ 时开工并回帖", icon = CTX_ICON, onBack = onBack, actions = {
@@ -83,6 +90,7 @@ private fun CtxRoot(
             if (id == CtxTab.TOKENS.id) GrantList(api, grants, filters.orEmpty(), options, reload)
             else FilterList(filters, grants.orEmpty()) { push(CtxView.Filter(it)) }
         }
+        if (tokens) instance()
     }
 }
 

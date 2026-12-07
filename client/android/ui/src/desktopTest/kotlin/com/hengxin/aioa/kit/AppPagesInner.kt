@@ -203,6 +203,14 @@ fun GroupSettingsShot() {
                 MetaRow("Codex", "监听中 · 读 3 个群", lead = { KitAvatar("codex", META_LEAD, Face.Agent(AgentBrand.CODEX)) }, end = { SoftTag("监听中", c.success) })
                 MetaRow("Claude", "每天 09:00", lead = { KitAvatar("claude", META_LEAD, Face.Agent(AgentBrand.CLAUDE)) }, end = { SoftTag("运行中", chartPalette().teal) })
             }
+            // 同 App ui/ctx/CtxGroup.kt (#474): 我的本地 Agent 一键颁发, 下面列本群在读的
+            ShotSection("本地 Agent", 1) {
+                MetaRow(
+                    "我的本地 Agent", "颁发外接令牌, 让 Codex, Claude Code 读这个群, 被 @ 时回帖", metaLines = 2, lead = { GlassGlyph("key-round") },
+                    end = { HxButton("颁发", {}, variant = HxButtonVariant.Secondary, size = HxButtonSize.Sm, icon = "plus") },
+                )
+                MetaRow("小红的 Codex", "小红 颁发", status = "只读", lead = { KitAvatar("ctx:ctx_xh01", META_LEAD) })
+            }
             ShotSection("资料") {
                 MetaRow("群名称", status = "HX-AIOA 开发", end = { MetaChevron() })
                 MetaRow("群公告", status = "未设置", end = { MetaChevron() })

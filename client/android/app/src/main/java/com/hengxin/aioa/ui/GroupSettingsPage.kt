@@ -53,7 +53,7 @@ import kotlinx.coroutines.launch
 
 private const val AVATAR_FAIL = "头像上传失败: "
 
-/** 群聊设置 (#137): 子页 (成员, Agent 设置, 查找, 群文件, 精选) 叠在这一页里, 返回逐级退。 */
+/** 群聊设置 (#137): 子页 (成员, Agent 设置, 查找, 群文件, 精选, 本地 Agent 颁发) 叠在这一页里, 返回逐级退。 */
 @Composable
 fun GroupSettingsPage(model: ChatModel, group: String, onBack: () -> Unit) {
     var stack by remember(group) { mutableStateOf(GsStack()) }
@@ -75,6 +75,8 @@ fun GroupSettingsPage(model: ChatModel, group: String, onBack: () -> Unit) {
         GsPage.Search -> GroupSearchPage(model, group, false, pop)
         GsPage.Files -> GroupSearchPage(model, group, true, pop)
         GsPage.Picks -> GroupPicksPage(model, group, pop)
+        GsPage.CtxIssue -> com.hengxin.aioa.ui.ctx.CtxIssueForRoom(model, group, { stack = stack.issued(GsPage.CtxIssued(it)) }, pop)
+        is GsPage.CtxIssued -> com.hengxin.aioa.ui.ctx.CtxIssuedPage(top.issued, pop)
     }
 }
 
@@ -122,6 +124,8 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
             Quick("sparkles", "精选", Modifier.weight(1f)) { push(GsPage.Picks) }
         }
         Column(Modifier.enter(4)) {
+            // 本地 Agent (#474, 同 Web 群资料): 我的本地 Agent 一键颁发, 在读列表
+            if (!memo && !dm) com.hengxin.aioa.ui.ctx.CtxGroupSection(group, meta?.ctx == false, meta?.updated) { push(GsPage.CtxIssue) }
             GiSection("资料") {
                 GiValue(if (dm) "备注名" else "群名称", meta?.title ?: group, false, if (manage) { { dialog = GsDialog.Rename } } else null)
                 if (!dm && !memo) GiValue("群公告", meta?.notice?.lineSequence()?.firstOrNull().orEmpty().ifEmpty { "未设置" }, true) { dialog = GsDialog.Notice(manage) }

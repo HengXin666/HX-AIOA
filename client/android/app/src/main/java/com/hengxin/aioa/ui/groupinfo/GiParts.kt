@@ -56,13 +56,16 @@ private val TILE = 52.dp
 // 头部计数: 细体大数字 (BigNumber), 比数据卡的 32 小一档
 private const val GI_STAT_SP = 28
 
-/** 群聊设置里叠的子页: 成员与 Agent, Agent 设置, 查找记录, 群文件, 精选。 */
+/** 群聊设置里叠的子页: 成员与 Agent, Agent 设置, 查找记录, 群文件, 精选, 本地 Agent 颁发与结果。 */
 sealed interface GsPage {
     data class Members(val agents: Boolean = false) : GsPage
     data class Agent(val keyId: String) : GsPage
     data object Search : GsPage
     data object Files : GsPage
     data object Picks : GsPage
+    data object CtxIssue : GsPage
+    // 明文令牌只在这一层, 不做 data class 免得 toString 带出来
+    class CtxIssued(val issued: com.hengxin.aioa.proto.CtxGrantIssued) : GsPage
 }
 
 /** 子页栈: 返回只退一级, 退到根就交给外层 (群会话)。 */
@@ -71,6 +74,9 @@ data class GsStack(val pages: List<GsPage> = emptyList()) {
     val canBack: Boolean get() = pages.isNotEmpty()
     fun push(p: GsPage): GsStack = if (top == p) this else GsStack(pages + p)
     fun pop(): GsStack = GsStack(pages.dropLast(1))
+
+    /** 颁发成功: 表单换成结果页, 关掉结果直接回群聊设置。 */
+    fun issued(p: GsPage.CtxIssued): GsStack = GsStack(pages.filter { it != GsPage.CtxIssue } + p)
 }
 
 /** 子页顶栏: Kit PageBar (返回方块 + 左对齐标题与小字, 同设置页与首页顶栏), 右边可选圆钮。 */

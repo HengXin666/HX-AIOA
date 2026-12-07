@@ -12,7 +12,7 @@ import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.Text
 
-/** 群顶一行: 我颁发的外接令牌在读本群 (别人颁发的没有接口列出, 不在这里推算)。 */
+/** 群顶一行: 本群在读的本地 Agent, 所有人颁发的都列 (来自 GET chats/{群}/ctx, 服务端已按可见与群开关筛过)。 */
 @Composable
 fun CtxReadersBar(line: String) {
     val c = Aioa.colors

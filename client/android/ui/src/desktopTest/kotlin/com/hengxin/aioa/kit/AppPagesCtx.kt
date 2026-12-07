@@ -44,6 +44,14 @@ fun CtxTokensShot() {
                 )
             }
         }
+        // 同 App CtxInstanceBlock (#474): 只有主人看得到, 开关原地改, 有效期菜单选
+        KitBlock("实例设置", icon = "bot") {
+            MetaRow(
+                "名字带颁发者前缀", "开: \"小明的助手\"; 关: 只显示 \"助手\", 对所有外接令牌生效, 已发出的消息保留原名", metaLines = 3,
+                lead = { GlassGlyph("user") }, end = { FlatSwitch(true) },
+            )
+            MenuRow("默认有效期", "90 天", meta = "颁发时有效期留空就用它", lead = { GlassGlyph("clock") }) { }
+        }
     }
 }
 
