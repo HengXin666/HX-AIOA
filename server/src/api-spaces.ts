@@ -1,5 +1,6 @@
 import { PATH_SPACE, PATH_SPACE_DATA, PATH_SPACE_STATE, PATH_SPACES, demoteTab } from "@hx-aioa/protocol";
 import { CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, ERR_NO_RESOURCE, GET, POST, PUT, RECENT_SCAN } from "./constants";
+import { ownerFeed } from "./room-access";
 import { OWNER, ROOM, type ReqCtx, type Route, keyIdOf, route } from "./core";
 import { fail, json, readJson } from "./http";
 import { resolveSpaceData } from "./space-data";
@@ -26,7 +27,7 @@ async function spaceData(c: ReqCtx): Promise<Response> {
   const space = await c.core.spaces.get(id);
   if (!space) return notFound();
   if (!c.who.owner) return json({ id, generatedAt: Date.now(), values: [], events: [] });
-  return json(resolveSpaceData(space, c.core.metrics, c.core.store.recent(RECENT_SCAN)));
+  return json(resolveSpaceData(space, c.core.metrics, ownerFeed(c.core, c.core.store.recent(RECENT_SCAN))));
 }
 
 // 接受 Space 本体, 或 { space } 包一层 (to 字段待多账号落地)

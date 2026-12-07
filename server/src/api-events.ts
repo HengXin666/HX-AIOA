@@ -56,7 +56,7 @@ import { feedGuard } from "./feed-guard";
 import { hopAfter, isBotSource } from "./bots";
 import { refOf } from "./chat";
 import { groupOf } from "./store";
-import { ownerFeed } from "./room-access";
+import { ownerFeed, ownerPage, ownerSeesEv } from "./room-access";
 import { resolveChannel } from "./chat-ids";
 
 const REPORT_LIST_LIMIT = 20;
@@ -207,7 +207,15 @@ function listEvents(c: ReqCtx): Response {
   const limit = clampInt(c.url.searchParams.get(QUERY_LIMIT), HISTORY_DEFAULT_LIMIT, HISTORY_MAX_LIMIT);
   const kind = c.url.searchParams.get(QUERY_KIND);
   if (kind && !(KINDS as readonly string[]).includes(kind)) return fail(400, "kind 取值错误");
-  return json({ events: c.core.store.since(since, limit, (kind as Kind | null) ?? undefined), head: c.core.store.head() });
+  const events = ownerPage(c.core, limit, since, (from) => c.core.store.since(from, limit, (kind as Kind | null) ?? undefined));
+  return json({ events, head: c.core.store.head() });
+}
+
+// 母号按 id 动的事件也只限它看得到的群, 看不到的当不存在
+function ownerEv(core: Core, id: string): Envelope {
+  const ev = core.store.get(id);
+  if (!ev || !ownerSeesEv(core, ev)) throw new ApiFail(404, CODE_NOT_FOUND, ERR_NO_RESOURCE);
+  return ev;
 }
 
 // 用户手动收起: 覆盖写一条 resolved, 其它设备按 id 替换
@@ -226,12 +234,11 @@ async function eventAction(c: ReqCtx): Promise<Response> {
   const body = (await readJson(c.req)) as { actionId?: unknown } | undefined;
   const actionId = typeof body?.actionId === "string" ? body.actionId : "";
   if (!actionId) return fail(400, "需要 actionId");
+  const ev = ownerEv(c.core, id);
   if (actionId === "resolve") {
     resolveEvent(c.core, id);
     return json({ ok: true, forwarded: false });
   }
-  const ev = c.core.store.get(id);
-  if (!ev) return fail(404, ERR_NO_RESOURCE, CODE_NOT_FOUND);
   const info = c.core.registry.source(ev.source.id);
   if (!info?.callbackUrl) return json({ ok: true, forwarded: false });
   const res = await fetch(info.callbackUrl, {
@@ -245,7 +252,7 @@ async function eventAction(c: ReqCtx): Promise<Response> {
 function reports(c: ReqCtx): Response {
   const before = clampInt(c.url.searchParams.get(QUERY_BEFORE), Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
   const limit = clampInt(c.url.searchParams.get(QUERY_LIMIT), REPORT_LIST_LIMIT, HISTORY_DEFAULT_LIMIT);
-  const list = c.core.store.before(before, limit, "report").map((ev) => {
+  const list = ownerPage(c.core, limit, before, (from) => c.core.store.before(from, limit, "report")).map((ev) => {
     if (ev.kind !== "report") return ev;
     const { markdown: _m, blocks: _b, html: _h, ...data } = ev.data;
     return { ...ev, data };
@@ -255,7 +262,7 @@ function reports(c: ReqCtx): Response {
 
 function report(c: ReqCtx): Response {
   const ev = c.core.store.get(decodeURIComponent(c.params[0] ?? ""));
-  return ev && ev.kind === "report" ? json(ev) : fail(404, ERR_NO_RESOURCE, CODE_NOT_FOUND);
+  return ev && ev.kind === "report" && ownerSeesEv(c.core, ev) ? json(ev) : fail(404, ERR_NO_RESOURCE, CODE_NOT_FOUND);
 }
 
 export const EVENT_ROUTES: Route[] = [
@@ -263,11 +270,11 @@ export const EVENT_ROUTES: Route[] = [
   route(POST, PATH_EVENTS, "events:write", postEvents),
   route(POST, PATH_MESSAGES, "messages:send", postMessage),
   route(POST, PATH_EVENT_RESOLVE, OWNER, (c) => {
-    resolveEvent(c.core, decodeURIComponent(c.params[0] ?? ""));
+    resolveEvent(c.core, ownerEv(c.core, decodeURIComponent(c.params[0] ?? "")).id);
     return json({ ok: true });
   }),
   route(POST, PATH_EVENT_ACTIONS, OWNER, eventAction),
-  route(GET, PATH_EVENT_GROUPS, OWNER, (c) => json({ groups: buildGroups(c.core.store.recent(OVERVIEW_SCAN)) })),
+  route(GET, PATH_EVENT_GROUPS, OWNER, (c) => json({ groups: buildGroups(ownerFeed(c.core, c.core.store.recent(OVERVIEW_SCAN))) })),
   route(GET, PATH_OVERVIEW, OWNER, (c) => json(buildOverview(ownerFeed(c.core, c.core.store.recent(OVERVIEW_SCAN)), c.core.agents.list(null, HISTORY_DEFAULT_LIMIT), Date.now()))),
   route(GET, PATH_METRICS_LATEST, OWNER, (c) => {
     const subjects = (c.url.searchParams.get(QUERY_SUBJECTS) ?? "").split(",").filter(Boolean);

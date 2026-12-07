@@ -2,6 +2,7 @@ import { dmPeers, selfOwnerOf, type ChatAgent, type ChatMeta, type Envelope, typ
 import { CODE_FORBIDDEN, ERR_DM, ERR_FORBIDDEN, ERR_SELF_ROOM } from "./constants";
 import type { Core, Principal } from "./core";
 import { ApiFail } from "./http";
+import { groupOf } from "./store";
 
 // 我在群里的身份: 主人在所有群都是群主; 子号看成员表; key 不是成员
 export function roleIn(core: Core, who: Principal, grp: string): RoomRole | null {
@@ -45,8 +46,27 @@ export function ownerSees(core: Core, channel: string): boolean {
   return !self || self === core.users.ownerId();
 }
 
-/** 母号的总览只含它看得到的群, 不含别的账号自己的通知群与别人之间的单聊。 */
-export const ownerFeed = (core: Core, evs: Envelope[]): Envelope[] => evs.filter((e) => !e.channel || ownerSees(core, e.channel));
+/** 母号看不看得到这条事件: 按它归的群 (没写 channel 的按来源归群, 指标不归群)。 */
+export const ownerSeesEv = (core: Core, ev: Envelope): boolean => ownerSees(core, groupOf(ev) ?? "");
+
+/** 母号的总览与各种全量读事件只含它看得到的群, 不含别的账号自己的通知群与别人之间的单聊 (#481)。 */
+export const ownerFeed = (core: Core, evs: Envelope[]): Envelope[] => evs.filter((e) => ownerSeesEv(core, e));
+
+/** 母号翻页读事件: read(cursor) 每次读 limit 条, 跳过看不到的群后仍凑满 limit, 客户端 "不满一页就停" 的翻页不会提前停。 */
+export function ownerPage(core: Core, limit: number, cursor: number, read: (cursor: number) => Envelope[]): Envelope[] {
+  const out: Envelope[] = [];
+  for (;;) {
+    const page = read(cursor);
+    for (const ev of page) {
+      if (!ownerSeesEv(core, ev)) continue;
+      out.push(ev);
+      if (out.length >= limit) return out;
+    }
+    const last = page.at(-1);
+    if (!last || page.length < limit) return out;
+    cursor = last.seq;
+  }
+}
 
 /** 不能加人, 邀请, 设管理员, 接入 Agent 的群 (单聊, 账号自己的通知群): 返回错误前缀, 其余为 null。 */
 export function closedRoom(channel: string): string | null {
