@@ -11,7 +11,9 @@ import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
+import com.hengxin.aioa.kit.Face
 import com.hengxin.aioa.kit.KitAvatar
+import com.hengxin.aioa.kit.brandOf
 import com.hengxin.aioa.kit.MetaRow
 import com.hengxin.aioa.proto.AgentKinds
 import com.hengxin.aioa.proto.CtxChatBot
@@ -44,7 +46,7 @@ fun CtxGroupSection(group: String, off: Boolean, key: Any?, onIssue: () -> Unit)
             end = { HxButton(TEXT_ISSUE, onIssue, variant = HxButtonVariant.Secondary, size = HxButtonSize.Sm, icon = "plus") },
         )
         list.forEach { b ->
-            MetaRow(b.name, AgentKinds.issuedBy(b.issuer.name), status = if (b.canMention) "可 @" else "只读", lead = { KitAvatar(b.id, FACE) })
+            MetaRow(b.name, AgentKinds.issuedBy(b.issuer.name), status = if (b.canMention) "可 @" else "只读", lead = { KitAvatar(b.id, FACE, Face.Agent(brandOf(b.name, b.id))) })
         }
     }
 }
