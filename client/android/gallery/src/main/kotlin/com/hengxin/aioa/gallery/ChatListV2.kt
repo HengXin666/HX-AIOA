@@ -125,7 +125,7 @@ internal fun ConvRow(r: Row2, pinned: Boolean, divider: Boolean, modifier: Modif
     Column(modifier.fillMaxWidth().pointerTap {}) {
         if (divider) Hairline(Modifier.padding(start = 64.dp))
         Row(Modifier.padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            KitAvatar(r.initial, 52.dp)
+            KitAvatar(r.initial, 52.dp, com.hengxin.aioa.kit.Face.Person(null))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(r.name, c.text, 16, weight = FontWeight.SemiBold)

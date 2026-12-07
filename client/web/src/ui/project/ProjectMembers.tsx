@@ -3,7 +3,7 @@ import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Users } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PeoplePicker } from "../people/PeoplePicker";
-import { KitAvatar } from "../kit";
+import { PersonAvatar } from "../people/PersonAvatar";
 import { labelOf, memberActions, type Choice, type Member } from "./admin-model";
 import { errText, MoreMenu, SettingRow, SettingsGroup } from "./parts";
 import { usePeopleIndex } from "./names";
@@ -56,7 +56,7 @@ export function MemberGroup({ title, roles, api, removable, pickerTitle, removeN
           danger: a.kind === "remove",
           onSelect: () => (a.kind === "remove" ? setRemoving(m) : void run(api.setRole(m.member, a.role))),
         }));
-        return <SettingRow key={m.member} media={<KitAvatar id={p.avatar} name={p.name} size="sm" />} title={p.name} sub={p.handle ? `@${p.handle}` : undefined} value={<span className="text-xs text-muted-foreground">{labelOf(roles, m.role)}</span>} actions={<MoreMenu items={items} />} />;
+        return <SettingRow key={m.member} media={<PersonAvatar uid={m.member} avatar={p.avatar} name={p.name} size="sm" />} title={p.name} sub={p.handle ? `@${p.handle}` : undefined} value={<span className="text-xs text-muted-foreground">{labelOf(roles, m.role)}</span>} actions={<MoreMenu items={items} />} />;
       })}
       <PeoplePicker open={picking} onOpenChange={setPicking} title={pickerTitle} people={people} scope={scope} exclude={inside} roles={roles} onDone={add} />
       <ConfirmDialog

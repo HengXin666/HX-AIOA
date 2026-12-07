@@ -9,7 +9,7 @@ import { chats, textOf, titleOf, type Message } from "../../core/chats";
 import { tagsOf, toggleTag, useChatOrg } from "../../core/chat-org";
 import { useNotifyAll, type NotifyView } from "../../core/notify";
 import { shortTime } from "../ChatList";
-import { chatPlace, KitAvatar } from "../kit";
+import { KitAvatar } from "../kit";
 import { DomainFace } from "../shell/PlaceFace";
 import type { ListDialog } from "./dialogs";
 import { NotifyIcon, NotifySub } from "./notify-menu";
@@ -43,7 +43,7 @@ export function ConvRow({ c, last, active, pinned, ctx }: { c: ChatMeta; last?: 
         }}
         className={`flex items-center gap-3 rounded-lg px-2 py-2 pr-9 transition-colors ${active ? "bg-accent" : pinned ? "bg-muted/40 hover:bg-muted" : "hover:bg-muted"}`}
       >
-        <KitAvatar id={c.avatar} place={chatPlace(c.channel)} name={title} />
+        <KitAvatar face={{ kind: "chat", channel: c.channel, photo: c.avatar }} name={title} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1">
             <span className="truncate text-sm font-medium text-foreground">{title}</span>

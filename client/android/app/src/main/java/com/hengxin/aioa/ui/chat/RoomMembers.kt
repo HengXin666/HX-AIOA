@@ -198,7 +198,7 @@ private fun MemberRow(m: RoomMember, myRole: String, divider: Boolean, live: Boo
             status = if (online) "" else seen.orEmpty(),
             lead = {
                 Box {
-                    ChatAvatar(m.display, m.avatar, FACE.dp)
+                    PersonFace(m.id, m.display, FACE.dp, avatar = m.avatar)
                     if (online) Box(Modifier.align(Alignment.BottomEnd)) { LiveDot(c.success, 6.dp) }
                 }
             },

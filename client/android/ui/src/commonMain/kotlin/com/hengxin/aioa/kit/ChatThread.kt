@@ -99,7 +99,7 @@ fun ChatThread(
     picked: Set<String>? = null,
     onPick: (ChatMsg) -> Unit = {},
     onAvatarLong: ((Who) -> Unit)? = null,
-    avatar: (Who) -> (@Composable (Dp) -> Unit)? = { null },
+    avatar: (Who) -> @Composable (Dp) -> Unit,
     me: String? = null,
     names: Boolean = true,
 ) {

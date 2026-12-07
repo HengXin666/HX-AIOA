@@ -20,7 +20,7 @@ fun MeRootPage() {
         ListGroup {
             MetaRow(
                 "恒心 · 主人", "aioa.example.com", status = "在线", statusColor = c.success,
-                lead = { ConvAvatar(mascot(0), "恒", size = 48.dp) },
+                lead = { KitAvatar("恒", 48.dp, Face.Person(samplePhoto(0))) },
                 end = { TopBarRound("chevrons-up-down", false) {} },
             )
         }

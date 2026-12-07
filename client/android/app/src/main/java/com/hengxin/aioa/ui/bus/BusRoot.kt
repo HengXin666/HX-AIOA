@@ -91,7 +91,7 @@ private fun NeedFace(n: Need, size: Dp) {
     when {
         n is Need.AtMe -> GroupAvatar(n.row.key, n.row.meta, size)
         brand != null -> BrandAvatar(brand, size)
-        else -> com.hengxin.aioa.kit.KitAvatar(n.id, size, brand = brand)
+        else -> com.hengxin.aioa.kit.KitAvatar(n.id, size, com.hengxin.aioa.kit.Face.Agent(brand))
     }
 }
 
@@ -132,7 +132,7 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
         running.map { t ->
             val brand = brandOf(t.agent, t.title)
             ActivityItem("task:${t.id}", t.title, t.progress?.let { "${(it * PERCENT).toInt()}%" }.orEmpty(), t.progress?.toFloat(), { open(BusPage(BusPage.Kind.AGENTS)) }) { size ->
-                com.hengxin.aioa.kit.KitAvatar(t.agent, size, brand = brand)
+                com.hengxin.aioa.kit.KitAvatar(t.agent, size, com.hengxin.aioa.kit.Face.Agent(brand))
             }
         }
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()

@@ -49,7 +49,7 @@ fun GroupChatPage() {
             docked = listOf(DockedAgent(CODEX, false, "待命"), DockedAgent(CLAUDE, true, "整理 #230 评论"))
         }
     }
-    val handler = remember { object : ChatRoomHandler { override suspend fun send(msg: ChatMsg) = true } }
+    val handler = remember { object : ChatRoomHandler { override suspend fun send(msg: ChatMsg) = true; override fun avatar(who: Who): @Composable (androidx.compose.ui.unit.Dp) -> Unit = { size -> KitAvatar(who.name, size, fallbackFace(who)) } } }
     ChatRoom(room, handler, "HX-AIOA 开发", count = 5)
 }
 
@@ -77,7 +77,7 @@ fun GroupChatMentionPage() {
             draft = "@"
         }
     }
-    val handler = remember { object : ChatRoomHandler { override suspend fun send(msg: ChatMsg) = true } }
+    val handler = remember { object : ChatRoomHandler { override suspend fun send(msg: ChatMsg) = true; override fun avatar(who: Who): @Composable (androidx.compose.ui.unit.Dp) -> Unit = { size -> KitAvatar(who.name, size, fallbackFace(who)) } } }
     ChatRoom(room, handler, "HX-AIOA 开发", count = 5, composerTop = { MentionPicks() })
 }
 
@@ -94,7 +94,7 @@ private fun MentionPicks() {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    KitAvatar(p.name, 32.dp, brand = brandOf(p.name))
+                    KitAvatar(p.name, 32.dp, Face.Agent(brandOf(p.name)))
                     Box(Modifier.weight(1f)) { Text(p.name, c.text, 15, weight = FontWeight.Medium) }
                     Text(p.sub, c.textSecondary, 12)
                 }

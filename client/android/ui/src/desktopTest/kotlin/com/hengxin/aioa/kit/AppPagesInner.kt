@@ -25,7 +25,7 @@ private val ROW_INSET = 68.dp
 
 /** 成员头像: 同 App 的 ChatAvatar, 没图时 kit 的中性人形。 */
 @Composable
-internal fun Face(name: String) = KitAvatar(name, META_LEAD)
+internal fun PersonLead(name: String) = KitAvatar(name, META_LEAD, Face.Person(null))
 
 /** 小标题 + MetaGroup (App 里的 GiSection / 搜索结果分组)。 */
 @Composable
@@ -79,8 +79,8 @@ fun CloudBoardShot() {
         }
         SectionTitle("最近的回复", 1)
         MetaGroup {
-            MetaRow("小克", "把周报里的图换成新组件", lead = { Face("克") }, end = { SoftTag("回复中", c.accent) })
-            MetaRow("阿博", "测试全部通过", lead = { Face("博") }, end = { SoftTag("已回复", c.success) })
+            MetaRow("小克", "把周报里的图换成新组件", lead = { PersonLead("克") }, end = { SoftTag("回复中", c.accent) })
+            MetaRow("阿博", "测试全部通过", lead = { PersonLead("博") }, end = { SoftTag("已回复", c.success) })
         }
         Text("开发 · 4", c.textSecondary, 13, Modifier.padding(start = 16.dp, top = 8.dp), weight = FontWeight.Medium)
         MetaGroup {
@@ -95,7 +95,7 @@ fun CloudBoardShot() {
 private fun Account(name: String, meta: String, left: String, tone: androidx.compose.ui.graphics.Color, time: String, used: Float, band: androidx.compose.ui.graphics.Color, working: Boolean = false) {
     val c = Aioa.colors
     Column(Modifier.fillMaxWidth()) {
-        MetaRow(name, meta, value = left, valueColor = tone, status = time, metaColor = if (working) c.accent else c.textSecondary, lead = { Face(name) })
+        MetaRow(name, meta, value = left, valueColor = tone, status = time, metaColor = if (working) c.accent else c.textSecondary, lead = { PersonLead(name) })
         TickMeter(listOf(TickPart(used, band)), Modifier.padding(start = ROW_INSET, end = 16.dp, bottom = 10.dp), ticks = 40, height = 6.dp)
     }
 }
@@ -107,7 +107,7 @@ fun CloudQuotaShot() {
     Column(Modifier.fillMaxSize().background(c.page).padding(horizontal = 14.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Card {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Face("克")
+                PersonLead("克")
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("小克", c.text, 17, weight = FontWeight.SemiBold)
@@ -184,7 +184,7 @@ fun GroupSettingsShot() {
         Column(Modifier.padding(horizontal = PAGE_MARGIN)) {
             Panel(Modifier.fillMaxWidth().padding(top = 12.dp)) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Face("H")
+                    PersonLead("H")
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("HX-AIOA 开发", c.text, 20, weight = FontWeight.SemiBold)
                         Text("hx-dev · 点头像更换", c.textSecondary, 13)
@@ -200,8 +200,8 @@ fun GroupSettingsShot() {
                 }
             }
             ShotSection("Agent", 2, action = "接入") {
-                MetaRow("Codex", "监听中 · 读 3 个群", lead = { KitAvatar("codex", META_LEAD, brand = AgentBrand.CODEX) }, end = { SoftTag("监听中", c.success) })
-                MetaRow("Claude", "每天 09:00", lead = { KitAvatar("claude", META_LEAD, brand = AgentBrand.CLAUDE) }, end = { SoftTag("运行中", chartPalette().teal) })
+                MetaRow("Codex", "监听中 · 读 3 个群", lead = { KitAvatar("codex", META_LEAD, Face.Agent(AgentBrand.CODEX)) }, end = { SoftTag("监听中", c.success) })
+                MetaRow("Claude", "每天 09:00", lead = { KitAvatar("claude", META_LEAD, Face.Agent(AgentBrand.CLAUDE)) }, end = { SoftTag("运行中", chartPalette().teal) })
             }
             ShotSection("资料") {
                 MetaRow("群名称", status = "HX-AIOA 开发", end = { MetaChevron() })
@@ -227,12 +227,12 @@ fun GroupMembersShot() {
             Tabs(listOf(TabItem("m", "成员", badge = 4), TabItem("a", "Agent", badge = 2)), "m", {}, Modifier.fillMaxWidth().padding(vertical = 8.dp))
             Field("", {}, Modifier.padding(top = 4.dp).fillMaxWidth(), placeholder = "搜索成员", lead = { Icon("search", c.textSecondary, 17.dp) })
             ShotSection("群主 · 管理员", 2) {
-                MetaRow("HengXin (我)", "@hengxin", lead = { Face("H") }, end = { SoftTag("群主", c.warning) })
-                MetaRow("小王", "@wang · 11-02 入群", status = "3 分钟前", lead = { Face("王") }, end = { SoftTag("管理员", chartPalette().teal) })
+                MetaRow("HengXin (我)", "@hengxin", lead = { PersonLead("H") }, end = { SoftTag("群主", c.warning) })
+                MetaRow("小王", "@wang · 11-02 入群", status = "3 分钟前", lead = { PersonLead("王") }, end = { SoftTag("管理员", chartPalette().teal) })
             }
             ShotSection("成员", 2) {
-                MetaRow("阿博", "@bo · 11-20 入群", status = "昨天", lead = { Face("博") })
-                MetaRow("小七", "@seven · 11-28 入群", status = "2 天前", lead = { Face("七") })
+                MetaRow("阿博", "@bo · 11-20 入群", status = "昨天", lead = { PersonLead("博") })
+                MetaRow("小七", "@seven · 11-28 入群", status = "2 天前", lead = { PersonLead("七") })
             }
             ShotSection("邀请") {
                 MetaRow("邀请链接", "生成一条链接发给对方, 注册或登录后进群", lead = { GlassGlyph("user-plus") }, end = { Icon("link", c.textSecondary, 16.dp) })

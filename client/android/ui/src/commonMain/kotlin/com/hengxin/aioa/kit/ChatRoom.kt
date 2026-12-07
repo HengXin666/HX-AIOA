@@ -100,7 +100,7 @@ class ChatRoomState(val me: Who, private val clock: () -> String = { "" }) {
         ChatMsg("local-${seq++}", me, text, clock(), replyTo = replyTo?.id, state = SendState.Sending)
 }
 
-/** 插件对界面动作的回应。只有 send 必须实现。 */
+/** 插件对界面动作的回应。send 与 avatar 必须实现。 */
 interface ChatRoomHandler {
     /** 发出一条 (界面已先以 "发送中" 插入); 返回是否成功, 失败会挂重发标记。 */
     suspend fun send(msg: ChatMsg): Boolean
@@ -125,8 +125,8 @@ interface ChatRoomHandler {
     fun onQuote(id: String) {}
     /** 长按头像 (群聊里插入 "@名字"); null 时头像不认长按。 */
     val onAvatarLong: ((Who) -> Unit)? get() = null
-    /** 某人的头像画法 (照片); null 用默认的首字 / Agent 脸。size 是头像边长。 */
-    fun avatar(who: Who): (@Composable (size: Dp) -> Unit)? = null
+    /** 某人的头像画法, 必须给 (#469): 人按 uid 取账号头像 (自己也是), 不给就只能画人形。size 是头像边长。 */
+    fun avatar(who: Who): @Composable (size: Dp) -> Unit
 }
 
 /**

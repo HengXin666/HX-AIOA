@@ -84,6 +84,16 @@
 - 协作: 等我回答的任务, 成员发的 need_me 事件, 有人 @我 的会话; 数据: 先是 "来源" 小看板, 再是 "未处理事件" (推送源发的事件与报告, critical / warning 置顶, 点开可确认)。
 - 数据道的来源小看板 (#426, 主人: 没警告也要展示, 只做了可视化没有上报接口的也要有): 每个数据来源一行 (`ui/bell/DataStrip.tsx`), 状态点, 图标, 名字, 至多 3 个重点数字 (界面声明的 kpi 至多 4 个), 走势, 有告警才出告警数; 有告警的行置顶, 没数据的排最后写 "未上报 · 多久前看到", 点一行进它的页面。来源只用已有接口, 弹层打开时各取一次 (`ui/bell/use-data-strip.ts`): hosts 帧的主机, `metrics/latest` 里不是主机的主体 (主人), CF 用量 (主人), GitHub 每日 (没启用插件不出行), 每个没隐藏的插件空间 (`/spaces/{id}/data`), 每个 `app.page` 挂载的插件界面。重点数字: 工作台 `kpi` (组件 id) / 界面 `kpi` 优先, 否则按启发式 (工作台按面板顺序的指标组件, 界面的第一组 stats 再补带 value 的列表行); 推断的告警标 "推断": 主机在线却 5 倍间隔没新指标, 磁盘 90% 以上, CF 额度八成 / 九成五, 工作台过了组件 warn / crit 线或超过 2 倍刷新周期没新值; 来源自己说的: 主机离线, 界面里 warning / danger 的 banner, 接口取不到。推送事件按 `subject` / 来源 id 挂到所属行, 认不出的按来源单独成行。纯逻辑 `core/data-strip-model.ts` `data-strip-derive.ts` `data-strip.ts`, 自测 `core/data-strip.check.ts`, 假数据 `core/data-strip-mock.ts`。
 
+## 规则 → 谁在守
+
+| 规则 | 谁在守 |
+| --- | --- |
+| `KitAvatar` 必须说明画什么, 漏传不能等于 "画人形" (#469) | 类型: `face: Face` 必填, 删掉了 `id` / `src` / `place` / `agent` 可省参数; 头像核对 (`tools/check-avatars.ts`, `npm run check:kit`, CI `头像核对`) 报 "<KitAvatar> 没给 face=" |
+| 画人只经 `<PersonAvatar uid>`, 按 uid 取账号头像 (#469) | 头像核对: `kind: "person"` 只许在 `src/ui/people/PersonAvatar.tsx` (与渲染件, 自测), 报错写明改用 PersonAvatar |
+| 有账号头像画头像 (含自己的消息), 列表没给的人也按 uid 取到, 没设才画人形 (#462 #469) | 自测 `src/ui/kit/avatar.check.tsx` 的 PersonAvatar 段 |
+| 兜底图形两端同值, 不按哈希配吉祥物, 不写首字 (#394 #457 #462) | 头像核对 (glyphParity, 吉祥物与首字规则), `avatar.check.tsx` |
+| 截图假头像不用吉祥物冒充真头像 (#469) | `ui/dev/harness.tsx` 的 `mockAvatar` 画色块; 头像核对的吉祥物规则不再放过 harness |
+
 ## 界面只用这些组件 (硬性)
 
 先用 AIOA Kit (`src/ui/kit`, #214): 与安卓 kit 包同名的品牌件, 目录与用途在 `protocol/src/v1/ui-kit.ts` (生成的说明见 `docs/api/plugin-ui.md`)。页面级与区块级的东西 (整页页头与特色背景 `KitPage`, 区块卡片 `KitBlock`, 折叠段 `KitFold`, 标签页 `KitTabs`, 数字格 `KitStats`, 小事实 `KitFacts`, 列表行 `KitRow` / `KitRowGroup`, 分组树 `KitTree`, 提示条 `KitNotice`, 空态 `KitQuiet`, 进度 `KitSteps`, 按钮排 `KitActions`, 表单排法 `KitForm`) 一律用它; 原子控件 (按钮, 输入框, 徽标, 弹层) 仍按下表直接用 HX-UI。旧名字 `Section` `Panel` `Quiet` `Feat` 已删; 配色 `TONE` `SERIES` `tint` 也从 `src/ui/kit` 引, `overview/parts.tsx` 只剩总览专用的 `Ring` `Meter` 等。`npm run check:kit` 核对两端齐全, 页面里的原生控件与写死颜色按 `design/ui-debt.json` 只减不增。
@@ -105,7 +115,7 @@
 | 表格 / 树 / 长列表 | `Table`, `DataTable` (`@hx/ui/data`), `Tree`, `VirtualList`, `ScrollArea` | `@hx/ui/ui/<名字>` |
 | 应用自己的件 | AIOA Kit (`Kit*`, 见上), 分栏 `Panes`, 右键菜单 `PointMenu` | `src/ui/kit/` |
 
-- 头像 (硬性, #394 #462): 人, 群, Agent, 机器人, 发件人一律 `KitAvatar` (`src/ui/kit/avatar.tsx`: 真头像 > Agent 品牌 > 琉璃圆里的中性图形, 圆形); 人与认不出的 Agent 没图画协议 `FACE_GLYPH` (`FaceGlyph`), 群与工作区 / 项目 / 域画 `PLACE_GLYPH`, 与安卓同值; 不按哈希配吉祥物 (看板娘 `ui/kit/mascot` 只给云 Agent 账号形象与 harness 的 `mockAvatar` 假头像), 不写首字, 不用别的人形 / 机器人 / 齿轮 / 文件夹图标或 HX-UI `Avatar`。人的头像只认账号上的 `user.avatar`: 发言者走 `core/faces.ts` 的 `faces.of` / `faces.person` (自己读 currentUser, 别人从群成员页记下, 群资料版本变了重取)。`npm run check:kit` 的头像核对 (`tools/check-avatars.ts`, CI `头像核对`) 守着, 自测 `src/ui/kit/avatar.check.tsx` 断言没图时是中性人形。
+- 头像 (硬性, #394 #462 #469): 人, 群, Agent, 机器人, 发件人一律 `KitAvatar` (`src/ui/kit/avatar.tsx`: 真头像 > Agent 品牌 > 琉璃圆里的中性图形, 圆形), 画什么由必填的 `face` 说明 (`{ kind: "person" | "agent" | "place" | "chat" | "other", ... }`), 没有默认值; 人与认不出的 Agent 没图画协议 `FACE_GLYPH` (`FaceGlyph`), 群与工作区 / 项目 / 域画 `PLACE_GLYPH`, 与安卓同值; 不按哈希配吉祥物 (看板娘 `ui/kit/mascot` 只给云 Agent 账号形象), 不写首字, 不用别的人形 / 机器人 / 齿轮 / 文件夹图标或 HX-UI `Avatar`。画人只经 `src/ui/people/PersonAvatar.tsx` 的 `<PersonAvatar uid>`: 头像由 `core/faces.ts` 的 `faces.person(uid)` 取 (自己读 currentUser, 别人读群成员页, 都没记下按批问 `GET users/faces`, 与安卓 `UserFaces` 同), 调用方手上的成员头像可经 `avatar` 先画; 会话头像用 `kind: "chat"` (数字群号画群图形, 单聊是服务端填的对方头像)。harness 的 `mockAvatar` 是程序画的色块, 不是吉祥物。
 - 禁止: 有上面组件时手写 `<button>` `<input>` `<select>` 或用 div 拼卡片 / 列表行 / 标签; 写死颜色 (`#xxx`, `rgb()`, `bg-black`, `text-white`, tailwind 调色板如 `bg-zinc-900`); 为某个插件或页面写死字号行高 (用组件自带的 size, 正文 `text-sm`, 次要 `text-xs`)。
 - 缺组件: 先看 HX-UI (`node_modules/@hx/ui/llms.txt`) 有没有; 只在本应用复用的小件 (两处以上) 放 `src/ui/kit/` 或对应区块的 `parts.tsx`, 内部也只拼上面的组件; 通用的去 HX-UI 提 PR, 升版本后再用, 同一个提交更新本表。
 
@@ -132,7 +142,7 @@ cd client/web && node --import tsx src/core/pview.check.ts && node --import tsx 
 cd client/web && for f in src/core/projects.check.ts src/core/notify.check.ts src/ui/chat-list/layout.check.ts src/ui/project/admin.check.ts src/ui/chat/collab.check.ts src/ui/me/ctx/ctx.check.ts src/ui/shell/project-tree.check.ts src/ui/chat/info/model.check.ts src/core/page-alert.check.ts; do node --import tsx "$f"; done  # 项目与提醒 (#345), 侧栏项目树 (#399), 群信息页 (#412), 页面内提醒 (#416)
 cd client/web && node --import tsx src/ui/chat/collab.check.ts  # 引用即 @, @ 分组, 处理中与在读 (#351)
 cd client/web && node --import tsx src/core/bell-model.check.ts  # 铃铛两道 (#270)
-cd client/web && node --import tsx src/ui/kit/avatar.check.tsx  # 头像兜底只有中性图形 (#394 #462)
+cd client/web && node --import tsx src/ui/kit/avatar.check.tsx  # 头像兜底只有中性图形, PersonAvatar 按 uid 取真头像 (#394 #462 #469)
 cd client/web && node --import tsx src/ui/chat/msg-perms.check.ts && node --import tsx src/ui/chat/message-text.check.tsx  # 消息操作权限与 Markdown 正文 (#416)
 cd client/web && node --import tsx src/core/outbox.check.ts  # 发件箱的附件上传, 取消, 重试 (#416)
 npm run build -w client/web

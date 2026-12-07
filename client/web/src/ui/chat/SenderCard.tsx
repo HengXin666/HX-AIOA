@@ -19,7 +19,8 @@ import { agentStatus } from "./agent-status";
 import { SenderFacts } from "./SenderFacts";
 import { SenderEditDialog } from "./SenderEdit";
 import { faces } from "../../core/faces";
-import { useUser } from "../../app/hooks";
+import { useFaces, useUser } from "../../app/hooks";
+import { PersonAvatar } from "../people/PersonAvatar";
 
 const USER_PREFIX = "user:";
 
@@ -54,7 +55,8 @@ function whoOf(m: Message, mine: boolean): Who {
  * 消息左边的头像 (仿 QQ): 点一下出资料卡 (头像, 名字, 身份, 本群发言与共同群, Agent 的可读群与下次触发, @TA / 复制名字 / Agent 设置);
  * 右键出头像自己的菜单, 不会被当成右键消息。
  */
-export function SenderAvatar({ m, mine, face, name }: { m: Message; mine: boolean; face?: string; name: string }) {
+export function SenderAvatar({ m, mine, name }: { m: Message; mine: boolean; name: string }) {
+  useFaces();
   const [menu, setMenu] = useState(false);
   const [editing, setEditing] = useState(false);
   // 主人改系统发送者与群 Agent 的名字与头像 (对照安卓 ChatProfile "名字与头像")
@@ -64,7 +66,15 @@ export function SenderAvatar({ m, mine, face, name }: { m: Message; mine: boolea
   const at = () => who.mention && composeBus.emit({ channel: ch, name, id: who.mention });
   const copy = () => void navigator.clipboard.writeText(name).then(() => toast.success("已复制名字"));
   const dm = who.kind === "user" && who.mention ? () => void openDm(who.mention!) : undefined;
-  const face0 = who.kind === "agent" ? <AgentFace sourceId={m.source.id} name={name} size={CHAT_AVATAR_PX} /> : <KitAvatar id={face} name={name} size={CHAT_AVATAR_PX} />;
+  const uid = faces.uidOf(m);
+  const face0 =
+    who.kind === "agent" ? (
+      <AgentFace sourceId={m.source.id} name={name} size={CHAT_AVATAR_PX} />
+    ) : uid ? (
+      <PersonAvatar uid={uid} name={name} size={CHAT_AVATAR_PX} />
+    ) : (
+      <KitAvatar face={{ kind: "other", photo: faces.sender(m.source.id)?.avatar }} name={name} size={CHAT_AVATAR_PX} />
+    );
   const onContext = (e: MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
