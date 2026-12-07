@@ -31,14 +31,17 @@ import com.hengxin.aioa.kit.MenuRow
 import com.hengxin.aioa.kit.MetaChevron
 import com.hengxin.aioa.kit.MetaRow
 import com.hengxin.aioa.kit.Paragraph
+import com.hengxin.aioa.kit.PlaceKind
 import com.hengxin.aioa.kit.Sheet
 import com.hengxin.aioa.kit.SheetHeader
 import com.hengxin.aioa.kit.SheetLabel
 import com.hengxin.aioa.kit.TextDialog
 import com.hengxin.aioa.kit.TopBarSquare
+import com.hengxin.aioa.kit.WsFace
 import com.hengxin.aioa.proto.DomainView
 import com.hengxin.aioa.proto.FLAT_LABEL
 import com.hengxin.aioa.proto.ProjectView
+import com.hengxin.aioa.proto.RowAct
 import com.hengxin.aioa.proto.chatCount
 import com.hengxin.aioa.proto.placeLabel
 import com.hengxin.aioa.ui.ChatModel
@@ -58,7 +61,7 @@ private val PICK_MAX = 320.dp
 private val PAD = 20.dp
 
 /**
- * 项目设置的 "域" 一组 (#310): 只列本项目的域 (一行一个, 次行群数), 标题 + 开新建域对话框, 域行 ⋯ 菜单 重命名 / 删除 (删除二次确认),
+ * 项目设置的 "域" 一组 (#310): 只列本项目的域 (一行一个, 头像是域头像 #457, 次行群数), 标题 + 开新建域对话框, 域行 ⋯ 菜单 重命名 / 换头像 / 删除 (删除二次确认),
  * 组底 "新建群" (可选域, 域菜单里 "在这里建群" 预选该域) 与 "移动群" 两行, 都只在服务端给 manage 时出现。项目之间不互通, 这里看不到别的项目。done 在每次成功后重取。
  */
 @Composable
@@ -67,6 +70,7 @@ internal fun ProjectDomainsGroup(chat: ChatModel, p: ProjectView, done: suspend 
     var creating by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<DomainView?>(null) }
     var dropping by remember { mutableStateOf<DomainView?>(null) }
+    var facing by remember { mutableStateOf<String?>(null) }
     var moving by remember { mutableStateOf(false) }
     var newChat by remember { mutableStateOf(false) }
     var newChatIn by remember { mutableStateOf<String?>(null) }
@@ -77,13 +81,14 @@ internal fun ProjectDomainsGroup(chat: ChatModel, p: ProjectView, done: suspend 
             var menu by remember(d.id) { mutableStateOf(false) }
             Box {
                 MetaRow(
-                    d.name, "${p.chatCount(d.id)} 个群", lead = { GlassGlyph(DOMAIN_ICON) },
+                    d.name, "${p.chatCount(d.id)} 个群", lead = { WsFace(d.icon.orEmpty(), d.name, FACE, PlaceKind.DOMAIN) },
                     end = if (p.manage) ({ Icon("ellipsis", Aioa.colors.textSecondary, 18.dp) }) else null,
                     onClick = if (p.manage) ({ menu = true }) else null,
                 )
                 if (p.manage) GlassMenu(menu, { menu = false }, alignEnd = true) {
                     GlassMenuItem("在这里建群", { menu = false; newChatIn = d.id; newChat = true }, icon = NEW_CHAT_ICON)
                     GlassMenuItem("重命名", { menu = false; renaming = d }, icon = "pencil")
+                    GlassMenuItem(RowAct.FACE.label, { menu = false; facing = d.id }, icon = RowAct.FACE.icon)
                     GlassMenuItem("删除域", { menu = false; dropping = d }, icon = "trash-2", danger = true)
                 }
             }
@@ -102,6 +107,7 @@ internal fun ProjectDomainsGroup(chat: ChatModel, p: ProjectView, done: suspend 
         description = "域里的群会平铺到项目下, 消息不受影响。", confirmLabel = "删除", tone = ConfirmTone.Destructive,
     )
     if (moving) MoveChatSheet(chat, p, done, { moving = false })
+    facing?.let { DomainIconSheet(chat, p.id, it) { facing = null } }
     if (newChat) NewChatDialog(chat, p, newChatIn, { newChat = false }, done)
 }
 

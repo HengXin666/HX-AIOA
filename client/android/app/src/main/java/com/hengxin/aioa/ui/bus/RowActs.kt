@@ -89,6 +89,7 @@ internal fun runDomainAct(model: ChatModel, project: String, d: DomainView, chat
         RowAct.DOMAIN_SETTINGS -> openSettings()
         RowAct.NEW_CHAT_HERE -> return set(ListDialog.NewChatIn(project, d.id))
         RowAct.MOVE_IN -> return set(ListDialog.Move(project, into = d.id))
+        RowAct.FACE -> return set(ListDialog.DomainFace(project, d.id))
         else -> Unit
     }
     set(null)

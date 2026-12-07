@@ -27,8 +27,8 @@ import com.hengxin.aioa.ui.chat.SheetAction
 import com.hengxin.aioa.ui.settings.WORKSPACE_SETTINGS_TITLE
 import kotlinx.coroutines.launch
 
-// 工作区图标 (#399, 主人 2026-12-05 "工作区自己要有图标, 并且图标是可以设置的") 与项目图标 (#411) 共用一个弹层: 字段在协议 WorkspaceView.icon / ProjectView.icon, PATCH /workspaces/{id} 或 /projects/{id} 改;
-// 候选是仓库头像 (看板娘 12 张, 选了按内容哈希上传成 img:<id>, 重复选不多存) 或自己上传的图; 恢复默认 = 清掉字段, 行上回到吉祥物。
+// 工作区图标 (#399, 主人 2026-12-05 "工作区自己要有图标, 并且图标是可以设置的"), 项目图标 (#411) 与域头像 (#457) 共用一个弹层: 字段在协议 WorkspaceView.icon / ProjectView.icon, PATCH /workspaces/{id} 或 /projects/{id} 改;
+// 候选是仓库头像 (看板娘 12 张, 选了按内容哈希上传成 img:<id>, 重复选不多存) 或自己上传的图; 恢复默认 = 清掉字段, 行上回到 PlaceKind 图形。
 
 private const val UPLOAD_KEY = "#upload"
 private const val RESET_KEY = "#reset"
@@ -60,6 +60,14 @@ fun ProjectIconSheet(chat: ChatModel, id: String, close: () -> Unit) {
     val view by chat.projects.view.collectAsState()
     val p = view.project(id) ?: return
     IconSheet(chat, p.name, p.icon, { c, icon -> ProjectApi.setProjectIcon(c, id, icon) }, close)
+}
+
+/** 域换头像弹层 (#457), 与工作区 / 项目同一个选择器; PATCH /projects/{id}/domains/{domain}。 */
+@Composable
+fun DomainIconSheet(chat: ChatModel, project: String, domain: String, close: () -> Unit) {
+    val view by chat.projects.view.collectAsState()
+    val d = view.project(project)?.domains?.firstOrNull { it.id == domain } ?: return
+    IconSheet(chat, d.name, d.icon, { c, icon -> ProjectApi.setDomainIcon(c, project, domain, icon) }, close)
 }
 
 /** 换图标弹层: 点候选或上传后立即写服务端, 成功就关; 失败写在弹层里。 */

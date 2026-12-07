@@ -21,6 +21,8 @@ enum class RowAct(val icon: String, val label: String, val danger: Boolean = fal
     MOVE("arrow-left-right", "移动群"),
     NEW_CHAT_HERE("message-square-plus", "在这里建群"),
     MOVE_IN("arrow-left-right", "移入群"),
+    // 域头像 (#457), 与 Web 侧栏域菜单同
+    FACE("image", "换头像"),
 }
 
 /** 群在我这边的身份; null = 只经项目可见, 还不是群成员。 */
@@ -77,4 +79,4 @@ fun DomainFacts.swipe(): List<RowAct> = listOfNotNull(
 )
 
 fun DomainFacts.menu(): List<RowAct> = swipe() + listOfNotNull(RowAct.NOTIFY.takeIf { canNotify }) +
-    (if (manage) listOf(RowAct.NEW_CHAT_HERE, RowAct.MOVE_IN, RowAct.DOMAIN_SETTINGS) else emptyList())
+    (if (manage) listOf(RowAct.NEW_CHAT_HERE, RowAct.MOVE_IN, RowAct.FACE, RowAct.DOMAIN_SETTINGS) else emptyList())

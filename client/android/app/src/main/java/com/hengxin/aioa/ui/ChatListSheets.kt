@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import com.hengxin.aioa.proto.DomainView
 import com.hengxin.aioa.proto.landing
 import com.hengxin.aioa.proto.manageHere
+import com.hengxin.aioa.ui.bus.DomainIconSheet
 import com.hengxin.aioa.ui.bus.MoveChatSheet
 import com.hengxin.aioa.ui.bus.NewChatDialog
 import com.hengxin.aioa.ui.bus.NewDomainDialog
@@ -48,6 +49,7 @@ internal sealed interface ListDialog {
     data class Delete(val group: String) : ListDialog
     data class Leave(val group: String) : ListDialog
     data class DomainActions(val domain: DomainView, val project: String, val chats: List<String>, val unread: Int) : ListDialog
+    data class DomainFace(val project: String, val domain: String) : ListDialog
     data class Tags(val group: String?) : ListDialog
     data class NewTag(val group: String?) : ListDialog
     data class DropTag(val name: String) : ListDialog
@@ -72,6 +74,7 @@ internal fun ListDialogs(model: ChatModel, dialog: ListDialog?, openProject: (St
                 runDomainAct(model, d.project, d.domain, d.chats, act, set) { set(null); openProject(d.project) }
             }, close)
         }
+        is ListDialog.DomainFace -> DomainIconSheet(model, d.project, d.domain, close)
         is ListDialog.Tags -> TagSheet(g, d.group, set)
         is ListDialog.NewTag -> NameDialog("新建标签", "例如 工作", { set(ListDialog.Tags(d.group)) }) { name ->
             val ok = g.tags.add(name)

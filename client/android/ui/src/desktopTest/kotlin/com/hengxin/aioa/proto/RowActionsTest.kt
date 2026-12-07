@@ -60,4 +60,12 @@ class RowActionsTest {
         assertTrue(RowAct.MOVE !in base.menu())
         assertTrue(base.copy(canMove = true).swipe().none { it == RowAct.MOVE })
     }
+
+    @Test
+    fun 域头像_能管理项目才能换_与Web域菜单同() {
+        // #457: 域可设头像, 两端都有入口
+        assertTrue(RowAct.FACE in DomainFacts(0, true, false, true).menu())
+        assertTrue(RowAct.FACE !in DomainFacts(3, true, false, false).menu())
+        assertTrue(DomainFacts(3, true, false, true).swipe().none { it == RowAct.FACE })
+    }
 }

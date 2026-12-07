@@ -31,6 +31,7 @@ private const val NAME = "name"
 private const val ACTIVE = "active"
 private const val PUT = "PUT"
 private const val DOMAINS = "domains"
+private const val ICON = "icon"
 
 /** 工作区与项目的管理接口 (docs/api/projects.md 第 5 节); 结果另随 projects 增量帧回来, 这里只带回报错。 */
 object ProjectApi {
@@ -46,7 +47,7 @@ object ProjectApi {
         call(c, PATCH, project(id), JSONObject().put(NAME, name).put("access", access.wire))
 
     /** 项目图标 (#411): 图标引用, null = 恢复默认 (吉祥物); 能管理项目才行。 */
-    suspend fun setProjectIcon(c: Context, id: String, icon: String?) = call(c, PATCH, project(id), JSONObject().put("icon", icon ?: JSONObject.NULL))
+    suspend fun setProjectIcon(c: Context, id: String, icon: String?) = call(c, PATCH, project(id), JSONObject().put(ICON, icon ?: JSONObject.NULL))
 
     suspend fun delete(c: Context, id: String) = call(c, DELETE, project(id))
 
@@ -75,7 +76,7 @@ object ProjectApi {
 
     /** 工作区图标 (#399): 图标引用, null = 恢复默认 (吉祥物)。 */
     suspend fun setWorkspaceIcon(c: Context, id: String, icon: String?) =
-        call(c, PATCH, listOf(Constants.WORKSPACES_PATH, id), JSONObject().put("icon", icon ?: JSONObject.NULL))
+        call(c, PATCH, listOf(Constants.WORKSPACES_PATH, id), JSONObject().put(ICON, icon ?: JSONObject.NULL))
 
     suspend fun wsMembers(c: Context, id: String) = call(c, GET, listOf(Constants.WORKSPACES_PATH, id, MEMBERS))
 
@@ -88,6 +89,10 @@ object ProjectApi {
     suspend fun createDomain(c: Context, id: String, name: String) = call(c, POST, project(id, DOMAINS), JSONObject().put(NAME, name))
 
     suspend fun renameDomain(c: Context, id: String, domain: String, name: String) = call(c, PATCH, project(id, DOMAINS, domain), JSONObject().put(NAME, name))
+
+    /** 域头像 (#457): 图标引用, null = 恢复默认 (域图形); 能管理项目才行。 */
+    suspend fun setDomainIcon(c: Context, id: String, domain: String, icon: String?) =
+        call(c, PATCH, project(id, DOMAINS, domain), JSONObject().put(ICON, icon ?: JSONObject.NULL))
 
     /** 域里的群平铺到项目下 (服务端做)。 */
     suspend fun deleteDomain(c: Context, id: String, domain: String) = call(c, DELETE, project(id, DOMAINS, domain))
