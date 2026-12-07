@@ -69,7 +69,7 @@ fun GroupInfoDemo() {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
             Panel(Modifier.padding(top = 14.dp).fillMaxWidth().enter(0)) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    KitAvatar("开", 64.dp)
+                    KitAvatar("开", 64.dp, com.hengxin.aioa.kit.Face.Person(null))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("HX-AIOA 开发", c.text, 20, weight = FontWeight.SemiBold)
                         Text("hx-aioa-dev", c.textSecondary, 13)
@@ -92,7 +92,7 @@ fun GroupInfoDemo() {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     PEOPLE.forEach { p ->
                         Column(Modifier.width(60.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            KitAvatar(p.name, 52.dp)
+                            KitAvatar(p.name, 52.dp, com.hengxin.aioa.kit.Face.Person(null))
                             Text(p.name, c.text, 12)
                             if (p.role.isNotEmpty()) Text(p.role, c.textSecondary, 10)
                         }
@@ -247,7 +247,7 @@ fun MembersDemo() {
 private fun Member(name: String, sub: String, tone: Color, role: String, roleTone: Color, online: Boolean, divider: Boolean) {
     HomeRow(name, sub, divider = divider, lead = {
         Box {
-            KitAvatar(name, 36.dp)
+            KitAvatar(name, 36.dp, com.hengxin.aioa.kit.Face.Person(null))
             if (online) Box(Modifier.align(Alignment.BottomEnd)) { LiveDot(Aioa.colors.success, 6.dp) }
         }
     }, end = { if (role.isNotEmpty()) SoftTag(role, roleTone) })

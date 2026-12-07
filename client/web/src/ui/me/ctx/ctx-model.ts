@@ -3,6 +3,7 @@ import {
   CTX_TTL_MAX_DAYS,
   applyCtxFilterAll,
   ctxRuleProblem,
+  ctxTtlValid,
   domainTarget,
   isCtxRule,
   type CtxFilter,
@@ -105,6 +106,14 @@ export function pickProduct(d: IssueDraft, product: CtxProduct): IssueDraft {
   return { ...d, product, name: auto && product !== "other" ? PRODUCT_INFO[product].title : auto ? "" : d.name };
 }
 
+export const TTL_ERROR = `有效期 1 到 ${CTX_TTL_MAX_DAYS} 天`;
+/** 有效期输入框的文字转天数 (颁发与主人的默认有效期同用), 不是 1 到 365 的整数给 null。 */
+export function parseTtl(text: string): number | null {
+  const t = text.trim();
+  const days = t ? Number(t) : Number.NaN;
+  return ctxTtlValid(days) ? days : null;
+}
+
 /** 颁发前在页内拦住服务端必拒的输入; 有效期留空用服务端默认。 */
 export function checkIssue(d: IssueDraft): IssueCheck {
   if (!d.product) return { ok: false, field: "product", error: "选一个要接入的产品" };
@@ -114,11 +123,11 @@ export function checkIssue(d: IssueDraft): IssueCheck {
   if (!d.perms.length) return { ok: false, field: "perms", error: "至少选一项权限" };
   if (d.mode === "list" && !d.users.length) return { ok: false, field: "mention", error: "指定成员至少选一个人" };
   const ttl = d.ttl.trim();
-  const days = Number(ttl);
-  if (ttl && !(Number.isInteger(days) && days >= 1 && days <= CTX_TTL_MAX_DAYS)) return { ok: false, field: "ttl", error: `有效期 1 到 ${CTX_TTL_MAX_DAYS} 天` };
+  const days = parseTtl(ttl);
+  if (ttl && days === null) return { ok: false, field: "ttl", error: TTL_ERROR };
   const req: CtxGrantCreate = { name, scope: d.scope, perms: [...d.perms], triggers: ["mention"], mention: mentionOf(d.mode, d.users), product: d.product };
   if (d.filter) req.filter = d.filter;
-  if (ttl) req.ttlDays = days;
+  if (days !== null) req.ttlDays = days;
   return { ok: true, req };
 }
 

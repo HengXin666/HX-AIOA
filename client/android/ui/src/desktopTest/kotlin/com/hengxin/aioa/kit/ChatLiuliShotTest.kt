@@ -96,7 +96,7 @@ private fun LiuliChatPage(title: String, msgs: List<ChatMsg>, group: Boolean, mo
         object : ChatRoomHandler {
             override suspend fun send(msg: ChatMsg) = true
             override val onMention: (() -> Unit)? = if (group) ({}) else null
-            override fun avatar(who: Who): (@Composable (Dp) -> Unit)? = FACES[who.id]?.let { i -> { size: Dp -> ConvAvatar(mascot(i), who.name, size = size) } }
+            override fun avatar(who: Who): @Composable (Dp) -> Unit = { size: Dp -> KitAvatar(who.name, size, FACES[who.id]?.let { Face.Person(samplePhoto(it)) } ?: fallbackFace(who)) }
             override fun extras() = MORE
         }
     }

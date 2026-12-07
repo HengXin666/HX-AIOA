@@ -36,10 +36,10 @@ private val MEMBERS = listOf(ProjectMember("u_me", ProjectRole.ADMIN), ProjectMe
 private const val MOVE_PICK = "前端群"
 
 @Composable
-internal fun AdminFace(id: String) = ConvAvatar(mascot(PEOPLE.indexOfFirst { it.id == id } + 3), id, size = 40.dp)
+internal fun AdminFace(id: String) = KitAvatar(id, 40.dp, Face.Person(samplePhoto(PEOPLE.indexOfFirst { it.id == id } + 3)))
 
 @Composable
-private fun ChatFace(channel: String) = ConvAvatar(mascot(channel.length + 1), channel, size = 40.dp)
+private fun ChatFace(channel: String) = KitAvatar(channel, 40.dp, Face.Place(PlaceKind.GROUP, samplePhoto(channel.length + 1)))
 
 /** 同 App SettingsPageFrame: 琉璃页根 + 页框, 组距 24。 */
 @Composable

@@ -24,7 +24,7 @@ import com.hengxin.aioa.kit.BrandAvatar
 import com.hengxin.aioa.kit.AgentBrand
 import com.hengxin.aioa.kit.ConvRow
 import com.hengxin.aioa.kit.ConvLine
-import com.hengxin.aioa.kit.ConvAvatar
+import com.hengxin.aioa.kit.KitAvatar
 import com.hengxin.aioa.kit.WsGroup
 import com.hengxin.aioa.kit.WsProject
 import com.hengxin.aioa.kit.WsTree
@@ -73,7 +73,7 @@ fun IslandGallery() {
                     fold, { fold = !fold },
                     Modifier.padding(horizontal = PAGE_MARGIN, vertical = 8.dp),
                 )
-                ROWS.forEach { (t, p, n) -> ConvRow(ConvLine(t, p, "12:41", n), { ConvAvatar(null, t) }) }
+                ROWS.forEach { (t, p, n) -> ConvRow(ConvLine(t, p, "12:41", n), { KitAvatar(t, com.hengxin.aioa.kit.CONV_AVATAR, com.hengxin.aioa.kit.Face.Other()) }) }
             }
             IslandDock(
                 IslandSpec("circle-plus", "新建"), IslandSpec("menu", "切换项目", text = "HX-AIOA"), IslandSpec("bell", "需要我知道的事", 4),
@@ -115,7 +115,7 @@ private fun IslandSheetDemo(island: Island) {
         }
         Island.Bell -> {
             SheetHeader("需要我")
-            ConvRow(ConvLine("开发群", "DSH: PR #255 帮忙看下", "12:41", 1), { ConvAvatar(null, "开发群") })
+            ConvRow(ConvLine("开发群", "DSH: PR #255 帮忙看下", "12:41", 1), { KitAvatar("开发群", com.hengxin.aioa.kit.CONV_AVATAR, com.hengxin.aioa.kit.Face.Place(com.hengxin.aioa.kit.PlaceKind.GROUP)) })
         }
     }
     Box(Modifier.padding(bottom = 16.dp))

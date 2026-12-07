@@ -40,7 +40,7 @@ import com.hengxin.aioa.proto.accessLabel
 import com.hengxin.aioa.proto.projectMembers
 import com.hengxin.aioa.proto.roleLabel
 import com.hengxin.aioa.ui.ChatModel
-import com.hengxin.aioa.ui.chat.ChatAvatar
+import com.hengxin.aioa.ui.chat.PersonFace
 import com.hengxin.aioa.ui.settings.SettingsGroup
 import com.hengxin.aioa.ui.settings.SettingsPageFrame
 import kotlinx.coroutines.launch
@@ -99,7 +99,7 @@ fun ProjectSettingsPage(chat: ChatModel, id: String, back: () -> Unit) {
                 Box {
                     MetaRow(
                         nameOf(m.uid), u?.handle.orEmpty(), status = roleLabel(m.role),
-                        lead = { ChatAvatar(m.uid, u?.avatar, FACE) },
+                        lead = { PersonFace(m.uid, nameOf(m.uid), FACE, avatar = u?.avatar) },
                         end = if (p.manage) ({ Icon("ellipsis", Aioa.colors.textSecondary, 18.dp) }) else null,
                         onClick = if (p.manage) ({ menu = true }) else null,
                     )

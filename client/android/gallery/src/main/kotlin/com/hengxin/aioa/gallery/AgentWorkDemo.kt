@@ -58,7 +58,10 @@ fun AgentThreadDemo() {
     val me = Who("me", "我", WhoKind.Me, c.accent)
     val wang = Who("wang", "小王", WhoKind.Person, pal.chart3)
     val room = remember { ChatRoomState(me) { "11:06" } }
-    val handler = remember { object : ChatRoomHandler { override suspend fun send(msg: ChatMsg) = true } }
+    val handler = remember { object : ChatRoomHandler {
+        override suspend fun send(msg: ChatMsg) = true
+        override fun avatar(who: com.hengxin.aioa.kit.Who): @androidx.compose.runtime.Composable (androidx.compose.ui.unit.Dp) -> Unit = { size -> com.hengxin.aioa.kit.KitAvatar(who.name, size, com.hengxin.aioa.kit.fallbackFace(who)) }
+    } }
     LaunchedEffect(Unit) {
         room.append(ChatMsg("m1", wang, "线上 502 了, 看下", "11:02"), animate = false)
         room.append(ChatMsg("m2", agent, "我先看了 nginx 与 api 日志: upstream timed out (110), 连接池满了。", "11:03"), animate = false)

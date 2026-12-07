@@ -6,6 +6,7 @@ import { faces } from "../../core/faces";
 import { useProjects } from "../../core/projects";
 import { PATH_WORKSPACE_MEMBERS } from "../../core/projects-const";
 import { KitAvatar } from "../kit";
+import { PersonAvatar } from "../people/PersonAvatar";
 import { flatten, type Candidate, type CandidateGroup, type CandidateInput, type WorkspaceMembers } from "./mention-groups";
 
 export type { Candidate } from "./mention-groups";
@@ -65,7 +66,8 @@ export function useCandidates(channel: string, meta: ChatMeta | undefined, activ
 }
 
 // 人 = 其头像, 群 Agent = 主人设的头像或品牌, 全体 = 群头像或群图形, 其余没图是中性人形 (与安卓 MentionList 同)
-const icon = (c: Candidate) => <KitAvatar id={c.avatar} name={c.name} place={c.kind === "all" ? "group" : undefined} agent={c.kind === "agent"} size="sm" />;
+const icon = (c: Candidate) =>
+  c.kind === "user" ? <PersonAvatar uid={c.id} avatar={c.avatar} name={c.name} size="sm" /> : <KitAvatar face={c.kind === "all" ? { kind: "place", place: "group", photo: c.avatar } : { kind: "agent", brand: true, photo: c.avatar }} name={c.name} size="sm" />;
 
 export function MentionList({ groups, index, onPick }: { groups: CandidateGroup[]; index: number; onPick: (c: Candidate) => void }) {
   const flat = flatten(groups);
