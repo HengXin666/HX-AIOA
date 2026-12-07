@@ -4,6 +4,7 @@ import { ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, clampInt, json, readJson } from "../http";
 import { bad, body, forbidden, iconArg, idParam, isIn, managesWorkspace, mustManageProject, mustOpenProject, mustSeeProject, mustWorkspace, nameArg, newId, ordArg, pending, uidOf } from "./access";
 import { PATH_PROJECT, PATH_PROJECT_APPROVE, PATH_PROJECT_INVITES, PATH_PROJECT_JOIN, PATH_PROJECTS, MY_PROJECT_ID, PROJECT_ID_PREFIX, ROLE_ADMIN, ROLE_MEMBER, STATUS_ACTIVE } from "./constants";
+import { approvalRequested, approvalSettled } from "./approval-notice";
 import { homeChats } from "./home";
 import { chatsMoved, memberMoved, membersOf } from "./sync";
 import { partialView, projectsView } from "./view";
@@ -37,6 +38,7 @@ async function create(c: ReqCtx): Promise<Response> {
     store.ensureProject(p);
     store.joinProject(p.id, uid, ROLE_ADMIN);
   });
+  if (status !== STATUS_ACTIVE) await approvalRequested(c.core, p);
   return json({ project: viewOf(c, uid, p.id) });
 }
 
@@ -51,13 +53,14 @@ async function patch(c: ReqCtx): Promise<Response> {
 }
 
 /** 删项目或驳回申请: 群回到我的项目, 只经项目进群的人失去这些群; 我的项目收着没归属的群, 不能删。 */
-function dropProject(c: ReqCtx, p: Project): Response {
+async function dropProject(c: ReqCtx, p: Project): Promise<Response> {
   if (p.id === MY_PROJECT_ID) throw bad("我的项目收着没归属的群, 不能删");
   const store = c.core.projects;
   const before = membersOf(c.core, store.places([p.id]).map((x) => x.channel));
   const chats = c.core.projectFeed.change({ projects: [p.id] }, () => store.deleteProject(p.id));
   homeChats(c.core, chats);
   chatsMoved(c.core, before);
+  if (p.status !== STATUS_ACTIVE) await approvalSettled(c.core, p, uidOf(c) === p.createdBy ? "withdrawn" : "rejected");
   return json({ ok: true });
 }
 
@@ -71,9 +74,10 @@ function mustPending(c: ReqCtx): Project {
   return p;
 }
 
-function approve(c: ReqCtx): Response {
+async function approve(c: ReqCtx): Promise<Response> {
   const p = mustPending(c);
   c.core.projectFeed.change({ projects: [p.id] }, () => c.core.projects.patchProject(p.id, { status: STATUS_ACTIVE }));
+  await approvalSettled(c.core, p, "approved");
   return json({ project: viewOf(c, uidOf(c), p.id) });
 }
 

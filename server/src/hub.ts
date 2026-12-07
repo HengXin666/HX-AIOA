@@ -69,7 +69,7 @@ import {
 } from "./constants";
 import { type Core, type Principal, allowed } from "./core";
 import { joinPage } from "./join-page";
-import { authorOf, ownerSees } from "./room-access";
+import { authorOf, ownerFeed, ownerSees } from "./room-access";
 import { chatSend } from "./chat-send";
 import type { Env } from "./env";
 import { halfHourly, heatmapDaily, majorRemind } from "./cron";
@@ -402,7 +402,7 @@ export class Hub extends DurableObject<Env> {
         return;
       }
       case "overview": {
-        const overview = buildOverview(this.core.store.recent(OVERVIEW_SCAN), agents.list(null, HISTORY_DEFAULT_LIMIT), Date.now());
+        const overview = buildOverview(ownerFeed(this.core, this.core.store.recent(OVERVIEW_SCAN)), agents.list(null, HISTORY_DEFAULT_LIMIT), Date.now());
         sendFrame(ws, { t: "overview", overview });
         return;
       }

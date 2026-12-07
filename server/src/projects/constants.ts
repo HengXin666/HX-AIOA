@@ -16,6 +16,9 @@ export const DOMAIN_ID_PREFIX = "d_";
 // 同一人 300 到 500ms 内的项目变化合并成一帧
 export const FEED_DEBOUNCE_MS = 400;
 export const PROJECTS_FRAME = "projects";
+// 待审批项目卡进审批人自己的通知群 self:<uid>:project-approval
+export const APPROVAL_ROOM = "project-approval";
+export const APPROVAL_TITLE = "待审批项目";
 
 export const PATH_WORKSPACES = `${API_V1}/workspaces`;
 export const PATH_WORKSPACE = `${PATH_WORKSPACES}/{id}`;
