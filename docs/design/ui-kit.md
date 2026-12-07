@@ -20,7 +20,7 @@
 ## 3. 分层
 
 ```
-L0 令牌      design/tokens.json + HX-UI 主题 (颜色, 字号, 圆角, 间距)           唯一来源, 生成 Kotlin / CSS
+L0 令牌      design/theme.json + HX-UI 主题 (颜色, 字号, 圆角, 间距)            唯一来源, npm run gen:theme 生成 Kotlin / CSS / TS
 L1 Kit 组件  Web client/web/src/ui/kit/   安卓 client/android/ui/.../kit/     同名同义, 目录 protocol/src/v1/ui-kit.ts
 L2 外框      宿主给的 Page / Block / Row 外框, 带 BrandMark 与 Backdrop          插件碰不到
 L3 插件界面  plugin-view 节点 -> L1 组件 (一一对应, 渲染器只做映射)               插件服务端给组件树

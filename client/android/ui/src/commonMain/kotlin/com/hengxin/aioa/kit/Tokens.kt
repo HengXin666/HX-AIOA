@@ -34,7 +34,7 @@ data class AioaColors(
     // 第三色 (#255 §4): 名字, @我 淡底, 计数角标; 主色就是 accent
     val tertiary: Color = MatColor.warning,
     // 琉璃亚克力底 (玻璃的暗色调); 有壁纸取色时由主色混进中性色调得来
-    val acrylic: Color = Liuli.tint,
+    val acrylic: Color = LiuliColor.tint,
     // 琉璃选中态 (M3 primaryContainer / onPrimaryContainer): 当前工作区, 分段选中; 没有壁纸取色时用主色 24% (panel.css .liuli-seg__item.is-active 的回退)
     val primaryContainer: Color = accent.copy(alpha = 0.24f),
     val onPrimaryContainer: Color = text,
@@ -113,35 +113,6 @@ private fun AioaColors.m3Roles(): AioaColors {
 }
 
 val DEFAULT_RADIUS = 16.dp
-
-/** 默认主题: 浅色取锁定版本 HX-UI 的皮肤 (HxUi.SKIN), 深色是石墨灰阶 + 琉璃底与取色 (#255 §4), 由表面档位出层次。 */
-object Minimal {
-    // HX-UI 的 muted-foreground (#838286) 在白底只有 3.8:1, 浅灰卡上 3.5:1; 手机上次要字更小, 压到 #6B6B70 (白底 5.3:1, 卡上 >= 4.5:1)
-    val light = HxUi.light.toAioa().copy(textSecondary = Color(0xFF6B6B70))
-    val dark = AioaColors(
-        background = Liuli.base, surface = Graphite.g2, surfaceAlt = Graphite.g3, border = Graphite.line,
-        text = Graphite.ink, textSecondary = Graphite.inkSoft,
-        accent = Liuli.primary, onAccent = MatColor.onAccent, tertiary = Liuli.tertiary,
-        success = MatColor.success, warning = MatColor.warning, danger = MatColor.danger,
-        sidebar = Graphite.g1, popover = Graphite.g2, scrim = Color(0xFF616161),
-    )
-}
-
-fun HxPalette.toAioa() = AioaColors(
-    background = background,
-    surface = muted,
-    surfaceAlt = accent,
-    border = border,
-    text = foreground,
-    textSecondary = mutedForeground,
-    accent = primary,
-    onAccent = primaryForeground,
-    success = success,
-    warning = warning,
-    danger = destructive,
-    sidebar = sidebar,
-    popover = popover,
-)
 
 /** 由外观设置算出最终令牌。 */
 fun tokensOf(a: Appearance): AioaTokens {

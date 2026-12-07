@@ -1,0 +1,261 @@
+#!/usr/bin/env node
+// 由 design/theme.json 生成两端主题令牌 (#230)。
+//   node tools/gen-theme.mjs              生成
+//   node tools/gen-theme.mjs --check      核对: theme.json 只指向存在的 HX-UI 变量, 生成物最新, 端内没有手写的主题覆盖
+//   node tools/gen-theme.mjs --self-test  守卫自测: 每种违规都要报出来
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const KIT = "client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit";
+const P = {
+  theme: "design/theme.json",
+  hxWeb: "node_modules/@hx/ui/dist/tokens.json",
+  hxAndroid: "design/hx-ui/tokens.json",
+  css: "client/web/src/theme.gen.css",
+  webTs: "client/web/src/core/theme.gen.ts",
+  protoTs: "protocol/src/v1/theme.gen.ts",
+  kt: `${KIT}/ThemeTokens.kt`,
+  tokensKt: `${KIT}/Tokens.kt`,
+  webSrc: "client/web/src",
+};
+const HEADER = "由 tools/gen-theme.mjs 从 design/theme.json 生成, 请勿手改";
+const HEX = /^#[0-9A-Fa-f]{6}$/;
+const AIOA_VAR = /^--aioa-/;
+// 只该出现在 ThemeTokens.kt 的默认主题与色板
+const KT_OWNED = ["Graphite", "MatColor", "LiuliColor", "Minimal"];
+
+const read = (p) => readFileSync(join(ROOT, p), "utf8");
+const entries = (o) => Object.entries(o).filter(([k]) => !k.startsWith("$"));
+const camel = (s) => s.replace(/-([a-z0-9])/g, (_, c) => c.toUpperCase());
+const pascal = (s) => s.replace(/^./, (c) => c.toUpperCase());
+const ktColor = (hex) => `Color(0xFF${hex.slice(1).toUpperCase()})`;
+const hxNames = (t) => new Set([t.colors, ...Object.values(t.skins)].filter(Boolean).flatMap((s) => [...Object.keys(s.light ?? {}), ...Object.keys(s.dark ?? {})]));
+const colorFields = (tokensKt) => new Set([...(tokensKt.match(/data class AioaColors\(([\s\S]*?)\n\)/)?.[1] ?? "").matchAll(/val (\w+): Color/g)].map((m) => m[1]));
+
+function sameKeys(where, got, want, errs) {
+  const g = got.join(","), w = want.join(",");
+  if (g !== w) errs.push(`${where} 的令牌与 tokens 不一致: ${g} != ${w}`);
+}
+
+/** theme.json 自身: 语义名两端齐全, 只指向存在的 HX-UI 变量与 AioaColors 字段。 */
+export function validate(theme, ctx) {
+  const errs = [];
+  const tokens = entries(theme.tokens).map(([k]) => k);
+  const isToken = (t) => tokens.includes(t);
+  for (const [old, sem] of entries(theme.legacy)) for (const t of sem) if (!isToken(t)) errs.push(`legacy.${old} 指向不存在的语义令牌 ${t}`);
+  sameKeys("web.vars", entries(theme.web.vars).map(([k]) => k), tokens, errs);
+  const webVar = (where, v) => {
+    if (!AIOA_VAR.test(v) && !ctx.webVars.has(v.replace(/^--/, ""))) errs.push(`${where}: ${v} 不是 HX-UI 的变量`);
+  };
+  for (const [t, vars] of entries(theme.web.vars)) for (const v of vars) if (AIOA_VAR.test(v)) errs.push(`web.vars.${t}: ${v} 不是 HX-UI 的变量`); else webVar(`web.vars.${t}`, v);
+  for (const [v] of entries(theme.web.root)) if (!AIOA_VAR.test(v)) errs.push(`web.root: ${v} 只能写 --aioa-* 变量`);
+  for (const [sel, vars] of entries(theme.web.scopes)) for (const [v] of entries(vars)) webVar(`web.scopes.${sel}`, v);
+  for (const [skin, modes] of Object.entries(theme.web.skins)) {
+    if (!ctx.webSkins.has(skin)) errs.push(`web.skins.${skin}: HX-UI 没有这个皮肤`);
+    for (const [mode, vars] of Object.entries(modes)) for (const [v] of entries(vars)) webVar(`web.skins.${skin}.${mode}`, v);
+  }
+  sameKeys("android.fields", entries(theme.android.fields).map(([k]) => k), tokens, errs);
+  for (const [t, f] of entries(theme.android.fields)) if (f !== null && !ctx.aioaFields.has(f)) errs.push(`android.fields.${t}: AioaColors 没有字段 ${f}`);
+  for (const [group, colors] of Object.entries(theme.android.palette)) for (const [k, v] of entries(colors)) if (!HEX.test(v)) errs.push(`android.palette.${group}.${k}: ${v} 不是 #RRGGBB`);
+  for (const mode of ["light", "dark"]) {
+    for (const [f, v] of entries(theme.android[mode])) {
+      const where = `android.${mode}.${f}`;
+      if (!ctx.aioaFields.has(f)) errs.push(`${where}: AioaColors 没有这个字段`);
+      if (v.startsWith("hx.")) {
+        if (!ctx.androidHx.has(v.slice(3))) errs.push(`${where}: ${v} 不是 HX-UI 的变量`);
+      } else if (!HEX.test(v)) {
+        const [group, key] = v.split(".");
+        if (!theme.android.palette[group]?.[key] || key.startsWith("$")) errs.push(`${where}: ${v} 不在 android.palette 里`);
+      }
+    }
+  }
+  return errs;
+}
+
+function ktValue(mode, v) {
+  if (v.startsWith("hx.")) return `HxUi.${mode}.${camel(v.slice(3))}`;
+  return HEX.test(v) ? ktColor(v) : v;
+}
+
+function kotlin(theme) {
+  const enumRows = entries(theme.android.fields).map(([t, f]) => `    ${pascal(t)}("${t}", ${f === null ? "null" : `"${f}"`}),`);
+  const out = [
+    "package com.hengxin.aioa.kit",
+    "",
+    "import androidx.compose.ui.graphics.Color",
+    "",
+    `// ${HEADER}`,
+    "",
+    "/** AIOA 语义令牌, 与协议 THEME_SEMANTIC 同名同序; field 是 AioaColors 的字段, null = 安卓还没有。 */",
+    "enum class ThemeToken(val key: String, val field: String?) {",
+    ...enumRows,
+    "}",
+  ];
+  for (const [group, colors] of Object.entries(theme.android.palette)) {
+    const note = (k) => (colors.$notes?.[k] ? ` // ${colors.$notes[k]}` : "");
+    out.push("", `/** ${colors.$comment}。 */`, `object ${group} {`, ...entries(colors).map(([k, v]) => `    val ${k} = ${ktColor(v)}${note(k)}`), "}");
+  }
+  out.push("", "/** 默认主题: 外观没有取色与主题插件时的令牌。 */", "object Minimal {");
+  for (const mode of ["light", "dark"]) {
+    const rows = entries(theme.android[mode]).map(([f, v]) => `        ${f} = ${ktValue(mode, v)},`);
+    out.push(`    // ${theme.android[mode].$comment}`, `    val ${mode} = AioaColors(`, ...rows, "    )");
+  }
+  out.push("}", "");
+  return out.join("\n");
+}
+
+function css(theme) {
+  const block = (sel, vars) => [`${sel.join(",\n")} {`, ...vars.map(([k, v]) => `  ${k}: ${v};`), "}"];
+  const sem = entries(theme.web.vars).map(([t, vars]) => [`--sem-${t.replace(/[A-Z0-9]/g, (c) => `-${c.toLowerCase()}`)}`, `var(${vars[0]})`]);
+  const scopes = entries(theme.web.scopes);
+  const out = [`/* ${HEADER} */`, "/* 语义令牌: 皮肤, 明暗与局部作用域里重新取值 */", ...block([":root", ".dark", "[data-theme]", ...scopes.map(([sel]) => sel)], sem)];
+  out.push(`/* ${theme.web.root.$comment} */`, ...block([":root"], entries(theme.web.root)));
+  for (const [sel, vars] of scopes) out.push(`/* ${vars.$comment} */`, ...block([sel], entries(vars)));
+  for (const [skin, modes] of Object.entries(theme.web.skins)) {
+    const sel = `[data-theme="${skin}"]`;
+    for (const [mode, vars] of Object.entries(modes)) {
+      if (vars.$comment) out.push(`/* ${vars.$comment} */`);
+      out.push(...block(mode === "all" ? [sel] : [`.${mode}${sel}`, `.${mode} ${sel}`], entries(vars)));
+    }
+  }
+  return out.join("\n") + "\n";
+}
+
+const tsList = (vs) => `[${vs.map((v) => `"${v}"`).join(", ")}]`;
+
+function protoTs(theme) {
+  const tokens = entries(theme.tokens);
+  return [
+    `// ${HEADER}`,
+    'import type { ThemeLegacyToken } from "./theme";',
+    "",
+    `/** AIOA 语义令牌 (#230): ${tokens.map(([, zh]) => zh).join(", ")}。 */`,
+    `export const THEME_SEMANTIC = ${tsList(tokens.map(([t]) => t))} as const;`,
+    "export type ThemeToken = (typeof THEME_SEMANTIC)[number];",
+    "",
+    `/** ${theme.legacy.$comment}。 */`,
+    "export const THEME_LEGACY = {",
+    ...entries(theme.legacy).map(([k, v]) => `  ${k}: ${tsList(v)},`),
+    "} as const satisfies Record<ThemeLegacyToken, readonly ThemeToken[]>;",
+    "",
+  ].join("\n");
+}
+
+function webTs(theme) {
+  return [
+    `// ${HEADER}`,
+    'import type { ThemeToken } from "@hx-aioa/protocol";',
+    "",
+    `/** ${theme.web.vars.$comment}。 */`,
+    "export const THEME_VARS = {",
+    ...entries(theme.web.vars).map(([k, v]) => `  ${k}: ${tsList(v)},`),
+    "} as const satisfies Record<ThemeToken, readonly string[]>;",
+    "",
+  ].join("\n");
+}
+
+export const render = (theme) => ({ [P.css]: css(theme), [P.webTs]: webTs(theme), [P.protoTs]: protoTs(theme), [P.kt]: kotlin(theme) });
+
+const DECL = [/(?<![\w-])--([a-z][a-z0-9-]*)\s*:/g, /["'`]--([a-z][a-z0-9-]*)["'`]\s*:/g, /setProperty\(\s*["'`]--([a-z][a-z0-9-]*)/g];
+
+/** 端内: Web 不手写 HX-UI 主题变量, 安卓默认主题不写死颜色, 色板与默认主题只在生成物里。 */
+export function lint(files, webVars) {
+  const errs = [];
+  for (const [path, text] of files) {
+    if (path === P.css) continue;
+    if (path.startsWith(P.webSrc)) {
+      const hit = new Set(DECL.flatMap((re) => [...text.matchAll(re)].map((m) => m[1])).filter((n) => webVars.has(n)));
+      for (const n of hit) errs.push(`${path}: 手写了 HX-UI 主题变量 --${n}, 改 design/theme.json`);
+    } else if (path.endsWith(".kt") && path !== P.kt) {
+      if (path === P.tokensKt && /Color\(0x/.test(text)) errs.push(`${path}: 默认主题写死了颜色, 改 design/theme.json`);
+      for (const o of KT_OWNED) if (new RegExp(`\\bobject ${o}\\b`).test(text)) errs.push(`${path}: object ${o} 只能由 design/theme.json 生成`);
+    }
+  }
+  return errs;
+}
+
+function walk(dir, exts, out = []) {
+  for (const e of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
+    const p = `${dir}/${e.name}`;
+    if (e.isDirectory()) walk(p, exts, out);
+    else if (exts.some((x) => e.name.endsWith(x))) out.push(p);
+  }
+  return out;
+}
+
+function context() {
+  const web = JSON.parse(read(P.hxWeb));
+  const android = JSON.parse(read(P.hxAndroid));
+  const lock = JSON.parse(read("design/hx-ui.lock.json"));
+  return {
+    webVars: hxNames(web),
+    webSkins: new Set(Object.keys(web.skins)),
+    androidHx: new Set([...Object.keys(android.skins[lock.skin].light), ...Object.keys(android.skins[lock.skin].dark)]),
+    aioaFields: colorFields(read(P.tokensKt)),
+  };
+}
+
+function check(theme, ctx, files) {
+  const errs = validate(theme, ctx);
+  if (errs.length) return errs;
+  for (const [p, text] of Object.entries(render(theme))) if (files.get(p) !== text) errs.push(`${p} 不是最新, 运行 npm run gen:theme`);
+  return [...errs, ...lint(files, ctx.webVars)];
+}
+
+function repoFiles() {
+  const paths = [...walk(P.webSrc, [".css", ".ts", ".tsx"]), ...walk(KIT, [".kt"]), P.protoTs];
+  return new Map(paths.map((p) => [p, read(p)]));
+}
+
+function selfTest(theme, ctx, files) {
+  const base = check(theme, ctx, files);
+  const cases = [
+    ["生成物过期", (t, f) => f.set(P.webTs, f.get(P.webTs) + "\n"), "不是最新"],
+    ["Web 指向不存在的 HX-UI 变量", (t) => (t.web.vars.card = ["--crad"]), "--crad 不是 HX-UI 的变量"],
+    ["皮肤覆盖不存在的 HX-UI 变量", (t) => (t.web.skins.ink.dark["--bakground"] = "#000"), "--bakground 不是 HX-UI 的变量"],
+    ["安卓指向不存在的 HX-UI 变量", (t) => (t.android.light.border = "hx.boder"), "hx.boder 不是 HX-UI 的变量"],
+    ["安卓指向不存在的字段", (t) => (t.android.fields.card = "surfce"), "AioaColors 没有字段 surfce"],
+    ["语义名两端不齐", (t) => delete t.web.vars.info, "web.vars 的令牌与 tokens 不一致"],
+    ["Web CSS 手写主题变量", (t, f) => f.set(`${P.webSrc}/x.css`, '.dark [data-theme="ink"] { --card: #000; }'), "x.css: 手写了 HX-UI 主题变量 --card"],
+    ["Web TS 手写主题变量", (t, f) => f.set(`${P.webSrc}/x.tsx`, 'el.style.setProperty("--primary", c);'), "x.tsx: 手写了 HX-UI 主题变量 --primary"],
+    ["Web 内联样式手写主题变量", (t, f) => f.set(`${P.webSrc}/y.tsx`, '<div style={{ "--chart-1": c }} />'), "y.tsx: 手写了 HX-UI 主题变量 --chart-1"],
+    ["默认主题写死颜色", (t, f) => f.set(P.tokensKt, f.get(P.tokensKt) + "\nval x = Color(0xFF000000)\n"), "Tokens.kt: 默认主题写死了颜色"],
+    ["端内另写色板", (t, f) => f.set(`${KIT}/Material.kt`, "object Graphite { }"), "object Graphite 只能由 design/theme.json 生成"],
+  ];
+  let bad = 0;
+  for (const [name, mutate, want] of cases) {
+    const t = structuredClone(theme);
+    const f = new Map(files);
+    mutate(t, f);
+    const errs = check(t, ctx, f);
+    const ok = errs.some((e) => e.includes(want)) && !base.some((e) => e.includes(want));
+    if (!ok) bad++;
+    console.log(`${ok ? "通过" : "失败"} ${name}: ${errs.find((e) => e.includes(want)) ?? errs.join(" | ")}`);
+  }
+  if (bad) process.exit(1);
+  console.log(`check:theme 自测 ${cases.length} 项通过`);
+}
+
+const theme = JSON.parse(read(P.theme));
+const ctx = context();
+const arg = process.argv[2];
+if (arg === "--self-test") selfTest(theme, ctx, repoFiles());
+else if (arg === "--check") {
+  const errs = check(theme, ctx, repoFiles());
+  if (errs.length) {
+    console.error(errs.join("\n"));
+    process.exit(1);
+  }
+  console.log("主题令牌一致");
+} else {
+  const errs = validate(theme, ctx);
+  if (errs.length) {
+    console.error(errs.join("\n"));
+    process.exit(1);
+  }
+  const out = render(theme);
+  for (const [p, text] of Object.entries(out)) writeFileSync(join(ROOT, p), text);
+  console.log(`已生成: ${Object.keys(out).join(", ")}`);
+}

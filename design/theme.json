@@ -1,0 +1,209 @@
+{
+  "$comment": "主题令牌唯一来源 (#230): 语义令牌表, 主题插件旧名, 两端映射与 AIOA 在 HX-UI 之上的覆盖。改完运行 npm run gen:theme",
+  "tokens": {
+    "background": "底",
+    "card": "卡片",
+    "popover": "浮层",
+    "sidebar": "侧栏",
+    "muted": "次要底",
+    "border": "边框",
+    "text": "文字",
+    "textMuted": "次要文字",
+    "accent": "强调",
+    "onAccent": "强调上的字",
+    "success": "成功",
+    "warning": "警告",
+    "danger": "危险",
+    "info": "信息",
+    "chart1": "图表系列 1",
+    "chart2": "图表系列 2",
+    "chart3": "图表系列 3",
+    "chart4": "图表系列 4",
+    "chart5": "图表系列 5"
+  },
+  "legacy": {
+    "$comment": "主题插件契约 1.0 的令牌名 -> 语义令牌",
+    "background": ["background"],
+    "surface": ["card", "popover"],
+    "surfaceAlt": ["muted"],
+    "border": ["border"],
+    "text": ["text"],
+    "textSecondary": ["textMuted"],
+    "accent": ["accent"],
+    "onAccent": ["onAccent"],
+    "success": ["success"],
+    "warning": ["warning"],
+    "danger": ["danger"]
+  },
+  "web": {
+    "vars": {
+      "$comment": "语义令牌 -> HX-UI CSS 变量; 第一个是 --sem-* 的来源, 主题插件覆盖时全都写",
+      "background": ["--background"],
+      "card": ["--card"],
+      "popover": ["--popover"],
+      "sidebar": ["--sidebar"],
+      "muted": ["--muted", "--secondary"],
+      "border": ["--border"],
+      "text": ["--foreground", "--card-foreground"],
+      "textMuted": ["--muted-foreground"],
+      "accent": ["--primary", "--brand"],
+      "onAccent": ["--primary-foreground"],
+      "success": ["--success"],
+      "warning": ["--warning"],
+      "danger": ["--destructive"],
+      "info": ["--info"],
+      "chart1": ["--chart-1"],
+      "chart2": ["--chart-2"],
+      "chart3": ["--chart-3"],
+      "chart4": ["--chart-4"],
+      "chart5": ["--chart-5"]
+    },
+    "root": {
+      "$comment": "AIOA 自己的变量 (--aioa-*) 的默认值; 琉璃主色同安卓 Aioa.colors.accent",
+      "--aioa-accent": "var(--brand)"
+    },
+    "scopes": {
+      "$comment": "局部作用域: 类名 -> 在其中改指的 HX-UI 变量",
+      ".aioa-shell-inset": {
+        "$comment": "外壳内容区与侧栏同一底色: 内容区里的 background 令牌改指 sidebar, 卡片 / 输入框 / 气泡照常浮起",
+        "--background": "var(--sidebar)"
+      }
+    },
+    "skins": {
+      "ink": {
+        "all": {
+          "$comment": "ink 把 brand 设成黑白, 图表第一系列与琉璃主色按安卓 chartPalette 改用 info 蓝",
+          "--chart-1": "var(--info)",
+          "--aioa-accent": "var(--info)"
+        },
+        "dark": {
+          "$comment": "HX-UI 原样是纯黑底, 与侧栏, 卡片断层; 改用 HX-UI 默认暗色那套带一点冷调的深灰阶 (#155), 主色仍是黑白",
+          "--background": "oklch(15.5% 0.005 270)",
+          "--sidebar": "oklch(17.5% 0.006 270)",
+          "--card": "oklch(20% 0.006 270)",
+          "--popover": "oklch(22% 0.007 270)",
+          "--muted": "oklch(24% 0.007 270)",
+          "--secondary": "oklch(26% 0.008 270)",
+          "--accent": "oklch(27% 0.008 270)",
+          "--muted-foreground": "oklch(72% 0.012 270)",
+          "--border": "oklch(100% 0 0 / 0.08)",
+          "--input": "oklch(100% 0 0 / 0.12)",
+          "--ring": "oklch(55% 0.02 270)"
+        }
+      }
+    }
+  },
+  "android": {
+    "fields": {
+      "$comment": "语义令牌 -> AioaColors 字段; null = 安卓还没有这个字段",
+      "background": "background",
+      "card": "surface",
+      "popover": "popover",
+      "sidebar": "sidebar",
+      "muted": "surfaceAlt",
+      "border": "border",
+      "text": "text",
+      "textMuted": "textSecondary",
+      "accent": "accent",
+      "onAccent": "onAccent",
+      "success": "success",
+      "warning": "warning",
+      "danger": "danger",
+      "info": null,
+      "chart1": null,
+      "chart2": null,
+      "chart3": null,
+      "chart4": null,
+      "chart5": null
+    },
+    "palette": {
+      "Graphite": {
+        "$comment": "石墨灰阶 (material.md 3.1): 中性, 微冷 1 级; 页面底纯黑, 卡是深灰, 层次靠卡比底亮一档; 令牌不透明, 调用方常再 copy(alpha)",
+        "g0": "#000000",
+        "g1": "#0E0E10",
+        "g2": "#1C1C1E",
+        "g3": "#2C2C2E",
+        "g4": "#3A3A3C",
+        "g5": "#48484A",
+        "line": "#2A2A2D",
+        "ink": "#F5F5F7",
+        "inkSoft": "#8E8E93",
+        "$notes": {
+          "g0": "canvas 页面底",
+          "g1": "well 下沉区, 卡里的井, 比卡暗",
+          "g2": "slab 卡 / 砖",
+          "g3": "raised 次按钮 / 选择片",
+          "g4": "raised-hi 选中 / 悬停",
+          "g5": "knob 旋钮, 不放字",
+          "line": "分隔线, 约等于卡 (g2) 上的白 7%",
+          "ink": "主文字",
+          "inkSoft": "次文字 (灰元信息), g0~g3 上都 >= 4.6:1"
+        }
+      },
+      "MatColor": {
+        "$comment": "强调色与语义色 (material.md 3.1); 语义色降一档饱和, 纯黑底上荧光绿太刺眼",
+        "accent": "#F43A10",
+        "accentDeep": "#4A1609",
+        "accentText": "#FF7350",
+        "onAccent": "#0D0D0D",
+        "success": "#3DD68C",
+        "successText": "#45BE99",
+        "warning": "#EFB513",
+        "danger": "#FF5C8A",
+        "info": "#4BA3F7",
+        "light": "#FFFFFF",
+        "shade": "#000000",
+        "focusWarm": "#FFF1D9",
+        "$notes": {
+          "accentDeep": "激活底 (T3s), 画廊对 R5 #301562 的亮度比调过",
+          "accentText": "g3 以上作字",
+          "onAccent": "实心强调件上的字",
+          "light": "亮边 / 镜面 / 字的基色",
+          "shade": "内阴影 / 投影",
+          "focusWarm": "焦点环外的暖白光"
+        }
+      },
+      "LiuliColor": {
+        "$comment": "琉璃的色值: 无壁纸时的底, 暗色调兜底 (liuli.css 深色 --ll-acrylic 30,37,48), 没有取色时的主色与第三色 (#255 §4)",
+        "base": "#0B0B0B",
+        "tint": "#1E2530",
+        "primary": "#5ED3C3",
+        "tertiary": "#F2B866"
+      }
+    },
+    "light": {
+      "$comment": "浅色取锁定版本 HX-UI 的皮肤; muted-foreground 在白底只有 3.8:1, 手机上次要字更小, 压到 #6B6B70",
+      "background": "hx.background",
+      "surface": "hx.muted",
+      "surfaceAlt": "hx.accent",
+      "border": "hx.border",
+      "text": "hx.foreground",
+      "textSecondary": "#6B6B70",
+      "accent": "hx.primary",
+      "onAccent": "hx.primary-foreground",
+      "success": "hx.success",
+      "warning": "hx.warning",
+      "danger": "hx.destructive",
+      "sidebar": "hx.sidebar",
+      "popover": "hx.popover"
+    },
+    "dark": {
+      "$comment": "石墨灰阶 + 琉璃底与取色 (#255 §4), 由表面档位出层次",
+      "background": "LiuliColor.base",
+      "surface": "Graphite.g2",
+      "surfaceAlt": "Graphite.g3",
+      "border": "Graphite.line",
+      "text": "Graphite.ink",
+      "textSecondary": "Graphite.inkSoft",
+      "accent": "LiuliColor.primary",
+      "onAccent": "MatColor.onAccent",
+      "tertiary": "LiuliColor.tertiary",
+      "success": "MatColor.success",
+      "warning": "MatColor.warning",
+      "danger": "MatColor.danger",
+      "sidebar": "Graphite.g1",
+      "popover": "Graphite.g2",
+      "scrim": "#616161"
+    }
+  }
+}
