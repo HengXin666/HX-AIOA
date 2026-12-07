@@ -71,6 +71,7 @@ npm run test:private       # 挂上的私有源服务端插件单测 (#207), 没
 npm run build -w client/web
 npm run gen:prompts        # 提示词默认正文 (server/src/prompts/*.md, #313) 改了后重新生成 defaults.ts 与探针自带的 tools/probe-agent-prompts-default.mjs, 单测核对是否最新
 npm run check:kit          # AIOA Kit 两端齐全, 插件界面文档最新, 页面原生控件只减不增 (#214)
+node tools/e2e-ctx.mjs     # 外接令牌端到端 (#473): 自己起本地 wrangler dev, 真 CLI 走颁发, @ 触发, 过滤器, 回帖, 吊销
 npm run e2e:agent          # Agent GUI 探针 e2e (假 ACP Agent, 不需要服务端): 主流程, 排队, 运行时语义 (串行, 停止超时, 重启补中断)
 node tools/e2e-agent-xplat.mjs  # 跨平台 Agent e2e: 回放录制的真 Agent 流量 (经 npm bin / Windows .cmd 包装起); CI agent-xplat.yml 跑三平台, 只在 Agent 相关改动时触发, 录制 / 回放 / 手动触发见 docs/features/agent-gui.md 第 8 节
 ```
