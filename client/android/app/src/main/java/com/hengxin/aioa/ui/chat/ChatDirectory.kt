@@ -62,6 +62,8 @@ class ChatDirectory(private val context: Context, private val scope: CoroutineSc
         when (topic) {
             TOPIC_FAVORITES -> refreshFavorites()
             Senders.TOPIC -> refreshSenders()
+            // 换头像 (#468): 记下的头像由 :link 进程改, 开着的群随同时推来的群资料重拉成员
+            com.hengxin.aioa.proto.FaceFill.TOPIC -> Unit
             else -> chat?.let(::parseChat)?.let(::applyChat) ?: refreshChats()
         }
     }

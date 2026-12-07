@@ -109,7 +109,9 @@ export type ChatMessages = { messages: Envelope[]; head: number };
 export type ChatCleared = { deleted: number; cleared: number };
 // 资料 / 收藏变化时广播, 客户端据此增量拉取
 // topic=chats 带 chat 时为收帧人视图下的整份群资料, 客户端直接替换不必重拉; 只发给群成员与主人
-export type ChatSyncFrame = { t: "chat_sync"; topic: "chats" | "favorites" | "todos" | "senders"; channel?: string; chat?: ChatMeta };
+// topic=faces (#468): 有人换了账号头像, faces 为 uid -> 新头像 id (空串是去掉了), 发给同群的人与主人, 端上更新记下的头像
+export const CHAT_SYNC_FACES = "faces";
+export type ChatSyncFrame = { t: "chat_sync"; topic: "chats" | "favorites" | "todos" | "senders" | typeof CHAT_SYNC_FACES; channel?: string; chat?: ChatMeta; faces?: Record<string, string> };
 /**
  * 系统发送者登记 (#123 #128): 服务端自己发消息用的来源 (system, system:*, 终端) 第一次发言时自动登记。
  * name 是发送时的默认名, alias 是主人改的名 (新消息按它发, 客户端旧消息也按它显示), avatar 是主人设的头像 id。

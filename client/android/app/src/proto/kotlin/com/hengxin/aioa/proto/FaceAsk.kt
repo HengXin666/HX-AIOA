@@ -13,7 +13,8 @@ class FaceAsk(private val max: Int = MAX) {
     /** 真人发送者 (user:<uid>) 且没问过时排进下一批。 */
     @Synchronized
     fun want(sid: String): Boolean {
-        val uid = sid.removePrefix(USER).takeIf { sid.startsWith(USER) && it.isNotEmpty() } ?: return false
+        if (!isUser(sid)) return false
+        val uid = sid.removePrefix(USER)
         return uid !in asked && queue.add(uid)
     }
 
@@ -35,7 +36,10 @@ class FaceAsk(private val max: Int = MAX) {
         const val MAX = 100
         const val PATH = "api/v1/users/faces"
         const val QUERY = "ids"
-        private const val USER = "user:"
+        const val USER = "user:"
+
+        /** 真人发送者 id (user:<uid>)。 */
+        fun isUser(sid: String?): Boolean = sid != null && sid.length > USER.length && sid.startsWith(USER)
 
         /** 回包 { faces: { uid: 头像 id } } -> 发送者 id (user:<uid>) -> 头像 id。 */
         fun decode(o: JSONObject): Map<String, String> {

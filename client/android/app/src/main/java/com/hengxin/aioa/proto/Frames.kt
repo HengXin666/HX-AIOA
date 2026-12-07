@@ -69,8 +69,8 @@ sealed interface ServerFrame {
     data class SpaceUpdate(val id: String, val deleted: Boolean, val raw: String) : ServerFrame
     data class Settings(val raw: String) : ServerFrame
     data class Agents(val agents: List<AgentStatus>) : ServerFrame
-    /** chat 为变化的那一行群资料 (#129), 旧服务端不带, 收到后照旧重拉。 */
-    data class ChatSync(val topic: String, val channel: String?, val chat: JSONObject? = null) : ServerFrame
+    /** chat 为变化的那一行群资料 (#129), 旧服务端不带, 收到后照旧重拉; faces 为换了头像的人 (#468, 发送者 id -> 头像 id, 空串是去掉)。 */
+    data class ChatSync(val topic: String, val channel: String?, val chat: JSONObject? = null, val faces: Map<String, String> = emptyMap()) : ServerFrame
     /** 项目模型 (#259); full 为整份帧里 full 那个对象 (ProjectsView 原文), 写缓存用。 */
     data class Projects(val frame: ProjectsFrame, val full: JSONObject? = null) : ServerFrame
     /** 本人其它设备的已读位置 (#129)。 */
@@ -167,7 +167,7 @@ object Frames {
             T_OVERVIEW -> o.getJSONObject(T_OVERVIEW).let { ServerFrame.OverviewFrame(V1Decode.overview(it), it.toString()) }
             "space_update" -> ServerFrame.SpaceUpdate(o.optString("id"), o.optBoolean("deleted"), o.toString())
             "settings" -> ServerFrame.Settings(o.optJSONObject("settings")?.toString() ?: "{}")
-            "chat_sync" -> ServerFrame.ChatSync(o.optString("topic"), o.optString(KEY_CHANNEL).ifEmpty { null }, o.optJSONObject("chat"))
+            "chat_sync" -> ServerFrame.ChatSync(o.optString("topic"), o.optString(KEY_CHANNEL).ifEmpty { null }, o.optJSONObject("chat"), FaceFill.changes(o))
             "projects" -> ServerFrame.Projects(ProjectsDecode.frame(o), o.optJSONObject("full"))
             "chat_read" -> ServerFrame.ChatRead(o.optString(KEY_CHANNEL), o.optLong("read"))
             "agent_active" -> ServerFrame.AgentActive(o.optString(KEY_CHANNEL), o.optString("keyId"), o.optLong("active"))
