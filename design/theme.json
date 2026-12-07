@@ -131,7 +131,7 @@
   },
   "android": {
     "fields": {
-      "$comment": "语义令牌 -> AioaColors 字段; null = 安卓还没有这个字段",
+      "$comment": "语义令牌 -> AioaColors 字段",
       "background": "background",
       "card": "surface",
       "popover": "popover",
@@ -145,12 +145,12 @@
       "success": "success",
       "warning": "warning",
       "danger": "danger",
-      "info": null,
-      "chart1": null,
-      "chart2": null,
-      "chart3": null,
-      "chart4": null,
-      "chart5": null
+      "info": "info",
+      "chart1": "chart1",
+      "chart2": "chart2",
+      "chart3": "chart3",
+      "chart4": "chart4",
+      "chart5": "chart5"
     },
     "palette": {
       "Graphite": {
@@ -220,11 +220,17 @@
       "success": "hx.success",
       "warning": "hx.warning",
       "danger": "hx.destructive",
+      "info": "hx.info",
+      "chart1": "hx.info",
+      "chart2": "hx.chart-2",
+      "chart3": "hx.chart-3",
+      "chart4": "hx.chart-4",
+      "chart5": "hx.chart-5",
       "sidebar": "hx.sidebar",
       "popover": "hx.popover"
     },
     "dark": {
-      "$comment": "石墨灰阶 + 琉璃底与取色 (#255 §4), 由表面档位出层次",
+      "$comment": "石墨灰阶 + 琉璃底与取色 (#255 §4), 由表面档位出层次; 图表第一系列同 Web ink 皮肤改用 info 蓝",
       "background": "LiuliColor.base",
       "surface": "Graphite.g2",
       "surfaceAlt": "Graphite.g3",
@@ -237,6 +243,12 @@
       "success": "MatColor.success",
       "warning": "MatColor.warning",
       "danger": "MatColor.danger",
+      "info": "hx.info",
+      "chart1": "hx.info",
+      "chart2": "hx.chart-2",
+      "chart3": "hx.chart-3",
+      "chart4": "hx.chart-4",
+      "chart5": "hx.chart-5",
       "sidebar": "Graphite.g1",
       "popover": "Graphite.g2",
       "scrim": "#616161"
