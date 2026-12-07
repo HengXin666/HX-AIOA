@@ -2,7 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { CLI_VERSION, CORE_SKILL, CORE_SKILL_VERSION, parseSkillVer, PROMPT_DEFS, type PluginManifest } from "@hx-aioa/protocol";
+import { CLI_VERSION, CORE_SKILL, CORE_SKILL_VERSION, parseSkillVer, PROMPT_DEFS, PROMPT_VERSION_RULE, type PluginManifest } from "@hx-aioa/protocol";
 
 const MANIFEST = "manifest.json";
 const SKILL_DIR = "skill";
@@ -143,6 +143,6 @@ export function checkSkillBumps(base: string, repo: string, root: string, ms: Pl
   const promptChanged = SETUP_PROMPTS.some((f, i) => (before[i] ?? "") !== (existsSync(join(repo, f)) ? readFileSync(join(repo, f), "utf8") : ""));
   if (promptChanged) {
     const e = bumpError(`${PROMPT_DIR} 的接入语或触发语默认正文改了, 核心 skill`, oldCore, now, true);
-    if (e) errors.push(e);
+    if (e) errors.push(`${e}。${PROMPT_VERSION_RULE}`);
   }
 }
