@@ -4,12 +4,14 @@
 
 令牌看到的 = 颁发账号能看到的 ∩ 范围 ∩ 过滤器 ∩ 群没关外接。类型, 过滤器引擎与文本渲染在 `protocol/src/v1/ctx.ts`, 服务端代码在 `server/src/ctx/`。
 
+端到端自测 (#473): `node tools/e2e-ctx.mjs` 在随机端口起本地 `wrangler dev --local` (临时数据目录, 跑完删掉), 用真 CLI 走颁发, 监听, @ 触发, 过滤器, 读 / 搜 / 回帖, 在读与处理中, 吊销; 对已有的全新服务端跑时给 `AIOA_SERVER` 与 `AIOA_SETUP_CODE`。
+
 ## 1. 鉴权
 
 | 接口组 | 凭证 |
 | --- | --- |
 | `/api/v1/ctx/*` (给外部 Agent) | `Authorization: Bearer hxc_...` (外接令牌); 只有 WS 握手 (`/ctx/listen` 带 `Upgrade: websocket`) 可用 `?token=hxc_...`, 其余接口带查询串令牌一律 401 |
-| `/api/v1/ctx-grants`, `/api/v1/ctx-filters` (设置页) | 账号登录的访问令牌 `hxa_...` (主人或子号, 各管各的); 外接令牌与接入 key 一律 403 |
+| `/api/v1/ctx-grants`, `/api/v1/ctx-filters` (设置页) | 账号登录的访问令牌 `hxa_...` (主人或子号, 各管各的); 接入 key 403; 外接令牌不是登录凭证, 401 |
 
 - 令牌只存 sha256, 明文只在颁发时返回一次。前 `prefix` 位用于列表展示。
 - 过期, 吊销, 颁发账号被删: 一律 `401 {"error":"外接令牌无效或已过期","code":"unauthorized"}`。
