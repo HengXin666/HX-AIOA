@@ -11,16 +11,18 @@ import android.graphics.Shader
 import android.util.LruCache
 import androidx.core.graphics.PathParser
 import androidx.core.graphics.drawable.IconCompat
+import com.hengxin.aioa.data.AvatarFiles
 import com.hengxin.aioa.data.AvatarIndex
+import com.hengxin.aioa.data.UserFaces
+import com.hengxin.aioa.proto.FaceFill
 import java.io.File
 
 /**
- * 通知里的圆形头像 (#151), 运行在 :link 进程: 头像 id 查 [AvatarIndex], 图片读界面进程的磁盘缓存;
- * 本地没有就画与 KitAvatar 同一个中性图形 (#462: 群号画群图形, 其余画人形; 用 Canvas 画, 不碰 Compose), 不配吉祥物, 不画首字, 不为通知联网。
+ * 通知里的圆形头像 (#151), 运行在 :link 进程: 头像 id 查 [AvatarIndex], 图片读共用的磁盘缓存 [AvatarFiles];
+ * 本地没有就先画与 KitAvatar 同一个中性图形 (#462: 群号画群图形, 其余画人形; 用 Canvas 画, 不碰 Compose), 不配吉祥物, 不画首字;
+ * 缺图的真人由 [fill] 在后台补上 (#468), 通知层再静默重发。
  */
 object NotifyFaces {
-    // 与 ui/chat/Avatars 的磁盘目录一致
-    private const val DIR = "avatars"
     private const val SIDE = 128
     private const val MEM_ITEMS = 32
     private const val GLYPH_PREFIX = "glyph:"
@@ -50,6 +52,16 @@ object NotifyFaces {
     /** 头像 id 用来判断会话快捷方式要不要重推。 */
     fun groupAvatarId(context: Context, key: String): String? = AvatarIndex.group(context, key) ?: AvatarIndex.sender(context, key)
 
+    /** 本地有没有这个发送者的图: 索引里有 id 且磁盘上有文件。 */
+    fun has(context: Context, sid: String): Boolean = AvatarIndex.sender(context, sid)?.let { File(AvatarFiles.dir(context), it).exists() } == true
+
+    /** 补图 (#468): 索引里没有的问 users/faces, 有 id 的下图进共用缓存; 返回有没有人的图补上了。阻塞, 只在后台线程调用。 */
+    fun fill(context: Context, missing: List<String>): Boolean {
+        UserFaces.ask(context, missing.filter { AvatarIndex.sender(context, it) == null })
+        missing.forEach { sid -> AvatarIndex.sender(context, sid)?.let { AvatarFiles.bytes(context, it) } }
+        return FaceFill.repost(missing) { has(context, it) }
+    }
+
     private fun bitmap(context: Context, id: String?, group: Boolean): Bitmap {
         id?.let { i -> (mem.get(i) ?: decode(context, i)?.also { mem.put(i, it) })?.let { return it } }
         val k = GLYPH_PREFIX + group
@@ -57,7 +69,7 @@ object NotifyFaces {
     }
 
     private fun decode(context: Context, id: String): Bitmap? = runCatching {
-        val f = File(File(context.filesDir, DIR), id)
+        val f = File(AvatarFiles.dir(context), id)
         if (!f.exists()) return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(f.path, bounds)

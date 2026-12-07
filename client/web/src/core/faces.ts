@@ -1,4 +1,4 @@
-import { MEMBERS_MAX_LIMIT, PATH_CHAT_MEMBERS, PATH_SENDER, PATH_SENDERS, PATH_USER_FACES, QUERY_CURSOR, QUERY_IDS, QUERY_LIMIT, USER_FACES_MAX, USER_SOURCE_PREFIX, type RoomMembers, type SenderMeta, type SenderPatch, type UserFaces } from "@hx-aioa/protocol";
+import { CHAT_SYNC_FACES, MEMBERS_MAX_LIMIT, PATH_CHAT_MEMBERS, PATH_SENDER, PATH_SENDERS, PATH_USER_FACES, QUERY_CURSOR, QUERY_IDS, QUERY_LIMIT, USER_FACES_MAX, USER_SOURCE_PREFIX, type RoomMembers, type SenderMeta, type SenderPatch, type UserFaces } from "@hx-aioa/protocol";
 import { api, authChanged, currentUser, fill } from "./auth";
 import type { Message } from "./chats";
 import { Emitter } from "./emitter";
@@ -30,6 +30,7 @@ class Faces {
     });
     const offFrames = link.frames.on((f) => {
       if (f.t === "chat_sync" && f.topic === "senders") void this.loadSenders();
+      if (f.t === "chat_sync" && f.topic === CHAT_SYNC_FACES) this.learn(f.faces as Record<string, string> | undefined);
     });
     if (currentUser()) this.start();
     return () => {
@@ -91,11 +92,7 @@ class Faces {
     for (let i = 0; i < ROOM_PAGES; i++) {
       const q = `${QUERY_LIMIT}=${MEMBERS_MAX_LIMIT}${cursor ? `&${QUERY_CURSOR}=${encodeURIComponent(cursor)}` : ""}`;
       const r = await api<RoomMembers>(`${fill(PATH_CHAT_MEMBERS, channel)}?${q}`);
-      for (const m of r?.members ?? []) {
-        if (m.avatar) this.members.set(m.id, m.avatar);
-        else this.members.delete(m.id);
-      }
-      this.bump();
+      this.learn(Object.fromEntries((r?.members ?? []).map((m) => [m.id, m.avatar ?? ""])));
       cursor = r?.next;
       if (!cursor) return;
     }
@@ -119,6 +116,15 @@ class Faces {
       return;
     }
     for (const [u, a] of Object.entries(r.faces)) this.members.set(u, a);
+    this.bump();
+  }
+
+  // uid -> 头像 id, 空串是没头像; 来自群成员页或换头像时服务端推的 faces 帧 (#468)
+  private learn(faces: Record<string, string> = {}): void {
+    for (const [uid, id] of Object.entries(faces)) {
+      if (id) this.members.set(uid, id);
+      else this.members.delete(uid);
+    }
     this.bump();
   }
 

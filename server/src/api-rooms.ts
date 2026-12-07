@@ -1,5 +1,6 @@
 import {
   APP_SCHEME,
+  CHAT_SYNC_FACES,
   MAX_ID_LENGTH,
   PATH_CHAT_INVITES,
   PATH_CHAT_MEMBER,
@@ -13,6 +14,7 @@ import {
   ROOM_INVITE_MAX_TTL_HOURS,
   ROOM_INVITE_MAX_USES,
   ROOM_INVITE_TTL_HOURS,
+  type ChatSyncFrame,
   type RoomInviteCreated,
   type RoomJoined,
 } from "@hx-aioa/protocol";
@@ -39,10 +41,20 @@ export function syncChats(core: Core, channel: string): void {
   syncChat(core, channel);
 }
 
-/** 有人改了昵称或头像: 他所在的群 (主人是所有多人群) 资料版本 +1, 成员列表与群列表的 ETag 随之失效。 */
+/**
+ * 有人改了昵称或头像: 他所在的群 (主人是所有多人群) 资料版本 +1 并推给在线的端 (开着的群据此重拉成员, 单聊换对方头像),
+ * 同群的人与主人另收一帧 faces 更新记下的头像 (#468)。
+ */
 export function profileChanged(core: Core, uid: string): void {
   const grps = uid === core.users.ownerId() ? core.rooms.sharedGroups() : core.rooms.roomsOf(uid).map((m) => m.grp);
-  for (const g of grps) core.chats.patchChat(g, {});
+  const peers = new Set<string>();
+  for (const g of grps) {
+    core.chats.patchChat(g, {});
+    syncChat(core, g);
+    for (const m of core.rooms.members(g)) peers.add(m.member);
+  }
+  const frame = { t: "chat_sync", topic: CHAT_SYNC_FACES, faces: { [uid]: core.users.get(uid)?.avatar ?? "" } } satisfies ChatSyncFrame;
+  core.sockets.toEach(peers, () => frame);
 }
 
 // 单聊与账号自己的通知群 (#200) 不能加人, 邀请, 设管理员, 踢人

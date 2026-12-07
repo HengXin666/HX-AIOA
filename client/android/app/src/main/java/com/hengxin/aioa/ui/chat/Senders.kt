@@ -32,6 +32,7 @@ import com.hengxin.aioa.kit.brandOf
 import com.hengxin.aioa.kit.Face
 import com.hengxin.aioa.kit.KitAvatar
 import com.hengxin.aioa.data.AvatarIndex
+import com.hengxin.aioa.data.UserFaces
 import com.hengxin.aioa.data.Me
 import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.Dispatchers
