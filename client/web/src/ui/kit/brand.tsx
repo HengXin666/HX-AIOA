@@ -29,7 +29,7 @@ export function KitBackdrop({ children, className }: { children?: ReactNode; cla
   return (
     <div className={`relative isolate overflow-hidden ${className ?? ""}`}>
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10" style={DOTS} />
-      <KitBrandMark size={120} strokeWidth={1.25} className="pointer-events-none absolute -top-4 right-6 -z-10 text-foreground opacity-[0.04]" />
+      <KitBrandMark size={120} strokeWidth={1.25} className="pointer-events-none absolute -top-4 right-6 -z-10 text-sem-text opacity-[0.04]" />
       {children}
     </div>
   );

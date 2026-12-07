@@ -35,6 +35,41 @@
     "warning": ["warning"],
     "danger": ["danger"]
   },
+  "tones": {
+    "$comment": "tone -> 颜色 (#230): Kit 与插件界面的 tone 只落到语义令牌; Web 生成 src/ui/kit/tone.gen.ts",
+    "palette": {
+      "$comment": "颜色只表状态; 多个对象按序取色对照安卓 chartPalette (#142)",
+      "primary": "info",
+      "accent": "chart4",
+      "teal": "chart2",
+      "amber": "chart3",
+      "green": "chart5",
+      "success": "success",
+      "warning": "warning",
+      "danger": "danger",
+      "info": "info",
+      "muted": "textMuted"
+    },
+    "series": {
+      "$comment": "多个对象 (群, 主机, Agent) 按序取色: 蓝, 琥珀, 青, 品红, 绿, 冷暖交替",
+      "order": ["primary", "amber", "teal", "accent", "green"]
+    },
+    "kit": {
+      "$comment": "语义档 (与插件界面 ViewTone 同名): text 是文字的语义令牌 (null 不着色), dot 取 palette, alert / badge / bar 是 HX-UI 件的变体",
+      "default": { "text": null, "dot": "muted", "alert": "default", "badge": "muted", "bar": "default" },
+      "muted": { "text": "textMuted", "dot": "muted", "alert": "default", "badge": "muted", "bar": "default" },
+      "primary": { "text": "info", "dot": "primary", "alert": "info", "badge": "info", "bar": "default" },
+      "success": { "text": "success", "dot": "success", "alert": "success", "badge": "success", "bar": "success" },
+      "warning": { "text": "warning", "dot": "warning", "alert": "warning", "badge": "warning", "bar": "warning" },
+      "danger": { "text": "danger", "dot": "danger", "alert": "destructive", "badge": "destructive", "bar": "destructive" }
+    }
+  },
+  "appearance": {
+    "$comment": "用户外观 (#230 合成顺序的最后一层), 字段与安卓 AppearancePrefs 同名: 强调色 (不选 = 皮肤自己的), 圆角, 紧凑",
+    "accents": ["#10A37F", "#3A7BF6", "#D97757", "#A86BFF"],
+    "radius": [8, 12, 16, 20, 24],
+    "compactSpacing": "0.21875rem"
+  },
   "web": {
     "vars": {
       "$comment": "语义令牌 -> HX-UI CSS 变量; 第一个是 --sem-* 的来源, 主题插件覆盖时全都写",

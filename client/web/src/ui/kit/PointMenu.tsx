@@ -100,7 +100,7 @@ export function MenuItems({ items }: { items: MenuItem[] }) {
           return (
             <ContextMenuLabel
               key={i}
-              className="max-w-56 truncate text-xs text-muted-foreground"
+              className="max-w-56 truncate text-xs text-sem-text-muted"
             >
               {it.title}
             </ContextMenuLabel>
