@@ -56,7 +56,7 @@ import { feedGuard } from "./feed-guard";
 import { hopAfter, isBotSource } from "./bots";
 import { refOf } from "./chat";
 import { groupOf } from "./store";
-import { ownerFeed, ownerPage, ownerSeesEv } from "./room-access";
+import { mustSee, ownerFeed, ownerPage, ownerSeesEv } from "./room-access";
 import { resolveChannel } from "./chat-ids";
 
 const REPORT_LIST_LIMIT = 20;
@@ -78,6 +78,7 @@ export async function writeEvent(core: Core, who: Principal, input: EventInput, 
   // 群名与旧 id 换成群 id (#201); 白名单按群 id 或请求里写的名字都认, 新名字进管线时再建群
   const named = input.channel;
   if (named) input.channel = resolveChannel(core.chats, named) ?? named;
+  if (input.channel) mustSee(core, who, input.channel);
   if (!who.owner) {
     const channel = input.channel ?? origin.sourceInfo?.channel;
     const list = who.key.channels;

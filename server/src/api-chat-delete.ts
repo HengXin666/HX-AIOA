@@ -4,6 +4,7 @@ import { dropAgent } from "./api-chats";
 import { DELETE } from "./constants";
 import { OWNER, type Core, type ReqCtx, type Route, route } from "./core";
 import { fail, json } from "./http";
+import { seenRoom } from "./room-access";
 
 /**
  * 删除群 (母号): 消息, 文件, 接入的 Agent (key 作废), 插件安装与工作台, 待办, 多人群成员与邀请一并删掉,
@@ -37,4 +38,4 @@ async function handle(c: ReqCtx): Promise<Response> {
   return json(await deleteGroup(c.core, channel));
 }
 
-export const CHAT_DELETE_ROUTES: Route[] = [route(DELETE, PATH_CHAT, OWNER, handle)];
+export const CHAT_DELETE_ROUTES: Route[] = [route(DELETE, PATH_CHAT, OWNER, seenRoom(handle))];

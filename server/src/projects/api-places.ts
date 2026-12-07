@@ -2,7 +2,7 @@ import { canManageProject, checkPlace, parseProjectStars, selfOwnerOf, type Chat
 import { CODE_NOT_FOUND, DELETE, GET, PATCH, POST, PUT } from "../constants";
 import { ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json, readJson } from "../http";
-import { rank, roleIn } from "../room-access";
+import { mustSee, rank, roleIn } from "../room-access";
 import { bad, body, forbidden, iconArg, idParam, mustManageProject, mustOpenProject, nameArg, newId, ordArg, pending, uidOf } from "./access";
 import { DOMAIN_ID_PREFIX, ERR_NO_DOMAIN, MY_PROJECT_ID, PATH_CHAT_PLACE, PATH_PROJECT_DOMAIN, PATH_PROJECT_DOMAINS, PATH_PROJECT_STARS, STATUS_ACTIVE } from "./constants";
 import { chatsMoved, membersOf } from "./sync";
@@ -51,6 +51,7 @@ async function putPlace(c: ReqCtx): Promise<Response> {
   const channel = idParam(c);
   const meta = c.core.chats.chat(channel);
   if (!meta || meta.deleted) throw new ApiFail(404, CODE_NOT_FOUND, "群不存在");
+  mustSee(c.core, c.who, channel);
   const raw = ((await readJson(c.req)) ?? {}) as Record<string, unknown>;
   const cur = store.placeOf(channel);
   if (cur && !manages(c, uid, cur.project)) throw forbidden();
