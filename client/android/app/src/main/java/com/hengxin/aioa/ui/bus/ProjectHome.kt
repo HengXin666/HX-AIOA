@@ -5,15 +5,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.LiuliHeading
 import com.hengxin.aioa.kit.PAGE_MARGIN
 import com.hengxin.aioa.kit.PinPos
+import com.hengxin.aioa.kit.PlaceKind
+import com.hengxin.aioa.kit.WsFace
 import com.hengxin.aioa.proto.DomainView
 import com.hengxin.aioa.proto.PlaceView
 import com.hengxin.aioa.proto.ProjectView
 import com.hengxin.aioa.proto.sections
 import com.hengxin.aioa.ui.GroupRowData
 import com.hengxin.aioa.ui.chat.ChatMeta
+
+// 域标题前的域头像 (#457), 与 Web 侧栏域行同大小
+private val DOMAIN_FACE = 16.dp
 
 /** 我还没有资料的群 (未加入的项目里): 用 PlaceView 下发的名字与头像画一行。 */
 private fun placeRow(p: PlaceView, meta: ChatMeta?): GroupRowData =
@@ -36,7 +42,7 @@ internal fun LazyListScope.projectSections(
     p.sections().forEach { s ->
         val d = s.domain
         if (d != null) item(key = "dom:${d.id}") {
-            LiuliHeading("${d.name} · ${s.chats.size}", d.id !in closed, { onToggle(d.id) }, Modifier.animateItem().padding(horizontal = PAGE_MARGIN), onLong = onDomainLong?.let { l -> { l(d) } })
+            LiuliHeading("${d.name} · ${s.chats.size}", d.id !in closed, { onToggle(d.id) }, Modifier.animateItem().padding(horizontal = PAGE_MARGIN), lead = { WsFace(d.icon.orEmpty(), d.name, DOMAIN_FACE, PlaceKind.DOMAIN) }, onLong = onDomainLong?.let { l -> { l(d) } })
         }
         if (d == null || d.id !in closed) s.chats.forEach { place ->
             val n = i++

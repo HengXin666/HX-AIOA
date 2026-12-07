@@ -96,7 +96,7 @@ fun ProjectSettingsShot() {
             MenuRow("可见性", accessLabel(p.access), meta = accessHint(p.access)) {}
         }
         AdminGroup("域 ${p.domains.size}", action = { TopBarSquare("plus", {}) }) {
-            p.domains.forEach { d -> MetaRow(d.name, "${p.chatCount(d.id)} 个群", lead = { GlassGlyph("tag") }, end = { Ellipsis() }) }
+            p.domains.forEach { d -> MetaRow(d.name, "${p.chatCount(d.id)} 个群", lead = { WsFace(d.icon.orEmpty(), d.name, META_LEAD, PlaceKind.DOMAIN) }, end = { Ellipsis() }) }
             MetaRow("新建群", "在本项目里建群, 可直接放进域", lead = { GlassGlyph("message-square-plus") }, end = { MetaChevron() })
             MetaRow("移动群", "把本项目的群放进另一个域", lead = { GlassGlyph("arrow-left-right") }, end = { MetaChevron() })
         }

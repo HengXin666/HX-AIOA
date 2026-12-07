@@ -126,7 +126,7 @@ fun LazyListScope.projectHome(id: String, row: @Composable (String, Int) -> Unit
     var i = 0
     SHOT_PROJECTS.project(id)!!.sections().forEach { s ->
         val d = s.domain
-        if (d != null) item(key = "dom:${d.id}") { LiuliHeading("${d.name} · ${s.chats.size}", true, {}, Modifier.padding(horizontal = PAGE_MARGIN)) }
+        if (d != null) item(key = "dom:${d.id}") { LiuliHeading("${d.name} · ${s.chats.size}", true, {}, Modifier.padding(horizontal = PAGE_MARGIN), lead = { WsFace(d.icon.orEmpty(), d.name, 16.dp, PlaceKind.DOMAIN) }) }
         s.chats.forEach { p -> val n = i++; item(key = "c:${p.channel}") { row(p.channel, n) } }
     }
 }
