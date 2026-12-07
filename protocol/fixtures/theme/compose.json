@@ -1,0 +1,202 @@
+{
+  "$comment": "主题合成 (#230) 两端同输入同结果: 协议 composeTheme (server/test/theme-compose.test.ts) 与安卓 ThemeComposeTest 读同一份",
+  "base": {
+    "light": {
+      "background": "#FFFFFF",
+      "card": "#F4F4F5",
+      "popover": "#FFFFFF",
+      "muted": "#E4E4E7",
+      "text": "#09090B",
+      "textMuted": "#6B6B70",
+      "accent": "#18181B",
+      "onAccent": "#FAFAFA"
+    },
+    "dark": {
+      "background": "#0B0B0B",
+      "card": "#1C1C1E",
+      "popover": "#1C1C1E",
+      "muted": "#2C2C2E",
+      "text": "#F5F5F7",
+      "textMuted": "#8E8E93",
+      "accent": "#5ED3C3",
+      "onAccent": "#0D0D0D"
+    }
+  },
+  "cases": [
+    {
+      "name": "没有主题插件时就是基底",
+      "dark": true,
+      "want": {
+        "background": "#0B0B0B",
+        "card": "#1C1C1E",
+        "popover": "#1C1C1E",
+        "muted": "#2C2C2E",
+        "text": "#F5F5F7",
+        "textMuted": "#8E8E93",
+        "accent": "#5ED3C3",
+        "onAccent": "#0D0D0D"
+      }
+    },
+    {
+      "name": "surface 同时改卡片与浮层",
+      "dark": false,
+      "plugin": {
+        "light": {
+          "surface": "#FFF7ED"
+        }
+      },
+      "want": {
+        "background": "#FFFFFF",
+        "card": "#FFF7ED",
+        "popover": "#FFF7ED",
+        "muted": "#E4E4E7",
+        "text": "#09090B",
+        "textMuted": "#6B6B70",
+        "accent": "#18181B",
+        "onAccent": "#FAFAFA"
+      }
+    },
+    {
+      "name": "按明暗取插件的那一份",
+      "dark": true,
+      "plugin": {
+        "light": {
+          "background": "#FFFFFF"
+        },
+        "dark": {
+          "background": "#101820",
+          "surfaceAlt": "#22303C",
+          "textSecondary": "#A0AEC0"
+        }
+      },
+      "want": {
+        "background": "#101820",
+        "card": "#1C1C1E",
+        "popover": "#1C1C1E",
+        "muted": "#22303C",
+        "text": "#F5F5F7",
+        "textMuted": "#A0AEC0",
+        "accent": "#5ED3C3",
+        "onAccent": "#0D0D0D"
+      }
+    },
+    {
+      "name": "插件只给浅强调色时字取近黑",
+      "dark": false,
+      "plugin": {
+        "light": {
+          "accent": "#FFE08A"
+        }
+      },
+      "want": {
+        "background": "#FFFFFF",
+        "card": "#F4F4F5",
+        "popover": "#FFFFFF",
+        "muted": "#E4E4E7",
+        "text": "#09090B",
+        "textMuted": "#6B6B70",
+        "accent": "#FFE08A",
+        "onAccent": "#0D0D0D"
+      }
+    },
+    {
+      "name": "插件只给深强调色时字取白",
+      "dark": true,
+      "plugin": {
+        "dark": {
+          "accent": "#1A237E"
+        }
+      },
+      "want": {
+        "background": "#0B0B0B",
+        "card": "#1C1C1E",
+        "popover": "#1C1C1E",
+        "muted": "#2C2C2E",
+        "text": "#F5F5F7",
+        "textMuted": "#8E8E93",
+        "accent": "#1A237E",
+        "onAccent": "#FFFFFF"
+      }
+    },
+    {
+      "name": "插件给了字色就照用",
+      "dark": true,
+      "plugin": {
+        "dark": {
+          "accent": "#1A237E",
+          "onAccent": "#FFD700"
+        }
+      },
+      "want": {
+        "background": "#0B0B0B",
+        "card": "#1C1C1E",
+        "popover": "#1C1C1E",
+        "muted": "#2C2C2E",
+        "text": "#F5F5F7",
+        "textMuted": "#8E8E93",
+        "accent": "#1A237E",
+        "onAccent": "#FFD700"
+      }
+    },
+    {
+      "name": "用户强调色盖过插件, 字色重新按对比度取",
+      "dark": true,
+      "plugin": {
+        "dark": {
+          "accent": "#1A237E",
+          "onAccent": "#FFD700"
+        }
+      },
+      "accent": "#F43A10",
+      "want": {
+        "background": "#0B0B0B",
+        "card": "#1C1C1E",
+        "popover": "#1C1C1E",
+        "muted": "#2C2C2E",
+        "text": "#F5F5F7",
+        "textMuted": "#8E8E93",
+        "accent": "#F43A10",
+        "onAccent": "#0D0D0D"
+      }
+    },
+    {
+      "name": "认不出的名字丢掉",
+      "dark": false,
+      "plugin": {
+        "light": {
+          "sidebar": "#123456",
+          "tertiary": "#654321"
+        }
+      },
+      "want": {
+        "background": "#FFFFFF",
+        "card": "#F4F4F5",
+        "popover": "#FFFFFF",
+        "muted": "#E4E4E7",
+        "text": "#09090B",
+        "textMuted": "#6B6B70",
+        "accent": "#18181B",
+        "onAccent": "#FAFAFA"
+      }
+    },
+    {
+      "name": "颜色带透明度原样传",
+      "dark": true,
+      "plugin": {
+        "dark": {
+          "surface": "#1C1C1E80"
+        }
+      },
+      "want": {
+        "background": "#0B0B0B",
+        "card": "#1C1C1E80",
+        "popover": "#1C1C1E80",
+        "muted": "#2C2C2E",
+        "text": "#F5F5F7",
+        "textMuted": "#8E8E93",
+        "accent": "#5ED3C3",
+        "onAccent": "#0D0D0D"
+      }
+    }
+  ]
+}
