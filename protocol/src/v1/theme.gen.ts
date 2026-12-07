@@ -1,0 +1,21 @@
+// 由 tools/gen-theme.mjs 从 design/theme.json 生成, 请勿手改
+import type { ThemeLegacyToken } from "./theme";
+
+/** AIOA 语义令牌 (#230): 底, 卡片, 浮层, 侧栏, 次要底, 边框, 文字, 次要文字, 强调, 强调上的字, 成功, 警告, 危险, 信息, 图表系列 1, 图表系列 2, 图表系列 3, 图表系列 4, 图表系列 5。 */
+export const THEME_SEMANTIC = ["background", "card", "popover", "sidebar", "muted", "border", "text", "textMuted", "accent", "onAccent", "success", "warning", "danger", "info", "chart1", "chart2", "chart3", "chart4", "chart5"] as const;
+export type ThemeToken = (typeof THEME_SEMANTIC)[number];
+
+/** 主题插件契约 1.0 的令牌名 -> 语义令牌。 */
+export const THEME_LEGACY = {
+  background: ["background"],
+  surface: ["card", "popover"],
+  surfaceAlt: ["muted"],
+  border: ["border"],
+  text: ["text"],
+  textSecondary: ["textMuted"],
+  accent: ["accent"],
+  onAccent: ["onAccent"],
+  success: ["success"],
+  warning: ["warning"],
+  danger: ["danger"],
+} as const satisfies Record<ThemeLegacyToken, readonly ThemeToken[]>;

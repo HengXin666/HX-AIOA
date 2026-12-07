@@ -100,7 +100,7 @@
 
 | 用途 | 组件 | 引入 |
 | --- | --- | --- |
-| 主题与令牌 | `ThemeProvider` / `useTheme`; 颜色只用令牌类 (`text-muted-foreground` `bg-card` `border-border` `text-success` `text-warning` `text-destructive` `text-info`), 图表配色用 `TONE` / `SERIES` / `tint` | `@hx/ui/theme`, `src/ui/kit` |
+| 主题与令牌 | `ThemeProvider` / `useTheme`; 颜色只用令牌类 (`text-muted-foreground` `bg-card` `border-border` `text-success` `text-warning` `text-destructive` `text-info`), 图表配色用 `TONE` / `SERIES` / `tint`; 皮肤覆盖, `--aioa-*` 默认值, 局部改指 (`aioa-shell-inset`) 与语义令牌 `--sem-*` 由 `design/theme.json` 生成到 `src/theme.gen.css`, 主题插件的变量映射是 `src/core/theme.gen.ts` 的 `THEME_VARS` (`npm run gen:theme`, #230); 不在 CSS / 内联样式 / `setProperty` 里手写 HX-UI 主题变量 (`npm run check:theme` 守) | `@hx/ui/theme`, `src/ui/kit` |
 | 卡片与区块 | 页面区块一律 `KitBlock` (标题 + 图标 + 计数 + 右上动作), 区块里分段 `KitSection`, 次要信息 `KitFold`; 只有 Kit 不适用的特殊卡片才直接用 `Card` + `CardHeader` / `CardTitle` / `CardContent` | `src/ui/kit`, `@hx/ui/ui/card` |
 | 列表行 | 数据行 (名称, 次行, 右侧值, 点开详情) 用 `KitRowGroup` + `KitRow`, 分组用 `KitTree`; 只在要自定义行内结构时直接用 `ItemGroup` + `Item` / `ItemContent` / `ItemTitle` / `ItemDescription` / `ItemMeta` / `ItemActions` | `src/ui/kit`, `@hx/ui/ui/item` |
 | 折叠 | `Collapsible` / `CollapsibleTrigger` / `CollapsibleContent`; 多段同级折叠用 `Accordion` | `@hx/ui/ui/collapsible`, `@hx/ui/ui/accordion` |

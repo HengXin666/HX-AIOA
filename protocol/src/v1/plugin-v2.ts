@@ -8,6 +8,7 @@ import { ITEM_PLUGIN_VIEW, VIEWS_POINT } from "./plugin-view";
 import { MOUNTS_POINT, mountsError, type SlotId } from "./ui-slots";
 import { isUiIcon } from "./ui-kit";
 import { PERM_LOCATION } from "./sense";
+import { THEME_LOCKED, THEME_TOKENS } from "./theme";
 
 // 清单 v2 (定稿见 docs/design/plugin-arch.md): 只在 v1 字段上加, 不写 api 的旧清单按 "1" 理解
 export const PLUGIN_API_LEGACY = "1";
@@ -135,10 +136,6 @@ const RUN_ONE_OF = "run 只能写 api, open, send, share 其中一个";
 
 const oneOf = (v: unknown, list: readonly string[]) => v === undefined || list.includes(v as string);
 
-// 主题插件能覆盖的颜色令牌, 与安卓 kit/Tokens.kt 的 AioaColors 字段一致
-export const THEME_TOKENS = ["background", "surface", "surfaceAlt", "border", "text", "textSecondary", "accent", "onAccent", "success", "warning", "danger"] as const;
-// 品牌锁定 (#214): 语义色全局同义 (成功, 警告, 危险), 主题插件不能改; 只换中性色与强调色
-export const THEME_LOCKED: readonly string[] = ["success", "warning", "danger"];
 export const THEME_POINT = "core.theme.base";
 const HEX_COLOR = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/;
 function palette(v: unknown): boolean {

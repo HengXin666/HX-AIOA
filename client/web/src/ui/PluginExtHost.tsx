@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { setAbsoluteTime, THEME_VARS, useContrib } from "../core/plugin-ext";
+import { THEME_LEGACY, type ThemeLegacyToken } from "@hx-aioa/protocol";
+import { setAbsoluteTime, useContrib } from "../core/plugin-ext";
+import { THEME_VARS } from "../core/theme.gen";
 
 const ROOT_ATTRS = ["data-chat-density", "data-chat-bubble", "data-chat-avatar"] as const;
 
@@ -29,9 +31,11 @@ export function PluginExtHost() {
     const style = document.documentElement.style;
     const set: string[] = [];
     for (const [token, color] of Object.entries(palette)) {
-      for (const v of THEME_VARS[token] ?? []) {
-        style.setProperty(v, color);
-        set.push(v);
+      for (const sem of THEME_LEGACY[token as ThemeLegacyToken] ?? []) {
+        for (const v of THEME_VARS[sem]) {
+          style.setProperty(v, color);
+          set.push(v);
+        }
       }
     }
     return () => set.forEach((v) => style.removeProperty(v));

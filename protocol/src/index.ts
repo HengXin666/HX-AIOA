@@ -30,6 +30,7 @@ export * from "./v1/drive";
 export * from "./v1/plugin";
 export * from "./v1/gh";
 export * from "./v1/plugin-v2";
+export * from "./v1/theme";
 export * from "./v1/plugin-check";
 export * from "./v1/client-caps";
 export * from "./v1/plugin-clients";

@@ -55,8 +55,8 @@ class LiuliContrastTest {
         val fails = mutableListOf<String>()
         walls.forEach { (name, img) ->
             val p = liuliPalette(liuliSource(img))
-            val floor = liuliFloor(Wallpaper(img, DIM, 0.dp), Liuli.base, p.acrylic, p.onGlass)
-            val backs = blurred(img).map { saturate(Liuli.base.copy(alpha = DIM).compositeOver(it), Liuli.SATURATION) }
+            val floor = liuliFloor(Wallpaper(img, DIM, 0.dp), LiuliColor.base, p.acrylic, p.onGlass)
+            val backs = blurred(img).map { saturate(LiuliColor.base.copy(alpha = DIM).compositeOver(it), Liuli.SATURATION) }
             LiuliWeight.entries.forEach { w ->
                 val alpha = maxOf(w.alpha, floor)
                 val bgs = backs.map { p.acrylic.copy(alpha = alpha).compositeOver(it) }
@@ -78,10 +78,10 @@ class LiuliContrastTest {
             val p = liuliPalette(liuliSource(img))
             val colors = tokensOf(Appearance(dark = true, liuli = p)).colors
             val wall = Wallpaper(img, DIM, 0.dp)
-            val ink = ChartInk(colors.text, colors.text, 1f, liuliGlass(wall, Liuli.base, p.acrylic, p.onGlass))
+            val ink = ChartInk(colors.text, colors.text, 1f, liuliGlass(wall, LiuliColor.base, p.acrylic, p.onGlass))
             val pal = chartPaletteOf(colors, true).onGlass(ink)
-            val alpha = maxOf(LiuliWeight.Standard.alpha, liuliFloor(wall, Liuli.base, p.acrylic, p.onGlass))
-            val bgs = blurred(img).map { p.acrylic.copy(alpha = alpha).compositeOver(saturate(Liuli.base.copy(alpha = DIM).compositeOver(it), Liuli.SATURATION)) }
+            val alpha = maxOf(LiuliWeight.Standard.alpha, liuliFloor(wall, LiuliColor.base, p.acrylic, p.onGlass))
+            val bgs = blurred(img).map { p.acrylic.copy(alpha = alpha).compositeOver(saturate(LiuliColor.base.copy(alpha = DIM).compositeOver(it), Liuli.SATURATION)) }
             (pal.series + listOf(pal.success, pal.warning, pal.danger, pal.teal, pal.amber, pal.green)).forEach { col ->
                 val k = bgs.minOf { contrastOf(col, it) }
                 if (k < CHART_MIN_CONTRAST - TOLERANCE) fails += "$name 图形 $col ${"%.2f".format(k)}"
