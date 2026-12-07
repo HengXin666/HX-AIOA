@@ -139,6 +139,8 @@ export const CTX_MAX_WAIT_S = 55;
 export const CTX_TTL_DEFAULT_DAYS = 90;
 export const CTX_TTL_MAX_DAYS = 365;
 export const CTX_SETTING_TTL = "ctxTtlDays";
+/** 有效期天数 (颁发的 ttlDays 与设置键 ctxTtlDays 同一规则): 1 到 CTX_TTL_MAX_DAYS 的整数。 */
+export const ctxTtlValid = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= CTX_TTL_MAX_DAYS;
 // 续读游标: text 格式放在响应头, json 放在 cursor 字段
 export const CTX_HEADER_CURSOR = "X-Ctx-Cursor";
 
