@@ -180,6 +180,11 @@ export class EventStore {
     return first(this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE dedupe = ? ORDER BY seq DESC LIMIT 1`, key).toArray());
   }
 
+  // 去重键以 prefix 开头的全部 (走 dedupe 索引的范围扫描)
+  byDedupePrefix(prefix: string): Envelope[] {
+    return this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE dedupe >= ? AND dedupe < ? ORDER BY seq`, prefix, `${prefix}\uffff`).toArray().map(parse);
+  }
+
   since(seq: number, limit: number, kind?: Kind): Envelope[] {
     const rows = kind
       ? this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE seq > ? AND kind = ? ORDER BY seq LIMIT ?`, seq, kind, limit)
