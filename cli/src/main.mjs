@@ -203,17 +203,30 @@ const COMMANDS = {
   version: async () => out(VERSION),
 };
 
+// ctx listen 结束即退出: 拆不掉的半开连接或残留定时器不能挂住进程
+let hardExit = false;
+const flushed = (s) => new Promise((r) => s.write("", r));
+
 async function main() {
   const { values, positionals } = parseArgs({ options: OPTIONS, allowPositionals: true, strict: true });
   const [cmd, ...rest] = positionals;
   if (!cmd || cmd === "help" || values.help) return out(HELP);
   if (!COMMANDS[cmd]) throw new ApiError(0, `未知命令: ${cmd}。可能是 hxaioa 版本太旧, 先运行 hxaioa update 再试; hxaioa help 看全部命令。`);
+  hardExit = cmd === "ctx" && rest[0] === "listen";
   const cfg = loadConfig();
   const code = await COMMANDS[cmd](cfg, values, rest);
   if (typeof code === "number") process.exitCode = code;
 }
 
-main().catch((e) => {
-  process.stderr.write(`${e instanceof ApiError || e.code === "ERR_PARSE_ARGS_UNKNOWN_OPTION" ? e.message : e.stack}\n`);
-  process.exitCode = 1;
-});
+async function finish() {
+  if (!hardExit) return;
+  await Promise.all([flushed(process.stdout), flushed(process.stderr)]);
+  process.exit();
+}
+
+main()
+  .catch((e) => {
+    process.stderr.write(`${e instanceof ApiError || e.code === "ERR_PARSE_ARGS_UNKNOWN_OPTION" ? e.message : e.stack}\n`);
+    process.exitCode = 1;
+  })
+  .then(finish);
