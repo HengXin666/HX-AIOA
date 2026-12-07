@@ -1,6 +1,7 @@
 // hxaioa ctx listen (#321): 默认走服务端休眠 WS, 连不上退回长轮询; --exec 期间在群里显示 "处理中"
 import { spawn } from "node:child_process";
 import { ApiError, call, headers } from "./http.mjs";
+import { tapNextWs } from "./ws-socket.mjs";
 
 export const PATH_CTX = "/api/v1/ctx";
 export const PATH_CTX_WORKING = `${PATH_CTX}/working`;
@@ -17,6 +18,9 @@ const BACKOFF_MAX_MS = 30_000;
 // 连上过之后再断, 连续这么多次握手失败才退回长轮询
 const WS_FAILS_TO_POLL = 3;
 const CLOSE_REVOKED = 4401;
+// 服务端发了关闭帧 (readyState 变 CLOSING) 多久查一次; 拆掉底层连接后再等这么久没有 close 就当断线
+const CLOSING_CHECK_MS = 200;
+const CLOSE_GRACE_MS = 1000;
 const FRAME_TRIGGER = "ctx_trigger";
 export const GAP_NOTICE = "注意: 离线期间消息太多, 只补了最近一段里的触发, 更早的可能漏了; 需要时用 hxaioa ctx read / search 补看。";
 
@@ -63,7 +67,9 @@ function wsUrl(p, cursor) {
 function viaWs(p, st, deadline) {
   return new Promise((resolve, reject) => {
     let ws = null;
+    let tap = null;
     let ping = null;
+    let watch = null;
     let fails = 0;
     let everOpen = false;
     let settled = false;
@@ -72,9 +78,13 @@ function viaWs(p, st, deadline) {
       settled = true;
       clearTimeout(timer);
       clearInterval(ping);
+      clearInterval(watch);
       try {
         ws?.close();
       } catch {}
+      // 对端回了关闭帧却不关 TCP 时, 半开的连接会挡住进程退出
+      const sock = tap?.socket;
+      if (sock) setTimeout(() => sock.destroy(), CLOSE_GRACE_MS).unref();
       if (err) reject(err);
       else resolve(r);
     };
@@ -82,8 +92,11 @@ function viaWs(p, st, deadline) {
     const connect = () => {
       let open = false;
       let gone = false;
+      let grace = null;
       const lost = (code) => {
         clearInterval(ping);
+        clearInterval(watch);
+        clearTimeout(grace);
         if (gone || settled) return;
         gone = true;
         if (code === CLOSE_REVOKED) return end(null, new ApiError(401, "外接令牌无效或已过期, 服务端关闭了监听连接"));
@@ -93,14 +106,24 @@ function viaWs(p, st, deadline) {
         setTimeout(() => !settled && connect(), delay);
       };
       try {
+        tap = tapNextWs();
         ws = new WebSocket(wsUrl(p, st.cursor), { headers: headers(p.key) });
       } catch {
         return end({ fallback: true });
       }
+      const conn = { ws, tap };
+      // 收到关闭帧时 Node 只把 readyState 置为 CLOSING, 要等对端关 TCP 才发 close: 拆掉底层连接, close 立刻带上服务端的关闭码
+      const closing = () => {
+        if (conn.ws.readyState !== WebSocket.CLOSING || gone || settled) return;
+        clearInterval(watch);
+        conn.tap.socket?.destroy();
+        grace = setTimeout(() => lost(), CLOSE_GRACE_MS);
+      };
       ws.onopen = () => {
         open = everOpen = true;
         fails = 0;
         ping = setInterval(() => ws.readyState === 1 && ws.send("ping"), PING_MS);
+        watch = setInterval(closing, CLOSING_CHECK_MS);
       };
       ws.onmessage = (m) => {
         if (typeof m.data !== "string" || m.data === "pong") return;

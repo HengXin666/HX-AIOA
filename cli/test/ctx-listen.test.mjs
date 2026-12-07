@@ -107,3 +107,62 @@ test("ctx working: POST {room, on}, --off 清除, 缺 --room 报错", async () =
     await srv.close();
   }
 });
+
+// 发关闭帧后不关 TCP (线上 Cloudflare 与 workerd 都可能这样): 不再回应客户端的关闭帧
+const closeHalfOpen = (socket, code) => {
+  socket.removeAllListeners("data");
+  socket.on("data", () => {});
+  socket.write(closeFrame(code));
+};
+const QUICK_EXIT_MS = 2000;
+
+test("ctx listen: 服务端发 4401 关闭帧但不关 TCP, 2 秒内退出 1", async () => {
+  const { srv, dir } = await setup(() => undefined, (socket) => setTimeout(() => closeHalfOpen(socket, 4401), 100));
+  try {
+    const t0 = Date.now();
+    const r = await run(dir, srv.base, ["ctx", "listen"]);
+    const spent = Date.now() - t0;
+    assert.equal(r.code, 1, r.stderr);
+    assert.match(r.stderr, /外接令牌无效或已过期/);
+    assert.ok(spent < QUICK_EXIT_MS, `用了 ${spent} ms`);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("ctx listen: 服务端发非 4401 关闭帧但不关 TCP, 按退避重连拿到触发, 进程正常退出", async () => {
+  const { srv, dir } = await setup(
+    () => undefined,
+    (socket, n, s) => (n === 1 ? setTimeout(() => closeHalfOpen(socket, 1011), 100) : s.push(trigger(PACKET))),
+  );
+  try {
+    const t0 = Date.now();
+    const r = await run(dir, srv.base, ["ctx", "listen", "--json"]);
+    const spent = Date.now() - t0;
+    assert.equal(r.code, 0, r.stderr);
+    assert.equal(JSON.parse(r.stdout).cursor, 4512);
+    assert.match(r.stderr, /监听连接断开, 1 秒后重连/);
+    assert.equal(wsReqs(srv).length, 2);
+    assert.ok(spent < QUICK_EXIT_MS + 1000, `用了 ${spent} ms`);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("ctx listen --poll: 吊销放掉长轮询后下一次 401, 退出 1", async () => {
+  let n = 0;
+  const { srv, dir } = await setup(({ path }) => {
+    if (path !== `${CTX}/listen`) return undefined;
+    return ++n === 1 ? { status: 204, text: "", headers: { "X-Ctx-Cursor": "4500" } } : { status: 401, json: { error: "外接令牌无效或已过期", code: "unauthorized" } };
+  }, () => {});
+  try {
+    const t0 = Date.now();
+    const r = await run(dir, srv.base, ["ctx", "listen", "--poll"]);
+    const spent = Date.now() - t0;
+    assert.equal(r.code, 1, r.stderr);
+    assert.match(r.stderr, /外接令牌无效或已过期/);
+    assert.ok(spent < QUICK_EXIT_MS + 1000, `用了 ${spent} ms`);
+  } finally {
+    await srv.close();
+  }
+});
