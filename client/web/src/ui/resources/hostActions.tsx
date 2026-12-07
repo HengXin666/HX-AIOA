@@ -1,5 +1,4 @@
 import { PROBE_VERSION, type HostCard } from "@hx-aioa/protocol";
-import { Button } from "@hx/ui/ui/button";
 import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { RefreshCw, RefreshCwOff, SquareTerminal, Terminal, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -70,20 +69,4 @@ export function useHostActions(onDeleted?: () => void) {
     />
   );
   return { items, node };
-}
-
-// 详情抽屉里的同一组操作, 做成按钮 (手机上没有右键)
-export function HostButtons({ items }: { items: MenuItem[] }) {
-  const shown = items.filter((i): i is Extract<MenuItem, { onSelect: () => void }> => typeof i === "object" && "onSelect" in i && !i.hidden);
-  if (!shown.length) return null;
-  return (
-    <div className="flex flex-wrap gap-2">
-      {shown.map(({ label, icon: Icon, danger, onSelect }) => (
-        <Button key={label} size="sm" variant={danger ? "destructive" : "outline"} onClick={onSelect}>
-          {Icon && <Icon />}
-          {label}
-        </Button>
-      ))}
-    </div>
-  );
 }

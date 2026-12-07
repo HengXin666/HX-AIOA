@@ -76,6 +76,7 @@
   - `?chatmock` (群内 Agent 协作, 见上一节, `&join` 看 "发言即加入")。
   - `?mock=chatshell`: 整个外壳打开一个群, 看会话列表与消息区的比例 (#417); `&pane=1` 打开右栏群资料; 截 1280 / 1440 / 1920。
   - `?mock=bell&bell=collab|data`: 顶栏铃铛弹层 (#270); `&quiet` 是一条告警都没有时的数据道 (#426)。
+  - `?mock=host`: 主机详情页 `#/res/hosts/<探针名>` (#416 #14, 对照安卓 `ResHostPage`: 页头在线状态与终端 / 更新, 活动卡含 24 小时在线, 主机信息, CPU / 内存走势, 实时指标, 管理, `host.detail` 插槽); `&state=offline` 最后快照, `&state=empty` 在线还没有指标; 读数文字与配色 `resources/host-model.ts`, 自测 `host-model.check.ts`。
   - `?mock=page-alert`: 正在看 1101 时私聊, 1102 @我, 1103 没 @ 我先后到达, 顶部横幅与标题 (2) (#416)。
 
 ## 铃铛 (#270)
@@ -123,7 +124,7 @@
 
 - 插件专属界面不写在这里: 插件用服务端 `views` 给组件树, `src/ui/pview` 通用渲染 (`plugin_view` 组件); 缺组件就在协议 `plugin-view.ts` 加通用组件, 两端一起加, 并在 `ui-kit.ts` 目录登记对应的 Kit 件。
 - 渲染器只做映射: 每种节点画成同名 Kit 件 (`pview/nodes.tsx`), 不在渲染器里自拼样式; 行的 `facts` 用 `KitFacts` 在次行横排, `tabs` 用 `KitTabs`。
-- 插槽宿主 (#214, `pview/Slot.tsx`, 数据 `core/slots.ts`): `app.page` 是 `#/plugins/_page/<挂载>/<子路径>` (侧栏插件树下列出, 外框 `KitPage`), `overview.card` 在总览底部 "插件卡片" (用户勾选, 记在本机), `plugin.detail` 在插件详情页设置下方, 下面还有 "界面诊断" (`pview/Diag.tsx`, 仅主账号); `host.detail` Web 暂无主机详情页, 不挂。插槽只在能力表 `CLIENT_CAPS.web.slots` 登记的构建号起显示; 界面不可见时不定时重取。
+- 插槽宿主 (#214, `pview/Slot.tsx`, 数据 `core/slots.ts`): `app.page` 是 `#/plugins/_page/<挂载>/<子路径>` (侧栏插件树下列出, 外框 `KitPage`), `overview.card` 在总览底部 "插件卡片" (用户勾选, 记在本机), `plugin.detail` 在插件详情页设置下方, 下面还有 "界面诊断" (`pview/Diag.tsx`, 仅主账号); `host.detail` 在主机详情页底部 (`ui/resources/HostDetail.tsx`, ctx `host` = 探针名)。插槽只在能力表 `CLIENT_CAPS.web.slots` 登记的构建号起显示; 界面不可见时不定时重取。
 - 排法与安卓一致, 只给关键信息: 列表行是 `KitRow` (名称, 次行 = `note`, 没有 note 才 `subtitle`, 行的 `facts` 用 `KitFacts`, 右侧当前值与标签), 走势, 变化, 时刻, 来源, 详情, 报价链接, 开关与操作都在点开后 (`rowOpenable`); 树用 `KitTree`, 组头也是一行 (汇总在次行); `section` 是 `KitSection` (顶层是 `KitBlock`), `fold: true` 时是 `KitFold`, 默认收起只露标题与 `summary`; 数字格用 `KitStats`。
 - hxoa 管理不在 Web 里手写 (#216): 服务端 `server/src/hxoa/view.ts` 给界面, 挂 `app.page` (`#/plugins/_page/hengxin666.hxoa.page`)。云 Agent 的 "本机工作区" (`ui/cloudagent/HxoaLink.tsx`, 关联 / 新建 home 库 `ui/cloudagent/HxoaHome.tsx`) 是云 Agent 组件的一部分, 仍直接调 hxoa 接口: 工作区排成一列, 项目与 home 库分开 (hxoa 2.10.0+ 单独登记), 行上直接标 home 关系; 截图自检 `/?camock`。
 - CF 额度按时段 (#215, `src/ui/resources/CfTimeline.tsx`): 存量类 (存储) 是折叠段顶上的数字格, 不画图; 图表网格最多两列, 落单的最后一张占满一行。截图自检开 `/?cfmock` (`src/ui/resources/cf-harness.tsx`, 假数据)。
@@ -145,6 +146,7 @@ cd client/web && node --import tsx src/core/bell-model.check.ts  # 铃铛两道 
 cd client/web && node --import tsx src/ui/kit/avatar.check.tsx  # 头像兜底只有中性图形, PersonAvatar 按 uid 取真头像 (#394 #462 #469)
 cd client/web && node --import tsx src/ui/chat/msg-perms.check.ts && node --import tsx src/ui/chat/message-text.check.tsx  # 消息操作权限与 Markdown 正文 (#416)
 cd client/web && node --import tsx src/core/outbox.check.ts  # 发件箱的附件上传, 取消, 重试 (#416)
+cd client/web && node --import tsx src/ui/resources/host-model.check.ts  # 主机详情的读数文字与配色 (#416)
 npm run build -w client/web
 ```
 
