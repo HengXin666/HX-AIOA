@@ -1,5 +1,5 @@
 import { Button } from "@hx/ui/ui/button";
-import { ArrowLeft, CheckSquare, ListChecks, PanelRight } from "lucide-react";
+import { ArrowLeft, ListChecks, PanelRight } from "lucide-react";
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useChats, useFaces, useFeed, usePresence, useUser, useVisible } from "../app/hooks";
@@ -212,11 +212,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
           meta={meta}
           reply={reply}
           onClearReply={() => setReply(null)}
-          extras={[
-            ...attach.extras,
-            { id: "select", label: "多选", icon: <CheckSquare />, run: () => setSelected(new Set()) },
-            { id: "profile", label: meta?.kind === "dm" ? PROFILE_DM : PROFILE_GROUP, icon: <PanelRight />, run: onPane },
-          ]}
+          extras={attach.extras}
         />
       )}
       {todoDetail}
