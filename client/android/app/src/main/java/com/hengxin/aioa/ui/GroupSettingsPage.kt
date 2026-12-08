@@ -26,6 +26,7 @@ import com.hengxin.aioa.net.ErrKind
 import com.hengxin.aioa.proto.placeLabel
 import com.hengxin.aioa.ui.agents.AgentSettingsPage
 import com.hengxin.aioa.ui.agents.AgentsSection
+import com.hengxin.aioa.ui.groupinfo.AgentConnectPage
 import com.hengxin.aioa.ui.chat.AvatarUploads
 import com.hengxin.aioa.ui.chat.InviteDialog
 import com.hengxin.aioa.ui.chat.ROLE_ADMIN
@@ -53,7 +54,7 @@ import kotlinx.coroutines.launch
 
 private const val AVATAR_FAIL = "头像上传失败: "
 
-/** 群信息 (#137 #506): 子页 (成员, Agent 设置, 查找, 群文件, 精选, 本地 Agent 颁发) 叠在这一页里, 返回逐级退。 */
+/** 群信息 (#137 #506): 子页 (成员, Agent 设置, 查找, 群文件, 精选, 接入 Agent) 叠在这一页里, 返回逐级退。 */
 @Composable
 fun GroupSettingsPage(model: ChatModel, group: String, onBack: () -> Unit) {
     var stack by remember(group) { mutableStateOf(GsStack()) }
@@ -75,18 +76,22 @@ fun GroupSettingsPage(model: ChatModel, group: String, onBack: () -> Unit) {
         GsPage.Search -> GroupSearchPage(model, group, false, pop)
         GsPage.Files -> GroupSearchPage(model, group, true, pop)
         GsPage.Picks -> GroupPicksPage(model, group, pop)
-        GsPage.CtxIssue -> com.hengxin.aioa.ui.ctx.CtxIssueForRoom(model, group, { stack = stack.issued(GsPage.CtxIssued(it)) }, pop)
-        is GsPage.CtxIssued -> com.hengxin.aioa.ui.ctx.CtxIssuedPage(top.issued, pop)
+        // 定时巡群用群密钥, 只有群主能接 (同群资料的云 Agent 段)
+        is GsPage.Connect -> AgentConnectPage(model, group, top.family, isGroupOwner(model.groups.directory.metas[group]), { stack = stack.connected(it) }, pop)
+        is GsPage.Connected -> com.hengxin.aioa.ui.ctx.CtxIssuedPage(top.name, top.kind.title, top.line, pop)
     }
 }
+
+/** 只有自己的群没有 role, 主人就是群主。 */
+private fun isGroupOwner(meta: com.hengxin.aioa.ui.chat.ChatMeta?): Boolean = meta?.role == null || meta.role == ROLE_OWNER
 
 @Composable
 private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, push: (GsPage) -> Unit) {
     val g = model.groups
     val dir = g.directory
     val meta = dir.metas[group]
-    // 只有自己的群没有 role, 主人就是群主; 单聊 (#133) 没有 Agent, 邀请, 成员管理与群类型
-    val owner = meta?.role == null || meta.role == ROLE_OWNER
+    // 单聊 (#133) 没有 Agent, 邀请, 成员管理与群类型
+    val owner = isGroupOwner(meta)
     val manage = owner || meta?.role == ROLE_ADMIN
     val memo = group == MessageDb.MEMO_GROUP
     val dm = meta?.isDm == true
@@ -111,7 +116,7 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
             ErrorNote("$AVATAR_FAIL$e", Modifier.padding(top = 8.dp), kind = job.kind ?: ErrKind.guess(e), onRetry = { upload(job.bytes) }, onDismiss = { AvatarUploads.clear(avatarKey) })
         }
         dir.error?.let { e -> ErrorNote(e, Modifier.padding(top = 8.dp), onDismiss = { dir.error = null }) }
-        if (!memo) MemberStrip(group, meta, manage && !dm, { push(GsPage.Members()) }, doInvite, Modifier.enter(1))
+        if (!memo) MemberStrip(group, meta, manage && !dm, !dm, { push(GsPage.Members()) }, doInvite, { push(GsPage.Connect(it)) }, Modifier.enter(1))
         if (owner && !memo && !dm) Column(Modifier.enter(2)) { AgentsSection(model, group, meta?.agents.orEmpty()) { push(GsPage.Agent(it)) } }
         Row(Modifier.padding(top = 18.dp).enter(3), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Quick("search", "查找聊天记录", Modifier.weight(1f)) { push(GsPage.Search) }
@@ -119,8 +124,8 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
             Quick("sparkles", "精选", Modifier.weight(1f)) { push(GsPage.Picks) }
         }
         Column(Modifier.enter(4)) {
-            // 本地 Agent (#474, 同 Web 群资料): 我的本地 Agent 一键颁发, 在读列表
-            if (!memo && !dm) com.hengxin.aioa.ui.ctx.CtxGroupSection(group, meta?.ctx == false, meta?.updated) { push(GsPage.CtxIssue) }
+            // 本地 Agent (#474, 同 Web 群资料): 在读列表; 接入在群成员的 + (#534)
+            if (!memo && !dm) com.hengxin.aioa.ui.ctx.CtxGroupSection(group, meta?.ctx == false, meta?.updated)
             GiSection("资料") {
                 GiValue(if (dm) "备注名" else "群名称", meta?.title ?: group, false, if (manage) { { dialog = GsDialog.Rename } } else null)
                 if (!dm && !memo) GiValue("群公告", meta?.notice?.lineSequence()?.firstOrNull().orEmpty().ifEmpty { "未设置" }, true) { dialog = GsDialog.Notice(manage) }

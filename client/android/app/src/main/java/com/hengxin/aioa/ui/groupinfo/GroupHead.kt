@@ -81,9 +81,11 @@ internal fun GroupHead(
     }
 }
 
-/** 群成员横排: 前 10 个 (先显示缓存, 再带 ETag 问服务端) + 邀请; 点 "全部" 进成员页。 */
+/** 群成员横排: 前 10 个 (先显示缓存, 再带 ETag 问服务端) + 末尾的 + (邀请成员, 接入 Agent); 点 "全部" 进成员页。 */
 @Composable
-internal fun MemberStrip(group: String, meta: ChatMeta?, canInvite: Boolean, onAll: () -> Unit, onInvite: () -> Unit, modifier: Modifier) {
+internal fun MemberStrip(
+    group: String, meta: ChatMeta?, canInvite: Boolean, canAgents: Boolean, onAll: () -> Unit, onInvite: () -> Unit, onAgent: (com.hengxin.aioa.proto.AgentFamily) -> Unit, modifier: Modifier,
+) {
     val c = Aioa.colors
     val context = LocalContext.current.applicationContext
     val api = remember { RoomApi(context) }
@@ -110,7 +112,7 @@ internal fun MemberStrip(group: String, meta: ChatMeta?, canInvite: Boolean, onA
                     if (m.role.isNotEmpty() && m.role != com.hengxin.aioa.ui.chat.ROLE_MEMBER) Text(roleLabel(m.role), c.textSecondary, 10)
                 }
             }
-            if (canInvite) InviteTile(onInvite)
+            if (canInvite || canAgents) AddTile(canInvite, canAgents, onInvite, onAgent)
         }
     }
 }

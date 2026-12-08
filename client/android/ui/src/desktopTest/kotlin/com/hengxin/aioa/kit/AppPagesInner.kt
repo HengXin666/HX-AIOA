@@ -191,10 +191,14 @@ fun GroupSettingsShot(owner: Boolean = true) {
                     }
                 }
             }
+            // 成员横排末尾的 + (#534): 邀请成员与接入 Agent 的唯一入口
             ShotSection("群成员", 4, action = "全部") {
-                Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) { listOf("H", "王", "林", "周").forEach { PersonLead(it) } }
+                Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    listOf("H", "王", "林", "周").forEach { PersonLead(it) }
+                    GlassGlyph("plus")
+                }
             }
-            if (owner) ShotSection("Agent", 1, action = "接入") {
+            if (owner) ShotSection("云 Agent", 1) {
                 MetaRow("Codex", "监听中 · 读 3 个群", lead = { KitAvatar("codex", META_LEAD, Face.Agent(AgentBrand.CODEX)) }, end = { SoftTag("监听中", c.success) })
             }
             Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -207,12 +211,9 @@ fun GroupSettingsShot(owner: Boolean = true) {
                     }
                 }
             }
-            // 同 App ui/ctx/CtxGroup.kt (#474): 我的本地 Agent 一键颁发, 下面列本群在读的
+            // 同 App ui/ctx/CtxGroup.kt (#474 #534): 我的本地 Agent 只是说明, 下面列本群在读的
             ShotSection("本地 Agent", 1) {
-                MetaRow(
-                    "我的本地 Agent", "颁发外接令牌, 让 Codex, Claude Code 读这个群, 被 @ 时回帖", metaLines = 2, lead = { GlassGlyph("key-round") },
-                    end = { HxButton("颁发", {}, variant = HxButtonVariant.Secondary, size = HxButtonSize.Sm, icon = "plus") },
-                )
+                MetaRow("我的本地 Agent", "在群成员的 + 里接入 Agent, 让 Codex, Claude Code 读这个群", metaLines = 2, lead = { GlassGlyph("key-round") })
             }
             ShotSection("资料") {
                 MetaRow("群名称", status = "HX-AIOA 开发", end = if (owner) ({ MetaChevron() }) else null)

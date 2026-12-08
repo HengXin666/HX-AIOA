@@ -67,10 +67,14 @@
       ]},
       {"id": "ch-room", "t": "page", "label": "群聊", "sub": "输入中 · Agent 监听 · 引用回复", "rt": "live", "kids": [
         {"id": "ch-settings", "t": "page", "label": "群聊设置", "sub": "计数 · 成员横排 · Agent · 资料 · 提醒 (#137)", "rt": "near", "kids": [
-          {"id": "ch-members", "t": "page", "label": "成员与群 Agent", "sub": "两个标签 · 搜索 · 分页 (#130)", "rt": "near", "kids": [
+          {"id": "ch-members", "t": "page", "label": "成员与云 Agent", "sub": "两个标签 · 搜索 · 分页 (#130)", "rt": "near", "kids": [
             {"id": "ch-invite", "t": "dialog", "label": "邀请链接", "sub": "分享 · 复制", "rt": "static"}
           ]},
-          {"id": "ch-agentset", "t": "page", "label": "群 Agent 设置", "sub": "接入步骤与中间态在最上面 · 名字 · 可读的群 (实时保存) · 大更新自动执行 (#117 #201)", "rt": "near", "kids": [
+          {"id": "ch-add", "t": "dialog", "label": "群成员 + 菜单", "sub": "成员横排末尾 · 邀请成员 · 接入本地 Agent · 接入云 Agent; 接入 Agent 的唯一入口 (#534)", "rt": "static", "kids": [
+            {"id": "ch-connect", "t": "page", "label": "接入 Agent", "sub": "本地: 产品 · 名字; 云: 用户触发 | 定时巡群 两个 tab, 各一行说明", "rt": "near"},
+            {"id": "ch-connected", "t": "page", "label": "一句话接入", "sub": "只给 \"严格按照 <url> 把我配置\" 与复制 · 含凭据只显示一次", "rt": "near"}
+          ]},
+          {"id": "ch-agentset", "t": "page", "label": "云 Agent 设置", "sub": "接入步骤与中间态在最上面 · 名字 · 可读的群 (实时保存) · 大更新自动执行 (#117 #201)", "rt": "near", "kids": [
             {"id": "ag-send", "t": "dialog", "label": "新接入语", "sub": "居中, 只能点按钮关 · 含密钥, 报到后自动清掉 (#201)", "rt": "live"},
             {"id": "ag-guide", "t": "sheet", "label": "查看指令", "sub": "复制提示词", "rt": "static"},
             {"id": "ag-edit", "t": "dialog", "label": "编辑 / 移出", "sub": "改了就存", "rt": "static"}
@@ -163,9 +167,7 @@
         {"id": "me-shares", "t": "page", "label": "共享", "sub": "收到的邀请 (接受 / 拒绝) · 共享给我的 (退出) · 我共享出去的 (管理 / 撤销) (#204)", "rt": "near", "kids": [
           {"id": "me-shares-sheet", "t": "sheet", "label": "共享面板", "sub": "管理: 改角色 · 撤销", "rt": "near"}
         ]},
-        {"id": "me-ctx", "t": "page", "label": "外接令牌", "sub": "令牌 / 过滤器页签: 列表 · 吊销 · 谁能 @ (#311)", "rt": "near", "kids": [
-          {"id": "me-ctx-issue", "t": "page", "label": "颁发令牌", "sub": "名称 · 范围 (工作区 / 项目 / 域 / 单群) · 权限 · 谁能 @ · 过滤器 · 有效期", "rt": "near"},
-          {"id": "me-ctx-issued", "t": "page", "label": "颁发结果", "sub": "明文令牌与接入语只显示一次, 复制", "rt": "near"},
+        {"id": "me-ctx", "t": "page", "label": "外接令牌", "sub": "令牌 / 过滤器页签: 列表 · 吊销 · 谁能 @ (#311); 不能颁发, 接入在群成员的 + (#534)", "rt": "near", "kids": [
           {"id": "me-ctx-filter", "t": "page", "label": "过滤器编辑", "sub": "规则 drop / mask / redact / alias · 用本机消息预览", "rt": "near"}
         ]},
         {"id": "me-go-space", "t": "go", "to": "resources", "label": "工作台与组件", "sub": "返回回我的"},

@@ -28,7 +28,7 @@ private val ALICE = Who("alice", "Alice", WhoKind.Person, Color(0xFF7DD3FC), rol
 private val ZHOU = Who("zhou", "老周", WhoKind.Person, Color(0xFFFBBF24))
 private val CODEX = Who("codex", "Codex", WhoKind.Agent, Color(0xFFFF6A3D), role = AgentKinds.CLOUD)
 private val CLAUDE = Who("claude", "Claude", WhoKind.Agent, Color(0xFFA78BFA), "sparkles", role = AgentKinds.CLOUD)
-private val XM_BOT = Who("ctx:g1", "小明的 Claude Code", WhoKind.Agent, Color(0xFFA78BFA), role = AgentKinds.localTag("小明"))
+private val XM_BOT = Who("ctx:g1", "小明的 Claude Code", WhoKind.Agent, Color(0xFFA78BFA), role = AgentKinds.botTag(com.hengxin.aioa.proto.AgentKind.LOCAL, "小明"))
 
 private const val REPLY = "Neon.kt 看完了, 光晕三层没问题, 环的两层窄光晕刚好。\n\n两点建议: 分段条的淡光再降一点; 大字的常规字重映射到 Light 是对的, 大数字更利落。"
 

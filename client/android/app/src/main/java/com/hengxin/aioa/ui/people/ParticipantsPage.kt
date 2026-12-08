@@ -59,8 +59,8 @@ const val TASKS_TITLE = "Agent 任务"
 private val SEG_PAD = 8.dp
 
 /**
- * S13 参与者站: 人 · Agent · 来源 一个名录, 分段贴底 (拇指区); 右上 ⌕ 过滤, + 按当前分段 (邀请人 / 接入 Agent / 加来源)。
- * 点 Agent / 来源推入本页内的详情 (L3), 返回逐级退; 人点开是单聊, Agent 设置与邀请由外壳接 (openAgent / onInvite / onAddAgent)。
+ * S13 参与者站: 人 · Agent · 来源 一个名录, 分段贴底 (拇指区); 右上 ⌕ 过滤, + 按当前分段 (邀请人 / 加来源); 接入 Agent 只在群成员的 + (#534), Agent 分段没有 +。
+ * 点 Agent / 来源推入本页内的详情 (L3), 返回逐级退; 人点开是单聊, Agent 设置与邀请由外壳接 (openAgent / onInvite)。
  */
 @Composable
 fun ParticipantsPage(
@@ -69,7 +69,6 @@ fun ParticipantsPage(
     openChat: (String) -> Unit,
     openAgent: (group: String, keyId: String) -> Unit,
     onInvite: () -> Unit,
-    onAddAgent: () -> Unit,
     initial: Segment = Segment.AGENTS,
     // Agent 分段顶上的两行入口 (总线外壳给; 平板有自己的一级页, 不给就不显示)
     onTasks: (() -> Unit)? = null,
@@ -111,13 +110,7 @@ fun ParticipantsPage(
     Column(Modifier.fillMaxSize().background(Aioa.colors.page).imePadding()) {
         PageBar(TITLE, onBack, actions = {
             TopBarRound("search", searching) { searching = !searching; if (!searching) query = "" }
-            TopBarRound("plus", false, "添加") {
-                when (seg) {
-                    Segment.PEOPLE -> onInvite()
-                    Segment.AGENTS -> onAddAgent()
-                    Segment.SOURCES -> sources.startAdd()
-                }
-            }
+            if (seg != Segment.AGENTS) TopBarRound("plus", false, "添加") { if (seg == Segment.PEOPLE) onInvite() else sources.startAdd() }
         })
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             Column(
@@ -157,7 +150,7 @@ private fun ColumnScope.People(list: List<PersonEntry>, open: (String) -> Unit, 
 
 @Composable
 private fun ColumnScope.Agents(list: List<AgentEntry>, open: (String) -> Unit) {
-    if (list.isEmpty()) return Empty("还没有接入 Agent, 右上 + 接入第一个", null) {}
+    if (list.isEmpty()) return Empty("还没有接入 Agent, 在群信息里点群成员的 + 接入", null) {}
     MetaGroup {
         list.forEach { e ->
             val (state, tone) = agentState(e.agent)

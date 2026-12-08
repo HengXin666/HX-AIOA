@@ -11,7 +11,7 @@ enum class Segment(val label: String) { PEOPLE("人"), AGENTS("Agent"), SOURCES(
 /** 一个真人: 来自单聊会话 (#133), channel 是那条单聊, peer 是对方 uid。 */
 data class PersonEntry(val channel: String, val name: String, val avatar: String?, val peer: String?, val updated: Long)
 
-/** 一个群 Agent 与它所在的群; 同一把 key 只挂在一个群上。 */
+/** 一个云 Agent 与它所在的群; 同一把 key 只挂在一个群上。 */
 data class AgentEntry(val agent: ChatAgent, val group: String, val groupTitle: String)
 
 /** "活跃" 的窗口: 服务端最多每 10 分钟记一次 active, 留一点余量。 */

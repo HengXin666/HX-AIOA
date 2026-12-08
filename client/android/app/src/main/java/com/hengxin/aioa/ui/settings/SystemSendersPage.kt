@@ -20,7 +20,7 @@ import com.hengxin.aioa.ui.chat.SenderInfo
 import com.hengxin.aioa.ui.chat.Senders
 
 /**
- * 系统发送者与群 Agent (#128 #121): 服务端自己发消息用的来源 (第一次发言自动登记), 以及现有群 Agent 的发言身份。
+ * 系统发送者与云 Agent (#128 #121): 服务端自己发消息用的来源 (第一次发言自动登记), 以及现有云 Agent 的发言身份。
  * 点一行改名, 换头像; 已移出的 Agent 不列 (服务端标 gone, 留着只为旧消息的头像) (#139)。
  */
 @Composable

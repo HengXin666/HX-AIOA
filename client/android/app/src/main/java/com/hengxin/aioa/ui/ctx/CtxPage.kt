@@ -32,7 +32,7 @@ import com.hengxin.aioa.proto.CtxInstance
 import com.hengxin.aioa.ui.ChatModel
 import kotlinx.coroutines.launch
 
-/** 我 → 外接令牌 (#266 #311): 令牌 (颁发, 列表, 吊销) 与过滤器两个页签, 颁发和过滤器编辑在页内叠一层; 主人在令牌页签底部多一组实例设置。 */
+/** 我 → 外接令牌 (#266 #311): 令牌 (列表, 改谁能 @, 吊销) 与过滤器两个页签, 过滤器编辑在页内叠一层; 主人在令牌页签底部多一组实例设置。颁发只在群成员的 + (#534)。 */
 @Composable
 fun CtxPage(chat: ChatModel, onBack: (() -> Unit)?) {
     val context = LocalContext.current
@@ -55,8 +55,6 @@ fun CtxPage(chat: ChatModel, onBack: (() -> Unit)?) {
         null -> CtxRoot(api, nav.tab, CtxGrants.mine, filters, options, err, onBack, { nav = nav.select(it) }, { nav = nav.push(it) }, reload) {
             inst?.let { i -> CtxInstanceBlock(api, i) { inst = it } }
         }
-        CtxView.Issue -> CtxIssuePage(api, options, filters, { nav = nav.issued(CtxView.Issued(it)); reload() }, ttlDefault = inst?.ttlDays) { nav = nav.pop() }
-        is CtxView.Issued -> CtxIssuedPage(top.issued) { nav = nav.pop() }
         is CtxView.Filter -> CtxFilterEditor(
             api, filters.orEmpty().firstOrNull { it.id == top.id }, CtxGrants.mine.orEmpty().count { it.filter == top.id && top.id != null },
             options.filter { it.scope is com.hengxin.aioa.proto.CtxScope.Room }, { nav = nav.pop(); reload() },
@@ -80,10 +78,7 @@ private fun CtxRoot(
 ) {
     val tokens = tab == CtxTab.TOKENS
     KitPage(CTX_TITLE, subtitle = "让 Codex, Claude Code 等${CTX_TAG} 读群聊上下文, 被 @ 时开工并回帖", icon = CTX_ICON, onBack = onBack, actions = {
-        HxButton(
-            if (tokens) TEXT_ISSUE else "新建", { push(if (tokens) CtxView.Issue else CtxView.Filter(null)) },
-            variant = HxButtonVariant.Secondary, size = HxButtonSize.Sm, icon = "plus",
-        )
+        if (!tokens) HxButton("新建", { push(CtxView.Filter(null)) }, variant = HxButtonVariant.Secondary, size = HxButtonSize.Sm, icon = "plus")
     }) {
         err?.let { KitNotice(it, KitTone.Danger, title = "没有拉到") }
         KitTabs(CtxTab.entries.map { KitTab(it.id, it.title) }, tab.id, { id -> CtxTab.entries.firstOrNull { it.id == id }?.let(select) }) { id ->
@@ -103,7 +98,7 @@ private fun GrantList(api: CtxApi, grants: List<CtxGrant>?, filters: List<CtxFil
     // 还没拉到 (或失败, 页顶有错误条) 时什么都不画, 免得误报 "还没有"
     if (grants == null) return
     if (grants.isEmpty()) {
-        KitQuiet("还没有颁发过令牌。颁发一个给 Codex, Claude Code 等${CTX_TAG}, 它就能按范围读群聊, 被 @ 时开工。", icon = CTX_ICON)
+        KitQuiet("还没有令牌。在群信息里群成员的 + 接入本地 Agent 或云 Agent, 令牌会列在这里。", icon = CTX_ICON)
         return
     }
     err?.let { KitNotice(it, KitTone.Danger, title = "吊销失败") }

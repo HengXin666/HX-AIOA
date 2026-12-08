@@ -29,9 +29,9 @@ private val SAMPLE: PromptList = PromptsDecode.list(
         "prompts",
         JSONArray(
             listOf(
-                def("setup-new", "接入语: 新接入", "群 Agent", "新建群 Agent, 轮换密钥, 装插件时; 主人复制给 Agent"),
-                def("guide", "专属指令", "群 Agent", "群 Agent 每轮开头读到", changed = true),
-                def("plugin-task", "插件任务", "群 Agent", "装了带任务的插件时拼进专属指令"),
+                def("setup-new", "接入语: 新接入", "云 Agent · 定时巡群", "新建云 Agent, 轮换密钥, 装插件时; 主人复制给 Agent"),
+                def("guide", "专属指令", "云 Agent · 定时巡群", "云 Agent 每轮开头读到", changed = true),
+                def("plugin-task", "插件任务", "云 Agent · 定时巡群", "装了带任务的插件时拼进专属指令"),
                 def("ctx-grant", "其他 Agent 接入语", "外接令牌机器人", "颁发外接令牌后复制; 选 其他 Agent 时"),
                 def("ctx-connect-codex", "Codex 接入语", "外接令牌机器人", "颁发外接令牌后复制; 选 Codex 时"),
                 NOTICES,
