@@ -4,7 +4,7 @@
 
 ## 版本
 
-- 插件目录 (清单, README, prompt, skill) 有任何改动就升 `version`, 与 `plugins/index.json` 的版本一起改, 再跑 `npm run build:index` 同步内嵌清单; 不能倒退。CI 按 `BASE` 检查。
+- 插件目录 (清单, README, prompt, skill) 有任何改动就升 `version`, 与 `plugins/index.json` 的版本一起改, 再跑 `pnpm run build:index` 同步内嵌清单; 不能倒退。CI 按 `BASE` 检查。
 - 只改服务端代码不改清单时插件版本可以不变, 但改了代码里实现的服务, 事件, 贡献或出网主机, 就要改清单并升版本。
 
 ## 放到哪个源

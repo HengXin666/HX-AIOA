@@ -147,7 +147,7 @@ hxaioa watch --exec ./on-message.sh
 ## 测试
 
 ```bash
-cd cli && npm test
+cd cli && pnpm test
 ```
 
 用本地假服务端与假 GitHub 覆盖: `next` 的可用更新提示与策略, `update --check` / `update` / `--major`, sha256 对不上不装, 第三方按提交安装, `next` 的首轮参数与退出码, `send --covers`, 待办写冲突, `skill install` 原子替换, 命令行只装校验过的 `cli-v<版本>`, `watch` 不提前推进读到的位置, `ctx` 的查询参数, 监听游标, gap 提醒与 `--exec`, listen 走 WS (重连, 去重, 吊销, 超时, `--poll`) 与 `working`。

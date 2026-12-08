@@ -5,14 +5,14 @@
 ## 必跑
 
 ```bash
-npm run typecheck                         # protocol + server + web
-npm test -w server                        # 含 plugin-sdk, plugin-sdk-scale, plugin-ext-contract, plugin-settings
-BASE=origin/main npm run check:plugins    # 清单, 冲突, 预算, 升版本, 按端兼容矩阵
+pnpm run typecheck                         # protocol + server + web
+pnpm -C server test                        # 含 plugin-sdk, plugin-sdk-scale, plugin-ext-contract, plugin-settings
+BASE=origin/main pnpm run check:plugins    # 清单, 冲突, 预算, 升版本, 按端兼容矩阵
 ```
 
 - 只跑相关单测: 在 `server/` 下 `node --import tsx --test test/plugin-sdk.test.ts test/<名字>-plugin.test.ts`。
-- 改了客户端: `npm run build -w client/web`; 安卓按 `AGENTS.md` 第 5 节构建, 界面改动附电脑与手机宽度截图。
-- 改了 `cli/` 或核心 skill: `cd cli && npm test`。
+- 改了客户端: `pnpm -C client/web build`; 安卓按 `AGENTS.md` 第 5 节构建, 界面改动附电脑与手机宽度截图。
+- 改了 `cli/` 或核心 skill: `cd cli && pnpm test`。
 
 ## 按层加跑
 

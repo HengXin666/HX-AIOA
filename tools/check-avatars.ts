@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 
 // 头像核对 (#394, #462, #469): 两端头像只走 KitAvatar, 兜底只有协议定的中性图形 (FACE_GLYPH / PLACE_GLYPH); 首字, 别的人形 / 机器人 / 齿轮 / 文件夹图标, 灰圆, 按哈希配吉祥物都不许回来;
 // KitAvatar 必须给 face, 画人只经 PersonAvatar(uid) / PersonFace(uid) (按 uid 取账号头像)。
-// 由 npm run check:kit 调用; --self-test 用埋好的反例自测守卫本身; --rev <提交> 扫那个提交的代码 (证明守卫抓得到当时的错)。
+// 由 pnpm run check:kit 调用; --self-test 用埋好的反例自测守卫本身; --rev <提交> 扫那个提交的代码 (证明守卫抓得到当时的错)。
 export const WEB_SCOPE = "client/web/src";
 export const ANDROID_SCOPES = ["client/android/ui/src", "client/android/app/src", "client/android/gallery/src"];
 // 唯一允许画头像的件

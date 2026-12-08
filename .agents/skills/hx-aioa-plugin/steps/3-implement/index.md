@@ -8,7 +8,7 @@
 | L1 客户端扩展点 | `impl/client.md` |
 | L2a 服务端代码 | `impl/server.md` |
 | L3 群 Agent | `impl/agent.md` |
-| 任何界面 (views, mounts 插槽) | `impl/ui.md` (组件目录, 写法, 插槽, 图标; 由 `npm run gen:ui-docs` 生成) |
+| 任何界面 (views, mounts 插槽) | `impl/ui.md` (组件目录, 写法, 插槽, 图标; 由 `pnpm run gen:ui-docs` 生成) |
 
 ## 产物
 

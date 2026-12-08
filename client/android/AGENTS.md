@@ -28,7 +28,7 @@
 | 用途 | 组件 | 文件 |
 | --- | --- | --- |
 | 页面与插件渲染 (首选) | AIOA Kit: `KitPage` `KitBackdrop` `KitBrandMark` `KitBlock` `KitFold` `KitTabs` `KitStats` `KitFacts` `KitRowGroup` `KitRow` `KitTree` `KitNotice` `KitQuiet` `KitSteps` `KitActions` `KitForm` `KitText` `KitTable` `KitMedia` `KitLink` (目录 `protocol/src/v1/ui-kit.ts`, 两端同名; 参数类型 `KitTone` `KitFact` `KitStat` `KitTag` `KitTab` `KitButton` `KitField` `KitNode`); `KitBackdrop` 只在 `KitPage` 页头 | `AioaKit.kt`, `AioaKitMore.kt`, `AioaKitBrand.kt`, `AioaKitTypes.kt` |
-| 主题与令牌 | `AioaTheme`, `Aioa.colors` / `Aioa.metrics` / `Aioa.tokens` (深色主色 = `accent`, 第三色 `tertiary`; 安卓 12+ 由 `Appearance.dynamic` = `DynamicPalette` 跟系统 Monet); 形状 / 尺寸 / 动效 `AioaShape` / `AioaSize` / `AioaMotion` (规范 `docs/design/ui-spec/android-components.md`, 不再写数字圆角); 默认主题 `Minimal`, 色板 `Graphite` / `MatColor` / `LiuliColor`, 语义令牌 `ThemeToken`, 取色 `Aioa.colors[token]`, 语气 `KitTone` (tone 表, 与 Web 同表, #499) 与主题插件旧名表 `THEME_LEGACY` 由 `design/theme.json` 生成 (`npm run gen:theme`, #230), 端内不另写 `KitTone`; `Tokens.kt` `Liuli.kt` `ChartPalette.kt` 不写色值也不直接取 `HxUi` (`npm run check:theme` 守); 主题插件 `ThemeOverride.of` 经 `paletteTokens` 展开 (契约 1.1 语义令牌名直接用, 1.0 旧名经 `THEME_LEGACY`, `surface` = 卡片 + 浮层, 同 Web), 合成顺序 `themed` 与协议 `composeTheme` 读同一份用例 `protocol/fixtures/theme/compose.json` (`ThemeComposeTest`) | `Tokens.kt`, `ThemeTokens.kt`, `Spec.kt` |
+| 主题与令牌 | `AioaTheme`, `Aioa.colors` / `Aioa.metrics` / `Aioa.tokens` (深色主色 = `accent`, 第三色 `tertiary`; 安卓 12+ 由 `Appearance.dynamic` = `DynamicPalette` 跟系统 Monet); 形状 / 尺寸 / 动效 `AioaShape` / `AioaSize` / `AioaMotion` (规范 `docs/design/ui-spec/android-components.md`, 不再写数字圆角); 默认主题 `Minimal`, 色板 `Graphite` / `MatColor` / `LiuliColor`, 语义令牌 `ThemeToken`, 取色 `Aioa.colors[token]`, 语气 `KitTone` (tone 表, 与 Web 同表, #499) 与主题插件旧名表 `THEME_LEGACY` 由 `design/theme.json` 生成 (`pnpm run gen:theme`, #230), 端内不另写 `KitTone`; `Tokens.kt` `Liuli.kt` `ChartPalette.kt` 不写色值也不直接取 `HxUi` (`pnpm run check:theme` 守); 主题插件 `ThemeOverride.of` 经 `paletteTokens` 展开 (契约 1.1 语义令牌名直接用, 1.0 旧名经 `THEME_LEGACY`, `surface` = 卡片 + 浮层, 同 Web), 合成顺序 `themed` 与协议 `composeTheme` 读同一份用例 `protocol/fixtures/theme/compose.json` (`ThemeComposeTest`) | `Tokens.kt`, `ThemeTokens.kt`, `Spec.kt` |
 | 文字 | `Text` (单行, 等宽数字), `Paragraph` (多行) | `Card.kt`, `States.kt` |
 | 图标 | `Icon(name, tint, size)` (lucide 名) | `Icons.kt`, `LucideIcons.kt` |
 | 分组列表 (存量页面的写法; 新页面区块与插件界面先用上一行的 Kit 件, `KitRowGroup` / `KitRow` 就是它们的封装) | `HomeSection` (小标题 + 一组), `ListGroup` (只要那张描边圆角卡), `HomeRow` (一行: lead / 标题 / 次行 `subLines` / 右侧 `end` / 下方 `extra`, 行间 `divider`), `SectionTitle`, `Hairline` (分隔线, 缩进用 padding), `Glyph` (行首图标块; 内容不是图标时用底座 `GlyphBox`) | `HomeBlocks.kt` |
@@ -71,7 +71,7 @@
 
 | 规则 | 谁在守 |
 | --- | --- |
-| `KitAvatar` 必须说明画什么, 漏传不能等于 "画人形" (#469) | 类型: `KitAvatar(seed, size, face: Face)` 没有默认值; 头像核对 (`tools/check-avatars.ts`, `npm run check:kit`, CI `头像核对` / `安卓构建`) 报 "KitAvatar(..) 没给 Face" |
+| `KitAvatar` 必须说明画什么, 漏传不能等于 "画人形" (#469) | 类型: `KitAvatar(seed, size, face: Face)` 没有默认值; 头像核对 (`tools/check-avatars.ts`, `pnpm run check:kit`, CI `头像核对` / `安卓构建`) 报 "KitAvatar(..) 没给 Face" |
 | App 里画人只经 `PersonFace(uid)` / `SelfAvatar`, 按 uid 取账号头像 (#469) | 头像核对: `app/src` 里 `Face.Person(` 只许在 `ui/chat/Senders.kt` / `Avatars.kt`, 报错写明改用哪个 |
 | 聊天室每条消息由 App 给头像, 含自己的 (#462 #469) | 类型: `ChatRoomHandler.avatar` 无默认实现且返回非空; 测试 `HomeAvatarTest` "聊天室里自己和别人的消息都画账号头像" |
 | 有账号头像画头像, 没设才画中性人形 (#462) | 测试 `HomeAvatarTest` "人有账号头像画头像_没设才画人形" |
@@ -82,7 +82,7 @@
 
 - 琉璃 = qqnt-liuli-theme main 分支 1:1 (用户 2026-12-04: "直接用他们的"), 规范 `docs/design/ui-spec/liuli.md`。以主题的有效规则为准: 后加载的 `layout.css` / `lists.css` 覆盖 `liuli.css` / `input-bar.css` 的旧配方, 旧配方不抄。改琉璃件先在主题里找到对应规则与行号, 写进注释。
 - 材质比主题通透 (用户 2026-12-04 "感觉可以再透一点"): 底 α 0.34 (主题 0.5), 胶囊 0.5 (主题 0.82), 对话框 0.74, 搜索 0.78, 饱和 1.8; 亮壁纸由 `liuliFloor` 自动加厚, `LiuliContrastTest` 守字的对比度。偏离表见 `docs/design/ui-spec/liuli.md` 第 5 节。要再调透明度只改 `Liuli.kt` 里的底与档差, 别按页面加数。
-- 材质只有一处 (#281): α, 模糊, 饱和, 薄涂与遮罩的数字只写在 `Liuli.kt` (`LiuliWeight` 档 + `Liuli` 常量), `Modifier.glass` / `aioaOverlay` 也经它; 页面只用 Kit 件或 `Modifier.liuli` / `liuliWash` 选档。`npm run check:kit` 的琉璃守卫: app / gallery 里直接用 Haze, `background(色.copy(alpha))`, material3 容器 (Surface Card AlertDialog ModalBottomSheet DropdownMenu ...), `Color(0x...)` 都报错, 存量见 `docs/design/ui-spec/liuli-audit.md`。
+- 材质只有一处 (#281): α, 模糊, 饱和, 薄涂与遮罩的数字只写在 `Liuli.kt` (`LiuliWeight` 档 + `Liuli` 常量), `Modifier.glass` / `aioaOverlay` 也经它; 页面只用 Kit 件或 `Modifier.liuli` / `liuliWash` 选档。`pnpm run check:kit` 的琉璃守卫: app / gallery 里直接用 Haze, `background(色.copy(alpha))`, material3 容器 (Surface Card AlertDialog ModalBottomSheet DropdownMenu ...), `Color(0x...)` 都报错, 存量见 `docs/design/ui-spec/liuli-audit.md`。
 - 只做暗色, 不做亮色; 设置项写死主题默认值。
 - 无光条 (未读左缘光条不做)。品牌微光 (0 0 10 brand 0.15) 只照主题出现在停靠卡, 浮层, 未读角标, 选中行与输入卡聚焦, 别处不加; 胶囊 (岛) 只有 `--ll-shadow`。
 - 主题比触控规范小的行 (菜单 34, 分段 26) 保留 48 / 32。

@@ -17,14 +17,14 @@
 | 私有源 `<id>/server/test/*.test.ts` | 单测, 用 `node:test` |
 | 宿主接口 | 只经 `@hx-aioa/server/sdk` 引入 (`server/src/plugins/sdk/exports.ts`), 不直接引内核文件; 不够用时在那里加导出 |
 | 测试夹具 | `@hx-aioa/server/testing` (`hub()`, `row()`, `memSql()`, `expectView()`) |
-| 插件界面 (#214) | 声明了 `contributes.views` 的插件, 单测必须对每个界面调用 `expectView` (挂插槽的带 `slot`), `npm run test:private` 先查这一条; 组件目录与写法见 `docs/api/plugin-ui.md` |
+| 插件界面 (#214) | 声明了 `contributes.views` 的插件, 单测必须对每个界面调用 `expectView` (挂插槽的带 `slot`), `pnpm run test:private` 先查这一条; 组件目录与写法见 `docs/api/plugin-ui.md` |
 | 协议 | 用 `@hx-aioa/protocol` 的公开常量与类型; 插件自己的私有常量留在私有源 |
 
 只有清单的私有插件 (如 hxoa, 云 Agent, 代码仍在主仓) 不受影响, 生成时跳过。
 
 ## 生成
 
-`npm run gen:private` (`tools/private-plugins.ts`, `postinstall` 也跑):
+`pnpm run gen:private` (`tools/private-plugins.ts`, `postinstall` 也跑):
 
 1. 找私有源: 环境变量 `AIOA_PRIVATE_PLUGINS` (目录, 逗号分隔), 不设就是 `private/` 下的每个目录。
 2. 校验每个 `"server": true` 的插件: 目录名等于 id, 有入口, 写了 tenancy, 跨源不重复。
@@ -33,12 +33,12 @@
 
 `private/`, `server/src/private/` 与生成的协议文件都在 `.gitignore`。没有私有源时生成空表, 公开构建与原来一样。登记表与 `L2A_PLUGINS` 对不上时 `tsc` 报错 (`satisfies Record<L2aPlugin, ...>`)。
 
-本地: 把私有源克隆到 `private/<名字>` (或设 `AIOA_PRIVATE_PLUGINS`), 跑 `npm run gen:private && npm run typecheck && npm run test:private`。改私有源后要重新生成, 挂载目录是拷贝。
+本地: 把私有源克隆到 `private/<名字>` (或设 `AIOA_PRIVATE_PLUGINS`), 跑 `pnpm run gen:private && pnpm run typecheck && pnpm run test:private`。改私有源后要重新生成, 挂载目录是拷贝。
 
 ## CI 与部署
 
 - 主仓 `plugins.yml` 的 `private` 任务: 用 `tools/fixtures/private-plugins` 当私有源, 生成, 类型检查, 跑夹具单测, 证明链路可用; 不需要任何密钥。
-- `deploy.yml`: 配了仓库 secret `PRIVATE_PLUGINS_KEY` (私有源的只读 deploy key) 时把私有源拉到 `private/plugins`, `npm ci` 时生成, 再跑 `npm run test:private`, 类型检查, 部署。没配时跳过, 照常部署公开部分。
+- `deploy.yml`: 配了仓库 secret `PRIVATE_PLUGINS_KEY` (私有源的只读 deploy key) 时把私有源拉到 `private/plugins`, `pnpm install --frozen-lockfile` 时生成, 再跑 `pnpm run test:private`, 类型检查, 部署。没配时跳过, 照常部署公开部分。
 - 私有源 CI: 拉主仓, `AIOA_PRIVATE_PLUGINS` 指向自己, 生成, 类型检查, 单测, 市场检查 (`check-plugins --all`)。
 
 ## 保密边界

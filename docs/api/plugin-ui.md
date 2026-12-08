@@ -1,6 +1,6 @@
 # 插件界面: 组件目录, 插槽与写法
 
-> 本文件由 `npm run gen:ui-docs` 从 `protocol/src/v1/ui-kit.ts` 与 `ui-slots.ts` 生成, 不要手改。设计见 `docs/design/ui-kit.md` (#214)。
+> 本文件由 `pnpm run gen:ui-docs` 从 `protocol/src/v1/ui-kit.ts` 与 `ui-slots.ts` 生成, 不要手改。设计见 `docs/design/ui-kit.md` (#214)。
 
 > 想先看效果: 在插件市场装 **组件库** (`hengxin666.kit`), 打开 插件页面 → 组件库, 每个件都用假数据在你的设备与主题下真画一遍 (#219)。
 

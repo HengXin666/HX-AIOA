@@ -14,7 +14,7 @@ const OUT = resolve(process.argv[2] ?? join(tmpdir(), "theme-palette"));
 const BROWSER = process.env.CHROMIUM ?? "chromium";
 const read = (p) => JSON.parse(readFileSync(join(ROOT, p), "utf8"));
 const theme = read("design/theme.json");
-const hx = read("node_modules/@hx/ui/dist/tokens.json");
+const hx = read("client/web/node_modules/@hx/ui/dist/tokens.json");
 const skin = read("design/hx-ui.lock.json").skin;
 const tokens = Object.keys(theme.tokens).filter((k) => !k.startsWith("$"));
 const kebab = (t) => t.replace(/[A-Z0-9]/g, (c) => `-${c.toLowerCase()}`);
@@ -25,7 +25,7 @@ const panels = skins.flatMap((s) => MODES.map((m) => {
   const cells = tokens.map((t) => `<div class="cell"><i style="background:var(--sem-${kebab(t)})" data-t="${t}"></i><span>${t} <b></b></span></div>`);
   return `<div class="panel ${m}" data-theme="${s}" data-key="${s}.${m}"><h3>web ${s} ${m}</h3>${cells.join("")}</div>`;
 }));
-const html = `<!doctype html><html><head><meta charset="utf-8">${css("node_modules/@hx/ui/dist/styles/theme.css")}${css("client/web/src/theme.gen.css")}
+const html = `<!doctype html><html><head><meta charset="utf-8">${css("client/web/node_modules/@hx/ui/dist/styles/theme.css")}${css("client/web/src/theme.gen.css")}
 <style>body{margin:0;padding:6px;background:#808080;font:11px monospace}.panel{display:inline-block;vertical-align:top;margin:4px;padding:8px;width:220px;background:var(--sem-background);color:var(--sem-text)}
 h3{margin:0 0 4px;font-size:11px}.cell{display:flex;align-items:center;gap:6px;height:22px}i{display:block;width:40px;height:18px}#out{display:none}</style></head><body>${panels.join("")}
 <pre id="out"></pre><script>

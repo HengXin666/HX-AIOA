@@ -33,7 +33,7 @@ if (process.argv[1]?.endsWith("gen-prompts.ts")) {
   ]) {
     if (!process.argv.includes("--check")) writeFileSync(out, text);
     else if (readFileSync(out, "utf8") !== text) {
-      console.error(`${out} 不是最新, 运行 npm run gen:prompts`);
+      console.error(`${out} 不是最新, 运行 pnpm run gen:prompts`);
       process.exitCode = 1;
     }
   }

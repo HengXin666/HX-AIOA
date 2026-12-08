@@ -1,6 +1,6 @@
 # 琉璃审计: 材质之外拼出来的玻璃 / 半透明 / 表面 (#281)
 
-琉璃 = 一种材质 (acrylic tint 0.34, blur 18, saturate 1.8, 不描边; 比主题通透, 偏离见 liuli.md 第 5 节), 各档只调 α 与模糊, 数字只在 `client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit/Liuli.kt`。页面只经 Kit 件取材质。弹出物用哪一档只在 `OverlayTier` (`Overlay.kt`)。本文记材质收口到 `Liuli.kt` 的经过与守卫现状 (`npm run check:kit` 的琉璃守卫)。
+琉璃 = 一种材质 (acrylic tint 0.34, blur 18, saturate 1.8, 不描边; 比主题通透, 偏离见 liuli.md 第 5 节), 各档只调 α 与模糊, 数字只在 `client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit/Liuli.kt`。页面只经 Kit 件取材质。弹出物用哪一档只在 `OverlayTier` (`Overlay.kt`)。本文记材质收口到 `Liuli.kt` 的经过与守卫现状 (`pnpm run check:kit` 的琉璃守卫)。
 
 ## 材质与档位 (唯一来源)
 
@@ -38,7 +38,7 @@ Kit 里留下的, 不算材质:
 
 ## 页面与画廊 (已迁完)
 
-2026-12-04 `main` 上 `npm run check:kit` 的琉璃守卫在 app (`client/android/app/src/main/java`) 与画廊 (`client/android/gallery/src`) 报 0 处, Kit 里的模糊 / acrylic 守卫也是 0 处; 守卫是硬错误, 新代码不能再引入这四类 (Haze 直用, `background(色.copy(alpha))`, material3 容器, `Color(0x…)`)。原先的 69 (app) + 97 (画廊) 处已全部换成 Kit 件, 逐行表删掉, 历史见 #281 的 PR。
+2026-12-04 `main` 上 `pnpm run check:kit` 的琉璃守卫在 app (`client/android/app/src/main/java`) 与画廊 (`client/android/gallery/src`) 报 0 处, Kit 里的模糊 / acrylic 守卫也是 0 处; 守卫是硬错误, 新代码不能再引入这四类 (Haze 直用, `background(色.copy(alpha))`, material3 容器, `Color(0x…)`)。原先的 69 (app) + 97 (画廊) 处已全部换成 Kit 件, 逐行表删掉, 历史见 #281 的 PR。
 
 `BusRoot.kt` / 画廊里的 `rememberGlassState` + `glassBackdrop` 是登记取样源, 允许。
 

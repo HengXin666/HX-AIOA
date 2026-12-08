@@ -93,20 +93,20 @@ Web / 平板 ──WebSocket──┐
 需要 Node.js 22+ 和一个 Cloudflare 账号。
 
 ```bash
-npm install
-npm run typecheck
+pnpm install
+pnpm run typecheck
 
-# 服务端 (先 npx wrangler login)
+# 服务端 (先 pnpm exec wrangler login)
 cd server
-npx wrangler secret put AUTH_TOKEN
-npx wrangler deploy
+pnpm exec wrangler secret put AUTH_TOKEN
+pnpm exec wrangler deploy
 ```
 
 ```bash
 # Web 端 (部署时随服务端发布, 本地开发见 docs/client/web/dev.md)
 cd client/web
 cp .env.example .env.local   # 填一个服务端地址, 开发时 /api 转发过去
-npm run dev
+pnpm run dev
 ```
 
 ```bash
@@ -155,8 +155,8 @@ node tools/bench.mjs --url https://你的域名 --token xxx --count 50
 - 提交格式 `type(scope): 描述`, 类型见 [`.github/commit-convention.yml`](.github/commit-convention.yml)
 
 ```bash
-npm run typecheck   # protocol + server + web
-npm test            # 服务端单测
-npm run check:kit   # AIOA Kit 两端齐全, 插件界面文档最新
-npm run e2e:agent   # Agent GUI e2e
+pnpm run typecheck   # protocol + server + web
+pnpm test            # 服务端单测
+pnpm run check:kit   # AIOA Kit 两端齐全, 插件界面文档最新
+pnpm run e2e:agent   # Agent GUI e2e
 ```

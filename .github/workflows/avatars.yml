@@ -16,13 +16,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: npm
+          cache: pnpm
       - run: node --experimental-strip-types tools/check-avatars.ts --self-test
       - run: node --experimental-strip-types tools/check-avatars.ts
       # Web 头像件: 没图时是吉祥物图, 不写字, 与安卓同一个哈希
-      - run: npm ci
+      - run: pnpm install --frozen-lockfile
       - run: node --import tsx src/ui/kit/avatar.check.tsx
         working-directory: client/web

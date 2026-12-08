@@ -14,8 +14,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const KIT = "client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit";
 const P = {
   theme: "design/theme.json",
-  hxTokens: "node_modules/@hx/ui/dist/tokens.json",
-  hxComponents: "node_modules/@hx/ui/dist/components.json",
+  hxTokens: "client/web/node_modules/@hx/ui/dist/tokens.json",
+  hxComponents: "client/web/node_modules/@hx/ui/dist/components.json",
   lock: "design/hx-ui.lock.json",
   webPkg: "client/web/package.json",
   css: "client/web/src/theme.gen.css",
@@ -313,7 +313,7 @@ function context() {
 function check(theme, ctx, files) {
   const errs = [...lockErrors(ctx.hx.lock, ctx.hx.webPkg, ctx.hx.tokens), ...validate(theme, ctx)];
   if (errs.length) return errs;
-  for (const [p, text] of Object.entries(render(theme, ctx.hx))) if (files.get(p) !== text) errs.push(`${p} 不是最新, 运行 npm run gen:theme`);
+  for (const [p, text] of Object.entries(render(theme, ctx.hx))) if (files.get(p) !== text) errs.push(`${p} 不是最新, 运行 pnpm run gen:theme`);
   errs.push(...compareErrors(compareRows(theme, ctx.hx.tokens, ctx.hx.lock.skin)));
   return [...errs, ...lint(files, ctx.webVars)];
 }
@@ -330,7 +330,7 @@ function selfTest(theme, ctx, files) {
     ["生成物过期", (t, f) => f.set(P.webTs, f.get(P.webTs) + "\n"), "不是最新"],
     ["HX-UI 生成物过期", (t, f) => f.set(P.hxKt, f.get(P.hxKt) + "\n"), "HxUiTokens.kt 不是最新"],
     ["锁版本与 Web 依赖不一致", withHx((hx) => (hx.lock.version = "2.3.0")), "client/web/package.json 的 @hx/ui"],
-    ["装上的 HX-UI 不是锁定版本", withHx((hx) => (hx.tokens.version = "2.3.0")), "运行 npm install"],
+    ["装上的 HX-UI 不是锁定版本", withHx((hx) => (hx.tokens.version = "2.3.0")), "运行 pnpm install"],
     ["Web 指向不存在的 HX-UI 变量", (t) => (t.web.vars.card = ["--crad"]), "--crad 不是 HX-UI 的变量"],
     ["皮肤覆盖不存在的 HX-UI 变量", (t) => (t.web.skins.ink.dark["--bakground"] = "#000"), "--bakground 不是 HX-UI 的变量"],
     ["安卓指向不存在的 HX-UI 变量", (t) => (t.android.light.border = "hx.boder"), "hx.boder 不是 HX-UI 的变量"],

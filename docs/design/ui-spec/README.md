@@ -19,7 +19,7 @@
 
 ## 2. 令牌
 
-两端的颜色令牌现在由 `design/theme.json` 经 `npm run gen:theme` 生成 (#230)。下表是调研时 HX-UI `next/src/styles/theme.css` (OKLCH) 与当时安卓令牌的对照。
+两端的颜色令牌现在由 `design/theme.json` 经 `pnpm run gen:theme` 生成 (#230)。下表是调研时 HX-UI `next/src/styles/theme.css` (OKLCH) 与当时安卓令牌的对照。
 
 | 令牌 | 浅色 | 深色 | 调研时 (旧 design/tokens.json) |
 | --- | --- | --- | --- |

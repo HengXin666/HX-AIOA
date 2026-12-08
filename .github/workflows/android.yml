@@ -58,16 +58,18 @@ jobs:
         with:
           python-version: "3.12"
 
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+          cache: pnpm
 
       # 头像只走 KitAvatar, 兜底只有仓库吉祥物图 (#394); 守卫先自测再扫全仓
       # 主题令牌 (#230): design/theme.json 与锁定的 HX-UI (design/hx-ui.lock.json, 与 Web 同版本 #498) 生成两端令牌; 生成物最新, 只指向存在的 HX-UI 变量, 端内不手写主题覆盖
       - name: 核对主题令牌
         run: |
-          npm ci --ignore-scripts
-          npm run check:theme
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm run check:theme
 
       - name: 头像核对
         run: |

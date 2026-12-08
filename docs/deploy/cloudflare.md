@@ -2,7 +2,7 @@
 
 服务端部署到 Cloudflare, 域名 `aioa.woa.qzz.io`。支持两种方式:
 
-- **本地手动**: 在 `server/` 下 `npm run deploy` (需要本机已 `wrangler login`)。
+- **本地手动**: 在 `server/` 下 `pnpm run deploy` (需要本机已 `wrangler login`)。
 - **GitHub Actions 手动触发**: 打开 Actions 页运行 "服务端部署", 点一下就跑一次 `wrangler deploy`, 本机无需登录 CF。
 
 ## 一次性配置
@@ -40,8 +40,8 @@ Worker 的运行时密钥 (`AUTH_TOKEN` / `MIPUSH_APP_SECRET` 等) **不是**部
 
 ## 部署后会做什么
 
-1. `npm ci` 安装依赖
-2. `npm run typecheck` 类型检查
+1. `pnpm install --frozen-lockfile` 安装依赖
+2. `pnpm run typecheck` 类型检查
 3. 校验 `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` 存在
 4. `wrangler deploy` 部署 Worker 并绑定自定义域名
 

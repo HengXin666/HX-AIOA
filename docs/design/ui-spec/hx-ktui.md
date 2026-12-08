@@ -318,15 +318,15 @@ client/android/
 2. 变体用生成的 `Hx*Variant`, `when` 穷尽。
 3. 画廊: `gallery/` 的 `Page` 枚举 (`Pages.kt`) 里有对应模块页 ("HX-KTUI 基础件" 等), 列出全部变体与状态 (默认 / 按下 / 禁用 / 加载 / 错误)。
 4. 截图测试: `ui/src/desktopTest` 下亮暗各一张 (Roborazzi, 手机宽度), 跑 `./gradlew :ui:desktopTest -PdesktopOnly=true` 通过; 纯函数 (diff, ansi, 布局算法, 日期) 有单测。
-5. 登记: `client/android/AGENTS.md` 白名单表加一行 (新旧名并列), 本文对照表状态改为 "有"; 若进插件目录, 先改 `protocol/src/v1/ui-kit.ts` 并跑 `npm run gen:ui-docs` 与 `npm run check:kit`。
+5. 登记: `client/android/AGENTS.md` 白名单表加一行 (新旧名并列), 本文对照表状态改为 "有"; 若进插件目录, 先改 `protocol/src/v1/ui-kit.ts` 并跑 `pnpm run gen:ui-docs` 与 `pnpm run check:kit`。
 6. 迁移: 该件替代的 M3 / 私有实现在 App 里的存量数下降, 并进阶段 0 建的 M3 件棘轮 (只减不增)。
 
 ### 4.3 路线图
 
 **阶段 0: 基建 (S 到 M)**
 
-- 内容: `HxComponents.kt` 生成 + 对照表校验测试; 画廊 "HX-KTUI" 分组与截图测试模板; M3 件棘轮: 现在 `npm run check:kit` 只数写死颜色 / 字号 / 圆角 (`design/ui-debt.json`), `LayoutLintTest` 只查行内半权重占位, 都不数 M3 件, 要在 `tools/check-kit.ts` 的安卓规则里加上 `material3` 的 `DropdownMenu` / `OutlinedTextField` / `DatePicker` / `TimePicker` 与 `android.widget.Toast`; 动效 token 按 `motion.md` 第 6.2 节收进同一处并接 `LocalHxReduceMotion`。
-- 验收: HX-UI 加一个组件时本仓库测试失败并指出缺哪一行; 画廊出现空的 HX-KTUI 分组页; 页面新增一处上述 M3 件时 `npm run check:kit` 失败; 减弱动效打开时 `Springs` 各档无回弹, `pressable` 与进场动画不再位移 (桌面单测断言取到的 spec)。
+- 内容: `HxComponents.kt` 生成 + 对照表校验测试; 画廊 "HX-KTUI" 分组与截图测试模板; M3 件棘轮: 现在 `pnpm run check:kit` 只数写死颜色 / 字号 / 圆角 (`design/ui-debt.json`), `LayoutLintTest` 只查行内半权重占位, 都不数 M3 件, 要在 `tools/check-kit.ts` 的安卓规则里加上 `material3` 的 `DropdownMenu` / `OutlinedTextField` / `DatePicker` / `TimePicker` 与 `android.widget.Toast`; 动效 token 按 `motion.md` 第 6.2 节收进同一处并接 `LocalHxReduceMotion`。
+- 验收: HX-UI 加一个组件时本仓库测试失败并指出缺哪一行; 画廊出现空的 HX-KTUI 分组页; 页面新增一处上述 M3 件时 `pnpm run check:kit` 失败; 减弱动效打开时 `Springs` 各档无回弹, `pressable` 与进场动画不再位移 (桌面单测断言取到的 spec)。
 
 **阶段 1: P0 基础件与浮层 (约 2 周)**
 

@@ -4,7 +4,7 @@
 
 ## 1. 前提
 
-服务端需要两个 secret (`npx wrangler secret put <名字>`):
+服务端需要两个 secret (`pnpm exec wrangler secret put <名字>`):
 
 - `AUTH_TOKEN`: 客户端令牌, 也是管理数据源的凭证。
 - `TOKEN_SECRET`: 用来派生每把 key 的 Webhook Secret。没有它就无法做 GitHub 验签, 只能退回在地址里带 `?key=`。
@@ -38,7 +38,7 @@ App 的 GitHub 页面展示每个仓库的 stars, 开放 PR / Issue, 最近推�
 1. 打开 GitHub Settings → Developer settings → Fine-grained personal access tokens → Generate new token。
 2. Repository access 选要展示的仓库 (或 All repositories)。
 3. Repository permissions 只给只读: Metadata, Contents, Issues, Pull requests, Actions 都选 Read-only, 其余保持 No access。
-4. 写进服务端: `npx wrangler secret put GITHUB_TOKEN`; 用 CI 部署的话, 在仓库 Settings → Secrets 里加 `AIOA_GITHUB_TOKEN`, 部署时会同步为 Worker 的 `GITHUB_TOKEN` (没配就跳过)。
+4. 写进服务端: `pnpm exec wrangler secret put GITHUB_TOKEN`; 用 CI 部署的话, 在仓库 Settings → Secrets 里加 `AIOA_GITHUB_TOKEN`, 部署时会同步为 Worker 的 `GITHUB_TOKEN` (没配就跳过)。
 5. 在 App 里点 "同步", 或调用 `POST /api/v1/github/sync`。
 
 令牌只放 secret, 不要写进仓库或 App。
@@ -101,7 +101,7 @@ curl -s -X POST "$WEBHOOK_URL?key=$KEY" -H "Content-Type: application/json" \
 ```bash
 cd server
 printf 'AUTH_TOKEN=test-owner-token\nTOKEN_SECRET=test-token-secret\n' > .dev.vars   # 已在 .gitignore, 不要提交
-npx wrangler dev --port 8787
+pnpm exec wrangler dev --port 8787
 
 # 另开终端, 在仓库根目录
 AIOA_SERVER=http://127.0.0.1:8787 AIOA_TOKEN=test-owner-token node tools/e2e-github.mjs

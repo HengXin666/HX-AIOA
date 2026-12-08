@@ -27,7 +27,7 @@ client/web/              Web 端源码 (React + HX-UI), 构建产物 client/web/
 server/public/           现有静态资源 (install.sh, probe*.mjs, hxaioa.mjs)
 ```
 
-部署流程 (`deploy.yml`) 在 `wrangler deploy` 前多一步: `npm run build -w client/web`, 把 `dist/` 拷进 `server/public/` (与探针脚本同一目录, 文件名不冲突, CI 检查)。一次部署同时发服务端与页面, 版本天然一致。
+部署流程 (`deploy.yml`) 在 `wrangler deploy` 前多一步: `pnpm -C client/web build`, 把 `dist/` 拷进 `server/public/` (与探针脚本同一目录, 文件名不冲突, CI 检查)。一次部署同时发服务端与页面, 版本天然一致。
 
 路由用 hash (`/#/`, `/#/c/<群>`, `/#/settings`), 不用 SPA 回退 (W1 实现时定):
 
@@ -251,7 +251,7 @@ Recharts 适合静态报表; 实时指标每秒重渲染整张 SVG, 点多时主
 - `update`: 插件要求的构建号高于当前客户端, 显示 "需要更新到 xx", 灰掉该插件的界面贡献, 其余不受影响 (与握手三档同一思路)。
 - `unsupported`: 不在 `clients` 里, 列表里标 "仅安卓 / 仅 Web", 不提供启用到该端的界面入口。
 
-### 8.4 市场 CI (`npm run check:plugins` 加严)
+### 8.4 市场 CI (`pnpm run check:plugins` 加严)
 
 1. 新增或升版本的插件必须写 `clients` 与对应 `engines.<端>`, 否则失败 (存量插件不升版本不追究)。
 2. 能力表: `protocol/src/v1/client-caps.ts` 记录每个端从哪个构建号起支持哪些组件类型 (`todo` `list` `chart`...), 扩展点, 权限 (Web 的 `ui.webview` 是沙箱 iframe)。插件 `space` 里用到的组件类型, `contributes` 的扩展点, 必须在它声明的每个端的最低构建号上都支持, 否则失败并列出缺哪些。

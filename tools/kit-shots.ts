@@ -1,5 +1,5 @@
 // 组件库两端截图 (#219): 每个 Kit 件一张 Web 图一张安卓图, 放 docs/api/plugin-ui/{web,android}/<件名>.png, plugin-ui.md 并排引用
-// 用法: npm run kit:shots [-- --web] [-- --android]; 不给参数两端都截。
+// 用法: pnpm run kit:shots [-- --web] [-- --android]; 不给参数两端都截。
 // Web: 起 vite dev, 用本机 Chromium 无头打开 ?kitshots=<件名>, ImageMagick 裁掉空白; 安卓: 跑 :ui 桌面截图测试 KitGalleryShotsTest。
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -53,7 +53,7 @@ async function web(): Promise<void> {
   const bin = chrome();
   const dir = join(OUT, "web");
   mkdirSync(dir, { recursive: true });
-  const vite = spawn("npx", ["vite", "--port", String(PORT), "--strictPort"], { cwd: "client/web", stdio: "ignore" });
+  const vite = spawn("pnpm", ["exec", "vite", "--port", String(PORT), "--strictPort"], { cwd: "client/web", stdio: "ignore" });
   try {
     const base = `http://localhost:${PORT}/`;
     await waitUp(base);

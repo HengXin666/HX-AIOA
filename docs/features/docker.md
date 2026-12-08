@@ -46,7 +46,7 @@ docker compose 起的容器带这些标签, 探针在 `dk_list` 里读出来:
 - `ComposeView`: 工作目录 + 每个文件的路径和只读代码块 (Web 用 HX-UI `CodeBlock`, yaml 高亮, 可复制下载; 安卓用组件库 `CodeBlock`, 对齐 HX-UI CodeBlock); 读不到的文件是 `KitNotice` 写原因。
 - "进入终端": 跳到终端页 `#/res/term/<主机>/exec/<容器名>`, 新标签 (标题 "主机 · 容器名") 接上后跑 `execCommand` (`docker exec -it <名> sh -c 'command -v bash >/dev/null && exec bash || exec sh'`)。
 - 安卓 `app/.../ui/docker/`: 资源页 "Docker" 一行进入 (只在有开了终端的在线主机时显示), 用状态切整页, 返回关页面 (`MetricsPage` 的 `BackHandler`); 手机列表 → 推入详情 (`DockerPage` 的 `BackHandler` 退回列表), 840dp 起两栏。只用组件库: `KitPage` `SectionTitle` `ListGroup` `HomeRow` `SoftTag` `KitTabs` `KitTable` `KitNotice` `KitQuiet` `StateBody` `HxButton` `ConfirmDialog` `FlatSwitch` `CodeBlock`。"进入终端" 在资源页开终端标签 (`TermTab.init`)。
-- 截图自检: Web `npm run dev -w client/web` 后开 `/?dkmock#/res/docker/nas/a1` (假容器, compose 文件与读不到的文件, 日志); 安卓画廊 "Docker" 页, 截图测试 `KitScreenshotTest.codeBlock`。
+- 截图自检: Web `pnpm -C client/web dev` 后开 `/?dkmock#/res/docker/nas/a1` (假容器, compose 文件与读不到的文件, 日志); 安卓画廊 "Docker" 页, 截图测试 `KitScreenshotTest.codeBlock`。
 
 ## 测试
 

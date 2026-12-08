@@ -26,17 +26,17 @@ issue 按端打标签: `安卓` (`client/android`), `Web` (`client/web`), `后�
 
 写, 改, 审插件 (清单, 扩展点, 服务端插件 SDK, 上架) 先读 skill `.agents/skills/hx-aioa-plugin/SKILL.md`; 插件链路有变化时同一个 PR 更新它。
 
-两端界面先用 AIOA Kit (#214, 设计 `docs/design/ui-kit.md`): 目录 `protocol/src/v1/ui-kit.ts` 是唯一真源, Web `client/web/src/ui/kit` 与安卓 `kit` 包同名实现; 插件界面一律经 `views` + 插槽 `mounts` (`protocol/src/v1/ui-slots.ts`), 不在两端写插件专属界面; 改了目录或插槽后跑 `npm run gen:ui-docs`。
+两端界面先用 AIOA Kit (#214, 设计 `docs/design/ui-kit.md`): 目录 `protocol/src/v1/ui-kit.ts` 是唯一真源, Web `client/web/src/ui/kit` 与安卓 `kit` 包同名实现; 插件界面一律经 `views` + 插槽 `mounts` (`protocol/src/v1/ui-slots.ts`), 不在两端写插件专属界面; 改了目录或插槽后跑 `pnpm run gen:ui-docs`。
 
 界面改动提交前自审, 不等人提醒 (#214), 结果写进提交正文或 issue 评论:
 
-1. 只用 AIOA Kit 与 HX-UI 白名单 (两端 `AGENTS.md`), 没有新增原生控件与写死样式, `npm run check:kit` 通过。
+1. 只用 AIOA Kit 与 HX-UI 白名单 (两端 `AGENTS.md`), 没有新增原生控件与写死样式, `pnpm run check:kit` 通过。
 2. 插件界面只经 `views` + `mounts`, 每个界面的单测调用 `expectView` 且通过; 不在主仓为某个插件 (含私有源插件) 写专属界面或判断插件 id。
 3. 两端一起改; 只改一端时在 issue 里写明原因与另一端的跟进。
 4. 截图与主应用同类页面并排对照 (Web `?pvmock`, 安卓 `PluginViewCompareTest`), 看不出是两套 UI。
-5. 新件或新插槽先登记 `protocol/src/v1/ui-kit.ts` / `ui-slots.ts`, 跑 `npm run gen:ui-docs`, 再写两端实现。
+5. 新件或新插槽先登记 `protocol/src/v1/ui-kit.ts` / `ui-slots.ts`, 跑 `pnpm run gen:ui-docs`, 再写两端实现。
 
-主人私有源的服务端插件 (#207) 构建时挂到 `server/src/private/` (`npm run gen:private`, `npm install` 时也跑), 私有源克隆放 `private/`; 这些目录与生成的 `protocol/src/v1/plugin-l2a-private.ts` 都不进仓库, 契约见 `docs/design/private-plugins.md`。私有源仓库与第三方源模板 (`templates/plugin-index`) 各自带一份 `AGENTS.md`, 写同一套插件与界面规则, 改这里的规则时同步它们。
+主人私有源的服务端插件 (#207) 构建时挂到 `server/src/private/` (`pnpm run gen:private`, `pnpm install` 时也跑), 私有源克隆放 `private/`; 这些目录与生成的 `protocol/src/v1/plugin-l2a-private.ts` 都不进仓库, 契约见 `docs/design/private-plugins.md`。私有源仓库与第三方源模板 (`templates/plugin-index`) 各自带一份 `AGENTS.md`, 写同一套插件与界面规则, 改这里的规则时同步它们。
 
 协议改动必须先改 `protocol/`, 再同步 `server/`, `client/web/`, `client/android/` 中的对应实现 (安卓端在 `proto/Frames.kt`)。
 
@@ -64,18 +64,20 @@ issue 按端打标签: `安卓` (`client/android`), `Web` (`client/web`), `后�
 
 ## 5. 验证命令
 
+包管理只用 pnpm (版本见根 `package.json` 的 `packageManager`), 禁止 `npm install` / `npm ci` / `npx`: pnpm 全局 store 硬链, 多个 worktree 不重复占内存与磁盘; 依赖用 `pnpm add` 加进真正用它的包, 不靠提升, 锁文件只有 `pnpm-lock.yaml`
+
 ```bash
-npm install
-npm run typecheck          # protocol + server + web
-npm test                   # 服务端单测
-npm run test:private       # 挂上的私有源服务端插件单测 (#207), 没挂就跳过
-npm run build -w client/web
-npm run gen:prompts        # 提示词默认正文 (server/src/prompts/*.md, #313) 改了后重新生成 defaults.ts 与探针自带的 tools/probe-agent-prompts-default.mjs, 单测核对是否最新
-npm run check:theme        # 主题令牌 (#230): design/theme.json 与锁定的 HX-UI 经 npm run gen:theme 生成两端令牌; 锁版本 (design/hx-ui.lock.json) 与 Web 的 @hx/ui 一致 (#498), 生成物最新, 只指向存在的 HX-UI 变量, 端内不手写主题覆盖, 安卓 Tokens.kt / Liuli.kt / ChartPalette.kt 不写色值, Web Kit 只用语义令牌, 守卫先自测; check:kit 先跑它
+pnpm install
+pnpm run typecheck          # protocol + server + web
+pnpm test                   # 服务端单测
+pnpm run test:private       # 挂上的私有源服务端插件单测 (#207), 没挂就跳过
+pnpm -C client/web build
+pnpm run gen:prompts        # 提示词默认正文 (server/src/prompts/*.md, #313) 改了后重新生成 defaults.ts 与探针自带的 tools/probe-agent-prompts-default.mjs, 单测核对是否最新
+pnpm run check:theme        # 主题令牌 (#230): design/theme.json 与锁定的 HX-UI 经 pnpm run gen:theme 生成两端令牌; 锁版本 (design/hx-ui.lock.json) 与 Web 的 @hx/ui 一致 (#498), 生成物最新, 只指向存在的 HX-UI 变量, 端内不手写主题覆盖, 安卓 Tokens.kt / Liuli.kt / ChartPalette.kt 不写色值, Web Kit 只用语义令牌, 守卫先自测; check:kit 先跑它
 node tools/ixd-gate.mjs --self-test  # 交互门禁规则自测; 核对某个 PR: GH_TOKEN=$(gh auth token) node tools/ixd-gate.mjs --pr <N> (#502)
-npm run check:kit          # AIOA Kit 两端齐全, 插件界面文档最新, 页面原生控件只减不增 (#214)
+pnpm run check:kit          # AIOA Kit 两端齐全, 插件界面文档最新, 页面原生控件只减不增 (#214)
 node tools/e2e-ctx.mjs     # 外接令牌端到端 (#473): 自己起本地 wrangler dev, 真 CLI 走颁发, @ 触发, 过滤器, 回帖, 吊销
-npm run e2e:agent          # Agent GUI 探针 e2e (假 ACP Agent, 不需要服务端): 主流程, 排队, 运行时语义 (串行, 停止超时, 重启补中断)
+pnpm run e2e:agent          # Agent GUI 探针 e2e (假 ACP Agent, 不需要服务端): 主流程, 排队, 运行时语义 (串行, 停止超时, 重启补中断)
 node tools/e2e-agent-xplat.mjs  # 跨平台 Agent e2e: 回放录制的真 Agent 流量 (经 npm bin / Windows .cmd 包装起); CI agent-xplat.yml 跑三平台, 只在 Agent 相关改动时触发, 录制 / 回放 / 手动触发见 docs/features/agent-gui.md 第 8 节
 ```
 

@@ -68,11 +68,11 @@ HX-AIOA 插件的对外接口总览。写, 改, 审插件都从这里进。一�
 ## 硬规则
 
 - 插件界面只有一条路 (#214): 服务端代码用 SDK 的 `ui` / `recipes` 拼组件树 (`contributes.views`), 要新位置或新页面就挂插槽 (`contributes.mounts`); 不写客户端代码, 不手搓控件, 不拿 text 或 note 拼字符串冒充提示, 字段, 导航。每个界面的单测调用 `expectView`, 告警当错误。
-- 服务端插件只经 `defineServerPlugin` 接入, 内核文件不点名具体插件; 新增一个只动自己的目录, `L2A_PLUGINS` 与 `server/src/plugins/registry.ts` 各一行。私有源的服务端插件不改这两处, 由 `npm run gen:private` 生成登记表, 契约见 `docs/design/private-plugins.md`。
+- 服务端插件只经 `defineServerPlugin` 接入, 内核文件不点名具体插件; 新增一个只动自己的目录, `L2A_PLUGINS` 与 `server/src/plugins/registry.ts` 各一行。私有源的服务端插件不改这两处, 由 `pnpm run gen:private` 生成登记表, 契约见 `docs/design/private-plugins.md`。
 - 清单在运行时强制: 代码里实现的服务, 事件, pipeline, 通道都必须在清单声明, 出网只放行 `net:` 声明的主机。
 - 启用缺依赖, 停用断依赖都返回 409 `plugin_needs_deps`, 不连带开关。
 - 热路径 (门控, pipeline, 事件分发) 不查库, 不新增 DO 跳转, 不在 Hub DO 上挂长连接; 细节见 `references/budget.md`。
-- 插件目录有任何改动就升 `version`, 与 `index.json` 一起改并跑 `npm run build:index`。
+- 插件目录有任何改动就升 `version`, 与 `index.json` 一起改并跑 `pnpm run build:index`。
 - 改界面相关能力要两端对齐, 能力表只登记已发布的构建号。
 - 共享只给真正按资源协作的场景 (几个人一起维护同一份清单, 看板, 分区); 个人数据, 设置, 令牌, 整个插件都不共享。插件不发邀请, 不发通知, 不自己授权, 不自建成员表; 内核共享面板是唯一入口, 细节见 `references/runtime.md` 的 "共享" 一节。
 

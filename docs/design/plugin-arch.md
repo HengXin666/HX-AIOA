@@ -63,7 +63,7 @@
 | 现有两个插件迁移 | 待办 #101 已实现: `todo` → `hengxin666.todo` (api 2, 数据在 pdata 的 `items`), 旧 id 作别名, 群与工作台沿用 `plugin-todo`; 一次性迁移在 Hub 唤醒时一个事务里做完, 旧待办接口转发到 pdata 保留一个大版本; 旧接口按调用者账号判断启用。GitHub 接入 #102 已实现: 内置插件 `hengxin666.github`, 清单 `agent` 可选, 主人启用状态门控接口 / webhook / cron (内存判断), 停用 `purge` 清 `gh_*` 表, 升级迁移为主人启用; 安卓按启用状态显示入口, 收 `plugin_update` 刷新。合并主线后第三个: GitHub 授权 (旧 base 插件 `gh`, 主线 #98) 迁为无 Agent 内置插件 `hengxin666.gh`, 提供 `service:gh.issues`, 待办清单 `optional` 声明它; 待办 pdata 行补上主线的 repo / issue / parent / gh / doneAt 与 hold 状态 |
 | 客户端处理 `plugin_update` / `pdata_sync` 自动刷新 | 安卓: 待办组件按 `pdata_sync` 增量刷新, 停用或撤销待办清空本地副本; 插件市场与详情收到 `plugin_update` 重拉; GitHub 入口按启用显示。Web: 市场页按 `plugin_update` 重拉, 待办按 `pdata_sync` 增量; #176 起命令, 设置, 主题, 聊天呈现也按 `plugin_update` 重拉 `/plugin-contrib` |
 | 管理员 (admin 子号) 的市场列表与安装, 账号启用界面 | 安卓已做: 主人与子号都能看市场; 管理员放行 / 撤销 (高危权限单独确认); 每个账号自己启用 (高危权限单独确认), 单选改选; 安装 Agent 只有主人 (群与 Agent 归主人) |
-| L2a 服务端插件代码, 握手三档, 支持窗口, 开发模式 | 已实现: 清单 `server: true` + `L2A_PLUGINS` 登记, 代码经 `defineServerPlugin` 写在插件自己的目录并在 `server/src/plugins/registry.ts` 登记一行 (#176; 私有源的由 `npm run gen:private` 生成登记, #207), 放行没部署的返回 `plugin_needs_deploy` (白名单变化不触发部署, 新代码走 PR + 部署, 与第 4 节一致); 握手 `pv` 与 `welcome.compat` 四档, 窗口 2 个大版本; 开发模式 `/plugin-dev` (只 L0 / L1 / L3, 只开发者自己可见)。详见 `docs/api/plugins.md` |
+| L2a 服务端插件代码, 握手三档, 支持窗口, 开发模式 | 已实现: 清单 `server: true` + `L2A_PLUGINS` 登记, 代码经 `defineServerPlugin` 写在插件自己的目录并在 `server/src/plugins/registry.ts` 登记一行 (#176; 私有源的由 `pnpm run gen:private` 生成登记, #207), 放行没部署的返回 `plugin_needs_deploy` (白名单变化不触发部署, 新代码走 PR + 部署, 与第 4 节一致); 握手 `pv` 与 `welcome.compat` 四档, 窗口 2 个大版本; 开发模式 `/plugin-dev` (只 L0 / L1 / L3, 只开发者自己可见)。详见 `docs/api/plugins.md` |
 
 ### 实现状态 (市场源)
 
@@ -134,7 +134,7 @@
 
 | 步 | 内容 | 完成标准 |
 | --- | --- | --- |
-| P1 | 清单 v2 类型与校验 (protocol), 旧清单兼容; 市场 CI 校验命名空间与冲突 | `npm run typecheck`; 旧 `todo` 清单校验通过 |
+| P1 | 清单 v2 类型与校验 (protocol), 旧清单兼容; 市场 CI 校验命名空间与冲突 | `pnpm run typecheck`; 旧 `todo` 清单校验通过 |
 | P2 | 白名单 + 账号启用 (Hub 内存 Set, 安装锁与事务, `plugin_update` 推送) | e2e: 启用后立刻可用, 停用后立刻 404, 不部署 |
 | P3 | `pdata` 通用数据层 + 增量同步; `todo` 迁移 | e2e: 409, 墓碑, since 同步 |
 | P4 | Agent 长连收 `plugin_update` 立即换指令; 插件 Agent 改为默认长连 | 改提示词后 Agent 秒级生效, 不用重启 |

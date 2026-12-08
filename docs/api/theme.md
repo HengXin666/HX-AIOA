@@ -1,6 +1,6 @@
 # 主题令牌与主题插件契约
 
-> 由 `tools/gen-theme.mjs` 从 `design/theme.json` 生成, 请勿手改; `npm run check:theme` 核对是否最新。HX-UI 2.16.0, 皮肤 `ink` (两端同一版本, `design/hx-ui.lock.json`)
+> 由 `tools/gen-theme.mjs` 从 `design/theme.json` 生成, 请勿手改; `pnpm run check:theme` 核对是否最新。HX-UI 2.16.0, 皮肤 `ink` (两端同一版本, `design/hx-ui.lock.json`)
 
 ## 规则
 
@@ -34,7 +34,7 @@
 
 ## 主题插件契约 1.1
 
-`core.theme.base` 贡献的 `light` / `dark` 写语义令牌名 (上表可写的那些)。契约 1.0 的名字作为别名照常可用, 展开规则如下; 不是语义令牌名的旧名保留一个版本后废弃, `npm run check:plugins` 会提示改写。同一份里旧名与语义名都写时, 语义名为准
+`core.theme.base` 贡献的 `light` / `dark` 写语义令牌名 (上表可写的那些)。契约 1.0 的名字作为别名照常可用, 展开规则如下; 不是语义令牌名的旧名保留一个版本后废弃, `pnpm run check:plugins` 会提示改写。同一份里旧名与语义名都写时, 语义名为准
 
 | 1.0 的名字 | 落到的语义令牌 | 状态 |
 | --- | --- | --- |

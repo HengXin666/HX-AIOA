@@ -20,7 +20,7 @@
 ## 3. 分层
 
 ```
-L0 令牌      design/theme.json + HX-UI 主题 (颜色, 字号, 圆角, 间距)            唯一来源, npm run gen:theme 生成 Kotlin / CSS / TS
+L0 令牌      design/theme.json + HX-UI 主题 (颜色, 字号, 圆角, 间距)            唯一来源, pnpm run gen:theme 生成 Kotlin / CSS / TS
 L1 Kit 组件  Web client/web/src/ui/kit/   安卓 client/android/ui/.../kit/     同名同义, 目录 protocol/src/v1/ui-kit.ts
 L2 外框      宿主给的 Page / Block / Row 外框, 带 BrandMark 与 Backdrop          插件碰不到
 L3 插件界面  plugin-view 节点 -> L1 组件 (一一对应, 渲染器只做映射)               插件服务端给组件树
@@ -31,7 +31,7 @@ L4 插槽      ui-slots.ts 登记的位置; 清单 contributes.mounts 把界面�
 
 每一项: `id`, 用途, 什么时候用, 不要这样用, Web 导出名, 安卓 Composable 名, 对应的 plugin-view 节点。生成三份东西:
 
-- `docs/api/plugin-ui.md` (插件作者读) 与 skill `hx-aioa-plugin/references/ui.md` (Agent 读), `npm run gen:ui-docs`, CI 核对是否最新。
+- `docs/api/plugin-ui.md` (插件作者读) 与 skill `hx-aioa-plugin/references/ui.md` (Agent 读), `pnpm run gen:ui-docs`, CI 核对是否最新。
 - `tools/check-kit.ts`: 核对两端 kit 都导出了目录里的每一项, 少一边 CI 报错 (两端对齐的硬约束)。
 - SDK `@hx-aioa/server/sdk` 的 `ui.*` 每个函数的 JSDoc 写 "何时用", IDE 与 Agent 补全时直接看到。
 
@@ -118,7 +118,7 @@ L4 插槽      ui-slots.ts 登记的位置; 清单 contributes.mounts 把界面�
 ## 9. 验收
 
 - 主应用页面与插件界面并排截图看不出两套 UI (Web 暗色 1440, 安卓桌面截图)。
-- `tools/check-kit.ts` 两端齐; `npm run gen:ui-docs` 无差异; typecheck, test, Web build, 安卓 `:ui:desktopTest` 通过。
+- `tools/check-kit.ts` 两端齐; `pnpm run gen:ui-docs` 无差异; typecheck, test, Web build, 安卓 `:ui:desktopTest` 通过。
 - 一个只看 skill 与 SDK 的 Agent, 在空白私有仓库里能写出一个带 `app.page` 挂载的插件且 `expectView` 通过 (盲测)。
 
 ## 10. 盲审修订 (第一轮, 2026-12-01)

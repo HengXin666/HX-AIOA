@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@fontsource-variable/noto-sans-sc": "^5.3.1",
-    "@hx-aioa/protocol": "0.1.0",
+    "@hx-aioa/protocol": "workspace:*",
     "@hx/ui": "https://github.com/HengXin666/HX-UI/releases/download/v2.16.0/hx-ui-2.16.0.tgz",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
@@ -37,6 +37,7 @@
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^4.7.0",
     "tailwindcss": "^4.1.0",
+    "tsx": "^4.23.15",
     "vite": "^5.4.11"
   }
 }
