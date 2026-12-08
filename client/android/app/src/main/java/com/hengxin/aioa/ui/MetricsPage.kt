@@ -10,7 +10,12 @@ import androidx.compose.runtime.setValue
 import com.hengxin.aioa.ui.term.AddHostDialog
 import com.hengxin.aioa.ui.term.DeleteHostDialog
 import com.hengxin.aioa.ui.term.setHostAuto
-import com.hengxin.aioa.ui.term.updateHost
+import com.hengxin.aioa.ui.term.sendProbeUpdate
+import com.hengxin.aioa.config.Auth
+import com.hengxin.aioa.config.ConfigStore
+import com.hengxin.aioa.proto.reinstallCommand
+import com.hengxin.aioa.ui.res.ProbeUpdateActions
+import com.hengxin.aioa.ui.settings.ROLE_OWNER
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
@@ -91,7 +96,22 @@ fun MetricsPage(chat: ChatModel, nav: ResNav = ResNav()) {
         return
     }
     val clip = androidx.compose.ui.platform.LocalClipboardManager.current
-    val update: (String) -> Unit = { s -> scope.launch { Capsule.show(updateHost(context, s)) } }
+    // 一键更新 (#488): 单台与全部走同一份进度, 单台发出时再说一句
+    fun send(subjects: List<String>) = subjects.forEach { s ->
+        scope.launch {
+            val err = sendProbeUpdate(context, s)
+            if (err != null) state.updateFailed(s, err)
+            if (subjects.size == 1) Capsule.show(err ?: "已让探针更新, 几秒后重连")
+        }
+    }
+    val updateAll: (List<String>) -> Unit = { subjects -> state.startUpdate(subjects, System.currentTimeMillis()); send(subjects) }
+    val update: (String) -> Unit = { updateAll(listOf(it)) }
+    val owner = androidx.compose.runtime.remember { Auth.load(context)?.role == ROLE_OWNER }
+    val probeUpdate = if (!owner) null else ProbeUpdateActions(
+        update = updateAll,
+        retry = { send(state.retryFailed(System.currentTimeMillis())) },
+        copyReinstall = { copyTo(context, clip, reinstallCommand(ConfigStore.load(context)?.server.orEmpty()), "更新命令") },
+    )
     val auto: (String, Boolean) -> Unit = { s, on -> scope.launch { Capsule.show(setHostAuto(context, s, on)) } }
     // 资源站 (S12): 站根与子页在 ResourceStation 里切, 终端票据, 对话框与 Docker 整页仍在这里
     ResourceStation(
@@ -114,6 +134,7 @@ fun MetricsPage(chat: ChatModel, nav: ResNav = ResNav()) {
             deleteHost = { dropping = it },
             setAuto = auto,
             addSource = nav.addSource,
+            probeUpdate = probeUpdate,
         ),
         nav,
     )
