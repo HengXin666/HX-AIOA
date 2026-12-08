@@ -17,7 +17,7 @@ enum class CloudMode(val wire: String, val tab: String) {
 /** token: 拿外接令牌 (hxc_), 否则拿群密钥 (hxk_); perms 是这种 Agent 的权限上限 (CtxPerm 的 wire); ttlHours: 临时令牌几小时到期, 服务端写死。 */
 enum class AgentKind(val wire: String, val family: AgentFamily, val mode: CloudMode?, val line: String, val token: Boolean, val perms: List<String>, val ttlHours: Int? = null) {
     LOCAL("local", AgentFamily.LOCAL, null, "被 @ 时干活, 用你电脑上的命令行", true, listOf("read", "listen", "send")),
-    CLOUD_USER("cloud-user", AgentFamily.CLOUD, CloudMode.USER, "临时帮你干一件事, 用完就失效", true, listOf("read", "listen", "send"), 4),
+    CLOUD_USER("cloud-user", AgentFamily.CLOUD, CloudMode.USER, "临时帮你干一件事, 用完就失效", true, listOf("read", "listen", "send"), 72),
     CLOUD_POLL("cloud-poll", AgentFamily.CLOUD, CloudMode.POLL, "长期定时看群, 自己接活处理", false, listOf("read", "send"));
 
     /** "本地 Agent" / "云 Agent · 用户触发" (同协议 kindTitle)。 */

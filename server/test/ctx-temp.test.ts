@@ -39,7 +39,7 @@ test("用户触发: 带 listen 也收, 到期按种类表的小时数, 不看 tt
   const r = await t.issue({ kind: "cloud-user", ttlDays: 300 });
   assert.deepEqual(r.grant.perms, ["read", "listen", "send"]);
   const hours = AGENT_KINDS["cloud-user"].ttlHours ?? 0;
-  assert.ok(hours > 0 && hours <= 24, "临时令牌是几小时");
+  assert.ok(hours === 72, "临时令牌默认 72 小时");
   assert.ok(r.grant.expires >= before + hours * HOUR && r.grant.expires <= Date.now() + hours * HOUR);
   const local = await t.issue({ kind: "local" });
   assert.ok(local.grant.expires > Date.now() + 30 * 24 * HOUR, "本地 Agent 仍是长期令牌");

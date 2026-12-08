@@ -7,11 +7,11 @@
 | 种类 (`AgentKind`) | 是什么 | 怎么干活 | 凭据 | 权限上限 |
 | --- | --- | --- | --- | --- |
 | `local` 本地 Agent | 本机命令行: Claude Code, Codex, 反重力, PI, OMP, DSH, Z code 等 | 被 @ 时收触发包 (`hxaioa ctx listen`) | 外接令牌 `hxc_` | read, listen, send |
-| `cloud-user` 云 Agent · 用户触发 | 云端容器里的个人助理 (Hark, Muse, Grok bot 等), 只能发消息指挥 | 临时帮你干一件事: 像本地 Agent 一样在对话里轮询等 @ (`hxaioa ctx listen --poll`), 干完 `hxaioa ctx done` 自己结束 | 临时外接令牌 `hxc_`, 4 小时后失效 | read, listen, send |
+| `cloud-user` 云 Agent · 用户触发 | 云端容器里的个人助理 (Hark, Muse, Grok bot 等), 只能发消息指挥 | 临时帮你干一件事: 像本地 Agent 一样在对话里轮询等 @ (`hxaioa ctx listen --poll`), 干完 `hxaioa ctx done` 自己结束 | 临时外接令牌 `hxc_`, 72 小时后失效 | read, listen, send |
 | `cloud-poll` 云 Agent · 定时巡群 | 同上 | 放养: 它自己的定时任务轮询群消息并处理, 沿用原 "群 Agent" 的全部逻辑 (报到, skill, 自适应定时, 仅推送) | 群密钥 `hxk_`, 长期有效 | 本群写, 可读群列表读 |
 
 - 主人 2026-12-09: 用户触发 "属于现用现取消, 也就是使用临时的 token 去授权。它的核心本质跟本地 Agent 是一样的, 就是主线程去轮询等待消息"; 定时巡群 "这类账号的定位就是'我再也不登录这个账号'", 所以群密钥长期有效, 逻辑不动。
-- 结束用户触发的云 Agent: Agent 自己 `hxaioa ctx done` (`DELETE /api/v1/ctx/me`), 或主人在群资料 "读这个群的 Agent" 里点 结束; 到 4 小时服务端也会让令牌失效 (`ttlHours`, 不看 `ttlDays`)。
+- 结束用户触发的云 Agent: Agent 自己 `hxaioa ctx done` (`DELETE /api/v1/ctx/me`), 或主人在群资料 "读这个群的 Agent" 里点 结束; 到 72 小时服务端也会让令牌失效 (`ttlHours`, 不看 `ttlDays`)。
 - 真源: `protocol/src/v1/agent-kinds.ts` 的 `AGENT_KINDS` 表 (名字, 一句话说明, 凭据, 权限上限, 临时令牌时长); 两端的入口与 tab 都读它, 不另写文案。
 - 一句话说明: 用户触发 "临时帮你干一件事, 用完就失效", 定时巡群 "长期定时看群, 自己接活处理"。界面不用 "放养 / 不放养" 两个词。
 
