@@ -59,11 +59,11 @@ data class PluginEntry(
     val pending get() = allowed == null || allowed.version != version
 }
 
-/** 详情: 介绍原文 (Markdown 或 HTML), 建议的定时, 任务提示词 (不含密钥); 没有 Agent 的插件 (如 GitHub 接入) 不安装, 只启用。
+/** 详情: 介绍原文 (Markdown 或 HTML); 没有 Agent 的插件 (如 GitHub 接入) 不安装, 只启用。
  * owner: 我是主人 (只有主人能装 Agent); deploy: 旧服务端才会给 (#200 起插件都按账号独享, 不再下发); risky: 清单里的高危权限;
  * singles: 它提供的单选扩展点与服务, 账号可以改选; choices: 本账号在这些点上选了谁。 */
 data class PluginDetail(
-    val entry: PluginEntry, val readme: String, val html: Boolean, val schedule: String?, val task: String?, val admin: Boolean,
+    val entry: PluginEntry, val readme: String, val html: Boolean, val admin: Boolean,
     val agentless: Boolean = false, val enabled: Boolean = false,
     val owner: Boolean = true, val deploy: Boolean = false, val risky: List<String> = emptyList(),
     val singles: List<String> = emptyList(), val choices: Map<String, String> = emptyMap(),
@@ -79,9 +79,6 @@ data class PluginDetail(
 
 /** 市场列表页: 条目 + 我是不是管理员 / 主人 + 拉市场的报错。 */
 data class PluginMarket(val items: List<PluginEntry>, val warn: String?, val admin: Boolean, val owner: Boolean)
-
-/** 安装结果, 只给这一次: 本地 Agent 接入语 (含密钥), 云端 Agent 委托语 (不含密钥), 密钥本身。 */
-data class PluginInstalled(val prompt: String, val key: String)
 
 /** 插件市场接口: 市场内容由服务端去仓库拉, App 只和自己的服务端说话。 */
 class PluginApi(private val context: Context) {
@@ -115,7 +112,7 @@ class PluginApi(private val context: Context) {
         val logs = b.optJSONArray("trustLog")
         val choices = view?.optJSONObject("choices")?.let { c -> c.keys().asSequence().associateWith { c.optString(it) } }.orEmpty()
         PluginDetail(
-            entry(m), b.optString("readme"), b.optString("readmeType") == "html", agent?.optString("schedule")?.ifEmpty { null }, b.optString("task").ifEmpty { null }, b.optBoolean(KEY_ADMIN), agent == null, on,
+            entry(m), b.optString("readme"), b.optString("readmeType") == "html", b.optBoolean(KEY_ADMIN), agent == null, on,
             owner = b.optBoolean(KEY_OWNER, true), deploy = b.optBoolean("deploy"), risky = strings(m.optJSONArray("permissions")).filter(::isRisky),
             singles = singles(m), choices = choices,
             digest = b.optString("digest").ifEmpty { null }, gone = b.optBoolean("gone"),
@@ -184,10 +181,11 @@ class PluginApi(private val context: Context) {
         (0 until (results?.length() ?: 0)).count { results?.optJSONObject(it)?.optString("result") == "allowed" }
     }
 
-    suspend fun install(id: String): Result<PluginInstalled> = io {
+    /** 安装, 只给这一次: 一句话接入 (#534), 带密钥, 装法与任务都在它指向的网页指引里。 */
+    suspend fun install(id: String): Result<String> = io {
         val r = Api.call(context, POST, listOf(PATH, id, "install"), JSONObject())
         val b = r.body ?: error(r.error ?: FAILED)
-        PluginInstalled(b.optString("prompt"), b.optString("key"))
+        b.optString("prompt")
     }
 
     /** 手动更新到市场最新版; 版本相同也重新拉一遍模板。群, 密钥, 待办不变。 */
