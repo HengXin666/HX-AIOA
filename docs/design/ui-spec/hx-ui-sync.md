@@ -3,10 +3,10 @@
 ## 已落地 (2026-11-27)
 
 - HX-UI 2.3.0 (HengXin666/HX-UI#51): 构建时导出 `dist/tokens.json` 与 `dist/components.json`, 新增 `ink` 皮肤 (ChatGPT 式深色)。
-- 本仓库: `design/hx-ui.lock.json` 锁版本, 皮肤与两个文件的 sha256; `design/hx-ui/` 放该版本的两个文件; `tools/hx-ui-gen.mjs` 生成 `kit/HxUiTokens.kt` (HxPalette + 圆角 / 动效) 与 `kit/HxVariants.kt` (每个组件的变体枚举)。
+- 本仓库: `design/hx-ui.lock.json` 锁版本与皮肤, 两端同一个版本 (#498): Web 的 `@hx/ui` 依赖必须是这个版本; `tools/gen-theme.mjs` 读装上的 `node_modules/@hx/ui/dist/tokens.json` 与 `components.json`, 生成 `kit/HxUiTokens.kt` (HxPalette + 圆角 / 动效) 与 `kit/HxVariants.kt` (每个组件的变体枚举), 和语义令牌是同一个生成器。
 - `kit/Tokens.kt` 的默认主题由 `HxUi.light / dark` 映射, 不再手写色值; `kit/HxButton.kt` 与 HX-UI Button 同名同变体, `when` 穷尽, HX-UI 加变体会编译失败。
-- 安卓 CI 跑 `node tools/hx-ui-gen.mjs --check`: 文件哈希与锁不符或生成物过期即失败。
-- 升级: `node tools/hx-ui-gen.mjs --sync <版本>` (从 Release 取文件, 更新锁并生成) → 编译 → `./gradlew :gallery:homeShots -PdesktopOnly=true` 看截图 → 提交。
+- 安卓 CI 与 PR CI 跑 `npm run check:theme`: 锁版本与 Web 依赖或装上的 HX-UI 不一致, 或生成物过期即失败。
+- 升级: 改 `client/web/package.json` 的 `@hx/ui` 与锁文件的 `version` → `npm install` → `npm run gen:theme` → 编译 → PR 的安卓截图任务看差异 → 提交。
 
 ## 调研时的现状 (2026-11-27)
 

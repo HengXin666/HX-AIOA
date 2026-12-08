@@ -8,7 +8,7 @@ HX-KTUI 是 HX-UI 的 Compose 对应物: 名字, 变体, 尺寸, 语义与 HX-UI
 
 | 层 | 内容 | 现状 |
 | --- | --- | --- |
-| L0 令牌 | HX-UI 导出的 `tokens.json` / `components.json` 经 `tools/hx-ui-gen.mjs` 生成 `HxUiTokens.kt` (HxPalette, 圆角, 动效) 与 `HxVariants.kt` (每个组件的变体枚举) | 已落地, CI `--check` 防漂移 (`hx-ui-sync.md`) |
+| L0 令牌 | HX-UI 导出的 `tokens.json` / `components.json` 经 `tools/gen-theme.mjs` 生成 `HxUiTokens.kt` (HxPalette, 圆角, 动效) 与 `HxVariants.kt` (每个组件的变体枚举) | 已落地, CI `--check` 防漂移 (`hx-ui-sync.md`) |
 | L1 苹果层 | `Squircle.kt` (连续曲率圆角 `SquircleShape` / `concentric`), `Type.kt` (`AppleType` 字号表 + 动态字距, `Label` 用透明度分层级), `Glass.kt` (Haze 2.x 液态玻璃 `Modifier.glass` / `glassBackdrop`, `GlassWeight`), `Wallpaper.kt` (`WallpaperHost` / `WallpaperFill` / `DialogBackdrop`, 玻璃取样源, 根上挂 `CapsuleHost`), `WindowGlass.kt` (弹层窗口内重画壁纸作玻璃源), `Spec.kt` (`AioaShape` / `AioaSize` / `AioaMotion`), `Springs.kt` (六档弹簧 token, 见 `motion.md`) | 已在 kit, 是 HX-KTUI 的地基, 不再重复造 |
 | L2 HX-KTUI 基础件 | 与 HX-UI `components/ui` 同名同变体: `HxButton` 已是样板 (`when` 穷尽 `HxButtonVariant`, HX-UI 加变体即编译失败) | 只有 Button 按 `components.json` 实现; 弹层三件 `AlertDialog` / `Sheet` / `Capsule` 与 ghost 按钮 `TextButton` 已进 kit 并替换了 App 里的 M3 件; 其余是 kit 里的近似件 (名字不同) 或 App 私有件 |
 | L3 领域件 | `data` (图表, 表格), `agent` (Markdown, 代码, 工具调用, 计划, 轨迹), `blueprint`, 终端 | 图表有 10 余个 Canvas 件; agent / blueprint / 终端基本缺 |
@@ -310,7 +310,7 @@ client/android/
   gallery/                    每个模块一个画廊页
 ```
 
-`HxVariants.kt` 继续由 `tools/hx-ui-gen.mjs` 生成在 `kit/`; 建议生成器再输出一份 `HxComponents.kt` (HX-UI 组件名清单), 测试里断言每个名字在本文对照表或 `ktui-map.json` 里有一行, HX-UI 新增组件而这里没登记时 CI 失败。
+`HxVariants.kt` 继续由 `tools/gen-theme.mjs` 生成在 `kit/`; 建议生成器再输出一份 `HxComponents.kt` (HX-UI 组件名清单), 测试里断言每个名字在本文对照表或 `ktui-map.json` 里有一行, HX-UI 新增组件而这里没登记时 CI 失败。
 
 ### 4.2 每个件的完成标准 (所有阶段通用)
 

@@ -1,24 +1,29 @@
 #!/usr/bin/env node
-// 由 design/theme.json 生成两端主题令牌 (#230)。
+// 由 design/theme.json 与锁定的 HX-UI 生成两端主题令牌 (#230), 两端同一个 HX-UI 版本 (#498)。
 //   node tools/gen-theme.mjs              生成
-//   node tools/gen-theme.mjs --check      核对: theme.json 只指向存在的 HX-UI 变量, 生成物最新, 端内没有手写的主题覆盖
+//   node tools/gen-theme.mjs --check      核对: 锁定版本与 Web 依赖一致, theme.json 只指向存在的 HX-UI 变量, 生成物最新, 端内没有手写的主题覆盖
 //   node tools/gen-theme.mjs --self-test  守卫自测: 每种违规都要报出来
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { lockErrors, tokensKt, variantsKt } from "./theme/hx-ui-kt.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const KIT = "client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit";
 const P = {
   theme: "design/theme.json",
-  hxWeb: "node_modules/@hx/ui/dist/tokens.json",
-  hxAndroid: "design/hx-ui/tokens.json",
+  hxTokens: "node_modules/@hx/ui/dist/tokens.json",
+  hxComponents: "node_modules/@hx/ui/dist/components.json",
+  lock: "design/hx-ui.lock.json",
+  webPkg: "client/web/package.json",
   css: "client/web/src/theme.gen.css",
   webTs: "client/web/src/core/theme.gen.ts",
   kitTs: "client/web/src/ui/kit/tone.gen.ts",
   webKit: "client/web/src/ui/kit/",
   protoTs: "protocol/src/v1/theme.gen.ts",
   kt: `${KIT}/ThemeTokens.kt`,
+  hxKt: `${KIT}/HxUiTokens.kt`,
+  hxVariantsKt: `${KIT}/HxVariants.kt`,
   tokensKt: `${KIT}/Tokens.kt`,
   liuliKt: `${KIT}/Liuli.kt`,
   chartKt: `${KIT}/ChartPalette.kt`,
@@ -222,7 +227,15 @@ function kitTs(theme) {
   ].join("\n");
 }
 
-export const render = (theme) => ({ [P.css]: css(theme), [P.webTs]: webTs(theme), [P.kitTs]: kitTs(theme), [P.protoTs]: protoTs(theme), [P.kt]: kotlin(theme) });
+export const render = (theme, hx) => ({
+  [P.css]: css(theme),
+  [P.webTs]: webTs(theme),
+  [P.kitTs]: kitTs(theme),
+  [P.protoTs]: protoTs(theme),
+  [P.kt]: kotlin(theme),
+  [P.hxKt]: tokensKt(hx.tokens, hx.lock.skin),
+  [P.hxVariantsKt]: variantsKt(hx.components),
+});
 
 // Kit 只读语义令牌 (#497): 不引 HX-UI 颜色变量, 不用 HX-UI 颜色类 (text-muted-foreground), 改用 sem-* 类与 TONE
 const KIT_VAR = /var\(\s*--([a-z][a-z0-9-]*)/g;
@@ -263,21 +276,22 @@ function walk(dir, exts, out = []) {
 }
 
 function context() {
-  const web = JSON.parse(read(P.hxWeb));
-  const android = JSON.parse(read(P.hxAndroid));
-  const lock = JSON.parse(read("design/hx-ui.lock.json"));
+  const tokens = JSON.parse(read(P.hxTokens));
+  const lock = JSON.parse(read(P.lock));
+  const skin = tokens.skins[lock.skin] ?? { light: {}, dark: {} };
   return {
-    webVars: hxNames(web),
-    webSkins: new Set(Object.keys(web.skins)),
-    androidHx: new Set([...Object.keys(android.skins[lock.skin].light), ...Object.keys(android.skins[lock.skin].dark)]),
+    hx: { tokens, components: JSON.parse(read(P.hxComponents)), lock, webPkg: JSON.parse(read(P.webPkg)) },
+    webVars: hxNames(tokens),
+    webSkins: new Set(Object.keys(tokens.skins)),
+    androidHx: new Set([...Object.keys(skin.light), ...Object.keys(skin.dark)]),
     aioaFields: colorFields(read(P.tokensKt)),
   };
 }
 
 function check(theme, ctx, files) {
-  const errs = validate(theme, ctx);
+  const errs = [...lockErrors(ctx.hx.lock, ctx.hx.webPkg, ctx.hx.tokens), ...validate(theme, ctx)];
   if (errs.length) return errs;
-  for (const [p, text] of Object.entries(render(theme))) if (files.get(p) !== text) errs.push(`${p} 不是最新, 运行 npm run gen:theme`);
+  for (const [p, text] of Object.entries(render(theme, ctx.hx))) if (files.get(p) !== text) errs.push(`${p} 不是最新, 运行 npm run gen:theme`);
   return [...errs, ...lint(files, ctx.webVars)];
 }
 
@@ -288,8 +302,12 @@ function repoFiles() {
 
 function selfTest(theme, ctx, files) {
   const base = check(theme, ctx, files);
+  const withHx = (f) => (t, files, c) => f(c.hx);
   const cases = [
     ["生成物过期", (t, f) => f.set(P.webTs, f.get(P.webTs) + "\n"), "不是最新"],
+    ["HX-UI 生成物过期", (t, f) => f.set(P.hxKt, f.get(P.hxKt) + "\n"), "HxUiTokens.kt 不是最新"],
+    ["锁版本与 Web 依赖不一致", withHx((hx) => (hx.lock.version = "2.3.0")), "client/web/package.json 的 @hx/ui"],
+    ["装上的 HX-UI 不是锁定版本", withHx((hx) => (hx.tokens.version = "2.3.0")), "运行 npm install"],
     ["Web 指向不存在的 HX-UI 变量", (t) => (t.web.vars.card = ["--crad"]), "--crad 不是 HX-UI 的变量"],
     ["皮肤覆盖不存在的 HX-UI 变量", (t) => (t.web.skins.ink.dark["--bakground"] = "#000"), "--bakground 不是 HX-UI 的变量"],
     ["安卓指向不存在的 HX-UI 变量", (t) => (t.android.light.border = "hx.boder"), "hx.boder 不是 HX-UI 的变量"],
@@ -312,8 +330,9 @@ function selfTest(theme, ctx, files) {
   for (const [name, mutate, want] of cases) {
     const t = structuredClone(theme);
     const f = new Map(files);
-    mutate(t, f);
-    const errs = check(t, ctx, f);
+    const c = { ...ctx, hx: structuredClone(ctx.hx) };
+    mutate(t, f, c);
+    const errs = check(t, c, f);
     const ok = errs.some((e) => e.includes(want)) && !base.some((e) => e.includes(want));
     if (!ok) bad++;
     console.log(`${ok ? "通过" : "失败"} ${name}: ${errs.find((e) => e.includes(want)) ?? errs.join(" | ")}`);
@@ -334,12 +353,12 @@ else if (arg === "--check") {
   }
   console.log("主题令牌一致");
 } else {
-  const errs = validate(theme, ctx);
+  const errs = [...lockErrors(ctx.hx.lock, ctx.hx.webPkg, ctx.hx.tokens), ...validate(theme, ctx)];
   if (errs.length) {
     console.error(errs.join("\n"));
     process.exit(1);
   }
-  const out = render(theme);
+  const out = render(theme, ctx.hx);
   for (const [p, text] of Object.entries(out)) writeFileSync(join(ROOT, p), text);
   console.log(`已生成: ${Object.keys(out).join(", ")}`);
 }

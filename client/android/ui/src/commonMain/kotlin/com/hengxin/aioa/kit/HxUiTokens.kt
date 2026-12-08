@@ -5,7 +5,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-// 由 tools/hx-ui-gen.mjs 从 design/hx-ui/ (HX-UI 锁定版本) 生成, 请勿手改
+// 由 tools/gen-theme.mjs 从 HX-UI (design/hx-ui.lock.json 锁定的版本) 生成, 请勿手改
 
 /** HX-UI 的一套语义色 (与 shadcn 变量同名, 驼峰)。 */
 @Immutable
@@ -49,9 +49,9 @@ data class HxPalette(
     val sidebarRing: Color,
 )
 
-/** HX-UI 2.3.0, 皮肤 ink。 */
+/** HX-UI 2.16.0, 皮肤 ink。 */
 object HxUi {
-    const val VERSION = "2.3.0"
+    const val VERSION = "2.16.0"
     const val SKIN = "ink"
     val light = HxPalette(
         background = Color(0xFFFFFFFF),
