@@ -41,7 +41,7 @@ import { bad, body, idParam, uidOf } from "../projects/access";
 import { DEFAULT_BOOK, say, type PromptBook } from "../prompts/book";
 import { issuerSeesScope, scopeText } from "./access";
 import { CTX_MENTION_ROUTES, mentionArg } from "./mention";
-import { CTX_NAME_MAX, DAY_MS, HOUR_MS, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_KIND, ERR_CTX_NAME, ERR_CTX_NAME_TAKEN, ERR_CTX_NO_OWNER, ERR_CTX_PERMS, ERR_CTX_PRODUCT, ERR_CTX_SCOPE } from "./constants";
+import { CTX_NAME_MAX, DAY_MS, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_KIND, ERR_CTX_NAME, ERR_CTX_NAME_TAKEN, ERR_CTX_NO_OWNER, ERR_CTX_PERMS, ERR_CTX_PRODUCT, ERR_CTX_SCOPE } from "./constants";
 
 const SCOPE_PREFIX: Record<Exclude<CtxScope["kind"], "room">, string> = { workspace: "w:", project: "j:", domain: "d:" };
 const ID_MAX = 64;
@@ -82,10 +82,8 @@ function productArg(v: unknown): CtxProduct | undefined {
   return v as CtxProduct;
 }
 
-/** 有效期: 临时种类 (用户触发的云 Agent) 按种类表的小时数, 不看请求; 其余按请求或设置的天数。 */
+/** 有效期: 本地 Agent 与用户触发的云 Agent 统一按请求或设置 ctxTtlDays 的天数 (默认 90); 定时巡群用群密钥, 长期有效。 */
 async function ttlOf(c: ReqCtx, kind: TokenAgentKind, ask: unknown): Promise<number> {
-  const hours = AGENT_KINDS[kind].ttlHours;
-  if (hours) return hours * HOUR_MS;
   const setting = Number((await c.core.config.settings())[CTX_SETTING_TTL]);
   const fallback = Number.isFinite(setting) && setting > 0 ? setting : CTX_TTL_DEFAULT_DAYS;
   const want = typeof ask === "number" && ask > 0 ? ask : fallback;

@@ -70,8 +70,7 @@ class AgentKindsTest {
             val key = if ('-' in k.wire) "\"${k.wire}\"" else k.wire
             val mode = k.mode?.let { " mode: \"${it.wire}\"," }.orEmpty()
             val perms = k.perms.joinToString(", ") { "\"$it\"" }
-            val ttl = k.ttlHours?.let { ", ttlHours: $it" }.orEmpty()
-            val row = "$key: { family: \"${k.family.wire}\",$mode label: AGENT_FAMILY_LABEL.${k.family.wire}, line: \"${k.line}\", credential: \"${if (k.token) "token" else "key"}\", perms: [$perms]$ttl }"
+            val row = "$key: { family: \"${k.family.wire}\",$mode label: AGENT_FAMILY_LABEL.${k.family.wire}, line: \"${k.line}\", credential: \"${if (k.token) "token" else "key"}\", perms: [$perms] }"
             assertTrue(row in ts, "AGENT_KINDS.${k.wire} 与协议不一致")
         }
         assertEquals(listOf("本地 Agent", "云 Agent · 用户触发", "云 Agent · 定时巡群"), AgentKind.entries.map { it.title })

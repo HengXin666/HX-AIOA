@@ -23,7 +23,7 @@ test("仅推送接入语: 同样的开头与任务段, 必须装命令行与 ski
   assert.match(p, /背景: HX-AIOA 是我自己部署的消息聚合 App \(服务地址 https:\/\/aioa\.example\.com, 源码公开在 https:\/\/github\.com\/HengXin666\/HX-AIOA\)/);
   assert.ok(p.indexOf("背景:") < p.indexOf(SETUP_TASK_MARK) && p.indexOf(SETUP_TASK_MARK) < p.indexOf("hxaioa login"));
   assert.match(p, /\n\n整理最新帖子\n\n/);
-  assert.match(p, /hxaioa 和 skill 都必须装: 服务在 Cloudflare 后面/);
+  assert.match(p, /hxaioa 和 skill 都必须装: hxaioa 负责鉴权头, 退避与读到哪/);
   assert.match(p, /sha256sum -c SHA256SUMS/);
   assert.ok(p.includes(`hxaioa login ${BASE} k_1`));
   assert.match(p, /hxaioa skill install --setup 1/);

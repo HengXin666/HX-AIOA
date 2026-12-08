@@ -18,8 +18,6 @@ export type AgentKindInfo = {
   credential: AgentCredential;
   // 这种 Agent 能拿到的权限上限; 颁发时只能在里面挑
   perms: readonly CtxPerm[];
-  // 临时凭据的有效小时数, 服务端颁发时写死到期, 不看 ttlDays; 没有就按长期令牌的天数
-  ttlHours?: number;
 };
 
 export const AGENT_FAMILY_LABEL: Record<AgentFamily, string> = { local: "本地 Agent", cloud: "云 Agent" };
@@ -28,7 +26,7 @@ export const CLOUD_MODE_TAB: Record<CloudMode, string> = { user: "用户触发",
 
 export const AGENT_KINDS: Record<AgentKind, AgentKindInfo> = {
   local: { family: "local", label: AGENT_FAMILY_LABEL.local, line: "被 @ 时干活, 用你电脑上的命令行", credential: "token", perms: ["read", "listen", "send"] },
-  "cloud-user": { family: "cloud", mode: "user", label: AGENT_FAMILY_LABEL.cloud, line: "临时帮你干一件事, 用完就失效", credential: "token", perms: ["read", "listen", "send"], ttlHours: 72 },
+  "cloud-user": { family: "cloud", mode: "user", label: AGENT_FAMILY_LABEL.cloud, line: "临时帮你干一件事, 用完就失效", credential: "token", perms: ["read", "listen", "send"] },
   "cloud-poll": { family: "cloud", mode: "poll", label: AGENT_FAMILY_LABEL.cloud, line: "长期定时看群, 自己接活处理", credential: "key", perms: ["read", "send"] },
 };
 export const AGENT_KIND_IDS: readonly AgentKind[] = ["local", "cloud-user", "cloud-poll"];

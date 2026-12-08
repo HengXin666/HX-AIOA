@@ -33,16 +33,13 @@ function setup() {
   return { ...t, ctx, frames, issue, ctxReq, said };
 }
 
-test("用户触发: 带 listen 也收, 到期按种类表的小时数, 不看 ttlDays", async () => {
+test("用户触发: 带 listen 也收, 有效期和本地 Agent 一样按设置天数", async () => {
   const t = setup();
-  const before = Date.now();
-  const r = await t.issue({ kind: "cloud-user", ttlDays: 300 });
+  const r = await t.issue({ kind: "cloud-user" });
   assert.deepEqual(r.grant.perms, ["read", "listen", "send"]);
-  const hours = AGENT_KINDS["cloud-user"].ttlHours ?? 0;
-  assert.ok(hours === 72, "临时令牌默认 72 小时");
-  assert.ok(r.grant.expires >= before + hours * HOUR && r.grant.expires <= Date.now() + hours * HOUR);
   const local = await t.issue({ kind: "local" });
-  assert.ok(local.grant.expires > Date.now() + 30 * 24 * HOUR, "本地 Agent 仍是长期令牌");
+  assert.ok(r.grant.expires > Date.now() + 30 * 24 * HOUR, "用户触发也是按设置的长期令牌");
+  assert.ok(Math.abs(r.grant.expires - local.grant.expires) < 60_000, "两种同一套有效期");
 });
 
 test("不填名字用种类名, 重名加序号", async () => {
