@@ -172,6 +172,7 @@ internal class CaHandler(
     private val info: () -> Unit,
     private val back: () -> Unit,
     private val tray: List<ChatAction>,
+    private val more: () -> Unit,
     private val older: () -> Unit = {},
 ) : ChatRoomHandler {
     override suspend fun send(msg: ChatMsg): Boolean {
@@ -184,7 +185,7 @@ internal class CaHandler(
     override fun onAvatar(who: Who) = info()
     // 自己是账号头像, 对面是云 Agent 账号形象 (同 Web cloudagent/Messages)
     override fun avatar(who: Who): @Composable (Dp) -> Unit = if (who.isMe) { size: Dp -> SelfAvatar(size) } else { size: Dp -> AccountAvatar(who.id, size) }
-    override fun onMore() = info()
+    override fun onMore() = more()
     override fun onBack() = back()
     override fun extras(): List<ChatAction> = tray
     // 翻到最早几条附近: 取上一页 (会连着调, 由对话页去重)

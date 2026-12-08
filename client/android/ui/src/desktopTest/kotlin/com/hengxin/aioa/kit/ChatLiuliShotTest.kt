@@ -22,6 +22,8 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
@@ -64,9 +66,14 @@ private val GROUP = listOf(
     ChatMsg("g9", ME, "收到, 我把截图也带上 @全体成员", "22:07"),
 )
 
-private val MORE = listOf(
-    ChatAction("image", "图片") {}, ChatAction("file", "文件") {}, ChatAction("scan-line", "截图") {},
-    ChatAction("list-checks", "投票") {}, ChatAction("scroll-text", "聊天记录") {},
+// 同 App GroupRoomPage 的 + (#506): 只放发内容的入口; 云 Agent 对话只有文件
+private val MORE = listOf(ChatAction("image", "图片") {}, ChatAction("camera", "拍照") {}, ChatAction("folder", "文件") {})
+private val CA_MORE = listOf(ChatAction("file", "文件") {})
+
+// 同 App GroupRoomParts 的长按菜单: 多选在这里, 不在 + 里
+private fun msgMenu(m: ChatMsg) = listOfNotNull(
+    ChatAction("forward", "转发") {}, ChatAction("star", "收藏") {}, ChatAction("list-checks", "多选") {}, ChatAction("sparkles", "精选") {},
+    if (m.who.isMe) ChatAction("undo-2", "撤回") {} else null, ChatAction("trash-2", "删除", danger = true) {},
 )
 
 private val DM = listOf(
@@ -90,14 +97,15 @@ internal fun warmWallpaper(w: Int, h: Int): ImageBitmap {
 }
 
 @Composable
-private fun LiuliChatPage(title: String, msgs: List<ChatMsg>, group: Boolean, more: Boolean = false) {
+private fun LiuliChatPage(title: String, msgs: List<ChatMsg>, group: Boolean, more: Boolean = false, extras: List<ChatAction> = MORE) {
     val room = remember { ChatRoomState(ME) { "22:08" }.apply { msgs.forEach { append(it, animate = false) }; names = group; subtitle = if (group) "5 人在线" else "在线"; extrasOpen = more } }
     val handler = remember {
         object : ChatRoomHandler {
             override suspend fun send(msg: ChatMsg) = true
             override val onMention: (() -> Unit)? = if (group) ({}) else null
             override fun avatar(who: Who): @Composable (Dp) -> Unit = { size: Dp -> KitAvatar(who.name, size, FACES[who.id]?.let { Face.Person(samplePhoto(it)) } ?: fallbackFace(who)) }
-            override fun extras() = MORE
+            override fun extras() = extras
+            override fun actions(msg: ChatMsg) = msgMenu(msg)
         }
     }
     ChatRoom(room, handler, title, count = if (group) 5 else 0)
@@ -134,6 +142,17 @@ class ChatLiuliShotTest {
 
     /** 输入卡 + 从 + 向上弹出的 "更多" 菜单 (layout.css 1440-1560)。 */
     @Test fun 更多菜单() = scene({ LiuliChatPage("琉璃 · 设计讨论组", GROUP, true, more = true) }) { save("05-chat-more") }
+
+    @Test fun 云Agent更多菜单() = scene({ LiuliChatPage("Codex", DM, false, more = true, extras = CA_MORE) }) { save("06-chat-ca-more") }
+
+    /** 多选从消息长按菜单进 (#506)。 */
+    @Test fun 消息长按菜单() = scene({ LiuliChatPage("琉璃 · 设计讨论组", GROUP, true) }) {
+        mainClock.advanceTimeBy(SETTLE_MS)
+        onNodeWithText("连右键菜单都是磨砂的", substring = true).performTouchInput { longClick() }
+        mainClock.advanceTimeBy(SETTLE_MS)
+        onNodeWithText("多选").assertExists()
+        save("07-chat-msg-menu")
+    }
 
     @Test fun 单聊() = scene({ LiuliChatPage("林木", DM, false) }) { save("02-chat-dm") }
 

@@ -31,7 +31,6 @@ import com.hengxin.aioa.kit.page
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.Hairline
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.CountUp
 import com.hengxin.aioa.kit.HomeRow
 import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.kit.HomeSpace
@@ -47,7 +46,7 @@ import com.hengxin.aioa.kit.enter
 import com.hengxin.aioa.kit.hxPalette
 import com.hengxin.aioa.kit.pointerTap
 
-// 群资料 (QQ 的 "群聊设置"): 头部与计数, 成员横排, Agent, 快捷入口, 设置, 危险操作。
+// 群信息 (#506, 对标微信 / 飞书): 头部不放计数, 成员横排, Agent, 快捷入口, 资料, 消息, 群管理, 危险操作。
 // 头部, 计数, Agent 全部来自已缓存的群列表 (ChatMeta), 打开不发请求; 成员头像走成员缓存。
 
 private data class Person(val name: String, val role: String, val tone: Int)
@@ -65,7 +64,7 @@ fun GroupInfoDemo() {
     val c = Aioa.colors
     val pal = hxPalette()
     Column(Modifier.fillMaxSize().background(c.page)) {
-        SubBar("群聊设置", "", right = "")
+        SubBar("群信息", "", right = "")
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
             Panel(Modifier.padding(top = 14.dp).fillMaxWidth().enter(0)) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -79,12 +78,6 @@ fun GroupInfoDemo() {
                         }
                     }
                     Icon("chevron-right", c.textSecondary, 18.dp)
-                }
-                Hairline()
-                Row(Modifier.padding(vertical = 12.dp)) {
-                    Stat(4, "成员", Modifier.weight(1f))
-                    Stat(3, "Agent", Modifier.weight(1f))
-                    Stat(86, "今日消息", Modifier.weight(1f))
                 }
             }
             Column(Modifier.enter(1)) {
@@ -108,39 +101,31 @@ fun GroupInfoDemo() {
                 }
             }
             Row(Modifier.padding(top = 18.dp).enter(3), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Quick("search", "查找记录", Modifier.weight(1f))
+                Quick("search", "查找聊天记录", Modifier.weight(1f))
                 Quick("folder", "群文件", Modifier.weight(1f))
-                Quick("star", "收藏", Modifier.weight(1f))
                 Quick("sparkles", "精选", Modifier.weight(1f))
             }
             Column(Modifier.enter(4)) {
                 HomeSection("资料") {
                     Value("群名称", "HX-AIOA 开发", false)
                     Value("所属域", "开发", true)
-                    Value("群类型", "日报", true)
-                    Value("展示方式", "聊天", true)
                 }
-                HomeSection("提醒") {
-                    Toggle("置顶", true, false)
+                HomeSection("消息") {
+                    Toggle("置顶聊天", true, false)
                     Toggle("免打扰", false, true)
+                }
+                HomeSection("群管理") {
+                    Value("群类型", "日报", false)
+                    Value("展示方式", "聊天", true)
                     Toggle("显示 \"正在输入\"", true, true)
                 }
                 HomeSection("") {
                     HomeRow("清空聊天记录", lead = null, end = null)
-                    Danger("删除群")
+                    Danger("解散群聊")
                 }
             }
             Spacer(Modifier.height(24.dp))
         }
-    }
-}
-
-@Composable
-private fun Stat(n: Int, label: String, modifier: Modifier) {
-    val c = Aioa.colors
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        CountUp(n, 22, c.text, delayMs = 200)
-        Text(label, c.textSecondary, 12)
     }
 }
 

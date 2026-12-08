@@ -1,8 +1,6 @@
 package com.hengxin.aioa.ui.groupinfo
 
-import com.hengxin.aioa.kit.Hairline
 import com.hengxin.aioa.kit.ListGroup
-import com.hengxin.aioa.Constants
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +15,6 @@ import com.hengxin.aioa.proto.placeLabel
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -26,7 +23,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.data.Me
-import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.LiveDot
 import com.hengxin.aioa.kit.SectionTitle
@@ -49,13 +45,10 @@ import com.hengxin.aioa.ui.chat.PeopleOnline
 import com.hengxin.aioa.ui.chat.roleLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.util.Calendar
 
 private val BIG = 64.dp
 private val FACE = 52.dp
 private const val STRIP = 10
-// 今日消息从本地库最近这么多条里数, 够一个群一天用
-private const val TODAY_SCAN = 2000
 
 fun viewLabel(meta: ChatMeta?): String = when {
     meta?.isMail == true -> "邮件"
@@ -63,19 +56,14 @@ fun viewLabel(meta: ChatMeta?): String = when {
     else -> "聊天"
 }
 
-/**
- * 头部: 头像 (可换), 名字, channel, 域 / 群类型标签; 下面三个计数 (都来自缓存与本地库, 打开不请求)。
- * 点 "成员" / "Agent" 计数进成员页的对应标签 (#139); onAgents 为空时 Agent 计数不可点 (不是群主)。
- */
+/** 头部: 头像 (可换), 名字, channel, 域 / 群类型标签; 同微信 / Telegram 群信息顶部不放计数, 人数在下面的群成员 (#506)。 */
 @Composable
 internal fun GroupHead(
     model: ChatModel, group: String, meta: ChatMeta?, job: AvatarJob?, canAvatar: Boolean, pickAvatar: () -> Unit, modifier: Modifier,
-    onMembers: () -> Unit = {}, onAgents: (() -> Unit)? = null,
 ) {
     val c = Aioa.colors
     val pal = hxPalette()
     val dm = meta?.isDm == true
-    val today = rememberToday(group, model.messages.size)
     ListGroup(modifier) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             UploadingAvatar(job, BIG, Modifier.pointerTap { if (canAvatar) pickAvatar() }) { groupPlace(group)?.let { PlaceAvatar(it, group, job?.done ?: meta?.avatar, BIG) } ?: GroupAvatar(group, meta, BIG) }
@@ -90,25 +78,7 @@ internal fun GroupHead(
                 }
             }
         }
-        Hairline()
-        Row(Modifier.padding(vertical = 12.dp)) {
-            GiStat(if (meta?.shared == true) meta.members else 1, "成员", Modifier.weight(1f).pointerTap(onMembers))
-            if (!dm) GiStat(meta?.agents?.size ?: 0, Constants.CLOUD_AGENT, Modifier.weight(1f).pointerTap { onAgents?.invoke() })
-            GiStat(today, "今日消息", Modifier.weight(1f))
-        }
     }
-}
-
-@Composable
-private fun rememberToday(group: String, tick: Int): Int {
-    val db = MessageDb.get(LocalContext.current)
-    val n by produceState(0, group, tick) {
-        val start = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-        value = withContext(Dispatchers.IO) { db.inGroup(group, TODAY_SCAN).count { it.ts >= start } }
-    }
-    return n
 }
 
 /** 群成员横排: 前 10 个 (先显示缓存, 再带 ETag 问服务端) + 邀请; 点 "全部" 进成员页。 */
