@@ -48,4 +48,7 @@ class AppShotsResTest {
     @Test fun Docker_容器列表() = shot("res-04-docker") { DockerListShot() }
     @Test fun CF_额度与流量() = shot("res-05-cloudflare") { CfPageShot() }
     @Test fun 看板与网盘() = shot("res-06-board-drive") { BoardDriveShot() }
+    @Test fun 探针有新版() = shot("res-07-probe-offer") { ProbeOfferShot() }
+    @Test fun 探针更新中() = shot("res-08-probe-run") { ProbeRunShot() }
+    @Test fun 探针更新完成() = shot("res-09-probe-done") { ProbeDoneShot() }
 }

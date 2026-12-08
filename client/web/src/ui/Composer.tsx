@@ -13,7 +13,7 @@ import { ChatInput, useDraft, type RowAction } from "./chat-view";
 
 const DRAFT = "aioa.draft.";
 
-// extras: + 弹出的竖排菜单 (多选, 群资料)
+// extras: + 弹出的竖排菜单, 只放发送内容的入口 (图片, 文件)
 type Props = { channel: string; meta: ChatMeta | undefined; reply: Message | null; onClearReply: () => void; extras?: RowAction[] };
 
 // 未加入项目的群 (服务端 role 为空): 输入框提示发言即加入

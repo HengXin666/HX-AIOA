@@ -37,7 +37,7 @@ curl -fsSL -A hx-aioa-agent/1 https://你的域名/install.sh | sh -s -- --serve
 
 历史不随重启清零: 探针的低频采样点 (指标走势) 与每分钟在线记录 (24 小时在线率, 心跳条) 每 5 分钟和退出时写到安装目录的 `.state.json` (`tools/probe-state.mjs`, 先写临时文件再改名), 重启 (远程更新, 崩溃拉起, 开机) 后读回 24 小时内的部分; 停机超过一分钟的那段按分钟补成 "不在线", 在线率把停机算进去。文件坏了或读不了就从空开始, 不影响探针。安卓端主机详情与长按菜单也有自动更新开关。
 
-进度帧: 探针 → Hub `{t:"probe_update_status", subject, stage, done?, total?, err?}` (stage 为 download / restart / error), Hub 原样转给在看这台主机的客户端 (`server/src/probe-frames.ts`)。主机回到最新 `pv` 才算完成, 两分钟没回来算失败。
+进度帧: 探针 → Hub `{t:"probe_update_status", subject, stage, done?, total?, err?}` (stage 为 download / restart / error), Hub 原样转给在看这台主机的客户端 (`server/src/probe-frames.ts`)。主机回到最新 `pv` 才算完成, 两分钟没回来算失败。安卓 (#488) 同一套: 资源站主机区顶上的提示条 (只给主账号) 一键全部更新, 显示整体进度与每台阶段, 单台 "更新探针" 也走它 (逻辑 `client/android/app/src/proto/kotlin/.../proto/ProbeUpdates.kt`, 与 Web `core/probe-updates.ts` 同表)。
 
 测试: `server/test/probe-update.test.ts` (自检失败不动文件, 通过才换上, 开机补齐, 开机保护回退); 端到端 `tools/e2e-probe-update.mjs` (先把 `tools/probe*.mjs` 复制到 `server/public/` 再起 `wrangler dev --local`)。
 

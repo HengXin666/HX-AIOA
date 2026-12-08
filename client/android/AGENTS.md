@@ -21,6 +21,7 @@
   - `overview.card`: 总览内置区块之后的 "插件卡片" 区 (`OverviewCards.kt`), 没有挂载时整区不显示; 右上 "添加卡片" 打开底部抽屉 `ActionSheet` 勾选, 勾选的挂载 id 存本机偏好 (`OverviewCardPrefs`), 只用批量接口 `only=` 取勾选的几张。轮询只在批量接口这一层 (`slotPollSec`: 界面 `refresh.everySec` 的最小值, 不低于 60 秒, 都没写就不轮询), 卡片自己不轮询, 不在前台不轮询。
   - 跳转目标 (提醒直达): `link/NavTarget.kt` (与 Web / 服务端同形 `{"to":"chat"|"plugin"|"agent-gui"|"url",..}`, `NavCodec.parse` / `parseHref` 反解 `data.url`) + `link/NavRouter.kt`; 通知 Intent 带 `EXTRA_NAV`, `MainActivity.handleLink` -> `NavRouter.open`, 外壳 `ui/NavDispatch.kt` 切页 (插件: app.page 挂载优先, 否则空间 `widgets:<插件>`, 否则总览), path 交给插件界面 `registerNavHandler(插件)` (未就绪先挂着); 聊天气泡 `Msg.nav` 有值时显示 "打开"。
   - `host.detail`: 资源站主机详情 (`ui/res/ResHostPage.kt`) 的 "插件" 分段, `PluginSlotBlocks(SLOT_HOST_DETAIL, views, mapOf(SLOT_CTX_HOST to id))`。
+- 一键更新全部探针 (#488, 对齐 Web `ProbeUpdateBar` / `core/probe-updates.ts`, 只给主账号): 资源站主机区顶上 `ui/res/ProbeUpdateBar.kt`, 状态 `MetricsState.run`, 发更新与重试在 `MetricsPage` (`POST probes/{id}/update`, 单台 "更新探针" 也走同一份进度); `probe_update_status` 帧的解码, 每台阶段, 整体进度, 超时与 `PROBE_VERSION` 在 `proto/ProbeUpdates.kt` (单测 `ProbeUpdatesTest` 核对协议常量); 批量时阶段只在提示条上, 单台才弹 Capsule; 截图 `AppShotsResTest` 的 res-07 / 08 / 09。
 
 ## 界面只用这些组件 (硬性)
 
@@ -91,7 +92,7 @@
 - 动手前读 `docs/design/ui-spec/` 的 `visual-principles.md` (一屏层级), `material.md` (表面档位), `presence.md` 与 `motion.md` (动效), `layouts-v2.md` (§2.5 返回表, §10 盲审记录), 两端组件见 `docs/design/ui-kit.md`。需求只列了字段时, 交互照这些规范定, 不照字段一一画输入框。
 - 设置与管理页: 分组行 (`MetaRow` / `KitRow`) 只显示当前值, 点开用弹层改, 选项用菜单 (`GlassMenu`); 加人是组标题的 + → 弹层里的全员名称搜索选择器 → 菜单选身份; 删除是底部一行带二次确认。不平铺表单, 不在页面上并排放输入框, 分段钮和保存键。
 - 截图假数据照需求里的例子造 (如工作区 HX-OA → 项目 产品组 / 开发组 / 测试组), 不沿用旧页面的会话表。项目之间绝对隔离: 进了项目, 页面只出现本项目的域与群; 私聊, Agent 单聊, 别的项目的群, 全局 "进行中" 与跨项目的汇总行 ("总线", "全部") 都不出现在项目里。
-- 界面 PR CI 绿后, 交给另一个 agent 盲审: 只给截图, 上面的规范和需求原话, 不给 PR 说明与代码; 致命与主要意见清零才合。用户给的自动合并授权不跳过盲审; 需求写了 "合并前等用户看图" 的, 盲审过了也等用户。
+- 界面 PR CI 绿后, 交给另一个 agent 盲审: 只给截图, 上面的规范和需求原话, 不给 PR 说明与代码; 致命与主要意见清零才合。盲审按 skill `.agents/skills/hx-aioa-ixd-review` 对照主流 IM, 结果作为 `## 交互评审` 评论发在 PR 上, CI `ixd-gate` 没有它不准合 (#502)。用户给的自动合并授权不跳过盲审; 需求写了 "合并前等用户看图" 的, 盲审过了也等用户。
 
 ## 缺组件时
 

@@ -155,11 +155,9 @@ private fun Hint(text: String) {
 
 private const val DELETE = "DELETE"
 
-/** 让在线探针自更新 (#184), 回一句给 Toast 的话。 */
-suspend fun updateHost(context: Context, subject: String): String {
-    val r = withContext(Dispatchers.IO) { Api.call(context, POST, listOf(PATH_PROBES, subject, "update")) }
-    return r.error ?: "已让探针更新, 几秒后重连"
-}
+/** 让在线探针自更新 (#184, 与 Web updateProbe 同一个接口); 失败回原因。 */
+suspend fun sendProbeUpdate(context: Context, subject: String): String? =
+    withContext(Dispatchers.IO) { Api.call(context, POST, listOf(PATH_PROBES, subject, "update")) }.error
 
 /** 探针自动更新开关: 开着的主机上线时版本落后就自动远程更新; 离线也能设。 */
 suspend fun setHostAuto(context: Context, subject: String, on: Boolean): String {
