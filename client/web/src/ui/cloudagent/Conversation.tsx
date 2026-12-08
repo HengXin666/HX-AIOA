@@ -9,7 +9,7 @@ import {
 import { Alert, AlertDescription } from "@hx/ui/ui/alert";
 import { Button } from "@hx/ui/ui/button";
 import { convoEmpty } from "./ConvoEmpty";
-import { CheckSquare, Copy, Info } from "lucide-react";
+import { Copy, Info } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { landed, mergeLocal, settled, upsertEvent, withLive, workingBubble, type Acct, type Failed, type Stopped, type Streaming, type Waiting } from "./convo";
@@ -501,7 +501,6 @@ export function Conversation({
           stopping={stopping}
           onStop={() => void stop()}
           onSend={(t) => void send(withQuote(reply, t))}
-          extras={[{ id: "select", label: "多选", icon: <CheckSquare />, run: () => setSelected(new Set()) }]}
         />
       )}
       {fwd && (

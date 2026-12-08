@@ -8,7 +8,7 @@ export const INFO_TITLE: Record<InfoPage, string> = {
   profile: "群资料",
   agents: "云 Agent",
   ext: "本地 Agent",
-  settings: "聊天设置",
+  settings: "群管理",
   invite: "邀请成员",
   files: "群文件",
   search: "查找记录",
@@ -17,6 +17,7 @@ export const INFO_TITLE: Record<InfoPage, string> = {
 export const INFO_ROOT_TITLE = "群信息";
 export const INFO_DM_TITLE = "聊天信息";
 export const MORE_LABEL = "更多";
+const DM_SETTINGS_TITLE = "聊天管理";
 // 右栏里群文件只列最近几个, 其余在子页
 export const RAIL_FILES = 4;
 // 右栏成员先列这么多, 再 "加载更多"
@@ -58,7 +59,7 @@ export const canEditProfile = (w: InfoWho): boolean => admin(w) && !w.dm;
 /** 群主 (母号) 在这里接入与管理云 Agent; 其余人只看在听的。 */
 export const canManageAgents = (w: InfoWho): boolean => w.accountOwner && !w.dm && !w.mail;
 
-export type InfoRow = "profile" | "notice" | "members" | "invite" | "search" | "files" | "favorites" | "agents" | "ext" | "settings" | "mail";
+export type InfoRow = "profile" | "notice" | "members" | "invite" | "search" | "files" | "agents" | "ext" | "notify" | "pinned" | "settings" | "mail";
 const ROWS: Record<InfoRow, (w: InfoWho) => boolean> = {
   profile: (w) => !w.dm,
   notice: (w) => !w.dm,
@@ -66,13 +67,14 @@ const ROWS: Record<InfoRow, (w: InfoWho) => boolean> = {
   invite: (w) => (w.room || w.accountOwner) && !w.dm && !w.memo,
   search: () => true,
   files: () => true,
-  favorites: () => true,
   agents: (w) => canManageAgents(w) || w.hasAgents,
   ext: (w) => !w.dm,
-  settings: () => true,
+  notify: (w) => w.canNotify,
+  pinned: () => true,
+  settings: (w) => settingItems(w).length > 0,
   mail: (w) => w.mail && w.accountOwner,
 };
-/** 群信息页的行 (按身份); 每行点开对应子页, 收藏打开原弹层。 */
+/** 群信息页的行 (按身份); 提醒与置顶就地改 (同微信 "消息免打扰" "置顶聊天"), 其余点开对应子页。 */
 export const infoRows = (w: InfoWho): InfoRow[] => (Object.keys(ROWS) as InfoRow[]).filter((r) => ROWS[r](w));
 export const ROW_PAGE: Record<InfoRow, InfoPage | null> = {
   profile: "profile",
@@ -81,9 +83,10 @@ export const ROW_PAGE: Record<InfoRow, InfoPage | null> = {
   invite: "invite",
   search: "search",
   files: "files",
-  favorites: null,
   agents: "agents",
   ext: "ext",
+  notify: null,
+  pinned: null,
   settings: "settings",
   mail: "mail",
 };
@@ -103,10 +106,8 @@ export function memberActs(me: Pick<InfoWho, "accountOwner" | "role" | "dm">, ta
   return out;
 }
 
-export type SettingItem = "pinned" | "notify" | "digest" | "listening" | "typing" | "feed" | "ctx";
+export type SettingItem = "digest" | "listening" | "typing" | "feed" | "ctx";
 const SETTINGS: Record<SettingItem, (w: InfoWho) => boolean> = {
-  pinned: () => true,
-  notify: (w) => w.canNotify,
   // 群类型 (日报 / 周报) 按账号存, 同安卓只给主人
   digest: (w) => w.accountOwner && !w.dm && !w.memo,
   listening: (w) => admin(w) && w.room,
@@ -114,8 +115,13 @@ const SETTINGS: Record<SettingItem, (w: InfoWho) => boolean> = {
   feed: (w) => w.accountOwner && !w.mail,
   ctx: (w) => chatOwner(w) && !w.dm && !w.memo,
 };
-/** 聊天设置子页里的开关 (与旧右栏同权限)。 */
-export const settingItems = (w: InfoWho): SettingItem[] => (Object.keys(SETTINGS) as SettingItem[]).filter((s) => SETTINGS[s](w));
+/** 群管理子页的标题: 单聊里没有 "群"。 */
+export const settingsTitle = (w: Pick<InfoWho, "dm">): string => (w.dm ? DM_SETTINGS_TITLE : INFO_TITLE.settings);
+
+/** 群管理子页 (对标飞书 "群管理": 只有群主与管理员看得到, 改了对所有成员生效) 里的项, 与旧右栏同权限。 */
+export function settingItems(w: InfoWho): SettingItem[] {
+  return (Object.keys(SETTINGS) as SettingItem[]).filter((s) => SETTINGS[s](w));
+}
 
 export type DangerItem = "clear" | "delete" | "leave";
 /** 群信息页底部的危险操作: 主人清空与删群, 其余成员退群。 */
@@ -163,7 +169,6 @@ export type Place = { page: InfoPage | "root" | "rail"; row?: InfoRow; setting?:
 /** 旧右栏的每一项 (与旧代码同一套可见条件) 与它的新位置; 自测核对每一项对同样的人仍能找到。 */
 export const LEGACY: { item: string; was: (w: InfoWho) => boolean; at: Place }[] = [
   { item: "头部: 群头像, 群名, 群号, 位置, 免打扰", was: () => true, at: { page: "root" } },
-  { item: "计数: 成员 / Agent / 今日消息", was: (w) => !w.dm, at: { page: "root" } },
   { item: "成员横排与全部", was: (w) => w.room, at: { page: "rail", slot: "members" } },
   { item: "成员完整列表 (在线时间, 私聊)", was: (w) => w.room, at: { page: "members", row: "members" } },
   { item: "群公告 (只读)", was: (w) => !w.dm && !admin(w), at: { page: "rail", slot: "notice" } },
@@ -172,9 +177,8 @@ export const LEGACY: { item: string; was: (w: InfoWho) => boolean; at: Place }[]
   { item: "云 Agent 接入与管理", was: (w) => canManageAgents(w), at: { page: "agents", row: "agents" } },
   { item: "云 Agent 在听列表", was: (w) => !canManageAgents(w) && w.hasAgents, at: { page: "agents", row: "agents" } },
   { item: "本地 Agent (我的本地 Agent, 在读列表, 关读取说明)", was: (w) => !w.dm, at: { page: "ext", row: "ext" } },
-  { item: "收藏的消息", was: () => true, at: { page: "root", row: "favorites" } },
-  { item: "置顶", was: () => true, at: { page: "settings", row: "settings", setting: "pinned" } },
-  { item: "提醒", was: (w) => w.canNotify, at: { page: "settings", row: "settings", setting: "notify" } },
+  { item: "置顶", was: () => true, at: { page: "root", row: "pinned" } },
+  { item: "提醒", was: (w) => w.canNotify, at: { page: "root", row: "notify" } },
   { item: "显示 \"正在监听\"", was: (w) => admin(w) && w.room, at: { page: "settings", row: "settings", setting: "listening" } },
   { item: "显示 \"正在输入\"", was: (w) => admin(w) && w.room, at: { page: "settings", row: "settings", setting: "typing" } },
   { item: "信息流展示", was: (w) => w.accountOwner && !w.mail, at: { page: "settings", row: "settings", setting: "feed" } },

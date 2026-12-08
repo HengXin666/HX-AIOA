@@ -1,7 +1,7 @@
 import { Button } from "@hx/ui/ui/button";
 import { Paperclip, Square } from "lucide-react";
 import { toast } from "sonner";
-import { ChatInput, useDraft, type RowAction } from "../chat-view";
+import { ChatInput, useDraft } from "../chat-view";
 import { quoteLabel, type CaQuote } from "./chatRows";
 import { TXT_CA_NO_UPLOAD, TXT_CA_STOPPING, TXT_CA_WAITING } from "./constants";
 import { HxoaLink } from "./HxoaLink";
@@ -21,8 +21,6 @@ type Props = {
   stopping: boolean;
   onStop: () => void;
   onSend: (text: string) => void;
-  // + 菜单里附件之后的项 (多选)
-  extras?: RowAction[];
 };
 
 /**
@@ -30,7 +28,7 @@ type Props = {
  * 云 Agent 特有: 运行中照样能发 (插话); 输入框空时发送键换成停止键; 下方一排是本机工作区 (hxoa)。
  * 附件: 上游 REST 不收附件, + 菜单里的 "上传附件" 只提示 "云端暂不支持上传" (与安卓一致)。
  */
-export function CaComposer({ draftKey, agent, session, reply, onClearReply, busy, stopping, onStop, onSend, extras = [] }: Props) {
+export function CaComposer({ draftKey, agent, session, reply, onClearReply, busy, stopping, onStop, onSend }: Props) {
   const [draft, setDraft] = useDraft(DRAFT + draftKey);
   const idle = !draft.trim();
   const send = () => {
@@ -56,7 +54,7 @@ export function CaComposer({ draftKey, agent, session, reply, onClearReply, busy
           </Button>
         ) : undefined
       }
-      extras={[{ id: "attach", label: "上传附件", icon: <Paperclip />, run: () => toast(TXT_CA_NO_UPLOAD) }, ...extras]}
+      extras={[{ id: "attach", label: "上传附件", icon: <Paperclip />, run: () => toast(TXT_CA_NO_UPLOAD) }]}
       toolbar={<HxoaLink agent={agent} onPrompt={(p) => setDraft(draft ? `${draft}\n\n${p}` : p)} />}
     />
   );
