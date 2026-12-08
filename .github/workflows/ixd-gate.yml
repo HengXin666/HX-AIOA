@@ -1,0 +1,39 @@
+name: ixd-gate
+
+# 交互门禁 (#502): 结论写成提交状态 ixd-gate (main 的必需检查); issue 或 PR 上补了评论会重跑
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+  issue_comment:
+    types: [created, edited, deleted]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: PR 编号
+        required: true
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+  statuses: write
+
+concurrency:
+  group: ixd-gate-${{ github.event.pull_request.number || github.event.issue.number || inputs.pr }}
+  cancel-in-progress: true
+
+jobs:
+  ixd-gate-eval:
+    name: 交互门禁计算
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: 规则自测
+        run: node tools/ixd-gate.mjs --self-test
+      - name: 核对功能阐述与交互评审
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node tools/ixd-gate.mjs --event

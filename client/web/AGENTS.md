@@ -149,4 +149,4 @@ cd client/web && node --import tsx src/core/outbox.check.ts  # 发件箱的附�
 npm run build -w client/web
 ```
 
-界面改动截电脑宽度暗色 (ink) 图自检, 截图贴到 PR 评论, 跑过的命令写进提交正文。
+界面改动截电脑宽度暗色 (ink) 图自检, 截图贴到 PR 评论, 跑过的命令写进提交正文。合入前另一个 agent 按 skill `.agents/skills/hx-aioa-ixd-review` 只看截图做交互评审, 结果作为 `## 交互评审` 评论发在 PR 上, CI `ixd-gate` 没有它不准合 (#502)。

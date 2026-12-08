@@ -51,6 +51,7 @@
 | [client/cli.md](client/cli.md) | `hxaioa` 命令行: 配置一次就能收发消息, 长连监听 |
 | [agent-push.md](agent-push.md) | 仅推送接法: Agent 用自己的定时任务跑主人的任务, 有结果才推到群里 (#168, #201) |
 | [../.agents/skills/hx-aioa-plugin/SKILL.md](../.agents/skills/hx-aioa-plugin/SKILL.md) | 插件开发 skill: 选层 (L0 / L1 / L2a / L3), 清单与扩展点契约, 服务端插件 SDK, 依赖与事件, 额度约束, 按端兼容, 验证与上架, 审查清单; 插件链路改了要同步它 (#176) |
+| [../.agents/skills/hx-aioa-ixd-review/SKILL.md](../.agents/skills/hx-aioa-ixd-review/SKILL.md) | 交互评审 skill: issue 上的 `## 功能阐述` 格式, 对照主流 IM 的 `## 交互评审`, CI `ixd-gate` 的规则 (#502) |
 
 ## 部署与运维 `deploy/`
 
