@@ -89,17 +89,21 @@ data class DynamicPalette(val primary: Color, val tertiary: Color)
 @Immutable
 data class ThemeOverride(val light: Map<ThemeToken, Color>, val dark: Map<ThemeToken, Color>) {
     companion object {
-        /** 契约 1.0 的令牌名经 [THEME_LEGACY] 展开 (同 Web), 认不出的名字丢掉; 两份都空时没有覆盖。 */
+        /** 契约 1.1 的名字经 [paletteTokens] 展开 (同 Web), 认不出的名字丢掉; 两份都空时没有覆盖。 */
         fun of(light: Map<String, Color>, dark: Map<String, Color>): ThemeOverride? {
-            val l = legacyTokens(light)
-            val d = legacyTokens(dark)
+            val l = paletteTokens(light)
+            val d = paletteTokens(dark)
             return if (l.isEmpty() && d.isEmpty()) null else ThemeOverride(l, d)
         }
     }
 }
 
-fun legacyTokens(p: Map<String, Color>): Map<ThemeToken, Color> =
-    p.flatMap { (name, c) -> THEME_LEGACY[name].orEmpty().map { it to c } }.toMap()
+/** 同协议 paletteTokens: 先展开契约 1.0 的旧名 ([THEME_LEGACY]), 再放语义令牌名 (两种都写时语义名为准)。 */
+fun paletteTokens(p: Map<String, Color>): Map<ThemeToken, Color> {
+    val semantic = ThemeToken.entries.associateBy { it.key }
+    val legacy = p.filterKeys { it !in semantic }.flatMap { (name, c) -> THEME_LEGACY[name].orEmpty().map { it to c } }
+    return legacy.toMap() + p.mapNotNull { (name, c) -> semantic[name]?.let { it to c } }
+}
 
 /** 一层覆盖: 只给了强调色没给字色时按对比度补, 免得浅色强调色配白字看不清。 */
 fun AioaColors.withTokens(o: Map<ThemeToken, Color>): AioaColors {

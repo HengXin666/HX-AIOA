@@ -3,9 +3,10 @@
 //   node tools/gen-theme.mjs              生成
 //   node tools/gen-theme.mjs --check      核对: 锁定版本与 Web 依赖一致, theme.json 只指向存在的 HX-UI 变量, 生成物最新, 端内没有手写的主题覆盖
 //   node tools/gen-theme.mjs --self-test  守卫自测: 每种违规都要报出来
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { themeDoc } from "./theme/doc.mjs";
 import { lockErrors, tokensKt, variantsKt } from "./theme/hx-ui-kt.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -28,12 +29,13 @@ const P = {
   liuliKt: `${KIT}/Liuli.kt`,
   chartKt: `${KIT}/ChartPalette.kt`,
   webSrc: "client/web/src",
+  doc: "docs/api/theme.md",
 };
 const HEADER = "由 tools/gen-theme.mjs 从 design/theme.json 生成, 请勿手改";
 const HEX = /^#[0-9A-Fa-f]{6}$/;
 const AIOA_VAR = /^--aioa-/;
-// 只该出现在 ThemeTokens.kt 的默认主题与色板
-const KT_OWNED = ["Graphite", "MatColor", "LiuliColor", "Minimal"];
+// 只该出现在 ThemeTokens.kt 的默认主题, 色板与 tone 表
+const KT_OWNED = ["Graphite", "MatColor", "LiuliColor", "Minimal", "KitTone"];
 // 组合默认主题的文件: 色值只从生成物取, 不写死, 不直接取 HX-UI 变量
 const KT_GUARDED = [P.tokensKt, P.liuliKt, P.chartKt];
 
@@ -59,6 +61,7 @@ export function validate(theme, ctx) {
   const tokens = entries(theme.tokens).map(([k]) => k);
   const isToken = (t) => tokens.includes(t);
   for (const [old, sem] of entries(theme.legacy)) for (const t of sem) if (!isToken(t)) errs.push(`legacy.${old} 指向不存在的语义令牌 ${t}`);
+  for (const t of theme.locked.tokens) if (!isToken(t)) errs.push(`locked 里的 ${t} 不是语义令牌`);
   sameKeys("web.vars", entries(theme.web.vars).map(([k]) => k), tokens, errs);
   const webVar = (where, v) => {
     if (!AIOA_VAR.test(v) && !ctx.webVars.has(v.replace(/^--/, ""))) errs.push(`${where}: ${v} 不是 HX-UI 的变量`);
@@ -123,6 +126,16 @@ function kotlin(theme) {
     ...legacyRows,
     ")",
     "",
+    "/** 语义令牌对应的颜色。 */",
+    "operator fun AioaColors.get(t: ThemeToken): Color = when (t) {",
+    ...fields.map(([t, f]) => `    ThemeToken.${pascal(t)} -> ${f}`),
+    "}",
+    "",
+    "/** 语气 (与插件界面 ViewTone 同名, 颜色只表状态): text 是文字的语义令牌 (null 不着色), 与 Web KIT_TEXT 同表。 */",
+    "enum class KitTone(val key: String, val text: ThemeToken?) {",
+    ...entries(theme.tones.kit).map(([k, v]) => `    ${pascal(k)}("${k}", ${v.text === null ? "null" : `ThemeToken.${pascal(v.text)}`}),`),
+    "}",
+    "",
     "/** 按语义令牌改对应字段, 没给的沿用。 */",
     "fun AioaColors.assign(o: Map<ThemeToken, Color>): AioaColors = copy(",
     ...fields.map(([t, f]) => `    ${f} = o[ThemeToken.${pascal(t)}] ?: ${f},`),
@@ -165,11 +178,13 @@ function protoTs(theme) {
   const tokens = entries(theme.tokens);
   return [
     `// ${HEADER}`,
-    'import type { ThemeLegacyToken } from "./theme";',
     "",
     `/** AIOA 语义令牌 (#230): ${tokens.map(([, zh]) => zh).join(", ")}。 */`,
     `export const THEME_SEMANTIC = ${tsList(tokens.map(([t]) => t))} as const;`,
     "export type ThemeToken = (typeof THEME_SEMANTIC)[number];",
+    "",
+    `/** ${theme.locked.$comment}。 */`,
+    `export const THEME_LOCKED = ${tsList(theme.locked.tokens)} as const satisfies readonly ThemeToken[];`,
     "",
     "/** 强调色上的字: 主题给了强调色没给字色时, 取这两个里对比度更高的那个 (安卓 MatColor.onAccent / light)。 */",
     `export const THEME_ON_ACCENT = ${tsList([theme.android.palette.MatColor.onAccent, theme.android.palette.MatColor.light])} as const;`,
@@ -177,7 +192,8 @@ function protoTs(theme) {
     `/** ${theme.legacy.$comment}。 */`,
     "export const THEME_LEGACY = {",
     ...entries(theme.legacy).map(([k, v]) => `  ${k}: ${tsList(v)},`),
-    "} as const satisfies Record<ThemeLegacyToken, readonly ThemeToken[]>;",
+    "} as const satisfies Record<string, readonly ThemeToken[]>;",
+    "export type ThemeLegacyToken = keyof typeof THEME_LEGACY;",
     "",
   ].join("\n");
 }
@@ -235,6 +251,7 @@ export const render = (theme, hx) => ({
   [P.kt]: kotlin(theme),
   [P.hxKt]: tokensKt(hx.tokens, hx.lock.skin),
   [P.hxVariantsKt]: variantsKt(hx.components),
+  [P.doc]: themeDoc(theme, hx),
 });
 
 // Kit 只读语义令牌 (#497): 不引 HX-UI 颜色变量, 不用 HX-UI 颜色类 (text-muted-foreground), 改用 sem-* 类与 TONE
@@ -260,7 +277,7 @@ export function lint(files, webVars) {
         if (/Color\(0x/.test(text)) errs.push(`${path}: 默认主题写死了颜色, 改 design/theme.json`);
         if (/\bHxUi\./.test(text)) errs.push(`${path}: 默认主题直接取了 HX-UI 变量, 改 design/theme.json`);
       }
-      for (const o of KT_OWNED) if (new RegExp(`\\bobject ${o}\\b`).test(text)) errs.push(`${path}: object ${o} 只能由 design/theme.json 生成`);
+      for (const o of KT_OWNED) if (new RegExp(`\\b(?:object|enum class) ${o}\\b`).test(text)) errs.push(`${path}: ${o} 只能由 design/theme.json 生成`);
     }
   }
   return errs;
@@ -296,7 +313,7 @@ function check(theme, ctx, files) {
 }
 
 function repoFiles() {
-  const paths = [...walk(P.webSrc, [".css", ".ts", ".tsx"]), ...walk(KIT, [".kt"]), P.protoTs];
+  const paths = [...walk(P.webSrc, [".css", ".ts", ".tsx"]), ...walk(KIT, [".kt"]), P.protoTs, P.doc].filter((p) => p !== P.doc || existsSync(join(ROOT, p)));
   return new Map(paths.map((p) => [p, read(p)]));
 }
 
@@ -324,7 +341,10 @@ function selfTest(theme, ctx, files) {
     ["琉璃写死颜色", (t, f) => f.set(P.liuliKt, f.get(P.liuliKt) + "\nval x = Color(0xFF0B0B0B)\n"), "Liuli.kt: 默认主题写死了颜色"],
     ["图表直接取 HX-UI 变量", (t, f) => f.set(P.chartKt, f.get(P.chartKt) + "\nval x = HxUi.dark.chart2\n"), "ChartPalette.kt: 默认主题直接取了 HX-UI 变量"],
     ["安卓字段缺了", (t) => (t.android.fields.info = null), "AioaColors 没有字段 null"],
-    ["端内另写色板", (t, f) => f.set(`${KIT}/Material.kt`, "object Graphite { }"), "object Graphite 只能由 design/theme.json 生成"],
+    ["端内另写色板", (t, f) => f.set(`${KIT}/Material.kt`, "object Graphite { }"), "Graphite 只能由 design/theme.json 生成"],
+    ["端内另写 tone 表", (t, f) => f.set(`${KIT}/AioaKitTypes.kt`, "enum class KitTone { Default }"), "KitTone 只能由 design/theme.json 生成"],
+    ["锁定的不是语义令牌", (t) => t.locked.tokens.push("succes"), "locked 里的 succes 不是语义令牌"],
+    ["契约文档过期", (t, f) => f.set(P.doc, ""), "docs/api/theme.md 不是最新"],
   ];
   let bad = 0;
   for (const [name, mutate, want] of cases) {

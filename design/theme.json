@@ -21,8 +21,12 @@
     "chart4": "图表系列 4",
     "chart5": "图表系列 5"
   },
+  "locked": {
+    "$comment": "品牌锁定 (#214): 语义色全局同义, 主题插件不能改",
+    "tokens": ["success", "warning", "danger"]
+  },
   "legacy": {
-    "$comment": "主题插件契约 1.0 的令牌名 -> 语义令牌",
+    "$comment": "主题插件契约 1.0 的令牌名 -> 语义令牌; 契约 1.1 起是别名, 不是语义令牌名的 (surface, surfaceAlt, textSecondary) 保留一个版本后废弃",
     "background": ["background"],
     "surface": ["card", "popover"],
     "surfaceAlt": ["muted"],

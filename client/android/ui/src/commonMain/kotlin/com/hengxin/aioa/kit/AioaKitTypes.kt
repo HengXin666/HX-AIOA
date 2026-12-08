@@ -6,21 +6,9 @@ import androidx.compose.ui.graphics.Color
 
 // AIOA Kit (#214) 的通用参数类型: 与插件协议无关, 主应用页面与插件渲染器都用它们; 件目录见 protocol/src/v1/ui-kit.ts
 
-/** 语气: 颜色只表状态 (与 plugin-view 的 tone 同名)。 */
-enum class KitTone { Default, Muted, Primary, Success, Warning, Danger }
-
+/** 语气的文字色: tone 表 (design/theme.json) 生成在 ThemeTokens.kt 的 [KitTone]。 */
 @Composable
-fun KitTone.color(fallback: Color = Aioa.colors.text): Color {
-    val c = Aioa.colors
-    return when (this) {
-        KitTone.Default -> fallback
-        KitTone.Muted -> c.textSecondary
-        KitTone.Primary -> c.accent
-        KitTone.Success -> c.success
-        KitTone.Warning -> c.warning
-        KitTone.Danger -> c.danger
-    }
-}
+fun KitTone.color(fallback: Color = Aioa.colors.text): Color = text?.let { Aioa.colors[it] } ?: fallback
 
 /** 一格小事实 (标签 值), KitFacts 横排。 */
 @Immutable

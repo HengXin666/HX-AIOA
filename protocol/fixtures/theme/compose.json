@@ -164,7 +164,7 @@
       "dark": false,
       "plugin": {
         "light": {
-          "sidebar": "#123456",
+          "surfaceTint": "#123456",
           "tertiary": "#654321"
         }
       },
@@ -177,6 +177,29 @@
         "textMuted": "#6B6B70",
         "accent": "#18181B",
         "onAccent": "#FAFAFA"
+      }
+    },
+    {
+      "name": "契约 1.1 的语义令牌名, 与旧名同写时语义名为准",
+      "dark": true,
+      "plugin": {
+        "dark": {
+          "surface": "#222222",
+          "card": "#333333",
+          "sidebar": "#141414",
+          "textMuted": "#A0AEC0"
+        }
+      },
+      "want": {
+        "background": "#0B0B0B",
+        "card": "#333333",
+        "popover": "#222222",
+        "muted": "#2C2C2E",
+        "text": "#F5F5F7",
+        "textMuted": "#A0AEC0",
+        "accent": "#5ED3C3",
+        "onAccent": "#0D0D0D",
+        "sidebar": "#141414"
       }
     },
     {

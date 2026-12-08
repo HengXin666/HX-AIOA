@@ -27,7 +27,7 @@ enum class ThemeToken(val key: String, val field: String) {
     Chart5("chart5", "chart5"),
 }
 
-/** 主题插件契约 1.0 的令牌名 -> 语义令牌, 与协议 THEME_LEGACY 同表。 */
+/** 主题插件契约 1.0 的令牌名 -> 语义令牌; 契约 1.1 起是别名, 不是语义令牌名的 (surface, surfaceAlt, textSecondary) 保留一个版本后废弃, 与协议 THEME_LEGACY 同表。 */
 val THEME_LEGACY: Map<String, List<ThemeToken>> = mapOf(
     "background" to listOf(ThemeToken.Background),
     "surface" to listOf(ThemeToken.Card, ThemeToken.Popover),
@@ -41,6 +41,39 @@ val THEME_LEGACY: Map<String, List<ThemeToken>> = mapOf(
     "warning" to listOf(ThemeToken.Warning),
     "danger" to listOf(ThemeToken.Danger),
 )
+
+/** 语义令牌对应的颜色。 */
+operator fun AioaColors.get(t: ThemeToken): Color = when (t) {
+    ThemeToken.Background -> background
+    ThemeToken.Card -> surface
+    ThemeToken.Popover -> popover
+    ThemeToken.Sidebar -> sidebar
+    ThemeToken.Muted -> surfaceAlt
+    ThemeToken.Border -> border
+    ThemeToken.Text -> text
+    ThemeToken.TextMuted -> textSecondary
+    ThemeToken.Accent -> accent
+    ThemeToken.OnAccent -> onAccent
+    ThemeToken.Success -> success
+    ThemeToken.Warning -> warning
+    ThemeToken.Danger -> danger
+    ThemeToken.Info -> info
+    ThemeToken.Chart1 -> chart1
+    ThemeToken.Chart2 -> chart2
+    ThemeToken.Chart3 -> chart3
+    ThemeToken.Chart4 -> chart4
+    ThemeToken.Chart5 -> chart5
+}
+
+/** 语气 (与插件界面 ViewTone 同名, 颜色只表状态): text 是文字的语义令牌 (null 不着色), 与 Web KIT_TEXT 同表。 */
+enum class KitTone(val key: String, val text: ThemeToken?) {
+    Default("default", null),
+    Muted("muted", ThemeToken.TextMuted),
+    Primary("primary", ThemeToken.Info),
+    Success("success", ThemeToken.Success),
+    Warning("warning", ThemeToken.Warning),
+    Danger("danger", ThemeToken.Danger),
+}
 
 /** 按语义令牌改对应字段, 没给的沿用。 */
 fun AioaColors.assign(o: Map<ThemeToken, Color>): AioaColors = copy(
