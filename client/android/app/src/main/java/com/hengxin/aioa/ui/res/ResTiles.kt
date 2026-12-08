@@ -25,9 +25,11 @@ import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.LiveDot
 import com.hengxin.aioa.kit.Meter
 import com.hengxin.aioa.kit.Panel
+import com.hengxin.aioa.kit.SoftTag
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.pressable
 import com.hengxin.aioa.proto.HostCard
+import com.hengxin.aioa.proto.hostLabel
 import com.hengxin.aioa.ui.FIELD_CPU
 import com.hengxin.aioa.ui.FIELD_DISK
 import com.hengxin.aioa.ui.KEY_CPU
@@ -83,7 +85,7 @@ internal fun PinnedRow(tools: List<PinTool>, onOpen: (PinTool) -> Unit, onUnpin:
     }
 }
 
-/** 主机砖 (S12): 手机上半宽 (平板按宽度多排), 至少 120 高, 编号头 "01 NAS" + 在线点, 每个指标一行: 名 + 5 段表 + 等宽值, 超阈值是 warning。 */
+/** 主机砖 (S12): 手机上半宽 (平板按宽度多排), 至少 120 高, 编号头 "01 NAS" + 探针旧版小标 + 在线点, 每个指标一行: 名 + 5 段表 + 等宽值, 超阈值是 warning。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun HostTiles(state: MetricsState, hosts: List<HostCard>, menu: (HostCard) -> List<LongItem>, open: (String) -> Unit) {
@@ -94,7 +96,8 @@ internal fun HostTiles(state: MetricsState, hosts: List<HostCard>, menu: (HostCa
             Panel(m.heightIn(min = HOST_H).alpha(if (h.online) 1f else OFF_ALPHA).pressable().combinedClickable(onLongClick = hold) { open(h.subject) }) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("%02d %s".format(i + 1, (h.hostname ?: h.subject).uppercase()), c.text, 11, Modifier.weight(1f), FontWeight.SemiBold)
+                        Text("%02d %s".format(i + 1, hostLabel(h.hostname, h.subject)), c.text, 11, Modifier.weight(1f), FontWeight.SemiBold)
+                        state.probeHost(h).mark?.let { SoftTag(it, c.warning) }
                         if (h.online) LiveDot(c.success, 6.dp)
                     }
                     if (!h.online) Text("离线 · ${ago(h.seen)}", c.textSecondary, 12)

@@ -74,7 +74,7 @@ fun AccessIssueCard(issue: AccessIssue, fix: AccessFix?, onFix: (AccessFix) -> U
         AccessLevel.INFO -> KitTone.Primary
     }
     val label = FIX_TEXT[fix]
-    KitNotice(issue.detail, tone, Modifier.padding(horizontal = 14.dp, vertical = 6.dp), issue.title, if (label == null) null else ({ HxButton(label, { onFix(fix!!) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm) }))
+    KitNotice(issue.detail, tone, Modifier.padding(horizontal = 14.dp, vertical = 6.dp), issue.title, action = if (label == null) null else ({ HxButton(label, { onFix(fix!!) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm) }))
 }
 
 /**

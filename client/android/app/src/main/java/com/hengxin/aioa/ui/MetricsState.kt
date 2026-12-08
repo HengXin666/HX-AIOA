@@ -11,14 +11,16 @@ import com.hengxin.aioa.proto.ProbeHost
 import com.hengxin.aioa.proto.ProbeStatus
 import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.proto.UpdRun
+import com.hengxin.aioa.proto.UpdOffer
 import com.hengxin.aioa.proto.UpdState
+import com.hengxin.aioa.proto.hostLabel
 
 private const val KEEP_POINTS = 120
 
-/** 探针上报阶段时的一句提示: 下载中不打扰, 换好重启与失败各说一句; 完成看主机卡片的版本号。 */
-fun probeUpdateNote(s: ProbeStatus): String? = when (s.stage) {
-    UpdState.RESTART -> "${s.subject} 新版已就绪, 正在重启"
-    UpdState.ERROR -> "${s.subject} 探针更新失败, 旧版继续在跑" + (s.err?.let { ": $it" } ?: "")
+/** 探针上报阶段时的一句提示: 下载中不打扰, 换好重启与失败各说一句; 完成看主机卡片的版本号; label 是主机卡上的写法 */
+fun probeUpdateNote(s: ProbeStatus, label: String): String? = when (s.stage) {
+    UpdState.RESTART -> "$label 新版已就绪, 正在重启"
+    UpdState.ERROR -> "$label 探针更新失败, 旧版继续在跑" + (s.err?.let { ": $it" } ?: "")
     else -> null
 }
 
@@ -32,6 +34,10 @@ class MetricsState(private val sendWatch: (List<String>) -> Boolean) {
 
     /** 正在进行或刚结束的一键更新 (#488); 关掉前一直在主机区顶上。 */
     var run by mutableStateOf<UpdRun?>(null)
+        private set
+
+    /** 主机区顶上的提示条被收起时的键 (UpdOffer.key / UpdRun.key); 键变了才再出现 */
+    var hiddenBar by mutableStateOf<String?>(null)
         private set
 
     // 界面当前想看的主体; 断线重连后按它重新声明
@@ -65,7 +71,7 @@ class MetricsState(private val sendWatch: (List<String>) -> Boolean) {
             val s = frame.status
             val cur = run
             // 批量更新的进度在主机区顶上看; 单台 (或不是从这里发起的) 才弹一句
-            if (cur == null || !cur.has(s.subject) || cur.items.size == 1) probeUpdateNote(s)?.let { Capsule.show(it, long = s.stage == UpdState.ERROR) }
+            if (cur == null || !cur.has(s.subject) || cur.items.size == 1) probeUpdateNote(s, labelOf(s.subject))?.let { Capsule.show(it, long = s.stage == UpdState.ERROR) }
             run = cur?.onStatus(s)
             true
         }
@@ -75,14 +81,18 @@ class MetricsState(private val sendWatch: (List<String>) -> Boolean) {
     /** 页面关心的主机字段; 正在换新版的主机重启那几秒仍按在线算。 */
     fun probeHosts(): List<ProbeHost> {
         val on = probes.toSet()
-        val cards = hosts.map { h ->
-            ProbeHost(h.subject, h.online || h.subject in on || run?.updating(h.subject) == true, h.pv, legacy = h.pv == null && h.hostname != null)
-        }
+        val cards = hosts.map { h -> probeHost(h, h.online || h.subject in on || run?.updating(h.subject) == true) }
         return cards + probes.filter { s -> hosts.none { it.subject == s } }.map { ProbeHost(it, true, null) }
     }
 
+    fun probeHost(h: HostCard, online: Boolean = h.online) =
+        ProbeHost(h.subject, online, h.pv, legacy = h.pv == null && h.hostname != null, label = hostLabel(h.hostname, h.subject))
+
+    fun labelOf(subject: String): String = hosts.firstOrNull { it.subject == subject }?.let { hostLabel(it.hostname, it.subject) } ?: hostLabel(null, subject)
+
     fun startUpdate(subjects: List<String>, now: Long) {
         run = UpdRun.start(subjects, now)
+        hiddenBar = null
     }
 
     fun updateFailed(subject: String, err: String) {
@@ -101,8 +111,15 @@ class MetricsState(private val sendWatch: (List<String>) -> Boolean) {
         if (!cur.over) run = cur.check(probeHosts().associateBy { it.subject }, now)
     }
 
-    fun dismissUpdate() {
+    /** 收起提示条: 进行中只是不显示 (更新照常, 结束后结果再出现); 结束的更新清掉, 剩下的提示一并收起 */
+    fun hideBar() {
+        val cur = run
+        if (cur != null && !cur.over) {
+            hiddenBar = cur.key
+            return
+        }
         run = null
+        hiddenBar = UpdOffer.of(probeHosts())?.key
     }
 
     /** 服务端解析好的当前值: 同一时刻的字段合并, 更新的点追加, 不打乱实时推送的序列。 */
