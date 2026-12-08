@@ -101,6 +101,8 @@ sealed interface ServerFrame {
     data class PluginUpdate(val id: String, val change: String) : ServerFrame
     /** 探针一键更新的阶段 (#206 #488), 只发给在看这台主机的客户端; 解码与校验在 proto/ProbeUpdates.kt。 */
     data class ProbeUpdate(val status: ProbeStatus) : ServerFrame
+    /** 某条提示词被改或恢复默认 (#313), 只有主账号的提示词页用。 */
+    data class Prompts(val item: PromptItem) : ServerFrame
 }
 
 data class PresenceEntry(val id: String, val name: String, val until: Long)
@@ -195,6 +197,7 @@ object Frames {
             "term_close" -> ServerFrame.TermClose(o.getString(KEY_SID), o.optString("reason").ifEmpty { null })
             "plugin_update" -> ServerFrame.PluginUpdate(o.optString("id"), o.optString("change"))
             "probe_update_status" -> ProbeStatusDecode.decode(o)?.let { ServerFrame.ProbeUpdate(it) }
+            "prompts" -> o.optJSONObject("item")?.let(PromptsDecode::item)?.let { ServerFrame.Prompts(it) }
             // 终端文件侧栏 (#206): fs_res / fs_data / fs_ack / fs_done / fs_cancel 原样交给 TermFs; dk_* 交给 TermDocker
             else -> when {
                 !o.has(KEY_SID) -> null

@@ -111,6 +111,7 @@ fun MeRoot(summary: MeSummary, selected: SettingsPage?, open: (SettingsPage) -> 
                 if (summary.manages > 0) PageRow(SettingsPage.WORKSPACES, summary.toApprove.takeIf { it > 0 }?.let { "$it 个待审批" }.orEmpty(), selected, open)
                 if (admin) PageRow(SettingsPage.CF_USAGE, "", selected, open)
                 if (account?.role == ROLE_OWNER) PageRow(SettingsPage.SENDERS, "", selected, open)
+                if (account?.role == ROLE_OWNER) PageRow(SettingsPage.PROMPTS, "只读", selected, open)
             }
         }
         SettingsGroup("外观与关于") {

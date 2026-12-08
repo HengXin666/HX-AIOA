@@ -41,9 +41,15 @@
 | Agent 不收图片, 音频或内嵌文件 | 工作区 Agent | 附件存到探针目录, 换成一句带路径的话 (或展开文本) | `probe-attachments` |
 | 被 @ | 外接机器人 | `ctx listen` 触发包 | 不是提示词: 触发包只有 "触发 / 引用链 / 前文" 三段数据 (`protocol/src/v1/ctx-render.ts`) |
 
-## 4. 不在提示词页的
+## 4. 随仓库发布的 (页面只读)
 
-- skill 与插件 skill 的文字 (`skills/`, `plugins/*/skill/`), 接入文档 (`docs/agent-guide.md`, `docs/agent-push.md`): 从 GitHub 拉, 改它们走仓库与版本门禁。
-- 插件的 `prompt.md`: 插件所有, 页面只读。
+skill (`skills/hx-aioa/**`), 插件 skill (`plugins/*/skill/**`), 插件的 `prompt.md`, 接入文档 (`docs/agent-guide.md`, `docs/agent-push.md`) 不经服务端, 由 hxaioa 从 GitHub release 装或由 Agent 从 GitHub 读, 所以本页改不了, 只按组只读显示 (#313 P4): 地图下方 "随仓库发布的提示词", 每份标 "改仓库文件" 与仓库路径, 点开在 `#/me/prompts/_repo/<仓库路径>` 看全文与怎么改 (哪个版本号要升)。
+
+- 内容来源: Web 构建时用 Vite `import.meta.glob(..., { query: "?raw" })` 打进包, 打开时才加载 (`client/web/src/ui/me/repo-prompts.ts`)。Web 随 Worker 一起部署, 显示的就是这次部署那个提交里的文件; 新增文件按 glob 自动出现, 不用生成器也不用在 git 里放副本。
+- 没有选服务端打包: wrangler 不能按 glob 打文本模块, 要另写生成器并提交生成物或挂构建钩子。没有选从 release 拉: release 只有 skill 包, 没有插件 `prompt.md` 与接入文档, 拉到的是已发布版而不是已部署版, 还要跨域请求 GitHub。仓库公开, 这些文件不需要鉴权。
+- 版本门禁 (#313 定): 见 [api/prompts.md](../api/prompts.md) 第 2 节, 协议常量 `PROMPT_VERSION_RULE`。
+
+## 5. 不在提示词页的
+
 - 客户端给主人看的说明 (`client/web/src/ui/agent/onboard-text.ts`, 安卓 `ui/agents/TaskGuide.kt`): 见 #313 的清单。
 - 编排 MCP 的工具描述 (`tools/probe-agent-orch.mjs` 的 `tools()`): 是工具的接口说明, 随工具参数一起改, 留在代码里。

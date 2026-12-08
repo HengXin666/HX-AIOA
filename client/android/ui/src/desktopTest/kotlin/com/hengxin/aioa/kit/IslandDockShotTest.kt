@@ -27,7 +27,7 @@ class IslandDockShotTest {
             AioaTheme(Appearance(dark = true)) {
                 val glass = rememberGlassState()
                 Box(Modifier.fillMaxSize().background(Aioa.colors.background)) {
-                    // 底色要录进取样源, 否则岛模糊的是透明像素, 只剩 Liuli.base 的黑
+                    // 底色要录进取样源, 否则岛模糊的是透明像素, 只剩 LiuliColor.base 的黑
                     Column(Modifier.fillMaxSize().glassBackdrop(glass).background(Aioa.colors.background)) {
                         listOf("开发群" to "DSH: PR #255 帮忙看下", "运维" to "nas 磁盘 92%", "Claude" to "PR #255 已开, 等你看", "家里" to "[新公告] 周末回来吗").forEach { (t, p) ->
                             MetaRow(t, p, status = "12:41", lead = { GlassBox { Text(t.take(1), Aioa.colors.text, 15) } })

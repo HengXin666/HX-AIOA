@@ -6,7 +6,7 @@
 
 - 只做电脑宽度。手机宽度由 `src/ui/AppGate.tsx` 拦成安卓下载页, 不写手机布局, 不截手机图。例外: 终端页 (`src/term` 数据层, `src/ui/term` 界面) 与 Docker 页 (`src/ui/docker` 界面, `src/term/docker.ts` `src/term/dk-hosts.ts` 数据层, #206) 窄屏也能用 (`App.tsx` 的 `termOnly` 只渲染这两页), 改它们要截 1440 与 390 两种宽度的暗色图; 设计与帧见 `docs/features/terminal.md` 与 `docs/features/docker.md`。
 - 界面只用 HX-UI 2 (`@hx/ui`), 缺组件去 HX-UI 提 PR, 不手写替代品。
-- 提示词页 (#313, 仅主账号): `#/me/prompts` 是 SVG 地图 (数据表 `src/ui/me/prompt-map.ts`, 画法 `PromptMap.tsx`, 颜色只用令牌类), `#/me/prompts/<id>` 改一份 (`PromptEditor.tsx`), `#/me/prompts/_full/<群>/<key>` 或 `_full/plugin/<插件>` 看拼好的全文 (`PromptFull.tsx`); 入口 `Prompts.tsx`, 数据 `src/core/prompts.ts` (按 prompts 帧逐条换); 正文用 HX-UI `CodeEditor` (markdown + `TEMPLATE_DECORATIONS` 标出 `{{变量}}` 与 `{{#if}}`), 与默认的差异用它的对比形态 (`original`), 预览, 拼好的全文与插件 prompt.md 用只读形态加复制 (`PromptText.tsx`); 截图自检 `/?prmock` (用仓库里的默认正文, 拼好的全文在浏览器里用示例值拼)。接入向导的默认任务与 issue 开会话的模板由服务端 `GET /api/v1/client-prompts` 下发 (`src/core/client-prompts.ts`, prompts 帧改到这两条就重拉), Web 不存副本; 截图自检 `/?mock=onboard`。
+- 提示词页 (#313, 仅主账号): `#/me/prompts` 是 SVG 地图 (数据表 `src/ui/me/prompt-map.ts`, 画法 `PromptMap.tsx`, 颜色只用令牌类), `#/me/prompts/<id>` 改一份 (`PromptEditor.tsx`), `#/me/prompts/_full/<群>/<key>` 或 `_full/plugin/<插件>` 看拼好的全文 (`PromptFull.tsx`), `#/me/prompts/_repo/<仓库路径>` 只读看随仓库发布的 skill, 插件 skill 与 prompt.md, 接入文档 (`RepoPrompt.tsx`, 清单与分组表 `repo-prompts.ts`, 构建时 `import.meta.glob` `?raw` 打进包, 标 "改仓库文件"); 入口 `Prompts.tsx`, 数据 `src/core/prompts.ts` (按 prompts 帧逐条换); 正文用 HX-UI `CodeEditor` (markdown + `TEMPLATE_DECORATIONS` 标出 `{{变量}}` 与 `{{#if}}`), 与默认的差异用它的对比形态 (`original`), 预览, 拼好的全文与插件 prompt.md 用只读形态加复制 (`PromptText.tsx`); 截图自检 `/?prmock` (用仓库里的默认正文, 拼好的全文在浏览器里用示例值拼)。接入向导的默认任务与 issue 开会话的模板由服务端 `GET /api/v1/client-prompts` 下发 (`src/core/client-prompts.ts`, prompts 帧改到这两条就重拉), Web 不存副本; 截图自检 `/?mock=onboard`。
 - 所有界面文字是中文。Agent 或第三方原样公布的英文名 (权限模式, 配置项名) 先查常量里的中文表 (如 `src/agentgui/constants.ts` 的 `MODE_ZH`), 查不到才显示原名。
 
 ## Agent GUI (`src/agentgui` 数据层, `src/ui/agent/gui` 界面)
@@ -100,7 +100,7 @@
 
 | 用途 | 组件 | 引入 |
 | --- | --- | --- |
-| 主题与令牌 | `ThemeProvider` / `useTheme`; 颜色只用令牌类 (`text-muted-foreground` `bg-card` `border-border` `text-success` `text-warning` `text-destructive` `text-info`), 图表配色用 `TONE` / `SERIES` / `tint` | `@hx/ui/theme`, `src/ui/kit` |
+| 主题与令牌 | `ThemeProvider` / `useTheme`; 颜色只用令牌类 (`text-muted-foreground` `bg-card` `border-border` `text-success` `text-warning` `text-destructive` `text-info`), 图表配色用 `TONE` / `SERIES` / `tint`; Kit 目录 (`src/ui/kit`) 只用语义令牌: 类 `text-sem-text-muted` `bg-sem-card` `border-sem-border` 等 (`theme.gen.css` 的 `@theme inline` 生成), 变量 `--sem-*`, tone 表 `TONE` `SERIES` `KIT_TEXT` `KIT_DOT` `KIT_ALERT` `KIT_BADGE` `KIT_BAR` 由 `design/theme.json` 的 `tones` 生成到 `src/ui/kit/tone.gen.ts` (#497); 用户外观 (强调色, 圆角, 紧凑, 与安卓 `AppearancePrefs` 同名) 在 `core/appearance.ts`, 根元素变量只由 `ui/ThemeHost.tsx` 按 `themeVars` 的顺序写 (HX-UI 皮肤 -> AIOA 覆盖 -> 主题插件 -> 用户), 自测 `core/appearance.check.ts`; 皮肤覆盖, `--aioa-*` 默认值, 局部改指 (`aioa-shell-inset`) 与语义令牌 `--sem-*` 由 `design/theme.json` 生成到 `src/theme.gen.css`, 主题插件的变量映射是 `src/core/theme.gen.ts` 的 `THEME_VARS` (`npm run gen:theme`, #230); 不在 CSS / 内联样式 / `setProperty` 里手写 HX-UI 主题变量 (`npm run check:theme` 守) | `@hx/ui/theme`, `src/ui/kit` |
 | 卡片与区块 | 页面区块一律 `KitBlock` (标题 + 图标 + 计数 + 右上动作), 区块里分段 `KitSection`, 次要信息 `KitFold`; 只有 Kit 不适用的特殊卡片才直接用 `Card` + `CardHeader` / `CardTitle` / `CardContent` | `src/ui/kit`, `@hx/ui/ui/card` |
 | 列表行 | 数据行 (名称, 次行, 右侧值, 点开详情) 用 `KitRowGroup` + `KitRow`, 分组用 `KitTree`; 只在要自定义行内结构时直接用 `ItemGroup` + `Item` / `ItemContent` / `ItemTitle` / `ItemDescription` / `ItemMeta` / `ItemActions` | `src/ui/kit`, `@hx/ui/ui/item` |
 | 折叠 | `Collapsible` / `CollapsibleTrigger` / `CollapsibleContent`; 多段同级折叠用 `Accordion` | `@hx/ui/ui/collapsible`, `@hx/ui/ui/accordion` |
@@ -142,6 +142,7 @@ cd client/web && node --import tsx src/core/pview.check.ts && node --import tsx 
 cd client/web && for f in src/core/projects.check.ts src/core/notify.check.ts src/ui/chat-list/layout.check.ts src/ui/project/admin.check.ts src/ui/chat/collab.check.ts src/ui/me/ctx/ctx.check.ts src/ui/shell/project-tree.check.ts src/ui/chat/info/model.check.ts src/core/page-alert.check.ts; do node --import tsx "$f"; done  # 项目与提醒 (#345), 侧栏项目树 (#399), 群信息页 (#412), 页面内提醒 (#416)
 cd client/web && node --import tsx src/ui/chat/collab.check.ts  # 引用即 @, @ 分组, 处理中与在读 (#351)
 cd client/web && node --import tsx src/core/bell-model.check.ts  # 铃铛两道 (#270)
+cd client/web && node --import tsx src/core/appearance.check.ts  # 用户外观的合成顺序 (#497)
 cd client/web && node --import tsx src/ui/kit/avatar.check.tsx  # 头像兜底只有中性图形, PersonAvatar 按 uid 取真头像 (#394 #462 #469)
 cd client/web && node --import tsx src/ui/chat/msg-perms.check.ts && node --import tsx src/ui/chat/message-text.check.tsx  # 消息操作权限与 Markdown 正文 (#416)
 cd client/web && node --import tsx src/core/outbox.check.ts  # 发件箱的附件上传, 取消, 重试 (#416)

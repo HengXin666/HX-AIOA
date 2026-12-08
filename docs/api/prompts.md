@@ -7,6 +7,8 @@
 - 只给主账号 (role owner, 或母号令牌); 子号, 管理员, 接入 key 一律 `403 forbidden`。例外: `GET /api/v1/probe-prompts` 也给带 `probe:agent` 的探针 key。
 - 只覆盖 Worker 里生成的提示词, 客户端替主人发给 Agent 的文字 (默认任务, 从 issue 开会话; 由服务端下发, 两端不存副本), 以及 Agent GUI 探针发给本机 Agent 的文字 (编排说明, 交接头, 附件降级)。插件自带的 `prompt.md` 归插件, 随插件版本走, 这里改不了 (在 `plugin-task` 的 `{{body}}` 里原样代入, 拼好的全文里只读显示)。
 - 覆盖存在 Durable Object 的 KV 键 `prompt_overrides`, 每条 `{ text, at, by }`; 删掉即回到默认。
+- 只有主账号能改 (#313 定): 管理员 (role admin) 与子号一样 `403`, 不用 `isAdmin`。
+- 随仓库发布的提示词文件 (`skills/hx-aioa/**`, `plugins/*/prompt.md` 与 `plugins/*/skill/**`, `docs/agent-guide.md`, `docs/agent-push.md`) 不经接口: Web 构建时打进包 (`client/web/src/ui/me/repo-prompts.ts`), 页面按组只读显示, 每份标 "改仓库文件" 与仓库路径。
 
 ## 2. 文档与写法
 
@@ -35,7 +37,7 @@
 - 分节: 群通知, 报错, MCP 说明这类各自单独发出的短句写成一份分节文档, 每节以 `## <key> 标题` 开头, 节名不能改, 各节按自己的变量校验。
 - 保存时用 `checkPrompt` 校验: 不能为空, 最多 20000 字, 条件要成对, 不能用没声明的变量, 必填变量都要在, 分节文档每节都要在。
 - 探针组 (`plain`) 只认 `{{变量}}`, 写条件保存时报 `这份只认 {{变量}}, 不能写 {{#if}} 条件`: 探针那边只做代入。
-- 带 `gate` 的四份接入语, 默认正文 (`.md`) 改了要升核心 skill 大号 (`check:plugins`); 运行时覆盖不经这道门禁。
+- 版本门禁 (#313 定, 协议常量 `PROMPT_VERSION_RULE`, `check:plugins` 的报错带同一句): 提示词页的运行时覆盖不用升核心 skill 大号: 专属指令的版本是正文哈希, 覆盖一改版本就变, Agent 收到 guide 帧或群里的 "指令更新" 后重新拉取 (接入语没有版本, 主人重新复制发给 Agent 才用上)。随 skill 发版的仓库文件照旧走 check:plugins: server/src/prompts 里标了 gate 的接入语默认正文改了升核心 skill 大号, skills/hx-aioa 与 plugins/*/skill 改了升版本。
 
 ## 3. 接口
 

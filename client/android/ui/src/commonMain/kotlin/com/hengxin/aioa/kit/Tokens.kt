@@ -25,6 +25,13 @@ data class AioaColors(
     val success: Color,
     val warning: Color,
     val danger: Color,
+    val info: Color,
+    // 图表系列 1-5, 由 chartPalette 按语义挑色与补对比度
+    val chart1: Color,
+    val chart2: Color,
+    val chart3: Color,
+    val chart4: Color,
+    val chart5: Color,
     // 侧栏底, 浮层 (菜单) 底, 遮罩; 主题插件没给时按明暗取默认
     val sidebar: Color = background,
     val popover: Color = surface,
@@ -34,7 +41,7 @@ data class AioaColors(
     // 第三色 (#255 §4): 名字, @我 淡底, 计数角标; 主色就是 accent
     val tertiary: Color = MatColor.warning,
     // 琉璃亚克力底 (玻璃的暗色调); 有壁纸取色时由主色混进中性色调得来
-    val acrylic: Color = Liuli.tint,
+    val acrylic: Color = LiuliColor.tint,
     // 琉璃选中态 (M3 primaryContainer / onPrimaryContainer): 当前工作区, 分段选中; 没有壁纸取色时用主色 24% (panel.css .liuli-seg__item.is-active 的回退)
     val primaryContainer: Color = accent.copy(alpha = 0.24f),
     val onPrimaryContainer: Color = text,
@@ -78,28 +85,33 @@ data class Appearance(
 @Immutable
 data class DynamicPalette(val primary: Color, val tertiary: Color)
 
-/** 主题插件给的颜色覆盖: 令牌名 (AioaColors 的字段名) -> 颜色, 亮暗各一份, 没写的沿用默认。 */
+/** 主题插件给的颜色覆盖: 语义令牌 -> 颜色, 亮暗各一份, 没写的沿用默认。 */
 @Immutable
-data class ThemeOverride(val light: Map<String, Color>, val dark: Map<String, Color>)
+data class ThemeOverride(val light: Map<ThemeToken, Color>, val dark: Map<ThemeToken, Color>) {
+    companion object {
+        /** 契约 1.0 的令牌名经 [THEME_LEGACY] 展开 (同 Web), 认不出的名字丢掉; 两份都空时没有覆盖。 */
+        fun of(light: Map<String, Color>, dark: Map<String, Color>): ThemeOverride? {
+            val l = legacyTokens(light)
+            val d = legacyTokens(dark)
+            return if (l.isEmpty() && d.isEmpty()) null else ThemeOverride(l, d)
+        }
+    }
+}
 
-private fun AioaColors.with(o: Map<String, Color>): AioaColors {
+fun legacyTokens(p: Map<String, Color>): Map<ThemeToken, Color> =
+    p.flatMap { (name, c) -> THEME_LEGACY[name].orEmpty().map { it to c } }.toMap()
+
+/** 一层覆盖: 只给了强调色没给字色时按对比度补, 免得浅色强调色配白字看不清。 */
+fun AioaColors.withTokens(o: Map<ThemeToken, Color>): AioaColors {
     if (o.isEmpty()) return this
-    fun c(name: String, d: Color) = o[name] ?: d
-    // 只给了强调色没给字色时按亮度补, 免得浅色强调色配白字看不清
-    val accent = c("accent", accent)
-    val onAccent = o["onAccent"] ?: if ("accent" in o) contrastOn(accent) else onAccent
-    return AioaColors(
-        background = c("background", background), surface = c("surface", surface), surfaceAlt = c("surfaceAlt", surfaceAlt),
-        border = c("border", border), text = c("text", text), textSecondary = c("textSecondary", textSecondary),
-        accent = accent, onAccent = onAccent, success = c("success", success),
-        warning = c("warning", warning), danger = c("danger", danger),
-        sidebar = c("sidebar", sidebar), popover = c("popover", popover), scrim = c("scrim", scrim),
-        tertiary = c("tertiary", tertiary), acrylic = acrylic,
-        primaryContainer = primaryContainer, onPrimaryContainer = onPrimaryContainer,
-        textTertiary = textTertiary, surfaceHigh = surfaceHigh,
-        secondaryContainer = secondaryContainer, onSecondaryContainer = onSecondaryContainer,
-        tertiaryContainer = tertiaryContainer, onTertiaryContainer = onTertiaryContainer,
-    )
+    val c = assign(o)
+    return if (ThemeToken.Accent in o && ThemeToken.OnAccent !in o) c.copy(onAccent = contrastOn(c.accent)) else c
+}
+
+/** 合成顺序 (#230, 与协议 composeTheme 同): 默认主题 (HX-UI 皮肤 + AIOA 覆盖) -> 主题插件 -> 用户强调色。 */
+fun AioaColors.themed(plugin: Map<ThemeToken, Color>, accent: Color?): AioaColors {
+    val p = withTokens(plugin)
+    return accent?.let { p.withTokens(mapOf(ThemeToken.Accent to it)) } ?: p
 }
 
 /** 没有壁纸取色时的深色容器角色: 从主色重建 MCU 色调行 (a2 / a3 的 30 / 90, 与 [liuliPalette] 同口径)。 */
@@ -113,35 +125,6 @@ private fun AioaColors.m3Roles(): AioaColors {
 }
 
 val DEFAULT_RADIUS = 16.dp
-
-/** 默认主题: 浅色取锁定版本 HX-UI 的皮肤 (HxUi.SKIN), 深色是石墨灰阶 + 琉璃底与取色 (#255 §4), 由表面档位出层次。 */
-object Minimal {
-    // HX-UI 的 muted-foreground (#838286) 在白底只有 3.8:1, 浅灰卡上 3.5:1; 手机上次要字更小, 压到 #6B6B70 (白底 5.3:1, 卡上 >= 4.5:1)
-    val light = HxUi.light.toAioa().copy(textSecondary = Color(0xFF6B6B70))
-    val dark = AioaColors(
-        background = Liuli.base, surface = Graphite.g2, surfaceAlt = Graphite.g3, border = Graphite.line,
-        text = Graphite.ink, textSecondary = Graphite.inkSoft,
-        accent = Liuli.primary, onAccent = MatColor.onAccent, tertiary = Liuli.tertiary,
-        success = MatColor.success, warning = MatColor.warning, danger = MatColor.danger,
-        sidebar = Graphite.g1, popover = Graphite.g2, scrim = Color(0xFF616161),
-    )
-}
-
-fun HxPalette.toAioa() = AioaColors(
-    background = background,
-    surface = muted,
-    surfaceAlt = accent,
-    border = border,
-    text = foreground,
-    textSecondary = mutedForeground,
-    accent = primary,
-    onAccent = primaryForeground,
-    success = success,
-    warning = warning,
-    danger = destructive,
-    sidebar = sidebar,
-    popover = popover,
-)
 
 /** 由外观设置算出最终令牌。 */
 fun tokensOf(a: Appearance): AioaTokens {
@@ -160,9 +143,9 @@ fun tokensOf(a: Appearance): AioaTokens {
         dyn != null -> Minimal.dark.copy(accent = dyn.primary, onAccent = contrastOn(dyn.primary), tertiary = dyn.tertiary, primaryContainer = dyn.primary.copy(alpha = 0.24f)).m3Roles()
         else -> Minimal.dark.m3Roles()
     }
-    // 顺序: 默认主题 (深色含壁纸取色, 其次系统取色) -> 主题插件 -> 用户自己选的强调色
-    val base = a.theme?.let { default.with(if (a.dark) it.dark else it.light) } ?: default
-    val colors = a.accent?.let { base.copy(accent = it, onAccent = contrastOn(it), primaryContainer = if (lp == null) it.copy(alpha = 0.24f) else base.primaryContainer) } ?: base
+    // 默认主题深色含壁纸取色, 其次系统取色
+    val themed = default.themed(a.theme?.let { if (a.dark) it.dark else it.light }.orEmpty(), a.accent)
+    val colors = if (a.accent != null && lp == null) themed.copy(primaryContainer = a.accent.copy(alpha = 0.24f)) else themed
     val metrics = if (a.compact) {
         AioaMetrics(radius = a.radius, gap = 8.dp, padding = 12.dp)
     } else {
