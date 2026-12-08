@@ -20,6 +20,8 @@ import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Capsule
 import com.hengxin.aioa.kit.ChatAction
+import com.hengxin.aioa.ui.chat.ActionSheet
+import com.hengxin.aioa.ui.chat.SheetAction
 import com.hengxin.aioa.kit.ChatRoom
 import com.hengxin.aioa.kit.ChatRoomState
 import com.hengxin.aioa.kit.DockedAgent
@@ -85,6 +87,7 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
     var creating by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
     var linking by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
     var projErr by remember { mutableStateOf("") }
     var rotating by remember { mutableStateOf(false) }
     // 刚点了停止: 先当空闲 (云端状态要一会儿才变), 下一轮会话列表刷新或有新动静时恢复
@@ -373,15 +376,9 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
         room.hint = if (session == null) "先选一个会话" else if (busyHere) "运行中, 发送会插话给 Agent" else "发给 ${account.label}"
         room.docked = listOf(DockedAgent(agent, busyHere, if (busyHere) liveText ?: WORKING_TEXT else cur?.titleText().orEmpty()))
     }
-    val tray = buildList {
-        add(ChatAction("message-square-plus", "新建对话") { creating = true })
-        add(ChatAction("layers", "会话") { if (projects != null) picking = true })
-        add(ChatAction("user", "账号信息", run = h.onInfo))
-        if (conns.isNotEmpty()) add(ChatAction("folder", "本机工作区") { linking = true })
-        add(ChatAction(if (notify.on) "bell" else "bell-off", if (notify.on) "提醒已开" else "提醒已关", run = notify.toggle))
-        add(ChatAction("file", "文件") { toast(NO_UPLOAD) })
-    }
-    val handler = CaHandler(ca, { b -> post(b) }, { stop() }, h.onInfo, h.onBack, tray) { loadOlder() }
+    // + 只放发内容的入口 (#506); 会话, 账号, 提醒这类在页头 ⋯, 同 Web cloudagent 页头
+    val tray = listOf(ChatAction("file", "文件") { toast(NO_UPLOAD) })
+    val handler = CaHandler(ca, { b -> post(b) }, { stop() }, h.onInfo, h.onBack, tray, { menuOpen = true }) { loadOlder() }
     ChatRoom(
         room, handler, account.label, modifier = modifier.imePadding(),
         banner = {
@@ -401,6 +398,17 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
                 else -> Text("这个会话还没有消息", c.textSecondary, 13, center)
             }
         },
+    )
+    if (menuOpen) ActionSheet(
+        account.label,
+        listOfNotNull(
+            SheetAction("message-square-plus", "新建对话") { menuOpen = false; creating = true },
+            SheetAction("layers", "会话") { menuOpen = false; if (projects != null) picking = true },
+            SheetAction("user", "账号信息") { menuOpen = false; h.onInfo() },
+            if (conns.isNotEmpty()) SheetAction("folder", "本机工作区") { menuOpen = false; linking = true } else null,
+            SheetAction(if (notify.on) "bell" else "bell-off", if (notify.on) "提醒已开" else "提醒已关") { menuOpen = false; notify.toggle() },
+        ),
+        { menuOpen = false },
     )
     if (linking) HxoaSheet(conns, account.label, { linking = false }) { p ->
         room.draft = if (room.draft.isBlank()) p else "${room.draft}\n\n$p"

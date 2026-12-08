@@ -3,7 +3,6 @@ package com.hengxin.aioa.ui.groupinfo
 import com.hengxin.aioa.kit.Hairline
 import com.hengxin.aioa.kit.LiuliPage
 import com.hengxin.aioa.kit.ListGroup
-import com.hengxin.aioa.kit.BigNumber
 import com.hengxin.aioa.kit.page
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -53,8 +52,6 @@ import com.hengxin.aioa.kit.pointerTap
 // 群聊设置 / 成员 / Agent 设置共用的小件, 照画廊 GroupInfoDemo 搬过来
 internal const val ICON_NEXT = "chevron-right"
 private val TILE = 52.dp
-// 头部计数: 细体大数字 (BigNumber), 比数据卡的 32 小一档
-private const val GI_STAT_SP = 28
 
 /** 群聊设置里叠的子页: 成员与 Agent, Agent 设置, 查找记录, 群文件, 精选, 本地 Agent 颁发与结果。 */
 sealed interface GsPage {
@@ -127,15 +124,6 @@ internal fun GiDanger(label: String, divider: Boolean, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().pointerTap(onClick)) {
         if (divider) Hairline(Modifier.padding(start = 14.dp))
         Text(label, c.danger, 15, Modifier.padding(14.dp), weight = FontWeight.Medium)
-    }
-}
-
-@Composable
-internal fun GiStat(n: Int, label: String, modifier: Modifier) {
-    val c = Aioa.colors
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        BigNumber("$n", sizeSp = GI_STAT_SP)
-        Text(label, c.textSecondary, 12)
     }
 }
 

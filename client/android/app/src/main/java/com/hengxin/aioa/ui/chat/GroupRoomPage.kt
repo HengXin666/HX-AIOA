@@ -210,9 +210,6 @@ fun GroupRoomPage(model: ChatModel, open: String) {
                 runCatching { camera.launch(uri) }.onFailure { Capsule.show("没有可用的相机") }
             },
             ChatAction("folder", "文件") { photo.launch("*/*") },
-            ChatAction("list-checks", "多选") { room.picked = emptySet() },
-            ChatAction("star", "收藏") { g.favoritesOpen = true },
-            ChatAction("settings", if (dm) "聊天设置" else "群设置") { g.page = ChatPage.SETTINGS },
         ),
     )
     val live = if (model.online) g.presence.line(open, now) else null
@@ -313,9 +310,8 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     if (moreOpen) ActionSheet(
         meta?.title ?: open,
         listOfNotNull(
-            SheetAction("users", if (dm) "聊天资料" else "群资料") { moreOpen = false; g.page = ChatPage.SETTINGS },
+            SheetAction("users", if (dm) "聊天信息" else "群信息") { moreOpen = false; g.page = ChatPage.SETTINGS },
             SheetAction("star", "收藏") { moreOpen = false; g.favoritesOpen = true },
-            SheetAction("list-checks", "多选") { moreOpen = false; room.picked = emptySet() },
             model.notify.rules.mode(open).takeIf { canNotify }?.let { m -> SheetAction(notifyIcon(m), "提醒", notifyLabel(m)) { moreOpen = false; notifyOpen = true } },
         ),
         { moreOpen = false },

@@ -175,33 +175,37 @@ fun TodoBoardShot() {
     }
 }
 
-/** 群聊设置根: PageBar + 头部计数 (BigNumber) + 四个快捷 + 资料 / 提醒组 (MetaRow, 无分隔线)。 */
+/** 群信息 (#506, 同 App GroupSettingsPage): 头部不放计数, 快捷 查找聊天记录 / 群文件 / 精选, 消息 (置顶聊天, 提醒) 就地改, 群管理只给群主与管理员, 底部 解散群聊 / 退出群聊。 */
 @Composable
-fun GroupSettingsShot() {
+fun GroupSettingsShot(owner: Boolean = true) {
     val c = Aioa.colors
     Column(Modifier.fillMaxSize()) {
-        PageBar("群聊设置", {}, sub = "")
+        PageBar("群信息", {}, sub = "")
         Column(Modifier.padding(horizontal = PAGE_MARGIN)) {
             Panel(Modifier.fillMaxWidth().padding(top = 12.dp)) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     PersonLead("H")
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("HX-AIOA 开发", c.text, 20, weight = FontWeight.SemiBold)
-                        Text("hx-dev · 点头像更换", c.textSecondary, 13)
-                    }
-                }
-                Row(Modifier.padding(vertical = 12.dp)) {
-                    listOf("4" to "成员", "2" to "Agent", "128" to "今日消息").forEach { (n, l) ->
-                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            BigNumber(n, sizeSp = 28)
-                            Text(l, c.textSecondary, 12)
-                        }
+                        Text(if (owner) "hx-dev · 点头像更换" else "hx-dev", c.textSecondary, 13)
                     }
                 }
             }
-            ShotSection("Agent", 2, action = "接入") {
+            ShotSection("群成员", 4, action = "全部") {
+                Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) { listOf("H", "王", "林", "周").forEach { PersonLead(it) } }
+            }
+            if (owner) ShotSection("Agent", 1, action = "接入") {
                 MetaRow("Codex", "监听中 · 读 3 个群", lead = { KitAvatar("codex", META_LEAD, Face.Agent(AgentBrand.CODEX)) }, end = { SoftTag("监听中", c.success) })
-                MetaRow("Claude", "每天 09:00", lead = { KitAvatar("claude", META_LEAD, Face.Agent(AgentBrand.CLAUDE)) }, end = { SoftTag("运行中", chartPalette().teal) })
+            }
+            Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf("search" to "查找聊天记录", "folder" to "群文件", "sparkles" to "精选").forEach { (icon, label) ->
+                    ListGroup(Modifier.weight(1f)) {
+                        Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(icon, c.text, 20.dp)
+                            Text(label, c.textSecondary, 12)
+                        }
+                    }
+                }
             }
             // 同 App ui/ctx/CtxGroup.kt (#474): 我的本地 Agent 一键颁发, 下面列本群在读的
             ShotSection("本地 Agent", 1) {
@@ -209,17 +213,29 @@ fun GroupSettingsShot() {
                     "我的本地 Agent", "颁发外接令牌, 让 Codex, Claude Code 读这个群, 被 @ 时回帖", metaLines = 2, lead = { GlassGlyph("key-round") },
                     end = { HxButton("颁发", {}, variant = HxButtonVariant.Secondary, size = HxButtonSize.Sm, icon = "plus") },
                 )
-                MetaRow("小红的 Codex", "小红 颁发", status = "只读", lead = { KitAvatar("ctx:ctx_xh01", META_LEAD, Face.Agent(brandOf("小红的 Codex", "ctx:ctx_xh01"))) })
             }
             ShotSection("资料") {
-                MetaRow("群名称", status = "HX-AIOA 开发", end = { MetaChevron() })
+                MetaRow("群名称", status = "HX-AIOA 开发", end = if (owner) ({ MetaChevron() }) else null)
                 MetaRow("群公告", status = "未设置", end = { MetaChevron() })
-                MetaRow("所属域", status = "开发", end = { MetaChevron() })
+                MetaRow("所属项目", status = "HX-OA · 开发组")
             }
-            ShotSection("提醒") {
-                MetaRow("置顶", end = { FlatSwitch(true) })
+            ShotSection("消息") {
+                MetaRow("置顶聊天", end = { FlatSwitch(true) })
                 // 同 App GroupSettingsPage: 提醒三态 + 跟随上一级, 文案与长按菜单, Web 同 (notifyLabel)
                 MetaRow("提醒", status = notifyLabel(NotifyMode.DEFAULT) + " ($NOTIFY_INHERIT_LABEL)", end = { MetaChevron() })
+            }
+            if (owner) ShotSection("群管理") {
+                MetaRow("群类型", status = "普通", end = { MetaChevron() })
+                MetaRow("展示方式", status = "聊天", end = { MetaChevron() })
+                MetaRow("显示 \"正在输入\"", end = { FlatSwitch(true) })
+                MetaRow("显示云 Agent 正在监听", end = { FlatSwitch(true) })
+                MetaRow("允许本地 Agent 读取", "关掉后成员的本地 Agent 看不到也发不了这个群", metaLines = 2, end = { FlatSwitch(true) })
+            }
+            ShotSection("") {
+                if (owner) {
+                    MetaRow("清空聊天记录", titleColor = c.danger)
+                    MetaRow("解散群聊", titleColor = c.danger)
+                } else MetaRow("退出群聊", titleColor = c.danger)
             }
         }
     }
