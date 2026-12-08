@@ -1,6 +1,6 @@
 # 外接令牌接口 (ctx, #266)
 
-以账号为颗粒度把聊天记录暴露给本地 Agent (Codex, Claude Code 等) 与用户触发的云 Agent (Hark, Muse 等, #534)。Agent 用 CLI `hxaioa ctx ...` 拿临时令牌查上下文, 回帖; 本地 Agent 还能阻塞监听, 被 @ 时开工。主人在群成员的 + 里颁发, Agent 收到一句 `严格按照 <url> 把我配置`, `<url>` 是 `/agent-setup/<hxc_令牌>` 的网页指引; 三种 Agent 的划分见 [agent-kinds.md](../design/agent-kinds.md)。
+以账号为颗粒度把聊天记录暴露给本地 Agent (Codex, Claude Code 等) 与用户触发的云 Agent (Hark, Muse 等, #534)。Agent 用 CLI `hxaioa ctx ...` 拿临时令牌查上下文, 回帖; 两种都能阻塞监听, 被 @ 时开工; 用户触发的是 4 小时临时令牌, 办完 `DELETE /api/v1/ctx/me` 自己结束。主人在群成员的 + 里颁发, Agent 收到一句 `严格按照 <url> 把我配置`, `<url>` 是 `/agent-setup/<hxc_令牌>` 的网页指引; 三种 Agent 的划分见 [agent-kinds.md](../design/agent-kinds.md)。
 
 令牌看到的 = 颁发账号能看到的 ∩ 范围 ∩ 过滤器 ∩ 群没关外接。类型, 过滤器引擎与文本渲染在 `protocol/src/v1/ctx.ts`, 服务端代码在 `server/src/ctx/`。
 
@@ -71,6 +71,10 @@
 ```
 
 `head`: 当前全局消息 seq, 首次 `listen` 可用它当 `cursor`。`format` 对本接口无效, 总是 JSON。
+
+### `DELETE /api/v1/ctx/me`
+
+Agent 办完自行吊销本令牌, 立刻断开它的监听 → `{"ok": true}`; CLI 是 `hxaioa ctx done`。
 
 ### `GET /api/v1/ctx/rooms`
 
@@ -186,7 +190,7 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
 | 方法 路径 | 说明 |
 | --- | --- |
 | `GET /api/v1/ctx-grants` | `CtxGrants` = `{"grants": CtxGrant[]}`, 只列自己颁发的 (含已过期, 带 `expires`) |
-| `POST /api/v1/ctx-grants` | `CtxGrantCreate` = `{kind?, name, scope, perms, triggers?, filter?, ttlDays?, mention?, product?}` → `CtxGrantIssued` = `{grant, token: "hxc_...", prompt}`; `kind` 是 `local` (默认) / `cloud-user`, 别的值 400, `perms` 超出种类上限 (`permsAllowed`, 用户触发不给 `listen`) 400; `ttlDays` 默认取设置键 `ctxTtlDays` (默认 90, 上限 365, 见下); `product` 只对本地 Agent 有效, 是 `claude` / `codex` / `dsh` / `omp` / `other` (#413), 决定网页指引用哪条提示词 (`CTX_PRODUCT_PROMPT`), 不传按 `other` (`ctx-grant`), 别的值 400; 用户触发的云 Agent 用 `cloud-user` |
+| `POST /api/v1/ctx-grants` | `CtxGrantCreate` = `{kind?, name, scope, perms, triggers?, filter?, ttlDays?, mention?, product?}` → `CtxGrantIssued` = `{grant, token: "hxc_...", prompt}`; `kind` 是 `local` (默认) / `cloud-user`, 别的值 400, `perms` 超出种类上限 (`permsAllowed`) 400; `cloud-user` 固定 4 小时到期 (`ttlHours`), 不看 `ttlDays`; `ttlDays` 默认取设置键 `ctxTtlDays` (默认 90, 上限 365, 见下); `product` 只对本地 Agent 有效, 是 `claude` / `codex` / `dsh` / `omp` / `other` (#413), 决定网页指引用哪条提示词 (`CTX_PRODUCT_PROMPT`), 不传按 `other` (`ctx-grant`), 别的值 400; 用户触发的云 Agent 用 `cloud-user` |
 | `PATCH /api/v1/ctx-grants/{id}` | `CtxGrantPatch` = `{mention}` 改谁能 @, 立刻生效 → `{"grant"}`; 不是自己的令牌 404 |
 | `DELETE /api/v1/ctx-grants/{id}` | 吊销, 立刻断开它的监听连接 → `{"ok": true}` |
 | `GET /api/v1/ctx-filters` | `CtxFilters` = `{"filters": CtxFilter[]}` 自己的过滤器 |
