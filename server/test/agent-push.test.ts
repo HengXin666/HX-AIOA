@@ -58,11 +58,15 @@ function setup() {
   const sql = memSql();
   const chats = new ChatStore(sql);
   let n = 0;
+  const said: unknown[] = [];
+  const frames: unknown[] = [];
   const core = {
     chats,
     prompts: DEFAULT_BOOK,
     rooms: { members: () => [] },
-    sockets: { toAllClients() {}, toV1Clients() {}, toEach() {}, chatSockets: () => [] },
+    users: { ownerId: () => "owner" },
+    pipeline: { fromInput: async (input: unknown) => void said.push(input) },
+    sockets: { toAllClients() {}, toV1Clients() {}, toEach() {}, chatSockets: () => [], toUser: (_u: string, _o: string, f: unknown) => void frames.push(f) },
     registry: {
       createSource: (s: object) => ({ ...s, id: `s${++n}` }),
       createKey: async () => ({ info: { id: `k${++n}` }, key: `secret${n}` }),
@@ -72,7 +76,7 @@ function setup() {
       key: () => null,
     },
   } as unknown as Core;
-  return { core, chats };
+  return { core, chats, said, frames };
 }
 
 async function create(core: Core, body: unknown) {
@@ -97,19 +101,23 @@ test("新建: mode 存进群 Agent 资料, 接入语按接法生成; 不写为�
   assert.equal(full.body.agent.mode, undefined);
   assert.match(setupText(core, BASE, CH, full.body.agent, full.body.key), /hxaioa login/);
   assert.equal((await create(core, { name: "x", mode: "pull" })).status, 400);
+  assert.equal((await create(core, { reads: [CH] })).body.agent.name, "云 Agent", "不填名字用种类名 (#534)");
 });
 
-test("仅推送的 Agent 第一次推送成功就算已接入; 完整接入的不受影响", () => {
-  const { core, chats } = setup();
+test("仅推送的 Agent 第一次推送成功就算已接入, 群里说一次 \"已接入\" 并推帧; 完整接入的不受影响", async () => {
+  const { core, chats, said, frames } = setup();
   const a = (keyId: string, mode?: "push"): ChatAgent => ({ keyId, sourceId: `s_${keyId}`, name: keyId, reads: [CH], created: 1, pending: true, setup: 1, ...(mode ? { mode } : {}) });
   chats.replaceChat({ channel: CH, updated: 1, agents: [a("kp", "push"), a("kf")] });
   const req = new Request(BASE, { headers: { "User-Agent": "curl/8" } });
-  notePushed(core, req, "kp");
-  notePushed(core, req, "kf");
+  await notePushed(core, req, "kp");
+  await notePushed(core, req, "kf");
   const [p, f] = chats.chat(CH)!.agents!;
   assert.ok(p!.joined && p!.pending === false && p!.client === "接口");
   assert.ok(!f!.joined && f!.pending === true);
   const joined = p!.joined;
-  notePushed(core, req, "kp");
+  await notePushed(core, req, "kp");
   assert.equal(chats.chat(CH)!.agents![0]!.joined, joined, "已接入后不再重写");
+  assert.equal(said.length, 1);
+  assert.ok(JSON.stringify(said[0]).includes("kp 已接入"));
+  assert.deepEqual(frames, [{ t: "agent_joined", channel: CH, ref: "kp", name: "kp" }]);
 });

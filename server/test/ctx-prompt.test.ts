@@ -76,11 +76,10 @@ test("接入语按产品 (#413): 改了某产品的提示词, 新颁发的接入
   assert.ok((await issue(["read"], "没改", { product: "claude" }, book)).includes("CLAUDE.md"));
 });
 
-test("用户触发的云 Agent (#534): 只读写不监听, 用服务端定义的那份指引; 带 listen 拒收, 乱写种类拒收", async () => {
-  const p = await issue(["read", "send"], "Hark", { kind: "cloud-user", product: "claude" });
-  assert.ok(p.includes("用户触发模式") && p.includes("HXAIOA_HOME") && p.includes("hxaioa ctx send"), "云 Agent 指引, 产品不影响");
-  assert.ok(!p.includes("ctx listen"));
-  await assert.rejects(post(["read", "listen"], "Hark2", { kind: "cloud-user" }), { status: 400 });
+test("用户触发的云 Agent (#534): 临时令牌, 轮询等活, 办完自行结束; 用服务端定义的那份指引, 乱写种类拒收", async () => {
+  const p = await issue(["read", "listen", "send"], "Hark", { kind: "cloud-user", product: "claude" });
+  assert.ok(p.includes("用户触发") && p.includes("HXAIOA_HOME") && p.includes("hxaioa ctx send"), "云 Agent 指引, 产品不影响");
+  assert.ok(p.includes("hxaioa ctx listen --poll") && p.includes("hxaioa ctx done"));
   await assert.rejects(post(["read"], "乱写种类", { kind: "cloud-poll" }), { status: 400 });
   const r = await post(["read"], "种类", { kind: "cloud-user" });
   assert.equal(r.body.grant.kind, "cloud-user");

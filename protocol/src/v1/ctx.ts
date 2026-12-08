@@ -63,6 +63,8 @@ export type CtxGrant = {
   expires: number;
   used?: number;
   client?: string;
+  // 第一次用令牌调 /ctx/* 的时间; 这一刻服务端在群里发 "已接入" (#534)
+  joined?: number;
 };
 
 // 过滤器: 账号在设置里声明, 令牌引用, Agent 看不到; drop / mask 命中即停, redact / alias 可叠加
@@ -111,6 +113,7 @@ export type CtxMsg = {
 
 // 接口: 都在 /api/v1/ctx/, Bearer 外接令牌
 export const PATH_CTX = `${API_V1}/ctx`;
+// GET 看自己; DELETE 结束自己 (干完活自行吊销, 用户触发的云 Agent 用 hxaioa ctx done)
 export const PATH_CTX_ME = `${PATH_CTX}/me`;
 export const PATH_CTX_ROOMS = `${PATH_CTX}/rooms`;
 export const PATH_CTX_MESSAGES = `${PATH_CTX}/messages`;
@@ -207,11 +210,14 @@ export type CtxWorkingRequest = { room: string; on?: boolean };
 export type CtxWorkingResult = { ok: true; ttl: number };
 
 // 颁发 / 列表 / 吊销 (账号登录态)
-export type CtxGrantCreate = { kind?: TokenAgentKind; name: string; scope: CtxScope; perms: CtxPerm[]; triggers?: CtxTrigger[]; filter?: string; ttlDays?: number; mention?: CtxMention; product?: CtxProduct };
+export type CtxGrantCreate = { kind?: TokenAgentKind; name?: string; scope: CtxScope; perms: CtxPerm[]; triggers?: CtxTrigger[]; filter?: string; ttlDays?: number; mention?: CtxMention; product?: CtxProduct };
 // 本地 Agent 接的哪个产品 (#413): 决定网页指引用哪条提示词; 不传按 other
 export type CtxProduct = "claude" | "codex" | "dsh" | "omp" | "other";
 export const CTX_PRODUCTS: readonly CtxProduct[] = ["claude", "codex", "dsh", "omp", "other"];
 export const CTX_PRODUCT_DEFAULT: CtxProduct = "other";
+export const CTX_PRODUCT_TITLE: Record<CtxProduct, string> = { claude: "Claude Code", codex: "Codex", dsh: "DSH", omp: "OMP", other: "其他 Agent" };
+// 接入弹窗不选产品 (#534): 本地 Agent 打开网页指引时自己按 ?p=<产品> 选写法
+export const AGENT_SETUP_PRODUCT_Q = "p";
 export const CTX_PRODUCT_PROMPT = {
   claude: "ctx-connect-claude",
   codex: "ctx-connect-codex",

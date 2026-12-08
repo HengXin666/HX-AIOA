@@ -12,7 +12,8 @@ test("种类注册表: 三种, 云 Agent 两种模式, 每种一句短说明, �
   assert.equal(kindTitle("cloud-user"), "云 Agent · 用户触发");
   assert.equal(kindTitle("local"), "本地 Agent");
   assert.ok(permsAllowed("local", ["read", "listen", "send"]));
-  assert.ok(!permsAllowed("cloud-user", ["read", "listen"]) && !permsAllowed("cloud-user", []));
+  assert.ok(permsAllowed("cloud-user", ["read", "listen", "send"]) && !permsAllowed("cloud-user", []));
+  assert.ok(!permsAllowed("cloud-poll", ["listen"]));
   assert.equal(tokenPrompt("cloud-user", "claude"), "cloud-user");
   assert.equal(tokenPrompt("local", "claude"), "ctx-connect-claude");
 });

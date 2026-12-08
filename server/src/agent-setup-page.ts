@@ -1,4 +1,4 @@
-import { AGENT_KINDS, CTX_TOKEN_PREFIX, KEY_PREFIX, PATH_AGENT_SETUP, kindTitle, type AgentKind } from "@hx-aioa/protocol";
+import { AGENT_KINDS, AGENT_SETUP_PRODUCT_Q, CTX_PRODUCTS, CTX_PRODUCT_TITLE, CTX_TOKEN_PREFIX, KEY_PREFIX, PATH_AGENT_SETUP, kindTitle, type AgentKind, type CtxProduct } from "@hx-aioa/protocol";
 import { baseOf, setupText } from "./api-chats";
 import { GET } from "./constants";
 import type { Core } from "./core";
@@ -11,12 +11,22 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 type Guide = { kind: AgentKind; text: string };
 
+const productOf = (v: string | null): CtxProduct | undefined => (CTX_PRODUCTS.includes(v as CtxProduct) ? (v as CtxProduct) : undefined);
+
+/** 本地 Agent 没定产品时先让它认领自己是谁, 每个产品一条带 ?p= 的链接。 */
+function productRouter(self: string): string {
+  const rows = CTX_PRODUCTS.map((p) => `- ${CTX_PRODUCT_TITLE[p]}: ${self}?${AGENT_SETUP_PRODUCT_Q}=${p}`);
+  return `先确认你是哪个 Agent, 打开对应的链接, 照那一页继续:\n${rows.join("\n")}`;
+}
+
 // 凭据就是地址里的那一段: 外接令牌给本地 Agent / 用户触发的云 Agent 的指引, 群密钥给定时巡群的云 Agent 的指引
-export async function setupGuide(core: Core, base: string, secret: string, ua: string | null): Promise<Guide | null> {
+export async function setupGuide(core: Core, base: string, secret: string, ua: string | null, url?: URL): Promise<Guide | null> {
   if (secret.startsWith(CTX_TOKEN_PREFIX)) {
     const g = await core.ctx.store.bySecret(secret, ua);
     if (!g) return null;
-    const text = promptOf({ base, name: g.name, token: secret, perms: g.perms, scope: scopeText(core, g.scope), kind: g.kind, ...(g.product ? { product: g.product } : {}) }, core.prompts);
+    const product = g.product ?? productOf(url?.searchParams.get(AGENT_SETUP_PRODUCT_Q) ?? null);
+    if (g.kind === "local" && !product && url) return { kind: g.kind, text: productRouter(`${base}${url.pathname}`) };
+    const text = promptOf({ base, name: g.name, token: secret, perms: g.perms, scope: scopeText(core, g.scope), kind: g.kind, ...(product ? { product } : {}) }, core.prompts);
     return { kind: g.kind, text };
   }
   if (!secret.startsWith(KEY_PREFIX)) return null;
@@ -30,7 +40,7 @@ export async function agentSetupPage(core: Core, req: Request, url: URL): Promis
   if (req.method !== GET) return null;
   const m = PAGE_RE.exec(url.pathname);
   if (!m) return null;
-  const g = await setupGuide(core, baseOf(url), decodeURIComponent(m[1] ?? ""), req.headers.get("User-Agent"));
+  const g = await setupGuide(core, baseOf(url), decodeURIComponent(m[1] ?? ""), req.headers.get("User-Agent"), url);
   const body = g
     ? `<h1>把你配置为 HX-AIOA 的${esc(kindTitle(g.kind))}</h1><p>${esc(AGENT_KINDS[g.kind].line)}。逐条照下面做, 不要跳步:</p><pre>${esc(g.text)}</pre>`
     : "<h1>接入链接无效</h1><p>链接已被吊销或过期。请主人在群里重新接入一次。</p>";

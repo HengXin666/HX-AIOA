@@ -1,6 +1,6 @@
 import { CTX_ID_PREFIX, CTX_TOKEN_PREFIX, type CtxFilter, type CtxGrant, type CtxGrantCreate } from "@hx-aioa/protocol";
 import { randomId, randomSecret, sha256 } from "../auth";
-import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS, DAY_MS } from "./constants";
+import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS } from "./constants";
 
 type BodyRow = { body: string };
 export type CtxCause = { seq: number; hop: number };
@@ -33,7 +33,7 @@ export class CtxStore {
     return this.sql.exec<CtxCause>("SELECT seq, hop FROM ctx_cause WHERE gid = ? AND room = ?", gid, room).toArray()[0] ?? null;
   }
 
-  async issue(uid: string, req: CtxGrantCreate & { ttlDays: number }, now = Date.now()): Promise<{ grant: CtxGrant; token: string }> {
+  async issue(uid: string, req: CtxGrantCreate & { name: string; ttlMs: number }, now = Date.now()): Promise<{ grant: CtxGrant; token: string }> {
     const token = randomSecret(CTX_TOKEN_PREFIX);
     const grant: CtxGrant = {
       id: randomId(CTX_ID_PREFIX),
@@ -45,7 +45,7 @@ export class CtxStore {
       triggers: req.triggers?.length ? [...req.triggers] : ["mention"],
       prefix: token.slice(0, CTX_PREFIX_SHOWN),
       created: now,
-      expires: now + req.ttlDays * DAY_MS,
+      expires: now + req.ttlMs,
     };
     if (req.product) grant.product = req.product;
     if (req.filter) grant.filter = req.filter;
@@ -92,6 +92,14 @@ export class CtxStore {
 
   update(g: CtxGrant): void {
     this.sql.exec("UPDATE ctx_grant SET body = ? WHERE id = ?", JSON.stringify(g), g.id);
+  }
+
+  /** 第一次用上: 记下时间, 只有第一次返回 true (重复调用不再写)。 */
+  join(g: CtxGrant, now = Date.now()): boolean {
+    if (g.joined) return false;
+    g.joined = now;
+    this.update(g);
+    return true;
   }
 
   revoke(uid: string, id: string): boolean {

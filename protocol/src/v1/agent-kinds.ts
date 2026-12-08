@@ -18,6 +18,8 @@ export type AgentKindInfo = {
   credential: AgentCredential;
   // 这种 Agent 能拿到的权限上限; 颁发时只能在里面挑
   perms: readonly CtxPerm[];
+  // 临时凭据的有效小时数, 服务端颁发时写死到期, 不看 ttlDays; 没有就按长期令牌的天数
+  ttlHours?: number;
 };
 
 export const AGENT_FAMILY_LABEL: Record<AgentFamily, string> = { local: "本地 Agent", cloud: "云 Agent" };
@@ -26,8 +28,8 @@ export const CLOUD_MODE_TAB: Record<CloudMode, string> = { user: "用户触发",
 
 export const AGENT_KINDS: Record<AgentKind, AgentKindInfo> = {
   local: { family: "local", label: AGENT_FAMILY_LABEL.local, line: "被 @ 时干活, 用你电脑上的命令行", credential: "token", perms: ["read", "listen", "send"] },
-  "cloud-user": { family: "cloud", mode: "user", label: AGENT_FAMILY_LABEL.cloud, line: "你发话它才动, 只用我们给的工具", credential: "token", perms: ["read", "send"] },
-  "cloud-poll": { family: "cloud", mode: "poll", label: AGENT_FAMILY_LABEL.cloud, line: "它定时看群消息, 自己接活处理", credential: "key", perms: ["read", "send"] },
+  "cloud-user": { family: "cloud", mode: "user", label: AGENT_FAMILY_LABEL.cloud, line: "临时帮你干一件事, 用完就失效", credential: "token", perms: ["read", "listen", "send"], ttlHours: 4 },
+  "cloud-poll": { family: "cloud", mode: "poll", label: AGENT_FAMILY_LABEL.cloud, line: "长期定时看群, 自己接活处理", credential: "key", perms: ["read", "send"] },
 };
 export const AGENT_KIND_IDS: readonly AgentKind[] = ["local", "cloud-user", "cloud-poll"];
 export const TOKEN_AGENT_KINDS: readonly TokenAgentKind[] = ["local", "cloud-user"];
@@ -40,6 +42,12 @@ export const kindTitle = (k: AgentKind): string => {
 
 /** 权限只能是这种 Agent 上限的子集 (至少一项); 服务端颁发时据此拒收。 */
 export const permsAllowed = (k: AgentKind, perms: readonly CtxPerm[]): boolean => perms.length > 0 && perms.every((p) => AGENT_KINDS[k].perms.includes(p));
+/** 没填名字时的默认名: 种类名, 重名时加序号 (本地 Agent 2)。 */
+export function defaultAgentName(k: AgentKind, taken: readonly string[]): string {
+  const base = AGENT_KINDS[k].label;
+  if (!taken.includes(base)) return base;
+  for (let i = 2; ; i++) if (!taken.includes(`${base} ${i}`)) return `${base} ${i}`;
+}
 export const isTokenKind = (v: unknown): v is TokenAgentKind => (TOKEN_AGENT_KINDS as readonly unknown[]).includes(v);
 
 // 令牌接入语: 本地 Agent 按产品选 (各产品的命令行写法不同), 用户触发的云 Agent 只有一份, 由服务端提示词定义
@@ -50,3 +58,8 @@ export const tokenPrompt = (k: TokenAgentKind, product: CtxProduct): PromptId =>
 export const PATH_AGENT_SETUP = "/agent-setup/{secret}";
 export const agentSetupUrl = (base: string, secret: string): string => `${base}${PATH_AGENT_SETUP.replace("{secret}", encodeURIComponent(secret))}`;
 export const agentSetupLine = (url: string): string => `严格按照 ${url} 把我配置`;
+
+// 接入完成 (#534): 凭据第一次被用上时服务端在群里发一句 "<名字> 已接入", 并给颁发人推这一帧, 接入弹窗据此从 "正在等待接入" 变成完成
+// ref: 外接令牌的 id (ctx_), 定时巡群是群密钥的 keyId
+export type AgentJoinedFrame = { t: "agent_joined"; channel: string; ref: string; name: string };
+export const agentJoinedText = (name: string): string => `${name} 已接入`;

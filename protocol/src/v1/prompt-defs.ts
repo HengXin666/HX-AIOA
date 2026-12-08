@@ -111,7 +111,7 @@ export const PROMPT_DEFS = [
   { id: "ctx-connect-codex", title: "Codex 接入语", group: BOT, reader: `${R_CTX}; 选 Codex 时`, vars: CTX_VARS },
   { id: "ctx-connect-dsh", title: "DSH 接入语", group: BOT, reader: `${R_CTX}; 选 DSH 时`, vars: CTX_VARS },
   { id: "ctx-connect-omp", title: "OMP 接入语", group: BOT, reader: `${R_CTX}; 选 OMP 时`, vars: CTX_VARS },
-  { id: "cloud-user", title: "云 Agent 用户触发: 网页指引", group: BOT, reader: "用户触发的云 Agent (Hark, Muse 等): 打开一句话接入里的网页指引读到这份; 之后只在主人发话时用 hxaioa ctx 干活", vars: CTX_VARS },
+  { id: "cloud-user", title: "云 Agent 用户触发: 网页指引", group: BOT, reader: "用户触发的云 Agent (Hark, Muse 等): 打开一句话接入里的网页指引读到这份; 临时令牌, 在自己的对话里轮询等活, 办完用 hxaioa ctx done 结束", vars: CTX_VARS },
   {
     id: "group-notices",
     title: "群里的系统消息",

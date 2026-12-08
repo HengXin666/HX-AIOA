@@ -43,7 +43,7 @@ function setup() {
     return { status: res.status, body: (text && (res.headers.get("Content-Type") ?? "").includes("json") ? JSON.parse(text) : null) as Record<string, any> };
   };
   const grant = async (scope: CtxScope = { kind: "project", id: "j:a" }, mention?: CtxMention) => {
-    const r = await ctx.store.issue(ISSUER, { name: BOT, scope, perms: ["read", "listen", "send"], ttlDays: 90, ...(mention ? { mention } : {}) });
+    const r = await ctx.store.issue(ISSUER, { name: BOT, scope, perms: ["read", "listen", "send"], ttlMs: 90 * 86_400_000, ...(mention ? { mention } : {}) });
     // 每次从 cursor 开始看有没有触发
     const fired = async (cursor: number) => (await ctxReq(r.token, "GET", `/listen?cursor=${cursor}&wait=0&format=json`)).body?.trigger !== undefined;
     return { ...r, fired, send: (b: unknown) => ctxReq(r.token, "POST", "/send", b) };
@@ -111,7 +111,7 @@ test("本群在读: 看得到本群的人都能看, 带颁发者与 canMention, 
   await t.grant({ kind: "room", channel: G3 });
   const mine = await t.bots(memberWho(ISSUER));
   assert.equal(mine.status, 200);
-  assert.deepEqual(mine.bots, [{ id: ctxMention(g.grant.id), name: `${ISSUER}的${BOT}`, issuer: { id: ISSUER, name: ISSUER }, canMention: true }]);
+  assert.deepEqual(mine.bots, [{ id: ctxMention(g.grant.id), name: `${ISSUER}的${BOT}`, kind: "local", issuer: { id: ISSUER, name: ISSUER }, canMention: true }]);
   const peer = await t.bots(memberWho(PEER));
   assert.equal(peer.bots.length, 1);
   assert.equal(peer.bots[0]!.canMention, false);

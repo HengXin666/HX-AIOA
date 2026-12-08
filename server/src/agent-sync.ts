@@ -1,4 +1,5 @@
 import { API_V1, GH_SERVICE, feedTagsOf, HEADER_GUIDE_VERSION, HEADER_SKILL, HEADER_SKILL_WANT, PATH_AGENT_GUIDE, PATH_AGENT_GUIDE_ACK, PATH_AGENT_FEED_TAGS, PATH_PROMPTS, type ChatAgent, type ChatMeta, type GuideFrame, type RouteInfo } from "@hx-aioa/protocol";
+import { agentJoined } from "./agent-joined";
 import { agentGuide } from "./agent-prompt";
 import { noteSkill } from "./agent-want";
 import { baseOf, saveAgents } from "./api-chats";
@@ -95,15 +96,18 @@ export async function stampGuide(core: Core, req: Request, url: URL, who: Princi
 }
 
 /** 仅推送的 Agent (#168) 不报到: 第一次推送成功 (轮换密钥或改设置后的第一次也算) 就记为已接入。 */
-export function notePushed(core: Core, req: Request, keyId: string): void {
+export async function notePushed(core: Core, req: Request, keyId: string): Promise<void> {
   const hit = agentOfKey(core, keyId);
   if (!hit || hit.agent.mode !== "push" || (hit.agent.joined && !hit.agent.pending)) return;
   replace(core, hit.meta, { ...hit.agent, joined: Date.now(), pending: false, client: clientOf(req) });
+  if (!hit.agent.joined) await agentJoined(core, hit.meta.channel, core.users.ownerId(), keyId, hit.agent.name);
 }
 
 /** 报到成功: 记下版本与客户端; 版本有变时由服务端在群里记一笔, 不用 Agent 自己发。 */
 export async function acked(core: Core, req: Request, meta: ChatMeta, agent: ChatAgent, version: string): Promise<void> {
   const client = clientOf(req);
   replace(core, meta, { ...agent, joined: Date.now(), pending: false, version, client, notified: version });
+  // 第一次报到即接入完成 (#534); 只有群主能接定时巡群, 所以推给主人
+  if (!agent.joined) await agentJoined(core, meta.channel, core.users.ownerId(), agent.keyId, agent.name);
   if (agent.joined && agent.version !== version) await notice(core, meta.channel, sayPart(core.prompts, "group-notices", "acked", { name: agent.name, version, client }));
 }
