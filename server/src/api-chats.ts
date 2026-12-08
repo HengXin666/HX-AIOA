@@ -26,6 +26,8 @@ import {
   globMatch,
   AGENT_MODES,
   type AgentJob,
+  agentSetupLine,
+  agentSetupUrl,
   type AgentMode,
   MAX_AGENT_TASK,
   type ChatAgent,
@@ -176,13 +178,13 @@ function titleOf(core: Core, channel: string): string {
 }
 
 // 新建接入: 来源 + key + 群资料里的一项; 插件安装也走这里
-export async function createAgent(core: Core, channel: string, name: string, reads: string[], plugin?: string, mode?: AgentMode): Promise<{ agent: ChatAgent; key: string }> {
+export async function createAgent(core: Core, channel: string, name: string, reads: string[], plugin?: string, mode?: AgentMode, task?: string): Promise<{ agent: ChatAgent; key: string }> {
   const src = core.registry.createSource({ name, type: "agent", channel });
   const draft = { name, sourceId: src.id, reads };
   const { info, key } = await issueKey(core, channel, draft);
   src.keyId = info.id;
   core.registry.saveSource(src);
-  const agent: ChatAgent = { ...draft, keyId: info.id, created: Date.now(), pending: true, setup: 1, ...(plugin ? { plugin } : {}), ...(mode === "push" ? { mode } : {}) };
+  const agent: ChatAgent = { ...draft, keyId: info.id, created: Date.now(), pending: true, setup: 1, ...(plugin ? { plugin } : {}), ...(mode === "push" ? { mode } : {}), ...(task ? { task } : {}) };
   saveAgents(core, channel, [...(core.chats.chat(channel)?.agents ?? []), agent]);
   return { agent, key };
 }
@@ -202,8 +204,8 @@ async function addAgent(c: ReqCtx): Promise<Response> {
   const p = parseAgent(await readJson(c.req), false);
   if (typeof p === "string") return fail(400, p);
   if ((c.core.chats.chat(channel)?.agents ?? []).length >= MAX_CHAT_AGENTS) return fail(400, `每个群最多 ${MAX_CHAT_AGENTS} 个 Agent`);
-  const { agent, key } = await createAgent(c.core, channel, p.name!, p.reads ?? [], undefined, p.mode);
-  return json({ agent, prompt: setupPrompt(c, channel, agent, key, p.job?.task), key } satisfies OnboardResult);
+  const { agent, key } = await createAgent(c.core, channel, p.name!, p.reads ?? [], undefined, p.mode, p.job?.task);
+  return json({ agent, prompt: setupLine(c, key), key } satisfies OnboardResult);
 }
 
 // 重新接入: 作废旧 key, 发新 key, 来源与历史消息不变
@@ -223,7 +225,7 @@ async function rotateAgent(c: ReqCtx): Promise<Response> {
     const rec = c.core.plugins.get(agent.plugin);
     if (rec?.keyId === old.keyId) c.core.plugins.setInstall({ ...rec, keyId: info.id });
   }
-  return json({ agent, prompt: setupPrompt(c, channel, agent, key), key } satisfies OnboardResult);
+  return json({ agent, prompt: setupLine(c, key), key } satisfies OnboardResult);
 }
 
 async function patchAgent(c: ReqCtx): Promise<Response> {
@@ -257,14 +259,17 @@ function removeAgent(c: ReqCtx): Response {
   return json({ ok: true });
 }
 
-// 接入语: 给 key 时是新接入, 不给时是更新用 (不含密钥)
+// 一句话接入 (#534): 正文在网页指引里按密钥现算
+const setupLine = (c: ReqCtx, key: string) => agentSetupLine(agentSetupUrl(baseOf(c.url), key));
+
+// 接入说明: 给 key 时是网页指引里的新接入, 不给时是更新用 (不含密钥)
 // 按 Agent 的接法生成 (#168): 仅推送按群的展示方式给推送格式
-function setupPrompt(c: ReqCtx, channel: string, agent: ChatAgent, key?: string, task?: string): string {
-  const meta = c.core.chats.chat(channel);
+export function setupText(core: Core, base: string, channel: string, agent: ChatAgent, key?: string): string {
+  const meta = core.chats.chat(channel);
   // 触发语里的群只给人看 (命令行按密钥认群): channel 是建群时的名字, 改名后再写进括号就成了旧名 (#201), 只写当前群名
   const title = meta?.title || channel;
-  const o = { title, channel: title, setup: agent.setup ?? 1, auto: agent.autoMajor, mode: agent.mode, view: meta?.view, task, plugin: setupPlugin(c.core, agent.plugin) };
-  return setupFor(baseOf(c.url), { ...o, ...(key ? { key } : {}) }, c.core.prompts);
+  const o = { title, channel: title, setup: agent.setup ?? 1, auto: agent.autoMajor, mode: agent.mode, view: meta?.view, plugin: setupPlugin(core, agent.plugin) };
+  return setupFor(base, { ...o, ...(key ? { key, task: agent.task } : {}) }, core.prompts);
 }
 
 // 插件 Agent 的接入语用插件自己的名字与任务, 不留给主人填
@@ -277,7 +282,7 @@ export function setupPlugin(core: Core, id?: string): SetupPlugin | undefined {
 function agentPromptOf(c: ReqCtx): Response {
   const channel = param(c, 0);
   const agent = agentOf(c.core.chats.chat(channel), param(c, 1));
-  const prompt = agent.setup || agent.skills ? setupPrompt(c, channel, agent) : guideFor(c.core, baseOf(c.url), channel, agent).text;
+  const prompt = agent.setup || agent.skills ? setupText(c.core, baseOf(c.url), channel, agent) : guideFor(c.core, baseOf(c.url), channel, agent).text;
   return json({ agent, prompt });
 }
 

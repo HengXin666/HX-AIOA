@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CLI_VERSION, CTX_PRODUCT_PROMPT, CTX_PRODUCTS, type CtxProduct, type Project, type PromptId } from "@hx-aioa/protocol";
+import { setupGuide } from "../src/agent-setup-page";
 import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
 import { CtxService } from "../src/ctx/service";
 import { DEFAULT_BOOK, type PromptBook } from "../src/prompts/book";
@@ -17,9 +18,18 @@ async function post(perms: string[], name: string, extra: Record<string, unknown
   t.projects.ensureWorkspace({ id: WS, name: "团队", createProject: "anyone", builtin: false, ord: 1 });
   t.projects.joinWorkspace(WS, ISSUER, "member");
   t.projects.ensureProject(proj("j:a"));
-  return call(t.core, CTX_GRANT_ROUTES, memberWho(ISSUER), "POST", "/api/v1/ctx-grants", { name, scope: { kind: "project", id: "j:a" }, perms, ...extra });
+  const r = await call(t.core, CTX_GRANT_ROUTES, memberWho(ISSUER), "POST", "/api/v1/ctx-grants", { name, scope: { kind: "project", id: "j:a" }, perms, ...extra });
+  return { ...r, core: t.core };
 }
-const issue = async (perms: string[], name: string, extra?: Record<string, unknown>, prompts?: PromptBook) => (await post(perms, name, extra, prompts)).body.prompt as string;
+// #534: 颁发只回一句话接入, 正文在网页指引里按令牌现算
+async function issue(perms: string[], name: string, extra?: Record<string, unknown>, prompts?: PromptBook): Promise<string> {
+  const r = await post(perms, name, extra, prompts);
+  const token = r.body.token as string;
+  assert.equal(r.body.prompt, `严格按照 https://hub.test/agent-setup/${token} 把我配置`);
+  const g = await setupGuide(r.core, "https://aioa.test", token, null);
+  assert.ok(g);
+  return g.text;
+}
 
 test("接入语: 钉版本的安装命令带 sha256 校验; 没有 send 不提回帖, 没有 listen 不提监听", async () => {
   const full = await issue(["read", "listen", "send"], "全权");
@@ -35,7 +45,7 @@ test("接入语: 钉版本的安装命令带 sha256 校验; 没有 send 不提�
   assert.ok(ro.includes("hxaioa ctx read"));
 });
 
-const MARK: Record<CtxProduct, string> = { claude: "CLAUDE.md", codex: "codex exec -", dsh: "dsh headless", omp: "omp --help", hark: "HXAIOA_HOME", other: "后台循环" };
+const MARK: Record<CtxProduct, string> = { claude: "CLAUDE.md", codex: "codex exec -", dsh: "dsh headless", omp: "omp --help", other: "后台循环" };
 
 test("接入语按产品 (#413): 每个产品出自己的那条, 都带令牌, 范围与权限条件", async () => {
   const seen = new Set<string>();
@@ -64,4 +74,21 @@ test("接入语按产品 (#413): 改了某产品的提示词, 新颁发的接入
   const p = await issue(["read"], "改过", { product: "codex" }, book);
   assert.match(p, /^改过的 改过 hxc_[\w-]+ 项目 "产品组"$/);
   assert.ok((await issue(["read"], "没改", { product: "claude" }, book)).includes("CLAUDE.md"));
+});
+
+test("用户触发的云 Agent (#534): 只读写不监听, 用服务端定义的那份指引; 带 listen 拒收, 乱写种类拒收", async () => {
+  const p = await issue(["read", "send"], "Hark", { kind: "cloud-user", product: "claude" });
+  assert.ok(p.includes("用户触发模式") && p.includes("HXAIOA_HOME") && p.includes("hxaioa ctx send"), "云 Agent 指引, 产品不影响");
+  assert.ok(!p.includes("ctx listen"));
+  await assert.rejects(post(["read", "listen"], "Hark2", { kind: "cloud-user" }), { status: 400 });
+  await assert.rejects(post(["read"], "乱写种类", { kind: "cloud-poll" }), { status: 400 });
+  const r = await post(["read"], "种类", { kind: "cloud-user" });
+  assert.equal(r.body.grant.kind, "cloud-user");
+  assert.equal((await post(["read"], "默认")).body.grant.kind, "local");
+});
+
+test("网页指引 (#534): 认不出或已吊销的凭据给不出指引", async () => {
+  const r = await post(["read"], "吊销");
+  assert.equal(await setupGuide(r.core, "https://aioa.test", "hxc_nope", null), null);
+  assert.equal(await setupGuide(r.core, "https://aioa.test", "random", null), null);
 });

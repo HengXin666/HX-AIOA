@@ -11,6 +11,8 @@ export class CtxStore {
   constructor(private readonly sql: SqlStorage) {
     sql.exec("CREATE TABLE IF NOT EXISTS ctx_grant (id TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, uid TEXT NOT NULL, body TEXT NOT NULL)");
     sql.exec("CREATE INDEX IF NOT EXISTS ctx_grant_uid ON ctx_grant (uid)");
+    // #534 一次性迁移: 之前颁发的令牌都是本地 Agent; 只改没有种类的行, 重跑不再写
+    sql.exec(`UPDATE ctx_grant SET body = json_set(body, '$.kind', 'local') WHERE json_extract(body, '$.kind') IS NULL`);
     sql.exec("CREATE TABLE IF NOT EXISTS ctx_filter (uid TEXT NOT NULL, id TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (uid, id))");
     // 每把令牌在每个群最近一次送达的触发 (#330), 回帖的接力深度从这里接上; 一次送达最多写一行
     sql.exec("CREATE TABLE IF NOT EXISTS ctx_cause (gid TEXT NOT NULL, room TEXT NOT NULL, seq INTEGER NOT NULL, hop INTEGER NOT NULL, PRIMARY KEY (gid, room)) WITHOUT ROWID");
@@ -37,6 +39,7 @@ export class CtxStore {
       id: randomId(CTX_ID_PREFIX),
       name: req.name,
       uid,
+      kind: req.kind ?? "local",
       scope: req.scope,
       perms: [...req.perms],
       triggers: req.triggers?.length ? [...req.triggers] : ["mention"],
@@ -44,6 +47,7 @@ export class CtxStore {
       created: now,
       expires: now + req.ttlDays * DAY_MS,
     };
+    if (req.product) grant.product = req.product;
     if (req.filter) grant.filter = req.filter;
     if (req.mention) grant.mention = req.mention;
     this.sql.exec("INSERT INTO ctx_grant (id, hash, uid, body) VALUES (?, ?, ?, ?)", grant.id, await sha256(token), uid, JSON.stringify(grant));

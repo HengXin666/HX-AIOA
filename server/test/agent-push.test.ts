@@ -5,7 +5,7 @@ import { agentSetup, setupFor, type SetupOpts } from "../src/agent-prompt";
 
 const agentPush = (base: string, o: SetupOpts) => setupFor(base, { ...o, mode: "push" });
 import { notePushed } from "../src/agent-sync";
-import { CHAT_ROUTES } from "../src/api-chats";
+import { CHAT_ROUTES, setupText } from "../src/api-chats";
 import { ChatStore } from "../src/chat-store";
 import type { Core, Principal } from "../src/core";
 import { memSql } from "./sql";
@@ -89,10 +89,13 @@ test("新建: mode 存进群 Agent 资料, 接入语按接法生成; 不写为�
   assert.equal(push.status, 200);
   assert.equal(push.body.agent.mode, "push");
   assert.equal(chats.chat(CH)?.agents?.[0]?.mode, "push");
-  assert.ok(push.body.prompt.includes(`hxaioa login ${BASE} ${push.body.key}`) && push.body.prompt.includes("仅推送接法处理群"));
+  // #534: 只回一句话接入, 网页指引按密钥现算, 接入时写的任务存在 Agent 资料里
+  assert.equal(push.body.prompt, `严格按照 ${BASE}/agent-setup/${push.body.key} 把我配置`);
+  const text = setupText(core, BASE, CH, push.body.agent, push.body.key);
+  assert.ok(text.includes(`hxaioa login ${BASE} ${push.body.key}`) && text.includes("仅推送接法处理群") && text.includes("每轮任务: 看帖"));
   const full = await create(core, { name: "整理员", reads: [CH] });
   assert.equal(full.body.agent.mode, undefined);
-  assert.match(full.body.prompt, /hxaioa login/);
+  assert.match(setupText(core, BASE, CH, full.body.agent, full.body.key), /hxaioa login/);
   assert.equal((await create(core, { name: "x", mode: "pull" })).status, 400);
 });
 

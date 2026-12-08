@@ -68,7 +68,7 @@ import {
   BG_DEVICE_PREFIX,
 } from "./constants";
 import { type Core, type Principal, allowed } from "./core";
-import { joinPage } from "./join-page";
+import { publicPage } from "./join-page";
 import { authorOf, ownerFeed, ownerSees } from "./room-access";
 import { chatSend } from "./chat-send";
 import type { Env } from "./env";
@@ -266,7 +266,7 @@ export class Hub extends DurableObject<Env> {
 
   override async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
-    const page = await joinPage(this.core, req, url);
+    const page = await publicPage(this.core, req, url);
     if (page) return page;
     let pre: Principal | undefined;
     try {

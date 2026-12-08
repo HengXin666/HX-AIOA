@@ -20,8 +20,9 @@ import {
   type PluginInstall,
   type PluginInstalled,
   type PluginList,
+  agentSetupLine,
+  agentSetupUrl,
 } from "@hx-aioa/protocol";
-import { agentSetup } from "../agent-prompt";
 import { baseOf, createAgent, dropAgent } from "../api-chats";
 import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, ERR_NO_RESOURCE, GET, PATCH, POST } from "../constants";
 import { type Core, OWNER, ROOM, type ReqCtx, type Route, route } from "../core";
@@ -203,7 +204,7 @@ async function install(c: ReqCtx): Promise<Response> {
   c.core.plugins.save(rec, m.name, prompt, job);
   const uid = c.core.users.ownerId();
   if (c.core.kernel.setEnabled(uid, id, true)) pushPlugin(c.core, id, "enabled", { uid, version: m.version });
-  return json({ install: rec, prompt: agentSetup(baseOf(c.url), { title, channel: title, setup: agent.setup ?? 1, key, plugin: { name: m.name, task: m.agent.task } }, c.core.prompts), key } satisfies PluginInstalled);
+  return json({ install: rec, prompt: agentSetupLine(agentSetupUrl(baseOf(c.url), key)), key } satisfies PluginInstalled);
 }
 
 // 手动更新: 不看自动开关, 版本一样也重新拉一遍 (市场缓存最多 5 分钟)
