@@ -119,6 +119,8 @@ data class CtxGrant(
     val expires: Long,
     val used: Long? = null,
     val client: String? = null,
+    /** 本地 Agent 或用户触发的云 Agent (#534); 老令牌服务端已补成本地。 */
+    val kind: AgentKind = AgentKind.LOCAL,
 ) {
     fun expired(now: Long) = expires <= now
 }
@@ -201,10 +203,13 @@ data class CtxGrantCreate(
     val filter: String? = null,
     val ttlDays: Int? = null,
     val mention: CtxMention? = null,
+    val kind: AgentKind = AgentKind.LOCAL,
+    /** 只有本地 Agent 带: 网页指引按产品出写法。 */
+    val product: CtxProduct? = null,
 )
 
 data class CtxGrantIssued(val grant: CtxGrant, val token: String, val prompt: String)
 
-/** 本群在读的外接机器人: id 是 @ 目标 ctx:<id>, name 是服务端给的显示名, canMention 是我能不能 @ 触发它。 */
-data class CtxChatBot(val id: String, val name: String, val issuer: CtxIssuer, val canMention: Boolean)
+/** 本群在读的外接机器人: id 是 @ 目标 ctx:<id>, name 是服务端给的显示名, kind 是本地 Agent 或用户触发的云 Agent, canMention 是我能不能 @ 触发它。 */
+data class CtxChatBot(val id: String, val name: String, val issuer: CtxIssuer, val canMention: Boolean, val kind: AgentKind = AgentKind.LOCAL)
 data class CtxIssuer(val id: String, val name: String)

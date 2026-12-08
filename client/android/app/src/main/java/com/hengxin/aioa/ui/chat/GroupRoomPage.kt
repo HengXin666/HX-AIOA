@@ -125,7 +125,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     // 通知头像索引 (#151): 群成员头像记下来, :link 进程发通知时用
     LaunchedEffect(faces) { if (faces.isNotEmpty()) withContext(Dispatchers.IO) { AvatarIndex.addMembers(context, faces) } }
     val agentSids = meta?.agents?.mapNotNull { it.sourceId }?.toSet().orEmpty()
-    val owners = remember(ctxBots) { ctxBots.associate { it.id to it.issuer.name } }
+    val owners = remember(ctxBots) { ctxBots.associateBy { it.id } }
     val look = GroupLook(roles, agentSids, owners) { colorOf(it) }
     val now = rememberNow()
     LaunchedEffect(gr, roles, agentSids, owners) {
@@ -147,7 +147,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     }
 
     var forwarding by remember { mutableStateOf<ServerFrame.Msg?>(null) }
-    // 真人与群 Agent 点头像出资料卡 (#136), 主人在 Agent 资料卡里改名换头像; 主人点其它非真人发送者的头像直接改 (#123 #128 #121)
+    // 真人与云 Agent 点头像出资料卡 (#136), 主人在 Agent 资料卡里改名换头像; 主人点其它非真人发送者的头像直接改 (#123 #128 #121)
     var sender by remember { mutableStateOf<ServerFrame.Msg?>(null) }
     var profile by remember { mutableStateOf<ServerFrame.Msg?>(null) }
     var bundle by remember { mutableStateOf<ServerFrame.Msg?>(null) }

@@ -48,8 +48,12 @@ object CtxJson {
             expires = o.optLong("expires"),
             used = o.long("used"),
             client = o.str("client"),
+            kind = tokenKind(o),
         )
     }
+
+    // 外接令牌只会是本地或用户触发; 没写或写错按本地 (服务端开库时已给老令牌补 local)
+    private fun tokenKind(o: JSONObject): AgentKind = AgentKind.of(o.str(K_KIND))?.takeIf { it.token } ?: AgentKind.LOCAL
 
     fun grants(body: JSONObject?): List<CtxGrant> = objects(body?.optJSONArray("grants")).mapNotNull(::grant)
 
@@ -61,6 +65,7 @@ object CtxJson {
     }
 
     fun createJson(c: CtxGrantCreate): JSONObject = JSONObject()
+        .put(K_KIND, c.kind.wire)
         .put(K_NAME, c.name)
         .put(K_SCOPE, scopeJson(c.scope))
         .put(K_PERMS, JSONArray(c.perms.map { it.wire }))
@@ -69,6 +74,7 @@ object CtxJson {
             c.filter?.let { put(K_FILTER, it) }
             c.ttlDays?.let { put("ttlDays", it) }
             c.mention?.let { put(K_MENTION, mentionJson(it)) }
+            c.product?.let { put("product", it.wire) }
         }
 
     fun mention(o: JSONObject): CtxMention? =
@@ -83,7 +89,7 @@ object CtxJson {
     fun bots(body: JSONObject?): List<CtxChatBot> = objects(body?.optJSONArray("bots")).mapNotNull { o ->
         val id = o.str(K_ID) ?: return@mapNotNull null
         val issuer = o.optJSONObject("issuer")
-        CtxChatBot(id, o.str(K_NAME) ?: id, CtxIssuer(issuer?.optString(K_ID).orEmpty(), issuer?.optString(K_NAME).orEmpty()), o.optBoolean("canMention"))
+        CtxChatBot(id, o.str(K_NAME) ?: id, CtxIssuer(issuer?.optString(K_ID).orEmpty(), issuer?.optString(K_NAME).orEmpty()), o.optBoolean("canMention"), tokenKind(o))
     }
 
     fun match(o: JSONObject?): CtxMatch = CtxMatch(
