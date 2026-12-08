@@ -142,7 +142,7 @@ private fun GrantList(api: CtxApi, grants: List<CtxGrant>?, filters: List<CtxFil
 private fun FilterList(filters: List<CtxFilter>?, grants: List<CtxGrant>, open: (String) -> Unit) {
     when {
         filters == null -> Unit
-        filters.isEmpty() -> KitQuiet("过滤器决定${CTX_TAG} 看到什么: 去掉某人的消息, 打码手机号, 换成别名。颁发令牌时选用, Agent 看不到规则。", icon = FILTER_ICON)
+        filters.isEmpty() -> KitQuiet("还没有过滤器。", icon = FILTER_ICON)
         else -> KitRowGroup {
             filters.forEachIndexed { i, f ->
                 val used = grants.count { it.filter == f.id }

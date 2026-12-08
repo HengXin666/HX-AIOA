@@ -18,7 +18,7 @@ import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.ui.ChatModel
 
-const val POLL_NAME_MAX = 40
+private const val NAME_MAX = 40
 private const val LABEL_SP = 13
 private const val HINT_SP = 12
 
@@ -32,7 +32,7 @@ internal fun FormLabel(text: String) = Text(text, Aioa.colors.textSecondary, LAB
 fun AgentForm(model: ChatModel, group: String, name: String, setName: (String) -> Unit, reads: Set<String>, setReads: (Set<String>) -> Unit) {
     val groups = remember { model.groups.rows().map { it.key }.filter { it != MessageDb.MEMO_GROUP } }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Field(name, { setName(it.take(POLL_NAME_MAX)) }, Modifier.fillMaxWidth(), label = "叫什么")
+        Field(name, { setName(it.take(NAME_MAX)) }, Modifier.fillMaxWidth(), label = "叫什么")
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FormLabel("能读哪些群")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -43,29 +43,5 @@ fun AgentForm(model: ChatModel, group: String, name: String, setName: (String) -
             }
             Paragraph("不勾本群就只能发不能读, 看不到你在群里对它说的话。", Aioa.colors.textSecondary, HINT_SP)
         }
-    }
-}
-
-/** 定时巡群的云 Agent 要填的 (同 Web PollDraft): 名字, 每轮任务, 接法; 可读的群就是本群。 */
-data class PollDraft(val name: String = "", val task: String = "", val mode: String = MODE_FULL)
-
-/** 定时巡群 tab (#534): 沿用原接入向导 (#161 #168) 的名字, 服务端下发的默认任务, 任务怎么写, 接法。 */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun PollForm(d: PollDraft, set: (PollDraft) -> Unit) {
-    val c = Aioa.colors
-    val templates = rememberClientPrompts()?.tasks.orEmpty() + TASK_CUSTOM
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Field(d.name, { set(d.copy(name = it.take(POLL_NAME_MAX))) }, Modifier.fillMaxWidth(), label = "叫什么", placeholder = "如 整理员")
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            FormLabel("让它做什么")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                templates.forEach { t -> Chip(t.label, t.task.isNotEmpty() && d.task == t.task) { set(d.copy(task = t.task)) } }
-            }
-            ClientPromptsState.error?.let { Paragraph("默认任务没有取到: $it", c.danger, HINT_SP) }
-        }
-        Field(d.task, { set(d.copy(task = it)) }, Modifier.fillMaxWidth(), label = "任务 (可以留空, 之后在群里跟它说)", singleLine = false, minLines = 3)
-        TaskGuide(d.mode == MODE_FULL)
-        ModePicker(d.mode) { set(d.copy(mode = it)) }
     }
 }

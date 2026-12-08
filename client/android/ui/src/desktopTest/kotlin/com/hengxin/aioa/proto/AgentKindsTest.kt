@@ -46,17 +46,9 @@ class AgentKindsTest {
         assertEquals("云 Agent · 小明的", AgentKinds.botTag(AgentKind.CLOUD_USER, "小明"))
         assertEquals("本地 Agent", AgentKinds.botTag(null, null))
         assertEquals("小明 颁发", AgentKinds.issuedBy("小明"))
-        assertEquals("小明的助手 (本地 Agent, 小明 颁发), 小红的 Codex (本地 Agent, 小红 颁发) 在读", AgentKinds.readersLine(listOf("小明的助手" to "小明", "小红的 Codex" to "小红")))
+        val bots = listOf(Triple("小明的助手", AgentKind.LOCAL, "小明"), Triple("小红的 Hark", AgentKind.CLOUD_USER, "小红"))
+        assertEquals("小明的助手 (本地 Agent, 小明 颁发), 小红的 Hark (云 Agent, 小红 颁发) 在读", AgentKinds.readersLine(bots))
         assertNull(AgentKinds.readersLine(emptyList()))
-    }
-
-    @Test
-    fun 我的本地Agent说明_只列我颁发的() {
-        val bots = listOf("小明的助手" to "u_xm", "小红的 Codex" to "u_xh")
-        assertEquals("我的本地 Agent", AgentKinds.MY_LOCAL)
-        assertEquals("小明的助手 在读这个群", AgentKinds.myLine(bots, "u_xm"))
-        assertEquals("在群成员的 + 里接入 Agent, 让 Codex, Claude Code 读这个群", AgentKinds.myLine(bots, "u_other"))
-        assertEquals("在群成员的 + 里接入 Agent, 让 Codex, Claude Code 读这个群", AgentKinds.myLine(bots, null))
     }
 
     // 三种 Agent (#534): 名字, tab 名, 一句话说明, 权限上限与产品逐字照协议 agent-kinds.ts / ctx.ts, 两端入口不另写文案
@@ -78,7 +70,8 @@ class AgentKindsTest {
             val key = if ('-' in k.wire) "\"${k.wire}\"" else k.wire
             val mode = k.mode?.let { " mode: \"${it.wire}\"," }.orEmpty()
             val perms = k.perms.joinToString(", ") { "\"$it\"" }
-            val row = "$key: { family: \"${k.family.wire}\",$mode label: AGENT_FAMILY_LABEL.${k.family.wire}, line: \"${k.line}\", credential: \"${if (k.token) "token" else "key"}\", perms: [$perms] }"
+            val ttl = k.ttlHours?.let { ", ttlHours: $it" }.orEmpty()
+            val row = "$key: { family: \"${k.family.wire}\",$mode label: AGENT_FAMILY_LABEL.${k.family.wire}, line: \"${k.line}\", credential: \"${if (k.token) "token" else "key"}\", perms: [$perms]$ttl }"
             assertTrue(row in ts, "AGENT_KINDS.${k.wire} 与协议不一致")
         }
         assertEquals(listOf("本地 Agent", "云 Agent · 用户触发", "云 Agent · 定时巡群"), AgentKind.entries.map { it.title })

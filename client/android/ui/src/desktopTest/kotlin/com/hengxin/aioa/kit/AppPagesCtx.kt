@@ -2,6 +2,9 @@ package com.hengxin.aioa.kit
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -60,7 +63,7 @@ fun CtxTokensShot() {
     }
 }
 
-/** 群信息成员横排末尾的 + 点开 (#534, 同 App groupinfo/GiParts.kt AddTile): 邀请成员 / 接入本地 Agent / 接入云 Agent。 */
+/** 群信息成员横排末尾的 + 点开 (#534, 同 App groupinfo/GiParts.kt AddTile): 邀请成员 / 接入 Agent。 */
 @Composable
 fun AgentAddMenuShot() {
     val c = Aioa.colors
@@ -77,50 +80,76 @@ fun AgentAddMenuShot() {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             GlassMenuPreview {
                 GlassMenuItem("邀请成员", {}, icon = "user-plus")
-                GlassMenuItem("接入本地 Agent", {}, icon = "key-round")
-                GlassMenuItem("接入云 Agent", {}, icon = "bot")
+                GlassMenuItem("接入 Agent", {}, icon = "bot")
             }
         }
     }
 }
 
-/** 接入本地 Agent (#534, 同 App groupinfo/AgentConnect.kt): 一行说明, 选产品, 名字默认产品名, 生成一句话接入。 */
+// 接入 Agent 页 (#534, 同 App groupinfo/AgentConnect.kt): 只有右上的关闭, 三步在同一页里换
+private const val LINE = "严格按照 https://oa.example.com/agent-setup/hxc_7Qm2xxxxxxxxxxxxxxxxxxxx 把我配置"
+
 @Composable
-fun AgentConnectLocalShot() {
-    val products = listOf(
-        "Claude Code" to "Anthropic 的命令行编程 Agent", "Codex" to "OpenAI 的命令行编程 Agent", "DSH" to "DeepSeek Harness",
-        "OMP" to "oh-my-pi, pi 的分支", "其他 Agent" to "能跑命令行的任意 Agent",
-    )
-    KitPage("接入本地 Agent", subtitle = "你电脑上的 Claude Code, Codex 等", onBack = {}) {
-        KitText("被 @ 时干活, 用你电脑上的命令行", color = Aioa.colors.textSecondary)
-        KitBlock("产品", icon = "terminal") {
-            KitRowGroup {
-                products.forEachIndexed { i, (t, h) -> KitRow(t, h, divider = i > 0, value = if (i == 1) "已选" else null, valueTone = KitTone.Primary, onClick = {}) }
+private fun ConnectPage(title: String, content: @Composable ColumnScope.() -> Unit) =
+    KitPage(title, actions = { HxButton(onClick = {}, variant = HxButtonVariant.Ghost, icon = "x") }, content = content)
+
+/** 第一步: 云 Agent / 本地 Agent 两行 (图标 + 名字), 选中打勾, 确定。 */
+@Composable
+fun AgentConnectPickShot() {
+    val c = Aioa.colors
+    ConnectPage("接入 Agent") {
+        MetaGroup {
+            listOf("云 Agent" to "cloud", "本地 Agent" to "laptop").forEachIndexed { i, (t, icon) ->
+                MetaRow(t, selected = i == 0, lead = { GlassGlyph(icon) }, end = if (i == 0) ({ Icon("check", c.accent, 18.dp) }) else null, onClick = {})
             }
         }
-        KitForm(listOf(KitField("name", "叫什么", placeholder = "在群里显示的名字", hint = "群里 @ 它时用这个名字")), mapOf("name" to "Codex"), { _, _ -> })
-        KitActions(listOf(KitButton("生成一句话接入", KitTone.Primary, icon = "sparkles") { it() }))
+        KitActions(listOf(KitButton("确定", KitTone.Primary) { it() }))
     }
 }
 
-/** 接入云 Agent 的用户触发 tab (#534): 两个 tab, tab 下一行说明, 只填名字。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AgentConnectCloudShot() {
-    KitPage("接入云 Agent", subtitle = "云端容器里的个人助理, 发消息指挥它", onBack = {}) {
-        KitTabs(listOf(KitTab("user", "用户触发"), KitTab("poll", "定时巡群")), "user", {}) {
-            KitText("你发话它才动, 只用我们给的工具", color = Aioa.colors.textSecondary)
-            KitForm(listOf(KitField("name", "叫什么", placeholder = "在群里显示的名字", hint = "群里 @ 它时用这个名字")), mapOf("name" to "Hark"), { _, _ -> })
+private fun LineStep(cloud: Boolean, wait: Boolean) {
+    val c = Aioa.colors
+    ConnectPage("把这句话发给它") {
+        if (cloud) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("用户触发", true) {}
+                Chip("定时巡群", false) {}
+            }
+            KitText("临时帮你干一件事, 用完就失效", color = c.textSecondary)
         }
-        KitActions(listOf(KitButton("生成一句话接入", KitTone.Primary, icon = "sparkles") { it() }))
-    }
-}
-
-/** 生成后 (#534, 同 App ctx/CtxIssued.kt): 只剩那一句话和复制。 */
-@Composable
-fun AgentConnectedShot() {
-    KitPage("已生成: Hark", subtitle = "云 Agent · 用户触发", onBack = {}) {
-        CodeBlock("严格按照 https://oa.example.com/agent-setup/hxc_7Qm2xxxxxxxxxxxxxxxxxxxx 把我配置", lineNumbers = false, wrap = true)
+        CodeBlock(LINE, lineNumbers = false, wrap = true)
         KitActions(listOf(KitButton("复制", KitTone.Primary, icon = "copy") { it() }))
+        if (wait) Row(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+            Spinner()
+            Text("正在等待接入", c.textSecondary, 14)
+        }
+    }
+}
+
+/** 第二步 (云 Agent): 用户触发 | 定时巡群, 一行说明, 那一句话与复制。 */
+@Composable
+fun AgentConnectCloudShot() = LineStep(cloud = true, wait = false)
+
+/** 第二步 (本地 Agent): 只有那一句话与复制, 不选产品不填名字。 */
+@Composable
+fun AgentConnectLocalShot() = LineStep(cloud = false, wait = false)
+
+/** 复制之后: 正在等待接入。 */
+@Composable
+fun AgentConnectWaitShot() = LineStep(cloud = true, wait = true)
+
+/** 收到 agent_joined: 已接入, 完成。 */
+@Composable
+fun AgentConnectDoneShot() {
+    val c = Aioa.colors
+    ConnectPage("接入成功") {
+        Column(Modifier.fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon("circle-check", c.success, 48.dp)
+            Text("恒心的云 Agent 已接入", c.text, 16)
+        }
+        KitActions(listOf(KitButton("完成", KitTone.Primary) { it() }))
     }
 }
 

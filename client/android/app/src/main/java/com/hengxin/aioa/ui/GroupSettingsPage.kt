@@ -58,7 +58,7 @@ private const val AVATAR_FAIL = "头像上传失败: "
 @Composable
 fun GroupSettingsPage(model: ChatModel, group: String, onBack: () -> Unit) {
     var stack by remember(group) { mutableStateOf(GsStack()) }
-    BackHandler(enabled = stack.canBack) { stack = stack.pop() }
+    BackHandler(enabled = stack.canBack) { stack = stack.back() }
     val push: (GsPage) -> Unit = { stack = stack.push(it) }
     val pop: () -> Unit = { stack = stack.pop() }
     // 资料卡上的 "Agent 设置" (#136) 先记下 keyId 再打开群设置: 直接叠上 Agent 设置, 返回回群设置
@@ -77,8 +77,7 @@ fun GroupSettingsPage(model: ChatModel, group: String, onBack: () -> Unit) {
         GsPage.Files -> GroupSearchPage(model, group, true, pop)
         GsPage.Picks -> GroupPicksPage(model, group, pop)
         // 定时巡群用群密钥, 只有群主能接 (同群资料的云 Agent 段)
-        is GsPage.Connect -> AgentConnectPage(model, group, top.family, isGroupOwner(model.groups.directory.metas[group]), { stack = stack.connected(it) }, pop)
-        is GsPage.Connected -> com.hengxin.aioa.ui.ctx.CtxIssuedPage(top.name, top.kind.title, top.line, pop)
+        GsPage.Connect -> AgentConnectPage(model, group, isGroupOwner(model.groups.directory.metas[group]), pop)
     }
 }
 
@@ -116,7 +115,7 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
             ErrorNote("$AVATAR_FAIL$e", Modifier.padding(top = 8.dp), kind = job.kind ?: ErrKind.guess(e), onRetry = { upload(job.bytes) }, onDismiss = { AvatarUploads.clear(avatarKey) })
         }
         dir.error?.let { e -> ErrorNote(e, Modifier.padding(top = 8.dp), onDismiss = { dir.error = null }) }
-        if (!memo) MemberStrip(group, meta, manage && !dm, !dm, { push(GsPage.Members()) }, doInvite, { push(GsPage.Connect(it)) }, Modifier.enter(1))
+        if (!memo) MemberStrip(group, meta, manage && !dm, !dm, { push(GsPage.Members()) }, doInvite, { push(GsPage.Connect) }, Modifier.enter(1))
         if (owner && !memo && !dm) Column(Modifier.enter(2)) { AgentsSection(model, group, meta?.agents.orEmpty()) { push(GsPage.Agent(it)) } }
         Row(Modifier.padding(top = 18.dp).enter(3), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Quick("search", "查找聊天记录", Modifier.weight(1f)) { push(GsPage.Search) }

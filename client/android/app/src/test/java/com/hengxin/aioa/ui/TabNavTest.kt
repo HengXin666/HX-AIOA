@@ -97,15 +97,16 @@ class TabNavTest {
         assertFalse(s.pop().pop().canBack)
     }
 
-    // 群成员的 + 接入 Agent (#534): 接入页叠在群信息上, 生成后换成一句话结果页, 关掉结果回群信息, 不回填好的表单
+    // 群成员的 + 接入 Agent (#534): 接入页叠在群信息上, 三步都在这一层里换, 关掉回群信息
+    // 例外 (navigation.md 规则): 返回键不关接入页, 只有右上的关闭 (pop) 能关, 主人要防误触
     @Test
-    fun 群成员加号接入Agent_结果返回回群信息() {
-        val open = GsStack().push(GsPage.Connect(com.hengxin.aioa.proto.AgentFamily.CLOUD))
-        assertEquals(GsPage.Connect(com.hengxin.aioa.proto.AgentFamily.CLOUD), open.top)
+    fun 群成员加号接入Agent_返回键不关_关闭回群信息() {
+        val open = GsStack().push(GsPage.Connect)
+        assertEquals(GsPage.Connect, open.top)
+        assertEquals(1, open.push(GsPage.Connect).pages.size)
+        assertEquals(open, open.back())
         assertFalse(open.pop().canBack)
-        val s = open.connected(GsPage.Connected("Hark", com.hengxin.aioa.proto.AgentKind.CLOUD_USER, "严格按照 https://oa.example/agent-setup/hxc_x 把我配置"))
-        assertTrue(s.top is GsPage.Connected)
-        assertFalse(s.pop().canBack)
+        assertEquals(GsPage.Members(), GsStack().push(GsPage.Members()).push(GsPage.Search).back().top)
     }
 
     @Test

@@ -196,7 +196,8 @@ data class CtxMsg(
 
 // 颁发 / 列表 / 吊销 (账号登录态)
 data class CtxGrantCreate(
-    val name: String,
+    /** 不给时服务端按种类起名 (接入窗口不问名字, #534)。 */
+    val name: String?,
     val scope: CtxScope,
     val perms: List<CtxPerm>,
     val triggers: List<String>? = null,

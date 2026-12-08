@@ -2,43 +2,65 @@ package com.hengxin.aioa.ui.ctx
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.data.Me
-import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.ConfirmDialog
+import com.hengxin.aioa.kit.ConfirmTone
 import com.hengxin.aioa.kit.Face
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.HxButton
+import com.hengxin.aioa.kit.HxButtonSize
+import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.KitAvatar
-import com.hengxin.aioa.kit.brandOf
 import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.brandOf
 import com.hengxin.aioa.proto.AgentKinds
 import com.hengxin.aioa.proto.CtxChatBot
+import com.hengxin.aioa.proto.Ctx
+import com.hengxin.aioa.ui.groupinfo.AgentJoins
 import com.hengxin.aioa.ui.groupinfo.GiSection
 
 private val FACE = 40.dp
 
 /**
- * 群资料的本地 Agent 段 (同 Web CtxBots + MyLocalAgent, #399 #410): 第一行 "我的本地 Agent" 说明 (接入只在群成员的 +, #534), 下面列本群在读的;
- * 群主关了读取只写说明。key 变了 (群资料更新, 接入回来) 重拉。
+ * 群资料里读这个群的 Agent (同 Web CtxBots, #399 #534): 本地 Agent 与用户触发的云 Agent 按种类写, 我接入的可以就地结束 (吊销);
+ * 群主关了读取只写说明。key 变了 (群资料更新), 结束了一个, 或有 Agent 刚接入就重拉。
  */
 @Composable
 fun CtxGroupSection(group: String, off: Boolean, key: Any?) {
     val context = LocalContext.current
-    val bots by produceState<List<CtxChatBot>?>(null, group, off, key) {
-        value = if (off) emptyList() else CtxApi(context.applicationContext).bots(group).getOrNull()
+    val api = remember { CtxApi(context.applicationContext) }
+    var ended by remember { mutableIntStateOf(0) }
+    var ending by remember { mutableStateOf<CtxChatBot?>(null) }
+    val bots by produceState<List<CtxChatBot>?>(null, group, off, key, ended, AgentJoins.version) {
+        value = if (off) emptyList() else api.bots(group).getOrNull()
     }
     if (off) {
-        GiSection(CTX_TAG) { MetaRow("群主关了$CTX_TAG 读取", "${CTX_TAG} 看不到这个群", lead = { GlassGlyph(CTX_ICON) }) }
+        GiSection(AgentKinds.BOTS_TITLE) { MetaRow("群主关了外接读取", "Agent 看不到这个群", lead = { GlassGlyph(CTX_ICON) }) }
         return
     }
     val list = bots.orEmpty()
-    GiSection(CTX_TAG, count = list.size) {
-        MetaRow(
-            AgentKinds.MY_LOCAL, AgentKinds.myLine(list.map { it.name to it.issuer.id }, Me.uid), metaLines = 2,
-            lead = { GlassGlyph(CTX_ICON) },
-        )
+    GiSection(AgentKinds.BOTS_TITLE, count = list.size) {
+        if (list.isEmpty()) MetaRow(AgentKinds.BOTS_EMPTY, lead = { GlassGlyph(CTX_ICON) })
         list.forEach { b ->
-            MetaRow(b.name, "${b.kind.family.label} · ${AgentKinds.issuedBy(b.issuer.name)}", status = if (b.canMention) "可 @" else "只读", lead = { KitAvatar(b.id, FACE, Face.Agent(brandOf(b.name, b.id))) })
+            val mine = b.issuer.id == Me.uid
+            MetaRow(
+                b.name, "${b.kind.family.label} · ${b.issuer.name} 接入", status = if (b.canMention) "可 @" else "只读",
+                lead = { KitAvatar(b.id, FACE, Face.Agent(brandOf(b.name, b.id))) },
+                end = if (mine) ({ HxButton("结束", { ending = b }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm) }) else null,
+            )
         }
+    }
+    ending?.let { b ->
+        ConfirmDialog(true, "结束 ${b.name}?", {
+            api.revoke(b.id.removePrefix(Ctx.MENTION_PREFIX)).getOrThrow()
+            ended++
+        }, { ending = null }, description = "它马上读不到这个群, 也发不了消息", confirmLabel = "结束", tone = ConfirmTone.Destructive)
     }
 }

@@ -66,10 +66,10 @@ object CtxJson {
 
     fun createJson(c: CtxGrantCreate): JSONObject = JSONObject()
         .put(K_KIND, c.kind.wire)
-        .put(K_NAME, c.name)
         .put(K_SCOPE, scopeJson(c.scope))
         .put(K_PERMS, JSONArray(c.perms.map { it.wire }))
         .apply {
+            c.name?.let { put(K_NAME, it) }
             c.triggers?.let { put(K_TRIGGERS, JSONArray(it)) }
             c.filter?.let { put(K_FILTER, it) }
             c.ttlDays?.let { put("ttlDays", it) }

@@ -14,11 +14,11 @@ enum class CloudMode(val wire: String, val tab: String) {
     POLL("poll", "定时巡群"),
 }
 
-/** token: 拿外接令牌 (hxc_), 否则拿群密钥 (hxk_); perms 是这种 Agent 的权限上限 (CtxPerm 的 wire)。 */
-enum class AgentKind(val wire: String, val family: AgentFamily, val mode: CloudMode?, val line: String, val token: Boolean, val perms: List<String>) {
+/** token: 拿外接令牌 (hxc_), 否则拿群密钥 (hxk_); perms 是这种 Agent 的权限上限 (CtxPerm 的 wire); ttlHours: 临时令牌几小时到期, 服务端写死。 */
+enum class AgentKind(val wire: String, val family: AgentFamily, val mode: CloudMode?, val line: String, val token: Boolean, val perms: List<String>, val ttlHours: Int? = null) {
     LOCAL("local", AgentFamily.LOCAL, null, "被 @ 时干活, 用你电脑上的命令行", true, listOf("read", "listen", "send")),
-    CLOUD_USER("cloud-user", AgentFamily.CLOUD, CloudMode.USER, "你发话它才动, 只用我们给的工具", true, listOf("read", "send")),
-    CLOUD_POLL("cloud-poll", AgentFamily.CLOUD, CloudMode.POLL, "它定时看群消息, 自己接活处理", false, listOf("read", "send"));
+    CLOUD_USER("cloud-user", AgentFamily.CLOUD, CloudMode.USER, "临时帮你干一件事, 用完就失效", true, listOf("read", "listen", "send"), 4),
+    CLOUD_POLL("cloud-poll", AgentFamily.CLOUD, CloudMode.POLL, "长期定时看群, 自己接活处理", false, listOf("read", "send"));
 
     /** "本地 Agent" / "云 Agent · 用户触发" (同协议 kindTitle)。 */
     val title: String get() = mode?.let { "${family.label} · ${it.tab}" } ?: family.label
@@ -29,7 +29,7 @@ enum class AgentKind(val wire: String, val family: AgentFamily, val mode: CloudM
     }
 }
 
-/** 本地 Agent 接的哪个产品 (协议 CtxProduct): 决定网页指引的写法; 名字同 Web PRODUCT_INFO。 */
+/** 本地 Agent 接的哪个产品 (协议 CtxProduct): 接入窗口不再选, 网页指引让 Agent 自己按 ?p= 认领; 留着给协议核对与旧数据。 */
 enum class CtxProduct(val wire: String, val title: String, val hint: String) {
     CLAUDE("claude", "Claude Code", "Anthropic 的命令行编程 Agent"),
     CODEX("codex", "Codex", "OpenAI 的命令行编程 Agent"),
@@ -51,7 +51,9 @@ object AgentKinds {
     const val LOCAL = "本地 Agent"
     const val MEMBERS = "成员"
     const val CLOUD_NOTE = "群主接入"
-    const val MY_LOCAL = "我的$LOCAL"
+    // 群资料里读这个群的外接 Agent (本地 Agent 与用户触发的云 Agent) 一段, 同 Web BOTS_TITLE / BOTS_EMPTY
+    const val BOTS_TITLE = "读这个群的 Agent"
+    const val BOTS_EMPTY = "还没有, 在群成员的 + 里接入"
 
     /** @ 选择的组头: 全体不画组头 (空串)。 */
     fun label(kind: MentionKind): String = when (kind) {
@@ -70,13 +72,7 @@ object AgentKinds {
         return owner?.let { "$label · ${it}的" } ?: label
     }
 
-    /** 群顶的一行: "小明的助手 (本地 Agent, 小明 颁发), 小红的 Codex (本地 Agent, 小红 颁发) 在读"; 没有就是 null。 */
-    fun readersLine(bots: List<Pair<String, String>>): String? =
-        bots.takeIf { it.isNotEmpty() }?.joinToString(", ") { (name, issuer) -> "$name ($LOCAL, ${issuedBy(issuer)})" }?.let { "$it 在读" }
-
-    /** 群资料 "我的本地 Agent" 一行的说明 (同 Web myExtLine): 我颁发的在读这个群就列名字; bots 是 (显示名, 颁发者 uid)。 */
-    fun myLine(bots: List<Pair<String, String>>, me: String?): String {
-        val mine = bots.filter { me != null && it.second == me }.map { it.first }
-        return if (mine.isNotEmpty()) "${mine.joinToString(", ")} 在读这个群" else "在群成员的 + 里接入 Agent, 让 Codex, Claude Code 读这个群"
-    }
+    /** 群顶的一行: "小明的助手 (本地 Agent, 小明 颁发), 小红的 Hark (云 Agent, 小红 颁发) 在读"; 没有就是 null。bots 是 (显示名, 种类, 颁发人)。 */
+    fun readersLine(bots: List<Triple<String, AgentKind, String>>): String? =
+        bots.takeIf { it.isNotEmpty() }?.joinToString(", ") { (name, kind, issuer) -> "$name (${kind.family.label}, ${issuedBy(issuer)})" }?.let { "$it 在读" }
 }
