@@ -75,6 +75,8 @@ class ResActions(
     val deleteHost: (String) -> Unit,
     val setAuto: (String, Boolean) -> Unit,
     val addSource: () -> Unit = {},
+    // 一键更新全部探针 (#488), 只给主账号
+    val probeUpdate: ProbeUpdateActions? = null,
 )
 
 /**
@@ -144,6 +146,7 @@ private fun StationRoot(chat: ChatModel, act: ResActions, pins: ResPins, nav: Re
             }
             Column(mark(Part.HOSTS).enter(1)) {
                 SectionTitle("${Part.HOSTS.label} · ${hosts.size} 台", action = TXT_ADD, onAction = act.addHost, top = if (tools.isEmpty()) SECTION_FIRST else SECTION_TOP)
+                act.probeUpdate?.let { ProbeUpdateBar(chat.metrics, it, Modifier.padding(bottom = 8.dp)) }
                 if (hosts.isEmpty()) ListGroup { HomeRow(TXT_ADD_HOST, TXT_ADD_HOST_SUB, lead = { Glyph("server") }, end = { Go() }, onClick = act.addHost) }
                 else HostTiles(chat.metrics, hosts, act.hostMenu) { go(R_HOST + it) }
                 LegacyProbes(chat.metrics, hosts)

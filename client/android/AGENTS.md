@@ -20,6 +20,7 @@
   - `overview.card`: 总览内置区块之后的 "插件卡片" 区 (`OverviewCards.kt`), 没有挂载时整区不显示; 右上 "添加卡片" 打开底部抽屉 `ActionSheet` 勾选, 勾选的挂载 id 存本机偏好 (`OverviewCardPrefs`), 只用批量接口 `only=` 取勾选的几张。轮询只在批量接口这一层 (`slotPollSec`: 界面 `refresh.everySec` 的最小值, 不低于 60 秒, 都没写就不轮询), 卡片自己不轮询, 不在前台不轮询。
   - 跳转目标 (提醒直达): `link/NavTarget.kt` (与 Web / 服务端同形 `{"to":"chat"|"plugin"|"agent-gui"|"url",..}`, `NavCodec.parse` / `parseHref` 反解 `data.url`) + `link/NavRouter.kt`; 通知 Intent 带 `EXTRA_NAV`, `MainActivity.handleLink` -> `NavRouter.open`, 外壳 `ui/NavDispatch.kt` 切页 (插件: app.page 挂载优先, 否则空间 `widgets:<插件>`, 否则总览), path 交给插件界面 `registerNavHandler(插件)` (未就绪先挂着); 聊天气泡 `Msg.nav` 有值时显示 "打开"。
   - `host.detail`: 资源站主机详情 (`ui/res/ResHostPage.kt`) 的 "插件" 分段, `PluginSlotBlocks(SLOT_HOST_DETAIL, views, mapOf(SLOT_CTX_HOST to id))`。
+- 一键更新全部探针 (#488, 对齐 Web `ProbeUpdateBar` / `core/probe-updates.ts`, 只给主账号): 资源站主机区顶上 `ui/res/ProbeUpdateBar.kt`, 状态 `MetricsState.run`, 发更新与重试在 `MetricsPage` (`POST probes/{id}/update`, 单台 "更新探针" 也走同一份进度); `probe_update_status` 帧的解码, 每台阶段, 整体进度, 超时与 `PROBE_VERSION` 在 `proto/ProbeUpdates.kt` (单测 `ProbeUpdatesTest` 核对协议常量); 批量时阶段只在提示条上, 单台才弹 Capsule; 截图 `AppShotsResTest` 的 res-07 / 08 / 09。
 
 ## 界面只用这些组件 (硬性)
 
