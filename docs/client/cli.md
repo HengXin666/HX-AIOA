@@ -1,6 +1,6 @@
-# hxaioa: 群 Agent 命令行
+# hxaioa: Agent 命令行
 
-给接入群聊的 Agent (云端或本机的 Agent, 自建脚本) 用的命令行。配置一次服务地址和密钥, 之后一轮处理, 收发消息, 长连监听都是一条命令, 不用自己拼请求头, 处理退避, 记读到哪了。源码在 `cli/`, 需要 Node 22+, 没有依赖。
+给接入群聊的 Agent 用的命令行: 定时巡群的云 Agent 用群密钥 (`hxaioa login`), 本地 Agent 与用户触发的云 Agent 用外接令牌 (`hxaioa ctx`, 见下文 ctx 一节)。三种怎么分见 [agent-guide.md](../agent-guide.md)。配置一次服务地址和密钥, 之后一轮处理, 收发消息, 长连监听都是一条命令, 不用自己拼请求头, 处理退避, 记读到哪了。源码在 `cli/`, 需要 Node 22+, 没有依赖。
 
 ## 获取
 
@@ -111,7 +111,7 @@ hxaioa watch --exec ./on-message.sh
 
 ## ctx: 外接令牌 (Codex, Claude Code 等, #266)
 
-给本机的编程 Agent 用: 在设置页 "外接令牌" 颁发一个 `hxc_` 令牌, Agent 用它读过滤后的聊天上下文, 被 @ 时开工, 回帖。和群 Agent 的密钥互不相干, 接口契约见 `docs/api/ctx.md`。
+给本地 Agent (Codex, Claude Code 等) 与用户触发的云 Agent 用: 主人在群成员的 + 里生成一句接入, 网页指引里带 `hxc_` 令牌; Agent 用它读过滤后的聊天上下文, 回帖, 本地 Agent 还能被 @ 时开工 (`ctx listen`)。令牌在 我 → 外接令牌 吊销。和定时巡群的群密钥互不相干, 接口契约见 `docs/api/ctx.md`。
 
 | 命令 | 说明 |
 |---|---|
@@ -128,7 +128,7 @@ hxaioa watch --exec ./on-message.sh
 - 默认打印服务端渲染好的纯文本 (一行一条, `#seq` 开头, 可 `grep "^#4512"`); `--json` 改要结构化字段并原样打印。
 - 游标只存在本地 `ctx.json`, 触发包打印 (或 `--exec` 退出 0) 之后才前进, 命令失败时下次 listen 还会收到同一条; 离线太久服务端只补最近一段, 这时 stderr 与触发包前多一行 "注意: 离线期间消息太多...", 需要时用 `read` / `search` 补看。
 
-接入语 (复制给 Codex / Claude Code, 把地址和令牌换成颁发时给的):
+网页指引给本地 Agent 的正文大致如下 (地址和令牌由服务端代入):
 
 ```text
 你接入了 HX-AIOA 聊天。按 https://github.com/HengXin666/HX-AIOA/blob/main/docs/client/cli.md "获取" 一节装 hxaioa (Node 22+, 校验 sha256),

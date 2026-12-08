@@ -2,6 +2,8 @@
 
 提给云 Agent 服务的需求 (#187)。AIOA 的客户端在页面开着时直接连服务的事件流, 页面关着 (手机锁屏, App 被杀) 时希望由服务在 Agent 回复完成后主动回调 AIOA 服务端, 再由 AIOA 推送到手机。AIOA 不再定时去问 "回完没有"。
 
+本页的 "云 Agent" 指插件 `hengxin666.cloud-agent` 接的云端服务, 在插件里用访问令牌接入, 不经群成员的 +。把云端个人助理接进群当成员 (云 Agent · 用户触发, 云 Agent · 定时巡群) 是另一回事, 见 [agent-kinds.md](../design/agent-kinds.md)。
+
 ## 1. 回调的注册与管理
 
 鉴权与现有接口相同: `Authorization: Bearer <访问令牌>`, 回调只属于这个令牌。

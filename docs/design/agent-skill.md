@@ -35,7 +35,7 @@
 
 - 版本号 `大.小`。核心 skill `hx-aioa` 的版本在 `skills/hx-aioa/manifest.json` 与 `CORE_SKILL_VERSION`; 插件 skill 的版本在 `plugin.json` 的 `agent.skill`, 文件在 `plugins/<id>/skill/`。
 - 接入版本 `setup` (整数, 从 1 起): 存在 `ChatAgent.setup`。插件 skill 大号升级时服务端把它加 1, Agent 下次 `hxaioa update` 时一并记上; 拨 "大更新自动执行" 开关不再改它 (#166)。
-- 应有版本 `want = { setup, skills: { "hx-aioa": CORE, <插件 id>: agent.skill }, auto: autoMajor }`, 群 Agent 的每个响应头 `X-Aioa-Want` 都带 (`formatSkillHeader`)。
+- 应有版本 `want = { setup, skills: { "hx-aioa": CORE, <插件 id>: agent.skill }, auto: autoMajor }`, 定时巡群的云 Agent 的每个响应头 `X-Aioa-Want` 都带 (`formatSkillHeader`)。
 - 命令行每个请求头 `X-Aioa-Skill` 带已装版本 (没装 skill 时不带)。服务端解析后与 `ChatAgent.skills` 比较, 只在变化时写一次并广播 `chat_sync`。
 - 差距 `skillGap(have, want)`: 命令行只在 `next` 打印一行信息, 不安装; `major` 时按 `auto` 决定要不要等主人同意。
 
@@ -47,7 +47,7 @@
 
 插件的是 `{ "name": "<插件 id>", "version": "1.0", "files": ["handle.md"] }`, 装到核心 skill 的 `steps/2-handle/impl/<插件 id>.md`。
 
-### 服务端接口 (都只认群 Agent 自己的 key)
+### 服务端接口 (都只认定时巡群的云 Agent 自己的 key)
 
 - `GET /api/v1/chat-agent/next?brief=<本地简报版本>&start=1&memory=1`
   - `pending`: 本群 `seq > handled` 且不在 `handledSet` 里的人发消息 (主人或成员, 不含 Agent 和系统), 最多 `NEXT_LIMIT` 条, 按 seq 升序。
@@ -56,7 +56,7 @@
   - `start=1` 记 `lastRun = now` (只写这一次); `memory=1` 带长期记忆全文。
   - 记活跃 (`touchAgent`) 与监听状态照旧。
 - `POST /api/v1/chat-agent/done` `{ seqs }`: 记为已处理, 返回 `{ cursor, left }` (left 为剩下没处理的条数)。
-- `POST /api/v1/messages` 新增可选 `covers: number[]`: 仅群 Agent 可用, 发送成功后等同 done(covers ∪ {reply})。
+- `POST /api/v1/messages` 新增可选 `covers: number[]`: 仅定时巡群的云 Agent 可用, 发送成功后等同 done(covers ∪ {reply})。
 - 游标推进: 把 seqs 并入 `handledSet`, 然后从 `handled` 往后, 只要下一条人发消息的 seq 在集合里就前移并移出集合; 集合超过 `HANDLED_SET_MAX` 时直接推到集合里最小那段连续值之后。游标与集合只在变化时写。
 - `POST /api/v1/chat-agent/trigger` `{ expr, tz? }`: 存 `trigger = { expr, every, at, tz }`。`every` 能从 `every 2h`, `每 2 小时`, `*/30 * * * *`, `0 */2 * * *`, 纯数字秒这几种推算时才填 (给旧客户端)。`tz` 是宿主的 IANA 时区, 命令行 `me --trigger` 从 Intl 拿到就带上, 服务端用 Intl 校验, 不带时沿用已存的。
 - 推算在 `protocol/src/v1/trigger.ts` (安卓 `ui/agents/Trigger.kt` 移植): 5 段 cron (数字, `*`, 列表, 范围, `*/n`, `a-b/n`; 星期 0-7, 7 为周日; 日与星期都限定时取并集) 按 `tz` 算, 没有 `tz` 按客户端本地时区; 间隔写法以 lastRun (没有则 at) 为基准。
@@ -104,7 +104,7 @@
 ```
 
 - 主人开着 "大更新自动执行" 时, 授权那句的 "大版本先在群里问我, 我回 "同意更新" 再装" 换成 "大版本也一样"。括号里写明以 next 的提示为准, 之后拨开关不用重发。
-- 插件的群 Agent (#201): 背景那句换成 `这个群归插件 "<插件名>", 你负责: <plugin.json 的 agent.task>。细则随 skill 一起装上, 不用我再写。`; 没有 "要你做的事" 一段 (不让主人填), 定时内容只有 `用 hx-aioa skill 处理群 "<群名>" 一轮。`, 不带每轮任务: 消息按插件契约 (`plugins/<id>/skill/handle.md`, 装 skill 时一起装上) 处理, 没有新消息就直接结束。插件名与任务在安装时从清单取, 轮换密钥与复制接入语时从安装记录取 (`api-chats.ts` 的 `setupPlugin`)。
+- 插件的 Agent (#201): 背景那句换成 `这个群归插件 "<插件名>", 你负责: <plugin.json 的 agent.task>。细则随 skill 一起装上, 不用我再写。`; 没有 "要你做的事" 一段 (不让主人填), 定时内容只有 `用 hx-aioa skill 处理群 "<群名>" 一轮。`, 不带每轮任务: 消息按插件契约 (`plugins/<id>/skill/handle.md`, 装 skill 时一起装上) 处理, 没有新消息就直接结束。插件名与任务在安装时从清单取, 轮换密钥与复制接入语时从安装记录取 (`api-chats.ts` 的 `setupPlugin`)。
 - 重新设置用的接入语 (App 的 "复制接入语", 不换密钥): 第一句改成 "帮我重新设置 HX-AIOA 群 "<群名>" 的接入 (已经登录过, 密钥不变)。", 没有密钥, 登录与任务段; 最后一步改为 "把原来那个定时任务的内容换成下面这段, 每轮任务后面保留原来的任务" (插件 Agent 没有每轮任务, 直接换)。更新不需要它。
 - 定时任务内容: `用 hx-aioa skill 处理群 "<群名>" 一轮。`, 有任务时最后是 `每轮任务: <任务>`。不带任何更新授权, 策略由服务端作为数据下发。
 - Web 与安卓在接入语上方显示 TaskHint: 有占位时警告 "先填任务再发", 已写任务或更新用接入语时说明任务在哪; 插件 Agent 的接入语没有任务段, 不显示。

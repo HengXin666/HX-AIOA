@@ -1,6 +1,6 @@
 # 外接令牌接口 (ctx, #266)
 
-以账号为颗粒度把聊天记录暴露给外部编程 Agent (Codex, Claude Code 等)。外部 Agent 用 CLI `hxaioa ctx ...` 拿临时令牌查上下文, 阻塞监听, 被 @ 时开工, 回帖。
+以账号为颗粒度把聊天记录暴露给本地 Agent (Codex, Claude Code 等) 与用户触发的云 Agent (Hark, Muse 等, #534)。Agent 用 CLI `hxaioa ctx ...` 拿临时令牌查上下文, 回帖; 本地 Agent 还能阻塞监听, 被 @ 时开工。主人在群成员的 + 里颁发, Agent 收到一句 `严格按照 <url> 把我配置`, `<url>` 是 `/agent-setup/<hxc_令牌>` 的网页指引; 三种 Agent 的划分见 [agent-kinds.md](../design/agent-kinds.md)。
 
 令牌看到的 = 颁发账号能看到的 ∩ 范围 ∩ 过滤器 ∩ 群没关外接。类型, 过滤器引擎与文本渲染在 `protocol/src/v1/ctx.ts`, 服务端代码在 `server/src/ctx/`。
 
@@ -177,7 +177,7 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
    - `{"mode": "list", "users": ["u_xxx"]}`: 名单里的账号 (1 到 100 个, 必须存在) 加颁发账号本人。
    - 发送者按消息的 `by` (账号 id) 认; 外接机器人发的按它的颁发账号认 (所以默认 `self` 的机器人能被同一颁发者的其它机器人 @); 其余没有 `by` 的 (Agent, 插件) 只有 `all` 放行。
 3. 人引用机器人的消息由客户端补上 `ctx:<id>`, 算触发; 机器人引用回帖只补被引用人的 @, 不补机器人 (见 send), 机器人之间只靠显式 `mentions` 交接 (参考 multica)。`@全体` 和 @ 颁发账号本人不算。
-4. 断链: 机器人 (外接机器人与 Agent, `isBotSource`) 发的消息 `hop` 超过 4 (`CTX_HOP_MAX`) 不再触发任何机器人, A 与 B 来回互 @ 最多接力 4 次 (同一颁发者的两个机器人也一样)。群 Agent 只处理人发的消息 (`isHuman`), 也不能在消息里写 @, 所以现在不会被机器人触发, 也触发不了机器人; 它经 `POST /api/v1/messages` 发的消息同样带 `hop` (引用与 `covers` 里最深的 + 1, 都是人发的则为 1, #330), 以后给它 @ 的能力也不会绕过断链。
+4. 断链: 机器人 (外接机器人与 Agent, `isBotSource`) 发的消息 `hop` 超过 4 (`CTX_HOP_MAX`) 不再触发任何机器人, A 与 B 来回互 @ 最多接力 4 次 (同一颁发者的两个机器人也一样)。定时巡群的云 Agent 只处理人发的消息 (`isHuman`), 也不能在消息里写 @, 所以现在不会被机器人触发, 也触发不了机器人; 它经 `POST /api/v1/messages` 发的消息同样带 `hop` (引用与 `covers` 里最深的 + 1, 都是人发的则为 1, #330), 以后给它 @ 的能力也不会绕过断链。
 5. 消息所在群必须对令牌可见 (同第 2 节), 且过滤器没有 `drop` 它。
 6. 只有命中的监听连接被唤醒, 其余消息不唤醒任何外接连接。
 
@@ -186,7 +186,7 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
 | 方法 路径 | 说明 |
 | --- | --- |
 | `GET /api/v1/ctx-grants` | `CtxGrants` = `{"grants": CtxGrant[]}`, 只列自己颁发的 (含已过期, 带 `expires`) |
-| `POST /api/v1/ctx-grants` | `CtxGrantCreate` = `{name, scope, perms, triggers?, filter?, ttlDays?, mention?, product?}` → `CtxGrantIssued` = `{grant, token: "hxc_...", prompt}`; `ttlDays` 默认取设置键 `ctxTtlDays` (默认 90, 上限 365, 见下); `product` 是 `claude` / `codex` / `dsh` / `omp` / `hark` / `other` (#413), 只决定 `prompt` 用哪条提示词 (`CTX_PRODUCT_PROMPT`), 不存进令牌, 不传按 `other` (`ctx-grant`), 别的值 400 |
+| `POST /api/v1/ctx-grants` | `CtxGrantCreate` = `{kind?, name, scope, perms, triggers?, filter?, ttlDays?, mention?, product?}` → `CtxGrantIssued` = `{grant, token: "hxc_...", prompt}`; `kind` 是 `local` (默认) / `cloud-user`, 别的值 400, `perms` 超出种类上限 (`permsAllowed`, 用户触发不给 `listen`) 400; `ttlDays` 默认取设置键 `ctxTtlDays` (默认 90, 上限 365, 见下); `product` 只对本地 Agent 有效, 是 `claude` / `codex` / `dsh` / `omp` / `other` (#413), 决定网页指引用哪条提示词 (`CTX_PRODUCT_PROMPT`), 不传按 `other` (`ctx-grant`), 别的值 400; 用户触发的云 Agent 用 `cloud-user` |
 | `PATCH /api/v1/ctx-grants/{id}` | `CtxGrantPatch` = `{mention}` 改谁能 @, 立刻生效 → `{"grant"}`; 不是自己的令牌 404 |
 | `DELETE /api/v1/ctx-grants/{id}` | 吊销, 立刻断开它的监听连接 → `{"ok": true}` |
 | `GET /api/v1/ctx-filters` | `CtxFilters` = `{"filters": CtxFilter[]}` 自己的过滤器 |
@@ -195,9 +195,9 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
 
 - `name` 1 到 32 字, 在同一账号的有效令牌里唯一 (重名 409)。
 - `scope` 必须是颁发账号看得到的工作区 / 项目 / 域 / 群, 否则 403。
-- 颁发 `send` 时设置页要提示: 发到公开项目的群会让颁发账号自动加入该项目。
-- `prompt` 是一段可复制的接入语: 让外部 Agent 安装 `hxaioa`, 设好服务端地址与令牌, 后台循环 `hxaioa ctx listen`。
-- `mention` 不给时是 `{"mode": "self"}`; 格式不对或名单里有不存在的账号 400。设置页颁发表单给 "谁能 @": 仅自己 / 所有人 / 指定成员。
+- 颁发 `send` 时接入弹层要提示: 发到公开项目的群会让颁发账号自动加入该项目。
+- `prompt` 是一句话接入 `严格按照 <服务地址>/agent-setup/<hxc_令牌> 把我配置` (`agentSetupLine`)。网页指引每次打开现算, 让 Agent 安装 `hxaioa`, 设好服务端地址与令牌; 本地 Agent 再后台循环 `hxaioa ctx listen`。令牌吊销或过期后指引 404。
+- `mention` 不给时是 `{"mode": "self"}`; 格式不对或名单里有不存在的账号 400。我 → 外接令牌 的列表里改 "谁能 @": 仅自己 / 所有人 / 指定成员。
 - 实例设置键 `ctxTtlDays` (`CTX_SETTING_TTL`): 颁发不带 `ttlDays` 时的有效期天数, 不设是 90 (`CTX_TTL_DEFAULT_DAYS`)。走 `PATCH /api/v1/settings`, 只有系统管理员 (主人) 能改, 必须是 1 到 365 的整数 (协议 `ctxTtlValid`), 否则 400, `null` 删除恢复默认; 只影响之后颁发的令牌。Web 在 我 → 外接令牌 的 "实例设置" 区块改。
 
 ## 7. 群里的外接机器人 (在读提示与 @ 选择器)

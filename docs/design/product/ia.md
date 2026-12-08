@@ -90,7 +90,7 @@
 | 入口 | 是什么 | 收什么 | 角标 |
 | --- | --- | --- | --- |
 | **消息** (默认) | 收件箱: 顶部 "需要我" 分诊, 下面全部会话 | 群 (人 + Agent), 单聊 (只限人与人, Agent 只在群里), 插件群 `plugin-<id>`, 交互 Agent 与云 Agent 的会话 (G11), 来源群 (输出类插件), 备忘 | 未读 + 需要我 (需要我用强调色) |
-| **联系人** | 通讯录: 人, Agent, 来源 | 人 (成员, 单聊对象); Agent (群 Agent, 交互 Agent 及其接入的电脑, 云 Agent, 自动化插件的 Agent); 来源 (输出类插件, Webhook, 探针, 推送 key, 系统发送者) | 只有异常: Agent 掉线, 指令待更新, 来源报错 |
+| **联系人** | 通讯录: 人, Agent, 来源 | 人 (成员, 单聊对象); Agent (本地 Agent, 交互 Agent 及其接入的电脑, 云 Agent, 自动化插件的 Agent); 来源 (输出类插件, Webhook, 探针, 推送 key, 系统发送者) | 只有异常: Agent 掉线, 指令待更新, 来源报错 |
 | **资源** | "看" 类界面的家 | 主机 (含终端, Docker), 网盘, GitHub, CF 额度, hxoa, Agent GUI, 插件独立页面 (`app.page`), 插件空间面板 | 无 |
 | **我** | 账号与设置 | 账号 (含 GitHub 绑定), 通知与规则, 外观, 插件 (市场, 已装, 每个插件的设置), 接入 key, 共享, 成员, 存储, 服务器与代理, 网站登录, 系统, 调试模式, 快捷键 (Web), 更新, 关于 | 只有待办设置项 (如电池白名单, 新版本) |
 
@@ -242,7 +242,7 @@
 | 群设置 (`GroupSettingsPage.kt`, `web/ui/Inspector.tsx`) | 子页 | 保留 | Agent 段加 "可读其他 Agent" 开关与状态 |
 | 邮件群, 推送群展示 (`ui/chat/Mail*.kt`, `ui/feed/`) | 会话展示方式 | 保留 | 属于来源群的展示方式 |
 | Agent 页 任务卡 (`AgentPage.kt`, `web/ui/agent`) | 一级 | 拆除 | 等你确认 → 分诊区; 进行中 → 该交互 Agent 会话的状态条 (G11); 接入的 Agent 与电脑 → 联系人 |
-| 群 Agent 接入与设置 (`ui/agents/`) | 群设置子页 | 保留 | 群资料页的 Agent 段; 联系人 → Agent 详情链到同一页 |
+| 定时巡群的云 Agent 接入与设置 (`ui/agents/`) | 群设置子页 | 保留 | 群资料页的 Agent 段; 联系人 → Agent 详情链到同一页 |
 | Agent GUI 编程工作台 (`web/ui/agent/gui`) | Agent 子页 | 移动 | 资源 → 代码 → Agent GUI (全屏工具页, 它是工具不是参与者); 它的审批进分诊区 |
 | 资源页 主机 / 终端 / Docker (`MetricsPage.kt`, `web/ui/res`) | 一级 | 保留 | 改为分组列表 + 主机详情 |
 | hxoa (`ui/hxoa/`) | 资源子项 + 侧栏 | 合并 | 只在资源 → 代码 |
@@ -275,7 +275,7 @@
 | G4 | 浓缩后原消息折叠 | 事件组 `groupKey` / `root` 只用于提醒 | 结果消息声明 `folds: [seq]`, 客户端据此折叠; 或复用 `groupKey` 加 "已浓缩" 状态 | 4.4 |
 | G5 | 分诊状态不跨设备 | "需要我" 已看 / 已处理多在客户端 (Web `seen`, 安卓 `SeenStore.kt`); 服务端只有 `resolved` | 每人每条的分诊状态 `{ done, snoozeUntil }`, 存服务端并推帧同步; `overview` 帧按此过滤 | 4.1 |
 | G6 | 线程 | 只有 `reply` 快照, 没有线程根与线程列表 (`root` 是事件组根因, 不是线程) | 暂不做, 靠引用 + G1 的 `cause` 链 + 上下文操作; AI 对 AI 链路多到会话难读时, 再加 `thread` (根 seq), 会话内按线程折叠, 接口按线程取 | 4.2, 4.3 |
-| G7 | 群 Agent 的执行状态 | `typing` 与 `presence.listening`; `agent_active` 只推主人; 步骤只有 `task` 快照有 | `presence` 加 `working: [{ id, name, step?, until }]`, 群 Agent 可上报 "第 n 步: ..." | 4.2 |
+| G7 | 群里 Agent 的执行状态 | `typing` 与 `presence.listening`; `agent_active` 只推主人; 步骤只有 `task` 快照有 | `presence` 加 `working: [{ id, name, step?, until }]`, 群里的 Agent 可上报 "第 n 步: ..." | 4.2 |
 | G8 | Agent 已读 | Agent 处理游标 `handled` 只在服务端 | `done` / `covers` 推进游标时推帧 `{ t: "agent_read", channel, keyId, handled }` 给群成员, 会话显示 "Agent 已看到"; 人与人的已读见 D4 | 4.2 |
 | G9 | 从消息打开插件界面带不了上下文 | `NavTarget` `to: plugin` 只有 `path`; 插槽没有 "消息详情" | 新插槽 `message.detail` (frame `page`, ctx `channel` `seq`), 或 `NavTarget` 加 `ctx` | 4.6 |
 | G10 | 插件类别 | 清单没有 "看 / 输出 / 自动化" 字段; 输出插件写哪些群, 频率没有声明 | 清单 `kinds: ["view", "output", "automation"]`, 输出类声明目标群与优先级上限, 安装页据此展示 | 4.5 |

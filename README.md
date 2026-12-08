@@ -54,7 +54,7 @@
 | 网盘 | 接入 HX-CF-Drive, 直传, 断点续传, 预览, 分享, 按文件夹授权成员 | ✅ | ✅ |
 | 插件市场 | 官方源, 私有源, 第三方源; 信任, 放行, 按账号启用, 资源共享与邀请 | ✅ | ✅ |
 | 插件能力 | 服务端插件 SDK, 服务端驱动界面 (views + 插槽), 实时通知与通知按钮, 手机感知 (安卓围栏, 气压) | ✅ | ✅ |
-| 群 Agent | 外部 Agent 用 `hxaioa` 命令行和 skill 接入群聊, 定时或实时监听, 后台 Webhook 提醒 | ✅ | ✅ |
+| 群里的 Agent | 群成员的 + 接入本地 Agent 与云 Agent (用户触发, 定时巡群), 只发一句 `严格按照 <url> 把我配置`; `hxaioa` 命令行与 skill, 被 @ 开工或定时巡群, 后台 Webhook 提醒 | ✅ | ✅ |
 | Agent GUI | 对标 t3code 的编程工作台: 经探针以 ACP 驱动 Claude Code / Codex / DSH, 审批, worktree, PR 与 Issue 页, 每轮快照回退 | - | ✅ |
 
 两端界面统一用 **AIOA Kit** (`protocol/src/v1/ui-kit.ts` 为唯一真源, Web 与安卓同名实现), 插件界面只经 `views` + 插槽渲染, 两端看不出是两套 UI。
