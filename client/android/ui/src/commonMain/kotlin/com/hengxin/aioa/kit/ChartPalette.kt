@@ -7,7 +7,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 
-// 图表调色板 (#142): 色值全部来自 HX-UI 令牌 (HxUi 浅 / 深) 与当前主题令牌 (AioaColors),
+// 图表调色板 (#142): 色值全部来自当前主题令牌 (AioaColors, 由 design/theme.json 生成),
 // 这里只做两件事: 按语义挑色, 按底色把对比度补到 3:1 (WCAG 非文字图形)。不写任何色值。
 
 /** 图形与底色的最低对比度。 */
@@ -72,19 +72,18 @@ fun ChartPalette.onGlass(ink: ChartInk): ChartPalette {
 }
 
 /**
- * 由主题令牌算调色板: 主色 = 主题强调色 (用户选了彩色时) 否则 HX-UI info;
- * 第二系列 = HX-UI chart4; 青 / 琥珀 / 绿 = HX-UI chart2 / chart3 / chart5; 语义色取主题令牌。
+ * 由主题令牌算调色板: 主色 = 主题强调色 (用户选了彩色时) 否则 chart1;
+ * 第二系列 = chart4; 青 / 琥珀 / 绿 = chart2 / chart3 / chart5; 语义色取主题令牌。
  */
 fun chartPaletteOf(c: AioaColors, dark: Boolean): ChartPalette {
-    val hx = if (dark) HxUi.dark else HxUi.light
     // 最不利的底: 浅色取更暗的那层 (卡片底), 深色取更亮的那层
     val bgs = listOf(c.background, c.surface)
     fun fix(x: Color) = ensureContrast(x, bgs, dark)
-    val primary = fix(if (chroma(c.accent) >= CHROMA_MIN) c.accent else hx.info)
-    val accent = fix(hx.chart4)
-    val teal = fix(hx.chart2)
-    val amber = fix(hx.chart3)
-    val green = fix(hx.chart5)
+    val primary = fix(if (chroma(c.accent) >= CHROMA_MIN) c.accent else c.chart1)
+    val accent = fix(c.chart4)
+    val teal = fix(c.chart2)
+    val amber = fix(c.chart3)
+    val green = fix(c.chart5)
     val success = fix(c.success)
     val warning = fix(c.warning)
     val danger = fix(c.danger)

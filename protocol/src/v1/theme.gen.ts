@@ -5,6 +5,9 @@ import type { ThemeLegacyToken } from "./theme";
 export const THEME_SEMANTIC = ["background", "card", "popover", "sidebar", "muted", "border", "text", "textMuted", "accent", "onAccent", "success", "warning", "danger", "info", "chart1", "chart2", "chart3", "chart4", "chart5"] as const;
 export type ThemeToken = (typeof THEME_SEMANTIC)[number];
 
+/** 强调色上的字: 主题给了强调色没给字色时, 取这两个里对比度更高的那个 (安卓 MatColor.onAccent / light)。 */
+export const THEME_ON_ACCENT = ["#0D0D0D", "#FFFFFF"] as const;
+
 /** 主题插件契约 1.0 的令牌名 -> 语义令牌。 */
 export const THEME_LEGACY = {
   background: ["background"],

@@ -4,8 +4,8 @@ import androidx.compose.ui.graphics.Color
 
 // 由 tools/gen-theme.mjs 从 design/theme.json 生成, 请勿手改
 
-/** AIOA 语义令牌, 与协议 THEME_SEMANTIC 同名同序; field 是 AioaColors 的字段, null = 安卓还没有。 */
-enum class ThemeToken(val key: String, val field: String?) {
+/** AIOA 语义令牌, 与协议 THEME_SEMANTIC 同名同序; field 是 AioaColors 的字段。 */
+enum class ThemeToken(val key: String, val field: String) {
     Background("background", "background"),
     Card("card", "surface"),
     Popover("popover", "popover"),
@@ -19,13 +19,51 @@ enum class ThemeToken(val key: String, val field: String?) {
     Success("success", "success"),
     Warning("warning", "warning"),
     Danger("danger", "danger"),
-    Info("info", null),
-    Chart1("chart1", null),
-    Chart2("chart2", null),
-    Chart3("chart3", null),
-    Chart4("chart4", null),
-    Chart5("chart5", null),
+    Info("info", "info"),
+    Chart1("chart1", "chart1"),
+    Chart2("chart2", "chart2"),
+    Chart3("chart3", "chart3"),
+    Chart4("chart4", "chart4"),
+    Chart5("chart5", "chart5"),
 }
+
+/** 主题插件契约 1.0 的令牌名 -> 语义令牌, 与协议 THEME_LEGACY 同表。 */
+val THEME_LEGACY: Map<String, List<ThemeToken>> = mapOf(
+    "background" to listOf(ThemeToken.Background),
+    "surface" to listOf(ThemeToken.Card, ThemeToken.Popover),
+    "surfaceAlt" to listOf(ThemeToken.Muted),
+    "border" to listOf(ThemeToken.Border),
+    "text" to listOf(ThemeToken.Text),
+    "textSecondary" to listOf(ThemeToken.TextMuted),
+    "accent" to listOf(ThemeToken.Accent),
+    "onAccent" to listOf(ThemeToken.OnAccent),
+    "success" to listOf(ThemeToken.Success),
+    "warning" to listOf(ThemeToken.Warning),
+    "danger" to listOf(ThemeToken.Danger),
+)
+
+/** 按语义令牌改对应字段, 没给的沿用。 */
+fun AioaColors.assign(o: Map<ThemeToken, Color>): AioaColors = copy(
+    background = o[ThemeToken.Background] ?: background,
+    surface = o[ThemeToken.Card] ?: surface,
+    popover = o[ThemeToken.Popover] ?: popover,
+    sidebar = o[ThemeToken.Sidebar] ?: sidebar,
+    surfaceAlt = o[ThemeToken.Muted] ?: surfaceAlt,
+    border = o[ThemeToken.Border] ?: border,
+    text = o[ThemeToken.Text] ?: text,
+    textSecondary = o[ThemeToken.TextMuted] ?: textSecondary,
+    accent = o[ThemeToken.Accent] ?: accent,
+    onAccent = o[ThemeToken.OnAccent] ?: onAccent,
+    success = o[ThemeToken.Success] ?: success,
+    warning = o[ThemeToken.Warning] ?: warning,
+    danger = o[ThemeToken.Danger] ?: danger,
+    info = o[ThemeToken.Info] ?: info,
+    chart1 = o[ThemeToken.Chart1] ?: chart1,
+    chart2 = o[ThemeToken.Chart2] ?: chart2,
+    chart3 = o[ThemeToken.Chart3] ?: chart3,
+    chart4 = o[ThemeToken.Chart4] ?: chart4,
+    chart5 = o[ThemeToken.Chart5] ?: chart5,
+)
 
 /** 石墨灰阶 (material.md 3.1): 中性, 微冷 1 级; 页面底纯黑, 卡是深灰, 层次靠卡比底亮一档; 令牌不透明, 调用方常再 copy(alpha)。 */
 object Graphite {
@@ -79,10 +117,16 @@ object Minimal {
         success = HxUi.light.success,
         warning = HxUi.light.warning,
         danger = HxUi.light.destructive,
+        info = HxUi.light.info,
+        chart1 = HxUi.light.info,
+        chart2 = HxUi.light.chart2,
+        chart3 = HxUi.light.chart3,
+        chart4 = HxUi.light.chart4,
+        chart5 = HxUi.light.chart5,
         sidebar = HxUi.light.sidebar,
         popover = HxUi.light.popover,
     )
-    // 石墨灰阶 + 琉璃底与取色 (#255 §4), 由表面档位出层次
+    // 石墨灰阶 + 琉璃底与取色 (#255 §4), 由表面档位出层次; 图表第一系列同 Web ink 皮肤改用 info 蓝
     val dark = AioaColors(
         background = LiuliColor.base,
         surface = Graphite.g2,
@@ -96,6 +140,12 @@ object Minimal {
         success = MatColor.success,
         warning = MatColor.warning,
         danger = MatColor.danger,
+        info = HxUi.dark.info,
+        chart1 = HxUi.dark.info,
+        chart2 = HxUi.dark.chart2,
+        chart3 = HxUi.dark.chart3,
+        chart4 = HxUi.dark.chart4,
+        chart5 = HxUi.dark.chart5,
         sidebar = Graphite.g1,
         popover = Graphite.g2,
         scrim = Color(0xFF616161),

@@ -1,0 +1,36 @@
+import { composeTheme, type ThemeToken } from "@hx-aioa/protocol";
+import { APPEARANCE, THEME_VARS } from "./theme.gen";
+
+/** 用户外观 (#230), 字段与安卓 AppearancePrefs 同名, 只存相对默认的覆盖: null / false = 用皮肤自己的。 */
+export type Appearance = { accent: string | null; radius: number | null; compact: boolean };
+export const APPEARANCE_DEFAULT: Appearance = { accent: null, radius: null, compact: false };
+/** 生效的主题插件 (core.theme.base): 亮暗各一份, 契约 1.0 令牌名 -> 颜色。 */
+export type ThemePlugin = { light?: Partial<Record<string, string>>; dark?: Partial<Record<string, string>> };
+
+const HEX = /^#[0-9a-fA-F]{6}$/;
+const RADIUS: readonly number[] = APPEARANCE.radius;
+// 基底 (HX-UI 皮肤 + AIOA 覆盖) 在 theme.gen.css 里, 合成只算其上的覆盖
+const NO_BASE = { light: {}, dark: {} };
+
+/** 本机存的外观来自 localStorage, 认不出的字段按默认。 */
+export function parseAppearance(raw: unknown): Appearance {
+  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  return {
+    accent: typeof o.accent === "string" && HEX.test(o.accent) ? o.accent : null,
+    radius: typeof o.radius === "number" && RADIUS.includes(o.radius) ? o.radius : null,
+    compact: o.compact === true,
+  };
+}
+
+/**
+ * 写在根元素上的变量: 颜色按协议 composeTheme (与安卓同一个合成顺序与字色规则), 再加圆角与紧凑。
+ * 全是默认时为空, 画面与改动前一致。
+ */
+export function themeVars(plugin: ThemePlugin | undefined, dark: boolean, user: Appearance): Map<string, string> {
+  const out = new Map<string, string>();
+  const colors = composeTheme({ dark, base: NO_BASE, plugin, accent: user.accent ?? undefined });
+  for (const [token, color] of Object.entries(colors)) if (color) THEME_VARS[token as ThemeToken].forEach((v) => out.set(v, color));
+  if (user.radius !== null) out.set("--radius", `${user.radius}px`);
+  if (user.compact) out.set("--spacing", APPEARANCE.compactSpacing);
+  return out;
+}

@@ -7,7 +7,7 @@ import { KitFacts, type KitCell } from "./data";
 import { KIT_BADGE, KIT_TEXT, type KitTone } from "./tone";
 
 // 列表件 (#214): 一组行, 一行, 分组树; 总览 "需要我", 设置, 插件界面同一种排法 (收起只给关键信息, 其余点开)
-const MUTED = "text-xs text-muted-foreground";
+const MUTED = "text-xs text-sem-text-muted";
 // 次行是拿来比较的一行 (史低 / 目标), 两行内不截断
 const SUB_LINES = 2;
 
@@ -71,7 +71,7 @@ export function KitRow({
         </ItemContent>
         <ItemMeta>
           <span className="flex items-center gap-1">
-            <span className={`font-mono text-sm font-semibold tabular-nums ${value !== undefined ? KIT_TEXT[tone ?? "default"] || "text-foreground" : ""}`}>{value ?? "-"}</span>
+            <span className={`font-mono text-sm font-semibold tabular-nums ${value !== undefined ? KIT_TEXT[tone ?? "default"] || "text-sem-text" : ""}`}>{value ?? "-"}</span>
             {can && <KitChevron open={on} />}
           </span>
           <Badges items={badges} />
