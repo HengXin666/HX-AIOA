@@ -24,6 +24,13 @@ function check(name, ok, detail = "") {
   if (!ok) failed += 1;
 }
 
+// 一句话接入 (#534): 从 "严格按照 <url> 把我配置" 取出网页指引, 像 Agent 一样读正文
+const unhtml = (s) => s.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
+async function guideOf(line) {
+  const url = /^严格按照 (\S+) 把我配置$/.exec(line ?? "")?.[1];
+  const r = url ? await fetch(url) : null;
+  return { url, status: r?.status, text: r ? unhtml(await r.text()) : "" };
+}
 async function api(method, path, body, auth = token, headers = {}) {
   const raw = body instanceof Uint8Array;
   const res = await fetch(server + path, {
@@ -62,7 +69,8 @@ check("资料变化广播", Boolean(await client.next((f) => f.t === "chat_sync"
 await api(PATCH, `${V1}/chats/${enc(DIGEST)}`, { title: "日报", digest: "daily" });
 
 const writer = await api(POST, `${V1}/chats/${enc(GROUP)}/agents`, { name: "新闻抓取" });
-check("接入写群 Agent", writer.status === 200 && writer.data.prompt.includes("hxaioa login") && writer.data.prompt.includes(writer.data.key) && writer.data.key.startsWith("hxk_"), writer.data);
+const writerGuide = await guideOf(writer.data?.prompt);
+check("接入定时巡群的云 Agent: 一句话接入, 网页指引带登录与密钥", writer.status === 200 && writer.data.key.startsWith("hxk_") && writerGuide.status === 200 && writerGuide.text.includes(`hxaioa login ${server} ${writer.data.key}`), [writer.data, writerGuide]);
 const writerKey = writer.data.key ?? "";
 const guideRes = await fetch(`${server}${V1}/chat-agent/guide`, { headers: { Authorization: `Bearer ${writerKey}` } });
 const guideText = await guideRes.text();

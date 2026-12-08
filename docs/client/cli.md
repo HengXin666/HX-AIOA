@@ -1,13 +1,13 @@
-# hxaioa: 群 Agent 命令行
+# hxaioa: Agent 命令行
 
-给接入群聊的 Agent (云端或本机的 Agent, 自建脚本) 用的命令行。配置一次服务地址和密钥, 之后一轮处理, 收发消息, 长连监听都是一条命令, 不用自己拼请求头, 处理退避, 记读到哪了。源码在 `cli/`, 需要 Node 22+, 没有依赖。
+给接入群聊的 Agent 用的命令行: 定时巡群的云 Agent 用群密钥 (`hxaioa login`), 本地 Agent 与用户触发的云 Agent 用外接令牌 (`hxaioa ctx`, 见下文 ctx 一节)。三种怎么分见 [agent-guide.md](../agent-guide.md)。配置一次服务地址和密钥, 之后一轮处理, 收发消息, 长连监听都是一条命令, 不用自己拼请求头, 处理退避, 记读到哪了。源码在 `cli/`, 需要 Node 22+, 没有依赖。
 
 ## 获取
 
 只从 GitHub 官方 release 拿, 钉死版本并校验 sha256 (#166)。工作流 "CLI 发版" 在 cli/ 变动时发布不可变的 `cli-v<版本>` (带 `SHA256SUMS`), 滚动的 `cli` 只留给旧安装:
 
 ```bash
-V=0.7.6
+V=0.7.7
 d=$(mktemp -d) && cd "$d"
 curl -fsSL -O https://github.com/HengXin666/HX-AIOA/releases/download/cli-v$V/hxaioa.mjs -O https://github.com/HengXin666/HX-AIOA/releases/download/cli-v$V/SHA256SUMS
 sha256sum -c SHA256SUMS   # macOS: shasum -a 256 -c SHA256SUMS
@@ -111,12 +111,13 @@ hxaioa watch --exec ./on-message.sh
 
 ## ctx: 外接令牌 (Codex, Claude Code 等, #266)
 
-给本机的编程 Agent 用: 在设置页 "外接令牌" 颁发一个 `hxc_` 令牌, Agent 用它读过滤后的聊天上下文, 被 @ 时开工, 回帖。和群 Agent 的密钥互不相干, 接口契约见 `docs/api/ctx.md`。
+给本地 Agent (Codex, Claude Code 等) 与用户触发的云 Agent 用: 主人在群成员的 + 里生成一句接入, 网页指引里带 `hxc_` 令牌; Agent 用它读过滤后的聊天上下文, 回帖, 被 @ 时开工 (`ctx listen`); 办完 `ctx done`。令牌在 我 → 外接令牌 吊销, 或在群资料点 结束。和定时巡群的群密钥互不相干, 接口契约见 `docs/api/ctx.md`。
 
 | 命令 | 说明 |
 |---|---|
 | `hxaioa ctx login <服务地址> <hxc_令牌>` | 验证令牌, 存进 `~/.hxaioa/ctx.json` (权限 600), 监听游标从当前 head 开始; `--profile 名字` 存成另一档 (默认 `default`, 也可用 `HXAIOA_CTX_PROFILE`); 环境变量 `AIOA_CTX_SERVER` / `AIOA_CTX_TOKEN` 优先 |
 | `hxaioa ctx me` / `ctx rooms` | 令牌名, 范围, 权限, 到期; 范围内的群 (群 id 给下面的命令用) |
+| `hxaioa ctx done` | 办完结束 (0.7.7 起): `DELETE /api/v1/ctx/me` 吊销自己, 清掉本档登录; 用户触发的云 Agent 用的临时令牌办完就收 |
 | `hxaioa ctx read <群>` | 默认最新 50 条; `--around seq\|时间` 锚点 (含锚点本身), `--before n` / `--after n` 锚点前后各几条, `--limit n`。超了总字数时最早的被省略, stderr 提示续读命令 |
 | `hxaioa ctx thread <seq> [--around n]` | 引用链往上, 回复它的往下, 前后各 n 条 |
 | `hxaioa ctx bundle <seq>` | 展开合并转发 |
@@ -128,7 +129,7 @@ hxaioa watch --exec ./on-message.sh
 - 默认打印服务端渲染好的纯文本 (一行一条, `#seq` 开头, 可 `grep "^#4512"`); `--json` 改要结构化字段并原样打印。
 - 游标只存在本地 `ctx.json`, 触发包打印 (或 `--exec` 退出 0) 之后才前进, 命令失败时下次 listen 还会收到同一条; 离线太久服务端只补最近一段, 这时 stderr 与触发包前多一行 "注意: 离线期间消息太多...", 需要时用 `read` / `search` 补看。
 
-接入语 (复制给 Codex / Claude Code, 把地址和令牌换成颁发时给的):
+网页指引给本地 Agent 的正文大致如下 (地址和令牌由服务端代入):
 
 ```text
 你接入了 HX-AIOA 聊天。按 https://github.com/HengXin666/HX-AIOA/blob/main/docs/client/cli.md "获取" 一节装 hxaioa (Node 22+, 校验 sha256),

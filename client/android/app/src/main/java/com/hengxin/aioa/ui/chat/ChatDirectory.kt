@@ -109,7 +109,7 @@ class ChatDirectory(private val context: Context, private val scope: CoroutineSc
     }
 
     /**
-     * 改系统发送者的名字; null 恢复默认名。群 Agent (agent) 改的是 Agent 本身的名字 (#139),
+     * 改系统发送者的名字; null 恢复默认名。云 Agent (agent) 改的是 Agent 本身的名字 (#139),
      * 服务端同时清掉别名, 本机也照这样改, 群资料随后由 chat_sync 带来。返回错误文字, 成功为 null。
      */
     suspend fun renameSender(sid: String, alias: String?, agent: Boolean = false): String? {
@@ -254,7 +254,7 @@ class ChatDirectory(private val context: Context, private val scope: CoroutineSc
     }
 
     /** 接入; interval (秒) 与 task 只写进这次的接入语; mode 为接法 (#168), null 为完整接入。 */
-    suspend fun addAgent(channel: String, name: String, reads: List<String>, interval: Int? = null, task: String? = null, mode: String? = null): Result<Onboard> =
+    suspend fun addAgent(channel: String, name: String?, reads: List<String>, interval: Int? = null, task: String? = null, mode: String? = null): Result<Onboard> =
         onboard {
             val body = agentBody(name, reads)
             interval?.let { body.put("interval", it) }
@@ -306,8 +306,9 @@ class ChatDirectory(private val context: Context, private val scope: CoroutineSc
         return r.error?.let { Result.failure(Exception(it)) } ?: Result.success(r.body?.optLong("cleared") ?: 0L)
     }
 
-    private fun agentBody(name: String, reads: List<String>) =
-        JSONObject().put("name", name.trim()).put("reads", JSONArray(reads))
+    // 不给名字时服务端按种类起名 (#534)
+    private fun agentBody(name: String?, reads: List<String>) =
+        JSONObject().put("reads", JSONArray(reads)).apply { name?.trim()?.takeIf { it.isNotEmpty() }?.let { put("name", it) } }
 
     private companion object {
         const val CHATS = "api/v1/chats"

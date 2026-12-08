@@ -73,7 +73,7 @@ export type PushJob = { title: string; body: string; count: number; urgent: bool
 
 /** 插件自己的 pdata 集合在通用接口 (/pdata) 上的附加规则; 不给就是只按集合声明校验。 */
 export type PDataHooks = {
-  /** 行所在的群: 给了就按群限制 (群 Agent 的 key 只碰白名单里的群, 子号只碰自己看得到的群)。 */
+  /** 行所在的群: 给了就按群限制 (云 Agent 的 key 只碰白名单里的群, 子号只碰自己看得到的群)。 */
   channelOf?: (body: unknown) => string | undefined;
   /** 集合声明之外的取值校验。 */
   check?: (id: string, body: unknown) => string | null;

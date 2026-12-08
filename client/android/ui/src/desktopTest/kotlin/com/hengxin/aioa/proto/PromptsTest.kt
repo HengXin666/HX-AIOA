@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 
 /** 提示词页 (#489, 对齐 Web #/me/prompts): GET prompts 与 prompts 帧的解码, 分组照服务端给的组名。 */
 class PromptsTest {
-    private val guide = """{"def":{"id":"guide","title":"专属指令","group":"群 Agent","reader":"群 Agent 每轮开头",
+    private val guide = """{"def":{"id":"guide","title":"专属指令","group":"云 Agent · 定时巡群","reader":"云 Agent 每轮开头",
         "vars":[{"name":"name","desc":"Agent 名","sample":"小助手","required":true},{"desc":"没名字的丢掉"}]},
         "default":"你是 {{name}}","effective":"你是 {{name}}","preview":"你是 小助手"}"""
     private val notices = """{"def":{"id":"group-notices","title":"群里的系统消息","group":"提示与报错","reader":"","vars":[],
@@ -37,7 +37,7 @@ class PromptsTest {
     @Test
     fun groupsFollowServerOrderIncludingUnknownGroups() {
         val l = PromptsDecode.list(JSONObject(body))!!
-        assertEquals(listOf("群 Agent", "提示与报错", "Skill 与文档"), l.groups.map { it.name })
+        assertEquals(listOf("云 Agent · 定时巡群", "提示与报错", "Skill 与文档"), l.groups.map { it.name })
         assertEquals(listOf(0, 1, 0), l.groups.map { it.changed })
     }
 

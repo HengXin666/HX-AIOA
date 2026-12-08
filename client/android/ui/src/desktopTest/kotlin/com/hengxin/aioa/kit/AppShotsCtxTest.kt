@@ -23,7 +23,7 @@ private const val FRAME_MS = 100L
 private const val OUT = "build/outputs/roborazzi/app"
 private const val WALL_DIM = 0.35f
 
-/** 我 → 外接令牌 (#311): 令牌列表, 颁发表单, 颁发结果, 过滤器编辑; 页面在 App 的 ui/ctx, 结构改了同步 AppPagesCtx.kt。 */
+/** 我 → 外接令牌 (#311): 令牌列表, 过滤器编辑; 群成员 + 接入 Agent (#534): 菜单, 选种类, 一句话 (云 / 本地), 等待, 完成; 页面在 App 的 ui/ctx 与 ui/groupinfo, 结构改了同步 AppPagesCtx.kt。 */
 class AppShotsCtxTest {
     private fun shot(name: String, page: @Composable () -> Unit) {
         val out = File(OUT).apply { mkdirs() }
@@ -43,8 +43,12 @@ class AppShotsCtxTest {
     }
 
     @Test fun 外接令牌列表() = shot("40-ctx-tokens") { CtxTokensShot() }
-    @Test fun 外接令牌颁发() = shot("41-ctx-issue") { CtxIssueShot() }
-    @Test fun 外接令牌结果() = shot("42-ctx-issued") { CtxIssuedShot() }
+    @Test fun 群成员加号菜单() = shot("41-agent-add-menu") { AgentAddMenuShot() }
+    @Test fun 接入选种类() = shot("41-agent-connect-pick") { AgentConnectPickShot() }
+    @Test fun 接入云Agent一句话() = shot("41-agent-connect-cloud") { AgentConnectCloudShot() }
+    @Test fun 接入本地Agent一句话() = shot("41-agent-connect-local") { AgentConnectLocalShot() }
+    @Test fun 接入等待() = shot("42-agent-connect-wait") { AgentConnectWaitShot() }
+    @Test fun 接入完成() = shot("42-agent-connect-done") { AgentConnectDoneShot() }
     @Test fun 外接过滤器() = shot("43-ctx-filter") { CtxFilterShot() }
     @Test fun 外接过滤器规则弹层() = shot("44-ctx-rule-sheet") { CtxRuleSheetShot() }
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// hxaioa: HX-AIOA 群 Agent 命令行。配置一次 (login), 之后直接收发消息, 长连监听; 装了 skill 的 Agent 一轮用 next / send --covers / done
+// hxaioa: HX-AIOA Agent 命令行。配置一次 (login), 之后直接收发消息, 长连监听; 装了 skill 的 Agent 一轮用 next / send --covers / done
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { ctx } from "./ctx.mjs";
@@ -15,7 +15,7 @@ import { update } from "./updates.mjs";
 import { todoAdd, todoLine, todoSet } from "./todo.mjs";
 import { watch } from "./watch.mjs";
 
-const HELP = `hxaioa ${VERSION}  HX-AIOA 群 Agent 命令行
+const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
 
 一轮 (装了 hx-aioa skill 的 Agent)
   hxaioa next [--wait 秒] [--timeout 秒]   待处理消息; 没有就等人说话。退出码 0 有消息, 10 原样再跑, 2 idle 本轮结束, 11 空闲且服务端建议重算定时
@@ -47,9 +47,10 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA 群 Agent 命令行
   hxaioa report --title 标题 [--summary 摘要] [--file 正文.md] [--dedupe key]
   hxaioa api <METHOD> <路径> [JSON|-]
 
-外接令牌 (Codex / Claude Code 等, hxc_ 令牌, 不用群 Agent 密钥)
+外接令牌 (本地 Agent 与用户触发的云 Agent, hxc_ 令牌, 不用群密钥)
   hxaioa ctx login <服务地址> <hxc_令牌>    之后 ctx me | rooms | read <群> | thread <seq> | bundle <seq> | search <词>
   hxaioa ctx listen [--exec 命令] [--timeout 秒] [--poll]   阻塞到被 @ (默认 WS, --poll 长轮询), 打印触发包后退出 (0 触发, 2 超时)
+  hxaioa ctx done   办完结束: 吊销自己这把令牌 (临时令牌用完即收)
   hxaioa ctx working --room <群> [--off]   在群里显示 / 清除 "处理中" (--exec 期间自动)
   hxaioa ctx send <群> <文字|-> [--reply seq] [--mention id,...] [--cause seq] [--cid 键]   不带子命令看完整用法
 

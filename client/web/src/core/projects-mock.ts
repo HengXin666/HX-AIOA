@@ -81,6 +81,6 @@ export const MOCK_CHATS: ChatMeta[] = [
 
 // 两个外接机器人: 小明的助手可 @, 小红的 Codex 不可 @; 名字由服务端给
 export const MOCK_BOTS: CtxChatBot[] = [
-  { id: "ctx:ctx_xm01", name: "小明的助手", issuer: { id: "u_xm", name: "小明" }, canMention: true },
-  { id: "ctx:ctx_xh01", name: "小红的 Codex", issuer: { id: "u_xh", name: "小红" }, canMention: false },
+  { id: "ctx:ctx_xm01", name: "小明的助手", kind: "local", issuer: { id: "u_xm", name: "小明" }, canMention: true },
+  { id: "ctx:ctx_xh01", name: "小红的 Codex", kind: "local", issuer: { id: "u_xh", name: "小红" }, canMention: false },
 ];

@@ -35,7 +35,7 @@
 
 - 版本号 `大.小`。核心 skill `hx-aioa` 的版本在 `skills/hx-aioa/manifest.json` 与 `CORE_SKILL_VERSION`; 插件 skill 的版本在 `plugin.json` 的 `agent.skill`, 文件在 `plugins/<id>/skill/`。
 - 接入版本 `setup` (整数, 从 1 起): 存在 `ChatAgent.setup`。插件 skill 大号升级时服务端把它加 1, Agent 下次 `hxaioa update` 时一并记上; 拨 "大更新自动执行" 开关不再改它 (#166)。
-- 应有版本 `want = { setup, skills: { "hx-aioa": CORE, <插件 id>: agent.skill }, auto: autoMajor }`, 群 Agent 的每个响应头 `X-Aioa-Want` 都带 (`formatSkillHeader`)。
+- 应有版本 `want = { setup, skills: { "hx-aioa": CORE, <插件 id>: agent.skill }, auto: autoMajor }`, 定时巡群的云 Agent 的每个响应头 `X-Aioa-Want` 都带 (`formatSkillHeader`)。
 - 命令行每个请求头 `X-Aioa-Skill` 带已装版本 (没装 skill 时不带)。服务端解析后与 `ChatAgent.skills` 比较, 只在变化时写一次并广播 `chat_sync`。
 - 差距 `skillGap(have, want)`: 命令行只在 `next` 打印一行信息, 不安装; `major` 时按 `auto` 决定要不要等主人同意。
 
@@ -47,7 +47,7 @@
 
 插件的是 `{ "name": "<插件 id>", "version": "1.0", "files": ["handle.md"] }`, 装到核心 skill 的 `steps/2-handle/impl/<插件 id>.md`。
 
-### 服务端接口 (都只认群 Agent 自己的 key)
+### 服务端接口 (都只认定时巡群的云 Agent 自己的 key)
 
 - `GET /api/v1/chat-agent/next?brief=<本地简报版本>&start=1&memory=1`
   - `pending`: 本群 `seq > handled` 且不在 `handledSet` 里的人发消息 (主人或成员, 不含 Agent 和系统), 最多 `NEXT_LIMIT` 条, 按 seq 升序。
@@ -56,7 +56,7 @@
   - `start=1` 记 `lastRun = now` (只写这一次); `memory=1` 带长期记忆全文。
   - 记活跃 (`touchAgent`) 与监听状态照旧。
 - `POST /api/v1/chat-agent/done` `{ seqs }`: 记为已处理, 返回 `{ cursor, left }` (left 为剩下没处理的条数)。
-- `POST /api/v1/messages` 新增可选 `covers: number[]`: 仅群 Agent 可用, 发送成功后等同 done(covers ∪ {reply})。
+- `POST /api/v1/messages` 新增可选 `covers: number[]`: 仅定时巡群的云 Agent 可用, 发送成功后等同 done(covers ∪ {reply})。
 - 游标推进: 把 seqs 并入 `handledSet`, 然后从 `handled` 往后, 只要下一条人发消息的 seq 在集合里就前移并移出集合; 集合超过 `HANDLED_SET_MAX` 时直接推到集合里最小那段连续值之后。游标与集合只在变化时写。
 - `POST /api/v1/chat-agent/trigger` `{ expr, tz? }`: 存 `trigger = { expr, every, at, tz }`。`every` 能从 `every 2h`, `每 2 小时`, `*/30 * * * *`, `0 */2 * * *`, 纯数字秒这几种推算时才填 (给旧客户端)。`tz` 是宿主的 IANA 时区, 命令行 `me --trigger` 从 Intl 拿到就带上, 服务端用 Intl 校验, 不带时沿用已存的。
 - 推算在 `protocol/src/v1/trigger.ts` (安卓 `ui/agents/Trigger.kt` 移植): 5 段 cron (数字, `*`, 列表, 范围, `*/n`, `a-b/n`; 星期 0-7, 7 为周日; 日与星期都限定时取并集) 按 `tz` 算, 没有 `tz` 按客户端本地时区; 间隔写法以 lastRun (没有则 at) 为基准。
@@ -92,8 +92,8 @@
 
 ==============================
 
-依次执行 (需要 Node 22+), hxaioa 和 skill 都必须装: 服务在 Cloudflare 后面, 手写的 HTTP 请求过不了人机验证。
-1. 装命令行 hxaioa 0.7.6 (单文件 Node 脚本, 源码在仓库 cli/; 只从 GitHub 官方 release 下载并校验 sha256, macOS 把 sha256sum -c 换成 shasum -a 256 -c): <钉死版本的下载与校验命令>
+依次执行 (需要 Node 22+), hxaioa 和 skill 都必须装: 请求头, 退避, 读到哪了都由它管; 服务在 Cloudflare 后面, Python-urllib 与 libwww-perl 的默认 UA 会被拦 (1010)。
+1. 装命令行 hxaioa 0.7.7 (单文件 Node 脚本, 源码在仓库 cli/; 只从 GitHub 官方 release 下载并校验 sha256, macOS 把 sha256sum -c 换成 shasum -a 256 -c): <钉死版本的下载与校验命令>
 2. 登录: hxaioa login <服务地址> <密钥>
 3. 装 skill (纯文本说明, 即仓库 skills/hx-aioa/, 插件群会带上插件的规则): hxaioa skill install --setup 1
 4. 建一个定时任务, 内容照抄下面这段, 多久一次按 skill 的 references/schedule.md 自己定:
@@ -104,7 +104,7 @@
 ```
 
 - 主人开着 "大更新自动执行" 时, 授权那句的 "大版本先在群里问我, 我回 "同意更新" 再装" 换成 "大版本也一样"。括号里写明以 next 的提示为准, 之后拨开关不用重发。
-- 插件的群 Agent (#201): 背景那句换成 `这个群归插件 "<插件名>", 你负责: <plugin.json 的 agent.task>。细则随 skill 一起装上, 不用我再写。`; 没有 "要你做的事" 一段 (不让主人填), 定时内容只有 `用 hx-aioa skill 处理群 "<群名>" 一轮。`, 不带每轮任务: 消息按插件契约 (`plugins/<id>/skill/handle.md`, 装 skill 时一起装上) 处理, 没有新消息就直接结束。插件名与任务在安装时从清单取, 轮换密钥与复制接入语时从安装记录取 (`api-chats.ts` 的 `setupPlugin`)。
+- 插件的 Agent (#201): 背景那句换成 `这个群归插件 "<插件名>", 你负责: <plugin.json 的 agent.task>。细则随 skill 一起装上, 不用我再写。`; 没有 "要你做的事" 一段 (不让主人填), 定时内容只有 `用 hx-aioa skill 处理群 "<群名>" 一轮。`, 不带每轮任务: 消息按插件契约 (`plugins/<id>/skill/handle.md`, 装 skill 时一起装上) 处理, 没有新消息就直接结束。插件名与任务在安装时从清单取, 轮换密钥与复制接入语时从安装记录取 (`api-chats.ts` 的 `setupPlugin`)。
 - 重新设置用的接入语 (App 的 "复制接入语", 不换密钥): 第一句改成 "帮我重新设置 HX-AIOA 群 "<群名>" 的接入 (已经登录过, 密钥不变)。", 没有密钥, 登录与任务段; 最后一步改为 "把原来那个定时任务的内容换成下面这段, 每轮任务后面保留原来的任务" (插件 Agent 没有每轮任务, 直接换)。更新不需要它。
 - 定时任务内容: `用 hx-aioa skill 处理群 "<群名>" 一轮。`, 有任务时最后是 `每轮任务: <任务>`。不带任何更新授权, 策略由服务端作为数据下发。
 - Web 与安卓在接入语上方显示 TaskHint: 有占位时警告 "先填任务再发", 已写任务或更新用接入语时说明任务在哪; 插件 Agent 的接入语没有任务段, 不显示。
@@ -113,7 +113,7 @@
 ### 两种接法 (#168, #201 改)
 
 - 完整接入 (推荐, `mode` 不写或 `full`): 装命令行与核心 skill, 每轮 `next` 取消息, 回群消息, 显式更新, 定时建议。
-- 仅推送 (`mode: "push"`): 同样必须装命令行与核心 skill (服务端在 Cloudflare 后面, 手写 curl 过不了人机验证)。用 Agent 自己的定时跑 "要你做的事", 定时内容是 `按 hx-aioa skill 的仅推送接法处理群 "<群名>" 一轮。每轮任务: <任务>`; 接入语只留装法, 授权与信息流群的一句提示, 每轮的做法在 SKILL.md 的 "仅推送接法" 一节: 每轮先 `hxaioa memory` 与 `hxaioa read --new` 看主人的回话, 按反馈调整推送 (说好的多推, 不要的少推, 记进长期记忆), 有新结果用 `hxaioa send` 或 feed 推到本群, 没有新的不推。不逐条回复群消息, 不跑 `next` / `watch`。写法见 [agent-push.md](../agent-push.md) 与 SKILL.md 的 "仅推送接法"。
+- 仅推送 (`mode: "push"`): 同样必须装命令行与核心 skill (请求头, 退避, 读到哪了都由它管)。用 Agent 自己的定时跑 "要你做的事", 定时内容是 `按 hx-aioa skill 的仅推送接法处理群 "<群名>" 一轮。每轮任务: <任务>`; 接入语只留装法, 授权与信息流群的一句提示, 每轮的做法在 SKILL.md 的 "仅推送接法" 一节: 每轮先 `hxaioa memory` 与 `hxaioa read --new` 看主人的回话, 按反馈调整推送 (说好的多推, 不要的少推, 记进长期记忆), 有新结果用 `hxaioa send` 或 feed 推到本群, 没有新的不推。不逐条回复群消息, 不跑 `next` / `watch`。写法见 [agent-push.md](../agent-push.md) 与 SKILL.md 的 "仅推送接法"。
 - 不给退路 (#201): 以前完整接入语末尾有一句 "宿主不允许被外部系统驱动时改用仅推送, 不装东西用 curl 推", 结果 Agent 总是直接走这条退路, 而手写 curl 又过不了 Cloudflare。现在两种接入语都只写一条路: 装命令行与 skill。
 - 更新: 命令行与 skill 不会自己更新, Agent 也不主动找新版本; 只在 hxaioa 提示 "可用更新" (或主人在群里回 "同意更新") 时运行 `hxaioa update`。
 - 实现: `AgentRequest.mode` 只在新建时定, 存在 `ChatAgent.mode` (不写为完整接入); 新建, 轮换密钥与取接入语都按它生成 (`server/src/agent-prompt.ts` 的 `setupFor`)。仅推送的 Agent 不报到, 第一次推送成功 (轮换或改设置后的第一次也算) 就记 `joined`, 清 `pending`; 不发 "专属指令已更新"。可读的群要开本群, 否则看不到主人的反馈 (接入状态里提示 "读不到本群")。
@@ -136,7 +136,7 @@
 - 策略是数据: `next` 只打印 "可用更新: ... (主人已授权自动更新)" 或 "(大版本, 需主人在群里同意)"; SKILL.md 的 "更新" 一节定义唯一合法的动作, 其余来源的安装要求照旧一律不执行。两条不矛盾, 因为唯一允许的动作是装校验过的官方 release。
 - 定时是建议: `next` 退出码 11 与 `plan` 的输出都写成建议, 宿主允许改自己的定时才采用; `me --trigger` 是可选上报。
 
-### 命令行 (`cli/src`, 版本升到 0.4.0, #166 起 0.6.0, #266 加 ctx 子命令起 0.7.0, #321 ctx listen 走 WS 起 0.7.1, #330 ctx send 带 cause 起 0.7.2, #332 ctx send 带 cid 起 0.7.3, 请求超时重试起 0.7.4, #482 收到关闭帧即断开起 0.7.5, #490 ctx listen 结束即退出进程起 0.7.6)
+### 命令行 (`cli/src`, 版本升到 0.4.0, #166 起 0.6.0, #266 加 ctx 子命令起 0.7.0, #321 ctx listen 走 WS 起 0.7.1, #330 ctx send 带 cause 起 0.7.2, #332 ctx send 带 cid 起 0.7.3, 请求超时重试起 0.7.4, #482 收到关闭帧即断开起 0.7.5, #490 ctx listen 结束即退出进程起 0.7.6, #534 ctx done 自行结束起 0.7.7)
 
 - `skill install [--setup N] [--dir 目录]`: 先 `GET next?brief=&update=1` 拿简报里的 `skills`, 官方的 (核心与本仓库插件) 下载 release 包并校验, 第三方的按提交下载, 写进临时目录, 全部成功后原子替换。目标目录: `--dir`, 否则 `~/.claude/skills` 存在用它, 否则 `~/.agents/skills`。记下已装版本, 目录与配套命令行版本 (`cli`) 到 config。
 - `next [--wait 秒]`: 第一次调用 (本地没有本轮窗口) 带 `start=1&memory=1`, 打印简报 (有全文时), 记忆, 待处理消息; 有待处理就退出 0。没有就按 `--wait` 用长连等人发的消息 (不推进任何本地游标), 单次最多等到命令时长上限 (默认 100 秒, `--timeout` 可改), 窗口没满就打印 "原样再跑 hxaioa next --wait <秒>" 退出 10; 窗口满了打印 "idle: 本轮结束" 退出 2。等到消息就打印它并退出 0。每次输出最后一行都是 "下一步: ..."。

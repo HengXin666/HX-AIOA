@@ -1,8 +1,5 @@
 import { CTX_MENTION_PREFIX, type CtxChatBot, type PresenceEntry } from "@hx-aioa/protocol";
-import { LOCAL_AGENT } from "./agent-kinds";
-
-// 本地 Agent (成员颁发外接令牌的) 的身份词; 安卓 CTX_TAG 跟进 (#399)
-export const CTX_TAG = LOCAL_AGENT;
+import { botLabel } from "./agent-kinds";
 
 const isBot = (t: PresenceEntry) => t.id.startsWith(CTX_MENTION_PREFIX);
 
@@ -16,5 +13,5 @@ export function typingLine(typing: readonly PresenceEntry[]): string {
 /** 页头次行: 列全部在读的机器人 (不只我能 @ 的), 名字与颁发者都用服务端给的。 */
 export function readersLine(bots: readonly CtxChatBot[] | undefined): string {
   if (!bots?.length) return "";
-  return `${bots.map((b) => `${b.name} (${CTX_TAG}, ${b.issuer.name} 颁发)`).join(", ")} 在读`;
+  return `${bots.map((b) => `${b.name} (${botLabel(b)}, ${b.issuer.name} 颁发)`).join(", ")} 在读`;
 }

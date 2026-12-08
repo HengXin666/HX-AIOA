@@ -2,7 +2,7 @@ import type { ChatAgent } from "./chat";
 import { triggerView } from "./trigger";
 
 /**
- * 群 Agent 接入流程与中间态 (#201): Web 与安卓 (ui/agents/AgentAccess.kt) 按同一套规则算, 只读群资料, 不发请求。
+ * 定时巡群的云 Agent 接入流程与中间态 (#201 #534): Web 与安卓 (ui/agents/AgentAccess.kt) 按同一套规则算, 只读群资料, 不发请求。
  * 步骤: 生成密钥 -> 发给 Agent (新密钥被用过) -> 报到 (拉过专属指令且已同步) -> 运行 (按触发方式跑过一轮)。
  * 中间态里 error 表示它现在根本跑不起来, warning 表示能跑但结果不可靠, info 只作提示。
  */
@@ -10,7 +10,7 @@ export type AccessStepKey = "key" | "deliver" | "report" | "run";
 export type AccessStepState = "done" | "current" | "todo" | "error";
 export type AccessStep = { key: AccessStepKey; label: string; state: AccessStepState; at?: number; hint: string };
 export type AccessLevel = "error" | "warning" | "info";
-// 中间态对应的下一步: 复制接入语 / 重新接入 / 去设置 / 等它下一轮
+// 中间态对应的下一步: 复制一句话接入 / 重新接入 / 去设置 / 等它下一轮
 export type AccessFix = "prompt" | "rotate" | "settings" | "wait";
 export type AccessIssueKey = "revoked" | "unused" | "noReport" | "noRead" | "setup" | "legacy" | "pending" | "noTrigger" | "late" | "idle";
 export type AccessIssue = { key: AccessIssueKey; level: AccessLevel; title: string; detail: string; fix?: AccessFix };
@@ -47,17 +47,17 @@ export function agentAccess(a: ChatAgent, now: number, listening = false, channe
       key: "revoked",
       level: "error",
       title: "旧密钥已作废, 新密钥还没被用过",
-      detail: "Agent 手里如果还是旧密钥, 每次请求都会被拒绝, 群里收不到它的消息。把新接入语发给它; 新接入语找不到了就再重新接入一次。",
+      detail: "Agent 手里如果还是旧密钥, 每次请求都会被拒绝, 群里收不到它的消息。把新的一句话接入发给它; 找不到了就再重新接入一次。",
       fix: PROMPT,
     });
   else if (!used)
-    add({ key: "unused", level: WARN, title: "还没报到", detail: "密钥已生成, 但 Agent 还没用它连过来。把接入语原样发给它, 它照做后这里会自动变绿。", fix: PROMPT });
+    add({ key: "unused", level: WARN, title: "还没报到", detail: "密钥已生成, 但 Agent 还没用它连过来。把一句话接入发给它, 它照网页指引做完后这里会自动变绿。", fix: PROMPT });
   if (used && !reported && !push)
-    add({ key: "noReport", level: WARN, title: "连上了, 但还没报到", detail: "它用新密钥动过, 却还没拉专属指令报到, 可能还按旧规则干活。让它重新执行接入语里的 hxaioa guide --ack。", fix: PROMPT });
+    add({ key: "noReport", level: WARN, title: "连上了, 但还没报到", detail: "它用新密钥动过, 却还没拉专属指令报到, 可能还按旧规则干活。让它重新执行网页指引里的 hxaioa guide --ack。", fix: PROMPT });
   if (channel && !a.reads.includes(channel))
     add({ key: "noRead", level: WARN, title: "读不到本群", detail: "可读的群里没开本群, 它只能发不能读, 看不到你在群里说的话。在设置里打开本群。", fix: "settings" });
   if (reported && a.skills && a.setup !== undefined && a.skills.setup !== a.setup)
-    add({ key: "setup", level: "error", title: "接入版本落后, 需要重发接入语", detail: `它装的是接入版本 ${a.skills.setup}, 当前是 ${a.setup}。大更新要你亲手把新接入语发给它, 否则它会停在旧版本。`, fix: PROMPT });
+    add({ key: "setup", level: "error", title: "接入版本落后, 需要重新发给它", detail: `它装的是接入版本 ${a.skills.setup}, 当前是 ${a.setup}。大更新要你亲手把新的接入说明发给它, 否则它会停在旧版本。`, fix: PROMPT });
   if (reported && !a.skills && !push)
     add({ key: "legacy", level: INFO, title: "还在用旧的专属指令", detail: "它没装 skill, 小更新不会自动生效。重新接入一次就改用 skill。", fix: "rotate" });
   if (reported && a.pending) add({ key: "pending", level: INFO, title: "指令有更新", detail: "改了名字, 可读的群或插件后指令会变, 它下次拉取时自动换上, 不用你做什么。", fix: "wait" });
@@ -72,7 +72,7 @@ export function agentAccess(a: ChatAgent, now: number, listening = false, channe
   const stepOf = (key: AccessStepKey, done: boolean, at: number | undefined, hint: string): AccessStep => ({ key, label: ACCESS_STEP_LABELS[key], state: done ? "done" : "todo", hint, ...(done && at ? { at } : {}) });
   const steps = [
     stepOf("key", true, issued, a.rotated ? "重新接入时换了新密钥, 旧密钥同时作废" : "接入时生成, 只显示一次"),
-    stepOf("deliver", used, seen >= issued ? seen : undefined, "把接入语整段发给 Agent"),
+    stepOf("deliver", used, seen >= issued ? seen : undefined, "把一句话接入发给 Agent"),
     stepOf("report", push ? used : reported, push ? (a.joined ?? seen) : a.joined, push ? "仅推送: 第一次推消息就算报到" : "Agent 拉专属指令并确认"),
     stepOf("run", ran, push ? a.active : a.lastRun, push ? "按它自己的定时往群里推结果" : "按上报的触发方式跑过一轮"),
   ];

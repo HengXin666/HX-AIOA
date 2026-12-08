@@ -1,7 +1,7 @@
 import type { ChatAgent } from "@hx-aioa/protocol";
 import type { Message } from "../../core/chats";
 
-// 群 Agent 的数据 (#185): 从本群最近的消息里按来源算, 不另开接口; 给 Agent 设置页画图
+// 云 Agent 的数据 (#185): 从本群最近的消息里按来源算, 不另开接口; 给 Agent 设置页画图
 const DAY = 86_400_000;
 const HOURS = 24;
 export const STAT_DAYS = 14;

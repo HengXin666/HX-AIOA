@@ -22,6 +22,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.hengxin.aioa.kit.GlassMenu
+import com.hengxin.aioa.kit.GlassMenuItem
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -53,16 +59,14 @@ import com.hengxin.aioa.kit.pointerTap
 internal const val ICON_NEXT = "chevron-right"
 private val TILE = 52.dp
 
-/** 群聊设置里叠的子页: 成员与 Agent, Agent 设置, 查找记录, 群文件, 精选, 本地 Agent 颁发与结果。 */
+/** 群聊设置里叠的子页: 成员与 Agent, Agent 设置, 查找记录, 群文件, 精选, 接入 Agent (#534)。 */
 sealed interface GsPage {
     data class Members(val agents: Boolean = false) : GsPage
     data class Agent(val keyId: String) : GsPage
     data object Search : GsPage
     data object Files : GsPage
     data object Picks : GsPage
-    data object CtxIssue : GsPage
-    // 明文令牌只在这一层, 不做 data class 免得 toString 带出来
-    class CtxIssued(val issued: com.hengxin.aioa.proto.CtxGrantIssued) : GsPage
+    data object Connect : GsPage
 }
 
 /** 子页栈: 返回只退一级, 退到根就交给外层 (群会话)。 */
@@ -72,8 +76,8 @@ data class GsStack(val pages: List<GsPage> = emptyList()) {
     fun push(p: GsPage): GsStack = if (top == p) this else GsStack(pages + p)
     fun pop(): GsStack = GsStack(pages.dropLast(1))
 
-    /** 颁发成功: 表单换成结果页, 关掉结果直接回群聊设置。 */
-    fun issued(p: GsPage.CtxIssued): GsStack = GsStack(pages.filter { it != GsPage.CtxIssue } + p)
+    /** 返回键: 退一级; 接入 Agent 页例外, 只有它右上的关闭能关 (#534, 主人: "只能点击关闭才能关闭, 需小心误触")。 */
+    fun back(): GsStack = if (top == GsPage.Connect) this else pop()
 }
 
 /** 子页顶栏: Kit PageBar (返回方块 + 左对齐标题与小字, 同设置页与首页顶栏), 右边可选圆钮。 */
@@ -127,19 +131,26 @@ internal fun GiDanger(label: String, divider: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** 成员横排末尾的虚线框 "邀请"。 */
+/** 成员横排末尾的虚线框 + (#534, 主人: "在群聊里面接入 Agent, 你直接让用户去点那个加号"): 菜单 邀请成员 / 接入 Agent; 只能接 Agent 时直接打开接入页。 */
 @Composable
-internal fun InviteTile(onClick: () -> Unit) {
+internal fun AddTile(invite: Boolean, agents: Boolean, onInvite: () -> Unit, onAgent: () -> Unit) {
     val c = Aioa.colors
     val line = c.border
-    Column(Modifier.width(60.dp).pointerTap(onClick), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(
-            Modifier.size(TILE).drawBehind {
-                drawRoundRect(line, cornerRadius = CornerRadius(14.dp.toPx()), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))))
-            },
-            contentAlignment = Alignment.Center,
-        ) { Icon("user-plus", c.textSecondary, 20.dp) }
-        Text("邀请", c.textSecondary, 12)
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Column(Modifier.width(60.dp).pointerTap { if (invite) open = true else onAgent() }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(
+                Modifier.size(TILE).drawBehind {
+                    drawRoundRect(line, cornerRadius = CornerRadius(14.dp.toPx()), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))))
+                },
+                contentAlignment = Alignment.Center,
+            ) { Icon("plus", c.textSecondary, 20.dp) }
+            Text("添加", c.textSecondary, 12)
+        }
+        GlassMenu(open, { open = false }) {
+            if (invite) GlassMenuItem("邀请成员", { open = false; onInvite() }, icon = "user-plus")
+            if (agents) GlassMenuItem("接入 Agent", { open = false; onAgent() }, icon = "bot")
+        }
     }
 }
 

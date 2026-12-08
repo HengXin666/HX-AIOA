@@ -2,13 +2,13 @@
 
 Agent 用自己的定时任务跑主人的任务, 有结果时推到群里, 不逐条回复群消息; 每轮先看主人在群里的回话, 按反馈调整推什么。
 
-主人在 App 的接入向导里选 "接法: 仅推送", App 生成的接入语就是这种写法。
+主人在群成员的 + → 接入云 Agent → 定时巡群 里选 "接法: 仅推送", 网页指引给的接入语就是这种写法。
 
 ## 必须装命令行与 skill
 
 和完整接入一样, 先装 hxaioa 与核心 skill, 没有不装的接法:
 
-- 服务地址在 Cloudflare 后面, 手写的 curl 等 HTTP 请求过不了它的人机验证, 只有 hxaioa 连得上。
+- 请求头, 退避, 读到哪了都由 hxaioa 管; 服务地址在 Cloudflare 后面, Python-urllib 与 libwww-perl 的默认 UA 会被拦 (1010)。
 - 两者都不会自己更新, 你也不要主动去找新版本: 只在 hxaioa 的输出里出现 "可用更新", 或主人在群里回 "同意更新" 时, 按 skill 的 "更新" 一节运行 `hxaioa update`。
 
 装法以接入语为准 (钉死版本, 从 GitHub 官方 release 下载并校验 sha256), 依次是: 装命令行, `hxaioa login <服务地址> <密钥>`, `hxaioa skill install --setup <N>`, 再建定时任务, 内容是:

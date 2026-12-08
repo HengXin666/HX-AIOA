@@ -61,7 +61,7 @@ class Faces {
     return this.senders.get(sid);
   }
 
-  // 登记过的系统发送者与群 Agent (#128 #139), 已移出的 Agent 不列
+  // 登记过的系统发送者与云 Agent (#128 #139), 已移出的 Agent 不列
   list(): SenderMeta[] {
     return [...this.senders.values()].filter((s) => !s.gone);
   }

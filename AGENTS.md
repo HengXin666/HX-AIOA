@@ -19,7 +19,7 @@ HX-AIOA (All In One App) 是 "消息总线 + Agent" 架构的个人 App。软件
 | `server/` | 部署在 Cloudflare 的服务端 | Workers + Durable Objects (SQLite, 休眠 WebSocket) |
 | `client/web/` | Web 端 (只做电脑宽度, 终端页例外, 随 Worker 静态资源部署), 架构见 `docs/design/web-arch.md`, 规范见 `client/web/AGENTS.md` | React 19 + HX-UI 2 + Vite (#155) |
 | `client/android/` | 原生安卓端, 规范 (组件白名单, 插件界面排法, 验证) 见 `client/android/AGENTS.md` | Kotlin + Jetpack Compose + OkHttp |
-| `cli/` | 群 Agent 命令行 `hxaioa` (一轮 next, 收发消息, 长连监听, skill 安装, 外接令牌 `ctx`), 单文件发布见 `.github/workflows/cli.yml` | Node.js (esbuild 打成单文件) |
+| `cli/` | Agent 命令行 `hxaioa` (定时巡群: 一轮 next, 收发消息, 长连监听, skill 安装; 本地 Agent 与用户触发的云 Agent: 外接令牌 `ctx`), 单文件发布见 `.github/workflows/cli.yml` | Node.js (esbuild 打成单文件) |
 | `tools/` | 主机探针 (`probe*.mjs`, 装法 `server/public/install.sh` / `install.ps1`), 端到端自测 (`e2e-*.mjs`), 延迟压测等辅助脚本 | Node.js |
 
 issue 按端打标签: `安卓` (`client/android`), `Web` (`client/web`), `后端` (`server` `protocol`), 另有 `插件` `Agent`; 跨端的同时打多个。某一端专属的文档放 `docs/client/<端>/` 与 `docs/deploy/<端>/`, 与代码目录对应。
@@ -99,6 +99,7 @@ node tools/e2e-agent-xplat.mjs  # 跨平台 Agent e2e: 回放录制的真 Agent 
 
 - Web 端只做电脑宽度: 手机宽度访问由 `client/web/src/ui/AppGate.tsx` 直接给安卓下载页, 所以不写手机 / 窄屏布局 (底部弹层, `narrow` 分支), 也不为它截图验收。例外只有终端页 (`#/res/term`) 与 Docker 页 (`#/res/docker`, #206): AppGate 给 "网页终端" 与 "Docker" 入口, 终端窄屏单栏 + 文件树抽屉 + 快捷键行, Docker 窄屏列表与详情上下切换, 改它们要截窄屏图。手机上的其它需求只在原生安卓 (`client/android/`) 做; 任务没点名安卓就不动安卓。
 - Agent GUI (`client/web/src/agentgui`, `client/web/src/ui/agent/gui`) 目前只有 Web 端。
+- 群里的 Agent 分三种 (#534): 本地 Agent, 云 Agent · 用户触发, 云 Agent · 定时巡群 (原 "群 Agent"), 真源 `protocol/src/v1/agent-kinds.ts`, 设计 `docs/design/agent-kinds.md`。两端唯一入口是群成员的 +, 只给 Agent 一句 `严格按照 <url> 把我配置`; 不再用 "群 Agent" 一词。
 - 本文件和子目录的 `AGENTS.md` 是活文档: 改动了目录归属, 端的范围, 验证命令, 协作流程或某个目录的约定, 同一个提交更新根 `AGENTS.md` 和受影响目录的 `AGENTS.md`。发现文件里的说法和代码对不上, 以代码为准当场改掉。每个 issue 收尾前过一遍相关的 `AGENTS.md` 是否仍然准确。
 - 子目录规范 (新建时在这里登记一行):
   - `client/web/AGENTS.md`: Web 端 (含 Agent GUI; 组件库白名单与禁用写法, 缺组件怎么加, 插件界面排法, 验证命令)。

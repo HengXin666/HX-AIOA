@@ -10,7 +10,6 @@ import kotlin.test.assertTrue
 /** 返回路径的约定; 新加一处跨栏跳转时, 在这里补一条它的 "进去 → 返回" 用例。 */
 class TabNavTest {
     private fun path(vararg steps: (TabNav) -> TabNav): TabNav = steps.fold(TabNav()) { n, s -> s(n) }
-    private val GRANT = com.hengxin.aioa.proto.CtxGrant("ctx_1", "Codex", "u1", com.hengxin.aioa.proto.CtxScope.Room("c1"), emptyList(), emptyList(), prefix = "hxc_ab", created = 0, expires = 1)
 
     @Test
     fun 启动在总览_返回交给系统() {
@@ -98,12 +97,16 @@ class TabNavTest {
         assertFalse(s.pop().pop().canBack)
     }
 
-    // 群资料 "我的本地 Agent" (#474): 颁发成功换成结果页, 关掉结果回群聊设置, 不回填好的表单
+    // 群成员的 + 接入 Agent (#534): 接入页叠在群信息上, 三步都在这一层里换, 关掉回群信息
+    // 例外 (navigation.md 规则): 返回键不关接入页, 只有右上的关闭 (pop) 能关, 主人要防误触
     @Test
-    fun 群设置颁发结果_返回回群设置() {
-        val s = GsStack().push(GsPage.CtxIssue).issued(GsPage.CtxIssued(com.hengxin.aioa.proto.CtxGrantIssued(GRANT, "hxc_x", "")))
-        assertTrue(s.top is GsPage.CtxIssued)
-        assertFalse(s.pop().canBack)
+    fun 群成员加号接入Agent_返回键不关_关闭回群信息() {
+        val open = GsStack().push(GsPage.Connect)
+        assertEquals(GsPage.Connect, open.top)
+        assertEquals(1, open.push(GsPage.Connect).pages.size)
+        assertEquals(open, open.back())
+        assertFalse(open.pop().canBack)
+        assertEquals(GsPage.Members(), GsStack().push(GsPage.Members()).push(GsPage.Search).back().top)
     }
 
     @Test
@@ -144,17 +147,7 @@ class TabNavTest {
         assertEquals(TabNav(Tab.RESOURCES), n.back())
     }
 
-    // 我 → 外接令牌 (#311): 颁发 / 过滤器编辑叠一层, 返回退一级; 颁发结果关掉直接回列表, 不回填好的表单
-    @Test
-    fun 外接令牌_颁发结果返回回列表() {
-        val g = com.hengxin.aioa.proto.CtxGrant("ctx_1", "Codex", "u1", com.hengxin.aioa.proto.CtxScope.Room("g1"), emptyList(), emptyList(), prefix = "hxc_ab", created = 0, expires = 1)
-        val n = com.hengxin.aioa.ui.ctx.CtxNav().push(com.hengxin.aioa.ui.ctx.CtxView.Issue)
-        assertTrue(n.canBack)
-        val done = n.issued(com.hengxin.aioa.ui.ctx.CtxView.Issued(com.hengxin.aioa.proto.CtxGrantIssued(g, "hxc_x", "")))
-        assertEquals(1, done.stack.size)
-        assertFalse(done.pop().canBack)
-    }
-
+    // 我 → 外接令牌 (#311 #534): 只有过滤器编辑叠一层, 返回退一级, 换页签清空
     @Test
     fun 外接令牌_过滤器编辑逐级返回_换页签清空() {
         val n = com.hengxin.aioa.ui.ctx.CtxNav().select(com.hengxin.aioa.ui.ctx.CtxTab.FILTERS).push(com.hengxin.aioa.ui.ctx.CtxView.Filter("f1"))

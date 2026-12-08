@@ -18,7 +18,7 @@ ok(quoteMention(msg("user:u_xm", "小明", "u_xm"), ME, agents)?.id === "u_xm", 
 ok(quoteMention(msg("user:u_hx", "恒心", ME), ME, agents) === null, "引用自己不带");
 ok(quoteMention(msg("ctx:ctx_xm01", "小明的助手"), ME, agents)?.id === "ctx:ctx_xm01", "人引用外接机器人带 ctx:<id>");
 ok(quoteMention(msg("ctx:ctx_xm01", "小明的助手"), ME, agents)?.tag === "@小明的助手", "机器人名字用服务端给的来源名");
-ok(quoteMention(msg("agent:k1", "构建机器人"), ME, agents)?.id === "agent:k1", "群 Agent 带 agent:<keyId>");
+ok(quoteMention(msg("agent:k1", "构建机器人"), ME, agents)?.id === "agent:k1", "定时巡群的云 Agent带 agent:<keyId>");
 ok(quoteMention(msg("probe:x", "主机探针"), ME, agents) === null, "插件与探针等来源不带");
 
 // 输入框里的 @: 可见, 可删, 换引用时换掉

@@ -173,7 +173,7 @@ async function addSub(c: ReqCtx): Promise<Response> {
   return json({ ok: true });
 }
 
-// 外部接入 key 不能碰; 其余 (账号本人, 它的群 Agent) 由 guard 判
+// 外部接入 key 不能碰; 其余 (账号本人, 它的云 Agent) 由 guard 判
 function room(handler: (c: ReqCtx) => Promise<Response>) {
   return (c: ReqCtx) => (c.who.owner || c.who.member || !c.who.key.ext ? handler(c) : fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN));
 }

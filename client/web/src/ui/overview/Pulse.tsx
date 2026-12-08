@@ -25,13 +25,13 @@ const isoDay = (ms: number) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
 
-// 群 Agent 的来源 id: 判断一条消息是不是 Agent 发的
+// 云 Agent 的来源 id: 判断一条消息是不是 Agent 发的
 export function useAgentSids(): Set<string> {
   const { version } = useChats();
   return useMemo(() => new Set(chats.ordered().flatMap((c) => (c.agents ?? []).map((a) => a.sourceId))), [version]);
 }
 
-// 活跃 (对照安卓 OverviewPulse, #140 #142): 上面是我和群 Agent 发的 (按小时 / 按天), 中间几项事实, 下面是每天一格的活跃日历。
+// 活跃 (对照安卓 OverviewPulse, #140 #142): 上面是我和云 Agent 发的 (按小时 / 按天), 中间几项事实, 下面是每天一格的活跃日历。
 // 完成待办属于待办插件, 内置总览不画。
 export function Pulse({ className }: { className?: string }) {
   const me = useUser();

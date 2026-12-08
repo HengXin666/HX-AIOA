@@ -2,7 +2,7 @@ import type { ChatSyncFrame } from "@hx-aioa/protocol";
 import type { Core } from "./core";
 
 /**
- * Agent 只有一个名字 (#139): 群 Agent 的名字就是它发言的名字。
+ * Agent 只有一个名字 (#139): 云 Agent 的名字就是它发言的名字。
  * 以前 PATCH agents 改 name, PATCH senders 改别名, 两处并存且别名优先, 改了名字页面上看不出变化;
  * 现在两个入口都改 Agent 的名字, 发送者别名清掉 (头像仍在发送者上)。
  */

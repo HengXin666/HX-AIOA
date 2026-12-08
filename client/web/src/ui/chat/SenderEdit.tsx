@@ -10,7 +10,7 @@ import { brandOf } from "../../agentgui/brands";
 import { KitAvatar } from "../kit";
 import { AvatarEdit } from "./AvatarEdit";
 
-// 主人改发送者的名字与头像 (#416, 对照安卓 Senders.kt SenderEditSheet): 群 Agent 只有一个名字 (#139), 直接改; 系统发送者改的是别名, 留空用默认名
+// 主人改发送者的名字与头像 (#416, 对照安卓 Senders.kt SenderEditSheet): 云 Agent 只有一个名字 (#139), 直接改; 系统发送者改的是别名, 留空用默认名
 const NAME_MAX = 32;
 const FACE_PX = 48;
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));

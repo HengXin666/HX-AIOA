@@ -1,6 +1,6 @@
 import { CTX_ID_PREFIX, CTX_TOKEN_PREFIX, type CtxFilter, type CtxGrant, type CtxGrantCreate } from "@hx-aioa/protocol";
 import { randomId, randomSecret, sha256 } from "../auth";
-import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS, DAY_MS } from "./constants";
+import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS } from "./constants";
 
 type BodyRow = { body: string };
 export type CtxCause = { seq: number; hop: number };
@@ -11,6 +11,8 @@ export class CtxStore {
   constructor(private readonly sql: SqlStorage) {
     sql.exec("CREATE TABLE IF NOT EXISTS ctx_grant (id TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, uid TEXT NOT NULL, body TEXT NOT NULL)");
     sql.exec("CREATE INDEX IF NOT EXISTS ctx_grant_uid ON ctx_grant (uid)");
+    // #534 一次性迁移: 之前颁发的令牌都是本地 Agent; 只改没有种类的行, 重跑不再写
+    sql.exec(`UPDATE ctx_grant SET body = json_set(body, '$.kind', 'local') WHERE json_extract(body, '$.kind') IS NULL`);
     sql.exec("CREATE TABLE IF NOT EXISTS ctx_filter (uid TEXT NOT NULL, id TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (uid, id))");
     // 每把令牌在每个群最近一次送达的触发 (#330), 回帖的接力深度从这里接上; 一次送达最多写一行
     sql.exec("CREATE TABLE IF NOT EXISTS ctx_cause (gid TEXT NOT NULL, room TEXT NOT NULL, seq INTEGER NOT NULL, hop INTEGER NOT NULL, PRIMARY KEY (gid, room)) WITHOUT ROWID");
@@ -31,19 +33,21 @@ export class CtxStore {
     return this.sql.exec<CtxCause>("SELECT seq, hop FROM ctx_cause WHERE gid = ? AND room = ?", gid, room).toArray()[0] ?? null;
   }
 
-  async issue(uid: string, req: CtxGrantCreate & { ttlDays: number }, now = Date.now()): Promise<{ grant: CtxGrant; token: string }> {
+  async issue(uid: string, req: CtxGrantCreate & { name: string; ttlMs: number }, now = Date.now()): Promise<{ grant: CtxGrant; token: string }> {
     const token = randomSecret(CTX_TOKEN_PREFIX);
     const grant: CtxGrant = {
       id: randomId(CTX_ID_PREFIX),
       name: req.name,
       uid,
+      kind: req.kind ?? "local",
       scope: req.scope,
       perms: [...req.perms],
       triggers: req.triggers?.length ? [...req.triggers] : ["mention"],
       prefix: token.slice(0, CTX_PREFIX_SHOWN),
       created: now,
-      expires: now + req.ttlDays * DAY_MS,
+      expires: now + req.ttlMs,
     };
+    if (req.product) grant.product = req.product;
     if (req.filter) grant.filter = req.filter;
     if (req.mention) grant.mention = req.mention;
     this.sql.exec("INSERT INTO ctx_grant (id, hash, uid, body) VALUES (?, ?, ?, ?)", grant.id, await sha256(token), uid, JSON.stringify(grant));
@@ -88,6 +92,14 @@ export class CtxStore {
 
   update(g: CtxGrant): void {
     this.sql.exec("UPDATE ctx_grant SET body = ? WHERE id = ?", JSON.stringify(g), g.id);
+  }
+
+  /** 第一次用上: 记下时间, 只有第一次返回 true (重复调用不再写)。 */
+  join(g: CtxGrant, now = Date.now()): boolean {
+    if (g.joined) return false;
+    g.joined = now;
+    this.update(g);
+    return true;
   }
 
   revoke(uid: string, id: string): boolean {

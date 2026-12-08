@@ -1,11 +1,13 @@
 import { PATH_CTX, PATH_CTX_BUNDLE, PATH_CTX_FILE, PATH_CTX_LISTEN, PATH_CTX_ME, PATH_CTX_MESSAGES, PATH_CTX_ROOMS, PATH_CTX_SEARCH, PATH_CTX_SEND, PATH_CTX_THREAD, PATH_CTX_WORKING, type CtxGrant } from "@hx-aioa/protocol";
 import { bearerOf, credentialOf } from "../auth";
-import { CODE_NOT_FOUND, CODE_RATE_LIMITED, CODE_UNAUTHORIZED, ERR_NOT_FOUND, ERR_RATE, GET, POST } from "../constants";
+import { agentJoined } from "../agent-joined";
+import { CODE_NOT_FOUND, CODE_RATE_LIMITED, CODE_UNAUTHORIZED, DELETE, ERR_NOT_FOUND, ERR_RATE, GET, POST } from "../constants";
 import type { Core } from "../core";
-import { ApiFail, fail } from "../http";
+import { ApiFail, fail, json } from "../http";
 import { attOf } from "../sockets";
 import { ERR_CTX_NOT_IMPL, ERR_CTX_TOKEN, HEADER_UPGRADE, UPGRADE_WS } from "./constants";
 import { listen } from "./listen";
+import { botName } from "./mention";
 import { bundle, me, messages, rooms, thread } from "./read";
 import { search } from "./search";
 import { send } from "./send";
@@ -19,6 +21,7 @@ const notImpl = () => fail(404, ERR_CTX_NOT_IMPL, CODE_NOT_FOUND);
 
 const ROUTES: CtxRoute[] = [
   r(GET, PATH_CTX_ME, me),
+  r(DELETE, PATH_CTX_ME, end),
   r(GET, PATH_CTX_ROOMS, rooms),
   r(GET, PATH_CTX_MESSAGES, messages),
   r(GET, PATH_CTX_THREAD, thread),
@@ -29,6 +32,22 @@ const ROUTES: CtxRoute[] = [
   r(POST, PATH_CTX_WORKING, working),
   r(GET, PATH_CTX_FILE, notImpl),
 ];
+
+/** 干完活自行结束: 吊销自己, 放掉监听; 之后这把令牌与网页指引都失效。 */
+function end(c: CtxReq): Response {
+  c.core.ctx.store.revoke(c.grant.uid, c.grant.id);
+  c.core.ctx.revoked(c.grant.id);
+  return json({ ok: true });
+}
+
+/** 第一次用上令牌: 范围是单群时在群里说 "已接入", 并告诉颁发人 (接入弹窗等的就是它)。 */
+async function firstUse(core: Core, g: CtxGrant): Promise<void> {
+  if (!core.ctx.store.join(g)) return;
+  const channel = g.scope.kind === "room" ? g.scope.channel : "";
+  const name = await botName(core, g);
+  if (channel) await agentJoined(core, channel, g.uid, g.id, name);
+  else core.sockets.toUser(g.uid, core.users.ownerId(), { t: "agent_joined", channel, ref: g.id, name });
+}
 
 const CTX_PATH_PREFIX = `${PATH_CTX}/`;
 export const isCtxPath = (path: string) => path.startsWith(CTX_PATH_PREFIX);
@@ -53,6 +72,7 @@ export async function handleCtx(core: Core, req: Request, url: URL): Promise<Res
   const grant = await grantOf(core, req, url);
   if (!grant) return fail(401, ERR_CTX_TOKEN, CODE_UNAUTHORIZED);
   if (!core.ctx.allow(grant.id)) return fail(429, ERR_RATE, CODE_RATE_LIMITED);
+  await firstUse(core, grant);
   for (const x of ROUTES) {
     if (x.method !== req.method) continue;
     const m = x.re.exec(url.pathname);

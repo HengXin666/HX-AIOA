@@ -47,8 +47,8 @@
 | 方法 | 路径 | 权限 | 说明 |
 | --- | --- | --- | --- |
 | GET | `/api/v1/plugins` | 主人, 子号 | 市场列表 + 放行 / 启用状态 + `admin`, 安装记录只给主人; 开发插件 (`dev: true`) 排在前面, 只有开发者自己看得到; 市场连不上时只返回已安装的, 带 `error` |
-| GET | `/api/v1/plugins/{id}` | 主人, 子号 | 清单 (开发插件用它的快照), 介绍原文 (`readmeType`: markdown / html), 安装状态, `task` 任务提示词 (已代入群与地址, 不含密钥; 未安装时按默认群预览) |
-| POST | `/api/v1/plugins/{id}/install` | 主人 | 建群 `plugin-<id>`, 接入 Agent (专属指令带插件提示词), 下发工作台; 只给一次: `prompt` 一段接入语 (装法, 密钥, 定时内容; 任务取清单的 `agent.task`, 细则随插件 skill 装上, 不留给主人填), `key` 密钥另给一份 |
+| GET | `/api/v1/plugins/{id}` | 主人, 子号 | 清单 (开发插件用它的快照), 介绍原文 (`readmeType`: markdown / html), 安装状态, `task` 任务提示词 (已代入群与地址, 不含密钥; 未安装时按默认群预览; 两端界面不显示, 主人在提示词页看) |
+| POST | `/api/v1/plugins/{id}/install` | 主人 | 建群 `plugin-<id>`, 接入 Agent (专属指令带插件提示词), 下发工作台; 只给一次: `prompt` 一句话接入 `严格按照 <url> 把我配置` (#534, 装法, 密钥, 定时内容都在网页指引里; 任务取清单的 `agent.task`, 细则随插件 skill 装上), `key` 密钥另给一份 (给脚本用, 两端界面不显示) |
 | POST | `/api/v1/plugins/{id}/update` | 主人 | 手动更新到市场最新版 (绕过缓存, 版本相同也重拉), 群, Agent, 密钥, 待办不变; 返回 `{ install }` |
 | PATCH | `/api/v1/plugins/{id}` | 主人 | `{ "auto": bool }` 自动更新开关, 缺省开 |
 | DELETE | `/api/v1/plugins/{id}` | 主人 | 作废 Agent, 移除工作台; 群消息与待办保留 |
@@ -217,7 +217,7 @@
 | `hengxin666.hxoa` (hxoa 接入, 清单在主人私有源, #124) | 调用者账号没启用时: `/api/v1/hxoa/*` 404; 只有账号本人能用, key 不行 | `hxoa_conn` 表按 `u` 列分账号 (#200 前的行归主人); 停用带 `?purge=1` 清这个账号的 |
 | `hengxin666.cloud-agent` (云 Agent 网关, 清单在主人私有源) | 调用者账号没启用时: `/api/v1/cloud-agent/*` 404; 只有账号本人能用; 回调按接入 id 找到所属账号; 不挂长连接, 见 `docs/api/cloud-agent.md` | `p_hengxin666_cloud_agent_gateway` 表按 `u` 列分账号 (#200 前的行归主人), 发送与回调记录跟着接入走; 子号的回复通知发到只有它自己在的 "云 Agent" 群; 停用带 `?purge=1` 清这个账号的 |
 | `hengxin666.todo` (待办) | 按调用者自己的账号 (个人归属), 见下文 | pdata |
-| `hengxin666.gh` (GitHub 授权, 旧 id `gh`) | 调用者账号没启用时: `/api/v1/gh/*` 404; 配置接口只给账号本人; issue 代办给账号本人与它的群 Agent (用这个账号的令牌与 Agent 开关); 提供 `service:gh.issues` (按用服务的账号给它自己的授权); 待办 issue 同步依次用授权了且启用了的账号查它看得到的群 | `gh_u` 表 (`u`, `k`, `v`): 每个账号的加密令牌, 规则, Agent 开关, 操作记录; #200 前的 `gh` 表第一次用到时整表归主人后删掉; 停用带 `?purge=1` 清这个账号的 |
+| `hengxin666.gh` (GitHub 授权, 旧 id `gh`) | 调用者账号没启用时: `/api/v1/gh/*` 404; 配置接口只给账号本人; issue 代办给账号本人与它的定时巡群的云 Agent (用这个账号的令牌与 Agent 开关); 提供 `service:gh.issues` (按用服务的账号给它自己的授权); 待办 issue 同步依次用授权了且启用了的账号查它看得到的群 | `gh_u` 表 (`u`, `k`, `v`): 每个账号的加密令牌, 规则, Agent 开关, 操作记录; #200 前的 `gh` 表第一次用到时整表归主人后删掉; 停用带 `?purge=1` 清这个账号的 |
 
 - 内置插件清单补 `"server": true` 后各升了一个补丁版本 (待办 2.1.1, GitHub 接入 1.0.1, GitHub 授权 2.0.1, hxoa 接入 1.0.1); 已迁移的部署快照还是旧版本, 管理员会看到 "可更新", 重新放行即可, 不放行也照常工作。
 - 升级迁移 (`server/src/plugins/builtins.ts`, 只针对插件化之前就有的待办, GitHub 接入, GitHub 授权; 新的服务端插件部署后要管理员放行): 第一次唤醒时若不在白名单, 用打包的清单放进白名单并为主人启用 (`by: "升级迁移"`), 只做一次, 之后撤销或停用都不会被改回。GitHub 授权只在升级前装过旧 base 插件 `gh` 时迁移, 并删掉旧安装记录。
@@ -410,8 +410,8 @@ pdata 接口 (下文) 的读写都可以带 `?owner=<所有者账号 id>`:
 
 | 方法 | 路径 | 权限 | 说明 |
 | --- | --- | --- | --- |
-| GET | `/api/v1/chats/{channel}/todos` | 能读该群者, 本群 Agent | 全部待办 |
-| POST | `/api/v1/chats/{channel}/todos` | 主人, 群管理员, 本群 Agent | `{ "todos": [TodoInput] }` 或单条, 按 id 合并, 内容没变不写库 |
+| GET | `/api/v1/chats/{channel}/todos` | 能读该群者, 本群的定时巡群的云 Agent | 全部待办 |
+| POST | `/api/v1/chats/{channel}/todos` | 主人, 群管理员, 本群的定时巡群的云 Agent | `{ "todos": [TodoInput] }` 或单条, 按 id 合并, 内容没变不写库 |
 | DELETE | `/api/v1/chats/{channel}/todos/{id}` | 同上 | 删除一条 |
 | POST | `/api/v1/chats/{channel}/todos-sync` | 同上 | 立即按 GitHub 同步关联了 issue 的待办 |
 | GET / POST | `/api/v1/chats/{channel}/todos-ext` | 主人 | 外部接入密钥: 列出 / 新建 `{ name, access: read\|write, hours }` (默认 24, 0 不过期) |

@@ -66,7 +66,6 @@ class AppShotsInnerTest {
     @Test fun 调试图表() = liuliShot("30-debug-charts") { DebugChartsShot() }
     @Test fun 搜索() = shot("31-search") { HomeSearchShot() }
     @Test fun 系统事件() = shot("32-event-sheet") { EventSheetShot() }
-    @Test fun agent接入向导() = shot("33-agent-onboard") { AgentOnboardShot() }
     @Test fun agent任务提示() = shot("34-agent-send-hint") { AgentSendHintShot() }
     @Test fun 提示词列表() = liuliShot("35-prompts") { PromptsListShot() }
     @Test fun 提示词详情() = liuliShot("36-prompt-detail") { PromptDetailShot() }

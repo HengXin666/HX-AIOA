@@ -38,7 +38,7 @@ export function spanStart(span: PulseSpan, now = Date.now()): number {
   return d.getTime();
 }
 
-// mine: 我发的; agent: 群 Agent 发的 (按来源 id); doneAt: 完成待办的时刻; 当前格之后不出值
+// mine: 我发的; agent: 云 Agent 发的 (按来源 id); doneAt: 完成待办的时刻; 当前格之后不出值
 export function buildPulse(span: PulseSpan, events: Envelope[], me: string, agentSids: Set<string>, doneAt: number[], now = Date.now()): PulseData {
   const from = spanStart(span, now);
   const slot = (ts: number) => (ts < from ? -1 : span === "day" ? Math.floor((ts - from) / 3_600_000) : Math.floor((ts - from) / DAY_MS));

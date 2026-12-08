@@ -10,7 +10,7 @@ wss://<域名>/api/v1/stream?token=<凭证>&role=<client|agent|probe|chat>&devic
 
 | 参数 | 说明 |
 | --- | --- |
-| `token` | `client` 用访问令牌 `hxa_` (或旧 `AUTH_TOKEN`); `agent` 用带 `agent` scope 的 `hxk_`; `probe` 用带 `probe` scope 的 `hxk_`; `chat` 用群 Agent 带 `events:read` 的 `hxk_` |
+| `token` | `client` 用访问令牌 `hxa_` (或旧 `AUTH_TOKEN`); `agent` 用带 `agent` scope 的 `hxk_`; `probe` 用带 `probe` scope 的 `hxk_`; `chat` 用定时巡群的云 Agent 带 `events:read` 的 `hxk_` |
 | `role` | 默认 `client` |
 | `device` | 设备 id。以 `android` 开头的视为手机, 参与 ack 与兜底推送判断; 探针必须是 `probe-<subject>` |
 | `since` | 可选, `client` 与 `chat`。服务端先补发 `seq > since` 的事件 (最多 500 条, 更多请用 `GET /api/v1/events` 分页) |
@@ -183,7 +183,7 @@ wss://<域名>/api/v1/stream?token=<凭证>&role=<client|agent|probe|chat>&devic
 
 Agent 处理后回 `act_ack`; 没有 ack 的动作在下次连上时会重发 (24 小时内), 所以 Agent 要按 `aid` 去重。工作台按钮产生的动作 `taskId` 为 `button:<spaceId>:<itemId>`, `text` 为按钮的 `command`。
 
-## 3.5 群 Agent 长连 (role=chat)
+## 3.5 定时巡群的云 Agent 长连 (role=chat)
 
 `hxaioa watch` 用的就是它。`welcome` 带 `me` (`keyId`, `name`, `channel`, `sourceId`, `reads`), 之后补发 `since` 之后可读群里的事件, 再实时推 `ev` (只推 key 白名单里的群)。可发 `typing` 帧, 其它帧忽略。主人改了群资料, Agent 设置, 插件或 GitHub 授权后, 这把 key 的专属指令版本若变了, 服务端立刻推 `{ "t": "guide", "channel": "...", "version": "..." }` (同时在群里发一条系统通知), 不等 Agent 下次请求。插件 Agent 的长连还会收到带 `guide` 的 `plugin_update` (管理员放行了新版并已换上), `hxaioa watch` 收到同样提示重拉专属指令, `--once` 时以退出码 3 退出。连着期间这些群的 `presence.listening` 里有它; 断开即移除。
 

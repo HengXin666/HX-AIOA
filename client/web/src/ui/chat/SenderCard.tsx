@@ -59,7 +59,7 @@ export function SenderAvatar({ m, mine, name }: { m: Message; mine: boolean; nam
   useFaces();
   const [menu, setMenu] = useState(false);
   const [editing, setEditing] = useState(false);
-  // 主人改系统发送者与群 Agent 的名字与头像 (对照安卓 ChatProfile "名字与头像")
+  // 主人改系统发送者与云 Agent 的名字与头像 (对照安卓 ChatProfile "名字与头像")
   const canEdit = useUser()?.role === "owner" && Boolean(faces.sender(m.source.id));
   const who = whoOf(m, mine);
   const ch = groupOf(m) ?? "";

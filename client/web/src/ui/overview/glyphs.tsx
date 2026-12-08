@@ -84,7 +84,7 @@ export const GRhythm = glyph(
   </>,
 );
 
-/** 群 Agent: 一前一后两个方脑袋, 前面那个有眼睛和天线 */
+/** 云 Agent: 一前一后两个方脑袋, 前面那个有眼睛和天线 */
 export const GAgents = glyph(
   <>
     <path

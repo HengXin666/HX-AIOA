@@ -198,7 +198,7 @@ async function postMessage(c: ReqCtx): Promise<Response> {
   if (!c.who.owner && out.channel) c.core.presence.sent(out.channel, c.who.key.id);
   if (!c.who.owner) {
     touchAgent(c.core, c.who.key.id);
-    notePushed(c.core, c.req, c.who.key.id);
+    await notePushed(c.core, c.req, c.who.key.id);
   }
   return json(out);
 }

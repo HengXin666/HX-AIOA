@@ -21,6 +21,7 @@ const NOT_LOGGED = "还没登录: 先运行 hxaioa ctx login <服务地址> <hxc
 const USAGE = `用法:
   hxaioa ctx login <服务地址> <hxc_令牌>
   hxaioa ctx me | rooms
+  hxaioa ctx done                  办完结束: 吊销这把令牌并清掉本档登录
   hxaioa ctx read <群> [--around seq|时间] [--before n] [--after n] [--limit n]
   hxaioa ctx thread <seq> [--around n] | bundle <seq>
   hxaioa ctx search <关键词> [--room 群] [--from 名字] [--has file] [--after 时间] [--before 时间] [--limit n]
@@ -138,6 +139,12 @@ const SUB = {
     const me = await call(ready(p), "GET", `${PATH_CTX}/me`);
     if (v.json) return json(me);
     out(meLine(me));
+  },
+  async done(p, v) {
+    const r = await call(ready(p), "DELETE", `${PATH_CTX}/me`);
+    saveProfile(p.name, { token: "" });
+    if (v.json) return json(r);
+    out(`已结束: 令牌已吊销, 档 ${p.name} 的登录已清掉`);
   },
   rooms: async (p, v) => show(await get(p, v, "/rooms"), v),
   async read(p, v, [room]) {

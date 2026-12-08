@@ -33,8 +33,8 @@ const MSG_RE = /\/chats\/([^/]+)\/messages$/;
 const json = (status: number, error: string, code: string) => Response.json({ error, code }, { status });
 
 let grants: CtxGrant[] = [
-  { id: "ctx_cx01", name: "Codex", uid: MOCK_ME, scope: { kind: "project", id: "j:dev" }, perms: ["read", "listen", "send"], triggers: ["mention"], mention: { mode: "list", users: ["u_xm", "u_xh", "u_xy"] }, filter: "f_out", prefix: "hxc_7f3a", created: MOCK_NOW - 9 * DAY, expires: MOCK_NOW + 81 * DAY, used: MOCK_NOW - 12 * 60_000, client: "hxaioa/0.7.4 node/22.12.0" },
-  { id: "ctx_cc01", name: "Claude", uid: MOCK_ME, scope: { kind: "domain", id: "d:d_req" }, perms: ["read"], triggers: ["mention"], prefix: "hxc_19be", created: MOCK_NOW - 40 * DAY, expires: MOCK_NOW - 2 * DAY, used: MOCK_NOW - 5 * DAY, client: "hxaioa/0.7.2 node/20.11.1" },
+  { id: "ctx_cx01", name: "Codex", uid: MOCK_ME, kind: "local", scope: { kind: "project", id: "j:dev" }, perms: ["read", "listen", "send"], triggers: ["mention"], mention: { mode: "list", users: ["u_xm", "u_xh", "u_xy"] }, filter: "f_out", prefix: "hxc_7f3a", created: MOCK_NOW - 9 * DAY, expires: MOCK_NOW + 81 * DAY, used: MOCK_NOW - 12 * 60_000, client: "hxaioa/0.7.4 node/22.12.0" },
+  { id: "ctx_cc01", name: "Claude", uid: MOCK_ME, kind: "local", scope: { kind: "domain", id: "d:d_req" }, perms: ["read"], triggers: ["mention"], prefix: "hxc_19be", created: MOCK_NOW - 40 * DAY, expires: MOCK_NOW - 2 * DAY, used: MOCK_NOW - 5 * DAY, client: "hxaioa/0.7.2 node/20.11.1" },
 ];
 // 与服务端一样逐键合并, ctxTtlDays 不合法 400 (#472); 颁发不带有效期时按它算到期
 let settings: Record<string, unknown> = { ctxIssuerPrefix: true, [CTX_SETTING_TTL]: CTX_TTL_DEFAULT_DAYS };
@@ -85,12 +85,13 @@ mockApi(MOCK_USERS[0]!, (path, init) => {
   if (msg) return { messages: msg[1] === "1001" ? MESSAGES : [], head: 40 };
   if (path === PATH_CTX_GRANTS && method === "GET") return { grants };
   if (path === PATH_CTX_GRANTS && method === "POST") {
-    const { product, ...b } = body() as CtxGrantCreate;
-    if (grants.some((g) => g.name === b.name && g.expires > MOCK_NOW)) return json(409, "同名的外接令牌已存在", "conflict");
-    const grant: CtxGrant = { id: `ctx_n${grants.length}`, uid: MOCK_ME, triggers: ["mention"], prefix: "hxc_c41d", created: MOCK_NOW, expires: MOCK_NOW + (b.ttlDays ?? Number(settings[CTX_SETTING_TTL] ?? CTX_TTL_DEFAULT_DAYS)) * DAY, ...b };
+    const { product, name: asked, ...b } = body() as CtxGrantCreate;
+    const name = asked ?? "本地 Agent";
+    if (grants.some((g) => g.name === name && g.expires > MOCK_NOW)) return json(409, "同名的外接令牌已存在", "conflict");
+    const grant: CtxGrant = { id: `ctx_n${grants.length}`, uid: MOCK_ME, triggers: ["mention"], prefix: "hxc_c41d", created: MOCK_NOW, expires: MOCK_NOW + (b.ttlDays ?? Number(settings[CTX_SETTING_TTL] ?? CTX_TTL_DEFAULT_DAYS)) * DAY, ...b, name, kind: b.kind ?? "local" };
     grants = [...grants, grant];
     const token = `hxc_${"0".repeat(32)}`;
-    return { grant, token, prompt: PROMPT(b.name, token, product) };
+    return { grant, token, prompt: PROMPT(name, token, product) };
   }
   if (path.startsWith(GRANT_BASE)) {
     const id = path.slice(GRANT_BASE.length);
@@ -117,7 +118,7 @@ mockApi(MOCK_USERS[0]!, (path, init) => {
   return undefined;
 });
 
-// 地址带 #/me/ctx/issue:<群> 时与正式页一样打开颁发并预填这个群 (群资料 "我的本地 Agent" 的一键颁发)
+// ?mock=ctx: 我 → 外接令牌 (列表, 过滤器, 实例设置), 颁发只在群成员的 + 里 (#534)
 export default function CtxHarness() {
   const loc = useLoc();
   const [ready, setReady] = useState(false);

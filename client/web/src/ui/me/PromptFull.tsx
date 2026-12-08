@@ -9,7 +9,7 @@ import { KitBlock, KitFold, KitNotice, KitQuiet, KitSection, KitTabs } from "../
 import { FULL_SEG } from "./PromptMap";
 import { PromptText } from "./PromptText";
 
-// 拼好的全文 (#313): 群 Agent 真正收到的专属指令与重新设置用的接入语; 选哪个群记在地址 #/me/prompts/_full/<群>/<key> 或 _full/plugin/<插件>
+// 拼好的全文 (#313): 定时巡群的云 Agent真正收到的专属指令与重新设置用的接入语; 选哪个群记在地址 #/me/prompts/_full/<群>/<key> 或 _full/plugin/<插件>
 const PLUGIN_SEG = "plugin";
 const SAMPLE = "sample";
 const MAX_LINES = 24;

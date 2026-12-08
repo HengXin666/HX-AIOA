@@ -1,17 +1,25 @@
 package com.hengxin.aioa.kit
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 
 // 外接令牌页 (App ui/ctx) 的复刻: 同一批 kit 件, 同样的排法, 假数据
 private val TABS = listOf(KitTab("tokens", "令牌"), KitTab("filters", "过滤器"))
 private const val ICON = "key-round"
 
 @Composable
-private fun AddButton(label: String) = HxButton(label, {}, variant = HxButtonVariant.Secondary, size = HxButtonSize.Sm, icon = "plus")
-
-@Composable
 fun CtxTokensShot() {
-    KitPage("外接令牌", subtitle = "让 Codex, Claude Code 等本地 Agent 读群聊上下文, 被 @ 时开工并回帖", icon = ICON, onBack = {}, actions = { AddButton("颁发") }) {
+    KitPage("外接令牌", subtitle = "让 Codex, Claude Code 等本地 Agent 读群聊上下文, 被 @ 时开工并回帖", icon = ICON, onBack = {}) {
         KitTabs(TABS, "tokens", {}) {
             KitRowGroup {
                 KitRow(
@@ -55,54 +63,93 @@ fun CtxTokensShot() {
     }
 }
 
+/** 群信息成员横排末尾的 + 点开 (#534, 同 App groupinfo/GiParts.kt AddTile): 邀请成员 / 接入 Agent。 */
 @Composable
-fun CtxIssueShot() {
-    KitPage("颁发令牌", subtitle = "外接令牌", onBack = {}) {
-        KitForm(
-            listOf(
-                KitField("name", "名称", placeholder = "如 Codex", hint = "群里 @ 它时用这个名字"),
-                KitField("kind", "范围", KitFieldType.Select, options = listOf("workspace" to "工作区", "project" to "项目", "domain" to "域", "room" to "单群")),
-            ),
-            mapOf("name" to "Codex", "kind" to "project"), { _, _ -> },
-        )
-        KitRowGroup {
-            KitRow("HX-AIOA", "工作区 个人", value = "已选", valueTone = KitTone.Primary, onClick = {})
-            KitRow("HX-Home", "工作区 个人", divider = true, onClick = {})
-            KitRow("新手村大厅", "工作区 新手村", divider = true, onClick = {})
+fun AgentAddMenuShot() {
+    val c = Aioa.colors
+    KitPage("群信息", onBack = {}) {
+        ShotSection("群成员", 4, action = "全部") {
+            Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                listOf("H", "王", "林").forEach { PersonLead(it) }
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    GlassGlyph("plus")
+                    Text("添加", c.textSecondary, 12)
+                }
+            }
         }
-        KitForm(
-            listOf(
-                KitField("read", "读取", KitFieldType.Switch), KitField("listen", "监听 @", KitFieldType.Switch), KitField("send", "回帖", KitFieldType.Switch),
-                KitField("filter", "过滤器", KitFieldType.Select, options = listOf("" to "不过滤", "f1" to "不给外人看的")),
-                KitField("ttl", "有效期 (天)", KitFieldType.Number, placeholder = "90", hint = "留空按默认 90 天, 最长 365"),
-            ),
-            mapOf("read" to true, "listen" to true, "send" to true, "filter" to "f1", "ttl" to ""), { _, _ -> },
-        )
-        KitForm(
-            listOf(KitField("mention", "谁能 @", KitFieldType.Select, options = listOf("self" to "仅自己", "all" to "所有人", "list" to "指定成员"), hint = "别人 @ 它不在允许内时不触发")),
-            mapOf("mention" to "self"), { _, _ -> },
-        )
-        KitNotice("发到公开项目的群会让你自动加入该项目。", KitTone.Warning, title = "回帖")
-        KitActions(listOf(KitButton("颁发", KitTone.Primary, icon = ICON) { it() }))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            GlassMenuPreview {
+                GlassMenuItem("邀请成员", {}, icon = "user-plus")
+                GlassMenuItem("接入 Agent", {}, icon = "bot")
+            }
+        }
     }
 }
 
+// 接入 Agent 页 (#534, 同 App groupinfo/AgentConnect.kt): 只有右上的关闭, 三步在同一页里换
+private const val LINE = "严格按照 https://oa.example.com/agent-setup/hxc_7Qm2xxxxxxxxxxxxxxxxxxxx 把我配置"
+
 @Composable
-fun CtxIssuedShot() {
-    KitPage("令牌已颁发", subtitle = "Codex", onBack = {}) {
-        KitNotice("明文令牌只显示这一次, 关掉后不能再看。复制接入语交给本地 Agent, 它会装好 CLI 并在后台监听。", KitTone.Warning, title = "只显示一次")
-        KitBlock("接入语", icon = "terminal") {
-            CodeBlock(
-                "安装 hxaioa (npm i -g hxaioa), 然后:\nhxaioa ctx login --server https://oa.example.com --token hxc_7Qm2xxxxxxxxxxxxxxxxxxxx\n后台循环 hxaioa ctx listen, 被 @ 时按触发包干活, 用 hxaioa ctx send 回帖。",
-                lineNumbers = false, wrap = true,
-            )
-            KitActions(listOf(KitButton("复制接入语", KitTone.Primary, icon = "copy") { it() }), small = true)
+private fun ConnectPage(title: String, content: @Composable ColumnScope.() -> Unit) =
+    KitPage(title, actions = { HxButton(onClick = {}, variant = HxButtonVariant.Ghost, icon = "x") }, content = content)
+
+/** 第一步: 云 Agent / 本地 Agent 两行 (图标 + 名字), 选中打勾, 确定。 */
+@Composable
+fun AgentConnectPickShot() {
+    val c = Aioa.colors
+    ConnectPage("接入 Agent") {
+        MetaGroup {
+            listOf("云 Agent" to "cloud", "本地 Agent" to "laptop").forEachIndexed { i, (t, icon) ->
+                MetaRow(t, selected = i == 0, lead = { GlassGlyph(icon) }, end = if (i == 0) ({ Icon("check", c.accent, 18.dp) }) else null, onClick = {})
+            }
         }
-        KitBlock("令牌", icon = ICON) {
-            CodeBlock("hxc_7Qm2xxxxxxxxxxxxxxxxxxxx", lineNumbers = false, wrap = true)
-            KitActions(listOf(KitButton("复制令牌", icon = "copy") { it() }), small = true)
+        KitActions(listOf(KitButton("确定", KitTone.Primary) { it() }))
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LineStep(cloud: Boolean, wait: Boolean) {
+    val c = Aioa.colors
+    ConnectPage("把这句话发给它") {
+        if (cloud) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("用户触发", true) {}
+                Chip("定时巡群", false) {}
+            }
+            KitText("临时帮你干一件事, 用完就失效", color = c.textSecondary)
         }
-        KitActions(listOf(KitButton("完成") { it() }))
+        CodeBlock(LINE, lineNumbers = false, wrap = true)
+        KitActions(listOf(KitButton("复制", KitTone.Primary, icon = "copy") { it() }))
+        if (wait) Row(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+            Spinner()
+            Text("正在等待接入", c.textSecondary, 14)
+        }
+    }
+}
+
+/** 第二步 (云 Agent): 用户触发 | 定时巡群, 一行说明, 那一句话与复制。 */
+@Composable
+fun AgentConnectCloudShot() = LineStep(cloud = true, wait = false)
+
+/** 第二步 (本地 Agent): 只有那一句话与复制, 不选产品不填名字。 */
+@Composable
+fun AgentConnectLocalShot() = LineStep(cloud = false, wait = false)
+
+/** 复制之后: 正在等待接入。 */
+@Composable
+fun AgentConnectWaitShot() = LineStep(cloud = true, wait = true)
+
+/** 收到 agent_joined: 已接入, 完成。 */
+@Composable
+fun AgentConnectDoneShot() {
+    val c = Aioa.colors
+    ConnectPage("接入成功") {
+        Column(Modifier.fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon("circle-check", c.success, 48.dp)
+            Text("恒心的云 Agent 已接入", c.text, 16)
+        }
+        KitActions(listOf(KitButton("完成", KitTone.Primary) { it() }))
     }
 }
 

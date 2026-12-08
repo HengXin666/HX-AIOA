@@ -3,7 +3,6 @@ import {
   CTX_MATCH_KINDS,
   CTX_PERMS,
   CTX_PRODUCT_DEFAULT,
-  CTX_PRODUCT_PROMPT,
   CTX_PRODUCTS,
   CTX_RULE_ACTIONS,
   CTX_SCOPE_KINDS,
@@ -15,7 +14,14 @@ import {
   PATH_CTX_FILTERS,
   PATH_CTX_GRANT,
   PATH_CTX_GRANTS,
+  agentSetupLine,
+  AGENT_KINDS,
+  agentSetupUrl,
   ctxRuleProblem,
+  defaultAgentName,
+  isTokenKind,
+  permsAllowed,
+  tokenPrompt,
   type CtxFilter,
   type CtxGrantCreate,
   type CtxGrantIssued,
@@ -24,6 +30,7 @@ import {
   type CtxRuleDraft,
   type CtxScope,
   type CtxTrigger,
+  type TokenAgentKind,
 } from "@hx-aioa/protocol";
 import { CLI_INSTALL } from "../agent-prompt";
 import { baseOf } from "../api-chats";
@@ -34,7 +41,7 @@ import { bad, body, idParam, uidOf } from "../projects/access";
 import { DEFAULT_BOOK, say, type PromptBook } from "../prompts/book";
 import { issuerSeesScope, scopeText } from "./access";
 import { CTX_MENTION_ROUTES, mentionArg } from "./mention";
-import { CTX_NAME_MAX, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_NAME, ERR_CTX_NAME_TAKEN, ERR_CTX_NO_OWNER, ERR_CTX_PERMS, ERR_CTX_PRODUCT, ERR_CTX_SCOPE } from "./constants";
+import { CTX_NAME_MAX, DAY_MS, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_KIND, ERR_CTX_NAME, ERR_CTX_NAME_TAKEN, ERR_CTX_NO_OWNER, ERR_CTX_PERMS, ERR_CTX_PRODUCT, ERR_CTX_SCOPE } from "./constants";
 
 const SCOPE_PREFIX: Record<Exclude<CtxScope["kind"], "room">, string> = { workspace: "w:", project: "j:", domain: "d:" };
 const ID_MAX = 64;
@@ -55,12 +62,18 @@ function scopeArg(v: unknown): CtxScope {
   return { kind, id: s.id } as CtxScope;
 }
 
-export type PromptArgs = { base: string; name: string; token: string; perms: readonly CtxPerm[]; scope: string; product?: CtxProduct };
+export type PromptArgs = { base: string; name: string; token: string; perms: readonly CtxPerm[]; scope: string; kind?: TokenAgentKind; product?: CtxProduct };
 
-/** 接入语: 按产品取注册表里的那一条 (#413), 不传产品用 "其他 Agent" 的 ctx-grant。 */
-export function promptOf({ base, name, token, perms, scope, product = CTX_PRODUCT_DEFAULT }: PromptArgs, book: PromptBook = DEFAULT_BOOK): string {
+/** 网页指引正文 (#534): 用户触发的云 Agent 一份, 本地 Agent 按产品取 (#413), 不传产品用 "其他 Agent" 的 ctx-grant。 */
+export function promptOf({ base, name, token, perms, scope, kind = "local", product = CTX_PRODUCT_DEFAULT }: PromptArgs, book: PromptBook = DEFAULT_BOOK): string {
   const on = (p: CtxPerm) => (perms.includes(p) ? "1" : "");
-  return say(book, CTX_PRODUCT_PROMPT[product], { name, base, token, scope, cliVersion: CLI_VERSION, install: CLI_INSTALL, listen: on("listen"), send: on("send"), read: on("read") });
+  return say(book, tokenPrompt(kind, product), { name, base, token, scope, cliVersion: CLI_VERSION, install: CLI_INSTALL, listen: on("listen"), send: on("send"), read: on("read") });
+}
+
+function kindArg(v: unknown): TokenAgentKind {
+  if (v === undefined) return "local";
+  if (!isTokenKind(v)) throw bad(ERR_CTX_KIND);
+  return v;
 }
 
 function productArg(v: unknown): CtxProduct | undefined {
@@ -69,32 +82,38 @@ function productArg(v: unknown): CtxProduct | undefined {
   return v as CtxProduct;
 }
 
+/** 有效期: 本地 Agent 与用户触发的云 Agent 统一按请求或设置 ctxTtlDays 的天数 (默认 90); 定时巡群用群密钥, 长期有效。 */
+async function ttlOf(c: ReqCtx, kind: TokenAgentKind, ask: unknown): Promise<number> {
+  const setting = Number((await c.core.config.settings())[CTX_SETTING_TTL]);
+  const fallback = Number.isFinite(setting) && setting > 0 ? setting : CTX_TTL_DEFAULT_DAYS;
+  const want = typeof ask === "number" && ask > 0 ? ask : fallback;
+  return Math.min(Math.max(1, Math.floor(want)), CTX_TTL_MAX_DAYS) * DAY_MS;
+}
+
 async function issue(c: ReqCtx): Promise<Response> {
   const uid = uidOf(c);
   // 只有 AUTH_TOKEN 没有主人账号时 uid 是占位, 令牌认证要查账号, 发了必是 401
   if (!c.core.users.get(uid)) throw conflict(ERR_CTX_NO_OWNER);
   const b = await body(c);
-  const name = typeof b.name === "string" ? b.name.trim() : "";
-  if (!name || [...name].length > CTX_NAME_MAX) throw bad(ERR_CTX_NAME);
   const scope = scopeArg(b.scope);
   if (!issuerSeesScope(c.core, uid, scope)) throw new ApiFail(403, CODE_FORBIDDEN, ERR_CTX_SCOPE);
-  if (!subset<CtxPerm>(b.perms, CTX_PERMS)) throw bad(ERR_CTX_PERMS);
+  const kind = kindArg(b.kind);
+  const now = Date.now();
+  const live = c.core.ctx.store.grants(uid).filter((g) => g.expires > now).map((g) => g.name);
+  // 接入弹窗不问名字 (#534), 没给就用种类名, 重名加序号
+  const name = typeof b.name === "string" && b.name.trim() ? b.name.trim() : defaultAgentName(kind, live);
+  if ([...name].length > CTX_NAME_MAX) throw bad(ERR_CTX_NAME);
+  if (!subset<CtxPerm>(b.perms, CTX_PERMS) || !permsAllowed(kind, b.perms)) throw bad(ERR_CTX_PERMS);
   const triggers = b.triggers === undefined ? undefined : subset<CtxTrigger>(b.triggers, CTX_TRIGGERS) ? b.triggers : null;
   if (triggers === null) throw bad("triggers 只能是 mention");
   const mention = b.mention === undefined ? undefined : mentionArg(c.core, b.mention);
-  const product = productArg(b.product);
+  const product = kind === "local" ? productArg(b.product) : undefined;
   const filter = typeof b.filter === "string" && b.filter ? b.filter : undefined;
   if (filter && !c.core.ctx.store.filter(uid, filter)) throw bad(ERR_CTX_FILTER);
-  const now = Date.now();
-  if (c.core.ctx.store.grants(uid).some((g) => g.expires > now && g.name === name)) throw conflict(ERR_CTX_NAME_TAKEN);
-  const setting = Number((await c.core.config.settings())[CTX_SETTING_TTL]);
-  const fallback = Number.isFinite(setting) && setting > 0 ? setting : CTX_TTL_DEFAULT_DAYS;
-  const want = typeof b.ttlDays === "number" && b.ttlDays > 0 ? b.ttlDays : fallback;
-  const ttlDays = Math.min(Math.max(1, Math.floor(want)), CTX_TTL_MAX_DAYS);
-  const req: CtxGrantCreate & { ttlDays: number } = { name, scope, perms: b.perms, ttlDays, ...(triggers ? { triggers } : {}), ...(filter ? { filter } : {}), ...(mention ? { mention } : {}) };
+  if (live.includes(name)) throw conflict(ERR_CTX_NAME_TAKEN);
+  const req: CtxGrantCreate & { name: string; ttlMs: number } = { kind, name, scope, perms: b.perms, ttlMs: await ttlOf(c, kind, b.ttlDays), ...(triggers ? { triggers } : {}), ...(filter ? { filter } : {}), ...(mention ? { mention } : {}), ...(product ? { product } : {}) };
   const { grant, token } = await c.core.ctx.store.issue(uid, req, now);
-  const prompt = promptOf({ base: baseOf(c.url), name, token, perms: b.perms, scope: scopeText(c.core, scope), ...(product ? { product } : {}) }, c.core.prompts);
-  return json({ grant, token, prompt } satisfies CtxGrantIssued);
+  return json({ grant, token, prompt: agentSetupLine(agentSetupUrl(baseOf(c.url), token)) } satisfies CtxGrantIssued);
 }
 
 function list(c: ReqCtx): Response {

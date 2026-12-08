@@ -1,36 +1,27 @@
 import { agentAccess, type ChatMeta } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
-import { Button } from "@hx/ui/ui/button";
 import { Item, ItemContent, ItemGroup, ItemMedia, ItemMeta, ItemTitle } from "@hx/ui/ui/item";
-import { Bot, ChevronRight, KeyRound, Plus } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { Bot, ChevronRight, KeyRound } from "lucide-react";
+import type { ReactNode } from "react";
 import { usePresence } from "../../../app/hooks";
 import { agentBus } from "../../../core/agent-bus";
 import { CLOUD_AGENT_LABEL } from "../../../core/constants";
-import { AgentOnboard } from "../../agent/AgentOnboard";
 import { TXT_AGENT_INTRO } from "../../agent/onboard-text";
 import { KitAvatar, KitBlock, KitQuiet } from "../../kit";
 import { AgentRow } from "../AgentRow";
 import { CtxBots } from "../ProfileParts";
 import { canManageAgents, type InfoWho } from "./model";
 
-const CLOUD_HINT = "群主用群密钥接入, 能读这个群并回复";
+const CLOUD_HINT = "定时巡群: 群主用群密钥接入, 定时看群消息并回复; 接入在群成员的 +";
 
-/** 群主 (母号) 的云 Agent (#185 #201): 点一行打开 Agent 窗口 (接入步骤, 接入语, 设置, 数据), "接入" 打开接入向导。 */
+/** 群主 (母号) 的定时巡群云 Agent (#185 #201 #534): 点一行打开 Agent 窗口 (接入步骤, 一句话接入, 设置, 数据); 接入只在群成员的 +。 */
 function Manage({ meta, listening }: { meta: ChatMeta; listening: Set<string> }) {
-  const [adding, setAdding] = useState(false);
   const ch = meta.channel;
   const list = meta.agents ?? [];
   const now = Date.now();
-  const add = (
-    <Button size="sm" variant="outline" onClick={() => setAdding(true)}>
-      <Plus />
-      接入
-    </Button>
-  );
   return (
-    <KitBlock title={CLOUD_AGENT_LABEL} icon={<Bot />} count={list.length} hint={CLOUD_HINT} action={add}>
-      {!list.length && <KitQuiet icon={<Bot />}>还没有 Agent。接入后它能读这个群并回复, 接入语原样发给它即可。</KitQuiet>}
+    <KitBlock title={CLOUD_AGENT_LABEL} icon={<Bot />} count={list.length} hint={CLOUD_HINT}>
+      {!list.length && <KitQuiet icon={<Bot />}>还没有定时巡群的云 Agent。在群成员的 + 里接入, 把一句话发给它即可。</KitQuiet>}
       <ItemGroup className="-mx-2">
         {list.map((a, i) => {
           const on = listening.has(a.keyId);
@@ -47,7 +38,6 @@ function Manage({ meta, listening }: { meta: ChatMeta; listening: Set<string> })
           );
         })}
       </ItemGroup>
-      <AgentOnboard channel={ch} open={adding} onClose={() => setAdding(false)} />
     </KitBlock>
   );
 }
@@ -94,12 +84,12 @@ export function AgentsPage({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
 }
 
 const ExtFrame = ({ title, children }: { title: string; children: ReactNode }) => (
-  <KitBlock title={title} icon={<KeyRound />} hint="成员在自己电脑上跑的 Codex, Claude Code 等, 用自己颁发的外接令牌读这个群">
+  <KitBlock title={title} icon={<KeyRound />} hint="本地 Agent 与临时叫来的云 Agent">
     {children}
   </KitBlock>
 );
 
-/** 子页 ext: 本地 Agent (我的本地 Agent 一键颁发, 在读列表, 群主关读取时的说明)。 */
+/** 子页 ext: 读这个群的 Agent (按种类标, 我接入的可结束, 群主关读取时的说明)。 */
 export function ExtPage({ meta }: { meta: ChatMeta }) {
   return <CtxBots channel={meta.channel} off={meta.ctx === false} Frame={ExtFrame} />;
 }

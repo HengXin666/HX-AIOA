@@ -91,6 +91,13 @@ if (!CODE) {
   process.exit(1);
 }
 
+// 一句话接入 (#534): 从 "严格按照 <url> 把我配置" 取出网页指引, 像 Agent 一样读正文
+const unhtml = (s) => s.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
+async function guideOf(line) {
+  const url = /^严格按照 (\S+) 把我配置$/.exec(line ?? "")?.[1];
+  const r = url ? await fetch(url) : null;
+  return { url, status: r?.status, text: r ? unhtml(await r.text()) : "" };
+}
 async function api(method, path, auth, body) {
   const res = await fetch(SERVER + path, {
     method,
@@ -190,11 +197,19 @@ try {
   check("成员给看不到的群颁发 403", r.status === 403, r);
   const create = { name: BOT, scope: { kind: "room", channel: ROOM }, perms: ["read", "listen", "send"], filter: filter.id, mention: { mode: "list", users: [bobId] }, product: "codex" };
   r = await api(POST, `${V1}/ctx-grants`, O, create);
-  check("颁发外接令牌", r.status === 200 && r.data?.token?.startsWith("hxc_") && r.data.grant?.id && r.data.prompt?.includes("hxaioa ctx"), r);
+  check("颁发本地 Agent: 只回一句话接入", r.status === 200 && r.data?.token?.startsWith("hxc_") && r.data.grant?.id && r.data.grant.kind === "local" && /^严格按照 \S+ 把我配置$/.test(r.data.prompt ?? ""), r);
   const T = r.data.token;
+  const guide = await guideOf(r.data.prompt);
+  const login = /hxaioa ctx login (\S+) (hxc_\S+)/.exec(guide.text);
+  check("网页指引按产品给步骤, 带登录命令", guide.status === 200 && guide.text.includes("codex exec -") && login?.[2] === T, guide);
   const gid = r.data.grant.id;
   const BOT_ID = `ctx:${gid}`;
   check("重名 409", (await api(POST, `${V1}/ctx-grants`, O, create)).status === 409);
+  const cloud = await api(POST, `${V1}/ctx-grants`, O, { kind: "cloud-user", name: `${BOT}-云`, scope: { kind: "room", channel: ROOM }, perms: ["read", "send"] });
+  const cg = await guideOf(cloud.data?.prompt);
+  check("用户触发的云 Agent: 一句话接入, 指引是服务端定义的那份", cloud.status === 200 && cloud.data.grant.kind === "cloud-user" && cg.status === 200 && cg.text.includes("用户触发模式") && !cg.text.includes("ctx listen"), cg);
+  check("用户触发的云 Agent 不给 listen (400)", (await api(POST, `${V1}/ctx-grants`, O, { kind: "cloud-user", name: `${BOT}-云2`, scope: { kind: "room", channel: ROOM }, perms: ["read", "listen"] })).status === 400);
+  check("吊销后网页指引 404", (await api("DELETE", `${V1}/ctx-grants/${cloud.data.grant.id}`, O)).status === 200 && (await guideOf(cloud.data.prompt)).status === 404);
   r = await api(GET, `${V1}/ctx-grants`, T);
   check("外接令牌不是登录凭证, 管不了令牌 (401)", r.status === 401, r);
   const agent = await api(POST, `${V1}/chats/${enc(ROOM)}/agents`, O, { name: "群助手", reads: [ROOM] });
@@ -210,7 +225,8 @@ try {
   check("在读列表不泄露私有设置", !!bot && !("scope" in bot) && !("filter" in bot) && !("prefix" in bot), bot);
 
   // 4. CLI 登录与只读命令
-  let c = await cli("login", SERVER, T);
+  // 假 Agent 照网页指引里的那行登录
+  let c = await cli("login", login[1], login[2]);
   check("ctx login", c.code === 0 && c.out.includes(BOT) && c.out.includes(gid), c);
   c = await cli("me", "--json");
   const me = c.code === 0 ? JSON.parse(c.out) : {};

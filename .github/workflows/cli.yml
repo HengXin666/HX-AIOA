@@ -50,7 +50,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          NOTES="HX-AIOA 群 Agent 命令行 $VERSION。用法见 docs/client/cli.md, 需要 Node 22+。"
+          NOTES="HX-AIOA Agent 命令行 $VERSION。用法见 docs/client/cli.md, 需要 Node 22+。"
           # 版本号没变时只更新滚动版
           if ! gh release view "cli-v$VERSION" >/dev/null 2>&1; then
             gh release create "cli-v$VERSION" out/hxaioa.mjs out/SHA256SUMS --target "${{ github.sha }}" --title "CLI $VERSION" --notes "$NOTES 校验: sha256sum -c SHA256SUMS" --latest=false

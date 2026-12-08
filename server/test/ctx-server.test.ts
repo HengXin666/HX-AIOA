@@ -32,7 +32,7 @@ function setup() {
   const say = (ch: string, uid: string, text: string, extra: Partial<Envelope> = {}) =>
     t.core.pipeline.fromInput({ kind: "event", channel: ch, data: { title: text, severity: "normal" }, ...extra } as never, { source: { id: `user:${uid}`, name: uid, type: "user" }, by: uid }, ROUTE_ROOM);
   const grant = async (uid: string, scope: CtxScope, more: Partial<CtxGrant> = {}) => {
-    const r = await ctx.store.issue(uid, { name: "Codex", scope, perms: ["read", "listen", "send"], ttlDays: 90, ...(more.filter ? { filter: more.filter } : {}) });
+    const r = await ctx.store.issue(uid, { name: "Codex", scope, perms: ["read", "listen", "send"], ttlMs: 90 * 86_400_000, ...(more.filter ? { filter: more.filter } : {}) });
     return { ...r, get: (path: string) => req(r.token, "GET", path), post: (path: string, body: unknown) => req(r.token, "POST", path, body) };
   };
   const req = async (token: string, method: string, path: string, body?: unknown) => {

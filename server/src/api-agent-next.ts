@@ -117,7 +117,7 @@ async function trigger(c: ReqCtx): Promise<Response> {
   return json({ trigger: t });
 }
 
-/** POST /messages 的 covers: 发送前校验 (只给群 Agent), 返回要记的 seq 或错误文字。 */
+/** POST /messages 的 covers: 发送前校验 (只给定时巡群的云 Agent), 返回要记的 seq 或错误文字。 */
 export function coversOf(core: Core, who: Principal, raw: unknown): { channel: string; keyId: string; seqs: number[] } | string | null {
   if (raw === undefined) return null;
   const hit = who.owner ? null : agentOfKey(core, who.key.id);

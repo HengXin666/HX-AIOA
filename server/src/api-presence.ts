@@ -9,7 +9,7 @@ import { type Attachment, sendFrame } from "./sockets";
 
 const READ_SCOPE = "events:read";
 
-/** key 对应的群 Agent: 名字以群资料里的为准 (改名即时生效), 找不到就用 key 名。 */
+/** key 对应的云 Agent: 名字以群资料里的为准 (改名即时生效), 找不到就用 key 名。 */
 export function agentMe(core: Core, key: KeyInfo): ChatAgentMe {
   const hit = core.chats.byKey(key.id);
   if (hit) return { keyId: key.id, name: hit.agent.name, channel: hit.meta.channel, sourceId: hit.agent.sourceId, reads: key.channels };

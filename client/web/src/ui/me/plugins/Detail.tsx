@@ -25,12 +25,12 @@ import { PluginSlot } from "../../pview/Slot";
 import { PluginSettings } from "./Settings";
 import { Trust } from "./Trust";
 import { DefaultOn } from "./DefaultOn";
-import { Act, Note, Task } from "./detail-parts";
+import { Act, Note } from "./detail-parts";
 import { Facets, Gallery, ShowHead } from "./Showcase";
 
 const GH_ID = "hengxin666.gh";
 
-// 插件详情 (对照安卓 PluginDetailPage): 管理员放行, 启用开关或安装, 安装后的接入语 (只显示一次), 已安装管理, 任务提示词, 介绍
+// 插件详情 (对照安卓 PluginDetailPage): 管理员放行, 启用开关或安装, 装好后的一句话接入 (只显示一次), 已安装管理, 介绍
 export function Detail({
   id,
   onBack,
@@ -43,7 +43,7 @@ export function Detail({
   const [d, setD] = useState<plugins.Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // 接入语含密钥, 只放内存, 离开页面就没了
+  // 一句话里带密钥, 只放内存, 离开页面就没了
   const [handoff, setHandoff] = useState<PluginInstalled | null>(null);
   const [risky, setRisky] = useState<"allow" | "enable" | null>(null);
   const [rev, bump] = plugins.usePluginRev();
@@ -124,18 +124,13 @@ export function Detail({
       )}
       {error && <p className="px-1 text-sm text-destructive">{error}</p>}
       {handoff && (
-        <Group title="接入群 Agent">
-          <p className="text-xs text-muted-foreground">
-            整段原样发给你的 Agent (本机的或云端的都行), 它会自己装好,
-            建定时并报到; 任务和规则来自插件, 不用改。里面有密钥, 只显示这一次。
-          </p>
+        <Group title="发给你的 Agent">
           <CopyField
-            label="接入语"
             value={handoff.prompt}
             multiline
-            maxHeight={220}
+            onCopy={() => toast.success("已复制")}
+            data-plugin-line=""
           />
-          <CopyField label="密钥" value={handoff.key} masked maskPeek={4} />
         </Group>
       )}
       </div>
@@ -218,12 +213,6 @@ export function Detail({
         </Group>
       ) : !installed ? (
         <Group title="安装">
-          <p className="text-xs text-muted-foreground">
-            安装会建群, 发 Agent 密钥, 下发工作台。
-            {(e as { agent?: { schedule?: string } }).agent?.schedule
-              ? ` 建议的定时: ${(e as { agent?: { schedule?: string } }).agent?.schedule}。`
-              : ""}
-          </p>
           <Button
             className="self-start"
             disabled={busy}
@@ -302,7 +291,6 @@ export function Detail({
       {(installed || allowed) && !d.foreign && <PluginSettings id={id} />}
       {d.enabled && <PluginSlot slot="plugin.detail" plugin={id} />}
       {d.enabled && <ViewDiagFold plugin={id} />}
-      {d.task && <Task task={d.task} installed={Boolean(installed)} />}
       </div>
       <Card className="min-w-0 p-4 lg:col-start-1 lg:row-start-2">
         <h3 className="mb-2 text-xs font-medium text-muted-foreground">介绍</h3>

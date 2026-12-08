@@ -3,16 +3,57 @@ package com.hengxin.aioa.proto
 /** 群里 @ 候选的种类; 分组顺序即声明顺序。 */
 enum class MentionKind { All, Cloud, Local, Member }
 
+// 三种 Agent (#534), 照 protocol/src/v1/agent-kinds.ts 的 AGENT_KINDS 一张表移植; 改说法或加种类只动这里, 单测逐字核对协议
+enum class AgentFamily(val wire: String, val label: String, val line: String) {
+    LOCAL("local", AgentKinds.LOCAL, "你电脑上的 Claude Code, Codex 等"),
+    CLOUD("cloud", AgentKinds.CLOUD, "云端容器里的个人助理, 发消息指挥它"),
+}
+
+enum class CloudMode(val wire: String, val tab: String) {
+    USER("user", "用户触发"),
+    POLL("poll", "定时巡群"),
+}
+
+/** token: 拿外接令牌 (hxc_), 否则拿群密钥 (hxk_); perms 是这种 Agent 的权限上限 (CtxPerm 的 wire)。 */
+enum class AgentKind(val wire: String, val family: AgentFamily, val mode: CloudMode?, val line: String, val token: Boolean, val perms: List<String>) {
+    LOCAL("local", AgentFamily.LOCAL, null, "被 @ 时干活, 用你电脑上的命令行", true, listOf("read", "listen", "send")),
+    CLOUD_USER("cloud-user", AgentFamily.CLOUD, CloudMode.USER, "临时帮你干一件事, 用完就失效", true, listOf("read", "listen", "send")),
+    CLOUD_POLL("cloud-poll", AgentFamily.CLOUD, CloudMode.POLL, "长期定时看群, 自己接活处理", false, listOf("read", "send"));
+
+    /** "本地 Agent" / "云 Agent · 用户触发" (同协议 kindTitle)。 */
+    val title: String get() = mode?.let { "${family.label} · ${it.tab}" } ?: family.label
+
+    companion object {
+        fun of(wire: String?): AgentKind? = entries.firstOrNull { it.wire == wire }
+        fun cloud(m: CloudMode): AgentKind = if (m == CloudMode.USER) CLOUD_USER else CLOUD_POLL
+    }
+}
+
+/** 本地 Agent 接的哪个产品 (协议 CtxProduct): 接入窗口不再选, 网页指引让 Agent 自己按 ?p= 认领; 留着给协议核对与旧数据。 */
+enum class CtxProduct(val wire: String, val title: String, val hint: String) {
+    CLAUDE("claude", "Claude Code", "Anthropic 的命令行编程 Agent"),
+    CODEX("codex", "Codex", "OpenAI 的命令行编程 Agent"),
+    DSH("dsh", "DSH", "DeepSeek Harness"),
+    OMP("omp", "OMP", "oh-my-pi, pi 的分支"),
+    OTHER("other", "其他 Agent", "能跑命令行的任意 Agent");
+
+    companion object {
+        val DEFAULT = OTHER
+    }
+}
+
 /**
- * Agent 的两种接入 (#399, 主人 2026-12-05 定名, 与 Web ui/chat/agent-kinds.ts 同词): 云 Agent 是 Agent 助理模式, 群主用群密钥接入 (长期 key, chat-agent/next);
- * 本地 Agent 是成员在自己电脑上跑的 Codex, Claude Code 等, 用自己颁发的外接令牌 (临时令牌, hxaioa ctx listen)。令牌页仍叫 "外接令牌"。
+ * 两种叫法 (#399 #534, 与 Web ui/chat/agent-kinds.ts 同词): 本地 Agent 是成员电脑上的 Codex, Claude Code 等; 云 Agent 是云端的个人助理,
+ * 用户触发的拿外接令牌, 定时巡群的拿群密钥。令牌页仍叫 "外接令牌"。
  */
 object AgentKinds {
     const val CLOUD = "云 Agent"
     const val LOCAL = "本地 Agent"
     const val MEMBERS = "成员"
     const val CLOUD_NOTE = "群主接入"
-    const val MY_LOCAL = "我的$LOCAL"
+    // 群资料里读这个群的外接 Agent (本地 Agent 与用户触发的云 Agent) 一段, 同 Web BOTS_TITLE / BOTS_EMPTY
+    const val BOTS_TITLE = "读这个群的 Agent"
+    const val BOTS_EMPTY = "还没有, 在群成员的 + 里接入"
 
     /** @ 选择的组头: 全体不画组头 (空串)。 */
     fun label(kind: MentionKind): String = when (kind) {
@@ -25,16 +66,13 @@ object AgentKinds {
     /** 本地 Agent 那一行的备注: 组头已写种类, 只写谁颁发。 */
     fun issuedBy(issuer: String): String = "$issuer 颁发"
 
-    /** 消息上的身份标: "本地 Agent · 小明的"; 令牌没了认不出颁发人时只写种类。 */
-    fun localTag(owner: String?): String = owner?.let { "$LOCAL · ${it}的" } ?: LOCAL
-
-    /** 群顶的一行: "小明的助手 (本地 Agent, 小明 颁发), 小红的 Codex (本地 Agent, 小红 颁发) 在读"; 没有就是 null。 */
-    fun readersLine(bots: List<Pair<String, String>>): String? =
-        bots.takeIf { it.isNotEmpty() }?.joinToString(", ") { (name, issuer) -> "$name ($LOCAL, ${issuedBy(issuer)})" }?.let { "$it 在读" }
-
-    /** 群资料 "我的本地 Agent" 一行的说明 (同 Web myExtLine): 我颁发的在读这个群就列名字; bots 是 (显示名, 颁发者 uid)。 */
-    fun myLine(bots: List<Pair<String, String>>, me: String?): String {
-        val mine = bots.filter { me != null && it.second == me }.map { it.first }
-        return if (mine.isNotEmpty()) "${mine.joinToString(", ")} 在读这个群" else "颁发外接令牌, 让 Codex, Claude Code 读这个群, 被 @ 时回帖"
+    /** 外接令牌发的消息上的身份标: "本地 Agent · 小明的" / "云 Agent · 小明的" (用户触发); 认不出颁发人时只写种类。 */
+    fun botTag(kind: AgentKind?, owner: String?): String {
+        val label = (kind ?: AgentKind.LOCAL).family.label
+        return owner?.let { "$label · ${it}的" } ?: label
     }
+
+    /** 群顶的一行: "小明的助手 (本地 Agent, 小明 颁发), 小红的 Hark (云 Agent, 小红 颁发) 在读"; 没有就是 null。bots 是 (显示名, 种类, 颁发人)。 */
+    fun readersLine(bots: List<Triple<String, AgentKind, String>>): String? =
+        bots.takeIf { it.isNotEmpty() }?.joinToString(", ") { (name, kind, issuer) -> "$name (${kind.family.label}, ${issuedBy(issuer)})" }?.let { "$it 在读" }
 }

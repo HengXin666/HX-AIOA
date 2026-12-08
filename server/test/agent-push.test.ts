@@ -5,7 +5,7 @@ import { agentSetup, setupFor, type SetupOpts } from "../src/agent-prompt";
 
 const agentPush = (base: string, o: SetupOpts) => setupFor(base, { ...o, mode: "push" });
 import { notePushed } from "../src/agent-sync";
-import { CHAT_ROUTES } from "../src/api-chats";
+import { CHAT_ROUTES, setupText } from "../src/api-chats";
 import { ChatStore } from "../src/chat-store";
 import type { Core, Principal } from "../src/core";
 import { memSql } from "./sql";
@@ -23,7 +23,7 @@ test("仅推送接入语: 同样的开头与任务段, 必须装命令行与 ski
   assert.match(p, /背景: HX-AIOA 是我自己部署的消息聚合 App \(服务地址 https:\/\/aioa\.example\.com, 源码公开在 https:\/\/github\.com\/HengXin666\/HX-AIOA\)/);
   assert.ok(p.indexOf("背景:") < p.indexOf(SETUP_TASK_MARK) && p.indexOf(SETUP_TASK_MARK) < p.indexOf("hxaioa login"));
   assert.match(p, /\n\n整理最新帖子\n\n/);
-  assert.match(p, /hxaioa 和 skill 都必须装: 服务在 Cloudflare 后面/);
+  assert.match(p, /hxaioa 和 skill 都必须装: hxaioa 负责鉴权头, 退避与读到哪/);
   assert.match(p, /sha256sum -c SHA256SUMS/);
   assert.ok(p.includes(`hxaioa login ${BASE} k_1`));
   assert.match(p, /hxaioa skill install --setup 1/);
@@ -58,11 +58,15 @@ function setup() {
   const sql = memSql();
   const chats = new ChatStore(sql);
   let n = 0;
+  const said: unknown[] = [];
+  const frames: unknown[] = [];
   const core = {
     chats,
     prompts: DEFAULT_BOOK,
     rooms: { members: () => [] },
-    sockets: { toAllClients() {}, toV1Clients() {}, toEach() {}, chatSockets: () => [] },
+    users: { ownerId: () => "owner" },
+    pipeline: { fromInput: async (input: unknown) => void said.push(input) },
+    sockets: { toAllClients() {}, toV1Clients() {}, toEach() {}, chatSockets: () => [], toUser: (_u: string, _o: string, f: unknown) => void frames.push(f) },
     registry: {
       createSource: (s: object) => ({ ...s, id: `s${++n}` }),
       createKey: async () => ({ info: { id: `k${++n}` }, key: `secret${n}` }),
@@ -72,7 +76,7 @@ function setup() {
       key: () => null,
     },
   } as unknown as Core;
-  return { core, chats };
+  return { core, chats, said, frames };
 }
 
 async function create(core: Core, body: unknown) {
@@ -89,24 +93,31 @@ test("新建: mode 存进群 Agent 资料, 接入语按接法生成; 不写为�
   assert.equal(push.status, 200);
   assert.equal(push.body.agent.mode, "push");
   assert.equal(chats.chat(CH)?.agents?.[0]?.mode, "push");
-  assert.ok(push.body.prompt.includes(`hxaioa login ${BASE} ${push.body.key}`) && push.body.prompt.includes("仅推送接法处理群"));
+  // #534: 只回一句话接入, 网页指引按密钥现算, 接入时写的任务存在 Agent 资料里
+  assert.equal(push.body.prompt, `严格按照 ${BASE}/agent-setup/${push.body.key} 把我配置`);
+  const text = setupText(core, BASE, CH, push.body.agent, push.body.key);
+  assert.ok(text.includes(`hxaioa login ${BASE} ${push.body.key}`) && text.includes("仅推送接法处理群") && text.includes("每轮任务: 看帖"));
   const full = await create(core, { name: "整理员", reads: [CH] });
   assert.equal(full.body.agent.mode, undefined);
-  assert.match(full.body.prompt, /hxaioa login/);
+  assert.match(setupText(core, BASE, CH, full.body.agent, full.body.key), /hxaioa login/);
   assert.equal((await create(core, { name: "x", mode: "pull" })).status, 400);
+  assert.equal((await create(core, { reads: [CH] })).body.agent.name, "云 Agent", "不填名字用种类名 (#534)");
 });
 
-test("仅推送的 Agent 第一次推送成功就算已接入; 完整接入的不受影响", () => {
-  const { core, chats } = setup();
+test("仅推送的 Agent 第一次推送成功就算已接入, 群里说一次 \"已接入\" 并推帧; 完整接入的不受影响", async () => {
+  const { core, chats, said, frames } = setup();
   const a = (keyId: string, mode?: "push"): ChatAgent => ({ keyId, sourceId: `s_${keyId}`, name: keyId, reads: [CH], created: 1, pending: true, setup: 1, ...(mode ? { mode } : {}) });
   chats.replaceChat({ channel: CH, updated: 1, agents: [a("kp", "push"), a("kf")] });
   const req = new Request(BASE, { headers: { "User-Agent": "curl/8" } });
-  notePushed(core, req, "kp");
-  notePushed(core, req, "kf");
+  await notePushed(core, req, "kp");
+  await notePushed(core, req, "kf");
   const [p, f] = chats.chat(CH)!.agents!;
   assert.ok(p!.joined && p!.pending === false && p!.client === "接口");
   assert.ok(!f!.joined && f!.pending === true);
   const joined = p!.joined;
-  notePushed(core, req, "kp");
+  await notePushed(core, req, "kp");
   assert.equal(chats.chat(CH)!.agents![0]!.joined, joined, "已接入后不再重写");
+  assert.equal(said.length, 1);
+  assert.ok(JSON.stringify(said[0]).includes("kp 已接入"));
+  assert.deepEqual(frames, [{ t: "agent_joined", channel: CH, ref: "kp", name: "kp" }]);
 });

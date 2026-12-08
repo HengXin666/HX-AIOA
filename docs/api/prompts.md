@@ -12,18 +12,19 @@
 
 ## 2. 文档与写法
 
-按场景分组 (`群 Agent`, `外接令牌机器人`, `提示与报错`, `客户端`, `探针`), 每条是一份从头读到尾的完整文档:
+按场景分组 (`云 Agent · 定时巡群`, `本地 Agent 与云 Agent · 用户触发`, `提示与报错`, `客户端`, `探针`), 每条是一份从头读到尾的完整文档:
 
 | id | 标题 | 场景 |
 | --- | --- | --- |
-| `setup-new` / `setup-again` | 接入语: 新接入 / 重新设置 | 群 Agent |
-| `push-setup-new` / `push-setup-again` | 仅推送接入语: 新接入 / 重新设置 | 群 Agent |
-| `guide` | 专属指令 (老接法) | 群 Agent |
-| `feed-format` | 信息流推送格式 | 群 Agent |
-| `plugin-task` | 插件任务 (含待办接口) | 群 Agent |
-| `todo-mcp` | 待办 MCP 工具说明 (分节) | 群 Agent |
-| `ctx-grant` | 其他 Agent 接入语 (不传产品时也用它) | 外接令牌机器人 |
-| `ctx-connect-claude` / `ctx-connect-codex` / `ctx-connect-dsh` / `ctx-connect-omp` / `ctx-connect-hark` | Claude Code / Codex / DSH / OMP / Hark 接入语: 按颁发时选的产品 (#413); 变量与 `ctx-grant` 同, 另有 scope (范围的中文说明) | 外接令牌机器人 |
+| `setup-new` / `setup-again` | 接入语: 新接入 / 重新设置 | 定时巡群 |
+| `push-setup-new` / `push-setup-again` | 仅推送接入语: 新接入 / 重新设置 | 定时巡群 |
+| `guide` | 专属指令 (老接法) | 定时巡群 |
+| `feed-format` | 信息流推送格式 | 定时巡群 |
+| `plugin-task` | 插件任务 (含待办接口) | 定时巡群 |
+| `todo-mcp` | 待办 MCP 工具说明 (分节) | 定时巡群 |
+| `ctx-grant` | 其他 Agent 接入语 (不传产品时也用它) | 本地 Agent 与用户触发 |
+| `ctx-connect-claude` / `ctx-connect-codex` / `ctx-connect-dsh` / `ctx-connect-omp` | Claude Code / Codex / DSH / OMP 接入语: 本地 Agent 按选的产品 (#413); 变量与 `ctx-grant` 同, 另有 scope (范围的中文说明) | 本地 Agent 与用户触发 |
+| `cloud-user` | 云 Agent 用户触发: 网页指引 (#534); 变量与 `ctx-grant` 同 | 本地 Agent 与用户触发 |
 | `group-notices` | 群里的系统消息 (分节: stale, acked, major, core-changes, core-missing) | 提示与报错 |
 | `api-errors` | 接口报错 (分节: conflict, expired, feed) | 提示与报错 |
 | `task-templates` | 接入向导: 默认任务 (分节: answer, todo, digest, watch; 节标题是按钮名) | 客户端 |
@@ -48,11 +49,11 @@
 | DELETE | `/api/v1/prompts/{id}` | 恢复默认, 返回 `{ item }`; id 已不在注册表时只清掉那条失效的覆盖, 返回 `{ ok: true }` |
 | GET | `/api/v1/client-prompts` | `ClientPrompts`: `{ tasks: [{ key, label, task }], issue, marks: { mark, fill, keep } }`。`tasks` 是 `task-templates` 生效正文逐节拆开, `issue` 是 `issue-session` 未代入的生效正文 (Web 用 `renderPrompt` 代入), `marks` 是接入语任务段的标题与两种占位 (客户端据此给复制前的提示) |
 | GET | `/api/v1/probe-prompts` | `ProbePrompts`: `{ [提示词 id]: { [节名]: 未代入的生效正文 } }`, 只有探针组。给主账号与带 `probe:agent` 的探针 key; 探针每次连上 Hub 时用自己的 key (`AIOA_TOKEN`) 取一次, 代入 `{{变量}}` 后发给 Agent |
-| GET | `/api/v1/prompt-assembled` | 拼好的全文 `AssembledPrompt`; 不带参数是示例信息流群, `?channel=&key=` 是真实的群 Agent, `?plugin=` 是示例群加已装插件 |
+| GET | `/api/v1/prompt-assembled` | 拼好的全文 `AssembledPrompt`; 不带参数是示例信息流群, `?channel=&key=` 是真实的定时巡群的云 Agent, `?plugin=` 是示例群加已装插件 |
 
 - `PromptItem`: `{ def, default, override?, effective, preview }`。`def` 是 `{ id, title, group, reader, vars, sections?, gate? }`, `effective` 是生效正文 (覆盖或默认), `preview` 是代入示例值的结果。
 - `PromptStale`: `{ id, override, reason }`。注册表里已没有这个 id, 或覆盖与现在的变量或分节对不上时, 覆盖不生效 (用默认), 在这里列出原因, 不会悄悄消失。
-- `AssembledPrompt`: `{ label, sample, guide, setup, parts, targets, plugins }`。`guide` 是专属指令全文 (含信息流推送格式与插件任务), `setup` 是重新设置用的接入语 (不含密钥), `parts` 是用到的文档与插件自带的 `prompt.md` (`{ kind: "plugin", id, name, source, text }`), `targets` 是可选的真实群 Agent, `plugins` 是带提示词的已装插件。
+- `AssembledPrompt`: `{ label, sample, guide, setup, parts, targets, plugins }`。`guide` 是专属指令全文 (含信息流推送格式与插件任务), `setup` 是重新设置用的接入语 (不含密钥), `parts` 是用到的文档与插件自带的 `prompt.md` (`{ kind: "plugin", id, name, source, text }`), `targets` 是可选的真实定时巡群的云 Agent, `plugins` 是带提示词的已装插件。
 
 错误统一为 `{"error": "中文说明", "code": "..."}`:
 
@@ -60,11 +61,11 @@
 | --- | --- | --- |
 | 400 | `bad_request` | 缺 `text`, 或校验不过 (如 `未知变量: {{oops}}; 可用: ...`, `缺少必填变量: {{key}}`, `有 {{#if}} 没有闭合`, `缺少节: acked`) |
 | 403 | `forbidden` | 不是主账号 |
-| 404 | `not_found` | 没有这个提示词, 群 Agent 或插件 |
+| 404 | `not_found` | 没有这个提示词, Agent 或插件 |
 
 ## 4. 生效
 
 - 改动立刻生效, 不用部署。每次保存或恢复默认都向主账号的 v1 连接广播 `{ "t": "prompts", "item": PromptItem }`。
-- 专属指令的版本是正文的哈希: 覆盖改变了某个群 Agent 的专属指令, 版本就变, 已有的 `guide` 帧, 群里的 "专属指令已更新" 与 `hxaioa guide --ack` 让它重新拉取。接口写成功后服务端马上重算一遍全部 Agent。
+- 专属指令的版本是正文的哈希: 覆盖改变了某个定时巡群的云 Agent 的专属指令, 版本就变, 已有的 `guide` 帧, 群里的 "专属指令已更新" 与 `hxaioa guide --ack` 让它重新拉取。接口写成功后服务端马上重算一遍全部 Agent。
 - 接入语没有版本: 改了之后, 主人重新复制接入语发给 Agent 才用上。
 - 探针组: 探针下次连上 Hub (启动, 断线重连, 远程更新) 时取到。探针自带一份默认 (`tools/probe-agent-prompts-default.mjs`, `pnpm run gen:prompts` 从同一批 `.md` 生成), 连不上 Hub 或取不到 (旧服务端 404, key 缺 `probe:agent`) 时用手上的 (上次取到的或自带的)。

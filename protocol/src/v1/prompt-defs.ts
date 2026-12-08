@@ -1,8 +1,8 @@
 import type { PromptDefIn, PromptSection, PromptVar } from "./prompts";
 
 // 提示词注册表的条目, 按业务场景分组 (docs/features/prompts.md); 变量写 {{变量}}, 条件写 {{#if 变量}}...{{/if}}, sample 是页面预览用的示例值
-const GROUP = "群 Agent";
-const BOT = "外接令牌机器人";
+const GROUP = "云 Agent · 定时巡群";
+const BOT = "本地 Agent 与云 Agent · 用户触发";
 const NOTE = "提示与报错";
 const CLIENT = "客户端";
 const PROBE = "探针";
@@ -37,7 +37,7 @@ const R_PROBE = "Agent GUI 探针替主人发给本机编程 Agent; 探针连上
 const FROM = v("from", "之前的 Agent", "Codex");
 const KIND = v("kind", "附件种类: 图片, 音频或文件", "图片");
 const FILE_NAME = v("name", "附件名", "截图.png");
-const R_CTX = "外接 @ 机器人: 主人颁发外接令牌时先选产品, 复制给它一次; 之后被 @ 只收触发包 (数据, 不是提示词)";
+const R_CTX = "本地 Agent: 群里接入时先选产品, 它打开一句话接入里的网页指引读到这份; 之后被 @ 只收触发包 (数据, 不是提示词)";
 const CTX_VARS = [
   v("name", "机器人名字", "小助手"),
   BASE,
@@ -51,7 +51,7 @@ const CTX_VARS = [
 ];
 
 export const PROMPT_DEFS = [
-  { id: "setup-new", title: "接入语: 新接入", group: GROUP, reader: `新建群 Agent, 轮换密钥, 装插件时; ${R_COPY}`, gate: true, vars: [...COMMON, KEY, MARK, FILL, TASK, PLUGIN, PLUGIN_TASK, WHERE] },
+  { id: "setup-new", title: "接入语: 新接入", group: GROUP, reader: `新建定时巡群的云 Agent, 轮换密钥, 装插件时; 网页指引里给它`, gate: true, vars: [...COMMON, KEY, MARK, FILL, TASK, PLUGIN, PLUGIN_TASK, WHERE] },
   { id: "setup-again", title: "接入语: 重新设置", group: GROUP, reader: `App 的 "复制接入语" (不换密钥); ${R_COPY}`, gate: true, vars: [...COMMON, KEEP, TASK, PLUGIN, PLUGIN_TASK, WHERE] },
   { id: "push-setup-new", title: "仅推送接入语: 新接入", group: GROUP, reader: `仅推送接法 (#168) 新建或轮换密钥时; ${R_COPY}`, gate: true, vars: [...COMMON, KEY, MARK, FILL, TASK, PUSH_DOC, FEED] },
   { id: "push-setup-again", title: "仅推送接入语: 重新设置", group: GROUP, reader: `仅推送接法的 "复制接入语"; ${R_COPY}`, gate: true, vars: [...COMMON, KEEP, TASK, PUSH_DOC, FEED] },
@@ -59,7 +59,7 @@ export const PROMPT_DEFS = [
     id: "guide",
     title: "专属指令",
     group: GROUP,
-    reader: "没装 skill 的老群 Agent, 每轮 hxaioa guide --ack 拉取; 信息流群拼上推送格式, 插件群拼上插件任务",
+    reader: "没装 skill 的老云 Agent, 每轮 hxaioa guide --ack 拉取; 信息流群拼上推送格式, 插件群拼上插件任务",
     vars: [
       v("version", "指令版本 (正文的哈希, 正文一变就变, Agent 据此重新拉取)", "1a2b3c4d"),
       NAME,
@@ -83,7 +83,7 @@ export const PROMPT_DEFS = [
     id: "plugin-task",
     title: "插件任务",
     group: GROUP,
-    reader: "插件群的老群 Agent, 拼进专属指令; 主人在插件详情里看到的任务提示词",
+    reader: "插件群的老云 Agent, 拼进专属指令; 主人在插件详情里看到的任务提示词",
     vars: [
       v("name", "插件名", "点子待办"),
       v("body", "插件自带的 prompt.md (插件所有, 这里改不了)", "...", true),
@@ -111,7 +111,7 @@ export const PROMPT_DEFS = [
   { id: "ctx-connect-codex", title: "Codex 接入语", group: BOT, reader: `${R_CTX}; 选 Codex 时`, vars: CTX_VARS },
   { id: "ctx-connect-dsh", title: "DSH 接入语", group: BOT, reader: `${R_CTX}; 选 DSH 时`, vars: CTX_VARS },
   { id: "ctx-connect-omp", title: "OMP 接入语", group: BOT, reader: `${R_CTX}; 选 OMP 时`, vars: CTX_VARS },
-  { id: "ctx-connect-hark", title: "Hark 接入语", group: BOT, reader: `${R_CTX}; 选 Hark 时`, vars: CTX_VARS },
+  { id: "cloud-user", title: "云 Agent 用户触发: 网页指引", group: BOT, reader: "用户触发的云 Agent (Hark, Muse 等): 打开一句话接入里的网页指引读到这份; 临时令牌, 在自己的对话里轮询等活, 办完用 hxaioa ctx done 结束", vars: CTX_VARS },
   {
     id: "group-notices",
     title: "群里的系统消息",
@@ -119,7 +119,7 @@ export const PROMPT_DEFS = [
     reader: R_GROUP_MSG,
     vars: [],
     sections: [
-      sec("stale", "指令已更新", `${R_GROUP_MSG}: 老群 Agent 的专属指令变了`, [NAME, VERSION, GUIDE_PATH, v("ackPath", "报到接口路径", "/api/v1/chat-agent/guide/ack")]),
+      sec("stale", "指令已更新", `${R_GROUP_MSG}: 老云 Agent 的专属指令变了`, [NAME, VERSION, GUIDE_PATH, v("ackPath", "报到接口路径", "/api/v1/chat-agent/guide/ack")]),
       sec("acked", "已更新到新指令", `${R_GROUP_MSG}: Agent 报到了新版本`, [NAME, VERSION, v("client", "Agent 用的客户端", "hxaioa 0.7.0")]),
       sec("major", "大版本提醒", `${R_GROUP_MSG}: 出现新大版本时与兼容期剩 3 天时各一次`, [
         NAME,
@@ -139,10 +139,10 @@ export const PROMPT_DEFS = [
     id: "api-errors",
     title: "接口报错",
     group: NOTE,
-    reader: "群 Agent 调接口出错时的报错正文",
+    reader: "定时巡群的云 Agent 调接口出错时的报错正文",
     vars: [],
     sections: [
-      sec("conflict", "报到时版本不对 (409)", "老群 Agent 报到的版本不是最新", [VERSION, GUIDE_PATH]),
+      sec("conflict", "报到时版本不对 (409)", "老云 Agent 报到的版本不是最新", [VERSION, GUIDE_PATH]),
       sec("expired", "大版本兼容期已过 (409)", "skill 版 Agent, 兼容期过后取消息", [VERSION, v("until", "兼容截止日", "2026-12-31")]),
       sec("feed", "信息流群拒收 HTML (422)", "信息流群的 Agent 发了 HTML 卡片", [TITLE, GUIDE_PATH, v("format", "信息流推送格式全文", "## 推送格式: 信息流", true)]),
     ],

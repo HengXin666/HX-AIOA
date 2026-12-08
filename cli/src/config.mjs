@@ -71,7 +71,7 @@ export function saveHead(channel, seq) {
   writeJson(STATE, s);
 }
 
-/** 外接令牌 (#266): { profiles: { 名字: { server, token, id, name, cursor } } }, 和群 Agent 的密钥分开存。 */
+/** 外接令牌 (#266): { profiles: { 名字: { server, token, id, name, cursor } } }, 和定时巡群云 Agent 的群密钥分开存。 */
 export const loadCtx = () => readJson(CTX);
 export const saveCtx = (c) => writeJson(CTX, c);
 export const ctxPath = CTX;

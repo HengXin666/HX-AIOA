@@ -9,9 +9,9 @@ import type { ChatView } from "./mail";
 
 export const CORE_SKILL = "hx-aioa";
 // 必须和 skills/hx-aioa/manifest.json 的 version 一致 (check:plugins 校验)
-export const CORE_SKILL_VERSION = "8.7";
+export const CORE_SKILL_VERSION = "8.8";
 // 接入语钉死的命令行版本: 必须与 cli/package.json, 核心 skill manifest.json 的 cli 一致 (check:plugins 校验)
-export const CLI_VERSION = "0.7.6";
+export const CLI_VERSION = "0.7.7";
 // 官方 release (#166): 命令行 cli-v<版本>/hxaioa.mjs, skill skill-<id>-v<版本>/<id>.skill.json, 各带一份 SHA256SUMS
 export const GITHUB_BASE = "https://github.com";
 export const CLI_FILE = "hxaioa.mjs";
@@ -26,7 +26,7 @@ export const SETUP_TASK_FILL = "发出前把这一行换成你的任务";
 export const SETUP_TASK_KEEP = "原来定时任务里写的任务, 原样保留";
 // 命令行 -> 服务端, 每个请求都带: setup=1,hx-aioa@1.0,hengxin666.todo@1.0
 export const HEADER_SKILL = "X-Aioa-Skill";
-// 服务端 -> 命令行, 群 Agent 的每个响应都带: setup=1,hx-aioa@1.0,hengxin666.todo@1.0[,auto]
+// 服务端 -> 命令行, 定时巡群的云 Agent的每个响应都带: setup=1,hx-aioa@1.0,hengxin666.todo@1.0[,auto]
 export const HEADER_SKILL_WANT = "X-Aioa-Want";
 export const PATH_AGENT_NEXT = `${API_V1}/chat-agent/next`;
 export const PATH_AGENT_DONE = `${API_V1}/chat-agent/done`;

@@ -15,7 +15,7 @@ const SHOWN = 8;
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
-// 群 Agent: 一行一个, 头像用主人给发送者设的图 (与消息里一致), 只写能核对的事实 (状态, 下次运行, 上次运行), 不画进度环
+// 云 Agent: 一行一个, 头像用主人给发送者设的图 (与消息里一致), 只写能核对的事实 (状态, 下次运行, 上次运行), 不画进度环
 export function Agents() {
   useChats();
   useFaces();
