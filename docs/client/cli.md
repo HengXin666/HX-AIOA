@@ -7,7 +7,7 @@
 只从 GitHub 官方 release 拿, 钉死版本并校验 sha256 (#166)。工作流 "CLI 发版" 在 cli/ 变动时发布不可变的 `cli-v<版本>` (带 `SHA256SUMS`), 滚动的 `cli` 只留给旧安装:
 
 ```bash
-V=0.7.6
+V=0.7.7
 d=$(mktemp -d) && cd "$d"
 curl -fsSL -O https://github.com/HengXin666/HX-AIOA/releases/download/cli-v$V/hxaioa.mjs -O https://github.com/HengXin666/HX-AIOA/releases/download/cli-v$V/SHA256SUMS
 sha256sum -c SHA256SUMS   # macOS: shasum -a 256 -c SHA256SUMS
@@ -117,6 +117,7 @@ hxaioa watch --exec ./on-message.sh
 |---|---|
 | `hxaioa ctx login <服务地址> <hxc_令牌>` | 验证令牌, 存进 `~/.hxaioa/ctx.json` (权限 600), 监听游标从当前 head 开始; `--profile 名字` 存成另一档 (默认 `default`, 也可用 `HXAIOA_CTX_PROFILE`); 环境变量 `AIOA_CTX_SERVER` / `AIOA_CTX_TOKEN` 优先 |
 | `hxaioa ctx me` / `ctx rooms` | 令牌名, 范围, 权限, 到期; 范围内的群 (群 id 给下面的命令用) |
+| `hxaioa ctx done` | 办完结束 (0.7.7 起): `DELETE /api/v1/ctx/me` 吊销自己, 清掉本档登录; 用户触发的云 Agent 用的临时令牌办完就收 |
 | `hxaioa ctx read <群>` | 默认最新 50 条; `--around seq\|时间` 锚点 (含锚点本身), `--before n` / `--after n` 锚点前后各几条, `--limit n`。超了总字数时最早的被省略, stderr 提示续读命令 |
 | `hxaioa ctx thread <seq> [--around n]` | 引用链往上, 回复它的往下, 前后各 n 条 |
 | `hxaioa ctx bundle <seq>` | 展开合并转发 |
