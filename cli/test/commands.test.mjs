@@ -126,7 +126,7 @@ test("未知命令退出 1 并提示 hxaioa update; 不带参数与 help 退出 
   for (const args of [[], ["help"], ["--help"]]) {
     const h = await run(dir, "http://127.0.0.1:9", args);
     assert.equal(h.code, 0, args.join(" "));
-    assert.match(h.stdout, /HX-AIOA 群 Agent 命令行/);
+    assert.match(h.stdout, /HX-AIOA Agent 命令行/);
   }
 });
 

@@ -25,7 +25,7 @@ async function logged(handler) {
 // cid 每次随机 (#332), 见 ctx-cid.test.mjs
 const noCid = ({ cid, ...rest }) => (assert.ok(cid), rest);
 
-test("ctx login: 校验令牌, 按档存服务地址与令牌, 游标从 head 开始, 不碰群 Agent 配置", async () => {
+test("ctx login: 校验令牌, 按档存服务地址与令牌, 游标从 head 开始, 不碰群密钥配置", async () => {
   const { srv, dir } = await logged(() => undefined);
   try {
     assert.equal(srv.reqs[0].headers.authorization, `Bearer ${TOKEN}`);
