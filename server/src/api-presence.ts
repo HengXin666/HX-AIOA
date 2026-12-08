@@ -4,6 +4,7 @@ import { pushActive } from "./chat-sync";
 import { CODE_FORBIDDEN, ERR_FORBIDDEN, GET, HISTORY_MAX_LIMIT, OWNER_NAME, POST } from "./constants";
 import { type Core, type Principal, ROOM, type ReqCtx, type Route, route } from "./core";
 import { fail, json } from "./http";
+import { ownerSees } from "./room-access";
 import { type Attachment, sendFrame } from "./sockets";
 
 const READ_SCOPE = "events:read";
@@ -85,7 +86,7 @@ export function typingFrom(core: Core, att: Attachment, channel: string): void {
     return;
   }
   if (att.role !== "client") return;
-  if (att.member && !(att.uid && core.rooms.member(channel, att.uid))) return;
+  if (att.member ? !(att.uid && core.rooms.member(channel, att.uid)) : !ownerSees(core, channel)) return;
   const user = att.uid ? core.users.get(att.uid) : undefined;
   const id = att.uid ? USER_SOURCE_PREFIX + att.uid : att.device;
   core.presence.typed(channel, id, user?.display || user?.name || OWNER_NAME);

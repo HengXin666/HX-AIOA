@@ -5,7 +5,7 @@ import { OWNER, ROOM, type ReqCtx, type Route, route } from "../core";
 import { type FileRow, type FileStore, driveName } from "../files/store";
 import { canRead } from "../api-chats";
 import { fail, json, readJson } from "../http";
-import { authorOf } from "../room-access";
+import { authorOf, mustSee } from "../room-access";
 import { DriveCache } from "./cache";
 import { DriveFs } from "./client";
 import { signPass } from "./pass";
@@ -111,7 +111,7 @@ async function save(c: ReqCtx): Promise<Response> {
   return withDrive(c, async (fs, b) => {
     const row = typeof b.file === "string" ? c.core.files.row(b.file) : null;
     if (!row?.done) return fail(404, "文件不存在或还没传完", CODE_NOT_FOUND);
-    if (!c.who.owner && !canRead(c.core, c.who, row.grp)) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
+    if (!canRead(c.core, c.who, row.grp)) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
     const shown = normalizeDrivePath(b.path ?? DRIVE_SAVE_DIR);
     const dir = shown && normalizeDrivePath(`${root}${shown}`);
     if (!shown || !dir) return fail(400, "路径不合法");
@@ -137,6 +137,7 @@ const attach = (c: ReqCtx) =>
     const node = (await st.json<{ node: DriveNode }>()).node;
     if (node.kind !== "file") return fail(400, "只能发文件");
     const grp = typeof b.channel === "string" && b.channel ? b.channel : MEMO_GROUP;
+    mustSee(c.core, c.who, grp);
     const root = fs.unscoped();
     const dir = root.attachDir();
     if (!dir) return needUpload("附件目录不在网盘令牌范围内, 需要从手机上传");

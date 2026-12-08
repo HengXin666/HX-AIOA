@@ -5,12 +5,16 @@ on:
     branches: [main]
     paths:
       - "client/android/**"
+      - "design/theme.json"
+      - "tools/gen-theme.mjs"
       - "tools/release.py"
       - ".github/workflows/android.yml"
   # PR 只编译并上传 APK 产物, 不发布
   pull_request:
     paths:
       - "client/android/**"
+      - "design/theme.json"
+      - "tools/gen-theme.mjs"
       - ".github/workflows/android.yml"
   workflow_dispatch:
 
@@ -59,6 +63,12 @@ jobs:
           node-version: "22"
 
       # 头像只走 KitAvatar, 兜底只有仓库吉祥物图 (#394); 守卫先自测再扫全仓
+      # 主题令牌 (#230): design/theme.json 生成两端令牌; 生成物最新, 只指向存在的 HX-UI 变量, 端内不手写主题覆盖
+      - name: 核对主题令牌
+        run: |
+          npm ci --ignore-scripts
+          npm run check:theme
+
       - name: 头像核对
         run: |
           node --experimental-strip-types tools/check-avatars.ts --self-test

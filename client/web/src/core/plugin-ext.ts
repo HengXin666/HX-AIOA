@@ -68,21 +68,6 @@ export const settingsOf = (id: string) => api<PluginSettingsView>(fill(PATH_PLUG
 export const saveSettings = (id: string, values: Record<string, unknown>) =>
   api<PluginSettingsView>(fill(PATH_PLUGIN_SETTINGS, id), { method: "PUT", body: JSON.stringify({ values }), headers: JSON_HEADERS });
 
-// core.theme.base 的颜色令牌 (与安卓 AioaColors 同名) -> HX-UI 的 CSS 变量
-export const THEME_VARS: Record<string, string[]> = {
-  background: ["--background"],
-  surface: ["--card", "--popover"],
-  surfaceAlt: ["--muted", "--secondary"],
-  border: ["--border"],
-  text: ["--foreground", "--card-foreground"],
-  textSecondary: ["--muted-foreground"],
-  accent: ["--primary", "--brand"],
-  onAccent: ["--primary-foreground"],
-  success: ["--success"],
-  warning: ["--warning"],
-  danger: ["--destructive"],
-};
-
 // core.chat.renderer 的时间显示方式: 小型订阅源, 消息行 (memo 组件) 订阅它, 切换后已显示的消息也立刻刷新
 let absoluteTime = false;
 const timeSubs = new Set<() => void>();

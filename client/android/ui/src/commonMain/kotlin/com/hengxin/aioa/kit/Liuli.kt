@@ -67,14 +67,10 @@ enum class LiuliWeight(val alpha: Float, val blurPx: Float) {
     Search(SEARCH_ALPHA, SEARCH_BLUR_PX),
 }
 
-/** 琉璃的色值: 暗色调兜底 (liuli.css 深色 --ll-acrylic 30,37,48), 无壁纸时的底, 没有取色时的主色与第三色 (#255 §4 示例)。 */
+/** 琉璃的常量; 色值 (底, 暗色调, 默认主色与第三色) 在 design/theme.json 的 LiuliColor。 */
 object Liuli {
-    val base = Color(0xFF0B0B0B)
-    val tint = Color(0xFF1E2530)
     // HxButton 次要键的描边; 玻璃本身不描边 (layout.css 27 --ll-card-border: none)
     val edge = Color.White.copy(alpha = 0.12f)
-    val primary = Color(0xFF5ED3C3)
-    val tertiary = Color(0xFFF2B866)
     // liuli.css --ll-noise: feFuncA slope 0.045
     const val NOISE = 0.045f
     // --ll-material-blur 的饱和: 主题 1.6, 底变薄后提到 1.8
@@ -113,7 +109,7 @@ object Liuli {
     const val WALL_SIDEBAR = 0.35f
 
     /** 不透明的亚克力色 (退化用): 暗色调按这一档的透明度叠在底上。 */
-    fun opaque(weight: LiuliWeight, tint: Color = Liuli.tint): Color = tint.copy(alpha = weight.alpha).compositeOver(base)
+    fun opaque(weight: LiuliWeight, tint: Color = LiuliColor.tint): Color = tint.copy(alpha = weight.alpha).compositeOver(LiuliColor.base)
 }
 
 /** 系统 "减少动画" (安卓开发者选项动画缩放为 0): 动效直接落到终态 (motion.css prefers-reduced-motion)。App 根上提供。 */
@@ -151,7 +147,7 @@ fun Modifier.liuli(shape: Shape, weight: LiuliWeight = LiuliWeight.Standard, bac
             HazeBlurStyle {
                 blurRadius(cssBlur(weight.blurPx))
                 noiseFactor(Liuli.NOISE)
-                backgroundColor(Liuli.base)
+                backgroundColor(LiuliColor.base)
                 colorEffects(listOf(HazeColorEffect.colorFilter(saturation(Liuli.SATURATION)), HazeColorEffect.tint(tint.copy(alpha = alpha))))
                 fallbackColorEffect(HazeColorEffect.tint(Liuli.opaque(weight, tint)))
             }

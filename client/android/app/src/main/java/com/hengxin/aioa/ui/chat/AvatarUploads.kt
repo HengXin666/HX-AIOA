@@ -17,10 +17,11 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.R
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.AppleType
 import com.hengxin.aioa.kit.Liuli
-import com.hengxin.aioa.kit.GeneratedTokens
 import com.hengxin.aioa.net.ApiFailure
 import com.hengxin.aioa.net.ErrKind
 import com.hengxin.aioa.net.TransferService
@@ -116,6 +117,6 @@ fun UploadingAvatar(job: AvatarJob?, size: Dp, modifier: Modifier = Modifier, av
         } else {
             CircularProgressIndicator({ job.progress }, Modifier.size(size), color = ON_SCRIM, strokeWidth = RING, trackColor = track)
         }
-        Text("${(job.progress * PCT_SCALE).toInt()}%", color = ON_SCRIM, fontSize = GeneratedTokens.FontSize.xs, fontWeight = FontWeight.SemiBold)
+        Text("${(job.progress * PCT_SCALE).toInt()}%", color = ON_SCRIM, fontSize = AppleType.CAPTION1.sp, fontWeight = FontWeight.SemiBold)
     }
 }

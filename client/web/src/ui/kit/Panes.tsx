@@ -39,9 +39,9 @@ export function TwoPane({ layout, list, detail, aside, showDetail, listWidth = 3
   if (layout === "narrow") return <div className="flex h-full min-h-0 w-full flex-col">{showDetail ? detail : list}</div>;
   return (
     <div className="flex h-full min-h-0 w-full">
-      <section style={{ width: width ?? listWidth }} className="relative flex shrink-0 flex-col border-r border-border">
+      <section style={{ width: width ?? listWidth }} className="relative flex shrink-0 flex-col border-r border-sem-border">
         {list}
-        {resize && <div role="separator" aria-orientation="vertical" aria-label="拖动调整列表宽度, 双击复原" title="拖动调整宽度, 双击复原" onPointerDown={drag} onDoubleClick={reset} className="absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize transition-colors hover:bg-border" />}
+        {resize && <div role="separator" aria-orientation="vertical" aria-label="拖动调整列表宽度, 双击复原" title="拖动调整宽度, 双击复原" onPointerDown={drag} onDoubleClick={reset} className="absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize transition-colors hover:bg-sem-border" />}
       </section>
       <div className="flex min-w-0 flex-1 flex-col">{detail}</div>
       {aside}
@@ -52,15 +52,15 @@ export function TwoPane({ layout, list, detail, aside, showDetail, listWidth = 3
 // 页头: 手机子页带返回; 电脑详情栏的返回只在多层时出现
 export function PageHeader({ title, sub, back, actions }: { title: ReactNode; sub?: ReactNode; back?: () => void; actions?: ReactNode }) {
   return (
-    <header className="flex min-h-12 items-center gap-2 border-b border-border px-3 py-2">
+    <header className="flex min-h-12 items-center gap-2 border-b border-sem-border px-3 py-2">
       {back && (
         <Button size="icon-sm" variant="ghost" aria-label="返回" onClick={back}>
           <ArrowLeft />
         </Button>
       )}
       <div className="min-w-0 flex-1">
-        <h2 className="truncate text-base font-semibold text-foreground">{title}</h2>
-        {sub && <p className="truncate text-xs text-muted-foreground">{sub}</p>}
+        <h2 className="truncate text-base font-semibold text-sem-text">{title}</h2>
+        {sub && <p className="truncate text-xs text-sem-text-muted">{sub}</p>}
       </div>
       {actions && <div className="flex shrink-0 items-center gap-1">{actions}</div>}
     </header>
@@ -68,5 +68,5 @@ export function PageHeader({ title, sub, back, actions }: { title: ReactNode; su
 }
 
 export function EmptyState({ children }: { children: ReactNode }) {
-  return <div className="flex flex-1 items-center justify-center p-6 text-center text-sm text-muted-foreground">{children}</div>;
+  return <div className="flex flex-1 items-center justify-center p-6 text-center text-sm text-sem-text-muted">{children}</div>;
 }

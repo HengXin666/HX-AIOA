@@ -19,9 +19,9 @@
 
 ## 2. 令牌
 
-来源: HX-UI `next/src/styles/theme.css` (OKLCH), 换算成 sRGB 写进 `design/tokens.json`, 再 `npm run gen:tokens` 生成 `GeneratedTokens.kt`。
+两端的颜色令牌现在由 `design/theme.json` 经 `npm run gen:theme` 生成 (#230)。下表是调研时 HX-UI `next/src/styles/theme.css` (OKLCH) 与当时安卓令牌的对照。
 
-| 令牌 | 浅色 | 深色 | 现状 (design/tokens.json) |
+| 令牌 | 浅色 | 深色 | 调研时 (旧 design/tokens.json) |
 | --- | --- | --- | --- |
 | background | #FDFDFD | #090A0C | #FFFFFF / #212121 |
 | card | #FFFFFF | #111114 | 无 (surface 兼任) |

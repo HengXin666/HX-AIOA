@@ -1,7 +1,9 @@
 // hxaioa ctx listen 走 WS (#321): 重连, 去重, 吊销, 超时, --poll, 处理中
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { pathToFileURL } from "node:url";
 import { fakeServer, home, readJsonFile, run } from "./helpers.mjs";
 
 const CTX = "/api/v1/ctx";
@@ -162,6 +164,33 @@ test("ctx listen --poll: 吊销放掉长轮询后下一次 401, 退出 1", async
     assert.equal(r.code, 1, r.stderr);
     assert.match(r.stderr, /外接令牌无效或已过期/);
     assert.ok(spent < QUICK_EXIT_MS + 1000, `用了 ${spent} ms`);
+  } finally {
+    await srv.close();
+  }
+});
+
+// 拿不到底层 socket (undici 诊断通道变了) 时, 客户端无法自己拆掉连接
+const NO_TAP = `import dc from "node:diagnostics_channel";\ndc.subscribe = () => {};\n`;
+
+test("ctx listen: 交出触发后服务端不回关闭帧也不关 TCP, 底层 socket 拆不掉, 进程照样立刻退出", async () => {
+  const { srv, dir } = await setup(
+    () => undefined,
+    (socket, _n, s) => {
+      socket.removeAllListeners("data");
+      socket.on("data", () => {});
+      s.push(trigger(PACKET));
+    },
+  );
+  const preload = join(dir, "no-tap.mjs");
+  writeFileSync(preload, NO_TAP);
+  try {
+    const t0 = Date.now();
+    const r = await run(dir, srv.base, ["ctx", "listen", "--json"], { NODE_OPTIONS: `--import=${pathToFileURL(preload).href}` });
+    const spent = Date.now() - t0;
+    assert.equal(r.code, 0, r.stderr);
+    assert.equal(JSON.parse(r.stdout).cursor, 4512);
+    assert.equal(cursorOf(dir), 4512);
+    assert.ok(spent < QUICK_EXIT_MS, `用了 ${spent} ms`);
   } finally {
     await srv.close();
   }

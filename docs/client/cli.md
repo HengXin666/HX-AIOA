@@ -7,7 +7,7 @@
 只从 GitHub 官方 release 拿, 钉死版本并校验 sha256 (#166)。工作流 "CLI 发版" 在 cli/ 变动时发布不可变的 `cli-v<版本>` (带 `SHA256SUMS`), 滚动的 `cli` 只留给旧安装:
 
 ```bash
-V=0.7.5
+V=0.7.6
 d=$(mktemp -d) && cd "$d"
 curl -fsSL -O https://github.com/HengXin666/HX-AIOA/releases/download/cli-v$V/hxaioa.mjs -O https://github.com/HengXin666/HX-AIOA/releases/download/cli-v$V/SHA256SUMS
 sha256sum -c SHA256SUMS   # macOS: shasum -a 256 -c SHA256SUMS
@@ -21,6 +21,8 @@ mkdir -p ~/.local/bin && install -m 755 hxaioa.mjs ~/.local/bin/hxaioa
 请求超时 (0.7.4 起): 每次请求最多等 15 秒, 超时按连不上处理, 走同一套指数退避重试 (`ctx send` 沿用同一个 `cid`, 重发不会多发); 长轮询 (`ctx listen --poll` 及其 `wait`) 按服务端挂起时长再加 15 秒; WS 不受影响。环境变量 `HXAIOA_TIMEOUT_MS` 可改这 15 秒。
 
 收到关闭帧即断开 (0.7.5 起): `ctx listen` 走 WS 时, 服务端发了关闭帧 (如吊销令牌的 4401) 却迟迟不关 TCP, 也会在约 0.2 秒内按关闭码处理: 4401 退出 1, 其它按退避重连; 底层连接一并拆掉, 进程能正常退出。
+
+结束即退出 (0.7.6 起): `ctx listen` 交出触发, 到点或出错后, 刷完输出就退出进程, 拆不掉的半开连接或残留定时器不会让它挂着。
 
 ## 配置
 

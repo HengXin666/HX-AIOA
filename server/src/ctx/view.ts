@@ -18,6 +18,7 @@ import {
 } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import { json } from "../http";
+import { cardRefOk } from "../room-access";
 import { groupOf } from "../store";
 import { ctxSees } from "./access";
 import { CTX_MAX_CHARS_CAP, TEXT_PLAIN } from "./constants";
@@ -86,7 +87,7 @@ export class CtxReader {
     }
     const refs = ev.kind === "event" ? ev.data.bundle?.refs : undefined;
     if (out.bundle && refs) {
-      const kept = this.core.store.bySeqs(refs).map((x) => this.norm(x)).filter((x): x is CtxMsg => !!x);
+      const kept = this.core.store.bySeqs(refs).filter(cardRefOk(this.core, ev)).map((x) => this.norm(x)).filter((x): x is CtxMsg => !!x);
       out.bundle = { ...out.bundle, count: kept.length, head: kept.slice(0, BUNDLE_HEAD).map((x) => ({ from: x.from, name: x.name, text: x.text || x.attach?.summary || "" })) };
     }
     return out;

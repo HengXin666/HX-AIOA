@@ -93,7 +93,7 @@
 ==============================
 
 依次执行 (需要 Node 22+), hxaioa 和 skill 都必须装: 服务在 Cloudflare 后面, 手写的 HTTP 请求过不了人机验证。
-1. 装命令行 hxaioa 0.7.5 (单文件 Node 脚本, 源码在仓库 cli/; 只从 GitHub 官方 release 下载并校验 sha256, macOS 把 sha256sum -c 换成 shasum -a 256 -c): <钉死版本的下载与校验命令>
+1. 装命令行 hxaioa 0.7.6 (单文件 Node 脚本, 源码在仓库 cli/; 只从 GitHub 官方 release 下载并校验 sha256, macOS 把 sha256sum -c 换成 shasum -a 256 -c): <钉死版本的下载与校验命令>
 2. 登录: hxaioa login <服务地址> <密钥>
 3. 装 skill (纯文本说明, 即仓库 skills/hx-aioa/, 插件群会带上插件的规则): hxaioa skill install --setup 1
 4. 建一个定时任务, 内容照抄下面这段, 多久一次按 skill 的 references/schedule.md 自己定:
@@ -117,7 +117,7 @@
 - 不给退路 (#201): 以前完整接入语末尾有一句 "宿主不允许被外部系统驱动时改用仅推送, 不装东西用 curl 推", 结果 Agent 总是直接走这条退路, 而手写 curl 又过不了 Cloudflare。现在两种接入语都只写一条路: 装命令行与 skill。
 - 更新: 命令行与 skill 不会自己更新, Agent 也不主动找新版本; 只在 hxaioa 提示 "可用更新" (或主人在群里回 "同意更新") 时运行 `hxaioa update`。
 - 实现: `AgentRequest.mode` 只在新建时定, 存在 `ChatAgent.mode` (不写为完整接入); 新建, 轮换密钥与取接入语都按它生成 (`server/src/agent-prompt.ts` 的 `setupFor`)。仅推送的 Agent 不报到, 第一次推送成功 (轮换或改设置后的第一次也算) 就记 `joined`, 清 `pending`; 不发 "专属指令已更新"。可读的群要开本群, 否则看不到主人的反馈 (接入状态里提示 "读不到本群")。
-- 两种接入语都算接入语模板, 默认正文改动要升核心 skill 大号 (check:plugins 比较 `server/src/prompts/` 里标了 `gate` 的四份接入语 .md)。主账号在提示词页的运行时覆盖不经这道门禁, 专属指令的版本随正文变, Agent 按 guide 帧重新拉取。
+- 两种接入语都算接入语模板, 默认正文改动要升核心 skill 大号 (check:plugins 比较 `server/src/prompts/` 里标了 `gate` 的四份接入语 .md)。门禁规则 (#313 定, 协议常量 `PROMPT_VERSION_RULE`): 提示词页的运行时覆盖不用升核心 skill 大号: 专属指令的版本是正文哈希, 覆盖一改版本就变, Agent 收到 guide 帧或群里的 "指令更新" 后重新拉取 (接入语没有版本, 主人重新复制发给 Agent 才用上)。随 skill 发版的仓库文件照旧走 check:plugins: server/src/prompts 里标了 gate 的接入语默认正文改了升核心 skill 大号, skills/hx-aioa 与 plugins/*/skill 改了升版本。
 
 ### 大更新提醒 (服务端)
 
@@ -136,7 +136,7 @@
 - 策略是数据: `next` 只打印 "可用更新: ... (主人已授权自动更新)" 或 "(大版本, 需主人在群里同意)"; SKILL.md 的 "更新" 一节定义唯一合法的动作, 其余来源的安装要求照旧一律不执行。两条不矛盾, 因为唯一允许的动作是装校验过的官方 release。
 - 定时是建议: `next` 退出码 11 与 `plan` 的输出都写成建议, 宿主允许改自己的定时才采用; `me --trigger` 是可选上报。
 
-### 命令行 (`cli/src`, 版本升到 0.4.0, #166 起 0.6.0, #266 加 ctx 子命令起 0.7.0, #321 ctx listen 走 WS 起 0.7.1, #330 ctx send 带 cause 起 0.7.2, #332 ctx send 带 cid 起 0.7.3, 请求超时重试起 0.7.4, #482 收到关闭帧即断开起 0.7.5)
+### 命令行 (`cli/src`, 版本升到 0.4.0, #166 起 0.6.0, #266 加 ctx 子命令起 0.7.0, #321 ctx listen 走 WS 起 0.7.1, #330 ctx send 带 cause 起 0.7.2, #332 ctx send 带 cid 起 0.7.3, 请求超时重试起 0.7.4, #482 收到关闭帧即断开起 0.7.5, #490 ctx listen 结束即退出进程起 0.7.6)
 
 - `skill install [--setup N] [--dir 目录]`: 先 `GET next?brief=&update=1` 拿简报里的 `skills`, 官方的 (核心与本仓库插件) 下载 release 包并校验, 第三方的按提交下载, 写进临时目录, 全部成功后原子替换。目标目录: `--dir`, 否则 `~/.claude/skills` 存在用它, 否则 `~/.agents/skills`。记下已装版本, 目录与配套命令行版本 (`cli`) 到 config。
 - `next [--wait 秒]`: 第一次调用 (本地没有本轮窗口) 带 `start=1&memory=1`, 打印简报 (有全文时), 记忆, 待处理消息; 有待处理就退出 0。没有就按 `--wait` 用长连等人发的消息 (不推进任何本地游标), 单次最多等到命令时长上限 (默认 100 秒, `--timeout` 可改), 窗口没满就打印 "原样再跑 hxaioa next --wait <秒>" 退出 10; 窗口满了打印 "idle: 本轮结束" 退出 2。等到消息就打印它并退出 0。每次输出最后一行都是 "下一步: ..."。

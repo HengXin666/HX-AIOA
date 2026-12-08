@@ -36,9 +36,15 @@ function hub(m = new Map<string, unknown>()) {
 const OWNER: Principal = { owner: true };
 const KEY: Principal = { owner: false, key: { id: "k1", scopes: ["messages:send", "messages:read"], channels: ["c1"] } as never };
 
-test("提示词接口只给主账号: 子号与接入密钥一律 403", async () => {
+// #313 定: 只有主账号改提示词, 管理员也不行
+const ADMIN: Principal = (() => {
+  const w = memberWho("u_ann");
+  return { ...w, member: { ...w.member!, user: { ...w.member!.user, role: "admin" } } } as Principal;
+})();
+
+test("提示词接口只给主账号: 管理员, 子号与接入密钥一律 403", async () => {
   const { call } = hub();
-  for (const who of [memberWho("u_bob"), KEY]) {
+  for (const who of [ADMIN, memberWho("u_bob"), KEY]) {
     assert.equal((await call(who, "GET", PATH_PROMPTS)).status, 403);
     assert.equal((await call(who, "PUT", `${PATH_PROMPTS}/${ID}`, { text: "x" })).status, 403);
     assert.equal((await call(who, "DELETE", `${PATH_PROMPTS}/${ID}`)).status, 403);

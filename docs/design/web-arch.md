@@ -63,7 +63,7 @@ server/public/           现有静态资源 (install.sh, probe*.mjs, hxaioa.mjs)
 | --- | --- | --- |
 | 视图 | React 19 | HX-UI 2 是 React 组件库, 直接用; 不引 Next, 纯 SPA |
 | 组件 | `@hx/ui` 2.x, 锁版本 (与安卓共用 `design/hx-ui.lock.json`) | 只按路径引 (`@hx/ui/ui/button`), 不引根入口, 保证摇树 |
-| 样式 | Tailwind v4 + `@hx/ui/tailwind.css` | 皮肤用 `ink`; 不再用 `tools/gen-tokens.mjs` 生成的 Web CSS |
+| 样式 | Tailwind v4 + `@hx/ui/tailwind.css` | 皮肤用 `ink`; 皮肤覆盖与语义令牌 `--sem-*` 由 `design/theme.json` 生成 `src/theme.gen.css` (#230) |
 | 路由 | 自写约 100 行的 history 路由, 路由表由 `docs/design/ui-spec/pages.json` 生成 | 页面 id 与安卓深链 `hxaioa://<id>` 一一对应, 通知点开落到同一页 |
 | 状态 | 现有 `Store` 的思路 (按 topic 订阅) 改成 `useSyncExternalStore` | 不引 Redux / Zustand |
 | 协议 | `@hx-aioa/protocol` (已是 workspace 包) | 与服务端, 安卓同源 |

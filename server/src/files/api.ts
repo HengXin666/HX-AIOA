@@ -20,7 +20,7 @@ import { canRead } from "../api-chats";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, GET, MEMO_GROUP, POST } from "../constants";
 import { type Core, type Principal, type ReqCtx, ROOM, type Route, route } from "../core";
 import { ApiFail, fail, json, readJson } from "../http";
-import { authorOf, rank, roleIn } from "../room-access";
+import { authorOf, mustSee, rank, roleIn } from "../room-access";
 import { DriveError } from "./drive";
 import { storageOf } from "./storage";
 import { chunkPath, ticketPath } from "./ticket";
@@ -36,9 +36,12 @@ function uploaderOf(core: Core, who: Principal): string {
   return authorOf(core, who) ?? (who.owner ? "owner" : `key:${who.key.id}`);
 }
 
-/** 能往哪个群传: 主人任意 (默认备忘); 成员只能传自己所在的群; Agent 只能传自己的群。 */
+/** 能往哪个群传: 主人是它看得到的群 (默认备忘); 成员只能传自己所在的群; Agent 只能传自己的群。 */
 function uploadGroup(core: Core, who: Principal, channel: string | undefined): string {
-  if (who.owner) return channel || MEMO_GROUP;
+  if (who.owner) {
+    mustSee(core, who, channel || MEMO_GROUP);
+    return channel || MEMO_GROUP;
+  }
   if (who.member) {
     if (channel && roleIn(core, who, channel)) return channel;
     throw new ApiFail(403, CODE_FORBIDDEN, ERR_FORBIDDEN);
@@ -149,6 +152,7 @@ async function link(c: ReqCtx): Promise<Response> {
 async function remove(c: ReqCtx): Promise<Response> {
   const row = c.core.files.row(decodeURIComponent(c.params[0] ?? ""));
   if (!row) return fail(404, "文件不存在", CODE_NOT_FOUND);
+  mustSee(c.core, c.who, row.grp);
   const admin = !c.who.owner && !!c.who.member && rank(roleIn(c.core, c.who, row.grp) ?? "member") >= rank("admin");
   if (!c.who.owner && !admin && row.by !== uploaderOf(c.core, c.who)) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
   await c.core.files.remove(row.id);
