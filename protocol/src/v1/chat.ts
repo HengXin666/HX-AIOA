@@ -53,7 +53,7 @@ export type ChatMeta = {
 // 群消息一页 (升序); 带 unreadAfter 时 unreadBefore = 已读位置之后, 这一页之前, 别人发的未撤回消息条数, 最多数到 UNREAD_COUNT_MAX
 export type ChatPage = { messages: Envelope[]; head: number; unreadBefore?: number };
 export const UNREAD_COUNT_MAX = 1000;
-// 定时巡群的云 Agent (#534, 原 "群 Agent"): 一个来源 + 一把 key; 主人只定名字和可读的群, 指令由服务端下发
+// 定时巡群的云 Agent (#534): 一个来源 + 一把 key; 主人只定名字和可读的群, 指令由服务端下发
 // joined 为最近一次报到时间, pending 表示指令变了但它还没重新报到; brief 只是旧数据
 export type ChatAgent = {
   keyId: string;
@@ -118,7 +118,7 @@ export type ChatSyncFrame = { t: "chat_sync"; topic: "chats" | "favorites" | "to
  * 系统发送者登记 (#123 #128): 服务端自己发消息用的来源 (system, system:*, 终端) 第一次发言时自动登记。
  * name 是发送时的默认名, alias 是主人改的名 (新消息按它发, 客户端旧消息也按它显示), avatar 是主人设的头像 id。
  */
-// agent: 现有群 Agent 的来源; gone: 已移出的 Agent (行留着保住头像, 旧消息照样显示, 设置页不再列出) (#139)
+// agent: 现有云 Agent 的来源; gone: 已移出的 Agent (行留着保住头像, 旧消息照样显示, 设置页不再列出) (#139)
 export type SenderMeta = { sid: string; name: string; icon?: string; alias?: string; avatar?: string; first: number; last: number; updated: number; agent?: boolean; gone?: boolean };
 export type SenderPatch = { alias?: string | null; avatar?: string | null };
 export const PATH_SENDERS = `${API_V1}/senders`;
@@ -140,7 +140,7 @@ export const PATH_CHAT_AGENTS = `${API_V1}/chats/{channel}/agents`;
 export const PATH_CHAT_AGENT = `${API_V1}/chats/{channel}/agents/{keyId}`;
 export const PATH_CHAT_AGENT_ROTATE = `${API_V1}/chats/{channel}/agents/{keyId}/rotate`;
 export const PATH_CHAT_AGENT_PROMPT = `${API_V1}/chats/{channel}/agents/{keyId}/prompt`;
-// 群 Agent 用自己的 key 拉取接入指令与报到
+// 定时巡群的云 Agent用自己的 key 拉取接入指令与报到
 export const PATH_AGENT_GUIDE = `${API_V1}/chat-agent/guide`;
 export const PATH_AGENT_GUIDE_ACK = `${API_V1}/chat-agent/ack`;
 export const HEADER_GUIDE_VERSION = "X-Aioa-Guide-Version";

@@ -17,7 +17,7 @@ const hasTag = (text: string, tag: string): boolean => {
 
 /**
  * 引用即 @ (docs/api/chat.md "提醒", ctx.md 第 5 节, 与安卓 quoteMention 同规则):
- * 自己的不带; 真人带账号 id; 外接机器人带 ctx:<id> (人引用它算触发); 群 Agent 带 agent:<keyId>; 其余来源不带。
+ * 自己的不带; 真人带账号 id; 外接机器人带 ctx:<id> (人引用它算触发); 定时巡群的云 Agent带 agent:<keyId>; 其余来源不带。
  */
 export function quoteMention(m: Quoted, me: string | undefined, agents: readonly AgentRef[] = []): MentionTag | null {
   const sid = m.source.id;

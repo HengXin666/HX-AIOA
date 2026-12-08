@@ -152,7 +152,7 @@ export class Sockets {
     });
   }
 
-  /** 某把 key 的 CLI 长连 (群 Agent 收 guide 帧, 插件 Agent 收指令更新)。 */
+  /** 某把 key 的 CLI 长连 (定时巡群的云 Agent收 guide 帧, 插件 Agent 收指令更新)。 */
   chatSockets(keyId: string): WebSocket[] {
     return this.all().filter((ws) => {
       const a = attOf(ws);

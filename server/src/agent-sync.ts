@@ -27,7 +27,7 @@ export function guideFor(core: Core, base: string, channel: string, agent: ChatA
   return agentGuide(base, channel, title, agent, plugin, meta?.view, feedTagsOf(meta).tags, core.prompts);
 }
 
-/** 这把 key 对应的群 Agent。 */
+/** 这把 key 对应的云 Agent。 */
 export function agentOfKey(core: Core, keyId: string): { meta: ChatMeta; agent: ChatAgent } | null {
   return core.chats.byKey(keyId);
 }

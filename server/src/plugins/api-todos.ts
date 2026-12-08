@@ -16,7 +16,7 @@ const param = (c: ReqCtx, i: number) => pathParam(c.params, i);
 // 群里接入的 Agent: key 白名单第一项就是它所在的群; 外部接入 key 另算
 const homeAgent = (who: Principal, channel: string) => !who.owner && !who.member && !who.key.ext && who.key.channels[0] === channel;
 const extKey = (who: Principal, channel: string) => !who.owner && !who.member && !!who.key.ext && who.key.channels[0] === channel;
-// 主人, 群管理员, 本群 Agent, 可写的外部接入 key 能改待办; 子号改的是自己的待办, 能看这个群就能改
+// 主人, 群管理员, 本群的云 Agent, 可写的外部接入 key 能改待办; 子号改的是自己的待办, 能看这个群就能改
 export function canWriteTodos(core: Core, who: Principal, channel: string): boolean {
   if (homeAgent(who, channel)) return true;
   if (!who.owner && who.member) return canRead(core, who, channel);
@@ -25,7 +25,7 @@ export function canWriteTodos(core: Core, who: Principal, channel: string): bool
   return role !== null && rank(role) >= ADMIN_RANK;
 }
 
-// 待办归个人: 主人与子号用自己的账号 (启用状态和数据都是); key (群 Agent, 插件 Agent, 外部接入) 都由主人发放, 算主人
+// 待办归个人: 主人与子号用自己的账号 (启用状态和数据都是); key (云 Agent, 插件 Agent, 外部接入) 都由主人发放, 算主人
 const todoAcct = (c: ReqCtx): string => (c.who.owner || c.who.member ? (acctOf(c.core, c.who) ?? c.core.users.ownerId()) : c.core.users.ownerId());
 const todoOff = (c: ReqCtx) => !c.core.kernel.isEnabled(todoAcct(c), TODO_PLUGIN);
 

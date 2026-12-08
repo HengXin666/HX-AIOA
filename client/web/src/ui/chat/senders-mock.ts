@@ -1,6 +1,6 @@
 import { PATH_SENDERS, type SenderMeta } from "@hx-aioa/protocol";
 
-// 截图用的发送者登记 (#416): 两个系统发送者 (一个改过名) 与群 Agent 构建机器人; PATCH 改名 / 换头像就地生效
+// 截图用的发送者登记 (#416): 两个系统发送者 (一个改过名) 与云 Agent 构建机器人; PATCH 改名 / 换头像就地生效
 const NOW = Date.now();
 const MIN = 60_000;
 const senders: SenderMeta[] = [

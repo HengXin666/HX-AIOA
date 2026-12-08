@@ -65,7 +65,7 @@ export function agentGuide(base: string, channel: string, title: string, agent: 
 // task: 接入向导里主人写的任务; 没写时文档里给醒目的占位, 主人复制后在那里改 (#165)
 // auto: 大更新自动执行开关的当前值, 只用来把主人的授权说清楚; 之后拨开关以 next 的提示为准, 不用重发 (#166)
 // mode: 接法 (#168); view: 群的展示方式, 仅推送按它给推送格式
-// plugin: 插件的群 Agent, 任务来自 plugin.json 的 agent.task, 细则是随 skill 装上的插件契约; 不留给主人填, 定时内容不带每轮任务
+// plugin: 插件的 Agent, 任务来自 plugin.json 的 agent.task, 细则是随 skill 装上的插件契约; 不留给主人填, 定时内容不带每轮任务
 export type SetupPlugin = { name: string; task?: string };
 export type SetupOpts = { title: string; channel: string; setup: number; auto?: boolean; task?: string; key?: string; mode?: AgentMode; view?: ChatView; plugin?: SetupPlugin };
 

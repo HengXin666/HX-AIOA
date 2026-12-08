@@ -5,7 +5,7 @@ import { setupPlugin } from "../api-chats";
 import type { Core } from "../core";
 import { renderTask } from "../plugins/store";
 
-// 提示词页的 "拼好的全文" (#313): 群 Agent 真正收到的专属指令与重新设置用的接入语, 标出用到了哪些文档与插件自带的 prompt.md
+// 提示词页的 "拼好的全文" (#313): 定时巡群的云 Agent真正收到的专属指令与重新设置用的接入语, 标出用到了哪些文档与插件自带的 prompt.md
 const SAMPLE_CHANNEL = "c_demo";
 const SAMPLE_TITLE = "福利羊毛";
 const SAMPLE_TAGS: FeedTag[] = [
@@ -45,7 +45,7 @@ export function assemble(core: Core, base: string, q: AssembleQuery): AssembledP
   if (q.channel || q.key) {
     const meta = q.channel ? core.chats.chat(q.channel) : null;
     const agent = meta?.agents?.find((a) => a.keyId === q.key);
-    if (!meta || !agent) return "没有这个群 Agent";
+    if (!meta || !agent) return "没有这个云 Agent";
     const title = meta.title || meta.channel;
     const setup = setupFor(base, { title, channel: title, setup: agent.setup ?? 1, auto: agent.autoMajor, mode: agent.mode, view: meta.view, plugin: setupPlugin(core, agent.plugin) }, core.prompts);
     return { label: `${title} · ${agent.name}`, sample: false, guide: guideFor(core, base, meta.channel, agent).text, setup, parts: partsOf(core, meta.view, agent.plugin, agent.mode === "push"), ...common };

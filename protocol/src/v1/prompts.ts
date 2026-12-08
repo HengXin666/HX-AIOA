@@ -33,7 +33,7 @@ export type PromptPut = { text: string };
 // 某条提示词被改或恢复默认后, 广播给主账号的客户端
 export type PromptsFrame = { t: "prompts"; item: PromptItem };
 
-// 拼好的全文 (群 Agent): 选真实的群 Agent (?channel=&key=), 或示例群 (可带 ?plugin= 用已装插件的 prompt.md)
+// 拼好的全文 (定时巡群的云 Agent): 选真实的云 Agent (?channel=&key=), 或示例群 (可带 ?plugin= 用已装插件的 prompt.md)
 export type AssembleTarget = { channel: string; title: string; key: string; name: string; plugin?: string; mode?: AgentMode; skill: boolean };
 export type AssemblePlugin = { id: string; name: string };
 export type AssembledPart = { kind: "prompt"; id: PromptId; title: string } | { kind: "plugin"; id: string; name: string; source: string; text: string };

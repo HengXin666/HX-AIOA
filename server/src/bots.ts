@@ -1,7 +1,7 @@
 import { CTX_MENTION_PREFIX, CTX_SOURCE_TYPE, SOURCE_TYPE_USER, type Envelope, type SourceRef } from "@hx-aioa/protocol";
 import type { Core } from "./core";
 
-// 机器人发的消息怎么认, 接力多深, 能不能隐式 @ (#330): 外接机器人 (hxc_), 群 Agent 与交互 Agent (hxk_) 只在这里判断
+// 机器人发的消息怎么认, 接力多深, 能不能隐式 @ (#330): 外接机器人 (hxc_), 定时巡群的云 Agent与交互 Agent (hxk_) 只在这里判断
 export const AGENT_SOURCE_TYPE = "agent";
 const BOT_SOURCE_TYPES: readonly string[] = [CTX_SOURCE_TYPE, AGENT_SOURCE_TYPE];
 

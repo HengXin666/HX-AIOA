@@ -148,7 +148,7 @@ export function usePluginMenu({
         onSelect: () =>
           setAsk({
             title: `停用并清除 ${p.name}?`,
-            description: `在你的账号停用它, 并删掉你在它下面的全部数据 (插件数据, 设置)${owner && p.installed ? ", 一并拆掉它的群 Agent 与工作台" : ""}。删了不能恢复。`,
+            description: `在你的账号停用它, 并删掉你在它下面的全部数据 (插件数据, 设置)${owner && p.installed ? ", 一并拆掉它的 Agent 与工作台" : ""}。删了不能恢复。`,
             label: "停用并清除",
             danger: true,
             run: () => plugins.disablePurge(id),

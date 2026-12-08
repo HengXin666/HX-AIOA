@@ -124,7 +124,7 @@ export function Detail({
       )}
       {error && <p className="px-1 text-sm text-destructive">{error}</p>}
       {handoff && (
-        <Group title="接入群 Agent">
+        <Group title="接入插件的 Agent">
           <p className="text-xs text-muted-foreground">
             整段原样发给你的 Agent (本机的或云端的都行), 它会自己装好,
             建定时并报到; 任务和规则来自插件, 不用改。里面有密钥, 只显示这一次。

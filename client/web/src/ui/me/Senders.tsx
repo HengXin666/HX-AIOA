@@ -11,7 +11,7 @@ import { Group } from "./parts";
 const FACE_PX = 32;
 
 /**
- * 系统发送者 (#416, 对照安卓 settings/SystemSendersPage.kt): 服务端自己发消息用的来源 (第一次发言自动登记), 以及现有群 Agent 的发言身份。
+ * 系统发送者 (#416, 对照安卓 settings/SystemSendersPage.kt): 服务端自己发消息用的来源 (第一次发言自动登记), 以及现有云 Agent 的发言身份。
  * 点一行改名, 换头像; 已移出的 Agent 不列。
  */
 export default function Senders() {
@@ -28,7 +28,7 @@ export default function Senders() {
         {system.length ? <Rows list={system} open={setEditing} /> : <p className="text-sm text-muted-foreground">还没有系统发送者</p>}
       </Group>
       {agents.length > 0 && (
-        <Group title="群 Agent">
+        <Group title="云 Agent">
           <p className="text-xs text-muted-foreground">现在接在群里的 Agent; 这里改的名字就是 Agent 设置里的名字, 移出群后不再列出。</p>
           <Rows list={agents} open={setEditing} />
         </Group>

@@ -1,7 +1,7 @@
 import { agentAccess, type ChatAgent } from "@hx-aioa/protocol";
 import { shortTime } from "../ChatList";
 
-// 群 Agent 的状态 (对照安卓 agents/AgentStatus.kt): 以它实际在不在干活为准。
+// 云 Agent 的状态 (对照安卓 agents/AgentStatus.kt): 以它实际在不在干活为准。
 // joined 是最近一次报到, active 是最近一次用 key 拉消息 / 发消息 (#129); pending 只说明专属指令变了、它还没重新报到,
 // 云 Agent 下次拉指令时会自己换上, 所以只作附注, 不再盖过 "活跃" 显示成 "待报到"。
 export type AgentStatus = { key: "listening" | "active" | "idle" | "new" | "broken"; label: string; dot: "success" | "info" | "muted" | "warning" | "destructive"; line: string; note?: string };

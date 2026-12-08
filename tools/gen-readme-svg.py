@@ -79,7 +79,7 @@ def arch():
                '<text class="mut" x="480" y="288" font-size="12" text-anchor="middle">SQLite 只存真正的消息</text>'
                '<text class="mut" x="480" y="310" font-size="11" text-anchor="middle" opacity=".8">Cloudflare 免费额度</text></g>')
     # agent
-    out.append('<rect class="card" x="390" y="360" width="180" height="56" rx="14" stroke-width="1.5"/><text class="fg" x="480" y="384" font-size="15" font-weight="700" text-anchor="middle">Agent · 第一公民</text><text class="mut" x="480" y="404" font-size="11" text-anchor="middle">群 Agent · 云 Agent · Agent GUI</text>')
+    out.append('<rect class="card" x="390" y="360" width="180" height="56" rx="14" stroke-width="1.5"/><text class="fg" x="480" y="384" font-size="15" font-weight="700" text-anchor="middle">Agent · 第一公民</text><text class="mut" x="480" y="404" font-size="11" text-anchor="middle">本地 Agent · 云 Agent · Agent GUI</text>')
     for d,(x1,x2) in enumerate([(455,455),(505,505)]):
         p=f'M{x1},330 L{x2},360' if d==0 else f'M{x1},360 L{x2},330'
         out.append(f'<path class="line" d="{p}" stroke-width="1.5"/><circle r="3.5" class="acc2"><animateMotion dur="1.2s" begin="{-d*.6}s" repeatCount="indefinite" path="{p}"/></circle>')

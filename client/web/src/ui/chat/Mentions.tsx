@@ -65,7 +65,7 @@ export function useCandidates(channel: string, meta: ChatMeta | undefined, activ
   return { head: [...all, ...agents], bots: mentionable, users: users ?? [], workspaces };
 }
 
-// 人 = 其头像, 群 Agent = 主人设的头像或品牌, 全体 = 群头像或群图形, 其余没图是中性人形 (与安卓 MentionList 同)
+// 人 = 其头像, 云 Agent = 主人设的头像或品牌, 全体 = 群头像或群图形, 其余没图是中性人形 (与安卓 MentionList 同)
 const icon = (c: Candidate) =>
   c.kind === "user" ? <PersonAvatar uid={c.id} avatar={c.avatar} name={c.name} size="sm" /> : <KitAvatar face={c.kind === "all" ? { kind: "place", place: "group", photo: c.avatar } : { kind: "agent", brand: true, photo: c.avatar }} name={c.name} size="sm" />;
 

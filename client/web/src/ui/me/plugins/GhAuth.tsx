@@ -44,7 +44,7 @@ const put = (path: string, body: unknown) =>
   });
 const time = (ms: number) => new Date(ms).toLocaleString(LOCALE);
 
-// GitHub 授权 (#167, 对照安卓 GhSection): 设备码或令牌; 授权后可收窄仓库范围, 开关能用它的群 Agent。令牌只存在服务端
+// GitHub 授权 (#167, 对照安卓 GhSection): 设备码或令牌; 授权后可收窄仓库范围, 开关能用它的云 Agent。令牌只存在服务端
 export function GhAuth() {
   const [st, setSt] = useState<GhStatus | null>(null);
   const [repos, setRepos] = useState<GhRepo[] | null>(null);
@@ -195,7 +195,7 @@ export function GhAuth() {
         </div>
       </Group>
       {st.agents.length > 0 && (
-        <Group title="能用它的群 Agent">
+        <Group title="能用它的云 Agent">
           <p className="text-xs text-muted-foreground">
             声明了依赖的插件 Agent 默认打开, 其他默认关。
           </p>

@@ -12,14 +12,14 @@ import { AGENT_SOURCE_TYPE } from "./bots";
 // 头像 id 是内容哈希的前 24 位十六进制 (见 api-chats putAvatar)
 const AVATAR_RE = /^[0-9a-f]{24}$/;
 
-// 群 Agent 等 Agent 来源 (#121): 和系统发送者一样登记, 主人能改名换头像
+// 云 Agent 等 Agent 来源 (#121): 和系统发送者一样登记, 主人能改名换头像
 
 function syncAgents(c: ReqCtx, s: SenderStore): void {
   s.syncAgents(c.core.registry.sources().filter((x) => x.type === AGENT_SOURCE_TYPE).map((x) => ({ id: x.id, name: x.name, created: x.created })));
 }
 
 /**
- * 给列表行标上身份 (#139): 现有的群 Agent 标 agent; 来源已删的 (移出的 Agent) 标 gone,
+ * 给列表行标上身份 (#139): 现有的云 Agent 标 agent; 来源已删的 (移出的 Agent) 标 gone,
  * 行留着是为了旧消息的头像, 设置页不再列出。
  */
 export function markSenders(core: Core, list: SenderMeta[]): SenderMeta[] {
@@ -58,7 +58,7 @@ function parse(raw: unknown): SenderPatch | string {
 
 const NAME_MAX = 32;
 
-/** 给群 Agent 改名 (#139): 改的是 Agent 本身的名字 (和 Agent 设置里的 "名字" 同一处), 不另存别名。 */
+/** 给云 Agent 改名 (#139): 改的是 Agent 本身的名字 (和 Agent 设置里的 "名字" 同一处), 不另存别名。 */
 function renameAgent(c: ReqCtx, sid: string, name: string): string | null {
   const src = c.core.registry.source(sid);
   if (src?.type !== AGENT_SOURCE_TYPE || !src.channel) return null;

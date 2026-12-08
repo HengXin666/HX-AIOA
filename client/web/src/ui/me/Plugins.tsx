@@ -42,7 +42,7 @@ export default function Plugins() {
   return (
     <>
       <p className="px-1 text-sm text-muted-foreground">
-        插件把一种玩法打包分发: 一个群, 一个群 Agent (提示词), 一个工作台面板, 数据归启用它的账号。不在浏览器里运行代码, 群 Agent 由你自己机器上的 agent harness 或云端来跑。
+        插件把一种玩法打包分发: 一个群, 一个 Agent (提示词), 一个工作台面板, 数据归启用它的账号。不在浏览器里运行代码, Agent 由你自己机器上的 agent harness 或云端来跑。
       </p>
       {error && <p className="px-1 text-sm text-destructive">{error}</p>}
       {!market && !error && <Skeleton className="h-40 w-full rounded-xl" />}

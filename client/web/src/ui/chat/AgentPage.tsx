@@ -22,7 +22,7 @@ const keep = (e: Event) => e.preventDefault();
 export type AgentTab = "access" | "settings" | "runs";
 
 /**
- * 群 Agent 设置 (#185 #201): 居中弹窗, 只能点关闭按钮关 (点遮罩, Esc 都不关, 免得误触丢了只显示一次的接入语)。
+ * 定时巡群的云 Agent的设置 (#185 #201): 居中弹窗, 只能点关闭按钮关 (点遮罩, Esc 都不关, 免得误触丢了只显示一次的接入语)。
  * 按来源找 Agent: 重新接入换了 keyId 窗口也不关。接入 (步骤, 中间态, 接入语, 重新接入), 设置 (实时保存), 运行与数据。
  */
 export function AgentPage({ channel, sourceId, tab: initial = "access", onClose }: { channel: string; sourceId: string; tab?: AgentTab; onClose: () => void }) {

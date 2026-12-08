@@ -59,7 +59,7 @@ export const PROMPT_DEFS = [
     id: "guide",
     title: "专属指令",
     group: GROUP,
-    reader: "没装 skill 的老群 Agent, 每轮 hxaioa guide --ack 拉取; 信息流群拼上推送格式, 插件群拼上插件任务",
+    reader: "没装 skill 的老云 Agent, 每轮 hxaioa guide --ack 拉取; 信息流群拼上推送格式, 插件群拼上插件任务",
     vars: [
       v("version", "指令版本 (正文的哈希, 正文一变就变, Agent 据此重新拉取)", "1a2b3c4d"),
       NAME,
@@ -83,7 +83,7 @@ export const PROMPT_DEFS = [
     id: "plugin-task",
     title: "插件任务",
     group: GROUP,
-    reader: "插件群的老群 Agent, 拼进专属指令; 主人在插件详情里看到的任务提示词",
+    reader: "插件群的老云 Agent, 拼进专属指令; 主人在插件详情里看到的任务提示词",
     vars: [
       v("name", "插件名", "点子待办"),
       v("body", "插件自带的 prompt.md (插件所有, 这里改不了)", "...", true),
@@ -119,7 +119,7 @@ export const PROMPT_DEFS = [
     reader: R_GROUP_MSG,
     vars: [],
     sections: [
-      sec("stale", "指令已更新", `${R_GROUP_MSG}: 老群 Agent 的专属指令变了`, [NAME, VERSION, GUIDE_PATH, v("ackPath", "报到接口路径", "/api/v1/chat-agent/guide/ack")]),
+      sec("stale", "指令已更新", `${R_GROUP_MSG}: 老云 Agent 的专属指令变了`, [NAME, VERSION, GUIDE_PATH, v("ackPath", "报到接口路径", "/api/v1/chat-agent/guide/ack")]),
       sec("acked", "已更新到新指令", `${R_GROUP_MSG}: Agent 报到了新版本`, [NAME, VERSION, v("client", "Agent 用的客户端", "hxaioa 0.7.0")]),
       sec("major", "大版本提醒", `${R_GROUP_MSG}: 出现新大版本时与兼容期剩 3 天时各一次`, [
         NAME,
@@ -139,10 +139,10 @@ export const PROMPT_DEFS = [
     id: "api-errors",
     title: "接口报错",
     group: NOTE,
-    reader: "群 Agent 调接口出错时的报错正文",
+    reader: "定时巡群的云 Agent 调接口出错时的报错正文",
     vars: [],
     sections: [
-      sec("conflict", "报到时版本不对 (409)", "老群 Agent 报到的版本不是最新", [VERSION, GUIDE_PATH]),
+      sec("conflict", "报到时版本不对 (409)", "老云 Agent 报到的版本不是最新", [VERSION, GUIDE_PATH]),
       sec("expired", "大版本兼容期已过 (409)", "skill 版 Agent, 兼容期过后取消息", [VERSION, v("until", "兼容截止日", "2026-12-31")]),
       sec("feed", "信息流群拒收 HTML (422)", "信息流群的 Agent 发了 HTML 卡片", [TITLE, GUIDE_PATH, v("format", "信息流推送格式全文", "## 推送格式: 信息流", true)]),
     ],
