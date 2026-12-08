@@ -4,7 +4,7 @@ import { ActCtx, NowCtx } from "./ctx";
 import { Nodes } from "./nodes";
 
 // 只在 vite dev 且地址带 ?kitshots=<件名> 时由 main.tsx 加载 (#219): 组件库里那一个件的样例单独画在 400 宽的白底上,
-// 给 tools/kit-shots.ts 用无头 Chromium 截图; 数据来自 pnpm run gen:kit-gallery, 与安卓截图同一份
+// 给 tools/kit-shots.ts 用无头 Chromium 截图; 数据来自 npm run gen:kit-gallery, 与安卓截图同一份
 const data = JSON.parse(raw) as { now: number; view: PluginView };
 const name = new URLSearchParams(location.search).get("kitshots") ?? "";
 const kit = data.view.nodes[0]?.t === "tabs" ? data.view.nodes[0].items[0]?.nodes ?? [] : [];

@@ -7,7 +7,7 @@ import { useAvatar } from "../../core/avatars";
 
 // 头像件 (#394, 与安卓 kit KitAvatar 同名): 真头像 > Agent 品牌 > 琉璃圆里的中性图形; 一律圆形。画什么由必填的 face 定 (#469)。
 // 人与认不出的 Agent 没图画 FACE_GLYPH (#462), 群与工作区 / 项目 / 域没设画 PLACE_GLYPH (#457); 不按哈希配吉祥物, 两端画得一样。
-// 没有首字, 别的人形 / 机器人, 灰圆分支, 也不留开关 (pnpm run check:kit 的头像核对守着)。
+// 没有首字, 别的人形 / 机器人, 灰圆分支, 也不留开关 (npm run check:kit 的头像核对守着)。
 // 看板娘 12 张 (与安卓 ca_avatar_01..12 同一份) 只给云 Agent 账号形象 (#187) 与截图假头像用
 // 写成静态 new URL: Vite 照样打包成资源地址, 插件界面在 node 里静态渲染 (render.check) 也能加载这个模块
 export const MASCOTS: string[] = [
