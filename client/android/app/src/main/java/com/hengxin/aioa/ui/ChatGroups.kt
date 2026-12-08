@@ -20,6 +20,7 @@ import com.hengxin.aioa.ui.chat.ChatDirectory
 import com.hengxin.aioa.ui.chat.ChatHistory
 import com.hengxin.aioa.ui.chat.ChatMeta
 import com.hengxin.aioa.ui.chat.OpenRead
+import com.hengxin.aioa.ui.chat.pageUnread
 import com.hengxin.aioa.ui.chat.plainPreview
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -221,6 +222,11 @@ class ChatGroups(
         // 本地不满一页也允许继续上翻, 由云端补
         if (first) hasMore = true
         at?.let { (read, total) -> opened = OpenRead(read, total, deep) }
+        // 未读开头不在本页: 页前条数以服务端为准 (本机库可能缺装机前的消息)
+        if (at != null && (list.firstOrNull()?.seq ?: 0L) > at.first) launch {
+            val n = withContext(Dispatchers.IO) { pageUnread(history, key, list, at.first) } ?: return@launch
+            if (open == key) opened = opened?.takeIf { it.read == at.first }?.copy(total = n)
+        }
         // 读库期间可能已有新消息追加进来, 合并去重; 已加载的更早几页保留
         val merged = (list + messages).distinctBy { it.seq }.sortedBy { it.seq }
         if (merged.size != messages.size) {

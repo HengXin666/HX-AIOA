@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import com.hengxin.aioa.proto.SeenItem
+import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.proto.Unread
 import com.hengxin.aioa.ui.ChatGroups
 import kotlinx.coroutines.CoroutineScope
@@ -27,6 +28,12 @@ private fun seen(gr: GroupRoom): List<SeenItem> = gr.source.values.sortedBy { it
 
 private fun lineId(gr: GroupRoom, read: Long): String? = seen(gr).firstOrNull { Unread.isUnread(it, read) }?.let { gr.idOfSeq(it.seq) }
 
+/** 已读 read 之后的未读总数: 页前由服务端数, 本页 page 本地数; 只能在后台线程调用, 失败时 null。 */
+internal fun pageUnread(history: ChatHistory, key: String, page: List<ServerFrame.Msg>, read: Long): Int? {
+    val before = history.unreadBefore(key, page.first().seq, read) ?: return null
+    return before + page.count { Unread.isUnread(SeenItem(it.seq, it.mine, it.deleted != null), read) }
+}
+
 /** 每次打开只定位一次; 分隔线按打开时的已读位置固定, 这次打开内不随已读上报移动。 */
 @Composable
 internal fun UnreadLanding(g: ChatGroups, gr: GroupRoom) {
@@ -35,9 +42,11 @@ internal fun UnreadLanding(g: ChatGroups, gr: GroupRoom) {
     val items = seen(gr)
     val st = Unread.state(items, at.read, g.hasMore, Unread.gapOf(items, at.read, at.total))
     val line = st.first?.takeIf { st.count > 0 }?.let(gr::idOfSeq)
-    var landed by remember(at) { mutableStateOf(false) }
+    var landed by remember(at.read, at.deep) { mutableStateOf(false) }
     SideEffect { room.unreadLine = line }
-    LaunchedEffect(at, items.isNotEmpty()) {
+    // 服务端的页前条数晚到: 只改还挂着的右上条
+    LaunchedEffect(at.total) { if (landed && line == null && room.unreadAbove != null) room.unreadAbove = Unread.aboveLabel(st) }
+    LaunchedEffect(at.read, at.deep, items.isNotEmpty()) {
         if (landed || items.isEmpty()) return@LaunchedEffect
         landed = true
         when {

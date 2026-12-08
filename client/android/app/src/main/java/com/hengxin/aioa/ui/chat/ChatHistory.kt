@@ -3,7 +3,9 @@ package com.hengxin.aioa.ui.chat
 import android.content.Context
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.net.Api
+import com.hengxin.aioa.proto.SeenItem
 import com.hengxin.aioa.proto.ServerFrame
+import com.hengxin.aioa.proto.Unread
 import com.hengxin.aioa.proto.V1Decode
 import com.hengxin.aioa.proto.toMsg
 
@@ -17,6 +19,16 @@ class ChatHistory(private val context: Context) {
         return (0 until arr.length()).mapNotNull { i ->
             runCatching { V1Decode.envelope(arr.getJSONObject(i)) }.getOrNull()?.takeIf { it.kind != Constants.KIND_METRIC }?.toMsg()
         }
+    }
+
+    /** read 之后, before 之前别人发的未撤回条数, 由服务端按它的已读位置数 (同 Web #445, 封顶 COUNT_MAX); 失败时 null。 */
+    fun unreadBefore(key: String, before: Long, read: Long): Int? {
+        val q = mapOf(QUERY_BEFORE to before.toString(), QUERY_LIMIT to "1", QUERY_UNREAD_AFTER to read.toString())
+        val body = Api.call(context, GET, listOf(Constants.CHATS_API, key, MESSAGES), query = q).body ?: return null
+        if (!body.has(UNREAD_BEFORE)) return null
+        // 服务端数到这一页第一条之前为止, 这一条自己补上
+        val edge = body.optJSONArray(MESSAGES)?.optJSONObject(0)?.let { runCatching { V1Decode.envelope(it).toMsg() }.getOrNull() }
+        return body.optInt(UNREAD_BEFORE) + if (edge != null && Unread.isUnread(SeenItem(edge.seq, edge.mine, edge.deleted != null), read)) 1 else 0
     }
 
     /** mode: recall (自己发的, 随时可撤) 或 delete; 成功返回墓碑。 */
@@ -34,5 +46,7 @@ class ChatHistory(private val context: Context) {
         const val QUERY_BEFORE = "before"
         const val QUERY_LIMIT = "limit"
         const val QUERY_MODE = "mode"
+        const val QUERY_UNREAD_AFTER = "unreadAfter"
+        const val UNREAD_BEFORE = "unreadBefore"
     }
 }
