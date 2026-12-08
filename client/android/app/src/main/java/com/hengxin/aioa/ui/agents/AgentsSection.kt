@@ -11,10 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -55,17 +51,15 @@ fun AgentStateTag(a: ChatAgent, state: AgentState, broken: Boolean = false) {
     }
 }
 
-/** 群聊设置与成员页里的 Agent 区 (#137): 一行一条, 点进 Agent 设置; 右上 "接入" 走三步向导。 */
+/** 群聊设置与成员页里定时巡群的云 Agent (#137 #534): 一行一条, 点进 Agent 设置; 接入只在群成员的 +。 */
 @Composable
 fun AgentsSection(model: ChatModel, group: String, agents: List<ChatAgent>, openAgent: (String) -> Unit) {
     val now = rememberNow()
     val listening = model.groups.presence.listening(group, now)
-    var wizard by remember { mutableStateOf(false) }
-    HomeSection(Constants.CLOUD_AGENT, agents.size, action = "接入", onAction = { wizard = true }) {
-        if (agents.isEmpty()) GiNote("${Constants.CLOUD_AGENT} 是你的 AI 助理, 群主用群密钥接入, 定时或常驻在云端跑: 接入后它在这个群里收你的话, 干活, 引用回复结果。点 \"接入\", 写一句任务, 把生成的接入语发给它就好。")
+    HomeSection(Constants.CLOUD_AGENT, agents.size) {
+        if (agents.isEmpty()) GiNote("${Constants.CLOUD_AGENT} 是云端的个人助理, 定时巡群的它用群密钥定时看群消息, 自己接活处理。在群成员的 + 里接入, 把生成的一句话发给它就好。")
         agents.forEachIndexed { i, a -> AgentLine(group, a, a.keyId in listening, i, now) { openAgent(a.keyId) } }
     }
-    if (wizard) AgentWizard(model, group) { wizard = false }
 }
 
 @Composable

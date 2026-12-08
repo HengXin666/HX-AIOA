@@ -20,34 +20,24 @@ const val TEXT_ISSUE = "颁发"
 const val TEXT_FILTER = "过滤器"
 const val TEXT_TOKEN = "令牌"
 const val TEXT_NO_FILTER = "不过滤"
-const val CTX_SEND_NOTE = "发到公开项目的群会让你自动加入该项目。"
 private const val DAY_MS = 86_400_000L
 
-/** 外接令牌页里的一层: 根是两个页签, 颁发, 颁发结果 (明文只此一次), 过滤器编辑。 */
+/** 外接令牌页里的一层: 根是两个页签, 上面叠过滤器编辑; 颁发只在群成员的 + (#534)。 */
 sealed interface CtxView {
-    data object Issue : CtxView
-    class Issued(val issued: com.hengxin.aioa.proto.CtxGrantIssued) : CtxView
     /** id 为空是新建。 */
     data class Filter(val id: String?) : CtxView
 }
 
 enum class CtxTab(val id: String, val title: String) { TOKENS("tokens", TEXT_TOKEN), FILTERS("filters", TEXT_FILTER) }
 
-/** 页内导航: 状态切换整页, 返回只退一级; 颁发结果关掉后直接回列表, 不回到填好的表单。 */
+/** 页内导航: 状态切换整页, 返回只退一级。 */
 data class CtxNav(val tab: CtxTab = CtxTab.TOKENS, val stack: List<CtxView> = emptyList()) {
     val top: CtxView? get() = stack.lastOrNull()
     val canBack: Boolean get() = stack.isNotEmpty()
 
     fun push(v: CtxView): CtxNav = if (top == v) this else copy(stack = stack + v)
 
-    fun pop(): CtxNav = when (top) {
-        is CtxView.Issued -> copy(stack = emptyList())
-        null -> this
-        else -> copy(stack = stack.dropLast(1))
-    }
-
-    /** 颁发成功: 表单换成结果页。 */
-    fun issued(v: CtxView.Issued): CtxNav = copy(stack = stack.filter { it != CtxView.Issue } + v)
+    fun pop(): CtxNav = if (top == null) this else copy(stack = stack.dropLast(1))
 
     fun select(t: CtxTab): CtxNav = copy(tab = t, stack = emptyList())
 }

@@ -58,7 +58,7 @@ fun StationFrame(title: String, onBack: () -> Unit, bottom: (@Composable () -> U
 }
 
 /**
- * 参与者站 (S13, ui/people): 人点开是单聊, Agent 设置进它所在群的群设置; 邀请人进我 → 成员, 接入 Agent 进我 → 接入。
+ * 参与者站 (S13, ui/people): 人点开是单聊, Agent 设置进它所在群的群设置; 邀请人进我 → 成员; 接入 Agent 只在群成员的 + (#534)。
  */
 @Composable
 fun PeopleStation(chat: ChatModel, open: (BusPage) -> Unit, onBack: () -> Unit) {
@@ -72,7 +72,6 @@ fun PeopleStation(chat: ChatModel, open: (BusPage) -> Unit, onBack: () -> Unit) 
             g.page = ChatPage.SETTINGS
         },
         onInvite = { open(BusPage(BusPage.Kind.ME, SettingsPage.MEMBERS.name)) },
-        onAddAgent = { open(BusPage(BusPage.Kind.ME, SettingsPage.INTEGRATIONS.name)) },
         onTasks = { open(BusPage(BusPage.Kind.AGENTS)) },
         onCloud = { open(BusPage.Cloud) },
     )

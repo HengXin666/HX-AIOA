@@ -90,7 +90,7 @@ fun GroupInfoDemo() {
                             if (p.role.isNotEmpty()) Text(p.role, c.textSecondary, 10)
                         }
                     }
-                    InviteTile()
+                    AddTile()
                 }
             }
             Column(Modifier.enter(2)) {
@@ -130,7 +130,7 @@ fun GroupInfoDemo() {
 }
 
 @Composable
-private fun InviteTile() {
+private fun AddTile() {
     val c = Aioa.colors
     val line = c.border
     Column(Modifier.width(60.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -139,8 +139,8 @@ private fun InviteTile() {
                 drawRoundRect(line, cornerRadius = CornerRadius(14.dp.toPx()), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))))
             },
             contentAlignment = Alignment.Center,
-        ) { Icon("user-plus", c.textSecondary, 20.dp) }
-        Text("邀请", c.textSecondary, 12)
+        ) { Icon("plus", c.textSecondary, 20.dp) }
+        Text("添加", c.textSecondary, 12)
     }
 }
 
