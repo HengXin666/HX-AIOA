@@ -70,9 +70,9 @@
           {"id": "ch-members", "t": "page", "label": "成员与云 Agent", "sub": "两个标签 · 搜索 · 分页 (#130)", "rt": "near", "kids": [
             {"id": "ch-invite", "t": "dialog", "label": "邀请链接", "sub": "分享 · 复制", "rt": "static"}
           ]},
-          {"id": "ch-add", "t": "dialog", "label": "群成员 + 菜单", "sub": "成员横排末尾 · 邀请成员 · 接入本地 Agent · 接入云 Agent; 接入 Agent 的唯一入口 (#534)", "rt": "static", "kids": [
-            {"id": "ch-connect", "t": "page", "label": "接入 Agent", "sub": "本地: 产品 · 名字; 云: 用户触发 | 定时巡群 两个 tab, 各一行说明", "rt": "near"},
-            {"id": "ch-connected", "t": "page", "label": "一句话接入", "sub": "只给 \"严格按照 <url> 把我配置\" 与复制 · 含凭据只显示一次", "rt": "near"}
+          {"id": "ch-add", "t": "dialog", "label": "群成员 + 菜单", "sub": "成员横排末尾 · 邀请成员 · 接入 Agent; 接入 Agent 的唯一入口 (#534)", "rt": "static", "kids": [
+            {"id": "ch-connect", "t": "dialog", "label": "接入 Agent", "sub": "大模态, 只能点关闭 · 选 云 / 本地; 云多一排 用户触发 | 定时巡群", "rt": "near"},
+            {"id": "ch-connected", "t": "dialog", "label": "一句话接入", "sub": "复制 \"严格按照 <url> 把我配置\" → 正在等待接入 → <名字> 已接入", "rt": "live"}
           ]},
           {"id": "ch-agentset", "t": "page", "label": "云 Agent 设置", "sub": "接入步骤与中间态在最上面 · 名字 · 可读的群 (实时保存) · 大更新自动执行 (#117 #201)", "rt": "near", "kids": [
             {"id": "ag-send", "t": "dialog", "label": "新接入语", "sub": "居中, 只能点按钮关 · 含密钥, 报到后自动清掉 (#201)", "rt": "live"},
@@ -114,9 +114,7 @@
       {"id": "ag-tasks", "t": "block", "label": "任务", "sub": "进行中 | 已结束", "rt": "live", "kids": [
         {"id": "ag-confirm", "t": "dialog", "label": "确认执行?", "rt": "live"}
       ]},
-      {"id": "ag-list", "t": "block", "label": "agent harness 列表", "sub": "电脑上的交互式 CLI (Codex, Claude Code) · 在线", "rt": "live", "kids": [
-        {"id": "ag-wizard", "t": "dialog", "label": "接入向导", "sub": "选群 · 权限 · 复制接入语", "rt": "static"}
-      ]}
+      {"id": "ag-list", "t": "block", "label": "agent harness 列表", "sub": "电脑上的交互式 CLI (Codex, Claude Code) · 在线", "rt": "live"}
     ]},
     {"id": "resources", "label": "资源", "icon": "server", "rt": "live", "kids": [
       {"id": "rs-host", "t": "block", "label": "主机 · 探针", "sub": "CPU 走势 · 内存 · 温度 · 负载", "rt": "live", "kids": [
