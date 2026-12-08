@@ -32,12 +32,13 @@ private val HOSTS = listOf(
     ProbeHost("nas-01", true, PROBE_VERSION - 2), ProbeHost("vps", true, PROBE_VERSION - 1),
     ProbeHost("gpu-01", false, PROBE_VERSION - 1), ProbeHost("pi", true, null, legacy = true),
 )
-private val RUNNING = UpdRun.start(listOf("nas-01", "vps", "edge"), 0)
+// 一键更新只发在线的旧版 (nas-01, vps), 与上面 "全部更新 (2)" 对得上
+private val RUNNING = UpdRun.start(listOf("nas-01", "vps"), 0)
     .onStatus(ProbeStatus("nas-01", UpdState.RESTART))
     .onStatus(ProbeStatus("vps", UpdState.DOWNLOAD, 4, 9))
-private val FINISHED = UpdRun.start(listOf("nas-01", "vps", "edge"), 0)
-    .onStatus(ProbeStatus("edge", UpdState.ERROR, err = "校验失败"))
-    .check(mapOf("nas-01" to ProbeHost("nas-01", true, PROBE_VERSION), "vps" to ProbeHost("vps", true, PROBE_VERSION)), PROBE_UPDATE_TIMEOUT_MS / 2)
+private val FINISHED = UpdRun.start(listOf("nas-01", "vps"), 0)
+    .onStatus(ProbeStatus("vps", UpdState.ERROR, err = "校验失败"))
+    .check(mapOf("nas-01" to ProbeHost("nas-01", true, PROBE_VERSION)), PROBE_UPDATE_TIMEOUT_MS / 2)
 
 @Composable
 private fun HostSection(bar: @Composable () -> Unit) {
