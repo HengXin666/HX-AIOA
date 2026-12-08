@@ -15,6 +15,8 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,12 +32,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private const val TOAST_MS = 1400L
@@ -78,6 +82,11 @@ class ChatRoomState(val me: Who, private val clock: () -> String = { "" }) {
     var chipNote by mutableStateOf("")
     var toast by mutableStateOf<String?>(null)
         internal set
+    /** 打开时第一条未读 (#399): 它上方画 "以下为新消息"。 */
+    var unreadLine by mutableStateOf<String?>(null)
+    /** 右上 "n 条未读"; null 不画。分隔线已在列表里时点了直接跳, 否则交给 [ChatRoomHandler.onUnreadAbove]; 跳过去或分隔线进了屏幕后界面清掉。 */
+    var unreadAbove by mutableStateOf<String?>(null)
+    internal var landing by mutableStateOf<String?>(null)
     internal var target by mutableStateOf<String?>(null)
     internal val fresh = mutableStateListOf<String>()
     private var seq = 0
@@ -91,6 +100,8 @@ class ChatRoomState(val me: Who, private val clock: () -> String = { "" }) {
     fun toast(text: String?) { toast = text }
     /** 滚到这条并闪一下 (点引用, 从别处定位过来); 这条要已在 messages 里。 */
     fun focus(id: String) { target = id }
+    /** 滚到这条上方的分隔线, 停在线程顶部 (不闪); 这条及之后别人发的都算新消息。 */
+    fun land(id: String) { landing = id }
     fun pick(id: String) { picked = picked?.let { if (id in it) it - id else it + id } }
 
     /** 流式写入: 直接给全文 (插件自己累积), 界面按段落重排, 见 [StreamText]。 */
@@ -123,6 +134,8 @@ interface ChatRoomHandler {
     fun onReachTop() {}
     /** 点的引用不在列表里 ([ChatMsg.quote] 兜底画的): 插件去翻页, 找到后调 [ChatRoomState.focus]。 */
     fun onQuote(id: String) {}
+    /** 点右上 "n 条未读" 而分隔线那条还不在列表里: 插件往前翻页, 翻到后调 [ChatRoomState.land]。 */
+    fun onUnreadAbove() {}
     /** 长按头像 (群聊里插入 "@名字"); null 时头像不认长按。 */
     val onAvatarLong: ((Who) -> Unit)? get() = null
     /** 某人的头像画法, 必须给 (#469): 人按 uid 取账号头像 (自己也是), 不给就只能画人形。size 是头像边长。 */
@@ -164,6 +177,15 @@ fun ChatRoom(
         if (atBottom || newest.who.isMe) list.animateScrollToItem(0) else unread++
     }
     LaunchedEffect(atBottom) { if (atBottom) unread = 0 }
+    LaunchedEffect(state.landing) {
+        val id = state.landing ?: return@LaunchedEffect
+        if (landOn(list, state.messages, id)) { unread = freshFrom(state.messages, id); state.unreadAbove = null }
+        // 做完再清: 先清会换掉这个 effect 的键, 把还在等布局的它取消掉
+        state.landing = null
+    }
+    // 自己翻到了分隔线: 右上的 "n 条未读" 不再需要
+    val lineSeen by remember(state) { derivedStateOf { state.unreadLine?.let { id -> list.layoutInfo.visibleItemsInfo.any { it.key == id } } == true } }
+    LaunchedEffect(lineSeen) { if (lineSeen) state.unreadAbove = null }
     LaunchedEffect(state.target) {
         val id = state.target ?: return@LaunchedEffect
         state.target = null
@@ -220,10 +242,14 @@ fun ChatRoom(
                     avatar = handler::avatar,
                     me = state.me.name,
                     names = state.names,
+                    unreadLine = state.unreadLine,
                 )
                 // 画在线程之上: 空状态里的按钮 (重试) 要能点到
                 if (state.messages.isEmpty()) empty()
                 JumpToBottom(list, unread, 12.dp)
+                JumpToUnread(state.unreadAbove, 12.dp) {
+                    state.unreadLine?.takeIf { id -> state.messages.any { it.id == id } }?.let(state::land) ?: handler.onUnreadAbove()
+                }
                 ChatToast(state.toast, 16.dp)
             }
             composerTop()
@@ -252,3 +278,21 @@ private fun TextPicker(text: String, onDismiss: () -> Unit) {
 }
 
 private val PICKER_MAX = 420.dp
+
+/**
+ * 把 id 那条 (连同它上方的分隔线) 放到线程顶部: 倒序列表里先让它贴底, 再往回滚它上沿到顶的距离;
+ * 它下面不够一屏时停在底部 (都看得见)。返回是否找到了这条。
+ */
+private suspend fun landOn(list: LazyListState, msgs: List<ChatMsg>, id: String): Boolean {
+    val i = msgs.indexOfFirst { it.id == id }
+    if (i < 0) return false
+    // 列表还没量过时 scrollToItem 之后的 layoutInfo 是旧的: 等第一次布局
+    snapshotFlow { list.layoutInfo.totalItemsCount }.first { it > 0 }
+    list.scrollToItem(msgs.size - 1 - i)
+    val info = list.layoutInfo
+    val item = info.visibleItemsInfo.firstOrNull { it.key == id } ?: return true
+    // 偏移按列表方向 (倒序时从底往上) 量, 这里是它上沿到可见区顶的距离
+    val room = info.viewportEndOffset - info.afterContentPadding - (item.offset + item.size)
+    if (room > 0) list.scrollBy(-room.toFloat())
+    return true
+}

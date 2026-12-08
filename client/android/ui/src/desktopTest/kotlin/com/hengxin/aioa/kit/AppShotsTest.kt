@@ -131,6 +131,8 @@ class AppShotsTest {
     @Test fun 动效_进行中展开() = motion("activity-expand", HomeState(), HomeState(activityOpen = true), 400)
     @Test fun 群聊() = shot("04-group-chat") { GroupChatPage() }
     @Test fun 群聊_at选择分组() = shot("04-group-mention") { GroupChatMentionPage() }
+    @Test fun 群聊_停在第一条未读() = shot("04-group-unread") { GroupChatUnreadPage() }
+    @Test fun 群聊_未读开头不在本地() = shot("04-group-unread-above") { GroupChatUnreadPage(above = true) }
     @Test fun 资源站() = stationShot("05-resource-station") { ResourceStationPage() }
     // 窄屏 (360) 与横屏 / 折叠屏宽度 (720): 砖网格按宽度换列数, 不挤字也不拉成两块大砖
     @Test fun 资源站_窄屏() = shot("05-resource-station-360", NARROW_W) { ResourceStationPage() }

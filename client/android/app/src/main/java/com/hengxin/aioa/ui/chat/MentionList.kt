@@ -22,22 +22,23 @@ import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.pointerTap
-import com.hengxin.aioa.proto.AgentKinds
+import com.hengxin.aioa.proto.MentionGroups
+import com.hengxin.aioa.proto.WsMembers
 
 private val LIST_MAX = 280.dp
 private val FACE = 32.dp
 
-/** 输入 "@" 弹出的选择卡, 分组同 Web (#399): 全体 (无组头), 云 Agent, 本地 Agent, 成员。 */
+/** 输入 "@" 弹出的选择卡, 分组同 Web (#399): 全体 (无组头), 云 Agent, 本地 Agent, 成员按工作区 (workspaces 还没取到时成员一组)。 */
 @Composable
-fun MentionList(list: List<MentionTarget>, onPick: (MentionTarget) -> Unit) {
+fun MentionList(list: List<MentionTarget>, workspaces: List<WsMembers>?, onPick: (MentionTarget) -> Unit) {
     val c = Aioa.colors
     val shape = RoundedCornerShape(Liuli.radius)
     Column(
         Modifier.padding(horizontal = 10.dp, vertical = 6.dp).fillMaxWidth().overlayGlass(shape).heightIn(max = LIST_MAX).verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
     ) {
         if (list.isEmpty()) Text("没有匹配的人或 Agent", c.textSecondary, 12, Modifier.padding(start = 14.dp, top = 4.dp, bottom = 4.dp))
-        AgentKinds.groups(list) { it.kind }.forEach { (kind, items) ->
-            AgentKinds.label(kind).takeIf { it.isNotEmpty() }?.let { Text(it, c.textSecondary, 12, Modifier.padding(start = 14.dp, top = 8.dp, bottom = 2.dp)) }
+        MentionGroups.of(list, { it.kind }, { it.token }, workspaces).forEach { (_, label, items) ->
+            label.takeIf { it.isNotEmpty() }?.let { Text(it, c.textSecondary, 12, Modifier.padding(start = 14.dp, top = 8.dp, bottom = 2.dp)) }
             items.forEach { MentionItem(it, onPick) }
         }
     }

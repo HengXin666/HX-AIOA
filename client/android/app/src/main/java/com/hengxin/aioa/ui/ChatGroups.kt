@@ -19,6 +19,8 @@ import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.ui.chat.ChatDirectory
 import com.hengxin.aioa.ui.chat.ChatHistory
 import com.hengxin.aioa.ui.chat.ChatMeta
+import com.hengxin.aioa.ui.chat.OpenRead
+import com.hengxin.aioa.ui.chat.pageUnread
 import com.hengxin.aioa.ui.chat.plainPreview
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -83,6 +85,10 @@ class ChatGroups(
     var hasMore by mutableStateOf(false)
         private set
     var jump by mutableStateOf<Long?>(null)
+    /** 这次打开前的已读位置与本地未读数 (#399): 会话停在第一条未读; 打开时要定位到别的消息 (openAt) 时 deep。 */
+    var opened by mutableStateOf<OpenRead?>(null)
+        private set
+    private var deep = false
     var error by mutableStateOf<String?>(null)
         private set
 
@@ -196,6 +202,8 @@ class ChatGroups(
         messages.clear()
         hasMore = false
         cloudEnd = false
+        opened = null
+        deep = false
         fromDb(key, first = true)
     }
 
@@ -205,10 +213,20 @@ class ChatGroups(
     }
 
     private fun fromDb(key: String, first: Boolean) = scope.launch {
-        val list = withContext(Dispatchers.IO) { db.inGroup(key, Constants.HISTORY_PAGE) }
+        // 已读位置要在下面标已读之前取: 本机与其它设备 (群资料) 读到的较大者
+        val synced = directory.metas[key]?.read ?: 0L
+        val (list, at) = withContext(Dispatchers.IO) {
+            db.inGroup(key, Constants.HISTORY_PAGE) to if (first) maxOf(db.groupRead(key), synced).let { it to db.unreadAfter(key, it) } else null
+        }
         if (open != key) return@launch
         // 本地不满一页也允许继续上翻, 由云端补
         if (first) hasMore = true
+        at?.let { (read, total) -> opened = OpenRead(read, total, deep) }
+        // 未读开头不在本页: 页前条数以服务端为准 (本机库可能缺装机前的消息)
+        if (at != null && (list.firstOrNull()?.seq ?: 0L) > at.first) launch {
+            val n = withContext(Dispatchers.IO) { pageUnread(history, key, list, at.first) } ?: return@launch
+            if (open == key) opened = opened?.takeIf { it.read == at.first }?.copy(total = n)
+        }
         // 读库期间可能已有新消息追加进来, 合并去重; 已加载的更早几页保留
         val merged = (list + messages).distinctBy { it.seq }.sortedBy { it.seq }
         if (merged.size != messages.size) {
@@ -275,6 +293,7 @@ class ChatGroups(
     /** 从待办, 插件页等处打开某个群; seq 大于 0 时再翻到那条消息。 */
     fun openAt(key: String, seq: Long) {
         openGroup(key)
+        if (seq > 0) deep = true
         focusTick += 1
         if (seq <= 0) return
         scope.launch {
@@ -298,6 +317,15 @@ class ChatGroups(
             }
             jump = if (messages.any { it.seq == seq }) seq else null
             if (jump == null) error = "原消息已不在本地"
+        }
+    }
+
+    /** 往前翻页直到已读位置之后的第一条在本地 (或翻完), 最多 pages 页。 */
+    suspend fun reach(read: Long, pages: Int) {
+        var tries = 0
+        while (hasMore && (messages.firstOrNull()?.seq ?: Long.MAX_VALUE) > read && tries++ < pages) {
+            loadOlder()
+            while (loadingOlder) delay(JUMP_POLL_MS)
         }
     }
 

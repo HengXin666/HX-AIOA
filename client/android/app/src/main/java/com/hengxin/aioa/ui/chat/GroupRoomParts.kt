@@ -59,6 +59,7 @@ internal class GroupHandler(
     private val extras: List<ChatAction>,
     private val onMoreMenu: () -> Unit = {},
     private val mention: (() -> Unit)? = null,
+    private val unreadAbove: () -> Unit = {},
 ) : ChatRoomHandler {
     override suspend fun send(msg: ChatMsg): Boolean {
         // 点 ! 重发: 认领过的待发按 cid 重发 (上传的重新上传)
@@ -99,6 +100,7 @@ internal class GroupHandler(
     override val onMention: (() -> Unit)? get() = mention
     override fun extras(): List<ChatAction> = extras
     override fun onReachTop() = g.loadOlder()
+    override fun onUnreadAbove() = unreadAbove()
     override fun onQuote(id: String) { seqOf(id)?.let(g::jumpTo) }
 
     // 每条都由 App 画 (#462): 自己是账号头像, 别人是主人设的图 > 成员头像 > 品牌 > 中性人形; 不落回组件库只认 id 的默认

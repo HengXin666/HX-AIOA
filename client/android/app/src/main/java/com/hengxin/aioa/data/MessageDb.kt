@@ -271,6 +271,10 @@ class MessageDb private constructor(private val app: Context) :
         }
     }
 
+    /** 群里 read 之后别人发的未撤回条数: 会话里 "n 条未读" 的准数 (#399), 不管总览里逐条看过的。 */
+    fun unreadAfter(key: String, read: Long): Int =
+        longQuery("SELECT COUNT(*) FROM $T_MSG WHERE $C_GRP = ? AND $C_SEQ > ? AND $C_MINE = 0 AND $LIVE", arrayOf(key, read.toString())).toInt()
+
     /** 群里还没读的条数与最后一条的序号, 用于总览标完已读后推进整群的已读位置。 */
     fun groupState(key: String): Pair<Int, Long> {
         val unread = longQuery(
