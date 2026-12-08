@@ -71,7 +71,7 @@ npm test                   # 服务端单测
 npm run test:private       # 挂上的私有源服务端插件单测 (#207), 没挂就跳过
 npm run build -w client/web
 npm run gen:prompts        # 提示词默认正文 (server/src/prompts/*.md, #313) 改了后重新生成 defaults.ts 与探针自带的 tools/probe-agent-prompts-default.mjs, 单测核对是否最新
-npm run check:theme        # 主题令牌 (#230): design/theme.json 经 npm run gen:theme 生成两端令牌; 生成物最新, 只指向存在的 HX-UI 变量, 端内不手写主题覆盖, 安卓 Tokens.kt / Liuli.kt / ChartPalette.kt 不写色值, Web Kit 只用语义令牌, 守卫先自测; check:kit 先跑它
+npm run check:theme        # 主题令牌 (#230): design/theme.json 与锁定的 HX-UI 经 npm run gen:theme 生成两端令牌; 锁版本 (design/hx-ui.lock.json) 与 Web 的 @hx/ui 一致 (#498), 生成物最新, 只指向存在的 HX-UI 变量, 端内不手写主题覆盖, 安卓 Tokens.kt / Liuli.kt / ChartPalette.kt 不写色值, Web Kit 只用语义令牌, 守卫先自测; check:kit 先跑它
 node tools/ixd-gate.mjs --self-test  # 交互门禁规则自测; 核对某个 PR: GH_TOKEN=$(gh auth token) node tools/ixd-gate.mjs --pr <N> (#502)
 npm run check:kit          # AIOA Kit 两端齐全, 插件界面文档最新, 页面原生控件只减不增 (#214)
 node tools/e2e-ctx.mjs     # 外接令牌端到端 (#473): 自己起本地 wrangler dev, 真 CLI 走颁发, @ 触发, 过滤器, 回帖, 吊销
