@@ -18,11 +18,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: npm
-      - run: npm ci
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - name: 改动的插件目录
         if: github.event_name == 'pull_request'
         run: |
@@ -34,7 +35,7 @@ jobs:
           if [ "${{ github.event_name }}" = "pull_request" ]; then echo "BASE=origin/${{ github.base_ref }}" >> "$GITHUB_ENV"
           elif [ -n "${{ github.event.before }}" ] && git cat-file -e "${{ github.event.before }}" 2>/dev/null; then echo "BASE=${{ github.event.before }}" >> "$GITHUB_ENV"; fi
       # 构建号是否发布过: 安卓用 git ls-remote 查 android-N 标签, Web 用 gh 查 deploy.yml 在 main 上成功的运行号
-      - run: npm run check:plugins
+      - run: pnpm run check:plugins
         env:
           GH_TOKEN: ${{ github.token }}
       # 插件界面 (#209) 的 Web 通用渲染: 纯逻辑与服务端渲染出的文字
@@ -51,14 +52,15 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: npm
-      - run: npm ci
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - run: node --import tsx --test server/test/private-plugins.test.ts
-      - run: npm run gen:private
+      - run: pnpm run gen:private
         env:
           AIOA_PRIVATE_PLUGINS: tools/fixtures/private-plugins
-      - run: npm run typecheck -w protocol -w server
-      - run: npm run test:private
+      - run: pnpm -F @hx-aioa/protocol -F @hx-aioa/server typecheck
+      - run: pnpm run test:private

@@ -5,8 +5,8 @@
 - HX-UI 2.3.0 (HengXin666/HX-UI#51): 构建时导出 `dist/tokens.json` 与 `dist/components.json`, 新增 `ink` 皮肤 (ChatGPT 式深色)。
 - 本仓库: `design/hx-ui.lock.json` 锁版本与皮肤, 两端同一个版本 (#498): Web 的 `@hx/ui` 依赖必须是这个版本; `tools/gen-theme.mjs` 读装上的 `node_modules/@hx/ui/dist/tokens.json` 与 `components.json`, 生成 `kit/HxUiTokens.kt` (HxPalette + 圆角 / 动效) 与 `kit/HxVariants.kt` (每个组件的变体枚举), 和语义令牌是同一个生成器。
 - `kit/Tokens.kt` 的默认主题由 `HxUi.light / dark` 映射, 不再手写色值; `kit/HxButton.kt` 与 HX-UI Button 同名同变体, `when` 穷尽, HX-UI 加变体会编译失败。
-- 安卓 CI 与 PR CI 跑 `npm run check:theme`: 锁版本与 Web 依赖或装上的 HX-UI 不一致, 或生成物过期即失败。
-- 升级: 改 `client/web/package.json` 的 `@hx/ui` 与锁文件的 `version` → `npm install` → `npm run gen:theme` → 编译 → PR 的安卓截图任务看差异 → 提交。
+- 安卓 CI 与 PR CI 跑 `pnpm run check:theme`: 锁版本与 Web 依赖或装上的 HX-UI 不一致, 或生成物过期即失败。
+- 升级: 改 `client/web/package.json` 的 `@hx/ui` 与锁文件的 `version` → `pnpm install` → `pnpm run gen:theme` → 编译 → PR 的安卓截图任务看差异 → 提交。
 
 ## 调研时的现状 (2026-11-27)
 
@@ -28,7 +28,7 @@
 
 ## 方案
 
-1. **HX-UI 导出两个文件** (加进 `npm run build:lib`):
+1. **HX-UI 导出两个文件** (加进 `pnpm run build:lib`):
    - `dist/tokens.json`: 从 `theme.css` 解析, 亮 / 暗两套 + 各皮肤覆盖, OKLCH 同时给出 sRGB 十六进制; 圆角, 字号, 间距, 动效; Lucide 版本。
    - `dist/components.json`: 每个基础件的名字, 变体, 尺寸 (从 cva 定义里抽), 例 `button: { variant: [default, destructive, outline, secondary, ghost, link], size: [default, xs, sm, lg, icon...] }`。
 2. **AIOA 锁定版本**: `design/hx-ui.lock` 写 HX-UI 的 release 版本和文件哈希; `tools/gen-tokens.mjs` 改为读锁定版本的 `tokens.json` 生成 `GeneratedTokens.kt` 与网页 CSS。本仓库 `design/tokens.json` 只留 AIOA 自己的覆盖 (如有)。

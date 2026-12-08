@@ -89,7 +89,7 @@
 
 | 规则 | 谁在守 |
 | --- | --- |
-| `KitAvatar` 必须说明画什么, 漏传不能等于 "画人形" (#469) | 类型: `face: Face` 必填, 删掉了 `id` / `src` / `place` / `agent` 可省参数; 头像核对 (`tools/check-avatars.ts`, `npm run check:kit`, CI `头像核对`) 报 "<KitAvatar> 没给 face=" |
+| `KitAvatar` 必须说明画什么, 漏传不能等于 "画人形" (#469) | 类型: `face: Face` 必填, 删掉了 `id` / `src` / `place` / `agent` 可省参数; 头像核对 (`tools/check-avatars.ts`, `pnpm run check:kit`, CI `头像核对`) 报 "<KitAvatar> 没给 face=" |
 | 画人只经 `<PersonAvatar uid>`, 按 uid 取账号头像 (#469) | 头像核对: `kind: "person"` 只许在 `src/ui/people/PersonAvatar.tsx` (与渲染件, 自测), 报错写明改用 PersonAvatar |
 | 有账号头像画头像 (含自己的消息), 列表没给的人也按 uid 取到, 没设才画人形 (#462 #469) | 自测 `src/ui/kit/avatar.check.tsx` 的 PersonAvatar 段 |
 | 兜底图形两端同值, 不按哈希配吉祥物, 不写首字 (#394 #457 #462) | 头像核对 (glyphParity, 吉祥物与首字规则), `avatar.check.tsx` |
@@ -97,11 +97,11 @@
 
 ## 界面只用这些组件 (硬性)
 
-先用 AIOA Kit (`src/ui/kit`, #214): 与安卓 kit 包同名的品牌件, 目录与用途在 `protocol/src/v1/ui-kit.ts` (生成的说明见 `docs/api/plugin-ui.md`)。页面级与区块级的东西 (整页页头与特色背景 `KitPage`, 区块卡片 `KitBlock`, 折叠段 `KitFold`, 标签页 `KitTabs`, 数字格 `KitStats`, 小事实 `KitFacts`, 列表行 `KitRow` / `KitRowGroup`, 分组树 `KitTree`, 提示条 `KitNotice`, 空态 `KitQuiet`, 进度 `KitSteps`, 按钮排 `KitActions`, 表单排法 `KitForm`) 一律用它; 原子控件 (按钮, 输入框, 徽标, 弹层) 仍按下表直接用 HX-UI。旧名字 `Section` `Panel` `Quiet` `Feat` 已删; 配色 `TONE` `SERIES` `tint` 也从 `src/ui/kit` 引, `overview/parts.tsx` 只剩总览专用的 `Ring` `Meter` 等。`npm run check:kit` 核对两端齐全, 页面里的原生控件与写死颜色按 `design/ui-debt.json` 只减不增。
+先用 AIOA Kit (`src/ui/kit`, #214): 与安卓 kit 包同名的品牌件, 目录与用途在 `protocol/src/v1/ui-kit.ts` (生成的说明见 `docs/api/plugin-ui.md`)。页面级与区块级的东西 (整页页头与特色背景 `KitPage`, 区块卡片 `KitBlock`, 折叠段 `KitFold`, 标签页 `KitTabs`, 数字格 `KitStats`, 小事实 `KitFacts`, 列表行 `KitRow` / `KitRowGroup`, 分组树 `KitTree`, 提示条 `KitNotice`, 空态 `KitQuiet`, 进度 `KitSteps`, 按钮排 `KitActions`, 表单排法 `KitForm`) 一律用它; 原子控件 (按钮, 输入框, 徽标, 弹层) 仍按下表直接用 HX-UI。旧名字 `Section` `Panel` `Quiet` `Feat` 已删; 配色 `TONE` `SERIES` `tint` 也从 `src/ui/kit` 引, `overview/parts.tsx` 只剩总览专用的 `Ring` `Meter` 等。`pnpm run check:kit` 核对两端齐全, 页面里的原生控件与写死颜色按 `design/ui-debt.json` 只减不增。
 
 | 用途 | 组件 | 引入 |
 | --- | --- | --- |
-| 主题与令牌 | `ThemeProvider` / `useTheme`; 颜色只用令牌类 (`text-muted-foreground` `bg-card` `border-border` `text-success` `text-warning` `text-destructive` `text-info`), 图表配色用 `TONE` / `SERIES` / `tint`; Kit 目录 (`src/ui/kit`) 只用语义令牌: 类 `text-sem-text-muted` `bg-sem-card` `border-sem-border` 等 (`theme.gen.css` 的 `@theme inline` 生成), 变量 `--sem-*`, tone 表 `TONE` `SERIES` `KIT_TEXT` `KIT_DOT` `KIT_ALERT` `KIT_BADGE` `KIT_BAR` 由 `design/theme.json` 的 `tones` 生成到 `src/ui/kit/tone.gen.ts` (#497); 用户外观 (强调色, 圆角, 紧凑, 与安卓 `AppearancePrefs` 同名) 在 `core/appearance.ts`, 根元素变量只由 `ui/ThemeHost.tsx` 按 `themeVars` 的顺序写 (HX-UI 皮肤 -> AIOA 覆盖 -> 主题插件 -> 用户), 自测 `core/appearance.check.ts`; 皮肤覆盖, `--aioa-*` 默认值, 局部改指 (`aioa-shell-inset`) 与语义令牌 `--sem-*` 由 `design/theme.json` 生成到 `src/theme.gen.css`, 主题插件的变量映射是 `src/core/theme.gen.ts` 的 `THEME_VARS` (`npm run gen:theme`, #230); 不在 CSS / 内联样式 / `setProperty` 里手写 HX-UI 主题变量 (`npm run check:theme` 守) | `@hx/ui/theme`, `src/ui/kit` |
+| 主题与令牌 | `ThemeProvider` / `useTheme`; 颜色只用令牌类 (`text-muted-foreground` `bg-card` `border-border` `text-success` `text-warning` `text-destructive` `text-info`), 图表配色用 `TONE` / `SERIES` / `tint`; Kit 目录 (`src/ui/kit`) 只用语义令牌: 类 `text-sem-text-muted` `bg-sem-card` `border-sem-border` 等 (`theme.gen.css` 的 `@theme inline` 生成), 变量 `--sem-*`, tone 表 `TONE` `SERIES` `KIT_TEXT` `KIT_DOT` `KIT_ALERT` `KIT_BADGE` `KIT_BAR` 由 `design/theme.json` 的 `tones` 生成到 `src/ui/kit/tone.gen.ts` (#497); 用户外观 (强调色, 圆角, 紧凑, 与安卓 `AppearancePrefs` 同名) 在 `core/appearance.ts`, 根元素变量只由 `ui/ThemeHost.tsx` 按 `themeVars` 的顺序写 (HX-UI 皮肤 -> AIOA 覆盖 -> 主题插件 -> 用户), 自测 `core/appearance.check.ts`; 皮肤覆盖, `--aioa-*` 默认值, 局部改指 (`aioa-shell-inset`) 与语义令牌 `--sem-*` 由 `design/theme.json` 生成到 `src/theme.gen.css`, 主题插件的变量映射是 `src/core/theme.gen.ts` 的 `THEME_VARS` (`pnpm run gen:theme`, #230); 不在 CSS / 内联样式 / `setProperty` 里手写 HX-UI 主题变量 (`pnpm run check:theme` 守) | `@hx/ui/theme`, `src/ui/kit` |
 | 卡片与区块 | 页面区块一律 `KitBlock` (标题 + 图标 + 计数 + 右上动作), 区块里分段 `KitSection`, 次要信息 `KitFold`; 只有 Kit 不适用的特殊卡片才直接用 `Card` + `CardHeader` / `CardTitle` / `CardContent` | `src/ui/kit`, `@hx/ui/ui/card` |
 | 列表行 | 数据行 (名称, 次行, 右侧值, 点开详情) 用 `KitRowGroup` + `KitRow`, 分组用 `KitTree`; 只在要自定义行内结构时直接用 `ItemGroup` + `Item` / `ItemContent` / `ItemTitle` / `ItemDescription` / `ItemMeta` / `ItemActions` | `src/ui/kit`, `@hx/ui/ui/item` |
 | 折叠 | `Collapsible` / `CollapsibleTrigger` / `CollapsibleContent`; 多段同级折叠用 `Accordion` | `@hx/ui/ui/collapsible`, `@hx/ui/ui/accordion` |
@@ -128,7 +128,7 @@
 - 排法与安卓一致, 只给关键信息: 列表行是 `KitRow` (名称, 次行 = `note`, 没有 note 才 `subtitle`, 行的 `facts` 用 `KitFacts`, 右侧当前值与标签), 走势, 变化, 时刻, 来源, 详情, 报价链接, 开关与操作都在点开后 (`rowOpenable`); 树用 `KitTree`, 组头也是一行 (汇总在次行); `section` 是 `KitSection` (顶层是 `KitBlock`), `fold: true` 时是 `KitFold`, 默认收起只露标题与 `summary`; 数字格用 `KitStats`。
 - hxoa 管理不在 Web 里手写 (#216): 服务端 `server/src/hxoa/view.ts` 给界面, 挂 `app.page` (`#/plugins/_page/hengxin666.hxoa.page`)。云 Agent 的 "本机工作区" (`ui/cloudagent/HxoaLink.tsx`, 关联 / 新建 home 库 `ui/cloudagent/HxoaHome.tsx`) 是云 Agent 组件的一部分, 仍直接调 hxoa 接口: 工作区排成一列, 项目与 home 库分开 (hxoa 2.10.0+ 单独登记), 行上直接标 home 关系; 截图自检 `/?camock`。
 - CF 额度按时段 (#215, `src/ui/resources/CfTimeline.tsx`): 存量类 (存储) 是折叠段顶上的数字格, 不画图; 图表网格最多两列, 落单的最后一张占满一行。截图自检开 `/?cfmock` (`src/ui/resources/cf-harness.tsx`, 假数据)。
-- 截图自检: `npm run dev -w client/web -- --port 5741` 后打开 `/?pvmock` (`src/ui/pview/dev-harness.tsx`, 外框就是 `KitPage`, 左边总览同款列表对照, 右边慢慢买形状的假数据); 加 `&pvsrc=<地址>` 预览任意插件界面 JSON。
+- 截图自检: `pnpm -C client/web dev --port 5741` 后打开 `/?pvmock` (`src/ui/pview/dev-harness.tsx`, 外框就是 `KitPage`, 左边总览同款列表对照, 右边慢慢买形状的假数据); 加 `&pvsrc=<地址>` 预览任意插件界面 JSON。
 
 ## 提交
 
@@ -137,7 +137,7 @@
 ## 验证
 
 ```bash
-npm run typecheck
+pnpm run typecheck
 cd client/web && for f in src/agentgui/*.check.ts; do node --import tsx "$f"; done
 cd client/web && node --import tsx src/core/pview.check.ts && node --import tsx src/ui/pview/render.check.tsx  # 插件界面 (#209)
 cd client/web && for f in src/core/projects.check.ts src/core/notify.check.ts src/ui/chat-list/layout.check.ts src/ui/project/admin.check.ts src/ui/chat/collab.check.ts src/ui/me/ctx/ctx.check.ts src/ui/shell/project-tree.check.ts src/ui/chat/info/model.check.ts src/core/page-alert.check.ts; do node --import tsx "$f"; done  # 项目与提醒 (#345), 侧栏项目树 (#399), 群信息页 (#412), 页面内提醒 (#416)
@@ -148,7 +148,7 @@ cd client/web && node --import tsx src/ui/kit/avatar.check.tsx  # 头像兜底�
 cd client/web && node --import tsx src/ui/chat/msg-perms.check.ts && node --import tsx src/ui/chat/message-text.check.tsx  # 消息操作权限与 Markdown 正文 (#416)
 cd client/web && node --import tsx src/core/outbox.check.ts  # 发件箱的附件上传, 取消, 重试 (#416)
 cd client/web && node --import tsx src/ui/resources/host-model.check.ts  # 主机详情的读数文字与配色 (#416)
-npm run build -w client/web
+pnpm -C client/web build
 ```
 
 界面改动截电脑宽度暗色 (ink) 图自检, 截图贴到 PR 评论, 跑过的命令写进提交正文。合入前另一个 agent 按 skill `.agents/skills/hx-aioa-ixd-review` 只看截图做交互评审, 结果作为 `## 交互评审` 评论发在 PR 上, CI `ixd-gate` 没有它不准合 (#502)。

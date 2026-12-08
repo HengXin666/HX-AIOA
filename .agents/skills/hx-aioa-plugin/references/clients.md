@@ -38,5 +38,5 @@
 - 客户端新增或接上一种组件, 扩展点, 权限时, 同一 PR (或发布后的跟进 PR) 在 `CLIENT_CAPS` 登记 "从哪个构建号起", 用合并后那次 Release / 部署的号; 只登记真实可用的, 没接的不写。
 - 安卓附画廊截图, Web 附截图测试; `known` 跟着最新发布的构建号。
 - 客户端为某个插件手写了页面 (不走通用渲染) 时, 登记进 `native`。
-- 改了能力表后跑 `BASE=origin/main npm run check:plugins`, 看 "插件 x 端" 矩阵是否符合预期。
+- 改了能力表后跑 `BASE=origin/main pnpm run check:plugins`, 看 "插件 x 端" 矩阵是否符合预期。
 - 写插件时如果某个端还不支持需要的能力, 收窄 `clients` 或单项 `clients`, 不要虚报构建号; 市场 CI 会查构建号是否发布过 (安卓查 `android-*` 标签, Web 查 main 上成功的部署运行号), 离线时退回 `known` 判断。

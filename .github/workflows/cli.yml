@@ -27,20 +27,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: npm
+          cache: pnpm
 
       - name: 安装依赖
-        run: npm ci
+        run: pnpm install --frozen-lockfile
 
       - name: 测试
-        run: cd cli && npm test
+        run: cd cli && pnpm test
 
       - name: 打包
         run: |
-          npx esbuild cli/src/main.mjs --bundle --platform=node --format=esm --target=node22 --outfile=out/hxaioa.mjs
+          pnpm exec esbuild cli/src/main.mjs --bundle --platform=node --format=esm --target=node22 --outfile=out/hxaioa.mjs
           node out/hxaioa.mjs version
           (cd out && sha256sum hxaioa.mjs > SHA256SUMS && cat SHA256SUMS)
           echo "VERSION=$(node -p "require('./cli/package.json').version")" >> "$GITHUB_ENV"

@@ -1,6 +1,6 @@
 # 提示词接口 (#313)
 
-发给 Agent 的提示词登记在注册表里, 主账号在 Web `#/me/prompts` 改写与 review。哪类 Agent 在哪个时刻收到哪份, 见 [features/prompts.md](../features/prompts.md)。注册表与校验在 `protocol/src/v1/prompts.ts` `protocol/src/v1/prompt-defs.ts`, 默认正文在 `server/src/prompts/<id>.md` (改了跑 `npm run gen:prompts` 重新生成 `defaults.ts`), 覆盖, 拼装与接口在 `server/src/prompts/`。
+发给 Agent 的提示词登记在注册表里, 主账号在 Web `#/me/prompts` 改写与 review。哪类 Agent 在哪个时刻收到哪份, 见 [features/prompts.md](../features/prompts.md)。注册表与校验在 `protocol/src/v1/prompts.ts` `protocol/src/v1/prompt-defs.ts`, 默认正文在 `server/src/prompts/<id>.md` (改了跑 `pnpm run gen:prompts` 重新生成 `defaults.ts`), 覆盖, 拼装与接口在 `server/src/prompts/`。
 
 ## 1. 鉴权与范围
 
@@ -67,4 +67,4 @@
 - 改动立刻生效, 不用部署。每次保存或恢复默认都向主账号的 v1 连接广播 `{ "t": "prompts", "item": PromptItem }`。
 - 专属指令的版本是正文的哈希: 覆盖改变了某个群 Agent 的专属指令, 版本就变, 已有的 `guide` 帧, 群里的 "专属指令已更新" 与 `hxaioa guide --ack` 让它重新拉取。接口写成功后服务端马上重算一遍全部 Agent。
 - 接入语没有版本: 改了之后, 主人重新复制接入语发给 Agent 才用上。
-- 探针组: 探针下次连上 Hub (启动, 断线重连, 远程更新) 时取到。探针自带一份默认 (`tools/probe-agent-prompts-default.mjs`, `npm run gen:prompts` 从同一批 `.md` 生成), 连不上 Hub 或取不到 (旧服务端 404, key 缺 `probe:agent`) 时用手上的 (上次取到的或自带的)。
+- 探针组: 探针下次连上 Hub (启动, 断线重连, 远程更新) 时取到。探针自带一份默认 (`tools/probe-agent-prompts-default.mjs`, `pnpm run gen:prompts` 从同一批 `.md` 生成), 连不上 Hub 或取不到 (旧服务端 404, key 缺 `probe:agent`) 时用手上的 (上次取到的或自带的)。

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { CLIENT_CAPS, CLIENT_KINDS, KIT_NAMES, NATIVE_FROZEN, UI_ICONS } from "@hx-aioa/protocol";
 
 // AIOA Kit 两端核对 (#214): 目录里每个件两端都有, 插件图标两端都内置, 手写插件界面不新增, 页面里的原生控件只减不增 (棘轮)。
-// npm run check:kit; --update-debt 在原生控件减少后刷新 design/ui-debt.json (只能变少)。
+// pnpm run check:kit; --update-debt 在原生控件减少后刷新 design/ui-debt.json (只能变少)。
 const WEB_KIT = "client/web/src/ui/kit/index.ts";
 const ANDROID_KIT = "client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit";
 const ANDROID_ICONS = `${ANDROID_KIT}/LucideIcons.kt`;

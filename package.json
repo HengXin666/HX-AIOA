@@ -1,30 +1,30 @@
 {
   "name": "hx-aioa",
   "private": true,
-  "workspaces": [
-    "protocol",
-    "server",
-    "client/web"
-  ],
+  "packageManager": "pnpm@11.28.13",
   "scripts": {
-    "typecheck": "npm run typecheck --workspaces --if-present",
+    "typecheck": "pnpm -r --if-present typecheck",
     "gen:theme": "node tools/gen-theme.mjs",
     "check:theme": "node tools/gen-theme.mjs --self-test && node tools/gen-theme.mjs --check",
-    "test": "npm run test -w server",
+    "test": "pnpm -C server test",
     "check:plugins": "node --import tsx tools/check-plugins.ts --all",
     "build:index": "node --import tsx tools/build-index.ts",
     "gen:ui-docs": "node --import tsx tools/gen-ui-docs.ts",
     "gen:prompts": "node --import tsx tools/gen-prompts.ts",
     "gen:kit-gallery": "node --import tsx tools/gen-kit-gallery.ts",
     "kit:shots": "node --import tsx tools/kit-shots.ts",
-    "check:kit": "npm run check:theme && node --import tsx tools/check-kit.ts && node --import tsx tools/check-avatars.ts --self-test && node --import tsx tools/check-avatars.ts && node --import tsx tools/gen-kit-gallery.ts --check && node --import tsx tools/gen-ui-docs.ts --check",
+    "check:kit": "pnpm run check:theme && node --import tsx tools/check-kit.ts && node --import tsx tools/check-avatars.ts --self-test && node --import tsx tools/check-avatars.ts && node --import tsx tools/gen-kit-gallery.ts --check && node --import tsx tools/gen-ui-docs.ts --check",
     "gen:private": "node --import tsx tools/private-plugins.ts gen",
     "test:private": "node --import tsx tools/private-plugins.ts test",
     "e2e:agent": "node tools/e2e-agent-gui.mjs && node tools/e2e-agent-queue.mjs && node tools/e2e-agent-runtime.mjs && node tools/e2e-agent-worktree.mjs && node tools/e2e-agent-pr.mjs && node tools/e2e-agent-issue.mjs && node tools/e2e-agent-preview.mjs && node tools/e2e-agent-workflow.mjs && node tools/e2e-agent-workflow-wire.mjs && node tools/e2e-agent-workflow-edit.mjs && node tools/e2e-agent-prompts.mjs",
     "e2e:agent-runtime": "node tools/e2e-agent-runtime.mjs",
-    "postinstall": "npm run gen:private"
+    "postinstall": "pnpm run gen:private"
   },
   "devDependencies": {
+    "@hx-aioa/protocol": "workspace:*",
+    "@hx-aioa/server": "workspace:*",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15",
     "typescript": "^5.6.3"
   }
 }

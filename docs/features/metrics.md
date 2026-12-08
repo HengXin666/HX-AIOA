@@ -47,7 +47,7 @@ AIOA_SERVER=https://你的域名 AIOA_TOKEN=... AIOA_SUBJECT=nas-01 node tools/p
 ## 本地联调
 
 ```bash
-cd server && echo "AUTH_TOKEN=devtoken" > .dev.vars && npx wrangler dev --port 8787
+cd server && echo "AUTH_TOKEN=devtoken" > .dev.vars && pnpm exec wrangler dev --port 8787
 AIOA_SERVER=http://localhost:8787 AIOA_TOKEN=devtoken AIOA_SUBJECT=nas-01 node tools/probe.mjs
 cd client/android && AIOA_SERVER=http://localhost:8787 AIOA_TOKEN=devtoken AIOA_SUBJECT=nas-01 ./gradlew :gallery:run -PdesktopOnly=true
 ```

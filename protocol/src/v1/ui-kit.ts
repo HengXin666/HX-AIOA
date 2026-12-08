@@ -2,7 +2,7 @@ import type { ViewNodeType } from "./plugin-view";
 
 // AIOA Kit 组件目录 (#214), 唯一真源: 主应用页面与插件界面用同一批件, 两端同名同义。
 // Web 从 client/web/src/ui/kit 导出, 安卓在 client/android/ui 的 kit 包里同名 @Composable;
-// tools/check-kit.ts 核对两端都有, npm run gen:ui-docs 由它生成 docs/api/plugin-ui.md 与 skill 的 references/ui.md。
+// tools/check-kit.ts 核对两端都有, pnpm run gen:ui-docs 由它生成 docs/api/plugin-ui.md 与 skill 的 references/ui.md。
 export type KitEntry = {
   // 两端导出的名字 (都带 Kit 前缀, 搜一个名字就能找到两端实现)
   name: string;

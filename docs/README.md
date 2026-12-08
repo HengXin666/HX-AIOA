@@ -15,8 +15,8 @@
 | [hxoa.md](api/hxoa.md) | hxoa 管理接口: 内置插件 `hengxin666.hxoa`, 按账号独享 (#97, #104, #200) |
 | [connectors.md](api/connectors.md) | 各来源适配器的字段映射, 去重与分组 |
 | [spaces.md](api/spaces.md) | 工作台布局与组件 |
-| [plugin-ui.md](api/plugin-ui.md) | 插件界面: AIOA Kit 组件目录, 写法示例, 插槽与图标 (由 `npm run gen:ui-docs` 生成, #214) |
-| [theme.md](api/theme.md) | 主题令牌与主题插件契约 1.1: 语义令牌, 旧名别名, tone 表, 用户外观 (由 `npm run gen:theme` 生成, #230) |
+| [plugin-ui.md](api/plugin-ui.md) | 插件界面: AIOA Kit 组件目录, 写法示例, 插槽与图标 (由 `pnpm run gen:ui-docs` 生成, #214) |
+| [theme.md](api/theme.md) | 主题令牌与主题插件契约 1.1: 语义令牌, 旧名别名, tone 表, 用户外观 (由 `pnpm run gen:theme` 生成, #230) |
 | [github.md](api/github.md) | GitHub 页面接口 |
 | [cloud-agent.md](api/cloud-agent.md) | 云 Agent 网关插件: 接入与令牌加密, 工作区与分组, 后台提醒 Webhook, 额度归一 |
 | [plugins.md](api/plugins.md) | 插件市场与安装, 白名单, 账号启用与依赖检查, 单选改选, 插件设置, 开发模式, 服务端插件 (L2a, `defineServerPlugin`), 扩展点契约与事件, 握手三档, 插件数据 pdata, 待办插件 |

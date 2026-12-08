@@ -5,15 +5,15 @@
 ## 本地开发
 
 ```bash
-npm install                      # 仓库根目录; HX-UI 从 GitHub Release 装 tgz, .npmrc 已放行
+pnpm install                      # 仓库根目录; HX-UI 从 GitHub Release 装 tgz, .npmrc 已放行
 cd client/web
 cp .env.example .env.local       # VITE_AIOA_DEV_SERVER 填一个服务端, /api 由 Vite 转发过去 (含 WebSocket)
-npm run dev
+pnpm run dev
 ```
 
 登录用安卓 App 上的同一个账号。访问令牌只在内存, 刷新令牌存 `localStorage` (`aioa.refresh`), 包里不再有任何令牌。
 
-验证: 仓库根目录 `npm run typecheck` 与 `npm run build -w client/web`。构建输出里看首屏 `index-*.js` (gzip ≤160 KB) 与 `index-*.css` (gzip ≤30 KB); 其余页面都是懒加载块。
+验证: 仓库根目录 `pnpm run typecheck` 与 `pnpm -C client/web build`。构建输出里看首屏 `index-*.js` (gzip ≤160 KB) 与 `index-*.css` (gzip ≤30 KB); 其余页面都是懒加载块。
 
 ## 目录
 

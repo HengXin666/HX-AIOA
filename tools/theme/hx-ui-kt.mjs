@@ -78,7 +78,7 @@ export function lockErrors(lock, webPkg, tokens) {
   const errs = [];
   const dep = webPkg.dependencies?.["@hx/ui"] ?? "";
   if (!dep.includes(`/v${lock.version}/`)) errs.push(`design/hx-ui.lock.json 锁定 HX-UI ${lock.version}, client/web/package.json 的 @hx/ui 是 ${dep}`);
-  if (tokens.version !== lock.version) errs.push(`装上的 HX-UI 是 ${tokens.version}, 锁定的是 ${lock.version}, 运行 npm install`);
+  if (tokens.version !== lock.version) errs.push(`装上的 HX-UI 是 ${tokens.version}, 锁定的是 ${lock.version}, 运行 pnpm install`);
   if (!tokens.skins[lock.skin]) errs.push(`HX-UI ${tokens.version} 没有皮肤 ${lock.skin}`);
   return errs;
 }

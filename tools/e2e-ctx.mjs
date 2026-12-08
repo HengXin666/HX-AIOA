@@ -52,7 +52,7 @@ async function localServer() {
   const code = `setup-${RUN}`;
   const args = ["wrangler", "dev", "--local", "--ip", "127.0.0.1", "--port", String(port), "--persist-to", join(dir, "state")];
   for (const [k, v] of [["AUTH_TOKEN", `auth-${RUN}`], ["TOKEN_SECRET", `secret-${RUN}`], ["SETUP_CODE", code]]) args.push("--var", `${k}:${v}`);
-  const child = spawn("npx", args, { cwd: SERVER_DIR, stdio: ["ignore", "pipe", "pipe"], detached: true });
+  const child = spawn("pnpm", ["exec", ...args], { cwd: SERVER_DIR, stdio: ["ignore", "pipe", "pipe"], detached: true });
   let log = "";
   child.stdout.on("data", (d) => (log += d));
   child.stderr.on("data", (d) => (log += d));

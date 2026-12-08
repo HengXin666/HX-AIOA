@@ -14,7 +14,7 @@
 - [ ] 每个贡献 id 以插件 id 开头; single 点带 `core.replace`; pipeline 点写了 `writes` 且只写允许的字段, 与已有贡献写同字段时声明了 `before` / `after`。
 - [ ] 权限最小, 每条高危权限 (`net:` `data:read:` `ui.webview` `core.replace`) 都有用途; `net:` 列全了代码实际访问的主机, 没有多余。
 - [ ] `budget` 按真实的 cron, Agent 周期, 调用量填写; 写库量大时 PR 里有每天写入估算。
-- [ ] 插件目录改了就升了版本, `index.json` 同步, `npm run build:index` 跑过。
+- [ ] 插件目录改了就升了版本, `index.json` 同步, `pnpm run build:index` 跑过。
 - [ ] 改了 `skill/` 就升了 `agent.skill`, `skill/manifest.json` 的 `files` 与目录一致。
 
 ## 服务端代码 (L2a)
@@ -43,7 +43,7 @@
 
 ## 测试与证据
 
-- [ ] `npm run typecheck`, `npm test -w server`, `BASE=origin/main npm run check:plugins` 的新鲜输出, 退出码 0。
+- [ ] `pnpm run typecheck`, `pnpm -C server test`, `BASE=origin/main pnpm run check:plugins` 的新鲜输出, 退出码 0。
 - [ ] L2a 有自己的单测: 没启用 404 且不建服务, 主路径, purge。
 - [ ] 文档同步: 接口进 `docs/api/`, 新文档在 `docs/README.md` 登记; 改了插件链路的, 本 skill 按 `entries/maintain.md` 改了。
 - [ ] 文本过门禁: 中文, 英文半角标点, 句号用 `。`; 文件不超过 500 行。

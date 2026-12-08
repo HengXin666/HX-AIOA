@@ -3,10 +3,10 @@ name: 主题令牌核对
 # design/theme.json 与锁定的 HX-UI 是两端主题令牌的唯一来源 (#230), 锁版本与 Web 依赖一致 (#498): 生成物最新, 只指向存在的 HX-UI 变量, 端内不手写主题覆盖; 守卫先自测
 on:
   pull_request:
-    paths: ["design/**", "tools/gen-theme.mjs", "tools/theme/**", "client/web/package.json", "client/web/src/**", "client/android/**", "protocol/src/v1/theme*", "package-lock.json", ".github/workflows/theme.yml"]
+    paths: ["design/**", "tools/gen-theme.mjs", "tools/theme/**", "client/web/package.json", "client/web/src/**", "client/android/**", "protocol/src/v1/theme*", "pnpm-lock.yaml", ".github/workflows/theme.yml"]
   push:
     branches: [main]
-    paths: ["design/**", "tools/gen-theme.mjs", "tools/theme/**", "client/web/package.json", "client/web/src/**", "client/android/**", "protocol/src/v1/theme*", "package-lock.json", ".github/workflows/theme.yml"]
+    paths: ["design/**", "tools/gen-theme.mjs", "tools/theme/**", "client/web/package.json", "client/web/src/**", "client/android/**", "protocol/src/v1/theme*", "pnpm-lock.yaml", ".github/workflows/theme.yml"]
 
 permissions:
   contents: read
@@ -16,10 +16,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: npm
+          cache: pnpm
       # 只要 HX-UI 的令牌表 (node_modules/@hx/ui/dist/tokens.json), 不跑 postinstall
-      - run: npm ci --ignore-scripts
-      - run: npm run check:theme
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm run check:theme

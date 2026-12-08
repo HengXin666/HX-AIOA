@@ -57,7 +57,7 @@
 2. 探针 `tools/probe-agent-const.mjs` 的 `PRESETS` 与 `INSTANCE_KINDS` 加一条; 只在本机装了命令时才写入的用 `needs`; 要用本机程序替换适配器自带运行时的, 照 `probe-agent-store.mjs` 的 `presets()` 写环境变量。改了探针行为, `tools/probe.mjs` 与 `protocol/src/index.ts` 的 `PROBE_VERSION` 一起加一。
 3. 网页: 设置页 `client/web/src/ui/agent/gui/settings/Instances.tsx` 的 `PRESETS`, 图标与品牌 `client/web/src/agentgui/brands.ts`; Agent 公布的英文权限模式名在 `client/web/src/agentgui/constants.ts` 的 `MODE_ZH` 补中文。
 4. 客户端有私有扩展 (`_meta` 字段, 自定义方法) 时: 只在它公布时用, 没有就不显示, 不编数字 (参照 `agentgui/limits.ts`)。
-5. 验证: `node tools/e2e-agent-presets.mjs`, `npm run e2e:agent`, `npm run typecheck`; 想进跨平台 CI 就照 [agent-gui.md 第 8 节](../features/agent-gui.md) 录一份真流量 (只用免费模型)。在本页第 2 节表里加一行。
+5. 验证: `node tools/e2e-agent-presets.mjs`, `pnpm run e2e:agent`, `pnpm run typecheck`; 想进跨平台 CI 就照 [agent-gui.md 第 8 节](../features/agent-gui.md) 录一份真流量 (只用免费模型)。在本页第 2 节表里加一行。
 
 ## 6. 排查
 

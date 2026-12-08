@@ -15,7 +15,7 @@
 省请求的缓存 (`server/src/plugins/market.ts`, 只在有人打开市场, 看详情或放行时才拉):
 
 - 索引每源 30 分钟最多拉一次, 落库 (`market_cache`), DO 休眠重启也不重拉; 源连不上时用旧索引, 5 分钟后再试。
-- 索引可以内嵌每个插件的 `plugin.json` (`manifest` 字段, 官方源用 `npm run build:index` 生成, CI 检查同步), 列表和详情不用再单独拉清单。
+- 索引可以内嵌每个插件的 `plugin.json` (`manifest` 字段, 官方源用 `pnpm run build:index` 生成, CI 检查同步), 列表和详情不用再单独拉清单。
 - 介绍与提示词按 "源 + 插件 + 版本" 缓存, 版本不变不再拉; 缓存最多 300 行, 超了删最早的。
 - 管理员看详情只重拉一次索引 (看到最新版本); 放行时全部重拉 (10 秒内的索引复用); 子号全走缓存。
 
@@ -129,7 +129,7 @@
 | `tags` | 自由标签最多 5 个, 每个 ≤12 字, 不分大小写不能重复; 只用于搜索与展示, 不做筛选项 |
 | `readme` | 就是长介绍 (Markdown 或沙箱 HTML), 不另加字段 |
 
-`check:plugins` 看文件头认格式 (不看后缀), 查大小, 尺寸, 数量; `npm run build:index` 把 `icon`, `tags`, `category` 带进索引条目, 并给每张图算 sha256 写进条目的 `assets` (`{ "assets/icon.png": "<sha256>" }`), CI 检查与目录一致。
+`check:plugins` 看文件头认格式 (不看后缀), 查大小, 尺寸, 数量; `pnpm run build:index` 把 `icon`, `tags`, `category` 带进索引条目, 并给每张图算 sha256 写进条目的 `assets` (`{ "assets/icon.png": "<sha256>" }`), CI 检查与目录一致。
 
 ### 图片代理
 
@@ -297,7 +297,7 @@
 
 ### 校验入口 `checkManifest(raw, { strict, all, released })`
 
-市场 CI 与服务端拉市场源 (官方, 第三方, 主人私有源) 共用。依次: 清单格式 (`parseManifest`), `*` 不能有界面贡献, 每个声明的端在最低构建号上能力表都支持 (否则列出缺项)。`strict` (新增或升版本的插件) 时必须写 `clients` 与每个端的 `engines.<端>`, 否则只警告。`released` 查构建号是否发布过: 市场 CI 安卓用 `git ls-remote --tags origin 'android-*'`, Web 用 `gh run list --workflow deploy.yml --branch main --status success`; 查不到 (离线) 时退回能力表的 `known`: 超过它报错 (不能写未来版本), 否则警告。服务端拉源时不传 `released` (部署的能力表可能比客户端旧), 其余同一套, 不合格的清单 400, 不进市场。 `all` (官方源与主人私有源的 CI, `npm run check:plugins` 带 `--all`) 时每个插件都按严格规则查, 不管升没升版本。
+市场 CI 与服务端拉市场源 (官方, 第三方, 主人私有源) 共用。依次: 清单格式 (`parseManifest`), `*` 不能有界面贡献, 每个声明的端在最低构建号上能力表都支持 (否则列出缺项)。`strict` (新增或升版本的插件) 时必须写 `clients` 与每个端的 `engines.<端>`, 否则只警告。`released` 查构建号是否发布过: 市场 CI 安卓用 `git ls-remote --tags origin 'android-*'`, Web 用 `gh run list --workflow deploy.yml --branch main --status success`; 查不到 (离线) 时退回能力表的 `known`: 超过它报错 (不能写未来版本), 否则警告。服务端拉源时不传 `released` (部署的能力表可能比客户端旧), 其余同一套, 不合格的清单 400, 不进市场。 `all` (官方源与主人私有源的 CI, `pnpm run check:plugins` 带 `--all`) 时每个插件都按严格规则查, 不管升没升版本。
 
 ## 使用范围与数据归属 (#198, #200)
 
@@ -473,6 +473,6 @@ pdata 接口 (下文) 的读写都可以带 `?owner=<所有者账号 id>`:
 
 ## 验证
 
-- 单元: `npm test` (清单, 共享 `plugin-share.test.ts`, 按端兼容 `plugin-clients.test.ts`, 冲突检测, 内核, pdata, 逐扩展点契约 `plugin-ext-contract.test.ts`, 开发插件, 握手档位; #176 起还有服务端插件宿主的运行时契约 `plugin-sdk.test.ts`, 60 个插件的规模与热路径 0 次查库 `plugin-sdk-scale.test.ts`, 设置与组件空间 `plugin-settings.test.ts`)。
+- 单元: `pnpm test` (清单, 共享 `plugin-share.test.ts`, 按端兼容 `plugin-clients.test.ts`, 冲突检测, 内核, pdata, 逐扩展点契约 `plugin-ext-contract.test.ts`, 开发插件, 握手档位; #176 起还有服务端插件宿主的运行时契约 `plugin-sdk.test.ts`, 60 个插件的规模与热路径 0 次查库 `plugin-sdk-scale.test.ts`, 设置与组件空间 `plugin-settings.test.ts`)。
 - 端到端: 本机 `wrangler dev --var PLUGIN_MARKET:http://127.0.0.1:8797` 后跑 `tools/e2e-plugins.mjs` (官方市场的待办插件) 与 `tools/e2e-plugin-kernel.mjs` (`tools/fixtures/plugin-market` 里的测试插件)。待办迁移: 同一个 `--persist-to` 目录先用旧版服务端跑 `AIOA_PHASE=seed tools/e2e-todo-migrate.mjs` (`AIOA_MARKET_ROOT` 指旧版的 `plugins/`), 再换新版跑 `AIOA_PHASE=check` (重启后再跑一次验证幂等)。 GitHub 插件: `tools/e2e-github-plugin.mjs` (放行, 启用, 停用 404, 再启用数据还在, purge)。GitHub 授权与待办关联: `tools/e2e-gh-todo.mjs`。开发模式与握手: `tools/e2e-plugin-dev.mjs`。hxoa 管理 (打真实 hxoa 2.4.1+, 需 `HXOA_BASE` / `HXOA_ADMIN` / `HXOA_DIR`, `AIOA_MARKET_ROOT` 指私有插件仓库的本地克隆): `tools/e2e-hxoa-plugin.mjs`。线上版 (插件体系之前) 升级: 同一个 `--persist-to` 目录先用旧版跑 `AIOA_PHASE=seed tools/e2e-upgrade-main.mjs` (`AIOA_MARKET_ROOT` 指旧版的 `plugins/`), 再换新版跑 `AIOA_PHASE=check` (重启后再跑一次)。
-- 市场 CI: `BASE=origin/main npm run check:plugins` (`.github/workflows/plugins.yml`), 运行摘要里有 "插件 × 端" 矩阵。
+- 市场 CI: `BASE=origin/main pnpm run check:plugins` (`.github/workflows/plugins.yml`), 运行摘要里有 "插件 × 端" 矩阵。
