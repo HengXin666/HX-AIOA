@@ -69,6 +69,7 @@ export * from "./v1/term-docker";
 export * from "./v1/presence";
 export * from "./v1/agent-skill";
 export * from "./v1/agent-access";
+export * from "./v1/agent-kinds";
 export * from "./v1/trigger";
 export * from "./v1/agent-plan";
 export * from "./v1/compat";

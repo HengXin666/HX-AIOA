@@ -1,8 +1,8 @@
 import type { PromptDefIn, PromptSection, PromptVar } from "./prompts";
 
 // 提示词注册表的条目, 按业务场景分组 (docs/features/prompts.md); 变量写 {{变量}}, 条件写 {{#if 变量}}...{{/if}}, sample 是页面预览用的示例值
-const GROUP = "群 Agent";
-const BOT = "外接令牌机器人";
+const GROUP = "云 Agent · 定时巡群";
+const BOT = "本地 Agent 与云 Agent · 用户触发";
 const NOTE = "提示与报错";
 const CLIENT = "客户端";
 const PROBE = "探针";
@@ -37,7 +37,7 @@ const R_PROBE = "Agent GUI 探针替主人发给本机编程 Agent; 探针连上
 const FROM = v("from", "之前的 Agent", "Codex");
 const KIND = v("kind", "附件种类: 图片, 音频或文件", "图片");
 const FILE_NAME = v("name", "附件名", "截图.png");
-const R_CTX = "外接 @ 机器人: 主人颁发外接令牌时先选产品, 复制给它一次; 之后被 @ 只收触发包 (数据, 不是提示词)";
+const R_CTX = "本地 Agent: 群里接入时先选产品, 它打开一句话接入里的网页指引读到这份; 之后被 @ 只收触发包 (数据, 不是提示词)";
 const CTX_VARS = [
   v("name", "机器人名字", "小助手"),
   BASE,
@@ -51,7 +51,7 @@ const CTX_VARS = [
 ];
 
 export const PROMPT_DEFS = [
-  { id: "setup-new", title: "接入语: 新接入", group: GROUP, reader: `新建群 Agent, 轮换密钥, 装插件时; ${R_COPY}`, gate: true, vars: [...COMMON, KEY, MARK, FILL, TASK, PLUGIN, PLUGIN_TASK, WHERE] },
+  { id: "setup-new", title: "接入语: 新接入", group: GROUP, reader: `新建定时巡群的云 Agent, 轮换密钥, 装插件时; 网页指引里给它`, gate: true, vars: [...COMMON, KEY, MARK, FILL, TASK, PLUGIN, PLUGIN_TASK, WHERE] },
   { id: "setup-again", title: "接入语: 重新设置", group: GROUP, reader: `App 的 "复制接入语" (不换密钥); ${R_COPY}`, gate: true, vars: [...COMMON, KEEP, TASK, PLUGIN, PLUGIN_TASK, WHERE] },
   { id: "push-setup-new", title: "仅推送接入语: 新接入", group: GROUP, reader: `仅推送接法 (#168) 新建或轮换密钥时; ${R_COPY}`, gate: true, vars: [...COMMON, KEY, MARK, FILL, TASK, PUSH_DOC, FEED] },
   { id: "push-setup-again", title: "仅推送接入语: 重新设置", group: GROUP, reader: `仅推送接法的 "复制接入语"; ${R_COPY}`, gate: true, vars: [...COMMON, KEEP, TASK, PUSH_DOC, FEED] },
@@ -111,7 +111,7 @@ export const PROMPT_DEFS = [
   { id: "ctx-connect-codex", title: "Codex 接入语", group: BOT, reader: `${R_CTX}; 选 Codex 时`, vars: CTX_VARS },
   { id: "ctx-connect-dsh", title: "DSH 接入语", group: BOT, reader: `${R_CTX}; 选 DSH 时`, vars: CTX_VARS },
   { id: "ctx-connect-omp", title: "OMP 接入语", group: BOT, reader: `${R_CTX}; 选 OMP 时`, vars: CTX_VARS },
-  { id: "ctx-connect-hark", title: "Hark 接入语", group: BOT, reader: `${R_CTX}; 选 Hark 时`, vars: CTX_VARS },
+  { id: "cloud-user", title: "云 Agent 用户触发: 网页指引", group: BOT, reader: "用户触发的云 Agent (Hark, Muse 等): 打开一句话接入里的网页指引读到这份; 之后只在主人发话时用 hxaioa ctx 干活", vars: CTX_VARS },
   {
     id: "group-notices",
     title: "群里的系统消息",

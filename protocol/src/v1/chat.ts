@@ -53,7 +53,7 @@ export type ChatMeta = {
 // 群消息一页 (升序); 带 unreadAfter 时 unreadBefore = 已读位置之后, 这一页之前, 别人发的未撤回消息条数, 最多数到 UNREAD_COUNT_MAX
 export type ChatPage = { messages: Envelope[]; head: number; unreadBefore?: number };
 export const UNREAD_COUNT_MAX = 1000;
-// 群里接入的 Agent: 一个来源 + 一把 key; 主人只定名字和可读的群, 指令由服务端下发
+// 定时巡群的云 Agent (#534, 原 "群 Agent"): 一个来源 + 一把 key; 主人只定名字和可读的群, 指令由服务端下发
 // joined 为最近一次报到时间, pending 表示指令变了但它还没重新报到; brief 只是旧数据
 export type ChatAgent = {
   keyId: string;
@@ -90,10 +90,12 @@ export type ChatAgent = {
   warned?: string[];
   // 接法 (#168): 不写为完整接入; push 为仅推送 (宿主不允许被外部系统驱动时, 用它自己的定时跑任务, 只往群里推结果)
   mode?: AgentMode;
+  // 接入时主人写的每轮任务, 网页指引按它现算 (#534)
+  task?: string;
 };
 export type AgentMode = "full" | "push";
 export const AGENT_MODES: readonly AgentMode[] = ["full", "push"];
-// 接入时可选带上定时与任务, 只写进这次的接入语, 不存
+// 接入时可选带上定时与任务; 任务存进 ChatAgent.task, 定时不存
 export type AgentJob = { interval?: number; task?: string };
 // digest 给 null 是改回普通群
 export type ChatPatch = Partial<Pick<ChatMeta, "title" | "avatar" | "pinned" | "read" | "hideListening" | "hideTyping" | "ctx" | "view" | "feedTags" | "notice">> & { digest?: DigestKind | null };
@@ -103,7 +105,7 @@ export const MAX_AGENT_TASK = 2000;
 export type AgentAck = { version: string };
 // 收藏按账号存, 按引用: ev 是原消息的当前版本; gone 表示原消息已撤回 / 删除 / 清空, ev 只剩收藏时的摘要
 export type Favorite = { seq: number; saved: number; ev: Envelope; gone?: boolean };
-// 接入 / 重新接入结果, 只给这一次: prompt 一段接入语 (文档链接, 任务, 密钥), key 另给一份方便单独复制
+// 接入 / 重新接入结果, 只给这一次: prompt 是一句话接入 (网页指引地址里带密钥), key 另给一份方便单独复制
 export type OnboardResult = { agent: ChatAgent; prompt: string; key: string };
 export type ChatMessages = { messages: Envelope[]; head: number };
 export type ChatCleared = { deleted: number; cleared: number };

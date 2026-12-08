@@ -3,7 +3,7 @@ import { API_V1 } from "./constants";
 import { PROMPT_DEFS } from "./prompt-defs";
 
 // 提示词注册表 (#313): 按业务场景分组, 每条是一份从头读到尾的完整文档; 默认正文在 server/src/prompts/<id>.md, 主账号可在 #/me/prompts 覆盖
-export const PROMPT_GROUPS = ["群 Agent", "外接令牌机器人", "提示与报错", "客户端", "探针"] as const;
+export const PROMPT_GROUPS = ["云 Agent · 定时巡群", "本地 Agent 与云 Agent · 用户触发", "提示与报错", "客户端", "探针"] as const;
 export type PromptGroup = (typeof PROMPT_GROUPS)[number];
 // required: 正文里必须留着, 删了功能就坏 (如登录命令里的密钥)
 export type PromptVar = { name: string; desc: string; sample: string; required?: boolean };

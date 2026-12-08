@@ -1,7 +1,8 @@
 import { API_V1 } from "./constants";
+import type { TokenAgentKind } from "./agent-kinds";
 import type { PromptId } from "./prompts";
 
-// 外接令牌 (#266): 按账号对外暴露过滤后的聊天上下文, 被 @ 时触发外部 Agent
+// 外接令牌 (#266): 按账号对外暴露过滤后的聊天上下文; 本地 Agent 与用户触发的云 Agent (#534) 都拿它, 范围 x 权限即项目级权限
 export const CTX_TOKEN_PREFIX = "hxc_";
 export const CTX_ID_PREFIX = "ctx_";
 export const CTX_MENTION_PREFIX = "ctx:";
@@ -44,10 +45,13 @@ export const CTX_NAME_JOIN = "的";
 export const CTX_SETTING_ISSUER_PREFIX = "ctxIssuerPrefix";
 export const ctxBotName = (issuer: string, name: string, prefix: boolean): string => (prefix && issuer ? `${issuer}${CTX_NAME_JOIN}${name}` : name);
 
+// kind: 本地 Agent 或用户触发的云 Agent (#534); product: 本地 Agent 接的哪个产品, 网页指引按它出写法
 export type CtxGrant = {
   id: string;
   name: string;
   uid: string;
+  kind: TokenAgentKind;
+  product?: CtxProduct;
   scope: CtxScope;
   perms: CtxPerm[];
   triggers: CtxTrigger[];
@@ -203,17 +207,16 @@ export type CtxWorkingRequest = { room: string; on?: boolean };
 export type CtxWorkingResult = { ok: true; ttl: number };
 
 // 颁发 / 列表 / 吊销 (账号登录态)
-export type CtxGrantCreate = { name: string; scope: CtxScope; perms: CtxPerm[]; triggers?: CtxTrigger[]; filter?: string; ttlDays?: number; mention?: CtxMention; product?: CtxProduct };
-// 接入的是哪个产品 (#413): 只决定接入语用哪条提示词, 不存进令牌; 不传按 other
-export type CtxProduct = "claude" | "codex" | "dsh" | "omp" | "hark" | "other";
-export const CTX_PRODUCTS: readonly CtxProduct[] = ["claude", "codex", "dsh", "omp", "hark", "other"];
+export type CtxGrantCreate = { kind?: TokenAgentKind; name: string; scope: CtxScope; perms: CtxPerm[]; triggers?: CtxTrigger[]; filter?: string; ttlDays?: number; mention?: CtxMention; product?: CtxProduct };
+// 本地 Agent 接的哪个产品 (#413): 决定网页指引用哪条提示词; 不传按 other
+export type CtxProduct = "claude" | "codex" | "dsh" | "omp" | "other";
+export const CTX_PRODUCTS: readonly CtxProduct[] = ["claude", "codex", "dsh", "omp", "other"];
 export const CTX_PRODUCT_DEFAULT: CtxProduct = "other";
 export const CTX_PRODUCT_PROMPT = {
   claude: "ctx-connect-claude",
   codex: "ctx-connect-codex",
   dsh: "ctx-connect-dsh",
   omp: "ctx-connect-omp",
-  hark: "ctx-connect-hark",
   other: "ctx-grant",
 } as const satisfies Record<CtxProduct, PromptId>;
 // PATCH /ctx-grants/{id}: 目前只能改谁能 @
