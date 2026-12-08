@@ -1,19 +1,18 @@
 import { isGroupId, type ChatMeta } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Card, CardContent } from "@hx/ui/ui/card";
-import { Bot, ChevronRight, FolderOpen, Info, Settings2, UserPlus, Users, X } from "lucide-react";
-import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { BellRing, ChevronRight, Info, MessageSquareText, Plug, UserPlus, Users, X } from "lucide-react";
+import { useEffect, type ReactNode } from "react";
 import { nav } from "../../../app/router";
 import { chats, titleOf } from "../../../core/chats";
 import { CLOUD_AGENT_LABEL, TXT_LOADING } from "../../../core/constants";
 import { useChatBots } from "../../../core/ctx";
-import { useNotifyView } from "../../../core/notify";
-import { KitAvatar, KitBlock, KitStats } from "../../kit";
+import { KitAvatar, KitBlock } from "../../kit";
 import { PersonAvatar } from "../../people/PersonAvatar";
 import { PageHeader } from "../../kit/Panes";
 import { SettingRow, SettingsGroup } from "../../project/parts";
 import { LOCAL_AGENT } from "../agent-kinds";
-import { NOTIFY_LABEL } from "../notify-labels";
+import { NotifyRow } from "../NotifyRow";
 import { usePlaceLine } from "../ProfileParts";
 import { AgentsPage, ExtPage } from "./agents";
 import { GroupAvatar } from "./avatar";
@@ -21,25 +20,17 @@ import { FilesPage, useGroupFiles } from "./files";
 import { SearchPage } from "./search";
 import { MailPrefsPage } from "../mail/MailPrefsPage";
 import { MembersPage, useMembers } from "./members";
-import { canEditProfile, dangerItems, infoBack, infoRows, INFO_DM_TITLE, INFO_ROOT_TITLE, INFO_TITLE, noticeSummary, pageAllowed, type InfoPage as Page, type InfoWho } from "./model";
-import { DangerZone, InvitePage, ProfilePage, SettingsPage } from "./settings";
+import { canEditProfile, dangerItems, infoBack, infoRows, INFO_DM_TITLE, INFO_ROOT_TITLE, INFO_TITLE, noticeSummary, pageAllowed, settingsTitle, type InfoPage as Page, type InfoWho } from "./model";
+import { DangerZone, InvitePage, PinnedRow, ProfilePage, SettingsPage } from "./settings";
 import { openInfo, useInfoWho } from "./who";
 
-const Favorites = lazy(() => import("../Favorites"));
 const GRID = 10;
 
-// 今日消息: 本地已加载的会话里数今天的 (打开不请求)
-function todayCount(channel: string): number {
-  const start = new Date().setHours(0, 0, 0, 0);
-  return (chats.thread(channel)?.items ?? []).filter((m) => !m.deleted && m.ts >= start).length;
-}
-
-/** 顶部: 头像 (群主与管理员点了更换), 名字, 群号与位置, 计数 (对标企业微信聊天信息顶部)。 */
+/** 顶部: 头像 (群主与管理员点了更换), 名字, 群号与位置 (对标微信 / Telegram 群信息顶部; 人数在下面的群成员)。 */
 function Hero({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
   const place = usePlaceLine(meta.channel);
   const ch = meta.channel;
   const line = [who.dm ? "单聊" : isGroupId(ch) ? `群号 ${ch}` : ch, place].filter(Boolean).join(" · ");
-  const agents = meta.agents?.length ?? 0;
   return (
     <Card className="py-5">
       <CardContent className="flex items-center gap-4 px-5">
@@ -50,15 +41,6 @@ function Hero({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
           <p className="truncate text-lg font-semibold text-foreground">{titleOf(meta)}</p>
           <p className="truncate text-xs text-muted-foreground">{line}</p>
         </div>
-        {!who.dm && (
-          <KitStats
-            items={[
-              { label: "成员", value: meta.members ?? 1 },
-              { label: "Agent", value: agents },
-              { label: "今日消息", value: todayCount(ch) },
-            ]}
-          />
-        )}
       </CardContent>
     </Card>
   );
@@ -101,13 +83,10 @@ function MemberGrid({ channel, count, invite }: { channel: string; count: number
 function Root({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
   const ch = meta.channel;
   const rows = new Set(infoRows(who));
-  const nv = useNotifyView();
   const bots = useChatBots(ch);
   const { files } = useGroupFiles(ch);
-  const [fav, setFav] = useState(false);
   const go = (p: Page) => () => openInfo(ch, p);
   const notice = noticeSummary(meta.notice);
-  const settingsSub = [`提醒: ${NOTIFY_LABEL[nv.modeOf(ch)]}`, meta.pinned ? "已置顶" : ""].filter(Boolean).join(" · ");
   const group = (title: string, icon: ReactNode, items: ReactNode[]) => {
     const shown = items.filter(Boolean);
     return shown.length ? (
@@ -124,26 +103,22 @@ function Root({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
         rows.has("profile") && <SettingRow key="profile" title="群聊名称" value={<span className="max-w-48 truncate text-sm text-muted-foreground">{titleOf(meta)}</span>} onOpen={go("profile")} />,
         rows.has("notice") && <SettingRow key="notice" title="群公告" sub={notice || "未设置"} onOpen={go("profile")} />,
       ])}
-      {group("文件与收藏", <FolderOpen />, [
-        rows.has("search") && <SettingRow key="search" title={INFO_TITLE.search} sub="按关键词找本群的消息与文件" onOpen={go("search")} />,
+      {group("聊天记录", <MessageSquareText />, [
+        rows.has("search") && <SettingRow key="search" title="查找聊天记录" sub="按关键词找本群的消息与文件" onOpen={go("search")} />,
         rows.has("files") && <SettingRow key="files" title="群文件" value={<span className="text-sm text-muted-foreground tabular-nums">{files.length}</span>} onOpen={go("files")} />,
-        rows.has("favorites") && <SettingRow key="fav" title="收藏的消息" onOpen={() => setFav(true)} />,
         rows.has("invite") && !rows.has("members") && <SettingRow key="invite" title="邀请成员" onOpen={go("invite")} />,
       ])}
-      {group("Agent", <Bot />, [
+      {group("Agent", <Plug />, [
         rows.has("agents") && <SettingRow key="agents" title={CLOUD_AGENT_LABEL} sub="群主用群密钥接入" value={<span className="text-sm text-muted-foreground tabular-nums">{meta.agents?.length ?? 0}</span>} onOpen={go("agents")} />,
         rows.has("ext") && <SettingRow key="ext" title={LOCAL_AGENT} sub="成员电脑上的 Codex, Claude Code" value={<span className="text-sm text-muted-foreground tabular-nums">{meta.ctx === false ? "已关闭" : (bots?.length ?? 0)}</span>} onOpen={go("ext")} />,
       ])}
-      {group("设置", <Settings2 />, [
-        rows.has("settings") && <SettingRow key="settings" title={INFO_TITLE.settings} sub={settingsSub} onOpen={go("settings")} />,
+      {group("消息", <BellRing />, [
+        rows.has("notify") && <NotifyRow key="notify" channel={ch} inset={false} />,
+        rows.has("pinned") && <PinnedRow key="pinned" meta={meta} />,
+        rows.has("settings") && <SettingRow key="settings" title={settingsTitle(who)} sub={who.dm ? undefined : "群主与管理员可改, 对所有成员生效"} onOpen={go("settings")} />,
         rows.has("mail") && <SettingRow key="mail" title={INFO_TITLE.mail} sub="远程图片, 按发件人的偏好, 自动转发规则" onOpen={go("mail")} />,
       ])}
       <DangerZone meta={meta} items={dangerItems(who)} />
-      {fav && (
-        <Suspense fallback={null}>
-          <Favorites side="right" channel={ch} onClose={() => setFav(false)} />
-        </Suspense>
-      )}
     </>
   );
 }
@@ -180,7 +155,7 @@ export default function InfoPage({ channel, page }: { channel: string; page: Pag
     if (denied) nav("chat", ...infoBack(channel, null));
   }, [denied, channel]);
   const cur = denied ? null : page;
-  const title = cur ? INFO_TITLE[cur] : who?.dm ? INFO_DM_TITLE : INFO_ROOT_TITLE;
+  const title = cur === "settings" && who ? settingsTitle(who) : cur ? INFO_TITLE[cur] : who?.dm ? INFO_DM_TITLE : INFO_ROOT_TITLE;
   const close = (
     <Button size="icon-sm" variant="ghost" aria-label="回到聊天" title="回到聊天" onClick={() => nav("chat", channel)}>
       <X />
