@@ -1,12 +1,16 @@
+import { CTX_MENTION_PREFIX, type CtxChatBot } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
-import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemMeta, ItemTitle } from "@hx/ui/ui/item";
+import { Button } from "@hx/ui/ui/button";
+import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemMeta, ItemTitle } from "@hx/ui/ui/item";
+import { toast } from "sonner";
 import { KitAvatar } from "../kit";
 import type { ComponentType, ReactNode } from "react";
-import { useChatBots } from "../../core/ctx";
+import { useUser } from "../../app/hooks";
+import { ctx, useChatBots } from "../../core/ctx";
 import { useNotifyView } from "../../core/notify";
 import { domainOfChat, findProject, projectKeyOf, useProjects } from "../../core/projects";
-import { LOCAL_AGENT } from "./agent-kinds";
-import { MyLocalAgent } from "./MyLocalAgent";
+import { BOTS_EMPTY, BOTS_TITLE, botLabel } from "./agent-kinds";
 
 // 页头资料键的名字 (#412): 右栏标题与它同名
 export const PROFILE_GROUP = "群信息";
@@ -23,24 +27,43 @@ export function usePlaceLine(channel: string): string {
   return [place, nv.modeOf(channel) === "mute" ? "免打扰" : ""].filter(Boolean).join(" · ");
 }
 
-/** 本群在读的本地 Agent (#266, #399): 常驻, 先是 "我的本地 Agent" 与一键颁发, 再列谁的在读; 名字与颁发人都用服务端给的。 */
+/** 结束我接入的 Agent: 吊销它的令牌, 它立刻读不到也发不了 (#534, 用户触发的云 Agent 用完就收)。 */
+function EndBot({ channel, bot }: { channel: string; bot: CtxChatBot }) {
+  const end = () => ctx.dropBot(channel, bot.id.slice(CTX_MENTION_PREFIX.length)).catch((e: unknown) => void toast.error(e instanceof Error ? e.message : String(e)));
+  return (
+    <ConfirmDialog
+      trigger={
+        <Button size="xs" variant="ghost" data-end-bot={bot.id}>
+          结束
+        </Button>
+      }
+      title={`结束 ${bot.name}?`}
+      description="它马上读不到这个群, 也发不了消息"
+      confirmLabel="结束"
+      tone="destructive"
+      onConfirm={end}
+    />
+  );
+}
+
+/** 读这个群的外接 Agent (#266, #399, #534): 本地 Agent 与用户触发的云 Agent 按种类标; 我接入的可以就地结束。 */
 export function CtxBots({ channel, off, Frame }: { channel: string; off: boolean; Frame: ComponentType<{ title: string; children: ReactNode }> }) {
   const bots = useChatBots(channel);
+  const me = useUser();
   if (off)
     return (
-      <Frame title={LOCAL_AGENT}>
-        <p className="text-xs text-muted-foreground">群主关了本地 Agent 读取, 本地 Agent 看不到这个群。</p>
+      <Frame title={BOTS_TITLE}>
+        <p className="text-xs text-muted-foreground">群主关了外接读取, Agent 看不到这个群。</p>
       </Frame>
     );
   if (!bots?.length)
     return (
-      <Frame title={LOCAL_AGENT}>
-        <MyLocalAgent bots={bots} />
+      <Frame title={BOTS_TITLE}>
+        <p className="text-xs text-muted-foreground">{BOTS_EMPTY}</p>
       </Frame>
     );
   return (
-    <Frame title={`${LOCAL_AGENT} (${bots.length})`}>
-      <MyLocalAgent bots={bots} />
+    <Frame title={`${BOTS_TITLE} (${bots.length})`}>
       <ItemGroup className="-mx-2">
         {bots.map((b) => (
           <Item key={b.id} size="sm">
@@ -49,13 +72,20 @@ export function CtxBots({ channel, off, Frame }: { channel: string; off: boolean
             </ItemMedia>
             <ItemContent>
               <ItemTitle>{b.name}</ItemTitle>
-              <ItemDescription>{b.issuer.name} 颁发</ItemDescription>
+              <ItemDescription>
+                {botLabel(b)} · {b.issuer.name} 接入
+              </ItemDescription>
             </ItemContent>
             <ItemMeta>
               <Badge variant="outline" dot={b.canMention ? "success" : undefined}>
                 {b.canMention ? "可 @" : "只读"}
               </Badge>
             </ItemMeta>
+            {b.issuer.id === me?.id && (
+              <ItemActions>
+                <EndBot channel={channel} bot={b} />
+              </ItemActions>
+            )}
           </Item>
         ))}
       </ItemGroup>

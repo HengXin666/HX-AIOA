@@ -14,7 +14,6 @@ import {
   type CtxMentionMode,
   type CtxMsg,
   type CtxPerm,
-  type CtxProduct,
   type CtxRuleAction,
   type CtxRuleDraft,
   type CtxScope,
@@ -81,15 +80,6 @@ export const isExpired = (g: Pick<CtxGrant, "expires">, now: number): boolean =>
 export function sortGrants(grants: readonly CtxGrant[], now: number): CtxGrant[] {
   return [...grants].sort((a, b) => Number(isExpired(a, now)) - Number(isExpired(b, now)) || a.expires - b.expires);
 }
-
-// 颁发第一步的产品卡片 (#413): 名字也用来认品牌头像, 其他 Agent 认不出就是中性人形
-export const PRODUCT_INFO: Record<CtxProduct, { title: string; hint: string }> = {
-  claude: { title: "Claude Code", hint: "Anthropic 的命令行编程 Agent" },
-  codex: { title: "Codex", hint: "OpenAI 的命令行编程 Agent" },
-  dsh: { title: "DSH", hint: "DeepSeek Harness" },
-  omp: { title: "OMP", hint: "oh-my-pi, pi 的分支" },
-  other: { title: "其他 Agent", hint: "能跑命令行的任意 Agent" },
-};
 
 export const TTL_ERROR = `有效期 1 到 ${CTX_TTL_MAX_DAYS} 天`;
 /** 有效期输入框的文字转天数 (颁发与主人的默认有效期同用), 不是 1 到 365 的整数给 null。 */

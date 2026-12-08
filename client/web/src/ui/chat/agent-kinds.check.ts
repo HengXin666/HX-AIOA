@@ -1,6 +1,6 @@
 // 两种 Agent 的用词与身份标自测: node --import tsx client/web/src/ui/chat/agent-kinds.check.ts (不进应用包)
 import { MOCK_BOTS } from "../../core/projects-mock";
-import { agentTag, myExtLine } from "./agent-kinds";
+import { agentTag, botLabel } from "./agent-kinds";
 
 let n = 0;
 function ok(cond: unknown, what: string): void {
@@ -19,9 +19,7 @@ ok(agentTag({ id: "src_x", name: "构建机器人" }, undefined, ["构建机器�
 ok(agentTag({ id: "src_x", name: "构建机器人" }, agents, ["构建机器人"], MOCK_BOTS) === undefined, "有资料时只认来源 id, 同名的不算");
 ok(agentTag({ id: "user:u2", name: "林", type: "user" }, agents, [], MOCK_BOTS) === undefined, "人不标");
 
-ok(myExtLine(MOCK_BOTS, "u_xm") === "小明的助手 在读这个群", "我颁发的在读就列名字");
-ok(myExtLine(MOCK_BOTS, "u_hx").startsWith("在群成员的 + 里"), "我没有在读的: 说在群里哪接");
-ok(myExtLine(undefined, "u_hx").startsWith("在群成员的 + 里"), "还没读到也给说明");
+ok(botLabel(MOCK_BOTS[0]!) === "本地 Agent" && botLabel(hark) === "云 Agent", "群资料按种类写, 不把用户触发的写成本地 Agent");
 
 
 console.log(`agent-kinds.check: ${n} 项通过`);

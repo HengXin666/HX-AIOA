@@ -1,4 +1,5 @@
 import {
+  CTX_MENTION_PREFIX,
   PATH_CHAT_CTX,
   PATH_CTX_FILTER,
   PATH_CTX_FILTERS,
@@ -93,6 +94,13 @@ class CtxStore {
     this.set({});
   }
 
+  /** 群资料里结束我接入的 Agent: 吊销令牌并从本群在读里去掉。 */
+  async dropBot(channel: string, id: string): Promise<void> {
+    await this.revoke(id);
+    this.bots.set(channel, (this.bots.get(channel) ?? []).filter((b) => b.id !== `${CTX_MENTION_PREFIX}${id}`));
+    this.set({});
+  }
+
   private async loadBots(channel: string): Promise<void> {
     this.loading.add(channel);
     try {
@@ -111,6 +119,11 @@ class CtxStore {
     if (this.started) return;
     this.started = true;
     link.frames.on((f) => {
+      // 有 Agent 刚接入 (#534): 重读这个群的在读
+      if (f.t === "agent_joined" && typeof f.channel === "string") {
+        this.bots.delete(f.channel);
+        return this.set({});
+      }
       if (f.t !== "chat_sync" || f.topic !== "chats") return;
       if (typeof f.channel === "string") this.bots.delete(f.channel);
       else this.bots.clear();

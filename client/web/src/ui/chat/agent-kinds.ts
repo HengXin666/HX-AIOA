@@ -3,7 +3,12 @@ import { AGENT_FAMILY_LABEL, AGENT_KINDS, CTX_SOURCE_TYPE, type ChatAgent, type 
 // 三种 Agent (#534): 用词从协议 AGENT_KINDS 来; 本地 Agent 与用户触发的云 Agent 拿外接令牌, 定时巡群的云 Agent 拿群密钥。令牌页仍叫 "外接令牌"
 export const CLOUD_AGENT = AGENT_FAMILY_LABEL.cloud;
 export const LOCAL_AGENT = AGENT_FAMILY_LABEL.local;
-export const MY_LOCAL_AGENT = "我的本地 Agent";
+// 群资料里读这个群的外接 Agent (本地 Agent 与用户触发的云 Agent) 一段的标题与空态
+export const BOTS_TITLE = "读这个群的 Agent";
+export const BOTS_EMPTY = "还没有, 在群成员的 + 里接入";
+
+/** 外接机器人是哪种: 本地 Agent / 云 Agent (用户触发的也拿外接令牌)。 */
+export const botLabel = (b: Pick<CtxChatBot, "kind">): string => AGENT_FAMILY_LABEL[AGENT_KINDS[b.kind].family];
 
 type Source = { id: string; name: string; type?: string };
 
@@ -11,15 +16,9 @@ type Source = { id: string; name: string; type?: string };
 export function agentTag(src: Source, agents: readonly Pick<ChatAgent, "sourceId">[] | undefined, listening: readonly string[], bots: readonly CtxChatBot[] | undefined): string | undefined {
   if (src.type === CTX_SOURCE_TYPE) {
     const bot = bots?.find((b) => b.id === src.id);
-    const label = AGENT_FAMILY_LABEL[AGENT_KINDS[bot?.kind ?? "local"].family];
+    const label = botLabel({ kind: bot?.kind ?? "local" });
     return bot ? `${label} · ${bot.issuer.name}的` : label;
   }
   if (agents?.length ? agents.some((a) => a.sourceId === src.id) : listening.includes(src.name)) return CLOUD_AGENT;
   return undefined;
-}
-
-/** 群资料 "我的本地 Agent" 一行的说明: 我颁发的在读这个群就列名字。 */
-export function myExtLine(bots: readonly CtxChatBot[] | undefined, me: string | undefined): string {
-  const mine = (bots ?? []).filter((b) => b.issuer.id === me).map((b) => b.name);
-  return mine.length ? `${mine.join(", ")} 在读这个群` : "在群成员的 + 里接入 Agent, 让 Codex, Claude Code 读这个群";
 }

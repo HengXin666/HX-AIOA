@@ -61,8 +61,11 @@ export function useCandidates(channel: string, meta: ChatMeta | undefined, activ
   }, [active, users, room, channel]);
   const agents: Candidate[] = (meta?.agents ?? []).map((a) => ({ id: MENTION_AGENT_PREFIX + a.keyId, name: a.name, kind: "agent", avatar: faces.sender(a.sourceId)?.avatar }));
   const all: Candidate[] = room || agents.length ? [{ id: MENTION_ALL, name: "全体", kind: "all", avatar: meta?.avatar }] : [];
-  const mentionable: Candidate[] = (bots ?? []).filter((b) => b.canMention).map((b) => ({ id: b.id, name: b.name, kind: "bot", note: `${b.issuer.name} 颁发` }));
-  return { head: [...all, ...agents], bots: mentionable, users: users ?? [], workspaces };
+  // 用户触发的云 Agent 也拿外接令牌, 归到云 Agent 组 (#534)
+  const mentionable = (bots ?? []).filter((b) => b.canMention).map((b) => ({ id: b.id, name: b.name, cloud: b.kind === "cloud-user", note: `${b.issuer.name} 颁发` }));
+  const cloud: Candidate[] = mentionable.filter((b) => b.cloud).map(({ cloud: _c, ...b }) => ({ ...b, kind: "agent" }));
+  const local: Candidate[] = mentionable.filter((b) => !b.cloud).map(({ cloud: _c, ...b }) => ({ ...b, kind: "bot" }));
+  return { head: [...all, ...agents, ...cloud], bots: local, users: users ?? [], workspaces };
 }
 
 // 人 = 其头像, 云 Agent = 主人设的头像或品牌, 全体 = 群头像或群图形, 其余没图是中性人形 (与安卓 MentionList 同)

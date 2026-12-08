@@ -1,110 +1,145 @@
-import { AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CTX_PRODUCT_DEFAULT, PATH_CHAT_AGENTS, kindTitle, type AgentKind, type CtxProduct, type OnboardResult } from "@hx-aioa/protocol";
+import { AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, type AgentJoinedFrame, type AgentKind, type CloudMode, type OnboardResult } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
+import { Chip, ChipGroup } from "@hx/ui/ui/chip-group";
 import { CopyField } from "@hx/ui/ui/copy-field";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
-import { Input } from "@hx/ui/ui/input";
-import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { Spin } from "@hx/ui/ui/spin";
+import { CircleCheck, Cloud, Laptop, type LucideIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { api, fill } from "../../../core/auth";
 import { ctx } from "../../../core/ctx";
+import { link } from "../../../core/link";
 import { oneTime } from "../../../core/onboard-cache";
-import { KitNotice, KitTabs } from "../../kit";
-import { ProductPicker } from "../../me/ctx/CtxProduct";
-import { PRODUCT_INFO } from "../../me/ctx/ctx-model";
-import { kindOf, pollBody, tokenRequest, type CloudTab, type Family } from "./connect-model";
-import { NAME_MAX, PollForm, usePollDraft } from "./PollForm";
+import { KitNotice } from "../../kit";
+import { FAMILIES, credOf, kindOf, pollBody, tokenRequest, unused, type Cred, type Family } from "./connect-model";
 
 const keep = (e: Event) => e.preventDefault();
-const TABS: CloudTab[] = ["user", "poll"];
-type Done = { kind: AgentKind; name: string; line: string };
+const ICON: Record<Family, LucideIcon> = { cloud: Cloud, local: Laptop };
+type Step = "pick" | "line" | "done";
+export type ConnectStart = { family: Family; mode?: CloudMode };
 
-/** 群里接入 Agent (#534): 群成员的 + 里选了本地 / 云就打开这里, 云 Agent 两个 tab; 生成后只给一句话接入。tab: 云 Agent 先停在哪 (截图入口用)。 */
-export function AgentConnect({ channel, family, open, onClose, canPoll, tab: first = "user" }: { channel: string; family: Family; open: boolean; onClose: () => void; canPoll: boolean; tab?: CloudTab }) {
-  const [tab, setTab] = useState<CloudTab>(first);
-  const [product, setProduct] = useState<CtxProduct>(CTX_PRODUCT_DEFAULT);
-  const [name, setName] = useState("");
-  const [poll, setPoll, clearPoll] = usePollDraft(channel);
-  const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<Done | null>(null);
+async function issue(channel: string, kind: AgentKind): Promise<Cred> {
+  if (kind === "cloud-poll") {
+    const r = await api<OnboardResult>(fill(PATH_CHAT_AGENTS, channel), { method: "POST", body: JSON.stringify(pollBody(channel)) });
+    oneTime.put(r.agent.sourceId, r);
+    return { kind, ref: r.agent.keyId, line: r.prompt, copied: false };
+  }
+  const r = await ctx.issue(tokenRequest(kind, channel));
+  return { kind, ref: r.grant.id, line: r.prompt, copied: false };
+}
+
+// 生成了却没复制的凭据, 关窗时收回, 不留没人用的令牌或 Agent
+const drop = (channel: string, c: Cred) => (c.kind === "cloud-poll" ? api(fill(PATH_CHAT_AGENT, channel, c.ref), { method: "DELETE" }) : ctx.revoke(c.ref));
+
+/**
+ * 群成员的 + → 接入 Agent (#534, 主人: "只能点击关闭才能关闭"; "UI 要非常简洁, 要让完全不懂的人都能用上"): 选云 / 本地 → 一句话与复制 → 正在等待接入 → 已接入。
+ * 第二步进来才颁发, 每种只颁一次; 服务端看到凭据第一次被用上时推 agent_joined。start: 截图入口直接停在第二步。
+ */
+export function AgentConnect({ channel, onClose, canPoll, start }: { channel: string; onClose: () => void; canPoll: boolean; start?: ConnectStart }) {
+  const [family, setFamily] = useState<Family>(start?.family ?? "cloud");
+  const [mode, setMode] = useState<CloudMode>(start?.mode ?? "user");
+  const [step, setStep] = useState<Step>(start ? "line" : "pick");
+  const [joined, setJoined] = useState("");
+  const [creds, setCreds] = useState<Partial<Record<AgentKind, Cred>>>({});
+  const [err, setErr] = useState("");
+  const asked = useRef(new Set<AgentKind>());
+  const all = useRef<(Cred | undefined)[]>([]);
+  all.current = Object.values(creds);
+  const kind = kindOf(family, canPoll ? mode : "user");
+  const cred = creds[kind];
+
   useEffect(() => {
-    if (open) setDone(null);
-  }, [open]);
-  const kind = kindOf(family, tab);
-  const who = kind === "cloud-poll" ? poll.name : name;
-  const blocked = kind === "cloud-poll" && !canPoll;
-  const pick = (p: CtxProduct) => {
-    if (!name || Object.values(PRODUCT_INFO).some((i) => i.title === name)) setName(p === "other" ? "" : PRODUCT_INFO[p].title);
-    setProduct(p);
-  };
-  const create = async () => {
-    setBusy(true);
-    try {
-      if (kind === "cloud-poll") {
-        const r = await api<OnboardResult>(fill(PATH_CHAT_AGENTS, channel), { method: "POST", body: JSON.stringify(pollBody(channel, poll)) });
-        oneTime.put(r.agent.sourceId, r);
-        clearPoll();
-        setDone({ kind, name: r.agent.name, line: r.prompt });
-      } else {
-        const r = await ctx.issue(tokenRequest(kind, channel, name, product));
-        setDone({ kind, name: r.grant.name, line: r.prompt });
-        setName("");
-      }
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const nameField = (
-    <label className="flex flex-col gap-1 text-sm font-medium">
-      叫什么
-      <Input value={name} maxLength={NAME_MAX} placeholder="在群里显示的名字" onChange={(e) => setName(e.target.value)} />
-    </label>
+    if (step !== "line" || asked.current.has(kind)) return;
+    asked.current.add(kind);
+    setErr("");
+    issue(channel, kind).then(
+      (c) => setCreds((m) => ({ ...m, [kind]: c })),
+      (e: unknown) => setErr(e instanceof Error ? e.message : String(e)),
+    );
+  }, [step, kind, channel]);
+
+  useEffect(
+    () =>
+      link.frames.on((f) => {
+        if (f.t !== "agent_joined") return;
+        const j = f as unknown as AgentJoinedFrame;
+        if (!credOf(all.current, j.ref)) return;
+        setJoined(j.name);
+        setStep("done");
+      }),
+    [],
   );
-  const tabBody = (t: CloudTab) => (
-    <div className="flex flex-col gap-3 pt-2" data-connect-tab={t}>
-      <p className="text-sm text-muted-foreground">{AGENT_KINDS[kindOf("cloud", t)].line}</p>
-      {t === "user" ? nameField : canPoll ? <PollForm d={poll} set={setPoll} /> : <KitNotice tone="muted">只有群主能接入定时巡群的云 Agent, 它用群密钥读写本群。</KitNotice>}
-    </div>
-  );
+
+  const close = () => {
+    for (const c of unused(all.current)) void drop(channel, c).catch(() => undefined);
+    onClose();
+  };
+  const copied = () => setCreds((m) => (cred ? { ...m, [kind]: { ...cred, copied: true } } : m));
+  const title = step === "pick" ? "接入 Agent" : step === "line" ? "把这句话发给它" : "接入成功";
+
   return (
-    <Dialog open={open} onOpenChange={(v) => !v && !busy && onClose()}>
-      <DialogContent onInteractOutside={keep} onPointerDownOutside={keep} onEscapeKeyDown={keep} className="flex max-h-[90dvh] flex-col sm:max-w-2xl" data-agent-connect="">
-        {done ? (
+    <Dialog open onOpenChange={(v) => !v && close()}>
+      <DialogContent onInteractOutside={keep} onPointerDownOutside={keep} onEscapeKeyDown={keep} className="flex min-h-[420px] flex-col gap-5 sm:max-w-xl" data-agent-connect={step}>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription className="sr-only">群里接入 Agent</DialogDescription>
+        </DialogHeader>
+        {step === "pick" && (
           <>
-            <DialogHeader>
-              <DialogTitle>已生成: {done.name}</DialogTitle>
-              <DialogDescription>把这一句原样发给它, 它会打开网页指引, 照着把自己配置成{kindTitle(done.kind)}。里面带着凭据, 只显示这一次。</DialogDescription>
-            </DialogHeader>
-            <CopyField label="一句话接入" value={done.line} multiline onCopy={() => toast.success("已复制")} data-connect-line="" />
-            <DialogFooter>
-              <Button onClick={onClose}>我已复制, 关闭</Button>
+            <div className="flex flex-col gap-3" role="radiogroup" aria-label="Agent 类型">
+              {FAMILIES.map((f) => {
+                const Icon = ICON[f];
+                const on = family === f;
+                return (
+                  <Button key={f} role="radio" aria-checked={on} variant={on ? "secondary" : "outline"} className={`h-14 justify-start gap-3 text-base ${on ? "ring-2 ring-primary" : ""}`} onClick={() => setFamily(f)} data-family={f}>
+                    <Icon className="size-5" />
+                    {AGENT_FAMILY_LABEL[f]}
+                  </Button>
+                );
+              })}
+            </div>
+            <DialogFooter className="mt-auto">
+              <Button onClick={() => setStep("line")} data-connect-next="">
+                确定
+              </Button>
             </DialogFooter>
           </>
-        ) : (
+        )}
+        {step === "line" && (
+          <div className="flex flex-1 flex-col gap-4">
+            {family === "cloud" && canPoll && (
+              <ChipGroup aria-label="云 Agent 怎么干活" value={mode} onValueChange={(v) => v && setMode(v as CloudMode)}>
+                {CLOUD_MODES.map((m) => (
+                  <Chip key={m} value={m} data-mode={m}>
+                    {CLOUD_MODE_TAB[m]}
+                  </Chip>
+                ))}
+              </ChipGroup>
+            )}
+            {family === "cloud" && <p className="text-sm text-muted-foreground">{AGENT_KINDS[kind].line}</p>}
+            {cred ? (
+              <CopyField value={cred.line} multiline copyLabel="复制" onCopy={copied} data-connect-line="" />
+            ) : err ? (
+              <KitNotice tone="danger">{err}</KitNotice>
+            ) : (
+              <Spin size="md" label="正在生成" />
+            )}
+            {cred?.copied && (
+              <div className="mt-auto flex items-center justify-center gap-3 py-6 text-sm text-muted-foreground" role="status" data-connect-wait="">
+                <Spin size="md" />
+                正在等待接入
+              </div>
+            )}
+          </div>
+        )}
+        {step === "done" && (
           <>
-            <DialogHeader>
-              <DialogTitle>接入{AGENT_FAMILY_LABEL[family]}</DialogTitle>
-              <DialogDescription>接入后它能用我们的命令行, 只能读写这个群。</DialogDescription>
-            </DialogHeader>
-            <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
-              {family === "local" ? (
-                <div className="flex flex-col gap-3" data-connect-tab="local">
-                  <p className="text-sm text-muted-foreground">{AGENT_KINDS.local.line}</p>
-                  <ProductPicker value={product} onChange={pick} />
-                  {nameField}
-                </div>
-              ) : (
-                <KitTabs value={tab} onChange={(v) => setTab(v as CloudTab)} items={TABS.map((t) => ({ id: t, title: CLOUD_MODE_TAB[t], content: tabBody(t) }))} />
-              )}
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 text-base" role="status" data-connect-done="">
+              <CircleCheck className="size-12 text-success" />
+              {joined} 已接入
             </div>
             <DialogFooter>
-              <Button variant="outline" disabled={busy} onClick={onClose}>
-                稍后再说
-              </Button>
-              <Button disabled={!who.trim() || busy || blocked} onClick={() => void create()} data-connect-create="">
-                {busy ? "正在生成..." : "生成一句话接入"}
-              </Button>
+              <Button onClick={close}>完成</Button>
             </DialogFooter>
           </>
         )}

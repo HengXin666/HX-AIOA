@@ -84,12 +84,12 @@ export function AgentsPage({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
 }
 
 const ExtFrame = ({ title, children }: { title: string; children: ReactNode }) => (
-  <KitBlock title={title} icon={<KeyRound />} hint="成员电脑上的 Codex, Claude Code 等, 与用户触发的云 Agent; 都用外接令牌读这个群">
+  <KitBlock title={title} icon={<KeyRound />} hint="本地 Agent 与临时叫来的云 Agent">
     {children}
   </KitBlock>
 );
 
-/** 子页 ext: 本地 Agent (我的本地 Agent 一键颁发, 在读列表, 群主关读取时的说明)。 */
+/** 子页 ext: 读这个群的 Agent (按种类标, 我接入的可结束, 群主关读取时的说明)。 */
 export function ExtPage({ meta }: { meta: ChatMeta }) {
   return <CtxBots channel={meta.channel} off={meta.ctx === false} Frame={ExtFrame} />;
 }

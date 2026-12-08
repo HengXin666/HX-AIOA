@@ -121,7 +121,7 @@ export function CtxFilters({ grants }: { grants: readonly CtxGrant[] }) {
       {!filters ? (
         <p className="py-3 text-xs text-muted-foreground">{TXT_LOADING}</p>
       ) : !filters.length ? (
-        <p className="py-3 text-xs text-muted-foreground">还没有过滤器; 令牌不选过滤器就按原样读。</p>
+        <p className="py-3 text-xs text-muted-foreground">还没有过滤器。</p>
       ) : (
         <ItemGroup className="-mx-2">
           {filters.map((f) => {

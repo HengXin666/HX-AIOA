@@ -11,7 +11,7 @@ import { KitAvatar, KitBlock } from "../../kit";
 import { PersonAvatar } from "../../people/PersonAvatar";
 import { PageHeader } from "../../kit/Panes";
 import { SettingRow, SettingsGroup } from "../../project/parts";
-import { LOCAL_AGENT } from "../agent-kinds";
+import { BOTS_TITLE } from "../agent-kinds";
 import { NotifyRow } from "../NotifyRow";
 import { usePlaceLine } from "../ProfileParts";
 import { AddMenu } from "../connect/AddMenu";
@@ -106,7 +106,7 @@ function Root({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
       ])}
       {group("Agent", <Plug />, [
         rows.has("agents") && <SettingRow key="agents" title={CLOUD_AGENT_LABEL} sub="群主用群密钥接入" value={<span className="text-sm text-muted-foreground tabular-nums">{meta.agents?.length ?? 0}</span>} onOpen={go("agents")} />,
-        rows.has("ext") && <SettingRow key="ext" title={LOCAL_AGENT} sub="成员电脑上的 Codex, Claude Code" value={<span className="text-sm text-muted-foreground tabular-nums">{meta.ctx === false ? "已关闭" : (bots?.length ?? 0)}</span>} onOpen={go("ext")} />,
+        rows.has("ext") && <SettingRow key="ext" title={BOTS_TITLE} sub="本地 Agent 与临时叫来的云 Agent" value={<span className="text-sm text-muted-foreground tabular-nums">{meta.ctx === false ? "已关闭" : (bots?.length ?? 0)}</span>} onOpen={go("ext")} />,
       ])}
       {group("消息", <BellRing />, [
         rows.has("notify") && <NotifyRow key="notify" channel={ch} inset={false} />,
