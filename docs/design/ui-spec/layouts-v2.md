@@ -18,7 +18,7 @@
 3. **不用任何和系统手势相撞的滑动**: 卡片不横滑, 台不上滑, 顶栏不下拉; 分诊动作都是看得见的按钮, 稍后 / 忽略在长按菜单与 ⋯ 里 (§2.6)。每个模态状态的返回写在 §2.5 的返回表。
 4. **审批卡永远先说 "会发生什么"**: 命令全文, 目标 (主机 · 目录 · 分支), 风险, 范围; 主键写明范围 "批准一次"; "本会话都批准 / 一直允许" 只在 ⋯ 里且二次确认 (S04)。
 5. **Agent 看得见全上下文**: 有 Agent 的会话顶部常驻 "上下文条": `DSH 读 本群 + 2 群 · 处理到 #48213 · 待处理 4`, 字段今天就有 (`reads`, `handled`, 本机计数), 点开是可读范围编辑 (S04)。
-6. **每屏标出 "今天可做 / 需 Gx"** (§5, 每屏的 "就绪" 表)。主角屏按今天已有的字段重画: 任务只有 `step` 字符串与 `progress` 0..1, 没有步数; 群 Agent 只有 "正在输入 / 在听"; 分阶段与 token 只对 Agent GUI (ACP) 会话成立。AI 对 AI 今天是 "一键交棒" 的手动接力, 自动接力等 G1; 上下文加工今天是 "合并转发 (≤ 100) + @Agent", 超过 100 条分批。
+6. **每屏标出 "今天可做 / 需 Gx"** (§5, 每屏的 "就绪" 表)。主角屏按今天已有的字段重画: 任务只有 `step` 字符串与 `progress` 0..1, 没有步数; 群里的 Agent 只有 "正在输入 / 在听"; 分阶段与 token 只对 Agent GUI (ACP) 会话成立。AI 对 AI 今天是 "一键交棒" 的手动接力, 自动接力等 G1; 上下文加工今天是 "合并转发 (≤ 100) + @Agent", 超过 100 条分批。
 7. **D2 选 A, 改名 "参与者"**: 人, Agent, 来源一个名录三段。来源与 Agent 的故障进 "系统" 会话, 不进需要我, 也不挂角标。
 
 ## 1. 调研: 参考 → 拿什么, 不拿什么
@@ -231,8 +231,8 @@
 | S01 | 总线根 + 镜头 + 总线台 + 托盘 | 今天 (托盘跨设备一致需 G5, 之前标 "仅本机") | `01-bus.png` |
 | S02 | 托盘全屏逐条 | 今天 (同上) | - |
 | S03 | 会话: 单聊 / 群 | 今天 (Agent 已读需 G8) | - |
-| S04 | 会话: Agent 工作 + 上下文条 + 审批卡 | 今天 (群 Agent 步骤需 G7; 任务审批进会话需 G11, 之前在托盘; 任务审批的命令字段需 G16) | `02-thread-agent.png` |
-| S05 | Agent 工作台 | 今天: Agent GUI (ACP) 会话; 任务降级为进度 + 当前步 + 里程碑; 群 Agent 无工作台 (需 G7) | `03-workbench.png` |
+| S04 | 会话: Agent 工作 + 上下文条 + 审批卡 | 今天 (群里的 Agent 步骤需 G7; 任务审批进会话需 G11, 之前在托盘; 任务审批的命令字段需 G16) | `02-thread-agent.png` |
+| S05 | Agent 工作台 | 今天: Agent GUI (ACP) 会话; 任务降级为进度 + 当前步 + 里程碑; 群里的 Agent 无工作台 (需 G7) | `03-workbench.png` |
 | S06 | AI 对 AI: 发起 + 观看 | 今天: 手动接力 (一键交棒); 自动接力需 G1 | `04-relay.png` |
 | S07 | 上下文加工: 发起 sheet + 结果 | 今天: 合并转发 (≤ 100) + @Agent, 超限分批; 折叠需 G4, 替代需 G2, 结构化请求需 G3 | `05-context-op.png` |
 | S08 | 输入坞 | 今天 | 见 02 |
@@ -276,8 +276,8 @@
 | 事件 / 网页预览 `EventSheet.kt` `feed/FeedHtmlSheet.kt` `chat/MailPeek.kt` | | S11 sheet 形态 | L7 |
 | Agent 页 `AgentPage.kt` (任务卡) | | 等你确认 → 托盘; 运行中 → "运行中" 镜头 (G11 前按 Agent 合成虚拟行); 历史 → S05 里程碑 | - |
 | Agent GUI `web/ui/agent/gui` (安卓待移植) | | 资源 → 代码 → Agent GUI; 会话工作台即 S05; 待审批卡进托盘 | L6 |
-| 群 Agent 设置 / 运行 `agents/AgentSettings.kt` `AgentRuns.kt` `AgentSkillPanel.kt` | | S13 Agent 详情; 上下文条的数据源 | L5 |
-| Agent 向导 / 接入 `agents/AgentWizard.kt` `AgentAccessUi.kt` | | S15 接入流程 (推入表单页) | L5 |
+| 定时巡群设置 / 运行 `agents/AgentSettings.kt` `AgentRuns.kt` `AgentSkillPanel.kt` | | S13 Agent 详情; 上下文条的数据源 | L5 |
+| 接入 Agent `agents/AgentAccessUi.kt` | | 群成员 + 打开的大模态, 只能点关闭 (#534) | L7 |
 | 云 Agent 会话 `cloudagent/CloudAgentChat.kt` `CaChatParts.kt` | | S04 + S05 | L4 |
 | 云 Agent 账号 / 会话 / hxoa 抽屉 `CaAccountInfo.kt` `CaSessions.kt` `CaHxoa.kt` | | S13 Agent 详情的段 | L5 / L7 |
 | 资源 `MetricsPage.kt` `HostPanel.kt` | | S12 | L1 |
@@ -303,8 +303,8 @@ ia.md 的 G1-G14 照旧; 本文新增 G15, G16 (提议并入 ia.md §6) 与客�
 | 件 | 依赖 | 今天 (字段没到时) |
 |---|---|---|
 | 托盘跨设备一致 | G5 | 本机状态 (`SeenStore`), 托盘展开态卡底标 "仅本机" |
-| 运行中计数 | 无 | 合并三处: `overview.tasks` 里 `state = running`, Agent GUI 会话 `AgIndexItem.state = running`, `presence.typing` 里的 Agent; 群 Agent 默默处理不发 typing 时不计 (需 G7) |
-| 会话行与工作轨的活动 | 无 / G7 | 任务: `step` 字符串 + `progress` (0..1, 有才画进度条); 群 Agent: "正在输入" / "在听"; 不画步数 |
+| 运行中计数 | 无 | 合并三处: `overview.tasks` 里 `state = running`, Agent GUI 会话 `AgIndexItem.state = running`, `presence.typing` 里的 Agent; 群里的 Agent 默默处理不发 typing 时不计 (需 G7) |
+| 会话行与工作轨的活动 | 无 / G7 | 任务: `step` 字符串 + `progress` (0..1, 有才画进度条); 群里的 Agent: "正在输入" / "在听"; 不画步数 |
 | 工作台阶段与 token | 无 (ACP) / G7 | Agent GUI 会话: ACP `plan` 条目, `tool_call`, `usage_update` (Web 已在 `client/web/src/agentgui/reduce.ts` 归并); 任务: 进度 + 当前步 + 任务日志里程碑 (`GET /api/v1/tasks/{id}` 的 `log`) |
 | 上下文条 | 无 / G1 / G8 | `ChatAgent.reads` (范围), `handled` 与 `handledSet` (主人视图已下发, 安卓 `ChatMeta.kt` 已解析), 待处理数 = 本机 `MessageDb.humanAfter`; 长连 Agent 显示 "实时读"; "读其他 Agent" 显示 "不读 (需 G1)" |
 | 审批卡命令 / 目标 / 范围 | 无 (ACP) / G16 | `AgCard`: `tool.content` 命令, `host` · `cwd` · `branch` 目标, `risk`, `why`, `options` (once / always); 任务 `Prompt`: 只有 `question`, `options`, `danger`, 标 "未声明命令", 危险项不能在收起态直接批 |

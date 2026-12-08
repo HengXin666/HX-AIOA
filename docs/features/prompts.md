@@ -7,7 +7,7 @@
 | Agent | 是谁, 为什么接 | 在这里做什么 | 提示词 |
 | --- | --- | --- | --- |
 | 云 Agent · 定时巡群 | 主人自己的云端 Agent, 按定时被叫醒 (原 "群 Agent")。接进来是为了替主人盯一个群: 抓信息推到群里, 回群里的消息, 插件群里按插件规则干活 (如待办) | 用 `hxaioa` 命令行取新消息, 回复, 推送, 读写插件数据 | 有, 本页大头 |
-| 本地 Agent 与云 Agent · 用户触发 | 主人在群成员的 + 里接入, 拿外接令牌 (`hxc_`, #266 #534)。本地 Agent 是本机的 Codex, Claude Code 等, 被 @ 时看上下文并回帖; 用户触发的云 Agent 是 Hark, Muse 这类云端助理, 主人发话才动 | 本地 Agent 后台 `hxaioa ctx listen`, 被 @ 时收触发包; 两种都用 `ctx read / send` 干活 | 只有网页指引里的一段接入语 |
+| 本地 Agent 与云 Agent · 用户触发 | 主人在群成员的 + 里接入, 拿外接令牌 (`hxc_`, #266 #534)。本地 Agent 是本机的 Codex, Claude Code 等, 被 @ 时看上下文并回帖; 用户触发的云 Agent 是 Hark, Muse 这类云端助理, 拿 4 小时临时令牌临时干一件事 | 两种都用 `hxaioa ctx listen` 等 @ 收触发包, `ctx read / send` 干活; 用户触发的办完 `hxaioa ctx done` | 只有网页指引里的一段接入语 |
 | 云 Agent 网关 | 主人在远端云 Agent 服务上的 Agent, 经网关插件 `hengxin666.cloud-agent` 接进 App 当聊天对象 | 主人在 App 里和它一问一答 | 没有: 服务端把主人打的字原样转发 (`server/src/cloud-agent/service.ts` 的 `send`), 引用也只是在主人原文前加一段 `>`, 不加任何我们写的话 |
 | 工作区 Agent | 主人本机工作区里的编程 Agent, 经 Agent GUI 探针或 hxoa 在网页里驱动 | 主人直接和它对话, 改代码 | 它的规矩来自工作区自己的 `AGENTS.md` 与主人当场说的话; 探针只加几段固定文字 (派子会话的编排说明, 换 Agent 时的交接头, 附件降级), 在 "探针" 组 |
 
