@@ -22,10 +22,6 @@ object AgentKinds {
         MentionKind.Member -> MEMBERS
     }
 
-    /** 按种类分组, 组内保持原顺序, 空组去掉。 */
-    fun <T> groups(items: List<T>, kind: (T) -> MentionKind): List<Pair<MentionKind, List<T>>> =
-        MentionKind.entries.map { k -> k to items.filter { kind(it) == k } }.filter { it.second.isNotEmpty() }
-
     /** 本地 Agent 那一行的备注: 组头已写种类, 只写谁颁发。 */
     fun issuedBy(issuer: String): String = "$issuer 颁发"
 

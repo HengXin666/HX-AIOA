@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -137,6 +138,8 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         room.focus(id)
         g.jump = null
     }
+    UnreadLanding(g, gr)
+    val scope = rememberCoroutineScope()
     // 正在输入: 字变多才报 (节流在 ChatGroups)
     LaunchedEffect(room) {
         var last = room.draft.length
@@ -197,6 +200,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         body = { m, fg -> GroupBody(model, open, m, fg, atNames, onBundle = { bundle = m }, todo = meta?.agents?.any { it.plugin in TODO_PLUGINS } == true) },
         onMoreMenu = { moreOpen = true },
         mention = if (dm) null else ({ if (!room.draft.endsWith("@")) room.draft = room.draft + (if (room.draft.isEmpty() || room.draft.endsWith(" ")) "@" else " @") }),
+        unreadAbove = { reachUnread(scope, g, gr) },
         extras = listOf(
             ChatAction("image", "图片") { photo.launch("image/*") },
             ChatAction("camera", "拍照") {
@@ -216,7 +220,10 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     val listening = if (model.online) g.presence.listening(open, now) else emptySet()
     val typingWho = if (model.online) g.presence.typing(open, now) else null
     // 看得到但没加入的项目里的群 (#309): 发一条就成为成员
-    val outsider = model.projects.view.collectAsState().value.placeOf(open)?.first?.joined == false
+    val view by model.projects.view.collectAsState()
+    val outsider = view.placeOf(open)?.first?.joined == false
+    val atQuery = MentionOps.query(room.draft)
+    val workspaces = rememberMentionWorkspaces(atQuery != null && meta?.shared == true, view)
     SideEffect {
         val picked = room.picked
         room.subtitle = if (picked != null) "" else live ?: roomSub(meta, model.online, peer)
@@ -284,12 +291,12 @@ fun GroupRoomPage(model: ChatModel, open: String) {
                 }
             },
             composerTop = {
-                val q = MentionOps.query(room.draft)
+                val q = atQuery
                 // 等你批准的任务 (归到本会话的): 卡在坞上方, 一次一张
                 if (q == null && picked == null && other == null) tasks.firstOrNull { it.approval(null) != null }?.let { t ->
                     TaskApproval(model, t, { bench = t.id }, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                 }
-                if (q != null && candidates.isNotEmpty() && picked == null) MentionList(MentionOps.filter(candidates, q)) { t ->
+                if (q != null && candidates.isNotEmpty() && picked == null) MentionList(MentionOps.filter(candidates, q), workspaces) { t ->
                     room.draft = room.draft.dropLast(q.length + 1) + "@${t.label} "
                     if (composer.picked.none { it.token == t.token }) composer.picked.add(t)
                 }

@@ -4,17 +4,38 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-/** 云 Agent / 本地 Agent 的用词与 @ 分组 (#399 #436), 与 Web agent-kinds.check.ts / collab.check.ts 同结果。 */
+/** 云 Agent / 本地 Agent 的用词与 @ 分组 (#399 #436), 与 Web agent-kinds.check.ts / collab.check.ts 同输入同结果。 */
 class AgentKindsTest {
-    private data class C(val name: String, val kind: MentionKind)
+    private data class C(val id: String, val name: String, val kind: MentionKind)
+
+    private val list = listOf(
+        C("u_xm", "小明", MentionKind.Member), C("all", "全体成员", MentionKind.All), C("ctx:1", "小明的助手", MentionKind.Local),
+        C("agent:k1", "oa_1", MentionKind.Cloud), C("u_xh", "小红", MentionKind.Member), C("u_zy", "张宇", MentionKind.Member),
+    )
+    private val ws = listOf(WsMembers("w:novice", "新手村", setOf("u_xm", "u_xh")), WsMembers("w:hxoa", "HX-OA", setOf("u_xm")))
+    private fun groups(items: List<C>, w: List<WsMembers>?) = MentionGroups.of(items, { it.kind }, { it.id }, w)
 
     @Test
-    fun 分组顺序_全体_云Agent_本地Agent_成员_空组去掉() {
-        val list = listOf(C("小明", MentionKind.Member), C("全体成员", MentionKind.All), C("小明的助手", MentionKind.Local), C("oa_1", MentionKind.Cloud), C("阿杰", MentionKind.Member))
-        val g = AgentKinds.groups(list) { it.kind }
-        assertEquals(listOf("", "云 Agent", "本地 Agent", "成员"), g.map { AgentKinds.label(it.first) })
-        assertEquals(listOf("小明", "阿杰"), g.last().second.map { it.name })
-        assertEquals(listOf("本地 Agent", "成员"), AgentKinds.groups(list.filter { it.kind == MentionKind.Local || it.kind == MentionKind.Member }) { it.kind }.map { AgentKinds.label(it.first) })
+    fun 分组顺序_全体_云Agent_本地Agent_各工作区_其他成员() {
+        val g = groups(list, ws)
+        assertEquals(listOf("", "云 Agent", "本地 Agent", "新手村", "HX-OA", "其他成员"), g.map { it.label })
+        assertEquals(listOf("全体成员"), g[0].items.map { it.name })
+        assertEquals(2, g.flatMap { it.items }.count { it.id == "u_xm" })
+        assertEquals(g.size, g.map { it.key }.toSet().size)
+        assertEquals(listOf("张宇"), g.last().items.map { it.name })
+    }
+
+    @Test
+    fun 空组去掉_工作区没读到时成员一组() {
+        assertEquals(listOf("本地 Agent", "新手村", "HX-OA"), groups(list.filter { "小明" in it.name }, ws).map { it.label })
+        assertEquals(listOf("", "云 Agent", "本地 Agent", "成员"), groups(list, null).map { it.label })
+        assertEquals(listOf("", "云 Agent", "本地 Agent", "成员"), groups(list, emptyList()).map { it.label })
+    }
+
+    @Test
+    fun 每组最多六个() {
+        val many = (1..9).map { C("u$it", "人$it", MentionKind.Member) }
+        assertEquals(6, groups(many, null).single().items.size)
     }
 
     @Test

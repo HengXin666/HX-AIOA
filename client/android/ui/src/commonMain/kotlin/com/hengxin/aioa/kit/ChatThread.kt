@@ -102,6 +102,7 @@ fun ChatThread(
     avatar: (Who) -> @Composable (Dp) -> Unit,
     me: String? = null,
     names: Boolean = true,
+    unreadLine: String? = null,
 ) {
     // 调用方常传同一个可变列表 (SnapshotStateList): 先拍一份快照, 分组 / 时间分隔 / 列表项都按它, 不然列表在组合与测量之间变了 (发出, 收到) 下标就对不上而崩溃;
     // 同一 id 只留最后一条, LazyColumn 的 key 重复也会崩
@@ -139,6 +140,7 @@ fun ChatThread(
                 val enter = (opened.indexOf(m.id).takeIf { it >= 0 } ?: freshOrder.indexOf(m.id).takeIf { it >= 0 && atTail })?.takeIf { m.id !in played }
                 SideEffect { played += m.id }
                 Column(Modifier.animateItem(fadeInSpec = null, placementSpec = place, fadeOutSpec = out).padding(horizontal = 12.dp)) {
+                    if (m.id == unreadLine) UnreadLine()
                     if (!divider.isNullOrEmpty()) TimeDivider(divider)
                     // 被引用的那条没加载时用插件给的摘要画引用, 点了照样交给 onQuote (插件去翻页)
                     val quote = m.replyTo?.let { r -> byId[r] ?: m.quote?.let { q -> ChatMsg(r, Who(r, q.name, WhoKind.Person, Color.Transparent), q.text, "") } }
@@ -276,27 +278,57 @@ private fun MessageMenu(anchor: Rect, host: IntSize, actions: List<ChatAction>, 
     }
 }
 
-/** 回到底部: 离底超过几屏时出现的圆钮; 有新消息时变成 "N 条新消息" 胶囊。 */
+const val CHAT_NEW_BELOW = "以下为新消息"
+const val CHAT_TO_LATEST = "回到最新"
+
+/** 右下浮条的字 (同 Web chat-view/unread.ts belowLabel): 有新消息报条数, 否则只是回到最新。 */
+fun jumpLabel(fresh: Int): String = if (fresh > 0) "$fresh 条新消息" else CHAT_TO_LATEST
+
+/** id 那条及之后别人发的条数 (不算自己与系统提示): 跳到未读分隔线后它们都算新消息。 */
+fun freshFrom(msgs: List<ChatMsg>, id: String): Int = msgs.dropWhile { it.id != id }.count { !it.who.isMe && !it.notice }
+
+/** 打开会话时第一条未读上方的分隔线 (Web UnreadLine): 两段细线夹一行主色小字。 */
+@Composable
+private fun UnreadLine() {
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Hairline(Modifier.weight(1f))
+        Text(CHAT_NEW_BELOW, Aioa.colors.accent, NOTICE_SP, Modifier.padding(horizontal = 12.dp))
+        Hairline(Modifier.weight(1f))
+    }
+}
+
+/** 回到底部: 离底超过几屏时出现在右下, "回到最新", 有新消息时 "N 条新消息"。 */
 @Composable
 fun BoxScope.JumpToBottom(state: LazyListState, unread: Int, bottom: Dp) {
-    val c = Aioa.colors
     val scope = rememberCoroutineScope()
     val away by remember { derivedStateOf { state.firstVisibleItemIndex > 2 } }
+    JumpCapsule(away || unread > 0, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottom), "chevron-down", jumpLabel(unread)) {
+        scope.launch { state.animateScrollToItem(0) }
+    }
+}
+
+/** 右上 "n 条未读": 未读开头不在本地 (或还没滚到) 时, 点了跳到分隔线。label 为 null 不画。 */
+@Composable
+fun BoxScope.JumpToUnread(label: String?, top: Dp, onClick: () -> Unit) {
+    JumpCapsule(label != null, Modifier.align(Alignment.TopEnd).padding(end = 16.dp, top = top), "chevron-up", label.orEmpty(), onClick)
+}
+
+@Composable
+private fun JumpCapsule(visible: Boolean, modifier: Modifier, icon: String, label: String, onClick: () -> Unit) {
+    val c = Aioa.colors
     AnimatedVisibility(
-        away || unread > 0,
-        Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottom),
+        visible, modifier,
         enter = scaleIn(Springs.snappy(), .9f) + fadeIn(tween(120)),
         exit = scaleOut(tween(85), .9f) + fadeOut(tween(85)),
     ) {
         val shape = RoundedCornerShape(percent = 50)
         Row(
-            Modifier.liuliShadow(shape, float = true).liuli(shape).pressable { scope.launch { state.animateScrollToItem(0) } }
-                .padding(horizontal = if (unread > 0) 14.dp else 10.dp, vertical = 10.dp),
+            Modifier.liuliShadow(shape, float = true).liuli(shape).pressable(onClick).padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Icon("chevron-down", c.text, 18.dp)
-            if (unread > 0) Text("$unread 条新消息", c.text, 13, weight = FontWeight.Medium)
+            Icon(icon, c.text, 18.dp)
+            Text(label, c.text, 13, weight = FontWeight.Medium)
         }
     }
 }

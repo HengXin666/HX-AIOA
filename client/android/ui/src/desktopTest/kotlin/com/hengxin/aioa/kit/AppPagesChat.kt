@@ -16,7 +16,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.proto.AgentKinds
+import com.hengxin.aioa.proto.MentionGroups
 import com.hengxin.aioa.proto.MentionKind
+import com.hengxin.aioa.proto.Unread
+import com.hengxin.aioa.proto.UnreadState
+import com.hengxin.aioa.proto.WsMembers
 
 // 复刻 app/.../ui/chat/GroupRoomPage: 群聊只写适配层, 页面就是 kit 的 ChatRoom
 private val ME = Who("me", "我", WhoKind.Me, Color(0xFF9DB4FF))
@@ -53,17 +57,46 @@ fun GroupChatPage() {
     ChatRoom(room, handler, "HX-AIOA 开发", count = 5)
 }
 
-private data class Pick(val name: String, val sub: String, val kind: MentionKind)
+private val UNREAD_TEXTS = listOf("PR 合了, 大家拉一下 main", "安卓构建绿了", "截图我放评论里了", "@我 帮忙看下第 3 张", "分隔线颜色是不是太亮", "我觉得刚好", "那就先这样", "晚点我再跑一遍桌面测试", "盲审排上了吗", "排上了, 明早出结果", "我把 Web 的截图也补上", "两端用词对齐了", "那我先合 Web 那边", "等安卓构建绿了再说")
+
+/** 打开群停在第一条未读 (#399): 上面 6 条已读, 下面 14 条未读 (超过一屏, 右下报 "14 条新消息"); above 时未读开头不在本地, 停在底部, 右上 "n+ 条未读"。 */
+@Composable
+fun GroupChatUnreadPage(above: Boolean = false) {
+    val room = remember {
+        ChatRoomState(ME) { "20:30" }.apply {
+            val read = listOf(
+                ChatMsg("r1", ALICE, "晚上那个 PR 大家看了吗?", "20:02", divider = "今天 20:02"),
+                ChatMsg("r2", ZHOU, "我看了一半, 卡在 Neon.kt", "20:12"),
+                ChatMsg("r3", ME, "光晕那块我也拿不准", "20:13"),
+                ChatMsg("r4", ALICE, "@Codex 帮忙过一遍", "20:14"),
+                ChatMsg("r5", CODEX, REPLY, "20:16"),
+                ChatMsg("r6", ME, "好, 我先去吃饭", "20:17"),
+            )
+            val fresh = UNREAD_TEXTS.mapIndexed { i, t -> ChatMsg("n$i", if (i % 2 == 0) ALICE else ZHOU, t, "21:${10 + i}", divider = if (i == 0) "21:00" else "") }
+            (if (above) fresh else read + fresh).forEach { append(it, animate = false) }
+            subtitle = "5 人在线"
+            if (above) unreadAbove = Unread.aboveLabel(UnreadState(60, null, loaded = false, exact = false)) else { unreadLine = "n0"; land("n0") }
+        }
+    }
+    val handler = remember { object : ChatRoomHandler { override suspend fun send(msg: ChatMsg) = true; override fun avatar(who: Who): @Composable (androidx.compose.ui.unit.Dp) -> Unit = { size -> KitAvatar(who.name, size, fallbackFace(who)) } } }
+    ChatRoom(room, handler, "HX-AIOA 开发", count = 5)
+}
+
+private data class Pick(val id: String, val name: String, val sub: String, val kind: MentionKind)
 
 private val PICKS = listOf(
-    Pick("全体成员", "5 人", MentionKind.All),
-    Pick("Codex", AgentKinds.CLOUD_NOTE, MentionKind.Cloud),
-    Pick("小明的 Claude Code", AgentKinds.issuedBy("小明"), MentionKind.Local),
-    Pick("Alice", "群主", MentionKind.Member),
-    Pick("老周", "成员", MentionKind.Member),
+    Pick("all", "全体成员", "5 人", MentionKind.All),
+    Pick("agent:k1", "Codex", AgentKinds.CLOUD_NOTE, MentionKind.Cloud),
+    Pick("ctx:1", "小明的 Claude Code", AgentKinds.issuedBy("小明"), MentionKind.Local),
+    Pick("u_alice", "Alice", "群主", MentionKind.Member),
+    Pick("u_xm", "小明", "成员", MentionKind.Member),
+    Pick("u_zhou", "老周", "成员", MentionKind.Member),
 )
 
-/** 群聊里输入 "@": 复刻 app/.../ui/chat/MentionList, 分组 全体 (无组头) / 云 Agent / 本地 Agent / 成员 (#436); 消息上本地 Agent 标 "本地 Agent · 小明的"。 */
+// 需求里的例子: 工作区 HX-OA, 新手村; 老周不在任何工作区
+private val WORKSPACES = listOf(WsMembers("w:hxoa", "HX-OA", setOf("u_alice", "u_xm")), WsMembers("w:novice", "新手村", setOf("u_xm")))
+
+/** 群聊里输入 "@": 复刻 app/.../ui/chat/MentionList, 分组 全体 (无组头) / 云 Agent / 本地 Agent / 成员按工作区 / 其他成员 (#399); 消息上本地 Agent 标 "本地 Agent · 小明的"。 */
 @Composable
 fun GroupChatMentionPage() {
     val room = remember {
@@ -86,8 +119,8 @@ private fun MentionPicks() {
     val c = Aioa.colors
     val shape = RoundedCornerShape(Liuli.radius)
     Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp).fillMaxWidth().overlayGlass(shape).padding(vertical = 6.dp)) {
-        AgentKinds.groups(PICKS) { it.kind }.forEach { (kind, items) ->
-            AgentKinds.label(kind).takeIf { it.isNotEmpty() }?.let { Text(it, c.textSecondary, 12, Modifier.padding(start = 14.dp, top = 8.dp, bottom = 2.dp)) }
+        MentionGroups.of(PICKS, { it.kind }, { it.id }, WORKSPACES).forEach { (_, label, items) ->
+            label.takeIf { it.isNotEmpty() }?.let { Text(it, c.textSecondary, 12, Modifier.padding(start = 14.dp, top = 8.dp, bottom = 2.dp)) }
             items.forEach { p ->
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 6.dp).clip(RoundedCornerShape(AioaShape.control)).padding(horizontal = 8.dp, vertical = 8.dp),
