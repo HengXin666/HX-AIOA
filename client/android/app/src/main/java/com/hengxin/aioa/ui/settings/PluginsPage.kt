@@ -103,7 +103,7 @@ fun PluginsPage(onBack: (() -> Unit)?, send: PluginSend = { _, _ -> false }, vie
     }
     val c = Aioa.colors
     SettingsPageFrame(SettingsPage.PLUGINS.title, onBack) {
-        Paragraph("插件把一种玩法打包分发: 一个群 + 一个群 Agent (提示词) + 一个工作台面板, 数据归启用它的账号。不在手机上运行代码, 群 Agent 由你自己机器上的 agent harness 或云端来跑。", c.textSecondary, BODY_SP)
+        Paragraph("插件把一种玩法打包分发: 一个群 + 一个云 Agent (提示词) + 一个工作台面板, 数据归启用它的账号。不在手机上运行代码, 云 Agent 在它自己的环境里跑。", c.textSecondary, BODY_SP)
         if (pages.isNotEmpty()) PluginPagesGroup(pages) { pageId = it.id; pagePlugin = it.plugin; pagePath = "" }
         compat?.takeIf { it.level != COMPAT_OK }?.let { SettingsGroup { NoteRow(it.msg ?: "建议更新 App", if (it.limited) c.danger else c.textSecondary) } }
         error?.let { SettingsGroup { NoteRow(it, c.danger) } }

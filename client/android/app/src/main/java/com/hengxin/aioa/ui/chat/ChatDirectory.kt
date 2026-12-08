@@ -109,7 +109,7 @@ class ChatDirectory(private val context: Context, private val scope: CoroutineSc
     }
 
     /**
-     * 改系统发送者的名字; null 恢复默认名。群 Agent (agent) 改的是 Agent 本身的名字 (#139),
+     * 改系统发送者的名字; null 恢复默认名。云 Agent (agent) 改的是 Agent 本身的名字 (#139),
      * 服务端同时清掉别名, 本机也照这样改, 群资料随后由 chat_sync 带来。返回错误文字, 成功为 null。
      */
     suspend fun renameSender(sid: String, alias: String?, agent: Boolean = false): String? {

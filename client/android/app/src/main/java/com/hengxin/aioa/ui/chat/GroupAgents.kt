@@ -47,7 +47,7 @@ private const val SHEET_MAX = 0.85f
 // G1 (Agent 读彼此的消息) 落地前置灰
 private const val NO_PEER_READ = "Agent 之间还读不到彼此的消息 (需服务端 G1), 现在不读其他 Agent"
 
-/** 群 Agent 在会话里的身份: 与驻留区, 消息头像同一个 id (来源 id, 没有就 keyId)。 */
+/** 云 Agent 在会话里的身份: 与驻留区, 消息头像同一个 id (来源 id, 没有就 keyId)。 */
 internal fun agentWho(a: ChatAgent): Who {
     val sid = a.sourceId ?: a.keyId
     return Who(sid, MentionOps.agentName(a), WhoKind.Agent, colorOf(sid), role = Constants.CLOUD_AGENT)
@@ -78,7 +78,7 @@ internal fun rememberContextItems(group: String, agents: List<ChatAgent>, tick: 
 
 /**
  * 工作轨: 正在输入的 Agent (光环) 与在听的 Agent; 有归到本会话的运行中任务时写当前步与进度。
- * 群 Agent 还没有步骤 (需 G7), 所以只有 "正在输入…" / "在听"; 什么都没有时不画。
+ * 云 Agent 还没有步骤 (需 G7), 所以只有 "正在输入…" / "在听"; 什么都没有时不画。
  */
 internal fun railOf(agents: List<ChatAgent>, listening: Set<String>, typing: PresenceEntry?, task: TaskSnapshot?): ChatRail? {
     val listeners = agents.filter { it.keyId in listening }

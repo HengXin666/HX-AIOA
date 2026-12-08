@@ -45,7 +45,7 @@ import org.json.JSONObject
  * 发送者头像 (#123): 主人给来源 (sid) 设的图片头像, 服务端存, chat_sync senders 时重拉;
  * 没设时 Agent 认得出品牌画品牌头像, 其余 (系统来源, 认不出的 Agent, 没照片的人) 画中性人形 (#462)。
  */
-/** 一个登记过的系统发送者 (#128); agent 为现有群 Agent, gone 为已移出的 Agent (只为旧消息留头像, 设置页不列) (#139)。 */
+/** 一个登记过的系统发送者 (#128); agent 为现有云 Agent, gone 为已移出的 Agent (只为旧消息留头像, 设置页不列) (#139)。 */
 data class SenderInfo(
     val sid: String, val name: String, val alias: String?, val avatar: String?, val icon: String?, val last: Long,
     val agent: Boolean = false, val gone: Boolean = false,
@@ -115,7 +115,7 @@ fun PersonFace(uid: String, name: String, size: Dp, modifier: Modifier = Modifie
 
 /**
  * 发送者头像 (#462, 两端同源): 真人 (user:<uid>) 交给 [PersonFace]; Agent 与系统来源是主人设的图 > 调用方给的 > Agent 品牌 > 中性人形。
- * agent 为群 Agent: 有图片用圆角方块 (只有真人照片是圆的)。
+ * agent 为云 Agent: 有图片用圆角方块 (只有真人照片是圆的)。
  */
 @Composable
 fun SenderFace(sid: String?, name: String, size: Dp, modifier: Modifier = Modifier, avatar: String? = null, agent: Boolean = Names.isAgent(sid)) {
@@ -143,11 +143,11 @@ private const val AGENT_RATIO = 0.3f
 @Composable
 fun SenderEditSheet(sid: String, fallbackName: String, dir: ChatDirectory, close: () -> Unit) {
     val info = Senders.list().find { it.sid == sid }
-    // 新接入的群 Agent 本机可能还没拉到登记 (#121), 打开时补拉一次
+    // 新接入的云 Agent 本机可能还没拉到登记 (#121), 打开时补拉一次
     androidx.compose.runtime.LaunchedEffect(sid) { if (info == null) dir.refreshSenders() }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    // 群 Agent 只有一个名字 (#139): 直接改名字; 系统发送者改的是别名, 留空用默认名
+    // 云 Agent 只有一个名字 (#139): 直接改名字; 系统发送者改的是别名, 留空用默认名
     var name by remember { mutableStateOf(if (info?.agent == true) info.name else info?.alias ?: "") }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val pick = rememberAvatarPicker({ error = it }) { bytes ->
