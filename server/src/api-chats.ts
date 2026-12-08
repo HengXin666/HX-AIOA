@@ -43,7 +43,7 @@ import { sayPart } from "./prompts/book";
 import { acked, guideFor } from "./agent-sync";
 import { CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, ERR_NO_RESOURCE, GET, HISTORY_DEFAULT_LIMIT, HISTORY_MAX_LIMIT, PATCH, POST, PUT } from "./constants";
 import { type Core, OWNER, type Principal, ROOM, type ReqCtx, type Route, route } from "./core";
-import { authorOf, closedRoom, ownerSees, roleIn } from "./room-access";
+import { authorOf, closedRoom, ownerSees, roleIn, seenRoom } from "./room-access";
 import { autoUpgrade } from "./plugins/update";
 import { notePoll, touchAgent } from "./api-presence";
 import { ApiFail, clampInt, etagged, fail, json, readJson } from "./http";
@@ -375,12 +375,12 @@ function getAvatar(c: ReqCtx): Response {
 
 export const CHAT_ROUTES: Route[] = [
   route(GET, PATH_CHAT_MESSAGES, ROOM, chatMessages),
-  route(DELETE, PATH_CHAT_MESSAGES, OWNER, clearChat),
-  route(POST, PATH_CHAT_AGENTS, OWNER, addAgent),
-  route(PATCH, PATH_CHAT_AGENT, OWNER, patchAgent),
-  route(DELETE, PATH_CHAT_AGENT, OWNER, removeAgent),
-  route(POST, PATH_CHAT_AGENT_ROTATE, OWNER, rotateAgent),
-  route(GET, PATH_CHAT_AGENT_PROMPT, OWNER, agentPromptOf),
+  route(DELETE, PATH_CHAT_MESSAGES, OWNER, seenRoom(clearChat)),
+  route(POST, PATH_CHAT_AGENTS, OWNER, seenRoom(addAgent)),
+  route(PATCH, PATH_CHAT_AGENT, OWNER, seenRoom(patchAgent)),
+  route(DELETE, PATH_CHAT_AGENT, OWNER, seenRoom(removeAgent)),
+  route(POST, PATH_CHAT_AGENT_ROTATE, OWNER, seenRoom(rotateAgent)),
+  route(GET, PATH_CHAT_AGENT_PROMPT, OWNER, seenRoom(agentPromptOf)),
   route(GET, PATH_AGENT_GUIDE, SEND_SCOPE, agentGuideOf),
   route(POST, PATH_AGENT_GUIDE_ACK, SEND_SCOPE, agentAck),
   route(GET, PATH_FAVORITES, ROOM, listFavorites),

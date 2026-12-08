@@ -1,12 +1,12 @@
 import { dmPeers, selfOwnerOf, type ChatAgent, type ChatMeta, type Envelope, type RoomRole } from "@hx-aioa/protocol";
-import { CODE_FORBIDDEN, ERR_DM, ERR_FORBIDDEN, ERR_SELF_ROOM } from "./constants";
-import type { Core, Principal } from "./core";
+import { CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_DM, ERR_FORBIDDEN, ERR_NO_RESOURCE, ERR_SELF_ROOM } from "./constants";
+import type { Core, Handler, Principal } from "./core";
 import { ApiFail } from "./http";
 import { groupOf } from "./store";
 
-// 我在群里的身份: 主人在所有群都是群主; 子号看成员表; key 不是成员
+// 我在群里的身份: 主人在它看得到的群都是群主, 看不到的群 (#487) 不算成员; 子号看成员表; key 不是成员
 export function roleIn(core: Core, who: Principal, grp: string): RoomRole | null {
-  if (who.owner) return "owner";
+  if (who.owner) return ownerSees(core, grp) ? "owner" : null;
   if (!who.member) return null;
   return core.rooms.member(grp, who.member.user.id)?.role ?? null;
 }
@@ -44,6 +44,25 @@ export function ownerSees(core: Core, channel: string): boolean {
   if (pair) return pair.includes(core.users.ownerId());
   const self = selfOwnerOf(channel);
   return !self || self === core.users.ownerId();
+}
+
+/** 写入前: 母号对看不到的群按不存在处理 (#487); 子号与 key 不在这里判断。 */
+export function mustSee(core: Core, who: Principal, channel: string): void {
+  if (who.owner && !ownerSees(core, channel)) throw new ApiFail(404, CODE_NOT_FOUND, ERR_NO_RESOURCE);
+}
+
+/** 路径第一段是群的路由: 先过 mustSee。 */
+export const seenRoom =
+  (h: Handler): Handler =>
+  (c) => {
+    mustSee(c.core, c.who, decodeURIComponent(c.params[0] ?? ""));
+    return h(c);
+  };
+
+/** 合并转发卡片能展开出哪些原消息: 母号做的卡片只含它看得到的群 (#485 之前做的旧卡片不再带出别人的单聊与子号通知群); 子号做的照旧。 */
+export function cardRefOk(core: Core, card: Envelope): (ev: Envelope) => boolean {
+  const byOwner = !card.by || card.by === core.users.ownerId();
+  return byOwner ? (ev) => ownerSeesEv(core, ev) : () => true;
 }
 
 /** 母号看不看得到这条事件: 按它归的群 (没写 channel 的按来源归群, 指标不归群)。 */

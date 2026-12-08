@@ -23,7 +23,7 @@ import { syncChat } from "./chat-sync";
 import { CODE_CONFLICT, CODE_EXPIRED, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_BAD_CHANNEL, ERR_FORBIDDEN, GET, PATCH, POST } from "./constants";
 import { type Core, type ReqCtx, ROOM, type Route, route } from "./core";
 import { ApiFail, clampInt, fail, json, readJson } from "./http";
-import { closedRoom, memberView, mustRole, ownerView, rank } from "./room-access";
+import { closedRoom, memberView, mustRole, ownerView, rank, seenRoom } from "./room-access";
 import { roomInviteWorkspaces } from "./projects/invite-ws";
 
 const HOUR_MS = 3600_000;
@@ -159,10 +159,10 @@ async function join(c: ReqCtx): Promise<Response> {
 
 export const ROOM_ROUTES: Route[] = [
   route(GET, PATH_CHAT_MEMBERS, ROOM, listMembers),
-  route(POST, PATH_CHAT_MEMBERS, ROOM, addMember),
-  route(PATCH, PATH_CHAT_MEMBER, ROOM, patchMember),
-  route(DELETE, PATH_CHAT_MEMBER, ROOM, removeMember),
-  route(POST, PATH_CHAT_INVITES, ROOM, createInvite),
+  route(POST, PATH_CHAT_MEMBERS, ROOM, seenRoom(addMember)),
+  route(PATCH, PATH_CHAT_MEMBER, ROOM, seenRoom(patchMember)),
+  route(DELETE, PATH_CHAT_MEMBER, ROOM, seenRoom(removeMember)),
+  route(POST, PATH_CHAT_INVITES, ROOM, seenRoom(createInvite)),
   route(POST, PATH_ROOM_JOIN, ROOM, join),
   route(GET, PATH_CHAT_PRESENCE, ROOM, chatPresence),
   route(GET, PATH_USER_ROOMS, ROOM, commonRooms),

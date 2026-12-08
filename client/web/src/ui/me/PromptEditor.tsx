@@ -1,4 +1,4 @@
-import { checkPrompt, promptPreview, type PromptItem, type PromptVar } from "@hx-aioa/protocol";
+import { checkPrompt, promptPreview, PROMPT_VERSION_RULE, type PromptItem, type PromptVar } from "@hx-aioa/protocol";
 import { countDiff, diffLines } from "@hx/ui/agent";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import { link } from "../../app/router";
 import { LOCALE, TXT_LOADING } from "../../core/constants";
 import { prompts, useAssembled } from "../../core/prompts";
-import { KitActions, KitBlock, KitFacts, KitFold, KitQuiet, KitSection, KitTable } from "../kit";
+import { KitActions, KitBlock, KitFacts, KitFold, KitNotice, KitQuiet, KitSection, KitTable } from "../kit";
 import { errText } from "./parts";
 import { FULL_SEG } from "./PromptMap";
 import { PROMPT_DECOR, PROMPT_LANG, PromptText } from "./PromptText";
@@ -99,6 +99,11 @@ export function PromptEditor({ item }: { item: PromptItem }) {
       }
     >
       <KitFacts items={facts} />
+      {def.gate && (
+        <KitNotice tone="primary" title="版本门禁">
+          {PROMPT_VERSION_RULE}
+        </KitNotice>
+      )}
       <KitSection title="变量" summary={SYNTAX}>
         <Vars item={item} />
       </KitSection>

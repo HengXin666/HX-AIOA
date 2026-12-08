@@ -435,7 +435,7 @@ pdata 接口 (下文) 的读写都可以带 `?owner=<所有者账号 id>`:
 
 - 令牌名见 `THEME_TOKENS` (background, surface, surfaceAlt, border, text, textSecondary, accent, onAccent, success, warning, danger), 值是 `#RRGGBB` 或 `#RRGGBBAA`; 没写的沿用默认。
 - 多个主题插件时按 "账号选择 > 管理员默认 > 唯一启用者" 裁决; 用户在设置里选的强调色仍然优先。
-- 安卓启动时先用本地缓存的主题, 连上服务端与收到 `plugin_update` 时按 `/plugin-contrib/core.theme.base` 重拉; 停用后回到默认主题。Web (自 web-185) 把令牌映射到 HX-UI 的 CSS 变量 (`client/web/src/core/plugin-ext.ts` 的 `THEME_VARS`), 同样收到 `plugin_update` 重拉。
+- 安卓启动时先用本地缓存的主题, 连上服务端与收到 `plugin_update` 时按 `/plugin-contrib/core.theme.base` 重拉; 停用后回到默认主题。Web (自 web-185) 把令牌映射到 HX-UI 的 CSS 变量 (协议 `THEME_LEGACY` 把旧名落到语义令牌, `client/web/src/core/theme.gen.ts` 的 `THEME_VARS` 给每个语义令牌的变量, 都由 `design/theme.json` 生成), 同样收到 `plugin_update` 重拉。
 
 ## 事件与扩展点
 

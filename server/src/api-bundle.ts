@@ -3,6 +3,7 @@ import { canReadEv } from "./api-chats";
 import { GET } from "./constants";
 import { ROOM, type ReqCtx, type Route, route } from "./core";
 import { fail, json } from "./http";
+import { cardRefOk } from "./room-access";
 
 const ERR_VIA = `via 需为逗号分隔的卡片 seq, 最多 ${BUNDLE_VIA_DEPTH} 个`;
 const ERR_VIA_DENIED = "via 不是你能读到的合并转发卡片";
@@ -15,15 +16,19 @@ const refsOf = (ev: Envelope | undefined | null): number[] | null => {
 
 const readable = (c: ReqCtx, ev: Envelope): boolean => canReadEv(c.core, c.who, ev);
 
-/** via 链: 第一张卡片要自己能读, 后面每张都在上一张的 refs 里; 返回最后一张的 refs, 不成立返回 null。 */
-function viaRefs(c: ReqCtx, chain: number[]): Set<number> | null {
-  let allowed: Set<number> | null = null;
+type RefOk = (ev: Envelope) => boolean;
+
+/** via 链: 第一张卡片要自己能读, 后面每张都在上一张能展开的 refs 里; 返回最后一张能展开的原消息, 不成立返回 null。 */
+function viaRefs(c: ReqCtx, chain: number[]): RefOk | null {
+  let allowed: RefOk | null = null;
   for (const seq of chain) {
     const ev = c.core.store.bySeq(seq);
     const refs = refsOf(ev);
     if (!ev || !refs) return null;
-    if (allowed ? !allowed.has(seq) : !readable(c, ev)) return null;
-    allowed = new Set(refs);
+    if (allowed ? !allowed(ev) : !readable(c, ev)) return null;
+    const set = new Set(refs);
+    const ok = cardRefOk(c.core, ev);
+    allowed = (x) => set.has(x.seq) && ok(x);
   }
   return allowed;
 }
@@ -36,14 +41,14 @@ function bySeqs(c: ReqCtx): Response {
   const seqs = parseSeqList(c.url.searchParams.get(QUERY_SEQS));
   if (!seqs) return fail(400, `seqs 需为逗号分隔的正整数, 最多 ${MAX_BUNDLE} 个`);
   const rawVia = c.url.searchParams.get(QUERY_VIA);
-  let via: Set<number> | null = null;
+  let via: RefOk | null = null;
   if (rawVia !== null) {
     const chain = parseSeqList(rawVia);
     if (!chain || chain.length > BUNDLE_VIA_DEPTH) return fail(400, ERR_VIA);
     via = viaRefs(c, chain);
     if (!via) return fail(403, ERR_VIA_DENIED);
   }
-  const events = c.core.store.bySeqs(seqs).filter((ev) => !ev.deleted && (via?.has(ev.seq) || readable(c, ev)));
+  const events = c.core.store.bySeqs(seqs).filter((ev) => !ev.deleted && (via?.(ev) || readable(c, ev)));
   return json({ events } satisfies EventsBySeqs);
 }
 

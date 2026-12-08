@@ -150,6 +150,7 @@ object Constants {
     const val SOURCES_PATH = "api/v1/sources"
     const val PROJECTS_PATH = "api/v1/projects"
     const val CLIENT_PROMPTS_PATH = "api/v1/client-prompts"
+    const val PROMPTS_PATH = "api/v1/prompts"
     const val WORKSPACES_PATH = "api/v1/workspaces"
     const val STARS_PATH = "api/v1/stars"
     const val ME_NOTIFY_PATH = "api/v1/me/notify"

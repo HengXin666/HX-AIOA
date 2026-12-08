@@ -4,6 +4,7 @@ export const STORAGE_DEVICE = "aioa.device";
 export const STORAGE_HINT_APK = "aioa.hint.apk";
 export const STORAGE_PANE = "aioa.pane";
 export const STORAGE_CHAT_LIST_W = "aioa.chatListW";
+export const STORAGE_APPEARANCE = "aioa.appearance";
 // 会话列表没拖过时的宽: 1280 宽约 270, 1440 约 300, 1600 以上 320
 export const CHAT_LIST_CSS = "clamp(260px, calc(18vw + 40px), 320px)";
 
@@ -27,8 +28,8 @@ export const VERSION_URL = "/version.json";
 // 外链一律新标签页打开, 不带来源也不让新页面拿到 window.opener
 export const EXTERNAL = { target: "_blank", rel: "noopener noreferrer" } as const;
 
-// 外壳内容区与侧栏同一底色: 内容区里的 background 令牌改指 sidebar, 卡片 / 输入框 / 气泡照常浮起
-export const SHELL_INSET = "[--background:var(--sidebar)] md:peer-data-[variant=inset]:border";
+// 外壳内容区与侧栏同一底色 (aioa-shell-inset 见 design/theme.json)
+export const SHELL_INSET = "aioa-shell-inset md:peer-data-[variant=inset]:border";
 
 // 断点 (px): 与 docs/design/web-arch.md 第 4 节一致
 export const BP_WIDE = 1280;

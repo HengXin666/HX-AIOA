@@ -11,6 +11,9 @@ export type PromptVar = { name: string; desc: string; sample: string; required?:
 export type PromptSection = { key: string; title: string; reader: string; vars: readonly PromptVar[] };
 // gate: 默认正文改了要升核心 skill 大号 (check:plugins), 只给接入语; plain: 只认 {{变量}} 不认条件 (探针那边只做代入)
 export type PromptDefIn = { id: string; title: string; group: PromptGroup; reader: string; vars: readonly PromptVar[]; sections?: readonly PromptSection[]; gate?: boolean; plain?: boolean };
+// 版本门禁 (#313 定): check:plugins 报错, 提示词页, 文档都用这一句
+export const PROMPT_VERSION_RULE =
+  "提示词页的运行时覆盖不用升核心 skill 大号: 专属指令的版本是正文哈希, 覆盖一改版本就变, Agent 收到 guide 帧或群里的 \"指令更新\" 后重新拉取 (接入语没有版本, 主人重新复制发给 Agent 才用上)。随 skill 发版的仓库文件照旧走 check:plugins: server/src/prompts 里标了 gate 的接入语默认正文改了升核心 skill 大号, skills/hx-aioa 与 plugins/*/skill 改了升版本。";
 export type PromptId = (typeof PROMPT_DEFS)[number]["id"];
 export type PromptDef = PromptDefIn & { id: PromptId };
 export { PROMPT_DEFS };

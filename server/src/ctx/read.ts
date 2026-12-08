@@ -12,6 +12,7 @@ import {
 } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND } from "../constants";
 import { ApiFail, clampInt, json } from "../http";
+import { cardRefOk } from "../room-access";
 import { type EventStore, groupOf } from "../store";
 import { ctxRooms } from "./access";
 import { CTX_AROUND_DEFAULT, CTX_AROUND_MAX, CTX_BUNDLE_MAX, CTX_CHAIN_DEPTH, CTX_REPLY_SCAN, ERR_CTX_ANCHOR, ERR_CTX_GONE, ERR_CTX_ROOM, NEWEST } from "./constants";
@@ -136,6 +137,6 @@ export function bundle(c: CtxReq): Response {
   if (!refs) throw gone();
   // 转发来的原消息可能在范围外的群: 不透露那个群的名字
   const label = rd.roomName(room);
-  const items = rd.all(c.core.store.bySeqs(refs.slice(0, CTX_BUNDLE_MAX))).map((m) => (rd.sees(m.room) ? m : { ...m, roomName: label }));
+  const items = rd.all(c.core.store.bySeqs(refs.slice(0, CTX_BUNDLE_MAX)).filter(cardRefOk(c.core, ev))).map((m) => (rd.sees(m.room) ? m : { ...m, roomName: label }));
   return rd.page(items, outOf(c.url), { seq, count: items.length });
 }

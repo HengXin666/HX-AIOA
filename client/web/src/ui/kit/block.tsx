@@ -8,7 +8,7 @@ import { useState, type ReactNode } from "react";
 // 区块件 (#214): 区块卡片, 折叠段, 标签页; 总览, 资源页, 插件界面与插槽外框共用
 
 /** 展开箭头: 行, 分组头, 折叠段共用。 */
-export const KitChevron = ({ open }: { open: boolean }) => <ChevronDown aria-hidden className={`size-3.5 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} />;
+export const KitChevron = ({ open }: { open: boolean }) => <ChevronDown aria-hidden className={`size-3.5 shrink-0 text-sem-text-muted transition-transform ${open ? "rotate-180" : ""}`} />;
 
 /** 一块区域: 标题行 (线条图标跟随文字灰, 标题, 计数) + 一行说明, 右上角动作; danger 只给需要表态的计数。 */
 export function KitBlock({
@@ -35,12 +35,12 @@ export function KitBlock({
       <CardHeader className="px-5">
         <CardTitle className="flex items-center gap-2 text-sm">
           {icon && (
-            <span aria-hidden className="grid size-4 place-items-center text-muted-foreground [&>svg]:size-4">
+            <span aria-hidden className="grid size-4 place-items-center text-sem-text-muted [&>svg]:size-4">
               {icon}
             </span>
           )}
           {title}
-          {count !== undefined && count > 0 && <span className={`text-xs font-normal tabular-nums ${danger ? "text-destructive" : "text-muted-foreground"}`}>{count}</span>}
+          {count !== undefined && count > 0 && <span className={`text-xs font-normal tabular-nums ${danger ? "text-sem-danger" : "text-sem-text-muted"}`}>{count}</span>}
         </CardTitle>
         {hint && <CardDescription className="truncate text-xs">{hint}</CardDescription>}
         {action && <CardAction>{action}</CardAction>}
@@ -82,7 +82,7 @@ export function KitSection({ title, summary, children }: { title?: ReactNode; su
   return (
     <section className="flex min-w-0 flex-col gap-2.5">
       {title && <h4 className="text-sm font-medium">{title}</h4>}
-      {summary && <p className="text-xs text-muted-foreground">{summary}</p>}
+      {summary && <p className="text-xs text-sem-text-muted">{summary}</p>}
       {children}
     </section>
   );
@@ -101,7 +101,7 @@ export function KitTabs({ items, value, onChange }: { items: KitTab[]; value?: s
         {items.map((t) => (
           <TabsTrigger key={t.id} value={t.id} className="gap-1.5">
             {t.title}
-            {t.badge !== undefined && <span className="text-xs text-muted-foreground tabular-nums">{t.badge}</span>}
+            {t.badge !== undefined && <span className="text-xs text-sem-text-muted tabular-nums">{t.badge}</span>}
           </TabsTrigger>
         ))}
       </TabsList>

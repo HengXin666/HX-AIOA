@@ -5,6 +5,8 @@
 /* 字体: 拉丁与数字用 Geist (HX-UI 令牌首选), 中文用思源黑体可变字重; 两者都按 unicode-range 分片, 只下载页面用到的字 */
 @import "@hx/ui/fonts.css";
 @import "@fontsource-variable/noto-sans-sc/wght.css";
+/* 皮肤覆盖与语义令牌 --sem-* 由 design/theme.json 生成 (#230) */
+@import "./theme.gen.css";
 /* 不用的 HX-UI 目录 (见 web-arch.md 3.2) 不扫描, 少生成用不到的工具类 */
 @source not "../../../node_modules/@hx/ui/dist/backgrounds";
 @source not "../../../node_modules/@hx/ui/dist/stage";
@@ -36,26 +38,6 @@ body {
 }
 .dark {
   --kit-dot: color-mix(in oklab, var(--foreground) 9%, transparent);
-}
-/* ink 主题把 brand 设成黑白, 图表第一系列跟着变灰; 按安卓 chartPalette 改用 info 蓝 */
-[data-theme="ink"] {
-  --chart-1: var(--info);
-}
-/* 墨皮肤的暗色: HX-UI 原样是纯黑底 (#000), 与侧栏, 卡片断层; 改用 HX-UI 默认暗色那套带一点冷调的深灰阶 (#155),
-   主色仍是黑白, 只换中性色 */
-.dark[data-theme="ink"],
-.dark [data-theme="ink"] {
-  --background: oklch(15.5% 0.005 270);
-  --sidebar: oklch(17.5% 0.006 270);
-  --card: oklch(20% 0.006 270);
-  --popover: oklch(22% 0.007 270);
-  --muted: oklch(24% 0.007 270);
-  --secondary: oklch(26% 0.008 270);
-  --accent: oklch(27% 0.008 270);
-  --muted-foreground: oklch(72% 0.012 270);
-  --border: oklch(100% 0 0 / 0.08);
-  --input: oklch(100% 0 0 / 0.12);
-  --ring: oklch(55% 0.02 270);
 }
 .safe-bottom {
   padding-bottom: env(safe-area-inset-bottom);
@@ -97,13 +79,6 @@ body {
   .aioa-drop {
     animation: none;
   }
-}
-/* 琉璃主色 (安卓 Aioa.colors.accent): 选中行, 自己的气泡; ink 皮肤主色是黑白, 改用 info 蓝 (同图表第一系列) */
-:root {
-  --aioa-accent: var(--brand);
-}
-[data-theme="ink"] {
-  --aioa-accent: var(--info);
 }
 /* 切换弹层的当前项目 (照安卓 WorkspaceTree 的 TreeLine, #437): 主色 16% 淡底 (Liuli.SELECTED_ALPHA), 不描边不发光, ✓ 用主色 */
 .aioa-current {
