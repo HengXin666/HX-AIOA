@@ -256,5 +256,23 @@
       "popover": "Graphite.g2",
       "scrim": "#616161"
     }
+  },
+  "compare": {
+    "$comment": "两端同皮肤同明暗的语义令牌色值 (#500): 安卓只有锁定的皮肤 (design/hx-ui.lock.json), 按它与 Web 对比; 色值不同的令牌要在 reasons 写明原因, check:theme 核对, 表在 docs/api/theme.md",
+    "reasons": {
+      "background": { "dark": "安卓深色是石墨灰阶 + 琉璃底 (android.palette.Graphite / LiuliColor, #255 §4), Web ink 暗色是冷调深灰阶 (web.skins.ink.dark, #155)" },
+      "card": { "light": "安卓浅色沿用 HX-UI 接入时 (#121) 的映射: 卡片取 HX-UI muted, 次要底取 HX-UI accent; 安卓已只剩深色 (#230), 浅色去留待主人定", "dark": "安卓深色是石墨灰阶 + 琉璃底 (android.palette.Graphite / LiuliColor, #255 §4), Web ink 暗色是冷调深灰阶 (web.skins.ink.dark, #155)" },
+      "popover": { "dark": "安卓深色是石墨灰阶 + 琉璃底 (android.palette.Graphite / LiuliColor, #255 §4), Web ink 暗色是冷调深灰阶 (web.skins.ink.dark, #155)" },
+      "sidebar": { "dark": "安卓深色是石墨灰阶 + 琉璃底 (android.palette.Graphite / LiuliColor, #255 §4), Web ink 暗色是冷调深灰阶 (web.skins.ink.dark, #155)" },
+      "muted": { "light": "安卓浅色沿用 HX-UI 接入时 (#121) 的映射: 卡片取 HX-UI muted, 次要底取 HX-UI accent; 安卓已只剩深色 (#230), 浅色去留待主人定", "dark": "安卓深色是石墨灰阶 + 琉璃底 (android.palette.Graphite / LiuliColor, #255 §4), Web ink 暗色是冷调深灰阶 (web.skins.ink.dark, #155)" },
+      "border": { "dark": "安卓石墨分隔线是不透明色 (Graphite.line), Web ink 暗色是 8% 白" },
+      "text": { "dark": "安卓主文字是石墨 ink (#F5F5F7), Web ink 暗色是纯白" },
+      "textMuted": { "light": "HX-UI muted-foreground 在白底只有 3.8:1, 安卓手机上次要字更小, 压到 #6B6B70", "dark": "安卓深色是石墨灰阶 + 琉璃底 (android.palette.Graphite / LiuliColor, #255 §4), Web ink 暗色是冷调深灰阶 (web.skins.ink.dark, #155)" },
+      "accent": { "dark": "安卓深色主色是琉璃青 (LiuliColor.primary, 有壁纸或系统取色时跟取色), Web ink 主色是黑白" },
+      "onAccent": { "dark": "安卓强调上的字统一用近黑 (MatColor.onAccent), Web ink 是纯黑" },
+      "success": { "dark": "安卓深色语义色降一档饱和 (android.palette.MatColor, material.md 3.1), Web 取 HX-UI ink 暗色" },
+      "warning": { "dark": "安卓深色语义色降一档饱和 (android.palette.MatColor, material.md 3.1), Web 取 HX-UI ink 暗色" },
+      "danger": { "dark": "安卓深色语义色降一档饱和 (android.palette.MatColor, material.md 3.1), Web 取 HX-UI ink 暗色" }
+    }
   }
 }

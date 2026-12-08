@@ -1,7 +1,10 @@
-// gen-theme 的一部分: design/theme.json -> docs/api/theme.md (主题契约与 tone 表, 给插件作者与两端)
+// gen-theme 的一部分: design/theme.json -> docs/api/theme.md (主题契约, tone 表, 两端色值, 给插件作者与两端)
+import { MODES, compareRows } from "./compare.mjs";
+
 const entries = (o) => Object.entries(o).filter(([k]) => !k.startsWith("$"));
 const code = (xs) => xs.map((x) => `\`${x}\``).join(" ");
 const row = (cells) => `| ${cells.join(" | ")} |`;
+const MODE_ZH = { light: "浅", dark: "深" };
 const table = (head, rows) => [row(head), row(head.map(() => "---")), ...rows.map(row)];
 
 export function themeDoc(theme, hx) {
@@ -52,6 +55,19 @@ export function themeDoc(theme, hx) {
     ),
     "",
     `${tones.series.$comment}, 依次是 ${tones.series.order.map((t) => `\`${tones.palette[t]}\``).join(" -> ")}`,
+    "",
+    `## 两端色值 (皮肤 \`${hx.lock.skin}\`)`,
+    "",
+    "安卓默认主题 (`Minimal`) 与 Web 同皮肤同明暗的语义令牌; 不同的都写明原因 (`design/theme.json` 的 `compare.reasons`), 没写原因的不同 `check:theme` 报错。色板截图: `node tools/theme/palette-shot.mjs` (Web), 安卓 `ThemePaletteShotTest`",
+    "",
+    ...table(
+      ["令牌", ...MODES.flatMap((m) => [`Web ${MODE_ZH[m]}`, `安卓 ${MODE_ZH[m]}`]), "不同的原因"],
+      compareRows(theme, hx.tokens, hx.lock.skin).map((r) => [
+        `\`${r.token}\``,
+        ...MODES.flatMap((m) => [r[m].web, r[m].same ? "同" : r[m].android]),
+        MODES.filter((m) => r[m].reason).map((m) => `${MODE_ZH[m]}: ${r[m].reason}`).join("; "),
+      ]),
+    ),
     "",
     "## 用户外观",
     "",

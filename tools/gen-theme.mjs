@@ -6,6 +6,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { compareErrors, compareRows } from "./theme/compare.mjs";
 import { themeDoc } from "./theme/doc.mjs";
 import { lockErrors, tokensKt, variantsKt } from "./theme/hx-ui-kt.mjs";
 
@@ -62,6 +63,10 @@ export function validate(theme, ctx) {
   const isToken = (t) => tokens.includes(t);
   for (const [old, sem] of entries(theme.legacy)) for (const t of sem) if (!isToken(t)) errs.push(`legacy.${old} 指向不存在的语义令牌 ${t}`);
   for (const t of theme.locked.tokens) if (!isToken(t)) errs.push(`locked 里的 ${t} 不是语义令牌`);
+  for (const [t, m] of entries(theme.compare.reasons)) {
+    if (!isToken(t)) errs.push(`compare.reasons.${t} 不是语义令牌`);
+    for (const k of Object.keys(m)) if (!["light", "dark"].includes(k)) errs.push(`compare.reasons.${t}.${k}: 只能写 light / dark`);
+  }
   sameKeys("web.vars", entries(theme.web.vars).map(([k]) => k), tokens, errs);
   const webVar = (where, v) => {
     if (!AIOA_VAR.test(v) && !ctx.webVars.has(v.replace(/^--/, ""))) errs.push(`${where}: ${v} 不是 HX-UI 的变量`);
@@ -309,6 +314,7 @@ function check(theme, ctx, files) {
   const errs = [...lockErrors(ctx.hx.lock, ctx.hx.webPkg, ctx.hx.tokens), ...validate(theme, ctx)];
   if (errs.length) return errs;
   for (const [p, text] of Object.entries(render(theme, ctx.hx))) if (files.get(p) !== text) errs.push(`${p} 不是最新, 运行 npm run gen:theme`);
+  errs.push(...compareErrors(compareRows(theme, ctx.hx.tokens, ctx.hx.lock.skin)));
   return [...errs, ...lint(files, ctx.webVars)];
 }
 
@@ -345,6 +351,8 @@ function selfTest(theme, ctx, files) {
     ["端内另写 tone 表", (t, f) => f.set(`${KIT}/AioaKitTypes.kt`, "enum class KitTone { Default }"), "KitTone 只能由 design/theme.json 生成"],
     ["锁定的不是语义令牌", (t) => t.locked.tokens.push("succes"), "locked 里的 succes 不是语义令牌"],
     ["契约文档过期", (t, f) => f.set(P.doc, ""), "docs/api/theme.md 不是最新"],
+    ["两端色值不同没写原因", (t) => (t.android.light.background = "#123456"), "compare: background light 两端不同"],
+    ["两端已一致还留着原因", (t) => (t.compare.reasons.info = { light: "x" }), "compare.reasons.info.light: 两端已一致"],
   ];
   let bad = 0;
   for (const [name, mutate, want] of cases) {
