@@ -76,7 +76,7 @@
   - `?chatmock` (群内 Agent 协作, 见上一节, `&join` 看 "发言即加入")。
   - `?mock=chatshell`: 整个外壳打开一个群, 看会话列表与消息区的比例 (#417); `&pane=1` 打开右栏群资料; 截 1280 / 1440 / 1920。
   - `?mock=bell&bell=collab|data`: 顶栏铃铛弹层 (#270); `&quiet` 是一条告警都没有时的数据道 (#426)。
-  - `?mock=host`: 主机详情页 `#/res/hosts/<探针名>` (#416 #14, 对照安卓 `ResHostPage`: 页头在线状态与终端 / 更新, 活动卡含 24 小时在线, 主机信息, CPU / 内存走势, 实时指标, 管理, `host.detail` 插槽); `&state=offline` 最后快照, `&state=empty` 在线还没有指标; 读数文字与配色 `resources/host-model.ts`, 自测 `host-model.check.ts`。
+  - `?mock=host`: 主机详情页 `#/res/hosts/<探针名>` (#416 #14, 对照安卓 `ResHostPage`: 页头在线状态与终端 / 更新, 活动卡含 24 小时在线, 主机信息, CPU / 内存走势, 实时指标, 管理, `host.detail` 插槽); `&state=offline` 最后快照, `&state=empty` 早期探针 (页头 "复制更新命令"), 在线还没有指标; 底部 `host.detail` 挂示例插件, 插槽按构建号放行 (Web 自 web-336 起), dev 下要 `GITHUB_RUN_NUMBER=999` 起 vite 才画; 读数文字与配色 `resources/host-model.ts`, 自测 `host-model.check.ts`。
   - `?mock=page-alert`: 正在看 1101 时私聊, 1102 @我, 1103 没 @ 我先后到达, 顶部横幅与标题 (2) (#416)。
 
 ## 铃铛 (#270)

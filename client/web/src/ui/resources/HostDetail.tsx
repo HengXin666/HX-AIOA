@@ -2,7 +2,7 @@ import { SLOT_CTX_HOST, type HostCard } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@hx/ui/ui/item";
-import { Container, Info, LineChart, RefreshCw, Server, Settings2, SquareTerminal, Trash2 } from "lucide-react";
+import { Container, Copy, Info, LineChart, RefreshCw, Server, Settings2, SquareTerminal, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useUser } from "../../app/hooks";
 import { go, nav } from "../../app/router";
@@ -24,6 +24,8 @@ const PERCENT = "%";
 const ACTION_TERM = "打开终端";
 const ACTION_DELETE = "删除主机";
 const ACTION_UPDATE = "更新探针";
+// 早期探针不认远程更新, 页头给更新命令 (与安卓同一条命令)
+const ACTION_COPY = "复制更新命令";
 
 type Act = Extract<MenuItem, { onSelect: () => void }>;
 const isAct = (i: MenuItem): i is Act => typeof i === "object" && "onSelect" in i;
@@ -49,6 +51,7 @@ export function HostDetail({ subject, h, online, actions }: { subject: string; h
     .filter((a) => !a.hidden);
   const term = acts.find((a) => a.label === ACTION_TERM);
   const update = acts.find((a) => a.label.startsWith(ACTION_UPDATE));
+  const copy = acts.find((a) => a.label === ACTION_COPY);
   const del = acts.find((a) => a.label === ACTION_DELETE);
   return (
     <KitPage
@@ -65,6 +68,12 @@ export function HostDetail({ subject, h, online, actions }: { subject: string; h
       back={back}
       actions={
         <>
+          {copy && (
+            <Button size="sm" variant="outline" onClick={copy.onSelect}>
+              <Copy />
+              {copy.label}
+            </Button>
+          )}
           {update && (
             <Button size="sm" variant="outline" onClick={update.onSelect}>
               <RefreshCw />

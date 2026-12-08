@@ -93,6 +93,6 @@ export const CLIENT_CAPS: Record<ClientKind, ClientCaps> = {
   // Web (React 版): 插件工作台页 web-163 (#167), todo 组件 (整页看板 / 精简列表) web-164 (#170);
   // 其余组件接上后在这里登记, ui.webview 在 Web 上是沙箱 iframe
   // #176: 命令 (命令面板), 设置 (插件详情), 主题, 聊天呈现自 web-185 起; 带 panel 的 widgets 落成插件空间, 按工作台与组件类型算
-  // 插槽 (#214) 自 web-258 起; 云 Agent 网关整页 (cloud_agent) 自 web-198 起 (#187); 插件界面 plugin_view 自 android-186 / web-240 起 (#209); hxoa 管理的手写分组 (web-115 起, #155) 已退役, 改走 views + app.page (#216)
-  web: { known: 283, space: 163, items: { todo: 164, cloud_agent: 198, plugin_view: 240 }, points: { commands: WEB_EXT_SINCE, settings: WEB_EXT_SINCE, "core.theme.base": WEB_EXT_SINCE, "core.chat.renderer": WEB_EXT_SINCE }, perms: {}, native: {}, slots: { "space.panel": 240, "app.page": 258, "overview.card": 258, "plugin.detail": 258 } },
+  // 插槽 (#214) 自 web-258 起, 主机详情 host.detail 自 web-336 起 (#416); 云 Agent 网关整页 (cloud_agent) 自 web-198 起 (#187); 插件界面 plugin_view 自 android-186 / web-240 起 (#209); hxoa 管理的手写分组 (web-115 起, #155) 已退役, 改走 views + app.page (#216)
+  web: { known: 283, space: 163, items: { todo: 164, cloud_agent: 198, plugin_view: 240 }, points: { commands: WEB_EXT_SINCE, settings: WEB_EXT_SINCE, "core.theme.base": WEB_EXT_SINCE, "core.chat.renderer": WEB_EXT_SINCE }, perms: {}, native: {}, slots: { "space.panel": 240, "app.page": 258, "overview.card": 258, "plugin.detail": 258, "host.detail": 336 } },
 };
