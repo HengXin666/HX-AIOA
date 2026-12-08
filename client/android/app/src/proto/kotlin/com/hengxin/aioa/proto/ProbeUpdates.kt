@@ -23,9 +23,20 @@ enum class UpdState(val wire: String?) { SENDING(null), DOWNLOAD("download"), RE
 /** probe_update_status 帧: 探针上报的阶段, Hub 带上主体转给在看这台主机的客户端。 */
 data class ProbeStatus(val subject: String, val stage: UpdState, val done: Int? = null, val total: Int? = null, val err: String? = null)
 
-/** 页面关心的主机字段: 在线 (含刚重启那几秒), 探针版本; legacy 是不报版本的早期探针。 */
-data class ProbeHost(val subject: String, val online: Boolean, val pv: Int?, val legacy: Boolean = false) {
+/** 主机卡, 提示条与提示里同一种写法: 主机名优先, 大写 */
+fun hostLabel(hostname: String?, subject: String) = (hostname ?: subject).uppercase()
+
+/** 页面关心的主机字段: 在线 (含刚重启那几秒), 探针版本, 与主机卡同写法的名字; legacy 是不报版本的早期探针 */
+data class ProbeHost(val subject: String, val online: Boolean, val pv: Int?, val legacy: Boolean = false, val label: String = hostLabel(null, subject)) {
     val stale: Boolean get() = pv != null && pv < PROBE_VERSION
+
+    /** 主机卡标题行的小标 */
+    val mark: String?
+        get() = when {
+            stale -> "旧版 v$pv"
+            legacy -> "早期探针"
+            else -> null
+        }
 }
 
 data class HostUpd(val subject: String, val state: UpdState, val at: Long, val done: Int? = null, val total: Int? = null, val err: String? = null) {
@@ -67,7 +78,10 @@ data class UpdRun(val items: List<HostUpd>, val at: Long) {
     val percent: Int get() = (items.sumOf { it.share } / items.size.coerceAtLeast(1) * PCT).roundToInt()
     val title: String
         get() = if (!over) "正在更新探针 $succeeded/${items.size}"
-        else "探针更新完成: $succeeded 台成功" + (if (failed > 0) ", $failed 台失败 (旧版照常在线)" else "")
+        else "探针更新完成: $succeeded 台成功" + (if (failed > 0) ", $failed 台失败" else "")
+
+    /** 提示条收起后, 同一次更新从进行到结束会换一个键, 结果重新出现 */
+    val key: String get() = (if (over) "done:" else "run:") + at
 
     fun has(subject: String) = items.any { it.subject == subject }
 
@@ -107,17 +121,31 @@ data class UpdRun(val items: List<HostUpd>, val at: Long) {
     }
 }
 
-/** 没在更新时页顶的提示: 有旧版探针或早期探针才有。 */
-data class UpdOffer(val stale: Int, val ready: List<String>, val legacy: Int) {
-    val offline: Int get() = stale - ready.size
-    val title: String get() = if (stale > 0) "$stale 台主机的探针有新版本 v$PROBE_VERSION" else "$legacy 台主机是很早的探针"
+/** 没在更新时页顶的提示: 要更新的主机分三类, 标题台数是三类之和, 一键只发 ready */
+data class UpdOffer(val ready: List<ProbeHost>, val offline: List<ProbeHost>, val legacy: List<ProbeHost>) {
+    val total: Int get() = ready.size + offline.size + legacy.size
+    val title: String get() = "$total 台主机的探针有新版本 v$PROBE_VERSION"
+    val lines: List<String>
+        get() = listOfNotNull(
+            line(ready, "可一键更新"),
+            line(offline, "离线, 上线后再更新"),
+            line(legacy, "是早期探针, 要到机器上手动更新"),
+        )
+
+    /** 早期探针在哪几台跑更新命令 */
+    val legacyNames: String get() = names(legacy)
+
+    /** 收起后要更新的主机变了才再出现 */
+    val key: String get() = "offer:" + (ready + offline + legacy).map { it.subject }.sorted().joinToString(",")
 
     companion object {
+        private fun names(hs: List<ProbeHost>) = hs.joinToString(", ") { it.label }
+        private fun line(hs: List<ProbeHost>, what: String) = if (hs.isEmpty()) null else "${hs.size} 台$what: ${names(hs)}"
+
         fun of(hosts: List<ProbeHost>): UpdOffer? {
             val stale = hosts.filter { it.stale }
-            val legacy = hosts.count { it.legacy && it.online }
-            if (stale.isEmpty() && legacy == 0) return null
-            return UpdOffer(stale.size, stale.filter { it.online }.map { it.subject }, legacy)
+            val o = UpdOffer(stale.filter { it.online }, stale.filter { !it.online }, hosts.filter { it.legacy && it.online })
+            return o.takeIf { it.total > 0 }
         }
     }
 }

@@ -88,10 +88,12 @@ internal fun ResHostPage(chat: ChatModel, h: HostCard, act: ResActions, pins: Re
         }
         ActivityCard(chat, h, act)
         HostTrends(chat.metrics, h)
+        // 更新探针与自动更新只有主账号能做 (服务端接口只认主人)
+        val auto = act.probeUpdate != null && h.pv != null
         ListGroup {
-            if (h.pv != null) HomeRow("自动更新", "服务端有新版探针时, 这台一上线就自动更新; 自检不过留旧版, 6 小时后再试。", subLines = 2, lead = { Glyph("refresh-cw") }, end = { FlatSwitch(h.auto) { on -> act.setAuto(h.subject, on) } })
-            if (h.online && h.shell) HomeRow(TXT_DOCKER, "按 compose 项目看容器, 日志与配置文件", divider = h.pv != null, lead = { Glyph("container") }, end = { Go() }, onClick = act.openDocker)
-            HomeRow("删除主机", "探针要在主机上另外卸载", divider = h.pv != null || (h.online && h.shell), lead = { Glyph("trash-2", Aioa.colors.danger) }, onClick = { act.deleteHost(h.subject) })
+            if (auto) HomeRow("自动更新", "服务端有新版探针时, 这台一上线就自动更新; 自检不过留旧版, 6 小时后再试。", subLines = 2, lead = { Glyph("refresh-cw") }, end = { FlatSwitch(h.auto) { on -> act.setAuto(h.subject, on) } })
+            if (h.online && h.shell) HomeRow(TXT_DOCKER, "按 compose 项目看容器, 日志与配置文件", divider = auto, lead = { Glyph("container") }, end = { Go() }, onClick = act.openDocker)
+            HomeRow("删除主机", "探针要在主机上另外卸载", divider = auto || (h.online && h.shell), lead = { Glyph("trash-2", Aioa.colors.danger) }, onClick = { act.deleteHost(h.subject) })
         }
     }
 }
@@ -142,7 +144,7 @@ private fun ActivityCard(chat: ChatModel, h: HostCard, act: ResActions) {
             ),
             Modifier.padding(top = 8.dp),
         )
-        val canUpdate = h.online && h.pv != null
+        val canUpdate = act.probeUpdate != null && h.online && h.pv != null
         val canTerm = h.online && h.shell
         if (canUpdate || canTerm) Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (canUpdate) HxButton("更新探针", { act.updateHost(h.subject) }, Modifier.weight(1f), HxButtonVariant.Secondary, icon = "refresh-cw")

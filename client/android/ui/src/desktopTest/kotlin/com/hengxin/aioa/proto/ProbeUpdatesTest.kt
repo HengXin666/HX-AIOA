@@ -4,6 +4,7 @@ import org.json.JSONObject
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -53,7 +54,7 @@ class ProbeUpdatesTest {
         assertEquals(UpdState.ERROR, run.items[1].state)
         assertEquals("失败: $TXT_UPDATE_TIMEOUT", run.items[1].text)
         assertTrue(run.over)
-        assertEquals("探针更新完成: 1 台成功, 1 台失败 (旧版照常在线)", run.title)
+        assertEquals("探针更新完成: 1 台成功, 1 台失败", run.title)
         assertEquals(100, run.percent)
         // 完成后再来的阶段不改它
         assertEquals(UpdState.DONE, run.onStatus(ProbeStatus("nas", UpdState.ERROR, err = "迟到")).items[0].state)
@@ -71,18 +72,33 @@ class ProbeUpdatesTest {
     }
 
     @Test
-    fun offerCountsStaleOfflineAndLegacy() {
+    fun offerTitleIsSumOfNamedGroups() {
         val hosts = listOf(
-            ProbeHost("nas", true, PROBE_VERSION - 2), ProbeHost("pi", false, PROBE_VERSION - 1),
-            ProbeHost("vps", true, PROBE_VERSION), ProbeHost("old", true, null, legacy = true),
+            ProbeHost("nas", true, PROBE_VERSION - 2, label = "NAS-01"), ProbeHost("vps", true, PROBE_VERSION - 1),
+            ProbeHost("gpu", false, PROBE_VERSION - 1), ProbeHost("ok", true, PROBE_VERSION), ProbeHost("pi", true, null, legacy = true),
         )
         val o = UpdOffer.of(hosts)!!
-        assertEquals(listOf("nas"), o.ready)
-        assertEquals(1, o.offline)
-        assertEquals(1, o.legacy)
-        assertEquals("2 台主机的探针有新版本 v$PROBE_VERSION", o.title)
-        assertEquals("1 台主机是很早的探针", UpdOffer.of(listOf(ProbeHost("old", true, null, legacy = true)))!!.title)
+        assertEquals(listOf("nas", "vps"), o.ready.map { it.subject })
+        assertEquals("4 台主机的探针有新版本 v$PROBE_VERSION", o.title)
+        assertEquals(listOf("2 台可一键更新: NAS-01, VPS", "1 台离线, 上线后再更新: GPU", "1 台是早期探针, 要到机器上手动更新: PI"), o.lines)
+        assertEquals("PI", o.legacyNames)
+        assertEquals("1 台主机的探针有新版本 v$PROBE_VERSION", UpdOffer.of(listOf(ProbeHost("pi", true, null, legacy = true)))!!.title)
         assertNull(UpdOffer.of(listOf(ProbeHost("vps", true, PROBE_VERSION))))
+    }
+
+    @Test
+    fun hostMarkNamesOldAndLegacyProbes() {
+        assertEquals("旧版 v${PROBE_VERSION - 2}", ProbeHost("nas", true, PROBE_VERSION - 2).mark)
+        assertEquals("早期探针", ProbeHost("pi", true, null, legacy = true).mark)
+        assertNull(ProbeHost("ok", true, PROBE_VERSION).mark)
+        assertEquals("NAS-01", hostLabel("nas-01", "s1"))
+    }
+
+    @Test
+    fun hiddenRunReappearsWhenItEnds() {
+        val run = UpdRun.start(listOf("nas"), 0)
+        val over = run.check(mapOf("nas" to ProbeHost("nas", true, PROBE_VERSION)), 1)
+        assertNotEquals(run.key, over.key)
     }
 
     @Test

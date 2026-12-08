@@ -199,17 +199,17 @@ private fun TreeGroup(g: KitNode, indent: Int, first: Boolean, open: Set<String>
 
 /** 提示条: 中性卡片, 语义色只在图标与标题上; action 放在文字下面。 */
 @Composable
-fun KitNotice(text: String, tone: KitTone, modifier: Modifier = Modifier, title: String? = null, action: (@Composable () -> Unit)? = null) {
+fun KitNotice(text: String, tone: KitTone, modifier: Modifier = Modifier, title: String? = null, icon: String? = null, action: (@Composable () -> Unit)? = null) {
     val c = Aioa.colors
     val color = tone.color(c.accent)
-    val icon = when (tone) {
+    val glyph = icon ?: when (tone) {
         KitTone.Danger, KitTone.Warning -> "alert-triangle"
         KitTone.Success -> "circle-check"
         else -> "bell"
     }
     ListGroup(modifier) {
         Row(Modifier.fillMaxWidth().padding(INSET), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(icon, color, 16.dp)
+            Icon(glyph, color, 16.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 title?.let { Text(it, color, 14, weight = FontWeight.SemiBold) }
                 Paragraph(text, c.text, BODY_SP)

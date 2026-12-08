@@ -12,15 +12,15 @@ class ProbeUpdateFrameTest {
     fun 下载进度帧解出阶段与文件数() {
         val f = assertIs<ServerFrame.ProbeUpdate>(Frames.parse("""{"t":"probe_update_status","subject":"nas","stage":"download","done":3,"total":9}"""))
         assertEquals(ProbeStatus("nas", UpdState.DOWNLOAD, 3, 9), f.status)
-        assertNull(probeUpdateNote(f.status))
+        assertNull(probeUpdateNote(f.status, "NAS"))
     }
 
     @Test
     fun 重启与失败各有一句提示() {
         val restart = assertIs<ServerFrame.ProbeUpdate>(Frames.parse("""{"t":"probe_update_status","subject":"nas","stage":"restart"}"""))
-        assertEquals("nas 新版已就绪, 正在重启", probeUpdateNote(restart.status))
+        assertEquals("NAS 新版已就绪, 正在重启", probeUpdateNote(restart.status, "NAS"))
         val error = assertIs<ServerFrame.ProbeUpdate>(Frames.parse("""{"t":"probe_update_status","subject":"nas","stage":"error","err":"校验失败"}"""))
-        assertEquals("nas 探针更新失败, 旧版继续在跑: 校验失败", probeUpdateNote(error.status))
+        assertEquals("NAS 探针更新失败, 旧版继续在跑: 校验失败", probeUpdateNote(error.status, "NAS"))
     }
 
     @Test

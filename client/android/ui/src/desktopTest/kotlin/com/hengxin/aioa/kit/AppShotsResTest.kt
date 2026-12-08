@@ -51,4 +51,7 @@ class AppShotsResTest {
     @Test fun 探针有新版() = shot("res-07-probe-offer") { ProbeOfferShot() }
     @Test fun 探针更新中() = shot("res-08-probe-run") { ProbeRunShot() }
     @Test fun 探针更新完成() = shot("res-09-probe-done") { ProbeDoneShot() }
+    @Test fun 探针长按菜单() = shot("res-10-probe-menu") { ProbeMenuShot() }
+    @Test fun 探针单台更新() = shot("res-11-probe-single") { ProbeSingleShot() }
+    @Test fun 探针非主账号() = shot("res-12-probe-guest") { ProbeGuestShot() }
 }

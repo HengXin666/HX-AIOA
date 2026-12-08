@@ -110,7 +110,7 @@ fun MetricsPage(chat: ChatModel, nav: ResNav = ResNav()) {
     val probeUpdate = if (!owner) null else ProbeUpdateActions(
         update = updateAll,
         retry = { send(state.retryFailed(System.currentTimeMillis())) },
-        copyReinstall = { copyTo(context, clip, reinstallCommand(ConfigStore.load(context)?.server.orEmpty()), "更新命令") },
+        copyReinstall = { at -> copyTo(context, clip, reinstallCommand(ConfigStore.load(context)?.server.orEmpty()), "更新命令, 到 $at 上运行") },
     )
     val auto: (String, Boolean) -> Unit = { s, on -> scope.launch { Capsule.show(setHostAuto(context, s, on)) } }
     // 资源站 (S12): 站根与子页在 ResourceStation 里切, 终端票据, 对话框与 Docker 整页仍在这里
@@ -125,8 +125,8 @@ fun MetricsPage(chat: ChatModel, nav: ResNav = ResNav()) {
                     LongItem("复制主机名") { copyTo(context, clip, h.hostname ?: h.subject, "主机名") },
                     h.ip?.let { ip -> LongItem("复制 IP") { copyTo(context, clip, ip, " IP") } },
                     if (h.online && h.shell) LongItem("打开终端") { openTerm(h.subject) } else null,
-                    if (h.online && h.pv != null) LongItem("更新探针") { update(h.subject) } else null,
-                    if (h.pv != null) LongItem(if (h.auto) "关闭自动更新" else "开启自动更新") { auto(h.subject, !h.auto) } else null,
+                    if (owner && h.online && h.pv != null) LongItem("更新探针") { update(h.subject) } else null,
+                    if (owner && h.pv != null) LongItem(if (h.auto) "关闭自动更新" else "开启自动更新") { auto(h.subject, !h.auto) } else null,
                     LongItem("删除主机", danger = true) { dropping = h.subject },
                 )
             },
