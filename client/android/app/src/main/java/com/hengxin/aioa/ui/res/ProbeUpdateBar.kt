@@ -28,7 +28,6 @@ import com.hengxin.aioa.ui.MetricsState
 import kotlinx.coroutines.delay
 
 private const val TICK_MS = 1_000L
-private const val PCT = 100f
 private val PCT_W = 40.dp
 private const val TXT_HOW = "新版先在旁边下载并自检, 通过才切换, 失败就保留旧版; 切换时探针重启几秒, 正在打开的终端会断开。"
 
@@ -85,7 +84,7 @@ internal fun RunNotice(run: UpdRun, retry: () -> Unit, dismiss: () -> Unit, modi
     }
     KitNotice(text, tone, modifier, title = run.title) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.weight(1f)) { ProgressBar(run.percent / PCT) }
+            Box(Modifier.weight(1f)) { ProgressBar((run.percent / PCT).toFloat()) }
             Text("${run.percent}%", c.textSecondary, 12, Modifier.width(PCT_W))
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
