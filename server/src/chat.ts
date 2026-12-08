@@ -20,8 +20,14 @@ export function bundleOf(store: EventStore, b: BundleRequest, canSee: CanSee): B
   return { from: b.from, count: evs.length, refs: evs.map((ev) => ev.seq), head };
 }
 
-// 聊天发送: 正文, 目标群, 引用, 转发 (转发时正文取原消息全文), @ 与合并转发
-export function chatInput(store: EventStore, f: SendFrame, canSee: CanSee = () => true): EventInput | string {
+// 转发合并转发卡片: 只带上原卡片自己能展开的原消息 (#487, 母号做的旧卡片不经子号转发带出母号看不到的群)
+function reBundle(store: EventStore, b: BundleInfo, ok: CanSee): BundleInfo | string {
+  const drop = new Set(store.bySeqs(b.refs).filter((ev) => !ok(ev)).map((ev) => ev.seq));
+  return drop.size ? bundleOf(store, { from: b.from, seqs: b.refs.filter((s) => !drop.has(s)) }, () => true) : b;
+}
+
+// 聊天发送: 正文, 目标群, 引用, 转发 (转发时正文取原消息全文), @ 与合并转发; cardRefs 给出一张卡片能展开哪些原消息
+export function chatInput(store: EventStore, f: SendFrame, canSee: CanSee = () => true, cardRefs: (card: Envelope) => CanSee = () => () => true): EventInput | string {
   let text = f.body.text;
   let fwd: EventInput["fwd"];
   const orig = f.fwd ? store.bySeq(f.fwd) : null;
@@ -46,7 +52,11 @@ export function chatInput(store: EventStore, f: SendFrame, canSee: CanSee = () =
     if (orig?.kind === "event" && orig.data.file) input.data = { ...input.data, file: orig.data.file };
     if (bundle) input.data = { ...input.data, bundle };
     // 转发合并转发卡片 (#139): 卡片本身跟着走 (只是引用, 不复制正文), 否则对方只看到 "[聊天记录]" 一行字
-    else if (orig?.kind === "event" && orig.data.bundle) input.data = { ...input.data, bundle: orig.data.bundle };
+    else if (orig?.kind === "event" && orig.data.bundle) {
+      const again = reBundle(store, orig.data.bundle, cardRefs(orig));
+      if (typeof again === "string") return again;
+      input.data = { ...input.data, bundle: again };
+    }
   }
   if (f.reply) {
     const r = store.bySeq(f.reply);

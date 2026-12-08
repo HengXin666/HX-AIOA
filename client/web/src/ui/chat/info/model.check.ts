@@ -37,13 +37,16 @@ ok(!infoRows(dm).includes("ext") && !infoRows(dm).includes("profile"), "单聊�
 ok(!infoRows(memo).includes("invite"), "备忘不能邀请");
 ok(infoRows({ ...owner, mail: true }).includes("mail") && !infoRows(owner).includes("mail") && !infoRows({ ...member, mail: true }).includes("mail"), "邮件设置只在邮件会话, 只给主人");
 ok(!pageAllowed(member, "agents"), "成员直接打开 agents 子页回群信息页");
-ok(pageAllowed(member, "settings"), "人人都有聊天设置");
+ok(!infoRows(member).includes("settings") && !pageAllowed(member, "settings"), "普通成员没有群管理");
+ok(infoRows(member).includes("notify") && infoRows(member).includes("pinned"), "提醒与置顶在群信息页就地改, 人人都有");
+ok(!infoRows(memo).includes("notify"), "备忘没有提醒");
+ok(!(infoRows(member) as string[]).includes("favorites"), "收藏不在群信息页 (在会话列表页头)");
 
-// 聊天设置按旧右栏的权限
-ok(settingItems(member).join() === "pinned,notify", "成员: 置顶与提醒");
-ok(settingItems(admin).join() === "pinned,notify,listening,typing", "管理员多两项显示开关");
-ok(settingItems(owner).join() === "pinned,notify,digest,listening,typing,feed,ctx", "主人全部");
-ok(!settingItems(memo).includes("ctx") && !settingItems(memo).includes("notify"), "备忘没有提醒与本地 Agent 读取");
+// 群管理按旧右栏的权限, 只给群主与管理员
+ok(settingItems(member).length === 0, "成员: 没有群管理项");
+ok(settingItems(admin).join() === "listening,typing", "管理员: 两项显示开关");
+ok(settingItems(owner).join() === "digest,listening,typing,feed,ctx", "主人全部");
+ok(!settingItems(memo).includes("ctx"), "备忘没有本地 Agent 读取");
 ok(dangerItems(owner).join() === "clear,delete" && dangerItems(memo).join() === "clear", "主人清空与删群, 备忘只能清空");
 ok(dangerItems(member).join() === "leave" && dangerItems(dm).length === 0, "成员退群, 单聊没有危险操作");
 
