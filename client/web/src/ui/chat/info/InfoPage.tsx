@@ -1,7 +1,7 @@
 import { isGroupId, type ChatMeta } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Card, CardContent } from "@hx/ui/ui/card";
-import { BellRing, ChevronRight, Info, MessageSquareText, Plug, UserPlus, Users, X } from "lucide-react";
+import { BellRing, ChevronRight, Info, MessageSquareText, Plug, Users, X } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 import { nav } from "../../../app/router";
 import { chats, titleOf } from "../../../core/chats";
@@ -14,6 +14,7 @@ import { SettingRow, SettingsGroup } from "../../project/parts";
 import { LOCAL_AGENT } from "../agent-kinds";
 import { NotifyRow } from "../NotifyRow";
 import { usePlaceLine } from "../ProfileParts";
+import { AddMenu } from "../connect/AddMenu";
 import { AgentsPage, ExtPage } from "./agents";
 import { GroupAvatar } from "./avatar";
 import { FilesPage, useGroupFiles } from "./files";
@@ -47,16 +48,11 @@ function Hero({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
 }
 
 /** 成员宫格: 前几位头像与名字, "查看全部" 进成员子页。 */
-function MemberGrid({ channel, count, invite }: { channel: string; count: number; invite: boolean }) {
+function MemberGrid({ channel, count, who }: { channel: string; count: number; who: InfoWho }) {
   const ms = useMembers(channel, GRID);
   const all = (
     <div className="flex items-center gap-1">
-      {invite && (
-        <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={() => openInfo(channel, "invite")}>
-          <UserPlus />
-          邀请
-        </Button>
-      )}
+      <AddMenu channel={channel} who={who} />
       <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={() => openInfo(channel, "members")}>
         查看全部
         <ChevronRight />
@@ -98,7 +94,7 @@ function Root({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
   return (
     <>
       <Hero meta={meta} who={who} />
-      {rows.has("members") && <MemberGrid channel={ch} count={meta.members ?? 0} invite={rows.has("invite")} />}
+      {rows.has("members") && <MemberGrid channel={ch} count={meta.members ?? 0} who={who} />}
       {group("群资料", <Info />, [
         rows.has("profile") && <SettingRow key="profile" title="群聊名称" value={<span className="max-w-48 truncate text-sm text-muted-foreground">{titleOf(meta)}</span>} onOpen={go("profile")} />,
         rows.has("notice") && <SettingRow key="notice" title="群公告" sub={notice || "未设置"} onOpen={go("profile")} />,

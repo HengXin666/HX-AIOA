@@ -91,43 +91,12 @@ export const PRODUCT_INFO: Record<CtxProduct, { title: string; hint: string }> =
   other: { title: "其他 Agent", hint: "能跑命令行的任意 Agent" },
 };
 
-export type IssueDraft = { product: CtxProduct | null; name: string; scope: CtxScope | null; perms: readonly CtxPerm[]; mode: CtxMentionMode; users: readonly string[]; filter: string; ttl: string };
-export const EMPTY_DRAFT: IssueDraft = { product: null, name: "", scope: null, perms: ["read", "listen", "send"], mode: "self", users: [], filter: "", ttl: "" };
-export type IssueCheck = { ok: true; req: CtxGrantCreate } | { ok: false; field: "product" | "name" | "scope" | "perms" | "mention" | "ttl"; error: string };
-// 收在 "更多选项" 里的字段, 出错时要展开
-export type IssueField = Extract<IssueCheck, { ok: false }>["field"];
-export const FOLDED_FIELDS: readonly IssueField[] = ["mention", "ttl"];
-
-/** 选产品: 名称还空着或还是上一个产品的名字时跟着换成产品名, 主人自己改过的不动。 */
-export function pickProduct(d: IssueDraft, product: CtxProduct): IssueDraft {
-  const name = d.name.trim();
-  const auto = !name || (d.product !== null && name === PRODUCT_INFO[d.product].title);
-  return { ...d, product, name: auto && product !== "other" ? PRODUCT_INFO[product].title : auto ? "" : d.name };
-}
-
 export const TTL_ERROR = `有效期 1 到 ${CTX_TTL_MAX_DAYS} 天`;
 /** 有效期输入框的文字转天数 (颁发与主人的默认有效期同用), 不是 1 到 365 的整数给 null。 */
 export function parseTtl(text: string): number | null {
   const t = text.trim();
   const days = t ? Number(t) : Number.NaN;
   return ctxTtlValid(days) ? days : null;
-}
-
-/** 颁发前在页内拦住服务端必拒的输入; 有效期留空用服务端默认。 */
-export function checkIssue(d: IssueDraft): IssueCheck {
-  if (!d.product) return { ok: false, field: "product", error: "选一个要接入的产品" };
-  const name = d.name.trim();
-  if (!name || [...name].length > NAME_MAX) return { ok: false, field: "name", error: `名称 1 到 ${NAME_MAX} 个字` };
-  if (!d.scope) return { ok: false, field: "scope", error: "选一个范围" };
-  if (!d.perms.length) return { ok: false, field: "perms", error: "至少选一项权限" };
-  if (d.mode === "list" && !d.users.length) return { ok: false, field: "mention", error: "指定成员至少选一个人" };
-  const ttl = d.ttl.trim();
-  const days = parseTtl(ttl);
-  if (ttl && days === null) return { ok: false, field: "ttl", error: TTL_ERROR };
-  const req: CtxGrantCreate = { name, scope: d.scope, perms: [...d.perms], triggers: ["mention"], mention: mentionOf(d.mode, d.users), product: d.product };
-  if (d.filter) req.filter = d.filter;
-  if (days !== null) req.ttlDays = days;
-  return { ok: true, req };
 }
 
 /** 一条规则的一句话: "小明 在 需求评审 · 屏蔽正文"。 */

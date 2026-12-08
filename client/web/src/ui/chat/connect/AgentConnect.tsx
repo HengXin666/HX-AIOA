@@ -1,9 +1,8 @@
-import { AGENT_FAMILY_LABEL, AGENT_FAMILY_LINE, AGENT_KINDS, CLOUD_MODE_TAB, CTX_PRODUCT_DEFAULT, PATH_CHAT_AGENTS, kindTitle, type AgentKind, type CtxProduct, type OnboardResult } from "@hx-aioa/protocol";
+import { AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CTX_PRODUCT_DEFAULT, PATH_CHAT_AGENTS, kindTitle, type AgentKind, type CtxProduct, type OnboardResult } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { CopyField } from "@hx/ui/ui/copy-field";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { Input } from "@hx/ui/ui/input";
-import { RadioGroup, RadioGroupCard } from "@hx/ui/ui/radio-group";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { api, fill } from "../../../core/auth";
@@ -16,15 +15,12 @@ import { kindOf, pollBody, tokenRequest, type CloudTab, type Family } from "./co
 import { NAME_MAX, PollForm, usePollDraft } from "./PollForm";
 
 const keep = (e: Event) => e.preventDefault();
-const FAMILIES: Family[] = ["local", "cloud"];
 const TABS: CloudTab[] = ["user", "poll"];
 type Done = { kind: AgentKind; name: string; line: string };
 
-/** 群里接入 Agent (#534): 输入卡 + 菜单打开; 先选本地 / 云, 云 Agent 两个 tab; 生成后只给一句话接入。 */
-// initial: 打开时先停在哪 (截图入口用)
-export function AgentConnect({ channel, open, onClose, canPoll, initial }: { channel: string; open: boolean; onClose: () => void; canPoll: boolean; initial?: { family: Family; tab: CloudTab } }) {
-  const [family, setFamily] = useState<Family>(initial?.family ?? "local");
-  const [tab, setTab] = useState<CloudTab>(initial?.tab ?? "user");
+/** 群里接入 Agent (#534): 群成员的 + 里选了本地 / 云就打开这里, 云 Agent 两个 tab; 生成后只给一句话接入。tab: 云 Agent 先停在哪 (截图入口用)。 */
+export function AgentConnect({ channel, family, open, onClose, canPoll, tab: first = "user" }: { channel: string; family: Family; open: boolean; onClose: () => void; canPoll: boolean; tab?: CloudTab }) {
+  const [tab, setTab] = useState<CloudTab>(first);
   const [product, setProduct] = useState<CtxProduct>(CTX_PRODUCT_DEFAULT);
   const [name, setName] = useState("");
   const [poll, setPoll, clearPoll] = usePollDraft(channel);
@@ -88,15 +84,10 @@ export function AgentConnect({ channel, open, onClose, canPoll, initial }: { cha
         ) : (
           <>
             <DialogHeader>
-              <DialogTitle>接入 Agent</DialogTitle>
+              <DialogTitle>接入{AGENT_FAMILY_LABEL[family]}</DialogTitle>
               <DialogDescription>接入后它能用我们的命令行, 只能读写这个群。</DialogDescription>
             </DialogHeader>
             <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
-              <RadioGroup value={family} onValueChange={(v) => setFamily(v as Family)} className="grid grid-cols-2 gap-2">
-                {FAMILIES.map((f) => (
-                  <RadioGroupCard key={f} value={f} title={AGENT_FAMILY_LABEL[f]} description={AGENT_FAMILY_LINE[f]} data-connect-family={f} />
-                ))}
-              </RadioGroup>
               {family === "local" ? (
                 <div className="flex flex-col gap-3" data-connect-tab="local">
                   <p className="text-sm text-muted-foreground">{AGENT_KINDS.local.line}</p>

@@ -1,6 +1,6 @@
 // 两种 Agent 的用词与身份标自测: node --import tsx client/web/src/ui/chat/agent-kinds.check.ts (不进应用包)
 import { MOCK_BOTS } from "../../core/projects-mock";
-import { agentTag, issueChannel, myExtLine } from "./agent-kinds";
+import { agentTag, myExtLine } from "./agent-kinds";
 
 let n = 0;
 function ok(cond: unknown, what: string): void {
@@ -20,10 +20,8 @@ ok(agentTag({ id: "src_x", name: "构建机器人" }, agents, ["构建机器人"
 ok(agentTag({ id: "user:u2", name: "林", type: "user" }, agents, [], MOCK_BOTS) === undefined, "人不标");
 
 ok(myExtLine(MOCK_BOTS, "u_xm") === "小明的助手 在读这个群", "我颁发的在读就列名字");
-ok(myExtLine(MOCK_BOTS, "u_hx").startsWith("在输入框 + 菜单里"), "我没有在读的: 说在群里哪接");
-ok(myExtLine(undefined, "u_hx").startsWith("在输入框 + 菜单里"), "还没读到也给说明");
+ok(myExtLine(MOCK_BOTS, "u_hx").startsWith("在群成员的 + 里"), "我没有在读的: 说在群里哪接");
+ok(myExtLine(undefined, "u_hx").startsWith("在群成员的 + 里"), "还没读到也给说明");
 
-ok(issueChannel("issue:1105") === "1105", "颁发路径段带群号");
-ok(issueChannel(undefined) === null && issueChannel("issue:") === null && issueChannel("x") === null, "别的路径段不打开颁发");
 
 console.log(`agent-kinds.check: ${n} 项通过`);

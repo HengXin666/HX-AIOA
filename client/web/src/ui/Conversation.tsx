@@ -1,5 +1,5 @@
 import { Button } from "@hx/ui/ui/button";
-import { ArrowLeft, Bot, ListChecks, PanelRight } from "lucide-react";
+import { ArrowLeft, ListChecks, PanelRight } from "lucide-react";
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useChats, useFaces, useFeed, usePresence, useUser, useVisible } from "../app/hooks";
@@ -26,7 +26,6 @@ import { ChatScroll, ChatStatusLine, JumpPill, startsRun, UNREAD_MAX_PAGES, Unre
 import { readersLine, typingLine } from "./chat/bot-presence";
 import { agentTag } from "./chat/agent-kinds";
 import { useChatBots } from "../core/ctx";
-import { AgentConnect } from "./chat/connect/AgentConnect";
 
 const ForwardDialog = lazy(() => import("./chat/ForwardDialog"));
 type Fwd = { items: Message[]; mode: ForwardMode };
@@ -117,7 +116,6 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   // 操作权限按群身份 (#416, 对照安卓 GroupHandler.actions); 主账号在服务端也算所有群的管理员
   const owner = me?.role === "owner";
   const role = meta?.role;
-  const [connecting, setConnecting] = useState(false);
   // 待办 (点子待办插件): 消息下挂它生出来的待办, 顶栏进本群看板; 按账号独享 (#200), 各看各的, 没启用时接口 404 就是空表
   const allTodos = useTodosIf(true);
   const bySrc = useMemo(() => todosBySrc(allTodos, channel), [allTodos, channel]);
@@ -214,10 +212,9 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
           meta={meta}
           reply={reply}
           onClearReply={() => setReply(null)}
-          extras={meta?.kind === "dm" ? attach.extras : [...attach.extras, { id: "agent", label: "接入 Agent", icon: <Bot />, run: () => setConnecting(true) }]}
+          extras={attach.extras}
         />
       )}
-      {connecting && <AgentConnect channel={channel} open onClose={() => setConnecting(false)} canPoll={owner} />}
       {todoDetail}
       {answerDialog}
       {removing && <DeleteConfirm open channel={channel} items={[removing]} kind={deleteKind(role, owner)} onDone={() => setRemoving(null)} />}

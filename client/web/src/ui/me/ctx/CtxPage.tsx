@@ -4,17 +4,14 @@ import { Button } from "@hx/ui/ui/button";
 import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@hx/ui/ui/item";
-import { AtSign, Ellipsis, KeyRound, Plus, Trash2 } from "lucide-react";
+import { AtSign, Ellipsis, KeyRound, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { nav } from "../../../app/router";
 import { LOCALE, TXT_LOADING } from "../../../core/constants";
 import { ctx, useCtxGrants } from "../../../core/ctx";
-import { issueChannel } from "../../chat/agent-kinds";
 import { KitBlock, KitFacts, KitQuiet, type KitCell } from "../../kit";
 import { CtxFilters } from "./CtxFilters";
 import { CtxInstance, useInstance } from "./CtxInstance";
-import { CtxIssue } from "./CtxIssue";
 import { MentionDialog, useNameOf } from "./CtxMention";
 import { useScopeOptions } from "./CtxScope";
 import { PERM_LABEL, isExpired, mentionLabel, scopeLabel, sortGrants } from "./ctx-model";
@@ -77,17 +74,10 @@ function GrantRow({ g, now, onMention, onRevoke }: { g: CtxGrant; now: number; o
   );
 }
 
-// 我 → 外接令牌 (#350): 令牌列表与颁发, 过滤器, 主人的实例设置 (名字前缀, 默认有效期)
-// arg = issue:<群>: 从群资料 "我的本地 Agent" 来, 打开颁发并预填这个群; 关掉弹层回到 #/me/ctx
-export default function CtxPage({ owner, arg }: { owner: boolean; arg?: string }) {
+// 我 → 外接令牌 (#350): 已颁发令牌的列表 (改谁能 @, 吊销), 过滤器, 主人的实例设置; 颁发只在群成员的 + 里 (#534)
+export default function CtxPage({ owner }: { owner: boolean; arg?: string }) {
   const grants = useCtxGrants();
   const instance = useInstance(owner);
-  const preset = issueChannel(arg);
-  const [issuing, setIssuing] = useState(false);
-  const setIssue = (o: boolean) => {
-    setIssuing(o);
-    if (!o && preset) nav("me", "ctx");
-  };
   const [editing, setEditing] = useState<CtxGrant | null>(null);
   const [revoking, setRevoking] = useState<CtxGrant | null>(null);
   const now = Date.now();
@@ -100,13 +90,7 @@ export default function CtxPage({ owner, arg }: { owner: boolean; arg?: string }
         title="外接令牌"
         icon={<KeyRound />}
         count={live}
-        hint="让 Codex, Claude Code 等本地 Agent 读群聊上下文, 被 @ 时开工并回帖"
-        action={
-          <Button size="sm" onClick={() => setIssuing(true)} data-ctx-issue="">
-            <Plus />
-            颁发
-          </Button>
-        }
+        hint="本地 Agent 与用户触发的云 Agent 拿的令牌; 接入在群成员的 + 里"
       >
         {!list ? (
           <p className="py-3 text-xs text-muted-foreground">{TXT_LOADING}</p>
@@ -117,12 +101,11 @@ export default function CtxPage({ owner, arg }: { owner: boolean; arg?: string }
             ))}
           </ItemGroup>
         ) : (
-          <KitQuiet icon={<KeyRound />}>还没有外接令牌, 点右上角颁发一个</KitQuiet>
+          <KitQuiet icon={<KeyRound />}>还没有外接令牌; 在群成员的 + 里接入 Agent</KitQuiet>
         )}
       </KitBlock>
       <CtxFilters grants={grants ?? []} />
       {owner && <CtxInstance {...instance} />}
-      <CtxIssue open={issuing || preset !== null} onOpenChange={setIssue} ttlDefault={instance.inst?.ttl} room={preset} />
       <MentionDialog grant={editing} onClose={() => setEditing(null)} />
       <ConfirmDialog
         open={revoking !== null}

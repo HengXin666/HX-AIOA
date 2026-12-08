@@ -4,8 +4,6 @@ import { AGENT_FAMILY_LABEL, AGENT_KINDS, CTX_SOURCE_TYPE, type ChatAgent, type 
 export const CLOUD_AGENT = AGENT_FAMILY_LABEL.cloud;
 export const LOCAL_AGENT = AGENT_FAMILY_LABEL.local;
 export const MY_LOCAL_AGENT = "我的本地 Agent";
-// 我 → 外接令牌 的路径第二段: 打开颁发并把范围预填成这个群 (深链接; 群里接入走输入卡 + 菜单)
-export const ISSUE_ARG_PREFIX = "issue:";
 
 type Source = { id: string; name: string; type?: string };
 
@@ -23,10 +21,5 @@ export function agentTag(src: Source, agents: readonly Pick<ChatAgent, "sourceId
 /** 群资料 "我的本地 Agent" 一行的说明: 我颁发的在读这个群就列名字。 */
 export function myExtLine(bots: readonly CtxChatBot[] | undefined, me: string | undefined): string {
   const mine = (bots ?? []).filter((b) => b.issuer.id === me).map((b) => b.name);
-  return mine.length ? `${mine.join(", ")} 在读这个群` : "在输入框 + 菜单里 \"接入 Agent\", 让 Codex, Claude Code 读这个群";
-}
-
-/** 外接令牌页的路径段: issue:<群> 是打开颁发并预填这个群, 其它都不是。 */
-export function issueChannel(arg: string | undefined): string | null {
-  return arg?.startsWith(ISSUE_ARG_PREFIX) && arg.length > ISSUE_ARG_PREFIX.length ? arg.slice(ISSUE_ARG_PREFIX.length) : null;
+  return mine.length ? `${mine.join(", ")} 在读这个群` : "在群成员的 + 里接入 Agent, 让 Codex, Claude Code 读这个群";
 }

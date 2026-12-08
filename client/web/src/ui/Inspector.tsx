@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { useChats } from "../app/hooks";
 import { chats, titleOf } from "../core/chats";
 import { TXT_LOADING } from "../core/constants";
+import { AddMenu } from "./chat/connect/AddMenu";
 import { FileList, FILES_EMPTY, useGroupFiles } from "./chat/info/files";
 import { MemberList, useMembers } from "./chat/info/members";
 import { canEditProfile, INFO_DM_TITLE, INFO_ROOT_TITLE, MORE_LABEL, RAIL_FILES, RAIL_MEMBERS, railSlots, type InfoPage, type InfoWho, type RailSlot } from "./chat/info/model";
@@ -86,11 +87,17 @@ function SeeAll({ channel, page, label = "全部" }: { channel: string; page: In
   );
 }
 
-function Members({ channel, total }: { channel: string; total: number }) {
+function Members({ channel, total, who }: { channel: string; total: number; who: InfoWho }) {
   const ms = useMembers(channel, RAIL_MEMBERS);
   const online = ms.online?.online.length;
   return (
-    <Section title="群成员" count={`${total} 人${online !== undefined ? ` · ${online} 在线` : ""}`} action={<SeeAll channel={channel} page="members" />}>
+    <Section title="群成员" count={`${total} 人${online !== undefined ? ` · ${online} 在线` : ""}`} action={
+        <span className="flex items-center gap-1">
+          <AddMenu channel={channel} who={who} />
+          <SeeAll channel={channel} page="members" />
+        </span>
+      }
+    >
       <MemberList ms={ms} />
     </Section>
   );
@@ -148,7 +155,7 @@ function Rail({ channel }: { channel: string }) {
   if (!meta || !who) return <p className="p-4 text-sm text-muted-foreground">{TXT_LOADING}</p>;
   const slot: Record<RailSlot, ReactNode> = {
     peer: <Peer key="peer" channel={channel} />,
-    members: <Members key={`members-${channel}`} channel={channel} total={meta.members ?? 0} />,
+    members: <Members key={`members-${channel}`} channel={channel} total={meta.members ?? 0} who={who} />,
     notice: <Notice key="notice" channel={channel} who={who} />,
     files: <Files key="files" channel={channel} />,
   };
