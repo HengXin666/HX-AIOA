@@ -35,12 +35,12 @@ export function CtxBots({ channel, off, Frame }: { channel: string; off: boolean
   if (!bots?.length)
     return (
       <Frame title={LOCAL_AGENT}>
-        <MyLocalAgent channel={channel} bots={bots} />
+        <MyLocalAgent bots={bots} />
       </Frame>
     );
   return (
     <Frame title={`${LOCAL_AGENT} (${bots.length})`}>
-      <MyLocalAgent channel={channel} bots={bots} />
+      <MyLocalAgent bots={bots} />
       <ItemGroup className="-mx-2">
         {bots.map((b) => (
           <Item key={b.id} size="sm">

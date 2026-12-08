@@ -1,14 +1,15 @@
 import { PATH_CLIENT_PROMPTS, SETUP_TASK_FILL, SETUP_TASK_KEEP, SETUP_TASK_MARK, taskTemplates, type ClientPrompts } from "@hx-aioa/protocol";
 import { useEffect, useState } from "react";
 import { MOCK_USERS } from "../../core/projects-mock";
+import { AgentConnect } from "../chat/connect/AgentConnect";
 import { mockApi, mockSignIn } from "../dev/harness";
-import { AgentOnboard } from "./AgentOnboard";
 
-// ?mock=onboard: 接入群 Agent 弹窗, 默认任务来自服务端 client-prompts (这里用仓库里的默认正文), 选中第一条 (#313 P2)
+// ?mock=onboard: 群里接入 Agent 弹层 (#534); &family=cloud 看云 Agent 的两个 tab, &tab=poll 定时巡群 (默认任务用仓库里的默认正文)
 const RAW = import.meta.glob<string>("../../../../../server/src/prompts/{task-templates,issue-session}.md", { query: "?raw", import: "default", eager: true });
 const text = (id: string) => (Object.entries(RAW).find(([p]) => p.endsWith(`/${id}.md`))?.[1] ?? "").replace(/\n$/, "");
 const TEXTS: ClientPrompts = { tasks: taskTemplates(text("task-templates")), issue: text("issue-session"), marks: { mark: SETUP_TASK_MARK, fill: SETUP_TASK_FILL, keep: SETUP_TASK_KEEP } };
 const CHANNEL = "c_demo";
+const q = new URLSearchParams(location.search);
 
 mockApi(MOCK_USERS[0]!, (path) => (path === PATH_CLIENT_PROMPTS ? TEXTS : undefined));
 sessionStorage.setItem(`aioa.onboard.draft.${CHANNEL}`, JSON.stringify({ name: "整理员", task: TEXTS.tasks[0]?.task ?? "", mode: "full" }));
@@ -16,5 +17,7 @@ sessionStorage.setItem(`aioa.onboard.draft.${CHANNEL}`, JSON.stringify({ name: "
 export default function OnboardHarness() {
   const [ready, setReady] = useState(false);
   useEffect(() => void mockSignIn().then(setReady), []);
-  return <div className="h-screen w-full bg-background">{ready && <AgentOnboard channel={CHANNEL} open onClose={() => undefined} />}</div>;
+  const family = q.get("family") === "cloud" ? "cloud" : "local";
+  const tab = q.get("tab") === "poll" ? "poll" : "user";
+  return <div className="h-screen w-full bg-background">{ready && <AgentConnect channel={CHANNEL} open onClose={() => undefined} canPoll initial={{ family, tab }} />}</div>;
 }

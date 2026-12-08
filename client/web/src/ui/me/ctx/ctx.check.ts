@@ -29,7 +29,7 @@ const noProduct = checkIssue({ ...draft, product: null });
 ok(!noProduct.ok && noProduct.field === "product", "没选产品拦住 (#413)");
 ok(good.ok && good.req.product === "codex", "颁发请求带上产品");
 ok(pickProduct(EMPTY_DRAFT, "claude").name === PRODUCT_INFO.claude.title, "名称空着时用产品名");
-ok(pickProduct(pickProduct(EMPTY_DRAFT, "claude"), "hark").name === "Hark", "名称还是上一个产品名时跟着换");
+ok(pickProduct(pickProduct(EMPTY_DRAFT, "claude"), "codex").name === "Codex", "名称还是上一个产品名时跟着换");
 ok(pickProduct(pickProduct(EMPTY_DRAFT, "claude"), "other").name === "", "换成其他 Agent 清掉自动填的名字");
 ok(pickProduct({ ...EMPTY_DRAFT, product: "claude", name: "我的助手" }, "codex").name === "我的助手", "主人改过的名称不动");
 ok(good.ok && good.req.name === "Codex" && good.req.mention?.mode === "self" && good.req.ttlDays === undefined && good.req.filter === undefined, "名称去空白, 有效期留空不传");
@@ -46,7 +46,7 @@ ok(parseTtl(" 30 ") === 30 && parseTtl("1") === 1 && parseTtl("365") === 365, "�
 ok(["", "0", "366", "1.5", "-3", "abc"].every((s) => parseTtl(s) === null), "默认有效期: 空, 0, 超上限, 小数, 负数, 非数字都拒");
 
 const NOW = 1_000_000;
-const g = (id: string, expires: number, filter?: string): CtxGrant => ({ id, name: id, uid: "u_hx", scope: { kind: "room", channel: "1001" }, perms: ["read"], triggers: ["mention"], prefix: "hxc_ab", created: 0, expires, ...(filter ? { filter } : {}) });
+const g = (id: string, expires: number, filter?: string): CtxGrant => ({ id, name: id, uid: "u_hx", kind: "local", scope: { kind: "room", channel: "1001" }, perms: ["read"], triggers: ["mention"], prefix: "hxc_ab", created: 0, expires, ...(filter ? { filter } : {}) });
 ok(sortGrants([g("old", NOW - 1), g("late", NOW + 9), g("soon", NOW + 1)], NOW).map((x) => x.id).join() === "soon,late,old", "有效的按到期排, 过期垫底");
 ok(filterUsers("f1", [g("a", NOW, "f1"), g("b", NOW)]).map((x) => x.id).join() === "a", "找出引用过滤器的令牌");
 

@@ -88,7 +88,6 @@ export const PRODUCT_INFO: Record<CtxProduct, { title: string; hint: string }> =
   codex: { title: "Codex", hint: "OpenAI 的命令行编程 Agent" },
   dsh: { title: "DSH", hint: "DeepSeek Harness" },
   omp: { title: "OMP", hint: "oh-my-pi, pi 的分支" },
-  hark: { title: "Hark", hint: "云端助理, 按定时查有没有人 @" },
   other: { title: "其他 Agent", hint: "能跑命令行的任意 Agent" },
 };
 
