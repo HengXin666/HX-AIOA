@@ -48,6 +48,7 @@ issue 按端打标签: `安卓` (`client/android`), `Web` (`client/web`), `后�
 - 没有跑过验证命令, 不要声称 "完成" 或 "通过"。
 - 合入 (当前协作模式, 严格执行): 需求完成并验证后, 直接合入 main, 推到远程并部署; 推到远程的改动都必须合入主线。只有用户明确说不合入时例外。
 - 派子 agent 与验收 (#336): 任务说明原样引用用户原话与需求里的例子, 并单列 "不能做"; 验收清单从需求逐条抄出, 合入前对着产物 (界面看截图) 逐条勾, 不以 CI 绿代替。派生文档 (如 `navigation.md`) 与需求或用户原话冲突时以后者为准。PR 的 Tradeoffs 里有与需求冲突的 "保留 X", 先问用户, 不合。界面 PR 合入前的盲审见 `client/android/AGENTS.md` "界面改动"。
+- 交互门禁 (#502, 强制): 每个 PR 正文写 `Closes #N` / `Refs #N`, 该 issue 上先发首行为 `## 功能阐述` 的评论; 改了两端界面的 PR 还要有首行为 `## 交互评审`, 末行 `结论: 通过` 的评论。CI `ixd-gate` (`tools/ixd-gate.mjs`) 是 main 的必需检查, 不过不准合; 格式与评审做法见 skill `.agents/skills/hx-aioa-ixd-review/SKILL.md`。
 - 提交标题写 `type(scope): 描述`, 不超过 72 字, 细节放正文, 类型见 `.github/commit-convention.yml`; PR 标题同样, 合并按 squash。
 
 ## 4. 代码规范 (硬性)
@@ -70,7 +71,8 @@ npm test                   # 服务端单测
 npm run test:private       # 挂上的私有源服务端插件单测 (#207), 没挂就跳过
 npm run build -w client/web
 npm run gen:prompts        # 提示词默认正文 (server/src/prompts/*.md, #313) 改了后重新生成 defaults.ts 与探针自带的 tools/probe-agent-prompts-default.mjs, 单测核对是否最新
-npm run check:theme        # 主题令牌 (#230): design/theme.json 经 npm run gen:theme 生成两端令牌; 生成物最新, 只指向存在的 HX-UI 变量, 端内不手写主题覆盖, 守卫先自测; check:kit 先跑它
+npm run check:theme        # 主题令牌 (#230): design/theme.json 经 npm run gen:theme 生成两端令牌; 生成物最新, 只指向存在的 HX-UI 变量, 端内不手写主题覆盖, 安卓 Tokens.kt / Liuli.kt / ChartPalette.kt 不写色值, Web Kit 只用语义令牌, 守卫先自测; check:kit 先跑它
+node tools/ixd-gate.mjs --self-test  # 交互门禁规则自测; 核对某个 PR: GH_TOKEN=$(gh auth token) node tools/ixd-gate.mjs --pr <N> (#502)
 npm run check:kit          # AIOA Kit 两端齐全, 插件界面文档最新, 页面原生控件只减不增 (#214)
 node tools/e2e-ctx.mjs     # 外接令牌端到端 (#473): 自己起本地 wrangler dev, 真 CLI 走颁发, @ 触发, 过滤器, 回帖, 吊销
 npm run e2e:agent          # Agent GUI 探针 e2e (假 ACP Agent, 不需要服务端): 主流程, 排队, 运行时语义 (串行, 停止超时, 重启补中断)

@@ -7,19 +7,19 @@ import { KitBackdrop, KitBrandMark } from "./brand";
 export function KitPage({ title, sub, icon, actions, back, children }: { title: ReactNode; sub?: ReactNode; icon?: ReactNode; actions?: ReactNode; back?: () => void; children: ReactNode }) {
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
-      <KitBackdrop className="border-b border-border">
+      <KitBackdrop className="border-b border-sem-border">
         <header className="mx-auto flex w-full max-w-6xl items-center gap-3 px-6 pt-8 pb-5">
           {back && (
             <Button size="icon-sm" variant="ghost" aria-label="返回" onClick={back}>
               <ArrowLeft />
             </Button>
           )}
-          <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-lg border border-border bg-card text-muted-foreground [&>svg]:size-4">
+          <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-lg border border-sem-border bg-sem-card text-sem-text-muted [&>svg]:size-4">
             {icon ?? <KitBrandMark size={16} />}
           </span>
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-xl font-semibold tracking-tight text-foreground">{title}</h1>
-            {sub && <p className="truncate text-sm text-muted-foreground">{sub}</p>}
+            <h1 className="truncate text-xl font-semibold tracking-tight text-sem-text">{title}</h1>
+            {sub && <p className="truncate text-sm text-sem-text-muted">{sub}</p>}
           </div>
           {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
         </header>

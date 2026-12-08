@@ -26,7 +26,7 @@
 | 用途 | 组件 | 文件 |
 | --- | --- | --- |
 | 页面与插件渲染 (首选) | AIOA Kit: `KitPage` `KitBackdrop` `KitBrandMark` `KitBlock` `KitFold` `KitTabs` `KitStats` `KitFacts` `KitRowGroup` `KitRow` `KitTree` `KitNotice` `KitQuiet` `KitSteps` `KitActions` `KitForm` `KitText` `KitTable` `KitMedia` `KitLink` (目录 `protocol/src/v1/ui-kit.ts`, 两端同名; 参数类型 `KitTone` `KitFact` `KitStat` `KitTag` `KitTab` `KitButton` `KitField` `KitNode`); `KitBackdrop` 只在 `KitPage` 页头 | `AioaKit.kt`, `AioaKitMore.kt`, `AioaKitBrand.kt`, `AioaKitTypes.kt` |
-| 主题与令牌 | `AioaTheme`, `Aioa.colors` / `Aioa.metrics` / `Aioa.tokens` (深色主色 = `accent`, 第三色 `tertiary`; 安卓 12+ 由 `Appearance.dynamic` = `DynamicPalette` 跟系统 Monet); 形状 / 尺寸 / 动效 `AioaShape` / `AioaSize` / `AioaMotion` (规范 `docs/design/ui-spec/android-components.md`, 不再写数字圆角); 默认主题 `Minimal`, 色板 `Graphite` / `MatColor` / `LiuliColor` 与语义令牌 `ThemeToken` 由 `design/theme.json` 生成 (`npm run gen:theme`, #230), `Tokens.kt` 不写色值 (`npm run check:theme` 守) | `Tokens.kt`, `ThemeTokens.kt`, `Spec.kt` |
+| 主题与令牌 | `AioaTheme`, `Aioa.colors` / `Aioa.metrics` / `Aioa.tokens` (深色主色 = `accent`, 第三色 `tertiary`; 安卓 12+ 由 `Appearance.dynamic` = `DynamicPalette` 跟系统 Monet); 形状 / 尺寸 / 动效 `AioaShape` / `AioaSize` / `AioaMotion` (规范 `docs/design/ui-spec/android-components.md`, 不再写数字圆角); 默认主题 `Minimal`, 色板 `Graphite` / `MatColor` / `LiuliColor`, 语义令牌 `ThemeToken` 与主题插件旧名表 `THEME_LEGACY` 由 `design/theme.json` 生成 (`npm run gen:theme`, #230); `Tokens.kt` `Liuli.kt` `ChartPalette.kt` 不写色值也不直接取 `HxUi` (`npm run check:theme` 守); 主题插件 `ThemeOverride.of` 经 `THEME_LEGACY` 展开 (`surface` = 卡片 + 浮层, 同 Web), 合成顺序 `themed` 与协议 `composeTheme` 读同一份用例 `protocol/fixtures/theme/compose.json` (`ThemeComposeTest`) | `Tokens.kt`, `ThemeTokens.kt`, `Spec.kt` |
 | 文字 | `Text` (单行, 等宽数字), `Paragraph` (多行) | `Card.kt`, `States.kt` |
 | 图标 | `Icon(name, tint, size)` (lucide 名) | `Icons.kt`, `LucideIcons.kt` |
 | 分组列表 (存量页面的写法; 新页面区块与插件界面先用上一行的 Kit 件, `KitRowGroup` / `KitRow` 就是它们的封装) | `HomeSection` (小标题 + 一组), `ListGroup` (只要那张描边圆角卡), `HomeRow` (一行: lead / 标题 / 次行 `subLines` / 右侧 `end` / 下方 `extra`, 行间 `divider`), `SectionTitle`, `Hairline` (分隔线, 缩进用 padding), `Glyph` (行首图标块; 内容不是图标时用底座 `GlyphBox`) | `HomeBlocks.kt` |
@@ -90,7 +90,7 @@
 - 动手前读 `docs/design/ui-spec/` 的 `visual-principles.md` (一屏层级), `material.md` (表面档位), `presence.md` 与 `motion.md` (动效), `layouts-v2.md` (§2.5 返回表, §10 盲审记录), 两端组件见 `docs/design/ui-kit.md`。需求只列了字段时, 交互照这些规范定, 不照字段一一画输入框。
 - 设置与管理页: 分组行 (`MetaRow` / `KitRow`) 只显示当前值, 点开用弹层改, 选项用菜单 (`GlassMenu`); 加人是组标题的 + → 弹层里的全员名称搜索选择器 → 菜单选身份; 删除是底部一行带二次确认。不平铺表单, 不在页面上并排放输入框, 分段钮和保存键。
 - 截图假数据照需求里的例子造 (如工作区 HX-OA → 项目 产品组 / 开发组 / 测试组), 不沿用旧页面的会话表。项目之间绝对隔离: 进了项目, 页面只出现本项目的域与群; 私聊, Agent 单聊, 别的项目的群, 全局 "进行中" 与跨项目的汇总行 ("总线", "全部") 都不出现在项目里。
-- 界面 PR CI 绿后, 交给另一个 agent 盲审: 只给截图, 上面的规范和需求原话, 不给 PR 说明与代码; 致命与主要意见清零才合。用户给的自动合并授权不跳过盲审; 需求写了 "合并前等用户看图" 的, 盲审过了也等用户。
+- 界面 PR CI 绿后, 交给另一个 agent 盲审: 只给截图, 上面的规范和需求原话, 不给 PR 说明与代码; 致命与主要意见清零才合。盲审按 skill `.agents/skills/hx-aioa-ixd-review` 对照主流 IM, 结果作为 `## 交互评审` 评论发在 PR 上, CI `ixd-gate` 没有它不准合 (#502)。用户给的自动合并授权不跳过盲审; 需求写了 "合并前等用户看图" 的, 盲审过了也等用户。
 
 ## 缺组件时
 

@@ -9,7 +9,7 @@ import { ApiFail } from "./http";
 import { type Attachment, sendFrame } from "./sockets";
 import { groupOf } from "./store";
 import { joinOnSend } from "./projects/sync";
-import { mustSee } from "./room-access";
+import { cardRefOk, mustSee } from "./room-access";
 
 const ROUTE_SELF: RouteInfo = { action: "silent", channels: ["ws"], reason: "本人发送" };
 const ROUTE_ROOM: RouteInfo = { action: "push", channels: ["ws"], reason: "群聊" };
@@ -20,7 +20,7 @@ export async function chatSend(core: Core, ws: WebSocket, att: Attachment, frame
   const member = att.member ? att.uid : undefined;
   // 母号只能引用 / 转发 / 合并它群列表看得到的消息 (#485)
   const canSee = member === undefined ? (ev: Envelope) => canReadEv(core, OWNER_WHO, ev) : (ev: Envelope) => !!member && !!core.rooms.member(groupOf(ev) ?? "", member);
-  const input = chatInput(core.store, frame, canSee);
+  const input = chatInput(core.store, frame, canSee, (card) => cardRefOk(core, card));
   if (typeof input === "string") throw new ApiFail(400, CODE_BAD_REQUEST, input);
   if (frame.file && !who) throw new ApiFail(403, CODE_FORBIDDEN, ERR_FORBIDDEN);
   const grp = input.channel ?? "";

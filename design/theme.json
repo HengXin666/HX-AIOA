@@ -35,6 +35,41 @@
     "warning": ["warning"],
     "danger": ["danger"]
   },
+  "tones": {
+    "$comment": "tone -> 颜色 (#230): Kit 与插件界面的 tone 只落到语义令牌; Web 生成 src/ui/kit/tone.gen.ts",
+    "palette": {
+      "$comment": "颜色只表状态; 多个对象按序取色对照安卓 chartPalette (#142)",
+      "primary": "info",
+      "accent": "chart4",
+      "teal": "chart2",
+      "amber": "chart3",
+      "green": "chart5",
+      "success": "success",
+      "warning": "warning",
+      "danger": "danger",
+      "info": "info",
+      "muted": "textMuted"
+    },
+    "series": {
+      "$comment": "多个对象 (群, 主机, Agent) 按序取色: 蓝, 琥珀, 青, 品红, 绿, 冷暖交替",
+      "order": ["primary", "amber", "teal", "accent", "green"]
+    },
+    "kit": {
+      "$comment": "语义档 (与插件界面 ViewTone 同名): text 是文字的语义令牌 (null 不着色), dot 取 palette, alert / badge / bar 是 HX-UI 件的变体",
+      "default": { "text": null, "dot": "muted", "alert": "default", "badge": "muted", "bar": "default" },
+      "muted": { "text": "textMuted", "dot": "muted", "alert": "default", "badge": "muted", "bar": "default" },
+      "primary": { "text": "info", "dot": "primary", "alert": "info", "badge": "info", "bar": "default" },
+      "success": { "text": "success", "dot": "success", "alert": "success", "badge": "success", "bar": "success" },
+      "warning": { "text": "warning", "dot": "warning", "alert": "warning", "badge": "warning", "bar": "warning" },
+      "danger": { "text": "danger", "dot": "danger", "alert": "destructive", "badge": "destructive", "bar": "destructive" }
+    }
+  },
+  "appearance": {
+    "$comment": "用户外观 (#230 合成顺序的最后一层), 字段与安卓 AppearancePrefs 同名: 强调色 (不选 = 皮肤自己的), 圆角, 紧凑",
+    "accents": ["#10A37F", "#3A7BF6", "#D97757", "#A86BFF"],
+    "radius": [8, 12, 16, 20, 24],
+    "compactSpacing": "0.21875rem"
+  },
   "web": {
     "vars": {
       "$comment": "语义令牌 -> HX-UI CSS 变量; 第一个是 --sem-* 的来源, 主题插件覆盖时全都写",
@@ -95,7 +130,7 @@
   },
   "android": {
     "fields": {
-      "$comment": "语义令牌 -> AioaColors 字段; null = 安卓还没有这个字段",
+      "$comment": "语义令牌 -> AioaColors 字段",
       "background": "background",
       "card": "surface",
       "popover": "popover",
@@ -109,12 +144,12 @@
       "success": "success",
       "warning": "warning",
       "danger": "danger",
-      "info": null,
-      "chart1": null,
-      "chart2": null,
-      "chart3": null,
-      "chart4": null,
-      "chart5": null
+      "info": "info",
+      "chart1": "chart1",
+      "chart2": "chart2",
+      "chart3": "chart3",
+      "chart4": "chart4",
+      "chart5": "chart5"
     },
     "palette": {
       "Graphite": {
@@ -184,11 +219,17 @@
       "success": "hx.success",
       "warning": "hx.warning",
       "danger": "hx.destructive",
+      "info": "hx.info",
+      "chart1": "hx.info",
+      "chart2": "hx.chart-2",
+      "chart3": "hx.chart-3",
+      "chart4": "hx.chart-4",
+      "chart5": "hx.chart-5",
       "sidebar": "hx.sidebar",
       "popover": "hx.popover"
     },
     "dark": {
-      "$comment": "石墨灰阶 + 琉璃底与取色 (#255 §4), 由表面档位出层次",
+      "$comment": "石墨灰阶 + 琉璃底与取色 (#255 §4), 由表面档位出层次; 图表第一系列同 Web ink 皮肤改用 info 蓝",
       "background": "LiuliColor.base",
       "surface": "Graphite.g2",
       "surfaceAlt": "Graphite.g3",
@@ -201,6 +242,12 @@
       "success": "MatColor.success",
       "warning": "MatColor.warning",
       "danger": "MatColor.danger",
+      "info": "hx.info",
+      "chart1": "hx.info",
+      "chart2": "hx.chart-2",
+      "chart3": "hx.chart-3",
+      "chart4": "hx.chart-4",
+      "chart5": "hx.chart-5",
       "sidebar": "Graphite.g1",
       "popover": "Graphite.g2",
       "scrim": "#616161"

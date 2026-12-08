@@ -15,9 +15,13 @@ const P = {
   hxAndroid: "design/hx-ui/tokens.json",
   css: "client/web/src/theme.gen.css",
   webTs: "client/web/src/core/theme.gen.ts",
+  kitTs: "client/web/src/ui/kit/tone.gen.ts",
+  webKit: "client/web/src/ui/kit/",
   protoTs: "protocol/src/v1/theme.gen.ts",
   kt: `${KIT}/ThemeTokens.kt`,
   tokensKt: `${KIT}/Tokens.kt`,
+  liuliKt: `${KIT}/Liuli.kt`,
+  chartKt: `${KIT}/ChartPalette.kt`,
   webSrc: "client/web/src",
 };
 const HEADER = "由 tools/gen-theme.mjs 从 design/theme.json 生成, 请勿手改";
@@ -25,11 +29,16 @@ const HEX = /^#[0-9A-Fa-f]{6}$/;
 const AIOA_VAR = /^--aioa-/;
 // 只该出现在 ThemeTokens.kt 的默认主题与色板
 const KT_OWNED = ["Graphite", "MatColor", "LiuliColor", "Minimal"];
+// 组合默认主题的文件: 色值只从生成物取, 不写死, 不直接取 HX-UI 变量
+const KT_GUARDED = [P.tokensKt, P.liuliKt, P.chartKt];
 
 const read = (p) => readFileSync(join(ROOT, p), "utf8");
 const entries = (o) => Object.entries(o).filter(([k]) => !k.startsWith("$"));
 const camel = (s) => s.replace(/-([a-z0-9])/g, (_, c) => c.toUpperCase());
 const pascal = (s) => s.replace(/^./, (c) => c.toUpperCase());
+const kebab = (t) => t.replace(/[A-Z0-9]/g, (c) => `-${c.toLowerCase()}`);
+// 语义令牌在 Web 的名字: CSS 变量 --sem-*, Tailwind 颜色 sem-* (text-sem-text-muted, bg-sem-card)
+const sem = (t) => `sem-${kebab(t)}`;
 const ktColor = (hex) => `Color(0xFF${hex.slice(1).toUpperCase()})`;
 const hxNames = (t) => new Set([t.colors, ...Object.values(t.skins)].filter(Boolean).flatMap((s) => [...Object.keys(s.light ?? {}), ...Object.keys(s.dark ?? {})]));
 const colorFields = (tokensKt) => new Set([...(tokensKt.match(/data class AioaColors\(([\s\S]*?)\n\)/)?.[1] ?? "").matchAll(/val (\w+): Color/g)].map((m) => m[1]));
@@ -56,8 +65,17 @@ export function validate(theme, ctx) {
     if (!ctx.webSkins.has(skin)) errs.push(`web.skins.${skin}: HX-UI 没有这个皮肤`);
     for (const [mode, vars] of Object.entries(modes)) for (const [v] of entries(vars)) webVar(`web.skins.${skin}.${mode}`, v);
   }
+  const tones = theme.tones;
+  for (const [tone, t] of entries(tones.palette)) if (!isToken(t)) errs.push(`tones.palette.${tone} 指向不存在的语义令牌 ${t}`);
+  for (const tone of tones.series.order) if (!tones.palette[tone]) errs.push(`tones.series 里的 ${tone} 不在 tones.palette`);
+  for (const [k, v] of entries(tones.kit)) {
+    if (v.text !== null && !isToken(v.text)) errs.push(`tones.kit.${k}.text 指向不存在的语义令牌 ${v.text}`);
+    if (!tones.palette[v.dot]) errs.push(`tones.kit.${k}.dot 的 ${v.dot} 不在 tones.palette`);
+  }
+  const ap = theme.appearance;
+  for (const c of ap.accents) if (!HEX.test(c)) errs.push(`appearance.accents: ${c} 不是 #RRGGBB`);
   sameKeys("android.fields", entries(theme.android.fields).map(([k]) => k), tokens, errs);
-  for (const [t, f] of entries(theme.android.fields)) if (f !== null && !ctx.aioaFields.has(f)) errs.push(`android.fields.${t}: AioaColors 没有字段 ${f}`);
+  for (const [t, f] of entries(theme.android.fields)) if (!ctx.aioaFields.has(f)) errs.push(`android.fields.${t}: AioaColors 没有字段 ${f}`);
   for (const [group, colors] of Object.entries(theme.android.palette)) for (const [k, v] of entries(colors)) if (!HEX.test(v)) errs.push(`android.palette.${group}.${k}: ${v} 不是 #RRGGBB`);
   for (const mode of ["light", "dark"]) {
     for (const [f, v] of entries(theme.android[mode])) {
@@ -80,7 +98,9 @@ function ktValue(mode, v) {
 }
 
 function kotlin(theme) {
-  const enumRows = entries(theme.android.fields).map(([t, f]) => `    ${pascal(t)}("${t}", ${f === null ? "null" : `"${f}"`}),`);
+  const fields = entries(theme.android.fields);
+  const enumRows = fields.map(([t, f]) => `    ${pascal(t)}("${t}", "${f}"),`);
+  const legacyRows = entries(theme.legacy).map(([k, v]) => `    "${k}" to listOf(${v.map((t) => `ThemeToken.${pascal(t)}`).join(", ")}),`);
   const out = [
     "package com.hengxin.aioa.kit",
     "",
@@ -88,10 +108,20 @@ function kotlin(theme) {
     "",
     `// ${HEADER}`,
     "",
-    "/** AIOA 语义令牌, 与协议 THEME_SEMANTIC 同名同序; field 是 AioaColors 的字段, null = 安卓还没有。 */",
-    "enum class ThemeToken(val key: String, val field: String?) {",
+    "/** AIOA 语义令牌, 与协议 THEME_SEMANTIC 同名同序; field 是 AioaColors 的字段。 */",
+    "enum class ThemeToken(val key: String, val field: String) {",
     ...enumRows,
     "}",
+    "",
+    `/** ${theme.legacy.$comment}, 与协议 THEME_LEGACY 同表。 */`,
+    "val THEME_LEGACY: Map<String, List<ThemeToken>> = mapOf(",
+    ...legacyRows,
+    ")",
+    "",
+    "/** 按语义令牌改对应字段, 没给的沿用。 */",
+    "fun AioaColors.assign(o: Map<ThemeToken, Color>): AioaColors = copy(",
+    ...fields.map(([t, f]) => `    ${f} = o[ThemeToken.${pascal(t)}] ?: ${f},`),
+    ")",
   ];
   for (const [group, colors] of Object.entries(theme.android.palette)) {
     const note = (k) => (colors.$notes?.[k] ? ` // ${colors.$notes[k]}` : "");
@@ -108,9 +138,10 @@ function kotlin(theme) {
 
 function css(theme) {
   const block = (sel, vars) => [`${sel.join(",\n")} {`, ...vars.map(([k, v]) => `  ${k}: ${v};`), "}"];
-  const sem = entries(theme.web.vars).map(([t, vars]) => [`--sem-${t.replace(/[A-Z0-9]/g, (c) => `-${c.toLowerCase()}`)}`, `var(${vars[0]})`]);
+  const semVars = entries(theme.web.vars).map(([t, vars]) => [`--${sem(t)}`, `var(${vars[0]})`]);
   const scopes = entries(theme.web.scopes);
-  const out = [`/* ${HEADER} */`, "/* 语义令牌: 皮肤, 明暗与局部作用域里重新取值 */", ...block([":root", ".dark", "[data-theme]", ...scopes.map(([sel]) => sel)], sem)];
+  const out = [`/* ${HEADER} */`, "/* 语义令牌: 皮肤, 明暗与局部作用域里重新取值 */", ...block([":root", ".dark", "[data-theme]", ...scopes.map(([sel]) => sel)], semVars)];
+  out.push("/* Tailwind 颜色 sem-*: Kit 只用这些类 (text-sem-text-muted, bg-sem-card) */", ...block(["@theme inline"], semVars.map(([v]) => [`--color-${v.slice(2)}`, `var(${v})`])));
   out.push(`/* ${theme.web.root.$comment} */`, ...block([":root"], entries(theme.web.root)));
   for (const [sel, vars] of scopes) out.push(`/* ${vars.$comment} */`, ...block([sel], entries(vars)));
   for (const [skin, modes] of Object.entries(theme.web.skins)) {
@@ -135,6 +166,9 @@ function protoTs(theme) {
     `export const THEME_SEMANTIC = ${tsList(tokens.map(([t]) => t))} as const;`,
     "export type ThemeToken = (typeof THEME_SEMANTIC)[number];",
     "",
+    "/** 强调色上的字: 主题给了强调色没给字色时, 取这两个里对比度更高的那个 (安卓 MatColor.onAccent / light)。 */",
+    `export const THEME_ON_ACCENT = ${tsList([theme.android.palette.MatColor.onAccent, theme.android.palette.MatColor.light])} as const;`,
+    "",
     `/** ${theme.legacy.$comment}。 */`,
     "export const THEME_LEGACY = {",
     ...entries(theme.legacy).map(([k, v]) => `  ${k}: ${tsList(v)},`),
@@ -144,6 +178,7 @@ function protoTs(theme) {
 }
 
 function webTs(theme) {
+  const ap = theme.appearance;
   return [
     `// ${HEADER}`,
     'import type { ThemeToken } from "@hx-aioa/protocol";',
@@ -153,11 +188,45 @@ function webTs(theme) {
     ...entries(theme.web.vars).map(([k, v]) => `  ${k}: ${tsList(v)},`),
     "} as const satisfies Record<ThemeToken, readonly string[]>;",
     "",
+    `/** ${ap.$comment}。 */`,
+    "export const APPEARANCE = {",
+    `  accents: ${tsList(ap.accents)},`,
+    `  radius: [${ap.radius.join(", ")}],`,
+    `  compactSpacing: "${ap.compactSpacing}",`,
+    "} as const;",
+    "",
   ].join("\n");
 }
 
-export const render = (theme) => ({ [P.css]: css(theme), [P.webTs]: webTs(theme), [P.protoTs]: protoTs(theme), [P.kt]: kotlin(theme) });
+function kitTs(theme) {
+  const { palette, series, kit } = theme.tones;
+  const kits = entries(kit);
+  const row = (name, f) => kits.map(([k, v]) => `${k}: ${f(v)}`).join(", ");
+  return [
+    `// ${HEADER}`,
+    "",
+    `/** ${palette.$comment}。 */`,
+    "export const TONE = {",
+    ...entries(palette).map(([k, t]) => `  ${k}: "var(--${sem(t)})",`),
+    "} as const;",
+    "export type Tone = keyof typeof TONE;",
+    `/** ${series.$comment}。 */`,
+    `export const SERIES = [${series.order.map((t) => `TONE.${t}`).join(", ")}] as const;`,
+    "",
+    `/** ${kit.$comment}。 */`,
+    `export type KitTone = ${kits.map(([k]) => `"${k}"`).join(" | ")};`,
+    `export const KIT_TEXT: Record<KitTone, string> = { ${row("text", (v) => `"${v.text === null ? "" : `text-${sem(v.text)}`}"`)} };`,
+    `export const KIT_DOT: Record<KitTone, string> = { ${row("dot", (v) => `TONE.${v.dot}`)} };`,
+    ...["alert", "badge", "bar"].map((f) => `export const KIT_${f.toUpperCase()} = { ${row(f, (v) => `"${v[f]}"`)} } as const satisfies Record<KitTone, string>;`),
+    "",
+  ].join("\n");
+}
 
+export const render = (theme) => ({ [P.css]: css(theme), [P.webTs]: webTs(theme), [P.kitTs]: kitTs(theme), [P.protoTs]: protoTs(theme), [P.kt]: kotlin(theme) });
+
+// Kit 只读语义令牌 (#497): 不引 HX-UI 颜色变量, 不用 HX-UI 颜色类 (text-muted-foreground), 改用 sem-* 类与 TONE
+const KIT_VAR = /var\(\s*--([a-z][a-z0-9-]*)/g;
+const KIT_CLASS = /(?<![\w-])(?:[\w-]+:)*(?:text|bg|border(?:-[trblxyse])?|ring|ring-offset|fill|stroke|outline|divide|from|via|to|shadow|decoration|caret|accent|placeholder)-([a-z][a-z0-9-]*?)(?=[\s"'`/}\]):]|$)/gm;
 const DECL = [/(?<![\w-])--([a-z][a-z0-9-]*)\s*:/g, /["'`]--([a-z][a-z0-9-]*)["'`]\s*:/g, /setProperty\(\s*["'`]--([a-z][a-z0-9-]*)/g];
 
 /** 端内: Web 不手写 HX-UI 主题变量, 安卓默认主题不写死颜色, 色板与默认主题只在生成物里。 */
@@ -168,8 +237,16 @@ export function lint(files, webVars) {
     if (path.startsWith(P.webSrc)) {
       const hit = new Set(DECL.flatMap((re) => [...text.matchAll(re)].map((m) => m[1])).filter((n) => webVars.has(n)));
       for (const n of hit) errs.push(`${path}: 手写了 HX-UI 主题变量 --${n}, 改 design/theme.json`);
+      if (path.startsWith(P.webKit)) {
+        const hx = (n) => webVars.has(n) || (n.endsWith("-") && [...webVars].some((v) => v.startsWith(n)));
+        for (const n of new Set([...text.matchAll(KIT_VAR)].map((m) => m[1]).filter(hx))) errs.push(`${path}: Kit 引用了 HX-UI 变量 --${n}, 改用 --sem-* 或 TONE`);
+        for (const m of new Set([...text.matchAll(KIT_CLASS)].filter((m) => hx(m[1])).map((m) => m[0]))) errs.push(`${path}: Kit 用了 HX-UI 颜色类 ${m}, 改用 sem-* 类`);
+      }
     } else if (path.endsWith(".kt") && path !== P.kt) {
-      if (path === P.tokensKt && /Color\(0x/.test(text)) errs.push(`${path}: 默认主题写死了颜色, 改 design/theme.json`);
+      if (KT_GUARDED.includes(path)) {
+        if (/Color\(0x/.test(text)) errs.push(`${path}: 默认主题写死了颜色, 改 design/theme.json`);
+        if (/\bHxUi\./.test(text)) errs.push(`${path}: 默认主题直接取了 HX-UI 变量, 改 design/theme.json`);
+      }
       for (const o of KT_OWNED) if (new RegExp(`\\bobject ${o}\\b`).test(text)) errs.push(`${path}: object ${o} 只能由 design/theme.json 生成`);
     }
   }
@@ -221,7 +298,14 @@ function selfTest(theme, ctx, files) {
     ["Web CSS 手写主题变量", (t, f) => f.set(`${P.webSrc}/x.css`, '.dark [data-theme="ink"] { --card: #000; }'), "x.css: 手写了 HX-UI 主题变量 --card"],
     ["Web TS 手写主题变量", (t, f) => f.set(`${P.webSrc}/x.tsx`, 'el.style.setProperty("--primary", c);'), "x.tsx: 手写了 HX-UI 主题变量 --primary"],
     ["Web 内联样式手写主题变量", (t, f) => f.set(`${P.webSrc}/y.tsx`, '<div style={{ "--chart-1": c }} />'), "y.tsx: 手写了 HX-UI 主题变量 --chart-1"],
+    ["Kit 引用 HX-UI 变量", (t, f) => f.set(`${P.webKit}x.tsx`, '<line stroke="var(--border)" />'), "Kit 引用了 HX-UI 变量 --border"],
+    ["Kit 拼 HX-UI 变量", (t, f) => f.set(`${P.webKit}x.tsx`, "const c = `var(--chart-${i})`;"), "Kit 引用了 HX-UI 变量 --chart-"],
+    ["Kit 用 HX-UI 颜色类", (t, f) => f.set(`${P.webKit}x.tsx`, '<p className="hover:text-muted-foreground/80" />'), "Kit 用了 HX-UI 颜色类 hover:text-muted-foreground"],
+    ["tone 指向不存在的语义令牌", (t) => (t.tones.palette.primary = "infoo"), "tones.palette.primary 指向不存在的语义令牌 infoo"],
     ["默认主题写死颜色", (t, f) => f.set(P.tokensKt, f.get(P.tokensKt) + "\nval x = Color(0xFF000000)\n"), "Tokens.kt: 默认主题写死了颜色"],
+    ["琉璃写死颜色", (t, f) => f.set(P.liuliKt, f.get(P.liuliKt) + "\nval x = Color(0xFF0B0B0B)\n"), "Liuli.kt: 默认主题写死了颜色"],
+    ["图表直接取 HX-UI 变量", (t, f) => f.set(P.chartKt, f.get(P.chartKt) + "\nval x = HxUi.dark.chart2\n"), "ChartPalette.kt: 默认主题直接取了 HX-UI 变量"],
+    ["安卓字段缺了", (t) => (t.android.fields.info = null), "AioaColors 没有字段 null"],
     ["端内另写色板", (t, f) => f.set(`${KIT}/Material.kt`, "object Graphite { }"), "object Graphite 只能由 design/theme.json 生成"],
   ];
   let bad = 0;

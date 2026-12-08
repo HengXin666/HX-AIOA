@@ -49,11 +49,8 @@ object PluginTheme {
         _flow.value = parse(saved)
     }
 
-    private fun parse(o: JSONObject): ThemeOverride? {
-        val light = colors(o.optJSONObject(KEY_LIGHT))
-        val dark = colors(o.optJSONObject(KEY_DARK))
-        return if (light.isEmpty() && dark.isEmpty()) null else ThemeOverride(light, dark)
-    }
+    private fun parse(o: JSONObject): ThemeOverride? =
+        ThemeOverride.of(colors(o.optJSONObject(KEY_LIGHT)), colors(o.optJSONObject(KEY_DARK)))
 
     private fun colors(o: JSONObject?): Map<String, Color> =
         o?.keys()?.asSequence()?.mapNotNull { k -> hex(o.optString(k))?.let { k to it } }?.toMap().orEmpty()

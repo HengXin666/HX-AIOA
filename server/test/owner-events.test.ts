@@ -187,3 +187,21 @@ test("合并转发卡片: 母号做的旧卡片里看不到的消息, 谁展开�
   assert.equal((await expand(memberWho("u_sub"), subs)).length, 3);
   assert.equal((await expand(ownerWho, subs)).length, 3);
 });
+
+test("子号转发母号做的旧合并转发卡片: 新卡片不带出母号看不到的消息", async () => {
+  const t = seed();
+  t.people.set("u_x", t.people.get("u_other")!);
+  t.rooms.add("team", "u_x", "member");
+  const hidden = [seqOf(t, "别人的单聊"), seqOf(t, "子号的待审批")];
+  const visible = seqOf(t, "群里的");
+  const old = t.store.put({ id: "c_old", seq: 0, ts: 1, kind: "event", by: OWNER_UID, source: { id: `user:${OWNER_UID}`, name: "主人" }, channel: "team", priority: "happening", data: { title: "[聊天记录]", severity: "normal", bundle: { from: "x", count: 3, refs: [...hidden, visible], head: [] } } } as Envelope).seq;
+  const x = memberWho("u_x");
+  const xAtt = { device: "x", proto: PROTO_V1, role: "client", uid: "u_x", member: true } as Attachment;
+  const head = t.store.head();
+  await chatSend(t.core, t.connect(xAtt), xAtt, frame({ fwd: old }), x);
+  const again = t.store.since(head, 10)[0]!;
+  assert.equal(again.by, "u_x");
+  const r = await call(t.core, BUNDLE_ROUTES, x, "GET", `/api/v1/events/seq?seqs=${[...hidden, visible].join(",")}&via=${again.seq}`);
+  assert.deepEqual(channels(r.body.events as Envelope[]), ["team"]);
+  assert.deepEqual(again.kind === "event" ? again.data.bundle?.refs : null, [visible]);
+});
