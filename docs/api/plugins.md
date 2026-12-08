@@ -433,9 +433,9 @@ pdata 接口 (下文) 的读写都可以带 `?owner=<所有者账号 id>`:
 "contributes": { "core.theme.base": [{ "id": "a.ocean.theme", "title": "海蓝", "light": { "accent": "#1E6FD9" }, "dark": { "accent": "#7DB3FF", "background": "#0B1320" } }] }
 ```
 
-- 令牌名见 `THEME_TOKENS` (background, surface, surfaceAlt, border, text, textSecondary, accent, onAccent, success, warning, danger), 值是 `#RRGGBB` 或 `#RRGGBBAA`; 没写的沿用默认。
+- 主题契约 1.1 (#499): 令牌名是语义令牌 (`card` `popover` `sidebar` `muted` `textMuted` `info` `chart1`..`chart5` 等, `success` `warning` `danger` 锁定), 契约 1.0 的旧名作为别名照常可用, `surface` `surfaceAlt` `textSecondary` 保留一个版本后废弃 (`check:plugins` 提示); 值是 `#RRGGBB` 或 `#RRGGBBAA`, 没写的沿用默认。完整的表与 tone 规则见 [theme.md](theme.md)。
 - 多个主题插件时按 "账号选择 > 管理员默认 > 唯一启用者" 裁决; 用户在设置里选的强调色仍然优先。
-- 安卓启动时先用本地缓存的主题, 连上服务端与收到 `plugin_update` 时按 `/plugin-contrib/core.theme.base` 重拉; 停用后回到默认主题。Web (自 web-185) 把令牌映射到 HX-UI 的 CSS 变量 (协议 `THEME_LEGACY` 把旧名落到语义令牌, `client/web/src/core/theme.gen.ts` 的 `THEME_VARS` 给每个语义令牌的变量, 都由 `design/theme.json` 生成), 同样收到 `plugin_update` 重拉。
+- 安卓启动时先用本地缓存的主题, 连上服务端与收到 `plugin_update` 时按 `/plugin-contrib/core.theme.base` 重拉; 停用后回到默认主题。Web (自 web-185) 把令牌映射到 HX-UI 的 CSS 变量 (协议 `paletteTokens` 把旧名展开, 语义名直接用, `client/web/src/core/theme.gen.ts` 的 `THEME_VARS` 给每个语义令牌的变量, 都由 `design/theme.json` 生成), 同样收到 `plugin_update` 重拉。
 
 ## 事件与扩展点
 

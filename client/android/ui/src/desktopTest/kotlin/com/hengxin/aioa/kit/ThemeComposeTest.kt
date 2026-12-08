@@ -59,6 +59,6 @@ class ThemeComposeTest {
 
     @Test
     fun 认不出的名字不算覆盖() {
-        assertNull(ThemeOverride.of(mapOf("sidebar" to PLUGIN_CARD), mapOf("tertiary" to PLUGIN_CARD)))
+        assertNull(ThemeOverride.of(mapOf("surfaceTint" to PLUGIN_CARD), mapOf("tertiary" to PLUGIN_CARD)))
     }
 }

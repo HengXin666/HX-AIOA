@@ -72,7 +72,7 @@
 
 ## core.theme.base
 
-- `light` / `dark` 是颜色令牌到 `#RRGGBB` 或 `#RRGGBBAA` 的映射, 令牌只能是 `THEME_TOKENS` (background, surface, surfaceAlt, border, text, textSecondary, accent, onAccent, success, warning, danger), 没写的沿用默认主题。
+- `light` / `dark` 是颜色令牌到 `#RRGGBB` 或 `#RRGGBBAA` 的映射, 没写的沿用默认主题。令牌按主题契约 1.1 写语义令牌名 (`THEME_TOKENS`: background, card, popover, sidebar, muted, border, text, textMuted, accent, onAccent, info, chart1..chart5); `success` `warning` `danger` 锁定不能写; 1.0 的 `surface` `surfaceAlt` `textSecondary` 还认, 但会提示废弃, 改写 `card` / `popover`, `muted`, `textMuted`。表见 `docs/api/theme.md`。
 - 默认主题内置在客户端, 不是插件。用户自己选的强调色仍然优先。
 
 ## core.chat.renderer

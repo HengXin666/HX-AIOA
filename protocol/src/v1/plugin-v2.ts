@@ -8,7 +8,7 @@ import { ITEM_PLUGIN_VIEW, VIEWS_POINT } from "./plugin-view";
 import { MOUNTS_POINT, mountsError, type SlotId } from "./ui-slots";
 import { isUiIcon } from "./ui-kit";
 import { PERM_LOCATION } from "./sense";
-import { THEME_LOCKED, THEME_TOKENS } from "./theme";
+import { THEME_LOCKED, THEME_TOKENS, isThemePalette } from "./theme";
 
 // 清单 v2 (定稿见 docs/design/plugin-arch.md): 只在 v1 字段上加, 不写 api 的旧清单按 "1" 理解
 export const PLUGIN_API_LEGACY = "1";
@@ -85,7 +85,7 @@ export type Contribution = {
   index?: string[];
   // widgets: 工作台组件 schema 文件 (插件目录里的相对路径)
   schema?: string;
-  // core.theme.base: 亮色 / 暗色下覆盖的颜色令牌 (THEME_TOKENS 里的名字 -> #RRGGBB 或 #RRGGBBAA), 没写的沿用默认主题
+  // core.theme.base: 亮色 / 暗色下覆盖的颜色令牌 (契约 1.1, THEME_TOKENS 里的名字 -> #RRGGBB 或 #RRGGBBAA), 没写的沿用默认主题
   light?: Record<string, string>;
   dark?: Record<string, string>;
   // 只在这些端渲染 (#156), 不写跟插件的 clients
@@ -137,10 +137,6 @@ const RUN_ONE_OF = "run 只能写 api, open, send, share 其中一个";
 const oneOf = (v: unknown, list: readonly string[]) => v === undefined || list.includes(v as string);
 
 export const THEME_POINT = "core.theme.base";
-const HEX_COLOR = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/;
-function palette(v: unknown): boolean {
-  return v === undefined || (isObj(v) && Object.entries(v).every(([k, c]) => (THEME_TOKENS as readonly string[]).includes(k) && !THEME_LOCKED.includes(k) && typeof c === "string" && HEX_COLOR.test(c)));
-}
 
 export const PERM_DATA_OWN = "data:own";
 export const PERM_PUSH = "push:send";
@@ -230,7 +226,7 @@ function contribution(id: string, point: ExtPoint, c: unknown): string | null {
   const allowed = pipeFields(point);
   if (cardOf(point) === "pipeline" && !(c.writes as string[] | undefined)?.length) return `${where}: pipeline 贡献要写 writes (可写: ${allowed.join(", ")})`;
   if (c.writes !== undefined && !(c.writes as string[]).every((f) => allowed.includes(f))) return `${where}: writes 只能是 ${allowed.join(", ") || "(此扩展点不可写)"}`;
-  if (point === THEME_POINT && !(palette(c.light) && palette(c.dark))) return `${where}: light / dark 只能写 ${THEME_TOKENS.filter((t) => !THEME_LOCKED.includes(t)).join(", ")} (语义色锁定), 值是 #RRGGBB 或 #RRGGBBAA`;
+  if (point === THEME_POINT && !(isThemePalette(c.light) && isThemePalette(c.dark))) return `${where}: light / dark 只能写 ${THEME_TOKENS.join(", ")} (${THEME_LOCKED.join(", ")} 锁定), 值是 #RRGGBB 或 #RRGGBBAA`;
   if (cardOf(point) === "layered" && c.type !== undefined && !(FIELD_TYPES as readonly unknown[]).includes(c.type)) return `${where}: type 不合法`;
   if (point === "settings" && (typeof c.title !== "string" || !c.title.trim())) return `${where}: 设置项要写 title`;
   if (point === "commands") {

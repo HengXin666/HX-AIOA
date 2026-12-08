@@ -111,7 +111,7 @@ export function render(): string {
     "",
     "## 取值",
     "",
-    `- 语义色 tone: ${VIEW_TONES.map((t) => `\`${t}\``).join(" ")} (没有别的颜色, 强调用 primary)。`,
+    `- 语义色 tone: ${VIEW_TONES.map((t) => `\`${t}\``).join(" ")} (没有别的颜色, 强调用 primary)。插件不能指定颜色, 只能给 tone; 每个 tone 落到哪个语义令牌见 \`docs/api/theme.md\` 的 tone 表, 两端同表。`,
     `- 时刻 fmt: ${VIEW_TIME_FMTS.map((t) => `\`${t}\``).join(" ")} (ago 多久前, in 多久后, 两端每秒走)。`,
     `- 表单字段 type: ${VIEW_FIELD_TYPES.map((t) => `\`${t}\``).join(" ")}。`,
     `- 清单 \`clients\` 写 \`["android", "web"]\`, \`engines\` 写 \`{ "aioa": "^2", "android": ">=N", "web": ">=M" }\`, N 与 M 不低于用到的插槽在能力表 (\`CLIENT_CAPS.<端>.slots\`) 登记的构建号; 目前已发布的最大构建号是 安卓 ${CLIENT_CAPS.android.known}, Web ${CLIENT_CAPS.web.known}。`,
