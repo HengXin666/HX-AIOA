@@ -20,16 +20,17 @@ private const val SCALE = 2f
 private const val SETTLE_MS = 1600L
 private const val FRAME_MS = 100L
 private const val OUT = "build/outputs/roborazzi/app"
+private const val GROUP_INFO_H = 1720
 
 /**
  * 非资源类内部页截图 (#230 布局 v2): Agent, 云 Agent, 待办, 邮件, 群设置, CF 额度与调试图表, 搜索, 系统事件。
  * 同 AppShotsTest, 用 kit 件按页面代码的排法复刻 (AppPagesInner*.kt), 页面结构改了要同步; 文件名前缀 2x 与主要页面的 0x 分开。
  */
 class AppShotsInnerTest {
-    private fun shot(name: String, page: @Composable () -> Unit) {
+    private fun shot(name: String, h: Int = H, page: @Composable () -> Unit) {
         val out = File(OUT).apply { mkdirs() }
         for (dark in listOf(false, true)) {
-            val scene = ImageComposeScene((W * SCALE).toInt(), (H * SCALE).toInt(), Density(SCALE)) {
+            val scene = ImageComposeScene((W * SCALE).toInt(), (h * SCALE).toInt(), Density(SCALE)) {
                 CompositionLocalProvider(LocalDensity provides Density(SCALE)) {
                     AioaTheme(Appearance(dark = dark)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { page() } }
                 }
@@ -48,7 +49,9 @@ class AppShotsInnerTest {
     @Test fun 待办看板() = shot("24-todo-board") { TodoBoardShot() }
     @Test fun 邮件列表() = shot("25-mail-list") { MailListShot() }
     @Test fun 邮件详情() = shot("26-mail-detail") { MailDetailShot() }
-    @Test fun 群设置() = shot("27-group-settings") { GroupSettingsShot() }
+    // 群信息整页 (#506): 群主与普通成员各一张, 拉长到看得见页底
+    @Test fun 群信息_群主() = shot("27-group-settings", GROUP_INFO_H) { GroupSettingsShot() }
+    @Test fun 群信息_成员() = shot("27-group-settings-member", GROUP_INFO_H) { GroupSettingsShot(owner = false) }
     @Test fun 群成员() = shot("28-group-members") { GroupMembersShot() }
     // 设置子页在 App 里套着 LiuliPage (SettingsPageFrame), 只出深色琉璃一张 (#316)
     private fun liuliShot(name: String, page: @Composable () -> Unit) {

@@ -104,8 +104,6 @@ fun ChatDemo(script: Boolean = true, motion: ChatMotion = ChatMotion.Soft) = Com
             override fun extras() = listOf(
                 ChatAction("image", "图片") {},
                 ChatAction("file", "文件") {},
-                ChatAction("message-square-plus", "新建对话") {},
-                ChatAction("layers", "会话") {},
             )
             // 回复写完后正文换成自定义画法: 先一张工具卡片, 再是正文; 流式输出期间仍用默认文字
             override fun content(msg: ChatMsg): (@Composable (Color) -> Unit)? {

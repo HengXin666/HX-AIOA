@@ -67,7 +67,7 @@ internal fun GsDialogs(g: ChatGroups, group: String, meta: ChatMeta?, dialog: Gs
         GsDialog.Clear -> Confirm("清空聊天记录?", "服务端和所有设备上这个群的消息都会删掉, 收藏不受影响, 群资料与 Agent 保留。", "清空", close, onClear)
         // 单聊是 "删除单聊" (#139), 不是退群
         GsDialog.Leave -> if (meta?.isDm == true) Confirm("删除这个单聊?", "单聊从列表消失, 收不到这里的新消息; 你或对方在资料卡上点 \"发消息\" 会重新打开。", "删除", close, onLeave)
-        else Confirm("退出这个群?", "退出后收不到这个群的消息, 需要重新被邀请才能回来。", "退出", close, onLeave)
+        else Confirm("退出这个群聊?", "退出后收不到这个群的消息, 需要重新被邀请才能回来。", "退出", close, onLeave)
         null -> Unit
     }
 }
@@ -145,11 +145,11 @@ private fun DeleteDialog(g: ChatGroups, group: String, close: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = { if (!busy) close() },
-        title = { Text("删除群 \"${g.directory.title(group)}\"?") },
+        title = { Text("解散群聊 \"${g.directory.title(group)}\"?") },
         text = { Text("聊天记录, 文件, 接入的 Agent (密钥作废), 插件与待办, 群成员都会删掉, 所有设备同步, 不能恢复。之后再有推送进这个群, 它会重新出现。") },
         confirmButton = {
             TextButton({ busy = true; g.deleteGroup(group) { close() } }, enabled = !busy) {
-                Text(if (busy) "正在删除..." else "删除", color = MaterialTheme.colorScheme.error)
+                Text(if (busy) "正在解散..." else "解散", color = MaterialTheme.colorScheme.error)
             }
         },
         dismissButton = { TextButton(close, enabled = !busy) { Text(CANCEL) } },
