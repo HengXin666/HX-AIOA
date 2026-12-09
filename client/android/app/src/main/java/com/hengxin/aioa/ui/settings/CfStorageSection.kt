@@ -100,16 +100,15 @@ private fun QuotaRow(q: JSONObject, colorOf: (String) -> Color) {
     val limit = q.optLong("limit")
     val unit = q.optString("unit")
     val ratio = if (limit > 0) used.toFloat() / limit else 0f
-    val mod = if (by.isNotEmpty()) Modifier.clickable { open = !open } else Modifier
-    Column(mod.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth()) {
-            Text(q.optString("label"), c.text, 15, Modifier.weight(1f))
-            Text(String.format(Locale.US, "%.1f%%", ratio * 100), if (ratio >= WARN) c.danger else c.text, 15, weight = FontWeight.Medium)
-        }
-        if (by.isNotEmpty()) SegBar(by, limit, colorOf) else UseMeter(ratio, ratio >= WARN)
-        Text("${periodText(q.optString("period"))} ${amount(used, unit)} / ${amount(limit, unit)}", c.textSecondary, 12)
-        if (open) PartList(by, colorOf) { amount(it, unit) }
-    }
+    val split = by.isNotEmpty()
+    // 有拆分时就地展开看各部分 (KitRow open + detail)
+    KitRow(
+        q.optString("label"), "${periodText(q.optString("period"))} ${amount(used, unit)} / ${amount(limit, unit)}",
+        value = String.format(Locale.US, "%.1f%%", ratio * 100), valueColor = if (ratio >= WARN) c.danger else null,
+        open = if (split) open else null, onClick = if (split) ({ open = !open }) else null,
+        below = { if (split) SegBar(by, limit, colorOf) else UseMeter(ratio, ratio >= WARN) },
+        detail = { PartList(by, colorOf) { amount(it, unit) } },
+    )
 }
 
 /** 一个桶 / 库 (布局 v2 KitRow): 玻璃图标块按种类, 名字, 绑定的 worker 与对象数, 右侧大小与种类。 */

@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.AnimatedItems
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -189,12 +191,7 @@ internal fun ResourceTiles(chat: ChatModel, open: (Tab) -> Unit) {
 private fun LegacyRow(metrics: MetricsState, subject: String) {
     val c = Aioa.colors
     val cpu = metrics.series(subject, KEY_CPU).lastOrNull()?.second
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Dot(c.success)
-        Spacer(Modifier.width(8.dp))
-        Text(subject, c.text, 14, Modifier.weight(1f), FontWeight.Medium)
-        Text(cpu?.let { "在线 · CPU ${one(it.toDouble())}%" } ?: "在线", c.textSecondary, 12)
-    }
+    KitRow(subject, status = cpu?.let { "在线 · CPU ${one(it.toDouble())}%" } ?: "在线", lead = { GlassGlyph("server", c.success) })
 }
 
 @Composable

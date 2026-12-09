@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.DialogBackdrop
 import com.hengxin.aioa.kit.page
 import android.content.Context
@@ -115,19 +116,13 @@ fun BundleView(b: Bundle, via: Long, close: () -> Unit) {
 private fun BundleLineRow(m: ServerFrame.Msg) {
     val c = Aioa.colors
     val context = LocalContext.current
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        SenderAvatar(m, FACE)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.weight(1f)) { Text(Names.of(m), c.textSecondary, 12) }
-                Text(DateFormat.getTimeFormat(context).format(m.ts), c.textSecondary, 12)
-            }
-            val nested = m.bundle
-            Column(Modifier.clip(RoundedCornerShape(AioaShape.control)).background(c.surface).padding(horizontal = 12.dp, vertical = 9.dp)) {
-                // 合并转发里套合并转发只展开一层: 里面那张只显示卡片
-                if (nested != null) BundleCard(nested)
-                else MarkdownText(m.text, MdColors(c.text, c.textSecondary, c.accent, c.text.copy(alpha = 0.1f)))
-            }
+    // 一条转发的消息: 行头 (头像, 名字, 时间) 是 KitRow, 正文在 below
+    KitRow(Names.of(m), status = DateFormat.getTimeFormat(context).format(m.ts), lead = { SenderAvatar(m, FACE) }, below = {
+        val nested = m.bundle
+        Column(Modifier.clip(RoundedCornerShape(AioaShape.control)).background(c.surface).padding(horizontal = 12.dp, vertical = 9.dp)) {
+            // 合并转发里套合并转发只展开一层: 里面那张只显示卡片
+            if (nested != null) BundleCard(nested)
+            else MarkdownText(m.text, MdColors(c.text, c.textSecondary, c.accent, c.text.copy(alpha = 0.1f)))
         }
-    }
+    })
 }

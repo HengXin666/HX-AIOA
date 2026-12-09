@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.Sheet
 import androidx.compose.foundation.background
@@ -185,5 +186,5 @@ private const val NAME_MAX = 32
 
 @Composable
 private fun SheetRow(label: String, onClick: () -> Unit) {
-    KitText(label, MaterialTheme.colorScheme.primary, 15, Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp), maxLines = Int.MAX_VALUE)
+    KitRow(label, titleColor = MaterialTheme.colorScheme.primary, onClick = onClick)
 }

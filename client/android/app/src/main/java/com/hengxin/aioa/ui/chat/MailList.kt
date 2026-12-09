@@ -1,5 +1,8 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.KitTone
+import com.hengxin.aioa.kit.KitTag
+import com.hengxin.aioa.kit.KitRow
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,6 +56,8 @@ import kotlinx.coroutines.launch
 
 private const val PREFETCH = 8
 private const val AVATAR = 44
+// 主题一行加要点两行
+private const val SUB_LINES_MAIL = 3
 
 /** 会话列表: 下拉刷新, 按日期分段 (吸顶), 左滑露出删除按钮, 右滑切换已读。 */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -94,47 +99,24 @@ private fun EmptyMail(text: String) {
 @Composable
 private fun SwipeRow(s: MailState, t: MailThread) {
     val c = Aioa.colors
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val unread = t.items.any(s.seen::unread)
     val open = s.swiped == t.key
     val del = RevealAction("trash-2", "删除", c.danger) { scope.launch { s.remove(t) } }
     val read = SwipeQuick(if (unread) "mail-open" else "mail", c.accent) { s.seen.set(t.items, unread) }
-    SwipeReveal(open, { s.swiped = if (it) t.key else if (open) null else s.swiped }, listOf(del), read) {
-        Column {
-            ThreadRow(t, unread) {
-                if (s.swiped != null) s.swiped = null else { s.open = t.key; s.seen.set(t.items, true) }
-            }
-            Hairline(Modifier.padding(start = (MAIL_PAD * 2 + AVATAR - 4).dp))
-        }
-    }
-}
-
-@Composable
-private fun ThreadRow(t: MailThread, unread: Boolean, onClick: () -> Unit) {
-    val context = LocalContext.current
-    val c = Aioa.colors
     val m = t.head
-    val bold = if (unread) FontWeight.Bold else FontWeight.Normal
-    Row(Modifier.fillMaxWidth().pointerTap(onClick).padding(start = 6.dp, end = MAIL_PAD.dp, top = 12.dp, bottom = 12.dp)) {
-        Box(Modifier.width(10.dp).padding(top = 18.dp), contentAlignment = Alignment.Center) {
-            if (unread) Dot(c.accent)
-        }
-        MailAvatar(m.from, m.name ?: m.vendor, AVATAR.dp)
-        Column(Modifier.padding(start = 12.dp).weight(1f)) {
-            // 名字和计数占满左边, 时间固定在最右 (原来名字和 Spacer 两个 weight 平分剩余宽度, 名字长时时间不贴右)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    KitText(m.name ?: m.from, c.text, 15, Modifier.weight(1f, fill = false), weight = bold, maxLines = 1)
-                    if (t.items.size > 1) CountChip(t.items.size)
-                }
-                KitText(mailTime(context, m.ts), if (unread) c.accent else c.textSecondary, 12, Modifier.padding(start = 8.dp), maxLines = 1)
-            }
-            KitText(m.subject, c.text, 15, Modifier.padding(top = 2.dp), weight = if (unread) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
-            // 精简要点 (#146); 营销信只留标题, 验证码信看下面的验证码标签
-            val preview = m.preview.takeIf { m.digest.kind != MailExtract.KIND_MARKETING && m.digest.kind != MailExtract.KIND_OTP }.orEmpty()
-            if (preview.isNotEmpty()) Paragraph(preview, c.textSecondary, 13, maxLines = 2, modifier = Modifier.padding(top = 2.dp))
-            MailTags(m)
-        }
+    // 精简要点 (#146); 营销信只留标题, 验证码信看下面的验证码标签
+    val preview = m.preview.takeIf { m.digest.kind != MailExtract.KIND_MARKETING && m.digest.kind != MailExtract.KIND_OTP }.orEmpty()
+    val tags = listOfNotNull(KitTag("未读", KitTone.Primary).takeIf { unread }, KitTag("${t.items.size} 封").takeIf { t.items.size > 1 })
+    SwipeReveal(open, { s.swiped = if (it) t.key else if (open) null else s.swiped }, listOf(del), read) {
+        // 一封信一行 KitRow (#535): 发件人, 主题与要点在次行, 时间与未读在右, 标签在下
+        KitRow(
+            m.name ?: m.from, listOf(m.subject, preview).filter { it.isNotEmpty() }.joinToString("\n"), subLines = SUB_LINES_MAIL,
+            status = mailTime(context, m.ts), statusColor = if (unread) c.accent else null, tags = tags,
+            lead = { MailAvatar(m.from, m.name ?: m.vendor, AVATAR.dp) }, below = { MailTags(m) },
+            onClick = { if (s.swiped != null) s.swiped = null else { s.open = t.key; s.seen.set(t.items, true) } },
+        )
     }
 }
 
