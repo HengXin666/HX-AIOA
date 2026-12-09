@@ -115,11 +115,18 @@ fun groupPlace(key: String): PlaceKind? = if (GROUP_ID.matches(key)) PlaceKind.G
 /** 群与工作区 / 项目 / 域的头像: 有图片用图片, 没有 (或还在加载) 时画该类图形; 人用 [PersonFace]。 */
 @Composable
 fun PlaceAvatar(kind: PlaceKind, key: String, avatar: String?, size: Dp, modifier: Modifier = Modifier) {
+    val face = rememberPlaceFace(kind, avatar)
+    KitAvatar(key, size, face, modifier)
+}
+
+/** 群与工作区 / 项目 / 域的 Face (KitAvatarEdit 也用): 图按 id 取, 没有时画该类图形。 */
+@Composable
+fun rememberPlaceFace(kind: PlaceKind, avatar: String?): Face {
     val context = LocalContext.current
     val img by produceState(avatar?.let { Avatars.cached(it) }, avatar) {
         value = avatar?.let { Avatars.load(context, it) }
     }
-    KitAvatar(key, size, Face.Place(kind, img), modifier)
+    return Face.Place(kind, img)
 }
 
 /**
@@ -128,6 +135,13 @@ fun PlaceAvatar(kind: PlaceKind, key: String, avatar: String?, size: Dp, modifie
  */
 @Composable
 fun GroupAvatar(key: String, meta: ChatMeta?, size: Dp, modifier: Modifier = Modifier) {
+    val face = rememberGroupFace(key, meta)
+    KitAvatar(key, size, face, modifier)
+}
+
+/** 群, 单聊或来源会话的 Face, 规则同 [GroupAvatar] (KitAvatarEdit 也用)。 */
+@Composable
+fun rememberGroupFace(key: String, meta: ChatMeta?): Face {
     val id = meta?.avatar ?: Senders.avatarOf(key)
     val context = LocalContext.current
     val img by produceState(id?.let { Avatars.cached(it) }, id) { value = id?.let { Avatars.load(context, it) } }
@@ -141,7 +155,7 @@ fun GroupAvatar(key: String, meta: ChatMeta?, size: Dp, modifier: Modifier = Mod
         meta?.isDm == true -> Face.Person(bmp)
         else -> Face.Other(bmp)
     }
-    KitAvatar(key, size, face, modifier)
+    return face
 }
 
 /** 自己的头像图: 账号上的 (#139, #462); 没有或还没拉到时为 null。 */
@@ -155,4 +169,11 @@ fun rememberSelfPhoto(): ImageBitmap? {
 
 /** 自己的头像 (首页顶栏, 我, 账号页, 身份, 群聊里自己的气泡同一份): 账号头像, 没有时画中性人形, 不写首字。 */
 @Composable
-fun SelfAvatar(size: Dp, modifier: Modifier = Modifier) = KitAvatar(Me.label, size, Face.Person(rememberSelfPhoto()), modifier)
+fun SelfAvatar(size: Dp, modifier: Modifier = Modifier) {
+    val face = rememberSelfFace()
+    KitAvatar(Me.label, size, face, modifier)
+}
+
+/** 自己的 Face (账号页的 KitAvatarEdit 也用)。 */
+@Composable
+fun rememberSelfFace(): Face = Face.Person(rememberSelfPhoto())

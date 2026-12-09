@@ -10,7 +10,6 @@ export const OVERLAY_FILES = ["client/web/src/ui/kit/overlay.tsx", "client/web/s
 // 迁移中 #535: 迁到 KitOverlay 后删掉对应行; 只许删行或调小, 新文件不收
 export const LEGACY: Record<string, number> = {
   "client/android/app/src/main/java/com/hengxin/aioa/ui/agents/AgentAccessUi.kt": 1,
-  "client/android/app/src/main/java/com/hengxin/aioa/ui/chat/AvatarCropper.kt": 1,
   "client/android/app/src/main/java/com/hengxin/aioa/ui/chat/Bundle.kt": 1,
   "client/android/app/src/main/java/com/hengxin/aioa/ui/chat/HtmlCard.kt": 1,
   "client/android/app/src/main/java/com/hengxin/aioa/ui/chat/MailPeek.kt": 1,
