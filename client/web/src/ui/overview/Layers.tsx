@@ -5,7 +5,7 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, 
 import { AnimatePresence, m } from "motion/react";
 import { AlertTriangle, Bell, BellRing, BookOpen, CheckCheck, ChevronDown, ChevronRight, Copy, Mail, Radio, Sun, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { toast } from "sonner";
+import { kitCopy } from "../kit/feedback";
 import { useFeed } from "../../app/hooks";
 import { link } from "../../app/router";
 import { pending } from "../../core/attention";
@@ -140,7 +140,7 @@ function Rows({ rows, shown, empty }: { rows: Row[]; shown: number; empty: React
 
 function LayerRow({ r, onOpen }: { r: Row; onOpen: () => void }) {
   const color = TONE[r.tone];
-  const copy = () => r.code && void navigator.clipboard.writeText(r.code).then(() => toast.success(`已复制验证码 ${r.code}`));
+  const copy = () => r.code && void kitCopy(r.code, `已复制验证码 ${r.code}`);
   return (
     <Item className="items-start">
       <ItemMedia variant="icon" className="mt-0.5 rounded-lg [&_svg]:size-4" style={{ background: tint(color), color }}>

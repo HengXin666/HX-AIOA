@@ -11,7 +11,7 @@ import {
 import { Spin } from "@hx/ui/ui/spin";
 import { Download } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { cacheable, load, saveAs } from "../../core/blobcache";
 import { linkOf } from "../../core/drive";
 import { KitImageViewer } from "../kit";
@@ -81,7 +81,7 @@ export function Preview({
   const download = () =>
     node &&
     void saveAs(node).then(
-      (w) => w === "cache" && toast.success("已从本机缓存保存, 没走网络"),
+      (w) => w === "cache" && kitToast.success("已从本机缓存保存, 没走网络"),
       err,
     );
   const wait = (

@@ -6,7 +6,7 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import { Switch } from "@hx/ui/ui/switch";
 import { ChevronDown, Copy, Ellipsis, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { kitCopy, kitToast } from "../kit/feedback";
 import { useUser } from "../../app/hooks";
 import { link } from "../../app/router";
 import { approveUser, createInvite, deleteUser, dropInvite, listInvites, listUsers, patchUser } from "../../core/account";
@@ -19,7 +19,7 @@ import { KitLoading, KitConfirm } from "../kit";
 
 const ROLE = { owner: "主人", admin: "管理员", member: "成员" } as const;
 const STATUS = { active: "", pending: "待审批", disabled: "已停用" } as const;
-const copy = (t: string) => void navigator.clipboard.writeText(t).then(() => toast.success("邀请码已复制"));
+const copy = (t: string) => void kitCopy(t, "邀请码已复制");
 
 // 成员与邀请 (对照安卓 me-members, 主人 / 管理员可见)
 export default function Members() {
@@ -32,11 +32,11 @@ export default function Members() {
   const [wsPicked, setWsPicked] = useState<ReadonlySet<string>>(new Set());
   const wsOn = wsChoices.filter((w) => wsPicked.has(w.id));
   const reload = () => {
-    void listUsers().then(setUsers, (e) => toast.error(errText(e)));
+    void listUsers().then(setUsers, (e) => kitToast.error(errText(e)));
     void listInvites().then(setInvites, () => setInvites([]));
   };
   useEffect(reload, []);
-  const act = (p: Promise<unknown>) => void p.then(reload, (e) => toast.error(errText(e)));
+  const act = (p: Promise<unknown>) => void p.then(reload, (e) => kitToast.error(errText(e)));
 
   const invite = async () => {
     try {
@@ -44,7 +44,7 @@ export default function Members() {
       copy(r.code);
       reload();
     } catch (e) {
-      toast.error(errText(e));
+      kitToast.error(errText(e));
     }
   };
 

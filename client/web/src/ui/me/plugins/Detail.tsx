@@ -1,6 +1,5 @@
 import { Button } from "@hx/ui/ui/button";
 import { Card } from "@hx/ui/ui/card";
-import { CopyField } from "@hx/ui/ui/copy-field";
 import { Switch } from "@hx/ui/ui/switch";
 import type { PluginInstalled } from "@hx-aioa/protocol";
 import {
@@ -12,7 +11,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { KitCopy, kitToast } from "../../kit/feedback";
 import { nav } from "../../../app/router";
 import * as plugins from "../../../core/plugins";
 import { Markdown } from "@hx/ui/agent";
@@ -59,7 +58,7 @@ export function Detail({
       onChanged();
       bump();
     } catch (e) {
-      toast.error(errText(e));
+      kitToast.error(errText(e));
     } finally {
       setBusy(false);
     }
@@ -124,10 +123,10 @@ export function Detail({
       {error && <p className="px-1 text-sm text-destructive">{error}</p>}
       {handoff && (
         <Group title="发给你的 Agent">
-          <CopyField
+          <KitCopy field
             value={handoff.prompt}
             multiline
-            onCopy={() => toast.success("已复制")}
+            ok="已复制"
             data-plugin-line=""
           />
         </Group>

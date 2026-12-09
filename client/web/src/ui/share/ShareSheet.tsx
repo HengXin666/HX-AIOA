@@ -5,7 +5,7 @@ import { Input } from "@hx/ui/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
 import { Check, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { shares, type ShareTarget } from "../../core/shares";
 import { PersonAvatar } from "../people/PersonAvatar";
 import { KitLoading, KitSegment } from "../kit";
@@ -36,7 +36,7 @@ function ShareDialog({ target, onClose }: { target: ShareTarget; onClose: () => 
         setRid((r) => r || s.resources[0]?.rid || "");
         setRole((r) => r ?? s.roles[s.roles.length - 1] ?? null);
       },
-      (e: unknown) => toast.error(`打不开共享面板: ${errText(e)}`),
+      (e: unknown) => kitToast.error(`打不开共享面板: ${errText(e)}`),
     );
   useEffect(() => void reload(), [target.plugin, target.type]);
   const members = (sheet?.members ?? []).filter((m) => m.rid === rid);
@@ -50,15 +50,15 @@ function ShareDialog({ target, onClose }: { target: ShareTarget; onClose: () => 
       try {
         await shares.invite({ plugin: sheet.plugin, type: sheet.type, rid, member, role });
       } catch (e) {
-        toast.error(`没邀请上: ${errText(e)}`);
+        kitToast.error(`没邀请上: ${errText(e)}`);
       }
     }
     setBusy(false);
     setPicked([]);
-    toast.success("邀请已发出, 对方接受后生效");
+    kitToast.success("邀请已发出, 对方接受后生效");
     void reload();
   };
-  const act = (p: Promise<unknown>) => p.then(reload, (e: unknown) => toast.error(errText(e)));
+  const act = (p: Promise<unknown>) => p.then(reload, (e: unknown) => kitToast.error(errText(e)));
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-md">

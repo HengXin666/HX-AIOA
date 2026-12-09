@@ -5,7 +5,7 @@ import { Input } from "@hx/ui/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
 import { Plus } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import * as hx from "../../core/hxoa";
 import { MUTED } from "../pview/ViewList";
 
@@ -13,7 +13,7 @@ import { MUTED } from "../pview/ViewList";
 const NO_HOME = "-";
 const NEW_HOME = "+";
 const NAME_RE = /^(?!\.{1,2}$)[^/\\\0]{1,40}$/;
-const errOf = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
+const errOf = (e: unknown) => kitToast.error(e instanceof Error ? e.message : String(e));
 
 /** 一句话说明这个工作区的 home 库状态, 给只看不改的地方用 (如云 Agent 的本机工作区)。 */
 export function hxoaHomeNote(w: HxoaWorkspace, all: HxoaWorkspace[]): string {
@@ -38,7 +38,7 @@ export function HxoaHomePick({ conn, w, state, onChanged, compact = false }: { c
     setBusy(true);
     try {
       await fn();
-      toast.success(ok);
+      kitToast.success(ok);
       setMaking(false);
       onChanged();
     } catch (e) {

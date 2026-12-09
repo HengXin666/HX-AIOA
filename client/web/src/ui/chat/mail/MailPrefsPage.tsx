@@ -4,13 +4,13 @@ import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@hx/ui/ui/dropdow
 import { Switch } from "@hx/ui/ui/switch";
 import { Forward, ImageIcon, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../kit/feedback";
 import { chats, titleOf } from "../../../core/chats";
 import { loadMailPrefs, loadMailRules, saveMailPrefs, saveMailRules } from "../../../core/mail-prefs";
 import { KitBlock, KitQuiet, KitRow, KitRowGroup, KitLoading } from "../../kit";
 
 // 邮件会话设置 (#416, 对照安卓 MailPrefsSheet): 远程图片默认策略与按发件人的偏好, 自动转发规则 (条件全满足就转进群); 规则与发件人偏好在安卓邮件详情里加, 这里看, 开关, 删
-const err = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
+const err = (e: unknown) => kitToast.error(e instanceof Error ? e.message : String(e));
 const POLICY: Record<MailImagePolicy, string> = { known: "只显示认识的厂商", all: "全部显示", none: "全部拦截" };
 const IMAGES = { show: "显示图片", block: "拦截图片" } as const;
 const STYLE = { adapt: "跟随深色", original: "原样", text: "纯文本" } as const;

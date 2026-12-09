@@ -2,7 +2,7 @@ import { PROBE_VERSION, type HostCard } from "@hx-aioa/protocol";
 import { Switch } from "@hx/ui/ui/switch";
 import { RefreshCw } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { useUser } from "../../app/hooks";
 import { setProbeAuto } from "../../core/probes";
 import { KitRow } from "../kit";
@@ -21,11 +21,11 @@ export function HostAutoUpdate({ h }: { h: HostCard }) {
     setBusy(true);
     try {
       const r = await setProbeAuto(h.subject, on);
-      if (!on) toast.success("已关闭自动更新");
-      else if (r.sent) toast.success(`已开启自动更新, 正在更新到 v${PROBE_VERSION}`);
-      else toast.success("已开启自动更新");
+      if (!on) kitToast.success("已关闭自动更新");
+      else if (r.sent) kitToast.success(`已开启自动更新, 正在更新到 v${PROBE_VERSION}`);
+      else kitToast.success("已开启自动更新");
     } catch (e) {
-      toast.error((e as Error).message);
+      kitToast.error((e as Error).message);
     } finally {
       setBusy(false);
     }

@@ -6,7 +6,7 @@ import { Textarea } from "@hx/ui/ui/textarea";
 import { ArrowLeft, Bot, ChevronDown, ExternalLink, MessageSquare, Pencil, Plus, RefreshCw, Tag, Users } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import { useCallback, useEffect, useState, type ComponentProps, type ReactNode } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../../kit/feedback";
 import { issuePrompt, kindOf, sessionsOf, STORAGE_NEW_ISSUE, STORAGE_NEW_TEXT, type IssueDetail, type IssueLabel } from "../../../../agentgui/issue";
 import { useConn } from "../../../../agentgui/hooks";
 import { clientPrompts } from "../../../../core/client-prompts";
@@ -45,7 +45,7 @@ export function IssueDetailView({ host, cwd, repo, number, call, labels, onBack,
       onChanged();
       return true;
     } catch (e) {
-      toast.error(`${label}失败: ${(e as Error).message}`);
+      kitToast.error(`${label}失败: ${(e as Error).message}`);
       return false;
     } finally {
       setBusy("");
@@ -57,7 +57,7 @@ export function IssueDetailView({ host, cwd, repo, number, call, labels, onBack,
     try {
       template = (await clientPrompts.load()).issue;
     } catch (e) {
-      toast.error(`取会话模板失败: ${(e as Error).message}`);
+      kitToast.error(`取会话模板失败: ${(e as Error).message}`);
       return;
     }
     localStorage.setItem(STORAGE_NEW_CWD, cwd);

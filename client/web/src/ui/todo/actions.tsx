@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { newTodoId, storeOf, todos, type Todo, type TodoDraft, type TodoStore } from "../../core/todos";
 import { areasOf, dueText } from "./model";
 import { TodoEdit } from "./TodoEdit";
@@ -31,7 +31,7 @@ export async function tick(t: Todo, done: boolean): Promise<void> {
   if (!done) return;
   const now = todos.find(t.channel, t.id);
   const rolled = Boolean(now && now.prevDue !== undefined && (now.runs ?? 0) > (t.runs ?? 0) && !finished(now));
-  toast(rolled && now?.due ? `已排到下一期 ${dueText(now.due)}` : `已完成: ${t.title}`, {
+  kitToast(rolled && now?.due ? `已排到下一期 ${dueText(now.due)}` : `已完成: ${t.title}`, {
     duration: UNDO_MS,
     action: { label: "撤销", onClick: () => void (rolled && now ? todos.undoRoll(now) : todos.setState(now ?? t, prev)) },
   });

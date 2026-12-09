@@ -2,7 +2,7 @@ import { domainTarget, effectiveNotify, type ChatMeta, type DomainView } from "@
 import { Button } from "@hx/ui/ui/button";
 import { CheckCheck, ChevronDown, ChevronRight, Copy, Ellipsis, ImagePlus, LogOut, MessageSquarePlus, Pencil, Pin, PinOff, Plus, Tag, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
-import { toast } from "sonner";
+import { kitCopy, kitToast } from "../kit/feedback";
 import { href } from "../../app/router";
 import { chats, textOf, titleOf, type Message } from "../../core/chats";
 import { tagsOf, toggleTag, useChatOrg } from "../../core/chat-org";
@@ -79,7 +79,7 @@ export function ConvRow({ c, last, active, pinned, ctx }: { c: ChatMeta; last?: 
   );
 }
 
-const copyId = (channel: string) => void navigator.clipboard.writeText(channel).then(() => toast.success("群号已复制"), () => toast.error("复制失败"));
+const copyId = (channel: string) => void kitCopy(channel, "群号已复制");
 
 /** 会话的菜单项 (对照安卓长按群), 消息列表与侧栏 "最近" 共用: 置顶, 提醒三态 (已加入才有), 标为已读, 标签, 复制群号, 重命名, 删除群 / 退出群。 */
 export function useChatMenu(ctx: RowCtx): (c: ChatMeta, unread: number) => KitMenuItem[] {
@@ -91,7 +91,7 @@ export function useChatMenu(ctx: RowCtx): (c: ChatMeta, unread: number) => KitMe
     // 群主删群, 其余成员退群 (对照安卓 GsDialog.Leave); 单聊没有群号与退群
     const room = c.kind !== "dm";
     const canLeave = ctx.joined && room && !isOwner && (c.role === "member" || c.role === "admin");
-    const patchPin = () => void chats.patch(c.channel, { pinned: !c.pinned }).catch((e: Error) => toast.error(e.message));
+    const patchPin = () => void chats.patch(c.channel, { pinned: !c.pinned }).catch((e: Error) => kitToast.error(e.message));
     const tags = Object.keys(org.tags);
     const dialog = (kind: "rename" | "delete" | "leave" | "newTag") => () => ctx.onDialog({ kind, channel: c.channel });
     return [

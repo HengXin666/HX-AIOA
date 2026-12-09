@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui
 
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.kitToast
 import com.hengxin.aioa.kit.KitMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -96,13 +96,12 @@ fun MetricsPage(chat: ChatModel, nav: ResNav = ResNav()) {
         DockerPage(chat.terms, state.hosts, ::validTicket, ::withTicket, onExec = { s, c -> openTerm(s, execCommand(c.name), "$s · ${c.name}") }, onClose = { docker = false })
         return
     }
-    val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     // 一键更新 (#488): 单台与全部走同一份进度, 单台发出时再说一句
     fun send(subjects: List<String>) = subjects.forEach { s ->
         scope.launch {
             val err = sendProbeUpdate(context, s)
             if (err != null) state.updateFailed(s, err)
-            if (subjects.size == 1) Capsule.show(err ?: "已让探针更新, 几秒后重连")
+            if (subjects.size == 1) kitToast(err ?: "已让探针更新, 几秒后重连")
         }
     }
     val updateAll: (List<String>) -> Unit = { subjects -> state.startUpdate(subjects, System.currentTimeMillis()); send(subjects) }
@@ -111,9 +110,9 @@ fun MetricsPage(chat: ChatModel, nav: ResNav = ResNav()) {
     val probeUpdate = if (!owner) null else ProbeUpdateActions(
         update = updateAll,
         retry = { send(state.retryFailed(System.currentTimeMillis())) },
-        copyReinstall = { at -> copyTo(context, clip, reinstallCommand(ConfigStore.load(context)?.server.orEmpty()), "更新命令, 到 $at 上运行") },
+        copyReinstall = { at -> copyTo(context, reinstallCommand(ConfigStore.load(context)?.server.orEmpty()), "更新命令, 到 $at 上运行") },
     )
-    val auto: (String, Boolean) -> Unit = { s, on -> scope.launch { Capsule.show(setHostAuto(context, s, on)) } }
+    val auto: (String, Boolean) -> Unit = { s, on -> scope.launch { kitToast(setHostAuto(context, s, on)) } }
     // 资源站 (S12): 站根与子页在 ResourceStation 里切, 终端票据, 对话框与 Docker 整页仍在这里
     ResourceStation(
         chat,
@@ -123,8 +122,8 @@ fun MetricsPage(chat: ChatModel, nav: ResNav = ResNav()) {
             openDocker = { docker = true },
             hostMenu = { h ->
                 listOfNotNull(
-                    KitMenuItem("复制主机名") { copyTo(context, clip, h.hostname ?: h.subject, "主机名") },
-                    h.ip?.let { ip -> KitMenuItem("复制 IP") { copyTo(context, clip, ip, " IP") } },
+                    KitMenuItem("复制主机名") { copyTo(context, h.hostname ?: h.subject, "主机名") },
+                    h.ip?.let { ip -> KitMenuItem("复制 IP") { copyTo(context, ip, " IP") } },
                     if (h.online && h.shell) KitMenuItem("打开终端") { openTerm(h.subject) } else null,
                     if (owner && h.online && h.pv != null) KitMenuItem("更新探针") { update(h.subject) } else null,
                     if (owner && h.pv != null) KitMenuItem(if (h.auto) "关闭自动更新" else "开启自动更新") { auto(h.subject, !h.auto) } else null,

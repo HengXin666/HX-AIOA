@@ -5,7 +5,7 @@ import com.hengxin.aioa.kit.Card
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.TopBarRound
 import com.hengxin.aioa.kit.pointerTap
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.kitToast
 import com.hengxin.aioa.kit.Sheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -31,7 +31,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -76,7 +75,6 @@ internal fun AccountInfoSheet(
 ) {
     val c = Aioa.colors
     val context = LocalContext.current
-    val clip = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     var proxy by remember(account.id) { mutableStateOf<CaProxy?>(null) }
     var proxyErr by remember(account.id) { mutableStateOf(false) }
@@ -101,7 +99,7 @@ internal fun AccountInfoSheet(
                     }
                 }
                 if (account.email.isNotEmpty()) Row(
-                    Modifier.fillMaxWidth().pointerTap { copyTo(context, clip, account.email, "邮箱") }.padding(vertical = 8.dp),
+                    Modifier.fillMaxWidth().pointerTap { copyTo(context, account.email, "邮箱") }.padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -121,7 +119,7 @@ internal fun AccountInfoSheet(
                     scope.launch {
                         val (p, msg) = rotateIp(api, gateway, account.id)
                         p?.let { proxy = it; proxyErr = false }
-                        Capsule.show(msg)
+                        kitToast(msg)
                         rotating = false
                     }
                 }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, icon = "repeat", enabled = !rotating)

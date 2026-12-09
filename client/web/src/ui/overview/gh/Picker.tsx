@@ -16,7 +16,7 @@ import {
   DialogTitle,
 } from "@hx/ui/ui/dialog";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../kit/feedback";
 import { api } from "../../../core/auth";
 import { LOCALE } from "../../../core/constants";
 import { KitLoading } from "../../kit";
@@ -68,7 +68,7 @@ export function Picker({
         body: "{}",
         headers: JSON_HEAD,
       });
-      toast.success(
+      kitToast.success(
         r.ok
           ? `已同步 ${r.repos} 个仓库`
           : `已保存, 同步失败: ${r.error ?? ""}`,
@@ -76,7 +76,7 @@ export function Picker({
       onSaved();
       onClose();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : String(e));
+      kitToast.error(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }

@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.rememberKitCopy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -13,9 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.browser.Browser
 import com.hengxin.aioa.kit.Aioa
@@ -87,7 +86,7 @@ fun GhSection() {
 private fun Authorize(api: GhApi, device: Boolean, done: () -> Unit) {
     val c = Aioa.colors
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
+    val copy = rememberKitCopy()
     val scope = rememberCoroutineScope()
     var dev by remember { mutableStateOf<GhDevice?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
@@ -111,9 +110,9 @@ private fun Authorize(api: GhApi, device: Boolean, done: () -> Unit) {
         } else {
             InfoRow("授权码", d.userCode, c.accent)
             RowDivider(false)
-            ActionRow("复制码", "copy", value = d.verifyUrl.removePrefix("https://")) { clipboard.setText(AnnotatedString(d.userCode)) }
+            ActionRow("复制码", "copy", value = d.verifyUrl.removePrefix("https://")) { copy(d.userCode) }
             RowDivider()
-            ActionRow("在这台手机上打开", "external-link") { clipboard.setText(AnnotatedString(d.userCode)); Browser.open(context, d.verifyUrl) }
+            ActionRow("在这台手机上打开", "external-link") { copy(d.userCode); Browser.open(context, d.verifyUrl) }
             RowDivider(false)
             NoteRow("等你在 GitHub 上点 Authorize, 完成后自动刷新, ${time(d.expires)} 前有效。", c.textSecondary)
         }

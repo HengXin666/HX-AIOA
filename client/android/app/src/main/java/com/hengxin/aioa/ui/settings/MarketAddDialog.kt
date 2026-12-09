@@ -10,7 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.kitToast
 import com.hengxin.aioa.kit.CheckItem
 import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.MenuRow
@@ -55,7 +55,7 @@ fun MarketAddDialog(initial: AddKind, onDismiss: () -> Unit, onDone: () -> Unit)
                 AddKind.PASTE -> post(context, PATH_IMPORTS, JSONObject().put("manifest", text).put("prompt", prompt).put("readme", readme))
             }
             r.error?.let { throw IllegalStateException(it) }
-            Capsule.show(if (kind == AddKind.SOURCE) "已添加市场源 ${r.body?.optString("name").orEmpty()}" else importedText(r.body))
+            kitToast(if (kind == AddKind.SOURCE) "已添加市场源 ${r.body?.optString("name").orEmpty()}" else importedText(r.body))
             onDone()
         },
         onDismiss = onDismiss, label = kind.field, placeholder = kind.placeholder,

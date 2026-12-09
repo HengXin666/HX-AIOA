@@ -6,14 +6,14 @@ import { Input } from "@hx/ui/ui/input";
 import { Switch } from "@hx/ui/ui/switch";
 import { Copy, KeyRound } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
+import { kitCopy, kitToast } from "../kit/feedback";
 import { TXT_SCOPE_DENIED } from "../../agentgui/constants";
 import type { AgentDenied } from "../../agentgui/types";
 import { useResources } from "../../app/hooks";
 import { addProbeScope, createProbe, installCommand, installCommandWin, SCOPE_AGENT } from "../../core/probes";
 
 const NAME_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
-const copy = (t: string, ok: string) => void navigator.clipboard.writeText(t).then(() => toast.success(ok));
+const copy = (t: string, ok: string) => void kitCopy(t, ok);
 const NOTE_WIN = "Windows: 在 PowerShell 里运行 (不要管理员), 装成登录时启动的计划任务; 终端需要 node-pty。";
 const NOTE_UNIX = "Linux / macOS: 在终端运行; Linux 装成 systemd 服务, macOS 装成 launchd 登录项 (sudo 时为开机守护)。";
 
@@ -75,7 +75,7 @@ export function AddHostDialog({ open, onOpenChange }: { open: boolean; onOpenCha
       setCommand(r.command || installCommand(r.subject, r.key, { shell: r.shell, agent: r.agent }));
       setWindows(r.windows || installCommandWin(r.subject, r.key, { shell: r.shell, agent: r.agent }));
     } catch (e) {
-      toast.error((e as Error).message);
+      kitToast.error((e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -132,9 +132,9 @@ export function ScopeFix({ subject, shell, compact }: { subject: string; shell?:
         setCommand(r.command || installCommand(subject, r.key, { shell, agent: true }));
         setWindows(installCommandWin(subject, r.key, { shell, agent: true }));
       }
-      else toast.success("已补上 probe:agent, 探针重连后生效");
+      else kitToast.success("已补上 probe:agent, 探针重连后生效");
     } catch (e) {
-      toast.error((e as Error).message);
+      kitToast.error((e as Error).message);
     } finally {
       setBusy(false);
     }

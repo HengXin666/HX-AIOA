@@ -1,6 +1,6 @@
 import { CTX_MENTION_PREFIX, type CtxChatBot } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { KitAvatar, KitRow, KitRowGroup, KitConfirm } from "../kit";
 import type { ComponentType, ReactNode } from "react";
 import { useUser } from "../../app/hooks";
@@ -26,7 +26,7 @@ export function usePlaceLine(channel: string): string {
 
 /** 结束我接入的 Agent: 吊销它的令牌, 它立刻读不到也发不了 (#534, 用户触发的云 Agent 用完就收)。 */
 function EndBot({ channel, bot }: { channel: string; bot: CtxChatBot }) {
-  const end = () => ctx.dropBot(channel, bot.id.slice(CTX_MENTION_PREFIX.length)).catch((e: unknown) => void toast.error(e instanceof Error ? e.message : String(e)));
+  const end = () => ctx.dropBot(channel, bot.id.slice(CTX_MENTION_PREFIX.length)).catch((e: unknown) => void kitToast.error(e instanceof Error ? e.message : String(e)));
   return (
     <KitConfirm
       trigger={

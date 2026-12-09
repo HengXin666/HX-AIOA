@@ -1,6 +1,6 @@
 import { Switch } from "@hx/ui/ui/switch";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { useUser } from "../../app/hooks";
 import { notifyAll, useNotifyAll } from "../../core/notify";
 import { pageAlert } from "../../core/page-alert";
@@ -24,7 +24,7 @@ function NotifyAllRow() {
     notifyAll
       .set(v)
       .catch((e: unknown) =>
-        toast.error(e instanceof Error ? e.message : String(e)),
+        kitToast.error(e instanceof Error ? e.message : String(e)),
       );
   return (
     <Group title="提醒">
@@ -62,7 +62,7 @@ function PageNotifyGroup() {
   const toggle = async (v: boolean) => {
     const ok = await pageAlert.setSystem(v);
     setOn(ok);
-    if (v && !ok) toast.error("浏览器没有允许通知, 请在站点设置里放开");
+    if (v && !ok) kitToast.error("浏览器没有允许通知, 请在站点设置里放开");
   };
   return (
     <Group title="页面开着时">
@@ -111,7 +111,7 @@ function PushGroup() {
       await (on ? mod.enablePush() : mod.disablePush());
       setState(await mod.pushState());
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : String(e));
+      kitToast.error(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }

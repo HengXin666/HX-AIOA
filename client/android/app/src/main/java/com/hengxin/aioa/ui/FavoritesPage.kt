@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.KitCopy
 import com.hengxin.aioa.ui.chat.Names
 import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
@@ -20,9 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
@@ -57,7 +56,6 @@ fun FavoritesPage(model: ChatModel, onBack: () -> Unit) {
     val dir = model.groups.directory
     val c = Aioa.colors
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     var forwarding by remember { mutableStateOf<ServerFrame.Msg?>(null) }
     // 点开的合并转发 (#139: 收藏里的聊天记录卡片也能点开)
     var bundle by remember { mutableStateOf<Favorite?>(null) }
@@ -99,7 +97,7 @@ fun FavoritesPage(model: ChatModel, onBack: () -> Unit) {
                     // 动作是一排幽灵胶囊, 危险的 "取消收藏" 单独靠右
                     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (!f.gone) HxButton("定位", { model.groups.openAt(f.msg.groupKey(), f.seq); onBack() }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm, icon = "corner-up-left")
-                        HxButton("复制", { clipboard.setText(AnnotatedString(copyText(f.msg))) }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm, icon = "copy")
+                        KitCopy(copyText(f.msg), label = "复制")
                         HxButton("转发", { forwarding = f.msg }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm, icon = "forward")
                         Spacer(Modifier.weight(1f))
                         HxButton("取消收藏", { dir.toggleFavorite(f.msg) }, variant = HxButtonVariant.Destructive, size = HxButtonSize.Sm)

@@ -1,7 +1,7 @@
 import { Spin } from "@hx/ui/ui/spin";
 import { ImagePlus } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { toast } from "sonner";
+import { kitToast } from "./feedback";
 import { KitAvatar, KIT_AVATAR_PX, useFaceSrc, type Face, type KitAvatarSize } from "./avatar";
 import { faceAction, LONG_PRESS_MS, type FaceGesture, type KitPicked } from "./image-pick-model";
 import { useKitImagePicker } from "./image-picker";
@@ -48,7 +48,7 @@ export function KitAvatarEdit({ face, name, label, size = "default", src, onSave
   const change = async () => {
     if (!onSave || opt?.saving) return;
     setViewing(false);
-    const [img] = await picker.pick({ crop: "avatar" }).catch((e: Error) => (toast.error(`没换成: ${e.message}`), []));
+    const [img] = await picker.pick({ crop: "avatar" }).catch((e: Error) => (kitToast.error(`没换成: ${e.message}`), []));
     if (!img) return;
     setOpt({ img, saving: true, base: big });
     try {
@@ -57,7 +57,7 @@ export function KitAvatarEdit({ face, name, label, size = "default", src, onSave
     } catch (e) {
       URL.revokeObjectURL(img.preview);
       setOpt(null);
-      toast.error(`没换成: ${e instanceof Error ? e.message : String(e)}`);
+      kitToast.error(`没换成: ${e instanceof Error ? e.message : String(e)}`);
     }
   };
 

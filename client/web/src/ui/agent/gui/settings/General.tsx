@@ -1,7 +1,7 @@
 import { Button } from "@hx/ui/ui/button";
 import { RadioGroup, RadioGroupCard } from "@hx/ui/ui/radio-group";
 import { useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../../kit/feedback";
 import { STORAGE_AG_MOCK as STORAGE_MOCK } from "../../../../agentgui/constants";
 import { conn } from "../../../../agentgui/conns";
 import { agPrefs, useAgPrefs } from "../../../../agentgui/prefs";
@@ -51,7 +51,7 @@ export function Watch({ host, settings }: { host: string; settings: Settings | n
     void c
       .hx<Settings>("settings/set", { watchPush: v })
       .then((s) => c.setSettings(s))
-      .catch((e: Error) => toast.error(e.message));
+      .catch((e: Error) => kitToast.error(e.message));
   return (
     <Section title="电脑前看着时手机" sub="有页面在前台看着这个会话时, 审批请求怎么推到手机">
       <RadioGroup value={settings?.watchPush ?? "quiet"} onValueChange={set}>
