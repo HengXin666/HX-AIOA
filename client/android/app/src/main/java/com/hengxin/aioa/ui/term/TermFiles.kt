@@ -1,7 +1,8 @@
 package com.hengxin.aioa.ui.term
 
 import com.hengxin.aioa.kit.KitConfirm
-import com.hengxin.aioa.kit.Field
+import com.hengxin.aioa.kit.KitInlineEdit
+import com.hengxin.aioa.kit.KitNameDialog
 import com.hengxin.aioa.kit.KitMenu
 import com.hengxin.aioa.kit.KitMenuItem
 import android.net.Uri
@@ -18,10 +19,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import com.hengxin.aioa.kit.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
-import com.hengxin.aioa.kit.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,10 +51,11 @@ private const val TAR_SUFFIX = ".tar.gz"
 
 private data class Xfer(val name: String, val up: Boolean, val done: Long, val total: Long, val job: Job?)
 private sealed interface Ask {
-    data class Rename(val e: FsEntry) : Ask
     data class Remove(val e: FsEntry) : Ask
     data object Mkdir : Ask
 }
+
+private fun fileNameError(v: String): String? = if ('/' in v) "不能含 /" else null
 
 private fun size(n: Long): String = when {
     n < 1024 -> "$n B"
@@ -65,7 +65,7 @@ private fun size(n: Long): String = when {
 }
 
 /**
- * 终端文件侧栏 (#206): 默认 shell 当前目录; 点目录进入, 点文件下载 (选保存位置), 长按: 下载 / 打包下载 / 在终端 cd / 改名 / 删除;
+ * 终端文件侧栏 (#206): 默认 shell 当前目录; 点目录进入, 点文件下载 (选保存位置), 长按: 下载 / 打包下载 / 在终端 cd / 改名 (就地, #535) / 删除;
  * 上传选手机上的文件放进当前目录。放在终端窗口左栏 (TermSide) 的 "文件" 页, 颜色与按钮用组件库。
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -79,6 +79,7 @@ fun TermFiles(fs: TermFs, live: Boolean, onCd: (String) -> Unit, onClose: (() ->
     var busy by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf<FsEntry?>(null) }
     var ask by remember { mutableStateOf<Ask?>(null) }
+    var renaming by remember { mutableStateOf<String?>(null) }
     var xfer by remember { mutableStateOf<Xfer?>(null) }
     var pendingDownload by remember { mutableStateOf<Pair<FsEntry, Boolean>?>(null) }
 
@@ -174,14 +175,16 @@ fun TermFiles(fs: TermFs, live: Boolean, onCd: (String) -> Unit, onClose: (() ->
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(if (e.dir) "folder" else "file", if (e.dir) c.text else c.textSecondary, 14.dp, Modifier.padding(end = 8.dp))
-                        KitText(e.name, c.text, 13, Modifier.weight(1f))
+                        if (renaming == e.name) KitInlineEdit(e.name, { v -> fs.rename(joinPath(path, e.name), joinPath(path, v)); go(path) }, Modifier.weight(1f),
+                            editing = true, onEditingChange = { if (!it) renaming = null }, validate = ::fileNameError, sizeSp = 13)
+                        else KitText(e.name, c.text, 13, Modifier.weight(1f))
                         if (!e.dir) KitText(size(e.size), c.textSecondary, 11)
                     }
                     KitMenu(menu == e, { menu = null }, listOf(
                         KitMenuItem("在终端里 cd 到这里", hidden = !e.dir) { onCd(joinPath(path, e.name)) },
                         KitMenuItem("打包下载 (tar.gz)", hidden = !e.dir, enabled = xfer == null) { download(e, true) },
                         KitMenuItem("下载", hidden = e.dir, enabled = xfer == null) { download(e, false) },
-                        KitMenuItem("改名") { ask = Ask.Rename(e) },
+                        KitMenuItem("改名") { renaming = e.name },
                         KitMenuItem("删除", danger = true) { ask = Ask.Remove(e) },
                     ))
                 }
@@ -199,38 +202,14 @@ fun TermFiles(fs: TermFs, live: Boolean, onCd: (String) -> Unit, onClose: (() ->
             }
         }
     }
-    ask?.let { a -> AskDialog(a, onClose = { ask = null }) { text ->
-        ask = null
-        when (a) {
-            is Ask.Mkdir -> act { fs.mkdir(joinPath(path, text)) }
-            is Ask.Rename -> act { fs.rename(joinPath(path, a.e.name), joinPath(path, text)) }
-            is Ask.Remove -> act { fs.rm(joinPath(path, a.e.name)) }
-        }
-    } }
-}
-
-@Composable
-private fun AskDialog(a: Ask, onClose: () -> Unit, onOk: (String) -> Unit) {
-    if (a is Ask.Remove) {
-        KitConfirm(
-            true, "删除 ${a.e.name}?", { onOk("") }, onClose,
+    when (val a = ask) {
+        Ask.Mkdir -> KitNameDialog(true, "新建文件夹", { name -> fs.mkdir(joinPath(path, name)); go(path) }, { ask = null }, placeholder = "名字", validate = ::fileNameError)
+        is Ask.Remove -> KitConfirm(
+            true, "删除 ${a.e.name}?", { ask = null; act { fs.rm(joinPath(path, a.e.name)) } }, { ask = null },
             action = "删除", description = if (a.e.dir) "整个文件夹连同里面的文件都会删掉, 不能恢复。" else "删掉后不能恢复。", danger = true,
         )
-        return
+        null -> Unit
     }
-    var text by remember { mutableStateOf(if (a is Ask.Rename) a.e.name else "") }
-    val title = when (a) {
-        is Ask.Mkdir -> "新建文件夹"
-        is Ask.Rename -> "改名"
-        is Ask.Remove -> "删除 ${a.e.name}?"
-    }
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(title) },
-        text = { if (a is Ask.Remove) Text(if (a.e.dir) "整个文件夹连同里面的文件都会删掉, 不能恢复。" else "删掉后不能恢复。") else Field(text, { text = it }) },
-        confirmButton = { TextButton(onClick = { onOk(text.trim()) }, enabled = a is Ask.Remove || text.isNotBlank()) { Text(if (a is Ask.Remove) "删除" else "确定") } },
-        dismissButton = { TextButton(onClick = onClose) { Text("取消") } },
-    )
 }
 
 @Composable

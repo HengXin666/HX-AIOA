@@ -112,6 +112,7 @@ fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {
     var info by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var sheet by remember { mutableStateOf<BoardSheet?>(null) }
+    var renaming by remember { mutableStateOf<String?>(null) }
     val queue = remember(gw) { CaQuotaQueue({ api.quota(gw, it) }, initial = CaQuotaQueue.restore(gw)) }
     DisposableEffect(queue) { onDispose { CaQuotaQueue.keep(gw, queue) } }
 
@@ -238,7 +239,7 @@ fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {
     val c = Aioa.colors
     val current = gws?.firstOrNull { it.id == gw }
     val account = list?.accounts?.firstOrNull { it.id == picked }
-    val acts = BoardActions(api, gw, scope, context, queue, reload = { scope.launch { loadList() } }, open = { sheet = it }) { id, f ->
+    val acts = BoardActions(api, gw, scope, context, queue, reload = { scope.launch { loadList() } }, open = { sheet = it }, editName = { renaming = it }) { id, f ->
         list = list?.let { l -> l.copy(accounts = l.accounts.map { if (it.id == id) f(it) else it }) }
     }
     val openRun = { r: CaRun -> r.accountId?.let { pick(it, r.projectId) }; info = false }
@@ -286,6 +287,9 @@ fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {
                         AccountGroups(
                             CaListState(l, queue.entries, runs, live), gw, query, onPick = { pick(it.id) }, onMenu = { sheet = BoardSheet.Account(it) },
                             onGroupMenu = { sheet = BoardSheet.Group(it) }, onCollapse = ::collapse,
+                            rename = CaRename(renaming, { renaming = null },
+                                { a, v -> acts.save { api.patchAccount(gw, a.id, name = v); acts.local(a.id) { it.copy(name = v) } } },
+                                { g, v -> acts.save { api.renameGroup(gw, g.id, v) } }),
                         )
                     }
                 }

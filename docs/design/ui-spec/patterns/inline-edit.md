@@ -23,6 +23,8 @@
 - `multiline` (安卓 `singleLine = false`) 与 `allowEmpty`: 群公告这类可多行, 可清空的字段。
 - `placeholder`, `label`, `maxLength` (默认 80), `disabled` / `enabled` (没有权限时只显示)。
 
+`KitNameDialog` 另有 `description` (框里一行说明, 如 "建在 X 下"); 安卓多一个 `initial` (建议的默认名, 如新建 home 库)。
+
 ## 同一套行为
 
 - 进入: 输入框拿到焦点并全选。
@@ -41,7 +43,7 @@
 
 ## 守卫
 
-`pnpm run check:kit` 跑 `tools/check-inline-edit.ts`: 页面里自写 `NameDialog` / `RenameDialog` / `TextAsk` 这类名字对话框, 或弹 "改名" / "重命名" 对话框都报错; 还没迁的旧写法在文件里的 `LEGACY` 表 (注释 `迁移中 #535`), 迁走一处删一行。
+`pnpm run check:kit` 跑 `tools/check-inline-edit.ts`: 页面里自写 `NameDialog` / `RenameDialog` / `TextAsk` 这类名字对话框, 或弹 "改名" / "重命名" 对话框都报错; `LEGACY` 表已清空, 只减不增。
 
 ## 迁移状态
 
@@ -61,6 +63,6 @@ Web:
 
 - [x] 项目名, 工作区名, 域名 (设置页值行原地改, 删掉对应 `TextDialog`)
 - [x] 群名 / 备注名 (群资料 `GiEdit`); 长按 "重命名" 直达群资料, 删掉 `GsDialogs.RenameDialog` 与 `ChatGroupList.NameDialog`; 新建群 / 标签 -> `KitNameDialog`
-- [ ] 云 Agent 账号 / 分组 / 网关改名 (`CaBoardSheets`, `CloudAgentParts.TextAsk`, `CloudAgentManage`)
-- [ ] 网盘改名 (`drive/DriveDialogs`), 终端文件改名 (`term/TermFiles`), `hxoa/HxoaWorkspace.InputDialog`
+- [x] 云 Agent 账号 / 分组改名: 长按菜单 "改名" 让列表那一行就地改 (`CaAccountList` 的 `CaRename`); 网关改名: 管理接入里点名字或铅笔就地改 (`CloudAgentManage`); 新建分组 / 项目对话 -> `KitNameDialog`, 删掉 `CloudAgentParts.TextAsk`
+- [x] 网盘改名 (列表行与格子就地改, `drive/DriveParts` 的 `NodeRename`), 终端文件改名 (`term/TermFiles` 行内); 新建文件夹 / 新建 home 库 -> `KitNameDialog` (带说明与默认名), 删掉 `hxoa/HxoaWorkspace.InputDialog`
 - [ ] 群公告 (`GsDialogs.NoticeDialog`), 发送者改名 (`chat/Senders`), 外接令牌过滤器名 (`ctx/CtxFilters`)

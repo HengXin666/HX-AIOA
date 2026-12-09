@@ -1,6 +1,7 @@
 package com.hengxin.aioa.ui.cloudagent
 
 import com.hengxin.aioa.kit.KitConfirm
+import com.hengxin.aioa.kit.KitInlineEdit
 import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.CardState
 import com.hengxin.aioa.kit.GlassGlyph
@@ -40,7 +41,7 @@ import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.pressable
 import kotlinx.coroutines.launch
 
-// 接入管理 (新增先验证健康与令牌, 改名, 删除, 健康检查) 与 hxoa 联动 (生成本机工作区连接提示); 对照 Web Gateways.tsx, HxoaLink.tsx
+// 接入管理 (新增先验证健康与令牌, 改名 (点名字或铅笔就地改, #535), 删除, 健康检查) 与 hxoa 联动 (生成本机工作区连接提示); 对照 Web Gateways.tsx, HxoaLink.tsx
 private const val NAME_MAX = 40
 private const val LIST_MAX_DP = 360
 private val GW_GLYPH = 36.dp
@@ -69,7 +70,8 @@ internal fun GatewaysDialog(api: CloudAgentApi, onDismiss: () -> Unit, onChanged
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         GlassGlyph("server", if (g.ok) c.success else c.danger, GW_GLYPH)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(g.name, c.text, 15)
+                            KitInlineEdit(g.name, { v -> api.rename(g.id, v); changed() }, editing = renaming?.id == g.id, onEditingChange = { renaming = if (it) g else null },
+                                validate = { if (it.length > NAME_MAX) "最多 $NAME_MAX 个字" else null }, label = "接入名称")
                             Text(g.error ?: g.version ?: g.base, if (g.ok) c.textSecondary else c.danger, 12, maxLines = 2)
                         }
                         IconAction("activity") { scope.launch { runCatching { api.health(g.id) }.onSuccess { v -> toast(if (v != null) "${g.name} 连通 · $v" else "${g.name} 连不上") }.onFailure { toast(it.message ?: "") } } }
@@ -83,18 +85,6 @@ internal fun GatewaysDialog(api: CloudAgentApi, onDismiss: () -> Unit, onChanged
         },
         confirmButton = { TextButton(onDismiss) { Text("完成", c.accent, 14) } },
     )
-    renaming?.let { g ->
-        var name by remember(g.id) { mutableStateOf(g.name) }
-        AlertDialog(
-            onDismissRequest = { renaming = null },
-            title = { Text("改名", c.text, 18) },
-            text = { Field(name, { if (it.length <= NAME_MAX) name = it }) },
-            confirmButton = {
-                TextButton({ scope.launch { runCatching { api.rename(g.id, name.trim()) }.onSuccess { renaming = null; changed() }.onFailure { toast(it.message ?: "") } } }, enabled = name.isNotBlank()) { Text("保存", c.accent, 14) }
-            },
-            dismissButton = { TextButton({ renaming = null }) { Text("取消", c.textSecondary, 14) } },
-        )
-    }
     dropping?.let { g ->
         KitConfirm(
             true, "删除接入 ${g.name}?", { api.remove(g.id); changed() }, { dropping = null },
