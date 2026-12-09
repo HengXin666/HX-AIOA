@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.ctx
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -8,7 +10,9 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CheckItem
@@ -25,7 +29,7 @@ import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.kit.MenuRow
 import com.hengxin.aioa.kit.MetaChevron
 import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.TextDialog
+import com.hengxin.aioa.kit.KitInlineEdit
 import com.hengxin.aioa.proto.CtxFilter
 import com.hengxin.aioa.proto.CtxFilterEngine
 import com.hengxin.aioa.proto.CtxMsg
@@ -39,7 +43,6 @@ private const val PREVIEW_ROOMS = 8
 private const val NAME_LABEL = "名称"
 
 private sealed interface FilterDialog {
-    data object Rename : FilterDialog
     data class Rule(val index: Int) : FilterDialog
     data object Delete : FilterDialog
 }
@@ -61,6 +64,7 @@ fun CtxFilterEditor(
     var err by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<FilterDialog?>(null) }
+    var renaming by remember { mutableStateOf(false) }
     val draft = CtxFilter(id, name.trim(), rules.mapNotNull { it.rule() })
     val bad = rules.firstNotNullOfOrNull { it.problem() }
     val save: () -> Unit = {
@@ -81,7 +85,10 @@ fun CtxFilterEditor(
     }) {
         err?.let { KitNotice(it, KitTone.Danger, title = "没有保存") }
         KitBlock(null) {
-            KitRow(NAME_LABEL, status = name.ifEmpty { "未命名" }, lead = { GlassGlyph(FILTER_ICON) }, end = { MetaChevron() }, onClick = { dialog = FilterDialog.Rename })
+            // 名称就地改 (#535 inline-edit); 改的是草稿, 页头 "保存" 才写服务端
+            if (renaming) KitInlineEdit(name, { name = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), editing = true,
+                onEditingChange = { renaming = it }, label = NAME_LABEL, placeholder = "如 不给外人看的")
+            else KitRow(NAME_LABEL, status = name.ifEmpty { "未命名" }, lead = { GlassGlyph(FILTER_ICON) }, end = { MetaChevron() }, onClick = { renaming = true })
         }
         KitBlock("规则", icon = FILTER_ICON, count = rules.size, action = "添加", onAction = { rules.add(RuleDraft()); dialog = FilterDialog.Rule(rules.lastIndex) }) {
             if (rules.isEmpty()) KitQuiet("还没有规则, 什么都不过滤", icon = FILTER_ICON)
@@ -98,7 +105,6 @@ fun CtxFilterEditor(
         }
     }
     when (val d = dialog) {
-        FilterDialog.Rename -> TextDialog(true, NAME_LABEL, name, { name = it.trim() }, { dialog = null }, label = NAME_LABEL, placeholder = "如 不给外人看的")
         is FilterDialog.Rule -> rules.getOrNull(d.index)?.let { r ->
             RuleSheet(d.index + 1, r, { rules[d.index] = it }, { rules.removeAt(d.index); dialog = null }) { dialog = null }
         }

@@ -1,14 +1,12 @@
 import { PATH_CHAT_AGENT, type ChatAgent } from "@hx-aioa/protocol";
-import { Input } from "@hx/ui/ui/input";
 import { Label } from "@hx/ui/ui/label";
 import { Switch } from "@hx/ui/ui/switch";
 import { Check, CircleAlert, LoaderCircle } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api, fill } from "../../../core/auth";
 import { chats, titleOf } from "../../../core/chats";
+import { KitInlineEdit } from "../../kit";
 
-// 名字停手这么久就保存 (失焦, 回车立即保存)
-const NAME_IDLE_MS = 700;
 type Save = { state: "idle" | "saving" | "saved" | "failed"; msg?: string };
 
 /** 每一项改了就存 (#201), 没有 "保存" 按钮; 状态在右上角。 */
@@ -50,41 +48,6 @@ export function SaveState({ save }: { save: Save }) {
   );
 }
 
-function NameField({ value, onSave }: { value: string; onSave: (v: string) => void }) {
-  const [draft, setDraft] = useState(value);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const focused = useRef(false);
-  // 别的设备改了名字: 没在输入时跟上
-  useEffect(() => {
-    if (!focused.current) setDraft(value);
-  }, [value]);
-  const commit = (v: string) => {
-    clearTimeout(timer.current);
-    const t = v.trim();
-    if (t && t !== value) onSave(t);
-  };
-  return (
-    <Input
-      value={draft}
-      maxLength={64}
-      aria-label="名字"
-      onFocus={() => (focused.current = true)}
-      onBlur={() => {
-        focused.current = false;
-        commit(draft);
-        if (!draft.trim()) setDraft(value);
-      }}
-      onKeyDown={(e) => e.key === "Enter" && commit(draft)}
-      onChange={(e) => {
-        const v = e.target.value;
-        setDraft(v);
-        clearTimeout(timer.current);
-        timer.current = setTimeout(() => commit(v), NAME_IDLE_MS);
-      }}
-    />
-  );
-}
-
 function Line({ k, children, sub }: { k: string; children: ReactNode; sub?: string }) {
   return (
     <div className="flex flex-col gap-1.5 px-3 py-2.5 sm:flex-row sm:items-start sm:gap-3">
@@ -110,8 +73,8 @@ export function AgentBasics({ channel, a, patch }: { channel: string; a: ChatAge
   };
   return (
     <div className="flex flex-col divide-y divide-border/60 rounded-xl border border-border bg-card/40">
-      <Line k="名字" sub="就是它在群里发言的名字; 改名后它下次拉指令时自动换上。">
-        <NameField value={a.name} onSave={(name) => patch({ name })} />
+      <Line k="名字" sub="点名字就地改; 就是它在群里发言的名字, 改名后它下次拉指令时自动换上。">
+        <KitInlineEdit value={a.name} label="名字" maxLength={64} onSave={(name) => patch({ name })} className="pt-1.5 text-sm" />
       </Line>
       <Line k="可读的群" sub="它总能往本群发消息; 打开的群它才读得到。本群一般要开, 不然它看不到你说的话。改了马上生效, 密钥不变。">
         <div className="flex max-h-44 flex-col gap-1.5 overflow-y-auto rounded-md border border-border p-2">
