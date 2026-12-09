@@ -21,6 +21,7 @@ import { useLayout, useUser } from "./hooks";
 import { useLoc } from "./router";
 import { PluginExtHost } from "../ui/PluginExtHost";
 import { ShareSheetHost } from "../ui/share/ShareSheet";
+import { KitImagePicker } from "../ui/kit/image-picker";
 
 // 手机浏览器只开放终端页 (#126) 与 Docker 页 (#206): 其余页面仍给 App 下载页
 const TermPage = lazy(() => import("../ui/term/TermPage"));
@@ -77,7 +78,7 @@ export function App() {
     );
   }
   return (
-    <>
+    <KitImagePicker>
       {!user ? (
         <Login />
       ) : termOnly ? (
@@ -98,6 +99,6 @@ export function App() {
       {user && !termOnly && <PluginExtHost />}
       {user && !termOnly && <ShareSheetHost />}
       <KitToaster />
-    </>
+    </KitImagePicker>
   );
 }

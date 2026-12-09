@@ -5,7 +5,8 @@ import { join } from "node:path";
 // 由 pnpm run check:kit 调用; --self-test 用埋好的正反例自测守卫本身。
 const WEB_SCOPE = "client/web/src";
 const ANDROID_SCOPE = "client/android/app/src";
-export const OVERLAY_FILES = ["client/web/src/ui/kit/overlay.tsx"];
+// 看图是整页叠加, 迁进 KitOverlay 的整页形态是下一期 (overlay-nav.md), 先把 Kit 自己的看图件算作叠加层本身
+export const OVERLAY_FILES = ["client/web/src/ui/kit/overlay.tsx", "client/web/src/ui/kit/image-viewer.tsx"];
 // 迁移中 #535: 迁到 KitOverlay 后删掉对应行; 只许删行或调小, 新文件不收
 export const LEGACY: Record<string, number> = {
   "client/android/app/src/main/java/com/hengxin/aioa/ui/agents/AgentAccessUi.kt": 1,
@@ -30,14 +31,11 @@ export const LEGACY: Record<string, number> = {
   "client/web/src/ui/agent/gui/ScriptEditor.tsx": 1,
   "client/web/src/ui/agent/gui/settings/ClientGuide.tsx": 1,
   "client/web/src/ui/chat/AgentPage.tsx": 1,
-  "client/web/src/ui/chat/AvatarEdit.tsx": 1,
   "client/web/src/ui/chat/Favorites.tsx": 1,
-  "client/web/src/ui/chat/info/avatar.tsx": 1,
   "client/web/src/ui/chat-list/dialogs.tsx": 1,
   "client/web/src/ui/chat/SenderEdit.tsx": 1,
   "client/web/src/ui/cloudagent/CloudAgentSpace.tsx": 1,
   "client/web/src/ui/cloudagent/Gateways.tsx": 1,
-  "client/web/src/ui/cloudagent/ImageViewer.tsx": 1,
   "client/web/src/ui/drive/DriveDialogs.tsx": 1,
   "client/web/src/ui/drive/DriveGrants.tsx": 1,
   "client/web/src/ui/drive/Preview.tsx": 1,

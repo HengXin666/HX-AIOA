@@ -9,11 +9,6 @@ const ANDROID_SCOPE = "client/android/app/src";
 export const PICKER_FILES = ["client/web/src/ui/kit/image-picker.tsx", "client/android/app/src/main/java/com/hengxin/aioa/ui/ImagePickerHost.kt"];
 // 迁移中 #535: 第 2 期把这些迁到 KitImagePicker / KitAvatarEdit 后删掉对应行; 只许删行或调小, 处数变少要同步调小, 新文件不收
 export const LEGACY: Record<string, number> = {
-  "client/web/src/ui/me/Account.tsx": 1,
-  "client/web/src/ui/shell/IconPicker.tsx": 1,
-  "client/web/src/ui/chat/AvatarEdit.tsx": 2,
-  "client/web/src/ui/chat/info/avatar.tsx": 2,
-  "client/web/src/ui/chat/Attach.tsx": 1,
   "client/android/app/src/main/java/com/hengxin/aioa/ui/chat/AvatarCropper.kt": 1,
   "client/android/app/src/main/java/com/hengxin/aioa/ui/chat/GroupRoomPage.kt": 2,
   "client/android/app/src/main/java/com/hengxin/aioa/ui/settings/Wallpapers.kt": 1,

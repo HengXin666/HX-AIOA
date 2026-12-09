@@ -16,7 +16,7 @@ import { createWorkspace } from "../project/api";
 import { NewProject } from "../project/NewProject";
 import { JOIN_PROJECT_TITLE, JoinProjectDialog } from "../project/ProjectInvite";
 import { openProjectSettings, openWorkspaceSettings } from "../project/routes";
-import { ProjectFace } from "../shell/PlaceFace";
+import { ProjectFace, ProjectFaceEdit } from "../shell/PlaceFace";
 import { KitChips, KitNameDialog } from "../kit";
 
 // 项目切换 (#347, 对照安卓 D3 #309): 只列两层 工作区 → 项目, 点项目 = 进入; 弹层里不展开域和群, 星标只打在项目上, 工作区只做分组。
@@ -47,7 +47,7 @@ export function ProjectSwitch({ defaultOpen = false }: { defaultOpen?: boolean }
   const cur = current === DM_PROJECT_ID ? undefined : findProject(view, current);
   const ws = cur && view.workspaces.find((w) => w.id === cur.workspace);
   const elsewhere = [...badges].some(([id, b]) => id !== current && b.alerts > 0);
-  const face = cur ? <ProjectFace p={cur} size={28} /> : <MessageCircle className="size-5 shrink-0 text-muted-foreground" />;
+  const face = cur ? <ProjectFaceEdit p={cur} size={28} /> : <MessageCircle className="size-5 shrink-0 text-muted-foreground" />;
   if (tree && !open)
     return (
       <span className="flex min-w-0 items-center gap-2 px-2 py-1" data-project-title>
@@ -60,10 +60,11 @@ export function ProjectSwitch({ defaultOpen = false }: { defaultOpen?: boolean }
     );
   return (
     <>
+      <span className="flex min-w-0 items-center gap-0.5 pl-2">
+      {face}
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button variant="ghost" className="h-auto min-w-0 justify-start gap-1.5 px-2 py-1" aria-label="切换项目" title="切换项目">
-            {face}
             <span className="flex min-w-0 flex-col items-start leading-tight">
               <span className="max-w-44 truncate text-base font-semibold text-foreground">{cur?.name ?? DM_PROJECT_NAME}</span>
               <span className="max-w-44 truncate text-[11px] font-normal text-muted-foreground">{ws?.name ?? "单聊"}</span>
@@ -94,6 +95,7 @@ export function ProjectSwitch({ defaultOpen = false }: { defaultOpen?: boolean }
           />
         </PopoverContent>
       </Popover>
+      </span>
       <NewProject open={creating} onOpenChange={setCreating} workspace={cur?.workspace} />
       <JoinProjectDialog open={joining} onOpenChange={setJoining} />
       <KitNameDialog
