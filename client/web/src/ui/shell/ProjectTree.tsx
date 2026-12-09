@@ -12,7 +12,7 @@ import {
   SidebarMenuItem,
   SidebarMenuSub,
 } from "@hx/ui/ui/sidebar";
-import { Building2, ChevronDown, ChevronRight, Ellipsis, KeyRound, MessageCircle, Palette, Plus, Settings, Star, StarOff } from "lucide-react";
+import { Building2, ChevronDown, ChevronRight, Ellipsis, ImagePlus, KeyRound, MessageCircle, Plus, Settings, Star, StarOff } from "lucide-react";
 import { useMemo, useState, type MouseEvent } from "react";
 import { useChats, useUser } from "../../app/hooks";
 import { nav } from "../../app/router";
@@ -26,7 +26,8 @@ import { NameDialog } from "../project/parts";
 import { JOIN_PROJECT_TITLE, JoinProjectDialog } from "../project/ProjectInvite";
 import { openProjectSettings, openWorkspaceSettings } from "../project/routes";
 import { projectActivity, TOP_PROJECTS, treeSections } from "./project-tree";
-import { PlaceIconPicker, ProjectFace, projectTarget, WorkspaceFace, workspaceTarget, type PlaceTarget } from "./PlaceFace";
+import { useChangeFace } from "./change-face";
+import { ProjectFace, WorkspaceFace } from "./PlaceFace";
 
 // 侧栏项目树: 工作区 → 项目平铺在左栏, 点一下就进入; 每个工作区只露星标 + 当前 + 最近活跃的几个, "更多" 展开全部。
 // 右键行或点 ⋯ 出同一份菜单 (星标, 项目设置 / 工作区设置); 收成图标栏时整组藏起, 由消息列表页头的切换弹层兜底
@@ -65,7 +66,7 @@ export function ProjectTree() {
   const [creating, setCreating] = useState<string | undefined | null>(null);
   const [addingWs, setAddingWs] = useState(false);
   const [joining, setJoining] = useState(false);
-  const [faceOf, setFaceOf] = useState<PlaceTarget | null>(null);
+  const changeFace = useChangeFace();
   const stars = starredProjects(view);
   const activity = useMemo(() => projectActivity(metas, (c) => projectKeyOf(view, c.channel), (c) => last[c.channel]?.ts ?? c.updated), [metas, version, view]);
   const sections = useMemo(() => treeSections(workspaceTree(view), stars, current, activity, more).filter((s) => s.total || s.workspace.manage), [view, stars, current, activity, more]);
@@ -78,13 +79,13 @@ export function ProjectTree() {
     stars.has(p.id)
       ? { label: "取消星标", icon: StarOff, onSelect: () => void projects.toggleStar(p.id) }
       : { label: "星标", icon: Star, onSelect: () => void projects.toggleStar(p.id) },
-    { label: "换图标", icon: Palette, onSelect: () => setFaceOf(projectTarget(p)), hidden: !p.manage },
+    { label: "更换头像", icon: ImagePlus, onSelect: () => changeFace({ kind: "project", id: p.id }), hidden: !p.manage },
     { label: "项目设置", icon: Settings, onSelect: () => openProjectSettings(p.id), hidden: !p.manage },
   ];
   const wsMenu = (w: WorkspaceView): MenuItem[] => [
     { title: w.name },
     { label: "在这里新建项目", icon: Plus, onSelect: () => setCreating(w.id), hidden: w.create === "no" },
-    { label: "换图标", icon: Palette, onSelect: () => setFaceOf(workspaceTarget(w)), hidden: !w.manage },
+    { label: "更换头像", icon: ImagePlus, onSelect: () => changeFace({ kind: "workspace", id: w.id }), hidden: !w.manage },
     { label: "工作区设置", icon: Settings, onSelect: () => openWorkspaceSettings(w.id), hidden: !w.manage },
   ];
   const addMenu = (): MenuItem[] => [
@@ -148,9 +149,6 @@ export function ProjectTree() {
         </SidebarMenu>
       </SidebarGroupContent>
       {menu.node}
-      {faceOf && (
-        <PlaceIconPicker target={faceOf} onClose={() => setFaceOf(null)} />
-      )}
       <JoinProjectDialog open={joining} onOpenChange={setJoining} />
       <NewProject open={creating !== null} onOpenChange={(o) => !o && setCreating(null)} workspace={creating ?? undefined} />
       <NameDialog

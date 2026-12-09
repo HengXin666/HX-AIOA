@@ -10,11 +10,10 @@ import { hubBlob, MEDIA_GONE } from "../../core/hubmedia";
 import { fullTime, useChatTimeAbsolute } from "../../core/plugin-ext";
 import { shortTime } from "../ChatList";
 import { CHAT_AVATAR_PX, ChatRow, type RowAction } from "../chat-view";
-import { MediaLink, richText, sizeText } from "../MessageParts";
+import { MediaLink, MediaViewer, richText, sizeText } from "../MessageParts";
 import { PersonAvatar } from "../people/PersonAvatar";
 import { AccountAvatar } from "./Avatar";
 import type { CaRow } from "./chatRows";
-import { ImageViewer } from "./ImageViewer";
 
 const TOOL_STATUS: Record<"running" | "done" | "error", ToolStatus> = { running: "running", done: "success", error: "error" };
 
@@ -74,7 +73,7 @@ function Media({ x }: { x: CloudMedia }) {
       <span className="contents" onClickCapture={onClick}>
         {link}
       </span>
-      {view && <ImageViewer url={x.url} name={name} onClose={() => setView(false)} />}
+      {view && <MediaViewer url={x.url} name={name} onClose={() => setView(false)} />}
     </>
   );
 }

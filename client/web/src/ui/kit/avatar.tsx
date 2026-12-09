@@ -78,6 +78,13 @@ function partsOf(icon?: string | null): IconParts {
   return { glyph: icon };
 }
 
+/** 头像现在画的那张图 (看大图用): 自选图或账号头像的地址, 外站图; 只有图形兜底时给 null。 */
+export function useFaceSrc(who: Face): string | null {
+  const parts = partsOf(who.kind === "place" ? who.icon : null);
+  const id = ("photo" in who ? who.photo : null) || parts.id || undefined;
+  return useAvatar(id) ?? (who.kind === "other" ? (who.src ?? null) : null);
+}
+
 function brandFor(agent: ClientLike | string | true, name: string): BrandId | null {
   return brandOf(agent === true ? name : agent) ?? (agent === true ? null : brandOf(name));
 }

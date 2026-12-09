@@ -7,7 +7,8 @@ import { nav } from "../../../app/router";
 import { chats, titleOf } from "../../../core/chats";
 import { CLOUD_AGENT_LABEL, TXT_LOADING } from "../../../core/constants";
 import { useChatBots } from "../../../core/ctx";
-import { KitAvatar, KitBlock } from "../../kit";
+import { saveFace } from "../../../core/face-save";
+import { KitAvatarEdit, KitBlock } from "../../kit";
 import { PersonAvatar } from "../../people/PersonAvatar";
 import { PageHeader } from "../../kit/Panes";
 import { SettingRow, SettingsGroup } from "../../project/parts";
@@ -16,7 +17,6 @@ import { NotifyRow } from "../NotifyRow";
 import { usePlaceLine } from "../ProfileParts";
 import { AddMenu } from "../connect/AddMenu";
 import { AgentsPage, ExtPage } from "./agents";
-import { GroupAvatar } from "./avatar";
 import { FilesPage, useGroupFiles } from "./files";
 import { SearchPage } from "./search";
 import { MailPrefsPage } from "../mail/MailPrefsPage";
@@ -35,9 +35,13 @@ function Hero({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
   return (
     <Card className="py-5">
       <CardContent className="flex items-center gap-4 px-5">
-        <GroupAvatar channel={ch} edit={canEditProfile(who) && who.room}>
-          <KitAvatar face={{ kind: "chat", channel: meta.channel, photo: meta.avatar }} name={titleOf(meta)} size="lg" />
-        </GroupAvatar>
+        <KitAvatarEdit
+          face={{ kind: "chat", channel: meta.channel, photo: meta.avatar }}
+          name={titleOf(meta)}
+          label="群头像"
+          size="lg"
+          onSave={canEditProfile(who) && who.room ? (img) => saveFace({ kind: "group", channel: ch }, img) : undefined}
+        />
         <div className="min-w-0 flex-1">
           <p className="truncate text-lg font-semibold text-foreground">{titleOf(meta)}</p>
           <p className="truncate text-xs text-muted-foreground">{line}</p>

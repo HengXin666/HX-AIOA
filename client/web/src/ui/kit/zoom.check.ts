@@ -1,4 +1,4 @@
-// 云 Agent 图片查看器缩放自测: node --import tsx client/web/src/ui/cloudagent/zoom.check.ts (不进应用包)
+// KitImageViewer 缩放自测: node --import tsx client/web/src/ui/kit/zoom.check.ts (不进应用包)
 import { doubleTap, FIT, ZOOM_MAX, zoomTo } from "./zoom";
 
 let n = 0;
@@ -12,4 +12,4 @@ eq(zoomTo(FIT, 99).s, ZOOM_MAX, "上限");
 eq(zoomTo({ s: 2, x: 30, y: 40 }, 0.5), FIT, "缩回 1 倍归位");
 eq(doubleTap(FIT, 0, 0).s, 2.5, "双击放大");
 eq(doubleTap({ s: 2.5, x: 9, y: 9 }, 0, 0), FIT, "再双击复原");
-console.log(`图片查看器缩放自测通过 (${n} 项)`);
+console.log(`KitImageViewer 缩放自测通过 (${n} 项)`);

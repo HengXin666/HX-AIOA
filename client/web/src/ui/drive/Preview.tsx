@@ -14,6 +14,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { cacheable, load, saveAs } from "../../core/blobcache";
 import { linkOf } from "../../core/drive";
+import { KitImageViewer } from "../kit";
 import { sizeText } from "../MessageParts";
 import { err } from "./DriveDialogs";
 
@@ -91,6 +92,8 @@ export function Preview({
       </span>
     </div>
   );
+  if (node && kind === "image")
+    return <KitImageViewer open images={[{ src: src ?? undefined, alt: node.name }]} onClose={onClose} actions={[{ label: local ? "下载 (本机缓存)" : "下载", icon: <Download />, onSelect: download }]} />;
   return (
     <Dialog open={Boolean(node)} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="w-[min(92vw,1100px)] max-w-none sm:max-w-none">
@@ -113,12 +116,6 @@ export function Preview({
           kind === "other" ? null : (
             wait
           )
-        ) : kind === "image" ? (
-          <img
-            src={src}
-            alt={node?.name}
-            className="max-h-[72vh] w-full rounded-lg object-contain"
-          />
         ) : kind === "video" ? (
           <video
             src={src}

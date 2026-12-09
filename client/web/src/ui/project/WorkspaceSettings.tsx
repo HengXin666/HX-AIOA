@@ -11,6 +11,7 @@ import { usePeopleIndex } from "./names";
 import { errText, MenuRow, MoreMenu, NameDialog, PageError, SettingRow, SettingsGroup } from "./parts";
 import { MemberGroup, type MemberApi } from "./ProjectMembers";
 import { closeSettings } from "./routes";
+import { WorkspaceFaceEdit } from "../shell/PlaceFace";
 
 // 工作区设置 (#348, #393 起在消息栏详情区 #/chat/_ws/<id>, 从切换器的工作区头打开): 名称 (主人), 谁能新建项目 (新手村不给改), 成员, 待审批项目 (通过 / 驳回), 底部删除工作区 (主人); 入口只看 WorkspaceView.manage
 const NOVICE_NOTE = "新手村谁都不能新建项目, 不能改";
@@ -52,6 +53,7 @@ function Settings({ ws, owner, pending }: { ws: WorkspaceView; owner: boolean; p
       <PageError text={err} />
       <SettingsGroup title={ws.name} icon={<Building2 />} hint={ws.builtin ? "内置工作区, 所有账号都在" : undefined}>
         <SettingRow title="名称" value={<span className="text-sm text-muted-foreground">{ws.name}</span>} onOpen={owner && !ws.builtin ? () => setRenaming(true) : undefined} />
+        <SettingRow title="头像" sub={ws.icon ? "点开看大图, 长按更换" : "还没设, 点头像设置"} value={<WorkspaceFaceEdit ws={ws} size="lg" />} />
         <MenuRow<CreateProjectMode> title="谁能新建项目" value={ws.createProject ?? "none"} choices={modeChoices} disabled={!editable} note={ws.builtin ? NOVICE_NOTE : undefined} onPick={(createProject) => run(patchWorkspace(ws.id, { createProject }))} />
       </SettingsGroup>
       <MemberGroup title="成员" roles={WORKSPACE_ROLES} api={memberApi} removable={!ws.builtin} pickerTitle={`添加成员到 ${ws.name}`} removeNote="移出后看不到只对本工作区可见的项目。" onError={setErr} />

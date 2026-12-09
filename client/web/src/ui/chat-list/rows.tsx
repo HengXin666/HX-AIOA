@@ -10,6 +10,8 @@ import { tagsOf, toggleTag, useChatOrg } from "../../core/chat-org";
 import { useNotifyAll, type NotifyView } from "../../core/notify";
 import { shortTime } from "../ChatList";
 import { KitAvatar } from "../kit";
+import { projects } from "../../core/projects";
+import { useChangeFace } from "../shell/change-face";
 import { DomainFace } from "../shell/PlaceFace";
 import type { ListDialog } from "./dialogs";
 import { NotifyIcon, NotifySub } from "./notify-menu";
@@ -165,6 +167,7 @@ const unreadOf = (rows: readonly ChatMeta[], nv: NotifyView, muted: boolean) =>
 
 /** 域一行 (项目里的分组): 点开就地列出其下的群; 右键出域的提醒三态 (作用于跟随它的群) 与 "在此域新建群"。 */
 export function DomainRow({ domain, rows, expanded, toggle, children, ctx }: { domain: DomainView; rows: readonly ChatMeta[]; expanded: boolean; toggle: () => void; children: ReactNode; ctx: RowCtx }) {
+  const changeFace = useChangeFace();
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const all = useNotifyAll();
   const mode = effectiveNotify(undefined, domain.notify, all);
@@ -212,9 +215,9 @@ export function DomainRow({ domain, rows, expanded, toggle, children, ctx }: { d
               </DropdownMenuItem>
             )}
             {ctx.manage && (
-              <DropdownMenuItem onSelect={() => ctx.onDialog({ kind: "domainFace", domain })}>
+              <DropdownMenuItem onSelect={() => changeFace({ kind: "domain", project: projects.snapshot().current, id: domain.id })}>
                 <ImagePlus />
-                换头像
+                更换头像
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>
