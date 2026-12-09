@@ -1,6 +1,7 @@
 package com.hengxin.aioa.ui.chat
 
 import android.net.Uri
+import com.hengxin.aioa.ui.toAttachment
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -167,7 +168,9 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         room.draft = d + (if (d.isEmpty() || d.endsWith(" ")) "" else " ") + "@${t.label} "
         if (composer.picked.none { it.token == t.token }) composer.picked.add(t)
     }
-    val photo = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> uri?.let { sendFile(g, room, gr, it) } }
+    // 文件走系统文档选择器; 图片走 KitImagePicker (#535: 可多选, 预览里可裁剪, 压到长边 2048), 写进附件目录再按文件发
+    val file = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { sendFile(g, room, gr, it) } }
+    val pickImages = com.hengxin.aioa.kit.rememberKitImagePicker()
     // 拍照期间进程可能被回收 (#139): Uri 存进 saved state, 回来还认得这张照片
     var shot by rememberSaveable { mutableStateOf<Uri?>(null) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> shot?.takeIf { ok }?.let { g.sendFile(it, "") } }
@@ -202,14 +205,26 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         mention = if (dm) null else ({ if (!room.draft.endsWith("@")) room.draft = room.draft + (if (room.draft.isEmpty() || room.draft.endsWith(" ")) "@" else " @") }),
         unreadAbove = { reachUnread(scope, g, gr) },
         extras = listOf(
-            ChatAction("image", "图片") { photo.launch("image/*") },
+            ChatAction("image", "图片") {
+                scope.launch {
+                    val imgs = try {
+                        pickImages(com.hengxin.aioa.kit.KitPickOptions(com.hengxin.aioa.kit.KitCrop.Optional, multiple = true))
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Capsule.show("没发出去: ${e.message ?: "读不了这张图片"}")
+                        emptyList()
+                    }
+                    imgs.forEach { img -> sendFile(g, room, gr, withContext(Dispatchers.IO) { img.toAttachment(context) }) }
+                }
+            },
             ChatAction("camera", "拍照") {
                 val d = File(context.filesDir, Photos.DIR).apply { mkdirs() }
                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", File(d, "${Photos.PREFIX}${System.currentTimeMillis()}.jpg"))
                 shot = uri
                 runCatching { camera.launch(uri) }.onFailure { Capsule.show("没有可用的相机") }
             },
-            ChatAction("folder", "文件") { photo.launch("*/*") },
+            ChatAction("folder", "文件") { file.launch(arrayOf("*/*")) },
         ),
     )
     val live = if (model.online) g.presence.line(open, now) else null

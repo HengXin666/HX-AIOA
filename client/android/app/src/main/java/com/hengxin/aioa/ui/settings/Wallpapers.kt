@@ -2,12 +2,7 @@ package com.hengxin.aioa.ui.settings
 
 import com.hengxin.aioa.kit.page
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,6 +31,10 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.R
 import com.hengxin.aioa.config.AppearancePrefs
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.KitCrop
+import com.hengxin.aioa.kit.KitPickOptions
+import com.hengxin.aioa.kit.rememberKitImagePicker
 import com.hengxin.aioa.kit.liuliDefaultWallpaper
 import androidx.compose.runtime.remember
 import com.hengxin.aioa.kit.Chip
@@ -67,8 +66,6 @@ object Wallpapers {
         Preset("ember", "熔金", R.drawable.wall_ember),
     )
     private const val CUSTOM_FILE = "wallpaper.jpg"
-    private const val MAX_EDGE = 1600
-    private const val JPEG_QUALITY = 88
 
     fun customFile(context: Context) = File(context.filesDir, CUSTOM_FILE)
 
@@ -77,21 +74,6 @@ object Wallpapers {
         CUSTOM -> customFile(context).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }
         else -> PRESETS.firstOrNull { it.id == id }?.let { BitmapFactory.decodeResource(context.resources, it.res) }
     }?.asImageBitmap()
-
-    /** 把相册里的图缩到长边 1600 存进本机; 失败返回 false。 */
-    fun importCustom(context: Context, uri: Uri): Boolean = runCatching {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_EDGE) sample *= 2
-        val raw = context.contentResolver.openInputStream(uri)?.use {
-            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
-        } ?: return false
-        val k = MAX_EDGE.toFloat() / maxOf(raw.width, raw.height)
-        val bmp = if (k < 1f) Bitmap.createScaledBitmap(raw, (raw.width * k).toInt(), (raw.height * k).toInt(), true) else raw
-        customFile(context).outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
-        true
-    }.getOrDefault(false)
 }
 
 /** 按外观设置读出壁纸 (后台解码); 选 "无" 时为 null。 */
@@ -119,10 +101,20 @@ private val THUMB_R = 14.dp
 fun WallpaperSection(prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val pick = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch {
-            val ok = withContext(Dispatchers.IO) { Wallpapers.importCustom(context, uri) }
-            if (ok) setPrefs(prefs.copy(wallpaper = Wallpapers.CUSTOM))
+    // #535: 相册选图走 KitImagePicker, 按屏幕宽高比必裁, 长边 2160 以内
+    val pickImage = rememberKitImagePicker()
+    val pick: () -> Unit = {
+        scope.launch {
+            val img = try {
+                pickImage(KitPickOptions(KitCrop.Screen)).firstOrNull()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Capsule.show("没换成: ${e.message ?: "读不了这张图片"}")
+                null
+            } ?: return@launch
+            withContext(Dispatchers.IO) { Wallpapers.customFile(context).writeBytes(img.bytes) }
+            setPrefs(prefs.copy(wallpaper = Wallpapers.CUSTOM))
         }
     }
     val customImage by produceState<ImageBitmap?>(null, prefs.wallpaper) {
@@ -147,7 +139,7 @@ fun WallpaperSection(prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit
                     Image(img, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 }
             }
-            Thumb("相册", false, { pick.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }) {
+            Thumb("相册", false, pick) {
                 Box(Modifier.fillMaxSize().background(Aioa.colors.surfaceAlt), contentAlignment = Alignment.Center) { Icon("plus", Aioa.colors.textSecondary, 22.dp) }
             }
         }

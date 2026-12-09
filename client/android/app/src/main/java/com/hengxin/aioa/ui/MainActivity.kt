@@ -101,8 +101,8 @@ class MainActivity : ComponentActivity() {
             AioaTheme(appearance) { CompositionLocalProvider(LocalReduceMotion provides rememberReduceMotion()) { WallpaperHost(wall) {
                 SystemBars(appearance.dark)
                 AioaMaterial(appearance.dark) {
-                    // 文本里的链接 (Markdown 等) 也进内置浏览器
-                    CompositionLocalProvider(LocalUriHandler provides uriHandler) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) {
+                    // 文本里的链接 (Markdown 等) 也进内置浏览器; 选图 (#535) 根上挂一次
+                    ImagePickerRoot { CompositionLocalProvider(LocalUriHandler provides uriHandler) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) {
                         if (!chat.configured) {
                             // 首次配置保存后进入主界面; 之后的修改都在 "我的" 里
                             SettingsScreen(settings, joinCode) {
@@ -121,7 +121,7 @@ class MainActivity : ComponentActivity() {
                         notes?.let { NotesSheet(it, ::closeNotes) } ?: ready?.let { r ->
                             ReadySheet(r, { AutoUpdate.install(this@MainActivity) }, AutoUpdate::dismiss)
                         }
-                    } }
+                    } } }
                 }
             } } }
         }

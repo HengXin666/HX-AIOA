@@ -57,7 +57,7 @@ HX-KTUI 是 HX-UI 的 Compose 对应物: 名字, 变体, 尺寸, 语义与 HX-UI
 | Empty | components | `StateBody` (States.kt), `KitQuiet` | 有 | - | `StateBody` 已含空 / 错 / 加载 / 过期 |
 | Field | components | `Field` (Field.kt), `KitForm` | 有 | - | 标签在上 + 错误在下, 与 HX-UI Field 同义 |
 | HoverCard | components | 无 | 不适用 | - | 无 hover; 需要时用 Popover |
-| ImageCropper | components | `app:chat/AvatarCropper.kt` (private) | 部分 | P1 | 只裁头像且私有; 见 3.6 |
+| ImageCropper | components | `kit:KitImageCrop.kt` (`KitImagePicker` 的裁剪页, #535) | 有 | - | 头像 1:1 圆 / 壁纸按屏幕 / 消息图换比例, 旋转, 双击复位 |
 | Input | components | `Field` (单行) | 部分 | P0 | `HxInputSize` (sm/default/lg) 未实现, `Field` 固定 48 高; App 19 个文件 33 处 `OutlinedTextField` 待迁 (#230)。Web 43 |
 | Item | components | `HomeRow` + `ListGroup` (HomeBlocks.kt), `KitRow` / `KitRowGroup` | 有 | - | 名字不同; 加 `HxItem` 别名即可 |
 | Kbd | components | 无 (终端快捷键行是 App 私有 `app:ChatComposer.kt` `Key` 一类) | 不适用 | P3 | 手机无键盘提示; 终端快捷键行另算 |

@@ -22,7 +22,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.KitAvatarEdit
 import com.hengxin.aioa.kit.KitEntityHead
+import com.hengxin.aioa.kit.KitPicked
 import com.hengxin.aioa.kit.KitEntitySize
 import com.hengxin.aioa.kit.LiveDot
 import com.hengxin.aioa.kit.SectionTitle
@@ -32,14 +34,13 @@ import com.hengxin.aioa.kit.hxPalette
 import com.hengxin.aioa.kit.pointerTap
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.chat.AvatarJob
-import com.hengxin.aioa.ui.chat.GroupAvatar
+import com.hengxin.aioa.ui.chat.rememberGroupFace
 import com.hengxin.aioa.ui.chat.PersonFace
-import com.hengxin.aioa.ui.chat.PlaceAvatar
+import com.hengxin.aioa.ui.chat.rememberPlaceFace
 import com.hengxin.aioa.ui.chat.groupPlace
 import com.hengxin.aioa.ui.chat.ChatMeta
 import com.hengxin.aioa.ui.chat.RoomApi
 import com.hengxin.aioa.ui.chat.RoomMember
-import com.hengxin.aioa.ui.chat.UploadingAvatar
 import com.hengxin.aioa.ui.chat.digestLabel
 import com.hengxin.aioa.ui.chat.PeopleOnline
 import com.hengxin.aioa.ui.chat.roleLabel
@@ -58,19 +59,22 @@ fun viewLabel(meta: ChatMeta?): String = when {
 /** 头部: 头像 (可换), 名字, channel, 域 / 群类型标签; 同微信 / Telegram 群信息顶部不放计数, 人数在下面的群成员 (#506)。 */
 @Composable
 internal fun GroupHead(
-    model: ChatModel, group: String, meta: ChatMeta?, job: AvatarJob?, canAvatar: Boolean, pickAvatar: () -> Unit, modifier: Modifier,
+    model: ChatModel, group: String, meta: ChatMeta?, job: AvatarJob?, onAvatar: (suspend (KitPicked) -> Unit)?, modifier: Modifier,
 ) {
     val pal = hxPalette()
     val dm = meta?.isDm == true
     val big = KitEntitySize.Page.face
     val place = if (dm) null else model.projects.view.collectAsState().value.placeLabel(group)
-    KitEntityHead(meta?.title ?: group, modifier, sub = if (canAvatar) "$group · 点头像更换" else group, size = KitEntitySize.Page, tags = {
+    KitEntityHead(meta?.title ?: group, modifier, sub = if (onAvatar != null) "$group · 长按头像更换" else group, size = KitEntitySize.Page, tags = {
         if (dm) SoftTag("单聊", pal.chart3)
         place?.let { SoftTag(it, pal.chart2) }
         digestLabel(meta?.digest)?.let { SoftTag(it, pal.chart3) }
         if (meta?.isFeed == true || meta?.isMail == true) SoftTag(viewLabel(meta), pal.chart4)
     }) {
-        UploadingAvatar(job, big, Modifier.pointerTap { if (canAvatar) pickAvatar() }) { groupPlace(group)?.let { PlaceAvatar(it, group, job?.done ?: meta?.avatar, big) } ?: GroupAvatar(group, meta, big) }
+        // #535: 点开看大图, 能改时长按更换 (KitAvatarEdit, 必经 1:1 圆形裁剪); 上传在应用级续传, 回到页面接着看进度
+        val kind = groupPlace(group)
+        val face = if (kind != null) rememberPlaceFace(kind, job?.done ?: meta?.avatar) else rememberGroupFace(group, meta)
+        KitAvatarEdit(face, big, if (dm) "头像" else "群头像", onSave = onAvatar, seed = group, progress = job?.takeIf { it.running }?.progress)
     }
 }
 

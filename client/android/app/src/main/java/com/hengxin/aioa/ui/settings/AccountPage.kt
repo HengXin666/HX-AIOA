@@ -1,7 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
 import android.app.Application
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,9 +13,8 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.net.ErrKind
 import com.hengxin.aioa.ui.ErrorNote
 import com.hengxin.aioa.ui.chat.AvatarUploads
-import com.hengxin.aioa.ui.chat.UploadingAvatar
-import com.hengxin.aioa.ui.chat.rememberAvatarPicker
-import com.hengxin.aioa.ui.chat.SelfAvatar
+import com.hengxin.aioa.ui.chat.rememberSelfFace
+import com.hengxin.aioa.kit.KitAvatarEdit
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -73,18 +71,16 @@ fun AccountPage(model: SettingsModel, onChanged: () -> Unit, onBack: (() -> Unit
     val c = Aioa.colors
     // 上传在应用级作用域里跑 (#125): 离开页面继续, 回来接着看进度与结果
     val job = AvatarUploads.jobs[AvatarUploads.ME]
-    val upload = { bytes: ByteArray ->
-        AvatarUploads.start(context, AvatarUploads.ME, bytes) { id ->
-            // 账号头像走 PATCH /me (#139): 成员列表, 资料卡读的是账号上的 avatar; settings 里那份留给旧版客户端
-            withContext(Dispatchers.IO) {
-                Api.call(app, PATCH, listOf(Constants.ME_PATH), JSONObject().put(SETTING_AVATAR, id)).error
-                    ?.also { return@withContext it }
-                Api.call(app, PATCH, listOf(Constants.SETTINGS_PATH), JSONObject().put(SETTING_AVATAR, id))
-                null
-            }
+    // 账号头像走 PATCH /me (#139): 成员列表, 资料卡读的是账号上的 avatar; settings 里那份留给旧版客户端
+    val saveMe: suspend (String) -> String? = { id ->
+        withContext(Dispatchers.IO) {
+            Api.call(app, PATCH, listOf(Constants.ME_PATH), JSONObject().put(SETTING_AVATAR, id)).error
+                ?.also { return@withContext it }
+            Api.call(app, PATCH, listOf(Constants.SETTINGS_PATH), JSONObject().put(SETTING_AVATAR, id))
+            null
         }
     }
-    val pickAvatar = rememberAvatarPicker({ message = it }) { upload(it) }
+    val upload = { bytes: ByteArray -> AvatarUploads.start(context, AvatarUploads.ME, bytes, saveMe) }
     LaunchedEffect(job?.done) {
         val id = job?.done ?: return@LaunchedEffect
         com.hengxin.aioa.data.Me.setAvatar(app, id)
@@ -145,10 +141,13 @@ fun AccountPage(model: SettingsModel, onChanged: () -> Unit, onBack: (() -> Unit
         } else {
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    UploadingAvatar(job, ACCOUNT_AVATAR, Modifier.clickable(enabled = job?.running != true) { pickAvatar() }) {
-                        SelfAvatar(ACCOUNT_AVATAR)
-                    }
-                    com.hengxin.aioa.kit.Text("点头像更换", c.textSecondary, 12, Modifier.padding(top = 4.dp))
+                    // #535: 点开看大图, 长按更换, 必经 1:1 圆形裁剪 (KitAvatarEdit); 后台续传的进度回来也看得到
+                    KitAvatarEdit(
+                        rememberSelfFace(), ACCOUNT_AVATAR, "头像",
+                        onSave = { img -> AvatarUploads.await(context, AvatarUploads.ME, img.bytes, saveMe) },
+                        seed = com.hengxin.aioa.data.Me.label, progress = job?.takeIf { it.running }?.progress,
+                    )
+                    com.hengxin.aioa.kit.Text("点开看大图, 长按更换", c.textSecondary, 12, Modifier.padding(top = 4.dp))
                     job?.error?.let { e ->
                         ErrorNote("头像上传失败: $e", Modifier.padding(top = 6.dp), kind = job.kind ?: ErrKind.guess(e), onRetry = { upload(job.bytes) }, onDismiss = { AvatarUploads.clear(AvatarUploads.ME) })
                     }

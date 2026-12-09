@@ -108,6 +108,96 @@
               },
               {
                 "t": "section",
+                "title": "KitAvatarEdit",
+                "nodes": [
+                  {
+                    "t": "text",
+                    "text": "宿主外框用, 插件界面里碰不到: 挂到 app.page 时宿主自动套上, 这一页本身就是 (头像: 点开看大图, 长按更换)",
+                    "tone": "muted",
+                    "size": "s"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "账号, 工作区, 项目, 域, 群, 发送者 / 成员的头像: 点开看大图 (能改时带更换), 长按直接更换; 设置页也用它 (docs/design/ui-spec/patterns/image.md)"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "只在设置页才能换; 菜单里另放一个换头像入口; 自己拼选图与裁剪",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "只给宿主用"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
+                "title": "KitImagePicker",
+                "nodes": [
+                  {
+                    "t": "text",
+                    "text": "宿主外框用, 插件界面里碰不到: 挂到 app.page 时宿主自动套上, 这一页本身就是 (选图, 裁剪, 压缩)",
+                    "tone": "muted",
+                    "size": "s"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "唯一选图入口: 选图 → 本地裁剪 (头像 1:1 圆, 壁纸按屏幕, 消息图可跳过) → 压缩, 交出图片; 上传由调用方做"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "自己写 input file / Dropzone accept / GetContent / PickVisualMedia; 上传原图",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "只给宿主用"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
+                "title": "KitImageViewer",
+                "nodes": [
+                  {
+                    "t": "text",
+                    "text": "宿主外框用, 插件界面里碰不到: 挂到 app.page 时宿主自动套上, 这一页本身就是 (看大图: 缩放, 拖动, 底部动作)",
+                    "tone": "muted",
+                    "size": "s"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "看大图: 缩放, 拖动, 底部动作 (更换, 保存), 返回或点空白关闭"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "每个页面自己写一个看图层",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "只给宿主用"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
                 "title": "KitEntityHead",
                 "nodes": [
                   {
@@ -1708,7 +1798,7 @@
                 ]
               }
             ],
-            "badge": "32"
+            "badge": "35"
           },
           {
             "id": "slots",
