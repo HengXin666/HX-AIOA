@@ -99,7 +99,7 @@
 
 ## 界面只用这些组件 (硬性)
 
-先用 AIOA Kit (`src/ui/kit`, #214): 与安卓 kit 包同名的品牌件, 目录与用途在 `protocol/src/v1/ui-kit.ts` (生成的说明见 `docs/api/plugin-ui.md`)。页面级与区块级的东西 (整页页头与特色背景 `KitPage`, 区块卡片 `KitBlock`, 折叠段 `KitFold`, 标签页 `KitTabs`, 数字格 `KitStats`, 小事实 `KitFacts`, 列表行 `KitRow` / `KitRowGroup`, 分组树 `KitTree`, 提示条 `KitNotice`, 空态 `KitQuiet`, 进度 `KitSteps`, 按钮排 `KitActions`, 表单排法 `KitForm`) 一律用它; 原子控件 (按钮, 输入框, 徽标, 弹层) 仍按下表直接用 HX-UI。旧名字 `Section` `Panel` `Quiet` `Feat` 已删; 配色 `TONE` `SERIES` `tint` 也从 `src/ui/kit` 引, `overview/parts.tsx` 只剩总览专用的 `Ring` `Meter` 等。`pnpm run check:kit` 核对两端齐全, 页面里的原生控件与写死颜色按 `design/ui-debt.json` 只减不增。
+先用 AIOA Kit (`src/ui/kit`, #214): 与安卓 kit 包同名的品牌件, 目录与用途在 `protocol/src/v1/ui-kit.ts` (生成的说明见 `docs/api/plugin-ui.md`)。页面级与区块级的东西 (整页页头与特色背景 `KitPage`, 区块卡片 `KitBlock`, 折叠段 `KitFold`, 标签页 `KitTabs`, 数字格 `KitStats`, 小事实 `KitFacts`, 列表行 `KitRow` / `KitRowGroup`, 分组树 `KitTree`, 提示条 `KitNotice`, 空态 `KitQuiet`, 进度 `KitSteps`, 按钮排 `KitActions`, 表单排法 `KitForm`, 实体资料头 `KitEntityHead` (账号, 群, 成员, Agent 资料卡与资料页顶部, `docs/design/ui-spec/patterns/entity-card.md`)) 一律用它; 原子控件 (按钮, 输入框, 徽标, 弹层) 仍按下表直接用 HX-UI。旧名字 `Section` `Panel` `Quiet` `Feat` 已删; 配色 `TONE` `SERIES` `tint` 也从 `src/ui/kit` 引, `overview/parts.tsx` 只剩总览专用的 `Ring` `Meter` 等。`pnpm run check:kit` 核对两端齐全, 页面里的原生控件与写死颜色按 `design/ui-debt.json` 只减不增。
 
 | 用途 | 组件 | 引入 |
 | --- | --- | --- |
@@ -107,7 +107,7 @@
 | 卡片与区块 | 页面区块一律 `KitBlock` (标题 + 图标 + 计数 + 右上动作), 区块里分段 `KitSection`, 次要信息 `KitFold`; 只有 Kit 不适用的特殊卡片才直接用 `Card` + `CardHeader` / `CardTitle` / `CardContent` | `src/ui/kit`, `@hx/ui/ui/card` |
 | 列表行 | 数据行 (名称, 次行, 右侧值, 点开详情) 用 `KitRowGroup` + `KitRow`, 分组用 `KitTree`; 只在要自定义行内结构时直接用 `ItemGroup` + `Item` / `ItemContent` / `ItemTitle` / `ItemDescription` / `ItemMeta` / `ItemActions` | `src/ui/kit`, `@hx/ui/ui/item` |
 | 折叠 | `Collapsible` / `CollapsibleTrigger` / `CollapsibleContent`; 多段同级折叠用 `Accordion` | `@hx/ui/ui/collapsible`, `@hx/ui/ui/accordion` |
-| 按钮 | `Button` (variant / size 按 HX-UI), 危险操作配 `ConfirmDialog` | `@hx/ui/ui/button`, `@hx/ui/ui/confirm-dialog` |
+| 按钮 | `Button` (variant / size 按 HX-UI), 二次确认与危险操作一律 `KitConfirm` (#535, `docs/design/ui-spec/patterns/confirm.md`; 不直接用 HX-UI ConfirmDialog 与 `confirm()`) | `@hx/ui/ui/button`, `src/ui/kit/confirm.tsx` |
 | 表单 | `Field` 包控件; `Input` `Textarea` `Select*` `Switch` `Checkbox` `RadioGroup` `Slider` `DatePicker` | `@hx/ui/ui/<名字>` |
 | 选择器 (#535, `docs/design/ui-spec/patterns/picker.md`) | 分段 `KitSegment`, 筛选标签 `KitChips`, 找人 `KitPeoplePicker`, 长列表单选 HX-UI `Select`; 页面不直接用 `ToggleGroup` / `ChipGroup`, 不用一排按钮换颜色当选择 (`pnpm run check:kit` 守) | `src/ui/kit`, `@hx/ui/ui/select` |
 | 标签与状态 | `Badge` (dot / live), `Kbd`, `Tooltip` | `@hx/ui/ui/badge`, `@hx/ui/ui/chip-group` 等 |

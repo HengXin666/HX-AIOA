@@ -9,6 +9,7 @@ import { conn } from "../../../../agentgui/conns";
 import { useAgHub, usePairs } from "../../../../agentgui/hooks";
 import { allPairs, pairHost, removePair, routeBlock } from "../../../../agentgui/pairs";
 import type { Device } from "../../../../agentgui/types";
+import { KitConfirm } from "../../../kit";
 import { ago } from "../parts";
 import { Section } from "./Row";
 
@@ -100,9 +101,18 @@ export function Devices({ host }: { host: string }) {
               {d.id} · 配对于 {ago(d.added)}前{d.last ? ` · 最近 ${ago(d.last)}前` : ""}
             </span>
           </span>
-          <Button size="sm" variant="ghost" onClick={() => confirm(`删除设备 "${d.name}"?`) && remove(d.id)}>
-            删除
-          </Button>
+          <KitConfirm
+            trigger={
+              <Button size="sm" variant="ghost">
+                删除
+              </Button>
+            }
+            title={`删除设备 "${d.name}"?`}
+            description="那台设备不能再直连这台主机, 要重新配对。"
+            action="删除"
+            danger
+            onConfirm={() => remove(d.id)}
+          />
         </div>
       ))}
     </Section>

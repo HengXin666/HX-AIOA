@@ -1,6 +1,5 @@
 import { FILE_THRESHOLD_MIN, PATH_FILES, PATH_FILES_MIGRATE, PATH_SETTINGS, SETTING_STORAGE, type FileStoreKind, type FileUsage, type MigrateJob, type StorageSettings } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Progress } from "@hx/ui/ui/progress";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -9,7 +8,7 @@ import { clearCache } from "../../core/cache";
 import { TXT_LOADING } from "../../core/constants";
 import { sizeText } from "../MessageParts";
 import { errText, Group, Row } from "./parts";
-import { KitSegment } from "../kit";
+import { KitConfirm, KitSegment } from "../kit";
 
 const STORE: Record<FileStoreKind, string> = { r2: "R2", cfd: "Drive" };
 const MB = 1024 * 1024;
@@ -78,7 +77,7 @@ function Usage() {
             </Button>
           ) : (
             (["cfd", "r2"] as const).map((to) => (
-              <ConfirmDialog
+              <KitConfirm
                 key={to}
                 trigger={
                   <Button size="sm" variant="outline" disabled={!u.ready[to]}>
@@ -87,7 +86,7 @@ function Usage() {
                 }
                 title={`把已有文件搬到 ${STORE[to]}?`}
                 description="文件 id 不变, 消息不用改; 分批在后台跑, 可以随时停止。"
-                confirmLabel="开始"
+                action="开始"
                 onConfirm={() => api(PATH_FILES_MIGRATE, { method: "POST", body: JSON.stringify({ to }) }).then(reload)}
               />
             ))

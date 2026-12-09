@@ -20,8 +20,7 @@ import com.hengxin.aioa.Constants
 import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.AioaShape
-import com.hengxin.aioa.kit.ConfirmDialog
-import com.hengxin.aioa.kit.ConfirmTone
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.overlaySkin
@@ -77,7 +76,7 @@ internal fun SelectBar(model: ChatModel, group: String, seqs: Set<Long>, stop: (
         }
         Batch.DELETE -> {
             val admin = dir.metas[group]?.canManage == true
-            ConfirmDialog(
+            KitConfirm(
                 true, "删除 ${chosen.size} 条消息?",
                 onConfirm = {
                     chosen.forEach { g.remove(it, if (admin) MessageDb.DELETE_MODE else MessageDb.LOCAL_MODE) }
@@ -86,7 +85,7 @@ internal fun SelectBar(model: ChatModel, group: String, seqs: Set<Long>, stop: (
                 },
                 onDismiss = { batch = null },
                 description = if (admin) "群里所有人都看不到了, 不能恢复。" else "只从本机删除, 群里其他人仍能看到。",
-                confirmLabel = "删除", tone = ConfirmTone.Destructive,
+                action = "删除", danger = true,
             )
         }
         null -> Unit

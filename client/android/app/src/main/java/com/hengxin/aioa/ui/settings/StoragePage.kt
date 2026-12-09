@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.BigReadout
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.KitChips
@@ -110,23 +111,13 @@ fun StoragePage(owner: Boolean, onBack: (() -> Unit)?) {
             ActionRow("清理附件缓存", "trash-2", danger = true, enabled = cache > 0) { clearing = true }
         }
     }
-    if (clearing) {
-        AlertDialog(
-            onDismissRequest = { clearing = false },
-            title = { androidx.compose.material3.Text("清理附件缓存?") },
-            text = { androidx.compose.material3.Text("只删本机副本, 服务端的文件和消息不受影响。") },
-            confirmButton = {
-                TextButton({
-                    clearing = false
-                    scope.launch {
-                        withContext(Dispatchers.IO) { FileTransfer.clearCache(context) }
-                        reload++
-                    }
-                }) { androidx.compose.material3.Text("清理", color = Aioa.colors.danger) }
-            },
-            dismissButton = { TextButton({ clearing = false }) { androidx.compose.material3.Text("取消") } },
-        )
-    }
+    KitConfirm(
+        clearing, "清理附件缓存?", {
+            withContext(Dispatchers.IO) { FileTransfer.clearCache(context) }
+            reload++
+        }, { clearing = false },
+        action = "清理", description = "只删本机副本, 服务端的文件和消息不受影响。", danger = true,
+    )
 }
 
 @Composable

@@ -1,6 +1,7 @@
 package com.hengxin.aioa.ui.cloudagent
 
 import com.hengxin.aioa.kit.KitSegment
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.Sheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -131,25 +132,7 @@ private fun SessionRow(p: CaProject, active: Boolean, liveText: String?, onPick:
 
 @Composable
 private fun DeleteAsk(p: CaProject, onDismiss: () -> Unit, onConfirm: suspend () -> Unit) {
-    val c = Aioa.colors
-    val scope = rememberCoroutineScope()
-    val context = LocalContext.current
-    var busy by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("删除 \"${p.titleText()}\"?", c.text, 17) },
-        text = { Text("会从云端删除这个对话, 不能恢复。", c.textSecondary, 13, maxLines = 3) },
-        confirmButton = {
-            TextButton({
-                busy = true
-                scope.launch {
-                    runCatching { onConfirm() }.onSuccess { onDismiss() }.onFailure { toastOf(context, it.message) }
-                    busy = false
-                }
-            }, enabled = !busy) { Text(if (busy) "删除中" else "删除", c.danger, 14) }
-        },
-        dismissButton = { TextButton(onDismiss, enabled = !busy) { Text("取消", c.textSecondary, 14) } },
-    )
+    KitConfirm(true, "删除 \"${p.titleText()}\"?", onConfirm, onDismiss, action = "删除", description = "会从云端删除这个对话, 不能恢复。", danger = true)
 }
 
 /** Hark 403 的提示: 直接给换 IP 与重试。 */

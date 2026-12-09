@@ -1,6 +1,5 @@
 import { CLOUD_AGENT_PLUGIN, type CloudAccount, type CloudAccountList, type CloudAgentGateway, type CloudAgentGroup, type CloudRun, type SpaceWithState } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@hx/ui/ui/sheet";
 import { Bot, Plus, RefreshCw, Settings2 } from "lucide-react";
@@ -24,6 +23,7 @@ import { useCloudStream } from "./stream";
 import { TextDialog } from "./TextDialog";
 import { toast } from "sonner";
 import { err } from "./util";
+import { KitConfirm } from "../kit";
 
 type Ask = { kind: "rename"; account: CloudAccount } | { kind: "group"; group?: CloudAgentGroup } | { kind: "drop"; group: CloudAgentGroup };
 const ASIDE_WIDTH = 300;
@@ -337,13 +337,13 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
         />
       )}
       {ask?.kind === "drop" && (
-        <ConfirmDialog
+        <KitConfirm
           open
           onOpenChange={(o) => !o && setAsk(null)}
           title={`删除分组 ${ask.group.name}?`}
           description="只删空分组, 云端同步生效。"
-          confirmLabel="删除"
-          tone="destructive"
+          action="删除"
+          danger
           onConfirm={() => write(ca.caDropGroup(gw, ask.group.id)).then(() => setAsk(null))}
         />
       )}

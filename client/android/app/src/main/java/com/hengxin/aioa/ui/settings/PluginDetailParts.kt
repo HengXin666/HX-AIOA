@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.AlertDialog
 import androidx.compose.material3.Text
 import com.hengxin.aioa.kit.TextButton
@@ -23,12 +24,9 @@ fun riskyText(p: String): String = when {
 /** 高危权限确认框: 列出每一项, 确认后才执行。 */
 @Composable
 fun RiskyDialog(name: String, action: String, risky: List<String>, onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("$action $name?") },
-        text = { Text("它需要这些高危权限:\n" + risky.joinToString("\n") { "· " + riskyText(it) }) },
-        confirmButton = { TextButton({ onDismiss(); onConfirm() }) { Text(action, color = Aioa.colors.danger) } },
-        dismissButton = { TextButton(onDismiss) { Text("取消") } },
+    KitConfirm(
+        true, "$action $name?", { onConfirm() }, onDismiss,
+        action = action, description = "它需要这些高危权限:\n" + risky.joinToString("\n") { "· " + riskyText(it) }, danger = true,
     )
 }
 

@@ -1,7 +1,6 @@
 import type { CloudAgentGateway } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
@@ -11,6 +10,7 @@ import { toast } from "sonner";
 import * as ca from "../../core/cloud-agent";
 import { TXT_CA_ADD, TXT_CA_MANAGE } from "./constants";
 import { err } from "./util";
+import { KitConfirm } from "../kit";
 
 const NAME_MAX = 40;
 
@@ -87,7 +87,7 @@ function Row({ g, onChanged }: { g: CloudAgentGateway; onChanged: () => void }) 
       <Button size="icon-xs" variant="ghost" aria-label="健康检查" onClick={check}>
         <HeartPulse />
       </Button>
-      <ConfirmDialog
+      <KitConfirm
         trigger={
           <Button size="icon-xs" variant="ghost" aria-label="删除接入">
             <Trash2 />
@@ -95,8 +95,8 @@ function Row({ g, onChanged }: { g: CloudAgentGateway; onChanged: () => void }) 
         }
         title={`删除接入 ${g.name}?`}
         description="只删除这里保存的地址与令牌, 远端服务不受影响。"
-        confirmLabel="删除"
-        tone="destructive"
+        action="删除"
+        danger
         onConfirm={() => ca.caDropGateway(g.id).then(onChanged)}
       />
     </div>

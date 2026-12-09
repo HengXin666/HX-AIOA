@@ -1,7 +1,6 @@
 package com.hengxin.aioa.ui
 
-import com.hengxin.aioa.kit.ConfirmTone
-import com.hengxin.aioa.kit.ConfirmDialog
+import com.hengxin.aioa.kit.KitConfirm
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -97,14 +96,14 @@ internal fun ListDialogs(model: ChatModel, dialog: ListDialog?, openProject: (St
             g.openGroup(channel)
         }
         // 删标签先确认 (#139), 删完回到管理标签
-        is ListDialog.DropTag -> ConfirmDialog(
+        is ListDialog.DropTag -> KitConfirm(
             true,
             "删除标签 \"${d.name}\"?",
             { g.tags.drop(d.name) },
             { set(ListDialog.Tags(null)) },
             description = "${g.tags.tags[d.name]?.size ?: 0} 个会话会去掉这个标签, 会话本身不受影响; 其它设备同步。",
-            confirmLabel = "删除",
-            tone = ConfirmTone.Destructive,
+            action = "删除",
+            danger = true,
         )
         null -> Unit
     }
@@ -147,7 +146,7 @@ private fun TagSheet(g: ChatGroups, group: String?, set: (ListDialog?) -> Unit) 
 private fun LeaveGroupDialog(g: ChatGroups, group: String, close: () -> Unit) {
     val context = LocalContext.current.applicationContext
     val dm = g.directory.metas[group]?.isDm == true
-    ConfirmDialog(
+    KitConfirm(
         true,
         if (dm) "删除这个单聊?" else "退出 \"${g.directory.title(group)}\"?",
         {
@@ -157,7 +156,7 @@ private fun LeaveGroupDialog(g: ChatGroups, group: String, close: () -> Unit) {
         },
         close,
         description = if (dm) "单聊从列表消失, 收不到这里的新消息; 你或对方在资料卡上点 \"发消息\" 会重新打开。" else "退出后收不到这个群的消息, 需要重新被邀请才能回来。",
-        confirmLabel = if (dm) "删除" else "退出",
-        tone = ConfirmTone.Destructive,
+        action = if (dm) "删除" else "退出",
+        danger = true,
     )
 }

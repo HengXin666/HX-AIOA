@@ -8,7 +8,6 @@ import {
   CommandItem,
   CommandList,
 } from "@hx/ui/ui/command";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import {
   Dialog,
   DialogContent,
@@ -27,7 +26,7 @@ import { FILE_TEXT_PREFIX, LOCALE, TXT_LOADING } from "../../core/constants";
 import * as drive from "../../core/drive";
 import { link } from "../../core/link";
 import { sizeText } from "../MessageParts";
-import { KitAvatar, KitSegment } from "../kit";
+import { KitAvatar, KitConfirm, KitSegment } from "../kit";
 
 export const err = (e: unknown) =>
   toast.error(e instanceof Error ? e.message : String(e));
@@ -75,21 +74,25 @@ export function TrashDialog({ onClose }: { onClose: () => void }) {
                     >
                       <Undo2 />
                     </Button>
-                    <Button
-                      size="icon-xs"
-                      variant="ghost"
-                      aria-label="彻底删除"
-                      onClick={() => void drive.purge(n.id).then(load, err)}
-                    >
-                      <Trash2 />
-                    </Button>
+                    <KitConfirm
+                      trigger={
+                        <Button size="icon-xs" variant="ghost" aria-label="彻底删除">
+                          <Trash2 />
+                        </Button>
+                      }
+                      title={`彻底删除 ${n.name}?`}
+                      description="不能恢复。"
+                      action="删除"
+                      danger
+                      onConfirm={() => drive.purge(n.id).then(load)}
+                    />
                   </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         </div>
-        <ConfirmDialog
+        <KitConfirm
           trigger={
             <Button variant="outline" disabled={!items?.length}>
               清空回收站
@@ -97,8 +100,8 @@ export function TrashDialog({ onClose }: { onClose: () => void }) {
           }
           title="清空回收站?"
           description="里面的文件会被彻底删除, 不能恢复。"
-          confirmLabel="清空"
-          tone="destructive"
+          action="清空"
+          danger
           onConfirm={() => drive.emptyTrash().then(load)}
         />
       </DialogContent>

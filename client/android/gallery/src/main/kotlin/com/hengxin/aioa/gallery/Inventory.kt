@@ -31,7 +31,7 @@ import com.hengxin.aioa.kit.SheetHeader
 import com.hengxin.aioa.kit.ButtonStyle
 import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.CheckBox
-import com.hengxin.aioa.kit.ConfirmDialog
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.DropMenu
 import com.hengxin.aioa.kit.FlatSwitch
 import com.hengxin.aioa.kit.Glyph
@@ -133,13 +133,13 @@ private fun Toggles() = Shelf("开关与勾选", "两套: 组件库 FlatSwitch /
 }
 
 @Composable
-private fun Overlays() = Shelf("弹层", "点按钮打开。material3 弹层 (AlertDialog, ModalBottomSheet, DropdownMenu, DatePickerDialog) 按 #281 换成 ConfirmDialog / Sheet / DropMenu") {
+private fun Overlays() = Shelf("弹层", "点按钮打开。material3 弹层 (AlertDialog, ModalBottomSheet, DropdownMenu, DatePickerDialog) 按 #281 换成 KitConfirm / Sheet / DropMenu") {
     var confirm by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf(false) }
-    Sample("ConfirmDialog", 1) {
+    Sample("KitConfirm", 1) {
         HxButton(OPEN_LABEL, { confirm = true }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm)
-        ConfirmDialog(confirm, "删除这条监控?", onConfirm = { confirm = false }, onDismiss = { confirm = false }, description = "删除后不能恢复")
+        KitConfirm(confirm, "删除这条监控?", onConfirm = { confirm = false }, onDismiss = { confirm = false }, action = "删除", description = "删除后不能恢复", danger = true)
     }
     Sample("DropMenu", 2) {
         Box {

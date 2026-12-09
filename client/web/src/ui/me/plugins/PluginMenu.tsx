@@ -1,5 +1,4 @@
 import { PLUGIN_MANIFEST_FILE, type MarketSource, type PluginTrust } from "@hx-aioa/protocol";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import {
   Copy,
   Download,
@@ -19,6 +18,7 @@ import { useSpaces } from "../../../core/spaces";
 import { copyText, usePointMenu, type MenuItem } from "../../kit/PointMenu";
 import { errText } from "../parts";
 import { facetsOf } from "./filter";
+import { KitConfirm } from "../../kit";
 
 // 插件写进工作台的来源标记, 与服务端 PLUGIN_ORIGIN 一致
 const PLUGIN_ORIGIN = "plugin:";
@@ -175,13 +175,13 @@ export function usePluginMenu({
     <>
       {menu.node}
       {ask && (
-        <ConfirmDialog
+        <KitConfirm
           open
           onOpenChange={(o) => !o && setAsk(null)}
           title={ask.title}
           description={ask.description}
-          tone={ask.danger ? "destructive" : "default"}
-          confirmLabel={ask.label}
+          danger={ask.danger}
+          action={ask.label}
           onConfirm={() => run(ask.run).then(() => setAsk(null))}
         />
       )}

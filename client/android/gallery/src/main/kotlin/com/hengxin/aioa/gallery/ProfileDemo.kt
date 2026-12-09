@@ -1,5 +1,7 @@
 package com.hengxin.aioa.gallery
 
+import com.hengxin.aioa.kit.KitEntitySize
+import com.hengxin.aioa.kit.KitEntityHead
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,15 +75,10 @@ fun PersonSheetDemo() {
     val c = Aioa.colors
     val pal = hxPalette()
     Sheet {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        KitEntityHead("小明", sub = "xiaoming · 在线", tags = { SoftTag("成员", c.textSecondary); SoftTag("真人", pal.chart3) }) {
             Box {
-                KitAvatar("小", 64.dp, com.hengxin.aioa.kit.Face.Person(null))
+                KitAvatar("小", KitEntitySize.Card.face, com.hengxin.aioa.kit.Face.Person(null))
                 Box(Modifier.align(Alignment.BottomEnd)) { LiveDot(c.success, 8.dp) }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("小明", c.text, 20, weight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { SoftTag("成员", c.textSecondary); SoftTag("真人", pal.chart3) }
-                Text("xiaoming · 在线", c.textSecondary, 13)
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -106,13 +103,8 @@ fun AgentSheetDemo() {
     val c = Aioa.colors
     val pal = hxPalette()
     Sheet {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            AgentFace("oa_1", 64.dp)
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("oa_1", c.text, 20, weight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { SoftTag("Agent", pal.chart2); SoftTag("运行中", c.success) }
-                Text("hx-aioa 1.1 · hxaioa 0.4.0", c.textSecondary, 13)
-            }
+        KitEntityHead("oa_1", sub = "hx-aioa 1.1 · hxaioa 0.4.0", tags = { SoftTag("Agent", pal.chart2); SoftTag("运行中", c.success) }) {
+            AgentFace("oa_1", KitEntitySize.Card.face)
         }
         Spacer(Modifier.height(14.dp))
         Fact("所在群", "HX-AIOA 开发")

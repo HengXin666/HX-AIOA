@@ -1,7 +1,6 @@
 import { agentAccess, PATH_CHAT_AGENT } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@hx/ui/ui/tabs";
 import { LogOut } from "lucide-react";
@@ -16,6 +15,7 @@ import { AgentBasics, SaveState, useAutoSave } from "./access/AgentBasics";
 import { AgentRunsTab } from "./access/AgentRunsTab";
 import { AgentFace } from "./AgentFace";
 import { agentStatus } from "./agent-status";
+import { KitConfirm } from "../kit";
 
 const TICK_MS = 15_000;
 const keep = (e: Event) => e.preventDefault();
@@ -91,7 +91,7 @@ export function AgentPage({ channel, sourceId, tab: initial = "access", onClose 
           </div>
         </Tabs>
         <DialogFooter className="border-t border-border p-3 sm:justify-between">
-          <ConfirmDialog
+          <KitConfirm
             trigger={
               <Button variant="ghost" size="sm" className="text-destructive">
                 <LogOut />
@@ -100,8 +100,8 @@ export function AgentPage({ channel, sourceId, tab: initial = "access", onClose 
             }
             title={`移出 ${a.name}?`}
             description="它的密钥会立即作废, 已发的消息保留。"
-            confirmLabel="移出"
-            tone="destructive"
+            action="移出"
+            danger
             onConfirm={() =>
               api(fill(PATH_CHAT_AGENT, channel, a.keyId), { method: "DELETE" }).then(() => {
                 oneTime.drop(a.sourceId);

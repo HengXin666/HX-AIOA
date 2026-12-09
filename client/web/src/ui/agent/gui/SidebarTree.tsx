@@ -1,4 +1,3 @@
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { SidebarGroup, SidebarGroupContent, SidebarGroupLabel } from "@hx/ui/ui/sidebar";
 import { AlarmClock, AlarmClockOff, Archive, ArchiveRestore, Copy, Ellipsis, Folder, FolderGit2, FolderInput, FolderOpen, FolderPlus, GitBranch, Hash, Link2, MailCheck, MailOpen, MessageSquarePlus, PenLine, Pencil, Pin, PinOff, Plus, Power, RotateCw, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
@@ -19,6 +18,7 @@ import { TreeMenu, type MenuAt, type MenuItem } from "./TreeMenu";
 import { deleteParam, DeleteNote, WorktreeBadge, WT_DELETE } from "./WorktreeParts";
 import { SessionHover } from "./SessionHover";
 import { snoozeChoices, untilText } from "../../../agentgui/snooze";
+import { KitConfirm } from "../../kit";
 
 const SNOOZE = "snooze:";
 const SNOOZE_TICK_MS = 60_000;
@@ -366,13 +366,13 @@ export function SidebarTree({ host, sid, rows, direct, q, waiting }: { host: str
         />
       )}
       <TreeMenu at={menu} items={items} onPick={(id) => pick(id, menu?.n ?? null)} onClose={() => setMenu(null)} />
-      <ConfirmDialog
+      <KitConfirm
         open={deleting !== null}
         onOpenChange={(o) => !o && setDeleting(null)}
         title={deleting?.kind === "folder" ? "删除文件夹?" : "删除会话?"}
         description={deleting?.kind === "folder" ? `"${deleting.name}" 里的会话和子文件夹会移到上一层, 会话本身不删。` : <DeleteNote name={deleting?.name ?? ""} wt={(deleting?.row as Row | undefined)?.worktree} opt={wtDel} onOpt={setWtDel} />}
-        confirmLabel="删除"
-        tone="destructive"
+        action="删除"
+        danger
         onConfirm={() => {
           const n = deleting;
           if (!n) return;

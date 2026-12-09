@@ -1,8 +1,7 @@
 import type { ProjectRole } from "@hx-aioa/protocol";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Users } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { KitPeoplePicker } from "../kit";
+import { KitConfirm, KitPeoplePicker } from "../kit";
 import { PersonAvatar } from "../people/PersonAvatar";
 import { labelOf, memberActions, type Choice, type Member } from "./admin-model";
 import { errText, MoreMenu, SettingRow, SettingsGroup } from "./parts";
@@ -59,13 +58,13 @@ export function MemberGroup({ title, roles, api, removable, pickerTitle, removeN
         return <SettingRow key={m.member} media={<PersonAvatar uid={m.member} avatar={p.avatar} name={p.name} size="sm" />} title={p.name} sub={p.handle ? `@${p.handle}` : undefined} value={<span className="text-xs text-muted-foreground">{labelOf(roles, m.role)}</span>} actions={<MoreMenu items={items} />} />;
       })}
       <KitPeoplePicker open={picking} onOpenChange={setPicking} title={pickerTitle} people={people} scope={scope} exclude={inside} roles={roles} onDone={add} />
-      <ConfirmDialog
+      <KitConfirm
         open={removing !== null}
         onOpenChange={(o) => !o && setRemoving(null)}
         title={`移出 ${removing ? personOf(removing.member).name : ""}?`}
         description={removeNote}
-        confirmLabel="移出"
-        tone="destructive"
+        action="移出"
+        danger
         onConfirm={async () => {
           if (removing) setMembers(await api.remove(removing.member));
           onError("");

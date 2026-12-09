@@ -50,7 +50,7 @@ class OverlayShotTest {
     @Test
     fun 确认对话框() = shot("confirm-dialog") {
         Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-            ConfirmDialogPreview("删除域 \"开发\"?", "域里的群会回到列表, 消息不受影响。", "删除", ConfirmTone.Destructive)
+            KitConfirmPreview("删除域 \"开发\"?", "域里的群会回到列表, 消息不受影响。", "删除", true)
         }
     }
 
