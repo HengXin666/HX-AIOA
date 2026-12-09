@@ -1,7 +1,6 @@
-import { Button } from "@hx/ui/ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { Input } from "@hx/ui/ui/input";
 import { useState } from "react";
+import { KitOverlay } from "../kit";
 
 const LABEL_MAX = 80;
 
@@ -23,21 +22,8 @@ export function TextDialog({ title, initial = "", placeholder, onSubmit, onClose
     }
   };
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-        </DialogHeader>
-        <Input autoFocus value={value} maxLength={LABEL_MAX} placeholder={placeholder} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void save()} />
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>
-            取消
-          </Button>
-          <Button disabled={!v || busy} onClick={() => void save()}>
-            保存
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <KitOverlay open onClose={onClose} size="sm" title={title} onSubmit={() => void save()} action={{ label: "保存", disabled: !v || busy }}>
+      <Input autoFocus value={value} maxLength={LABEL_MAX} placeholder={placeholder} onChange={(e) => setValue(e.target.value)} />
+    </KitOverlay>
   );
 }

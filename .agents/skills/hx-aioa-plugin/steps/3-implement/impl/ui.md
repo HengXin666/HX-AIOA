@@ -35,6 +35,7 @@
 | `KitQuiet` | `empty` | 卡片内空态: 一句话加图标 | 灰色 text 当空态 |
 | `KitSteps` | `progress` | 第 i / n 项的进度 | 文字写百分比 |
 | `KitActions` | `actions` | 一排按钮, 主次与危险由 tone 定, 危险操作带确认 | 每行都放一排按钮 |
+| `KitOverlay` | 宿主外框 | 弹窗与抽屉唯一入口: 标题, 说明, 内容, 底部 取消 + 主按钮; X, 遮罩, Esc, 安卓返回键都关, xOnly 只给误触代价高的流程 (#534 接入 Agent) (docs/design/ui-spec/patterns/overlay-nav.md) | 页面直接拼 HX-UI Dialog / Sheet 或安卓 Dialog / GlassDialog; 自定宽度与关闭方式; 第二个只能点 X 关的弹窗 |
 | `KitForm` | `form` | 表单: 字段包在 Field 里, 底部动作 | 自己拼输入框与提交键 |
 | `KitText` | `text` | 一段说明文字, 三档字号 | 当标题, 提示, 列表或空态用 |
 | `KitTable` | `table` | 真正的二维数据 (列不超过 6) | 单列或两列的表 (用 KitRow / KitFacts) |
