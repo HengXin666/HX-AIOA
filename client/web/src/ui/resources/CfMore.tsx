@@ -1,14 +1,13 @@
 import { PATH_CF_STORAGE, PATH_CF_ZONES } from "@hx-aioa/protocol";
 import { AreaTrend, Donut } from "@hx/ui/data";
 import { Badge } from "@hx/ui/ui/badge";
-import { Skeleton } from "@hx/ui/ui/skeleton";
 import { Database, Globe } from "lucide-react";
 import { useState } from "react";
 import { api } from "../../core/auth";
 import { LOCALE } from "../../core/constants";
 import { sizeText } from "../MessageParts";
 import { GStorage, GTraffic } from "../overview/glyphs";
-import { KitBlock, KitQuiet, KitSegment, TONE } from "../kit";
+import { KitBlock, KitQuiet, KitSegment, TONE, KitLoading } from "../kit";
 import { useOnce } from "./useOnce";
 
 // CF 额度页下半: R2 / KV / D1 存储与站点流量 (#167 从总览 "服务器" 挪来, 总览只留一眼能看的摘要)
@@ -81,7 +80,7 @@ export function CfStores() {
       icon={<GStorage />}
       hint={s?.errors?.length ? s.errors[0] : "按月或不重置的存储额度"}
     >
-      {!s && !r.error && <Skeleton className="h-40 w-full" />}
+      {!s && !r.error && <KitLoading height={160} />}
       {r.error && <KitQuiet icon={<Database />}>{r.error}</KitQuiet>}
       {stores.length > 0 && (
         <Donut
@@ -129,7 +128,7 @@ export function CfZonesPanel() {
         <KitSegment label="时间范围" value={range} onChange={setRange} options={[{ value: "1d", label: "24 小时" }, { value: "7d", label: "7 天" }]} />
       }
     >
-      {!r.data && !r.error && <Skeleton className="h-48 w-full" />}
+      {!r.data && !r.error && <KitLoading height={192} />}
       {r.error && <KitQuiet icon={<Globe />}>{r.error}</KitQuiet>}
       <div className="grid gap-4 md:grid-cols-2">
         {zones.map((z) => (

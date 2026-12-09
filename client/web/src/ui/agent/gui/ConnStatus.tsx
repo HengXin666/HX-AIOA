@@ -11,12 +11,13 @@ import { getPair, routeBlock } from "../../../agentgui/pairs";
 import type { Route } from "../../../agentgui/types";
 import { ClientIcon } from "./ClientIcon";
 import { RouteBadge } from "./parts";
+import { KitLoading } from "../../kit";
 
 type Tone = "success" | "warning" | "destructive" | "muted" | "info";
 const DOT: Record<Tone, string> = { success: "bg-success", warning: "bg-warning", destructive: "bg-destructive", muted: "bg-muted-foreground/40", info: "bg-info" };
 
 // 一行: 状态点 + 名字 + 右侧状态 + 下面一行说明
-function Row({ tone, name, state, hint, icon, action }: { tone: Tone; name: string; state: string; hint?: string; icon?: ReactNode; action?: ReactNode }) {
+function Row({ tone, name, state, hint, icon, action }: { tone: Tone; name: string; state: ReactNode; hint?: string; icon?: ReactNode; action?: ReactNode }) {
   return (
     <li className="flex gap-2 px-3 py-1.5">
       {icon ? <span className="mt-0.5 grid size-4 shrink-0 place-items-center [&_svg]:size-3.5">{icon}</span> : <span className={`mt-1.5 size-2 shrink-0 rounded-full ${DOT[tone]}`} />}
@@ -67,7 +68,7 @@ export function ConnStatus({ host }: { host: string }) {
   const live = c.state === "ready";
   const hubHost = hub.hosts.find((h) => h.subject === host);
   const hubDown = link !== "online";
-  const relay = hubDown ? { tone: "destructive" as Tone, state: link === "connecting" ? "Hub 连接中" : "Hub 未连接", hint: `${TXT_RELAY_HINT}; Hub 断开时审批卡片与推送也收不到` } : hub.err ? { tone: "destructive" as Tone, state: "Hub 连不上", hint: hub.err } : hubHost?.online ? { tone: (live ? "info" : "success") as Tone, state: live ? "备用" : "正在使用", hint: TXT_RELAY_HINT } : { tone: "muted" as Tone, state: hub.loaded ? "主机未上报" : "读取中", hint: TXT_RELAY_HINT };
+  const relay = hubDown ? { tone: "destructive" as Tone, state: link === "connecting" ? "Hub 连接中" : "Hub 未连接", hint: `${TXT_RELAY_HINT}; Hub 断开时审批卡片与推送也收不到` } : hub.err ? { tone: "destructive" as Tone, state: "Hub 连不上", hint: hub.err } : hubHost?.online ? { tone: (live ? "info" : "success") as Tone, state: live ? "备用" : "正在使用", hint: TXT_RELAY_HINT } : { tone: "muted" as Tone, state: hub.loaded ? "主机未上报" : <KitLoading inline label="正在读取 Hub 状态" />, hint: TXT_RELAY_HINT };
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -95,7 +96,7 @@ export function ConnStatus({ host }: { host: string }) {
             c.instances.map((i) => {
               const s = optsState(host, i.id);
               const tone: Tone = s.err ? "destructive" : s.loading ? "info" : s.models ? "success" : "muted";
-              const state = s.err ? "读不到模型" : s.loading ? "读取中" : s.models ? `${s.models} 个模型` : "未读取";
+              const state = s.err ? "读不到模型" : s.loading ? <KitLoading inline label="正在读取模型" /> : s.models ? `${s.models} 个模型` : "未读取";
               return (
                 <Row
                   key={i.id}

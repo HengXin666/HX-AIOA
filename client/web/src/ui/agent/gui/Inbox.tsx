@@ -14,6 +14,7 @@ import type { Card } from "../../../agentgui/types";
 import { CardQuestions, HoldButton, optionOf } from "./Approve";
 import { ClientIcon } from "./ClientIcon";
 import { ago, basename, ModeToggle, pct, sessionLink, StateDot, useNow } from "./parts";
+import { KitLoading } from "../../kit";
 
 const ACTIVE = new Set(["starting", "running", "waiting"]);
 const toWork = () => localStorage.setItem(STORAGE_AG_MODE, "work");
@@ -91,10 +92,12 @@ export function Inbox() {
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-xl flex-col gap-4 p-4">
-          {!cur ? (
+          {!cur && loading ? (
+            <KitLoading rows={3} />
+          ) : !cur ? (
             <div className="flex flex-col items-center gap-2 py-16 text-center text-muted-foreground [&_svg]:size-10">
               <InboxIcon />
-              <p className="text-sm">{loading ? "加载中" : directWait.length ? `${directWait.length} 个会话在等你, 点进去处理` : "没有等你决定的事"}</p>
+              <p className="text-sm">{directWait.length ? `${directWait.length} 个会话在等你, 点进去处理` : "没有等你决定的事"}</p>
               {hub.err && <p className="text-xs text-destructive">{hub.err}</p>}
             </div>
           ) : (

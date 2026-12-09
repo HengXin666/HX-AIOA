@@ -2,10 +2,10 @@ import { Badge } from "@hx/ui/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@hx/ui/ui/collapsible";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemMeta, ItemTitle, ItemTrigger } from "@hx/ui/ui/item";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, ExternalLink } from "lucide-react";
 import { Children, useState, type ReactNode } from "react";
 import { KitChevron } from "./block";
-import { KitFacts, type KitCell } from "./data";
+import { EXTERNAL, KitFacts, type KitCell } from "./data";
 import { KIT_BADGE, KIT_TEXT, type KitTone } from "./tone";
 
 // 列表件 (#214 #535): 一组行, 一行, 分组树; 总览 "需要我", 设置, 群信息, 插件界面同一种排法 (收起只给关键信息, 其余点开)
@@ -34,7 +34,8 @@ export type KitRowSize = "default" | "sm";
 
 /**
  * 列表行 / 设置项 (唯一一种行, #535, 规范 docs/design/ui-spec/patterns/list-row.md): 行首 media (图标或头像), 名称, 次行 (或一排小事实),
- * 右侧当前值与标签, 再接 actions (开关, ⋯)。一行只有一种点法: open 就地展开, onOpen 进下一层 (箭头 ›), menu 弹菜单改值 (箭头 ⌄)。
+ * 右侧当前值与标签, 再接 actions (开关, ⋯)。一行只有一种点法: open 就地展开, onOpen 进下一层 (箭头 ›), menu 弹菜单改值 (箭头 ⌄),
+ * href 是链接行 (导航与外链; external 新窗口打开, 尾部画外链图标)。
  */
 export function KitRow({
   title,
@@ -57,6 +58,9 @@ export function KitRow({
   open,
   onOpen,
   menu,
+  href,
+  external,
+  arrow = true,
 }: {
   title: string;
   sub?: ReactNode;
@@ -80,6 +84,10 @@ export function KitRow({
   open?: ReactNode;
   onOpen?: () => void;
   menu?: ReactNode;
+  href?: string;
+  external?: boolean;
+  // 选中即切换的行 (切换器, 当前项打 ✓) 不画 ›: 不是进下一层
+  arrow?: boolean;
 }) {
   const [on, setOn] = useState(false);
   const can = open !== undefined && open !== null && open !== false;
@@ -92,6 +100,12 @@ export function KitRow({
     <DropdownMenuTrigger asChild>
       <ItemTrigger {...marks}>{title}</ItemTrigger>
     </DropdownMenuTrigger>
+  ) : href ? (
+    <ItemTrigger asChild {...marks}>
+      <a href={href} {...(external ? EXTERNAL : {})}>
+        {title}
+      </a>
+    </ItemTrigger>
   ) : onOpen ? (
     <ItemTrigger onClick={onOpen} {...marks}>
       {title}
@@ -100,7 +114,7 @@ export function KitRow({
     title
   );
   const valued = value !== undefined && value !== null && value !== "";
-  const mark2 = can ? <KitChevron open={on} /> : menu ? <ChevronDown aria-hidden className={ARROW} /> : onOpen && !danger ? <ChevronRight aria-hidden className={ARROW} /> : null;
+  const mark2 = can ? <KitChevron open={on} /> : menu ? <ChevronDown aria-hidden className={ARROW} /> : href && external ? <ExternalLink aria-hidden className={ARROW} /> : onOpen && !danger && arrow ? <ChevronRight aria-hidden className={ARROW} /> : null;
   const row = (
     <Item {...attrs} size={size} active={active} className={`${can || facts?.length ? "items-start" : ""} ${dim ? "opacity-60" : ""}`}>
       {media && <ItemMedia variant={icon ? "icon" : "default"}>{media}</ItemMedia>}

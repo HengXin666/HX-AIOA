@@ -58,14 +58,17 @@
 - [x] 安卓 Agent 详情页 `ui/people/AgentDetail.kt`
 - [x] 安卓 截图复刻 `AppPagesInner.kt` 群信息, 画廊 `ProfileDemo.kt` `GroupInfoDemo.kt`
 
-迁移中 (等头像更换件 `image.md` 落地后迁, 守卫 ALLOW 里登记了):
+- [x] Web 我 → 账号资料 `ui/me/Account.tsx` (昵称就地改, 头像 `PersonAvatarEdit`)
+- [x] Web 发送者 名字与头像 对话框 `ui/chat/SenderEdit.tsx` (名字就地改, 头像 `KitAvatarEdit`)
+- [x] Web 云 Agent 账号详情 `ui/cloudagent/AccountInfo.tsx` (头像插槽里是看板娘选择)
+- [x] 安卓 发送者 名字与头像 抽屉 `ui/chat/Senders.kt` (名字行就地改)
+- [x] 安卓 云 Agent 账号详情 `ui/cloudagent/CaAccountInfo.kt` (头像插槽里是看板娘选择)
 
-- [ ] Web 我 → 账号资料 `ui/me/Account.tsx`
-- [ ] Web 发送者 名字与头像 对话框 `ui/chat/SenderEdit.tsx`
-- [ ] Web 云 Agent 账号详情 `ui/cloudagent/AccountInfo.tsx`
+守卫 ALLOW 只剩不是资料头的 `MessageBanner.kt`。
+
+迁移中 (守卫没登记, 同头像更换件一起迁):
+
 - [ ] 安卓 我 → 账号 `ui/settings/AccountPage.kt`
-- [ ] 安卓 发送者 名字与头像 抽屉 `ui/chat/Senders.kt`
-- [ ] 安卓 云 Agent 账号详情 `ui/cloudagent/CaAccountInfo.kt`
 
 还没统一的入口 (#536):
 

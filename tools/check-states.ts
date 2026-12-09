@@ -15,61 +15,8 @@ const RULES: Rule[] = [
   { re: /\b(Skeleton|BusEmpty)\(/, why: "已删的 Skeleton / BusEmpty, 改用 KitLoading / KitQuiet", web: false },
 ];
 
-// 迁移中 #535: 还没迁的旧写法, 迁一个删一行, 只减不增
-const ALLOW = new Set([
-  // Web: 行内状态字 (按钮文字, 计数, 连接状态), 不是整块加载
-  "client/web/src/ui/agent/gui/ConnStatus.tsx",
-  "client/web/src/ui/agent/gui/FileFinder.tsx",
-  "client/web/src/ui/agent/gui/Timeline.tsx",
-  "client/web/src/ui/agent/gui/ModelPanel.tsx",
-  "client/web/src/ui/cloudagent/AccountInfo.tsx",
-  "client/web/src/ui/cloudagent/AccountMenu.tsx",
-  "client/web/src/ui/chat/Favorites.tsx",
-  "client/web/src/ui/drive/DriveDialogs.tsx",
-  "client/web/src/ui/bell/DataStrip.tsx",
-  // Web: 迁移中 #535
-  "client/web/src/ui/agent/gui/Inbox.tsx",
-  "client/web/src/ui/ChatList.tsx",
-  "client/web/src/ui/docker/DockerLogs.tsx",
-  "client/web/src/ui/cloudagent/ImageViewer.tsx",
-  "client/web/src/ui/drive/Preview.tsx",
-  // Web: 与内容同形的图表 / 详情骨架, 迁移中 #535
-  "client/web/src/ui/me/plugins/Detail.tsx",
-  "client/web/src/ui/me/Plugins.tsx",
-  "client/web/src/ui/overview/Pulse.tsx",
-  "client/web/src/ui/overview/Insights.tsx",
-  "client/web/src/ui/overview/Server.tsx",
-  "client/web/src/ui/overview/Rhythm.tsx",
-  "client/web/src/ui/overview/gh/Branches.tsx",
-  "client/web/src/ui/overview/gh/Repos.tsx",
-  "client/web/src/ui/overview/gh/Today.tsx",
-  "client/web/src/ui/overview/gh/Picker.tsx",
-  "client/web/src/ui/overview/gh/Heat.tsx",
-  "client/web/src/ui/overview/Bar3DLazy.tsx",
-  "client/web/src/ui/overview/RepoBars.tsx",
-  "client/web/src/ui/overview/DevTrend.tsx",
-  "client/web/src/ui/agent/gui/workflow/RunDetail.tsx",
-  "client/web/src/ui/agent/gui/workflow/DefEditor.tsx",
-  "client/web/src/ui/agent/gui/issue/IssueDetail.tsx",
-  "client/web/src/ui/agent/gui/issue/NamePicker.tsx",
-  "client/web/src/ui/agent/gui/Terminal.tsx",
-  "client/web/src/ui/agent/gui/settings/ClientGuide.tsx",
-  "client/web/src/ui/AppGate.tsx",
-  "client/web/src/ui/resources/CfTimeline.tsx",
-  "client/web/src/ui/resources/CfUsage.tsx",
-  "client/web/src/ui/resources/CfMore.tsx",
-  "client/web/src/ui/term/TermPage.tsx",
-  "client/web/src/ui/drive/DriveView.tsx",
-  // 安卓: 行内状态字与进度, 迁移中 #535
-  "client/android/app/src/main/java/com/hengxin/aioa/ui/docker/DockerLogs.kt",
-  "client/android/app/src/main/java/com/hengxin/aioa/ui/GithubHistory.kt",
-  "client/android/app/src/main/java/com/hengxin/aioa/ui/cloudagent/CaAccountInfo.kt",
-  "client/android/app/src/main/java/com/hengxin/aioa/ui/settings/ConnectionPages.kt",
-  "client/android/app/src/main/java/com/hengxin/aioa/ui/term/TermFiles.kt",
-  "client/android/app/src/main/java/com/hengxin/aioa/ui/report/ConfigCounts.kt",
-  "client/android/app/src/main/java/com/hengxin/aioa/ui/drive/DrivePreview.kt",
-  "client/android/app/src/main/java/com/hengxin/aioa/ui/drive/DrivePage.kt",
-]);
+// 迁移中 #535: 还没迁的旧写法, 迁一个删一行, 只减不增 (已清空, 新文件不收)
+const ALLOW = new Set<string>([]);
 
 const comment = (line: string) => /^\s*(\/\/|\*|\/\*\*|\{\/\*)/.test(line);
 

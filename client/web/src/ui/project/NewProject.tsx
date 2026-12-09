@@ -2,11 +2,10 @@ import type { ProjectAccess, ProjectView } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { Input } from "@hx/ui/ui/input";
-import { ItemGroup } from "@hx/ui/ui/item";
 import { useEffect, useMemo, useState } from "react";
 import { kitToast } from "../kit/feedback";
 import { projects, useProjects } from "../../core/projects";
-import { KitNotice } from "../kit";
+import { KitNotice, KitRowGroup } from "../kit";
 import { ACCESS_CHOICES, cleanName, createHint, creatableWorkspaces, defaultWorkspace, type Choice } from "./admin-model";
 import { createProject } from "./api";
 import { errText, MenuRow } from "./parts";
@@ -64,10 +63,10 @@ export function NewProject({ open, onOpenChange, workspace }: { open: boolean; o
         ) : choices.length ? (
           <>
             <Input autoFocus value={name} placeholder="项目名称" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void submit()} />
-            <ItemGroup className="-mx-2">
+            <KitRowGroup empty={false}>
               <MenuRow title="工作区" value={ws} choices={choices} onPick={setWs} />
               <MenuRow title="可见性" sub={ACCESS_CHOICES.find((c) => c.value === access)?.hint} value={access} choices={ACCESS_CHOICES} onPick={setAccess} />
-            </ItemGroup>
+            </KitRowGroup>
             {hint && <KitNotice tone="warning">{hint}: 提交后项目先是待审批, 通过后才生效。</KitNotice>}
           </>
         ) : (

@@ -7,17 +7,8 @@ const WEB_SCOPE = "client/web/src";
 const ANDROID_SCOPE = "client/android/app/src";
 // 唯一允许直接画菜单的文件
 export const MENU_FILES = ["client/web/src/ui/kit/KitMenu.tsx"];
-// 迁移中 #535: 迁到 KitMenu 后删掉对应行; 只许删行或调小, 处数变少要同步调小, 新文件不收
-export const LEGACY: Record<string, number> = {
-  // 消息头像右键: 头像手势归图片模式 (image.md, KitAvatarEdit), 那边落地时一起迁
-  "client/web/src/ui/chat/SenderCard.tsx": 1,
-  "client/android/app/src/main/java/com/hengxin/aioa/browser/BrowserScreen.kt": 1,
-  "client/android/app/src/main/java/com/hengxin/aioa/browser/BrowserSitesScreen.kt": 1,
-  "client/android/app/src/main/java/com/hengxin/aioa/ui/ChatGroupList.kt": 1,
-  "client/android/app/src/main/java/com/hengxin/aioa/ui/bus/TrayViews.kt": 1,
-  "client/android/app/src/main/java/com/hengxin/aioa/ui/groupinfo/GiParts.kt": 1,
-  "client/android/app/src/main/java/com/hengxin/aioa/ui/settings/MarketSourcesPage.kt": 1,
-};
+// 迁移中 #535 已清空: 新文件不收, 不许再加行
+export const LEGACY: Record<string, number> = {};
 
 type Rule = [RegExp, string];
 const WEB_RULES: Rule[] = [

@@ -48,7 +48,7 @@
 - [x] Web: 回收站 "彻底删除" 原来不确认 → `KitConfirm`
 - [x] 安卓: `ConfirmDialog` + `ConfirmTone` 改名 `KitConfirm` + `danger`, 调用 26 处
 - [x] 安卓: `AlertDialog` 自拼确认 18 处 (含群信息 `Confirm` 副本) → `KitConfirm`
-- [ ] Web `agent/gui/Rewind.tsx`: 还原前先列出会改的文件, 自拼 Dialog (`ALLOW`)
+- [x] Web `agent/gui/Rewind.tsx`: 还原前列出会改的文件放进 `KitConfirm` 的说明, 自拼 Dialog 删掉; `ALLOW` 清空
 - [ ] 安卓网盘删除是 "移到回收站", 按规则 1 不该弹框 (Web 已不弹); 安卓回收站 "彻底删除" 还没确认
 - [ ] 安卓 `KitConfirm` 补 `confirmText` (解散群, 删项目要输名字, Web 已有)
 - [ ] 同一个群操作两端措辞统一: 列表菜单 "删除群" 与群信息 "解散群聊"

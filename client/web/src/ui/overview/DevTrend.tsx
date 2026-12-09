@@ -1,6 +1,5 @@
 import { GTrend } from "./glyphs";
 import type { GithubTrendPoint, GithubTrendResult } from "@hx-aioa/protocol";
-import { Skeleton } from "@hx/ui/ui/skeleton";
 import { useState } from "react";
 import { MixChart, StatTile, type MixSeries } from "@hx/ui/data";
 import {
@@ -10,7 +9,7 @@ import {
   MessageSquare,
   type LucideIcon,
 } from "lucide-react";
-import { KitBlock, KitSegment, TONE } from "../kit";
+import { KitBlock, KitSegment, TONE, KitLoading } from "../kit";
 
 type Span = "days" | "weeks";
 type Mode = "one" | "split";
@@ -143,7 +142,7 @@ export function Trend({
       }
     >
       {!data ? (
-        <Skeleton className="w-full" style={{ height: H_ONE }} />
+        <KitLoading height={H_ONE} />
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">

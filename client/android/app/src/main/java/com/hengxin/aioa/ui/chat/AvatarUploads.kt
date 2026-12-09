@@ -1,33 +1,16 @@
 package com.hengxin.aioa.ui.chat
 
 import android.content.Context
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.snapshotFlow
 import com.hengxin.aioa.R
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.AppleType
-import com.hengxin.aioa.kit.Liuli
 import com.hengxin.aioa.net.ApiFailure
 import com.hengxin.aioa.net.ErrKind
 import com.hengxin.aioa.net.TransferService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** 一次头像上传: progress 0..1; 失败时 error 非空并留着裁好的图供重试; 成功时 done 为新头像 id。 */
@@ -78,6 +61,13 @@ object AvatarUploads {
         }
     }
 
+    /** KitAvatarEdit 的 onSave: 起上传 (已在传就接着等那一份) 并等到结束; 失败抛出, kit 回滚预览并 toast; 离开页面不打断上传。 */
+    suspend fun await(context: Context, key: String, bytes: ByteArray, save: suspend (String) -> String?) {
+        start(context, key, bytes, save)
+        val end = snapshotFlow { jobs[key] }.first { it == null || !it.running }
+        end?.error?.let { error(it) }
+    }
+
     /** 页面看过结果 (或收起错误) 后清掉。 */
     fun clear(key: String) {
         if (jobs[key]?.running == false) jobs.remove(key)
@@ -99,24 +89,3 @@ object AvatarUploads {
     }
 }
 
-private const val TRACK_ALPHA = 0.3f
-private const val PCT_SCALE = 100
-private val RING = 3.dp
-private val ON_SCRIM = Color.White
-
-/** 头像上盖一层圆形进度与百分比; 到 100% 还没回应时转为不定进度。没有进行中的上传就只画头像。 */
-@Composable
-fun UploadingAvatar(job: AvatarJob?, size: Dp, modifier: Modifier = Modifier, avatar: @Composable () -> Unit) {
-    Box(modifier.size(size), contentAlignment = Alignment.Center) {
-        avatar()
-        if (job?.running != true) return@Box
-        Box(Modifier.size(size).clip(CircleShape).background(SolidColor(Aioa.colors.scrim), alpha = Liuli.DIALOG_SCRIM))
-        val track = ON_SCRIM.copy(alpha = TRACK_ALPHA)
-        if (job.progress >= 1f) {
-            CircularProgressIndicator(Modifier.size(size), color = ON_SCRIM, strokeWidth = RING, trackColor = track)
-        } else {
-            CircularProgressIndicator({ job.progress }, Modifier.size(size), color = ON_SCRIM, strokeWidth = RING, trackColor = track)
-        }
-        Text("${(job.progress * PCT_SCALE).toInt()}%", color = ON_SCRIM, fontSize = AppleType.CAPTION1.sp, fontWeight = FontWeight.SemiBold)
-    }
-}

@@ -1,45 +1,42 @@
 import { triggerView, type ChatAgent } from "@hx-aioa/protocol";
-import { Badge } from "@hx/ui/ui/badge";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@hx/ui/ui/tooltip";
 import { Eye } from "lucide-react";
+import { KitRow, type KitTone } from "../kit";
 import { AgentFace } from "./AgentFace";
-import { agentStatus } from "./agent-status";
+import { agentStatus, type AgentStatus } from "./agent-status";
 
-// 群资料里的一行 Agent (对照安卓 AgentsSection 的 AgentLine): 头像, 名字, 状态说明, 可读群数, 状态标签
-export function AgentRow({ a, index, listening }: { a: ChatAgent; index: number; listening: boolean }) {
+const DOT_TONE: Record<AgentStatus["dot"], KitTone> = { success: "success", info: "primary", muted: "muted", warning: "warning", destructive: "danger" };
+const HHMM: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hour12: false };
+
+// 群资料里的一行 Agent (对照安卓 AgentsSection 的 AgentLine), 是一个 KitRow (#535): 头像, 名字, 状态说明, 可读群数, 状态标签; issue 是要处理的问题, 放在次行第二行
+export function AgentRow({ a, listening, issue, onOpen }: { a: ChatAgent; listening: boolean; issue?: { title: string; error: boolean }; onOpen?: () => void }) {
   const st = agentStatus(a, listening);
   // 定时的下一次与迟到 (对照安卓 AgentsSection 的卡片): 与设置页同一套推算
-  const now = Date.now();
-  const run = a.trigger ? triggerView(a.trigger, a.lastRun, now) : null;
-  const next = run?.parsed && run.next ? `下次 ${new Date(run.next).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false })}` : "";
+  const run = a.trigger ? triggerView(a.trigger, a.lastRun, Date.now()) : null;
+  const next = run?.parsed && run.next ? `下次 ${new Date(run.next).toLocaleTimeString("zh-CN", HHMM)}` : "";
+  const sub = (
+    <>
+      {run?.late ? <span className="text-sem-danger">未按时运行 · </span> : null}
+      {st.line}
+      {next ? ` · ${next}` : ""}
+      {st.note ? ` · ${st.note}` : ""}
+      {issue && <span className={`block ${issue.error ? "text-sem-danger" : "text-sem-warning"}`}>{issue.title}</span>}
+    </>
+  );
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1 py-1.5">
-      <AgentFace sourceId={a.sourceId} name={a.name} />
-      <div className="min-w-0 flex-1">
-        <p className="flex items-center gap-1.5 truncate text-sm font-medium text-foreground">
-          {a.name}
-          {a.plugin && <span className="text-xs font-normal text-muted-foreground">插件</span>}
-        </p>
-        <p className="truncate text-xs text-muted-foreground">
-          {run?.late ? <span className="text-destructive">未按时运行 · </span> : null}
-          {st.line}
-          {next ? ` · ${next}` : ""}
-        </p>
-      </div>
-      {a.reads.length > 0 && (
-        <span className="flex items-center gap-0.5 text-xs text-muted-foreground" title={`还能读 ${a.reads.length} 个群`}>
-          <Eye className="size-3" />
-          {a.reads.length}
-        </span>
-      )}
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Badge variant="outline" dot={st.dot} className={st.note ? "ring-1 ring-warning/40" : ""}>
-            {st.label}
-          </Badge>
-        </TooltipTrigger>
-        <TooltipContent>{st.note ?? st.line}</TooltipContent>
-      </Tooltip>
-    </div>
+    <KitRow
+      title={a.plugin ? `${a.name} · 插件` : a.name}
+      media={<AgentFace sourceId={a.sourceId} name={a.name} />}
+      sub={sub}
+      value={
+        a.reads.length > 0 ? (
+          <span className="flex items-center gap-0.5 text-xs" title={`还能读 ${a.reads.length} 个群`}>
+            <Eye className="size-3" />
+            {a.reads.length}
+          </span>
+        ) : undefined
+      }
+      badges={[{ text: st.label, tone: DOT_TONE[st.dot] }]}
+      onOpen={onOpen}
+    />
   );
 }

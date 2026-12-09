@@ -11,7 +11,7 @@ const MUTED = "text-xs text-sem-text-muted";
 const PERCENT = 100;
 const TEXT_SIZE = { s: "text-xs", m: "text-sm", l: "text-base font-semibold" } as const;
 const SEP = " · ";
-const EXTERNAL = { target: "_blank", rel: "noopener noreferrer" } as const;
+export const EXTERNAL = { target: "_blank", rel: "noopener noreferrer" } as const;
 
 export type KitCell = { label: string; value: ReactNode; tone?: KitTone; hint?: string };
 

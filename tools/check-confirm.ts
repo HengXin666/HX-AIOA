@@ -6,10 +6,8 @@ import { join } from "node:path";
 const WEB_SCOPE = "client/web/src";
 const KT_SCOPES = ["client/android/app/src", "client/android/ui/src", "client/android/gallery/src"];
 const WEB_KIT = "client/web/src/ui/kit/confirm.tsx";
-// 还没迁的自拼确认框, 只减不增
-const ALLOW = [
-  "client/web/src/ui/agent/gui/Rewind.tsx", // 迁移中 #535: 还原前要先列出会改的文件, 待 KitConfirm 支持异步说明
-];
+// 还没迁的自拼确认框, 只减不增 (#535 已清空, 不再收)
+const ALLOW: string[] = [];
 
 type Rule = [RegExp, string];
 const WEB_RULES: Rule[] = [

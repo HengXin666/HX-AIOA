@@ -1,5 +1,6 @@
 package com.hengxin.aioa.kit
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -140,7 +141,7 @@ private fun InlineField(
     )
 }
 
-/** 新建时取名 (还没有名字可点): 同一套提交规则, 套 [TextDialog]。改名不用它, 用 [KitInlineEdit]。 */
+/** 新建时取名 (还没有名字可点): 同一套提交规则, 套 [TextDialog]; description 是框里一行说明, initial 是建议的默认名 (如新建 home 库)。改名不用它, 用 [KitInlineEdit]。 */
 @Composable
 fun KitNameDialog(
     open: Boolean,
@@ -150,10 +151,14 @@ fun KitNameDialog(
     placeholder: String = "",
     confirmLabel: String = "确定",
     validate: (String) -> String? = { null },
-) = TextDialog(open, title, "", { draft ->
+    description: String = "",
+    initial: String = "",
+) = TextDialog(open, title, initial, { draft ->
     when (val c = inlineCommit(draft, "", validate)) {
         InlineCommit.Cancel -> Unit
         is InlineCommit.Error -> error(c.text)
         is InlineCommit.Save -> onSubmit(c.value)
     }
-}, onDismiss, placeholder = placeholder, confirmLabel = confirmLabel)
+}, onDismiss, placeholder = placeholder, confirmLabel = confirmLabel, extra = {
+    if (description.isNotEmpty()) Text(description, Aioa.colors.textSecondary, 13, Modifier.padding(horizontal = 12.dp), maxLines = Int.MAX_VALUE)
+})

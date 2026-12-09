@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.kit.KitNameDialog
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -60,7 +61,7 @@ internal fun HomePickRow(api: HxoaApi, conn: String, ws: HxoaWs, all: List<HxoaW
     }
     KitRow("关联 home 库", current ?: "不关联; 关联后连接提示同时带上 home 库登录", status = if (current != null) "已关联" else "", subLines = 2,
         onClick = { if (!busy) open = !open }, below = if (open) chips else null)
-    if (making) InputDialog("新建 home 库", homeDefault(ws), "建在 ${parentDir(ws.path)} 下, 已有同名文件夹就直接用", { making = false }, valid = ::homeNameOk) { name ->
-        runCatching { api.newHome(conn, ws.id, name) }.map { making = false; onChanged(); null }.getOrElse { it.message ?: "失败" }
-    }
+    KitNameDialog(making, "新建 home 库", { name -> api.newHome(conn, ws.id, name); onChanged() }, { making = false },
+        validate = { if (homeNameOk(it)) null else "文件夹名 1 到 40 个字, 不能含 / 或 \\, 也不能是 . 或 .." },
+        description = "建在 ${parentDir(ws.path)} 下, 已有同名文件夹就直接用", initial = homeDefault(ws))
 }

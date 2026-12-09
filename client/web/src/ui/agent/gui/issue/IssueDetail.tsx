@@ -2,7 +2,6 @@ import { Markdown } from "@hx/ui/agent";
 import { Button } from "@hx/ui/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Input } from "@hx/ui/ui/input";
-import { Skeleton } from "@hx/ui/ui/skeleton";
 import { Textarea } from "@hx/ui/ui/textarea";
 import { ArrowLeft, Bot, ChevronDown, ExternalLink, MessageSquare, Pencil, Plus, RefreshCw, Tag, Users } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
@@ -15,6 +14,7 @@ import { STORAGE_NEW_CWD } from "../NewSession";
 import { ago, guiLink, sessionLink } from "../parts";
 import { IssueGlyph, IssueStatePill, LabelChip, People } from "./IssueGlyph";
 import { NamePicker } from "./NamePicker";
+import { KitLoading } from "../../../kit";
 
 type Call = <T>(m: string, p?: object) => Promise<T>;
 const openUrl = (url: string) => void window.open(url, "_blank", "noopener");
@@ -263,12 +263,8 @@ function Thread({ items }: { items: IssueDetail["thread"] }) {
 
 function DetailSkeleton() {
   return (
-    <div className="flex flex-col gap-3 p-4" aria-label="正在读取 issue">
-      <Skeleton className="h-6 w-3/4" />
-      <Skeleton className="h-4 w-1/3" />
-      <Skeleton className="h-20" />
-      <Skeleton className="h-4 w-5/6" />
-      <Skeleton className="h-4 w-2/3" />
+    <div className="p-4">
+      <KitLoading rows={4} label="正在读取 issue" />
     </div>
   );
 }

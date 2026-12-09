@@ -29,6 +29,7 @@ import com.hengxin.aioa.kit.META_LEAD
 import com.hengxin.aioa.kit.MetaChevron
 import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.kit.KitInlineEdit
 import com.hengxin.aioa.kit.PAGE_MARGIN
 import com.hengxin.aioa.kit.StateBody
 import com.hengxin.aioa.kit.slab
@@ -81,17 +82,23 @@ internal fun Crumbs(path: String, rootLabel: String, modifier: Modifier = Modifi
 
 /** 列表视图的一行 (布局 v2 KitRow, 行间不画线; divider 只为兼容老调用方): 点打开, 长按或右边 "..." 出操作。 */
 @Composable
-internal fun NodeRow(n: DriveNode, @Suppress("UNUSED_PARAMETER") divider: Boolean, onOpen: () -> Unit, onMore: () -> Unit) {
+internal fun NodeRow(n: DriveNode, @Suppress("UNUSED_PARAMETER") divider: Boolean, onOpen: () -> Unit, onMore: () -> Unit, rename: NodeRename? = null) {
     val c = Aioa.colors
+    // 改名就地在这一行改 (#535 inline-edit), 不弹对话框
+    if (rename != null) return KitInlineEdit(n.name, rename.save, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        editing = true, onEditingChange = { if (!it) rename.end() }, validate = DrivePaths::nameError, label = "名字")
     // 小图片自动出缩略图 (DriveThumbs: 内存 -> 本机缓存 -> 网络), 取到前是玻璃图标块
     KitRow(n.name, subOf(n), lead = { DriveThumb(n, Modifier.size(META_LEAD).clip(THUMB_SHAPE)) { GlassGlyph(iconOf(n), if (n.dir) chartPalette().primary else c.text) } }, end = {
         Box(Modifier.size(32.dp).clip(CircleShape).pointerTap(onMore), contentAlignment = Alignment.Center) { Icon("ellipsis", c.textSecondary, 18.dp) }
     }, onClick = onOpen, onLong = onMore)
 }
 
+/** 正在就地改名的那一项: 保存 (抛错留在输入框), 结束编辑。 */
+internal class NodeRename(val save: suspend (String) -> Unit, val end: () -> Unit)
+
 /** 网格视图的一格: 缩略图 (小图片) 或大图标 + 名字 + 大小, 长按或点 "..." 出操作。 */
 @Composable
-internal fun NodeCell(n: DriveNode, onOpen: () -> Unit, onMore: () -> Unit) {
+internal fun NodeCell(n: DriveNode, onOpen: () -> Unit, onMore: () -> Unit, rename: NodeRename? = null) {
     val c = Aioa.colors
     Column(
         Modifier.slab(CELL_SHAPE).pointerTap(onOpen).padding(12.dp),
@@ -102,7 +109,8 @@ internal fun NodeCell(n: DriveNode, onOpen: () -> Unit, onMore: () -> Unit) {
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(n.name, c.text, 13, weight = FontWeight.Medium)
+                if (rename != null) KitInlineEdit(n.name, rename.save, editing = true, onEditingChange = { if (!it) rename.end() }, validate = DrivePaths::nameError, sizeSp = 13)
+                else Text(n.name, c.text, 13, weight = FontWeight.Medium)
                 Text(if (n.dir) "文件夹" else sizeText(n.size), c.textSecondary, 11)
             }
             Box(Modifier.size(28.dp).clip(CircleShape).pointerTap(onMore), contentAlignment = Alignment.Center) { Icon("ellipsis", c.textSecondary, 16.dp) }

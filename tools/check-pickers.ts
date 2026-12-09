@@ -7,14 +7,8 @@ const WEB_SCOPE = "client/web/src";
 const ANDROID_SCOPE = "client/android/app/src";
 // 唯一允许直接调系统选图与裁剪的文件
 export const PICKER_FILES = ["client/web/src/ui/kit/image-picker.tsx", "client/android/app/src/main/java/com/hengxin/aioa/ui/ImagePickerHost.kt"];
-// 迁移中 #535: 第 2 期把这些迁到 KitImagePicker / KitAvatarEdit 后删掉对应行; 只许删行或调小, 处数变少要同步调小, 新文件不收
-export const LEGACY: Record<string, number> = {
-  "client/android/app/src/main/java/com/hengxin/aioa/ui/chat/AvatarCropper.kt": 1,
-  "client/android/app/src/main/java/com/hengxin/aioa/ui/chat/GroupRoomPage.kt": 2,
-  "client/android/app/src/main/java/com/hengxin/aioa/ui/settings/Wallpapers.kt": 1,
-  "client/android/app/src/main/java/com/hengxin/aioa/ui/SpaceIconSheet.kt": 1,
-  "client/android/app/src/main/java/com/hengxin/aioa/ui/bus/WorkspaceIcon.kt": 1,
-};
+// 存量: 两端都已迁完 (#535 第 2 期); 只许为空, 新文件不收
+export const LEGACY: Record<string, number> = {};
 
 type Rule = [RegExp, string];
 const WEB_RULES: Rule[] = [
@@ -96,5 +90,5 @@ else {
     console.error(`选图核对失败 (${errs.length} 处):\n- ${errs.join("\n- ")}`);
     process.exit(1);
   }
-  console.log(`选图核对通过: 只有 Kit 选图件直接选图, 存量 ${Object.keys(LEGACY).length} 个文件迁移中 (#535)`);
+  console.log("选图核对通过: 只有 Kit 选图件直接选图 (#535)");
 }

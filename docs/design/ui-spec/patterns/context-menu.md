@@ -92,15 +92,15 @@
 - [x] 云 Agent 账号: `ContextMenu` + `DropdownMenu` 两套渲染 → `accountMenu` + `useKitMenu`
 - [x] 网盘: 手写 `ContextMenuItem` → `KitMenuItems` 数据
 - [x] Agent GUI 会话树与终端文件树: `TreeMenu` 指针锚点 `DropdownMenu` → 改成 `KitMenu` 的适配 (保留 t3code 的按 id 回调与焦点回行)
+- [x] 消息头像右键 `chat/SenderCard.tsx`: 受控 `DropdownMenu` → `useKitMenu` (@TA, 私聊, 复制名字, Agent 设置); 换头像仍归图片模式
 
 已迁 (安卓):
 - [x] `app/.../LongMenu.kt` 的 `LongMenuBox` / `LongItem` 删掉, 换成 kit `KitMenuBox` / `KitMenuItem`: `res/ResTiles.kt` (钉住的工具, 主机砖), `GithubPage.kt`, `MetricsPage.kt`
 - [x] `term/TermFiles.kt`, `chat/RoomMembers.kt`, `bus/ProjectDomains.kt`, `settings/WorkspaceSettings.kt` (成员, 待审批), `bus/ProjectSettings.kt`: `GlassMenu` → `KitMenu`
+- [x] `groupinfo/GiParts.kt` (成员末尾 +), `settings/MarketSourcesPage.kt` (源与导入行 ⋯), `ChatGroupList.kt` (标签排右端 +, 不再挂在整页角上), `bus/TrayViews.kt` (稍后), `browser/BrowserScreen.kt` (⋯, 强制深色是勾选项), `browser/BrowserSitesScreen.kt` (站点行 ⋯, 退出登录放到最后): `GlassMenu` / `DropMenu` → `KitMenuBox`; 守卫 `LEGACY` 清空
 
 迁移中 #535:
-- [ ] Web `chat/SenderCard.tsx` 消息头像右键 (`DropdownMenu`): 等图片模式 `KitAvatarEdit` 落地一起定
 - [ ] 安卓会话行 / 域行长按是底部 `ActionSheet` (`ChatListSheets.kt`): 改成 `KitMenuBox` 贴行弹出, 条目仍取 `GroupFacts.menu()`
 - [ ] 安卓云 Agent 账号 / 分组长按是底部单 (`CaBoardSheets.kt`): 同上
 - [ ] 安卓消息长按 kit `ChatThread.kt` 的 `MessageMenu` (气泡上方浮层, 对标微信): 换成 `KitMenu` 画条目或在本文件登记为消息专用形态
-- [ ] 安卓 `GlassMenu` / `DropMenu` 直接用: `groupinfo/GiParts.kt`, `settings/MarketSourcesPage.kt`, `ChatGroupList.kt`, `bus/TrayViews.kt`, `browser/BrowserScreen.kt`, `browser/BrowserSitesScreen.kt`
 - [ ] 会话菜单两端条目对齐 (以服务端接口为准): Web 还没有 群设置 / 移动群

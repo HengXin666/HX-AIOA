@@ -5,11 +5,10 @@ import {
   type GithubRepoSummary,
   type GithubTrendResult,
 } from "@hx-aioa/protocol";
-import { Skeleton } from "@hx/ui/ui/skeleton";
 import { Box } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { api } from "../../core/auth";
-import { KitBlock, KitQuiet, KitSegment } from "../kit";
+import { KitBlock, KitQuiet, KitSegment, KitLoading } from "../kit";
 import { useLight3D } from "./use3d";
 
 const Bar3D = lazy(() =>
@@ -87,11 +86,11 @@ export function RepoBars({
         ) : !top.length ? (
           <KitQuiet icon={<Box />}>还没有关注的仓库</KitQuiet>
         ) : !data ? (
-          <Skeleton className="w-full rounded-lg" style={{ height: H }} />
+          <KitLoading height={H} />
         ) : (
           <Suspense
             fallback={
-              <Skeleton className="w-full rounded-lg" style={{ height: H }} />
+              <KitLoading height={H} />
             }
           >
             <Bar3D
