@@ -15,11 +15,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@hx/ui/ui/dialog";
-import { Skeleton } from "@hx/ui/ui/skeleton";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { api } from "../../../core/auth";
 import { LOCALE } from "../../../core/constants";
+import { KitLoading } from "../../kit";
 
 const JSON_HEAD = { "content-type": "application/json" };
 
@@ -91,7 +91,7 @@ export function Picker({
           </DialogDescription>
         </DialogHeader>
         {error && <p className="text-sm text-destructive">{error}</p>}
-        {!data && !error && <Skeleton className="h-64 w-full" />}
+        {!data && !error && <KitLoading height={256} />}
         {data && !data.repos.length && (
           <p className="text-sm text-muted-foreground">
             没有读到仓库, 检查服务端的 GITHUB_TOKEN 能否访问你的仓库。

@@ -1,7 +1,6 @@
 import type { DriveNode, DriveStats } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Progress } from "@hx/ui/ui/progress";
-import { Skeleton } from "@hx/ui/ui/skeleton";
 import {
   ArrowLeft,
   ChevronRight,
@@ -17,7 +16,7 @@ import { useEffect, useState, type DragEvent } from "react";
 import { toast } from "sonner";
 import * as drive from "../../core/drive";
 import { sizeText } from "../MessageParts";
-import { KitNameDialog } from "../kit";
+import { KitNameDialog, KitLoading } from "../kit";
 import {
   err,
   joinPath,
@@ -354,7 +353,7 @@ export default function DriveView({
             </div>
           )}
           {error && <p className="text-sm text-destructive">{error}</p>}
-          {!items && !error && <Skeleton className="h-64 w-full rounded-xl" />}
+          {!items && !error && <KitLoading height={256} />}
           {items && !rows.length && (
             <div className="grid h-40 place-items-center rounded-xl border border-dashed border-border text-sm text-muted-foreground">
               {needle || cat ? "没有匹配的文件" : "空目录, 拖文件进来或点上传"}

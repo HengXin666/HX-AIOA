@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.KitLoading
 import android.content.Context
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -131,7 +132,7 @@ fun HistoryTab(h: GithubHistory, repo: String, open: (String?) -> Unit) {
         else {
             KitRowGroup { AnimatedItems(list.items, { it.id }) { i -> GhRow(kind.icon, i.title, histMeta(kind, i)) { open(i.url) } } }
             when {
-                list.loading -> Text("加载中...", c.textSecondary, GH_META_SP)
+                list.loading -> KitLoading(rows = 1)
                 list.error != null -> Chip("重试", false) { h.load(repo, kind, more = true) }
                 !list.done -> Chip("更早的", false) { h.load(repo, kind, more = true) }
                 else -> Text("已到最早一条, 共 ${list.items.size} 条", c.textSecondary, GH_META_SP)

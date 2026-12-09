@@ -1,11 +1,10 @@
 import { CF_BUCKET_DEFAULT, CF_BUCKET_QUERY, CF_PRODUCT_LABEL, CF_PRODUCTS, type CfBucket, type CfProduct, type CfSeries, type CfTimeline, type CfUsage, PATH_CF_USAGE } from "@hx-aioa/protocol";
 import { formatCompact } from "@hx/ui/data";
-import { Skeleton } from "@hx/ui/ui/skeleton";
 import { ChartColumn } from "lucide-react";
 import { useState } from "react";
 import { api } from "../../core/auth";
 import { LOCALE } from "../../core/constants";
-import { KitBlock, type KitCell, KitCombo, KitComboLegend, type KitComboSeries, KitFold, KitQuiet, KitSection, KitSegment, KitStats } from "../kit";
+import { KitBlock, type KitCell, KitCombo, KitComboLegend, type KitComboSeries, KitFold, KitQuiet, KitSection, KitSegment, KitStats, KitLoading } from "../kit";
 import { sizeText } from "../MessageParts";
 import { useOnce } from "./useOnce";
 
@@ -149,7 +148,7 @@ export function CfTimelinePanel() {
         <KitSegment label="粒度" value={bucket} onChange={setBucket} options={[{ value: "1h", label: "1 小时" }, { value: "30m", label: "30 分钟" }]} />
       }
     >
-      {r.busy && <Skeleton className="h-40 w-full" />}
+      {r.busy && <KitLoading height={160} />}
       {(r.error || r.data?.timelineError) && <KitQuiet icon={<ChartColumn />}>{r.error ?? r.data?.timelineError}</KitQuiet>}
       {tl && (
         <>

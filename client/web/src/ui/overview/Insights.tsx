@@ -1,13 +1,12 @@
 import { GInbox } from "./glyphs";
 import type { Envelope } from "@hx-aioa/protocol";
-import { Skeleton } from "@hx/ui/ui/skeleton";
 import { m } from "motion/react";
 import { Inbox } from "lucide-react";
 import { useMemo } from "react";
 import { nav } from "../../app/router";
 import { chats, groupOf, titleOf } from "../../core/chats";
 import { useActivity } from "../shell/activity";
-import { KitBlock, KitQuiet, seriesOf } from "../kit";
+import { KitBlock, KitQuiet, seriesOf, KitLoading } from "../kit";
 
 const TOP = 8;
 const HUNDRED = 100;
@@ -38,7 +37,7 @@ export function Sources({ className }: { className?: string }) {
   return (
     <KitBlock title="消息来源" icon={<GInbox />}  className={className} hint={total ? `最近 ${total} 条, 按群统计` : "按群统计"}>
       {!events ? (
-        <Skeleton className="h-[220px] w-full rounded-lg" />
+        <KitLoading height={220} />
       ) : !rows.length ? (
         <KitQuiet icon={<Inbox />}>还没有消息</KitQuiet>
       ) : (

@@ -1,10 +1,9 @@
 import { GRhythm } from "./glyphs";
-import { Skeleton } from "@hx/ui/ui/skeleton";
 import { Box } from "lucide-react";
 import { useMemo } from "react";
 import { useActivity } from "../shell/activity";
 import { Bar3DLazy } from "./Bar3DLazy";
-import { KitBlock, KitQuiet } from "../kit";
+import { KitBlock, KitQuiet, KitLoading } from "../kit";
 
 const H = 280;
 const HOURS = 24;
@@ -26,7 +25,7 @@ export function Rhythm({ className }: { className?: string }) {
   return (
     <KitBlock title="一周节奏" icon={<GRhythm />}  className={className} hint="星期 × 钟点的消息数, 拖动旋转, 滚轮缩放">
       {!events ? (
-        <Skeleton className="w-full rounded-lg" style={{ height: H }} />
+        <KitLoading height={H} />
       ) : !events.length ? (
         <KitQuiet icon={<Box />}>还没有消息</KitQuiet>
       ) : (

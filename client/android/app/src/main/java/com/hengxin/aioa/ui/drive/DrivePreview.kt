@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.drive
 
+import com.hengxin.aioa.kit.KitLoading
 import com.hengxin.aioa.kit.Card
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -137,8 +138,10 @@ private fun Loading(l: Load<*>, content: @Composable (Any) -> Unit) {
         l.error != null -> Center { Text(l.error, Aioa.colors.danger, 13, maxLines = 4) }
         v == null -> Center {
             Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (l.progress > 0f) "加载中 ${(l.progress * 100).toInt()}%" else "加载中...", Aioa.colors.textSecondary, 13)
-                if (l.progress > 0f) ProgressLine(l.progress)
+                if (l.progress > 0f) {
+                    Text("${(l.progress * 100).toInt()}%", Aioa.colors.textSecondary, 13)
+                    ProgressLine(l.progress)
+                } else KitLoading(rows = 3)
             }
         }
         else -> content(v)

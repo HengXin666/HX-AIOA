@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.drive
 
+import com.hengxin.aioa.kit.KitLoading
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.BackHandler
@@ -190,12 +191,12 @@ fun DrivePage(chat: ChatModel, modifier: Modifier = Modifier) {
             val footer = footerText(shown.size, items == null && err == null, found != null, stats)
             if (grid) LazyVerticalGrid(GridCells.Adaptive(GRID_MIN.dp), Modifier.fillMaxSize(), contentPadding = LIST_PAD, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(shown, key = { it.id }) { n -> NodeCell(n, { open(n) }) { more(n) } }
-                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { Note("hard-drive", footer) }
+                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { footer?.let { Note("hard-drive", it) } ?: KitLoading(rows = 1) }
             } else LazyColumn(Modifier.fillMaxSize(), contentPadding = LIST_PAD) {
                 // 一般目录整列放进一张分组卡片 (#230); 特别大的目录逐行懒加载
                 if (shown.size in 1..GROUP_MAX) item(key = "group") { KitRowGroup { shown.forEachIndexed { i, n -> NodeRow(n, i > 0, { open(n) }) { more(n) } } } }
                 else itemsIndexed(shown, key = { _, n -> n.id }) { i, n -> NodeRow(n, i > 0, { open(n) }) { more(n) } }
-                item { Note("hard-drive", footer, Modifier.padding(top = 4.dp)) }
+                item { footer?.let { Note("hard-drive", it, Modifier.padding(top = 4.dp)) } ?: KitLoading(Modifier.padding(top = 4.dp), rows = 1) }
             }
         }
     }
@@ -206,9 +207,9 @@ fun DrivePage(chat: ChatModel, modifier: Modifier = Modifier) {
     }
 }
 
-/** 列表底部一句: 几项, 网盘总量 (令牌有 stats 权限时)。 */
-private fun footerText(count: Int, loading: Boolean, searching: Boolean, stats: DriveStats?): String {
-    if (loading) return "加载中..."
+/** 列表底部一句: 几项, 网盘总量 (令牌有 stats 权限时); 还在读时 null, 画骨架。 */
+private fun footerText(count: Int, loading: Boolean, searching: Boolean, stats: DriveStats?): String? {
+    if (loading) return null
     val head = if (searching) "找到 $count 项" else if (count == 0) "空文件夹" else "共 $count 项"
     return stats?.let { "$head · 网盘共 ${sizeText(it.bytes)}, ${it.files} 个文件" } ?: head
 }

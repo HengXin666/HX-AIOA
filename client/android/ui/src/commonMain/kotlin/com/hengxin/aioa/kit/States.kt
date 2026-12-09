@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -35,6 +36,8 @@ private const val HINT_SP = 13
 private const val LOADING_ROWS = 3
 private const val ROW_FADE = 0.18f
 private const val PULSE_MS = 700
+private const val INLINE_W = 64
+private const val INLINE_H = 12
 private val ROW_WIDTHS = listOf(140, 110, 80)
 // Paragraph 的行高 (字号 + 6), 图标框同高才与首行居中
 private val LINE_H = (HINT_SP + 6).dp
@@ -49,13 +52,18 @@ fun KitQuiet(text: String, modifier: Modifier = Modifier, icon: String = "inbox"
     }
 }
 
-/** 加载: 与列表行同形的骨架 (圆点 + 两行), 透明度呼吸 (减少动画时不动), 依次变淡, 不留白也不跳版。 */
+/**
+ * 加载: 与列表行同形的骨架 (圆点 + 两行), 透明度呼吸 (减少动画时不动), 依次变淡, 不留白也不跳版。
+ * height: 与内容同形的一整块 (图表, 预览); inline: 行内一小段, 替一个还没到的值 (计数, 状态, 路径)。与 Web 同参。
+ */
 @Composable
-fun KitLoading(modifier: Modifier = Modifier, rows: Int = LOADING_ROWS) {
+fun KitLoading(modifier: Modifier = Modifier, rows: Int = LOADING_ROWS, height: Int? = null, inline: Boolean = false) {
     val c = Aioa.colors
     // 减少动画时不呼吸 (截图测试也靠它: 无限动画等不到空闲)
     val a = if (LocalReduceMotion.current) 1f else rememberInfiniteTransition().animateFloat(0.4f, 1f, infiniteRepeatable(tween(PULSE_MS), RepeatMode.Reverse)).value
     val shape = RoundedCornerShape(AioaShape.tag)
+    if (inline) return Box(modifier.alpha(a).width(INLINE_W.dp).height(INLINE_H.dp).clip(shape).background(c.surfaceAlt))
+    if (height != null) return Box(modifier.alpha(a).fillMaxWidth().height(height.dp).clip(shape).background(c.surfaceAlt))
     Column(modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         repeat(rows) { i ->
             Row(Modifier.alpha(a * (1f - i * ROW_FADE)), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -6,7 +6,7 @@ import { CheckCheck, ChevronDown, ChevronRight, CircleDot, LogIn, MessageSquareP
 import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
 import { useChats, useLinkState, useUser } from "../app/hooks";
 import { chats, textOf, titleOf } from "../core/chats";
-import { TXT_EMPTY_CHATS, TXT_LOADING, LOCALE } from "../core/constants";
+import { TXT_EMPTY_CHATS, LOCALE } from "../core/constants";
 import { useChatOrg } from "../core/chat-org";
 import { useNotifyView } from "../core/notify";
 import { useProjects } from "../core/projects";
@@ -14,7 +14,7 @@ import { ListDialogs, type ListDialog } from "./chat-list/dialogs";
 import { layoutList, scopeOf, type Entry } from "./chat-list/layout";
 import { ProjectSwitch } from "./chat-list/ProjectSwitch";
 import { ConvRow, DomainRow, type RowCtx } from "./chat-list/rows";
-import { KitChips } from "./kit";
+import { KitChips, KitLoading } from "./kit";
 
 const Favorites = lazy(() => import("./chat/Favorites"));
 
@@ -139,9 +139,14 @@ export function ChatList({ active }: { active: string | null }) {
         )}
       </div>
       <ul className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-        {entries.length === 0 && (
-          <li className="p-6 text-center text-sm text-muted-foreground">{q || curTag || unreadOnly ? "这个项目里没有符合的会话。右键会话可以打标签。" : state === "online" ? TXT_EMPTY_CHATS : TXT_LOADING}</li>
-        )}
+        {entries.length === 0 &&
+          (!q && !curTag && !unreadOnly && state !== "online" ? (
+            <li>
+              <KitLoading rows={4} label="正在读取会话" />
+            </li>
+          ) : (
+            <li className="p-6 text-center text-sm text-muted-foreground">{q || curTag || unreadOnly ? "这个项目里没有符合的会话。右键会话可以打标签。" : TXT_EMPTY_CHATS}</li>
+          ))}
         {entries.map((e) => (
           <EntryView key={keyOf(e)} e={e} expanded={e.kind === "domain" && open.includes(e.domain.id)} toggle={toggleOpen} pinsToggle={() => setPinsOpen(!pinsOpen)} row={row} ctx={ctx} />
         ))}

@@ -1,13 +1,12 @@
 import { type CfUsage, type CfUsageItem as Item, PATH_CF_USAGE } from "@hx-aioa/protocol";
 import { Donut, formatCompact, Gauge } from "@hx/ui/data";
-import { Skeleton } from "@hx/ui/ui/skeleton";
 import { Cloud, Database, Gauge as GaugeIcon, Timer } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../../core/auth";
 import { LOCALE } from "../../core/constants";
 import { shortTime } from "../ChatList";
 import { sizeText } from "../MessageParts";
-import { KitBlock, KitQuiet, tint, TONE } from "../kit";
+import { KitBlock, KitQuiet, tint, TONE, KitLoading } from "../kit";
 import { CfStores, CfZonesPanel } from "./CfMore";
 import { CfTimelinePanel } from "./CfTimeline";
 import { useOnce } from "./useOnce";
@@ -51,7 +50,7 @@ export function CfUsagePage() {
     <div className="h-full w-full overflow-y-auto">
       <div className="flex w-full flex-col gap-4 p-4 md:p-6 3xl:px-8">
         {r.error && <p className="text-sm text-destructive">{r.error}</p>}
-        {r.busy && <Skeleton className="h-48 w-full rounded-xl" />}
+        {r.busy && <KitLoading height={192} />}
         {u && !u.configured && <KitQuiet icon={<Cloud />}>服务端没有配置 CF_API_TOKEN, 见 docs/deploy/cf-usage.md</KitQuiet>}
         {u?.configured && (
           <>

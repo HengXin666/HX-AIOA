@@ -1,7 +1,6 @@
 import { ContentWidth } from "./ContentWidth";
 import { Conversation, MessageList, TerminalOutput, terminalView, threadMessages, useAgentSession, type AgentMessage, type ToolViewProps, type ToolViews } from "@hx/ui/agent";
 import { Button } from "@hx/ui/ui/button";
-import { Empty, EmptyDescription, EmptyMedia, EmptyTitle } from "@hx/ui/ui/empty";
 import { Spin } from "@hx/ui/ui/spin";
 import { MessageSquareDashed } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -12,6 +11,7 @@ import { plainOutput } from "../../../agentgui/toAgent";
 import { useGui } from "./ctx";
 import { RewindAction, RewindDialog } from "./Rewind";
 import { ORCH_LIST_CLASS, ORCH_VIEWS } from "./Orch";
+import { KitQuiet } from "../../kit";
 
 // 命令的完整输出只在展开时向探针要 (tool/output), 流里的片段先顶着
 function LazyTerminal({ call }: ToolViewProps) {
@@ -101,7 +101,8 @@ export function Timeline({ messages, running, loaded, canOlder, loadingOlder, on
     <Conversation className="min-h-0 min-w-0 flex-1" contentClassName="max-w-[var(--ag-content-w)]" footer={footer} followEnd={anchor} endBand={FOLLOW_END_BAND}>
       {canOlder && (
         <Button variant="ghost" size="sm" className="mx-auto flex" onClick={onOlder} disabled={loadingOlder}>
-          {loadingOlder ? "加载中" : "加载更早的对话"}
+          {loadingOlder && <Spin />}
+          加载更早的对话
         </Button>
       )}
       {!loaded && messages.length === 0 ? (
@@ -113,13 +114,11 @@ export function Timeline({ messages, running, loaded, canOlder, loadingOlder, on
           onEdit={edit}
           onRetry={retry}
           empty={
-            <Empty size="compact" animate="rise" className="mt-24">
-              <EmptyMedia variant="icon">
-                <MessageSquareDashed />
-              </EmptyMedia>
-              <EmptyTitle>还没有消息</EmptyTitle>
-              <EmptyDescription>在下面说点什么, / 看命令, @ 引用文件</EmptyDescription>
-            </Empty>
+            <div className="mt-24">
+              <KitQuiet icon={<MessageSquareDashed />} hint="在下面说点什么, / 看命令, @ 引用文件">
+                还没有消息
+              </KitQuiet>
+            </div>
           }
         />
       )}

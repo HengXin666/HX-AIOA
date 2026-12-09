@@ -126,9 +126,13 @@ export function Preview({
         ) : kind === "audio" ? (
           <audio src={src} controls autoPlay className="w-full" />
         ) : kind === "text" ? (
-          <pre className="max-h-[70vh] overflow-auto rounded-lg border bg-muted/40 p-4 font-mono text-[12.5px] leading-relaxed whitespace-pre-wrap">
-            {text ?? "加载中"}
-          </pre>
+          text === null ? (
+            wait
+          ) : (
+            <pre className="max-h-[70vh] overflow-auto rounded-lg border bg-muted/40 p-4 font-mono text-[12.5px] leading-relaxed whitespace-pre-wrap">
+              {text}
+            </pre>
+          )
         ) : kind === "pdf" ? (
           <iframe
             src={src}

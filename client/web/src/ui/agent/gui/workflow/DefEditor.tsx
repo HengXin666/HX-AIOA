@@ -1,7 +1,6 @@
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { CodeEditor } from "@hx/ui/ui/code-editor";
-import { Skeleton } from "@hx/ui/ui/skeleton";
 import { ArrowLeft, CircleCheck, FilePen, FileWarning, GitCompare, LoaderCircle, Save, Trash2 } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -9,7 +8,7 @@ import { toast } from "sonner";
 import { addStep, addTrigger, CHECK_DEBOUNCE_MS, editable, newDefText, type WfCheck, type WfSave, type WfSource } from "../../../../agentgui/workflow-edit";
 import { DefPreview } from "./DefPreview";
 import { WF_DIR_HINT } from "./WorkflowParts";
-import { KitError, KitConfirm } from "../../../kit";
+import { KitError, KitConfirm, KitLoading } from "../../../kit";
 
 type Call = <T>(m: string, p?: object) => Promise<T>;
 const EDITOR_MIN_LINES = 18;
@@ -180,11 +179,11 @@ function CheckLine({ checking, problems, ok }: { checking: boolean; problems: Wf
 
 function EditorSkeleton() {
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 p-4" aria-label="正在读取定义">
-      <Skeleton className="h-7 w-1/3" />
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 p-4">
+      <KitLoading rows={1} label="正在读取定义" />
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        <Skeleton className="h-96" />
-        <Skeleton className="h-64" />
+        <KitLoading height={384} label="正在读取定义" />
+        <KitLoading height={256} label="正在读取定义" />
       </div>
     </div>
   );

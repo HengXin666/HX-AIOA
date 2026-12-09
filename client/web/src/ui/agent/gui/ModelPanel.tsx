@@ -37,7 +37,7 @@ export function modelOpts(view: View, info?: SessionInfo): ModelOpts {
 
 // 客户端 = Agent 实例: 有 own (会话里 Agent 刚公布的) 用 own, 否则用探针缓存过的选项;
 // 还在读就显示 "正在读取", 读不到就把原因挂在这个 Agent 上 (不再假装只有一个 "默认模型")
-const TXT_LOADING_MODELS = "正在读取模型…";
+const TXT_READING_MODELS = "正在读取模型…";
 export function clientsOf(host: string, instances: Instance[], cur: string, own: AgentModelOption[] | null, note: (i: Instance) => string): AgentClientOption[] {
   return instances.map((i) => {
     const base = { id: i.id, name: i.name, icon: <ClientIcon of={i} />, description: note(i) };
@@ -46,7 +46,7 @@ export function clientsOf(host: string, instances: Instance[], cur: string, own:
     if (o) return { ...base, models: modelOpts(EMPTY_VIEW, o).models };
     const st = optsState(host, i.id);
     if (st.err) return { ...base, unavailable: `读不到模型: ${st.err}`, models: [] };
-    return { ...base, models: [{ id: i.model || DEFAULT_MODEL, name: st.loading ? TXT_LOADING_MODELS : i.model || DEFAULT_NAME }] };
+    return { ...base, models: [{ id: i.model || DEFAULT_MODEL, name: st.loading ? TXT_READING_MODELS : i.model || DEFAULT_NAME }] };
   });
 }
 

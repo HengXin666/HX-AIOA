@@ -1,5 +1,4 @@
 import { IconButton } from "@hx/ui/agent";
-import { Empty, EmptyDescription, EmptyMedia, EmptyTitle } from "@hx/ui/ui/empty";
 import { Button } from "@hx/ui/ui/button";
 import { MessageSquareQuote, Plus, SquareTerminal, X } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from "react";
@@ -13,6 +12,7 @@ import { SessionBadge, useTermEngine } from "../../term/useTermEngine";
 import { termContext } from "../../../agentgui/attach";
 import { localTarget, requestPreview } from "../../../agentgui/preview";
 import { useGui } from "./ctx";
+import { KitLoading, KitQuiet } from "../../kit";
 
 // 照 t3code ThreadTerminalDrawer: 会话底部的终端抽屉 (mod+j), 可开多个标签, 拖上沿改高度 (记在本机)
 // 与终端页同一套会话 (#126, term/session.ts + useTermEngine): 断线显示 "重连中" 并接回; 收起只是藏起来,
@@ -96,13 +96,13 @@ export function TerminalDrawer({ host, sid, open, run, onClose }: { host: string
         </IconButton>
       </header>
       {!shown ? null : list.length === 0 ? (
-        <Empty className="min-h-0 flex-1 border-0 p-4">
-          <EmptyMedia variant="icon">
-            <SquareTerminal />
-          </EmptyMedia>
-          <EmptyTitle>{c.state !== "ready" ? "未连上主机" : can ? "正在打开" : "终端用不了"}</EmptyTitle>
-          <EmptyDescription>{c.state !== "ready" ? "连上后再开" : can ? "" : c.caps ? TXT_TERM_OFF : TXT_NEED_PTY}</EmptyDescription>
-        </Empty>
+        c.state === "ready" && can ? (
+          <KitLoading rows={2} label="正在打开终端" />
+        ) : (
+          <KitQuiet icon={<SquareTerminal />} hint={c.state !== "ready" ? "连上后再开" : c.caps ? TXT_TERM_OFF : TXT_NEED_PTY}>
+            {c.state !== "ready" ? "未连上主机" : "终端用不了"}
+          </KitQuiet>
+        )
       ) : (
         <div className="relative min-h-0 flex-1">
           {list.map((s) => (

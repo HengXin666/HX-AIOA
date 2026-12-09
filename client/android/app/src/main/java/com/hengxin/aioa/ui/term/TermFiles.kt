@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.term
 
+import com.hengxin.aioa.kit.KitLoading
 import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.KitMenu
@@ -162,7 +163,8 @@ fun TermFiles(fs: TermFs, live: Boolean, onCd: (String) -> Unit, onClose: (() ->
             onClose?.let { Btn("收起", onClick = it) }
         }
         // 路径太长时保留结尾 (当前目录名), 开头用省略号
-        Text(path.ifEmpty { if (live) "读取中..." else "等终端连上后显示文件" }, color = c.textSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.StartEllipsis, modifier = Modifier.padding(horizontal = 10.dp))
+        if (path.isEmpty() && live) KitLoading(Modifier.padding(horizontal = 10.dp, vertical = 2.dp), inline = true)
+        else Text(path.ifEmpty { "等终端连上后显示文件" }, color = c.textSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.StartEllipsis, modifier = Modifier.padding(horizontal = 10.dp))
         if (err.isNotEmpty()) KitText(err, c.danger, 12, Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp))
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {

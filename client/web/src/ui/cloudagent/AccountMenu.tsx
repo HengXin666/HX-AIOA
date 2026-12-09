@@ -2,7 +2,7 @@ import type { CloudAccount, CloudAccountQuota, CloudAgentGroup } from "@hx-aioa/
 import { Copy, Dices, FolderInput, IdCard, MessageSquare, Pencil, Pin, PinOff, RefreshCw, Shuffle } from "lucide-react";
 import { copyText, type KitMenuItem } from "../kit/KitMenu";
 import { AVATARS, AccountAvatar, type AvatarMood, setAvatarIndex } from "./Avatar";
-import { KIT_AVATAR_PX, KitEntityHead, KIT_ENTITY_FACE } from "../kit";
+import { KIT_AVATAR_PX, KitEntityHead, KIT_ENTITY_FACE, KitLoading } from "../kit";
 import { quotaState } from "./Quota";
 import { StatusPill } from "./Status";
 import { short, statusTone, when } from "./util";
@@ -91,7 +91,7 @@ export function AccountPeek({
       )}
       <div className="flex flex-col gap-2">
         <span className="text-[11px] font-semibold tracking-wide text-muted-foreground">套餐与额度</span>
-        {quota === undefined && <span className="text-xs text-muted-foreground">额度加载中</span>}
+        {quota === undefined && <KitLoading inline label="正在读取额度" />}
         {quota === null && <span className="text-xs text-muted-foreground">额度暂时取不到</span>}
         {quota?.error && <span className="text-xs text-destructive">{quota.error}</span>}
         {quota &&
