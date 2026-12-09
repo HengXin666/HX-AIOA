@@ -1,8 +1,6 @@
 import type { CloudAccount, CloudAccountQuota, CloudAgentGroup } from "@hx-aioa/protocol";
-import { ContextMenuItem, ContextMenuLabel, ContextMenuSeparator, ContextMenuSub, ContextMenuSubContent, ContextMenuSubTrigger } from "@hx/ui/ui/context-menu";
-import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from "@hx/ui/ui/dropdown-menu";
-import { Check, Copy, Dices, FolderInput, IdCard, type LucideIcon, MessageSquare, Pencil, Pin, PinOff, RefreshCw, Shuffle } from "lucide-react";
-import { toast } from "sonner";
+import { Copy, Dices, FolderInput, IdCard, MessageSquare, Pencil, Pin, PinOff, RefreshCw, Shuffle } from "lucide-react";
+import { copyText, type KitMenuItem } from "../kit/KitMenu";
 import { AVATARS, AccountAvatar, type AvatarMood, setAvatarIndex } from "./Avatar";
 import { KIT_AVATAR_PX, KitEntityHead, KIT_ENTITY_FACE } from "../kit";
 import { quotaState } from "./Quota";
@@ -28,154 +26,26 @@ export type AccountActions = {
   collapse: (g: CloudAgentGroup, collapsed: boolean) => void;
 };
 
-type Item =
-  | {
-      kind: "item";
-      label: string;
-      icon: LucideIcon;
-      run: () => void;
-      disabled?: boolean;
-    }
-  | { kind: "sep" }
-  | {
-      kind: "sub";
-      label: string;
-      icon: LucideIcon;
-      items: Array<{ label: string; run: () => void; current: boolean }>;
-    };
-
-const copy = (text: string, what: string) =>
-  void navigator.clipboard.writeText(text).then(
-    () => toast.success(`已复制${what}`),
-    () => toast.error("复制失败"),
-  );
-
-// 账号的全部操作: 右键菜单与行尾 "..." 菜单共用一份
-function itemsOf(a: CloudAccount, groups: CloudAgentGroup[], act: AccountActions): Item[] {
+// 账号的全部操作: 右键菜单与行尾 "..." 菜单共用一份 (KitMenu, #535)
+export function accountMenu(a: CloudAccount, groups: CloudAgentGroup[], act: AccountActions): KitMenuItem[] {
   return [
+    { title: a.name || a.email },
+    { label: "打开对话", icon: MessageSquare, onSelect: () => act.open(a) },
+    { label: "刷新额度", icon: RefreshCw, onSelect: () => act.refreshQuota(a) },
+    { label: "随机换一个可用 IP", icon: Shuffle, onSelect: () => act.rotateIp(a) },
+    "sep",
+    { label: "复制邮箱", icon: Copy, onSelect: () => copyText(a.email, "邮箱"), disabled: !a.email },
+    { label: "复制账号 ID", icon: IdCard, onSelect: () => copyText(a.id, "账号 ID") },
+    "sep",
+    { label: "改名", icon: Pencil, onSelect: () => act.rename(a) },
     {
-      kind: "item",
-      label: "打开对话",
-      icon: MessageSquare,
-      run: () => act.open(a),
-    },
-    {
-      kind: "item",
-      label: "刷新额度",
-      icon: RefreshCw,
-      run: () => act.refreshQuota(a),
-    },
-    {
-      kind: "item",
-      label: "随机换一个可用 IP",
-      icon: Shuffle,
-      run: () => act.rotateIp(a),
-    },
-    { kind: "sep" },
-    {
-      kind: "item",
-      label: "复制邮箱",
-      icon: Copy,
-      run: () => copy(a.email, "邮箱"),
-      disabled: !a.email,
-    },
-    {
-      kind: "item",
-      label: "复制账号 ID",
-      icon: IdCard,
-      run: () => copy(a.id, "账号 ID"),
-    },
-    { kind: "sep" },
-    { kind: "item", label: "改名", icon: Pencil, run: () => act.rename(a) },
-    {
-      kind: "sub",
       label: "移到分组",
       icon: FolderInput,
-      items: groups.map((g) => ({
-        label: g.name,
-        run: () => act.move(a, g.id),
-        current: g.id === a.groupId,
-      })),
+      items: groups.map((g) => ({ label: g.name, checked: g.id === a.groupId, disabled: g.id === a.groupId, onSelect: () => act.move(a, g.id) })),
     },
-    {
-      kind: "item",
-      label: a.pinned ? "取消置顶" : "置顶",
-      icon: a.pinned ? PinOff : Pin,
-      run: () => act.pin(a, !a.pinned),
-    },
-    {
-      kind: "item",
-      label: "随机换个头像",
-      icon: Dices,
-      run: () => setAvatarIndex(a.id, Math.floor(Math.random() * AVATARS.length)),
-    },
+    { label: a.pinned ? "取消置顶" : "置顶", icon: a.pinned ? PinOff : Pin, onSelect: () => act.pin(a, !a.pinned) },
+    { label: "随机换个头像", icon: Dices, onSelect: () => setAvatarIndex(a.id, Math.floor(Math.random() * AVATARS.length)) },
   ];
-}
-
-export function AccountDropdownItems({ a, groups, act }: { a: CloudAccount; groups: CloudAgentGroup[]; act: AccountActions }) {
-  return (
-    <>
-      <DropdownMenuLabel className="max-w-56 truncate text-xs text-muted-foreground">{a.name || a.email}</DropdownMenuLabel>
-      {itemsOf(a, groups, act).map((it, i) =>
-        it.kind === "sep" ? (
-          <DropdownMenuSeparator key={i} />
-        ) : it.kind === "sub" ? (
-          <DropdownMenuSub key={i}>
-            <DropdownMenuSubTrigger>
-              <it.icon />
-              {it.label}
-            </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent>
-              {it.items.map((s) => (
-                <DropdownMenuItem key={s.label} disabled={s.current} onSelect={s.run}>
-                  {s.current ? <Check /> : <span className="size-4" />}
-                  {s.label}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-        ) : (
-          <DropdownMenuItem key={i} disabled={it.disabled} onSelect={it.run}>
-            <it.icon />
-            {it.label}
-          </DropdownMenuItem>
-        ),
-      )}
-    </>
-  );
-}
-
-export function AccountContextItems({ a, groups, act }: { a: CloudAccount; groups: CloudAgentGroup[]; act: AccountActions }) {
-  return (
-    <>
-      <ContextMenuLabel className="max-w-56 truncate text-xs text-muted-foreground">{a.name || a.email}</ContextMenuLabel>
-      {itemsOf(a, groups, act).map((it, i) =>
-        it.kind === "sep" ? (
-          <ContextMenuSeparator key={i} />
-        ) : it.kind === "sub" ? (
-          <ContextMenuSub key={i}>
-            <ContextMenuSubTrigger>
-              <it.icon />
-              {it.label}
-            </ContextMenuSubTrigger>
-            <ContextMenuSubContent>
-              {it.items.map((s) => (
-                <ContextMenuItem key={s.label} disabled={s.current} onSelect={s.run}>
-                  {s.current ? <Check /> : <span className="size-4" />}
-                  {s.label}
-                </ContextMenuItem>
-              ))}
-            </ContextMenuSubContent>
-          </ContextMenuSub>
-        ) : (
-          <ContextMenuItem key={i} disabled={it.disabled} onSelect={it.run}>
-            <it.icon />
-            {it.label}
-          </ContextMenuItem>
-        ),
-      )}
-    </>
-  );
 }
 
 const HOUR = 3_600_000;

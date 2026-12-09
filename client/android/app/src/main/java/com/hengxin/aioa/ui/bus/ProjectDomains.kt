@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.bus
 
+import com.hengxin.aioa.kit.KitMenu
+import com.hengxin.aioa.kit.KitMenuItem
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,8 +22,6 @@ import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CheckItem
 import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.GlassMenu
-import com.hengxin.aioa.kit.GlassMenuItem
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.Icon
@@ -86,12 +86,12 @@ internal fun ProjectDomainsGroup(chat: ChatModel, p: ProjectView, done: suspend 
                     end = if (p.manage) ({ Icon("ellipsis", Aioa.colors.textSecondary, 18.dp) }) else null,
                     onClick = if (p.manage) ({ menu = true }) else null,
                 )
-                if (p.manage) GlassMenu(menu, { menu = false }, alignEnd = true) {
-                    GlassMenuItem("在这里建群", { menu = false; newChatIn = d.id; newChat = true }, icon = NEW_CHAT_ICON)
-                    GlassMenuItem("重命名", { menu = false; renaming = d }, icon = "pencil")
-                    GlassMenuItem(RowAct.FACE.label, { menu = false; facing = d.id }, icon = RowAct.FACE.icon)
-                    GlassMenuItem("删除域", { menu = false; dropping = d }, icon = "trash-2", danger = true)
-                }
+                if (p.manage) KitMenu(menu, { menu = false }, listOf(
+                    KitMenuItem("在这里建群", NEW_CHAT_ICON) { newChatIn = d.id; newChat = true },
+                    KitMenuItem("重命名", "pencil") { renaming = d },
+                    KitMenuItem(RowAct.FACE.label, RowAct.FACE.icon) { facing = d.id },
+                    KitMenuItem("删除域", "trash-2", danger = true) { dropping = d },
+                ), alignEnd = true)
             }
         }
         if (p.manage) MetaRow(NEW_CHAT_TITLE, "在本项目里建群, 可直接放进域", lead = { GlassGlyph(NEW_CHAT_ICON) }, end = { MetaChevron() }, onClick = { newChatIn = null; newChat = true })

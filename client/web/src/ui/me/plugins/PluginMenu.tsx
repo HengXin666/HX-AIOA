@@ -15,7 +15,7 @@ import { toast } from "sonner";
 import { nav } from "../../../app/router";
 import * as plugins from "../../../core/plugins";
 import { useSpaces } from "../../../core/spaces";
-import { copyText, usePointMenu, type MenuItem } from "../../kit/PointMenu";
+import { copyText, useKitMenu, type KitMenuItem } from "../../kit/KitMenu";
 import { errText } from "../parts";
 import { facetsOf } from "./filter";
 import { KitConfirm } from "../../kit";
@@ -36,7 +36,7 @@ export function repoLink(src: MarketSource, id: string): string {
   return `${GH}${owner}/${repo}/tree/${ref}/${[...dir, id].join("/")}`;
 }
 
-// 插件卡片右键菜单: 与会话列表 / 头像菜单同一套 PointMenu; 条目按角色与状态出, 破坏性的放最后并二次确认
+// 插件卡片右键菜单: 与会话列表 / 头像菜单同一套 KitMenu; 条目按角色与状态出, 破坏性的放最后并二次确认
 export function usePluginMenu({
   admin,
   owner,
@@ -48,7 +48,7 @@ export function usePluginMenu({
   onOpen: (id: string) => void;
   onChanged: () => void;
 }): { open: (p: plugins.PluginItem) => (e: MouseEvent) => void; node: ReactNode } {
-  const menu = usePointMenu();
+  const menu = useKitMenu();
   const { list: spaces } = useSpaces();
   const [rev, bump] = plugins.usePluginRev();
   const [trust, setTrust] = useState<Map<string, PluginTrust>>(new Map());
@@ -79,7 +79,7 @@ export function usePluginMenu({
       (e) => toast.error(errText(e)),
     );
 
-  const items = (p: plugins.PluginItem): MenuItem[] => {
+  const items = (p: plugins.PluginItem): KitMenuItem[] => {
     const id = p.id;
     const allowed = p.allowed;
     const dev = Boolean(p.dev || p.foreign || allowed?.dev);

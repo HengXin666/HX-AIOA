@@ -11,7 +11,7 @@ import { nameOf, resources, unitOf } from "../../core/resources";
 import { TimeSeries } from "../../charts/TimeSeries";
 import type { SeriesDef } from "../../charts/timechart";
 import { KitBlock, KitFold, KitPage, KitQuiet, KitRow, KitRowGroup, KitSection } from "../kit";
-import type { MenuItem } from "../kit/PointMenu";
+import type { KitMenuItem } from "../kit/KitMenu";
 import { PluginSlot } from "../pview/Slot";
 import { HostAutoUpdate } from "./HostAuto";
 import { HostActivity, HostTrends } from "./HostActivity";
@@ -27,8 +27,8 @@ const ACTION_UPDATE = "更新探针";
 // 早期探针不认远程更新, 页头给更新命令 (与安卓同一条命令)
 const ACTION_COPY = "复制更新命令";
 
-type Act = Extract<MenuItem, { onSelect: () => void }>;
-const isAct = (i: MenuItem): i is Act => typeof i === "object" && "onSelect" in i;
+type Act = Extract<KitMenuItem, { onSelect: () => void }>;
+const isAct = (i: KitMenuItem): i is Act => typeof i === "object" && "onSelect" in i;
 
 function status(h: HostCard, online: boolean): string {
   const i = h.info;
@@ -37,7 +37,7 @@ function status(h: HostCard, online: boolean): string {
     .join(" · ");
 }
 
-export function HostDetail({ subject, h, online, actions }: { subject: string; h?: HostCard; online: boolean; actions: (h: HostCard, online: boolean) => MenuItem[] }) {
+export function HostDetail({ subject, h, online, actions }: { subject: string; h?: HostCard; online: boolean; actions: (h: HostCard, online: boolean) => KitMenuItem[] }) {
   const owner = useUser()?.role === "owner";
   const back = () => go({ name: "res", tab: "hosts" });
   if (!h)

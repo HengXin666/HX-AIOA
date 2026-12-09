@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.bus
 
+import com.hengxin.aioa.kit.KitMenu
+import com.hengxin.aioa.kit.KitMenuItem
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -15,9 +17,6 @@ import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CheckItem
 import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.GlassMenu
-import com.hengxin.aioa.kit.GlassMenuDivider
-import com.hengxin.aioa.kit.GlassMenuItem
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.KitNotice
 import com.hengxin.aioa.kit.KitQuiet
@@ -106,16 +105,11 @@ fun ProjectSettingsPage(chat: ChatModel, id: String, back: () -> Unit) {
                         end = if (p.manage) ({ Icon("ellipsis", Aioa.colors.textSecondary, 18.dp) }) else null,
                         onClick = if (p.manage) ({ menu = true }) else null,
                     )
-                    GlassMenu(menu, { menu = false }, alignEnd = true) {
-                        ProjectRole.entries.forEach { r ->
-                            CheckItem(if (r == ProjectRole.ADMIN) "设为项目管理员" else "设为成员", r == m.role, {
-                                menu = false
-                                if (r != m.role) act { ProjectApi.setRole(context, id, m.uid, r) }
-                            })
+                    KitMenu(menu, { menu = false }, ProjectRole.entries.map { r ->
+                        KitMenuItem(if (r == ProjectRole.ADMIN) "设为项目管理员" else "设为成员", checked = r == m.role) {
+                            if (r != m.role) act { ProjectApi.setRole(context, id, m.uid, r) }
                         }
-                        GlassMenuDivider()
-                        GlassMenuItem("移出项目", { menu = false; removing = m.uid }, danger = true)
-                    }
+                    } + KitMenuItem.Sep + KitMenuItem("移出项目", danger = true) { removing = m.uid }, alignEnd = true)
                 }
             }
         }

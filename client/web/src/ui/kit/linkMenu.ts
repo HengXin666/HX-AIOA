@@ -7,12 +7,12 @@ import {
   Terminal,
 } from "lucide-react";
 import { go, href } from "../../app/router";
-import { copyText, fullLink, type MenuItem } from "./PointMenu";
+import { copyText, fullLink, type KitMenuItem } from "./KitMenu";
 
 const GH = "https://github.com";
 
 // 仓库右键 (#167): 总览仓库卡与 GitHub 页共用
-export function repoMenu(repo: string): MenuItem[] {
+export function repoMenu(repo: string): KitMenuItem[] {
   const to = href({ name: "res", tab: "gh", id: repo });
   const url = `${GH}/${repo}`;
   return [
@@ -52,7 +52,7 @@ export function repoMenu(repo: string): MenuItem[] {
 }
 
 // 外链行右键: PR, Issue, 分支, 运行, 历史
-export function linkMenu(title: string, url: string): MenuItem[] {
+export function linkMenu(title: string, url: string): KitMenuItem[] {
   return [
     { title },
     {

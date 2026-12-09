@@ -22,6 +22,7 @@ export const UI_KIT: readonly KitEntry[] = [
   { name: "KitImagePicker", use: "唯一选图入口: 选图 → 本地裁剪 (头像 1:1 圆, 壁纸按屏幕, 消息图可跳过) → 压缩, 交出图片; 上传由调用方做", avoid: "自己写 input file / Dropzone accept / GetContent / PickVisualMedia; 上传原图", nodes: [], planned: "#535" },
   { name: "KitImageViewer", use: "看大图: 缩放, 拖动, 底部动作 (更换, 保存), 返回或点空白关闭", avoid: "每个页面自己写一个看图层", nodes: [], planned: "#535" },
   { name: "KitEntityHead", use: "实体资料页头 (账号, 工作区, 项目, 群, 发送者 / 成员, Agent): 头像 + 名字 + 次行 (+ 标签, 右侧动作); 资料卡顶部与资料页顶部同一个件 (#535)", avoid: "页面里自己拼头像加粗名字; 同一种对象在不同页面画成不同的头", nodes: [] },
+  { name: "KitMenu", use: "对象菜单: 安卓长按, Web 右键与行尾 ⋯ 打开同一份, 菜单项是数据 (一种对象一份), 贴着对象弹出 (docs/design/ui-spec/patterns/context-menu.md)", avoid: "页面自己挂 ContextMenu / DropdownMenu 指针锚点 / GlassMenu; 长按与 ⋯ 两份菜单; 同一种对象各页条目不同", nodes: [] },
   { name: "KitBrandMark", use: "品牌徽章 (HX 单色字标), 页头与空页", avoid: "插件界面里画自己的 logo 冒充", nodes: [] },
   { name: "KitBlock", use: "一块区域卡片: 标题, 图标, 计数, 右上动作", avoid: "div 加边框拼卡片; 卡片套卡片", nodes: ["section"] },
   { name: "KitFold", use: "次要信息折叠段: 一行标题加摘要, 点开看全部 (账号, 额度, 进度)", avoid: "次要信息常驻展开", nodes: ["section"] },

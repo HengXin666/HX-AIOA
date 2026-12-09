@@ -26,7 +26,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { go, href } from "../../app/router";
-import { usePointMenu } from "../kit/PointMenu";
+import { useKitMenu } from "../kit/KitMenu";
 import { linkMenu } from "../kit/linkMenu";
 import { api, fill } from "../../core/auth";
 import { EXTERNAL, TXT_LOAD_MORE, TXT_LOADING } from "../../core/constants";
@@ -248,7 +248,7 @@ function Links({
   tone: Tone;
   items: LinkRow[];
 }) {
-  const menu = usePointMenu();
+  const menu = useKitMenu();
   return (
     <KitBlock title={title} icon={icon} danger={tone === "danger"} count={items.length}>
       {!items.length && <p className="text-xs text-muted-foreground">暂无</p>}
@@ -276,7 +276,7 @@ function Links({
 // 仓库历史: 进页取第一页, "更早的" 由用户点了再翻
 function History({ owner, name }: { owner: string; name: string }) {
   const [kind, setKind] = useState<GithubHistoryKind>("commit");
-  const menu = usePointMenu();
+  const menu = useKitMenu();
   const [items, setItems] = useState<GithubHistoryItem[]>([]);
   const [next, setNext] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);

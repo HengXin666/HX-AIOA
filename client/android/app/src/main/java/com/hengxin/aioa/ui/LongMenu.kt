@@ -1,42 +1,11 @@
 package com.hengxin.aioa.ui
 
-import com.hengxin.aioa.kit.GlassMenuItem
-import com.hengxin.aioa.kit.GlassMenu
 import com.hengxin.aioa.kit.Capsule
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.layout.Box
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.text.AnnotatedString
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Text
-
-/** 长按菜单的一项 (#167, 对齐 Web 右键)。 */
-data class LongItem(val label: String, val danger: Boolean = false, val onClick: () -> Unit)
-
-/** 长按弹出的菜单: content 拿到 open, 交给行的 onLongClick; 菜单贴着这一行弹出。 */
-@Composable
-fun LongMenuBox(items: () -> List<LongItem>, content: @Composable (open: () -> Unit) -> Unit) {
-    val c = Aioa.colors
-    var shown by remember { mutableStateOf(false) }
-    Box {
-        content { shown = true }
-        GlassMenu(shown, { shown = false }) {
-            if (shown) items().forEach { item ->
-                GlassMenuItem(item.label, {
-                    shown = false
-                    item.onClick()
-                }, danger = item.danger)
-            }
-        }
-    }
-}
 
 /** 复制并 Toast 提示 */
 fun copyTo(context: Context, clip: ClipboardManager, text: String, what: String) {

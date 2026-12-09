@@ -138,6 +138,36 @@
               },
               {
                 "t": "section",
+                "title": "KitMenu",
+                "nodes": [
+                  {
+                    "t": "text",
+                    "text": "宿主外框用, 插件界面里碰不到: 挂到 app.page 时宿主自动套上, 这一页本身就是 (长按 / 右键 / ⋯ 打开的对象菜单)",
+                    "tone": "muted",
+                    "size": "s"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "对象菜单: 安卓长按, Web 右键与行尾 ⋯ 打开同一份, 菜单项是数据 (一种对象一份), 贴着对象弹出 (docs/design/ui-spec/patterns/context-menu.md)"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "页面自己挂 ContextMenu / DropdownMenu 指针锚点 / GlassMenu; 长按与 ⋯ 两份菜单; 同一种对象各页条目不同",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "只给宿主用"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
                 "title": "KitBrandMark",
                 "nodes": [
                   {
@@ -1589,7 +1619,7 @@
                 ]
               }
             ],
-            "badge": "28"
+            "badge": "29"
           },
           {
             "id": "slots",
