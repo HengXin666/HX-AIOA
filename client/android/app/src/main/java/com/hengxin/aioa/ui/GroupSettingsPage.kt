@@ -70,6 +70,16 @@ fun GroupSettingsPage(model: ChatModel, group: String, onBack: () -> Unit) {
             model.groups.settingsAgent = null
         }
     }
+    // 从会话 + 菜单来的接入 (#565): 直接叠上接入页, 关掉回会话而不是群信息
+    var fromChat by remember(group) { mutableStateOf(false) }
+    val connectWanted = model.groups.settingsConnect
+    LaunchedEffect(connectWanted) {
+        if (connectWanted) {
+            stack = GsStack().push(GsPage.Connect)
+            fromChat = true
+            model.groups.settingsConnect = false
+        }
+    }
     // 长按 "重命名" 直达时名字行已按 editName 进了编辑态, 这里只把标记还原
     LaunchedEffect(group) { model.groups.editName = false }
     when (val top = stack.top) {
@@ -80,7 +90,7 @@ fun GroupSettingsPage(model: ChatModel, group: String, onBack: () -> Unit) {
         GsPage.Files -> GroupSearchPage(model, group, true, pop)
         GsPage.Picks -> GroupPicksPage(model, group, pop)
         // 定时巡群用群密钥, 只有群主能接 (同群资料的云 Agent 段)
-        GsPage.Connect -> AgentConnectPage(model, group, isGroupOwner(model.groups.directory.metas[group]), pop)
+        GsPage.Connect -> AgentConnectPage(model, group, isGroupOwner(model.groups.directory.metas[group]), if (fromChat) ({ fromChat = false; stack = GsStack(); onBack() }) else pop)
     }
 }
 
@@ -127,7 +137,7 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
             Quick("sparkles", "精选", Modifier.weight(1f)) { push(GsPage.Picks) }
         }
         Column(Modifier.enter(4)) {
-            // 本地 Agent (#474, 同 Web 群资料): 在读列表; 接入在群成员的 + (#534)
+            // 本地 Agent (#474, 同 Web 群资料): 在读列表; 接入在输入卡 + 与群成员的 + (#534 #565)
             if (!memo && !dm) com.hengxin.aioa.ui.ctx.CtxGroupSection(group, meta?.ctx == false, meta?.updated)
             GiSection("资料") {
                 GiEdit(if (dm) "备注名" else "群名称", meta?.title ?: group, manage, g.editName) { dir.rename(group, it) }

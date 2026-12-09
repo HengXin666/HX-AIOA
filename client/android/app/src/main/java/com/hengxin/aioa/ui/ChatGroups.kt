@@ -64,6 +64,8 @@ class ChatGroups(
     var editName by mutableStateOf(false)
     /** 资料卡点 "Agent 设置" 时要定位的 Agent keyId, 群设置页用完置空。 */
     var settingsAgent by mutableStateOf<String?>(null)
+    /** 会话输入卡 + 菜单点 "接入 Agent" (#565): 群设置直接叠上接入页, 关掉回会话。 */
+    var settingsConnect by mutableStateOf(false)
     var favoritesOpen by mutableStateOf(false)
     // 从邀请链接拉起 App 时带来的邀请码, 群列表看到后弹出加入框
     var pendingInvite by mutableStateOf<String?>(null)

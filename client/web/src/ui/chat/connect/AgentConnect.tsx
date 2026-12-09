@@ -10,6 +10,7 @@ import { oneTime } from "../../../core/onboard-cache";
 import { KitNotice, KitOverlay, KitSegment } from "../../kit";
 import { FAMILIES, credOf, kindOf, pollBody, tokenRequest, unused, type Cred, type Family } from "./connect-model";
 import { KitCopy } from "../../kit/feedback";
+import { CONNECT_AGENT } from "../agent-kinds";
 
 const ICON: Record<Family, LucideIcon> = { cloud: Cloud, local: Laptop };
 type Step = "pick" | "line" | "done";
@@ -29,7 +30,7 @@ async function issue(channel: string, kind: AgentKind): Promise<Cred> {
 const drop = (channel: string, c: Cred) => (c.kind === "cloud-poll" ? api(fill(PATH_CHAT_AGENT, channel, c.ref), { method: "DELETE" }) : ctx.revoke(c.ref));
 
 /**
- * 群成员的 + → 接入 Agent (#534, 主人: "只能点击关闭才能关闭"; "UI 要非常简洁, 要让完全不懂的人都能用上"): 选云 / 本地 → 一句话与复制 → 正在等待接入 → 已接入。
+ * 会话输入卡 + 或群成员的 + → 接入 Agent (#534 #565, 主人: "只能点击关闭才能关闭"; "UI 要非常简洁, 要让完全不懂的人都能用上"): 选云 / 本地 → 一句话与复制 → 正在等待接入 → 已接入。
  * 第二步进来才颁发, 每种只颁一次; 服务端看到凭据第一次被用上时推 agent_joined。start: 截图入口直接停在第二步。
  */
 export function AgentConnect({ channel, onClose, canPoll, start }: { channel: string; onClose: () => void; canPoll: boolean; start?: ConnectStart }) {
@@ -72,7 +73,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
     onClose();
   };
   const copied = () => setCreds((m) => (cred ? { ...m, [kind]: { ...cred, copied: true } } : m));
-  const title = step === "pick" ? "接入 Agent" : step === "line" ? "把这句话发给它" : "接入成功";
+  const title = step === "pick" ? CONNECT_AGENT : step === "line" ? "把这句话发给它" : "接入成功";
 
   return (
     <KitOverlay open onClose={close} title={title} xOnly bodyClass="min-h-[420px] gap-5">

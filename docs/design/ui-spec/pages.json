@@ -165,7 +165,7 @@
         {"id": "me-shares", "t": "page", "label": "共享", "sub": "收到的邀请 (接受 / 拒绝) · 共享给我的 (退出) · 我共享出去的 (管理 / 撤销) (#204)", "rt": "near", "kids": [
           {"id": "me-shares-sheet", "t": "sheet", "label": "共享面板", "sub": "管理: 改角色 · 撤销", "rt": "near"}
         ]},
-        {"id": "me-ctx", "t": "page", "label": "外接令牌", "sub": "令牌 / 过滤器页签: 列表 · 吊销 · 谁能 @ (#311); 不能颁发, 接入在群成员的 + (#534)", "rt": "near", "kids": [
+        {"id": "me-ctx", "t": "page", "label": "外接令牌", "sub": "令牌 / 过滤器页签: 列表 · 吊销 · 谁能 @ (#311); 不能颁发, 接入在会话输入卡 + 与群成员的 + (#534 #565)", "rt": "near", "kids": [
           {"id": "me-ctx-filter", "t": "page", "label": "过滤器编辑", "sub": "规则 drop / mask / redact / alias · 用本机消息预览", "rt": "near"}
         ]},
         {"id": "me-go-space", "t": "go", "to": "resources", "label": "工作台与组件", "sub": "返回回我的"},

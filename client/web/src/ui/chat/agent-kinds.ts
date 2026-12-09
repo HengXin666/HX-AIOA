@@ -5,7 +5,9 @@ export const CLOUD_AGENT = AGENT_FAMILY_LABEL.cloud;
 export const LOCAL_AGENT = AGENT_FAMILY_LABEL.local;
 // 群资料里读这个群的外接 Agent (本地 Agent 与用户触发的云 Agent) 一段的标题与空态
 export const BOTS_TITLE = "读这个群的 Agent";
-export const BOTS_EMPTY = "还没有, 在群成员的 + 里接入";
+/** 会话输入卡 + 菜单与群成员 + 里的同一项 (#534 #565)。 */
+export const CONNECT_AGENT = "接入 Agent";
+export const BOTS_EMPTY = "还没有, 在输入框左边的 + 里接入";
 
 /** 外接机器人是哪种: 本地 Agent / 云 Agent (用户触发的也拿外接令牌)。 */
 export const botLabel = (b: Pick<CtxChatBot, "kind">): string => AGENT_FAMILY_LABEL[AGENT_KINDS[b.kind].family];

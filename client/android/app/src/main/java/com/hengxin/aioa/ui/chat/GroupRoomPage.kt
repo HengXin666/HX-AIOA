@@ -36,6 +36,7 @@ import androidx.core.content.FileProvider
 import com.hengxin.aioa.config.Auth
 import com.hengxin.aioa.data.AvatarIndex
 import com.hengxin.aioa.data.Me
+import com.hengxin.aioa.Constants
 import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.kitToast
@@ -225,6 +226,9 @@ fun GroupRoomPage(model: ChatModel, open: String) {
                 runCatching { camera.launch(uri) }.onFailure { kitToast("没有可用的相机") }
             },
             ChatAction("folder", "文件") { file.launch(arrayOf("*/*")) },
+        ) + if (dm || open == MessageDb.MEMO_GROUP) emptyList() else listOf(
+            // 接入 Agent (#565, 主人: "在 "更多" 里都要有一个选项是 "接入 Agent""): 与群成员的 + 进同一个接入页
+            ChatAction("bot", Constants.CONNECT_AGENT) { g.settingsConnect = true; g.page = ChatPage.SETTINGS },
         ),
     )
     val live = if (model.online) g.presence.line(open, now) else null

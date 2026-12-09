@@ -111,7 +111,7 @@ hxaioa watch --exec ./on-message.sh
 
 ## ctx: 外接令牌 (Codex, Claude Code 等, #266)
 
-给本地 Agent (Codex, Claude Code 等) 与用户触发的云 Agent 用: 主人在群成员的 + 里生成一句接入, 网页指引里带 `hxc_` 令牌; Agent 用它读过滤后的聊天上下文, 回帖, 被 @ 时开工 (`ctx listen`); 办完 `ctx done`。令牌在 我 → 外接令牌 吊销, 或在群资料点 结束。和定时巡群的群密钥互不相干, 接口契约见 `docs/api/ctx.md`。
+给本地 Agent (Codex, Claude Code 等) 与用户触发的云 Agent 用: 主人在会话输入卡 + 或群成员的 + 里生成一句接入, 网页指引里带 `hxc_` 令牌; Agent 用它读过滤后的聊天上下文, 回帖, 被 @ 时开工 (`ctx listen`); 办完 `ctx done`。令牌在 我 → 外接令牌 吊销, 或在群资料点 结束。和定时巡群的群密钥互不相干, 接口契约见 `docs/api/ctx.md`。
 
 | 命令 | 说明 |
 |---|---|

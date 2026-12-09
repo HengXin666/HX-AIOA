@@ -1,6 +1,6 @@
 # 外接令牌接口 (ctx, #266)
 
-以账号为颗粒度把聊天记录暴露给本地 Agent (Codex, Claude Code 等) 与用户触发的云 Agent (Hark, Muse 等, #534)。Agent 用 CLI `hxaioa ctx ...` 拿临时令牌查上下文, 回帖; 两种都能阻塞监听, 被 @ 时开工; 用户触发的办完 `DELETE /api/v1/ctx/me` 自己结束。主人在群成员的 + 里颁发, Agent 收到一句 `严格按照 <url> 把我配置`, `<url>` 是 `/agent-setup/<hxc_令牌>` 的网页指引; 三种 Agent 的划分见 [agent-kinds.md](../design/agent-kinds.md)。
+以账号为颗粒度把聊天记录暴露给本地 Agent (Codex, Claude Code 等) 与用户触发的云 Agent (Hark, Muse 等, #534)。Agent 用 CLI `hxaioa ctx ...` 拿临时令牌查上下文, 回帖; 两种都能阻塞监听, 被 @ 时开工; 用户触发的办完 `DELETE /api/v1/ctx/me` 自己结束。主人在会话输入卡 + 或群成员的 + 里颁发, Agent 收到一句 `严格按照 <url> 把我配置`, `<url>` 是 `/agent-setup/<hxc_令牌>` 的网页指引; 三种 Agent 的划分见 [agent-kinds.md](../design/agent-kinds.md)。
 
 令牌看到的 = 颁发账号能看到的 ∩ 范围 ∩ 过滤器 ∩ 群没关外接。类型, 过滤器引擎与文本渲染在 `protocol/src/v1/ctx.ts`, 服务端代码在 `server/src/ctx/`。
 

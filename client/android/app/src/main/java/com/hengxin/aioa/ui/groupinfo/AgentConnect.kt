@@ -65,7 +65,7 @@ object AgentJoins {
     }
 }
 
-private enum class Step(val title: String) { PICK("接入 Agent"), LINE("把这句话发给它"), DONE("接入成功") }
+private enum class Step(val title: String) { PICK(com.hengxin.aioa.Constants.CONNECT_AGENT), LINE("把这句话发给它"), DONE("接入成功") }
 private val FAMILIES = listOf(AgentFamily.CLOUD, AgentFamily.LOCAL)
 private val FAMILY_ICON = mapOf(AgentFamily.CLOUD to "cloud", AgentFamily.LOCAL to "laptop")
 
@@ -75,7 +75,7 @@ private class Cred(val kind: AgentKind, val ref: String, val line: String) {
 }
 
 /**
- * 群成员的 + → 接入 Agent (#534, 同 Web AgentConnect; 主人: "只能点击关闭才能关闭, 需小心误触"; "UI 要非常简洁"): 选云 / 本地 → 一句话与复制 → 正在等待接入 → 已接入。
+ * 会话输入卡 + 或群成员的 + → 接入 Agent (#534 #565, 同 Web AgentConnect; 主人: "只能点击关闭才能关闭, 需小心误触"; "UI 要非常简洁"): 选云 / 本地 → 一句话与复制 → 正在等待接入 → 已接入。
  * 返回键不关 (GsStack.back), 只有右上的关闭; 第二步进来才颁发, 每种只颁一次; 不问名字与产品。canPoll: 只有群主能接定时巡群。
  */
 @OptIn(ExperimentalLayoutApi::class)
