@@ -1,7 +1,6 @@
 import { Button } from "@hx/ui/ui/button";
 import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@hx/ui/ui/sheet";
-import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
 import type { TodoPriority, TodoState } from "@hx-aioa/protocol";
 import { CornerUpLeft, ExternalLink, MessageSquare, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -11,6 +10,7 @@ import { tick } from "./actions";
 import { areaOf, countdown, dueText, everyText, PRIO_LABEL, PRIOS, remindText, STATE_LABEL, STATES } from "./model";
 import { TodoLine, useNow } from "./TodoLine";
 import { finished, forest, TodoIndex, uid } from "./tree";
+import { KitSegment } from "../kit";
 
 const GITHUB = "https://github.com";
 
@@ -52,20 +52,8 @@ export function TodoSheet({ t, all, onClose, onEdit, onAddSub, onOpen, onJump }:
           <SheetDescription>{group ? titleOf(group) : t.channel}</SheetDescription>
         </SheetHeader>
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
-          <ToggleGroup type="single" variant="outline" size="sm" className="w-full" value={finished(t) ? "done" : t.state} onValueChange={(v) => v && setState(v as TodoState)}>
-            {STATES.map((s) => (
-              <ToggleGroupItem key={s} value={s} className="flex-1">
-                {STATE_LABEL[s]}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-          <ToggleGroup type="single" variant="outline" size="sm" className="w-full" value={String(t.prio)} onValueChange={(v) => v && setPrio(Number(v) as TodoPriority)}>
-            {PRIOS.map((p) => (
-              <ToggleGroupItem key={p} value={String(p)} className="flex-1">
-                {PRIO_LABEL[p]}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+          <KitSegment label="状态" fill value={finished(t) ? "done" : t.state} onChange={setState} options={STATES.map((s) => ({ value: s, label: STATE_LABEL[s] }))} />
+          <KitSegment label="优先级" fill value={String(t.prio)} onChange={(v) => setPrio(Number(v) as TodoPriority)} options={PRIOS.map((p) => ({ value: String(p), label: PRIO_LABEL[p] }))} />
           {t.note && <p className="whitespace-pre-wrap break-words rounded-lg bg-muted/50 p-3 text-sm text-foreground">{t.note}</p>}
           <div className="divide-y divide-border/60">
             <Row k="分区">{areaOf(t)}</Row>

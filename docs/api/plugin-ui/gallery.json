@@ -1248,6 +1248,96 @@
               },
               {
                 "t": "section",
+                "title": "KitSegment",
+                "nodes": [
+                  {
+                    "t": "text",
+                    "text": "宿主外框用, 插件界面里碰不到: 挂到 app.page 时宿主自动套上, 这一页本身就是 (分段: 时间范围, 状态, 身份)",
+                    "tone": "muted",
+                    "size": "s"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "分段: 2 到 5 个互斥选项, 总有一个选中, 切换视图或一个值 (时间范围, 状态, 身份)"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "一排按钮换颜色假装分段; 页内标签页 (用 KitTabs) 拿来选值; 选项多于 5 个或要 \"全部\" (用 KitChips)",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "只给宿主用"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
+                "title": "KitChips",
+                "nodes": [
+                  {
+                    "t": "text",
+                    "text": "宿主外框用, 插件界面里碰不到: 挂到 app.page 时宿主自动套上, 这一页本身就是 (筛选标签: 全部 / 类别, 可多选)",
+                    "tone": "muted",
+                    "size": "s"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "一排筛选标签: 单选可再点回到 \"全部\", 或多选, 可带计数; 放不下横向滚动"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "手写一排按钮 / 标签拼筛选; 互斥且总有一个选中的切换 (用 KitSegment)",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "只给宿主用"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
+                "title": "KitPeoplePicker",
+                "nodes": [
+                  {
+                    "t": "text",
+                    "text": "宿主外框用, 插件界面里碰不到: 挂到 app.page 时宿主自动套上, 这一页本身就是 (找人: 搜索, 多选, 选身份)",
+                    "tone": "muted",
+                    "size": "s"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "找人: 按名字或用户名搜全部成员, 真头像, 多选, 选完给身份"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "页面自己拼搜索框 + 勾选列表; 让人手输用户名或 id",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "只给宿主用"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
                 "title": "KitText",
                 "nodes": [
                   {
@@ -1380,7 +1470,7 @@
                 ]
               }
             ],
-            "badge": "21"
+            "badge": "24"
           },
           {
             "id": "slots",

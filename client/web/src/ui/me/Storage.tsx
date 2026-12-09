@@ -2,7 +2,6 @@ import { FILE_THRESHOLD_MIN, PATH_FILES, PATH_FILES_MIGRATE, PATH_SETTINGS, SETT
 import { Button } from "@hx/ui/ui/button";
 import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Progress } from "@hx/ui/ui/progress";
-import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { api } from "../../core/auth";
@@ -10,6 +9,7 @@ import { clearCache } from "../../core/cache";
 import { TXT_LOADING } from "../../core/constants";
 import { sizeText } from "../MessageParts";
 import { errText, Group, Row } from "./parts";
+import { KitSegment } from "../kit";
 
 const STORE: Record<FileStoreKind, string> = { r2: "R2", cfd: "Drive" };
 const MB = 1024 * 1024;
@@ -54,23 +54,11 @@ function Usage() {
         <Row label="Drive" value={u.ready.cfd ? `${sizeText(u.byStore.cfd.bytes)} · ${u.byStore.cfd.count} 个` : "没有绑定"} />
       </Group>
       <Group title="存储路由 (只影响之后上传的文件)">
-        <ToggleGroup type="single" variant="outline" value={modeOf(s)} onValueChange={(v) => v && setMode(v as Mode)}>
-          <ToggleGroupItem value="cfd" disabled={!u.ready.cfd}>
-            全部 Drive
-          </ToggleGroupItem>
-          <ToggleGroupItem value="split" disabled={!u.ready.cfd}>
-            按大小分
-          </ToggleGroupItem>
-          <ToggleGroupItem value="r2">全部 R2</ToggleGroupItem>
-        </ToggleGroup>
+        <KitSegment label="存储方式" value={modeOf(s)} onChange={setMode} options={[{ value: "cfd", label: "全部 Drive", disabled: !u.ready.cfd }, { value: "split", label: "按大小分", disabled: !u.ready.cfd }, { value: "r2", label: "全部 R2" }]} />
         {modeOf(s) === "split" && (
           <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             超过
-            {PRESETS_MB.map((n) => (
-              <Button key={n} size="xs" variant={s.threshold === n * MB ? "secondary" : "ghost"} disabled={n * MB < FILE_THRESHOLD_MIN} onClick={() => save({ threshold: n * MB })}>
-                {n} MB
-              </Button>
-            ))}
+            {<KitSegment label="分界大小" value={String(s.threshold / MB)} onChange={(v) => save({ threshold: Number(v) * MB })} options={PRESETS_MB.map((n) => ({ value: String(n), label: `${n} MB`, disabled: n * MB < FILE_THRESHOLD_MIN }))} />}
             走 {STORE[s.large === "off" ? "r2" : s.large]}
           </div>
         )}

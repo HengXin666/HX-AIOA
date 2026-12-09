@@ -2,6 +2,7 @@ package com.hengxin.aioa.ui.settings
 
 import com.hengxin.aioa.kit.BigReadout
 import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.KitChips
 import com.hengxin.aioa.kit.MetaRow
 import com.hengxin.aioa.kit.TickMeter
 import com.hengxin.aioa.kit.TickPart
@@ -29,7 +30,6 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.config.TgBots
 import com.hengxin.aioa.ui.OneRow
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.ui.chat.FileTransfer
@@ -324,9 +324,7 @@ private fun jobText(j: JSONObject): String {
 private fun OptionRow(title: String, options: List<Pair<String, String>>, selected: String, onPick: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, Aioa.colors.text, LABEL_SP)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            options.forEach { (value, label) -> Chip(label, value == selected) { if (value != selected) onPick(value) } }
-        }
+        KitChips(options, { it.first == selected }, { it.second }, { if (it.first != selected) onPick(it.first) })
     }
 }
 

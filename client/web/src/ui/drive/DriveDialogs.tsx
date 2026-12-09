@@ -19,7 +19,6 @@ import {
 import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
 import { Table, TableBody, TableCell, TableRow } from "@hx/ui/ui/table";
-import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
 import { Copy, Folder, Trash2, Undo2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -28,7 +27,7 @@ import { FILE_TEXT_PREFIX, LOCALE, TXT_LOADING } from "../../core/constants";
 import * as drive from "../../core/drive";
 import { link } from "../../core/link";
 import { sizeText } from "../MessageParts";
-import { KitAvatar } from "../kit";
+import { KitAvatar, KitSegment } from "../kit";
 
 export const err = (e: unknown) =>
   toast.error(e instanceof Error ? e.message : String(e));
@@ -197,19 +196,7 @@ export function ShareDialog({
           </DialogDescription>
         </DialogHeader>
         <Field label="有效期">
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            size="sm"
-            value={ttl}
-            onValueChange={(v) => v && setTtl(v)}
-          >
-            {TTLS.map((t) => (
-              <ToggleGroupItem key={t.v} value={t.v}>
-                {t.label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+          <KitSegment label="有效期" value={ttl} onChange={setTtl} options={TTLS.map((t) => ({ value: t.v, label: t.label }))} />
         </Field>
         <Field label="密码 (可选)">
           <Input

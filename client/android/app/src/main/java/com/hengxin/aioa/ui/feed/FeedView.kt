@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.feed
 
+import com.hengxin.aioa.kit.KitChips
 import com.hengxin.aioa.kit.Tabs
 import com.hengxin.aioa.kit.TabItem
 import com.hengxin.aioa.kit.Chip
@@ -80,13 +81,9 @@ fun FeedView(messages: List<ServerFrame.Msg>, modifier: Modifier = Modifier) {
     val shown = inTab.filter { (kind == null || it.kind == kind) && (!live || marks.status(it).let { s -> s == ST_OK || s == ST_GO }) }
     Column(modifier.background(c.page)) {
         Tabs(TAB_ITEMS, "$tab", { tab = it.toInt() }, Modifier.fillMaxWidth().padding(horizontal = PAD.dp, vertical = 8.dp))
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = PAD.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip("全部", inTab.size, kind == null) { kind = null }
-            kinds.forEach { k ->
-                val n = inTab.count { it.kind == k }
-                if (n > 0) FilterChip(tags.labelOf(k), n, kind == k) { kind = if (kind == k) null else k }
-            }
-            if (all.any { it.status != null }) FilterChip("只看有效", null, live, icon = "circle-check") { live = !live }
+        Row(Modifier.fillMaxWidth().padding(horizontal = PAD.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            KitChips(kinds.filter { k -> inTab.any { it.kind == k } }, { kind == it }, { tags.labelOf(it) }, { k -> kind = if (kind == k) null else k }, all = "全部 ${inTab.size}", onAll = { kind = null }, count = { k -> inTab.count { it.kind == k } }, modifier = Modifier.weight(1f))
+            if (all.any { it.status != null }) Chip("只看有效", live, "circle-check") { live = !live }
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = PAD.dp, end = PAD.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (tab == TAB_TODAY && inTab.isNotEmpty()) item(key = "today") { TodayCard(inTab, kinds, marks) }
@@ -97,11 +94,6 @@ fun FeedView(messages: List<ServerFrame.Msg>, modifier: Modifier = Modifier) {
 }
 
 private fun startOfDay(): Long = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
-
-// 类别筛选: Kit Chip, 条数跟在字后面
-@Composable
-private fun FilterChip(label: String, count: Int?, on: Boolean, icon: String? = null, onClick: () -> Unit) =
-    Chip(count?.let { "$label $it" } ?: label, on, icon, onClick = onClick)
 
 /** 今天概览: 只列实际出现的类别; 有状态的福利才显示 "有效"; 全是普通消息时提示还没用信息流格式。 */
 @Composable

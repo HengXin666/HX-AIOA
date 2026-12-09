@@ -25,9 +25,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.KitChips
 import com.hengxin.aioa.kit.MetaChevron
 import com.hengxin.aioa.kit.MetaRow
-import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.SoftTag
@@ -145,18 +145,10 @@ private fun MarketFilters(f: MarketFilter, admin: Boolean, set: (MarketFilter) -
             lead = { Icon("search", c.textSecondary, 17.dp) },
             end = if (f.q.isEmpty()) null else ({ Icon("x", c.textSecondary, 16.dp, Modifier.pressable { set(f.copy(q = "")) }) }),
         )
-        ChipLine {
-            Chip("全部分类", f.cat == null) { set(f.copy(cat = null)) }
-            PLUGIN_CATEGORIES.forEach { cat -> Chip(cat, f.cat == cat) { set(f.copy(cat = if (f.cat == cat) null else cat)) } }
-        }
-        ChipLine {
-            CLIENT_LABELS.forEach { (k, label) -> Chip(label, k in f.plats) { set(f.copy(plats = toggle(f.plats, k))) } }
-            PLUGIN_FEATS.forEach { (k, label) -> Chip(label, k in f.feats) { set(f.copy(feats = toggle(f.feats, k))) } }
-        }
-        ChipLine {
-            Chip("全部状态", f.state == null) { set(f.copy(state = null)) }
-            PLUGIN_STATES.filterKeys { admin || it !in ADMIN_STATES }.forEach { (k, label) -> Chip(label, f.state == k) { set(f.copy(state = if (f.state == k) null else k)) } }
-        }
+        KitChips(PLUGIN_CATEGORIES, { f.cat == it }, { it }, { cat -> set(f.copy(cat = if (f.cat == cat) null else cat)) }, all = "全部分类", onAll = { set(f.copy(cat = null)) })
+        KitChips(CLIENT_LABELS.toList(), { it.first in f.plats }, { it.second }, { set(f.copy(plats = toggle(f.plats, it.first))) }, all = "全部平台", onAll = { set(f.copy(plats = emptySet())) })
+        KitChips(PLUGIN_FEATS.toList(), { it.first in f.feats }, { it.second }, { set(f.copy(feats = toggle(f.feats, it.first))) })
+        KitChips(PLUGIN_STATES.filterKeys { admin || it !in ADMIN_STATES }.toList(), { f.state == it.first }, { it.second }, { (k) -> set(f.copy(state = if (f.state == k) null else k)) }, all = "全部状态", onAll = { set(f.copy(state = null)) })
     }
 }
 
@@ -173,10 +165,6 @@ private fun PluginPagesGroup(pages: List<SlotMount>, open: (SlotMount) -> Unit) 
 
 private fun toggle(s: Set<String>, k: String): Set<String> = if (k in s) s - k else s + k
 
-@Composable
-private fun ChipLine(content: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { content() }
-}
 
 @Composable
 private fun PluginGroup(title: String?, list: List<PluginEntry>, open: (String) -> Unit) {

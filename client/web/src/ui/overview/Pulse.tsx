@@ -1,6 +1,5 @@
 import { GPulse } from "./glyphs";
 import { AreaTrend, HeatCalendar } from "@hx/ui/data";
-import { Chip, ChipGroup } from "@hx/ui/ui/chip-group";
 import { Skeleton } from "@hx/ui/ui/skeleton";
 import { Activity } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -9,7 +8,7 @@ import { chats } from "../../core/chats";
 import { CLOUD_AGENT_LABEL } from "../../core/constants";
 import { buildPulse, lifetime, streakOf, type PulseSpan } from "../../core/pulse";
 import { useActivity } from "../shell/activity";
-import { KitBlock, KitQuiet, KitStat, TONE } from "../kit";
+import { KitBlock, KitQuiet, KitSegment, KitStat, TONE } from "../kit";
 
 const HUNDRED = 100;
 const CHART_H = 220;
@@ -55,13 +54,7 @@ export function Pulse({ className }: { className?: string }) {
       className={className}
       hint={`我和${CLOUD_AGENT_LABEL}发出的消息${data?.peak ? `, 峰值 ${data.peak.label} 有 ${data.peak.count} 条` : ""}`}
       action={
-        <ChipGroup type="single" size="sm" variant="soft" value={span} onValueChange={(v) => v && setSpan(v as PulseSpan)}>
-          {SPANS.map((s) => (
-            <Chip key={s.id} value={s.id}>
-              {s.label}
-            </Chip>
-          ))}
-        </ChipGroup>
+        <KitSegment label="时间范围" value={span} onChange={setSpan} options={SPANS.map((s) => ({ value: s.id, label: s.label }))} />
       }
     >
       {!data ? (

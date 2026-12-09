@@ -11,10 +11,10 @@ import { useChatOrg } from "../core/chat-org";
 import { useNotifyView } from "../core/notify";
 import { useProjects } from "../core/projects";
 import { ListDialogs, type ListDialog } from "./chat-list/dialogs";
-import { FilterChips } from "./chat-list/filter-chips";
 import { layoutList, scopeOf, type Entry } from "./chat-list/layout";
 import { ProjectSwitch } from "./chat-list/ProjectSwitch";
 import { ConvRow, DomainRow, type RowCtx } from "./chat-list/rows";
+import { KitChips } from "./kit";
 
 const Favorites = lazy(() => import("./chat/Favorites"));
 
@@ -124,12 +124,13 @@ export function ChatList({ active }: { active: string | null }) {
         <Input size="sm" leading={<Search />} placeholder="搜索本项目的会话" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       <div className="flex items-center gap-1.5 px-3 pb-2">
-        <FilterChips
+        <KitChips
+          all
           label="筛选会话"
           className="flex-1"
           value={unreadOnly ? UNREAD : curTag}
           onChange={pick}
-          chips={[{ value: UNREAD, label: "未读", icon: <CircleDot />, count: unreadTotal || undefined }, ...tags.map((t) => ({ value: t, label: t, icon: <Tag />, count: inScope(t) }))]}
+          options={[{ value: UNREAD, label: "未读", icon: <CircleDot />, count: unreadTotal || undefined }, ...tags.map((t) => ({ value: t, label: t, icon: <Tag />, count: inScope(t) }))]}
         />
         {!tags.length && (
           <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={() => setDialog({ kind: "newTag" })}>

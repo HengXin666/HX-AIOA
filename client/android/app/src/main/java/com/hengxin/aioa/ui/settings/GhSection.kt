@@ -19,7 +19,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.browser.Browser
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Chip
+import com.hengxin.aioa.kit.KitSegment
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -131,10 +131,7 @@ private fun Authorize(api: GhApi, device: Boolean, done: () -> Unit) {
 @Composable
 private fun RepoRules(r: GhRules, set: (GhRules) -> Unit) {
     SettingsGroup("仓库范围", "GitHub 上授权的仓库是上限, 这里再收窄。手动开关的仓库优先于规则。") {
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Chip("不按时间", r.pushedDays == null) { set(r.copy(pushedDays = null)) }
-            QUICK_DAYS.forEach { (d, label) -> Chip(label, r.pushedDays == d) { set(r.copy(pushedDays = d)) } }
-        }
+        KitSegment(listOf<Int?>(null) + QUICK_DAYS.map { it.first }, r.pushedDays, { d -> QUICK_DAYS.firstOrNull { it.first == d }?.second ?: "不按时间" }, { set(r.copy(pushedDays = it)) }, Modifier.padding(vertical = 10.dp))
         RowDivider(indent = false)
         SwitchRow("全部公开仓库", r.public) { set(r.copy(public = it)) }
         RowDivider(false)
