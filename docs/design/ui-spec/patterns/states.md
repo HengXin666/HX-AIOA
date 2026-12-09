@@ -28,6 +28,7 @@
 | `KitLoading` | `<KitLoading rows?=3 divided? label?="正在读取" height? inline? />` (`aria-busy`) | `KitLoading(modifier, rows = 3, height: Int? = null, inline = false)` |
 | `KitError` | `<KitError title?="读取失败" reason? onRetry? size?>{提示}</KitError>` | `KitError(reason, modifier, title: String? = null, onRetry: (() -> Unit)? = null)` |
 
+- `size="page"` (整页只有这一块, 如手机拦截页) 的那一句是页标题, 加粗正文色; 列表与卡片里的 `compact` 是灰色正文。
 - 安卓按 `CardState` 选态的外壳 `StateBody(state, emptyText, onRetry, emptyIcon) { 内容 }` 只是分派到上面三个件, 外加 "过期" (内容变淡 + 最后更新时间); 不另画。
 - 插件界面的 `{ t: "empty" }` 节点就是 `KitQuiet`; 插件界面的加载与出错由宿主画 (`KitLoading` / `KitError`), 插件碰不到。
 - 与内容同形的骨架: 列表与详情用 `rows`; 图表, 热力格, 编辑器这类一整块用 `height` (内容的高度, 不跳版); 一个还没到的值 (计数, 连接状态, 额度, 路径) 用 `inline`, 行内一小段骨架。页面不另写骨架。

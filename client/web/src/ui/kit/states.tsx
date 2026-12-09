@@ -19,7 +19,7 @@ export function KitQuiet({ icon, children, hint, action, tone = "muted", size = 
       <EmptyMedia variant="icon" tone={tone}>
         {icon}
       </EmptyMedia>
-      <EmptyTitle as="p" className="text-sm font-normal text-sem-text-muted">
+      <EmptyTitle as="p" className={size === "page" ? undefined : "text-sm font-normal text-sem-text-muted"}>
         {children}
       </EmptyTitle>
       {hint && <EmptyDescription>{hint}</EmptyDescription>}
