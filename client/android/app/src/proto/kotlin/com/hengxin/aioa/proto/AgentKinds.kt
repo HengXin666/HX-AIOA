@@ -29,7 +29,7 @@ enum class AgentKind(val wire: String, val family: AgentFamily, val mode: CloudM
     }
 }
 
-/** 本地 Agent 接的哪个产品 (协议 CtxProduct): 接入窗口不再选, 网页指引让 Agent 自己按 ?p= 认领; 留着给协议核对与旧数据。 */
+/** 本地 Agent 接的哪个产品 (协议 CtxProduct): 接入窗口里主人选 (#571), 网页指引按它出写法。 */
 enum class CtxProduct(val wire: String, val title: String, val hint: String) {
     CLAUDE("claude", "Claude Code", "Anthropic 的命令行编程 Agent"),
     CODEX("codex", "Codex", "OpenAI 的命令行编程 Agent"),

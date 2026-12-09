@@ -26,7 +26,7 @@ export async function setupGuide(core: Core, base: string, secret: string, ua: s
     if (!g) return null;
     const product = g.product ?? productOf(url?.searchParams.get(AGENT_SETUP_PRODUCT_Q) ?? null);
     if (g.kind === "local" && !product && url) return { kind: g.kind, text: productRouter(`${base}${url.pathname}`) };
-    const text = promptOf({ base, name: g.name, token: secret, perms: g.perms, scope: scopeText(core, g.scope), kind: g.kind, ...(product ? { product } : {}) }, core.prompts);
+    const text = promptOf({ base, name: g.name, token: secret, perms: g.perms, scope: scopeText(core, g.scope), kind: g.kind, ...(product ? { product } : {}), ...(g.task ? { task: g.task } : {}) }, core.prompts);
     return { kind: g.kind, text };
   }
   if (!secret.startsWith(KEY_PREFIX)) return null;

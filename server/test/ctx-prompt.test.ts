@@ -86,6 +86,17 @@ test("用户触发的云 Agent (#534): 临时令牌, 轮询等活, 办完自行�
   assert.equal((await post(["read"], "默认")).body.grant.kind, "local");
 });
 
+test("职责 (#571): 主人在接入窗口写的职责进网页指引, 本地与用户触发都有; 没写不出这一行; 不再解释令牌", async () => {
+  for (const kind of ["local", "cloud-user"]) {
+    const p = await issue(["read", "listen", "send"], `职责${kind}`, { kind, product: "codex", task: "  被 @ 时改代码  " });
+    assert.match(p, /\n你的职责: 被 @ 时改代码\n/, kind);
+    assert.doesNotMatch(p, /只给你一个人|外传/, kind);
+  }
+  assert.doesNotMatch(await issue(["read"], "没写"), /你的职责/);
+  const r = await post(["read"], "存下", { task: "整理纪要" });
+  assert.equal(r.body.grant.task, "整理纪要");
+});
+
 test("网页指引 (#534): 认不出或已吊销的凭据给不出指引", async () => {
   const r = await post(["read"], "吊销");
   assert.equal(await setupGuide(r.core, "https://aioa.test", "hxc_nope", null), null);

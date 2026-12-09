@@ -207,6 +207,8 @@ data class CtxGrantCreate(
     val kind: AgentKind = AgentKind.LOCAL,
     /** 只有本地 Agent 带: 网页指引按产品出写法。 */
     val product: CtxProduct? = null,
+    /** 接入窗口里主人写的职责 (#571)。 */
+    val task: String? = null,
 )
 
 data class CtxGrantIssued(val grant: CtxGrant, val token: String, val prompt: String)

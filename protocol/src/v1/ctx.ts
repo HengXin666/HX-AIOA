@@ -52,6 +52,8 @@ export type CtxGrant = {
   uid: string;
   kind: TokenAgentKind;
   product?: CtxProduct;
+  // 接入窗口里主人写的职责 (#571), 网页指引按它现算
+  task?: string;
   scope: CtxScope;
   perms: CtxPerm[];
   triggers: CtxTrigger[];
@@ -210,7 +212,7 @@ export type CtxWorkingRequest = { room: string; on?: boolean };
 export type CtxWorkingResult = { ok: true; ttl: number };
 
 // 颁发 / 列表 / 吊销 (账号登录态)
-export type CtxGrantCreate = { kind?: TokenAgentKind; name?: string; scope: CtxScope; perms: CtxPerm[]; triggers?: CtxTrigger[]; filter?: string; ttlDays?: number; mention?: CtxMention; product?: CtxProduct };
+export type CtxGrantCreate = { kind?: TokenAgentKind; name?: string; scope: CtxScope; perms: CtxPerm[]; triggers?: CtxTrigger[]; filter?: string; ttlDays?: number; mention?: CtxMention; product?: CtxProduct; task?: string };
 // 本地 Agent 接的哪个产品 (#413): 决定网页指引用哪条提示词; 不传按 other
 export type CtxProduct = "claude" | "codex" | "dsh" | "omp" | "other";
 export const CTX_PRODUCTS: readonly CtxProduct[] = ["claude", "codex", "dsh", "omp", "other"];

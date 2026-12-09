@@ -5,7 +5,7 @@ import { MOCK_USERS } from "../../core/projects-mock";
 import { AgentConnect, type ConnectStart } from "../chat/connect/AgentConnect";
 import { mockApi, mockSignIn } from "../dev/harness";
 
-// ?mock=onboard: 群成员 + 里接入 Agent 的窗口 (#534); 不带参数是第一步; &family=cloud|local 直接到第二步, &mode=poll 定时巡群; &joined=1 复制后 1 秒假装接入
+// ?mock=onboard: 群成员 + 里接入 Agent 的窗口 (#534); 不带参数是第一步; &family=cloud|local 直接到第二步, &mode=poll 定时巡群, &task=... 预填任务 (还要点 生成一句话); &joined=1 复制后 1 秒假装接入
 const CHANNEL = "c_demo";
 const REF = "ctx_demo";
 const BASE = "https://aioa.example";
@@ -28,6 +28,6 @@ export default function OnboardHarness() {
     window.addEventListener("click", (e) => void ((e.target as HTMLElement).closest("[data-connect-line] button") && fire()));
   }, []);
   const family = q.get("family");
-  const start: ConnectStart | undefined = family === "cloud" || family === "local" ? { family, mode: (q.get("mode") ?? "user") as CloudMode } : undefined;
+  const start: ConnectStart | undefined = family === "cloud" || family === "local" ? { family, mode: (q.get("mode") ?? "user") as CloudMode, task: q.get("task") ?? undefined } : undefined;
   return <div className="h-screen w-full bg-background">{ready && <AgentConnect channel={CHANNEL} start={start} onClose={() => undefined} canPoll />}</div>;
 }

@@ -29,7 +29,7 @@ test("仅推送接入语: 同样的开头与任务段, 必须装命令行与 ski
   assert.match(p, /hxaioa skill install --setup 1/);
   assert.match(p, /按 hx-aioa skill 的仅推送接法处理群 "福利羊毛" 一轮。每轮任务: 整理最新帖子/);
   assert.doesNotMatch(p, /hxaioa read --new|少推或不推/, "每轮细则在 skill 的仅推送接法一节");
-  assert.match(p, /只有 hxaioa 输出 "可用更新" 时/);
+  assert.match(p, /hxaioa 输出 "可用更新" 时运行 hxaioa update/);
   assert.doesNotMatch(p, /curl -fsS -X POST|Bearer|不装任何东西|不读也不回/, "不再手写 curl, 密钥不出现在请求里");
   assert.ok(p.includes(DOC));
 });

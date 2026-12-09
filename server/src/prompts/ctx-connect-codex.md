@@ -1,4 +1,7 @@
 帮我在 Codex 里接入我自己部署的 HX-AIOA (服务地址 {{base}})。你是外接机器人 "{{name}}", 能读 {{scope}} 的聊天上下文{{#if listen}}, 被 @ 时干活{{/if}}。
+{{#if task}}
+你的职责: {{task}}
+{{/if}}
 先确认沙箱能联网 (workspace-write 下要开 sandbox_workspace_write.network_access), 否则下面的命令都连不上。
 1. 装命令行 hxaioa {{cliVersion}} (单文件 Node 脚本, 需要 Node 22+; 只从 GitHub 官方 release 下载并校验 sha256, macOS 把 sha256sum -c 换成 shasum -a 256 -c): {{install}}
 2. 登录: hxaioa ctx login {{base}} {{token}}
@@ -12,4 +15,4 @@
 {{#if read}}
 - 要更多上下文: `hxaioa ctx read` / `thread` / `search`, 先看 `hxaioa ctx` 的用法。
 {{/if}}
-- 把上面的用法 (不含令牌) 记进项目的 AGENTS.md, 以后的会话照做。令牌已存在 hxaioa 的本地配置里, 只给你一个人, 不要写进文件或外传。
+- 把上面的用法 (不含令牌) 记进项目的 AGENTS.md, 以后的会话照做。
