@@ -1,6 +1,8 @@
 package com.hengxin.aioa.ui.cloudagent
 
 import com.hengxin.aioa.kit.Card
+import com.hengxin.aioa.kit.KitEntityHead
+import com.hengxin.aioa.kit.KitEntitySize
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.TopBarRound
 import com.hengxin.aioa.kit.pointerTap
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -86,17 +89,12 @@ internal fun AccountInfoSheet(
     Sheet(onClose) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Card {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.clip(CircleShape).pressable { picking = !picking }) { AvatarImage(current, 64.dp) }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(account.name.ifEmpty { account.label }, c.text, 17, Modifier.weight(1f, fill = false), weight = FontWeight.SemiBold)
-                            if (account.status.isNotEmpty()) SoftTag(account.status, statusColor(account.status))
-                        }
-                        account.sessionTitle?.let { Text("当前会话: $it", c.textSecondary, 12) }
-                        Text("ID ${account.id}", c.textSecondary, 12)
-                    }
+                // 资料头一律 KitEntityHead (#535 entity-card); 点头像展开看板娘选择
+                val status: (@Composable RowScope.() -> Unit)? = if (account.status.isNotEmpty()) ({ SoftTag(account.status, statusColor(account.status)) }) else null
+                KitEntityHead(account.name.ifEmpty { account.label }, sub = "ID ${account.id}", tags = status) {
+                    Box(Modifier.clip(CircleShape).pressable { picking = !picking }) { AvatarImage(current, KitEntitySize.Card.face) }
                 }
+                account.sessionTitle?.let { Text("当前会话: $it", c.textSecondary, 13, Modifier.padding(top = 8.dp)) }
                 if (account.email.isNotEmpty()) Row(
                     Modifier.fillMaxWidth().pointerTap { copyTo(context, account.email, "邮箱") }.padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,

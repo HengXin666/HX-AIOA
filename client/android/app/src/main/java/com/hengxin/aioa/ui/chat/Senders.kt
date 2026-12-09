@@ -1,6 +1,10 @@
 package com.hengxin.aioa.ui.chat
 
-import com.hengxin.aioa.kit.Field
+import com.hengxin.aioa.kit.KitEntityHead
+import com.hengxin.aioa.kit.KitEntitySize
+import com.hengxin.aioa.kit.KitInlineEdit
+import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.kit.MetaChevron
 import com.hengxin.aioa.kit.Sheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -147,8 +151,7 @@ fun SenderEditSheet(sid: String, fallbackName: String, dir: ChatDirectory, close
     androidx.compose.runtime.LaunchedEffect(sid) { if (info == null) dir.refreshSenders() }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    // 云 Agent 只有一个名字 (#139): 直接改名字; 系统发送者改的是别名, 留空用默认名
-    var name by remember { mutableStateOf(if (info?.agent == true) info.name else info?.alias ?: "") }
+    var editing by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     // #535: 选图走 KitImagePicker (1:1 圆形裁剪, WebP 256)
     val pickImage = com.hengxin.aioa.kit.rememberKitImagePicker()
@@ -169,21 +172,20 @@ fun SenderEditSheet(sid: String, fallbackName: String, dir: ChatDirectory, close
     }
     Sheet(close) {
         Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SenderFace(sid, info?.display ?: fallbackName, 48.dp, Modifier.clickable { if (!busy) pick() })
-                Column(Modifier.padding(start = 12.dp)) {
-                    Text(info?.display ?: fallbackName, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    KitText(if (info?.alias != null) "$sid · 默认名 ${info.name}" else sid, MaterialTheme.colorScheme.outline, 12, maxLines = Int.MAX_VALUE)
-                }
+            // 资料头一律 KitEntityHead (#535 entity-card); 点头像换头像
+            KitEntityHead(info?.display ?: fallbackName, sub = if (info?.alias != null) "$sid · 默认名 ${info.name}" else sid) {
+                SenderFace(sid, info?.display ?: fallbackName, KitEntitySize.Card.face, Modifier.clickable { if (!busy) pick() })
             }
             if (info == null) {
                 KitText("这个发送者还没登记 (不是系统发送者或 Agent), 只能看。", MaterialTheme.colorScheme.outline, 13, maxLines = Int.MAX_VALUE)
             } else {
+                // 云 Agent 只有一个名字 (#139): 直接改名字; 系统发送者改的是别名, 清空用默认名; 名字就地改 (#535 inline-edit)
+                val name = if (info.agent) info.name else info.alias.orEmpty()
                 val label = if (info.agent) "名字 (和 Agent 设置里的名字是同一个)" else "名字 (留空用默认名 ${info.name})"
-                Field(name, { name = it.take(NAME_MAX) }, Modifier.fillMaxWidth(), label = label)
-                SheetRow("保存名字") {
-                    scope.launch { error = dir.renameSender(sid, name.trim().ifEmpty { null }, info.agent); if (error == null) close() }
-                }
+                if (editing) KitInlineEdit(name, { v -> dir.renameSender(sid, v.ifEmpty { null }, info.agent)?.let { throw IllegalStateException(it) } }, Modifier.fillMaxWidth(),
+                    editing = true, onEditingChange = { editing = it }, label = label, allowEmpty = !info.agent,
+                    validate = { if (it.length > NAME_MAX) "最多 $NAME_MAX 个字" else null })
+                else KitRow("名字", status = name.ifEmpty { "默认 ${info.name}" }, end = { MetaChevron() }, onClick = { editing = true })
                 SheetRow(if (busy) "正在上传..." else "换头像") { if (!busy) pick() }
                 if (info.avatar != null) SheetRow("头像恢复默认") { dir.clearSenderAvatar(sid) }
                 KitText("所有群里这个发送者都会换掉, 其它设备同步; 改名后新消息按新名字发。", MaterialTheme.colorScheme.outline, 12, maxLines = Int.MAX_VALUE)

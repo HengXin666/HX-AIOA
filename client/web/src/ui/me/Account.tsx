@@ -12,11 +12,11 @@ import { LOCALE } from "../../core/constants";
 import { shortTime } from "../ChatList";
 import { PersonAvatarEdit } from "../people/PersonAvatar";
 import { errText, Group, Row } from "./parts";
-import { KitLoading, KitConfirm } from "../kit";
+import { KitLoading, KitConfirm, KitEntityHead, KitInlineEdit, KIT_ENTITY_FACE } from "../kit";
 
 const MIN_PASSWORD = 8;
 
-// 账号 (对照安卓 me-account): 头像, 昵称, 改密码, 登录设备
+// 账号 (对照安卓 me-account): 资料头 (KitEntityHead, 昵称就地改, #535), 改密码, 登录设备
 export default function Account() {
   const user = useUser();
   const [me, setMe] = useState<Me | null>(null);
@@ -62,23 +62,13 @@ export default function Account() {
 
 function Profile() {
   const user = useUser()!;
-  const [name, setName] = useState(user.display);
-  useEffect(() => setName(user.display), [user.display]);
-  const save = () => void patchMe({ display: name.trim() }).then(() => kitToast.success("已保存"), (e) => kitToast.error(errText(e)));
   return (
     <Group title="资料">
-      <div className="flex items-center gap-3">
-        <PersonAvatarEdit uid={user.id} name={user.display} size="lg" label="我的头像" onSave={(img) => saveFace({ kind: "account" }, img)} />
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm text-muted-foreground">@{user.name}</p>
-          <div className="mt-1 flex gap-2">
-            <Input size="sm" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && save()} />
-            <Button size="sm" disabled={!name.trim() || name.trim() === user.display} onClick={save}>
-              保存
-            </Button>
-          </div>
-        </div>
-      </div>
+      <KitEntityHead
+        avatar={<PersonAvatarEdit uid={user.id} name={user.display} size={KIT_ENTITY_FACE.card} label="我的头像" onSave={(img) => saveFace({ kind: "account" }, img)} />}
+        name={<KitInlineEdit value={user.display} label="昵称" onSave={(v) => patchMe({ display: v })} />}
+        sub={`@${user.name}`}
+      />
       <Row label="身份" value={user.role === "owner" ? "主人" : user.role === "admin" ? "管理员" : "成员"} />
     </Group>
   );
