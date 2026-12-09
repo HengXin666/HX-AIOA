@@ -1,5 +1,4 @@
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@hx/ui/ui/sheet";
 import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
 import type { TodoPriority, TodoState } from "@hx-aioa/protocol";
@@ -11,6 +10,7 @@ import { tick } from "./actions";
 import { areaOf, countdown, dueText, everyText, PRIO_LABEL, PRIOS, remindText, STATE_LABEL, STATES } from "./model";
 import { TodoLine, useNow } from "./TodoLine";
 import { finished, forest, TodoIndex, uid } from "./tree";
+import { KitConfirm } from "../kit";
 
 const GITHUB = "https://github.com";
 
@@ -141,7 +141,7 @@ export function TodoSheet({ t, all, onClose, onEdit, onAddSub, onOpen, onJump }:
               撤销上次完成, 截止退回 {dueText(t.prevDue, now)}
             </Button>
           )}
-          <ConfirmDialog
+          <KitConfirm
             trigger={
               <Button variant="ghost" size="sm">
                 <Trash2 />
@@ -150,8 +150,8 @@ export function TodoSheet({ t, all, onClose, onEdit, onAddSub, onOpen, onJump }:
             }
             title="删除这条待办?"
             description={kids.length ? "子项不会一起删, 会升为独立待办。" : undefined}
-            confirmLabel="删除"
-            tone="destructive"
+            action="删除"
+            danger
             onConfirm={() => {
               onClose();
               return storeOf(t).remove(t);

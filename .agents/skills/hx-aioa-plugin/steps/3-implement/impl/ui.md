@@ -35,6 +35,7 @@
 | `KitQuiet` | `empty` | 卡片内空态: 一句话加图标 | 灰色 text 当空态 |
 | `KitSteps` | `progress` | 第 i / n 项的进度 | 文字写百分比 |
 | `KitActions` | `actions` | 一排按钮, 主次与危险由 tone 定, 危险操作带确认 | 每行都放一排按钮 |
+| `KitConfirm` | 宿主外框 | 二次确认与危险操作 (删除, 退出, 移出, 吊销, 清空): 标题 "动词 对象?", 说明只写后果, 取消在左, 同一个动词在右, danger 时变红 | window.confirm, 直接用 HX-UI ConfirmDialog 或 AlertDialog 自拼确认框, 确认键写 "确定"; 可撤销的操作弹确认 |
 | `KitForm` | `form` | 表单: 字段包在 Field 里, 底部动作 | 自己拼输入框与提交键 |
 | `KitText` | `text` | 一段说明文字, 三档字号 | 当标题, 提示, 列表或空态用 |
 | `KitTable` | `table` | 真正的二维数据 (列不超过 6) | 单列或两列的表 (用 KitRow / KitFacts) |

@@ -25,8 +25,7 @@ import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.AioaSize
 import com.hengxin.aioa.kit.CheckBox
 import com.hengxin.aioa.kit.Chip
-import com.hengxin.aioa.kit.ConfirmDialogPreview
-import com.hengxin.aioa.kit.ConfirmTone
+import com.hengxin.aioa.kit.KitConfirmPreview
 import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.FlatSwitch
 import com.hengxin.aioa.kit.Glyph
@@ -88,8 +87,8 @@ fun StdDemo() {
             ProgressLine(0.4f)
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) { Spinner(); Skeleton() }
         }
-        Shelf2("浮层: 对话框 ConfirmDialog, 底部弹层样子") {
-            ConfirmDialogPreview("删除这条监控?", "删除后不能恢复, 历史价格也会一起清掉。", "删除", ConfirmTone.Destructive)
+        Shelf2("浮层: 对话框 KitConfirm, 底部弹层样子") {
+            KitConfirmPreview("删除这条监控?", "删除后不能恢复, 历史价格也会一起清掉。", "删除", true)
             SheetLook()
         }
     }

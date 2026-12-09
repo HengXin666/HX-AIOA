@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.Capsule
 import android.content.Context
 import com.hengxin.aioa.kit.AlertDialog
@@ -84,13 +85,9 @@ internal fun BoardSheets(s: BoardSheet, list: CaAccountList?, act: BoardActions,
         is BoardSheet.RenameGroup -> TextAsk("分组改名", s.g.name, onSubmit = { v -> act.write { act.api.renameGroup(act.gw, s.g.id, v) } }, onClose = close)
         BoardSheet.AddGroup -> TextAsk("新建分组", placeholder = "分组名称", onSubmit = { v -> act.write { act.api.addGroup(act.gw, v) } }, onClose = close)
         is BoardSheet.DropGroup -> {
-            val c = Aioa.colors
-            AlertDialog(
-                onDismissRequest = close,
-                title = { Text("删除分组 ${s.g.name}?", c.text, 18) },
-                text = { Text("只删空分组, 云端同步生效。", c.textSecondary, 13, maxLines = 3) },
-                confirmButton = { TextButton({ close(); act.fire { act.api.dropGroup(act.gw, s.g.id) } }) { Text("删除", c.danger, 14) } },
-                dismissButton = { TextButton(close) { Text("取消", c.textSecondary, 14) } },
+            KitConfirm(
+                true, "删除分组 ${s.g.name}?", { act.fire { act.api.dropGroup(act.gw, s.g.id) } }, close,
+                action = "删除", description = "只删空分组, 云端同步生效。", danger = true,
             )
         }
     }

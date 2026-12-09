@@ -76,7 +76,7 @@
 
 ## 6. 组件与插件替换
 
-- 页面只用 `client/android/ui` 的组件: `AppScaffold` `SubPage` `Sheet` `ConfirmDialog` `InputDialog` `ListGroup` / `ListRow` (含 Nav / Switch / Info / Input / Action 五种) `Segmented` `Chip` `Badge` `LiveDot` `StateBody` `Snackbar` `Skeleton` `Card` `StatCard` `Chart` (现有 `SettingsKit` / `PageStates` 里的同类件迁进组件库, 缺的补上, 见 issue 清单)。新组件先进组件库和画廊, 再给页面用。
+- 页面只用 `client/android/ui` 的组件: `AppScaffold` `SubPage` `Sheet` `KitConfirm` `InputDialog` `ListGroup` / `ListRow` (含 Nav / Switch / Info / Input / Action 五种) `Segmented` `Chip` `Badge` `LiveDot` `StateBody` `Snackbar` `Skeleton` `Card` `StatCard` `Chart` (现有 `SettingsKit` / `PageStates` 里的同类件迁进组件库, 缺的补上, 见 issue 清单)。新组件先进组件库和画廊, 再给页面用。
 - 门禁 (加进 `LayoutLintTest`): `ui/` 下页面不直接用 material3 的 `AlertDialog` `ModalBottomSheet` `DropdownMenu` `Toast`; 不写 `RoundedCornerShape(数字.dp)` `fontSize = 数字.sp` `Color(0x...)`。存量按 issue 清单分批改, 每批跑画廊截图。
 - 插件: 主题插件 (`core.theme.base`) 只换令牌。要换整个组件 (比如聊天气泡, 列表行), 插件注册到组件扩展点, 组件库按 "插件 > 默认" 取实现; 替换件必须通过同一组画廊截图与无障碍检查, 不通过就回退默认。
 

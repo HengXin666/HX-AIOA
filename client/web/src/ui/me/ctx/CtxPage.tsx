@@ -1,7 +1,6 @@
 import { type CtxGrant } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@hx/ui/ui/item";
 import { AtSign, Ellipsis, KeyRound, Trash2 } from "lucide-react";
@@ -9,7 +8,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { LOCALE, TXT_LOADING } from "../../../core/constants";
 import { ctx, useCtxGrants } from "../../../core/ctx";
-import { KitBlock, KitFacts, KitQuiet, type KitCell } from "../../kit";
+import { KitBlock, type KitCell, KitConfirm, KitFacts, KitQuiet } from "../../kit";
 import { CtxFilters } from "./CtxFilters";
 import { CtxInstance, useInstance } from "./CtxInstance";
 import { MentionDialog, useNameOf } from "./CtxMention";
@@ -107,13 +106,13 @@ export default function CtxPage({ owner }: { owner: boolean; arg?: string }) {
       <CtxFilters grants={grants ?? []} />
       {owner && <CtxInstance {...instance} />}
       <MentionDialog grant={editing} onClose={() => setEditing(null)} />
-      <ConfirmDialog
+      <KitConfirm
         open={revoking !== null}
         onOpenChange={(o) => !o && setRevoking(null)}
         title={revoking && isExpired(revoking, now) ? `删除 ${revoking.name}?` : `吊销 ${revoking?.name ?? ""}?`}
         description="立刻失效并断开它的监听, 本地 Agent 再用这个令牌会收到 401; 不能恢复, 要用就重新颁发。"
-        confirmLabel={revoking && isExpired(revoking, now) ? "删除" : "吊销"}
-        tone="destructive"
+        action={revoking && isExpired(revoking, now) ? "删除" : "吊销"}
+        danger
         onConfirm={async () => {
           if (!revoking) return;
           await ctx.revoke(revoking.id);

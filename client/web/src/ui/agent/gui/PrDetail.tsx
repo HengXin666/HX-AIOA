@@ -1,7 +1,6 @@
 import { Markdown } from "@hx/ui/agent";
 import { Button } from "@hx/ui/ui/button";
 import { Checkbox } from "@hx/ui/ui/checkbox";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Textarea } from "@hx/ui/ui/textarea";
 import { ArrowLeft, Check, ChevronDown, CircleDashed, CircleMinus, ExternalLink, GitBranch, GitMerge, X } from "lucide-react";
@@ -12,6 +11,7 @@ import { useConn } from "../../../agentgui/hooks";
 import { MERGE_METHODS, mergeMethod, REVIEW_ZH, runTone, STATE_ZH, STORAGE_PR_MERGE, type MergeMethod, type PrDetail } from "../../../agentgui/pr";
 import { useGui } from "./ctx";
 import { ago } from "./parts";
+import { KitConfirm } from "../../kit";
 
 const RUN_ICON = { pass: <Check className="size-3.5 text-success" />, fail: <X className="size-3.5 text-destructive" />, pending: <CircleDashed className="size-3.5 text-warning" />, skip: <CircleMinus className="size-3.5 text-muted-foreground" /> };
 const openUrl = (url: string) => void window.open(url, "_blank", "noopener");
@@ -167,7 +167,7 @@ export function PrDetailView({ number, onBack, onChanged }: { number: number; on
           )}
         </Section>
       </div>
-      <ConfirmDialog
+      <KitConfirm
         open={merging}
         onOpenChange={setMerging}
         title={`合并 PR #${pr.number}?`}
@@ -180,7 +180,7 @@ export function PrDetailView({ number, onBack, onChanged }: { number: number; on
             </label>
           </span>
         }
-        confirmLabel="合并"
+        action="合并"
         onConfirm={() => act("合并", "pr/merge", { method, deleteBranch: delBranch })}
       />
     </div>

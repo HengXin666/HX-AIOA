@@ -13,7 +13,6 @@ import {
   type GhStatus,
 } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { CopyField } from "@hx/ui/ui/copy-field";
 import { Input } from "@hx/ui/ui/input";
 import { Switch } from "@hx/ui/ui/switch";
@@ -24,6 +23,7 @@ import { toast } from "sonner";
 import { api, fill } from "../../../core/auth";
 import { EXTERNAL, LOCALE } from "../../../core/constants";
 import { errText, Group, Row } from "../parts";
+import { KitConfirm } from "../../kit";
 
 const SEC = 1000;
 const TOKEN_MIN = 20;
@@ -91,7 +91,7 @@ export function GhAuth() {
             value={`${time(st.auth.expires)}${st.auth.renewable ? " (自动续期)" : " (不能自动续期)"}`}
           />
         )}
-        <ConfirmDialog
+        <KitConfirm
           trigger={
             <Button
               size="sm"
@@ -104,8 +104,8 @@ export function GhAuth() {
           }
           title="撤销 GitHub 授权?"
           description="服务端删掉令牌, 依赖它的插件 Agent 不能再操作 GitHub。"
-          tone="destructive"
-          confirmLabel="撤销"
+          danger
+          action="撤销"
           onConfirm={() =>
             api(PATH_GH_TOKEN, { method: "DELETE" }).then(
               () => (setRepos(null), reload()),

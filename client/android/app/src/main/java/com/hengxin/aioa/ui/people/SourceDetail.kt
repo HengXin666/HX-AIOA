@@ -14,8 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.ConfirmDialog
-import com.hengxin.aioa.kit.ConfirmTone
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.GlassBox
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.HxButton
@@ -75,11 +74,11 @@ fun SourceDetail(state: SourcesState, s: SourceItem, onBack: () -> Unit) {
         kind?.setup?.let { Paragraph(it, c.textSecondary, NOTE_SP) }
         HxButton("删除来源", { confirm = true }, Modifier.fillMaxWidth(), HxButtonVariant.Destructive, HxButtonSize.Lg, icon = "trash-2")
     }
-    ConfirmDialog(
+    KitConfirm(
         confirm, "删除 ${s.name}?",
         onConfirm = { state.delete(s) { onBack() }; confirm = false },
         onDismiss = { confirm = false },
         description = "删除后它的 key 立即失效, 外部系统再推送会被拒绝。",
-        confirmLabel = "删除", tone = ConfirmTone.Destructive,
+        action = "删除", danger = true,
     )
 }
