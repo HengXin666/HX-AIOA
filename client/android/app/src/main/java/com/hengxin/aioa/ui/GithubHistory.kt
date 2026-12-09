@@ -20,6 +20,7 @@ import com.hengxin.aioa.kit.AnimatedItems
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Card
 import com.hengxin.aioa.kit.CardState
+import com.hengxin.aioa.kit.KitSegment
 import com.hengxin.aioa.kit.MetaGroup
 import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.StateBody
@@ -119,9 +120,7 @@ fun HistoryTab(h: GithubHistory, repo: String, open: (String?) -> Unit) {
     LaunchedEffect(repo, kind) { if (h.of(repo, kind).items.isEmpty()) h.load(repo, kind) }
     val list = h.of(repo, kind)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HistKind.entries.forEach { k -> Chip(k.label, k == kind) { kind = k } }
-        }
+        KitSegment(HistKind.entries, kind, { it.label }, { kind = it })
         val shown = when {
             list.items.isNotEmpty() -> CardState.Ready
             list.error != null -> CardState.Error(list.error)

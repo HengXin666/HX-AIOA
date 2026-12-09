@@ -96,7 +96,7 @@ fun ColumnScope.SwitchSheetBody(
     SheetHeader(SWITCH_TITLE, action = if (tab == WsTab.PROJECTS) ({ TopBarSquare("key-round", {}) }) else null)
     KitTabs(
         WsTab.entries.map { KitTab(it.name, it.label) }, tab.name, {}, Modifier.padding(horizontal = 20.dp),
-        trailing = { if (tab == WsTab.PROJECTS) LiuliSeg(WsFilter.entries, filter, { it.label }, {}) },
+        trailing = { if (tab == WsTab.PROJECTS) KitSegment(WsFilter.entries, filter, { it.label }, {}) },
     ) {}
     val tree = SHOT_PROJECTS.switchTree(LATEST, current, UNREAD).let { if (long) it.longNames() else it }
     when (tab) {

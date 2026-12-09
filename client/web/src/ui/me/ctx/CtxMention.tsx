@@ -7,7 +7,8 @@ import { ChevronDown, UserPlus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useUser } from "../../../app/hooks";
 import { ctx } from "../../../core/ctx";
-import { PeoplePicker, usePeople } from "../../people/PeoplePicker";
+import { KitPeoplePicker } from "../../kit";
+import { usePeople } from "../../people/use-people";
 import { errText } from "../parts";
 import { MENTION_HINT, MENTION_LABEL, mentionLabel, mentionOf } from "./ctx-model";
 
@@ -57,7 +58,7 @@ export function MentionField({ value, onChange, error }: { value: MentionValue; 
           </Button>
         )}
       </div>
-      <PeoplePicker
+      <KitPeoplePicker
         open={picking}
         onOpenChange={setPicking}
         title="谁能 @ 这个机器人"

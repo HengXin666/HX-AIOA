@@ -3,13 +3,13 @@ import { Button } from "@hx/ui/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { Input } from "@hx/ui/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
-import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
 import { Check, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { TXT_LOADING } from "../../core/constants";
 import { shares, type ShareTarget } from "../../core/shares";
 import { PersonAvatar } from "../people/PersonAvatar";
+import { KitSegment } from "../kit";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -83,13 +83,7 @@ function ShareDialog({ target, onClose }: { target: ShareTarget; onClose: () => 
                 ))}
               </SelectContent>
             </Select>
-            <ToggleGroup type="single" variant="outline" size="sm" value={role ?? ""} onValueChange={(v) => v && setRole(v as ShareRole)}>
-              {sheet.roles.map((r) => (
-                <ToggleGroupItem key={r} value={r}>
-                  {SHARE_ROLE_LABEL[r]}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
+            <KitSegment label="身份" value={role} onChange={setRole} options={sheet.roles.map((r) => ({ value: r, label: SHARE_ROLE_LABEL[r] }))} />
             <Input placeholder="搜索账号" value={q} onChange={(e) => setQ(e.target.value)} />
             <div className="flex max-h-48 flex-col gap-0.5 overflow-y-auto">
               {people.map((p) => (
@@ -124,13 +118,7 @@ function MemberList({ members, roles, onRole, onDrop }: { members: ShareView[]; 
             {m.state === "pending" && <span className="ml-1 text-xs text-muted-foreground">待接受</span>}
           </span>
           {roles.length > 1 ? (
-            <ToggleGroup type="single" variant="outline" size="sm" value={m.role} onValueChange={(v) => v && v !== m.role && onRole(m, v as ShareRole)}>
-              {roles.map((r) => (
-                <ToggleGroupItem key={r} value={r}>
-                  {SHARE_ROLE_LABEL[r]}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
+            <KitSegment label="身份" value={m.role} onChange={(v) => onRole(m, v)} options={roles.map((r) => ({ value: r, label: SHARE_ROLE_LABEL[r] }))} />
           ) : (
             <span className="text-xs text-muted-foreground">{SHARE_ROLE_LABEL[m.role]}</span>
           )}

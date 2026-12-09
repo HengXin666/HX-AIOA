@@ -1,8 +1,8 @@
 import { Button } from "@hx/ui/ui/button";
-import { Input } from "@hx/ui/ui/input";
 import { Bookmark, BookmarkPlus, X } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import { useEffect, useState } from "react";
+import { KitInlineEdit } from "../../../kit";
 import { DEFAULT_QUERY, dropView, sameQuery, savedViews, saveView, type IssueQuery, type SavedView } from "../../../../agentgui/issue";
 
 /** 存的视图 (t3code issueSavedViews): 当前筛选存个名字, 一点就套用; 正在用的那个高亮。按项目分开存在本机 */
@@ -12,10 +12,6 @@ export function SavedViews({ cwd, query, onApply }: { cwd: string; query: IssueQ
   useEffect(() => setViews(savedViews(cwd)), [cwd]);
   const custom = !sameQuery(query, DEFAULT_QUERY) && !views.some((v) => sameQuery(v.query, query));
   if (!views.length && !custom && naming === null) return null;
-  const save = () => {
-    if (naming?.trim()) setViews(saveView(cwd, naming, query));
-    setNaming(null);
-  };
   return (
     <div className="flex flex-wrap items-center gap-1" aria-label="存的视图">
       <AnimatePresence initial={false}>
@@ -35,7 +31,7 @@ export function SavedViews({ cwd, query, onApply }: { cwd: string; query: IssueQ
         })}
       </AnimatePresence>
       {naming !== null ? (
-        <Input autoFocus aria-label="视图名字" placeholder="视图名字, 回车保存" value={naming} onChange={(e) => setNaming(e.target.value)} onBlur={save} onKeyDown={(e) => (e.key === "Enter" ? save() : e.key === "Escape" && setNaming(null))} className="h-6 w-36 text-xs" />
+        <KitInlineEdit editing open="none" label="视图名字" placeholder="视图名字, 回车保存" value="" onSave={(v) => setViews(saveView(cwd, v, query))} onEditingChange={() => setNaming(null)} className="w-36 text-xs" />
       ) : (
         custom && (
           <Button size="xs" variant="ghost" className="h-6 rounded-full border border-dashed px-2 text-xs text-muted-foreground" onClick={() => setNaming("")}>

@@ -18,7 +18,7 @@ import { useMemo, useState } from "react";
 import { ListDialogs, type ListDialog } from "../chat-list/dialogs";
 import { scopeOf } from "../chat-list/layout";
 import { NotifyIcon } from "../chat-list/notify-menu";
-import { useChatMenu, type RowCtx } from "../chat-list/rows";
+import { ChatTitle, useChatMenu, type RowCtx } from "../chat-list/rows";
 import { useChats, useUser } from "../../app/hooks";
 import { href, useLoc } from "../../app/router";
 import { chats, textOf, titleOf, type Message } from "../../core/chats";
@@ -52,7 +52,7 @@ export function Recent() {
     const mine = new Set(scope.rows.map((c) => c.channel));
     return chats.ordered().filter((c) => mine.has(c.channel));
   }, [version, scope]);
-  const ctx: RowCtx = { owner, joined: scope.joined, manage: scope.manage, nv, onDialog: setDialog };
+  const ctx: RowCtx = { owner, joined: scope.joined, manage: scope.manage, nv, onDialog: setDialog, renaming: dialog?.kind === "rename" ? dialog.channel : null };
   const list = all.slice(0, more ? MANY : FEW);
   if (!list.length) return null;
   const active = loc.area === "chat" ? loc.path[0] : undefined;
@@ -157,11 +157,7 @@ function Row({
           </span>
           <span className="flex min-w-0 flex-1 flex-col leading-tight">
             <span className="flex items-center gap-1">
-              <span
-                className={`truncate text-[13px] ${unread ? "font-medium text-foreground" : "text-sidebar-foreground"}`}
-              >
-                {title}
-              </span>
+              <ChatTitle c={c} ctx={ctx} className={`truncate text-[13px] ${unread ? "font-medium text-foreground" : "text-sidebar-foreground"}`} />
               {c.pinned && (
                 <Pin className="size-3! shrink-0 text-muted-foreground" />
               )}

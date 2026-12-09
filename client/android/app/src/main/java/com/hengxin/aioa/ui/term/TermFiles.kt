@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.term
 
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.KitMenu
 import com.hengxin.aioa.kit.KitMenuItem
@@ -210,6 +211,13 @@ fun TermFiles(fs: TermFs, live: Boolean, onCd: (String) -> Unit, onClose: (() ->
 
 @Composable
 private fun AskDialog(a: Ask, onClose: () -> Unit, onOk: (String) -> Unit) {
+    if (a is Ask.Remove) {
+        KitConfirm(
+            true, "删除 ${a.e.name}?", { onOk("") }, onClose,
+            action = "删除", description = if (a.e.dir) "整个文件夹连同里面的文件都会删掉, 不能恢复。" else "删掉后不能恢复。", danger = true,
+        )
+        return
+    }
     var text by remember { mutableStateOf(if (a is Ask.Rename) a.e.name else "") }
     val title = when (a) {
         is Ask.Mkdir -> "新建文件夹"

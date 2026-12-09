@@ -1,5 +1,6 @@
 package com.hengxin.aioa.browser
 
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.GlassMenuItem
 import com.hengxin.aioa.kit.GlassMenu
 import com.hengxin.aioa.kit.Capsule
@@ -88,20 +89,10 @@ fun SitesPage(current: String?, tick: Int, onBack: () -> Unit, open: (SiteRecord
         SiteSection("已登录", groups.login, now, act)
         SiteSection("访问过", groups.visited, now, act)
     }
-    if (confirmAll) {
-        AlertDialog(
-            onDismissRequest = { confirmAll = false },
-            title = { androidx.compose.material3.Text("$LOGOUT_ALL?") },
-            text = { androidx.compose.material3.Text(ALL_TEXT) },
-            confirmButton = {
-                TextButton({
-                    confirmAll = false
-                    SiteSession.logoutAll(context.applicationContext) { rev++ }
-                }) { androidx.compose.material3.Text(LOGOUT_ALL, color = Aioa.colors.danger) }
-            },
-            dismissButton = { TextButton({ confirmAll = false }) { androidx.compose.material3.Text("取消") } },
-        )
-    }
+    KitConfirm(
+        confirmAll, "$LOGOUT_ALL?", { SiteSession.logoutAll(context.applicationContext) { rev++ } }, { confirmAll = false },
+        action = LOGOUT_ALL, description = ALL_TEXT, danger = true,
+    )
 }
 
 private class SiteRowActions(val open: (SiteRecord) -> Unit, val logout: (SiteRecord) -> Unit, val forget: (SiteRecord) -> Unit)

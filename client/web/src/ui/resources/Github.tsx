@@ -31,7 +31,7 @@ import { linkMenu } from "../kit/linkMenu";
 import { api, fill } from "../../core/auth";
 import { EXTERNAL, TXT_LOAD_MORE, TXT_LOADING } from "../../core/constants";
 import { shortTime } from "../ChatList";
-import { KitBlock, type Tone, TONE } from "../kit";
+import { KitBlock, KitSegment, type Tone, TONE } from "../kit";
 import { useOnce } from "./useOnce";
 import { DevBoard } from "../overview/Dev";
 import { Trend } from "../overview/DevTrend";
@@ -313,18 +313,7 @@ function History({ owner, name }: { owner: string; name: string }) {
       title="历史"
       icon={<HistoryIcon />}
       action={
-        <div className="flex gap-1">
-          {GITHUB_HISTORY_KINDS.map((k) => (
-            <Button
-              key={k}
-              size="xs"
-              variant={k === kind ? "secondary" : "ghost"}
-              onClick={() => setKind(k)}
-            >
-              {KIND_TEXT[k]}
-            </Button>
-          ))}
-        </div>
+        <KitSegment label="历史类别" value={kind} onChange={setKind} options={GITHUB_HISTORY_KINDS.map((k) => ({ value: k, label: KIND_TEXT[k] }))} />
       }
     >
       {error && <p className="text-sm text-destructive">{error}</p>}

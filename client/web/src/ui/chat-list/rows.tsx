@@ -8,7 +8,7 @@ import { chats, textOf, titleOf, type Message } from "../../core/chats";
 import { tagsOf, toggleTag, useChatOrg } from "../../core/chat-org";
 import { useNotifyAll, type NotifyView } from "../../core/notify";
 import { shortTime } from "../ChatList";
-import { KitAvatar, useKitMenu, type KitMenuItem } from "../kit";
+import { KitAvatar, KitInlineEdit, useKitMenu, type KitMenuItem } from "../kit";
 import { DomainFace } from "../shell/PlaceFace";
 import type { ListDialog } from "./dialogs";
 import { NotifyIcon, notifyItem } from "./notify-menu";
@@ -18,7 +18,22 @@ const MAX_BADGE = 99;
 const HOVER_REVEAL = "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100";
 
 /** 行上要的提醒信息: joined 为我在不在这个项目里 (不在时不给提醒菜单)。 */
-export type RowCtx = { owner: boolean; joined: boolean; manage: boolean; nv: NotifyView; onDialog: (d: ListDialog) => void };
+export type RowCtx = { owner: boolean; joined: boolean; manage: boolean; nv: NotifyView; onDialog: (d: ListDialog | null) => void; renaming?: string | null };
+
+/** 群名就地改 (#535): 菜单 "重命名" 打开, 存到服务端; 空名回到群号。 */
+export function ChatTitle({ c, ctx, className }: { c: ChatMeta; ctx: RowCtx; className: string }) {
+  return (
+    <KitInlineEdit
+      open="none"
+      label="群名称"
+      value={titleOf(c)}
+      editing={ctx.renaming === c.channel}
+      onEditingChange={(on) => ctx.onDialog(on ? { kind: "rename", channel: c.channel } : null)}
+      onSave={(title) => chats.patch(c.channel, { title })}
+      className={className}
+    />
+  );
+}
 
 /** 一行会话: 头像, 名字, 置顶 / 提醒 / 标签, 最后一条, 未读 (免打扰为灰点); 右键或行尾 ⋯ 出菜单。 */
 export function ConvRow({ c, last, active, pinned, ctx }: { c: ChatMeta; last?: Message; active: boolean; pinned: boolean; ctx: RowCtx }) {
@@ -38,7 +53,7 @@ export function ConvRow({ c, last, active, pinned, ctx }: { c: ChatMeta; last?: 
         <KitAvatar face={{ kind: "chat", channel: c.channel, photo: c.avatar }} name={title} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1">
-            <span className="truncate text-sm font-medium text-foreground">{title}</span>
+            <ChatTitle c={c} ctx={ctx} className="truncate text-sm font-medium text-foreground" />
             {c.pinned && <Pin className="size-3 shrink-0 text-muted-foreground" aria-label="已置顶" />}
             {ctx.joined && <NotifyIcon mode={mode} className="size-3 shrink-0 text-muted-foreground" />}
             {tags.slice(0, 2).map((t) => (

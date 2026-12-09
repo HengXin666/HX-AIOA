@@ -6,12 +6,12 @@ import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
 import { Switch } from "@hx/ui/ui/switch";
 import { Textarea } from "@hx/ui/ui/textarea";
-import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
 import { X } from "lucide-react";
 import { useState } from "react";
 import { chats, titleOf } from "../../core/chats";
 import { storeOf, type TodoDraft } from "../../core/todos";
 import { DEFAULT_REMIND, EVERY_UNITS, localTz, PRIO_LABEL, PRIOS, REMIND_OPTIONS, remindText, STATE_LABEL, STATES } from "./model";
+import { KitChips, KitSegment } from "../kit";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 // <input type="datetime-local"> 用本地时间字符串
@@ -71,30 +71,14 @@ export function TodoEdit({ draft, fresh, areas, onClose }: { draft: TodoDraft; f
             <Textarea rows={3} value={d.note ?? ""} onChange={(e) => set("note", e.target.value)} />
           </Field>
           <Field label="状态">
-            <ToggleGroup type="single" variant="outline" size="sm" value={d.state === "dropped" ? "done" : d.state} onValueChange={(v) => v && set("state", v as TodoState)}>
-              {STATES.map((s) => (
-                <ToggleGroupItem key={s} value={s}>
-                  {STATE_LABEL[s]}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
+            <KitSegment label="状态" value={d.state === "dropped" ? "done" : d.state} onChange={(v) => set("state", v)} options={STATES.map((s) => ({ value: s, label: STATE_LABEL[s] }))} />
           </Field>
           <Field label="优先级">
-            <ToggleGroup type="single" variant="outline" size="sm" value={String(d.prio)} onValueChange={(v) => v && set("prio", Number(v) as TodoPriority)}>
-              {PRIOS.map((p) => (
-                <ToggleGroupItem key={p} value={String(p)}>
-                  {PRIO_LABEL[p]}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
+            <KitSegment label="优先级" value={String(d.prio)} onChange={(v) => set("prio", Number(v) as TodoPriority)} options={PRIOS.map((p) => ({ value: String(p), label: PRIO_LABEL[p] }))} />
           </Field>
           <Field label="分区">
             <div className="flex flex-wrap gap-1">
-              {areas.map((a) => (
-                <Button key={a} size="xs" variant={d.area === a ? "secondary" : "ghost"} onClick={() => set("area", d.area === a ? undefined : a)}>
-                  {a}
-                </Button>
-              ))}
+              <KitChips label="分区" all="不分区" value={d.area && areas.includes(d.area) ? d.area : null} onChange={(v) => set("area", v ?? undefined)} options={areas.map((a) => ({ value: a, label: a }))} />
               <Input size="sm" className="w-28" placeholder="自定义" value={d.area && !areas.includes(d.area) ? d.area : ""} onChange={(e) => set("area", e.target.value || undefined)} />
             </div>
           </Field>
@@ -116,14 +100,7 @@ export function TodoEdit({ draft, fresh, areas, onClose }: { draft: TodoDraft; f
           {d.due !== undefined && (
             <>
               <Field label="提醒" description="到点在群里发一条提醒, 浏览器开了通知也会弹">
-                <ToggleGroup type="single" variant="outline" size="sm" value={d.remind === undefined ? "off" : String(d.remind)} onValueChange={(v) => v && set("remind", v === "off" ? undefined : Number(v))}>
-                  <ToggleGroupItem value="off">不提醒</ToggleGroupItem>
-                  {REMIND_OPTIONS.map((m) => (
-                    <ToggleGroupItem key={m} value={String(m)}>
-                      {remindText(m).replace("提醒", "")}
-                    </ToggleGroupItem>
-                  ))}
-                </ToggleGroup>
+                <KitSegment label="提醒" value={d.remind === undefined ? "off" : String(d.remind)} onChange={(v) => set("remind", v === "off" ? undefined : Number(v))} options={[{ value: "off", label: "不提醒" }, ...REMIND_OPTIONS.map((m) => ({ value: String(m), label: remindText(m).replace("提醒", "") }))]} />
               </Field>
               {d.remind !== undefined && (
                 <Label className="flex items-center justify-between text-sm text-foreground">

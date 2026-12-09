@@ -2,7 +2,8 @@ import { PATH_AVATAR, PATH_USERS } from "@hx-aioa/protocol";
 import { useEffect, useState } from "react";
 import { MOCK_ME, MOCK_USERS } from "../../core/projects-mock";
 import { mockApi, mockAvatar, mockSignIn } from "../dev/harness";
-import { PeoplePicker, usePeople, type RoleOption } from "./PeoplePicker";
+import { KitPeoplePicker, type RoleOption } from "../kit";
+import { usePeople } from "./use-people";
 
 // ?mock=people: 找人弹层, 搜索中, 已选两人, 身份菜单打开 (#346 验收截图)
 const ROLES: RoleOption<"member" | "admin">[] = [
@@ -32,7 +33,7 @@ function Picker() {
     return () => clearTimeout(t);
   }, [people.length]);
   if (!people.length) return null;
-  return <PeoplePicker open={open} onOpenChange={setOpen} title="添加成员" people={people} scope={scope} exclude={new Set([MOCK_ME])} initialQuery="小" initialPicked={["u_xm", "u_xh"]} roles={ROLES} onDone={() => undefined} />;
+  return <KitPeoplePicker open={open} onOpenChange={setOpen} title="添加成员" people={people} scope={scope} exclude={new Set([MOCK_ME])} initialQuery="小" initialPicked={["u_xm", "u_xh"]} roles={ROLES} onDone={() => undefined} />;
 }
 
 export default function PeopleHarness() {

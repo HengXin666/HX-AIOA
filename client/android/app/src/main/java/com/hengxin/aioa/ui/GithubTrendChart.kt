@@ -15,8 +15,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.ChartPalette
-import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.DualMixChart
+import com.hengxin.aioa.kit.KitSegment
 import com.hengxin.aioa.kit.MixChart
 import com.hengxin.aioa.kit.MixLegend
 import com.hengxin.aioa.kit.MixSeries
@@ -88,10 +88,7 @@ fun TrendPanel(points: List<GhTrendPoint>, weekly: Boolean, picked: Int, onPick:
     val tip = if (picked in points.indices) trendAxis(points[picked].label) + if (weekly) " 那周" else "" else null
     val tap = { i: Int -> onPick(trendTap(picked, i)) }
     val off = hidden.toSet()
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Chip("合一", !split) { split = false }
-        Chip("拆分", split) { split = true }
-    }
+    KitSegment(listOf(false, true), split, { if (it) "拆分" else "合一" }, { split = it })
     MixLegend(lines.map { it.series }, lines.map { "${it.series.values.sum().toInt()}" }, hidden = off, onToggle = { name ->
         hidden = if (name in hidden) hidden - name else hidden + name
     })

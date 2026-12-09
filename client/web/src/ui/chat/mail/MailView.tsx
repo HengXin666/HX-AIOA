@@ -1,7 +1,6 @@
 import type { MailFacet, MailFacets, MailInfo } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Input } from "@hx/ui/ui/input";
 import { CheckCheck, ChevronDown, Copy, Filter, KeyRound, Mail as MailIcon, MailCheck, MailOpen, Search, Send, Trash2, X, type LucideIcon } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
@@ -19,6 +18,7 @@ import { MailAvatar } from "./MailAvatar";
 import { MailDetail, PickChat } from "./MailDetail";
 import { LatestOtp, otpOf } from "./LatestOtp";
 import { ALL_ICON, categoryIcon, dayLabel, KIND_MARK, VENDORS_ICON } from "./mail-ui";
+import { KitConfirm } from "../../kit";
 
 const SEARCH_DELAY_MS = 300;
 const NO_FACETS: MailFacets = { vendors: [], accounts: [], categories: [] };
@@ -193,13 +193,13 @@ export default function MailView({ channel, layout }: { channel: string; layout:
     <>
       {fwd && <PickChat onPick={(c) => void mailForward(fwd.id, c).then(() => toast.success("已转进群")).catch((e: Error) => toast.error(e.message))} onClose={() => setFwd(null)} />}
       {del && (
-        <ConfirmDialog
+        <KitConfirm
           open
           onOpenChange={(o) => !o && setDel(null)}
           title="删除这封邮件?"
           description="所有设备同步删除, 不能恢复。"
-          confirmLabel="删除"
-          tone="destructive"
+          action="删除"
+          danger
           onConfirm={async () => {
             const m = del;
             await mailRemove(m.seq);

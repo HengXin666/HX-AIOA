@@ -1,5 +1,4 @@
 import { PROBE_VERSION, type HostCard } from "@hx-aioa/protocol";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { RefreshCw, RefreshCwOff, SquareTerminal, Terminal, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -8,6 +7,7 @@ import { nav } from "../../app/router";
 import { probeUpdates } from "../../core/probe-updates";
 import { deleteProbe, reinstallCommand, setProbeAuto } from "../../core/probes";
 import { copyText, type KitMenuItem } from "../kit/KitMenu";
+import { KitConfirm } from "../kit";
 
 // 主机的管理项 (#184): 更新探针 / 删除主机, 只给主账号; 主机页与总览设备小卡共用
 export function useHostActions(onDeleted?: () => void) {
@@ -52,13 +52,13 @@ export function useHostActions(onDeleted?: () => void) {
     ];
   };
   const node = (
-    <ConfirmDialog
+    <KitConfirm
       open={!!drop}
       onOpenChange={(v) => !v && setDrop(null)}
       title={`删除主机 ${drop?.info.hostname ?? drop?.subject ?? ""}?`}
       description="会吊销这台主机的 key, 探针立刻断开且再也连不上, 卡片和历史状态一并清掉。机器上的探针程序要卸载的话, 在那台机器上把安装命令的参数换成 --uninstall。"
-      confirmLabel="删除"
-      tone="destructive"
+      action="删除"
+      danger
       onConfirm={async () => {
         if (!drop) return;
         await deleteProbe(drop.subject);

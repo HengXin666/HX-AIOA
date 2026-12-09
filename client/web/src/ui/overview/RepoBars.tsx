@@ -6,11 +6,10 @@ import {
   type GithubTrendResult,
 } from "@hx-aioa/protocol";
 import { Skeleton } from "@hx/ui/ui/skeleton";
-import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
 import { Box } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { api } from "../../core/auth";
-import { KitBlock, KitQuiet } from "../kit";
+import { KitBlock, KitQuiet, KitSegment } from "../kit";
 import { useLight3D } from "./use3d";
 
 const Bar3D = lazy(() =>
@@ -75,16 +74,7 @@ export function RepoBars({
       hint={`最近有推送的 ${top.length} 个仓库, 每排一个仓库; 拖动旋转, 滚轮缩放`}
       className={className}
       action={
-        <ToggleGroup
-          type="single"
-          size="sm"
-          variant="outline"
-          value={span}
-          onValueChange={(v) => v && setSpan(v as Span)}
-        >
-          <ToggleGroupItem value="days">14 天</ToggleGroupItem>
-          <ToggleGroupItem value="weeks">12 周</ToggleGroupItem>
-        </ToggleGroup>
+        <KitSegment label="时间范围" value={span} onChange={setSpan} options={[{ value: "days", label: "14 天" }, { value: "weeks", label: "12 周" }]} />
       }
     >
       <div

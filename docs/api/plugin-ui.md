@@ -22,6 +22,7 @@
 | `KitAvatarEdit` | 宿主外框 (待实现 #535) | 账号, 工作区, 项目, 域, 群, 发送者 / 成员的头像: 点开看大图 (能改时带更换), 长按直接更换; 设置页也用它 (docs/design/ui-spec/patterns/image.md) | 只在设置页才能换; 菜单里另放一个换头像入口; 自己拼选图与裁剪 |
 | `KitImagePicker` | 宿主外框 (待实现 #535) | 唯一选图入口: 选图 → 本地裁剪 (头像 1:1 圆, 壁纸按屏幕, 消息图可跳过) → 压缩, 交出图片; 上传由调用方做 | 自己写 input file / Dropzone accept / GetContent / PickVisualMedia; 上传原图 |
 | `KitImageViewer` | 宿主外框 (待实现 #535) | 看大图: 缩放, 拖动, 底部动作 (更换, 保存), 返回或点空白关闭 | 每个页面自己写一个看图层 |
+| `KitEntityHead` | 宿主外框 | 实体资料页头 (账号, 工作区, 项目, 群, 发送者 / 成员, Agent): 头像 + 名字 + 次行 (+ 标签, 右侧动作); 资料卡顶部与资料页顶部同一个件 (#535) | 页面里自己拼头像加粗名字; 同一种对象在不同页面画成不同的头 |
 | `KitMenu` | 宿主外框 | 对象菜单: 安卓长按, Web 右键与行尾 ⋯ 打开同一份, 菜单项是数据 (一种对象一份), 贴着对象弹出 (docs/design/ui-spec/patterns/context-menu.md) | 页面自己挂 ContextMenu / DropdownMenu 指针锚点 / GlassMenu; 长按与 ⋯ 两份菜单; 同一种对象各页条目不同 |
 | `KitBrandMark` | 宿主外框 | 品牌徽章 (HX 单色字标), 页头与空页 | 插件界面里画自己的 logo 冒充 |
 | `KitBlock` | `section` | 一块区域卡片: 标题, 图标, 计数, 右上动作 | div 加边框拼卡片; 卡片套卡片 |
@@ -36,11 +37,17 @@
 | `KitQuiet` | `empty` | 卡片内空态: 一句话加图标 | 灰色 text 当空态 |
 | `KitSteps` | `progress` | 第 i / n 项的进度 | 文字写百分比 |
 | `KitActions` | `actions` | 一排按钮, 主次与危险由 tone 定, 危险操作带确认 | 每行都放一排按钮 |
+| `KitConfirm` | 宿主外框 | 二次确认与危险操作 (删除, 退出, 移出, 吊销, 清空): 标题 "动词 对象?", 说明只写后果, 取消在左, 同一个动词在右, danger 时变红 | window.confirm, 直接用 HX-UI ConfirmDialog 或 AlertDialog 自拼确认框, 确认键写 "确定"; 可撤销的操作弹确认 |
 | `KitForm` | `form` | 表单: 字段包在 Field 里, 底部动作 | 自己拼输入框与提交键 |
+| `KitSegment` | 宿主外框 | 分段: 2 到 5 个互斥选项, 总有一个选中, 切换视图或一个值 (时间范围, 状态, 身份) | 一排按钮换颜色假装分段; 页内标签页 (用 KitTabs) 拿来选值; 选项多于 5 个或要 "全部" (用 KitChips) |
+| `KitChips` | 宿主外框 | 一排筛选标签: 单选可再点回到 "全部", 或多选, 可带计数; 放不下横向滚动 | 手写一排按钮 / 标签拼筛选; 互斥且总有一个选中的切换 (用 KitSegment) |
+| `KitPeoplePicker` | 宿主外框 | 找人: 按名字或用户名搜全部成员, 真头像, 多选, 选完给身份 | 页面自己拼搜索框 + 勾选列表; 让人手输用户名或 id |
 | `KitText` | `text` | 一段说明文字, 三档字号 | 当标题, 提示, 列表或空态用 |
 | `KitTable` | `table` | 真正的二维数据 (列不超过 6) | 单列或两列的表 (用 KitRow / KitFacts) |
 | `KitMedia` | `image` | 一张图 (https) | 图片里放文字代替界面 |
 | `KitLink` | `link` | 一个外部链接 | 一串链接 (放进行的点开详情) |
+| `KitInlineEdit` | 宿主外框 | 改名与改单个字段: 点名字原地变输入框, Enter / 失焦保存, Esc 取消, 失败留在框里报原因 (#535) | 弹对话框改名; 绕去设置页改; 自写输入框加保存键 |
+| `KitNameDialog` | 宿主外框 | 新建时取名 (还没有名字可点): 一个输入框一个主键, 与 KitInlineEdit 同一套提交规则 | 拿它改已有的名字 (用 KitInlineEdit) |
 
 ## 服务端插件里怎么写
 
