@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -58,7 +59,7 @@ fun <T> KitSegment(items: List<T>, selected: T?, label: (T) -> String, onPick: (
 }
 
 /**
- * 一排筛选标签 (对齐 HX-UI ChipGroup), 放不下横向滚动。单选 / 多选由调用方的 isOn 与 onPick 决定;
+ * 一排筛选标签 (对齐 HX-UI ChipGroup), 放不下横向滚动; wrap 时换行 (表单里的单选, 选项要一眼看全)。单选 / 多选由调用方的 isOn 与 onPick 决定;
  * all 不为空时最前面是 "全部" (默认在一个都没选时亮, 点了 onAll); count 有值时跟在字后面。
  */
 @Composable
@@ -73,9 +74,12 @@ fun <T> KitChips(
     onAll: () -> Unit = {},
     count: (T) -> Int? = { null },
     icon: (T) -> String? = { null },
+    wrap: Boolean = false,
 ) {
-    Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(CHIP_GAP), verticalAlignment = Alignment.CenterVertically) {
+    val chips: @Composable () -> Unit = {
         if (all != null) Chip(all, allOn, onAll)
         items.forEach { item -> Chip(count(item)?.let { "${label(item)} $it" } ?: label(item), isOn(item), icon(item)) { onPick(item) } }
     }
+    if (wrap) FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(CHIP_GAP), verticalArrangement = Arrangement.spacedBy(CHIP_GAP)) { chips() }
+    else Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(CHIP_GAP), verticalAlignment = Alignment.CenterVertically) { chips() }
 }

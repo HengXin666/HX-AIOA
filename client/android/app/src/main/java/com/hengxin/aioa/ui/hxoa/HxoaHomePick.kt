@@ -56,7 +56,7 @@ internal fun HomePickRow(api: HxoaApi, conn: String, ws: HxoaWs, all: List<HxoaW
     }
     val current = all.firstOrNull { it.id == ws.home }?.name
     val chips: @Composable ColumnScope.() -> Unit = {
-        KitChips(h.choices, { it.id == ws.home }, { it.name }, { pick(it.id) }, all = "不关联", allOn = ws.home == null, onAll = { pick("") })
+        KitChips(h.choices, { it.id == ws.home }, { it.name }, { pick(it.id) }, all = "不关联", allOn = ws.home == null, onAll = { pick("") }, wrap = true)
         if (ws.home == null) HxButton("新建 home 库", { open = false; making = true }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm, icon = "plus")
     }
     KitRow("关联 home 库", current ?: "不关联; 关联后连接提示同时带上 home 库登录", status = if (current != null) "已关联" else "", subLines = 2,

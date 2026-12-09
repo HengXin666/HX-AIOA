@@ -104,6 +104,7 @@ fun TodoEdit(start: TodoRow, areas: List<String>, fresh: Boolean, close: () -> U
                 { if (it == CUSTOM_AREA) "自定义" else it },
                 { a -> if (a == CUSTOM_AREA) customArea = customArea?.let { null } ?: "" else r = r.copy(area = if (r.area == a) null else a) },
                 icon = { if (it == CUSTOM_AREA) "plus" else null },
+                wrap = true,
             )
             customArea?.let { text ->
                 Field(text, { customArea = it.take(AREA_MAX); r = r.copy(area = it.trim().take(AREA_MAX).ifEmpty { null }) }, Modifier.fillMaxWidth(), placeholder = "分区名, 如 家里 / 健身")
@@ -123,7 +124,7 @@ fun TodoEdit(start: TodoRow, areas: List<String>, fresh: Boolean, close: () -> U
             r.due?.let { due -> Paragraph(countdown(due).first, c.textSecondary, 12) }
             if (r.due != null) {
                 Label("提醒")
-                KitChips(REMINDS, { r.remind == it.first }, { it.second }, { (m, _) -> r = r.copy(remind = m, alarm = r.alarm && m != null) })
+                KitChips(REMINDS, { r.remind == it.first }, { it.second }, { (m, _) -> r = r.copy(remind = m, alarm = r.alarm && m != null) }, wrap = true)
                 if (r.remind != null) {
                     Toggle("闹钟响铃", "到点像闹钟一样持续响, 直到点停止; 关掉则是普通通知", r.alarm) { r = r.copy(alarm = it) }
                     Permissions(r.alarm)
