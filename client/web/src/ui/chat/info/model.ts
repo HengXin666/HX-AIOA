@@ -56,6 +56,10 @@ const admin = (w: InfoWho) => w.accountOwner || w.role === "owner" || w.role ===
 const chatOwner = (w: InfoWho) => w.accountOwner || w.role === "owner";
 
 export const canEditProfile = (w: InfoWho): boolean => admin(w) && !w.dm;
+/** 群 (含只有自己的群, 它没有 members), 不含单聊, 备忘, 邮件群 (#567)。 */
+export const isGroupChat = (w: InfoWho): boolean => !w.dm && !w.memo && !w.mail;
+/** 群头像: 群主 / 管理员能换, 只有自己的群也能 (#567, 同安卓 isGroupOwner)。 */
+export const canEditFace = (w: InfoWho): boolean => canEditProfile(w) && !w.memo;
 /** 群主 (母号) 在这里接入与管理云 Agent; 其余人只看在听的。 */
 export const canManageAgents = (w: InfoWho): boolean => w.accountOwner && !w.dm && !w.mail;
 
@@ -130,9 +134,10 @@ export function dangerItems(w: InfoWho): DangerItem[] {
   return w.signedIn && w.room && !w.dm ? ["leave"] : [];
 }
 
-export type RailSlot = "peer" | "members" | "notice" | "files";
+export type RailSlot = "peer" | "head" | "members" | "notice" | "files";
 const RAIL: Record<RailSlot, (w: InfoWho) => boolean> = {
   peer: (w) => w.dm,
+  head: (w) => !w.dm,
   members: (w) => w.room,
   notice: (w) => !w.dm,
   files: () => true,

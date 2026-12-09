@@ -2,7 +2,7 @@ import { Button } from "@hx/ui/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Bot, Plus, UserPlus } from "lucide-react";
 import { useState } from "react";
-import { infoRows, type InfoWho } from "../info/model";
+import { infoRows, isGroupChat, type InfoWho } from "../info/model";
 import { openInfo } from "../info/who";
 import { CONNECT_AGENT } from "../agent-kinds";
 import { AgentConnect } from "./AgentConnect";
@@ -17,7 +17,7 @@ const plus = (onClick?: () => void) => (
 export function AddMenu({ channel, who }: { channel: string; who: InfoWho }) {
   const [open, setOpen] = useState(false);
   const invite = infoRows(who).includes("invite");
-  const agents = who.room && !who.dm && !who.memo;
+  const agents = isGroupChat(who);
   if (!invite && !agents) return null;
   return (
     <>

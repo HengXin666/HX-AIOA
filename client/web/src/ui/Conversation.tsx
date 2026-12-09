@@ -26,6 +26,7 @@ import { ChatScroll, ChatStatusLine, JumpPill, startsRun, type RowAction, UNREAD
 import { readersLine, typingLine } from "./chat/bot-presence";
 import { agentTag, CONNECT_AGENT } from "./chat/agent-kinds";
 import { AgentConnect } from "./chat/connect/AgentConnect";
+import { isGroupChat } from "./chat/info/model";
 import { useInfoWho } from "./chat/info/who";
 import { useChatBots } from "../core/ctx";
 import { KitLoading } from "./kit";
@@ -140,7 +141,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   // 接入 Agent (#565, 主人: "在 "更多" 里都要有一个选项是 "接入 Agent""): 与群成员的 + 打开同一个接入窗口; 私聊, 备忘没有
   const who = useInfoWho(channel);
   const [connect, setConnect] = useState(false);
-  const canConnect = Boolean(who?.room && !who.dm && !who.memo);
+  const canConnect = Boolean(who && isGroupChat(who));
   const extras: RowAction[] = canConnect ? [...attach.extras, { id: "agent", label: CONNECT_AGENT, icon: <Bot />, run: () => setConnect(true) }] : attach.extras;
 
   return attach.wrap(
