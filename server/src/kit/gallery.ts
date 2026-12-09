@@ -80,6 +80,9 @@ export const KIT_SAMPLES: Record<string, (now: number) => ViewNode[]> = {
   KitLink: () => [ui.link("插件界面写法 (plugin-ui.md)", SAMPLE_LINK)],
 };
 
+// 已定契约还没实现的件 (planned, #535) 等两端做出来再进画廊
+export const BUILT_KIT = UI_KIT.filter((k) => !k.planned);
+
 function entrySection(k: KitEntry, now: number): ViewNode {
   const sample = KIT_SAMPLES[k.name]?.(now) ?? [ui.empty(`${k.name} 还没有样例`, "danger")];
   const node = k.nodes.length ? `插件里写 ${k.nodes.map((t) => `{ t: "${t}" }`).join(" 或 ")}` : "只给宿主用";
@@ -121,7 +124,7 @@ export function renderGallery(now = Date.now()): PluginView {
   return ui.view(
     [
       ui.tabs([
-        ui.tab("kit", "组件", [ui.text("每段上面是用假数据画出来的样子, 下面是用法; 按钮都是示例, 点了只提示。", { tone: "muted", size: "s" }), ...UI_KIT.map((k) => entrySection(k, now))], String(UI_KIT.length)),
+        ui.tab("kit", "组件", [ui.text("每段上面是用假数据画出来的样子, 下面是用法; 按钮都是示例, 点了只提示。", { tone: "muted", size: "s" }), ...BUILT_KIT.map((k) => entrySection(k, now))], String(BUILT_KIT.length)),
         ui.tab("slots", "插槽", slotsTab(), String(SLOT_IDS.length)),
         ui.tab("icons", "图标", iconsTab(), String(UI_ICONS.length)),
         ui.tab("tones", "语义色", tonesTab()),
