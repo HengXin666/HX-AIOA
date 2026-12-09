@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.KitMenuItem
+import com.hengxin.aioa.kit.KitMenuBox
 import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.Field
 import androidx.compose.foundation.layout.Arrangement
@@ -31,23 +33,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.hengxin.aioa.kit.DropMenu
-import com.hengxin.aioa.kit.MenuEntry
 import com.hengxin.aioa.kit.enter
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val LIST_PAD = 14.dp
-private const val MENU_DROP = 150
 private const val TICK_MS = 1000L
 private const val MAX_ENTER = 12
-private const val K_NEW_GROUP = "new-group"
-private const val K_JOIN = "join"
-private const val K_FAV = "fav"
-private const val K_TAGS = "tags"
 
 /** 消息列表 v2 (#135): 一列; 置顶超过 3 个折叠; 顶部按标签筛选。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -55,7 +49,6 @@ private const val K_TAGS = "tags"
 fun GroupList(model: ChatModel) {
     val g = model.groups
     var dialog by remember { mutableStateOf<ListDialog?>(null) }
-    var menu by remember { mutableStateOf(false) }
     var tag by rememberSaveable { mutableStateOf<String?>(null) }
     var unreadOnly by rememberSaveable { mutableStateOf(false) }
     var pinsOpen by rememberSaveable { mutableStateOf(false) }
@@ -77,7 +70,15 @@ fun GroupList(model: ChatModel) {
             PullToRefreshBox(g.syncing, g::syncNow, Modifier.fillMaxSize()) {
                 LazyColumn(Modifier.fillMaxSize()) {
                     item(key = "tags") {
-                        TagFilter(tags.keys.toList(), tag, unreadOnly, unreadCount(rows), { tag = it; unreadOnly = false }, { unreadOnly = !unreadOnly; tag = null }) { menu = true }
+                        TagFilter(tags.keys.toList(), tag, unreadOnly, unreadCount(rows), { tag = it; unreadOnly = false }, { unreadOnly = !unreadOnly; tag = null }) {
+                            listOf(
+                                KitMenuItem("新建群", "message-square-plus") { dialog = ListDialog.NewGroup },
+                                KitMenuItem("加入群", "scan-line") { dialog = ListDialog.Join },
+                                KitMenuItem.Sep,
+                                KitMenuItem("收藏", "star") { g.favoritesOpen = true },
+                                KitMenuItem("管理标签", "tag") { dialog = ListDialog.Tags(null) },
+                            )
+                        }
                     }
                     entries.forEachIndexed { i, e ->
                         item(key = e.key) {
@@ -98,40 +99,20 @@ fun GroupList(model: ChatModel) {
                 }
             }
         }
-        DropMenu(
-            menu,
-            listOf(
-                MenuEntry(K_NEW_GROUP, "新建群", "message-square-plus"),
-                MenuEntry(K_JOIN, "加入群", "scan-line"),
-                MenuEntry(K_FAV, "收藏", "star", divider = true),
-                MenuEntry(K_TAGS, "管理标签", "tag"),
-            ),
-            { e ->
-                menu = false
-                when (e.key) {
-                    K_NEW_GROUP -> dialog = ListDialog.NewGroup
-                    K_JOIN -> dialog = ListDialog.Join
-                    K_FAV -> g.favoritesOpen = true
-                    K_TAGS -> dialog = ListDialog.Tags(null)
-                }
-            },
-            { menu = false },
-            offset = IntOffset(0, MENU_DROP),
-        )
     }
     ListDialogs(model, dialog) { dialog = it }
 }
 
 /** 平板列表顶部的标签筛选: 全部, 各个标签, 未读 (kit Chip); 右端 "+" 菜单。 */
 @Composable
-private fun TagFilter(tags: List<String>, selected: String?, unreadOnly: Boolean, unread: Int, onPick: (String?) -> Unit, onUnread: () -> Unit, onMenu: () -> Unit) {
+private fun TagFilter(tags: List<String>, selected: String?, unreadOnly: Boolean, unread: Int, onPick: (String?) -> Unit, onUnread: () -> Unit, menu: () -> List<KitMenuItem>) {
     Row(Modifier.fillMaxWidth().padding(start = LIST_PAD, end = 8.dp, top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item(key = "all") { Chip("全部", selected == null && !unreadOnly) { onPick(null) } }
             tags.forEach { t -> item(key = "t:$t") { Chip(t, selected == t) { onPick(t) } } }
             item(key = "unread") { Chip(if (unread > 0) "未读 $unread" else "未读", unreadOnly, onUnread) }
         }
-        TopBarRound("plus", false, onClick = onMenu)
+        KitMenuBox(menu, alignEnd = true) { open -> TopBarRound("plus", false, onClick = open) }
     }
 }
 

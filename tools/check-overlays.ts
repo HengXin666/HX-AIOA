@@ -26,7 +26,6 @@ export const LEGACY: Record<string, number> = {
   "client/web/src/ui/agent/gui/FileFinder.tsx": 1,
   "client/web/src/ui/agent/gui/GitActions.tsx": 1,
   "client/web/src/ui/agent/gui/issue/IssuesPage.tsx": 1,
-  "client/web/src/ui/agent/gui/Rewind.tsx": 1,
   "client/web/src/ui/agent/gui/ScriptEditor.tsx": 1,
   "client/web/src/ui/agent/gui/settings/ClientGuide.tsx": 1,
   "client/web/src/ui/chat/AgentPage.tsx": 1,
