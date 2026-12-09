@@ -1,6 +1,7 @@
 package com.hengxin.aioa.ui
 
 import com.hengxin.aioa.kit.KitChips
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.AnimatedItems
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -119,17 +120,19 @@ private fun TabBody(d: GhDetail, tab: RepoTab, unmerged: List<GhOpenBranch>?, op
 @Composable
 private fun BranchRow(b: GhBranch, onClick: () -> Unit) {
     val tint = if (b.ci == null) Aioa.colors.text else ciColor(b.ci)
-    GhRow(
-        "git-branch", b.name, metaOf(b.by, "${b.commits} 个提交", b.sha.orEmpty()), tint,
+    KitRow(
+        b.name, metaOf(b.by, "${b.commits} 个提交", b.sha.orEmpty()),
         value = b.ci?.let(::ciLabel).orEmpty(), valueColor = tint, status = ago(b.at), onClick = onClick,
+        lead = { GlassGlyph("git-branch", tint) },
     )
 }
 
 @Composable
 private fun RunRow(r: GhRun, onClick: () -> Unit) {
-    GhRow(
-        ICON_RUN, r.workflow.ifEmpty { LABEL_CI }, r.branch, ciColor(r.status),
+    KitRow(
+        r.workflow.ifEmpty { LABEL_CI }, r.branch,
         value = ciLabel(r.status), valueColor = ciColor(r.status), status = ago(r.at), onClick = onClick,
+        lead = { GlassGlyph(ICON_RUN, ciColor(r.status)) },
     )
 }
 

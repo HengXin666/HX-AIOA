@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.kitToast
 import com.hengxin.aioa.kit.KitMenuBox
 import com.hengxin.aioa.kit.KitMenuItem
@@ -119,11 +120,11 @@ private fun RepoRow(repo: GhRepo, unmerged: Int, open: () -> Unit) {
             KitMenuItem("复制 clone 命令") { copyTo(context, "git clone $url.git", " clone 命令") },
         )
     }) { long ->
-        GhRow(
-            if (repo.fork) ICON_FORK else ICON_GITHUB, repo.repo.substringAfter('/'), meta,
-            tint = if (ci?.status == CiStatus.FAILURE) c.danger else c.text,
+        KitRow(
+            repo.repo.substringAfter('/'), meta,
             value = if (ci == null) "" else "$LABEL_CI ${ciLabel(ci.status)}", valueColor = ciColor(ci?.status).copy(alpha = 1f),
             status = repo.lastPush?.let { "推送 " + ago(it.at) }.orEmpty(), onLong = long, onClick = open,
+            lead = { GlassGlyph(if (repo.fork) ICON_FORK else ICON_GITHUB, if (ci?.status == CiStatus.FAILURE) c.danger else c.text) },
         )
     }
 }

@@ -130,7 +130,7 @@ private fun SharedTodoSheet(owner: String, onClose: () -> Unit) {
                 Text("$area · ${roleText(role)}", c.textSecondary, 12, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 items.sortedBy { it.finished }.forEach { r ->
                     val icon = if (r.finished) "square-check" else "square"
-                    OneRow(icon, r.title, pad = 16, onClick = if (role == SHARE_READ) null else ({ SharedTodos.toggle(context, owner, r) }))
+                    OneRow(icon, r.title, onClick = if (role == SHARE_READ) null else ({ SharedTodos.toggle(context, owner, r) }))
                 }
             }
         }

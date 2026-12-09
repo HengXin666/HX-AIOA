@@ -77,7 +77,7 @@ fun ShareSheet(target: ShareTarget, onClose: () -> Unit) {
                 val members = d.members.filter { it.rid == rid }
                 val taken = members.map { it.member }.toSet()
                 d.people.filter { it.id !in taken }.forEach { p ->
-                    OneRow(if (p.id in picked) "check" else "user", p.display, pad = 16, onClick = { picked = if (p.id in picked) picked - p.id else picked + p.id })
+                    OneRow(if (p.id in picked) "check" else "user", p.display, onClick = { picked = if (p.id in picked) picked - p.id else picked + p.id })
                 }
                 PrimaryAction(if (picked.isEmpty()) "选人后邀请" else "邀请 ${picked.size} 人", enabled = picked.isNotEmpty() && role.isNotEmpty() && rid.isNotEmpty()) {
                     scope.launch {
@@ -90,7 +90,7 @@ fun ShareSheet(target: ShareTarget, onClose: () -> Unit) {
                 if (members.isNotEmpty()) Text("已共享给", c.textSecondary, 12, Modifier.padding(horizontal = 16.dp))
                 members.forEach { m ->
                     val pending = if (m.state == SHARE_PENDING) " · 待接受" else ""
-                    OneRow("user", m.memberName, roleText(m.role) + pending, pad = 16) {
+                    OneRow("user", m.memberName, roleText(m.role) + pending) {
                         val other = d.roles.firstOrNull { it != m.role }
                         if (other != null) RowAction("改为${roleText(other)}") { scope.launch { message = ShareState.setRole(context, m, other) ?: "已改为${roleText(other)}"; reload() } }
                         RowAction("移除", danger = true) { scope.launch { message = ShareState.drop(context, m) ?: "已移除"; reload() } }
