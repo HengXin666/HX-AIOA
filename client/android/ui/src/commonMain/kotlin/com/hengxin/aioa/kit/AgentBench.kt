@@ -122,7 +122,7 @@ fun AgentBench(
         }
         bottom()
     }
-    if (onStop != null) ConfirmDialog(stopping, stopTitle, onConfirm = { onStop() }, onDismiss = { stopping = false }, confirmLabel = "停止", tone = ConfirmTone.Destructive)
+    if (onStop != null) KitConfirm(stopping, stopTitle, onConfirm = { onStop() }, onDismiss = { stopping = false }, action = "停止", danger = true)
 }
 
 @Composable

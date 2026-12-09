@@ -5,6 +5,7 @@ import { AlertTriangle } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { activeRules, COMMAND_LABEL, conflictsFor, DEFAULT_KEYBINDINGS, keyFromEvent, ruleId, type Command, type Rule } from "../../../../agentgui/keybindings";
 import { agPrefs, useAgPrefs } from "../../../../agentgui/prefs";
+import { KitConfirm } from "../../../kit";
 import { Keys } from "../Keys";
 import { Section } from "./Row";
 
@@ -106,9 +107,17 @@ export function KeybindingsPanel() {
     <Section title="快捷键" sub="点按键或 改键, 再按下新组合; 至少带 Ctrl / ⌘ / Alt 之一, 免得吃掉打字。只存在这台设备上。">
       <div className="flex items-center gap-2">
         <Input className="h-8 flex-1" placeholder="按命令名或按键筛选" value={q} onChange={(e) => setQ(e.target.value)} aria-label="筛选快捷键" />
-        <Button size="sm" variant="outline" disabled={!changed} onClick={() => confirm("所有快捷键恢复默认?") && agPrefs.resetKeys()}>
-          全部恢复默认{changed ? ` (${changed})` : ""}
-        </Button>
+        <KitConfirm
+          trigger={
+            <Button size="sm" variant="outline" disabled={!changed}>
+              全部恢复默认{changed ? ` (${changed})` : ""}
+            </Button>
+          }
+          title="恢复全部快捷键?"
+          description={`改过的 ${changed} 个快捷键回到默认。`}
+          action="恢复"
+          onConfirm={() => agPrefs.resetKeys()}
+        />
       </div>
       {GROUP_ORDER.map((gi) => {
         const g = GROUPS[gi];

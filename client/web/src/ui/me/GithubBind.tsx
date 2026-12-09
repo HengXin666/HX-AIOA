@@ -1,6 +1,5 @@
 import type { GithubBinding } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Input } from "@hx/ui/ui/input";
 import { Label } from "@hx/ui/ui/label";
 import { Switch } from "@hx/ui/ui/switch";
@@ -11,6 +10,7 @@ import { link } from "../../app/router";
 import { bindGithub, loadGithubBinding, setGithubShow, unbindGithub } from "../../core/account";
 import { LOCALE, TXT_LOADING } from "../../core/constants";
 import { errText, Group, Row } from "./parts";
+import { KitConfirm } from "../kit";
 
 const NEW_TOKEN_URL = "https://github.com/settings/tokens/new?scopes=repo,read:user&description=HX-AIOA";
 
@@ -67,12 +67,12 @@ export default function GithubBind({ owner }: { owner: boolean }) {
               看看我的个人信息页
             </a>
           )}
-          <ConfirmDialog
+          <KitConfirm
             trigger={<Button size="sm" variant="outline">解绑</Button>}
             title="解绑 GitHub?"
             description={owner ? "解绑后回到部署配置的 GITHUB_TOKEN (如果有)。" : "解绑后个人信息页不再展示 GitHub。"}
-            confirmLabel="解绑"
-            tone="destructive"
+            action="解绑"
+            danger
             onConfirm={() => run(unbindGithub(), "已解绑")}
           />
         </Group>

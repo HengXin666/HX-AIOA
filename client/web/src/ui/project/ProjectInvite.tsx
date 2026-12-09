@@ -1,5 +1,4 @@
 import type { ProjectView } from "@hx-aioa/protocol";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { KeyRound } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -7,6 +6,7 @@ import { projects } from "../../core/projects";
 import { inviteText, parseProjectCode, type ProjectInvite } from "../../core/project-invite";
 import { createProjectInvite, joinProject } from "./api";
 import { errText, NameDialog, SettingRow, SettingsGroup } from "./parts";
+import { KitConfirm } from "../kit";
 
 // 项目邀请码 (#366, 对照安卓 bus/ProjectInvite.kt): 项目设置里生成, 切换项目处凭码加入
 export const JOIN_PROJECT_TITLE = "凭邀请码加入项目";
@@ -40,7 +40,7 @@ export function InviteGroup({ p, onError }: { p: ProjectView; onError: (text: st
       <SettingsGroup title="邀请" icon={<KeyRound />}>
         <SettingRow title="项目邀请码" sub={busy ? "正在生成..." : "生成码发给要加入的人, 邀请制只能凭码进"} onOpen={make} />
       </SettingsGroup>
-      <ConfirmDialog
+      <KitConfirm
         open={invite !== null}
         onOpenChange={(o) => !o && setInvite(null)}
         title="项目邀请码"
@@ -54,8 +54,7 @@ export function InviteGroup({ p, onError }: { p: ProjectView; onError: (text: st
             </span>
           )
         }
-        confirmLabel="复制"
-        cancelLabel="关闭"
+        action="复制"
         onConfirm={() => navigator.clipboard.writeText(text).then(() => toast.success("邀请文字已复制"))}
       />
     </>

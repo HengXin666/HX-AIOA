@@ -1,5 +1,4 @@
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Input } from "@hx/ui/ui/input";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Monitor, Plus, X } from "lucide-react";
@@ -7,6 +6,7 @@ import { useState, type ReactNode } from "react";
 import { termTabs, type Tab } from "../../term/tabs";
 import { useSession } from "./hooks";
 import { TipButton } from "./TipButton";
+import { KitConfirm } from "../kit";
 
 const MIME = "application/x-hx-term-tab";
 export type HostOpt = { subject: string; name: string };
@@ -43,13 +43,13 @@ export function TabStrip({ tabs, active, hosts, onNew, trailing }: { tabs: Tab[]
         </DropdownMenuContent>
       </DropdownMenu>
       {trailing}
-      <ConfirmDialog
+      <KitConfirm
         open={!!closing}
         onOpenChange={(v) => !v && setClosing(null)}
         title={`关闭 ${closing?.title ?? ""}?`}
         description="shell 和其中正在运行的程序会被结束。只是暂时不看的话, 切到别的标签或离开页面即可, 会话会在主机上保留。"
-        confirmLabel="关闭"
-        tone="destructive"
+        action="关闭"
+        danger
         onConfirm={() => {
           if (closing) termTabs.close(closing.id);
           setClosing(null);

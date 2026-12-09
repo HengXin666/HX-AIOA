@@ -107,7 +107,7 @@
 | 卡片与区块 | 页面区块一律 `KitBlock` (标题 + 图标 + 计数 + 右上动作), 区块里分段 `KitSection`, 次要信息 `KitFold`; 只有 Kit 不适用的特殊卡片才直接用 `Card` + `CardHeader` / `CardTitle` / `CardContent` | `src/ui/kit`, `@hx/ui/ui/card` |
 | 列表行 | 数据行 (名称, 次行, 右侧值, 点开详情) 用 `KitRowGroup` + `KitRow`, 分组用 `KitTree`; 只在要自定义行内结构时直接用 `ItemGroup` + `Item` / `ItemContent` / `ItemTitle` / `ItemDescription` / `ItemMeta` / `ItemActions` | `src/ui/kit`, `@hx/ui/ui/item` |
 | 折叠 | `Collapsible` / `CollapsibleTrigger` / `CollapsibleContent`; 多段同级折叠用 `Accordion` | `@hx/ui/ui/collapsible`, `@hx/ui/ui/accordion` |
-| 按钮 | `Button` (variant / size 按 HX-UI), 危险操作配 `ConfirmDialog` | `@hx/ui/ui/button`, `@hx/ui/ui/confirm-dialog` |
+| 按钮 | `Button` (variant / size 按 HX-UI), 二次确认与危险操作一律 `KitConfirm` (#535, `docs/design/ui-spec/patterns/confirm.md`; 不直接用 HX-UI ConfirmDialog 与 `confirm()`) | `@hx/ui/ui/button`, `src/ui/kit/confirm.tsx` |
 | 表单 | `Field` 包控件; `Input` `Textarea` `Select*` `Switch` `Checkbox` `RadioGroup` `Slider` `DatePicker` | `@hx/ui/ui/<名字>` |
 | 标签与状态 | `Badge` (dot / live), `Kbd`, `Tooltip`; 一排筛选标签 `ChipGroup` + `Chip` | `@hx/ui/ui/badge`, `@hx/ui/ui/chip-group` 等 |
 | 数字与指标 | `KitStat` / `KitStats` (数字在上说明在下), `KitFacts` (横排小事实); 总览专用 `Ring`, `Meter`; 走势 `Sparkline` 及 `@hx/ui/data` 图表; 柱 + 线 + 额度线且要改写悬停读数时用 `KitCombo` (`src/ui/kit/chart.tsx`, 对齐安卓 `ComboChart` 的 `limit` / `ticks` / `tipValue`, #215: 线与额度线在左主轴, 柱在右次轴, 两轴各 4 格网格对齐, 刻度在格子边上, `axisWidth` 固定轴宽让多列图对齐; 一组图用 `legend={false}` 加一份 `KitComboLegend`) | `src/ui/kit`, `src/ui/overview/parts.tsx`, `@hx/ui/data` |
