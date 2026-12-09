@@ -13,7 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.kitToast
 import com.hengxin.aioa.kit.KitSegment
 import com.hengxin.aioa.kit.KitTab
 import com.hengxin.aioa.kit.KitTabs
@@ -68,7 +68,7 @@ fun SwitchSheet(
     var icon by remember { mutableStateOf<String?>(null) }
     var joining by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val toast: (String) -> Unit = { e -> scope.launch { Capsule.show(e) } }
+    val toast: (String) -> Unit = { e -> scope.launch { kitToast(e) } }
     val tree = remember(view, rows, project) { view.switchTree(rows.associate { it.key to it.order }, project, rows.associate { it.key to if (it.muted) 0 else it.unread }) }
     val spaces = chat.spaces.spaces.filter { !it.layout.hidden && boardPage(it.id, isCloudAgentSpace(it)) != null }
     SheetBody {

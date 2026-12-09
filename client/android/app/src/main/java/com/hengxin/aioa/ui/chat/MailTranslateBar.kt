@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.kitToast
 import com.hengxin.aioa.kit.Sheet
 import android.content.Context
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -80,7 +80,7 @@ fun TranslateLine(m: MailItem, tr: MailTr, lang: String, run: () -> Unit, cancel
         val p = MailTrPrefs.of(context)
         if (tr.phase == PHASE_DONE && !p.hinted && tr.page != null) {
             p.hinted = true
-            Capsule.show("点一下某一段可对照原文, 再点收起")
+            kitToast("点一下某一段可对照原文, 再点收起")
         }
     }
     val tap: () -> Unit = when (tr.phase) {

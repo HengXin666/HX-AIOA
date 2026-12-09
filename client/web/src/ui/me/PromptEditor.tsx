@@ -5,7 +5,7 @@ import { Button } from "@hx/ui/ui/button";
 import { CodeEditor } from "@hx/ui/ui/code-editor";
 import { Field } from "@hx/ui/ui/field";
 import { useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { link } from "../../app/router";
 import { LOCALE } from "../../core/constants";
 import { prompts, useAssembled } from "../../core/prompts";
@@ -74,9 +74,9 @@ export function PromptEditor({ item }: { item: PromptItem }) {
     setBusy(true);
     try {
       await prompts.save(def.id, draft);
-      toast.success("已保存, 立即生效");
+      kitToast.success("已保存, 立即生效");
     } catch (e) {
-      toast.error(errText(e));
+      kitToast.error(errText(e));
     } finally {
       setBusy(false);
     }
@@ -129,7 +129,7 @@ export function PromptEditor({ item }: { item: PromptItem }) {
             description="这份提示词回到仓库里的默认正文, 你的改写不再保留。"
             action="恢复默认"
             danger
-            onConfirm={() => prompts.reset(def.id).catch((e) => toast.error(errText(e)))}
+            onConfirm={() => prompts.reset(def.id).catch((e) => kitToast.error(errText(e)))}
           />
         </KitActions>
       </KitSection>

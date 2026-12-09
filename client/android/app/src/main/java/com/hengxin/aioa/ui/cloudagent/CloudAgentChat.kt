@@ -21,7 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.kitToast
 import com.hengxin.aioa.kit.ChatAction
 import com.hengxin.aioa.ui.chat.ActionSheet
 import com.hengxin.aioa.ui.chat.SheetAction
@@ -76,7 +76,7 @@ internal class ChatHost(
 internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, onSession: (String) -> Unit, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     val api = h.api
-    val toast = { t: String -> Capsule.show(t) }
+    val toast = { t: String -> kitToast(t) }
     val c = Aioa.colors
     var projects by remember { mutableStateOf<List<CaProject>?>(null) }
     var list by remember { mutableStateOf<List<CaMessage>?>(null) }

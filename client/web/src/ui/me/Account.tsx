@@ -3,7 +3,7 @@ import { Button } from "@hx/ui/ui/button";
 import { Input } from "@hx/ui/ui/input";
 import { LogOut } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { useUser } from "../../app/hooks";
 import { logout } from "../../core/auth";
 import { changePassword, dropDevice, loadMe, patchMe } from "../../core/account";
@@ -20,7 +20,7 @@ const MIN_PASSWORD = 8;
 export default function Account() {
   const user = useUser();
   const [me, setMe] = useState<Me | null>(null);
-  const reload = () => void loadMe().then(setMe).catch((e) => toast.error(errText(e)));
+  const reload = () => void loadMe().then(setMe).catch((e) => kitToast.error(errText(e)));
   useEffect(reload, []);
   if (!user) return null;
   return (
@@ -64,7 +64,7 @@ function Profile() {
   const user = useUser()!;
   const [name, setName] = useState(user.display);
   useEffect(() => setName(user.display), [user.display]);
-  const save = () => void patchMe({ display: name.trim() }).then(() => toast.success("已保存"), (e) => toast.error(errText(e)));
+  const save = () => void patchMe({ display: name.trim() }).then(() => kitToast.success("已保存"), (e) => kitToast.error(errText(e)));
   return (
     <Group title="资料">
       <div className="flex items-center gap-3">
@@ -93,11 +93,11 @@ function Password() {
     setBusy(true);
     try {
       await changePassword(old, next);
-      toast.success("密码已改, 其他设备需要重新登录");
+      kitToast.success("密码已改, 其他设备需要重新登录");
       setOld("");
       setNext("");
     } catch (e) {
-      toast.error(errText(e));
+      kitToast.error(errText(e));
     } finally {
       setBusy(false);
     }

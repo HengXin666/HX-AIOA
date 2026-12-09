@@ -5,7 +5,7 @@ import { Input } from "@hx/ui/ui/input";
 import { Switch } from "@hx/ui/ui/switch";
 import { Link2, ShieldCheck, UserPlus } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { toast } from "sonner";
+import { kitCopy, kitToast } from "../../kit/feedback";
 import { useUser } from "../../../app/hooks";
 import { nav } from "../../../app/router";
 import { api, fill } from "../../../core/auth";
@@ -17,7 +17,7 @@ import { LOCAL_AGENT } from "../agent-kinds";
 import { canEditProfile, settingItems, settingsTitle, type DangerItem, type InfoWho, type SettingItem } from "./model";
 
 // 群信息页的子页 (#412): 群资料, 群管理, 邀请成员, 以及页底的危险操作; 权限只看 model.ts 的可见性函数
-const err = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
+const err = (e: unknown) => kitToast.error(e instanceof Error ? e.message : String(e));
 const patch = (channel: string, p: ChatPatch) => chats.patch(channel, p).catch(err);
 const UNSET = "未设置";
 const NOTICE_MAX = 2000;
@@ -83,7 +83,7 @@ function Field({ label, value, multiline, edit, onSave }: { label: string; value
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <p className="text-xs text-muted-foreground">{label}</p>
-      <KitInlineEdit label={label} value={value} placeholder={UNSET} multiline={multiline} allowEmpty={multiline} maxLength={multiline ? NOTICE_MAX : undefined} disabled={!edit} onSave={onSave} className="text-sm text-foreground" />
+      <KitInlineEdit label={label} value={value} placeholder={UNSET} multiline={multiline} allowEmpty={multiline} maxLength={multiline ? NOTICE_MAX : undefined} disabled={!edit} onSave={onSave} optimistic className="text-sm text-foreground" />
     </div>
   );
 }
@@ -95,8 +95,8 @@ export function ProfilePage({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
   return (
     <KitBlock title="群资料" hint={edit ? "群主与管理员可改, 改后所有成员都能看到" : "群主与管理员可改"}>
       <div className="flex flex-col gap-5">
-        <Field label="群聊名称" value={titleOf(meta)} edit={edit} onSave={(v) => patch(ch, { title: v })} />
-        <Field label="群公告" value={meta.notice ?? ""} multiline edit={edit} onSave={(v) => patch(ch, { notice: v })} />
+        <Field label="群聊名称" value={titleOf(meta)} edit={edit} onSave={(v) => chats.patch(ch, { title: v })} />
+        <Field label="群公告" value={meta.notice ?? ""} multiline edit={edit} onSave={(v) => chats.patch(ch, { notice: v })} />
       </div>
     </KitBlock>
   );
@@ -127,8 +127,7 @@ export function InvitePage({ channel }: { channel: string }) {
     try {
       const body: RoomInviteRequest = chosen.length ? { workspaces: chosen.map((w) => w.id) } : {};
       const r = await api<RoomInviteCreated>(fill(PATH_CHAT_INVITES, channel), { method: "POST", body: JSON.stringify(body) });
-      await navigator.clipboard.writeText(r.link);
-      toast.success("邀请链接已复制");
+      await kitCopy(r.link, "邀请链接已复制");
     } catch (e) {
       err(e);
     } finally {
@@ -182,7 +181,7 @@ export function DangerZone({ meta, items }: { meta: ChatMeta; items: readonly Da
         description="服务端存档一起删, 所有人的设备上都会清掉, 不能恢复。"
         action="清空"
         danger
-        onConfirm={() => api(fill(PATH_CHAT_MESSAGES, ch), { method: "DELETE" }).then(() => toast.success("已清空"))}
+        onConfirm={() => api(fill(PATH_CHAT_MESSAGES, ch), { method: "DELETE" }).then(() => kitToast.success("已清空"))}
       />
     ),
     delete: (

@@ -82,7 +82,7 @@ fun KitAvatarEdit(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Capsule.show("没换成: ${e.message ?: "读不了这张图片"}")
+                kitToast("没换成: ${e.message ?: "读不了这张图片"}", error = true)
                 null
             } ?: return@launch
             opt = Optimistic(img, true, big)
@@ -93,7 +93,7 @@ fun KitAvatarEdit(
                 throw e
             } catch (e: Exception) {
                 opt = null
-                Capsule.show("没换成: ${e.message ?: "上传失败"}")
+                kitToast("没换成: ${e.message ?: "上传失败"}", error = true)
             }
         }
     }

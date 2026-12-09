@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui
 
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.kitToast
 import com.hengxin.aioa.ui.settings.rememberWallpaper
 import com.hengxin.aioa.kit.page
 import com.hengxin.aioa.kit.WallpaperHost
@@ -226,7 +226,7 @@ class MainActivity : ComponentActivity() {
             .putExtra("package_label", getString(R.string.app_name))
         val opened = tryStart(miui) || tryStart(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) || tryStart(appDetails())
         val tip = if (opened) R.string.battery_already else R.string.battery_open_failed
-        Capsule.show(getString(tip), long = true)
+        kitToast(getString(tip), long = true)
     }
 
     // 先试红米的自启动管理页, 不行再退回应用详情页

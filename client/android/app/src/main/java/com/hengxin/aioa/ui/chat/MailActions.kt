@@ -1,12 +1,11 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.ui.clipCopy
 import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.kitToast
 import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.Sheet
-import android.content.ClipData
-import android.content.ClipboardManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -64,8 +63,7 @@ fun LinkSheet(url: String, spoof: Boolean, close: () -> Unit) {
             if (spoof) SheetRow("shield-off", "发件域名校验失败, 小心冒充", tint = c.danger) {}
             SheetRow("globe", "内置浏览器打开") { Browser.open(context, real); close() }
             SheetRow("copy", "复制链接") {
-                context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("链接", real))
-                Capsule.show("已复制")
+                clipCopy(context, real)
                 close()
             }
         }
@@ -124,8 +122,8 @@ fun ForwardSheet(m: MailItem, s: MailState, agent: Boolean, close: () -> Unit) {
                                 if (!s.saveRules(s.rules + rule)) { busy = false; return@launch }
                             }
                             s.api.forward(m.id, t)
-                                .onSuccess { Capsule.show("已转发"); close() }
-                                .onFailure { Capsule.show(it.message ?: "转发失败") }
+                                .onSuccess { kitToast("已转发"); close() }
+                                .onFailure { kitToast(it.message ?: "转发失败") }
                             busy = false
                         }
                     }.padding(12.dp),

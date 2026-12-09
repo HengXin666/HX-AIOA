@@ -1,7 +1,7 @@
 import { Switch } from "@hx/ui/ui/switch";
 import type { PluginTrustLog, TrustResult } from "@hx-aioa/protocol";
 import { useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../kit/feedback";
 import * as plugins from "../../../core/plugins";
 import { errText, Group } from "../parts";
 
@@ -41,10 +41,10 @@ export function Trust({
     setBusy(true);
     try {
       const r = await plugins.setTrust(id, next, withMajor);
-      if (r?.result) toast(line(r.result));
+      if (r?.result) kitToast(line(r.result));
       onChanged();
     } catch (e) {
-      toast.error(errText(e));
+      kitToast.error(errText(e));
     } finally {
       setBusy(false);
     }

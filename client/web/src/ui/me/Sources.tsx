@@ -15,7 +15,7 @@ import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
 import { Copy, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { kitCopy, kitToast } from "../kit/feedback";
 import { api } from "../../core/auth";
 import { LOCALE } from "../../core/constants";
 import { shortTime } from "../ChatList";
@@ -23,7 +23,7 @@ import { errText, Group } from "./parts";
 import { KitLoading, KitConfirm } from "../kit";
 
 const KIND = { push: "推送", interactive: "交互 Agent", probe: "探针", other: "其他" } as const;
-const copy = (t: string) => void navigator.clipboard.writeText(t).then(() => toast.success("已复制"));
+const copy = (t: string) => void kitCopy(t);
 const withKey = (url: string, key: string) => `${url}${url.includes("?") ? "&" : "?"}key=${encodeURIComponent(key)}`;
 
 // 数据源与接入总览 (对照安卓 me-src / me-src-add / me-src-done / me-integ, 主人可见)
@@ -33,7 +33,7 @@ export default function Sources() {
   const [adding, setAdding] = useState(false);
   const [done, setDone] = useState<SourceCreated | null>(null);
   const reload = () => {
-    void api<{ sources: SourceInfo[] }>(PATH_SOURCES).then((r) => setSources(r.sources), (e) => toast.error(errText(e)));
+    void api<{ sources: SourceInfo[] }>(PATH_SOURCES).then((r) => setSources(r.sources), (e) => kitToast.error(errText(e)));
     void api<{ integrations: Integration[] }>(PATH_INTEGRATIONS).then((r) => setInteg(r.integrations), () => undefined);
   };
   useEffect(reload, []);
@@ -115,7 +115,7 @@ function Add({ onCancel, onCreated }: { onCancel: () => void; onCreated: (s: Sou
   const [channel, setChannel] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    void api<{ types: SourceTypeInfo[] }>(PATH_SOURCE_TYPES).then((r) => setTypes(r.types.filter((t) => t.adapter)), (e) => toast.error(errText(e)));
+    void api<{ types: SourceTypeInfo[] }>(PATH_SOURCE_TYPES).then((r) => setTypes(r.types.filter((t) => t.adapter)), (e) => kitToast.error(errText(e)));
   }, []);
   const pick = (t: SourceTypeInfo) => {
     setType(t);
@@ -133,7 +133,7 @@ function Add({ onCancel, onCreated }: { onCancel: () => void; onCreated: (s: Sou
       if (type.rules) body.rules = type.rules;
       onCreated(await api<SourceCreated>(PATH_SOURCES, { method: "POST", body: JSON.stringify(body) }));
     } catch (e) {
-      toast.error(errText(e));
+      kitToast.error(errText(e));
     } finally {
       setBusy(false);
     }

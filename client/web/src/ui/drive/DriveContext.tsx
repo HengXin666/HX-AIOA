@@ -17,7 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { useRef, type MouseEvent } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import * as drive from "../../core/drive";
 import { copyText, KitMenu, KitMenuItems, type KitMenuItem } from "../kit/KitMenu";
 import { err } from "./DriveDialogs";
@@ -94,7 +94,7 @@ export function DriveContext({
       { label: "复制名字", icon: Copy, onSelect: () => copyText(n.name, "名字") },
       { label: "复制路径", icon: Link2, onSelect: () => copyText(full, "路径") },
       "sep",
-      { label: "删除", icon: Trash2, danger: true, onSelect: () => void drive.remove(n.id).then(() => toast.success("已移到回收站"), err) },
+      { label: "删除", icon: Trash2, danger: true, onSelect: () => void drive.remove(n.id).then(() => kitToast.success("已移到回收站"), err) },
     ];
   };
   const dirItems = (): KitMenuItem[] => [

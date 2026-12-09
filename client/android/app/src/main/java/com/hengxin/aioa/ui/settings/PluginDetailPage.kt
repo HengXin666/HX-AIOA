@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.rememberKitCopy
 import com.hengxin.aioa.kit.KitLoading
 import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.ListGroup
@@ -21,9 +22,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
@@ -238,10 +237,10 @@ private fun Handoff(line: String) {
 
 @Composable
 private fun CopyRow(label: String, text: String) {
-    val clipboard = LocalClipboardManager.current
+    val copy = rememberKitCopy()
     var copied by remember { mutableStateOf(false) }
     ActionRow(if (copied) "已复制" else label, "copy") {
-        clipboard.setText(AnnotatedString(text))
+        copy(text)
         copied = true
     }
 }

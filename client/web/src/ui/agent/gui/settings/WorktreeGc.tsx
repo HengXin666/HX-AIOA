@@ -2,7 +2,7 @@ import { Button } from "@hx/ui/ui/button";
 import { Input } from "@hx/ui/ui/input";
 import { Switch } from "@hx/ui/ui/switch";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../../kit/feedback";
 import { conn } from "../../../../agentgui/conns";
 import type { Settings } from "../../../../agentgui/types";
 import { KitRow, KitRowGroup } from "../../../kit";
@@ -26,15 +26,15 @@ export function WorktreeGc({ host, settings }: { host: string; settings: Setting
     void c
       .hx<Settings>("settings/set", p)
       .then((s) => c.setSettings(s))
-      .catch((e: Error) => toast.error(e.message));
+      .catch((e: Error) => kitToast.error(e.message));
   const sweep = async (now: boolean) => {
     setBusy(true);
     try {
       const r = await c.hx<{ list: Item[] }>("worktree/sweep", now ? { now: true } : { dry: true });
       setList(r.list);
-      if (now) toast.success(`清掉 ${r.list.filter((x) => x.removed).length} 个 worktree`);
+      if (now) kitToast.success(`清掉 ${r.list.filter((x) => x.removed).length} 个 worktree`);
     } catch (e) {
-      toast.error((e as Error).message);
+      kitToast.error((e as Error).message);
     } finally {
       setBusy(false);
     }

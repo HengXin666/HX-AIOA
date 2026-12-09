@@ -7,7 +7,7 @@ import { ArrowDownWideNarrow, ChevronDown, CircleDot, ExternalLink, FolderGit2, 
 import { AnimatePresence, LayoutGroup, m } from "motion/react";
 import { spring } from "@hx/ui/motion";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../../kit/feedback";
 import { GIT_NET_TIMEOUT_MS } from "../../../../agentgui/constants";
 import { useConn } from "../../../../agentgui/hooks";
 import { DEFAULT_QUERY, INVOLVES, ISSUE_STATES, matches, queryParams, SORTS, STORAGE_ISSUE_CWD, type IssueLabel, type IssueQuery, type IssueRepo, type IssueRow } from "../../../../agentgui/issue";
@@ -250,13 +250,13 @@ function CreateDialog({ open, onOpenChange, call, onMade }: { open: boolean; onO
     setBusy(true);
     try {
       const r = await call<{ number: number }>("issue/create", { title, body });
-      toast.success(`已新建 #${r.number}`);
+      kitToast.success(`已新建 #${r.number}`);
       setTitle("");
       setBody("");
       onOpenChange(false);
       onMade(r.number);
     } catch (e) {
-      toast.error(`新建失败: ${(e as Error).message}`);
+      kitToast.error(`新建失败: ${(e as Error).message}`);
     } finally {
       setBusy(false);
     }

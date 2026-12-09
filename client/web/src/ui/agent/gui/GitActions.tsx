@@ -7,7 +7,7 @@ import { Input } from "@hx/ui/ui/input";
 import { Textarea } from "@hx/ui/ui/textarea";
 import { Check, ChevronDown, Code2, Download, GitBranch, GitBranchPlus, GitCommitHorizontal, GitCompare, GitPullRequest, SquareTerminal, Upload } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { toast } from "sonner";
+import { kitCopy, kitToast } from "../../kit/feedback";
 import { GIT_NET_TIMEOUT_MS, TXT_NEED_GIT_WRITE, TXT_NO_REMOTE } from "../../../agentgui/constants";
 import { prDraft } from "../../../agentgui/changes";
 import { useConn } from "../../../agentgui/hooks";
@@ -56,17 +56,17 @@ export function GitActions({ host, sid, branch, adds = 0, dels = 0, narrow, term
   const [menu, setMenu] = useState(false);
   useEffect(() => cmd.on((k) => k === "git.branchPicker" && (setMenu(true), refresh())), [cmd]); // eslint-disable-line react-hooks/exhaustive-deps
   // mod+shift+k: 复制当前分支 PR 号 (t3code pullRequest.copyNumber)
-  useEffect(() => cmd.on((k) => k === "pullRequest.copyNumber" && (pr ? void navigator.clipboard.writeText(`#${pr.number}`).then(() => toast.success(`已复制 #${pr.number}`)) : toast.info("当前分支没有 PR"))), [cmd, pr]);
+  useEffect(() => cmd.on((k) => k === "pullRequest.copyNumber" && (pr ? void kitCopy(`#${pr.number}`, `已复制 #${pr.number}`) : kitToast.info("当前分支没有 PR"))), [cmd, pr]);
   // 跑一个 git 动作: 期间整组禁用, 结果用 toast 报, 之后刷新状态
   const run = async <T,>(label: string, fn: () => Promise<T>, done: (r: T) => string, link?: (r: T) => string | undefined) => {
     setBusy(label);
     try {
       const r = await fn();
       const url = link?.(r);
-      toast.success(done(r), url ? { action: { label: "打开", onClick: () => openUrl(url) } } : undefined);
+      kitToast.success(done(r), url ? { action: { label: "打开", onClick: () => openUrl(url) } } : undefined);
       return r;
     } catch (e) {
-      toast.error(`${label}失败: ${(e as Error).message}`);
+      kitToast.error(`${label}失败: ${(e as Error).message}`);
       throw e;
     } finally {
       setBusy("");

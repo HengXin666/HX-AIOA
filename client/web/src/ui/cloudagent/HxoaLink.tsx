@@ -1,13 +1,12 @@
 import { HXOA_PAGE_MOUNT, hxoaIsHomeLib, hxoaSplit, type HxoaConn, type HxoaState, type HxoaToken, type HxoaWorkspace } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { CopyField } from "@hx/ui/ui/copy-field";
 import { Input } from "@hx/ui/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
 import { Copy, ExternalLink, FolderGit2, Loader2, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { kitCopy, KitCopy, kitToast } from "../kit/feedback";
 import { link } from "../../app/router";
 import * as hx from "../../core/hxoa";
 import { type KitBadge, KitLoading, KitRow, KitRowGroup, KitSection } from "../kit";
@@ -124,7 +123,7 @@ function Panel({ conns, agent, onPrompt }: { conns: HxoaConn[]; agent: string; o
       )}
       {prompt && (
         <div className="flex flex-col gap-2">
-          <CopyField label="连接提示" value={prompt} multiline maxHeight={140} onCopy={() => toast.success("已复制连接提示")} />
+          <KitCopy field title="连接提示" value={prompt} multiline maxHeight={140} ok="已复制连接提示" />
           <div className="flex justify-end">
             <Button size="xs" variant="outline" onClick={() => onPrompt(prompt)}>
               放进输入框
@@ -183,15 +182,12 @@ function TokenRow({ t, ctx }: { t: HxoaToken; ctx: Ctx }) {
     ctx.run(t.id, async () => {
       const p = await hx.hxoaPrompt(ctx.conn, t.id);
       ctx.show(p);
-      await navigator.clipboard.writeText(p).then(
-        () => toast.success(`已复制 ${t.label} 的连接提示`),
-        () => undefined,
-      );
+      await kitCopy(p, `已复制 ${t.label} 的连接提示`);
     });
   const drop = () =>
     ctx.run(`drop.${t.id}`, async () => {
       await hx.hxoaDropToken(ctx.conn, t.id);
-      toast.success(`已删除令牌 ${t.label}`);
+      kitToast.success(`已删除令牌 ${t.label}`);
       await ctx.reload();
     });
   return (

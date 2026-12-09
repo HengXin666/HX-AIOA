@@ -4,7 +4,7 @@ import { Button } from "@hx/ui/ui/button";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMeta, ItemTitle } from "@hx/ui/ui/item";
 import { ArrowLeft, FolderGit2, Workflow } from "lucide-react";
 import type { ReactNode } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { link, useLoc } from "../../app/router";
 import { prompts, usePrompts } from "../../core/prompts";
 import { KitBlock, KitLoading, KitNotice, KitQuiet, KitTree, type KitTreeGroup } from "../kit";
@@ -69,7 +69,7 @@ function StaleNotice({ stale }: { stale: PromptStale[] }) {
           <span key={s.id} className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-xs">{s.id}</span>
             <span className="text-xs">{s.reason}</span>
-            <Button size="sm" variant="outline" onClick={() => prompts.drop(s.id).catch((e) => toast.error(errText(e)))}>
+            <Button size="sm" variant="outline" onClick={() => prompts.drop(s.id).catch((e) => kitToast.error(errText(e)))}>
               清掉
             </Button>
           </span>

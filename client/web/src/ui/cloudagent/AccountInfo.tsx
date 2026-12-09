@@ -1,6 +1,5 @@
 import type { CloudAccount, CloudAccountQuota, CloudProxy, CloudRun } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { CopyField } from "@hx/ui/ui/copy-field";
 import { Dices, Pencil, RefreshCw, Shuffle } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
 import { type ReactNode, useEffect, useState } from "react";
@@ -9,6 +8,7 @@ import { AVATARS, AvatarImage, setAvatarIndex, useAvatarIndex } from "./Avatar";
 import { AccountQuota } from "./Quota";
 import { RunStatus, StatusPill } from "./Status";
 import { statusTone, when } from "./util";
+import { KitCopy } from "../kit/feedback";
 
 function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
@@ -102,7 +102,7 @@ export function AccountInfo({
             <span className="truncate text-[11px] text-muted-foreground">ID {account.id}</span>
           </div>
         </div>
-        {account.email && <CopyField value={account.email} size="sm" />}
+        {account.email && <KitCopy field value={account.email} size="sm" />}
       </div>
       <Section
         title="套餐与额度"

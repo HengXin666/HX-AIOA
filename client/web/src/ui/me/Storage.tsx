@@ -2,7 +2,7 @@ import { FILE_THRESHOLD_MIN, PATH_FILES, PATH_FILES_MIGRATE, PATH_SETTINGS, SETT
 import { Button } from "@hx/ui/ui/button";
 import { Progress } from "@hx/ui/ui/progress";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { api } from "../../core/auth";
 import { clearCache } from "../../core/cache";
 import { sizeText } from "../MessageParts";
@@ -22,7 +22,7 @@ export default function Storage({ owner }: { owner: boolean }) {
       {owner && <Usage />}
       <Group title="本机缓存">
         <p className="text-xs text-muted-foreground">会话列表与最近消息缓存在浏览器里, 清掉后重新从服务端拉。</p>
-        <Button size="sm" variant="outline" onClick={() => void clearCache().then(() => toast.success("已清理, 刷新后生效"))}>
+        <Button size="sm" variant="outline" onClick={() => void clearCache().then(() => kitToast.success("已清理, 刷新后生效"))}>
           清理本机缓存
         </Button>
       </Group>
@@ -34,14 +34,14 @@ function Usage() {
   const [u, setU] = useState<FileUsage | null>(null);
   const [job, setJob] = useState<MigrateJob | null>(null);
   const reload = () => {
-    void api<FileUsage>(PATH_FILES).then(setU, (e) => toast.error(errText(e)));
+    void api<FileUsage>(PATH_FILES).then(setU, (e) => kitToast.error(errText(e)));
     void api<{ job: MigrateJob | null }>(PATH_FILES_MIGRATE).then((r) => setJob(r.job), () => undefined);
   };
   useEffect(reload, []);
   if (!u) return <KitLoading />;
   const s = u.storage;
   const save = (next: Partial<StorageSettings>) =>
-    void api(PATH_SETTINGS, { method: "PATCH", body: JSON.stringify({ [SETTING_STORAGE]: { ...s, ...next } }) }).then(reload, (e) => toast.error(errText(e)));
+    void api(PATH_SETTINGS, { method: "PATCH", body: JSON.stringify({ [SETTING_STORAGE]: { ...s, ...next } }) }).then(reload, (e) => kitToast.error(errText(e)));
   const setMode = (m: Mode) => save(m === "cfd" ? { small: "cfd", large: "cfd" } : m === "r2" ? { small: "r2", large: "r2" } : { small: "r2", large: "cfd" });
   const running = job && !job.finished;
   return (

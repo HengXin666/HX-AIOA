@@ -3,7 +3,7 @@ import { Card as Panel } from "@hx/ui/ui/card";
 import { Textarea } from "@hx/ui/ui/textarea";
 import { ChevronLeft, ChevronRight, Inbox as InboxIcon } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../kit/feedback";
 import { OPT_ALLOW_ALWAYS, OPT_ALLOW_ONCE, STATE_LABEL, STORAGE_AG_MODE, TXT_ALLOW_ALWAYS, TXT_ALLOW_ONCE, TXT_REJECT_SAY, TXT_SEE_ALL, TXT_SEND_FAIL } from "../../../agentgui/constants";
 import { useUser } from "../../../app/hooks";
 import { knownConn } from "../../../agentgui/conns";
@@ -58,7 +58,7 @@ export function Inbox() {
 
   const answer = (option: string | null, text = "") => {
     if (!cur) return;
-    if (!agHub.answer(cur.card, option, text)) return void toast.error(TXT_SEND_FAIL);
+    if (!agHub.answer(cur.card, option, text)) return void kitToast.error(TXT_SEND_FAIL);
     setSay(null);
   };
 

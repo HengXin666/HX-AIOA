@@ -20,4 +20,5 @@ export { KitCombo, KitComboLegend, niceTicks, type KitComboSeries } from "./char
 export { KIT_TEXT, SERIES, seriesOf, tint, TONE, type KitTone, type Tone } from "./tone";
 export { KitMenu, KitMenuItems, useKitMenu, copyText, fullLink, type KitMenuItem } from "./KitMenu";
 export { KitInlineEdit, KitNameDialog } from "./inline-edit";
+export { KitCopy, kitCopy, kitShare, kitToast, KitToaster, type KitToastOptions } from "./feedback";
 export { inlineCommit, NAME_MAX } from "./inline-edit-model";

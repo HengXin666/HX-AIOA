@@ -5,7 +5,7 @@ import { Skeleton } from "@hx/ui/ui/skeleton";
 import { ArrowLeft, CircleCheck, FilePen, FileWarning, GitCompare, LoaderCircle, Save, Trash2 } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../../kit/feedback";
 import { addStep, addTrigger, CHECK_DEBOUNCE_MS, editable, newDefText, type WfCheck, type WfSave, type WfSource } from "../../../../agentgui/workflow-edit";
 import { DefPreview } from "./DefPreview";
 import { WF_DIR_HINT } from "./WorkflowParts";
@@ -67,19 +67,19 @@ export function DefEditor({ file, call, onSaved, onDeleted, onClose }: { file?: 
     setSaving(true);
     try {
       const r = await call<WfSave>("workflow/save", { text, ...(file ? { file, base } : {}) });
-      if (!r.saved || !r.file) return void (setRes(r), toast.error("没存: 定义还有问题"));
-      toast.success(`已保存 ${r.file}`);
+      if (!r.saved || !r.file) return void (setRes(r), kitToast.error("没存: 定义还有问题"));
+      kitToast.success(`已保存 ${r.file}`);
       setBase(text);
       onSaved(r.file);
     } catch (e) {
-      toast.error(`保存失败: ${(e as Error).message}`);
+      kitToast.error(`保存失败: ${(e as Error).message}`);
     } finally {
       setSaving(false);
     }
   };
   const remove = async () => {
     await call("workflow/delete", { file, base });
-    toast.success(`已删除 ${path}`);
+    kitToast.success(`已删除 ${path}`);
     onDeleted();
   };
   const form = (next: string | null) => next !== null && setText(next);

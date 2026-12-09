@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.R
 import com.hengxin.aioa.config.AppearancePrefs
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.kitToast
 import com.hengxin.aioa.kit.KitCrop
 import com.hengxin.aioa.kit.KitPickOptions
 import com.hengxin.aioa.kit.rememberKitImagePicker
@@ -110,7 +110,7 @@ fun WallpaperSection(prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Capsule.show("没换成: ${e.message ?: "读不了这张图片"}")
+                kitToast("没换成: ${e.message ?: "读不了这张图片"}", error = true)
                 null
             } ?: return@launch
             withContext(Dispatchers.IO) { Wallpapers.customFile(context).writeBytes(img.bytes) }
