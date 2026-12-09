@@ -2,7 +2,7 @@
 
 讲清楚两件事: t3code 怎么接各家客户端, 我们的探针怎么接; 以及想加一个新客户端要做什么。网页里在 Agent 设置 → Agent 实例 → "接入说明" 打开的就是本页。实现细节以代码为准: 探针 `tools/probe-agent*.mjs`, 契约 `protocol/src/v1/agent-gui.ts`, 总方案 [agent-gui.md](agent-gui.md)。
 
-本页只讲 Agent GUI 的客户端。把 Agent 接进群 (本地 Agent, 云 Agent · 用户触发, 云 Agent · 定时巡群) 是另一条路: 主人在群成员的 + 里生成一句 `严格按照 <url> 把我配置` 发给 Agent, 见 [agent-kinds.md](agent-kinds.md) 与 [agent-guide.md](../agent-guide.md)。
+本页只讲 Agent GUI 的客户端。把 Agent 接进群 (本地 Agent, 云 Agent · 用户触发, 云 Agent · 定时巡群) 是另一条路: 主人在会话输入卡 + 或群成员的 + 里生成一句 `严格按照 <url> 把我配置` 发给 Agent, 见 [agent-kinds.md](agent-kinds.md) 与 [agent-guide.md](../agent-guide.md)。
 
 ## 1. 结论
 

@@ -15,7 +15,7 @@ export default function StatesHarness() {
       <KitBlock title="空 KitQuiet">
         <KitQuiet
           icon={<Inbox />}
-          hint="在群信息里群成员的 + 接入本地 Agent 或云 Agent, 令牌会列在这里。"
+          hint="在群聊输入框左边的 + 里接入本地 Agent 或云 Agent, 令牌会列在这里。"
           action={
             <Button size="sm" variant="outline">
               <Plus />

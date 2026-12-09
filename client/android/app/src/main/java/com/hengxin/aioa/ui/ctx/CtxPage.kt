@@ -32,7 +32,7 @@ import com.hengxin.aioa.proto.CtxInstance
 import com.hengxin.aioa.ui.ChatModel
 import kotlinx.coroutines.launch
 
-/** 我 → 外接令牌 (#266 #311): 令牌 (列表, 改谁能 @, 吊销) 与过滤器两个页签, 过滤器编辑在页内叠一层; 主人在令牌页签底部多一组实例设置。颁发只在群成员的 + (#534)。 */
+/** 我 → 外接令牌 (#266 #311): 令牌 (列表, 改谁能 @, 吊销) 与过滤器两个页签, 过滤器编辑在页内叠一层; 主人在令牌页签底部多一组实例设置。颁发在会话输入卡 + 与群成员的 + (#534 #565)。 */
 @Composable
 fun CtxPage(chat: ChatModel, onBack: (() -> Unit)?) {
     val context = LocalContext.current
@@ -98,7 +98,7 @@ private fun GrantList(api: CtxApi, grants: List<CtxGrant>?, filters: List<CtxFil
     // 还没拉到 (或失败, 页顶有错误条) 时什么都不画, 免得误报 "还没有"
     if (grants == null) return
     if (grants.isEmpty()) {
-        KitQuiet("还没有令牌。在群信息里群成员的 + 接入本地 Agent 或云 Agent, 令牌会列在这里。", icon = CTX_ICON)
+        KitQuiet("还没有令牌。在群聊输入框左边的 + 里接入本地 Agent 或云 Agent, 令牌会列在这里。", icon = CTX_ICON)
         return
     }
     err?.let { KitNotice(it, KitTone.Danger, title = "吊销失败") }

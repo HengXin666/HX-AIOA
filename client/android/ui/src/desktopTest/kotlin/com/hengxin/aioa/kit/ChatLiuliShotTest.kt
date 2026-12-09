@@ -67,7 +67,7 @@ private val GROUP = listOf(
 )
 
 // 同 App GroupRoomPage 的 + (#506): 只放发内容的入口; 云 Agent 对话只有文件
-private val MORE = listOf(ChatAction("image", "图片") {}, ChatAction("camera", "拍照") {}, ChatAction("folder", "文件") {})
+private val MORE = listOf(ChatAction("image", "图片") {}, ChatAction("camera", "拍照") {}, ChatAction("folder", "文件") {}, ChatAction("bot", "接入 Agent") {})
 private val CA_MORE = listOf(ChatAction("file", "文件") {})
 
 // 同 App GroupRoomParts 的长按菜单: 多选在这里, 不在 + 里

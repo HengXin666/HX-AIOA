@@ -60,7 +60,7 @@ const val TASKS_TITLE = "Agent 任务"
 private val SEG_PAD = 8.dp
 
 /**
- * S13 参与者站: 人 · Agent · 来源 一个名录, 分段贴底 (拇指区); 右上 ⌕ 过滤, + 按当前分段 (邀请人 / 加来源); 接入 Agent 只在群成员的 + (#534), Agent 分段没有 +。
+ * S13 参与者站: 人 · Agent · 来源 一个名录, 分段贴底 (拇指区); 右上 ⌕ 过滤, + 按当前分段 (邀请人 / 加来源); 接入 Agent 在会话输入卡 + 与群成员的 + (#534 #565), Agent 分段没有 +。
  * 点 Agent / 来源推入本页内的详情 (L3), 返回逐级退; 人点开是单聊, Agent 设置与邀请由外壳接 (openAgent / onInvite)。
  */
 @Composable
@@ -151,7 +151,7 @@ private fun ColumnScope.People(list: List<PersonEntry>, open: (String) -> Unit, 
 
 @Composable
 private fun ColumnScope.Agents(list: List<AgentEntry>, open: (String) -> Unit) {
-    if (list.isEmpty()) return KitQuiet("还没有接入 Agent, 在群信息里点群成员的 + 接入", PAGE_EMPTY)
+    if (list.isEmpty()) return KitQuiet("还没有接入 Agent, 在群聊输入框左边的 + 里接入", PAGE_EMPTY)
     KitRowGroup {
         list.forEach { e ->
             val (state, tone) = agentState(e.agent)

@@ -4,6 +4,7 @@ import { Bot, Plus, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { infoRows, type InfoWho } from "../info/model";
 import { openInfo } from "../info/who";
+import { CONNECT_AGENT } from "../agent-kinds";
 import { AgentConnect } from "./AgentConnect";
 
 const plus = (onClick?: () => void) => (
@@ -12,7 +13,7 @@ const plus = (onClick?: () => void) => (
   </Button>
 );
 
-/** 群成员的 + (#534, 主人: "在群聊里面接入 Agent, 你直接让用户去点那个加号"): 邀请成员与接入 Agent; 只能接 Agent 时直接打开接入窗口。 */
+/** 群成员的 + (#534, 主人: "在群聊里面接入 Agent, 你直接让用户去点那个加号"): 邀请成员与接入 Agent (会话输入卡 + 也能接, #565); 只能接 Agent 时直接打开接入窗口。 */
 export function AddMenu({ channel, who }: { channel: string; who: InfoWho }) {
   const [open, setOpen] = useState(false);
   const invite = infoRows(who).includes("invite");
@@ -31,7 +32,7 @@ export function AddMenu({ channel, who }: { channel: string; who: InfoWho }) {
             {agents && (
               <DropdownMenuItem onSelect={() => setOpen(true)} data-add-agent="">
                 <Bot />
-                接入 Agent
+                {CONNECT_AGENT}
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>

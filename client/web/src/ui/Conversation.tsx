@@ -1,5 +1,5 @@
 import { Button } from "@hx/ui/ui/button";
-import { ArrowLeft, ListChecks, PanelRight } from "lucide-react";
+import { ArrowLeft, Bot, ListChecks, PanelRight } from "lucide-react";
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { kitToast } from "./kit/feedback";
 import { useChats, useFaces, useFeed, usePresence, useUser, useVisible } from "../app/hooks";
@@ -22,9 +22,11 @@ import { ChatImages, isImage } from "./MessageParts";
 import { DEFAULT_TODO_GROUP } from "../core/todos";
 import { useTodoDetail, useTodosIf } from "./todo/actions";
 import { TodoChips, todosBySrc } from "./todo/TodoChips";
-import { ChatScroll, ChatStatusLine, JumpPill, startsRun, UNREAD_MAX_PAGES, UnreadLine, useChatScroll, useUnreadJump } from "./chat-view";
+import { ChatScroll, ChatStatusLine, JumpPill, startsRun, type RowAction, UNREAD_MAX_PAGES, UnreadLine, useChatScroll, useUnreadJump } from "./chat-view";
 import { readersLine, typingLine } from "./chat/bot-presence";
-import { agentTag } from "./chat/agent-kinds";
+import { agentTag, CONNECT_AGENT } from "./chat/agent-kinds";
+import { AgentConnect } from "./chat/connect/AgentConnect";
+import { useInfoWho } from "./chat/info/who";
 import { useChatBots } from "../core/ctx";
 import { KitLoading } from "./kit";
 
@@ -135,6 +137,11 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
     setReply(null);
     toBottom();
   });
+  // 接入 Agent (#565, 主人: "在 "更多" 里都要有一个选项是 "接入 Agent""): 与群成员的 + 打开同一个接入窗口; 私聊, 备忘没有
+  const who = useInfoWho(channel);
+  const [connect, setConnect] = useState(false);
+  const canConnect = Boolean(who?.room && !who.dm && !who.memo);
+  const extras: RowAction[] = canConnect ? [...attach.extras, { id: "agent", label: CONNECT_AGENT, icon: <Bot />, run: () => setConnect(true) }] : attach.extras;
 
   return attach.wrap(
     <>
@@ -213,11 +220,12 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
           meta={meta}
           reply={reply}
           onClearReply={() => setReply(null)}
-          extras={attach.extras}
+          extras={extras}
         />
       )}
       {todoDetail}
       {answerDialog}
+      {connect && who && <AgentConnect channel={channel} onClose={() => setConnect(false)} canPoll={who.accountOwner} />}
       {removing && <DeleteConfirm open channel={channel} items={[removing]} kind={deleteKind(role, owner)} onDone={() => setRemoving(null)} />}
       {fwd && (
         <Suspense fallback={null}>

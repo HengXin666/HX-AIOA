@@ -58,7 +58,7 @@ fun StationFrame(title: String, onBack: () -> Unit, bottom: (@Composable () -> U
 }
 
 /**
- * 参与者站 (S13, ui/people): 人点开是单聊, Agent 设置进它所在群的群设置; 邀请人进我 → 成员; 接入 Agent 只在群成员的 + (#534)。
+ * 参与者站 (S13, ui/people): 人点开是单聊, Agent 设置进它所在群的群设置; 邀请人进我 → 成员; 接入 Agent 在会话输入卡 + 与群成员的 + (#534 #565)。
  */
 @Composable
 fun PeopleStation(chat: ChatModel, open: (BusPage) -> Unit, onBack: () -> Unit) {

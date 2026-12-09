@@ -61,7 +61,7 @@ function GrantRow({ g, now, onMention, onRevoke }: { g: CtxGrant; now: number; o
   );
 }
 
-// 我 → 外接令牌 (#350): 已颁发令牌的列表 (改谁能 @, 吊销), 过滤器, 主人的实例设置; 颁发只在群成员的 + 里 (#534)
+// 我 → 外接令牌 (#350): 已颁发令牌的列表 (改谁能 @, 吊销), 过滤器, 主人的实例设置; 颁发在会话输入卡 + 与群成员的 + 里 (#534 #565)
 export default function CtxPage({ owner }: { owner: boolean; arg?: string }) {
   const grants = useCtxGrants();
   const instance = useInstance(owner);
@@ -77,7 +77,7 @@ export default function CtxPage({ owner }: { owner: boolean; arg?: string }) {
         title="外接令牌"
         icon={<KeyRound />}
         count={live}
-        hint="本地 Agent 与用户触发的云 Agent 拿的令牌; 接入在群成员的 + 里"
+        hint="本地 Agent 与用户触发的云 Agent 拿的令牌; 接入在群聊输入框左边的 + 里"
       >
         {!list ? (
           <KitLoading />
@@ -88,7 +88,7 @@ export default function CtxPage({ owner }: { owner: boolean; arg?: string }) {
             ))}
           </KitRowGroup>
         ) : (
-          <KitQuiet icon={<KeyRound />}>还没有外接令牌; 在群成员的 + 里接入 Agent</KitQuiet>
+          <KitQuiet icon={<KeyRound />}>还没有外接令牌; 在群聊输入框左边的 + 里接入 Agent</KitQuiet>
         )}
       </KitBlock>
       <CtxFilters grants={grants ?? []} />

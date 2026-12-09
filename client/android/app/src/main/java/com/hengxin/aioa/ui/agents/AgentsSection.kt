@@ -51,13 +51,13 @@ fun AgentStateTag(a: ChatAgent, state: AgentState, broken: Boolean = false) {
     }
 }
 
-/** 群聊设置与成员页里定时巡群的云 Agent (#137 #534): 一行一条, 点进 Agent 设置; 接入只在群成员的 +。 */
+/** 群聊设置与成员页里定时巡群的云 Agent (#137 #534): 一行一条, 点进 Agent 设置; 接入在输入卡 + 与群成员的 +。 */
 @Composable
 fun AgentsSection(model: ChatModel, group: String, agents: List<ChatAgent>, openAgent: (String) -> Unit) {
     val now = rememberNow()
     val listening = model.groups.presence.listening(group, now)
     HomeSection(Constants.CLOUD_AGENT, agents.size) {
-        if (agents.isEmpty()) GiNote("${Constants.CLOUD_AGENT} 是云端的个人助理, 定时巡群的它用群密钥定时看群消息, 自己接活处理。在群成员的 + 里接入, 把生成的一句话发给它就好。")
+        if (agents.isEmpty()) GiNote("${Constants.CLOUD_AGENT} 是云端的个人助理, 定时巡群的它用群密钥定时看群消息, 自己接活处理。在会话输入框左边的 + 里接入, 把生成的一句话发给它就好。")
         agents.forEachIndexed { i, a -> AgentLine(group, a, a.keyId in listening, i, now) { openAgent(a.keyId) } }
     }
 }

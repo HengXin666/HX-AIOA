@@ -10,16 +10,16 @@ import { AgentRow } from "../AgentRow";
 import { CtxBots } from "../ProfileParts";
 import { canManageAgents, type InfoWho } from "./model";
 
-const CLOUD_HINT = "定时巡群: 群主用群密钥接入, 定时看群消息并回复; 接入在群成员的 +";
+const CLOUD_HINT = "定时巡群: 群主用群密钥接入, 定时看群消息并回复; 接入在输入框左边的 +";
 
-/** 群主 (母号) 的定时巡群云 Agent (#185 #201 #534): 点一行打开 Agent 窗口 (接入步骤, 一句话接入, 设置, 数据); 接入只在群成员的 +。 */
+/** 群主 (母号) 的定时巡群云 Agent (#185 #201 #534): 点一行打开 Agent 窗口 (接入步骤, 一句话接入, 设置, 数据); 接入在输入卡 + 与群成员的 +。 */
 function Manage({ meta, listening }: { meta: ChatMeta; listening: Set<string> }) {
   const ch = meta.channel;
   const list = meta.agents ?? [];
   const now = Date.now();
   return (
     <KitBlock title={CLOUD_AGENT_LABEL} icon={<Bot />} count={list.length} hint={CLOUD_HINT}>
-      {!list.length && <KitQuiet icon={<Bot />}>还没有定时巡群的云 Agent。在群成员的 + 里接入, 把一句话发给它即可。</KitQuiet>}
+      {!list.length && <KitQuiet icon={<Bot />}>还没有定时巡群的云 Agent。在会话输入框左边的 + 里接入, 把一句话发给它即可。</KitQuiet>}
       <KitRowGroup empty={false}>
         {list.map((a) => {
           const on = listening.has(a.keyId);

@@ -22,7 +22,7 @@ const val TEXT_TOKEN = "令牌"
 const val TEXT_NO_FILTER = "不过滤"
 private const val DAY_MS = 86_400_000L
 
-/** 外接令牌页里的一层: 根是两个页签, 上面叠过滤器编辑; 颁发只在群成员的 + (#534)。 */
+/** 外接令牌页里的一层: 根是两个页签, 上面叠过滤器编辑; 颁发在会话输入卡 + 与群成员的 + (#534 #565)。 */
 sealed interface CtxView {
     /** id 为空是新建。 */
     data class Filter(val id: String?) : CtxView

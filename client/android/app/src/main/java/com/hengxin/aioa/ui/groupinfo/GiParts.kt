@@ -145,7 +145,7 @@ internal fun GiDanger(label: String, divider: Boolean, onClick: () -> Unit) {
 internal fun AddTile(invite: Boolean, agents: Boolean, onInvite: () -> Unit, onAgent: () -> Unit) {
     val c = Aioa.colors
     val line = c.border
-    val items = { listOf(KitMenuItem("邀请成员", "user-plus", hidden = !invite, onClick = onInvite), KitMenuItem("接入 Agent", "bot", hidden = !agents, onClick = onAgent)) }
+    val items = { listOf(KitMenuItem("邀请成员", "user-plus", hidden = !invite, onClick = onInvite), KitMenuItem(com.hengxin.aioa.Constants.CONNECT_AGENT, "bot", hidden = !agents, onClick = onAgent)) }
     KitMenuBox(items) { open ->
         Column(Modifier.width(60.dp).pointerTap { if (invite) open() else onAgent() }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Box(

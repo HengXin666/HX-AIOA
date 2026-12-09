@@ -118,7 +118,7 @@ mockApi(MOCK_USERS[0]!, (path, init) => {
   return undefined;
 });
 
-// ?mock=ctx: 我 → 外接令牌 (列表, 过滤器, 实例设置), 颁发只在群成员的 + 里 (#534)
+// ?mock=ctx: 我 → 外接令牌 (列表, 过滤器, 实例设置), 颁发在会话输入卡 + 与群成员的 + 里 (#534 #565)
 export default function CtxHarness() {
   const loc = useLoc();
   const [ready, setReady] = useState(false);
