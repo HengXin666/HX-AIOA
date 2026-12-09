@@ -46,7 +46,7 @@ HX-KTUI 是 HX-UI 的 Compose 对应物: 名字, 变体, 尺寸, 语义与 HX-UI
 | ChipGroup | components | `Chip` (Controls.kt) | 部分 | P1 | 单个可选片有; 没有组件级单选 / 多选模型 (`chip-group-model`) |
 | Collapsible | components | `KitFold` | 有 | - | |
 | Command | components | `app:HomeSearch.kt` `HomeSearchPage` | 部分 | P1 | 搜索面板在 App 私有; 提升为 `HxCommand` (输入 + 分组结果 + 空态)。Web 8 |
-| ConfirmDialog | components | `ConfirmDialog` + `ConfirmTone` (ConfirmDialog.kt) | 有 | - | Web 31 |
+| ConfirmDialog | components | `KitConfirm` (KitConfirm.kt, #535) | 有 | - | Web 31 |
 | ContextMenu | components | `app:LongMenu.kt` `LongMenuBox` | 部分 | P1 | 长按菜单在 App 私有, 移动端的 ContextMenu 就是长按; 与 DropdownMenu 共用 `HxMenu` |
 | CopyField | components | `app:chat/CopyText.kt` `copyText` (只是函数) | 部分 | P1 | 缺 "只读值 + 复制键 + 已复制反馈" 的件。Web 7 |
 | DatePicker | components | 无 (M3 `DatePicker` / `TimePicker`) | 缺 | P1 | 见 3.7 |

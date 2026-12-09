@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.CardState
 import com.hengxin.aioa.kit.GlassGlyph
@@ -95,12 +96,9 @@ internal fun GatewaysDialog(api: CloudAgentApi, onDismiss: () -> Unit, onChanged
         )
     }
     dropping?.let { g ->
-        AlertDialog(
-            onDismissRequest = { dropping = null },
-            title = { Text("删除接入 ${g.name}?", c.text, 18) },
-            text = { Text("只删除这里保存的地址与令牌, 远端服务不受影响。", c.textSecondary, 13, maxLines = 3) },
-            confirmButton = { TextButton({ scope.launch { runCatching { api.remove(g.id) }.onSuccess { dropping = null; changed() }.onFailure { toast(it.message ?: "") } } }) { Text("删除", c.danger, 14) } },
-            dismissButton = { TextButton({ dropping = null }) { Text("取消", c.textSecondary, 14) } },
+        KitConfirm(
+            true, "删除接入 ${g.name}?", { api.remove(g.id); changed() }, { dropping = null },
+            action = "删除", description = "只删除这里保存的地址与令牌, 远端服务不受影响。", danger = true,
         )
     }
 }

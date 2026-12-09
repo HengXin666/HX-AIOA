@@ -13,8 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CheckItem
-import com.hengxin.aioa.kit.ConfirmDialog
-import com.hengxin.aioa.kit.ConfirmTone
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.GlassMenu
 import com.hengxin.aioa.kit.GlassMenuDivider
@@ -139,17 +138,17 @@ fun WorkspaceSettingsPage(chat: ChatModel, id: String, owner: Boolean, back: () 
             MetaRow("删除工作区", titleColor = Aioa.colors.danger, lead = { GlassGlyph("trash-2", Aioa.colors.danger) }, onClick = { dropping = true })
         }
         TextDialog(renaming, "工作区名称", w.name, { name -> ProjectApi.renameWorkspace(context, id, name).orThrow(); chat.projects.refresh() }, { renaming = false }, placeholder = "例如 HX-AIOA")
-        ConfirmDialog(
+        KitConfirm(
             removing != null, "把 ${removing?.let(nameOf)} 移出工作区?", { removing?.let { ProjectApi.removeWsMember(context, id, it).orThrow() }; done() }, { removing = null },
-            description = "对方会看不到这个工作区里只对工作区可见的项目。", confirmLabel = "移出", tone = ConfirmTone.Destructive,
+            description = "对方会看不到这个工作区里只对工作区可见的项目。", action = "移出", danger = true,
         )
-        ConfirmDialog(
+        KitConfirm(
             rejecting != null, "驳回 ${rejecting?.name}?", { rejecting?.let { ProjectApi.approve(context, it.id, false).orThrow() }; chat.projects.refresh() }, { rejecting = null },
-            description = "驳回会删掉这个申请, 发起人需要重新申请。", confirmLabel = "驳回", tone = ConfirmTone.Destructive,
+            description = "驳回会删掉这个申请, 发起人需要重新申请。", action = "驳回", danger = true,
         )
-        ConfirmDialog(
+        KitConfirm(
             dropping, "删除 ${w.name}?", { ProjectApi.deleteWorkspace(context, id).orThrow(); chat.projects.refresh(); back() }, { dropping = false },
-            description = "里面还有项目时删不掉, 先把项目删掉或移走。不能撤销。", confirmLabel = "删除", tone = ConfirmTone.Destructive,
+            description = "里面还有项目时删不掉, 先把项目删掉或移走。不能撤销。", action = "删除", danger = true,
         )
         if (picking) WorkspaceIconSheet(chat, id) { picking = false }
         if (adding) AddMemberSheet(users, list.orEmpty().map { it.uid }.toSet(), WS_ROLES, ::wsRoleLabel, { picked, role ->

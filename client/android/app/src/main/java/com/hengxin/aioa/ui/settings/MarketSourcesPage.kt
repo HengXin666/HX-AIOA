@@ -14,8 +14,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CheckItem
-import com.hengxin.aioa.kit.ConfirmDialog
-import com.hengxin.aioa.kit.ConfirmTone
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.GlassMenu
 import com.hengxin.aioa.kit.GlassMenuItem
@@ -171,7 +170,7 @@ fun MarketSourcesPage(onBack: () -> Unit) {
             ActionRow("立即刷新全部", "refresh-cw", enabled = !busy) { run { call(context, "POST", listOf(PATH_REFRESH), JSONObject()) } }
         }
         adding?.let { kind -> MarketAddDialog(kind, { adding = null }) { scope.launch { reload() } } }
-        ConfirmDialog(
+        KitConfirm(
             dropping != null, dropping?.title.orEmpty(),
             onConfirm = {
                 val r = when (val d = dropping) {
@@ -184,7 +183,7 @@ fun MarketSourcesPage(onBack: () -> Unit) {
             },
             onDismiss = { dropping = null },
             description = "它的插件从市场里消失; 已放行的保留放行时的快照, 可以撤销或卸载。",
-            confirmLabel = REMOVE, tone = ConfirmTone.Destructive,
+            action = REMOVE, danger = true,
         )
     }
 }

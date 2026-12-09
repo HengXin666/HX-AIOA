@@ -8,7 +8,7 @@ import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.TextButton
 
-// 对话框里的字 (#230): 换掉 material3 Text, 字号与 kit ConfirmDialog 的卡一致 (标题 17 半粗, 正文 15 次要色, 按钮 15)
+// 对话框里的字 (#230): 换掉 material3 Text, 字号与 kit KitConfirm 的卡一致 (标题 17 半粗, 正文 15 次要色, 按钮 15)
 private const val TITLE_SP = 17
 private const val BODY_SP = 15
 private const val ACTION_SP = 15

@@ -1,6 +1,5 @@
 import { DIGEST_KINDS, NOVICE_WORKSPACE_ID, PATH_CHAT, PATH_CHAT_INVITES, PATH_CHAT_MEMBER, PATH_CHAT_MESSAGES, type ChatMeta, type ChatPatch, type RoomInviteCreated, type RoomInviteRequest } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { DropdownMenuCheckboxItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@hx/ui/ui/dropdown-menu";
 import { Input } from "@hx/ui/ui/input";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@hx/ui/ui/item";
@@ -15,7 +14,7 @@ import { api, fill } from "../../../core/auth";
 import { chats, titleOf } from "../../../core/chats";
 import { projectKeyOf, useProjects } from "../../../core/projects";
 import { UNSORTED_PROJECT } from "../../../core/projects-const";
-import { KitBlock } from "../../kit";
+import { KitBlock, KitConfirm } from "../../kit";
 import { LOCAL_AGENT } from "../agent-kinds";
 import { MenuRow } from "../MenuRow";
 import { canEditProfile, settingItems, settingsTitle, type DangerItem, type InfoWho, type SettingItem } from "./model";
@@ -194,7 +193,7 @@ export function DangerZone({ meta, items }: { meta: ChatMeta; items: readonly Da
   if (!items.length) return null;
   const all: Record<DangerItem, ReactNode> = {
     clear: (
-      <ConfirmDialog
+      <KitConfirm
         key="clear"
         trigger={
           <Button variant="outline" className="w-full text-destructive">
@@ -203,13 +202,13 @@ export function DangerZone({ meta, items }: { meta: ChatMeta; items: readonly Da
         }
         title="清空聊天记录?"
         description="服务端存档一起删, 所有人的设备上都会清掉, 不能恢复。"
-        confirmLabel="清空"
-        tone="destructive"
+        action="清空"
+        danger
         onConfirm={() => api(fill(PATH_CHAT_MESSAGES, ch), { method: "DELETE" }).then(() => toast.success("已清空"))}
       />
     ),
     delete: (
-      <ConfirmDialog
+      <KitConfirm
         key="delete"
         trigger={
           <Button variant="destructive" className="w-full">
@@ -219,13 +218,13 @@ export function DangerZone({ meta, items }: { meta: ChatMeta; items: readonly Da
         title={`解散 ${titleOf(meta)}?`}
         description="消息, 文件, 接入的 Agent, 成员与邀请一并删掉。"
         confirmText={titleOf(meta)}
-        confirmLabel="解散"
-        tone="destructive"
+        action="解散"
+        danger
         onConfirm={() => api(fill(PATH_CHAT, ch), { method: "DELETE" }).then(() => nav("chat"))}
       />
     ),
     leave: (
-      <ConfirmDialog
+      <KitConfirm
         key="leave"
         trigger={
           <Button variant="destructive" className="w-full">
@@ -234,8 +233,8 @@ export function DangerZone({ meta, items }: { meta: ChatMeta; items: readonly Da
         }
         title={`退出 ${titleOf(meta)}?`}
         description="退出后看不到这个群的消息, 需要重新邀请才能回来。"
-        confirmLabel="退出"
-        tone="destructive"
+        action="退出"
+        danger
         onConfirm={() => (uid ? api(fill(PATH_CHAT_MEMBER, ch, uid), { method: "DELETE" }).then(() => nav("chat")) : Promise.resolve())}
       />
     ),

@@ -9,6 +9,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { conn } from "../../../../agentgui/conns";
 import type { Instance } from "../../../../agentgui/types";
+import { KitConfirm } from "../../../kit";
 import { ClientIcon } from "../ClientIcon";
 import { ClientGuide } from "./ClientGuide";
 import { Section } from "./Row";
@@ -55,9 +56,18 @@ export function Instances({ host, list }: { host: string; list: Instance[] }) {
           <Button size="sm" variant="ghost" onClick={() => setEdit(it)}>
             编辑
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => confirm(`删除实例 "${it.name}"?`) && del(it.id)}>
-            删除
-          </Button>
+          <KitConfirm
+            trigger={
+              <Button size="sm" variant="ghost">
+                删除
+              </Button>
+            }
+            title={`删除实例 "${it.name}"?`}
+            description="启动命令, 参数与环境变量一起删掉, 用它开的会话保留。"
+            action="删除"
+            danger
+            onConfirm={() => del(it.id)}
+          />
         </div>
       ))}
       {edit ? (
