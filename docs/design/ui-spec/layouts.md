@@ -62,7 +62,7 @@
 | 资源 | `MetricsPage.kt` `HostPanel.kt` | `PageColumn` VS + `AdaptiveGrid` | 外壳 | 16 / 12 | `Card{SettingRow}` 双层内边距 | 无 | L1 |
 | Docker | `docker/DockerPage.kt` `DockerDetail.kt` `DockerLogs.kt` | `KitPage` | `KitPage` 页头 | 16 / 12 | 令牌 | 无 | L3 (列表段 L2) |
 | 终端 | `term/TerminalDialog.kt` `TermPane.kt` | FD `systemBarsPadding` `imePadding` | 私有标签行 (8 / 6) | 4~14 | 6; 写死色与 `fontSize` | 快捷键行 | L6 |
-| hxoa | `hxoa/HxoaHost.kt` `HxoaWorkspace.kt` `HxoaPicker.kt` | FD + LC (左右 12 上下 8) | 私有 | 12 / 8 | 手拼行卡 10 | 无 | L2 / L6 |
+| hxoa | `hxoa/HxoaHost.kt` `HxoaPicker.kt` | FD + LC (左右 12 上下 8) | 私有 | 12 / 8 | 手拼行卡 10 | 无 | L2 / L6 |
 | GitHub 列表 / 我的 / 仓库 | `GithubPage.kt` `GithubMinePage.kt` `GithubRepoPage.kt` | `SubPage` VS | 返回 Chip | 16 / 12, 卡内 2~16 | `Card` | 无 | L2 / L3 |
 | 周报 | `report/WeeklyReport.kt` | `SubPage` VS + `Panel` | 返回 Chip | 16 / 4~12 | 2 / 3 / 8 / 12 / 14 | 无 | L3 |
 | 我的 | `settings/MeRoot.kt` `MeHost.kt` | `SettingsPageFrame` | 52 居中 | 16 / 20 | 行 52 | 无 | L5 |

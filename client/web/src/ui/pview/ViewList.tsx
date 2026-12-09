@@ -1,10 +1,7 @@
 import type { ViewRow } from "@hx-aioa/protocol";
 import { Sparkline } from "@hx/ui/data";
-import { Item, ItemContent, ItemGroup, ItemMeta, ItemTitle } from "@hx/ui/ui/item";
 import { Switch } from "@hx/ui/ui/switch";
-import { ExternalLink } from "lucide-react";
 import { useContext, useEffect, useState } from "react";
-import { EXTERNAL } from "../../core/constants";
 import { rowOpenable, sparkShape } from "../../core/pview-fmt";
 import { KIT_TEXT, KitActions, KitRow, KitRowGroup, TONE } from "../kit";
 import { ActCtx, ActionButton, TimeText } from "./ctx";
@@ -48,20 +45,11 @@ function Open({ r }: { r: ViewRow }) {
       </div>
       {!!r.detail?.length && <Nodes nodes={r.detail} />}
       {!!r.links?.length && (
-        <ItemGroup size="sm" className="-mx-2">
+        <KitRowGroup empty={false}>
           {r.links.map((l, i) => (
-            <Item key={`${l.url}-${i}`} asChild size="sm">
-              <a href={l.url} {...EXTERNAL} title={l.label}>
-                <ItemContent>
-                  <ItemTitle className="font-normal">{l.label}</ItemTitle>
-                </ItemContent>
-                <ItemMeta>
-                  <ExternalLink className="size-3.5" />
-                </ItemMeta>
-              </a>
-            </Item>
+            <KitRow key={`${l.url}-${i}`} size="sm" title={l.label} href={l.url} external />
           ))}
-        </ItemGroup>
+        </KitRowGroup>
       )}
       {(r.toggle || !!r.actions?.length) && (
         <KitActions>

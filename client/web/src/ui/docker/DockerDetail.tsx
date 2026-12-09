@@ -1,12 +1,11 @@
 import type { DkAction, DkContainer, DkInspect } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@hx/ui/ui/item";
 import { Switch } from "@hx/ui/ui/switch";
 import { Play, RotateCw, Square, SquareTerminal } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { kitToast } from "../kit/feedback";
-import { KitActions, KitLoading, KitQuiet, type KitTab, KitTable, KitTabs, KitConfirm } from "../kit";
+import { KitActions, KitLoading, KitQuiet, KitRow, KitRowGroup, type KitTab, KitTable, KitTabs, KitConfirm } from "../kit";
 import { KIT_BADGE } from "../kit/tone";
 import { ACTION_TEXT, portText, RUNNING, stateText, stateTone, STOP_HINT } from "../../term/docker";
 import { ComposeView } from "./ComposeView";
@@ -104,20 +103,14 @@ export function DockerDetail({ dk, c, workdir, live, onExec, onChanged }: { dk: 
   );
 }
 
+// 一条事实: 名称一行, 值在次行 (等宽, 长的折行不截)
 function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <Item size="sm">
-      <ItemContent>
-        <ItemDescription>{label}</ItemDescription>
-        <ItemTitle className="font-mono font-normal break-all whitespace-normal">{children}</ItemTitle>
-      </ItemContent>
-    </Item>
-  );
+  return <KitRow size="sm" title={label} sub={<span className="font-mono break-all whitespace-normal text-sem-text">{children}</span>} lines={3} />;
 }
 
 function Overview({ c, info }: { c: DkContainer; info: DkInspect | null }) {
   return (
-    <ItemGroup className="-mx-2">
+    <KitRowGroup empty={false}>
       <Fact label="状态">{c.status || stateText(c.state)}</Fact>
       <Fact label="镜像">{c.image}</Fact>
       <Fact label="容器 ID">{c.id.slice(0, 12)}</Fact>
@@ -127,7 +120,7 @@ function Overview({ c, info }: { c: DkContainer; info: DkInspect | null }) {
       {info?.health && <Fact label="健康检查">{info.health}</Fact>}
       {!!info?.networks.length && <Fact label="网络">{info.networks.map((n) => (n.ip ? `${n.name} (${n.ip})` : n.name)).join(", ")}</Fact>}
       {c.project && <Fact label="Compose">{c.service ? `${c.project} / ${c.service}` : c.project}</Fact>}
-    </ItemGroup>
+    </KitRowGroup>
   );
 }
 

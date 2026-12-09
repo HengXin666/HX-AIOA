@@ -150,10 +150,22 @@ fun SenderEditSheet(sid: String, fallbackName: String, dir: ChatDirectory, close
     // 云 Agent 只有一个名字 (#139): 直接改名字; 系统发送者改的是别名, 留空用默认名
     var name by remember { mutableStateOf(if (info?.agent == true) info.name else info?.alias ?: "") }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val pick = rememberAvatarPicker({ error = it }) { bytes ->
-        busy = true
-        error = dir.setSenderAvatar(sid, bytes)
-        busy = false
+    // #535: 选图走 KitImagePicker (1:1 圆形裁剪, WebP 256)
+    val pickImage = com.hengxin.aioa.kit.rememberKitImagePicker()
+    val pick: () -> Unit = {
+        scope.launch {
+            val img = try {
+                pickImage(com.hengxin.aioa.kit.KitPickOptions(com.hengxin.aioa.kit.KitCrop.Avatar)).firstOrNull()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.message ?: "读不了这张图片"
+                null
+            } ?: return@launch
+            busy = true
+            error = dir.setSenderAvatar(sid, img.bytes)
+            busy = false
+        }
     }
     Sheet(close) {
         Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

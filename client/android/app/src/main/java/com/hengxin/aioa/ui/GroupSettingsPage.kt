@@ -35,7 +35,6 @@ import com.hengxin.aioa.ui.chat.RoomApi
 import com.hengxin.aioa.ui.chat.RoomInvite
 import com.hengxin.aioa.ui.chat.RoomMembersPage
 import com.hengxin.aioa.ui.chat.digestLabel
-import com.hengxin.aioa.ui.chat.rememberAvatarPicker
 import com.hengxin.aioa.ui.groupinfo.GiDanger
 import com.hengxin.aioa.ui.groupinfo.GiPage
 import com.hengxin.aioa.ui.groupinfo.GiToggle
@@ -109,12 +108,13 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
     // 上传在应用级作用域里跑 (#125): 离开页面继续, 回来接着看进度; 失败留着裁好的图, 点 "重试" 不用重新选图
     val avatarKey = AvatarUploads.groupKey(group)
     val job = AvatarUploads.jobs[avatarKey]
-    val upload = { bytes: ByteArray -> AvatarUploads.start(context, avatarKey, bytes) { id -> dir.saveAvatar(group, id) } }
-    val pickAvatar = rememberAvatarPicker({ dir.error = it }) { upload(it) }
+    val saveGroup: suspend (String) -> String? = { id -> dir.saveAvatar(group, id) }
+    val upload = { bytes: ByteArray -> AvatarUploads.start(context, avatarKey, bytes, saveGroup) }
+    val onAvatar: (suspend (com.hengxin.aioa.kit.KitPicked) -> Unit)? = if (manage) ({ img -> AvatarUploads.await(context, avatarKey, img.bytes, saveGroup) }) else null
     LaunchedEffect(job?.done, meta?.avatar) { if (job?.done != null && job.done == meta?.avatar) AvatarUploads.clear(avatarKey) }
     val doInvite = { scope.launch { api.invite(group).onSuccess { invite = it }.onFailure { dir.error = it.message } }; Unit }
     GiPage(if (dm) "聊天信息" else "群信息", busy.orEmpty(), onBack) {
-        GroupHead(model, group, meta, job, manage && job?.running != true, pickAvatar, Modifier.padding(top = 14.dp).enter(0))
+        GroupHead(model, group, meta, job, onAvatar, Modifier.padding(top = 14.dp).enter(0))
         job?.error?.let { e ->
             ErrorNote("$AVATAR_FAIL$e", Modifier.padding(top = 8.dp), kind = job.kind ?: ErrKind.guess(e), onRetry = { upload(job.bytes) }, onDismiss = { AvatarUploads.clear(avatarKey) })
         }
