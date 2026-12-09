@@ -6,8 +6,9 @@ import { useUser } from "../../app/hooks";
 import { link } from "../../app/router";
 import { loadProfile } from "../../core/account";
 import { LOCALE } from "../../core/constants";
+import { saveFace } from "../../core/face-save";
+import { PersonAvatarEdit, PersonAvatar } from "../people/PersonAvatar";
 import { KitEntityHead, KIT_ENTITY_FACE, KitLoading } from "../kit";
-import { PersonAvatar } from "../people/PersonAvatar";
 import { errText, Group, Row } from "./parts";
 
 const ROLE: Record<string, string> = { owner: "主人", admin: "管理员", member: "成员" };
@@ -30,7 +31,7 @@ export default function Profile({ arg }: { owner: boolean; arg?: string }) {
     <>
       <KitEntityHead
         size="page"
-        avatar={<PersonAvatar uid={p.user.id} avatar={p.user.avatar} name={p.user.display} size={KIT_ENTITY_FACE.page} />}
+        avatar={<PersonAvatarEdit uid={p.user.id} avatar={p.user.id === me?.id ? undefined : p.user.avatar} name={p.user.display} size={KIT_ENTITY_FACE.page} onSave={p.user.id === me?.id ? (img) => saveFace({ kind: "account" }, img) : undefined} />}
         name={p.user.display}
         sub={`@${p.user.name}`}
         action={<Badge variant="secondary">{ROLE[p.user.role] ?? p.user.role}</Badge>}

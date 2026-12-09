@@ -1,4 +1,4 @@
-// 图片查看器的缩放换算 (对照安卓 CaImageViewer 的 zoomAround): 纯函数, 自测见 zoom.check.ts
+// KitImageViewer 的缩放换算 (对照安卓 KitImageViewer 的 zoomAround): 纯函数, 自测见 zoom.check.ts
 export const ZOOM_MAX = 5;
 export const ZOOM_DOUBLE = 2.5;
 export const ZOOM_STEP = 1.25;

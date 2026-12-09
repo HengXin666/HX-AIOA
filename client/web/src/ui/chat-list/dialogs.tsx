@@ -1,4 +1,3 @@
-import type { DomainView } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { Input } from "@hx/ui/ui/input";
@@ -11,12 +10,10 @@ import { chats, titleOf } from "../../core/chats";
 import { addTag, createGroup, deleteGroup, dropTag, joinGroup, leaveGroup, renameTag, useChatOrg } from "../../core/chat-org";
 import { findProject, projects } from "../../core/projects";
 import { KitConfirm, KitInlineEdit, KitNameDialog } from "../kit";
-import { domainFaceTarget, PlaceIconPicker } from "../shell/PlaceFace";
 
 // 消息列表上弹出的对话框 (对照安卓 ChatListSheets.kt): 新建群 (建在当前项目, 可带域) / 标签, 加入群, 重命名, 删除群, 退出群, 管理标签; 域在项目设置里管
 export type ListDialog =
   | { kind: "newGroup"; domain?: string }
-  | { kind: "domainFace"; domain: DomainView }
   | { kind: "newTag"; channel?: string }
   | { kind: "join" }
   | { kind: "rename"; channel: string }
@@ -60,10 +57,6 @@ export function ListDialogs({ d, active, close }: { d: ListDialog | null; active
           }}
         />
       );
-    }
-    case "domainFace": {
-      const { current } = projects.snapshot();
-      return <PlaceIconPicker target={domainFaceTarget({ id: current }, d.domain)} onClose={close} />;
     }
     case "newTag":
       return <KitNameDialog open title="新建标签" placeholder="例如 工作" description="一个会话可以打多个标签, 列表顶部按标签筛选。" onClose={close} onSubmit={(n) => must(addTag(n, d.channel))} />;

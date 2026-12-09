@@ -18,6 +18,7 @@ import InfoPage from "../chat/info/InfoPage";
 import { parseInfo } from "../chat/info/model";
 import { installUploadMock, mockFileCreate } from "./upload-mock";
 import { sendersRoute } from "../chat/senders-mock";
+import { KitImagePicker } from "../kit/image-picker";
 
 // 只在 vite dev 且地址带 ?chatmock 时由 main.tsx 加载: 不登录, 用内存假数据看群聊页 (截图自检, 与 ?camock 的云 Agent 对话对照), 生产包里剔除
 // 场景 (#351): 外接机器人回帖 (外接标记), 人引用机器人, 页头 "在听" 与 "在读", 状态行 "处理中"; 加 &join 时本群在未加入的项目里 (输入框 "发言即加入")
@@ -241,6 +242,7 @@ export default function ChatHarness() {
   }, []);
   return (
     <TooltipProvider>
+    <KitImagePicker>
     <div className="flex h-dvh w-full">
       <div className="flex min-w-0 flex-1 flex-col">{ready && (INFO ? <InfoPage channel={CH} page={INFO.page} /> : <Conversation channel={CH} narrow={false} pane={RAIL} onPane={() => undefined} />)}</div>
       {ready && RAIL && !INFO && <InspectorPane channel={CH} onClose={() => undefined} />}
@@ -251,6 +253,7 @@ export default function ChatHarness() {
       )}
       <Toaster />
     </div>
+    </KitImagePicker>
     </TooltipProvider>
   );
 }

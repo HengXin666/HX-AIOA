@@ -23,7 +23,6 @@ const SCOPES: { dir: string; ext: RegExp; face: RegExp; bold: RegExp; skip: RegE
 
 // 不是资料头的同形写法 (横幅, 列表行) 也登记在这里, 写明原因。迁移中 #535: 这些文件里的资料头等头像更换件 (image 模式, hxoa/oa_1-535-spec) 落地后再迁; 迁完删掉对应行
 const ALLOW: Record<string, string> = {
-  "client/web/src/ui/chat/SenderEdit.tsx": "迁移中 #535: 发送者 名字与头像 对话框, 头像更换归 image 模式",
   "client/android/app/src/main/java/com/hengxin/aioa/ui/MessageBanner.kt": "不是资料头: 新消息横幅 (群头像 + 群名 + 摘要)",
   "client/android/app/src/main/java/com/hengxin/aioa/ui/chat/Senders.kt": "迁移中 #535: 发送者 名字与头像 抽屉, 头像更换归 image 模式",
   "client/android/app/src/main/java/com/hengxin/aioa/ui/cloudagent/CaAccountInfo.kt": "迁移中 #535: 云 Agent 账号详情头, 头像选择归 image 模式",

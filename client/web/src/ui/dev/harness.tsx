@@ -4,6 +4,7 @@ import { Toaster } from "@hx/ui/ui/sonner";
 import { lazy, Suspense, useEffect, useMemo, type ComponentType } from "react";
 import { refresh } from "../../core/auth";
 import { STORAGE_REFRESH } from "../../core/constants";
+import { KitImagePicker } from "../kit/image-picker";
 
 // 只在 vite dev 由 main.tsx 加载: ?mock=<名> 打开 ui/**/<名>.harness.tsx 的默认导出 (不登录, 假数据, 截图自检), 生产包里剔除。
 // 加截图入口只加 harness 文件, 不改 main.tsx; &theme=light 看浅色, 默认暗色 ink。
@@ -60,7 +61,7 @@ export default function Harness() {
   }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <>
+    <KitImagePicker>
       {Page ? (
         <Suspense fallback={null}>
           <Page />
@@ -76,6 +77,6 @@ export default function Harness() {
         </div>
       )}
       <Toaster />
-    </>
+    </KitImagePicker>
   );
 }

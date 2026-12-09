@@ -6,7 +6,8 @@ import { nav } from "../../../app/router";
 import { chats, titleOf } from "../../../core/chats";
 import { CLOUD_AGENT_LABEL } from "../../../core/constants";
 import { useChatBots } from "../../../core/ctx";
-import { KitAvatar, KitBlock, KitRow, KitLoading, KitEntityHead, KIT_ENTITY_FACE } from "../../kit";
+import { saveFace } from "../../../core/face-save";
+import { KitAvatarEdit, KitBlock, KitAvatar, KitRow, KitLoading, KitEntityHead, KIT_ENTITY_FACE } from "../../kit";
 import { PersonAvatar } from "../../people/PersonAvatar";
 import { PageHeader } from "../../kit/Panes";
 import { SettingsGroup } from "../../project/parts";
@@ -15,7 +16,6 @@ import { NotifyRow } from "../NotifyRow";
 import { usePlaceLine } from "../ProfileParts";
 import { AddMenu } from "../connect/AddMenu";
 import { AgentsPage, ExtPage } from "./agents";
-import { GroupAvatar } from "./avatar";
 import { FilesPage, useGroupFiles } from "./files";
 import { SearchPage } from "./search";
 import { MailPrefsPage } from "../mail/MailPrefsPage";
@@ -32,9 +32,13 @@ function Hero({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
   const ch = meta.channel;
   const line = [who.dm ? "单聊" : isGroupId(ch) ? `群号 ${ch}` : ch, place].filter(Boolean).join(" · ");
   const avatar = (
-    <GroupAvatar channel={ch} edit={canEditProfile(who) && who.room}>
-      <KitAvatar face={{ kind: "chat", channel: meta.channel, photo: meta.avatar }} name={titleOf(meta)} size={KIT_ENTITY_FACE.page} />
-    </GroupAvatar>
+    <KitAvatarEdit
+      face={{ kind: "chat", channel: meta.channel, photo: meta.avatar }}
+      name={titleOf(meta)}
+      label="群头像"
+      size={KIT_ENTITY_FACE.page}
+      onSave={canEditProfile(who) && who.room ? (img) => saveFace({ kind: "group", channel: ch }, img) : undefined}
+    />
   );
   return <KitEntityHead size="page" avatar={avatar} name={titleOf(meta)} sub={line} />;
 }

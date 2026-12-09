@@ -1,15 +1,16 @@
 import type { Me } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Input } from "@hx/ui/ui/input";
-import { Camera, LogOut } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { LogOut } from "lucide-react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useUser } from "../../app/hooks";
 import { logout } from "../../core/auth";
-import { changePassword, dropDevice, loadMe, patchMe, uploadAvatar } from "../../core/account";
+import { changePassword, dropDevice, loadMe, patchMe } from "../../core/account";
+import { saveFace } from "../../core/face-save";
 import { LOCALE } from "../../core/constants";
 import { shortTime } from "../ChatList";
-import { PersonAvatar } from "../people/PersonAvatar";
+import { PersonAvatarEdit } from "../people/PersonAvatar";
 import { errText, Group, Row } from "./parts";
 import { KitLoading, KitConfirm } from "../kit";
 
@@ -62,33 +63,12 @@ export default function Account() {
 function Profile() {
   const user = useUser()!;
   const [name, setName] = useState(user.display);
-  const [busy, setBusy] = useState(false);
-  const file = useRef<HTMLInputElement>(null);
   useEffect(() => setName(user.display), [user.display]);
-  const pick = async (f: File | undefined) => {
-    if (!f) return;
-    setBusy(true);
-    try {
-      await patchMe({ avatar: await uploadAvatar(f) });
-      toast.success("头像已更新");
-    } catch (e) {
-      toast.error(errText(e));
-    } finally {
-      setBusy(false);
-      if (file.current) file.current.value = "";
-    }
-  };
   const save = () => void patchMe({ display: name.trim() }).then(() => toast.success("已保存"), (e) => toast.error(errText(e)));
   return (
     <Group title="资料">
       <div className="flex items-center gap-3">
-        <button type="button" disabled={busy} onClick={() => file.current?.click()} className="group relative rounded-full" aria-label="换头像">
-          <PersonAvatar uid={user.id} name={user.display} size="lg" />
-          <span className="absolute inset-0 flex items-center justify-center rounded-full bg-black/40 text-white opacity-0 group-hover:opacity-100 [&_svg]:size-4">
-            <Camera />
-          </span>
-        </button>
-        <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={(e) => void pick(e.target.files?.[0])} />
+        <PersonAvatarEdit uid={user.id} name={user.display} size="lg" label="我的头像" onSave={(img) => saveFace({ kind: "account" }, img)} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm text-muted-foreground">@{user.name}</p>
           <div className="mt-1 flex gap-2">

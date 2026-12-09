@@ -9,6 +9,8 @@ import { tagsOf, toggleTag, useChatOrg } from "../../core/chat-org";
 import { useNotifyAll, type NotifyView } from "../../core/notify";
 import { shortTime } from "../ChatList";
 import { KitAvatar, KitInlineEdit, useKitMenu, type KitMenuItem } from "../kit";
+import { projects } from "../../core/projects";
+import { useChangeFace } from "../shell/change-face";
 import { DomainFace } from "../shell/PlaceFace";
 import type { ListDialog } from "./dialogs";
 import { NotifyIcon, notifyItem } from "./notify-menu";
@@ -124,6 +126,7 @@ const unreadOf = (rows: readonly ChatMeta[], nv: NotifyView, muted: boolean) =>
 
 /** 域一行 (项目里的分组): 点开就地列出其下的群; 右键出域的提醒三态 (作用于跟随它的群) 与 "在此域新建群"。 */
 export function DomainRow({ domain, rows, expanded, toggle, children, ctx }: { domain: DomainView; rows: readonly ChatMeta[]; expanded: boolean; toggle: () => void; children: ReactNode; ctx: RowCtx }) {
+  const changeFace = useChangeFace();
   const menu = useKitMenu("w-52");
   const all = useNotifyAll();
   const mode = effectiveNotify(undefined, domain.notify, all);
@@ -133,7 +136,7 @@ export function DomainRow({ domain, rows, expanded, toggle, children, ctx }: { d
   const domainItems = (): KitMenuItem[] => [
     { ...notifyItem(domainTarget(domain.id), domain.notify, mode), hidden: !ctx.joined },
     { label: "在此域新建群", icon: MessageSquarePlus, hidden: !ctx.manage, onSelect: () => ctx.onDialog({ kind: "newGroup", domain: domain.id }) },
-    { label: "换头像", icon: ImagePlus, hidden: !ctx.manage, onSelect: () => ctx.onDialog({ kind: "domainFace", domain }) },
+    { label: "更换头像", icon: ImagePlus, hidden: !ctx.manage, onSelect: () => changeFace({ kind: "domain", project: projects.snapshot().current, id: domain.id }) },
   ];
   return (
     <li className="relative" data-domain={domain.id}>

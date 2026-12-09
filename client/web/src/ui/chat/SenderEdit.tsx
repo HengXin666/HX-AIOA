@@ -7,8 +7,8 @@ import { toast } from "sonner";
 import { useFaces } from "../../app/hooks";
 import { faces } from "../../core/faces";
 import { brandOf } from "../../agentgui/brands";
-import { KitAvatar } from "../kit";
-import { AvatarEdit } from "./AvatarEdit";
+import { saveFace } from "../../core/face-save";
+import { KitAvatar, KitAvatarEdit, type Face } from "../kit";
 
 // 主人改发送者的名字与头像 (#416, 对照安卓 Senders.kt SenderEditSheet): 云 Agent 只有一个名字 (#139), 直接改; 系统发送者改的是别名, 留空用默认名
 const NAME_MAX = 32;
@@ -21,9 +21,11 @@ export const senderName = (s: SenderMeta) => s.alias ?? s.name;
 export const hasFace = (s: SenderMeta) => Boolean(s.avatar) || (Boolean(s.agent) && brandOf(agentKey(s)) !== null);
 const agentKey = (s: SenderMeta) => `${senderName(s)} ${s.name} ${s.sid}`;
 
+const senderFace = (s: SenderMeta): Face => (s.agent ? { kind: "agent", brand: agentKey(s), photo: s.avatar } : { kind: "other", photo: s.avatar });
+
 export function SenderFace({ s, size }: { s: SenderMeta; size: number }) {
   if (!hasFace(s)) return null;
-  return <KitAvatar face={s.agent ? { kind: "agent", brand: agentKey(s), photo: s.avatar } : { kind: "other", photo: s.avatar }} name={senderName(s)} size={size} />;
+  return <KitAvatar face={senderFace(s)} name={senderName(s)} size={size} />;
 }
 
 export function SenderEditDialog({ sid, onClose }: { sid: string | null; onClose: () => void }) {
@@ -71,9 +73,10 @@ export function SenderEditDialog({ sid, onClose }: { sid: string | null; onClose
         ) : (
           <div className="flex flex-col gap-3">
             <div className="flex items-center gap-3">
-              <AvatarEdit label={hasFace(s) ? "换头像" : "设置头像"} hint={!hasFace(s)} desc="拖动与缩放选好范围, 所有群里这个发送者都换成新头像。" onSaved={(id) => run(faces.patchSender(s.sid, { avatar: id }), "头像已更新")}>
-                {hasFace(s) ? <SenderFace s={s} size={FACE_PX} /> : <span className="block size-12 rounded-full border border-dashed border-border" />}
-              </AvatarEdit>
+              <KitAvatarEdit face={senderFace(s)} name={senderName(s)} label="发送者头像" size={FACE_PX} onSave={async (img) => {
+                await saveFace({ kind: "sender", sid: s.sid }, img);
+                toast.success("头像已更新");
+              }} />
               <div className="min-w-0">
                 <p className="truncate text-base font-semibold text-foreground">{senderName(s)}</p>
                 <p className="truncate text-xs text-muted-foreground">{s.alias ? `${s.sid} · 默认名 ${s.name}` : s.sid}</p>

@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { STORAGE_REFRESH } from "../../core/constants";
 import { STORAGE_CA_ACCOUNT } from "./constants";
 import { CloudAgentSpace } from "./CloudAgentSpace";
+import { KitImagePicker } from "../kit/image-picker";
 
 // 只在 vite dev 且地址带 ?camock 时由 main.tsx 加载: 不登录, 用内存假数据看云 Agent 整页 (截图自检用), 生产包里剔除
 const NOW = Date.now();
@@ -168,9 +169,11 @@ export default function CloudAgentHarness() {
     // setMode / setAccent 每次换状态都是新函数, 放进依赖会无限重设主题
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className="flex h-dvh w-full">
-      <CloudAgentSpace space={SPACE} />
-      <Toaster />
-    </div>
+    <KitImagePicker>
+      <div className="flex h-dvh w-full">
+        <CloudAgentSpace space={SPACE} />
+        <Toaster />
+      </div>
+    </KitImagePicker>
   );
 }

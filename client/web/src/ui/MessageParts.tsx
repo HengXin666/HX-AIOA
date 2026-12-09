@@ -1,15 +1,15 @@
 import { BUNDLE_VIA_DEPTH, isCloudMediaHubUrl, type BundleInfo, type FileRef } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@hx/ui/ui/dialog";
-import { File as FileIcon, Layers, Maximize2 } from "lucide-react";
+import { Download, ExternalLink, File as FileIcon, Layers, Maximize2 } from "lucide-react";
 import { createContext, lazy, Suspense, useContext, useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import { fileUrl, openFile } from "../core/files";
 import { MEDIA_GONE, openHubMedia, useMediaSrc } from "../core/hubmedia";
 import { EXTERNAL } from "../core/constants";
+import { KitImageViewer } from "./kit";
 
 const BundleView = lazy(() => import("./chat/BundleView"));
-const ImageViewer = lazy(() => import("./cloudagent/ImageViewer").then((m) => ({ default: m.ImageViewer })));
 
 const URL_RE = /(https?:\/\/[^\s<>"']+)/g;
 export const MENTION_RE = /(@[^\s@,.!?，。!?]+)/g;
@@ -66,6 +66,8 @@ export const ChatImages = createContext<FileRef[]>([]);
 
 export const isImage = (f: FileRef) => f.mime.startsWith("image/");
 
+const shown = (src: string | null | false): string | null | undefined => (src === false ? null : src || undefined);
+
 function GalleryViewer({ start, onClose }: { start: FileRef; onClose: () => void }) {
   const list = useContext(ChatImages);
   const all = list.some((f) => f.id === start.id) ? list : [start];
@@ -79,8 +81,25 @@ function GalleryViewer({ start, onClose }: { start: FileRef; onClose: () => void
       live = false;
     };
   }, [cur.id]);
-  const go = (step: -1 | 1) => setAt((i) => Math.max(0, Math.min(all.length - 1, i + step)));
-  return <ImageViewer url={url?.id === cur.id ? url.url : undefined} name={cur.name} onClose={onClose} pager={{ index: at, total: all.length, go }} />;
+  const src = shown(useMediaSrc(url?.id === cur.id ? url.url : undefined));
+  return (
+    <KitImageViewer
+      open
+      images={all.map((f) => ({ src: f.id === cur.id ? src : undefined, alt: f.name }))}
+      index={at}
+      onIndex={setAt}
+      onClose={onClose}
+      gone={MEDIA_GONE}
+      actions={[{ label: "保存", icon: <Download />, onSelect: (i) => open(all[i]!) }]}
+    />
+  );
+}
+
+/** 按地址看大图 (云 Agent 图片): Hub 代理地址带凭证取成 blob; 底部可新标签页打开原图。 */
+export function MediaViewer({ url, name, onClose }: { url: string; name: string; onClose: () => void }) {
+  const src = shown(useMediaSrc(url));
+  const tab = () => (isCloudMediaHubUrl(url) ? void openHubMedia(url).catch((err: Error) => toast.error(err.message)) : void window.open(url, "_blank", "noopener"));
+  return <KitImageViewer open images={[{ src, alt: name }]} onClose={onClose} gone={MEDIA_GONE} actions={[{ label: "新标签页打开", icon: <ExternalLink />, onSelect: tab }]} />;
 }
 
 export function sizeText(n: number): string {
