@@ -4,7 +4,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@hx/ui/ui/input";
 import { ItemGroup } from "@hx/ui/ui/item";
 import { useEffect, useMemo, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { projects, useProjects } from "../../core/projects";
 import { KitNotice } from "../kit";
 import { ACCESS_CHOICES, cleanName, createHint, creatableWorkspaces, defaultWorkspace, type Choice } from "./admin-model";
@@ -43,7 +43,7 @@ export function NewProject({ open, onOpenChange, workspace }: { open: boolean; o
       const p = await createProject(picked.id, value, access);
       if (p?.status === "pending") return setWaiting(p);
       if (p) projects.enter(p.id);
-      toast.success(`已新建项目 ${value}`);
+      kitToast.success(`已新建项目 ${value}`);
       onOpenChange(false);
     } catch (e) {
       setErr(errText(e));

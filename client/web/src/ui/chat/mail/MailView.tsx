@@ -4,7 +4,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Input } from "@hx/ui/ui/input";
 import { CheckCheck, ChevronDown, Copy, Filter, KeyRound, Mail as MailIcon, MailCheck, MailOpen, Search, Send, Trash2, X, type LucideIcon } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
+import { kitCopy, kitToast } from "../../kit/feedback";
 import type { Layout } from "../../../app/hooks";
 import { nav } from "../../../app/router";
 import { chats, type Message } from "../../../core/chats";
@@ -83,7 +83,7 @@ export default function MailView({ channel, layout }: { channel: string; layout:
       const code = otpOf(ev);
       if (code) {
         setOtp((old) => (!old || ev.ts >= old.ts ? ev : old));
-        toast(`新验证码 ${code}`, { action: { label: "复制", onClick: () => void navigator.clipboard.writeText(code) } });
+        kitToast(`新验证码 ${code}`, { action: { label: "复制", onClick: () => void kitCopy(code, "验证码已复制") } });
       }
       if (!plain) return;
       setItems((old) => (old ? [ev, ...old.filter((m) => m.id !== ev.id)] : old));
@@ -101,7 +101,7 @@ export default function MailView({ channel, layout }: { channel: string; layout:
   const allRead = () => {
     markAllMailSeen();
     setTick((n) => n + 1);
-    toast.success("全部标为已读");
+    kitToast.success("全部标为已读");
   };
 
   const narrow = layout === "narrow";
@@ -191,7 +191,7 @@ export default function MailView({ channel, layout }: { channel: string; layout:
   );
   const dialogs = (
     <>
-      {fwd && <PickChat onPick={(c) => void mailForward(fwd.id, c).then(() => toast.success("已转进群")).catch((e: Error) => toast.error(e.message))} onClose={() => setFwd(null)} />}
+      {fwd && <PickChat onPick={(c) => void mailForward(fwd.id, c).then(() => kitToast.success("已转进群")).catch((e: Error) => kitToast.error(e.message))} onClose={() => setFwd(null)} />}
       {del && (
         <KitConfirm
           open
@@ -359,7 +359,7 @@ function Row({ m, active, onOpen, act }: { m: Message; active: boolean; onOpen: 
                 title="复制验证码"
                 onClick={(e) => {
                   e.stopPropagation();
-                  void navigator.clipboard.writeText(code).then(() => toast.success("验证码已复制"));
+                  void kitCopy(code, "验证码已复制");
                 }}
                 className="flex shrink-0 items-center gap-1 rounded-md border border-border px-1.5 py-px font-mono text-foreground hover:bg-background"
               >

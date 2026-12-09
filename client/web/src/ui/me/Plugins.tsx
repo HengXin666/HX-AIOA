@@ -3,7 +3,7 @@ import { Skeleton } from "@hx/ui/ui/skeleton";
 import { Switch } from "@hx/ui/ui/switch";
 import { Globe } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import * as plugins from "../../core/plugins";
 import { Detail } from "./plugins/Detail";
 import { Sources } from "./plugins/Sources";
@@ -70,7 +70,7 @@ export default function Plugins() {
               onCheckedChange={(on) =>
                 void plugins.setDevMode(on).then(
                   () => (setDev(on), bump()),
-                  (e) => toast.error(errText(e)),
+                  (e) => kitToast.error(errText(e)),
                 )
               }
             />

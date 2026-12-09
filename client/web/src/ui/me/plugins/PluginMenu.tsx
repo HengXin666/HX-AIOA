@@ -11,7 +11,7 @@ import {
   ShieldOff,
 } from "lucide-react";
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../kit/feedback";
 import { nav } from "../../../app/router";
 import * as plugins from "../../../core/plugins";
 import { useSpaces } from "../../../core/spaces";
@@ -72,11 +72,11 @@ export function usePluginMenu({
   const run = (fn: () => Promise<unknown>, done?: string) =>
     fn().then(
       () => {
-        if (done) toast.success(done);
+        if (done) kitToast.success(done);
         onChanged();
         bump();
       },
-      (e) => toast.error(errText(e)),
+      (e) => kitToast.error(errText(e)),
     );
 
   const items = (p: plugins.PluginItem): KitMenuItem[] => {
@@ -106,7 +106,7 @@ export function usePluginMenu({
         const go = () => plugins.allow(id, d.digest);
         if (!d.risky.length) return void run(go, `已放行 ${p.name}`);
         setAsk({ title: `放行 ${p.name}?`, description: riskyText(d.risky), label: "放行", danger: true, run: go });
-      }, (e) => toast.error(errText(e)));
+      }, (e) => kitToast.error(errText(e)));
     const setTrustTo = (on: boolean, major: boolean) =>
       void run(() => plugins.setTrust(id, on, major));
     return [
@@ -133,7 +133,7 @@ export function usePluginMenu({
         onSelect: () =>
           void run(async () => {
             const r = await plugins.setDefaultOn(id, !allowed?.defaultOn);
-            toast.success(r.defaultOn ? `已打开默认启用, 给 ${r.applied} 个成员启用了` : "已关闭默认启用, 已启用的保持不变");
+            kitToast.success(r.defaultOn ? `已打开默认启用, 给 ${r.applied} 个成员启用了` : "已关闭默认启用, 已启用的保持不变");
           }),
       },
       SEP,

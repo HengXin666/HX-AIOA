@@ -4,7 +4,7 @@ import { Input } from "@hx/ui/ui/input";
 import { Label } from "@hx/ui/ui/label";
 import { Switch } from "@hx/ui/ui/switch";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { useUser } from "../../app/hooks";
 import { link } from "../../app/router";
 import { bindGithub, loadGithubBinding, setGithubShow, unbindGithub } from "../../core/account";
@@ -20,15 +20,15 @@ export default function GithubBind({ owner }: { owner: boolean }) {
   const [b, setB] = useState<GithubBinding | null>(null);
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => void loadGithubBinding().then(setB, (e) => toast.error(errText(e))), []);
+  useEffect(() => void loadGithubBinding().then(setB, (e) => kitToast.error(errText(e))), []);
   const run = async (p: Promise<GithubBinding>, done: string) => {
     setBusy(true);
     try {
       setB(await p);
       setToken("");
-      toast.success(done);
+      kitToast.success(done);
     } catch (e) {
-      toast.error(errText(e));
+      kitToast.error(errText(e));
     } finally {
       setBusy(false);
     }

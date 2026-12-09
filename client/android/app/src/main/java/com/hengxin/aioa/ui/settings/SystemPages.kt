@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.kitToast
 import android.annotation.SuppressLint
 import android.content.Context
 import androidx.compose.runtime.Composable
@@ -52,7 +52,7 @@ fun NotifyPage(actions: SystemActions, notify: NotifyState, onBack: (() -> Unit)
 @SuppressLint("MissingPermission")
 private fun postTest(context: Context) {
     if (!notificationsOn(context)) {
-        Capsule.show("通知权限未开启, 请先进入渠道设置打开。", long = true)
+        kitToast("通知权限未开启, 请先进入渠道设置打开。", long = true)
         return
     }
     val notification = NotifyKit.builder(context, Constants.CHANNEL_MESSAGE, R.drawable.ic_stat_message)

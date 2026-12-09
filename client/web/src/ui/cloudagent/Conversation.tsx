@@ -11,7 +11,7 @@ import { Button } from "@hx/ui/ui/button";
 import { convoEmpty } from "./ConvoEmpty";
 import { Copy, Info } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
+import { kitCopy, kitToast } from "../kit/feedback";
 import { landed, mergeLocal, settled, upsertEvent, withLive, workingBubble, type Acct, type Failed, type Stopped, type Streaming, type Waiting } from "./convo";
 import { useUser, useVisible } from "../../app/hooks";
 import { forwardText } from "../../core/msg-actions";
@@ -404,10 +404,7 @@ export function Conversation({
   );
   const picked = rows.filter((r) => selected?.has(r.id));
   const copyPicked = () =>
-    void navigator.clipboard.writeText(picked.map((r) => `${r.mine ? myName : account.name}: ${r.text}`).join("\n\n")).then(() => {
-      toast.success("已复制");
-      setSelected(null);
-    });
+    void kitCopy(picked.map((r) => `${r.mine ? myName : account.name}: ${r.text}`).join("\n\n")).then((ok) => ok && setSelected(null));
   const row = (r: CaRow, head = r.head) => (
     <CaMessageRow
       key={r.id}

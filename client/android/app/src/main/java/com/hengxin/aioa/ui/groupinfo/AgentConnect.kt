@@ -1,10 +1,8 @@
 package com.hengxin.aioa.ui.groupinfo
 
-import android.content.ClipData
-import android.content.ClipDescription
-import android.content.ClipboardManager
+import com.hengxin.aioa.ui.clipWrite
+import com.hengxin.aioa.kit.KitCopy
 import android.content.Context
-import android.os.PersistableBundle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -26,8 +24,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewModelScope
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Capsule
-import com.hengxin.aioa.kit.CodeBlock
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonVariant
@@ -72,7 +68,6 @@ object AgentJoins {
 private enum class Step(val title: String) { PICK("接入 Agent"), LINE("把这句话发给它"), DONE("接入成功") }
 private val FAMILIES = listOf(AgentFamily.CLOUD, AgentFamily.LOCAL)
 private val FAMILY_ICON = mapOf(AgentFamily.CLOUD to "cloud", AgentFamily.LOCAL to "laptop")
-private const val CLIP_LABEL = "接入 Agent"
 
 // 生成过的一句话: ref 是外接令牌 id 或群密钥 keyId, 与 agent_joined 帧对上; 没复制过的关页时收回
 private class Cred(val kind: AgentKind, val ref: String, val line: String) {
@@ -136,8 +131,7 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
                 val cred = creds[kind]
                 when {
                     cred != null -> {
-                        CodeBlock(cred.line, lineNumbers = false, wrap = true)
-                        KitActions(listOf(KitButton("复制", KitTone.Primary, icon = "copy") { done -> copySecret(context, cred.line); cred.copied = true; done() }))
+                        KitCopy(cred.line, field = true, multiline = true, label = "复制", write = { clipWrite(context, it, sensitive = true) }, onCopied = { cred.copied = true })
                     }
                     err != null -> KitNotice(err!!, KitTone.Danger)
                     else -> Spinner()
@@ -172,10 +166,3 @@ private suspend fun issue(model: ChatModel, api: CtxApi, group: String, kind: Ag
         }
     }
 
-// 一句话里带凭据: 复制时标为敏感内容, 剪贴板预览不显示
-private fun copySecret(context: Context, text: String) {
-    val clip = ClipData.newPlainText(CLIP_LABEL, text)
-    clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
-    context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
-    Capsule.show("已复制")
-}

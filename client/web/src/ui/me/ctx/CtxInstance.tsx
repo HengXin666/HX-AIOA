@@ -5,7 +5,7 @@ import { Input } from "@hx/ui/ui/input";
 import { Switch } from "@hx/ui/ui/switch";
 import { SlidersHorizontal } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../kit/feedback";
 import { api } from "../../../core/auth";
 import { KitBlock } from "../../kit";
 import { errText } from "../parts";
@@ -39,13 +39,13 @@ export function useInstance(owner: boolean): InstanceApi {
     setInst((x) => (x ? { ...x, prefix } : x));
     void patch({ [CTX_SETTING_ISSUER_PREFIX]: prefix }).catch((e) => {
       setInst(prev);
-      toast.error(errText(e));
+      kitToast.error(errText(e));
     });
   };
   const setTtl = (ttl: number) =>
     patch({ [CTX_SETTING_TTL]: ttl }).then(
       () => (setInst((x) => (x ? { ...x, ttl } : x)), true),
-      (e) => (toast.error(errText(e)), false),
+      (e) => (kitToast.error(errText(e)), false),
     );
   return { inst, setPrefix, setTtl };
 }

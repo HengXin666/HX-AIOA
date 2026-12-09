@@ -11,7 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.kitToast
 import com.hengxin.aioa.kit.CheckItem
 import com.hengxin.aioa.kit.KitNotice
 import com.hengxin.aioa.kit.KitTone
@@ -46,7 +46,7 @@ fun NewProjectDialog(chat: ChatModel, close: () -> Unit) {
         true, NEW_PROJECT_TITLE, "", { name ->
             ProjectApi.create(context, ws.id, name, access).orThrow()
             chat.projects.refresh()
-            Capsule.show(if (approval) "已提交, 等管理员审批" else "已建好 $name")
+            kitToast(if (approval) "已提交, 等管理员审批" else "已建好 $name")
         }, close, label = "项目名称", placeholder = "例如 AI开发", confirmLabel = if (approval) "提交审批" else "新建",
     ) {
         MenuRow("工作区", ws.name) { done ->

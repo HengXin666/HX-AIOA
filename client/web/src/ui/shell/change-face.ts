@@ -1,4 +1,4 @@
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { saveFace, type FaceTarget } from "../../core/face-save";
 import { useKitImagePicker } from "../kit";
 
@@ -12,10 +12,10 @@ export function useChangeFace(): (target: FaceTarget) => void {
         if (!img) return;
         try {
           await saveFace(target, img);
-          toast.success("头像已更新");
+          kitToast.success("头像已更新");
         } finally {
           URL.revokeObjectURL(img.preview);
         }
       })
-      .catch((e: unknown) => toast.error(`没换成: ${e instanceof Error ? e.message : String(e)}`));
+      .catch((e: unknown) => kitToast.error(`没换成: ${e instanceof Error ? e.message : String(e)}`));
 }

@@ -1,8 +1,6 @@
 package com.hengxin.aioa.ui
 
 import com.hengxin.aioa.kit.KitRowGroup
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +19,6 @@ import com.hengxin.aioa.Constants
 import com.hengxin.aioa.browser.Browser
 import com.hengxin.aioa.config.ConfigStore
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Capsule
 import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.CodeBlock
 import com.hengxin.aioa.kit.GlassBox
@@ -142,6 +139,5 @@ private fun withKey(url: String, key: String): String =
     if (url.isEmpty()) "" else "$url?${Constants.QUERY_KEY}=${Uri.encode(key)}"
 
 private fun copy(context: Context, value: String) {
-    context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(COPY, value))
-    Capsule.show("已复制")
+    clipCopy(context, value)
 }

@@ -14,7 +14,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { useEffect, useState, type DragEvent } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import * as drive from "../../core/drive";
 import { sizeText } from "../MessageParts";
 import { KitNameDialog } from "../kit";
@@ -180,7 +180,7 @@ export default function DriveView({
   const clear = () => setSel(new Set());
   const removeMany = async () => {
     for (const n of picked) await drive.remove(n.id).catch(err);
-    toast.success(`已把 ${picked.length} 项移到回收站`);
+    kitToast.success(`已把 ${picked.length} 项移到回收站`);
     clear();
   };
   const menu = (n: DriveNode) => (
@@ -316,7 +316,7 @@ export default function DriveView({
             view={view}
             pickView={pickView}
             setDialog={setDialog}
-            onUpload={readOnly ? () => toast.error("只读授权, 不能上传") : upload}
+            onUpload={readOnly ? () => kitToast.error("只读授权, 不能上传") : upload}
             readOnly={readOnly}
             onRefresh={() => load(true)}
             onRemove={() => void removeMany()}

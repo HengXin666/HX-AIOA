@@ -4,7 +4,7 @@ import { Switch } from "@hx/ui/ui/switch";
 import { Textarea } from "@hx/ui/ui/textarea";
 import type { PluginSettingItem } from "@hx-aioa/protocol";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../kit/feedback";
 import { saveSettings, settingsOf } from "../../../core/plugin-ext";
 import { errText, Group } from "../parts";
 
@@ -44,9 +44,9 @@ export function PluginSettings({ id }: { id: string }) {
       const values = Object.fromEntries(items.filter((i) => i.id in draft).map((i) => [i.id, i.type === "boolean" ? draft[i.id] : parse(i, String(draft[i.id]))]));
       setItems((await saveSettings(id, values)).items);
       setDraft({});
-      toast.success("设置已保存");
+      kitToast.success("设置已保存");
     } catch (e) {
-      toast.error(errText(e));
+      kitToast.error(errText(e));
     } finally {
       setBusy(false);
     }

@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui
 
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.kitToast
 import com.hengxin.aioa.kit.Sheet
 import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
@@ -135,7 +135,7 @@ private fun ColumnScope.PersonCard(model: ChatModel, group: String, msg: ServerF
                     g.directory.applyChat(m)
                     close()
                     g.openGroup(m.channel)
-                }.onFailure { Capsule.show("没打开单聊: ${it.message}") }
+                }.onFailure { kitToast("没打开单聊: ${it.message}") }
             }
         }, Modifier.weight(1f), icon = "message-circle")
         if (target != null && uid != Me.uid && meta?.isDm != true) HxButton("@TA", { onMention(target); close() }, Modifier.weight(1f), variant = HxButtonVariant.Secondary, icon = "at-sign")
@@ -156,7 +156,7 @@ private fun PersonManage(model: ChatModel, group: String, meta: ChatMeta?, membe
     val api = remember { RoomApi(context.applicationContext) }
     val done: (Result<Unit>) -> Unit = { r ->
         r.onSuccess { model.groups.directory.refreshChats(); close() }
-            .onFailure { Capsule.show("没成功: ${it.message}") }
+            .onFailure { kitToast("没成功: ${it.message}") }
     }
     Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (canRole) {

@@ -1,7 +1,7 @@
 import { SidebarGroup, SidebarGroupContent, SidebarGroupLabel } from "@hx/ui/ui/sidebar";
 import { AlarmClock, AlarmClockOff, Archive, ArchiveRestore, Copy, Ellipsis, Folder, FolderGit2, FolderInput, FolderOpen, FolderPlus, GitBranch, Hash, Link2, MailCheck, MailOpen, MessageSquarePlus, PenLine, Pencil, Pin, PinOff, Plus, Power, RotateCw, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
-import { toast } from "sonner";
+import { kitCopy, kitToast } from "../../kit/feedback";
 import { TXT_NEW_FOLDER, TXT_NO_TITLE } from "../../../agentgui/constants";
 import { loadFirstPrompt, titleFromPrompt } from "../../../agentgui/find";
 import { useConn } from "../../../agentgui/hooks";
@@ -30,7 +30,7 @@ const HOVER_BTN = "hidden size-5 place-items-center rounded text-muted-foregroun
 const HOVER_HIDE = "group-hover/tree-item:hidden group-focus-within/tree-item:hidden";
 const title = (r: Row): string => r.title || TXT_NO_TITLE;
 const flat = (list: Row[]): GuiNode[] => list.map((r) => ({ id: sessionNode(r.id), kind: "session", name: title(r), row: r, cwd: r.cwd, parent: null, pinned: false, children: [], count: 1, latest: r.updated, created: r.created ?? r.updated }));
-const copy = (text: string, what: string) => void navigator.clipboard.writeText(text).then(() => toast.success(`已复制${what}`));
+const copy = (text: string, what: string) => void kitCopy(text, `已复制${what}`);
 const isUnread = (host: string, r: Row, active: boolean) => !active && agPrefs.unread(key(host, r.id), r.updated) && (r.state === "idle" || r.state === "error");
 
 function Meta({ row }: { row: Row }) {
@@ -106,7 +106,7 @@ export function SidebarTree({ host, sid, rows, direct, q, waiting }: { host: str
     void c.c
       .hx("session/rename", { sid: row.id, title: name })
       .then(() => c.c.putSession({ ...(row as SessionInfo), title: name }))
-      .catch((e: Error) => toast.error(`改名失败: ${e.message}`));
+      .catch((e: Error) => kitToast.error(`改名失败: ${e.message}`));
   };
   // 重新生成标题 (t3code 按第一条消息起标题): 就地取第一条用户消息压成标题, 不另调模型
   const retitle = (n: GuiNode) => {
@@ -114,16 +114,16 @@ export function SidebarTree({ host, sid, rows, direct, q, waiting }: { host: str
     void loadFirstPrompt(c.c, row.id)
       .then((p) => {
         const t = titleFromPrompt(p);
-        if (!t) return void toast.info("这个会话还没有用户消息, 没法生成标题");
-        if (t === row.title) return void toast.info("标题没变");
+        if (!t) return void kitToast.info("这个会话还没有用户消息, 没法生成标题");
+        if (t === row.title) return void kitToast.info("标题没变");
         return c.c
           .hx("session/rename", { sid: row.id, title: t })
           .then(() => c.c.putSession({ ...(row as SessionInfo), title: t }))
-          .then(() => toast.success(`标题改为 "${t}"`));
+          .then(() => kitToast.success(`标题改为 "${t}"`));
       })
-      .catch((e: Error) => toast.error(`生成标题失败: ${e.message}`));
+      .catch((e: Error) => kitToast.error(`生成标题失败: ${e.message}`));
   };
-  const act = (m: string, p: object) => void c.c.hx(m, p).catch((e: Error) => toast.error(e.message));
+  const act = (m: string, p: object) => void c.c.hx(m, p).catch((e: Error) => kitToast.error(e.message));
   const sessionsIn = (n: GuiNode): Row[] => (n.kind === "session" ? [n.row as Row] : n.children.flatMap(sessionsIn));
   const canRename = (n: GuiNode) => n.kind !== "session" || direct;
   const canDelete = (n: GuiNode) => n.kind === "folder" || (n.kind === "session" && direct);

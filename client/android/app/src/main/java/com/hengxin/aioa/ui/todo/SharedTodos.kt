@@ -1,7 +1,7 @@
 package com.hengxin.aioa.ui.todo
 
 import com.hengxin.aioa.kit.KitLoading
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.kitToast
 import com.hengxin.aioa.kit.Sheet
 import android.content.Context
 import androidx.compose.foundation.horizontalScroll
@@ -89,7 +89,7 @@ object SharedTodos {
             val err = withContext(Dispatchers.IO) {
                 Api.call(context, "PUT", listOf(Constants.PDATA_API, Constants.TODO_PLUGIN, Constants.TODO_COLL, "${r.channel}:${r.id}"), JSONObject().put("ver", cur.optInt("ver")).put(KEY_BODY, body), mapOf(Constants.QUERY_OWNER to owner)).error
             }
-            if (err != null) Capsule.show("没改成: $err")
+            if (err != null) kitToast("没改成: $err")
             pull(context, owner)
         }
     }

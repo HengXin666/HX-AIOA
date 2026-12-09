@@ -3,7 +3,7 @@ import { Badge } from "@hx/ui/ui/badge";
 import { Spin } from "@hx/ui/ui/spin";
 import { History } from "lucide-react";
 import { useLayoutEffect, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../kit/feedback";
 import { CKPT_SHOW_FILES, ckptPreview, ckptRevert, statLine, statusZh, TXT_CKPT_BUSY, type AgCkptFile } from "../../../agentgui/ckpt";
 import { KitConfirm } from "../../kit/confirm";
 import { useGui } from "./ctx";
@@ -57,7 +57,7 @@ export function RewindDialog({ seq, open, onOpenChange, onDone }: { seq: number;
     if (!pv || "err" in pv) throw new Error(pv ? pv.err : TXT_NOT_LISTED);
     const r = await ckptRevert(conn, sid, seq);
     onDone();
-    toast.success(r.files.length ? `已回到这一轮之前, 还原了 ${r.files.length} 个文件` : "工作区和那时一样, 没有改动");
+    kitToast.success(r.files.length ? `已回到这一轮之前, 还原了 ${r.files.length} 个文件` : "工作区和那时一样, 没有改动");
   };
   return (
     <KitConfirm
@@ -82,7 +82,7 @@ type ActionProps = { seq: number; running: boolean; onDone: () => void };
 // "回到这一轮之前": 由 Timeline 经 HX-UI MessageList 的 userActions 放进用户消息操作条 (复制, 编辑旁边)
 export function RewindAction({ seq, running, onDone }: ActionProps) {
   const [open, setOpen] = useState(false);
-  const click = () => (running ? toast.info(TXT_CKPT_BUSY) : setOpen(true));
+  const click = () => (running ? kitToast.info(TXT_CKPT_BUSY) : setOpen(true));
   return (
     <>
       <IconButton label={TXT_REWIND} title={TXT_REWIND} onClick={click} data-testid="ckpt-rewind" data-find-ignore>

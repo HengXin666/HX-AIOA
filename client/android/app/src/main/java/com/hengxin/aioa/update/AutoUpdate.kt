@@ -1,6 +1,6 @@
 package com.hengxin.aioa.update
 
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.kitToast
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -55,7 +55,7 @@ object AutoUpdate {
         state.value = null
         Thread {
             val text = runCatching { Updater(app).installPending(true) }.getOrElse { "安装失败: ${it.message}" }
-            Handler(Looper.getMainLooper()).post { Capsule.show(text, long = true) }
+            Handler(Looper.getMainLooper()).post { kitToast(text, long = true) }
         }.start()
     }
 

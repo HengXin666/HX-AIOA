@@ -5,7 +5,7 @@ import { Button } from "@hx/ui/ui/button";
 import { Card } from "@hx/ui/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
 import { useState, type ReactNode } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../kit/feedback";
 import { useAgHub, useConn, usePairs } from "../../../agentgui/hooks";
 import { allPairs } from "../../../agentgui/pairs";
 import type { AgentDenied } from "../../../agentgui/types";
@@ -97,9 +97,9 @@ function Enable({ hosts }: { hosts: string[] }) {
       const r = await addProbeScope(subject, [SCOPE_AGENT]);
       if (!r.ok) throw new Error("没有补上");
       setGranted(subject);
-      toast.success(`${subject} 的 key 已带 probe:agent`);
+      kitToast.success(`${subject} 的 key 已带 probe:agent`);
     } catch (e) {
-      toast.error((e as Error).message);
+      kitToast.error((e as Error).message);
     } finally {
       setBusy(false);
     }

@@ -3,7 +3,7 @@ import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { ArrowLeft, Globe, PackagePlus, RefreshCw } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../kit/feedback";
 import { LOCALE } from "../../../core/constants";
 import { dropImport, listSources, refreshSources, removeSource } from "../../../core/plugin-sources";
 import { setSourceTrust } from "../../../core/plugins";
@@ -46,7 +46,7 @@ export function Sources({ onBack }: { onBack: () => void }) {
     try {
       await fn();
     } catch (e) {
-      toast.error(errText(e));
+      kitToast.error(errText(e));
     } finally {
       load();
       setBusy(false);
@@ -84,7 +84,7 @@ export function Sources({ onBack }: { onBack: () => void }) {
                   void run(async () => {
                     const r = await setSourceTrust(s.id, v !== "off", v === "major");
                     const n = r?.results.filter((e) => e.result === "allowed").length ?? 0;
-                    if (n) toast(`已自动放行 ${n} 个插件的新版`);
+                    if (n) kitToast(`已自动放行 ${n} 个插件的新版`);
                   })
                 }
               />
@@ -111,7 +111,7 @@ export function Sources({ onBack }: { onBack: () => void }) {
         <RefreshCw />
         立即刷新全部
       </Button>
-      <AddSourceDialog open={adding !== null} kind={adding ?? "source"} onOpenChange={(o) => !o && setAdding(null)} onDone={(text) => (toast(text), load())} />
+      <AddSourceDialog open={adding !== null} kind={adding ?? "source"} onOpenChange={(o) => !o && setAdding(null)} onDone={(text) => (kitToast(text), load())} />
       <KitConfirm
         open={dropping !== null}
         onOpenChange={(o) => !o && setDropping(null)}

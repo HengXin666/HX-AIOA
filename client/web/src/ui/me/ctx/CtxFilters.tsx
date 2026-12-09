@@ -6,7 +6,7 @@ import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
 import { Ellipsis, Filter, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../kit/feedback";
 import { chats } from "../../../core/chats";
 import { ctx, useCtxFilters } from "../../../core/ctx";
 import { KitBlock, KitRow, KitRowGroup, KitLoading, KitConfirm } from "../../kit";
@@ -95,7 +95,7 @@ export function CtxFilters({ grants }: { grants: readonly CtxGrant[] }) {
   const drop = async (f: CtxFilter) => {
     try {
       await ctx.dropFilter(f.id);
-      toast.success(`已删除 ${f.name}`);
+      kitToast.success(`已删除 ${f.name}`);
     } catch (e) {
       setRowErr((x) => ({ ...x, [f.id]: errText(e) }));
     }

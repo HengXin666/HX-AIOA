@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@hx/ui/ui/tabs";
 import { LogOut } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { usePresence } from "../../app/hooks";
 import { api, fill } from "../../core/auth";
 import { chats } from "../../core/chats";
@@ -105,9 +105,9 @@ export function AgentPage({ channel, sourceId, tab: initial = "access", onClose 
             onConfirm={() =>
               api(fill(PATH_CHAT_AGENT, channel, a.keyId), { method: "DELETE" }).then(() => {
                 oneTime.drop(a.sourceId);
-                toast.success(`已移出 ${a.name}`);
+                kitToast.success(`已移出 ${a.name}`);
                 onClose();
-              }, (e: unknown) => toast.error(e instanceof Error ? e.message : String(e)))
+              }, (e: unknown) => kitToast.error(e instanceof Error ? e.message : String(e)))
             }
           />
           <Button size="sm" onClick={onClose}>

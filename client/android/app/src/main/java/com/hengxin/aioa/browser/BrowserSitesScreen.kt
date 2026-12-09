@@ -3,7 +3,7 @@ package com.hengxin.aioa.browser
 import com.hengxin.aioa.kit.KitMenuItem
 import com.hengxin.aioa.kit.KitMenuBox
 import com.hengxin.aioa.kit.KitConfirm
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.kitToast
 import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
@@ -100,7 +100,7 @@ private class SiteRowActions(val open: (SiteRecord) -> Unit, val logout: (SiteRe
 private fun logout(context: Context, r: SiteRecord) {
     SiteSession.logout(context.applicationContext, r)
     val text = if (SiteRules.isShared(r.site)) SHARED_HINT else "已退出 ${SiteRules.display(r.site)}"
-    Capsule.show(text)
+    kitToast(text)
 }
 
 @Composable

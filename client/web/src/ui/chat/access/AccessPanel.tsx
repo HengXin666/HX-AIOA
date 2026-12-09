@@ -1,17 +1,16 @@
 import { agentAccess, PATH_CHAT_AGENT_PROMPT, PATH_CHAT_AGENT_ROTATE, type AccessFix, type AccessIssue, type ChatAgent, type OnboardResult } from "@hx-aioa/protocol";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@hx/ui/ui/alert";
 import { Button } from "@hx/ui/ui/button";
-import { CopyField } from "@hx/ui/ui/copy-field";
 import { CheckCircle2, Info, KeyRound, OctagonAlert, RefreshCw, TriangleAlert } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { toast } from "sonner";
+import { KitCopy, kitToast } from "../../kit/feedback";
 import { api, fill } from "../../../core/auth";
 import { oneTime } from "../../../core/onboard-cache";
 import { TaskHint } from "../../agent/TaskHint";
 import { AccessSteps } from "./AccessSteps";
 import { KitConfirm } from "../../kit";
 
-const err = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
+const err = (e: unknown) => kitToast.error(e instanceof Error ? e.message : String(e));
 const ICON = { error: OctagonAlert, warning: TriangleAlert, info: Info } as const;
 const VARIANT = { error: "destructive", warning: "warning", info: "info" } as const;
 const FIX_TEXT: Record<AccessFix, string> = { prompt: "复制接入语", rotate: "重新接入", settings: "去设置", wait: "" };
@@ -44,7 +43,7 @@ export function AccessPanel({ channel, a, listening, now, onSettings }: { channe
       // 先存再等群资料同步: 页面按来源找 Agent, keyId 换了也不会关
       oneTime.put(a.sourceId, r);
       setUpdate(null);
-      toast.success("旧密钥已作废, 新接入语已生成");
+      kitToast.success("旧密钥已作废, 新接入语已生成");
     } catch (e) {
       err(e);
     } finally {
@@ -101,8 +100,8 @@ export function AccessPanel({ channel, a, listening, now, onSettings }: { channe
           <>
             <p className="text-xs text-muted-foreground">新密钥只在这里显示; 本标签页内关掉弹窗或刷新都还在, Agent 用它报到后自动清掉。把整段接入语原样发给 Agent。</p>
             <TaskHint prompt={fresh.prompt} />
-            <CopyField label="接入语 (含密钥)" value={fresh.prompt} multiline maxHeight={PROMPT_MAX_H} onCopy={() => toast.success("接入语已复制")} />
-            <CopyField label="密钥" value={fresh.key} masked maskPeek={KEY_PEEK} mono onCopy={() => toast.success("密钥已复制")} />
+            <KitCopy field title="接入语 (含密钥)" value={fresh.prompt} multiline maxHeight={PROMPT_MAX_H} ok="接入语已复制" />
+            <KitCopy field title="密钥" value={fresh.key} masked maskPeek={KEY_PEEK} ok="密钥已复制" />
             <Button size="sm" variant="ghost" className="self-start" onClick={() => oneTime.drop(a.sourceId)}>
               已发给它, 不再显示
             </Button>
@@ -111,7 +110,7 @@ export function AccessPanel({ channel, a, listening, now, onSettings }: { channe
           <>
             <p className="text-xs text-muted-foreground">更新用接入语, 不含密钥: 给已经拿着当前密钥的 Agent。它没有密钥 (或密钥丢了) 就只能重新接入。</p>
             <TaskHint prompt={update} />
-            <CopyField label="接入语 (不含密钥)" value={update} multiline maxHeight={PROMPT_MAX_H} onCopy={() => toast.success("接入语已复制")} />
+            <KitCopy field title="接入语 (不含密钥)" value={update} multiline maxHeight={PROMPT_MAX_H} ok="接入语已复制" />
           </>
         ) : (
           <div className="flex flex-wrap items-center gap-2">

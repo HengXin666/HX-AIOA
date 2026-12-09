@@ -3,7 +3,7 @@ import { Plus, RefreshCw, X } from "lucide-react";
 import { AnimatePresence, LayoutGroup, m } from "motion/react";
 import { spring } from "@hx/ui/motion";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../../kit/feedback";
 import { useConn } from "../../../../agentgui/hooks";
 import { STORAGE_ISSUE_CWD } from "../../../../agentgui/issue";
 import { filterRuns, progress, RUN_FILTERS, type RunFilter, type WfDef, type WfProblem, type WfRun } from "../../../../agentgui/workflow";
@@ -99,7 +99,7 @@ export function WorkflowsPage({ host, focus, edit }: { host: string; focus?: str
       setFilter("live");
       go(r.runId);
     } catch (e) {
-      toast.error(`启动失败: ${(e as Error).message}`);
+      kitToast.error(`启动失败: ${(e as Error).message}`);
     } finally {
       setStarting("");
     }

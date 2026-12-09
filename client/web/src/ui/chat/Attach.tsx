@@ -1,7 +1,7 @@
 import { Dropzone, type DropzoneHandle } from "@hx/ui/ui/dropzone";
 import { File as FileIcon, Image } from "lucide-react";
 import { useRef, type ReactNode } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import type { RowAction } from "../chat-view";
 import { useKitImagePicker, type KitPicked } from "../kit";
 
@@ -17,8 +17,8 @@ const asFile = (p: KitPicked) => {
 export function useAttach(send: (files: File[]) => void): { extras: RowAction[]; wrap: (children: ReactNode, className: string) => ReactNode } {
   const any = useRef<DropzoneHandle>(null);
   const picker = useKitImagePicker();
-  const fail = (e: unknown) => toast.error(`没发出去: ${e instanceof Error ? e.message : String(e)}`);
-  const reject = () => toast.error("文件是空的, 没有发送");
+  const fail = (e: unknown) => kitToast.error(`没发出去: ${e instanceof Error ? e.message : String(e)}`);
+  const reject = () => kitToast.error("文件是空的, 没有发送");
   const drop = (files: File[]) => {
     const images = files.filter((f) => f.type.startsWith("image/"));
     const rest = files.filter((f) => !images.includes(f));

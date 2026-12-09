@@ -2,7 +2,7 @@ import type { MailInfo } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Copy, Hourglass, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { kitCopy, kitToast } from "../../kit/feedback";
 import type { Message } from "../../../core/chats";
 import { markMailSeen } from "../../../core/mail";
 import { MailAvatar } from "./MailAvatar";
@@ -21,13 +21,8 @@ export const otpOf = (m: Message): string | undefined => {
 const mailOf = (m: Message) => (m.kind === "event" ? (m.data.mail as MailInfo | undefined) : undefined);
 
 async function copy(code: string, ok: string): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(code);
-    toast.success(ok);
-  } catch {
-    // 页面不在前台时浏览器不让写剪贴板, 给个按钮补一下
-    toast(`新验证码 ${code}`, { action: { label: "复制", onClick: () => void navigator.clipboard.writeText(code) } });
-  }
+  // 页面不在前台时浏览器不让写剪贴板, 给个按钮补一下
+  if (!(await kitCopy(code, ok))) kitToast(`新验证码 ${code}`, { action: { label: "复制", onClick: () => void kitCopy(code, ok) } });
 }
 
 export function LatestOtp({ latest }: { latest: Message | null }) {
@@ -50,7 +45,7 @@ export function LatestOtp({ latest }: { latest: Message | null }) {
   useEffect(() => {
     if (wait && now - wait.since > WAIT_MS) {
       setWait(null);
-      toast("2 分钟内没等到新验证码");
+      kitToast("2 分钟内没等到新验证码");
     }
   }, [now, wait]);
 
