@@ -2,7 +2,7 @@ import type { FileRef } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { File, FileArchive, FileAudio, FileImage, FileText, FileVideo, FolderOpen, MessageSquareText } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../kit/feedback";
 import { useChats } from "../../../app/hooks";
 import { nav } from "../../../app/router";
 import { chats } from "../../../core/chats";
@@ -33,7 +33,7 @@ function FaceIcon({ mime }: { mime: string }) {
   return <File />;
 }
 
-const open = (f: FileRef) => void openFile(f.id, f.name).catch((e: Error) => toast.error(e.message));
+const open = (f: FileRef) => void openFile(f.id, f.name).catch((e: Error) => kitToast.error(e.message));
 
 /** 一个文件: 点开下载 / 预览, 右侧去聊天里看那一条。 */
 export function FileRow({ channel, g, compact }: { channel: string; g: GroupFile<FileRef>; compact?: boolean }) {
@@ -74,7 +74,7 @@ export function FilesPage({ channel }: { channel: string }) {
     setBusy(true);
     void chats
       .loadThread(channel)
-      .catch((e: Error) => toast.error(e.message))
+      .catch((e: Error) => kitToast.error(e.message))
       .finally(() => setBusy(false));
   };
   return (

@@ -1,7 +1,7 @@
 import { Dropzone, type DropzoneHandle } from "@hx/ui/ui/dropzone";
 import { File as FileIcon, Image } from "lucide-react";
 import { useRef, type ReactNode } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import type { RowAction } from "../chat-view";
 
 const IMAGES = "image/*";
@@ -13,7 +13,7 @@ const IMAGES = "image/*";
 export function useAttach(send: (files: File[]) => void): { extras: RowAction[]; wrap: (children: ReactNode, className: string) => ReactNode } {
   const any = useRef<DropzoneHandle>(null);
   const images = useRef<DropzoneHandle>(null);
-  const reject = () => toast.error("文件是空的, 没有发送");
+  const reject = () => kitToast.error("文件是空的, 没有发送");
   const extras: RowAction[] = [
     { id: "image", label: "图片", icon: <Image />, run: () => images.current?.open() },
     { id: "file", label: "文件", icon: <FileIcon />, run: () => any.current?.open() },

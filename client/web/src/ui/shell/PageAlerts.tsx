@@ -10,7 +10,7 @@ import {
 } from "@hx/ui/ui/item";
 import { X } from "lucide-react";
 import { useEffect } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { useProjectBadges } from "../../core/notify";
 import {
   BANNER_ID,
@@ -38,7 +38,7 @@ export function MessageBanner({ b }: { b: Banner }) {
         <ItemTitle>
           <ItemTrigger
             onClick={() => {
-              toast.dismiss(BANNER_ID);
+              kitToast.dismiss(BANNER_ID);
               pageAlert.open(b.channel);
             }}
           >
@@ -52,7 +52,7 @@ export function MessageBanner({ b }: { b: Banner }) {
           size="icon"
           variant="ghost"
           aria-label="关闭"
-          onClick={() => toast.dismiss(BANNER_ID)}
+          onClick={() => kitToast.dismiss(BANNER_ID)}
         >
           <X />
         </Button>
@@ -62,7 +62,7 @@ export function MessageBanner({ b }: { b: Banner }) {
 }
 
 const showBanner = (b: Banner) =>
-  toast.custom(() => <MessageBanner b={b} />, {
+  kitToast.custom(() => <MessageBanner b={b} />, {
     id: BANNER_ID,
     duration: BANNER_SHOW_MS,
     position: "top-center",

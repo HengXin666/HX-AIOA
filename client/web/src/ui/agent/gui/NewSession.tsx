@@ -2,7 +2,7 @@ import { Button } from "@hx/ui/ui/button";
 import { ComposerSelect, PromptInput, type AgentModelSelection } from "@hx/ui/agent";
 import { FolderGit2, FolderOpen, RefreshCw, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../kit/feedback";
 import { BP_MID } from "../../../core/constants";
 import { CREATE_SLOW_MS, CREATE_TIMEOUT_MS, modeZh, TXT_CREATE_SLOW, TXT_MODE, TXT_NO_ROUTE, TXT_UNPAIRED } from "../../../agentgui/constants";
 import { useAgHub, useConn } from "../../../agentgui/hooks";
@@ -123,11 +123,11 @@ export function NewSession({ host }: { host: string }) {
       // worktree 会话: 会话页打开后跑项目的 setup 脚本
       if (info.worktree) markSetup(host, info.id);
       placeNewSession(host, info.id);
-      void c.c.acpRequest(info.id, "session/prompt", { prompt: [{ type: "text", text: t }] }).catch((e: Error) => toast.error(e.message));
+      void c.c.acpRequest(info.id, "session/prompt", { prompt: [{ type: "text", text: t }] }).catch((e: Error) => kitToast.error(e.message));
       location.hash = sessionLink(host, info.id);
     } catch (e) {
       // 未登录时探针另发 auth_required, 由登录卡说明, 不再弹一条
-      if (!c.c.snapshot().login) toast.error((e as Error).message);
+      if (!c.c.snapshot().login) kitToast.error((e as Error).message);
       setBusy(false);
     } finally {
       clearTimeout(slowTimer);

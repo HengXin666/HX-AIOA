@@ -3,7 +3,7 @@ import { Button } from "@hx/ui/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@hx/ui/ui/dialog";
 import { File as FileIcon, Layers, Maximize2 } from "lucide-react";
 import { createContext, lazy, Suspense, useContext, useEffect, useState, type MouseEvent, type ReactNode } from "react";
-import { toast } from "sonner";
+import { kitToast } from "./kit/feedback";
 import { fileUrl, openFile } from "../core/files";
 import { MEDIA_GONE, openHubMedia, useMediaSrc } from "../core/hubmedia";
 import { EXTERNAL } from "../core/constants";
@@ -90,7 +90,7 @@ export function sizeText(n: number): string {
   return `${(n / 1024 ** 3).toFixed(2)} GB`;
 }
 
-const open = (f: FileRef) => void openFile(f.id, f.name).catch((e: Error) => toast.error(e.message));
+const open = (f: FileRef) => void openFile(f.id, f.name).catch((e: Error) => kitToast.error(e.message));
 
 // 附件: 图片显示缩略图 (下载地址带票据, img 直接用), 点开在页内看大图, 可左右翻本会话的图片; 其他文件一张卡片, 点开在新标签页
 export function FileView({ file }: { file: FileRef }) {
@@ -150,7 +150,7 @@ export function FileFace({ name, sub }: { name: string; sub: string }) {
 export function MediaLink({ image, name, url, sub }: { image: boolean; name: string; url?: string; sub: string }) {
   const src = useMediaSrc(image ? url : undefined);
   const hub = url && isCloudMediaHubUrl(url) ? url : null;
-  const onClick = hub ? (e: MouseEvent) => (e.preventDefault(), void openHubMedia(hub).catch((err: Error) => toast.error(err.message))) : undefined;
+  const onClick = hub ? (e: MouseEvent) => (e.preventDefault(), void openHubMedia(hub).catch((err: Error) => kitToast.error(err.message))) : undefined;
   if (image && url && src) {
     return (
       <a href={url} {...EXTERNAL} onClick={onClick} className={THUMB_BOX}>

@@ -3,7 +3,7 @@ import { Button } from "@hx/ui/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@hx/ui/ui/dialog";
 import { ChevronLeft, ChevronRight, ExternalLink, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import { type KeyboardEvent, type PointerEvent, type WheelEvent, useRef, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { MEDIA_GONE, openHubMedia, useMediaSrc } from "../../core/hubmedia";
 import { doubleTap, FIT, type View, ZOOM_STEP, zoomTo } from "./zoom";
 
@@ -34,7 +34,7 @@ export function ImageViewer({ url, name, onClose, pager }: { url?: string; name:
     drag.current = { x: e.clientX, y: e.clientY };
     setV((p) => ({ ...p, x: p.x + e.clientX - d.x, y: p.y + e.clientY - d.y }));
   };
-  const open = () => url && (isCloudMediaHubUrl(url) ? void openHubMedia(url).catch((err: Error) => toast.error(err.message)) : void window.open(url, "_blank", "noopener"));
+  const open = () => url && (isCloudMediaHubUrl(url) ? void openHubMedia(url).catch((err: Error) => kitToast.error(err.message)) : void window.open(url, "_blank", "noopener"));
   const flip = (step: -1 | 1) => {
     if (!pager) return;
     setV(FIT);

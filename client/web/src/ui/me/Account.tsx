@@ -3,7 +3,7 @@ import { Button } from "@hx/ui/ui/button";
 import { Input } from "@hx/ui/ui/input";
 import { Camera, LogOut } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { useUser } from "../../app/hooks";
 import { logout } from "../../core/auth";
 import { changePassword, dropDevice, loadMe, patchMe, uploadAvatar } from "../../core/account";
@@ -19,7 +19,7 @@ const MIN_PASSWORD = 8;
 export default function Account() {
   const user = useUser();
   const [me, setMe] = useState<Me | null>(null);
-  const reload = () => void loadMe().then(setMe).catch((e) => toast.error(errText(e)));
+  const reload = () => void loadMe().then(setMe).catch((e) => kitToast.error(errText(e)));
   useEffect(reload, []);
   if (!user) return null;
   return (
@@ -70,15 +70,15 @@ function Profile() {
     setBusy(true);
     try {
       await patchMe({ avatar: await uploadAvatar(f) });
-      toast.success("头像已更新");
+      kitToast.success("头像已更新");
     } catch (e) {
-      toast.error(errText(e));
+      kitToast.error(errText(e));
     } finally {
       setBusy(false);
       if (file.current) file.current.value = "";
     }
   };
-  const save = () => void patchMe({ display: name.trim() }).then(() => toast.success("已保存"), (e) => toast.error(errText(e)));
+  const save = () => void patchMe({ display: name.trim() }).then(() => kitToast.success("已保存"), (e) => kitToast.error(errText(e)));
   return (
     <Group title="资料">
       <div className="flex items-center gap-3">
@@ -113,11 +113,11 @@ function Password() {
     setBusy(true);
     try {
       await changePassword(old, next);
-      toast.success("密码已改, 其他设备需要重新登录");
+      kitToast.success("密码已改, 其他设备需要重新登录");
       setOld("");
       setNext("");
     } catch (e) {
-      toast.error(errText(e));
+      kitToast.error(errText(e));
     } finally {
       setBusy(false);
     }

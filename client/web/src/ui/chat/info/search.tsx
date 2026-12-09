@@ -2,7 +2,7 @@ import { Button } from "@hx/ui/ui/button";
 import { Input } from "@hx/ui/ui/input";
 import { Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../kit/feedback";
 import { useChats } from "../../../app/hooks";
 import { nav } from "../../../app/router";
 import { chats } from "../../../core/chats";
@@ -25,7 +25,7 @@ export function SearchPage({ channel }: { channel: string }) {
     setBusy(true);
     void chats
       .loadThread(channel)
-      .catch((e: Error) => toast.error(e.message))
+      .catch((e: Error) => kitToast.error(e.message))
       .finally(() => setBusy(false));
   };
   const short = [...q.trim()].length < SEARCH_MIN;

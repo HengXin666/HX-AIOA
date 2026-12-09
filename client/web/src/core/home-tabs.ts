@@ -9,7 +9,7 @@ import {
   type HomeTabs,
 } from "@hx-aioa/protocol";
 import { useSyncExternalStore } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../ui/kit/feedback";
 import { api } from "./auth";
 import { Emitter } from "./emitter";
 import { link } from "./link";
@@ -86,7 +86,7 @@ export async function setNavIcon(
   } catch (e) {
     value = prev;
     changed.emit();
-    toast.error(`图标没存上: ${(e as Error).message}`);
+    kitToast.error(`图标没存上: ${(e as Error).message}`);
   }
 }
 

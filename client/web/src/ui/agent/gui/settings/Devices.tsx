@@ -3,7 +3,7 @@ import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
 import { useEffect, useState, type ReactNode } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../../kit/feedback";
 import { useResources } from "../../../../app/hooks";
 import { conn } from "../../../../agentgui/conns";
 import { useAgHub, usePairs } from "../../../../agentgui/hooks";
@@ -34,11 +34,11 @@ export function PairSection({ bare, initial = "" }: { bare?: boolean; initial?: 
     setBusy(true);
     try {
       const p = await pairHost(subject, password);
-      toast.success(`已配对 ${p.host}`);
+      kitToast.success(`已配对 ${p.host}`);
       setPassword("");
       conn(p.host).kick();
     } catch (e) {
-      toast.error((e as Error).message);
+      kitToast.error((e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -84,13 +84,13 @@ export function Devices({ host }: { host: string }) {
   const c = conn(host);
   const [list, setList] = useState<Device[] | null>(null);
   useEffect(() => {
-    void c.hx<Device[]>("devices/list").then(setList).catch((e: Error) => toast.error(e.message));
+    void c.hx<Device[]>("devices/list").then(setList).catch((e: Error) => kitToast.error(e.message));
   }, [c]);
   const remove = (id: string) =>
     void c
       .hx<Device[]>("devices/remove", { id })
       .then(setList)
-      .catch((e: Error) => toast.error(e.message));
+      .catch((e: Error) => kitToast.error(e.message));
   return (
     <Section title="已配对设备" sub="删掉后那台设备不能再直连这台主机">
       {list === null && <KitLoading />}

@@ -12,7 +12,7 @@ import { Input } from "@hx/ui/ui/input";
 import type { LucideIcon } from "lucide-react";
 import { DynamicIcon, iconNames, type IconName } from "lucide-react/dynamic";
 import { useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { uploadAvatar } from "../../core/account";
 import { setNavIcon } from "../../core/home-tabs";
 import { NavIcon } from "./NavIcon";
@@ -91,7 +91,7 @@ export function IconPicker({
       const hash = await uploadAvatar(f);
       pick((color ? ICON_IMG_PREFIX : ICON_MONO_PREFIX) + hash);
     } catch (e) {
-      toast.error((e as Error).message);
+      kitToast.error((e as Error).message);
     } finally {
       setBusy(false);
     }

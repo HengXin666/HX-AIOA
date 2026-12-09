@@ -4,7 +4,7 @@ import { Dropzone, type DropzoneHandle } from "@hx/ui/ui/dropzone";
 import { ImageCropper, type ImageCropperHandle } from "@hx/ui/ui/image-cropper";
 import { Camera } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { uploadAvatar } from "../../core/account";
 
 const IMAGES = "image/png,image/jpeg,image/webp,image/gif";
@@ -26,7 +26,7 @@ export function AvatarEdit({ label, desc, hint, onSaved, children }: { label: st
       await onSaved(await uploadAvatar(new File([blob], "avatar.jpg", { type: blob.type })));
       setSrc(null);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : String(e));
+      kitToast.error(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
@@ -39,7 +39,7 @@ export function AvatarEdit({ label, desc, hint, onSaved, children }: { label: st
           <Camera />
         </span>
       </Button>
-      <Dropzone ref={pick} accept={IMAGES} multiple={false} minSize={1} overlay={false} onFiles={(fs) => fs[0] && setSrc(fs[0])} onReject={() => toast.error("只能选图片")} className="hidden" />
+      <Dropzone ref={pick} accept={IMAGES} multiple={false} minSize={1} overlay={false} onFiles={(fs) => fs[0] && setSrc(fs[0])} onReject={() => kitToast.error("只能选图片")} className="hidden" />
       {src && (
         <Dialog open onOpenChange={(o) => !o && !busy && setSrc(null)}>
           <DialogContent className="sm:max-w-md">

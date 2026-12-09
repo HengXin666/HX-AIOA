@@ -4,7 +4,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@hx/ui/ui/input";
 import { Plus, Tag, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { useUser } from "../../app/hooks";
 import { nav } from "../../app/router";
 import { chats, titleOf } from "../../core/chats";
@@ -30,7 +30,7 @@ const must = (ok: boolean) => {
   if (!ok) throw new Error("已有同名标签");
 };
 
-const err = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
+const err = (e: unknown) => kitToast.error(e instanceof Error ? e.message : String(e));
 
 const nameOf = (channel: string) => {
   const c = chats.meta(channel);

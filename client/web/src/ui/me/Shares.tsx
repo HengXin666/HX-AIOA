@@ -1,12 +1,12 @@
 import { SHARE_ROLE_LABEL, type ShareView } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { shares, useShares } from "../../core/shares";
 import { errText, Group, Row } from "./parts";
 
 // 资源怎么称呼: "点子待办 · 分区 生活"
 const what = (s: ShareView) => `${s.pluginName} · ${s.label} "${s.title}"`;
-const run = (p: Promise<unknown>, ok?: string) => p.then(() => ok && toast.success(ok), (e: unknown) => toast.error(errText(e)));
+const run = (p: Promise<unknown>, ok?: string) => p.then(() => ok && kitToast.success(ok), (e: unknown) => kitToast.error(errText(e)));
 
 /**
  * 我的共享 (#204, 对照安卓 share/SharesPage.kt): 跨插件统一的三栏。待我处理的邀请 (接受 / 拒绝), 共享给我的 (退出),
@@ -19,9 +19,9 @@ export default function Shares() {
   const accept = async (s: ShareView) => {
     try {
       const on = await shares.accept(s);
-      toast.success(on ? `已加入 ${s.title}` : `已加入 ${s.title}; 先在 我的 > 插件 里启用 ${s.pluginName} 才看得到`);
+      kitToast.success(on ? `已加入 ${s.title}` : `已加入 ${s.title}; 先在 我的 > 插件 里启用 ${s.pluginName} 才看得到`);
     } catch (e) {
-      toast.error(errText(e));
+      kitToast.error(errText(e));
     }
   };
   return (

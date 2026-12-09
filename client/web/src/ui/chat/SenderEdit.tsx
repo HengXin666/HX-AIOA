@@ -3,7 +3,7 @@ import { Button } from "@hx/ui/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { Input } from "@hx/ui/ui/input";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { useFaces } from "../../app/hooks";
 import { faces } from "../../core/faces";
 import { brandOf } from "../../agentgui/brands";
@@ -44,7 +44,7 @@ export function SenderEditDialog({ sid, onClose }: { sid: string | null; onClose
     setErr("");
     try {
       await task;
-      toast.success(ok);
+      kitToast.success(ok);
       return true;
     } catch (e) {
       setErr(errText(e));

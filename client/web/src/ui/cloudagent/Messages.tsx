@@ -5,7 +5,7 @@ import { Alert, AlertDescription } from "@hx/ui/ui/alert";
 import { Badge } from "@hx/ui/ui/badge";
 import { CheckSquare, Copy, CornerUpLeft, Forward } from "lucide-react";
 import { type MouseEvent, memo, useState } from "react";
-import { toast } from "sonner";
+import { kitCopy, kitToast } from "../kit/feedback";
 import { hubBlob, MEDIA_GONE } from "../../core/hubmedia";
 import { fullTime, useChatTimeAbsolute } from "../../core/plugin-ext";
 import { shortTime } from "../ChatList";
@@ -65,7 +65,7 @@ function Media({ x }: { x: CloudMedia }) {
   const onClick = (e: MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (probe) void probeHub(probe, name, () => setView(true)).catch((err: Error) => toast.error(err.message));
+    if (probe) void probeHub(probe, name, () => setView(true)).catch((err: Error) => kitToast.error(err.message));
     else setView(true);
   };
   // 查看器放在拦截外面: 弹层经 portal 但 React 事件仍按组件树冒泡, 放里面会被这里吞掉点击
@@ -102,7 +102,7 @@ type Props = {
  */
 export const CaMessageRow = memo(function CaMessageRow({ r, agent, accountId, myId, myName, act, selecting, selected }: Props) {
   const absolute = useChatTimeAbsolute();
-  const copy = () => void navigator.clipboard.writeText(r.text).then(() => toast.success("已复制"));
+  const copy = () => void kitCopy(r.text);
   const copyA: RowAction = { id: "copy", label: "复制", icon: <Copy />, run: copy };
   const reply: RowAction = { id: "reply", label: "回复", icon: <CornerUpLeft />, run: () => act.onReply(r) };
   const fwd: RowAction = { id: "fwd", label: "转发", icon: <Forward />, run: () => act.onForward(r) };

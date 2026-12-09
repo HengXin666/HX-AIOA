@@ -5,7 +5,7 @@ import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Ban, Check, Heart, MessageCircle, Star, ThumbsUp } from "lucide-react";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../kit/feedback";
 import { useChats } from "../../../app/hooks";
 import { nav } from "../../../app/router";
 import { chats, titleOf } from "../../../core/chats";
@@ -36,7 +36,7 @@ export default function FeedView({ channel, narrow, onPane }: { channel: string;
   const [live, setLive] = useState(false);
 
   useEffect(() => {
-    void chats.loadThread(channel).catch((e: Error) => toast.error(e.message));
+    void chats.loadThread(channel).catch((e: Error) => kitToast.error(e.message));
   }, [channel]);
   const top = thread?.items[thread.items.length - 1]?.seq ?? 0;
   useEffect(() => {

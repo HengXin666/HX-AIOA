@@ -1,6 +1,6 @@
 import type { SpaceWithState } from "@hx-aioa/protocol";
 import { useTheme } from "@hx/ui/theme";
-import { Toaster } from "@hx/ui/ui/sonner";
+import { KitToaster } from "../kit/feedback";
 import { useEffect } from "react";
 import { STORAGE_REFRESH } from "../../core/constants";
 import { STORAGE_CA_ACCOUNT } from "./constants";
@@ -170,7 +170,7 @@ export default function CloudAgentHarness() {
   return (
     <div className="flex h-dvh w-full">
       <CloudAgentSpace space={SPACE} />
-      <Toaster />
+      <KitToaster />
     </div>
   );
 }

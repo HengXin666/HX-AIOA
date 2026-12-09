@@ -1,7 +1,7 @@
 import type { PluginView as View, ViewRow } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMeta, ItemTitle, ItemTrigger } from "@hx/ui/ui/item";
-import { Toaster } from "@hx/ui/ui/sonner";
+import { KitToaster } from "../kit/feedback";
 import { Bot, LayoutGrid, Tag } from "lucide-react";
 import { STORAGE_REFRESH } from "../../core/constants";
 import { KitBlock, KitPage } from "../kit";
@@ -156,7 +156,7 @@ export default function PluginViewHarness() {
           </div>
         </div>
       </KitPage>
-      <Toaster />
+      <KitToaster />
     </div>
   );
 }
