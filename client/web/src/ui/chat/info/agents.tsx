@@ -1,5 +1,6 @@
 import { agentAccess, type ChatMeta } from "@hx-aioa/protocol";
-import { Bot, KeyRound } from "lucide-react";
+import { KeyRound } from "lucide-react";
+import { AgentIcon } from "../../kit";
 import type { ReactNode } from "react";
 import { usePresence } from "../../../app/hooks";
 import { agentBus } from "../../../core/agent-bus";
@@ -18,8 +19,8 @@ function Manage({ meta, listening }: { meta: ChatMeta; listening: Set<string> })
   const list = meta.agents ?? [];
   const now = Date.now();
   return (
-    <KitBlock title={CLOUD_AGENT_LABEL} icon={<Bot />} count={list.length} hint={CLOUD_HINT}>
-      {!list.length && <KitQuiet icon={<Bot />}>还没有定时巡群的云 Agent。在会话输入框左边的 + 里接入, 把一句话发给它即可。</KitQuiet>}
+    <KitBlock title={CLOUD_AGENT_LABEL} icon={<AgentIcon />} count={list.length} hint={CLOUD_HINT}>
+      {!list.length && <KitQuiet icon={<AgentIcon />}>还没有定时巡群的云 Agent。在会话输入框左边的 + 里接入, 把一句话发给它即可。</KitQuiet>}
       <KitRowGroup empty={false}>
         {list.map((a) => {
           const on = listening.has(a.keyId);
@@ -36,8 +37,8 @@ function Manage({ meta, listening }: { meta: ChatMeta; listening: Set<string> })
 function Listening({ meta, listening, names }: { meta: ChatMeta; listening: Set<string>; names: string[] }) {
   const list = meta.agents ?? [];
   return (
-    <KitBlock title={CLOUD_AGENT_LABEL} icon={<Bot />} count={list.length || names.length} hint={CLOUD_HINT}>
-      {!list.length && !names.length && <KitQuiet icon={<Bot />}>{TXT_AGENT_INTRO}</KitQuiet>}
+    <KitBlock title={CLOUD_AGENT_LABEL} icon={<AgentIcon />} count={list.length || names.length} hint={CLOUD_HINT}>
+      {!list.length && !names.length && <KitQuiet icon={<AgentIcon />}>{TXT_AGENT_INTRO}</KitQuiet>}
       <KitRowGroup empty={false}>
         {list.map((a) => (
           <AgentRow key={a.keyId} a={a} listening={listening.has(a.keyId)} />

@@ -80,7 +80,7 @@ fun AgentAddMenuShot() {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             GlassMenuPreview {
                 GlassMenuItem("邀请成员", {}, icon = "user-plus")
-                GlassMenuItem("接入 Agent", {}, icon = "bot")
+                GlassMenuItem("接入 Agent", {}, icon = "agent")
             }
         }
     }
@@ -94,17 +94,15 @@ private const val LINE = AGENT_LINE
 private fun ConnectPage(title: String, content: @Composable ColumnScope.() -> Unit) =
     KitPage(title, actions = { HxButton(onClick = {}, variant = HxButtonVariant.Ghost, icon = "x") }, content = content)
 
-/** 第一步: 云 Agent / 本地 Agent 两行 (图标 + 名字), 选中打勾, 确定。 */
+/** 第一步: 云 Agent / 本地 Agent 两行 (图标 + 名字 + 一句说明), 点即进下一步 (#569)。 */
 @Composable
 fun AgentConnectPickShot() {
-    val c = Aioa.colors
     ConnectPage("接入 Agent") {
         KitRowGroup {
-            listOf("云 Agent" to "cloud", "本地 Agent" to "laptop").forEachIndexed { i, (t, icon) ->
-                KitRow(t, selected = i == 0, lead = { GlassGlyph(icon) }, end = if (i == 0) ({ Icon("check", c.accent, 18.dp) }) else null, onClick = {})
+            listOf(Triple("云 Agent", "云端容器里的个人助理, 发消息指挥它", "cloud"), Triple("本地 Agent", "你电脑上的 Claude Code, Codex 等", "laptop")).forEach { (t, sub, icon) ->
+                KitRow(t, sub, lead = { GlassGlyph(icon) }, end = { MetaChevron() }, onClick = {})
             }
         }
-        KitActions(listOf(KitButton("确定", KitTone.Primary) { it() }))
     }
 }
 

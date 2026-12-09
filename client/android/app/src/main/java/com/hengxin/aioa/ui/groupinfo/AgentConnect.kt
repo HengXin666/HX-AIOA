@@ -37,6 +37,7 @@ import com.hengxin.aioa.kit.KitText
 import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.kit.MetaChevron
 import com.hengxin.aioa.kit.Spinner
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.proto.AgentFamily
@@ -115,15 +116,12 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     KitPage(step.title, actions = { HxButton(onClick = close, variant = HxButtonVariant.Ghost, icon = "x") }) {
         when (step) {
             Step.PICK -> {
+                // 两行各带一句说明, 点即进下一步 (#569: 原来只有两个名字和 "确定", 看着像没加载出来)
                 KitRowGroup {
                     FAMILIES.forEach { f ->
-                        KitRow(
-                            f.label, selected = family == f, lead = { GlassGlyph(FAMILY_ICON.getValue(f)) },
-                            end = if (family == f) ({ Icon("check", c.accent, 18.dp) }) else null, onClick = { family = f },
-                        )
+                        KitRow(f.label, f.line, lead = { GlassGlyph(FAMILY_ICON.getValue(f)) }, end = { MetaChevron() }, onClick = { family = f; step = Step.LINE })
                     }
                 }
-                KitActions(listOf(KitButton("确定", KitTone.Primary) { done -> step = Step.LINE; done() }))
             }
             Step.LINE -> {
                 if (family == AgentFamily.CLOUD && canPoll) KitSegment(CloudMode.entries, mode, { it.tab }, { mode = it })

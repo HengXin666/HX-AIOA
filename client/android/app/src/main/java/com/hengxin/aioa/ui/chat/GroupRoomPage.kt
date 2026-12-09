@@ -228,7 +228,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
             ChatAction("folder", "文件") { file.launch(arrayOf("*/*")) },
         ) + if (dm || open == MessageDb.MEMO_GROUP) emptyList() else listOf(
             // 接入 Agent (#565, 主人: "在 "更多" 里都要有一个选项是 "接入 Agent""): 与群成员的 + 进同一个接入页
-            ChatAction("bot", Constants.CONNECT_AGENT) { g.settingsConnect = true; g.page = ChatPage.SETTINGS },
+            ChatAction("agent", Constants.CONNECT_AGENT) { g.settingsConnect = true; g.page = ChatPage.SETTINGS },
         ),
     )
     val live = if (model.online) g.presence.line(open, now) else null

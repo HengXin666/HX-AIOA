@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { CLIENT_CAPS, CLIENT_KINDS, KIT_NAMES, NATIVE_FROZEN, UI_ICONS, UI_KIT } from "@hx-aioa/protocol";
+import { AGENT_GLYPH, CLIENT_CAPS, CLIENT_KINDS, KIT_NAMES, NATIVE_FROZEN, UI_ICONS, UI_KIT } from "@hx-aioa/protocol";
 
 // AIOA Kit 两端核对 (#214): 目录里每个件两端都有, 插件图标两端都内置, 手写插件界面不新增, 页面里的原生控件只减不增 (棘轮)。
 // pnpm run check:kit; --update-debt 在原生控件减少后刷新 design/ui-debt.json (只能变少)。
@@ -48,6 +48,8 @@ if (existsSync(ANDROID_KIT)) {
   for (const n of built) if (!new RegExp(`fun (<[^>]+> )?${n}\\(`).test(kt)) errs.push(`安卓 kit 包里没有 @Composable fun ${n}(...)`);
   const icons = read(ANDROID_ICONS);
   for (const i of UI_ICONS) if (!icons.includes(`"${i}" to`)) errs.push(`安卓 LucideIcons.kt 缺图标 ${i} (tools/gen_icons.py 加上再生成)`);
+  const agent = `"agent" to listOf(${AGENT_GLYPH.map((d) => `"${d}"`).join(", ")})`;
+  if (!icons.includes(agent)) errs.push("安卓 LucideIcons.kt 的 agent 与协议 AGENT_GLYPH 不一致 (#569)");
 }
 
 for (const k of CLIENT_KINDS) for (const id of Object.keys(CLIENT_CAPS[k].native)) if (!NATIVE_FROZEN[k].includes(id)) errs.push(`能力表 ${k}.native 新增了手写插件界面 ${id}: 插件界面走 views + 插槽 (#214)`);

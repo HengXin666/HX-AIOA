@@ -1,7 +1,8 @@
 import { CLOUD_AGENT_PLUGIN, type CloudAccount, type CloudAccountList, type CloudAgentGateway, type CloudAgentGroup, type CloudRun, type SpaceWithState } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
-import { Bot, Plus, RefreshCw, Settings2 } from "lucide-react";
+import { Plus, RefreshCw, Settings2 } from "lucide-react";
+import { AgentIcon } from "../kit";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { caEvents } from "./liveSync";
 import { useLayout, useVisible } from "../../app/hooks";
@@ -219,7 +220,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
   if (off) return <KitQuiet>云 Agent 网关插件还没启用, 在 "我的 · 插件" 里启用后再来。</KitQuiet>;
   const title = (
     <span className="flex items-center gap-2">
-      <NavIcon icon={spaceIcon(space)} fallback={Bot} />
+      <NavIcon icon={spaceIcon(space)} fallback={AgentIcon} />
       {space.title}
     </span>
   );

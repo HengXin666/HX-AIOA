@@ -1,6 +1,7 @@
 import { Button } from "@hx/ui/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
-import { Bot, Plus, UserPlus } from "lucide-react";
+import { Plus, UserPlus } from "lucide-react";
+import { AgentIcon } from "../../kit";
 import { useState } from "react";
 import { infoRows, isGroupChat, type InfoWho } from "../info/model";
 import { openInfo } from "../info/who";
@@ -31,7 +32,7 @@ export function AddMenu({ channel, who }: { channel: string; who: InfoWho }) {
             </DropdownMenuItem>
             {agents && (
               <DropdownMenuItem onSelect={() => setOpen(true)} data-add-agent="">
-                <Bot />
+                <AgentIcon />
                 {CONNECT_AGENT}
               </DropdownMenuItem>
             )}

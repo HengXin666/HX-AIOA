@@ -1,14 +1,8 @@
 import { Stagger, StaggerItem } from "@hx/ui/motion";
 import { NumberRoll } from "@hx/ui/text/number-roll";
 import { Card } from "@hx/ui/ui/card";
-import {
-  Activity,
-  BellRing,
-  Bot,
-  MessageSquare,
-  Server,
-  type LucideIcon,
-} from "lucide-react";
+import { Activity, BellRing, MessageSquare, Server, type LucideIcon } from "lucide-react";
+import { AgentIcon } from "../kit";
 import type { ReactNode } from "react";
 import {
   useAttention,
@@ -155,7 +149,7 @@ function Stats() {
       />
       <Stat
         label={CLOUD_AGENT_LABEL}
-        icon={Bot}
+        icon={AgentIcon}
         tone={TONE.accent}
         value={agents}
         hint={`分布在 ${groups} 个群`}

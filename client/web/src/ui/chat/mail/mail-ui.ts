@@ -1,11 +1,12 @@
 import type { MailCategory, MailKind } from "@hx-aioa/protocol";
-import { Bot, Briefcase, Clapperboard, Cloud, Code2, Gamepad2, GraduationCap, Inbox, KeyRound, Landmark, LayoutGrid, type LucideIcon, Megaphone, Package, Receipt, ShieldCheck, ShoppingBag, Users, Wallet, GitPullRequest, Mail } from "lucide-react";
+import { Briefcase, Clapperboard, Cloud, Code2, Gamepad2, GraduationCap, Inbox, KeyRound, Landmark, LayoutGrid, type LucideIcon, Megaphone, Package, Receipt, ShieldCheck, ShoppingBag, Users, Wallet, GitPullRequest, Mail } from "lucide-react";
+import { AgentIcon } from "../../kit";
 
 // 邮件页的图标表: 顶部分类标签与列表里的类型标
 export const ALL_ICON = Inbox;
 export const VENDORS_ICON = LayoutGrid;
 export const CATEGORY_ICON: Record<MailCategory, LucideIcon> = {
-  AI: Bot,
+  AI: AgentIcon,
   开发: Code2,
   云服务: Cloud,
   账号安全: ShieldCheck,

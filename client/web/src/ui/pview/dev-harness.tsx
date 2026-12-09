@@ -2,7 +2,8 @@ import type { PluginView as View, ViewRow } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMeta, ItemTitle, ItemTrigger } from "@hx/ui/ui/item";
 import { KitToaster } from "../kit/feedback";
-import { Bot, LayoutGrid, Tag } from "lucide-react";
+import { LayoutGrid, Tag } from "lucide-react";
+import { AgentIcon } from "../kit";
 import { STORAGE_REFRESH } from "../../core/constants";
 import { KitBlock, KitPage } from "../kit";
 import { PluginView } from "./PluginView";
@@ -120,7 +121,7 @@ function Reference() {
     { t: "邮件", d: "5 封未读", m: "已启用" },
   ];
   return (
-    <KitBlock title="需要我" icon={<Bot />} count={rows.length}>
+    <KitBlock title="需要我" icon={<AgentIcon />} count={rows.length}>
       <ItemGroup size="default" className="-mx-2">
         {rows.map((r) => (
           <Item key={r.t}>
