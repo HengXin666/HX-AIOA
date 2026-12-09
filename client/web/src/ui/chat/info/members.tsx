@@ -1,9 +1,7 @@
 import { MEMBERS_DEFAULT_LIMIT, PATH_CHAT_MEMBER, PATH_CHAT_MEMBERS, PATH_CHAT_PRESENCE, QUERY_CURSOR, QUERY_LIMIT, type ChatPresence, type RoomMember, type RoomMembers } from "@hx-aioa/protocol";
-import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemMeta, ItemTitle } from "@hx/ui/ui/item";
 import { Ellipsis, MessageCircle, ShieldCheck, ShieldOff, UserMinus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -11,7 +9,7 @@ import { useUser } from "../../../app/hooks";
 import { api, fill } from "../../../core/auth";
 import { TXT_LOAD_MORE, TXT_LOADING } from "../../../core/constants";
 import { shortTime } from "../../ChatList";
-import { KitBlock } from "../../kit";
+import { KitBlock, KitRow, KitRowGroup } from "../../kit";
 import { PersonAvatar } from "../../people/PersonAvatar";
 import { openDm } from "../SenderCard";
 import { memberActs, type InfoWho } from "./model";
@@ -113,28 +111,24 @@ export function MemberRow({ m, ms, detail, manage }: { m: RoomMember; ms: Member
   const name = m.display || m.name;
   const seen = ms.online?.seen[m.id];
   return (
-    <Item size="sm">
-      <ItemMedia>
-        <PersonAvatar uid={m.id} avatar={m.avatar} name={name} size={detail ? "default" : "sm"} online={ms.online ? on.has(m.id) : undefined} />
-      </ItemMedia>
-      <ItemContent>
-        <ItemTitle>{name}</ItemTitle>
-        {detail && <ItemDescription>{on.has(m.id) ? "在线" : seen ? `${shortTime(seen)} 在线过` : `@${m.name}`}</ItemDescription>}
-      </ItemContent>
-      {ROLE_TEXT[m.role] && (
-        <ItemMeta>
-          <Badge variant="secondary">{ROLE_TEXT[m.role]}</Badge>
-        </ItemMeta>
-      )}
-      {m.id !== myId && (
-        <ItemActions>
-          <Button size="icon-xs" variant="ghost" aria-label={`和 ${name} 私聊`} title="私聊" onClick={() => void openDm(m.id)}>
-            <MessageCircle />
-          </Button>
-          {manage && <MemberMenu channel={manage.channel} m={m} name={name} who={manage.who} ms={ms} />}
-        </ItemActions>
-      )}
-    </Item>
+    <KitRow
+      size="sm"
+      title={name}
+      media={<PersonAvatar uid={m.id} avatar={m.avatar} name={name} size={detail ? "default" : "sm"} online={ms.online ? on.has(m.id) : undefined} />}
+      sub={detail ? (on.has(m.id) ? "在线" : seen ? `${shortTime(seen)} 在线过` : `@${m.name}`) : undefined}
+      badges={ROLE_TEXT[m.role] ? [{ text: ROLE_TEXT[m.role] }] : undefined}
+      reveal="hover"
+      actions={
+        m.id !== myId && (
+          <>
+            <Button size="icon-xs" variant="ghost" aria-label={`和 ${name} 私聊`} title="私聊" onClick={() => void openDm(m.id)}>
+              <MessageCircle />
+            </Button>
+            {manage && <MemberMenu channel={manage.channel} m={m} name={name} who={manage.who} ms={ms} />}
+          </>
+        )
+      }
+    />
   );
 }
 
@@ -143,11 +137,11 @@ export function MemberList({ ms, detail, manage }: { ms: Members; detail?: boole
   return (
     <>
       {ms.error && <p className="text-sm text-destructive">{ms.error}</p>}
-      <ItemGroup size="sm" className="-mx-2">
+      <KitRowGroup empty={false}>
         {ms.items.map((m) => (
           <MemberRow key={m.id} m={m} ms={ms} detail={detail} manage={manage} />
         ))}
-      </ItemGroup>
+      </KitRowGroup>
       {ms.busy && <p className="px-1 text-xs text-muted-foreground">{TXT_LOADING}</p>}
       {ms.next && !ms.busy && (
         <Button size="sm" variant="ghost" className="w-full" onClick={ms.more}>

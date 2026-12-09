@@ -12,7 +12,7 @@ import androidx.compose.ui.Modifier
 private val LocalLiuliPage = staticCompositionLocalOf { false }
 
 /**
- * 琉璃页根: 下面的 Kit 件 (HxButton, Card, ListGroup, MetaGroup, HomeSection, KitBlock ...) 换成琉璃画法 (LocalLiuli);
+ * 琉璃页根: 下面的 Kit 件 (HxButton, Card, ListGroup, KitRowGroup, HomeSection, KitBlock ...) 换成琉璃画法 (LocalLiuli);
  * 有壁纸时整页内容登记在壁纸取样源的 [CONTENT_LAYER] 上, 浮在上面的玻璃 (岛, 弹层) 看得见壁纸 + 页面。没有壁纸时不登记。
  */
 @Composable

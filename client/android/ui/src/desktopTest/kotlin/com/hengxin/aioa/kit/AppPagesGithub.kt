@@ -30,7 +30,7 @@ private fun Head(title: String, note: String = "", trailing: @Composable () -> U
 
 @Composable
 private fun GhRowShot(icon: String, title: String, meta: String, value: String = "", status: String = "", tint: androidx.compose.ui.graphics.Color = Aioa.colors.text, valueColor: androidx.compose.ui.graphics.Color = Aioa.colors.text) =
-    MetaRow(title, meta, value = value, status = status, valueColor = valueColor, lead = { GlassGlyph(icon, tint) }, onClick = {})
+    KitRow(title, meta, value = value, status = status, valueColor = valueColor, lead = { GlassGlyph(icon, tint) }, onClick = {})
 
 @Composable
 private fun CiCard(ok: Int, failed: Int, scope: String, caption: String) {
@@ -89,7 +89,7 @@ fun GithubListTopPage() {
     }
 }
 
-/** GitHub 列表页下半: Issue / 评论数据卡, 今天, 仓库 MetaGroup。 */
+/** GitHub 列表页下半: Issue / 评论数据卡, 今天, 仓库 KitRowGroup。 */
 @Composable
 fun GithubListBottomPage() {
     val c = Aioa.colors
@@ -103,12 +103,12 @@ fun GithubListBottomPage() {
         }
         Head("今天", "HengXin666")
         Card { Readouts(listOf(Readout("推送", "4"), Readout("提交", "11"), Readout("PR", "2"), Readout("Issue", "1"), Readout("仓库", "2"))) }
-        MetaGroup {
+        KitRowGroup {
             GhRowShot("git-pull-request", "feat(android): 资源页换新 kit", "HX-AIOA", status = "12 分钟前")
             GhRowShot("git-commit-horizontal", "推送 3 个提交到 main", "HX-AIOA", status = "1 小时前")
         }
         Head("仓库", "6 个") { Chip("选择仓库", false) {} }
-        MetaGroup {
+        KitRowGroup {
             GhRowShot("github", "HX-AIOA", "自建 · ★ 128 · 3 PR · 5 Issue · 2 未合入", value = "CI 成功", status = "推送 12 分钟前", valueColor = c.success)
             GhRowShot("github", "hxoa", "CI 失败 · build · main", value = "CI 失败", status = "推送 3 小时前", tint = c.danger, valueColor = c.danger)
             GhRowShot("git-branch", "HX-UI", "fork · ★ 9 · 1 PR", value = "CI 运行中", status = "推送 2 天前", valueColor = c.warning)
@@ -117,7 +117,7 @@ fun GithubListBottomPage() {
     }
 }
 
-/** 单仓库页: 仓库头读数, CI 成功率, 走势, 分段芯片, CI 运行 MetaGroup。 */
+/** 单仓库页: 仓库头读数, CI 成功率, 走势, 分段芯片, CI 运行 KitRowGroup。 */
 @Composable
 fun GithubRepoPageShot() {
     val c = Aioa.colors
@@ -143,7 +143,7 @@ fun GithubRepoPageShot() {
         Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("动态", "历史", "未合入 2", "PR 3", "Issue 5", "CI 14").forEachIndexed { i, s -> Chip(s, i == 5) {} }
         }
-        MetaGroup {
+        KitRowGroup {
             GhRowShot("circle-play", "安卓构建", "hxoa/oa3-and-inner-res", value = "成功", status = "3 分钟前", tint = c.success, valueColor = c.success)
             GhRowShot("circle-play", "服务端测试", "main", value = "失败", status = "1 小时前", tint = c.danger, valueColor = c.danger)
             GhRowShot("circle-play", "commit-lint", "main", value = "成功", status = "1 小时前", tint = c.success, valueColor = c.success)

@@ -148,7 +148,7 @@ private fun AgentFace(name: String, photo: Int) {
     if (brand != null) BrandAvatar(brand, META_LEAD) else KitAvatar(name, META_LEAD, Face.Agent(null, samplePhoto(photo)))
 }
 
-/** S13 参与者站 (Agent 分段): MetaGroup 名录 + 分段贴底。 */
+/** S13 参与者站 (Agent 分段): KitRowGroup 名录 + 分段贴底。 */
 @Composable
 fun ParticipantsPageShot() {
     val c = Aioa.colors
@@ -156,16 +156,16 @@ fun ParticipantsPageShot() {
         PageBar("参与者", {}, actions = { TopBarRound("search", false) {}; TopBarRound("plus", false) {} })
         Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = PAGE_MARGIN, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(Aioa.metrics.gap)) {
             // 同 App AgentEntries: Agent 任务与云 Agent 两行入口
-            MetaGroup {
-                MetaRow("Agent 任务", "2 个运行中", lead = { GlassGlyph("list-checks") }, end = { MetaChevron() })
-                MetaRow("云 Agent", "云端账号与对话", lead = { AgentFace("云 Agent", 11) }, end = { MetaChevron() })
+            KitRowGroup {
+                KitRow("Agent 任务", "2 个运行中", lead = { GlassGlyph("list-checks") }, end = { MetaChevron() })
+                KitRow("云 Agent", "云端账号与对话", lead = { AgentFace("云 Agent", 11) }, end = { MetaChevron() })
             }
-            MetaGroup {
-                MetaRow("Codex", "云 Agent · 审 PR #231", value = "HX-AIOA 开发", status = "运行中", valueColor = c.textSecondary, statusColor = c.success, lead = { AgentFace("Codex", 0) })
-                MetaRow("Claude", "云 Agent · 每天 09:00", value = "HX-AIOA 开发", status = "待命", valueColor = c.textSecondary, lead = { AgentFace("Claude", 0) })
-                MetaRow("巡检", "插件 Agent · 每小时", value = "家里服务器", status = "约 12 分钟后", valueColor = c.textSecondary, lead = { AgentFace("巡检", 5) })
-                MetaRow("DSH", "云 Agent · 等它重新接入", value = "运维", status = "掉线", valueColor = c.textSecondary, statusColor = c.warning, lead = { AgentFace("DSH", 0) })
-                MetaRow("价格监控", "插件 Agent · 每 6 小时", value = "价格监控", status = "待命", valueColor = c.textSecondary, lead = { AgentFace("价格监控", 7) })
+            KitRowGroup {
+                KitRow("Codex", "云 Agent · 审 PR #231", value = "HX-AIOA 开发", status = "运行中", valueColor = c.textSecondary, statusColor = c.success, lead = { AgentFace("Codex", 0) })
+                KitRow("Claude", "云 Agent · 每天 09:00", value = "HX-AIOA 开发", status = "待命", valueColor = c.textSecondary, lead = { AgentFace("Claude", 0) })
+                KitRow("巡检", "插件 Agent · 每小时", value = "家里服务器", status = "约 12 分钟后", valueColor = c.textSecondary, lead = { AgentFace("巡检", 5) })
+                KitRow("DSH", "云 Agent · 等它重新接入", value = "运维", status = "掉线", valueColor = c.textSecondary, statusColor = c.warning, lead = { AgentFace("DSH", 0) })
+                KitRow("价格监控", "插件 Agent · 每 6 小时", value = "价格监控", status = "待命", valueColor = c.textSecondary, lead = { AgentFace("价格监控", 7) })
             }
         }
         Tabs(

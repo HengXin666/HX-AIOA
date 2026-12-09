@@ -192,7 +192,7 @@ internal fun HxoaSheet(conns: List<HxoaConn>, agent: String, onClose: () -> Unit
 private fun WsRow(w: HxoaWs, all: List<HxoaWs>, selected: Boolean, divider: Boolean, onClick: () -> Unit) {
     val tag = homeTag(w, all)
     KitRow(
-        w.name.ifEmpty { w.path }, w.path, divider = divider,
+        w.name.ifEmpty { w.path }, w.path,
         value = "${w.online} 在线", valueTone = if (w.online > 0) KitTone.Success else KitTone.Muted,
         tags = listOfNotNull(tag?.let { KitTag(it, if (isHomeLib(w, all)) KitTone.Muted else KitTone.Primary) }),
         open = selected, onClick = onClick,

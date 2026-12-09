@@ -34,8 +34,8 @@ import com.hengxin.aioa.kit.Island
 import com.hengxin.aioa.kit.IslandDock
 import com.hengxin.aioa.kit.IslandSpec
 import com.hengxin.aioa.kit.LiuliWeight
-import com.hengxin.aioa.kit.MetaGroup
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRowGroup
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.SquircleShape
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.glassBackdrop
@@ -72,13 +72,13 @@ fun LiquidDemo() {
                 }
                 // 列表从动作卡下面开始: 卡是薄涂 (不模糊), 不压在字上
                 Spacer(Modifier.height(160.dp))
-                MetaGroup {
+                KitRowGroup {
                     listOf(
                         Triple("PR 审查 #231", "codex · 20:32", "-0.42 元"), Triple("备份 nas-01", "03:00 · 18.6 GB", "成功"), Triple("重建 gallery 镜像", "nas-01 · 11:12", "4m 12s"),
                         Triple("同步收件箱", "邮件 · 09:40", "32 封"), Triple("降价提醒 AirPods", "比价 · 08:00", "1,299 元"),
                     ).forEachIndexed { i, (a, b, v) ->
                         val tone = listOf(hx.chart4, c.success, hx.info, hx.chart3, c.danger)[i]
-                        MetaRow(a, b, value = v, valueColor = c.textSecondary, lead = { if (i == 0) AgentFace("codex") else GlassGlyph(listOf("", "download", "container", "inbox", "tag")[i], tone) })
+                        KitRow(a, b, value = v, valueColor = c.textSecondary, lead = { if (i == 0) AgentFace("codex") else GlassGlyph(listOf("", "download", "container", "inbox", "tag")[i], tone) })
                     }
                 }
             }

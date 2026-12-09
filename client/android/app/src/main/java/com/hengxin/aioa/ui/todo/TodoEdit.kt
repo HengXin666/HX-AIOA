@@ -10,8 +10,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.DatePickerDefaults
 import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.FlatSwitch
-import com.hengxin.aioa.kit.HomeRow
-import com.hengxin.aioa.kit.ListGroup
+import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.kit.HxButton
 import androidx.compose.foundation.shape.CircleShape
 import com.hengxin.aioa.kit.Text as KText
@@ -261,5 +261,5 @@ private fun Chip(label: String, on: Boolean, icon: String? = null, modifier: Mod
 @Composable
 private fun Toggle(title: String, hint: String, on: Boolean, set: (Boolean) -> Unit) {
     val c = Aioa.colors
-    ListGroup { HomeRow(title, hint, subLines = 2, end = { FlatSwitch(on, onChange = set) }, onClick = { set(!on) }) }
+    KitRowGroup { KitRow(title, hint, subLines = 2, end = { FlatSwitch(on, onChange = set) }, onClick = { set(!on) }) }
 }

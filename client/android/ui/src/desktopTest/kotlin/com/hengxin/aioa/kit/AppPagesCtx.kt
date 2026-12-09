@@ -42,11 +42,11 @@ fun CtxTokensShot() {
                     KitActions(listOf(KitButton("吊销", KitTone.Danger, confirm = "吊销后它的 CLI 立刻失效 (401), 不能恢复。", icon = "trash-2") { it() }), small = true)
                 }
                 KitRow(
-                    "Claude Code", "单群 后端开发", divider = true, open = false, onClick = {},
+                    "Claude Code", "单群 后端开发", open = false, onClick = {},
                     facts = listOf(KitFact("权限", "读取 监听 @"), KitFact("到期", "2026-12-20 到期")),
                 )
                 KitRow(
-                    "周报助手", "域 运维", divider = true, dim = true, open = false, onClick = {},
+                    "周报助手", "域 运维", dim = true, open = false, onClick = {},
                     tags = listOf(KitTag("已过期", KitTone.Danger)),
                     facts = listOf(KitFact("权限", "读取"), KitFact("到期", "已过期 2026-11-30", KitTone.Danger)),
                 )
@@ -54,8 +54,8 @@ fun CtxTokensShot() {
         }
         // 同 App CtxInstanceBlock (#474): 只有主人看得到, 开关原地改, 有效期菜单选
         KitBlock("实例设置", icon = "sliders-horizontal") {
-            MetaRow(
-                "本地 Agent 名字带颁发者前缀", "开: \"小明的助手\"; 关: 只显示 \"助手\", 别人更难看出是谁的 Agent; 已发出的消息保留原名", metaLines = 3,
+            KitRow(
+                "本地 Agent 名字带颁发者前缀", "开: \"小明的助手\"; 关: 只显示 \"助手\", 别人更难看出是谁的 Agent; 已发出的消息保留原名", subLines = 3,
                 lead = { GlassGlyph("user") }, end = { FlatSwitch(true) },
             )
             MenuRow("新令牌默认有效期", "90 天", meta = "颁发时不填有效期就用它; 已颁发的令牌到期时间不变", lead = { GlassGlyph("clock") }) { }
@@ -98,9 +98,9 @@ private fun ConnectPage(title: String, content: @Composable ColumnScope.() -> Un
 fun AgentConnectPickShot() {
     val c = Aioa.colors
     ConnectPage("接入 Agent") {
-        MetaGroup {
+        KitRowGroup {
             listOf("云 Agent" to "cloud", "本地 Agent" to "laptop").forEachIndexed { i, (t, icon) ->
-                MetaRow(t, selected = i == 0, lead = { GlassGlyph(icon) }, end = if (i == 0) ({ Icon("check", c.accent, 18.dp) }) else null, onClick = {})
+                KitRow(t, selected = i == 0, lead = { GlassGlyph(icon) }, end = if (i == 0) ({ Icon("check", c.accent, 18.dp) }) else null, onClick = {})
             }
         }
         KitActions(listOf(KitButton("确定", KitTone.Primary) { it() }))
@@ -160,18 +160,18 @@ fun CtxFilterShot() {
     KitPage("不给外人看的", subtitle = "过滤器 · 规则按顺序执行, 去掉 / 屏蔽命中即停", onBack = {}, actions = {
         HxButton("保存", {}, size = HxButtonSize.Sm, icon = "check")
     }) {
-        KitBlock(null) { MetaRow("名称", status = "不给外人看的", lead = { GlassGlyph("sliders-horizontal") }, end = { MetaChevron() }) }
+        KitBlock(null) { KitRow("名称", status = "不给外人看的", lead = { GlassGlyph("sliders-horizontal") }, end = { MetaChevron() }) }
         KitBlock("规则", icon = "sliders-horizontal", count = 2, action = "添加") {
-            MetaRow("1 · 打码", "遮住 /1\\d{10}/", end = { MetaChevron() })
-            MetaRow("2 · 换别名", "发送人 u_li4 · 叫 同事A", end = { MetaChevron() })
+            KitRow("1 · 打码", "遮住 /1\\d{10}/", end = { MetaChevron() })
+            KitRow("2 · 换别名", "发送人 u_li4 · 叫 同事A", end = { MetaChevron() })
         }
         KitBlock("预览", icon = "eye") {
-            MetaRow("群", status = "HX-AIOA 开发", end = { MetaChevron() })
+            KitRow("群", status = "HX-AIOA 开发", end = { MetaChevron() })
             CodeBlock(
                 "#4510 00:59 小明: 帮我看下 #230 的 CI 为什么挂了\n#4512 01:02 恒心 ↩#4510「帮我看下 #230 的 CI 为什么挂了」: @Codex 你来看看\n#4513 01:03 同事A: 我手机 ***, 有事打我\n#4515 01:04 Codex [bot]: 看过了, 是缓存键写错",
                 title = "过滤后 4 / 5 条", lineNumbers = false, wrap = true,
             )
         }
-        KitBlock(null) { MetaRow("删除过滤器", titleColor = c.danger, lead = { GlassGlyph("trash-2", c.danger) }) }
+        KitBlock(null) { KitRow("删除过滤器", titleColor = c.danger, lead = { GlassGlyph("trash-2", c.danger) }) }
     }
 }

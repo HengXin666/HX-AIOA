@@ -36,8 +36,8 @@ import com.hengxin.aioa.kit.IslandSize
 import com.hengxin.aioa.kit.IslandSpec
 import com.hengxin.aioa.kit.LiuliSeg
 import com.hengxin.aioa.kit.LiuliWeight
-import com.hengxin.aioa.kit.MetaGroup
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRowGroup
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.Meter
 import com.hengxin.aioa.kit.Ring
 import com.hengxin.aioa.kit.Text
@@ -184,10 +184,10 @@ private fun BoxScope.TasksScreen(g: GlassBackdrop) {
         }
         LiuliSeg(listOf("全部 5", "运行中 2", "已完成 3"), seg, { it }, { seg = it }, Modifier.padding(EDGE))
         Spacer(Modifier.height(120.dp))
-        MetaGroup(Modifier.padding(horizontal = EDGE)) {
+        KitRowGroup(Modifier.padding(horizontal = EDGE)) {
             JOBS.forEach { j ->
                 val tone = j.tone()
-                MetaRow(
+                KitRow(
                     j.name, j.sub, value = j.state, valueColor = if (j.p != null) c.text else c.textSecondary,
                     lead = { if (j.icon.isEmpty()) AgentFace(j.sub) else GlassGlyph(j.icon, tone) },
                     end = j.p?.let { p -> { Ring(p, tone, Modifier.size(22.dp), stroke = 3.dp) } },

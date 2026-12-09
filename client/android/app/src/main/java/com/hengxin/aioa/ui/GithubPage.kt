@@ -17,7 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.MetaGroup
+import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.kit.Card
 import com.hengxin.aioa.kit.CardState
 import com.hengxin.aioa.kit.Chip
@@ -61,7 +61,7 @@ fun GithubPage(state: GithubState, onBack: () -> Unit, openRepo: (String) -> Uni
             when {
                 !state.loaded -> Card { StateBody(CardState.Loading) {} }
                 state.repos.isEmpty() && state.error == null -> EmptyRepos(state.synced, onPick, onAddSource)
-                state.repos.isNotEmpty() -> MetaGroup {
+                state.repos.isNotEmpty() -> KitRowGroup {
                     AnimatedItems(state.repos, { it.repo }) { r -> RepoRow(r, state.branches.of(r.repo)?.branches?.size ?: 0) { openRepo(r.repo) } }
                 }
             }
@@ -87,7 +87,7 @@ private fun EmptyRepos(synced: Boolean, onPick: () -> Unit, onAddSource: () -> U
 }
 
 /**
- * 一个仓库 (#138 #139, 布局 v2 MetaRow): 玻璃图标块, 仓库名, 灰元信息 (fork / 自建, 星数, PR, Issue, 未合入; CI 失败时换成失败详情),
+ * 一个仓库 (#138 #139, 布局 v2 KitRow): 玻璃图标块, 仓库名, 灰元信息 (fork / 自建, 星数, PR, Issue, 未合入; CI 失败时换成失败详情),
  * 右侧数值是 CI 结果 (语义色), 状态是最近推送多久前。
  */
 private const val GITHUB_WEB = "https://github.com"

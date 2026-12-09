@@ -1,7 +1,6 @@
 import { SLOT_CTX_HOST, type HostCard } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@hx/ui/ui/item";
 import { Container, Copy, Info, LineChart, RefreshCw, Server, Settings2, SquareTerminal, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useUser } from "../../app/hooks";
@@ -102,38 +101,26 @@ export function HostDetail({ subject, h, online, actions }: { subject: string; h
       <AllMetrics subject={subject} />
       {owner && (
         <KitBlock title="管理" icon={<Settings2 />}>
-          <ItemGroup className="-mx-2">
+          <KitRowGroup empty={false}>
             <HostAutoUpdate h={h} />
             {online && h.info.shell && (
-              <Item asChild>
-                <a href="#/res/docker" onClick={() => nav("res", "docker")}>
-                  <ItemMedia variant="icon">
-                    <Container />
-                  </ItemMedia>
-                  <ItemContent>
-                    <ItemTitle>Docker</ItemTitle>
-                    <ItemDescription>按 compose 项目看容器, 日志与配置文件</ItemDescription>
-                  </ItemContent>
-                </a>
-              </Item>
+              <KitRow title="Docker" media={<Container />} icon sub="按 compose 项目看容器, 日志与配置文件" onOpen={() => nav("res", "docker")} />
             )}
             {del && (
-              <Item>
-                <ItemMedia variant="icon">
-                  <Trash2 className="text-destructive" />
-                </ItemMedia>
-                <ItemContent>
-                  <ItemTitle>删除主机</ItemTitle>
-                  <ItemDescription>吊销这台主机的 key, 卡片和历史状态一并清掉; 探针要在主机上另外卸载</ItemDescription>
-                </ItemContent>
-                <ItemActions reveal="always">
+              <KitRow
+                title="删除主机"
+                danger
+                media={<Trash2 className="text-destructive" />}
+                icon
+                sub="吊销这台主机的 key, 卡片和历史状态一并清掉; 探针要在主机上另外卸载"
+                actions={
                   <Button size="sm" variant="destructive" onClick={del.onSelect}>
                     删除
                   </Button>
-                </ItemActions>
-              </Item>
+                }
+              />
             )}
-          </ItemGroup>
+          </KitRowGroup>
         </KitBlock>
       )}
       <PluginSlot slot="host.detail" ctx={{ [SLOT_CTX_HOST]: subject }} />

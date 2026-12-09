@@ -1,10 +1,8 @@
 import { CTX_MENTION_PREFIX, type CtxChatBot } from "@hx-aioa/protocol";
-import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemMeta, ItemTitle } from "@hx/ui/ui/item";
 import { toast } from "sonner";
-import { KitAvatar } from "../kit";
+import { KitAvatar, KitRow, KitRowGroup } from "../kit";
 import type { ComponentType, ReactNode } from "react";
 import { useUser } from "../../app/hooks";
 import { ctx, useChatBots } from "../../core/ctx";
@@ -64,31 +62,20 @@ export function CtxBots({ channel, off, Frame }: { channel: string; off: boolean
     );
   return (
     <Frame title={`${BOTS_TITLE} (${bots.length})`}>
-      <ItemGroup className="-mx-2">
+      <KitRowGroup empty={false}>
         {bots.map((b) => (
-          <Item key={b.id} size="sm">
-            <ItemMedia>
-              <KitAvatar face={{ kind: "agent", brand: b.name }} name={b.name} size="sm" />
-            </ItemMedia>
-            <ItemContent>
-              <ItemTitle>{b.name}</ItemTitle>
-              <ItemDescription>
-                {botLabel(b)} · {b.issuer.name} 接入
-              </ItemDescription>
-            </ItemContent>
-            <ItemMeta>
-              <Badge variant="outline" dot={b.canMention ? "success" : undefined}>
-                {b.canMention ? "可 @" : "只读"}
-              </Badge>
-            </ItemMeta>
-            {b.issuer.id === me?.id && (
-              <ItemActions>
-                <EndBot channel={channel} bot={b} />
-              </ItemActions>
-            )}
-          </Item>
+          <KitRow
+            key={b.id}
+            size="sm"
+            title={b.name}
+            media={<KitAvatar face={{ kind: "agent", brand: b.name }} name={b.name} size="sm" />}
+            sub={`${botLabel(b)} · ${b.issuer.name} 接入`}
+            badges={[{ text: b.canMention ? "可 @" : "只读", tone: b.canMention ? "success" : undefined }]}
+            reveal="hover"
+            actions={b.issuer.id === me?.id && <EndBot channel={channel} bot={b} />}
+          />
         ))}
-      </ItemGroup>
+      </KitRowGroup>
     </Frame>
   );
 }

@@ -5,14 +5,13 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@hx/ui/ui/item";
 import { Ellipsis, Filter, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { chats } from "../../../core/chats";
 import { TXT_LOADING } from "../../../core/constants";
 import { ctx, useCtxFilters } from "../../../core/ctx";
-import { KitBlock } from "../../kit";
+import { KitBlock, KitRow, KitRowGroup } from "../../kit";
 import { errText } from "../parts";
 import { useNameOf } from "./CtxMention";
 import { CtxPreview } from "./CtxPreview";
@@ -123,43 +122,52 @@ export function CtxFilters({ grants }: { grants: readonly CtxGrant[] }) {
       ) : !filters.length ? (
         <p className="py-3 text-xs text-muted-foreground">还没有过滤器。</p>
       ) : (
-        <ItemGroup className="-mx-2">
+        <KitRowGroup empty={false}>
           {filters.map((f) => {
             const used = filterUsers(f.id, grants);
             return (
-              <Item key={f.id} className="items-start" data-ctx-filter={f.id}>
-                <ItemContent>
-                  <ItemTitle>{f.name}</ItemTitle>
-                  {f.rules.slice(0, SUMMARY_SHOWN).map((r, i) => (
-                    <ItemDescription key={i}>{ruleSummary(r, nameOf, roomOf)}</ItemDescription>
-                  ))}
-                  <ItemDescription>
-                    {f.rules.length} 条规则 · {used.length ? `${used.map((g) => g.name).join(", ")} 在用` : "没有令牌在用"}
-                  </ItemDescription>
-                  {rowErr[f.id] && <p className="text-xs text-destructive">{rowErr[f.id]}</p>}
-                </ItemContent>
-                <ItemActions reveal="always">
-                  <Button size="icon-xs" variant="ghost" aria-label="编辑与预览" onClick={() => setEditing(f)} data-ctx-filter-edit={f.id}>
-                    <Pencil />
-                  </Button>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button size="icon-xs" variant="ghost" aria-label="更多">
-                        <Ellipsis />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem variant="destructive" onSelect={() => setDropping(f)}>
-                        <Trash2 />
-                        删除
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </ItemActions>
-              </Item>
+              <KitRow
+                key={f.id}
+                title={f.name}
+                attrs={{ "data-ctx-filter": f.id }}
+                lines={3}
+                sub={
+                  <>
+                    {f.rules.slice(0, SUMMARY_SHOWN).map((r, i) => (
+                      <span key={i} className="block truncate">
+                        {ruleSummary(r, nameOf, roomOf)}
+                      </span>
+                    ))}
+                    <span className="block truncate">
+                      {f.rules.length} 条规则 · {used.length ? `${used.map((g) => g.name).join(", ")} 在用` : "没有令牌在用"}
+                    </span>
+                    {rowErr[f.id] && <span className="block text-destructive">{rowErr[f.id]}</span>}
+                  </>
+                }
+                actions={
+                  <>
+                    <Button size="icon-xs" variant="ghost" aria-label="编辑与预览" onClick={() => setEditing(f)} data-ctx-filter-edit={f.id}>
+                      <Pencil />
+                    </Button>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button size="icon-xs" variant="ghost" aria-label="更多">
+                          <Ellipsis />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem variant="destructive" onSelect={() => setDropping(f)}>
+                          <Trash2 />
+                          删除
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </>
+                }
+              />
             );
           })}
-        </ItemGroup>
+        </KitRowGroup>
       )}
       <FilterEdit filter={editing} onClose={() => setEditing(null)} />
       <ConfirmDialog

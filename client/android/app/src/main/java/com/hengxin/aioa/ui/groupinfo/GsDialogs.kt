@@ -1,7 +1,7 @@
 package com.hengxin.aioa.ui.groupinfo
 
 import com.hengxin.aioa.kit.Field
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -94,7 +94,7 @@ internal fun PickDialog(title: String, options: List<Pair<String, String>>, sele
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 if (hint.isNotEmpty()) Text(hint, Modifier.padding(bottom = 8.dp), color = c.textSecondary, style = MaterialTheme.typography.bodySmall)
                 options.forEachIndexed { i, (k, label) ->
-                    MetaRow(label, onClick = { close(); pick(k) }, end = { if (k == selected) Icon("check", c.accent, 16.dp) })
+                    KitRow(label, onClick = { close(); pick(k) }, end = { if (k == selected) Icon("check", c.accent, 16.dp) })
                 }
             }
         },

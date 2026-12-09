@@ -3,7 +3,8 @@ import { Slider } from "@hx/ui/ui/slider";
 import { useEffect, useState } from "react";
 import { agPrefs, useAgPrefs } from "../../../../agentgui/prefs";
 import { readWidthPref, WIDTH_MODES, widthModeOf, writeWidthPref, type WidthPref } from "../ContentWidth";
-import { Rows, Section, SettingRow } from "./Row";
+import { KitRow, KitRowGroup } from "../../../kit";
+import { ResetCtl, Section } from "./Row";
 
 // 外观 (同 t3code AppearanceSettingsPanel 的 对话宽度 与 TypographySettings 的 界面字号); 都存本机
 const FONT_MIN = 12;
@@ -28,24 +29,19 @@ export function AppearancePanel() {
   };
   return (
     <Section title="界面" sub="只存在这台设备上">
-      <Rows>
-        <SettingRow
+      <KitRowGroup inset={false}>
+        <KitRow
           title="界面字号"
-          desc={`整个工作台的文字与间距一起缩放; 当前 ${size}px`}
-          onReset={p.fontSize ? () => agPrefs.setFontSize(undefined) : undefined}
-          control={
-            <div className="flex w-56 items-center gap-3">
+          sub={`整个工作台的文字与间距一起缩放; 当前 ${size}px`}
+          actions={<ResetCtl title="界面字号" onReset={p.fontSize ? () => agPrefs.setFontSize(undefined) : undefined}><div className="flex w-56 items-center gap-3">
               <Slider aria-label="界面字号" min={FONT_MIN} max={FONT_MAX} step={1} value={[size]} formatValue={(v) => `${v}px`} onValueChange={([v]) => agPrefs.setFontSize(v === FONT_DEFAULT ? undefined : v)} />
               <span className="w-10 text-right text-sm tabular-nums text-muted-foreground">{size}px</span>
-            </div>
-          }
+            </div></ResetCtl>}
         />
-        <SettingRow
+        <KitRow
           title="正文宽度"
-          desc={mode === CUSTOM ? `大屏上消息与输入框多宽; 现在是会话页两侧手柄拖出来的 ${width}px` : "大屏上消息与输入框多宽; 也可以在会话页两侧的手柄上拖, 双击恢复默认"}
-          onReset={mode !== "comfortable" ? () => pickWidth("comfortable") : undefined}
-          control={
-            <Select value={mode} onValueChange={pickWidth}>
+          sub={mode === CUSTOM ? `大屏上消息与输入框多宽; 现在是会话页两侧手柄拖出来的 ${width}px` : "大屏上消息与输入框多宽; 也可以在会话页两侧的手柄上拖, 双击恢复默认"}
+          actions={<ResetCtl title="正文宽度" onReset={mode !== "comfortable" ? () => pickWidth("comfortable") : undefined}><Select value={mode} onValueChange={pickWidth}>
               <SelectTrigger size="sm" className="w-36" aria-label="正文宽度">
                 <SelectValue />
               </SelectTrigger>
@@ -57,10 +53,9 @@ export function AppearancePanel() {
                 ))}
                 {mode === CUSTOM && <SelectItem value={CUSTOM}>自定义 ({width}px)</SelectItem>}
               </SelectContent>
-            </Select>
-          }
+            </Select></ResetCtl>}
         />
-      </Rows>
+      </KitRowGroup>
     </Section>
   );
 }

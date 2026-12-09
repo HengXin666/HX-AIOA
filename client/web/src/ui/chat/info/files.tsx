@@ -1,6 +1,5 @@
 import type { FileRef } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle, ItemTrigger } from "@hx/ui/ui/item";
 import { File, FileArchive, FileAudio, FileImage, FileText, FileVideo, FolderOpen, MessageSquareText } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -9,7 +8,7 @@ import { nav } from "../../../app/router";
 import { chats } from "../../../core/chats";
 import { openFile } from "../../../core/files";
 import { shortTime } from "../../ChatList";
-import { KitBlock, KitQuiet } from "../../kit";
+import { KitBlock, KitQuiet, KitRow, KitRowGroup } from "../../kit";
 import { sizeText } from "../../MessageParts";
 import { filesOf, type GroupFile } from "./model";
 
@@ -39,32 +38,31 @@ const open = (f: FileRef) => void openFile(f.id, f.name).catch((e: Error) => toa
 /** 一个文件: 点开下载 / 预览, 右侧去聊天里看那一条。 */
 export function FileRow({ channel, g, compact }: { channel: string; g: GroupFile<FileRef>; compact?: boolean }) {
   return (
-    <Item size={compact ? "sm" : "default"}>
-      <ItemMedia variant="icon">
-        <FaceIcon mime={g.file.mime} />
-      </ItemMedia>
-      <ItemContent>
-        <ItemTitle title={g.file.name}>
-          <ItemTrigger onClick={() => open(g.file)}>{g.file.name}</ItemTrigger>
-        </ItemTitle>
-        <ItemDescription>{compact ? `${sizeText(g.file.size)} · ${g.from}` : `${sizeText(g.file.size)} · ${g.from} · ${shortTime(g.ts)}`}</ItemDescription>
-      </ItemContent>
-      <ItemActions>
+    <KitRow
+      size={compact ? "sm" : "default"}
+      title={g.file.name}
+      media={<FaceIcon mime={g.file.mime} />}
+      icon
+      onOpen={() => open(g.file)}
+      sub={compact ? `${sizeText(g.file.size)} · ${g.from}` : `${sizeText(g.file.size)} · ${g.from} · ${shortTime(g.ts)}`}
+      lines={1}
+      reveal="hover"
+      actions={
         <Button size="icon-xs" variant="ghost" aria-label="在聊天中查看" title="在聊天中查看" onClick={() => nav("chat", channel, String(g.seq))}>
           <MessageSquareText />
         </Button>
-      </ItemActions>
-    </Item>
+      }
+    />
   );
 }
 
 export function FileList({ channel, files, compact }: { channel: string; files: GroupFile<FileRef>[]; compact?: boolean }) {
   return (
-    <ItemGroup size={compact ? "sm" : "default"} className="-mx-2">
+    <KitRowGroup empty={false}>
       {files.map((g) => (
         <FileRow key={g.file.id} channel={channel} g={g} compact={compact} />
       ))}
-    </ItemGroup>
+    </KitRowGroup>
   );
 }
 

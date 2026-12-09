@@ -19,7 +19,7 @@ private const val WAIT_PREFIX = "等你 · "
 private const val AT_PREFIX = "@我 · "
 
 /**
- * 首页会话行 (#256): kit ConvRow (琉璃会话行, 尺寸同 MetaRow), 圆形头像 + 名称 / 预览 (群里 "发送人: 内容", Agent 活动顶替预览) + 右列上时间下未读胶囊。
+ * 首页会话行 (#256): kit ConvRow (琉璃会话行, 尺寸同 KitRow), 圆形头像 + 名称 / 预览 (群里 "发送人: 内容", Agent 活动顶替预览) + 右列上时间下未读胶囊。
  * @我 与等人处理只在预览开头写中性字, 不着色。
  */
 @Composable

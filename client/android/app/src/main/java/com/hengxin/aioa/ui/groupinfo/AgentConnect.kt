@@ -39,8 +39,8 @@ import com.hengxin.aioa.kit.KitNotice
 import com.hengxin.aioa.kit.KitPage
 import com.hengxin.aioa.kit.KitText
 import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.MetaGroup
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRowGroup
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.Spinner
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.proto.AgentFamily
@@ -120,9 +120,9 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     KitPage(step.title, actions = { HxButton(onClick = close, variant = HxButtonVariant.Ghost, icon = "x") }) {
         when (step) {
             Step.PICK -> {
-                MetaGroup {
+                KitRowGroup {
                     FAMILIES.forEach { f ->
-                        MetaRow(
+                        KitRow(
                             f.label, selected = family == f, lead = { GlassGlyph(FAMILY_ICON.getValue(f)) },
                             end = if (family == f) ({ Icon("check", c.accent, 18.dp) }) else null, onClick = { family = f },
                         )

@@ -27,11 +27,11 @@ import com.hengxin.aioa.browser.Browser
 import com.hengxin.aioa.config.Auth
 import com.hengxin.aioa.config.ConfigStore
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.HomeRow
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.HxUi
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.KitMedia
-import com.hengxin.aioa.kit.ListGroup
+import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.kit.pressable
 import com.hengxin.aioa.net.Net
 import com.hengxin.aioa.ui.chat.FileTransfer
@@ -153,14 +153,13 @@ internal fun MediaList(media: List<CaMedia>) {
     viewing?.let { v -> CaImageViewer(v.url!!, v.name, { viewing = null }) { viewing = null; open(v, true) } }
     Column {
         images.forEach { m -> Thumb(m, { viewing = it }) { gone.add(m.url!!) } }
-        if (files.isNotEmpty()) ListGroup {
+        if (files.isNotEmpty()) KitRowGroup {
             files.forEachIndexed { i, m ->
                 val c = Aioa.colors
                 val url = m.url?.takeIf { it !in gone }
-                HomeRow(
+                KitRow(
                     m.name ?: if (m.image) "图片" else "文件",
                     listOfNotNull(m.mime, sizeText(m.size), if (url == null) MEDIA_GONE else null).joinToString(" · "),
-                    divider = i > 0,
                     lead = { Icon(if (m.image) "image" else "file", c.textSecondary, 18.dp) },
                     end = url?.let { { Icon("download", c.textSecondary, 16.dp) } },
                     onClick = url?.let { { open(m, false) } },

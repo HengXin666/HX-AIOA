@@ -12,7 +12,7 @@ private const val MANIFEST = "{ \"id\": \"xiaohong.weekly\", \"name\": \"周报�
 
 @Composable
 private fun MarketRow(title: String, meta: String, status: String, icon: String, menu: Boolean = true) =
-    MetaRow(title, meta, status = status, lead = { GlassGlyph(icon) }, end = if (menu) ({ Ellipsis() }) else null)
+    KitRow(title, meta, status = status, lead = { GlassGlyph(icon) }, end = if (menu) ({ Ellipsis() }) else null)
 
 /** 同 App MarketSourcesPage: 市场源组 (+), 私有源下一行整源信任菜单, 本地导入组 (+), 最底刷新。 */
 @Composable
@@ -29,7 +29,7 @@ fun MarketSourcesShot() {
             MarketRow("站会助手", "xiaoming.standup · 12-03 14:00 导入", "1.2.0", "puzzle")
             MarketRow("周报整理", "xiaohong.weekly · 12-05 13:55 导入", "0.3.1", "puzzle")
         }
-        AdminGroup { MetaRow("立即刷新全部", lead = { GlassGlyph("refresh-cw") }) }
+        AdminGroup { KitRow("立即刷新全部", lead = { GlassGlyph("refresh-cw") }) }
     }
 }
 

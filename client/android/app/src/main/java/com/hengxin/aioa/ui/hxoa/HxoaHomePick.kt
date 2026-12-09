@@ -14,7 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Chip
-import com.hengxin.aioa.kit.HomeRow
+import com.hengxin.aioa.kit.KitRow
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -26,13 +26,13 @@ import org.json.JSONObject
 @Composable
 internal fun HomePickRow(api: HxoaApi, conn: String, ws: HxoaWs, all: List<HxoaWs>, server: String, onChanged: () -> Unit, divider: Boolean = false) {
     if (!hxoaAtLeast(server, HXOA_HOME_SINCE)) {
-        HomeRow("关联 home 库", "需要 hxoa $HXOA_HOME_SINCE+, 在 hxoa 面板一键升级后可用", divider = divider, subLines = 2)
+        KitRow("关联 home 库", "需要 hxoa $HXOA_HOME_SINCE+, 在 hxoa 面板一键升级后可用", subLines = 2)
         return
     }
     val h = homeChoices(all, ws.id, server)
     if (h.usedBy.isNotEmpty() || isHomeLib(ws, all)) {
         val sub = if (h.usedBy.isNotEmpty()) "${h.usedBy.joinToString(", ") { it.name }} 的连接在这里自动配了同名令牌" else "已登记为 home 库, 还没有项目关联它"
-        HomeRow("这是 home 库", sub, divider = divider, subLines = 2)
+        KitRow("这是 home 库", sub, subLines = 2)
         return
     }
     val context = LocalContext.current
@@ -59,8 +59,8 @@ internal fun HomePickRow(api: HxoaApi, conn: String, ws: HxoaWs, all: List<HxoaW
             if (ws.home == null) Chip("+ 新建 home 库", false) { open = false; making = true }
         }
     }
-    HomeRow("关联 home 库", current ?: "不关联; 关联后连接提示同时带上 home 库登录", trail = if (current != null) "已关联" else "", divider = divider, subLines = 2,
-        onClick = { if (!busy) open = !open }, extra = if (open) chips else null)
+    KitRow("关联 home 库", current ?: "不关联; 关联后连接提示同时带上 home 库登录", status = if (current != null) "已关联" else "", subLines = 2,
+        onClick = { if (!busy) open = !open }, below = if (open) chips else null)
     if (making) InputDialog("新建 home 库", homeDefault(ws), "建在 ${parentDir(ws.path)} 下, 已有同名文件夹就直接用", { making = false }, valid = ::homeNameOk) { name ->
         runCatching { api.newHome(conn, ws.id, name) }.map { making = false; onChanged(); null }.getOrElse { it.message ?: "失败" }
     }

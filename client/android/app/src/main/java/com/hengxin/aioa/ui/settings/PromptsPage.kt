@@ -25,7 +25,6 @@ import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.KitTag
 import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.MetaRow
 import com.hengxin.aioa.kit.PageAction
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.proto.PromptItem
@@ -78,7 +77,7 @@ fun PromptsPage(onBack: (() -> Unit)?) {
 @Composable
 private fun PromptRow(p: PromptItem, onClick: () -> Unit) {
     val c = Aioa.colors
-    MetaRow(
+    KitRow(
         p.def.title, p.def.reader,
         status = if (p.override != null) TXT_CHANGED else "",
         statusColor = c.warning,

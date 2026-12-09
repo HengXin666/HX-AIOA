@@ -106,7 +106,7 @@ private fun GrantList(api: CtxApi, grants: List<CtxGrant>?, filters: List<CtxFil
         grants.sortedByDescending { it.created }.forEachIndexed { i, g ->
             val expired = g.expired(now)
             KitRow(
-                g.name, scopeLabel(g.scope, options), divider = i > 0, dim = expired,
+                g.name, scopeLabel(g.scope, options), dim = expired,
                 tags = if (expired) listOf(KitTag("已过期", KitTone.Danger)) else emptyList(),
                 facts = listOf(KitFact("权限", g.perms.joinToString(" ") { permLabel(it) }), KitFact("到期", expiresLabel(g, now), if (expired) KitTone.Danger else KitTone.Default)),
                 open = open == g.id, onClick = { open = if (open == g.id) null else g.id },
@@ -147,7 +147,7 @@ private fun FilterList(filters: List<CtxFilter>?, grants: List<CtxGrant>, open: 
             filters.forEachIndexed { i, f ->
                 val used = grants.count { it.filter == f.id }
                 KitRow(
-                    f.name, "${f.rules.size} 条规则", divider = i > 0, open = false, onClick = { open(f.id) },
+                    f.name, "${f.rules.size} 条规则", open = false, onClick = { open(f.id) },
                     tags = if (used > 0) listOf(KitTag("$used 个令牌在用")) else emptyList(),
                 )
             }

@@ -16,7 +16,7 @@ import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
 
 const val ICON_GITHUB = "github"
 const val ICON_PR = "git-pull-request"
@@ -100,7 +100,7 @@ fun IconCount(icon: String, count: Int, label: String) {
     }
 }
 
-/** 列表里的一行 (布局 v2 MetaRow): 玻璃图标块, 标题, 灰元信息; 右侧可给数值 / 状态 (语义色只点这两处)。放在 MetaGroup 里, 行间不画线。 */
+/** 列表里的一行 (布局 v2 KitRow): 玻璃图标块, 标题, 灰元信息; 右侧可给数值 / 状态 (语义色只点这两处)。放在 KitRowGroup 里, 行间不画线。 */
 @Composable
 fun GhRow(
     icon: String,
@@ -114,7 +114,7 @@ fun GhRow(
     onLong: (() -> Unit)? = null,
     onClick: (() -> Unit)?,
 ) {
-    MetaRow(
+    KitRow(
         title, meta, value = value, status = status, valueColor = valueColor, statusColor = statusColor,
         lead = { GlassGlyph(icon, tint) }, onClick = onClick, onLong = onLong,
     )

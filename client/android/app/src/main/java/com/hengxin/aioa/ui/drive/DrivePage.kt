@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.MetaGroup
+import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.kit.PAGE_MARGIN
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
@@ -193,7 +193,7 @@ fun DrivePage(chat: ChatModel, modifier: Modifier = Modifier) {
                 item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { Note("hard-drive", footer) }
             } else LazyColumn(Modifier.fillMaxSize(), contentPadding = LIST_PAD) {
                 // 一般目录整列放进一张分组卡片 (#230); 特别大的目录逐行懒加载
-                if (shown.size in 1..GROUP_MAX) item(key = "group") { MetaGroup { shown.forEachIndexed { i, n -> NodeRow(n, i > 0, { open(n) }) { more(n) } } } }
+                if (shown.size in 1..GROUP_MAX) item(key = "group") { KitRowGroup { shown.forEachIndexed { i, n -> NodeRow(n, i > 0, { open(n) }) { more(n) } } } }
                 else itemsIndexed(shown, key = { _, n -> n.id }) { i, n -> NodeRow(n, i > 0, { open(n) }) { more(n) } }
                 item { Note("hard-drive", footer, Modifier.padding(top = 4.dp)) }
             }

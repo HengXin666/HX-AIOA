@@ -3,13 +3,13 @@ import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { FolderTree, MessagesSquare, Settings2, TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import { findProject, useProjects } from "../../core/projects";
-import { KitNotice, KitQuiet } from "../kit";
+import { KitNotice, KitQuiet, KitRow } from "../kit";
 import { ACCESS_CHOICES, domainCounts, PROJECT_ROLES, projectDomains, workspaceName } from "./admin-model";
 import { addDomain, addProjectMember, deleteDomain, deleteProject, patchProject, projectMembers, removeProjectMember, renameDomain, setProjectRole } from "./api";
 import { MemberGroup, type MemberApi } from "./ProjectMembers";
 import { MoveChats } from "./MoveChats";
 import { InviteGroup } from "./ProjectInvite";
-import { errText, MenuRow, MoreMenu, NameDialog, PageError, SettingRow, SettingsGroup } from "./parts";
+import { errText, MenuRow, MoreMenu, NameDialog, PageError, SettingsGroup } from "./parts";
 import { closeSettings } from "./routes";
 import { DomainFace, domainFaceTarget, PlaceIconPicker, ProjectFace, projectTarget } from "../shell/PlaceFace";
 
@@ -54,16 +54,16 @@ function Settings({ p, wsName }: { p: ProjectView; wsName: string }) {
       <PageError text={err} />
       {p.status === "pending" && <KitNotice tone="warning">等工作区管理员审批, 通过后别人才看得到</KitNotice>}
       <SettingsGroup title={p.name} icon={<Settings2 />} hint={`工作区 ${wsName}`}>
-        <SettingRow title="名称" value={<span className="text-sm text-muted-foreground">{p.name}</span>} onOpen={() => setRenaming(true)} />
-        <SettingRow title="头像" sub={p.icon ? undefined : "还没设"} value={<ProjectFace p={p} />} onOpen={() => setPicking(true)} />
+        <KitRow size="sm" lines={1} title="名称" value={<span className="text-sm text-muted-foreground">{p.name}</span>} onOpen={() => setRenaming(true)} />
+        <KitRow size="sm" lines={1} title="头像" sub={p.icon ? undefined : "还没设"} value={<ProjectFace p={p} />} onOpen={() => setPicking(true)} />
         <MenuRow title="可见性" value={p.access} choices={ACCESS_CHOICES} onPick={(access: ProjectAccess) => run(patchProject(p.id, { access }))} />
       </SettingsGroup>
       <MemberGroup title="成员" roles={PROJECT_ROLES} api={memberApi} removable pickerTitle={`添加成员到 ${p.name}`} removeNote="移出后看不到项目下的群 (公开或工作区内的项目仍能看)。" onError={setErr} />
       <InviteGroup p={p} onError={setErr} />
       <SettingsGroup title="域" icon={<FolderTree />} count={domains.length} add={{ label: "新建域", onClick: () => setAsk({ kind: "new" }) }}>
-        {!domains.length && <SettingRow title="还没有域" sub="群直接放在项目下" dim />}
+        {!domains.length && <KitRow size="sm" lines={1} title="还没有域" sub="群直接放在项目下" dim />}
         {domains.map((d) => (
-          <SettingRow
+          <KitRow size="sm" lines={1}
             key={d.id}
             media={<DomainFace d={d} />}
             title={d.name}
@@ -81,10 +81,10 @@ function Settings({ p, wsName }: { p: ProjectView; wsName: string }) {
         ))}
       </SettingsGroup>
       <SettingsGroup title="群" icon={<MessagesSquare />} count={p.chats.length}>
-        <SettingRow title="移动群" sub="在本项目的域之间挪" value={<span className="text-sm text-muted-foreground">{p.chats.length} 个群</span>} onOpen={() => setMoving(true)} />
+        <KitRow size="sm" lines={1} title="移动群" sub="在本项目的域之间挪" value={<span className="text-sm text-muted-foreground">{p.chats.length} 个群</span>} onOpen={() => setMoving(true)} />
       </SettingsGroup>
       <SettingsGroup title="危险操作" icon={<TriangleAlert />}>
-        <SettingRow title="删除项目" sub="成员, 域与提醒设置一起删, 群移出项目" danger onOpen={() => setDropping(true)} />
+        <KitRow size="sm" lines={1} title="删除项目" sub="成员, 域与提醒设置一起删, 群移出项目" danger onOpen={() => setDropping(true)} />
       </SettingsGroup>
 
       <NameDialog open={renaming} onOpenChange={setRenaming} title="项目名称" initial={p.name} confirm="保存" onSubmit={(name) => patchProject(p.id, { name })} />

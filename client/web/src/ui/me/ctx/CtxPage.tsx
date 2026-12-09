@@ -1,15 +1,13 @@
 import { type CtxGrant } from "@hx-aioa/protocol";
-import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@hx/ui/ui/item";
 import { AtSign, Ellipsis, KeyRound, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { LOCALE, TXT_LOADING } from "../../../core/constants";
 import { ctx, useCtxGrants } from "../../../core/ctx";
-import { KitBlock, KitFacts, KitQuiet, type KitCell } from "../../kit";
+import { KitBlock, type KitCell, KitQuiet, KitRow, KitRowGroup } from "../../kit";
 import { CtxFilters } from "./CtxFilters";
 import { CtxInstance, useInstance } from "./CtxInstance";
 import { MentionDialog, useNameOf } from "./CtxMention";
@@ -31,25 +29,15 @@ function GrantRow({ g, now, onMention, onRevoke }: { g: CtxGrant; now: number; o
     { label: expired ? "过期于" : "到期", value: new Date(g.expires).toLocaleDateString(LOCALE, DATE), ...(expired ? { tone: "danger" as const } : {}) },
   ];
   return (
-    <Item className={`items-start ${expired ? "opacity-70" : ""}`} data-ctx-grant={g.id}>
-      <ItemContent>
-        <ItemTitle className="gap-2">
-          {g.name}
-          <span className="ml-2 font-mono text-xs font-normal text-muted-foreground">{g.prefix}…</span>
-          {expired && (
-            <Badge variant="outline" dot="destructive" className="ml-2">
-              已过期
-            </Badge>
-          )}
-        </ItemTitle>
-        <ItemDescription lines={2}>
-          {scopeLabel(g.scope, options)} · {g.perms.map((p) => PERM_LABEL[p]).join(" ")} · @ {mentionLabel(g.mention, nameOf)}
-        </ItemDescription>
-        <ItemDescription>
-          <KitFacts items={facts} inline />
-        </ItemDescription>
-      </ItemContent>
-      <ItemActions reveal="always">
+    <KitRow
+      title={g.name}
+      attrs={{ "data-ctx-grant": g.id }}
+      dim={expired}
+      value={`${g.prefix}…`}
+      badges={expired ? [{ text: "已过期", tone: "danger" }] : undefined}
+      sub={`${scopeLabel(g.scope, options)} · ${g.perms.map((p) => PERM_LABEL[p]).join(" ")} · @ ${mentionLabel(g.mention, nameOf)}`}
+      facts={facts}
+      actions={
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button size="icon-xs" variant="ghost" aria-label="更多" data-ctx-more={g.id}>
@@ -69,8 +57,8 @@ function GrantRow({ g, now, onMention, onRevoke }: { g: CtxGrant; now: number; o
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-      </ItemActions>
-    </Item>
+      }
+    />
   );
 }
 
@@ -95,11 +83,11 @@ export default function CtxPage({ owner }: { owner: boolean; arg?: string }) {
         {!list ? (
           <p className="py-3 text-xs text-muted-foreground">{TXT_LOADING}</p>
         ) : list.length ? (
-          <ItemGroup className="-mx-2">
+          <KitRowGroup empty={false}>
             {list.map((g) => (
               <GrantRow key={g.id} g={g} now={now} onMention={() => setEditing(g)} onRevoke={() => setRevoking(g)} />
             ))}
-          </ItemGroup>
+          </KitRowGroup>
         ) : (
           <KitQuiet icon={<KeyRound />}>还没有外接令牌; 在群成员的 + 里接入 Agent</KitQuiet>
         )}

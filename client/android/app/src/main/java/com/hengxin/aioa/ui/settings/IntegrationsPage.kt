@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.BrandAvatar
 import com.hengxin.aioa.kit.brandOf
@@ -173,7 +173,7 @@ private fun IntegrationRow(it: Integration, onRevoke: (Integration) -> Unit) {
         it.prefix.takeIf { p -> p.isNotEmpty() }?.let { p -> "key $p..." },
         agents.takeIf { a -> a.isNotEmpty() }?.let { a -> "Agent: $a" },
     ).joinToString(" · ")
-    MetaRow(
+    KitRow(
         it.name, listOf(sub, meta).filter { s -> s.isNotEmpty() }.joinToString(" · "),
         status = if (it.kind == KIND_INTERACTIVE && online) "在线" else "", statusColor = k.success,
         lead = { IntegrationFace(it) },

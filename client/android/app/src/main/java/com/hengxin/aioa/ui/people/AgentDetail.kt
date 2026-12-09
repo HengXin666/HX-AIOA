@@ -17,8 +17,8 @@ import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.KitStat
 import com.hengxin.aioa.kit.KitStats
 import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.MetaGroup
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRowGroup
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.PageFrame
 import com.hengxin.aioa.kit.SectionTitle
@@ -62,18 +62,18 @@ fun AgentDetail(e: AgentEntry, metas: Map<String, ChatMeta>, onBack: () -> Unit,
         )
         Column {
             SectionTitle("可读的群", a.reads.size)
-            MetaGroup {
+            KitRowGroup {
                 val reads = a.reads.ifEmpty { listOf(e.group) }
-                reads.forEach { ch -> MetaRow(groupTitle(metas, ch), if (ch == e.group) "所在群" else "", lead = { GlassGlyph("message-circle") }) }
+                reads.forEach { ch -> KitRow(groupTitle(metas, ch), if (ch == e.group) "所在群" else "", lead = { GlassGlyph("message-circle") }) }
             }
         }
         Column {
             SectionTitle("接入")
-            MetaGroup {
-                MetaRow("指令版本", if (a.pending) "指令变了, 等它重新报到" else "", value = a.setup?.let { "v$it" } ?: UNKNOWN, lead = { GlassGlyph("file-text") })
-                MetaRow("客户端", a.skills?.let { "已上报 skill 版本" }.orEmpty(), value = a.client ?: UNKNOWN, lead = { GlassGlyph("terminal") })
-                MetaRow("报到", "接入于 ${ago(a.created)}", value = ago(a.joined), lead = { GlassGlyph("clock") })
-                MetaRow("可读其他 Agent", G1_NOTE, dim = true, lead = { GlassGlyph("users") }, end = { FlatSwitch(false, enabled = false) })
+            KitRowGroup {
+                KitRow("指令版本", if (a.pending) "指令变了, 等它重新报到" else "", value = a.setup?.let { "v$it" } ?: UNKNOWN, lead = { GlassGlyph("file-text") })
+                KitRow("客户端", a.skills?.let { "已上报 skill 版本" }.orEmpty(), value = a.client ?: UNKNOWN, lead = { GlassGlyph("terminal") })
+                KitRow("报到", "接入于 ${ago(a.created)}", value = ago(a.joined), lead = { GlassGlyph("clock") })
+                KitRow("可读其他 Agent", G1_NOTE, dim = true, lead = { GlassGlyph("users") }, end = { FlatSwitch(false, enabled = false) })
             }
         }
         HxButton("Agent 设置", openSettings, Modifier.fillMaxWidth(), size = HxButtonSize.Lg, icon = "settings")

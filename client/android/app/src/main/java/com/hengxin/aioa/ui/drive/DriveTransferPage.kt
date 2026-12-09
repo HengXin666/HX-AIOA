@@ -19,8 +19,8 @@ import com.hengxin.aioa.kit.Glyph
 import com.hengxin.aioa.kit.ListGroup
 import com.hengxin.aioa.kit.SectionTitle
 import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.MetaGroup
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRowGroup
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.TickMeter
 import com.hengxin.aioa.kit.TickPart
 import com.hengxin.aioa.kit.Icon
@@ -40,11 +40,11 @@ internal fun TransfersPage(back: () -> Unit) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = LIST_PAD) {
             if (dls.isNotEmpty()) item(key = "dl") {
                 SectionTitle("保存到手机", dls.size)
-                MetaGroup { dls.forEach { t -> DownloadRow(t) } }
+                KitRowGroup { dls.forEach { t -> DownloadRow(t) } }
             }
             if (ups.isNotEmpty()) item(key = "up") {
                 SectionTitle("上传到网盘", ups.size)
-                MetaGroup { ups.forEach { t -> UploadRow(t) } }
+                KitRowGroup { ups.forEach { t -> UploadRow(t) } }
             }
         }
     }
@@ -60,7 +60,7 @@ private fun DownloadRow(t: DlTask) {
         DlState.FAILED -> t.error ?: "保存失败"
         DlState.DONE -> "已保存 · ${sizeText(t.size)}"
     }
-    MetaRow(t.name, sub, lead = { GlassGlyph("download", if (t.state == DlState.FAILED) c.danger else c.text) }, end = {
+    KitRow(t.name, sub, lead = { GlassGlyph("download", if (t.state == DlState.FAILED) c.danger else c.text) }, end = {
         Row {
             when (t.state) {
                 DlState.RUNNING -> Act("circle-pause") { DriveDownloads.pause(context, t) }
@@ -85,7 +85,7 @@ private fun UploadRow(t: Transfer) {
         t.done -> "已上传到 ${t.dir}"
         else -> "${(t.progress * 100).toInt()}% · ${speedText(t.speed)} · ${etaText(etaSec(((1 - t.progress) * t.size).toLong(), t.speed))}"
     }
-    MetaRow(t.name, sub.orEmpty(), lead = { GlassGlyph("arrow-up", if (t.error != null) c.danger else c.text) }, end = {
+    KitRow(t.name, sub.orEmpty(), lead = { GlassGlyph("arrow-up", if (t.error != null) c.danger else c.text) }, end = {
         Row {
             if (t.error != null) Act("refresh-cw") { DriveTransfers.retry(context, t) }
             if (t.done || t.error != null) Act("x") { DriveTransfers.dismiss(t) }

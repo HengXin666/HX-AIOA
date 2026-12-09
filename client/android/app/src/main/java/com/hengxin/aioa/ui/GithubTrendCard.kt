@@ -16,7 +16,7 @@ import com.hengxin.aioa.kit.Card
 import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.MetaGroup
+import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.net.ApiCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -86,7 +86,7 @@ private fun FootprintCard(t: GhTrend) {
         Chip("Star ${t.starred.size}", stars) { stars = true; all = false }
     }
     if (list.isEmpty()) return Text(if (stars) "还没有 star 过仓库。" else "还没有新建仓库。", c.textSecondary, 13)
-    MetaGroup {
+    KitRowGroup {
         for (f in if (all) list else list.take(FOOT_SHOWN)) {
             // 新建仓库区分 fork 与自建 (#144), fork 写上游
             val origin = if (stars) "" else repoOrigin(f.fork, f.parent)

@@ -19,7 +19,7 @@ import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.ChartTick
 import com.hengxin.aioa.kit.DataCard
 import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.TrendChart
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.chartPalette
@@ -121,12 +121,12 @@ fun CfTimelineSection() {
     }
 }
 
-/** 一个产品: 一行摘要 (MetaRow, 点开 / 收起), 展开后每项一张数据卡。 */
+/** 一个产品: 一行摘要 (KitRow, 点开 / 收起), 展开后每项一张数据卡。 */
 @Composable
 private fun ProductGroup(label: String, list: List<CfTlSeries>, tl: CfTimelineData, open0: Boolean, footer: String?) {
     var open by rememberSaveable(label) { mutableStateOf(open0) }
     SettingsGroup(label, footer = footer) {
-        MetaRow(
+        KitRow(
             summaryOf(list), "${list.size} 项 · 按时段", status = if (open) "收起" else "展开", statusColor = Aioa.colors.accent,
             lead = { GlassGlyph("gauge") }, onClick = { open = !open },
         )

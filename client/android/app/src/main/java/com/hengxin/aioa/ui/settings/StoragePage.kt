@@ -2,7 +2,7 @@ package com.hengxin.aioa.ui.settings
 
 import com.hengxin.aioa.kit.BigReadout
 import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.TickMeter
 import com.hengxin.aioa.kit.TickPart
 import android.content.Context
@@ -136,7 +136,7 @@ private fun UsageGroup(body: JSONObject) {
     val r2 = by?.optJSONObject(STORE_R2)
     val cfd = by?.optJSONObject(STORE_CFD)
     val limit = body.optLong("limit")
-    // 活动卡读法 (布局 v2): R2 有额度, 给大读数 + 刻度条; Drive 不限量, 一行 MetaRow
+    // 活动卡读法 (布局 v2): R2 有额度, 给大读数 + 刻度条; Drive 不限量, 一行 KitRow
     SettingsGroup("用量") {
         val c = Aioa.colors
         val r2Bytes = r2?.optLong("bytes") ?: 0
@@ -145,9 +145,9 @@ private fun UsageGroup(body: JSONObject) {
             val (num, unit) = FileTransfer.sizeText(r2Bytes).split(' ').let { it[0] to it.getOrElse(1) { "" } }
             BigReadout("R2", num, unit = "$unit / ${FileTransfer.sizeText(limit)}", note = "${r2?.optInt("count") ?: 0} 个文件")
             TickMeter(listOf(TickPart(r2Bytes.toFloat() / limit, c.text)), height = 14.dp)
-        } else MetaRow("R2", if (r2On) "${FileTransfer.sizeText(r2Bytes)} · ${r2?.optInt("count") ?: 0} 个" else "未绑定", lead = { GlassGlyph("archive") })
+        } else KitRow("R2", if (r2On) "${FileTransfer.sizeText(r2Bytes)} · ${r2?.optInt("count") ?: 0} 个" else "未绑定", lead = { GlassGlyph("archive") })
         val cfdOn = ready?.optBoolean(STORE_CFD) == true
-        MetaRow("Drive (TG)", if (cfdOn) "${cfd?.optInt("count") ?: 0} 个文件 · 不限量" else "未接入", value = if (cfdOn) FileTransfer.sizeText(cfd?.optLong("bytes") ?: 0) else "", lead = { GlassGlyph("hard-drive") })
+        KitRow("Drive (TG)", if (cfdOn) "${cfd?.optInt("count") ?: 0} 个文件 · 不限量" else "未接入", value = if (cfdOn) FileTransfer.sizeText(cfd?.optLong("bytes") ?: 0) else "", lead = { GlassGlyph("hard-drive") })
     }
 }
 

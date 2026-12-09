@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui
 
-import com.hengxin.aioa.kit.MetaGroup
+import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.kit.ListGroup
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -32,7 +32,7 @@ import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.KitSteps
 import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.PageAction
 import com.hengxin.aioa.kit.PageFrame
 import com.hengxin.aioa.kit.Paragraph
@@ -91,10 +91,10 @@ private fun SourceList(state: SourcesState, onBack: () -> Unit) {
         if (state.items.isEmpty()) {
             ListGroup { Box(Modifier.padding(GROUP_PAD)) { StateBody(if (state.loaded) CardState.Empty else CardState.Loading, "总线还没有来源, 点右上 + 接入第一个") {} } }
         } else {
-            MetaGroup {
+            KitRowGroup {
                 state.items.toList().forEach { s ->
                     val kind = state.typeOf(s)
-                    MetaRow(s.name, sourceMeta(s, kind?.name), lead = { GlassGlyph(s.icon ?: kind?.icon ?: s.type) }, end = { MetaChevron() }, onClick = { showing = s.id })
+                    KitRow(s.name, sourceMeta(s, kind?.name), lead = { GlassGlyph(s.icon ?: kind?.icon ?: s.type) }, end = { MetaChevron() }, onClick = { showing = s.id })
                 }
             }
         }
@@ -116,8 +116,8 @@ private fun SourceAdd(state: SourcesState) {
             if (state.types.isEmpty()) {
                 ListGroup { Box(Modifier.padding(GROUP_PAD)) { StateBody(if (state.loaded) CardState.Error("拉取类型失败") else CardState.Loading, onRetry = state::refresh) {} } }
             } else {
-                MetaGroup {
-                    state.types.forEach { t -> MetaRow(t.name, t.type, lead = { GlassGlyph(t.icon) }, end = { MetaChevron() }, onClick = { picked = t }) }
+                KitRowGroup {
+                    state.types.forEach { t -> KitRow(t.name, t.type, lead = { GlassGlyph(t.icon) }, end = { MetaChevron() }, onClick = { picked = t }) }
                 }
             }
         } else {
@@ -133,7 +133,7 @@ private fun AddForm(state: SourcesState, kind: SourceType, repick: () -> Unit) {
     var name by remember(kind) { mutableStateOf(if (github) "GitHub" else kind.name) }
     var subject by remember(kind) { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        MetaGroup { MetaRow(kind.name, kind.type, lead = { GlassGlyph(kind.icon) }, end = { Chip("换类型", false, repick) }) }
+        KitRowGroup { KitRow(kind.name, kind.type, lead = { GlassGlyph(kind.icon) }, end = { Chip("换类型", false, repick) }) }
         kind.setup?.let { GroupNote(it) }
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

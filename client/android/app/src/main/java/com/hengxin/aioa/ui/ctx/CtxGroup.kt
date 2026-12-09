@@ -18,7 +18,7 @@ import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.KitAvatar
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.brandOf
 import com.hengxin.aioa.proto.AgentKinds
 import com.hengxin.aioa.proto.CtxChatBot
@@ -42,15 +42,15 @@ fun CtxGroupSection(group: String, off: Boolean, key: Any?) {
         value = if (off) emptyList() else api.bots(group).getOrNull()
     }
     if (off) {
-        GiSection(AgentKinds.BOTS_TITLE) { MetaRow("群主关了外接读取", "Agent 看不到这个群", lead = { GlassGlyph(CTX_ICON) }) }
+        GiSection(AgentKinds.BOTS_TITLE) { KitRow("群主关了外接读取", "Agent 看不到这个群", lead = { GlassGlyph(CTX_ICON) }) }
         return
     }
     val list = bots.orEmpty()
     GiSection(AgentKinds.BOTS_TITLE, count = list.size) {
-        if (list.isEmpty()) MetaRow(AgentKinds.BOTS_EMPTY, lead = { GlassGlyph(CTX_ICON) })
+        if (list.isEmpty()) KitRow(AgentKinds.BOTS_EMPTY, lead = { GlassGlyph(CTX_ICON) })
         list.forEach { b ->
             val mine = b.issuer.id == Me.uid
-            MetaRow(
+            KitRow(
                 b.name, "${b.kind.family.label} · ${b.issuer.name} 接入", status = if (b.canMention) "可 @" else "只读",
                 lead = { KitAvatar(b.id, FACE, Face.Agent(brandOf(b.name, b.id))) },
                 end = if (mine) ({ HxButton("结束", { ending = b }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm) }) else null,

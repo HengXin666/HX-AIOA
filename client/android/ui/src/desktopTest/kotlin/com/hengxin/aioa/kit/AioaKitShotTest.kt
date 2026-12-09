@@ -62,7 +62,7 @@ class AioaKitShotTest {
             }
             KitRowGroup {
                 KitRow("显卡 5090", "京东 · 自营", value = "¥19,999", valueTone = KitTone.Success, tags = listOf(KitTag("到价", KitTone.Success)), facts = listOf(KitFact("史低", "¥19,899"), KitFact("目标", "¥20,000")), open = false, onClick = {})
-                KitRow("固态 2TB", "天猫 · 旗舰店", divider = true, value = "¥899", dim = true, tags = listOf(KitTag("已停用")))
+                KitRow("固态 2TB", "天猫 · 旗舰店", value = "¥899", dim = true, tags = listOf(KitTag("已停用")))
             }
             KitFold("慢慢买账号", "a1 在用 · 今日 12 / 100") { KitFacts(listOf(KitFact("今日", "12 / 100"))) }
             KitQuiet("还没有监控项")
@@ -83,7 +83,7 @@ class AioaKitShotTest {
             KitTree(
                 listOf(KitNode("gpu", "显卡", listOf(KitFact("组内最低", "¥2,999"), KitFact("共", "3 项")), children = listOf(KitNode("rtx", "RTX 50", leaves = listOf("5090", "5080"))))),
                 setOf("gpu", "rtx"), {},
-            ) { s, indent -> KitRow(s, divider = true, indent = indent, value = "¥1") }
+            ) { s, indent -> KitRow(s, indent = indent, value = "¥1") }
             KitActions(listOf(KitButton("添加", KitTone.Primary) { it() }, KitButton("编辑") { it() }, KitButton("删除", KitTone.Danger, "确定删除?") { it() }))
             KitForm(listOf(KitField("phone", "手机号", KitFieldType.Phone), KitField("every", "间隔", KitFieldType.Select, options = listOf("3" to "3 小时", "6" to "6 小时")), KitField("on", "启用", KitFieldType.Switch)), mapOf("every" to "3", "on" to true), { _, _ -> })
             KitText("一段说明文字, 三档字号。", size = KitTextSize.M)

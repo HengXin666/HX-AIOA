@@ -24,7 +24,7 @@ import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.META_LEAD
 import com.hengxin.aioa.kit.MenuRow
 import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.proto.INVITE_TTL_DEFAULT
 import com.hengxin.aioa.proto.INVITE_TTL_HOURS
 import com.hengxin.aioa.proto.WorkspaceView
@@ -127,7 +127,7 @@ fun MembersPage(workspaces: List<WorkspaceView>, onBack: (() -> Unit)?) {
                 // 一行一条 (#138 #387): 真实圆形头像 (按 uid 取, 没设画中性人形), 名字, 次行账号与身份, 最右操作
                 val meta = "${m.name} · ${roleText(m.role)}"
                 val path = listOf(Constants.USERS_PATH, m.id)
-                MetaRow(m.display.ifEmpty { m.name }, meta, lead = { PersonFace(m.id, m.display.ifEmpty { m.name }, META_LEAD, avatar = m.avatar) }, end = {
+                KitRow(m.display.ifEmpty { m.name }, meta, lead = { PersonFace(m.id, m.display.ifEmpty { m.name }, META_LEAD, avatar = m.avatar) }, end = {
                     when {
                         m.role == ROLE_OWNER -> Text(statusText(m.status), c.textSecondary, 12)
                         m.status == STATUS_PENDING -> RowAction("通过审批") { act(path + "approve", POST, null, "已通过 ${m.name}") }
@@ -142,14 +142,14 @@ fun MembersPage(workspaces: List<WorkspaceView>, onBack: (() -> Unit)?) {
             if (isOwner) MenuRow("身份", roleText(if (asAdmin) ROLE_ADMIN else ROLE_MEMBER), lead = { GlassGlyph("shield-check") }) { shut ->
                 listOf(false, true).forEach { a -> CheckItem(roleText(if (a) ROLE_ADMIN else ROLE_MEMBER), asAdmin == a, { asAdmin = a; shut() }) }
             }
-            MetaRow("注册后需要我审批", lead = { GlassGlyph("circle-check") }, end = { FlatSwitch(approval) { approval = it } }, onClick = { approval = !approval })
+            KitRow("注册后需要我审批", lead = { GlassGlyph("circle-check") }, end = { FlatSwitch(approval) { approval = it } }, onClick = { approval = !approval })
             MenuRow("有效期", ttlLabel(hours), lead = { GlassGlyph("clock") }) { shut ->
                 INVITE_TTL_HOURS.forEach { h -> CheckItem(ttlLabel(h), h == hours, { hours = h; shut() }) }
             }
             if (workspaces.isNotEmpty()) MenuRow("加入工作区", inviteSummary(wsPicked, workspaces), lead = { GlassGlyph("layers") }) { _ ->
                 workspaces.forEach { w -> CheckItem(w.name, w.id in wsPicked, { wsPicked = if (w.id in wsPicked) wsPicked - w.id else wsPicked + w.id }) }
             }
-            MetaRow("生成邀请码", if (busy) "正在生成..." else "生成后复制发给同学", lead = { GlassGlyph("key-round") }, end = { MetaChevron() }, onClick = {
+            KitRow("生成邀请码", if (busy) "正在生成..." else "生成后复制发给同学", lead = { GlassGlyph("key-round") }, end = { MetaChevron() }, onClick = {
                 if (!busy) {
                     busy = true
                     val body = JSONObject().put("role", if (asAdmin) ROLE_ADMIN else ROLE_MEMBER).put("ttlHours", hours).put("needsApproval", approval)
