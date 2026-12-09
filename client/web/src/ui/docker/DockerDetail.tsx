@@ -5,7 +5,7 @@ import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@hx/ui
 import { Switch } from "@hx/ui/ui/switch";
 import { Play, RotateCw, Square, SquareTerminal } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { KitActions, KitLoading, KitQuiet, type KitTab, KitTable, KitTabs, KitConfirm } from "../kit";
 import { KIT_BADGE } from "../kit/tone";
 import { ACTION_TEXT, portText, RUNNING, stateText, stateTone, STOP_HINT } from "../../term/docker";
@@ -93,7 +93,7 @@ export function DockerDetail({ dk, c, workdir, live, onExec, onChanged }: { dk: 
           if (!ask) return;
           try {
             await dk.action(c.id, ask);
-            toast.success(`${c.name} 已${ACTION_TEXT[ask]}`);
+            kitToast.success(`${c.name} 已${ACTION_TEXT[ask]}`);
           } finally {
             onChanged();
           }

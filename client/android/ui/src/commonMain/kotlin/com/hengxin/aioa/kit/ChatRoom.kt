@@ -35,14 +35,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-private const val TOAST_MS = 1400L
 // 离最早一条还剩几项时要上一页
 private const val PREFETCH = 15
 
@@ -80,7 +77,6 @@ class ChatRoomState(val me: Who, private val clock: () -> String = { "" }) {
     /** 输入坞的芯片 (写给谁, 引用几条) 与芯片下的一行说明 (布局 v2 S08)。 */
     var chips by mutableStateOf<List<ComposerChip>>(emptyList())
     var chipNote by mutableStateOf("")
-    var toast by mutableStateOf<String?>(null)
         internal set
     /** 打开时第一条未读 (#399): 它上方画 "以下为新消息"。 */
     var unreadLine by mutableStateOf<String?>(null)
@@ -97,7 +93,7 @@ class ChatRoomState(val me: Who, private val clock: () -> String = { "" }) {
     fun update(id: String, f: (ChatMsg) -> ChatMsg) { val i = messages.indexOfFirst { it.id == id }; if (i >= 0) messages[i] = f(messages[i]) }
     fun remove(id: String) { messages.removeAll { it.id == id }; status.remove(id) }
     fun agent(id: String): AgentStatus = status.getOrPut(id) { AgentStatus() }
-    fun toast(text: String?) { toast = text }
+    fun toast(text: String?) { text?.let { kitToast(it) } }
     /** 滚到这条并闪一下 (点引用, 从别处定位过来); 这条要已在 messages 里。 */
     fun focus(id: String) { target = id }
     /** 滚到这条上方的分隔线, 停在线程顶部 (不闪); 这条及之后别人发的都算新消息。 */
@@ -194,9 +190,8 @@ fun ChatRoom(
         list.animateScrollToItem(state.messages.size - 1 - i)
         state.flash = id to ((state.flash?.second ?: 0) + 1)
     }
-    val clip = LocalClipboardManager.current
+    val copy = rememberKitCopy()
     state.status.values.forEach { s -> key(s) { LaunchedEffect(s) { s.run() } } }
-    LaunchedEffect(state.toast) { if (state.toast != null) { frameDelay(TOAST_MS); state.toast = null } }
 
     fun deliver(m: ChatMsg) {
         scope.launch {
@@ -227,7 +222,7 @@ fun ChatRoom(
                     menuFor = state.menuFor, onMenu = { state.menuFor = it },
                     actions = { m ->
                         listOf(
-                            ChatAction("copy", "复制") { clip.setText(AnnotatedString(m.text)); state.toast("已复制") },
+                            ChatAction("copy", "复制") { copy(m.text) },
                             ChatAction("file-text", "选择文本") { selecting = m },
                             ChatAction("corner-up-left", "回复") { state.replyTo = m },
                         ) + handler.actions(m)
@@ -250,7 +245,6 @@ fun ChatRoom(
                 JumpToUnread(state.unreadAbove, 12.dp) {
                     state.unreadLine?.takeIf { id -> state.messages.any { it.id == id } }?.let(state::land) ?: handler.onUnreadAbove()
                 }
-                ChatToast(state.toast, 16.dp)
             }
             composerTop()
             if (bottom != null) bottom() else ChatComposer(

@@ -3,7 +3,7 @@ import { Button } from "@hx/ui/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@hx/ui/ui/sheet";
 import { Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { nav } from "../../app/router";
 import { groupOf, textOf, type Message } from "../../core/chats";
 import { TXT_LOADING } from "../../core/constants";
@@ -19,7 +19,7 @@ export default function Favorites({ side, channel, onClose }: { side: "right" | 
     const load = () =>
       void favorites()
         .then(setItems)
-        .catch((e: Error) => toast.error(e.message));
+        .catch((e: Error) => kitToast.error(e.message));
     load();
     return link.frames.on((f) => f.t === "chat_sync" && f.topic === "favorites" && load());
   }, []);
@@ -32,7 +32,7 @@ export default function Favorites({ side, channel, onClose }: { side: "right" | 
   };
   const remove = (seq: number) => {
     setItems((old) => old?.filter((x) => x.seq !== seq) ?? null);
-    void unfavorite(seq).catch((e: Error) => toast.error(e.message));
+    void unfavorite(seq).catch((e: Error) => kitToast.error(e.message));
   };
 
   return (

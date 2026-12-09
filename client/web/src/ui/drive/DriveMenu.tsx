@@ -8,7 +8,7 @@ import {
   DropdownMenuTrigger,
 } from "@hx/ui/ui/dropdown-menu";
 import { Download, Ellipsis, Eye, Send, Share2, Trash2 } from "lucide-react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { saveAs } from "../../core/blobcache";
 import * as drive from "../../core/drive";
 import { err } from "./DriveDialogs";
@@ -20,7 +20,7 @@ export type Dialog =
   | null;
 export const download = (n: DriveNode) =>
   void saveAs(n).then(
-    (w) => w === "cache" && toast.success("已从本机缓存保存, 没走网络"),
+    (w) => w === "cache" && kitToast.success("已从本机缓存保存, 没走网络"),
     err,
   );
 
@@ -88,7 +88,7 @@ export function NodeMenu({
           onSelect={() =>
             void drive
               .remove(n.id)
-              .then(() => toast.success("已移到回收站"), err)
+              .then(() => kitToast.success("已移到回收站"), err)
           }
         >
           <Trash2 />

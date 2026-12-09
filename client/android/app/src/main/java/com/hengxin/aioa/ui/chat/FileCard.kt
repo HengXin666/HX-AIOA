@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.kitToast
 import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.GlassBox
 import com.hengxin.aioa.kit.liuliWash
@@ -59,7 +59,7 @@ fun FileCard(f: FileRef, fg: Color, modifier: Modifier = Modifier) {
             scope.launch {
                 FileTransfer.download(context, f) { p -> scope.launch { progress = p } }
                     .onSuccess { local = it; if (openAfter) FileTransfer.open(context, it, f.mime) }
-                    .onFailure { Capsule.show(it.message ?: "下载失败") }
+                    .onFailure { kitToast(it.message ?: "下载失败") }
                 progress = null
             }
         }

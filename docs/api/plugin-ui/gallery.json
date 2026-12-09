@@ -1679,6 +1679,66 @@
               },
               {
                 "t": "section",
+                "title": "kitToast",
+                "nodes": [
+                  {
+                    "t": "text",
+                    "text": "宿主外框用, 插件界面里碰不到: 挂到 app.page 时宿主自动套上, 这一页本身就是 (底部轻提示: \"已保存\", 失败带重试; 插件动作回 toast 时宿主用它显示)",
+                    "tone": "muted",
+                    "size": "s"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "操作结果的轻量提示: 底部居中, 2 秒自动消失, 一句话 (\"已保存\" \"已复制\"); 失败写原因并带 \"重试\" (retry), 可撤销的操作带 \"撤销\" (undo) (#549, docs/design/ui-spec/patterns/feedback.md)"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "页面直接引 sonner / Capsule / 系统 Toast; 按钮旁写一行字当反馈; 表单字段错误弹 toast (写在字段下方)",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "只给宿主用"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
+                "title": "KitCopy",
+                "nodes": [
+                  {
+                    "t": "text",
+                    "text": "宿主外框用, 插件界面里碰不到: 挂到 app.page 时宿主自动套上, 这一页本身就是 (复制按钮与长文本复制框; 插件动作回 copy 时宿主用它复制并提示)",
+                    "tone": "muted",
+                    "size": "s"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "唯一复制按钮: 图标 + 可选文字, 点了图标变对勾 1.5 秒并 toast \"已复制\"; field 是只读等宽框 + 右侧复制 (命令, 链接, 邀请码); 菜单项里的复制用同文件的 kitCopy (#549)"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "页面直接调 navigator.clipboard / ClipboardManager; 复制了没反馈或各写各的文案与图标",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "只给宿主用"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
                 "title": "KitNameDialog",
                 "nodes": [
                   {
@@ -1708,7 +1768,7 @@
                 ]
               }
             ],
-            "badge": "32"
+            "badge": "34"
           },
           {
             "id": "slots",

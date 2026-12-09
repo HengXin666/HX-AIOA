@@ -12,7 +12,7 @@ import { Input } from "@hx/ui/ui/input";
 import type { LucideIcon } from "lucide-react";
 import { DynamicIcon, iconNames, type IconName } from "lucide-react/dynamic";
 import { useMemo, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { putAvatar } from "../../core/account";
 import { setNavIcon } from "../../core/home-tabs";
 import { useKitImagePicker } from "../kit";
@@ -87,7 +87,7 @@ export function IconPicker({
       URL.revokeObjectURL(img.preview);
       pick((mono ? ICON_MONO_PREFIX : ICON_IMG_PREFIX) + (await putAvatar(img.blob)));
     } catch (e) {
-      toast.error(`没换成: ${(e as Error).message}`);
+      kitToast.error(`没换成: ${(e as Error).message}`);
     } finally {
       setBusy(false);
     }

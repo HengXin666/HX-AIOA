@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.rememberKitCopy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -13,9 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.KitSegment
@@ -35,7 +34,7 @@ fun TodoExtSection(channel: String) {
     val c = Aioa.colors
     val api = GhApi(LocalContext.current)
     val scope = rememberCoroutineScope()
-    val clipboard = LocalClipboardManager.current
+    val copy = rememberKitCopy()
     var keys by remember { mutableStateOf<List<ExtKey>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var name by remember { mutableStateOf("Hark") }
@@ -50,9 +49,9 @@ fun TodoExtSection(channel: String) {
         SettingsGroup("新密钥 (只显示这一次)", "支持 MCP 的客户端填地址和请求头; 不支持的给它 Markdown 链接。") {
             NoteRow(hint, mono = true)
             RowDivider(indent = false)
-            ActionRow("复制 MCP 配置", "copy") { clipboard.setText(AnnotatedString(hint)) }
+            ActionRow("复制 MCP 配置", "copy") { copy(hint) }
             RowDivider(indent = false)
-            ActionRow("复制 Markdown 链接", "link") { clipboard.setText(AnnotatedString(m.md)) }
+            ActionRow("复制 Markdown 链接", "link") { copy(m.md) }
         }
     }
     SettingsGroup("外部接入", "让 Hark, Claude, Cursor 等直接读写这个群的待办, 不用进群。") {

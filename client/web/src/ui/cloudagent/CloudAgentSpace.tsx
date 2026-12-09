@@ -21,7 +21,7 @@ import { useGated } from "./gate";
 import { Gateways } from "./Gateways";
 import { useQuotaQueue } from "./quotaQueue";
 import { useCloudStream } from "./stream";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { err } from "./util";
 import { KitLoading, KitQuiet, KitConfirm } from "../kit";
 
@@ -189,18 +189,18 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
     }
   };
   const rotateIp = async (a: CloudAccount) => {
-    const t = toast.loading(`${a.name || a.email}: 探测可用节点中`);
+    const t = kitToast.loading(`${a.name || a.email}: 探测可用节点中`);
     try {
       const r = await ca.caRotateProxy(gw, a.id);
-      toast.success(`已换到 ${r.proxy.mode === "direct" ? "直连" : `${r.proxy.host ?? ""}${r.proxy.port ? `:${r.proxy.port}` : ""}`}${r.removed ? `, 清掉 ${r.removed} 个失效节点` : ""}`, { id: t });
+      kitToast.success(`已换到 ${r.proxy.mode === "direct" ? "直连" : `${r.proxy.host ?? ""}${r.proxy.port ? `:${r.proxy.port}` : ""}`}${r.removed ? `, 清掉 ${r.removed} 个失效节点` : ""}`, { id: t });
       setProxyRev((n) => n + 1);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : String(e), { id: t });
+      kitToast.error(e instanceof Error ? e.message : String(e), { id: t });
     }
   };
   const act: AccountActions = {
     open: (a) => pick(a.id),
-    refreshQuota: (a) => (loadQuota(a.id), toast.success(`正在刷新 ${a.name || a.email} 的额度`)),
+    refreshQuota: (a) => (loadQuota(a.id), kitToast.success(`正在刷新 ${a.name || a.email} 的额度`)),
     rotateIp: (a) => void rotateIp(a),
     collapse: (g, collapsed) => void ca.caCollapseGroup(gw, g.id, collapsed).catch(() => undefined),
     rename: (a) => setRenaming(`a:${a.id}`),

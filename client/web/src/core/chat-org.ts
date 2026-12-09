@@ -1,6 +1,6 @@
 import { PATH_CHAT, PATH_CHAT_MEMBER, PATH_CHATS, PATH_ROOM_JOIN, PATH_SETTINGS, type ChatCreate, type ChatMeta } from "@hx-aioa/protocol";
 import { useSyncExternalStore } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../ui/kit/feedback";
 import { api, fill } from "./auth";
 import { chats } from "./chats";
 import { Emitter } from "./emitter";
@@ -64,7 +64,7 @@ async function save(next: ChatOrg): Promise<void> {
     await api(PATH_SETTINGS, { method: "PATCH", body: JSON.stringify({ [SETTING_CHAT_TAGS]: next.tags }) });
   } catch (e) {
     set(prev);
-    toast.error(e instanceof Error ? e.message : String(e));
+    kitToast.error(e instanceof Error ? e.message : String(e));
   }
 }
 

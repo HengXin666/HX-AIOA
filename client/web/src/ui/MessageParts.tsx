@@ -3,7 +3,7 @@ import { Button } from "@hx/ui/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@hx/ui/ui/dialog";
 import { Download, ExternalLink, File as FileIcon, Layers, Maximize2 } from "lucide-react";
 import { createContext, lazy, Suspense, useContext, useEffect, useState, type MouseEvent, type ReactNode } from "react";
-import { toast } from "sonner";
+import { kitToast } from "./kit/feedback";
 import { fileUrl, openFile } from "../core/files";
 import { MEDIA_GONE, openHubMedia, useMediaSrc } from "../core/hubmedia";
 import { EXTERNAL } from "../core/constants";
@@ -98,7 +98,7 @@ function GalleryViewer({ start, onClose }: { start: FileRef; onClose: () => void
 /** 按地址看大图 (云 Agent 图片): Hub 代理地址带凭证取成 blob; 底部可新标签页打开原图。 */
 export function MediaViewer({ url, name, onClose }: { url: string; name: string; onClose: () => void }) {
   const src = shown(useMediaSrc(url));
-  const tab = () => (isCloudMediaHubUrl(url) ? void openHubMedia(url).catch((err: Error) => toast.error(err.message)) : void window.open(url, "_blank", "noopener"));
+  const tab = () => (isCloudMediaHubUrl(url) ? void openHubMedia(url).catch((err: Error) => kitToast.error(err.message)) : void window.open(url, "_blank", "noopener"));
   return <KitImageViewer open images={[{ src, alt: name }]} onClose={onClose} gone={MEDIA_GONE} actions={[{ label: "新标签页打开", icon: <ExternalLink />, onSelect: tab }]} />;
 }
 
@@ -109,7 +109,7 @@ export function sizeText(n: number): string {
   return `${(n / 1024 ** 3).toFixed(2)} GB`;
 }
 
-const open = (f: FileRef) => void openFile(f.id, f.name).catch((e: Error) => toast.error(e.message));
+const open = (f: FileRef) => void openFile(f.id, f.name).catch((e: Error) => kitToast.error(e.message));
 
 // 附件: 图片显示缩略图 (下载地址带票据, img 直接用), 点开在页内看大图, 可左右翻本会话的图片; 其他文件一张卡片, 点开在新标签页
 export function FileView({ file }: { file: FileRef }) {
@@ -169,7 +169,7 @@ export function FileFace({ name, sub }: { name: string; sub: string }) {
 export function MediaLink({ image, name, url, sub }: { image: boolean; name: string; url?: string; sub: string }) {
   const src = useMediaSrc(image ? url : undefined);
   const hub = url && isCloudMediaHubUrl(url) ? url : null;
-  const onClick = hub ? (e: MouseEvent) => (e.preventDefault(), void openHubMedia(hub).catch((err: Error) => toast.error(err.message))) : undefined;
+  const onClick = hub ? (e: MouseEvent) => (e.preventDefault(), void openHubMedia(hub).catch((err: Error) => kitToast.error(err.message))) : undefined;
   if (image && url && src) {
     return (
       <a href={url} {...EXTERNAL} onClick={onClick} className={THUMB_BOX}>

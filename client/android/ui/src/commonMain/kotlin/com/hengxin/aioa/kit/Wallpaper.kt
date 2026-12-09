@@ -46,12 +46,12 @@ val AioaColors.page: Color get() = canvas ?: background
 /** App 根: 画壁纸并登记为玻璃取样源, 下面的组件自动换成半透明和玻璃。 */
 @Composable
 fun WallpaperHost(wallpaper: Wallpaper?, content: @Composable () -> Unit) {
-    if (wallpaper == null) { content(); CapsuleHost(); return }
+    if (wallpaper == null) { content(); KitToastHost(); return }
     val state = rememberGlassState()
     val t = Aioa.tokens
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().glassBackdrop(state)) { WallpaperLayer(wallpaper, t.colors.background) }
-        CompositionLocalProvider(LocalBackdrop provides state, LocalWallpaper provides wallpaper, LocalTokens provides t.overWallpaper()) { content(); CapsuleHost() }
+        CompositionLocalProvider(LocalBackdrop provides state, LocalWallpaper provides wallpaper, LocalTokens provides t.overWallpaper()) { content(); KitToastHost() }
     }
 }
 

@@ -127,7 +127,7 @@ cause 四种: `User` (本人亲手), `Remote` (服务端推来的别人的变化
 | Agent 间消息 (A -> B) | 同对方气泡 | 同上 | `E.flash` | 同上 | still |
 | 被替代 / 被浓缩的原消息 (`ia.md` G2, G4) | 随气泡 | 原位 `U.fade` 成 "已被新版本替代" 或折叠行 (`ia.md` D6), 高度 `U.resize` | 点它 = 定位新版本 (`L.reveal` + `E.flash`) | 随气泡 | still |
 | 摘要卡 (日报 / 周报 / report) | `A.rise(12)` | 重新生成 `U.fade` | `E.ring` | `X.fade` | still |
-| 提示胶囊 (`Capsule`) | `A.overlay(capsule)` | 新替旧 `U.morph`, 不排队 | - | `X.expire` / `X.dismiss` | still |
+| 提示胶囊 (`kitToast`, #549) | `A.overlay(capsule)` | 新替旧 `U.morph`, 不排队 | - | `X.expire` / `X.dismiss` | still |
 | 横幅 (应用内通知) | `A.overlay(banner)` + `A.glass` | 同会话新消息 `U.fade`, 不重新进场 | - | `X.dismiss` / `X.expire` | still |
 | Sheet | `A.overlay(sheet)` | 档位与内容高度 `U.resize(smooth)` | 内部元素各自 | `X.overlay(sheet)` / `X.dismiss` | still |
 | 对话框 (`AlertDialog`) | `A.overlay(dialog)` (唯一中心起点) | `U.fade` + `U.resize` | - | `X.overlay(dialog)` | still |
@@ -414,7 +414,7 @@ g) 编辑 / 替代 (`ia.md` G2, D7), 群消息流式 (`ia.md` G12) 跟 `ia.md` �
 | 未读 / 跳到未读 | 有 (`ChatMeta.read`) | 计数, 回到底部计数 | 角标, 回到底部按钮行 | 缺 "从上次读到处继续" 分隔与定位 |
 | 话题 / 线程 | 缺 (`ia.md` G6) | 无 | 不做时由引用块 + 定位覆盖 | `ia.md` D4 (建议先不做) |
 | 转发 / 合并转发 | 有 (`fwd`, `bundle`) | 有 | 气泡行; 合并卡点开 = 页面 | 无 |
-| 收藏 / 精选 (收录到日报) | 有 (`PATH_FAVORITES`, `ChatMeta.digest`) | 有, 长按菜单 "收藏" "精选" | 成功 `Capsule` | 无 |
+| 收藏 / 精选 (收录到日报) | 有 (`PATH_FAVORITES`, `ChatMeta.digest`) | 有, 长按菜单 "收藏" "精选" | 成功 `kitToast` | 无 |
 | 多选 | 本地 | 有 | 选中 `U.tint`, 批量 `X.shrink` 不错峰 | 无 |
 | 附件上传 | 有 (`files.ts`) | "上传中 N%" 文字 | 气泡内进度环 `U.value` | 换环, 不闪百分比 |
 | 流式回复 | 云 Agent 有 (`CloudAgentStream.kt`); 群消息缺 (`ia.md` G12) | 云 Agent 有 live 块, 无光标 | `U.stream` + `R.cursor` | 群里的 Agent 流式跟 `ia.md` G12 |
@@ -424,7 +424,7 @@ g) 编辑 / 替代 (`ia.md` G2, D7), 群消息流式 (`ia.md` G12) 跟 `ia.md` �
 | Agent 间 | 编排有 (`AgOrchChild`, #192); 群里 `mentions: agent:` | 无专门呈现 | 同对方气泡 + "A -> B" 头 | 头部样式 (`hx-ktui.md` Orchestra 系列) |
 | 摘要 / 报告 | 有 (`kind: report`, `digest` 日 / 周) | 周报对话框, HTML 卡 | 摘要卡行 | 摘要卡件 (数据卡规范) |
 | 通知横幅 | 规则引擎决定 | `MessageBanner` | 横幅行 | 上滑关闭, 玻璃, 不重进场 |
-| 系统提示 | 插件 `ViewReply.toast` | 插件视图里显示成行内 `ErrorNote` (`pview/PvState.kt`, 成功提示也是它); 其余处 kit `Capsule` | 提示胶囊行 | `toast` 改走 `Capsule`, 出错才用行内条; 动作键 (撤销) 见 `hx-ktui.md` 待定 3 |
+| 系统提示 | 插件 `ViewReply.toast` | 插件视图里显示成行内 `ErrorNote` (`pview/PvState.kt`, 成功提示也是它); 其余处 kit `kitToast` | 提示胶囊行 | `toast` 改走 `Capsule`, 出错才用行内条; 动作键 (撤销) 见 `hx-ktui.md` 待定 3 |
 | 外部定位 | 缺 | 无 (`NavTarget` 只有会话 `seq`) | §4 | §4.3 b c d |
 
 ## 6. 落地顺序

@@ -1,8 +1,7 @@
 package com.hengxin.aioa.browser
 
-import com.hengxin.aioa.kit.Capsule
-import android.content.ClipData
-import android.content.ClipboardManager
+import com.hengxin.aioa.ui.clipCopy
+import com.hengxin.aioa.kit.kitToast
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -150,7 +149,7 @@ class BrowserActivity : ComponentActivity() {
         page.forceDark = !page.forceDark
         SiteStore.setForceDark(this, host, page.forceDark)
         BrowserDark.apply(web, webDark, page.forceDark)
-        if (!webDark) Capsule.show("已记住, 深色主题下生效") else web.reload()
+        if (!webDark) kitToast("已记住, 深色主题下生效") else web.reload()
     }
 
     private fun openSites() {
@@ -176,8 +175,7 @@ class BrowserActivity : ComponentActivity() {
     }
 
     private fun copyLink() {
-        getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("url", page.url))
-        Capsule.show("已复制链接")
+        clipCopy(this, page.url, "已复制链接")
     }
 
     private fun openExternal() {

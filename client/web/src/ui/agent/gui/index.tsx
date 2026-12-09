@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../kit/feedback";
 import { matchCommand, type Command } from "../../../agentgui/keybindings";
 import { useTurnNotify } from "../../../agentgui/notify";
 import { agPrefs, key as prefKey, useAgPrefs } from "../../../agentgui/prefs";
@@ -270,7 +270,7 @@ function Workbench({
             (THEME_CYCLE.indexOf(themeMode) + 1) % THEME_CYCLE.length
           ]!;
         setTheme(next);
-        return void toast.info(`外观: ${THEME_ZH[next]}`);
+        return void kitToast.info(`外观: ${THEME_ZH[next]}`);
       }
       case "diff.toggle":
         return showRight && rightTab === "changes"
@@ -309,7 +309,7 @@ function Workbench({
             .writeText(
               location.origin + location.pathname + sessionLink(host, sid),
             )
-            .then(() => toast.success("已复制会话链接"))
+            .then(() => kitToast.success("已复制会话链接"))
         );
       default:
         return cmd.emit(k);

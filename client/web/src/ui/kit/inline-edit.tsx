@@ -1,6 +1,8 @@
 import { Input } from "@hx/ui/ui/input";
 import { Textarea } from "@hx/ui/ui/textarea";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type SyntheticEvent } from "react";
+import { kitToast } from "./feedback";
+import { SAVE_FAILED } from "./feedback-const";
 import { errText, inlineCommit, NAME_MAX } from "./inline-edit-model";
 import { KitOverlay } from "./overlay";
 
@@ -26,14 +28,26 @@ type Props = {
   className?: string;
   /** 显示态的内容, 默认就是 value */
   children?: ReactNode;
+  /** 乐观保存 (#549): 先显示新值, 失败退回旧值并 toast 原因 + "重试", 不留在框里 */
+  optimistic?: boolean;
 };
 
 // 输入框可能在链接行或树行里: 点击不冒泡, 也不触发外层链接跳转
 const stop = (e: SyntheticEvent) => e.stopPropagation();
 const hold = (e: SyntheticEvent) => (e.preventDefault(), e.stopPropagation());
 
-export function KitInlineEdit({ value, onSave, editing, onEditingChange, open = "click", validate, multiline, allowEmpty, maxLength = NAME_MAX, placeholder, label = "名称", disabled, className = "", children }: Props) {
+export function KitInlineEdit({ value: saved, onSave: save, editing, onEditingChange, open = "click", validate, multiline, allowEmpty, maxLength = NAME_MAX, placeholder, label = "名称", disabled, className = "", children, optimistic }: Props) {
   const [own, setOwn] = useState(false);
+  const [pending, setPending] = useState<string | null>(null);
+  useEffect(() => setPending(null), [saved]);
+  const value = pending ?? saved;
+  const submit = (v: string) => {
+    setPending(v);
+    Promise.resolve()
+      .then(() => save(v))
+      .catch((e) => (setPending(null), kitToast.error(`${SAVE_FAILED}: ${errText(e)}`, { retry: () => submit(v) })));
+  };
+  const onSave = optimistic ? submit : save;
   const on = (editing ?? own) && !disabled;
   const set = (b: boolean) => (editing === undefined ? setOwn(b) : onEditingChange?.(b));
   if (!on) {

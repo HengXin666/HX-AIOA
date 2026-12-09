@@ -1,7 +1,7 @@
 import type { ProjectView } from "@hx-aioa/protocol";
 import { KeyRound } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
+import { kitCopy } from "../kit/feedback";
 import { projects } from "../../core/projects";
 import { inviteText, parseProjectCode, type ProjectInvite } from "../../core/project-invite";
 import { createProjectInvite, joinProject } from "./api";
@@ -55,7 +55,7 @@ export function InviteGroup({ p, onError }: { p: ProjectView; onError: (text: st
           )
         }
         action="复制"
-        onConfirm={() => navigator.clipboard.writeText(text).then(() => toast.success("邀请文字已复制"))}
+        onConfirm={() => kitCopy(text, "邀请文字已复制")}
       />
     </>
   );

@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.rememberKitCopy
 import com.hengxin.aioa.kit.KitLoading
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
@@ -12,9 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.config.Auth
 import com.hengxin.aioa.ui.OneRow
@@ -90,7 +89,7 @@ private fun call(context: Context, method: String, segments: List<String>, body:
 fun MembersPage(workspaces: List<WorkspaceView>, onBack: (() -> Unit)?) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val clipboard = LocalClipboardManager.current
+    val copy = rememberKitCopy()
     val isOwner = remember { Auth.load(context)?.role == ROLE_OWNER }
     var members by remember { mutableStateOf<List<Member>?>(null) }
     var invites by remember { mutableStateOf<List<Invite>>(emptyList()) }
@@ -168,7 +167,7 @@ fun MembersPage(workspaces: List<WorkspaceView>, onBack: (() -> Unit)?) {
             })
         }
         KitConfirm(
-            code.isNotEmpty(), "邀请码", { clipboard.setText(AnnotatedString(code)); message = "邀请码已复制, 发给同学即可" }, { code = "" },
+            code.isNotEmpty(), "邀请码", { copy(code, "邀请码已复制, 发给同学即可") }, { code = "" },
             description = "$code\n\n${ttlLabel(hours)}内有效, 只能用一次; 码只显示这一次。", action = "复制",
         )
         if (invites.isNotEmpty()) {

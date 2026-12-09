@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.cloudagent
 
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.kitToast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,10 +47,10 @@ internal fun rememberNotify(h: ChatHost): NotifyToggle {
                 runCatching { h.api.setNotify(h.gateway, v) }.onSuccess {
                     prefs.edit().putBoolean(KEY_WATCH, v).apply()
                     h.onNotify(v)
-                    Capsule.show(if (v) "后台提醒已开" else "后台提醒已关")
+                    kitToast(if (v) "后台提醒已开" else "后台提醒已关")
                 }.onFailure { e ->
                     on = prev
-                    Capsule.show(e.message ?: "切换失败")
+                    kitToast(e.message ?: "切换失败")
                 }
                 busy = false
             }
