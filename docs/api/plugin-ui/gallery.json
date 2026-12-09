@@ -1315,6 +1315,35 @@
               },
               {
                 "t": "section",
+                "title": "KitOverlay",
+                "nodes": [
+                  {
+                    "t": "empty",
+                    "text": "KitOverlay 还没有样例",
+                    "tone": "danger"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "弹窗与抽屉唯一入口: 标题, 说明, 内容, 底部 取消 + 主按钮; X, 遮罩, Esc, 安卓返回键都关, xOnly 只给误触代价高的流程 (#534 接入 Agent) (docs/design/ui-spec/patterns/overlay-nav.md)"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "页面直接拼 HX-UI Dialog / Sheet 或安卓 Dialog / GlassDialog; 自定宽度与关闭方式; 第二个只能点 X 关的弹窗",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "只给宿主用"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
                 "title": "KitForm",
                 "nodes": [
                   {
@@ -1679,7 +1708,7 @@
                 ]
               }
             ],
-            "badge": "31"
+            "badge": "32"
           },
           {
             "id": "slots",

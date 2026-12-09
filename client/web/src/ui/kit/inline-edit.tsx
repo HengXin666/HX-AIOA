@@ -1,9 +1,8 @@
-import { Button } from "@hx/ui/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { Input } from "@hx/ui/ui/input";
 import { Textarea } from "@hx/ui/ui/textarea";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type SyntheticEvent } from "react";
 import { errText, inlineCommit, NAME_MAX } from "./inline-edit-model";
+import { KitOverlay } from "./overlay";
 
 // 就地编辑 (#535, docs/design/ui-spec/patterns/inline-edit.md): 点名字就地变成输入框, Enter (多行是 Ctrl/⌘+Enter) / 失焦保存, Esc 取消; 保存失败留在框里报原因
 type Props = {
@@ -113,23 +112,9 @@ export function KitNameDialog({ open, onClose, title, description, placeholder, 
     }
   };
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          {description && <DialogDescription>{description}</DialogDescription>}
-        </DialogHeader>
-        <Input autoFocus value={draft} maxLength={maxLength} placeholder={placeholder} aria-invalid={Boolean(err)} onChange={(e) => (setDraft(e.target.value), setErr(""))} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && void submit()} />
-        {err && <p className="text-xs text-sem-danger">{err}</p>}
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>
-            取消
-          </Button>
-          <Button disabled={busy || c.kind === "cancel"} onClick={() => void submit()}>
-            {confirm}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <KitOverlay open={open} onClose={onClose} title={title} description={description} size="sm" action={{ label: confirm, disabled: busy || c.kind === "cancel", onClick: () => void submit() }}>
+      <Input autoFocus value={draft} maxLength={maxLength} placeholder={placeholder} aria-invalid={Boolean(err)} onChange={(e) => (setDraft(e.target.value), setErr(""))} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && void submit()} />
+      {err && <p className="text-xs text-sem-danger">{err}</p>}
+    </KitOverlay>
   );
 }

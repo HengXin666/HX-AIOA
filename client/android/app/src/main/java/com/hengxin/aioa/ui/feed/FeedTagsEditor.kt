@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.feed
 
-import com.hengxin.aioa.kit.GlassDialog
+import com.hengxin.aioa.kit.KitOverlay
 import com.hengxin.aioa.ui.DialogTitle
 import com.hengxin.aioa.ui.DialogAction
 import com.hengxin.aioa.kit.HxButtonVariant
@@ -55,7 +55,7 @@ fun FeedTagsDialog(current: List<FeedTag>, onDismiss: () -> Unit, onSave: (List<
     val c = Aioa.colors
     var tags by remember { mutableStateOf(current) }
     var editing by remember { mutableStateOf<Int?>(null) }
-    GlassDialog(onDismiss) {
+    KitOverlay(onDismiss) {
         Column(Modifier.padding(20.dp)) {
             KText("信息流标签", c.text, 17, weight = FontWeight.SemiBold)
             Paragraph("Agent 只能用这里的标签, 拿不准时取排在前面的; 定义写清楚, 同一类东西才不会被分到不同标签。", c.textSecondary, 12, modifier = Modifier.padding(top = 4.dp))

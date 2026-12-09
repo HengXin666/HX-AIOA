@@ -39,6 +39,7 @@ export const UI_KIT: readonly KitEntry[] = [
   { name: "KitSteps", use: "第 i / n 项的进度", avoid: "文字写百分比", nodes: ["progress"] },
   { name: "KitActions", use: "一排按钮, 主次与危险由 tone 定, 危险操作带确认", avoid: "每行都放一排按钮", nodes: ["actions"] },
   { name: "KitConfirm", use: "二次确认与危险操作 (删除, 退出, 移出, 吊销, 清空): 标题 \"动词 对象?\", 说明只写后果, 取消在左, 同一个动词在右, danger 时变红", avoid: "window.confirm, 直接用 HX-UI ConfirmDialog 或 AlertDialog 自拼确认框, 确认键写 \"确定\"; 可撤销的操作弹确认", nodes: [] },
+  { name: "KitOverlay", use: "弹窗与抽屉唯一入口: 标题, 说明, 内容, 底部 取消 + 主按钮; X, 遮罩, Esc, 安卓返回键都关, xOnly 只给误触代价高的流程 (#534 接入 Agent) (docs/design/ui-spec/patterns/overlay-nav.md)", avoid: "页面直接拼 HX-UI Dialog / Sheet 或安卓 Dialog / GlassDialog; 自定宽度与关闭方式; 第二个只能点 X 关的弹窗", nodes: [] },
   { name: "KitForm", use: "表单: 字段包在 Field 里, 底部动作", avoid: "自己拼输入框与提交键", nodes: ["form"] },
   { name: "KitSegment", use: "分段: 2 到 5 个互斥选项, 总有一个选中, 切换视图或一个值 (时间范围, 状态, 身份)", avoid: "一排按钮换颜色假装分段; 页内标签页 (用 KitTabs) 拿来选值; 选项多于 5 个或要 \"全部\" (用 KitChips)", nodes: [] },
   { name: "KitChips", use: "一排筛选标签: 单选可再点回到 \"全部\", 或多选, 可带计数; 放不下横向滚动", avoid: "手写一排按钮 / 标签拼筛选; 互斥且总有一个选中的切换 (用 KitSegment)", nodes: [] },

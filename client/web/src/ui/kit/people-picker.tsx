@@ -1,11 +1,11 @@
 import { Button } from "@hx/ui/ui/button";
 import { Checkbox } from "@hx/ui/ui/checkbox";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@hx/ui/ui/command";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { PersonAvatar } from "../people/PersonAvatar";
+import { KitOverlay } from "./overlay";
 
 // 找人选择器 (#346 #535, 与安卓 KitPeoplePicker 同名): 全员名称搜索, 真头像, 多选, 选完给身份菜单; 能选的人由调用方给 (ui/people/use-people.ts)
 export type Person = { id: string; name: string; handle?: string; avatar?: string };
@@ -75,59 +75,55 @@ export function KitPeoplePicker<R extends string>({ open, onOpenChange, title, p
     }
   };
 
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{scope === "dm" ? "只能搜到单聊过的人" : "按名字或用户名搜索全部成员"}</DialogDescription>
-        </DialogHeader>
-        <Command shouldFilter={false} className="rounded-md border">
-          <CommandInput value={query} onValueChange={setQuery} placeholder="搜索名字或用户名" />
-          <CommandList className="max-h-80">
-            <CommandEmpty>没有找到这个人</CommandEmpty>
-            <CommandGroup>
-              {shown.map((p) => (
-                <CommandItem key={p.id} value={p.id} onSelect={() => toggle(p.id)} className="gap-3">
-                  <Checkbox checked={picked.has(p.id)} tabIndex={-1} aria-hidden />
-                  <PersonAvatar uid={p.id} avatar={p.avatar} name={p.name} size="sm" />
-                  <span className="truncate">{p.name}</span>
-                  {p.handle && <span className="ml-auto truncate text-xs text-sem-text-muted">@{p.handle}</span>}
-                </CommandItem>
+  const foot = (
+    <div className="flex w-full items-center justify-between gap-2">
+      {roles?.length ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="sm" variant="outline" data-people-role="">
+              身份: {roleLabel}
+              <ChevronDown />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-56">
+            <DropdownMenuLabel>加入后的身份</DropdownMenuLabel>
+            <DropdownMenuRadioGroup value={role} onValueChange={(v) => setRole(v as R)}>
+              {roles.map((r) => (
+                <DropdownMenuRadioItem key={r.value} value={r.value} className="flex-col items-start gap-0.5">
+                  <span>{r.label}</span>
+                  {r.hint && <span className="text-xs text-sem-text-muted">{r.hint}</span>}
+                </DropdownMenuRadioItem>
               ))}
-            </CommandGroup>
-          </CommandList>
-        </Command>
-        {err && <p className="text-xs text-sem-danger">{err}</p>}
-        <DialogFooter className="items-center sm:justify-between">
-          {roles?.length ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button size="sm" variant="outline" data-people-role="">
-                  身份: {roleLabel}
-                  <ChevronDown />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-56">
-                <DropdownMenuLabel>加入后的身份</DropdownMenuLabel>
-                <DropdownMenuRadioGroup value={role} onValueChange={(v) => setRole(v as R)}>
-                  {roles.map((r) => (
-                    <DropdownMenuRadioItem key={r.value} value={r.value} className="flex-col items-start gap-0.5">
-                      <span>{r.label}</span>
-                      {r.hint && <span className="text-xs text-sem-text-muted">{r.hint}</span>}
-                    </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : (
-            <span className="text-xs text-sem-text-muted">已选 {picked.size} 人</span>
-          )}
-          <Button size="sm" disabled={!picked.size || busy} onClick={() => void done()}>
-            {confirmText(picked.size)}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : (
+        <span className="text-xs text-sem-text-muted">已选 {picked.size} 人</span>
+      )}
+      <Button size="sm" disabled={!picked.size || busy} onClick={() => void done()}>
+        {confirmText(picked.size)}
+      </Button>
+    </div>
+  );
+  return (
+    <KitOverlay open={open} onClose={() => onOpenChange(false)} title={title} description={scope === "dm" ? "只能搜到单聊过的人" : "按名字或用户名搜索全部成员"} footer={foot}>
+      <Command shouldFilter={false} className="rounded-md border">
+        <CommandInput value={query} onValueChange={setQuery} placeholder="搜索名字或用户名" />
+        <CommandList className="max-h-80">
+          <CommandEmpty>没有找到这个人</CommandEmpty>
+          <CommandGroup>
+            {shown.map((p) => (
+              <CommandItem key={p.id} value={p.id} onSelect={() => toggle(p.id)} className="gap-3">
+                <Checkbox checked={picked.has(p.id)} tabIndex={-1} aria-hidden />
+                <PersonAvatar uid={p.id} avatar={p.avatar} name={p.name} size="sm" />
+                <span className="truncate">{p.name}</span>
+                {p.handle && <span className="ml-auto truncate text-xs text-sem-text-muted">@{p.handle}</span>}
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        </CommandList>
+      </Command>
+      {err && <p className="text-xs text-sem-danger">{err}</p>}
+    </KitOverlay>
   );
 }
