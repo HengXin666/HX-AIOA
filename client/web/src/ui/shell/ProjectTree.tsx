@@ -18,7 +18,7 @@ import { useChats, useUser } from "../../app/hooks";
 import { nav } from "../../app/router";
 import { useProjectBadges } from "../../core/notify";
 import { findProject, NO_BADGE, projectKeyOf, projects, starredProjects, useProjects, workspaceTree, type ProjectBadge } from "../../core/projects";
-import { usePointMenu, type MenuItem } from "../kit/PointMenu";
+import { useKitMenu, type KitMenuItem } from "../kit/KitMenu";
 import { creatableWorkspaces, pendingProjects } from "../project/admin-model";
 import { createWorkspace } from "../project/api";
 import { NewProject } from "../project/NewProject";
@@ -59,7 +59,7 @@ export function ProjectTree() {
   const { last, version, chats: metas } = useChats();
   const badges = useProjectBadges();
   const owner = useUser()?.role === "owner";
-  const menu = usePointMenu();
+  const menu = useKitMenu();
   const [shut, setShut] = useState(() => loadSet(SHUT_KEY));
   const [more, setMore] = useState(() => loadSet(MORE_KEY));
   const [creating, setCreating] = useState<string | undefined | null>(null);
@@ -72,7 +72,7 @@ export function ProjectTree() {
   const dm = findProject(view, DM_PROJECT_ID);
   const canCreate = creatableWorkspaces(view).length > 0;
 
-  const projectMenu = (p: ProjectView): MenuItem[] => [
+  const projectMenu = (p: ProjectView): KitMenuItem[] => [
     { title: p.name },
     { label: "进入", icon: ChevronRight, onSelect: () => enter(p.id) },
     stars.has(p.id)
@@ -81,13 +81,13 @@ export function ProjectTree() {
     { label: "换图标", icon: Palette, onSelect: () => setFaceOf(projectTarget(p)), hidden: !p.manage },
     { label: "项目设置", icon: Settings, onSelect: () => openProjectSettings(p.id), hidden: !p.manage },
   ];
-  const wsMenu = (w: WorkspaceView): MenuItem[] => [
+  const wsMenu = (w: WorkspaceView): KitMenuItem[] => [
     { title: w.name },
     { label: "在这里新建项目", icon: Plus, onSelect: () => setCreating(w.id), hidden: w.create === "no" },
     { label: "换图标", icon: Palette, onSelect: () => setFaceOf(workspaceTarget(w)), hidden: !w.manage },
     { label: "工作区设置", icon: Settings, onSelect: () => openWorkspaceSettings(w.id), hidden: !w.manage },
   ];
-  const addMenu = (): MenuItem[] => [
+  const addMenu = (): KitMenuItem[] => [
     { label: "新建项目", icon: Plus, onSelect: () => setCreating(undefined), hidden: !canCreate },
     { label: "新建工作区", icon: Building2, onSelect: () => setAddingWs(true), hidden: !owner },
   ];

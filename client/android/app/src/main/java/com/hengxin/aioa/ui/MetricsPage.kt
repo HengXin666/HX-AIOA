@@ -1,6 +1,7 @@
 package com.hengxin.aioa.ui
 
 import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.KitMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -122,12 +123,12 @@ fun MetricsPage(chat: ChatModel, nav: ResNav = ResNav()) {
             openDocker = { docker = true },
             hostMenu = { h ->
                 listOfNotNull(
-                    LongItem("复制主机名") { copyTo(context, clip, h.hostname ?: h.subject, "主机名") },
-                    h.ip?.let { ip -> LongItem("复制 IP") { copyTo(context, clip, ip, " IP") } },
-                    if (h.online && h.shell) LongItem("打开终端") { openTerm(h.subject) } else null,
-                    if (owner && h.online && h.pv != null) LongItem("更新探针") { update(h.subject) } else null,
-                    if (owner && h.pv != null) LongItem(if (h.auto) "关闭自动更新" else "开启自动更新") { auto(h.subject, !h.auto) } else null,
-                    LongItem("删除主机", danger = true) { dropping = h.subject },
+                    KitMenuItem("复制主机名") { copyTo(context, clip, h.hostname ?: h.subject, "主机名") },
+                    h.ip?.let { ip -> KitMenuItem("复制 IP") { copyTo(context, clip, ip, " IP") } },
+                    if (h.online && h.shell) KitMenuItem("打开终端") { openTerm(h.subject) } else null,
+                    if (owner && h.online && h.pv != null) KitMenuItem("更新探针") { update(h.subject) } else null,
+                    if (owner && h.pv != null) KitMenuItem(if (h.auto) "关闭自动更新" else "开启自动更新") { auto(h.subject, !h.auto) } else null,
+                    KitMenuItem("删除主机", danger = true) { dropping = h.subject },
                 )
             },
             updateHost = update,

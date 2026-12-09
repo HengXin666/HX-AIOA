@@ -1,13 +1,13 @@
 import { CLOUD_AGENT_UNGROUPED, type CloudAccount, type CloudAccountList, type CloudAccountQuota, type CloudAgentGroup, type CloudRun } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@hx/ui/ui/context-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@hx/ui/ui/hover-card";
 import { ChevronDown, ChevronRight, FolderPlus, MoreHorizontal, Pencil, Pin, Search, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AccountAvatar } from "./Avatar";
 import { BAND_BAR, quotaState } from "./Quota";
-import { type AccountActions, AccountContextItems, AccountDropdownItems, AccountPeek } from "./AccountMenu";
+import { useKitMenu } from "../kit/KitMenu";
+import { type AccountActions, accountMenu, AccountPeek } from "./AccountMenu";
 import { RunStatus } from "./Status";
 import { when } from "./util";
 
@@ -51,72 +51,61 @@ function Row({
   const groupName = groups.find((g) => g.id === a.groupId)?.name ?? "";
   // 悬停详情与菜单不同时出现: 任一菜单打开就收起详情
   const [peek, setPeek] = useState(false);
-  const [menu, setMenu] = useState(false);
-  const onMenu = (o: boolean) => (setMenu(o), o && setPeek(false));
+  const menu = useKitMenu("w-56");
+  const items = () => (setPeek(false), accountMenu(a, groups, act));
   return (
-    <ContextMenu onOpenChange={onMenu}>
-      <ContextMenuTrigger asChild>
-        <div className={`group relative flex items-center rounded-xl transition-colors data-[state=open]:bg-muted/70 ${active ? "bg-accent shadow-sm" : "hover:bg-muted/70"}`}>
-          <HoverCard open={peek && !menu} onOpenChange={setPeek} openDelay={450} closeDelay={80}>
-            <HoverCardTrigger asChild>
-              <button
-                type="button"
-                onClick={() => act.open(a)}
-                className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2.5 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <AccountAvatar accountId={a.id} mood={mood} size={40} />
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="flex min-w-0 items-center gap-1 text-[13px] font-medium text-foreground">
-                      {a.pinned && <Pin className="size-3 shrink-0 -rotate-45 text-muted-foreground" />}
-                      <span className="truncate">{a.name || a.email}</span>
-                    </span>
-                    <span className="flex shrink-0 items-center gap-1.5 text-[10.5px] tabular-nums text-muted-foreground">
-                      {q && q.remaining < LOW_PCT && (
-                        <span className={`rounded px-1 font-medium ${q.band === "unavailable" ? "bg-muted" : "bg-destructive/10 text-destructive"}`}>
-                          {q.band === "unavailable" ? "不可用" : `${q.remaining}%`}
-                        </span>
-                      )}
-                      {quota?.error && <span className="rounded bg-destructive/10 px-1 text-destructive">额度出错</span>}
-                      {!working && a.lastActivityAt ? <span>{when(a.lastActivityAt)}</span> : null}
-                    </span>
+    <>
+      <div onContextMenu={menu.open(items)} className={`group relative flex items-center rounded-xl transition-colors ${menu.shown ? "bg-muted/70" : ""} ${active ? "bg-accent shadow-sm" : "hover:bg-muted/70"}`}>
+        <HoverCard open={peek && !menu.shown} onOpenChange={setPeek} openDelay={450} closeDelay={80}>
+          <HoverCardTrigger asChild>
+            <button
+              type="button"
+              onClick={() => act.open(a)}
+              className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2.5 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <AccountAvatar accountId={a.id} mood={mood} size={40} />
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="flex items-center justify-between gap-2">
+                  <span className="flex min-w-0 items-center gap-1 text-[13px] font-medium text-foreground">
+                    {a.pinned && <Pin className="size-3 shrink-0 -rotate-45 text-muted-foreground" />}
+                    <span className="truncate">{a.name || a.email}</span>
                   </span>
-                  {working ? (
-                    <span className="truncate text-xs font-medium text-sky-600 animate-pulse dark:text-sky-400">{activity}</span>
-                  ) : (
-                    <span className="truncate text-xs text-muted-foreground">
-                      {[session, a.email && a.email !== a.name ? a.email : ""].filter(Boolean).join(" · ") || (a.status === "offline" ? "离线" : "空闲")}
-                    </span>
-                  )}
-                  <span className="mt-1 flex items-center gap-2">
-                    <span aria-hidden className={`h-1 flex-1 overflow-hidden rounded-full bg-muted ${quota === undefined ? "animate-pulse" : ""}`}>
-                      {q && <span className={`block h-full rounded-full transition-[width] duration-500 ${BAND_BAR[q.band]}`} style={{ width: `${Math.max(q.used, MIN_BAR)}%` }} />}
-                    </span>
-                    {q?.hint && <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">{q.hint}</span>}
+                  <span className="flex shrink-0 items-center gap-1.5 text-[10.5px] tabular-nums text-muted-foreground">
+                    {q && q.remaining < LOW_PCT && (
+                      <span className={`rounded px-1 font-medium ${q.band === "unavailable" ? "bg-muted" : "bg-destructive/10 text-destructive"}`}>
+                        {q.band === "unavailable" ? "不可用" : `${q.remaining}%`}
+                      </span>
+                    )}
+                    {quota?.error && <span className="rounded bg-destructive/10 px-1 text-destructive">额度出错</span>}
+                    {!working && a.lastActivityAt ? <span>{when(a.lastActivityAt)}</span> : null}
                   </span>
                 </span>
-              </button>
-            </HoverCardTrigger>
-            <HoverCardContent side="right" align="start" sideOffset={12} className="w-auto p-3">
-              <AccountPeek a={a} quota={quota} mood={mood} activity={working ? activity : ""} session={session} groupName={groupName} running={busy} />
-            </HoverCardContent>
-          </HoverCard>
-          <DropdownMenu onOpenChange={onMenu}>
-            <DropdownMenuTrigger asChild>
-              <Button size="icon-xs" variant="ghost" aria-label="账号菜单" className="mr-1 opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100">
-                <MoreHorizontal />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <AccountDropdownItems a={a} groups={groups} act={act} />
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </ContextMenuTrigger>
-      <ContextMenuContent className="w-56">
-        <AccountContextItems a={a} groups={groups} act={act} />
-      </ContextMenuContent>
-    </ContextMenu>
+                {working ? (
+                  <span className="truncate text-xs font-medium text-sky-600 animate-pulse dark:text-sky-400">{activity}</span>
+                ) : (
+                  <span className="truncate text-xs text-muted-foreground">
+                    {[session, a.email && a.email !== a.name ? a.email : ""].filter(Boolean).join(" · ") || (a.status === "offline" ? "离线" : "空闲")}
+                  </span>
+                )}
+                <span className="mt-1 flex items-center gap-2">
+                  <span aria-hidden className={`h-1 flex-1 overflow-hidden rounded-full bg-muted ${quota === undefined ? "animate-pulse" : ""}`}>
+                    {q && <span className={`block h-full rounded-full transition-[width] duration-500 ${BAND_BAR[q.band]}`} style={{ width: `${Math.max(q.used, MIN_BAR)}%` }} />}
+                  </span>
+                  {q?.hint && <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">{q.hint}</span>}
+                </span>
+              </span>
+            </button>
+          </HoverCardTrigger>
+          <HoverCardContent side="right" align="start" sideOffset={12} className="w-auto p-3">
+            <AccountPeek a={a} quota={quota} mood={mood} activity={working ? activity : ""} session={session} groupName={groupName} running={busy} />
+          </HoverCardContent>
+        </HoverCard>
+        <Button size="icon-xs" variant="ghost" aria-label="账号菜单" onClick={menu.openFrom(items)} className={`mr-1 group-hover:opacity-100 ${menu.shown ? "opacity-100" : "opacity-0"}`}>
+          <MoreHorizontal />
+        </Button>
+      </div>
+      {menu.node}
+    </>
   );
 }
 

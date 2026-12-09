@@ -1,5 +1,5 @@
 import type { MouseEvent } from "react";
-import { usePointMenu } from "../kit/PointMenu";
+import { useKitMenu } from "../kit/KitMenu";
 import { hostMenu } from "../resources/hostMenu";
 import { useHostActions } from "../resources/hostActions";
 import {
@@ -58,7 +58,7 @@ export function ServerBoard() {
 function Devices() {
   const { probes, hosts } = useResources();
   const on = new Set(probes);
-  const menu = usePointMenu();
+  const menu = useKitMenu();
   const actions = useHostActions();
   return (
     <KitBlock

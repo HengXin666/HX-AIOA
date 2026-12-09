@@ -7,13 +7,13 @@ import { useUser } from "../../app/hooks";
 import { nav } from "../../app/router";
 import { probeUpdates } from "../../core/probe-updates";
 import { deleteProbe, reinstallCommand, setProbeAuto } from "../../core/probes";
-import { copyText, type MenuItem } from "../kit/PointMenu";
+import { copyText, type KitMenuItem } from "../kit/KitMenu";
 
 // 主机的管理项 (#184): 更新探针 / 删除主机, 只给主账号; 主机页与总览设备小卡共用
 export function useHostActions(onDeleted?: () => void) {
   const owner = useUser()?.role === "owner";
   const [drop, setDrop] = useState<HostCard | null>(null);
-  const items = (h: HostCard, online: boolean): MenuItem[] => {
+  const items = (h: HostCard, online: boolean): KitMenuItem[] => {
     if (!owner) return [];
     // 没有 pv 的是更早的探针, 不认远程更新, 只能在那台机器上重装一次
     const legacy = h.info.pv === undefined;

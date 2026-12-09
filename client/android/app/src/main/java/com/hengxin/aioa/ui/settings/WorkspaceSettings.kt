@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.KitMenu
+import com.hengxin.aioa.kit.KitMenuItem
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -16,9 +18,6 @@ import com.hengxin.aioa.kit.CheckItem
 import com.hengxin.aioa.kit.ConfirmDialog
 import com.hengxin.aioa.kit.ConfirmTone
 import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.GlassMenu
-import com.hengxin.aioa.kit.GlassMenuDivider
-import com.hengxin.aioa.kit.GlassMenuItem
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.KitNotice
 import com.hengxin.aioa.kit.KitQuiet
@@ -105,16 +104,11 @@ fun WorkspaceSettingsPage(chat: ChatModel, id: String, owner: Boolean, back: () 
                         end = if (editable) ({ Icon("ellipsis", Aioa.colors.textSecondary, 18.dp) }) else null,
                         onClick = if (editable) ({ menu = true }) else null,
                     )
-                    GlassMenu(menu, { menu = false }, alignEnd = true) {
-                        WS_ROLES.forEach { r ->
-                            CheckItem(if (r == WorkspaceRole.ADMIN) "设为工作区管理员" else "设为成员", r == m.role, {
-                                menu = false
-                                if (r != m.role) act { ProjectApi.putWsMember(context, id, m.uid, r) }
-                            })
+                    KitMenu(menu, { menu = false }, WS_ROLES.map { r ->
+                        KitMenuItem(if (r == WorkspaceRole.ADMIN) "设为工作区管理员" else "设为成员", checked = r == m.role) {
+                            if (r != m.role) act { ProjectApi.putWsMember(context, id, m.uid, r) }
                         }
-                        GlassMenuDivider()
-                        GlassMenuItem("移出工作区", { menu = false; removing = m.uid }, danger = true)
-                    }
+                    } + KitMenuItem.Sep + KitMenuItem("移出工作区", danger = true) { removing = m.uid }, alignEnd = true)
                 }
             }
         }
@@ -128,10 +122,10 @@ fun WorkspaceSettingsPage(chat: ChatModel, id: String, owner: Boolean, back: () 
                         p.name, "${nameOf(p.createdBy)} 发起 · ${accessLabel(p.access)}", status = PENDING_LABEL, statusColor = Aioa.colors.warning,
                         lead = { GlassGlyph("layers") }, end = { Icon("ellipsis", Aioa.colors.textSecondary, 18.dp) }, onClick = { menu = true },
                     )
-                    GlassMenu(menu, { menu = false }, alignEnd = true) {
-                        GlassMenuItem("通过", { menu = false; act { ProjectApi.approve(context, p.id, true) } }, icon = "check")
-                        GlassMenuItem("驳回", { menu = false; rejecting = p }, icon = "x", danger = true)
-                    }
+                    KitMenu(menu, { menu = false }, listOf(
+                        KitMenuItem("通过", "check") { act { ProjectApi.approve(context, p.id, true) } },
+                        KitMenuItem("驳回", "x", danger = true) { rejecting = p },
+                    ), alignEnd = true)
                 }
             }
         }

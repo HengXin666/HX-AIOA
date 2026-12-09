@@ -1,5 +1,5 @@
 import { ArrowRight, ExternalLink, EyeOff, Link2, Palette } from "lucide-react";
-import { copyText, fullLink, usePointMenu } from "../kit/PointMenu";
+import { copyText, fullLink, useKitMenu } from "../kit/KitMenu";
 import { LiveDot } from "@hx/ui/effects/live-dot";
 import { useTheme } from "@hx/ui/theme";
 import { Button } from "@hx/ui/ui/button";
@@ -121,7 +121,7 @@ export function AppSidebar({ area }: { area: AreaId }) {
   );
   const [edit, setEdit] = useState<Edit | null>(null);
   // 右键任一项 (#167): 打开, 新标签页打开, 复制链接, 换图标 (与手机共用账号设置 homeTabs.icons)
-  const menu = usePointMenu();
+  const menu = useKitMenu();
   const editOf: OnEdit = (id, title, fallback, to) =>
     menu.open(() => {
       const save: Save | undefined = id.startsWith(SPACE_PREFIX)

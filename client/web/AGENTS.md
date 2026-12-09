@@ -112,11 +112,11 @@
 | 标签与状态 | `Badge` (dot / live), `Kbd`, `Tooltip`; 一排筛选标签 `ChipGroup` + `Chip` | `@hx/ui/ui/badge`, `@hx/ui/ui/chip-group` 等 |
 | 数字与指标 | `KitStat` / `KitStats` (数字在上说明在下), `KitFacts` (横排小事实); 总览专用 `Ring`, `Meter`; 走势 `Sparkline` 及 `@hx/ui/data` 图表; 柱 + 线 + 额度线且要改写悬停读数时用 `KitCombo` (`src/ui/kit/chart.tsx`, 对齐安卓 `ComboChart` 的 `limit` / `ticks` / `tipValue`, #215: 线与额度线在左主轴, 柱在右次轴, 两轴各 4 格网格对齐, 刻度在格子边上, `axisWidth` 固定轴宽让多列图对齐; 一组图用 `legend={false}` 加一份 `KitComboLegend`) | `src/ui/kit`, `src/ui/overview/parts.tsx`, `@hx/ui/data` |
 | 提示与空态 | 区块里的提示条 `KitNotice`, 卡片内空态 `KitQuiet`, 第 i / n 项进度 `KitSteps`; 原子件 `Alert` `Empty`, 加载 `Skeleton` / `Spin`, 进度条 `Progress`, 消息 `toast` (sonner) | `src/ui/kit`, `@hx/ui/ui/<名字>` |
-| 弹层 | `Dialog` `Sheet` `Popover` `DropdownMenu` `ContextMenu` `HoverCard` `Command` | `@hx/ui/ui/<名字>` |
+| 弹层 | `Dialog` `Sheet` `Popover` `DropdownMenu` (按钮下拉) `HoverCard` `Command`; 右键 / 对象菜单用 `KitMenu` | `@hx/ui/ui/<名字>` |
 | 代码 / 模板文字的编辑框 (高亮, 行号, `{{变量}}` 装饰, 与原文对比, 只读) | `CodeEditor` (`language` `decorations={TEMPLATE_DECORATIONS}` `wrap` `minLines` `maxLines` `readOnly` `original` `diff`), 如提示词页正文 | `@hx/ui/ui/code-editor` |
 | 代码块 (只读, 带高亮与复制) | `CodeBlock` (`language` `title` `filename` `theme="auto"` `maxHeight`), 如 Docker 页的 compose 文件 | `@hx/ui/agent` |
 | 表格 / 树 / 长列表 | `Table`, `DataTable` (`@hx/ui/data`), `Tree`, `VirtualList`, `ScrollArea` | `@hx/ui/ui/<名字>` |
-| 应用自己的件 | AIOA Kit (`Kit*`, 见上), 分栏 `Panes`, 右键菜单 `PointMenu` | `src/ui/kit/` |
+| 应用自己的件 | AIOA Kit (`Kit*`, 见上), 分栏 `Panes`, 右键与 ⋯ 菜单 `KitMenu` / `useKitMenu` (菜单项是数据, 一种对象一份, #535 `docs/design/ui-spec/patterns/context-menu.md`; 页面不直接挂 `ContextMenu` 或指针锚点 `DropdownMenu`, `check:kit` 守) | `src/ui/kit/` |
 
 - 头像 (硬性, #394 #462 #469): 人, 群, Agent, 机器人, 发件人一律 `KitAvatar` (`src/ui/kit/avatar.tsx`: 真头像 > Agent 品牌 > 琉璃圆里的中性图形, 圆形), 画什么由必填的 `face` 说明 (`{ kind: "person" | "agent" | "place" | "chat" | "other", ... }`), 没有默认值; 人与认不出的 Agent 没图画协议 `FACE_GLYPH` (`FaceGlyph`), 群与工作区 / 项目 / 域画 `PLACE_GLYPH`, 与安卓同值; 不按哈希配吉祥物 (看板娘 `ui/kit/mascot` 只给云 Agent 账号形象), 不写首字, 不用别的人形 / 机器人 / 齿轮 / 文件夹图标或 HX-UI `Avatar`。画人只经 `src/ui/people/PersonAvatar.tsx` 的 `<PersonAvatar uid>`: 头像由 `core/faces.ts` 的 `faces.person(uid)` 取 (自己读 currentUser, 别人读群成员页, 都没记下按批问 `GET users/faces`, 与安卓 `UserFaces` 同), 调用方手上的成员头像可经 `avatar` 先画; 会话头像用 `kind: "chat"` (数字群号画群图形, 单聊是服务端填的对方头像)。harness 的 `mockAvatar` 是程序画的色块, 不是吉祥物。
 - 禁止: 有上面组件时手写 `<button>` `<input>` `<select>` 或用 div 拼卡片 / 列表行 / 标签; 写死颜色 (`#xxx`, `rgb()`, `bg-black`, `text-white`, tailwind 调色板如 `bg-zinc-900`); 为某个插件或页面写死字号行高 (用组件自带的 size, 正文 `text-sm`, 次要 `text-xs`)。

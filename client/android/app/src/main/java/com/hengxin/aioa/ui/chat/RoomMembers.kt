@@ -1,7 +1,7 @@
 package com.hengxin.aioa.ui.chat
 
-import com.hengxin.aioa.kit.GlassMenuItem
-import com.hengxin.aioa.kit.GlassMenu
+import com.hengxin.aioa.kit.KitMenu
+import com.hengxin.aioa.kit.KitMenuItem
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.MetaRow
 import com.hengxin.aioa.kit.PAGE_MARGIN
@@ -205,13 +205,11 @@ private fun MemberRow(m: RoomMember, myRole: String, divider: Boolean, live: Boo
             end = { if (m.role != ROLE_MEMBER) SoftTag(roleLabel(m.role), if (m.role == ROLE_OWNER) c.warning else pal.chart2) },
             onClick = { if (canRole || canKick) menu = true },
         )
-        GlassMenu(menu, { menu = false }, alignEnd = true) {
-            if (canRole) {
-                val next = if (m.role == ROLE_ADMIN) ROLE_MEMBER else ROLE_ADMIN
-                GlassMenuItem(if (next == ROLE_ADMIN) "设为管理员" else "取消管理员", { menu = false; onRole(next) })
-            }
-            if (canKick) GlassMenuItem("移出群", { menu = false; kick = true }, danger = true)
-        }
+        val next = if (m.role == ROLE_ADMIN) ROLE_MEMBER else ROLE_ADMIN
+        KitMenu(menu, { menu = false }, listOf(
+            KitMenuItem(if (next == ROLE_ADMIN) "设为管理员" else "取消管理员", hidden = !canRole) { onRole(next) },
+            KitMenuItem("移出群", danger = true, hidden = !canKick) { kick = true },
+        ), alignEnd = true)
     }
     if (kick) KickDialog(m.display, { kick = false }, onKick)
 }

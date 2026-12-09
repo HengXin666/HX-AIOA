@@ -9,3 +9,4 @@ export { KitActions, KitForm } from "./actions";
 export { FaceGlyph, KitAvatar, KitAvatarStack, KIT_AVATAR_PX, MASCOTS, mascotIndex, mascotOf, type Face, type KitAvatarSize } from "./avatar";
 export { KitCombo, KitComboLegend, niceTicks, type KitComboSeries } from "./chart";
 export { KIT_TEXT, SERIES, seriesOf, tint, TONE, type KitTone, type Tone } from "./tone";
+export { KitMenu, KitMenuItems, useKitMenu, copyText, fullLink, type KitMenuItem } from "./KitMenu";
