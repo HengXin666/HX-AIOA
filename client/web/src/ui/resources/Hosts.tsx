@@ -1,4 +1,4 @@
-import { usePointMenu } from "../kit/PointMenu";
+import { useKitMenu } from "../kit/KitMenu";
 import { hostMenu } from "./hostMenu";
 import { HostDetail } from "./HostDetail";
 import { useHostActions } from "./hostActions";
@@ -38,7 +38,7 @@ export function HostsPage({ subject }: { subject?: string; layout: Layout }) {
   const visible = useVisible();
   const owner = useUser()?.role === "owner";
   const [add, setAdd] = useState(false);
-  const menu = usePointMenu();
+  const menu = useKitMenu();
   const actions = useHostActions(() => go({ name: "res", tab: "hosts" }));
   const on = new Set(probes);
   const run = useProbeUpdates();

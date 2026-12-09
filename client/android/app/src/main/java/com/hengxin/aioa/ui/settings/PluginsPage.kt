@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.KitLoading
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -25,8 +26,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.KitChips
 import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.Paragraph
@@ -109,7 +111,7 @@ fun PluginsPage(onBack: (() -> Unit)?, send: PluginSend = { _, _ -> false }, vie
         error?.let { SettingsGroup { NoteRow(it, c.danger) } }
         val items = market?.items
         when {
-            items == null && error == null -> Paragraph("加载中...", c.textSecondary, BODY_SP)
+            items == null && error == null -> KitLoading()
             items.isNullOrEmpty() -> if (error == null) Paragraph("市场里还没有插件", c.textSecondary, BODY_SP)
             else -> {
                 MarketFilters(filter, market?.admin == true) { filter = it }
@@ -145,18 +147,10 @@ private fun MarketFilters(f: MarketFilter, admin: Boolean, set: (MarketFilter) -
             lead = { Icon("search", c.textSecondary, 17.dp) },
             end = if (f.q.isEmpty()) null else ({ Icon("x", c.textSecondary, 16.dp, Modifier.pressable { set(f.copy(q = "")) }) }),
         )
-        ChipLine {
-            Chip("全部分类", f.cat == null) { set(f.copy(cat = null)) }
-            PLUGIN_CATEGORIES.forEach { cat -> Chip(cat, f.cat == cat) { set(f.copy(cat = if (f.cat == cat) null else cat)) } }
-        }
-        ChipLine {
-            CLIENT_LABELS.forEach { (k, label) -> Chip(label, k in f.plats) { set(f.copy(plats = toggle(f.plats, k))) } }
-            PLUGIN_FEATS.forEach { (k, label) -> Chip(label, k in f.feats) { set(f.copy(feats = toggle(f.feats, k))) } }
-        }
-        ChipLine {
-            Chip("全部状态", f.state == null) { set(f.copy(state = null)) }
-            PLUGIN_STATES.filterKeys { admin || it !in ADMIN_STATES }.forEach { (k, label) -> Chip(label, f.state == k) { set(f.copy(state = if (f.state == k) null else k)) } }
-        }
+        KitChips(PLUGIN_CATEGORIES, { f.cat == it }, { it }, { cat -> set(f.copy(cat = if (f.cat == cat) null else cat)) }, all = "全部分类", onAll = { set(f.copy(cat = null)) })
+        KitChips(CLIENT_LABELS.toList(), { it.first in f.plats }, { it.second }, { set(f.copy(plats = toggle(f.plats, it.first))) }, all = "全部平台", onAll = { set(f.copy(plats = emptySet())) })
+        KitChips(PLUGIN_FEATS.toList(), { it.first in f.feats }, { it.second }, { set(f.copy(feats = toggle(f.feats, it.first))) })
+        KitChips(PLUGIN_STATES.filterKeys { admin || it !in ADMIN_STATES }.toList(), { f.state == it.first }, { it.second }, { (k) -> set(f.copy(state = if (f.state == k) null else k)) }, all = "全部状态", onAll = { set(f.copy(state = null)) })
     }
 }
 
@@ -173,10 +167,6 @@ private fun PluginPagesGroup(pages: List<SlotMount>, open: (SlotMount) -> Unit) 
 
 private fun toggle(s: Set<String>, k: String): Set<String> = if (k in s) s - k else s + k
 
-@Composable
-private fun ChipLine(content: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { content() }
-}
 
 @Composable
 private fun PluginGroup(title: String?, list: List<PluginEntry>, open: (String) -> Unit) {
@@ -197,8 +187,8 @@ private fun PluginTile(p: PluginEntry, onClick: () -> Unit) {
     }
     val tags = (p.category + p.tags.take(MAX_ROW_TAGS).map { "#$it" }).joinToString("  ")
     val meta = (facetBits(facetsOf(p)) + listOfNotNull(p.sourceName?.let { "来自 $it" })).joinToString(" · ")
-    // 布局 v2 MetaRow: 元信息一行 (简介, 没有简介时是分类与标签, 再没有是分面摘要), 右侧版本与状态
-    MetaRow(
+    // 布局 v2 KitRow: 元信息一行 (简介, 没有简介时是分类与标签, 再没有是分面摘要), 右侧版本与状态
+    KitRow(
         p.name, p.summary.ifEmpty { tags }.ifEmpty { meta }, value = "v${p.installed?.version ?: p.version}", valueColor = c.textSecondary,
         status = state?.first.orEmpty(), statusColor = state?.second ?: c.textSecondary,
         lead = { PluginIcon(p.icon, p.iconUrl) }, end = { MetaChevron() }, onClick = onClick,

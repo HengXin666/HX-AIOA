@@ -8,7 +8,6 @@ import {
   CommandItem,
   CommandList,
 } from "@hx/ui/ui/command";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import {
   Dialog,
   DialogContent,
@@ -19,16 +18,15 @@ import {
 import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
 import { Table, TableBody, TableCell, TableRow } from "@hx/ui/ui/table";
-import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
 import { Copy, Folder, Trash2, Undo2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { chats, titleOf } from "../../core/chats";
 import { FILE_TEXT_PREFIX, LOCALE, TXT_LOADING } from "../../core/constants";
 import * as drive from "../../core/drive";
 import { link } from "../../core/link";
 import { sizeText } from "../MessageParts";
-import { KitAvatar } from "../kit";
+import { KitAvatar, KitLoading, KitConfirm, KitInlineEdit, KitSegment } from "../kit";
 
 export const err = (e: unknown) =>
   toast.error(e instanceof Error ? e.message : String(e));
@@ -76,21 +74,25 @@ export function TrashDialog({ onClose }: { onClose: () => void }) {
                     >
                       <Undo2 />
                     </Button>
-                    <Button
-                      size="icon-xs"
-                      variant="ghost"
-                      aria-label="彻底删除"
-                      onClick={() => void drive.purge(n.id).then(load, err)}
-                    >
-                      <Trash2 />
-                    </Button>
+                    <KitConfirm
+                      trigger={
+                        <Button size="icon-xs" variant="ghost" aria-label="彻底删除">
+                          <Trash2 />
+                        </Button>
+                      }
+                      title={`彻底删除 ${n.name}?`}
+                      description="不能恢复。"
+                      action="删除"
+                      danger
+                      onConfirm={() => drive.purge(n.id).then(load)}
+                    />
                   </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         </div>
-        <ConfirmDialog
+        <KitConfirm
           trigger={
             <Button variant="outline" disabled={!items?.length}>
               清空回收站
@@ -98,8 +100,8 @@ export function TrashDialog({ onClose }: { onClose: () => void }) {
           }
           title="清空回收站?"
           description="里面的文件会被彻底删除, 不能恢复。"
-          confirmLabel="清空"
-          tone="destructive"
+          action="清空"
+          danger
           onConfirm={() => drive.emptyTrash().then(load)}
         />
       </DialogContent>
@@ -197,19 +199,7 @@ export function ShareDialog({
           </DialogDescription>
         </DialogHeader>
         <Field label="有效期">
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            size="sm"
-            value={ttl}
-            onValueChange={(v) => v && setTtl(v)}
-          >
-            {TTLS.map((t) => (
-              <ToggleGroupItem key={t.v} value={t.v}>
-                {t.label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+          <KitSegment label="有效期" value={ttl} onChange={setTtl} options={TTLS.map((t) => ({ value: t.v, label: t.label }))} />
         </Field>
         <Field label="密码 (可选)">
           <Input
@@ -275,7 +265,7 @@ export function PickDir({
             </Button>
           )}
           {!dirs && (
-            <p className="text-sm text-muted-foreground">{TXT_LOADING}</p>
+            <KitLoading />
           )}
           {dirs?.map((d) => (
             <Button
@@ -356,42 +346,11 @@ export function SendToChat({
   );
 }
 
-// 输入名字 (新建文件夹, 改名)
-export function NameDialog({
-  title,
-  initial,
-  onSubmit,
-  onClose,
-}: {
-  title: string;
-  initial: string;
-  onSubmit: (name: string) => void;
-  onClose: () => void;
-}) {
-  const [name, setName] = useState(initial);
-  const ok = name.trim() && name.trim() !== initial && !name.includes("/");
-  const submit = () => {
-    if (!ok) return;
-    onSubmit(name.trim());
-    onClose();
-  };
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>名字里不能有 /</DialogDescription>
-        </DialogHeader>
-        <Input
-          autoFocus
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && submit()}
-        />
-        <Button disabled={!ok} onClick={submit}>
-          确定
-        </Button>
-      </DialogContent>
-    </Dialog>
-  );
+// 名字就地改 (#535): 菜单 "改名" 打开, 行与格子都画 DriveName; 正在改哪一项由 DriveView 经 context 给
+export const DriveRenaming = createContext<{ id: string | null; set: (id: string | null) => void }>({ id: null, set: () => undefined });
+export const driveNameError = (v: string) => (v.includes("/") ? "名字里不能有 /" : null);
+
+export function DriveName({ n, className }: { n: DriveNode; className: string }) {
+  const r = useContext(DriveRenaming);
+  return <KitInlineEdit open="none" label="名字" value={n.name} editing={r.id === n.id} onEditingChange={(on) => r.set(on ? n.id : null)} validate={driveNameError} onSave={(v) => drive.rename(n.id, v)} className={className} />;
 }

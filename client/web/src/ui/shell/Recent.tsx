@@ -14,19 +14,18 @@ import {
 } from "@hx/ui/ui/collapsible";
 import type { ChatMeta } from "@hx-aioa/protocol";
 import { ChevronDown, ChevronRight, Pin } from "lucide-react";
-import { DropdownMenu, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
-import { useMemo, useState, type MouseEvent } from "react";
+import { useMemo, useState } from "react";
 import { ListDialogs, type ListDialog } from "../chat-list/dialogs";
 import { scopeOf } from "../chat-list/layout";
 import { NotifyIcon } from "../chat-list/notify-menu";
-import { RowMenu, type RowCtx } from "../chat-list/rows";
+import { ChatTitle, useChatMenu, type RowCtx } from "../chat-list/rows";
 import { useChats, useUser } from "../../app/hooks";
 import { href, useLoc } from "../../app/router";
 import { chats, textOf, titleOf, type Message } from "../../core/chats";
 import { useNotifyView } from "../../core/notify";
 import { useProjects } from "../../core/projects";
 import { shortTime } from "../ChatList";
-import { KitAvatar } from "../kit";
+import { KitAvatar, useKitMenu } from "../kit";
 
 const FEW = 6;
 const MANY = 20;
@@ -53,7 +52,7 @@ export function Recent() {
     const mine = new Set(scope.rows.map((c) => c.channel));
     return chats.ordered().filter((c) => mine.has(c.channel));
   }, [version, scope]);
-  const ctx: RowCtx = { owner, joined: scope.joined, manage: scope.manage, nv, onDialog: setDialog };
+  const ctx: RowCtx = { owner, joined: scope.joined, manage: scope.manage, nv, onDialog: setDialog, renaming: dialog?.kind === "rename" ? dialog.channel : null };
   const list = all.slice(0, more ? MANY : FEW);
   if (!list.length) return null;
   const active = loc.area === "chat" ? loc.path[0] : undefined;
@@ -134,12 +133,8 @@ function Row({
   active: boolean;
   ctx: RowCtx;
 }) {
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
-  const onContext = (e: MouseEvent<HTMLAnchorElement>) => {
-    e.preventDefault();
-    const box = e.currentTarget.getBoundingClientRect();
-    setMenu({ x: e.clientX - box.left, y: e.clientY - box.top });
-  };
+  const menu = useKitMenu("w-52");
+  const items = useChatMenu(ctx);
   const title = titleOf(c);
   const mode = ctx.nv.modeOf(c.channel);
   const muted = mode === "mute";
@@ -153,7 +148,7 @@ function Row({
         tooltip={title}
         className="h-auto py-1.5 group-data-[collapsible=icon]:p-0!"
       >
-        <a href={href({ name: "chat", channel: c.channel })} onContextMenu={onContext}>
+        <a href={href({ name: "chat", channel: c.channel })} onContextMenu={menu.open(() => items(c, chats.unread(c)))}>
           <span className="relative shrink-0">
             <KitAvatar face={{ kind: "chat", channel: c.channel, photo: c.avatar }} name={title} size="sm" />
             {unread !== 0 && (
@@ -162,11 +157,7 @@ function Row({
           </span>
           <span className="flex min-w-0 flex-1 flex-col leading-tight">
             <span className="flex items-center gap-1">
-              <span
-                className={`truncate text-[13px] ${unread ? "font-medium text-foreground" : "text-sidebar-foreground"}`}
-              >
-                {title}
-              </span>
+              <ChatTitle c={c} ctx={ctx} className={`truncate text-[13px] ${unread ? "font-medium text-foreground" : "text-sidebar-foreground"}`} />
               {c.pinned && (
                 <Pin className="size-3! shrink-0 text-muted-foreground" />
               )}
@@ -189,12 +180,7 @@ function Row({
           </span>
         </a>
       </SidebarMenuButton>
-      <DropdownMenu open={menu !== null} onOpenChange={(o) => !o && setMenu(null)}>
-        <DropdownMenuTrigger asChild>
-          <span aria-hidden className="pointer-events-none absolute size-px" style={{ left: menu?.x ?? 0, top: menu?.y ?? 0 }} />
-        </DropdownMenuTrigger>
-        {menu && <RowMenu c={c} unread={chats.unread(c)} ctx={ctx} />}
-      </DropdownMenu>
+      {menu.node}
     </SidebarMenuItem>
   );
 }

@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.link.DebugForward
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,14 +25,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.R
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.net.NodeInfo
 import com.hengxin.aioa.ui.SettingsModel
 
 private const val MAX_NODES_SHOWN = 30
-private const val NODE_SP = 15
-private const val META_SP = 12
+private val CHECK_DP = 18.dp
 
 /** 服务端: 地址, 令牌, 保存并连接, 当前连接状态。 */
 @Composable
@@ -48,21 +49,13 @@ private fun guardedBack(model: SettingsModel, onBack: (() -> Unit)?): (() -> Uni
     if (onBack == null) return null
     var ask by remember { mutableStateOf(false) }
     BackHandler(enabled = model.dirty()) { ask = true }
-    if (ask) {
-        AlertDialog(
-            onDismissRequest = { ask = false },
-            title = { androidx.compose.material3.Text("放弃修改?") },
-            text = { androidx.compose.material3.Text("改的内容还没保存, 返回后会恢复成原来的设置。") },
-            confirmButton = {
-                TextButton({
-                    ask = false
-                    model.discard()
-                    onBack()
-                }) { androidx.compose.material3.Text("放弃", color = Aioa.colors.danger) }
-            },
-            dismissButton = { TextButton({ ask = false }) { androidx.compose.material3.Text("继续编辑") } },
-        )
-    }
+    KitConfirm(
+        ask, "放弃修改?", {
+            model.discard()
+            onBack()
+        }, { ask = false },
+        action = "放弃", description = "改的内容还没保存, 返回后会恢复成原来的设置。", danger = true,
+    )
     return { if (model.dirty()) ask = true else onBack() }
 }
 
@@ -143,18 +136,12 @@ private fun NodeGroup(model: SettingsModel) {
 @Composable
 private fun NodeRow(node: NodeInfo, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val c = Aioa.colors
-    Row(
-        Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).heightIn(min = 48.dp)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Box(Modifier.size(18.dp)) { if (selected) Icon(ICON_CHECK, c.success, 18.dp) }
-        Box(Modifier.weight(1f)) { Text(node.name, c.text, NODE_SP) }
-        Text(node.type, c.textSecondary, META_SP)
-        val delay = if (node.delayMs > 0) "${node.delayMs} ms" else "--"
-        Text(delay, if (node.delayMs > 0) c.text else c.textSecondary, META_SP)
-    }
+    KitRow(
+        node.name, node.type, dim = !enabled,
+        value = if (node.delayMs > 0) "${node.delayMs} ms" else "--", valueColor = if (node.delayMs > 0) c.text else c.textSecondary,
+        lead = { Box(Modifier.size(CHECK_DP)) { if (selected) Icon(ICON_CHECK, c.success, CHECK_DP) } },
+        onClick = if (enabled) onClick else null,
+    )
 }
 
 /** 调试模式: 今天的重连统计, 近 24 小时耗电, 计数摘要, 长连接的连接 / 断开 / 重连记录。 */

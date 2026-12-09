@@ -46,14 +46,15 @@ import com.hengxin.aioa.kit.CountUp
 import com.hengxin.aioa.kit.FlatSwitch
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.MetaGroup
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRowGroup
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.PAGE_MARGIN
 import com.hengxin.aioa.kit.SectionTitle
 import com.hengxin.aioa.kit.TopBarRound
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.pointerTap
+import com.hengxin.aioa.kit.KitInlineEdit
 
 // 群聊设置 / 成员 / Agent 设置共用的小件, 照画廊 GroupInfoDemo 搬过来
 internal const val ICON_NEXT = "chevron-right"
@@ -100,24 +101,32 @@ internal fun GiPage(title: String, sub: String, onBack: () -> Unit, right: Strin
     }
 }
 
-/** 一组: 小标题 (空串不画) + MetaGroup 板, 行间不画线 (布局 v2)。 */
+/** 一组: 小标题 (空串不画) + KitRowGroup 板, 行间不画线 (布局 v2)。 */
 @Composable
 internal fun GiSection(title: String, count: Int = 0, action: String = "", onAction: () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
     if (title.isNotEmpty()) SectionTitle(title, count, action = action, onAction = onAction) else Spacer(Modifier.height(16.dp))
-    MetaGroup(content = content)
+    KitRowGroup(content = content)
 }
 
 /** 资料行: 左标题, 右当前值 + 箭头; 不能改时不画箭头。divider 只为旧调用点保留, 行间不再画线。 */
 @Composable
 @Suppress("UNUSED_PARAMETER")
 internal fun GiValue(label: String, value: String, divider: Boolean, onClick: (() -> Unit)?) {
-    MetaRow(label, status = value, end = if (onClick != null) ({ MetaChevron() }) else null, onClick = onClick)
+    KitRow(label, status = value, end = if (onClick != null) ({ MetaChevron() }) else null, onClick = onClick)
+}
+
+/** 就地改的值行 (#535, 同 Web 群资料): 点了原地换成 KitInlineEdit; startEditing 给长按菜单 "重命名" 直达用。 */
+@Composable
+internal fun GiEdit(label: String, value: String, enabled: Boolean, startEditing: Boolean = false, onSave: suspend (String) -> Unit) {
+    var editing by remember { mutableStateOf(startEditing && enabled) }
+    if (editing) KitInlineEdit(value, onSave, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), editing = true, onEditingChange = { editing = it }, label = label)
+    else GiValue(label, value, false, if (enabled) ({ editing = true }) else null)
 }
 
 @Composable
 @Suppress("UNUSED_PARAMETER")
 internal fun GiToggle(label: String, on: Boolean, divider: Boolean, sub: String = "", enabled: Boolean = true, set: (Boolean) -> Unit) {
-    MetaRow(label, sub, metaLines = 2, onClick = { if (enabled) set(!on) }, end = { FlatSwitch(on, enabled, set) })
+    KitRow(label, sub, subLines = 2, onClick = { if (enabled) set(!on) }, end = { FlatSwitch(on, enabled, set) })
 }
 
 /** 危险操作行: 红字, 行间不画线。 */

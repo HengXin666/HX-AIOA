@@ -3,6 +3,7 @@ package com.hengxin.aioa.ui.todo
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.Chip
+import com.hengxin.aioa.kit.KitSegment
 import com.hengxin.aioa.kit.TickMeter
 import com.hengxin.aioa.kit.TickPart
 import androidx.compose.foundation.shape.CircleShape
@@ -105,7 +106,7 @@ fun TodoBoard(spaces: SpacesState, channel: String?, onJump: (String, Long) -> U
             // 共享 (#204): 只在整页看板 (全部群) 出现
             if (channel == null) SharedStrip()
             PullToRefreshBox(refreshing, { refreshing = true; spaces.syncTodos(channel ?: rows?.firstOrNull()?.channel ?: DEFAULT_TODO_GROUP) { refreshing = false } }, Modifier.fillMaxSize()) {
-                if (rows == null) return@PullToRefreshBox Empty("加载中...", loading = true)
+                if (rows == null) return@PullToRefreshBox Empty("", loading = true)
                 val pick = { r: TodoRow -> picked = r.channel to r.id }
                 val tick = { r: TodoRow -> spaces.setTodo(r.channel, r, !r.finished) }
                 if (axis == TodoAxis.STATE && rows.isNotEmpty()) return@PullToRefreshBox CompositionLocalProvider(LocalNow provides now) {
@@ -188,10 +189,10 @@ private fun SectionHeader(s: TodoSection) {
     }
 }
 
-/** 看板维度切换: kit Tabs (分段, 带图标), 与页边距对齐。 */
+/** 看板维度切换: kit KitSegment, 与页边距对齐。 */
 @Composable
 private fun AxisSwitch(axis: TodoAxis, set: (TodoAxis) -> Unit) {
-    Tabs(TodoAxis.entries.map { TabItem(it.name, it.label, it.icon) }, axis.name, { id -> set(TodoAxis.valueOf(id)) }, Modifier.fillMaxWidth().padding(horizontal = PAD.dp, vertical = 8.dp))
+    KitSegment(TodoAxis.entries, axis, { it.label }, set, Modifier.padding(horizontal = PAD.dp, vertical = 8.dp), fill = true)
 }
 
 @Composable

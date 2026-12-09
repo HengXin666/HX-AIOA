@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { conn } from "../../../../agentgui/conns";
 import type { Settings } from "../../../../agentgui/types";
-import { Rows, Section, SettingRow } from "./Row";
+import { KitRow, KitRowGroup } from "../../../kit";
+import { Section } from "./Row";
 
 type Item = { sid: string; title: string; branch: string; base: string; clean: boolean; reason: string; removed?: boolean };
 const DEFAULT_DAYS = 7;
@@ -46,14 +47,14 @@ export function WorktreeGc({ host, settings }: { host: string; settings: Setting
   const ready = list?.filter((x) => x.clean) ?? [];
   return (
     <Section title="worktree 自动清理" sub="会话本身不删, 只删它的 worktree 目录与分支; 有没提交改动或分支没合并的一律不动">
-      <Rows>
-        <SettingRow title="自动清理已合并的 worktree" desc="探针每小时检查一次" control={<Switch aria-label="自动清理已合并的 worktree" checked={on} onCheckedChange={(v) => set({ worktreeCleanup: v ? "merged" : "off" })} />} />
-        <SettingRow
+      <KitRowGroup inset={false}>
+        <KitRow title="自动清理已合并的 worktree" sub="探针每小时检查一次" actions={<Switch aria-label="自动清理已合并的 worktree" checked={on} onCheckedChange={(v) => set({ worktreeCleanup: v ? "merged" : "off" })} />} />
+        <KitRow
           title="会话闲了多少天后"
-          desc={`${DAYS_MIN} ~ ${DAYS_MAX} 天`}
-          control={<Input aria-label="闲置天数" inputMode="numeric" value={dayText} onChange={(e) => setDayText(e.target.value.replace(/\D/g, ""))} onBlur={saveDays} onKeyDown={(e) => e.key === "Enter" && saveDays()} className="h-8 w-20 text-right" />}
+          sub={`${DAYS_MIN} ~ ${DAYS_MAX} 天`}
+          actions={<Input aria-label="闲置天数" inputMode="numeric" value={dayText} onChange={(e) => setDayText(e.target.value.replace(/\D/g, ""))} onBlur={saveDays} onKeyDown={(e) => e.key === "Enter" && saveDays()} className="h-8 w-20 text-right" />}
         />
-      </Rows>
+      </KitRowGroup>
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" variant="outline" disabled={busy} onClick={() => void sweep(false)}>
           看看会清哪些

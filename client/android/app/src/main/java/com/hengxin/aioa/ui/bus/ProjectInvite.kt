@@ -10,11 +10,11 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import com.hengxin.aioa.kit.CheckItem
-import com.hengxin.aioa.kit.ConfirmDialog
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.MenuRow
 import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.TextDialog
 import com.hengxin.aioa.proto.FLAT_LABEL
 import com.hengxin.aioa.proto.ProjectInvite
@@ -46,7 +46,7 @@ internal fun ProjectInviteGroup(p: ProjectView, onError: (String?) -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var invite by remember { mutableStateOf<ProjectInvite?>(null) }
     SettingsGroup("邀请") {
-        MetaRow(
+        KitRow(
             "项目邀请码", if (busy) "正在生成..." else "生成码发给要加入的人, 邀请制只能凭码进",
             lead = { GlassGlyph(INVITE_ICON) }, end = { MetaChevron() },
             onClick = {
@@ -64,10 +64,10 @@ internal fun ProjectInviteGroup(p: ProjectView, onError: (String?) -> Unit) {
     }
     invite?.let { inv ->
         val text = projectInviteText(p.name, inv)
-        ConfirmDialog(
+        KitConfirm(
             true, "项目邀请码", { clip.setText(AnnotatedString(text)) }, { invite = null },
             description = "$text\n\n${until(inv.expires)} 前有效, 最多 ${inv.maxUses} 人使用。码只显示这一次; 对方在 切换项目 → 右上钥匙 粘贴整段即可加入。",
-            confirmLabel = "复制",
+            action = "复制",
         )
     }
 }

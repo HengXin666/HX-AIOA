@@ -1,6 +1,7 @@
 package com.hengxin.aioa.ui.settings
 
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.BrandAvatar
 import com.hengxin.aioa.kit.brandOf
@@ -120,7 +121,7 @@ fun IntegrationsPage(onBack: () -> Unit) {
         SubPage("接入总览", onBack, "刷新" to { refresh(); Unit }, icon = "refresh-cw") {
             error?.let { com.hengxin.aioa.ui.ErrorCard(it) }
             val all = list
-            if (all == null) com.hengxin.aioa.kit.Skeleton()
+            if (all == null) com.hengxin.aioa.kit.KitLoading()
             else {
                 SECTIONS.forEach { (kind, label) -> Section(label.first, label.second, all.filter { it.kind == kind }) { confirm = it } }
                 val rest = all.filter { it.kind != KIND_PUSH && it.kind != KIND_INTERACTIVE }
@@ -129,20 +130,12 @@ fun IntegrationsPage(onBack: () -> Unit) {
         }
     }
     confirm?.let { item ->
-        AlertDialog(
-            onDismissRequest = { confirm = null },
-            title = { Text("作废 ${item.name}?") },
-            text = { Text("这把 key (${item.prefix}...) 立即失效, 已发的消息保留。之后要用得重新接入。") },
-            confirmButton = {
-                TextButton({
-                    confirm = null
-                    scope.launch {
-                        error = withContext(Dispatchers.IO) { revoke(context, item) }
-                        refresh()
-                    }
-                }) { Text(REVOKE, color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { TextButton({ confirm = null }) { Text("取消") } },
+        KitConfirm(
+            true, "$REVOKE ${item.name}?", {
+                withContext(Dispatchers.IO) { revoke(context, item) }?.let { throw IllegalStateException(it) }
+                refresh()
+            }, { confirm = null },
+            action = REVOKE, description = "这把 key (${item.prefix}...) 立即失效, 已发的消息保留。之后要用得重新接入。", danger = true,
         )
     }
 }
@@ -173,7 +166,7 @@ private fun IntegrationRow(it: Integration, onRevoke: (Integration) -> Unit) {
         it.prefix.takeIf { p -> p.isNotEmpty() }?.let { p -> "key $p..." },
         agents.takeIf { a -> a.isNotEmpty() }?.let { a -> "Agent: $a" },
     ).joinToString(" · ")
-    MetaRow(
+    KitRow(
         it.name, listOf(sub, meta).filter { s -> s.isNotEmpty() }.joinToString(" · "),
         status = if (it.kind == KIND_INTERACTIVE && online) "在线" else "", statusColor = k.success,
         lead = { IntegrationFace(it) },

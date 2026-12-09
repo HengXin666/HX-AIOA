@@ -13,8 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CheckItem
-import com.hengxin.aioa.kit.ConfirmDialog
-import com.hengxin.aioa.kit.ConfirmTone
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.KitField
 import com.hengxin.aioa.kit.KitFieldType
@@ -22,7 +21,7 @@ import com.hengxin.aioa.kit.KitNotice
 import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.kit.MenuRow
 import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.Sheet
 import com.hengxin.aioa.kit.SheetHeader
 import com.hengxin.aioa.kit.TextDialog
@@ -48,15 +47,15 @@ internal fun RuleSheet(no: Int, r: RuleDraft, onChange: (RuleDraft) -> Unit, onD
             }
             fields.filter { it.type == KitFieldType.Text }.forEach { f ->
                 val v = values[f.name]?.toString().orEmpty()
-                MetaRow(f.label, status = v.ifEmpty { f.placeholder.orEmpty() }, statusColor = if (v.isEmpty()) Aioa.colors.textTertiary else Aioa.colors.textSecondary, end = { MetaChevron() }, onClick = { editing = f })
+                KitRow(f.label, status = v.ifEmpty { f.placeholder.orEmpty() }, statusColor = if (v.isEmpty()) Aioa.colors.textTertiary else Aioa.colors.textSecondary, end = { MetaChevron() }, onClick = { editing = f })
             }
             r.problem()?.let { KitNotice(it, KitTone.Warning) }
-            MetaRow("删除这条规则", titleColor = Aioa.colors.danger, lead = { GlassGlyph("trash-2", Aioa.colors.danger) }, onClick = { dropping = true })
+            KitRow("删除这条规则", titleColor = Aioa.colors.danger, lead = { GlassGlyph("trash-2", Aioa.colors.danger) }, onClick = { dropping = true })
         }
     }
-    ConfirmDialog(
+    KitConfirm(
         dropping, "删除这条规则", { onDelete() }, { dropping = false },
-        description = "规则 $no 从这个过滤器里去掉, 页头保存后生效。", confirmLabel = "删除", tone = ConfirmTone.Destructive,
+        description = "规则 $no 从这个过滤器里去掉, 页头保存后生效。", action = "删除", danger = true,
     )
     editing?.let { f ->
         TextDialog(true, f.label, values[f.name]?.toString().orEmpty(), { onChange(r.set(f.name, it.trim())) }, { editing = null }, label = f.label, placeholder = f.placeholder.orEmpty())

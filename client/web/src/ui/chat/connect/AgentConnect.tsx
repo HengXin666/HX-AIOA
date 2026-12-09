@@ -1,6 +1,5 @@
 import { AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, type AgentJoinedFrame, type AgentKind, type CloudMode, type OnboardResult } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { Chip, ChipGroup } from "@hx/ui/ui/chip-group";
 import { CopyField } from "@hx/ui/ui/copy-field";
 import { Spin } from "@hx/ui/ui/spin";
 import { CircleCheck, Cloud, Laptop, type LucideIcon } from "lucide-react";
@@ -9,7 +8,7 @@ import { api, fill } from "../../../core/auth";
 import { ctx } from "../../../core/ctx";
 import { link } from "../../../core/link";
 import { oneTime } from "../../../core/onboard-cache";
-import { KitNotice, KitOverlay } from "../../kit";
+import { KitNotice, KitOverlay, KitSegment } from "../../kit";
 import { FAMILIES, credOf, kindOf, pollBody, tokenRequest, unused, type Cred, type Family } from "./connect-model";
 
 const ICON: Record<Family, LucideIcon> = { cloud: Cloud, local: Laptop };
@@ -102,13 +101,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
         {step === "line" && (
           <div className="flex flex-1 flex-col gap-4">
             {family === "cloud" && canPoll && (
-              <ChipGroup aria-label="云 Agent 怎么干活" value={mode} onValueChange={(v) => v && setMode(v as CloudMode)}>
-                {CLOUD_MODES.map((m) => (
-                  <Chip key={m} value={m} data-mode={m}>
-                    {CLOUD_MODE_TAB[m]}
-                  </Chip>
-                ))}
-              </ChipGroup>
+              <KitSegment label="云 Agent 怎么干活" value={mode} onChange={setMode} options={CLOUD_MODES.map((m) => ({ value: m, label: CLOUD_MODE_TAB[m] }))} />
             )}
             {family === "cloud" && <p className="text-sm text-muted-foreground">{AGENT_KINDS[kind].line}</p>}
             {cred ? (

@@ -3,8 +3,8 @@ package com.hengxin.aioa.ui
 import com.hengxin.aioa.kit.BigReadout
 import com.hengxin.aioa.kit.Card
 import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.MetaGroup
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRowGroup
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.Readout
 import com.hengxin.aioa.kit.Readouts
 import com.hengxin.aioa.kit.TickMeter
@@ -28,8 +28,7 @@ import com.hengxin.aioa.kit.AnimatedItems
 import com.hengxin.aioa.kit.ButtonStyle
 import com.hengxin.aioa.kit.CardState
 import com.hengxin.aioa.kit.Chip
-import com.hengxin.aioa.kit.ConfirmDialog
-import com.hengxin.aioa.kit.ConfirmTone
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.SectionTitle
 import com.hengxin.aioa.kit.StateBody
 import com.hengxin.aioa.kit.TaskCard
@@ -53,12 +52,12 @@ fun AgentPage(chat: ChatModel) {
     val c = Aioa.colors
     PageColumn(Tab.AGENT.label) {
         feed.notice?.let { text ->
-            MetaGroup {
-                MetaRow("提示", text, metaLines = NOTICE_LINES, lead = { GlassGlyph("bell", c.warning) }, end = { Chip("知道了", false) { feed.dismissNotice() } })
+            KitRowGroup {
+                KitRow("提示", text, subLines = NOTICE_LINES, lead = { GlassGlyph("bell", c.warning) }, end = { Chip("知道了", false) { feed.dismissNotice() } })
             }
         }
         if (!feed.v1 && feed.loaded) {
-            MetaGroup { Box(Modifier.padding(16.dp)) { StateBody(CardState.Empty, "服务端还没有升级到 v1 协议, 暂时看不到 ${Constants.HARNESS} 任务", emptyIcon = "server") {} } }
+            KitRowGroup { Box(Modifier.padding(16.dp)) { StateBody(CardState.Empty, "服务端还没有升级到 v1 协议, 暂时看不到 ${Constants.HARNESS} 任务", emptyIcon = "server") {} } }
             return@PageColumn
         }
         val active = all.filter { it.state in ACTIVE }
@@ -70,16 +69,16 @@ fun AgentPage(chat: ChatModel) {
         if (feed.agents.isNotEmpty()) {
             Column {
                 SectionTitle("电脑", feed.agents.count { it.online })
-                MetaGroup {
+                KitRowGroup {
                     feed.agents.forEach { a ->
-                        MetaRow(a.name, status = if (a.online) "在线" else "离线", statusColor = if (a.online) c.success else c.textSecondary, lead = { GlassGlyph("monitor") })
+                        KitRow(a.name, status = if (a.online) "在线" else "离线", statusColor = if (a.online) c.success else c.textSecondary, lead = { GlassGlyph("monitor") })
                     }
                 }
             }
         }
         SectionTitle("进行中", active.size, strong = waiting > 0)
         if (active.isEmpty() || state != CardState.Ready) {
-            MetaGroup { Box(Modifier.padding(16.dp)) { StateBody(if (state == CardState.Ready) CardState.Empty else state, "没有进行中的任务") {} } }
+            KitRowGroup { Box(Modifier.padding(16.dp)) { StateBody(if (state == CardState.Ready) CardState.Empty else state, "没有进行中的任务") {} } }
         }
         AnimatedItems(active, { it.id }) { task -> TaskCard(task.toCard(feed.pending[task.id]), stateOf(state), onOption = { answer(task, it) }) }
         if (ended.isNotEmpty()) SectionTitle("已结束", ended.size)
@@ -114,12 +113,12 @@ private fun rank(state: String): Int = when (state) {
 fun rememberAnswer(chat: ChatModel): (TaskSnapshot, TaskOption) -> Unit {
     var asking by remember { mutableStateOf<Pair<TaskSnapshot, TaskOption>?>(null) }
     val ask = asking
-    ConfirmDialog(
+    KitConfirm(
         open = ask != null,
         title = "确认执行?",
         description = ask?.let { (task, option) -> "${task.title}: ${option.label}。这会触发真实操作。" }.orEmpty(),
-        confirmLabel = ask?.second?.label.orEmpty(),
-        tone = ConfirmTone.Destructive,
+        action = ask?.second?.label.orEmpty(),
+        danger = true,
         onConfirm = { ask?.let { (task, option) -> chat.answer(task, option, confirm = true) } },
         onDismiss = { asking = null },
     )

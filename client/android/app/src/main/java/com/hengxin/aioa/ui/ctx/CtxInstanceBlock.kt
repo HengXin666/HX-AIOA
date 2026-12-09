@@ -16,7 +16,7 @@ import com.hengxin.aioa.kit.KitBlock
 import com.hengxin.aioa.kit.KitNotice
 import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.kit.MenuRow
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.proto.CtxInstance
 import com.hengxin.aioa.proto.CtxKeys
 import com.hengxin.aioa.ui.chat.ROLE_OWNER
@@ -50,8 +50,8 @@ fun CtxInstanceBlock(api: CtxApi, loaded: CtxInstance, onChange: (CtxInstance) -
     err?.let { KitNotice(it, KitTone.Danger, title = "没有保存") }
     KitBlock("实例设置", icon = "sliders-horizontal") {
         val prefix: (Boolean) -> Unit = { save(inst.copy(prefix = it), CtxKeys.SETTING_ISSUER_PREFIX, it) }
-        MetaRow(
-            "本地 Agent 名字带颁发者前缀", "开: \"小明的助手\"; 关: 只显示 \"助手\", 别人更难看出是谁的 Agent; 已发出的消息保留原名", metaLines = 3,
+        KitRow(
+            "本地 Agent 名字带颁发者前缀", "开: \"小明的助手\"; 关: 只显示 \"助手\", 别人更难看出是谁的 Agent; 已发出的消息保留原名", subLines = 3,
             lead = { GlassGlyph("user") }, end = { FlatSwitch(inst.prefix, onChange = prefix) }, onClick = { prefix(!inst.prefix) },
         )
         MenuRow("新令牌默认有效期", CtxInstance.ttlLabel(inst.ttlDays), meta = "颁发时不填有效期就用它; 已颁发的令牌到期时间不变", lead = { GlassGlyph("clock") }) { close ->

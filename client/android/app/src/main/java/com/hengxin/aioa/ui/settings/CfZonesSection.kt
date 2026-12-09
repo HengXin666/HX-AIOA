@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.KitLoading
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,10 +20,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.DataCard
 import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.kit.KitSegment
 import com.hengxin.aioa.kit.Readout
 import com.hengxin.aioa.kit.Readouts
 import com.hengxin.aioa.kit.StackBars
@@ -122,14 +123,11 @@ fun CfZonesSection() {
     val body = data.body
     val error = if (body == null) data.error else ""
     val c = Aioa.colors
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Chip("24 小时", range == RANGE_DAY) { range = RANGE_DAY }
-        Chip("7 天", range == RANGE_WEEK) { range = RANGE_WEEK }
-    }
+    KitSegment(listOf(RANGE_DAY, RANGE_WEEK), range, { if (it == RANGE_DAY) "24 小时" else "7 天" }, { range = it }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
     val b = body
     when {
         error.isNotEmpty() -> SettingsGroup { NoteRow(error, c.danger) }
-        b == null -> SettingsGroup { NoteRow("加载中...") }
+        b == null -> SettingsGroup { KitLoading(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), rows = 1) }
         !b.optBoolean("configured") -> Unit
         else -> {
             val zones = b.optJSONArray("zones").objs().map(::zone)
@@ -166,7 +164,7 @@ private fun Totals(zones: List<Zone>) {
 
 /**
  * 一个根域名 (数据卡, refs/grok-cards.png): 大数字是请求数, 胶囊是缓存命中, 右边堆叠柱 (缓存命中 / 回源) 只亮当前时段;
- * 下面状态码刻度条; 点卡片展开主机名与来源国家 (MetaRow, 行尾小刻度条是占最大值的比例)。
+ * 下面状态码刻度条; 点卡片展开主机名与来源国家 (KitRow, 行尾小刻度条是占最大值的比例)。
  */
 @Composable
 private fun ZoneCard(z: Zone, range: String, workerLimit: Long) {
@@ -211,12 +209,12 @@ private fun StatusMeter(status: Map<String, Long>) {
     }
 }
 
-/** 一行一条 (布局 v2 MetaRow): 名字, 小字说明, 数值, 行尾一根短刻度条 (占最大值的比例)。 */
+/** 一行一条 (布局 v2 KitRow): 名字, 小字说明, 数值, 行尾一根短刻度条 (占最大值的比例)。 */
 @Composable
 private fun BarRow(label: String, ratio: Float, value: String, color: Color, sub: String? = null, subColor: Color? = null, icon: String = "server") {
     val c = Aioa.colors
-    MetaRow(
-        label, sub.orEmpty(), value = value, valueColor = subColor ?: c.text, metaColor = subColor ?: c.textSecondary,
+    KitRow(
+        label, sub.orEmpty(), value = value, valueColor = subColor ?: c.text, subColor = subColor ?: c.textSecondary,
         lead = { GlassGlyph(icon, subColor ?: c.text) },
         end = { TickMeter(listOf(TickPart(ratio.coerceIn(0.02f, 1f), color)), Modifier.width(BAR_W), ticks = BAR_TICKS, height = 12.dp) },
     )
@@ -239,11 +237,11 @@ private fun HostList(hosts: List<Host>) {
             val sub = listOfNotNull(h.service ?: if (known) ORIGIN else null, if (h.err > 0) "5xx ${pct(h.err, h.req)}" else null).joinToString(" · ").ifEmpty { null }
             BarRow(h.host, h.req.toFloat() / top, count(h.req), if (bad) c.danger else c.accent, sub, if (bad) c.danger else null)
         }
-        if (hosts.size > HOSTS_SHOWN) MetaRow(if (all) "收起" else "显示全部 ${hosts.size} 个", lead = { GlassGlyph(if (all) "chevron-up" else "chevron-down") }, onClick = { all = !all })
+        if (hosts.size > HOSTS_SHOWN) KitRow(if (all) "收起" else "显示全部 ${hosts.size} 个", lead = { GlassGlyph(if (all) "chevron-up" else "chevron-down") }, onClick = { all = !all })
     }
 }
 
-/** Worker: MetaRow, 次行 CPU 中位 / P99 与挂的域名, 右侧请求数, 行尾刻度条。 */
+/** Worker: KitRow, 次行 CPU 中位 / P99 与挂的域名, 右侧请求数, 行尾刻度条。 */
 @Composable
 private fun WorkerGroup(workers: List<Worker>) {
     val c = Aioa.colors

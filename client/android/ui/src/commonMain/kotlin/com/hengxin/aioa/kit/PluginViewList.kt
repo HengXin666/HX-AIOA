@@ -30,20 +30,21 @@ private val SPARK_OPEN = 64.dp
 @Composable
 internal fun PvRows(rows: List<PvRow>, empty: String?) {
     if (rows.isEmpty()) return KitQuiet(empty ?: "暂无")
-    KitRowGroup { rows.forEachIndexed { i, r -> PvRowItem(r, divider = i > 0) } }
+    KitRowGroup { rows.forEach { r -> PvRowItem(r) } }
 }
 
 private fun canOpen(r: PvRow) = r.detail.isNotEmpty() || r.links.isNotEmpty() || r.spark.size > 1 || r.toggle != null || r.actions.isNotEmpty() || r.subtitle != null || r.delta != null
 
 @Composable
-private fun PvRowItem(r: PvRow, divider: Boolean, indent: Int = 0) {
+private fun PvRowItem(r: PvRow, indent: Int = 0) {
     var open by rememberSaveable(r.id) { mutableStateOf(false) }
     val openable = canOpen(r)
     KitRow(
-        r.title, r.note ?: r.subtitle.orEmpty(), divider = divider, indent = indent, dim = r.dim,
+        r.title, r.note ?: r.subtitle.orEmpty(), indent = indent, dim = r.dim, subLines = 2,
         value = r.value ?: NO_VALUE, valueTone = kitTone(r.tone), tags = r.badges.map { KitTag(it.text, kitTone(it.tone).takeIf { t -> t != KitTone.Default } ?: KitTone.Muted, it.live) },
         facts = facts(r.facts), open = if (openable) open else null, onClick = if (openable) ({ open = !open }) else null,
-    ) { PvRowOpen(r) }
+        detail = { PvRowOpen(r) },
+    )
 }
 
 /** 点开后: 整宽走势, 变化与时刻, 来源, 详情节点, 链接, 开关与操作。 */
@@ -100,6 +101,6 @@ internal fun PvTree(nodes: List<PvTreeNode>, empty: String?) {
     val shown = open.toSet()
     val rows = HashMap<String, PvRow>()
     KitTree(kitNodes(nodes, rows), shown, { id -> open = if (id in shown) open - id else open + id }) { key, indent ->
-        rows[key]?.let { PvRowItem(it, divider = true, indent = indent) }
+        rows[key]?.let { PvRowItem(it, indent = indent) }
     }
 }

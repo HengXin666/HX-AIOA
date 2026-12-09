@@ -22,12 +22,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.BigNumber
 import com.hengxin.aioa.kit.Card
 import com.hengxin.aioa.kit.HeatCells
 import com.hengxin.aioa.kit.HeatScale
 import com.hengxin.aioa.kit.Icon
+import com.hengxin.aioa.kit.KitChips
 import com.hengxin.aioa.kit.SoftTag
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.chartPalette
@@ -166,10 +166,7 @@ fun GithubHeatCard(gh: GithubState) {
             HeatScale(accent)
         }
         if (years.size > 1 || years.firstOrNull()?.let { it != LocalDate.now().year } == true) {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("近 $HEAT_DAYS 天", year == RECENT) { year = RECENT }
-                years.forEach { y -> Chip("$y", year == y) { year = y } }
-            }
+            KitChips(years, { year == it }, { "$it" }, { year = it }, all = "近 $HEAT_DAYS 天", allOn = year == RECENT, onAll = { year = RECENT })
         }
     }
 }

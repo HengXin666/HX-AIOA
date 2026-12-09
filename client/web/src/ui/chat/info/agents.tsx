@@ -1,13 +1,12 @@
 import { agentAccess, type ChatMeta } from "@hx-aioa/protocol";
-import { Badge } from "@hx/ui/ui/badge";
-import { Item, ItemContent, ItemGroup, ItemMedia, ItemMeta, ItemTitle } from "@hx/ui/ui/item";
+import { Item, ItemGroup } from "@hx/ui/ui/item";
 import { Bot, ChevronRight, KeyRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { usePresence } from "../../../app/hooks";
 import { agentBus } from "../../../core/agent-bus";
 import { CLOUD_AGENT_LABEL } from "../../../core/constants";
 import { TXT_AGENT_INTRO } from "../../agent/onboard-text";
-import { KitAvatar, KitBlock, KitQuiet } from "../../kit";
+import { KitAvatar, KitBlock, KitQuiet, KitRow } from "../../kit";
 import { AgentRow } from "../AgentRow";
 import { CtxBots } from "../ProfileParts";
 import { canManageAgents, type InfoWho } from "./model";
@@ -56,19 +55,7 @@ function Listening({ meta, listening, names }: { meta: ChatMeta; listening: Set<
         ))}
         {!list.length &&
           names.map((n) => (
-            <Item key={n} size="sm">
-              <ItemMedia>
-                <KitAvatar face={{ kind: "agent", brand: true }} name={n} size="sm" />
-              </ItemMedia>
-              <ItemContent>
-                <ItemTitle>{n}</ItemTitle>
-              </ItemContent>
-              <ItemMeta>
-                <Badge variant="outline" dot="success">
-                  在听
-                </Badge>
-              </ItemMeta>
-            </Item>
+            <KitRow key={n} size="sm" title={n} media={<KitAvatar face={{ kind: "agent", brand: true }} name={n} size="sm" />} badges={[{ text: "在听", tone: "success" }]} />
           ))}
       </ItemGroup>
     </KitBlock>

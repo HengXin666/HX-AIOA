@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.term
 
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.Field
 import android.content.Context
 import androidx.compose.foundation.clickable
@@ -169,28 +170,10 @@ suspend fun setHostAuto(context: Context, subject: String, on: Boolean): String 
 @Composable
 fun DeleteHostDialog(subject: String, onClose: () -> Unit) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
-        onDismissRequest = { if (!busy) onClose() },
-        title = { Text("删除主机 $subject?") },
-        text = {
-            Column {
-                Text("会吊销这台主机的 key, 探针立刻断开且再也连不上, 卡片和历史状态一并清掉。")
-                error?.let { Text(it, color = Aioa.colors.danger) }
-            }
-        },
-        confirmButton = {
-            TextButton(enabled = !busy, onClick = {
-                busy = true
-                scope.launch {
-                    val r = withContext(Dispatchers.IO) { Api.call(context, DELETE, listOf(PATH_PROBES, subject)) }
-                    busy = false
-                    if (r.error == null) onClose() else error = r.error
-                }
-            }) { Text("删除", color = Aioa.colors.danger) }
-        },
-        dismissButton = { TextButton(enabled = !busy, onClick = onClose) { Text(CANCEL) } },
+    KitConfirm(
+        true, "删除主机 $subject?", {
+            withContext(Dispatchers.IO) { Api.call(context, DELETE, listOf(PATH_PROBES, subject)) }.error?.let { throw IllegalStateException(it) }
+        }, onClose,
+        action = "删除", description = "会吊销这台主机的 key, 探针立刻断开且再也连不上, 卡片和历史状态一并清掉。", danger = true,
     )
 }

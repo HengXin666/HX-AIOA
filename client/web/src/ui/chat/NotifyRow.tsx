@@ -4,8 +4,8 @@ import { toast } from "sonner";
 import { MEMO_GROUP } from "../../core/constants";
 import { setNotify, useNotifyAll, useNotifyView } from "../../core/notify";
 import { domainOfChat, findProject, projectKeyOf, useProjects } from "../../core/projects";
-import { MenuRow } from "./MenuRow";
 import { NOTIFY_HINT, NOTIFY_INHERIT as INHERIT, NOTIFY_INHERIT_LABEL as INHERIT_LABEL, NOTIFY_LABEL, NOTIFY_MODES as MODES } from "./notify-labels";
+import { KitRow } from "../kit";
 
 
 type Upper = { mode: NotifyMode; from: string };
@@ -29,7 +29,7 @@ export function useCanNotify(channel: string): boolean {
   return !p || p.role !== undefined;
 }
 
-export function NotifyRow({ channel, inset = true }: { channel: string; inset?: boolean }) {
+export function NotifyRow({ channel }: { channel: string }) {
   const nv = useNotifyView();
   const upper = useUpper(channel);
   const explicit = nv.explicitOf(channel);
@@ -40,22 +40,31 @@ export function NotifyRow({ channel, inset = true }: { channel: string; inset?: 
     setNotify(channel, mode).catch((e: unknown) => toast.error(e instanceof Error ? e.message : String(e)));
   };
   return (
-    <MenuRow title="提醒" sub={sub} inset={inset} value={NOTIFY_LABEL[nv.modeOf(channel)]} mark="notify-menu">
-      <DropdownMenuLabel>本群的提醒</DropdownMenuLabel>
-      <DropdownMenuRadioGroup value={explicit ?? INHERIT} onValueChange={pick}>
-        {MODES.map((m) => (
-          <DropdownMenuRadioItem key={m} value={m} className="flex-col items-start gap-0.5">
-            <span>{NOTIFY_LABEL[m]}</span>
-            <span className="text-xs text-muted-foreground">{NOTIFY_HINT[m]}</span>
-          </DropdownMenuRadioItem>
-        ))}
-        <DropdownMenuRadioItem value={INHERIT} className="flex-col items-start gap-0.5">
-          <span>{INHERIT_LABEL}</span>
-          <span className="text-xs text-muted-foreground">
-            {upper.from}, 现在是 "{NOTIFY_LABEL[upper.mode]}"
-          </span>
-        </DropdownMenuRadioItem>
-      </DropdownMenuRadioGroup>
-    </MenuRow>
+    <KitRow
+      size="sm"
+      title="提醒"
+      sub={sub}
+      value={NOTIFY_LABEL[nv.modeOf(channel)]}
+      mark="notify-menu"
+      menu={
+        <>
+          <DropdownMenuLabel>本群的提醒</DropdownMenuLabel>
+          <DropdownMenuRadioGroup value={explicit ?? INHERIT} onValueChange={pick}>
+            {MODES.map((m) => (
+              <DropdownMenuRadioItem key={m} value={m} className="flex-col items-start gap-0.5">
+                <span>{NOTIFY_LABEL[m]}</span>
+                <span className="text-xs text-muted-foreground">{NOTIFY_HINT[m]}</span>
+              </DropdownMenuRadioItem>
+            ))}
+            <DropdownMenuRadioItem value={INHERIT} className="flex-col items-start gap-0.5">
+              <span>{INHERIT_LABEL}</span>
+              <span className="text-xs text-muted-foreground">
+                {upper.from}, 现在是 "{NOTIFY_LABEL[upper.mode]}"
+              </span>
+            </DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+        </>
+      }
+    />
   );
 }

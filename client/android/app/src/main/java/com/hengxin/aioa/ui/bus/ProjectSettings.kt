@@ -1,5 +1,8 @@
 package com.hengxin.aioa.ui.bus
 
+import com.hengxin.aioa.kit.KitLoading
+import com.hengxin.aioa.kit.KitMenu
+import com.hengxin.aioa.kit.KitMenuItem
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -13,19 +16,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CheckItem
-import com.hengxin.aioa.kit.ConfirmDialog
-import com.hengxin.aioa.kit.ConfirmTone
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.GlassMenu
-import com.hengxin.aioa.kit.GlassMenuDivider
-import com.hengxin.aioa.kit.GlassMenuItem
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.KitNotice
 import com.hengxin.aioa.kit.KitQuiet
 import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.kit.MenuRow
 import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.TextDialog
 import com.hengxin.aioa.kit.TopBarSquare
 import com.hengxin.aioa.kit.WsFace
@@ -44,6 +43,10 @@ import com.hengxin.aioa.ui.chat.PersonFace
 import com.hengxin.aioa.ui.settings.SettingsGroup
 import com.hengxin.aioa.ui.settings.SettingsPageFrame
 import kotlinx.coroutines.launch
+import com.hengxin.aioa.kit.KitInlineEdit
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
 
 private val FACE = 40.dp
 
@@ -81,8 +84,9 @@ fun ProjectSettingsPage(chat: ChatModel, id: String, back: () -> Unit) {
         error?.let { KitNotice(it, KitTone.Danger, title = "没做成") }
         if (p.status == ProjectStatus.PENDING) KitNotice("工作区管理员通过后, 项目才对其他人可见。", KitTone.Warning, title = PENDING_LABEL)
         SettingsGroup("基本") {
-            MetaRow("名称", status = p.name, end = if (p.manage) ({ MetaChevron() }) else null, onClick = if (p.manage) ({ renaming = true }) else null)
-            MetaRow("图标", status = if (p.icon == null) "默认" else "自选", lead = { WsFace(p.icon.orEmpty(), p.name, FACE) }, end = if (p.manage) ({ MetaChevron() }) else null, onClick = if (p.manage) ({ picking = true }) else null)
+            if (renaming) KitInlineEdit(p.name, { name -> ProjectApi.update(context, id, name, p.access).orThrow(); done() }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), editing = true, onEditingChange = { renaming = it }, label = "名称", placeholder = "例如 前端")
+            else KitRow("名称", status = p.name, end = if (p.manage) ({ MetaChevron() }) else null, onClick = if (p.manage) ({ renaming = true }) else null)
+            KitRow("图标", status = if (p.icon == null) "默认" else "自选", lead = { WsFace(p.icon.orEmpty(), p.name, FACE) }, end = if (p.manage) ({ MetaChevron() }) else null, onClick = if (p.manage) ({ picking = true }) else null)
             MenuRow("可见性", accessLabel(p.access), meta = accessHint(p.access), enabled = p.manage) { close ->
                 ProjectAccess.entries.forEach { a ->
                     CheckItem(accessLabel(a), a == p.access, { close(); if (a != p.access) act { ProjectApi.update(context, id, p.name, a) } }, hint = accessHint(a))
@@ -92,43 +96,37 @@ fun ProjectSettingsPage(chat: ChatModel, id: String, back: () -> Unit) {
         ProjectDomainsGroup(chat, p, done)
         val list = members
         SettingsGroup("成员 ${list?.size ?: ""}".trim(), action = if (p.manage) ({ TopBarSquare("plus", { adding = true }, label = "加成员") }) else null) {
-            if (list == null) KitQuiet("加载中")
+            if (list == null) KitLoading()
             list?.forEach { m ->
                 var menu by remember(m.uid) { mutableStateOf(false) }
                 val u = users[m.uid]
                 Box {
-                    MetaRow(
+                    KitRow(
                         nameOf(m.uid), u?.handle.orEmpty(), status = roleLabel(m.role),
                         lead = { PersonFace(m.uid, nameOf(m.uid), FACE, avatar = u?.avatar) },
                         end = if (p.manage) ({ Icon("ellipsis", Aioa.colors.textSecondary, 18.dp) }) else null,
                         onClick = if (p.manage) ({ menu = true }) else null,
                     )
-                    GlassMenu(menu, { menu = false }, alignEnd = true) {
-                        ProjectRole.entries.forEach { r ->
-                            CheckItem(if (r == ProjectRole.ADMIN) "设为项目管理员" else "设为成员", r == m.role, {
-                                menu = false
-                                if (r != m.role) act { ProjectApi.setRole(context, id, m.uid, r) }
-                            })
+                    KitMenu(menu, { menu = false }, ProjectRole.entries.map { r ->
+                        KitMenuItem(if (r == ProjectRole.ADMIN) "设为项目管理员" else "设为成员", checked = r == m.role) {
+                            if (r != m.role) act { ProjectApi.setRole(context, id, m.uid, r) }
                         }
-                        GlassMenuDivider()
-                        GlassMenuItem("移出项目", { menu = false; removing = m.uid }, danger = true)
-                    }
+                    } + KitMenuItem.Sep + KitMenuItem("移出项目", danger = true) { removing = m.uid }, alignEnd = true)
                 }
             }
         }
         if (p.manage && p.status == ProjectStatus.ACTIVE) ProjectInviteGroup(p) { error = it }
         if (p.manage) SettingsGroup {
-            MetaRow("删除项目", titleColor = Aioa.colors.danger, lead = { GlassGlyph("trash-2", Aioa.colors.danger) }, onClick = { deleting = true })
+            KitRow("删除项目", titleColor = Aioa.colors.danger, lead = { GlassGlyph("trash-2", Aioa.colors.danger) }, onClick = { deleting = true })
         }
-        TextDialog(renaming, "项目名称", p.name, { name -> ProjectApi.update(context, id, name, p.access).orThrow(); done() }, { renaming = false }, placeholder = "例如 前端")
-        ConfirmDialog(
+        KitConfirm(
             removing != null, "把 ${removing?.let(nameOf)} 移出项目?",
             { removing?.let { ProjectApi.removeMember(context, id, it).orThrow() }; done() }, { removing = null },
-            description = "对方会立刻看不到这个项目下的群。", confirmLabel = "移出", tone = ConfirmTone.Destructive,
+            description = "对方会立刻看不到这个项目下的群。", action = "移出", danger = true,
         )
-        ConfirmDialog(
+        KitConfirm(
             deleting, "删除 ${p.name}?", { ProjectApi.delete(context, id).orThrow(); chat.projects.refresh(); back() }, { deleting = false },
-            description = "成员, 域与项目邀请码一起删掉, 群回到我的项目。不能撤销。", confirmLabel = "删除", tone = ConfirmTone.Destructive,
+            description = "成员, 域与项目邀请码一起删掉, 群回到我的项目。不能撤销。", action = "删除", danger = true,
         )
         if (picking) ProjectIconSheet(chat, id) { picking = false }
         if (adding) AddMemberSheet(users, list.orEmpty().map { it.uid }.toSet(), listOf(ProjectRole.MEMBER, ProjectRole.ADMIN), ::roleLabel, { picked, role ->

@@ -1,5 +1,4 @@
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Forward, Layers, Star, Trash2, X } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 import { toast } from "sonner";
@@ -7,6 +6,7 @@ import type { Message } from "../../core/chats";
 import { favorite, removeMessages } from "../../core/msg-actions";
 import type { ForwardMode } from "./ForwardDialog";
 import { DELETE_NOTE, type DeleteKind } from "./msg-perms";
+import { KitConfirm } from "../kit";
 
 // can: 本群的收藏与删除方式 (msg-perms.ts 按群身份算)
 type Props = { channel: string; items: Message[]; can: { favorite: boolean; delete: DeleteKind }; onForward: (mode: ForwardMode) => void; onDone: () => void };
@@ -54,14 +54,14 @@ export function DeleteConfirm({ channel, items, kind, trigger, open, onDone }: {
     onDone();
   };
   return (
-    <ConfirmDialog
+    <KitConfirm
       trigger={trigger}
       open={open}
       onOpenChange={open === undefined ? undefined : (o) => !o && onDone()}
       title={items.length > 1 ? `删除 ${items.length} 条消息?` : "删除这条消息?"}
       description={DELETE_NOTE[kind]}
-      confirmLabel="删除"
-      tone="destructive"
+      action="删除"
+      danger
       onConfirm={confirm}
     />
   );

@@ -25,8 +25,7 @@ import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.AioaSize
 import com.hengxin.aioa.kit.CheckBox
 import com.hengxin.aioa.kit.Chip
-import com.hengxin.aioa.kit.ConfirmDialogPreview
-import com.hengxin.aioa.kit.ConfirmTone
+import com.hengxin.aioa.kit.KitConfirmPreview
 import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.FlatSwitch
 import com.hengxin.aioa.kit.Glyph
@@ -38,7 +37,7 @@ import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.ListGroup
 import com.hengxin.aioa.kit.ProgressLine
-import com.hengxin.aioa.kit.Skeleton
+import com.hengxin.aioa.kit.KitLoading
 import com.hengxin.aioa.kit.SoftTag
 import com.hengxin.aioa.kit.Spinner
 import com.hengxin.aioa.kit.Text
@@ -84,12 +83,12 @@ fun StdDemo() {
             HomeRow("免打扰时段", trail = "23:00 - 08:00", divider = true, lead = { Glyph("moon") }, end = { Icon("chevron-right", c.textSecondary, 16.dp) }) {}
             HomeRow("推送通道", "小米推送, Web Push", divider = true, lead = { Glyph("send") }, end = { Icon("chevron-right", c.textSecondary, 16.dp) })
         }
-        Shelf2("进度与加载: ProgressLine, Spinner, Skeleton") {
+        Shelf2("进度与加载: ProgressLine, Spinner, KitLoading") {
             ProgressLine(0.4f)
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) { Spinner(); Skeleton() }
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) { Spinner(); KitLoading(rows = 1) }
         }
-        Shelf2("浮层: 对话框 ConfirmDialog, 底部弹层样子") {
-            ConfirmDialogPreview("删除这条监控?", "删除后不能恢复, 历史价格也会一起清掉。", "删除", ConfirmTone.Destructive)
+        Shelf2("浮层: 对话框 KitConfirm, 底部弹层样子") {
+            KitConfirmPreview("删除这条监控?", "删除后不能恢复, 历史价格也会一起清掉。", "删除", true)
             SheetLook()
         }
     }

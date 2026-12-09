@@ -48,8 +48,8 @@ fun ColumnScope.PushGuideBody(notify: Boolean, battery: Boolean, onNotify: () ->
         // 弹层外面不一定在 LiuliPage 里 (引导盖在外壳之上): 行组显式走琉璃薄涂, 随弹层身后的壁纸变
         LiuliPage {
             KitRowGroup {
-                GuideRow("通知权限", "新消息和要你处理的事在通知栏提醒, 可直接回复", "bell", notify, onNotify, divider = false)
-                GuideRow("电池优化白名单", "后台长连接不被系统断开, 不额外耗电", "shield-check", battery, onBattery, divider = true)
+                GuideRow("通知权限", "新消息和要你处理的事在通知栏提醒, 可直接回复", "bell", notify, onNotify)
+                GuideRow("电池优化白名单", "后台长连接不被系统断开, 不额外耗电", "shield-check", battery, onBattery)
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -61,9 +61,9 @@ fun ColumnScope.PushGuideBody(notify: Boolean, battery: Boolean, onNotify: () ->
 }
 
 @Composable
-private fun GuideRow(title: String, sub: String, icon: String, on: Boolean, onClick: () -> Unit, divider: Boolean) {
+private fun GuideRow(title: String, sub: String, icon: String, on: Boolean, onClick: () -> Unit) {
     KitRow(
-        title, sub, divider = divider,
+        title, sub, subLines = 2,
         value = if (on) ON else TODO,
         valueTone = if (on) KitTone.Success else KitTone.Primary,
         lead = { Icon(icon, Aioa.colors.textSecondary, 20.dp) },

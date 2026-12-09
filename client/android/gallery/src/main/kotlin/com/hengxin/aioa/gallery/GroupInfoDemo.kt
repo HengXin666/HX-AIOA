@@ -1,5 +1,7 @@
 package com.hengxin.aioa.gallery
 
+import com.hengxin.aioa.kit.KitEntitySize
+import com.hengxin.aioa.kit.KitEntityHead
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -66,19 +68,11 @@ fun GroupInfoDemo() {
     Column(Modifier.fillMaxSize().background(c.page)) {
         SubBar("群信息", "", right = "")
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
-            Panel(Modifier.padding(top = 14.dp).fillMaxWidth().enter(0)) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    KitAvatar("开", 64.dp, com.hengxin.aioa.kit.Face.Person(null))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("HX-AIOA 开发", c.text, 20, weight = FontWeight.SemiBold)
-                        Text("hx-aioa-dev", c.textSecondary, 13)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            SoftTag("开发 域", pal.chart2)
-                            SoftTag("日报", pal.chart3)
-                        }
-                    }
-                    Icon("chevron-right", c.textSecondary, 18.dp)
-                }
+            KitEntityHead("HX-AIOA 开发", Modifier.padding(top = 14.dp).enter(0), sub = "hx-aioa-dev", size = KitEntitySize.Page, tags = {
+                SoftTag("开发 域", pal.chart2)
+                SoftTag("日报", pal.chart3)
+            }) {
+                KitAvatar("开", KitEntitySize.Page.face, com.hengxin.aioa.kit.Face.Place(com.hengxin.aioa.kit.PlaceKind.GROUP))
             }
             Column(Modifier.enter(1)) {
                 SectionTitle("群成员", 4, action = "全部")

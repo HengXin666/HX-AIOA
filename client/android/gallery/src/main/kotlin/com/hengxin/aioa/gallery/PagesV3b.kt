@@ -61,7 +61,7 @@ private fun SetGroup(title: String?, footer: String? = null, content: @Composabl
 
 @Composable
 private fun Nav(icon: String, title: String, value: String = "", first: Boolean = false) =
-    HomeRow(title, divider = !first, lead = { Glyph(icon) }, end = { PgGo(value) })
+    HomeRow(title, lead = { Glyph(icon) }, end = { PgGo(value) })
 
 /** 我的: 账号卡与分组同一种卡, 分组距 24。 */
 @Composable
@@ -102,11 +102,11 @@ fun PgNotify() {
     PageFrame("通知", {}, gap = 24.dp) {
         SetGroup(null, "关掉后仍会在 App 里收到, 只是不弹系统通知。") {
             HomeRow("新消息通知", "群消息与私聊", end = { FlatSwitch(true) })
-            HomeRow("任务等待确认", "agent harness 推来的任务卡", divider = true, end = { FlatSwitch(true) })
-            HomeRow("探针告警", divider = true, end = { FlatSwitch(false) })
+            HomeRow("任务等待确认", "agent harness 推来的任务卡", end = { FlatSwitch(true) })
+            HomeRow("探针告警", end = { FlatSwitch(false) })
         }
         SetGroup("免打扰") {
-            HomeRow("时段", divider = false, end = { PgGo("23:00 - 07:30") })
+            HomeRow("时段", end = { PgGo("23:00 - 07:30") })
         }
         HxButton("打开系统通知设置", {}, Modifier.fillMaxWidth(), size = HxButtonSize.Lg)
         Text("通知权限: 已授予", c.textSecondary, 12, Modifier.padding(start = 16.dp))
@@ -125,8 +125,8 @@ fun PgGithub() {
         }
         HomeSection("仓库", 12, action = "选择") {
             HomeRow("HX-AIOA", "★ 128 · 4 个分支 · Kotlin", "3 小时前", lead = { Glyph("github") })
-            HomeRow("HX-UI", "★ 86 · 2 个分支 · TypeScript", "昨天", divider = true, lead = { Glyph("github") })
-            HomeRow("pstack", "★ 12 · 1 个分支 · Markdown", "3 天前", divider = true, lead = { Glyph("github") })
+            HomeRow("HX-UI", "★ 86 · 2 个分支 · TypeScript", "昨天", lead = { Glyph("github") })
+            HomeRow("pstack", "★ 12 · 1 个分支 · Markdown", "3 天前", lead = { Glyph("github") })
         }
     }
 }
@@ -159,8 +159,8 @@ fun PgPlugin() {
             }
             KitRowGroup {
                 KitRow("显卡 RTX 5090", "京东 · 史低 ¥15,999", value = "¥16,499", facts = listOf(KitFact("目标", "¥15,000")), lead = { Glyph("cpu") })
-                KitRow("显示器 27 寸 4K", "天猫", divider = true, value = "¥2,199", valueTone = KitTone.Success, facts = listOf(KitFact("降", "¥300", KitTone.Success)), lead = { Glyph("monitor") })
-                KitRow("机械键盘", "拼多多", divider = true, value = "¥399", lead = { Glyph("keyboard") })
+                KitRow("显示器 27 寸 4K", "天猫", value = "¥2,199", valueTone = KitTone.Success, facts = listOf(KitFact("降", "¥300", KitTone.Success)), lead = { Glyph("monitor") })
+                KitRow("机械键盘", "拼多多", value = "¥399", lead = { Glyph("keyboard") })
             }
         }
     }

@@ -51,6 +51,7 @@ import com.hengxin.aioa.ui.groupinfo.MemberStrip
 import com.hengxin.aioa.ui.groupinfo.Quick
 import com.hengxin.aioa.ui.groupinfo.viewLabel
 import kotlinx.coroutines.launch
+import com.hengxin.aioa.ui.groupinfo.GiEdit
 
 private const val AVATAR_FAIL = "头像上传失败: "
 
@@ -69,6 +70,8 @@ fun GroupSettingsPage(model: ChatModel, group: String, onBack: () -> Unit) {
             model.groups.settingsAgent = null
         }
     }
+    // 长按 "重命名" 直达时名字行已按 editName 进了编辑态, 这里只把标记还原
+    LaunchedEffect(group) { model.groups.editName = false }
     when (val top = stack.top) {
         null -> GroupInfoRoot(model, group, onBack, push)
         is GsPage.Members -> RoomMembersPage(model, group, top.agents, pop) { push(GsPage.Agent(it)) }
@@ -126,7 +129,7 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
             // 本地 Agent (#474, 同 Web 群资料): 在读列表; 接入在群成员的 + (#534)
             if (!memo && !dm) com.hengxin.aioa.ui.ctx.CtxGroupSection(group, meta?.ctx == false, meta?.updated)
             GiSection("资料") {
-                GiValue(if (dm) "备注名" else "群名称", meta?.title ?: group, false, if (manage) { { dialog = GsDialog.Rename } } else null)
+                GiEdit(if (dm) "备注名" else "群名称", meta?.title ?: group, manage, g.editName) { dir.rename(group, it) }
                 if (!dm && !memo) GiValue("群公告", meta?.notice?.lineSequence()?.firstOrNull().orEmpty().ifEmpty { "未设置" }, true) { dialog = GsDialog.Notice(manage) }
                 if (!memo && !dm) model.projects.view.collectAsState().value.placeLabel(group)?.let { GiValue("所属项目", it, true, null) }
             }

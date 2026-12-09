@@ -1,13 +1,12 @@
 import { Alert, AlertDescription, AlertTitle } from "@hx/ui/ui/alert";
 import { Badge } from "@hx/ui/ui/badge";
-import { Empty, EmptyMedia, EmptyTitle } from "@hx/ui/ui/empty";
 import { Progress } from "@hx/ui/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@hx/ui/ui/table";
 import { ExternalLink } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 import { KIT_ALERT, KIT_BADGE, KIT_BAR, KIT_DOT, KIT_TEXT, type KitTone } from "./tone";
 
-// 数据与提示件 (#214): 数字格, 小事实, 进度, 表格, 图片, 链接, 文字, 空态, 提示条
+// 数据与提示件 (#214): 数字格, 小事实, 进度, 表格, 图片, 链接, 文字, 提示条
 const MUTED = "text-xs text-sem-text-muted";
 const PERCENT = 100;
 const TEXT_SIZE = { s: "text-xs", m: "text-sm", l: "text-base font-semibold" } as const;
@@ -119,20 +118,6 @@ export function KitLink({ label, url }: { label: ReactNode; url: string }) {
 
 export function KitText({ size = "m", tone = "default", children }: { size?: keyof typeof TEXT_SIZE; tone?: KitTone; children: ReactNode }) {
   return <p className={`break-words ${TEXT_SIZE[size]} ${KIT_TEXT[tone]}`}>{children}</p>;
-}
-
-/** 卡片里没内容: 图标 + 一句话, 依次浮上来, 占住高度 (原总览 Quiet)。 */
-export function KitQuiet({ icon, children, tone = "muted" }: { icon?: ReactNode; children: ReactNode; tone?: "success" | "muted" }) {
-  return (
-    <Empty size="compact" variant="muted" animate="rise" className="flex-1 py-8">
-      <EmptyMedia variant="icon" tone={tone}>
-        {icon}
-      </EmptyMedia>
-      <EmptyTitle as="p" className="text-sm font-normal text-sem-text-muted">
-        {children}
-      </EmptyTitle>
-    </Empty>
-  );
 }
 
 /** 提示条: 出错, 要登录, 额度用完; 右侧可放一个动作。 */

@@ -1,16 +1,13 @@
 import { MAIL_IMAGE_POLICIES, type MailImagePolicy, type MailPrefsView, type MailRule } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@hx/ui/ui/dropdown-menu";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@hx/ui/ui/item";
 import { Switch } from "@hx/ui/ui/switch";
 import { Forward, ImageIcon, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { chats, titleOf } from "../../../core/chats";
-import { TXT_LOADING } from "../../../core/constants";
 import { loadMailPrefs, loadMailRules, saveMailPrefs, saveMailRules } from "../../../core/mail-prefs";
-import { KitBlock, KitQuiet } from "../../kit";
-import { MenuRow } from "../MenuRow";
+import { KitBlock, KitQuiet, KitRow, KitRowGroup, KitLoading } from "../../kit";
 
 // 邮件会话设置 (#416, 对照安卓 MailPrefsSheet): 远程图片默认策略与按发件人的偏好, 自动转发规则 (条件全满足就转进群); 规则与发件人偏好在安卓邮件详情里加, 这里看, 开关, 删
 const err = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
@@ -30,7 +27,7 @@ export function ruleLine(r: MailRule): string {
 function PrefsBlock() {
   const [p, setP] = useState<MailPrefsView | null>(null);
   useEffect(() => void loadMailPrefs().then(setP, err), []);
-  if (!p) return <KitBlock title="显示偏好" icon={<ImageIcon />}>{<p className="text-sm text-muted-foreground">{TXT_LOADING}</p>}</KitBlock>;
+  if (!p) return <KitBlock title="显示偏好" icon={<ImageIcon />}>{<KitLoading />}</KitBlock>;
   const save = (next: MailPrefsView) => {
     const prev = p;
     setP(next);
@@ -39,24 +36,35 @@ function PrefsBlock() {
   const senders = Object.entries(p.senders).sort(([a], [b]) => a.localeCompare(b));
   return (
     <KitBlock title="显示偏好" icon={<ImageIcon />} hint="白名单是分类表里认识的厂商, 其余按每个发件人的设置, 没设置的按默认">
-      <MenuRow title="远程图片" sub={`认识的厂商 ${p.known.length} 个`} value={POLICY[p.images]} inset={false} mark="mail-images">
-        <DropdownMenuRadioGroup value={p.images} onValueChange={(v) => save({ ...p, images: v as MailImagePolicy })}>
-          {MAIL_IMAGE_POLICIES.map((k) => (
-            <DropdownMenuRadioItem key={k} value={k}>
-              {POLICY[k]}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </MenuRow>
+      <KitRow
+        size="sm"
+        title="远程图片"
+        sub={`认识的厂商 ${p.known.length} 个`}
+        value={POLICY[p.images]}
+        mark="mail-images"
+        menu={
+          <>
+            <DropdownMenuRadioGroup value={p.images} onValueChange={(v) => save({ ...p, images: v as MailImagePolicy })}>
+              {MAIL_IMAGE_POLICIES.map((k) => (
+                <DropdownMenuRadioItem key={k} value={k}>
+                  {POLICY[k]}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </>
+        }
+      />
       {senders.length ? (
-        <ItemGroup size="sm" className="-mx-2">
+        <KitRowGroup empty={false}>
           {senders.map(([k, v]) => (
-            <Item key={k} size="sm">
-              <ItemContent>
-                <ItemTitle>{k}</ItemTitle>
-                <ItemDescription>{[v.images && IMAGES[v.images], v.style && STYLE[v.style]].filter(Boolean).join(" · ")}</ItemDescription>
-              </ItemContent>
-              <ItemActions>
+            <KitRow
+              key={k}
+              size="sm"
+              title={k}
+              sub={[v.images && IMAGES[v.images], v.style && STYLE[v.style]].filter(Boolean).join(" · ")}
+              lines={1}
+              reveal="hover"
+              actions={
                 <Button
                   size="icon-xs"
                   variant="ghost"
@@ -68,10 +76,10 @@ function PrefsBlock() {
                 >
                   <Trash2 />
                 </Button>
-              </ItemActions>
-            </Item>
+              }
+            />
           ))}
-        </ItemGroup>
+        </KitRowGroup>
       ) : (
         <KitQuiet icon={<ImageIcon />}>还没有按发件人的设置; 在安卓邮件详情里点 "总是显示" 或切换样式会记在这里</KitQuiet>
       )}
@@ -95,24 +103,26 @@ function RulesBlock() {
   return (
     <KitBlock title="自动转发" icon={<Forward />} count={rules?.length} hint="新邮件满足条件就由服务端转进群">
       {!rules ? (
-        <p className="text-sm text-muted-foreground">{TXT_LOADING}</p>
+        <KitLoading />
       ) : rules.length ? (
-        <ItemGroup size="sm" className="-mx-2">
+        <KitRowGroup empty={false}>
           {rules.map((r) => (
-            <Item key={r.id} size="sm">
-              <ItemContent>
-                <ItemTitle>{`转进 ${nameOf(r.channel)}${r.keep ? "" : " · 转完删掉"}`}</ItemTitle>
-                <ItemDescription lines={2}>{ruleLine(r)}</ItemDescription>
-              </ItemContent>
-              <ItemActions reveal="always">
-                <Switch size="sm" aria-label="启用" checked={r.on} onCheckedChange={(v) => void save(rules.map((x) => (x.id === r.id ? { ...x, on: v } : x))).catch(err)} />
-                <Button size="icon-xs" variant="ghost" aria-label="删除规则" onClick={() => void save(rules.filter((x) => x.id !== r.id)).catch(err)}>
-                  <Trash2 />
-                </Button>
-              </ItemActions>
-            </Item>
+            <KitRow
+              key={r.id}
+              size="sm"
+              title={`转进 ${nameOf(r.channel)}${r.keep ? "" : " · 转完删掉"}`}
+              sub={ruleLine(r)}
+              actions={
+                <>
+                  <Switch size="sm" aria-label="启用" checked={r.on} onCheckedChange={(v) => void save(rules.map((x) => (x.id === r.id ? { ...x, on: v } : x))).catch(err)} />
+                  <Button size="icon-xs" variant="ghost" aria-label="删除规则" onClick={() => void save(rules.filter((x) => x.id !== r.id)).catch(err)}>
+                    <Trash2 />
+                  </Button>
+                </>
+              }
+            />
           ))}
-        </ItemGroup>
+        </KitRowGroup>
       ) : (
         <KitQuiet icon={<Forward />}>还没有转发规则; 在安卓邮件详情里 "转进群" 时打开 "以后自动转" 即可添加</KitQuiet>
       )}

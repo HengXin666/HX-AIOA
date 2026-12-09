@@ -10,15 +10,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.data.Me
-import com.hengxin.aioa.kit.ConfirmDialog
-import com.hengxin.aioa.kit.ConfirmTone
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.Face
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.KitAvatar
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.brandOf
 import com.hengxin.aioa.proto.AgentKinds
 import com.hengxin.aioa.proto.CtxChatBot
@@ -42,15 +41,15 @@ fun CtxGroupSection(group: String, off: Boolean, key: Any?) {
         value = if (off) emptyList() else api.bots(group).getOrNull()
     }
     if (off) {
-        GiSection(AgentKinds.BOTS_TITLE) { MetaRow("群主关了外接读取", "Agent 看不到这个群", lead = { GlassGlyph(CTX_ICON) }) }
+        GiSection(AgentKinds.BOTS_TITLE) { KitRow("群主关了外接读取", "Agent 看不到这个群", lead = { GlassGlyph(CTX_ICON) }) }
         return
     }
     val list = bots.orEmpty()
     GiSection(AgentKinds.BOTS_TITLE, count = list.size) {
-        if (list.isEmpty()) MetaRow(AgentKinds.BOTS_EMPTY, lead = { GlassGlyph(CTX_ICON) })
+        if (list.isEmpty()) KitRow(AgentKinds.BOTS_EMPTY, lead = { GlassGlyph(CTX_ICON) })
         list.forEach { b ->
             val mine = b.issuer.id == Me.uid
-            MetaRow(
+            KitRow(
                 b.name, "${b.kind.family.label} · ${b.issuer.name} 接入", status = if (b.canMention) "可 @" else "只读",
                 lead = { KitAvatar(b.id, FACE, Face.Agent(brandOf(b.name, b.id))) },
                 end = if (mine) ({ HxButton("结束", { ending = b }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm) }) else null,
@@ -58,9 +57,9 @@ fun CtxGroupSection(group: String, off: Boolean, key: Any?) {
         }
     }
     ending?.let { b ->
-        ConfirmDialog(true, "结束 ${b.name}?", {
+        KitConfirm(true, "结束 ${b.name}?", {
             api.revoke(b.id.removePrefix(Ctx.MENTION_PREFIX)).getOrThrow()
             ended++
-        }, { ending = null }, description = "它马上读不到这个群, 也发不了消息", confirmLabel = "结束", tone = ConfirmTone.Destructive)
+        }, { ending = null }, description = "它马上读不到这个群, 也发不了消息", action = "结束", danger = true)
     }
 }

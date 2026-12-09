@@ -4,7 +4,7 @@ import com.hengxin.aioa.kit.META_LEAD
 import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -47,7 +47,7 @@ import java.util.Locale
 private const val SCAN = 3000
 private const val SHOWN = 200
 private const val KB = 1024L
-// 和 MetaRow 行首图标块一样大
+// 和 KitRow 行首图标块一样大
 private val FACE = META_LEAD
 private val TIME = SimpleDateFormat("MM-dd HH:mm", Locale.CHINA)
 
@@ -89,8 +89,8 @@ internal fun GroupSearchPage(model: ChatModel, group: String, files: Boolean, on
             else if (hits.isEmpty()) GiNote(if (files) "本机还没有这个群的文件" else "没找到, 更早的消息在群里上翻加载后再搜")
             hits.forEachIndexed { i, m ->
                 val f = m.file
-                if (f != null) MetaRow(f.name, TIME.format(Date(m.ts)), value = sizeText(f.size), valueColor = c.textSecondary, lead = { GlassGlyph("file", c.textSecondary) }, onClick = { open(model, group, m) })
-                else MetaRow(plainPreview(m.text), TIME.format(Date(m.ts)), lead = { com.hengxin.aioa.ui.chat.SenderAvatar(m, FACE) }, onClick = { open(model, group, m) })
+                if (f != null) KitRow(f.name, TIME.format(Date(m.ts)), value = sizeText(f.size), valueColor = c.textSecondary, lead = { GlassGlyph("file", c.textSecondary) }, onClick = { open(model, group, m) })
+                else KitRow(plainPreview(m.text), TIME.format(Date(m.ts)), lead = { com.hengxin.aioa.ui.chat.SenderAvatar(m, FACE) }, onClick = { open(model, group, m) })
             }
         }
     }
@@ -106,7 +106,7 @@ internal fun GroupPicksPage(model: ChatModel, group: String, onBack: () -> Unit)
         GiSection("日报 / 周报群", digests.size) {
             if (digests.isEmpty()) GiNote("还没有日报 / 周报群。在某个群的设置里把群类型标成日报或周报, 这里的消息长按就能收录过去。")
             digests.forEachIndexed { i, m ->
-                MetaRow(m.title ?: m.channel, com.hengxin.aioa.ui.chat.digestLabel(m.digest).orEmpty(), lead = { com.hengxin.aioa.ui.chat.GroupAvatar(m.channel, m, FACE) },
+                KitRow(m.title ?: m.channel, com.hengxin.aioa.ui.chat.digestLabel(m.digest).orEmpty(), lead = { com.hengxin.aioa.ui.chat.GroupAvatar(m.channel, m, FACE) },
                     onClick = { g.page = ChatPage.CHAT; g.openGroup(m.channel) }, end = { MetaChevron() })
             }
         }

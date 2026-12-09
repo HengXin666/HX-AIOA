@@ -14,7 +14,7 @@ import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Card
 import com.hengxin.aioa.kit.CardState
 import com.hengxin.aioa.kit.Chip
-import com.hengxin.aioa.kit.MetaGroup
+import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.kit.Readout
 import com.hengxin.aioa.kit.Readouts
 import com.hengxin.aioa.kit.Paragraph
@@ -24,7 +24,7 @@ import com.hengxin.aioa.kit.Text
 // 今日卡片里最多列几条, 其余收进 "还有 N 条"
 private const val TODAY_SHOWN = 8
 
-/** GitHub 页: 今天我做了什么 (活动卡排法: 小标题 + 等宽读数行, 下面一组 MetaRow 列今天的动态)。 */
+/** GitHub 页: 今天我做了什么 (活动卡排法: 小标题 + 等宽读数行, 下面一组 KitRow 列今天的动态)。 */
 @Composable
 fun TodayCard(mine: GithubMine) {
     val context = LocalContext.current
@@ -43,7 +43,7 @@ fun TodayCard(mine: GithubMine) {
     }
     if (t.items.isEmpty()) return
     val shown = if (expanded) t.items else t.items.take(TODAY_SHOWN)
-    MetaGroup {
+    KitRowGroup {
         AnimatedItems(shown, { it.id }) { a -> GhRow(activityIcon(a.kind), a.title, a.repo.substringAfter('/'), status = ago(a.ts)) { openUrl(context, a.url) } }
     }
     if (!expanded && t.items.size > TODAY_SHOWN) Chip("还有 ${t.items.size - TODAY_SHOWN} 条", false) { expanded = true }
@@ -77,7 +77,7 @@ fun GithubPickPage(state: GithubState, onBack: () -> Unit) {
             mine.picks.isEmpty() && mine.pickError == null -> Card { Paragraph("没有读到仓库, 检查服务端的 GITHUB_TOKEN 能否访问你的仓库。", c.textSecondary, 13) }
             else -> {
                 if (mine.login.isNotEmpty()) Text("${mine.login} 的仓库, 按最近推送排序", c.textSecondary, GH_META_SP)
-                MetaGroup {
+                KitRowGroup {
                     mine.picks.forEach { p ->
                         val on = p.repo in chosen
                         GhRow(

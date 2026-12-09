@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.bus
 
+import androidx.compose.foundation.layout.padding
+import com.hengxin.aioa.kit.KitQuiet
 import android.content.Context
 import android.os.PowerManager
 import androidx.compose.foundation.layout.Arrangement
@@ -12,7 +14,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.BusEmpty
 import com.hengxin.aioa.kit.CONV_AVATAR
 import com.hengxin.aioa.kit.ConvLine
 import com.hengxin.aioa.kit.ConvRow
@@ -66,7 +67,7 @@ fun SystemRow(items: List<SystemItem>, onOpen: () -> Unit) {
 @Composable
 fun SystemPage(items: List<SystemItem>, onBack: () -> Unit) {
     PageFrame(SYSTEM_TITLE, onBack) {
-        if (items.isEmpty()) BusEmpty("0", "没有系统提示")
+        if (items.isEmpty()) KitQuiet("没有系统提示", Modifier.padding(16.dp), icon = "bell")
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items.forEach { item ->
                 KitNotice(item.text, item.tone, title = item.title, action = { HxButton(item.action, item.run, variant = HxButtonVariant.Secondary, size = HxButtonSize.Sm) })

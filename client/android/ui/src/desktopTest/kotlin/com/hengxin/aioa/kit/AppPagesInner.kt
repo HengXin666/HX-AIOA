@@ -27,11 +27,11 @@ private val ROW_INSET = 68.dp
 @Composable
 internal fun PersonLead(name: String) = KitAvatar(name, META_LEAD, Face.Person(null))
 
-/** 小标题 + MetaGroup (App 里的 GiSection / 搜索结果分组)。 */
+/** 小标题 + KitRowGroup (App 里的 GiSection / 搜索结果分组)。 */
 @Composable
 internal fun ShotSection(title: String, count: Int = 0, action: String = "", content: @Composable ColumnScope.() -> Unit) {
     if (title.isNotEmpty()) SectionTitle(title, count, action = action) else Spacer(Modifier.height(16.dp))
-    MetaGroup(content = content)
+    KitRowGroup(content = content)
 }
 
 /** Agent 页: 任务概况活动卡 + 电脑 + 进行中任务卡。 */
@@ -46,10 +46,10 @@ fun AgentTasksShot() {
         }
         Column {
             SectionTitle("电脑", 2)
-            MetaGroup {
-                MetaRow("hx-desktop", status = "在线", statusColor = c.success, lead = { GlassGlyph("monitor") })
-                MetaRow("nas-01", status = "在线", statusColor = c.success, lead = { GlassGlyph("monitor") })
-                MetaRow("old-laptop", status = "离线", lead = { GlassGlyph("monitor") })
+            KitRowGroup {
+                KitRow("hx-desktop", status = "在线", statusColor = c.success, lead = { GlassGlyph("monitor") })
+                KitRow("nas-01", status = "在线", statusColor = c.success, lead = { GlassGlyph("monitor") })
+                KitRow("old-laptop", status = "离线", lead = { GlassGlyph("monitor") })
             }
         }
         SectionTitle("进行中", 3, strong = true)
@@ -64,7 +64,7 @@ fun AgentTasksShot() {
     }
 }
 
-/** 云 Agent 看板列表: 搜索井 + 最近的回复 + 分组账号 (MetaRow + 细额度刻度条)。 */
+/** 云 Agent 看板列表: 搜索井 + 最近的回复 + 分组账号 (KitRow + 细额度刻度条)。 */
 @Composable
 fun CloudBoardShot() {
     val c = Aioa.colors
@@ -78,12 +78,12 @@ fun CloudBoardShot() {
             TopBarRound("folder", false) {}
         }
         SectionTitle("最近的回复", 1)
-        MetaGroup {
-            MetaRow("小克", "把周报里的图换成新组件", lead = { PersonLead("克") }, end = { SoftTag("回复中", c.accent) })
-            MetaRow("阿博", "测试全部通过", lead = { PersonLead("博") }, end = { SoftTag("已回复", c.success) })
+        KitRowGroup {
+            KitRow("小克", "把周报里的图换成新组件", lead = { PersonLead("克") }, end = { SoftTag("回复中", c.accent) })
+            KitRow("阿博", "测试全部通过", lead = { PersonLead("博") }, end = { SoftTag("已回复", c.success) })
         }
         Text("开发 · 4", c.textSecondary, 13, Modifier.padding(start = 16.dp, top = 8.dp), weight = FontWeight.Medium)
-        MetaGroup {
+        KitRowGroup {
             Account("小克", "思考中 · 调用工具 read_file", "62%", c.text, "", 0.38f, c.success, working = true)
             Account("阿博", "HX-AIOA 重构 · bo@example.com", "18%", c.danger, "14:20", 0.82f, c.danger)
             Account("小七", "空闲", "91%", c.text, "昨天", 0.09f, c.success)
@@ -95,7 +95,7 @@ fun CloudBoardShot() {
 private fun Account(name: String, meta: String, left: String, tone: androidx.compose.ui.graphics.Color, time: String, used: Float, band: androidx.compose.ui.graphics.Color, working: Boolean = false) {
     val c = Aioa.colors
     Column(Modifier.fillMaxWidth()) {
-        MetaRow(name, meta, value = left, valueColor = tone, status = time, metaColor = if (working) c.accent else c.textSecondary, lead = { PersonLead(name) })
+        KitRow(name, meta, value = left, valueColor = tone, status = time, subColor = if (working) c.accent else c.textSecondary, lead = { PersonLead(name) })
         TickMeter(listOf(TickPart(used, band)), Modifier.padding(start = ROW_INSET, end = 16.dp, bottom = 10.dp), ticks = 40, height = 6.dp)
     }
 }
@@ -161,15 +161,15 @@ fun TodoBoardShot() {
         }
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("开发", c.text, 15, weight = FontWeight.SemiBold)
-            MetaGroup {
-                MetaRow("安卓内部页换新 kit", "HX-AIOA · 今天截止", status = "进行中", statusColor = c.accent, lead = { GlassGlyph("github") })
-                MetaRow("CF 额度图换 TrendChart", "HX-AIOA", status = "待办", lead = { GlassGlyph("github") })
-                MetaRow("截图测试", "HX-AIOA · 明天", status = "搁置", statusColor = c.warning, lead = { GlassGlyph("github") })
+            KitRowGroup {
+                KitRow("安卓内部页换新 kit", "HX-AIOA · 今天截止", status = "进行中", statusColor = c.accent, lead = { GlassGlyph("github") })
+                KitRow("CF 额度图换 TrendChart", "HX-AIOA", status = "待办", lead = { GlassGlyph("github") })
+                KitRow("截图测试", "HX-AIOA · 明天", status = "搁置", statusColor = c.warning, lead = { GlassGlyph("github") })
             }
             Text("生活", c.text, 15, weight = FontWeight.SemiBold)
-            MetaGroup {
-                MetaRow("交水电费", "12-05 截止", status = "待办", lead = { GlassGlyph("list-checks") })
-                MetaRow("给猫约体检", "周六", status = "待办", lead = { GlassGlyph("list-checks") })
+            KitRowGroup {
+                KitRow("交水电费", "12-05 截止", status = "待办", lead = { GlassGlyph("list-checks") })
+                KitRow("给猫约体检", "周六", status = "待办", lead = { GlassGlyph("list-checks") })
             }
         }
     }
@@ -182,14 +182,8 @@ fun GroupSettingsShot(owner: Boolean = true) {
     Column(Modifier.fillMaxSize()) {
         PageBar("群信息", {}, sub = "")
         Column(Modifier.padding(horizontal = PAGE_MARGIN)) {
-            Panel(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    PersonLead("H")
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("HX-AIOA 开发", c.text, 20, weight = FontWeight.SemiBold)
-                        Text(if (owner) "hx-dev · 点头像更换" else "hx-dev", c.textSecondary, 13)
-                    }
-                }
+            KitEntityHead("HX-AIOA 开发", Modifier.padding(top = 12.dp), sub = if (owner) "hx-dev · 点头像更换" else "hx-dev", size = KitEntitySize.Page) {
+                KitAvatar("H", KitEntitySize.Page.face, Face.Place(PlaceKind.GROUP))
             }
             // 成员横排末尾的 + (#534): 邀请成员与接入 Agent 的唯一入口
             ShotSection("群成员", 4, action = "全部") {
@@ -199,7 +193,7 @@ fun GroupSettingsShot(owner: Boolean = true) {
                 }
             }
             if (owner) ShotSection("云 Agent", 1) {
-                MetaRow("Codex", "监听中 · 读 3 个群", lead = { KitAvatar("codex", META_LEAD, Face.Agent(AgentBrand.CODEX)) }, end = { SoftTag("监听中", c.success) })
+                KitRow("Codex", "监听中 · 读 3 个群", lead = { KitAvatar("codex", META_LEAD, Face.Agent(AgentBrand.CODEX)) }, end = { SoftTag("监听中", c.success) })
             }
             Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 listOf("search" to "查找聊天记录", "folder" to "群文件", "sparkles" to "精选").forEach { (icon, label) ->
@@ -213,30 +207,30 @@ fun GroupSettingsShot(owner: Boolean = true) {
             }
             // 同 App ui/ctx/CtxGroup.kt (#474 #534): 我的本地 Agent 只是说明, 下面列本群在读的
             ShotSection("本地 Agent", 1) {
-                MetaRow("我的本地 Agent", "在群成员的 + 里接入 Agent, 让 Codex, Claude Code 读这个群", metaLines = 2, lead = { GlassGlyph("key-round") })
+                KitRow("我的本地 Agent", "在群成员的 + 里接入 Agent, 让 Codex, Claude Code 读这个群", subLines = 2, lead = { GlassGlyph("key-round") })
             }
             ShotSection("资料") {
-                MetaRow("群名称", status = "HX-AIOA 开发", end = if (owner) ({ MetaChevron() }) else null)
-                MetaRow("群公告", status = "未设置", end = { MetaChevron() })
-                MetaRow("所属项目", status = "HX-OA · 开发组")
+                KitRow("群名称", status = "HX-AIOA 开发", end = if (owner) ({ MetaChevron() }) else null)
+                KitRow("群公告", status = "未设置", end = { MetaChevron() })
+                KitRow("所属项目", status = "HX-OA · 开发组")
             }
             ShotSection("消息") {
-                MetaRow("置顶聊天", end = { FlatSwitch(true) })
+                KitRow("置顶聊天", end = { FlatSwitch(true) })
                 // 同 App GroupSettingsPage: 提醒三态 + 跟随上一级, 文案与长按菜单, Web 同 (notifyLabel)
-                MetaRow("提醒", status = notifyLabel(NotifyMode.DEFAULT) + " ($NOTIFY_INHERIT_LABEL)", end = { MetaChevron() })
+                KitRow("提醒", status = notifyLabel(NotifyMode.DEFAULT) + " ($NOTIFY_INHERIT_LABEL)", end = { MetaChevron() })
             }
             if (owner) ShotSection("群管理") {
-                MetaRow("群类型", status = "普通", end = { MetaChevron() })
-                MetaRow("展示方式", status = "聊天", end = { MetaChevron() })
-                MetaRow("显示 \"正在输入\"", end = { FlatSwitch(true) })
-                MetaRow("显示云 Agent 正在监听", end = { FlatSwitch(true) })
-                MetaRow("允许本地 Agent 读取", "关掉后成员的本地 Agent 看不到也发不了这个群", metaLines = 2, end = { FlatSwitch(true) })
+                KitRow("群类型", status = "普通", end = { MetaChevron() })
+                KitRow("展示方式", status = "聊天", end = { MetaChevron() })
+                KitRow("显示 \"正在输入\"", end = { FlatSwitch(true) })
+                KitRow("显示云 Agent 正在监听", end = { FlatSwitch(true) })
+                KitRow("允许本地 Agent 读取", "关掉后成员的本地 Agent 看不到也发不了这个群", subLines = 2, end = { FlatSwitch(true) })
             }
             ShotSection("") {
                 if (owner) {
-                    MetaRow("清空聊天记录", titleColor = c.danger)
-                    MetaRow("解散群聊", titleColor = c.danger)
-                } else MetaRow("退出群聊", titleColor = c.danger)
+                    KitRow("清空聊天记录", titleColor = c.danger)
+                    KitRow("解散群聊", titleColor = c.danger)
+                } else KitRow("退出群聊", titleColor = c.danger)
             }
         }
     }
@@ -252,15 +246,15 @@ fun GroupMembersShot() {
             Tabs(listOf(TabItem("m", "成员", badge = 4), TabItem("a", "Agent", badge = 2)), "m", {}, Modifier.fillMaxWidth().padding(vertical = 8.dp))
             Field("", {}, Modifier.padding(top = 4.dp).fillMaxWidth(), placeholder = "搜索成员", lead = { Icon("search", c.textSecondary, 17.dp) })
             ShotSection("群主 · 管理员", 2) {
-                MetaRow("HengXin (我)", "@hengxin", lead = { PersonLead("H") }, end = { SoftTag("群主", c.warning) })
-                MetaRow("小王", "@wang · 11-02 入群", status = "3 分钟前", lead = { PersonLead("王") }, end = { SoftTag("管理员", chartPalette().teal) })
+                KitRow("HengXin (我)", "@hengxin", lead = { PersonLead("H") }, end = { SoftTag("群主", c.warning) })
+                KitRow("小王", "@wang · 11-02 入群", status = "3 分钟前", lead = { PersonLead("王") }, end = { SoftTag("管理员", chartPalette().teal) })
             }
             ShotSection("成员", 2) {
-                MetaRow("阿博", "@bo · 11-20 入群", status = "昨天", lead = { PersonLead("博") })
-                MetaRow("小七", "@seven · 11-28 入群", status = "2 天前", lead = { PersonLead("七") })
+                KitRow("阿博", "@bo · 11-20 入群", status = "昨天", lead = { PersonLead("博") })
+                KitRow("小七", "@seven · 11-28 入群", status = "2 天前", lead = { PersonLead("七") })
             }
             ShotSection("邀请") {
-                MetaRow("邀请链接", "生成一条链接发给对方, 注册或登录后进群", lead = { GlassGlyph("user-plus") }, end = { Icon("link", c.textSecondary, 16.dp) })
+                KitRow("邀请链接", "生成一条链接发给对方, 注册或登录后进群", lead = { GlassGlyph("user-plus") }, end = { Icon("link", c.textSecondary, 16.dp) })
             }
         }
     }
@@ -269,7 +263,7 @@ fun GroupMembersShot() {
 /** 空 / 加载 / 错误三态 (kit StateBody, 加载用静态的空态代替骨架动画)。 */
 @Composable
 internal fun StatesBlock() {
-    MetaGroup {
+    KitRowGroup {
         Box(Modifier.padding(16.dp)) { StateBody(CardState.Empty, "没有进行中的任务") {} }
         Box(Modifier.padding(16.dp)) { StateBody(CardState.Error("连不上服务端: 超时"), onRetry = {}) {} }
     }

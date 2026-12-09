@@ -7,6 +7,7 @@ import { useTodoDetail, useTodos } from "./actions";
 import { areasOf, areaOf } from "./model";
 import { TodoLine, useNow } from "./TodoLine";
 import { finished, forest, TodoIndex, uid } from "./tree";
+import { KitLoading, KitQuiet, KitChips } from "../kit";
 
 const DEFAULT_LIMIT = 8;
 const ALL = "";
@@ -30,18 +31,12 @@ export function TodoCompact({ limit = DEFAULT_LIMIT, board }: { limit?: number; 
   return (
     <div className="flex min-w-0 flex-col gap-1">
       {areas.length > 1 && (
-        <div className="flex flex-wrap gap-1">
-          {[ALL, ...areas].map((a) => (
-            <Button key={a || "all"} size="xs" variant={area === a ? "secondary" : "ghost"} onClick={() => setArea(a)}>
-              {a || "全部"}
-            </Button>
-          ))}
-        </div>
+        <KitChips label="分区" all value={area || null} onChange={(v) => setArea(v ?? ALL)} options={areas.map((a) => ({ value: a, label: a }))} />
       )}
       {nodes.map((n) => (
         <TodoLine key={uid(n.t)} n={n} open={open} opts={{ showGroup: true }} now={now} />
       ))}
-      {!nodes.length && <p className="py-3 text-xs text-muted-foreground">{todos.loaded ? "没有未完成的待办" : "加载中"}</p>}
+      {!nodes.length && (todos.loaded ? <KitQuiet>没有未完成的待办</KitQuiet> : <KitLoading rows={2} />)}
       <Button asChild size="xs" variant="ghost" className="self-start">
         <a href={board}>
           打开看板 ({live.length})

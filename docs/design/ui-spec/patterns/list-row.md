@@ -1,0 +1,73 @@
+# 列表行与设置项 (list-row, #535 #536)
+
+一条规则: 一行就是一个 `KitRow`, 一组行就是一个 `KitRowGroup`。两端同名, 所有列表行, 设置项, 群信息行, 插件列表行都用它; 页面里不再自己拼行 (Web 不直接用 HX-UI `Item`, 安卓不另写 `XxxRow` 去拼 `Row` + 点击 + 内边距)。
+
+## 一行长什么样
+
+```
+[media]  标题                         当前值  [标签]  [› / ⌄ / ⌃]  [actions]
+         次行 (一两句说明, 或一排小事实)
+```
+
+- 行首 media: 线条图标 (安卓 `GlassGlyph`, Web `media` + `icon`) 或头像 (`KitAvatar` / `PersonAvatar`)。可以没有。
+- 标题: 单行, 超出省略号。危险行 (删除, 退出, 移出) 标题红色, 不画箭头。
+- 次行: 灰色小字, 默认 1 行 (说明类给 2 到 3 行); 数据行可换成一排小事实 `facts`。
+- 右侧当前值: 设置项是灰色的当前选择 ("跟随系统", "90 天"); 数据行是带语气色的数值 (tone)。
+- 标签 badges / tags: 状态 ("已过期", "在听", 身份), 至多两个。
+- 尾部 actions: 开关, ⋯ 菜单, 少量图标按钮; 设置页常显, 列表里悬停才出 (Web `reveal="hover"`)。
+
+## 一行只有一种点法
+
+| 点了做什么 | 写法 | 箭头 |
+| --- | --- | --- |
+| 进下一层 (子页, 详情, 弹层) | Web `onOpen`, 安卓 `onClick` + `end = { MetaChevron() }` | › |
+| 改一个选项 | Web `menu` (菜单内容), 安卓 `MenuRow` (内部就是 KitRow) | ⌄ / ⇅ |
+| 就地展开看详情 | Web `open` (展开内容), 安卓 `open` + `detail` | ⌄ / ⌃ |
+| 开关 | 尾部放开关 (Web `actions={<Switch/>}`, 安卓 `end = { FlatSwitch(..) }`), 安卓整行点也切换 | 无 |
+| 只看 | 什么都不给 | 无 |
+
+同一个对象在任何页面都是同一种行, 点它的结果处处一样 (原则 1)。不要一行里既能点开又放一排按钮; 次要操作收进 ⋯。
+
+## 组件
+
+| | Web (`client/web/src/ui/kit/rows.tsx`) | 安卓 (`client/android/ui/.../kit/KitRow.kt`) |
+| --- | --- | --- |
+| 行 | `KitRow` | `KitRow` |
+| 组 | `KitRowGroup` (空时给一句空态, `empty={false}` 不画) | `KitRowGroup` (琉璃板, 行间不画线) |
+| 标题 / 次行 | `title` / `sub` / `lines` | `title` / `sub` / `subLines` |
+| 行首 | `media` (+ `icon` 表示线条图标) | `lead` |
+| 当前值 | `value` + `tone` (给 tone 才是数据色) | `value` + `valueTone` / `valueColor`, 右下小字 `status` |
+| 标签 / 小事实 | `badges` / `facts` | `tags` / `facts` |
+| 尾部 | `actions` (+ `reveal`) | `end` |
+| 点法 | `onOpen` / `menu` / `open` | `onClick` / `onLong` / `open` + `detail` |
+| 状态 | `danger` `dim` `active` `size` | `titleColor` `dim` `selected` `indent` `pressTint` |
+| 常驻下方 | 无 (放进 `sub`) | `below` (进度, 按钮) |
+| 自测标记 | `mark` (主操作) / `attrs` (整行 data-*) | 无 |
+
+便捷写法只转给 KitRow, 自己不画东西: Web `MenuRow` (`ui/project/parts.tsx`, 选项表 -> `menu`), 安卓 `MenuRow` (`SettingMenus.kt`), 安卓设置页 `NavRow` / `ActionRow` / `SwitchRow` / `InfoRow` (`ui/settings/SettingsKit.kt`, 迁移中, 逐页换成 KitRow 后删掉)。
+
+## 对标主流 IM
+
+- 微信 / Telegram 设置与群信息: 一行 = 图标 + 名称 + 右侧灰色当前值 + ›; 开关行没有箭头, 整行点切换; 危险操作在页底单独一行, 红字, 二次确认。
+- 飞书 / Slack 成员与文件列表: 头像 + 名称 + 次行; 私聊, 更多等操作悬停才出现, 不常驻。
+- 共同点: 一行只有一个主操作; 当前值写在行上, 改值点开再选, 不在页面上平铺表单。
+
+## 不要
+
+- 用 div / `Item` / `Row` + `clickable` + `padding` 自己拼一行; 自己画分隔线 (行间靠留白, 不画线)。
+- 一行里常驻一排按钮, 或同时给 onOpen 和 open。
+- 当前值用彩色 (语气色只给数据行的数值)。
+- 为某一页加一个 "XxxRow" 组件; 缺能力就给 KitRow 加一个可选参数, 两端一起加。
+
+## 守卫
+
+`pnpm run check:kit` 末尾跑 `tools/check-list-row.ts`: Web 页面 (kit 目录外) import `@hx/ui/ui/item` 报错; 安卓 App 页面里没用 KitRow 的 `@Composable fun XxxRow(` 报错, `HomeRow(` 报错。还没迁的列在脚本的 `WEB_ALLOW` / `ANDROID_ALLOW` (注释 `迁移中 #535`), 只减不增。
+
+## 迁移状态
+
+- [x] 安卓 kit: `MetaRow` / 旧 `KitRow` 合成一个 `KitRow` (`KitRow.kt`), `MetaGroup` 改名 `KitRowGroup`, `HomeRow` 只剩转给 KitRow 的旧名 (画廊与截图在用)
+- [x] 安卓 App: 全部 `MetaRow` 调用 (约 50 个文件) 与 `HomeRow` 调用 (9 个文件) 换成 KitRow; 设置页 `ActionRow` `SwitchRow` `InfoRow` 不再自拼 Row; 主题选择 `ChoiceRow`, 代理节点 `NodeRow` 换成 KitRow
+- [x] Web kit: `KitRow` 加 `media` `icon` `onOpen` `menu` `actions` `danger` `active` `size` `lines` `mark` `attrs`; `KitRowGroup` 收任意子节点
+- [x] Web: 删 `project/parts.tsx` 的 `SettingRow` 与 `chat/MenuRow.tsx`, 删 Agent GUI 设置的 `SettingRow` / `Rows`; 项目设置, 工作区设置, 成员, 邀请, 插件源, 群信息 (设置, 成员, 文件, 搜索, Agent), 群资料机器人, 发件人, 邮件设置, 外接令牌 (令牌, 过滤器), 主机管理, hxoa 令牌行换成 KitRow
+- [ ] Web: `Inspector` `overview/Layers` `me/Prompts` `pview/ViewList` 链接行 `docker/*` `me/ctx/CtxPreview` `chat/info/agents` (AgentRow) `chat-list/ProjectSwitch` `project/NewProject`
+- [ ] 安卓: GitHub 各行, 邮件 / 动作弹层行, 云盘, 云 Agent 会话与账号, 群成员 `MemberRow`, 会话行 `BusConvRow` 等 (见守卫 `ANDROID_ALLOW`); 设置页便捷写法 `NavRow` 等 150 处调用换成 KitRow 后删掉

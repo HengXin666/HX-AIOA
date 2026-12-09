@@ -1,13 +1,12 @@
 import type { DkAction, DkContainer, DkInspect } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@hx/ui/ui/item";
 import { Switch } from "@hx/ui/ui/switch";
 import { Play, RotateCw, Square, SquareTerminal } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { KitActions, KitQuiet, KitTable, KitTabs, type KitTab } from "../kit";
+import { KitActions, KitLoading, KitQuiet, type KitTab, KitTable, KitTabs, KitConfirm } from "../kit";
 import { KIT_BADGE } from "../kit/tone";
 import { ACTION_TEXT, portText, RUNNING, stateText, stateTone, STOP_HINT } from "../../term/docker";
 import { ComposeView } from "./ComposeView";
@@ -83,13 +82,13 @@ export function DockerDetail({ dk, c, workdir, live, onExec, onChanged }: { dk: 
         </KitActions>
       </div>
       <KitTabs items={tabs} />
-      <ConfirmDialog
+      <KitConfirm
         open={!!ask}
         onOpenChange={(v) => !v && setAsk(null)}
         title={`${ask ? ACTION_TEXT[ask] : ""} ${c.name}?`}
         description={ask === "start" ? START_HINT : STOP_HINT}
-        confirmLabel={ask ? ACTION_TEXT[ask] : ""}
-        tone={ask === "start" ? "default" : "destructive"}
+        action={ask ? ACTION_TEXT[ask] : ""}
+        danger={ask !== "start"}
         onConfirm={async () => {
           if (!ask) return;
           try {
@@ -152,7 +151,7 @@ function Mounts({ c }: { c: DkContainer }) {
 // 值默认遮住 (常有密钥), 打开开关才显示
 function Env({ env }: { env?: string[] }) {
   const [show, setShow] = useState(false);
-  if (!env) return <KitQuiet>读取中</KitQuiet>;
+  if (!env) return <KitLoading />;
   if (!env.length) return <KitQuiet>没有环境变量</KitQuiet>;
   const pairs = env.map((e) => {
     const i = e.indexOf("=");

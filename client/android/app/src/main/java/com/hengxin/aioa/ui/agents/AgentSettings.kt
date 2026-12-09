@@ -4,7 +4,7 @@ import com.hengxin.aioa.kit.ListGroup
 import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.ui.groupinfo.GiSection
 import com.hengxin.aioa.Constants
 import androidx.compose.foundation.layout.Arrangement
@@ -27,8 +27,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.ConfirmDialog
-import com.hengxin.aioa.kit.ConfirmTone
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.ui.DialogAction
 import com.hengxin.aioa.ui.DialogTitle
 import com.hengxin.aioa.kit.HomeRow
@@ -133,14 +132,14 @@ fun AgentSettingsPage(model: ChatModel, group: String, keyId: String, onBack: ()
                     }
                 }
             }
-            if (access.issues.isEmpty()) MetaRow("接入正常", if (listening) "它正在监听本群" else "密钥, 报到与运行都对得上", lead = { GlassGlyph("circle-check", c.success) })
-            fresh?.let { ob -> MetaRow("新接入语 (含密钥)", "只在本次打开 App 期间保留, 发给它后自动清掉", metaLines = 2, lead = { GlassGlyph("key-round", c.danger) }, end = { MetaChevron() }, onClick = { layer = Layer.Send(ob) }) }
-            MetaRow(if (copied) "已复制接入语" else "复制接入语 (不含密钥)", "给已经拿着当前密钥的 Agent; 它没有密钥就只能重新接入", metaLines = 2, lead = { GlassGlyph("copy") }, onClick = { copyPrompt() })
-            MetaRow("查看指令", "按段展示当前接入语", lead = { GlassGlyph("file-text") }, end = { MetaChevron() }, onClick = {
+            if (access.issues.isEmpty()) KitRow("接入正常", if (listening) "它正在监听本群" else "密钥, 报到与运行都对得上", lead = { GlassGlyph("circle-check", c.success) })
+            fresh?.let { ob -> KitRow("新接入语 (含密钥)", "只在本次打开 App 期间保留, 发给它后自动清掉", subLines = 2, lead = { GlassGlyph("key-round", c.danger) }, end = { MetaChevron() }, onClick = { layer = Layer.Send(ob) }) }
+            KitRow(if (copied) "已复制接入语" else "复制接入语 (不含密钥)", "给已经拿着当前密钥的 Agent; 它没有密钥就只能重新接入", subLines = 2, lead = { GlassGlyph("copy") }, onClick = { copyPrompt() })
+            KitRow("查看指令", "按段展示当前接入语", lead = { GlassGlyph("file-text") }, end = { MetaChevron() }, onClick = {
                 scope.launch { dir.savedPrompt(group, a.keyId).onSuccess { layer = Layer.Guide(it) }.onFailure(fail) }
             })
             // 会作废旧密钥, 先确认 (#139)
-            MetaRow("重新接入", a.rotated?.let { "作废旧密钥, 换一份新的接入语 · 上次 ${ago(it, now)}" } ?: "作废旧密钥, 换一份新的接入语", metaLines = 2, lead = { GlassGlyph("refresh-cw", hxPalette().chart3) }, onClick = { layer = Layer.Rotate })
+            KitRow("重新接入", a.rotated?.let { "作废旧密钥, 换一份新的接入语 · 上次 ${ago(it, now)}" } ?: "作废旧密钥, 换一份新的接入语", subLines = 2, lead = { GlassGlyph("refresh-cw", hxPalette().chart3) }, onClick = { layer = Layer.Rotate })
         }
         GiSection("基本") {
             // 名字只有一处 (#139): 这里改的就是发言时的名字, 头像单独一行; 改动实时保存 (#201)
@@ -165,30 +164,30 @@ private fun AgentLayers(model: ChatModel, group: String, a: ChatAgent, layer: La
         is Layer.Guide -> GuideSheet(a.name, layer.text, close)
         is Layer.Send -> SendDialog(model, group, a.name, layer.ob, close)
         Layer.Edit -> EditDialog(model, group, a, { name, reads -> scope.launch { dir.editAgent(group, a.keyId, name, reads)?.let { dir.error = it } } }, close)
-        // 三个确认都走 kit ConfirmDialog (#230): 标题, 说明, 两个平分的按钮; 作废密钥与移出是红色确认
-        Layer.Rotate -> ConfirmDialog(
+        // 三个确认都走 kit KitConfirm (#230): 标题, 说明, 两个平分的按钮; 作废密钥与移出是红色确认
+        Layer.Rotate -> KitConfirm(
             open = true,
             title = "重新接入 ${a.name}?",
             description = "旧密钥立即作废, 它在新接入语发过去之前都连不上。新接入语会留在这一页的 \"接入\" 区, 关掉弹窗也能回来复制。",
-            confirmLabel = "重新接入",
-            tone = ConfirmTone.Destructive,
+            action = "重新接入",
+            danger = true,
             onConfirm = { rotate() },
             onDismiss = close,
         )
-        Layer.Remove -> ConfirmDialog(
+        Layer.Remove -> KitConfirm(
             open = true,
             title = "移出 ${a.name}?",
             description = "它的密钥会立即作废, 已发的消息保留。",
-            confirmLabel = "移出",
-            tone = ConfirmTone.Destructive,
+            action = "移出",
+            danger = true,
             onConfirm = { scope.launch { dir.removeAgent(group, a.keyId)?.let { dir.error = it } ?: OneTimePrompts.drop(a.sourceId) } },
             onDismiss = close,
         )
-        is Layer.Auto -> ConfirmDialog(
+        is Layer.Auto -> KitConfirm(
             open = true,
             title = if (layer.on) "开启大更新自动执行?" else "关闭大更新自动执行?",
             description = "开着时 Agent 遇到大版本也自己运行 hxaioa update (只装 GitHub 官方 release 并校验 sha256); 关着时它会等你在群里回 \"同意更新\"。拨开关马上生效, 不用重发接入语。",
-            confirmLabel = if (layer.on) "开启" else "关闭",
+            action = if (layer.on) "开启" else "关闭",
             onConfirm = { scope.launch { dir.setAutoMajor(group, a.keyId, layer.on)?.let { dir.error = it } }; onAuto() },
             onDismiss = close,
         )

@@ -23,12 +23,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.HxButton
+import com.hengxin.aioa.kit.KitEntityHead
+import com.hengxin.aioa.kit.KitEntitySize
 import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.LiveDot
 import com.hengxin.aioa.kit.SoftTag
@@ -58,7 +59,6 @@ import com.hengxin.aioa.ui.chat.joinedDay
 import com.hengxin.aioa.ui.chat.openDirect
 import kotlinx.coroutines.launch
 
-private const val FACE = 64
 private val LABEL_W = 84.dp
 
 /** 消息发送者对应的 @ 目标: Agent 写 agent:<keyId>, 真人写 uid; 系统来源没有。 */
@@ -113,18 +113,11 @@ private fun ColumnScope.PersonCard(model: ChatModel, group: String, msg: ServerF
     val presence = com.hengxin.aioa.ui.chat.PeopleOnline.snapshot()
     val now = com.hengxin.aioa.ui.agents.rememberNow()
     val live = uid != null && (uid == Me.uid || presence.isOnline(uid))
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        SenderFace(msg.sid, name, FACE.dp, avatar = member?.avatar)
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(name, c.text, 20, weight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (member != null) SoftTag(MentionOps.roleLabel(member.role), c.textSecondary)
-                SoftTag("真人", hxPalette().chart3)
-                if (live) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) { LiveDot(c.success, 7.dp); Text(ONLINE, c.success, 12) }
-            }
-            Text(member?.name ?: uid.orEmpty(), c.textSecondary, 13)
-        }
-    }
+    KitEntityHead(name, sub = member?.name ?: uid.orEmpty(), tags = {
+        if (member != null) SoftTag(MentionOps.roleLabel(member.role), c.textSecondary)
+        SoftTag("真人", hxPalette().chart3)
+        if (live) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) { LiveDot(c.success, 7.dp); Text(ONLINE, c.success, 12) }
+    }) { SenderFace(msg.sid, name, KitEntitySize.Card.face, avatar = member?.avatar) }
     Spacer(Modifier.height(14.dp))
     if (member != null && member.display != member.name) Fact("群昵称", member.display)
     member?.joined?.let(::joinedDay)?.let { Fact("入群", it) }
@@ -189,14 +182,10 @@ private fun ColumnScope.AgentCard(model: ChatModel, group: String, a: ChatAgent,
         AgentState.PENDING -> "待重新报到" to c.warning
         AgentState.WAITING -> "还没报到" to c.textSecondary
     }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        val name = MentionOps.agentName(a)
-        SenderFace(a.sourceId, name, FACE.dp, agent = true)
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(name, c.text, 20, weight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { SoftTag(Constants.CLOUD_AGENT, tone); SoftTag(label, stateTone) }
-            Text((listOfNotNull(a.client) + a.skills?.skills?.entries?.map { "${it.key} ${it.value}" }.orEmpty()).joinToString(" · ").ifEmpty { "还没上报版本" }, c.textSecondary, 13)
-        }
+    val name = MentionOps.agentName(a)
+    val version = (listOfNotNull(a.client) + a.skills?.skills?.entries?.map { "${it.key} ${it.value}" }.orEmpty()).joinToString(" · ").ifEmpty { "还没上报版本" }
+    KitEntityHead(name, sub = version, tags = { SoftTag(Constants.CLOUD_AGENT, tone); SoftTag(label, stateTone) }) {
+        SenderFace(a.sourceId, name, KitEntitySize.Card.face, agent = true)
     }
     Spacer(Modifier.height(14.dp))
     val dir = g.directory

@@ -13,8 +13,7 @@ import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CheckItem
 import com.hengxin.aioa.kit.CodeBlock
-import com.hengxin.aioa.kit.ConfirmDialog
-import com.hengxin.aioa.kit.ConfirmTone
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
@@ -25,7 +24,7 @@ import com.hengxin.aioa.kit.KitQuiet
 import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.kit.MenuRow
 import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.TextDialog
 import com.hengxin.aioa.proto.CtxFilter
 import com.hengxin.aioa.proto.CtxFilterEngine
@@ -82,12 +81,12 @@ fun CtxFilterEditor(
     }) {
         err?.let { KitNotice(it, KitTone.Danger, title = "没有保存") }
         KitBlock(null) {
-            MetaRow(NAME_LABEL, status = name.ifEmpty { "未命名" }, lead = { GlassGlyph(FILTER_ICON) }, end = { MetaChevron() }, onClick = { dialog = FilterDialog.Rename })
+            KitRow(NAME_LABEL, status = name.ifEmpty { "未命名" }, lead = { GlassGlyph(FILTER_ICON) }, end = { MetaChevron() }, onClick = { dialog = FilterDialog.Rename })
         }
         KitBlock("规则", icon = FILTER_ICON, count = rules.size, action = "添加", onAction = { rules.add(RuleDraft()); dialog = FilterDialog.Rule(rules.lastIndex) }) {
             if (rules.isEmpty()) KitQuiet("还没有规则, 什么都不过滤", icon = FILTER_ICON)
             rules.forEachIndexed { i, r ->
-                MetaRow(
+                KitRow(
                     "${i + 1} · ${actionLabel(r.action)}", r.summary(), status = if (r.problem() != null) "没填完" else "",
                     statusColor = Aioa.colors.warning, end = { MetaChevron() }, onClick = { dialog = FilterDialog.Rule(i) },
                 )
@@ -95,7 +94,7 @@ fun CtxFilterEditor(
         }
         Preview(draft, rooms)
         if (filter != null) KitBlock(null) {
-            MetaRow("删除过滤器", titleColor = Aioa.colors.danger, lead = { GlassGlyph("trash-2", Aioa.colors.danger) }, onClick = { dialog = FilterDialog.Delete })
+            KitRow("删除过滤器", titleColor = Aioa.colors.danger, lead = { GlassGlyph("trash-2", Aioa.colors.danger) }, onClick = { dialog = FilterDialog.Delete })
         }
     }
     when (val d = dialog) {
@@ -104,10 +103,10 @@ fun CtxFilterEditor(
             RuleSheet(d.index + 1, r, { rules[d.index] = it }, { rules.removeAt(d.index); dialog = null }) { dialog = null }
         }
         FilterDialog.Delete -> filter?.let { f ->
-            ConfirmDialog(
+            KitConfirm(
                 true, "删除过滤器", { api.deleteFilter(f.id).onSuccess { err = null; onSaved() }.getOrThrow() }, { dialog = null },
                 description = if (usedBy > 0) "$usedBy 个令牌在用它, 服务端会拒绝删除。" else "删除 \"${f.name}\"? 不能恢复。",
-                confirmLabel = "删除", tone = ConfirmTone.Destructive,
+                action = "删除", danger = true,
             )
         }
         null -> Unit

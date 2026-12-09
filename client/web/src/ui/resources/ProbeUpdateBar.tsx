@@ -7,7 +7,7 @@ import { ArrowUpCircle, Copy, RotateCw, X } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { reinstallCommand } from "../../core/probes";
 import { finished, isLegacy, isStale, probeUpdates, shareOf, type HostUpd } from "../../core/probe-updates";
-import { copyText } from "../kit/PointMenu";
+import { copyText } from "../kit/KitMenu";
 
 export const useProbeUpdates = () => useSyncExternalStore((fn) => probeUpdates.changed.on(fn), probeUpdates.snapshot);
 

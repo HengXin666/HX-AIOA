@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewModelScope
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Capsule
-import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.CodeBlock
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.HxButton
@@ -37,10 +36,11 @@ import com.hengxin.aioa.kit.KitActions
 import com.hengxin.aioa.kit.KitButton
 import com.hengxin.aioa.kit.KitNotice
 import com.hengxin.aioa.kit.KitPage
+import com.hengxin.aioa.kit.KitSegment
 import com.hengxin.aioa.kit.KitText
 import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.MetaGroup
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRowGroup
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.Spinner
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.proto.AgentFamily
@@ -120,9 +120,9 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     KitPage(step.title, actions = { HxButton(onClick = close, variant = HxButtonVariant.Ghost, icon = "x") }) {
         when (step) {
             Step.PICK -> {
-                MetaGroup {
+                KitRowGroup {
                     FAMILIES.forEach { f ->
-                        MetaRow(
+                        KitRow(
                             f.label, selected = family == f, lead = { GlassGlyph(FAMILY_ICON.getValue(f)) },
                             end = if (family == f) ({ Icon("check", c.accent, 18.dp) }) else null, onClick = { family = f },
                         )
@@ -131,9 +131,7 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
                 KitActions(listOf(KitButton("确定", KitTone.Primary) { done -> step = Step.LINE; done() }))
             }
             Step.LINE -> {
-                if (family == AgentFamily.CLOUD && canPoll) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CloudMode.entries.forEach { m -> Chip(m.tab, mode == m) { mode = m } }
-                }
+                if (family == AgentFamily.CLOUD && canPoll) KitSegment(CloudMode.entries, mode, { it.tab }, { mode = it })
                 if (family == AgentFamily.CLOUD) KitText(kind.line, color = c.textSecondary)
                 val cred = creds[kind]
                 when {

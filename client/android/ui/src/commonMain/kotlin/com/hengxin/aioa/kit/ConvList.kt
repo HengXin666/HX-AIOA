@@ -46,9 +46,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 
-/** 会话头像直径 (仓库 MetaRow 的 40)。 */
+/** 会话头像直径 (仓库 KitRow 的 40)。 */
 val CONV_AVATAR = META_LEAD
-// layout.css: 行圆角 12, 左右外边距 6; 内边距补到 MetaRow 的 16
+// layout.css: 行圆角 12, 左右外边距 6; 内边距补到 KitRow 的 16
 private val ROW_MARGIN = 6.dp
 private val ROW_PAD_H = 10.dp
 private val ROW_PAD_V = 12.dp

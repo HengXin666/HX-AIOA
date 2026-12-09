@@ -73,7 +73,7 @@ class WorkspaceTreeTest {
     fun 页签与筛选在同一行_页签靠左筛选靠右() = runDesktopComposeUiTest(412, 400) {
         setContent {
             AioaTheme(Appearance(dark = true)) {
-                KitTabs(WsTab.entries.map { KitTab(it.name, it.label) }, WsTab.PROJECTS.name, {}, trailing = { LiuliSeg(WsFilter.entries, WsFilter.ALL, { it.label }, {}) }) {}
+                KitTabs(WsTab.entries.map { KitTab(it.name, it.label) }, WsTab.PROJECTS.name, {}, trailing = { KitSegment(WsFilter.entries, WsFilter.ALL, { it.label }, {}) }) {}
             }
         }
         val tab = onNodeWithText("插件").getUnclippedBoundsInRoot()

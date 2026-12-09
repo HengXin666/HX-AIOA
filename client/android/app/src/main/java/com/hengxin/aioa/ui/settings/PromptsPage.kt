@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.KitLoading
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -25,7 +26,6 @@ import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.KitTag
 import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.MetaRow
 import com.hengxin.aioa.kit.PageAction
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.proto.PromptItem
@@ -56,7 +56,7 @@ fun PromptsPage(onBack: (() -> Unit)?) {
         val err = PromptsState.error
         when {
             list == null && err != null -> KitNotice(err, KitTone.Danger, title = "拉不到提示词")
-            list == null -> KitQuiet("加载中", Modifier.padding(horizontal = 16.dp))
+            list == null -> KitLoading(Modifier.padding(horizontal = 16.dp))
             else -> {
                 if (list.stale.isNotEmpty()) KitNotice(
                     list.stale.joinToString("\n") { "${it.id}: ${it.reason}" }, KitTone.Warning,
@@ -78,7 +78,7 @@ fun PromptsPage(onBack: (() -> Unit)?) {
 @Composable
 private fun PromptRow(p: PromptItem, onClick: () -> Unit) {
     val c = Aioa.colors
-    MetaRow(
+    KitRow(
         p.def.title, p.def.reader,
         status = if (p.override != null) TXT_CHANGED else "",
         statusColor = c.warning,
