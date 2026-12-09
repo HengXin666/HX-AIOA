@@ -1,18 +1,18 @@
 import { MENTION_AGENT_PREFIX } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
 import { AtSign, Copy, MessageCircle, PenLine, Settings2 } from "lucide-react";
 import { PATH_DMS, type DmCreated } from "@hx-aioa/protocol";
 import { api } from "../../core/auth";
 import { nav } from "../../app/router";
-import { useState, type MouseEvent } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { groupOf, type Message } from "../../core/chats";
 import { chats } from "../../core/chats";
 import { composeBus } from "../../core/compose-bus";
 import { agentBus } from "../../core/agent-bus";
 import { KitAvatar, KitEntityHead } from "../kit";
+import { useKitMenu, type KitMenuItem } from "../kit/KitMenu";
 import { CHAT_AVATAR_PX } from "../chat-view/model";
 import { AgentFace } from "./AgentFace";
 import { agentStatus } from "./agent-status";
@@ -57,7 +57,7 @@ function whoOf(m: Message, mine: boolean): Who {
  */
 export function SenderAvatar({ m, mine, name }: { m: Message; mine: boolean; name: string }) {
   useFaces();
-  const [menu, setMenu] = useState(false);
+  const menu = useKitMenu();
   const [editing, setEditing] = useState(false);
   // 主人改系统发送者与云 Agent 的名字与头像 (对照安卓 ChatProfile "名字与头像")
   const canEdit = useUser()?.role === "owner" && Boolean(faces.sender(m.source.id));
@@ -75,45 +75,22 @@ export function SenderAvatar({ m, mine, name }: { m: Message; mine: boolean; nam
     ) : (
       <KitAvatar face={{ kind: "other", photo: faces.sender(m.source.id)?.avatar }} name={name} size={CHAT_AVATAR_PX} />
     );
-  const onContext = (e: MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setMenu(true);
-  };
+  const agentSettings = () => who.agentKey && agentBus.emit({ channel: ch, keyId: who.agentKey });
+  // 头像自己的菜单 (context-menu.md): 右键在指针处, 不会被当成右键消息
+  const items = (): KitMenuItem[] => [
+    { label: `@${name}`, icon: AtSign, hidden: !who.mention || mine, onSelect: at },
+    { label: "私聊", icon: MessageCircle, hidden: !dm, onSelect: () => dm?.() },
+    { label: "复制名字", icon: Copy, onSelect: copy },
+    { label: "Agent 设置", icon: Settings2, hidden: who.kind !== "agent", onSelect: agentSettings },
+  ];
   return (
     <Popover>
-      <DropdownMenu open={menu} onOpenChange={setMenu}>
-        <PopoverTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <button type="button" aria-label={`${name} 的资料`} onContextMenu={onContext} onPointerDown={(e) => e.button === 0 && e.preventDefault()} className="rounded-full transition-transform hover:scale-105 active:scale-95 focus-visible:ring-2 focus-visible:ring-ring">
-              {face0}
-            </button>
-          </DropdownMenuTrigger>
-        </PopoverTrigger>
-        <DropdownMenuContent align={mine ? "end" : "start"}>
-          {who.mention && !mine && (
-            <DropdownMenuItem onSelect={at}>
-              <AtSign />@{name}
-            </DropdownMenuItem>
-          )}
-          {dm && (
-            <DropdownMenuItem onSelect={dm}>
-              <MessageCircle />
-              私聊
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuItem onSelect={copy}>
-            <Copy />
-            复制名字
-          </DropdownMenuItem>
-          {who.kind === "agent" && (
-            <DropdownMenuItem onSelect={() => who.agentKey && agentBus.emit({ channel: ch, keyId: who.agentKey })}>
-              <Settings2 />
-              Agent 设置
-            </DropdownMenuItem>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <PopoverTrigger asChild>
+        <button type="button" aria-label={`${name} 的资料`} onContextMenu={menu.open(items)} className="rounded-full transition-transform hover:scale-105 active:scale-95 focus-visible:ring-2 focus-visible:ring-ring">
+          {face0}
+        </button>
+      </PopoverTrigger>
+      {menu.node}
       <PopoverContent align={mine ? "end" : "start"} side="right" className="aioa-fade w-80 p-0">
         <div className="border-b border-border p-4">
           <KitEntityHead avatar={face0} name={name} sub={who.sub} />
@@ -133,7 +110,7 @@ export function SenderAvatar({ m, mine, name }: { m: Message; mine: boolean; nam
             </Button>
           )}
           {who.kind === "agent" && (
-            <Button size="sm" variant="outline" className="flex-1" onClick={() => who.agentKey && agentBus.emit({ channel: ch, keyId: who.agentKey })}>
+            <Button size="sm" variant="outline" className="flex-1" onClick={agentSettings}>
               <Settings2 />
               Agent 设置
             </Button>

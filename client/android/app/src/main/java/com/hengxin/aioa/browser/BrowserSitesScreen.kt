@@ -1,8 +1,8 @@
 package com.hengxin.aioa.browser
 
+import com.hengxin.aioa.kit.KitMenuItem
+import com.hengxin.aioa.kit.KitMenuBox
 import com.hengxin.aioa.kit.KitConfirm
-import com.hengxin.aioa.kit.GlassMenuItem
-import com.hengxin.aioa.kit.GlassMenu
 import com.hengxin.aioa.kit.Capsule
 import android.content.Context
 import android.graphics.BitmapFactory
@@ -117,7 +117,6 @@ private fun SiteSection(title: String, list: List<SiteRecord>, now: Long, act: S
 @Composable
 private fun SiteRow(r: SiteRecord, now: Long, act: SiteRowActions) {
     val c = Aioa.colors
-    var menu by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().clickable { act.open(r) }.heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -129,13 +128,10 @@ private fun SiteRow(r: SiteRecord, now: Long, act: SiteRowActions) {
             val title = r.title.takeIf { it.isNotBlank() }?.let { "$it · " }.orEmpty()
             Text("$title${SiteRules.ago(r.last, now)} · ${r.cookies} 个 Cookie", c.textSecondary, SUB_SP)
         }
-        Box {
-            Box(Modifier.size(40.dp).clip(CircleShape).clickable { menu = true }, contentAlignment = Alignment.Center) {
+        // 危险项在最后 (context-menu.md 第 2 节)
+        KitMenuBox({ listOf(KitMenuItem("忘记记录", onClick = { act.forget(r) }), KitMenuItem(LOGOUT, danger = true, onClick = { act.logout(r) })) }, alignEnd = true) { open ->
+            Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClick = open), contentAlignment = Alignment.Center) {
                 Icon("ellipsis", c.textSecondary, 18.dp)
-            }
-            GlassMenu(menu, { menu = false }, alignEnd = true) {
-                GlassMenuItem(LOGOUT, { menu = false; act.logout(r) }, danger = true)
-                GlassMenuItem("忘记记录", { menu = false; act.forget(r) })
             }
         }
     }

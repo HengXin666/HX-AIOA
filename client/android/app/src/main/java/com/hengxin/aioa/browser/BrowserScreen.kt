@@ -1,9 +1,9 @@
 package com.hengxin.aioa.browser
 
+import com.hengxin.aioa.kit.KitMenuItem
+import com.hengxin.aioa.kit.KitMenuBox
 import com.hengxin.aioa.kit.OverlayTier
 import com.hengxin.aioa.kit.liuli
-import com.hengxin.aioa.kit.GlassMenuItem
-import com.hengxin.aioa.kit.GlassMenu
 import com.hengxin.aioa.kit.page
 import android.net.Uri
 import android.view.ViewGroup
@@ -65,7 +65,6 @@ private const val ADDRESS_SP = 14
 private const val HINT_SP = 12
 private const val PROGRESS_MAX = 100f
 private const val MENU_SP = 15
-private val MENU_ICON = 18.dp
 private val BAR_ICON = 20.dp
 
 @Composable
@@ -138,26 +137,14 @@ private fun BottomBar(web: WebView, page: PageState, actions: BrowserActions) {
             Icon(if (page.proxied) "globe" else "shield-off", c.textSecondary, 14.dp)
             Text(status(page), c.textSecondary, HINT_SP, Modifier.padding(start = 4.dp))
         }
-        Box {
-            var menu by remember { mutableStateOf(false) }
-            BarIcon("ellipsis", c.text) { menu = true }
-            GlassMenu(menu, { menu = false }, alignEnd = true) {
-                val item: @Composable (String, String, () -> Unit) -> Unit = { label, icon, run ->
-                    GlassMenuItem(label, { menu = false; run() }, icon)
-                }
-                item("复制链接", "copy", actions.copy)
-                item("用其他应用打开", "external-link", actions.external)
-                if (actions.darkSupported && page.url.isNotEmpty()) {
-                    GlassMenuItem(
-                        "此站强制深色",
-                        { menu = false; actions.forceDark() },
-                        "moon",
-                        trailing = { Icon(if (page.forceDark) "square-check" else "square", if (page.forceDark) c.accent else c.textSecondary, MENU_ICON) },
-                    )
-                }
-                item(SITES_TITLE, "key-round", actions.sites)
-            }
-        }
+        KitMenuBox({
+            listOf(
+                KitMenuItem("复制链接", "copy", onClick = actions.copy),
+                KitMenuItem("用其他应用打开", "external-link", onClick = actions.external),
+                KitMenuItem("此站强制深色", "moon", hidden = !(actions.darkSupported && page.url.isNotEmpty()), checked = page.forceDark, onClick = actions.forceDark),
+                KitMenuItem(SITES_TITLE, "key-round", onClick = actions.sites),
+            )
+        }, alignEnd = true) { open -> BarIcon("ellipsis", c.text, open) }
     }
 }
 
