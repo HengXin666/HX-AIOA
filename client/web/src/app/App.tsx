@@ -1,6 +1,6 @@
 import { useTheme } from "@hx/ui/theme";
 import { Spin } from "@hx/ui/ui/spin";
-import { Toaster } from "@hx/ui/ui/sonner";
+import { KitToaster } from "../ui/kit/feedback";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { hasRefresh, refresh } from "../core/auth";
 import { chats } from "../core/chats";
@@ -98,7 +98,7 @@ export function App() {
       )}
       {user && !termOnly && <PluginExtHost />}
       {user && !termOnly && <ShareSheetHost />}
-      <Toaster />
+      <KitToaster />
     </KitImagePicker>
   );
 }

@@ -1,5 +1,5 @@
 import { SidebarInset, SidebarProvider } from "@hx/ui/ui/sidebar";
-import { Toaster } from "@hx/ui/ui/sonner";
+import { KitToaster } from "../ui/kit/feedback";
 import { useLayout } from "../app/hooks";
 import { SHELL_INSET } from "../core/constants";
 import { useLoc } from "../app/router";
@@ -31,13 +31,13 @@ export default function DevHarness() {
   if (layout === "narrow")
     return (
       <SidebarProvider className="h-full min-h-0 bg-background">
-        <Toaster />
+        <KitToaster />
         {page}
       </SidebarProvider>
     );
   return (
     <SidebarProvider defaultOpen={layout === "wide"} className="h-full min-h-0">
-      <Toaster />
+      <KitToaster />
       <AppSidebar area="agent" />
       <SidebarInset className={`min-h-0 min-w-0 overflow-hidden ${SHELL_INSET}`}>
         <TopBar area="agent" onSearch={() => undefined} />

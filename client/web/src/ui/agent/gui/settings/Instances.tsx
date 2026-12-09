@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@hx/ui/ui/textarea";
 import { AG_INSTANCE_KINDS } from "@hx-aioa/protocol";
 import { useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../../kit/feedback";
 import { conn } from "../../../../agentgui/conns";
 import type { Instance } from "../../../../agentgui/types";
 import { KitConfirm } from "../../../kit";
@@ -38,12 +38,12 @@ export function Instances({ host, list }: { host: string; list: Instance[] }) {
         c.setInstances(l);
         setEdit(null);
       })
-      .catch((e: Error) => toast.error(e.message));
+      .catch((e: Error) => kitToast.error(e.message));
   const del = (id: string) =>
     void c
       .hx<Instance[]>("instances/delete", { id })
       .then((l) => c.setInstances(l))
-      .catch((e: Error) => toast.error(e.message));
+      .catch((e: Error) => kitToast.error(e.message));
   return (
     <Section title="Agent 实例" sub="ACP 启动命令 + 参数 + 环境变量; 同一种 Agent 可建多个实例" action={<ClientGuide />}>
       {list.map((it) => (

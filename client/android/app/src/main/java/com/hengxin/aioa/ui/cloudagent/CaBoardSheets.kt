@@ -2,10 +2,9 @@ package com.hengxin.aioa.ui.cloudagent
 
 import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.KitNameDialog
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.kitToast
 import android.content.Context
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalClipboardManager
 import com.hengxin.aioa.ui.chat.ActionSheet
 import com.hengxin.aioa.ui.chat.SheetAction
 import com.hengxin.aioa.ui.copyTo
@@ -22,7 +21,7 @@ internal sealed interface BoardSheet {
     data object AddGroup : BoardSheet
 }
 
-internal fun toastOf(context: Context, msg: String?) = Capsule.show(msg ?: "操作失败")
+internal fun toastOf(context: Context, msg: String?) = kitToast(msg ?: "操作失败")
 
 internal fun accountKey(a: CaAccount) = "a:${a.id}"
 internal fun groupKey(g: CaGroup) = "g:${g.id}"
@@ -49,17 +48,16 @@ internal class BoardActions(
     }
     fun refreshQuota(a: CaAccount) {
         scope.launch { queue.fetchOne(a.id) }
-        Capsule.show("正在刷新 ${a.label} 的额度")
+        kitToast("正在刷新 ${a.label} 的额度")
     }
     fun rotate(a: CaAccount) {
-        Capsule.show("正在为 ${a.label} 探测可用节点")
-        scope.launch { Capsule.show(rotateIp(api, gw, a.id).second) }
+        kitToast("正在为 ${a.label} 探测可用节点")
+        scope.launch { kitToast(rotateIp(api, gw, a.id).second) }
     }
 }
 
 @Composable
 internal fun BoardSheets(s: BoardSheet, list: CaAccountList?, act: BoardActions, close: () -> Unit) {
-    val clip = LocalClipboardManager.current
     val groups = list?.groups.orEmpty()
     when (s) {
         is BoardSheet.Account -> {
@@ -68,7 +66,7 @@ internal fun BoardSheets(s: BoardSheet, list: CaAccountList?, act: BoardActions,
                 add(SheetAction("pencil", "改名", a.name) { close(); act.editName(accountKey(a)) })
                 add(SheetAction("folder", "移到分组", groups.firstOrNull { it.id == a.groupId }?.name.orEmpty()) { act.open(BoardSheet.Move(a)) })
                 add(SheetAction("pin", if (a.pinned) "取消置顶" else "置顶") { close(); act.fire { act.api.patchAccount(act.gw, a.id, pinned = !a.pinned) } })
-                if (a.email.isNotEmpty()) add(SheetAction("copy", "复制邮箱", a.email) { close(); copyTo(act.context, clip, a.email, "邮箱") })
+                if (a.email.isNotEmpty()) add(SheetAction("copy", "复制邮箱", a.email) { close(); copyTo(act.context, a.email, "邮箱") })
                 add(SheetAction("refresh-cw", "刷新额度") { close(); act.refreshQuota(a) })
                 add(SheetAction("repeat", "随机换一个可用 IP", "经该账号的代理探测后切换") { close(); act.rotate(a) })
             }, close)

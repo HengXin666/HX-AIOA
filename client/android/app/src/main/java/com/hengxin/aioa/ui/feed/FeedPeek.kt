@@ -1,12 +1,10 @@
 package com.hengxin.aioa.ui.feed
 
+import com.hengxin.aioa.ui.clipCopy
 import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.Text as KText
 import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.Capsule
 import com.hengxin.aioa.kit.Sheet
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
 import androidx.compose.foundation.clickable
@@ -147,7 +145,5 @@ private fun SquareButton(icon: String, tint: androidx.compose.ui.graphics.Color,
 }
 
 private fun copyLink(context: Context, url: String) {
-    val cm = context.getSystemService(ClipboardManager::class.java) ?: return
-    cm.setPrimaryClip(ClipData.newPlainText("链接", url))
-    Capsule.show("已复制链接")
+    clipCopy(context, url, "已复制链接")
 }

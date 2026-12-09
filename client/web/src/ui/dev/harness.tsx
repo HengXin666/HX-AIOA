@@ -1,6 +1,6 @@
 import type { UserPublic } from "@hx-aioa/protocol";
 import { useTheme, type ThemeMode } from "@hx/ui/theme";
-import { Toaster } from "@hx/ui/ui/sonner";
+import { KitToaster } from "../kit/feedback";
 import { lazy, Suspense, useEffect, useMemo, type ComponentType } from "react";
 import { refresh } from "../../core/auth";
 import { STORAGE_REFRESH } from "../../core/constants";
@@ -76,7 +76,7 @@ export default function Harness() {
           ))}
         </div>
       )}
-      <Toaster />
+      <KitToaster />
     </KitImagePicker>
   );
 }

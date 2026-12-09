@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.hxoa
 
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.kitToast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -47,8 +47,8 @@ internal fun HomePickRow(api: HxoaApi, conn: String, ws: HxoaWs, all: List<HxoaW
         busy = true
         scope.launch {
             runCatching { api.patchWorkspace(conn, ws.id, JSONObject().put("home", home)) }
-                .onSuccess { Capsule.show(if (home.isEmpty()) "已取消关联" else "已关联 home 库"); onChanged() }
-                .onFailure { Capsule.show(it.message ?: "失败") }
+                .onSuccess { kitToast(if (home.isEmpty()) "已取消关联" else "已关联 home 库"); onChanged() }
+                .onFailure { kitToast(it.message ?: "失败") }
             busy = false
         }
     }

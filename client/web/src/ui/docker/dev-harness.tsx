@@ -1,5 +1,5 @@
 import type { DkComposeFile, DkContainer, DkInspect } from "@hx-aioa/protocol";
-import { Toaster } from "@hx/ui/ui/sonner";
+import { KitToaster } from "../kit/feedback";
 import { TooltipProvider } from "@hx/ui/ui/tooltip";
 import { useLayout } from "../../app/hooks";
 import type { DkList } from "../../term/docker";
@@ -107,7 +107,7 @@ export default function DockerHarness() {
           <DockerPage narrow={narrow} />
         </div>
       </DkSourceCtx.Provider>
-      <Toaster />
+      <KitToaster />
     </TooltipProvider>
   );
 }

@@ -1,6 +1,6 @@
 import { DM_PROJECT_ID, parseProjectStars, type ProjectsFrame, type ProjectsView } from "@hx-aioa/protocol";
 import { useSyncExternalStore } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../ui/kit/feedback";
 import { api, currentUser } from "./auth";
 import { cacheGet, cachePut } from "./cache";
 import { Emitter } from "./emitter";
@@ -58,7 +58,7 @@ class ProjectsStore {
   /** 星标只收项目; 整份覆盖, 本地先改, 失败回滚。 */
   async setStarred(projectIds: readonly string[]): Promise<void> {
     const next = parseProjectStars(projectIds.map((id) => ({ k: "project", id })));
-    if (typeof next === "string") return void toast.error(next);
+    if (typeof next === "string") return void kitToast.error(next);
     const prev = this.snap.view;
     this.publish({ ...prev, stars: next }, this.snap.loaded);
     try {
@@ -68,7 +68,7 @@ class ProjectsStore {
       this.save();
     } catch (e) {
       this.publish({ ...this.snap.view, stars: prev.stars }, this.snap.loaded);
-      toast.error(e instanceof Error ? e.message : String(e));
+      kitToast.error(e instanceof Error ? e.message : String(e));
     }
   }
 

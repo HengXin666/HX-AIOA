@@ -8,7 +8,7 @@ import { Gauge, Sparkline } from "@hx/ui/data";
 import { Button } from "@hx/ui/ui/button";
 import { ExternalLink } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { link } from "../../app/router";
 import { pressButton } from "../../core/spaces";
 import { TodoCompact } from "../todo/TodoCompact";
@@ -275,7 +275,7 @@ function Press({ space, item }: { space: SpaceWithState; item: Item }) {
   const label = str(item, "label") ?? item.title ?? a.command;
   const send = (danger: boolean) => {
     if (pressButton(space.id, item.id, a.command, danger))
-      toast.success(`已发给 ${a.agent}`);
+      kitToast.success(`已发给 ${a.agent}`);
   };
   return (
     <>

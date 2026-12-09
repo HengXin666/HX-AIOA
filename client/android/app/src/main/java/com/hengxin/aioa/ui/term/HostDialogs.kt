@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.term
 
+import com.hengxin.aioa.kit.rememberKitCopy
 import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.Field
 import android.content.Context
@@ -24,9 +25,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -54,7 +53,7 @@ private suspend fun post(context: Context, path: String, body: JSONObject): ApiR
 fun AddHostDialog(onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val clipboard = LocalClipboardManager.current
+    val copy = rememberKitCopy()
     var name by remember { mutableStateOf("") }
     var shell by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -85,7 +84,7 @@ fun AddHostDialog(onClose: () -> Unit) {
         confirmButton = {
             val cmd = command
             if (cmd != null) {
-                TextButton({ clipboard.setText(AnnotatedString(cmd)) }) { Text("复制命令") }
+                TextButton({ copy(cmd) }) { Text("复制命令") }
             } else {
                 TextButton(
                     {

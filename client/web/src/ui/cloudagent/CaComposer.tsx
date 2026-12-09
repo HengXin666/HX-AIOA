@@ -1,6 +1,6 @@
 import { Button } from "@hx/ui/ui/button";
 import { Paperclip, Square } from "lucide-react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { ChatInput, useDraft } from "../chat-view";
 import { quoteLabel, type CaQuote } from "./chatRows";
 import { TXT_CA_NO_UPLOAD, TXT_CA_STOPPING, TXT_CA_WAITING } from "./constants";
@@ -54,7 +54,7 @@ export function CaComposer({ draftKey, agent, session, reply, onClearReply, busy
           </Button>
         ) : undefined
       }
-      extras={[{ id: "attach", label: "上传附件", icon: <Paperclip />, run: () => toast(TXT_CA_NO_UPLOAD) }]}
+      extras={[{ id: "attach", label: "上传附件", icon: <Paperclip />, run: () => kitToast(TXT_CA_NO_UPLOAD) }]}
       toolbar={<HxoaLink agent={agent} onPrompt={(p) => setDraft(draft ? `${draft}\n\n${p}` : p)} />}
     />
   );

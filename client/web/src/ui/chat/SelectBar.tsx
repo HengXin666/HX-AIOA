@@ -1,7 +1,7 @@
 import { Button } from "@hx/ui/ui/button";
 import { Forward, Layers, Star, Trash2, X } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import type { Message } from "../../core/chats";
 import { favorite, removeMessages } from "../../core/msg-actions";
 import type { ForwardMode } from "./ForwardDialog";
@@ -16,8 +16,8 @@ export function SelectBar({ channel, items, can, onForward, onDone }: Props) {
   const none = items.length === 0;
   const starAll = async () => {
     const failed = (await Promise.allSettled(items.map((m) => favorite(m.seq)))).filter((r) => r.status === "rejected").length;
-    if (failed) toast.error(`${failed} 条没有成功`);
-    else toast.success("已收藏");
+    if (failed) kitToast.error(`${failed} 条没有成功`);
+    else kitToast.success("已收藏");
     onDone();
   };
 
@@ -49,8 +49,8 @@ export function SelectBar({ channel, items, can, onForward, onDone }: Props) {
 export function DeleteConfirm({ channel, items, kind, trigger, open, onDone }: { channel: string; items: Message[]; kind: DeleteKind; trigger?: ReactElement; open?: boolean; onDone: () => void }) {
   const confirm = async () => {
     const failed = await removeMessages(channel, items, kind);
-    if (failed) toast.error(`${failed} 条没有删掉`);
-    else toast.success(kind === "local" ? "已从本机删除" : "已删除");
+    if (failed) kitToast.error(`${failed} 条没有删掉`);
+    else kitToast.success(kind === "local" ? "已从本机删除" : "已删除");
     onDone();
   };
   return (

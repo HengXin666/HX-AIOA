@@ -4,12 +4,12 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@hx/ui/ui/input";
 import { Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { listUsers } from "../../core/account";
 import { dropGrant, listGrants, putGrant, type GrantRow } from "../../core/drive";
 import { KitLoading, KitSegment } from "../kit";
 
-const err = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
+const err = (e: unknown) => kitToast.error(e instanceof Error ? e.message : String(e));
 
 /**
  * 网盘授权 (#188, 只主人): 把网盘里的一个文件夹给某个成员, 只读或可写; 成员在 资源 → 网盘 里只看得到这个文件夹。
@@ -54,7 +54,7 @@ export function DriveGrants({ here, onClose }: { here: string; onClose: () => vo
                     size="sm"
                     onClick={() =>
                       void putGrant(u.id, r.path, r.mode).then(() => {
-                        toast.success(`已授权给 ${u.display || u.name}`);
+                        kitToast.success(`已授权给 ${u.display || u.name}`);
                         void reload();
                       }, err)
                     }
@@ -62,7 +62,7 @@ export function DriveGrants({ here, onClose }: { here: string; onClose: () => vo
                     {g ? "更新" : "授权"}
                   </Button>
                   {g && (
-                    <Button size="icon-sm" variant="ghost" aria-label="收回" title="收回" onClick={() => void dropGrant(u.id).then(() => (toast.success("已收回"), void reload()), err)}>
+                    <Button size="icon-sm" variant="ghost" aria-label="收回" title="收回" onClick={() => void dropGrant(u.id).then(() => (kitToast.success("已收回"), void reload()), err)}>
                       <Trash2 />
                     </Button>
                   )}

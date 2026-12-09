@@ -1,9 +1,7 @@
 package com.hengxin.aioa.ui.chat
 
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.ui.clipCopy
 import com.hengxin.aioa.kit.Sheet
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -83,7 +81,5 @@ fun VendorList(list: List<MailFacet>, pick: (String) -> Unit) {
 }
 
 fun copyCode(context: Context, code: String) {
-    val cm = context.getSystemService(ClipboardManager::class.java) ?: return
-    cm.setPrimaryClip(ClipData.newPlainText("验证码", code))
-    Capsule.show("已复制 $code")
+    clipCopy(context, code, "已复制 $code")
 }

@@ -3,7 +3,7 @@ import { Button } from "@hx/ui/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Ellipsis, MessageCircle, ShieldCheck, ShieldOff, UserMinus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../kit/feedback";
 import { useUser } from "../../../app/hooks";
 import { api, fill } from "../../../core/auth";
 import { TXT_LOAD_MORE } from "../../../core/constants";
@@ -58,8 +58,8 @@ function MemberMenu({ channel, m, name, who, ms }: { channel: string; m: RoomMem
   const url = fill(PATH_CHAT_MEMBER, channel, m.id);
   const setRole = (role: "admin" | "member") =>
     void api(url, { method: "PATCH", body: JSON.stringify({ role }) }).then(
-      () => (toast.success(role === "admin" ? `已把 ${name} 设为管理员` : `已取消 ${name} 的管理员`), ms.reload()),
-      (e: Error) => toast.error(e.message),
+      () => (kitToast.success(role === "admin" ? `已把 ${name} 设为管理员` : `已取消 ${name} 的管理员`), ms.reload()),
+      (e: Error) => kitToast.error(e.message),
     );
   return (
     <>
@@ -97,7 +97,7 @@ function MemberMenu({ channel, m, name, who, ms }: { channel: string; m: RoomMem
         description="移出后对方看不到这个群的消息, 需要重新邀请才能回来。"
         action="移出"
         danger
-        onConfirm={() => api(url, { method: "DELETE" }).then(() => (toast.success(`已移出 ${name}`), ms.reload()))}
+        onConfirm={() => api(url, { method: "DELETE" }).then(() => (kitToast.success(`已移出 ${name}`), ms.reload()))}
       />
     </>
   );

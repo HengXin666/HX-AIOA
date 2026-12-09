@@ -1,7 +1,7 @@
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@hx/ui/ui/command";
 import { LayoutGrid, Zap } from "lucide-react";
 import { useMemo, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "./kit/feedback";
 import { useChats, useUser } from "../app/hooks";
 import { href, link } from "../app/router";
 import { chats, titleOf } from "../core/chats";
@@ -30,8 +30,8 @@ export default function CommandPalette({ open, onOpenChange }: { open: boolean; 
   const exec = (c: ContribItem) => {
     onOpenChange(false);
     runCommand(c).then(
-      (msg) => toast.success(`${c.title}: ${msg}`),
-      (e: unknown) => toast.error(`${c.title} 失败: ${e instanceof Error ? e.message : String(e)}`),
+      (msg) => kitToast.success(`${c.title}: ${msg}`),
+      (e: unknown) => kitToast.error(`${c.title} 失败: ${e instanceof Error ? e.message : String(e)}`),
     );
   };
   const go = (to: string) => {

@@ -4,7 +4,7 @@ import { ArrowLeft, Bot, ChevronRight, CircleDot, ExternalLink, Hourglass, Messa
 import { AnimatePresence, m } from "motion/react";
 import { spring } from "@hx/ui/motion";
 import { useState, type ReactNode } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../../kit/feedback";
 import { isLive, ms, progress, resultText, STEP_ZH, stepRows, took, TRIGGER_ZH, type WfRow, type WfRun, type WfStepKind } from "../../../../agentgui/workflow";
 import { ago, basename, sessionLink } from "../parts";
 import { ProgressRing, RunPill, StepNode, STEP_STATE_ZH, type StepState } from "./WfGlyph";
@@ -28,7 +28,7 @@ export function RunDetail({ host, run, err, onRetry, act, onBack }: { host: stri
     try {
       await act(m, { runId: run.runId, ...p });
     } catch (e) {
-      toast.error(`${what}失败: ${(e as Error).message}`);
+      kitToast.error(`${what}失败: ${(e as Error).message}`);
     } finally {
       setBusy("");
     }

@@ -1,10 +1,9 @@
 package com.hengxin.aioa.ui.bus
 
+import com.hengxin.aioa.kit.rememberKitCopy
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.RevealAction
@@ -97,8 +96,8 @@ internal fun runDomainAct(model: ChatModel, project: String, d: DomainView, chat
 
 @Composable
 internal fun copier(model: ChatModel): (String) -> Unit {
-    val clip = LocalClipboardManager.current
-    return { clip.setText(AnnotatedString(it)); model.groups.directory.error = null }
+    val copy = rememberKitCopy()
+    return { copy(it); model.groups.directory.error = null }
 }
 
 /** 左滑按钮的颜色: 危险项 danger, 免打扰 warning, 其余主色。 */

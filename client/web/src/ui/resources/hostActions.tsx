@@ -1,7 +1,7 @@
 import { PROBE_VERSION, type HostCard } from "@hx-aioa/protocol";
 import { RefreshCw, RefreshCwOff, SquareTerminal, Terminal, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { useUser } from "../../app/hooks";
 import { nav } from "../../app/router";
 import { probeUpdates } from "../../core/probe-updates";
@@ -35,8 +35,8 @@ export function useHostActions(onDeleted?: () => void) {
         hidden: legacy,
         onSelect: () =>
           void setProbeAuto(h.subject, !h.auto).then(
-            (r) => toast.success(r.auto ? (r.sent ? `已开启自动更新, 正在更新到 v${PROBE_VERSION}` : "已开启自动更新") : "已关闭自动更新"),
-            (e: Error) => toast.error(e.message),
+            (r) => kitToast.success(r.auto ? (r.sent ? `已开启自动更新, 正在更新到 v${PROBE_VERSION}` : "已开启自动更新") : "已关闭自动更新"),
+            (e: Error) => kitToast.error(e.message),
           ),
       },
       {
@@ -45,7 +45,7 @@ export function useHostActions(onDeleted?: () => void) {
         hidden: !legacy,
         onSelect: () => {
           copyText(reinstallCommand(), "更新命令");
-          toast.info("旧探针不认远程更新: 在那台机器上用安装时的同一用户跑一次, 之后就能在这里点更新");
+          kitToast.info("旧探针不认远程更新: 在那台机器上用安装时的同一用户跑一次, 之后就能在这里点更新");
         },
       },
       { label: "删除主机", icon: Trash2, danger: true, onSelect: () => setDrop(h) },
@@ -62,7 +62,7 @@ export function useHostActions(onDeleted?: () => void) {
       onConfirm={async () => {
         if (!drop) return;
         await deleteProbe(drop.subject);
-        toast.success("主机已删除");
+        kitToast.success("主机已删除");
         setDrop(null);
         onDeleted?.();
       }}

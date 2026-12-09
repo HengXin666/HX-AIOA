@@ -51,7 +51,7 @@ fun SpaceManageSheet(s: SpacesState, unread: Int, close: () -> Unit) {
         when {
             // 取消自动补位的也记成用户明确不要它置顶, 不然空位马上又被它补上
             t.pinned -> s.setPinned(t.id, false)
-            firm >= MAX_PINNED -> com.hengxin.aioa.kit.Capsule.show("顶部标签最多置顶 $MAX_PINNED 个, 先取消一个")
+            firm >= MAX_PINNED -> com.hengxin.aioa.kit.kitToast("顶部标签最多置顶 $MAX_PINNED 个, 先取消一个")
             else -> s.setPinned(t.id, true)
         }
     }

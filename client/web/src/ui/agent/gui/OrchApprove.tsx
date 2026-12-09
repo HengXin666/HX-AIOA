@@ -1,7 +1,7 @@
 import { Button } from "@hx/ui/ui/button";
 import { ChevronRight, ShieldAlert } from "lucide-react";
 import { useMemo } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../kit/feedback";
 import { KIND_LABEL, OPT_ALLOW_ALWAYS, OPT_ALLOW_ONCE, OPT_REJECT_ONCE, TXT_ALLOW_ALWAYS, TXT_ALLOW_ONCE, TXT_REJECT, TXT_SEND_FAIL } from "../../../agentgui/constants";
 import { useAgHub, useAttach, useConn, useSession } from "../../../agentgui/hooks";
 import { agHub, cardKey } from "../../../agentgui/hub";
@@ -31,7 +31,7 @@ function ChildApproval({ kid }: { kid: OrchChild }) {
   const busy = Boolean(s.answering[card.rid] || hub.answering[cardKey(card)]);
   const answer = (cd: Card, option: string | null) => {
     const ok = c.state === "ready" && s.perms.some((p) => p.rid === cd.rid) ? c.c.perm(kid.id, cd.rid, option) : agHub.answer(cd, option);
-    if (!ok) toast.error(TXT_SEND_FAIL);
+    if (!ok) kitToast.error(TXT_SEND_FAIL);
   };
   const once = optionOf(card, OPT_ALLOW_ONCE);
   const always = optionOf(card, OPT_ALLOW_ALWAYS);

@@ -1,6 +1,6 @@
 import { QUERY_BEFORE, QUERY_LIMIT, QUERY_UNREAD_AFTER, type ProjectsView, type TaskSnapshot } from "@hx-aioa/protocol";
 import { useTheme } from "@hx/ui/theme";
-import { Toaster } from "@hx/ui/ui/sonner";
+import { KitToaster } from "../kit/feedback";
 import { TooltipProvider } from "@hx/ui/ui/tooltip";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { refresh } from "../../core/auth";
@@ -251,7 +251,7 @@ export default function ChatHarness() {
           <CommandPalette open onOpenChange={() => undefined} />
         </Suspense>
       )}
-      <Toaster />
+      <KitToaster />
     </div>
     </KitImagePicker>
     </TooltipProvider>

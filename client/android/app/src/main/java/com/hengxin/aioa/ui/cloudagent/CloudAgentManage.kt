@@ -6,7 +6,7 @@ import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.CardState
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.StateBody
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.kitToast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,7 +54,7 @@ internal fun GatewaysDialog(api: CloudAgentApi, onDismiss: () -> Unit, onChanged
     var adding by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<CaGateway?>(null) }
     var dropping by remember { mutableStateOf<CaGateway?>(null) }
-    val toast = { t: String -> Capsule.show(t) }
+    val toast = { t: String -> kitToast(t) }
     suspend fun load() { list = runCatching { api.gateways(health = true) }.onFailure { toast(it.message ?: "加载失败") }.getOrDefault(emptyList()) }
     fun changed() { scope.launch { load() }; onChanged() }
     LaunchedEffect(Unit) { load() }
@@ -118,7 +118,7 @@ private fun AddForm(api: CloudAgentApi, onCancel: () -> Unit, onDone: () -> Unit
                 scope.launch {
                     runCatching { api.add(name.trim(), base.trim(), token.trim()) }
                         .onSuccess { onDone() }
-                        .onFailure { Capsule.show(it.message ?: "接入失败") }
+                        .onFailure { kitToast(it.message ?: "接入失败") }
                     busy = false
                 }
             }, size = HxButtonSize.Sm, enabled = !busy && name.isNotBlank() && base.length > "https://".length && token.isNotBlank())

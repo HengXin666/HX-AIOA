@@ -1,6 +1,5 @@
 import { AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, type AgentJoinedFrame, type AgentKind, type CloudMode, type OnboardResult } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { CopyField } from "@hx/ui/ui/copy-field";
 import { Spin } from "@hx/ui/ui/spin";
 import { CircleCheck, Cloud, Laptop, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -10,6 +9,7 @@ import { link } from "../../../core/link";
 import { oneTime } from "../../../core/onboard-cache";
 import { KitNotice, KitOverlay, KitSegment } from "../../kit";
 import { FAMILIES, credOf, kindOf, pollBody, tokenRequest, unused, type Cred, type Family } from "./connect-model";
+import { KitCopy } from "../../kit/feedback";
 
 const ICON: Record<Family, LucideIcon> = { cloud: Cloud, local: Laptop };
 type Step = "pick" | "line" | "done";
@@ -105,7 +105,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
             )}
             {family === "cloud" && <p className="text-sm text-muted-foreground">{AGENT_KINDS[kind].line}</p>}
             {cred ? (
-              <CopyField value={cred.line} multiline copyLabel="复制" onCopy={copied} data-connect-line="" />
+              <KitCopy field value={cred.line} multiline label="复制" onCopied={copied} data-connect-line="" />
             ) : err ? (
               <KitNotice tone="danger">{err}</KitNotice>
             ) : (

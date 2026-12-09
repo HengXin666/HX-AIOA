@@ -22,7 +22,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { toast } from "sonner";
+import { kitCopy } from "./feedback";
 
 // 长按与右键菜单 (#535, docs/design/ui-spec/patterns/context-menu.md): 两端同名 KitMenu, 一种对象一份菜单项 (数据),
 // 右键在指针处, 行尾 ⋯ 贴着按钮, 打开的是同一份。用 HX-UI ContextMenu: 一页挂一个, 隐藏触发点在目标位置补发一次 contextmenu
@@ -210,10 +210,7 @@ export function useKitMenu(className?: string): {
 
 /** 复制一段文字并提示 */
 export const copyText = (text: string, what: string) =>
-  void navigator.clipboard.writeText(text).then(
-    () => toast.success(`已复制${what}`),
-    () => toast.error("复制失败"),
-  );
+  void kitCopy(text, `已复制${what}`);
 
 /** 当前页面地址加上 hash 的完整链接 */
 export const fullLink = (hash: string) =>

@@ -3,7 +3,7 @@ import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { CheckSquare, Copy, HardDrive, CornerUpLeft, Forward, ArrowUpRight, Sparkles, Star, Trash2, Undo2 } from "lucide-react";
 import { memo } from "react";
-import { toast } from "sonner";
+import { kitCopy, kitToast } from "./kit/feedback";
 import { mentionsMe, textOf, type Message } from "../core/chats";
 import { saveFile } from "../core/drive";
 import { favorite, forward, removeOnServer } from "../core/msg-actions";
@@ -34,18 +34,18 @@ export type MessageActions = {
 export type PickTarget = { channel: string; title: string };
 type Props = { m: Message; mine: boolean; role?: RoomRole; owner: boolean; act: MessageActions; selecting: boolean; selected: boolean; head: boolean; name: string; tag?: string; picks: readonly PickTarget[] };
 
-const recall = (m: Message) => void removeOnServer(m, "recall").catch((e: Error) => toast.error(e.message));
+const recall = (m: Message) => void removeOnServer(m, "recall").catch((e: Error) => kitToast.error(e.message));
 
 const star = (m: Message) =>
   void favorite(m.seq)
-    .then(() => toast.success("已收藏"))
-    .catch((e: Error) => toast.error(e.message));
+    .then(() => kitToast.success("已收藏"))
+    .catch((e: Error) => kitToast.error(e.message));
 
-const pick = (m: Message, t: PickTarget) => (forward([m], t.channel) ? toast.success(`已收录到 ${t.title}`) : toast.error("没连上, 稍后再试"));
+const pick = (m: Message, t: PickTarget) => (forward([m], t.channel) ? kitToast.success(`已收录到 ${t.title}`) : kitToast.error("没连上, 稍后再试"));
 
 function jump(seq: number): void {
   const el = document.getElementById(`m-${seq}`);
-  if (!el) return void toast("原消息不在已加载的记录里");
+  if (!el) return void kitToast("原消息不在已加载的记录里");
   el.scrollIntoView({ block: "center" });
 }
 
@@ -62,7 +62,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
   const text = textOf(m);
   // 只有附件 (正文是 "[文件] 名字", 同安卓 GroupBody): 不画气泡, 直接放图片或文件卡
   const fileOnly = Boolean(d?.file) && text.startsWith(FILE_TEXT_PREFIX) && !m.fwd;
-  const copy = () => void navigator.clipboard.writeText(text).then(() => toast.success("已复制"));
+  const copy = () => void kitCopy(text);
   // 操作: 快捷条 (回复, 复制, 转发, 收藏) 与菜单 (复制, 转发, 精选, 存到网盘, 收藏, 回复, 多选, 撤回, 删除) 的顺序与安卓一致
   const reply: RowAction = { id: "reply", label: "回复", icon: <CornerUpLeft />, run: () => act.onReply(m) };
   const copyA: RowAction = { id: "copy", label: "复制", icon: <Copy />, run: copy };
@@ -74,7 +74,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
     fwd,
     ...picksA,
     ...(can.drive && d?.file
-      ? [{ id: "drive", label: "存到网盘", icon: <HardDrive />, run: () => void saveFile(d.file!).then((dir) => toast.success(`已存到网盘 ${dir}`), (e: Error) => toast.error(e.message)) }]
+      ? [{ id: "drive", label: "存到网盘", icon: <HardDrive />, run: () => void saveFile(d.file!).then((dir) => kitToast.success(`已存到网盘 ${dir}`), (e: Error) => kitToast.error(e.message)) }]
       : []),
     ...(can.favorite ? [starA] : []),
     reply,
