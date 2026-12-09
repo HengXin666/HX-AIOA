@@ -163,7 +163,9 @@ function Welcome({ hosts, onPick }: { hosts: HostOpt[]; onPick: (h: HostOpt) => 
   return (
     <div className="flex h-full items-center justify-center">
       <KitQuiet
+        size="page"
         icon={<SquareTerminal />}
+        hint={hosts.length ? "选一台主机开始。断网或刷新页面后会自动接回, 会话在主机上保留 30 分钟。" : TXT_NO_HOST}
         action={
           hosts.length > 0 && (
             <div className="flex flex-row flex-wrap justify-center gap-2">
@@ -177,7 +179,7 @@ function Welcome({ hosts, onPick }: { hosts: HostOpt[]; onPick: (h: HostOpt) => 
           )
         }
       >
-        {hosts.length ? "选一台主机开始。断网或刷新页面后会自动接回, 会话在主机上保留 30 分钟。" : TXT_NO_HOST}
+        终端
       </KitQuiet>
     </div>
   );

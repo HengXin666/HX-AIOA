@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { ExternalLink, MessageSquare } from "lucide-react";
@@ -12,13 +13,16 @@ import { KitCopy } from "../kit/feedback";
 const TONE_LABEL = { danger: "严重", warning: "注意", success: "已恢复", info: "报告", primary: "动态", accent: "动态", muted: "动态" } as const;
 
 export function EventSheet({ row, onClose }: { row: Row | null; onClose: () => void }) {
-  const r = row;
+  // 关掉时留着上一条, 抽屉才有退场动画
+  const last = useRef(row);
+  if (row) last.current = row;
+  const r = row ?? last.current;
   const full = r && r.ev.kind !== "metric" ? ((r.ev as { data?: { summary?: string; markdown?: string } }).data ?? {}) : {};
   const body = full.markdown ?? full.summary;
   return (
     r && (
       <KitOverlay
-        open
+        open={row !== null}
         onClose={onClose}
         kind="drawer"
         title={
