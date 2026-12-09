@@ -2,8 +2,6 @@ package com.hengxin.aioa.ui
 
 import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.Sheet
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +32,9 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.Icons
+import com.hengxin.aioa.kit.KitCrop
+import com.hengxin.aioa.kit.KitPickOptions
+import com.hengxin.aioa.kit.rememberKitImagePicker
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.pointerTap
 import kotlinx.coroutines.launch
@@ -68,12 +69,21 @@ fun SpaceIconSheet(title: String, current: String, changed: Boolean, onPick: (St
     var query by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
-    val upload = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        busy = true
-        err = null
+    // #535: 上传图片走 KitImagePicker (1:1 裁剪, WebP 256), 再按头像接口传成 img:<id>
+    val pickImage = rememberKitImagePicker()
+    val upload: () -> Unit = {
         scope.launch {
-            SpaceIconImport.import(context.applicationContext, uri).onSuccess { onPick(it); close() }.onFailure { err = it.message ?: "上传失败" }
+            err = null
+            val img = try {
+                pickImage(KitPickOptions(KitCrop.Avatar)).firstOrNull()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                err = e.message ?: "读不了这张图片"
+                null
+            } ?: return@launch
+            busy = true
+            SpaceIconImport.upload(context.applicationContext, img.bytes).onSuccess { onPick(it); close() }.onFailure { err = "没换成: ${it.message ?: "上传失败"}" }
             busy = false
         }
     }
@@ -88,10 +98,10 @@ fun SpaceIconSheet(title: String, current: String, changed: Boolean, onPick: (St
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Action(if (busy) "上传中..." else "上传图片", "image", enabled = !busy) { upload.launch(SpaceIconImport.MIMES) }
+                Action(if (busy) "上传中..." else "上传图片", "image", enabled = !busy) { upload() }
                 if (changed) Action("恢复默认", "undo-2", enabled = !busy) { onPick(null); close() }
             }
-            Text("可传 ${SpaceIconImport.MIMES_HINT}, 会缩成 96px 的 PNG; 只用单色或 currentColor 的 SVG 跟主题变色", c.textSecondary, 12, maxLines = 2)
+            Text("上传的图片先裁成方形, 原色显示; 要跟主题变色就选上面的图标", c.textSecondary, 12, maxLines = 2)
             err?.let { Text(it, c.danger, 12) }
             Field(query, { query = it }, Modifier.fillMaxWidth(), placeholder = "搜图标, 如 server, 服务器")
             if (names.isEmpty()) com.hengxin.aioa.kit.KitQuiet("没有匹配的图标", Modifier.padding(horizontal = 4.dp), icon = "search")

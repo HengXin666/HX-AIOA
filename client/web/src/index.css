@@ -81,7 +81,8 @@ body {
   }
 }
 /* 切换弹层的当前项目 (照安卓 WorkspaceTree 的 TreeLine, #437): 主色 16% 淡底 (Liuli.SELECTED_ALPHA), 不描边不发光, ✓ 用主色 */
-.aioa-current {
+.aioa-current,
+[data-aioa-current] {
   background: color-mix(in oklab, var(--aioa-accent) 16%, transparent);
   box-shadow: none;
 }

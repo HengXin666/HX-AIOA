@@ -2,8 +2,6 @@ package com.hengxin.aioa.ui.bus
 
 import android.content.Context
 import android.graphics.BitmapFactory
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -13,7 +11,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import com.hengxin.aioa.kit.KitCrop
+import com.hengxin.aioa.kit.KitPickOptions
 import com.hengxin.aioa.kit.MASCOT_COUNT
+import com.hengxin.aioa.kit.rememberKitImagePicker
 import com.hengxin.aioa.kit.Sheet
 import com.hengxin.aioa.kit.WsIconChoice
 import com.hengxin.aioa.kit.WsIconPicker
@@ -28,7 +29,7 @@ import com.hengxin.aioa.ui.settings.WORKSPACE_SETTINGS_TITLE
 import kotlinx.coroutines.launch
 
 // 工作区图标 (#399, 主人 2026-12-05 "工作区自己要有图标, 并且图标是可以设置的"), 项目图标 (#411) 与域头像 (#457) 共用一个弹层: 字段在协议 WorkspaceView.icon / ProjectView.icon, PATCH /workspaces/{id} 或 /projects/{id} 改;
-// 候选是仓库头像 (看板娘 12 张, 选了按内容哈希上传成 img:<id>, 重复选不多存) 或自己上传的图; 恢复默认 = 清掉字段, 行上回到 PlaceKind 图形。
+// 候选是仓库头像 (看板娘 12 张, 选了按内容哈希上传成 img:<id>, 重复选不多存) 或自己上传的图 (KitImagePicker 裁好, #535); 恢复默认 = 清掉字段, 行上回到 PlaceKind 图形。
 
 private const val UPLOAD_KEY = "#upload"
 private const val RESET_KEY = "#reset"
@@ -91,14 +92,26 @@ private fun IconSheet(chat: ChatModel, name: String, icon: String?, save: suspen
             busy = null
         }
     }
-    val upload = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) apply(UPLOAD_KEY) { SpaceIconImport.import(app, uri) }
+    // #535: 上传走 KitImagePicker (1:1 圆形裁剪, WebP 256)
+    val pickImage = rememberKitImagePicker()
+    val upload: () -> Unit = {
+        scope.launch {
+            val img = try {
+                pickImage(KitPickOptions(KitCrop.Avatar)).firstOrNull()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                err = "没换成: ${e.message ?: "读不了这张图片"}"
+                null
+            } ?: return@launch
+            apply(UPLOAD_KEY) { SpaceIconImport.upload(app, img.bytes) }
+        }
     }
     Sheet(close) {
         WsIconPicker(
             name, icon.orEmpty(), choices, busy, err,
             onChoice = { k -> apply(k) { SpaceIconImport.upload(app, mascotBytes(app, k.toInt())) } },
-            onUpload = { upload.launch(SpaceIconImport.MIMES) },
+            onUpload = upload,
             onReset = if (icon != null) ({ apply(RESET_KEY) { Result.success(null) } }) else null,
         )
     }

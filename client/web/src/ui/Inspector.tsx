@@ -1,5 +1,4 @@
 import { Button } from "@hx/ui/ui/button";
-import { Item, ItemContent } from "@hx/ui/ui/item";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@hx/ui/ui/sheet";
 import { ChevronRight, Ellipsis, X } from "lucide-react";
 import type { ReactNode } from "react";
@@ -10,7 +9,7 @@ import { FileList, FILES_EMPTY, useGroupFiles } from "./chat/info/files";
 import { MemberList, useMembers } from "./chat/info/members";
 import { canEditProfile, INFO_DM_TITLE, INFO_ROOT_TITLE, MORE_LABEL, RAIL_FILES, RAIL_MEMBERS, railSlots, type InfoPage, type InfoWho, type RailSlot } from "./chat/info/model";
 import { openInfo, useInfoWho } from "./chat/info/who";
-import { KitAvatar, KitLoading, KitEntityHead, KIT_ENTITY_FACE } from "./kit";
+import { KitAvatar, KitLoading, KitEntityHead, KitRow, KitRowGroup, KIT_ENTITY_FACE } from "./kit";
 
 // 右栏 (#412, 对标企业微信): 只放成员用得到的群信息 (成员, 群公告, 群文件), 设置都在页头 "更多" 进的群信息页; 段落按 model.ts 的 railSlots 登记
 const railTitle = (who: InfoWho | null) => (who?.dm ? INFO_DM_TITLE : INFO_ROOT_TITLE);
@@ -105,14 +104,14 @@ function Members({ channel, total, who }: { channel: string; total: number; who:
 function Notice({ channel, who }: { channel: string; who: InfoWho }) {
   const text = chats.meta(channel)?.notice?.trim();
   const open = () => openInfo(channel, "profile");
+  // 公告首行当名称, 其余进次行 (至多 3 行); 点一行看全文
+  const [head = "", ...rest] = text?.split("\n").filter((l) => l.trim()) ?? [];
   return (
     <Section title="群公告" action={text ? <SeeAll channel={channel} page="profile" label="查看" /> : undefined}>
       {text ? (
-        <Item variant="muted" size="sm" role="button" tabIndex={0} onClick={open} onKeyDown={(e) => e.key === "Enter" && open()} data-rail-notice="">
-          <ItemContent>
-            <p className="line-clamp-4 text-sm break-words whitespace-pre-wrap text-foreground">{text}</p>
-          </ItemContent>
-        </Item>
+        <KitRowGroup empty={false}>
+          <KitRow size="sm" title={head} sub={rest.length ? <span className="whitespace-pre-wrap">{rest.join("\n")}</span> : undefined} lines={3} onOpen={open} attrs={{ "data-rail-notice": "" }} />
+        </KitRowGroup>
       ) : (
         <p className="text-xs text-muted-foreground">{canEditProfile(who) ? "暂无公告, 在 \"更多\" → 群资料 里发布" : "暂无公告"}</p>
       )}

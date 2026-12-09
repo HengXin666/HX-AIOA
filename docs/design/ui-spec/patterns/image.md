@@ -34,7 +34,7 @@
 
 ## 3. Kit 件 (契约)
 
-登记在 `protocol/src/v1/ui-kit.ts`, 现在标 `planned: "#535"`; 两端实现后删掉 `planned`, check:kit 就开始核对两端。名字两端相同。
+登记在 `protocol/src/v1/ui-kit.ts`, 两端都已实现 (Web #543, 安卓 #535 第 2 期), check:kit 核对两端。名字两端相同。
 
 ### KitImagePicker
 
@@ -43,7 +43,7 @@
 - Web: `client/web/src/ui/kit/image-picker.tsx`, 从 `kit/index.ts` 导出。
   - `<KitImagePicker>{app}</KitImagePicker>`: 持有隐藏的文件输入与裁剪对话框 (HX-UI `ImageCropper`)。
   - `useKitImagePicker(): { pick(o: KitPickOptions): Promise<KitPicked[]>; prepare(files: File[], o: KitPickOptions): Promise<KitPicked[]> }`, 取消时给 `[]`。
-- 安卓: kit 包 (`client/android/ui/.../kit/KitImagePicker.kt`) 放裁剪界面与接口, 系统选图在 App 的 `ui/ImagePickerHost.kt` (kit 是 commonMain, 碰不到 ActivityResult)。
+- 安卓: kit 包 (`client/android/ui/.../kit/KitImagePicker.kt`, 裁剪页 `KitImageCrop.kt`, 规格表 `KitImageModel.kt`) 放裁剪界面与接口, 系统选图与 WebP / JPEG 编码在 App 的 `ui/ImagePickerHost.kt` (kit 是 commonMain, 碰不到 ActivityResult), 根上 `ImagePickerRoot` 挂一次。消息图片的 "裁剪" 没有拖边角, 用比例键换 原比例 / 1:1 / 4:3 / 3:4 / 16:9 再拖动缩放。
   - `@Composable fun KitImagePicker(host: KitImageSource, content: @Composable () -> Unit)`: 提供 `LocalKitImagePicker`; App 根上传 `ImagePickerHost` 的实现, 画廊传假实现。
   - `@Composable fun rememberKitImagePicker(): suspend (KitPickOptions) -> List<KitPicked>`, 取消时给空表。
 - 共用的形:
@@ -53,13 +53,13 @@
 ### KitAvatarEdit
 
 - Web: `<KitAvatarEdit face={Face} size={n} label="群头像" src={大图 url?} onSave={(img: KitPicked) => Promise<void>} />`, 不给 `onSave` 就是只读。
-- 安卓: `KitAvatarEdit(face: Face, size: Dp, label: String, src: String?, onSave: (suspend (KitPicked) -> Unit)?)`。
+- 安卓: `KitAvatarEdit(face: Face, size: Dp, label: String, src: ImageBitmap? = null, onSave: (suspend (KitPicked) -> Unit)?, modifier, seed, progress: Float? = null)`; 安卓的图都是位图, 大图不给就用 `face.photo`; `progress` 给后台续传 (`AvatarUploads`) 的进度, 离开页面再回来也有进度圈。
 - 件内管: 点 / 长按手势, 打开 `KitImageViewer`, 调 `KitImagePicker` (`crop = avatar`), 乐观预览与进度圈, 失败回滚与 toast。头像本身仍由 `KitAvatar` 画。
 
 ### KitImageViewer
 
 - Web: `<KitImageViewer images={[{ src, alt }]} index={0} open onClose actions={[{ label, icon, onSelect }]} />`。
-- 安卓: `KitImageViewer(images: List<KitImage>, index: Int, onClose: () -> Unit, actions: List<KitViewerAction>)`。
+- 安卓: `KitImageViewer(images: List<KitImage>, index: Int, onClose: () -> Unit, actions: List<KitViewerAction>)`, `KitImage(bitmap: ImageBitmap?, alt, failed)`; 截图与画廊画 `KitImageViewerBody`。
 - 缩放, 拖动, 双击复位, 多张时左右翻页; 返回键 / Esc / 点空白关闭; 动作放底部 (更换, 保存)。头像, 群聊消息图片, 云 Agent 图片, 网盘图片预览都用它; 安卓群聊图片不再交给外部应用打开。
 
 ### saveFace (App 层, 不是 Kit 件)
@@ -94,7 +94,7 @@
 3. 两端一起改; 只改一端在 issue 里写明另一端的跟进。
 4. `pnpm run check:kit` 通过 (含选图守卫: 选图与裁剪只能出现在 Kit 选图件里, 存量只减不增)。
 
-## 6. 存量 (2026-12-09 盘点, 第 2 期迁完删行)
+## 6. 存量 (2026-12-09 盘点; 选图入口两端已迁完, `tools/check-pickers.ts` 的 `LEGACY` 已清空)
 
 逐行 file:line 的清点见 #535 的 "全量清点" 评论; 这里只列要迁的入口。
 
