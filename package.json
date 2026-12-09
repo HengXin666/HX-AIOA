@@ -13,7 +13,7 @@
     "gen:prompts": "node --import tsx tools/gen-prompts.ts",
     "gen:kit-gallery": "node --import tsx tools/gen-kit-gallery.ts",
     "kit:shots": "node --import tsx tools/kit-shots.ts",
-    "check:kit": "pnpm run check:theme && node --import tsx tools/check-kit.ts && node --import tsx tools/check-avatars.ts --self-test && node --import tsx tools/check-avatars.ts && node --import tsx tools/gen-kit-gallery.ts --check && node --import tsx tools/gen-ui-docs.ts --check",
+    "check:kit": "pnpm run check:theme && node --import tsx tools/check-kit.ts && node --import tsx tools/check-avatars.ts --self-test && node --import tsx tools/check-avatars.ts && node --import tsx tools/gen-kit-gallery.ts --check && node --import tsx tools/gen-ui-docs.ts --check && node --import tsx tools/check-inline-edit.ts --self-test",
     "gen:private": "node --import tsx tools/private-plugins.ts gen",
     "test:private": "node --import tsx tools/private-plugins.ts test",
     "e2e:agent": "node tools/e2e-agent-gui.mjs && node tools/e2e-agent-queue.mjs && node tools/e2e-agent-runtime.mjs && node tools/e2e-agent-worktree.mjs && node tools/e2e-agent-pr.mjs && node tools/e2e-agent-issue.mjs && node tools/e2e-agent-preview.mjs && node tools/e2e-agent-workflow.mjs && node tools/e2e-agent-workflow-wire.mjs && node tools/e2e-agent-workflow-edit.mjs && node tools/e2e-agent-prompts.mjs",

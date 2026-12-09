@@ -26,7 +26,6 @@ import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.kit.MenuRow
 import com.hengxin.aioa.kit.MetaChevron
 import com.hengxin.aioa.kit.MetaRow
-import com.hengxin.aioa.kit.TextDialog
 import com.hengxin.aioa.kit.TopBarSquare
 import com.hengxin.aioa.kit.WsFace
 import com.hengxin.aioa.net.ApiReply
@@ -50,6 +49,10 @@ import com.hengxin.aioa.ui.bus.orThrow
 import com.hengxin.aioa.ui.bus.rememberUsers
 import com.hengxin.aioa.ui.chat.PersonFace
 import kotlinx.coroutines.launch
+import com.hengxin.aioa.kit.KitInlineEdit
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
 
 const val WORKSPACE_SETTINGS_TITLE = "工作区设置"
 private val FACE = 40.dp
@@ -87,7 +90,8 @@ fun WorkspaceSettingsPage(chat: ChatModel, id: String, owner: Boolean, back: () 
         SettingsGroup("基本") {
             // 图标 (#399): 能管理就能换, 点开换图标弹层
             MetaRow("图标", status = if (w.icon == null) "默认" else "自选", lead = { WsFace(w.icon.orEmpty(), w.name, FACE, com.hengxin.aioa.kit.PlaceKind.WORKSPACE) }, end = if (w.manage) ({ MetaChevron() }) else null, onClick = if (w.manage) ({ picking = true }) else null)
-            MetaRow("名称", status = w.name, end = if (owner && editable) ({ MetaChevron() }) else null, onClick = if (owner && editable) ({ renaming = true }) else null)
+            if (renaming) KitInlineEdit(w.name, { name -> ProjectApi.renameWorkspace(context, id, name).orThrow(); chat.projects.refresh() }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), editing = true, onEditingChange = { renaming = it }, label = "名称", placeholder = "例如 HX-AIOA")
+            else MetaRow("名称", status = w.name, end = if (owner && editable) ({ MetaChevron() }) else null, onClick = if (owner && editable) ({ renaming = true }) else null)
             val cur = w.createProject ?: CreateProjectMode.NONE
             MenuRow(CREATE_TITLE, createModeLabel(cur), enabled = w.createEditable()) { close ->
                 CREATE_CHOICES.forEach { m -> CheckItem(createModeLabel(m), m == cur, { close(); if (m != cur) act { ProjectApi.setCreateMode(context, id, m) } }) }
@@ -138,7 +142,6 @@ fun WorkspaceSettingsPage(chat: ChatModel, id: String, owner: Boolean, back: () 
         if (owner && editable) SettingsGroup {
             MetaRow("删除工作区", titleColor = Aioa.colors.danger, lead = { GlassGlyph("trash-2", Aioa.colors.danger) }, onClick = { dropping = true })
         }
-        TextDialog(renaming, "工作区名称", w.name, { name -> ProjectApi.renameWorkspace(context, id, name).orThrow(); chat.projects.refresh() }, { renaming = false }, placeholder = "例如 HX-AIOA")
         ConfirmDialog(
             removing != null, "把 ${removing?.let(nameOf)} 移出工作区?", { removing?.let { ProjectApi.removeWsMember(context, id, it).orThrow() }; done() }, { removing = null },
             description = "对方会看不到这个工作区里只对工作区可见的项目。", confirmLabel = "移出", tone = ConfirmTone.Destructive,

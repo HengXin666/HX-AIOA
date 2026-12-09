@@ -26,7 +26,6 @@ import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.kit.MenuRow
 import com.hengxin.aioa.kit.MetaChevron
 import com.hengxin.aioa.kit.MetaRow
-import com.hengxin.aioa.kit.TextDialog
 import com.hengxin.aioa.kit.TopBarSquare
 import com.hengxin.aioa.kit.WsFace
 import com.hengxin.aioa.net.ApiReply
@@ -44,6 +43,10 @@ import com.hengxin.aioa.ui.chat.PersonFace
 import com.hengxin.aioa.ui.settings.SettingsGroup
 import com.hengxin.aioa.ui.settings.SettingsPageFrame
 import kotlinx.coroutines.launch
+import com.hengxin.aioa.kit.KitInlineEdit
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
 
 private val FACE = 40.dp
 
@@ -81,7 +84,8 @@ fun ProjectSettingsPage(chat: ChatModel, id: String, back: () -> Unit) {
         error?.let { KitNotice(it, KitTone.Danger, title = "没做成") }
         if (p.status == ProjectStatus.PENDING) KitNotice("工作区管理员通过后, 项目才对其他人可见。", KitTone.Warning, title = PENDING_LABEL)
         SettingsGroup("基本") {
-            MetaRow("名称", status = p.name, end = if (p.manage) ({ MetaChevron() }) else null, onClick = if (p.manage) ({ renaming = true }) else null)
+            if (renaming) KitInlineEdit(p.name, { name -> ProjectApi.update(context, id, name, p.access).orThrow(); done() }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), editing = true, onEditingChange = { renaming = it }, label = "名称", placeholder = "例如 前端")
+            else MetaRow("名称", status = p.name, end = if (p.manage) ({ MetaChevron() }) else null, onClick = if (p.manage) ({ renaming = true }) else null)
             MetaRow("图标", status = if (p.icon == null) "默认" else "自选", lead = { WsFace(p.icon.orEmpty(), p.name, FACE) }, end = if (p.manage) ({ MetaChevron() }) else null, onClick = if (p.manage) ({ picking = true }) else null)
             MenuRow("可见性", accessLabel(p.access), meta = accessHint(p.access), enabled = p.manage) { close ->
                 ProjectAccess.entries.forEach { a ->
@@ -120,7 +124,6 @@ fun ProjectSettingsPage(chat: ChatModel, id: String, back: () -> Unit) {
         if (p.manage) SettingsGroup {
             MetaRow("删除项目", titleColor = Aioa.colors.danger, lead = { GlassGlyph("trash-2", Aioa.colors.danger) }, onClick = { deleting = true })
         }
-        TextDialog(renaming, "项目名称", p.name, { name -> ProjectApi.update(context, id, name, p.access).orThrow(); done() }, { renaming = false }, placeholder = "例如 前端")
         ConfirmDialog(
             removing != null, "把 ${removing?.let(nameOf)} 移出项目?",
             { removing?.let { ProjectApi.removeMember(context, id, it).orThrow() }; done() }, { removing = null },

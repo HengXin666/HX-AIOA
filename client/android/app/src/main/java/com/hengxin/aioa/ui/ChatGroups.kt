@@ -60,6 +60,8 @@ class ChatGroups(
     var open by mutableStateOf<String?>(null)
         private set
     var page by mutableStateOf(ChatPage.CHAT)
+    /** 长按菜单 "重命名" 直达群资料时置 true, 名字一行进来就是编辑态, 用完置回 (#535)。 */
+    var editName by mutableStateOf(false)
     /** 资料卡点 "Agent 设置" 时要定位的 Agent keyId, 群设置页用完置空。 */
     var settingsAgent by mutableStateOf<String?>(null)
     var favoritesOpen by mutableStateOf(false)

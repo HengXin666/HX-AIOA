@@ -34,7 +34,6 @@ const val NOTICE_MAX = 500
 private const val CANCEL = "取消"
 
 sealed interface GsDialog {
-    data object Rename : GsDialog
     data class Notice(val edit: Boolean) : GsDialog
     data object Digest : GsDialog
     data object View : GsDialog
@@ -49,7 +48,6 @@ sealed interface GsDialog {
 internal fun GsDialogs(g: ChatGroups, group: String, meta: ChatMeta?, dialog: GsDialog?, close: () -> Unit, onClear: () -> Unit, onLeave: () -> Unit) {
     val dir = g.directory
     when (dialog) {
-        GsDialog.Rename -> RenameDialog(if (meta?.isDm == true) "备注名" else "群名称", meta?.title ?: group, close) { dir.rename(group, it) }
         is GsDialog.Notice -> NoticeDialog(meta?.notice.orEmpty(), dialog.edit, close) { text ->
             val v = text.trim().take(NOTICE_MAX).ifEmpty { null }
             dir.patch(group, JSONObject().put("notice", v ?: JSONObject.NULL)) { it.copy(notice = v) }
@@ -123,18 +121,6 @@ private fun NoticeDialog(initial: String, edit: Boolean, close: () -> Unit, save
         },
         confirmButton = { if (edit) TextButton({ save(text); close() }) { Text("保存") } },
         dismissButton = { TextButton(close) { Text(if (edit) CANCEL else "关闭") } },
-    )
-}
-
-@Composable
-private fun RenameDialog(title: String, initial: String, close: () -> Unit, save: (String) -> Unit) {
-    var name by remember { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = close,
-        title = { Text(title) },
-        text = { Field(name, { name = it }) },
-        confirmButton = { TextButton({ save(name.trim()); close() }, enabled = name.isNotBlank()) { Text("确定") } },
-        dismissButton = { TextButton(close) { Text(CANCEL) } },
     )
 }
 

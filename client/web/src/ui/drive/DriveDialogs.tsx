@@ -21,14 +21,14 @@ import { Input } from "@hx/ui/ui/input";
 import { Table, TableBody, TableCell, TableRow } from "@hx/ui/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
 import { Copy, Folder, Trash2, Undo2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { chats, titleOf } from "../../core/chats";
 import { FILE_TEXT_PREFIX, LOCALE, TXT_LOADING } from "../../core/constants";
 import * as drive from "../../core/drive";
 import { link } from "../../core/link";
 import { sizeText } from "../MessageParts";
-import { KitAvatar } from "../kit";
+import { KitAvatar, KitInlineEdit } from "../kit";
 
 export const err = (e: unknown) =>
   toast.error(e instanceof Error ? e.message : String(e));
@@ -356,42 +356,11 @@ export function SendToChat({
   );
 }
 
-// 输入名字 (新建文件夹, 改名)
-export function NameDialog({
-  title,
-  initial,
-  onSubmit,
-  onClose,
-}: {
-  title: string;
-  initial: string;
-  onSubmit: (name: string) => void;
-  onClose: () => void;
-}) {
-  const [name, setName] = useState(initial);
-  const ok = name.trim() && name.trim() !== initial && !name.includes("/");
-  const submit = () => {
-    if (!ok) return;
-    onSubmit(name.trim());
-    onClose();
-  };
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>名字里不能有 /</DialogDescription>
-        </DialogHeader>
-        <Input
-          autoFocus
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && submit()}
-        />
-        <Button disabled={!ok} onClick={submit}>
-          确定
-        </Button>
-      </DialogContent>
-    </Dialog>
-  );
+// 名字就地改 (#535): 菜单 "改名" 打开, 行与格子都画 DriveName; 正在改哪一项由 DriveView 经 context 给
+export const DriveRenaming = createContext<{ id: string | null; set: (id: string | null) => void }>({ id: null, set: () => undefined });
+export const driveNameError = (v: string) => (v.includes("/") ? "名字里不能有 /" : null);
+
+export function DriveName({ n, className }: { n: DriveNode; className: string }) {
+  const r = useContext(DriveRenaming);
+  return <KitInlineEdit open="none" label="名字" value={n.name} editing={r.id === n.id} onEditingChange={(on) => r.set(on ? n.id : null)} validate={driveNameError} onSave={(v) => drive.rename(n.id, v)} className={className} />;
 }

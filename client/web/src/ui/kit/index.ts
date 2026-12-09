@@ -9,3 +9,5 @@ export { KitActions, KitForm } from "./actions";
 export { FaceGlyph, KitAvatar, KitAvatarStack, KIT_AVATAR_PX, MASCOTS, mascotIndex, mascotOf, type Face, type KitAvatarSize } from "./avatar";
 export { KitCombo, KitComboLegend, niceTicks, type KitComboSeries } from "./chart";
 export { KIT_TEXT, SERIES, seriesOf, tint, TONE, type KitTone, type Tone } from "./tone";
+export { KitInlineEdit, KitNameDialog } from "./inline-edit";
+export { inlineCommit, NAME_MAX } from "./inline-edit-model";

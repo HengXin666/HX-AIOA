@@ -69,7 +69,7 @@ internal fun runGroupAct(model: ChatModel, group: String, act: RowAct, set: (Lis
         RowAct.UNMUTE -> model.notify.setChat(group, null)
         RowAct.NOTIFY -> return set(ListDialog.Notify(group))
         RowAct.TAGS -> return set(ListDialog.Tags(group))
-        RowAct.RENAME -> return set(ListDialog.Rename(group))
+        RowAct.RENAME -> { g.openGroup(group); g.editName = true; g.page = ChatPage.SETTINGS }
         RowAct.COPY_ID -> copy(group)
         RowAct.SETTINGS -> { g.openGroup(group); g.page = ChatPage.SETTINGS }
         RowAct.LEAVE, RowAct.DELETE_DM -> return set(ListDialog.Leave(group))

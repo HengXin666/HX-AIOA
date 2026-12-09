@@ -32,6 +32,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.platform.LocalContext
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.ui.chat.RoomApi
+import com.hengxin.aioa.kit.KitNameDialog
 
 // 列表上弹出的东西: 长按群的操作, 打标签, 新建 / 加入 / 删除
 internal sealed interface ListDialog {
@@ -45,7 +46,6 @@ internal sealed interface ListDialog {
     data class Actions(val group: String) : ListDialog
     data class Notify(val group: String) : ListDialog
     data class DomainNotify(val domain: DomainView) : ListDialog
-    data class Rename(val group: String) : ListDialog
     data class Delete(val group: String) : ListDialog
     data class Leave(val group: String) : ListDialog
     data class DomainActions(val domain: DomainView, val project: String, val chats: List<String>, val unread: Int) : ListDialog
@@ -64,7 +64,6 @@ internal fun ListDialogs(model: ChatModel, dialog: ListDialog?, openProject: (St
         is ListDialog.Actions -> GroupActions(model, d.group, set)
         is ListDialog.Notify -> GroupNotifySheet(model, d.group, close)
         is ListDialog.DomainNotify -> DomainNotifySheet(model, d.domain, close)
-        is ListDialog.Rename -> NameDialog("群名称", d.group, close, g.directory.title(d.group)) { g.directory.rename(d.group, it); true }
         is ListDialog.Delete -> DeleteGroupDialog(g, d.group, close)
         is ListDialog.Leave -> LeaveGroupDialog(g, d.group, close)
         is ListDialog.DomainActions -> {
@@ -76,20 +75,19 @@ internal fun ListDialogs(model: ChatModel, dialog: ListDialog?, openProject: (St
         }
         is ListDialog.DomainFace -> DomainIconSheet(model, d.project, d.domain, close)
         is ListDialog.Tags -> TagSheet(g, d.group, set)
-        is ListDialog.NewTag -> NameDialog("新建标签", "例如 工作", { set(ListDialog.Tags(d.group)) }) { name ->
-            val ok = g.tags.add(name)
-            if (ok && d.group != null) g.tags.assign(d.group, g.tags.of(d.group).toSet() + name.trim())
-            ok
-        }
+        is ListDialog.NewTag -> KitNameDialog(true, "新建标签", { name ->
+            if (!g.tags.add(name)) error("已有同名标签")
+            if (d.group != null) g.tags.assign(d.group, g.tags.of(d.group).toSet() + name)
+        }, { set(ListDialog.Tags(d.group)) }, placeholder = "例如 工作")
         ListDialog.NewProject -> NewProjectDialog(model, close)
         ListDialog.NewDomain -> model.projects.view.collectAsState().value.let { v -> v.manageHere(v.landing(model.projects.entered.value)) }
             ?.let { p -> NewDomainDialog(true, p, close) { model.projects.refresh() } }
         is ListDialog.NewChatIn -> model.projects.view.collectAsState().value.project(d.project)?.let { p -> NewChatDialog(model, p, d.domain, close) { model.projects.refresh() } }
         is ListDialog.Move -> model.projects.view.collectAsState().value.project(d.project)?.let { p -> MoveChatSheet(model, p, { model.projects.refresh() }, close, d.pick, d.into) }
-        ListDialog.NewGroup -> NameDialog("新建群", "例如 新闻", close) { name ->
+        ListDialog.NewGroup -> KitNameDialog(true, "新建群", { name ->
             val view = model.projects.view.value
-            g.directory.createGroup(name, view.newGroupProject(view.landing(model.projects.entered.value))) { g.openGroup(it) }
-        }
+            if (!g.directory.createGroup(name, view.newGroupProject(view.landing(model.projects.entered.value))) { g.openGroup(it) }) error("名字太长或已有同名群")
+        }, close, placeholder = "例如 新闻")
         ListDialog.Join -> JoinDialog(g.pendingInvite.orEmpty(), { close(); g.pendingInvite = null }) { channel ->
             close()
             g.pendingInvite = null

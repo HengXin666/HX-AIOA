@@ -6,7 +6,8 @@ import { toast } from "sonner";
 import { projects } from "../../core/projects";
 import { inviteText, parseProjectCode, type ProjectInvite } from "../../core/project-invite";
 import { createProjectInvite, joinProject } from "./api";
-import { errText, NameDialog, SettingRow, SettingsGroup } from "./parts";
+import { KitNameDialog } from "../kit";
+import { errText, SettingRow, SettingsGroup } from "./parts";
 
 // 项目邀请码 (#366, 对照安卓 bus/ProjectInvite.kt): 项目设置里生成, 切换项目处凭码加入
 export const JOIN_PROJECT_TITLE = "凭邀请码加入项目";
@@ -65,9 +66,9 @@ export function InviteGroup({ p, onError }: { p: ProjectView; onError: (text: st
 /** 凭项目邀请码加入: 粘贴整段, 取出项目 id 与码; 加入后进入那个项目。 */
 export function JoinProjectDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
-    <NameDialog
+    <KitNameDialog
       open={open}
-      onOpenChange={onOpenChange}
+      onClose={() => onOpenChange(false)}
       title={JOIN_PROJECT_TITLE}
       description="粘贴对方发来的整段, 里面要有 j: 开头的项目 id 和 hxp_ 开头的码"
       placeholder="粘贴对方发来的整段"

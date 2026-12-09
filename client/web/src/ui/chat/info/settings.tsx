@@ -2,11 +2,9 @@ import { DIGEST_KINDS, NOVICE_WORKSPACE_ID, PATH_CHAT, PATH_CHAT_INVITES, PATH_C
 import { Button } from "@hx/ui/ui/button";
 import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { DropdownMenuCheckboxItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@hx/ui/ui/dropdown-menu";
-import { Input } from "@hx/ui/ui/input";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@hx/ui/ui/item";
 import { Switch } from "@hx/ui/ui/switch";
-import { Textarea } from "@hx/ui/ui/textarea";
-import { Check, Link2, Pencil, ShieldCheck, UserPlus } from "lucide-react";
+import { Link2, ShieldCheck, UserPlus } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { useUser } from "../../../app/hooks";
@@ -15,7 +13,7 @@ import { api, fill } from "../../../core/auth";
 import { chats, titleOf } from "../../../core/chats";
 import { projectKeyOf, useProjects } from "../../../core/projects";
 import { UNSORTED_PROJECT } from "../../../core/projects-const";
-import { KitBlock } from "../../kit";
+import { KitBlock, KitInlineEdit } from "../../kit";
 import { LOCAL_AGENT } from "../agent-kinds";
 import { MenuRow } from "../MenuRow";
 import { canEditProfile, settingItems, settingsTitle, type DangerItem, type InfoWho, type SettingItem } from "./model";
@@ -24,6 +22,7 @@ import { canEditProfile, settingItems, settingsTitle, type DangerItem, type Info
 const err = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 const patch = (channel: string, p: ChatPatch) => chats.patch(channel, p).catch(err);
 const UNSET = "未设置";
+const NOTICE_MAX = 2000;
 
 function ToggleRow({ title, sub, on, set }: { title: string; sub?: string; on: boolean; set: (v: boolean) => void }) {
   return (
@@ -80,42 +79,12 @@ export function SettingsPage({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
   );
 }
 
+// 群名与群公告就地改 (#535): 点值就变成输入框, 规则同 KitInlineEdit
 function Field({ label, value, multiline, edit, onSave }: { label: string; value: string; multiline?: boolean; edit: boolean; onSave: (v: string) => Promise<unknown> }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const save = async () => {
-    if (draft === null) return;
-    await onSave(draft.trim());
-    setDraft(null);
-  };
-  if (draft === null) {
-    return (
-      <div className="flex items-start gap-2">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <p className="text-xs text-muted-foreground">{label}</p>
-          <p className="text-sm break-words whitespace-pre-wrap text-foreground">{value || <span className="text-muted-foreground">{UNSET}</span>}</p>
-        </div>
-        {edit && (
-          <Button size="icon-sm" variant="ghost" aria-label={`改${label}`} title={`改${label}`} onClick={() => setDraft(value)}>
-            <Pencil />
-          </Button>
-        )}
-      </div>
-    );
-  }
-  const field = multiline ? <Textarea autoFocus rows={6} value={draft} onChange={(e) => setDraft(e.target.value)} /> : <Input autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void save()} />;
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex min-w-0 flex-col gap-1">
       <p className="text-xs text-muted-foreground">{label}</p>
-      {field}
-      <div className="flex justify-end gap-2">
-        <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>
-          取消
-        </Button>
-        <Button size="sm" onClick={() => void save()}>
-          <Check />
-          保存
-        </Button>
-      </div>
+      <KitInlineEdit label={label} value={value} placeholder={UNSET} multiline={multiline} allowEmpty={multiline} maxLength={multiline ? NOTICE_MAX : undefined} disabled={!edit} onSave={onSave} className="text-sm text-foreground" />
     </div>
   );
 }

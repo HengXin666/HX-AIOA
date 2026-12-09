@@ -18,6 +18,11 @@ export type AccountActions = {
   addGroup: () => void;
   renameGroup: (g: CloudAgentGroup) => void;
   dropGroup: (g: CloudAgentGroup) => void;
+  // 就地改名 (#535): 正在改的是 "a:<账号 id>" 或 "g:<分组 id>", 菜单 "改名" 打开
+  renaming: string | null;
+  endRename: () => void;
+  saveName: (a: CloudAccount, name: string) => Promise<unknown>;
+  saveGroup: (g: CloudAgentGroup, name: string) => Promise<unknown>;
   // 分组折叠写回云端 (跨设备), 侧栏已防抖
   collapse: (g: CloudAgentGroup, collapsed: boolean) => void;
 };
