@@ -12,7 +12,7 @@ import { groupOf, type Message } from "../../core/chats";
 import { chats } from "../../core/chats";
 import { composeBus } from "../../core/compose-bus";
 import { agentBus } from "../../core/agent-bus";
-import { KitAvatar } from "../kit";
+import { KitAvatar, KitEntityHead } from "../kit";
 import { CHAT_AVATAR_PX } from "../chat-view/model";
 import { AgentFace } from "./AgentFace";
 import { agentStatus } from "./agent-status";
@@ -115,12 +115,8 @@ export function SenderAvatar({ m, mine, name }: { m: Message; mine: boolean; nam
         </DropdownMenuContent>
       </DropdownMenu>
       <PopoverContent align={mine ? "end" : "start"} side="right" className="aioa-fade w-80 p-0">
-        <div className="flex items-center gap-3 border-b border-border p-4">
-          <span className="shrink-0 scale-125 pl-1">{face0}</span>
-          <div className="min-w-0 pl-2">
-            <p className="truncate text-base font-semibold text-foreground">{name}</p>
-            <p className="truncate text-xs text-muted-foreground">{who.sub}</p>
-          </div>
+        <div className="border-b border-border p-4">
+          <KitEntityHead avatar={face0} name={name} sub={who.sub} />
         </div>
         <SenderFacts m={m} channel={ch} uid={who.kind === "user" ? who.mention : undefined} agentIndex={who.agentIndex} />
         <div className="flex flex-wrap gap-2 px-4 pb-4">

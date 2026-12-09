@@ -108,6 +108,36 @@
               },
               {
                 "t": "section",
+                "title": "KitEntityHead",
+                "nodes": [
+                  {
+                    "t": "text",
+                    "text": "宿主外框用, 插件界面里碰不到: 挂到 app.page 时宿主自动套上, 这一页本身就是 (账号, 群, 成员, Agent 资料卡与资料页的头)",
+                    "tone": "muted",
+                    "size": "s"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "实体资料页头 (账号, 工作区, 项目, 群, 发送者 / 成员, Agent): 头像 + 名字 + 次行 (+ 标签, 右侧动作); 资料卡顶部与资料页顶部同一个件 (#535)"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "页面里自己拼头像加粗名字; 同一种对象在不同页面画成不同的头",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "只给宿主用"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
                 "title": "KitBrandMark",
                 "nodes": [
                   {
@@ -1380,7 +1410,7 @@
                 ]
               }
             ],
-            "badge": "21"
+            "badge": "22"
           },
           {
             "id": "slots",
