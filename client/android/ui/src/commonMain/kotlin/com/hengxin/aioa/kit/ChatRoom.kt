@@ -77,7 +77,6 @@ class ChatRoomState(val me: Who, private val clock: () -> String = { "" }) {
     /** 输入坞的芯片 (写给谁, 引用几条) 与芯片下的一行说明 (布局 v2 S08)。 */
     var chips by mutableStateOf<List<ComposerChip>>(emptyList())
     var chipNote by mutableStateOf("")
-        internal set
     /** 打开时第一条未读 (#399): 它上方画 "以下为新消息"。 */
     var unreadLine by mutableStateOf<String?>(null)
     /** 右上 "n 条未读"; null 不画。分隔线已在列表里时点了直接跳, 否则交给 [ChatRoomHandler.onUnreadAbove]; 跳过去或分隔线进了屏幕后界面清掉。 */
