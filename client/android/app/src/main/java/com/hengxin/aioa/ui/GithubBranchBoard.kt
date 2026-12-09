@@ -91,11 +91,12 @@ fun OpenBranchRow(b: GhOpenBranch) {
     val c = Aioa.colors
     val context = LocalContext.current
     val tint = if (b.ci == CiStatus.FAILURE) c.danger else freshColor(freshnessOf(b.at))
-    GhRow(
-        "git-branch", b.name, metaOf(b.pr?.let { "#$it" }.orEmpty(), b.by, ago(b.at)), tint,
+    KitRow(
+        b.name, metaOf(b.pr?.let { "#$it" }.orEmpty(), b.by, ago(b.at)),
         value = "+${b.ahead}", status = "落后 ${b.behind}", valueColor = c.success,
         statusColor = if (b.behind > 0) c.warning else c.textSecondary,
-    ) { openUrl(context, b.prUrl ?: b.url) }
+        lead = { GlassGlyph("git-branch", tint) }, onClick = { openUrl(context, b.prUrl ?: b.url) },
+    )
 }
 
 /** 小标题行: 左边粗体标题, 右边可放芯片或一句说明; GitHub 页各段共用。 */

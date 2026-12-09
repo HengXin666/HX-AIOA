@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 // 列表行与设置项只有一种 (#535, docs/design/ui-spec/patterns/list-row.md): Web 一律 KitRow / KitRowGroup, 安卓一律 kit KitRow / KitRowGroup。
 // 守两件事: Web 页面不直接拼 HX-UI Item 行; 安卓 App 页面不另写 *Row 组合函数 (自己拼 Row + 点击 + 内边距)。
-// 还没迁的地方列在下面, 只减不增; 迁完一处就删一行。
+// 存量 (#535) 已清空: 两份白名单不再收新条目。
 const WEB_SRC = "client/web/src/ui";
 const WEB_SKIP = [/\/ui\/kit\//, /\.harness\.tsx$/, /dev-harness/, /\/ui\/dev\//, /\.check\.tsx?$/];
 const ANDROID_APP = "client/android/app/src/main/java/com/hengxin/aioa/ui";
@@ -13,13 +13,7 @@ const NOT_A_ROW = new Set(["AccessStepsRow", "KeyRow", "TrackRow", "PinnedRow", 
 
 const WEB_ALLOW = new Set<string>([
 ]);
-const ANDROID_ALLOW = new Set([
-  // 迁移中 #535: 下面这些行还自己拼 Row, 迁到 KitRow 后删掉
-  "GithubBranchBoard.kt:OpenBranchRow", "GithubPage.kt:RepoRow", "GithubRepoPage.kt:BranchRow", "GithubRepoPage.kt:RunRow", "OneRow.kt:OneRow",
-  "OverviewPage.kt:LegacyRow", "chat/ActionSheet.kt:SheetRow", "chat/Bundle.kt:BundleLineRow", "chat/MailActions.kt:SheetRow", "chat/MailList.kt:SwipeRow",
-  "chat/MailList.kt:ThreadRow", "chat/MailSheets.kt:AccountRow", "chat/Senders.kt:SheetRow", "cloudagent/CaAccountList.kt:AccountRow", "cloudagent/CaHxoa.kt:TokenRow",
-  "feed/FeedPeek.kt:LinkRow", "feed/FeedTagsEditor.kt:TagRow", "settings/CfStorageSection.kt:QuotaRow", "settings/CfUsagePage.kt:UsageRow", "todo/TodoSheet.kt:FactRow",
-]);
+const ANDROID_ALLOW = new Set<string>([]);
 
 const read = (p: string) => readFileSync(p, "utf8");
 function walk(dir: string, ext: RegExp, out: string[] = []): string[] {

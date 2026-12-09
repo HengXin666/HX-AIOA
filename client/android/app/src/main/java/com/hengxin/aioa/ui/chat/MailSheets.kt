@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.ui.clipCopy
 import com.hengxin.aioa.kit.Sheet
 import android.content.Context
@@ -48,17 +50,11 @@ fun AccountSheet(s: MailState, close: () -> Unit) {
 @Composable
 private fun AccountRow(icon: String, title: String, hint: String, count: Int, on: Boolean, onClick: () -> Unit) {
     val c = Aioa.colors
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(36.dp).clip(CircleShape).background(if (on) c.accent else c.surfaceAlt), contentAlignment = Alignment.Center) {
-            Icon(icon, if (on) c.onAccent else c.textSecondary, 18.dp)
-        }
-        Column(Modifier.padding(start = 12.dp).weight(1f)) {
-            Text(title, if (on) c.accent else c.text, 15, weight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
-            Text(hint, c.textSecondary, 12, maxLines = 1)
-        }
-        Text("$count", c.textSecondary, 13)
-        if (on) Icon("check", c.accent, 18.dp, Modifier.padding(start = 8.dp))
-    }
+    KitRow(
+        title, hint, titleColor = if (on) c.accent else null, value = "$count",
+        lead = { GlassGlyph(icon, if (on) c.accent else c.textSecondary) },
+        end = if (on) ({ Icon("check", c.accent, 18.dp) }) else null, onClick = onClick,
+    )
 }
 
 /** 按厂商: 每家一行, 带网站图标。 */

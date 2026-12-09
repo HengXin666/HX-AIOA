@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.KitQuiet
 import com.hengxin.aioa.kit.KitLoading
 import com.hengxin.aioa.kit.Dot
@@ -204,15 +205,15 @@ private fun WsRow(w: HxoaWs, all: List<HxoaWs>, selected: Boolean, divider: Bool
 @Composable
 private fun TokenRow(t: HxoaToken, busy: String, onCopy: () -> Unit, onDrop: () -> Unit) {
     val c = Aioa.colors
-    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Dot(if (t.online) c.success else c.border)
-        Text(t.label, c.text, 13, Modifier.weight(1f), weight = FontWeight.Medium)
-        if (t.auto) Text("自动配对", c.textSecondary, 11)
-        if (t.home != null) Text("带 home 库", c.textSecondary, 11)
-        Text(if (t.online) "在线" else t.lastSeen?.let { "上次 $it" } ?: "未连过", c.textSecondary, 11)
-        Box(Modifier.size(36.dp).clip(CircleShape).pressable { if (busy.isEmpty()) onCopy() }, contentAlignment = Alignment.Center) {
-            if (busy == t.id) Spinner(14.dp) else Icon("copy", c.textSecondary, 16.dp)
-        }
-        Box(Modifier.size(36.dp).clip(CircleShape).pressable { if (busy.isEmpty()) onDrop() }, contentAlignment = Alignment.Center) { Icon("trash-2", c.textSecondary, 16.dp) }
-    }
+    KitRow(
+        t.label, listOfNotNull("自动配对".takeIf { t.auto }, "带 home 库".takeIf { t.home != null }).joinToString(" · "),
+        status = if (t.online) "在线" else t.lastSeen?.let { "上次 $it" } ?: "未连过", statusColor = if (t.online) c.success else null,
+        lead = { GlassGlyph("key-round", if (t.online) c.success else c.textSecondary) },
+        end = {
+            Box(Modifier.size(36.dp).clip(CircleShape).pressable { if (busy.isEmpty()) onCopy() }, contentAlignment = Alignment.Center) {
+                if (busy == t.id) Spinner(14.dp) else Icon("copy", c.textSecondary, 16.dp)
+            }
+            Box(Modifier.size(36.dp).clip(CircleShape).pressable { if (busy.isEmpty()) onDrop() }, contentAlignment = Alignment.Center) { Icon("trash-2", c.textSecondary, 16.dp) }
+        },
+    )
 }

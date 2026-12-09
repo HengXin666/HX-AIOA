@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.Sheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -47,16 +49,9 @@ fun ActionSheet(title: String, actions: List<SheetAction>, close: () -> Unit, fo
 private fun SheetRow(a: SheetAction) {
     val c = Aioa.colors
     val tone = if (a.danger) c.danger else c.text
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(AioaShape.control)).pointerTap(a.run).padding(horizontal = 4.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        a.lead?.invoke() ?: Glyph(a.icon, tone)
-        Column(Modifier.weight(1f)) {
-            Text(a.title, tone, 15, weight = FontWeight.Medium)
-            if (a.hint.isNotEmpty()) Text(a.hint, c.textSecondary, 12)
-        }
-        if (a.on == true) Icon("check", c.text, 18.dp)
-    }
+    KitRow(
+        a.title, a.hint, titleColor = if (a.danger) c.danger else null,
+        lead = { a.lead?.invoke() ?: GlassGlyph(a.icon, tone) },
+        end = if (a.on == true) ({ Icon("check", c.text, 18.dp) }) else null, onClick = a.run,
+    )
 }

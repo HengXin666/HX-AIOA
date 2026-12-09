@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.ui.clipCopy
 import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.Paragraph
@@ -142,12 +144,9 @@ private fun Choice(label: String, on: Boolean, onClick: () -> Unit) = Chip(label
 @Composable
 fun SheetRow(icon: String, title: String, hint: String? = null, checked: Boolean = false, tint: androidx.compose.ui.graphics.Color? = null, onClick: () -> Unit) {
     val c = Aioa.colors
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = SHEET_PAD.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, tint ?: if (checked) c.accent else c.textSecondary, 20.dp)
-        Column(Modifier.padding(start = 12.dp).weight(1f)) {
-            KitText(title, tint ?: if (checked) c.accent else c.text, 15, maxLines = 1)
-            hint?.let { KitText(it, c.textSecondary, 12, maxLines = 1) }
-        }
-        if (checked) Icon("check", c.accent, 18.dp)
-    }
+    KitRow(
+        title, hint.orEmpty(), titleColor = tint ?: if (checked) c.accent else null,
+        lead = { GlassGlyph(icon, tint ?: if (checked) c.accent else c.textSecondary) },
+        end = if (checked) ({ Icon("check", c.accent, 18.dp) }) else null, onClick = onClick,
+    )
 }

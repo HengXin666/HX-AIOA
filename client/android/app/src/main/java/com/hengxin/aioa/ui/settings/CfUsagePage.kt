@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.KitLoading
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -166,15 +167,13 @@ private fun UsageRow(u: Usage, detail: String? = null, colorOf: ((String) -> Col
     val c = Aioa.colors
     var open by remember { mutableStateOf(false) }
     val split = colorOf != null && u.by.isNotEmpty()
-    val mod = if (split) Modifier.clickable { open = !open } else Modifier
-    Column(mod.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth()) {
-            Text(u.label, c.text, 15, Modifier.weight(1f))
-            Text("${(u.ratio * PCT).toInt()}%", if (u.ratio >= WARN) c.danger else c.text, 15, weight = FontWeight.Medium)
-        }
-        if (split) SegBar(u.by, u.limit, colorOf!!) else UseMeter(u.ratio, u.ratio >= WARN)
-        Text(detail ?: "${num(u.used)} / ${num(u.limit)} ${u.unit}", c.textSecondary, 12)
-        if (open) PartList(u.by, colorOf!!) { "${num(it)} ${u.unit}" }
-    }
+    // 有拆分时就地展开看各 worker (KitRow open + detail)
+    KitRow(
+        u.label, detail ?: "${num(u.used)} / ${num(u.limit)} ${u.unit}",
+        value = "${(u.ratio * PCT).toInt()}%", valueColor = if (u.ratio >= WARN) c.danger else null,
+        open = if (split) open else null, onClick = if (split) ({ open = !open }) else null,
+        below = { if (split) SegBar(u.by, u.limit, colorOf!!) else UseMeter(u.ratio, u.ratio >= WARN) },
+        detail = { if (split) PartList(u.by, colorOf!!) { "${num(it)} ${u.unit}" } },
+    )
 }
 

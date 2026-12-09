@@ -99,7 +99,7 @@ fun TodoSheet(r: TodoRow, all: List<TodoRow>, close: () -> Unit, setState: (Stri
                 val parent = r.parent?.let { p -> all.find { it.id == p && it.channel == r.channel } } ?: r.ghParent?.let { n -> all.find { it.repo == r.repo && it.issue == n } }
                 parent?.let { add(Fact("父任务", it.title)) }
             }
-            KitRowGroup { facts.forEachIndexed { i, f -> FactRow(f, i > 0) } }
+            KitRowGroup { facts.forEach { f -> FactRow(f) } }
             r.note?.let { Paragraph(it, c.textSecondary, NOTE_SP) }
             if (r.issue != null) Paragraph("issue 关闭后自动完成, 有评论自动变进行中; 这里手动改不会动 GitHub。", c.textSecondary, HINT_SP)
             if (r.everyUnit != null) Paragraph("周期待办: 勾完成后自动排到下一期, 截止时间往后推。", c.textSecondary, HINT_SP)
@@ -137,14 +137,9 @@ private const val ALARM_LABEL_MAX = 40
 private class Fact(val key: String, val value: String, val icon: String? = null, val valueColor: Color? = null, val onClick: (() -> Unit)? = null)
 
 @Composable
-private fun FactRow(f: Fact, divider: Boolean) {
+private fun FactRow(f: Fact) {
     val c = Aioa.colors
-    if (divider) Box(Modifier.padding(start = SHEET_PAD).fillMaxWidth().height(HAIRLINE).background(c.border))
-    Row(Modifier.fillMaxWidth().clickable(enabled = f.onClick != null) { f.onClick?.invoke() }.padding(horizontal = SHEET_PAD, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        KText(f.key, c.textSecondary, HINT_SP, Modifier.padding(end = 8.dp).width(KEY_W))
-        KText(f.value, f.valueColor ?: c.text, VALUE_SP, Modifier.weight(1f), maxLines = 2)
-        f.icon?.let { Icon(it, c.textSecondary, 16.dp) }
-    }
+    KitRow(f.key, value = f.value, valueColor = f.valueColor ?: c.text, end = if (f.icon != null) ({ Icon(f.icon, c.textSecondary, 16.dp) }) else null, onClick = f.onClick)
 }
 
 /** 筛选: 仓库多选, 显示已完成, 只看有 issue, 优先级。改了立即生效并记住。 */

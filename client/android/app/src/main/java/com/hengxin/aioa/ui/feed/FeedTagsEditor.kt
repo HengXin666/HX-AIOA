@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.feed
 
+import com.hengxin.aioa.kit.GlassBox
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.KitOverlay
 import com.hengxin.aioa.ui.DialogTitle
 import com.hengxin.aioa.ui.DialogAction
@@ -89,17 +91,16 @@ private fun <T> List<T>.swap(a: Int, b: Int): List<T> = toMutableList().also { v
 
 @Composable
 private fun TagRow(t: FeedTag, up: Boolean, down: Boolean, onEdit: () -> Unit, onUp: () -> Unit, onDown: () -> Unit, onDelete: () -> Unit) {
-    val c = Aioa.colors
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(AioaShape.control)).background(c.surfaceAlt).clickable(onClick = onEdit).padding(start = 10.dp, top = 8.dp, bottom = 8.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(tagColor(t.color)))
-        Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-            KText("${t.label}  ${t.id}", c.text, 14, weight = FontWeight.Medium)
-            Paragraph(t.desc.ifEmpty { "还没写定义" }, c.textSecondary, 12, maxLines = 2)
-        }
-        IconBtn("chevron-up", up, onUp)
-        IconBtn("chevron-down", down, onDown)
-        IconBtn("x", true, onDelete)
-    }
+    KitRow(
+        "${t.label}  ${t.id}", t.desc.ifEmpty { "还没写定义" }, subLines = 2,
+        lead = { GlassBox { Box(Modifier.size(10.dp).clip(CircleShape).background(tagColor(t.color))) } },
+        end = {
+            IconBtn("chevron-up", up, onUp)
+            IconBtn("chevron-down", down, onDown)
+            IconBtn("x", true, onDelete)
+        },
+        onClick = onEdit,
+    )
 }
 
 @Composable

@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.feed
 
+import com.hengxin.aioa.kit.MetaChevron
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.ui.clipCopy
 import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.Text as KText
@@ -130,12 +132,7 @@ private fun UrlBox(url: String, label: String?, onCopy: () -> Unit) {
 private fun LinkRow(label: String, url: String, onClick: () -> Unit) {
     val c = Aioa.colors
     val host = remember(url) { runCatching { Uri.parse(url).host }.getOrNull() ?: url }
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(AioaShape.tag)).clickable(onClick = onClick).padding(vertical = 10.dp, horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon("link", c.accent, 15.dp)
-        KText(label, c.text, 14, Modifier.padding(start = 8.dp).weight(1f))
-        KText(host, c.textSecondary, 12, Modifier.padding(start = 8.dp))
-        Icon("chevron-right", c.textSecondary, 15.dp, Modifier.padding(start = 4.dp))
-    }
+    KitRow(label, status = host, lead = { GlassGlyph("link", c.accent) }, end = { MetaChevron() }, onClick = onClick)
 }
 
 @Composable
