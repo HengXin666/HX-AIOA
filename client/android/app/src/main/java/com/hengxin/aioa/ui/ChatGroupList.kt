@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.KitChips
 import com.hengxin.aioa.kit.KitMenuItem
 import com.hengxin.aioa.kit.KitMenuBox
 import com.hengxin.aioa.kit.KitConfirm
@@ -12,9 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.ui.Alignment
-import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.TopBarRound
 import com.hengxin.aioa.ui.bus.BusConvRow
 import com.hengxin.aioa.kit.PinFold
@@ -104,14 +103,23 @@ fun GroupList(model: ChatModel) {
 }
 
 /** 平板列表顶部的标签筛选: 全部, 各个标签, 未读 (kit Chip); 右端 "+" 菜单。 */
+private const val UNREAD_CHIP = "\u0000unread"
+
 @Composable
 private fun TagFilter(tags: List<String>, selected: String?, unreadOnly: Boolean, unread: Int, onPick: (String?) -> Unit, onUnread: () -> Unit, menu: () -> List<KitMenuItem>) {
     Row(Modifier.fillMaxWidth().padding(start = LIST_PAD, end = 8.dp, top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item(key = "all") { Chip("全部", selected == null && !unreadOnly) { onPick(null) } }
-            tags.forEach { t -> item(key = "t:$t") { Chip(t, selected == t) { onPick(t) } } }
-            item(key = "unread") { Chip(if (unread > 0) "未读 $unread" else "未读", unreadOnly, onUnread) }
-        }
+        // 标签后面跟一个 "未读" 开关
+        KitChips(
+            tags + UNREAD_CHIP,
+            { if (it == UNREAD_CHIP) unreadOnly else selected == it },
+            { if (it == UNREAD_CHIP) "未读" else it },
+            { if (it == UNREAD_CHIP) onUnread() else onPick(it) },
+            Modifier.weight(1f),
+            all = "全部",
+            allOn = selected == null && !unreadOnly,
+            onAll = { onPick(null) },
+            count = { if (it == UNREAD_CHIP && unread > 0) unread else null },
+        )
         KitMenuBox(menu, alignEnd = true) { open -> TopBarRound("plus", false, onClick = open) }
     }
 }

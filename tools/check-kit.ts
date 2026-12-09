@@ -80,20 +80,13 @@ for (const f of walk(ANDROID_KIT, /\.kt$/, [], [])) {
 }
 
 // 选择器只有一套 (#535, docs/design/ui-spec/patterns/picker.md): 分段 KitSegment, 筛选标签 KitChips, 找人 KitPeoplePicker。
-// 页面里直接用 HX-UI ToggleGroup / ChipGroup, 一排按 "选中换颜色" 的按钮, 安卓 forEach 拼 Chip 都算第二套; 下面的存量迁移中 #535, 只减不增
+// 页面里直接用 HX-UI ToggleGroup / ChipGroup, 一排按 "选中换颜色" 的按钮, 安卓 forEach 拼 Chip 都算第二套; 存量已清空 (#535), 新文件不收
 const PICKER_RULES: [RegExp, string][] = [
   [/from "@hx\/ui\/ui\/(toggle-group|chip-group)"/, "直接用 HX-UI ToggleGroup / ChipGroup, 改用 KitSegment / KitChips"],
   [/<Button\b(?![^>]*\basChild\b)[^>]*\bkey=\{[^>]*variant=\{[^}]*\?\s*"secondary"\s*:\s*"(ghost|outline)"/, "一排按钮换颜色当选择器, 改用 KitSegment / KitChips"],
   [/forEach \{[^}]*\bChip\(/, "forEach 拼 Chip 当选择器, 改用 KitSegment / KitChips"],
 ];
-const PICKER_LEGACY = new Set([
-  // 迁移中 #535: Web
-  "client/web/src/ui/me/Sources.tsx",
-  "client/web/src/ui/chat/connect/AgentConnect.tsx",
-  "client/web/src/ui/todo/TodoEdit.tsx",
-  // 迁移中 #535: 安卓
-  ...["docker/DockerPage.kt", "OverviewPage.kt", "cloudagent/CaHxoa.kt", "cloudagent/CloudAgentBoard.kt", "res/ResStation.kt", "chat/MailView.kt", "settings/Wallpapers.kt", "ChatGroupList.kt", "GithubRepoPage.kt", "hxoa/HxoaHomePick.kt", "todo/TodoEdit.kt"].map((f) => `${ANDROID_PAGES}/${f}`),
-]);
+const PICKER_LEGACY = new Set<string>([]);
 for (const f of [...walk(WEB_SRC, /\.tsx?$/), ...walk(ANDROID_PAGES, /\.kt$/)]) {
   if (PICKER_LEGACY.has(f)) continue;
   read(f).split("\n").forEach((line, i) => {

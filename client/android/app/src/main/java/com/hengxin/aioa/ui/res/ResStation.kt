@@ -1,8 +1,8 @@
 package com.hengxin.aioa.ui.res
 
+import com.hengxin.aioa.kit.KitChips
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,7 +30,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.Glyph
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.KitRow
@@ -175,12 +174,9 @@ private fun StationRoot(chat: ChatModel, act: ResActions, pins: ResPins, nav: Re
             }
         }
         val parts = Part.entries.filter { it in at }
-        if (parts.size > 1) Row(
-            Modifier.align(Alignment.BottomCenter).widthIn(max = PAGE_MAX).fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = PAGE_MARGIN, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        if (parts.size > 1) {
             val cur = parts.lastOrNull { (at[it] ?: 0) <= scroll.value + CHIP_SLACK } ?: parts.first()
-            parts.forEach { p -> Chip(p.label, p == cur) { scope.launch { scroll.animateScrollTo(at[p] ?: 0) } } }
+            KitChips(parts, { it == cur }, { it.label }, { p -> scope.launch { scroll.animateScrollTo(at[p] ?: 0) } }, Modifier.align(Alignment.BottomCenter).widthIn(max = PAGE_MAX).fillMaxWidth().padding(horizontal = PAGE_MARGIN, vertical = 8.dp))
         }
     }
 }

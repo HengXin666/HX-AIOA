@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.kit.KitChips
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.KitQuiet
 import com.hengxin.aioa.kit.KitLoading
@@ -7,7 +8,6 @@ import com.hengxin.aioa.kit.Dot
 import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.Sheet
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,7 +36,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
@@ -147,9 +146,7 @@ internal fun HxoaSheet(conns: List<HxoaConn>, agent: String, onClose: () -> Unit
                 Text("连接本机工作区", c.text, 16, Modifier.weight(1f), weight = FontWeight.SemiBold)
                 state?.tunnel?.let { SoftTag("隧道 $it", if (it.contains("up") || it.contains("ok")) c.success else c.textSecondary) }
             }
-            if (conns.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                conns.forEach { h -> Chip(h.name, h.id == conn) { conn = h.id } }
-            }
+            if (conns.size > 1) KitChips(conns, { it.id == conn }, { it.name }, { conn = it.id })
             when {
                 state == null -> KitLoading(rows = 2)
                 state!!.workspaces.isEmpty() -> KitQuiet("这台 hxoa 还没有工作区", icon = "folder")

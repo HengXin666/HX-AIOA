@@ -9,7 +9,7 @@
 | 类 | 什么时候 | Web | 安卓 |
 | --- | --- | --- | --- |
 | 分段 | 2 到 5 个互斥选项, 总有一个选中: 切换视图或一个值 (时间范围, 状态, 优先级, 身份) | `KitSegment` | `KitSegment` |
-| 筛选标签 | 一排过滤条件: 单选且能回到 "全部", 或多选, 可带计数; 放不下横向滚动 | `KitChips` | `KitChips` |
+| 筛选标签 | 一排过滤条件: 单选且能回到 "全部", 或多选, 可带计数; 筛选条放不下横向滚动, 表单里的单选 `wrap` 换行 | `KitChips` | `KitChips` |
 | 找人 | 加成员, 指定谁能 @: 全员名称搜索, 真头像, 多选, 选完给身份 | `KitPeoplePicker` | `KitPeoplePicker` |
 | 长列表单选 | 选项多于 5 个, 或在设置行里改一个值 | HX-UI `Select` | `MenuRow` + `CheckItem` |
 | 日期时间 | 截止, 提醒时刻 | 待做 `KitDateTime` (现在是 `Input type=datetime-local`) | 待做 (现在是 material3 `DatePicker` 对话框) |
@@ -23,7 +23,7 @@
   - 安卓: `KitSegment(items, selected, label, onPick, modifier, fill = false)`, 琉璃分段 (panel.css .liuli-seg), 原 `LiuliSeg` 已删。
 - `KitChips`
   - Web: `label`, `options` (多一个 `count?`), 单选 `value: V | null` + `onChange(v | null)`, 给 `all` (true 或文字) 才出现 "全部", 再点已选的回到 "全部"; 多选 `multiple` + `value: V[]`。底层 HX-UI ChipGroup (soft, sm, 计数 99+)。
-  - 安卓: `KitChips(items, isOn, label, onPick, modifier, all = null, allOn = 一个都没选, onAll, count, icon)`, 横向滚动; 单选 / 多选由 `isOn` 与 `onPick` 决定。不要放进另一个横向滚动的 Row 里。
+  - 安卓: `KitChips(items, isOn, label, onPick, modifier, all = null, allOn = 一个都没选, onAll, count, icon, wrap = false)`, 横向滚动, `wrap = true` 换行 (表单里的单选, 如待办的分区与提醒, home 库选择, 选项要一眼看全); 单选 / 多选由 `isOn` 与 `onPick` 决定。不要放进另一个横向滚动的 Row 里。
 - `KitPeoplePicker`
   - Web: `open` `onOpenChange` `title` `people: Person[]` `scope` `exclude?` `initialPicked?` `roles?` `onDone(ids, role)`; 能选的人用 `ui/people/use-people.ts` 的 `usePeople()`。
   - 安卓: `KitPeoplePicker(title, people: List<PickPerson>, query, onQuery, picked, onToggle, face, ..., footer)`, 放在 `Sheet` 里, 身份与确认放 footer。
@@ -44,7 +44,9 @@
 - [x] 安卓 `LiuliSeg` 2 处, 待办 `Segments` (kit Tabs 当选值) 2 处, 看板维度 Tabs, Chip 拼的互斥选项 12 处 → `KitSegment`; 删 `LiuliSeg` 与 `Segments`
 - [x] 安卓 Chip 拼的筛选 9 处 → `KitChips` (存储 OptionRow, 共享资源, 插件市场 x4 (平台与特性拆成两排), 信息流, GitHub 热力年份); 删 `ChipLine` `FilterChip`
 - [x] 安卓 `PeoplePicker` → `KitPeoplePicker`
-- [ ] Web: `me/Sources.tsx` 选数据源类型, `todo/TodoEdit.tsx` 周期单位 (与次数输入框连在一起), `chat/connect/AgentConnect.tsx` 本地 / 云 大卡片, Agent 设置里的 `RadioGroupCard` x3
-- [ ] 安卓: 总览看板切换, Docker 主机, CaHxoa 连接, 云 Agent 网关, 资源站分段跳转, 邮件筛选 (带 "按厂商"), 壁纸压暗 / 模糊, 会话标签条 (LazyRow), 仓库页签, home 库选择, 待办编辑 (分区 / 提醒 / 周期); 设置里的 `ChoiceRow` 单选行 → `MenuRow` + `CheckItem`
+- [x] Web 按钮换颜色的最后 3 处: `me/Sources.tsx` 选数据源类型 → `KitChips`, `todo/TodoEdit.tsx` 周期单位 → `KitSegment` (仍与次数输入框同一行), `chat/connect/AgentConnect.tsx` 本地 / 云 → `KitSegment fill` (带图标)
+- [ ] Web: Agent 设置里的 `RadioGroupCard` x3 (带说明的单选卡, 守卫没拦, 不在存量清单里)
+- [x] 安卓 forEach 拼 Chip 的最后 11 个文件: 总览看板切换, Docker 主机, CaHxoa 连接, 云 Agent 网关, 资源站分段跳转, 邮件筛选 ("按厂商" 作为最后一项), 会话标签条 ("未读" 作为最后一项), 仓库页签, home 库选择 ("新建 home 库" 改成按钮), 待办编辑分区 ("自定义" 作为最后一项) 与提醒 → `KitChips`; 壁纸压暗 / 模糊, 待办重复 → `KitSegment`
+- [ ] 安卓: 设置里的 `ChoiceRow` 单选行 → `MenuRow` + `CheckItem` (守卫没拦)
 - [ ] 日期时间: 两端都做 `KitDateTime` 后迁走待办截止
-- 存量清单在 `tools/check-kit.ts` 的 `PICKER_LEGACY` (注释 `迁移中 #535`), 只减不增; 迁完一处从清单删一行。
+- `tools/check-kit.ts` 的 `PICKER_LEGACY` 已清空: 新出现的 ToggleGroup / ChipGroup, 按钮换颜色, forEach 拼 Chip 一律报错。
