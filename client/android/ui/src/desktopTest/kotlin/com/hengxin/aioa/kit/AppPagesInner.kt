@@ -211,7 +211,7 @@ fun GroupSettingsShot(owner: Boolean = true) {
             }
             ShotSection("资料") {
                 KitRow("群名称", status = "HX-AIOA 开发", end = if (owner) ({ MetaChevron() }) else null)
-                KitRow("群公告", status = "未设置", end = { MetaChevron() })
+                KitRow("群公告", "周五前把 #535 收尾, 合完统一部署; 有问题在群里 @我。", subLines = Int.MAX_VALUE, end = if (owner) ({ MetaChevron() }) else null)
                 KitRow("所属项目", status = "HX-OA · 开发组")
             }
             ShotSection("消息") {
