@@ -1,9 +1,10 @@
 package com.hengxin.aioa.ui.bus
 
+import com.hengxin.aioa.kit.KitMenuItem
+import com.hengxin.aioa.kit.KitMenuBox
 import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.kit.KitQuiet
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,9 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -26,7 +25,6 @@ import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Card
 import com.hengxin.aioa.kit.CardHeader
 import com.hengxin.aioa.kit.ChatApprovalCard
-import com.hengxin.aioa.kit.DropMenu
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
@@ -105,7 +103,6 @@ fun TrayPage(chat: ChatModel, onBack: () -> Unit) {
     seen[0] = maxOf(seen[0], needs.size)
     val total = seen[0]
     val index = (total - needs.size).coerceAtLeast(0)
-    var later by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         PageBar("需要我", onBack, sub = if (needs.isEmpty()) "" else "${index + 1} / $total · $TRAY_LOCAL_NOTE")
         val first = needs.firstOrNull()
@@ -118,9 +115,8 @@ fun TrayPage(chat: ChatModel, onBack: () -> Unit) {
             NeedCard(chat, first, answer) {}
         }
         Row(Modifier.fillMaxWidth().padding(start = PAGE_MARGIN, end = PAGE_MARGIN, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box {
-                HxButton("稍后", { later = true }, variant = HxButtonVariant.Secondary, icon = CLOCK)
-                DropMenu(later, LATER, { e -> later = false; TraySnooze.snooze(first.id, e.key.toLong() * HOUR_MS) }, { later = false }, alignment = Alignment.BottomStart)
+            KitMenuBox({ LATER.map { e -> KitMenuItem(e.title, e.icon) { TraySnooze.snooze(first.id, e.key.toLong() * HOUR_MS) } } }) { open ->
+                HxButton("稍后", open, variant = HxButtonVariant.Secondary, icon = CLOCK)
             }
             if (first !is Need.Task) HxButton(IGNORE, { dismissNeed(chat, first) }, variant = HxButtonVariant.Ghost)
             Spacer(Modifier.weight(1f))

@@ -11,19 +11,7 @@ const ITEM_IMPORT = /from "@hx\/ui\/ui\/item"/;
 // 不是列表行的同名函数: 按钮排, 工具条, 表单行, 时间轴, 数据转换
 const NOT_A_ROW = new Set(["AccessStepsRow", "KeyRow", "TrackRow", "PinnedRow", "InputRow", "NoteRow", "OptionRow"]);
 
-const WEB_ALLOW = new Set([
-  "client/web/src/ui/Inspector.tsx", // 迁移中 #535: 右栏公告卡与单聊对方, 行内结构特殊
-  "client/web/src/ui/overview/Layers.tsx", // 迁移中 #535: 图层行带色块图标与悬停操作
-  "client/web/src/ui/me/Prompts.tsx", // 迁移中 #535: 导航链接行 (Item asChild <a>)
-  "client/web/src/ui/pview/ViewList.tsx", // 迁移中 #535: 插件链接行 (Item asChild <a>)
-  "client/web/src/ui/pview/dev-harness.tsx", // 截图入口
-  "client/web/src/ui/docker/DockerList.tsx", // 迁移中 #535: 选中态导航行
-  "client/web/src/ui/docker/DockerDetail.tsx", // 迁移中 #535: 标签在上值在下的事实行, 归 KitFacts
-  "client/web/src/ui/me/ctx/CtxPreview.tsx", // 迁移中 #535: 消息预览, 不是设置行
-  "client/web/src/ui/chat/info/agents.tsx", // 迁移中 #535: Agent 卡片行 (AgentRow)
-  "client/web/src/ui/chat-list/ProjectSwitch.tsx", // 迁移中 #535: 切换弹层的项目行, 带星标与选中态
-  "client/web/src/ui/project/NewProject.tsx", // 迁移中 #535: 只用到 ItemGroup 容器
-  "client/web/src/ui/shell/PageAlerts.tsx", // 迁移中 #535: 横幅通知卡, 不是列表行
+const WEB_ALLOW = new Set<string>([
 ]);
 const ANDROID_ALLOW = new Set([
   // 迁移中 #535: 下面这些行还自己拼 Row, 迁到 KitRow 后删掉

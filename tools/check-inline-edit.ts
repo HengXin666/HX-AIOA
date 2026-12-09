@@ -9,15 +9,8 @@ const RULES: [RegExp, string][] = [
   [/\bfun\s+((Name|Rename|Text|Input)Dialog|TextAsk)\s*\(|\bfunction\s+((Name|Rename|Text|Input)Dialog|TextAsk)\b|\b(fun|function)\s+Rename\w*\b/, "自写的名字对话框 / 改名框, 改用 KitInlineEdit (改名) 或 KitNameDialog (新建)"],
   [/(Dialog|TextAsk|title\s*=\s*\{\s*Text)\b[^\n]*"[^"\n]*(改名|重命名)[^"\n]*"|->\s*"(改名|重命名)"/, "弹对话框改名, 改成在名字上就地改 (KitInlineEdit)"],
 ];
-// 还没迁的旧写法, 迁走一处删一行 (迁移中 #535)
-const LEGACY: Record<string, number> = {
-  "client/android/app/src/main/java/com/hengxin/aioa/ui/hxoa/HxoaWorkspace.kt": 1, // 迁移中 #535: InputDialog (网盘与 home 库新建)
-  "client/android/app/src/main/java/com/hengxin/aioa/ui/drive/DriveDialogs.kt": 1, // 迁移中 #535: 网盘改名
-  "client/android/app/src/main/java/com/hengxin/aioa/ui/term/TermFiles.kt": 1, // 迁移中 #535: 终端文件改名
-  "client/android/app/src/main/java/com/hengxin/aioa/ui/cloudagent/CaBoardSheets.kt": 2, // 迁移中 #535: 云 Agent 账号 / 分组改名
-  "client/android/app/src/main/java/com/hengxin/aioa/ui/cloudagent/CloudAgentParts.kt": 1, // 迁移中 #535: TextAsk
-  "client/android/app/src/main/java/com/hengxin/aioa/ui/cloudagent/CloudAgentManage.kt": 1, // 迁移中 #535: 网关改名
-};
+// 还没迁的旧写法, 迁走一处删一行; 已清空, 只减不增 (#535)
+const LEGACY: Record<string, number> = {};
 
 export function hits(text: string): string[] {
   const out: string[] = [];

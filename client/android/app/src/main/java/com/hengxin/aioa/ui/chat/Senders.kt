@@ -152,10 +152,23 @@ fun SenderEditSheet(sid: String, fallbackName: String, dir: ChatDirectory, close
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
-    val pick = rememberAvatarPicker({ error = it }) { bytes ->
-        busy = true
-        error = dir.setSenderAvatar(sid, bytes)
-        busy = false
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // #535: 选图走 KitImagePicker (1:1 圆形裁剪, WebP 256)
+    val pickImage = com.hengxin.aioa.kit.rememberKitImagePicker()
+    val pick: () -> Unit = {
+        scope.launch {
+            val img = try {
+                pickImage(com.hengxin.aioa.kit.KitPickOptions(com.hengxin.aioa.kit.KitCrop.Avatar)).firstOrNull()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.message ?: "读不了这张图片"
+                null
+            } ?: return@launch
+            busy = true
+            error = dir.setSenderAvatar(sid, img.bytes)
+            busy = false
+        }
     }
     Sheet(close) {
         Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -1,6 +1,7 @@
 package com.hengxin.aioa.ui.cloudagent
 
 import com.hengxin.aioa.kit.KitError
+import com.hengxin.aioa.kit.KitNameDialog
 import com.hengxin.aioa.kit.KitQuiet
 import com.hengxin.aioa.kit.KitLoading
 import androidx.compose.foundation.layout.Arrangement
@@ -419,9 +420,9 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
     if (picking) projects?.let { l ->
         SessionSheet(l, session, liveText, { id -> if (id != session) onSession(id) }, { p -> remove(p) }, { creating = true }) { picking = false }
     }
-    if (creating) TextAsk("新建项目对话", placeholder = "项目名称", onSubmit = { title ->
-        val p = runCatching { api.newProject(h.gateway, account.id, title) }.onFailure { toast(it.message ?: "新建失败") }.getOrThrow()
+    KitNameDialog(creating, "新建项目对话", { title ->
+        val p = api.newProject(h.gateway, account.id, title)
         loadProjects()
         if (p.id.isNotEmpty()) onSession(p.id)
-    }, onClose = { creating = false })
+    }, { creating = false }, placeholder = "项目名称")
 }

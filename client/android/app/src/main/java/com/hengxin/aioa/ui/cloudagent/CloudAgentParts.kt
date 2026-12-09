@@ -1,6 +1,5 @@
 package com.hengxin.aioa.ui.cloudagent
 
-import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.BigReadout
 import com.hengxin.aioa.kit.CardState
 import com.hengxin.aioa.kit.StateBody
@@ -15,8 +14,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.hengxin.aioa.kit.AlertDialog
-import com.hengxin.aioa.kit.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,12 +34,11 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-// 额度条, 状态颜色, 时间与数值格式, 输入弹窗; 与 Web ui/cloudagent/util.ts, Quota.tsx, runs.ts 同一套规则
+// 额度条, 状态颜色, 时间与数值格式; 与 Web ui/cloudagent/util.ts, Quota.tsx, runs.ts 同一套规则
 // 剩余低于这些百分比时变色 (同 Web CA_QUOTA_WARN / CA_QUOTA_CRIT)
 private const val LEFT_WARN = 30.0
 private const val LEFT_CRIT = 10.0
 private val UNITS = listOf(1e9 to "B", 1e6 to "M", 1e3 to "K")
-private const val NAME_MAX = 80
 // 进度条最短也露一点 (同 Web MIN_BAR)
 private const val MIN_BAR = 0.015f
 private const val BAND_TICKS = 40
@@ -140,28 +136,4 @@ internal fun AccountQuota(loaded: Boolean, q: CaQuotaAccount?) {
         q.meters.isEmpty() -> StateBody(CardState.Empty, "云端没有给出额度", emptyIcon = "gauge") {}
         else -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { q.meters.forEach { QuotaBar(it) } }
     }
-}
-
-/** 一行输入的弹窗 (改名, 新建分组, 新建项目对话); onSubmit 抛错时弹窗不关, 错误由调用方提示。 */
-@Composable
-internal fun TextAsk(title: String, initial: String = "", placeholder: String = "", onSubmit: suspend (String) -> Unit, onClose: () -> Unit) {
-    val c = Aioa.colors
-    val scope = rememberCoroutineScope()
-    var v by remember { mutableStateOf(initial) }
-    var busy by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = { if (!busy) onClose() },
-        title = { Text(title, c.text, 18) },
-        text = { Field(v, { if (it.length <= NAME_MAX) v = it }, Modifier.fillMaxWidth(), placeholder = placeholder) },
-        confirmButton = {
-            TextButton({
-                busy = true
-                scope.launch {
-                    runCatching { onSubmit(v.trim()) }.onSuccess { onClose() }
-                    busy = false
-                }
-            }, enabled = !busy && v.isNotBlank() && v.trim() != initial) { Text("保存", c.accent, 14) }
-        },
-        dismissButton = { TextButton(onClose) { Text("取消", c.textSecondary, 14) } },
-    )
 }

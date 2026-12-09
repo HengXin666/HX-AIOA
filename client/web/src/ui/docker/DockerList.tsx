@@ -1,8 +1,7 @@
 import type { DkContainer } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
-import { Item, ItemContent, ItemDescription, ItemGroup, ItemMeta, ItemTitle, ItemTrigger } from "@hx/ui/ui/item";
 import { Boxes, Container } from "lucide-react";
-import { KIT_BADGE } from "../kit/tone";
+import { KitRow, KitRowGroup } from "../kit";
 import { groupByProject, NO_PROJECT_TEXT, stateText, stateTone } from "../../term/docker";
 
 // 收起时右侧最多列几个对外端口 (与安卓 PORTS_SHOWN 同值)
@@ -30,32 +29,21 @@ export function DockerList({ list, selected, hrefOf }: { list: DkContainer[]; se
               </span>
             )}
           </header>
-          <ItemGroup size="sm">
+          <KitRowGroup inset={false} empty={false}>
             {g.list.map((c) => (
-              <Item key={c.id} active={c.id === selected}>
-                <ItemContent>
-                  <ItemTitle title={c.name}>
-                    <ItemTrigger asChild>
-                      <a href={hrefOf(c)}>{c.service ?? c.name}</a>
-                    </ItemTrigger>
-                  </ItemTitle>
-                  <ItemDescription className="font-mono">{c.image}</ItemDescription>
-                </ItemContent>
-                <ItemMeta>
-                  <Badge variant="outline" dot={KIT_BADGE[stateTone(c.state)]}>
-                    {stateText(c.state)}
-                  </Badge>
-                  {pubPorts(c).length > 0 && (
-                    <span className="font-mono text-xs text-muted-foreground">
-                      {pubPorts(c)
-                        .map((p) => `:${p}`)
-                        .join(" ")}
-                    </span>
-                  )}
-                </ItemMeta>
-              </Item>
+              <KitRow
+                key={c.id}
+                size="sm"
+                title={c.service ?? c.name}
+                href={hrefOf(c)}
+                active={c.id === selected}
+                sub={<span className="font-mono">{c.image}</span>}
+                lines={1}
+                value={pubPorts(c).length ? <span className="font-mono text-xs">{pubPorts(c).map((p) => `:${p}`).join(" ")}</span> : undefined}
+                badges={[{ text: stateText(c.state), tone: stateTone(c.state) }]}
+              />
             ))}
-          </ItemGroup>
+          </KitRowGroup>
         </section>
       ))}
     </div>
