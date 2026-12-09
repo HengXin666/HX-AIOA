@@ -52,6 +52,7 @@ import com.hengxin.aioa.ui.groupinfo.Quick
 import com.hengxin.aioa.ui.groupinfo.viewLabel
 import kotlinx.coroutines.launch
 import com.hengxin.aioa.ui.groupinfo.GiEdit
+import com.hengxin.aioa.ui.groupinfo.GiNotice
 
 private const val AVATAR_FAIL = "头像上传失败: "
 
@@ -130,7 +131,7 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
             if (!memo && !dm) com.hengxin.aioa.ui.ctx.CtxGroupSection(group, meta?.ctx == false, meta?.updated)
             GiSection("资料") {
                 GiEdit(if (dm) "备注名" else "群名称", meta?.title ?: group, manage, g.editName) { dir.rename(group, it) }
-                if (!dm && !memo) GiValue("群公告", meta?.notice?.lineSequence()?.firstOrNull().orEmpty().ifEmpty { "未设置" }, true) { dialog = GsDialog.Notice(manage) }
+                if (!dm && !memo) GiNotice(g, group, meta?.notice.orEmpty(), manage)
                 if (!memo && !dm) model.projects.view.collectAsState().value.placeLabel(group)?.let { GiValue("所属项目", it, true, null) }
             }
             // 同微信 "消息免打扰" "置顶聊天": 就地改 (#506)

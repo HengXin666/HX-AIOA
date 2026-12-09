@@ -1,7 +1,8 @@
 package com.hengxin.aioa.ui.groupinfo
 
 import com.hengxin.aioa.kit.KitConfirm
-import com.hengxin.aioa.kit.Field
+import com.hengxin.aioa.kit.KitInlineEdit
+import com.hengxin.aioa.kit.MetaChevron
 import com.hengxin.aioa.kit.KitRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,7 +36,6 @@ const val NOTICE_MAX = 500
 private const val CANCEL = "取消"
 
 sealed interface GsDialog {
-    data class Notice(val edit: Boolean) : GsDialog
     data object Digest : GsDialog
     data object View : GsDialog
     data object Tags : GsDialog
@@ -49,10 +49,6 @@ sealed interface GsDialog {
 internal fun GsDialogs(g: ChatGroups, group: String, meta: ChatMeta?, dialog: GsDialog?, close: () -> Unit, onClear: () -> Unit, onLeave: () -> Unit) {
     val dir = g.directory
     when (dialog) {
-        is GsDialog.Notice -> NoticeDialog(meta?.notice.orEmpty(), dialog.edit, close) { text ->
-            val v = text.trim().take(NOTICE_MAX).ifEmpty { null }
-            dir.patch(group, JSONObject().put("notice", v ?: JSONObject.NULL)) { it.copy(notice = v) }
-        }
         GsDialog.Digest -> PickDialog("群类型", listOf("" to "普通", DIGEST_DAILY to "日报", DIGEST_WEEKLY to "周报"), meta?.digest.orEmpty(), close,
             hint = "标成日报 / 周报后, 其它群的消息长按可以 \"收录\" 到这里, 精选 Agent 也可以直接往这里发报告。") {
             dir.setDigest(group, it.ifEmpty { null })
@@ -96,30 +92,17 @@ internal fun PickDialog(title: String, options: List<Pair<String, String>>, sele
     )
 }
 
-/** 群公告: 群主 / 管理员可改 (#133), 其他人只读。 */
+/** 群公告 (#133): 全文写在行的次行; 群主 / 管理员点了就地改 (多行, 可清空, #535 inline-edit), 其他人只读。同微信群信息里的 "群公告"。 */
 @Composable
-private fun NoticeDialog(initial: String, edit: Boolean, close: () -> Unit, save: (String) -> Unit) {
-    var text by remember { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = close,
-        title = { Text("群公告") },
-        text = {
-            if (edit) {
-                Field(
-                    text, { text = it.take(NOTICE_MAX) }, Modifier.fillMaxWidth(),
-                    placeholder = "写给所有成员, 进群时在顶部显示",
-                    hint = "${text.length} / $NOTICE_MAX",
-                    singleLine = false,
-                    minLines = NOTICE_LINES,
-                )
-            } else Text(initial.ifEmpty { "还没有群公告" }, Modifier.verticalScroll(rememberScrollState()))
-        },
-        confirmButton = { if (edit) TextButton({ save(text); close() }) { Text("保存") } },
-        dismissButton = { TextButton(close) { Text(if (edit) CANCEL else "关闭") } },
-    )
+internal fun GiNotice(g: ChatGroups, group: String, notice: String, manage: Boolean) {
+    var editing by remember { mutableStateOf(false) }
+    if (editing) KitInlineEdit(notice, { text ->
+        val v = text.ifEmpty { null }
+        g.directory.patch(group, JSONObject().put("notice", v ?: JSONObject.NULL)) { it.copy(notice = v) }
+    }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), editing = true, onEditingChange = { editing = it }, allowEmpty = true, singleLine = false,
+        label = "群公告", placeholder = "写给所有成员, 进群时在顶部显示", validate = { if (it.length > NOTICE_MAX) "最多 $NOTICE_MAX 个字" else null })
+    else KitRow("群公告", notice.ifEmpty { "未设置" }, subLines = Int.MAX_VALUE, end = if (manage) ({ MetaChevron() }) else null, onClick = if (manage) ({ editing = true }) else null)
 }
-
-private const val NOTICE_LINES = 4
 
 @Composable
 private fun DeleteDialog(g: ChatGroups, group: String, close: () -> Unit) {
