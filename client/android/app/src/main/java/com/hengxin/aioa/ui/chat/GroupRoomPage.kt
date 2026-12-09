@@ -37,7 +37,7 @@ import com.hengxin.aioa.data.AvatarIndex
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.kitToast
 import com.hengxin.aioa.kit.ChatAction
 import com.hengxin.aioa.kit.ChatRoom
 import com.hengxin.aioa.kit.ChatRoomState
@@ -207,7 +207,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
                 val d = File(context.filesDir, Photos.DIR).apply { mkdirs() }
                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", File(d, "${Photos.PREFIX}${System.currentTimeMillis()}.jpg"))
                 shot = uri
-                runCatching { camera.launch(uri) }.onFailure { Capsule.show("没有可用的相机") }
+                runCatching { camera.launch(uri) }.onFailure { kitToast("没有可用的相机") }
             },
             ChatAction("folder", "文件") { photo.launch("*/*") },
         ),

@@ -1,14 +1,13 @@
 package com.hengxin.aioa.ui.bus
 
+import com.hengxin.aioa.kit.rememberKitCopy
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import com.hengxin.aioa.kit.CheckItem
 import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.GlassGlyph
@@ -41,7 +40,7 @@ private fun until(ts: Long): String = SimpleDateFormat("MM-dd HH:mm", Locale.CHI
 @Composable
 internal fun ProjectInviteGroup(p: ProjectView, onError: (String?) -> Unit) {
     val context = LocalContext.current
-    val clip = LocalClipboardManager.current
+    val copy = rememberKitCopy()
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var invite by remember { mutableStateOf<ProjectInvite?>(null) }
@@ -65,7 +64,7 @@ internal fun ProjectInviteGroup(p: ProjectView, onError: (String?) -> Unit) {
     invite?.let { inv ->
         val text = projectInviteText(p.name, inv)
         KitConfirm(
-            true, "项目邀请码", { clip.setText(AnnotatedString(text)) }, { invite = null },
+            true, "项目邀请码", { copy(text) }, { invite = null },
             description = "$text\n\n${until(inv.expires)} 前有效, 最多 ${inv.maxUses} 人使用。码只显示这一次; 对方在 切换项目 → 右上钥匙 粘贴整段即可加入。",
             action = "复制",
         )

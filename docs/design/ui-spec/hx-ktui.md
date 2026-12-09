@@ -75,7 +75,7 @@ HX-KTUI 是 HX-UI 的 Compose 对应物: 名字, 变体, 尺寸, 语义与 HX-UI
 | Sidebar | components | `HomeSidebar`, `HomeShell`, `SpaceSwitcher` (HomeSidebar.kt) | 有 | - | `HxSidebarMenuButtonVariant` 未接, 侧栏行按变体对一下即可 |
 | Skeleton | components | `Skeleton` (Card.kt) | 有 | - | |
 | Slider | components | 无 | 缺 | P1 | `HxTrackSize` 已生成; 音量 / 阈值 / 模型 effort 要用 |
-| Sonner (Toaster) | components | `Capsule.show` + `CapsuleHost` (Capsule.kt) | 部分 | P2 | 顶部玻璃胶囊, 新的顶替旧的 (与 `motion.md` 第 2 节一致, 不排队); App 32 个文件已换用, 只剩 `app:SpaceManage.kt` 1 处系统 Toast。缺: 动作键 (撤销), 语义色。Web 7 |
+| Sonner (Toaster) | components | `kitToast` + `KitToastHost` (KitFeedback.kt, #549) | 已有 | - | 底部琉璃胶囊, 新的顶替旧的 (不排队); 成功 / 失败语义色, 动作键 "重试" / "撤销"; 规则 `patterns/feedback.md`。Web 7 |
 | Spin | components | `Spinner`, `DelayedSpinner` (Spinner.kt) | 有 | - | |
 | Switch | components | `FlatSwitch` (HomeBlocks.kt) | 有 | - | |
 | Table | components | `KitTable` (AioaKitMore.kt) | 部分 | P2 | 只读小表; 排序 / 横滑固定首列见 DataTable |
@@ -281,7 +281,7 @@ HX-KTUI 是 HX-UI 的 Compose 对应物: 名字, 变体, 尺寸, 语义与 HX-UI
 ### 3.12 其它
 
 - 虚拟列表: 平台已有, 只补 `rememberStickToBottom` (P2, S): 用户在底部时新内容到达自动跟随, 上滑后停止并出 "回到底部" 键。
-- 通知条: 已有 `Capsule` (宿主 `CapsuleHost` 挂在 `WallpaperHost` 里, 弹层窗口里的玻璃源由 `WindowGlass` 处理); 剩下给 `Capsule.show` 加可选动作键 (P2, S)。
+- 通知条: `kitToast` (宿主 `KitToastHost` 挂在 `WallpaperHost` 里, 弹层窗口里的玻璃源由 `WindowGlass` 处理), 带 "重试" / "撤销" 动作键 (#549)。
 - 菜单 / 浮层 `HxMenu` `HxPopover` (P0, M): 基于 `Popup` + 锚点测量, 玻璃底 (弹层窗口同样用 `WindowGlass`), 从触发点长出 (`motion.md`); 长按触发即 ContextMenu。替代 M3 `DropdownMenu`。
 
 ## 4. 包结构与路线图
@@ -366,7 +366,7 @@ client/android/
 
 1. 命名: 已落地的 `AlertDialog` / `TextButton` 沿用 Material 名, `Sheet` / `Capsule` 不带前缀, 与约定 1 的 `Hx` 前缀不一致; 保持现状 (只换 import 的迁移最省), 还是之后统一改成 `HxDialog` / `HxSheet` / `HxToast`。
 2. 文件头写法: `// 对齐 HX-UI <名> (<模块>)` 与 `// HX-UI: <名>` 二选一, 统一后 `client/android/AGENTS.md` 跟着写明。
-3. `Capsule` 要不要加动作键 (撤销删除等): HX-UI Sonner 支持, `motion.md` 只规定了替换不排队。
+3. 提示胶囊的动作键: 已加 (#549, `kitToast` 的 "重试" / "撤销"), `Capsule` 已删。
 4. Markdown 走 `multiplatform-markdown-renderer` 核心模块还是自写渲染器 (第 3.4 节); 数学公式是否接受个人项目 `latex-renderer`。
 5. 原生终端是否列入计划: 现有 xterm WebView 能用, `termlib` 只在对比报告胜出时才换。
 

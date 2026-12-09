@@ -95,7 +95,7 @@ fun <T> appleSpring(response: Float, bounce: Float = 0f, threshold: T? = null) =
 | Sheet (底部弹层) | translateY 100%->0: `page`; scrim 0->目标 `fadeIn`; 玻璃按 §4 渐入 | translateY 向下: `page` (下滑关闭时带手势速度); scrim `fadeOut` | 高度档位切换 (半屏<->全屏): `smooth`; 内容高度变化 `animateContentSize(smooth)` |
 | Dialog (居中) | scale 0.95->1 `snappy` + alpha `fadeIn`, 起点 中心 (唯一允许中心起点的弹层) | scale 1->0.97 `smooth` + `fadeOut` | 内容切换 `crossfade`, 尺寸 `smooth` |
 | 菜单 / Popover / 长按菜单 | scale 0.9->1 `snappy` + `fadeInFast`, 起点 = 触发点所在角 (`TransformOrigin` 按锚点算); 菜单项不错峰 | scale ->0.95 + `fadeOut` 85ms | 子菜单: 原菜单内容横移 `crossfade`, 外壳尺寸 `smooth` |
-| 提示胶囊 (kit `Capsule`, "已复制") | 自顶部安全区外 translateY 12dp->0 + scale 0.95->1: `snappy`; `fadeInFast` | 停留 2s (长文 3.5s) 后 translateY 回原方向 + `fadeOut`; 可上滑关闭 | 新提示替换旧的: 文字 `crossfade`, 胶囊宽度 `snappy` (玻璃变形, §4.2); 不排队叠加 |
+| 提示胶囊 (kit `kitToast`, "已复制", #549) | 自底部 slideIn: `snappy`; `fadeInFast` | 停留 2s (长文 3.5s, 带 "重试" / "撤销" 5s) 后 `fadeOut` | 新提示替换旧的: 文字 `crossfade`, 胶囊宽度 `snappy` (玻璃变形, §4.2); 不排队叠加 |
 | 列表插入 | `Modifier.animateItem(fadeInSpec = tween(180, easing = easeOut), placementSpec = smooth)`; 新项另在项内用 `Animatable` 首次组合时 scale 0.98->1 `snappy`; 其他项 placement `smooth` | 用户删除: 项先标记 removing, 播 scale 1->0.96 + alpha ->0 (120ms), 再从数据里移除, 其余项 placement `smooth` 补位; 远端删除: 只用 `animateItem(fadeOutSpec = tween(85))`; 滑动删除: 继承手势速度划出后移除 | 重排: placement `smooth`, 被拖项 scale 1.03 + 阴影 (暗色用亮一档底色代替阴影), 松手 `snappy` |
 | 卡片 | 首屏错峰: alpha `fadeIn` + translateY 12dp->0 `smooth`, 错峰 30ms x 6 | alpha `fadeOut` | 展开/折叠: `animateContentSize(smooth)`, chevron 旋转 `snappy`; 按下见 "按钮" |
 | 芯片 / 标签 | alpha `fadeInFast` + scale 0.9->1 `snappy`, 起点 中心 | alpha `fadeOut` + scale ->0.9 `snappy` | 选中: 底色 `color`, 勾选图标从左侧 width 0->16dp `snappy` 挤开文字 |
@@ -330,7 +330,7 @@ kit 的玻璃是 Haze (`kit/Glass.kt` 的 `Modifier.glass`, 背景源 `glassBack
 | `kit/HxUiTokens.kt` `Duration` (150/250/500), `Easing` (out, inOut, spring) | 时长 + 三条贝塞尔 | 与 `kit/Spec.kt` 的 `AioaMotion` 是两套, ease-out 也是两条 ((0.22, 1, 0.36, 1) 与 (0.23, 1, 0.32, 1), `README.md` 令牌表写前者); `Easing.spring` 是 (0.34, 1.56, 0.64, 1) 的假回弹贝塞尔, 不保速度 |
 | `kit/Spec.kt` `AioaMotion` (按下 120, 状态 180, 浮层 240, 退场 70%, 按下 0.97, 转圈延迟) | 注释写 "不用回弹" | 方向与本规范 (弹簧为主) 冲突, 要改; 延迟转圈与退场 70% 规则保留 |
 | `kit/Springs.kt` | §1.2 的六个弹簧, 数值一致; 用在 `Sheet` `Alert` `Capsule` `TextButton` | `bouncy` 注释写 "发送, 计数", 与 §1.2 的用途不符; 没有淡入 token 与减弱开关 |
-| `kit/Capsule.kt` | 进场 `Springs.bouncy`, 退场 `snappy` | 进场应 `snappy` + translateY + `fadeInFast` (§2 提示胶囊); 退场应带 `fadeOut` |
+| `kit/KitFeedback.kt` (原 `Capsule.kt`, #549) | 进场 `snappy` + 自底部 slideIn + `fadeIn`, 退场 `fadeOut` | 已按 §2 提示胶囊 |
 | `kit/Alert.kt` | 进出都 `Springs.snappy`, alpha 取同一个弹簧值再截断 | alpha 挂在会过冲的弹簧上 (§1.3 禁止); 退场应 `smooth` + `fadeOut` |
 | `kit/Sheet.kt` | 进场 `page`, 退场与回弹 `snappy` | 退场应 `page` (或带手势速度); 未松手前的回弹用 `snappy` 可以 |
 | `kit/HomeShell.kt` `DRAWER_SPRING` (0.92 / 520) | 抽屉开合用弹簧 | 私有常量, 约 response 0.28s; 换成 `page`; 菜单箭头/显隐用 `tween(MENU_ENTER_MS = 160, FastOutSlowInEasing)` |
@@ -352,7 +352,7 @@ kit 的玻璃是 Haze (`kit/Glass.kt` 的 `Modifier.glass`, 背景源 `glassBack
 | `ui/Shell.kt` | `when (tab)` 直接切换; `BackHandler` 返回 | 标签切换和页面栈都没有转场; 不支持预测返回 |
 | `kit/GhCharts.kt`, `kit/HomeCharts.kt`, `kit/Chart.kt`, `kit/RadialCharts.kt` | 描线 tween + FastOutSlowIn; 光点/脉冲 (如 `LiveDot` 1400ms) 无限循环 | 循环不受减弱模式; 描线应 `gentle`; 一屏多个脉冲同时跑 |
 | `ui/MessageBanner.kt` | `slideInVertically + fadeIn` 默认, Material `Surface` 阴影 6dp | 无上滑关闭手势; 非玻璃; 同会话新消息会重新进场 |
-| `ui/SpaceManage.kt` | 系统 `android.widget.Toast` | 其余调用点已换成 kit `Capsule`, 这里还没换 |
+| `ui/SpaceManage.kt` | 已换成 kit `kitToast` (#549) | - |
 | material3 `AlertDialog` (51 处) / `ModalBottomSheet` (1) / `DropdownMenu` (6), 共 33 个文件 | Material 默认动效 | 动效不是本规范的; 按 `android-components.md` §5 换成 kit 弹层; 菜单起点不在触发点 |
 | `ui/chat/MailList.kt`, `ui/ChatGroupList.kt` | Material `PullToRefreshBox` | 指示器是 Material 圆; 列表不随手下移 |
 | `kit/Glass.kt` | `Modifier.glass(state, radius, weight, tint)` 静态 | 没有进度参数, 玻璃只能整体 alpha 出现; 没有变形能力 |

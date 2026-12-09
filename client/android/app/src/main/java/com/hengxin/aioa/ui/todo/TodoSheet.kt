@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.todo
 
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.kitToast
 import com.hengxin.aioa.kit.KitSegment
 import com.hengxin.aioa.kit.Sheet
 import android.content.Context
@@ -128,7 +128,7 @@ private fun setSystemAlarm(context: Context, at: Long, title: String) {
         .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     val ok = runCatching { context.startActivity(intent) }.isSuccess
-    Capsule.show(if (ok) "已在系统时钟设 ${clock(at)} 的闹钟" else "没找到系统时钟 App")
+    kitToast(if (ok) "已在系统时钟设 ${clock(at)} 的闹钟" else "没找到系统时钟 App")
 }
 
 private const val ALARM_LABEL_MAX = 40

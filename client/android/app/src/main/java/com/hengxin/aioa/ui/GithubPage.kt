@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui
 
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.kitToast
 import com.hengxin.aioa.kit.KitMenuBox
 import com.hengxin.aioa.kit.KitMenuItem
 import com.hengxin.aioa.kit.AnimatedItems
@@ -45,7 +45,7 @@ fun GithubPage(state: GithubState, onBack: () -> Unit, openRepo: (String) -> Uni
     }
     WatchGithub(state)
     BackHandler(onBack = onBack)
-    val sync = { state.sync { Capsule.show(it, long = true) } }
+    val sync = { state.sync { kitToast(it, long = true) } }
     GhRefreshBox(state.refreshing && state.loaded, { state.refresh(withRecent = true); state.mine.loadToday(); state.mine.loadDaily(); state.branches.load(true) }) {
         SubPage(GITHUB_TITLE, onBack, (if (state.syncing) "同步中..." else "同步") to sync, icon = "refresh-cw", busy = state.syncing) {
             state.error?.let { ErrorCard(it) }
@@ -108,16 +108,15 @@ private fun RepoRow(repo: GhRepo, unmerged: Int, open: () -> Unit) {
         if (unmerged > 0) "$unmerged 未合入" else "",
     )
     val context = androidx.compose.ui.platform.LocalContext.current
-    val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     val url = "$GITHUB_WEB/${repo.repo}"
     // 长按 (#167): 与 Web 仓库右键一致
     KitMenuBox({
         listOf(
             KitMenuItem("查看仓库", onClick = open),
             KitMenuItem("在 GitHub 打开") { openUrl(context, url) },
-            KitMenuItem("复制仓库名") { copyTo(context, clip, repo.repo, "仓库名") },
-            KitMenuItem("复制 GitHub 链接") { copyTo(context, clip, url, "链接") },
-            KitMenuItem("复制 clone 命令") { copyTo(context, clip, "git clone $url.git", " clone 命令") },
+            KitMenuItem("复制仓库名") { copyTo(context, repo.repo, "仓库名") },
+            KitMenuItem("复制 GitHub 链接") { copyTo(context, url, "链接") },
+            KitMenuItem("复制 clone 命令") { copyTo(context, "git clone $url.git", " clone 命令") },
         )
     }) { long ->
         GhRow(

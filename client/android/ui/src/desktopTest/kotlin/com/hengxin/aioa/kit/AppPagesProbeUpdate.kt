@@ -123,8 +123,8 @@ fun ProbeMenuShot() = HostSection(bar = { OfferBar() }, over = { HostMenu(owner 
 /** 单台 更新探针 后: 同一条进度 (0/1), 另弹一句重启提示 */
 @Composable
 fun ProbeSingleShot() {
-    remember { Capsule.show("${label("vps")} 新版已就绪, 正在重启") }
-    HostSection(bar = { RunNoticeShot(SINGLE) }, over = { CapsuleHost() })
+    remember { kitToast("${label("vps")} 新版已就绪, 正在重启") }
+    HostSection(bar = { RunNoticeShot(SINGLE) }, over = { KitToastHost() })
 }
 
 /** 非主账号: 没有提示条, 长按菜单没有 更新探针 / 自动更新; 主机卡的旧版小标照常 */

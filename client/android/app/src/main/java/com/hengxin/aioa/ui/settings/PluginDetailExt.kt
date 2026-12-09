@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.kitToast
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,7 +22,7 @@ private const val JSON_LINES = 4
 /** 往插件群发一句话: (群, 文字) -> 是否交给了连接。 */
 typealias PluginSend = (String, String) -> Boolean
 
-internal fun pluginToast(context: Context, text: String) = Capsule.show(text)
+internal fun pluginToast(context: Context, text: String) = kitToast(text)
 
 /** 本插件声明的命令, 每条一个按钮; 执行后 toast 结果。channel 为插件群 (装过的用安装记录里的)。 */
 @Composable

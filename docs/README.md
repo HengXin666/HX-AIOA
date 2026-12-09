@@ -106,6 +106,7 @@
 | [agent-kinds.md](design/agent-kinds.md) | 三种 Agent: 本地 Agent, 云 Agent 用户触发 / 定时巡群; 一句话接入的网页指引, 范围 x 权限, 群内入口, 迁移 (#534) |
 | [agent-skill.md](design/agent-skill.md) | 云 Agent 设计统一草案: 现状图, 重构后图, skill 从 Git 下载, 两种提示词 (#117) |
 | [ui-spec/README.md](design/ui-spec/README.md) | 安卓 UI 与交互规范 (对齐 HX-UI 2), 页面关系图 `sitemap.svg`, 可点原型 `prototype.html` (#121) |
+| [ui-spec/patterns/feedback.md](design/ui-spec/patterns/feedback.md) | 反馈与复制分享: 一个 toast (`kitToast`, 底部 2 秒, 失败带重试), 一个复制按钮 (`KitCopy`), 乐观保存失败回滚, `tools/check-feedback.ts` 守 (#549) |
 | [ui-spec/patterns/README.md](design/ui-spec/patterns/README.md) | 界面模式索引: 三条原则 (一个对象一个入口一种操作, 复用 Kit 不许第二套, 改界面先查索引), 每个模式一个文件用到才读 (#535 #536) |
 | [ui-spec/liuli-audit.md](design/ui-spec/liuli-audit.md) | 琉璃审计: 材质之外拼出的玻璃 / 半透明 / 表面, 档位表与该换的 Kit 件 (#281) |
 | [ui-spec/home-spaces.md](design/ui-spec/home-spaces.md) | 新总览: ChatGPT 式侧栏, 空间切换, 插件的空间与区块怎么挂 (#121) |
