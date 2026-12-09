@@ -7,7 +7,7 @@ import { PATH_DMS, type DmCreated } from "@hx-aioa/protocol";
 import { api } from "../../core/auth";
 import { nav } from "../../app/router";
 import { useState, type MouseEvent } from "react";
-import { toast } from "sonner";
+import { kitCopy, kitToast } from "../kit/feedback";
 import { groupOf, type Message } from "../../core/chats";
 import { chats } from "../../core/chats";
 import { composeBus } from "../../core/compose-bus";
@@ -31,7 +31,7 @@ export async function openDm(peer: string): Promise<void> {
     await chats.loadChats().catch(() => undefined);
     nav("chat", r.chat.channel);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : String(e));
+    kitToast.error(e instanceof Error ? e.message : String(e));
   }
 }
 
@@ -64,7 +64,7 @@ export function SenderAvatar({ m, mine, name }: { m: Message; mine: boolean; nam
   const who = whoOf(m, mine);
   const ch = groupOf(m) ?? "";
   const at = () => who.mention && composeBus.emit({ channel: ch, name, id: who.mention });
-  const copy = () => void navigator.clipboard.writeText(name).then(() => toast.success("已复制名字"));
+  const copy = () => void kitCopy(name, "已复制名字");
   const dm = who.kind === "user" && who.mention ? () => void openDm(who.mention!) : undefined;
   const uid = faces.uidOf(m);
   const face0 =

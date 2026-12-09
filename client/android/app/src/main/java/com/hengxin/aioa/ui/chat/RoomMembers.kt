@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.rememberKitCopy
 import com.hengxin.aioa.kit.KitMenu
 import com.hengxin.aioa.kit.KitMenuItem
 import com.hengxin.aioa.kit.KitConfirm
@@ -33,9 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.kit.Aioa
@@ -219,7 +218,7 @@ private const val INVITE_GLYPH = 36
 @Composable
 fun InviteDialog(inv: RoomInvite, title: String, close: () -> Unit) {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
+    val copy = rememberKitCopy()
     val c = Aioa.colors
     AlertDialog(
         onDismissRequest = close,
@@ -237,7 +236,7 @@ fun InviteDialog(inv: RoomInvite, title: String, close: () -> Unit) {
                 close()
             }) { Text("分享") }
         },
-        dismissButton = { TextButton({ clipboard.setText(AnnotatedString(inv.link)); close() }) { Text("复制链接") } },
+        dismissButton = { TextButton({ copy(inv.link); close() }) { Text("复制链接") } },
     )
 }
 

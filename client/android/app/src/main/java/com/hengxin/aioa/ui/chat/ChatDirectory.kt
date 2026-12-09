@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.KIT_SAVE_FAILED
+import com.hengxin.aioa.kit.kitToast
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -173,7 +175,9 @@ class ChatDirectory(private val context: Context, private val scope: CoroutineSc
         scope.launch {
             val r = withContext(Dispatchers.IO) { Api.call(context, PATCH, listOf(CHATS, channel), body) }
             if (r.error != null) {
-                error = "群资料没有保存: ${r.error}"
+                // 先改本地的乐观更新失败 (#549): 退回改前的值, toast 原因 + 重试
+                applyMetas(metas + (channel to cur))
+                kitToast("$KIT_SAVE_FAILED: ${r.error}", error = true, retry = { patch(channel, body, local) })
                 refreshChats()
             }
         }

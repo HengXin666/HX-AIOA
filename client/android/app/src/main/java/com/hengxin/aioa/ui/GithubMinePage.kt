@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui
 
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.kitToast
 import com.hengxin.aioa.kit.AnimatedItems
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
@@ -63,9 +63,9 @@ fun GithubPickPage(state: GithubState, onBack: () -> Unit) {
     val chosen = selected.orEmpty()
     val save = {
         mine.save(chosen) { err ->
-            if (err != null) Capsule.show(err, long = true)
+            if (err != null) kitToast(err, long = true)
             else {
-                state.sync { Capsule.show(it, long = true) }
+                state.sync { kitToast(it, long = true) }
                 onBack()
             }
         }

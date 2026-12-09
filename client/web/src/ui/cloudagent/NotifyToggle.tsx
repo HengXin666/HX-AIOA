@@ -1,7 +1,7 @@
 import { Button } from "@hx/ui/ui/button";
 import { Bell, BellOff } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import * as ca from "../../core/cloud-agent";
 import { err } from "./util";
 
@@ -27,7 +27,7 @@ export function NotifyToggle({ gateway }: { gateway: string }) {
       .caNotify(gateway, !on)
       .then((r) => {
         setOn(r.enabled);
-        toast.success(r.enabled ? "提醒已开, 这一轮做完推通知" : "提醒已关");
+        kitToast.success(r.enabled ? "提醒已开, 这一轮做完推通知" : "提醒已关");
       }, err)
       .finally(() => setBusy(false));
   };

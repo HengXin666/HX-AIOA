@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.agents
 
+import com.hengxin.aioa.kit.KitCopy
 import com.hengxin.aioa.kit.Sheet
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
@@ -16,8 +17,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
@@ -60,7 +59,6 @@ private fun split(text: String): Pair<String?, List<Section>> {
 /** 查看指令: 分段折叠, 默认只展开插件任务 (没有插件就展开第一段)。 */
 @Composable
 fun GuideSheet(name: String, text: String, close: () -> Unit) {
-    val clipboard = LocalClipboardManager.current
     val (head, sections) = remember(text) { split(text) }
     val first = sections.indexOfFirst { PLUGIN_MARK in it.title }.takeIf { it >= 0 } ?: 0
     var open by remember(text) { mutableStateOf(setOf(first)) }
@@ -72,7 +70,7 @@ fun GuideSheet(name: String, text: String, close: () -> Unit) {
                     Text("$name 的指令", c.text, 17, weight = FontWeight.SemiBold)
                     Text(head ?: "服务端生成, 不含密钥", c.textSecondary, 12)
                 }
-                HxButton("复制全文", { clipboard.setText(AnnotatedString(text)) }, variant = HxButtonVariant.Secondary, size = HxButtonSize.Sm, icon = "copy")
+                KitCopy(text, label = "复制全文")
             }
             TaskHint(text)
             // 每段一张分组卡片: 标题行点开 / 收起, 正文可选中复制

@@ -1,6 +1,6 @@
 import { effectiveNotify, type NotifyMode } from "@hx-aioa/protocol";
 import { DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@hx/ui/ui/dropdown-menu";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { MEMO_GROUP } from "../../core/constants";
 import { setNotify, useNotifyAll, useNotifyView } from "../../core/notify";
 import { domainOfChat, findProject, projectKeyOf, useProjects } from "../../core/projects";
@@ -37,7 +37,7 @@ export function NotifyRow({ channel }: { channel: string }) {
   const pick = (v: string) => {
     const mode = v === INHERIT ? null : (v as NotifyMode);
     if (mode === (explicit ?? null)) return;
-    setNotify(channel, mode).catch((e: unknown) => toast.error(e instanceof Error ? e.message : String(e)));
+    setNotify(channel, mode).catch((e: unknown) => kitToast.error(e instanceof Error ? e.message : String(e)));
   };
   return (
     <KitRow

@@ -6,7 +6,7 @@ import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
 import { HeartPulse, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import * as ca from "../../core/cloud-agent";
 import { TXT_CA_ADD, TXT_CA_MANAGE } from "./constants";
 import { err } from "./util";
@@ -53,7 +53,7 @@ function Row({ g, onChanged }: { g: CloudAgentGateway; onChanged: () => void }) 
   const ok = !g.error;
   const check = () =>
     void ca.caHealth(g.id).then(
-      (r) => (r.ok ? toast.success(`${g.name} 连通${r.version ? ` · ${r.version}` : ""}`) : toast.error(`${g.name} 连不上`)),
+      (r) => (r.ok ? kitToast.success(`${g.name} 连通${r.version ? ` · ${r.version}` : ""}`) : kitToast.error(`${g.name} 连不上`)),
       err,
     );
   return (
@@ -93,7 +93,7 @@ function Add({ onDone, onCancel }: { onDone: () => void; onCancel: () => void })
     setBusy(true);
     try {
       await ca.caAddGateway({ name: name.trim(), base: base.trim(), token: token.trim() });
-      toast.success("已接入");
+      kitToast.success("已接入");
       onDone();
     } catch (e) {
       err(e);

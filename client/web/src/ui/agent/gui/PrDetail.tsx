@@ -5,7 +5,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadio
 import { Textarea } from "@hx/ui/ui/textarea";
 import { ArrowLeft, Check, ChevronDown, CircleDashed, CircleMinus, ExternalLink, GitBranch, GitMerge, X } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../kit/feedback";
 import { GIT_NET_TIMEOUT_MS } from "../../../agentgui/constants";
 import { useConn } from "../../../agentgui/hooks";
 import { MERGE_METHODS, mergeMethod, REVIEW_ZH, runTone, STATE_ZH, STORAGE_PR_MERGE, type MergeMethod, type PrDetail } from "../../../agentgui/pr";
@@ -34,11 +34,11 @@ export function PrDetailView({ number, onBack, onChanged }: { number: number; on
     setBusy(label);
     try {
       await hx(m, p);
-      toast.success(done);
+      kitToast.success(done);
       load();
       onChanged();
     } catch (e) {
-      toast.error(`${label}失败: ${(e as Error).message}`);
+      kitToast.error(`${label}失败: ${(e as Error).message}`);
       throw e;
     } finally {
       setBusy("");

@@ -13,12 +13,11 @@ import {
   type GhStatus,
 } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { CopyField } from "@hx/ui/ui/copy-field";
 import { Input } from "@hx/ui/ui/input";
 import { Switch } from "@hx/ui/ui/switch";
 import { ExternalLink, Monitor, RefreshCw, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { KitCopy, kitToast } from "../../kit/feedback";
 import { api, fill } from "../../../core/auth";
 import { EXTERNAL, LOCALE } from "../../../core/constants";
 import { errText, Group, Row } from "../parts";
@@ -56,10 +55,10 @@ export function GhAuth() {
             `${PATH_GH_REPOS}${fresh ? "?fresh=1" : ""}`,
           ).then(
             (r) => setRepos(r.repos),
-            (e) => toast.error(errText(e)),
+            (e) => kitToast.error(errText(e)),
           );
       },
-      (e) => toast.error(errText(e)),
+      (e) => kitToast.error(errText(e)),
     );
   useEffect(() => reload(), []);
   if (!st) return null;
@@ -70,7 +69,7 @@ export function GhAuth() {
     setSt({ ...st, rules: r });
     void put(PATH_GH_RULES, r).then(
       () => reload(),
-      (e) => toast.error(errText(e)),
+      (e) => kitToast.error(errText(e)),
     );
   };
   return (
@@ -193,7 +192,7 @@ export function GhAuth() {
               set={(on) =>
                 void put(fill(PATH_GH_AGENT, a.keyId), { allowed: on }).then(
                   () => reload(),
-                  (e) => toast.error(errText(e)),
+                  (e) => kitToast.error(errText(e)),
                 )
               }
             />
@@ -260,13 +259,13 @@ function Authorize({ device, done }: { device: boolean; done: () => void }) {
           setDev(null);
           if (r.status === "done") done();
           else
-            toast.error(
+            kitToast.error(
               r.status === "denied"
                 ? "你在 GitHub 上拒绝了授权"
                 : "码已过期, 重新获取",
             );
         },
-        (e) => toast.error(errText(e)),
+        (e) => kitToast.error(errText(e)),
       );
     }, dev.interval * SEC);
     return () => clearInterval(t);
@@ -288,7 +287,7 @@ function Authorize({ device, done }: { device: boolean; done: () => void }) {
             onClick={() =>
               void api<GhDevice>(PATH_GH_DEVICE, { method: "POST" }).then(
                 setDev,
-                (e) => toast.error(errText(e)),
+                (e) => kitToast.error(errText(e)),
               )
             }
           >
@@ -297,7 +296,7 @@ function Authorize({ device, done }: { device: boolean; done: () => void }) {
           </Button>
         ) : (
           <>
-            <CopyField label="授权码" value={dev.userCode} />
+            <KitCopy field title="授权码" value={dev.userCode} />
             <Button asChild size="sm" className="self-start">
               <a href={dev.verifyUrl} {...EXTERNAL}>
                 <ExternalLink />
@@ -329,7 +328,7 @@ function Authorize({ device, done }: { device: boolean; done: () => void }) {
             onClick={() =>
               void put(PATH_GH_TOKEN, { token }).then(
                 () => (setToken(""), done()),
-                (e) => toast.error(errText(e)),
+                (e) => kitToast.error(errText(e)),
               )
             }
           >

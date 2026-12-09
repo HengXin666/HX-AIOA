@@ -2,7 +2,7 @@ import { Badge } from "@hx/ui/ui/badge";
 import { EFFORT_ORDER, type AgentClientOption, type AgentModelOption, type AgentModelSelection, type ReasoningEffort } from "@hx/ui/agent";
 import { Loader2 } from "lucide-react";
 import { useMemo } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../kit/feedback";
 import { CREATE_TIMEOUT_MS, modeZh } from "../../../agentgui/constants";
 import type { HostConn } from "../../../agentgui/conn";
 import { useConn } from "../../../agentgui/hooks";
@@ -109,22 +109,22 @@ export function ModelMenu({ view, info, sheet, open, onOpenChange }: { view: Vie
   const te = thought?.choices.find((c) => c.value === thought?.current);
   const level = te ? effortLevel(te) : undefined;
   const value: AgentModelSelection = { client: cur, model: model?.choices.length ? model.current : DEFAULT_MODEL, effort: level };
-  const fail = (e: Error) => toast.error(e.message);
+  const fail = (e: Error) => kitToast.error(e.message);
   const switching = info?.switching;
   const change = (v: AgentModelSelection) => {
-    if (switching) return void toast.info(TXT_SWITCHING(switching.to));
+    if (switching) return void kitToast.info(TXT_SWITCHING(switching.to));
     if (v.client !== value.client) {
-      if (info && BUSY_STATES.has(info.state)) return void toast.error("这一轮还在进行, 等它结束或先打断再换 Agent");
+      if (info && BUSY_STATES.has(info.state)) return void kitToast.error("这一轮还在进行, 等它结束或先打断再换 Agent");
       const name = instances.find((i) => i.id === v.client)?.name ?? v.client;
-      const id = toast.loading(`正在换到 ${name}…`);
+      const id = kitToast.loading(`正在换到 ${name}…`);
       const mp = modePicker(view, info);
       const curMode = mp?.current ? { value: mp.current, name: mp.choices.find((c) => c.value === mp.current)?.name } : null;
       void switchAgent(conn, host, sid, v, curMode, value.effort).then(
-        (m) => toast.success(`已换到 ${name}, 下一条消息会带上前面的对话。${m ? `权限模式: ${m.name}${m.same ? "" : " (没有同样的模式, 取了不放宽的一档)"}` : ""}`, { id }),
+        (m) => kitToast.success(`已换到 ${name}, 下一条消息会带上前面的对话。${m ? `权限模式: ${m.name}${m.same ? "" : " (没有同样的模式, 取了不放宽的一档)"}` : ""}`, { id }),
         (e: Error) => {
-          if (!OLD_PROBE_RE.test(e.message)) return void toast.error(e.message, { id });
+          if (!OLD_PROBE_RE.test(e.message)) return void kitToast.error(e.message, { id });
           // 旧探针没有 session/switch: 退回开新会话
-          toast.info("探针版本旧, 不能在会话里换 Agent, 改为开新会话", { id });
+          kitToast.info("探针版本旧, 不能在会话里换 Agent, 改为开新会话", { id });
           localStorage.setItem(STORAGE_NEW_INSTANCE, v.client);
           localStorage.setItem(STORAGE_NEW_PICK, JSON.stringify(v));
           location.hash = guiLink();

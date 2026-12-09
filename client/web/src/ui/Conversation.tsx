@@ -1,7 +1,7 @@
 import { Button } from "@hx/ui/ui/button";
 import { ArrowLeft, ListChecks, PanelRight } from "lucide-react";
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "./kit/feedback";
 import { useChats, useFaces, useFeed, usePresence, useUser, useVisible } from "../app/hooks";
 import { go, nav } from "../app/router";
 import { chats, titleOf, type Message } from "../core/chats";
@@ -47,7 +47,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
 
   useFaces();
   useEffect(() => {
-    void chats.loadThread(channel).catch((e: Error) => toast.error(e.message));
+    void chats.loadThread(channel).catch((e: Error) => kitToast.error(e.message));
   }, [channel]);
   const room = Boolean(meta?.members);
   useEffect(() => {

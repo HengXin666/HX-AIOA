@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.agents
 
+import com.hengxin.aioa.kit.rememberKitCopy
 import com.hengxin.aioa.kit.ListGroup
 import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.kit.GlassGlyph
@@ -22,8 +23,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
@@ -92,7 +91,7 @@ fun AgentSettingsPage(model: ChatModel, group: String, keyId: String, onBack: ()
     }
     val c = Aioa.colors
     val scope = rememberCoroutineScope()
-    val clipboard = LocalClipboardManager.current
+    val copy = rememberKitCopy()
     val now = rememberNow()
     val listening = a.keyId in model.groups.presence.listening(group, now)
     val state = stateOf(a, listening)
@@ -103,7 +102,7 @@ fun AgentSettingsPage(model: ChatModel, group: String, keyId: String, onBack: ()
     val fail = { e: Throwable -> dir.error = e.message }
     // 用新密钥报到后, 一次性接入语就没用了
     LaunchedEffect(fresh, access.steps[2].state) { if (fresh != null && access.steps[2].state == StepState.DONE) OneTimePrompts.drop(a.sourceId) }
-    val copyPrompt = { scope.launch { dir.savedPrompt(group, a.keyId).onSuccess { clipboard.setText(AnnotatedString(it)); copied = true }.onFailure(fail) } }
+    val copyPrompt = { scope.launch { dir.savedPrompt(group, a.keyId).onSuccess { copy(it); copied = true }.onFailure(fail) } }
     // 主人起的显示名 (发送者别名) 优先 (#121)
     val shown = MentionOps.agentName(a)
     GiPage("${Constants.CLOUD_AGENT} 设置", "$shown · ${meta.title ?: group}", onBack) {

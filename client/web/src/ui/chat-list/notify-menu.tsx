@@ -1,6 +1,6 @@
 import type { NotifyMode } from "@hx-aioa/protocol";
 import { Bell, BellOff, BellRing } from "lucide-react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { setNotify } from "../../core/notify";
 import type { KitMenuItem } from "../kit";
 import { NOTIFY_HINT, NOTIFY_INHERIT_LABEL, NOTIFY_LABEL, NOTIFY_MODES } from "../chat/notify-labels";
@@ -15,7 +15,7 @@ export function NotifyIcon({ mode, className }: { mode: NotifyMode; className?: 
 
 /** 菜单里的 "提醒" 子菜单 (KitMenu 条目); target 为群 channel 或 domainTarget(域 id)。 */
 export function notifyItem(target: string, explicit: NotifyMode | undefined, effective: NotifyMode): Extract<KitMenuItem, { items: KitMenuItem[] }> {
-  const pick = (v: NotifyMode | null) => () => void setNotify(target, v).catch((e: Error) => toast.error(e.message));
+  const pick = (v: NotifyMode | null) => () => void setNotify(target, v).catch((e: Error) => kitToast.error(e.message));
   return {
     label: `提醒 · ${NOTIFY_LABEL[effective]}`,
     icon: Bell,

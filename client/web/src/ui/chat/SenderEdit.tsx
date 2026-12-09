@@ -3,7 +3,7 @@ import { Button } from "@hx/ui/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { Input } from "@hx/ui/ui/input";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { useFaces } from "../../app/hooks";
 import { faces } from "../../core/faces";
 import { brandOf } from "../../agentgui/brands";
@@ -46,7 +46,7 @@ export function SenderEditDialog({ sid, onClose }: { sid: string | null; onClose
     setErr("");
     try {
       await task;
-      toast.success(ok);
+      kitToast.success(ok);
       return true;
     } catch (e) {
       setErr(errText(e));
@@ -75,7 +75,7 @@ export function SenderEditDialog({ sid, onClose }: { sid: string | null; onClose
             <div className="flex items-center gap-3">
               <KitAvatarEdit face={senderFace(s)} name={senderName(s)} label="发送者头像" size={FACE_PX} onSave={async (img) => {
                 await saveFace({ kind: "sender", sid: s.sid }, img);
-                toast.success("头像已更新");
+                kitToast.success("头像已更新");
               }} />
               <div className="min-w-0">
                 <p className="truncate text-base font-semibold text-foreground">{senderName(s)}</p>

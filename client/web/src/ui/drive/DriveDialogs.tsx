@@ -20,7 +20,7 @@ import { Input } from "@hx/ui/ui/input";
 import { Table, TableBody, TableCell, TableRow } from "@hx/ui/ui/table";
 import { Copy, Folder, Trash2, Undo2 } from "lucide-react";
 import { createContext, useContext, useEffect, useState } from "react";
-import { toast } from "sonner";
+import { kitCopy, kitToast } from "../kit/feedback";
 import { chats, titleOf } from "../../core/chats";
 import { FILE_TEXT_PREFIX, LOCALE, TXT_LOADING } from "../../core/constants";
 import * as drive from "../../core/drive";
@@ -29,9 +29,9 @@ import { sizeText } from "../MessageParts";
 import { KitAvatar, KitLoading, KitConfirm, KitInlineEdit, KitSegment } from "../kit";
 
 export const err = (e: unknown) =>
-  toast.error(e instanceof Error ? e.message : String(e));
+  kitToast.error(e instanceof Error ? e.message : String(e));
 const copy = (t: string, ok: string) =>
-  void navigator.clipboard.writeText(t).then(() => toast.success(ok));
+  void kitCopy(t, ok);
 const DAY_SEC = 86_400;
 const TTLS = [
   { v: "0", label: "永久" },
@@ -309,7 +309,7 @@ export function SendToChat({
         channel,
         file: r.file.id,
       });
-      toast.success(
+      kitToast.success(
         `已发到 ${titleOf(chats.meta(channel) ?? { channel, updated: 0 })}`,
       );
     } catch (e) {

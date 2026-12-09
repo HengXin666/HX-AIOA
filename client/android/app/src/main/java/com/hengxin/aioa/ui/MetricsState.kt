@@ -4,7 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.kitToast
 import com.hengxin.aioa.proto.HostCard
 import com.hengxin.aioa.proto.MetricPoint
 import com.hengxin.aioa.proto.ProbeHost
@@ -71,7 +71,7 @@ class MetricsState(private val sendWatch: (List<String>) -> Boolean) {
             val s = frame.status
             val cur = run
             // 批量更新的进度在主机区顶上看; 单台 (或不是从这里发起的) 才弹一句
-            if (cur == null || !cur.has(s.subject) || cur.items.size == 1) probeUpdateNote(s, labelOf(s.subject))?.let { Capsule.show(it, long = s.stage == UpdState.ERROR) }
+            if (cur == null || !cur.has(s.subject) || cur.items.size == 1) probeUpdateNote(s, labelOf(s.subject))?.let { kitToast(it, long = s.stage == UpdState.ERROR) }
             run = cur?.onStatus(s)
             true
         }

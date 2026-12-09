@@ -333,28 +333,6 @@ private fun JumpCapsule(visible: Boolean, modifier: Modifier, icon: String, labe
     }
 }
 
-/** 一次性的确认小胶囊 ("已复制"): 琉璃浮层 (layout.css .q-notification 走浮层材质 + 浮层投影), 从下滑上来, 停一下, 淡出 (不弹系统 toast)。 */
-@Composable
-fun BoxScope.ChatToast(text: String?, bottom: Dp) {
-    val c = Aioa.colors
-    AnimatedVisibility(
-        text != null,
-        Modifier.align(Alignment.BottomCenter).padding(bottom = bottom),
-        enter = slideInVertically(Springs.snappy()) { it } + fadeIn(tween(120)),
-        exit = fadeOut(tween(180)),
-    ) {
-        val shape = RoundedCornerShape(percent = 50)
-        Row(
-            Modifier.liuliShadow(shape, float = true).liuli(shape).padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Box(Modifier.size(16.dp).clip(CircleShape).background(c.success), contentAlignment = Alignment.Center) { Icon("check", Color.White, 11.dp) }
-            Text(text.orEmpty(), c.text, 13, weight = FontWeight.Medium)
-        }
-    }
-}
-
 /**
  * 标题栏 (群聊), 与首页顶栏同一套: 56dp 高, 左边 44dp 圆角方块按钮, 标题左对齐, 右上一颗描边圆钮 ([TopBarRound])。
  * 点标题 = 会话资料 (onTitle)。副标题是 "谁在做什么", 切换时上下淡入淡出, 有人在输入时用强调色。badge: 返回钮旁的别处未读数; back: 返回钮图标 (多选时 "x")。

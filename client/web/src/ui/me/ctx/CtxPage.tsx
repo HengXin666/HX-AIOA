@@ -3,7 +3,7 @@ import { Button } from "@hx/ui/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { AtSign, Ellipsis, KeyRound, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../kit/feedback";
 import { LOCALE } from "../../../core/constants";
 import { ctx, useCtxGrants } from "../../../core/ctx";
 import { KitBlock, type KitCell, KitQuiet, KitRow, KitRowGroup, KitFacts, KitLoading, KitConfirm } from "../../kit";
@@ -104,7 +104,7 @@ export default function CtxPage({ owner }: { owner: boolean; arg?: string }) {
         onConfirm={async () => {
           if (!revoking) return;
           await ctx.revoke(revoking.id);
-          toast.success(`已吊销 ${revoking.name}`);
+          kitToast.success(`已吊销 ${revoking.name}`);
           setRevoking(null);
         }}
       />

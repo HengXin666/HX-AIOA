@@ -87,7 +87,8 @@ fun AgentAddMenuShot() {
 }
 
 // 接入 Agent 页 (#534, 同 App groupinfo/AgentConnect.kt): 只有右上的关闭, 三步在同一页里换
-private const val LINE = "严格按照 https://oa.example.com/agent-setup/hxc_7Qm2xxxxxxxxxxxxxxxxxxxx 把我配置"
+const val AGENT_LINE = "严格按照 https://oa.example.com/agent-setup/hxc_7Qm2xxxxxxxxxxxxxxxxxxxx 把我配置"
+private const val LINE = AGENT_LINE
 
 @Composable
 private fun ConnectPage(title: String, content: @Composable ColumnScope.() -> Unit) =
@@ -109,7 +110,7 @@ fun AgentConnectPickShot() {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LineStep(cloud: Boolean, wait: Boolean) {
+private fun LineStep(cloud: Boolean, wait: Boolean, copy: Modifier = Modifier) {
     val c = Aioa.colors
     ConnectPage("把这句话发给它") {
         if (cloud) {
@@ -119,8 +120,7 @@ private fun LineStep(cloud: Boolean, wait: Boolean) {
             }
             KitText("临时帮你干一件事, 用完就失效", color = c.textSecondary)
         }
-        CodeBlock(LINE, lineNumbers = false, wrap = true)
-        KitActions(listOf(KitButton("复制", KitTone.Primary, icon = "copy") { it() }))
+        KitCopy(LINE, copy, label = "复制", field = true, multiline = true)
         if (wait) Row(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
             Spinner()
             Text("正在等待接入", c.textSecondary, 14)
@@ -135,6 +135,10 @@ fun AgentConnectCloudShot() = LineStep(cloud = true, wait = false)
 /** 第二步 (本地 Agent): 只有那一句话与复制, 不选产品不填名字。 */
 @Composable
 fun AgentConnectLocalShot() = LineStep(cloud = false, wait = false)
+
+/** 点复制 (#549): copy 拿到复制框的位置, 截图测试点它。 */
+@Composable
+fun AgentConnectCopyShot(copy: Modifier) = LineStep(cloud = true, wait = false, copy = copy)
 
 /** 复制之后: 正在等待接入。 */
 @Composable
