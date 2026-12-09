@@ -3,9 +3,17 @@
 export { KitBackdrop, KitBrandMark } from "./brand";
 export { KitPage } from "./page";
 export { KitBlock, KitChevron, KitFold, KitSection, KitTabs, type KitTab } from "./block";
-export { KitFacts, KitLink, KitMedia, KitNotice, KitQuiet, KitStat, KitStats, KitSteps, KitTable, KitText, type KitCell } from "./data";
+export { KitFacts, KitLink, KitMedia, KitNotice, KitStat, KitStats, KitSteps, KitTable, KitText, type KitCell } from "./data";
+export { KitError, KitLoading, KitQuiet } from "./states";
 export { KitRow, KitRowGroup, KitTree, type KitBadge, type KitTreeGroup } from "./rows";
 export { KitActions, KitForm } from "./actions";
+export { KitEntityHead, KIT_ENTITY_FACE, type KitEntitySize } from "./entity";
+export { KitConfirm, type KitConfirmProps } from "./confirm";
 export { FaceGlyph, KitAvatar, KitAvatarStack, KIT_AVATAR_PX, MASCOTS, mascotIndex, mascotOf, type Face, type KitAvatarSize } from "./avatar";
+export { KitChips, KitSegment, type KitChoice } from "./picker";
+export { filterPeople, KitPeoplePicker, type PeopleScope, type Person, type RoleOption } from "./people-picker";
 export { KitCombo, KitComboLegend, niceTicks, type KitComboSeries } from "./chart";
 export { KIT_TEXT, SERIES, seriesOf, tint, TONE, type KitTone, type Tone } from "./tone";
+export { KitMenu, KitMenuItems, useKitMenu, copyText, fullLink, type KitMenuItem } from "./KitMenu";
+export { KitInlineEdit, KitNameDialog } from "./inline-edit";
+export { inlineCommit, NAME_MAX } from "./inline-edit-model";

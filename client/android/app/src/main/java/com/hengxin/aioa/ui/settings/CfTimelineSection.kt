@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.KitLoading
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,11 +16,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.AdaptiveGrid
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.ChartTick
 import com.hengxin.aioa.kit.DataCard
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.kit.KitSegment
 import com.hengxin.aioa.kit.TrendChart
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.chartPalette
@@ -101,15 +102,12 @@ fun CfTimelineSection() {
     // 每种桶各存一份: 切换时直接显示上次的
     val data = rememberCached("cf-tl-$bucket", PATH, mapOf("bucket" to bucket))
     val c = Aioa.colors
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Chip("1 小时", bucket == BUCKET_HOUR) { bucket = BUCKET_HOUR }
-        Chip("30 分钟", bucket == BUCKET_HALF) { bucket = BUCKET_HALF }
-    }
+    KitSegment(listOf(BUCKET_HOUR, BUCKET_HALF), bucket, { if (it == BUCKET_HOUR) "1 小时" else "30 分钟" }, { bucket = it }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
     val b = data.body
     val tl = timeline(b?.optJSONObject("timeline"))
     when {
         b == null && data.error.isNotEmpty() -> SettingsGroup { NoteRow(data.error, c.danger) }
-        b == null -> SettingsGroup { NoteRow("加载中...") }
+        b == null -> SettingsGroup { KitLoading(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), rows = 1) }
         tl == null -> SettingsGroup { NoteRow(b.optString("timelineError").ifEmpty { "服务端还没有时段数据" }, c.textSecondary) }
         else -> {
             val foot = "统计日按 UTC, 下次重置 ${hm(tl.resetAt)} (本地时间) · 数据 ${hm(tl.at)} · 服务端缓存 5 分钟"

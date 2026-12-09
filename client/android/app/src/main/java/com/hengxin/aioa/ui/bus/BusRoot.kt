@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.bus
 
+import com.hengxin.aioa.kit.KitLoading
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -37,7 +38,6 @@ import com.hengxin.aioa.proto.titleOf
 import com.hengxin.aioa.kit.ActivityFold
 import com.hengxin.aioa.kit.ActivityItem
 import com.hengxin.aioa.kit.BrandAvatar
-import com.hengxin.aioa.kit.BusEmpty
 import com.hengxin.aioa.kit.HomeTopBar
 import com.hengxin.aioa.kit.TOP_FACE
 import com.hengxin.aioa.kit.WsFace
@@ -55,7 +55,6 @@ import com.hengxin.aioa.kit.liuliCascade
 import com.hengxin.aioa.kit.liuliToggle
 import com.hengxin.aioa.kit.pinPos
 import com.hengxin.aioa.kit.SearchCapsule
-import com.hengxin.aioa.kit.Skeleton
 import com.hengxin.aioa.kit.SwipeReveal
 import com.hengxin.aioa.proto.swipe
 import com.hengxin.aioa.kit.brandOf
@@ -170,9 +169,9 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
                 rest.forEachIndexed { i, e -> item(key = e.key) { Box(Modifier.animateItem()) { conv(e.row, i, null) } } }
                 when {
                     rest.isNotEmpty() || pinned.isNotEmpty() || entered?.chats?.isNotEmpty() == true -> Unit
-                    !chat.loaded -> repeat(SKELETONS) { i -> item(key = "sk$i") { Box(Modifier.padding(horizontal = LIST_PAD, vertical = 8.dp)) { Skeleton() } } }
+                    !chat.loaded -> item(key = "loading") { KitLoading(Modifier.padding(horizontal = LIST_PAD, vertical = 8.dp), rows = SKELETONS) }
                     rows.isEmpty() -> item(key = "empty") {
-                        BusEmpty("0", "还没有消息") { HxButton("接入第一个来源", { open(BusPage(BusPage.Kind.ME, SettingsPage.SOURCES.name)) }) }
+                        KitQuiet("还没有消息, 接入一个来源后消息会出现在这里", Modifier.padding(horizontal = LIST_PAD, vertical = 16.dp)) { HxButton("接入第一个来源", { open(BusPage(BusPage.Kind.ME, SettingsPage.SOURCES.name)) }) }
                     }
                     else -> item(key = "empty") { KitQuiet("这个项目暂时没有会话", Modifier.padding(horizontal = LIST_PAD, vertical = 16.dp)) }
                 }

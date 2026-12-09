@@ -17,10 +17,12 @@ import { useEffect, useState, type DragEvent } from "react";
 import { toast } from "sonner";
 import * as drive from "../../core/drive";
 import { sizeText } from "../MessageParts";
+import { KitNameDialog } from "../kit";
 import {
   err,
   joinPath,
-  NameDialog,
+  DriveRenaming,
+  driveNameError,
   PickDir,
   SendToChat,
   ShareDialog,
@@ -185,7 +187,9 @@ export default function DriveView({
     <NodeMenu n={n} setDialog={setDialog} onPreview={setPreview} />
   );
 
+  const renaming = { id: dialog?.kind === "rename" ? dialog.node.id : null, set: (id: string | null) => id === null && setDialog(null) };
   return (
+    <DriveRenaming.Provider value={renaming}>
     <div className="flex h-full min-h-0 flex-col">
       <DriveContext
         ctx={ctx}
@@ -406,24 +410,7 @@ export default function DriveView({
       {dialog?.kind === "send" && (
         <SendToChat node={dialog.node} onClose={() => setDialog(null)} />
       )}
-      {dialog?.kind === "mkdir" && (
-        <NameDialog
-          title="新建目录"
-          initial=""
-          onSubmit={(name) => void drive.mkdir(joinPath(path, name)).catch(err)}
-          onClose={() => setDialog(null)}
-        />
-      )}
-      {dialog?.kind === "rename" && (
-        <NameDialog
-          title="改名"
-          initial={dialog.node.name}
-          onSubmit={(name) =>
-            void drive.rename(dialog.node.id, name).catch(err)
-          }
-          onClose={() => setDialog(null)}
-        />
-      )}
+      <KitNameDialog open={dialog?.kind === "mkdir"} title="新建目录" validate={driveNameError} onSubmit={(name) => drive.mkdir(joinPath(path, name))} onClose={() => setDialog(null)} />
       {dialog?.kind === "move" && (
         <PickDir
           title={`移动 ${dialog.node.name}`}
@@ -444,5 +431,6 @@ export default function DriveView({
         />
       )}
     </div>
+    </DriveRenaming.Provider>
   );
 }

@@ -1,12 +1,12 @@
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
 import { ArrowRightLeft, Brain, FilePen, FileText, Globe, Search, SquareTerminal, Trash2, Wrench } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { link } from "../../../app/router";
 import { ROUTE_LABEL, STATE_DOT, STATE_LABEL, STORAGE_AG_MODE, TXT_RECONNECT } from "../../../agentgui/constants";
 import type { ConnState } from "../../../agentgui/conn";
 import type { Route } from "../../../agentgui/types";
+import { KitSegment } from "../../kit";
 
 export const GUI = "gui";
 export const INBOX = "inbox";
@@ -30,10 +30,7 @@ export function ModeToggle({ mode }: { mode: GuiMode }) {
     location.hash = v === "approve" ? guiLink(INBOX) : guiLink();
   };
   return (
-    <ToggleGroup type="single" size="sm" variant="outline" value={mode} onValueChange={pick} aria-label="工作或审批">
-      <ToggleGroupItem value="work">工作</ToggleGroupItem>
-      <ToggleGroupItem value="approve">审批</ToggleGroupItem>
-    </ToggleGroup>
+    <KitSegment label="工作或审批" value={mode} onChange={pick} options={[{ value: "work", label: "工作" }, { value: "approve", label: "审批" }]} />
   );
 }
 

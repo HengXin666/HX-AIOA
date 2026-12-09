@@ -25,7 +25,7 @@ private val CPU_SERIES = listOf(12f, 10f, 9f, 9f, 11f, 18f, 24f, 22f, 19f, 21f, 
 internal val STATION_HOSTS = listOf(Triple("nas-01", true, listOf(36f, 62f, 82f)), Triple("vps", true, listOf(8f, 41f, 93f)), Triple("gpu-01", false, listOf(0f, 0f, 0f)))
 internal val STATION_PINS = listOf("terminal" to ("nas-01" to "终端 · 在线"), "container" to ("Docker" to "12 个容器"), "terminal" to ("vps" to "终端 · 在线"))
 
-/** 页面里每块砖外面套着长按菜单 (LongMenuBox 是一层 Box), 复刻时同样套一层。 */
+/** 页面里每块砖外面套着长按菜单 (KitMenuBox 是一层 Box), 复刻时同样套一层。 */
 @Composable
 private fun HoldBox(content: @Composable () -> Unit) = Box { content() }
 

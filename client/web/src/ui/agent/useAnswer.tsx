@@ -1,8 +1,8 @@
 import type { PromptOption, TaskSnapshot } from "@hx-aioa/protocol";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { useState, type ReactNode } from "react";
 import { feed } from "../../core/feed";
 import { actOf } from "./task-opts";
+import { KitConfirm } from "../kit";
 
 // 回答等待确认的任务 (Agent 栏, 总览, 群聊共用): 危险操作或 ask (群聊 "更多" 里的范围) 先二次确认; 返回 [回答函数, 确认框]
 export function useAnswer(): [(task: TaskSnapshot, option: PromptOption, ask?: boolean) => void, ReactNode] {
@@ -12,13 +12,13 @@ export function useAnswer(): [(task: TaskSnapshot, option: PromptOption, ask?: b
     submit(task, option, false);
   };
   const dialog = (
-    <ConfirmDialog
+    <KitConfirm
       open={asking !== null}
       onOpenChange={(o) => !o && setAsking(null)}
-      title="确认执行?"
-      description={asking ? `${asking.task.title}: ${asking.option.label}。这会触发真实操作。` : undefined}
-      confirmLabel={asking?.option.label}
-      tone="destructive"
+      title={`${asking?.option.label ?? ""}?`}
+      description={asking ? `${asking.task.title}。这会触发真实操作。` : undefined}
+      action={asking?.option.label ?? ""}
+      danger
       onConfirm={() => {
         if (asking) submit(asking.task, asking.option, true);
         setAsking(null);

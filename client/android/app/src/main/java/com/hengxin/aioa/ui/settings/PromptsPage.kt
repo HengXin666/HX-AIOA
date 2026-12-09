@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.KitLoading
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -55,7 +56,7 @@ fun PromptsPage(onBack: (() -> Unit)?) {
         val err = PromptsState.error
         when {
             list == null && err != null -> KitNotice(err, KitTone.Danger, title = "拉不到提示词")
-            list == null -> KitQuiet("加载中", Modifier.padding(horizontal = 16.dp))
+            list == null -> KitLoading(Modifier.padding(horizontal = 16.dp))
             else -> {
                 if (list.stale.isNotEmpty()) KitNotice(
                     list.stale.joinToString("\n") { "${it.id}: ${it.reason}" }, KitTone.Warning,

@@ -1,13 +1,12 @@
 import { isGroupId, type ChatMeta } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { Card, CardContent } from "@hx/ui/ui/card";
 import { BellRing, ChevronRight, Info, MessageSquareText, Plug, Users, X } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 import { nav } from "../../../app/router";
 import { chats, titleOf } from "../../../core/chats";
-import { CLOUD_AGENT_LABEL, TXT_LOADING } from "../../../core/constants";
+import { CLOUD_AGENT_LABEL } from "../../../core/constants";
 import { useChatBots } from "../../../core/ctx";
-import { KitAvatar, KitBlock, KitRow } from "../../kit";
+import { KitAvatar, KitBlock, KitRow, KitLoading, KitEntityHead, KIT_ENTITY_FACE } from "../../kit";
 import { PersonAvatar } from "../../people/PersonAvatar";
 import { PageHeader } from "../../kit/Panes";
 import { SettingsGroup } from "../../project/parts";
@@ -32,19 +31,12 @@ function Hero({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
   const place = usePlaceLine(meta.channel);
   const ch = meta.channel;
   const line = [who.dm ? "单聊" : isGroupId(ch) ? `群号 ${ch}` : ch, place].filter(Boolean).join(" · ");
-  return (
-    <Card className="py-5">
-      <CardContent className="flex items-center gap-4 px-5">
-        <GroupAvatar channel={ch} edit={canEditProfile(who) && who.room}>
-          <KitAvatar face={{ kind: "chat", channel: meta.channel, photo: meta.avatar }} name={titleOf(meta)} size="lg" />
-        </GroupAvatar>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-lg font-semibold text-foreground">{titleOf(meta)}</p>
-          <p className="truncate text-xs text-muted-foreground">{line}</p>
-        </div>
-      </CardContent>
-    </Card>
+  const avatar = (
+    <GroupAvatar channel={ch} edit={canEditProfile(who) && who.room}>
+      <KitAvatar face={{ kind: "chat", channel: meta.channel, photo: meta.avatar }} name={titleOf(meta)} size={KIT_ENTITY_FACE.page} />
+    </GroupAvatar>
   );
+  return <KitEntityHead size="page" avatar={avatar} name={titleOf(meta)} sub={line} />;
 }
 
 /** 成员宫格: 前几位头像与名字, "查看全部" 进成员子页。 */
@@ -70,7 +62,7 @@ function MemberGrid({ channel, count, who }: { channel: string; count: number; w
           </div>
         ))}
       </div>
-      {ms.busy && !ms.items.length && <p className="text-xs text-muted-foreground">{TXT_LOADING}</p>}
+      {ms.busy && !ms.items.length && <KitLoading />}
     </KitBlock>
   );
 }
@@ -162,7 +154,7 @@ export default function InfoPage({ channel, page }: { channel: string; page: Pag
       <PageHeader title={title} sub={meta ? titleOf(meta) : undefined} back={() => nav("chat", ...infoBack(channel, cur))} actions={close} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 p-4 pb-8">
-          {!meta || !who ? <p className="text-sm text-muted-foreground">{TXT_LOADING}</p> : cur ? <Sub page={cur} meta={meta} who={who} /> : <Root meta={meta} who={who} />}
+          {!meta || !who ? <KitLoading /> : cur ? <Sub page={cur} meta={meta} who={who} /> : <Root meta={meta} who={who} />}
         </div>
       </div>
     </div>

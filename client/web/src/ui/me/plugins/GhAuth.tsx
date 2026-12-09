@@ -13,17 +13,16 @@ import {
   type GhStatus,
 } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { CopyField } from "@hx/ui/ui/copy-field";
 import { Input } from "@hx/ui/ui/input";
 import { Switch } from "@hx/ui/ui/switch";
-import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
 import { ExternalLink, Monitor, RefreshCw, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { api, fill } from "../../../core/auth";
 import { EXTERNAL, LOCALE } from "../../../core/constants";
 import { errText, Group, Row } from "../parts";
+import { KitConfirm, KitSegment } from "../../kit";
 
 const SEC = 1000;
 const TOKEN_MIN = 20;
@@ -91,7 +90,7 @@ export function GhAuth() {
             value={`${time(st.auth.expires)}${st.auth.renewable ? " (自动续期)" : " (不能自动续期)"}`}
           />
         )}
-        <ConfirmDialog
+        <KitConfirm
           trigger={
             <Button
               size="sm"
@@ -104,8 +103,8 @@ export function GhAuth() {
           }
           title="撤销 GitHub 授权?"
           description="服务端删掉令牌, 依赖它的插件 Agent 不能再操作 GitHub。"
-          tone="destructive"
-          confirmLabel="撤销"
+          danger
+          action="撤销"
           onConfirm={() =>
             api(PATH_GH_TOKEN, { method: "DELETE" }).then(
               () => (setRepos(null), reload()),
@@ -117,21 +116,7 @@ export function GhAuth() {
         <p className="text-xs text-muted-foreground">
           GitHub 上授权的仓库是上限, 这里再收窄。手动开关的仓库优先于规则。
         </p>
-        <ToggleGroup
-          type="single"
-          size="sm"
-          variant="outline"
-          value={String(rules.pushedDays ?? 0)}
-          onValueChange={(v) =>
-            v && setRules({ ...rules, pushedDays: Number(v) || undefined })
-          }
-        >
-          {QUICK_DAYS.map(([v, l]) => (
-            <ToggleGroupItem key={v} value={v}>
-              {l}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+        <KitSegment label="按最近推送收窄" value={String(rules.pushedDays ?? 0)} onChange={(v) => setRules({ ...rules, pushedDays: Number(v) || undefined })} options={QUICK_DAYS.map(([v, l]) => ({ value: v, label: l }))} />
         <Toggle
           label="全部公开仓库"
           on={Boolean(rules.public)}

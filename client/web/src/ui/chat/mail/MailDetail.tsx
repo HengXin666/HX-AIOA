@@ -6,11 +6,11 @@ import { Copy, Languages, Send, ShieldAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { chats, titleOf, type Message } from "../../../core/chats";
-import { EXTERNAL, LOCALE, TXT_LOADING } from "../../../core/constants";
+import { EXTERNAL, LOCALE } from "../../../core/constants";
 import { mailBody, mailForward } from "../../../core/mail";
 import { translateHtml, trLangOf } from "../../../core/mail-translate";
 import { PageHeader } from "../../kit/Panes";
-import { KitAvatar } from "../../kit";
+import { KitAvatar, KitLoading } from "../../kit";
 import { MailAvatar } from "./MailAvatar";
 
 const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
@@ -110,7 +110,7 @@ export function MailDetail({ m, back }: { m: Message; back?: () => void }) {
         {doc ? (
           <iframe title="邮件正文" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={doc} className="min-h-[60vh] w-full flex-1 rounded-lg border border-border bg-background" />
         ) : (
-          <p className="text-sm text-muted-foreground">{TXT_LOADING}</p>
+          <KitLoading />
         )}
         {d.url && (
           <a href={d.url} {...EXTERNAL} className="text-xs text-brand underline-offset-2 hover:underline">

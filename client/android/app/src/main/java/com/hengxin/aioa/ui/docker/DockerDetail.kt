@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.docker
 
+import com.hengxin.aioa.kit.KitLoading
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Column
@@ -19,8 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.ConfirmDialog
-import com.hengxin.aioa.kit.ConfirmTone
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.FlatSwitch
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.KitRowGroup
@@ -96,12 +96,12 @@ fun DockerDetail(dk: TermDocker, ct: DkContainer, live: Boolean, onExec: () -> U
         }
     }
     val pending = ask
-    ConfirmDialog(
+    KitConfirm(
         open = pending != null,
         title = pending?.let { "${it.label} ${ct.name}?" }.orEmpty(),
         description = if (pending == DkAction.START) START_HINT else STOP_HINT,
-        confirmLabel = pending?.label.orEmpty(),
-        tone = if (pending == DkAction.START) ConfirmTone.Default else ConfirmTone.Destructive,
+        action = pending?.label.orEmpty(),
+        danger = pending != DkAction.START,
         onConfirm = {
             try {
                 pending?.let { dk.action(ct.id, it) }
@@ -134,7 +134,7 @@ private fun Overview(ct: DkContainer, info: DkInspect?) {
 private fun Env(env: List<String>?) {
     var show by remember { mutableStateOf(false) }
     when {
-        env == null -> KitQuiet("读取中")
+        env == null -> KitLoading(rows = 1)
         env.isEmpty() -> KitQuiet("没有环境变量")
         else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             KitRowGroup { KitRow("显示值", "值常含密钥, 默认遮住", lead = { GlassGlyph(if (show) "eye" else "eye-off") }, end = { FlatSwitch(show, onChange = { show = it }) }) }

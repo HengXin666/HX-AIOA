@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.kit.KitQuiet
+import com.hengxin.aioa.kit.KitLoading
 import com.hengxin.aioa.kit.Dot
 import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.Sheet
@@ -148,8 +150,8 @@ internal fun HxoaSheet(conns: List<HxoaConn>, agent: String, onClose: () -> Unit
                 conns.forEach { h -> Chip(h.name, h.id == conn) { conn = h.id } }
             }
             when {
-                state == null -> Text("加载中", c.textSecondary, 13)
-                state!!.workspaces.isEmpty() -> Text("这台 hxoa 还没有工作区", c.textSecondary, 13)
+                state == null -> KitLoading(rows = 2)
+                state!!.workspaces.isEmpty() -> KitQuiet("这台 hxoa 还没有工作区", icon = "folder")
                 // 工作区排成一列, 项目与 home 库分开 (同 hxoa 面板); 收起时就有 home 标签, 不用逐个点开查
                 else -> {
                     val all = state!!.workspaces

@@ -10,7 +10,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { link } from "../../app/router";
 import * as hx from "../../core/hxoa";
-import { KitRow, KitRowGroup, KitSection, type KitBadge } from "../kit";
+import { type KitBadge, KitLoading, KitRow, KitRowGroup, KitSection } from "../kit";
 import { HxoaHomePick, hxoaHomeNote } from "./HxoaHome";
 import { err } from "./util";
 
@@ -111,7 +111,7 @@ function Panel({ conns, agent, onPrompt }: { conns: HxoaConn[]; agent: string; o
         )}
         <Input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={LABEL_MAX} placeholder="新令牌的身份名" className="h-8 min-w-0 flex-1 text-sm" />
       </div>
-      {!state && <p className="text-xs text-muted-foreground">加载中</p>}
+      {!state && <KitLoading />}
       {ctx && split && (
         <>
           <KitRowGroup empty="没有项目工作区">{split.projects.map((w) => <WsRow key={w.id} w={w} ctx={ctx} />)}</KitRowGroup>

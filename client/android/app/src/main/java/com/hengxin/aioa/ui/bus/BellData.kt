@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.bus
 
+import com.hengxin.aioa.kit.KitQuiet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -10,7 +11,6 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.data.groupKey
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.BusEmpty
 import com.hengxin.aioa.kit.DataCard
 import com.hengxin.aioa.kit.DataTone
 import com.hengxin.aioa.kit.KitRowGroup
@@ -84,7 +84,7 @@ private fun openEvent(chat: ChatModel, d: BellData) {
 /** 数据道: 来源小看板 + 未处理事件; 一个来源都没有时是空态。 */
 @Composable
 fun DataLane(chat: ChatModel, rows: List<StripRow>, groups: List<DataGroup<BellData>>, open: (BusPage) -> Unit) {
-    if (rows.isEmpty() && groups.isEmpty()) { BusEmpty("0", "还没有数据来源"); return }
+    if (rows.isEmpty() && groups.isEmpty()) { KitQuiet("还没有数据来源", Modifier.padding(16.dp), icon = "activity"); return }
     if (rows.isNotEmpty()) KitRowGroup {
         rows.forEach { r ->
             val l = stripLine(r) { ago(it) }

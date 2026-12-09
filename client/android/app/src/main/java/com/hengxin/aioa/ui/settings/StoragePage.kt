@@ -1,8 +1,12 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.KitError
+import com.hengxin.aioa.kit.KitLoading
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.BigReadout
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.kit.KitChips
 import com.hengxin.aioa.kit.TickMeter
 import com.hengxin.aioa.kit.TickPart
 import android.content.Context
@@ -29,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.config.TgBots
 import com.hengxin.aioa.ui.OneRow
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.ui.chat.FileTransfer
@@ -75,7 +78,7 @@ fun StoragePage(owner: Boolean, onBack: (() -> Unit)?) {
             val usage = rememberCached("files:usage", FILES_API, reload = reload)
             val body = usage.body
             if (body == null) {
-                SettingsGroup { NoteRow(usage.error.ifEmpty { "加载中..." }) }
+                SettingsGroup { if (usage.error.isEmpty()) KitLoading(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), rows = 1) else KitError(usage.error, Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) }
             } else {
                 UsageGroup(body)
                 RouteGroup(body) { patch ->
@@ -110,23 +113,13 @@ fun StoragePage(owner: Boolean, onBack: (() -> Unit)?) {
             ActionRow("清理附件缓存", "trash-2", danger = true, enabled = cache > 0) { clearing = true }
         }
     }
-    if (clearing) {
-        AlertDialog(
-            onDismissRequest = { clearing = false },
-            title = { androidx.compose.material3.Text("清理附件缓存?") },
-            text = { androidx.compose.material3.Text("只删本机副本, 服务端的文件和消息不受影响。") },
-            confirmButton = {
-                TextButton({
-                    clearing = false
-                    scope.launch {
-                        withContext(Dispatchers.IO) { FileTransfer.clearCache(context) }
-                        reload++
-                    }
-                }) { androidx.compose.material3.Text("清理", color = Aioa.colors.danger) }
-            },
-            dismissButton = { TextButton({ clearing = false }) { androidx.compose.material3.Text("取消") } },
-        )
-    }
+    KitConfirm(
+        clearing, "清理附件缓存?", {
+            withContext(Dispatchers.IO) { FileTransfer.clearCache(context) }
+            reload++
+        }, { clearing = false },
+        action = "清理", description = "只删本机副本, 服务端的文件和消息不受影响。", danger = true,
+    )
 }
 
 @Composable
@@ -324,9 +317,7 @@ private fun jobText(j: JSONObject): String {
 private fun OptionRow(title: String, options: List<Pair<String, String>>, selected: String, onPick: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, Aioa.colors.text, LABEL_SP)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            options.forEach { (value, label) -> Chip(label, value == selected) { if (value != selected) onPick(value) } }
-        }
+        KitChips(options, { it.first == selected }, { it.second }, { if (it.first != selected) onPick(it.first) })
     }
 }
 

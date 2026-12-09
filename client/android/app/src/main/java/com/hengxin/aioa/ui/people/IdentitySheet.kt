@@ -18,7 +18,7 @@ import com.hengxin.aioa.config.Auth
 import com.hengxin.aioa.config.ConfigStore
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.ConfirmDialog
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.META_LEAD
@@ -73,7 +73,7 @@ fun IdentitySheet(chat: ChatModel, onDismiss: () -> Unit) {
             Spacer(Modifier.height(4.dp))
         }
     }
-    ConfirmDialog(
+    KitConfirm(
         ask, "退出 ${host.ifEmpty { "当前服务器" }}?",
         onConfirm = {
             withContext(Dispatchers.IO) { ConfigStore.load(app)?.let { Auth.logout(app, it) } ?: Auth.clear(app) }
@@ -82,6 +82,6 @@ fun IdentitySheet(chat: ChatModel, onDismiss: () -> Unit) {
         },
         onDismiss = { ask = false },
         description = "多档案还没做: 先退出当前账号, 再连接新的服务器或账号。本机的消息缓存保留。",
-        confirmLabel = "退出并添加",
+        action = "退出并添加",
     )
 }

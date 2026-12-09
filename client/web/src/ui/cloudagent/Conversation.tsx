@@ -22,7 +22,8 @@ import { CaComposer } from "./CaComposer";
 import { splitQuote, toRows, withQuote, type CaQuote, type CaRow } from "./chatRows";
 import * as ca from "../../core/cloud-agent";
 import { PageHeader } from "../kit/Panes";
-import { CA_HISTORY, CA_NO_AGENT, TXT_CA_NO_OLDER, TXT_CA_STOPPING } from "./constants";
+import { KitNameDialog } from "../kit";
+import { CA_HISTORY, CA_LABEL_MAX, CA_NO_AGENT, TXT_CA_NO_OLDER, TXT_CA_STOPPING } from "./constants";
 import { ForbiddenNotice, friendly, isForbidden, isMissing, msgOf } from "./errors";
 import { isWorking, pickDefault, SessionPicker } from "./SessionPicker";
 import { CaMessageRow, type CaRowActions } from "./Messages";
@@ -33,7 +34,6 @@ import type { Live } from "./AccountList";
 import { RUN_TEXT } from "./runs";
 import type { StreamState } from "./stream";
 import { NotifyToggle } from "./NotifyToggle";
-import { TextDialog } from "./TextDialog";
 import { useGated } from "./gate";
 import { keepShown, useOlder, withOlder } from "./history";
 import { useCaEvents, useReplyPoll, useSafetyRefresh, useSettleReload, type CaEvents } from "./liveSync";
@@ -518,7 +518,7 @@ export function Conversation({
           />
         </Suspense>
       )}
-      {creating && <TextDialog title="新建项目对话" placeholder="项目名称" onSubmit={createProject} onClose={() => setCreating(false)} />}
+      <KitNameDialog open={creating} title="新建项目对话" placeholder="项目名称" maxLength={CA_LABEL_MAX} onSubmit={createProject} onClose={() => setCreating(false)} />
     </div>
   );
 }

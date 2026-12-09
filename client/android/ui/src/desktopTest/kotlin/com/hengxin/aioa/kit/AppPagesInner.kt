@@ -182,14 +182,8 @@ fun GroupSettingsShot(owner: Boolean = true) {
     Column(Modifier.fillMaxSize()) {
         PageBar("群信息", {}, sub = "")
         Column(Modifier.padding(horizontal = PAGE_MARGIN)) {
-            Panel(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    PersonLead("H")
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("HX-AIOA 开发", c.text, 20, weight = FontWeight.SemiBold)
-                        Text(if (owner) "hx-dev · 点头像更换" else "hx-dev", c.textSecondary, 13)
-                    }
-                }
+            KitEntityHead("HX-AIOA 开发", Modifier.padding(top = 12.dp), sub = if (owner) "hx-dev · 点头像更换" else "hx-dev", size = KitEntitySize.Page) {
+                KitAvatar("H", KitEntitySize.Page.face, Face.Place(PlaceKind.GROUP))
             }
             // 成员横排末尾的 + (#534): 邀请成员与接入 Agent 的唯一入口
             ShotSection("群成员", 4, action = "全部") {

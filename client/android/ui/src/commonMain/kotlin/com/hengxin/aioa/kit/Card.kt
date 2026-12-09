@@ -130,13 +130,9 @@ fun StatCard(
     Card(onClick = onClick) {
         CardHeader(icon, title, source)
         when (state) {
-            CardState.Loading -> Skeleton()
-            CardState.Empty -> Text("暂无数据", c.textSecondary, 14)
-            is CardState.Error -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon("alert-triangle", c.danger, 16.dp)
-                Spacer(Modifier.width(6.dp))
-                Text(state.reason, c.danger, 14)
-            }
+            CardState.Loading -> KitLoading(rows = 1)
+            CardState.Empty -> KitQuiet("暂无数据")
+            is CardState.Error -> KitError(state.reason)
             else -> Row(verticalAlignment = Alignment.Bottom) {
                 val stale = state is CardState.Stale
                 Row(Modifier.alpha(if (stale) 0.5f else 1f), verticalAlignment = Alignment.Bottom) {
@@ -164,21 +160,6 @@ fun StatCard(
             else -> null
         }
         foot?.let { (t, color) -> Text(t, color, 12) }
-    }
-}
-
-/** 加载骨架: 透明度呼吸, 不改尺寸。 */
-@Composable
-fun Skeleton() {
-    val c = Aioa.colors
-    val pulse = androidx.compose.animation.core.rememberInfiniteTransition()
-    val a by pulse.animateFloat(
-        0.4f, 1f,
-        androidx.compose.animation.core.infiniteRepeatable(tween(700), androidx.compose.animation.core.RepeatMode.Reverse),
-    )
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.width(96.dp).height(28.dp).alpha(a).clip(RoundedCornerShape(AioaShape.tag)).background(c.surfaceAlt))
-        Box(Modifier.width(140.dp).height(12.dp).alpha(a).clip(RoundedCornerShape(AioaShape.tag)).background(c.surfaceAlt))
     }
 }
 

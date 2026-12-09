@@ -5,13 +5,13 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@hx/ui/ui
 import { TODO_PLUGIN, TODO_SHARE_AREA, todoAreaOf, type ShareView } from "@hx-aioa/protocol";
 import { ListFilter, Plus, RefreshCw, Share2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { TXT_LOADING } from "../../core/constants";
 import { shares, useShares } from "../../core/shares";
 import { DEFAULT_TODO_GROUP, sharedTodos, todos, type Todo } from "../../core/todos";
 import { useTodoDetail, useTodos } from "./actions";
 import { areaOf, areasOf, AXES, filtered, homeGroup, keep, NO_FILTER, NO_REPO, PRIO_LABEL, PRIOS, repoName, sections, type Axis, type Section, type TodoFilter } from "./model";
 import { TodoTreeRows, useNow } from "./TodoLine";
 import { uid } from "./tree";
+import { KitLoading, KitChips, KitSegment } from "../kit";
 
 export { useTodos } from "./actions";
 
@@ -26,6 +26,8 @@ function loadPrefs(channel?: string): Prefs {
     return { axis: "state", f: NO_FILTER };
   }
 }
+// 来源里 "我的" 的取值 (src 为空串)
+const MINE = "mine";
 const toggleIn = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
 /**
@@ -69,20 +71,11 @@ export function TodoBoard({ channel, onJump }: { channel?: string; onJump?: (cha
     <div className="flex h-full min-h-0 flex-col">
       {owners.length > 0 && <Sources owners={owners} src={from} set={setSrc} areas={withMe} />}
       <div className="flex flex-wrap items-center gap-1 px-3 py-2">
-        {AXES.map((a) => (
-          <Button key={a.id} size="xs" variant={p.axis === a.id ? "secondary" : "ghost"} onClick={() => setP({ ...p, axis: a.id })}>
-            {a.label}
-          </Button>
-        ))}
+        <KitSegment label="看法" value={p.axis} onChange={(axis) => setP({ ...p, axis })} options={AXES.map((a) => ({ value: a.id, label: a.label }))} />
         <span className="mx-1 h-4 w-px bg-border" />
         {channel && (
           <>
-            <Button size="xs" variant={p.all ? "ghost" : "secondary"} onClick={() => setP({ ...p, all: false })}>
-              本群
-            </Button>
-            <Button size="xs" variant={p.all ? "secondary" : "ghost"} onClick={() => setP({ ...p, all: true })}>
-              全部
-            </Button>
+            <KitSegment label="范围" value={p.all ? "all" : "chat"} onChange={(v) => setP({ ...p, all: v === "all" })} options={[{ value: "chat", label: "本群" }, { value: "all", label: "全部" }]} />
             <span className="mx-1 h-4 w-px bg-border" />
           </>
         )}
@@ -106,7 +99,7 @@ export function TodoBoard({ channel, onJump }: { channel?: string; onJump?: (cha
         </span>
       </div>
       {store.error && <p className="px-3 text-sm text-destructive">{store.error}</p>}
-      {!store.loaded && <p className="px-3 text-sm text-muted-foreground">{TXT_LOADING}</p>}
+      {!store.loaded && <KitLoading />}
       {store.loaded && !rows.length && <p className="p-10 text-center text-sm text-muted-foreground">{mine.length ? "筛选后没有待办" : "还没有待办, 点新建, 或在群里丢个想法"}</p>}
       {rows.length > 0 && (
         <div className={`min-h-0 flex-1 overflow-auto px-3 pb-6 ${kanban ? "flex items-start gap-3" : "flex flex-col gap-3"}`}>
@@ -124,15 +117,7 @@ export function TodoBoard({ channel, onJump }: { channel?: string; onJump?: (cha
 function Sources({ owners, src, set, areas }: { owners: ShareView[]; src: string; set: (v: string) => void; areas: ShareView[] }) {
   return (
     <div className="flex flex-wrap items-center gap-1 border-b border-border px-3 py-1.5">
-      <Button size="xs" variant={src ? "ghost" : "secondary"} onClick={() => set("")}>
-        我的
-      </Button>
-      {owners.map((o) => (
-        <Button key={o.owner} size="xs" variant={src === o.owner ? "secondary" : "ghost"} onClick={() => set(o.owner)}>
-          <Share2 />
-          共享自 {o.ownerName}: {areas.filter((a) => a.owner === o.owner).map((a) => `${a.title}${a.role === "read" ? " (只读)" : ""}`).join(", ")}
-        </Button>
-      ))}
+      <KitSegment label="来源" value={src || MINE} onChange={(v) => set(v === MINE ? "" : v)} className="flex-wrap" options={[{ value: MINE, label: "我的" }, ...owners.map((o) => ({ value: o.owner, icon: <Share2 />, label: `共享自 ${o.ownerName}: ${areas.filter((a) => a.owner === o.owner).map((a) => `${a.title}${a.role === "read" ? " (只读)" : ""}`).join(", ")}` }))]} />
     </div>
   );
 }
@@ -191,22 +176,10 @@ function Filters({ f, rows, set }: { f: TodoFilter; rows: Todo[]; set: (f: Parti
             只看关联了 issue 的
           </Check>
         </div>
-        <div className="flex flex-wrap gap-1">
-          {PRIOS.map((x) => (
-            <Button key={x} size="xs" variant={f.prios.includes(x) ? "secondary" : "ghost"} onClick={() => set({ prios: toggleIn(f.prios, x) })}>
-              {PRIO_LABEL[x]}
-            </Button>
-          ))}
-        </div>
+        <KitChips label="优先级" multiple value={f.prios.map(String)} onChange={(v) => set({ prios: v.map(Number) })} options={PRIOS.map((x) => ({ value: String(x), label: PRIO_LABEL[x] }))} />
         <div className="flex flex-col gap-1">
           <span className="text-xs text-muted-foreground">分区 (不选为全部)</span>
-          <div className="flex flex-wrap gap-1">
-            {areas.map((a) => (
-              <Button key={a} size="xs" variant={f.areas.includes(a) ? "secondary" : "ghost"} onClick={() => set({ areas: toggleIn(f.areas, a) })}>
-                {a}
-              </Button>
-            ))}
-          </div>
+          <KitChips label="分区" multiple value={f.areas} onChange={(areas) => set({ areas })} options={areas.map((a) => ({ value: a, label: a }))} />
         </div>
         {repos.length > 1 && (
           <div className="flex flex-col gap-1">

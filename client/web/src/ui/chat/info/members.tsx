@@ -1,15 +1,14 @@
 import { MEMBERS_DEFAULT_LIMIT, PATH_CHAT_MEMBER, PATH_CHAT_MEMBERS, PATH_CHAT_PRESENCE, QUERY_CURSOR, QUERY_LIMIT, type ChatPresence, type RoomMember, type RoomMembers } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Ellipsis, MessageCircle, ShieldCheck, ShieldOff, UserMinus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useUser } from "../../../app/hooks";
 import { api, fill } from "../../../core/auth";
-import { TXT_LOAD_MORE, TXT_LOADING } from "../../../core/constants";
+import { TXT_LOAD_MORE } from "../../../core/constants";
 import { shortTime } from "../../ChatList";
-import { KitBlock, KitRow, KitRowGroup } from "../../kit";
+import { KitBlock, KitRow, KitRowGroup, KitLoading, KitConfirm } from "../../kit";
 import { PersonAvatar } from "../../people/PersonAvatar";
 import { openDm } from "../SenderCard";
 import { memberActs, type InfoWho } from "./model";
@@ -91,13 +90,13 @@ function MemberMenu({ channel, m, name, who, ms }: { channel: string; m: RoomMem
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      <ConfirmDialog
+      <KitConfirm
         open={kick}
         onOpenChange={setKick}
         title={`把 ${name} 移出群?`}
         description="移出后对方看不到这个群的消息, 需要重新邀请才能回来。"
-        confirmLabel="移出"
-        tone="destructive"
+        action="移出"
+        danger
         onConfirm={() => api(url, { method: "DELETE" }).then(() => (toast.success(`已移出 ${name}`), ms.reload()))}
       />
     </>
@@ -142,7 +141,7 @@ export function MemberList({ ms, detail, manage }: { ms: Members; detail?: boole
           <MemberRow key={m.id} m={m} ms={ms} detail={detail} manage={manage} />
         ))}
       </KitRowGroup>
-      {ms.busy && <p className="px-1 text-xs text-muted-foreground">{TXT_LOADING}</p>}
+      {ms.busy && <KitLoading />}
       {ms.next && !ms.busy && (
         <Button size="sm" variant="ghost" className="w-full" onClick={ms.more}>
           {TXT_LOAD_MORE}

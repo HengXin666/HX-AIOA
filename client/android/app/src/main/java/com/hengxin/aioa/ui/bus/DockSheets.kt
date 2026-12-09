@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.bus
 
+import com.hengxin.aioa.kit.KitTone
+import com.hengxin.aioa.kit.KitQuiet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +19,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.BusEmpty
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
@@ -97,7 +98,7 @@ fun BellSheet(chat: ChatModel, needs: List<Need>, data: List<BellData>, sources:
 
 @Composable
 private fun CollabLane(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, answer: (TaskSnapshot, TaskOption) -> Unit, open: (BusPage) -> Unit) {
-    if (needs.isEmpty()) BusEmpty("0", "都处理了")
+    if (needs.isEmpty()) KitQuiet("都处理了, 没有等你的事", Modifier.padding(16.dp), icon = "circle-check", tone = KitTone.Success)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         needs.forEachIndexed { i, n -> Box(Modifier.liuliCascade(i)) { NeedCard(chat, n, answer) {} } }
     }

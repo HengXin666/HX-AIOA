@@ -13,8 +13,7 @@ import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CheckItem
 import com.hengxin.aioa.kit.CodeBlock
-import com.hengxin.aioa.kit.ConfirmDialog
-import com.hengxin.aioa.kit.ConfirmTone
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
@@ -104,10 +103,10 @@ fun CtxFilterEditor(
             RuleSheet(d.index + 1, r, { rules[d.index] = it }, { rules.removeAt(d.index); dialog = null }) { dialog = null }
         }
         FilterDialog.Delete -> filter?.let { f ->
-            ConfirmDialog(
+            KitConfirm(
                 true, "删除过滤器", { api.deleteFilter(f.id).onSuccess { err = null; onSaved() }.getOrThrow() }, { dialog = null },
                 description = if (usedBy > 0) "$usedBy 个令牌在用它, 服务端会拒绝删除。" else "删除 \"${f.name}\"? 不能恢复。",
-                confirmLabel = "删除", tone = ConfirmTone.Destructive,
+                action = "删除", danger = true,
             )
         }
         null -> Unit

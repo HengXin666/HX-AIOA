@@ -52,7 +52,7 @@ import com.hengxin.aioa.ui.GithubPage
 import com.hengxin.aioa.ui.GithubPickPage
 import com.hengxin.aioa.ui.GithubRepoPage
 import com.hengxin.aioa.ui.LocalShellBar
-import com.hengxin.aioa.ui.LongItem
+import com.hengxin.aioa.kit.KitMenuItem
 import com.hengxin.aioa.ui.SpacesSection
 import com.hengxin.aioa.ui.drive.DriveGate
 import com.hengxin.aioa.ui.drive.DrivePage
@@ -71,7 +71,7 @@ class ResActions(
     val addHost: () -> Unit,
     val openTerm: (String) -> Unit,
     val openDocker: () -> Unit,
-    val hostMenu: (HostCard) -> List<LongItem>,
+    val hostMenu: (HostCard) -> List<KitMenuItem>,
     val updateHost: (String) -> Unit,
     val deleteHost: (String) -> Unit,
     val setAuto: (String, Boolean) -> Unit,

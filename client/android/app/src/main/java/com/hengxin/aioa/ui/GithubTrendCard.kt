@@ -14,6 +14,7 @@ import com.hengxin.aioa.Constants
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Card
 import com.hengxin.aioa.kit.Chip
+import com.hengxin.aioa.kit.KitSegment
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.KitRowGroup
@@ -59,8 +60,7 @@ fun TrendSection(s: GhTrendSeries, weekly: Boolean, onWeekly: (Boolean) -> Unit,
     var picked by rememberSaveable(key) { mutableIntStateOf(-1) }
     var detail by rememberSaveable(key) { mutableStateOf(false) }
     GhHead("走势") {
-        Chip("14 天", !weekly) { onWeekly(false); picked = -1 }
-        Chip("12 周", weekly) { onWeekly(true); picked = -1 }
+        KitSegment(listOf(false, true), weekly, { if (it) "12 周" else "14 天" }, { onWeekly(it); picked = -1 })
         Chip("详细", detail) { detail = !detail }
     }
     if (detail) Card {

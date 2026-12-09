@@ -1,6 +1,5 @@
 import { Button } from "@hx/ui/ui/button";
 import { RadioGroup, RadioGroupCard } from "@hx/ui/ui/radio-group";
-import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
 import { useState } from "react";
 import { toast } from "sonner";
 import { STORAGE_AG_MOCK as STORAGE_MOCK } from "../../../../agentgui/constants";
@@ -8,6 +7,7 @@ import { conn } from "../../../../agentgui/conns";
 import { agPrefs, useAgPrefs } from "../../../../agentgui/prefs";
 import type { Settings, WatchPush } from "../../../../agentgui/types";
 import { Section } from "./Row";
+import { KitSegment } from "../../../kit";
 
 // 常规: 左栏排序 (存本机), 电脑前看着时手机 (存主机), 开发用模拟主机
 const WATCH: { value: WatchPush; title: string; desc: string }[] = [
@@ -40,13 +40,7 @@ export function AutoArchive() {
   const p = useAgPrefs();
   return (
     <Section title="自动归档" sub="多少天没有动静的会话自动收进归档 (左栏底部 显示归档 可看); 置顶与在跑的不算">
-      <ToggleGroup type="single" variant="outline" size="sm" value={String(p.autoArchiveDays ?? 0)} onValueChange={(v) => v && agPrefs.setAutoArchive(Number(v) || undefined)} aria-label="自动归档天数" className="self-start">
-        {AUTO_DAYS.map((d) => (
-          <ToggleGroupItem key={d} value={String(d)} className="px-3">
-            {d ? `${d} 天` : "关"}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
+      <KitSegment label="自动归档天数" value={String(p.autoArchiveDays ?? 0)} onChange={(v) => agPrefs.setAutoArchive(Number(v) || undefined)} options={AUTO_DAYS.map((d) => ({ value: String(d), label: d ? `${d} 天` : "关" }))} className="self-start" />
     </Section>
   );
 }

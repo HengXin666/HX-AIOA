@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 import { useUser } from "../../app/hooks";
 import { link } from "../../app/router";
 import { loadProfile } from "../../core/account";
-import { LOCALE, TXT_LOADING } from "../../core/constants";
+import { LOCALE } from "../../core/constants";
+import { KitEntityHead, KIT_ENTITY_FACE, KitLoading } from "../kit";
 import { PersonAvatar } from "../people/PersonAvatar";
 import { errText, Group, Row } from "./parts";
 
@@ -23,19 +24,18 @@ export default function Profile({ arg }: { owner: boolean; arg?: string }) {
     if (id) void loadProfile(id).then(setP, (e) => setErr(errText(e)));
   }, [id]);
   if (err) return <p className="text-sm text-destructive">{err}</p>;
-  if (!p) return <p className="text-sm text-muted-foreground">{TXT_LOADING}</p>;
+  if (!p) return <KitLoading />;
   const gh = p.github;
   return (
     <>
+      <KitEntityHead
+        size="page"
+        avatar={<PersonAvatar uid={p.user.id} avatar={p.user.avatar} name={p.user.display} size={KIT_ENTITY_FACE.page} />}
+        name={p.user.display}
+        sub={`@${p.user.name}`}
+        action={<Badge variant="secondary">{ROLE[p.user.role] ?? p.user.role}</Badge>}
+      />
       <Group title="资料">
-        <div className="flex items-center gap-3">
-          <PersonAvatar uid={p.user.id} avatar={p.user.avatar} name={p.user.display} size="lg" />
-          <div className="min-w-0 flex-1">
-            <p className="truncate font-medium text-foreground">{p.user.display}</p>
-            <p className="truncate text-xs text-muted-foreground">@{p.user.name}</p>
-          </div>
-          <Badge variant="secondary">{ROLE[p.user.role] ?? p.user.role}</Badge>
-        </div>
         <Row label="加入时间" value={new Date(p.user.created).toLocaleDateString(LOCALE)} />
       </Group>
       <Group title="GitHub">

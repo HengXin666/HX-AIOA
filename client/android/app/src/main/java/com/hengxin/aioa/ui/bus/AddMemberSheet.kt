@@ -14,9 +14,9 @@ import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CheckItem
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
+import com.hengxin.aioa.kit.KitPeoplePicker
 import com.hengxin.aioa.kit.MenuRow
 import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.PeoplePicker
 import com.hengxin.aioa.kit.PickPerson
 import com.hengxin.aioa.kit.Sheet
 import com.hengxin.aioa.ui.chat.PersonFace
@@ -48,7 +48,7 @@ fun <R> AddMemberSheet(
         users.values.filter { it.id !in existing }.sortedBy { it.name }.map { PickPerson(it.id, it.name, it.handle) }
     }
     Sheet(close) {
-        PeoplePicker(
+        KitPeoplePicker(
             "添加成员", people, query, { query = it }, picked, { id -> picked = if (id in picked) picked - id else picked + id },
             face = { p -> PersonFace(p.id, p.name, 40.dp, avatar = users[p.id]?.avatar) },
         ) {

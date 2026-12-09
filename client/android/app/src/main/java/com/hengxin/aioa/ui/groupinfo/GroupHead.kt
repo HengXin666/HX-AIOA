@@ -1,6 +1,5 @@
 package com.hengxin.aioa.ui.groupinfo
 
-import com.hengxin.aioa.kit.ListGroup
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,10 +19,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.KitEntityHead
+import com.hengxin.aioa.kit.KitEntitySize
 import com.hengxin.aioa.kit.LiveDot
 import com.hengxin.aioa.kit.SectionTitle
 import com.hengxin.aioa.kit.SoftTag
@@ -46,7 +46,6 @@ import com.hengxin.aioa.ui.chat.roleLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val BIG = 64.dp
 private val FACE = 52.dp
 private const val STRIP = 10
 
@@ -61,23 +60,17 @@ fun viewLabel(meta: ChatMeta?): String = when {
 internal fun GroupHead(
     model: ChatModel, group: String, meta: ChatMeta?, job: AvatarJob?, canAvatar: Boolean, pickAvatar: () -> Unit, modifier: Modifier,
 ) {
-    val c = Aioa.colors
     val pal = hxPalette()
     val dm = meta?.isDm == true
-    ListGroup(modifier) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            UploadingAvatar(job, BIG, Modifier.pointerTap { if (canAvatar) pickAvatar() }) { groupPlace(group)?.let { PlaceAvatar(it, group, job?.done ?: meta?.avatar, BIG) } ?: GroupAvatar(group, meta, BIG) }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(meta?.title ?: group, c.text, 20, weight = FontWeight.SemiBold)
-                Text(if (canAvatar) "$group · 点头像更换" else group, c.textSecondary, 13)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (dm) SoftTag("单聊", pal.chart3)
-                    if (!dm) model.projects.view.collectAsState().value.placeLabel(group)?.let { SoftTag(it, pal.chart2) }
-                    digestLabel(meta?.digest)?.let { SoftTag(it, pal.chart3) }
-                    if (meta?.isFeed == true || meta?.isMail == true) SoftTag(viewLabel(meta), pal.chart4)
-                }
-            }
-        }
+    val big = KitEntitySize.Page.face
+    val place = if (dm) null else model.projects.view.collectAsState().value.placeLabel(group)
+    KitEntityHead(meta?.title ?: group, modifier, sub = if (canAvatar) "$group · 点头像更换" else group, size = KitEntitySize.Page, tags = {
+        if (dm) SoftTag("单聊", pal.chart3)
+        place?.let { SoftTag(it, pal.chart2) }
+        digestLabel(meta?.digest)?.let { SoftTag(it, pal.chart3) }
+        if (meta?.isFeed == true || meta?.isMail == true) SoftTag(viewLabel(meta), pal.chart4)
+    }) {
+        UploadingAvatar(job, big, Modifier.pointerTap { if (canAvatar) pickAvatar() }) { groupPlace(group)?.let { PlaceAvatar(it, group, job?.done ?: meta?.avatar, big) } ?: GroupAvatar(group, meta, big) }
     }
 }
 

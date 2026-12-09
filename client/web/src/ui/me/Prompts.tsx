@@ -6,9 +6,8 @@ import { ArrowLeft, FolderGit2, Workflow } from "lucide-react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { link, useLoc } from "../../app/router";
-import { TXT_LOADING } from "../../core/constants";
 import { prompts, usePrompts } from "../../core/prompts";
-import { KitBlock, KitNotice, KitQuiet, KitTree, type KitTreeGroup } from "../kit";
+import { KitBlock, KitLoading, KitNotice, KitQuiet, KitTree, type KitTreeGroup } from "../kit";
 import { errText } from "./parts";
 import { PromptEditor } from "./PromptEditor";
 import { fullSel, PromptFull } from "./PromptFull";
@@ -23,7 +22,7 @@ const changedBadge = (n: number) => (n ? [{ text: `${TXT_CHANGED} ${n}`, tone: "
 export default function Prompts() {
   const seg = useLoc().path.slice(1);
   const state = usePrompts();
-  if (!state) return <KitQuiet>{TXT_LOADING}</KitQuiet>;
+  if (!state) return <KitLoading />;
   const { items, stale } = state;
   if (!seg[0]) return <Landing items={items} stale={stale} />;
   if (seg[0] === FULL_SEG)

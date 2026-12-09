@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.todo
 
+import com.hengxin.aioa.kit.KitLoading
 import com.hengxin.aioa.kit.Capsule
 import com.hengxin.aioa.kit.Sheet
 import android.content.Context
@@ -123,7 +124,7 @@ private fun SharedTodoSheet(owner: String, onClose: () -> Unit) {
     Sheet(onClose) {
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
             Text("共享自 ${shares.firstOrNull()?.ownerName.orEmpty()}", c.text, 17, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-            if (list == null) Text("加载中...", c.textSecondary, 13, Modifier.padding(16.dp))
+            if (list == null) KitLoading(Modifier.padding(16.dp))
             list.orEmpty().groupBy { it.areaKey }.forEach { (area, items) ->
                 val role = roles[area] ?: SHARE_READ
                 Text("$area · ${roleText(role)}", c.textSecondary, 12, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))

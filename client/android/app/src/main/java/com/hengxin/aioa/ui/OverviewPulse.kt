@@ -33,6 +33,7 @@ import com.hengxin.aioa.kit.ComboKind
 import com.hengxin.aioa.kit.ComboLegend
 import com.hengxin.aioa.kit.ComboSeries
 import com.hengxin.aioa.kit.CountUp
+import com.hengxin.aioa.kit.KitSegment
 import com.hengxin.aioa.kit.LiveDot
 import com.hengxin.aioa.kit.Panel
 import com.hengxin.aioa.kit.Text
@@ -82,7 +83,7 @@ internal fun Pulse(chat: ChatModel, agentSids: Set<String>, needMe: Int, modifie
             Chip("周报", false, openReport)
         }
         Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            PulseSpan.entries.forEach { s -> Chip(s.label, span == s) { span = s } }
+            KitSegment(PulseSpan.entries, span, { it.label }, { span = it })
             Spacer(Modifier.weight(1f))
             state?.first?.peakLabel?.let { Text("峰值 $it · ${state.first.peakCount} 条", pal.warning, 12, weight = FontWeight.Medium) }
         }

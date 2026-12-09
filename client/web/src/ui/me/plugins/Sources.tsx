@@ -1,14 +1,13 @@
 import type { ImportedPlugin, MarketSource } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { ArrowLeft, Globe, PackagePlus, RefreshCw } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { LOCALE } from "../../../core/constants";
 import { dropImport, listSources, refreshSources, removeSource } from "../../../core/plugin-sources";
 import { setSourceTrust } from "../../../core/plugins";
-import { KitQuiet, KitRow } from "../../kit";
+import { KitQuiet, KitRow, KitConfirm } from "../../kit";
 import { MenuRow, MoreMenu, PageError, SettingsGroup, errText } from "../../project/parts";
 import { AddSourceDialog, type AddKind } from "./AddSource";
 
@@ -113,13 +112,13 @@ export function Sources({ onBack }: { onBack: () => void }) {
         立即刷新全部
       </Button>
       <AddSourceDialog open={adding !== null} kind={adding ?? "source"} onOpenChange={(o) => !o && setAdding(null)} onDone={(text) => (toast(text), load())} />
-      <ConfirmDialog
+      <KitConfirm
         open={dropping !== null}
         onOpenChange={(o) => !o && setDropping(null)}
         title={dropping?.kind === "source" ? `移除市场源 ${dropping.s.name}?` : `移除导入的 ${dropping?.p.name ?? ""}?`}
         description={dropping?.kind === "source" ? "它的插件从市场里消失; 已放行的保留放行时的快照, 可以撤销或卸载。" : "它从市场里消失; 已放行的保留放行时的快照, 可以撤销或卸载。"}
-        tone="destructive"
-        confirmLabel="移除"
+        danger
+        action="移除"
         onConfirm={() => (dropping ? run(() => (dropping.kind === "source" ? removeSource(dropping.s.id) : dropImport(dropping.p.id))) : undefined)}
       />
     </>

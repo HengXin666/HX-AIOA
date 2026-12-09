@@ -2,15 +2,14 @@ import { checkPrompt, promptPreview, PROMPT_VERSION_RULE, type PromptItem, type 
 import { countDiff, diffLines } from "@hx/ui/agent";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { CodeEditor } from "@hx/ui/ui/code-editor";
 import { Field } from "@hx/ui/ui/field";
 import { useState } from "react";
 import { toast } from "sonner";
 import { link } from "../../app/router";
-import { LOCALE, TXT_LOADING } from "../../core/constants";
+import { LOCALE } from "../../core/constants";
 import { prompts, useAssembled } from "../../core/prompts";
-import { KitActions, KitBlock, KitFacts, KitFold, KitNotice, KitQuiet, KitSection, KitTable } from "../kit";
+import { KitActions, KitBlock, KitError, KitFacts, KitFold, KitLoading, KitNotice, KitQuiet, KitSection, KitTable, KitConfirm } from "../kit";
 import { errText } from "./parts";
 import { FULL_SEG } from "./PromptMap";
 import { PROMPT_DECOR, PROMPT_LANG, PromptText } from "./PromptText";
@@ -59,7 +58,7 @@ function Assembled() {
   const { data, error } = useAssembled(null);
   return (
     <KitFold title="拼好的专属指令 (示例群, 按已保存的正文)" summary={<a href={link("me", "prompts", FULL_SEG)}>换真实的群或插件看</a>}>
-      {data ? <PromptText text={data.guide} label="拼好的专属指令" /> : <KitQuiet>{error || TXT_LOADING}</KitQuiet>}
+      {data ? <PromptText text={data.guide} label="拼好的专属指令" /> : error ? <KitError reason={error} /> : <KitLoading />}
     </KitFold>
   );
 }
@@ -120,7 +119,7 @@ export function PromptEditor({ item }: { item: PromptItem }) {
               撤销修改
             </Button>
           )}
-          <ConfirmDialog
+          <KitConfirm
             trigger={
               <Button size="sm" variant="outline" disabled={!item.override}>
                 恢复默认
@@ -128,8 +127,8 @@ export function PromptEditor({ item }: { item: PromptItem }) {
             }
             title="恢复默认?"
             description="这份提示词回到仓库里的默认正文, 你的改写不再保留。"
-            confirmLabel="恢复默认"
-            tone="destructive"
+            action="恢复默认"
+            danger
             onConfirm={() => prompts.reset(def.id).catch((e) => toast.error(errText(e)))}
           />
         </KitActions>

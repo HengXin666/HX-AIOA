@@ -147,11 +147,11 @@ fun filterPeople(people: List<PickPerson>, query: String): List<PickPerson> {
 }
 
 /**
- * 找人选择器 (弹层内容): 标题 (选了几个写在右边), 搜索框边打边筛, 可多选的人行 (头像由调用方画, 右侧勾选, 整行可点, 行高 56),
+ * 找人选择器 (弹层内容, 与 Web KitPeoplePicker 同名, #535): 标题 (选了几个写在右边), 搜索框边打边筛, 可多选的人行 (头像由调用方画, 右侧勾选, 整行可点, 行高 56),
  * 列表超高就在框内滚; footer 放身份与确认。只排版, 不取数。
  */
 @Composable
-fun PeoplePicker(
+fun KitPeoplePicker(
     title: String,
     people: List<PickPerson>,
     query: String,

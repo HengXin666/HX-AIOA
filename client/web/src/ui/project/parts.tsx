@@ -1,11 +1,9 @@
 import { Button } from "@hx/ui/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
-import { Input } from "@hx/ui/ui/input";
 import { Ellipsis, Plus } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { KitBlock, KitNotice, KitRow, KitRowGroup } from "../kit";
-import { cleanName, type Choice } from "./admin-model";
+import type { Choice } from "./admin-model";
 
 // 设置页的组与弹层 (#344 #348 #535): 行一律 KitRow (只显示当前值, 点开弹层改, 选项用菜单), 删除是底部一行加确认框
 export const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -67,45 +65,3 @@ export function MoreMenu({ items, label = "更多" }: { items: readonly MoreItem
 /** 页内错误: 403 / 409 等服务端原话写在页里。 */
 export const PageError = ({ text }: { text: string }) => (text ? <KitNotice tone="danger">{text}</KitNotice> : null);
 
-/** 名字对话框: 一个输入框一个主键; 新建与改名共用, 失败留在框里显示原因。 */
-export function NameDialog({ open, onOpenChange, title, description, initial = "", placeholder, confirm, onSubmit }: { open: boolean; onOpenChange: (open: boolean) => void; title: string; description?: string; initial?: string; placeholder?: string; confirm: string; onSubmit: (name: string) => Promise<unknown> }) {
-  const [name, setName] = useState(initial);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-  useEffect(() => {
-    if (!open) return;
-    setName(initial);
-    setErr("");
-  }, [open, initial]);
-  const value = cleanName(name);
-  const submit = async () => {
-    if (!value || busy) return;
-    setBusy(true);
-    setErr("");
-    try {
-      await onSubmit(value);
-      onOpenChange(false);
-    } catch (e) {
-      setErr(errText(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          {description && <DialogDescription>{description}</DialogDescription>}
-        </DialogHeader>
-        <Input autoFocus value={name} placeholder={placeholder} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void submit()} />
-        {err && <p className="text-xs text-destructive">{err}</p>}
-        <DialogFooter>
-          <Button size="sm" disabled={!value || value === initial || busy} onClick={() => void submit()}>
-            {confirm}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}

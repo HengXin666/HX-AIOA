@@ -1,17 +1,16 @@
 import { Button } from "@hx/ui/ui/button";
-import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@hx/ui/ui/item";
+import { Item, ItemContent } from "@hx/ui/ui/item";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@hx/ui/ui/sheet";
 import { ChevronRight, Ellipsis, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useChats } from "../app/hooks";
 import { chats, titleOf } from "../core/chats";
-import { TXT_LOADING } from "../core/constants";
 import { AddMenu } from "./chat/connect/AddMenu";
 import { FileList, FILES_EMPTY, useGroupFiles } from "./chat/info/files";
 import { MemberList, useMembers } from "./chat/info/members";
 import { canEditProfile, INFO_DM_TITLE, INFO_ROOT_TITLE, MORE_LABEL, RAIL_FILES, RAIL_MEMBERS, railSlots, type InfoPage, type InfoWho, type RailSlot } from "./chat/info/model";
 import { openInfo, useInfoWho } from "./chat/info/who";
-import { KitAvatar } from "./kit";
+import { KitAvatar, KitLoading, KitEntityHead, KIT_ENTITY_FACE } from "./kit";
 
 // 右栏 (#412, 对标企业微信): 只放成员用得到的群信息 (成员, 群公告, 群文件), 设置都在页头 "更多" 进的群信息页; 段落按 model.ts 的 railSlots 登记
 const railTitle = (who: InfoWho | null) => (who?.dm ? INFO_DM_TITLE : INFO_ROOT_TITLE);
@@ -134,16 +133,8 @@ function Peer({ channel }: { channel: string }) {
   const meta = chats.meta(channel);
   if (!meta) return null;
   return (
-    <div className="px-2 py-3">
-      <Item>
-        <ItemMedia>
-          <KitAvatar face={{ kind: "chat", channel: meta.channel, photo: meta.avatar }} name={titleOf(meta)} size="lg" />
-        </ItemMedia>
-        <ItemContent>
-          <ItemTitle>{titleOf(meta)}</ItemTitle>
-          <ItemDescription>单聊</ItemDescription>
-        </ItemContent>
-      </Item>
+    <div className="px-4 py-4">
+      <KitEntityHead avatar={<KitAvatar face={{ kind: "chat", channel: meta.channel, photo: meta.avatar }} name={titleOf(meta)} size={KIT_ENTITY_FACE.card} />} name={titleOf(meta)} sub="单聊" />
     </div>
   );
 }
@@ -152,7 +143,7 @@ function Rail({ channel }: { channel: string }) {
   useChats();
   const who = useInfoWho(channel);
   const meta = chats.meta(channel);
-  if (!meta || !who) return <p className="p-4 text-sm text-muted-foreground">{TXT_LOADING}</p>;
+  if (!meta || !who) return <KitLoading />;
   const slot: Record<RailSlot, ReactNode> = {
     peer: <Peer key="peer" channel={channel} />,
     members: <Members key={`members-${channel}`} channel={channel} total={meta.members ?? 0} who={who} />,

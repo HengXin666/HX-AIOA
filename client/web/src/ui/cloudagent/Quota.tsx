@@ -4,6 +4,7 @@ import { Progress } from "@hx/ui/ui/progress";
 import { CA_QUOTA_CRIT, CA_QUOTA_WARN, PERCENT_MAX } from "./constants";
 import { StatusPill } from "./Status";
 import { short, when } from "./util";
+import { KitLoading } from "../kit";
 
 const usedOf = (m: CloudQuotaMeter) => Math.min(PERCENT_MAX, Math.max(0, m.percent ?? (m.limit > 0 ? (m.used / m.limit) * PERCENT_MAX : 0)));
 const toneOf = (left: number) => (left <= CA_QUOTA_CRIT ? "destructive" : left <= CA_QUOTA_WARN ? "warning" : "default");
@@ -96,7 +97,7 @@ function Meter({ m }: { m: CloudQuotaMeter }) {
 
 // 单个账号的套餐与额度; undefined 加载中, null 取不到
 export function AccountQuota({ q }: { q: CloudAccountQuota | null | undefined }) {
-  if (q === undefined) return <p className="text-xs text-muted-foreground">加载中</p>;
+  if (q === undefined) return <KitLoading />;
   if (q === null) return <p className="text-xs text-muted-foreground">额度暂时取不到</p>;
   if (q.error) return <p className="text-xs text-destructive">{q.error}</p>;
   if (!q.meters.length) return <p className="text-xs text-muted-foreground">云端没有给出额度</p>;

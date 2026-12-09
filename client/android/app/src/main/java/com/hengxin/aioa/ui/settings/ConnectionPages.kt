@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.link.DebugForward
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -48,21 +49,13 @@ private fun guardedBack(model: SettingsModel, onBack: (() -> Unit)?): (() -> Uni
     if (onBack == null) return null
     var ask by remember { mutableStateOf(false) }
     BackHandler(enabled = model.dirty()) { ask = true }
-    if (ask) {
-        AlertDialog(
-            onDismissRequest = { ask = false },
-            title = { androidx.compose.material3.Text("放弃修改?") },
-            text = { androidx.compose.material3.Text("改的内容还没保存, 返回后会恢复成原来的设置。") },
-            confirmButton = {
-                TextButton({
-                    ask = false
-                    model.discard()
-                    onBack()
-                }) { androidx.compose.material3.Text("放弃", color = Aioa.colors.danger) }
-            },
-            dismissButton = { TextButton({ ask = false }) { androidx.compose.material3.Text("继续编辑") } },
-        )
-    }
+    KitConfirm(
+        ask, "放弃修改?", {
+            model.discard()
+            onBack()
+        }, { ask = false },
+        action = "放弃", description = "改的内容还没保存, 返回后会恢复成原来的设置。", danger = true,
+    )
     return { if (model.dirty()) ask = true else onBack() }
 }
 

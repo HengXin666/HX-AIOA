@@ -23,6 +23,8 @@ import com.hengxin.aioa.kit.KitNode
 import com.hengxin.aioa.kit.KitNotice
 import com.hengxin.aioa.kit.KitPage
 import com.hengxin.aioa.kit.KitQuiet
+import com.hengxin.aioa.kit.KitLoading
+import com.hengxin.aioa.kit.KitError
 import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.kit.KitStat
@@ -72,5 +74,7 @@ fun KitDemo() {
         KitTable(listOf("商城", "价格", "店铺"), listOf(listOf("京东", "¥19,999", "自营"), listOf("天猫", "¥20,199", "旗舰店")))
         KitMedia("https://example.com/a.png", {}, alt = "走势图")
         KitQuiet("还没有监控项")
+        KitLoading(rows = 2)
+        KitError("连不上服务端: 超时", title = "读不到监控项", onRetry = {})
     }
 }

@@ -114,7 +114,7 @@ fun ProjectSettingsShot() {
 @Composable
 fun AddMemberSheetShot() = ShotSheet({ ProjectSettingsShot() }) {
     val existing = MEMBERS.map { it.uid }.toSet()
-    PeoplePicker("添加成员", PEOPLE.filter { it.id !in existing }, "同学", {}, setOf("u_chen"), {}, face = { AdminFace(it.id) }) {
+    KitPeoplePicker("添加成员", PEOPLE.filter { it.id !in existing }, "同学", {}, setOf("u_chen"), {}, face = { AdminFace(it.id) }) {
         MenuRow("身份", roleLabel(ProjectRole.MEMBER)) {}
         HxButton("添加 1 人", {}, Modifier.fillMaxWidth().padding(horizontal = 20.dp), size = HxButtonSize.Lg)
     }

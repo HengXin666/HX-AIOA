@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.bus
 
+import com.hengxin.aioa.kit.KitTone
+import com.hengxin.aioa.kit.KitQuiet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.BusEmpty
 import com.hengxin.aioa.kit.Card
 import com.hengxin.aioa.kit.CardHeader
 import com.hengxin.aioa.kit.ChatApprovalCard
@@ -109,7 +110,7 @@ fun TrayPage(chat: ChatModel, onBack: () -> Unit) {
         PageBar("需要我", onBack, sub = if (needs.isEmpty()) "" else "${index + 1} / $total · $TRAY_LOCAL_NOTE")
         val first = needs.firstOrNull()
         if (first == null) {
-            BusEmpty("0", "都处理了") { HxButton("回首页", onBack, variant = HxButtonVariant.Secondary) }
+            KitQuiet("都处理了, 没有等你的事", Modifier.padding(16.dp), icon = "circle-check", tone = KitTone.Success) { HxButton("回首页", onBack, variant = HxButtonVariant.Secondary) }
             return@Column
         }
         TrayProgress(total, index, Modifier.padding(horizontal = PAGE_MARGIN))

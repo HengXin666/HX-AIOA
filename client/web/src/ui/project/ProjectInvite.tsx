@@ -1,13 +1,12 @@
 import type { ProjectView } from "@hx-aioa/protocol";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { KeyRound } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { projects } from "../../core/projects";
 import { inviteText, parseProjectCode, type ProjectInvite } from "../../core/project-invite";
 import { createProjectInvite, joinProject } from "./api";
-import { errText, NameDialog, SettingsGroup } from "./parts";
-import { KitRow } from "../kit";
+import { errText, SettingsGroup } from "./parts";
+import { KitRow, KitConfirm, KitNameDialog } from "../kit";
 
 // 项目邀请码 (#366, 对照安卓 bus/ProjectInvite.kt): 项目设置里生成, 切换项目处凭码加入
 export const JOIN_PROJECT_TITLE = "凭邀请码加入项目";
@@ -41,7 +40,7 @@ export function InviteGroup({ p, onError }: { p: ProjectView; onError: (text: st
       <SettingsGroup title="邀请" icon={<KeyRound />}>
         <KitRow size="sm" lines={1} title="项目邀请码" sub={busy ? "正在生成..." : "生成码发给要加入的人, 邀请制只能凭码进"} onOpen={make} />
       </SettingsGroup>
-      <ConfirmDialog
+      <KitConfirm
         open={invite !== null}
         onOpenChange={(o) => !o && setInvite(null)}
         title="项目邀请码"
@@ -55,8 +54,7 @@ export function InviteGroup({ p, onError }: { p: ProjectView; onError: (text: st
             </span>
           )
         }
-        confirmLabel="复制"
-        cancelLabel="关闭"
+        action="复制"
         onConfirm={() => navigator.clipboard.writeText(text).then(() => toast.success("邀请文字已复制"))}
       />
     </>
@@ -66,9 +64,9 @@ export function InviteGroup({ p, onError }: { p: ProjectView; onError: (text: st
 /** 凭项目邀请码加入: 粘贴整段, 取出项目 id 与码; 加入后进入那个项目。 */
 export function JoinProjectDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
-    <NameDialog
+    <KitNameDialog
       open={open}
-      onOpenChange={onOpenChange}
+      onClose={() => onOpenChange(false)}
       title={JOIN_PROJECT_TITLE}
       description="粘贴对方发来的整段, 里面要有 j: 开头的项目 id 和 hxp_ 开头的码"
       placeholder="粘贴对方发来的整段"

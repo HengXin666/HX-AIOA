@@ -33,7 +33,7 @@ fun MembersInviteShot() = AdminFrame("成员与邀请") {
 /** 同 App: 生成后的确认框, 码只显示这一次, 主键复制。 */
 @Composable
 fun MembersInviteCodeShot() = ShotDialog({ MembersInviteShot() }) {
-    ConfirmCard("邀请码", "hxi_7Qm2vT9kXc\n\n${ttlLabel(INVITE_TTL_DEFAULT)}内有效, 只能用一次; 码只显示这一次。", "复制", "取消", ConfirmTone.Default, busy = false, error = "", onCancel = {}, onConfirm = {})
+    ConfirmCard("邀请码", "hxi_7Qm2vT9kXc\n\n${ttlLabel(INVITE_TTL_DEFAULT)}内有效, 只能用一次; 码只显示这一次。", "复制", false, busy = false, error = "", onCancel = {}, onConfirm = {})
 }
 
 /** 同 App RuleSheet: 规则弹层, 动作与消息类型用菜单, 字段一行一个当前值, 底部删除这条。 */

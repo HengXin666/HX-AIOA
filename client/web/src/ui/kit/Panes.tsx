@@ -66,7 +66,3 @@ export function PageHeader({ title, sub, back, actions }: { title: ReactNode; su
     </header>
   );
 }
-
-export function EmptyState({ children }: { children: ReactNode }) {
-  return <div className="flex flex-1 items-center justify-center p-6 text-center text-sm text-sem-text-muted">{children}</div>;
-}

@@ -27,7 +27,7 @@ import com.hengxin.aioa.kit.AppleType
 import com.hengxin.aioa.kit.Card
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.LiuliSeg
+import com.hengxin.aioa.kit.KitSegment
 import com.hengxin.aioa.kit.LiuliWeight
 import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.kit.KitRow
@@ -86,7 +86,7 @@ fun RefKitDemo() {
                 KitRow("重建 gallery 镜像", "12-01 · 11:12 · nas-01", value = "4m 12s", status = "已缓存 · 完成", lead = { GlassGlyph("container") })
             }
         }
-        LiuliSeg(listOf("总览", "任务", "消息", "我的"), tab, { it }, { tab = it }, Modifier.align(Alignment.CenterHorizontally))
+        KitSegment(listOf("总览", "任务", "消息", "我的"), tab, { it }, { tab = it }, Modifier.align(Alignment.CenterHorizontally))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Widget(Modifier.weight(1f), "server", "nas-01 在线", hxPalette().info, "运行", "19:46", 0.66f, "30", 2)
             Widget(Modifier.weight(1f), "flame", "今日任务", hxPalette().chart3, "完成", "4", 0.4f, "10", 4, segments = 10)

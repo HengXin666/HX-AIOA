@@ -14,9 +14,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.KitSegment
 import com.hengxin.aioa.kit.KitTab
 import com.hengxin.aioa.kit.KitTabs
-import com.hengxin.aioa.kit.LiuliSeg
 import com.hengxin.aioa.kit.PluginSpaces
 import com.hengxin.aioa.kit.SheetHeader
 import com.hengxin.aioa.kit.TopBarSquare
@@ -76,7 +76,7 @@ fun SwitchSheet(
         SheetHeader(SWITCH_TITLE, action = if (tab == WsTab.PROJECTS) ({ TopBarSquare(INVITE_ICON, { joining = true }) }) else null)
         KitTabs(
             WsTab.entries.map { KitTab(it.name, it.label) }, tab.name, { tab = WsTab.valueOf(it) }, Modifier.padding(horizontal = TAB_PAD),
-            trailing = { if (tab == WsTab.PROJECTS) LiuliSeg(WsFilter.entries, filter, { it.label }, { filter = it }) },
+            trailing = { if (tab == WsTab.PROJECTS) KitSegment(WsFilter.entries, filter, { it.label }, { filter = it }) },
         ) {}
         when (tab) {
             WsTab.PROJECTS -> WorkspaceTree(

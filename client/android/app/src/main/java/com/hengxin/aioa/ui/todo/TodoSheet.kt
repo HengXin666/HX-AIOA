@@ -1,6 +1,7 @@
 package com.hengxin.aioa.ui.todo
 
 import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.KitSegment
 import com.hengxin.aioa.kit.Sheet
 import android.content.Context
 import android.content.Intent
@@ -44,8 +45,6 @@ import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.TabItem
-import com.hengxin.aioa.kit.Tabs
 import com.hengxin.aioa.kit.TodoRow
 import com.hengxin.aioa.kit.Text as KText
 
@@ -75,8 +74,8 @@ fun TodoSheet(r: TodoRow, all: List<TodoRow>, close: () -> Unit, setState: (Stri
                 if (r.star) Icon("star", c.warning, 16.dp, Modifier.padding(end = 6.dp))
                 KText(r.title, c.text, TITLE_SP, Modifier.weight(1f), weight = FontWeight.SemiBold, maxLines = 3)
             }
-            Segments(STATES.map { it to stateLabel(it) }, if (r.state == TodoRow.STATE_DROPPED) TodoRow.STATE_DONE else r.state, setState)
-            Segments(PRIOS, r.prio, setPrio)
+            KitSegment(STATES, if (r.state == TodoRow.STATE_DROPPED) TodoRow.STATE_DONE else r.state, ::stateLabel, setState, Modifier.fillMaxWidth(), fill = true)
+            KitSegment(PRIOS.map { it.first }, r.prio, { p -> PRIOS.first { it.first == p }.second }, setPrio, Modifier.fillMaxWidth(), fill = true)
             // 属性一张分组卡片 (#230): 左说明右值, 行间细线从文字处起
             val facts = buildList<Fact> {
                 add(Fact("分区", r.areaKey))
@@ -146,12 +145,6 @@ private fun FactRow(f: Fact, divider: Boolean) {
         KText(f.value, f.valueColor ?: c.text, VALUE_SP, Modifier.weight(1f), maxLines = 2)
         f.icon?.let { Icon(it, c.textSecondary, 16.dp) }
     }
-}
-
-/** 四态 / 优先级切换: kit Tabs (分段), 每格等宽。 */
-@Composable
-private fun <T> Segments(options: List<Pair<T, String>>, current: T, pick: (T) -> Unit) {
-    Tabs(options.map { (v, label) -> TabItem(v.toString(), label) }, current.toString(), { id -> options.firstOrNull { it.first.toString() == id }?.let { if (it.first != current) pick(it.first) } }, Modifier.fillMaxWidth())
 }
 
 /** 筛选: 仓库多选, 显示已完成, 只看有 issue, 优先级。改了立即生效并记住。 */

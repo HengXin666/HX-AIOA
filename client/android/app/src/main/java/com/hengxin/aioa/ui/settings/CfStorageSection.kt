@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.KitLoading
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -65,7 +66,7 @@ fun CfStorageSection() {
     val b = body
     when {
         error.isNotEmpty() -> SettingsGroup("R2 / KV / D1") { NoteRow(error, c.danger) }
-        b == null -> SettingsGroup("R2 / KV / D1") { NoteRow("加载中...") }
+        b == null -> SettingsGroup("R2 / KV / D1") { KitLoading(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), rows = 1) }
         !b.optBoolean("configured") -> Unit
         else -> {
             val quotas = b.optJSONArray("quotas").objs()

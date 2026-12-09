@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,6 +68,26 @@ class AioaKitShotTest {
             KitFold("慢慢买账号", "a1 在用 · 今日 12 / 100") { KitFacts(listOf(KitFact("今日", "12 / 100"))) }
             KitQuiet("还没有监控项")
         }
+    }
+
+    // 三态 (#537): 空带一个动作, 加载是骨架, 出错带重试
+    @Test
+    fun states() = shot("states", 520) {
+        CompositionLocalProvider(LocalReduceMotion provides true) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                KitQuiet("还没有监控项, 点右上 + 添加第一个", icon = "tag", action = { HxButton("添加", {}, variant = HxButtonVariant.Secondary, size = HxButtonSize.Sm) })
+                KitLoading()
+                KitError("连不上服务端: 超时", title = "读不到监控项", onRetry = {})
+            }
+        }
+    }
+
+    @Test
+    fun errorRetry() = runDesktopComposeUiTest(PHONE_W, 300) {
+        var tries = 0
+        setContent { AioaTheme(Appearance(dark = true)) { KitError("连不上服务端: 超时", onRetry = { tries++ }) } }
+        onNodeWithText("重试").performClick()
+        assertEquals(1, tries)
     }
 
     // 没给图标的页头放品牌字标 (与 Web KitPage 一致)

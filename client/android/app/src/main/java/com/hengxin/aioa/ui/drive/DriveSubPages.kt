@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.drive
 
+import com.hengxin.aioa.kit.KitConfirm
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -158,13 +159,7 @@ internal fun TrashPage(api: DriveApi, modifier: Modifier, back: () -> Unit) {
             }
         }
     }
-    if (emptying) AlertDialog(
-        onDismissRequest = { emptying = false },
-        title = { DialogTitle("清空回收站?") },
-        text = { DialogBody("彻底删除, 不能恢复。") },
-        confirmButton = { DialogAction("清空", danger = true) { emptying = false; act { api.emptyTrash() } } },
-        dismissButton = { DialogAction("取消") { emptying = false } },
-    )
+    KitConfirm(emptying, "清空回收站?", { act { api.emptyTrash() } }, { emptying = false }, action = "清空", description = "里面的文件会被彻底删除, 不能恢复。", danger = true)
 }
 
 /** 我的分享: 链接, 到期, 有没有密码; 复制与撤销。 */

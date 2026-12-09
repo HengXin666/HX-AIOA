@@ -6,9 +6,8 @@ import { Forward, ImageIcon, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { chats, titleOf } from "../../../core/chats";
-import { TXT_LOADING } from "../../../core/constants";
 import { loadMailPrefs, loadMailRules, saveMailPrefs, saveMailRules } from "../../../core/mail-prefs";
-import { KitBlock, KitQuiet, KitRow, KitRowGroup } from "../../kit";
+import { KitBlock, KitQuiet, KitRow, KitRowGroup, KitLoading } from "../../kit";
 
 // 邮件会话设置 (#416, 对照安卓 MailPrefsSheet): 远程图片默认策略与按发件人的偏好, 自动转发规则 (条件全满足就转进群); 规则与发件人偏好在安卓邮件详情里加, 这里看, 开关, 删
 const err = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
@@ -28,7 +27,7 @@ export function ruleLine(r: MailRule): string {
 function PrefsBlock() {
   const [p, setP] = useState<MailPrefsView | null>(null);
   useEffect(() => void loadMailPrefs().then(setP, err), []);
-  if (!p) return <KitBlock title="显示偏好" icon={<ImageIcon />}>{<p className="text-sm text-muted-foreground">{TXT_LOADING}</p>}</KitBlock>;
+  if (!p) return <KitBlock title="显示偏好" icon={<ImageIcon />}>{<KitLoading />}</KitBlock>;
   const save = (next: MailPrefsView) => {
     const prev = p;
     setP(next);
@@ -104,7 +103,7 @@ function RulesBlock() {
   return (
     <KitBlock title="自动转发" icon={<Forward />} count={rules?.length} hint="新邮件满足条件就由服务端转进群">
       {!rules ? (
-        <p className="text-sm text-muted-foreground">{TXT_LOADING}</p>
+        <KitLoading />
       ) : rules.length ? (
         <KitRowGroup empty={false}>
           {rules.map((r) => (

@@ -14,7 +14,8 @@ import { guiLink, WORKFLOWS } from "../parts";
 import { EDIT_SEG, fileName } from "../../../../agentgui/workflow-edit";
 import { DefEditor } from "./DefEditor";
 import { RunDetail } from "./RunDetail";
-import { DefRow, DefsEmpty, ProblemList, RunItem, RunsEmpty, WfError, WfSkeleton } from "./WorkflowParts";
+import { DefRow, DefsEmpty, ProblemList, RunItem, RunsEmpty } from "./WorkflowParts";
+import { KitError, KitLoading, KitQuiet } from "../../../kit";
 
 const HX_TIMEOUT_MS = 20_000;
 
@@ -113,7 +114,7 @@ export function WorkflowsPage({ host, focus, edit }: { host: string; focus?: str
   const counts = useMemo(() => Object.fromEntries(RUN_FILTERS.map((f) => [f.value, runs ? filterRuns(runs, f.value, only).length : 0])), [runs, only]);
 
   if (!on) return <p className="p-6 text-sm text-muted-foreground">{c.state === "ready" ? "探针版本旧, 在主机页重装或更新探针后可用工作流" : "正在连接主机"}</p>;
-  if (!here) return <WfError title="还没有项目目录" err="这台主机上还没有会话用过的目录, 先开一个会话" onRetry={() => (location.hash = guiLink())} />;
+  if (!here) return <KitQuiet size="page" action={<Button size="sm" variant="outline" onClick={() => (location.hash = guiLink())}>开一个会话</Button>}>这台主机上还没有会话用过的目录, 先开一个会话</KitQuiet>;
 
   const editor = editing && (
     <DefEditor
@@ -136,7 +137,7 @@ export function WorkflowsPage({ host, focus, edit }: { host: string; focus?: str
         </Button>
       </div>
       {err ? (
-        <WfError err={err} onRetry={load} />
+        <KitError size="page" title="读不到工作流" reason={err} onRetry={load} />
       ) : (
         <>
           <section className="flex flex-col gap-2 border-b p-3" aria-label="工作流">
@@ -151,7 +152,7 @@ export function WorkflowsPage({ host, focus, edit }: { host: string; focus?: str
             </div>
             <ProblemList problems={problems} onEdit={canEdit ? goEdit : undefined} />
             {!defs ? (
-              <WfSkeleton rows={2} />
+              <KitLoading divided rows={2} />
             ) : defs.length === 0 ? (
               !problems.length && <DefsEmpty onNew={canEdit ? () => goEdit() : undefined} />
             ) : (
@@ -188,7 +189,7 @@ export function WorkflowsPage({ host, focus, edit }: { host: string; focus?: str
               </AnimatePresence>
             </div>
             {!shown ? (
-              <WfSkeleton />
+              <KitLoading divided rows={4} />
             ) : shown.length === 0 ? (
               <RunsEmpty filtered={filter !== "all" || Boolean(only)} onReset={() => (setFilter("all"), setOnly(""))} />
             ) : (

@@ -1,16 +1,16 @@
 import type { CloudAgentGateway } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
-import { Check, HeartPulse, Pencil, Plus, Trash2 } from "lucide-react";
+import { HeartPulse, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import * as ca from "../../core/cloud-agent";
 import { TXT_CA_ADD, TXT_CA_MANAGE } from "./constants";
 import { err } from "./util";
+import { KitConfirm, KitInlineEdit } from "../kit";
 
 const NAME_MAX = 40;
 
@@ -50,44 +50,25 @@ export function Gateways({ onClose, onChanged, adding: startAdding = false }: { 
 }
 
 function Row({ g, onChanged }: { g: CloudAgentGateway; onChanged: () => void }) {
-  const [name, setName] = useState<string | null>(null);
   const ok = !g.error;
   const check = () =>
     void ca.caHealth(g.id).then(
       (r) => (r.ok ? toast.success(`${g.name} 连通${r.version ? ` · ${r.version}` : ""}`) : toast.error(`${g.name} 连不上`)),
       err,
     );
-  const save = () => {
-    const v = (name ?? "").trim();
-    if (!v || v === g.name) return setName(null);
-    void ca.caRenameGateway(g.id, v).then(() => (setName(null), onChanged()), err);
-  };
   return (
     <div className="flex items-center gap-2 rounded-lg bg-muted/50 p-2">
       <span className="min-w-0 flex-1">
-        {name === null ? (
-          <span className="block truncate text-sm font-medium text-foreground">{g.name}</span>
-        ) : (
-          <Input size="sm" autoFocus value={name} maxLength={NAME_MAX} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && save()} />
-        )}
+        <KitInlineEdit label="接入名称" value={g.name} maxLength={NAME_MAX} onSave={(v) => ca.caRenameGateway(g.id, v).then(onChanged)} className="block truncate text-sm font-medium text-foreground" />
         <span className="block truncate font-mono text-xs text-muted-foreground">{g.error ?? g.base}</span>
       </span>
       <Badge variant="outline" dot={ok ? "success" : "destructive"}>
         {ok ? (g.health?.version ?? "在线") : "连不上"}
       </Badge>
-      {name === null ? (
-        <Button size="icon-xs" variant="ghost" aria-label="改名" onClick={() => setName(g.name)}>
-          <Pencil />
-        </Button>
-      ) : (
-        <Button size="icon-xs" variant="ghost" aria-label="保存" onClick={save}>
-          <Check />
-        </Button>
-      )}
       <Button size="icon-xs" variant="ghost" aria-label="健康检查" onClick={check}>
         <HeartPulse />
       </Button>
-      <ConfirmDialog
+      <KitConfirm
         trigger={
           <Button size="icon-xs" variant="ghost" aria-label="删除接入">
             <Trash2 />
@@ -95,8 +76,8 @@ function Row({ g, onChanged }: { g: CloudAgentGateway; onChanged: () => void }) 
         }
         title={`删除接入 ${g.name}?`}
         description="只删除这里保存的地址与令牌, 远端服务不受影响。"
-        confirmLabel="删除"
-        tone="destructive"
+        action="删除"
+        danger
         onConfirm={() => ca.caDropGateway(g.id).then(onChanged)}
       />
     </div>

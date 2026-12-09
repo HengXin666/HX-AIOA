@@ -1,8 +1,7 @@
 import { CTX_MENTION_PREFIX, type CtxChatBot } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { toast } from "sonner";
-import { KitAvatar, KitRow, KitRowGroup } from "../kit";
+import { KitAvatar, KitRow, KitRowGroup, KitConfirm } from "../kit";
 import type { ComponentType, ReactNode } from "react";
 import { useUser } from "../../app/hooks";
 import { ctx, useChatBots } from "../../core/ctx";
@@ -29,7 +28,7 @@ export function usePlaceLine(channel: string): string {
 function EndBot({ channel, bot }: { channel: string; bot: CtxChatBot }) {
   const end = () => ctx.dropBot(channel, bot.id.slice(CTX_MENTION_PREFIX.length)).catch((e: unknown) => void toast.error(e instanceof Error ? e.message : String(e)));
   return (
-    <ConfirmDialog
+    <KitConfirm
       trigger={
         <Button size="xs" variant="ghost" data-end-bot={bot.id}>
           结束
@@ -37,8 +36,8 @@ function EndBot({ channel, bot }: { channel: string; bot: CtxChatBot }) {
       }
       title={`结束 ${bot.name}?`}
       description="它马上读不到这个群, 也发不了消息"
-      confirmLabel="结束"
-      tone="destructive"
+      action="结束"
+      danger
       onConfirm={end}
     />
   );

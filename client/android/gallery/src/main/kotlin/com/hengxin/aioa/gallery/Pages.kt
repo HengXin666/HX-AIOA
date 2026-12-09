@@ -128,7 +128,7 @@ private fun TempCard(temp: List<Float>) {
 private fun States() {
     Column(verticalArrangement = Arrangement.spacedBy(Aioa.metrics.gap)) {
         Text("四种状态", Aioa.colors.text, 26)
-        StatCard("cpu", "加载中", 0f, "%", state = CardState.Loading)
+        StatCard("cpu", "加载", 0f, "%", state = CardState.Loading)
         StatCard("server", "空", 0f, "", state = CardState.Empty)
         StatCard("wifi-off", "错误", 0f, "", state = CardState.Error("GPU-01 无法连接"))
         StatCard("thermometer", "过期", 58f, "°C", state = CardState.Stale("10 分钟前"))
