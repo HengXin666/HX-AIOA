@@ -10,7 +10,7 @@ import { nav } from "../../app/router";
 import { chats, titleOf } from "../../core/chats";
 import { addTag, createGroup, deleteGroup, dropTag, joinGroup, leaveGroup, renameTag, useChatOrg } from "../../core/chat-org";
 import { findProject, projects } from "../../core/projects";
-import { KitInlineEdit, KitNameDialog } from "../kit";
+import { KitConfirm, KitInlineEdit, KitNameDialog } from "../kit";
 import { domainFaceTarget, PlaceIconPicker } from "../shell/PlaceFace";
 
 // 消息列表上弹出的对话框 (对照安卓 ChatListSheets.kt): 新建群 (建在当前项目, 可带域) / 标签, 加入群, 重命名, 删除群, 退出群, 管理标签; 域在项目设置里管
@@ -73,22 +73,26 @@ export function ListDialogs({ d, active, close }: { d: ListDialog | null; active
       return <JoinDialog close={close} />;
     case "delete":
       return (
-        <Confirm
+        <KitConfirm
+          open
+          onOpenChange={(o) => !o && close()}
           title={`删除群 "${nameOf(d.channel)}"?`}
-          desc="聊天记录, 文件, 接入的 Agent (密钥作废), 插件与待办, 群成员都会删掉, 所有设备同步, 不能恢复。之后再有推送进这个群, 它会重新出现。"
+          description="聊天记录, 文件, 接入的 Agent (密钥作废), 插件与待办, 群成员都会删掉, 所有设备同步, 不能恢复。之后再有推送进这个群, 它会重新出现。"
           action="删除"
-          close={close}
-          run={() => deleteGroup(d.channel)}
+          danger
+          onConfirm={() => deleteGroup(d.channel)}
         />
       );
     case "leave":
       return (
-        <Confirm
+        <KitConfirm
+          open
+          onOpenChange={(o) => !o && close()}
           title={`退出群 "${nameOf(d.channel)}"?`}
-          desc="退出后收不到这个群的消息, 需要重新被邀请才能回来。"
+          description="退出后收不到这个群的消息, 需要重新被邀请才能回来。"
           action="退出"
-          close={close}
-          run={async () => {
+          danger
+          onConfirm={async () => {
             if (!me) return;
             await leaveGroup(d.channel, me);
             if (active === d.channel) nav("chat");
@@ -132,38 +136,6 @@ function JoinDialog({ close }: { close: () => void }) {
           </Button>
           <Button disabled={busy || !text.trim()} onClick={() => void submit()}>
             {busy ? "加入中..." : "加入"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function Confirm({ title, desc, action, close, run }: { title: string; desc: string; action: string; close: () => void; run: () => Promise<void> }) {
-  const [busy, setBusy] = useState(false);
-  return (
-    <Dialog open onOpenChange={(o) => !o && !busy && close()}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{desc}</DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button variant="ghost" disabled={busy} onClick={close}>
-            取消
-          </Button>
-          <Button
-            variant="destructive"
-            disabled={busy}
-            onClick={() => {
-              setBusy(true);
-              run().then(close, (e: unknown) => {
-                err(e);
-                setBusy(false);
-              });
-            }}
-          >
-            {busy ? "正在处理..." : action}
           </Button>
         </DialogFooter>
       </DialogContent>

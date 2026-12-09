@@ -1,11 +1,10 @@
 import type { FsEntry } from "@hx-aioa/protocol";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
-import { Copy, Download, FolderOpen, FolderPlus, Package, Pencil, SquareTerminal, Trash2 } from "lucide-react";
+import { Copy, Download, FolderInput, FolderOpen, FolderPlus, Package, Pencil, SquareTerminal, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Tab } from "../../term/tabs";
 import { transfers } from "../../term/transfers";
 import { TreeMenu, type MenuItem } from "../agent/gui/TreeMenu";
-import { KitNameDialog } from "../kit";
+import { KitConfirm, KitNameDialog } from "../kit";
 
 type Node = { path: string; e: FsEntry };
 export type FileAction = { kind: "mkdir"; name: string } | { kind: "rm" | "cd" | "open" | "copy" };
@@ -45,13 +44,13 @@ export function FileMenu({ at, tab, onClose, onAct, onRename }: { at: { x: numbe
     <>
       <TreeMenu at={at && at.x >= 0 ? { x: at.x, y: at.y, node: n?.path ?? null, back: null } : null} items={items} onPick={pick} onClose={onClose} />
       <KitNameDialog open={ask?.kind === "mkdir"} title="新建文件夹" placeholder="名字" validate={fileNameError} onClose={() => setAsk(null)} onSubmit={(name) => onAct({ kind: "mkdir", name }, ask?.node ?? null)} />
-      <ConfirmDialog
+      <KitConfirm
         open={ask?.kind === "rm"}
         onOpenChange={(v) => !v && setAsk(null)}
         title={`删除 ${ask?.node?.e.n ?? ""}?`}
         description={ask?.node?.e.d ? "文件夹和里面的全部内容都会从主机上删除, 不能恢复。" : "文件会从主机上删除, 不能恢复。"}
-        confirmLabel="删除"
-        tone="destructive"
+        action="删除"
+        danger
         onConfirm={() => {
           if (ask?.node) onAct({ kind: "rm" }, ask.node);
           setAsk(null);

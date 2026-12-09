@@ -353,7 +353,7 @@
 ```
 
 - 抽屉: 统一用 kit `Sheet` (工作区里已有, 未提交), 再给它加标题 / 说明 / 动作行三个可选槽, `ActionSheet` 变成它的一个用法; 内容左右 `gutter` 16, 调用处不再写 `navigationBarsPadding`。`AioaShape.overlay` 24 与 `Sheet` 的 32 两个值并存, 收口时定名 (`sheet` 32 悬浮, `overlay` 24 菜单)。
-- 对话框: 只做确认与 1~2 项短输入 (`ConfirmDialog`), 圆角 20, 内边距 24, 按钮圆角 12。
+- 对话框: 只做确认 (`KitConfirm`) 与 1~2 项短输入, 圆角 20, 内边距 24, 按钮圆角 12。
 - 菜单: `DropMenu`, 圆角 16, 项 `menu` 14, 项高 44, 不透明 `popover` + 阴影。
 - 不允许: 抽屉叠抽屉; 对话框里放列表; 全屏 Dialog 当子页 (改为推入 L2 / L3)。横幅 `MessageBanner` 属浮层, 顶部距 `statusBars` + 8, 左右 `gutter`, 圆角 16。
 

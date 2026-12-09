@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.Field
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -137,18 +138,13 @@ private fun TagFilter(tags: List<String>, selected: String?, unreadOnly: Boolean
 /** 删除群确认: 说清楚会删掉什么。 */
 @Composable
 internal fun DeleteGroupDialog(g: ChatGroups, group: String, close: () -> Unit) {
-    var busy by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = { if (!busy) close() },
-        title = { Text("删除群 \"${g.directory.title(group)}\"?") },
-        text = { Text("聊天记录, 文件, 接入的 Agent (密钥作废), 插件与待办, 群成员都会删掉, 所有设备同步, 不能恢复。之后再有推送进这个群, 它会重新出现。") },
-        confirmButton = {
-            TextButton({
-                busy = true
-                g.deleteGroup(group) { close() }
-            }, enabled = !busy) { Text(if (busy) "正在删除..." else "删除", color = MaterialTheme.colorScheme.error) }
-        },
-        dismissButton = { TextButton(close, enabled = !busy) { Text("取消") } },
+    KitConfirm(
+        true, "删除群 \"${g.directory.title(group)}\"?", {
+        val err = kotlinx.coroutines.CompletableDeferred<String?>()
+        g.deleteGroup(group) { err.complete(it) }
+        err.await()?.let { throw IllegalStateException(it) }
+        }, close,
+        action = "删除", description = "聊天记录, 文件, 接入的 Agent (密钥作废), 插件与待办, 群成员都会删掉, 所有设备同步, 不能恢复。之后再有推送进这个群, 它会重新出现。", danger = true,
     )
 }
 

@@ -1,7 +1,6 @@
 import type { FsEntry } from "@hx-aioa/protocol";
 import { Alert, AlertDescription } from "@hx/ui/ui/alert";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Input } from "@hx/ui/ui/input";
 import { Tree, type TreeNode } from "@hx/ui/ui/tree";
 import { ArrowUp, Crosshair, FolderOpen, FolderPlus, House, RefreshCw, Unplug, Upload } from "lucide-react";
@@ -13,7 +12,7 @@ import type { Tab } from "../../term/tabs";
 import { readTree, saveTree } from "../../term/tree-state";
 import { transfers } from "../../term/transfers";
 import { pickedFromDrop, pickedFromInput, topNames, uploadPicked, type Picked } from "../../term/upload";
-import { KitQuiet } from "../kit";
+import { KitConfirm, KitQuiet } from "../kit";
 import { useSession } from "./hooks";
 import { fileNameError, FileMenu, type FileAction } from "./FileMenu";
 import { KitInlineEdit } from "../kit";
@@ -257,13 +256,13 @@ export const tabDownload = (tab: Tab, path: string, name: string, tar = false) =
 
 function OverwriteAsk({ ask, onClose, onYes }: { ask: { dir: string; picked: Picked; names: string[] } | null; onClose: () => void; onYes: (a: NonNullable<typeof ask>) => void }) {
   return (
-    <ConfirmDialog
+    <KitConfirm
       open={!!ask}
       onOpenChange={(v) => !v && onClose()}
       title="覆盖同名文件?"
       description={ask ? `目标目录里已有: ${ask.names.slice(0, 5).join(", ")}${ask.names.length > 5 ? ` 等 ${ask.names.length} 个` : ""}。上传会覆盖它们。` : ""}
-      confirmLabel="覆盖"
-      tone="destructive"
+      action="覆盖"
+      danger
       onConfirm={() => {
         if (ask) onYes(ask);
         onClose();

@@ -18,8 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CheckItem
-import com.hengxin.aioa.kit.ConfirmDialog
-import com.hengxin.aioa.kit.ConfirmTone
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.GlassMenu
 import com.hengxin.aioa.kit.GlassMenuItem
@@ -101,9 +100,9 @@ internal fun ProjectDomainsGroup(chat: ChatModel, p: ProjectView, done: suspend 
         }
     }
     NewDomainDialog(creating, p, { creating = false }, done)
-    ConfirmDialog(
+    KitConfirm(
         dropping != null, "删除域 ${dropping?.name}?", { dropping?.let { ProjectApi.deleteDomain(context, p.id, it.id).orThrow() }; done() }, { dropping = null },
-        description = "域里的群会平铺到项目下, 消息不受影响。", confirmLabel = "删除", tone = ConfirmTone.Destructive,
+        description = "域里的群会平铺到项目下, 消息不受影响。", action = "删除", danger = true,
     )
     if (moving) MoveChatSheet(chat, p, done, { moving = false })
     facing?.let { DomainIconSheet(chat, p.id, it) { facing = null } }

@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.AlertDialog
 import androidx.compose.material3.Text
 import com.hengxin.aioa.kit.TextButton
@@ -78,13 +79,7 @@ fun SpacesSection(chat: ChatModel, only: String? = null) {
     val source = remember(chat) { AppSpaceSource(chat) }
     var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     confirm?.let { (text, run) ->
-        AlertDialog(
-            onDismissRequest = { confirm = null },
-            title = { Text("确认执行?") },
-            text = { Text("$text。这会触发真实操作。") },
-            confirmButton = { TextButton(onClick = { confirm = null; run() }) { Text("执行") } },
-            dismissButton = { TextButton(onClick = { confirm = null }) { Text("取消") } },
-        )
+        KitConfirm(true, "执行 $text?", { run() }, { confirm = null }, action = "执行", description = "这会触发真实操作。", danger = true)
     }
     val handler = remember(chat) {
         object : SpaceHandler {

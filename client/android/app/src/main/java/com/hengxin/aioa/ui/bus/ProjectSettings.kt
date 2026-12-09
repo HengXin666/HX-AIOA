@@ -13,8 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CheckItem
-import com.hengxin.aioa.kit.ConfirmDialog
-import com.hengxin.aioa.kit.ConfirmTone
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.GlassMenu
 import com.hengxin.aioa.kit.GlassMenuDivider
@@ -124,14 +123,14 @@ fun ProjectSettingsPage(chat: ChatModel, id: String, back: () -> Unit) {
         if (p.manage) SettingsGroup {
             MetaRow("删除项目", titleColor = Aioa.colors.danger, lead = { GlassGlyph("trash-2", Aioa.colors.danger) }, onClick = { deleting = true })
         }
-        ConfirmDialog(
+        KitConfirm(
             removing != null, "把 ${removing?.let(nameOf)} 移出项目?",
             { removing?.let { ProjectApi.removeMember(context, id, it).orThrow() }; done() }, { removing = null },
-            description = "对方会立刻看不到这个项目下的群。", confirmLabel = "移出", tone = ConfirmTone.Destructive,
+            description = "对方会立刻看不到这个项目下的群。", action = "移出", danger = true,
         )
-        ConfirmDialog(
+        KitConfirm(
             deleting, "删除 ${p.name}?", { ProjectApi.delete(context, id).orThrow(); chat.projects.refresh(); back() }, { deleting = false },
-            description = "成员, 域与项目邀请码一起删掉, 群回到我的项目。不能撤销。", confirmLabel = "删除", tone = ConfirmTone.Destructive,
+            description = "成员, 域与项目邀请码一起删掉, 群回到我的项目。不能撤销。", action = "删除", danger = true,
         )
         if (picking) ProjectIconSheet(chat, id) { picking = false }
         if (adding) AddMemberSheet(users, list.orEmpty().map { it.uid }.toSet(), listOf(ProjectRole.MEMBER, ProjectRole.ADMIN), ::roleLabel, { picked, role ->

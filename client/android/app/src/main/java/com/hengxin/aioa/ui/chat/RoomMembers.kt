@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.GlassMenuItem
 import com.hengxin.aioa.kit.GlassMenu
 import com.hengxin.aioa.kit.GlassGlyph
@@ -161,13 +162,7 @@ fun RoomMembersPage(model: ChatModel, group: String, agentsTab: Boolean, onBack:
 /** 移出群确认 (#139): 说清楚移出后的后果。 */
 @Composable
 fun KickDialog(name: String, close: () -> Unit, run: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = close,
-        title = { Text("把 $name 移出群?") },
-        text = { Text("对方收不到这个群的消息, 要重新邀请才能回来; 已发的消息保留。") },
-        confirmButton = { TextButton({ close(); run() }) { Text("移出", color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { TextButton(close) { Text("取消") } },
-    )
+    KitConfirm(true, "移出 $name?", { run() }, close, action = "移出", description = "对方收不到这个群的消息, 要重新邀请才能回来; 已发的消息保留。", danger = true)
 }
 
 @Composable

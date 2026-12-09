@@ -1,7 +1,6 @@
 import { agentAccess, PATH_CHAT_AGENT_PROMPT, PATH_CHAT_AGENT_ROTATE, type AccessFix, type AccessIssue, type ChatAgent, type OnboardResult } from "@hx-aioa/protocol";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@hx/ui/ui/alert";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { CopyField } from "@hx/ui/ui/copy-field";
 import { CheckCircle2, Info, KeyRound, OctagonAlert, RefreshCw, TriangleAlert } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -10,6 +9,7 @@ import { api, fill } from "../../../core/auth";
 import { oneTime } from "../../../core/onboard-cache";
 import { TaskHint } from "../../agent/TaskHint";
 import { AccessSteps } from "./AccessSteps";
+import { KitConfirm } from "../../kit";
 
 const err = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 const ICON = { error: OctagonAlert, warning: TriangleAlert, info: Info } as const;
@@ -132,13 +132,13 @@ export function AccessPanel({ channel, a, listening, now, onSettings }: { channe
           </Button>
         </div>
       </section>
-      <ConfirmDialog
+      <KitConfirm
         open={ask}
         onOpenChange={setAsk}
         title={`重新接入 ${a.name}?`}
         description="旧密钥立即作废, 它在新接入语发过去之前都连不上。新接入语会留在这个窗口里, 关掉也能回来复制。"
-        confirmLabel="作废并生成"
-        tone="destructive"
+        action="作废并生成"
+        danger
         onConfirm={rotate}
       />
     </div>

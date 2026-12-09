@@ -3,6 +3,7 @@ package com.hengxin.aioa.ui.todo
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.Chip
+import com.hengxin.aioa.kit.KitSegment
 import com.hengxin.aioa.kit.TickMeter
 import com.hengxin.aioa.kit.TickPart
 import androidx.compose.foundation.shape.CircleShape
@@ -188,10 +189,10 @@ private fun SectionHeader(s: TodoSection) {
     }
 }
 
-/** 看板维度切换: kit Tabs (分段, 带图标), 与页边距对齐。 */
+/** 看板维度切换: kit KitSegment, 与页边距对齐。 */
 @Composable
 private fun AxisSwitch(axis: TodoAxis, set: (TodoAxis) -> Unit) {
-    Tabs(TodoAxis.entries.map { TabItem(it.name, it.label, it.icon) }, axis.name, { id -> set(TodoAxis.valueOf(id)) }, Modifier.fillMaxWidth().padding(horizontal = PAD.dp, vertical = 8.dp))
+    KitSegment(TodoAxis.entries, axis, { it.label }, set, Modifier.padding(horizontal = PAD.dp, vertical = 8.dp), fill = true)
 }
 
 @Composable

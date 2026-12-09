@@ -19,9 +19,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.DataCard
 import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.KitSegment
 import com.hengxin.aioa.kit.MetaRow
 import com.hengxin.aioa.kit.Readout
 import com.hengxin.aioa.kit.Readouts
@@ -122,10 +122,7 @@ fun CfZonesSection() {
     val body = data.body
     val error = if (body == null) data.error else ""
     val c = Aioa.colors
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Chip("24 小时", range == RANGE_DAY) { range = RANGE_DAY }
-        Chip("7 天", range == RANGE_WEEK) { range = RANGE_WEEK }
-    }
+    KitSegment(listOf(RANGE_DAY, RANGE_WEEK), range, { if (it == RANGE_DAY) "24 小时" else "7 天" }, { range = it }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
     val b = body
     when {
         error.isNotEmpty() -> SettingsGroup { NoteRow(error, c.danger) }

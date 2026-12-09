@@ -1,9 +1,8 @@
 import type { ProjectAccess, ProjectView } from "@hx-aioa/protocol";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { FolderTree, MessagesSquare, Settings2, TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import { findProject, useProjects } from "../../core/projects";
-import { KitInlineEdit, KitNameDialog, KitNotice, KitQuiet } from "../kit";
+import { KitConfirm, KitInlineEdit, KitNameDialog, KitNotice, KitQuiet } from "../kit";
 import { ACCESS_CHOICES, domainCounts, PROJECT_ROLES, projectDomains, workspaceName } from "./admin-model";
 import { addDomain, addProjectMember, deleteDomain, deleteProject, patchProject, projectMembers, removeProjectMember, renameDomain, setProjectRole } from "./api";
 import { MemberGroup, type MemberApi } from "./ProjectMembers";
@@ -87,26 +86,26 @@ function Settings({ p, wsName }: { p: ProjectView; wsName: string }) {
       </SettingsGroup>
 
       <KitNameDialog open={ask?.kind === "new"} onClose={() => setAsk(null)} title="新建域" description={`域是 ${p.name} 里的固定划分, 所有人看到同样的结构`} placeholder="域名称, 如 需求" confirm="新建" onSubmit={(name) => addDomain(p.id, name)} />
-      <ConfirmDialog
+      <KitConfirm
         open={ask?.kind === "drop"}
         onOpenChange={(o) => !o && setAsk(null)}
         title={`删除域 ${ask?.kind === "drop" ? ask.domain.name : ""}?`}
         description="域里的群平铺到项目下, 域的提醒设置一起删。"
-        confirmLabel="删除"
-        tone="destructive"
+        action="删除"
+        danger
         onConfirm={() => (ask?.kind === "drop" ? deleteDomain(p.id, ask.domain.id) : undefined)}
       />
       <MoveChats project={p} open={moving} onOpenChange={setMoving} />
       {picking && <PlaceIconPicker target={projectTarget(p)} onClose={() => setPicking(false)} />}
       {ask?.kind === "face" && <PlaceIconPicker target={domainFaceTarget(p, ask.domain)} onClose={() => setAsk(null)} />}
-      <ConfirmDialog
+      <KitConfirm
         open={dropping}
         onOpenChange={setDropping}
         title={`删除项目 ${p.name}?`}
         description="成员, 域, 域的提醒设置与项目邀请一起删, 群移出项目; 不能恢复。输入项目名确认。"
         confirmText={p.name}
-        confirmLabel="删除项目"
-        tone="destructive"
+        action="删除项目"
+        danger
         onConfirm={async () => {
           await deleteProject(p.id);
           closeSettings();

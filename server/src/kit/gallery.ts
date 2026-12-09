@@ -43,6 +43,10 @@ export const KIT_SAMPLES: Record<string, (now: number) => ViewNode[]> = {
   KitBrandMark: () => [ui.text(`${HOST_ONLY} (页头与空页的 HX 字标)`, { tone: "muted", size: "s" })],
   KitInlineEdit: () => [ui.text(`${HOST_ONLY} (点名字原地改名)`, { tone: "muted", size: "s" })],
   KitNameDialog: () => [ui.text(`${HOST_ONLY} (新建时取名)`, { tone: "muted", size: "s" })],
+  KitSegment: () => [ui.text(`${HOST_ONLY} (分段: 时间范围, 状态, 身份)`, { tone: "muted", size: "s" })],
+  KitChips: () => [ui.text(`${HOST_ONLY} (筛选标签: 全部 / 类别, 可多选)`, { tone: "muted", size: "s" })],
+  KitPeoplePicker: () => [ui.text(`${HOST_ONLY} (找人: 搜索, 多选, 选身份)`, { tone: "muted", size: "s" })],
+  KitEntityHead: () => [ui.text(`${HOST_ONLY} (账号, 群, 成员, Agent 资料卡与资料页的头)`, { tone: "muted", size: "s" })],
   KitBlock: () => [ui.section("一块区域", [ui.text("区域里的内容")])],
   KitFold: () => [ui.section("账号", [ui.kv([ui.cell("账号", "a1 133***4653"), ui.cell("今日", "12 / 100")])], { summary: "a1 在用 · 今日 12 / 100", fold: true })],
   KitTabs: () => [ui.tabs([ui.tab("a", "监控", [ui.text("第一页的内容")], "5"), ui.tab("b", "历史", [ui.text("第二页的内容")])])],
@@ -79,6 +83,9 @@ export const KIT_SAMPLES: Record<string, (now: number) => ViewNode[]> = {
   KitMedia: () => [ui.image(SAMPLE_IMAGE, "待办插件的图标")],
   KitLink: () => [ui.link("插件界面写法 (plugin-ui.md)", SAMPLE_LINK)],
 };
+
+// 已定契约还没实现的件 (planned, #535) 等两端做出来再进画廊
+export const BUILT_KIT = UI_KIT.filter((k) => !k.planned);
 
 function entrySection(k: KitEntry, now: number): ViewNode {
   const sample = KIT_SAMPLES[k.name]?.(now) ?? [ui.empty(`${k.name} 还没有样例`, "danger")];
@@ -121,7 +128,7 @@ export function renderGallery(now = Date.now()): PluginView {
   return ui.view(
     [
       ui.tabs([
-        ui.tab("kit", "组件", [ui.text("每段上面是用假数据画出来的样子, 下面是用法; 按钮都是示例, 点了只提示。", { tone: "muted", size: "s" }), ...UI_KIT.map((k) => entrySection(k, now))], String(UI_KIT.length)),
+        ui.tab("kit", "组件", [ui.text("每段上面是用假数据画出来的样子, 下面是用法; 按钮都是示例, 点了只提示。", { tone: "muted", size: "s" }), ...BUILT_KIT.map((k) => entrySection(k, now))], String(BUILT_KIT.length)),
         ui.tab("slots", "插槽", slotsTab(), String(SLOT_IDS.length)),
         ui.tab("icons", "图标", iconsTab(), String(UI_ICONS.length)),
         ui.tab("tones", "语义色", tonesTab()),

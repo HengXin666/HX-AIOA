@@ -1,10 +1,9 @@
 import type { CreateProjectMode, ProjectView, WorkspaceView } from "@hx-aioa/protocol";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Building2, ClipboardCheck, TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useUser } from "../../app/hooks";
 import { useProjects } from "../../core/projects";
-import { KitInlineEdit, KitNotice, KitQuiet } from "../kit";
+import { KitConfirm, KitInlineEdit, KitNotice, KitQuiet } from "../kit";
 import { ACCESS_CHOICES, CREATE_MODE_MENU, createModeEditable, createModeLabel, labelOf, pendingProjects, WORKSPACE_ROLES } from "./admin-model";
 import { approveProject, deleteWorkspace, patchWorkspace, putWorkspaceMember, rejectProject, removeWorkspaceMember, workspaceMembers } from "./api";
 import { usePeopleIndex } from "./names";
@@ -78,23 +77,23 @@ function Settings({ ws, owner, pending }: { ws: WorkspaceView; owner: boolean; p
         </SettingsGroup>
       )}
 
-      <ConfirmDialog
+      <KitConfirm
         open={rejecting !== null}
         onOpenChange={(o) => !o && setRejecting(null)}
         title={`驳回 ${rejecting?.name ?? ""}?`}
         description="驳回等于删掉这个待审批项目, 发起人会看到它消失。"
-        confirmLabel="驳回"
-        tone="destructive"
+        action="驳回"
+        danger
         onConfirm={() => (rejecting ? rejectProject(rejecting.id) : undefined)}
       />
-      <ConfirmDialog
+      <KitConfirm
         open={dropping}
         onOpenChange={setDropping}
         title={`删除工作区 ${ws.name}?`}
         description="只能删空的工作区; 成员关系一起删, 不能恢复。输入工作区名确认。"
         confirmText={ws.name}
-        confirmLabel="删除工作区"
-        tone="destructive"
+        action="删除工作区"
+        danger
         onConfirm={async () => {
           await deleteWorkspace(ws.id);
           closeSettings();

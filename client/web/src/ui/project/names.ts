@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { loadProfile } from "../../core/account";
 import { currentUser } from "../../core/auth";
-import { usePeople, type Person } from "../people/PeoplePicker";
+import type { Person } from "../kit";
+import { usePeople } from "../people/use-people";
 
 // 成员行的名字与头像: 先查能选的人 (管理员是全部账号, 普通账号是单聊对象), 查不到再按账号取一次资料, 结果记在本页
 const fetched = new Map<string, Promise<Person | null>>();

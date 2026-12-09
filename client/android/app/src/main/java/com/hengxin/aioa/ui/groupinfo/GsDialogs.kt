@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.groupinfo
 
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.MetaRow
 import androidx.compose.foundation.layout.Column
@@ -72,13 +73,7 @@ internal fun GsDialogs(g: ChatGroups, group: String, meta: ChatMeta?, dialog: Gs
 
 @Composable
 private fun Confirm(title: String, text: String, ok: String, close: () -> Unit, run: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = close,
-        title = { Text(title) },
-        text = { Text(text) },
-        confirmButton = { TextButton({ close(); run() }) { Text(ok, color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { TextButton(close) { Text(CANCEL) } },
-    )
+    KitConfirm(true, title, { run() }, close, action = ok, description = text, danger = true)
 }
 
 /** 单选列表: 当前项打勾, 点一项即保存并关闭。 */
@@ -128,16 +123,12 @@ private const val NOTICE_LINES = 4
 
 @Composable
 private fun DeleteDialog(g: ChatGroups, group: String, close: () -> Unit) {
-    var busy by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = { if (!busy) close() },
-        title = { Text("解散群聊 \"${g.directory.title(group)}\"?") },
-        text = { Text("聊天记录, 文件, 接入的 Agent (密钥作废), 插件与待办, 群成员都会删掉, 所有设备同步, 不能恢复。之后再有推送进这个群, 它会重新出现。") },
-        confirmButton = {
-            TextButton({ busy = true; g.deleteGroup(group) { close() } }, enabled = !busy) {
-                Text(if (busy) "正在解散..." else "解散", color = MaterialTheme.colorScheme.error)
-            }
-        },
-        dismissButton = { TextButton(close, enabled = !busy) { Text(CANCEL) } },
+    KitConfirm(
+        true, "解散群聊 \"${g.directory.title(group)}\"?", {
+        val err = kotlinx.coroutines.CompletableDeferred<String?>()
+        g.deleteGroup(group) { err.complete(it) }
+        err.await()?.let { throw IllegalStateException(it) }
+        }, close,
+        action = "解散", description = "聊天记录, 文件, 接入的 Agent (密钥作废), 插件与待办, 群成员都会删掉, 所有设备同步, 不能恢复。之后再有推送进这个群, 它会重新出现。", danger = true,
     )
 }

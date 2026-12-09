@@ -4,6 +4,7 @@ import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMen
 import { Check, Copy, Dices, FolderInput, IdCard, type LucideIcon, MessageSquare, Pencil, Pin, PinOff, RefreshCw, Shuffle } from "lucide-react";
 import { toast } from "sonner";
 import { AVATARS, AccountAvatar, type AvatarMood, setAvatarIndex } from "./Avatar";
+import { KIT_AVATAR_PX, KitEntityHead, KIT_ENTITY_FACE } from "../kit";
 import { quotaState } from "./Quota";
 import { StatusPill } from "./Status";
 import { short, statusTone, when } from "./util";
@@ -205,16 +206,12 @@ export function AccountPeek({
   const now = Date.now();
   return (
     <div className="flex w-72 flex-col gap-3">
-      <div className="flex items-center gap-3">
-        <AccountAvatar accountId={a.id} mood={mood} size={44} />
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate text-sm font-semibold text-foreground">{a.name || a.email}</span>
-          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <span className="truncate">{a.email && a.name !== a.email ? a.email : groupName}</span>
-            <StatusPill tone={statusTone(a.status)}>{a.status}</StatusPill>
-          </span>
-        </div>
-      </div>
+      <KitEntityHead
+        avatar={<AccountAvatar accountId={a.id} mood={mood} size={KIT_AVATAR_PX[KIT_ENTITY_FACE.card]} />}
+        name={a.name || a.email}
+        sub={a.email && a.name !== a.email ? a.email : groupName}
+        tags={<StatusPill tone={statusTone(a.status)}>{a.status}</StatusPill>}
+      />
       {(activity || session) && (
         <div className="flex flex-col gap-0.5 rounded-lg bg-muted/60 px-2.5 py-2 text-xs">
           {activity && <span className="font-medium text-sky-600 dark:text-sky-400">{activity}</span>}

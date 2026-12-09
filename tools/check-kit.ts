@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { CLIENT_CAPS, CLIENT_KINDS, KIT_NAMES, NATIVE_FROZEN, UI_ICONS } from "@hx-aioa/protocol";
+import { CLIENT_CAPS, CLIENT_KINDS, KIT_NAMES, NATIVE_FROZEN, UI_ICONS, UI_KIT } from "@hx-aioa/protocol";
 
 // AIOA Kit 两端核对 (#214): 目录里每个件两端都有, 插件图标两端都内置, 手写插件界面不新增, 页面里的原生控件只减不增 (棘轮)。
 // pnpm run check:kit; --update-debt 在原生控件减少后刷新 design/ui-debt.json (只能变少)。
@@ -39,11 +39,13 @@ const errs: string[] = [];
 const read = (p: string) => readFileSync(p, "utf8");
 
 const web = read(WEB_KIT);
-for (const n of KIT_NAMES) if (!new RegExp(`\\b${n}\\b`).test(web)) errs.push(`Web ${WEB_KIT} 没有导出 ${n}`);
+// planned: 已定契约还没实现的件 (#535), 不核对两端
+const built = KIT_NAMES.filter((n) => !UI_KIT.find((k) => k.name === n)?.planned);
+for (const n of built) if (!new RegExp(`\\b${n}\\b`).test(web)) errs.push(`Web ${WEB_KIT} 没有导出 ${n}`);
 
 if (existsSync(ANDROID_KIT)) {
   const kt = readdirSync(ANDROID_KIT).filter((f) => f.endsWith(".kt")).map((f) => read(join(ANDROID_KIT, f))).join("\n");
-  for (const n of KIT_NAMES) if (!new RegExp(`fun ${n}\\(`).test(kt)) errs.push(`安卓 kit 包里没有 @Composable fun ${n}(...)`);
+  for (const n of built) if (!new RegExp(`fun (<[^>]+> )?${n}\\(`).test(kt)) errs.push(`安卓 kit 包里没有 @Composable fun ${n}(...)`);
   const icons = read(ANDROID_ICONS);
   for (const i of UI_ICONS) if (!icons.includes(`"${i}" to`)) errs.push(`安卓 LucideIcons.kt 缺图标 ${i} (tools/gen_icons.py 加上再生成)`);
 }
@@ -77,6 +79,28 @@ for (const f of walk(ANDROID_KIT, /\.kt$/, [], [])) {
   glassHits(f, KIT_GLASS_RULES.filter(([, , allow]) => !allow.includes(name)).map(([re, why]) => [re, why] as [RegExp, string]));
 }
 
+// 选择器只有一套 (#535, docs/design/ui-spec/patterns/picker.md): 分段 KitSegment, 筛选标签 KitChips, 找人 KitPeoplePicker。
+// 页面里直接用 HX-UI ToggleGroup / ChipGroup, 一排按 "选中换颜色" 的按钮, 安卓 forEach 拼 Chip 都算第二套; 下面的存量迁移中 #535, 只减不增
+const PICKER_RULES: [RegExp, string][] = [
+  [/from "@hx\/ui\/ui\/(toggle-group|chip-group)"/, "直接用 HX-UI ToggleGroup / ChipGroup, 改用 KitSegment / KitChips"],
+  [/<Button\b(?![^>]*\basChild\b)[^>]*\bkey=\{[^>]*variant=\{[^}]*\?\s*"secondary"\s*:\s*"(ghost|outline)"/, "一排按钮换颜色当选择器, 改用 KitSegment / KitChips"],
+  [/forEach \{[^}]*\bChip\(/, "forEach 拼 Chip 当选择器, 改用 KitSegment / KitChips"],
+];
+const PICKER_LEGACY = new Set([
+  // 迁移中 #535: Web
+  "client/web/src/ui/me/Sources.tsx",
+  "client/web/src/ui/chat/connect/AgentConnect.tsx",
+  "client/web/src/ui/todo/TodoEdit.tsx",
+  // 迁移中 #535: 安卓
+  ...["docker/DockerPage.kt", "OverviewPage.kt", "cloudagent/CaHxoa.kt", "cloudagent/CloudAgentBoard.kt", "res/ResStation.kt", "chat/MailView.kt", "settings/Wallpapers.kt", "ChatGroupList.kt", "GithubRepoPage.kt", "hxoa/HxoaHomePick.kt", "todo/TodoEdit.kt"].map((f) => `${ANDROID_PAGES}/${f}`),
+]);
+for (const f of [...walk(WEB_SRC, /\.tsx?$/), ...walk(ANDROID_PAGES, /\.kt$/)]) {
+  if (PICKER_LEGACY.has(f)) continue;
+  read(f).split("\n").forEach((line, i) => {
+    for (const [re, why] of PICKER_RULES) if (re.test(line)) errs.push(`${f}:${i + 1}: ${why} (#535)`);
+  });
+}
+
 const now: Record<string, number> = {};
 const scan = (files: string[], re: RegExp) => {
   for (const f of files) {
@@ -105,4 +129,4 @@ if (errs.length) {
   process.exit(1);
 }
 const total = Object.values(now).reduce((a, b) => a + b, 0);
-console.log(`AIOA Kit 核对通过: ${KIT_NAMES.length} 个件两端齐全, ${UI_ICONS.length} 个图标, 两端存量原生控件与写死样式 ${total} 处 (只减不增)`);
+console.log(`AIOA Kit 核对通过: ${built.length} 个件两端齐全 (另有 ${KIT_NAMES.length - built.length} 个已定契约待实现), ${UI_ICONS.length} 个图标, 两端存量原生控件与写死样式 ${total} 处 (只减不增)`);
