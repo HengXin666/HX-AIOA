@@ -1,5 +1,4 @@
 import { Button } from "@hx/ui/ui/button";
-import { Skeleton } from "@hx/ui/ui/skeleton";
 import { ArrowLeft, Bot, ChevronRight, CircleDot, ExternalLink, Hourglass, MessageCircleQuestion, Play, Square, SquareTerminal } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import { spring } from "@hx/ui/motion";
@@ -8,7 +7,7 @@ import { kitToast } from "../../../kit/feedback";
 import { isLive, ms, progress, resultText, STEP_ZH, stepRows, took, TRIGGER_ZH, type WfRow, type WfRun, type WfStepKind } from "../../../../agentgui/workflow";
 import { ago, basename, sessionLink } from "../parts";
 import { ProgressRing, RunPill, StepNode, STEP_STATE_ZH, type StepState } from "./WfGlyph";
-import { KitError } from "../../../kit";
+import { KitError, KitLoading } from "../../../kit";
 
 const KIND_ICON: Record<WfStepKind, ReactNode> = { command: <SquareTerminal />, agent: <Bot />, ask: <MessageCircleQuestion />, sleep: <Hourglass />, wait: <Hourglass /> };
 const RESULT_PREVIEW = 4000;
@@ -164,20 +163,8 @@ function StepItem({ host, row, state, last, index }: { host: string; row: WfRow;
 
 function DetailSkeleton() {
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4" aria-label="正在读取运行">
-      <div className="flex items-center gap-3">
-        <Skeleton className="size-11 rounded-full" />
-        <div className="flex flex-1 flex-col gap-1.5">
-          <Skeleton className="h-5 w-1/2" />
-          <Skeleton className="h-3 w-1/3" />
-        </div>
-      </div>
-      {[0, 1, 2].map((i) => (
-        <div key={i} className="flex gap-3" style={{ opacity: 1 - i * 0.25 }}>
-          <Skeleton className="size-5 rounded-full" />
-          <Skeleton className="h-4 flex-1" />
-        </div>
-      ))}
+    <div className="mx-auto w-full max-w-3xl p-4">
+      <KitLoading rows={4} label="正在读取运行" />
     </div>
   );
 }

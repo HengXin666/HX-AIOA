@@ -6,7 +6,6 @@ import type {
 } from "@hx-aioa/protocol";
 import { StatTile } from "@hx/ui/data";
 import { Button } from "@hx/ui/ui/button";
-import { Skeleton } from "@hx/ui/ui/skeleton";
 import {
   ChevronRight,
   CircleX,
@@ -18,7 +17,7 @@ import { useState } from "react";
 import { href } from "../../../app/router";
 import { EXTERNAL } from "../../../core/constants";
 import { shortTime } from "../../ChatList";
-import { KitBlock, tint, TONE } from "../../kit";
+import { KitBlock, tint, TONE, KitLoading } from "../../kit";
 import { ACT_COLOR, ACT_ICON, CI_COLOR, CI_TEXT, Cell, nameOf } from "./parts";
 
 const SHOWN = 6;
@@ -114,7 +113,7 @@ export function Today({
         </div>
       )}
       {!act ? (
-        <Skeleton className="h-24 w-full" />
+        <KitLoading height={96} />
       ) : !items.length ? (
         <p className="px-1 text-xs text-muted-foreground">
           今天还没有 GitHub 动态

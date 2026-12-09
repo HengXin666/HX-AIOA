@@ -7,6 +7,7 @@ import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.KitAvatar
+import com.hengxin.aioa.kit.KitInlineEdit
 import com.hengxin.aioa.kit.SectionTitle
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -46,7 +47,7 @@ import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.pressable
 
 // 账号列表 (#187, 对照 Web AccountList.tsx): 搜索, 分组 (数量与工作中, 折叠存本机并写回云端), 每行头像, 名字为主邮箱为辅, 实时动态或会话标题, 额度条与刷新提示。
-// 手机上没有悬停菜单: 长按行出账号菜单, 长按分组标题出分组菜单
+// 手机上没有悬停菜单: 长按行出账号菜单, 长按分组标题出分组菜单; 菜单里的改名在这一行就地改 (CaRename)
 private const val LOW_PCT = 20
 private const val ROW_AVATAR = 40
 private val BAR_INSET = 68.dp
@@ -60,6 +61,14 @@ internal class CaListState(
     val live: Map<String, CaLive>,
 )
 
+/** 列表里正在就地改名的一行 (账号 a:<id> / 分组 g:<id>) 与保存 (抛错留在输入框)。 */
+internal class CaRename(
+    val editing: String?,
+    val end: () -> Unit,
+    val account: suspend (CaAccount, String) -> Unit,
+    val group: suspend (CaGroup, String) -> Unit,
+)
+
 @Composable
 internal fun SearchBox(value: String, hint: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
     Field(value, onChange, modifier, placeholder = hint)
@@ -68,7 +77,7 @@ internal fun SearchBox(value: String, hint: String, onChange: (String) -> Unit, 
 @Composable
 internal fun AccountGroups(
     s: CaListState, gw: String, query: String, onPick: (CaAccount) -> Unit, onMenu: (CaAccount) -> Unit, onGroupMenu: (CaGroup) -> Unit,
-    onCollapse: (CaGroup, Boolean) -> Unit,
+    onCollapse: (CaGroup, Boolean) -> Unit, rename: CaRename? = null,
 ) {
     val c = Aioa.colors
     val prefs = LocalContext.current.getSharedPreferences(CA_PREFS, android.content.Context.MODE_PRIVATE)
@@ -84,14 +93,24 @@ internal fun AccountGroups(
         if (!hidden) key(g.id) {
             val closed = q.isEmpty() && (shut[g.id] ?: g.collapsed)
             val busy = rows.count { isWorking(it, s.live[it.id], s.runs) }
-            GroupHeader(g, all.size, busy, closed, onToggle = {
+            val rg = rename?.takeIf { it.editing == groupKey(g) }
+            if (rg != null) KitInlineEdit(g.name, { v -> rg.group(g, v) }, Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                editing = true, onEditingChange = { if (!it) rg.end() }, label = "分组名称")
+            else GroupHeader(g, all.size, busy, closed, onToggle = {
                 shut[g.id] = !closed
                 prefs.edit().putString(shutKey(gw), shutToJson(shut.toMap())).apply()
                 onCollapse(g, !closed)
             }, onMenu = { if (g.id != UNGROUPED) onGroupMenu(g) })
             if (!closed) ListGroup {
                 if (rows.isEmpty()) Text("空分组", c.textSecondary, 12, Modifier.padding(14.dp))
-                rows.forEach { a -> key(a.id) { AccountRow(a, s, onPick, onMenu) } }
+                rows.forEach { a ->
+                    key(a.id) {
+                        val ra = rename?.takeIf { it.editing == accountKey(a) }
+                        if (ra != null) KitInlineEdit(a.name, { v -> ra.account(a, v) }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                            editing = true, onEditingChange = { if (!it) ra.end() }, label = "账号名称", placeholder = a.label)
+                        else AccountRow(a, s, onPick, onMenu)
+                    }
+                }
             }
         }
     }

@@ -35,7 +35,6 @@ export const SHELL_INSET = "aioa-shell-inset md:peer-data-[variant=inset]:border
 export const BP_WIDE = 1280;
 export const BP_MID = 720;
 
-export const TXT_LOADING = "加载中";
 export const TXT_EMPTY_CHATS = "还没有会话";
 export const TXT_PICK_CHAT = "选一个会话开始";
 export const TXT_NETWORK = "连不上服务端";

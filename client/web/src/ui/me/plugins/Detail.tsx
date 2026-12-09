@@ -1,6 +1,5 @@
 import { Button } from "@hx/ui/ui/button";
 import { Card } from "@hx/ui/ui/card";
-import { Skeleton } from "@hx/ui/ui/skeleton";
 import { Switch } from "@hx/ui/ui/switch";
 import type { PluginInstalled } from "@hx-aioa/protocol";
 import {
@@ -25,7 +24,7 @@ import { Trust } from "./Trust";
 import { DefaultOn } from "./DefaultOn";
 import { Act, Note } from "./detail-parts";
 import { Facets, Gallery, ShowHead } from "./Showcase";
-import { KitConfirm } from "../../kit";
+import { KitConfirm, KitLoading } from "../../kit";
 
 const GH_ID = "hengxin666.gh";
 
@@ -77,7 +76,7 @@ export function Detail({
         {error ? (
           <p className="text-sm text-destructive">{error}</p>
         ) : (
-          <Skeleton className="h-48 w-full rounded-xl" />
+          <KitLoading height={192} />
         )}
       </>
     );

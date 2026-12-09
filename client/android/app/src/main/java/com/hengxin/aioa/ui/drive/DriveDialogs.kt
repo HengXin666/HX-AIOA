@@ -11,7 +11,7 @@ import com.hengxin.aioa.ui.DialogTitle
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.chat.ActionSheet
 import com.hengxin.aioa.ui.chat.SheetAction
-import com.hengxin.aioa.ui.hxoa.InputDialog
+import com.hengxin.aioa.kit.KitNameDialog
 import kotlinx.coroutines.launch
 
 private const val SEND_MAX = 30
@@ -20,7 +20,6 @@ private const val SEND_MAX = 30
 sealed interface DriveDialog {
     data object Sort : DriveDialog
     data object Mkdir : DriveDialog
-    data class Rename(val n: DriveNode) : DriveDialog
     data class Move(val n: DriveNode) : DriveDialog
     data class Share(val n: DriveNode) : DriveDialog
     data class Send(val n: DriveNode) : DriveDialog
@@ -30,7 +29,7 @@ sealed interface DriveDialog {
 
 /** 长按或 "..." 的操作抽屉。 */
 @Composable
-internal fun NodeActions(n: DriveNode, close: () -> Unit, open: (DriveNode) -> Unit, show: (DriveDialog) -> Unit) {
+internal fun NodeActions(n: DriveNode, close: () -> Unit, open: (DriveNode) -> Unit, rename: (DriveNode) -> Unit, show: (DriveDialog) -> Unit) {
     val context = LocalContext.current
     val go = { f: () -> Unit -> { close(); f() } }
     val list = buildList {
@@ -42,7 +41,7 @@ internal fun NodeActions(n: DriveNode, close: () -> Unit, open: (DriveNode) -> U
         }
         add(SheetAction("link", "分享链接", "有效期, 密码", run = go { show(DriveDialog.Share(n)) }))
         if (!n.dir) add(SheetAction("send", "发到群", run = go { show(DriveDialog.Send(n)) }))
-        add(SheetAction("pencil", "改名", run = go { show(DriveDialog.Rename(n)) }))
+        add(SheetAction("pencil", "改名", run = go { rename(n) }))
         add(SheetAction("corner-down-right", "移动到", run = go { show(DriveDialog.Move(n)) }))
         add(SheetAction("trash-2", "删除", "移到回收站, 可以恢复", danger = true, run = go { show(DriveDialog.Delete(n)) }))
     }
@@ -72,12 +71,9 @@ internal fun DriveDialogs(d: DriveDialog, api: DriveApi, chat: ChatModel, path: 
         DriveDialog.Sort -> ActionSheet("排序 (文件夹在前)", SortKey.entries.map { k ->
             SheetAction("chevrons-up-down", k.label, on = sort.key == k) { setSort(sort.copy(key = k)); close() }
         } + SheetAction("arrow-up", "倒序", on = sort.desc) { setSort(sort.copy(desc = !sort.desc)); close() }, close)
-        DriveDialog.Mkdir -> InputDialog("新建文件夹", "", "在 $path 下", close, DrivePaths::validName) { name ->
+        DriveDialog.Mkdir -> KitNameDialog(true, "新建文件夹", { name ->
             act(DriveEdit("新建文件夹", { DriveEdits.add(it, name) }) { api.mkdir(DrivePaths.join(path, name)) })
-        }
-        is DriveDialog.Rename -> InputDialog("改名", d.n.name, "不能含 /", close, { DrivePaths.validName(it) && it != d.n.name }) { name ->
-            act(DriveEdit("改名", { DriveEdits.rename(it, d.n.id, name) }) { api.rename(d.n.id, name) })
-        }
+        }, close, validate = DrivePaths::nameError, description = "在 $path 下")
         is DriveDialog.Delete -> KitConfirm(
             true, "删除 ${d.n.name}?", { act(DriveEdit("删除", { DriveEdits.remove(it, d.n.id) }) { api.delete(d.n.id) }) }, close,
             action = "删除", description = "移到回收站, 可以在回收站恢复。", danger = true,

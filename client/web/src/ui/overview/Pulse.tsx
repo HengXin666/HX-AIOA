@@ -1,6 +1,5 @@
 import { GPulse } from "./glyphs";
 import { AreaTrend, HeatCalendar } from "@hx/ui/data";
-import { Skeleton } from "@hx/ui/ui/skeleton";
 import { Activity } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useChats, useUser } from "../../app/hooks";
@@ -8,7 +7,7 @@ import { chats } from "../../core/chats";
 import { CLOUD_AGENT_LABEL } from "../../core/constants";
 import { buildPulse, lifetime, streakOf, type PulseSpan } from "../../core/pulse";
 import { useActivity } from "../shell/activity";
-import { KitBlock, KitQuiet, KitSegment, KitStat, TONE } from "../kit";
+import { KitBlock, KitQuiet, KitSegment, KitStat, TONE, KitLoading } from "../kit";
 
 const HUNDRED = 100;
 const CHART_H = 220;
@@ -58,7 +57,7 @@ export function Pulse({ className }: { className?: string }) {
       }
     >
       {!data ? (
-        <Skeleton className="w-full rounded-lg" style={{ height: CHART_H }} />
+        <KitLoading height={CHART_H} />
       ) : data.mine + data.agent === 0 ? (
         <div className="flex" style={{ height: CHART_H }}>
           <KitQuiet icon={<Activity />}>{span === "day" ? "今天还没有消息" : "这周还没有消息"}</KitQuiet>
@@ -82,7 +81,7 @@ export function Pulse({ className }: { className?: string }) {
         <KitStat value={life?.total ?? null} label="条最近消息" color={TONE.primary} />
         <KitStat value={life ? (life.total ? Math.round((life.agent * HUNDRED) / life.total) : 0) : null} label={`% 由${CLOUD_AGENT_LABEL}发出`} color={TONE.amber} />
       </div>
-      {events ? <HeatCalendar values={heat} weeks={HEAT_WEEKS} unit="条" label="每天的消息数" color={TONE.primary} className="w-full" /> : <Skeleton className="h-[120px] w-full rounded-lg" />}
+      {events ? <HeatCalendar values={heat} weeks={HEAT_WEEKS} unit="条" label="每天的消息数" color={TONE.primary} className="w-full" /> : <KitLoading height={120} />}
     </KitBlock>
   );
 }

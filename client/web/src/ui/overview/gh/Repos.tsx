@@ -4,7 +4,6 @@ import type {
   GithubReposResult,
 } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { Skeleton } from "@hx/ui/ui/skeleton";
 import {
   CircleDot,
   GitBranch,
@@ -18,7 +17,7 @@ import { useKitMenu } from "../../kit/KitMenu";
 import { repoMenu } from "../../kit/linkMenu";
 import { shortTime } from "../../ChatList";
 import { RepoIcon, selfOwner } from "./RepoIcon";
-import { KitBlock, seriesOf, tint, TONE } from "../../kit";
+import { KitBlock, seriesOf, tint, TONE, KitLoading } from "../../kit";
 import { CI_COLOR, CI_TEXT, Cell, nameOf } from "./parts";
 
 // 仓库 (对照安卓 GithubPage 的仓库卡 + Summary + RepoCard): 仓库 / 开放 PR / 开放 Issue / CI 失败, 每个仓库一行, 点进仓库页
@@ -77,7 +76,7 @@ export function Repos({
           color={fail ? TONE.danger : undefined}
         />
       </div>
-      {!data && <Skeleton className="h-40 w-full" />}
+      {!data && <KitLoading height={160} />}
       {data && !data.synced && (
         <p className="px-1 text-xs text-muted-foreground">
           服务端没有用 GITHUB_TOKEN 回填过, PR / Issue 可能不全。

@@ -1,10 +1,11 @@
 import { Sparkline } from "@hx/ui/data";
 import { Badge } from "@hx/ui/ui/badge";
+import type { ReactNode } from "react";
 import { Activity, Cloud, FolderGit2, LayoutGrid, PanelsTopLeft, Radio, Server, type LucideIcon } from "lucide-react";
 import { href, link } from "../../app/router";
 import { NOT_REPORTED, type StripFig, type StripKind, type StripLevel, type StripRow } from "../../core/data-strip-model";
 import { ago } from "../chat/agent-status";
-import { KIT_TEXT, KitQuiet, TONE } from "../kit";
+import { KIT_TEXT, KitQuiet, TONE, KitLoading } from "../kit";
 import { NavIcon } from "../shell/NavIcon";
 import { PAGE_SEG } from "../pview/Slot";
 
@@ -14,7 +15,6 @@ const LEVEL_DOT: Record<StripLevel, string> = { danger: TONE.danger, warning: TO
 const LEVEL_TEXT: Record<StripLevel, string> = { danger: "严重", warning: "警告", ok: "正常", idle: "没有数据" };
 const DERIVED = "推断";
 const SPARK_H = 18;
-const LOADING = "读取中";
 // 走势只看形状: 减去最小值, 否则价格这类大数在小图里是一条平线
 const shape = (v: number[]) => {
   const min = Math.min(...v);
@@ -42,8 +42,8 @@ function hrefOf(r: StripRow): string | undefined {
   }
 }
 
-function sub(r: StripRow): string {
-  if (r.loading) return LOADING;
+function sub(r: StripRow): ReactNode {
+  if (r.loading) return <KitLoading inline label="正在读取" />;
   if (!r.reported) return r.seen ? `${NOT_REPORTED} · ${ago(r.seen)}看到` : (r.note ?? NOT_REPORTED);
   return r.at ? ago(r.at) : (r.note ?? "");
 }

@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.groupinfo
 
+import com.hengxin.aioa.kit.KitMenuItem
+import com.hengxin.aioa.kit.KitMenuBox
 import com.hengxin.aioa.kit.Hairline
 import com.hengxin.aioa.kit.LiuliPage
 import com.hengxin.aioa.kit.ListGroup
@@ -26,8 +28,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import com.hengxin.aioa.kit.GlassMenu
-import com.hengxin.aioa.kit.GlassMenuItem
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -145,9 +145,9 @@ internal fun GiDanger(label: String, divider: Boolean, onClick: () -> Unit) {
 internal fun AddTile(invite: Boolean, agents: Boolean, onInvite: () -> Unit, onAgent: () -> Unit) {
     val c = Aioa.colors
     val line = c.border
-    var open by remember { mutableStateOf(false) }
-    Box {
-        Column(Modifier.width(60.dp).pointerTap { if (invite) open = true else onAgent() }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    val items = { listOf(KitMenuItem("邀请成员", "user-plus", hidden = !invite, onClick = onInvite), KitMenuItem("接入 Agent", "bot", hidden = !agents, onClick = onAgent)) }
+    KitMenuBox(items) { open ->
+        Column(Modifier.width(60.dp).pointerTap { if (invite) open() else onAgent() }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Box(
                 Modifier.size(TILE).drawBehind {
                     drawRoundRect(line, cornerRadius = CornerRadius(14.dp.toPx()), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))))
@@ -155,10 +155,6 @@ internal fun AddTile(invite: Boolean, agents: Boolean, onInvite: () -> Unit, onA
                 contentAlignment = Alignment.Center,
             ) { Icon("plus", c.textSecondary, 20.dp) }
             Text("添加", c.textSecondary, 12)
-        }
-        GlassMenu(open, { open = false }) {
-            if (invite) GlassMenuItem("邀请成员", { open = false; onInvite() }, icon = "user-plus")
-            if (agents) GlassMenuItem("接入 Agent", { open = false; onAgent() }, icon = "bot")
         }
     }
 }

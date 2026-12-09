@@ -15,7 +15,6 @@ import {
 } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Progress } from "@hx/ui/ui/progress";
-import { Skeleton } from "@hx/ui/ui/skeleton";
 import { ChevronRight, Cloud, HeartPulse } from "lucide-react";
 import { useResources } from "../../app/hooks";
 import { href } from "../../app/router";
@@ -23,7 +22,7 @@ import { api } from "../../core/auth";
 import { shortTime } from "../ChatList";
 import { useOnce } from "../resources/useOnce";
 import { GHeartbeat, GQuota } from "./glyphs";
-import { KitBlock, KitQuiet, TONE } from "../kit";
+import { KitBlock, KitQuiet, TONE, KitLoading } from "../kit";
 
 // "服务器" 看板 (#167, 对照安卓 Boards.ServerBoard): 只放一眼能看的摘要, 细节在资源页 (主机 / CF 额度), 两边不重复。
 // 每台设备一张小卡: 在线, CPU 温度, CPU / 内存 / 磁盘, 最近一段心跳; CF 只列今天最紧的几项
@@ -203,7 +202,7 @@ function CfToday() {
       className="lg:col-span-4"
       action={<More to={href({ name: "res", tab: "cf" })} label="详情" />}
     >
-      {!u && !r.error && <Skeleton className="h-32 w-full" />}
+      {!u && !r.error && <KitLoading height={128} />}
       {r.error && <KitQuiet icon={<Cloud />}>{r.error}</KitQuiet>}
       {u && !u.configured && (
         <KitQuiet icon={<Cloud />}>服务端没有配置 CF 读取令牌</KitQuiet>

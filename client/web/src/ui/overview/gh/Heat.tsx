@@ -5,11 +5,10 @@ import {
   type GithubHeatmap,
 } from "@hx-aioa/protocol";
 import { HeatCalendar, StatTile } from "@hx/ui/data";
-import { Skeleton } from "@hx/ui/ui/skeleton";
 import { Flame, CalendarDays, GitCommitHorizontal, Trophy } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../../../core/auth";
-import { KitBlock, KitChips, TONE } from "../../kit";
+import { KitBlock, KitChips, TONE, KitLoading } from "../../kit";
 
 const CELL_MAX = 22;
 const LABEL_W = 24;
@@ -108,7 +107,7 @@ export function Heat({
         />
       </div>
       {!h ? (
-        <Skeleton className="h-36 w-full" />
+        <KitLoading height={144} />
       ) : (
         // 格子随宽度放大, 但最大 CELL_MAX px 一格 (含间距), 宽屏不会大成方砖; 居中放
         <div
