@@ -2,6 +2,8 @@
 
 先读根目录 `AGENTS.md`; 本文件只写安卓端特有的约定, 与代码对不上时以代码为准并当场改本文件。设计规范见 `docs/design/ui-spec/README.md`, 返回键见 `docs/client/android/navigation.md`。
 
+界面模式 (硬性, #535): 任何任务 (哪怕与界面无关) 开头先判断是否碰到用户看得见的东西; 碰到就先读 `docs/design/ui-spec/patterns/README.md`, 再只读涉及的模式文件, 按它改当前代码 (旧副本当场迁走删掉)。
+
 ## 模块
 
 - `ui/`: 组件库 (Compose Multiplatform, 安卓与桌面共用), 包名 `com.hengxin.aioa.kit`, 下文路径都相对 `ui/src/commonMain/kotlin/com/hengxin/aioa/kit/`。
