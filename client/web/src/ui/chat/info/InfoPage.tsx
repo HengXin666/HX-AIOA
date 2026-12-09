@@ -7,7 +7,7 @@ import { chats, titleOf } from "../../../core/chats";
 import { CLOUD_AGENT_LABEL } from "../../../core/constants";
 import { useChatBots } from "../../../core/ctx";
 import { saveFace } from "../../../core/face-save";
-import { KitAvatarEdit, KitBlock, KitAvatar, KitRow, KitLoading, KitEntityHead, KIT_ENTITY_FACE } from "../../kit";
+import { KitAvatarEdit, KitBlock, KitAvatar, KitRow, KitLoading, KitEntityHead, KIT_ENTITY_FACE, type KitEntitySize } from "../../kit";
 import { PersonAvatar } from "../../people/PersonAvatar";
 import { PageHeader } from "../../kit/Panes";
 import { SettingsGroup } from "../../project/parts";
@@ -20,14 +20,14 @@ import { FilesPage, useGroupFiles } from "./files";
 import { SearchPage } from "./search";
 import { MailPrefsPage } from "../mail/MailPrefsPage";
 import { MembersPage, useMembers } from "./members";
-import { canEditProfile, dangerItems, infoBack, infoRows, INFO_DM_TITLE, INFO_ROOT_TITLE, INFO_TITLE, noticeSummary, pageAllowed, settingsTitle, type InfoPage as Page, type InfoWho } from "./model";
+import { canEditFace, dangerItems, infoBack, infoRows, INFO_DM_TITLE, INFO_ROOT_TITLE, INFO_TITLE, noticeSummary, pageAllowed, settingsTitle, type InfoPage as Page, type InfoWho } from "./model";
 import { DangerZone, InvitePage, PinnedRow, ProfilePage, SettingsPage } from "./settings";
 import { openInfo, useInfoWho } from "./who";
 
 const GRID = 10;
 
 /** 顶部: 头像 (群主与管理员点了更换), 名字, 群号与位置 (对标微信 / Telegram 群信息顶部; 人数在下面的群成员)。 */
-function Hero({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
+export function Hero({ meta, who, size = "page" }: { meta: ChatMeta; who: InfoWho; size?: KitEntitySize }) {
   const place = usePlaceLine(meta.channel);
   const ch = meta.channel;
   const line = [who.dm ? "单聊" : isGroupId(ch) ? `群号 ${ch}` : ch, place].filter(Boolean).join(" · ");
@@ -36,11 +36,11 @@ function Hero({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
       face={{ kind: "chat", channel: meta.channel, photo: meta.avatar }}
       name={titleOf(meta)}
       label="群头像"
-      size={KIT_ENTITY_FACE.page}
-      onSave={canEditProfile(who) && who.room ? (img) => saveFace({ kind: "group", channel: ch }, img) : undefined}
+      size={KIT_ENTITY_FACE[size]}
+      onSave={canEditFace(who) ? (img) => saveFace({ kind: "group", channel: ch }, img) : undefined}
     />
   );
-  return <KitEntityHead size="page" avatar={avatar} name={titleOf(meta)} sub={line} />;
+  return <KitEntityHead size={size} avatar={avatar} name={titleOf(meta)} sub={line} />;
 }
 
 /** 成员宫格: 前几位头像与名字, "查看全部" 进成员子页。 */

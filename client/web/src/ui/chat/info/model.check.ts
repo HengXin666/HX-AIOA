@@ -1,5 +1,5 @@
 // 群聊右栏与群信息页自测: node --import tsx client/web/src/ui/chat/info/model.check.ts (不进应用包)
-import { LEGACY, dangerItems, memberActs, filesOf, infoBack, infoPath, infoRows, noticeSummary, pageAllowed, parseInfo, placeVisible, railSlots, settingItems, type ChatRole, type InfoWho } from "./model";
+import { LEGACY, canEditFace, isGroupChat, dangerItems, memberActs, filesOf, infoBack, infoPath, infoRows, noticeSummary, pageAllowed, parseInfo, placeVisible, railSlots, settingItems, type ChatRole, type InfoWho } from "./model";
 
 let n = 0;
 function ok(cond: unknown, what: string): void {
@@ -25,9 +25,12 @@ ok(infoBack("1105", "files").join("/") === "1105/info", "子页返回群信息�
 ok(infoBack("1105", null).join("/") === "1105", "群信息页返回会话");
 
 // 右栏只放成员用得到的, 不放设置
-ok(railSlots(member).join() === "members,notice,files", "群聊右栏: 成员, 群公告, 群文件");
-ok(railSlots(owner).join() === "members,notice,files", "群主看到的右栏也没有设置");
+ok(railSlots(member).join() === "head,members,notice,files", "群聊右栏: 群头像, 成员, 群公告, 群文件");
+ok(railSlots(owner).join() === "head,members,notice,files", "群主看到的右栏也没有设置");
 ok(railSlots(dm).join() === "peer,files", "单聊右栏: 对方一行与文件");
+const solo: InfoWho = { ...owner, room: false };
+ok(railSlots(solo).join() === "head,notice,files" && canEditFace(solo) && isGroupChat(solo), "只有自己的群: 右栏有群头像, 能换头像, 能接入 Agent (#567)");
+ok(!isGroupChat(dm) && !isGroupChat(memo) && !canEditFace(dm), "单聊与备忘没有接入 Agent, 单聊不能换群头像");
 
 // 行与子页的可见性
 ok(!infoRows(member).includes("agents"), "没有云 Agent 的群, 成员看不到云 Agent 行");

@@ -7,6 +7,7 @@ import { AddMenu } from "./chat/connect/AddMenu";
 import { FileList, FILES_EMPTY, useGroupFiles } from "./chat/info/files";
 import { MemberList, useMembers } from "./chat/info/members";
 import { canEditProfile, INFO_DM_TITLE, INFO_ROOT_TITLE, MORE_LABEL, RAIL_FILES, RAIL_MEMBERS, railSlots, type InfoPage, type InfoWho, type RailSlot } from "./chat/info/model";
+import { Hero } from "./chat/info/InfoPage";
 import { openInfo, useInfoWho } from "./chat/info/who";
 import { KitAvatar, KitLoading, KitEntityHead, KitRow, KitRowGroup, KIT_ENTITY_FACE, KitOverlay } from "./kit";
 
@@ -138,6 +139,12 @@ function Rail({ channel }: { channel: string }) {
   if (!meta || !who) return <KitLoading />;
   const slot: Record<RailSlot, ReactNode> = {
     peer: <Peer key="peer" channel={channel} />,
+    // 群头像与群名 (#567): 头像在哪就在哪换, 不用先进 "更多"
+    head: (
+      <div key="head" className="px-4 py-4">
+        <Hero meta={meta} who={who} size="card" />
+      </div>
+    ),
     members: <Members key={`members-${channel}`} channel={channel} total={meta.members ?? 0} who={who} />,
     notice: <Notice key="notice" channel={channel} who={who} />,
     files: <Files key="files" channel={channel} />,
