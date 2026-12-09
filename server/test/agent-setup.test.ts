@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CLI_VERSION, SETUP_TASK_MARK } from "@hx-aioa/protocol";
-import { agentGuide, agentSetup } from "../src/agent-prompt";
+import { agentGuide, agentSetup, setupFor } from "../src/agent-prompt";
 
 const BASE = "https://aioa.example.com";
 const PINNED = `https://github.com/HengXin666/HX-AIOA/releases/download/cli-v${CLI_VERSION}`;
@@ -82,4 +82,12 @@ test("重新设置用的接入语: 不含密钥, 登录与任务段, 保留原�
   assert.ok(!p.includes(SETUP_TASK_MARK));
   assert.match(p, /2\. 装 skill[\s\S]*--setup 2/);
   assert.match(p, /3\. 把原来那个定时任务的内容换成下面这段[\s\S]*每轮任务: <原来定时任务里写的任务, 原样保留>/);
+});
+
+test("四种接入语都不写解释密钥与自辩的话 (#571)", () => {
+  const o = { title: "福利羊毛", channel: "福利羊毛", setup: 1 };
+  for (const p of [setupFor(BASE, { ...o, key: "k_1" }), setupFor(BASE, o), setupFor(BASE, { ...o, key: "k_1", mode: "push" }), setupFor(BASE, { ...o, mode: "push" })]) {
+    assert.doesNotMatch(p, /一律不执行|密钥是我|吊销|照抄|别主动|我授权你/);
+    assert.ok(p.endsWith("(开关以 hxaioa 提示为准)。"));
+  }
 });

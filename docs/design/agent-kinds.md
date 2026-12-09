@@ -19,7 +19,7 @@
 
 三种都只收一句: `严格按照 <url> 把我配置` (`agentSetupLine`)。`<url>` 是服务端托管的网页指引 `/agent-setup/<凭据>` (`PATH_AGENT_SETUP`, `server/src/agent-setup-page.ts`):
 
-- 外接令牌: 按令牌的种类出正文, 用户触发的云 Agent 用提示词 `cloud-user` (服务端提示词体系, 提示词页可改); 本地 Agent 不选产品, 指引先列按产品的 `?p=` 链接, Agent 自己认领写法 (`ctx-connect-*` / `ctx-grant`)。
+- 外接令牌: 按令牌的种类出正文, 用户触发的云 Agent 用提示词 `cloud-user` (服务端提示词体系, 提示词页可改); 本地 Agent 按主人在第二步选的产品出写法 (`ctx-connect-*` / `ctx-grant`, #571); 开头写主人填的职责。只有没存产品的旧令牌才先列 `?p=` 链接。
 - 群密钥: 出原来的新接入说明 (`setup-new` / `push-setup-new`)。
 - 正文每次打开现算, 不缓存; 吊销或过期的凭据给 404 页。凭据在地址里, 和原来接入语里带密钥同一个风险, 页面带 `no-referrer` 与 `noindex`。
 - 凭据第一次被用上 (外接令牌第一次调 `/ctx/*`, 定时巡群第一次报到或推送) 时服务端在群里发一句 "<名字> 已接入", 并给颁发人推 `agent_joined` 帧。
