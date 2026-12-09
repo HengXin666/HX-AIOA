@@ -2,7 +2,8 @@ import type { AgOrchStatus } from "@hx-aioa/protocol";
 import { Markdown, type ToolView, type ToolViewProps, type ToolViews } from "@hx/ui/agent";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { ArrowUpLeft, Bot, ChevronRight, CornerDownLeft, CornerDownRight, Lock, Network } from "lucide-react";
+import { ArrowUpLeft, ChevronRight, CornerDownLeft, CornerDownRight, Lock, Network } from "lucide-react";
+import { AgentIcon } from "../../kit";
 import { useState } from "react";
 import { agentName, ORCH_ACTIVE, ORCH_DOT, ORCH_LABEL, ORCH_RESULT, ORCH_SPAWN, spawnChild, spawnInfo, TXT_ORCH_RESULT, TXT_SPAWNING, TXT_SUBAGENT, type OrchChild } from "../../../agentgui/orch";
 import { useOrch } from "../../../agentgui/orch-hooks";
@@ -161,7 +162,7 @@ function ResultBody({ call }: ToolViewProps) {
 
 const always = () => true;
 const spawnView: ToolView = {
-  icon: <Bot />,
+  icon: <AgentIcon />,
   title: () => `派出${TXT_SUBAGENT}`,
   summary: (call) => {
     const s = spawnOf(call);

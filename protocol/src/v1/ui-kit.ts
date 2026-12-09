@@ -80,3 +80,10 @@ export const UI_ICONS = [
 ] as const;
 export type UiIcon = (typeof UI_ICONS)[number];
 export const isUiIcon = (v: unknown): v is UiIcon => typeof v === "string" && (UI_ICONS as readonly string[]).includes(v);
+
+// Agent 的图标 (#569, 主人: "别用这个机器人 UI 当这个 Agent"): 自绘, 圆形对话气泡里一颗四角星; 24 网格, 2px 描边, 与 Lucide 同规格
+// Web 由它生成 AgentIcon (ui/kit/agent-icon.ts), 安卓 LucideIcons.kt 的 "agent" 由 tools/gen_icons.py 写入, check-kit 核对两端同路径
+export const AGENT_GLYPH: readonly string[] = [
+  "M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719",
+  "M12 7c.45 2.5 1.5 3.55 4 4-2.5.45-3.55 1.5-4 4-.45-2.5-1.5-3.55-4-4 2.5-.45 3.55-1.5 4-4Z",
+];

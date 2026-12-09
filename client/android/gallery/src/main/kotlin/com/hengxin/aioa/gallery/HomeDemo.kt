@@ -61,7 +61,7 @@ internal val DEMO_RECENTS = listOf(
 internal val DEMO_MENU = listOf(
     MenuEntry("new-group", "新建群聊", "message-square-plus"),
     MenuEntry("join", "扫码 / 加入", "scan-line"),
-    MenuEntry("agent", "接入 Agent", "bot"),
+    MenuEntry("agent", "接入 Agent", "agent"),
     MenuEntry("edit", "编辑这个空间", "sliders-horizontal", divider = true),
     MenuEntry("idea", "记个点子", "lightbulb", hint = "点子待办", divider = true, label = "插件快捷动作"),
     MenuEntry("hxoa", "新建工作区", "terminal", hint = "hxoa"),

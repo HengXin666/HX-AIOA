@@ -1,5 +1,6 @@
 import { Button } from "@hx/ui/ui/button";
-import { ArrowLeft, Bot, ChevronRight, CircleDot, ExternalLink, Hourglass, MessageCircleQuestion, Play, Square, SquareTerminal } from "lucide-react";
+import { ArrowLeft, ChevronRight, CircleDot, ExternalLink, Hourglass, MessageCircleQuestion, Play, Square, SquareTerminal } from "lucide-react";
+import { AgentIcon } from "../../../kit";
 import { AnimatePresence, m } from "motion/react";
 import { spring } from "@hx/ui/motion";
 import { useState, type ReactNode } from "react";
@@ -9,7 +10,7 @@ import { ago, basename, sessionLink } from "../parts";
 import { ProgressRing, RunPill, StepNode, STEP_STATE_ZH, type StepState } from "./WfGlyph";
 import { KitError, KitLoading } from "../../../kit";
 
-const KIND_ICON: Record<WfStepKind, ReactNode> = { command: <SquareTerminal />, agent: <Bot />, ask: <MessageCircleQuestion />, sleep: <Hourglass />, wait: <Hourglass /> };
+const KIND_ICON: Record<WfStepKind, ReactNode> = { command: <SquareTerminal />, agent: <AgentIcon />, ask: <MessageCircleQuestion />, sleep: <Hourglass />, wait: <Hourglass /> };
 const RESULT_PREVIEW = 4000;
 
 type Act = (m: string, p?: object) => Promise<WfRun>;
@@ -135,7 +136,7 @@ function StepItem({ host, row, state, last, index }: { host: string; row: WfRow;
         {st?.detail && <p className={`text-xs ${state === "failed" ? "text-destructive" : "text-muted-foreground"}`}>{st.detail}</p>}
         {st?.sid && (
           <a href={sessionLink(host, st.sid)} className="inline-flex w-fit items-center gap-1 text-xs text-primary hover:underline">
-            <Bot className="size-3" />
+            <AgentIcon className="size-3" />
             打开这一步的 Agent 会话
           </a>
         )}

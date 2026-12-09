@@ -1,5 +1,6 @@
 import { Button } from "@hx/ui/ui/button";
-import { ArrowLeft, Bot, ListChecks, PanelRight } from "lucide-react";
+import { ArrowLeft, ListChecks, PanelRight } from "lucide-react";
+import { AgentIcon } from "./kit";
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { kitToast } from "./kit/feedback";
 import { useChats, useFaces, useFeed, usePresence, useUser, useVisible } from "../app/hooks";
@@ -142,7 +143,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   const who = useInfoWho(channel);
   const [connect, setConnect] = useState(false);
   const canConnect = Boolean(who && isGroupChat(who));
-  const extras: RowAction[] = canConnect ? [...attach.extras, { id: "agent", label: CONNECT_AGENT, icon: <Bot />, run: () => setConnect(true) }] : attach.extras;
+  const extras: RowAction[] = canConnect ? [...attach.extras, { id: "agent", label: CONNECT_AGENT, icon: <AgentIcon />, run: () => setConnect(true) }] : attach.extras;
 
   return attach.wrap(
     <>

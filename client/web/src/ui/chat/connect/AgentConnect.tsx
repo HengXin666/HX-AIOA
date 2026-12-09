@@ -1,4 +1,4 @@
-import { AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, type AgentJoinedFrame, type AgentKind, type CloudMode, type OnboardResult } from "@hx-aioa/protocol";
+import { AGENT_FAMILY_LABEL, AGENT_FAMILY_LINE, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, type AgentJoinedFrame, type AgentKind, type CloudMode, type OnboardResult } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Spin } from "@hx/ui/ui/spin";
 import { CircleCheck, Cloud, Laptop, type LucideIcon } from "lucide-react";
@@ -7,7 +7,7 @@ import { api, fill } from "../../../core/auth";
 import { ctx } from "../../../core/ctx";
 import { link } from "../../../core/link";
 import { oneTime } from "../../../core/onboard-cache";
-import { KitNotice, KitOverlay, KitSegment } from "../../kit";
+import { KitNotice, KitOverlay, KitRow, KitRowGroup, KitSegment } from "../../kit";
 import { FAMILIES, credOf, kindOf, pollBody, tokenRequest, unused, type Cred, type Family } from "./connect-model";
 import { KitCopy } from "../../kit/feedback";
 import { CONNECT_AGENT } from "../agent-kinds";
@@ -76,16 +76,18 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   const title = step === "pick" ? CONNECT_AGENT : step === "line" ? "把这句话发给它" : "接入成功";
 
   return (
-    <KitOverlay open onClose={close} title={title} xOnly bodyClass="min-h-[420px] gap-5">
+    <KitOverlay open onClose={close} title={title} xOnly bodyClass="gap-5">
       <div className="flex flex-1 flex-col gap-5" data-agent-connect={step}>
         {step === "pick" && (
           <>
-            <KitSegment label="Agent 类型" fill value={family} onChange={setFamily} options={FAMILIES.map((f) => { const Icon = ICON[f]; return { value: f, label: AGENT_FAMILY_LABEL[f], icon: <Icon /> }; })} />
-            <div className="mt-auto flex justify-end">
-              <Button onClick={() => setStep("line")} data-connect-next="">
-                确定
-              </Button>
-            </div>
+            {/* 两行各带一句说明, 点即进下一步 (#569: 原来只有分段和 "确定", 下面一大片空白) */}
+            <KitRowGroup>
+              {FAMILIES.map((f) => {
+                const Icon = ICON[f];
+                const pick = () => { setFamily(f); setStep("line"); };
+                return <KitRow key={f} title={AGENT_FAMILY_LABEL[f]} sub={AGENT_FAMILY_LINE[f]} media={<Icon />} icon onOpen={pick} attrs={{ "data-connect-pick": f }} />;
+              })}
+            </KitRowGroup>
           </>
         )}
         {step === "line" && (
@@ -102,7 +104,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
               <Spin size="md" label="正在生成" />
             )}
             {cred?.copied && (
-              <div className="mt-auto flex items-center justify-center gap-3 py-6 text-sm text-muted-foreground" role="status" data-connect-wait="">
+              <div className="flex items-center justify-center gap-3 py-6 text-sm text-muted-foreground" role="status" data-connect-wait="">
                 <Spin size="md" />
                 正在等待接入
               </div>

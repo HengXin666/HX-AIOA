@@ -1,12 +1,13 @@
 import { Button } from "@hx/ui/ui/button";
-import { Bot, CalendarClock, CircleDot, GitPullRequest, Hand, Hourglass, MessageCircleQuestion, Plus, SquareTerminal, Workflow } from "lucide-react";
+import { CalendarClock, CircleDot, GitPullRequest, Hand, Hourglass, MessageCircleQuestion, Plus, SquareTerminal, Workflow } from "lucide-react";
+import { AgentIcon } from "../../../kit";
 import { AnimatePresence, m } from "motion/react";
 import { spring } from "@hx/ui/motion";
 import type { ReactNode } from "react";
 import { STEP_ZH, TRIGGER_ZH, type WfStepKind } from "../../../../agentgui/workflow";
 import { ADD_KINDS, ADD_TRIGGERS, type AddKind, type AddTrigger, type WfPreview } from "../../../../agentgui/workflow-edit";
 
-export const KIND_ICON: Record<WfStepKind, ReactNode> = { command: <SquareTerminal />, agent: <Bot />, ask: <MessageCircleQuestion />, sleep: <Hourglass />, wait: <Hourglass /> };
+export const KIND_ICON: Record<WfStepKind, ReactNode> = { command: <SquareTerminal />, agent: <AgentIcon />, ask: <MessageCircleQuestion />, sleep: <Hourglass />, wait: <Hourglass /> };
 const TRIGGER_ICON: Record<AddTrigger, ReactNode> = { manual: <Hand />, schedule: <CalendarClock />, issues: <CircleDot />, pullRequests: <GitPullRequest /> };
 const NODE_R = 9;
 const GAP = 34;

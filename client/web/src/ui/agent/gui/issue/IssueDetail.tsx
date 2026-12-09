@@ -3,7 +3,8 @@ import { Button } from "@hx/ui/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Input } from "@hx/ui/ui/input";
 import { Textarea } from "@hx/ui/ui/textarea";
-import { ArrowLeft, Bot, ChevronDown, ExternalLink, MessageSquare, Pencil, Plus, RefreshCw, Tag, Users } from "lucide-react";
+import { ArrowLeft, ChevronDown, ExternalLink, MessageSquare, Pencil, Plus, RefreshCw, Tag, Users } from "lucide-react";
+import { AgentIcon } from "../../../kit";
 import { AnimatePresence, m } from "motion/react";
 import { useCallback, useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { kitToast } from "../../../kit/feedback";
@@ -145,14 +146,14 @@ export function IssueDetailView({ host, cwd, repo, number, call, labels, onBack,
             <span className="truncate text-muted-foreground">{it.assignees.join(", ")}</span>
             <NamePicker title="指派人" load={async () => (await call<{ people: string[] }>("issue/people")).people.map((p) => ({ value: p, label: p }))} picked={it.assignees} onToggle={toggle("Assignees")} trigger={<AddButton label="改指派" />} />
           </Meta>
-          <Meta icon={<Bot className="size-3.5" />} label="会话">
+          <Meta icon={<AgentIcon className="size-3.5" />} label="会话">
             {linked.map((s) => (
               <a key={s.id} href={sessionLink(host, s.id)} className="max-w-48 truncate rounded-md border bg-background px-1.5 py-0.5 hover:border-primary hover:text-primary">
                 {s.title}
               </a>
             ))}
             <Button size="xs" variant={linked.length ? "ghost" : "default"} onClick={() => void toAgent()} disabled={!it.open}>
-              <Bot />
+              <AgentIcon />
               交给 Agent 做
             </Button>
           </Meta>

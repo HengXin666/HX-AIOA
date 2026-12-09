@@ -22,3 +22,4 @@ export { KitMenu, KitMenuItems, useKitMenu, copyText, fullLink, type KitMenuItem
 export { KitInlineEdit, KitNameDialog } from "./inline-edit";
 export { KitCopy, kitCopy, kitShare, kitToast, KitToaster, type KitToastOptions } from "./feedback";
 export { inlineCommit, NAME_MAX } from "./inline-edit-model";
+export { AgentIcon } from "./agent-icon";
