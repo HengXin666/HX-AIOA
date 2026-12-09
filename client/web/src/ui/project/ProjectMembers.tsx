@@ -7,6 +7,7 @@ import { PersonAvatar } from "../people/PersonAvatar";
 import { labelOf, memberActions, type Choice, type Member } from "./admin-model";
 import { errText, MoreMenu, SettingRow, SettingsGroup } from "./parts";
 import { usePeopleIndex } from "./names";
+import { KitLoading } from "../kit";
 
 // 成员组 (项目与工作区共用): 加号打开找人弹层并选身份, 行尾 ⋯ 切身份或移出 (确认框); 服务端的 403 / 409 交给 onError 写在页里
 export type MemberApi = {
@@ -48,7 +49,7 @@ export function MemberGroup({ title, roles, api, removable, pickerTitle, removeN
 
   return (
     <SettingsGroup title={title} icon={<Users />} count={members?.length} add={{ label: "添加成员", onClick: () => setPicking(true) }}>
-      {!members && <SettingRow title="加载中" dim />}
+      {!members && <KitLoading rows={2} />}
       {members?.map((m) => {
         const p = personOf(m.member);
         const items = memberActions(m.role, roles, removable).map((a) => ({

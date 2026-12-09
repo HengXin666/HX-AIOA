@@ -11,11 +11,12 @@ import { toast } from "sonner";
 import { useUser } from "../../app/hooks";
 import { link } from "../../app/router";
 import { approveUser, createInvite, deleteUser, dropInvite, listInvites, listUsers, patchUser } from "../../core/account";
-import { LOCALE, TXT_LOADING } from "../../core/constants";
+import { LOCALE } from "../../core/constants";
 import { useProjects } from "../../core/projects";
 import { inviteWorkspaces, workspaceName } from "../project/admin-model";
 import { PersonAvatar } from "../people/PersonAvatar";
 import { errText, Group } from "./parts";
+import { KitLoading } from "../kit";
 
 const ROLE = { owner: "主人", admin: "管理员", member: "成员" } as const;
 const STATUS = { active: "", pending: "待审批", disabled: "已停用" } as const;
@@ -51,7 +52,7 @@ export default function Members() {
   return (
     <>
       <Group title={`成员${users ? ` (${users.length})` : ""}`}>
-        {!users && <p className="text-sm text-muted-foreground">{TXT_LOADING}</p>}
+        {!users && <KitLoading />}
         {users?.map((u) => (
           <div key={u.id} className="flex items-center gap-2">
             <PersonAvatar uid={u.id} avatar={u.avatar} name={u.display} size="sm" />

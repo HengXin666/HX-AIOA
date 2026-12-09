@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { listUsers } from "../../core/account";
 import { dropGrant, listGrants, putGrant, type GrantRow } from "../../core/drive";
+import { KitLoading } from "../kit";
 
 const err = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 
@@ -34,7 +35,7 @@ export function DriveGrants({ here, onClose }: { here: string; onClose: () => vo
           <DialogTitle>网盘授权</DialogTitle>
           <DialogDescription>给成员一个文件夹, 他在 资源 → 网盘 里只看得到这个文件夹。只读不能上传改动; 分享链接与清空回收站只有你能用。文件夹路径暂时只能用英文。</DialogDescription>
         </DialogHeader>
-        {!users && <p className="text-sm text-muted-foreground">加载中</p>}
+        {!users && <KitLoading />}
         {users?.length === 0 && <p className="text-sm text-muted-foreground">还没有成员。在 我的 → 账号 里邀请。</p>}
         <ul className="flex max-h-[60vh] flex-col gap-3 overflow-y-auto">
           {users?.map((u) => {

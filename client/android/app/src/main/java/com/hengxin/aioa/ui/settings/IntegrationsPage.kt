@@ -120,7 +120,7 @@ fun IntegrationsPage(onBack: () -> Unit) {
         SubPage("接入总览", onBack, "刷新" to { refresh(); Unit }, icon = "refresh-cw") {
             error?.let { com.hengxin.aioa.ui.ErrorCard(it) }
             val all = list
-            if (all == null) com.hengxin.aioa.kit.Skeleton()
+            if (all == null) com.hengxin.aioa.kit.KitLoading()
             else {
                 SECTIONS.forEach { (kind, label) -> Section(label.first, label.second, all.filter { it.kind == kind }) { confirm = it } }
                 val rest = all.filter { it.kind != KIND_PUSH && it.kind != KIND_INTERACTIVE }

@@ -9,8 +9,9 @@ import { toast } from "sonner";
 import { useUser } from "../../app/hooks";
 import { link } from "../../app/router";
 import { bindGithub, loadGithubBinding, setGithubShow, unbindGithub } from "../../core/account";
-import { LOCALE, TXT_LOADING } from "../../core/constants";
+import { LOCALE } from "../../core/constants";
 import { errText, Group, Row } from "./parts";
+import { KitLoading } from "../kit";
 
 const NEW_TOKEN_URL = "https://github.com/settings/tokens/new?scopes=repo,read:user&description=HX-AIOA";
 
@@ -33,7 +34,7 @@ export default function GithubBind({ owner }: { owner: boolean }) {
       setBusy(false);
     }
   };
-  if (!b) return <p className="text-sm text-muted-foreground">{TXT_LOADING}</p>;
+  if (!b) return <KitLoading />;
   return (
     <>
       <Group title="绑定">

@@ -18,9 +18,10 @@ import { Copy, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { api } from "../../core/auth";
-import { LOCALE, TXT_LOADING } from "../../core/constants";
+import { LOCALE } from "../../core/constants";
 import { shortTime } from "../ChatList";
 import { errText, Group } from "./parts";
+import { KitLoading } from "../kit";
 
 const KIND = { push: "推送", interactive: "交互 Agent", probe: "探针", other: "其他" } as const;
 const copy = (t: string) => void navigator.clipboard.writeText(t).then(() => toast.success("已复制"));
@@ -57,7 +58,7 @@ export default function Sources() {
         添加数据源
       </Button>
       <Group title={`数据源${sources ? ` (${sources.length})` : ""}`}>
-        {!sources && <p className="text-sm text-muted-foreground">{TXT_LOADING}</p>}
+        {!sources && <KitLoading />}
         {sources?.length === 0 && <p className="text-sm text-muted-foreground">还没有数据源</p>}
         {sources?.map((s) => (
           <div key={s.id} className="flex items-center gap-2 text-sm">

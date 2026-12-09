@@ -28,7 +28,7 @@ import { FILE_TEXT_PREFIX, LOCALE, TXT_LOADING } from "../../core/constants";
 import * as drive from "../../core/drive";
 import { link } from "../../core/link";
 import { sizeText } from "../MessageParts";
-import { KitAvatar } from "../kit";
+import { KitAvatar, KitLoading } from "../kit";
 
 export const err = (e: unknown) =>
   toast.error(e instanceof Error ? e.message : String(e));
@@ -275,7 +275,7 @@ export function PickDir({
             </Button>
           )}
           {!dirs && (
-            <p className="text-sm text-muted-foreground">{TXT_LOADING}</p>
+            <KitLoading />
           )}
           {dirs?.map((d) => (
             <Button

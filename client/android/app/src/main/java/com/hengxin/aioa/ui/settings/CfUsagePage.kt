@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.KitLoading
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -119,7 +120,7 @@ fun CfUsagePage(onBack: (() -> Unit)?) {
         val b = body
         when {
             error.isNotEmpty() -> SettingsGroup { NoteRow(error, c.danger) }
-            b == null -> SettingsGroup { NoteRow("加载中...") }
+            b == null -> SettingsGroup { KitLoading(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), rows = 1) }
             !b.optBoolean("configured") -> SettingsGroup("还没配置", footer = "token 只存在 Worker 的密钥里, 不会出现在 App 和聊天里。") {
                 NoteRow("1. CF 控制台 → 我的个人资料 → API 令牌 → 创建令牌 → 自定义, 权限选 账户 · Account Analytics · 读取。")
                 NoteRow("2. 存到仓库 secret: gh secret set CF_ANALYTICS_TOKEN")

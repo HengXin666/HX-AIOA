@@ -1,19 +1,27 @@
 package com.hengxin.aioa.kit
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -21,14 +29,60 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
+// 三态 (#537 加载不留白, docs/design/ui-spec/patterns/states.md): 空 KitQuiet, 加载 KitLoading, 出错 KitError; 与 Web kit/states.tsx 同名同参
 private const val STALE_ALPHA = 0.55f
 private const val HINT_SP = 13
+private const val LOADING_ROWS = 3
+private const val ROW_FADE = 0.18f
+private const val PULSE_MS = 700
+private val ROW_WIDTHS = listOf(140, 110, 80)
 // Paragraph 的行高 (字号 + 6), 图标框同高才与首行居中
 private val LINE_H = (HINT_SP + 6).dp
 
+/** 没内容: 图标 + 一句话说清为什么空, 可带一个动作。 */
+@Composable
+fun KitQuiet(text: String, modifier: Modifier = Modifier, icon: String = "inbox", tone: KitTone = KitTone.Muted, action: (@Composable () -> Unit)? = null) {
+    val c = Aioa.colors
+    Column(modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        StateLine(icon, text, c.textSecondary, tone.color(c.textSecondary))
+        action?.invoke()
+    }
+}
+
+/** 加载: 与列表行同形的骨架 (圆点 + 两行), 透明度呼吸 (减少动画时不动), 依次变淡, 不留白也不跳版。 */
+@Composable
+fun KitLoading(modifier: Modifier = Modifier, rows: Int = LOADING_ROWS) {
+    val c = Aioa.colors
+    // 减少动画时不呼吸 (截图测试也靠它: 无限动画等不到空闲)
+    val a = if (LocalReduceMotion.current) 1f else rememberInfiniteTransition().animateFloat(0.4f, 1f, infiniteRepeatable(tween(PULSE_MS), RepeatMode.Reverse)).value
+    val shape = RoundedCornerShape(AioaShape.tag)
+    Column(modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        repeat(rows) { i ->
+            Row(Modifier.alpha(a * (1f - i * ROW_FADE)), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.width(16.dp).height(16.dp).clip(RoundedCornerShape(50)).background(c.surfaceAlt))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.width(ROW_WIDTHS[i % ROW_WIDTHS.size].dp).height(14.dp).clip(shape).background(c.surfaceAlt))
+                    Box(Modifier.width(64.dp).height(10.dp).clip(shape).background(c.surfaceAlt))
+                }
+            }
+        }
+    }
+}
+
+/** 出错: 红色图标 + 原因原样 (有标题时标题在上), 给了 onRetry 就有 "重试"。 */
+@Composable
+fun KitError(reason: String, modifier: Modifier = Modifier, title: String? = null, onRetry: (() -> Unit)? = null) {
+    val c = Aioa.colors
+    Column(modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        StateLine("alert-triangle", title ?: reason, c.danger, c.text)
+        if (title != null) Paragraph(reason, c.textSecondary, HINT_SP, modifier = Modifier.padding(start = 24.dp))
+        onRetry?.let { HxButton("重试", it, variant = HxButtonVariant.Secondary, size = HxButtonSize.Sm, icon = "rotate-cw") }
+    }
+}
+
 /**
- * 任意组件的统一状态外壳 (README 第 5 节): 加载是骨架, 空是图标加一句话, 错误是红色图标加原因与 "重试" 胶囊,
- * 过期是内容变淡并标出最后更新时间, 正常直接显示内容。四种状态左缘对齐, 全 App 一个样。
+ * 按 [CardState] 选三态之一的外壳 (README 第 5 节): 加载 [KitLoading], 空 [KitQuiet], 错误 [KitError],
+ * 过期是内容变淡并标出最后更新时间, 正常直接显示内容。
  */
 @Composable
 fun StateBody(
@@ -38,17 +92,13 @@ fun StateBody(
     emptyIcon: String = "inbox",
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val c = Aioa.colors
     when (state) {
-        CardState.Loading -> Skeleton()
-        CardState.Empty -> StateLine(emptyIcon, emptyText, c.textSecondary, c.textSecondary)
-        is CardState.Error -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            StateLine("alert-triangle", state.reason, c.danger, c.text)
-            onRetry?.let { HxButton("重试", it, variant = HxButtonVariant.Secondary, size = HxButtonSize.Sm, icon = "rotate-cw") }
-        }
+        CardState.Loading -> KitLoading(rows = 1)
+        CardState.Empty -> KitQuiet(emptyText, icon = emptyIcon)
+        is CardState.Error -> KitError(state.reason, onRetry = onRetry)
         is CardState.Stale -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.alpha(STALE_ALPHA), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
-            Text("已过期 · 最后更新 ${state.lastUpdate}", c.warning, 12)
+            Text("已过期 · 最后更新 ${state.lastUpdate}", Aioa.colors.warning, 12)
         }
         CardState.Ready -> Column(verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
@@ -57,7 +107,7 @@ fun StateBody(
 /** 状态行: 16 的图标 + 一句话 (可换行), 图标与首行文字居中对齐。 */
 @Composable
 private fun StateLine(icon: String, text: String, tint: Color, ink: Color) {
-    Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
+    Row(verticalAlignment = Alignment.Top) {
         Box(Modifier.height(LINE_H), contentAlignment = Alignment.Center) { Icon(icon, tint, 16.dp) }
         Spacer(Modifier.width(8.dp))
         Paragraph(text, ink, HINT_SP)

@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.KitLoading
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -95,7 +96,7 @@ fun WorkspaceSettingsPage(chat: ChatModel, id: String, owner: Boolean, back: () 
         }
         val list = members
         SettingsGroup("成员 ${list?.size ?: ""}".trim(), action = if (editable) ({ TopBarSquare("plus", { adding = true }, label = "加成员") }) else null) {
-            if (list == null) KitQuiet("加载中")
+            if (list == null) KitLoading()
             list?.forEach { m ->
                 var menu by remember(m.uid) { mutableStateOf(false) }
                 val u = users[m.uid]

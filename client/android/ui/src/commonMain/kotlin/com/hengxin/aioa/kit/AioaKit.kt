@@ -219,16 +219,6 @@ fun KitNotice(text: String, tone: KitTone, modifier: Modifier = Modifier, title:
     }
 }
 
-/** 卡片内空态: 一个图标加一句话。 */
-@Composable
-fun KitQuiet(text: String, modifier: Modifier = Modifier, icon: String = "inbox", tone: KitTone = KitTone.Muted) {
-    val color = tone.color(Aioa.colors.textSecondary)
-    Row(modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(icon, Aioa.colors.textSecondary, 16.dp)
-        Paragraph(text, color, BODY_SP)
-    }
-}
-
 /** 第 i / n 项的进度: 圆点 (live 时跳动) + 文字 + 细进度条。 */
 @Composable
 fun KitSteps(i: Int, n: Int, modifier: Modifier = Modifier, label: String? = null, tone: KitTone = KitTone.Primary, live: Boolean = false) {

@@ -1,5 +1,8 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.kit.KitError
+import com.hengxin.aioa.kit.KitQuiet
+import com.hengxin.aioa.kit.KitLoading
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.imePadding
@@ -389,13 +392,12 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
             val center = Modifier.align(Alignment.Center).padding(24.dp)
             when {
                 forbidden -> Unit
-                session == null -> Text(if (projects == null) "加载会话中" else if (projErr.isNotEmpty()) "会话列表取不到: $projErr" else "这个账号还没有会话, 点 + 新建一个项目对话", c.textSecondary, 13, center, maxLines = 3)
-                list == null -> Text("加载中", c.textSecondary, 13, center)
-                loadErr.isNotEmpty() -> Column(center, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("消息取不到: ${friendly(loadErr)}", c.danger, 13, maxLines = 3)
-                    HxButton("重试", { scope.launch { load() } }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm)
-                }
-                else -> Text("这个会话还没有消息", c.textSecondary, 13, center)
+                session == null && projects == null -> KitLoading(center)
+                session == null && projErr.isNotEmpty() -> KitError(projErr, center, title = "会话列表取不到", onRetry = { projErr = ""; scope.launch { loadProjects() } })
+                session == null -> KitQuiet("这个账号还没有会话, 点 + 新建一个项目对话", center, icon = "message-square")
+                list == null -> KitLoading(center)
+                loadErr.isNotEmpty() -> KitError(friendly(loadErr), center, title = "消息取不到", onRetry = { scope.launch { load() } })
+                else -> KitQuiet("这个会话还没有消息", center, icon = "message-square")
             }
         },
     )

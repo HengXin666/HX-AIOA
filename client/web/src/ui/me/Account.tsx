@@ -8,10 +8,11 @@ import { toast } from "sonner";
 import { useUser } from "../../app/hooks";
 import { logout } from "../../core/auth";
 import { changePassword, dropDevice, loadMe, patchMe, uploadAvatar } from "../../core/account";
-import { LOCALE, TXT_LOADING } from "../../core/constants";
+import { LOCALE } from "../../core/constants";
 import { shortTime } from "../ChatList";
 import { PersonAvatar } from "../people/PersonAvatar";
 import { errText, Group, Row } from "./parts";
+import { KitLoading } from "../kit";
 
 const MIN_PASSWORD = 8;
 
@@ -27,7 +28,7 @@ export default function Account() {
       <Profile />
       <Password />
       <Group title="登录设备">
-        {!me && <p className="text-sm text-muted-foreground">{TXT_LOADING}</p>}
+        {!me && <KitLoading />}
         {me?.devices.map((d) => (
           <div key={d.id} className="flex items-center gap-2 text-sm">
             <div className="min-w-0 flex-1">

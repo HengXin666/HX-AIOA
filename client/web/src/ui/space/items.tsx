@@ -11,12 +11,11 @@ import { ExternalLink } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { toast } from "sonner";
 import { link } from "../../app/router";
-import { TXT_LOADING } from "../../core/constants";
 import { pressButton } from "../../core/spaces";
 import { TodoCompact } from "../todo/TodoCompact";
 import { TODO_BOARD } from "./TodoSpace";
 import { ChatItem, TaskItems } from "./tasks";
-import { TONE } from "../kit";
+import { KitLoading, TONE } from "../kit";
 
 const PluginView = lazy(() => import("../pview/PluginView").then((m) => ({ default: m.PluginView })));
 
@@ -128,7 +127,7 @@ function Body({
       return <ChatItem item={item} />;
     case "plugin_view":
       return (
-        <Suspense fallback={<Hint>{TXT_LOADING}</Hint>}>
+        <Suspense fallback={<KitLoading rows={1} />}>
           <PluginView plugin={str(item, "plugin")} view={str(item, "view")} />
         </Suspense>
       );
@@ -156,11 +155,7 @@ function Metric({
         const v = valueOf(src, b.subject, b.field);
         const pts = src.series[seriesKey(b.subject, b.field)] ?? [];
         if (!v)
-          return (
-            <Hint key={b.subject + b.field}>
-              {src.ready ? "暂无数据" : "加载中"}
-            </Hint>
-          );
+          return src.ready ? <Hint key={b.subject + b.field}>暂无数据</Hint> : <KitLoading key={b.subject + b.field} rows={1} />;
         const color = level(item, v.value);
         return (
           <div key={b.subject + b.field} className="flex flex-col gap-1">
@@ -193,7 +188,7 @@ function Metric({
 function Ring({ item, src }: { item: Item; src: Source }) {
   const b = item.bind?.[0];
   const v = b && valueOf(src, b.subject, b.field);
-  if (!b || !v) return <Hint>{src.ready ? "暂无数据" : "加载中"}</Hint>;
+  if (!b || !v) return src.ready ? <Hint>暂无数据</Hint> : <KitLoading rows={1} />;
   const max = num(item, "max") ?? PERCENT_MAX;
   return (
     <Gauge
@@ -240,7 +235,7 @@ function List({ item, src }: { item: Item; src: Source }) {
   const rows = src.events
     .filter((e) => e.kind === "event" && ofSubject(item, e))
     .slice(0, num(item, "limit") ?? LIST_LIMIT);
-  if (!rows.length) return <Hint>{src.ready ? "暂无内容" : "加载中"}</Hint>;
+  if (!rows.length) return src.ready ? <Hint>暂无内容</Hint> : <KitLoading rows={1} />;
   return (
     <ul className="flex flex-col divide-y divide-border">
       {rows.map((e) =>
@@ -260,7 +255,7 @@ function List({ item, src }: { item: Item; src: Source }) {
 function Report({ item, src }: { item: Item; src: Source }) {
   const r = src.events.find((e) => e.kind === "report" && ofSubject(item, e));
   if (!r || r.kind !== "report")
-    return <Hint>{src.ready ? "还没有报告" : "加载中"}</Hint>;
+    return src.ready ? <Hint>还没有报告</Hint> : <KitLoading rows={1} />;
   return (
     <div className="flex flex-col gap-1">
       <span className="text-sm font-semibold">{r.data.title}</span>

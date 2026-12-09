@@ -7,8 +7,8 @@ import { Eye } from "lucide-react";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { api, fill } from "../../../core/auth";
 import { chats, titleOf } from "../../../core/chats";
-import { LOCALE, TXT_LOADING } from "../../../core/constants";
-import { KitQuiet } from "../../kit";
+import { LOCALE } from "../../../core/constants";
+import { KitLoading, KitQuiet } from "../../kit";
 import { errText } from "../parts";
 import { previewRows, roomTitle, type PreviewRow } from "./ctx-model";
 
@@ -101,7 +101,7 @@ export function CtxPreview({ filter }: { filter: CtxFilter | null }) {
       ) : load.err ? (
         <p className="text-xs text-destructive">{load.err}</p>
       ) : !load.msgs ? (
-        <p className="text-xs text-muted-foreground">{TXT_LOADING}</p>
+        <KitLoading />
       ) : rows.length ? (
         <ItemGroup className="-mx-2 min-h-0 overflow-y-auto">
           {rows.map((r) => (

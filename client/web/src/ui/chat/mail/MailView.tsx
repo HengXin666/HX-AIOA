@@ -9,15 +9,16 @@ import { toast } from "sonner";
 import type { Layout } from "../../../app/hooks";
 import { nav } from "../../../app/router";
 import { chats, type Message } from "../../../core/chats";
-import { TXT_LOAD_MORE, TXT_LOADING } from "../../../core/constants";
+import { TXT_LOAD_MORE } from "../../../core/constants";
 import { link } from "../../../core/link";
 import { mailFacets, mailForward, mailList, mailRemove, mailUnread, markAllMailSeen, markMailSeen, markMailUnseen } from "../../../core/mail";
 import { shortTime } from "../../ChatList";
-import { EmptyState, PageHeader } from "../../kit/Panes";
+import { PageHeader } from "../../kit/Panes";
 import { MailAvatar } from "./MailAvatar";
 import { MailDetail, PickChat } from "./MailDetail";
 import { LatestOtp, otpOf } from "./LatestOtp";
 import { ALL_ICON, categoryIcon, dayLabel, KIND_MARK, VENDORS_ICON } from "./mail-ui";
+import { KitLoading, KitQuiet } from "../../kit";
 
 const SEARCH_DELAY_MS = 300;
 const NO_FACETS: MailFacets = { vendors: [], accounts: [], categories: [] };
@@ -153,7 +154,7 @@ export default function MailView({ channel, layout }: { channel: string; layout:
         <LatestOtp latest={otp} />
         <ul className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
           {error && <li className="p-3 text-sm text-destructive">{error}</li>}
-          {!items && !error && <li className="p-6 text-center text-sm text-muted-foreground">{TXT_LOADING}</li>}
+          {!items && !error && <li><KitLoading /></li>}
           {items?.length === 0 && <li className="p-6 text-center text-sm text-muted-foreground">没有邮件</li>}
           {items?.map((m, i) => {
             const day = dayLabel(m.ts);
@@ -225,7 +226,7 @@ export default function MailView({ channel, layout }: { channel: string; layout:
             <MailDetail m={open} />
           </div>
         ) : (
-          <EmptyState>选一封邮件</EmptyState>
+          <KitQuiet>选一封邮件</KitQuiet>
         )}</div>
       {dialogs}
     </div>

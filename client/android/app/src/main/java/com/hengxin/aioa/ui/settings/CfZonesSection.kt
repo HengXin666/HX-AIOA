@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.KitLoading
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -129,7 +130,7 @@ fun CfZonesSection() {
     val b = body
     when {
         error.isNotEmpty() -> SettingsGroup { NoteRow(error, c.danger) }
-        b == null -> SettingsGroup { NoteRow("加载中...") }
+        b == null -> SettingsGroup { KitLoading(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), rows = 1) }
         !b.optBoolean("configured") -> Unit
         else -> {
             val zones = b.optJSONArray("zones").objs().map(::zone)

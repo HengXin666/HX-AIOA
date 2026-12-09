@@ -1062,16 +1062,76 @@
                     "items": [
                       {
                         "label": "用在",
-                        "value": "卡片内空态: 一句话加图标"
+                        "value": "空态: 图标 + 一句话说清为什么空, 可带次行说明与一个动作 (三态之一, patterns/states.md)"
                       },
                       {
                         "label": "别这样",
-                        "value": "灰色 text 当空态",
+                        "value": "灰色 text 当空态; 空白; 写 暂无数据 不说为什么",
                         "tone": "warning"
                       },
                       {
                         "label": "节点",
                         "value": "插件里写 { t: \"empty\" }"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
+                "title": "KitLoading",
+                "nodes": [
+                  {
+                    "t": "text",
+                    "text": "宿主外框用, 插件界面里碰不到: 挂到 app.page 时宿主自动套上, 这一页本身就是 (读取中的骨架行, 宿主在取界面时画)",
+                    "tone": "muted",
+                    "size": "s"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "加载: 与内容同形的骨架行, 不留白 (#537)"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "空白, 一行 加载中 文字, 整页转圈",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "只给宿主用"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
+                "title": "KitError",
+                "nodes": [
+                  {
+                    "t": "text",
+                    "text": "宿主外框用, 插件界面里碰不到: 挂到 app.page 时宿主自动套上, 这一页本身就是 (界面没取到时的原因与重试)",
+                    "tone": "muted",
+                    "size": "s"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "读取失败: 红色图标, 标题, 原因原样, 重试"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "红色 text, 只弹 toast, 失败后留白或当空态显示",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "只给宿主用"
                       }
                     ]
                   }
@@ -1380,7 +1440,7 @@
                 ]
               }
             ],
-            "badge": "21"
+            "badge": "23"
           },
           {
             "id": "slots",

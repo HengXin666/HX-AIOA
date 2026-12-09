@@ -105,7 +105,7 @@ fun TodoBoard(spaces: SpacesState, channel: String?, onJump: (String, Long) -> U
             // 共享 (#204): 只在整页看板 (全部群) 出现
             if (channel == null) SharedStrip()
             PullToRefreshBox(refreshing, { refreshing = true; spaces.syncTodos(channel ?: rows?.firstOrNull()?.channel ?: DEFAULT_TODO_GROUP) { refreshing = false } }, Modifier.fillMaxSize()) {
-                if (rows == null) return@PullToRefreshBox Empty("加载中...", loading = true)
+                if (rows == null) return@PullToRefreshBox Empty("", loading = true)
                 val pick = { r: TodoRow -> picked = r.channel to r.id }
                 val tick = { r: TodoRow -> spaces.setTodo(r.channel, r, !r.finished) }
                 if (axis == TodoAxis.STATE && rows.isNotEmpty()) return@PullToRefreshBox CompositionLocalProvider(LocalNow provides now) {

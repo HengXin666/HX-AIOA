@@ -5,13 +5,12 @@ import { ChevronRight, Ellipsis, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useChats } from "../app/hooks";
 import { chats, titleOf } from "../core/chats";
-import { TXT_LOADING } from "../core/constants";
 import { AddMenu } from "./chat/connect/AddMenu";
 import { FileList, FILES_EMPTY, useGroupFiles } from "./chat/info/files";
 import { MemberList, useMembers } from "./chat/info/members";
 import { canEditProfile, INFO_DM_TITLE, INFO_ROOT_TITLE, MORE_LABEL, RAIL_FILES, RAIL_MEMBERS, railSlots, type InfoPage, type InfoWho, type RailSlot } from "./chat/info/model";
 import { openInfo, useInfoWho } from "./chat/info/who";
-import { KitAvatar } from "./kit";
+import { KitAvatar, KitLoading } from "./kit";
 
 // 右栏 (#412, 对标企业微信): 只放成员用得到的群信息 (成员, 群公告, 群文件), 设置都在页头 "更多" 进的群信息页; 段落按 model.ts 的 railSlots 登记
 const railTitle = (who: InfoWho | null) => (who?.dm ? INFO_DM_TITLE : INFO_ROOT_TITLE);
@@ -152,7 +151,7 @@ function Rail({ channel }: { channel: string }) {
   useChats();
   const who = useInfoWho(channel);
   const meta = chats.meta(channel);
-  if (!meta || !who) return <p className="p-4 text-sm text-muted-foreground">{TXT_LOADING}</p>;
+  if (!meta || !who) return <KitLoading />;
   const slot: Record<RailSlot, ReactNode> = {
     peer: <Peer key="peer" channel={channel} />,
     members: <Members key={`members-${channel}`} channel={channel} total={meta.members ?? 0} who={who} />,

@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.KitError
+import com.hengxin.aioa.kit.KitLoading
 import com.hengxin.aioa.kit.BigReadout
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.MetaRow
@@ -75,7 +77,7 @@ fun StoragePage(owner: Boolean, onBack: (() -> Unit)?) {
             val usage = rememberCached("files:usage", FILES_API, reload = reload)
             val body = usage.body
             if (body == null) {
-                SettingsGroup { NoteRow(usage.error.ifEmpty { "加载中..." }) }
+                SettingsGroup { if (usage.error.isEmpty()) KitLoading(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), rows = 1) else KitError(usage.error, Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) }
             } else {
                 UsageGroup(body)
                 RouteGroup(body) { patch ->

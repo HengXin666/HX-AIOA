@@ -3,7 +3,7 @@ import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { FolderTree, MessagesSquare, Settings2, TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import { findProject, useProjects } from "../../core/projects";
-import { KitNotice, KitQuiet } from "../kit";
+import { KitLoading, KitNotice, KitQuiet } from "../kit";
 import { ACCESS_CHOICES, domainCounts, PROJECT_ROLES, projectDomains, workspaceName } from "./admin-model";
 import { addDomain, addProjectMember, deleteDomain, deleteProject, patchProject, projectMembers, removeProjectMember, renameDomain, setProjectRole } from "./api";
 import { MemberGroup, type MemberApi } from "./ProjectMembers";
@@ -20,7 +20,7 @@ type Ask = { kind: "rename"; domain: Domain } | { kind: "drop"; domain: Domain }
 export default function ProjectSettings({ id }: { id: string }) {
   const { view, loaded } = useProjects();
   const p = findProject(view, id);
-  if (!p) return <KitQuiet icon={<FolderTree />}>{loaded ? "项目不存在或看不到" : "加载中"}</KitQuiet>;
+  if (!p) return loaded ? <KitQuiet icon={<FolderTree />}>项目不存在或看不到</KitQuiet> : <KitLoading />;
   if (!p.manage || p.builtin) return <KitNotice tone="muted">只有能管理这个项目的人能改设置</KitNotice>;
   return <Settings key={p.id} p={p} wsName={workspaceName(view, p.workspace)} />;
 }

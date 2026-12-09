@@ -7,6 +7,7 @@ import { useTodoDetail, useTodos } from "./actions";
 import { areasOf, areaOf } from "./model";
 import { TodoLine, useNow } from "./TodoLine";
 import { finished, forest, TodoIndex, uid } from "./tree";
+import { KitLoading, KitQuiet } from "../kit";
 
 const DEFAULT_LIMIT = 8;
 const ALL = "";
@@ -41,7 +42,7 @@ export function TodoCompact({ limit = DEFAULT_LIMIT, board }: { limit?: number; 
       {nodes.map((n) => (
         <TodoLine key={uid(n.t)} n={n} open={open} opts={{ showGroup: true }} now={now} />
       ))}
-      {!nodes.length && <p className="py-3 text-xs text-muted-foreground">{todos.loaded ? "没有未完成的待办" : "加载中"}</p>}
+      {!nodes.length && (todos.loaded ? <KitQuiet>没有未完成的待办</KitQuiet> : <KitLoading rows={2} />)}
       <Button asChild size="xs" variant="ghost" className="self-start">
         <a href={board}>
           打开看板 ({live.length})

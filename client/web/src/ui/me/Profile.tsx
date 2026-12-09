@@ -5,9 +5,10 @@ import { useEffect, useState } from "react";
 import { useUser } from "../../app/hooks";
 import { link } from "../../app/router";
 import { loadProfile } from "../../core/account";
-import { LOCALE, TXT_LOADING } from "../../core/constants";
+import { LOCALE } from "../../core/constants";
 import { PersonAvatar } from "../people/PersonAvatar";
 import { errText, Group, Row } from "./parts";
+import { KitLoading } from "../kit";
 
 const ROLE: Record<string, string> = { owner: "主人", admin: "管理员", member: "成员" };
 
@@ -23,7 +24,7 @@ export default function Profile({ arg }: { owner: boolean; arg?: string }) {
     if (id) void loadProfile(id).then(setP, (e) => setErr(errText(e)));
   }, [id]);
   if (err) return <p className="text-sm text-destructive">{err}</p>;
-  if (!p) return <p className="text-sm text-muted-foreground">{TXT_LOADING}</p>;
+  if (!p) return <KitLoading />;
   const gh = p.github;
   return (
     <>

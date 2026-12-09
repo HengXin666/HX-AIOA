@@ -9,7 +9,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { addStep, addTrigger, CHECK_DEBOUNCE_MS, editable, newDefText, type WfCheck, type WfSave, type WfSource } from "../../../../agentgui/workflow-edit";
 import { DefPreview } from "./DefPreview";
-import { WF_DIR_HINT, WfError } from "./WorkflowParts";
+import { WF_DIR_HINT } from "./WorkflowParts";
+import { KitError } from "../../../kit";
 
 type Call = <T>(m: string, p?: object) => Promise<T>;
 const EDITOR_MIN_LINES = 18;
@@ -84,7 +85,7 @@ export function DefEditor({ file, call, onSaved, onDeleted, onClose }: { file?: 
   };
   const form = (next: string | null) => next !== null && setText(next);
 
-  if (loadErr) return <WfError title="打不开这个定义" err={loadErr} onRetry={load} />;
+  if (loadErr) return <KitError size="page" title="打不开这个定义" reason={loadErr} onRetry={load} />;
   if (base === null) return <EditorSkeleton />;
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 p-4">

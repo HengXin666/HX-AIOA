@@ -29,7 +29,9 @@
 | `KitRow` | `list` | 列表行: 名称, 次行, 右侧当前值与变化, 标签; 走势, 链接, 开关, 操作都在点开后 | 行里常驻按钮与长说明 |
 | `KitTree` | `tree` | 分组树: 组头也是一行, 汇总放次行 | 用 section 嵌 section 假装树 |
 | `KitNotice` | `banner` | 提示条: 出错, 需要登录, 额度用完 | 红色 text 当提示 |
-| `KitQuiet` | `empty` | 卡片内空态: 一句话加图标 | 灰色 text 当空态 |
+| `KitQuiet` | `empty` | 空态: 图标 + 一句话说清为什么空, 可带次行说明与一个动作 (三态之一, patterns/states.md) | 灰色 text 当空态; 空白; 写 暂无数据 不说为什么 |
+| `KitLoading` | 宿主外框 | 加载: 与内容同形的骨架行, 不留白 (#537) | 空白, 一行 加载中 文字, 整页转圈 |
+| `KitError` | 宿主外框 | 读取失败: 红色图标, 标题, 原因原样, 重试 | 红色 text, 只弹 toast, 失败后留白或当空态显示 |
 | `KitSteps` | `progress` | 第 i / n 项的进度 | 文字写百分比 |
 | `KitActions` | `actions` | 一排按钮, 主次与危险由 tone 定, 危险操作带确认 | 每行都放一排按钮 |
 | `KitForm` | `form` | 表单: 字段包在 Field 里, 底部动作 | 自己拼输入框与提交键 |

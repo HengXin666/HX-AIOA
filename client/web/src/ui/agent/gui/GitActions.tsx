@@ -12,6 +12,7 @@ import { GIT_NET_TIMEOUT_MS, TXT_NEED_GIT_WRITE, TXT_NO_REMOTE } from "../../../
 import { prDraft } from "../../../agentgui/changes";
 import { useConn } from "../../../agentgui/hooks";
 import { useGui } from "./ctx";
+import { KitLoading } from "../../kit";
 
 type Props = { host: string; sid: string; branch?: string; adds?: number; dels?: number; narrow: boolean; terminal: boolean; onTerminal: () => void };
 type Dlg = null | "commit" | "pr" | "branch";
@@ -182,7 +183,7 @@ export function GitActions({ host, sid, branch, adds = 0, dels = 0, narrow, term
                   <span className="truncate">{b.name}</span>
                 </DropdownMenuItem>
               ))}
-              {!brs && <p className="px-2 py-1.5 text-xs text-muted-foreground">读取中</p>}
+              {!brs && <KitLoading rows={2} />}
             </DropdownMenuSubContent>
           </DropdownMenuSub>
           {item("在编辑器打开", <Code2 />, "", () => void run("打开编辑器", () => hx<{ editor: string }>("editor/open"), (r) => `已在主机上用 ${r.editor} 打开`).catch(() => undefined))}

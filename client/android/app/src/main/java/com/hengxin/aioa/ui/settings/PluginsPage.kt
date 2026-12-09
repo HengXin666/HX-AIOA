@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.KitLoading
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -109,7 +110,7 @@ fun PluginsPage(onBack: (() -> Unit)?, send: PluginSend = { _, _ -> false }, vie
         error?.let { SettingsGroup { NoteRow(it, c.danger) } }
         val items = market?.items
         when {
-            items == null && error == null -> Paragraph("加载中...", c.textSecondary, BODY_SP)
+            items == null && error == null -> KitLoading()
             items.isNullOrEmpty() -> if (error == null) Paragraph("市场里还没有插件", c.textSecondary, BODY_SP)
             else -> {
                 MarketFilters(filter, market?.admin == true) { filter = it }
