@@ -1,10 +1,9 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.KitChips
 import com.hengxin.aioa.kit.AnimatedItems
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -98,11 +97,9 @@ fun OverviewPage(chat: ChatModel, openGithub: () -> Unit, open: (Tab) -> Unit) {
 
 @Composable
 private fun BoardChips(chat: ChatModel, spaces: List<com.hengxin.aioa.kit.Space>, board: String, modifier: Modifier = Modifier) {
-    Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        BOARDS.forEach { (id, label) -> Chip(label, board == id) { chat.spaces.board = id } }
-        if (com.hengxin.aioa.ui.drive.DriveGate.on == true) Chip("网盘", board == BOARD_DRIVE) { chat.spaces.board = BOARD_DRIVE }
-        spaces.forEach { s -> Chip(s.title, board == s.id) { chat.spaces.board = s.id } }
-    }
+    val drive = if (com.hengxin.aioa.ui.drive.DriveGate.on == true) listOf(BOARD_DRIVE to "网盘") else emptyList()
+    val items = BOARDS + drive + spaces.map { it.id to it.title }
+    KitChips(items, { board == it.first }, { it.second }, { chat.spaces.board = it.first }, modifier)
 }
 
 private fun findEvent(feed: FeedState, id: String): Envelope? = feed.layers.values.flatten().firstOrNull { it.ev.id == id }?.ev

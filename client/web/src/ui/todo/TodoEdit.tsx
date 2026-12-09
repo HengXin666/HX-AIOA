@@ -1,5 +1,5 @@
 import { Label } from "@hx/ui/ui/label";
-import type { TodoEveryUnit, TodoPriority, TodoState } from "@hx-aioa/protocol";
+import type { TodoPriority, TodoState } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { Field } from "@hx/ui/ui/field";
@@ -127,11 +127,12 @@ export function TodoEdit({ draft, fresh, areas, onClose }: { draft: TodoDraft; f
                       set("every", { unit: d.every?.unit ?? "day", n, tz: localTz() });
                     }}
                   />
-                  {EVERY_UNITS.map(([u, label]) => (
-                    <Button key={u} size="xs" variant={d.every?.unit === u ? "secondary" : "ghost"} onClick={() => set("every", { unit: u as TodoEveryUnit, n: d.every?.n ?? 1, tz: localTz(), ...(d.every?.day && (u === "month" || u === "year") ? { day: d.every.day } : {}) })}>
-                      {label}
-                    </Button>
-                  ))}
+                  <KitSegment
+                    label="周期单位"
+                    value={d.every?.unit ?? null}
+                    options={EVERY_UNITS.map(([u, label]) => ({ value: u, label }))}
+                    onChange={(u) => set("every", { unit: u, n: d.every?.n ?? 1, tz: localTz(), ...(d.every?.day && (u === "month" || u === "year") ? { day: d.every.day } : {}) })}
+                  />
                 </div>
               </Field>
             </>

@@ -44,7 +44,9 @@
 - [x] 安卓 `LiuliSeg` 2 处, 待办 `Segments` (kit Tabs 当选值) 2 处, 看板维度 Tabs, Chip 拼的互斥选项 12 处 → `KitSegment`; 删 `LiuliSeg` 与 `Segments`
 - [x] 安卓 Chip 拼的筛选 9 处 → `KitChips` (存储 OptionRow, 共享资源, 插件市场 x4 (平台与特性拆成两排), 信息流, GitHub 热力年份); 删 `ChipLine` `FilterChip`
 - [x] 安卓 `PeoplePicker` → `KitPeoplePicker`
-- [ ] Web: `me/Sources.tsx` 选数据源类型, `todo/TodoEdit.tsx` 周期单位 (与次数输入框连在一起), `chat/connect/AgentConnect.tsx` 本地 / 云 大卡片, Agent 设置里的 `RadioGroupCard` x3
-- [ ] 安卓: 总览看板切换, Docker 主机, CaHxoa 连接, 云 Agent 网关, 资源站分段跳转, 邮件筛选 (带 "按厂商"), 壁纸压暗 / 模糊, 会话标签条 (LazyRow), 仓库页签, home 库选择, 待办编辑 (分区 / 提醒 / 周期); 设置里的 `ChoiceRow` 单选行 → `MenuRow` + `CheckItem`
+- [x] Web 按钮换颜色的最后 3 处: `me/Sources.tsx` 选数据源类型 → `KitChips`, `todo/TodoEdit.tsx` 周期单位 → `KitSegment` (仍与次数输入框同一行), `chat/connect/AgentConnect.tsx` 本地 / 云 → `KitSegment fill` (带图标)
+- [ ] Web: Agent 设置里的 `RadioGroupCard` x3 (带说明的单选卡, 守卫没拦, 不在存量清单里)
+- [x] 安卓 forEach 拼 Chip 的最后 11 个文件: 总览看板切换, Docker 主机, CaHxoa 连接, 云 Agent 网关, 资源站分段跳转, 邮件筛选 ("按厂商" 作为最后一项), 会话标签条 ("未读" 作为最后一项), 仓库页签, home 库选择 ("新建 home 库" 改成按钮), 待办编辑分区 ("自定义" 作为最后一项) 与提醒 → `KitChips`; 壁纸压暗 / 模糊, 待办重复 → `KitSegment`
+- [ ] 安卓: 设置里的 `ChoiceRow` 单选行 → `MenuRow` + `CheckItem` (守卫没拦)
 - [ ] 日期时间: 两端都做 `KitDateTime` 后迁走待办截止
-- 存量清单在 `tools/check-kit.ts` 的 `PICKER_LEGACY` (注释 `迁移中 #535`), 只减不增; 迁完一处从清单删一行。
+- `tools/check-kit.ts` 的 `PICKER_LEGACY` 已清空: 新出现的 ToggleGroup / ChipGroup, 按钮换颜色, forEach 拼 Chip 一律报错。

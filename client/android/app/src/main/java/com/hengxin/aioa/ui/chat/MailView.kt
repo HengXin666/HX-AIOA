@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.KitChips
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -8,7 +9,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -32,7 +31,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.LocalLiuli
@@ -111,15 +109,26 @@ private fun SearchPill(s: MailState) {
 
 @Composable
 private fun FilterChips(s: MailState) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = MAIL_PAD.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val counts = s.facets.categories
-        Chip(withCount("全部", s.total.takeIf { it > 0 }), s.category == null && s.vendor == null && !s.vendors) { s.category = null; s.vendor = null; s.vendors = false }
-        counts.forEach { f -> Chip(withCount(f.key, f.count), s.category == f.key) { s.category = if (s.category == f.key) null else f.key; s.vendors = false } }
-        val v = s.vendor
-        // 选中的厂商再点一下取消
-        if (v != null) Chip(v, true) { s.vendor = null }
-        else Chip("按厂商", s.vendors) { s.vendors = !s.vendors }
-    }
+    val counts = s.facets.categories
+    val v = s.vendor
+    // 类别后面跟一个 "按厂商"; 选中的厂商再点一下取消
+    KitChips(
+        counts.map { it.key } + VENDOR_CHIP,
+        { if (it == VENDOR_CHIP) v != null || s.vendors else s.category == it },
+        { if (it == VENDOR_CHIP) v ?: "按厂商" else it },
+        { k ->
+            if (k != VENDOR_CHIP) { s.category = if (s.category == k) null else k; s.vendors = false }
+            else if (v != null) s.vendor = null
+            else s.vendors = !s.vendors
+        },
+        Modifier.fillMaxWidth().padding(horizontal = MAIL_PAD.dp, vertical = 8.dp),
+        all = withCount("全部", s.total.takeIf { it > 0 }),
+        allOn = s.category == null && s.vendor == null && !s.vendors,
+        onAll = { s.category = null; s.vendor = null; s.vendors = false },
+        count = { k -> counts.firstOrNull { it.key == k }?.count },
+    )
 }
+
+private const val VENDOR_CHIP = "\u0000vendor"
 
 private fun withCount(label: String, n: Int?) = if (n == null) label else "$label $n"

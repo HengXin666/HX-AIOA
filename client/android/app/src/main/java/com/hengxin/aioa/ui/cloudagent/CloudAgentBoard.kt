@@ -1,11 +1,11 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.kit.KitChips
 import com.hengxin.aioa.kit.CardState
 import com.hengxin.aioa.kit.StateBody
 import com.hengxin.aioa.kit.TopBarRound
 import android.content.Context
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,7 +38,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.flow.MutableSharedFlow
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
@@ -268,10 +267,8 @@ fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {
                 }
                 else -> {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (gws!!.size > 1) gws!!.forEach { g -> Chip(g.name, g.id == gw) { pickGw(g.id); pick(null) } }
-                            else Text(current?.name.orEmpty(), c.textSecondary, 13)
-                        }
+                        if (gws!!.size > 1) KitChips(gws!!, { it.id == gw }, { it.name }, { g -> pickGw(g.id); pick(null) }, Modifier.weight(1f))
+                        else Text(current?.name.orEmpty(), c.textSecondary, 13, Modifier.weight(1f))
                         TopBarRound("refresh-cw", false) { scope.launch { loadGws(); loadList(); loadRuns() } }
                         HxButton("管理接入", { manage = true }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm, icon = "settings")
                     }

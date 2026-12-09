@@ -1,11 +1,10 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.KitChips
 import com.hengxin.aioa.kit.AnimatedItems
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -19,7 +18,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CardState
-import com.hengxin.aioa.kit.Chip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.text.font.FontWeight
@@ -59,9 +57,7 @@ fun GithubRepoPage(state: GithubState, repo: String, onBack: () -> Unit) {
                 CiRateCard(runs.map { it.status }, "最近 ${runs.size} 次", last?.let { metaOf("最新 ${it.workflow.ifEmpty { LABEL_CI }}", it.branch, ago(it.at)) }.orEmpty()) { tab = RepoTab.CI }
             }
             RepoTrendCard(repo, reload)
-            Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RepoTab.entries.forEach { t -> Chip(t.label + count(detail, t, open), tab == t) { tab = t } }
-            }
+            KitChips(RepoTab.entries, { tab == it }, { it.label + count(detail, it, open) }, { tab = it }, Modifier.padding(top = 8.dp))
             val error = state.detailErrors[repo]
             if (tab == RepoTab.HISTORY) HistoryTab(state.history, repo) { openUrl(context, it) }
             else {

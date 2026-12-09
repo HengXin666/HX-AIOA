@@ -1,10 +1,13 @@
 package com.hengxin.aioa.ui.hxoa
 
+import com.hengxin.aioa.kit.HxButtonSize
+import com.hengxin.aioa.kit.HxButtonVariant
+import com.hengxin.aioa.kit.HxButton
+import com.hengxin.aioa.kit.KitChips
 import com.hengxin.aioa.kit.kitToast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,7 +16,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.KitRow
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -53,11 +55,8 @@ internal fun HomePickRow(api: HxoaApi, conn: String, ws: HxoaWs, all: List<HxoaW
     }
     val current = all.firstOrNull { it.id == ws.home }?.name
     val chips: @Composable ColumnScope.() -> Unit = {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Chip("不关联", ws.home == null) { pick("") }
-            h.choices.forEach { w -> Chip(w.name, w.id == ws.home) { pick(w.id) } }
-            if (ws.home == null) Chip("+ 新建 home 库", false) { open = false; making = true }
-        }
+        KitChips(h.choices, { it.id == ws.home }, { it.name }, { pick(it.id) }, all = "不关联", allOn = ws.home == null, onAll = { pick("") })
+        if (ws.home == null) HxButton("新建 home 库", { open = false; making = true }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm, icon = "plus")
     }
     KitRow("关联 home 库", current ?: "不关联; 关联后连接提示同时带上 home 库登录", status = if (current != null) "已关联" else "", subLines = 2,
         onClick = { if (!busy) open = !open }, below = if (open) chips else null)

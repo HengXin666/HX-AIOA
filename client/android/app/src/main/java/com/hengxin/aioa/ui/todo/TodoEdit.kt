@@ -2,6 +2,7 @@
 
 package com.hengxin.aioa.ui.todo
 
+import com.hengxin.aioa.kit.KitChips
 import com.hengxin.aioa.kit.KitNotice
 import com.hengxin.aioa.kit.KitSegment
 import com.hengxin.aioa.kit.KitTone
@@ -69,6 +70,7 @@ import androidx.compose.material3.Text as M3Text
 
 private val PRIO_CHOICES = listOf(1 to "P1 紧急", 2 to "P2 普通", 3 to "P3 以后")
 private val CHIP = CircleShape
+private const val CUSTOM_AREA = "\u0000custom"
 private val REMINDS = listOf(null to "不提醒", 0 to "到点", 5 to "5 分钟", 15 to "15 分钟", 30 to "30 分钟", 60 to "1 小时", 1440 to "1 天")
 private const val DEFAULT_REMIND = 15
 private const val MAX_EVERY = 365
@@ -95,10 +97,14 @@ fun TodoEdit(start: TodoRow, areas: List<String>, fresh: Boolean, close: () -> U
             Field(r.title, { r = r.copy(title = it.take(TITLE_MAX)) }, Modifier.fillMaxWidth(), label = "要做什么")
             Field(r.note.orEmpty(), { r = r.copy(note = it.take(NOTE_MAX).ifEmpty { null }) }, Modifier.fillMaxWidth(), label = "说明 (可选)", singleLine = false, minLines = 2, maxLines = 5)
             Label("分区")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                (areas + listOfNotNull(r.area)).distinct().forEach { a -> Chip(a, r.area == a) { r = r.copy(area = if (r.area == a) null else a) } }
-                Chip("自定义", customArea != null, "plus") { customArea = customArea?.let { null } ?: "" }
-            }
+            // 分区后面跟一个 "自定义" 开关; 再点已选的分区取消
+            KitChips(
+                (areas + listOfNotNull(r.area)).distinct() + CUSTOM_AREA,
+                { if (it == CUSTOM_AREA) customArea != null else r.area == it },
+                { if (it == CUSTOM_AREA) "自定义" else it },
+                { a -> if (a == CUSTOM_AREA) customArea = customArea?.let { null } ?: "" else r = r.copy(area = if (r.area == a) null else a) },
+                icon = { if (it == CUSTOM_AREA) "plus" else null },
+            )
             customArea?.let { text ->
                 Field(text, { customArea = it.take(AREA_MAX); r = r.copy(area = it.trim().take(AREA_MAX).ifEmpty { null }) }, Modifier.fillMaxWidth(), placeholder = "分区名, 如 家里 / 健身")
             }
@@ -117,18 +123,13 @@ fun TodoEdit(start: TodoRow, areas: List<String>, fresh: Boolean, close: () -> U
             r.due?.let { due -> Paragraph(countdown(due).first, c.textSecondary, 12) }
             if (r.due != null) {
                 Label("提醒")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    REMINDS.forEach { (m, l) -> Chip(l, r.remind == m) { r = r.copy(remind = m, alarm = r.alarm && m != null) } }
-                }
+                KitChips(REMINDS, { r.remind == it.first }, { it.second }, { (m, _) -> r = r.copy(remind = m, alarm = r.alarm && m != null) })
                 if (r.remind != null) {
                     Toggle("闹钟响铃", "到点像闹钟一样持续响, 直到点停止; 关掉则是普通通知", r.alarm) { r = r.copy(alarm = it) }
                     Permissions(r.alarm)
                 }
                 Label("重复")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Chip("不重复", r.everyUnit == null) { r = r.copy(everyUnit = null) }
-                    EVERY_UNITS.forEach { (u, l) -> Chip("按${l.removePrefix("个")}", r.everyUnit == u) { r = r.copy(everyUnit = u) } }
-                }
+                KitSegment(listOf<String?>(null) + EVERY_UNITS.map { it.first }, r.everyUnit, { u -> EVERY_UNITS.firstOrNull { it.first == u }?.let { "按${it.second.removePrefix("个")}" } ?: "不重复" }, { r = r.copy(everyUnit = it) })
                 r.everyUnit?.let {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Paragraph(everyText(it, r.everyN).orEmpty(), c.text, 14, modifier = Modifier.weight(1f))

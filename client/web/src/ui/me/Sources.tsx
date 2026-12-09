@@ -20,7 +20,7 @@ import { api } from "../../core/auth";
 import { LOCALE } from "../../core/constants";
 import { shortTime } from "../ChatList";
 import { errText, Group } from "./parts";
-import { KitLoading, KitConfirm } from "../kit";
+import { KitLoading, KitConfirm, KitChips } from "../kit";
 
 const KIND = { push: "推送", interactive: "交互 Agent", probe: "探针", other: "其他" } as const;
 const copy = (t: string) => void kitCopy(t);
@@ -140,13 +140,16 @@ function Add({ onCancel, onCreated }: { onCancel: () => void; onCreated: (s: Sou
   };
   return (
     <Group title="添加数据源">
-      <div className="flex flex-wrap gap-2">
-        {types.map((t) => (
-          <Button key={t.type} size="sm" variant={type?.type === t.type ? "secondary" : "outline"} onClick={() => pick(t)}>
-            {t.name}
-          </Button>
-        ))}
-      </div>
+      <KitChips
+        label="数据源类型"
+        options={types.map((t) => ({ value: t.type, label: t.name }))}
+        value={type?.type ?? null}
+        onChange={(v) => {
+          const t = types.find((x) => x.type === v);
+          if (t) pick(t);
+          else setType(null);
+        }}
+      />
       {type && (
         <>
           <Field label="名字">
