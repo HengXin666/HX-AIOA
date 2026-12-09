@@ -7,8 +7,8 @@ import { toast } from "sonner";
 import { LOCALE } from "../../../core/constants";
 import { dropImport, listSources, refreshSources, removeSource } from "../../../core/plugin-sources";
 import { setSourceTrust } from "../../../core/plugins";
-import { KitConfirm, KitQuiet } from "../../kit";
-import { MenuRow, MoreMenu, PageError, SettingRow, SettingsGroup, errText } from "../../project/parts";
+import { KitQuiet, KitRow, KitConfirm } from "../../kit";
+import { MenuRow, MoreMenu, PageError, SettingsGroup, errText } from "../../project/parts";
 import { AddSourceDialog, type AddKind } from "./AddSource";
 
 // 市场源 (#167, 对照安卓 MarketSourcesPage, 管理员): 官方源在最前; 组标题的加号开一个弹层, 菜单选加市场源或导入单个插件 (#118)
@@ -67,7 +67,7 @@ export function Sources({ onBack }: { onBack: () => void }) {
       <SettingsGroup title="市场源" icon={<Globe />} count={sources.length} add={{ label: "添加市场源或导入插件", onClick: () => setAdding("source") }}>
         {sources.map((s) => (
           <Fragment key={s.id}>
-            <SettingRow
+            <KitRow size="sm" lines={1}
               title={s.name}
               sub={<span className={s.error ? "text-destructive" : undefined}>{stateOf(s)}</span>}
               value={s.official ? <Badge variant="secondary">官方</Badge> : s.private ? <Badge variant="secondary">私有</Badge> : <span className="max-w-56 truncate text-xs text-muted-foreground">{s.link}</span>}
@@ -95,7 +95,7 @@ export function Sources({ onBack }: { onBack: () => void }) {
       <SettingsGroup title="本地导入" icon={<PackagePlus />} count={imports?.imports?.length ?? 0} add={{ label: "导入插件", onClick: () => setAdding("link") }}>
         {imports?.imports?.length ? (
           imports.imports.map((p) => (
-            <SettingRow
+            <KitRow size="sm" lines={1}
               key={p.id}
               title={p.name}
               sub={`${p.id} · ${time(p.at)} 导入${p.link ? ` · ${p.link}` : ""}`}

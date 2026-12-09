@@ -37,8 +37,8 @@ import com.hengxin.aioa.kit.KitQuiet
 import com.hengxin.aioa.kit.META_LEAD
 import com.hengxin.aioa.kit.brandOf
 import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.MetaGroup
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRowGroup
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.PAGE_MARGIN
 import com.hengxin.aioa.kit.PAGE_MAX
 import com.hengxin.aioa.kit.PageBar
@@ -142,9 +142,9 @@ fun ParticipantsPage(
 @Composable
 private fun ColumnScope.People(list: List<PersonEntry>, open: (String) -> Unit, invite: () -> Unit) {
     if (list.isEmpty()) return KitQuiet("还没有单聊的人", PAGE_EMPTY) { HxButton("邀请人", invite, variant = HxButtonVariant.Secondary, size = HxButtonSize.Sm) }
-    MetaGroup {
+    KitRowGroup {
         list.forEach { p ->
-            MetaRow(p.name, "单聊$SEP${ago(p.updated)}", lead = { p.peer?.let { PersonFace(it, p.name, META_LEAD, avatar = p.avatar) } ?: GroupAvatar(p.channel, null, META_LEAD) }, end = { MetaChevron() }, onClick = { open(p.channel) })
+            KitRow(p.name, "单聊$SEP${ago(p.updated)}", lead = { p.peer?.let { PersonFace(it, p.name, META_LEAD, avatar = p.avatar) } ?: GroupAvatar(p.channel, null, META_LEAD) }, end = { MetaChevron() }, onClick = { open(p.channel) })
         }
     }
 }
@@ -152,10 +152,10 @@ private fun ColumnScope.People(list: List<PersonEntry>, open: (String) -> Unit, 
 @Composable
 private fun ColumnScope.Agents(list: List<AgentEntry>, open: (String) -> Unit) {
     if (list.isEmpty()) return KitQuiet("还没有接入 Agent, 在群信息里点群成员的 + 接入", PAGE_EMPTY)
-    MetaGroup {
+    KitRowGroup {
         list.forEach { e ->
             val (state, tone) = agentState(e.agent)
-            MetaRow(
+            KitRow(
                 e.agent.name, agentMeta(e.agent), value = e.groupTitle, status = state, valueColor = Aioa.colors.textSecondary,
                 statusColor = toneColor(tone), lead = { AgentFace(e.agent.name, e.agent.keyId) }, onClick = { open(e.agent.keyId) },
             )
@@ -169,18 +169,18 @@ private fun AgentEntries(chat: ChatModel, onTasks: (() -> Unit)?, onCloud: (() -
     val cloud = onCloud?.takeIf { hasCloudSpace(chat.spaces.spaces) }
     if (onTasks == null && cloud == null) return
     val running = chat.feed.tasks.values.count { it.state == Constants.TASK_RUNNING }
-    MetaGroup {
-        onTasks?.let { MetaRow(TASKS_TITLE, if (running > 0) "$running 个运行中" else "任务, 定时与待回答", lead = { GlassGlyph("list-checks") }, end = { MetaChevron() }, onClick = it) }
-        cloud?.let { MetaRow(CLOUD_TITLE, "云端账号与对话", lead = { com.hengxin.aioa.kit.KitAvatar(CLOUD_TITLE, META_LEAD, com.hengxin.aioa.kit.Face.Other()) }, end = { MetaChevron() }, onClick = it) }
+    KitRowGroup {
+        onTasks?.let { KitRow(TASKS_TITLE, if (running > 0) "$running 个运行中" else "任务, 定时与待回答", lead = { GlassGlyph("list-checks") }, end = { MetaChevron() }, onClick = it) }
+        cloud?.let { KitRow(CLOUD_TITLE, "云端账号与对话", lead = { com.hengxin.aioa.kit.KitAvatar(CLOUD_TITLE, META_LEAD, com.hengxin.aioa.kit.Face.Other()) }, end = { MetaChevron() }, onClick = it) }
     }
 }
 
 @Composable
 private fun ColumnScope.Sources(list: List<SourceItem>, loaded: Boolean, typeName: (SourceItem) -> String?, open: (String) -> Unit, add: () -> Unit) {
     if (list.isEmpty()) return if (loaded) KitQuiet("总线还没有来源", PAGE_EMPTY) { HxButton("接入第一个来源", add, variant = HxButtonVariant.Secondary, size = HxButtonSize.Sm) } else KitLoading(PAGE_EMPTY)
-    MetaGroup {
+    KitRowGroup {
         list.forEach { s ->
-            MetaRow(s.name, sourceMeta(s, typeName(s)), lead = { GlassGlyph(s.icon ?: s.type) }, end = { MetaChevron() }, onClick = { open(s.id) })
+            KitRow(s.name, sourceMeta(s, typeName(s)), lead = { GlassGlyph(s.icon ?: s.type) }, end = { MetaChevron() }, onClick = { open(s.id) })
         }
     }
 }

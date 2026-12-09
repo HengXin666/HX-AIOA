@@ -65,7 +65,7 @@ private fun Mail(from: String, subject: String, preview: String, time: String, u
     }
 }
 
-/** 邮件详情: PageBar (偏好圆钮) + 主题 + 发件人 + 同主题几封 (MetaGroup, 当前铺浅底)。 */
+/** 邮件详情: PageBar (偏好圆钮) + 主题 + 发件人 + 同主题几封 (KitRowGroup, 当前铺浅底)。 */
 @Composable
 fun MailDetailShot() {
     val c = Aioa.colors
@@ -84,10 +84,10 @@ fun MailDetailShot() {
             Paragraph("CI 全部通过: 安卓构建 · 截图 · check:kit。等你审, 合入后会部署。", c.text, 15)
         }
         Text("同一主题 3 封", c.textSecondary, 12, Modifier.padding(start = 16.dp, top = 8.dp, bottom = 6.dp))
-        MetaGroup(Modifier.padding(horizontal = 16.dp)) {
-            MetaRow("GitHub", "CI 全部通过", status = "10:42", selected = true)
-            MetaRow("GitHub", "Codex 推了 2 个提交", status = "09:58")
-            MetaRow("GitHub", "PR 已创建", status = "09:30")
+        KitRowGroup(Modifier.padding(horizontal = 16.dp)) {
+            KitRow("GitHub", "CI 全部通过", status = "10:42", selected = true)
+            KitRow("GitHub", "Codex 推了 2 个提交", status = "09:58")
+            KitRow("GitHub", "PR 已创建", status = "09:30")
         }
     }
 }
@@ -99,7 +99,7 @@ fun CfUsageShot() {
     val p = chartPalette()
     LiuliPage { PageFrame("CF 额度", {}, gap = 16.dp) {
         val parts = listOf(TickPart(0.22f, c.accent, "hub"), TickPart(0.12f, c.success, "probe"), TickPart(0.07f, c.warning, "其他"))
-        MetaGroup {
+        KitRowGroup {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row { Text("Workers 请求", c.text, 15, Modifier.weight(1f)); Text("41%", c.text, 15, weight = FontWeight.Medium) }
                 TickMeter(parts, ticks = 40, height = 14.dp)
@@ -117,7 +117,7 @@ fun CfUsageShot() {
         DataCard("globe", "example.com", "18.4k", unit = "次", meta = "24 小时 · 每小时", delta = "缓存 42%", caption = "6.1 GB · 威胁 12", accent = p.teal, onClick = {}) {
             StackBars(REQ.zip(HIT) { v, h -> listOf(h, v - h) }, listOf(it, p.amber), legend = listOf("缓存", "回源"))
         }
-        MetaGroup {
+        KitRowGroup {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val st = listOf(TickPart(0.82f, c.success, "2xx"), TickPart(0.1f, c.accent, "3xx"), TickPart(0.06f, c.warning, "4xx"), TickPart(0.02f, c.danger, "5xx"))
                 TickMeter(st, ticks = 40, height = 14.dp)
@@ -134,7 +134,7 @@ fun DebugChartsShot() {
     val c = Aioa.colors
     val p = hxPalette()
     LiuliPage { PageFrame("连接与调试", {}, gap = 16.dp) {
-        MetaGroup {
+        KitRowGroup {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 BigReadout("请求", "214", unit = "次", note = "3 次失败")
                 Readouts(listOf(Readout("中位", "86 ms"), Readout("P95", "412 ms"), Readout("失败", "3")))
@@ -144,7 +144,7 @@ fun DebugChartsShot() {
                 RankBars(listOf(RankItem("/api/v1/feed", "88 次", 1f), RankItem("/api/v1/cf/usage", "31 次", 0.35f), RankItem("/api/v1/mail", "12 次", 0.14f)), p.chart1)
             }
         }
-        MetaGroup {
+        KitRowGroup {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 BigReadout("近 24 小时", "38", unit = "mAh", note = "约满电的 0.8%")
                 FocusBars(
@@ -153,7 +153,7 @@ fun DebugChartsShot() {
                 )
             }
         }
-        MetaGroup {
+        KitRowGroup {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 BigReadout("整机电量", "64", unit = "%", note = "亮屏中")
                 TrendChart(List(48) { i -> if (i < 20) 92f - i * 1.2f else if (i < 30) 68f + (i - 20) * 2.5f else 93f - (i - 30) * 1.6f }, p.chart2, lo = 0f, hi = 100f, height = 88.dp, unit = "%", ticks = listOf(ChartTick(0f, "02:10"), ChartTick(1f, "现在", now = true)))
@@ -162,7 +162,7 @@ fun DebugChartsShot() {
     } }
 }
 
-/** 搜索页: 返回方块 + 搜索井 + 分组结果 (MetaRow, 无分隔线)。 */
+/** 搜索页: 返回方块 + 搜索井 + 分组结果 (KitRow, 无分隔线)。 */
 @Composable
 fun HomeSearchShot() {
     val c = Aioa.colors
@@ -171,11 +171,11 @@ fun HomeSearchShot() {
             TopBarSquare("chevron-left", {}, Modifier.padding(top = 12.dp))
             Field("PR", {}, Modifier.weight(1f).padding(top = 12.dp), lead = { Icon("search", c.textSecondary, 17.dp) }, end = { Icon("x", c.textSecondary, 16.dp) })
         }
-        ShotSection("群与会话", 1) { MetaRow("运维群", "ops", lead = { PersonLead("运") }, end = { MetaChevron() }) }
+        ShotSection("群与会话", 1) { KitRow("运维群", "ops", lead = { PersonLead("运") }, end = { MetaChevron() }) }
         ShotSection("消息 · 本机缓存", 3) {
-            MetaRow("那个连接池的 PR 我晚上看", "运维群", status = "11-24 21:10", lead = { PersonLead("王") })
-            MetaRow("PR #412 好了, 你看下", "小王", status = "11-25 10:02", lead = { PersonLead("王") })
-            MetaRow("pr-412.diff", "运维群", status = "11-26 09:40", lead = { GlassGlyph("file", c.textSecondary) })
+            KitRow("那个连接池的 PR 我晚上看", "运维群", status = "11-24 21:10", lead = { PersonLead("王") })
+            KitRow("PR #412 好了, 你看下", "小王", status = "11-25 10:02", lead = { PersonLead("王") })
+            KitRow("pr-412.diff", "运维群", status = "11-26 09:40", lead = { GlassGlyph("file", c.textSecondary) })
         }
     }
 }

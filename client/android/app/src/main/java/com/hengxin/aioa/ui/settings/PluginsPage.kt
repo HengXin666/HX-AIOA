@@ -28,7 +28,8 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.KitChips
 import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.SoftTag
@@ -186,8 +187,8 @@ private fun PluginTile(p: PluginEntry, onClick: () -> Unit) {
     }
     val tags = (p.category + p.tags.take(MAX_ROW_TAGS).map { "#$it" }).joinToString("  ")
     val meta = (facetBits(facetsOf(p)) + listOfNotNull(p.sourceName?.let { "来自 $it" })).joinToString(" · ")
-    // 布局 v2 MetaRow: 元信息一行 (简介, 没有简介时是分类与标签, 再没有是分面摘要), 右侧版本与状态
-    MetaRow(
+    // 布局 v2 KitRow: 元信息一行 (简介, 没有简介时是分类与标签, 再没有是分面摘要), 右侧版本与状态
+    KitRow(
         p.name, p.summary.ifEmpty { tags }.ifEmpty { meta }, value = "v${p.installed?.version ?: p.version}", valueColor = c.textSecondary,
         status = state?.first.orEmpty(), statusColor = state?.second ?: c.textSecondary,
         lead = { PluginIcon(p.icon, p.iconUrl) }, end = { MetaChevron() }, onClick = onClick,

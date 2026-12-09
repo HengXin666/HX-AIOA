@@ -26,11 +26,14 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.R
 import com.hengxin.aioa.config.AppearancePrefs
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.AppearanceEditor
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.Text
 
 private const val ROW_SP = 15
+private val CHECK_DP = 18.dp
 private const val NAME_SP = 20
 private val ART_MAX = 320.dp
 
@@ -49,16 +52,7 @@ fun AppearancePage(prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit, 
 
 @Composable
 internal fun ChoiceRow(icon: String, title: String, selected: Boolean, onClick: () -> Unit) {
-    val c = Aioa.colors
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Icon(icon, c.text, 20.dp)
-        Box(Modifier.weight(1f)) { Text(title, c.text, ROW_SP) }
-        Box(Modifier.size(18.dp)) { if (selected) Icon(ICON_CHECK, c.text, 18.dp) }
-    }
+    KitRow(title, lead = { GlassGlyph(icon) }, end = { Box(Modifier.size(CHECK_DP)) { if (selected) Icon(ICON_CHECK, Aioa.colors.accent, CHECK_DP) } }, onClick = onClick)
 }
 
 /** 关于: App 图片, 名称与版本, 简介, 仓库地址。 */

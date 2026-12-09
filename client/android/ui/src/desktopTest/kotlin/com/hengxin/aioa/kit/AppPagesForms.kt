@@ -16,16 +16,16 @@ private const val INVITE_NOTE = "邀请码只能用一次。对方在 App 首次
 fun MembersInviteShot() = AdminFrame("成员与邀请") {
     AdminGroup("成员") {
         // 同 App ChatAvatar: 账号头像, 没传是吉祥物图, 圆形; 不画人形图标
-        MetaRow("恒心", "hx · 母号", lead = { KitAvatar("恒心", META_LEAD, Face.Person(samplePhoto(0))) }, status = "正常")
-        MetaRow("小雨", "xiaoyu · 成员", lead = { KitAvatar("小雨", META_LEAD, Face.Person(samplePhoto(4))) }, status = "停用", statusColor = Aioa.colors.danger)
-        MetaRow("阿杰", "ajie · 成员 · 待审批", lead = { KitAvatar("阿杰", META_LEAD, Face.Person(samplePhoto(5))) }, status = "通过审批", statusColor = Aioa.colors.accent)
+        KitRow("恒心", "hx · 母号", lead = { KitAvatar("恒心", META_LEAD, Face.Person(samplePhoto(0))) }, status = "正常")
+        KitRow("小雨", "xiaoyu · 成员", lead = { KitAvatar("小雨", META_LEAD, Face.Person(samplePhoto(4))) }, status = "停用", statusColor = Aioa.colors.danger)
+        KitRow("阿杰", "ajie · 成员 · 待审批", lead = { KitAvatar("阿杰", META_LEAD, Face.Person(samplePhoto(5))) }, status = "通过审批", statusColor = Aioa.colors.accent)
     }
     AdminGroup("邀请同学") {
-        MetaRow("身份", lead = { GlassGlyph("shield-check") }, status = "成员", end = { MetaChevron() })
-        MetaRow("注册后需要我审批", lead = { GlassGlyph("circle-check") }, end = { FlatSwitch(true) })
-        MetaRow("有效期", lead = { GlassGlyph("clock") }, status = ttlLabel(INVITE_TTL_DEFAULT), end = { MetaChevron() })
-        MetaRow("加入工作区", lead = { GlassGlyph("layers") }, status = "新手村 + HX-AIOA", end = { MetaChevron() })
-        MetaRow("生成邀请码", "生成后复制发给同学", lead = { GlassGlyph("key-round") }, end = { MetaChevron() })
+        KitRow("身份", lead = { GlassGlyph("shield-check") }, status = "成员", end = { MetaChevron() })
+        KitRow("注册后需要我审批", lead = { GlassGlyph("circle-check") }, end = { FlatSwitch(true) })
+        KitRow("有效期", lead = { GlassGlyph("clock") }, status = ttlLabel(INVITE_TTL_DEFAULT), end = { MetaChevron() })
+        KitRow("加入工作区", lead = { GlassGlyph("layers") }, status = "新手村 + HX-AIOA", end = { MetaChevron() })
+        KitRow("生成邀请码", "生成后复制发给同学", lead = { GlassGlyph("key-round") }, end = { MetaChevron() })
     }
     Paragraph(INVITE_NOTE, Aioa.colors.textSecondary, 12, modifier = Modifier.padding(horizontal = 16.dp))
 }
@@ -42,13 +42,13 @@ fun CtxRuleSheetShot() = ShotSheet({ CtxFilterShot() }) {
     val c = Aioa.colors
     SheetHeader("规则 1 · 打码")
     Column(Modifier.padding(horizontal = 14.dp).padding(bottom = 18.dp)) {
-        MetaRow("动作", status = "打码", end = { MetaChevron() })
-        MetaRow("消息类型", status = "文字", end = { MetaChevron() })
-        MetaRow("发送人", status = "账号 id, 空为任何人", statusColor = c.textTertiary, end = { MetaChevron() })
-        MetaRow("群", status = "群 id, 空为全部", statusColor = c.textTertiary, end = { MetaChevron() })
-        MetaRow("正文匹配", status = "正则, 空为不限", statusColor = c.textTertiary, end = { MetaChevron() })
-        MetaRow("要遮住的", status = "1\\d{10}", end = { MetaChevron() })
-        MetaRow("换成", status = "***", statusColor = c.textTertiary, end = { MetaChevron() })
-        MetaRow("删除这条规则", titleColor = c.danger, lead = { GlassGlyph("trash-2", c.danger) })
+        KitRow("动作", status = "打码", end = { MetaChevron() })
+        KitRow("消息类型", status = "文字", end = { MetaChevron() })
+        KitRow("发送人", status = "账号 id, 空为任何人", statusColor = c.textTertiary, end = { MetaChevron() })
+        KitRow("群", status = "群 id, 空为全部", statusColor = c.textTertiary, end = { MetaChevron() })
+        KitRow("正文匹配", status = "正则, 空为不限", statusColor = c.textTertiary, end = { MetaChevron() })
+        KitRow("要遮住的", status = "1\\d{10}", end = { MetaChevron() })
+        KitRow("换成", status = "***", statusColor = c.textTertiary, end = { MetaChevron() })
+        KitRow("删除这条规则", titleColor = c.danger, lead = { GlassGlyph("trash-2", c.danger) })
     }
 }

@@ -13,7 +13,7 @@ import com.hengxin.aioa.data.groupKey
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.DataCard
 import com.hengxin.aioa.kit.DataTone
-import com.hengxin.aioa.kit.MetaGroup
+import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.kit.SheetLabel
 import com.hengxin.aioa.kit.SourceLine
 import com.hengxin.aioa.kit.Text
@@ -85,7 +85,7 @@ private fun openEvent(chat: ChatModel, d: BellData) {
 @Composable
 fun DataLane(chat: ChatModel, rows: List<StripRow>, groups: List<DataGroup<BellData>>, open: (BusPage) -> Unit) {
     if (rows.isEmpty() && groups.isEmpty()) { KitQuiet("还没有数据来源", Modifier.padding(16.dp), icon = "activity"); return }
-    if (rows.isNotEmpty()) MetaGroup {
+    if (rows.isNotEmpty()) KitRowGroup {
         rows.forEach { r ->
             val l = stripLine(r) { ago(it) }
             SourceLine(l.title, l.sub, l.icon, l.level, l.figs, spark = l.spark, alerts = l.alerts, critical = l.critical, note = l.note, derived = l.derived, onClick = { openRow(chat, r, open) })

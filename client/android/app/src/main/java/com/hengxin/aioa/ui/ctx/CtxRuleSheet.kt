@@ -21,7 +21,7 @@ import com.hengxin.aioa.kit.KitNotice
 import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.kit.MenuRow
 import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.Sheet
 import com.hengxin.aioa.kit.SheetHeader
 import com.hengxin.aioa.kit.TextDialog
@@ -47,10 +47,10 @@ internal fun RuleSheet(no: Int, r: RuleDraft, onChange: (RuleDraft) -> Unit, onD
             }
             fields.filter { it.type == KitFieldType.Text }.forEach { f ->
                 val v = values[f.name]?.toString().orEmpty()
-                MetaRow(f.label, status = v.ifEmpty { f.placeholder.orEmpty() }, statusColor = if (v.isEmpty()) Aioa.colors.textTertiary else Aioa.colors.textSecondary, end = { MetaChevron() }, onClick = { editing = f })
+                KitRow(f.label, status = v.ifEmpty { f.placeholder.orEmpty() }, statusColor = if (v.isEmpty()) Aioa.colors.textTertiary else Aioa.colors.textSecondary, end = { MetaChevron() }, onClick = { editing = f })
             }
             r.problem()?.let { KitNotice(it, KitTone.Warning) }
-            MetaRow("删除这条规则", titleColor = Aioa.colors.danger, lead = { GlassGlyph("trash-2", Aioa.colors.danger) }, onClick = { dropping = true })
+            KitRow("删除这条规则", titleColor = Aioa.colors.danger, lead = { GlassGlyph("trash-2", Aioa.colors.danger) }, onClick = { dropping = true })
         }
     }
     KitConfirm(

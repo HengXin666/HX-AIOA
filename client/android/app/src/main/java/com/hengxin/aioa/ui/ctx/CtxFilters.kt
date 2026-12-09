@@ -24,7 +24,7 @@ import com.hengxin.aioa.kit.KitQuiet
 import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.kit.MenuRow
 import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.TextDialog
 import com.hengxin.aioa.proto.CtxFilter
 import com.hengxin.aioa.proto.CtxFilterEngine
@@ -81,12 +81,12 @@ fun CtxFilterEditor(
     }) {
         err?.let { KitNotice(it, KitTone.Danger, title = "没有保存") }
         KitBlock(null) {
-            MetaRow(NAME_LABEL, status = name.ifEmpty { "未命名" }, lead = { GlassGlyph(FILTER_ICON) }, end = { MetaChevron() }, onClick = { dialog = FilterDialog.Rename })
+            KitRow(NAME_LABEL, status = name.ifEmpty { "未命名" }, lead = { GlassGlyph(FILTER_ICON) }, end = { MetaChevron() }, onClick = { dialog = FilterDialog.Rename })
         }
         KitBlock("规则", icon = FILTER_ICON, count = rules.size, action = "添加", onAction = { rules.add(RuleDraft()); dialog = FilterDialog.Rule(rules.lastIndex) }) {
             if (rules.isEmpty()) KitQuiet("还没有规则, 什么都不过滤", icon = FILTER_ICON)
             rules.forEachIndexed { i, r ->
-                MetaRow(
+                KitRow(
                     "${i + 1} · ${actionLabel(r.action)}", r.summary(), status = if (r.problem() != null) "没填完" else "",
                     statusColor = Aioa.colors.warning, end = { MetaChevron() }, onClick = { dialog = FilterDialog.Rule(i) },
                 )
@@ -94,7 +94,7 @@ fun CtxFilterEditor(
         }
         Preview(draft, rooms)
         if (filter != null) KitBlock(null) {
-            MetaRow("删除过滤器", titleColor = Aioa.colors.danger, lead = { GlassGlyph("trash-2", Aioa.colors.danger) }, onClick = { dialog = FilterDialog.Delete })
+            KitRow("删除过滤器", titleColor = Aioa.colors.danger, lead = { GlassGlyph("trash-2", Aioa.colors.danger) }, onClick = { dialog = FilterDialog.Delete })
         }
     }
     when (val d = dialog) {

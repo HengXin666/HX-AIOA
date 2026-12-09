@@ -21,8 +21,8 @@ import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.MetaGroup
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRowGroup
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.PageFrame
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.SectionTitle
@@ -57,15 +57,15 @@ fun SourceDetail(state: SourcesState, s: SourceItem, onBack: () -> Unit) {
         }
         Column {
             SectionTitle("写入")
-            MetaGroup {
-                MetaRow("主体", "事件不写 subject 时用它", value = s.subject ?: UNKNOWN, lead = { GlassGlyph("tag") })
-                MetaRow("来源 id", s.id, lead = { GlassGlyph("circle-dot") })
+            KitRowGroup {
+                KitRow("主体", "事件不写 subject 时用它", value = s.subject ?: UNKNOWN, lead = { GlassGlyph("tag") })
+                KitRow("来源 id", s.id, lead = { GlassGlyph("circle-dot") })
             }
         }
         Column {
             SectionTitle("接入 key")
-            MetaGroup {
-                MetaRow(
+            KitRowGroup {
+                KitRow(
                     if (s.keyId != null) "已绑定 key" else "没有绑定 key", "key 只在创建时显示一次; 丢了就删掉重建",
                     value = s.keyId ?: UNKNOWN, lead = { GlassGlyph("key-round") },
                 )

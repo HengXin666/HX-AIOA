@@ -4,8 +4,8 @@ import com.hengxin.aioa.kit.CardState
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.META_LEAD
 import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.MetaGroup
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRowGroup
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.SectionTitle
 import com.hengxin.aioa.kit.StateBody
 import com.hengxin.aioa.kit.TopBarSquare
@@ -64,7 +64,7 @@ import java.util.Locale
 private const val SCAN = 5000
 private const val GROUPS_SHOWN = 20
 private const val MSGS_SHOWN = 60
-// 和 MetaRow 行首图标块一样大
+// 和 KitRow 行首图标块一样大
 private val FACE = META_LEAD
 private val TIME = SimpleDateFormat("MM-dd HH:mm", Locale.CHINA)
 
@@ -77,11 +77,11 @@ internal fun searchHome(q: String, groups: List<Pair<String, String>>, msgs: Lis
     return g to m
 }
 
-/** 结果的一组: 小标题 + MetaGroup, 行间不画线 (布局 v2 S09)。 */
+/** 结果的一组: 小标题 + KitRowGroup, 行间不画线 (布局 v2 S09)。 */
 @Composable
 private fun Section(title: String, count: Int, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     SectionTitle(title, count)
-    MetaGroup(content = content)
+    KitRowGroup(content = content)
 }
 
 /** 侧栏 "搜索" 打开的全屏页: 点群进群, 点消息进群并定位到那条; 返回键关闭。 */
@@ -112,14 +112,14 @@ fun HomeSearchPage(chat: ChatModel, onOpenGroup: (String) -> Unit, onOpenAt: (St
                 }
                 if (cHits.isNotEmpty()) Section("插件命令", cHits.size) {
                     cHits.forEach { cmd ->
-                        MetaRow(cmd.title, cmd.plugin, lead = { GlassGlyph(cmd.icon ?: "play", c.textSecondary) }, onClick = {
+                        KitRow(cmd.title, cmd.plugin, lead = { GlassGlyph(cmd.icon ?: "play", c.textSecondary) }, onClick = {
                             scope.launch { pluginToast(context, PluginCommands.run(context, cmd, pluginChannel(cmd.plugin), chat::sendTo)) }
                         })
                     }
                 }
                 if (gHits.isNotEmpty()) Section("群与会话", gHits.size) {
                     gHits.forEach { (key, title) ->
-                        MetaRow(title, key, lead = { GroupAvatar(key, dir.metas[key], FACE) }, end = { MetaChevron() }, onClick = { onOpenGroup(key) })
+                        KitRow(title, key, lead = { GroupAvatar(key, dir.metas[key], FACE) }, end = { MetaChevron() }, onClick = { onOpenGroup(key) })
                     }
                 }
                 Section("消息 · 本机缓存", mHits.size) {
@@ -127,7 +127,7 @@ fun HomeSearchPage(chat: ChatModel, onOpenGroup: (String) -> Unit, onOpenAt: (St
                     else if (mHits.isEmpty()) Box(Modifier.padding(16.dp)) { StateBody(CardState.Empty, "没找到; 更早的消息进群上翻加载后再搜", emptyIcon = "search") {} }
                     mHits.forEach { m ->
                         val key = m.groupKey()
-                        MetaRow(
+                        KitRow(
                             m.file?.name ?: plainPreview(m.text), dir.title(key), status = TIME.format(Date(m.ts)),
                             lead = { if (m.file != null) GlassGlyph("file", c.textSecondary) else SenderAvatar(m, FACE) },
                             onClick = { onOpenAt(key, m.seq) },

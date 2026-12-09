@@ -32,9 +32,10 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.Glyph
-import com.hengxin.aioa.kit.HomeRow
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.ListGroup
+import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.kit.PAGE_MARGIN
 import com.hengxin.aioa.kit.PAGE_MAX
 import com.hengxin.aioa.kit.SECTION_FIRST
@@ -147,20 +148,20 @@ private fun StationRoot(chat: ChatModel, act: ResActions, pins: ResPins, nav: Re
             Column(mark(Part.HOSTS).enter(1)) {
                 SectionTitle("${Part.HOSTS.label} · ${hosts.size} 台", action = TXT_ADD, onAction = act.addHost, top = if (tools.isEmpty()) SECTION_FIRST else SECTION_TOP)
                 act.probeUpdate?.let { ProbeUpdateBar(chat.metrics, it, Modifier.padding(bottom = 8.dp)) }
-                if (hosts.isEmpty()) ListGroup { HomeRow(TXT_ADD_HOST, TXT_ADD_HOST_SUB, lead = { Glyph("server") }, end = { Go() }, onClick = act.addHost) }
+                if (hosts.isEmpty()) KitRowGroup { KitRow(TXT_ADD_HOST, TXT_ADD_HOST_SUB, lead = { GlassGlyph("server") }, end = { Go() }, onClick = act.addHost) }
                 else HostTiles(chat.metrics, hosts, act.hostMenu) { go(R_HOST + it) }
                 LegacyProbes(chat.metrics, hosts)
             }
             Column(mark(Part.STORAGE).enter(2), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionTitle(Part.STORAGE.label)
-                if (DriveGate.on == true) ListGroup { HomeRow(TXT_DRIVE, driveSub(), lead = { Glyph("hard-drive") }, end = { Go() }, onClick = { go(R_DRIVE) }) }
+                if (DriveGate.on == true) KitRowGroup { KitRow(TXT_DRIVE, driveSub(), lead = { GlassGlyph("hard-drive") }, end = { Go() }, onClick = { go(R_DRIVE) }) }
                 CfCards { go(R_CF) }
             }
             if (gh.enabled) Column(mark(Part.CODE).enter(3)) {
                 SectionTitle(Part.CODE.label)
-                ListGroup {
+                KitRowGroup {
                     val sub = if (gh.repos.isEmpty()) "还没关注仓库" else "${gh.repos.size} 个仓库 · ${gh.openPrs} PR 待看 · ${gh.openIssues} issue"
-                    HomeRow("GitHub", sub, lead = { Glyph("github") }, end = { Go() }, onClick = { go(R_GH) })
+                    KitRow("GitHub", sub, lead = { GlassGlyph("github") }, end = { Go() }, onClick = { go(R_GH) })
                 }
             }
             nav.openBoard?.let { open -> Column(mark(Part.BOARDS).enter(4)) { Boards(open) } }
@@ -194,9 +195,9 @@ private fun driveSub(): String = when {
 @Composable
 private fun Boards(open: (String) -> Unit) {
     SectionTitle(Part.BOARDS.label)
-    ListGroup {
-        HomeRow("日常总览", "需要我, 正在发生, 值得一看", lead = { Glyph("gauge") }, end = { Go() }, onClick = { open(BOARD_DAILY) })
-        HomeRow("服务器看板", "设备与 CF 额度一览", divider = true, lead = { Glyph("server") }, end = { Go() }, onClick = { open(BOARD_SERVERS) })
+    KitRowGroup {
+        KitRow("日常总览", "需要我, 正在发生, 值得一看", lead = { GlassGlyph("gauge") }, end = { Go() }, onClick = { open(BOARD_DAILY) })
+        KitRow("服务器看板", "设备与 CF 额度一览", lead = { GlassGlyph("server") }, end = { Go() }, onClick = { open(BOARD_SERVERS) })
     }
 }
 

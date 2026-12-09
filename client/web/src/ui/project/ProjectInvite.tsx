@@ -5,8 +5,8 @@ import { toast } from "sonner";
 import { projects } from "../../core/projects";
 import { inviteText, parseProjectCode, type ProjectInvite } from "../../core/project-invite";
 import { createProjectInvite, joinProject } from "./api";
-import { KitConfirm, KitNameDialog } from "../kit";
-import { errText, SettingRow, SettingsGroup } from "./parts";
+import { errText, SettingsGroup } from "./parts";
+import { KitRow, KitConfirm, KitNameDialog } from "../kit";
 
 // 项目邀请码 (#366, 对照安卓 bus/ProjectInvite.kt): 项目设置里生成, 切换项目处凭码加入
 export const JOIN_PROJECT_TITLE = "凭邀请码加入项目";
@@ -38,7 +38,7 @@ export function InviteGroup({ p, onError }: { p: ProjectView; onError: (text: st
   return (
     <>
       <SettingsGroup title="邀请" icon={<KeyRound />}>
-        <SettingRow title="项目邀请码" sub={busy ? "正在生成..." : "生成码发给要加入的人, 邀请制只能凭码进"} onOpen={make} />
+        <KitRow size="sm" lines={1} title="项目邀请码" sub={busy ? "正在生成..." : "生成码发给要加入的人, 邀请制只能凭码进"} onOpen={make} />
       </SettingsGroup>
       <KitConfirm
         open={invite !== null}

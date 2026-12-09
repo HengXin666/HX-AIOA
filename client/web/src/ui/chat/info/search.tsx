@@ -1,6 +1,5 @@
 import { Button } from "@hx/ui/ui/button";
 import { Input } from "@hx/ui/ui/input";
-import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle, ItemTrigger } from "@hx/ui/ui/item";
 import { Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -9,7 +8,7 @@ import { nav } from "../../../app/router";
 import { chats } from "../../../core/chats";
 import { SEARCH_MIN, searchMessages } from "../../../core/msg-search";
 import { shortTime } from "../../ChatList";
-import { KitBlock, KitQuiet } from "../../kit";
+import { KitBlock, KitQuiet, KitRow, KitRowGroup } from "../../kit";
 
 /** 子页 search: 查找本群聊天记录 (对照安卓 GroupSearch); 只在已加载的消息里找, 更早的按需往前取; 点结果跳到那一条。 */
 export function SearchPage({ channel }: { channel: string }) {
@@ -36,18 +35,11 @@ export function SearchPage({ channel }: { channel: string }) {
       {short ? (
         <KitQuiet icon={<Search />}>至少输入 {SEARCH_MIN} 个字</KitQuiet>
       ) : hits.length ? (
-        <ItemGroup size="sm" className="-mx-2">
+        <KitRowGroup>
           {hits.map((h) => (
-            <Item key={h.seq} size="sm">
-              <ItemContent>
-                <ItemTitle>
-                  <ItemTrigger onClick={() => nav("chat", channel, String(h.seq))}>{h.snippet}</ItemTrigger>
-                </ItemTitle>
-                <ItemDescription>{`${h.from} · ${shortTime(h.ts)}`}</ItemDescription>
-              </ItemContent>
-            </Item>
+            <KitRow key={h.seq} size="sm" title={h.snippet} sub={`${h.from} · ${shortTime(h.ts)}`} lines={1} onOpen={() => nav("chat", channel, String(h.seq))} />
           ))}
-        </ItemGroup>
+        </KitRowGroup>
       ) : (
         <KitQuiet icon={<Search />}>已加载的消息里没有找到</KitQuiet>
       )}

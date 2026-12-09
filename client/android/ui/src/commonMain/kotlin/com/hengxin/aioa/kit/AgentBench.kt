@@ -167,10 +167,8 @@ private fun EventList(events: List<BenchEvent>, step: String) {
         Icon("circle-dot", c.accent, 16.dp)
         Text("当前: $step", c.text, 13, Modifier.weight(1f), maxLines = 2)
     }
-    ListGroup {
-        events.forEachIndexed { i, e ->
-            HomeRow(e.title, divider = i > 0, lead = { Glyph(e.icon) }, end = if (e.meta.isEmpty()) null else ({ Text(e.meta, c.textSecondary, 12) }))
-        }
+    KitRowGroup {
+        events.forEach { e -> KitRow(e.title, status = e.meta, lead = { GlassGlyph(e.icon) }) }
         if (events.isEmpty()) Text("还没有过程记录", c.textSecondary, 13, Modifier.padding(14.dp).heightIn(min = LOG_ROW))
     }
 }
@@ -178,9 +176,9 @@ private fun EventList(events: List<BenchEvent>, step: String) {
 @Composable
 private fun ChangeList(changes: List<BenchChange>) {
     val c = Aioa.colors
-    ListGroup {
-        changes.forEachIndexed { i, f ->
-            HomeRow(f.path.substringAfterLast('/'), sub = f.path.substringBeforeLast('/', ""), divider = i > 0, lead = { Glyph("file-text") }, end = {
+    KitRowGroup {
+        changes.forEach { f ->
+            KitRow(f.path.substringAfterLast('/'), f.path.substringBeforeLast('/', ""), lead = { GlassGlyph("file-text") }, end = {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("+${f.added}", c.success, 12)
                     Text("−${f.removed}", c.danger, 12)

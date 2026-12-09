@@ -23,8 +23,8 @@ import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.FlatSwitch
 import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.MetaGroup
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRowGroup
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
@@ -126,7 +126,7 @@ private fun Overview(ct: DkContainer, info: DkInspect?) {
         info?.networks?.takeIf { it.isNotEmpty() }?.let { n -> add("网络" to n.joinToString("\n") { (name, ip) -> if (ip != null) "$name ($ip)" else name }) }
         ct.project?.let { add("Compose" to listOfNotNull(it, ct.service).joinToString(" / ")) }
     }
-    MetaGroup { facts.forEach { (k, v) -> Fact(k, v) } }
+    KitRowGroup { facts.forEach { (k, v) -> Fact(k, v) } }
 }
 
 // 值默认遮住 (常有密钥), 打开开关才显示
@@ -137,7 +137,7 @@ private fun Env(env: List<String>?) {
         env == null -> KitLoading(rows = 1)
         env.isEmpty() -> KitQuiet("没有环境变量")
         else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            MetaGroup { MetaRow("显示值", "值常含密钥, 默认遮住", lead = { GlassGlyph(if (show) "eye" else "eye-off") }, end = { FlatSwitch(show, onChange = { show = it }) }) }
+            KitRowGroup { KitRow("显示值", "值常含密钥, 默认遮住", lead = { GlassGlyph(if (show) "eye" else "eye-off") }, end = { FlatSwitch(show, onChange = { show = it }) }) }
             KitTable(listOf("变量", "值"), env.map { e -> listOf(e.substringBefore('='), if (show) e.substringAfter('=', "") else MASK) })
         }
     }

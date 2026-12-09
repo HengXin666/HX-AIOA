@@ -39,11 +39,11 @@ import com.hengxin.aioa.browser.Browser
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.FlatSwitch
-import com.hengxin.aioa.kit.HomeRow
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.ListGroup
+import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.TodoRow
 import com.hengxin.aioa.kit.Text as KText
@@ -99,7 +99,7 @@ fun TodoSheet(r: TodoRow, all: List<TodoRow>, close: () -> Unit, setState: (Stri
                 val parent = r.parent?.let { p -> all.find { it.id == p && it.channel == r.channel } } ?: r.ghParent?.let { n -> all.find { it.repo == r.repo && it.issue == n } }
                 parent?.let { add(Fact("父任务", it.title)) }
             }
-            ListGroup { facts.forEachIndexed { i, f -> FactRow(f, i > 0) } }
+            KitRowGroup { facts.forEachIndexed { i, f -> FactRow(f, i > 0) } }
             r.note?.let { Paragraph(it, c.textSecondary, NOTE_SP) }
             if (r.issue != null) Paragraph("issue 关闭后自动完成, 有评论自动变进行中; 这里手动改不会动 GitHub。", c.textSecondary, HINT_SP)
             if (r.everyUnit != null) Paragraph("周期待办: 勾完成后自动排到下一期, 截止时间往后推。", c.textSecondary, HINT_SP)
@@ -170,7 +170,7 @@ fun FilterSheet(f: TodoFilter, repos: List<String>, areas: List<String>, set: (T
                 }
             }
             Label("显示")
-            ListGroup {
+            KitRowGroup {
                 Toggle("显示已完成", "打开后划掉显示", false, f.showDone) { set(f.copy(showDone = it)) }
                 Toggle("只看重点", "星标的待办", true, f.onlyStar) { set(f.copy(onlyStar = it)) }
                 Toggle("只看关联了 issue 的", null, true, f.onlyIssue) { set(f.copy(onlyIssue = it)) }
@@ -203,5 +203,5 @@ private fun SheetChip(label: String, on: Boolean, dot: Color, onClick: () -> Uni
 /** 开关行: kit HomeRow + FlatSwitch, 整行可点。 */
 @Composable
 private fun Toggle(title: String, hint: String?, divider: Boolean, on: Boolean, set: (Boolean) -> Unit) {
-    HomeRow(title, hint.orEmpty(), divider = divider, end = { FlatSwitch(on, onChange = set) }, onClick = { set(!on) })
+    KitRow(title, hint.orEmpty(), end = { FlatSwitch(on, onChange = set) }, onClick = { set(!on) })
 }

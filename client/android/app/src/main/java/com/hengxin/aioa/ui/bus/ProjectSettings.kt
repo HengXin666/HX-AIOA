@@ -24,7 +24,8 @@ import com.hengxin.aioa.kit.KitQuiet
 import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.kit.MenuRow
 import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.kit.TextDialog
 import com.hengxin.aioa.kit.TopBarSquare
 import com.hengxin.aioa.kit.WsFace
 import com.hengxin.aioa.net.ApiReply
@@ -84,8 +85,8 @@ fun ProjectSettingsPage(chat: ChatModel, id: String, back: () -> Unit) {
         if (p.status == ProjectStatus.PENDING) KitNotice("工作区管理员通过后, 项目才对其他人可见。", KitTone.Warning, title = PENDING_LABEL)
         SettingsGroup("基本") {
             if (renaming) KitInlineEdit(p.name, { name -> ProjectApi.update(context, id, name, p.access).orThrow(); done() }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), editing = true, onEditingChange = { renaming = it }, label = "名称", placeholder = "例如 前端")
-            else MetaRow("名称", status = p.name, end = if (p.manage) ({ MetaChevron() }) else null, onClick = if (p.manage) ({ renaming = true }) else null)
-            MetaRow("图标", status = if (p.icon == null) "默认" else "自选", lead = { WsFace(p.icon.orEmpty(), p.name, FACE) }, end = if (p.manage) ({ MetaChevron() }) else null, onClick = if (p.manage) ({ picking = true }) else null)
+            else KitRow("名称", status = p.name, end = if (p.manage) ({ MetaChevron() }) else null, onClick = if (p.manage) ({ renaming = true }) else null)
+            KitRow("图标", status = if (p.icon == null) "默认" else "自选", lead = { WsFace(p.icon.orEmpty(), p.name, FACE) }, end = if (p.manage) ({ MetaChevron() }) else null, onClick = if (p.manage) ({ picking = true }) else null)
             MenuRow("可见性", accessLabel(p.access), meta = accessHint(p.access), enabled = p.manage) { close ->
                 ProjectAccess.entries.forEach { a ->
                     CheckItem(accessLabel(a), a == p.access, { close(); if (a != p.access) act { ProjectApi.update(context, id, p.name, a) } }, hint = accessHint(a))
@@ -100,7 +101,7 @@ fun ProjectSettingsPage(chat: ChatModel, id: String, back: () -> Unit) {
                 var menu by remember(m.uid) { mutableStateOf(false) }
                 val u = users[m.uid]
                 Box {
-                    MetaRow(
+                    KitRow(
                         nameOf(m.uid), u?.handle.orEmpty(), status = roleLabel(m.role),
                         lead = { PersonFace(m.uid, nameOf(m.uid), FACE, avatar = u?.avatar) },
                         end = if (p.manage) ({ Icon("ellipsis", Aioa.colors.textSecondary, 18.dp) }) else null,
@@ -116,7 +117,7 @@ fun ProjectSettingsPage(chat: ChatModel, id: String, back: () -> Unit) {
         }
         if (p.manage && p.status == ProjectStatus.ACTIVE) ProjectInviteGroup(p) { error = it }
         if (p.manage) SettingsGroup {
-            MetaRow("删除项目", titleColor = Aioa.colors.danger, lead = { GlassGlyph("trash-2", Aioa.colors.danger) }, onClick = { deleting = true })
+            KitRow("删除项目", titleColor = Aioa.colors.danger, lead = { GlassGlyph("trash-2", Aioa.colors.danger) }, onClick = { deleting = true })
         }
         KitConfirm(
             removing != null, "把 ${removing?.let(nameOf)} 移出项目?",

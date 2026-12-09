@@ -4,9 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { KitConfirm, KitPeoplePicker } from "../kit";
 import { PersonAvatar } from "../people/PersonAvatar";
 import { labelOf, memberActions, type Choice, type Member } from "./admin-model";
-import { errText, MoreMenu, SettingRow, SettingsGroup } from "./parts";
+import { errText, MoreMenu, SettingsGroup } from "./parts";
 import { usePeopleIndex } from "./names";
-import { KitLoading } from "../kit";
+import { KitRow, KitLoading } from "../kit";
 
 // 成员组 (项目与工作区共用): 加号打开找人弹层并选身份, 行尾 ⋯ 切身份或移出 (确认框); 服务端的 403 / 409 交给 onError 写在页里
 export type MemberApi = {
@@ -56,7 +56,7 @@ export function MemberGroup({ title, roles, api, removable, pickerTitle, removeN
           danger: a.kind === "remove",
           onSelect: () => (a.kind === "remove" ? setRemoving(m) : void run(api.setRole(m.member, a.role))),
         }));
-        return <SettingRow key={m.member} media={<PersonAvatar uid={m.member} avatar={p.avatar} name={p.name} size="sm" />} title={p.name} sub={p.handle ? `@${p.handle}` : undefined} value={<span className="text-xs text-muted-foreground">{labelOf(roles, m.role)}</span>} actions={<MoreMenu items={items} />} />;
+        return <KitRow size="sm" lines={1} key={m.member} media={<PersonAvatar uid={m.member} avatar={p.avatar} name={p.name} size="sm" />} title={p.name} sub={p.handle ? `@${p.handle}` : undefined} value={<span className="text-xs text-muted-foreground">{labelOf(roles, m.role)}</span>} actions={<MoreMenu items={items} />} />;
       })}
       <KitPeoplePicker open={picking} onOpenChange={setPicking} title={pickerTitle} people={people} scope={scope} exclude={inside} roles={roles} onDone={add} />
       <KitConfirm

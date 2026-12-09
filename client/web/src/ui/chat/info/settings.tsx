@@ -1,7 +1,7 @@
 import { DIGEST_KINDS, NOVICE_WORKSPACE_ID, PATH_CHAT, PATH_CHAT_INVITES, PATH_CHAT_MEMBER, PATH_CHAT_MESSAGES, type ChatMeta, type ChatPatch, type RoomInviteCreated, type RoomInviteRequest } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { DropdownMenuCheckboxItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@hx/ui/ui/dropdown-menu";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@hx/ui/ui/item";
+import { Input } from "@hx/ui/ui/input";
 import { Switch } from "@hx/ui/ui/switch";
 import { Link2, ShieldCheck, UserPlus } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -12,9 +12,8 @@ import { api, fill } from "../../../core/auth";
 import { chats, titleOf } from "../../../core/chats";
 import { projectKeyOf, useProjects } from "../../../core/projects";
 import { UNSORTED_PROJECT } from "../../../core/projects-const";
-import { KitBlock, KitConfirm, KitInlineEdit } from "../../kit";
+import { KitBlock, KitRow, KitRowGroup, KitConfirm, KitInlineEdit } from "../../kit";
 import { LOCAL_AGENT } from "../agent-kinds";
-import { MenuRow } from "../MenuRow";
 import { canEditProfile, settingItems, settingsTitle, type DangerItem, type InfoWho, type SettingItem } from "./model";
 
 // 群信息页的子页 (#412): 群资料, 群管理, 邀请成员, 以及页底的危险操作; 权限只看 model.ts 的可见性函数
@@ -25,15 +24,7 @@ const NOTICE_MAX = 2000;
 
 function ToggleRow({ title, sub, on, set }: { title: string; sub?: string; on: boolean; set: (v: boolean) => void }) {
   return (
-    <Item size="sm">
-      <ItemContent>
-        <ItemTitle>{title}</ItemTitle>
-        {sub && <ItemDescription lines={2}>{sub}</ItemDescription>}
-      </ItemContent>
-      <ItemActions reveal="always">
-        <Switch size="sm" aria-label={title} checked={on} onCheckedChange={set} />
-      </ItemActions>
-    </Item>
+    <KitRow size="sm" title={title} sub={sub} actions={<Switch size="sm" aria-label={title} checked={on} onCheckedChange={set} />} />
   );
 }
 
@@ -49,15 +40,24 @@ const isDigest = (v: string): v is (typeof DIGEST_KINDS)[number] => (DIGEST_KIND
 function DigestRow({ meta }: { meta: ChatMeta }) {
   const cur = meta.digest ?? "";
   return (
-    <MenuRow title="群类型" sub={`标成日报 / 周报后, 别的群的消息菜单里 "精选" 可以收录到这里`} value={DIGEST_LABEL[cur]} inset={false} mark="digest">
-      <DropdownMenuRadioGroup value={cur} onValueChange={(v) => void patch(meta.channel, { digest: isDigest(v) ? v : null })}>
-        {(["", ...DIGEST_KINDS] as const).map((k) => (
-          <DropdownMenuRadioItem key={k} value={k}>
-            {DIGEST_LABEL[k]}
-          </DropdownMenuRadioItem>
-        ))}
-      </DropdownMenuRadioGroup>
-    </MenuRow>
+    <KitRow
+      size="sm"
+      title="群类型"
+      sub={`标成日报 / 周报后, 别的群的消息菜单里 "精选" 可以收录到这里`}
+      value={DIGEST_LABEL[cur]}
+      mark="digest"
+      menu={
+        <>
+          <DropdownMenuRadioGroup value={cur} onValueChange={(v) => void patch(meta.channel, { digest: isDigest(v) ? v : null })}>
+            {(["", ...DIGEST_KINDS] as const).map((k) => (
+              <DropdownMenuRadioItem key={k} value={k}>
+                {DIGEST_LABEL[k]}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </>
+      }
+    />
   );
 }
 
@@ -73,7 +73,7 @@ export function SettingsPage({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
   };
   return (
     <KitBlock title={settingsTitle(who)} icon={<ShieldCheck />} hint={who.dm ? undefined : "群主与管理员可改, 对所有成员生效"}>
-      <ItemGroup className="-mx-2">{settingItems(who).map((s) => rows[s])}</ItemGroup>
+      <KitRowGroup empty={false}>{settingItems(who).map((s) => rows[s])}</KitRowGroup>
     </KitBlock>
   );
 }
@@ -138,14 +138,23 @@ export function InvitePage({ channel }: { channel: string }) {
   return (
     <KitBlock title="邀请成员" icon={<UserPlus />} hint="生成一条邀请链接, 发给要加入的人">
       {spaces.length > 0 && (
-        <MenuRow title="新账号加入工作区" sub="用这个码注册的新账号进哪些工作区" value={chosen.length ? chosen.map((w) => w.name).join(", ") : "只进新手村"} mark="invite-spaces">
-          <DropdownMenuLabel>加入工作区 (可多选)</DropdownMenuLabel>
-          {spaces.map((w) => (
-            <DropdownMenuCheckboxItem key={w.id} checked={picked.has(w.id)} onCheckedChange={(v) => flip(w.id, v === true)} onSelect={(e) => e.preventDefault()}>
-              {w.name}
-            </DropdownMenuCheckboxItem>
-          ))}
-        </MenuRow>
+        <KitRow
+          size="sm"
+          title="新账号加入工作区"
+          sub="用这个码注册的新账号进哪些工作区"
+          value={chosen.length ? chosen.map((w) => w.name).join(", ") : "只进新手村"}
+          mark="invite-spaces"
+          menu={
+            <>
+              <DropdownMenuLabel>加入工作区 (可多选)</DropdownMenuLabel>
+              {spaces.map((w) => (
+                <DropdownMenuCheckboxItem key={w.id} checked={picked.has(w.id)} onCheckedChange={(v) => flip(w.id, v === true)} onSelect={(e) => e.preventDefault()}>
+                  {w.name}
+                </DropdownMenuCheckboxItem>
+              ))}
+            </>
+          }
+        />
       )}
       <Button className="self-start" size="sm" disabled={busy} onClick={() => void make()}>
         <Link2 />

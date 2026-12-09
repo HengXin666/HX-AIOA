@@ -1,11 +1,11 @@
 import { PROBE_VERSION, type HostCard } from "@hx-aioa/protocol";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@hx/ui/ui/item";
 import { Switch } from "@hx/ui/ui/switch";
 import { RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useUser } from "../../app/hooks";
 import { setProbeAuto } from "../../core/probes";
+import { KitRow } from "../kit";
 
 const TXT_AUTO = "自动更新";
 const TXT_AUTO_HINT = "服务端有新版探针时, 这台一上线就自动更新; 新版自检不过会留旧版, 6 小时后再试。";
@@ -31,17 +31,12 @@ export function HostAutoUpdate({ h }: { h: HostCard }) {
     }
   };
   return (
-    <Item>
-      <ItemMedia variant="icon">
-        <RefreshCw />
-      </ItemMedia>
-      <ItemContent>
-        <ItemTitle>{TXT_AUTO}</ItemTitle>
-        <ItemDescription lines={2}>{legacy ? TXT_AUTO_LEGACY : TXT_AUTO_HINT}</ItemDescription>
-      </ItemContent>
-      <ItemActions reveal="always">
-        <Switch aria-label={TXT_AUTO} checked={h.auto === true} disabled={busy || legacy} onCheckedChange={(c) => void flip(c === true)} />
-      </ItemActions>
-    </Item>
+    <KitRow
+      title={TXT_AUTO}
+      media={<RefreshCw />}
+      icon
+      sub={legacy ? TXT_AUTO_LEGACY : TXT_AUTO_HINT}
+      actions={<Switch aria-label={TXT_AUTO} checked={h.auto === true} disabled={busy || legacy} onCheckedChange={(c) => void flip(c === true)} />}
+    />
   );
 }

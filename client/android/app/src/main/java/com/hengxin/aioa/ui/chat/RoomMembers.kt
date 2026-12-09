@@ -4,7 +4,7 @@ import com.hengxin.aioa.kit.KitMenu
 import com.hengxin.aioa.kit.KitMenuItem
 import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.PAGE_MARGIN
 import com.hengxin.aioa.ui.groupinfo.GiSection
 import com.hengxin.aioa.kit.page
@@ -150,7 +150,7 @@ fun RoomMembersPage(model: ChatModel, group: String, agentsTab: Boolean, onBack:
             }
             if (manage && !dm) item {
                 GiSection("邀请") {
-                    MetaRow("邀请链接", "生成一条链接发给对方, 注册或登录后进群", lead = { GlassGlyph("user-plus") }, onClick = doInvite,
+                    KitRow("邀请链接", "生成一条链接发给对方, 注册或登录后进群", lead = { GlassGlyph("user-plus") }, onClick = doInvite,
                         end = { Icon("link", Aioa.colors.textSecondary, 16.dp) })
                 }
             }
@@ -187,7 +187,7 @@ private fun MemberRow(m: RoomMember, myRole: String, divider: Boolean, live: Boo
     // 在线的头像带绿点, 不在线的行尾写最近在线 (#130); 在线只看 online 帧 (#139)
     val online = isMe || live
     Box {
-        MetaRow(
+        KitRow(
             // 副标题带入群日期 (#130), 群主没有
             if (isMe) "${m.display} (我)" else m.display, "@${m.name}" + (joinedDay(m.joined)?.let { " · $it 入群" } ?: ""),
             status = if (online) "" else seen.orEmpty(),

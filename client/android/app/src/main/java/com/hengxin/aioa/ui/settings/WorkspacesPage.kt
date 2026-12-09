@@ -16,7 +16,7 @@ import com.hengxin.aioa.kit.KitQuiet
 import com.hengxin.aioa.kit.META_LEAD
 import com.hengxin.aioa.kit.MenuRow
 import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.PageAction
 import com.hengxin.aioa.kit.TextDialog
 import com.hengxin.aioa.kit.WsFace
@@ -53,7 +53,7 @@ fun WorkspacesPage(chat: ChatModel, onBack: (() -> Unit)?) {
         else SettingsGroup {
             list.forEach { w ->
                 val pend = view.pending(w.id).size
-                MetaRow(
+                KitRow(
                     w.name, "${view.projectCount(w.id)} 个项目", lead = { WsFace(w.icon.orEmpty(), w.name, META_LEAD, com.hengxin.aioa.kit.PlaceKind.WORKSPACE) },
                     status = if (pend > 0) "$pend 个待审批" else "", statusColor = Aioa.colors.warning,
                     end = { MetaChevron() }, onClick = { opened = w.id },

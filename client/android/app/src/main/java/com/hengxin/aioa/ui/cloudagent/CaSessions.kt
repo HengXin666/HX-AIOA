@@ -42,7 +42,7 @@ import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.SoftTag
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.pressable
@@ -112,9 +112,9 @@ private fun SessionRow(p: CaProject, active: Boolean, liveText: String?, onPick:
         p.activityAt > 0 -> "${when0(p.activityAt)} 更新"
         else -> "项目对话"
     }
-    MetaRow(
+    KitRow(
         p.titleText(), sub,
-        metaColor = if (p.working()) workingTint else c.textSecondary,
+        subColor = if (p.working()) workingTint else c.textSecondary,
         selected = active,
         lead = { GlassGlyph(if (p.kind == MAIN_KIND) "message-circle" else "folder", if (p.working()) workingTint else c.textSecondary) },
         end = {

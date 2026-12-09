@@ -14,7 +14,7 @@ import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.MenuRow
 import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.TextDialog
 import com.hengxin.aioa.proto.FLAT_LABEL
 import com.hengxin.aioa.proto.ProjectInvite
@@ -46,7 +46,7 @@ internal fun ProjectInviteGroup(p: ProjectView, onError: (String?) -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var invite by remember { mutableStateOf<ProjectInvite?>(null) }
     SettingsGroup("邀请") {
-        MetaRow(
+        KitRow(
             "项目邀请码", if (busy) "正在生成..." else "生成码发给要加入的人, 邀请制只能凭码进",
             lead = { GlassGlyph(INVITE_ICON) }, end = { MetaChevron() },
             onClick = {

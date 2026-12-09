@@ -21,7 +21,7 @@ import com.hengxin.aioa.kit.GlassMenuItem
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.KitQuiet
 import com.hengxin.aioa.kit.MenuRow
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.TopBarSquare
 import com.hengxin.aioa.net.Api
@@ -199,9 +199,9 @@ private fun RowWithMenu(
     val end: (@Composable () -> Unit)? = if (enabled) ({ Icon("ellipsis", Aioa.colors.textSecondary, 18.dp) }) else null
     val click: (() -> Unit)? = if (enabled) ({ open = true }) else null
     Box {
-        // 拉取失败时次行用危险色, 平时用 MetaRow 默认的淡色
-        if (metaColor != null) MetaRow(title, meta, status = status, metaColor = metaColor, lead = { GlassGlyph(icon) }, end = end, onClick = click)
-        else MetaRow(title, meta, status = status, lead = { GlassGlyph(icon) }, end = end, onClick = click)
+        // 拉取失败时次行用危险色, 平时用 KitRow 默认的淡色
+        if (metaColor != null) KitRow(title, meta, status = status, subColor = metaColor, lead = { GlassGlyph(icon) }, end = end, onClick = click)
+        else KitRow(title, meta, status = status, lead = { GlassGlyph(icon) }, end = end, onClick = click)
         GlassMenu(open, { open = false }, alignEnd = true) { menu { open = false } }
     }
 }

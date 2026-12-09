@@ -28,7 +28,7 @@ internal fun bellRows(quiet: Boolean): List<StripRow> = stripRows(mockStripInput
 @Composable
 internal fun BellDataLane(quiet: Boolean) {
     val input = mockStripInput(quiet, SHOT_NOW)
-    MetaGroup {
+    KitRowGroup {
         bellRows(quiet).forEach { r ->
             val l = stripLine(r, ::shotAgo)
             SourceLine(l.title, l.sub, l.icon, l.level, l.figs, spark = l.spark, alerts = l.alerts, critical = l.critical, note = l.note, derived = l.derived, onClick = {})

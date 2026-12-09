@@ -25,8 +25,8 @@ import com.hengxin.aioa.kit.ChatAvatar
 import com.hengxin.aioa.kit.ChatContextItem
 import com.hengxin.aioa.kit.ChatRail
 import com.hengxin.aioa.kit.FlatSwitch
-import com.hengxin.aioa.kit.HomeRow
-import com.hengxin.aioa.kit.ListGroup
+import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.SectionTitle
 import com.hengxin.aioa.kit.Sheet
@@ -117,15 +117,15 @@ internal fun ContextSheet(model: ChatModel, group: String, agents: List<ChatAgen
                 val reads = local[a.keyId] ?: a.reads
                 val item = items.getOrNull(i)
                 SectionTitle(MentionOps.agentName(a))
-                ListGroup {
-                    HomeRow("处理游标", lead = { ChatAvatar(agentWho(a), 28.dp) }, end = { Text(cursorLine(a), c.textSecondary, 12) })
-                    HomeRow("待处理", divider = true, end = { Text("${item?.pending ?: 0} 条", c.textSecondary, 12) })
-                    HomeRow("可读其他 Agent", sub = NO_PEER_READ, subLines = 2, divider = true, end = { FlatSwitch(false, enabled = false) })
+                KitRowGroup {
+                    KitRow("处理游标", lead = { ChatAvatar(agentWho(a), 28.dp) }, end = { Text(cursorLine(a), c.textSecondary, 12) })
+                    KitRow("待处理", end = { Text("${item?.pending ?: 0} 条", c.textSecondary, 12) })
+                    KitRow("可读其他 Agent", sub = NO_PEER_READ, subLines = 2, end = { FlatSwitch(false, enabled = false) })
                 }
-                ListGroup {
+                KitRowGroup {
                     groups.forEachIndexed { j, k ->
                         val on = k in reads
-                        HomeRow(if (k == group) THIS_GROUP else dir.title(k), divider = j > 0, end = {
+                        KitRow(if (k == group) THIS_GROUP else dir.title(k), end = {
                             FlatSwitch(on, enabled = canEdit) { v ->
                                 val next = if (v) reads + k else reads - k
                                 local[a.keyId] = next

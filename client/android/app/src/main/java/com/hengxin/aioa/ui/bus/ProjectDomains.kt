@@ -28,7 +28,7 @@ import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.KitQuiet
 import com.hengxin.aioa.kit.MenuRow
 import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.PlaceKind
 import com.hengxin.aioa.kit.Sheet
@@ -81,7 +81,7 @@ internal fun ProjectDomainsGroup(chat: ChatModel, p: ProjectView, done: suspend 
             var menu by remember(d.id) { mutableStateOf(false) }
             Box {
                 if (renaming?.id == d.id) KitInlineEdit(d.name, { name -> ProjectApi.renameDomain(context, p.id, d.id, name).orThrow(); done() }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), editing = true, onEditingChange = { if (!it) renaming = null }, label = "域名称")
-                else MetaRow(
+                else KitRow(
                     d.name, "${p.chatCount(d.id)} 个群", lead = { WsFace(d.icon.orEmpty(), d.name, FACE, PlaceKind.DOMAIN) },
                     end = if (p.manage) ({ Icon("ellipsis", Aioa.colors.textSecondary, 18.dp) }) else null,
                     onClick = if (p.manage) ({ menu = true }) else null,
@@ -94,9 +94,9 @@ internal fun ProjectDomainsGroup(chat: ChatModel, p: ProjectView, done: suspend 
                 ), alignEnd = true)
             }
         }
-        if (p.manage) MetaRow(NEW_CHAT_TITLE, "在本项目里建群, 可直接放进域", lead = { GlassGlyph(NEW_CHAT_ICON) }, end = { MetaChevron() }, onClick = { newChatIn = null; newChat = true })
+        if (p.manage) KitRow(NEW_CHAT_TITLE, "在本项目里建群, 可直接放进域", lead = { GlassGlyph(NEW_CHAT_ICON) }, end = { MetaChevron() }, onClick = { newChatIn = null; newChat = true })
         if (p.manage && p.chats.isNotEmpty()) {
-            MetaRow(MOVE_CHAT_TITLE, "把本项目的群放进另一个域", lead = { GlassGlyph("arrow-left-right") }, end = { MetaChevron() }, onClick = { moving = true })
+            KitRow(MOVE_CHAT_TITLE, "把本项目的群放进另一个域", lead = { GlassGlyph("arrow-left-right") }, end = { MetaChevron() }, onClick = { moving = true })
         }
     }
     NewDomainDialog(creating, p, { creating = false }, done)
@@ -140,7 +140,7 @@ internal fun MoveChatSheet(chat: ChatModel, p: ProjectView, done: suspend () -> 
             Column(Modifier.fillMaxWidth().heightIn(max = PICK_MAX).verticalScroll(rememberScrollState())) {
                 chats.forEach { c ->
                     val m = metaOf(c.channel)
-                    MetaRow(
+                    KitRow(
                         m.title ?: c.channel, p.placeLabel(c.channel), lead = { GroupAvatar(c.channel, m, FACE) },
                         end = { Box(Modifier.padding(end = 4.dp)) { if (picked == c.channel) Icon("check", Aioa.colors.accent, 18.dp) } },
                         selected = picked == c.channel,

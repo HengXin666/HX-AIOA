@@ -22,7 +22,7 @@ import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.META_LEAD
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.Sheet
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.ui.ChatModel
@@ -61,15 +61,15 @@ fun IdentitySheet(chat: ChatModel, onDismiss: () -> Unit) {
         Column(Modifier.padding(bottom = EDGE), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("身份", c.text, TITLE_SP, Modifier.padding(horizontal = EDGE, vertical = 8.dp), weight = FontWeight.SemiBold)
             val who = account?.let { it.display.ifEmpty { it.name } } ?: Me.label
-            MetaRow(
+            KitRow(
                 "$who$SEP${roleName(account?.role)}",
                 listOf(host.ifEmpty { "未配置服务器" }, if (chat.online) "在线" else "离线", "未读 $unread").joinToString(SEP),
                 selected = true,
                 lead = { SelfAvatar(META_LEAD) },
                 end = { Icon("check", c.text, 18.dp) },
             )
-            MetaRow("添加服务器或账号", "今天只能放一个档案: 会先退出当前账号", lead = { GlassGlyph("plus") }, onClick = { ask = true })
-            MetaRow("管理档案", "改名, 移除, 排序; 多档案做好后开放", dim = true, lead = { GlassGlyph("sliders-horizontal") })
+            KitRow("添加服务器或账号", "今天只能放一个档案: 会先退出当前账号", lead = { GlassGlyph("plus") }, onClick = { ask = true })
+            KitRow("管理档案", "改名, 移除, 排序; 多档案做好后开放", dim = true, lead = { GlassGlyph("sliders-horizontal") })
             Spacer(Modifier.height(4.dp))
         }
     }

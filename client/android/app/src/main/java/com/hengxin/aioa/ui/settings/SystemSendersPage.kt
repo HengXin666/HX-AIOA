@@ -12,7 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.KitQuiet
 import com.hengxin.aioa.kit.META_LEAD
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.ui.chat.ChatDirectory
 import com.hengxin.aioa.ui.chat.SenderEditSheet
 import com.hengxin.aioa.ui.chat.SenderFace
@@ -45,6 +45,6 @@ private fun SenderRows(list: List<SenderInfo>, open: (String) -> Unit) {
     list.forEach { s ->
         val sub = (if (s.alias != null) "默认名 ${s.name} · " else "") + s.sid
         val last = if (s.last > 0) DateUtils.getRelativeTimeSpanString(s.last).toString() else ""
-        MetaRow(s.display, sub, status = last, lead = { SenderFace(s.sid, s.display, META_LEAD, agent = s.agent) }, onClick = { open(s.sid) })
+        KitRow(s.display, sub, status = last, lead = { SenderFace(s.sid, s.display, META_LEAD, agent = s.agent) }, onClick = { open(s.sid) })
     }
 }

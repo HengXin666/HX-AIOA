@@ -3,11 +3,11 @@ import { Building2, ClipboardCheck, TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useUser } from "../../app/hooks";
 import { useProjects } from "../../core/projects";
-import { KitLoading, KitNotice, KitQuiet, KitConfirm, KitInlineEdit } from "../kit";
+import { KitNotice, KitQuiet, KitRow, KitLoading, KitConfirm, KitInlineEdit } from "../kit";
 import { ACCESS_CHOICES, CREATE_MODE_MENU, createModeEditable, createModeLabel, labelOf, pendingProjects, WORKSPACE_ROLES } from "./admin-model";
 import { approveProject, deleteWorkspace, patchWorkspace, putWorkspaceMember, rejectProject, removeWorkspaceMember, workspaceMembers } from "./api";
 import { usePeopleIndex } from "./names";
-import { errText, MenuRow, MoreMenu, PageError, SettingRow, SettingsGroup } from "./parts";
+import { errText, MenuRow, MoreMenu, PageError, SettingsGroup } from "./parts";
 import { MemberGroup, type MemberApi } from "./ProjectMembers";
 import { closeSettings } from "./routes";
 
@@ -49,14 +49,14 @@ function Settings({ ws, owner, pending }: { ws: WorkspaceView; owner: boolean; p
     <>
       <PageError text={err} />
       <SettingsGroup title={ws.name} icon={<Building2 />} hint={ws.builtin ? "内置工作区, 所有账号都在" : undefined}>
-        <SettingRow title="名称" value={<KitInlineEdit label="工作区名称" value={ws.name} disabled={!owner || ws.builtin} onSave={(name) => patchWorkspace(ws.id, { name })} className="text-sm text-muted-foreground" />} />
+        <KitRow size="sm" lines={1} title="名称" value={<KitInlineEdit label="工作区名称" value={ws.name} disabled={!owner || ws.builtin} onSave={(name) => patchWorkspace(ws.id, { name })} className="text-sm text-muted-foreground" />} />
         <MenuRow<CreateProjectMode> title="谁能新建项目" value={ws.createProject ?? "none"} choices={modeChoices} disabled={!editable} note={ws.builtin ? NOVICE_NOTE : undefined} onPick={(createProject) => run(patchWorkspace(ws.id, { createProject }))} />
       </SettingsGroup>
       <MemberGroup title="成员" roles={WORKSPACE_ROLES} api={memberApi} removable={!ws.builtin} pickerTitle={`添加成员到 ${ws.name}`} removeNote="移出后看不到只对本工作区可见的项目。" onError={setErr} />
       <SettingsGroup title="待审批项目" icon={<ClipboardCheck />} count={pending.length}>
-        {!pending.length && <SettingRow title="没有待审批的项目" dim />}
+        {!pending.length && <KitRow size="sm" lines={1} title="没有待审批的项目" dim />}
         {pending.map((p) => (
-          <SettingRow
+          <KitRow size="sm" lines={1}
             key={p.id}
             title={p.name}
             sub={`${personOf(p.createdBy).name} 发起 · ${labelOf(ACCESS_CHOICES, p.access)}`}
@@ -73,7 +73,7 @@ function Settings({ ws, owner, pending }: { ws: WorkspaceView; owner: boolean; p
       </SettingsGroup>
       {owner && !ws.builtin && (
         <SettingsGroup title="危险操作" icon={<TriangleAlert />}>
-          <SettingRow title="删除工作区" sub="里面还有项目时不能删" danger onOpen={() => setDropping(true)} />
+          <KitRow size="sm" lines={1} title="删除工作区" sub="里面还有项目时不能删" danger onOpen={() => setDropping(true)} />
         </SettingsGroup>
       )}
 
