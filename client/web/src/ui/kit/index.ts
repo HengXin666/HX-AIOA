@@ -9,5 +9,7 @@ export { KitActions, KitForm } from "./actions";
 export { KitEntityHead, KIT_ENTITY_FACE, type KitEntitySize } from "./entity";
 export { KitConfirm, type KitConfirmProps } from "./confirm";
 export { FaceGlyph, KitAvatar, KitAvatarStack, KIT_AVATAR_PX, MASCOTS, mascotIndex, mascotOf, type Face, type KitAvatarSize } from "./avatar";
+export { KitChips, KitSegment, type KitChoice } from "./picker";
+export { filterPeople, KitPeoplePicker, type PeopleScope, type Person, type RoleOption } from "./people-picker";
 export { KitCombo, KitComboLegend, niceTicks, type KitComboSeries } from "./chart";
 export { KIT_TEXT, SERIES, seriesOf, tint, TONE, type KitTone, type Tone } from "./tone";

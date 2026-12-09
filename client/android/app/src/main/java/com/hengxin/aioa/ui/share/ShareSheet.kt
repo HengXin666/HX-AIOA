@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.share
 
+import com.hengxin.aioa.kit.KitChips
+import com.hengxin.aioa.kit.KitSegment
 import com.hengxin.aioa.kit.Sheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,7 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.ui.OneRow
 import com.hengxin.aioa.ui.RowAction
@@ -70,12 +71,8 @@ fun ShareSheet(target: ShareTarget, onClose: () -> Unit) {
             if (d == null) NoteRow(message.ifEmpty { "加载中..." }, c.textSecondary)
             else if (d.resources.isEmpty()) NoteRow("还没有可共享的${d.label}", c.textSecondary)
             else {
-                FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    d.resources.forEach { (id, title) -> Chip(title, rid == id) { rid = id } }
-                }
-                FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    d.roles.forEach { r -> Chip(roleText(r), role == r) { role = r } }
-                }
+                KitChips(d.resources, { it.first == rid }, { it.second }, { rid = it.first }, Modifier.padding(horizontal = 16.dp))
+                KitSegment(d.roles, role, ::roleText, { role = it }, Modifier.padding(horizontal = 16.dp))
                 val members = d.members.filter { it.rid == rid }
                 val taken = members.map { it.member }.toSet()
                 d.people.filter { it.id !in taken }.forEach { p ->

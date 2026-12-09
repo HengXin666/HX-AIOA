@@ -33,7 +33,7 @@ import com.hengxin.aioa.kit.Island
 import com.hengxin.aioa.kit.IslandDock
 import com.hengxin.aioa.kit.IslandSpec
 import com.hengxin.aioa.kit.Liuli
-import com.hengxin.aioa.kit.LiuliSeg
+import com.hengxin.aioa.kit.KitSegment
 import com.hengxin.aioa.kit.LiuliWeight
 import com.hengxin.aioa.kit.MetaChevron
 import com.hengxin.aioa.kit.MetaGroup
@@ -87,7 +87,7 @@ private fun Swatch(label: String, modifier: Modifier) {
     Box(modifier.height(SWATCH_H), contentAlignment = Alignment.Center) { Text(label, Aioa.colors.text, AppleType.CAPTION1) }
 }
 
-/** LocalLiuli 下的 Kit 件: Card, HomeSection (ListGroup + HomeRow, 行间 Hairline), MetaGroup + MetaRow, StatTile, LiuliSeg。 */
+/** LocalLiuli 下的 Kit 件: Card, HomeSection (ListGroup + HomeRow, 行间 Hairline), MetaGroup + MetaRow, StatTile, KitSegment。 */
 @Composable
 private fun Parts() {
     val c = Aioa.colors
@@ -96,7 +96,7 @@ private fun Parts() {
         CardHeader("cpu", "Card", "liuliWash")
         Text("琉璃首页与岛弹层里的卡是薄涂, 圆角 10", c.textSecondary, AppleType.FOOTNOTE)
     }
-    LiuliSeg(listOf("全部", "运行中", "已完成"), seg, { it }, { seg = it })
+    KitSegment(listOf("全部", "运行中", "已完成"), seg, { it }, { seg = it })
     Column {
         HomeSection("HomeSection", action = "全部") {
             HomeRow("nas-01", "在线 · 18 天", "12:41", lead = { GlassGlyph("server", c.success) })

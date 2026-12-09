@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.kit.KitSegment
 import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.Sheet
 import androidx.compose.foundation.background
@@ -36,7 +37,6 @@ import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Card
 import com.hengxin.aioa.kit.KitNotice
 import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
@@ -87,8 +87,7 @@ internal fun SessionSheet(
         Column(Modifier.padding(horizontal = 14.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SearchBox(q, "搜索 ${projects.size} 个会话", { q = it })
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Chip("全部 ${projects.size}", !onlyWorking) { onlyWorking = false }
-                Chip("工作中 $working", onlyWorking) { onlyWorking = true }
+                KitSegment(listOf(false, true), onlyWorking, { if (it) "工作中 $working" else "全部 ${projects.size}" }, { onlyWorking = it })
                 Box(Modifier.weight(1f))
                 HxButton("新建项目", { onClose(); onNew() }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm, icon = "plus")
             }

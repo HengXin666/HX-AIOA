@@ -8,6 +8,7 @@ import { checksText, PR_STATES, STATE_ZH, REVIEW_ZH, type PrRow, type PrState } 
 import { useGui } from "./ctx";
 import { ago } from "./parts";
 import { PrDetailView } from "./PrDetail";
+import { KitSegment } from "../../kit";
 
 const SEARCH_MS = 400;
 
@@ -41,12 +42,8 @@ export function PrPane() {
   return (
     <div className="flex min-h-full flex-col">
       <div className="sticky top-0 z-10 flex flex-col gap-2 border-b bg-background p-2">
-        <div className="flex items-center gap-1" role="radiogroup" aria-label="PR 状态">
-          {PR_STATES.map((s) => (
-            <Button key={s.value} size="xs" variant={state === s.value ? "secondary" : "ghost"} role="radio" aria-checked={state === s.value} onClick={() => setState(s.value)}>
-              {s.label}
-            </Button>
-          ))}
+        <div className="flex items-center gap-1">
+          <KitSegment label="PR 状态" value={state} onChange={setState} options={PR_STATES} />
           <Button size="icon-xs" variant="ghost" className="ml-auto text-muted-foreground" aria-label="刷新 PR 列表" disabled={busy} onClick={load}>
             <RefreshCw className={busy ? "animate-spin" : undefined} />
           </Button>

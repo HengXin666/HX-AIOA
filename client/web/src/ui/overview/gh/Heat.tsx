@@ -6,11 +6,10 @@ import {
 } from "@hx-aioa/protocol";
 import { HeatCalendar, StatTile } from "@hx/ui/data";
 import { Skeleton } from "@hx/ui/ui/skeleton";
-import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
 import { Flame, CalendarDays, GitCommitHorizontal, Trophy } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../../../core/auth";
-import { KitBlock, TONE } from "../../kit";
+import { KitBlock, KitChips, TONE } from "../../kit";
 
 const CELL_MAX = 22;
 const LABEL_W = 24;
@@ -69,20 +68,7 @@ export function Heat({
       className={className}
       action={
         years.length > 0 && (
-          <ToggleGroup
-            type="single"
-            size="sm"
-            variant="outline"
-            value={year}
-            onValueChange={(v) => v && setYear(v)}
-          >
-            <ToggleGroupItem value={RECENT}>近 140 天</ToggleGroupItem>
-            {years.map((y) => (
-              <ToggleGroupItem key={y} value={String(y)}>
-                {y}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+          <KitChips label="年份" all="近 140 天" value={year === RECENT ? null : year} onChange={(v) => setYear(v ?? RECENT)} options={years.map((y) => ({ value: String(y), label: String(y) }))} />
         )
       }
     >
