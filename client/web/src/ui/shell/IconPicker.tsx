@@ -1,13 +1,5 @@
 import { ICON_IMG_PREFIX, ICON_MONO_PREFIX } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@hx/ui/ui/dialog";
 import { Input } from "@hx/ui/ui/input";
 import type { LucideIcon } from "lucide-react";
 import { DynamicIcon, iconNames, type IconName } from "lucide-react/dynamic";
@@ -15,7 +7,7 @@ import { useMemo, useState } from "react";
 import { kitToast } from "../kit/feedback";
 import { putAvatar } from "../../core/account";
 import { setNavIcon } from "../../core/home-tabs";
-import { useKitImagePicker } from "../kit";
+import { useKitImagePicker, KitOverlay } from "../kit";
 import { NavIcon } from "./NavIcon";
 
 const COMMON: IconName[] = [
@@ -93,55 +85,13 @@ export function IconPicker({
     }
   };
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <NavIcon icon={current} fallback={fallback} className="size-5" />
-            {title} 的图标
-          </DialogTitle>
-          <DialogDescription>{note}</DialogDescription>
-        </DialogHeader>
-        <Input
-          placeholder="搜图标, 如 server, cloud, github"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          autoFocus
-        />
-        <div className="grid max-h-72 grid-cols-8 gap-1 overflow-y-auto">
-          {list.map((n) => (
-            <button
-              key={n}
-              type="button"
-              title={n}
-              onClick={() => pick(n)}
-              className={`grid aspect-square place-items-center rounded-lg hover:bg-muted ${current === n ? "bg-accent ring-1 ring-ring" : ""}`}
-            >
-              <DynamicIcon name={n} className="size-5" />
-            </button>
-          ))}
-        </div>
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-2 text-sm">
-          <span className="text-muted-foreground">上传图片</span>
-          <label className="flex items-center gap-1.5 text-xs">
-            <input
-              type="checkbox"
-              checked={mono}
-              onChange={(e) => setMono(e.target.checked)}
-            />
-            单色 (跟主题着色, 适合 SVG / 线条图标)
-          </label>
-          <Button
-            size="sm"
-            variant="outline"
-            className="ml-auto"
-            disabled={busy}
-            onClick={() => void upload()}
-          >
-            {busy ? "上传中" : "选择图片"}
-          </Button>
-        </div>
-        <DialogFooter>
+    <KitOverlay
+      open
+      onClose={onClose}
+      title={<span className="flex items-center gap-2"><NavIcon icon={current} fallback={fallback} className="size-5" /> {title} 的图标</span>}
+      description={note}
+      footer={
+        <>
           <Button
             variant="ghost"
             onClick={() => pick(null)}
@@ -149,8 +99,48 @@ export function IconPicker({
           >
             恢复默认
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <Input
+        placeholder="搜图标, 如 server, cloud, github"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        autoFocus
+      />
+      <div className="grid max-h-72 grid-cols-8 gap-1 overflow-y-auto">
+        {list.map((n) => (
+          <button
+            key={n}
+            type="button"
+            title={n}
+            onClick={() => pick(n)}
+            className={`grid aspect-square place-items-center rounded-lg hover:bg-muted ${current === n ? "bg-accent ring-1 ring-ring" : ""}`}
+          >
+            <DynamicIcon name={n} className="size-5" />
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-2 text-sm">
+        <span className="text-muted-foreground">上传图片</span>
+        <label className="flex items-center gap-1.5 text-xs">
+          <input
+            type="checkbox"
+            checked={mono}
+            onChange={(e) => setMono(e.target.checked)}
+          />
+          单色 (跟主题着色, 适合 SVG / 线条图标)
+        </label>
+        <Button
+          size="sm"
+          variant="outline"
+          className="ml-auto"
+          disabled={busy}
+          onClick={() => void upload()}
+        >
+          {busy ? "上传中" : "选择图片"}
+        </Button>
+      </div>
+    </KitOverlay>
   );
 }

@@ -1,13 +1,12 @@
 import { CTX_MENTION_MODES, type CtxGrant, type CtxMentionMode } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Field } from "@hx/ui/ui/field";
 import { ChevronDown, UserPlus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useUser } from "../../../app/hooks";
 import { ctx } from "../../../core/ctx";
-import { KitPeoplePicker } from "../../kit";
+import { KitPeoplePicker, KitOverlay } from "../../kit";
 import { usePeople } from "../../people/use-people";
 import { errText } from "../parts";
 import { MENTION_HINT, MENTION_LABEL, mentionLabel, mentionOf } from "./ctx-model";
@@ -96,22 +95,23 @@ export function MentionDialog({ grant, onClose }: { grant: CtxGrant | null; onCl
     }
   };
   return (
-    <Dialog open={grant !== null} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>改谁能 @ {grant?.name}</DialogTitle>
-          <DialogDescription>保存后立刻生效; 不在名单里的人 @ 它静默不触发。</DialogDescription>
-        </DialogHeader>
-        <MentionField value={value} onChange={setValue} error={err} />
-        <DialogFooter>
+    <KitOverlay
+      open={grant !== null}
+      onClose={onClose}
+      title={<>改谁能 @ {grant?.name}</>}
+      description="保存后立刻生效; 不在名单里的人 @ 它静默不触发。"
+      footer={
+        <>
           <Button variant="ghost" onClick={onClose}>
             取消
           </Button>
           <Button disabled={busy} onClick={() => void save()}>
             保存
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <MentionField value={value} onChange={setValue} error={err} />
+    </KitOverlay>
   );
 }

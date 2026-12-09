@@ -1,5 +1,4 @@
 import { Button } from "@hx/ui/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Input } from "@hx/ui/ui/input";
 import { Textarea } from "@hx/ui/ui/textarea";
@@ -19,7 +18,7 @@ import { IssueEmpty, IssueItem, issueHint } from "./IssueParts";
 import { LabelChip } from "./IssueGlyph";
 import { NamePicker } from "./NamePicker";
 import { SavedViews } from "./SavedViews";
-import { KitError, KitLoading, KitQuiet } from "../../../kit";
+import { KitError, KitLoading, KitQuiet, KitOverlay } from "../../../kit";
 
 const SEARCH_MS = 400;
 
@@ -262,26 +261,24 @@ function CreateDialog({ open, onOpenChange, call, onMade }: { open: boolean; onO
     }
   };
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <CircleDot className="size-4 text-success" />
-            新建 issue
-          </DialogTitle>
-          <DialogDescription>建在当前项目的 GitHub 仓库里, 用主机上 gh 登录的账号。</DialogDescription>
-        </DialogHeader>
-        <Input autoFocus aria-label="标题" placeholder="标题" value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void submit()} />
-        <Textarea aria-label="描述" placeholder="描述 (支持 Markdown)" value={body} onChange={(e) => setBody(e.target.value)} className="min-h-32" />
-        <DialogFooter>
+    <KitOverlay
+      open={open}
+      onClose={() => onOpenChange(false)}
+      title={<span className="flex items-center gap-2"><CircleDot className="size-4 text-success" /> 新建 issue</span>}
+      description="建在当前项目的 GitHub 仓库里, 用主机上 gh 登录的账号。"
+      footer={
+        <>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             取消
           </Button>
           <Button disabled={!title.trim() || busy} onClick={() => void submit()}>
             {busy ? "正在新建…" : "新建"}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <Input autoFocus aria-label="标题" placeholder="标题" value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void submit()} />
+      <Textarea aria-label="描述" placeholder="描述 (支持 Markdown)" value={body} onChange={(e) => setBody(e.target.value)} className="min-h-32" />
+    </KitOverlay>
   );
 }

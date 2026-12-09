@@ -1,13 +1,12 @@
 import { BUNDLE_VIA_DEPTH, isCloudMediaHubUrl, type BundleInfo, type FileRef } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@hx/ui/ui/dialog";
 import { Download, ExternalLink, File as FileIcon, Layers, Maximize2 } from "lucide-react";
 import { createContext, lazy, Suspense, useContext, useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { kitToast } from "./kit/feedback";
 import { fileUrl, openFile } from "../core/files";
 import { MEDIA_GONE, openHubMedia, useMediaSrc } from "../core/hubmedia";
 import { EXTERNAL } from "../core/constants";
-import { KitImageViewer } from "./kit";
+import { KitImageViewer, KitOverlay } from "./kit";
 
 const BundleView = lazy(() => import("./chat/BundleView"));
 
@@ -49,13 +48,9 @@ export function HtmlCard({ html }: { html: string }) {
         <Maximize2 />
       </Button>
       {full && (
-        <Dialog open onOpenChange={(o) => !o && setFull(false)}>
-          <DialogContent className="flex h-[90vh] w-[92vw] max-w-[92vw] flex-col gap-2 p-3 sm:max-w-[92vw]">
-            <DialogTitle className="pr-8 text-sm">卡片</DialogTitle>
-            <DialogDescription className="sr-only">卡片完整内容, 链接从新标签页打开</DialogDescription>
-            <iframe title="卡片全屏" sandbox={HTML_SANDBOX} srcDoc={doc} className={`min-h-0 flex-1 ${HTML_FRAME}`} />
-          </DialogContent>
-        </Dialog>
+        <KitOverlay open onClose={() => setFull(false)} size="full" title="卡片" bodyClass="flex-1">
+          <iframe title="卡片全屏" sandbox={HTML_SANDBOX} srcDoc={doc} className={`min-h-0 flex-1 ${HTML_FRAME}`} />
+        </KitOverlay>
       )}
     </div>
   );

@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.agents
 
-import com.hengxin.aioa.kit.GlassDialog
+import com.hengxin.aioa.kit.KitOverlay
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -78,13 +78,13 @@ fun AccessIssueCard(issue: AccessIssue, fix: AccessFix?, onFix: (AccessFix) -> U
 }
 
 /**
- * 只显示一次的接入语 (#201): 居中弹窗, 点外面和返回键都不关, 只能点按钮关, 免得误触丢了密钥;
- * 关掉后还在 OneTimePrompts 里, 设置页 "接入" 区能再打开。
+ * 只显示一次的接入语 (#201): 居中弹窗, 关法与其它弹窗一样 (overlay-nav.md);
+ * 关掉后还在 OneTimePrompts 里, 设置页 "接入" 区能再打开, 所以误触关掉不丢密钥。
  */
 @Composable
 fun SendDialog(model: ChatModel, group: String, name: String, ob: Onboard, close: () -> Unit) {
     val c = Aioa.colors
-    GlassDialog({}, Modifier.heightIn(max = 640.dp), dismissible = false) {
+    KitOverlay(close, modifier = Modifier.heightIn(max = 640.dp)) {
         Column {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(18.dp)) {
                 if (ob.agent.rotated != null) Text("旧密钥已作废, 把下面的新接入语发给它才能继续工作。", c.danger, 12, maxLines = 2)

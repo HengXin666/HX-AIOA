@@ -34,7 +34,9 @@
 
 - [x] Web: 改密码票据 `term/TicketDialog.tsx`, 云 Agent 改名 `cloudagent/TextDialog.tsx`, 快捷键 `agent/gui/Keys.tsx`, 合并转发 `chat/BundleView.tsx`, 接入 Agent `chat/connect/AgentConnect.tsx` (xOnly)
 - [x] 安卓: 订阅标签 `feed/FeedTagsEditor.kt`
-- [ ] Web 剩 38 个文件: 对话框 (项目, 网盘, 插件, 探针, 待办, Agent GUI), 抽屉 (`Inspector`, `EventSheet`, `Favorites`, `TodoSheet`, `ClientGuide`, `CloudAgentSpace` 有手机分支要删), 看图 (`ImageViewer`, `MessageParts`, `drive/Preview` 等 image 模式的 KitImageViewer), 选人选图 (picker 模式)
-- [ ] Web `chat/AgentPage.tsx` 也只能点 X 关, 不在例外里, 迁移时放开
-- [ ] 安卓剩 14 个文件: 13 个整页 `Dialog(... decorFitsSystemWindows = false)` (加 KitOverlay 整页形态后迁), `agents/AgentAccessUi.kt` 的 GlassDialog
+- [x] Web 30 个文件 (PR "弹窗存量迁到 KitOverlay", #535): 对话框 (项目, 网盘 x4, 插件, 探针 x2, 待办, 群, 标签, 发送者, 云 Agent 接入, 外接令牌 x2, Agent GUI 的目录 / 提交 / PR / 分支 / issue / 回退 / 脚本, 选仓库, 共享, 换图标), 抽屉 (`Inspector`, `EventSheet`, `Favorites`, `TodoSheet`, `ClientGuide`, `CloudAgentSpace`; `Inspector` `EventSheet` `Favorites` 的手机底部分支已删), 整块预览 (网盘预览, HTML 卡片全屏, 插件截图 用 `size="full"` / `lg`)
+- [x] Web `chat/AgentPage.tsx` 放开: X, 遮罩, Esc 都关 (只显示一次的接入语在 `oneTime` 缓存里, 关了不丢)
+- [x] 安卓 `agents/AgentAccessUi.kt` 的接入语弹窗 → `KitOverlay` (同理, 关了还在 `OneTimePrompts`)
+- [ ] Web 剩 2 个文件: `agent/gui/FileFinder.tsx` 是贴顶的命令面板 (cmdk, 没有标题与底部, 不是对话框), HX-UI `CommandDialog` 会再包一层 `Command` 丢掉它的 `shouldFilter` 与快捷键, 等 KitOverlay 有命令面板形态; `term/TermPage.tsx` 窄屏的文件树是左侧抽屉 (终端页是手机例外), KitOverlay 抽屉只在右侧
+- [ ] 整页形态 (下一期): Web `kit/image-viewer.tsx` 仍算叠加层本身 (`OVERLAY_FILES`); 安卓 13 个整页 `Dialog(... decorFitsSystemWindows = false)` (头像裁剪, 合并转发, HTML 卡片, 邮件, 云 Agent 看图, 事件, 订阅全文, 首页搜索, 周报, CF 用量, 插件截图, 终端, 全部待办): `decorFitsSystemWindows` 只有安卓有, 组件库 (`client/android/ui`, 多平台) 要先加 `androidMain` / `desktopMain` 的 expect / actual 才能给 KitOverlay 整页形态
 - [ ] 安卓 `Sheet` / `ActionSheet` / `AlertDialog` 直接调用 (约 70 处) 换成 `KitOverlay(kind = Sheet / Dialog)`, 迁完收进守卫

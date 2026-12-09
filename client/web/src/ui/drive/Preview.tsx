@@ -1,20 +1,13 @@
 import type { DriveNode } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@hx/ui/ui/dialog";
 import { Spin } from "@hx/ui/ui/spin";
 import { Download } from "lucide-react";
 import { useEffect, useState } from "react";
 import { kitToast } from "../kit/feedback";
 import { cacheable, load, saveAs } from "../../core/blobcache";
 import { linkOf } from "../../core/drive";
-import { KitImageViewer } from "../kit";
+import { KitImageViewer, KitOverlay } from "../kit";
 import { sizeText } from "../MessageParts";
 import { err } from "./DriveDialogs";
 
@@ -95,57 +88,60 @@ export function Preview({
   if (node && kind === "image")
     return <KitImageViewer open images={[{ src: src ?? undefined, alt: node.name }]} onClose={onClose} actions={[{ label: local ? "下载 (本机缓存)" : "下载", icon: <Download />, onSelect: download }]} />;
   return (
-    <Dialog open={Boolean(node)} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="w-[min(92vw,1100px)] max-w-none sm:max-w-none">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-3 pr-8">
-            <span className="min-w-0 flex-1 truncate">{node?.name}</span>
-            {local && (
-              <Badge variant="outline" dot="success">
-                已缓存到本机
-              </Badge>
-            )}
-            <Button size="sm" variant="outline" onClick={download}>
-              <Download />
-              下载
-            </Button>
-          </DialogTitle>
-          <DialogDescription>{node && sizeText(node.size)}</DialogDescription>
-        </DialogHeader>
-        {!src ? (
-          kind === "other" ? null : (
-            wait
-          )
-        ) : kind === "video" ? (
-          <video
-            src={src}
-            controls
-            autoPlay
-            className="max-h-[72vh] w-full rounded-lg bg-black"
-          />
-        ) : kind === "audio" ? (
-          <audio src={src} controls autoPlay className="w-full" />
-        ) : kind === "text" ? (
-          text === null ? (
-            wait
-          ) : (
-            <pre className="max-h-[70vh] overflow-auto rounded-lg border bg-muted/40 p-4 font-mono text-[12.5px] leading-relaxed whitespace-pre-wrap">
-              {text}
-            </pre>
-          )
-        ) : kind === "pdf" ? (
-          <iframe
-            src={src}
-            title={node?.name}
-            className="h-[72vh] w-full rounded-lg bg-white"
-          />
-        ) : null}
-        {kind === "other" && (
-          <p className="py-10 text-center text-sm text-muted-foreground">
-            这种文件没法在浏览器里预览, 点下载保存到本机
-          </p>
-        )}
-      </DialogContent>
-    </Dialog>
+    <KitOverlay
+      open={Boolean(node)}
+      onClose={onClose}
+      size="full"
+      title={
+        <span className="flex items-center gap-3 pr-8">
+          <span className="min-w-0 flex-1 truncate">{node?.name}</span>
+          {local && (
+            <Badge variant="outline" dot="success">
+              已缓存到本机
+            </Badge>
+          )}
+          <Button size="sm" variant="outline" onClick={download}>
+            <Download />
+            下载
+          </Button>
+        </span>
+      }
+      description={node && sizeText(node.size)}
+      bodyClass="flex-1 overflow-y-auto"
+    >
+      {!src ? (
+        kind === "other" ? null : (
+          wait
+        )
+      ) : kind === "video" ? (
+        <video
+          src={src}
+          controls
+          autoPlay
+          className="max-h-[72vh] w-full rounded-lg bg-black"
+        />
+      ) : kind === "audio" ? (
+        <audio src={src} controls autoPlay className="w-full" />
+      ) : kind === "text" ? (
+        text === null ? (
+          wait
+        ) : (
+          <pre className="max-h-[70vh] overflow-auto rounded-lg border bg-muted/40 p-4 font-mono text-[12.5px] leading-relaxed whitespace-pre-wrap">
+            {text}
+          </pre>
+        )
+      ) : kind === "pdf" ? (
+        <iframe
+          src={src}
+          title={node?.name}
+          className="h-[72vh] w-full rounded-lg bg-white"
+        />
+      ) : null}
+      {kind === "other" && (
+        <p className="py-10 text-center text-sm text-muted-foreground">
+          这种文件没法在浏览器里预览, 点下载保存到本机
+        </p>
+      )}
+    </KitOverlay>
   );
 }

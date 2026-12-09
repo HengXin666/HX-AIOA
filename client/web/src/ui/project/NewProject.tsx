@@ -1,11 +1,10 @@
 import type { ProjectAccess, ProjectView } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { Input } from "@hx/ui/ui/input";
 import { useEffect, useMemo, useState } from "react";
 import { kitToast } from "../kit/feedback";
 import { projects, useProjects } from "../../core/projects";
-import { KitNotice, KitRowGroup } from "../kit";
+import { KitNotice, KitOverlay, KitRowGroup } from "../kit";
 import { ACCESS_CHOICES, cleanName, createHint, creatableWorkspaces, defaultWorkspace, type Choice } from "./admin-model";
 import { createProject } from "./api";
 import { errText, MenuRow } from "./parts";
@@ -52,28 +51,13 @@ export function NewProject({ open, onOpenChange, workspace }: { open: boolean; o
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>新建项目</DialogTitle>
-          <DialogDescription>{waiting ? `${waiting.name} 已提交` : "建好后你是项目管理员"}</DialogDescription>
-        </DialogHeader>
-        {waiting ? (
-          <KitNotice tone="warning">等 {picked?.name} 的管理员审批, 通过后别人才看得到; 在那之前只有你和管理员能看到它。</KitNotice>
-        ) : choices.length ? (
-          <>
-            <Input autoFocus value={name} placeholder="项目名称" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void submit()} />
-            <KitRowGroup empty={false}>
-              <MenuRow title="工作区" value={ws} choices={choices} onPick={setWs} />
-              <MenuRow title="可见性" sub={ACCESS_CHOICES.find((c) => c.value === access)?.hint} value={access} choices={ACCESS_CHOICES} onPick={setAccess} />
-            </KitRowGroup>
-            {hint && <KitNotice tone="warning">{hint}: 提交后项目先是待审批, 通过后才生效。</KitNotice>}
-          </>
-        ) : (
-          <KitNotice tone="muted">你所在的工作区都不能新建项目。</KitNotice>
-        )}
-        {err && <p className="text-xs text-destructive">{err}</p>}
-        <DialogFooter>
+    <KitOverlay
+      open={open}
+      onClose={() => onOpenChange(false)}
+      title="新建项目"
+      description={<>{waiting ? `${waiting.name} 已提交` : "建好后你是项目管理员"}</>}
+      footer={
+        <>
           {waiting ? (
             <Button size="sm" onClick={() => onOpenChange(false)}>
               好的
@@ -83,8 +67,24 @@ export function NewProject({ open, onOpenChange, workspace }: { open: boolean; o
               {hint ? "提交审批" : "新建"}
             </Button>
           )}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      {waiting ? (
+        <KitNotice tone="warning">等 {picked?.name} 的管理员审批, 通过后别人才看得到; 在那之前只有你和管理员能看到它。</KitNotice>
+      ) : choices.length ? (
+        <>
+          <Input autoFocus value={name} placeholder="项目名称" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void submit()} />
+          <KitRowGroup empty={false}>
+            <MenuRow title="工作区" value={ws} choices={choices} onPick={setWs} />
+            <MenuRow title="可见性" sub={ACCESS_CHOICES.find((c) => c.value === access)?.hint} value={access} choices={ACCESS_CHOICES} onPick={setAccess} />
+          </KitRowGroup>
+          {hint && <KitNotice tone="warning">{hint}: 提交后项目先是待审批, 通过后才生效。</KitNotice>}
+        </>
+      ) : (
+        <KitNotice tone="muted">你所在的工作区都不能新建项目。</KitNotice>
+      )}
+      {err && <p className="text-xs text-destructive">{err}</p>}
+    </KitOverlay>
   );
 }

@@ -1,11 +1,11 @@
 import { Button } from "@hx/ui/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
 import { Textarea } from "@hx/ui/ui/textarea";
 import { useEffect, useState } from "react";
 import { addSource, importPlugin, importedText } from "../../../core/plugin-sources";
 import { MenuRow, errText } from "../../project/parts";
+import { KitOverlay } from "../../kit";
 
 // 市场源页的加号 (#118): 一个弹层, 先用菜单选加什么, 再填链接或粘贴清单
 export type AddKind = "source" | "link" | "paste";
@@ -60,35 +60,36 @@ export function AddSourceDialog({ open, kind: initial, onOpenChange, onDone }: {
     }
   };
   return (
-    <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>添加市场源或导入插件</DialogTitle>
-          <DialogDescription>导入的插件存在本部署里, 有版本号, 同样要逐个放行才对账号可见; 更新就升版本再导入一次。</DialogDescription>
-        </DialogHeader>
-        <MenuRow title="添加什么" value={kind} choices={KINDS} onPick={(v) => (setKind(v), setErr(""))} />
-        {kind === "paste" ? (
-          <>
-            <Field label="plugin.json">
-              <Textarea autoFocus rows={6} value={manifest} placeholder='{ "id": "作者.名字", "version": "1.0.0", ... }' onChange={(e) => setManifest(e.target.value)} />
-            </Field>
-            <Field label="提示词 (清单 prompt 指向的文件)">
-              <Textarea rows={4} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
-            </Field>
-            <Field label="介绍 (可选, 清单 readme 指向的文件)">
-              <Textarea rows={2} value={readme} onChange={(e) => setReadme(e.target.value)} />
-            </Field>
-          </>
-        ) : (
-          <Input autoFocus value={link} placeholder={PLACEHOLDER[kind]} onChange={(e) => setLink(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void submit()} />
-        )}
-        {err && <p className="text-xs text-destructive">{err}</p>}
-        <DialogFooter>
+    <KitOverlay
+      open={open}
+      onClose={() => !busy && onOpenChange(false)}
+      title="添加市场源或导入插件"
+      description="导入的插件存在本部署里, 有版本号, 同样要逐个放行才对账号可见; 更新就升版本再导入一次。"
+      footer={
+        <>
           <Button size="sm" disabled={!ready || busy} onClick={() => void submit()}>
             {kind === "source" ? "添加" : "导入"}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <MenuRow title="添加什么" value={kind} choices={KINDS} onPick={(v) => (setKind(v), setErr(""))} />
+      {kind === "paste" ? (
+        <>
+          <Field label="plugin.json">
+            <Textarea autoFocus rows={6} value={manifest} placeholder='{ "id": "作者.名字", "version": "1.0.0", ... }' onChange={(e) => setManifest(e.target.value)} />
+          </Field>
+          <Field label="提示词 (清单 prompt 指向的文件)">
+            <Textarea rows={4} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
+          </Field>
+          <Field label="介绍 (可选, 清单 readme 指向的文件)">
+            <Textarea rows={2} value={readme} onChange={(e) => setReadme(e.target.value)} />
+          </Field>
+        </>
+      ) : (
+        <Input autoFocus value={link} placeholder={PLACEHOLDER[kind]} onChange={(e) => setLink(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void submit()} />
+      )}
+      {err && <p className="text-xs text-destructive">{err}</p>}
+    </KitOverlay>
   );
 }

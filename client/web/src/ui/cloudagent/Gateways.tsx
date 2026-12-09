@@ -1,7 +1,6 @@
 import type { CloudAgentGateway } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
 import { HeartPulse, Plus, Trash2 } from "lucide-react";
@@ -10,7 +9,7 @@ import { kitToast } from "../kit/feedback";
 import * as ca from "../../core/cloud-agent";
 import { TXT_CA_ADD, TXT_CA_MANAGE } from "./constants";
 import { err } from "./util";
-import { KitConfirm, KitInlineEdit } from "../kit";
+import { KitConfirm, KitInlineEdit, KitOverlay } from "../kit";
 
 const NAME_MAX = 40;
 
@@ -25,27 +24,21 @@ export function Gateways({ onClose, onChanged, adding: startAdding = false }: { 
     onChanged();
   };
   return (
-    <Dialog open onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{TXT_CA_MANAGE}</DialogTitle>
-          <DialogDescription>每条接入是一台云 Agent 服务的地址与访问令牌, 令牌加密存服务端, 不会再显示。</DialogDescription>
-        </DialogHeader>
-        <div className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto">
-          {list === null && <p className="text-sm text-muted-foreground">检查中</p>}
-          {list?.length === 0 && !adding && <p className="text-sm text-muted-foreground">还没有接入</p>}
-          {list?.map((g) => <Row key={g.id} g={g} onChanged={changed} />)}
-          {adding ? (
-            <Add onDone={() => (setAdding(false), changed())} onCancel={() => setAdding(false)} />
-          ) : (
-            <Button size="sm" variant="outline" onClick={() => setAdding(true)}>
-              <Plus />
-              {TXT_CA_ADD}
-            </Button>
-          )}
-        </div>
-      </DialogContent>
-    </Dialog>
+    <KitOverlay open onClose={onClose} title={TXT_CA_MANAGE} description="每条接入是一台云 Agent 服务的地址与访问令牌, 令牌加密存服务端, 不会再显示。">
+      <div className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto">
+        {list === null && <p className="text-sm text-muted-foreground">检查中</p>}
+        {list?.length === 0 && !adding && <p className="text-sm text-muted-foreground">还没有接入</p>}
+        {list?.map((g) => <Row key={g.id} g={g} onChanged={changed} />)}
+        {adding ? (
+          <Add onDone={() => (setAdding(false), changed())} onCancel={() => setAdding(false)} />
+        ) : (
+          <Button size="sm" variant="outline" onClick={() => setAdding(true)}>
+            <Plus />
+            {TXT_CA_ADD}
+          </Button>
+        )}
+      </div>
+    </KitOverlay>
   );
 }
 

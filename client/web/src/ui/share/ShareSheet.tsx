@@ -1,6 +1,5 @@
 import { SHARE_ROLE_LABEL, type ShareRole, type ShareSheet as Sheet, type ShareView } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { Input } from "@hx/ui/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
 import { Check, X } from "lucide-react";
@@ -8,7 +7,7 @@ import { useEffect, useState } from "react";
 import { kitToast } from "../kit/feedback";
 import { shares, type ShareTarget } from "../../core/shares";
 import { PersonAvatar } from "../people/PersonAvatar";
-import { KitLoading, KitSegment } from "../kit";
+import { KitLoading, KitSegment, KitOverlay } from "../kit";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -60,48 +59,42 @@ function ShareDialog({ target, onClose }: { target: ShareTarget; onClose: () => 
   };
   const act = (p: Promise<unknown>) => p.then(reload, (e: unknown) => kitToast.error(errText(e)));
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>共享{sheet ? sheet.label : ""}</DialogTitle>
-          <DialogDescription>数据仍归你, 只给你选的人看或改; 随时可以撤销。</DialogDescription>
-        </DialogHeader>
-        {!sheet && <KitLoading />}
-        {sheet && !sheet.resources.length && <p className="text-sm text-muted-foreground">还没有可共享的{sheet.label}</p>}
-        {sheet && sheet.resources.length > 0 && (
-          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
-            <Select value={rid} onValueChange={setRid}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {sheet.resources.map((r) => (
-                  <SelectItem key={r.rid} value={r.rid}>
-                    {r.title}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <KitSegment label="身份" value={role} onChange={setRole} options={sheet.roles.map((r) => ({ value: r, label: SHARE_ROLE_LABEL[r] }))} />
-            <Input placeholder="搜索账号" value={q} onChange={(e) => setQ(e.target.value)} />
-            <div className="flex max-h-48 flex-col gap-0.5 overflow-y-auto">
-              {people.map((p) => (
-                <button key={p.id} type="button" className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted" onClick={() => toggle(p.id)}>
-                  <PersonAvatar uid={p.id} avatar={p.avatar} name={p.display} size="sm" />
-                  <span className="flex-1">{p.display}</span>
-                  {picked.includes(p.id) && <Check className="size-4 text-primary" />}
-                </button>
+    <KitOverlay open onClose={onClose} title={<>共享{sheet ? sheet.label : ""}</>} description="数据仍归你, 只给你选的人看或改; 随时可以撤销。">
+      {!sheet && <KitLoading />}
+      {sheet && !sheet.resources.length && <p className="text-sm text-muted-foreground">还没有可共享的{sheet.label}</p>}
+      {sheet && sheet.resources.length > 0 && (
+        <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
+          <Select value={rid} onValueChange={setRid}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {sheet.resources.map((r) => (
+                <SelectItem key={r.rid} value={r.rid}>
+                  {r.title}
+                </SelectItem>
               ))}
-              {!people.length && <p className="px-2 py-1 text-xs text-muted-foreground">没有可邀请的账号</p>}
-            </div>
-            <Button disabled={!picked.length || !role || busy} onClick={() => void send()}>
-              邀请 {picked.length ? `${picked.length} 人` : ""}
-            </Button>
-            <MemberList members={members} roles={sheet.roles} onRole={(m, r) => act(shares.setRole(m, r))} onDrop={(m) => act(shares.drop(m))} />
+            </SelectContent>
+          </Select>
+          <KitSegment label="身份" value={role} onChange={setRole} options={sheet.roles.map((r) => ({ value: r, label: SHARE_ROLE_LABEL[r] }))} />
+          <Input placeholder="搜索账号" value={q} onChange={(e) => setQ(e.target.value)} />
+          <div className="flex max-h-48 flex-col gap-0.5 overflow-y-auto">
+            {people.map((p) => (
+              <button key={p.id} type="button" className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted" onClick={() => toggle(p.id)}>
+                <PersonAvatar uid={p.id} avatar={p.avatar} name={p.display} size="sm" />
+                <span className="flex-1">{p.display}</span>
+                {picked.includes(p.id) && <Check className="size-4 text-primary" />}
+              </button>
+            ))}
+            {!people.length && <p className="px-2 py-1 text-xs text-muted-foreground">没有可邀请的账号</p>}
           </div>
-        )}
-      </DialogContent>
-    </Dialog>
+          <Button disabled={!picked.length || !role || busy} onClick={() => void send()}>
+            邀请 {picked.length ? `${picked.length} 人` : ""}
+          </Button>
+          <MemberList members={members} roles={sheet.roles} onRole={(m, r) => act(shares.setRole(m, r))} onDrop={(m) => act(shares.drop(m))} />
+        </div>
+      )}
+    </KitOverlay>
   );
 }
 
