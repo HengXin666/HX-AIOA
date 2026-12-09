@@ -2,7 +2,6 @@ import { DM_PROJECT_ID, DM_PROJECT_NAME, type ProjectView, type WorkspaceView } 
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@hx/ui/ui/collapsible";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemMeta, ItemTitle, ItemTrigger } from "@hx/ui/ui/item";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
 import { useSidebar } from "@hx/ui/ui/sidebar";
@@ -17,7 +16,7 @@ import { NewProject } from "../project/NewProject";
 import { JOIN_PROJECT_TITLE, JoinProjectDialog } from "../project/ProjectInvite";
 import { openProjectSettings, openWorkspaceSettings } from "../project/routes";
 import { ProjectFace, ProjectFaceEdit } from "../shell/PlaceFace";
-import { KitChips, KitNameDialog } from "../kit";
+import { KitChips, KitNameDialog, KitRow, KitRowGroup } from "../kit";
 
 // 项目切换 (#347, 对照安卓 D3 #309): 只列两层 工作区 → 项目, 点项目 = 进入; 弹层里不展开域和群, 星标只打在项目上, 工作区只做分组。
 // 项目与工作区的设置从这里打开 (#393): 项目行 ⋯ → 项目设置, 工作区头 ⋯ → 工作区设置 (头上标待审批数), 主人底部 "新建工作区"
@@ -136,7 +135,7 @@ function SwitchBody({ enter, leave, create, newWorkspace, join }: { enter: (id: 
   return (
     <div className="flex max-h-[70vh] flex-col gap-1 overflow-y-auto">
       <KitChips all label="筛选项目" value={filter} onChange={setFilter} options={[{ value: STARRED, label: "星标", icon: <Star />, count: stars.size }]} />
-      {!starOnly && dm && <ItemGroup size="sm">{[row(dm)]}</ItemGroup>}
+      {!starOnly && dm && <KitRowGroup inset={false} empty={false}>{row(dm)}</KitRowGroup>}
       {groups.map((n) => (
         <Collapsible key={n.workspace.id} open={!shut.has(n.workspace.id)} onOpenChange={() => flip(n.workspace.id)}>
           <div className="flex items-center gap-1">
@@ -150,9 +149,11 @@ function SwitchBody({ enter, leave, create, newWorkspace, join }: { enter: (id: 
             {n.workspace.manage && <WorkspaceMenu ws={n.workspace} pending={pendingProjects(view, n.workspace.id).length} leave={leave} />}
           </div>
           <CollapsibleContent>
-            <ItemGroup size="sm" className="pl-3">
-              {n.projects.length ? n.projects.map(row) : [<p key="none" className="px-2 py-1 text-xs text-muted-foreground">还没有项目</p>]}
-            </ItemGroup>
+            <div className="pl-3">
+              <KitRowGroup inset={false} empty="还没有项目">
+                {n.projects.map(row)}
+              </KitRowGroup>
+            </div>
           </CollapsibleContent>
         </Collapsible>
       ))}
@@ -182,32 +183,30 @@ function ProjectRow({ p, current, starred, badge, enter, leave }: { p: ProjectVi
   const tags = [ACCESS_LABEL[p.access], p.status === "pending" ? "等审批" : undefined, p.role === undefined ? "未加入" : undefined].filter((t): t is string => Boolean(t));
   const n = badge.alerts || badge.unread;
   return (
-    <Item active={current} size="sm" data-project={p.id} className={current ? "aioa-current" : undefined}>
-      <ItemMedia>{dm ? <MessageCircle className="size-4 text-muted-foreground" /> : <ProjectFace p={p} size={24} />}</ItemMedia>
-      <ItemContent>
-        <ItemTitle>
-          <ItemTrigger onClick={() => enter(p.id)}>{dm ? DM_PROJECT_NAME : p.name}</ItemTrigger>
-        </ItemTitle>
-        {!dm && (
-          <ItemDescription className="flex items-center gap-1">
-            <span>{p.chats.length} 个群</span>
-            {tags.map((t) => (
-              <Badge key={t} variant="outline" className="h-4 px-1 text-[10px] font-normal">
-                {t}
-              </Badge>
-            ))}
-          </ItemDescription>
-        )}
-      </ItemContent>
-      <ItemMeta className="flex-row items-center gap-1.5">
-        {n > 0 && <span className={`min-w-5 rounded-full px-1.5 text-center text-[11px] leading-5 font-medium ${badge.alerts ? "bg-brand text-brand-foreground" : "bg-muted text-muted-foreground"}`}>{n > MAX_BADGE ? `${MAX_BADGE}+` : n}</span>}
-        {current && <Check className="aioa-current-mark size-4" aria-label="当前项目" />}
-      </ItemMeta>
-      {!dm && (
-        <ItemActions reveal={starred ? "always" : "hover"}>
-          <Button size="icon-xs" variant="ghost" aria-label={starred ? "取消星标" : "星标"} aria-pressed={starred} onClick={() => void projects.toggleStar(p.id)}>
-            <Star className={starred ? "fill-current text-warning" : ""} />
-          </Button>
+    <KitRow
+      size="sm"
+      title={dm ? DM_PROJECT_NAME : p.name}
+      active={current}
+      attrs={{ "data-project": p.id, ...(current ? { "data-aioa-current": "" } : {}) }}
+      media={dm ? <MessageCircle className="size-4 text-muted-foreground" /> : <ProjectFace p={p} size={24} />}
+      sub={dm ? undefined : [`${p.chats.length} 个群`, ...tags].join(" · ")}
+      arrow={false}
+      value={
+        n > 0 || current ? (
+          <span className="flex items-center gap-1.5">
+            {n > 0 && <span className={`min-w-5 rounded-full px-1.5 text-center text-[11px] leading-5 font-medium ${badge.alerts ? "bg-brand text-brand-foreground" : "bg-muted text-muted-foreground"}`}>{n > MAX_BADGE ? `${MAX_BADGE}+` : n}</span>}
+            {current && <Check className="aioa-current-mark size-4" aria-label="当前项目" />}
+          </span>
+        ) : undefined
+      }
+      onOpen={() => enter(p.id)}
+      reveal={starred ? "always" : "hover"}
+      actions={
+        dm ? undefined : (
+          <>
+            <Button size="icon-xs" variant="ghost" aria-label={starred ? "取消星标" : "星标"} aria-pressed={starred} onClick={() => void projects.toggleStar(p.id)}>
+              <Star className={starred ? "fill-current text-warning" : ""} />
+            </Button>
           {p.manage && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -227,9 +226,10 @@ function ProjectRow({ p, current, starred, badge, enter, leave }: { p: ProjectVi
               </DropdownMenuContent>
             </DropdownMenu>
           )}
-        </ItemActions>
-      )}
-    </Item>
+          </>
+        )
+      }
+    />
   );
 }
 

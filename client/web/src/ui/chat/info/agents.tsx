@@ -1,12 +1,11 @@
 import { agentAccess, type ChatMeta } from "@hx-aioa/protocol";
-import { Item, ItemGroup } from "@hx/ui/ui/item";
-import { Bot, ChevronRight, KeyRound } from "lucide-react";
+import { Bot, KeyRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { usePresence } from "../../../app/hooks";
 import { agentBus } from "../../../core/agent-bus";
 import { CLOUD_AGENT_LABEL } from "../../../core/constants";
 import { TXT_AGENT_INTRO } from "../../agent/onboard-text";
-import { KitAvatar, KitBlock, KitQuiet, KitRow } from "../../kit";
+import { KitAvatar, KitBlock, KitQuiet, KitRow, KitRowGroup } from "../../kit";
 import { AgentRow } from "../AgentRow";
 import { CtxBots } from "../ProfileParts";
 import { canManageAgents, type InfoWho } from "./model";
@@ -21,22 +20,14 @@ function Manage({ meta, listening }: { meta: ChatMeta; listening: Set<string> })
   return (
     <KitBlock title={CLOUD_AGENT_LABEL} icon={<Bot />} count={list.length} hint={CLOUD_HINT}>
       {!list.length && <KitQuiet icon={<Bot />}>还没有定时巡群的云 Agent。在群成员的 + 里接入, 把一句话发给它即可。</KitQuiet>}
-      <ItemGroup className="-mx-2">
-        {list.map((a, i) => {
+      <KitRowGroup empty={false}>
+        {list.map((a) => {
           const on = listening.has(a.keyId);
           const top = agentAccess(a, now, on, ch).issues.find((x) => x.level !== "info");
           const open = () => agentBus.emit({ channel: ch, keyId: a.keyId, sourceId: a.sourceId });
-          return (
-            <Item key={a.sourceId} role="button" tabIndex={0} title="Agent 设置" className="flex-col items-stretch gap-1" onClick={open} onKeyDown={(e) => e.key === "Enter" && open()}>
-              <span className="flex w-full items-center gap-1">
-                <AgentRow a={a} index={i} listening={on} />
-                <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-              </span>
-              {top && <span className={`rounded-md px-2 py-1 text-xs ${top.level === "error" ? "bg-destructive/10 text-destructive" : "bg-warning/10 text-foreground"}`}>{top.title}</span>}
-            </Item>
-          );
+          return <AgentRow key={a.sourceId} a={a} listening={on} issue={top && { title: top.title, error: top.level === "error" }} onOpen={open} />;
         })}
-      </ItemGroup>
+      </KitRowGroup>
     </KitBlock>
   );
 }
@@ -47,17 +38,15 @@ function Listening({ meta, listening, names }: { meta: ChatMeta; listening: Set<
   return (
     <KitBlock title={CLOUD_AGENT_LABEL} icon={<Bot />} count={list.length || names.length} hint={CLOUD_HINT}>
       {!list.length && !names.length && <KitQuiet icon={<Bot />}>{TXT_AGENT_INTRO}</KitQuiet>}
-      <ItemGroup className="-mx-2">
-        {list.map((a, i) => (
-          <Item key={a.keyId}>
-            <AgentRow a={a} index={i} listening={listening.has(a.keyId)} />
-          </Item>
+      <KitRowGroup empty={false}>
+        {list.map((a) => (
+          <AgentRow key={a.keyId} a={a} listening={listening.has(a.keyId)} />
         ))}
         {!list.length &&
           names.map((n) => (
             <KitRow key={n} size="sm" title={n} media={<KitAvatar face={{ kind: "agent", brand: true }} name={n} size="sm" />} badges={[{ text: "在听", tone: "success" }]} />
           ))}
-      </ItemGroup>
+      </KitRowGroup>
     </KitBlock>
   );
 }

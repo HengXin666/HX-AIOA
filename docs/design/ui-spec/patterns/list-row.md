@@ -39,7 +39,7 @@
 | 当前值 | `value` + `tone` (给 tone 才是数据色) | `value` + `valueTone` / `valueColor`, 右下小字 `status` |
 | 标签 / 小事实 | `badges` / `facts` | `tags` / `facts` |
 | 尾部 | `actions` (+ `reveal`) | `end` |
-| 点法 | `onOpen` / `menu` / `open` | `onClick` / `onLong` / `open` + `detail` |
+| 点法 | `onOpen` / `menu` / `open` / `href` (链接行, `external` 新窗口) | `onClick` / `onLong` / `open` + `detail` |
 | 状态 | `danger` `dim` `active` `size` | `titleColor` `dim` `selected` `indent` `pressTint` |
 | 常驻下方 | 无 (放进 `sub`) | `below` (进度, 按钮) |
 | 自测标记 | `mark` (主操作) / `attrs` (整行 data-*) | 无 |
@@ -69,6 +69,6 @@
 - [x] 安卓 App: 全部 `MetaRow` 调用 (约 50 个文件) 与 `HomeRow` 调用 (9 个文件) 换成 KitRow; 设置页 `ActionRow` `SwitchRow` `InfoRow` 不再自拼 Row; 主题选择 `ChoiceRow`, 代理节点 `NodeRow` 换成 KitRow
 - [x] Web kit: `KitRow` 加 `media` `icon` `onOpen` `menu` `actions` `danger` `active` `size` `lines` `mark` `attrs`; `KitRowGroup` 收任意子节点
 - [x] Web: 删 `project/parts.tsx` 的 `SettingRow` 与 `chat/MenuRow.tsx`, 删 Agent GUI 设置的 `SettingRow` / `Rows`; 项目设置, 工作区设置, 成员, 邀请, 插件源, 群信息 (设置, 成员, 文件, 搜索, Agent), 群资料机器人, 发件人, 邮件设置, 外接令牌 (令牌, 过滤器), 主机管理, hxoa 令牌行换成 KitRow
-- [ ] Web: `Inspector` `overview/Layers` `me/Prompts` `pview/ViewList` 链接行 `docker/*` `me/ctx/CtxPreview` `chat/info/agents` (AgentRow) `chat-list/ProjectSwitch` `project/NewProject`
+- [x] Web: 右栏群公告 `Inspector`, 总览图层 `overview/Layers`, 提示词导航 `me/Prompts`, 插件链接行 `pview/ViewList`, `docker/DockerList` `DockerDetail` (事实行: 名称一行, 值在次行), 令牌预览 `me/ctx/CtxPreview`, 云 Agent 行 `chat/AgentRow` (返回 KitRow), 切换弹层项目行 `chat-list/ProjectSwitch`, `project/NewProject`, 页面横幅 `shell/PageAlerts` 换成 KitRow / KitRowGroup; KitRow 加 `href` + `external` (链接行) 与 `arrow` (切换器的行不画 ›); `WEB_ALLOW` 清空
 - [x] 安卓: GitHub 仓库 / 分支 / 运行行, `OneRow` (改成只转给 KitRow), 总览旧设备行, 动作弹层与邮件弹层行, 邮件列表 (一封信一行 KitRow, 主题与要点在次行, 未读与封数是标签), 邮件账号, 发件人弹层, 云 Agent 账号, hxoa 令牌, 动态链接与标签编辑, CF 额度 (有拆分时就地展开), 待办事实行换成 KitRow; `ANDROID_ALLOW` 清空
 - [ ] 安卓设置页便捷写法 `NavRow` 等调用换成 KitRow 后删掉 (守卫按转发件放行, 不在白名单里)
