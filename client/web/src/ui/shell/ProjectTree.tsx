@@ -22,11 +22,11 @@ import { usePointMenu, type MenuItem } from "../kit/PointMenu";
 import { creatableWorkspaces, pendingProjects } from "../project/admin-model";
 import { createWorkspace } from "../project/api";
 import { NewProject } from "../project/NewProject";
-import { NameDialog } from "../project/parts";
 import { JOIN_PROJECT_TITLE, JoinProjectDialog } from "../project/ProjectInvite";
 import { openProjectSettings, openWorkspaceSettings } from "../project/routes";
 import { projectActivity, TOP_PROJECTS, treeSections } from "./project-tree";
 import { PlaceIconPicker, ProjectFace, projectTarget, WorkspaceFace, workspaceTarget, type PlaceTarget } from "./PlaceFace";
+import { KitNameDialog } from "../kit";
 
 // 侧栏项目树: 工作区 → 项目平铺在左栏, 点一下就进入; 每个工作区只露星标 + 当前 + 最近活跃的几个, "更多" 展开全部。
 // 右键行或点 ⋯ 出同一份菜单 (星标, 项目设置 / 工作区设置); 收成图标栏时整组藏起, 由消息列表页头的切换弹层兜底
@@ -153,9 +153,9 @@ export function ProjectTree() {
       )}
       <JoinProjectDialog open={joining} onOpenChange={setJoining} />
       <NewProject open={creating !== null} onOpenChange={(o) => !o && setCreating(null)} workspace={creating ?? undefined} />
-      <NameDialog
+      <KitNameDialog
         open={addingWs}
-        onOpenChange={setAddingWs}
+        onClose={() => setAddingWs(false)}
         title="新建工作区"
         description="你是新工作区的管理员, 之后可以加人, 设谁能新建项目"
         placeholder="工作区名称, 如 HX-OA"

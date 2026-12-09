@@ -2,13 +2,13 @@ import type { ProjectAccess, ProjectView } from "@hx-aioa/protocol";
 import { FolderTree, MessagesSquare, Settings2, TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import { findProject, useProjects } from "../../core/projects";
-import { KitConfirm, KitNotice, KitQuiet } from "../kit";
+import { KitConfirm, KitInlineEdit, KitNameDialog, KitNotice, KitQuiet } from "../kit";
 import { ACCESS_CHOICES, domainCounts, PROJECT_ROLES, projectDomains, workspaceName } from "./admin-model";
 import { addDomain, addProjectMember, deleteDomain, deleteProject, patchProject, projectMembers, removeProjectMember, renameDomain, setProjectRole } from "./api";
 import { MemberGroup, type MemberApi } from "./ProjectMembers";
 import { MoveChats } from "./MoveChats";
 import { InviteGroup } from "./ProjectInvite";
-import { errText, MenuRow, MoreMenu, NameDialog, PageError, SettingRow, SettingsGroup } from "./parts";
+import { errText, MenuRow, MoreMenu, PageError, SettingRow, SettingsGroup } from "./parts";
 import { closeSettings } from "./routes";
 import { DomainFace, domainFaceTarget, PlaceIconPicker, ProjectFace, projectTarget } from "../shell/PlaceFace";
 
@@ -26,7 +26,6 @@ export default function ProjectSettings({ id }: { id: string }) {
 
 function Settings({ p, wsName }: { p: ProjectView; wsName: string }) {
   const [err, setErr] = useState("");
-  const [renaming, setRenaming] = useState(false);
   const [moving, setMoving] = useState(false);
   const [picking, setPicking] = useState(false);
   const [dropping, setDropping] = useState(false);
@@ -53,7 +52,7 @@ function Settings({ p, wsName }: { p: ProjectView; wsName: string }) {
       <PageError text={err} />
       {p.status === "pending" && <KitNotice tone="warning">等工作区管理员审批, 通过后别人才看得到</KitNotice>}
       <SettingsGroup title={p.name} icon={<Settings2 />} hint={`工作区 ${wsName}`}>
-        <SettingRow title="名称" value={<span className="text-sm text-muted-foreground">{p.name}</span>} onOpen={() => setRenaming(true)} />
+        <SettingRow title="名称" value={<KitInlineEdit label="项目名称" value={p.name} onSave={(name) => patchProject(p.id, { name })} className="text-sm text-muted-foreground" />} />
         <SettingRow title="头像" sub={p.icon ? undefined : "还没设"} value={<ProjectFace p={p} />} onOpen={() => setPicking(true)} />
         <MenuRow title="可见性" value={p.access} choices={ACCESS_CHOICES} onPick={(access: ProjectAccess) => run(patchProject(p.id, { access }))} />
       </SettingsGroup>
@@ -65,7 +64,7 @@ function Settings({ p, wsName }: { p: ProjectView; wsName: string }) {
           <SettingRow
             key={d.id}
             media={<DomainFace d={d} />}
-            title={d.name}
+            title={<KitInlineEdit label="域名称" value={d.name} editing={ask?.kind === "rename" && ask.domain.id === d.id} onEditingChange={(on) => setAsk(on ? { kind: "rename", domain: d } : null)} onSave={(name) => renameDomain(p.id, d.id, name)} />}
             sub={`${counts.get(d.id) ?? 0} 个群`}
             actions={
               <MoreMenu
@@ -86,9 +85,7 @@ function Settings({ p, wsName }: { p: ProjectView; wsName: string }) {
         <SettingRow title="删除项目" sub="成员, 域与提醒设置一起删, 群移出项目" danger onOpen={() => setDropping(true)} />
       </SettingsGroup>
 
-      <NameDialog open={renaming} onOpenChange={setRenaming} title="项目名称" initial={p.name} confirm="保存" onSubmit={(name) => patchProject(p.id, { name })} />
-      <NameDialog open={ask?.kind === "new"} onOpenChange={(o) => !o && setAsk(null)} title="新建域" description={`域是 ${p.name} 里的固定划分, 所有人看到同样的结构`} placeholder="域名称, 如 需求" confirm="新建" onSubmit={(name) => addDomain(p.id, name)} />
-      <NameDialog open={ask?.kind === "rename"} onOpenChange={(o) => !o && setAsk(null)} title="重命名域" initial={ask?.kind === "rename" ? ask.domain.name : ""} confirm="保存" onSubmit={(name) => (ask?.kind === "rename" ? renameDomain(p.id, ask.domain.id, name) : Promise.resolve())} />
+      <KitNameDialog open={ask?.kind === "new"} onClose={() => setAsk(null)} title="新建域" description={`域是 ${p.name} 里的固定划分, 所有人看到同样的结构`} placeholder="域名称, 如 需求" confirm="新建" onSubmit={(name) => addDomain(p.id, name)} />
       <KitConfirm
         open={ask?.kind === "drop"}
         onOpenChange={(o) => !o && setAsk(null)}

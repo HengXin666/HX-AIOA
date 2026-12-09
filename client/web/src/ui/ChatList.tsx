@@ -63,7 +63,7 @@ export function ChatList({ active }: { active: string | null }) {
   // 全部标为已读: 只管当前项目里有未读的会话 (对照安卓 ChatListSheets)
   const unreadRows = scope.rows.filter((c) => chats.unread(c) !== 0);
   const readAll = () => unreadRows.forEach((c) => chats.markRead(c.channel));
-  const ctx: RowCtx = { owner, joined: scope.joined, manage: scope.manage, nv, onDialog: setDialog };
+  const ctx: RowCtx = { owner, joined: scope.joined, manage: scope.manage, nv, onDialog: setDialog, renaming: dialog?.kind === "rename" ? dialog.channel : null };
 
   const toggleOpen = (id: string) => {
     const next = open.includes(id) ? open.filter((x) => x !== id) : [...open, id];

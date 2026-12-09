@@ -148,20 +148,6 @@ internal fun DeleteGroupDialog(g: ChatGroups, group: String, close: () -> Unit) 
     )
 }
 
-/** 输入名字的对话框; ok 返回 false 表示重名或为空, 不关闭。 */
-@Composable
-internal fun NameDialog(title: String, hint: String, close: () -> Unit, initial: String = "", ok: (String) -> Boolean) {
-    var name by remember { mutableStateOf(initial) }
-    var bad by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = close,
-        title = { Text(title) },
-        text = { Field(name, { name = it; bad = false }, placeholder = hint, error = if (bad) hint else "") },
-        confirmButton = { TextButton({ if (ok(name)) close() else bad = true }) { Text("确定") } },
-        dismissButton = { TextButton(close) { Text("取消") } },
-    )
-}
-
 /** 粘贴邀请链接或邀请码进群; 成功后打开那个群, 历史由云端补。 */
 @Composable
 internal fun JoinDialog(initial: String, close: () -> Unit, joined: (String) -> Unit) {

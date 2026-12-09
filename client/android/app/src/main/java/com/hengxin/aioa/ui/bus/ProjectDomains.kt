@@ -49,6 +49,7 @@ import com.hengxin.aioa.ui.chat.GroupAvatar
 import com.hengxin.aioa.ui.settings.SettingsGroup
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import com.hengxin.aioa.kit.KitInlineEdit
 
 // 域的图标: 工作区是文件夹, 项目是 layers, 域用 tag (Lucide 白名单里没有 hash, 取最接近的)
 internal const val DOMAIN_ICON = "tag"
@@ -79,7 +80,8 @@ internal fun ProjectDomainsGroup(chat: ChatModel, p: ProjectView, done: suspend 
         domains.forEach { d ->
             var menu by remember(d.id) { mutableStateOf(false) }
             Box {
-                MetaRow(
+                if (renaming?.id == d.id) KitInlineEdit(d.name, { name -> ProjectApi.renameDomain(context, p.id, d.id, name).orThrow(); done() }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), editing = true, onEditingChange = { if (!it) renaming = null }, label = "域名称")
+                else MetaRow(
                     d.name, "${p.chatCount(d.id)} 个群", lead = { WsFace(d.icon.orEmpty(), d.name, FACE, PlaceKind.DOMAIN) },
                     end = if (p.manage) ({ Icon("ellipsis", Aioa.colors.textSecondary, 18.dp) }) else null,
                     onClick = if (p.manage) ({ menu = true }) else null,
@@ -98,9 +100,6 @@ internal fun ProjectDomainsGroup(chat: ChatModel, p: ProjectView, done: suspend 
         }
     }
     NewDomainDialog(creating, p, { creating = false }, done)
-    renaming?.let { d ->
-        TextDialog(true, "域名称", d.name, { name -> ProjectApi.renameDomain(context, p.id, d.id, name).orThrow(); done() }, { renaming = null })
-    }
     KitConfirm(
         dropping != null, "删除域 ${dropping?.name}?", { dropping?.let { ProjectApi.deleteDomain(context, p.id, it.id).orThrow() }; done() }, { dropping = null },
         description = "域里的群会平铺到项目下, 消息不受影响。", action = "删除", danger = true,

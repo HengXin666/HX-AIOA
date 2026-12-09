@@ -44,6 +44,8 @@ export const UI_KIT: readonly KitEntry[] = [
   { name: "KitTable", use: "真正的二维数据 (列不超过 6)", avoid: "单列或两列的表 (用 KitRow / KitFacts)", nodes: ["table"] },
   { name: "KitMedia", use: "一张图 (https)", avoid: "图片里放文字代替界面", nodes: ["image"] },
   { name: "KitLink", use: "一个外部链接", avoid: "一串链接 (放进行的点开详情)", nodes: ["link"] },
+  { name: "KitInlineEdit", use: "改名与改单个字段: 点名字原地变输入框, Enter / 失焦保存, Esc 取消, 失败留在框里报原因 (#535)", avoid: "弹对话框改名; 绕去设置页改; 自写输入框加保存键", nodes: [] },
+  { name: "KitNameDialog", use: "新建时取名 (还没有名字可点): 一个输入框一个主键, 与 KitInlineEdit 同一套提交规则", avoid: "拿它改已有的名字 (用 KitInlineEdit)", nodes: [] },
 ];
 
 export const KIT_NAMES: readonly string[] = UI_KIT.map((k) => k.name);

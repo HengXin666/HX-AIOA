@@ -41,6 +41,8 @@ export const KIT_SAMPLES: Record<string, (now: number) => ViewNode[]> = {
   KitBackdrop: () => [ui.text(`${HOST_ONLY} (页头的点阵)`, { tone: "muted", size: "s" })],
   KitAvatar: () => [ui.text(`${HOST_ONLY} (人, 群, Agent 的头像; 没图是吉祥物)`, { tone: "muted", size: "s" })],
   KitBrandMark: () => [ui.text(`${HOST_ONLY} (页头与空页的 HX 字标)`, { tone: "muted", size: "s" })],
+  KitInlineEdit: () => [ui.text(`${HOST_ONLY} (点名字原地改名)`, { tone: "muted", size: "s" })],
+  KitNameDialog: () => [ui.text(`${HOST_ONLY} (新建时取名)`, { tone: "muted", size: "s" })],
   KitSegment: () => [ui.text(`${HOST_ONLY} (分段: 时间范围, 状态, 身份)`, { tone: "muted", size: "s" })],
   KitChips: () => [ui.text(`${HOST_ONLY} (筛选标签: 全部 / 类别, 可多选)`, { tone: "muted", size: "s" })],
   KitPeoplePicker: () => [ui.text(`${HOST_ONLY} (找人: 搜索, 多选, 选身份)`, { tone: "muted", size: "s" })],

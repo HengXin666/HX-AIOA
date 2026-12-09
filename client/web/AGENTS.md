@@ -108,6 +108,7 @@
 | 列表行 | 数据行 (名称, 次行, 右侧值, 点开详情) 用 `KitRowGroup` + `KitRow`, 分组用 `KitTree`; 只在要自定义行内结构时直接用 `ItemGroup` + `Item` / `ItemContent` / `ItemTitle` / `ItemDescription` / `ItemMeta` / `ItemActions` | `src/ui/kit`, `@hx/ui/ui/item` |
 | 折叠 | `Collapsible` / `CollapsibleTrigger` / `CollapsibleContent`; 多段同级折叠用 `Accordion` | `@hx/ui/ui/collapsible`, `@hx/ui/ui/accordion` |
 | 按钮 | `Button` (variant / size 按 HX-UI), 二次确认与危险操作一律 `KitConfirm` (#535, `docs/design/ui-spec/patterns/confirm.md`; 不直接用 HX-UI ConfirmDialog 与 `confirm()`) | `@hx/ui/ui/button`, `src/ui/kit/confirm.tsx` |
+| 改名与改单个字段 (#535) | 名字在哪显示就在哪改: `KitInlineEdit` (点名字原地变输入框, Enter / 失焦存, Esc 撤, 失败留在框里); 新建取名 `KitNameDialog`; 不弹改名对话框, 不自写输入框加保存键, 规则见 `docs/design/ui-spec/patterns/inline-edit.md`, `tools/check-inline-edit.ts` 守 | `src/ui/kit` |
 | 表单 | `Field` 包控件; `Input` `Textarea` `Select*` `Switch` `Checkbox` `RadioGroup` `Slider` `DatePicker` | `@hx/ui/ui/<名字>` |
 | 选择器 (#535, `docs/design/ui-spec/patterns/picker.md`) | 分段 `KitSegment`, 筛选标签 `KitChips`, 找人 `KitPeoplePicker`, 长列表单选 HX-UI `Select`; 页面不直接用 `ToggleGroup` / `ChipGroup`, 不用一排按钮换颜色当选择 (`pnpm run check:kit` 守) | `src/ui/kit`, `@hx/ui/ui/select` |
 | 标签与状态 | `Badge` (dot / live), `Kbd`, `Tooltip` | `@hx/ui/ui/badge`, `@hx/ui/ui/chip-group` 等 |
@@ -147,6 +148,7 @@ cd client/web && for f in src/core/projects.check.ts src/core/notify.check.ts sr
 cd client/web && node --import tsx src/ui/chat/collab.check.ts  # 引用即 @, @ 分组, 处理中与在读 (#351)
 cd client/web && node --import tsx src/core/bell-model.check.ts  # 铃铛两道 (#270)
 cd client/web && node --import tsx src/core/appearance.check.ts  # 用户外观的合成顺序 (#497)
+cd client/web && node --import tsx src/ui/kit/inline-edit.check.ts  # 就地编辑的提交规则, 与安卓 InlineCommitTest 同 (#535)
 cd client/web && node --import tsx src/ui/kit/avatar.check.tsx  # 头像兜底只有中性图形, PersonAvatar 按 uid 取真头像 (#394 #462 #469)
 cd client/web && node --import tsx src/ui/chat/msg-perms.check.ts && node --import tsx src/ui/chat/message-text.check.tsx  # 消息操作权限与 Markdown 正文 (#416)
 cd client/web && node --import tsx src/core/outbox.check.ts  # 发件箱的附件上传, 取消, 重试 (#416)

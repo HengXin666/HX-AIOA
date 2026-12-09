@@ -13,3 +13,5 @@ export { KitChips, KitSegment, type KitChoice } from "./picker";
 export { filterPeople, KitPeoplePicker, type PeopleScope, type Person, type RoleOption } from "./people-picker";
 export { KitCombo, KitComboLegend, niceTicks, type KitComboSeries } from "./chart";
 export { KIT_TEXT, SERIES, seriesOf, tint, TONE, type KitTone, type Tone } from "./tone";
+export { KitInlineEdit, KitNameDialog } from "./inline-edit";
+export { inlineCommit, NAME_MAX } from "./inline-edit-model";

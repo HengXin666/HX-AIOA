@@ -10,6 +10,7 @@ import { BAND_BAR, quotaState } from "./Quota";
 import { type AccountActions, AccountContextItems, AccountDropdownItems, AccountPeek } from "./AccountMenu";
 import { RunStatus } from "./Status";
 import { when } from "./util";
+import { KitInlineEdit } from "../kit";
 
 export type { AccountActions };
 
@@ -59,17 +60,19 @@ function Row({
         <div className={`group relative flex items-center rounded-xl transition-colors data-[state=open]:bg-muted/70 ${active ? "bg-accent shadow-sm" : "hover:bg-muted/70"}`}>
           <HoverCard open={peek && !menu} onOpenChange={setPeek} openDelay={450} closeDelay={80}>
             <HoverCardTrigger asChild>
-              <button
-                type="button"
+              <div
+                role="button"
+                tabIndex={0}
                 onClick={() => act.open(a)}
-                className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2.5 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), act.open(a))}
+                className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-xl px-2.5 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <AccountAvatar accountId={a.id} mood={mood} size={40} />
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="flex items-center justify-between gap-2">
                     <span className="flex min-w-0 items-center gap-1 text-[13px] font-medium text-foreground">
                       {a.pinned && <Pin className="size-3 shrink-0 -rotate-45 text-muted-foreground" />}
-                      <span className="truncate">{a.name || a.email}</span>
+                      <KitInlineEdit open="none" label="账号名" value={a.name || a.email} editing={act.renaming === `a:${a.id}`} onEditingChange={(on) => (on ? act.rename(a) : act.endRename())} onSave={(v) => act.saveName(a, v)} className="truncate" />
                     </span>
                     <span className="flex shrink-0 items-center gap-1.5 text-[10.5px] tabular-nums text-muted-foreground">
                       {q && q.remaining < LOW_PCT && (
@@ -95,7 +98,7 @@ function Row({
                     {q?.hint && <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">{q.hint}</span>}
                   </span>
                 </span>
-              </button>
+              </div>
             </HoverCardTrigger>
             <HoverCardContent side="right" align="start" sideOffset={12} className="w-auto p-3">
               <AccountPeek a={a} quota={quota} mood={mood} activity={working ? activity : ""} session={session} groupName={groupName} running={busy} />
@@ -209,12 +212,12 @@ export function AccountList({
         return (
           <div key={g.id} className="flex flex-col gap-0.5">
             <div className="group flex h-7 items-center gap-1 px-1.5 text-[11px] font-semibold tracking-wide text-muted-foreground">
-              <button type="button" onClick={() => toggle(g, !closed)} className="flex min-w-0 flex-1 items-center gap-1.5 [&_svg]:size-3.5">
+              <div role="button" tabIndex={0} onClick={() => toggle(g, !closed)} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), toggle(g, !closed))} className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 [&_svg]:size-3.5">
                 {closed ? <ChevronRight /> : <ChevronDown />}
-                <span className="truncate text-left">{g.name}</span>
+                <KitInlineEdit open="none" label="分组名" value={g.name} editing={act.renaming === `g:${g.id}`} onEditingChange={(on) => (on ? act.renameGroup(g) : act.endRename())} onSave={(v) => act.saveGroup(g, v)} className="truncate text-left" />
                 <span className="rounded-full bg-muted px-1.5 text-[10px] font-medium tabular-nums">{all.length}</span>
                 {busyCount > 0 && <span className="rounded-full bg-sky-500/10 px-1.5 text-[10px] font-medium text-sky-600 dark:text-sky-400">{busyCount} 工作中</span>}
-              </button>
+              </div>
               {g.id !== CLOUD_AGENT_UNGROUPED && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>

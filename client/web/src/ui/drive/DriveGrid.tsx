@@ -15,6 +15,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cached, isImage, load, peek, THUMB_MAX } from "../../core/blobcache";
 import { sizeText } from "../MessageParts";
 import { TONE } from "../kit";
+import { DriveName } from "./DriveDialogs";
 
 // 文件类型 -> 图标与颜色 (对照 HX-CF-Drive icons.fileIcon): 文件夹琥珀, 图片青, 视频品红, 音频蓝, 文档绿, 代码绿, 压缩包灰
 export function typeOf(n: DriveNode): { icon: LucideIcon; color: string } {
@@ -120,9 +121,7 @@ export function DriveGrid({
             <Thumb n={n} />
             <div className="flex items-center gap-1 px-2.5 py-2">
               <span className="grid min-w-0 flex-1 gap-0.5">
-                <span className="truncate text-sm" title={n.name}>
-                  {n.name}
-                </span>
+                <DriveName n={n} className="truncate text-sm" />
                 <span className="flex items-center gap-1.5 truncate text-xs text-muted-foreground tabular-nums">
                   {n.kind === "dir" ? "目录" : sizeText(n.size)}
                   {n.kind === "file" && cached(n) && (
