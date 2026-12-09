@@ -108,6 +108,36 @@
               },
               {
                 "t": "section",
+                "title": "KitEntityHead",
+                "nodes": [
+                  {
+                    "t": "text",
+                    "text": "宿主外框用, 插件界面里碰不到: 挂到 app.page 时宿主自动套上, 这一页本身就是 (账号, 群, 成员, Agent 资料卡与资料页的头)",
+                    "tone": "muted",
+                    "size": "s"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "实体资料页头 (账号, 工作区, 项目, 群, 发送者 / 成员, Agent): 头像 + 名字 + 次行 (+ 标签, 右侧动作); 资料卡顶部与资料页顶部同一个件 (#535)"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "页面里自己拼头像加粗名字; 同一种对象在不同页面画成不同的头",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "只给宿主用"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
                 "title": "KitBrandMark",
                 "nodes": [
                   {
@@ -1166,6 +1196,35 @@
               },
               {
                 "t": "section",
+                "title": "KitConfirm",
+                "nodes": [
+                  {
+                    "t": "empty",
+                    "text": "KitConfirm 还没有样例",
+                    "tone": "danger"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "二次确认与危险操作 (删除, 退出, 移出, 吊销, 清空): 标题 \"动词 对象?\", 说明只写后果, 取消在左, 同一个动词在右, danger 时变红"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "window.confirm, 直接用 HX-UI ConfirmDialog 或 AlertDialog 自拼确认框, 确认键写 \"确定\"; 可撤销的操作弹确认",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "只给宿主用"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
                 "title": "KitForm",
                 "nodes": [
                   {
@@ -1380,7 +1439,7 @@
                 ]
               }
             ],
-            "badge": "21"
+            "badge": "23"
           },
           {
             "id": "slots",
